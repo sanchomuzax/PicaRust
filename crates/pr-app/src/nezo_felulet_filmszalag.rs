@@ -15,7 +15,8 @@ pub(crate) fn filmszalag_frissites(app: &AppWindow, allapot: &RefCell<Allapot>) 
     let cellak = {
         let mut allapot = allapot.borrow_mut();
         let aktualis = allapot.nezett;
-        let hely = aktualis.and_then(|id| allapot.foto_helye(id));
+        let hely = aktualis.map(|id| allapot.beszurasi_hely(id));
+        let lathato = aktualis.is_some_and(|id| allapot.foto_helye(id).is_some());
         let mappa = aktualis.and_then(|id| mappa_index(&allapot, id));
         let elozo = allapot.nezo_szomszed(-1);
         let kovetkezo = allapot.nezo_szomszed(1);
@@ -27,11 +28,20 @@ pub(crate) fn filmszalag_frissites(app: &AppWindow, allapot: &RefCell<Allapot>) 
                             elozo
                         } else if eltolas == 1 {
                             kovetkezo
+                        } else if eltolas == 0 {
+                            aktualis
                         } else {
-                            let cel_hely = if eltolas < 0 {
-                                hely.checked_sub((-eltolas) as usize)
+                            // Rejtett nézett képnél a középső cella a nézett
+                            // kép, körülötte a látható szomszédok állnak.
+                            let lepes = if lathato || eltolas < 0 {
+                                eltolas
                             } else {
-                                hely.checked_add(eltolas as usize)
+                                eltolas - 1
+                            };
+                            let cel_hely = if lepes < 0 {
+                                hely.checked_sub((-lepes) as usize)
+                            } else {
+                                hely.checked_add(lepes as usize)
                             };
                             cel_hely
                                 .and_then(|cel_hely| allapot.foto_a_helyen(cel_hely))

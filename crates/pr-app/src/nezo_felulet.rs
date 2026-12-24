@@ -445,7 +445,11 @@ pub(super) fn bekot_visszahivasok(
             let Some(app) = gyenge.upgrade() else { return };
             let irany = irany_allapot.get();
             let van_szomszed = a.borrow().nezo_szomszed(irany).is_some();
-            if irany != 0 && app.get_nezo_nyitva() && van_szomszed {
+            if irany != 0
+                && app.get_nezo_nyitva()
+                && van_szomszed
+                && !app.global::<crate::DiavetitesAllapot>().get_nyitva()
+            {
                 app.invoke_nezo_lapozas(irany);
             } else {
                 irany_allapot.set(0);

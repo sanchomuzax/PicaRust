@@ -370,6 +370,40 @@ fn nyomva_tartott_nyil_lecsusztatva_ismetel() -> Result<(), String> {
             pad.proba.kezelo.allapot.borrow().nezett.unwrap_or(0) > 1,
             "a gombról lenyomva lecsúszó mutató mellett is ismételjen a PicasaPy szerint",
         );
+        // A gomb területén kívül felengedve az ismétlés megáll.
+        pad.proba
+            .app
+            .window()
+            .dispatch_event(slint::platform::WindowEvent::PointerReleased {
+                position: slint::LogicalPosition::new(700.0, 52.0),
+                button: slint::platform::PointerEventButton::Left,
+            });
+        pad.idofuttatas(std::time::Duration::from_millis(150));
+        let felengedeskori = pad.proba.kezelo.allapot.borrow().nezett;
+        pad.idofuttatas(std::time::Duration::from_millis(400));
+        assert_eq!(
+            pad.proba.kezelo.allapot.borrow().nezett,
+            felengedeskori,
+            "a területen kívül felengedett nyíl ismétlése álljon meg",
+        );
+        // Diavetítés nyitásakor elveszett felengedés sem lapoz tovább.
+        pad.proba.app.window().dispatch_event(
+            slint::platform::WindowEvent::PointerPressed {
+                position: pont,
+                button: slint::platform::PointerEventButton::Left,
+            },
+        );
+        pad.proba
+            .app
+            .global::<crate::DiavetitesAllapot>()
+            .set_nyitva(true);
+        let nyitaskori = pad.proba.kezelo.allapot.borrow().nezett;
+        pad.idofuttatas(std::time::Duration::from_millis(600));
+        assert_eq!(
+            pad.proba.kezelo.allapot.borrow().nezett,
+            nyitaskori,
+            "diavetítés alatt a tartott nyíl ne lapozzon tovább",
+        );
         Ok(())
     })
 }
@@ -507,6 +541,37 @@ fn diavetites_utan_a_retusaleszkoz_az_uj_kepen_is_nyitva_marad() -> Result<(), S
             (zoom - 451.0 / 600.0).abs() < 0.01,
             "a 800x600-as új képhez a Retusálás nagyítását újra kell mérni: {zoom}",
         );
+        Ok(())
+    })
+}
+
+#[test]
+fn rejtett_nezett_kepnel_a_filmszalag_es_a_nyilak_megmaradnak() -> Result<(), String> {
+    nagy_vermu_proba(|| {
+        let mut pad = FelsosavProba::uj("718-rejtett-nezett")?;
+        pad.kovetkezo(1)?;
+        pad.kovetkezo(2)?;
+        {
+            let mut allapot = pad.proba.kezelo.allapot.borrow_mut();
+            allapot.rejtettek_beallit([pad.fotok[2].ut.clone()].into_iter().collect());
+        }
+        crate::felulet::nezo_felulet::filmszalag_frissites(
+            &pad.proba.app,
+            &pad.proba.kezelo.allapot,
+        );
+        assert_eq!(
+            pad.cella_idk(),
+            vec![-1, 0, 1, 2, 3, 4, -1],
+            "a rejtett nézett kép középen maradjon, körülötte a látható szomszédok",
+        );
+        let kozepso = pad.proba.app.get_nezo_filmszalag().row_data(3).unwrap();
+        assert!(
+            kozepso.van && kozepso.aktualis,
+            "a középső cella a rejtett nézett kép maradjon"
+        );
+        assert_eq!(pad.proba.kezelo.allapot.borrow().nezo_szomszed(-1), Some(1));
+        assert_eq!(pad.proba.kezelo.allapot.borrow().nezo_szomszed(1), Some(3));
+        pad.kovetkezo(3)?;
         Ok(())
     })
 }
