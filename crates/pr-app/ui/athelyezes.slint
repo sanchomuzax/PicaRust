@@ -49,6 +49,9 @@ export global AthelyezesAllapot {
     in-out property <bool> export-sorszamozas; in-out property <bool> export-atmeretez: true; in-out property <bool> export-film-teljes;
     in-out property <int> export-meret-index: 3; in-out property <int> export-minoseg; in-out property <int> export-egyeni: 85;
     in property <bool> torles-jelolo;
+    // a végleges törlés külön kérdése: ne kérdezzen jelölő nélkül
+    in property <bool> torles-azonnali;
+    out property <bool> torles-emlekezo: self.torles-jelolo && !self.torles-azonnali;
     in-out property <bool> torles-ne-kerdezzen;
     public function billentyu(szoveg: string) {
         if (self.export-nyitva && szoveg == Key.Escape) { self.export-valasz(0); }
@@ -308,10 +311,10 @@ export component AthelyezesReteg inherits Rectangle {
         width: AthelyezesAllapot.torles-jelolo ? 332px : 392px;
         // soronként 17 px; a magasság nem függhet ismétlőtől (lásd lent)
         height: 78px + round(szovegsorok.preferred-height / 16.5px) * 17px
-            + (AthelyezesAllapot.torles-jelolo ? 45px : 0px);
+            + (AthelyezesAllapot.torles-emlekezo ? 45px : 0px);
         x: round((root.width - self.width) / 2 / 1px) * 1px;
         y: ceil((root.height - 40px - self.height) / 2 / 1px) * 1px
-            + (AthelyezesAllapot.torles-jelolo ? 20px : 0px);
+            + (AthelyezesAllapot.torles-emlekezo ? 20px : 0px);
 
         // Egyetlen szövegelem: ha a magasság egy `for` ismétlőtől függ, a Slint 1.14.1
         // rajzolás közben bontja le a sorait, és "RefCell already borrowed" hibával elszáll.
@@ -327,7 +330,7 @@ export component AthelyezesReteg inherits Rectangle {
             }
         }
 
-        if AthelyezesAllapot.torles-jelolo: Rectangle {
+        if AthelyezesAllapot.torles-emlekezo: Rectangle {
             x: 12px; y: parent.height - 68px; width: 14px; height: 14px;
             border-width: 1px; border-radius: 2px; border-color: #b8b8b8; background: #ffffff;
             if AthelyezesAllapot.torles-ne-kerdezzen: Image {
@@ -341,7 +344,7 @@ export component AthelyezesReteg inherits Rectangle {
                 }
             }
         }
-        if AthelyezesAllapot.torles-jelolo: Text {
+        if AthelyezesAllapot.torles-emlekezo: Text {
             x: 32px; y: parent.height - 69px; height: 17px;
             vertical-alignment: center;
             text: "Ne kérdezzen újból, mindig távolítsa el";
@@ -354,8 +357,8 @@ export component AthelyezesReteg inherits Rectangle {
         }
         if root.lap == AthelyezesLap.megerosites: Gomb {
             x: parent.width - (AthelyezesAllapot.torles-jelolo ? 71px : 91px) - self.width;
-            y: parent.height - (AthelyezesAllapot.torles-jelolo ? 35px : 31px);
-            magassag: AthelyezesAllapot.torles-jelolo ? 29px : 25px;
+            y: parent.height - (AthelyezesAllapot.torles-emlekezo ? 35px : 31px);
+            magassag: AthelyezesAllapot.torles-emlekezo ? 29px : 25px;
             szelesseg: AthelyezesAllapot.torles-jelolo ? 84px : 0px;
             felirat: AthelyezesAllapot.gomb;
             zold: AthelyezesAllapot.torles-jelolo;
@@ -363,8 +366,8 @@ export component AthelyezesReteg inherits Rectangle {
         }
         if root.lap == AthelyezesLap.megerosites: Gomb {
             x: parent.width - 6px - self.width;
-            y: parent.height - (AthelyezesAllapot.torles-jelolo ? 35px : 31px);
-            magassag: AthelyezesAllapot.torles-jelolo ? 29px : 25px;
+            y: parent.height - (AthelyezesAllapot.torles-emlekezo ? 35px : 31px);
+            magassag: AthelyezesAllapot.torles-emlekezo ? 29px : 25px;
             szelesseg: AthelyezesAllapot.torles-jelolo ? 57px : 0px;
             felirat: "Mégse";
             kattintva => { if (AthelyezesAllapot.torles-jelolo) { AthelyezesAllapot.torles-valasz(0); } else { AthelyezesAllapot.valasz(0); } }
