@@ -762,9 +762,19 @@ fn tarolt_allapot(
                 .iter()
                 .map(|gyoker| (gyoker, ScanAllapot::Kizar)),
         );
-    bejegyzesek
+    let mut talalatok: Vec<_> = bejegyzesek
         .filter(|(gyoker, _)| gyokerek::utvonal_alatt(ut, gyoker))
-        .max_by_key(|(gyoker, _)| gyokerek::utvonal_melyseg(gyoker))
+        .collect();
+    talalatok.sort_by_key(|(gyoker, _)| gyokerek::utvonal_melyseg(gyoker));
+    // az örökölt „egyszer" nem takarja el a közbeeső kizárást (#747)
+    let orokolt = talalatok.last().is_some_and(|(gyoker, allapot)| {
+        *allapot == ScanAllapot::Egyszer && !gyokerek::utvonal_alatt(gyoker, ut)
+    });
+    if orokolt && talalatok.len() > 1 {
+        talalatok.pop();
+    }
+    talalatok
+        .pop()
         .map(|(gyoker, allapot)| (gyoker.clone(), allapot))
 }
 
