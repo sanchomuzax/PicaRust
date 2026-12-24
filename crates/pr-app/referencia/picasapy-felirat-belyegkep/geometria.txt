@@ -1,3 +1,0 @@
-a-sima.jpg=290,252,144,108
-b-forgatott.jpg=488,234,108,144
-c-vagott.jpg=650,279,144,54

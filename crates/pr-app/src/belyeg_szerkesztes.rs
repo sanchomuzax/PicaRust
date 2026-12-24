@@ -1,6 +1,7 @@
 //! A rács bélyegképei a kép `.picasa.ini` szerkesztéseivel (#549). Minden itteni művelet lemezt
 //! olvas, ezért csak háttérszálról hívható.
 
+use crate::belyeg_szoveg::Felirat;
 use crate::feladat::Sorban;
 use crate::munkasok::{Foto, Munka};
 use crate::prioritas;
@@ -52,8 +53,10 @@ struct Olvasat {
 /// Egy kép érvényes szerkesztése. Üres kulcs: nincs szerkesztés.
 pub(crate) struct Szerkesztes {
     lepesek: Vec<Lepes>,
-    /// Csak az effekt- és vágáslánc kulcsa a lemezes gyorstárhoz (`filters=` + `crop=`).
-    lanc_kulcs: String,
+    /// A lemezes gyorstár kulcsa: az effekt- és vágáslánc (`filters=` + `crop=`), látható
+    /// feliratnál a teljes `kulcs`, mert a felirat helye a forgatástól is függ.
+    gyorstar_kulcs: String,
+    felirat: Felirat,
     forgatas: u32,
     tukrozes: u8,
     van_szerkesztese: bool,
@@ -63,7 +66,7 @@ pub(crate) struct Szerkesztes {
 }
 
 impl Szerkesztes {
-    /// A lefutó lépések, a forgatás és a tükrözés kulcsa.
+    /// A lefutó lépések, a forgatás, a tükrözés és a látható felirat kulcsa.
     pub(crate) fn kulcs(&self) -> &str {
         &self.kulcs
     }
@@ -80,7 +83,7 @@ impl Szerkesztes {
 
     fn uj(olvasat: &Olvasat, ut: &Path) -> Self {
         let nev = ut.file_name().and_then(|nev| nev.to_str());
-        let (lepesek, forgatas, tukrozes, van_szerkesztese) = olvasat
+        let (lepesek, forgatas, tukrozes, van_szerkesztese, felirat) = olvasat
             .dokumentum
             .as_deref()
             .zip(nev)
@@ -97,6 +100,7 @@ impl Szerkesztes {
                     mezok.rotate_steps,
                     mezok.flip_flags,
                     van_szerkesztese,
+                    Felirat::olvas(szakasz),
                 ))
             })
             .unwrap_or_default();
@@ -111,9 +115,16 @@ impl Szerkesztes {
         if tukrozes != 0 {
             kulcs.push_str(&format!("fl={tukrozes};"));
         }
+        kulcs.push_str(felirat.kulcs());
+        let gyorstar_kulcs = if felirat.kulcs().is_empty() {
+            lanc_kulcs
+        } else {
+            kulcs.clone()
+        };
         Self {
             lepesek,
-            lanc_kulcs,
+            gyorstar_kulcs,
+            felirat,
             forgatas,
             tukrozes,
             van_szerkesztese,
@@ -304,11 +315,12 @@ pub(crate) fn gyorstar_ut(foto: &Foto, gyorstar: &Path, szerkesztes: &Szerkeszte
         &foto.ut,
         foto.meret,
         foto.mtime_ns,
-        &szerkesztes.lanc_kulcs,
+        &szerkesztes.gyorstar_kulcs,
     )
 }
 
-/// A kép bélyegképe a szerkesztéssel, forgatással és tükrözéssel; ha a renderelés elhasal, a nyers kép jön.
+/// A kép bélyegképe a szerkesztéssel, felirattal, forgatással és tükrözéssel; ha a renderelés
+/// elhasal, a nyers kép jön.
 pub(crate) fn belyegkep_szerkesztve(
     foto: &Foto,
     gyorstar: &Path,
@@ -320,12 +332,15 @@ pub(crate) fn belyegkep_szerkesztve(
         foto.meret,
         foto.mtime_ns,
         gyorstar,
-        &szerkesztes.lanc_kulcs,
+        &szerkesztes.gyorstar_kulcs,
         |kep, arany| {
             catch_unwind(AssertUnwindSafe(|| {
-                alkalmaz_vagassal(&szerkesztes.lepesek, &kep, arany)
+                let kep = alkalmaz_vagassal(&szerkesztes.lepesek, &kep, arany);
+                let felirat = &szerkesztes.felirat;
+                felirat.rajzol(kep, szerkesztes.forgatas, szerkesztes.tukrozes)
             }))
             .ok()
+            .flatten()
         },
         cache_hiba,
     )?;
