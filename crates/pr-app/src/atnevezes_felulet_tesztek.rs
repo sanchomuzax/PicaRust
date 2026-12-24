@@ -132,12 +132,12 @@ fn a_sorszamozas_a_bejovo_sorrendet_koveti() -> Result<(), String> {
     assert_eq!(uzenet, None);
     assert_eq!(celok, [mappa.join("kep.jpg"), mappa.join("kep-001.jpg")]);
     // csak kis- és nagybetűs változásnál a saját ini-szakasz miatt kihagyás
-    // jár, ahogy a PicasaPyban, a fájl és a kijelölés a helyén marad
+    // jár, ahogy a PicasaPyban; az üres céllista a kijelölést érintetlenül hagyja
     ir(&mappa.join("d.jpg"), b"d")?;
     ir(&mappa.join(".picasa.ini"), b"[d.jpg]\r\nstar=yes\r\n")?;
     let (uzenet, celok) = vegrehajt(&[kep("d.jpg")], "D", (false, false));
     assert_eq!(uzenet.as_deref(), Some("Kihagyva: d.jpg"));
-    assert_eq!(celok, [mappa.join("d.jpg")]);
+    assert!(celok.is_empty());
     assert!(mappa.join("d.jpg").exists());
     Ok(())
 }
