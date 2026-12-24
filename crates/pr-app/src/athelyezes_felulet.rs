@@ -573,15 +573,16 @@ impl AthelyezesKezelo {
         };
         f.set_export_nyitva(false);
         // elfogadáskor a kilenc beállítás és a célhely mentődik (#738)
+        // a PicasaPy szerint a 0 és az üres mező 800-ként tárolódik (az export eredeti méretű)
+        let meret = f.get_export_meret().trim().parse::<u32>();
+        let meret = meret
+            .ok()
+            .filter(|m| *m > 0)
+            .map_or(800, |m| m.min(100_000));
         let tarolt = ExportBeallitasok {
             hely: f.get_export_hely().to_string(),
             meret_index: usize::try_from(f.get_export_meret_index().clamp(0, 6)).unwrap_or(3),
-            sajat_meret: f
-                .get_export_meret()
-                .trim()
-                .parse()
-                .unwrap_or(800)
-                .clamp(1, 100_000),
+            sajat_meret: meret,
             atmeretezes: f.get_export_atmeretez(),
             minoseg_fokozat: usize::try_from(f.get_export_minoseg().clamp(0, 4)).unwrap_or(0),
             minoseg: u32::try_from(f.get_export_egyeni().clamp(0, 100)).unwrap_or(85),

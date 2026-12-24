@@ -163,8 +163,7 @@ component ExportMezo inherits Rectangle {
             else if (event.text == Key.Return) { AthelyezesAllapot.export-valasz(1); accept }
             else if (root.szurni && (event.text == "\\" || event.text == "/" || event.text == ":"
                 || event.text == "*" || event.text == "?" || event.text == "\"" || event.text == "<"
-                || event.text == ">" || event.text == "|")) { accept }
-            else if (root.csak-szam && event.text.character-count == 1 && !(event.text >= "0" && event.text <= "9")) { accept } else { reject } }
+                || event.text == ">" || event.text == "|")) { accept } else { reject } }
         selection-background-color: #83a7bd; selection-foreground-color: #ffffff;
     }
 }

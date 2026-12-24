@@ -150,18 +150,44 @@ mod tesztek {
     }
     fn nyit(p: &mut Proba) -> Result<(), String> {
         p.menupont_kattintas("menuFile", "menuFileExport")?;
-        var(p, |p| f(p).get_export_nyitva());
+        nyitasra_var(p)
+    }
+    fn nyitasra_var(p: &mut Proba) -> Result<(), String> {
+        var(p, |p| f(p).get_export_nyitva())?;
+        // a párbeszéd az első képkockával jön létre, ekkor kapja meg a mező a fókuszt
+        p.menut_rajzol();
+        p.menut_rajzol();
         Ok(())
     }
-    fn var(p: &mut Proba, kesz: impl Fn(&Proba) -> bool) {
+    fn var(p: &mut Proba, kesz: impl Fn(&Proba) -> bool) -> Result<(), String> {
         for _ in 0..200 {
             p.kezelo.utem(&p.app);
             if kesz(p) {
-                return;
+                return Ok(());
             }
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
-        panic!("a várt állapot nem állt elő");
+        Err("a várt állapot nem állt elő".to_owned())
+    }
+    /// Új programpéldány ugyanazzal a beállításfájllal: a vízjel szövege megmaradt, a `..` a
+    /// célhelyre mutat, üres helynél az Exportálás tiltott.
+    fn ujrainditas_utan(hely: &Path, gyorstar: PathBuf, forras: PathBuf) -> Result<(), String> {
+        let mut p = Proba::uj_gyorstarral(680, gyorstar)?;
+        p.kezelo.allapot.borrow_mut().fotok[0].ut = forras;
+        p.kep_kattintas(0, &[])?;
+        p.kezelo.utem(&p.app);
+        nyit(&mut p)?;
+        assert_eq!(f(&p).get_export_vizjel_szoveg(), " sajat nev ");
+        gepel(&mut p, "..");
+        assert_eq!(f(&p).get_export_nev(), "..");
+        assert_eq!(celmappa(hely, ".."), Some(hely.to_path_buf()));
+        f(&p).set_export_hely("".into());
+        p.kattint(666.0, 552.0, &[]); // üres helynél az Exportálás tiltott
+        assert!(f(&p).get_export_nyitva());
+        billentyu(&mut p, Key::Escape.into());
+        p.kezelo.utem(&p.app);
+        assert!(!f(&p).get_export_nyitva());
+        Ok(())
     }
     #[test]
     fn megnyitas_fokusz_szures_megse_mentes_ures_nev() -> Result<(), String> {
@@ -227,61 +253,65 @@ mod tesztek {
         billentyu(&mut p, Key::LeftArrow.into());
         gepel(&mut p, "/x"); // a kurzor helyben marad a tiltott jelnél
         assert_eq!(f(&p).get_export_nev(), "abxc");
-        p.kattint(407.0, 319.0, &[]); // a méretmező csak számjegyet fogad
+        p.kattint(407.0, 319.0, &[]); // eredeti méretnél a méretmező tiltott
+        gepel(&mut p, "7");
+        assert_eq!(f(&p).get_export_meret(), "640");
+        p.kattint(361.0, 290.0, &[]); // Átméretezés
+        p.kattint(407.0, 319.0, &[]); // a méretmező csak számjegyet fogad, a törlés működik
         gepel(&mut p, "a1b2");
         assert_eq!(f(&p).get_export_meret(), "64012");
+        billentyu(&mut p, Key::Backspace.into());
+        billentyu(&mut p, Key::Home.into());
+        billentyu(&mut p, Key::Delete.into());
+        assert_eq!(f(&p).get_export_meret(), "401");
         p.kattint(358.0, 222.0, &[]); // a számok jelölője ki, majd Mégse
         p.kattint(758.0, 552.0, &[]);
         assert!(!f(&p).get_export_nyitva());
         std::thread::sleep(std::time::Duration::from_millis(50));
         assert_eq!(ExportBeallitasok::beolvas(&gyorstar), tarolt);
-        nyit(&mut p)?;
+        p.kattint(642.0, 653.0, &[]); // másodszor a tálca Exportálás gombjával
+        nyitasra_var(&mut p)?;
         assert!(f(&p).get_export_sorszamozas());
         f(&p).set_export_hely(gyoker.to_string_lossy().into_owned().into());
+        f(&p).set_export_atmeretez(true);
+        f(&p).set_export_meret("0".into()); // 800-ként tárolódik
         f(&p).set_export_nev("".into()); // üres név: közvetlenül a helyre
         p.kattint(666.0, 552.0, &[]);
-        var(&mut p, |p| f(p).get_lap() == AthelyezesLap::Osszegzes);
+        var(&mut p, |p| f(p).get_lap() == AthelyezesLap::Osszegzes)?;
         let exportalt = gyoker.join("1-0.jpg"); // a sorszám a fájlnéven látszik
         assert!(exportalt.is_file());
         let kep = image::open(&exportalt)
             .map_err(|h| h.to_string())?
             .to_rgb8();
         assert!(
-            kep.pixels().any(|px| px.0[0] < 150),
+            kep.pixels().any(|px| px.0[1] > 120),
             "a vízjel látszik a képen"
         );
         let bajtok = std::fs::read(&exportalt).map_err(|h| h.to_string())?;
         let dqt = bajtok
             .windows(2)
             .position(|w| w == [0xff, 0xdb])
-            .expect("van tábla");
+            .ok_or("nincs kvantálási tábla")?;
         assert_eq!(bajtok[dqt + 5], 10, "a 70-es minőség táblája"); // 16*60/100 kerekítve
+        let elfogadott = ExportBeallitasok {
+            hely: gyoker.to_string_lossy().into_owned(),
+            sajat_meret: 800,
+            atmeretezes: true,
+            ..tarolt
+        };
         for _ in 0..200 {
-            if ExportBeallitasok::beolvas(&gyorstar).hely == gyoker.to_string_lossy() {
+            if ExportBeallitasok::beolvas(&gyorstar) == elfogadott {
                 break;
             }
             std::thread::sleep(std::time::Duration::from_millis(10));
         }
-        assert_eq!(
-            ExportBeallitasok::beolvas(&gyorstar).vizjel_szoveg,
-            tarolt.vizjel_szoveg
-        );
+        assert_eq!(ExportBeallitasok::beolvas(&gyorstar), elfogadott);
         drop(p);
-        let mut p = Proba::uj_gyorstarral(680, gyorstar)?; // újraindítás
-        p.kezelo.allapot.borrow_mut().fotok[0].ut = forras;
-        p.kep_kattintas(0, &[])?;
-        p.kezelo.utem(&p.app);
-        nyit(&mut p)?;
-        assert_eq!(f(&p).get_export_vizjel_szoveg(), " sajat nev ");
-        gepel(&mut p, "..");
-        assert_eq!(f(&p).get_export_nev(), "..");
-        assert_eq!(celmappa(&gyoker, ".."), Some(gyoker.clone()));
-        f(&p).set_export_hely("".into());
-        p.kattint(666.0, 552.0, &[]); // üres helynél az Exportálás tiltott
-        assert!(f(&p).get_export_nyitva());
-        billentyu(&mut p, Key::Escape.into());
-        p.kezelo.utem(&p.app);
-        assert!(!f(&p).get_export_nyitva());
+        // újraindítás: a felület szálanként egyszer indítható, ezért új szálon
+        let hely = gyoker.clone();
+        std::thread::spawn(move || ujrainditas_utan(&hely, gyorstar, forras))
+            .join()
+            .map_err(|_| "az újraindított program próbája megállt".to_owned())??;
         let _ = std::fs::remove_dir_all(&gyoker);
         Ok(())
     }
