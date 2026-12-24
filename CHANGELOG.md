@@ -10,7 +10,7 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 - Alacsony ablakban a Finomhangolás és a Retusálás vezérlői nem csúsznak a hisztogramdoboz alá, a Retusálás gombjai az egérkerékkel érhetők el. (#691)
 - Ha a képnézőben nyitott kép eltűnik a szűrés vagy az elrejtés miatt, a néző a helyére lépő képet mutatja, és a felső bélyegképsor nem ürül ki. Diavetítés alatt a nyomva tartott nyíl nem lapoz tovább. (#718)
-Lomtár nélküli meghajtón a törlés képenként kérdez rá a végleges törlésre, Mégse esetén a kép megmarad.
+- Lomtár nélküli meghajtón a törlés képenként kérdez rá a végleges törlésre, Mégse esetén a kép megmarad. (#722)
 
 ## [0.88.1] - 2026-12-24
 
