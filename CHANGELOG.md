@@ -6,6 +6,11 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.88.0] - 2026-12-24
+
+- Az olvasatlan jelölés kilépési mentése lassú beállítás mentésekor sem vész el, és a megnyitás után érkezett kép jelölése megmarad. (#719)
+- A mentés értesítője minden új mentésnél újra a teljes ideig látszik, és a rákattintás nem jut át az alatta lévő képre (#760).
+
 ## [0.87.0] - 2026-12-24
 
 - A másodpéldányok lomtárba helyezése hiba esetén visszaállítja a kísérőket, és a megmaradt fájlokról egyértelmű üzenetet ad (#679).
