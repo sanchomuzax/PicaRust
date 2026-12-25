@@ -1,0 +1,6 @@
+eset=betoltott kep_allapot=Ready fotok_sorszam=0 fokusz=photoViewer panel_latszik=1 reteg_latszik=1 elso_esc_utan: nezo_nyitva=0 vorosszem_aktiv=0
+eset=kijelolessel kep_allapot=Ready fotok_sorszam=0 fokusz=photoViewer panel_latszik=1 reteg_latszik=1 elso_esc_utan: nezo_nyitva=0 vorosszem_aktiv=0 regiok_elotte=1
+eset=kijelolessel_ini redeye_bejegyzes=0
+eset=lapozaskor kep_allapot=Ready fotok_sorszam=1 fokusz=photoViewer panel_latszik=1 reteg_latszik=1 elso_esc_utan: nezo_nyitva=0 vorosszem_aktiv=0
+eset=olvashatatlan kep_allapot=Ready fotok_sorszam=1 fokusz=photoViewer panel_latszik=1 reteg_latszik=1 elso_esc_utan: nezo_nyitva=0 vorosszem_aktiv=0
+eset=video kep_allapot=video fotok_sorszam=3 fokusz=photoViewer panel_latszik=0 reteg_latszik=0 elso_esc_utan: nezo_nyitva=0 vorosszem_aktiv=0

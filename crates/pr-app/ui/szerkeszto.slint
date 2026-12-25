@@ -46,6 +46,8 @@ export struct SzerkesztoAllapot {
 
 export struct NezoFilmszalagCella {
     id: int,
+    // a kép útvonala: a sorszám törlés után másik képet jelölhet, ez nem (#715)
+    ut: string,
     kep: image,
     van: bool,
     aktualis: bool,
