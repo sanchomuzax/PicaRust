@@ -55,6 +55,7 @@ impl Kezelo {
         }
         let mappa = self.allapot.borrow().mappa_index_ut(ut);
         if let Some(mappa) = mappa {
+            self.regi_kijeloles_elengedese(app, mappa);
             self.valassz_mappat(app, mappa);
             if szurt_volt {
                 // a teljes rács a mappa helyén álljon meg, ne a keresés előtti görgetésen
@@ -63,6 +64,8 @@ impl Kezelo {
                     .teljes_racs_helye(app.get_gorgetes());
             }
         } else {
+            // innentől a felhasználó görgetése elengedi a várt mappát
+            app.set_racs_felhasznalo_gorgetett(false);
             let mut oldalsav = self.oldalsav_kezelo.borrow_mut();
             oldalsav.mappat_nyit(app, ut);
             oldalsav.mentett_mappara_var(ut, Instant::now() + MAPPARA_VARAKOZAS);

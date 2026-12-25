@@ -61,7 +61,10 @@ impl Proba {
             }
             self.pereg();
         }
-        for _ in 0..50 {
+        // a 600 ms-os becsúszás valós időben: ütemszámra mérve lassú gépen az értesítő 6
+        // másodperce is letelne
+        let becsuszott = Instant::now() + Duration::from_millis(700);
+        while Instant::now() < becsuszott {
             self.pereg();
         }
         Ok(())

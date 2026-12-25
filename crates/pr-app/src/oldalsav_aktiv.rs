@@ -233,7 +233,7 @@ impl OldalsavKezelo {
         self.utolso.vart_mentett = Some((ut.to_owned(), hatarido));
     }
     /// A várt mappa, amint megjelent a rácsban; a várakozás ezzel véget ér. Lejárat után, vagy
-    /// ha közben máshova váltottak, nincs mire görgetni.
+    /// ha közben görgettek vagy máshova váltottak, nincs mire görgetni.
     pub(crate) fn vart_mentett_mappa(
         &mut self,
         app: &AppWindow,
@@ -242,6 +242,7 @@ impl OldalsavKezelo {
         let (ut, hatarido) = self.utolso.vart_mentett.take()?;
         let elhagyta = self.albumok.aktiv_e()
             || super::kereses_aktiv(app)
+            || app.get_racs_felhasznalo_gorgetett()
             || self.modell.aktiv_ut() != Some(ut.as_str());
         if elhagyta || Instant::now() > hatarido {
             return None;

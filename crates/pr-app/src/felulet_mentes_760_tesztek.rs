@@ -67,6 +67,9 @@ fn pad(nev: &str, album_db: usize, tovabbi: &[&str]) -> Result<Pad, String> {
     jo(std::fs::create_dir_all(&mappa))?;
     // a figyelő a feloldott utat adja vissza, a próbák ahhoz mérnek
     let mappa = jo(mappa.canonicalize())?;
+    // Windowson a figyelő a hosszú utak `\\?\` előtagja nélkül ír, ahogy a program is
+    let rovid = mappa.to_str().and_then(|ut| ut.strip_prefix(r"\\?\"));
+    let mappa = rovid.map_or_else(|| mappa.clone(), PathBuf::from);
     let mut fotok = Vec::new();
     for (sorszam, fajl) in (0..).zip(["a.jpg", "b.jpg", "c.jpg"].iter().chain(tovabbi)) {
         let ut = mappa.join(fajl);

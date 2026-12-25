@@ -14,6 +14,24 @@ const PANEL_KERET: [u8; 3] = [0xcd, 0xcd, 0xcd];
 const PANEL_HATTER: [u8; 3] = [0xf8, 0xf8, 0xf8];
 const PANEL_SAVHATTER: [u8; 3] = [0xdd, 0xdd, 0xdd];
 
+/// A panel feliratának sötét képpontjai: a darabszám és a befoglaló (bal, fent, jobb, lent).
+fn felirat_tintaja(panel: &RgbImage) -> (usize, [u32; 4]) {
+    let sotet: Vec<(u32, u32)> = panel
+        .enumerate_pixels()
+        .filter(|(_, y, p)| (4..31).contains(y) && p.0.iter().all(|c| *c < 128))
+        .map(|(x, y, _)| (x, y))
+        .collect();
+    let szele = |f: fn(&(u32, u32)) -> u32| {
+        let ertekek = sotet.iter().map(f);
+        (
+            ertekek.clone().min().unwrap_or(0),
+            ertekek.max().unwrap_or(0),
+        )
+    };
+    let ((bal, jobb), (fent, lent)) = (szele(|p| p.0), szele(|p| p.1));
+    (sotet.len(), [bal, fent, jobb, lent])
+}
+
 /// Hamis fájlválasztó: mindig a `cel` utat adja.
 fn hamis_valaszto(cel: PathBuf) -> Valaszto {
     Arc::new(move |_: &Path| Ok(Some(cel.clone())))
@@ -145,6 +163,73 @@ fn mentes_maskent_uj_almappaba_a_racs_a_megjeleno_mappara_gorget() -> Result<(),
 }
 
 #[test]
+fn a_racs_masik_mappajara_lepve_a_regi_kijeloles_megszunik() -> Result<(), String> {
+    let mut pad = pad("masikmappa", ROVID_ALBUM, &[])?;
+    let (_, masik_ut) = pad.masik_mappa()?;
+    let _orzo = pad.hamis_valasztoval(Path::new(&masik_ut).join("a-001.jpg"));
+    pad.allo_oraval();
+    pad.menubol_ment("menuFileSaveAs", pad.elso, "masik/a-001.jpg")?;
+    pad.ido(700);
+    assert_eq!(pad.proba.kezelo.kijeloles.kijelolt(), [pad.elso]);
+
+    pad.ertesitore_kattint();
+
+    assert_eq!(pad.aktiv_mappa(), Some(masik_ut), "az aktív mappa");
+    assert!(
+        pad.proba.kezelo.kijeloles.kijelolt().is_empty(),
+        "a másik mappa képe kijelölve maradt: {:?}",
+        pad.proba.kezelo.kijeloles.kijelolt()
+    );
+    Ok(())
+}
+
+#[test]
+fn a_vart_mappa_megjelenese_nem_rantja_el_a_kozben_gorgetett_racsot() -> Result<(), String> {
+    let mut pad = pad("gorgetve", HOSSZU_ALBUM, &[])?;
+    let uj = pad.mappa.join("uj-almappa");
+    jo(std::fs::create_dir_all(&uj))?;
+    let _orzo = pad.hamis_valasztoval(uj.join("a-001.jpg"));
+    pad.menubol_ment("menuFileSaveAs", pad.elso, "uj-almappa/a-001.jpg")?;
+    let uj = szovegkent(&uj)?;
+    pad.ertesitore_kattint();
+    assert!(pad.fejlec_gorgetese(&uj).is_none(), "a mappa már a rácsban");
+
+    // A lista tetejére görget: a lemezen nem létező `album` a figyelőtől eltűnik, és a
+    // rövidebb rács alja máshol már magától is elmozdítaná a görgetést.
+    assert!(
+        pad.proba.app.get_gorgetes() < 0.0,
+        "a rács már a tetején áll"
+    );
+    for _ in 0..60 {
+        if pad.gorgo(500, 200) == 0.0 {
+            break;
+        }
+    }
+    assert_eq!(
+        pad.proba.app.get_gorgetes(),
+        0.0,
+        "a görgő nem ért a tetejére"
+    );
+    let elozo = Mappa {
+        ut: pad.mappa.clone(),
+        nev: "keptar".to_string(),
+        fotok: pad.proba.kezelo.allapot.borrow().fotok[pad.elso..].to_vec(),
+    };
+    pad.proba.kezelo.gyoker = pad.mappa.clone();
+    pad.proba.kezelo.figyelot_indito_mappak = Some(vec![elozo]);
+    pad.var("az új mappa a rácsban", |pad| {
+        pad.fejlec_gorgetese(&uj).is_some()
+    })?;
+    for _ in 0..5 {
+        pad.utem();
+    }
+    let cel = pad.fejlec_gorgetese(&uj).ok_or("nincs új mappa")?;
+    assert!(cel < 0.0, "az új mappára ugrás innen nem látszana");
+    assert_eq!(pad.proba.app.get_gorgetes(), 0.0, "a rács elugrott");
+    Ok(())
+}
+
+#[test]
 fn a_zold_savra_kattintva_az_alatta_levo_kep_nem_lesz_kijelolve() -> Result<(), String> {
     let mut pad = pad("zoldsav", HOSSZU_ALBUM, &[])?;
     pad.allo_oraval();
@@ -257,6 +342,20 @@ fn a_mentes_alatt_a_picasapy_haladasjelzoje_latszik() -> Result<(), String> {
     )
     .map_err(|h| h.to_string())?;
     assert!(pad.haladas_latszik(), "mentés közben nem látszik");
+    // a teljes panelhez mért arány a felirat hiányát nem venné észre
+    let ((sajat_db, sajat_hely), (vart_db, vart_hely)) =
+        (felirat_tintaja(&sajat), felirat_tintaja(&referencia));
+    assert!(
+        sajat_db * 4 >= vart_db * 3 && sajat_db * 3 <= vart_db * 4,
+        "a felirat tintája: {sajat_db}, a PicasaPy-ban {vart_db}"
+    );
+    assert!(
+        sajat_hely
+            .iter()
+            .zip(vart_hely)
+            .all(|(sajat, vart)| sajat.abs_diff(vart) <= 2),
+        "a felirat helye: {sajat_hely:?}, a PicasaPy-ban {vart_hely:?}"
+    );
     assert!(
         elteres.eltero_arany() <= 0.05,
         "a panel eltér a PicasaPy képétől: {}/{}",
