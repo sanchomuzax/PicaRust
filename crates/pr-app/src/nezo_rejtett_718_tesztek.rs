@@ -321,7 +321,7 @@ fn a_keresessel_kiszurt_atnevezett_kepnel_a_nezo_nem_valt_hatteresemenyre() -> R
             let parbeszed = proba.app.global::<crate::AthelyezesAllapot>();
             parbeszed.get_atnevezes_nev() == "zz" && parbeszed.get_atnevezes_engedelyezett()
         })?;
-        pad.proba.kattint(524.0, 427.0);
+        pad.proba.kattint(524.0, 407.0);
         pad.proba.varj("az átnevezett fájl", |_| {
             uj_ut.exists() && !regi_ut.exists()
         })?;

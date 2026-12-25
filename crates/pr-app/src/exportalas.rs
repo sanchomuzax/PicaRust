@@ -4,11 +4,10 @@
 //! átvitel, a szerkesztések beégetése (#737, #786), vízjel (#785), a mentett
 //! felirat (#814). Következő: párbeszéd.
 
-use image::{imageops, RgbImage};
+use image::RgbImage;
 use pr_ini::mezok::photo_fields;
 use pr_ini::{Encoding, IniDocument};
-use pr_render::lanc::szoveg::{aktiv_ertelmezese, SzovegBlokk, SzovegErtek};
-use pr_render::szoveg_rajz::felirat_rajzolas_betukkel;
+use pr_render::lanc::szoveg::SzovegBlokk;
 use pr_render::vagas::{alkalmaz_vagassal_folyamban_jelzessel, tenyleges_lepesek};
 use std::collections::HashMap;
 use std::fs::File;
@@ -16,8 +15,12 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+#[path = "exportalas_felirat.rs"]
+mod felirat;
 #[path = "exportalas_film.rs"]
 mod film;
+#[path = "exportalas_ini.rs"]
+mod ini;
 #[path = "exportalas_jpeg.rs"]
 mod jpeg;
 
@@ -33,10 +36,9 @@ pub(crate) fn jpeg_420(kep: &image::RgbImage, minoseg: u8) -> Result<Vec<u8>, St
 pub(crate) mod metaadat;
 #[path = "exportalas_vizjel.rs"]
 mod vizjel;
+
+pub(crate) use felirat::{bekapcsolt_feliratok, felirat_raegetese, tukroz_es_forgat};
 pub const MERET_ELOBEALLITASOK: [u32; 7] = [320, 480, 640, 800, 1024, 1200, 1600];
-/// A szerkesztő előnézetének hosszabb éle (a PicasaPy `_MAX_PREVIEW_EDGE`-e): a felirat körvonala
-/// ezen a vásznon legfeljebb 8 képpont, ezért a nagyobb képen arányosan vastagabb.
-const SZERKESZTO_ELONEZET_EL: u32 = 2560;
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum MinosegFokozat {
     #[default]
@@ -255,13 +257,17 @@ fn exportal_belso(
     }
     let szelesseg = elemek.len().to_string().len();
     let mut szemcsek = 0usize;
+    let mut ini_sorok = Vec::new();
     for (index, elem) in elemek.iter().enumerate() {
         let elotag = match b.sorszamozas {
             true => format!("{:0szelesseg$}-", index + 1),
             false => String::new(),
         };
         match egy_elem(elem, cel, b, &elotag, &mut idozona, &mut szemcsek) {
-            Ok(ut) => jelentes.kesz.push(ut),
+            Ok(ut) => {
+                ini_sorok.extend(ini::sorok(&elem.forras, &ut));
+                jelentes.kesz.push(ut);
+            }
             Err(ok) => {
                 jelentes.hibas.push(elem.forras.clone());
                 jelentes.okok.push(ok);
@@ -269,10 +275,37 @@ fn exportal_belso(
         }
         haladas(index + 1, elemek.len());
     }
+    ini::ir(cel, &ini_sorok);
     if !jelentes.hibas.is_empty() {
-        jelentes.hiba_fajta = "write";
+        // ha minden hiba oka a nem olvasható forrás, a PicasaPy fájlkeresési szövege jár hozzá
+        let olvashatatlan = jelentes.hibas.iter().all(|f| File::open(f).is_err());
+        jelentes.hiba_fajta = if olvashatatlan { "scanfile" } else { "write" };
     }
     jelentes
+}
+
+/// Az export előtti ellenőrzés (PicasaPy `_export_items`): van-e exportálható kép, és elfér-e a
+/// célban. Hibánál a célmappához semmi nem nyúl.
+pub(crate) fn elozetes_ellenorzes(
+    utak: &[PathBuf],
+    cel: &Path,
+    szabad_hely: fn(&Path) -> Option<u64>,
+) -> Result<(), Jelentes> {
+    if !utak.iter().any(|ut| ut.exists()) {
+        return Err(Jelentes {
+            hiba_fajta: "noimages",
+            ..Jelentes::default()
+        });
+    }
+    let forrasok = utak.iter().map(PathBuf::as_path);
+    if !crate::importalas_felulet_munkas::van_eleg_hely(forrasok, cel, szabad_hely) {
+        return Err(Jelentes {
+            hibas: utak.to_vec(),
+            hiba_fajta: "hely",
+            ..Jelentes::default()
+        });
+    }
+    Ok(())
 }
 fn egy_elem(
     elem: &Elem,
@@ -489,6 +522,9 @@ struct Szerkesztes {
     forgatas: u32,
     tukrozes: u8,
     feliratok: Vec<SzovegBlokk>,
+    /// Az ini `caption=` és `keywords=` értéke, a célmappa ini-jébe kerül (#738).
+    felirat: Option<String>,
+    kulcsszavak: Option<String>,
 }
 
 /// A forrásmappa ini-jéből olvas; hiányzó ini nem szerkeszt. Olvashatatlan
@@ -501,6 +537,8 @@ fn szerkesztes(forras: &Path) -> Result<Szerkesztes, String> {
         forgatas: 0,
         tukrozes: 0,
         feliratok: Vec::new(),
+        felirat: None,
+        kulcsszavak: None,
     };
     let (Some(mappa), Some(nev_os)) = (forras.parent(), forras.file_name()) else {
         return Ok(ures);
@@ -535,18 +573,9 @@ fn szerkesztes(forras: &Path) -> Result<Szerkesztes, String> {
         forgatas: mezok.rotate_steps,
         tukrozes: mezok.flip_flags,
         feliratok: bekapcsolt_feliratok(szakasz.get("text"), szakasz.get("textactive")),
+        felirat: szakasz.get("caption").map(str::to_owned),
+        kulcsszavak: szakasz.get("keywords").map(str::to_owned),
     })
-}
-
-/// A `text=` blokkjai, ha a felirat nincs kikapcsolva (`textactive=0`); az üres tartalmúak nem.
-fn bekapcsolt_feliratok(text: Option<&str>, textactive: Option<&str>) -> Vec<SzovegBlokk> {
-    match text.map(SzovegErtek::ertelmez) {
-        Some(SzovegErtek::Blokkok(blokkok)) if aktiv_ertelmezese(textactive) => blokkok
-            .into_iter()
-            .filter(|b| !b.tartalom.is_empty())
-            .collect(),
-        _ => Vec::new(),
-    }
 }
 
 fn nem_utf8_szakasz<'a>(
@@ -586,25 +615,10 @@ fn renderelt(
     // a körvonal léptéke a forrásé, nem a vágotté: a szerkesztő is a forrást kicsinyíti
     let hosszabb_el = kep.width().max(kep.height());
     let lepesek = tenyleges_lepesek(&szerkesztes.lanc, szerkesztes.crop.as_deref());
-    let (mut kep, vagott) = alkalmaz_vagassal_folyamban_jelzessel(&lepesek, &kep, 1.0, szemcsek);
-    if !szerkesztes.feliratok.is_empty() {
-        let leptek = (hosszabb_el as f32 / SZERKESZTO_ELONEZET_EL as f32).max(1.0);
-        let feloldo = crate::szoveg_betuk::mentett_betu_betoltve;
-        kep = felirat_rajzolas_betukkel(&kep, &szerkesztes.feliratok, leptek, &feloldo);
-    }
-    if szerkesztes.tukrozes & 1 != 0 {
-        imageops::flip_horizontal_in_place(&mut kep);
-    }
-    if szerkesztes.tukrozes & 2 != 0 {
-        imageops::flip_vertical_in_place(&mut kep);
-    }
+    let (kep, vagott) = alkalmaz_vagassal_folyamban_jelzessel(&lepesek, &kep, 1.0, szemcsek);
+    let kep = felirat_raegetese(kep, &szerkesztes.feliratok, hosszabb_el);
     Ok((
-        match szerkesztes.forgatas % 4 {
-            1 => imageops::rotate90(&kep),
-            2 => imageops::rotate180(&kep),
-            3 => imageops::rotate270(&kep),
-            _ => kep,
-        },
+        tukroz_es_forgat(kep, szerkesztes.tukrozes, szerkesztes.forgatas),
         vagott,
     ))
 }
@@ -776,6 +790,9 @@ mod minoseg_tesztek;
 #[path = "exportalas_tesztek.rs"]
 mod tesztek;
 
+#[cfg(test)]
+#[path = "exportalas_ini_tesztek.rs"]
+mod maradek_738_ini;
 #[cfg(test)]
 #[path = "exportalas_787_tesztek.rs"]
 mod tesztek_787;

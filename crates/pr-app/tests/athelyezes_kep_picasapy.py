@@ -9,7 +9,8 @@ Használat (a repó gyökeréből):
         crates/pr-app/tests/athelyezes_kep_picasapy.py --munka .tmp/picasapy-athelyezes
 
 A `--csak-naptar` csak a dátummező lenyíló naptárát veszi fel (`uj-mappa-naptar.png`), a
-`--csak-zene` csak az új mappa ablakát bejelölt zenével (`uj-mappa-zene.png`, #562); mindkettő a
+`--csak-zene` csak az új mappa ablakát bejelölt zenével (`uj-mappa-zene.png`, #562), a
+`--csak-atnevezes` csak az Átnevezés ablakát üres és bejelölt jelölőkkel (#702); mindegyik a
 `geometria.txt` többi sorát meghagyja.
 """
 
@@ -128,6 +129,8 @@ def main() -> None:
     parser.add_argument("--csak-naptar", action="store_true")
     # csak a bejelölt zenéjű ablak (#562): a Tallózás gomb élő állapota
     parser.add_argument("--csak-zene", action="store_true")
+    # csak az Átnevezés ablaka (#702)
+    parser.add_argument("--csak-atnevezes", action="store_true")
     parser.add_argument(
         "--kimenet",
         type=Path,
@@ -229,6 +232,26 @@ def main() -> None:
     if args.csak_zene:
         zene_kep()
         geometria_frissit("uj-mappa-zene-gomb")
+        os._exit(0)
+
+    if args.csak_atnevezes:
+        d = keres("renameManyDialog")
+        kifejezes(d, "openFor([0])")
+        # a név mind a két képen „kep”, végig kijelölve, ahogy a megnyitás hagyja
+        mezo = keres("renameManyField")
+        mezo.setProperty("text", "kep")
+        kifejezes(mezo, "selectAll()")
+        _var(qt_app, 30)
+        x = kifejezes(d, "contentItem.parent.mapToItem(null, 0, 0).x")
+        y = kifejezes(d, "contentItem.parent.mapToItem(null, 0, 0).y")
+        sz, m = d.property("width"), d.property("height")
+        geometria.append(f"atnevezes {x:.0f} {y:.0f} {sz:.0f} {m:.0f}")
+        ment("atnevezes")
+        for jelolo in ("renameManyDateCheck", "renameManySizeCheck"):
+            keres(jelolo).setProperty("checked", True)
+        ment("atnevezes-jelolok")
+        print(keres("renameManySampleLabel").property("text"))
+        geometria_frissit("atnevezes")
         os._exit(0)
 
     # a célsor: a második mappa sora, fölötte egy húzás

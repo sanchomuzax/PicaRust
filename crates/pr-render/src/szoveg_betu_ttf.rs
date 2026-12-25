@@ -1,6 +1,10 @@
 //! Memóriában lévő TrueType/OpenType állományok tábláinak beolvasása (#751).
 //! A csomag nem végez lemezműveletet.
 
+#[path = "szoveg_betu_gpos.rs"]
+mod gpos;
+pub(crate) use gpos::{betukoz_px, GposKern};
+
 /// Egy TTF/TTC állományban talált betűváltozat alapadatai.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BetuAdat {
@@ -17,21 +21,21 @@ pub struct BetuAdat {
     pub alnev: bool,
 }
 
-fn u16_be(b: &[u8], off: usize) -> Option<u16> {
+pub(super) fn u16_be(b: &[u8], off: usize) -> Option<u16> {
     let s = b.get(off..off.checked_add(2)?)?;
     Some(u16::from_be_bytes([s[0], s[1]]))
 }
 
-fn i16_be(b: &[u8], off: usize) -> Option<i16> {
+pub(super) fn i16_be(b: &[u8], off: usize) -> Option<i16> {
     u16_be(b, off).map(|v| v as i16)
 }
 
-fn u32_be(b: &[u8], off: usize) -> Option<u32> {
+pub(super) fn u32_be(b: &[u8], off: usize) -> Option<u32> {
     let s = b.get(off..off.checked_add(4)?)?;
     Some(u32::from_be_bytes([s[0], s[1], s[2], s[3]]))
 }
 
-fn sfnt_offsetek(bytes: &[u8]) -> Vec<(u32, usize)> {
+pub(super) fn sfnt_offsetek(bytes: &[u8]) -> Vec<(u32, usize)> {
     if bytes.get(0..4) == Some(b"ttcf") {
         let Some(db) = u32_be(bytes, 8) else {
             return Vec::new();
@@ -50,7 +54,7 @@ fn sfnt_offsetek(bytes: &[u8]) -> Vec<(u32, usize)> {
     }
 }
 
-fn sfnt_tabla<'a>(bytes: &'a [u8], sfnt_off: usize, tag: &[u8; 4]) -> Option<&'a [u8]> {
+pub(super) fn sfnt_tabla<'a>(bytes: &'a [u8], sfnt_off: usize, tag: &[u8; 4]) -> Option<&'a [u8]> {
     let db = u16_be(bytes, sfnt_off.checked_add(4)?)? as usize;
     let tabla_kezdet = sfnt_off.checked_add(12)?;
     for i in 0..db {
@@ -580,3 +584,6 @@ fn kontur_gorbe_kibontas(pontok: &[(f64, f64, bool)], skala: f64) -> Vec<(f64, f
 #[cfg(test)]
 #[path = "szoveg_betu_tesztek.rs"]
 mod tesztek;
+#[cfg(test)]
+#[path = "szoveg_betu_751_tesztek.rs"]
+mod tesztek_751;

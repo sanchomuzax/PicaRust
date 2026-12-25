@@ -19,6 +19,8 @@ use crate::AppWindow;
 /// A PicasaPy kulcsa és korlátja.
 const KULCS: &str = "export/exportedfolders";
 const LEGFELJEBB: usize = 20;
+/// A Projektek gyűjtemény csukott állapotának PicasaPy-kulcsa.
+const KULCS_CSUKOTT: &str = "view/collection/projects/collapsed";
 
 /// A két lista egymás után, ismétlés nélkül, legfeljebb húsz elemmel.
 fn egyesitve(elol: &[PathBuf], hatul: &[PathBuf]) -> Vec<PathBuf> {
@@ -59,6 +61,8 @@ fn dekodol(ertek: &str) -> Vec<PathBuf> {
 
 enum Uzenet {
     Tarolt(Vec<PathBuf>),
+    /// A tárolt csukott állapot.
+    Csukott(bool),
     /// A létező mappák a megadott és a feloldott útvonalukkal.
     Letezok(Vec<(PathBuf, PathBuf)>),
     /// A kattintott mappa beolvasva.
@@ -71,6 +75,12 @@ pub(super) struct ExportaltMappak {
     be: Receiver<Uzenet>,
     kattintas_ki: Sender<String>,
     kattintas_be: Receiver<String>,
+    csukas_ki: Sender<bool>,
+    csukas_be: Receiver<bool>,
+    /// A felhasználó már kattintott a fejlécre: a később beolvasott érték nem írja felül.
+    csukas_valtott: bool,
+    /// A kép nélküli, kattintott mappa: a mappalistában nincs, a sora itt kap kijelölést.
+    ures_valasztott: Option<String>,
     bekotve: bool,
     betoltes_indult: bool,
 }
@@ -79,12 +89,17 @@ impl Default for ExportaltMappak {
     fn default() -> Self {
         let (ki, be) = mpsc::channel();
         let (kattintas_ki, kattintas_be) = mpsc::channel();
+        let (csukas_ki, csukas_be) = mpsc::channel();
         Self {
             lista: Vec::new(),
             ki,
             be,
             kattintas_ki,
             kattintas_be,
+            csukas_ki,
+            csukas_be,
+            csukas_valtott: false,
+            ures_valasztott: None,
             bekotve: false,
             betoltes_indult: false,
         }
@@ -105,6 +120,14 @@ impl ExportaltMappak {
 
     fn ment(&self, iro: Option<&Rc<BeallitasIro>>, gyorstar: Option<&Path>) {
         let ertekek = vec![(KULCS, TaroltErtek::Szoveg(kodol(&self.lista)))];
+        Self::tarol(ertekek, iro, gyorstar);
+    }
+
+    fn tarol(
+        ertekek: Vec<(&'static str, TaroltErtek)>,
+        iro: Option<&Rc<BeallitasIro>>,
+        gyorstar: Option<&Path>,
+    ) {
         if let Some(iro) = iro {
             iro.ment(ertekek);
         } else if let Some(gyorstar) = gyorstar {
@@ -138,6 +161,11 @@ impl ExportaltMappak {
             app.global::<ProjektAllapot>().on_valasztva(move |ut| {
                 let _ = ki.send(ut.into());
             });
+            let ki = self.csukas_ki.clone();
+            app.global::<ProjektAllapot>()
+                .on_csukva_valtott(move |csukott| {
+                    let _ = ki.send(csukott);
+                });
         }
         let Some(gyorstar) = gyorstar.filter(|_| !self.betoltes_indult) else {
             return;
@@ -145,6 +173,9 @@ impl ExportaltMappak {
         self.betoltes_indult = true;
         let (gyorstar, ki) = (gyorstar.to_path_buf(), self.ki.clone());
         std::thread::spawn(move || {
+            if let Some(csukott) = beallitas_tar::ertek(&gyorstar, KULCS_CSUKOTT) {
+                let _ = ki.send(Uzenet::Csukott(matches!(csukott.trim(), "true" | "1")));
+            }
             let tarolt = beallitas_tar::ertek(&gyorstar, KULCS).unwrap_or_default();
             let _ = ki.send(Uzenet::Tarolt(dekodol(&tarolt)));
         });
@@ -219,6 +250,12 @@ impl super::super::Kezelo {
         let iro = self.oldalsav_kezelo.borrow().iro.clone();
         let exportalt = &mut self.athelyezes.exportalt;
         exportalt.indit(app, gyorstar.as_deref());
+        let csukasok: Vec<bool> = exportalt.csukas_be.try_iter().collect();
+        for csukott in csukasok {
+            exportalt.csukas_valtott = true;
+            let ertek = vec![(KULCS_CSUKOTT, TaroltErtek::Logikai(csukott))];
+            ExportaltMappak::tarol(ertek, iro.as_ref(), gyorstar.as_deref());
+        }
         let mut beolvasottak = Vec::new();
         while let Ok(uzenet) = exportalt.be.try_recv() {
             match uzenet {
@@ -232,6 +269,11 @@ impl super::super::Kezelo {
                     }
                     exportalt.frissit();
                 }
+                Uzenet::Csukott(csukott) => {
+                    if !exportalt.csukas_valtott {
+                        app.global::<ProjektAllapot>().set_csukva(csukott);
+                    }
+                }
                 Uzenet::Letezok(letezok) => modellbe(app, &letezok),
                 Uzenet::Beolvasva(ut, mappak) => beolvasottak.push((ut, mappak)),
             }
@@ -242,13 +284,35 @@ impl super::super::Kezelo {
             self.athelyezes.exportalt.beolvas_mappa(ut);
         }
         for (ut, mappak) in beolvasottak {
+            let ures = !mappak
+                .iter()
+                .any(|mappa| mappa.ut == Path::new(&ut) && !mappa.fotok.is_empty());
             self.exportalt_mappat_atvesz(app, mappak);
+            if ures {
+                // a kép nélküli mappa nem kerül a mappalistába: a sora jelöli ki magát,
+                // mint a PicasaPy-ban a `currentFolder`
+                let mut oldalsav = self.oldalsav_kezelo.borrow_mut();
+                oldalsav.modell.aktivat_elenged();
+                oldalsav.szinkronizal(app);
+            }
+            self.athelyezes.exportalt.ures_valasztott = ures.then(|| ut.clone());
             let _ = self.felulet_ki.send(FeluletiEsemeny::MappaUtValasztva(ut));
         }
         // a kijelölés-kiemelés a mappalistáét követi; album-nézetben nincs kijelölt mappa
         let aktiv = if app.get_aktiv_album().is_empty() {
             let oldalsav = self.oldalsav_kezelo.borrow();
-            oldalsav.modell.aktiv_ut().unwrap_or_default().to_owned()
+            match oldalsav.modell.aktiv_ut() {
+                Some(ut) => {
+                    self.athelyezes.exportalt.ures_valasztott = None;
+                    ut.to_owned()
+                }
+                None => self
+                    .athelyezes
+                    .exportalt
+                    .ures_valasztott
+                    .clone()
+                    .unwrap_or_default(),
+            }
         } else {
             String::new()
         };

@@ -7,6 +7,95 @@ use crate::racsmodell::Allapot;
 use slint::platform::{Key, WindowEvent};
 use slint::{ComponentHandle, SharedString};
 use std::time::Duration;
+
+#[test]
+fn a_702_regi_qt_nyelvkodok_es_valtozatok_terulete_megmarad() {
+    for (nyelv, vart) in [
+        ("tl", "8-1-2004 9-05-03 AM"),
+        ("sh", "1. 8. 2004. 09-05-03"),
+        ("mo", "01.08.2004 09-05-03"),
+        ("in", "01-08-2004 09.05.03"),
+        ("iw", "1.8.2004 9-05-03"),
+        ("zh-TW_pronun", "2004-8-1 上午9-05-03"),
+        ("en_GB_valami", "01-08-2004 09-05-03"),
+    ] {
+        assert_eq!(
+            datum::datum_utotag("2004-08-01T09:05:03", nyelv),
+            vart,
+            "{nyelv}"
+        );
+    }
+}
+
+#[test]
+fn a_702_picasapy_idobelyeg_esetekben_az_ido_es_a_nyers_hibas_datum_latszik() {
+    for (iso, nyelv, vart) in [
+        ("2004-08-01T09:05", "en_US", "8-1-2004 9-05-00 AM"),
+        ("2004-08-01T09:05:03.125", "en_US", "8-1-2004 9-05-03 AM"),
+        ("2004-08-01T09:05:03Z", "en_US", "8-1-2004 9-05-03 AM"),
+        ("2004-08-01T09:05:03+02:30", "en_US", "8-1-2004 9-05-03 AM"),
+        ("2004-02-30T09:05:03", "en_US", "2004-02-30"),
+    ] {
+        assert_eq!(datum::datum_utotag(iso, nyelv), vart, "{iso}");
+    }
+}
+
+#[test]
+fn a_702_windows_a_sajat_rovid_formajat_hasznalja_es_kihagyja_a_kornyezetet() {
+    let beallitas = datum::windows_beallitas("en-US", "M/d/yy", "h:mm tt", ".", ".", "AM", "PM");
+    assert!(beallitas.is_some(), "a Windows rövid mintái átalakíthatók");
+    let Some(beallitas) = beallitas else {
+        return;
+    };
+    assert_eq!(
+        datum::datum_utotag_beallitassal("2004-08-01T14:30:45", &beallitas),
+        "8.1.2004 2.30.45 PM"
+    );
+    assert_eq!(
+        datum::windows_minta("dd.MM.yy", true, ".", ":").as_deref(),
+        Some("dd.MM.yyyy")
+    );
+    // a mintában már szereplő másodperc nem kerül bele még egyszer, az idézett szöveg nem elválasztó
+    for (minta, vart) in [
+        ("H:mm:ss", "H:mm:ss"),
+        ("h:mm:ss tt", "h:mm:ss Ap"),
+        ("H'h'mm", "H'h'mm:ss"),
+        ("H\"s\"mm", "H's'mm:ss"),
+    ] {
+        assert_eq!(
+            datum::windows_minta(minta, false, "/", ":").as_deref(),
+            Some(vart),
+            "{minta}"
+        );
+    }
+    assert_eq!(
+        datum::datum_utotag("2004-08-01T14:30:45", "EN_us"),
+        datum::datum_utotag("2004-08-01T14:30:45", "en_US")
+    );
+    assert_eq!(
+        nyelv_valasztas(
+            [
+                Some("en_US".into()),
+                Some("de_DE".into()),
+                Some("fi_FI".into())
+            ],
+            Some("hu-HU".into()),
+            true,
+        ),
+        "hu_HU"
+    );
+}
+
+#[cfg(windows)]
+#[test]
+fn a_702_windows_futaskor_lekeri_a_felhasznaloi_rovid_formakat() -> Result<(), String> {
+    let beallitas = windows_kimenet().ok_or("a Windows kultúra rövid mintái nem érhetők el")?;
+    let utotag = datum::datum_utotag_beallitassal("2004-08-01T14:30:45", &beallitas);
+    assert!(utotag.contains("2004"), "{utotag}");
+    assert!(!utotag.contains(':'), "{utotag}");
+    Ok(())
+}
+
 #[test]
 fn a_celnev_es_a_bevitel_a_picasapy_szabalyat_koveti() {
     let foglalt = ["nyaralas.jpg", "nyaralas-001.jpg", "kep-2.jpg"];
@@ -55,7 +144,7 @@ fn a_celnev_es_a_bevitel_a_picasapy_szabalyat_koveti() {
         ("2004-08-01T12:59:59", "zh_TW", "2004-8-1 下午12-59-59"),
         ("ismeretlen idő", "hu_HU", "ismeretlen"),
     ] {
-        assert_eq!(datum_utotag(iso, nyelv), vart);
+        assert_eq!(datum::datum_utotag(iso, nyelv), vart);
     }
     // minden területi beállítás a PicasaPy valódi kimenetéhez mérve (#702)
     let mert = include_str!("../referencia/picasapy-datumformak/elvart.tsv");
@@ -66,7 +155,7 @@ fn a_celnev_es_a_bevitel_a_picasapy_szabalyat_koveti() {
             .iter()
             .zip(&mezok[1..])
         {
-            let sajat = datum_utotag(iso, mezok[0]);
+            let sajat = datum::datum_utotag(iso, mezok[0]);
             if sajat != *vart {
                 elteresek.push(format!("{}: {sajat} / {vart}", mezok[0]));
             }
@@ -79,21 +168,23 @@ fn a_celnev_es_a_bevitel_a_picasapy_szabalyat_koveti() {
         datum: Some("2004-08-01T14:30:45".to_owned()),
         meret: Some((640, 480)),
     };
+    let beallitas = datum::beallitas("hu_HU");
     assert_eq!(
-        torzs("nyar", &kep, (true, true), "hu_HU"),
+        torzs("nyar", &kep, (true, true), Some(&beallitas)),
         "nyar 2004. 08. 01. 14-30-45 640x480"
     );
-    assert_eq!(torzs("nyar", &kep, (false, false), "hu_HU"), "nyar");
+    assert_eq!(torzs("nyar", &kep, (false, false), None), "nyar");
     // az LC_ALL előzi az LC_TIME értékét, Windowson a rendszeré jön
     assert_eq!(
         nyelv_valasztas(
             [Some("fi_FI".into()), Some("de_DE".into()), None],
-            Some("hu-HU".into())
+            Some("hu-HU".into()),
+            false,
         ),
         "fi_FI"
     );
     assert_eq!(
-        nyelv_valasztas([None, None, None], Some("hu-HU".into())),
+        nyelv_valasztas([None, None, None], Some("hu-HU".into()), false),
         "hu_HU"
     );
     // csak kis- és nagybetűs változásnál Windowson nincs sorszám-utótag,
@@ -162,14 +253,32 @@ fn a_sorszamozas_a_bejovo_sorrendet_koveti() -> Result<(), String> {
     let (uzenet, celok) = vegrehajt(&[kep("c.jpg"), kep("a.jpg")], "kep", (false, false));
     assert_eq!(uzenet, None);
     assert_eq!(celok, [mappa.join("kep.jpg"), mappa.join("kep-001.jpg")]);
-    // csak kis- és nagybetűs változásnál a saját ini-szakasz miatt kihagyás
-    // jár, ahogy a PicasaPyban; az üres céllista a kijelölést érintetlenül hagyja
+    // csak kis- és nagybetűs változásnál Windowson a saját ini-szakasz nem
+    // akadály, az átnevezés végbemegy és a szakasz követi; máshol kihagyás
+    // jár, és az üres céllista a kijelölést érintetlenül hagyja
     ir(&mappa.join("d.jpg"), b"d")?;
     ir(&mappa.join(".picasa.ini"), b"[d.jpg]\r\nstar=yes\r\n")?;
     let (uzenet, celok) = vegrehajt(&[kep("d.jpg")], "D", (false, false));
-    assert_eq!(uzenet.as_deref(), Some("Kihagyva: d.jpg"));
-    assert!(celok.is_empty());
-    assert!(mappa.join("d.jpg").exists());
+    #[cfg(windows)]
+    {
+        assert_eq!(uzenet, None);
+        assert_eq!(celok, [mappa.join("D.jpg")]);
+        let nevek: Vec<String> = std::fs::read_dir(&mappa)
+            .map_err(|h| h.to_string())?
+            .map(|elem| elem.map(|e| e.file_name().to_string_lossy().into_owned()))
+            .collect::<Result<_, _>>()
+            .map_err(|h| h.to_string())?;
+        assert!(nevek.contains(&"D.jpg".to_owned()), "{nevek:?}");
+        assert!(!nevek.contains(&"d.jpg".to_owned()), "{nevek:?}");
+        let ini = std::fs::read_to_string(mappa.join(".picasa.ini")).map_err(|h| h.to_string())?;
+        assert!(ini.contains("[D.jpg]"), "{ini}");
+    }
+    #[cfg(not(windows))]
+    {
+        assert_eq!(uzenet.as_deref(), Some("Kihagyva: d.jpg"));
+        assert!(celok.is_empty());
+        assert!(mappa.join("d.jpg").exists());
+    }
     Ok(())
 }
 fn utemek(p: &mut Proba, db: usize) {
@@ -265,7 +374,7 @@ fn a_f2_parbeszed_atnevezi_a_kijelolt_kepet_es_a_racs_frissul() -> Result<(), St
     }
     assert_eq!(f(&p).get_atnevezes_nev(), "xy");
     assert!(f(&p).get_atnevezes_engedelyezett());
-    p.kattint(524.0, 427.0, &[]);
+    p.kattint(524.0, 407.0, &[]);
     assert!(
         p.kezelo.athelyezes.szal.is_some(),
         "a szál fogantyúja megmarad"
@@ -299,7 +408,7 @@ fn a_f2_parbeszed_atnevezi_a_kijelolt_kepet_es_a_racs_frissul() -> Result<(), St
     billentyu(&mut p, Key::F2.into());
     lap_var(&mut p, AthelyezesLap::Atnevezes)?;
     // Dátum jelölő: minta és engedélyezés azonos névnél is, mentéssel
-    p.kattint(486.0, 349.0, &[]);
+    p.kattint(486.0, 329.0, &[]);
     utemek(&mut p, 2);
     assert!(f(&p).get_atnevezes_datum() && f(&p).get_atnevezes_engedelyezett());
     assert_eq!(
@@ -319,12 +428,12 @@ fn a_f2_parbeszed_atnevezi_a_kijelolt_kepet_es_a_racs_frissul() -> Result<(), St
     var(&mut p, "a jelölő visszatöltése", |p| {
         lap(p) == AthelyezesLap::Atnevezes && f(p).get_atnevezes_datum()
     })?;
-    p.kattint(486.0, 349.0, &[]);
+    p.kattint(486.0, 329.0, &[]);
     utemek(&mut p, 2);
     assert!(!f(&p).get_atnevezes_datum() && !f(&p).get_atnevezes_engedelyezett());
     billentyu(&mut p, " ".into());
     assert!(!f(&p).get_atnevezes_engedelyezett());
-    p.kattint(524.0, 427.0, &[]);
+    p.kattint(524.0, 407.0, &[]);
     utemek(&mut p, 2);
     assert_eq!(lap(&p), AthelyezesLap::Atnevezes);
     billentyu(&mut p, Key::Escape.into());
@@ -342,7 +451,7 @@ fn a_f2_parbeszed_atnevezi_a_kijelolt_kepet_es_a_racs_frissul() -> Result<(), St
     billentyu(&mut p, "a".into());
     billentyu(&mut p, "a".into());
     assert_eq!(f(&p).get_atnevezes_nev(), "aa");
-    p.kattint(524.0, 427.0, &[]);
+    p.kattint(524.0, 407.0, &[]);
     var(&mut p, "a nézőben átnevezett fájl", |_| {
         forras.join("aa.jpg").exists()
     })?;
@@ -369,7 +478,7 @@ fn a_f2_parbeszed_atnevezi_a_kijelolt_kepet_es_a_racs_frissul() -> Result<(), St
         billentyu(&mut p, karakter.into());
     }
     assert_eq!(f(&p).get_atnevezes_nev(), "bnyar");
-    p.kattint(524.0, 427.0, &[]);
+    p.kattint(524.0, 407.0, &[]);
     // a "Kihagyva" a nem modális hibasávon jelenik meg
     var(&mut p, "hibasáv", |p| {
         p.app
@@ -384,5 +493,163 @@ fn a_f2_parbeszed_atnevezi_a_kijelolt_kepet_es_a_racs_frissul() -> Result<(), St
         ini.contains("[bnyar.jpg]") && ini.contains("caption=Idegen") && !ini.contains("[b.jpg]"),
         "{ini}"
     );
+    Ok(())
+}
+
+#[test]
+fn a_csak_betu_valtas_es_a_feluliras_tilalma() -> Result<(), String> {
+    let kep = PathBuf::from("/kepek/kep.jpg");
+    assert!(crate::athelyezes::csak_betut_valt(
+        &kep,
+        &PathBuf::from("/kepek/Kep.jpg")
+    ));
+    assert!(!crate::athelyezes::csak_betut_valt(&kep, &kep));
+    assert!(!crate::athelyezes::csak_betut_valt(
+        &kep,
+        &PathBuf::from("/kepek/mas.jpg")
+    ));
+    assert!(!crate::athelyezes::csak_betut_valt(
+        &kep,
+        &PathBuf::from("/masik/Kep.jpg")
+    ));
+    // valóban más, létező fájlt egyik rendszeren sem ír felül
+    let tar = Tar::uj("atnevezes-feluliras")?;
+    let mappa = tar.mappa("kepek")?;
+    ir(&mappa.join("a.jpg"), b"egy")?;
+    ir(&mappa.join("b.jpg"), b"ketto")?;
+    let hiba =
+        match crate::athelyezes::kep_athelyezese_fajl(&mappa.join("a.jpg"), &mappa.join("b.jpg")) {
+            Ok(()) => return Err("a létező cél nem írható felül".to_owned()),
+            Err(hiba) => hiba,
+        };
+    assert!(hiba.contains("már van ilyen nevű fájl"), "{hiba}");
+    assert_eq!(
+        std::fs::read(mappa.join("a.jpg")).map_err(|h| h.to_string())?,
+        b"egy"
+    );
+    assert_eq!(
+        std::fs::read(mappa.join("b.jpg")).map_err(|h| h.to_string())?,
+        b"ketto"
+    );
+    // ahol a két név külön fájl, a betűváltás sem írja felül a másikat
+    #[cfg(not(windows))]
+    {
+        ir(&mappa.join("kep.jpg"), b"kicsi")?;
+        ir(&mappa.join("Kep.jpg"), b"nagy")?;
+        assert!(crate::athelyezes::kep_athelyezese_fajl(
+            &mappa.join("kep.jpg"),
+            &mappa.join("Kep.jpg")
+        )
+        .is_err());
+        assert_eq!(
+            std::fs::read(mappa.join("kep.jpg")).map_err(|h| h.to_string())?,
+            b"kicsi"
+        );
+        assert_eq!(
+            std::fs::read(mappa.join("Kep.jpg")).map_err(|h| h.to_string())?,
+            b"nagy"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+#[cfg(windows)]
+fn windowson_a_csak_betu_valto_atnevezes_az_ini_es_az_eredeti_koveti() -> Result<(), String> {
+    let tar = Tar::uj("atnevezes-betu")?;
+    let mappa = tar.mappa("kepek")?;
+    ir(&mappa.join("kep.jpg"), b"szerkesztett")?;
+    ir(&mappa.join(".picasa.ini"), b"[kep.jpg]\r\nstar=yes\r\n")?;
+    ir(&mappa.join(".picasaoriginals/kep.jpg"), b"eredeti")?;
+    ir(
+        &mappa.join(".picasaoriginals/.picasa.ini"),
+        b"[kep.jpg]\r\nfilters=autolight=1;\r\n",
+    )?;
+    let kepek = vec![Atnevezendo {
+        ut: mappa.join("kep.jpg"),
+        datum: None,
+        meret: None,
+    }];
+    let (uzenet, celok) = vegrehajt(&kepek, "Kep", (false, false));
+    assert_eq!(uzenet, None);
+    assert_eq!(celok, [mappa.join("Kep.jpg")]);
+    // a név tényleges alakja a mappa bejegyzéseiből látszik, nem abból, hogy létezik
+    let nevek = |mappa: &Path| -> Result<Vec<String>, String> {
+        std::fs::read_dir(mappa)
+            .map_err(|h| h.to_string())?
+            .map(|elem| elem.map(|e| e.file_name().to_string_lossy().into_owned()))
+            .collect::<Result<_, _>>()
+            .map_err(|h| h.to_string())
+    };
+    assert!(nevek(&mappa)?.contains(&"Kep.jpg".to_owned()));
+    assert!(!nevek(&mappa)?.contains(&"kep.jpg".to_owned()));
+    let eredetik = mappa.join(".picasaoriginals");
+    assert!(nevek(&eredetik)?.contains(&"Kep.jpg".to_owned()));
+    assert!(!nevek(&eredetik)?.contains(&"kep.jpg".to_owned()));
+    assert_eq!(
+        std::fs::read(mappa.join("Kep.jpg")).map_err(|h| h.to_string())?,
+        b"szerkesztett"
+    );
+    assert_eq!(
+        std::fs::read(eredetik.join("Kep.jpg")).map_err(|h| h.to_string())?,
+        b"eredeti"
+    );
+    let ini = std::fs::read_to_string(mappa.join(".picasa.ini")).map_err(|h| h.to_string())?;
+    assert!(
+        ini.contains("[Kep.jpg]") && ini.contains("star=yes"),
+        "{ini}"
+    );
+    let ini = std::fs::read_to_string(eredetik.join(".picasa.ini")).map_err(|h| h.to_string())?;
+    assert!(
+        ini.contains("[Kep.jpg]") && ini.contains("filters=autolight=1;"),
+        "{ini}"
+    );
+    Ok(())
+}
+
+#[test]
+#[cfg(windows)]
+fn windowson_a_cel_neven_allo_arva_szakasznal_semmi_sem_valtozik() -> Result<(), String> {
+    let tar = Tar::uj("atnevezes-arva")?;
+    let mappa = tar.mappa("kepek")?;
+    let ini = b"[kep.jpg]\r\nstar=yes\r\n[Kep.jpg]\r\ncaption=idegen\r\n";
+    ir(&mappa.join("kep.jpg"), b"kep")?;
+    ir(&mappa.join(".picasa.ini"), ini)?;
+    let kepek = vec![Atnevezendo {
+        ut: mappa.join("kep.jpg"),
+        datum: None,
+        meret: None,
+    }];
+    let (uzenet, celok) = vegrehajt(&kepek, "Kep", (false, false));
+    assert_eq!(uzenet.as_deref(), Some("Kihagyva: kep.jpg"));
+    assert!(celok.is_empty(), "{celok:?}");
+    let megvan = std::fs::read_dir(&mappa)
+        .map_err(|h| h.to_string())?
+        .flatten()
+        .any(|elem| elem.file_name() == "kep.jpg");
+    assert!(megvan, "a kép régi neve megmarad");
+    assert_eq!(
+        std::fs::read(mappa.join(".picasa.ini")).map_err(|h| h.to_string())?,
+        ini
+    );
+    Ok(())
+}
+
+#[test]
+#[cfg(windows)]
+fn windowson_a_kisbetusen_azonos_de_kulon_fajlt_nem_irja_felul() -> Result<(), String> {
+    let tar = Tar::uj("atnevezes-kulon-fajl")?;
+    let mappa = tar.mappa("kepek")?;
+    let (egyik, masik) = (
+        mappa.join("stra\u{df}e.jpg"),
+        mappa.join("stra\u{1e9e}e.jpg"),
+    );
+    ir(&egyik, b"egyik")?;
+    ir(&masik, b"masik")?;
+    assert!(crate::athelyezes::csak_betut_valt(&egyik, &masik));
+    assert!(!crate::athelyezes::sajat_nev(&egyik, &masik));
+    assert!(crate::athelyezes::kep_athelyezese_fajl(&egyik, &masik).is_err());
+    assert_eq!(std::fs::read(&egyik).map_err(|h| h.to_string())?, b"egyik");
+    assert_eq!(std::fs::read(&masik).map_err(|h| h.to_string())?, b"masik");
     Ok(())
 }

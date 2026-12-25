@@ -1,3 +1,5 @@
 kijelolt-0.png=599,200,340x180
+ures-0.png=599,200,340x180
+ures_fogantyu=-39.5,0.6000000000000227
 kijelolt-90.png=679,120,180x340
 kozep=769,290
