@@ -388,7 +388,7 @@ fn pillanatkepet_ir(
     bajtok: &[u8],
     adatok: &fs::Metadata,
     nyom: &mut Nyom,
-) -> io::Result<()> {
+) -> io::Result<PathBuf> {
     let ut = Path::new(nev);
     let to = ut.file_stem().unwrap_or_default().to_string_lossy();
     let kit = ut
@@ -424,8 +424,8 @@ fn pillanatkepet_ir(
         Some(adatok.permissions()),
         adatok.modified().ok(),
     )?;
-    nyom.fajlok.push(cel);
-    Ok(())
+    nyom.fajlok.push(cel.clone());
+    Ok(cel)
 }
 
 /// Az eredetik ini-je: a lánc, a mentés előtti idő, a képre került felirat, és az eredeti meg
@@ -565,7 +565,8 @@ pub(crate) fn kep_mentese_pontokkal(
     let adatok = fs::metadata(ut)?;
     let modositva = adatok.modified()?;
     let fo_ini = mappa.join(".picasa.ini");
-    let terv = Terv::ini_bol(&betolt_vagy_ures(&fo_ini)?, nev);
+    let fo_dokumentum = betolt_vagy_ures(&fo_ini)?;
+    let terv = Terv::ini_bol(&fo_dokumentum, nev);
     let feliratos = !terv.feliratok().is_empty();
     let kep = kesz_kep(ut, &terv)?;
     let vagott = tenyleges_lepesek(&terv.lanc, terv.crop.as_deref())
@@ -592,11 +593,6 @@ pub(crate) fn kep_mentese_pontokkal(
     let mut iras = || -> io::Result<()> {
         let (masolat, uj_masolat) =
             eredetit_eltesz(mappa, nev, &eredeti, &adatok, &mut nyom, pont)?;
-        pillanatkepet_ir(mappa, nev, &eredeti, &adatok, &mut nyom)?;
-        let atmeneti = atmeneti_ut(ut);
-        nyom.atmeneti = Some(atmeneti.clone());
-        uj_fajlba(&atmeneti, &kodolt, Some(adatok.permissions()), None)?;
-        pont(Pont::Atmeneti)?;
         let eredeti_ini = masolat.with_file_name(".picasa.ini");
         let elotte = match fs::read(&eredeti_ini) {
             Ok(bajtok) => Some(bajtok),
@@ -604,6 +600,19 @@ pub(crate) fn kep_mentese_pontokkal(
             Err(hiba) => return Err(hiba),
         };
         nyom.ini = Some((eredeti_ini.clone(), elotte));
+        let pillanatkep = pillanatkepet_ir(mappa, nev, &eredeti, &adatok, &mut nyom)?;
+        let meta = vissza::mentes_meta_mentese(
+            &pillanatkep,
+            nev,
+            &fo_dokumentum,
+            &eredeti_ini,
+            &kodolt,
+        )?;
+        nyom.fajlok.push(meta);
+        let atmeneti = atmeneti_ut(ut);
+        nyom.atmeneti = Some(atmeneti.clone());
+        uj_fajlba(&atmeneti, &kodolt, Some(adatok.permissions()), None)?;
+        pont(Pont::Atmeneti)?;
         eredeti_inibe(&eredeti_ini, nev, &terv, feliratos, modositva, uj_masolat)?;
         // közben más nem írt sem a képbe, sem a szerkesztésbe
         if fs::read(ut)? != eredeti || Terv::ini_bol(&betolt_vagy_ures(&fo_ini)?, nev) != terv {
@@ -673,3 +682,11 @@ pub(crate) mod kapu {
 #[cfg(test)]
 #[path = "mentes_eredeti_tesztek.rs"]
 mod tesztek;
+
+#[path = "mentes_eredeti_vissza.rs"]
+mod vissza;
+
+pub(crate) use vissza::{
+    eredeti_elerheto, eredeti_visszaallitasa, kulso_valtozas,
+    utolso_mentes_visszavonasa, utolso_mentes_visszavonhato,
+};
