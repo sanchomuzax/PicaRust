@@ -67,6 +67,10 @@ fn kattint(app: &AppWindow, (x, y): (f32, f32)) {
 
 /// A sima kérdés elfogadása után megvárja a külön kérdést.
 fn kulon_kerdesig(app: &AppWindow) {
+    kulon_kerdesig_varakozassal(app, true);
+}
+
+fn kulon_kerdesig_varakozassal(app: &AppWindow, varakozas: bool) {
     let felulet = app.global::<AthelyezesAllapot>();
     felulet.invoke_torles_kert();
     varj_a_parbeszedre(app);
@@ -76,7 +80,21 @@ fn kulon_kerdesig(app: &AppWindow) {
         felulet.get_torles_azonnali(),
         "a külön kérdés nem nyílt meg"
     );
-    std::thread::sleep(DUPLA_KATTINTAS_UTAN);
+    if varakozas {
+        std::thread::sleep(DUPLA_KATTINTAS_UTAN);
+    }
+}
+
+/// Valódi Shift+Tab: a Shift lenyomva marad, amíg a Tab leütése tart.
+fn shift_tab(app: &AppWindow) {
+    let ablak = app.window();
+    ablak.dispatch_event(WindowEvent::KeyPressed {
+        text: Key::Shift.into(),
+    });
+    billentyu(app, Key::Tab);
+    ablak.dispatch_event(WindowEvent::KeyReleased {
+        text: Key::Shift.into(),
+    });
 }
 
 /// A kész törlések jelzésében érkezett utak; az első jelzésig vár.
@@ -427,6 +445,92 @@ fn a_kulon_kerdes_tabja_utan_a_szokoz_torol() -> Result<(), String> {
         !felulet.get_torles_azonnali(),
         "a Törlés után a kérdés nyitva maradt"
     );
+    let _ = fs::remove_dir_all(&gyoker);
+    Ok(())
+}
+
+/// A Shift+Tab valódi leütéssel is a másik gombra viszi a fókuszt.
+#[test]
+fn a_kulon_kerdesen_a_valodi_shift_tab_a_torlesre_viszi_a_fokuszt() -> Result<(), String> {
+    let (gyoker, kep) = egy_kep("valodi-shift-tab")?;
+    let kepek = std::slice::from_ref(&kep);
+    let (_ablak, app, _orzo) =
+        parbeszed_proba_lomtarral(&gyoker, kepek, None, None, Some(mindig_tizenot()), None)?;
+    kulon_kerdesig(&app);
+    shift_tab(&app);
+    billentyu(&app, Key::Return);
+    varj_amig(|| kep.exists());
+    assert!(!kep.exists(), "a Shift+Tab után az Enter nem törölt");
+    let _ = fs::remove_dir_all(&gyoker);
+    Ok(())
+}
+
+/// A megnyitás utáni 400 ezredmásodpercben a Tab és az Enter válaszát az őr elnyeli,
+/// de a fókusz nem ugorhat vissza némán a Mégsére: az őr után az Enter töröl.
+#[test]
+fn a_gyors_tab_es_enter_utan_a_fokusz_a_torlesen_marad() -> Result<(), String> {
+    let (gyoker, kep) = egy_kep("gyors-tab-enter")?;
+    let kepek = std::slice::from_ref(&kep);
+    let (_ablak, app, _orzo) =
+        parbeszed_proba_lomtarral(&gyoker, kepek, None, None, Some(mindig_tizenot()), None)?;
+    let felulet = app.global::<AthelyezesAllapot>();
+    kulon_kerdesig_varakozassal(&app, false);
+    billentyu(&app, Key::Tab);
+    billentyu(&app, Key::Return);
+    assert!(
+        felulet.get_torles_azonnali() && kep.exists(),
+        "az őr nem nyelte el a gyors jóváhagyást"
+    );
+    std::thread::sleep(DUPLA_KATTINTAS_UTAN);
+    billentyu(&app, Key::Return);
+    varj_amig(|| kep.exists());
+    assert!(!kep.exists(), "a fókusz némán visszaugrott a Mégsére");
+    let _ = fs::remove_dir_all(&gyoker);
+    Ok(())
+}
+
+/// Két gyors jóváhagyás után az első elkészülte után sem kérhető újra a törlés,
+/// amíg a második még fut. A második kép sok kísérője és nagy listája
+/// lassítja a törlését, így az első kész jelzése biztosan előbb érkezik.
+#[test]
+fn az_elso_kesz_jelzese_utan_sem_kerheto_ujra_amig_a_masodik_fut() -> Result<(), String> {
+    let (gyoker, kepek) = ket_kep("ket-jovahagyas")?;
+    let eredetiek = gyoker.join("Originals");
+    fs::create_dir_all(&eredetiek).map_err(|hiba| hiba.to_string())?;
+    for szam in 0..200 {
+        ir(&eredetiek.join(format!("b.{szam}.jpg")), b"regi")?;
+    }
+    let mut lista = String::new();
+    for szam in 0..20000 {
+        lista.push_str(&format!("[masik-{szam}.jpg]\r\nstar=yes\r\n"));
+    }
+    ir(&eredetiek.join(".picasa.ini"), lista.as_bytes())?;
+    let (ki, be) = mpsc::channel();
+    let (_ablak, app, _orzo) = parbeszed_proba_lomtarral(
+        &gyoker,
+        &kepek,
+        None,
+        None,
+        Some(mindig_tizenot()),
+        Some(ki),
+    )?;
+    let felulet = app.global::<AthelyezesAllapot>();
+    kulon_kerdesig(&app);
+    kattint(&app, TORLES_PONT);
+    std::thread::sleep(DUPLA_KATTINTAS_UTAN);
+    kattint(&app, TORLES_PONT);
+    assert!(!felulet.get_torles_azonnali(), "a kérdés nyitva maradt");
+    // az első kész jelzésének feldolgozása után a második még dolgozik
+    assert_eq!(toroltek(&be), std::slice::from_ref(&kepek[0]));
+    felulet.invoke_torles_kert();
+    pihen();
+    assert_eq!(
+        felulet.get_lap(),
+        AthelyezesLap::Nincs,
+        "új törléskérés indult, amíg a második jóváhagyott törlés fut"
+    );
+    assert_eq!(toroltek(&be), std::slice::from_ref(&kepek[1]));
+    assert!(kepek.iter().all(|kep| !kep.exists()), "kép maradt meg");
     let _ = fs::remove_dir_all(&gyoker);
     Ok(())
 }

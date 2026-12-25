@@ -10,7 +10,9 @@ export global KulonTorlesAllapot {
     // Tabbal a Törlés gomb is elérhető; minden új kérdés a Mégse gombról indul
     in-out property <bool> torol-fokusz: false;
     public function valasz(kod: int) {
-        root.torol-fokusz = false;
+        // a fókusz itt nem áll vissza: a dupla kattintás elleni őr elnyelheti a választ,
+        // és akkor a Tabbal választott gomb marad kijelölve. Új kérdésnél a
+        // torles-azonnali jelző váltása állítja vissza a Mégsére (app.slint).
         if (DuplikatumAllapot.vegleges-torles-kerdes) {
             DuplikatumAllapot.vegleges-torles-valasz(kod);
         } else {

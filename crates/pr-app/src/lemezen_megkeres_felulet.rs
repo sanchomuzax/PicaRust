@@ -184,6 +184,7 @@ pub fn bekot_lomtarral(
     let (torles_ki, torles_be) = mpsc::channel::<TorlesJel>();
     let fuggoben = Rc::new(RefCell::new(None::<TorlesCsoportok>));
     let folyamatban = Rc::new(Cell::new(false));
+    let futo_vegleges = Rc::new(Cell::new(0usize));
     let azonnali_sor = Rc::new(RefCell::new((
         Vec::<PathBuf>::new(),
         None::<Instant>,
@@ -250,7 +251,7 @@ pub fn bekot_lomtarral(
     });
     let (gyenge, fuggoben_valasz, ki) = (app.as_weak(), Rc::clone(&fuggoben), torles_ki.clone());
     let mero_lomtar_valasz = Rc::clone(&mero_lomtar);
-    let folyamatban_valasz = Rc::clone(&folyamatban);
+    let (folyamatban_valasz, futo_valasz) = (Rc::clone(&folyamatban), Rc::clone(&futo_vegleges));
     let azonnali_valasz = Rc::clone(&azonnali_sor);
     let lomtar_valasz = Arc::clone(&lomtar_fuggveny);
     let felulet = app.global::<AthelyezesAllapot>();
@@ -265,6 +266,7 @@ pub fn bekot_lomtarral(
             if !allapot.0.is_empty() {
                 let ut = allapot.0.remove(0);
                 if kod == 1 {
+                    futo_valasz.set(futo_valasz.get() + 1);
                     torles_windows::azonnali_torlest_indit(ut, ki.clone());
                     allapot.2 = None;
                 }
@@ -273,10 +275,9 @@ pub fn bekot_lomtarral(
                     felulet.set_torles_azonnali(false);
                     felulet.set_torles_jelolo(false);
                     felulet.set_lap(AthelyezesLap::Nincs);
-                    if kod != 1 {
-                        folyamatban_valasz.set(false);
-                    }
+                    folyamatban_valasz.set(futo_valasz.get() > 0);
                 } else {
+                    felulet.set_torles_azonnali(false);
                     torles_windows::azonnali_kerdes_mutat(&felulet);
                     allapot.1 = Some(Instant::now());
                     allapot.2 = (kod == 0).then(Instant::now);
@@ -320,7 +321,7 @@ pub fn bekot_lomtarral(
         }
     });
     let gyenge = app.as_weak();
-    let folyamatban_idozito = Rc::clone(&folyamatban);
+    let (folyamatban_idozito, futo_idozito) = (Rc::clone(&folyamatban), Rc::clone(&futo_vegleges));
     let idozito = Timer::default();
     idozito.start(TimerMode::Repeated, UTEM, move || {
         let Some(app) = gyenge.upgrade() else { return };
@@ -334,10 +335,13 @@ pub fn bekot_lomtarral(
                         drop(felulet_ki.send(FeluletiEsemeny::TorlesKesz(toroltek)));
                     }
                     uzenet.iter().for_each(|u| mutasd_a_hibat(&app, u));
-                    // képenként külön kérdés; amíg kép vár rá, a törlés nem kérhető újra
+                    // amíg kép vár kérdésre vagy jóváhagyott törlés fut, nem kérhető újra
+                    if futo_idozito.get() > 0 && azonnali.is_empty() {
+                        futo_idozito.set(futo_idozito.get() - 1);
+                    }
                     let sor = &mut azonnali_sor.borrow_mut().0;
                     sor.extend(azonnali);
-                    folyamatban_idozito.set(!sor.is_empty());
+                    folyamatban_idozito.set(!sor.is_empty() || futo_idozito.get() > 0);
                 }
                 TorlesJel::Kerdes(csoportok) => {
                     let (utak, lomtar) = &csoportok.0[0];
