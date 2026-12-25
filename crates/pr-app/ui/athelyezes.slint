@@ -224,6 +224,15 @@ component ExportParbeszed inherits FocusScope {
         "Nagyon nagy méretű fájl, az apró részleteket is megőrzi", "Legkisebb fájlméret, némi minőségvesztés", ""];
     width: 610px; height: 474px; forward-focus: nev-mezo;
     init => { nev-mezo.fokusz-es-kijeloles(); }
+    // nyitott minőséglistánál az Esc csak a listát csukja be, a mező elé vágva
+    capture-key-pressed(event) => {
+        if (root.lenyilo-nyitva && event.text == Key.Escape) {
+            root.lenyilo-nyitva = false;
+            accept
+        } else {
+            reject
+        }
+    }
     key-pressed(event) => {
         if (event.text == Key.Escape) { root.valasz(0); }
         else if (event.text == Key.Return) { root.valasz(1); }

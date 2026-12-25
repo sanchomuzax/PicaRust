@@ -321,7 +321,10 @@ impl Kezelo {
         ));
         app.set_van_kijeloles(!self.kijeloles.kijelolt().is_empty());
         app.global::<crate::AthelyezesAllapot>()
-            .set_export_engedelyezett(!self.kijeloles.kijelolt().is_empty());
+            // nyitott nézőben a PicasaPy tálcagombja tiltott (`TrayActionArea.qml`)
+            .set_export_engedelyezett(
+                !self.kijeloles.kijelolt().is_empty() && !app.get_nezo_nyitva(),
+            );
         self.atmeretezes(app);
     }
 

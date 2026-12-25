@@ -18,6 +18,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 #[path = "exportalas_film.rs"]
 mod film;
+#[path = "exportalas_ini.rs"]
+mod ini;
 #[path = "exportalas_jpeg.rs"]
 mod jpeg;
 
@@ -255,13 +257,17 @@ fn exportal_belso(
     }
     let szelesseg = elemek.len().to_string().len();
     let mut szemcsek = 0usize;
+    let mut ini_sorok = Vec::new();
     for (index, elem) in elemek.iter().enumerate() {
         let elotag = match b.sorszamozas {
             true => format!("{:0szelesseg$}-", index + 1),
             false => String::new(),
         };
         match egy_elem(elem, cel, b, &elotag, &mut idozona, &mut szemcsek) {
-            Ok(ut) => jelentes.kesz.push(ut),
+            Ok(ut) => {
+                ini_sorok.extend(ini::sorok(&elem.forras, &ut));
+                jelentes.kesz.push(ut);
+            }
             Err(ok) => {
                 jelentes.hibas.push(elem.forras.clone());
                 jelentes.okok.push(ok);
@@ -269,10 +275,37 @@ fn exportal_belso(
         }
         haladas(index + 1, elemek.len());
     }
+    ini::ir(cel, &ini_sorok);
     if !jelentes.hibas.is_empty() {
-        jelentes.hiba_fajta = "write";
+        // ha minden hiba oka a nem olvasható forrás, a PicasaPy fájlkeresési szövege jár hozzá
+        let olvashatatlan = jelentes.hibas.iter().all(|f| File::open(f).is_err());
+        jelentes.hiba_fajta = if olvashatatlan { "scanfile" } else { "write" };
     }
     jelentes
+}
+
+/// Az export előtti ellenőrzés (PicasaPy `_export_items`): van-e exportálható kép, és elfér-e a
+/// célban. Hibánál a célmappához semmi nem nyúl.
+pub(crate) fn elozetes_ellenorzes(
+    utak: &[PathBuf],
+    cel: &Path,
+    szabad_hely: fn(&Path) -> Option<u64>,
+) -> Result<(), Jelentes> {
+    if !utak.iter().any(|ut| ut.exists()) {
+        return Err(Jelentes {
+            hiba_fajta: "noimages",
+            ..Jelentes::default()
+        });
+    }
+    let forrasok = utak.iter().map(PathBuf::as_path);
+    if !crate::importalas_felulet_munkas::van_eleg_hely(forrasok, cel, szabad_hely) {
+        return Err(Jelentes {
+            hibas: utak.to_vec(),
+            hiba_fajta: "hely",
+            ..Jelentes::default()
+        });
+    }
+    Ok(())
 }
 fn egy_elem(
     elem: &Elem,
@@ -402,6 +435,9 @@ struct Szerkesztes {
     forgatas: u32,
     tukrozes: u8,
     feliratok: Vec<SzovegBlokk>,
+    /// Az ini `caption=` és `keywords=` értéke, a célmappa ini-jébe kerül (#738).
+    felirat: Option<String>,
+    kulcsszavak: Option<String>,
 }
 
 /// A forrásmappa ini-jéből olvas; hiányzó ini nem szerkeszt. Olvashatatlan
@@ -414,6 +450,8 @@ fn szerkesztes(forras: &Path) -> Result<Szerkesztes, String> {
         forgatas: 0,
         tukrozes: 0,
         feliratok: Vec::new(),
+        felirat: None,
+        kulcsszavak: None,
     };
     let (Some(mappa), Some(nev_os)) = (forras.parent(), forras.file_name()) else {
         return Ok(ures);
@@ -448,6 +486,8 @@ fn szerkesztes(forras: &Path) -> Result<Szerkesztes, String> {
         forgatas: mezok.rotate_steps,
         tukrozes: mezok.flip_flags,
         feliratok: bekapcsolt_feliratok(szakasz.get("text"), szakasz.get("textactive")),
+        felirat: szakasz.get("caption").map(str::to_owned),
+        kulcsszavak: szakasz.get("keywords").map(str::to_owned),
     })
 }
 
@@ -698,3 +738,6 @@ mod tesztek_787;
 #[cfg(test)]
 #[path = "exportalas_urites_tesztek.rs"]
 mod urites_tesztek;
+#[cfg(test)]
+#[path = "exportalas_ini_tesztek.rs"]
+mod maradek_738_ini;

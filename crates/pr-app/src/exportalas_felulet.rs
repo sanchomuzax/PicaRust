@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use slint::ComponentHandle;
 
-use super::{bezar, AthelyezesKezelo, Szakasz};
+use super::{bezar, AthelyezesKezelo, ExportBeallitasok, Szakasz};
 use crate::exportalas::{Beallitasok, Jelentes};
 use crate::lemezen_megkeres::{futtat, Celpont, Platform};
 use crate::{AppWindow, AthelyezesAllapot, AthelyezesLap, HibasavAllapot};
@@ -16,11 +16,17 @@ use crate::{AppWindow, AthelyezesAllapot, AthelyezesLap, HibasavAllapot};
 pub(super) struct ExportInditas {
     pub(super) utak: Vec<PathBuf>,
     pub(super) cel: PathBuf,
+    /// A választott hely; csak az elindult export tárolja.
+    pub(super) hely: String,
+    /// Üres mappanévnél a cél maga a választott hely: az Igen sem törli a tartalmát.
+    pub(super) urithet: bool,
     pub(super) beallitasok: Beallitasok,
     pub(super) gyorstar: Option<PathBuf>,
 }
 
 pub(super) enum ExportUzenet {
+    /// Az előzetes ellenőrzés rendben: a célmappa az „Exportált képek” közé kerülhet.
+    Elfogadva(PathBuf),
     Halad(usize, usize),
     /// Az eredmény és a célmappa, amelyet siker esetén meg kell nyitni.
     Kesz(Jelentes, PathBuf),
@@ -50,6 +56,9 @@ fn hibafajta_fejlece(fajta: &str) -> Option<&'static str> {
             "Lemezhiba miatt nem lehetséges az összes fájl írása. \
                     Lehet, hogy a lemez megtelt vagy írásvédett."
         }
+        "scanfile" => "Belső hiba történt a fájlok közötti keresés közben.",
+        "noimages" => "Nem állt rendelkezésre kép a küldéshez.",
+        "hely" => crate::importalas_felulet_munkas::NINCS_ELEG_HELY,
         _ => return None,
     })
 }
@@ -57,9 +66,10 @@ fn hibafajta_fejlece(fajta: &str) -> Option<&'static str> {
 fn eredmeny_szoveg(jelentes: &Jelentes) -> String {
     let mut szoveg = format!("{} kép exportálva", jelentes.kesz.len());
     if jelentes.hibas.is_empty() {
-        return format!("{szoveg}.");
+        szoveg.push('.');
+    } else {
+        szoveg.push_str(&format!(", {} sikertelen.", jelentes.hibas.len()));
     }
-    szoveg.push_str(&format!(", {} sikertelen.", jelentes.hibas.len()));
     if let Some(fejlec) = hibafajta_fejlece(jelentes.hiba_fajta) {
         szoveg.push('\n');
         szoveg.push_str(fejlec);
@@ -162,7 +172,8 @@ impl AthelyezesKezelo {
         app.global::<AthelyezesAllapot>().set_export_kerdes(false);
         // az Enter is Igen, az Escape és a Nem bezár
         if matches!(kod, 1 | 3) {
-            self.export_indit(app, inditas, true)
+            let urites = inditas.urithet;
+            self.export_indit(app, inditas, urites)
         } else {
             bezar(app)
         }
@@ -174,7 +185,18 @@ impl AthelyezesKezelo {
             cel,
             beallitasok: b,
             gyorstar,
+            hely,
+            urithet: _,
         } = inditas;
+        // a helyet csak az elindult export tárolja (PicasaPy `rememberExportLocation`)
+        ExportBeallitasok::ment_hely(
+            &hely,
+            self.export_iro.as_ref(),
+            self.export_gyorstar.as_deref(),
+        );
+        let szabad_hely = self
+            .export_szabad_hely
+            .unwrap_or(crate::importalas_felulet_munkas::szabad_bajt);
         let f = app.global::<AthelyezesAllapot>();
         f.set_cim("Exportálás mappába".into());
         f.set_cel_szoveg(format!("Exportálás ide: {}", cel.display()).into());
@@ -182,11 +204,15 @@ impl AthelyezesKezelo {
         f.set_arany(0.0);
         f.set_torles_jelolo(false);
         f.set_lap(AthelyezesLap::Halad);
-        // a célmappa az „Exportált képek” közé kerül, ahogy a PicasaPy az export előtt felveszi
-        self.exportalt
-            .megjegyez(&cel, self.export_iro.as_ref(), gyorstar.as_deref());
         let (ki, be) = mpsc::channel();
         std::thread::spawn(move || {
+            if let Err(jelentes) =
+                crate::exportalas::elozetes_ellenorzes(&utak, &cel, szabad_hely)
+            {
+                let _ = ki.send(ExportUzenet::Kesz(jelentes, cel));
+                return;
+            }
+            let _ = ki.send(ExportUzenet::Elfogadva(cel.clone()));
             let mut haladas = |k, o| {
                 let _ = ki.clone().send(ExportUzenet::Halad(k, o));
             };
@@ -208,6 +234,12 @@ impl AthelyezesKezelo {
         let f = app.global::<AthelyezesAllapot>();
         loop {
             match be.try_recv() {
+                // a célmappa az export előtt kerül a listába, ahogy a PicasaPy veszi fel
+                Ok(ExportUzenet::Elfogadva(cel)) => self.exportalt.megjegyez(
+                    &cel,
+                    self.export_iro.as_ref(),
+                    self.export_gyorstar.as_deref(),
+                ),
                 Ok(ExportUzenet::Halad(kesz, osszes)) => {
                     f.set_szamlalo(format!("{kesz} / {osszes} kép exportálása").into());
                     f.set_arany(kesz as f32 / osszes.max(1) as f32);
@@ -215,7 +247,7 @@ impl AthelyezesKezelo {
                 Ok(ExportUzenet::Kesz(jelentes, cel)) => {
                     // a célmappa csak most biztosan létezik
                     self.exportalt.frissit();
-                    let hibas = !jelentes.hibas.is_empty();
+                    let hibas = !jelentes.hibas.is_empty() || !jelentes.hiba_fajta.is_empty();
                     if !hibas && !jelentes.kesz.is_empty() {
                         self.export_cel_megnyitas(cel);
                     }

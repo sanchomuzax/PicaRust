@@ -338,9 +338,9 @@ export component AppWindow inherits Window {
     changed duplikatum-nyitva => { if (self.duplikatum-nyitva) { billentyuk.focus(); } }
     property <bool> elso-inditas-nyitva: ElsoInditasAllapot.nyitva;
     changed elso-inditas-nyitva => { if (self.elso-inditas-nyitva) { billentyuk.focus(); } }
-    // a Picasa-párbeszéd modális: az induláskori ajánlat a keresőmező fókusza mellett is
-    // megnyílhat, ilyenkor a gépelés és az Esc nem juthat a párbeszéd alatti mezőbe
+    // modális párbeszédek: a Picasa-ablak nyitásakor és az export-párbeszéd zárásakor ide jön a fókusz (#738)
     changed picasa-dialog-open => { if (self.picasa-dialog-open) { billentyuk.focus(); } }
+    property <bool> export-nyitva: AthelyezesAllapot.export-nyitva; changed export-nyitva => { if (!self.export-nyitva) { billentyuk.focus(); } }
     billentyuk := FocusScope {
         width: root.width;
         height: root.height;

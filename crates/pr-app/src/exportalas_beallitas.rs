@@ -4,6 +4,22 @@ use crate::beallitas_tar::{self, BeallitasIro};
 use crate::mappalista_nezet::TaroltErtek;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+/// A választott hely kulcsa: külön mentődik, csak az elindult exportnál.
+const HELY_KULCS: &str = "export/defaultpath";
+fn tarol(
+    ertekek: Vec<(&'static str, TaroltErtek)>,
+    iro: Option<&Rc<BeallitasIro>>,
+    gyorstar: Option<&Path>,
+) {
+    if let Some(iro) = iro {
+        iro.ment(ertekek);
+    } else if let Some(gyorstar) = gyorstar {
+        let gyorstar = gyorstar.to_path_buf();
+        std::thread::spawn(move || {
+            let _ = beallitas_tar::kiir(&gyorstar, &ertekek);
+        });
+    }
+}
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ExportBeallitasok {
     pub hely: String,
@@ -52,7 +68,7 @@ impl ExportBeallitasok {
             })
         };
         Self {
-            hely: beallitas_tar::ertek(gyorstar, "export/defaultpath").unwrap_or_default(),
+            hely: beallitas_tar::ertek(gyorstar, HELY_KULCS).unwrap_or_default(),
             meret_index: szam("export/size", 3, 0, 6) as usize,
             sajat_meret: szam("export/customsize", alap.sajat_meret, 1, 100_000),
             atmeretezes: logikai("export/resize", alap.atmeretezes),
@@ -66,21 +82,22 @@ impl ExportBeallitasok {
                 .unwrap_or_default(),
         }
     }
+    /// A kilenc beállítás mentése a hely nélkül (PicasaPy `saveExportSettings`).
     pub fn ment(&self, iro: Option<&Rc<BeallitasIro>>, gyorstar: Option<&Path>) {
-        if let Some(iro) = iro {
-            iro.ment(self.tarolt_ertekek());
-        } else if let Some(gyorstar) = gyorstar {
-            let (gyorstar, ertekek) = (gyorstar.to_path_buf(), self.tarolt_ertekek());
-            std::thread::spawn(move || {
-                let _ = beallitas_tar::kiir(&gyorstar, &ertekek);
-            });
-        }
+        let mut ertekek = self.tarolt_ertekek();
+        ertekek.retain(|(kulcs, _)| *kulcs != HELY_KULCS);
+        tarol(ertekek, iro, gyorstar);
+    }
+    /// A választott hely mentése (PicasaPy `rememberExportLocation`).
+    pub fn ment_hely(hely: &str, iro: Option<&Rc<BeallitasIro>>, gyorstar: Option<&Path>) {
+        let ertek = TaroltErtek::Szoveg(hely.to_owned());
+        tarol(vec![(HELY_KULCS, ertek)], iro, gyorstar);
     }
     fn tarolt_ertekek(&self) -> Vec<(&'static str, TaroltErtek)> {
         use TaroltErtek::{Logikai as L, Szoveg as S};
         let sz = |kulcs: &'static str, ertek: String| (kulcs, S(ertek));
         vec![
-            sz("export/defaultpath", self.hely.clone()),
+            sz(HELY_KULCS, self.hely.clone()),
             sz("export/size", self.meret_index.min(6).to_string()),
             sz(
                 "export/customsize",
@@ -113,15 +130,19 @@ pub fn szures(nev: &str, csak_szam: bool) -> String {
         })
         .collect()
 }
-/// Az üres mappanév helyett használt név (a leírás 12.1 pontja).
+/// A forrásmappa híján ajánlott név (a leírás 12.1 pontja).
 pub const ALAP_MAPPANEV: &str = "exportálás";
-/// A hely alatti célmappa; üres helynél nincs cél. A csak pontokból és szóközökből álló név is
-/// üresnek számít: Windowson a helyre vagy a szülőjére mutatna, amit az ürítés letörölne.
+/// A célmappa; üres helynél nincs cél, üresre törölt névnél maga a hely (PicasaPy
+/// `resolvedTargetFolder`). A csak pontokból és szóközökből álló név az alapnévre vált:
+/// Windowson a helyre vagy a szülőjére mutatna, amit az ürítés letörölne.
 pub fn celmappa(hely: &Path, nev: &str) -> Option<PathBuf> {
     if hely.as_os_str().is_empty() {
         return None;
     }
     let szurt = szures(nev, false);
+    if szurt.is_empty() {
+        return Some(hely.to_path_buf());
+    }
     let ures = szurt
         .trim_matches(|c: char| c.is_whitespace() || c == '.')
         .is_empty();
@@ -184,7 +205,8 @@ mod tesztek {
         assert_eq!(f(&p).get_export_vizjel_szoveg(), " sajat nev ");
         gepel(&mut p, "..");
         assert_eq!(f(&p).get_export_nev(), "..");
-        for nev in ["..", "...", " . ", ""] {
+        assert_eq!(celmappa(hely, ""), Some(hely.to_path_buf()));
+        for nev in ["..", "...", " . "] {
             assert_eq!(
                 celmappa(hely, nev),
                 Some(hely.join("exportálás")),
@@ -299,7 +321,7 @@ mod tesztek {
         f(&p).set_export_atmeretez(true);
         f(&p).set_export_meret("0".into()); // 800-ként tárolódik
 
-        // üres név: a hely alatti `exportálás` mappa
+        // üres név: maga a hely
         f(&p).set_export_nev("".into());
         // forgatás kell, különben a motor bájthűen másol, és a beállítás nem látszik a kimeneten
         std::fs::write(
@@ -309,7 +331,7 @@ mod tesztek {
         .map_err(|h| h.to_string())?;
         p.kattint(666.0, 532.0, &[]);
         var(&mut p, |p| f(p).get_lap() == AthelyezesLap::Osszegzes)?;
-        let exportalt = ures.join("exportálás").join("1-0.jpg"); // a sorszám a fájlnéven látszik
+        let exportalt = ures.join("1-0.jpg"); // a sorszám a fájlnéven látszik
         assert!(exportalt.is_file());
         let kep = image::open(&exportalt)
             .map_err(|h| h.to_string())?

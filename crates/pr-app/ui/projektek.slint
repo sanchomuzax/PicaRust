@@ -2,6 +2,7 @@
 // ProjectsSection.qml, CollectionHeader.qml és ProjectIcon.qml szerint.
 import { ListView } from "std-widgets.slint";
 import { KeresoAllapot } from "keresosav.slint";
+import { HelyiMenuAllapot } from "helyimenu.slint";
 
 export struct ExportaltMappa {
     nev: string,
@@ -10,8 +11,9 @@ export struct ExportaltMappa {
 
 export global ProjektAllapot {
     in property <[ExportaltMappa]> mappak;
-    // a PicasaPy-ban a gyűjtemény csukva indul
-    in-out property <bool> csukva: true;
+    // a PicasaPy-ban nyitva indul (`collections.py` DEFAULT_COLLAPSED), az állapot tárolódik
+    in-out property <bool> csukva: false;
+    callback csukva-valtott(bool);
     in property <string> aktiv-ut;
     callback valasztva(string);
 }
@@ -50,8 +52,8 @@ export component ProjektekSzakasz inherits Rectangle {
     property <length> lista-magassag: !root.van || ProjektAllapot.csukva ? 0px
         : min(ProjektAllapot.mappak.length * 22px, root.max-lista-magassag);
 
-    // üres gyűjteménynél a szakasz nem foglal helyet
-    height: !root.van ? 0px : ProjektAllapot.csukva ? 22px : 37px + root.lista-magassag;
+    // a fejléc üresen is látszik, mint a PicasaPy-ban
+    height: !root.van || ProjektAllapot.csukva ? 22px : 37px + root.lista-magassag;
     background: #f3f3f3;
     clip: true;
 
@@ -65,7 +67,10 @@ export component ProjektekSzakasz inherits Rectangle {
         border-color: #cdcdcd;
 
         TouchArea {
-            clicked => { ProjektAllapot.csukva = !ProjektAllapot.csukva; }
+            clicked => {
+                ProjektAllapot.csukva = !ProjektAllapot.csukva;
+                ProjektAllapot.csukva-valtott(ProjektAllapot.csukva);
+            }
         }
 
         Text {
@@ -118,6 +123,16 @@ export component ProjektekSzakasz inherits Rectangle {
 
             sor-area := TouchArea {
                 clicked => { ProjektAllapot.valasztva(mappa.ut); }
+                // jobb kattintás: a mappa helyi menüje, mint a PicasaPy-ban
+                pointer-event(e) => {
+                    if (e.button == PointerEventButton.right && e.kind == PointerEventKind.up) {
+                        HelyiMenuAllapot.mappa-ut = mappa.ut;
+                        HelyiMenuAllapot.mappa-koztes = false;
+                        HelyiMenuAllapot.mappa-rejtett = false;
+                        HelyiMenuAllapot.mappa-kerve(self.absolute-position.x + self.mouse-x,
+                            self.absolute-position.y + self.mouse-y);
+                    }
+                }
             }
 
             ProjektIkon {
