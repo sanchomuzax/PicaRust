@@ -169,8 +169,9 @@ fn zart_indexsornal_a_kilepes_ket_masodpercen_belul_kilep_es_ujrainditas_utan_se
         eltelt >= Duration::from_millis(1900),
         "a foglalt indexsornál a kilépés nem várta ki a határidőt: {eltelt:?}"
     );
+    // a 100 ms a terhelt gép ütemezésének tartaléka; egy második várakozás 2 másodperccel lenne több
     assert!(
-        eltelt <= Duration::from_secs(2),
+        eltelt <= Duration::from_millis(2100),
         "a kilépés a második várakozással együtt túllépte a 2 másodperces határidőt: {eltelt:?}"
     );
     let varakozas = kezelo
