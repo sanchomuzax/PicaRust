@@ -255,13 +255,21 @@ fn exportal_belso(
     }
     let szelesseg = elemek.len().to_string().len();
     let mut szemcsek = 0usize;
+    let mut atvitt: Vec<(String, Option<String>, Option<String>)> = Vec::new();
     for (index, elem) in elemek.iter().enumerate() {
         let elotag = match b.sorszamozas {
             true => format!("{:0szelesseg$}-", index + 1),
             false => String::new(),
         };
         match egy_elem(elem, cel, b, &elotag, &mut idozona, &mut szemcsek) {
-            Ok(ut) => jelentes.kesz.push(ut),
+            Ok((ut, kepalairas, kulcsszavak)) => {
+                if kepalairas.is_some() || kulcsszavak.is_some() {
+                    if let Some(nev) = ut.file_name() {
+                        atvitt.push((nev.to_string_lossy().into_owned(), kepalairas, kulcsszavak));
+                    }
+                }
+                jelentes.kesz.push(ut);
+            }
             Err(ok) => {
                 jelentes.hibas.push(elem.forras.clone());
                 jelentes.okok.push(ok);
@@ -269,10 +277,34 @@ fn exportal_belso(
         }
         haladas(index + 1, elemek.len());
     }
+    ini_adatok_atvitele(cel, &atvitt);
     if !jelentes.hibas.is_empty() {
         jelentes.hiba_fajta = "write";
     }
     jelentes
+}
+
+/// A képaláírás és a kulcsszavak átvitele a célmappa ini-jébe (#738), a PicasaPy
+/// írása szerint: egyetlen frissítés a
+/// köteg végén, a szakasz fejléce a célfájl neve, sorszámozás esetén is. Adat nélküli
+/// kötegnél nem keletkezik ini, és az ini írási hibája mellett is kész az export,
+/// mert a képek már a helyükön vannak.
+fn ini_adatok_atvitele(cel: &Path, atvitt: &[(String, Option<String>, Option<String>)]) {
+    if atvitt.is_empty() {
+        return;
+    }
+    let _ = pr_ini::iras::dokumentum_frissit(&cel.join(".picasa.ini"), false, |dokumentum| {
+        let mut dokumentum = dokumentum.clone();
+        for (nev, kepalairas, kulcsszavak) in atvitt {
+            if let Some(ertek) = kepalairas {
+                dokumentum = dokumentum.ertek_beallitva(nev, "caption", ertek)?;
+            }
+            if let Some(ertek) = kulcsszavak {
+                dokumentum = dokumentum.ertek_beallitva(nev, "keywords", ertek)?;
+            }
+        }
+        Ok(dokumentum)
+    });
 }
 fn egy_elem(
     elem: &Elem,
@@ -281,13 +313,16 @@ fn egy_elem(
     elotag: &str,
     idozona: &mut metaadat::IdozonaGyorsitar<'_>,
     szemcsek: &mut usize,
-) -> Result<PathBuf, String> {
+) -> Result<(PathBuf, Option<String>, Option<String>), String> {
     let van_vizjel = b.vizjel.as_deref().is_some_and(|szoveg| !szoveg.is_empty());
     let forras = &elem.forras;
     let nev = forras.file_stem().map(|n| n.to_string_lossy());
     let torzs = format!("{elotag}{}", nev.unwrap_or_default());
     if film::video_e(forras) {
-        return film::exportal(forras, cel, &torzs, b);
+        let ut = film::exportal(forras, cel, &torzs, b)?;
+        // a film képaláírása is átkerül; olvashatatlan ini a filmet nem akasztja meg
+        let szerkesztes = szerkesztes(forras).unwrap_or_default();
+        return Ok((ut, szerkesztes.kepalairas, szerkesztes.kulcsszavak));
     }
     let kiterj = forras
         .extension()
@@ -318,7 +353,7 @@ fn egy_elem(
         pr_thumbs::belyegkep::dekodol_tajolva(forras, u16::MAX)?;
         let cel_ut = egyedi_cel(cel, &torzs, &kiterj);
         masol(forras, &cel_ut)?;
-        return Ok(cel_ut);
+        return Ok((cel_ut, szerkesztes.kepalairas, szerkesztes.kulcsszavak));
     }
     let (kep, vagott) = renderelt(forras, &szerkesztes, szemcsek)?;
     let mut kep = kicsinyitve(kep, b.max_meret);
@@ -349,7 +384,7 @@ fn egy_elem(
     atomikusan(&cel_ut, |fajl| {
         fajl.write_all(&puffer).map_err(|e| e.to_string())
     })?;
-    Ok(cel_ut)
+    Ok((cel_ut, szerkesztes.kepalairas, szerkesztes.kulcsszavak))
 }
 
 /// Méretkorlát felett a hosszabb élre kicsinyít; nagyítani nem nagyít.
@@ -396,25 +431,22 @@ fn exif_feluliras_datum(nyers: &str) -> Result<String, String> {
 /// forgatás negyedfordulatokban, tükrözés és bekapcsolt felirat. A PicasaPy ezeket az
 /// indexből kapja elemenként, a `crop=` kulcsot az ini-ből olvassa; itt az
 /// ini az egyetlen forrás, mert a hívó még nem ad át mezőket.
+#[derive(Default)]
 struct Szerkesztes {
     lanc: String,
     crop: Option<String>,
     forgatas: u32,
     tukrozes: u8,
     feliratok: Vec<SzovegBlokk>,
+    kepalairas: Option<String>,
+    kulcsszavak: Option<String>,
 }
 
 /// A forrásmappa ini-jéből olvas; hiányzó ini nem szerkeszt. Olvashatatlan
 /// ini-nél a kép hibás lesz, mert a szerkesztések nélkül kiírt másolat
 /// némán mást adna, mint amit a felhasználó lát.
 fn szerkesztes(forras: &Path) -> Result<Szerkesztes, String> {
-    let ures = Szerkesztes {
-        lanc: String::new(),
-        crop: None,
-        forgatas: 0,
-        tukrozes: 0,
-        feliratok: Vec::new(),
-    };
+    let ures = Szerkesztes::default();
     let (Some(mappa), Some(nev_os)) = (forras.parent(), forras.file_name()) else {
         return Ok(ures);
     };
@@ -448,6 +480,14 @@ fn szerkesztes(forras: &Path) -> Result<Szerkesztes, String> {
         forgatas: mezok.rotate_steps,
         tukrozes: mezok.flip_flags,
         feliratok: bekapcsolt_feliratok(szakasz.get("text"), szakasz.get("textactive")),
+        kepalairas: mezok
+            .caption
+            .filter(|ertek| !ertek.is_empty())
+            .map(str::to_owned),
+        kulcsszavak: szakasz
+            .get("keywords")
+            .filter(|ertek| !ertek.is_empty())
+            .map(str::to_owned),
     })
 }
 
@@ -692,6 +732,9 @@ mod minoseg_tesztek;
 #[path = "exportalas_tesztek.rs"]
 mod tesztek;
 
+#[cfg(test)]
+#[path = "exportalas_kepalairas_tesztek.rs"]
+mod kepalairas_tesztek;
 #[cfg(test)]
 #[path = "exportalas_787_tesztek.rs"]
 mod tesztek_787;
