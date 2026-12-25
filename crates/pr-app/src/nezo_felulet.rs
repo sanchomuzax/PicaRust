@@ -466,6 +466,7 @@ pub(super) fn bekot_visszahivasok(
             }
         });
     });
+    let esc_munkas = szerkeszto_munkas.clone();
     let (gyenge, a, esc_ki, esc_prioritas, esc_szerkeszto, esc_nyil_timer, esc_nyil_irany) = (
         app.as_weak(),
         Rc::clone(allapot),
@@ -494,6 +495,10 @@ pub(super) fn bekot_visszahivasok(
         a.borrow_mut().nezett = None;
         if nezo_nyitva {
             crate::hisztogram::doboz_uritese(&app);
+            // a görbe teljes felbontású forrása bezárás után nem marad a memóriában (#716)
+            if let Some(munkas) = &esc_munkas {
+                munkas.gorbe_tar_uritese();
+            }
         }
         app.set_nezo_filmszalag(ModelRc::default());
         app.set_nezo_nyitva(false);

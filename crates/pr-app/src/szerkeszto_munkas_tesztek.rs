@@ -668,13 +668,25 @@ fn olvashatatlan_forrasnal_a_gorbe_ures_716() -> Result<(), String> {
     Ok(())
 }
 
-/// A görbeág pánikja után a render szál él, és a következő kép és görbéje elkészül (#716).
+/// A görbeág pánikja után üres görbe érkezik (a régi nem marad kint), a render szál él, és a
+/// következő kép és görbéje elkészül (#716).
 #[test]
 fn a_gorbe_panikja_utan_a_render_szal_el_es_a_kovetkezo_kep_elkeszul_716() -> Result<(), String> {
     let (munkas, be, _tar) = sajat_munkas();
     munkas.render.0.teszt_gorbe_osszeomlast_ker();
     munkas.render(0, 1, kep([20, 40, 60]), "Invert=1;".to_owned(), None);
     kep_gorbe_nelkul(&be, 1)?;
+    let ures = crate::hisztogram::Hisztogram::szamol(&Pixelek {
+        szel: 0,
+        mag: 0,
+        rgb: Vec::new(),
+    })
+    .kep();
+    assert_eq!(
+        kovetkezo_gorbe(&be, 1)?.rgb,
+        ures.rgb,
+        "összeomlás után a görbe nem üres"
+    );
     // a halott szál sosem lenne tétlen, a sor nem állna le
     varj_tetlenre(&munkas)?;
     munkas.render(0, 2, kep([60, 40, 20]), "bw=1;".to_owned(), None);
@@ -755,5 +767,34 @@ fn a_kesve_befejezodo_regi_kep_gorbeje_nem_irja_felul_az_ujat_716() -> Result<()
             "a régi görbe az új után érkezett"
         );
     }
+    Ok(())
+}
+
+/// A néző bezárásakor hívott ürítés után a teljes felbontású görbe forrása nem marad a
+/// gyorstárban, és a következő görbe újra dekódol (#716).
+#[test]
+fn bezaraskor_a_gorbe_forrasa_urul_716() -> Result<(), String> {
+    let (munkas, be, _tar) = sajat_munkas();
+    let ut = picasapy_referencia_fajl("picasapy-hisztogram-nagy/fullres-minta.png")?;
+    let eredeti = crate::munkasok::dekodolt_forras(&ut, (692, 456))?;
+    let lanc = "unsharp2=1,0.000000;".to_owned();
+    munkas.render_kepernyomerettel(0, 1, eredeti.clone(), lanc.clone(), None, (692, 456));
+    kep_gorbe_nelkul(&be, 1)?;
+    kovetkezo_gorbe(&be, 1)?;
+    assert_eq!(
+        munkas.render.0.gorbe_forras_merete(),
+        Some((4000, 100)),
+        "a teljes felbontású forrás nincs a gyorstárban"
+    );
+    munkas.gorbe_tar_uritese();
+    assert_eq!(
+        munkas.render.0.gorbe_forras_merete(),
+        None,
+        "ürítés után a forrás a gyorstárban maradt"
+    );
+    munkas.render_kepernyomerettel(0, 2, eredeti, lanc, None, (692, 456));
+    kep_gorbe_nelkul(&be, 2)?;
+    kovetkezo_gorbe(&be, 2)?;
+    assert_eq!(munkas.render.0.gorbe_forras_merete(), Some((4000, 100)));
     Ok(())
 }
