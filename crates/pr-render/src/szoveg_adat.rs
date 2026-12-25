@@ -1,7 +1,8 @@
 //! A `.picasa.ini` `text=` feliratának adatmodellje (#597, első szelet).
 //! Nem látható alapozás: PicasaPy-alak, dekódolt blokkhossz, hibamegőrzés.
 
-pub const VALASZTHATO_BETUTIPUSOK: &[&str] = &["Liberation Sans", "Open Sans"];
+pub const VALASZTHATO_BETUTIPUSOK: &[&str] =
+    &["Arial", "Liberation Sans", "DejaVu Sans", "Open Sans"];
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct SzovegBlokk {
@@ -308,6 +309,9 @@ mod tesztek {
 
     const MERT: &str = "1;139;9;Nyaralás;Liberation Sans;0.300000,0.600000,0.033333,0.000000;\
         v1,4294967295,4278190080,128.000000,1.000000,0.000000,1.000000,400,0,49152;;";
+    /// Az alapbetűs új blokk sora: a PicasaPy sorosítója ugyanezt adja.
+    const UJ_ALAPBETUVEL: &str = "1;129;9;Nyaralás;Arial;0.300000,0.600000,0.033333,0.000000;\
+        v1,4294967295,4278190080,128.000000,1.000000,0.000000,1.000000,400,0,49152;;";
 
     #[test]
     fn a_mert_picasapy_sor_visszairasa_bajtazonos() {
@@ -317,7 +321,7 @@ mod tesztek {
         assert_eq!(sorosit(&blokkok), MERT);
         assert_eq!(
             sorosit(&[SzovegBlokk::uj("Nyaralás".to_owned(), 0.3, 0.6)]),
-            MERT
+            UJ_ALAPBETUVEL
         );
     }
 
@@ -351,9 +355,16 @@ mod tesztek {
     fn orokolt_alak_es_mas_betutipusnev_megmarad() {
         let blokkok = ertelmez("1;3000;6000;Nyaralás;Arial").unwrap_or_default();
         assert_eq!(blokkok[0].betutipus, "Arial");
-        assert_eq!(blokkok[0].rajzolt_betutipus(), "Liberation Sans");
+        assert_eq!(blokkok[0].rajzolt_betutipus(), "Arial");
         assert!(sorosit(&blokkok).contains(";Arial;"));
-        assert_eq!(VALASZTHATO_BETUTIPUSOK, ["Liberation Sans", "Open Sans"]);
+        assert_eq!(
+            &VALASZTHATO_BETUTIPUSOK[..3],
+            ["Arial", "Liberation Sans", "DejaVu Sans"]
+        );
+        assert_eq!(
+            SzovegBlokk::uj("Új".to_owned(), 0.3, 0.6).betutipus,
+            "Arial"
+        );
     }
 
     #[test]
