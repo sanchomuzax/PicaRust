@@ -168,6 +168,96 @@ fn windows_idezes_es_betus_elvalaszto_teljes_uton() -> Result<(), String> {
 }
 
 #[test]
+fn a_szomszedos_idezett_szakaszok_kozott_nincs_aposztrof() {
+    for (minta, vart) in [
+        (r"H\h\ mm", "H'h 'mm"),
+        (r#"H'h'"x"mm"#, "H'hx'mm"),
+        (r"H'h'\'mm", "H'h'''mm"),
+        (r#"H"'"'x'mm"#, "H'''x'mm"),
+    ] {
+        let kesz = datum::windows_minta(minta, false, "/", ":").unwrap_or_default();
+        assert!(kesz.starts_with(vart), "{minta}: {kesz}");
+    }
+}
+
+/// Egy mappa képei a rácsban, valódi beolvasással és figyelővel.
+fn keptar(tar: &Tar, nevek: &[&str]) -> Result<(Proba, std::path::PathBuf), String> {
+    let (lib, gyorstar) = (tar.mappa("Képtár")?, tar.mappa("gyorstar")?);
+    let forras = lib.join("Mappa");
+    for nev in nevek {
+        ir(&forras.join(nev), nev.as_bytes())?;
+    }
+    let mut p = Proba::uj(680)?;
+    let munkak = std::sync::Arc::clone(&p.kezelo.munkak);
+    *p.kezelo.allapot.borrow_mut() = Allapot::uj(4, munkak);
+    p.kezelo.modell.ujraepit();
+    p.kezelo.indulo = crate::felulet::InduloAllapot::default();
+    p.kezelo.gyorstar = Some(gyorstar.clone());
+    p.kezelo.olvasd_be(&gyorstar, &[lib], true);
+    p.kezelo.varj_indulora(&p.app, Duration::from_secs(20))?;
+    utemek(&mut p, 3);
+    rajzol(&p);
+    Ok((p, forras))
+}
+
+fn sorszam(p: &Proba, ut: &std::path::Path) -> Option<usize> {
+    let allapot = p.kezelo.allapot.borrow();
+    allapot.fotok.iter().position(|foto| foto.ut == ut)
+}
+
+/// A nézőben átnevezi a megadott képet, majd a rács frissülése előtt leüti a billentyűt.
+fn nezobeli_atnevezes_utan(
+    p: &mut Proba,
+    regi: &std::path::Path,
+    uj: &std::path::Path,
+    gomb: Key,
+) -> Result<(), String> {
+    let id = sorszam(p, regi).ok_or("nincs a rácsban")?;
+    p.kep_kattintas(id, &[])?;
+    p.app.invoke_kep_megnyitva(i32::try_from(id).unwrap_or(0));
+    utemek(p, 3);
+    billentyu(p, Key::F2.into());
+    lap_var(p, AthelyezesLap::Atnevezes)?;
+    for karakter in ["z", "z"] {
+        billentyu(p, karakter.into());
+    }
+    p.kattint(524.0, 397.0, &[]);
+    var(p, "az átnevezés vége", |p| {
+        !p.kezelo.athelyezes.kijeloles_celok.is_empty()
+    })?;
+    assert!(sorszam(p, regi).is_some(), "a rács már frissült");
+    billentyu(p, gomb.into());
+    var(p, "az új név a rácsban", |p| sorszam(p, uj).is_some())?;
+    utemek(p, 5);
+    Ok(())
+}
+
+#[test]
+fn az_atnevezes_utan_bezart_nezo_nem_nyilik_ujra() -> Result<(), String> {
+    let tar = Tar::uj("atnevezes-702-bezart")?;
+    let (mut p, forras) = keptar(&tar, &["a.jpg", "b.jpg", "c.jpg"])?;
+    let (regi, uj) = (forras.join("a.jpg"), forras.join("zz.jpg"));
+    nezobeli_atnevezes_utan(&mut p, &regi, &uj, Key::Escape)?;
+    assert!(!p.app.get_nezo_nyitva(), "a bezárt néző újranyílt");
+    Ok(())
+}
+
+#[test]
+fn az_atnevezes_utan_lapozott_nezo_nem_ugrik_vissza() -> Result<(), String> {
+    let tar = Tar::uj("atnevezes-702-lapozott")?;
+    let (mut p, forras) = keptar(&tar, &["a.jpg", "b.jpg", "c.jpg"])?;
+    let (regi, uj) = (forras.join("a.jpg"), forras.join("zz.jpg"));
+    nezobeli_atnevezes_utan(&mut p, &regi, &uj, Key::RightArrow)?;
+    assert!(p.app.get_nezo_nyitva());
+    assert!(
+        p.app.get_nezo_cim().ends_with("b.jpg"),
+        "a néző elugrott a lapozott képről: {}",
+        p.app.get_nezo_cim()
+    );
+    Ok(())
+}
+
+#[test]
 fn a_racs_sorrendje_reszleges_hiba_es_nezo_kijeloles_a_feluleten() -> Result<(), String> {
     let tar = Tar::uj("atnevezes-702-felulet")?;
     let (lib, gyorstar) = (tar.mappa("Képtár")?, tar.mappa("gyorstar")?);

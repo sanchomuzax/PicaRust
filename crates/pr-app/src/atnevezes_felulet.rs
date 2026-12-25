@@ -176,15 +176,19 @@ fn windows_tartalek(nyelv: Option<&str>) -> datum::Beallitas {
 #[cfg(windows)]
 fn windows_rendszer_nyelv() -> Option<String> {
     use std::process::Command;
-    let kimenet = Command::new("reg.exe")
-        .args([
-            "query",
-            r"HKCU\Control Panel\International",
-            "/v",
-            "LocaleName",
-        ])
-        .output()
-        .ok()?;
+    // teljes útvonal: a program mellé tett azonos nevű fájl nem futhat le helyette
+    let gyoker =
+        std::env::var_os("SystemRoot").map_or_else(|| PathBuf::from(r"C:\Windows"), PathBuf::from);
+    let mut parancs = Command::new(gyoker.join("System32").join("reg.exe"));
+    parancs.args([
+        "query",
+        r"HKCU\Control Panel\International",
+        "/v",
+        "LocaleName",
+    ]);
+    // CREATE_NO_WINDOW: ne villanjon fel konzolablak
+    std::os::windows::process::CommandExt::creation_flags(&mut parancs, 0x0800_0000);
+    let kimenet = parancs.output().ok()?;
     if !kimenet.status.success() {
         return None;
     }
@@ -458,6 +462,17 @@ impl Kezelo {
         if kepek.is_empty() {
             return;
         }
+        if !self.athelyezes.kijeloles_celok.is_empty() {
+            // a rács még az előző átnevezés előtti nevet mutatja: azon a képen nincs mit kezdeni
+            let elavult = kepek.iter().any(|kep| {
+                self.athelyezes.atnevezendo_eredeti_utak.contains(&kep.ut)
+                    && !self.athelyezes.kijeloles_celok.contains(&kep.ut)
+            });
+            if elavult {
+                return;
+            }
+            self.visszaallitas_elvetese();
+        }
         {
             let allapot = self.allapot.borrow();
             self.athelyezes.atnevezes_elotti_kijeloles = allapot.kijelolt_utak();
@@ -516,10 +531,11 @@ impl Kezelo {
             .kijeloles_hatarido
             .is_some_and(|hatarido| std::time::Instant::now() > hatarido)
         {
-            self.athelyezes.kijeloles_celok.clear();
-            self.athelyezes.atnevezes_elotti_kijeloles.clear();
-            self.athelyezes.atnevezendo_eredeti_utak.clear();
-            self.athelyezes.nezo_atnevezes = false;
+            self.visszaallitas_elvetese();
+            return;
+        }
+        if self.nezo_kozben_elhagyva(app) {
+            self.visszaallitas_elvetese();
             return;
         }
         let muvelet_celok = &self.athelyezes.kijeloles_celok;
@@ -547,15 +563,35 @@ impl Kezelo {
         if nezo_atnevezes && nezo_id.is_none() {
             return;
         }
-        self.athelyezes.kijeloles_celok.clear();
-        self.athelyezes.atnevezes_elotti_kijeloles.clear();
-        self.athelyezes.atnevezendo_eredeti_utak.clear();
-        self.athelyezes.nezo_atnevezes = false;
+        self.visszaallitas_elvetese();
         self.kijeloles.kijelol_listat(idk);
         self.kijeloles_frissites(app);
         if let Some(id) = nezo_id {
             self.nezett_atnevezve(app, id);
         }
+    }
+
+    fn visszaallitas_elvetese(&mut self) {
+        self.athelyezes.kijeloles_celok.clear();
+        self.athelyezes.atnevezes_elotti_kijeloles.clear();
+        self.athelyezes.atnevezendo_eredeti_utak.clear();
+        self.athelyezes.nezo_atnevezes = false;
+    }
+
+    /// A nézőbeli átnevezés után, a rács frissülése előtt bezárta-e a nézőt, vagy másik képre
+    /// lapozott-e a felhasználó. Ha a régi név már nincs a rácsban, a váltást a frissülés okozta.
+    fn nezo_kozben_elhagyva(&self, app: &AppWindow) -> bool {
+        if !self.athelyezes.nezo_atnevezes {
+            return false;
+        }
+        if !app.get_nezo_nyitva() {
+            return true;
+        }
+        let allapot = self.allapot.borrow();
+        let eredeti = &self.athelyezes.atnevezendo_eredeti_utak;
+        let regi_a_racsban = allapot.fotok.iter().any(|foto| eredeti.contains(&foto.ut));
+        let nezett = allapot.nezett.and_then(|id| allapot.fotok.get(id));
+        regi_a_racsban && nezett.is_some_and(|foto| !eredeti.contains(&foto.ut))
     }
 
     /// A nézőben átnevezett kép nyitva marad; a rács kijelölése útvonal szerint tér vissza.

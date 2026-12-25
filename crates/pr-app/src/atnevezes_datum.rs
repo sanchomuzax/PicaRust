@@ -126,7 +126,18 @@ fn windows_literal(kimenet: &mut String, szoveg: &str) {
     if szoveg.is_empty() {
         return;
     }
-    kimenet.push('\'');
+    if szoveg.chars().all(|jel| jel == '\'') {
+        // idézeten kívül is dupla jel: így nem olvad össze a szomszéd szakasszal
+        kimenet.push_str(&szoveg.repeat(2));
+        return;
+    }
+    // a közvetlenül előtte záródó szakasz folytatódik: a két összeérő jel aposztróf volna
+    let zaro_jelek = kimenet.chars().rev().take_while(|jel| *jel == '\'').count();
+    if zaro_jelek % 2 == 1 {
+        kimenet.pop();
+    } else {
+        kimenet.push('\'');
+    }
     for jel in szoveg.chars() {
         kimenet.push(jel);
         if jel == '\'' {
