@@ -19,10 +19,10 @@ fn gepelt_szoveg(pad: &mut FelsosavProba) -> Result<(), String> {
     Ok(())
 }
 
-/// Fókuszált mezőnél a PicasaPy Enterre semmit nem tesz: nem ír sortörést és
-/// nem lapoz, mentett feliratra lapozás után sem (#902).
+/// Fókuszált mezőnél az Enter sortörést ír és nem lapoz, mentett feliratra lapozás után sem.
+/// A PicasaPy egysoros mezője itt szándékosan nem minta: az eredeti Picasa felirata többsoros (#902).
 #[test]
-fn fokuszalt_mezoben_az_enter_nem_ir_sortorest_es_nem_lapoz() -> Result<(), String> {
+fn fokuszalt_mezoben_az_enter_sortorest_ir_es_nem_lapoz() -> Result<(), String> {
     nagy_vermu_proba(|| {
         let mut pad = FelsosavProba::uj("902-szoveg-enter")?;
         let ini_fajl = crate::kepernyokep::picasapy_referencia_fajl(
@@ -42,7 +42,9 @@ fn fokuszalt_mezoben_az_enter_nem_ir_sortorest_es_nem_lapoz() -> Result<(), Stri
         pad.idofuttatas(std::time::Duration::from_millis(50));
         pad.proba.billentyu(slint::platform::Key::Return);
         pad.idofuttatas(std::time::Duration::from_millis(50));
-        assert_eq!(tartalom(&pad), "Abc", "az Enter nem ír sortörést");
+        let irt = tartalom(&pad);
+        assert_eq!(irt.matches('\n').count(), 1, "az Enter egy sortörést ír");
+        assert_eq!(irt.replace('\n', ""), "Abc", "a felirat többi része marad");
         assert_eq!(
             pad.proba.kezelo.allapot.borrow().nezett,
             Some(1),
