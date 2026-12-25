@@ -320,6 +320,8 @@ pub(crate) fn proba_csalad(nev: &str, ut: PathBuf) -> Result<(), String> {
             .map_err(|_| "a betűtár zárja sérült".to_owned())?;
         if zart.katalogus_kesz {
             let mut csalad = BetuCsalad::uj(nev.to_owned());
+            // a listában nem látszik, hogy a párhuzamos próbák rendezett listáját ne rontsa el
+            csalad.rejtett = true;
             csalad.hozzaad(BetuVarians {
                 forras: BetuForras::Fajl(ut),
                 subfont: 0,
@@ -643,6 +645,8 @@ mod tesztek {
         varj(&|| tar().lock().is_ok_and(|zart| zart.katalogus_kesz))?;
         let nev = "Lemez Proba 751";
         let mut csalad = BetuCsalad::uj(nev.to_owned());
+        // a betűtár közös: a látható próbacsalád a párhuzamos próbák listáját rontaná el
+        csalad.rejtett = true;
         csalad.hozzaad(BetuVarians {
             forras: BetuForras::Fajl(fajl),
             subfont: 0,

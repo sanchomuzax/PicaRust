@@ -121,8 +121,8 @@ fn tdd751_allo_kijelolt_felirat_keretsavaba_logo_masik_felirat_kattinthato() -> 
 }
 
 #[test]
-fn tdd751_az_atlatszosag_csuszkaja_feliratvaltaskor_a_kivalasztott_ertekre_all() -> Result<(), String>
-{
+fn tdd751_az_atlatszosag_csuszkaja_feliratvaltaskor_a_kivalasztott_ertekre_all(
+) -> Result<(), String> {
     let alap = crate::kepernyokep::racs_tesztek::TesztMappa::uj("751-atlatszosag-valtas")?;
     let album = alap.0.join("album");
     let minta = RgbImage::from_pixel(720, 500, Rgb(HATTER));
@@ -166,9 +166,7 @@ fn tdd751_az_atlatszosag_csuszkaja_feliratvaltaskor_a_kivalasztott_ertekre_all()
         );
         utem(&mut p);
         assert_eq!(
-            p.app
-                .global::<crate::SzovegAllapot>()
-                .get_atlatszosag(),
+            p.app.global::<crate::SzovegAllapot>().get_atlatszosag(),
             1.0
         );
         let gomb_masodik = csuszka_kozep(&p.rajzol()).ok_or("nincs csúszkagomb (második)")?;

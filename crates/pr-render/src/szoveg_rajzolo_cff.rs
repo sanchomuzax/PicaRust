@@ -163,7 +163,16 @@ fn cff_meres<'a>(p: &SzovegRajzolasParam<'a>) -> Option<CffMeres<'a>> {
     let sor_mag = (skala.ascent().ceil() - skala.descent().floor()).max(1.0);
     let sor_szelek: Vec<f32> = sorok
         .iter()
-        .map(|s| sor_meres(s, &skala, gpos.as_ref(), tartalek_skala.as_ref(), tartalek_gpos.as_ref(), px))
+        .map(|s| {
+            sor_meres(
+                s,
+                &skala,
+                gpos.as_ref(),
+                tartalek_skala.as_ref(),
+                tartalek_gpos.as_ref(),
+                px,
+            )
+        })
         .collect();
     let doboz_szel = sor_szelek.iter().copied().fold(0.0_f32, f32::max)
         + if p.szintetikus_felkover {
@@ -283,7 +292,10 @@ pub(super) fn szoveg_rendereles(p: &SzovegRajzolasParam<'_>) -> RendereltSzoveg 
                     .as_ref()
                     .is_some_and(|t| t.glyph_id(ch).0 != 0);
             let (font, font_gpos) = if hasznal_tartalek {
-                (tartalek_skala.as_ref().unwrap_or(&skala), tartalek_gpos.as_ref())
+                (
+                    tartalek_skala.as_ref().unwrap_or(&skala),
+                    tartalek_gpos.as_ref(),
+                )
             } else {
                 (&skala, gpos.as_ref())
             };

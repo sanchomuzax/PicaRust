@@ -110,12 +110,20 @@ fn kern_lookup_indexek(gpos: &[u8], script_list_off: usize, feature_list_off: us
         let s_off = script_list_off + usize::from(s_rel);
         let default_rel = u16_be(gpos, s_off).unwrap_or(0);
         if default_rel != 0 {
-            lang_sys_features(gpos, s_off + usize::from(default_rel), &mut latn_vagy_dflt_feature);
+            lang_sys_features(
+                gpos,
+                s_off + usize::from(default_rel),
+                &mut latn_vagy_dflt_feature,
+            );
         } else {
             let lang_count = u16_be(gpos, s_off + 2).unwrap_or(0) as usize;
             for j in 0..lang_count {
                 if let Some(l_rel) = u16_be(gpos, s_off + 4 + j * 6 + 4) {
-                    lang_sys_features(gpos, s_off + usize::from(l_rel), &mut latn_vagy_dflt_feature);
+                    lang_sys_features(
+                        gpos,
+                        s_off + usize::from(l_rel),
+                        &mut latn_vagy_dflt_feature,
+                    );
                 }
             }
         }
@@ -249,9 +257,11 @@ fn class_def(gpos: &[u8], cd_off: usize, gid: u16) -> u16 {
             while bal < jobb {
                 let kozep = bal + (jobb - bal) / 2;
                 let rec = cd_off + 4 + kozep * 6;
-                let (Some(start), Some(end), Some(cls)) =
-                    (u16_be(gpos, rec), u16_be(gpos, rec + 2), u16_be(gpos, rec + 4))
-                else {
+                let (Some(start), Some(end), Some(cls)) = (
+                    u16_be(gpos, rec),
+                    u16_be(gpos, rec + 2),
+                    u16_be(gpos, rec + 4),
+                ) else {
                     return 0;
                 };
                 if gid < start {

@@ -392,9 +392,27 @@ fn tdd751_ot_szazalekos_kepkuszobok_ellenprobaja() -> Result<(), String> {
         let kep = allo_kep(&mut p);
         let (bal, felso, ..) = fotoresz(&kep)?;
         for (nev, fajl, sajat, vart, meret) in [
-            ("ellen-szinkerek", "szinkerek.png", (10, 337), (0, 0), (225, 225)),
-            ("ellen-betulista", "betulista.png", (80, 211), (0, 0), (190, 84)),
-            ("ellen-megerosito", "megerosito.png", (334, 276), (0, 0), (332, 128)),
+            (
+                "ellen-szinkerek",
+                "szinkerek.png",
+                (10, 337),
+                (0, 0),
+                (225, 225),
+            ),
+            (
+                "ellen-betulista",
+                "betulista.png",
+                (80, 211),
+                (0, 0),
+                (190, 84),
+            ),
+            (
+                "ellen-megerosito",
+                "megerosito.png",
+                (334, 276),
+                (0, 0),
+                (332, 128),
+            ),
             (
                 "ellen-kijeloles",
                 "kijeloles.png",

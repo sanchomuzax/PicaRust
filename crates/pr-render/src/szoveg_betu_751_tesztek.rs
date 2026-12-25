@@ -399,7 +399,10 @@ fn tdd751_nulla_vastagsagu_csak_korvonal_a_korvonal_szinevel_latszik() -> Result
             .pixels()
             .filter(|p| p.0[3] > 127 && p.0[0] > 180 && p.0[1] > 180 && p.0[2] > 180)
             .count();
-        assert!(piros > 50 && feher == 0, "{nev}: piros={piros}, feher={feher}");
+        assert!(
+            piros > 50 && feher == 0,
+            "{nev}: piros={piros}, feher={feher}"
+        );
     }
     Ok(())
 }

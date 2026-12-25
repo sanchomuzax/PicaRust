@@ -242,7 +242,7 @@ fn tdd751_meretlista_a_legkozelebbi_erteket_mutatja_nyilakkal() -> Result<(), St
     )?;
     szalon(move || {
         let mut p = Proba::uj(&album, &[foto])?;
-        let (_, _, _, mag) = panelt_es_kepet_nyit(&mut p)?;
+        let (bal, felso, szel, mag) = panelt_es_kepet_nyit(&mut p)?;
         {
             let a = p.app.global::<crate::SzovegAllapot>();
             assert_eq!(
@@ -252,23 +252,24 @@ fn tdd751_meretlista_a_legkozelebbi_erteket_mutatja_nyilakkal() -> Result<(), St
             );
             assert_eq!(a.get_meret_lista(), 36, "a lista a legközelebbi érték");
         }
-        // A képen a felirat magassága is a 36-os mérethez igazodik (nem 40-hez).
+        // a képen a felirat szélessége is a 36-os mérethez igazodik, nem a 40-hez
         let kep = p.rajzol();
-        let feher_y: Vec<u32> = kep
-            .enumerate_pixels()
-            .filter(|&(x, _, s)| x > 320 && s.0 == [255, 255, 255])
-            .map(|(_, y, _)| y)
-            .collect();
-        let (min_y, max_y) = (
-            *feher_y.iter().min().ok_or("nincs fehér betű")?,
-            *feher_y.iter().max().ok_or("nincs fehér betű")?,
-        );
-        let (_, mag36) = doboz(&p, &blokk("Nagy", 0.3, 0.3, 36.0), mag);
-        let (_, mag40) = doboz(&p, &felirat, mag);
-        let mert_mag = (max_y - min_y + 1) as f32;
+        let (szel36, _) = doboz(&p, &blokk("Nagy", 0.3, 0.3, 36.0), mag);
+        let (szel40, mag40) = doboz(&p, &felirat, mag);
+        let (x0, y0) = (bal + 0.3 * szel, felso + 0.3 * mag);
+        let (mut elso, mut utolso) = (u32::MAX, 0);
+        for (x, y, szin) in kep.enumerate_pixels() {
+            let (dx, dy) = (x as f32 - x0, y as f32 - y0);
+            let benne = (0.0..=szel40).contains(&dx) && (0.0..=mag40).contains(&dy);
+            if benne && szin.0 == [255, 255, 255] {
+                (elso, utolso) = (elso.min(x), utolso.max(x));
+            }
+        }
+        assert!(elso < utolso, "nincs fehér betű a felirat helyén");
+        let mert = (utolso - elso + 1) as f32;
         assert!(
-            mert_mag <= mag36 && mag40 > mag36,
-            "a 36-os rajz magassága ({mert_mag}) kisebb a 40-esnél ({mag40}, 36={mag36})"
+            (mert - szel36).abs() < (mert - szel40).abs(),
+            "a rajz szélessége {mert}: 36-osnál {szel36}, 40-esnél {szel40}"
         );
         // lefelé mutató nyíl a betűtípus és a méret mező jobb szélén
         for (nev, x0, y0) in [("betűtípus", 255, 195), ("méret", 113, 226)] {
