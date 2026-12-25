@@ -23,6 +23,11 @@ pub(super) struct UtolsoMappa {
     pub(super) mentett: Option<String>,
     /// A visszaállított mappa, amelynek a fejléce még nem ért a rács tetejére.
     pub(super) gorgetendo: Option<String>,
+    /// A Mappakezelő OK után még frissülő rácshoz tartozó visszaállított mappa; mellette, hogy a
+    /// kizárás háttérszálon készülő eredménye még hátravan-e.
+    pub(super) mappakezelo_gorgetendo: Option<(String, bool)>,
+    /// A Mappakezelő OK után ez a mappa vár arra, hogy az oldalsáv újra elrendeződjön.
+    pub(super) oldalsav_gorgetendo: Option<String>,
     /// Igaz, ha a mappalista az induló képtárból épült (indexadat nélkül).
     pub(super) indulasi_lista: bool,
     pub(super) figyelt_gyokerek: Vec<String>,
@@ -61,15 +66,84 @@ impl OldalsavKezelo {
             self.szinkronizal(app);
         }
     }
-    /// A Mappakezelő mentése után. Ha figyelt gyökér vitte el az aktív mappát, a munkamenet áll
-    /// vissza (PicasaPy `removeWatchedFolder` -> `restoreSession`). A kizárás nem vált mappát: a
-    /// PicasaPy `removeFolder` nem figyelt gyökérnél a `currentFolder`-t meghagyja (#735).
-    pub(super) fn mappakezelo_utan(&mut self, app: &AppWindow, kivett: Option<Vec<PathBuf>>) {
+    /// A Mappakezelő OK mentésének átvétele: visszaadja, hogy változott-e a kizárás, elvitte-e
+    /// kivett figyelt gyökér az aktív mappát, és mik a kivett gyökerek.
+    pub(crate) fn mappakezelo_beallitas_atvetele(
+        &mut self,
+        figyelt: Vec<String>,
+        kizart: Vec<String>,
+        befoglalo: Vec<String>,
+    ) -> (bool, bool, Vec<PathBuf>) {
+        let (kivett, elengedte) = self.figyelt_valtas(&figyelt);
+        self.modell.frissit_figyelt_gyokerek(figyelt);
+        let valtozott = self.kizart_gyokerek != kizart
+            || (!kizart.is_empty() && self.befoglalo_gyokerek != befoglalo);
+        self.kizart_gyokerek = kizart;
+        self.befoglalo_gyokerek = befoglalo;
         self.frissit_adatok();
-        if let Some((cel, _)) = kivett.and_then(|kivett| self.visszaallitando_mappa(&kivett)) {
-            self.visszaallitottat_jelol(&cel);
+        (valtozott, elengedte, kivett)
+    }
+    /// A Mappakezelő párbeszéd megnyitásakor betöltött állapot átvétele ugrás nélkül.
+    pub(crate) fn mappakezelo_betoltes_atvetele(
+        &mut self,
+        app: &AppWindow,
+        figyelt: Vec<String>,
+        kizart: Vec<String>,
+        befoglalo: Vec<String>,
+    ) -> bool {
+        let (valtozott, elengedte, kivett) =
+            self.mappakezelo_beallitas_atvetele(figyelt, kizart, befoglalo);
+        if elengedte {
+            if let Some((cel, _)) = self.visszaallitando_mappa(&kivett) {
+                self.visszaallitottat_jelol(&cel);
+            }
         }
         self.szinkronizal(app);
+        valtozott
+    }
+    /// A Mappakezelő OK után kijelöli a visszaállított mappát, és az oldalsávot hozzá görgeti.
+    pub(crate) fn mappakezelo_utan_visszaallit(
+        &mut self,
+        app: &AppWindow,
+        kivett: &[PathBuf],
+    ) -> Option<(String, bool)> {
+        let eredmeny = self.visszaallitando_mappa(kivett);
+        if let Some((cel, _)) = &eredmeny {
+            self.visszaallitottat_jelol(cel);
+            if self.modell.fa_nezet() {
+                self.modell.reveal_path_belso(cel);
+                self.modell.ujraepit();
+            }
+        }
+        self.szinkronizal(app);
+        if let Some((cel, _)) = &eredmeny {
+            if !aktiv_sorhoz_gorget_ellenorizve(app) {
+                self.utolso.oldalsav_gorgetendo = Some(cel.clone());
+            }
+        }
+        eredmeny
+    }
+    pub(crate) fn mappakezelo_gorgetest_jegyez(&mut self, ut: String, var_kizaras: bool) {
+        self.utolso.mappakezelo_gorgetendo = Some((ut, var_kizaras));
+    }
+    /// A kizárás eredménye megjött: a következő rácsfrissítés már az utolsó, amelyre várni kell.
+    pub(crate) fn mappakezelo_kizaras_megjott(&mut self) {
+        if let Some((_, var_kizaras)) = &mut self.utolso.mappakezelo_gorgetendo {
+            *var_kizaras = false;
+        }
+    }
+    /// A visszaállított mappa, ha a rácsnak most hozzá kell görgetnie. A jegyzés addig él, amíg a
+    /// mappa a rácsba kerül és a kizárás eredménye megjön, vagy amíg más mappa lesz az aktív.
+    pub(crate) fn mappakezelo_gorgetes_atvetele(&mut self, allapot: &Allapot) -> Option<String> {
+        let (ut, var_kizaras) = self.utolso.mappakezelo_gorgetendo.take()?;
+        if self.modell.aktiv_ut() != Some(ut.as_str()) {
+            return None;
+        }
+        let a_racsban = allapot.mappa_index_ut(&ut).is_some();
+        if var_kizaras || !a_racsban {
+            self.utolso.mappakezelo_gorgetendo = Some((ut.clone(), var_kizaras));
+        }
+        a_racsban.then_some(ut)
     }
     /// Igaz, ha a változás az aktív mappát vagy egy alatta levőt érinthet.
     pub(crate) fn aktiv_eltunhetett(&self, valtozasok: &Valtozasok) -> bool {
@@ -107,9 +181,9 @@ impl OldalsavKezelo {
             _ => self.modell.aktivat_elenged(),
         }
     }
-    /// A figyelt lista átvétele. Ha a kivett gyökér vitte el az aktív mappát, az elenged, és a
-    /// visszatérés a kivett gyökerek: alóluk a visszaállítás nem választhat (#735).
-    pub(super) fn figyelt_valtas(&mut self, figyelt: &[String]) -> Option<Vec<PathBuf>> {
+    /// A figyelt lista átvétele: visszaadja a kivett gyökereket, és hogy elvittek-e aktív
+    /// mappát (#735).
+    pub(super) fn figyelt_valtas(&mut self, figyelt: &[String]) -> (Vec<PathBuf>, bool) {
         let regi = &self.utolso.figyelt_gyokerek;
         let kivett: Vec<PathBuf> = regi
             .iter()
@@ -119,7 +193,7 @@ impl OldalsavKezelo {
         self.utolso.figyelt_gyokerek = figyelt.to_vec();
         let volt_aktiv = self.modell.aktiv_ut().is_some();
         self.aktiv_kivetelnel(|ut| kivett.iter().any(|gyoker| ut.starts_with(gyoker)));
-        (volt_aktiv && self.modell.aktiv_ut().is_none()).then_some(kivett)
+        (kivett, volt_aktiv && self.modell.aktiv_ut().is_none())
     }
     pub(crate) fn utolso_mappat_ment(&mut self, ut: &str) {
         if self.utolso.mentett.as_deref() != Some(ut) {
@@ -159,6 +233,11 @@ impl OldalsavKezelo {
         allapot: &Rc<RefCell<Allapot>>,
         betoltes_kesz: bool,
     ) {
+        if let Some(ut) = self.utolso.oldalsav_gorgetendo.clone() {
+            if self.modell.aktiv_ut() != Some(ut.as_str()) || aktiv_sorhoz_gorget_ellenorizve(app) {
+                self.utolso.oldalsav_gorgetendo = None;
+            }
+        }
         if let Some(ut) = self.utolso.gorgetendo.clone() {
             self.gorgetes_folytatasa(app, allapot, &ut, betoltes_kesz);
             return;
@@ -260,9 +339,45 @@ fn utvonal_kodol(ut: &str) -> String {
         .iter()
         .fold(ut.to_owned(), |s, (a, b)| s.replace(*a, b))
 }
-pub(super) fn aktiv_sorhoz_gorget(app: &AppWindow) {
-    let Ok(index) = u16::try_from(app.get_aktiv_mappa()) else {
+/// Helyben írja át az oldalsáv sorait. Ha egy megmaradó sor fajtája vagy a nézet (`uj_nezet`)
+/// változik, a sor más elemekből áll: ilyenkor teljes csere kell, mert a Slint 1.14 a rajzolás
+/// közben eldobott feltételes elemtől leáll ("RefCell already borrowed", #735).
+pub(super) fn lista_frissit(
+    lista: &slint::VecModel<crate::MappaElem>,
+    elemek: Vec<crate::MappaElem>,
+    uj_nezet: bool,
+    ugyanaz: impl Fn(&crate::MappaElem, &crate::MappaElem) -> bool,
+) {
+    let kozos = elemek.len().min(lista.row_count());
+    let mas_felepites = elemek
+        .iter()
+        .zip(lista.iter())
+        .any(|(uj, regi)| uj.fajta != regi.fajta);
+    if uj_nezet || mas_felepites {
+        lista.set_vec(elemek);
         return;
+    }
+    for (index, elem) in elemek.iter().take(kozos).enumerate() {
+        if !lista
+            .row_data(index)
+            .is_some_and(|regi| ugyanaz(&regi, elem))
+        {
+            lista.set_row_data(index, elem.clone());
+        }
+    }
+    while lista.row_count() > elemek.len() {
+        lista.remove(lista.row_count() - 1);
+    }
+    for elem in elemek.into_iter().skip(kozos) {
+        lista.push(elem);
+    }
+}
+pub(crate) fn aktiv_sorhoz_gorget(app: &AppWindow) {
+    let _ = aktiv_sorhoz_gorget_ellenorizve(app);
+}
+fn aktiv_sorhoz_gorget_ellenorizve(app: &AppWindow) -> bool {
+    let Ok(index) = u16::try_from(app.get_aktiv_mappa()) else {
+        return true;
     };
     let (teteje, magassag) = (f32::from(index) * OLDALSAV_SOR, app.get_oldalsav_magassag());
     let most = -app.get_oldalsav_gorgetes();
@@ -270,8 +385,11 @@ pub(super) fn aktiv_sorhoz_gorget(app: &AppWindow) {
         let sorok = app.get_mappak().row_count() as f32;
         let legalul = (sorok * OLDALSAV_SOR - magassag).max(0.0);
         let kozepre = teteje - (magassag - OLDALSAV_SOR) / 2.0;
-        app.set_oldalsav_gorgetes(-kozepre.clamp(0.0, legalul));
+        let cel = -kozepre.clamp(0.0, legalul);
+        app.set_oldalsav_gorgetes(cel);
+        return (app.get_oldalsav_gorgetes() - cel).abs() <= 0.5;
     }
+    true
 }
 
 /// Egy mappa tartalmának ujjlenyomata: a fájlok neve, mérete és módosítási ideje.
@@ -377,3 +495,6 @@ mod tesztek_735;
 #[cfg(test)]
 #[path = "oldalsav_aktiv_735_folytatas_tesztek.rs"]
 mod tesztek_735_folytatas;
+#[cfg(test)]
+#[path = "oldalsav_aktiv_735_zaro_tesztek.rs"]
+mod tesztek_735_zaro;
