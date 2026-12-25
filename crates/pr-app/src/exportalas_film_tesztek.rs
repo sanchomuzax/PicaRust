@@ -20,7 +20,7 @@ fn exportal(forras: PathBuf, cel: &std::path::Path, b: &Beallitasok) -> Jelentes
 fn a_teljes_film_bajthu_masolat_a_forras_kiterjesztesevel() {
     let gyoker = mappa("teljes-film");
     let (forras, cel) = (gyoker.join("Nyar.MP4"), gyoker.join("cel"));
-    let tartalom = b"nem valodi video, csak a masolat bajtjai".to_vec();
+    let tartalom = b"ez nem film, csak ennek a fajlnak a tartalma".to_vec();
     assert!(fs::write(&forras, &tartalom).is_ok());
     let b = Beallitasok {
         film_teljes: true,
