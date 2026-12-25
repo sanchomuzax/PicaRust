@@ -375,6 +375,23 @@ fn tdd725r_ures_felirat_tizenhat_pixeles_dobozara_kattintva_kijelolt_marad() -> 
             kozel(utana.4, elotte.4, 1e-5, "az üres felirat szöge");
             assert!(utana.1, "az üres felirat kijelölt marad {magassag}px-nél");
         }
+
+        // Az új, még üres hely nem fogható meg: az 5 képponttal arrébb kattintás áthelyezi.
+        let ter = ablakmagassagot_allit(&mut p, 680)?;
+        let (x, y) = sarok(ter, 0.75, 0.75);
+        p.kattint(x, y);
+        utem(&mut p);
+        let elso = allapot(&p);
+        assert!(elso.0.is_empty() && !elso.1, "új, üres hely: {elso:?}");
+        kozel(elso.2, 0.75, 0.01, "az új hely x");
+        p.kattint(x + 5.0, y);
+        utem(&mut p);
+        kozel(
+            (allapot(&p).2 - elso.2) * ter.szel,
+            5.0,
+            1.0,
+            "az áthelyezett új hely",
+        );
         Ok(())
     })
 }
@@ -491,6 +508,9 @@ fn tdd725r_ures_szoveg_a_picasapy_kepehez_merve() -> Result<(), String> {
         utem(&mut p);
         let kep = p.rajzol();
         let mernivalo = ("picasapy-szoveg-forgatas/ures-0.png", 340, 180);
+        let egesz = (-170, -90, 340, 180);
+        let egesz = merj(&kep, kozep, mernivalo, egesz, &ki, "szoveg-ures-0fok")?;
+        assert!(egesz, "az üres felirat környéke 5% fölött tér el");
         // A kivágás a PicasaPy üres feliratán látható fogantyút és rövid szárát fedi.
         let gomb = (-50, -10, 20, 20);
         let jo = merj(&kep, kozep, mernivalo, gomb, &ki, "szoveg-ures-fogantyu")?;
@@ -581,6 +601,16 @@ fn tdd725r_keretsavrol_harom_pixel_alatti_mozdulas_kijeloli_a_feliratot() -> Res
         assert_eq!(allapot(&p).0, "Elso");
         let ter = befoglalo(&p.rajzol(), |x, _, c| x > 280 && c == HATTER)?;
         let (_, h) = doboz(&p, &elso, ter.mag);
+        // A keretsávról 2 képpontot az üres képre csúszó kattintás nem kezd új feliratot.
+        let elotte = allapot(&p);
+        let savon = (
+            ter.bal + 0.3 * ter.szel - 5.0,
+            ter.felso + 0.3 * ter.mag + h / 2.0,
+        );
+        let kivul = (savon.0 - 2.0, savon.1);
+        huzas_gombbal(&mut p, &[savon, kivul], PointerEventButton::Left);
+        utem(&mut p);
+        assert_eq!(allapot(&p), elotte, "a keretsávról kicsúszó kattintás");
         let masik = blokk("Masik", 0.3, 0.3 + f64::from((h + 12.0) / ter.mag), 36.0);
         kulso_ini_ujratoltes(&mut p, &album, &fotok, &[elso.clone(), masik])?;
         for magassag in [675, 680, 685] {
@@ -650,7 +680,8 @@ fn tdd725r_fajlfigyelos_ujraolvasas_utan_az_ikerfeliratok_kulon_maradnak() -> Re
             masodik_x > 0.3 && masodik_y > 0.3,
             "a második felirat elmozdult"
         );
-        // A második mozgatását is félretesszük, így az újraolvasáskor mindkét iker az `athelyezve` útvonalon halad.
+        // Az első iker visszajelölése félreteszi a második mozgatását: az újraolvasáskor a
+        // kijelölt első és a félretett második külön útvonalon keresi meg a saját blokkját.
         let ter = ablakmagassagot_allit(&mut p, 685)?;
         let (w, h) = doboz(&p, &iker, ter.mag);
         let elso_kozep = forgatott_pont(sarok(ter, elso_x, elso_y), elso_szog, (w / 2.0, h / 2.0));
@@ -661,7 +692,7 @@ fn tdd725r_fajlfigyelos_ujraolvasas_utan_az_ikerfeliratok_kulon_maradnak() -> Re
         // Külső ini-szerkesztés: egy új, eltérő blokk kerül az ikerpár elé.
         let uj = blokk("X", 0.8, 0.75, 30.0);
         kulso_ini_ujratoltes(&mut p, &album, &fotok, &[uj, iker.clone(), iker.clone()])?;
-        assert_eq!(allapot(&p).0, "Iker", "a kijelölt második példány megmarad");
+        assert_eq!(allapot(&p).0, "Iker", "a kijelölt első példány megmarad");
         alkalmaz(&mut p)?;
 
         let mentett = ini_blokkok(&ini)?;

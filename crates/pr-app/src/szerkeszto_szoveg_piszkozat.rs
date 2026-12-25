@@ -151,7 +151,8 @@ impl Piszkozat {
             .map_or_else(Self::default, |blokk| Self::blokkbol(blokk, 0, 0))
     }
 
-    /// A szerkesztett blokk helye az azonos mentett alakú példányok között.
+    /// A szerkesztett blokk helye az azonos mentett alakú példányok között; ha közülük
+    /// kívülről töröltek, az utolsó megmaradt, hogy a módosítás ne vesszen el.
     fn helye(&self, blokkok: &[SzovegBlokk]) -> Option<usize> {
         self.kijelolt?;
         let eredeti = self.eredeti.as_ref()?;
@@ -160,7 +161,8 @@ impl Piszkozat {
             .iter()
             .enumerate()
             .filter(|(_, blokk)| azonos(blokk, eredeti))
-            .nth(sorszam)
+            .take(sorszam + 1)
+            .last()
             .map(|(index, _)| index)
     }
 
@@ -182,6 +184,7 @@ impl Piszkozat {
         if let Some(hely) = self.helye(blokkok) {
             return Self {
                 kijelolt: Some(hely),
+                eredeti_azonos_sorszam: Some(azonos_sorszam(blokkok, hely)),
                 ..self.clone()
             };
         }
@@ -271,6 +274,7 @@ pub(super) fn athelyezve(modositott: &[Piszkozat], blokkok: &[SzovegBlokk]) -> V
         .filter_map(|m| {
             m.helye(blokkok).map(|hely| Piszkozat {
                 kijelolt: Some(hely),
+                eredeti_azonos_sorszam: Some(azonos_sorszam(blokkok, hely)),
                 ..m.clone()
             })
         })
@@ -424,6 +428,28 @@ mod tesztek {
         assert!(uj.tartalom.is_empty() && uj.kijelolt.is_none());
         let kovet = p.ujratoltve(&blokkok(&["Harmadik", "Elso"]));
         assert_eq!(kovet.kijelolt, Some(1));
+    }
+
+    /// A két félretett iker az eléjük kerülő új blokk mellett külön marad, és ha az elsőt
+    /// kívülről törlik, a második mozgatása nem vész el.
+    #[test]
+    fn tdd725_az_ikrek_felretett_mozgatasa_kulso_modositas_utan_is_megmarad() {
+        let ikrek = blokkok(&["Iker", "Iker"]);
+        let felre = (0..2).fold(Vec::new(), |felre, index| {
+            let p = Piszkozat::blokkbol(&ikrek[index], index, index);
+            let x = 0.4 + index as f64 / 10.0;
+            felretesz(&felre, &Piszkozat { x, ..p })
+        });
+        let hovak = |felre: &[Piszkozat], lista: &[&str]| -> Vec<f64> {
+            let lista = blokkok(lista);
+            modositasokkal(&lista, &athelyezve(felre, &lista))
+                .iter()
+                .map(|b| b.x)
+                .collect()
+        };
+        assert_eq!(hovak(&felre, &["X", "Iker", "Iker"]), [0.2, 0.4, 0.5]);
+        assert_eq!(hovak(&felre[1..], &["Iker"]), [0.5]);
+        assert_eq!(hovak(&felre, &["X"]), [0.2]);
     }
 
     /// A listán kívüli méret a lista legközelebbi értékével látszik, de az Alkalmaz csak

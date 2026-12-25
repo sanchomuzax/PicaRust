@@ -281,9 +281,10 @@ export component SzovegReteg inherits Rectangle {
         }
         clicked => {
             // a húzás nem kattintás, de üres helyen vagy másik feliraton
-            // megcsúszva is az, ahogy a PicasaPy-ban
-            let talalat = self.huzott ? self.talalt
-                : root.talalat-itt(self.mouse-x, self.mouse-y);
+            // megcsúszva is az, ahogy a PicasaPy-ban; apró mozdulatnál az
+            // elengedés alatti másik felirat számít, egyébként a lenyomás helye
+            let itt = root.talalat-itt(self.mouse-x, self.mouse-y);
+            let talalat = !self.huzott && itt >= 0 ? itt : self.talalt;
             if (!self.huzott || talalat >= -1) {
                 if (talalat >= 0) {
                     root.esemeny("text-kijeloles", talalat);
