@@ -410,7 +410,7 @@ fn a_teljes_kilepesi_lanc_masodik_korben_varakozas_visszateresekor_kiirja_a_sort
     oldalsav_felulet::esemenyhurokkal_kilepes(|| Ok(()), Some(&iro), Some(&varakozas), None)
         .map_err(|hiba| hiba.to_string())?;
 
-    // már a várakozás visszatérésekor (kivar és az indexsor feloldása előtt) a lemezen van
+    // már a várakozás visszatérésekor (a munkaszál bevárása és az indexsor feloldása előtt) a lemezen van
     let mentett = crate::olvasatlan_torles::fuggoben_olvasott_beolvas(&index_ut);
 
     let _ = felold_ki.send(());
