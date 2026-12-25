@@ -8,7 +8,7 @@ use std::sync::{mpsc::Sender, Arc};
 
 use pr_index::mappa_rendezes::MappaRendezesiSor;
 use pr_thumbs::belyegkep::Pixelek;
-use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle, Image, ModelRc, SharedString, VecModel};
 
 use crate::albumok_felulet::AlbumokKezelo;
 use crate::albumok_olvasas::AlbumForras;
@@ -25,6 +25,7 @@ use super::kereses_felulet::kereses_aktiv;
 
 #[path = "oldalsav_aktiv.rs"]
 mod aktiv;
+pub(super) use aktiv::aktiv_sorhoz_gorget;
 #[path = "oldalsav_rejtett.rs"]
 mod rejtett;
 pub(crate) use rejtett::rejtett_szerint;
@@ -188,7 +189,8 @@ impl OldalsavKezelo {
     }
 
     pub(super) fn szinkronizal(&self, app: &AppWindow) {
-        self.lista_frissit(self.modell.slint_elemek(&self.boritok));
+        let uj_nezet = app.get_fa_nezet() != self.modell.fa_nezet();
+        self.lista_frissit(self.modell.slint_elemek(&self.boritok), uj_nezet);
         app.set_mappafejlec(SharedString::from(self.modell.fejlec_szoveg()));
         app.set_mappa_db(i32::try_from(self.modell.mappa_db()).unwrap_or(i32::MAX));
         app.set_fa_nezet(self.modell.fa_nezet());
@@ -198,19 +200,10 @@ impl OldalsavKezelo {
         self.albumok.szinkronizal(app);
     }
 
-    /// Azonos sorszámnál csak a megváltozott sorokat írja át: a teljes csere eldobná a
+    /// Csak a megváltozott sorokat írja át: a teljes csere eldobná a
     /// sorelemeket, és velük a folyamatban lévő dupla kattintást is.
-    fn lista_frissit(&self, elemek: Vec<MappaElem>) {
-        if elemek.len() != self.lista.row_count() {
-            self.lista.set_vec(elemek);
-            return;
-        }
-        for (index, elem) in elemek.into_iter().enumerate() {
-            let regi = self.lista.row_data(index);
-            if !regi.is_some_and(|regi| ugyanaz_a_sor(&regi, &elem)) {
-                self.lista.set_row_data(index, elem);
-            }
-        }
+    fn lista_frissit(&self, elemek: Vec<MappaElem>, uj_nezet: bool) {
+        aktiv::lista_frissit(&self.lista, elemek, uj_nezet, ugyanaz_a_sor);
     }
 
     pub(super) fn alkalmaz_indulo_beallitas(&mut self, app: &AppWindow, indulo: InduloBeallitas) {
@@ -340,25 +333,6 @@ impl OldalsavKezelo {
         (self.iro.clone(), self.olvasatlan_torles_varakozas())
     }
 
-    /// A Mappakezelő mentett bejegyzéseinek átvétele. Igaz, ha a láthatóság szabálya úgy
-    /// változott, hogy a képtárból mappát kell kivenni.
-    pub(super) fn alkalmaz_mappakezelo(
-        &mut self,
-        app: &AppWindow,
-        figyelt: Vec<String>,
-        kizart: Vec<String>,
-        befoglalo: Vec<String>,
-    ) -> bool {
-        let kivett = self.figyelt_valtas(&figyelt);
-        self.modell.frissit_figyelt_gyokerek(figyelt);
-        let valtozott = self.kizart_gyokerek != kizart
-            || (!kizart.is_empty() && self.befoglalo_gyokerek != befoglalo);
-        self.kizart_gyokerek = kizart;
-        self.befoglalo_gyokerek = befoglalo;
-        self.mappakezelo_utan(app, kivett);
-        valtozott
-    }
-
     /// A közös láthatósági szabály a mentett bejegyzésekből (#662).
     pub(super) fn lathatosag(&self) -> pr_scan::Lathatosag {
         lathatosag(&self.befoglalo_gyokerek, &self.kizart_gyokerek)
@@ -462,7 +436,7 @@ impl Default for OldalsavKezelo {
     }
 }
 
-fn gorgetes_mappara(app: &AppWindow, allapot: &Rc<RefCell<Allapot>>, ut: &str) {
+pub(super) fn gorgetes_mappara(app: &AppWindow, allapot: &Rc<RefCell<Allapot>>, ut: &str) {
     let index = allapot.borrow().mappa_index_ut(ut);
     if let Some(index) = index {
         super::racs_felulet::mappa_valasztasa(app, allapot, index);

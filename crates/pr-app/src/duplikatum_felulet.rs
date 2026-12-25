@@ -15,6 +15,7 @@ use std::thread;
 use slint::{ComponentHandle, Image, ModelRc, SharedString, VecModel};
 
 use crate::duplikatum::{HasonloCsoport, KeresesFazis, PontosCsoport};
+use crate::felulet::konyvtar_valtozas::KizarasSzuro;
 use crate::felulet_generalt::{DuplikatumAllapot, DuplikatumCsoport};
 use crate::kijeloles::Kijeloles;
 use crate::racsmodell::{kep_slintbe, Allapot};
@@ -27,8 +28,10 @@ mod hatter;
 mod nev;
 #[path = "duplikatum_sorok.rs"]
 mod sorok;
+#[cfg(test)]
+use hatter::keres_hatterszalon;
 use hatter::{
-    belyegkepek_adagokban, keres_hatterszalon, muvelet_hatterszalon, vedett_belyegek,
+    belyegkepek_adagokban, keres_hatterszalon_szurovel, muvelet_hatterszalon, vedett_belyegek,
     vedett_kereses, vedett_muvelet, HatokorCel, HatterUzenet, KepAdat, MuveletMunka,
 };
 pub(crate) use hatter::{mappak_csereje, FrissMappa};
@@ -399,12 +402,26 @@ impl DuplikatumKezelo {
     }
 
     /// Keresés indítása háttérszálon a kiválasztott hatókörön.
+    #[cfg(test)]
     pub(crate) fn kereses_inditasa(
         &mut self,
         app: &AppWindow,
         allapot: &Allapot,
         kijeloles: &Kijeloles,
         utolso_mappa: Option<&Path>,
+        gyorstar: Option<&Path>,
+    ) {
+        self.kereses_inditasa_szurovel(app, allapot, kijeloles, utolso_mappa, None, gyorstar);
+    }
+
+    /// Keresés indítása háttérszálon a láthatósági kizárás szűrésével.
+    pub(crate) fn kereses_inditasa_szurovel(
+        &mut self,
+        app: &AppWindow,
+        allapot: &Allapot,
+        kijeloles: &Kijeloles,
+        utolso_mappa: Option<&Path>,
+        kizaras: Option<KizarasSzuro>,
         gyorstar: Option<&Path>,
     ) {
         if self.keres_folyamatban {
@@ -466,7 +483,9 @@ impl DuplikatumKezelo {
             .spawn(move || {
                 let vege = kuldo.clone();
                 vedett_kereses(generacio, &vege, || {
-                    keres_hatterszalon(generacio, cel, rejtettek, gyorstar, leallitok, kuldo);
+                    keres_hatterszalon_szurovel(
+                        generacio, cel, rejtettek, kizaras, gyorstar, leallitok, kuldo,
+                    );
                 });
             });
         if let Err(hiba) = inditas {

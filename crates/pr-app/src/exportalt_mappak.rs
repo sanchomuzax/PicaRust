@@ -59,7 +59,8 @@ fn dekodol(ertek: &str) -> Vec<PathBuf> {
 
 enum Uzenet {
     Tarolt(Vec<PathBuf>),
-    Letezok(Vec<PathBuf>),
+    /// A létező mappák a megadott és a feloldott útvonalukkal.
+    Letezok(Vec<(PathBuf, PathBuf)>),
     /// A kattintott mappa beolvasva.
     Beolvasva(String, Vec<Mappa>),
 }
@@ -114,11 +115,18 @@ impl ExportaltMappak {
         }
     }
 
-    /// Csak a létező mappák látszanak; a vizsgálat háttérszálon fut.
+    /// Csak a létező mappák látszanak; a vizsgálat háttérszálon fut. A sor a feloldott útvonalat
+    /// kapja, ahogy a képtár is azt ismeri: enélkül a megnyitott mappa sora nem lenne kijelölt.
     pub(super) fn frissit(&self) {
         let (lista, ki) = (self.lista.clone(), self.ki.clone());
         std::thread::spawn(move || {
-            let letezok = lista.into_iter().filter(|ut| ut.is_dir()).collect();
+            let mut letezok: Vec<(PathBuf, PathBuf)> = Vec::new();
+            for ut in lista.into_iter().filter(|ut| ut.is_dir()) {
+                let feloldott = figyelt_gyokerek::feloldott_gyoker(&ut);
+                if letezok.iter().all(|(_, elozo)| *elozo != feloldott) {
+                    letezok.push((ut, feloldott));
+                }
+            }
             let _ = ki.send(Uzenet::Letezok(letezok));
         });
     }
@@ -154,17 +162,17 @@ impl ExportaltMappak {
     }
 }
 
-fn modellbe(app: &AppWindow, mappak: &[PathBuf]) {
+fn modellbe(app: &AppWindow, mappak: &[(PathBuf, PathBuf)]) {
     let sorok: Vec<ExportaltMappa> = mappak
         .iter()
-        .map(|ut| ExportaltMappa {
+        .map(|(ut, feloldott)| ExportaltMappa {
             nev: ut
                 .file_name()
                 .unwrap_or(ut.as_os_str())
                 .to_string_lossy()
                 .as_ref()
                 .into(),
-            ut: ut.to_string_lossy().as_ref().into(),
+            ut: feloldott.to_string_lossy().as_ref().into(),
         })
         .collect();
     let allapot = app.global::<ProjektAllapot>();

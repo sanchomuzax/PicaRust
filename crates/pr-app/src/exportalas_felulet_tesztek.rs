@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use image::RgbImage;
 use slint::platform::{Key, WindowEvent};
-use slint::ComponentHandle;
+use slint::{ComponentHandle, Model};
 
 use super::super::exportalas_beallitas::ExportBeallitasok;
 use crate::beallitas_tar::{self, BeallitasIro};
@@ -16,6 +16,7 @@ use crate::felulet::racs_tesztek::Proba;
 use crate::felulet_generalt::ProjektAllapot;
 use crate::lemezen_megkeres::{parancssor, Celpont, Indito, Parancssor, Platform, Varakozas};
 use crate::mappalista_nezet::TaroltErtek;
+use crate::munkasok::figyelt_gyokerek::feloldott_gyoker;
 use crate::{AthelyezesAllapot, AthelyezesLap, HibasavAllapot};
 
 type Eredmeny = Result<(), String>;
@@ -377,7 +378,6 @@ fn nyitott_nezoben_a_menu_es_a_billentyu_a_latott_kepet_exportalja() -> Eredmeny
 }
 
 fn projektek(p: &Proba) -> Vec<String> {
-    use slint::Model;
     let sorok = p.app.global::<ProjektAllapot>().get_mappak();
     sorok.iter().map(|sor| sor.nev.to_string()).collect()
 }
@@ -406,8 +406,6 @@ fn projektek_osszevetese(sajat: &RgbImage, y: u32) -> Eredmeny {
 #[test]
 fn az_exportalt_mappa_az_oldalsavon_latszik_es_kattintasra_megnyilik() -> Eredmeny {
     let mut k = Kornyezet::uj("oldalsav")?;
-    let cel = k.gyoker.join("ki").join("Nyaralas");
-    let cel_szoveg = cel.to_string_lossy().into_owned();
     k.p.kezelo.utem(&k.p.app);
     assert!(projektek(&k.p).is_empty());
     k.p.menut_rajzol();
@@ -420,6 +418,9 @@ fn az_exportalt_mappa_az_oldalsavon_latszik_es_kattintasra_megnyilik() -> Eredme
     })?;
     k.kattint(OK_GOMB);
     k.var("a bezárás", |k| k.lap() == AthelyezesLap::Nincs)?;
+    // a képtár a feloldott útvonalat ismeri (Windowson a rövid név helyett a teljeset)
+    let cel = feloldott_gyoker(&k.gyoker.join("ki").join("Nyaralas"));
+    let cel_szoveg = cel.to_string_lossy().into_owned();
 
     // a gyűjtemény csukva indul, a fejlécére kattintva nyílik
     k.p.menut_rajzol();
@@ -469,6 +470,40 @@ fn az_exportalt_mappa_az_oldalsavon_latszik_es_kattintasra_megnyilik() -> Eredme
         .map_err(|_| "az újraindított program próbája megállt".to_owned())??;
 
     projektek_osszevetese(&oldalsav, nyitott.round() as u32 - 59)
+}
+
+/// Szimbolikus linken át megadott célnál is kijelölt lesz a megnyitott mappa sora.
+#[cfg(unix)]
+#[test]
+fn linken_at_exportalt_mappa_sora_is_kijelolt_lesz() -> Eredmeny {
+    let mut k = Kornyezet::uj("oldalsav-link")?;
+    let (valodi, link) = (k.gyoker.join("valodi"), k.gyoker.join("link"));
+    std::fs::create_dir_all(&valodi).map_err(hiba)?;
+    std::os::unix::fs::symlink(&valodi, &link).map_err(hiba)?;
+    k.p.menut_rajzol();
+    let alap = k.p.app.get_mappafejlec_y();
+    k.nyit()?;
+    k.exportal_ide(&link);
+    k.var("az összegzés", |k| k.lap() == AthelyezesLap::Osszegzes)?;
+    k.var("az exportált mappa sora", |k| {
+        projektek(&k.p) == ["Nyaralas"]
+    })?;
+    k.kattint(OK_GOMB);
+    k.var("a bezárás", |k| k.lap() == AthelyezesLap::Nincs)?;
+    k.p.menut_rajzol();
+    k.kattint((60.0, alap + 11.0));
+    k.p.menut_rajzol();
+    let sor_y = k.p.app.get_mappafejlec_y() - 11.0;
+    k.kattint((60.0, sor_y));
+    let vart = valodi.join("Nyaralas").to_string_lossy().into_owned();
+    k.var("a sor kijelölve", |k| {
+        let allapot = k.p.app.global::<ProjektAllapot>();
+        allapot.get_aktiv_ut() == vart.as_str()
+            && allapot
+                .get_mappak()
+                .iter()
+                .all(|mappa| mappa.ut == vart.as_str())
+    })
 }
 
 /// A felület szálanként egyszer indítható, ezért ez új szálon fut.
