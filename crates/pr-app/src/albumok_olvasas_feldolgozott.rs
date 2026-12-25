@@ -59,7 +59,17 @@ impl<'a> SzabalyKontextus<'a> {
             &figyelt_gyokerek::kizart_a_sajat_adatmappaval(&scanlista.excluded, gyorstar),
         );
         let lathatosag = figyelt_gyokerek::lathatosag(&befoglalo_szoveg, &kizart_szoveg);
-        let befoglalo_gyokerek = befoglalo_szoveg.into_iter().map(PathBuf::from).collect();
+        // a függő fájl közös: a parancssori gyökérrel indított program a többi figyelt gyökér
+        // sorait is látja, ezért azok is védettek
+        let befoglalo_gyokerek = befoglalo_szoveg
+            .into_iter()
+            .chain(crate::beallitas_tar::figyelt_gyokerek_beolvas(
+                gyorstar,
+                Path::new(""),
+            ))
+            .filter(|gyoker| !gyoker.is_empty())
+            .map(|gyoker| feloldott_utvonal_mely(Path::new(&gyoker)))
+            .collect();
         let mappak_utak = mappak.iter().map(|m| m.ut.as_path()).collect();
         Self {
             mappak_utak,
@@ -113,6 +123,9 @@ impl<'a> SzabalyKontextus<'a> {
     /// Igaz, ha a hiányzó mappa szülője - vagy egy ismert gyökér alatti, nem üres őse - elérhető,
     /// és nem leválasztott csatolási pont. Ha egy figyelt gyökér hiányzik vagy üres, a sor marad.
     fn szulo_elerheto(&self, mappa: &Path) -> bool {
+        if self.gyoker_ut(&feloldott_utvonal_mely(mappa)) {
+            return false;
+        }
         let Some(szulo) = mappa.parent() else {
             return false;
         };
@@ -150,9 +163,14 @@ fn ures_mappa(mappa: &Path) -> bool {
     std::fs::read_dir(mappa).is_ok_and(|mut tartalom| tartalom.next().is_none())
 }
 
+/// A még nem létező út is feloldható: a legmélyebb létező őse szerint, relatív útnál is
+/// abszolút alakban, hogy a gyökerekkel összevethető legyen.
 fn feloldott_utvonal_mely(ut: &Path) -> PathBuf {
-    if ut.as_os_str().is_empty() {
-        return PathBuf::new();
+    if ut.is_relative() {
+        return match std::path::absolute(ut) {
+            Ok(teljes) => feloldott_utvonal_mely(&teljes),
+            Err(_) => ut.to_path_buf(),
+        };
     }
     if ut.exists() {
         return figyelt_gyokerek::feloldott_utvonal(ut);

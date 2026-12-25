@@ -75,3 +75,41 @@ fn a_temp_alatti_kulon_figyelt_gyoker_sora_marad_719() -> Result<(), String> {
     assert_eq!(maradt, [marad]);
     Ok(())
 }
+
+/// A lecsatoláskor eltűnő csatolási pont maga is figyelt gyökér: a saját sora is marad.
+#[test]
+fn a_hianyzo_figyelt_gyoker_sajat_sora_is_marad_719() -> Result<(), String> {
+    let gyoker = Gyoker::uj()?;
+    let megmarado = gyoker.mappa("keptar/megmarado")?;
+    let (keptar, usb) = (gyoker.0.join("keptar"), gyoker.0.join("usb"));
+    let gyorstar = gyoker.0.join("gyorstar");
+    figyelt_lista(&gyorstar, &[&keptar, &usb])?;
+    let index_ut = gyorstar.join(INDEX_FAJL);
+    AlbumForras::uj_gyokerrel(&gyorstar, &keptar, false).olvas(std::slice::from_ref(&megmarado));
+
+    fuggoben_ir(&index_ut, &tetelek(&[usb.clone(), keptar.join("torolt")]))?;
+    AlbumForras::uj_gyokerrel(&gyorstar, &keptar, false).olvas(&[megmarado]);
+    let maradt: Vec<PathBuf> = fuggo_sorok(&index_ut).into_iter().map(|s| s.0).collect();
+    assert_eq!(maradt, [usb]);
+    Ok(())
+}
+
+/// Parancssori gyökérrel indítva a többi figyelt gyökér üres csatolási pontja is védett.
+#[test]
+fn parancssori_gyokerrel_a_tobbi_figyelt_gyoker_sora_marad_719() -> Result<(), String> {
+    let gyoker = Gyoker::uj()?;
+    let megmarado = gyoker.mappa("keptar/megmarado")?;
+    let (keptar, nas) = (gyoker.0.join("keptar"), gyoker.0.join("nas"));
+    std::fs::create_dir_all(&nas).map_err(|hiba| hiba.to_string())?;
+    let gyorstar = gyoker.0.join("gyorstar");
+    figyelt_lista(&gyorstar, &[&keptar, &nas])?;
+    let index_ut = gyorstar.join(INDEX_FAJL);
+    AlbumForras::uj_gyokerrel(&gyorstar, &keptar, true).olvas(std::slice::from_ref(&megmarado));
+
+    let mappak = [nas.clone(), nas.join("2025")];
+    fuggoben_ir(&index_ut, &tetelek(&mappak))?;
+    AlbumForras::uj_gyokerrel(&gyorstar, &keptar, true).olvas(&[megmarado]);
+    let maradt: Vec<PathBuf> = fuggo_sorok(&index_ut).into_iter().map(|s| s.0).collect();
+    assert_eq!(maradt, mappak);
+    Ok(())
+}
