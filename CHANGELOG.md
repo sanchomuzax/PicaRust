@@ -6,6 +6,12 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.100.0] - 2026-12-25
+
+- Az Átnevezés dátum utótagja minden nyelven és országban a területi beállítás szokásos rövid dátum- és időformáját adja, ahogy a PicasaPy. (#702)
+- A Vörösszem eszköznél az Esc a nézőt zárja be, a videó képkockája nem szerkeszthető, és a filmszalag koppintása törlés után sem nyit meg a lenyomottól eltérő képet (#715).
+- Ha a nézőben megnyitott képet elrejtik vagy kiszűrik, a nagy kép a helyén marad, a bélyegképsor és a nyilak pedig a környező képekkel tovább használhatók; a nyomva tartott lapozó nyíl elengedés után mindig megáll, a Lejátszás gomb lenyomása pedig úgy mozdul, mint a PicasaPy-ban (#718).
+
 ## [0.99.0] - 2026-12-25
 
 - Mentés alatt haladásjelző látszik, a mentett JPEG a PicasaPy-vel egyező (4:2:0) színmintavételű, és ha a másolat egy most létrehozott mappába került, az értesítőre kattintva a rács odagörget, amint a mappa megjelenik (#760).
