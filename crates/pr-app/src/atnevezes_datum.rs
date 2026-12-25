@@ -136,6 +136,18 @@ fn windows_literal(kimenet: &mut String, szoveg: &str) {
     kimenet.push('\'');
 }
 
+#[cfg(any(windows, test))]
+fn windows_elvalaszto(kimenet: &mut String, elvalaszto: &str) {
+    if elvalaszto
+        .chars()
+        .any(|jel| jel.is_ascii_alphabetic() || jel == '\'')
+    {
+        windows_literal(kimenet, elvalaszto);
+    } else {
+        kimenet.push_str(elvalaszto);
+    }
+}
+
 /// A Windows `.NET` mintából Qt-mintát készít; a rövid időhöz másodpercet illeszt.
 #[cfg(any(windows, test))]
 pub(super) fn windows_minta(
@@ -200,16 +212,11 @@ pub(super) fn windows_minta(
             continue;
         }
         if !jel.is_ascii_alphabetic() {
-            let ki = match jel {
-                '/' if datum => datum_elvalaszto,
-                ':' if !datum => ido_elvalaszto,
-                _ => {
-                    eredmeny.push(jel);
-                    i += 1;
-                    continue;
-                }
-            };
-            eredmeny.push_str(ki);
+            match jel {
+                '/' if datum => windows_elvalaszto(&mut eredmeny, datum_elvalaszto),
+                ':' if !datum => windows_elvalaszto(&mut eredmeny, ido_elvalaszto),
+                _ => eredmeny.push(jel),
+            }
             i += 1;
             continue;
         }
@@ -267,6 +274,7 @@ pub(super) fn windows_minta(
         eredmeny.push_str(token);
         if jel == 'm' && !datum && !perc_megvolt {
             perc_megvolt = true;
+            // Szándékos eltérés a PicasaPy-tól: ha a minta már tartalmaz másodpercet (pl. H:mm:ss), nem duplázza.
             if !masodperc_megvolt {
                 if let Some(elvalaszto) = i.checked_sub(1).and_then(|elozo| jelek.get(elozo)) {
                     if !elvalaszto.is_ascii_alphanumeric() && *elvalaszto != '_' {
@@ -279,7 +287,7 @@ pub(super) fn windows_minta(
                             continue;
                         }
                         if *elvalaszto == ':' {
-                            eredmeny.push_str(ido_elvalaszto);
+                            windows_elvalaszto(&mut eredmeny, ido_elvalaszto);
                         } else {
                             eredmeny.push(*elvalaszto);
                         }

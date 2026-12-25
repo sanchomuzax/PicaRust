@@ -310,6 +310,11 @@ impl AthelyezesKezelo {
             Szakasz::Vegrehajtas { jelentesek, cel } => self.haladas(app, jelentesek, cel),
             Szakasz::AtnevezesVegrehajtas(be) => match be.try_recv() {
                 Ok((hiba, celok)) => {
+                    if celok.is_empty() {
+                        self.atnevezes_elotti_kijeloles.clear();
+                        self.atnevezendo_eredeti_utak.clear();
+                        self.nezo_atnevezes = false;
+                    }
                     self.kijeloles_celok = celok;
                     self.kijeloles_hatarido =
                         Some(Instant::now() + std::time::Duration::from_secs(10));
