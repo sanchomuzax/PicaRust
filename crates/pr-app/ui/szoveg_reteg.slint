@@ -310,8 +310,9 @@ export component SzovegReteg inherits Rectangle {
             }
         }
         clicked => {
-            // a húzás nem kattintás
-            if (!self.huzott) {
+            // a húzás nem kattintás, de üres helyen vagy másik feliraton
+            // megcsúszva is az, ahogy a PicasaPy-ban
+            if (!self.huzott || self.talalt >= -1) {
                 if (self.talalt >= 0) {
                     root.esemeny("text-kijeloles", self.talalt);
                 } else if (self.talalt == -2 && SzovegAllapot.tartalom != "") {

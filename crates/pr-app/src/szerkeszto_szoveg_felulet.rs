@@ -627,6 +627,7 @@ pub(super) fn esemeny(
                                 p.tartalom = felirat;
                                 p.torolve = false;
                                 tartalom_valtozott = true;
+                                fokusz_kell = true;
                             } else {
                                 rakerdez = true;
                             }

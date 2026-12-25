@@ -64,7 +64,8 @@ pub(super) fn kijelolest_bekot(app: &AppWindow) {
         });
 }
 
-/// A piszkozat rajzának geometriája (a kép és a doboz mérete).
+/// A piszkozat rajzának geometriája (a kép és a doboz mérete). Kurzorral kérve a festék
+/// nélküli feliratnak is van képe, ahogy a rétegen.
 fn rajz_geometria(app: &AppWindow, p: &Piszkozat, betu_px: f64) -> SzovegRenderEredmeny {
     let globalis = app.global::<SzovegAllapot>();
     globalis.invoke_szoveg_render(
@@ -82,7 +83,7 @@ fn rajz_geometria(app: &AppWindow, p: &Piszkozat, betu_px: f64) -> SzovegRenderE
         p.atlatszosag as f32,
         p.forgatas as f32,
         globalis.get_betu_verzio(),
-        -1,
+        0,
         -1,
     )
 }

@@ -532,3 +532,67 @@ fn tdd751_a_meretmezo_a_legkozelebbi_listaerteket_irja_ki() -> Result<(), String
         Ok(())
     })
 }
+
+#[test]
+fn tdd751_a_felirat_atvetele_utan_a_szoveg_vegen_all_a_kurzor() -> Result<(), String> {
+    let (_alap, album, foto) = album("751-eger-atvetel", "[kep.png]\ncaption=Alairas\n")?;
+    szalon(move || {
+        let mut p = Proba::uj(&album, &[foto])?;
+        let (bal, felso, _, _) = panelt_es_kepet_nyit(&mut p)?;
+        p.kattint(bal + 60.0, felso + 60.0);
+        utem(&mut p);
+        // Felirat átvétele
+        p.kattint(140.0, 170.0);
+        utem(&mut p);
+        gepel(&mut p, "!");
+        utem(&mut p);
+        assert_eq!(allapot(&p).0, "Alairas!");
+        Ok(())
+    })
+}
+
+#[test]
+fn tdd751_festek_nelkuli_feliratban_is_a_helyere_kerul_a_kurzor() -> Result<(), String> {
+    let mut felirat = blokk("ABCDEFGHIJ", 0.2, 0.3, 36.0);
+    felirat.stilus_beallitasa(false, false, false, 0, true);
+    let (_alap, album, foto) = album("751-eger-festektelen", &felirat_ini(&[felirat.clone()]))?;
+    szalon(move || {
+        let mut p = Proba::uj(&album, &[foto])?;
+        let (bal, felso, szel, mag) = panelt_es_kepet_nyit(&mut p)?;
+        let (_, doboz_mag) = doboz(&p, &felirat, mag);
+        let (ot_betu, _) = doboz(&p, &blokk("ABCDE", 0.0, 0.0, 36.0), mag);
+        p.kattint(
+            bal + felirat.x as f32 * szel + ot_betu,
+            felso + felirat.y as f32 * mag + doboz_mag / 2.0,
+        );
+        utem(&mut p);
+        gepel(&mut p, "X");
+        assert_eq!(allapot(&p).0, "ABCDEXFGHIJ");
+        Ok(())
+    })
+}
+
+#[test]
+fn tdd751_megcsuszo_kattintas_is_uj_helyet_ad_es_kijelol() -> Result<(), String> {
+    let elso = blokk("Elso", 0.2, 0.3, 36.0);
+    let masik = blokk("Masik felirat", 0.2, 0.55, 36.0);
+    let (_alap, album, foto) = album("751-eger-csuszo", &felirat_ini(&[elso, masik.clone()]))?;
+    szalon(move || {
+        let mut p = Proba::uj(&album, &[foto])?;
+        let (bal, felso, szel, mag) = panelt_es_kepet_nyit(&mut p)?;
+        let (_, doboz_mag) = doboz(&p, &masik, mag);
+        let kezdet = (
+            bal + masik.x as f32 * szel + 40.0,
+            felso + masik.y as f32 * mag + doboz_mag / 2.0,
+        );
+        huzas(&mut p, kezdet, (kezdet.0 + 5.0, kezdet.1));
+        assert_eq!(allapot(&p).0, "Masik felirat");
+
+        let ures = (bal + 0.7 * szel, felso + 0.8 * mag);
+        huzas(&mut p, ures, (ures.0 + 5.0, ures.1));
+        let (_, x, y, _) = allapot(&p);
+        kozel(x, 0.7 + 5.0 / szel, 0.004, "az új hely x");
+        kozel(y, 0.8, 0.004, "az új hely y");
+        Ok(())
+    })
+}
