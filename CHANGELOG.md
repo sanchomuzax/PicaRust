@@ -6,6 +6,11 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.105.0] - 2026-12-25
+
+- A képnézőben a Retusálás és a Szöveg eszköz mellett az Escape a nézőt zárja be, gépelés közben pedig nem dobja el a feliratot. A Szöveg eszköz lapozás után is nyitva marad, az Enter pedig ilyenkor is lapoz. Videón a Vágás, a Retusálás és a Szöveg nem használható, a nyilak és az Enter lapoznak (#715).
+- Előkészület a Szöveg eszközhöz: az azonos feliratok mozgatása külső módosítás után is a saját példányán marad, és az üresre törölt felirat a környékére kattintva is kijelölve marad (#725).
+
 ## [0.104.0] - 2026-12-25
 
 - A végleges törlés kérdésében a Shift+Tab is vált a gombok között, a gyors Tab és Enter után a fókusz a választott gombon marad, és amíg jóváhagyott törlés fut, új törlés nem kérhető. (#722)
