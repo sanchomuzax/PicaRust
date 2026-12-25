@@ -1,4 +1,6 @@
 import { NezoFilmszalagCella } from "szerkeszto.slint";
+import { DiavetitesAllapot } from "diavetites.slint";
+import { NezoSugoAllapot } from "eszkoztipp.slint";
 
 // A képnéző felső navigációs sávja.
 component PhotoViewerTopBarTool inherits Rectangle {
@@ -16,9 +18,12 @@ component PhotoViewerTopBarTool inherits Rectangle {
     out property <length> sugo-kozep: root.x + root.width / 2 + root.sugo-eltolas;
     out property <length> sugo-tete: root.y + root.sugo-y-eltolas;
     callback muvelet();
+    // a nyomva tartott nyíl egy ismétlő üteme
     callback tartott-irany(int);
 
     private property <bool> sugo-kesz: false;
+    private property <bool> ismetles-fut: false;
+    private property <int> utemek: 0;
 
     background: #00000000;
 
@@ -27,18 +32,17 @@ component PhotoViewerTopBarTool inherits Rectangle {
             if esemeny.button == PointerEventButton.left
                 && esemeny.kind == PointerEventKind.down {
                 if root.autorepeat && root.engedelyezett {
-                    root.tartott-irany(root.ismetles-irany);
+                    root.utemek = 0;
+                    root.ismetles-fut = true;
                 }
                 if root.engedelyezett && root.lenyomasra {
                     root.muvelet();
                 }
             } else if esemeny.button == PointerEventButton.left
                 && esemeny.kind == PointerEventKind.up {
-                if root.autorepeat {
-                    root.tartott-irany(0);
-                }
-            } else if esemeny.kind == PointerEventKind.cancel && root.autorepeat {
-                root.tartott-irany(0);
+                root.ismetles-fut = false;
+            } else if esemeny.kind == PointerEventKind.cancel {
+                root.ismetles-fut = false;
             }
         }
         clicked => {
@@ -59,6 +63,23 @@ component PhotoViewerTopBarTool inherits Rectangle {
         triggered => { root.sugo-kesz = true; }
     }
 
+    // A `PicasaButton.qml` ismétlője: minden ütemben nézi, hogy a gomb le van-e még nyomva,
+    // mert a felengedés elveszhet (például a jobb gomb közbejötte vagy diavetítés).
+    Timer {
+        interval: 100ms;
+        running: root.ismetles-fut;
+        triggered => {
+            if (!terulet.pressed || !root.engedelyezett || DiavetitesAllapot.nyitva) {
+                root.ismetles-fut = false;
+            } else {
+                root.utemek += 1;
+                // az első ismétlés 300 ms után jön
+                if (root.utemek >= 3) {
+                    root.tartott-irany(root.ismetles-irany);
+                }
+            }
+        }
+    }
 }
 
 export component PhotoViewerTopBar inherits Rectangle {
@@ -72,6 +93,8 @@ export component PhotoViewerTopBar inherits Rectangle {
         kovetkezo.aktiv-sugo != "" ? kovetkezo.aktiv-sugo :
         egykep.aktiv-sugo != "" ? egykep.aktiv-sugo :
         ketkulonbozo.aktiv-sugo != "" ? ketkulonbozo.aktiv-sugo : ketazonos.aktiv-sugo;
+    init => { NezoSugoAllapot.szoveg = ""; }
+    changed eszkoz-sugo-szoveg => { NezoSugoAllapot.szoveg = self.eszkoz-sugo-szoveg; }
     out property <length> eszkoz-sugo-kozep:
         lejatszas.aktiv-sugo != "" ? lejatszas.sugo-kozep :
         elozo.aktiv-sugo != "" ? elozo.sugo-kozep :
@@ -183,13 +206,14 @@ export component PhotoViewerTopBar inherits Rectangle {
             x: 1px; y: 1px; width: 2px; height: parent.height - 2px;
             background: #d6d6d6;
         }
+        // lenyomva a tartalom 1 px-lel lejjebb ül (`PicasaButton.qml:69`)
         Text {
-            x: 23px; y: 1px; width: 50px; height: parent.height;
+            x: 23px; y: lejatszas.eger-lenyomva ? 2px : 1px; width: 50px; height: parent.height;
             text: "Lejátszás"; color: #1c1b19cc; font-size: 12px;
             horizontal-alignment: center; vertical-alignment: center;
         }
         Image {
-            x: 10px; y: 11px; width: 10px; height: 10px;
+            x: 10px; y: lejatszas.eger-lenyomva ? 12px : 11px; width: 10px; height: 10px;
             source: @image-url("icons/nezo-lejatszas.svg");
         }
         lejatszas := PhotoViewerTopBarTool {

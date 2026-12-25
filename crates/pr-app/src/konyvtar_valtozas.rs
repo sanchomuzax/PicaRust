@@ -201,9 +201,10 @@ impl Kezelo {
         };
         let beragadt_nezo = {
             let a = self.allapot.borrow();
+            // a kép után nincs több látszó kép: a nagy kép az utolsó marad
             let utolso = app.get_nezo_nyitva()
                 && a.nezett.is_some_and(|id| {
-                    id + 1 == a.fotok.len()
+                    (id + 1..a.fotok.len()).all(|kov| a.foto_helye(kov).is_none())
                         && a.fotok
                             .get(id)
                             .is_some_and(|f| torolt.contains(f.ut.as_path()))
@@ -678,6 +679,49 @@ mod torles_tesztek {
         torles_kesz(&mut kezelo, &app, mappa_ut.join("c.jpg"));
         assert_eq!(torles_utak(&kezelo), ["a.jpg"]);
         assert_eq!(kezelo.kijeloles.kijelolt(), [0], "nem az előző a kijelölt");
+        Ok(())
+    }
+    /// Kikapcsolt Rejtett képek mellett a nézőben törölt kép után nem a rejtett nyílik meg (#718).
+    #[test]
+    fn a_torles_utan_nem_rejtett_kep_nyilik_meg() -> Result<(), String> {
+        let (_ablak, app, mut kezelo, mappa_ut) = torles_proba()?;
+        let rejtett = HashSet::from([mappa_ut.join("b.jpg")]);
+        kezelo.allapot.borrow_mut().rejtettek_beallit(rejtett);
+        app.set_nezo_nyitva(true);
+        kezelo.allapot.borrow_mut().nezett = Some(0);
+        app.set_nezo_cim(mappa_ut.join("a.jpg").display().to_string().into());
+        torles_kesz(&mut kezelo, &app, mappa_ut.join("a.jpg"));
+        assert!(
+            app.get_nezo_cim().ends_with("c.jpg"),
+            "néző: {}",
+            app.get_nezo_cim()
+        );
+        // az utolsó látszó kép törlése után a rejtett megint nem léphet elő
+        torles_kesz(&mut kezelo, &app, mappa_ut.join("c.jpg"));
+        assert_eq!(torles_utak(&kezelo), ["b.jpg"]);
+        assert!(
+            app.get_nezo_cim().ends_with("c.jpg"),
+            "néző: {}",
+            app.get_nezo_cim()
+        );
+        Ok(())
+    }
+    /// Ha a törölt kép után már csak rejtett kép áll, a nagy kép az utolsó marad (#718).
+    #[test]
+    fn az_utolso_latszo_kep_torlese_utan_a_nagy_kep_marad() -> Result<(), String> {
+        let (_ablak, app, mut kezelo, mappa_ut) = torles_proba()?;
+        let rejtett = HashSet::from([mappa_ut.join("c.jpg")]);
+        kezelo.allapot.borrow_mut().rejtettek_beallit(rejtett);
+        app.set_nezo_nyitva(true);
+        kezelo.allapot.borrow_mut().nezett = Some(1);
+        app.set_nezo_cim(mappa_ut.join("b.jpg").display().to_string().into());
+        torles_kesz(&mut kezelo, &app, mappa_ut.join("b.jpg"));
+        assert_eq!(torles_utak(&kezelo), ["a.jpg", "c.jpg"]);
+        assert!(
+            app.get_nezo_cim().ends_with("b.jpg"),
+            "néző: {}",
+            app.get_nezo_cim()
+        );
         Ok(())
     }
     #[test]

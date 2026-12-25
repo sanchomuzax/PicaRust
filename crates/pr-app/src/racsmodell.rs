@@ -300,6 +300,7 @@ impl Allapot {
         valtozasok: &Valtozasok,
     ) -> Vec<Munka> {
         // A néző a PicasaPy viewerPhotoAnchor viselkedése szerint a fotót követi.
+        let horgony = self.horgony_utja();
         let regi_nezett = self.nezett;
         let regi_nezett_ut =
             regi_nezett.and_then(|id| self.fotok.get(id).map(|foto| foto.ut.clone()));
@@ -372,18 +373,17 @@ impl Allapot {
             }
         }
 
-        let uj_nezett = regi_nezett_ut
-            .as_ref()
-            .and_then(|ut| uj_sorok.get(ut).copied())
-            .or(regi_nezett);
+        let uj_nezett = regi_nezett_ut.and_then(|ut| uj_sorok.get(&ut).copied());
         self.fotok = uj_fotok;
-        self.nezett = uj_nezett;
+        self.nezett = uj_nezett.or(regi_nezett);
         self.valtozat += 1;
         self.mappak = uj_mappak;
         self.kepek = uj_kepek;
         self.kep_sorrend = uj_kep_sorrend;
         self.kert = uj_kert;
         self.elrendez();
+        let uj_horgony = horgony.and_then(|ut| uj_sorok.get(&ut).copied());
+        self.nezot_igazit(uj_nezett.is_none(), uj_horgony);
         self.kijelolt.retain(|&id| id < self.fotok.len());
 
         let mut felujitendo = BTreeSet::new();
@@ -522,8 +522,8 @@ impl Allapot {
 
     /// A néző balra-jobbra lépése a látható listán, az aktuális mappa határain belül marad.
     pub(crate) fn nezo_szomszed(&self, irany: i32) -> Option<usize> {
-        let id = self.nezett?;
-        let hely = self.foto_helye(id)?;
+        let hely = self.nezo_helye()?;
+        let id = self.foto_a_helyen(hely)?;
         let cel_hely = match irany {
             -1 => hely.checked_sub(1)?,
             1 => hely.checked_add(1)?,
