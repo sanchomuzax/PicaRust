@@ -22,7 +22,7 @@ use crate::duplikatum::{
     PontosCsoport, ALAP_PHASH_KUSZOB, DUPLIKATUMOK_ALMAPPA,
 };
 use crate::felulet::konyvtar_valtozas::KizarasSzuro;
-use crate::lomtar::kep_kukaba;
+use crate::lomtar::kep_kukaba_kerdezzel;
 use crate::munkasok::{figyelt_gyokerek, picasa_gyorskulcs, INDEX_FAJL};
 
 const HASH_FLUSHLIMIT: usize = 200;
@@ -55,6 +55,9 @@ pub(super) enum HatterUzenet {
     Belyegek {
         generacio: u64,
         belyegek: HashMap<PathBuf, Pixelek>,
+    },
+    VeglegesTorlesKerdes {
+        valasz: Sender<bool>,
     },
     MuveletKesz {
         feloldott: HashSet<PathBuf>,
@@ -615,12 +618,29 @@ pub(super) fn muvelet_hatterszalon(munka: MuveletMunka) {
                 continue;
             }
             let eredmeny = if kukaba {
-                kep_kukaba(&ut, teszt_kuka.as_deref()).map(|kukazott| {
-                    hibak.extend(kukazott.utolagos_hiba);
-                    None
-                })
+                let kuldo_kerdes = kuldo.clone();
+                match kep_kukaba_kerdezzel(&ut, teszt_kuka.as_deref(), |_| {
+                    let (valasz_ki, valasz_be) = std::sync::mpsc::channel();
+                    if kuldo_kerdes
+                        .send(HatterUzenet::VeglegesTorlesKerdes { valasz: valasz_ki })
+                        .is_err()
+                    {
+                        return false;
+                    }
+                    valasz_be.recv().unwrap_or(false)
+                }) {
+                    Ok(Some(kukazott)) => Some(Ok({
+                        hibak.extend(kukazott.utolagos_hiba);
+                        None
+                    })),
+                    Ok(None) => None,
+                    Err(hiba) => Some(Err(hiba)),
+                }
             } else {
-                athelyezes_duplikatumok_mappaba(&ut).map(Some)
+                Some(athelyezes_duplikatumok_mappaba(&ut).map(Some))
+            };
+            let Some(eredmeny) = eredmeny else {
+                continue;
             };
             match eredmeny {
                 Ok(cel) => {

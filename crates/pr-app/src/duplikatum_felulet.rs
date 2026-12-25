@@ -4,6 +4,7 @@
 //! A felület szála itt sem nyúl a lemezhez: a fájlméret-, SHA-256-, dHash-számítás, a kép-
 //! dekódolás, az áthelyezés és a kukába törlés is külön háttérszálon fut.
 
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -28,6 +29,8 @@ mod hatter;
 mod nev;
 #[path = "duplikatum_sorok.rs"]
 mod sorok;
+#[path = "duplikatum_torles.rs"]
+mod torles;
 #[cfg(test)]
 use hatter::keres_hatterszalon;
 use hatter::{
@@ -117,6 +120,8 @@ pub(crate) struct DuplikatumKezelo {
     rovid_nevek: RovidNevek,
     /// A feloldás által érintett mappák, amíg a főablak át nem veszi őket.
     frissek: Vec<FrissMappa>,
+    /// A Lomtár nélküli meghajtón várakozó végleges törlés válasza.
+    vegleges_torles_valasz: Rc<RefCell<Option<Sender<bool>>>>,
     #[cfg(test)]
     teszt_kuka: Option<PathBuf>,
 }
@@ -125,7 +130,8 @@ impl DuplikatumKezelo {
     /// A párbeszéd állapota; a visszahívásait is ez köti be.
     pub(crate) fn uj(app: &AppWindow) -> Self {
         let (esemeny_ki, esemeny_be) = mpsc::channel();
-        bekot(app, &esemeny_ki);
+        let vegleges_torles_valasz = Rc::new(RefCell::new(None));
+        bekot(app, &esemeny_ki, &vegleges_torles_valasz);
         let (hatter_ki, hatter_be) = mpsc::channel();
         let slint_csoportok = Rc::new(VecModel::default());
         app.global::<DuplikatumAllapot>()
@@ -149,6 +155,7 @@ impl DuplikatumKezelo {
             kereses_alatt_feloldott: HashSet::new(),
             rovid_nevek: RovidNevek::default(),
             frissek: Vec::new(),
+            vegleges_torles_valasz,
             #[cfg(test)]
             teszt_kuka: None,
         }
@@ -167,7 +174,11 @@ impl DuplikatumKezelo {
 }
 
 /// A Slint `DuplikatumAllapot` visszahívásainak bekötése a párbeszéd eseménysorába.
-fn bekot(app: &AppWindow, esemeny_ki: &Sender<DuplikatumEsemeny>) {
+fn bekot(
+    app: &AppWindow,
+    esemeny_ki: &Sender<DuplikatumEsemeny>,
+    vegleges_torles_valasz: &Rc<RefCell<Option<Sender<bool>>>>,
+) {
     let g = app.global::<DuplikatumAllapot>();
     let ki = esemeny_ki.clone();
     g.on_nyitas_kerve(move || {
@@ -197,6 +208,7 @@ fn bekot(app: &AppWindow, esemeny_ki: &Sender<DuplikatumEsemeny>) {
     g.on_lomtari_torles_kerve(move |csoport| {
         let _ = ki.send(DuplikatumEsemeny::Kukaba(csoport));
     });
+    torles::bekot(app, vegleges_torles_valasz);
     let ki = esemeny_ki.clone();
     g.on_bezaras_kerve(move || {
         let _ = ki.send(DuplikatumEsemeny::Bezaras);
@@ -281,6 +293,13 @@ impl DuplikatumKezelo {
                     self.belyegek_beirasa(app, &ujak);
                     self.belyegek.extend(ujak);
                 }
+                HatterUzenet::VeglegesTorlesKerdes { valasz } => {
+                    if self.vegleges_torles_valasz.borrow().is_some() {
+                        let _ = valasz.send(false);
+                    } else {
+                        *self.vegleges_torles_valasz.borrow_mut() = Some(valasz);
+                    }
+                }
                 HatterUzenet::MuveletKesz {
                     feloldott,
                     hibak,
@@ -332,6 +351,7 @@ impl DuplikatumKezelo {
                 }
             }
         }
+        torles::kerdes_mutat(app, &self.vegleges_torles_valasz);
     }
 
     fn hianyzo_belyegek_inditasa(&mut self) {
@@ -557,6 +577,7 @@ impl DuplikatumKezelo {
 
     /// Párbeszéd bezárása és az eredmény-erőforrások elengedése.
     pub(crate) fn bezaras(&mut self, app: &AppWindow) {
+        torles::megszakit(app, &self.vegleges_torles_valasz);
         self.leallit();
         self.generacio = self.generacio.wrapping_add(1);
         // a bezárt párbeszéd sorban álló kérése később sem hajtódik végre

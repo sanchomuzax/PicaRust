@@ -229,6 +229,25 @@ fn megse_az_elsore_es_torles_a_masodikra_csak_a_masodik_kepet_torli() -> Result<
 }
 
 #[test]
+fn a_megse_dupla_kattintasa_nem_zarja_be_a_masodik_kerdest() -> Result<(), String> {
+    let (gyoker, kepek) = ket_kep("megse-dupla")?;
+    let (_ablak, app, _orzo) =
+        parbeszed_proba_lomtarral(&gyoker, &kepek, None, None, Some(mindig_tizenot()), None)?;
+    let felulet = app.global::<AthelyezesAllapot>();
+    kulon_kerdesig(&app);
+    kattint(&app, MEGSE_PONT);
+    kattint(&app, MEGSE_PONT);
+    assert!(
+        felulet.get_torles_azonnali(),
+        "a dupla Mégse bezárta a második kérdést"
+    );
+    assert!(kepek.iter().all(|kep| kep.exists()), "a Mégse törölt képet");
+    felulet.invoke_torles_valasz(0);
+    let _ = fs::remove_dir_all(&gyoker);
+    Ok(())
+}
+
+#[test]
 fn elnyomott_megerosites_mellett_is_megnyilik_a_kulon_kerdes() -> Result<(), String> {
     let (gyoker, kep) = egy_kep("elnyomott")?;
     let gyorstar = gyoker.join("gyorstar");
@@ -317,6 +336,46 @@ fn a_kulon_kerdesen_a_szokoz_a_fokuszban_levo_megse_gombot_nyomja() -> Result<()
     assert!(!felulet.get_torles_azonnali(), "a Szóköz nem zárt");
     pihen();
     assert!(kep.exists(), "a Szóköz törölt");
+    let _ = fs::remove_dir_all(&gyoker);
+    Ok(())
+}
+
+#[test]
+fn a_kulon_kerdes_tabja_a_torlesre_viszi_a_fokuszt_es_enter_torol() -> Result<(), String> {
+    let (gyoker, kep) = egy_kep("tab-torles")?;
+    let kepek = std::slice::from_ref(&kep);
+    let (_ablak, app, _orzo) =
+        parbeszed_proba_lomtarral(&gyoker, kepek, None, None, Some(mindig_tizenot()), None)?;
+    let felulet = app.global::<AthelyezesAllapot>();
+    kulon_kerdesig(&app);
+
+    billentyu(&app, Key::Tab);
+    billentyu(&app, Key::Return);
+    varj_amig(|| !kep.exists());
+    assert!(
+        !felulet.get_torles_azonnali(),
+        "a Törlés után a kérdés nyitva maradt"
+    );
+    let _ = fs::remove_dir_all(&gyoker);
+    Ok(())
+}
+
+#[test]
+fn a_kulon_kerdes_tabja_utan_a_szokoz_torol() -> Result<(), String> {
+    let (gyoker, kep) = egy_kep("tab-szokoz-torles")?;
+    let kepek = std::slice::from_ref(&kep);
+    let (_ablak, app, _orzo) =
+        parbeszed_proba_lomtarral(&gyoker, kepek, None, None, Some(mindig_tizenot()), None)?;
+    let felulet = app.global::<AthelyezesAllapot>();
+    kulon_kerdesig(&app);
+
+    billentyu(&app, Key::Tab);
+    billentyu(&app, Key::Space);
+    varj_amig(|| !kep.exists());
+    assert!(
+        !felulet.get_torles_azonnali(),
+        "a Törlés után a kérdés nyitva maradt"
+    );
     let _ = fs::remove_dir_all(&gyoker);
     Ok(())
 }

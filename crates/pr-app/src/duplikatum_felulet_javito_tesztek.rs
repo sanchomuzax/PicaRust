@@ -10,6 +10,8 @@ use std::sync::{mpsc, Arc};
 use std::time::{Duration, Instant};
 
 use pr_index::Index;
+use slint::platform::software_renderer::MinimalSoftwareWindow;
+use slint::platform::{Key, WindowEvent};
 use slint::{ComponentHandle, Model};
 
 use super::belso_tesztek::MunkaMappa;
@@ -24,6 +26,7 @@ use crate::munkasok::INDEX_FAJL;
 use crate::racsmodell::Allapot;
 use crate::ures_allapot::tesztek::probaablak;
 use crate::AppWindow;
+use crate::AthelyezesAllapot;
 
 fn pontos_csoport(utak: Vec<PathBuf>) -> CsoportAllapot {
     CsoportAllapot {
@@ -80,6 +83,107 @@ fn kiirt_nevek(app: &AppWindow) -> Vec<Vec<String>> {
 
 fn ir(ut: &Path, tartalom: &[u8]) -> Result<(), String> {
     fs::write(ut, tartalom).map_err(|h| h.to_string())
+}
+
+fn billentyu(app: &AppWindow, gomb: Key) {
+    app.window()
+        .dispatch_event(WindowEvent::KeyPressed { text: gomb.into() });
+    app.window()
+        .dispatch_event(WindowEvent::KeyReleased { text: gomb.into() });
+}
+
+fn felulet_frissit(ablak: &MinimalSoftwareWindow) {
+    slint::platform::update_timers_and_animations();
+    ablak.request_redraw();
+    let mut puffer = vec![slint::Rgb8Pixel::default(); 1000 * 680];
+    ablak.draw_if_needed(|rajzolo| {
+        rajzolo.render(&mut puffer, 1000);
+    });
+}
+
+#[test]
+fn a_vegleges_torles_kerdes_a_duplikatum_ablak_folott_modalis_es_tab_enter_jo() -> Result<(), String>
+{
+    let (_ablak, app) = probaablak()?;
+    let mut kezelo = DuplikatumKezelo::uj(&app);
+    let duplikatum = app.global::<DuplikatumAllapot>();
+    let torles = app.global::<AthelyezesAllapot>();
+    let vagas = app.global::<crate::VagasAllapot>();
+    let felirat = app.global::<crate::SzovegAllapot>();
+    duplikatum.set_nyitva(true);
+    felulet_frissit(&_ablak);
+    duplikatum.set_hatokor_lenyitva(true);
+    vagas.set_parbeszed(1);
+    felirat.set_felirat_kerdes_nyitva(true);
+    app.set_mappakezelo_nyitva(true);
+    felulet_frissit(&_ablak);
+
+    let (valasz_ki, valasz_be) = mpsc::channel();
+    kezelo
+        .hatter_ki
+        .send(HatterUzenet::VeglegesTorlesKerdes { valasz: valasz_ki })
+        .map_err(|h| h.to_string())?;
+    kezelo.utem(&app);
+    assert!(torles.get_torles_azonnali(), "a külön kérdés nem nyílt meg");
+    assert!(duplikatum.get_vegleges_torles_kerdes());
+    felulet_frissit(&_ablak);
+
+    billentyu(&app, Key::Return);
+    assert!(!valasz_be.recv().map_err(|h| h.to_string())?);
+    assert!(
+        duplikatum.get_hatokor_lenyitva(),
+        "az Enter a takart ablaké lett"
+    );
+    assert_eq!(vagas.get_parbeszed(), 1, "az Enter a Vágás ablaké lett");
+    assert!(
+        felirat.get_felirat_kerdes_nyitva(),
+        "az Enter a felirat ablaké lett"
+    );
+    assert!(
+        app.get_mappakezelo_nyitva(),
+        "az Enter a Mappakezelő ablaké lett"
+    );
+    assert!(
+        !torles.get_torles_azonnali(),
+        "a Mégse nem zárta be a kérdést"
+    );
+
+    let (valasz_ki, valasz_be) = mpsc::channel();
+    kezelo
+        .hatter_ki
+        .send(HatterUzenet::VeglegesTorlesKerdes { valasz: valasz_ki })
+        .map_err(|h| h.to_string())?;
+    kezelo.utem(&app);
+    assert!(
+        torles.get_torles_azonnali(),
+        "a második külön kérdés nem nyílt meg"
+    );
+    felulet_frissit(&_ablak);
+    billentyu(&app, Key::Tab);
+    billentyu(&app, Key::Return);
+    assert!(valasz_be.recv().map_err(|h| h.to_string())?);
+    assert!(
+        duplikatum.get_hatokor_lenyitva(),
+        "a Tab vagy Enter a takart ablaké lett"
+    );
+    assert_eq!(
+        vagas.get_parbeszed(),
+        1,
+        "a Tab vagy Enter a Vágás ablaké lett"
+    );
+    assert!(
+        felirat.get_felirat_kerdes_nyitva(),
+        "a Tab vagy Enter a felirat ablaké lett"
+    );
+    assert!(
+        app.get_mappakezelo_nyitva(),
+        "a Tab vagy Enter a Mappakezelő ablaké lett"
+    );
+    assert!(
+        !torles.get_torles_azonnali(),
+        "a Törlés nem zárta be a kérdést"
+    );
+    Ok(())
 }
 
 /// A 2. lelet: a kész eredményt a felület úgy mutatja, ahogy kapta, a pontos és a hasonló

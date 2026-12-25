@@ -27,6 +27,7 @@ component KerdesGomb inherits Rectangle {
 }
 
 export component KulonTorlesKerdes inherits Rectangle {
+    callback valasz(int);
     background: #00000012;
     // modális: a kattintás és a görgetés nem jut a háttérhez
     TouchArea { scroll-event(esemeny) => { accept } }
@@ -66,14 +67,14 @@ export component KulonTorlesKerdes inherits Rectangle {
             width: 55px;
             felirat: AthelyezesAllapot.gomb;
             zold: true;
-            kattintva => { AthelyezesAllapot.torles-valasz(1); }
+            kattintva => { root.valasz(1); }
         }
         KerdesGomb {
             x: 269px;
             y: lap.height - 35px;
             width: 57px;
             felirat: "Mégse";
-            kattintva => { AthelyezesAllapot.torles-valasz(0); }
+            kattintva => { root.valasz(0); }
         }
     }
 }

@@ -82,7 +82,7 @@ fn parancs_szovege() -> String {
 
 /// A fájl a rendszer lomtárába kerül; hiba esetén a fájl a helyén marad.
 #[cfg(windows)]
-pub fn rendszer_lomtarba(ut: &Path) -> Result<PathBuf, TorlesHiba> {
+pub(crate) fn rendszer_lomtarba(ut: &Path) -> Result<PathBuf, TorlesHiba> {
     // nem `canonicalize`: annak verbatim előtagját a Windows lomtára nem fogadja el
     let abszolut = std::path::absolute(ut).unwrap_or_else(|_| ut.to_path_buf());
     let mut folyamat = std::process::Command::new("powershell.exe");
@@ -346,9 +346,13 @@ mod tesztek {
             "::GetVolumePathNameW(",
             "::GetDriveTypeW(",
             "::QueryDosDeviceW(",
+            "$fajta -ne 3",
             ".NoRecycleFiles",
+            "$p.NoRecycleFiles -eq 1",
             ".NukeOnDelete",
+            "$b.NukeOnDelete -eq 1",
             ".MaxCapacity",
+            "-gt [int64]$b.MaxCapacity * 1MB",
             "exit 15",
         ] {
             assert!(
@@ -374,7 +378,7 @@ mod tesztek {
 }
 
 /// A végleges törlést kérő kérdés szövege, ahogy a PicasaPy kérdezi.
-pub(super) fn azonnali_kerdes_mutat(f: &super::AthelyezesAllapot<'_>) {
+pub(crate) fn azonnali_kerdes_mutat(f: &super::AthelyezesAllapot<'_>) {
     f.set_cim("Elemek törlése".into());
     f.set_szoveg(
         "A fájl nem helyezhető át a Kukába, a program azonnal törölni fogja. \
@@ -385,6 +389,16 @@ pub(super) fn azonnali_kerdes_mutat(f: &super::AthelyezesAllapot<'_>) {
     f.set_torles_ne_kerdezzen(false);
     // saját ablaka van (torles_kulon_kerdes.slint), a közös lapot nem foglalja
     f.set_torles_azonnali(true);
+}
+
+pub(super) fn vegleges_torles_dupla_valasz(
+    kod: i32,
+    torles_kezdet: Option<std::time::Instant>,
+    megse_kezdet: Option<std::time::Instant>,
+) -> bool {
+    let vedelem = std::time::Duration::from_millis(400);
+    (kod == 1 && torles_kezdet.is_some_and(|i| i.elapsed() < vedelem))
+        || (kod == 0 && megse_kezdet.is_some_and(|i| i.elapsed() < vedelem))
 }
 
 /// Nyílhat-e a végleges törlés külön kérdése. Amíg hibaablak, másik párbeszéd vagy az
