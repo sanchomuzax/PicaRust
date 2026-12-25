@@ -116,6 +116,32 @@ fn a_mentes_elobb_elteszi_az_eredetit_es_utana_irja_felul_a_kepet() -> Eredmeny 
     Ok(())
 }
 
+/// Az elforgatott és tükrözött képből is a nézőben látott, a forrás bal negyedéből vágott részlet
+/// kerül a fájlba (#886): a forrás piros csatornája ott 60 alatti.
+#[test]
+fn forgatott_vagott_kepnel_a_latott_reszlet_kerul_az_eredetibe() -> Eredmeny {
+    for (nev, sorok, meret) in [
+        ("forgatott", "rotate=rotate(1)\r\n", (16, 8)),
+        ("tukrozott", "flipped=flipped(1)\r\n", (8, 16)),
+        (
+            "mindketto",
+            "rotate=rotate(3)\r\nflipped=flipped(1)\r\n",
+            (16, 8),
+        ),
+    ] {
+        let mappa = probamappa(nev)?;
+        let vagas = "filters=crop64=1,4000ffff;\r\ncrop=rect64(4000ffff)\r\n";
+        let forras = forraskep(&mappa, &format!("{sorok}{vagas}"))?;
+        jo(kep_mentese(&forras))?;
+        let kep = jo(image::open(&forras))?.to_rgb8();
+        assert_eq!(kep.dimensions(), meret, "{nev}");
+        let legpirosabb = kep.pixels().map(|p| p.0[0]).max();
+        assert!(legpirosabb < Some(90), "{nev}: más részlet: {legpirosabb:?}");
+        drop(fs::remove_dir_all(&mappa));
+    }
+    Ok(())
+}
+
 #[test]
 fn a_moddate_kis_endian_filetime_kisbetus_hexaban() {
     // 1970-01-01 = 116444736000000000 (0x019DB1DED53E8000)
