@@ -162,14 +162,32 @@ fn a_sorszamozas_a_bejovo_sorrendet_koveti() -> Result<(), String> {
     let (uzenet, celok) = vegrehajt(&[kep("c.jpg"), kep("a.jpg")], "kep", (false, false));
     assert_eq!(uzenet, None);
     assert_eq!(celok, [mappa.join("kep.jpg"), mappa.join("kep-001.jpg")]);
-    // csak kis- és nagybetűs változásnál a saját ini-szakasz miatt kihagyás
-    // jár, ahogy a PicasaPyban; az üres céllista a kijelölést érintetlenül hagyja
+    // csak kis- és nagybetűs változásnál Windowson a saját ini-szakasz nem
+    // akadály, az átnevezés végbemegy és a szakasz követi; máshol kihagyás
+    // jár, és az üres céllista a kijelölést érintetlenül hagyja
     ir(&mappa.join("d.jpg"), b"d")?;
     ir(&mappa.join(".picasa.ini"), b"[d.jpg]\r\nstar=yes\r\n")?;
     let (uzenet, celok) = vegrehajt(&[kep("d.jpg")], "D", (false, false));
-    assert_eq!(uzenet.as_deref(), Some("Kihagyva: d.jpg"));
-    assert!(celok.is_empty());
-    assert!(mappa.join("d.jpg").exists());
+    #[cfg(windows)]
+    {
+        assert_eq!(uzenet, None);
+        assert_eq!(celok, [mappa.join("D.jpg")]);
+        let nevek: Vec<String> = std::fs::read_dir(&mappa)
+            .map_err(|h| h.to_string())?
+            .map(|elem| elem.map(|e| e.file_name().to_string_lossy().into_owned()))
+            .collect::<Result<_, _>>()
+            .map_err(|h| h.to_string())?;
+        assert!(nevek.contains(&"D.jpg".to_owned()), "{nevek:?}");
+        assert!(!nevek.contains(&"d.jpg".to_owned()), "{nevek:?}");
+        let ini = std::fs::read_to_string(mappa.join(".picasa.ini")).map_err(|h| h.to_string())?;
+        assert!(ini.contains("[D.jpg]"), "{ini}");
+    }
+    #[cfg(not(windows))]
+    {
+        assert_eq!(uzenet.as_deref(), Some("Kihagyva: d.jpg"));
+        assert!(celok.is_empty());
+        assert!(mappa.join("d.jpg").exists());
+    }
     Ok(())
 }
 fn utemek(p: &mut Proba, db: usize) {
@@ -384,5 +402,113 @@ fn a_f2_parbeszed_atnevezi_a_kijelolt_kepet_es_a_racs_frissul() -> Result<(), St
         ini.contains("[bnyar.jpg]") && ini.contains("caption=Idegen") && !ini.contains("[b.jpg]"),
         "{ini}"
     );
+    Ok(())
+}
+
+#[test]
+fn a_csak_betu_valtas_es_a_feluliras_tilalma() -> Result<(), String> {
+    let kep = PathBuf::from("/kepek/kep.jpg");
+    assert!(crate::athelyezes::csak_betut_valt(
+        &kep,
+        &PathBuf::from("/kepek/Kep.jpg")
+    ));
+    assert!(!crate::athelyezes::csak_betut_valt(&kep, &kep));
+    assert!(!crate::athelyezes::csak_betut_valt(
+        &kep,
+        &PathBuf::from("/kepek/mas.jpg")
+    ));
+    assert!(!crate::athelyezes::csak_betut_valt(
+        &kep,
+        &PathBuf::from("/masik/Kep.jpg")
+    ));
+    // valóban más, létező fájlt egyik rendszeren sem ír felül
+    let tar = Tar::uj("atnevezes-feluliras")?;
+    let mappa = tar.mappa("kepek")?;
+    ir(&mappa.join("a.jpg"), b"egy")?;
+    ir(&mappa.join("b.jpg"), b"ketto")?;
+    let hiba =
+        match crate::athelyezes::kep_athelyezese_fajl(&mappa.join("a.jpg"), &mappa.join("b.jpg")) {
+            Ok(()) => return Err("a létező cél nem írható felül".to_owned()),
+            Err(hiba) => hiba,
+        };
+    assert!(hiba.contains("már van ilyen nevű fájl"), "{hiba}");
+    assert_eq!(
+        std::fs::read(mappa.join("a.jpg")).map_err(|h| h.to_string())?,
+        b"egy"
+    );
+    assert_eq!(
+        std::fs::read(mappa.join("b.jpg")).map_err(|h| h.to_string())?,
+        b"ketto"
+    );
+    // ahol a két név külön fájl, a betűváltás sem írja felül a másikat
+    #[cfg(not(windows))]
+    {
+        ir(&mappa.join("kep.jpg"), b"kicsi")?;
+        ir(&mappa.join("Kep.jpg"), b"nagy")?;
+        assert!(crate::athelyezes::kep_athelyezese_fajl(
+            &mappa.join("kep.jpg"),
+            &mappa.join("Kep.jpg")
+        )
+        .is_err());
+        assert_eq!(
+            std::fs::read(mappa.join("kep.jpg")).map_err(|h| h.to_string())?,
+            b"kicsi"
+        );
+        assert_eq!(
+            std::fs::read(mappa.join("Kep.jpg")).map_err(|h| h.to_string())?,
+            b"nagy"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+#[cfg(windows)]
+fn windowson_a_csak_betu_valto_atnevezes_az_ini_es_az_eredeti_koveti() -> Result<(), String> {
+    let tar = Tar::uj("atnevezes-betu")?;
+    let mappa = tar.mappa("kepek")?;
+    ir(&mappa.join("kep.jpg"), b"szerkesztett")?;
+    ir(&mappa.join(".picasa.ini"), b"[kep.jpg]\r\nstar=yes\r\n")?;
+    ir(&mappa.join(".picasaoriginals/kep.jpg"), b"eredeti")?;
+    ir(
+        &mappa.join(".picasaoriginals/.picasa.ini"),
+        b"[kep.jpg]\r\nfilters=autolight=1;\r\n",
+    )?;
+    let kepek = vec![Atnevezendo {
+        ut: mappa.join("kep.jpg"),
+        datum: None,
+        meret: None,
+    }];
+    let (uzenet, celok) = vegrehajt(&kepek, "Kep", (false, false));
+    assert_eq!(uzenet, None);
+    assert_eq!(celok, [mappa.join("Kep.jpg")]);
+    // a név tényleges alakja a mappa bejegyzéseiből látszik, nem abból, hogy létezik
+    let nevek = |mappa: &Path| -> Result<Vec<String>, String> {
+        std::fs::read_dir(mappa)
+            .map_err(|h| h.to_string())?
+            .map(|elem| elem.map(|e| e.file_name().to_string_lossy().into_owned()))
+            .collect::<Result<_, _>>()
+            .map_err(|h| h.to_string())
+    };
+    assert!(nevek(&mappa)?.contains(&"Kep.jpg".to_owned()));
+    assert!(!nevek(&mappa)?.contains(&"kep.jpg".to_owned()));
+    let eredetik = mappa.join(".picasaoriginals");
+    assert!(nevek(&eredetik)?.contains(&"Kep.jpg".to_owned()));
+    assert!(!nevek(&eredetik)?.contains(&"kep.jpg".to_owned()));
+    assert_eq!(
+        std::fs::read(mappa.join("Kep.jpg")).map_err(|h| h.to_string())?,
+        b"szerkesztett"
+    );
+    assert_eq!(
+        std::fs::read(eredetik.join("Kep.jpg")).map_err(|h| h.to_string())?,
+        b"eredeti"
+    );
+    let ini = std::fs::read_to_string(mappa.join(".picasa.ini")).map_err(|h| h.to_string())?;
+    assert!(
+        ini.contains("[Kep.jpg]") && ini.contains("star=yes"),
+        "{ini}"
+    );
+    let ini = std::fs::read_to_string(eredetik.join(".picasa.ini")).map_err(|h| h.to_string())?;
+    assert!(ini.contains("[Kep.jpg]"), "{ini}");
     Ok(())
 }

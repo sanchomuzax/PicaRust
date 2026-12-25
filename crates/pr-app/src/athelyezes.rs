@@ -26,8 +26,10 @@ pub mod naptar;
 #[path = "athelyezes_uj_mappa.rs"]
 pub mod uj_mappa;
 
-pub(crate) use fajl::biztos_athelyezes;
+#[cfg(test)]
+pub(crate) use fajl::csak_betut_valt;
 pub use fajl::Muveletek;
+pub(crate) use fajl::{biztos_athelyezes, sajat_nev};
 
 const INI: &str = ".picasa.ini";
 
@@ -293,7 +295,7 @@ fn kep_athelyezese(forras: &Path, cel: &Path, muveletek: &Muveletek) -> Result<(
     if !forras.is_file() {
         return Err("a fájl már nincs meg".to_owned());
     }
-    if cel.symlink_metadata().is_ok() {
+    if cel.symlink_metadata().is_ok() && !sajat_nev(forras, cel) {
         return Err("a célban már van ilyen nevű fájl".to_owned());
     }
     let szakasz_van = |fajl: &Path| -> Result<bool, String> {
@@ -304,7 +306,8 @@ fn kep_athelyezese(forras: &Path, cel: &Path, muveletek: &Muveletek) -> Result<(
         })
     };
     let van = szakasz_van(forras)?;
-    if van && szakasz_van(cel)? {
+    // csak betűt váltó átnevezésnél a célnéven talált szakasz a kép sajátja
+    if van && !sajat_nev(forras, cel) && szakasz_van(cel)? {
         return Err("a célmappa .picasa.ini fájljában már van ilyen nevű szakasz".to_owned());
     }
     // a nem olvasható kísérőmappánál a kép sem mozdul: a kísérője különben lemaradna
@@ -313,7 +316,10 @@ fn kep_athelyezese(forras: &Path, cel: &Path, muveletek: &Muveletek) -> Result<(
         .into_iter()
         .map(|(fajta, ut)| (ut, kisero::kisero_cel(cel, &fajta)))
         .collect();
-    if let Some((_, foglalt)) = terv.iter().find(|(_, hova)| hova.exists()) {
+    if let Some((_, foglalt)) = terv
+        .iter()
+        .find(|(honnan, hova)| hova.exists() && !sajat_nev(honnan, hova))
+    {
         return Err(format!(
             "a megőrzött eredeti helye foglalt: {}",
             foglalt.display()

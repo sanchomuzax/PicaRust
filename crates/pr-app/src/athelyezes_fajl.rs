@@ -30,8 +30,26 @@ impl Muveletek {
     }
 }
 
+/// Igaz, ha a két út között csak kis- és nagybetűs változás van.
+pub(crate) fn csak_betut_valt(forras: &Path, cel: &Path) -> bool {
+    forras != cel && forras.to_string_lossy().to_lowercase() == cel.to_string_lossy().to_lowercase()
+}
+
+/// Windowson a csak betűt váltó cél maga a forrás, nem foglalt hely: a
+/// rendszer saját átnevezése ilyenkor a nevet írja át, más létező fájlt
+/// továbbra sem ír felül (a PicasaPy windowsos ága is így jár el).
+pub(crate) fn sajat_nev(forras: &Path, cel: &Path) -> bool {
+    cfg!(windows) && csak_betut_valt(forras, cel)
+}
+
 /// A forrás áthelyezése a `cel` útvonalra (teljes fájlútvonal, nem mappa).
 pub fn biztos_athelyezes(forras: &Path, cel: &Path, muveletek: &Muveletek) -> io::Result<()> {
+    if sajat_nev(forras, cel) {
+        if forras.symlink_metadata()?.is_dir() {
+            return Err(io::Error::from(io::ErrorKind::InvalidInput));
+        }
+        return fs::rename(forras, cel);
+    }
     if cel.symlink_metadata().is_ok() {
         return Err(io::Error::from(io::ErrorKind::AlreadyExists));
     }
