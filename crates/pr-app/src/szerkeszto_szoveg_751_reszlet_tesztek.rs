@@ -49,7 +49,9 @@ fn merj(kep: &RgbImage, resz: &Resz, mappa: &Path) -> Result<(usize, usize), Str
         .map_err(|h| h.to_string())?;
     let e = crate::kepernyokep::png_osszevetese(&kesz, &vart, 64)?;
     let sor = format!(
-        "FELULETHUSEG: {nev} terulet={x},{y},{szel}x{mag} kuszob=64 eltero={}/{}\n",
+        "{}: {nev} terulet={x},{y},{szel}x{mag} kuszob=64 eltero={}/{}\n",
+        // az ellenpróba szándékos eltérése nem felülethűségi mérés
+        ["FELULETHUSEG", "ELLENPROBA"][usize::from(nev.starts_with("ellen-"))],
         e.eltero_pixel, e.osszes_pixel
     );
     std::io::Write::write_all(&mut std::io::stdout(), sor.as_bytes()).map_err(|h| h.to_string())?;

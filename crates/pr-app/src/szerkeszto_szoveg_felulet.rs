@@ -220,7 +220,7 @@ fn szinkron(app: &AppWindow, panel_nyitva: bool) {
         globalis.set_x(p.x as f32);
         globalis.set_y(p.y as f32);
         globalis.set_meret(p.meret.round() as i32);
-        // a lista a legközelebbi értéket mutatja, a rajz a mentett méretet követi
+        // a lista a legközelebbi értéket mutatja, a rajz is azzal készül
         globalis.set_meret_lista(legkozelebbi_meret(p.meret) as i32);
         globalis.set_forgatas(p.forgatas as f32);
         globalis.set_felkover(p.felkover);
@@ -572,7 +572,10 @@ pub(super) fn esemeny(
                         let blokk = lathato.and_then(|blokkok| blokkok.get(index).cloned());
                         if let Some(blokk) = blokk.filter(|_| !a.piszkozat.regiek_torolve) {
                             let felre = felretesz(&a.modositott, &a.piszkozat);
+                            // az átlátszóság a PicasaPy-ban nem a felirathoz tartozik
+                            let atlatszosag = a.piszkozat.atlatszosag;
                             a.piszkozat = visszahoz(&felre, &blokk, index);
+                            a.piszkozat.atlatszosag = atlatszosag;
                             a.modositott = nelkule(&felre, &blokk);
                             tartalom_valtozott = true;
                             fokusz_kell = true;

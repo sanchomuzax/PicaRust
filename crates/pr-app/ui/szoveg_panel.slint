@@ -86,7 +86,7 @@ export global SzovegAllapot {
     pure callback fogantyu-kep(float) -> image;
     // a kirajzolt kép pontjának találata (x, y, kép szélessége, magassága):
     // sorszám, -1 üres hely, -2 a szerkesztett felirat, -3 a húzható széle
-    callback talalat(float, float, float, float) -> int;
+    pure callback talalat(float, float, float, float) -> int;
     callback forgatas-kezdet(float, float);
     callback forgatas-huzas(float);
     callback szin-valasztva(bool, string);

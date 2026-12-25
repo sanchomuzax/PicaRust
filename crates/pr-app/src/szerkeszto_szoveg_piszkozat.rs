@@ -352,4 +352,18 @@ mod tesztek {
         let kovet = p.ujratoltve(&blokkok(&["Harmadik", "Elso"]));
         assert_eq!(kovet.kijelolt, Some(1));
     }
+
+    /// A listán kívüli méret a lista legközelebbi értékével látszik, de az Alkalmaz csak
+    /// választás után írja át.
+    #[test]
+    fn tdd751_a_listan_kivuli_meret_mozgataskor_megmarad() {
+        let mut eredeti = blokkok(&["Elso"]);
+        eredeti[0].meret = 40.0 / 360.0;
+        let mut p = Piszkozat::elso_blokkbol(&eredeti);
+        assert_eq!(p.meret, 36.0);
+        p.x = 0.4;
+        assert_eq!(p.alkalmazva(&eredeti)[0].meret, 40.0 / 360.0);
+        (p.meret, p.meret_valtozott) = (48.0, true);
+        assert_eq!(p.alkalmazva(&eredeti)[0].meret, 48.0 / 360.0);
+    }
 }

@@ -255,14 +255,19 @@ fn tdd751_az_otf_meres_gyorsabb_es_egyezik_a_rajzzal() {
     let mert = szoveg_meret(&param);
     assert!((mert.0 - rajz.doboz_szel).abs() < 1e-6);
     assert!((mert.1 - rajz.doboz_mag).abs() < 1e-6);
-    let kezdet = std::time::Instant::now();
-    for _ in 0..40 {
+    // terhelt gépen is igaz mérce: tíz mérés együtt is gyorsabb tíz rajzolásnál
+    let ido = |munka: &dyn Fn()| {
+        let kezdet = std::time::Instant::now();
+        (0..10).for_each(|_| munka());
+        kezdet.elapsed()
+    };
+    let rajzolas = ido(&|| drop(szoveg_rendereles(&param)));
+    let meres = ido(&|| {
         let _ = szoveg_meret(&param);
-    }
-    let eltelt = kezdet.elapsed();
+    });
     assert!(
-        eltelt < std::time::Duration::from_millis(50),
-        "az OTF mérés ne raszterizáljon ({eltelt:?})"
+        meres * 2 < rajzolas,
+        "az OTF mérés ne raszterizáljon ({meres:?}, a rajzolás {rajzolas:?})"
     );
 }
 

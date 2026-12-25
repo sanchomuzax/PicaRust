@@ -121,8 +121,7 @@ fn tdd751_allo_kijelolt_felirat_keretsavaba_logo_masik_felirat_kattinthato() -> 
 }
 
 #[test]
-fn tdd751_az_atlatszosag_csuszkaja_feliratvaltaskor_a_kivalasztott_ertekre_all(
-) -> Result<(), String> {
+fn tdd751_az_atlatszosag_feliratvaltaskor_megmarad_mint_a_picasapyban() -> Result<(), String> {
     let alap = crate::kepernyokep::racs_tesztek::TesztMappa::uj("751-atlatszosag-valtas")?;
     let album = alap.0.join("album");
     let minta = RgbImage::from_pixel(720, 500, Rgb(HATTER));
@@ -158,7 +157,8 @@ fn tdd751_az_atlatszosag_csuszkaja_feliratvaltaskor_a_kivalasztott_ertekre_all(
         let gomb_elso = csuszka_kozep(&p.rajzol()).ok_or("nincs csúszkagomb (első)")?;
         assert!(gomb_elso < 110.0, "a csúszka gombja balra áll: {gomb_elso}");
 
-        // Átváltás a második feliratra: az értéke 1,0, a csúszka visszaugrik jobbra.
+        // Váltás a második feliratra: a PicasaPy `_load_text_settings_from_block` az
+        // átlátszóságot nem tölti, ezért az érték és a csúszka is marad.
         let (_, doboz_mag) = doboz(&p, &masodik, mag);
         p.kattint(
             bal + masodik.x as f32 * szel + 30.0,
@@ -167,12 +167,12 @@ fn tdd751_az_atlatszosag_csuszkaja_feliratvaltaskor_a_kivalasztott_ertekre_all(
         utem(&mut p);
         assert_eq!(
             p.app.global::<crate::SzovegAllapot>().get_atlatszosag(),
-            1.0
+            a_elso
         );
         let gomb_masodik = csuszka_kozep(&p.rajzol()).ok_or("nincs csúszkagomb (második)")?;
         assert!(
-            gomb_masodik > 245.0,
-            "feliratváltáskor a csúszka gombja a kiválasztott értékre áll: {gomb_masodik}"
+            (gomb_masodik - gomb_elso).abs() < 1.0,
+            "feliratváltáskor a csúszka gombja elugrott: {gomb_elso} -> {gomb_masodik}"
         );
         Ok(())
     })
@@ -200,7 +200,7 @@ fn tdd751_elforgatott_feliratban_a_fel_es_le_nyil() -> Result<(), String> {
         nagy_kepet_nyit(&mut p)?;
         panelt_nyit(&mut p)?;
         let (bal, felso, szel, mag) = kep_terulet(&mut p)?;
-        let (doboz_szel, doboz_mag) = doboz(&p, &felirat, mag);
+        let (_, doboz_mag) = doboz(&p, &felirat, mag);
         let (elotag, _) = doboz(&p, &blokk("AB", 0.0, 0.0, 36.0), mag);
         // 90 fokos elforgatásnál az 1. sor jobb oldalon van (kozep_x + doboz_mag / 4),
         // a karakterek fentről lefelé követik egymást.
@@ -239,7 +239,6 @@ fn tdd751_elforgatott_feliratban_a_fel_es_le_nyil() -> Result<(), String> {
             "ABCYD\nEFXGH",
             "fel nyíl visszaviszi az első sorba a kurzort"
         );
-        let _ = doboz_szel;
         Ok(())
     })
 }

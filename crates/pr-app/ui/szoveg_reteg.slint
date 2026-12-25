@@ -211,7 +211,7 @@ export component SzovegReteg inherits Rectangle {
     }
     // Egyetlen egérterület az egész nézőn, a beviteli mező fölött: a
     // szerkesztett felirat belsejében kattintás a kurzort teszi oda, húzás és
-    // dupla kattintás jelöl ki; elforgatva a kijelölt felirat széle mozgat,
+    // dupla kattintás jelöl ki; a kijelölt felirat széle mozgat,
     // másik feliratra kattintva az lesz a kijelölt, üres képrészen új hely
     // készül. A találat az elforgatott doboz szerint dől el, ezért a Rust keresi
     // meg; a képen kívülre lógó felirat is kattintható.
@@ -224,7 +224,13 @@ export component SzovegReteg inherits Rectangle {
         property <length> kep-y: self.mouse-y - root.festett-y;
         property <bool> kepen: self.kep-x >= 0px && self.kep-x <= root.festett-szel
             && self.kep-y >= 0px && self.kep-y <= root.festett-mag;
-        mouse-cursor: self.kepen ? MouseCursor.text : MouseCursor.default;
+        // a húzható szélen mozgató kurzor
+        property <bool> savon: (self.pressed ? self.talalt
+            : self.has-hover ? SzovegAllapot.talalat(self.eger-u() * root.forras-szel / 1px,
+                self.eger-v() * root.forras-mag / 1px,
+                root.forras-szel / 1px, root.forras-mag / 1px) : -1) == -3;
+        mouse-cursor: self.savon ? MouseCursor.move
+            : self.kepen ? MouseCursor.text : MouseCursor.default;
         property <int> talalt: -1;
         property <bool> huzott: false;
         property <float> kezdo-x: 0; property <float> kezdo-y: 0;
