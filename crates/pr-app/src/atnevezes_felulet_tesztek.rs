@@ -88,11 +88,12 @@ fn a_702_windows_a_sajat_rovid_formajat_hasznalja_es_kihagyja_a_kornyezetet() {
 
 #[cfg(windows)]
 #[test]
-fn a_702_windows_futaskor_lekeri_a_felhasznaloi_rovid_formakat() {
-    let beallitas = windows_kimenet().expect("a Windows kultúra rövid mintái elérhetők");
+fn a_702_windows_futaskor_lekeri_a_felhasznaloi_rovid_formakat() -> Result<(), String> {
+    let beallitas = windows_kimenet().ok_or("a Windows kultúra rövid mintái nem érhetők el")?;
     let utotag = datum::datum_utotag_beallitassal("2004-08-01T14:30:45", &beallitas);
     assert!(utotag.contains("2004"), "{utotag}");
     assert!(!utotag.contains(':'), "{utotag}");
+    Ok(())
 }
 
 #[test]
