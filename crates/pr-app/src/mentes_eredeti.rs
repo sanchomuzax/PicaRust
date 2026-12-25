@@ -22,8 +22,9 @@ use image::RgbImage;
 use pr_ini::iras::{betolt_vagy_ures, dokumentum_frissit, visszaallit};
 use pr_ini::mezok::photo_fields;
 use pr_ini::IniDocument;
+use pr_render::lanc::ertelmez_kihagyva;
 use pr_render::lanc::szoveg::SzovegBlokk;
-use pr_render::vagas::tenyleges_lepesek;
+use pr_render::vagas::tenyleges_lepesek_kihagyva;
 
 const EREDETIK: &str = ".picasaoriginals";
 const REGI_EREDETIK: &str = "Originals";
@@ -102,10 +103,16 @@ impl Terv {
     /// Van-e még a képre nem írt szerkesztés: a lánc, a felirat, a forgatás és a tükrözés
     /// számít; a magányos `retouch=1;` a már elmentett retus jelölője.
     fn mentendo(&self) -> bool {
-        !matches!(self.lanc.as_str(), "" | "retouch=1;")
+        self.menu_mentendo()
             || !self.feliratok().is_empty()
             || !self.forgatas.is_multiple_of(4)
             || self.tukrozes != 0
+    }
+
+    /// Van-e még a láncban kiírandó `filters=` lépés (a Fájl ▸ Mentés és a Ctrl+S csak
+    /// ezt nézi, a PicasaPy `MainLibrarySelectionState.qml` szerint; #872).
+    fn menu_mentendo(&self) -> bool {
+        !matches!(self.lanc.as_str(), "" | "retouch=1;")
     }
 }
 
@@ -162,9 +169,7 @@ fn mappa_es_nev(ut: &Path) -> Option<(&Path, &str)> {
     Some((mappa.unwrap_or_else(|| Path::new(".")), nev))
 }
 
-/// A mentendő szerkesztésű képek a megadott sorrendben (videó soha). Olvashatatlan ini-nél a
-/// kép bent marad, hogy a mentés hibát jelezzen, ne maradjon néma.
-pub(crate) fn mentendok(utak: &[PathBuf]) -> Vec<PathBuf> {
+fn szurt_mentendok(utak: &[PathBuf], feltetel: fn(&Terv) -> bool) -> Vec<PathBuf> {
     let mut inik: Vec<(PathBuf, Option<IniDocument>)> = Vec::new();
     utak.iter()
         .filter(|ut| {
@@ -185,33 +190,42 @@ pub(crate) fn mentendok(utak: &[PathBuf]) -> Vec<PathBuf> {
             inik[hely]
                 .1
                 .as_ref()
-                .is_none_or(|dok| Terv::ini_bol(dok, nev).mentendo())
+                .is_none_or(|dok| feltetel(&Terv::ini_bol(dok, nev)))
         })
         .cloned()
         .collect()
 }
 
-/// A lánc azon lépéseinek nevei, amelyeket a program nem tud kirajzolni. Az ismeretlen lépés
-/// elvágja a láncot, ezért az utána állók is elvesznének.
+/// A mentendő szerkesztésű képek a megadott sorrendben (videó soha). Olvashatatlan ini-nél a
+/// kép bent marad, hogy a mentés hibát jelezzen, ne maradjon néma.
+pub(crate) fn mentendok(utak: &[PathBuf]) -> Vec<PathBuf> {
+    szurt_mentendok(utak, Terv::mentendo)
+}
+
+/// Van-e olyan kép a célok között, amelynél a Fájl ▸ Mentés és a Ctrl+S aktív (#872).
+pub(crate) fn menu_mentendok(utak: &[PathBuf]) -> bool {
+    !szurt_mentendok(utak, Terv::menu_mentendo).is_empty()
+}
+
+/// A lánc azon lépéseinek nevei, amelyeket a program nem tud kirajzolni. Az ismeretlen vagy
+/// hibás elemek csak önmagukban maradnak ki, a lánc további részét nem vágják el (#872).
 pub(crate) fn nem_kirajzolhato(lanc: &str) -> Vec<String> {
-    let tagok: Vec<&str> = lanc.split(';').filter(|t| !t.is_empty()).collect();
-    let ertett = pr_render::lanc::ertelmez(lanc)
-        .lepesek
-        .len()
-        .min(tagok.len());
-    let (ertettek, elvesztok) = tagok.split_at(ertett);
     let proba = RgbImage::new(64, 64);
     let ismert = pr_render::ismert_effektek();
-    let hibas = ertettek.iter().filter(|tag| {
-        let nev = tag.split('=').next().unwrap_or_default();
-        !matches!(
-            nev,
-            "retouch" | "redeye" | "crop64" | "moviestart" | "movieend"
-        ) && !ismert.contains(&nev)
-            && pr_render::alkalmaz_szigoruan(&format!("{tag};"), &proba).is_err()
-    });
-    let mut nevek: Vec<String> = hibas
-        .chain(elvesztok)
+    let mut nevek: Vec<String> = lanc
+        .split(';')
+        .filter(|tag| !tag.is_empty())
+        .filter(|tag| {
+            let nev = tag.split('=').next().unwrap_or_default();
+            if ertelmez_kihagyva(tag).is_empty() {
+                return true;
+            }
+            !matches!(
+                nev,
+                "retouch" | "redeye" | "crop64" | "moviestart" | "movieend"
+            ) && !ismert.contains(&nev)
+                && pr_render::alkalmaz_szigoruan(&format!("{tag};"), &proba).is_err()
+        })
         .map(|tag| tag.split('=').next().unwrap_or_default().to_lowercase())
         .collect();
     nevek.sort();
@@ -568,7 +582,7 @@ pub(crate) fn kep_mentese_pontokkal(
     let terv = Terv::ini_bol(&betolt_vagy_ures(&fo_ini)?, nev);
     let feliratos = !terv.feliratok().is_empty();
     let kep = kesz_kep(ut, &terv)?;
-    let vagott = tenyleges_lepesek(&terv.lanc, terv.crop.as_deref())
+    let vagott = tenyleges_lepesek_kihagyva(&terv.lanc, terv.crop.as_deref())
         .iter()
         .any(|lepes| lepes.nev == "crop64");
     let kodolt = super::kodolt(ut, &kep).map_err(|_| Hiba::Formatum)?;

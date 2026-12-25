@@ -20,6 +20,7 @@ use super::{munkasok, Kezelo};
 
 #[path = "racs_felulet_csoport.rs"]
 mod csoport;
+pub(super) use csoport::mappa_valasztasa;
 use csoport::{album_ugras, csoport_sorbol, csoport_tartomany, mappa_a_kepnel};
 
 /// A rácsot a modellhez köti a látható sorablak két kérdésével együtt: melyik az első látható sor,
@@ -106,19 +107,6 @@ pub(super) fn bekot_visszahivasok(
     });
 }
 
-/// A mappasor kiválasztása a hozzá tartozó rácssorhoz görget.
-pub(super) fn mappa_valasztasa(app: &AppWindow, allapot: &RefCell<Allapot>, mappa: usize) {
-    let magassag = app.get_racs_magassag();
-    let cel = {
-        let a = allapot.borrow();
-        elrendezes::mappa_sora(&a.sorok, mappa)
-            .map(|sor| elrendezes::gorgetes_sorhoz(&a.sorok, sor, magassag, a.sor_magassag()))
-    };
-    if let Some(y) = cel {
-        app.set_gorgetes(y);
-    }
-}
-
 /// Ctrl+Home és Ctrl+End: csak a rács görög, a kijelölés és az oldalsáv érintetlen
 /// (PicasaPy `LightboxFeed.qml`, `scrollToFeedEdge`).
 pub(super) fn konyvtar_szelere(app: &AppWindow, allapot: &RefCell<Allapot>, vegere: bool) {
@@ -168,6 +156,8 @@ pub(crate) enum FeluletiEsemeny {
     ExportalasValasz(i32),
     /// Az új mappa ablakának zene `Tallózás…` gombja.
     AthelyezesZeneTallozas,
+    /// A Mentés után frissült bélyegképsorok azonnali újrarajzolása (#872).
+    SorokValtoztak(Vec<usize>),
     RejtettKepekKapcsolo,
     RejtettJelszoKezelesKerve,
     RejtettJelszoImport,
@@ -484,6 +474,11 @@ impl Kezelo {
                         .export_valasz(app, kod, self.gyorstar.as_deref())
                 }
                 FeluletiEsemeny::AthelyezesZeneTallozas => self.athelyezes.zene_tallozas(app),
+                FeluletiEsemeny::SorokValtoztak(sorok) => {
+                    for sor in sorok {
+                        self.modell.sor_valtozott(sor);
+                    }
+                }
                 FeluletiEsemeny::RejtettKepekKapcsolo => {
                     super::rejtett_kepek_felulet::kapcsolo(self, app);
                 }
