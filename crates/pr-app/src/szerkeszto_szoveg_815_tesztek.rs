@@ -354,3 +354,37 @@ fn tdd815_forgatott_kepen_a_szerkeszto_a_forras_koordinatait_menti() -> Result<(
         Ok(())
     })
 }
+
+#[test]
+fn tdd815_lapozaskor_az_uj_kep_elonezetere_nem_kerul_felirat() -> Result<(), String> {
+    futtat(|| {
+        let ini = referencia_ini("korvonal")?;
+        let mut minta = album("815-lapozas", (684, 456), &ini)?;
+        let ures = RgbImage::from_pixel(684, 456, Rgb(HATTER));
+        let masik = foto_iras(&minta.ut.join("b.png"), &ures, ImageFormat::Png)?;
+        minta.fotok.push(masik);
+        let mut p = nyit(&minta)?;
+        let kep = |p: &mut Proba| -> Result<RgbImage, String> {
+            let ablak = p.rajzol();
+            let (x, y, szel, mag) = kep_terulete(&ablak)?;
+            Ok(crop_imm(&ablak, x, y, szel, mag).to_image())
+        };
+        let feliratos = |kep: &RgbImage| kep.pixels().filter(|p| p.0 != HATTER).count();
+        assert!(feliratos(&kep(&mut p)?) > 1000, "a mentett felirat látszik");
+
+        // a rács bélyegképe a nagy kép megérkezéséig áll kint, a felirata már benne van
+        let elonezet = || crate::racsmodell::kep_slintbe(&ures.clone().into());
+        p.app.invoke_nezo_lapozas(1);
+        p.app.set_nezo_kep(elonezet());
+        assert!(p.app.get_nezo_cim().ends_with("b.png"));
+        assert_eq!(feliratos(&kep(&mut p)?), 0, "az előző kép felirata látszik");
+
+        // visszafelé: a saját feliratát is csak a nagy képre rajzoljuk
+        p.app.invoke_nezo_lapozas(-1);
+        p.app.set_nezo_kep(elonezet());
+        assert_eq!(feliratos(&kep(&mut p)?), 0, "a felirat kétszer rajzolódna");
+        p.varj("a felirat a nagy képpel", |p| {
+            kep(p).is_ok_and(|kep| feliratos(&kep) > 1000)
+        })
+    })
+}

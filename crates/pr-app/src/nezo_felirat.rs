@@ -19,11 +19,13 @@ struct Beegetes {
     blokkok: Vec<SzovegBlokk>,
     /// A dekódolt kép és a PicasaPy előnézetének aránya.
     leptek: f64,
+    /// Még a rács bélyegképe látszik: abban már benne van a kép saját felirata.
+    elonezet: bool,
 }
 
 thread_local! {
     static BEEGETES: RefCell<Beegetes> =
-        const { RefCell::new(Beegetes { blokkok: Vec::new(), leptek: 1.0 }) };
+        const { RefCell::new(Beegetes { blokkok: Vec::new(), leptek: 1.0, elonezet: false }) };
 }
 
 /// A kirajzolandó kép újrakészítése: a felület kötése a verzióra figyel.
@@ -38,6 +40,18 @@ pub(crate) fn blokkok_beallit(app: &AppWindow, blokkok: Vec<SzovegBlokk>) {
         let valtozott = a.blokkok != blokkok;
         a.blokkok = blokkok;
         valtozott
+    });
+    if valtozott {
+        verzio_leptetese(app);
+    }
+}
+
+/// Képváltáskor a nagy kép megérkezéséig a rács bélyegképe áll kint: arra nem kerül felirat,
+/// sem az előző képé, sem a sajátja másodszor.
+pub(crate) fn elonezet_latszik(app: &AppWindow, elonezet: bool) {
+    let valtozott = BEEGETES.with(|allapot| {
+        let mut a = allapot.borrow_mut();
+        std::mem::replace(&mut a.elonezet, elonezet) != elonezet && !a.blokkok.is_empty()
     });
     if valtozott {
         verzio_leptetese(app);
@@ -89,17 +103,25 @@ pub(crate) fn betu_erkezett(app: &AppWindow) {
 pub(crate) fn raeget(kep: RgbImage) -> RgbImage {
     BEEGETES.with(|allapot| {
         let a = allapot.borrow();
-        if a.blokkok.is_empty() {
+        if a.elonezet || a.blokkok.is_empty() {
             return kep;
         }
-        let blokkok: Vec<SzovegBlokk> = a.blokkok.iter().map(|b| aranyos(b, a.leptek)).collect();
-        felirat_egy_reteggel_betukkel(&kep, &blokkok, &crate::szoveg_betuk::mentett_betu)
+        felirattal(&kep, &a.blokkok, a.leptek)
     })
+}
+
+/// A blokkok a képre rajzolva, a kép és a PicasaPy előnézete arányában álló körvonallal.
+fn felirattal(kep: &RgbImage, blokkok: &[SzovegBlokk], leptek: f64) -> RgbImage {
+    // a tárolt vastagság legfeljebb 1: az előnézetnél nagyobb képen a rajzoló nagyítja
+    let kicsi = leptek.min(1.0);
+    let nagyitas = leptek.max(1.0) as f32;
+    let blokkok: Vec<SzovegBlokk> = blokkok.iter().map(|b| aranyos(b, kicsi)).collect();
+    felirat_egy_reteggel_betukkel(kep, &blokkok, nagyitas, &crate::szoveg_betuk::mentett_betu)
 }
 
 #[cfg(test)]
 mod tesztek {
-    use super::{aranyos, leptek, SzovegBlokk};
+    use super::{aranyos, felirattal, leptek, RgbImage, SzovegBlokk};
 
     #[test]
     fn tdd815_a_korvonal_a_picasapy_elonezetehez_aranyos() {
@@ -114,5 +136,22 @@ mod tesztek {
         assert!((aranyos(&blokk, 0.01).korvonal_vastagsag - 0.125).abs() < 1e-9);
         blokk.korvonal_vastagsag = 0.0;
         assert!(aranyos(&blokk, 0.25).korvonal_vastagsag.abs() < 1e-9);
+    }
+
+    #[test]
+    fn tdd815_nagyobb_dekodolt_kepen_a_teli_korvonal_is_vastagszik() {
+        let fekete = RgbImage::new(600, 300);
+        let mut blokk = SzovegBlokk::uj("III".to_owned(), 0.2, 0.2);
+        (blokk.meret, blokk.korvonal_argb) = (0.4, 0xffff_0000);
+        blokk.korvonal_vastagsag = 1.0;
+        let piros = |leptek| {
+            felirattal(&fekete, std::slice::from_ref(&blokk), leptek)
+                .pixels()
+                .filter(|p| p.0[0] > 200 && p.0[1] < 50)
+                .count()
+        };
+        let (egyszeres, dupla) = (piros(1.0), piros(2.0));
+        assert!(egyszeres > 0, "nincs körvonal");
+        assert!(dupla * 10 > egyszeres * 17, "{egyszeres} -> {dupla}");
     }
 }

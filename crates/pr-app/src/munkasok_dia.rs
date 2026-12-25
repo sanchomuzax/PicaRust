@@ -73,7 +73,7 @@ fn dia_kep(ut: &Path) -> Result<Pixelek, String> {
     let forras = dekodolt_forras(ut, doboz)?;
     let (kep, _) = crate::szerkeszto_tar::megnyitott_kep(&forras, &lanc, crop);
     let feloldo = crate::szoveg_betuk::mentett_betu_betoltve;
-    let kep = felirat_egy_reteggel_betukkel(&kep, &blokkok, &feloldo).into();
+    let kep = felirat_egy_reteggel_betukkel(&kep, &blokkok, 1.0, &feloldo).into();
     Ok(belyeg_szerkesztes::forgat_es_tukroz(
         kep,
         forgatas.into(),

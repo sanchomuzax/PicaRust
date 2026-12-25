@@ -8,17 +8,19 @@ use image::RgbImage;
 
 /// A blokkok feliratát sorban a képre rajzolja; hibás blokk nem rajzolódik.
 pub fn felirat_egy_reteggel(kep: &RgbImage, blokkok: &[SzovegBlokk]) -> RgbImage {
-    felirat_egy_reteggel_betukkel(kep, blokkok, &|_| None)
+    felirat_egy_reteggel_betukkel(kep, blokkok, 1.0, &|_| None)
 }
 
-/// Mint a `felirat_egy_reteggel`, a hívó által feloldott betűkkel (#815).
+/// Mint a `felirat_egy_reteggel`, a hívó által feloldott betűkkel és körvonal-nagyítással
+/// (#815).
 pub fn felirat_egy_reteggel_betukkel(
     kep: &RgbImage,
     blokkok: &[SzovegBlokk],
+    korvonal_leptek: f32,
     feloldo: BetuFeloldo,
 ) -> RgbImage {
     let rajzol = |alap: &RgbImage, blokk: &SzovegBlokk| {
-        felirat_rajzolas_betukkel(alap, std::slice::from_ref(blokk), 1.0, feloldo)
+        felirat_rajzolas_betukkel(alap, std::slice::from_ref(blokk), korvonal_leptek, feloldo)
     };
     blokkok.iter().fold(kep.clone(), |alap, blokk| {
         let alfa = blokk.atlatszosag;
