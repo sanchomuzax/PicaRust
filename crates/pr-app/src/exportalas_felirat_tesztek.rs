@@ -5,6 +5,7 @@
 
 use super::*;
 use crate::kepernyokep::{kepek_osszevetese, picasapy_referencia_fajl};
+use image::imageops;
 use pr_render::lanc::szoveg::{SzovegBlokk, SzovegErtek};
 use std::fs;
 use std::io::Write;
