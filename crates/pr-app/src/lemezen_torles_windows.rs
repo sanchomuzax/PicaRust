@@ -336,6 +336,76 @@ mod tesztek {
         Ok(())
     }
 
+    /// A Lomtár korlátja fölötti fájl kérdést kér, és a helyén marad. A korlát a
+    /// próba saját beállítása a felhasználó Lomtár-bejegyzésében, a végén visszaáll. A
+    /// tiltó házirend és a minden fájlra vonatkozó kapcsoló itt nem állítható be, mert a
+    /// párhuzamosan futó többi próba törlését is módosítaná, azok kézi mérésre valók.
+    /// Csak a CI eldobható gépén fut: a szűkebb korlát egy valódi felhasználó Lomtárát ürítené.
+    #[cfg(windows)]
+    #[test]
+    fn a_lomtar_meretkorlatjanal_nagyobb_fajl_kerdest_ker() -> Result<(), String> {
+        if std::env::var_os("GITHUB_ACTIONS").is_none() {
+            return Ok(());
+        }
+        let mappa =
+            std::env::temp_dir().join(format!("picarust-lomtar-korlat-{}", std::process::id()));
+        std::fs::create_dir_all(&mappa).map_err(|hiba| hiba.to_string())?;
+        let fajl = mappa.join("nagy.jpg");
+        std::fs::write(&fajl, vec![7u8; 2 * 1024 * 1024]).map_err(|hiba| hiba.to_string())?;
+        let betu = mappa
+            .to_string_lossy()
+            .chars()
+            .next()
+            .ok_or("az ideiglenes mappa nem meghajtóbetűs")?;
+        let parancs = "$betu = $env:PICARUST_KORLAT_BETU; \
+             $azonosito = (Get-Volume -DriveLetter $betu).UniqueId; \
+             if ($azonosito -notmatch '\\{[^}]+\\}') { exit 2 }; \
+             $ut = 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\BitBucket\\Volume\\' + $Matches[0]; \
+             if ($env:PICARUST_KORLAT_MUVELET -eq 'olvas') { \
+             $regi = (Get-ItemProperty -LiteralPath $ut -ErrorAction SilentlyContinue).MaxCapacity; \
+             if ($null -eq $regi) { [Console]::WriteLine('nincs') } \
+             else { [Console]::WriteLine($regi) }; exit 0 }; \
+             if (-not (Test-Path -LiteralPath $ut)) { New-Item -Path $ut -Force | Out-Null }; \
+             if ($env:PICARUST_KORLAT_ERTEK -eq 'nincs') { \
+             Remove-ItemProperty -LiteralPath $ut -Name MaxCapacity -ErrorAction SilentlyContinue } \
+             else { Set-ItemProperty -LiteralPath $ut -Name MaxCapacity \
+             -Value ([int]$env:PICARUST_KORLAT_ERTEK) }";
+        let futtat = |muvelet: &str, ertek: &str| -> Result<String, String> {
+            let kimenet = std::process::Command::new("powershell.exe")
+                .args(["-NoProfile", "-Command", parancs])
+                .env("PICARUST_KORLAT_BETU", betu.to_string())
+                .env("PICARUST_KORLAT_MUVELET", muvelet)
+                .env("PICARUST_KORLAT_ERTEK", ertek)
+                .output()
+                .map_err(|hiba| format!("a korlát beállítása nem indul: {hiba}"))?;
+            if kimenet.status.success() {
+                Ok(String::from_utf8_lossy(&kimenet.stdout).trim().to_string())
+            } else {
+                Err(format!(
+                    "a korlát beállítása nem sikerül: {}",
+                    String::from_utf8_lossy(&kimenet.stderr).trim()
+                ))
+            }
+        };
+        let regi = futtat("olvas", "")?;
+        let beallitva = futtat("ir", "1");
+        let eredmeny = super::rendszer_lomtarba(&fajl);
+        let vissza = futtat("ir", &regi);
+        beallitva?;
+        assert!(
+            matches!(eredmeny, Err(super::TorlesHiba::Azonnali)),
+            "{eredmeny:?}"
+        );
+        assert_eq!(
+            std::fs::metadata(&fajl).map(|adat| adat.len()).ok(),
+            Some(2 * 1024 * 1024),
+            "a kép a kérdés előtt eltűnt vagy megváltozott"
+        );
+        vissza?;
+        drop(std::fs::remove_dir_all(&mappa));
+        Ok(())
+    }
+
     #[test]
     fn a_parancs_a_torles_elott_ellenorzi_hogy_van_e_lomtar() {
         let szoveg = parancs_szovege();
@@ -388,6 +458,7 @@ pub(crate) fn azonnali_kerdes_mutat(f: &super::AthelyezesAllapot<'_>) {
     f.set_gomb("Törlés".into());
     f.set_torles_ne_kerdezzen(false);
     // saját ablaka van (torles_kulon_kerdes.slint), a közös lapot nem foglalja
+    f.set_torles_torol_fokusz(false);
     f.set_torles_azonnali(true);
 }
 
@@ -435,6 +506,11 @@ pub(super) fn azonnali_torlest_indit(
     ki: std::sync::mpsc::Sender<super::TorlesJel>,
 ) {
     std::thread::spawn(move || {
+        // próbában a kép melletti `.varj` fájl tartja nyitva a törlést, amíg a próba el nem veszi
+        #[cfg(test)]
+        while ut.with_extension("varj").exists() {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
         let (toroltek, hibak, _) =
             torles_vegrehajt_azonnalival(vec![ut], false, None, &super::lomtarba);
         let uzenet = (!hibak.is_empty()).then(|| hibak.join("\n"));
