@@ -157,9 +157,10 @@ impl Piszkozat {
         blokkok.iter().position(|b| azonos(b, eredeti))
     }
 
-    /// Megvan-e még a szerkesztett blokk a listában.
-    pub(super) fn helyen_van(&self, blokkok: &[SzovegBlokk]) -> bool {
-        self.helye(blokkok).is_some()
+    /// Ehhez a blokkhoz tartozik-e: a sorszám és a mentett alak együtt, mert
+    /// két felirat teljesen azonos is lehet.
+    fn ehhez(&self, blokk: &SzovegBlokk, index: usize) -> bool {
+        self.kijelolt == Some(index) && self.eredeti.as_ref().is_some_and(|e| azonos(e, blokk))
     }
 
     /// A piszkozat a kívülről újraolvasott lista mellett: a kijelölés a saját
@@ -222,7 +223,7 @@ pub(super) fn felretesz(modositott: &[Piszkozat], p: &Piszkozat) -> Vec<Piszkoza
     let (Some(index), Some(eredeti)) = (p.kijelolt, p.eredeti.as_ref()) else {
         return modositott.to_vec();
     };
-    let mut uj = nelkule(modositott, eredeti);
+    let mut uj = nelkule(modositott, eredeti, index);
     if (p.x, p.y, p.forgatas) != (eredeti.x, eredeti.y, eredeti.forgatas) {
         uj.push(Piszkozat {
             x: p.x,
@@ -234,12 +235,30 @@ pub(super) fn felretesz(modositott: &[Piszkozat], p: &Piszkozat) -> Vec<Piszkoza
     uj
 }
 
-/// A félretett módosítások a `blokk` nélkül.
-pub(super) fn nelkule(modositott: &[Piszkozat], blokk: &SzovegBlokk) -> Vec<Piszkozat> {
+/// A félretett módosítások az `index` helyű `blokk` nélkül.
+pub(super) fn nelkule(
+    modositott: &[Piszkozat],
+    blokk: &SzovegBlokk,
+    index: usize,
+) -> Vec<Piszkozat> {
     modositott
         .iter()
-        .filter(|m| !m.eredeti.as_ref().is_some_and(|e| azonos(e, blokk)))
+        .filter(|m| !m.ehhez(blokk, index))
         .cloned()
+        .collect()
+}
+
+/// A félretett módosítások az újraolvasott lista sorszámaival; az eltűnt
+/// blokké kimarad.
+pub(super) fn athelyezve(modositott: &[Piszkozat], blokkok: &[SzovegBlokk]) -> Vec<Piszkozat> {
+    modositott
+        .iter()
+        .filter_map(|m| {
+            m.helye(blokkok).map(|hely| Piszkozat {
+                kijelolt: Some(hely),
+                ..m.clone()
+            })
+        })
         .collect()
 }
 
@@ -248,7 +267,7 @@ pub(super) fn visszahoz(modositott: &[Piszkozat], blokk: &SzovegBlokk, index: us
     let alap = Piszkozat::blokkbol(blokk, index);
     modositott
         .iter()
-        .find(|m| m.eredeti.as_ref().is_some_and(|e| azonos(e, blokk)))
+        .find(|m| m.ehhez(blokk, index))
         .map_or_else(
             || alap.clone(),
             |m| Piszkozat {

@@ -23,7 +23,8 @@ mod kurzor;
 mod piszkozat;
 use kurzor::{fokusz_kerelem, kijelolest_bekot};
 use piszkozat::{
-    felretesz, legkozelebbi_meret, modositasokkal, nelkule, szoveg_mentese, visszahoz, Piszkozat,
+    athelyezve, felretesz, legkozelebbi_meret, modositasokkal, nelkule, szoveg_mentese, visszahoz,
+    Piszkozat,
 };
 
 #[derive(Default)]
@@ -37,6 +38,8 @@ struct SzovegAllapotRust {
     kezdeti: Piszkozat,
     /// A kijelölésből elhagyott, de még nem mentett mozgatások és forgatások.
     modositott: Vec<Piszkozat>,
+    /// A húzás kezdetén álló mentett pont: ebből jön a megengedett tartomány.
+    huzas_kezdet: Option<(f64, f64)>,
     fuggoben: Option<(PathBuf, u64, Vec<SzovegBlokk>)>,
     iro: Option<Rc<BeallitasIro>>,
     felirat_atvetel_kihagyva: bool,
@@ -175,7 +178,8 @@ fn forgatas_bekotese(app: &AppWindow) {
     globalis.on_talalat(move |x, y, szel, mag| {
         gyenge.upgrade().map_or(0, |app| {
             let kep = (f64::from(szel), f64::from(mag));
-            forgatas::talalat(&app, (f64::from(x), f64::from(y)), kep)
+            let sorszam = SZOVEG.with(|allapot| allapot.borrow().piszkozat.kijelolt);
+            forgatas::talalat(&app, (f64::from(x), f64::from(y)), kep, sorszam)
         })
     });
     let gyenge = app.as_weak();
@@ -308,12 +312,7 @@ pub(crate) fn betoltve(app: &AppWindow, foto: &Path, betoltes: SzovegBetoltes) {
             .as_ref()
             .map_or(betoltes.aktiv, |blokkok| !blokkok.is_empty());
         if panel_nyitva && azonos_foto {
-            a.modositott = a
-                .modositott
-                .iter()
-                .filter(|m| m.helyen_van(&uj_blokkok))
-                .cloned()
-                .collect();
+            a.modositott = athelyezve(&a.modositott, &uj_blokkok);
             a.piszkozat = a.piszkozat.ujratoltve(&uj_blokkok);
             a.blokkok = uj_blokkok;
             a.aktiv = uj_aktiv;
@@ -337,6 +336,7 @@ pub(crate) fn betoltve(app: &AppWindow, foto: &Path, betoltes: SzovegBetoltes) {
             piszkozat,
             kezdeti,
             modositott: Vec::new(),
+            huzas_kezdet: None,
             fuggoben,
             iro: a.iro.clone(),
             felirat_atvetel_kihagyva: a.felirat_atvetel_kihagyva,
@@ -533,17 +533,21 @@ pub(super) fn esemeny(
                 let felirat = a.felirat.clone();
                 let aktiv = a.aktiv;
                 let kihagyva = a.felirat_atvetel_kihagyva;
+                // elforgatva a mentett sarok a képen kívül is lehet: a húzás a
+                // kiinduló helyig (és a képen belül) mozoghat
+                let (kx, ky) = a.huzas_kezdet.unwrap_or((a.piszkozat.x, a.piszkozat.y));
                 match muvelet {
+                    "text-huzas-kezdet" => {
+                        a.huzas_kezdet = Some((a.piszkozat.x, a.piszkozat.y));
+                    }
                     "text-mozgatas-x" => {
                         let p = &mut a.piszkozat;
                         p.van_hely = true;
                         p.torolve = false;
-                        // elforgatva a mentett sarok a képen kívül is lehet
-                        p.x = ertek.clamp(p.x.min(0.0), p.x.max(1.0));
+                        p.x = ertek.clamp(kx.min(0.0), kx.max(1.0));
                     }
                     "text-mozgatas-y" => {
-                        let p = &mut a.piszkozat;
-                        p.y = ertek.clamp(p.y.min(0.0), p.y.max(1.0));
+                        a.piszkozat.y = ertek.clamp(ky.min(0.0), ky.max(1.0));
                     }
                     "text-hely-x" => {
                         let p = &mut a.piszkozat;
@@ -581,7 +585,7 @@ pub(super) fn esemeny(
                             let atlatszosag = a.piszkozat.atlatszosag;
                             a.piszkozat = visszahoz(&felre, &blokk, index);
                             a.piszkozat.atlatszosag = atlatszosag;
-                            a.modositott = nelkule(&felre, &blokk);
+                            a.modositott = nelkule(&felre, &blokk, index);
                             tartalom_valtozott = true;
                             fokusz_kell = true;
                         }
@@ -668,7 +672,8 @@ pub(super) fn esemeny(
                     !a.hibas && a.piszkozat.alkalmazhato()
                 });
                 app.global::<SzovegAllapot>().set_alkalmazhato(alkalmazhato);
-            } else if tartalom_valtozott || muvelet != "text-hely-y" {
+            } else if tartalom_valtozott || !matches!(muvelet, "text-hely-y" | "text-huzas-kezdet")
+            {
                 szinkron(app, true);
             }
             if fokusz_kell {
