@@ -5,48 +5,6 @@
 import { SzovegAllapot, SzovegRenderEredmeny } from "szoveg_panel.slint";
 import { KepForgatas } from "kep_forgatas.slint";
 
-// A kijelölt felirat keretének sávja: a húzás innen indul, a belsejében
-// kattintva kurzor tehető. Az elmozdulás rögzített szülő koordinátájában
-// számolódik, mert a keret a húzással együtt mozog. A sáv fölé lógó, később
-// felvett felirat van felül: rá kattintva az lesz a kijelölt.
-component KeretSav inherits TouchArea {
-    in property <length> keret-x; in property <length> keret-y;
-    in property <length> festett-szel; in property <length> festett-mag;
-    in property <int> lepes;
-    callback esemeny(string, float);
-    // mi van a réteg adott pontján
-    callback mi-van-itt(length, length) -> int;
-    property <int> talalt: -1;
-    property <float> kezdo-x: 0; property <float> kezdo-y: 0;
-    property <length> kezdo-eger-x: 0px; property <length> kezdo-eger-y: 0px;
-    mouse-cursor: MouseCursor.move;
-    pointer-event(event) => {
-        if (event.kind == PointerEventKind.down) {
-            self.kezdo-x = SzovegAllapot.x; self.kezdo-y = SzovegAllapot.y;
-            self.kezdo-eger-x = self.keret-x + self.x + self.mouse-x;
-            self.kezdo-eger-y = self.keret-y + self.y + self.mouse-y;
-            self.talalt = self.mi-van-itt(self.kezdo-eger-x, self.kezdo-eger-y);
-            self.esemeny("text-huzas-kezdet", 0);
-        }
-    }
-    clicked => {
-        if (self.talalt >= 0) {
-            self.esemeny("text-kijeloles", self.talalt);
-        }
-    }
-    moved => {
-        if (self.pressed && self.talalt < 0) {
-            // a látott elmozdulás a forráskép tengelyein (#815)
-            let el-u = (self.keret-x + self.x + self.mouse-x - self.kezdo-eger-x) / self.festett-szel;
-            let el-v = (self.keret-y + self.y + self.mouse-y - self.kezdo-eger-y) / self.festett-mag;
-            root.esemeny("text-mozgatas-x", self.kezdo-x
-                + KepForgatas.forras-x(self.lepes, el-u, el-v) - KepForgatas.forras-x(self.lepes, 0, 0));
-            root.esemeny("text-mozgatas-y", self.kezdo-y
-                + KepForgatas.forras-y(self.lepes, el-u, el-v) - KepForgatas.forras-y(self.lepes, 0, 0));
-        }
-    }
-}
-
 export component SzovegReteg inherits Rectangle {
     // nyitva van-e a Szöveg eszköz; a mentett feliratok enélkül is látszanak
     in property <bool> eszkoz-nyitva;
@@ -254,7 +212,7 @@ export component SzovegReteg inherits Rectangle {
     }
     // Egyetlen egérterület az egész nézőn, a beviteli mező fölött: a
     // szerkesztett felirat belsejében kattintás a kurzort teszi oda, húzás és
-    // dupla kattintás jelöl ki; elforgatva a kijelölt felirat széle mozgat,
+    // dupla kattintás jelöl ki; a kijelölt felirat széle mozgat,
     // másik feliratra kattintva az lesz a kijelölt, üres képrészen új hely
     // készül. A találat az elforgatott doboz szerint dől el, ezért a Rust keresi
     // meg; a képen kívülre lógó felirat is kattintható.
@@ -267,7 +225,13 @@ export component SzovegReteg inherits Rectangle {
         property <length> kep-y: self.mouse-y - root.festett-y;
         property <bool> kepen: self.kep-x >= 0px && self.kep-x <= root.festett-szel
             && self.kep-y >= 0px && self.kep-y <= root.festett-mag;
-        mouse-cursor: self.kepen ? MouseCursor.text : MouseCursor.default;
+        // a húzható szélen mozgató kurzor
+        property <bool> savon: (self.pressed ? self.talalt
+            : self.has-hover ? SzovegAllapot.talalat(self.eger-u() * root.forras-szel / 1px,
+                self.eger-v() * root.forras-mag / 1px,
+                root.forras-szel / 1px, root.forras-mag / 1px) : -1) == -3;
+        mouse-cursor: self.savon ? MouseCursor.move
+            : self.kepen ? MouseCursor.text : MouseCursor.default;
         property <int> talalt: -1;
         property <bool> huzott: false;
         property <float> kezdo-x: 0; property <float> kezdo-y: 0;
@@ -340,44 +304,6 @@ export component SzovegReteg inherits Rectangle {
             if (!self.huzott && self.talalt == -2 && SzovegAllapot.tartalom != "") {
                 self.jelol(self.mouse-x, self.mouse-y, true);
             }
-        }
-    }
-    // Az álló kijelölt felirat széle húzással mozgatható; az új helyzet az
-    // Alkalmaz után íródik az inibe, a Mégse a mozgatást is visszavonja.
-    // (Elforgatva a fenti egérterület végzi a húzást; a belsejéből nem mozog.)
-    if SzovegAllapot.kijelolt && SzovegAllapot.van-hely && root.eszkoz-nyitva && !root.forgatott: Rectangle {
-        x: root.doboz-bal - 6px;
-        y: root.doboz-teto - 6px;
-        width: max(16px, root.doboz-szel * 1px + 12px);
-        height: root.doboz-mag * 1px + 12px;
-        background: #00000000;
-        KeretSav {
-            x: 0px; y: 0px; width: parent.width; height: 6px;
-            keret-x: parent.x; keret-y: parent.y;
-            festett-szel: root.festett-szel; festett-mag: root.festett-mag; lepes: root.lepes;
-            esemeny(e, v) => { root.esemeny(e, v); }
-            mi-van-itt(px, py) => { return root.talalat-itt(px, py); }
-        }
-        KeretSav {
-            x: 0px; y: parent.height - 6px; width: parent.width; height: 6px;
-            keret-x: parent.x; keret-y: parent.y;
-            festett-szel: root.festett-szel; festett-mag: root.festett-mag; lepes: root.lepes;
-            esemeny(e, v) => { root.esemeny(e, v); }
-            mi-van-itt(px, py) => { return root.talalat-itt(px, py); }
-        }
-        KeretSav {
-            x: 0px; y: 0px; width: 6px; height: parent.height;
-            keret-x: parent.x; keret-y: parent.y;
-            festett-szel: root.festett-szel; festett-mag: root.festett-mag; lepes: root.lepes;
-            esemeny(e, v) => { root.esemeny(e, v); }
-            mi-van-itt(px, py) => { return root.talalat-itt(px, py); }
-        }
-        KeretSav {
-            x: parent.width - 6px; y: 0px; width: 6px; height: parent.height;
-            keret-x: parent.x; keret-y: parent.y;
-            festett-szel: root.festett-szel; festett-mag: root.festett-mag; lepes: root.lepes;
-            esemeny(e, v) => { root.esemeny(e, v); }
-            mi-van-itt(px, py) => { return root.talalat-itt(px, py); }
         }
     }
     // A PicasaPy forgatófogantyúja a kijelölt feliraton, 81 képpontra a

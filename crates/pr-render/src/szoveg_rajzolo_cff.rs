@@ -1,6 +1,7 @@
-//! CFF/CFF2 OpenType-betűk memóriabeli raszterezése.
+//! CFF/CFF2 OpenType-betűk memóriabeli mérése és raszterezése.
 
 use super::{rgb_komponensek, RendereltSzoveg, SzovegRajzolasParam, MAX_KEP_OLDAL, TARTALEK_BETU};
+use crate::szoveg_betu_ttf::{betukoz_px, GposKern};
 use crate::szoveg_horgony::{doboz_magassag, elforgatva, sor_bal, sortavolsag};
 use ab_glyph::{point, Font, FontRef, Glyph, PxScale, ScaleFont};
 use image::{Rgba, RgbaImage};
@@ -12,30 +13,47 @@ fn em_meret(betu: &FontRef<'_>, px: f32) -> PxScale {
     PxScale::from(px * betu.height_unscaled() / egyseg)
 }
 
-fn cff_kontur_maszk(forras: &[f32], szel: usize, mag: usize, sugar: usize) -> Vec<f32> {
-    let mut eredmeny = vec![0.0; forras.len()];
+/// Euklideszi tágítás a fedettségi maszkon (körvonalhoz és félkövérhez).
+pub(super) fn maszk_tagitas(forras: &[f32], szel: usize, mag: usize, sugar: f32) -> Vec<f32> {
+    let limit = sugar.ceil() as isize;
+    let max_tav = sugar + 1.0;
+    let mut eredmeny = vec![0.0_f32; forras.len()];
     for y in 0..mag {
         for x in 0..szel {
-            let mut kint = 0.0_f32;
-            let mut bent = 1.0_f32;
-            for dy in -(sugar as isize)..=sugar as isize {
-                for dx in -(sugar as isize)..=sugar as isize {
+            let mut legjobb = 0.0_f32;
+            for dy in -limit..=limit {
+                let yy = y as isize + dy;
+                if !(0..mag as isize).contains(&yy) {
+                    continue;
+                }
+                for dx in -limit..=limit {
                     let xx = x as isize + dx;
-                    let yy = y as isize + dy;
-                    let alfa =
-                        if (0..szel as isize).contains(&xx) && (0..mag as isize).contains(&yy) {
-                            forras[yy as usize * szel + xx as usize]
-                        } else {
-                            0.0
-                        };
-                    kint = kint.max(alfa);
-                    bent = bent.min(alfa);
+                    if !(0..szel as isize).contains(&xx) {
+                        continue;
+                    }
+                    let tav = ((dx * dx + dy * dy) as f32).sqrt();
+                    if tav <= max_tav {
+                        let suly = (1.0 - (tav - sugar).max(0.0)).clamp(0.0, 1.0);
+                        let ertek = forras[yy as usize * szel + xx as usize] * suly;
+                        if ertek > legjobb {
+                            legjobb = ertek;
+                        }
+                    }
                 }
             }
-            eredmeny[y * szel + x] = (kint - bent).max(0.0);
+            eredmeny[y * szel + x] = legjobb;
         }
     }
     eredmeny
+}
+
+/// Euklideszi szűkítés a csak körvonal belső kivágásához.
+pub(super) fn maszk_szukites(forras: &[f32], szel: usize, mag: usize, sugar: f32) -> Vec<f32> {
+    let forditott: Vec<f32> = forras.iter().map(|&e| 1.0 - e).collect();
+    maszk_tagitas(&forditott, szel, mag, sugar)
+        .into_iter()
+        .map(|e| 1.0 - e)
+        .collect()
 }
 
 fn cff_maszk_forgatasa(
@@ -70,8 +88,110 @@ fn cff_maszk_forgatasa(
     (eredmeny, uj_szel, uj_mag)
 }
 
+fn sor_meres<'a>(
+    sor: &str,
+    skala: &ab_glyph::PxScaleFont<&'a FontRef<'a>>,
+    gpos: Option<&GposKern<'a>>,
+    tartalek_skala: Option<&ab_glyph::PxScaleFont<&'a FontRef<'a>>>,
+    tartalek_gpos: Option<&GposKern<'a>>,
+    px: f32,
+) -> f32 {
+    let mut szel = 0.0_f32;
+    let mut elozo = None;
+    for ch in sor.chars() {
+        let id = skala.glyph_id(ch);
+        let hasznal_tartalek = id.0 == 0
+            && tartalek_skala
+                .as_ref()
+                .is_some_and(|t| t.glyph_id(ch).0 != 0);
+        let (font, font_gpos) = if hasznal_tartalek {
+            (tartalek_skala.unwrap_or(skala), tartalek_gpos)
+        } else {
+            (skala, gpos)
+        };
+        let glyph = font.glyph_id(ch);
+        if let Some((elozo_tartalek, elozo_id)) = elozo {
+            if elozo_tartalek == hasznal_tartalek {
+                szel += betukoz_px(font, font_gpos, px, elozo_id, glyph);
+            }
+        }
+        szel += font.h_advance(glyph);
+        elozo = Some((hasznal_tartalek, glyph));
+    }
+    szel
+}
+
+struct CffMeres<'a> {
+    betu: FontRef<'a>,
+    gpos: Option<GposKern<'a>>,
+    tartalek: Option<FontRef<'a>>,
+    tartalek_gpos: Option<GposKern<'static>>,
+    px: f32,
+    sorok: Vec<&'a str>,
+    sor_mag: f32,
+    sor_szelek: Vec<f32>,
+    doboz_szel: f32,
+    doboz_mag: f32,
+}
+
+fn cff_meres<'a>(p: &SzovegRajzolasParam<'a>) -> Option<CffMeres<'a>> {
+    let betu = FontRef::try_from_slice_and_index(p.betu_bajtok, p.subfont).ok()?;
+    let gpos = GposKern::betolt(p.betu_bajtok, p.subfont);
+    let tartalek = FontRef::try_from_slice(TARTALEK_BETU).ok();
+    let tartalek_gpos = GposKern::betolt(TARTALEK_BETU, 0);
+    let px = p.betu_px.max(1.0) as f32;
+    let skala = betu.as_scaled(em_meret(&betu, px));
+    let tartalek_skala = tartalek.as_ref().map(|b| b.as_scaled(em_meret(b, px)));
+    let sorok: Vec<&'a str> = p
+        .tartalom
+        .split('\n')
+        .map(|s| s.strip_suffix('\r').unwrap_or(s))
+        .collect();
+    let sor_mag = (skala.ascent().ceil() - skala.descent().floor()).max(1.0);
+    let sor_szelek: Vec<f32> = sorok
+        .iter()
+        .map(|s| {
+            sor_meres(
+                s,
+                &skala,
+                gpos.as_ref(),
+                tartalek_skala.as_ref(),
+                tartalek_gpos.as_ref(),
+                px,
+            )
+        })
+        .collect();
+    let doboz_szel = sor_szelek.iter().copied().fold(0.0_f32, f32::max)
+        + if p.szintetikus_felkover {
+            (px * 0.045).max(0.8)
+        } else {
+            0.0
+        };
+    let doboz_mag = doboz_magassag(f64::from(sor_mag), f64::from(px), sorok.len()) as f32;
+    Some(CffMeres {
+        betu,
+        gpos,
+        tartalek,
+        tartalek_gpos,
+        px,
+        sorok,
+        sor_mag,
+        sor_szelek,
+        doboz_szel,
+        doboz_mag,
+    })
+}
+
+/// A CFF/OTF szövegdoboz (elforgatás előtti) mérete raszterizálás nélkül.
+pub(super) fn szoveg_meret(p: &SzovegRajzolasParam<'_>) -> (f64, f64) {
+    match cff_meres(p) {
+        Some(m) => (f64::from(m.doboz_szel), f64::from(m.doboz_mag)),
+        None => (0.0, p.betu_px * 1.2),
+    }
+}
+
 pub(super) fn szoveg_rendereles(p: &SzovegRajzolasParam<'_>) -> RendereltSzoveg {
-    let Some(betu) = FontRef::try_from_slice_and_index(p.betu_bajtok, p.subfont).ok() else {
+    let Some(m) = cff_meres(p) else {
         return RendereltSzoveg {
             kep: None,
             eltolas_x: 0,
@@ -82,52 +202,34 @@ pub(super) fn szoveg_rendereles(p: &SzovegRajzolasParam<'_>) -> RendereltSzoveg 
             forgatott_mag: p.betu_px * 1.2,
         };
     };
-    let tartalek = FontRef::try_from_slice(TARTALEK_BETU).ok();
-    let px = p.betu_px.max(1.0) as f32;
-    let meret = em_meret(&betu, px);
-    let skala = betu.as_scaled(meret);
+    let CffMeres {
+        betu,
+        gpos,
+        tartalek,
+        tartalek_gpos,
+        px,
+        sorok,
+        sor_mag,
+        sor_szelek,
+        doboz_szel,
+        doboz_mag,
+    } = m;
+    let skala = betu.as_scaled(em_meret(&betu, px));
     let tartalek_skala = tartalek.as_ref().map(|b| b.as_scaled(em_meret(b, px)));
-    let sorok: Vec<&str> = p
-        .tartalom
-        .split('\n')
-        .map(|s| s.strip_suffix('\r').unwrap_or(s))
-        .collect();
-    let sor_mag = (skala.ascent().ceil() - skala.descent().floor()).max(1.0);
-    let mer_sor = |sor: &str| {
-        let mut szel = 0.0_f32;
-        let mut elozo = None;
-        for ch in sor.chars() {
-            let id = skala.glyph_id(ch);
-            let hasznal_tartalek = id.0 == 0
-                && tartalek_skala
-                    .as_ref()
-                    .is_some_and(|t| t.glyph_id(ch).0 != 0);
-            let font = if hasznal_tartalek {
-                tartalek_skala.as_ref().unwrap_or(&skala)
-            } else {
-                &skala
-            };
-            let glyph = font.glyph_id(ch);
-            if let Some((elozo_tartalek, elozo_id)) = elozo {
-                if elozo_tartalek == hasznal_tartalek {
-                    szel += font.kern(elozo_id, glyph);
-                }
-            }
-            szel += font.h_advance(glyph);
-            elozo = Some((hasznal_tartalek, glyph));
-        }
-        szel
+    let mer_sor = |resz: &str| {
+        sor_meres(
+            resz,
+            &skala,
+            gpos.as_ref(),
+            tartalek_skala.as_ref(),
+            tartalek_gpos.as_ref(),
+            px,
+        )
     };
-    let sor_szelek: Vec<f32> = sorok.iter().map(|s| mer_sor(s)).collect();
-    let doboz_szel = sor_szelek.iter().copied().fold(0.0_f32, f32::max)
-        + if p.szintetikus_felkover {
-            (px * 0.045).max(0.8)
-        } else {
-            0.0
-        };
     let sorkoz = sortavolsag(f64::from(px)) as f32;
-    let doboz_mag = doboz_magassag(f64::from(sor_mag), f64::from(px), sorok.len()) as f32;
-    let van_korvonal = (p.korvonal_vastagsag * 8.0).round_ties_even() > 0.0;
+    let toll = (p.korvonal_vastagsag * 8.0).round_ties_even().max(0.0) as f32;
+    let van_korvonal = toll > 0.0;
+    let kitoltes_lathato = !p.csak_korvonal || !van_korvonal;
     if doboz_szel <= 0.0 && p.kurzor.is_none() {
         return RendereltSzoveg {
             kep: None,
@@ -142,9 +244,18 @@ pub(super) fn szoveg_rendereles(p: &SzovegRajzolasParam<'_>) -> RendereltSzoveg 
     let (cos, sin) = (p.forgatas.cos(), p.forgatas.sin());
     let forgatott_szel = f64::from(doboz_szel) * cos.abs() + f64::from(doboz_mag) * sin.abs();
     let forgatott_mag = f64::from(doboz_szel) * sin.abs() + f64::from(doboz_mag) * cos.abs();
-    let toll = (p.korvonal_vastagsag * 8.0).round_ties_even().max(0.0) as usize;
-    let pad = (toll.div_ceil(2) + (p.szintetikus_dolt as usize) * (px * 0.22).ceil() as usize + 4)
-        .min(MAX_KEP_OLDAL as usize / 4);
+    let fel_korvonal = if van_korvonal { toll / 2.0 } else { 0.0 };
+    let felkover_vastag = if p.szintetikus_felkover {
+        ((px * 0.045).max(0.8).round() as usize).max(1)
+    } else {
+        0
+    };
+    let pad = (fel_korvonal.ceil() as usize
+        + 1
+        + felkover_vastag
+        + (p.szintetikus_dolt as usize) * (px * 0.22).ceil() as usize
+        + 4)
+    .min(MAX_KEP_OLDAL as usize / 4);
     let core_szel = (f64::from(doboz_szel).ceil() as usize).max(1);
     let core_mag = (f64::from(doboz_mag).ceil() as usize).max(1);
     let (szel, mag) = (core_szel + pad * 2, core_mag + pad * 2);
@@ -174,15 +285,18 @@ pub(super) fn szoveg_rendereles(p: &SzovegRajzolasParam<'_>) -> RendereltSzoveg 
                 && tartalek_skala
                     .as_ref()
                     .is_some_and(|t| t.glyph_id(ch).0 != 0);
-            let font = if hasznal_tartalek {
-                tartalek_skala.as_ref().unwrap_or(&skala)
+            let (font, font_gpos) = if hasznal_tartalek {
+                (
+                    tartalek_skala.as_ref().unwrap_or(&skala),
+                    tartalek_gpos.as_ref(),
+                )
             } else {
-                &skala
+                (&skala, gpos.as_ref())
             };
             let glyph = font.glyph_id(ch);
             if let Some((elozo_tartalek, elozo_id)) = elozo {
                 if elozo_tartalek == hasznal_tartalek {
-                    x += font.kern(elozo_id, glyph);
+                    x += betukoz_px(font, font_gpos, px, elozo_id, glyph);
                 }
             }
             let glyph = Glyph {
@@ -203,11 +317,8 @@ pub(super) fn szoveg_rendereles(p: &SzovegRajzolasParam<'_>) -> RendereltSzoveg 
                         };
                     let yy = min.y.floor() as i32 + gy as i32;
                     if (0..szel as i32).contains(&xx) && (0..mag as i32).contains(&yy) {
-                        let hely = yy as usize * szel + xx as usize;
-                        kitoltes[hely] = kitoltes[hely].max(fedett);
-                        if p.szintetikus_felkover {
-                            let vastag = ((px * 0.045).max(0.8).round() as i32).max(1);
-                            let vastag_x = xx + vastag;
+                        for dx in 0..=felkover_vastag as i32 {
+                            let vastag_x = xx + dx;
                             if (0..szel as i32).contains(&vastag_x) {
                                 let hely = yy as usize * szel + vastag_x as usize;
                                 kitoltes[hely] = kitoltes[hely].max(fedett);
@@ -272,7 +383,16 @@ pub(super) fn szoveg_rendereles(p: &SzovegRajzolasParam<'_>) -> RendereltSzoveg 
         }
     }
     let korvonal = if van_korvonal {
-        cff_kontur_maszk(&kitoltes, szel, mag, toll.div_ceil(2).max(1))
+        let tg = maszk_tagitas(&kitoltes, szel, mag, fel_korvonal);
+        if p.csak_korvonal {
+            let bel = maszk_szukites(&kitoltes, szel, mag, fel_korvonal);
+            tg.iter()
+                .zip(bel)
+                .map(|(k, b)| (k - b).clamp(0.0, 1.0))
+                .collect()
+        } else {
+            tg
+        }
     } else {
         vec![0.0; szel * mag]
     };
@@ -282,7 +402,11 @@ pub(super) fn szoveg_rendereles(p: &SzovegRajzolasParam<'_>) -> RendereltSzoveg 
     let (kurzor, _, _) = cff_maszk_forgatasa(&kurzor, szel, mag, p.forgatas);
     let (kijeloles, _, _) = cff_maszk_forgatasa(&kijeloles, szel, mag, p.forgatas);
     let (kitoltes_szin, korvonal_szin) = (
-        rgb_komponensek(p.kitolto_rgb),
+        rgb_komponensek(if p.csak_korvonal {
+            p.korvonal_rgb
+        } else {
+            p.kitolto_rgb
+        }),
         rgb_komponensek(p.korvonal_rgb),
     );
     let alahuzas_szin = if p.csak_korvonal {
@@ -293,7 +417,7 @@ pub(super) fn szoveg_rendereles(p: &SzovegRajzolasParam<'_>) -> RendereltSzoveg 
     let mut kep = RgbaImage::new(out_szel as u32, out_mag as u32);
     let global_alfa = p.atlatszosag.clamp(0.0, 1.0) as f32;
     for (i, pixel) in kep.pixels_mut().enumerate() {
-        let f = if p.csak_korvonal { 0.0 } else { kitoltes[i] };
+        let f = if kitoltes_lathato { kitoltes[i] } else { 0.0 };
         let k = korvonal[i];
         let u = alahuzas[i].max(kurzor[i]);
         let a = f + k * (1.0 - f);
@@ -315,7 +439,7 @@ pub(super) fn szoveg_rendereles(p: &SzovegRajzolasParam<'_>) -> RendereltSzoveg 
             b = (alahuzas_szin[2] * u + b * wa) / uj_a;
         }
         let s = kijeloles[i] * (1.0 - kurzor[i]);
-        let betu = if p.csak_korvonal { k } else { f };
+        let betu = if kitoltes_lathato { f } else { k };
         let ([r, g, b], alfa) = super::kijeloles_reteg(
             [r, g, b],
             uj_a.max(a) * global_alfa,

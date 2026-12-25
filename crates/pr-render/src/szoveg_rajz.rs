@@ -2,6 +2,7 @@
 //! körvonal a tárolt érték nyolcszorosa, üres belső csak körvonal módban. A felirat helye az
 //! eredeti Picasáé (#843, `szoveg_horgony.rs`): a tárolt pont a doboz bal felső sarka.
 use crate::lanc::szoveg::SzovegBlokk;
+use crate::szoveg_betu_ttf::{betukoz_px, GposKern};
 use crate::szoveg_horgony::{befoglalo, sor_bal, sortavolsag};
 use crate::szoveg_rajzolo::alahuzas_hanyadok;
 use ab_glyph::{point, Font, FontRef, Glyph, GlyphId, PxScale, PxScaleFont, ScaleFont};
@@ -101,6 +102,9 @@ fn meretezve(betu: FontRef<'_>, meret: f32) -> Betu<'_> {
 struct Keszlet<'a> {
     fo: Betu<'a>,
     tartalek: Betu<'a>,
+    fo_gpos: Option<GposKern<'a>>,
+    tartalek_gpos: Option<GposKern<'a>>,
+    meret: f32,
 }
 impl<'a> Keszlet<'a> {
     fn jel(&self, jel: char) -> (&Betu<'a>, GlyphId) {
@@ -121,7 +125,12 @@ impl<'a> Keszlet<'a> {
             // alávágás csak azonos betűn belül
             if let Some((elozo, e, _)) = jelek.last() {
                 if std::ptr::eq(*elozo, betu) {
-                    x += betu.kern(*e, id);
+                    let gpos = if std::ptr::eq(betu, &self.fo) {
+                        self.fo_gpos.as_ref()
+                    } else {
+                        self.tartalek_gpos.as_ref()
+                    };
+                    x += betukoz_px(betu, gpos, self.meret, *e, id);
                 }
             }
             jelek.push((betu, id, x));
@@ -140,6 +149,9 @@ fn fedettseg(
     let keszlet = Keszlet {
         fo: meretezve(arc(valasztott)?, meret),
         tartalek: meretezve(FontRef::try_from_slice(BETUK[0]).ok()?, meret),
+        fo_gpos: GposKern::betolt(valasztott.bajtok.as_slice(), valasztott.subfont),
+        tartalek_gpos: GposKern::betolt(BETUK[0], 0),
+        meret,
     };
     let m = &keszlet.fo;
     // a hiányzó félkövért a jelek eltolt második rajza pótolja, mint a szerkesztőben
