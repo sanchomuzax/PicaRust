@@ -628,6 +628,26 @@ fn szovegmezoben_gepeles_kozben_az_escape_nem_zar_be_semmit() -> Result<(), Stri
     })
 }
 
+/// Elhelyezett felirat nélkül az Enter a következő képre lép, az eszköz nyitva marad
+/// (`handleReturnPressed`, #715).
+#[test]
+fn szovegeszkoznel_elhelyezes_nelkul_az_enter_lapoz() -> Result<(), String> {
+    nagy_vermu_proba(|| {
+        let mut pad = FelsosavProba::uj("715-szoveg-enter")?;
+        eszkoz_csempe_kattint(&mut pad, "text")?;
+        pad.proba.billentyu(slint::platform::Key::Return);
+        pad.proba.varj("az Enter a következő képre lép", |proba| {
+            proba.kezelo.allapot.borrow().nezett == Some(1)
+        })?;
+        assert_eq!(
+            pad.proba.app.get_szerkeszto_allapot().aktiv_eszkoz,
+            "text",
+            "a Szöveg eszköz nyitva marad"
+        );
+        Ok(())
+    })
+}
+
 /// Gépelés után videóra lapozva a mező elrejtődik: a rejtett mező nem tarthatja meg sem a
 /// nyilakat, sem az Esc-et.
 /// Szándékos eltérés: a PicasaPy-ban a rejtett mező elnyeli őket (`meres.txt`, `video_esc`).
@@ -645,7 +665,16 @@ fn videon_a_rejtett_szovegmezo_nem_nyeli_el_a_billentyuket() -> Result<(), Strin
         pad.proba.billentyu(slint::platform::Key::LeftArrow);
         pad.proba.varj("a nyíl videóról is visszalapoz", |proba| {
             proba.kezelo.allapot.borrow().nezett == Some(0)
+                && proba.app.get_szerkeszto_allapot().szerkesztheto
         })?;
+        assert_eq!(
+            pad.proba
+                .app
+                .global::<crate::SzovegAllapot>()
+                .get_tartalom(),
+            "",
+            "a be nem fejezett felirat a videón át visszalapozva sem marad meg"
+        );
         videokocka_erkezik(&mut pad)?;
         pad.idofuttatas(std::time::Duration::from_millis(50));
         pad.proba.billentyu(slint::platform::Key::Escape);
