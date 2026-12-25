@@ -68,6 +68,22 @@ export global BeallitasokAllapot {
         self.megnyilt();
     }
 
+    // az ablak modális: a nyitott választót, a nyelvkérdést, majd az ablakot zárja az Esc és az Enter
+    public function billentyu(szoveg: string) {
+        if (szoveg == Key.Escape || szoveg == Key.Return) {
+            if (self.nyelv-valaszto-nyitva) {
+                self.nyelv-valaszto-nyitva = false;
+            } else if (self.varo-nyelv != "") {
+                if (szoveg == Key.Return) { self.p-nyelv = self.varo-nyelv; }
+                self.varo-nyelv = "";
+            } else if (szoveg == Key.Escape) {
+                self.bezaras-kerve();
+            } else {
+                self.ok-kerve();
+            }
+        }
+    }
+
     callback ok-kerve();
     ok-kerve => {
         self.nyelv-valaszto-nyitva = false;
@@ -437,7 +453,7 @@ export component BeallitasokParbeszed inherits Rectangle {
                     y: 216px;
                     width: max(0px, parent.width - 200px);
                     height: 14px;
-                    text: "A PicasaPy új verziókat keres a GitHubon.";
+                    text: "A PicaRust új verziókat keres a GitHubon.";
                     font-size: 11px;
                     color: #7a776f;
                 }
@@ -696,7 +712,7 @@ export component BeallitasokParbeszed inherits Rectangle {
                     y: 20px;
                     width: parent.width - 40px;
                     height: 84px;
-                    text: "Módosítja a PicasaPy kezelőfelületének nyelvét?\n\nA változás a program következő megnyitásakor lép érvénybe.";
+                    text: "Módosítja a PicaRust kezelőfelületének nyelvét?\n\nA változás a program következő megnyitásakor lép érvénybe.";
                     font-size: 12px;
                     color: #1c1b19;
                     wrap: word-wrap;
