@@ -689,6 +689,8 @@ fn valodi_videon_a_vorosszem_reteg_nem_latszik() -> Result<(), String> {
         pad.proba.varj("a videó első képkockája", |proba| {
             proba.app.get_nezo_kep().size().width == 328
         })?;
+        // egy később érkező háttéreredmény sem teheti szerkeszthetővé
+        pad.idofuttatas(std::time::Duration::from_millis(300));
         video_nem_szerkesztheto(&mut pad)
     })
 }
