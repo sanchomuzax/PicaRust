@@ -1,0 +1,3 @@
+export-parbeszed 195 83 610 474
+felulirasi-kerdes 304 272 392 95
+eredmeny 284 272 432 95

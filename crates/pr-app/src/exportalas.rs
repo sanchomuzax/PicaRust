@@ -16,6 +16,8 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+#[path = "exportalas_film.rs"]
+mod film;
 #[path = "exportalas_jpeg.rs"]
 mod jpeg;
 #[path = "exportalas_metaadat.rs"]
@@ -123,11 +125,25 @@ pub(crate) fn kezi_datumok_betoltese(
 
 /// A kijelölt képek exportja az index kézi dátumaival (#787): a teljes út egy helyen, a felület
 /// háttérszála csak ezt hívja.
+#[cfg(test)]
 pub(crate) fn exportal_indexbol(
     utak: Vec<PathBuf>,
     gyorstar: Option<&Path>,
     cel: &Path,
     b: &Beallitasok,
+    figyelmeztet: impl FnMut(&str),
+) -> Jelentes {
+    exportal_indexbol_haladassal(utak, gyorstar, cel, b, false, &mut |_, _| {}, figyelmeztet)
+}
+
+/// Ugyanaz képenkénti haladás jelzésével; `urites` a célmappa tartalmát is törli (#738).
+pub(crate) fn exportal_indexbol_haladassal(
+    utak: Vec<PathBuf>,
+    gyorstar: Option<&Path>,
+    cel: &Path,
+    b: &Beallitasok,
+    urites: bool,
+    haladas: &mut dyn FnMut(usize, usize),
     figyelmeztet: impl FnMut(&str),
 ) -> Jelentes {
     let kezi_datumok = kezi_datumok_betoltese(gyorstar, figyelmeztet);
@@ -141,11 +157,58 @@ pub(crate) fn exportal_indexbol(
             }
         })
         .collect();
-    exportal(&elemek, cel, b)
+    exportal_belso(
+        &elemek,
+        cel,
+        b,
+        urites,
+        haladas,
+        metaadat::koteg_idozona_lekerdezes,
+    )
 }
 
 pub fn exportal(elemek: &[Elem], cel: &Path, b: &Beallitasok) -> Jelentes {
     exportal_idozonaval(elemek, cel, b, metaadat::koteg_idozona_lekerdezes)
+}
+
+fn hibas_jelentes(elemek: &[Elem], fajta: &'static str, ok: String) -> Jelentes {
+    let hibas = elemek.iter().map(|e| e.forras.clone()).collect();
+    Jelentes {
+        kesz: Vec::new(),
+        hiba_fajta: fajta,
+        hibas,
+        okok: vec![ok; elemek.len()],
+    }
+}
+
+/// A célmappa tartalmának törlése, a hiba fajtája szerint (`scan`, `remove`, `delete`).
+fn cel_uritese(cel: &Path, elemek: &[Elem]) -> Result<(), (&'static str, String)> {
+    // Szándékos eltérés a PicasaPy-tól: az Igen sem törölhet forrásképet.
+    let cel_kanon = cel.canonicalize().ok();
+    let bent = elemek.iter().any(|e| {
+        e.forras
+            .canonicalize()
+            .ok()
+            .zip(cel_kanon.as_ref())
+            .is_some_and(|(f, c)| f.starts_with(c))
+    });
+    if bent {
+        return Err(("forras", "a célmappa forrásképet tartalmaz".to_owned()));
+    }
+    if !cel.is_dir() {
+        return Ok(());
+    }
+    let hiba = |fajta: &'static str, e: std::io::Error| (fajta, e.to_string());
+    for bejegyzes in std::fs::read_dir(cel).map_err(|e| hiba("scan", e))? {
+        let bejegyzes = bejegyzes.map_err(|e| hiba("scan", e))?;
+        let ut = bejegyzes.path();
+        if bejegyzes.file_type().map_err(|e| hiba("scan", e))?.is_dir() {
+            std::fs::remove_dir_all(&ut).map_err(|e| hiba("remove", e))?;
+        } else {
+            std::fs::remove_file(&ut).map_err(|e| hiba("delete", e))?;
+        }
+    }
+    Ok(())
 }
 
 pub(crate) fn exportal_idozonaval(
@@ -154,18 +217,32 @@ pub(crate) fn exportal_idozonaval(
     b: &Beallitasok,
     kulso: impl FnMut(&[i64]) -> Vec<Option<i64>>,
 ) -> Jelentes {
+    exportal_belso(elemek, cel, b, false, &mut |_, _| {}, kulso)
+}
+
+fn exportal_belso(
+    elemek: &[Elem],
+    cel: &Path,
+    b: &Beallitasok,
+    urites: bool,
+    haladas: &mut dyn FnMut(usize, usize),
+    kulso: impl FnMut(&[i64]) -> Vec<Option<i64>>,
+) -> Jelentes {
     let mut idozona = metaadat::IdozonaGyorsitar::uj(elemek, kulso);
     let mut jelentes = Jelentes::default();
-    let hiba = b.ellenoriz().err().map(|ok| ("write", ok)).or_else(|| {
-        std::fs::create_dir_all(cel)
-            .err()
-            .map(|e| ("destdir", format!("célmappa nem hozható létre: {e}")))
-    });
+    // az ürítés csak a beállítások sikeres ellenőrzése után jöhet, különben a cél érintetlen (#738)
+    let hiba = b
+        .ellenoriz()
+        .err()
+        .map(|ok| ("write", ok))
+        .or_else(|| urites.then(|| cel_uritese(cel, elemek).err()).flatten())
+        .or_else(|| {
+            std::fs::create_dir_all(cel)
+                .err()
+                .map(|e| ("destdir", format!("célmappa nem hozható létre: {e}")))
+        });
     if let Some((fajta, ok)) = hiba {
-        jelentes.hiba_fajta = fajta;
-        jelentes.hibas = elemek.iter().map(|e| e.forras.clone()).collect();
-        jelentes.okok = vec![ok; elemek.len()];
-        return jelentes;
+        return hibas_jelentes(elemek, fajta, ok);
     }
     let szelesseg = elemek.len().to_string().len();
     let mut szemcsek = 0usize;
@@ -181,6 +258,7 @@ pub(crate) fn exportal_idozonaval(
                 jelentes.okok.push(ok);
             }
         }
+        haladas(index + 1, elemek.len());
     }
     if !jelentes.hibas.is_empty() {
         jelentes.hiba_fajta = "write";
@@ -199,6 +277,9 @@ fn egy_elem(
     let forras = &elem.forras;
     let nev = forras.file_stem().map(|n| n.to_string_lossy());
     let torzs = format!("{elotag}{}", nev.unwrap_or_default());
+    if film::video_e(forras) {
+        return film::exportal(forras, cel, &torzs, b);
+    }
     let kiterj = forras
         .extension()
         .map(|k| k.to_string_lossy().to_lowercase());
@@ -230,16 +311,8 @@ fn egy_elem(
         masol(forras, &cel_ut)?;
         return Ok(cel_ut);
     }
-    let (mut kep, vagott) = renderelt(forras, &szerkesztes, szemcsek)?;
-    if let Some(max) = b.max_meret {
-        let (szel, mag) = kep.dimensions();
-        let leghosszabb = szel.max(mag);
-        if leghosszabb > max {
-            let arany = f64::from(max) / f64::from(leghosszabb);
-            let uj = |oldal: u32| ((f64::from(oldal) * arany).round() as u32).max(1);
-            kep = terulet_atmeretez(&kep, uj(szel), uj(mag));
-        }
-    }
+    let (kep, vagott) = renderelt(forras, &szerkesztes, szemcsek)?;
+    let mut kep = kicsinyitve(kep, b.max_meret);
     vizjel::alkalmaz(&mut kep, b.vizjel.as_deref());
     // Automatikus fokozatban a forrás táblái és mintavételezése döntenek,
     // ahogy a PicasaPy `_encode_jpeg` ága; hiba vagy nem támogatott minta
@@ -268,6 +341,18 @@ fn egy_elem(
         fajl.write_all(&puffer).map_err(|e| e.to_string())
     })?;
     Ok(cel_ut)
+}
+
+/// Méretkorlát felett a hosszabb élre kicsinyít; nagyítani nem nagyít.
+fn kicsinyitve(kep: RgbImage, max_meret: Option<u32>) -> RgbImage {
+    let (szel, mag) = kep.dimensions();
+    let leghosszabb = szel.max(mag);
+    let Some(max) = max_meret.filter(|&max| leghosszabb > max) else {
+        return kep;
+    };
+    let arany = f64::from(max) / f64::from(leghosszabb);
+    let uj = |oldal: u32| ((f64::from(oldal) * arany).round() as u32).max(1);
+    terulet_atmeretez(&kep, uj(szel), uj(mag))
 }
 
 fn exif_feluliras_datum(nyers: &str) -> Result<String, String> {
@@ -596,6 +681,10 @@ mod minoseg_tesztek;
 #[cfg(test)]
 #[path = "exportalas_tesztek.rs"]
 mod tesztek;
+
 #[cfg(test)]
 #[path = "exportalas_787_tesztek.rs"]
 mod tesztek_787;
+#[cfg(test)]
+#[path = "exportalas_urites_tesztek.rs"]
+mod urites_tesztek;

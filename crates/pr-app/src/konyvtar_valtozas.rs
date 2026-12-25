@@ -5,6 +5,7 @@ use crate::album_nezet::FelretettKonyvtar;
 use crate::albumlista::AlbumLista;
 use crate::albumok_olvasas::AlbumForras;
 use crate::duplikatum_felulet::DuplikatumEsemeny;
+use crate::duplikatum_felulet::FrissMappa;
 use crate::mappakezelo_felulet::Valtozas;
 use crate::munkasok::picasa::KizartMappak;
 use crate::munkasok::{self, Mappa, Munka};
@@ -156,11 +157,16 @@ impl Kezelo {
             return;
         }
         let frissek = self.duplikatum.frissek_atvetele();
+        self.mappakat_csereli(app, &frissek);
+    }
+
+    /// A háttérben újraolvasott mappák átvétele, a képtár többi része változatlan.
+    pub(super) fn mappakat_csereli(&mut self, app: &AppWindow, frissek: &[FrissMappa]) {
         if frissek.is_empty() {
             return;
         }
         let regiek = self.teljes_konyvtar();
-        let mappak = crate::duplikatum_felulet::mappak_csereje(&regiek, &frissek);
+        let mappak = crate::duplikatum_felulet::mappak_csereje(&regiek, frissek);
         // a feloldás háttérszála csak olvasható mappát ad vissza: ezek és őseik megvannak a
         // lemezen, így a felület szála nem olvas lemezt (#735)
         let valtozasok = Valtozasok {

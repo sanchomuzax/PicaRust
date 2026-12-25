@@ -1,0 +1,140 @@
+// A bal oldalsáv Projektek gyűjteménye az „Exportált képek” soraival (#738), a PicasaPy
+// ProjectsSection.qml, CollectionHeader.qml és ProjectIcon.qml szerint.
+import { ListView } from "std-widgets.slint";
+import { KeresoAllapot } from "keresosav.slint";
+
+export struct ExportaltMappa {
+    nev: string,
+    ut: string,
+}
+
+export global ProjektAllapot {
+    in property <[ExportaltMappa]> mappak;
+    // a PicasaPy-ban a gyűjtemény csukva indul
+    in-out property <bool> csukva: true;
+    in property <string> aktiv-ut;
+    callback valasztva(string);
+}
+
+// A projekt-mappa ikonja: lila könyv csillaggal.
+component ProjektIkon inherits Rectangle {
+    width: 13px;
+    height: 14px;
+    border-radius: 1px;
+    background: #bb96ce;
+    border-width: 1px;
+    border-color: #9a75ad;
+
+    Rectangle {
+        x: 0px;
+        y: 0px;
+        width: 3px;
+        height: parent.height;
+        background: #9a75ad;
+    }
+
+    // rajzolt csillag: a U+2605 jel nincs meg minden betűkészletben
+    Image {
+        x: 4px;
+        y: 4px;
+        width: 7px;
+        height: 7px;
+        source: KeresoAllapot.csillag-ikon;
+        colorize: #f5c518;
+    }
+}
+
+export component ProjektekSzakasz inherits Rectangle {
+    in property <length> max-lista-magassag;
+    property <bool> van: ProjektAllapot.mappak.length > 0;
+    property <length> lista-magassag: !root.van || ProjektAllapot.csukva ? 0px
+        : min(ProjektAllapot.mappak.length * 22px, root.max-lista-magassag);
+
+    // üres gyűjteménynél a szakasz nem foglal helyet
+    height: !root.van ? 0px : ProjektAllapot.csukva ? 22px : 37px + root.lista-magassag;
+    background: #f3f3f3;
+    clip: true;
+
+    Rectangle {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: 22px;
+        background: @linear-gradient(180deg, #eef0f2 0%, #e1e4e7 100%);
+        border-width: 1px;
+        border-color: #cdcdcd;
+
+        TouchArea {
+            clicked => { ProjektAllapot.csukva = !ProjektAllapot.csukva; }
+        }
+
+        Text {
+            x: 4px;
+            width: 12px;
+            height: parent.height;
+            vertical-alignment: center;
+            text: ProjektAllapot.csukva ? "►" : "▼";
+            font-size: 9px;
+            color: ProjektAllapot.csukva ? #e04a3f : #3b8f00;
+        }
+
+        // a Slint középre igazított felirata 1 px-szel feljebb ül, mint a PicasaPy-é
+        Text {
+            x: 16px;
+            y: 1px;
+            width: parent.width - 22px;
+            height: parent.height;
+            vertical-alignment: center;
+            text: "Projektek (" + ProjektAllapot.mappak.length + ")";
+            font-weight: 700;
+            color: #3a3a3a;
+            overflow: elide;
+        }
+    }
+
+    if root.van && !ProjektAllapot.csukva: Text {
+        x: 12px;
+        y: 23px;
+        height: 15px;
+        vertical-alignment: center;
+        text: "Exportált képek";
+        font-size: 11px;
+        color: #7a776f;
+    }
+
+    if root.van && !ProjektAllapot.csukva: ListView {
+        x: 0px;
+        y: 37px;
+        width: parent.width;
+        height: root.lista-magassag;
+
+        for mappa in ProjektAllapot.mappak: Rectangle {
+            width: root.width;
+            height: 22px;
+            property <bool> kivalasztott: mappa.ut == ProjektAllapot.aktiv-ut;
+            background: kivalasztott ? #25648b
+                      : sor-area.has-hover ? #83a7bd
+                      : transparent;
+
+            sor-area := TouchArea {
+                clicked => { ProjektAllapot.valasztva(mappa.ut); }
+            }
+
+            ProjektIkon {
+                x: 20px;
+                y: 4px;
+            }
+
+            Text {
+                x: 38px;
+                y: 1px;
+                width: max(0px, parent.width - 42px);
+                height: parent.height;
+                vertical-alignment: center;
+                text: mappa.nev;
+                color: (kivalasztott || sor-area.has-hover) ? #ffffff : #1c1b19;
+                overflow: elide;
+            }
+        }
+    }
+}

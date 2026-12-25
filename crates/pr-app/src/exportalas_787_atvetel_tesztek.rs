@@ -385,7 +385,7 @@ fn tdd787_j8_csonka_ifd1_eseten_sem_maradnak_bent_a_belyegkeppontok() -> Result<
     let ki = exportalt(&tar, "csonka.jpg", &[exif])?;
     assert!(
         !tartalmazza(&ki, titok),
-        "a csonka IFD1 után maradtak forrás-bélyegképpontok"
+        "a csonka IFD1 után maradt képpont a forrás bélyegképéből"
     );
     Ok(())
 }

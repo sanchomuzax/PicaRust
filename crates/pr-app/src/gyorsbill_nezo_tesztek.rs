@@ -128,6 +128,11 @@ const NEZO_TOVABBI: &[Elvart] = {
     use ParancsAzonosito as P;
     &[
         kepes(
+            "Ctrl+Shift+S",
+            P::KepExportalasa,
+            "spec 3.3 0xd6dab4: menürekord, a nézőben a látott képet exportálja (#738)",
+        ),
+        kepes(
             "Ctrl+Delete",
             P::LemezrolTorles,
             "PicasaPy PhotoViewerKeyboard.qml; a sima Delete a nézőben nem töröl (#600)",
