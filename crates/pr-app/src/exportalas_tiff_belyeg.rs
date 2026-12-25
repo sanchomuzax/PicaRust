@@ -22,34 +22,50 @@ fn ifd_reszleges(buf: &[u8], kezd: usize, k: bool) -> Option<Vec<Bej>> {
         .collect()
 }
 
-/// A második képleíró tábla (IFD1) bejegyzései. Olvashatatlan táblánál a csonka tábla elérhető
-/// része, ha előnézetre mutat; különben vágatlan képnél üres, ahogy a PicasaPy veszi, vágottnál
-/// `None`, mert nem tudható, maradt-e régi bélyegkép.
-pub(super) fn ifd1_tagek(
+/// Az IFD1 és az azt követő képleíró táblák (IFD2, ...) bejegyzései. Olvashatatlan
+/// táblánál a csonka tábla elérhető része, ha előnézetre mutat (a tábla a fájl végén túlnyúlik,
+/// ezért további tábla nem jöhet utána); különben vágatlan képnél eddig jutva áll meg,
+/// vágottnál `None`, mert nem tudható, maradt-e régi bélyegkép.
+pub(super) fn ifd_lanc_tagek(
     buf: &[u8],
+    ifd0_h: usize,
     ifd1_h: u32,
     fogl: &mut Vec<(usize, usize, usize)>,
     k: bool,
     vagott: bool,
-) -> Option<Vec<Bej>> {
-    let hely = usize::try_from(ifd1_h).ok()?;
-    if hely < 8 {
-        return Some(Vec::new());
-    }
-    let tagek = super::ifd_olvas(buf, hely, k)
-        .map(|(tagek, _)| tagek)
-        .or_else(|| {
-            ifd_reszleges(buf, hely, k)
-                .filter(|e| !elonezet_tartomanyok(buf, e, buf.len(), k).is_empty())
-        });
-    match tagek {
-        Some(tagek) => {
-            super::fogl_hozzaad(fogl, buf, hely, &tagek, buf.len(), k);
-            Some(tagek)
+) -> Option<Vec<Vec<Bej>>> {
+    let mut tablak = Vec::new();
+    let mut latogatott = vec![ifd0_h];
+    let mut kov = ifd1_h;
+    while kov != 0 {
+        let Ok(hely) = usize::try_from(kov) else {
+            return (!vagott).then_some(tablak);
+        };
+        // a TIFF-fejlécbe vagy a blokkon kívülre mutató hely nem tábla, régi bélyegkép sem lehet
+        // mögötte: a lánc itt véget ér, a többi mező megmarad
+        if hely < 8 || hely.saturating_add(2) > buf.len() || latogatott.contains(&hely) {
+            break;
         }
-        None if vagott => None,
-        None => Some(Vec::new()),
+        latogatott.push(hely);
+        if let Some((tagek, kovetkezo)) = super::ifd_olvas(buf, hely, k) {
+            super::fogl_hozzaad(fogl, buf, hely, &tagek, buf.len(), k);
+            tablak.push(tagek);
+            kov = kovetkezo;
+            continue;
+        }
+        let reszleges = ifd_reszleges(buf, hely, k)
+            .filter(|e| !elonezet_tartomanyok(buf, e, buf.len(), k).is_empty());
+        match reszleges {
+            Some(tagek) => {
+                super::fogl_hozzaad(fogl, buf, hely, &tagek, buf.len(), k);
+                tablak.push(tagek);
+                break;
+            }
+            None if vagott => return None,
+            None => break,
+        }
     }
+    Some(tablak)
 }
 
 fn elerheto_adat_tartomany(kezdet: usize, meret: usize, orig_len: usize) -> Option<(usize, usize)> {
@@ -123,19 +139,25 @@ fn kiolvashato(buf: &[u8], ifd1: &[Bej], orig_len: usize, k: bool) -> bool {
         && tagparok(ifd1, 0x0111, 0x0117).all(|(h, m)| egesz(h) && egesz(m))
 }
 
-/// A forrás bélyegképének bájtjai törölve. Hamis, ha maradhatott belőlük: másik mező is használja
-/// őket, vagy a tagok nem párosíthatók; vágott képnél ilyenkor az egész szegmens kimarad.
+/// A forrás bélyegképének bájtjai törölve minden vizsgált táblából (IFD1, IFD2, ...). Hamis, ha
+/// maradhatott belőlük: másik mező is használja őket, vagy a tagok nem párosíthatók; vágott
+/// képnél ilyenkor az egész szegmens kimarad.
 pub(super) fn regi_elonezet_torlese(
     buf: &mut Vec<u8>,
-    ifd1: &[Bej],
+    ifdk: &[Vec<Bej>],
     orig_len: &mut usize,
     fogl: &[(usize, usize, usize)],
     k: bool,
 ) -> bool {
-    let mut teljes = parositott(ifd1, 0x0201, 0x0202)
-        && parositott(ifd1, 0x0111, 0x0117)
-        && kiolvashato(buf, ifd1, *orig_len, k);
-    let mut tartomanyok = elonezet_tartomanyok(buf, ifd1, *orig_len, k);
+    let mut teljes = ifdk.iter().all(|ifd| {
+        parositott(ifd, 0x0201, 0x0202)
+            && parositott(ifd, 0x0111, 0x0117)
+            && kiolvashato(buf, ifd, *orig_len, k)
+    });
+    let mut tartomanyok: Vec<(usize, usize, usize)> = ifdk
+        .iter()
+        .flat_map(|ifd| elonezet_tartomanyok(buf, ifd, *orig_len, k))
+        .collect();
     let thumb_kulcsok: Vec<usize> = tartomanyok.iter().map(|t| t.2).collect();
     tartomanyok.sort_by_key(|a| std::cmp::Reverse(a.0));
     let mut egyesitett: Vec<(usize, usize)> = Vec::new();

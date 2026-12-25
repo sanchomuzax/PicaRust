@@ -3,11 +3,13 @@
 //! kurzor ugyanezt a helyszámítást használja.
 
 use super::{TtfForras, TARTALEK_BETU};
+use crate::szoveg_betu_ttf::GposKern;
 use ab_glyph::{Font, FontRef, GlyphId};
 
 /// Egy betűforrás a kért betűmérethez tartozó méretezéssel.
 struct Betu<'a> {
     ttf: TtfForras<'a>,
+    gpos: Option<GposKern<'a>>,
     kern: Option<FontRef<'a>>,
     /// Betűegységből képpont: a betűméret az em-négyzet oldala, mint a Qt-ben.
     skala: f64,
@@ -20,6 +22,7 @@ impl<'a> Betu<'a> {
         let (_, _, _, h_metrics) = ttf.metrikak();
         Self {
             ttf,
+            gpos: GposKern::betolt(bajtok, subfont),
             kern: FontRef::try_from_slice_and_index(bajtok, subfont).ok(),
             skala,
             h_metrics,
@@ -31,6 +34,9 @@ impl<'a> Betu<'a> {
     }
 
     fn igazitas(&self, elozo: u16, aktualis: u16) -> f64 {
+        if let Some(gpos) = &self.gpos {
+            return f64::from(gpos.igazitas(elozo, aktualis)) * self.skala;
+        }
         self.kern.as_ref().map_or(0.0, |betu| {
             f64::from(betu.kern_unscaled(GlyphId(elozo), GlyphId(aktualis))) * self.skala
         })

@@ -18,6 +18,9 @@ const URES: i32 = -1;
 const SAJAT: i32 = -2;
 /// Találat: a kijelölt felirat húzható széle.
 const SAV: i32 = -3;
+/// Üresre törölt szöveg dobozának szélessége (a PicasaPy 16 képpontos
+/// kijelölése a ráhagyás nélkül); a `szoveg_reteg.slint` `rajz-szel` párja.
+const URES_SZEL: f64 = 4.0;
 
 /// Egy lágy tapadás: a `periodus` többszöröseinek `turessel` fokos környéke odaugrik.
 fn puha_tapadas(fok: f64, periodus: f64, turessel: f64) -> f64 {
@@ -82,28 +85,29 @@ impl Doboz {
     }
 }
 
-/// Mi van a pontban: a szerkesztett doboz, egy másik felirat (sorszám, a
-/// későbbi van felül), a kijelölt széle vagy semmi.
-fn talalat_keres(pont: (f64, f64), sajat: Option<(Doboz, bool)>, tobbi: &[(i32, Doboz)]) -> i32 {
+/// Mi van a pontban, a PicasaPy rétegrendje szerint: legfelül a szerkesztett
+/// felirat szövege (ott a beviteli mező áll), alatta a ráhagyásos találatok
+/// közül a később felvett, a kijelölt blokk is a saját sorszámán. A `sajat`
+/// sorszáma `None`, ha a piszkozat még nincs elmentve.
+fn talalat_keres(
+    pont: (f64, f64),
+    sajat: Option<(Doboz, Option<usize>)>,
+    tobbi: &[(i32, Doboz)],
+) -> i32 {
     if sajat.is_some_and(|(doboz, _)| doboz.tartalmazza(pont, 0.0)) {
         return SAJAT;
     }
-    if let Some((index, _)) = tobbi
+    let masik = tobbi
         .iter()
         .rev()
         .find(|(_, doboz)| doboz.tartalmazza(pont, RAHAGYAS))
-    {
-        return *index;
-    }
-    match sajat {
-        Some((doboz, kijelolt)) if doboz.tartalmazza(pont, RAHAGYAS) => {
-            if kijelolt {
-                SAV
-            } else {
-                SAJAT
-            }
-        }
-        _ => URES,
+        .map(|(index, _)| *index);
+    match sajat.filter(|(doboz, _)| doboz.tartalmazza(pont, RAHAGYAS)) {
+        Some((_, Some(sorszam))) => masik
+            .filter(|&index| usize::try_from(index).is_ok_and(|index| index > sorszam))
+            .unwrap_or(SAV),
+        Some((_, None)) => masik.unwrap_or(SAJAT),
+        None => masik.unwrap_or(URES),
     }
 }
 
@@ -136,19 +140,20 @@ fn doboz_meret(
     })
 }
 
-/// A szerkesztett felirat doboza, ha van látszó szövege.
+/// A szerkesztett felirat doboza, ha van helye; üres szövegnél keskeny, egy sor magas.
 fn sajat_doboz(globalis: &SzovegAllapot<'_>, kep: (f64, f64)) -> Option<Doboz> {
     let tartalom = globalis.get_tartalom();
-    if !globalis.get_van_hely() || tartalom.is_empty() {
+    if !globalis.get_van_hely() {
         return None;
     }
-    let meret = doboz_meret(
+    let (szel, mag) = doboz_meret(
         &tartalom,
         &globalis.get_betutipus(),
         (globalis.get_felkover(), globalis.get_dolt()),
         f64::from(globalis.get_meret()),
         kep.1,
     );
+    let meret = (if tartalom.is_empty() { URES_SZEL } else { szel }, mag);
     Some(Doboz::uj(
         (f64::from(globalis.get_x()), f64::from(globalis.get_y())),
         f64::from(globalis.get_forgatas()),
@@ -182,10 +187,18 @@ fn tobbi_doboz(globalis: &SzovegAllapot<'_>, kep: (f64, f64)) -> Vec<(i32, Doboz
         .collect()
 }
 
-/// A kirajzolt kép `(x, y)` pontjának találata a `kep` méretű képen.
-pub(super) fn talalat(app: &AppWindow, pont: (f64, f64), kep: (f64, f64)) -> i32 {
+/// A kirajzolt kép `(x, y)` pontjának találata a `kep` méretű képen; a
+/// `sorszam` a szerkesztett blokk helye a listában.
+pub(super) fn talalat(
+    app: &AppWindow,
+    pont: (f64, f64),
+    kep: (f64, f64),
+    sorszam: Option<usize>,
+) -> i32 {
     let globalis = app.global::<SzovegAllapot>();
-    let sajat = sajat_doboz(&globalis, kep).map(|doboz| (doboz, globalis.get_kijelolt()));
+    let sajat = sajat_doboz(&globalis, kep)
+        .filter(|_| !globalis.get_tartalom().is_empty())
+        .map(|doboz| (doboz, sorszam));
     talalat_keres(pont, sajat, &tobbi_doboz(&globalis, kep))
 }
 
@@ -219,6 +232,9 @@ mod tesztek {
             (0.0, 0.0),
             (2.0, 0.0),
             (50.0, 45.0),
+            // az átmenet: se a nyers, se a kerek szög
+            (20.0, 16.451_612_903_225_808),
+            (25.0, 28.548_387_096_774_192),
             (88.0, 90.0),
             (-90.0, 270.0),
             (400.0, 405.0),
@@ -252,12 +268,17 @@ mod tesztek {
         let (kx, ky) = sajat.kozep;
         let szomszed = Doboz::uj((0.6, 0.6), 0.0, (100.0, 40.0), kep);
         let tobbi = [(3, szomszed)];
-        let keres = |pont| talalat_keres(pont, Some((sajat, true)), &tobbi);
+        let keres = |pont| talalat_keres(pont, Some((sajat, Some(0))), &tobbi);
         assert_eq!(keres((kx + 60.0, ky + 60.0)), SAJAT);
         assert_eq!(keres((kx + 60.0, ky - 60.0)), URES, "a befoglaló sarka");
         assert_eq!(keres((370.0, 250.0)), 3);
         let perem = (kx - 23.0 / 2.0_f64.sqrt(), ky + 23.0 / 2.0_f64.sqrt());
         assert_eq!(keres(perem), SAV);
-        assert_eq!(talalat_keres(perem, Some((sajat, false)), &tobbi), SAJAT);
+        assert_eq!(talalat_keres(perem, Some((sajat, None)), &tobbi), SAJAT);
+        // a ráhagyásban a később felvett van felül, a korábbi nem
+        let alatta = Doboz::uj((0.1, 0.1), negyed, (200.0, 40.0), kep);
+        let fedett = |sorszam| talalat_keres(perem, Some((sajat, Some(sorszam))), &[(1, alatta)]);
+        assert_eq!(fedett(0), 1);
+        assert_eq!(fedett(2), SAV);
     }
 }
