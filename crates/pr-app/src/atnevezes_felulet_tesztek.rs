@@ -62,7 +62,11 @@ fn a_702_windows_a_sajat_rovid_formajat_hasznalja_es_kihagyja_a_kornyezetet() {
         ("H'h'mm", "H'h'mm:ss"),
         ("H\"s\"mm", "H's'mm:ss"),
     ] {
-        assert_eq!(datum::windows_minta(minta, false, "/", ":").as_deref(), Some(vart), "{minta}");
+        assert_eq!(
+            datum::windows_minta(minta, false, "/", ":").as_deref(),
+            Some(vart),
+            "{minta}"
+        );
     }
     assert_eq!(
         datum::datum_utotag("2004-08-01T14:30:45", "EN_us"),

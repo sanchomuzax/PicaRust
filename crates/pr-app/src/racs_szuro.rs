@@ -20,6 +20,8 @@ pub(super) struct Szures {
     lathato: Vec<usize>,
     /// Mappánként a látszó képek helye a `lathato` listában.
     mappankent: Vec<Tartomany>,
+    /// A nézett kép utoljára látszó sorszáma a látszó listában.
+    nezo_sorszam: Option<usize>,
 }
 
 impl Allapot {
@@ -145,15 +147,46 @@ impl Allapot {
         }
     }
 
-    /// A kép helye a látható listában, kiszűrt képnél a beszúrási helye:
-    /// ott az a kép áll, amely a kiszűrt kép sorszámát örökli.
-    pub(crate) fn beszurasi_hely(&self, id: usize) -> usize {
-        if self.racs_szurt() {
-            match self.szures.lathato.binary_search(&id) {
-                Ok(hely) | Err(hely) => hely,
-            }
-        } else {
-            id
+    /// Megjegyzi a látszó nézett kép sorszámát; kiszűrt képnél az addigi marad.
+    pub(crate) fn nezo_helyet_jegyez(&mut self) {
+        if let Some(hely) = self.nezett.and_then(|id| self.foto_helye(id)) {
+            self.szures.nezo_sorszam = Some(hely);
+        }
+    }
+
+    /// A néző helye a látszó listában: a nézett képé, kiszűrt képnél a legutóbbi sorszáma.
+    pub(crate) fn nezo_helye(&self) -> Option<usize> {
+        let id = self.nezett?;
+        self.foto_helye(id).or(self.szures.nezo_sorszam)
+    }
+
+    /// Az a kép, amelyre a filmszalag, a nyilak és a diavetítés támaszkodik: a nézett kép,
+    /// kiszűrtnél a sorszámára lépő. A futó PicasaPy-ban mérve a nagy kép közben a régi marad,
+    /// ezért a helyettes kép sosem nyílik meg magától (#718).
+    pub(crate) fn nezo_horgony(&self) -> Option<usize> {
+        self.foto_a_helyen(self.nezo_helye()?)
+    }
+
+    /// A horgonykép útja a képlista cseréje előtt, hogy utána is követhető legyen.
+    pub(super) fn horgony_utja(&mut self) -> Option<PathBuf> {
+        self.nezo_helyet_jegyez();
+        let foto = self.fotok.get(self.nezo_horgony()?)?;
+        Some(foto.ut.clone())
+    }
+
+    /// A képlista cseréje után a horgony ugyanazon a képen marad. Ha a nézett kép eltűnt, a
+    /// helyére szűrt nézetben is csak látszó kép léphet: rejtett kép törléstől sem nyílhat meg.
+    /// Ha nincs ilyen, a sorszám a lista vége után áll, és a néző az utolsó képet tartja (#718).
+    pub(super) fn nezot_igazit(&mut self, eltunt: bool, uj_horgony: Option<usize>) {
+        if !self.racs_szurt() {
+            return;
+        }
+        if let Some(hely) = uj_horgony.and_then(|id| self.foto_helye(id)) {
+            self.szures.nezo_sorszam = Some(hely);
+        }
+        let kiszurt = self.nezett.is_some_and(|id| self.foto_helye(id).is_none());
+        if eltunt && kiszurt {
+            self.nezett = Some(self.nezo_horgony().unwrap_or(self.fotok.len()));
         }
     }
 
@@ -336,6 +369,55 @@ mod tesztek {
             &Valtozasok::default(),
         );
         assert_eq!(sorok(&mut allapot), ["a (3)", "1 2 3", "c (1)", "4"]);
+    }
+
+    /// A nézett kép törlése után a következő látszó kép jön, a rejtett sosem (#718).
+    #[test]
+    fn a_nezett_kep_torlese_utan_nem_rejtett_kep_kovetkezik() {
+        let mut allapot = allapot();
+        allapot.rejtettek_beallit([PathBuf::from("a/2"), PathBuf::from("c/6")].into());
+        allapot.nezett = Some(0);
+        let mappak = [mappa("a", &["2", "3"]), mappa("b", &["4"])];
+        let utolso = mappa("c", &["5", "6"]);
+        let ujak = [&mappak[..], &[utolso][..]].concat();
+        allapot.alkalmaz_valtozasok(&ujak, &Valtozasok::default());
+        let nezett = |allapot: &Allapot| {
+            let foto = allapot.nezett.and_then(|id| allapot.fotok.get(id));
+            foto.map(|foto| foto.ut.clone())
+        };
+        assert_eq!(nezett(&allapot), Some(PathBuf::from("a/3")));
+
+        // az utolsó látszó kép után csak rejtett áll: nincs mire lépni
+        allapot.nezett = Some(3);
+        assert_eq!(nezett(&allapot), Some(PathBuf::from("c/5")));
+        let ujak = [&mappak[..], &[mappa("c", &["6"])][..]].concat();
+        allapot.alkalmaz_valtozasok(&ujak, &Valtozasok::default());
+        assert_eq!(nezett(&allapot), None);
+        assert_eq!(allapot.nezo_horgony(), None);
+    }
+
+    /// Az elrejtett nézett kép horgonya a könyvtár változása után is ugyanaz a kép (#718).
+    #[test]
+    fn az_elrejtett_nezett_kep_horgonya_koveti_a_konyvtar_valtozasat() {
+        let mut allapot = allapot();
+        allapot.nezett = Some(1);
+        allapot.nezo_helyet_jegyez();
+        allapot.rejtettek_beallit([PathBuf::from("a/2")].into());
+        assert_eq!(allapot.nezo_horgony(), Some(2));
+        allapot.alkalmaz_valtozasok(
+            &[
+                mappa("a", &["0", "1", "2", "3"]),
+                mappa("b", &["4"]),
+                mappa("c", &["5", "6"]),
+            ],
+            &Valtozasok::default(),
+        );
+        assert_eq!(allapot.nezett, Some(2), "a nézett kép nem változik");
+        assert_eq!(
+            allapot.nezo_horgony(),
+            Some(3),
+            "a horgony másik képre ugrott"
+        );
     }
 
     #[test]

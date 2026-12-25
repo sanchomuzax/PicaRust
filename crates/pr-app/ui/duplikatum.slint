@@ -26,6 +26,7 @@ export global DuplikatumAllapot {
     // a PicasaPy feltétele: nem fut keresés, és nincs csoport (`DedupDialog.qml`)
     out property <bool> nincs-talalat: !self.keres-folyamatban && self.csoportok.length == 0;
     in property <[DuplikatumCsoport]> csoportok;
+    in-out property <bool> vegleges-torles-kerdes: false;
 
     callback nyitas-kerve();
     callback hatokor-valtozott(int);
@@ -34,6 +35,7 @@ export global DuplikatumAllapot {
     callback megtartando-kivalasztva(int, int);
     callback duplikatumok-mappaba-kerve(int);
     callback lomtari-torles-kerve(int);
+    callback vegleges-torles-valasz(int);
     callback bezaras-kerve();
 }
 

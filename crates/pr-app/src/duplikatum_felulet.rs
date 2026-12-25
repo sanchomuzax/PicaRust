@@ -4,6 +4,7 @@
 //! A felület szála itt sem nyúl a lemezhez: a fájlméret-, SHA-256-, dHash-számítás, a kép-
 //! dekódolás, az áthelyezés és a kukába törlés is külön háttérszálon fut.
 
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -28,6 +29,8 @@ mod hatter;
 mod nev;
 #[path = "duplikatum_sorok.rs"]
 mod sorok;
+#[path = "duplikatum_torles.rs"]
+mod torles;
 #[cfg(test)]
 use hatter::keres_hatterszalon;
 use hatter::{
@@ -37,6 +40,7 @@ use hatter::{
 pub(crate) use hatter::{mappak_csereje, FrissMappa};
 use nev::RovidNevek;
 use sorok::kijeloles_felirata;
+use torles::TorlesKerdes;
 
 /// A PicasaPy figyelmeztetése kettőnél kevesebb kijelölt képnél (`DedupDialog.qml`).
 const KEVES_KIJELOLT: &str = "Jelölj ki legalább két képet a rácsban, vagy válassz másik hatókört.";
@@ -117,6 +121,8 @@ pub(crate) struct DuplikatumKezelo {
     rovid_nevek: RovidNevek,
     /// A feloldás által érintett mappák, amíg a főablak át nem veszi őket.
     frissek: Vec<FrissMappa>,
+    /// A Lomtár nélküli meghajtón várakozó végleges törlés válasza.
+    torles_kerdes: Rc<RefCell<TorlesKerdes>>,
     #[cfg(test)]
     teszt_kuka: Option<PathBuf>,
 }
@@ -125,7 +131,8 @@ impl DuplikatumKezelo {
     /// A párbeszéd állapota; a visszahívásait is ez köti be.
     pub(crate) fn uj(app: &AppWindow) -> Self {
         let (esemeny_ki, esemeny_be) = mpsc::channel();
-        bekot(app, &esemeny_ki);
+        let torles_kerdes = Rc::new(RefCell::new(TorlesKerdes::default()));
+        bekot(app, &esemeny_ki, &torles_kerdes);
         let (hatter_ki, hatter_be) = mpsc::channel();
         let slint_csoportok = Rc::new(VecModel::default());
         app.global::<DuplikatumAllapot>()
@@ -149,6 +156,7 @@ impl DuplikatumKezelo {
             kereses_alatt_feloldott: HashSet::new(),
             rovid_nevek: RovidNevek::default(),
             frissek: Vec::new(),
+            torles_kerdes,
             #[cfg(test)]
             teszt_kuka: None,
         }
@@ -167,7 +175,11 @@ impl DuplikatumKezelo {
 }
 
 /// A Slint `DuplikatumAllapot` visszahívásainak bekötése a párbeszéd eseménysorába.
-fn bekot(app: &AppWindow, esemeny_ki: &Sender<DuplikatumEsemeny>) {
+fn bekot(
+    app: &AppWindow,
+    esemeny_ki: &Sender<DuplikatumEsemeny>,
+    torles_kerdes: &Rc<RefCell<TorlesKerdes>>,
+) {
     let g = app.global::<DuplikatumAllapot>();
     let ki = esemeny_ki.clone();
     g.on_nyitas_kerve(move || {
@@ -197,6 +209,7 @@ fn bekot(app: &AppWindow, esemeny_ki: &Sender<DuplikatumEsemeny>) {
     g.on_lomtari_torles_kerve(move |csoport| {
         let _ = ki.send(DuplikatumEsemeny::Kukaba(csoport));
     });
+    torles::bekot(app, torles_kerdes);
     let ki = esemeny_ki.clone();
     g.on_bezaras_kerve(move || {
         let _ = ki.send(DuplikatumEsemeny::Bezaras);
@@ -281,6 +294,9 @@ impl DuplikatumKezelo {
                     self.belyegek_beirasa(app, &ujak);
                     self.belyegek.extend(ujak);
                 }
+                HatterUzenet::VeglegesTorlesKerdes { valasz } => {
+                    self.torles_kerdes.borrow_mut().erkezett(valasz);
+                }
                 HatterUzenet::MuveletKesz {
                     feloldott,
                     hibak,
@@ -288,6 +304,7 @@ impl DuplikatumKezelo {
                 } => {
                     // a lemez már megváltozott: ez az ablak állapotától függetlenül érvényes
                     self.muvelet_folyamatban = false;
+                    self.torles_kerdes.borrow_mut().muvelet_kesz();
                     self.futo_muvelet = None;
                     self.frissek
                         .retain(|(ut, _)| !frissek.iter().any(|(uj, _)| uj == ut));
@@ -332,6 +349,7 @@ impl DuplikatumKezelo {
                 }
             }
         }
+        torles::kerdes_mutat(app, &self.torles_kerdes);
     }
 
     fn hianyzo_belyegek_inditasa(&mut self) {
@@ -557,6 +575,7 @@ impl DuplikatumKezelo {
 
     /// Párbeszéd bezárása és az eredmény-erőforrások elengedése.
     pub(crate) fn bezaras(&mut self, app: &AppWindow) {
+        torles::megszakit(app, &self.torles_kerdes, self.muvelet_folyamatban);
         self.leallit();
         self.generacio = self.generacio.wrapping_add(1);
         // a bezárt párbeszéd sorban álló kérése később sem hajtódik végre
@@ -753,3 +772,6 @@ mod javito_tesztek;
 #[cfg(test)]
 #[path = "duplikatum_690_tesztek.rs"]
 mod tesztek_690;
+#[cfg(test)]
+#[path = "duplikatum_torles_tesztek.rs"]
+mod torles_tesztek;
