@@ -202,9 +202,9 @@ fn tdd751_elforgatott_feliratban_a_fel_es_le_nyil() -> Result<(), String> {
         let (bal, felso, szel, mag) = kep_terulet(&mut p)?;
         let (_, doboz_mag) = doboz(&p, &felirat, mag);
         let (elotag, _) = doboz(&p, &blokk("AB", 0.0, 0.0, 36.0), mag);
-        // 90 fokos elforgatásnál az 1. sor jobb oldalon van (kozep_x + doboz_mag / 4),
-        // a karakterek fentről lefelé követik egymást.
-        let kozep_x = bal + felirat.x as f32 * szel + doboz_mag / 2.0;
+        // 90 fokos elforgatásnál a doboz a mentett ponttól balra fekszik (#843), az 1. sor a jobb
+        // oldalán van (kozep_x + doboz_mag / 4), a karakterek fentről lefelé követik egymást.
+        let kozep_x = bal + felirat.x as f32 * szel - doboz_mag / 2.0;
         let felso_y = felso + felirat.y as f32 * mag;
         p.kattint(kozep_x + doboz_mag / 4.0, felso_y + elotag);
         utem(&mut p);

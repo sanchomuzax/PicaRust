@@ -430,19 +430,15 @@ fn tdd751_a_mentett_felirat_betukoze_a_szerkesztoevel_egyezik() -> Result<(), St
         let mut blokk = SzovegBlokk::uj("AV".to_owned(), 0.1, 0.2);
         blokk.meret = 0.5;
         blokk.korvonal_vastagsag = 0.0;
-        let kep = felirat_rajzolas_betukkel(
-            &image::RgbImage::new(400, 200),
-            &[blokk],
-            1.0,
-            &|_| {
+        let kep =
+            felirat_rajzolas_betukkel(&image::RgbImage::new(400, 200), &[blokk], 1.0, &|_| {
                 Some(ValasztottBetu {
                     bajtok: BetuBajtok::Tarolt(Arc::clone(&bajtok)),
                     subfont: 0,
                     szintetikus_felkover: false,
                     szintetikus_dolt: false,
                 })
-            },
-        );
+            });
         kep.enumerate_pixels()
             .filter(|(_, _, p)| p.0[0] > 127)
             .map(|(x, _, _)| x)
@@ -451,6 +447,9 @@ fn tdd751_a_mentett_felirat_betukoze_a_szerkesztoevel_egyezik() -> Result<(), St
     };
     let elteres = f64::from(jobb_szel(0)?) - f64::from(jobb_szel(-200)?);
     let vart = 200.0 * 100.0 / f64::from(egyseg);
-    assert!((elteres - vart).abs() <= 1.0, "{elteres} a várt {vart} helyett");
+    assert!(
+        (elteres - vart).abs() <= 1.0,
+        "{elteres} a várt {vart} helyett"
+    );
     Ok(())
 }
