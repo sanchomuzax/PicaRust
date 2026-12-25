@@ -755,7 +755,7 @@ fn visszahivasok(
         &prioritas,
         (szerkeszto, szerkeszto_munkas.clone(), iro.clone()),
     );
-    crate::mentes_eredeti_felulet::bekot(app, allapot, (iro, szerkeszto_munkas))
+    crate::mentes_eredeti_felulet::bekot(app, allapot, (iro, szerkeszto_munkas, felulet_ki.clone()))
 }
 
 #[cfg(test)]

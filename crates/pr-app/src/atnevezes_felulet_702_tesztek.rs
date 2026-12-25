@@ -221,12 +221,20 @@ fn nezobeli_atnevezes_utan(
     for karakter in ["z", "z"] {
         billentyu(p, karakter.into());
     }
+    // a háttér eredményei addig várnak, így a rács a gép sebességétől függetlenül régi marad
+    let (_ki, ures) = std::sync::mpsc::channel();
+    let hatter = std::mem::replace(&mut p.kezelo.be, ures);
     p.kattint(524.0, 397.0, &[]);
-    var(p, "az átnevezés vége", |p| {
+    let atnevezve = var(p, "az átnevezés vége", |p| {
         !p.kezelo.athelyezes.kijeloles_celok.is_empty()
-    })?;
-    assert!(sorszam(p, regi).is_some(), "a rács már frissült");
-    billentyu(p, gomb.into());
+    });
+    if atnevezve.is_ok() {
+        assert!(sorszam(p, regi).is_some(), "a rács már frissült");
+        billentyu(p, gomb.into());
+        utemek(p, 1);
+    }
+    p.kezelo.be = hatter;
+    atnevezve?;
     var(p, "az új név a rácsban", |p| sorszam(p, uj).is_some())?;
     utemek(p, 5);
     assert_eq!(

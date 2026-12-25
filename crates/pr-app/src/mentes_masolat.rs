@@ -12,7 +12,8 @@ use std::fs;
 use std::io::{self, Cursor, Write};
 use std::path::{Path, PathBuf};
 
-use crate::exportalas::{bekapcsolt_feliratok, renderel_szerkesztessel};
+use crate::exportalas::bekapcsolt_feliratok;
+use crate::exportalas::felirat::renderel_szerkesztessel_kihagyva;
 use image::{DynamicImage, ImageFormat, RgbImage};
 use pr_ini::mezok::photo_fields;
 use pr_ini::IniDocument;
@@ -116,7 +117,7 @@ fn renderelt_szerkesztessel(
     sz: &MentendoSzerkesztes,
 ) -> Result<RgbImage, MentesHiba> {
     let mut szemcsek = 0;
-    renderel_szerkesztessel(
+    renderel_szerkesztessel_kihagyva(
         forras,
         &sz.lanc,
         sz.crop.as_deref(),

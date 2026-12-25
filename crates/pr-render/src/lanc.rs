@@ -13,60 +13,71 @@ pub struct Ertelmezett {
     pub elvagva: Option<String>,
 }
 
+fn tag_ertelmez(tag: &str) -> Result<Lepes, &'static str> {
+    let Some((lanc_nev, nyers_mezok)) = tag.split_once('=') else {
+        return Err("hiányzik az egyenlőségjel");
+    };
+    if lanc_nev.is_empty() {
+        return Err("üres az effekt neve");
+    }
+    let Some((nev, vart_parameterek)) = crate::effekt_nev_es_parameterek(lanc_nev) else {
+        return Err("ismeretlen vagy nem kanonikus effekt név");
+    };
+
+    let mezok: Vec<&str> = if nyers_mezok.is_empty() {
+        Vec::new()
+    } else {
+        nyers_mezok.split(',').collect()
+    };
+    let parameter_mezok = if mezok.len() > 1 { &mezok[1..] } else { &[] };
+    let parameterek: Vec<String> = parameter_mezok
+        .iter()
+        .map(|ertek| (*ertek).to_owned())
+        .collect();
+    let erdemi_parameterek = parameterek
+        .iter()
+        .rposition(|ertek| !ertek.is_empty())
+        .map_or(0, |utolso| utolso + 1);
+    // A PicasaPy parse_filters_prefix függvénye a timeline-jelzők
+    // paraméterszámát a táblabeli 0 érték ellenére sem ellenőrzi.
+    if !matches!(lanc_nev, "moviestart" | "movieend") {
+        if let Some(vart_parameterek) = vart_parameterek {
+            if erdemi_parameterek > 0 && erdemi_parameterek != vart_parameterek {
+                return Err("hibás az effektparaméterek száma");
+            }
+        }
+    }
+
+    Ok(Lepes {
+        nev: nev.to_owned(),
+        parameterek,
+    })
+}
+
 pub fn ertelmez(lanc: &str) -> Ertelmezett {
     let mut lepesek = Vec::new();
     for (index, tag) in lanc.split(';').enumerate() {
         if tag.is_empty() {
             continue;
         }
-        let Some((lanc_nev, nyers_mezok)) = tag.split_once('=') else {
-            return elvagja(lepesek, index, tag, "hiányzik az egyenlőségjel");
-        };
-        if lanc_nev.is_empty() {
-            return elvagja(lepesek, index, tag, "üres az effekt neve");
+        match tag_ertelmez(tag) {
+            Ok(lepes) => lepesek.push(lepes),
+            Err(ok) => return elvagja(lepesek, index, tag, ok),
         }
-        let Some((nev, vart_parameterek)) = crate::effekt_nev_es_parameterek(lanc_nev) else {
-            return elvagja(
-                lepesek,
-                index,
-                tag,
-                "ismeretlen vagy nem kanonikus effekt név",
-            );
-        };
-
-        let mezok: Vec<&str> = if nyers_mezok.is_empty() {
-            Vec::new()
-        } else {
-            nyers_mezok.split(',').collect()
-        };
-        let parameter_mezok = if mezok.len() > 1 { &mezok[1..] } else { &[] };
-        let parameterek: Vec<String> = parameter_mezok
-            .iter()
-            .map(|ertek| (*ertek).to_owned())
-            .collect();
-        let erdemi_parameterek = parameterek
-            .iter()
-            .rposition(|ertek| !ertek.is_empty())
-            .map_or(0, |utolso| utolso + 1);
-        // A PicasaPy parse_filters_prefix függvénye a timeline-jelzők
-        // paraméterszámát a táblabeli 0 érték ellenére sem ellenőrzi.
-        if !matches!(lanc_nev, "moviestart" | "movieend") {
-            if let Some(vart_parameterek) = vart_parameterek {
-                if erdemi_parameterek > 0 && erdemi_parameterek != vart_parameterek {
-                    return elvagja(lepesek, index, tag, "hibás az effektparaméterek száma");
-                }
-            }
-        }
-
-        lepesek.push(Lepes {
-            nev: nev.to_owned(),
-            parameterek,
-        });
     }
     Ertelmezett {
         lepesek,
         elvagva: None,
     }
+}
+
+/// A lánc értelmezhető lépései az ismeretlen vagy hibás elemek átugrásával (PicasaPy
+/// `parse_filters` a Mentéshez, #872).
+pub fn ertelmez_kihagyva(lanc: &str) -> Vec<Lepes> {
+    lanc.split(';')
+        .filter(|tag| !tag.is_empty())
+        .filter_map(|tag| tag_ertelmez(tag).ok())
+        .collect()
 }
 
 fn elvagja(lepesek: Vec<Lepes>, index: usize, tag: &str, ok: &str) -> Ertelmezett {

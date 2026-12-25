@@ -704,3 +704,44 @@ fn a_masolat_mentese_nagy_tukrozott_es_tobb_feliratos_kepen_is_jo_814_maradek() 
     drop(fs::remove_dir_all(&mappa));
     Ok(())
 }
+
+#[test]
+fn a_bmp_gif_tiff_es_webp_masolat_mentese_sajat_formatumban_es_ismeretlen_utani_effekttel(
+) -> Eredmeny {
+    let minta = RgbImage::from_fn(32, 16, |x, y| {
+        image::Rgb([20, (y * 15) as u8, (220 - x * 6) as u8])
+    });
+    for (kit, formatum) in [
+        ("bmp", ImageFormat::Bmp),
+        ("gif", ImageFormat::Gif),
+        ("tif", ImageFormat::Tiff),
+        ("tiff", ImageFormat::Tiff),
+        ("webp", ImageFormat::WebP),
+    ] {
+        let mappa = probamappa(&format!("masolat-{kit}"))?;
+        let forras = mappa.join(format!("kep.{kit}"));
+        jo(minta.save_with_format(&forras, formatum))?;
+        jo(fs::write(
+            mappa.join(".picasa.ini"),
+            format!("[kep.{kit}]\nfilters=valami=1;sepia=1;\nrotate=rotate(1)\n"),
+        ))?;
+
+        let cel = jo(masolat_mentese(&forras, None))?;
+        assert_eq!(cel, mappa.join(format!("kep-001.{kit}")));
+        let bajtok = jo(fs::read(&cel))?;
+        assert_eq!(
+            image::guess_format(&bajtok).ok(),
+            Some(formatum),
+            "{kit}: eltévedt formátum"
+        );
+        let kep = jo(image::load_from_memory(&bajtok))?.to_rgb8();
+        assert_eq!(kep.dimensions(), (16, 32), "{kit}: a forgatás nem égett be");
+        let p = kep.get_pixel(8, 16).0;
+        assert!(
+            p[0] > p[2],
+            "{kit}: a valami=1 utáni szépia nem futott le: {p:?}"
+        );
+        drop(fs::remove_dir_all(&mappa));
+    }
+    Ok(())
+}
