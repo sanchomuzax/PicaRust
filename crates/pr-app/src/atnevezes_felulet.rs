@@ -9,12 +9,16 @@ use crate::fajlmuveletek::{FajlTeendo, FajlTerv, MuveletFajta, UtkozesHazirend, 
 use crate::felulet::Kezelo;
 use crate::mappalista_nezet::TaroltErtek;
 use crate::{AppWindow, AthelyezesAllapot, AthelyezesLap};
+use datum::datum_utotag;
 use slint::ComponentHandle;
 use std::{
     io::ErrorKind,
     path::{Path, PathBuf},
     sync::mpsc,
 };
+
+#[path = "atnevezes_datum.rs"]
+mod datum;
 
 /// A jelölők tárolt állásának kulcsai, a PicasaPy QSettings-kulcsaival egyezően.
 const KULCS_DATUM: &str = "RenameUseDate";
@@ -70,77 +74,6 @@ pub(super) fn jelolok_frissit(app: &AppWindow, jelolok: (bool, bool)) {
     if f.get_lap() == AthelyezesLap::Atnevezes {
         allapot_frissit(app, &f.get_atnevezes_nev().clone());
     }
-}
-
-/// A felvétel ideje fájlnév-utótagnak, területi formában (PicasaPy `format_taken_at`):
-/// a rövid dátumforma 4 jegyű évvel, mögötte a rövid időforma másodperccel, a tiltott
-/// fájlnév-karakterek `-`-re cserélve. Idő nélküli értéknél csak a dátum.
-fn datum_utotag(iso: &str, nyelv: &str) -> String {
-    let szoveg = iso.trim();
-    let reszek: Vec<&str> = szoveg.split(['-', 'T', ':', ' ']).collect();
-    let szam = |i: usize| reszek.get(i).and_then(|r| r.parse::<u32>().ok());
-    let (Some(ev), Some(ho), Some(nap)) = (szam(0), szam(1), szam(2)) else {
-        return biztonsagos(&szoveg.chars().take(10).collect::<String>());
-    };
-    if !(1..=12).contains(&ho) || !(1..=31).contains(&nap) {
-        return biztonsagos(&szoveg.chars().take(10).collect::<String>());
-    }
-    // a rövid dátum alakja nyelvenként, a PicasaPy méréséből
-    let kod = nyelv.split('_').next().unwrap_or_default();
-    let datum = match kod {
-        "hu" => format!("{ev:04}. {ho:02}. {nap:02}."),
-        "en" if nyelv.starts_with("en_GB") => format!("{nap:02}/{ho:02}/{ev:04}"),
-        "en" => format!("{ho}-{nap}-{ev:04}"),
-        "fr" | "it" | "nl" | "pt" => format!("{nap:02}-{ho:02}-{ev:04}"),
-        "es" => format!("{nap}-{ho}-{ev:04}"),
-        "pl" | "tr" => format!("{nap}.{ho:02}.{ev:04}"),
-        "sk" | "sl" | "sr" => format!("{nap}. {ho}. {ev:04}"),
-        "hr" => format!("{nap:02}. {ho:02}. {ev:04}."),
-        "zh" => format!("{ev:04}-{ho}-{nap}"),
-        "de" | "cs" | "da" | "nb" | "ro" | "uk" | "ru" | "et" | "lv" => {
-            format!("{nap:02}.{ho:02}.{ev:04}")
-        }
-        "fi" if finn(nyelv) => format!("{nap}.{ho}.{ev:04}"),
-        _ => format!("{ev:04}-{ho:02}-{nap:02}"),
-    };
-    match (szam(3), szam(4), szam(5)) {
-        (Some(ora), Some(perc), Some(mp)) if ora < 24 && perc < 60 && mp < 60 => {
-            let ido = if matches!(kod, "hu" | "cs" | "es" | "sk" | "sr" | "ja") {
-                // a rövid időforma ezeken a nyelveken kezdő nulla nélkül áll
-                format!("{ora}-{perc:02}-{mp:02}")
-            } else if nyelv.starts_with("en") && !nyelv.starts_with("en_GB") {
-                let (ora12, napszak) = match ora {
-                    0 => (12, "AM"),
-                    1..=11 => (ora, "AM"),
-                    12 => (12, "PM"),
-                    _ => (ora - 12, "PM"),
-                };
-                format!("{ora12}-{perc:02}-{mp:02} {napszak}")
-            } else if finn(nyelv) {
-                // a finn rövid idő alakja pontokkal: H.mm.ss
-                format!("{ora}.{perc:02}.{mp:02}")
-            } else if kod == "da" {
-                // a da nyelv rövid idő alakja pontokkal, kezdő nullával
-                format!("{ora:02}.{perc:02}.{mp:02}")
-            } else {
-                format!("{ora:02}-{perc:02}-{mp:02}")
-            };
-            biztonsagos(&format!("{datum} {ido}"))
-        }
-        _ => biztonsagos(&datum),
-    }
-}
-
-/// A filippínó `fil_PH` nem finn.
-fn finn(nyelv: &str) -> bool {
-    nyelv == "fi" || nyelv.starts_with("fi_")
-}
-
-fn biztonsagos(szoveg: &str) -> String {
-    szoveg
-        .replace(|c| "\\/:*?\"<>|".contains(c), "-")
-        .trim()
-        .to_owned()
 }
 
 /// A területi beállítás választása: az LC_ALL előzi az LC_TIME és a LANG
