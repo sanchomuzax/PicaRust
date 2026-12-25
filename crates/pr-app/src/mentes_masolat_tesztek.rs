@@ -1,6 +1,7 @@
 //! A másolat-mentés magjának próbái ideiglenes mappában, valódi fájlokkal.
 
 use super::*;
+use image::imageops;
 use std::fmt::Debug;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -206,7 +207,8 @@ fn a_sorszamozas_es_a_kiterjesztes_megmarad() -> Eredmeny {
 fn a_vagas_es_a_tukrozes_is_beeg() -> Eredmeny {
     let mappa = probamappa("vagas")?;
     let forras = forraskep(&mappa)?;
-    // tükrözés után vágva, ahogy a PicasaPy: a bal széle az eredeti jobb szél színe
+    // #886: a mentés a néző és az exportálás sorrendjét követi: előbb vágás (bal fél, R=0..120),
+    // utána vízszintes tükrözés (így a bal szél az eredeti közép R≈120, a jobb szél R≈0).
     jo(fs::write(
         mappa.join(".picasa.ini"),
         "[kep.jpg]\nfilters=crop64=1,000000008000ffff;\n\
@@ -215,12 +217,13 @@ fn a_vagas_es_a_tukrozes_is_beeg() -> Eredmeny {
     let cel = jo(masolat_mentese(&forras, None))?;
     let kep = jo(image::open(&cel))?.to_rgb8();
     assert_eq!(kep.dimensions(), (16, 16));
-    assert!(kep.get_pixel(0, 8).0[0] > 200, "a tükrözés nem égett be");
-    let jobb = kep.get_pixel(15, 8).0[0];
+    let bal = kep.get_pixel(0, 8).0[0];
     assert!(
-        (100..160).contains(&jobb),
-        "a vágás nem a PicasaPy szerinti: {jobb}"
+        (100..160).contains(&bal),
+        "a vágás majd tükrözés bal széle hibás: {bal}"
     );
+    let jobb = kep.get_pixel(15, 8).0[0];
+    assert!(jobb < 40, "a tükrözés nem égett be a jobb szélre: {jobb}");
     drop(fs::remove_dir_all(&mappa));
     Ok(())
 }
@@ -326,11 +329,17 @@ fn exif_nelkuli_forrasnal_is_van_alairas() -> Eredmeny {
 fn a_masolat_mentese_a_picasapy_sorrendjet_koveti_forgatassal_vagassal_es_effekttel() -> Eredmeny {
     use crate::kepernyokep::{kepek_osszevetese, picasapy_referencia_fajl};
 
+    // #886: a PicasaPy _render_for_save sorrendje (előbb forgatás/tükrözés, utána vágás, masolat.jpg
+    // 24x64) eltért a saját nézőjétől és az exportálástól (szerkesztett.jpg 48x32). Ezt a hibát
+    // nem vesszük át: a mentés mostantól a nézőben látott és exportált képet (szerkesztett.jpg)
+    // követi.
     let mappa = probamappa("picasapy-sorrend")?;
     let forras_ref = jo(picasapy_referencia_fajl(
         "picasapy-export-lanc/forras_negyedes.png",
     ))?;
-    let py_masolat_ref = jo(picasapy_referencia_fajl("picasapy-export-lanc/masolat.jpg"))?;
+    let py_export_ref = jo(picasapy_referencia_fajl(
+        "picasapy-export-lanc/szerkesztett.jpg",
+    ))?;
     let ini_ref = jo(picasapy_referencia_fajl("picasapy-export-lanc/ini.txt"))?;
     let forras = mappa.join("forras_negyedes.png");
     jo(fs::copy(&forras_ref, &forras))?;
@@ -340,13 +349,13 @@ fn a_masolat_mentese_a_picasapy_sorrendjet_koveti_forgatassal_vagassal_es_effekt
     jo(masolat_mentese(&forras, Some(&cel)))?;
 
     let rust_kep = jo(image::open(&cel))?.into_rgb8();
-    let py_kep = jo(image::open(&py_masolat_ref))?.into_rgb8();
-    assert_eq!(rust_kep.dimensions(), (24, 64));
-    // Mért JPEG-kódolási eltérés: legfeljebb 5 árnyalat, 4-es küszöbön ~0.13% képpont.
-    let elteres = kepek_osszevetese(&rust_kep, &py_kep, 4)?;
+    let py_kep = jo(image::open(&py_export_ref))?.into_rgb8();
+    assert_eq!(rust_kep.dimensions(), (48, 32));
+    // A referencia 85-ös, a másolat mentése 95-ös JPEG-minőségű: az árnyalatok 8-as küszöbön egyeznek.
+    let elteres = kepek_osszevetese(&rust_kep, &py_kep, 8)?;
     assert!(
-        elteres.max_csatorna_kulonbseg <= 6 && elteres.eltero_arany() <= 0.005,
-        "a másolat mentése eltér a PicasaPy _render_for_save kimenetétől: {elteres:?}"
+        elteres.max_csatorna_kulonbseg <= 16 && elteres.eltero_arany() <= 0.01,
+        "a másolat mentése eltér a PicasaPy export kimenetétől: {elteres:?}"
     );
     drop(fs::remove_dir_all(&mappa));
     Ok(())
@@ -444,7 +453,7 @@ fn maradek_760_a_mentett_jpeg_420_mintavetelu_mint_a_picasapy() -> Eredmeny {
 }
 
 /// A két kép eltérő képpontjainak befoglaló téglalapja 32-es csatornaküszöbön.
-fn elteres_doboz(a: &RgbImage, b: &RgbImage) -> Option<(u32, u32, u32, u32)> {
+pub(super) fn elteres_doboz(a: &RgbImage, b: &RgbImage) -> Option<(u32, u32, u32, u32)> {
     let mut doboz: Option<(u32, u32, u32, u32)> = None;
     for ((x, y, p), q) in a.enumerate_pixels().zip(b.pixels()) {
         if p.0.iter().zip(q.0).any(|(x, y)| x.abs_diff(y) > 32) {

@@ -51,8 +51,11 @@ fn merce_fajl(nev: &str) -> Result<PathBuf, String> {
     picasapy_referencia_fajl(&format!("picasapy-export-felirat/{nev}"))
 }
 
+/// A mércefájl Windowson CRLF sorvéggel jön a tárból: a próbák LF-fel számolnak.
 fn merce_ini() -> Result<String, String> {
-    fs::read_to_string(merce_fajl("ini.txt")?).map_err(|e| e.to_string())
+    fs::read_to_string(merce_fajl("ini.txt")?)
+        .map(|ini| ini.replace("\r\n", "\n"))
+        .map_err(|e| e.to_string())
 }
 
 /// Az ini a `text=` és `textactive=` sorok nélkül: a felirat nélküli iker mappa tartalma.
@@ -210,6 +213,73 @@ fn a_mentett_felirat_rakerul_az_exportalt_kepre_a_picasapy_rajzoloja_szerint_814
 }
 
 #[test]
+fn a_forgatott_aszimmetrikusan_vagott_export_felirata_a_szerkesztoevel_egyezik_814(
+) -> Result<(), String> {
+    let tar = Tar::uj("forgatott-aszim-vagas")?;
+    let forras = merce_fajl("forras.jpg")?;
+    let ini = picasapy_helyere(&merce_ini()?);
+    let vagott = ini
+        .split("[vagott.jpg]\n")
+        .nth(1)
+        .ok_or("hiányzik a vágott referencia szakasza")?
+        .split("\n[")
+        .next()
+        .ok_or("üres a vágott referencia szakasza")?;
+    let forgatott_ini = format!("[forgatott-vagott.jpg]\nrotate=rotate(1)\n{vagott}\n");
+    let feliratos = exportal_keszletet(
+        &tar.0.join("feliratos"),
+        &forgatott_ini,
+        &forras,
+        &[("forgatott-vagott.jpg", None)],
+    )?;
+    let csupasz_ini = felirat_nelkul(&forgatott_ini);
+    let csupasz = exportal_keszletet(
+        &tar.0.join("csupasz"),
+        &csupasz_ini,
+        &forras,
+        &[("forgatott-vagott.jpg", None)],
+    )?;
+
+    let kimenet = rgb(&feliratos[0])?;
+    let nelkule = rgb(&csupasz[0])?;
+    let merce = imageops::rotate90(&rgb(&merce_fajl("ref-vagott.png")?)?);
+    assert_eq!(kimenet.dimensions(), (384, 512));
+    assert_eq!(kimenet.dimensions(), merce.dimensions());
+    let d = egyesit(kulonbseg(&kimenet, &nelkule), kulonbseg(&merce, &nelkule))
+        .ok_or("a forgatott vágás feliratának nincs mérhető területe")?;
+    let e = elteres(&kimenet, &merce, d)?;
+    felulethuseg_sor("forgatott-aszim-vagas", d, &e)?;
+    assert!(
+        e.eltero_arany() <= 0.05,
+        "forgatás és aszimmetrikus vágás együtt eltér a szerkesztőtől: {e:?} ({d:?})"
+    );
+
+    // Ellenpróba: a szöveg 10%-kal eltolva már át kell lépje az elfogadási küszöböt.
+    let hibas_ini = forgatott_ini.replace("0.237106,0.300000", "0.337106,0.300000");
+    let hibas = exportal_keszletet(
+        &tar.0.join("hibas-hely"),
+        &hibas_ini,
+        &forras,
+        &[("forgatott-vagott.jpg", None)],
+    )?;
+    let e_hibas = elteres(&rgb(&hibas[0])?, &merce, d)?;
+    let ellenproba = format!(
+        "ELLENPROBA: export-felirat-forgatott-aszim-vagas-rossz-hely kuszob=5% eltero={}/{} ({:.2}%)\n",
+        e_hibas.eltero_pixel,
+        e_hibas.osszes_pixel,
+        e_hibas.eltero_arany() * 100.0
+    );
+    std::io::stdout()
+        .write_all(ellenproba.as_bytes())
+        .map_err(|h| h.to_string())?;
+    assert!(
+        e_hibas.eltero_arany() > 0.05,
+        "az 5%-os küszöb nem fogta meg a hibás felirathelyet: {e_hibas:?}"
+    );
+    Ok(())
+}
+
+#[test]
 fn a_feliratos_jpeg_ujrakodolva_megy_ki_a_felirat_nelkuli_bajthu_masolat_marad_814(
 ) -> Result<(), String> {
     let tar = Tar::uj("masolat")?;
@@ -272,6 +342,15 @@ fn a_nagy_kepen_a_korvonal_a_szerkesztoben_latottal_aranyos_814() -> Result<(), 
         let vekony =
             pr_render::szoveg_rajz::felirat_rajzolas(&teljes_nelkule, &blokkok(&ini, nev)?);
         let v = elteres(&kicsi(&vekony), &merce, d)?;
+        let ellenproba = format!(
+            "ELLENPROBA: export-felirat-{torzs}-leptetetlen-korvonal kuszob=5% eltero={}/{} ({:.2}%)\n",
+            v.eltero_pixel,
+            v.osszes_pixel,
+            v.eltero_arany() * 100.0
+        );
+        std::io::stdout()
+            .write_all(ellenproba.as_bytes())
+            .map_err(|h| h.to_string())?;
         assert!(
             v.eltero_arany() > 0.05,
             "{nev}: az összevetés vak a körvonal vastagságára: {v:?}"
@@ -500,9 +579,9 @@ fn vizjel_es_felirat_egyutt_kerul_az_exportalt_kepre_814_maradek() -> Result<(),
         };
 
     let (mindketto_s, mindketto_f) = export_egy("mindketto", &ini_feliratos, Some("PicaRust"))?;
-    let (csak_felirat_s, _) = export_egy("felirat", &ini_feliratos, None)?;
+    let (csak_felirat_s, csak_felirat_f) = export_egy("felirat", &ini_feliratos, None)?;
     let (csak_vizjel_s, csak_vizjel_f) = export_egy("vizjel", ini_csupasz, Some("PicaRust"))?;
-    let (ures_s, _) = export_egy("ures", ini_csupasz, None)?;
+    let (ures_s, ures_f) = export_egy("ures", ini_csupasz, None)?;
 
     let (k_m, k_f, k_v, k_u) = (
         rgb(&mindketto_s)?,
@@ -539,8 +618,13 @@ fn vizjel_es_felirat_egyutt_kerul_az_exportalt_kepre_814_maradek() -> Result<(),
     let e_v_nelkul = elteres(&k_m, &k_f, vizjel_doboz)?;
     assert!(e_v_nelkul.eltero_arany() > 0.05, "a vízjel hiányzik");
 
-    // forgatott képen a felirat elfordul, a vízjel a jobb alsó sarokban állva marad
-    let (kf_m, kf_v) = (rgb(&mindketto_f)?, rgb(&csak_vizjel_f)?);
+    // Forgatott képen a felirat a PicasaPy szerkesztői képpel egyezik; a vízjel helye változatlan.
+    let (kf_m, kf_v, kf_f, kf_u) = (
+        rgb(&mindketto_f)?,
+        rgb(&csak_vizjel_f)?,
+        rgb(&csak_felirat_f)?,
+        rgb(&ures_f)?,
+    );
     assert_eq!(kf_m.dimensions(), (480, 640));
     let forg_vizjel_doboz = (320, 580, 479, 639);
     let e_fv = elteres(&kf_m, &kf_v, forg_vizjel_doboz)?;
@@ -549,9 +633,23 @@ fn vizjel_es_felirat_egyutt_kerul_az_exportalt_kepre_814_maradek() -> Result<(),
         "forgatott kép vízjele eltér: {e_fv:?}"
     );
     let forg_felirat_doboz =
-        kulonbseg(&kf_m, &kf_v).ok_or("hiányzik a felirat forgatott vízjeles képről")?;
+        kulonbseg(&kf_f, &kf_u).ok_or("hiányzik a felirat a forgatott, vízjel nélküli képről")?;
+    let forg_ref = imageops::rotate90(&rgb(&merce_fajl("ref-sima.png")?)?);
+    let d_forg = egyesit(Some(forg_felirat_doboz), kulonbseg(&forg_ref, &kf_u))
+        .ok_or("nincs mérhető feliratterület a forgatott képen")?;
+    let e_forg = elteres(&kf_m, &forg_ref, d_forg)?;
+    felulethuseg_sor("vizjellel-forgatott", d_forg, &e_forg)?;
     assert!(
-        forg_felirat_doboz.3 < 580,
+        e_forg.eltero_arany() <= 0.05,
+        "a forgatott vízjeles export felirathelye eltér a szerkesztőtől: {e_forg:?}"
+    );
+    let e_forg_iker = elteres(&kf_m, &kf_f, d_forg)?;
+    assert!(
+        e_forg_iker.eltero_arany() <= 0.01,
+        "a vízjel megváltoztatta a forgatott feliratot: {e_forg_iker:?}"
+    );
+    assert!(
+        forg_felirat_doboz.3 < forg_vizjel_doboz.1,
         "a felirat nem különül el a vízjel felett: {forg_felirat_doboz:?}"
     );
     Ok(())

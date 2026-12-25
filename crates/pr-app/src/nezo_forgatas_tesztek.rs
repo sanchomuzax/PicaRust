@@ -307,3 +307,71 @@ fn a_diavetites_a_forgatott_allassal_indul_683() -> Result<(), String> {
     })?;
     dia_allasa(&p, 2)
 }
+
+#[test]
+fn a_forgatott_vagott_kep_mentese_a_nezoben_latott_reszletet_es_feliratot_adja_886(
+) -> Result<(), String> {
+    use pr_render::lanc::szoveg::{sorosit, SzovegBlokk};
+
+    let mut blokk = SzovegBlokk::uj("III".to_owned(), 0.15, 0.25);
+    blokk.meret = 0.22;
+    blokk.kitolto_argb = 0xffff_ffff;
+    blokk.korvonal_argb = 0xff00_0000;
+    blokk.korvonal_vastagsag = 1.0;
+    let felirat = format!("text={}\r\ntextactive=1\r\n", sorosit(&[blokk]));
+
+    let (alap, fotok) = forgatas_album(
+        "886-nezo-mentes",
+        &negyedes(640, 384),
+        &[
+            "rotate=rotate(1)\r\nfilters=crop64=1,100020007000a000;\r\ncrop=rect64(100020007000a000)\r\n",
+            "rotate=rotate(3)\r\nfilters=crop64=1,60003000e000b000;\r\ncrop=rect64(60003000e000b000)\r\n",
+            &format!(
+                "rotate=rotate(1)\r\nfilters=crop64=1,100020007000a000;\r\ncrop=rect64(100020007000a000)\r\n{felirat}"
+            ),
+            &format!(
+                "rotate=rotate(3)\r\nfilters=crop64=1,60003000e000b000;\r\ncrop=rect64(60003000e000b000)\r\n{felirat}"
+            ),
+        ],
+    )?;
+
+    let mut p = Proba::uj(&alap.0.join("album"), &fotok)?;
+    for (id, van_felirat) in [(0, false), (1, false), (2, true), (3, true)] {
+        megnyit(&mut p, id)?;
+        if van_felirat {
+            p.varj("a mentett felirat kirajzolódik a nézőben", |p| {
+                let ablak = p.rajzol();
+                let Some((x, y, szel, mag)) = festett(&ablak, TERULET) else {
+                    return false;
+                };
+                image::imageops::crop_imm(&ablak, x, y, szel, mag)
+                    .to_image()
+                    .pixels()
+                    .any(|px| px.0[0] > 235 && px.0[1] > 235 && px.0[2] > 235)
+            })?;
+        }
+        let ablak = p.rajzol();
+        let (x, y, szel, mag) =
+            festett(&ablak, TERULET).ok_or_else(|| format!("{id}: nincs kép a nézőben"))?;
+        let nezo_kep = image::imageops::crop_imm(&ablak, x, y, szel, mag).to_image();
+
+        let masolat_ut = crate::mentes_masolat::masolat_mentese(&fotok[id].ut, None)
+            .map_err(|h| format!("{id}: mentés hiba: {h:?}"))?;
+        let mentett_nyers = image::open(&masolat_ut)
+            .map_err(|h| h.to_string())?
+            .into_rgb8();
+        let mentett_illesztve =
+            crate::nezo_kijelzo::elkeszit(&mentett_nyers, (TERULET.2, TERULET.3));
+        assert_eq!(
+            mentett_illesztve.dimensions(),
+            nezo_kep.dimensions(),
+            "{id}: a mentett másolat mérete eltér a nézőtől"
+        );
+        let elteres = kepek_osszevetese(&mentett_illesztve, &nezo_kep, 64)?;
+        assert!(
+            elteres.eltero_arany() <= 0.05,
+            "{id}: a mentett másolat eltér a nézőben látott képtől: {elteres:?}"
+        );
+    }
+    Ok(())
+}
