@@ -142,6 +142,8 @@ pub(super) fn feldolgoz_eredmenyt(
                     None => szerkeszto_mentes::elonezet_uzenet(app, figyelmeztetes),
                 }
                 if let Some(eredeti) = eredeti {
+                    let dekodolt = eredeti.kep.dimensions();
+                    crate::nezo_felirat::forras_beallit(app, dekodolt, eredeti.forras_meret);
                     szerkeszto.borrow_mut().kep_betoltve_vagassal(
                         aktualis_id,
                         lanc,
@@ -165,6 +167,7 @@ pub(super) fn feldolgoz_eredmenyt(
                 }
                 if let Some(kep) = kep {
                     app.set_nezo_forgatas(forgatas.into());
+                    crate::nezo_felirat::elonezet_latszik(app, false);
                     app.set_nezo_kep(kep_slintbe(&kep));
                 }
             }
@@ -185,6 +188,7 @@ pub(super) fn feldolgoz_eredmenyt(
                 match kep {
                     Ok(kep) => {
                         szerkeszto.borrow_mut().kep_kirajzolva(verzio);
+                        crate::nezo_felirat::elonezet_latszik(app, false);
                         app.set_nezo_kep(kep_slintbe(&kep));
                         if let Some(gorbe) = hisztogram {
                             app.set_hisztogram_kep(kep_slintbe(&gorbe));

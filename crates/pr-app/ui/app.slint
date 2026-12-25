@@ -75,10 +75,10 @@ export component AppWindow inherits Window {
     out property <length> nezo-kepterulet-mag: root.height - MenuAllapot.magassag - 105px - 90px;
     // kötés, nem esemény: a rajzolás mindig az aktuális képből készült képet kapja;
     // másik kijelzőn csak a méretarány változik, a logikai méret nem
-    pure callback nezo-kijelzo-keszit(image, length, length, float, int) -> image;
-    out property <image> nezo-kijelzo: root.nezo-kijelzo-keszit(
-        root.nezo-kep, root.nezo-kepterulet-szel, root.nezo-kepterulet-mag, 1px / 1phx,
-        root.nezo-forgatas);
+    in property <int> nezo-felirat-verzio: 0; // a beégetett feliratok változása (#815)
+    pure callback nezo-kijelzo-keszit(image, length, length, float, int, int) -> image;
+    out property <image> nezo-kijelzo: root.nezo-kijelzo-keszit(root.nezo-kep, root.nezo-kepterulet-szel,
+        root.nezo-kepterulet-mag, 1px / 1phx, root.nezo-forgatas, root.nezo-felirat-verzio);
     in property <string> nezo-cim;
     in property <[NezoFilmszalagCella]> nezo-filmszalag;
     in property <SzerkesztoAllapot> szerkeszto-allapot;

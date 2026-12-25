@@ -198,12 +198,21 @@ def main() -> int:
             gyoker / "cel_szemcse",
             be_alap,
         )
+        j_szemcse_ketto = export_photos(
+            [
+                ExportItem(source=forras / "szemcse_1.png", filters="grain=1;grain2=1;"),
+                ExportItem(source=forras / "szemcse_2.png", filters="grain=1;"),
+            ],
+            gyoker / "cel_szemcse_ketto",
+            be_alap,
+        )
 
         for nev, j in [
             ("erintetlen", j_erintetlen),
             ("szerkesztett", j_szerkesztett),
             ("atmeretezett", j_atmeretezett),
             ("szemcse", j_szemcse),
+            ("szemcse_ketto", j_szemcse_ketto),
         ]:
             if j.failed:
                 raise RuntimeError(f"PicaPy export hiba ({nev}): {j.reasons}")
@@ -214,6 +223,7 @@ def main() -> int:
         (kapcsolok.kimenet / "atmeretezett.jpg").write_bytes(j_atmeretezett.exported[0].read_bytes())
         (kapcsolok.kimenet / "szemcse_1.jpg").write_bytes(j_szemcse.exported[0].read_bytes())
         (kapcsolok.kimenet / "szemcse_2.jpg").write_bytes(j_szemcse.exported[1].read_bytes())
+        (kapcsolok.kimenet / "szemcse_3.jpg").write_bytes(j_szemcse_ketto.exported[1].read_bytes())
 
         masolat_bgr = _render_for_save(
             forras / "forras_negyedes.png",

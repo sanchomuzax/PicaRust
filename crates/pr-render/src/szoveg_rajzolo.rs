@@ -293,7 +293,7 @@ fn meres<'a>(ttf: TtfForras<'a>, p: &SzovegRajzolasParam<'a>) -> Meres<'a> {
 
 /// Az aláhúzás mélysége és vastagsága a betűméret hányadaként; a betű saját
 /// adata, ennek híján becslés.
-fn alahuzas_hanyadok(bajtok: &[u8], subfont: u32) -> (f64, f64) {
+pub(crate) fn alahuzas_hanyadok(bajtok: &[u8], subfont: u32) -> (f64, f64) {
     betukeszlet::alahuzas_meretek(bajtok, subfont).unwrap_or((0.10, 1.0 / 14.0))
 }
 

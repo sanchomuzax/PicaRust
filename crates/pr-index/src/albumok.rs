@@ -526,11 +526,11 @@ mod tesztek {
             token: token.to_string(),
             mappa,
             nev: Some("Üres".to_string()),
-            datum: String::new(),
-            hely: String::new(),
-            leiras: String::new(),
-            zene_be: false,
-            zene: String::new(),
+            datum: "2024-07-05".to_string(),
+            hely: "Budapest".to_string(),
+            leiras: "Leírás".to_string(),
+            zene_be: true,
+            zene: "zene/dal.mp3".to_string(),
         }
     }
 
@@ -557,14 +557,32 @@ mod tesztek {
             .map_err(|h| h.to_string())?);
         // A mappa átnevezve és a könyvtárból kivéve: a bejárás már nem
         // hozza, az album sora mégis megmarad (#687).
-        fs::rename(&mappa, gyoker.0.join("02-Atnevezett")).map_err(|h| h.to_string())?;
-        let adatok = index.album_mappa_adatok(&[]).map_err(|h| h.to_string())?;
-        let tokenek: Vec<&str> = adatok
-            .iter()
-            .flat_map(|adat| &adat.albumok)
-            .map(|album| album.token.as_str())
-            .collect();
-        assert_eq!(tokenek, ["ures1"]);
+        let atnevezett = gyoker.0.join("02-Atnevezett");
+        fs::rename(&mappa, &atnevezett).map_err(|h| h.to_string())?;
+        let tokenek = |index: &Index, mappak: &[Mappa]| -> Result<Vec<String>, String> {
+            Ok(index
+                .album_mappa_adatok(mappak)
+                .map_err(|h| h.to_string())?
+                .iter()
+                .flat_map(|adat| &adat.albumok)
+                .map(|album| album.token.clone())
+                .collect())
+        };
+        assert_eq!(tokenek(&index, &[])?, ["ures1"]);
+        // Áthelyezés után másik gyökér alatt, majd onnan törölve is megmarad,
+        // akkor is, ha a könyvtár teljesen kiürült (#687).
+        let masik = gyoker.0.join("masik");
+        fs::create_dir_all(&masik).map_err(|h| h.to_string())?;
+        let athelyezett = masik.join("02-Atnevezett");
+        fs::rename(&atnevezett, &athelyezett).map_err(|h| h.to_string())?;
+        let masik_mappa = Mappa {
+            ut: masik,
+            nev: "masik".to_string(),
+            fotok: Vec::new(),
+        };
+        assert_eq!(tokenek(&index, &[masik_mappa])?, ["ures1"]);
+        fs::remove_dir_all(&athelyezett).map_err(|h| h.to_string())?;
+        assert_eq!(tokenek(&index, &[])?, ["ures1"]);
         // Újraindítás után, kattintás nélkül is megvan a hasábban.
         drop(index);
         let index = Index::megnyit(&gyoker.0.join("index.sqlite")).map_err(|h| h.to_string())?;
@@ -596,7 +614,7 @@ mod tesztek {
         let gyoker = TesztGyoker::uj()?;
         let (mut index, mappa) = index_mappaval(&gyoker.0)?;
         assert!(index
-            .ures_albumot_ment(&ures_album("ures1", mappa))
+            .ures_albumot_ment(&ures_album("ures1", mappa.clone()))
             .map_err(|h| h.to_string())?);
         drop(index);
         // Ismeretlen séma: az index félreteszi magát, az üres album
@@ -608,10 +626,9 @@ mod tesztek {
             .map_err(|h| h.to_string())?;
         drop(kapcsolat);
         let index = Index::megnyit(&gyoker.0.join("index.sqlite")).map_err(|h| h.to_string())?;
+        // a dátum, a hely, a leírás és a zene is megmarad (#687)
         let albumok = index.ures_albumok().map_err(|h| h.to_string())?;
-        assert_eq!(albumok.len(), 1);
-        assert_eq!(albumok[0].token, "ures1");
-        assert_eq!(albumok[0].nev.as_deref(), Some("Üres"));
+        assert_eq!(albumok, [ures_album("ures1", mappa)]);
         Ok(())
     }
 
@@ -620,7 +637,7 @@ mod tesztek {
         let gyoker = TesztGyoker::uj()?;
         let (mut index, mappa) = index_mappaval(&gyoker.0)?;
         assert!(index
-            .ures_albumot_ment(&ures_album("ures1", mappa))
+            .ures_albumot_ment(&ures_album("ures1", mappa.clone()))
             .map_err(|h| h.to_string())?);
         drop(index);
         // Sérült szerkezet: egy kötelező tábla hiányzik, az index félreteszi magát,
@@ -632,10 +649,9 @@ mod tesztek {
             .map_err(|h| h.to_string())?;
         drop(kapcsolat);
         let index = Index::megnyit(&gyoker.0.join("index.sqlite")).map_err(|h| h.to_string())?;
+        // a dátum, a hely, a leírás és a zene is megmarad (#687)
         let albumok = index.ures_albumok().map_err(|h| h.to_string())?;
-        assert_eq!(albumok.len(), 1);
-        assert_eq!(albumok[0].token, "ures1");
-        assert_eq!(albumok[0].nev.as_deref(), Some("Üres"));
+        assert_eq!(albumok, [ures_album("ures1", mappa)]);
         Ok(())
     }
 }
