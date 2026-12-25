@@ -67,12 +67,12 @@ pub(crate) struct Kezelo {
     pub(crate) rejtett_parbeszed: Option<crate::gyujtemeny_jelszo::JelszoParbeszed>,
     pub(crate) rejtett_beallitas_betoltve: bool,
     pub(crate) modell: Rc<RacsModell>,
-    oldalsav_kezelo: Rc<RefCell<OldalsavKezelo>>,
+    pub(crate) oldalsav_kezelo: Rc<RefCell<OldalsavKezelo>>,
     be: Receiver<Eredmeny>,
     eredmeny_ki: Sender<Eredmeny>,
     pub(crate) munkak: Arc<Sorban<Munka>>,
-    gyoker: PathBuf,
-    gyorstar: Option<PathBuf>,
+    pub(crate) gyoker: PathBuf,
+    pub(crate) gyorstar: Option<PathBuf>,
     /// Az induló kérdés, amíg a beolvasás el nem indult.
     elso_inditas: Option<elso_inditas_felulet::ElsoInditas>,
     /// Parancssori gyökérnél csak az olvasódik, a mentett figyelt mappák nem (PicasaPy).
@@ -86,7 +86,7 @@ pub(crate) struct Kezelo {
     pub(crate) szerkeszto: Rc<RefCell<crate::szerkeszto::Szerkeszto>>,
     pub(crate) szerkeszto_munkas: Option<crate::szerkeszto_munkas::SzerkesztoMunkas>,
     meretfigyelo: nezo_felulet::NezoMeretFigyelo,
-    felulet_ki: Sender<FeluletiEsemeny>,
+    pub(crate) felulet_ki: Sender<FeluletiEsemeny>,
     felulet_be: Receiver<FeluletiEsemeny>,
     figyelot_indito_mappak: Option<Vec<Mappa>>,
     figyelo_ismert_almappak: HashSet<PathBuf>,
@@ -675,6 +675,7 @@ pub fn futtat(beallitas: &Beallitas) -> Result<(), slint::PlatformError> {
     nezo_felulet::egyeni_aranyok_betoltese(beallitas.gyorstar.clone(), eredmeny_ki.clone());
     kezelo.inditsd_a_keresot(&app, &beallitas.gyorstar);
     crate::menusor_felulet::bekot(&app);
+    let _beallitasok = crate::beallitasok_felulet::bekot_kezelo(&app, &kezelo);
     let _picasa_atvetel = crate::picasa_atvetel_felulet::bekot(
         &app,
         beallitas.gyoker.clone(),
@@ -682,10 +683,8 @@ pub fn futtat(beallitas: &Beallitas) -> Result<(), slint::PlatformError> {
         kezelo.oldalsav_kezelo.borrow().iro.clone(),
         Rc::clone(&kezelo.rejtett_jelszo),
         {
-            let felulet_ki = kezelo.felulet_ki.clone();
-            move || {
-                let _ = felulet_ki.send(FeluletiEsemeny::RejtettJelszoImport);
-            }
+            let ki = kezelo.felulet_ki.clone();
+            move || drop(ki.send(FeluletiEsemeny::RejtettJelszoImport))
         },
         picasa_ujratoltes_kerese(kezelo.felulet_ki.clone(), beallitas.gyorstar.clone()),
     );

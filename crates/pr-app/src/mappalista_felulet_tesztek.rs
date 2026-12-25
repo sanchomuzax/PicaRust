@@ -98,7 +98,7 @@ impl Kezelo {
         self.teszt_betolt_opcioval(app, mappak, true)
     }
 
-    pub(super) fn teszt_betolt_figyelo_nelkul(
+    pub(crate) fn teszt_betolt_figyelo_nelkul(
         &mut self,
         app: &AppWindow,
         mappak: Vec<Mappa>,
