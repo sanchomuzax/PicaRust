@@ -10,6 +10,7 @@ use slint::{ComponentHandle, LogicalPosition, Rgb8Pixel};
 
 use super::{DuplikatumKezelo, HatterUzenet};
 use crate::felulet_generalt::DuplikatumAllapot;
+use crate::lemezen_megkeres_felulet::torles_windows;
 use crate::ures_allapot::tesztek::probaablak;
 use crate::{AppWindow, AthelyezesAllapot};
 
@@ -64,6 +65,12 @@ fn a_kerdes_a_masodpeldanyok_folott_latszik_es_egerrel_valaszolhato() -> Result<
         gomb.g > 120 && gomb.r < 100 && gomb.b < 60,
         "a kérdés nem a Másodpéldányok ablaka fölött látszik: {gomb:?}"
     );
+    // a Másodpéldányok Törlés gombjára szánt dupla kattintás második fele nem törölhet
+    kattint(&app, TORLES_PONT);
+    assert!(
+        be.try_recv().is_err(),
+        "a frissen nyílt kérdés azonnal törölt"
+    );
     kattint(&app, MEGSE_PONT);
     assert_eq!(be.try_recv(), Ok(false), "a Mégse kattintása nem ért célba");
 
@@ -95,5 +102,31 @@ fn a_bezart_ablak_torlese_az_ujranyitas_utan_sem_kerdez() -> Result<(), String> 
     let be = kerdez(&mut kezelo, &app)?;
     assert_eq!(be.try_recv(), Ok(false), "a régi törlés tovább kérdezett");
     assert!(!duplikatum.get_vegleges_torles_kerdes());
+    Ok(())
+}
+
+/// Hibaablak alatt a kérdés félreáll, és a bezárása után ugyanarra a képre nyílik meg újra.
+#[test]
+fn a_hibaablak_ala_kerult_kerdes_ujra_megnyilik() -> Result<(), String> {
+    let (ablak, app) = probaablak()?;
+    let mut kezelo = DuplikatumKezelo::uj(&app);
+    let duplikatum = app.global::<DuplikatumAllapot>();
+    let hiba = app.global::<crate::TarsitasAllapot>();
+    duplikatum.set_nyitva(true);
+    let be = kerdez(&mut kezelo, &app)?;
+    assert!(duplikatum.get_vegleges_torles_kerdes());
+
+    hiba.set_hiba("Másik művelet hibája".into());
+    assert!(!torles_windows::azonnali_kerdes_nyilhat(&app));
+    assert!(!duplikatum.get_vegleges_torles_kerdes());
+    kezelo.utem(&app);
+    assert!(be.try_recv().is_err(), "a félretett kérdés válaszolt");
+
+    hiba.set_hiba("".into());
+    kezelo.utem(&app);
+    assert!(duplikatum.get_vegleges_torles_kerdes(), "nem nyílt újra");
+    kirajzol(&ablak);
+    kattint(&app, MEGSE_PONT);
+    assert_eq!(be.try_recv(), Ok(false));
     Ok(())
 }

@@ -18,8 +18,10 @@ use crate::{AppWindow, AthelyezesAllapot, AthelyezesLap, TarsitasAllapot};
 #[derive(Default)]
 pub(super) struct TorlesKerdes {
     valasz: Option<Sender<bool>>,
-    /// Az előző kérdés lezárása: az ugyanabból a dupla kattintásból jövő válasz nem számít.
-    elozo_valasz: Option<Instant>,
+    /// A kérdés megnyílása: az előző ablakra szánt dupla kattintás ne törölhessen véglegesen.
+    megnyilt: Option<Instant>,
+    /// Az előző Mégse: az ugyanabból a dupla kattintásból jövő második Mégse nem számít.
+    elozo_megse: Option<Instant>,
     /// A bezárt ablakban indult törlés még fut: a további képei a helyükön maradnak.
     elutasit: bool,
 }
@@ -35,7 +37,7 @@ impl TorlesKerdes {
 
     pub(super) fn muvelet_kesz(&mut self) {
         self.elutasit = false;
-        self.elozo_valasz = None;
+        self.elozo_megse = None;
     }
 }
 
@@ -70,15 +72,17 @@ pub(super) fn bekot(app: &AppWindow, kerdes: &Rc<RefCell<TorlesKerdes>>) {
             let Some(app) = gyenge.upgrade() else { return };
             let g = app.global::<DuplikatumAllapot>();
             let mut kerdes = kerdes.borrow_mut();
-            let elozo = kerdes.elozo_valasz;
-            if !g.get_vegleges_torles_kerdes()
-                || torles_windows::vegleges_torles_dupla_valasz(kod, elozo, elozo)
-            {
+            let dupla = torles_windows::vegleges_torles_dupla_valasz(
+                kod,
+                kerdes.megnyilt,
+                kerdes.elozo_megse,
+            );
+            if !g.get_vegleges_torles_kerdes() || dupla {
                 return;
             }
             g.set_vegleges_torles_kerdes(false);
             app.global::<AthelyezesAllapot>().set_torles_azonnali(false);
-            kerdes.elozo_valasz = Some(Instant::now());
+            kerdes.elozo_megse = (kod == 0).then(Instant::now);
             if let Some(valasz) = kerdes.valasz.take() {
                 let _ = valasz.send(kod == 1);
             }
@@ -102,6 +106,7 @@ pub(super) fn kerdes_mutat(app: &AppWindow, kerdes: &Rc<RefCell<TorlesKerdes>>) 
     }
     torles_windows::azonnali_kerdes_mutat(&f);
     g.set_vegleges_torles_kerdes(true);
+    kerdes.borrow_mut().megnyilt = Some(Instant::now());
 }
 
 /// Az ablak bezárása: a várakozó kérdés válasza Mégse, a futó törlés nem kérdez többet.

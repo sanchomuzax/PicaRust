@@ -404,13 +404,16 @@ pub(crate) fn vegleges_torles_dupla_valasz(
 /// Nyílhat-e a végleges törlés külön kérdése. Amíg hibaablak, másik párbeszéd vagy az
 /// Exportálás látszik, nem; a nyitott kérdés is félreáll előlük, a sorban álló kép kérdése
 /// pedig a bezárásuk után nyílik meg újra.
-pub(super) fn azonnali_kerdes_nyilhat(app: &crate::AppWindow) -> bool {
+pub(crate) fn azonnali_kerdes_nyilhat(app: &crate::AppWindow) -> bool {
     let f = app.global::<super::AthelyezesAllapot>();
     let takarva = !app.global::<crate::TarsitasAllapot>().get_hiba().is_empty()
         || f.get_lap() != super::AthelyezesLap::Nincs
         || f.get_export_nyitva();
     if takarva {
         f.set_torles_azonnali(false);
+        // a Másodpéldányok félretett kérdése is újra nyílik, a válasza addig nem övé
+        app.global::<crate::felulet_generalt::DuplikatumAllapot>()
+            .set_vegleges_torles_kerdes(false);
     }
     !takarva && !f.get_torles_azonnali()
 }

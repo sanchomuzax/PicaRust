@@ -129,7 +129,7 @@ fn a_vegleges_torles_kerdes_a_duplikatum_ablak_folott_modalis_es_tab_enter_jo() 
     felulet_frissit(&_ablak);
 
     billentyu(&app, Key::Return);
-    assert!(!valasz_be.recv().map_err(|h| h.to_string())?);
+    assert!(!valasz_be.try_recv().map_err(|h| h.to_string())?);
     assert!(
         duplikatum.get_hatokor_lenyitva(),
         "az Enter a takart ablaké lett"
@@ -147,8 +147,6 @@ fn a_vegleges_torles_kerdes_a_duplikatum_ablak_folott_modalis_es_tab_enter_jo() 
         !torles.get_torles_azonnali(),
         "a Mégse nem zárta be a kérdést"
     );
-    // a dupla kattintás elleni őr ideje
-    std::thread::sleep(Duration::from_millis(450));
 
     let (valasz_ki, valasz_be) = mpsc::channel();
     kezelo
@@ -161,9 +159,11 @@ fn a_vegleges_torles_kerdes_a_duplikatum_ablak_folott_modalis_es_tab_enter_jo() 
         "a második külön kérdés nem nyílt meg"
     );
     felulet_frissit(&_ablak);
+    // a frissen nyílt kérdésen a Törlés a dupla kattintás elleni őr idejéig nem válaszol
+    std::thread::sleep(Duration::from_millis(450));
     billentyu(&app, Key::Tab);
     billentyu(&app, Key::Return);
-    assert!(valasz_be.recv().map_err(|h| h.to_string())?);
+    assert!(valasz_be.try_recv().map_err(|h| h.to_string())?);
     assert!(
         duplikatum.get_hatokor_lenyitva(),
         "a Tab vagy Enter a takart ablaké lett"
