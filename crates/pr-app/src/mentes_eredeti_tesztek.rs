@@ -136,7 +136,10 @@ fn forgatott_vagott_kepnel_a_latott_reszlet_kerul_az_eredetibe() -> Eredmeny {
         let kep = jo(image::open(&forras))?.to_rgb8();
         assert_eq!(kep.dimensions(), meret, "{nev}");
         let legpirosabb = kep.pixels().map(|p| p.0[0]).max();
-        assert!(legpirosabb < Some(90), "{nev}: más részlet: {legpirosabb:?}");
+        assert!(
+            legpirosabb < Some(90),
+            "{nev}: más részlet: {legpirosabb:?}"
+        );
         drop(fs::remove_dir_all(&mappa));
     }
     Ok(())

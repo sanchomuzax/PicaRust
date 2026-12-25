@@ -38,6 +38,8 @@ mod vizjel;
 
 #[cfg(test)]
 use felirat::felirat_raegetese;
+#[cfg(test)]
+pub(crate) use felirat::tukroz_es_forgat;
 pub(crate) use felirat::{bekapcsolt_feliratok, renderel_szerkesztessel};
 pub const MERET_ELOBEALLITASOK: [u32; 7] = [320, 480, 640, 800, 1024, 1200, 1600];
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]

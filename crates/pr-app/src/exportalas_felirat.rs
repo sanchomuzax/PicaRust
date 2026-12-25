@@ -63,7 +63,7 @@ pub(super) fn felirat_raegetese(
 
 /// A tükrözés (vízszintes, majd függőleges) és a negyedfordulat beégetése a Picasa és a
 /// PicasaPy exportjának mért sorrendjében.
-fn tukroz_es_forgat(mut kep: RgbImage, tukrozes: u8, forgatas: u32) -> RgbImage {
+pub(crate) fn tukroz_es_forgat(mut kep: RgbImage, tukrozes: u8, forgatas: u32) -> RgbImage {
     if tukrozes & 1 != 0 {
         imageops::flip_horizontal_in_place(&mut kep);
     }
