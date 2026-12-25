@@ -1,0 +1,449 @@
+//! A Mentés felületének próbái a teljes alkalmazásban, valódi egér- és billentyűeseménnyel (#872).
+
+use std::fs;
+use std::io::Write as _;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use image::RgbImage;
+use slint::platform::{Key, PointerEventButton, WindowEvent};
+use slint::{ComponentHandle, LogicalPosition, Model, Rgb8Pixel, SharedString};
+
+use crate::beallitas_tar::{ertek, BeallitasIro};
+use crate::felulet::racs_tesztek::Proba;
+use crate::kepernyokep::{picasapy_referencia_fajl, png_osszevetese};
+use crate::mentes_eredeti_felulet::KULCS_MENTES_NEM_KERDEZ;
+use crate::munkasok::{Foto, Mappa};
+use crate::racsmodell::Allapot;
+use crate::{HibasavAllapot, MentesAllapot, MenuAllapot};
+
+type Eredmeny = Result<(), String>;
+
+// a 392x153-as kérdés helye az 1000x680-as ablakban a PicasaPy képe szerint
+const KERDES: (u32, u32, u32, u32) = (304, 244, 392, 153);
+const MENTES_GOMB: (f32, f32) = (564.0, 378.0);
+const JELOLO: (f32, f32) = (323.0, 339.0);
+// a fejléc Mentés gombja: kijelölés nélkül, illetve egy kijelölt képpel
+const FEJLEC_GOMB: (f32, f32) = (399.0, 181.0);
+const FEJLEC_GOMB_1: (u32, u32, u32, u32) = (386, 170, 79, 22);
+
+fn jo<T>(e: Result<T, impl std::fmt::Display>) -> Result<T, String> {
+    e.map_err(|h| h.to_string())
+}
+
+struct Pad {
+    proba: Proba,
+    mappa: PathBuf,
+}
+
+impl Pad {
+    /// Teljes alkalmazás egy mappával: a `nevek` képei a PicasaPy-mérce bemenete.
+    fn uj(nev: &str, nevek: &[&str], ini: &str) -> Result<Self, String> {
+        Self::felepit(nev, nevek, ini, false)
+    }
+
+    fn felepit(nev: &str, nevek: &[&str], ini: &str, szerkesztovel: bool) -> Result<Self, String> {
+        static SORSZAM: AtomicUsize = AtomicUsize::new(0);
+        let mappa = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../.tmp")
+            .join(format!(
+                "picarust-872-felulet-{nev}-{}-{}",
+                std::process::id(),
+                SORSZAM.fetch_add(1, Ordering::Relaxed)
+            ));
+        drop(fs::remove_dir_all(&mappa));
+        jo(fs::create_dir_all(mappa.join("gyorstar")))?;
+        let bemenet = picasapy_referencia_fajl("picasapy-mentes-872/bemenet.jpg")?;
+        for kep in nevek {
+            jo(fs::copy(&bemenet, mappa.join(kep)))?;
+        }
+        jo(fs::write(mappa.join(".picasa.ini"), ini))?;
+        let iro = BeallitasIro::indit(mappa.join("gyorstar"));
+        let proba = if szerkesztovel {
+            Proba::uj_szerkesztovel(680, Some(iro))?
+        } else {
+            Proba::uj_beallitassal(680, Some(iro))?
+        };
+        let fotok: Vec<Foto> = nevek
+            .iter()
+            .map(|kep| Foto {
+                ut: mappa.join(kep),
+                meret: 1,
+                mtime_ns: 0,
+            })
+            .collect();
+        let db = fotok.len();
+        let mut uj = Allapot::uj(4, Arc::clone(&proba.kezelo.munkak));
+        uj.hozzaad(
+            Mappa {
+                ut: mappa.clone(),
+                nev: "proba".into(),
+                fotok,
+            },
+            db,
+        );
+        *proba.kezelo.allapot.borrow_mut() = uj;
+        proba.kezelo.modell.ujraepit();
+        let mut pad = Self { proba, mappa };
+        pad.utem();
+        Ok(pad)
+    }
+
+    fn utem(&mut self) {
+        self.proba.kezelo.utem(&self.proba.app);
+        self.proba.menut_rajzol();
+    }
+
+    fn var(&mut self, mire: &str, feltetel: impl Fn(&Self) -> bool) -> Eredmeny {
+        let veg = Instant::now() + Duration::from_secs(30);
+        while Instant::now() < veg {
+            self.utem();
+            if feltetel(self) {
+                return Ok(());
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        Err(format!("nem teljesült: {mire}"))
+    }
+
+    fn lap(&self) -> i32 {
+        self.proba.app.global::<MentesAllapot>().get_parbeszed()
+    }
+
+    fn mentheto(&self) -> bool {
+        self.proba.app.global::<MentesAllapot>().get_van_mentendo()
+    }
+
+    /// A folyamatjelző képszáma és százaléka.
+    fn haladas(&self) -> (i32, f32) {
+        let hibasav = self.proba.app.global::<HibasavAllapot>();
+        (hibasav.get_mentes_db(), hibasav.get_mentes_szazalek())
+    }
+
+    fn keszen(&self) -> bool {
+        self.lap() == 0 && self.haladas().0 == 0
+    }
+
+    fn egerrel(&mut self, (x, y): (f32, f32)) {
+        let position = LogicalPosition::new(x, y);
+        let ablak = self.proba.app.window();
+        ablak.dispatch_event(WindowEvent::PointerMoved { position });
+        ablak.dispatch_event(WindowEvent::PointerPressed {
+            position,
+            button: PointerEventButton::Left,
+        });
+        ablak.dispatch_event(WindowEvent::PointerReleased {
+            position,
+            button: PointerEventButton::Left,
+        });
+        self.utem();
+    }
+
+    /// Kattintás a Fájl menü címére, majd a kért sorra.
+    fn menubol(&mut self, azonosito: &str) -> Eredmeny {
+        self.utem();
+        self.proba.menupontok.borrow_mut().clear();
+        self.egerrel((14.0, 14.0));
+        let panelek = self.proba.app.global::<MenuAllapot>().get_panelek();
+        let (panel, sor, tiltott) = panelek
+            .iter()
+            .enumerate()
+            .find_map(|(panel, adat)| {
+                adat.tetelek
+                    .iter()
+                    .enumerate()
+                    .find(|(_, tetel)| tetel.azonosito == azonosito)
+                    .map(|(sor, tetel)| (panel, sor, tetel.tiltott))
+            })
+            .ok_or_else(|| format!("nincs {azonosito} a Fájl menüben"))?;
+        if tiltott {
+            return Err(format!("a(z) {azonosito} sor szürke"));
+        }
+        let hely = self
+            .proba
+            .menupontok
+            .borrow()
+            .iter()
+            .find(|(p, s, ..)| *p == panel as i32 && *s == sor as i32)
+            .map(|&(_, _, x, y, szel, mag)| (x + szel / 2.0, y + mag / 2.0))
+            .ok_or_else(|| format!("a(z) {azonosito} sor nem rajzolódott ki"))?;
+        self.egerrel(hely);
+        Ok(())
+    }
+
+    fn billentyu(&mut self, billentyu: Key) {
+        self.proba.billentyu(billentyu);
+        self.utem();
+    }
+
+    fn ctrl_s(&mut self) {
+        let ablak = self.proba.app.window();
+        let ctrl: SharedString = Key::Control.into();
+        ablak.dispatch_event(WindowEvent::KeyPressed { text: ctrl.clone() });
+        ablak.dispatch_event(WindowEvent::KeyPressed { text: "s".into() });
+        ablak.dispatch_event(WindowEvent::KeyReleased { text: "s".into() });
+        ablak.dispatch_event(WindowEvent::KeyReleased { text: ctrl });
+        self.utem();
+    }
+
+    fn bajtok(&self, nev: &str) -> Result<Vec<u8>, String> {
+        jo(fs::read(self.mappa.join(nev)))
+    }
+
+    fn ini(&self) -> Result<String, String> {
+        jo(fs::read_to_string(self.mappa.join(".picasa.ini")))
+    }
+
+    /// A megérkezett bélyegkép a sarokjellel együtt, ahogy a bélyegkép-munkás adná.
+    fn belyegkep(&mut self, id: usize, szerkesztett: bool) -> Eredmeny {
+        let foto = self
+            .proba
+            .kezelo
+            .allapot
+            .borrow()
+            .fotok
+            .get(id)
+            .cloned()
+            .ok_or("nincs ilyen kép")?;
+        let kep = pr_thumbs::belyegkep::dekodol_tajolva(&foto.ut, 256)?;
+        let kicsi = image::imageops::thumbnail(&kep, 192, 144);
+        {
+            let mut allapot = self.proba.kezelo.allapot.borrow_mut();
+            allapot.kep_erkezett(id, &foto, Some(kicsi.into()));
+            allapot.szerkesztett_erkezett(id, &foto, szerkesztett);
+        }
+        let mentes = self.proba.app.global::<MentesAllapot>();
+        mentes.set_valtozat(mentes.get_valtozat() + 1);
+        self.proba.kezelo.modell.ujraepit();
+        self.utem();
+        Ok(())
+    }
+
+    fn kepernyo(&mut self) -> RgbImage {
+        self.utem();
+        self.proba.ablak.request_redraw();
+        let mut puffer = vec![Rgb8Pixel::default(); 1000 * 680];
+        self.proba.ablak.draw_if_needed(|r| {
+            r.render(&mut puffer, 1000);
+        });
+        RgbImage::from_fn(1000, 680, |x, y| {
+            let p = puffer[(y * 1000 + x) as usize];
+            image::Rgb([p.r, p.g, p.b])
+        })
+    }
+}
+
+impl Drop for Pad {
+    fn drop(&mut self) {
+        drop(fs::remove_dir_all(&self.mappa));
+    }
+}
+
+const SZEPIA_FORGATVA: &str = "[kep.jpg]\nfilters=sepia=1;\nrotate=rotate(1)\n";
+
+#[test]
+fn a_ctrl_s_kerdez_ment_es_a_jelolo_megmarad() -> Eredmeny {
+    let ini = format!("{SZEPIA_FORGATVA}[masik.jpg]\nfilters=sepia=1;\n");
+    let mut pad = Pad::uj("ctrl-s", &["kep.jpg", "masik.jpg"], &ini)?;
+    let elotte = pad.bajtok("kep.jpg")?;
+    pad.proba.kep_kattintas(0, &[])?;
+    pad.var("mentendő a kijelölés", Pad::mentheto)?;
+
+    pad.ctrl_s();
+    pad.var("megnyílt a kérdés", |p| p.lap() == 1)?;
+    let ablak = pad.proba.app.global::<MentesAllapot>();
+    assert_eq!(ablak.get_cim().as_str(), "Mentés");
+    assert_eq!(
+        ablak.get_szoveg().as_str(),
+        "Lemezre menti a módosításokat?"
+    );
+    assert_eq!(
+        ablak.get_masodik_sor().as_str(),
+        "A program biztonsági másolatot készít erről a fájlról."
+    );
+    pad.billentyu(Key::Escape);
+    assert_eq!(pad.lap(), 0, "az Esc nem zárta be a kérdést");
+    pad.utem();
+    assert_eq!(pad.bajtok("kep.jpg")?, elotte, "a Mégse után is írt");
+    assert!(!pad.mappa.join(".picasaoriginals").exists());
+
+    pad.ctrl_s();
+    pad.var("megnyílt a kérdés", |p| p.lap() == 1)?;
+    pad.egerrel(JELOLO);
+    assert!(pad.proba.app.global::<MentesAllapot>().get_ne_kerdezzen());
+    pad.egerrel(MENTES_GOMB);
+    pad.var("elkészült a mentés", |p| {
+        p.keszen() && p.ini().is_ok_and(|ini| ini.contains("backuphash="))
+    })?;
+    assert_eq!(pad.bajtok(".picasaoriginals/kep.jpg")?, elotte);
+
+    // a lemezen lévő kép a PicasaPy mentett képéhez mérve
+    let merce = picasapy_referencia_fajl("picasapy-mentes-872/mentett.jpg")?;
+    let elteres = png_osszevetese(&pad.mappa.join("kep.jpg"), &merce, 8)?;
+    let sor = format!(
+        "MENTETTKEP eltero={}/{} max={}\n",
+        elteres.eltero_pixel, elteres.osszes_pixel, elteres.max_csatorna_kulonbseg
+    );
+    jo(std::io::stdout().write_all(sor.as_bytes()))?;
+    assert!(elteres.egyezik(0.01), "{elteres:?}");
+
+    let gyorstar = pad.mappa.join("gyorstar");
+    pad.var("megmaradt a jelölő", |_| {
+        ertek(&gyorstar, KULCS_MENTES_NEM_KERDEZ).as_deref() == Some("true")
+    })?;
+    // a következő mentés nem kérdez
+    let masik = pad.bajtok("masik.jpg")?;
+    pad.proba.kep_kattintas(1, &[])?;
+    pad.var("mentendő a másik", Pad::mentheto)?;
+    pad.ctrl_s();
+    pad.var("kérdés nélkül mentett", |p| {
+        p.keszen() && p.bajtok("masik.jpg").is_ok_and(|b| b != masik)
+    })?;
+    assert_eq!(pad.lap(), 0);
+    Ok(())
+}
+
+#[test]
+fn a_fejlec_gombja_a_mappa_minden_szerkesztett_kepet_menti() -> Eredmeny {
+    let ini = format!("{SZEPIA_FORGATVA}[harmadik.jpg]\nfilters=sepia=1;\n");
+    let nevek = ["kep.jpg", "sima.jpg", "harmadik.jpg"];
+    let mut pad = Pad::uj("fejlec", &nevek, &ini)?;
+    let elotte = pad.bajtok("sima.jpg")?;
+    // bélyegkép és sarokjel nélkül is él: a gomb az ini-t nézi, nem a kirajzolt jeleket
+    pad.fejlec_kattintas_amig_kerdez()?;
+    assert_eq!(
+        pad.proba
+            .app
+            .global::<MentesAllapot>()
+            .get_masodik_sor()
+            .as_str(),
+        "A program biztonsági másolatot készít ezekről a fájlokról."
+    );
+    pad.egerrel(MENTES_GOMB);
+    pad.var("elkészült a mentés", |p| {
+        p.keszen()
+            && p.mappa.join(".picasaoriginals/kep.jpg").exists()
+            && p.mappa.join(".picasaoriginals/harmadik.jpg").exists()
+            && p.ini().is_ok_and(|ini| !ini.contains("filters="))
+    })?;
+    assert_eq!(pad.bajtok("sima.jpg")?, elotte);
+    assert!(!pad.mappa.join(".picasaoriginals/sima.jpg").exists());
+    // mentés után nincs több mentetlen: a gomb kiszürkül
+    pad.gomb_nem_kerdez("mentés után")
+}
+
+#[test]
+fn a_menu_mentes_tetele_szerkesztes_nelkul_szurke_es_irasvedettnel_hibat_ad() -> Eredmeny {
+    let nevek = ["kep.jpg", "sima.jpg"];
+    let mut pad = Pad::uj("hiba", &nevek, SZEPIA_FORGATVA)?;
+    pad.proba.kep_kattintas(1, &[])?;
+    std::thread::sleep(Duration::from_millis(400));
+    pad.utem();
+    assert!(!pad.mentheto(), "szerkesztés nélkül is menthető");
+    pad.ctrl_s();
+    std::thread::sleep(Duration::from_millis(100));
+    pad.utem();
+    assert_eq!(pad.lap(), 0);
+
+    pad.proba.kep_kattintas(0, &[])?;
+    pad.var("mentendő a kijelölés", Pad::mentheto)?;
+    let ut = pad.mappa.join("kep.jpg");
+    let elotte = pad.bajtok("kep.jpg")?;
+    let jogok = jo(fs::metadata(&ut))?.permissions();
+    let mut vedett = jogok.clone();
+    vedett.set_readonly(true);
+    jo(fs::set_permissions(&ut, vedett))?;
+    pad.menubol("menuFileSave")?;
+    pad.var("megnyílt a kérdés", |p| p.lap() == 1)?;
+    pad.egerrel(MENTES_GOMB);
+    pad.var("megjelent a hiba", |p| p.lap() == 3)?;
+    let ablak = pad.proba.app.global::<MentesAllapot>();
+    assert_eq!(ablak.get_cim().as_str(), "Hiba");
+    let szoveg = ablak.get_szoveg();
+    assert!(szoveg.starts_with("Lemezhiba miatt nem lehetséges az összes fájl mentése."));
+    assert!(szoveg.ends_with("\n\nkep.jpg\nhiba(11)"), "{szoveg}");
+    jo(fs::set_permissions(&ut, jogok))?;
+    assert_eq!(pad.bajtok("kep.jpg")?, elotte);
+    assert!(pad.ini()?.contains("filters=sepia=1;"));
+    pad.billentyu(Key::Return);
+    assert_eq!(pad.lap(), 0);
+    Ok(())
+}
+
+#[test]
+fn az_ismeretlen_lepesrol_a_jelolo_mellett_is_figyelmeztet() -> Eredmeny {
+    let ini = "[kep.jpg]\nfilters=valami=1;sepia=1;\n";
+    let mut pad = Pad::uj("ismeretlen", &["kep.jpg"], ini)?;
+    jo(crate::beallitas_tar::kiir(
+        &pad.mappa.join("gyorstar"),
+        &[(
+            KULCS_MENTES_NEM_KERDEZ,
+            crate::mappalista_nezet::TaroltErtek::Logikai(true),
+        )],
+    ))?;
+    let elotte = pad.bajtok("kep.jpg")?;
+    pad.proba.kep_kattintas(0, &[])?;
+    pad.var("mentendő a kijelölés", Pad::mentheto)?;
+    pad.ctrl_s();
+    pad.var("megnyílt a figyelmeztetés", |p| p.lap() == 2)?;
+    let szoveg = pad.proba.app.global::<MentesAllapot>().get_szoveg();
+    assert!(szoveg.contains("megjeleníteni: sepia, valami"), "{szoveg}");
+    pad.billentyu(Key::Escape);
+    assert_eq!(pad.lap(), 0);
+    assert_eq!(pad.bajtok("kep.jpg")?, elotte);
+    Ok(())
+}
+
+/// A terület eltérő képpontjai a PicasaPy képéhez, 64-es csatornaküszöbbel.
+fn terulet_elteres(
+    kep: &RgbImage,
+    referencia: &str,
+    (x, y, sz, ma): (u32, u32, u32, u32),
+) -> Result<(usize, usize), String> {
+    let merce = jo(image::open(picasapy_referencia_fajl(referencia)?))?.into_rgb8();
+    let eltero = (y..y + ma)
+        .flat_map(|py| (x..x + sz).map(move |px| (px, py)))
+        .filter(|&(px, py)| {
+            let (a, b) = (kep.get_pixel(px, py).0, merce.get_pixel(px, py).0);
+            (0..3).any(|c| a[c].abs_diff(b[c]) > 64)
+        })
+        .count();
+    Ok((eltero, (sz * ma) as usize))
+}
+
+#[test]
+fn a_mentes_kerdese_es_a_fejlec_gombja_a_picasapy_kepe_szerint() -> Eredmeny {
+    let nevek = ["kep.jpg", "b.jpg", "c.jpg", "d.jpg", "e.jpg"];
+    let ini = "[kep.jpg]\nfilters=sepia=1;\n";
+    let mut pad = Pad::uj("kep", &nevek, ini)?;
+    for id in 0..nevek.len() {
+        pad.belyegkep(id, id == 0)?;
+    }
+    pad.proba.kep_kattintas(0, &[])?;
+    pad.var("mentendő a kijelölés", Pad::mentheto)?;
+    let ablakkep = pad.kepernyo();
+    let gomb = terulet_elteres(&ablakkep, "picasapy-mentes-872/ablak.png", FEJLEC_GOMB_1)?;
+    pad.ctrl_s();
+    pad.var("megnyílt a kérdés", |p| p.lap() == 1)?;
+    let kerdeskep = pad.kepernyo();
+    let kerdes = terulet_elteres(&kerdeskep, "picasapy-mentes-872/kerdes.png", KERDES)?;
+
+    let mut ki = std::io::stdout();
+    for (allapot, (x, y, sz, ma), (eltero, osszes)) in [
+        ("mentes-kerdes", KERDES, kerdes),
+        ("mentes-fejlecgomb", FEJLEC_GOMB_1, gomb),
+    ] {
+        let sor = format!(
+            "FELULETHUSEG: {allapot} terulet={x},{y},{sz}x{ma} kuszob=64 eltero={eltero}/{osszes}\n"
+        );
+        jo(ki.write_all(sor.as_bytes()))?;
+    }
+    assert!(kerdes.0 * 20 <= kerdes.1, "a kérdés eltér: {kerdes:?}");
+    assert!(gomb.0 * 20 <= gomb.1, "a fejléc gombja eltér: {gomb:?}");
+    Ok(())
+}
+
+#[path = "mentes_eredeti_felulet_javitas_tesztek.rs"]
+mod javitas;

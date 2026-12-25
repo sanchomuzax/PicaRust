@@ -57,7 +57,12 @@ struct MentesMunka {
     lanc: String,
     crop: Option<String>,
     szoveg: Option<SzovegMunka>,
+    /// A kérés idején a kép lemezre mentése folyt: a régi kép láncát nem írjuk ki.
+    zarolt: bool,
 }
+
+/// A szerkesztés hibája, ha a kép lemezre mentése közben jön (#872).
+const MENTES_ALATT: &str = "a kép lemezre mentése folyamatban van, a módosítás nem került mentésre";
 
 /// Próbához: az ilyen nevű fotó vágási javaslatainak számolása összeomlik.
 #[cfg(test)]
@@ -83,6 +88,8 @@ pub(crate) struct SzerkesztoMunkas {
     vorosszem_kapu: RenderTesztKapu,
     pub(crate) csempek: CsempeMunkas,
     mentes_fuggoben: Arc<MentesSzamlalo>,
+    /// A lemezre mentés alatt álló képek: a szerkesztő addig nem írja őket (#872).
+    zarolt: Arc<Mutex<std::collections::HashSet<PathBuf>>>,
     #[cfg(test)]
     mentes_kapu: MentesTesztKapu,
     #[cfg(test)]
@@ -274,9 +281,12 @@ impl SzerkesztoMunkas {
                     let _ = feloldas.recv();
                 }
                 // az összeomló mentés hibaként jelenik meg, a szál tovább él (#658)
-                let eredmeny =
+                let eredmeny = if munka.zarolt {
+                    Err(MENTES_ALATT.to_owned())
+                } else {
                     catch_unwind(AssertUnwindSafe(|| mentes_vegrehajtasa(&munka, szoveg)))
-                        .unwrap_or_else(|_| Err(szerkeszto_tar::OSSZEOMLOTT.to_owned()));
+                        .unwrap_or_else(|_| Err(szerkeszto_tar::OSSZEOMLOTT.to_owned()))
+                };
                 let ini = munka.foto.parent().map_or_else(
                     || PathBuf::from(".picasa.ini"),
                     |mappa| mappa.join(".picasa.ini"),
@@ -308,6 +318,7 @@ impl SzerkesztoMunkas {
             vorosszem_kapu,
             csempek,
             mentes_fuggoben,
+            zarolt: Arc::default(),
             #[cfg(test)]
             mentes_kapu,
             #[cfg(test)]
@@ -478,10 +489,33 @@ impl SzerkesztoMunkas {
                 lanc,
                 crop,
                 szoveg,
+                zarolt: self
+                    .zarolt
+                    .lock()
+                    .is_ok_and(|zarolt| zarolt.contains(&foto.ut)),
             })
             .is_err()
         {
             self.mentes_fuggoben.befejez();
+        }
+    }
+
+    /// A lemezre mentés idejére a képek írása tilos.
+    pub(crate) fn zarol(&self, utak: &[PathBuf]) {
+        if let Ok(mut zarolt) = self.zarolt.lock() {
+            zarolt.extend(utak.iter().cloned());
+        }
+    }
+
+    pub(crate) fn felold(&self, ut: &Path) {
+        if let Ok(mut zarolt) = self.zarolt.lock() {
+            zarolt.remove(ut);
+        }
+    }
+
+    pub(crate) fn mindet_feloldja(&self) {
+        if let Ok(mut zarolt) = self.zarolt.lock() {
+            zarolt.clear();
         }
     }
 

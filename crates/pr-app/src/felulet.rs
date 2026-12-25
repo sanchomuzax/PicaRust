@@ -736,7 +736,7 @@ fn visszahivasok(
         &Rc<RefCell<crate::szerkeszto::Szerkeszto>>,
         Option<crate::szerkeszto_munkas::SzerkesztoMunkas>,
     ),
-) -> crate::mentes_masolat::MentesOrzo {
+) -> crate::mentes_eredeti_felulet::Orzok {
     let (szerkeszto, szerkeszto_munkas) = szerkeszto;
     oldalsav_felulet::bekot_visszahivasok(
         app,
@@ -754,9 +754,9 @@ fn visszahivasok(
         ki,
         felulet_ki,
         &prioritas,
-        (szerkeszto, szerkeszto_munkas, iro),
+        (szerkeszto, szerkeszto_munkas.clone(), iro.clone()),
     );
-    crate::mentes_masolat::bekot(app, allapot)
+    crate::mentes_eredeti_felulet::bekot(app, allapot, (iro, szerkeszto_munkas))
 }
 
 #[cfg(test)]

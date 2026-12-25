@@ -1,9 +1,12 @@
 //! A mentett felirat, a tükrözés és a negyedfordulat beégetése: az exportálás és a
-//! másolat mentése közös lépései (#814).
+//! másolat mentése közös lépései (#814, #886).
+
+use std::path::Path;
 
 use image::{imageops, RgbImage};
 use pr_render::lanc::szoveg::{aktiv_ertelmezese, SzovegBlokk, SzovegErtek};
 use pr_render::szoveg_egy_reteg::felirat_egy_reteggel_betukkel;
+use pr_render::vagas::{alkalmaz_vagassal_folyamban_jelzessel, tenyleges_lepesek};
 
 /// A szerkesztő előnézetének hosszabb éle (a PicasaPy `_MAX_PREVIEW_EDGE`-e): a felirat körvonala
 /// ezen a vásznon legfeljebb 8 képpont, ezért a nagyobb képen arányosan vastagabb.
@@ -23,8 +26,29 @@ pub(crate) fn bekapcsolt_feliratok(
     }
 }
 
+/// A kép dekódolása EXIF-tájolással, majd a `filters=` lánc és a `crop=` kulcs alkalmazása,
+/// utána a mentett felirat, végül a tükrözés és a negyedfordulat beégetése az exportálás és a
+/// néző sorrendjében (#886). Visszaadja a kész képet és azt, hogy történt-e tényleges vágás.
+pub(crate) fn renderel_szerkesztessel(
+    forras: &Path,
+    lanc: &str,
+    crop: Option<&str>,
+    feliratok: &[SzovegBlokk],
+    tukrozes: u8,
+    forgatas: u32,
+    szemcsek: &mut usize,
+) -> Result<(RgbImage, bool), String> {
+    let kep = pr_thumbs::belyegkep::dekodol_tajolva(forras, u16::MAX)?;
+    // a körvonal léptéke a forrásé, nem a vágotté: a szerkesztő is a forrást kicsinyíti
+    let hosszabb_el = kep.width().max(kep.height());
+    let lepesek = tenyleges_lepesek(lanc, crop);
+    let (kep, vagott) = alkalmaz_vagassal_folyamban_jelzessel(&lepesek, &kep, 1.0, szemcsek);
+    let kep = felirat_raegetese(kep, feliratok, hosszabb_el);
+    Ok((tukroz_es_forgat(kep, tukrozes, forgatas), vagott))
+}
+
 /// A bekapcsolt feliratok ráégetése a `hosszabb_el` alapú körvonal-léptékkel (#814).
-pub(crate) fn felirat_raegetese(
+pub(super) fn felirat_raegetese(
     kep: RgbImage,
     feliratok: &[SzovegBlokk],
     hosszabb_el: u32,
