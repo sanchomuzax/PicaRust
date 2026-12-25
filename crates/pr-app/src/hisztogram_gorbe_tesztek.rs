@@ -65,6 +65,12 @@ fn a_csuszka_huzasa_utan_a_doboz_gorbeje_frissul_716() -> Result<(), String> {
             gorbe: hamis_hisztogram(),
         };
         let elotte = hisztogram_pixelei(&proba)?;
+        erkezik(&proba, gorbe(kep_id, kirajzolt + 1));
+        assert_eq!(
+            hisztogram_pixelei(&proba)?,
+            elotte,
+            "a még ki nem rajzolt kép görbéje nem kerülhet a dobozba"
+        );
         erkezik(&proba, gorbe(kep_id, betoltes));
         assert_eq!(
             hisztogram_pixelei(&proba)?,
@@ -154,4 +160,99 @@ fn a_nagy_kep_deritofeny_utani_doboza_egyezik_a_picasapyeval_716() -> Result<(),
     })
     .join()
     .map_err(|_| "a nagy képes felületi próba szála pánikolt".to_owned())?
+}
+
+/// A valós JPEG nyitási görbéje három ablakmagasságnál a PicasaPy görbéje; 680 px-nél a teljes
+/// hisztogramdoboz képe is egyezik a PicasaPy mért képével (#716).
+#[test]
+fn a_jpeg_nyitasi_gorbeje_es_doboza_a_picasapyeval_egyezik_716() -> Result<(), String> {
+    std::thread::spawn(|| -> Result<(), String> {
+        let forras = picasapy_referencia_fajl("picasapy-hisztogram-jpeg-716/minta-jpeg.jpg")?;
+        let vart_gorbe =
+            crate::hisztogram::meresi_gorbe("picasapy-hisztogram-jpeg-716/gorbe-jpeg.tsv")?;
+        let picasapy = image::open(picasapy_referencia_fajl(
+            "picasapy-hisztogram-jpeg-716/picasapy-jpeg-nyitaskor-680.png",
+        )?)
+        .map_err(|hiba| hiba.to_string())?
+        .into_rgb8();
+        let (x, y, szel, mag) = picasapy_geometria("picasapy-hisztogram-jpeg-716", 680)?;
+        let vart_gorbe_kep = RgbImage::from_raw(
+            vart_gorbe.szel,
+            vart_gorbe.mag,
+            vart_gorbe.rgb.clone(),
+        )
+        .ok_or("hibás PicasaPy nyitási görbe képpuffer")?;
+        let gorbe_elteres = |p: &Proba| -> Result<crate::kepernyokep::KepElteres, String> {
+            let kapott = hisztogram_pixelei(p)?;
+            let kapott = RgbImage::from_raw(vart_gorbe.szel, vart_gorbe.mag, kapott)
+                .ok_or("hibás PicaRust nyitási görbe képpuffer")?;
+            kepek_osszevetese(&kapott, &vart_gorbe_kep, 64)
+        };
+
+        for ablakmagassag in [675_u32, 680, 685] {
+            let alap = crate::kepernyokep::racs_tesztek::TesztMappa::uj(&format!(
+                "716-jpeg-hisztogram-{ablakmagassag}"
+            ))?;
+            let album = alap.0.join("album");
+            std::fs::create_dir_all(&album).map_err(|hiba| hiba.to_string())?;
+            let ut = album.join("minta.jpg");
+            let meret = std::fs::copy(&forras, &ut).map_err(|hiba| hiba.to_string())?;
+            let foto = crate::munkasok::Foto {
+                ut,
+                meret,
+                mtime_ns: 1,
+            };
+            let mut proba = Proba::uj(&album, &[foto])?;
+            proba
+                .ablak
+                .set_size(PhysicalSize::new(1000, ablakmagassag));
+            let _ = proba.rajzol();
+            kepernyo_megnyitasa(&mut proba)?;
+            proba.varj("a nyitási JPEG-görbe megérkezik", |p| {
+                gorbe_elteres(p).is_ok_and(|elteres| {
+                    elteres.eltero_pixel * 20 <= elteres.osszes_pixel
+                })
+            })?;
+            let gorbe = gorbe_elteres(&proba)?;
+            assert!(
+                gorbe.eltero_pixel * 20 <= gorbe.osszes_pixel,
+                "a nyitási JPEG-görbe eltérése {}/{} képpont a PicasaPy méréstől {ablakmagassag} px-nél",
+                gorbe.eltero_pixel,
+                gorbe.osszes_pixel
+            );
+
+            if ablakmagassag == 680 {
+                let kepernyo = proba.rajzol();
+                let pica_rust = doboz_a_keprol(&kepernyo)?;
+                assert!(
+                    pica_rust.0.abs_diff(x) <= GEOMETRIA_TURES
+                        && pica_rust.1.abs_diff(y) <= GEOMETRIA_TURES,
+                    "a doboz helye: PicaRust={pica_rust:?}, PicasaPy={:?}",
+                    (x, y, szel, mag)
+                );
+                let elteres = kepek_osszevetese(
+                    &imageops::crop_imm(&kepernyo, pica_rust.0, pica_rust.1, szel, mag).to_image(),
+                    &imageops::crop_imm(&picasapy, x, y, szel, mag).to_image(),
+                    64,
+                )?;
+                writeln!(
+                    std::io::stdout(),
+                    "FELULETHUSEG: hisztogram_jpeg_nyitas terulet={},{},{szel}x{mag} kuszob=64 eltero={}/{}",
+                    pica_rust.0,
+                    pica_rust.1,
+                    elteres.eltero_pixel,
+                    elteres.osszes_pixel
+                )
+                .map_err(|hiba| hiba.to_string())?;
+                assert!(
+                    elteres.eltero_arany() <= 0.05,
+                    "a JPEG hisztogramdoboz eltérése {:.2}% (küszöb 5%)",
+                    elteres.eltero_arany() * 100.0
+                );
+            }
+        }
+        Ok(())
+    })
+    .join()
+    .map_err(|_| "a JPEG hisztogram felületi próbájának szála pánikolt".to_owned())?
 }
