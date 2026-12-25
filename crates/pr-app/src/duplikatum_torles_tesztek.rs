@@ -1,0 +1,99 @@
+//! A Másodpéldányok végleges törlésének kérdése (#722): egérrel is elérhető, legfelül látszik, és
+//! a bezárt ablakból indult törlés nem kérdez többet.
+
+use std::sync::mpsc::{self, Receiver};
+use std::time::Duration;
+
+use slint::platform::software_renderer::MinimalSoftwareWindow;
+use slint::platform::{PointerEventButton, WindowEvent};
+use slint::{ComponentHandle, LogicalPosition, Rgb8Pixel};
+
+use super::{DuplikatumKezelo, HatterUzenet};
+use crate::felulet_generalt::DuplikatumAllapot;
+use crate::ures_allapot::tesztek::probaablak;
+use crate::{AppWindow, AthelyezesAllapot};
+
+/// A PicasaPy képéről mért gombok közepe az 1000x680-as ablakban.
+const TORLES_PONT: (f32, f32) = (567.0, 377.0);
+const MEGSE_PONT: (f32, f32) = (631.0, 377.0);
+
+fn kirajzol(ablak: &MinimalSoftwareWindow) -> Vec<Rgb8Pixel> {
+    slint::platform::update_timers_and_animations();
+    ablak.request_redraw();
+    let mut puffer = vec![Rgb8Pixel::default(); 1000 * 680];
+    ablak.draw_if_needed(|rajzolo| {
+        rajzolo.render(&mut puffer, 1000);
+    });
+    puffer
+}
+
+fn kattint(app: &AppWindow, (x, y): (f32, f32)) {
+    let position = LogicalPosition::new(x, y);
+    let button = PointerEventButton::Left;
+    for esemeny in [
+        WindowEvent::PointerMoved { position },
+        WindowEvent::PointerPressed { position, button },
+        WindowEvent::PointerReleased { position, button },
+    ] {
+        app.window().dispatch_event(esemeny);
+    }
+}
+
+fn kerdez(kezelo: &mut DuplikatumKezelo, app: &AppWindow) -> Result<Receiver<bool>, String> {
+    let (valasz, be) = mpsc::channel();
+    kezelo
+        .hatter_ki
+        .send(HatterUzenet::VeglegesTorlesKerdes { valasz })
+        .map_err(|h| h.to_string())?;
+    kezelo.utem(app);
+    Ok(be)
+}
+
+#[test]
+fn a_kerdes_a_masodpeldanyok_folott_latszik_es_egerrel_valaszolhato() -> Result<(), String> {
+    let (ablak, app) = probaablak()?;
+    let mut kezelo = DuplikatumKezelo::uj(&app);
+    app.global::<DuplikatumAllapot>().set_nyitva(true);
+    kirajzol(&ablak);
+
+    let be = kerdez(&mut kezelo, &app)?;
+    let kep = kirajzol(&ablak);
+    // a Törlés gomb zöld kitöltése a szöveg mellett
+    let gomb = kep[(377 * 1000) + 545];
+    assert!(
+        gomb.g > 120 && gomb.r < 100 && gomb.b < 60,
+        "a kérdés nem a Másodpéldányok ablaka fölött látszik: {gomb:?}"
+    );
+    kattint(&app, MEGSE_PONT);
+    assert_eq!(be.try_recv(), Ok(false), "a Mégse kattintása nem ért célba");
+
+    // a dupla kattintás második fele nem válaszolhat a következő képre
+    let be = kerdez(&mut kezelo, &app)?;
+    kirajzol(&ablak);
+    kattint(&app, MEGSE_PONT);
+    kattint(&app, TORLES_PONT);
+    assert!(be.try_recv().is_err(), "a dupla kattintás is válaszolt");
+    std::thread::sleep(Duration::from_millis(450));
+    kattint(&app, TORLES_PONT);
+    assert_eq!(be.try_recv(), Ok(true), "a Törlés kattintása nem ért célba");
+    assert!(!app.global::<AthelyezesAllapot>().get_torles_azonnali());
+    Ok(())
+}
+
+#[test]
+fn a_bezart_ablak_torlese_az_ujranyitas_utan_sem_kerdez() -> Result<(), String> {
+    let (_ablak, app) = probaablak()?;
+    let mut kezelo = DuplikatumKezelo::uj(&app);
+    let duplikatum = app.global::<DuplikatumAllapot>();
+    duplikatum.set_nyitva(true);
+    kezelo.muvelet_folyamatban = true;
+    let be = kerdez(&mut kezelo, &app)?;
+    kezelo.bezaras(&app);
+    assert_eq!(be.try_recv(), Ok(false), "a bezárás nem Mégse");
+
+    duplikatum.set_nyitva(true);
+    let be = kerdez(&mut kezelo, &app)?;
+    assert_eq!(be.try_recv(), Ok(false), "a régi törlés tovább kérdezett");
+    assert!(!duplikatum.get_vegleges_torles_kerdes());
+    Ok(())
+}

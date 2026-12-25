@@ -23,7 +23,6 @@ use crate::duplikatum::{
     PontosCsoport, ALAP_PHASH_KUSZOB, DUPLIKATUMOK_ALMAPPA,
 };
 use crate::felulet::konyvtar_valtozas::KizarasSzuro;
-use crate::lomtar::kep_kukaba_kerdezzel;
 use crate::munkasok::{figyelt_gyokerek, picasa_gyorskulcs, INDEX_FAJL};
 
 const HASH_FLUSHLIMIT: usize = 200;
@@ -627,24 +626,7 @@ pub(super) fn muvelet_hatterszalon(munka: MuveletMunka) {
                 continue;
             }
             let eredmeny = if kukaba {
-                let kuldo_kerdes = kuldo.clone();
-                match kep_kukaba_kerdezzel(&ut, teszt_kuka.as_deref(), |_| {
-                    let (valasz_ki, valasz_be) = std::sync::mpsc::channel();
-                    if kuldo_kerdes
-                        .send(HatterUzenet::VeglegesTorlesKerdes { valasz: valasz_ki })
-                        .is_err()
-                    {
-                        return false;
-                    }
-                    valasz_be.recv().unwrap_or(false)
-                }) {
-                    Ok(Some(kukazott)) => Some(Ok({
-                        hibak.extend(kukazott.utolagos_hiba);
-                        None
-                    })),
-                    Ok(None) => None,
-                    Err(hiba) => Some(Err(hiba)),
-                }
+                super::torles::kukaba_kerdessel(&ut, teszt_kuka.as_deref(), &kuldo, &mut hibak)
             } else {
                 Some(athelyezes_duplikatumok_mappaba(&ut).map(Some))
             };

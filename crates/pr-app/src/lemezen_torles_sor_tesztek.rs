@@ -351,13 +351,63 @@ fn a_kulon_kerdes_tabja_a_torlesre_viszi_a_fokuszt_es_enter_torol() -> Result<()
 
     billentyu(&app, Key::Tab);
     billentyu(&app, Key::Return);
-    varj_amig(|| !kep.exists());
+    varj_amig(|| kep.exists());
+    assert!(!kep.exists(), "a jóváhagyott kép megmaradt");
     assert!(
         !felulet.get_torles_azonnali(),
         "a Törlés után a kérdés nyitva maradt"
     );
     let _ = fs::remove_dir_all(&gyoker);
     Ok(())
+}
+
+/// A Tab utáni jóváhagyás csak az adott képre szól: a következő kérdésen megint a Mégse gomb van kijelölve.
+#[test]
+fn a_masodik_kep_kerdese_ujra_a_megsen_all() -> Result<(), String> {
+    let (gyoker, kepek) = ket_kep("tab-masodik")?;
+    let (_ablak, app, _orzo) =
+        parbeszed_proba_lomtarral(&gyoker, &kepek, None, None, Some(mindig_tizenot()), None)?;
+    let felulet = app.global::<AthelyezesAllapot>();
+    kulon_kerdesig(&app);
+    billentyu(&app, Key::Tab);
+    billentyu(&app, Key::Return);
+    varj_amig(|| kepek[0].exists());
+    assert!(!kepek[0].exists(), "a jóváhagyott kép megmaradt");
+    assert!(felulet.get_torles_azonnali(), "nincs második kérdés");
+    std::thread::sleep(DUPLA_KATTINTAS_UTAN);
+    billentyu(&app, Key::Return);
+    assert!(!felulet.get_torles_azonnali(), "az Enter nem zárt");
+    pihen();
+    assert!(kepek[1].exists(), "az Enter a második képet is törölte");
+    let _ = fs::remove_dir_all(&gyoker);
+    Ok(())
+}
+
+/// A két gomb között a Tab és a Shift+Tab is oda-vissza lép.
+fn visszalepve_az_enter_nem_torol(nev: &str, vissza: Key) -> Result<(), String> {
+    let (gyoker, kep) = egy_kep(nev)?;
+    let kepek = std::slice::from_ref(&kep);
+    let (_ablak, app, _orzo) =
+        parbeszed_proba_lomtarral(&gyoker, kepek, None, None, Some(mindig_tizenot()), None)?;
+    kulon_kerdesig(&app);
+    billentyu(&app, Key::Tab);
+    billentyu(&app, vissza);
+    billentyu(&app, Key::Return);
+    pihen();
+    assert!(kep.exists(), "a visszalépés után az Enter törölt");
+    assert!(!app.global::<AthelyezesAllapot>().get_torles_azonnali());
+    let _ = fs::remove_dir_all(&gyoker);
+    Ok(())
+}
+
+#[test]
+fn a_kulon_kerdesen_a_masodik_tab_visszalep_a_megsere() -> Result<(), String> {
+    visszalepve_az_enter_nem_torol("tab-tab", Key::Tab)
+}
+
+#[test]
+fn a_kulon_kerdesen_a_shift_tab_visszalep_a_megsere() -> Result<(), String> {
+    visszalepve_az_enter_nem_torol("tab-backtab", Key::Backtab)
 }
 
 #[test]
@@ -371,7 +421,8 @@ fn a_kulon_kerdes_tabja_utan_a_szokoz_torol() -> Result<(), String> {
 
     billentyu(&app, Key::Tab);
     billentyu(&app, Key::Space);
-    varj_amig(|| !kep.exists());
+    varj_amig(|| kep.exists());
+    assert!(!kep.exists(), "a jóváhagyott kép megmaradt");
     assert!(
         !felulet.get_torles_azonnali(),
         "a Törlés után a kérdés nyitva maradt"

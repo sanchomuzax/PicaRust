@@ -20,7 +20,7 @@ import {
 import { Nezetvalto } from "nezetvalto.slint";
 import { HisztogramAllapot, KameraInfoSor } from "hisztogram.slint";
 import { AppAllapotSav } from "app_allapot_sav.slint";
-import { KulonTorlesKerdes } from "torles_kulon_kerdes.slint";
+import { KulonTorlesKerdes, KulonTorlesAllapot } from "torles_kulon_kerdes.slint";
 // A PicasaPy csomagolt Open Sans betűje (SIL OFL 1.1, a licenc a fonts mappában): a Slint
 // a programba ágyazza, ezért a felület a rendszer betűitől függetlenül ugyanazzal a betűvel rajzol.
 import "fonts/OpenSans-Regular.ttf";
@@ -310,13 +310,6 @@ export component AppWindow inherits Window {
         root.mappanezet-almenu-nyitva = false;
         root.gyorsbillentyu-almenu-nyitva = false;
     }
-    function kulon-torles-valasz(kod: int) {
-        if (DuplikatumAllapot.vegleges-torles-kerdes) {
-            DuplikatumAllapot.vegleges-torles-valasz(kod);
-        } else {
-            AthelyezesAllapot.torles-valasz(kod);
-        }
-    }
     // a keresőmezőből a menük és a néző visszaveszi a billentyűket, hogy az Esc őket zárja; a
     // szövegmezők menüje nem: a mező a fókuszával és a kijelölésével együtt kell a parancsaihoz (#516)
     property <bool> fomenu-nyitva: MenuAllapot.nyitott >= 0 && !HelyiMenuAllapot.szoveg-menu;
@@ -344,15 +337,7 @@ export component AppWindow inherits Window {
     property <bool> duplikatum-nyitva: DuplikatumAllapot.nyitva;
     changed duplikatum-nyitva => { if (self.duplikatum-nyitva) { billentyuk.focus(); } }
     property <bool> torles-azonnali: AthelyezesAllapot.torles-azonnali;
-    property <bool> torles-torol-fokusz: false;
-    changed torles-azonnali => {
-        if (AthelyezesAllapot.torles-azonnali) {
-            root.torles-torol-fokusz = false;
-            billentyuk.focus();
-        } else {
-            root.torles-torol-fokusz = false;
-        }
-    }
+    changed torles-azonnali => { KulonTorlesAllapot.torol-fokusz = false; if (self.torles-azonnali) { billentyuk.focus(); } }
     property <bool> elso-inditas-nyitva: ElsoInditasAllapot.nyitva;
     changed elso-inditas-nyitva => { if (self.elso-inditas-nyitva) { billentyuk.focus(); } }
     // a Picasa-párbeszéd modális: az induláskori ajánlat a keresőmező fókusza mellett is
@@ -367,17 +352,7 @@ export component AppWindow inherits Window {
             reject
         }
         key-pressed(event) => {
-            // A végleges törlés kérdése minden takart párbeszéd előtt kapja meg a billentyűket.
-            if (AthelyezesAllapot.torles-azonnali) {
-                if (event.text == Key.Tab) {
-                    root.torles-torol-fokusz = !event.modifiers.shift;
-                } else if (event.text == Key.Escape) {
-                    root.kulon-torles-valasz(0);
-                } else if (event.text == Key.Return || event.text == Key.Space) {
-                    root.kulon-torles-valasz(root.torles-torol-fokusz ? 1 : 0);
-                }
-                return accept;
-            }
+            if (AthelyezesAllapot.torles-azonnali) { KulonTorlesAllapot.billentyu(event.text); return accept; } // minden takart ablak előtt (#722)
             if (VagasAllapot.parbeszed != 0 || SzovegAllapot.felirat-kerdes-nyitva) { return accept; }
             EffektAllapot.shift-billentyu(event.text, true);
             // a rejtett gyűjtemény kapuja modális: minden billentyű az övé
@@ -743,11 +718,6 @@ export component AppWindow inherits Window {
 
         // a Társítás és az áthelyezés modális ablakai legfelül (#332, #548)
         ModalisRetegek { x: 0px; y: 0px; width: root.width; height: root.height; }
-        // a végleges törlés külön kérdése (#722)
-        if AthelyezesAllapot.torles-azonnali: KulonTorlesKerdes {
-            x: 0px; y: 0px; width: root.width; height: root.height;
-            valasz(kod) => { root.kulon-torles-valasz(kod); }
-        }
 
         picasa-dialog := PicasaAtvetelDialog {
             visible: root.picasa-dialog-open;
@@ -825,5 +795,6 @@ export component AppWindow inherits Window {
     }
     // csak nyitva létezik: az AppWindow felépítése így nem cipeli az ablak elemeit (#630)
     if DuplikatumAllapot.nyitva: DuplikatumParbeszed { x: 0px; y: 0px; width: root.width; height: root.height; }
+    if AthelyezesAllapot.torles-azonnali: KulonTorlesKerdes { x: 0px; y: 0px; width: root.width; height: root.height; } // a többi ablak fölött (#722)
     RejtettJelszoReteg { x: 0px; y: 0px; width: root.width; height: root.height; ablak-szel: root.width; ablak-mag: root.height; }
 }

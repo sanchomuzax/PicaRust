@@ -391,7 +391,7 @@ pub(crate) fn azonnali_kerdes_mutat(f: &super::AthelyezesAllapot<'_>) {
     f.set_torles_azonnali(true);
 }
 
-pub(super) fn vegleges_torles_dupla_valasz(
+pub(crate) fn vegleges_torles_dupla_valasz(
     kod: i32,
     torles_kezdet: Option<std::time::Instant>,
     megse_kezdet: Option<std::time::Instant>,

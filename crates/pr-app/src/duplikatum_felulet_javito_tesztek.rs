@@ -147,6 +147,8 @@ fn a_vegleges_torles_kerdes_a_duplikatum_ablak_folott_modalis_es_tab_enter_jo() 
         !torles.get_torles_azonnali(),
         "a Mégse nem zárta be a kérdést"
     );
+    // a dupla kattintás elleni őr ideje
+    std::thread::sleep(Duration::from_millis(450));
 
     let (valasz_ki, valasz_be) = mpsc::channel();
     kezelo
