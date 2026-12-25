@@ -388,3 +388,35 @@ fn tdd815_lapozaskor_az_uj_kep_elonezetere_nem_kerul_felirat() -> Result<(), Str
         })
     })
 }
+
+#[test]
+fn tdd815_nyitott_vagas_mellett_lapozva_is_megjelenik_a_mentett_felirat() -> Result<(), String> {
+    futtat(|| {
+        let ini = referencia_ini("korvonal")?;
+        let mut minta = album("815-vagas-lapozas", (684, 456), &ini)?;
+        let ures = RgbImage::from_pixel(684, 456, Rgb(HATTER));
+        let masik = foto_iras(&minta.ut.join("b.png"), &ures, ImageFormat::Png)?;
+        minta.fotok.push(masik);
+        let mut p = nyit(&minta)?;
+        for (lepes, nev) in [(1, "b.png"), (-1, "a.png")] {
+            p.app.invoke_nezo_lapozas(lepes);
+            p.varj("a lapozott kép", |p| {
+                p.app.get_nezo_cim().ends_with(nev) && p.app.get_szerkeszto_allapot().szerkesztheto
+            })?;
+            if lepes == 1 {
+                esemeny(&mut p, "crop-enter", 0.0);
+                assert_eq!(p.app.get_szerkeszto_allapot().aktiv_eszkoz, "crop");
+            }
+        }
+        assert_eq!(p.app.get_szerkeszto_allapot().aktiv_eszkoz, "crop");
+        // a Vágás sötétítése alatt is a feliratos kép áll: a Mégse után tisztán látszik
+        esemeny(&mut p, "crop-cancel", 0.0);
+        p.varj("a felirat a Vágás után", |p| {
+            let ablak = p.rajzol();
+            kep_terulete(&ablak).is_ok_and(|(x, y, szel, mag)| {
+                let kep = crop_imm(&ablak, x, y, szel, mag).to_image();
+                kep.pixels().filter(|p| p.0 != HATTER).count() > 1000
+            })
+        })
+    })
+}

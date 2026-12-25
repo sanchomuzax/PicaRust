@@ -188,6 +188,7 @@ pub(super) fn feldolgoz_eredmenyt(
                 match kep {
                     Ok(kep) => {
                         szerkeszto.borrow_mut().kep_kirajzolva(verzio);
+                        crate::nezo_felirat::elonezet_latszik(app, false);
                         app.set_nezo_kep(kep_slintbe(&kep));
                         if let Some(gorbe) = hisztogram {
                             app.set_hisztogram_kep(kep_slintbe(&gorbe));
