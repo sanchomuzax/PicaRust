@@ -226,7 +226,8 @@ fn tdd862_2_ifd2_belyegkepek_torlese_es_megmarado_ifd0_vedelme() -> Result<(), S
         "a második EXIF Make mező elveszett"
     );
 
-    // Vágott képnél az átfedő vagy olvashatatlan IFD2 miatt ki kell maradnia a hibás EXIF-nek
+    // Vágott képnél az átfedő IFD2 miatt a hibás EXIF kimarad; a blokkon kívülre mutató IFD2 nem
+    // tábla, ott csak az IFD1 bélyegképe tűnik el
     let atfedo_ifd2 = [
         b"II*\0\x08\0\0\0".as_slice(),
         &tabla(&[(0x010E, 2, titok2.len() as u32, 90)], 26),
@@ -272,9 +273,11 @@ fn tdd862_2_ifd2_belyegkepek_torlese_es_megmarado_ifd0_vedelme() -> Result<(), S
         assert!(j.hibas.is_empty(), "{:?}", j.okok);
         let ki = bajtok(&cel.join(nev))?;
         assert!(
-            !tartalmazza(&ki, titok2),
-            "{nev}: az IFD2 titka bent maradt"
+            !tartalmazza(&ki, b"ELS1"),
+            "{nev}: az IFD1 bélyegképe bent maradt"
         );
+        // a blokkon kívülre mutató IFD2 mögött nincs mit elrejteni: a leírás mező megmarad
+        assert_eq!(tartalmazza(&ki, titok2), nev == "rossz.jpg", "{nev}");
     }
     Ok(())
 }

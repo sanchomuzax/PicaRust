@@ -41,8 +41,9 @@ pub(super) fn ifd_lanc_tagek(
         let Ok(hely) = usize::try_from(kov) else {
             return (!vagott).then_some(tablak);
         };
-        // a TIFF-fejlécbe mutató hely nem tábla, régi bélyegkép sem lehet mögötte
-        if hely < 8 || latogatott.contains(&hely) {
+        // a TIFF-fejlécbe vagy a blokkon kívülre mutató hely nem tábla, régi bélyegkép sem lehet
+        // mögötte: a lánc itt véget ér, a többi mező megmarad
+        if hely < 8 || hely.saturating_add(2) > buf.len() || latogatott.contains(&hely) {
             break;
         }
         latogatott.push(hely);
