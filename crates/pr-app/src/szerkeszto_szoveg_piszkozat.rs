@@ -216,14 +216,25 @@ impl Piszkozat {
 
     /// Az Alkalmaz blokklistája a mostani listából: a saját blokk helyén ír,
     /// különben a lista végére tesz, más blokkot soha nem ír felül.
+    #[cfg(test)]
     pub(super) fn alkalmazva(&self, mostani: &[SzovegBlokk]) -> Vec<SzovegBlokk> {
+        self.alkalmazva_modositasokkal(mostani, &[])
+    }
+
+    /// Ugyanez a félretett módosításokkal együtt; a saját blokk helye a módosítatlan listából
+    /// derül ki.
+    pub(super) fn alkalmazva_modositasokkal(
+        &self,
+        mostani: &[SzovegBlokk],
+        modositott: &[Piszkozat],
+    ) -> Vec<SzovegBlokk> {
         if self.torolve {
             return Vec::new();
         }
         if self.regiek_torolve {
             return vec![self.blokk(None)];
         }
-        let mut blokkok = mostani.to_vec();
+        let mut blokkok = modositasokkal(mostani, modositott);
         match self.helye(mostani) {
             Some(hely) => blokkok[hely] = self.blokk(mostani.get(hely)),
             None => blokkok.push(self.blokk(self.eredeti.as_ref())),
@@ -308,13 +319,18 @@ pub(super) fn modositasokkal(
     blokkok: &[SzovegBlokk],
     modositott: &[Piszkozat],
 ) -> Vec<SzovegBlokk> {
-    modositott.iter().fold(blokkok.to_vec(), |lista, m| {
-        if m.helye(&lista).is_some() {
-            m.alkalmazva(&lista)
-        } else {
-            lista
-        }
-    })
+    // a helyek az eredeti listából: egy módosítás után a többi azonos blokk sorszáma elcsúszna
+    let helyek: Vec<_> = modositott.iter().map(|m| m.helye(blokkok)).collect();
+    blokkok
+        .iter()
+        .enumerate()
+        .map(|(index, blokk)| {
+            helyek
+                .iter()
+                .position(|hely| *hely == Some(index))
+                .map_or_else(|| blokk.clone(), |m| modositott[m].blokk(Some(blokk)))
+        })
+        .collect()
 }
 
 /// Azonos-e két blokk a mentett alakjában.
@@ -356,7 +372,7 @@ pub(super) fn szoveg_mentese(
             }
             None => Vec::new(),
         };
-        let blokkok = p.alkalmazva(&modositasokkal(&blokkok, modositott));
+        let blokkok = p.alkalmazva_modositasokkal(&blokkok, modositott);
         if blokkok.is_empty() {
             dokumentum
                 .kulcs_torolve(szakasz, "text")?
@@ -450,6 +466,22 @@ mod tesztek {
         assert_eq!(hovak(&felre, &["X", "Iker", "Iker"]), [0.2, 0.4, 0.5]);
         assert_eq!(hovak(&felre[1..], &["Iker"]), [0.5]);
         assert_eq!(hovak(&felre, &["X"]), [0.2]);
+    }
+
+    /// Három azonos feliratnál a félretett első és a kijelölt második mozgatása a saját helyén
+    /// marad, a harmadik érintetlen.
+    #[test]
+    fn tdd725_harom_ikernel_a_mozgatas_a_sajat_peldanyra_kerul() {
+        let ikrek = blokkok(&["Iker", "Iker", "Iker"]);
+        let mozgatott = |index: usize, x: f64| Piszkozat {
+            x,
+            ..Piszkozat::blokkbol(&ikrek[index], index, index)
+        };
+        let xek = |blokkok: &[SzovegBlokk]| blokkok.iter().map(|b| b.x).collect::<Vec<_>>();
+        let felre = [mozgatott(0, 0.4), mozgatott(1, 0.5)];
+        assert_eq!(xek(&modositasokkal(&ikrek, &felre)), [0.4, 0.5, 0.2]);
+        let uj = mozgatott(1, 0.6).alkalmazva_modositasokkal(&ikrek, &felre[..1]);
+        assert_eq!(xek(&uj), [0.4, 0.6, 0.2]);
     }
 
     /// A listán kívüli méret a lista legközelebbi értékével látszik, de az Alkalmaz csak

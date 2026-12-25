@@ -500,8 +500,9 @@ pub(super) fn esemeny(
                 let (piszkozat, modositott) = SZOVEG.with(|allapot| {
                     let mut a = allapot.borrow_mut();
                     let modositott = std::mem::take(&mut a.modositott);
-                    let alap = modositasokkal(a.mostani_blokkok(), &modositott);
-                    let uj_blokkok = a.piszkozat.alkalmazva(&alap);
+                    let uj_blokkok = a
+                        .piszkozat
+                        .alkalmazva_modositasokkal(a.mostani_blokkok(), &modositott);
                     a.fuggoben = Some((foto.ut.clone(), sorszam, uj_blokkok));
                     (a.piszkozat.clone(), modositott)
                 });

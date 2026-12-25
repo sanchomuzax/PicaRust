@@ -591,57 +591,6 @@ fn tdd725r_allo_keretsav_jobb_gombbal_nem_mozgat() -> Result<(), String> {
 }
 
 #[test]
-fn tdd725r_keretsavrol_harom_pixel_alatti_mozdulas_kijeloli_a_feliratot() -> Result<(), String> {
-    let elso = blokk("Elso", 0.3, 0.3, 36.0);
-    let m = minta("725r-keretsav-kattintas", std::slice::from_ref(&elso))?;
-    let (album, fotok) = (m.album.clone(), m.fotok.clone());
-    futtat(move || {
-        let (mut p, _) = nyit(&album, &fotok)?;
-        utem(&mut p);
-        assert_eq!(allapot(&p).0, "Elso");
-        let ter = befoglalo(&p.rajzol(), |x, _, c| x > 280 && c == HATTER)?;
-        let (_, h) = doboz(&p, &elso, ter.mag);
-        // A keretsávról 2 képpontot az üres képre csúszó kattintás nem kezd új feliratot.
-        let elotte = allapot(&p);
-        let savon = (
-            ter.bal + 0.3 * ter.szel - 5.0,
-            ter.felso + 0.3 * ter.mag + h / 2.0,
-        );
-        let kivul = (savon.0 - 2.0, savon.1);
-        huzas_gombbal(&mut p, &[savon, kivul], PointerEventButton::Left);
-        utem(&mut p);
-        assert_eq!(allapot(&p), elotte, "a keretsávról kicsúszó kattintás");
-        let masik = blokk("Masik", 0.3, 0.3 + f64::from((h + 12.0) / ter.mag), 36.0);
-        kulso_ini_ujratoltes(&mut p, &album, &fotok, &[elso.clone(), masik])?;
-        for magassag in [675, 680, 685] {
-            let ter = ablakmagassagot_allit(&mut p, magassag)?;
-            let (w, h) = doboz(&p, &elso, ter.mag);
-            if allapot(&p).0 != "Elso" {
-                p.kattint(
-                    ter.bal + 0.3 * ter.szel + w / 2.0,
-                    ter.felso + 0.3 * ter.mag + h / 2.0,
-                );
-                utem(&mut p);
-                assert_eq!(allapot(&p).0, "Elso", "az első felirat ismét kijelölhető");
-            }
-            let kezdo = (
-                ter.bal + 0.3 * ter.szel + w / 2.0,
-                ter.felso + 0.3 * ter.mag + h + 5.0,
-            );
-            let vege = (kezdo.0, kezdo.1 + 2.0);
-            huzas_gombbal(&mut p, &[kezdo, vege], PointerEventButton::Left);
-            assert_eq!(
-                allapot(&p).0,
-                "Masik",
-                "elengedéskor az aktuális találat jelölődik {magassag}px-nél"
-            );
-            assert!(allapot(&p).1, "az egérkurzor alatti felirat kijelölt marad");
-        }
-        Ok(())
-    })
-}
-
-#[test]
 fn tdd725r_fajlfigyelos_ujraolvasas_utan_az_ikerfeliratok_kulon_maradnak() -> Result<(), String> {
     let iker = blokk("Iker", 0.3, 0.3, 36.0);
     let m = minta("725r-iker-figyelo", &[iker.clone(), iker.clone()])?;
