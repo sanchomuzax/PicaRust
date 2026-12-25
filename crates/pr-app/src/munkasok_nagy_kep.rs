@@ -56,6 +56,47 @@ fn hisztogram_forras(
     Ok(kep)
 }
 
+/// Az üres görbe képe: olvashatatlan forrásnál a PicasaPy is ezt adja (#716).
+fn ures_gorbe() -> belyegkep::Pixelek {
+    crate::hisztogram::Hisztogram::szamol(&belyegkep::Pixelek {
+        szel: 0,
+        mag: 0,
+        rgb: Vec::new(),
+    })
+    .kep()
+}
+
+/// A nyitási görbe a legfeljebb 2560 képpontos (`fullres` láncnál teljes) forrásból.
+/// Ini hiba, a második olvasás hibája vagy összeomlás esetén üres görbe jár, nem az
+/// ablak méretéhez igazított kép görbéje, ahogy a PicasaPy sem esik vissza (#716).
+fn nyitasi_gorbe(
+    ut: &Path,
+    lanc: &str,
+    crop: Option<&str>,
+    forgatas: u8,
+    ep_lanc: bool,
+) -> belyegkep::Pixelek {
+    if !ep_lanc {
+        return ures_gorbe();
+    }
+    let szamolas = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        hisztogram_forras(ut, lanc, crop, forgatas)
+    }));
+    match szamolas {
+        Ok(Ok(forras)) => {
+            crate::hisztogram::Hisztogram::szamol(&belyegkep::Pixelek::from(forras)).kep()
+        }
+        Ok(Err(hiba)) => {
+            naplo(&format!("a nyitási görbe forrása nem olvasható: {hiba}"));
+            ures_gorbe()
+        }
+        Err(_) => {
+            naplo("a nyitási görbe számolása váratlanul leállt");
+            ures_gorbe()
+        }
+    }
+}
+
 /// A kép mentett szövegblokkjai és képaláírása. Olvashatatlan ini-nél üres és hibás: az Alkalmaz
 /// ilyenkor tiltott.
 fn szoveg_betoltes(ut: &Path) -> SzovegBetoltes {
@@ -138,10 +179,9 @@ pub fn nagy_kep(
             }
             Err(()) => (None, None, None),
         };
-        let gorbehez = kep.as_ref().map(|lathato| {
-            let tartalek = crate::hisztogram::Hisztogram::szamol(lathato).kep();
-            (foto.clone(), lanc.clone(), crop.clone(), tartalek)
-        });
+        let gorbehez = kep
+            .is_some()
+            .then(|| (foto.clone(), lanc.clone(), crop.clone()));
         let ep_lanc = filters_hiba.is_none();
         // a függő szerkesztés-mentés a feliratot nem érinti: az előző képé soha nem maradhat kint
         let _ = ki.send(Eredmeny::SzovegBetoltes {
@@ -164,15 +204,9 @@ pub fn nagy_kep(
             })
             .is_ok();
         // A görbe a legfeljebb 2560 képpontos előnézetből készül (#716), nem a képterülethez
-        // igazított képből, és csak a kép után: a látvány nem vár rá. Ha ez a dekódolás nem
-        // sikerül, a látható kép görbéje megy.
-        if let Some((foto, lanc, crop, tartalek)) = gorbehez.filter(|_| elment) {
-            let kep = ep_lanc
-                .then(|| hisztogram_forras(&foto.ut, &lanc, crop.as_deref(), forgatas).ok())
-                .flatten()
-                .map_or(tartalek, |forras| {
-                    crate::hisztogram::Hisztogram::szamol(&belyegkep::Pixelek::from(forras)).kep()
-                });
+        // igazított képből, és csak a kép után: a látvány nem vár rá. Hibánál üres görbe megy.
+        if let Some((foto, lanc, crop)) = gorbehez.filter(|_| elment) {
+            let kep = nyitasi_gorbe(&foto.ut, &lanc, crop.as_deref(), forgatas, ep_lanc);
             nagy_hisztogram_kuldese(&ki, megnyitas_sorszam, foto, kep);
         }
     });
@@ -180,7 +214,7 @@ pub fn nagy_kep(
 
 #[cfg(test)]
 mod tesztek {
-    use super::hisztogram_forras;
+    use super::{hisztogram_forras, nagy_kep, nyitasi_gorbe, ures_gorbe};
 
     /// `fullres` láncnál a nyitási görbe forrása sincs 2560 képpontra kicsinyítve.
     #[test]
@@ -223,6 +257,50 @@ mod tesztek {
             "a fehér bin üres: {:?}",
             gorbe.voros[255]
         );
+        let _ = std::fs::remove_dir_all(&mappa);
+        Ok(())
+    }
+
+    /// Ini hiba esetén a nyitási görbe üres, nem az ablak méretéhez igazított képé, és a
+    /// második olvasás hibájánál is üres görbe jár (#716).
+    #[test]
+    fn ini_hibanal_a_nyitasi_gorbe_ures_716() -> Result<(), String> {
+        let mappa =
+            std::env::temp_dir().join(format!("picarust-716-ini-hiba-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&mappa);
+        std::fs::create_dir_all(mappa.join(".picasa.ini")).map_err(|h| h.to_string())?;
+        let ut = mappa.join("kep.png");
+        image::RgbImage::from_pixel(64, 48, image::Rgb([200, 100, 50]))
+            .save(&ut)
+            .map_err(|h| h.to_string())?;
+        let meret = std::fs::metadata(&ut).map_err(|h| h.to_string())?.len();
+        let foto = crate::munkasok::Foto {
+            ut: ut.clone(),
+            meret,
+            mtime_ns: 1,
+        };
+        let (ki, be) = std::sync::mpsc::channel();
+        nagy_kep(0, 1, foto, None, ki);
+        let mut gorbe = None;
+        for _ in 0..3 {
+            match be.recv_timeout(std::time::Duration::from_secs(30)) {
+                Ok(super::Eredmeny::NagyHisztogram { kep, .. }) => gorbe = Some(kep),
+                Ok(_) => {}
+                Err(h) => return Err(format!("nem érkezett eredmény: {h}")),
+            }
+        }
+        assert_eq!(
+            gorbe.ok_or("nem érkezett nyitási görbe")?.rgb,
+            ures_gorbe().rgb,
+            "ini hiba esetén a görbe nem üres"
+        );
+        // a második olvasás hibája és a hibás lánc is üres görbét ad
+        let hianyzo = mappa.join("hianyzo.png");
+        assert_eq!(
+            nyitasi_gorbe(&hianyzo, "", None, 0, true).rgb,
+            ures_gorbe().rgb
+        );
+        assert_eq!(nyitasi_gorbe(&ut, "", None, 0, false).rgb, ures_gorbe().rgb);
         let _ = std::fs::remove_dir_all(&mappa);
         Ok(())
     }
