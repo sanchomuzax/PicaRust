@@ -667,9 +667,14 @@ mod tesztek {
             kurzor: None,
             kijeloles: None,
         });
+        let festett = rajz.kep.map_or(0, |kep| {
+            kep.pixels()
+                .filter(|p| p.0[3] > 200 && p.0[0] > 200)
+                .count()
+        });
         assert!(
-            rajz.kep.is_some(),
-            "a CFF kontúrú OTF-ből szöveg kirajzolható"
+            festett > 50,
+            "a CFF kontúrú OTF-ből szöveg kirajzolható: {festett} fehér képpont"
         );
     }
 

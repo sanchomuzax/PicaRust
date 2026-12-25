@@ -686,3 +686,33 @@ fn tdd751_a_kep_folotti_kijeloles_es_keret_a_picasapy_szerint() -> Result<(), St
         Ok(())
     })
 }
+
+#[test]
+fn tdd751_a_szinkockak_a_latott_szint_adjak() -> Result<(), String> {
+    let (_alap, album, foto) = proba_album("751-kockak", &[], 1)?;
+    szalon(move || {
+        let mut p = Proba::uj(&album, &[foto])?;
+        nagy_kepet_nyit(&mut p)?;
+        panelt_nyit(&mut p)?;
+        for (oszlopok, korvonal) in [(18, false), (151, true)] {
+            for index in 0..8_u32 {
+                let (x, y) = (oszlopok + index % 4 * 19, 310 + index / 4 * 19);
+                let latott = p.rajzol().get_pixel(x, y).0;
+                p.kattint(x as f32, y as f32);
+                p.kezelo.utem(&p.app);
+                let globalis = p.app.global::<crate::SzovegAllapot>();
+                let kapott = if korvonal {
+                    globalis.get_korvonal()
+                } else {
+                    globalis.get_kitolto()
+                };
+                assert_eq!(
+                    [kapott.red(), kapott.green(), kapott.blue()],
+                    latott,
+                    "{index}. kocka, körvonal: {korvonal}"
+                );
+            }
+        }
+        Ok(())
+    })
+}

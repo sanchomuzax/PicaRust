@@ -633,6 +633,13 @@ fn tdd751_forgatott_mentett_stilusazonossag_es_textactive_nulla() -> Result<(), 
             Some(1.0),
             "a mentett blokk előnézeti átlátszóság nélkül él tovább"
         );
+        assert_eq!(
+            alkalmazott
+                .row_data(1)
+                .map(|blokk| (blokk.felkover, blokk.dolt)),
+            Some((true, true)),
+            "a félkövér és a dőlt stílus is mentődik"
+        );
         Ok(())
     })
     .join()

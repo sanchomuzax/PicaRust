@@ -9,7 +9,7 @@ use crate::munkasok::SzovegBetoltes;
 use crate::szoveg_betuk::{bekot_rajzolo, betutipusok_szinkron};
 use crate::{SzovegAllapot, SzovegBlokkAdat};
 use pr_render::lanc::szoveg::SzovegBlokk;
-use slint::{Color, ComponentHandle, VecModel};
+use slint::{Color, ComponentHandle, Model, VecModel};
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -585,9 +585,10 @@ pub(super) fn esemeny(
                         }
                     }
                     "text-betutipus" => {
-                        let nevek = crate::szoveg_betuk::csalad_nevek();
-                        if let Some(nev) = nevek.get(ertek.max(0.0) as usize) {
-                            a.piszkozat.betutipus = nev.clone();
+                        // a sorszám a látott listára szól: a háttérben közben bővülhetett a tár
+                        let nevek = app.global::<SzovegAllapot>().get_betutipusok();
+                        if let Some(nev) = nevek.row_data(ertek.max(0.0) as usize) {
+                            a.piszkozat.betutipus = nev.to_string();
                             a.piszkozat.betutipus_valtozott = true;
                         }
                     }
