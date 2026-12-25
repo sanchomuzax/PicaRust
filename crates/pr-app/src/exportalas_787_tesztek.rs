@@ -781,3 +781,5 @@ mod bovites;
 mod merce;
 #[path = "exportalas_787_osszevetes_tesztek.rs"]
 mod osszevetes;
+#[path = "exportalas_862_tesztek.rs"]
+mod tesztek_862;

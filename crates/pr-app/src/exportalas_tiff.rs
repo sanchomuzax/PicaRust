@@ -241,7 +241,7 @@ pub(super) fn tajolas_egre_biztonsagos(szegmens: &[u8], vagott: bool) -> Option<
         &mut fogl,
     );
     let _ = interop_ifd(&buf, &exif, orig_len, k, &mut fogl);
-    let ifd1 = regi_belyeg::ifd1_tagek(&buf, ifd1_h, &mut fogl, k, vagott)?;
+    let ifdk = regi_belyeg::ifd_lanc_tagek(&buf, ifd0_h, ifd1_h, &mut fogl, k, vagott)?;
 
     for b in &ifd0 {
         if b.tag == 0x0112 && b.darab == 1 && (b.tipus == SHORT || b.tipus == LONG) {
@@ -251,7 +251,7 @@ pub(super) fn tajolas_egre_biztonsagos(szegmens: &[u8], vagott: bool) -> Option<
     }
     let lanc_vege = ifd0_h + 2 + ifd0.len() * 12;
     buf[lanc_vege..lanc_vege + 4].fill(0);
-    let teljes = regi_belyeg::regi_elonezet_torlese(&mut buf, &ifd1, &mut orig_len, &fogl, k);
+    let teljes = regi_belyeg::regi_elonezet_torlese(&mut buf, &ifdk, &mut orig_len, &fogl, k);
     if vagott && !teljes {
         return None;
     }
@@ -548,10 +548,12 @@ pub(super) fn exif_uj(bemenet: ExifBemenet<'_>) -> ExifEredmeny {
         &mut fogl,
     );
     let interop = interop_ifd(&buf, &exif, orig_len, k, &mut fogl);
-    let Some(ifd1) = regi_belyeg::ifd1_tagek(&buf, ifd1_h, &mut fogl, k, bemenet.vagott) else {
+    let Some(ifdk) =
+        regi_belyeg::ifd_lanc_tagek(&buf, ifd0_h, ifd1_h, &mut fogl, k, bemenet.vagott)
+    else {
         return ExifEredmeny::Hiba;
     };
-    let teljes = regi_belyeg::regi_elonezet_torlese(&mut buf, &ifd1, &mut orig_len, &fogl, k);
+    let teljes = regi_belyeg::regi_elonezet_torlese(&mut buf, &ifdk, &mut orig_len, &fogl, k);
     if bemenet.vagott && !teljes {
         return ExifEredmeny::Hiba;
     }
