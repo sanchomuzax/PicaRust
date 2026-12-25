@@ -3,7 +3,9 @@
 use std::fs;
 use std::path::PathBuf;
 
-use crate::iras::{szakasz_atvitel, szakasz_atvitel_vagy_semmi, van_szakasz, SzakaszHiba};
+use crate::iras::{
+    kulon_szakaszok, szakasz_atvitel, szakasz_atvitel_vagy_semmi, van_szakasz, SzakaszHiba,
+};
 
 struct Mappak {
     gyoker: PathBuf,
@@ -57,6 +59,18 @@ fn a_szakasz_atmegy_es_a_tobbi_sor_bajtra_megmarad() -> std::io::Result<()> {
         fs::read_to_string(&m.cel)?,
         "; megjegyzés\r\n[Picasa]\r\nname=Cél\r\n[c.jpg]\r\nstar=yes\r\n[a.jpg]\r\nstar=yes\r\ncaption=Tópart\r\nismeretlen=x\r\n"
     );
+    Ok(())
+}
+
+#[test]
+fn a_csak_betuben_eltero_nev_a_kep_sajat_szakasza_amig_nincs_kulon_szakasza() -> std::io::Result<()>
+{
+    let m = Mappak::uj("betu")?;
+    fs::write(&m.forras, "[kep.jpg]\r\nstar=yes\r\n")?;
+    assert!(!kulon_szakaszok(&m.forras, "kep.jpg", "Kep.jpg")?);
+    fs::write(&m.forras, "[kep.jpg]\r\nstar=yes\r\n[Kep.jpg]\r\n")?;
+    assert!(kulon_szakaszok(&m.forras, "kep.jpg", "Kep.jpg")?);
+    assert!(!kulon_szakaszok(&m.forras, "kep.jpg", "nincs.jpg")?);
     Ok(())
 }
 
