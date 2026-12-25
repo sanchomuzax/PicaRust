@@ -20,6 +20,15 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 mod film;
 #[path = "exportalas_jpeg.rs"]
 mod jpeg;
+
+/// Szabványos táblás 4:2:0 JPEG, ahogy a PicasaPy a mentett másolatot írja (#760).
+pub(crate) fn jpeg_420(kep: &image::RgbImage, minoseg: u8) -> Result<Vec<u8>, String> {
+    jpeg::kodol(
+        kep,
+        &jpeg::szabvanyos_parameterek(minoseg, jpeg::Mintavetel::Y420),
+    )
+}
+
 #[path = "exportalas_metaadat.rs"]
 pub(crate) mod metaadat;
 #[path = "exportalas_vizjel.rs"]

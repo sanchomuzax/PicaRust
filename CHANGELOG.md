@@ -6,6 +6,14 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.98.0] - 2026-12-25
+
+- A hisztogram a széthúzásból kimaradó értékeknél nem rajzol vonalat, a kamera adatai között pedig a több értéket tartalmazó mező nem jelenik meg, ahogy a PicasaPy-ban sem. (#726)
+- A Szöveg eszközben a képre írt betűk húzással és dupla kattintással is kijelölhetők, a megcsúszó kattintás sem vész el, az átvett felirat végén áll a kurzor, a betűlista pedig a látott sorrend szerint választ. (#751)
+- Az Importálás panel Windowson `ffmpeg` nélkül is a rendszer saját dekódolójával készít videó-bélyegképet, és kilépéskor a futó importált fájl végéig (legfeljebb 30 másodpercig) várakozik (#777).
+- A vágott export a további EXIF- és kiterjesztett XMP-bélyegképeket is eltávolítja, a sérült metaadat pedig nem őrzi meg a kivágott képrész bájtjait (#787).
+- A képre írt, mentett felirat a képnézőben, a diavetítésben, a bélyegképen és az exportált képen is a saját betűtípusával jelenik meg, az elforgatott képpel együtt fordul, és elforgatott képen is a kattintott helyre kerül a szövegkurzor. (#815)
+
 ## [0.97.0] - 2026-12-25
 
 - Figyelt mappa eltávolítása után a rács és az oldalsáv is a visszaállított mappához görget, album- vagy keresőnézetből kikapcsolt szűrővel visszatér mappanézetbe (a keresőmező szövege megmarad), a Mappakezelő OK gombja üres kijelölésnél is visszaállítja az utoljára nyitott mappát, és kizárt aktív mappán a másodpéldány-keresés üres eredményt ad hiba helyett. (#735)
