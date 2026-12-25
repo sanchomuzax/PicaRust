@@ -37,6 +37,8 @@ pub(crate) enum FeluletiEsemeny {
     ExportalasValasz(i32),
     /// Az új mappa ablakának zene `Tallózás…` gombja.
     AthelyezesZeneTallozas,
+    /// A Mentés után frissült bélyegképsorok azonnali újrarajzolása (#872).
+    SorokValtoztak(Vec<usize>),
     RejtettKepekKapcsolo,
     RejtettJelszoKezelesKerve,
     RejtettJelszoImport,

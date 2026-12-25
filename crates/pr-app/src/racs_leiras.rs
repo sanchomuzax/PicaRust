@@ -99,6 +99,31 @@ impl Allapot {
         self.fuggoben_szerkesztesek.remove(ut);
     }
 
+    /// Sikeres Mentés után frissíti a lemezen lecserélt kép adatait, eldobja a gyorstárazott
+    /// bélyegképét és sürgős újragyártást indít, hogy a rács azonnal az új képet mutassa (#872).
+    pub(crate) fn kep_mentes_utan_frissit(
+        &mut self,
+        ut: &Path,
+        uj_adat: Option<(u64, i128)>,
+    ) -> Option<usize> {
+        let id = self.fotok.iter().position(|foto| foto.ut == ut)?;
+        if let Some((meret, mtime_ns)) = uj_adat {
+            self.fotok[id].meret = meret;
+            self.fotok[id].mtime_ns = mtime_ns;
+        }
+        self.kepek.remove(&id);
+        self.kep_sorrend.retain(|&eredeti| eredeti != id);
+        self.szerkesztett_kepek.remove(ut);
+        self.kert.insert(id);
+        self.munkak.surgos(crate::munkasok::Munka {
+            id,
+            foto: self.fotok[id].clone(),
+            mutat: true,
+        });
+        let hely = self.foto_helye(id)?;
+        crate::elrendezes::foto_sora(&self.sorok, hely)
+    }
+
     /// Van-e a csoportban szerkesztett jelű kép; a jelet a megérkezett bélyegképek hozzák.
     #[cfg(test)]
     pub(crate) fn csoportban_van_szerkesztett(&self, mappa: usize) -> bool {
