@@ -65,8 +65,14 @@ impl Allapot {
         self.csoport_csillagosai(mappa).count()
     }
 
-    /// Egy csoport összes képe a szűréstől függetlenül (#872: a fejléc Mentés gombja).
+    /// Egy csoport látható képei: szűrt rácsban csak a találatok (#872: a fejléc Mentés gombja).
     pub(crate) fn csoport_utjai(&self, mappa: usize) -> Vec<std::path::PathBuf> {
+        if self.racs_szurt() {
+            let idk = self.szurt_csoport_idk(mappa).iter();
+            return idk
+                .filter_map(|&id| Some(self.fotok.get(id)?.ut.clone()))
+                .collect();
+        }
         let Some(adat) = self.mappak.get(mappa) else {
             return Vec::new();
         };

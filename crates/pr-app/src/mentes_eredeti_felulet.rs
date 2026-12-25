@@ -192,6 +192,8 @@ fn hibauzenetek(hibak: &[(PathBuf, Hiba)]) -> Vec<String> {
 struct Sor {
     /// A kérdésre váró képek.
     varakozo: Vec<PathBuf>,
+    /// A futó köteg képei: hány kész, és hány van összesen.
+    haladas: (usize, usize),
     /// A még meg nem mutatott hibaüzenetek.
     hibak: Vec<String>,
     /// Vizsgálat, kérdés vagy mentés fut: új kérés nem indul.
@@ -238,6 +240,17 @@ impl Fejlecek {
     }
 }
 
+/// A folyamatjelző a PicasaPy szerint: a képek száma és a kész képek aránya; 0 képnél eltűnik.
+fn haladas_mutatasa(app: &AppWindow, (kesz, osszes): (usize, usize)) {
+    let hibasav = app.global::<HibasavAllapot>();
+    hibasav.set_mentes_szazalek(if osszes == 0 {
+        0.0
+    } else {
+        (100.0 * kesz as f64 / osszes as f64) as f32
+    });
+    hibasav.set_mentes_db(i32::try_from(osszes).unwrap_or(i32::MAX));
+}
+
 /// A felület szálán élő kapcsolatok.
 struct Felulet {
     allapot: Rc<RefCell<Allapot>>,
@@ -274,8 +287,9 @@ impl Felulet {
         if let Some(szerkeszto) = &self.szerkeszto {
             szerkeszto.zarol(&utak);
         }
+        sor.haladas = (0, utak.len());
         if self.keres.send(Keres::Mentes(utak)).is_ok() {
-            app.global::<HibasavAllapot>().set_mentes_haladas(true);
+            haladas_mutatasa(app, sor.haladas);
         } else {
             sor.foglalt = false;
             self.mindet_feloldja();
@@ -359,7 +373,10 @@ impl Felulet {
         if let Some(szerkeszto) = &self.szerkeszto {
             szerkeszto.felold(ut);
         }
-        self.sor.borrow_mut().elavult = true;
+        let mut sor = self.sor.borrow_mut();
+        sor.haladas.0 += 1;
+        haladas_mutatasa(app, sor.haladas);
+        sor.elavult = true;
     }
 
     fn valasz(&self, app: &AppWindow, valasz: Valasz) {
@@ -383,7 +400,7 @@ impl Felulet {
             } => self.vizsgalva(app, utak, &ismeretlen, nem_kerdez),
             Valasz::Kep(ut) => self.kep_lezarva(app, &ut),
             Valasz::Kesz(hibak) => {
-                app.global::<HibasavAllapot>().set_mentes_haladas(false);
+                haladas_mutatasa(app, (0, 0));
                 self.mindet_feloldja();
                 let mut sor = self.sor.borrow_mut();
                 sor.hibak = hibauzenetek(&hibak);

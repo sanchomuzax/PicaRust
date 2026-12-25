@@ -116,13 +116,14 @@ impl Pad {
         self.proba.app.global::<MentesAllapot>().get_van_mentendo()
     }
 
+    /// A folyamatjelző képszáma és százaléka.
+    fn haladas(&self) -> (i32, f32) {
+        let hibasav = self.proba.app.global::<HibasavAllapot>();
+        (hibasav.get_mentes_db(), hibasav.get_mentes_szazalek())
+    }
+
     fn keszen(&self) -> bool {
-        self.lap() == 0
-            && !self
-                .proba
-                .app
-                .global::<HibasavAllapot>()
-                .get_mentes_haladas()
+        self.lap() == 0 && self.haladas().0 == 0
     }
 
     fn egerrel(&mut self, (x, y): (f32, f32)) {
