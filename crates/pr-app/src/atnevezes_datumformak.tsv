@@ -1,0 +1,110 @@
+M/d/yyyy	Ap 'ga' h:mm:ss	ŋdi	ɣetrɔ	ee
+M/d/yyyy	HH:mm:ss			blo ee_TG en_BI om_KE xh zu
+M/d/yyyy	h:mm:ss Ap	AM	PM	ceb cic en fil lkt mus or osa
+M/d/yyyy	h:mm:ss Ap	LEEBI	SHWANE	gaa
+M/d/yyyy	h:mm:ss Ap	WD	WB	om
+M/d/yyyy	h:mm:ss Ap	اے ایم	پی ایم	ks
+M/d/yyyy	h:mm:ss Ap	सुबुह जा	शाम जा	sd_IN
+M/d/yyyy	h:mm:ss Ap	ቅ.ቀ.	ድ.ቀ.	ti
+M/d/yyyy	h:mm:ss Ap	ᏌᎾᎴ	ᏒᎯᏱᎢᏗᏢ	chr
+MM/dd/yyyy	h:mm:ss Ap	AM	PM	iu
+MM/dd/yyyy	h:mm:ss Ap	a. m.	p. m.	es_PA es_PR
+d M yyyy	HH:mm:ss			la
+d MM yyyy	HH:mm:ss			C
+d-M-yyyy	Ap h.mm.ss	পূৰ্বাহ্ন	অপৰাহ্ন	as
+d-M-yyyy	HH:mm:ss			dv en_MV
+d-M-yyyy	h:mm:ss Ap	सकाळीं	सांजे	kok
+d-MM-yyyy	h:mm:ss Ap	܏ܩܛ‌	܏ܒܛ‌	syr
+d. M. yyyy	H:mm:ss			sk
+d. M. yyyy	HH:mm:ss			ksh sl
+d. M. yyyy.	HH:mm:ss			bs hr_BA sr
+d.M.yyyy	H.mm.ss			fi smn sv_FI
+d.M.yyyy	H:mm:ss			dsb he
+d.M.yyyy	H:mm:ss 'hodź'.			hsb
+d.M.yyyy	HH:mm:ss			ie is sq_MK sq_XK sv_AX
+d.M.yyyy	h:mm:ss Ap	e paradites	e pasdites	sq
+d.M.yyyy 'г'.	HH:mm:ss			mk
+d.MM.yyyy	'Kl'. H.mm.ss			nds
+d.MM.yyyy	HH:mm:ss			be pl tr
+d.MM.yyyy	h:mm:ss Ap	ÖÖ	ÖS	tr_CY
+d.MM.yyyy 'г'.	H:mm:ss			bg
+d/M/yyyy	Aph:mm:ss	上午	下午	zh_HK zh_MO
+d/M/yyyy	H.mm.ss			su
+d/M/yyyy	H:m:ss			yo
+d/M/yyyy	H:mm:ss			an ar_IL ca es lo my
+d/M/yyyy	HH:mm:ss			agq ar_KM ar_MA ast bas bm dje dua dyo en_ZW es_BR es_BZ ewo ff ga ha ig khq ksf ky ln lu mfe mua nmg rn scn seh ses sg shi ta_LK th twq vi yav zgh
+d/M/yyyy	h:mm:ss Ap	AM	PM	bn ccp haw km ml mr pa ta trw ur
+d/M/yyyy	h:mm:ss Ap	AN	ANW	ak
+d/M/yyyy	h:mm:ss Ap	Safiya	Yamma	ha_GH
+d/M/yyyy	h:mm:ss Ap	a. m.	p. m.	es_AR es_BO es_CR es_DO es_EC es_HN es_NI es_PH es_PY es_SV es_UY es_VE
+d/M/yyyy	h:mm:ss Ap	a.m.	p.m.	es_419 es_CU es_US qu
+d/M/yyyy	h:mm:ss Ap	am	pm	en_AU en_HK en_JM en_SG hi kxv
+d/M/yyyy	h:mm:ss Ap	hengihengi	efiafi	to
+d/M/yyyy	h:mm:ss Ap	n tufat	n tmeddit	kab
+d/M/yyyy	h:mm:ss Ap	subaka	kikiiɗe	ff_GH ff_GM ff_LR ff_MR ff_SL
+d/M/yyyy	h:mm:ss Ap	π.μ.	μ.μ.	el
+d/M/yyyy	h:mm:ss Ap	ص	م	ar
+d/M/yyyy	h:mm:ss Ap	पूर्वाह्न	अपराह्न	sa
+d/M/yyyy	h:mm:ss Ap	भोर	सांझ	mai
+d/M/yyyy	h:mm:ss Ap	भ्यागा	दपेहरा/संजा	xnr
+d/M/yyyy	h:mm:ss Ap	सवेर	दपैहर बाद	doi
+d/M/yyyy	h:mm:ss Ap	এ এম	পি এম	mni
+d/M/yyyy	h:mm:ss Ap	ᱥᱮᱛᱟᱜ	ᱧᱤᱫᱟᱹ	sat
+d/M/yyyy	hh:mm:ss Ap	AM	PM	bal gu kn
+d/MM/yyyy	HH:mm:ss			fr_BE nl_BE
+d/MM/yyyy	h:mm:ss Ap	PG	PTG	ms
+d/MM/yyyy	h:mm:ss Ap	RW	TŊ	nus
+d/MM/yyyy	h:mm:ss Ap	a. m.	p. m.	es_CO es_GT es_PE
+dd-MM-yyyy	Ap नि h:mm:ss	फुं	बेलासे	brx
+dd-MM-yyyy	HH:mm:ss			fy ia jv kk_CN nl pap rm wo
+dd-MM-yyyy	h:mm:ss Ap	AM	PM	mi te
+dd-MM-yyyy	h:mm:ss Ap	a. m.	p. m.	es_CL
+dd. MM. yyyy.	HH:mm:ss			hr
+dd.MM.yyyy	H:mm:ss			cs tt
+dd.MM.yyyy	HH.mm.ss			da
+dd.MM.yyyy	HH:mm:ss			ab az ba de en_CH et fo fr_CH gsw hy it_CH ka kk ku lb lld lv nb nn os prg ro ru se_FI szl tk uk
+dd/MM yyyy	HH:mm:ss			kkj
+dd/MM/yyyy	Aph:mm:ss	上午	下午	zh_SG
+dd/MM/yyyy	H'h'mm'ss			oc
+dd/MM/yyyy	H.mm.ss			en_FI
+dd/MM/yyyy	H:mm:ss			en_IL oc_ES
+dd/MM/yyyy	HH.mm.ss			en_DK en_ID id ms_ID
+dd/MM/yyyy	HH:mm:ss			asa bez br cgg co cy dav ebu en_150 en_AI en_AT en_BE en_BW en_BZ en_CC en_CK en_CM en_CX en_CZ en_DE en_DG en_EE en_ES en_FK en_FR en_GB en_GE en_GG en_GI en_GS en_HU en_IE en_IM en_IO en_IT en_JE en_KE en_LT en_LV en_MG en_MS en_MT en_MU en_NF en_NG en_NL en_NO en_NR en_NU en_PL en_PN en_PT en_RO en_RW en_SC en_SH en_SI en_SK en_SX en_TK en_TV en_TZ en_UA en_UG fr frr fur gd gl guz gv ht it jmc kam kde kea kgp ki kln ksb kw lag lg lij luo luy mas mer mgh mt nd nnh nyn pcm pt rof rwk saq sbp sc so_KE sw teo tg tzm uz vec vun xog yi yrl
+dd/MM/yyyy	h:mm:ss Ap	AM	PM	aa byn en_AE fr_DJ fr_DZ fr_MR fr_SY fr_TD fr_TN fr_VU gez pa_PK sid ssy tig vai wal
+dd/MM/yyyy	h:mm:ss Ap	GH	GD	so
+dd/MM/yyyy	h:mm:ss Ap	a. m.	p. m.	yrl_CO yrl_VE
+dd/MM/yyyy	h:mm:ss Ap	a.m.	p.m.	es_MX
+dd/MM/yyyy	h:mm:ss Ap	am	pm	en_001 en_AG en_BB en_BM en_BS en_CY en_DM en_ER en_FJ en_FM en_GD en_GH en_GM en_GY en_IN en_KI en_KN en_KY en_LC en_LR en_LS en_MO en_MW en_MY en_NA en_NZ en_PG en_PK en_PW en_SB en_SD en_SL en_SS en_SZ en_TC en_TO en_TT en_VC en_VG en_VU en_WS en_ZM
+dd/MM/yyyy	h:mm:ss Ap	da manhã	da tarde	pt_MO
+dd/MM/yyyy	h:mm:ss Ap	uluchelo	akasuba	bem
+dd/MM/yyyy	h:mm:ss Ap	ǁgoagas	ǃuias	naq
+dd/MM/yyyy	h:mm:ss Ap	ጥዋት	ከሰዓት	am
+dd/MM/yyyy	hh:mm:ss Ap	AM	PM	tpi
+yyyy-MM-dd	H:mm:ss			rhg
+yyyy-MM-dd	HH 'h' mm ss			fr_CA
+yyyy-MM-dd	HH.mm.ss			kl si
+yyyy-MM-dd	HH:mm:ss			af ann arn az_IQ az_IR az_TR bgn blt bo bss ce ckb_IR cop en_SE eo gn ha_SD ii io jbo jgo kaa ken kpe_GN ku_IQ ku_IR lrc lt mdf mg mgo mn_CN myv mzn nqo nr nso nv pi pis quc rw sdh se shn sma smj sms sn ss st sv tn tok ts ug ve vo wa wae wbp za
+yyyy-MM-dd	h:mm:ss Ap	AM	PM	kpe lrc_IQ moh ny rhg_BD ss_SZ trv
+yyyy-MM-dd	h:mm:ss Ap	Hoseng	Thapama	st_LS
+yyyy-MM-dd	h:mm:ss Ap	a.m.	p.m.	en_CA
+yyyy-MM-dd	h:mm:ss Ap	vm.	nm.	af_NA
+yyyy-MM-dd	h:mm:ss Ap	ب.ن	د.ن	ckb
+yyyy-MM-dd	h:mm:ss Ap	صبح، منجهند	منجهند، شام	sd
+yyyy-MM-dd	h:mm:ss Ap	तडके	सांझ	bgc
+yyyy-MM-dd	h:mm:ss Ap	भोर	सांझ	bho
+yyyy-MM-dd	h:mm:ss Ap	सबेरे	सांम	raj
+yyyy-MM-dd	h:mm:ss Ap	སྔ་དྲོ་	ཕྱི་དྲོ་	bo_IN
+yyyy-MM-dd	h:mm:ss Ap	ᐁᒼ	ᐲᒼ	csw
+yyyy-MM-dd	ཆུ་ཚོད་ h སྐར་མ་ mm ss Ap	སྔ་ཆ་	ཕྱི་ཆ་	dz
+yyyy. M. d.	Ap h:mm:ss	오전	오후	ko
+yyyy. M. d.	HH:mm:ss			ko_CN
+yyyy. MM. dd.	H:mm:ss			hu
+yyyy.MM.dd	HH:mm:ss			cu cv mn
+yyyy/M/d	Aph:mm:ss	上午	下午	zh_MY zh_TW
+yyyy/M/d	Aph:mm:ss	上晝	下晝	yue
+yyyy/M/d	H:mm:ss			fa ps uz_AF
+yyyy/M/d	HH:mm:ss			eu ne sah yue_CN zh
+yyyy/M/d	h:mm:ss Ap	غ.م.	غ.و.	ps_PK
+yyyy/M/d	h:mm:ss Ap	पूर्वाह्न	अपराह्न	ne_IN
+yyyy/MM/dd	H:mm:ss			en_JP ja
+yyyy/MM/dd	HH:mm:ss			cch en_ZA kaj kcg
