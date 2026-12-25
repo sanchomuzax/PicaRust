@@ -359,14 +359,7 @@ impl Kezelo {
             self.sav.bevitel(Instant::now());
             match esemeny {
                 FeluletiEsemeny::MappaValasztva(mappa) => {
-                    if !self.kijeloles.kijelolt().is_empty()
-                        && self
-                            .kijeloles
-                            .mappa_valtas_szukseges(self.mappa_csoport(mappa))
-                    {
-                        self.kijeloles.mappa_valtas();
-                        self.kijeloles_frissites(app);
-                    }
+                    self.regi_kijeloles_elengedese(app, mappa);
                     self.valassz_mappat(app, mappa);
                 }
                 FeluletiEsemeny::MappaUtValasztva(ut) => {
@@ -710,6 +703,15 @@ impl Kezelo {
             .and_then(|id| mappa_a_kepnel(&allapot, id))
             .filter(|&mappa| allapot.mappa_utja(mappa).as_ref() == Some(&ut))
             .or_else(|| allapot.mappa_index_ut(&ut))
+    }
+
+    /// Mappaváltáskor a kijelölés megszűnik (PicasaPy `MainLibrarySelectionState.qml`).
+    pub(super) fn regi_kijeloles_elengedese(&mut self, app: &AppWindow, mappa: usize) {
+        let uj = self.mappa_csoport(mappa);
+        if !self.kijeloles.kijelolt().is_empty() && self.kijeloles.mappa_valtas_szukseges(uj) {
+            self.kijeloles.mappa_valtas();
+            self.kijeloles_frissites(app);
+        }
     }
 
     fn mappa_csoport(&self, mappa: usize) -> Option<CsoportTartomany> {

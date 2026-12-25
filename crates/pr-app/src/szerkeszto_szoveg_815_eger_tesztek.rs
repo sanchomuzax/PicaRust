@@ -39,7 +39,10 @@ fn sarok(kep: Latott, (x, y): (f32, f32)) -> (f32, f32) {
     (x * kep.forras().0, y * kep.forras().1)
 }
 
+/// Önálló kattintás: gyors gépen a szünet nélkül egymás után, ugyanoda eső két kattintás dupla
+/// kattintásnak számítana, és a szót jelölné ki.
 fn kattint(p: &mut Proba, (x, y): (f32, f32)) {
+    std::thread::sleep(std::time::Duration::from_millis(550));
     p.kattint(x, y);
     utem(p);
 }
