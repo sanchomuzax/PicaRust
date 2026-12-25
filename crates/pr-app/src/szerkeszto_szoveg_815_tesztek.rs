@@ -178,9 +178,29 @@ fn elso_blokk(ini: &Path) -> Result<SzovegBlokk, String> {
     }
 }
 
+/// A PicasaPy elforgatva a befoglaló bal felső sarkának veszi a tárolt pontot, mi (#843) az
+/// eredeti Picasát követve a doboz bal felső sarkának. A 0,5 radiánnal forgatott felirat ezért
+/// a befoglaló túlnyúlásával (`H * méret * sormagasság * sin 0,5`) jobbra kerül, hogy a
+/// PicasaPy képének helyére essen.
+fn picasapy_helyere(ini: &str, (szel, mag): (u32, u32)) -> String {
+    // az Open Sans sormagassága em-ben: (2189 + 600) / 2048
+    const SORMAGASSAG: f64 = 1.3618;
+    let arany = f64::from(mag) / f64::from(szel);
+    [
+        (0.080_000, "0.120000,0.100000,0.500000", 0.1),
+        (0.079_687, "0.120614,0.098684,0.500000", 0.098_684),
+    ]
+    .iter()
+    .fold(ini.to_owned(), |ini, &(x, maradek, meret)| {
+        let uj = x + meret * SORMAGASSAG * 0.5_f64.sin() * arany;
+        ini.replace(&format!("{x:.6},{maradek}"), &format!("{uj:.6},{maradek}"))
+    })
+}
+
 /// Egy állapot három feliratának 5% fölötti eltérései.
 fn allapot_elteresei(nev: &str, lepes: u8, meret: (u32, u32)) -> Result<Vec<String>, String> {
-    let minta = album(&format!("815-{nev}"), meret, &referencia_ini(nev)?)?;
+    let ini = picasapy_helyere(&referencia_ini(nev)?, meret);
+    let minta = album(&format!("815-{nev}"), meret, &ini)?;
     let mut p = nyit(&minta)?;
     let ablak = p.rajzol();
     let vart = referencia_kep(nev)?;
@@ -292,21 +312,25 @@ fn tdd815_forgatott_kepen_a_szerkeszto_a_forras_koordinatait_menti() -> Result<(
         esemeny(&mut p, "text-meret", 48.0);
         let feher = |c: [u8; 3]| c.iter().all(|csatorna| *csatorna > 200);
         let piszkozat = befoglalo(&p.rajzol(), (x0, y0, szel, mag), feher)?;
+        // a `rotate=` képre írt új felirat állva látszik, ellentétes szöggel (#843)
         assert!(
-            piszkozat.3 > piszkozat.2,
-            "beírás közben áll: {piszkozat:?}"
+            piszkozat.2 > piszkozat.3,
+            "beírás közben vízszintes: {piszkozat:?}"
         );
         alkalmaz(&mut p)?;
         let b = elso_blokk(&minta.ini)?;
+        let allo = -std::f64::consts::FRAC_PI_2;
         assert!(
-            (b.x - 0.251).abs() < 0.01 && (b.y - 0.773).abs() < 0.01 && b.forgatas == 0.0,
+            (b.x - 0.251).abs() < 0.01
+                && (b.y - 0.773).abs() < 0.01
+                && (b.forgatas - allo).abs() < 1e-5,
             "mentett hely: {},{},{}",
             b.x,
             b.y,
             b.forgatas
         );
         let mentett = befoglalo(&p.rajzol(), (x0, y0, szel, mag), feher)?;
-        assert!(mentett.3 > mentett.2, "mentés után áll: {mentett:?}");
+        assert!(mentett.2 > mentett.3, "mentés után vízszintes: {mentett:?}");
 
         // üres helyre, majd a feliratra kattintva az újra a kijelölt
         panelt_nyit(&mut p)?;
@@ -319,8 +343,8 @@ fn tdd815_forgatott_kepen_a_szerkeszto_a_forras_koordinatait_menti() -> Result<(
         let globalis = p.app.global::<crate::SzovegAllapot>();
         assert!(globalis.get_kijelolt(), "a kattintás kijelöli a feliratot");
 
-        // a doboz jobb széle mellől lefelé húzva a forrásképen jobbra mozog
-        let szel_x = x0 as f32 + (1.0 - b.y as f32) * szel as f32 + 3.0;
+        // a doboz jobb szélénél fogva lefelé húzva a forrásképen jobbra mozog
+        let szel_x = (mentett.0 + mentett.2) as f32 + 4.0;
         let huzas = (szel_x, kozep.1 as f32);
         let ablak = p.app.window();
         let hely = |dy: f32| LogicalPosition::new(huzas.0, huzas.1 + dy);

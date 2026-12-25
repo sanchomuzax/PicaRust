@@ -379,10 +379,13 @@ fn a_forgatott_kepre_irt_felirat_az_eredeti_picasa_iranyaban_fut_813() -> Result
     assert_eq!(vele.dimensions(), (144, 96));
     let (x, y, szel, mag) = elteres_doboza(&vele, &nelkule).ok_or("nincs felirat")?;
     let hely = format!("{x},{y},{szel}x{mag}");
-    // az eredeti kivágásán a felirat a 73-77. oszlopban, a 33-61. sorban áll; a betűtípus más
-    assert!((71..=76).contains(&x) && x + szel <= 81, "{hely}");
-    // a sora még a befoglaló doboz sarkához igazodik, nem a szöveg kezdősarkához (#843)
-    assert!((22..=36).contains(&mag) && mag > 2 * szel, "{hely}");
+    // az eredeti kivágásán a felirat a 73-77. oszlopban, a 33-61. sorban áll (a doboz a mentett
+    // pont körül fordul, #843); a betűtípus más, ezért pár képpont a tűrés
+    assert!((72..=75).contains(&x) && x + szel <= 80, "{hely}");
+    assert!(
+        (30..=36).contains(&y) && (57..=64).contains(&(y + mag)) && mag > 2 * szel,
+        "{hely}"
+    );
     Ok(())
 }
 

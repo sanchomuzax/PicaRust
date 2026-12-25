@@ -117,9 +117,10 @@ fn tdd815_eger_forgatott_kepen_kijeloles_kurzor_huzas_es_fogantyu() -> Result<()
         let (utana, x1, y1, szog) = allapot(&p);
         assert_eq!(utana, tartalom, "a forgatás nem ír");
         kozel(szog, FRAC_PI_2, 0.01, "a fogantyú szöge");
-        // elforgatva a mentett pont a befoglaló sarka, a közép helyben marad
+        // elforgatva a mentett pont a doboz bal felső sarka, amely a forgatással a
+        // doboz jobb felső helyére került; a közép helyben marad (#843)
         let (szel, mag) = doboz(&p, &uj, forras_mag);
-        kozel(x1, (kozep.0 - mag / 2.0) / forras_szel, TURES, "forgatás x");
+        kozel(x1, (kozep.0 + mag / 2.0) / forras_szel, TURES, "forgatás x");
         kozel(y1, (kozep.1 - szel / 2.0) / forras_mag, TURES, "forgatás y");
         Ok(())
     })
@@ -128,7 +129,7 @@ fn tdd815_eger_forgatott_kepen_kijeloles_kurzor_huzas_es_fogantyu() -> Result<()
 #[test]
 fn tdd815_eger_allonak_latszo_forgatott_feliraton_kurzor_es_szelhuzas() -> Result<(), String> {
     // a képpel együtt fordulva állva látszik: a mentett szög háromnegyed fordulat
-    let mut felirat = blokk("ABCDEFGHIJ", 0.3, 0.2, 30.0);
+    let mut felirat = blokk("ABCDEFGHIJ", 0.3, 0.8, 30.0);
     felirat.forgatas = 3.0 * std::f64::consts::FRAC_PI_2;
     let (_alap, mappa, foto) = album("815-eger-allo", &rotate_ini(&[felirat.clone()]))?;
     szalon(move || {
@@ -137,7 +138,8 @@ fn tdd815_eger_allonak_latszo_forgatott_feliraton_kurzor_es_szelhuzas() -> Resul
         let (forras_szel, forras_mag) = kep.forras();
         let (szel, mag) = doboz(&p, &felirat, forras_mag);
         let (u, v) = sarok(kep, (felirat.x as f32, felirat.y as f32));
-        let (cx, cy) = kep.kepernyore((u + mag / 2.0, v + szel / 2.0));
+        // a háromnegyed fordulattal a doboz a pontjától a forráskép tetejének tart (#843)
+        let (cx, cy) = kep.kepernyore((u + mag / 2.0, v - szel / 2.0));
         let (ot_betu, _) = doboz(&p, &blokk("ABCDE", 0.0, 0.0, 30.0), forras_mag);
         let (_, x0, y0, szog0) = allapot(&p);
 
@@ -150,10 +152,9 @@ fn tdd815_eger_allonak_latszo_forgatott_feliraton_kurzor_es_szelhuzas() -> Resul
         kozel(y, y0, 1e-4, "y a kattintás után");
         kozel(szog, szog0, 1e-4, "szög a kattintás után");
 
-        // a doboz bal széle mellől jobbra és lefelé húzva; a beírt betűvel a doboz a mentett
-        // sarkától, a képernyőn balra nőtt
-        let (uj_szel, _) = doboz(&p, &blokk(&tartalom, 0.0, 0.0, 30.0), forras_mag);
-        let bal_szel = (cx + szel / 2.0 - uj_szel - 3.0, cy);
+        // a doboz bal széle mellől jobbra és lefelé húzva; a doboz a mentett sarkától, a
+        // képernyőn jobbra nő, a bal széle helyben marad (#843)
+        let bal_szel = (cx - szel / 2.0 - 3.0, cy);
         huzas(&mut p, bal_szel, (bal_szel.0 + 30.0, bal_szel.1 + 20.0));
         let (utana, x, y, _) = allapot(&p);
         assert_eq!(utana, tartalom, "a húzás nem ír");

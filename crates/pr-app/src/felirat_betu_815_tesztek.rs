@@ -38,14 +38,25 @@ struct Album {
 
 /// Egyképes album, a képen egy sárga felirat a megadott betűcsaláddal.
 fn album(nev: &str, betu: &str) -> Result<Album, String> {
+    // a méret a lista egyik eleme, hogy a piszkozat és a mentett kép egész pontra essen
+    album_ezzel(nev, betu, "Árvíztűrő WAV", 48.0, 0)
+}
+
+fn album_ezzel(
+    nev: &str,
+    betu: &str,
+    tartalom: &str,
+    meret: f64,
+    igazitas: u32,
+) -> Result<Album, String> {
     let mappa = TesztMappa::uj(nev)?;
     let ut = mappa.0.join("album");
     let kep = RgbImage::from_pixel(684, 456, Rgb(HATTER));
     let foto = foto_iras(&ut.join("a.png"), &kep, ImageFormat::Png)?;
-    let mut blokk = SzovegBlokk::uj("Árvíztűrő WAV".to_owned(), 0.1, 0.3);
+    let mut blokk = SzovegBlokk::uj(tartalom.to_owned(), 0.1, 0.3);
     blokk.betutipus = betu.to_owned();
-    // a méretlista egyik eleme, hogy a piszkozat és a mentett kép egész pontra essen
-    blokk.meret = 48.0 / 360.0;
+    blokk.meret = meret / 360.0;
+    blokk.elrendezes = igazitas << 8;
     blokk.kitolto_argb = SARGA;
     let ini = format!("[a.png]\ntext={}\ntextactive=1\n", sorosit(&[blokk]));
     std::fs::write(ut.join(".picasa.ini"), ini).map_err(|h| h.to_string())?;
@@ -124,10 +135,8 @@ fn tdd815_betu_a_nezo_a_felirat_sajat_betutipusaval_rajzol() -> Result<(), Strin
     Ok(())
 }
 
-#[test]
-fn tdd815_betu_alkalmaz_utan_a_felirat_nem_ugrik() -> Result<(), String> {
-    betut_vesz_fel()?;
-    let minta = album("815-betu-alkalmaz", BETU)?;
+/// A piszkozat és az Alkalmaz utáni mentett rajz befoglalója: hely és méret.
+fn elotte_utana(minta: Album) -> Result<(), String> {
     kulon_szalon(move || {
         let mut p = nyit(&minta)?;
         panelt_nyit(&mut p)?;
@@ -141,11 +150,24 @@ fn tdd815_betu_alkalmaz_utan_a_felirat_nem_ugrik() -> Result<(), String> {
         ulepit(&mut p);
         let mentett = sarga_doboz(&p.rajzol())?;
         assert!(
-            piszkozat.2.abs_diff(mentett.2) <= 4 && piszkozat.3.abs_diff(mentett.3) <= 4,
+            piszkozat.0.abs_diff(mentett.0) <= 4
+                && piszkozat.1.abs_diff(mentett.1) <= 4
+                && piszkozat.2.abs_diff(mentett.2) <= 4
+                && piszkozat.3.abs_diff(mentett.3) <= 4,
             "a piszkozat {piszkozat:?}, a mentett felirat {mentett:?}"
         );
         Ok(())
     })
+}
+
+#[test]
+fn tdd815_betu_alkalmaz_utan_a_felirat_nem_ugrik() -> Result<(), String> {
+    betut_vesz_fel()?;
+    elotte_utana(album("815-betu-alkalmaz", BETU)?)?;
+    // kétsoros, középre: a sorköz sem ugorhat (#843). A végén lenyúló betűk állnak, mert a
+    // piszkozat kurzora a sor aljáig ér.
+    let ketsoros = "WAV\nÁrvíztűrő gyp";
+    elotte_utana(album_ezzel("815-betu-alkalmaz-2", BETU, ketsoros, 24.0, 1)?)
 }
 
 fn belyegen(a: &Album) -> Result<Vec<u8>, String> {

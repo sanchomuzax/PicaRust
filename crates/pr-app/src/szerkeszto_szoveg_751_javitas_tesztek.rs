@@ -589,8 +589,8 @@ fn tdd751_a_kattintas_helyere_kerul_a_stilizalt_forgatott_tobbsoros_kurzor() -> 
             );
             (f64::from(rajz.doboz_szel), f64::from(rajz.doboz_mag))
         };
-        // negyedfordulatnál a befoglaló oldalai felcserélődnek (#725)
-        let kozep_x = f64::from(bal) + felirat.x * kep_szel + doboz_mag / 2.0;
+        // a doboz a bal felső sarka körül fordul: negyedfordulattal attól balra áll (#843)
+        let kozep_x = f64::from(bal) + felirat.x * kep_szel - doboz_mag / 2.0;
         let kozep_y = f64::from(felso) + felirat.y * kep_mag + doboz_szel / 2.0;
         let elotag = {
             let globalis = p.app.global::<crate::SzovegAllapot>();
