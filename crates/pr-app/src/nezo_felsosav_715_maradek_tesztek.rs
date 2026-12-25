@@ -457,6 +457,22 @@ fn eszkoz_csempe_kattint(pad: &mut FelsosavProba, eszkoz: &str) -> Result<(), St
     )
 }
 
+/// A háttér későn érkező bélyegképei és a félbehagyott áttűnések után nyugvó képet ad: egy
+/// másodpercig egyetlen képpont sem változhat.
+fn nyugvo_rajz(pad: &mut FelsosavProba) -> Result<image::RgbImage, String> {
+    let nyugalom = std::time::Duration::from_secs(1);
+    let utolso = std::cell::RefCell::new((pad.proba.rajzol(), std::time::Instant::now()));
+    pad.proba.varj("a kép megnyugszik", |proba| {
+        let most = proba.rajzol();
+        let mut utolso = utolso.borrow_mut();
+        if utolso.0 != most {
+            *utolso = (most, std::time::Instant::now());
+        }
+        utolso.1.elapsed() >= nyugalom
+    })?;
+    Ok(utolso.into_inner().0)
+}
+
 fn video_mod_kepek(eszkoz: &'static str) -> Result<(image::RgbImage, image::RgbImage), String> {
     let mut pad = FelsosavProba::uj(&format!("715-video-reteg-{eszkoz}"))?;
     videokocka_erkezik(&mut pad)?;
@@ -466,7 +482,7 @@ fn video_mod_kepek(eszkoz: &'static str) -> Result<(image::RgbImage, image::RgbI
         .dispatch_event(slint::platform::WindowEvent::PointerMoved {
             position: slint::LogicalPosition::new(500.0, 300.0),
         });
-    let alap = pad.proba.rajzol();
+    let alap = nyugvo_rajz(&mut pad)?;
     pad.proba.billentyu(slint::platform::Key::LeftArrow);
     pad.proba.varj("visszalépés az állóképre", |proba| {
         proba.kezelo.allapot.borrow().nezett == Some(0)
@@ -482,6 +498,10 @@ fn video_mod_kepek(eszkoz: &'static str) -> Result<(image::RgbImage, image::RgbI
         .dispatch_event(slint::platform::WindowEvent::PointerMoved {
             position: slint::LogicalPosition::new(500.0, 300.0),
         });
+    // az eszköz rétege tartósan látszana; ami csak átmenetileg tér el, az nem hiba
+    let _ = pad
+        .proba
+        .varj("a kép visszaáll", |proba| proba.rajzol() == alap);
     let aktiv = pad.proba.rajzol();
     Ok((alap, aktiv))
 }

@@ -79,7 +79,8 @@ fn felkover_utan_az_escape_nem_zar_be_semmit() -> Result<(), String> {
     nagy_vermu_proba(|| {
         let mut pad = FelsosavProba::uj("902-felkover-esc")?;
         gepelt_szoveg(&mut pad)?;
-        pad.proba.kattint(191.0, 202.0);
+        // a stílusgombok sora a menüsorral együtt y=231-en áll
+        pad.proba.kattint(191.0, 231.0);
         pad.proba.varj("a Félkövér bekapcsol", |proba| {
             proba.app.global::<crate::SzovegAllapot>().get_felkover()
         })?;
