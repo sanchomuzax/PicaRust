@@ -39,7 +39,7 @@ pub(crate) struct Proba {
     felulet_ki: Sender<FeluletiEsemeny>,
     pub(super) menupontok: Rc<RefCell<Vec<RajzoltMenupont>>>,
     _arc_be: Receiver<Foto>,
-    _mentes: crate::mentes_masolat::MentesOrzo,
+    _mentes: Option<crate::mentes_eredeti_felulet::Orzok>,
 }
 
 impl Proba {
@@ -57,6 +57,14 @@ impl Proba {
         magassag: u32,
         iro: Option<crate::beallitas_tar::BeallitasIro>,
     ) -> Result<Self, String> {
+        Self::felepit(magassag, iro, false)
+    }
+
+    fn felepit(
+        magassag: u32,
+        iro: Option<crate::beallitas_tar::BeallitasIro>,
+        szerkesztovel: bool,
+    ) -> Result<Self, String> {
         let (ablak, app) = probaablak()?;
         ablak.set_size(PhysicalSize::new(1000, magassag));
 
@@ -71,14 +79,12 @@ impl Proba {
                 mtime_ns: 0,
             })
             .collect();
-        allapot.borrow_mut().hozzaad(
-            Mappa {
-                ut: PathBuf::from("album"),
-                nev: "album".to_string(),
-                fotok,
-            },
-            6,
-        );
+        let mappa = Mappa {
+            ut: PathBuf::from("album"),
+            nev: "album".to_string(),
+            fotok,
+        };
+        allapot.borrow_mut().hozzaad(mappa.clone(), 6);
         let modell = Rc::new(RacsModell::uj(Rc::clone(&allapot)));
         super::racs_felulet::modellt_beallit(&app, &allapot, &modell);
         let mappalista = Rc::new(VecModel::<MappaElem>::default());
@@ -90,20 +96,7 @@ impl Proba {
             Vec::new(),
             iro,
         );
-        oldalsav_kezelo.alkalmaz_mappak(
-            &app,
-            &[Mappa {
-                ut: PathBuf::from("album"),
-                nev: "album".to_string(),
-                fotok: (0..6)
-                    .map(|index| Foto {
-                        ut: PathBuf::from(format!("album/{index}.jpg")),
-                        meret: 1,
-                        mtime_ns: 0,
-                    })
-                    .collect(),
-            }],
-        );
+        oldalsav_kezelo.alkalmaz_mappak(&app, &[mappa]);
         let oldalsav_kezelo = Rc::new(RefCell::new(oldalsav_kezelo));
         let (felulet_ki, felulet_be) = mpsc::channel();
         let kereses = KeresesKezelo::uj(&app, Rc::clone(&allapot), Rc::clone(&modell));
@@ -151,7 +144,8 @@ impl Proba {
             diavetites,
             leiras_iro: munkasok::LeirasIro::indit(eredmeny_ki.clone()),
             szerkeszto: Rc::new(RefCell::new(crate::szerkeszto::Szerkeszto::default())),
-            szerkeszto_munkas: None,
+            szerkeszto_munkas: szerkesztovel
+                .then(|| crate::szerkeszto_munkas::SzerkesztoMunkas::indit(eredmeny_ki.clone())),
             meretfigyelo: Default::default(),
             athelyezes: Default::default(),
             duplikatum: crate::duplikatum_felulet::DuplikatumKezelo::uj(&app),
@@ -184,7 +178,7 @@ impl Proba {
             felulet_ki,
             menupontok,
             _arc_be: arc_be,
-            _mentes: mentes,
+            _mentes: Some(mentes),
         })
     }
 
@@ -797,3 +791,6 @@ mod nezo_billentyu_tesztek;
 
 #[path = "felulet_racs_meretezes_tesztek.rs"]
 mod meretezes;
+
+#[path = "felulet_racs_allvany_872.rs"]
+mod allvany_872;
