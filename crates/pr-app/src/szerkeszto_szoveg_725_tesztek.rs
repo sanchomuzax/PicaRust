@@ -226,9 +226,10 @@ fn tdd725_fogantyuval_forgatas_tapadassal_az_inibe_es_ujratoltve_ugyanott() -> R
         let (_, kijelolt, x, y, szog) = allapot(&p);
         assert!(kijelolt, "a forgatás után is a felirat a kijelölt");
         kozel(szog, std::f32::consts::FRAC_PI_4, 1e-4, "tapadó szög");
+        // a doboz a mentett bal felső sarka körül fordul (#843)
         let atlo = (w + h) * std::f32::consts::FRAC_1_SQRT_2;
         kozel(
-            x * ter.szel + atlo / 2.0,
+            x * ter.szel + (w - h) * std::f32::consts::FRAC_1_SQRT_2 / 2.0,
             x0 * ter.szel + w / 2.0,
             2.0,
             "közép x",
@@ -260,8 +261,13 @@ fn tdd725_fogantyuval_forgatas_tapadassal_az_inibe_es_ujratoltve_ugyanott() -> R
         );
         kozel(mentett[0].x as f32, x, 1e-5, "ini x");
         kozel(mentett[0].y as f32, y, 1e-5, "ini y");
-        // a PicasaPy alakja: az elforgatott befoglaló bal felső sarka
-        kozel(ter.bal + x * ter.szel, allo.bal + 6.0, 2.5, "befoglaló bal");
+        // 90 foknál a doboz bal felső sarka a befoglaló jobb felső sarka (#843)
+        kozel(
+            ter.bal + x * ter.szel,
+            allo.bal + allo.szel - 6.0,
+            2.5,
+            "a doboz sarka",
+        );
         kozel(
             ter.felso + y * ter.mag,
             allo.felso + 6.0,
@@ -481,7 +487,7 @@ fn tdd725_feliratok_kozott_valtva_a_mozgatas_es_forgatas_megmarad() -> Result<()
 
         // vissza az elsőre (az elforgatott dobozára kattintva): a változása él
         p.kattint(
-            ter.bal + x1 * ter.szel + 20.0,
+            ter.bal + x1 * ter.szel - 20.0,
             ter.felso + y1 * ter.mag + 40.0,
         );
         let (tartalom, _, x, y, szog) = allapot(&p);
@@ -561,7 +567,7 @@ fn tdd725_a_kep_szelen_forgatva_a_kozep_helyben_marad() -> Result<(), String> {
             "a befoglaló teteje a kép fölé lóg, nincs levágva: {y}"
         );
         kozel(
-            x * ter.szel + h / 2.0,
+            x * ter.szel - h / 2.0,
             x0 * ter.szel + w / 2.0,
             2.0,
             "közép x",
