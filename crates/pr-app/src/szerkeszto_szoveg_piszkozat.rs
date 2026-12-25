@@ -44,6 +44,8 @@ pub(super) struct Piszkozat {
     /// A betöltött blokk, amelyet a piszkozat szerkeszt: ebből derül ki, hogy
     /// a sorszám még ugyanarra a blokkra mutat-e.
     pub(super) eredeti: Option<SzovegBlokk>,
+    /// Az eredeti blokk azonos tartalmú példányai közül a helye.
+    pub(super) eredeti_azonos_sorszam: Option<usize>,
 }
 
 impl Default for Piszkozat {
@@ -71,12 +73,13 @@ impl Default for Piszkozat {
             betutipus_valtozott: false,
             meret_valtozott: false,
             eredeti: None,
+            eredeti_azonos_sorszam: None,
         }
     }
 }
 
 impl Piszkozat {
-    pub(super) fn blokkbol(blokk: &SzovegBlokk, index: usize) -> Self {
+    pub(super) fn blokkbol(blokk: &SzovegBlokk, index: usize, azonos_sorszam: usize) -> Self {
         Self {
             tartalom: blokk.tartalom.clone(),
             betutipus: blokk.betutipus.clone(),
@@ -100,6 +103,7 @@ impl Piszkozat {
             betutipus_valtozott: false,
             meret_valtozott: false,
             eredeti: Some(blokk.clone()),
+            eredeti_azonos_sorszam: Some(azonos_sorszam),
         }
     }
 
@@ -144,23 +148,28 @@ impl Piszkozat {
         blokkok
             .first()
             .filter(|blokk| !blokk.tartalom.is_empty())
-            .map_or_else(Self::default, |blokk| Self::blokkbol(blokk, 0))
+            .map_or_else(Self::default, |blokk| Self::blokkbol(blokk, 0, 0))
     }
 
-    /// A szerkesztett blokk helye a listában: a saját sorszámán, ha még ott
-    /// van, különben az első vele azonos blokk; `None`, ha nem azonosítható.
+    /// A szerkesztett blokk helye az azonos mentett alakú példányok között.
     fn helye(&self, blokkok: &[SzovegBlokk]) -> Option<usize> {
-        let (index, eredeti) = (self.kijelolt?, self.eredeti.as_ref()?);
-        if blokkok.get(index).is_some_and(|b| azonos(b, eredeti)) {
-            return Some(index);
-        }
-        blokkok.iter().position(|b| azonos(b, eredeti))
+        self.kijelolt?;
+        let eredeti = self.eredeti.as_ref()?;
+        let sorszam = self.eredeti_azonos_sorszam?;
+        blokkok
+            .iter()
+            .enumerate()
+            .filter(|(_, blokk)| azonos(blokk, eredeti))
+            .nth(sorszam)
+            .map(|(index, _)| index)
     }
 
     /// Ehhez a blokkhoz tartozik-e: a sorszám és a mentett alak együtt, mert
     /// két felirat teljesen azonos is lehet.
-    fn ehhez(&self, blokk: &SzovegBlokk, index: usize) -> bool {
-        self.kijelolt == Some(index) && self.eredeti.as_ref().is_some_and(|e| azonos(e, blokk))
+    fn ehhez(&self, blokk: &SzovegBlokk, index: usize, azonos_sorszam: usize) -> bool {
+        self.kijelolt == Some(index)
+            && self.eredeti_azonos_sorszam == Some(azonos_sorszam)
+            && self.eredeti.as_ref().is_some_and(|e| azonos(e, blokk))
     }
 
     /// A piszkozat a kívülről újraolvasott lista mellett: a kijelölés a saját
@@ -182,7 +191,11 @@ impl Piszkozat {
             *self
                 == Self {
                     atlatszosag,
-                    ..Self::blokkbol(eredeti, index)
+                    ..Self::blokkbol(
+                        eredeti,
+                        index,
+                        self.eredeti_azonos_sorszam.unwrap_or_default(),
+                    )
                 }
         });
         if erintetlen {
@@ -223,13 +236,14 @@ pub(super) fn felretesz(modositott: &[Piszkozat], p: &Piszkozat) -> Vec<Piszkoza
     let (Some(index), Some(eredeti)) = (p.kijelolt, p.eredeti.as_ref()) else {
         return modositott.to_vec();
     };
-    let mut uj = nelkule(modositott, eredeti, index);
+    let azonos_sorszam = p.eredeti_azonos_sorszam.unwrap_or_default();
+    let mut uj = nelkule(modositott, eredeti, index, azonos_sorszam);
     if (p.x, p.y, p.forgatas) != (eredeti.x, eredeti.y, eredeti.forgatas) {
         uj.push(Piszkozat {
             x: p.x,
             y: p.y,
             forgatas: p.forgatas,
-            ..Piszkozat::blokkbol(eredeti, index)
+            ..Piszkozat::blokkbol(eredeti, index, azonos_sorszam)
         });
     }
     uj
@@ -240,10 +254,11 @@ pub(super) fn nelkule(
     modositott: &[Piszkozat],
     blokk: &SzovegBlokk,
     index: usize,
+    azonos_sorszam: usize,
 ) -> Vec<Piszkozat> {
     modositott
         .iter()
-        .filter(|m| !m.ehhez(blokk, index))
+        .filter(|m| !m.ehhez(blokk, index, azonos_sorszam))
         .cloned()
         .collect()
 }
@@ -263,11 +278,16 @@ pub(super) fn athelyezve(modositott: &[Piszkozat], blokkok: &[SzovegBlokk]) -> V
 }
 
 /// A kijelölt blokk piszkozata a korábban félretett helyével és szögével.
-pub(super) fn visszahoz(modositott: &[Piszkozat], blokk: &SzovegBlokk, index: usize) -> Piszkozat {
-    let alap = Piszkozat::blokkbol(blokk, index);
+pub(super) fn visszahoz(
+    modositott: &[Piszkozat],
+    blokk: &SzovegBlokk,
+    index: usize,
+    azonos_sorszam: usize,
+) -> Piszkozat {
+    let alap = Piszkozat::blokkbol(blokk, index, azonos_sorszam);
     modositott
         .iter()
-        .find(|m| m.ehhez(blokk, index))
+        .find(|m| m.ehhez(blokk, index, azonos_sorszam))
         .map_or_else(
             || alap.clone(),
             |m| Piszkozat {
@@ -296,6 +316,17 @@ pub(super) fn modositasokkal(
 /// Azonos-e két blokk a mentett alakjában.
 fn azonos(a: &SzovegBlokk, b: &SzovegBlokk) -> bool {
     sorosit(std::slice::from_ref(a)) == sorosit(std::slice::from_ref(b))
+}
+
+/// A blokk előtti, mentett alakjában azonos példányok száma.
+pub(super) fn azonos_sorszam(blokkok: &[SzovegBlokk], index: usize) -> usize {
+    let Some(blokk) = blokkok.get(index) else {
+        return 0;
+    };
+    blokkok[..index]
+        .iter()
+        .filter(|elozo| azonos(elozo, blokk))
+        .count()
 }
 
 /// Az Alkalmaz ini-írása: csak a text és textactive kulcs változik, a
@@ -378,7 +409,7 @@ mod tesztek {
         let regiek = blokkok(&["Elso", "Masodik"]);
         let p = Piszkozat {
             atlatszosag: 0.25,
-            ..Piszkozat::blokkbol(&regiek[1], 1)
+            ..Piszkozat::blokkbol(&regiek[1], 1, 0)
         };
         let uj = p.ujratoltve(&blokkok(&["Elso"]));
         assert_eq!(uj.kijelolt, None);

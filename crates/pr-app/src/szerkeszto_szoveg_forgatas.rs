@@ -196,9 +196,7 @@ pub(super) fn talalat(
     sorszam: Option<usize>,
 ) -> i32 {
     let globalis = app.global::<SzovegAllapot>();
-    let sajat = sajat_doboz(&globalis, kep)
-        .filter(|_| !globalis.get_tartalom().is_empty())
-        .map(|doboz| (doboz, sorszam));
+    let sajat = sajat_doboz(&globalis, kep).map(|doboz| (doboz, sorszam));
     talalat_keres(pont, sajat, &tobbi_doboz(&globalis, kep))
 }
 

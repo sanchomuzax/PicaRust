@@ -282,12 +282,14 @@ export component SzovegReteg inherits Rectangle {
         clicked => {
             // a húzás nem kattintás, de üres helyen vagy másik feliraton
             // megcsúszva is az, ahogy a PicasaPy-ban
-            if (!self.huzott || self.talalt >= -1) {
-                if (self.talalt >= 0) {
-                    root.esemeny("text-kijeloles", self.talalt);
-                } else if (self.talalt == -2 && SzovegAllapot.tartalom != "") {
+            let talalat = self.huzott ? self.talalt
+                : root.talalat-itt(self.mouse-x, self.mouse-y);
+            if (!self.huzott || talalat >= -1) {
+                if (talalat >= 0) {
+                    root.esemeny("text-kijeloles", talalat);
+                } else if (talalat == -2 && SzovegAllapot.tartalom != "") {
                     self.jelol(self.mouse-x, self.mouse-y, false);
-                } else if (self.talalt == -1 && self.kepen) {
+                } else if (talalat == -1 && self.kepen) {
                     SzovegAllapot.x = self.eger-u();
                     SzovegAllapot.y = self.eger-v();
                     SzovegAllapot.van-hely = true;
