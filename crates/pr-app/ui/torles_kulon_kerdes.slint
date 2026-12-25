@@ -4,6 +4,29 @@
 // (referencia/picasapy-torles/picasapy-torles-azonnali.png). A Mégse van fókuszban, keret nélkül,
 // ahogy a PicasaPy-ban: az Esc, az Enter és a Szóköz azt nyomja (app.slint).
 import { AthelyezesAllapot } from "athelyezes.slint";
+import { DuplikatumAllapot } from "duplikatum.slint";
+
+export global KulonTorlesAllapot {
+    // Tabbal a Törlés gomb is elérhető; minden új kérdés a Mégse gombról indul
+    in-out property <bool> torol-fokusz: false;
+    public function valasz(kod: int) {
+        root.torol-fokusz = false;
+        if (DuplikatumAllapot.vegleges-torles-kerdes) {
+            DuplikatumAllapot.vegleges-torles-valasz(kod);
+        } else {
+            AthelyezesAllapot.torles-valasz(kod);
+        }
+    }
+    public function billentyu(szoveg: string) {
+        if (szoveg == Key.Tab || szoveg == Key.Backtab) {
+            root.torol-fokusz = !root.torol-fokusz;
+        } else if (szoveg == Key.Escape) {
+            root.valasz(0);
+        } else if (szoveg == Key.Return || szoveg == Key.Space) {
+            root.valasz(root.torol-fokusz ? 1 : 0);
+        }
+    }
+}
 
 component KerdesGomb inherits Rectangle {
     in property <string> felirat;
@@ -66,14 +89,14 @@ export component KulonTorlesKerdes inherits Rectangle {
             width: 55px;
             felirat: AthelyezesAllapot.gomb;
             zold: true;
-            kattintva => { AthelyezesAllapot.torles-valasz(1); }
+            kattintva => { KulonTorlesAllapot.valasz(1); }
         }
         KerdesGomb {
             x: 269px;
             y: lap.height - 35px;
             width: 57px;
             felirat: "Mégse";
-            kattintva => { AthelyezesAllapot.torles-valasz(0); }
+            kattintva => { KulonTorlesAllapot.valasz(0); }
         }
     }
 }

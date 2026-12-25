@@ -300,18 +300,34 @@ fn tdd787_j6_a_masodik_exif_belyegkepe_is_kikerul() -> Result<(), String> {
         &[b"Exif\0\0".as_slice(), b"II*\0\x08\0\0\0\0\0\0\0\0\0"].concat(),
     );
     let titok = b"SECOND_EXIF_THUMB_787";
-    let ifd0 = tabla(&[], 14);
-    let ifd1 = tabla(&[(0x0201, 4, 1, 44), (0x0202, 4, 1, titok.len() as u32)], 0);
+    // IFD0: Make (0x010F) és Orientation (0x0112) megmaradó mezőkkel
+    let ifd0 = tabla(&[(0x010F, 2, 7, 38), (0x0112, 3, 1, 6)], 46);
+    let ifd1 = tabla(&[(0x0201, 4, 1, 76), (0x0202, 4, 1, titok.len() as u32)], 0);
     let mut tiff = b"II*\0\x08\0\0\0".to_vec();
     tiff.extend_from_slice(&ifd0);
+    tiff.extend_from_slice(b"Kamera\0\0");
     tiff.extend_from_slice(&ifd1);
-    assert_eq!(tiff.len(), 44);
+    assert_eq!(tiff.len(), 76);
     tiff.extend_from_slice(titok);
     let masodik = szegmens(0xE1, &[b"Exif\0\0".as_slice(), &tiff].concat());
     let ki = exportalt(&tar, "ket_exif.jpg", &[elso, masodik])?;
     assert!(
         !tartalmazza(&ki, titok),
         "a második EXIF-szegmens régi bélyegképe bent maradt"
+    );
+    let masodik_ki = super::metaadat::szegmensek(&ki)
+        .into_iter()
+        .filter(|(m, s)| *m == 0xE1 && s.get(4..).is_some_and(|t| t.starts_with(b"Exif\0\0")))
+        .nth(1)
+        .ok_or("a második EXIF-szegmens elveszett")?
+        .1;
+    let tiff_ki = &masodik_ki[10..];
+    let ifd0_ki = ifd_bejegyzesek(tiff_ki, tiff_szm(tiff_ki, 4, 4) as usize);
+    assert!(ifd0_ki.iter().any(|b| b.0 == 0x010F), "0x010F elveszett");
+    assert!(tartalmazza(tiff_ki, b"Kamera\0"));
+    assert_eq!(
+        ifd0_ki.iter().find(|b| b.0 == 0x0112).map(|b| b.3 & 0xFFFF),
+        Some(1)
     );
     Ok(())
 }
@@ -361,6 +377,35 @@ fn tdd787_j7_a_kiterjesztett_xmp_belyegkepe_kikerul_es_a_kulcsszo_megmarad() -> 
         guid.as_bytes(),
         "a módosított csomag GUID-ja változzon"
     );
+    // A kiterjesztett XMP darabjai összerakva egyeznek a bélyegkép nélküli forrás-XML-lel
+    let ext_fej = b"http://ns.adobe.com/xmp/extension/\0".len();
+    let mut osszerakott = Vec::new();
+    let mut vart_teljes = None;
+    for (_, seg) in &ext {
+        let torzs = &seg[4 + ext_fej..];
+        assert_eq!(&torzs[..32], uj_guid.as_slice());
+        let teljes = u32::from_be_bytes(torzs[32..36].try_into().map_err(|_| "teljes")?);
+        let eltol = u32::from_be_bytes(torzs[36..40].try_into().map_err(|_| "eltol")?);
+        assert_eq!(*vart_teljes.get_or_insert(teljes), teljes);
+        assert_eq!(eltol as usize, osszerakott.len());
+        osszerakott.extend_from_slice(&torzs[40..]);
+    }
+    assert_eq!(Some(osszerakott.len() as u32), vart_teljes);
+    let vart_xml = format!(
+        "{META_KEZDET}{RDF_KEZDET}{KULCSSZO}<dc:source>{feltoltes}</dc:source>{RDF_VEG}{META_VEG}"
+    );
+    assert_eq!(osszerakott, vart_xml.as_bytes());
+    Ok(())
+}
+
+fn ellenoriz_ifd0_megmarad(ki: &[u8]) -> Result<(), String> {
+    let sorok = ifd0_a_kimenetbol(ki)?;
+    assert!(sorok.iter().any(|b| b.0 == 0x010F), "0x010F elveszett");
+    assert!(tartalmazza(ki, b"Kamera\0"), "Make értéke elveszett");
+    assert_eq!(
+        sorok.iter().find(|b| b.0 == 0x0112).map(|b| b.3 & 0xFFFF),
+        Some(1)
+    );
     Ok(())
 }
 
@@ -369,25 +414,26 @@ fn tdd787_j8_csonka_ifd1_eseten_sem_maradnak_bent_a_belyegkeppontok() -> Result<
     let tar = Tar::uj("csonka-ifd1")?;
     let titok = b"THMB";
     let mut tiff = b"II*\0\x08\0\0\0".to_vec();
-    tiff.extend_from_slice(&tabla(&[], 14));
+    tiff.extend_from_slice(&tabla(&[(0x010F, 2, 7, 38), (0x0112, 3, 1, 6)], 46));
+    tiff.extend_from_slice(b"Kamera\0\0");
     tiff.extend_from_slice(&3u16.to_le_bytes());
-    tiff.extend_from_slice(&bejegyzes(0x0201, 4, 1, &44u32.to_le_bytes()));
+    tiff.extend_from_slice(&bejegyzes(0x0201, 4, 1, &76u32.to_le_bytes()));
     tiff.extend_from_slice(&bejegyzes(
         0x0202,
         4,
         1,
         &(titok.len() as u32).to_le_bytes(),
     ));
-    tiff.resize(44, 0);
+    tiff.resize(76, 0);
     tiff.extend_from_slice(titok);
-    assert_eq!(tiff.len(), 48);
+    assert_eq!(tiff.len(), 80);
     let exif = szegmens(0xE1, &[b"Exif\0\0".as_slice(), &tiff].concat());
     let ki = exportalt(&tar, "csonka.jpg", &[exif])?;
     assert!(
         !tartalmazza(&ki, titok),
         "a csonka IFD1 után maradt képpont a forrás bélyegképéből"
     );
-    Ok(())
+    ellenoriz_ifd0_megmarad(&ki)
 }
 
 #[test]
@@ -395,12 +441,13 @@ fn tdd787_j9_ifd1_tulnyulo_belyegkephossz_eseten_sem_maradnak_bent_a_bajtok() ->
 {
     let tar = Tar::uj("tulnyulo-ifd1")?;
     let titok = b"THUMB_OVERFLOW_787";
-    let ifd0 = tabla(&[], 14);
-    let ifd1 = tabla(&[(0x0201, 4, 1, 44), (0x0202, 4, 1, 65_535)], 0);
+    let ifd0 = tabla(&[(0x010F, 2, 7, 38), (0x0112, 3, 1, 6)], 46);
+    let ifd1 = tabla(&[(0x0201, 4, 1, 76), (0x0202, 4, 1, 65_535)], 0);
     let mut tiff = b"II*\0\x08\0\0\0".to_vec();
     tiff.extend_from_slice(&ifd0);
+    tiff.extend_from_slice(b"Kamera\0\0");
     tiff.extend_from_slice(&ifd1);
-    assert_eq!(tiff.len(), 44);
+    assert_eq!(tiff.len(), 76);
     tiff.extend_from_slice(titok);
     let exif = szegmens(0xE1, &[b"Exif\0\0".as_slice(), &tiff].concat());
     let ki = exportalt(&tar, "tulnyulo.jpg", &[exif])?;
@@ -408,27 +455,28 @@ fn tdd787_j9_ifd1_tulnyulo_belyegkephossz_eseten_sem_maradnak_bent_a_bajtok() ->
         !tartalmazza(&ki, titok),
         "a blokkon túlnyúló bélyegképhossz mellett a bájtok bent maradtak"
     );
-    Ok(())
+    ellenoriz_ifd0_megmarad(&ki)
 }
 
 #[test]
 fn tdd787_j10_azonos_ifd1_belyegkepet_mutato_mezoparoknal_is_nullaz() -> Result<(), String> {
     let tar = Tar::uj("ifd1-alias")?;
     let titok = b"THUMB_ALIAS_787";
-    let ifd0 = tabla(&[], 14);
+    let ifd0 = tabla(&[(0x010F, 2, 7, 38), (0x0112, 3, 1, 6)], 46);
     let ifd1 = tabla(
         &[
-            (0x0201, 4, 1, 68),
+            (0x0201, 4, 1, 100),
             (0x0202, 4, 1, titok.len() as u32),
-            (0x0111, 4, 1, 68),
+            (0x0111, 4, 1, 100),
             (0x0117, 4, 1, titok.len() as u32),
         ],
         0,
     );
     let mut tiff = b"II*\0\x08\0\0\0".to_vec();
     tiff.extend_from_slice(&ifd0);
+    tiff.extend_from_slice(b"Kamera\0\0");
     tiff.extend_from_slice(&ifd1);
-    assert_eq!(tiff.len(), 68);
+    assert_eq!(tiff.len(), 100);
     tiff.extend_from_slice(titok);
     let exif = szegmens(0xE1, &[b"Exif\0\0".as_slice(), &tiff].concat());
     let ki = exportalt(&tar, "alias.jpg", &[exif])?;
@@ -436,7 +484,7 @@ fn tdd787_j10_azonos_ifd1_belyegkepet_mutato_mezoparoknal_is_nullaz() -> Result<
         !tartalmazza(&ki, titok),
         "a két mezőpár ugyanarra a bélyegképadatra mutat"
     );
-    Ok(())
+    ellenoriz_ifd0_megmarad(&ki)
 }
 
 #[test]

@@ -4,18 +4,19 @@
 //! átvitel, a szerkesztések beégetése (#737, #786), vízjel (#785), a mentett
 //! felirat (#814). Következő: párbeszéd.
 
-use image::{imageops, RgbImage};
+use image::RgbImage;
 use pr_ini::mezok::photo_fields;
 use pr_ini::{Encoding, IniDocument};
-use pr_render::lanc::szoveg::{aktiv_ertelmezese, SzovegBlokk, SzovegErtek};
-use pr_render::szoveg_rajz::felirat_rajzolas_betukkel;
-use pr_render::vagas::{alkalmaz_vagassal_folyamban, tenyleges_lepesek};
+use pr_render::lanc::szoveg::SzovegBlokk;
+use pr_render::vagas::{alkalmaz_vagassal_folyamban_jelzessel, tenyleges_lepesek};
 use std::collections::HashMap;
 use std::fs::File;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+#[path = "exportalas_felirat.rs"]
+mod felirat;
 #[path = "exportalas_film.rs"]
 mod film;
 #[path = "exportalas_jpeg.rs"]
@@ -33,10 +34,9 @@ pub(crate) fn jpeg_420(kep: &image::RgbImage, minoseg: u8) -> Result<Vec<u8>, St
 pub(crate) mod metaadat;
 #[path = "exportalas_vizjel.rs"]
 mod vizjel;
+
+pub(crate) use felirat::{bekapcsolt_feliratok, felirat_raegetese, tukroz_es_forgat};
 pub const MERET_ELOBEALLITASOK: [u32; 7] = [320, 480, 640, 800, 1024, 1200, 1600];
-/// A szerkesztő előnézetének hosszabb éle (a PicasaPy `_MAX_PREVIEW_EDGE`-e): a felirat körvonala
-/// ezen a vásznon legfeljebb 8 képpont, ezért a nagyobb képen arányosan vastagabb.
-pub(crate) const SZERKESZTO_ELONEZET_EL: u32 = 2560;
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum MinosegFokozat {
     #[default]
@@ -365,31 +365,118 @@ fn kicsinyitve(kep: RgbImage, max_meret: Option<u32>) -> RgbImage {
 }
 
 fn exif_feluliras_datum(nyers: &str) -> Result<String, String> {
-    let mut alap = nyers.trim();
-    if let Some(csonk) = alap.strip_suffix('Z') {
-        alap = csonk;
-    } else if let Some(ido) = alap.find(['T', ' ']) {
-        // az időzóna `+01`, `+0100` és `+01:00` alakban is jöhet, ahogy a `fromisoformat` fogadja
-        if let Some(pos) = alap[ido..].rfind(['+', '-']) {
-            let farok = alap[ido + pos + 1..].replacen(':', "", 1);
-            if matches!(farok.len(), 2 | 4) && farok.bytes().all(|b| b.is_ascii_digit()) {
-                alap = &alap[..ido + pos];
-            }
-        }
-    }
-    let idopont = crate::idobelyeg::Idopont::elemez(alap)
-        .ok_or_else(|| format!("érvénytelen dátumfelülírás: {nyers}"))?;
+    let hiba = || format!("érvénytelen dátumfelülírás: {nyers}");
+    let szoveg = nyers.trim();
+    let (nap, maradek) = iso_datum_resz(szoveg).ok_or_else(hiba)?;
+    let (ora, perc, mp, mikro) = if maradek.is_empty() {
+        (0, 0, 0, 0)
+    } else {
+        let mut jelek = maradek.chars();
+        let _elvalaszto = jelek.next().ok_or_else(hiba)?;
+        let ido = idozona_levagasa(jelek.as_str()).ok_or_else(hiba)?;
+        hms_resz(ido, true).ok_or_else(hiba)?
+    };
+    let idopont = crate::idobelyeg::Idopont::uj(nap, ora, perc, mp, mikro).ok_or_else(hiba)?;
     let nap = idopont.nap();
-    let mp = idopont.napi_masodperc();
+    let napi = idopont.napi_masodperc();
     Ok(format!(
         "{:04}:{:02}:{:02} {:02}:{:02}:{:02}",
         nap.ev(),
         nap.honap(),
         nap.nap(),
-        mp / 3600,
-        mp % 3600 / 60,
-        mp % 60
+        napi / 3600,
+        napi % 3600 / 60,
+        napi % 60
     ))
+}
+
+fn szam_szelet(szoveg: &str, darab: usize) -> Option<(u32, &str)> {
+    let eleje = szoveg.get(..darab)?;
+    eleje
+        .bytes()
+        .all(|b| b.is_ascii_digit())
+        .then(|| eleje.parse().ok().map(|v| (v, &szoveg[darab..])))?
+}
+
+fn iso_datum_resz(szoveg: &str) -> Option<(crate::idobelyeg::NaptariNap, &str)> {
+    let (ev, r) = szam_szelet(szoveg, 4)?;
+    if !(1..=9999).contains(&ev) {
+        return None;
+    }
+    let (ho, nap, maradek) = if let Some(utana) = r.strip_prefix('-') {
+        let (ho, utana) = szam_szelet(utana, 2)?;
+        let (nap, maradek) = szam_szelet(utana.strip_prefix('-')?, 2)?;
+        (ho, nap, maradek)
+    } else {
+        let (ho, utana) = szam_szelet(r, 2)?;
+        let (nap, maradek) = szam_szelet(utana, 2)?;
+        (ho, nap, maradek)
+    };
+    let nap_obj = crate::idobelyeg::NaptariNap::uj(
+        ev as i32,
+        u8::try_from(ho).ok()?,
+        u8::try_from(nap).ok()?,
+    )?;
+    Some((nap_obj, maradek))
+}
+
+fn idozona_levagasa(szoveg: &str) -> Option<&str> {
+    if let Some(alap) = szoveg.strip_suffix(['Z', 'z']) {
+        return Some(alap);
+    }
+    let Some(pos) = szoveg.rfind(['+', '-']) else {
+        return Some(szoveg);
+    };
+    hms_resz(&szoveg[pos + 1..], false)?;
+    Some(&szoveg[..pos])
+}
+
+fn hms_resz(szoveg: &str, vesszo_is: bool) -> Option<(u8, u8, u8, u32)> {
+    let tort_jel = |c: char| c == '.' || (vesszo_is && c == ',');
+    let (alap, mikro) = match szoveg.find(tort_jel) {
+        Some(pos) => {
+            let tort = &szoveg[pos + 1..];
+            if tort.is_empty() || !tort.bytes().all(|b| b.is_ascii_digit()) {
+                return None;
+            }
+            let ertekes = &tort[..tort.len().min(6)];
+            let mikro = format!("{ertekes:0<6}").parse().ok()?;
+            (&szoveg[..pos], mikro)
+        }
+        None => (szoveg, 0),
+    };
+    let (ora, perc, mp) = if alap.contains(':') {
+        let (o, r) = szam_szelet(alap, 2)?;
+        let (p, r) = szam_szelet(r.strip_prefix(':')?, 2)?;
+        let m = if r.is_empty() {
+            0
+        } else {
+            let (m, vege) = szam_szelet(r.strip_prefix(':')?, 2)?;
+            if !vege.is_empty() {
+                return None;
+            }
+            m
+        };
+        (o, p, m)
+    } else {
+        let (o, r) = szam_szelet(alap, 2)?;
+        let (p, r) = if r.is_empty() {
+            (0, "")
+        } else {
+            szam_szelet(r, 2)?
+        };
+        let m = if r.is_empty() {
+            0
+        } else {
+            let (m, vege) = szam_szelet(r, 2)?;
+            if !vege.is_empty() {
+                return None;
+            }
+            m
+        };
+        (o, p, m)
+    };
+    (ora < 24 && perc < 60 && mp < 60).then_some((ora as u8, perc as u8, mp as u8, mikro))
 }
 
 /// A kép ini-beli szerkesztése: nyers `filters=` lánc, `crop=` kulcs,
@@ -451,20 +538,6 @@ fn szerkesztes(forras: &Path) -> Result<Szerkesztes, String> {
     })
 }
 
-/// A `text=` blokkjai, ha a felirat nincs kikapcsolva (`textactive=0`); az üres tartalmúak nem.
-pub(crate) fn bekapcsolt_feliratok(
-    text: Option<&str>,
-    textactive: Option<&str>,
-) -> Vec<SzovegBlokk> {
-    match text.map(SzovegErtek::ertelmez) {
-        Some(SzovegErtek::Blokkok(blokkok)) if aktiv_ertelmezese(textactive) => blokkok
-            .into_iter()
-            .filter(|b| !b.tartalom.is_empty())
-            .collect(),
-        _ => Vec::new(),
-    }
-}
-
 fn nem_utf8_szakasz<'a>(
     dokumentum: &'a IniDocument,
     nev_os: &std::ffi::OsStr,
@@ -499,31 +572,13 @@ fn renderelt(
     szemcsek: &mut usize,
 ) -> Result<(RgbImage, bool), String> {
     let kep = pr_thumbs::belyegkep::dekodol_tajolva(forras, u16::MAX)?;
-    let forras_meret = kep.dimensions();
     // a körvonal léptéke a forrásé, nem a vágotté: a szerkesztő is a forrást kicsinyíti
     let hosszabb_el = kep.width().max(kep.height());
     let lepesek = tenyleges_lepesek(&szerkesztes.lanc, szerkesztes.crop.as_deref());
-    let van_vagas = lepesek.iter().any(|lepes| lepes.nev == "crop64");
-    let mut kep = alkalmaz_vagassal_folyamban(&lepesek, &kep, 1.0, szemcsek);
-    let vagott = van_vagas && kep.dimensions() != forras_meret;
-    if !szerkesztes.feliratok.is_empty() {
-        let leptek = (hosszabb_el as f32 / SZERKESZTO_ELONEZET_EL as f32).max(1.0);
-        let feloldo = crate::szoveg_betuk::mentett_betu_betoltve;
-        kep = felirat_rajzolas_betukkel(&kep, &szerkesztes.feliratok, leptek, &feloldo);
-    }
-    if szerkesztes.tukrozes & 1 != 0 {
-        imageops::flip_horizontal_in_place(&mut kep);
-    }
-    if szerkesztes.tukrozes & 2 != 0 {
-        imageops::flip_vertical_in_place(&mut kep);
-    }
+    let (kep, vagott) = alkalmaz_vagassal_folyamban_jelzessel(&lepesek, &kep, 1.0, szemcsek);
+    let kep = felirat_raegetese(kep, &szerkesztes.feliratok, hosszabb_el);
     Ok((
-        match szerkesztes.forgatas % 4 {
-            1 => imageops::rotate90(&kep),
-            2 => imageops::rotate180(&kep),
-            3 => imageops::rotate270(&kep),
-            _ => kep,
-        },
+        tukroz_es_forgat(kep, szerkesztes.tukrozes, szerkesztes.forgatas),
         vagott,
     ))
 }

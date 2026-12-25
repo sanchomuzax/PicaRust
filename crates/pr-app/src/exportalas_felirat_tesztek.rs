@@ -5,6 +5,7 @@
 
 use super::*;
 use crate::kepernyokep::{kepek_osszevetese, picasapy_referencia_fajl};
+use image::imageops;
 use pr_render::lanc::szoveg::{SzovegBlokk, SzovegErtek};
 use std::fs;
 use std::io::Write;
@@ -109,6 +110,14 @@ fn blokkok(ini: &str, nev: &str) -> Result<Vec<SzovegBlokk>, String> {
     }
 }
 
+/// A `vagott.jpg` felirata középre igazított: a PicasaPy a tárolt pontot a sor közepének veszi,
+/// mi (#843) az eredeti Picasát követve a doboz bal felső sarkának. A mércével való
+/// összevetéshez a pont a sor fél szélességével (269,2 képpont az 512 széles vágott képen)
+/// balra kerül: 0,5 - 269,2 / 2 / 512 = 0,237106.
+fn picasapy_helyere(ini: &str) -> String {
+    ini.replace("0.500000,0.300000,0.133333", "0.237106,0.300000,0.133333")
+}
+
 /// Az a téglalap, ahol a kettő bármely csatornában 32-nél többel eltér: (x0, y0, x1, y1).
 fn kulonbseg(a: &RgbImage, b: &RgbImage) -> Option<(u32, u32, u32, u32)> {
     a.enumerate_pixels()
@@ -159,7 +168,7 @@ fn felulethuseg_sor(
 fn a_mentett_felirat_rakerul_az_exportalt_kepre_a_picasapy_rajzoloja_szerint_814(
 ) -> Result<(), String> {
     let tar = Tar::uj("kepen")?;
-    let ini = merce_ini()?;
+    let ini = picasapy_helyere(&merce_ini()?);
     let forras = merce_fajl("forras.jpg")?;
     let feliratos = exportal_keszletet(&tar.0.join("feliratos"), &ini, &forras, &ESETEK)?;
     let csupasz = felirat_nelkul(&ini);
@@ -273,5 +282,277 @@ fn a_nagy_kepen_a_korvonal_a_szerkesztoben_latottal_aranyos_814() -> Result<(), 
             "{nev}: az összevetés vak a feliratra: {nelkuli:?}"
         );
     }
+    Ok(())
+}
+
+#[test]
+fn tobb_felirat_egy_kepen_es_felig_atlatszo_korvonal_az_exportban_814_maradek() -> Result<(), String>
+{
+    use pr_render::lanc::szoveg::sorosit;
+
+    let tar = Tar::uj("tobb-felirat")?;
+    let forras = merce_fajl("forras.jpg")?;
+
+    let mut felso = SzovegBlokk::uj("Felső felirat".to_owned(), 0.08, 0.12);
+    felso.meret = 42.0 / 360.0;
+    felso.kitolto_argb = 0xffff_dc28;
+    felso.korvonal_argb = 0xff00_0000;
+    felso.korvonal_vastagsag = 1.0;
+
+    let mut also = SzovegBlokk::uj("IIII".to_owned(), 0.12, 0.65);
+    also.meret = 120.0 / 360.0;
+    also.kitolto_argb = 0xffff_ffff;
+    also.korvonal_argb = 0xffff_0000;
+    also.korvonal_vastagsag = 1.0;
+    also.atlatszosag = 0.5;
+
+    let ini_ketto = format!(
+        "[kep.jpg]\ntext={}\ntextactive=1\n",
+        sorosit(&[felso.clone(), also.clone()])
+    );
+    let ini_csak_felso = format!("[kep.jpg]\ntext={}\ntextactive=1\n", sorosit(&[felso]));
+    let ini_csak_also = format!("[kep.jpg]\ntext={}\ntextactive=1\n", sorosit(&[also]));
+    let ini_ures = "[kep.jpg]\n".to_owned();
+
+    let ki_ketto = exportal_keszletet(
+        &tar.0.join("ketto"),
+        &ini_ketto,
+        &forras,
+        &[("kep.jpg", None)],
+    )?;
+    let ki_felso = exportal_keszletet(
+        &tar.0.join("felso"),
+        &ini_csak_felso,
+        &forras,
+        &[("kep.jpg", None)],
+    )?;
+    let ki_also = exportal_keszletet(
+        &tar.0.join("also"),
+        &ini_csak_also,
+        &forras,
+        &[("kep.jpg", None)],
+    )?;
+    let ki_ures = exportal_keszletet(
+        &tar.0.join("ures"),
+        &ini_ures,
+        &forras,
+        &[("kep.jpg", None)],
+    )?;
+
+    let (ketto, csak_felso, csak_also, ures) = (
+        rgb(&ki_ketto[0])?,
+        rgb(&ki_felso[0])?,
+        rgb(&ki_also[0])?,
+        rgb(&ki_ures[0])?,
+    );
+    let felso_doboz =
+        kulonbseg(&csak_felso, &ures).ok_or("nincs felső felirat a külön próbaképen")?;
+    let also_doboz = kulonbseg(&csak_also, &ures).ok_or("nincs alsó felirat a külön próbaképen")?;
+    assert!(felso_doboz.3 < also_doboz.1, "a két felirat átfedi egymást");
+
+    // mindkét felirat ott van az exporton: egyik összehasonlításnál a másik sávja azonos marad
+    let f_e = elteres(&ketto, &csak_felso, felso_doboz)?;
+    assert!(
+        f_e.eltero_arany() <= 0.01,
+        "a felső felirat sérült: {f_e:?}"
+    );
+    let a_e = elteres(&ketto, &csak_also, also_doboz)?;
+    assert!(
+        a_e.eltero_arany() <= 0.01,
+        "az alsó felirat sérült: {a_e:?}"
+    );
+
+    let f_ures = elteres(&ketto, &ures, felso_doboz)?;
+    assert!(f_ures.eltero_arany() > 0.10, "hiányzik a felső felirat");
+    let a_ures = elteres(&ketto, &ures, also_doboz)?;
+    assert!(a_ures.eltero_arany() > 0.10, "hiányzik az alsó felirat");
+
+    // félig átlátszó, piros körvonalas fehér szöveg a közös égetőn: a fehér belsején nem üt át a piros
+    let fekete = RgbImage::from_pixel(400, 200, image::Rgb([0, 0, 0]));
+    let mut felem = SzovegBlokk::uj("III".to_owned(), 0.1, 0.1);
+    felem.meret = 0.6;
+    felem.atlatszosag = 0.5;
+    felem.korvonal_argb = 0xffff_0000;
+    felem.korvonal_vastagsag = 1.0;
+    let felem_rgb = felirat_raegetese(fekete, &[felem], 400);
+    let atuto = felem_rgb
+        .pixels()
+        .filter(|p| p.0[0] > 145 && p.0[1] > 95 && p.0[2] > 95)
+        .count();
+    assert_eq!(
+        atuto, 0,
+        "a piros körvonal átüt a félig átlátszó kitöltésen"
+    );
+    Ok(())
+}
+
+#[test]
+fn tukrozott_kepen_a_felirat_a_keppel_egyutt_tukrozodik_az_exportban_814_maradek(
+) -> Result<(), String> {
+    let tar = Tar::uj("tukrozott")?;
+    let ini = merce_ini()?;
+    let sima_text = ini
+        .lines()
+        .find(|s| s.starts_with("text="))
+        .ok_or("nincs sima text=")?;
+    let forras = merce_fajl("forras.jpg")?;
+    let merce = rgb(&merce_fajl("ref-sima.png")?)?;
+    let forras_kep = rgb(&forras)?;
+    let d_sima = kulonbseg(&merce, &forras_kep).ok_or("nincs referencia-különbség")?;
+
+    let egyedi_ini = format!(
+        "[vizszintes.jpg]\nflipped=flipped(1)\n{sima_text}\ntextactive=1\n\
+         [fuggoleges.jpg]\nflipped=flipped(2)\n{sima_text}\ntextactive=1\n\
+         [mindketto.jpg]\nflipped=flipped(1)\nrotate=rotate(1)\n{sima_text}\ntextactive=1\n"
+    );
+    let csupasz = "[vizszintes.jpg]\nflipped=flipped(1)\n\
+                   [fuggoleges.jpg]\nflipped=flipped(2)\n\
+                   [mindketto.jpg]\nflipped=flipped(1)\nrotate=rotate(1)\n";
+    let esetek = [
+        ("vizszintes.jpg", None),
+        ("fuggoleges.jpg", None),
+        ("mindketto.jpg", None),
+    ];
+    let feliratos = exportal_keszletet(&tar.0.join("feliratos"), &egyedi_ini, &forras, &esetek)?;
+    let nelkule = exportal_keszletet(&tar.0.join("csupasz"), csupasz, &forras, &esetek)?;
+
+    for ((&(nev, _), ut), iker) in esetek.iter().zip(&feliratos).zip(&nelkule) {
+        let (kimenet, iker_kep) = (rgb(ut)?, rgb(iker)?);
+        let hely =
+            kulonbseg(&kimenet, &iker_kep).ok_or_else(|| format!("{nev}: hiányzik a felirat"))?;
+        let vissza = match nev {
+            "vizszintes.jpg" => {
+                assert!(
+                    hely.0 >= 200,
+                    "vízszintes tükrözés után bal oldalon maradt: {hely:?}"
+                );
+                imageops::flip_horizontal(&kimenet)
+            }
+            "fuggoleges.jpg" => {
+                assert!(
+                    hely.1 >= 240,
+                    "függőleges tükrözés után felül maradt: {hely:?}"
+                );
+                imageops::flip_vertical(&kimenet)
+            }
+            _ => {
+                assert_eq!(kimenet.dimensions(), (480, 640));
+                imageops::flip_horizontal(&imageops::rotate270(&kimenet))
+            }
+        };
+        let torzs = nev.trim_end_matches(".jpg");
+        let e = elteres(&vissza, &merce, d_sima)?;
+        felulethuseg_sor(&format!("tukrozott-{torzs}"), d_sima, &e)?;
+        assert!(
+            e.eltero_arany() <= 0.05,
+            "{nev}: eltér a PicasaPy-tól: {e:?}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn vizjel_es_felirat_egyutt_kerul_az_exportalt_kepre_814_maradek() -> Result<(), String> {
+    let tar = Tar::uj("vizjel-felirat")?;
+    let ini = merce_ini()?;
+    let forras = merce_fajl("forras.jpg")?;
+    let merce = rgb(&merce_fajl("ref-sima.png")?)?;
+    let sima_text = ini
+        .lines()
+        .find(|s| s.starts_with("text="))
+        .ok_or("nincs sima text=")?;
+    let ini_feliratos = format!(
+        "[sima.jpg]\n{sima_text}\ntextactive=1\n\
+         [forgatott.jpg]\nrotate=rotate(1)\n{sima_text}\ntextactive=1\n"
+    );
+    let ini_csupasz = "[sima.jpg]\n[forgatott.jpg]\nrotate=rotate(1)\n";
+
+    let export_egy =
+        |mappa: &str, ini_sz: &str, vizjel: Option<&str>| -> Result<(PathBuf, PathBuf), String> {
+            let fm = tar.0.join(mappa);
+            fs::create_dir_all(&fm).map_err(|e| e.to_string())?;
+            fs::write(fm.join(".picasa.ini"), ini_sz).map_err(|e| e.to_string())?;
+            let sima = fm.join("sima.jpg");
+            let forg = fm.join("forgatott.jpg");
+            fs::copy(&forras, &sima).map_err(|e| e.to_string())?;
+            fs::copy(&forras, &forg).map_err(|e| e.to_string())?;
+            let b = Beallitasok {
+                vizjel: vizjel.map(str::to_owned),
+                ..Default::default()
+            };
+            let cel = tar.0.join(format!("cel-{mappa}"));
+            let j = exportal(
+                &[
+                    Elem {
+                        forras: sima,
+                        taken_at_override: None,
+                    },
+                    Elem {
+                        forras: forg,
+                        taken_at_override: None,
+                    },
+                ],
+                &cel,
+                &b,
+            );
+            assert!(j.hibas.is_empty() && j.kesz.len() == 2, "{:?}", j.okok);
+            Ok((cel.join("sima.jpg"), cel.join("forgatott.jpg")))
+        };
+
+    let (mindketto_s, mindketto_f) = export_egy("mindketto", &ini_feliratos, Some("PicaRust"))?;
+    let (csak_felirat_s, _) = export_egy("felirat", &ini_feliratos, None)?;
+    let (csak_vizjel_s, csak_vizjel_f) = export_egy("vizjel", ini_csupasz, Some("PicaRust"))?;
+    let (ures_s, _) = export_egy("ures", ini_csupasz, None)?;
+
+    let (k_m, k_f, k_v, k_u) = (
+        rgb(&mindketto_s)?,
+        rgb(&csak_felirat_s)?,
+        rgb(&csak_vizjel_s)?,
+        rgb(&ures_s)?,
+    );
+    let felirat_doboz = kulonbseg(&k_f, &k_u).ok_or("nincs felirat")?;
+    let vizjel_doboz = kulonbseg(&k_v, &k_u).ok_or("nincs vízjel")?;
+    assert!(
+        felirat_doboz.3 < vizjel_doboz.1,
+        "átfed a felirat és a vízjel"
+    );
+
+    // a felirat sávjában egyezik a csak-feliratos exporttal és a PicasaPy-referenciával
+    let e_f = elteres(&k_m, &k_f, felirat_doboz)?;
+    assert!(
+        e_f.eltero_arany() <= 0.01,
+        "a vízjel megváltoztatta a feliratot: {e_f:?}"
+    );
+    let e_ref = elteres(&k_m, &merce, felirat_doboz)?;
+    felulethuseg_sor("vizjellel-sima", felirat_doboz, &e_ref)?;
+    assert!(
+        e_ref.eltero_arany() <= 0.05,
+        "eltér a referenciától: {e_ref:?}"
+    );
+
+    // a vízjel sávjában egyezik a csak-vízjeles exporttal és különbözik a vízjel nélkülitől
+    let e_v = elteres(&k_m, &k_v, vizjel_doboz)?;
+    assert!(
+        e_v.eltero_arany() <= 0.01,
+        "a felirat megváltoztatta a vízjelet: {e_v:?}"
+    );
+    let e_v_nelkul = elteres(&k_m, &k_f, vizjel_doboz)?;
+    assert!(e_v_nelkul.eltero_arany() > 0.05, "a vízjel hiányzik");
+
+    // forgatott képen a felirat elfordul, a vízjel a jobb alsó sarokban állva marad
+    let (kf_m, kf_v) = (rgb(&mindketto_f)?, rgb(&csak_vizjel_f)?);
+    assert_eq!(kf_m.dimensions(), (480, 640));
+    let forg_vizjel_doboz = (320, 580, 479, 639);
+    let e_fv = elteres(&kf_m, &kf_v, forg_vizjel_doboz)?;
+    assert!(
+        e_fv.eltero_arany() <= 0.01,
+        "forgatott kép vízjele eltér: {e_fv:?}"
+    );
+    let forg_felirat_doboz =
+        kulonbseg(&kf_m, &kf_v).ok_or("hiányzik a felirat forgatott vízjeles képről")?;
+    assert!(
+        forg_felirat_doboz.3 < 580,
+        "a felirat nem különül el a vízjel felett: {forg_felirat_doboz:?}"
+    );
     Ok(())
 }

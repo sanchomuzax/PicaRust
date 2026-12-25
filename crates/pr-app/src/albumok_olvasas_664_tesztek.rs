@@ -7,12 +7,12 @@ use pr_index::Index;
 use super::AlbumForras;
 use crate::munkasok::{Foto, Mappa, INDEX_FAJL};
 
-struct Gyoker(PathBuf);
+pub(super) struct Gyoker(pub(super) PathBuf);
 
 static GYOKER_SORSZAM: AtomicU64 = AtomicU64::new(0);
 
 impl Gyoker {
-    fn uj() -> Result<Self, String> {
+    pub(super) fn uj() -> Result<Self, String> {
         let sorszam = GYOKER_SORSZAM.fetch_add(1, Ordering::Relaxed);
         let ut = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .ancestors()
@@ -24,7 +24,7 @@ impl Gyoker {
         Ok(Self(ut))
     }
 
-    fn mappa(&self, nev: &str) -> Result<Mappa, String> {
+    pub(super) fn mappa(&self, nev: &str) -> Result<Mappa, String> {
         let ut = self.0.join(nev);
         std::fs::create_dir_all(&ut).map_err(|hiba| hiba.to_string())?;
         let kep = ut.join("a.jpg");
@@ -151,7 +151,7 @@ fn ures_feldolgozott_kotegnel_az_albumindexeles_nem_irja_ujra_a_tsvt_664() -> Re
 }
 
 /// A függő fájl mappák szerint rendezve, a mappa, a képek és az `U` jelző hármasaként.
-fn fuggo_sorok(index_ut: &std::path::Path) -> Vec<(PathBuf, Vec<PathBuf>, bool)> {
+pub(super) fn fuggo_sorok(index_ut: &std::path::Path) -> Vec<(PathBuf, Vec<PathBuf>, bool)> {
     let mut sorok: Vec<_> = crate::olvasatlan_torles::fuggoben_olvasott_beolvas(index_ut)
         .into_iter()
         .map(|tetel| (tetel.mappa, tetel.kepek, tetel.ujabb_kep))
@@ -244,7 +244,7 @@ fn az_indexolvasas_kozben_hozzairt_kep_es_megnyitas_megmarad_664() -> Result<(),
     Ok(())
 }
 
-fn fuggoben_ir(
+pub(super) fn fuggoben_ir(
     index_ut: &std::path::Path,
     tetelek: &[(PathBuf, Vec<PathBuf>)],
 ) -> Result<(), String> {
@@ -449,6 +449,221 @@ fn egy_mappa_kepolvasasi_hibaja_nem_allitja_meg_a_tobbi_takaritasat_664() -> Res
     assert_eq!(
         fuggo_sorok(&index_ut),
         vec![(mappak[0].ut.clone(), kepek(&mappak[0]), false)]
+    );
+    Ok(())
+}
+
+/// #719: egy meglévő, üres mappa a `helyi` mappától eltérő fájlrendszeren.
+#[cfg(unix)]
+fn idegen_ures_mappa(helyi: &std::path::Path) -> Result<PathBuf, String> {
+    use std::os::unix::fs::MetadataExt;
+
+    const JELOLTEK: [&str; 5] = [
+        "/dev/mqueue",
+        "/dev/hugepages",
+        "/dev/shm",
+        "/run/lock",
+        "/run",
+    ];
+    let sajat = std::fs::metadata(helyi)
+        .map_err(|hiba| hiba.to_string())?
+        .dev();
+    JELOLTEK
+        .iter()
+        .map(std::path::Path::new)
+        .find(|jelolt| {
+            std::fs::metadata(jelolt).is_ok_and(|adat| adat.dev() != sajat)
+                && std::fs::read_dir(jelolt).is_ok_and(|mut tartalom| tartalom.next().is_none())
+        })
+        .map(std::path::Path::to_path_buf)
+        .ok_or_else(|| format!("nincs üres mappa másik fájlrendszeren: {JELOLTEK:?}"))
+}
+
+/// #719: az üres, de olvasható csatolási ponton a hiányzó képek nem számítanak eltűntnek,
+/// és az alatta lévő, nem található mappa függő sora is megmarad.
+#[cfg(unix)]
+#[test]
+fn ures_olvashato_csatolasi_pontnal_a_fuggo_sor_marad_719() -> Result<(), String> {
+    let gyoker = Gyoker::uj()?;
+    let mappak = [gyoker.mappa("mappa")?];
+    let gyorstar = gyoker.0.join("gyorstar");
+    let index_ut = gyorstar.join(INDEX_FAJL);
+    AlbumForras::uj(&gyorstar).olvas(&mappak);
+
+    let idegen = idegen_ures_mappa(&gyoker.0)?;
+    let csatolas = gyoker.0.join("csatolas");
+    std::os::unix::fs::symlink(&idegen, &csatolas).map_err(|hiba| hiba.to_string())?;
+    let al = csatolas.join("al");
+    let (pont_kep, al_kep) = (csatolas.join("a.jpg"), al.join("b.jpg"));
+    fuggoben_ir(
+        &index_ut,
+        &[
+            (csatolas.clone(), vec![pont_kep.clone()]),
+            (al.clone(), vec![al_kep.clone()]),
+        ],
+    )?;
+    jelol_ujabb_kepet(&index_ut, &al, vec![al_kep.clone()])?;
+
+    AlbumForras::uj(&gyorstar).olvas(&mappak);
+
+    let mut vart = vec![(csatolas, vec![pont_kep], false), (al, vec![al_kep], true)];
+    vart.sort();
+    assert_eq!(fuggo_sorok(&index_ut), vart);
+    Ok(())
+}
+
+/// #719: a szülőjével együtt törölt mappa függő sora kikerül, ha a figyelt gyökér elérhető.
+#[test]
+fn torolt_szulomappa_fuggo_sora_kikerul_a_kovetkezo_indulaskor_719() -> Result<(), String> {
+    let gyoker = Gyoker::uj()?;
+    let keptar = gyoker.0.join("keptar");
+    let mappaut = |nev: &str| -> Result<Mappa, String> {
+        let ut = keptar.join(nev);
+        std::fs::create_dir_all(&ut).map_err(|hiba| hiba.to_string())?;
+        let kep = ut.join("a.jpg");
+        std::fs::write(&kep, b"tesztkep").map_err(|hiba| hiba.to_string())?;
+        Ok(Mappa {
+            ut,
+            nev: nev.to_owned(),
+            fotok: vec![Foto {
+                ut: kep,
+                meret: 8,
+                mtime_ns: 1,
+            }],
+        })
+    };
+    let gyerek = mappaut("szulo/gyerek")?;
+    let gyerek_u = mappaut("szulo-u/gyerek")?;
+    let megmarado = mappaut("megmarado")?;
+    let gyorstar = gyoker.0.join("gyorstar");
+    std::fs::create_dir_all(&gyorstar).map_err(|hiba| hiba.to_string())?;
+    std::fs::write(
+        gyorstar.join("watchedfolders.txt"),
+        pr_scan::watched::write_watched_folders(&[keptar.to_string_lossy().into_owned()]),
+    )
+    .map_err(|hiba| hiba.to_string())?;
+    let index_ut = gyorstar.join(INDEX_FAJL);
+    AlbumForras::uj(&gyorstar).olvas(&[gyerek.clone(), gyerek_u.clone(), megmarado.clone()]);
+
+    let kepek = |mappa: &Mappa| vec![mappa.fotok[0].ut.clone(), mappa.ut.join("z.jpg")];
+    fuggoben_ir(
+        &index_ut,
+        &[
+            (gyerek.ut.clone(), kepek(&gyerek)),
+            (gyerek_u.ut.clone(), kepek(&gyerek_u)),
+        ],
+    )?;
+    jelol_ujabb_kepet(&index_ut, &gyerek_u.ut, kepek(&gyerek_u))?;
+
+    std::fs::remove_dir_all(keptar.join("szulo")).map_err(|hiba| hiba.to_string())?;
+    std::fs::remove_dir_all(keptar.join("szulo-u")).map_err(|hiba| hiba.to_string())?;
+    AlbumForras::uj(&gyorstar).olvas(&[megmarado]);
+
+    assert_eq!(fuggo_sorok(&index_ut), Vec::new());
+    Ok(())
+}
+
+/// #719: a kizárt mappa függő sora nem marad bent örökre, `U` jelzővel sem.
+#[test]
+fn kizart_mappa_fuggo_sora_nem_marad_bent_orokre_719() -> Result<(), String> {
+    let gyoker = Gyoker::uj()?;
+    let kizart = gyoker.mappa("kizart")?;
+    let kizart_al = gyoker.mappa("kizart-os/al")?;
+    let megmarado = gyoker.mappa("megmarado")?;
+    let gyorstar = gyoker.0.join("gyorstar");
+    let index_ut = gyorstar.join(INDEX_FAJL);
+    AlbumForras::uj(&gyorstar).olvas(&[kizart.clone(), kizart_al.clone(), megmarado.clone()]);
+
+    let kepek = |mappa: &Mappa| vec![mappa.fotok[0].ut.clone()];
+    fuggoben_ir(
+        &index_ut,
+        &[
+            (kizart.ut.clone(), kepek(&kizart)),
+            (kizart_al.ut.clone(), kepek(&kizart_al)),
+        ],
+    )?;
+    jelol_ujabb_kepet(&index_ut, &kizart_al.ut, kepek(&kizart_al))?;
+
+    let kizart_os = gyoker.0.join("kizart-os");
+    let scanlist = pr_scan::scanlist::write_scan_list(
+        &[],
+        &[
+            kizart.ut.to_string_lossy().into_owned(),
+            kizart_os.to_string_lossy().into_owned(),
+        ],
+        &[],
+    );
+    std::fs::write(gyorstar.join(crate::beallitas_tar::SCANLIST_FAJL), scanlist)
+        .map_err(|hiba| hiba.to_string())?;
+    AlbumForras::uj(&gyorstar).olvas(&[megmarado]);
+
+    assert_eq!(fuggo_sorok(&index_ut), Vec::new());
+    Ok(())
+}
+
+/// #719: a megadott fő gyökér (`uj_gyokerrel`) `watchedfolders.txt` nélkül is jelzi a törölt
+/// szülőmappát, a hiányzó külön figyelt gyökér viszont leválasztott meghajtóként megmarad.
+#[test]
+fn torolt_szulomappa_gyokerrel_es_hianyzo_figyelt_gyoker_719() -> Result<(), String> {
+    let gyoker = Gyoker::uj()?;
+    let keptar = gyoker.0.join("keptar");
+    let szulo_gyerek = keptar.join("szulo/gyerek");
+    let megmarado_ut = keptar.join("megmarado");
+    std::fs::create_dir_all(&szulo_gyerek).map_err(|hiba| hiba.to_string())?;
+    std::fs::create_dir_all(&megmarado_ut).map_err(|hiba| hiba.to_string())?;
+    let kep_1 = szulo_gyerek.join("a.jpg");
+    let kep_2 = megmarado_ut.join("b.jpg");
+    std::fs::write(&kep_1, b"tesztkep").map_err(|hiba| hiba.to_string())?;
+    std::fs::write(&kep_2, b"tesztkep").map_err(|hiba| hiba.to_string())?;
+    let gyerek = Mappa {
+        ut: szulo_gyerek.clone(),
+        nev: "gyerek".to_owned(),
+        fotok: vec![Foto {
+            ut: kep_1.clone(),
+            meret: 8,
+            mtime_ns: 1,
+        }],
+    };
+    let megmarado = Mappa {
+        ut: megmarado_ut,
+        nev: "megmarado".to_owned(),
+        fotok: vec![Foto {
+            ut: kep_2,
+            meret: 8,
+            mtime_ns: 1,
+        }],
+    };
+
+    let gyorstar = gyoker.0.join("gyorstar");
+    let index_ut = gyorstar.join(INDEX_FAJL);
+    AlbumForras::uj_gyokerrel(&gyorstar, &keptar).olvas(&[gyerek, megmarado.clone()]);
+
+    let kulso_meghajto = gyoker.0.join("kulso-usb");
+    let kulso_mappa = kulso_meghajto.join("2025/nyar");
+    let kulso_kep = kulso_mappa.join("k.jpg");
+    std::fs::write(
+        gyorstar.join("watchedfolders.txt"),
+        pr_scan::watched::write_watched_folders(&[
+            keptar.to_string_lossy().into_owned(),
+            kulso_meghajto.to_string_lossy().into_owned(),
+        ]),
+    )
+    .map_err(|hiba| hiba.to_string())?;
+    fuggoben_ir(
+        &index_ut,
+        &[
+            (szulo_gyerek, vec![kep_1]),
+            (kulso_mappa.clone(), vec![kulso_kep.clone()]),
+        ],
+    )?;
+
+    std::fs::remove_dir_all(keptar.join("szulo")).map_err(|hiba| hiba.to_string())?;
+    AlbumForras::uj_gyokerrel(&gyorstar, &keptar).olvas(&[megmarado]);
+
+    assert_eq!(
+        fuggo_sorok(&index_ut),
+        vec![(kulso_mappa, vec![kulso_kep], false)],
+        "a gyökér alatti törölt szülőmappa kikerül, a hiányzó külső figyelt gyökér marad"
     );
     Ok(())
 }

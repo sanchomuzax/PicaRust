@@ -12,9 +12,11 @@ use std::fs;
 use std::io::{self, Cursor, Write};
 use std::path::{Path, PathBuf};
 
+use crate::exportalas::{bekapcsolt_feliratok, felirat_raegetese, tukroz_es_forgat};
 use image::{imageops, DynamicImage, ImageFormat, RgbImage};
 use pr_ini::mezok::photo_fields;
 use pr_ini::IniDocument;
+use pr_render::lanc::szoveg::SzovegBlokk;
 use pr_render::vagas::{alkalmaz_vagassal, tenyleges_lepesek};
 
 /// A mentés hibája a PicasaPy `SaveDialogs.qml` `saveErrorDialog` ágai szerint.
@@ -105,33 +107,55 @@ fn azonos_ut(forras: &Path, cel: &Path) -> bool {
 /// A kép a szerkesztésekkel beégetve, a PicasaPy `save_render._render_for_save`
 /// sorrendjében (#788 mérve: az export `render_photo_pixels`-ével szemben itt
 /// előbb tükrözés és forgatás fut, majd a `filters=` lánc a `crop=` kulccsal).
-/// A dekódolás az EXIF-tájolást alkalmazza.
+/// A bekapcsolt feliratot a forgatás és tükrözés előtti keretben égeti be, hogy
+/// egyezzen a szerkesztővel és az exporttal (#814). A dekódolás az EXIF-tájolást
+/// alkalmazza.
 fn renderelt(forras: &Path) -> Result<RgbImage, MentesHiba> {
-    let (lanc, crop, forgatas, tukrozes) = szerkesztes(forras);
-    let mut kep = pr_thumbs::belyegkep::dekodol_tajolva(forras, u16::MAX)
+    let sz = szerkesztes(forras);
+    let kep = pr_thumbs::belyegkep::dekodol_tajolva(forras, u16::MAX)
         .map_err(|_| MentesHiba::Formatum)?;
-    if tukrozes & 1 != 0 {
-        imageops::flip_horizontal_in_place(&mut kep);
+    let hosszabb_el = kep.width().max(kep.height());
+    let kep = tukroz_es_forgat(kep, sz.tukrozes, sz.forgatas);
+    let lepesek = tenyleges_lepesek(&sz.lanc, sz.crop.as_deref());
+    let kep = alkalmaz_vagassal(&lepesek, &kep, 1.0);
+    if sz.feliratok.is_empty() {
+        return Ok(kep);
     }
+    let kep = forgat_vissza_es_tukroz(kep, sz.tukrozes, sz.forgatas);
+    let kep = felirat_raegetese(kep, &sz.feliratok, hosszabb_el);
+    Ok(tukroz_es_forgat(kep, sz.tukrozes, sz.forgatas))
+}
+
+fn forgat_vissza_es_tukroz(kep: RgbImage, tukrozes: u8, forgatas: u32) -> RgbImage {
+    let mut kep = match forgatas % 4 {
+        1 => imageops::rotate270(&kep),
+        2 => imageops::rotate180(&kep),
+        3 => imageops::rotate90(&kep),
+        _ => kep,
+    };
     if tukrozes & 2 != 0 {
         imageops::flip_vertical_in_place(&mut kep);
     }
-    kep = match forgatas % 4 {
-        1 => imageops::rotate90(&kep),
-        2 => imageops::rotate180(&kep),
-        3 => imageops::rotate270(&kep),
-        _ => kep,
-    };
-    let lepesek = tenyleges_lepesek(&lanc, crop.as_deref());
-    Ok(alkalmaz_vagassal(&lepesek, &kep, 1.0))
+    if tukrozes & 1 != 0 {
+        imageops::flip_horizontal_in_place(&mut kep);
+    }
+    kep
+}
+
+#[derive(Default)]
+struct MentendoSzerkesztes {
+    lanc: String,
+    crop: Option<String>,
+    forgatas: u32,
+    tukrozes: u8,
+    feliratok: Vec<SzovegBlokk>,
 }
 
 /// A kép ini-beli szerkesztése; hiányzó vagy olvashatatlan ini nem szerkeszt.
-fn szerkesztes(forras: &Path) -> (String, Option<String>, u32, u8) {
-    let ures = (String::new(), None, 0, 0);
+fn szerkesztes(forras: &Path) -> MentendoSzerkesztes {
     let (Some(mappa), Some(nev)) = (forras.parent(), forras.file_name().and_then(|n| n.to_str()))
     else {
-        return ures;
+        return MentendoSzerkesztes::default();
     };
     let ini = [".picasa.ini", "Picasa.ini"].iter().map(|n| mappa.join(n));
     let dokumentum = ini
@@ -139,15 +163,21 @@ fn szerkesztes(forras: &Path) -> (String, Option<String>, u32, u8) {
         .find_map(|ut| fs::read(ut).ok())
         .and_then(|bajtok| IniDocument::parse(&bajtok).ok());
     let Some(dokumentum) = dokumentum else {
-        return ures;
+        return MentendoSzerkesztes::default();
     };
     let mezok = photo_fields(&dokumentum, nev);
-    let crop = dokumentum
-        .section(nev)
-        .and_then(|s| s.get("crop"))
-        .map(str::to_owned);
-    let lanc = mezok.filters.unwrap_or_default().to_owned();
-    (lanc, crop, mezok.rotate_steps, mezok.flip_flags)
+    let szakasz = dokumentum.section(nev);
+    let crop = szakasz.and_then(|s| s.get("crop")).map(str::to_owned);
+    let feliratok = szakasz
+        .map(|s| bekapcsolt_feliratok(s.get("text"), s.get("textactive")))
+        .unwrap_or_default();
+    MentendoSzerkesztes {
+        lanc: mezok.filters.unwrap_or_default().to_owned(),
+        crop,
+        forgatas: mezok.rotate_steps,
+        tukrozes: mezok.flip_flags,
+        feliratok,
+    }
 }
 
 /// Kódolás a cél kiterjesztése szerint, JPEG-nél 95-ös minőséggel és 4:2:0
