@@ -85,24 +85,28 @@ fn datum_utotag(iso: &str, nyelv: &str) -> String {
     if !(1..=12).contains(&ho) || !(1..=31).contains(&nap) {
         return biztonsagos(&szoveg.chars().take(10).collect::<String>());
     }
-    let datum = if nyelv.starts_with("hu") {
-        format!("{ev:04}. {ho:02}. {nap:02}.")
-    } else if nyelv.starts_with("en_GB") {
-        format!("{nap:02}/{ho:02}/{ev:04}")
-    } else if nyelv.starts_with("en") {
-        format!("{ho}-{nap}-{ev:04}")
-    } else if nyelv.starts_with("de") {
-        format!("{nap:02}.{ho:02}.{ev:04}")
-    } else if finn(nyelv) {
-        // a finn rövid dátum alakja: d.M.yyyy
-        format!("{nap}.{ho}.{ev:04}")
-    } else {
-        format!("{ev:04}-{ho:02}-{nap:02}")
+    // a rövid dátum alakja nyelvenként, a PicasaPy méréséből
+    let kod = nyelv.split('_').next().unwrap_or_default();
+    let datum = match kod {
+        "hu" => format!("{ev:04}. {ho:02}. {nap:02}."),
+        "en" if nyelv.starts_with("en_GB") => format!("{nap:02}/{ho:02}/{ev:04}"),
+        "en" => format!("{ho}-{nap}-{ev:04}"),
+        "fr" | "it" | "nl" | "pt" => format!("{nap:02}-{ho:02}-{ev:04}"),
+        "es" => format!("{nap}-{ho}-{ev:04}"),
+        "pl" | "tr" => format!("{nap}.{ho:02}.{ev:04}"),
+        "sk" | "sl" | "sr" => format!("{nap}. {ho}. {ev:04}"),
+        "hr" => format!("{nap:02}. {ho:02}. {ev:04}."),
+        "zh" => format!("{ev:04}-{ho}-{nap}"),
+        "de" | "cs" | "da" | "nb" | "ro" | "uk" | "ru" | "et" | "lv" => {
+            format!("{nap:02}.{ho:02}.{ev:04}")
+        }
+        "fi" if finn(nyelv) => format!("{nap}.{ho}.{ev:04}"),
+        _ => format!("{ev:04}-{ho:02}-{nap:02}"),
     };
     match (szam(3), szam(4), szam(5)) {
         (Some(ora), Some(perc), Some(mp)) if ora < 24 && perc < 60 && mp < 60 => {
-            let ido = if nyelv.starts_with("hu") {
-                // a QLocale rövid időformája magyarul kezdő nulla nélkül: H:mm
+            let ido = if matches!(kod, "hu" | "cs" | "es" | "sk" | "sr" | "ja") {
+                // a rövid időforma ezeken a nyelveken kezdő nulla nélkül áll
                 format!("{ora}-{perc:02}-{mp:02}")
             } else if nyelv.starts_with("en") && !nyelv.starts_with("en_GB") {
                 let (ora12, napszak) = match ora {
@@ -115,6 +119,9 @@ fn datum_utotag(iso: &str, nyelv: &str) -> String {
             } else if finn(nyelv) {
                 // a finn rövid idő alakja pontokkal: H.mm.ss
                 format!("{ora}.{perc:02}.{mp:02}")
+            } else if kod == "da" {
+                // a da nyelv rövid idő alakja pontokkal, kezdő nullával
+                format!("{ora:02}.{perc:02}.{mp:02}")
             } else {
                 format!("{ora:02}-{perc:02}-{mp:02}")
             };
