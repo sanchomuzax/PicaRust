@@ -2,6 +2,9 @@
 
 use super::*;
 
+#[path = "nezo_felsosav_715_felulet_tesztek.rs"]
+mod felulet;
+
 const VOROSSZEM_KERET: image::Rgb<u8> = image::Rgb([0x83, 0xa7, 0xbd]);
 
 fn vorosszem_kezi_regioval(nev: &str) -> Result<FelsosavProba, String> {
@@ -447,9 +450,7 @@ fn eszkoz_csempe_kattint(pad: &mut FelsosavProba, eszkoz: &str) -> Result<(), St
     pad.proba.kattint(x, y);
     pad.proba.varj(
         &format!("a {eszkoz} eszköz valódi csempekattintásra megnyílik"),
-        |proba| {
-        proba.app.get_szerkeszto_allapot().aktiv_eszkoz == eszkoz
-        },
+        |proba| proba.app.get_szerkeszto_allapot().aktiv_eszkoz == eszkoz,
     )
 }
 
@@ -538,9 +539,10 @@ fn videon_nyitott_vagassal_az_enter_lapoz() -> Result<(), String> {
         assert_eq!(pad.proba.app.get_szerkeszto_allapot().aktiv_eszkoz, "crop");
 
         pad.proba.billentyu(slint::platform::Key::Return);
-        pad.proba.varj("az Enter továbblép a következő képre videón", |proba| {
-            proba.kezelo.allapot.borrow().nezett == Some(2)
-        })
+        pad.proba.varj(
+            "az Enter továbblép a következő képre videón",
+            |proba| proba.kezelo.allapot.borrow().nezett == Some(2),
+        )
     })
 }
 
@@ -568,6 +570,88 @@ fn szovegeszkoznel_az_escape_a_nezot_zarja_be() -> Result<(), String> {
         assert!(
             !pad.proba.app.get_nezo_nyitva(),
             "a szövegeszköznél az Escape a nézőt zárja be"
+        );
+        Ok(())
+    })
+}
+
+/// A PicasaPy a beviteli mezőben lévő fókusznál nem zár be semmit az Esc-re
+/// (`PhotoViewerKeyboard.qml`, `textEntryHasFocus`), a beírt felirat megmarad (#715).
+#[test]
+fn szovegmezoben_gepeles_kozben_az_escape_nem_zar_be_semmit() -> Result<(), String> {
+    nagy_vermu_proba(|| {
+        let mut pad = FelsosavProba::uj("715-szoveg-esc-gepeles")?;
+        eszkoz_csempe_kattint(&mut pad, "text")?;
+        pad.proba.kattint(600.0, 300.0);
+        // a fókuszkérés a Slint következő ütemében érvényesül
+        pad.idofuttatas(std::time::Duration::from_millis(50));
+        super::super::szoveg_751::gepel(&mut pad.proba, "Abc");
+        let tartalom = |pad: &FelsosavProba| {
+            pad.proba
+                .app
+                .global::<crate::SzovegAllapot>()
+                .get_tartalom()
+                .to_string()
+        };
+        assert_eq!(
+            tartalom(&pad),
+            "Abc",
+            "a kattintás a mezőnek adja a fókuszt"
+        );
+
+        for kor in 1..=2 {
+            pad.proba.billentyu(slint::platform::Key::Escape);
+            assert!(
+                pad.proba.app.get_nezo_nyitva(),
+                "{kor}. Esc: gépelés közben a néző nyitva marad"
+            );
+            assert_eq!(
+                pad.proba.app.get_szerkeszto_allapot().aktiv_eszkoz,
+                "text",
+                "{kor}. Esc: az eszköz nyitva marad"
+            );
+            assert_eq!(tartalom(&pad), "Abc", "{kor}. Esc: a felirat megmarad");
+        }
+
+        // A Mégse bezárja az eszközt; a rejtett mező ezután nem nyelheti el az Esc-et.
+        pad.proba.kattint(192.0, 486.0);
+        pad.proba
+            .varj("a Mégse bezárja a Szöveg eszközt", |proba| {
+                proba.app.get_szerkeszto_allapot().aktiv_eszkoz.is_empty()
+            })?;
+        pad.proba.billentyu(slint::platform::Key::Escape);
+        assert!(
+            !pad.proba.app.get_nezo_nyitva(),
+            "bezárt eszköznél az Esc a nézőt zárja be"
+        );
+        Ok(())
+    })
+}
+
+/// Gépelés után videóra lapozva a mező elrejtődik: a rejtett mező nem tarthatja meg sem a
+/// nyilakat, sem az Esc-et.
+/// Szándékos eltérés: a PicasaPy-ban a rejtett mező elnyeli őket (`meres.txt`, `video_esc`).
+#[test]
+fn videon_a_rejtett_szovegmezo_nem_nyeli_el_a_billentyuket() -> Result<(), String> {
+    nagy_vermu_proba(|| {
+        let mut pad = FelsosavProba::uj("715-video-szoveg-esc")?;
+        eszkoz_csempe_kattint(&mut pad, "text")?;
+        pad.proba.kattint(600.0, 300.0);
+        pad.idofuttatas(std::time::Duration::from_millis(50));
+        super::super::szoveg_751::gepel(&mut pad.proba, "Abc");
+        videokocka_erkezik(&mut pad)?;
+        assert!(pad.proba.app.get_nezo_aktualis_video());
+        pad.idofuttatas(std::time::Duration::from_millis(50));
+        pad.proba.billentyu(slint::platform::Key::LeftArrow);
+        pad.proba.varj("a nyíl videóról is visszalapoz", |proba| {
+            proba.kezelo.allapot.borrow().nezett == Some(0)
+        })?;
+        videokocka_erkezik(&mut pad)?;
+        pad.idofuttatas(std::time::Duration::from_millis(50));
+        pad.proba.billentyu(slint::platform::Key::Escape);
+        assert!(
+            !pad.proba.app.get_nezo_nyitva(),
+            "videón az Esc a nézőt zárja be"
         );
         Ok(())
     })

@@ -39,6 +39,8 @@ export component NezoSzerkeszto inherits Rectangle {
     in property <bool> video;
     callback esemeny(string, float);
     callback vissza();
+    // a Szöveg fókuszált mezője elrejtődött: a billentyűzet visszakerül az alkalmazáshoz (#715)
+    callback mezo-elrejtve();
     callback lapozas(int);
     callback tartott-irany(int);
     callback filmszalag-kep-megnyitva(int);
@@ -348,6 +350,7 @@ export component NezoSzerkeszto inherits Rectangle {
             lepes: kep-terulet.lepes;
             esemeny(muvelet, ertek) => { root.esemeny(muvelet, ertek); }
             kivul-lenyomva() => { felirat-sav.elenged(); }
+            mezo-elrejtve() => { root.mezo-elrejtve(); }
         }
 
         // A pipetta: a kattintás pontja a kirajzolt (már vágott) képhez normálva megy a mintavételre.
