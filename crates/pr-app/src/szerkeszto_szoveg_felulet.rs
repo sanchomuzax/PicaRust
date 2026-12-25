@@ -23,8 +23,8 @@ mod kurzor;
 mod piszkozat;
 use kurzor::{fokusz_kerelem, kijelolest_bekot};
 use piszkozat::{
-    athelyezve, felretesz, legkozelebbi_meret, modositasokkal, nelkule, szoveg_mentese, visszahoz,
-    Piszkozat,
+    athelyezve, azonos_sorszam, felretesz, legkozelebbi_meret, modositasokkal, nelkule,
+    szoveg_mentese, visszahoz, Piszkozat,
 };
 
 #[derive(Default)]
@@ -500,8 +500,9 @@ pub(super) fn esemeny(
                 let (piszkozat, modositott) = SZOVEG.with(|allapot| {
                     let mut a = allapot.borrow_mut();
                     let modositott = std::mem::take(&mut a.modositott);
-                    let alap = modositasokkal(a.mostani_blokkok(), &modositott);
-                    let uj_blokkok = a.piszkozat.alkalmazva(&alap);
+                    let uj_blokkok = a
+                        .piszkozat
+                        .alkalmazva_modositasokkal(a.mostani_blokkok(), &modositott);
                     a.fuggoben = Some((foto.ut.clone(), sorszam, uj_blokkok));
                     (a.piszkozat.clone(), modositott)
                 });
@@ -580,12 +581,14 @@ pub(super) fn esemeny(
                         let lathato = fuggo.or(aktiv.then_some(&a.blokkok));
                         let blokk = lathato.and_then(|blokkok| blokkok.get(index).cloned());
                         if let Some(blokk) = blokk.filter(|_| !a.piszkozat.regiek_torolve) {
+                            let eredeti_sorszam =
+                                lathato.map_or(0, |blokkok| azonos_sorszam(blokkok, index));
                             let felre = felretesz(&a.modositott, &a.piszkozat);
                             // az átlátszóság a PicasaPy-ban nem a felirathoz tartozik
                             let atlatszosag = a.piszkozat.atlatszosag;
-                            a.piszkozat = visszahoz(&felre, &blokk, index);
+                            a.piszkozat = visszahoz(&felre, &blokk, index, eredeti_sorszam);
                             a.piszkozat.atlatszosag = atlatszosag;
-                            a.modositott = nelkule(&felre, &blokk, index);
+                            a.modositott = nelkule(&felre, &blokk, index, eredeti_sorszam);
                             tartalom_valtozott = true;
                             fokusz_kell = true;
                         }

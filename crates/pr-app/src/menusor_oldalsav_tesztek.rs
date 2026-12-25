@@ -143,3 +143,7 @@ fn ctrl_end_az_utolso_mappahoz_ctrl_home_a_racs_elejere_gorget() -> Result<(), S
     assert_eq!(p.app.get_aktiv_mappa(), aktiv);
     Ok(())
 }
+
+/// A Mentés felületpróbái (#872) itt kapnak helyet: a `Proba` csak a `felulet` alól érhető el.
+#[path = "mentes_eredeti_felulet_tesztek.rs"]
+mod mentes_eredeti;
