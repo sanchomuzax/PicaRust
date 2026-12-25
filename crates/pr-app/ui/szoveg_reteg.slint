@@ -72,7 +72,8 @@ export component SzovegReteg inherits Rectangle {
             SzovegAllapot.atlatszosag,
             SzovegAllapot.forgatas,
             SzovegAllapot.betu-verzio,
-            bevitel.has-focus ? bevitel.cursor-position-byte-offset : -1
+            bevitel.has-focus ? bevitel.cursor-position-byte-offset : -1,
+            bevitel.has-focus ? bevitel.anchor-position-byte-offset : -1
         )
         : self.ures-rajz;
     property <length> horgony-x: root.festett-x + SzovegAllapot.x * root.festett-szel;
@@ -119,13 +120,14 @@ export component SzovegReteg inherits Rectangle {
     }
 
     // A mentett blokkok a nézőben és a panel mellett is látszanak; a kijelölt
-    // helyett a piszkozat rajzolódik (a Rust szűri). A PicasaPyhoz hasonlóan a
-    // felirat a kép szélén túl is kirajzolódhat.
+    // helyett a piszkozat rajzolódik (a Rust szűri). A PicasaPy ezeket a képbe
+    // égeti, ezért a kép szélén levágódnak.
     Rectangle {
         x: root.festett-x;
         y: root.festett-y;
         width: root.festett-szel;
         height: root.festett-mag;
+        clip: true;
 
         for blokk in SzovegAllapot.blokkok: Rectangle {
             property <float> betu-px: max(1.0, round(blokk.meret * (root.festett-mag / 1px) / 360.0));
@@ -144,6 +146,7 @@ export component SzovegReteg inherits Rectangle {
                 blokk.atlatszosag,
                 blokk.forgatas,
                 SzovegAllapot.betu-verzio,
+                -1,
                 -1
             );
             property <length> horgony-x: root.festett-x + blokk.x * root.festett-szel;
@@ -213,14 +216,8 @@ export component SzovegReteg inherits Rectangle {
             changed fokusz => {
                 if (root.eszkoz-nyitva && SzovegAllapot.van-hely) {
                     self.focus();
-                    // a kattintott bájthelyet a fókuszkérés alsó része hordozza;
-                    // a panel megnyitásakor a szöveg végére áll.
-                    // a Slint osztása lebegőpontos, ezért maradékot kell venni
-                    let hely = mod(self.fokusz, 1048576);
                     self.set-selection-offsets(
-                        hely == 1048575 ? 2147483647 : hely,
-                        hely == 1048575 ? 2147483647 : hely
-                    );
+                        SzovegAllapot.kijeloles-vege, SzovegAllapot.kurzor-hely);
                 }
             }
             property <length> betu: root.aktiv-betu-px * 1px;
@@ -243,6 +240,9 @@ export component SzovegReteg inherits Rectangle {
             font-weight: SzovegAllapot.felkover ? 700 : 400;
             font-italic: SzovegAllapot.dolt;
             color: #00000000;
+            // a kijelölést is a rajzoló festi, elforgatva is a betűk alá
+            selection-background-color: #00000000;
+            selection-foreground-color: #00000000;
             transform-rotation: SzovegAllapot.forgatas * 57.2957795deg;
             horizontal-alignment: SzovegAllapot.igazitas == 1 ? center
                 : SzovegAllapot.igazitas == 2 ? right : left;
@@ -253,11 +253,12 @@ export component SzovegReteg inherits Rectangle {
             }
         }
     }
-    // Egyetlen egérterület az egész nézőn, a beviteli mező fölött: kattintás a
-    // szerkesztett feliratba a kurzort teszi oda, a kijelölt feliratot a belseje
-    // (elforgatva a széle is) húzza, másik feliratra kattintva az lesz a kijelölt,
-    // üres képrészen új hely készül. A találat az elforgatott doboz szerint dől
-    // el, ezért a Rust keresi meg; a képen kívülre lógó felirat is kattintható.
+    // Egyetlen egérterület az egész nézőn, a beviteli mező fölött: a
+    // szerkesztett felirat belsejében kattintás a kurzort teszi oda, húzás és
+    // dupla kattintás jelöl ki; elforgatva a kijelölt felirat széle mozgat,
+    // másik feliratra kattintva az lesz a kijelölt, üres képrészen új hely
+    // készül. A találat az elforgatott doboz szerint dől el, ezért a Rust keresi
+    // meg; a képen kívülre lógó felirat is kattintható.
     if root.eszkoz-nyitva: TouchArea {
         x: 0px;
         y: 0px;
@@ -272,6 +273,15 @@ export component SzovegReteg inherits Rectangle {
         property <bool> huzott: false;
         property <float> kezdo-x: 0; property <float> kezdo-y: 0;
         property <length> kezdo-eger-x: 0px; property <length> kezdo-eger-y: 0px;
+        // kurzor vagy kijelölés a lenyomás helyétől az egérig
+        function jelol(tol-x: length, tol-y: length, szot: bool) {
+            SzovegAllapot.kijelol(
+                (tol-x - root.horgony-x) / 1px - root.rajz.eltolas-x,
+                (tol-y - root.doboz-teto) / 1px - root.rajz.eltolas-y,
+                (self.mouse-x - root.horgony-x) / 1px - root.rajz.eltolas-x,
+                (self.mouse-y - root.doboz-teto) / 1px - root.rajz.eltolas-y,
+                root.aktiv-betu-px, szot);
+        }
         pointer-event(event) => {
             if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
                 self.talalt = SzovegAllapot.talalat(self.kep-x / 1px, self.kep-y / 1px,
@@ -284,16 +294,18 @@ export component SzovegReteg inherits Rectangle {
         }
         // néhány képpontnyi elmozdulás még kattintás, azon túl húzás
         moved => {
-            if (self.pressed && (self.talalt == -2 || self.talalt == -3) && SzovegAllapot.kijelolt) {
+            if (self.pressed) {
                 if (abs((self.mouse-x - self.kezdo-eger-x) / 1px) > 3
                     || abs((self.mouse-y - self.kezdo-eger-y) / 1px) > 3) {
                     self.huzott = true;
                 }
-                if (self.huzott) {
+                if (self.huzott && self.talalt == -3 && SzovegAllapot.kijelolt) {
                     root.esemeny("text-mozgatas-x", self.kezdo-x
                         + (self.mouse-x - self.kezdo-eger-x) / root.festett-szel);
                     root.esemeny("text-mozgatas-y", self.kezdo-y
                         + (self.mouse-y - self.kezdo-eger-y) / root.festett-mag);
+                } else if (self.huzott && self.talalt == -2 && SzovegAllapot.tartalom != "") {
+                    self.jelol(self.kezdo-eger-x, self.kezdo-eger-y, false);
                 }
             }
         }
@@ -303,11 +315,7 @@ export component SzovegReteg inherits Rectangle {
                 if (self.talalt >= 0) {
                     root.esemeny("text-kijeloles", self.talalt);
                 } else if (self.talalt == -2 && SzovegAllapot.tartalom != "") {
-                    root.esemeny("text-kurzor-x",
-                        (self.mouse-x - root.horgony-x) / 1px - root.rajz.eltolas-x);
-                    root.esemeny("text-kurzor-y",
-                        (self.mouse-y - root.doboz-teto) / 1px - root.rajz.eltolas-y);
-                    root.esemeny("text-kurzor-meret", root.aktiv-betu-px);
+                    self.jelol(self.mouse-x, self.mouse-y, false);
                 } else if (self.talalt == -1 && self.kepen) {
                     SzovegAllapot.x = self.kep-x / root.festett-szel;
                     SzovegAllapot.y = self.kep-y / root.festett-mag;
@@ -319,10 +327,15 @@ export component SzovegReteg inherits Rectangle {
             }
             bevitel.focus();
         }
+        double-clicked => {
+            if (!self.huzott && self.talalt == -2 && SzovegAllapot.tartalom != "") {
+                self.jelol(self.mouse-x, self.mouse-y, true);
+            }
+        }
     }
     // Az álló kijelölt felirat széle húzással mozgatható; az új helyzet az
     // Alkalmaz után íródik az inibe, a Mégse a mozgatást is visszavonja.
-    // (Elforgatva és a doboz belsejéből a fenti egérterület végzi a húzást.)
+    // (Elforgatva a fenti egérterület végzi a húzást; a belsejéből nem mozog.)
     if SzovegAllapot.kijelolt && SzovegAllapot.van-hely && root.eszkoz-nyitva && !root.forgatott: Rectangle {
         x: root.doboz-bal - 6px;
         y: root.doboz-teto - 6px;

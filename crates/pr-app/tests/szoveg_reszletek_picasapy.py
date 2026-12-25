@@ -10,6 +10,8 @@ feliratot, majd menti:
 - `szinkerek.png`: a kitöltőszín spektrum-előugrója;
 - `betulista.png`: a betűtípus legördülő négy rögzített családdal;
 - `megerosito.png`: a felirat átvételének megerősítő ablaka;
+- `kijeloles.png`: egy mentett, kijelölt feliratban kijelölt betűk (egész
+  képpontra eső festett kép mellett);
 - `geometria.txt`: a kivágások jelenetbeli helye és mérete.
 
 Használat:
@@ -34,6 +36,11 @@ import talca_csuszka_picasapy as talca  # noqa: E402
 import szovegpanel_kep_picasapy as panel_mero  # noqa: E402
 
 CSALADOK = ["Arial", "Liberation Sans", "DejaVu Sans", "Open Sans"]
+#: a kijelölés mérése: (tartalom, x, y, méret), a kijelölt karakterek és a
+#: festett képhez képesti kivágás (bal, felső, szélesség, magasság)
+KIJELOLT = ("Kijelölés", 0.5, 0.03, 48)
+KIJELOLES = (2, 6)
+KIVAGAS = (296, 8, 240, 96)
 #: (tartalom, x, y, méret, aláhúzott, körvonal-vastagság)
 BLOKKOK = [
     ("a", 0.02, 0.02, 12, False, 0.0),
@@ -98,6 +105,47 @@ def meres(picasapy: Path, munka: Path, kimenet: Path) -> None:
 
     def elem(nev: str):
         return ablak.findChild(QObject, nev)
+
+    def kijeloles_kepe() -> None:
+        """Egy új feliratban kijelölt betűk: a mező saját kiemelése."""
+        from PySide6.QtCore import Q_ARG, QMetaObject, QPointF
+
+        def egesz_helyen() -> bool:
+            x = elem("textPhotoOverlay").mapToScene(QPointF(0, 0)).x()
+            return abs(x - round(x)) < 0.01
+
+        # a festett kép fél képpontra állhat, azt a PicaRust egész képpontos
+        # rajza nem követi: egy képponttal szélesebb ablakban egészre esik
+        if not egesz_helyen():
+            ablak.setWidth(ablak.width() + 1)
+        var(egesz_helyen, "a kep egesz keppontra kerulese")
+        racs._var_allando_kepre(qt_app, ablak)
+
+        edit = state.edit_controller
+        tartalom, x, y, meret = KIJELOLT
+        edit.previewNewTextPlacement(x, y)
+        edit.setTextFontFamily("Open Sans")
+        edit.setTextFontSize(meret)
+        edit.setTextUnderline(False)
+        edit.setTextOutlineThickness(0.0)
+        edit.setTextDraft(tartalom)
+        edit.applyText()
+        racs._var_allando_kepre(qt_app, ablak)
+        sorszam = len(BLOKKOK)
+        edit.selectTextOverlay(sorszam)
+        var(lambda: edit.textSelectedIndex == sorszam, "az uj felirat kijelolese")
+        mezo = elem("textContentField")
+        var(lambda: mezo.property("text") == tartalom, "a mezo szovege")
+        QMetaObject.invokeMethod(mezo, "forceActiveFocus")
+        QMetaObject.invokeMethod(
+            mezo, "select", Q_ARG(int, KIJELOLES[0]), Q_ARG(int, KIJELOLES[1])
+        )
+        # a villogó szövegkurzor ne kerüljön a képbe
+        mezo.setProperty("cursorVisible", False)
+        kep = elem("textPhotoOverlay")
+        bal, felso, _, _ = _elem_teglalapja(kep)
+        kepkivagas("kijeloles", (bal + KIVAGAS[0], felso + KIVAGAS[1],
+                                 KIVAGAS[2], KIVAGAS[3]))
 
     try:
         kimenet.mkdir(parents=True, exist_ok=True)
@@ -170,6 +218,9 @@ def meres(picasapy: Path, munka: Path, kimenet: Path) -> None:
         var(lambda: bool(kerdes.property("opened")), "a kerdes nyilasa")
         kepkivagas("megerosito", _elem_teglalapja(kerdes.property("background")))
         kerdes.close()
+        var(lambda: not bool(kerdes.property("visible")), "a kerdes zarasa")
+
+        kijeloles_kepe()
 
         (kimenet / "geometria.txt").write_text(
             "\n".join(sorok) + "\n", encoding="utf-8"

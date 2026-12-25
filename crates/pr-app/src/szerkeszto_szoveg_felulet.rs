@@ -20,7 +20,7 @@ mod forgatas;
 mod kurzor;
 #[path = "szerkeszto_szoveg_piszkozat.rs"]
 mod piszkozat;
-use kurzor::{fokusz_kerelem, kurzor_bajt};
+use kurzor::{fokusz_kerelem, kijelolest_bekot};
 use piszkozat::{felretesz, modositasokkal, nelkule, szoveg_mentese, visszahoz, Piszkozat};
 
 /// A PicasaPy 16 választható betűmérete.
@@ -42,8 +42,6 @@ struct SzovegAllapotRust {
     fuggoben: Option<(PathBuf, u64, Vec<SzovegBlokk>)>,
     iro: Option<Rc<BeallitasIro>>,
     felirat_atvetel_kihagyva: bool,
-    kurzor_x: Option<f64>,
-    kurzor_y: Option<f64>,
 }
 
 impl SzovegAllapotRust {
@@ -119,6 +117,7 @@ pub(super) fn bekot(app: &AppWindow, iro: Option<Rc<BeallitasIro>>) {
     });
 
     forgatas_bekotese(app);
+    kijelolest_bekot(app);
 
     let gyenge = app.as_weak();
     app.global::<SzovegAllapot>()
@@ -144,9 +143,9 @@ pub(super) fn bekot(app: &AppWindow, iro: Option<Rc<BeallitasIro>>) {
                 if kihagy_ujra {
                     a.felirat_atvetel_kihagyva = true;
                 }
+                // a PicasaPy csak a szöveget írja át: helyet az Igen sem ad
                 if !a.felirat.trim().is_empty() {
                     a.piszkozat.tartalom = a.felirat.clone();
-                    a.piszkozat.van_hely = true;
                     a.piszkozat.torolve = false;
                 }
                 (a.iro.clone(), a.piszkozat.van_hely)
@@ -346,8 +345,6 @@ pub(crate) fn betoltve(app: &AppWindow, foto: &Path, betoltes: SzovegBetoltes) {
             fuggoben,
             iro: a.iro.clone(),
             felirat_atvetel_kihagyva: a.felirat_atvetel_kihagyva,
-            kurzor_x: None,
-            kurzor_y: None,
         };
     });
     szinkron(app, panel_nyitva);
@@ -536,20 +533,12 @@ pub(super) fn esemeny(
             let mut fokusz_kell = false;
             let mut rakerdez = false;
             let mut szin_hex: Option<String> = None;
-            let mut kurzor_meres: Option<(Piszkozat, f64, f64, f64)> = None;
             let iro = SZOVEG.with(|allapot| {
                 let mut a = allapot.borrow_mut();
                 let felirat = a.felirat.clone();
                 let aktiv = a.aktiv;
                 let kihagyva = a.felirat_atvetel_kihagyva;
                 match muvelet {
-                    "text-kurzor-x" => a.kurzor_x = Some(ertek),
-                    "text-kurzor-y" => a.kurzor_y = Some(ertek),
-                    "text-kurzor-meret" => {
-                        if let (Some(x), Some(y)) = (a.kurzor_x, a.kurzor_y) {
-                            kurzor_meres = Some((a.piszkozat.clone(), x, y, ertek));
-                        }
-                    }
                     "text-mozgatas-x" => {
                         let p = &mut a.piszkozat;
                         p.van_hely = true;
@@ -661,10 +650,7 @@ pub(super) fn esemeny(
             if let Some(hex) = szin_hex {
                 super::super::szin_mru::frissit(app, &hex, iro.as_deref());
             }
-            if let Some((piszkozat, x, y, betu_px)) = kurzor_meres {
-                let offset = kurzor_bajt(app, &piszkozat, x, y, betu_px);
-                fokusz_kerelem(&app.global::<SzovegAllapot>(), Some(offset));
-            } else if rakerdez {
+            if rakerdez {
                 app.global::<SzovegAllapot>()
                     .set_felirat_kerdes_nyitva(true);
             } else if muvelet.starts_with("text-tartalom:") {
@@ -675,12 +661,7 @@ pub(super) fn esemeny(
                     !a.hibas && a.piszkozat.alkalmazhato()
                 });
                 app.global::<SzovegAllapot>().set_alkalmazhato(alkalmazhato);
-            } else if tartalom_valtozott
-                || !matches!(
-                    muvelet,
-                    "text-hely-y" | "text-kurzor-x" | "text-kurzor-y" | "text-kurzor-meret"
-                )
-            {
+            } else if tartalom_valtozott || muvelet != "text-hely-y" {
                 szinkron(app, true);
             }
             if fokusz_kell {

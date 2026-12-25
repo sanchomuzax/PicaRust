@@ -17,6 +17,9 @@ use betukeszlet::Keszlet;
 const TARTALEK_BETU: &[u8] = include_bytes!("../../pr-app/ui/fonts/LiberationSans-Regular.ttf");
 const MAX_KEP_OLDAL: u32 = 4096;
 const AL_SOROK: usize = 4;
+/// A PicasaPy beviteli mezőjének kiemelése: sötétkék háttéren fehér betű.
+const KIJELOLES_HATTER: [f32; 3] = [0.0, 0.0, 128.0];
+const KIJELOLES_BETU: [f32; 3] = [255.0, 255.0, 255.0];
 
 /// Szöveg rajzolási paraméterei memóriában lévő betűfájlhoz.
 pub struct SzovegRajzolasParam<'a> {
@@ -36,6 +39,8 @@ pub struct SzovegRajzolasParam<'a> {
     pub forgatas: f64,
     /// A szövegkurzor bájteltolása a tartalomban; `None`, ha nem látszik.
     pub kurzor: Option<usize>,
+    /// A kijelölt bájtszakasz (kezdet, vég); `None`, ha nincs kijelölés.
+    pub kijeloles: Option<(usize, usize)>,
 }
 
 /// Kirenderelt szövegkép és az eredeti szövegdoboz mért geometriája.
@@ -176,6 +181,52 @@ fn rgb_komponensek(rgb: u32) -> [f32; 3] {
         ((rgb >> 8) & 0xff) as f32,
         (rgb & 0xff) as f32,
     ]
+}
+
+/// A kijelölt szakasz soronkénti téglalapjai (bal, felső, jobb, alsó) a
+/// szövegdoboz bal felső sarkához képest.
+fn kijeloles_teglalapok(
+    tartalom: &str,
+    (tol, ig): (usize, usize),
+    sor_magassag: f64,
+    sor_bal: impl Fn(usize) -> f64,
+    elore: impl Fn(&str) -> f64,
+) -> Vec<[f64; 4]> {
+    let mut kezdet = 0;
+    let mut eredmeny = Vec::new();
+    for (sor_idx, nyers) in tartalom.split('\n').enumerate() {
+        let sor = nyers.strip_suffix('\r').unwrap_or(nyers);
+        let (a, b) = (tol.max(kezdet), ig.min(kezdet + sor.len()));
+        if a < b {
+            if let (Some(eleje), Some(vege)) = (sor.get(..a - kezdet), sor.get(..b - kezdet)) {
+                let teto = sor_idx as f64 * sor_magassag;
+                let bal = sor_bal(sor_idx);
+                // a Qt a kiemelést kifelé kerekíti egész képpontra
+                eredmeny.push([
+                    (bal + elore(eleje)).floor(),
+                    teto,
+                    (bal + elore(vege)).ceil(),
+                    teto + sor_magassag,
+                ]);
+            }
+        }
+        kezdet += nyers.len() + 1;
+    }
+    eredmeny
+}
+
+/// A kijelölés rétege a kész képpont fölött: `s` a kiemelés fedése, `betu` a
+/// benne lévő jelé. A Qt mezője ezt tömören, saját színeivel rajzolja.
+fn kijeloles_reteg(rgb: [f32; 3], alfa: f32, s: f32, betu: f32) -> ([f32; 3], f32) {
+    if s <= 1e-6 {
+        return (rgb, alfa);
+    }
+    let uj_alfa = alfa * (1.0 - s) + s;
+    let szin = std::array::from_fn(|i| {
+        let kiemelt = KIJELOLES_HATTER[i] + (KIJELOLES_BETU[i] - KIJELOLES_HATTER[i]) * betu;
+        (rgb[i] * alfa * (1.0 - s) + kiemelt * s) / uj_alfa
+    });
+    (szin, uj_alfa)
 }
 
 /// A sorok mért geometriája, a raszterizáláshoz és a találathoz közösen.
@@ -383,6 +434,22 @@ pub fn szoveg_rendereles(p: &SzovegRajzolasParam<'_>) -> RendereltSzoveg {
         })
         .unwrap_or_default();
 
+    let mut kijeloles_lista: Vec<Vec<(f64, f64)>> = p
+        .kijeloles
+        .map(|szakasz| {
+            let sor_bal = |i: usize| match p.igazitas {
+                1 => (doboz_szel - sor_szelessegek[i]) / 2.0,
+                2 => doboz_szel - sor_szelessegek[i],
+                _ => 0.0,
+            };
+            let elore = |resz: &str| keszlet.sor(resz).1;
+            kijeloles_teglalapok(p.tartalom, szakasz, sor_magassag, sor_bal, elore)
+                .into_iter()
+                .map(|[x0, y0, x1, y1]| vec![(x0, y0), (x1, y0), (x1, y1), (x0, y1)])
+                .collect()
+        })
+        .unwrap_or_default();
+
     let cx0 = doboz_szel / 2.0;
     let cy0 = doboz_mag / 2.0;
     let cel_cx = pad as f64 + forgatott_szel / 2.0;
@@ -400,7 +467,11 @@ pub fn szoveg_rendereles(p: &SzovegRajzolasParam<'_>) -> RendereltSzoveg {
             *pont = pont_atvisz(*pont);
         }
     }
-    for poli in alahuzas_lista.iter_mut().chain(&mut kurzor_lista) {
+    for poli in alahuzas_lista
+        .iter_mut()
+        .chain(&mut kurzor_lista)
+        .chain(&mut kijeloles_lista)
+    {
         for pont in poli {
             *pont = pont_atvisz(*pont);
         }
@@ -445,6 +516,12 @@ pub fn szoveg_rendereles(p: &SzovegRajzolasParam<'_>) -> RendereltSzoveg {
         vec![0.0_f32; szel * mag]
     };
 
+    let kijeloles_alfa = if !kijeloles_lista.is_empty() {
+        sokszog_kitoltes(&kijeloles_lista, szel, mag)
+    } else {
+        vec![0.0_f32; szel * mag]
+    };
+
     let kitolto = rgb_komponensek(p.kitolto_rgb);
     let korvonal = rgb_komponensek(p.korvonal_rgb);
     let alahuzas_szin = if kitoltes_lathato { kitolto } else { korvonal };
@@ -477,7 +554,12 @@ pub fn szoveg_rendereles(p: &SzovegRajzolasParam<'_>) -> RendereltSzoveg {
                 a = uj_a;
             }
         }
-        let vegso_a = (a * global_alfa * 255.0).round().clamp(0.0, 255.0) as u8;
+        // a kurzor a kijelölés szélén is látszik
+        let s = kijeloles_alfa[idx] * (1.0 - kurzor_alfa[idx]);
+        let betu = if kitoltes_lathato { fa } else { sa };
+        let ([r, g, b], a) =
+            kijeloles_reteg([r, g, b], a * global_alfa, s, betu.max(alahuzas_alfa[idx]));
+        let vegso_a = (a * 255.0).round().clamp(0.0, 255.0) as u8;
         if vegso_a == 0 {
             *pixel = Rgba([0, 0, 0, 0]);
         } else {
@@ -532,6 +614,7 @@ mod tesztek {
             atlatszosag: 1.0,
             forgatas: 0.0,
             kurzor: None,
+            kijeloles: None,
         })
         .doboz_szel
     }
@@ -582,6 +665,7 @@ mod tesztek {
             atlatszosag: 1.0,
             forgatas: 0.0,
             kurzor: None,
+            kijeloles: None,
         });
         assert!(
             rajz.kep.is_some(),

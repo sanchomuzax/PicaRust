@@ -61,7 +61,11 @@ export global SzovegAllapot {
     in-out property <float> atlatszosag: 1;
     in-out property <bool> csak-korvonal: false;
     in-out property <[SzovegBlokkAdat]> blokkok: [];
+    // a fókuszkérés sorszáma; a hozzá tartozó kurzorhely és a kijelölés másik
+    // vége bájtpozíció (a szöveg hosszán túli érték a végét jelenti)
     in-out property <int> fokusz-kerelem: 0;
+    in-out property <int> kurzor-hely: 0;
+    in-out property <int> kijeloles-vege: 0;
     // 0: zárva, 1: kitöltőszín választó nyitva, 2: körvonalszín választó nyitva
     in-out property <int> szinvalaszto-nyitva: 0;
     in-out property <bool> felirat-kerdes-nyitva: false;
@@ -70,8 +74,11 @@ export global SzovegAllapot {
 
     pure callback szoveg-render(
         string, string, float, bool, bool, bool, int,
-        color, color, float, bool, float, float, int, int
+        color, color, float, bool, float, float, int, int, int
     ) -> SzovegRenderEredmeny;
+    // egeres kijelölés a szerkesztett feliratban: a lenyomás és az egér helye a
+    // rajz bal felső sarkához képest, a betű képpontban, és hogy egész szót
+    callback kijelol(float, float, float, float, float, bool);
     // a felirat alatti rétegek (dobozméret, forgatás): a kijelölés (kék keret és
     // forgatókorong), fölötte a szerkesztőkeret
     pure callback kijeloles-render(float, float, float) -> image;

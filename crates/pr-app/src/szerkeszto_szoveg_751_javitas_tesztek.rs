@@ -151,6 +151,38 @@ fn tdd751_felirat_atvetele_elhelyezes_elott_nem_ad_helyet() -> Result<(), String
 }
 
 #[test]
+fn tdd751_megerosito_igen_utan_sem_keletkezik_hely() -> Result<(), String> {
+    let (_alap, album, foto) = proba_album("751-megerosito-hely", &[], 0)?;
+    let ini = album.join(".picasa.ini");
+    std::fs::write(&ini, "[kep.png]\ncaption=Atvett felirat\n").map_err(|h| h.to_string())?;
+    szalon(move || {
+        let mut p = Proba::uj(&album, &[foto])?;
+        nagy_kepet_nyit(&mut p)?;
+        panelt_nyit(&mut p)?;
+        // az első átvétel kérdés nélkül, a második már kérdez
+        p.kattint(140.0, 170.0);
+        utem(&mut p);
+        std::thread::sleep(std::time::Duration::from_millis(550));
+        p.kattint(140.0, 170.0);
+        utem(&mut p);
+        let kerdez = |p: &Proba| {
+            p.app
+                .global::<crate::SzovegAllapot>()
+                .get_felirat_kerdes_nyitva()
+        };
+        assert!(kerdez(&p), "a nem üres piszkozatnál kérdez");
+        p.kattint(518.0, 383.0);
+        utem(&mut p);
+        assert!(!kerdez(&p), "az Igen bezárja a kérdést");
+        let globalis = p.app.global::<crate::SzovegAllapot>();
+        assert_eq!(globalis.get_tartalom().as_str(), "Atvett felirat");
+        assert!(!globalis.get_van_hely(), "az Igen sem ad helyet");
+        assert!(!globalis.get_alkalmazhato(), "hely nélkül nem alkalmazható");
+        Ok(())
+    })
+}
+
+#[test]
 fn tdd751_ures_kepre_kattintva_a_kijelolt_felirat_uj_helyre_kerul() -> Result<(), String> {
     let mut regi = blokk("Atvitt szoveg", 0.2, 0.2, 24.0);
     regi.kitolto_argb = 0xffff_ffff;
@@ -372,17 +404,16 @@ fn tdd751_esc_a_nyitott_szinvalasztot_zarja_be() -> Result<(), String> {
 }
 
 #[test]
-fn tdd751_a_hosszu_szoveg_a_kep_szelen_tul_is_latszik() -> Result<(), String> {
-    let blokkok = [
-        blokk("Elso", 0.1, 0.2, 24.0),
-        blokk("WWWWWWWWWWWWWWWW", 0.7, 0.5, 48.0),
-    ];
+fn tdd751_a_mentett_felirat_levagodik_a_szerkesztett_kilog() -> Result<(), String> {
+    let hosszu = "WWWWWWWWWWWWWWWW";
+    let blokkok = [blokk("Elso", 0.1, 0.2, 24.0), blokk(hosszu, 0.7, 0.5, 48.0)];
     let (_alap, album, foto) = proba_album("751-vagas", &blokkok, 1)?;
     szalon(move || {
         let mut p = Proba::uj(&album, &[foto])?;
         nagy_kepet_nyit(&mut p)?;
         utem(&mut p);
-        // A PicasaPy hosszú felirata a festett kép x=969-es jobb széle után is látszik.
+        // a festett kép jobb széle x=969; a PicasaPy a mentett feliratot a
+        // képbe égeti, így az ott levágódik
         let feher = |kep: &RgbImage, x0: u32, x1: u32| {
             (300..420)
                 .flat_map(|y| (x0..x1).map(move |x| (x, y)))
@@ -391,43 +422,63 @@ fn tdd751_a_hosszu_szoveg_a_kep_szelen_tul_is_latszik() -> Result<(), String> {
         };
         let nezo = p.rajzol();
         assert!(feher(&nezo, 780, 965) > 50, "a felirat a képen látszik");
-        assert!(
-            feher(&nezo, 970, 1000) > 0,
-            "a nézőben nem vágódik le a képszélen"
-        );
+        assert_eq!(feher(&nezo, 970, 1000), 0, "a nézőben a képszélen vágódik");
         panelt_nyit(&mut p)?;
         utem(&mut p);
         let eszkoz = p.rajzol();
-        assert!(
-            feher(&eszkoz, 970, 1000) > 0,
-            "a panel mellett sem vágódik le"
-        );
         assert_eq!(tartalom(&p), "Elso");
+        assert_eq!(
+            feher(&eszkoz, 970, 1000),
+            0,
+            "a nem szerkesztett felirat a panel mellett is levágódik"
+        );
         p.kattint(975.0, 345.0);
         utem(&mut p);
-        assert_eq!(
-            tartalom(&p),
-            "WWWWWWWWWWWWWWWW",
-            "a látható, kilógó felirat kattintással is kijelölhető"
-        );
+        assert_eq!(tartalom(&p), hosszu, "a kilógó rész kattintással kijelöl");
         assert!(p.app.global::<crate::SzovegAllapot>().get_kijelolt());
         utem(&mut p);
         let kijelolve = p.rajzol();
         assert!(
             feher(&kijelolve, 970, 1000) > 0,
-            "a szerkesztett felirat sem vágódik le"
+            "a szerkesztett felirat nem vágódik le"
         );
-        // a képen kívüli betűre kattintva a kurzor oda kerül, új hely nem készül
+        // a képen kívüli betűhatárra kattintva pontosan oda kerül a kurzor
+        let (bal, szel, mag) = (321.0_f32, 648.0_f32, 405.0_f32);
         let hely = p.app.global::<crate::SzovegAllapot>().get_x();
-        p.kattint(975.0, 345.0);
+        let eleje = bal + 0.7 * szel;
+        let szelesseg = |jelek: usize| {
+            let globalis = p.app.global::<crate::SzovegAllapot>();
+            globalis
+                .invoke_szoveg_render(
+                    "W".repeat(jelek).into(),
+                    globalis.get_betutipus(),
+                    (48.0 * mag / 360.0).round(),
+                    false,
+                    false,
+                    false,
+                    0,
+                    globalis.get_kitolto(),
+                    globalis.get_korvonal(),
+                    0.0,
+                    false,
+                    1.0,
+                    0.0,
+                    globalis.get_betu_verzio(),
+                    -1,
+                    -1,
+                )
+                .doboz_szel
+        };
+        let k = (1..16)
+            .find(|&k| eleje + szelesseg(k) > 978.0)
+            .ok_or("nincs képen kívüli betűhatár")?;
+        let cel = eleje + szelesseg(k);
+        std::thread::sleep(std::time::Duration::from_millis(550));
+        p.kattint(cel, 345.0);
         utem(&mut p);
         gepel(&mut p, "X");
-        let uj = tartalom(&p);
-        assert!(
-            uj.find('X')
-                .is_some_and(|index| index >= 1 && index < uj.len() - 1),
-            "a kurzor a kattintott betűnél, a szöveg belsejében: {uj}"
-        );
+        let vart = format!("{}X{}", "W".repeat(k), "W".repeat(16 - k));
+        assert_eq!(tartalom(&p), vart, "a kurzor a {k}. betű után ({cel})");
         assert_eq!(p.app.global::<crate::SzovegAllapot>().get_x(), hely);
         Ok(())
     })
@@ -479,6 +530,7 @@ fn tdd751_a_szovegkurzor_latszik_az_elhelyezett_uj_szovegnel() -> Result<(), Str
             1.0,
             0.0,
             0,
+            -1,
             -1,
         );
         let vege = 450.0 + szoveg.doboz_szel;
@@ -533,6 +585,7 @@ fn tdd751_a_kattintas_helyere_kerul_a_stilizalt_forgatott_tobbsoros_kurzor() -> 
                 0.0,
                 0,
                 -1,
+                -1,
             );
             (f64::from(rajz.doboz_szel), f64::from(rajz.doboz_mag))
         };
@@ -556,6 +609,7 @@ fn tdd751_a_kattintas_helyere_kerul_a_stilizalt_forgatott_tobbsoros_kurzor() -> 
                 1.0,
                 0.0,
                 0,
+                -1,
                 -1,
             );
             f64::from(rajz.doboz_szel)

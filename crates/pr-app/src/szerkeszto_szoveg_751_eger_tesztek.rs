@@ -86,6 +86,7 @@ fn doboz(p: &Proba, b: &SzovegBlokk, kep_mag: f32) -> (f32, f32) {
         0.0,
         globalis.get_betu_verzio(),
         -1,
+        -1,
     );
     (rajz.doboz_szel, rajz.doboz_mag)
 }
@@ -163,11 +164,13 @@ fn tdd751_kijelolt_feliraton_kattintas_kurzort_tesz_huzas_mozgat() -> Result<(),
         kozel(x, x0, 1e-4, "x a kattintás után");
         kozel(y, y0, 1e-4, "y a kattintás után");
 
-        // húzás a doboz belsejéből: a felirat vele megy, a szöveg marad
+        // húzás a felirat széléről (a doboz fölötti sávból): a felirat vele
+        // megy, a szöveg marad
+        let szele = felso + elso.y as f32 * mag - 3.0;
         huzas(
             &mut p,
-            (eleje.0 + 60.0, eleje.1),
-            (eleje.0 + 100.0, eleje.1 + 30.0),
+            (eleje.0 + 60.0, szele),
+            (eleje.0 + 100.0, szele + 30.0),
         );
         let (utana, x, y, _) = allapot(&p);
         assert_eq!(utana, tartalom, "a húzás nem ír és nem tesz új feliratot");
@@ -216,7 +219,9 @@ fn tdd751_elforgatott_kijelolt_feliraton_kattintas_kurzort_tesz_huzas_mozgat() -
         kozel(y, y0, 1e-4, "y a kattintás után");
         kozel(szog, szog0, 1e-4, "szög a kattintás után");
 
-        huzas(&mut p, kozep, (kozep.0 + 30.0, kozep.1 + 20.0));
+        // a forgatott doboz szélétől 3 képpontra: onnan húzható
+        let szele = (kozep.0 - doboz_mag / 2.0 - 3.0, kozep.1);
+        huzas(&mut p, szele, (szele.0 + 30.0, szele.1 + 20.0));
         let (utana, x, y, szog) = allapot(&p);
         assert_eq!(utana, tartalom, "a húzás nem ír és nem tesz új feliratot");
         kozel(x, x0 + 30.0 / szel, 0.004, "húzás x");
@@ -295,6 +300,235 @@ fn tdd751_ne_kerdezze_meg_ujra_ujraindulas_utan_is_megmarad() -> Result<(), Stri
             .global::<crate::SzovegAllapot>()
             .get_felirat_kerdes_nyitva());
         assert_eq!(allapot(&p).0, "Alairas");
+        Ok(())
+    })
+}
+
+/// A PicasaPy kijelölésének háttere (Qt kiemelőszín).
+const KIEMELES: [u8; 3] = [0, 0, 128];
+
+fn kiemelt_kepontok(p: &mut Proba) -> usize {
+    utem(p);
+    p.rajzol().pixels().filter(|k| k.0 == KIEMELES).count()
+}
+
+/// A felirat eleje (bal széle, a sor közepe) és a `jel`-ek utáni x eltolás.
+fn feliratpont(
+    p: &Proba,
+    b: &SzovegBlokk,
+    (bal, felso, szel, mag): (f32, f32, f32, f32),
+) -> (f32, f32) {
+    let (_, doboz_mag) = doboz(p, b, mag);
+    (
+        bal + b.x as f32 * szel,
+        felso + b.y as f32 * mag + doboz_mag / 2.0,
+    )
+}
+
+fn betuk_szele(p: &Proba, jelek: &str, meret: f64, mag: f32) -> f32 {
+    doboz(p, &blokk(jelek, 0.0, 0.0, meret), mag).0
+}
+
+#[test]
+fn tdd751_a_felirat_belsejeben_huzva_a_szoveg_jelolodik_ki() -> Result<(), String> {
+    let elso = blokk("ABCDEFGHIJ", 0.2, 0.3, 36.0);
+    let (_alap, album, foto) = album(
+        "751-kijeloles-huzas",
+        &felirat_ini(std::slice::from_ref(&elso)),
+    )?;
+    szalon(move || {
+        let mut p = Proba::uj(&album, &[foto])?;
+        let kep = panelt_es_kepet_nyit(&mut p)?;
+        let (x, y) = feliratpont(&p, &elso, kep);
+        let (_, x0, y0, _) = allapot(&p);
+        assert_eq!(kiemelt_kepontok(&mut p), 0, "még nincs kijelölés");
+
+        // balról jobbra: a lenyomás helyétől az egérig
+        let ab = betuk_szele(&p, "AB", 36.0, kep.3);
+        let abcdef = betuk_szele(&p, "ABCDEF", 36.0, kep.3);
+        huzas(&mut p, (x + ab, y), (x + abcdef, y));
+        assert!(kiemelt_kepontok(&mut p) > 200, "a kijelölés látszik");
+        gepel(&mut p, "X");
+        let (tartalom, xx, yy, _) = allapot(&p);
+        assert_eq!(tartalom, "ABXGHIJ", "a kijelölt betűk helyére ír");
+        kozel(xx, x0, 1e-4, "a belső húzás nem mozgat (x)");
+        kozel(yy, y0, 1e-4, "a belső húzás nem mozgat (y)");
+
+        // jobbról balra is, a dobozból kilépő egérrel is
+        let a = betuk_szele(&p, "A", 36.0, kep.3);
+        let abxgh = betuk_szele(&p, "ABXGH", 36.0, kep.3);
+        huzas(&mut p, (x + abxgh, y), (x + a, y + 60.0));
+        gepel(&mut p, "Y");
+        assert_eq!(allapot(&p).0, "AYIJ");
+        Ok(())
+    })
+}
+
+#[test]
+fn tdd751_elforgatott_felirat_belsejeben_huzva_is_kijelol() -> Result<(), String> {
+    let mut felirat = blokk("ABCDEFGHIJ", 0.3, 0.2, 30.0);
+    felirat.forgatas = std::f64::consts::FRAC_PI_2;
+    let (_alap, album, foto) = album(
+        "751-kijeloles-forgatott",
+        &felirat_ini(std::slice::from_ref(&felirat)),
+    )?;
+    szalon(move || {
+        let mut p = Proba::uj(&album, &[foto])?;
+        let (bal, felso, szel, mag) = panelt_es_kepet_nyit(&mut p)?;
+        let (doboz_szel, doboz_mag) = doboz(&p, &felirat, mag);
+        let x = bal + felirat.x as f32 * szel + doboz_mag / 2.0;
+        let y = felso + felirat.y as f32 * mag;
+        let (_, x0, y0, szog0) = allapot(&p);
+        let ab = betuk_szele(&p, "AB", 30.0, mag);
+        let abcdef = betuk_szele(&p, "ABCDEF", 30.0, mag);
+        assert!(abcdef < doboz_szel, "a mért rész a feliraton belül van");
+
+        huzas(&mut p, (x, y + ab), (x, y + abcdef));
+        assert!(
+            kiemelt_kepontok(&mut p) > 200,
+            "a kijelölés elforgatva is látszik"
+        );
+        gepel(&mut p, "X");
+        let (tartalom, xx, yy, szog) = allapot(&p);
+        assert_eq!(tartalom, "ABXGHIJ", "a kijelölt betűk helyére ír");
+        kozel(xx, x0, 1e-4, "x");
+        kozel(yy, y0, 1e-4, "y");
+        kozel(szog, szog0, 1e-4, "szög");
+        Ok(())
+    })
+}
+
+#[test]
+fn tdd751_dupla_kattintas_a_szot_jeloli_ki() -> Result<(), String> {
+    let elso = blokk("alma korte szilva", 0.1, 0.3, 36.0);
+    let (_alap, album, foto) = album(
+        "751-kijeloles-dupla",
+        &felirat_ini(std::slice::from_ref(&elso)),
+    )?;
+    szalon(move || {
+        let mut p = Proba::uj(&album, &[foto])?;
+        let kep = panelt_es_kepet_nyit(&mut p)?;
+        let (x, y) = feliratpont(&p, &elso, kep);
+        let elotte = betuk_szele(&p, "alma k", 36.0, kep.3);
+        // két kattintás ugyanott, a dupla kattintás idején belül
+        p.kattint(x + elotte, y);
+        p.kattint(x + elotte, y);
+        utem(&mut p);
+        gepel(&mut p, "X");
+        assert_eq!(allapot(&p).0, "alma X szilva");
+        Ok(())
+    })
+}
+
+#[test]
+fn tdd751_negyven_kattintas_utan_is_a_helyere_kerul_a_kurzor() -> Result<(), String> {
+    let elso = blokk("ABCDEFGHIJ", 0.2, 0.3, 36.0);
+    let (_alap, album, foto) = album(
+        "751-negyven-kattintas",
+        &felirat_ini(std::slice::from_ref(&elso)),
+    )?;
+    szalon(move || {
+        let mut p = Proba::uj(&album, &[foto])?;
+        let kep = panelt_es_kepet_nyit(&mut p)?;
+        let (x, y) = feliratpont(&p, &elso, kep);
+        // két, egymástól távoli hely: nem olvadnak dupla kattintássá, és a
+        // forgatófogantyún kívül esnek. Páratlan helyek: a 2^24 fölötti
+        // lebegőpontos kerekítés ezeket rontaná el.
+        let egy = betuk_szele(&p, "A", 36.0, kep.3);
+        let ot = betuk_szele(&p, "ABCDE", 36.0, kep.3);
+        for kor in 0..40 {
+            let (eltolas, vart) = if kor % 2 == 0 {
+                (egy, "AXBCDEFGHIJ")
+            } else {
+                (ot, "ABCDEXFGHIJ")
+            };
+            p.kattint(x + eltolas, y);
+            utem(&mut p);
+            gepel(&mut p, "X");
+            assert_eq!(allapot(&p).0, vart, "{}. kattintás", kor + 1);
+            gepel(&mut p, &slint::SharedString::from(Key::Backspace));
+            assert_eq!(allapot(&p).0, "ABCDEFGHIJ", "{}. törlés", kor + 1);
+        }
+        Ok(())
+    })
+}
+
+#[test]
+fn tdd751_kozepre_es_jobbra_igazitott_feliratban_is_a_helyere_kerul_a_kurzor() -> Result<(), String>
+{
+    // a rövid második sor miatt a sor saját eltolása is számít
+    let mut kozep = blokk("ABCDEFGHIJ\nKLMN", 0.5, 0.15, 36.0);
+    kozep.stilus_beallitasa(false, false, false, 1, false);
+    let mut jobb = blokk("OPQRSTUVWX\nabcd", 0.6, 0.55, 36.0);
+    jobb.stilus_beallitasa(false, false, false, 2, false);
+    let (_alap, album, foto) = album(
+        "751-igazitott-kurzor",
+        &felirat_ini(&[kozep.clone(), jobb.clone()]),
+    )?;
+    szalon(move || {
+        let mut p = Proba::uj(&album, &[foto])?;
+        let (bal, felso, szel, mag) = panelt_es_kepet_nyit(&mut p)?;
+        for (b, arany, rovid, vart) in [
+            (&kozep, 0.5, "KLMN", "ABCDEFGHIJ\nKLXMN"),
+            (&jobb, 1.0, "abcd", "OPQRSTUVWX\nabXcd"),
+        ] {
+            let (szeles, magas) = doboz(&p, b, mag);
+            let rovid_szel = betuk_szele(&p, rovid, 36.0, mag);
+            let sor_bal = bal + b.x as f32 * szel - szeles * arany + (szeles - rovid_szel) * arany;
+            let elotte = betuk_szele(&p, &rovid[..2], 36.0, mag);
+            let pont = (sor_bal + elotte, felso + b.y as f32 * mag + magas * 0.75);
+            if !p
+                .app
+                .global::<crate::SzovegAllapot>()
+                .get_tartalom()
+                .ends_with(rovid)
+            {
+                // másik felirat: az első kattintás csak kijelöli
+                p.kattint(pont.0, pont.1);
+                utem(&mut p);
+                std::thread::sleep(std::time::Duration::from_millis(550));
+            }
+            p.kattint(pont.0, pont.1);
+            utem(&mut p);
+            gepel(&mut p, "X");
+            assert_eq!(allapot(&p).0, vart);
+        }
+        Ok(())
+    })
+}
+
+#[test]
+fn tdd751_a_meretmezo_a_legkozelebbi_listaerteket_irja_ki() -> Result<(), String> {
+    let blokkok = [
+        blokk("Elso", 0.2, 0.15, 40.0),
+        blokk("Masodik", 0.2, 0.45, 36.0),
+        blokk("Harmadik", 0.2, 0.75, 48.0),
+    ];
+    let (_alap, album, foto) = album("751-meretmezo", &felirat_ini(&blokkok))?;
+    szalon(move || {
+        let mut p = Proba::uj(&album, &[foto])?;
+        let (bal, felso, szel, mag) = panelt_es_kepet_nyit(&mut p)?;
+        // a méretmező kiírt szövege (a nyíl nélkül)
+        let mezo = |p: &mut Proba| {
+            utem(p);
+            image::imageops::crop_imm(&p.rajzol(), 16, 224, 90, 16).to_image()
+        };
+        let negyven = mezo(&mut p);
+        let kivalaszt = |p: &mut Proba, b: &SzovegBlokk| {
+            let (_, magas) = doboz(p, b, mag);
+            p.kattint(
+                bal + b.x as f32 * szel + 20.0,
+                felso + b.y as f32 * mag + magas / 2.0,
+            );
+            mezo(p)
+        };
+        let harminchat = kivalaszt(&mut p, &blokkok[1]);
+        let negyvennyolc = kivalaszt(&mut p, &blokkok[2]);
+        assert!(
+            harminchat != negyvennyolc,
+            "a mért terület a kiírt méretet fedi"
+        );
+        assert!(negyven == harminchat, "a 40-es felirat 36-ot ír ki");
         Ok(())
     })
 }

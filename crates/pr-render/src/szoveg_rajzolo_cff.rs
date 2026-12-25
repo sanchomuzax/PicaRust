@@ -259,6 +259,26 @@ pub(super) fn szoveg_rendereles(p: &SzovegRajzolasParam<'_>) -> RendereltSzoveg 
             }
         }
     }
+    let mut kijeloles = vec![0.0_f32; szel * mag];
+    if let Some(szakasz) = p.kijeloles {
+        let sor_bal = |i: usize| match p.igazitas {
+            1 => f64::from((doboz_szel - sor_szelek[i]) * 0.5),
+            2 => f64::from(doboz_szel - sor_szelek[i]),
+            _ => 0.0,
+        };
+        let elore = |resz: &str| f64::from(mer_sor(resz));
+        let sorhely = f64::from(sor_mag);
+        for [x0, y0, x1, y1] in
+            super::kijeloles_teglalapok(p.tartalom, szakasz, sorhely, sor_bal, elore)
+        {
+            let hatar = |v: f64, meret: usize| (v.max(0.0) as usize + pad).min(meret);
+            for y in hatar(y0, mag)..hatar(y1, mag) {
+                for x in hatar(x0, szel)..hatar(x1, szel) {
+                    kijeloles[y * szel + x] = 1.0;
+                }
+            }
+        }
+    }
     let korvonal = if van_korvonal {
         cff_kontur_maszk(&kitoltes, szel, mag, toll.div_ceil(2).max(1))
     } else {
@@ -268,6 +288,7 @@ pub(super) fn szoveg_rendereles(p: &SzovegRajzolasParam<'_>) -> RendereltSzoveg 
     let (korvonal, _, _) = cff_maszk_forgatasa(&korvonal, szel, mag, p.forgatas);
     let (alahuzas, _, _) = cff_maszk_forgatasa(&alahuzas, szel, mag, p.forgatas);
     let (kurzor, _, _) = cff_maszk_forgatasa(&kurzor, szel, mag, p.forgatas);
+    let (kijeloles, _, _) = cff_maszk_forgatasa(&kijeloles, szel, mag, p.forgatas);
     let (kitoltes_szin, korvonal_szin) = (
         rgb_komponensek(p.kitolto_rgb),
         rgb_komponensek(p.korvonal_rgb),
@@ -301,7 +322,14 @@ pub(super) fn szoveg_rendereles(p: &SzovegRajzolasParam<'_>) -> RendereltSzoveg 
             g = (alahuzas_szin[1] * u + g * wa) / uj_a;
             b = (alahuzas_szin[2] * u + b * wa) / uj_a;
         }
-        let alfa = uj_a.max(a) * global_alfa;
+        let s = kijeloles[i] * (1.0 - kurzor[i]);
+        let betu = if p.csak_korvonal { k } else { f };
+        let ([r, g, b], alfa) = super::kijeloles_reteg(
+            [r, g, b],
+            uj_a.max(a) * global_alfa,
+            s,
+            betu.max(alahuzas[i]),
+        );
         *pixel = Rgba([
             r.round().clamp(0.0, 255.0) as u8,
             g.round().clamp(0.0, 255.0) as u8,

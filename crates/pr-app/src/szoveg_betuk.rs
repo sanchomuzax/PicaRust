@@ -189,15 +189,9 @@ fn beagyazottak_regisztralasa(gyujto: &mut BTreeMap<String, BetuCsalad>) {
 fn rendezett_csaladok(gyujto: BTreeMap<String, BetuCsalad>) -> Vec<BetuCsalad> {
     let mut lista: Vec<BetuCsalad> = gyujto.into_values().collect();
     lista.sort_by(|a, b| {
-        let rang = |nev: &str| match nev.to_ascii_lowercase().as_str() {
-            "arial" => 0,
-            "liberation sans" => 1,
-            "dejavu sans" => 2,
-            _ => 3,
-        };
-        rang(&a.nev)
-            .cmp(&rang(&b.nev))
-            .then_with(|| a.nev.to_lowercase().cmp(&b.nev.to_lowercase()))
+        a.nev
+            .to_lowercase()
+            .cmp(&b.nev.to_lowercase())
             .then_with(|| a.nev.cmp(&b.nev))
     });
     lista
@@ -276,6 +270,11 @@ fn hatter_katalogus_epites() {
         }
     }
     let mut gyujto = BTreeMap::<String, BetuCsalad>::new();
+    // A képpróbák mércéje a beágyazott betűkkel készült: a próbában ezek az elsők, különben
+    // Windowson a menet közben betöltődő valódi Arial leváltaná őket.
+    if cfg!(test) {
+        beagyazottak_regisztralasa(&mut gyujto);
+    }
     for ut in fajlok {
         let Ok(bajtok) = std::fs::read(&ut) else {
             continue;
@@ -476,7 +475,8 @@ pub(crate) fn bekot_rajzolo(app: &AppWindow) {
          atlatszosag,
          forgatas,
          _betu_verzio,
-         kurzor| {
+         kurzor,
+         horgony| {
             let valasztott = felold_betu(betutipus.as_str(), felkover, dolt);
             let param = SzovegRajzolasParam {
                 tartalom: tartalom.as_str(),
@@ -494,6 +494,11 @@ pub(crate) fn bekot_rajzolo(app: &AppWindow) {
                 atlatszosag: f64::from(atlatszosag),
                 forgatas: f64::from(forgatas),
                 kurzor: usize::try_from(kurzor).ok(),
+                kijeloles: usize::try_from(horgony)
+                    .ok()
+                    .zip(usize::try_from(kurzor).ok())
+                    .filter(|(a, b)| a != b)
+                    .map(|(a, b)| (a.min(b), a.max(b))),
             };
             let eredmeny = szoveg_rendereles(&param);
             let kep = eredmeny
@@ -637,6 +642,37 @@ mod tesztek {
             suly,
             szelesseg,
         }
+    }
+
+    #[test]
+    fn tdd751_a_betulista_tiszta_abecerendben_all() {
+        let nevek = [
+            "Zilla",
+            "Arial",
+            "abel",
+            "Liberation Sans",
+            "DejaVu Sans",
+            "Abyssinica SIL",
+        ];
+        let gyujto = nevek
+            .iter()
+            .map(|nev| (nev.to_lowercase(), BetuCsalad::uj((*nev).to_owned())))
+            .collect();
+        let sorrend: Vec<String> = rendezett_csaladok(gyujto)
+            .into_iter()
+            .map(|c| c.nev)
+            .collect();
+        assert_eq!(
+            sorrend,
+            [
+                "abel",
+                "Abyssinica SIL",
+                "Arial",
+                "DejaVu Sans",
+                "Liberation Sans",
+                "Zilla"
+            ]
+        );
     }
 
     #[test]

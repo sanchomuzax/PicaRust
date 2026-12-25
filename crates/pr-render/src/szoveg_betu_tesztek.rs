@@ -207,6 +207,7 @@ fn korvonalas_negyzet(vastagsag: f64) -> (usize, u32) {
         atlatszosag: 1.0,
         forgatas: 0.0,
         kurzor: None,
+        kijeloles: None,
     })
     .kep;
     let Some(kep) = kep else {
@@ -278,6 +279,7 @@ fn negyzet_kozepe(csak_korvonal: bool) -> Option<[u8; 4]> {
         atlatszosag: 1.0,
         forgatas: 0.0,
         kurzor: None,
+        kijeloles: None,
     })
     .kep?;
     let lathato: Vec<(u32, u32)> = kep
@@ -322,4 +324,58 @@ fn tdd751_a_regi_csaladnev_is_feljegyzett_valtozat() {
             ("Proba Light".to_owned(), true, 300)
         ]
     );
+}
+
+/// A kijelölés rétege mindkét rajzolási úton (TTF és CFF): sötétkék háttér,
+/// fehér betű, és a kijelöletlen rész változatlan.
+#[test]
+fn tdd751_a_kijeloles_sotetkek_hattere_mindket_rajzolasi_uton() -> Result<(), String> {
+    const CFF: &[u8] = include_bytes!("../testadatok/Cantarell-VF.otf");
+    const TTF: &[u8] = include_bytes!("../../pr-app/ui/fonts/OpenSans-Regular.ttf");
+    for (nev, betu) in [("TTF", TTF), ("CFF", CFF)] {
+        let rajz = |kijeloles| {
+            szoveg_rendereles(&SzovegRajzolasParam {
+                tartalom: "HH\nHH",
+                betu_bajtok: betu,
+                subfont: 0,
+                betu_px: 60.0,
+                szintetikus_felkover: false,
+                szintetikus_dolt: false,
+                alahuzott: false,
+                igazitas: 0,
+                kitolto_rgb: 0x00_ff00,
+                korvonal_rgb: 0,
+                korvonal_vastagsag: 0.0,
+                csak_korvonal: false,
+                atlatszosag: 0.5,
+                forgatas: 0.0,
+                kurzor: None,
+                kijeloles,
+            })
+        };
+        let szamol =
+            |kep: &image::RgbaImage, szin: [u8; 4]| kep.pixels().filter(|p| p.0 == szin).count();
+        // az első sor második betűjétől a második sor első betűjének végéig
+        let (Some(sima), Some(jelolt)) = (rajz(None).kep, rajz(Some((1, 4))).kep) else {
+            return Err(format!("{nev}: nincs kép"));
+        };
+        assert_eq!(sima.dimensions(), jelolt.dimensions(), "{nev}");
+        assert_eq!(
+            szamol(&sima, [0, 0, 128, 255]),
+            0,
+            "{nev}: kijelölés nélkül"
+        );
+        let hatter = szamol(&jelolt, [0, 0, 128, 255]);
+        assert!(hatter > 1000, "{nev}: sötétkék háttér ({hatter})");
+        // a kijelölt betű tömör fehér, a szöveg átlátszóságától függetlenül
+        let feher = szamol(&jelolt, [255, 255, 255, 255]);
+        assert!(feher > 100, "{nev}: fehér kijelölt betű ({feher})");
+        // a kijelöletlen betűk a kitöltőszínükben maradnak
+        let zold = jelolt
+            .pixels()
+            .filter(|p| p.0[0] == 0 && p.0[1] == 255 && p.0[2] == 0 && p.0[3] == 128)
+            .count();
+        assert!(zold > 100, "{nev}: kijelöletlen betű ({zold})");
+    }
+    Ok(())
 }

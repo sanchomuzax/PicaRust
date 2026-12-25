@@ -384,6 +384,7 @@ fn tdd751_szinkerek_mru_hosszu_tobbsoros_es_alahuzas() -> Result<(), String> {
                 0.0,
                 0,
                 -1,
+                -1,
             )
         };
         let vonal = |szoveg: &str| {
