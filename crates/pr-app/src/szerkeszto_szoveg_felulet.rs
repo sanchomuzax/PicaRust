@@ -451,7 +451,7 @@ pub(super) fn esemeny(
                 };
             });
             let mut sz = szerkeszto.borrow_mut();
-            sz.set_aktiv_eszkoz("");
+            sz.set_aktiv_eszkoz("text");
             app.set_szerkeszto_allapot(sz.feluleti_allapot());
             drop(sz);
             let globalis = app.global::<SzovegAllapot>();
