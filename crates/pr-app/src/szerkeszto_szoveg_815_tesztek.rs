@@ -183,7 +183,7 @@ fn elso_blokk(ini: &Path) -> Result<SzovegBlokk, String> {
 /// a befoglaló túlnyúlásával (`H * méret * sormagasság * sin 0,5`) jobbra kerül, hogy a
 /// PicasaPy képének helyére essen.
 fn picasapy_helyere(ini: &str, (szel, mag): (u32, u32)) -> String {
-    // az Open Sans sormagassága em-ben: (2189 + 600) / 2048
+    // az Open Sans sormagassága a betűmérethez képest: (2189 + 600) / 2048
     const SORMAGASSAG: f64 = 1.3618;
     let arany = f64::from(mag) / f64::from(szel);
     [

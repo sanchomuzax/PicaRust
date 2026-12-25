@@ -166,7 +166,7 @@ fn tdd815_betu_alkalmaz_utan_a_felirat_nem_ugrik() -> Result<(), String> {
     elotte_utana(album("815-betu-alkalmaz", BETU)?)?;
     // kétsoros, középre: a sorköz sem ugorhat (#843). A végén lenyúló betűk állnak, mert a
     // piszkozat kurzora a sor aljáig ér.
-    let ketsoros = "WAV\nÁrvíztűrő gyp";
+    let ketsoros = "WAV\nÁrvíztűrő fúrógép";
     elotte_utana(album_ezzel("815-betu-alkalmaz-2", BETU, ketsoros, 24.0, 1)?)
 }
 
