@@ -337,7 +337,7 @@ export component AppWindow inherits Window {
     property <bool> duplikatum-nyitva: DuplikatumAllapot.nyitva;
     changed duplikatum-nyitva => { if (self.duplikatum-nyitva) { billentyuk.focus(); } }
     property <bool> torles-azonnali: AthelyezesAllapot.torles-azonnali;
-    changed torles-azonnali => { KulonTorlesAllapot.torol-fokusz = false; if (self.torles-azonnali) { billentyuk.focus(); } }
+    changed torles-azonnali => { AthelyezesAllapot.torles-torol-fokusz = false; if (self.torles-azonnali) { billentyuk.focus(); } }
     property <bool> elso-inditas-nyitva: ElsoInditasAllapot.nyitva;
     changed elso-inditas-nyitva => { if (self.elso-inditas-nyitva) { billentyuk.focus(); } }
     // modális párbeszédek: a Picasa-ablak nyitásakor és az export-párbeszéd zárásakor ide jön a fókusz (#738)

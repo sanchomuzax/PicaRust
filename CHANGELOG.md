@@ -6,6 +6,17 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.103.0] - 2026-12-25
+
+- Az Átnevezés a Windows egyéni rövid dátum- és időformáját, a régi nyelvkódokat és a PicasaPy szerinti felvételi időket használja, az ablaka pedig ugyanott, ugyanakkora betűkkel nyílik, mint a PicasaPy-ban. (#702)
+- Windowson a csak kis- és nagybetűt változtató Átnevezés is végbemegy, a beállítások és a megőrzött eredeti neve követi (#884).
+
+## [0.102.0] - 2026-12-25
+
+- A képre írt felirat egérrel pontosabban kezelhető: egymást fedő feliratoknál a később felvett van felül, két teljesen azonos felirat nem veszi át egymás helyét, a képen kívülről induló húzás ugyanazzal a mozdulattal visszavihető, és az üresre törölt felirat is forgatható (#725).
+- A Szöveg eszközben a felirat betűköze a modern betűtípusoknál is pontos, és Alkalmaz után ugyanakkora marad; a módosított, de még nem alkalmazott felirat is húzható, az átlátszóság csúszkája pedig feliratváltáskor a PicasaPy-hoz hasonlóan megtartja az állását (#751).
+- A Másolat mentése és a Mentés másként is ráégeti a mentett feliratot a mentett képre (a `.picasa.ini` érintetlen marad, így a felirat nem látszik kétszer), az export pedig több, félig átlátszó és tükrözött felirattal, valamint vízjellel együtt is helyesen rajzol (#814).
+
 ## [0.101.0] - 2026-12-25
 
 - Az olvasatlan jelölés függő mentése megőrzi a hiányzó vagy üres figyelt gyökér (például lecsatolt meghajtó) sorait, a szülőjével együtt törölt vagy kizárt mappa sorát pedig eltávolítja (#719).

@@ -684,6 +684,9 @@ fn a_huzas_celsora_a_picasapy_kepevel_egyezik() -> Eredmeny {
 #[path = "athelyezes_uj_mappa_felulet_tesztek.rs"]
 mod uj_mappa;
 
+#[path = "atnevezes_kep_tesztek.rs"]
+mod atnevezes_kep;
+
 /// #787: a kézi dátum a könyvtárindexből a párbeszéd Exportálás gombján és a háttérszálon át
 /// az exportált fájlig ér.
 #[test]
