@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 
 use pr_index::duplikatum_gyorsitar::HashKulcs;
 use pr_index::Index;
+use pr_scan::fajltipusok::{media_fajta, Fajta};
 use pr_scan::{Foto, Mappa};
 use pr_thumbs::belyegkep::{self, Pixelek};
 use pr_thumbs::dhash::compute_dhash;
@@ -21,6 +22,7 @@ use crate::duplikatum::{
     athelyezes_duplikatumok_mappaba, keres_duplikatumokat, HasonloCsoport, KeresesFazis,
     PontosCsoport, ALAP_PHASH_KUSZOB, DUPLIKATUMOK_ALMAPPA,
 };
+use crate::felulet::konyvtar_valtozas::KizarasSzuro;
 use crate::lomtar::kep_kukaba;
 use crate::munkasok::{figyelt_gyokerek, picasa_gyorskulcs, INDEX_FAJL};
 
@@ -82,6 +84,7 @@ pub(super) enum HatokorCel {
 fn kepek_lekerese(
     cel: HatokorCel,
     rejtettek: bool,
+    kizaras: Option<&KizarasSzuro>,
     index: Option<&Index>,
 ) -> Result<Vec<KepAdat>, String> {
     let atalakit = |lista: Vec<pr_index::KepSor>| -> Vec<KepAdat> {
@@ -94,28 +97,33 @@ fn kepek_lekerese(
             })
             .collect()
     };
-    match cel {
-        HatokorCel::Kijeloles(kepek) => Ok(kepek),
+    let mut kepek = match cel {
+        HatokorCel::Kijeloles(kepek) => kepek,
         HatokorCel::Mappa(mappa, tartalek) => {
             if let Some(idx) = index {
-                let eredmeny = idx
-                    .kepek_mappa_alatt(&mappa, rejtettek)
-                    .map_err(|h| h.to_string())?;
-                return Ok(atalakit(eredmeny));
+                atalakit(
+                    idx.kepek_mappa_alatt(&mappa, rejtettek)
+                        .map_err(|h| h.to_string())?,
+                )
+            } else {
+                tartalek
+                    .into_iter()
+                    .filter(|k| k.ut.parent().is_some_and(|p| p.starts_with(&mappa)))
+                    .collect()
             }
-            Ok(tartalek
-                .into_iter()
-                .filter(|k| k.ut.parent().is_some_and(|p| p.starts_with(&mappa)))
-                .collect())
         }
         HatokorCel::TeljesKonyvtar(tartalek) => {
             if let Some(idx) = index {
-                let eredmeny = idx.osszes_kep(rejtettek).map_err(|h| h.to_string())?;
-                return Ok(atalakit(eredmeny));
+                atalakit(idx.osszes_kep(rejtettek).map_err(|h| h.to_string())?)
+            } else {
+                tartalek
             }
-            Ok(tartalek)
         }
+    };
+    if let Some(szuro) = kizaras {
+        kepek.retain(|kep| !kep.ut.parent().is_some_and(|p| szuro.erinti(p)));
     }
+    Ok(kepek)
 }
 
 /// A gyorstárak kulcsa a lemez mai állapota, nem az index régi adata (PicasaPy
@@ -174,7 +182,15 @@ impl GyorstarFolyamat {
         if let Some(&ertek) = self.elozetes_dhash.get(ut) {
             return Some(ertek);
         }
-        let ertek = compute_dhash(ut)?;
+        let Some(ertek) = compute_dhash(ut) else {
+            if media_fajta(ut) == Some(Fajta::Nyers) && std::fs::File::open(ut).is_ok() {
+                crate::naplo(&format!(
+                    "a hasonló képek kereséséből kimaradt a nyers fájl, mert nem olvasható belőle előnézet: {}",
+                    ut.display()
+                ));
+            }
+            return None;
+        };
         if let Some(&(mtime_ns, meret)) = self.kulcsok.get(ut) {
             self.uj_dhash
                 .push(((ut.to_path_buf(), mtime_ns, meret), ertek));
@@ -336,10 +352,23 @@ impl From<Arc<AtomicBool>> for Leallitok {
     }
 }
 
+#[cfg(test)]
 pub(super) fn keres_hatterszalon(
     generacio: u64,
     cel: HatokorCel,
     rejtettek: bool,
+    gyorstar: Option<PathBuf>,
+    leallitok: impl Into<Leallitok>,
+    kuldo: Sender<HatterUzenet>,
+) {
+    keres_hatterszalon_szurovel(generacio, cel, rejtettek, None, gyorstar, leallitok, kuldo);
+}
+
+pub(super) fn keres_hatterszalon_szurovel(
+    generacio: u64,
+    cel: HatokorCel,
+    rejtettek: bool,
+    kizaras: Option<KizarasSzuro>,
     gyorstar: Option<PathBuf>,
     leallitok: impl Into<Leallitok>,
     kuldo: Sender<HatterUzenet>,
@@ -366,7 +395,7 @@ pub(super) fn keres_hatterszalon(
         None => None,
     };
 
-    let kepek = match kepek_lekerese(cel, rejtettek, index.as_ref()) {
+    let kepek = match kepek_lekerese(cel, rejtettek, kizaras.as_ref(), index.as_ref()) {
         Ok(lista) => friss_azonossagok(lista),
         Err(hiba) => {
             let _ = kuldo.send(HatterUzenet::KeresesKesz {
@@ -756,3 +785,7 @@ mod tesztek {
         Ok(())
     }
 }
+
+#[cfg(test)]
+#[path = "duplikatum_hatter_774_tesztek.rs"]
+mod tesztek_774;

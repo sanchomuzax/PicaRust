@@ -273,3 +273,98 @@ fn a_32_keppontnal_kisebb_beagyazott_kep_nem_elonezet() -> Result<(), String> {
     std::fs::remove_dir_all(tmp).map_err(|h| h.to_string())?;
     Ok(())
 }
+
+/// A PR #775 átnézéséből (#774): a legnagyobb előnézet `[tároló, nagy, kicsi]` sorrendben is
+/// nyer, és EXIF-tájolással elforgatott beágyazott előnézetre is a PicasaPy-mért értéket adja.
+#[test]
+fn a_nyers_legnagyobb_elonezet_forditott_sorrendben_es_exif_tajolassal_is_egyezik(
+) -> Result<(), String> {
+    let minta = picasapy_minta_mappa()?;
+    let nagy_mappa = minta.with_file_name("picasapy-dedup-nagy");
+    let meres = std::fs::read_to_string(nagy_mappa.join("meres.txt"))
+        .map_err(|h| format!("meres.txt olvasási hiba: {h}"))?;
+    let mut elvart = HashMap::new();
+    for sor in meres.lines() {
+        let (nev, ertek) = sor.split_once('\t').ok_or("hibás sor a meres.txt-ben")?;
+        let ertek: u64 = ertek.parse().map_err(|h| format!("hibás dhash: {h}"))?;
+        elvart.insert(nev.to_string(), ertek);
+    }
+
+    let tmp = ures_probamappa("dhash-raw-sorrend-tajolas")?;
+    let tarolo = tiff_tarolo(&tmp)?;
+    let kicsi = kis_jpeg(&tmp.join("kicsi.jpg"), 80, 60)?;
+
+    let a1_vart = picasapy_dhashek(&minta)?["a1.jpg"];
+    let a1 = std::fs::read(minta.join("minta/a1.jpg")).map_err(|h| h.to_string())?;
+    let forditott = tmp.join("forditott.dng");
+    std::fs::write(&forditott, [tarolo.as_slice(), &a1, &kicsi].concat())
+        .map_err(|h| h.to_string())?;
+    assert_eq!(
+        compute_dhash(&forditott),
+        Some(a1_vart),
+        "[tároló, nagy, kicsi] sorrendben nem a legnagyobb nyert"
+    );
+
+    for (nev, kiterjesztes) in [
+        ("nagy_exif6.jpg", "dng"),
+        ("kozepes_exif3.jpg", "cr2"),
+        ("kozepes_exif8.jpg", "nef"),
+    ] {
+        let nagy = std::fs::read(nagy_mappa.join(nev)).map_err(|h| h.to_string())?;
+        let vart = elvart[nev];
+        for (sorrend, bajtok) in [
+            ("kicsi-elol", [tarolo.as_slice(), &kicsi, &nagy].concat()),
+            ("nagy-elol", [tarolo.as_slice(), &nagy, &kicsi].concat()),
+        ] {
+            let nyers = tmp.join(format!("{nev}_{sorrend}.{kiterjesztes}"));
+            std::fs::write(&nyers, bajtok).map_err(|h| h.to_string())?;
+            assert_eq!(
+                compute_dhash(&nyers),
+                Some(vart),
+                "{nev} ({sorrend}) eltérő dHash"
+            );
+        }
+    }
+
+    std::fs::remove_dir_all(tmp).map_err(|h| h.to_string())?;
+    Ok(())
+}
+
+/// Szintetikus SOF3 (veszteségmentes JPEG, 4000x3000) blokk: a dekóder nem akadhat el rajta,
+/// hanem a kisebb rendes előnézetre kell továbblépnie (#774).
+#[test]
+fn a_vesztesegmentes_sof3_blokk_mellett_a_rendes_elonezetre_lep_tovabb() -> Result<(), String> {
+    let minta = picasapy_minta_mappa()?;
+    let vart = picasapy_dhashek(&minta)?["a1.jpg"];
+    let tmp = ures_probamappa("dhash-raw-sof3")?;
+    let tarolo = tiff_tarolo(&tmp)?;
+    let kicsi = kis_jpeg(&tmp.join("kicsi.jpg"), 80, 60)?;
+    let nagy = std::fs::read(minta.join("minta/a1.jpg")).map_err(|h| h.to_string())?;
+    // SOI + SOF3 (0xffc3, 4000x3000) + SOS + EOI
+    let sof3: [u8; 27] = [
+        0xff, 0xd8, 0xff, 0xc3, 0x00, 0x0b, 0x08, 0x0b, 0xb8, 0x0f, 0xa0, 0x01, 0x01, 0x11, 0x00,
+        0xff, 0xda, 0x00, 0x08, 0x01, 0x01, 0x00, 0x01, 0x00, 0x00, 0xff, 0xd9,
+    ];
+
+    for (nev, bajtok) in [
+        (
+            "sof3_elol.cr2",
+            [tarolo.as_slice(), &sof3, &nagy, &kicsi].concat(),
+        ),
+        (
+            "sof3_kozben.dng",
+            [tarolo.as_slice(), &nagy, &sof3, &kicsi].concat(),
+        ),
+    ] {
+        let nyers = tmp.join(nev);
+        std::fs::write(&nyers, bajtok).map_err(|h| h.to_string())?;
+        assert_eq!(compute_dhash(&nyers), Some(vart), "{nev}");
+    }
+
+    let csak_sof3 = tmp.join("csak_sof3.cr2");
+    std::fs::write(&csak_sof3, [tarolo.as_slice(), &sof3].concat()).map_err(|h| h.to_string())?;
+    assert_eq!(compute_dhash(&csak_sof3), None);
+
+    std::fs::remove_dir_all(tmp).map_err(|h| h.to_string())?;
+    Ok(())
+}

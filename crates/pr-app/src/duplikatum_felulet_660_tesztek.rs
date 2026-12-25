@@ -159,6 +159,13 @@ fn nincs_aktiv_mappa(proba: &mut Proba, mikor: &str) -> Result<(), String> {
     Ok(())
 }
 
+fn ures_eredmeny(proba: &mut Proba, mikor: &str) -> Result<(), String> {
+    let (mappak, hiba) = keres_es_bezar(proba)?;
+    assert!(hiba.is_empty(), "{mikor}: váratlan hiba: {hiba}");
+    assert!(mappak.is_empty(), "{mikor}: maradt találat: {mappak:?}");
+    Ok(())
+}
+
 fn csak_itt_keres(proba: &mut Proba, mappa: &Path, mikor: &str) -> Result<(), String> {
     let (mappak, hiba) = keres_es_bezar(proba)?;
     assert_eq!(mappak, vec![mappa.to_path_buf()], "{mikor}: {hiba}");
@@ -250,8 +257,8 @@ fn a_kizart_aktiv_mappa_marad_735_a_lemezrol_torolt_kiurul_660() -> Result<(), S
         .aktiv_ut()
         .map(PathBuf::from);
     assert_eq!(aktiv, Some(b.clone()), "kizárás után");
-    // a kizárt mappa képeit a keresés nem veszi elő
-    nincs_aktiv_mappa(&mut k.proba, "kizárás után")?;
+    // a kizárt mappa képeit a keresés nem veszi elő, és üres eredményt ad hiba nélkül (#735)
+    ures_eredmeny(&mut k.proba, "kizárás után")?;
 
     valassz(&mut k.proba, &d)?;
     let regi = pr_scan::fa_beolvas(&k.lib);
