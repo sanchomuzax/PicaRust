@@ -8,7 +8,6 @@ use image::RgbImage;
 use pr_ini::mezok::photo_fields;
 use pr_ini::{Encoding, IniDocument};
 use pr_render::lanc::szoveg::SzovegBlokk;
-use pr_render::vagas::{alkalmaz_vagassal_folyamban_jelzessel, tenyleges_lepesek};
 use std::collections::HashMap;
 use std::fs::File;
 use std::io::Write;
@@ -37,7 +36,9 @@ pub(crate) mod metaadat;
 #[path = "exportalas_vizjel.rs"]
 mod vizjel;
 
-pub(crate) use felirat::{bekapcsolt_feliratok, felirat_raegetese, tukroz_es_forgat};
+#[cfg(test)]
+use felirat::felirat_raegetese;
+pub(crate) use felirat::{bekapcsolt_feliratok, renderel_szerkesztessel};
 pub const MERET_ELOBEALLITASOK: [u32; 7] = [320, 480, 640, 800, 1024, 1200, 1600];
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum MinosegFokozat {
@@ -601,26 +602,23 @@ fn nem_utf8_szakasz<'a>(
     talalat
 }
 
-/// A szerkesztések beégetése a PicasaPy `render_photo_pixels` sorrendjében:
+/// A szerkesztések beégetése a közös lépéssorral (#814, #886):
 /// előbb a `filters=` lánc a `crop=` kulccsal, utána a mentett felirat (mint a
-/// szerkesztő előnézetén és a diavetítésben), a tükrözés, végül a negyedfordulat. A dekódolás az
-/// EXIF-tájolást alkalmazza. Hibás lánctag kimarad, az export nem áll le.
-/// A `szemcsek` számláló a köteg képei között közös CRT-folyamot viszi tovább (#788).
+/// szerkesztő előnézetén és a diavetítésben), a tükrözés, végül a negyedfordulat.
 fn renderelt(
     forras: &Path,
     szerkesztes: &Szerkesztes,
     szemcsek: &mut usize,
 ) -> Result<(RgbImage, bool), String> {
-    let kep = pr_thumbs::belyegkep::dekodol_tajolva(forras, u16::MAX)?;
-    // a körvonal léptéke a forrásé, nem a vágotté: a szerkesztő is a forrást kicsinyíti
-    let hosszabb_el = kep.width().max(kep.height());
-    let lepesek = tenyleges_lepesek(&szerkesztes.lanc, szerkesztes.crop.as_deref());
-    let (kep, vagott) = alkalmaz_vagassal_folyamban_jelzessel(&lepesek, &kep, 1.0, szemcsek);
-    let kep = felirat_raegetese(kep, &szerkesztes.feliratok, hosszabb_el);
-    Ok((
-        tukroz_es_forgat(kep, szerkesztes.tukrozes, szerkesztes.forgatas),
-        vagott,
-    ))
+    renderel_szerkesztessel(
+        forras,
+        &szerkesztes.lanc,
+        szerkesztes.crop.as_deref(),
+        &szerkesztes.feliratok,
+        szerkesztes.tukrozes,
+        szerkesztes.forgatas,
+        szemcsek,
+    )
 }
 
 /// Területátlagolásos kicsinyítés (cv2 `INTER_AREA`): területarányos átlag, nem egész arányra is.
