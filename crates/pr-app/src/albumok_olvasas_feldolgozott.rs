@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 
 use pr_index::{Hiba, Index};
 
+use crate::munkasok::{figyelt_gyokerek, Mappa};
 use crate::naplo;
 use crate::olvasatlan_torles::FuggobenOlvasott;
 
@@ -22,17 +23,141 @@ pub(super) fn teszt_kepek_hiba_egyszer(mappa: &std::path::Path) {
     TESZT_KEPEK_HIBA.with(|hiba| hiba.replace(Some(mappa.to_path_buf())));
 }
 
+/// A függő tételek takarításához szükséges bejárási és láthatósági adatok.
+pub(super) struct SzabalyKontextus<'a> {
+    mappak_utak: HashSet<&'a Path>,
+    befoglalo_gyokerek: Vec<PathBuf>,
+    lathatosag: pr_scan::Lathatosag,
+    nev_szuro: pr_scan::NevSzuro,
+}
+
+impl<'a> SzabalyKontextus<'a> {
+    pub(super) fn uj(
+        index_ut: &Path,
+        gyoker: Option<&Path>,
+        csak_gyoker: bool,
+        mappak: &'a [Mappa],
+    ) -> Self {
+        let gyorstar = index_ut.parent().unwrap_or_else(|| Path::new(""));
+        let scanlista = crate::beallitas_tar::scanlista_beolvas(gyorstar);
+        let figyelt = if csak_gyoker {
+            Vec::new()
+        } else {
+            gyoker.map_or_else(
+                || crate::beallitas_tar::figyelt_gyokerek_beolvas(gyorstar, Path::new("")),
+                |g| crate::beallitas_tar::figyelt_gyokerek_beolvas(gyorstar, g),
+            )
+        };
+        let befoglalo_szoveg = match gyoker {
+            Some(g) if csak_gyoker => vec![figyelt_gyokerek::feloldott_gyoker(g)
+                .to_string_lossy()
+                .into_owned()],
+            Some(g) => figyelt_gyokerek::befoglalo_gyokerek(g, &figyelt, &scanlista),
+            None => figyelt_gyokerek::befoglalo_gyokerek(Path::new(""), &figyelt, &scanlista),
+        };
+        let kizart_szoveg = figyelt_gyokerek::feloldott_kizarasok(
+            &figyelt_gyokerek::kizart_a_sajat_adatmappaval(&scanlista.excluded, gyorstar),
+        );
+        let lathatosag = figyelt_gyokerek::lathatosag(&befoglalo_szoveg, &kizart_szoveg);
+        let befoglalo_gyokerek = befoglalo_szoveg.into_iter().map(PathBuf::from).collect();
+        let mappak_utak = mappak.iter().map(|m| m.ut.as_path()).collect();
+        Self {
+            mappak_utak,
+            befoglalo_gyokerek,
+            lathatosag,
+            nev_szuro: pr_scan::NevSzuro::alapertelmezett(),
+        }
+    }
+
+    fn kizart_e(&self, mappa: &Path) -> bool {
+        if self.mappak_utak.contains(mappa) {
+            return false;
+        }
+        let feloldott = feloldott_utvonal_mely(mappa);
+        !self.lathatosag.latszik(&feloldott)
+            || self.nev_szuro.utvonal_kizart(mappa)
+            || self.gyoker_alatt_nevszurt(&feloldott)
+    }
+
+    fn gyoker_alatt_nevszurt(&self, feloldott: &Path) -> bool {
+        self.befoglalo_gyokerek.iter().any(|gyoker| {
+            feloldott.strip_prefix(gyoker).is_ok_and(|relativ| {
+                relativ.components().any(|resz| {
+                    let nev = resz.as_os_str().to_string_lossy();
+                    nev.starts_with('.') || self.nev_szuro.konyvtar_kizart(&nev)
+                })
+            })
+        })
+    }
+
+    fn gyoker_ut(&self, feloldott: &Path) -> bool {
+        self.befoglalo_gyokerek.iter().any(|g| g == feloldott)
+    }
+
+    fn gyoker_alatt_vagy_azonos(&self, feloldott: &Path) -> bool {
+        self.befoglalo_gyokerek
+            .iter()
+            .any(|g| feloldott.starts_with(g))
+    }
+
+    /// Igaz, ha a hiányzó mappa szülője - vagy egy ismert gyökér alatti őse - elérhető, és nem
+    /// leválasztott csatolási pont. Ha maga egy figyelt gyökér hiányzik, a sor marad.
+    fn szulo_elerheto(&self, mappa: &Path) -> bool {
+        let Some(szulo) = mappa.parent() else {
+            return false;
+        };
+        match std::fs::read_dir(szulo) {
+            Ok(_) => return !pr_scan::levalasztottnak_latszik(szulo),
+            Err(hiba) if hiba.kind() == ErrorKind::NotFound => {}
+            Err(_) => return false,
+        }
+        if self.gyoker_ut(&feloldott_utvonal_mely(szulo)) {
+            return false;
+        }
+        for os in szulo.ancestors().skip(1) {
+            let feloldott_os = feloldott_utvonal_mely(os);
+            match std::fs::read_dir(os) {
+                Ok(_) => {
+                    return !pr_scan::levalasztottnak_latszik(os)
+                        && self.gyoker_alatt_vagy_azonos(&feloldott_os);
+                }
+                Err(hiba) if hiba.kind() == ErrorKind::NotFound => {
+                    if self.gyoker_ut(&feloldott_os) {
+                        return false;
+                    }
+                }
+                Err(_) => return false,
+            }
+        }
+        false
+    }
+}
+
+fn feloldott_utvonal_mely(ut: &Path) -> PathBuf {
+    if ut.as_os_str().is_empty() {
+        return PathBuf::new();
+    }
+    if ut.exists() {
+        return figyelt_gyokerek::feloldott_utvonal(ut);
+    }
+    match (ut.parent(), ut.file_name()) {
+        (Some(szulo), Some(nev)) => feloldott_utvonal_mely(szulo).join(nev),
+        _ => ut.to_path_buf(),
+    }
+}
+
 /// A feldolgozott tételek és az első hiba. Egy mappa sikertelen képolvasása csak azt a mappát
 /// hagyja ki; a hibát a hívó a többi takarítása után adja vissza.
 pub(super) fn feldolgozott_tetelek<'a>(
     index: &Index,
     tetelek: impl Iterator<Item = &'a FuggobenOlvasott>,
     ujabb_mappak: &HashSet<PathBuf>,
+    kontextus: &SzabalyKontextus<'_>,
 ) -> (Vec<FuggobenOlvasott>, Option<Hiba>) {
     let mut feldolgozott = Vec::new();
     let mut elso_hiba = None;
     for tetel in tetelek {
-        match feldolgozott_tetel(index, tetel, ujabb_mappak.contains(&tetel.mappa)) {
+        match feldolgozott_tetel(index, tetel, ujabb_mappak.contains(&tetel.mappa), kontextus) {
             Ok(tetel) => feldolgozott.push(tetel),
             Err(hiba) => {
                 naplo(&format!(
@@ -45,12 +170,13 @@ pub(super) fn feldolgozott_tetelek<'a>(
     (feldolgozott, elso_hiba)
 }
 
-/// A feldolgozott tétel: a függő fájlból az indexben már meglévő és a lemezről eltűnt kép
-/// kerülhet ki.
+/// A feldolgozott tétel: a függő fájlból az indexben már meglévő, a kizárt mappákhoz tartozó
+/// és a lemezről eltűnt kép kerülhet ki.
 fn feldolgozott_tetel(
     index: &Index,
     tetel: &FuggobenOlvasott,
     ujabb_kep: bool,
+    kontextus: &SzabalyKontextus<'_>,
 ) -> Result<FuggobenOlvasott, Hiba> {
     #[cfg(test)]
     if TESZT_KEPEK_HIBA.with(|hiba| {
@@ -65,17 +191,25 @@ fn feldolgozott_tetel(
         .into_iter()
         .map(|kep| kep.ut)
         .collect();
-    elintezett.extend(eltunt_kepek(tetel));
+    if kontextus.kizart_e(&tetel.mappa) {
+        elintezett.extend(tetel.kepek.iter().cloned());
+    } else {
+        elintezett.extend(eltunt_kepek(tetel, kontextus));
+    }
     Ok(FuggobenOlvasott {
         ujabb_kep: tetel.ujabb_kep || ujabb_kep,
         ..tetel.csak_ezekkel(&elintezett)
     })
 }
 
-/// A tétel biztosan eltűnt képei. Az olvasási hiba nem hiány: olvasható mappában a nem található
-/// fájl tűnt el, olvasható szülőben a nem található mappa minden képe. Ha a szülő sem érhető el
-/// (leválasztott meghajtó, hálózati hiba), egyik sem.
-fn eltunt_kepek(tetel: &FuggobenOlvasott) -> Vec<PathBuf> {
+/// A tétel biztosan eltűnt képei. Az olvasási hiba és a csatolási határon ülő, üresen maradt
+/// csatolási pont (`levalasztottnak_latszik`) nem hiány. Ismert korlát, mint a PicasaPy-ban: a
+/// szülővel azonos eszközön ülő, teljesen lecsatolt beágyazott megosztás egyszerűen üresnek
+/// számít.
+fn eltunt_kepek(tetel: &FuggobenOlvasott, kontextus: &SzabalyKontextus<'_>) -> Vec<PathBuf> {
+    if pr_scan::levalasztottnak_latszik(&tetel.mappa) {
+        return Vec::new();
+    }
     match std::fs::read_dir(&tetel.mappa) {
         Ok(_) => tetel
             .kepek
@@ -83,7 +217,9 @@ fn eltunt_kepek(tetel: &FuggobenOlvasott) -> Vec<PathBuf> {
             .filter(|kep| nem_talalhato(kep))
             .cloned()
             .collect(),
-        Err(hiba) if hiba.kind() == ErrorKind::NotFound && szulo_olvashato(&tetel.mappa) => {
+        Err(hiba)
+            if hiba.kind() == ErrorKind::NotFound && kontextus.szulo_elerheto(&tetel.mappa) =>
+        {
             tetel.kepek.clone()
         }
         Err(_) => Vec::new(),
@@ -92,10 +228,4 @@ fn eltunt_kepek(tetel: &FuggobenOlvasott) -> Vec<PathBuf> {
 
 fn nem_talalhato(kep: &Path) -> bool {
     std::fs::symlink_metadata(kep).is_err_and(|hiba| hiba.kind() == ErrorKind::NotFound)
-}
-
-fn szulo_olvashato(mappa: &Path) -> bool {
-    mappa
-        .parent()
-        .is_some_and(|szulo| std::fs::read_dir(szulo).is_ok())
 }

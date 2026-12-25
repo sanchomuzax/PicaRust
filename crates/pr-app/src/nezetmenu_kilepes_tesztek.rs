@@ -375,3 +375,116 @@ fn a_masodik_kor_friss_kerettel_varja_a_beallitasmentest_664() -> Result<(), Str
     );
     Ok(())
 }
+
+/// #719: a teljes felületi kilépési láncban (CloseRequested + eseményhurok utáni kör) a
+/// második körben nyitott mappa függő sora már a várakozás visszatérésekor a lemezen van, akkor
+/// is, ha az első kör beállításírása elhasználta a közös határidőt.
+#[test]
+fn a_teljes_kilepesi_lanc_masodik_korben_varakozas_visszateresekor_kiirja_a_sort_719(
+) -> Result<(), String> {
+    let p = Proba::uj("kilepes_teljes_lanc_719", alap_mappak(), &[])?;
+    let elso = PathBuf::from("/teszt/keptar/zeta");
+    let masodik = PathBuf::from("/teszt/Kepek/nyar");
+    let kep = masodik.join("kesoi.jpg");
+    olvasatlan_mappa_elokeszites(&p, &elso)?;
+    olvasatlan_mappa_elokeszites(&p, &masodik)?;
+    let (iro, varakozas) = p.kezelo.oldalsav_kezelo.borrow().kilepo_varakozasok();
+    let iro = iro.ok_or("nincs beállításíró")?;
+    let varakozas = varakozas.ok_or("nincs olvasatlan-törlési várakozás")?;
+    let index_ut = p._gyorstar.0.join(crate::munkasok::INDEX_FAJL);
+    let (felold_ki, index_zarolo) = index_zarolasa(&index_ut)?;
+
+    p.kezelo
+        .oldalsav_kezelo
+        .borrow_mut()
+        .olvasatlan_torlese(&elso.to_string_lossy());
+    iro.kesleltet(Duration::from_millis(2200));
+    p.app.invoke_nezet_menu_valasztva("menuViewTreeView".into());
+
+    p.app.window().dispatch_event(WindowEvent::CloseRequested);
+    {
+        let mut oldalsav = p.kezelo.oldalsav_kezelo.borrow_mut();
+        oldalsav.uj_kepek_erkeztek(std::slice::from_ref(&kep));
+        oldalsav.olvasatlan_torlese(&masodik.to_string_lossy());
+    }
+    oldalsav_felulet::esemenyhurokkal_kilepes(|| Ok(()), Some(&iro), Some(&varakozas), None)
+        .map_err(|hiba| hiba.to_string())?;
+
+    // már a várakozás visszatérésekor (kivar és az indexsor feloldása előtt) a lemezen van
+    let mentett = crate::olvasatlan_torles::fuggoben_olvasott_beolvas(&index_ut);
+
+    let _ = felold_ki.send(());
+    index_zarolo
+        .join()
+        .map_err(|_| "az indexsort zároló szál pánikolt")?;
+    iro.kivar();
+    varakozas.kivar();
+
+    assert!(
+        mentett
+            .iter()
+            .any(|tetel| tetel.mappa == masodik && tetel.kepek == [kep.clone()]),
+        "a második kör mentőszála nem írt a várakozás visszatéréséig: {mentett:?}"
+    );
+    Ok(())
+}
+
+/// #719: a teljes felületi kilépési láncban az újabb kép jelzőjénél régebbi megnyitás kilépő
+/// mentése nem törli az `U` jelzőt.
+#[test]
+fn regi_megnyitas_teljes_kilepesi_lancban_megorzi_az_ujabb_kep_jelzojet_719() -> Result<(), String>
+{
+    let p = Proba::uj("kilepes_regi_megnyitas_u_719", alap_mappak(), &[])?;
+    let mappa = PathBuf::from("/teszt/keptar/zeta");
+    let kep = PathBuf::from("/teszt/keptar/zeta/000.jpg");
+    olvasatlan_mappa_elokeszites(&p, &mappa)?;
+    let (iro, varakozas) = p.kezelo.oldalsav_kezelo.borrow().kilepo_varakozasok();
+    let varakozas = varakozas.ok_or("nincs olvasatlan-törlési várakozás")?;
+    let index_ut = p._gyorstar.0.join(crate::munkasok::INDEX_FAJL);
+
+    crate::olvasatlan_torles::tesztek::teszt_fuggoben_olvasott_ir(
+        &index_ut,
+        &[(mappa.clone(), vec![kep.clone()])],
+    )
+    .map_err(|hiba| hiba.to_string())?;
+    let (felold_ki, index_zarolo) = index_zarolasa(&index_ut)?;
+    p.kezelo
+        .oldalsav_kezelo
+        .borrow_mut()
+        .olvasatlan_torlese(&mappa.to_string_lossy());
+    crate::olvasatlan_torles::fuggoben_olvasott_ujabb_kep_jelol(
+        &index_ut,
+        &[crate::olvasatlan_torles::FuggobenOlvasott {
+            mappa: mappa.clone(),
+            kepek: vec![kep.clone()],
+            ujabb_kep: true,
+        }],
+    )
+    .map_err(|hiba| hiba.to_string())?;
+
+    let kiirva = crate::olvasatlan_torles::teszt_kilepo_iras_jelzo(&index_ut);
+    p.app.window().dispatch_event(WindowEvent::CloseRequested);
+    kiirva
+        .recv_timeout(Duration::from_secs(10))
+        .map_err(|hiba| format!("a kilépő szál nem írt: {hiba}"))?;
+    oldalsav_felulet::esemenyhurokkal_kilepes(|| Ok(()), iro.as_deref(), Some(&varakozas), None)
+        .map_err(|hiba| hiba.to_string())?;
+
+    let mentett_zar_alatt = crate::olvasatlan_torles::fuggoben_olvasott_beolvas(&index_ut);
+    let _ = felold_ki.send(());
+    index_zarolo
+        .join()
+        .map_err(|_| "az indexsort zároló szál pánikolt")?;
+    varakozas.kivar();
+
+    assert_eq!(
+        mentett_zar_alatt,
+        vec![crate::olvasatlan_torles::FuggobenOlvasott {
+            mappa,
+            kepek: vec![kep],
+            ujabb_kep: true,
+        }],
+        "a régebbi megnyitás kilépési mentése nem törölheti az újabb U jelzőt"
+    );
+    Ok(())
+}
