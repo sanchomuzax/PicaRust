@@ -25,7 +25,7 @@ fn kep(szin: [u8; 3]) -> Elonezet {
 }
 
 /// Munkás saját tárakkal, hogy a lefutott lépések száma a párhuzamos próbáktól független legyen.
-fn sajat_munkas() -> (SzerkesztoMunkas, Receiver<Eredmeny>, Arc<Reszeredmenyek>) {
+pub(super) fn sajat_munkas() -> (SzerkesztoMunkas, Receiver<Eredmeny>, Arc<Reszeredmenyek>) {
     let (eredmeny_ki, eredmeny_be) = mpsc::channel();
     let tar = Arc::new(Reszeredmenyek::uj(1 << 26));
     let munkas = SzerkesztoMunkas::indit_tarakkal(
@@ -556,7 +556,7 @@ fn gorbe_kapu(munkas: &SzerkesztoMunkas) -> (mpsc::Sender<()>, Receiver<()>) {
 }
 
 /// A következő eredmény a kért verzió elkészült képe, görbe nélkül.
-fn kep_gorbe_nelkul(be: &Receiver<Eredmeny>, vart: u64) -> Result<(), String> {
+pub(super) fn kep_gorbe_nelkul(be: &Receiver<Eredmeny>, vart: u64) -> Result<(), String> {
     match be.recv_timeout(VARAKOZAS) {
         Ok(Eredmeny::SzerkesztoKep {
             verzio,
@@ -570,7 +570,7 @@ fn kep_gorbe_nelkul(be: &Receiver<Eredmeny>, vart: u64) -> Result<(), String> {
 }
 
 /// A következő eredmény a kért verzió görbéje.
-fn kovetkezo_gorbe(be: &Receiver<Eredmeny>, vart: u64) -> Result<Pixelek, String> {
+pub(super) fn kovetkezo_gorbe(be: &Receiver<Eredmeny>, vart: u64) -> Result<Pixelek, String> {
     match be.recv_timeout(VARAKOZAS) {
         Ok(Eredmeny::SzerkesztettGorbe { verzio, gorbe, .. }) if verzio == vart => Ok(gorbe),
         Ok(_) => Err(format!("nem a(z) {vart}. görbe érkezett")),
