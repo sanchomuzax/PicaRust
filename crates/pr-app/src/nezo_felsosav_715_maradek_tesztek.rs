@@ -26,6 +26,26 @@ fn vorosszem_kezi_regioval(nev: &str) -> Result<FelsosavProba, String> {
     Ok(pad)
 }
 
+fn mutato(pad: &FelsosavProba, x: f32, lenyomva: bool) {
+    let position = slint::LogicalPosition::new(x, 52.0);
+    let button = slint::platform::PointerEventButton::Left;
+    let ablak = pad.proba.app.window();
+    ablak.dispatch_event(slint::platform::WindowEvent::PointerMoved { position });
+    ablak.dispatch_event(if lenyomva {
+        slint::platform::WindowEvent::PointerPressed { position, button }
+    } else {
+        slint::platform::WindowEvent::PointerReleased { position, button }
+    });
+}
+
+fn nezett_ut(pad: &FelsosavProba) -> Option<std::path::PathBuf> {
+    let allapot = pad.proba.kezelo.allapot.borrow();
+    allapot
+        .nezett
+        .and_then(|id| allapot.fotok.get(id))
+        .map(|foto| foto.ut.clone())
+}
+
 fn keretpontok(kep: &image::RgbImage) -> Vec<(u32, u32)> {
     kep.enumerate_pixels()
         .filter_map(|(x, y, pixel)| (*pixel == VOROSSZEM_KERET).then_some((x, y)))
@@ -213,5 +233,231 @@ fn a_filmszalag_elcsuszasakor_a_koppintas_elvesz() -> Result<(), String> {
         pad.proba.varj("a nyugodt koppintás", |proba| {
             proba.kezelo.allapot.borrow().nezett == Some(1)
         })
+    })
+}
+
+#[test]
+fn nyitott_vorosszemnel_az_elso_escape_a_nezot_zarja_be_es_nem_ment() -> Result<(), String> {
+    nagy_vermu_proba(|| {
+        let mut pad = vorosszem_kezi_regioval("715-vorosszem-esc")?;
+        let ini = pad._alap.0.join("keptar/2024-nyar/.picasa.ini");
+        assert!(pad.proba.app.get_szerkeszto_allapot().szerkesztheto);
+
+        // A futó PicasaPy-ban mérve (referencia/picasapy-vorosszem-esc-715).
+        pad.proba.billentyu(slint::platform::Key::Escape);
+        assert!(
+            !pad.proba.app.get_nezo_nyitva(),
+            "betöltött képen is a nézőt zárja be az első Escape"
+        );
+        assert_eq!(pad.proba.app.get_szerkeszto_allapot().aktiv_eszkoz, "");
+        assert!(
+            !std::fs::read_to_string(ini)
+                .unwrap_or_default()
+                .contains("redeye="),
+            "a nem alkalmazott kijelölés nem kerülhet az inibe"
+        );
+        Ok(())
+    })
+}
+
+#[test]
+fn az_escape_a_kep_betoltese_kozben_is_a_nezot_zarja_be() -> Result<(), String> {
+    nagy_vermu_proba(|| {
+        let mut pad = vorosszem_kezi_regioval("715-vorosszem-esc-betoltes")?;
+        // Lapozás ütem nélkül: a nagy kép még nem érkezett meg, amikor az Escape jön.
+        let ablak = pad.proba.app.window();
+        let text = slint::SharedString::from(slint::platform::Key::RightArrow);
+        ablak.dispatch_event(slint::platform::WindowEvent::KeyPressed { text: text.clone() });
+        ablak.dispatch_event(slint::platform::WindowEvent::KeyReleased { text });
+        assert_eq!(pad.proba.kezelo.allapot.borrow().nezett, Some(1));
+        assert!(!pad.proba.app.get_szerkeszto_allapot().szerkesztheto);
+
+        pad.proba.billentyu(slint::platform::Key::Escape);
+        assert!(!pad.proba.app.get_nezo_nyitva());
+        Ok(())
+    })
+}
+
+#[test]
+fn korabbi_kep_torlese_a_lenyomas_alatt_is_a_lenyomott_kepet_nyitja_meg() -> Result<(), String> {
+    nagy_vermu_proba(|| {
+        let mut pad = FelsosavProba::uj("715-filmszalag-torles")?;
+        pad.kovetkezo(1)?;
+        pad.kovetkezo(2)?;
+        // A 671 px-es cella a következő kép (a 3. fotó).
+        mutato(&pad, 671.0, true);
+        let torolt = pad.fotok[0].ut.clone();
+        pad.proba
+            .kezelo
+            .torles_kesz(&pad.proba.app, std::slice::from_ref(&torolt));
+        let _ = pad.proba.rajzol();
+        mutato(&pad, 671.0, false);
+        assert_eq!(
+            nezett_ut(&pad),
+            Some(pad.fotok[3].ut.clone()),
+            "a sorszámok elcsúsztak, a lenyomott kép mégis nyíljon meg"
+        );
+        Ok(())
+    })
+}
+
+#[test]
+fn a_nezett_kep_torlese_a_lenyomas_alatt_nem_nyit_meg_masik_kepet() -> Result<(), String> {
+    nagy_vermu_proba(|| {
+        let mut pad = FelsosavProba::uj("715-filmszalag-nezett-torles")?;
+        pad.kovetkezo(1)?;
+        pad.kovetkezo(2)?;
+        mutato(&pad, 671.0, true);
+        let torolt = pad.fotok[2].ut.clone();
+        pad.proba
+            .kezelo
+            .torles_kesz(&pad.proba.app, std::slice::from_ref(&torolt));
+        let _ = pad.proba.rajzol();
+        // A törölt kép helyére a 3. fotó lép, és a kurzor alatti cellában ugyanazzal a
+        // sorszámmal a 4. fotó áll: azt nem nyithatja meg a koppintás.
+        assert_eq!(nezett_ut(&pad), Some(pad.fotok[3].ut.clone()));
+        assert_eq!(pad.cella_idk()[4], 3);
+        mutato(&pad, 671.0, false);
+        assert_eq!(nezett_ut(&pad), Some(pad.fotok[3].ut.clone()));
+        Ok(())
+    })
+}
+
+#[test]
+fn kulso_fajlvaltozas_utan_a_vorosszem_az_uj_kepen_ujraindul() -> Result<(), String> {
+    nagy_vermu_proba(|| {
+        let mut pad = vorosszem_kezi_regioval("715-vorosszem-ujraindul")?;
+        let mut fotok = pad.fotok.clone();
+        image::RgbImage::from_pixel(640, 480, image::Rgb([20, 160, 30]))
+            .save(&fotok[0].ut)
+            .map_err(|hiba| hiba.to_string())?;
+        fotok[0].meret = std::fs::metadata(&fotok[0].ut)
+            .map_err(|hiba| hiba.to_string())?
+            .len();
+        fotok[0].mtime_ns = fotok[0].mtime_ns.wrapping_add(1);
+        let valtozott = fotok[0].ut.clone();
+        let album = pad._alap.0.join("keptar/2024-nyar");
+        pad.proba.kezelo.valtozasok_erkeztek(
+            &pad.proba.app,
+            pr_scan::Valtozasok {
+                modosult_kepek: vec![valtozott],
+                ..pr_scan::Valtozasok::default()
+            },
+            vec![crate::tipusok::Mappa {
+                ut: album,
+                nev: "2024-nyar".to_owned(),
+                fotok,
+            }],
+        );
+        pad.proba
+            .varj("a Vörösszem újraindulása az új képen", |proba| {
+                let g = proba.app.global::<crate::VorosszemAllapot>();
+                proba.app.get_szerkeszto_allapot().aktiv_eszkoz == "redeye"
+                    && proba.app.get_szerkeszto_allapot().szerkesztheto
+                    && proba.app.get_nezo_kep().size().width == 640
+                    && g.get_talalt() >= 0
+                    && g.get_regiok().row_count() == 0
+            })?;
+        // Az újraindult eszköz az új képen ugyanúgy fogad kézi kijelölést.
+        pad.proba.huz(564.0, 203.0, 640.0, 317.0);
+        pad.proba.varj("a kézi kijelölés az új képen", |proba| {
+            proba
+                .app
+                .global::<crate::VorosszemAllapot>()
+                .get_regiok()
+                .row_count()
+                == 1
+        })
+    })
+}
+
+/// A nézőben a videó képkockája látszik, de nincs mit szerkeszteni rajta: a Vörösszem réteg
+/// nem rajzolódik, az Escape a nézőt zárja be (a PicasaPy videón elrejti a panelt és a réteget).
+fn video_nem_szerkesztheto(pad: &mut FelsosavProba) -> Result<(), String> {
+    assert!(pad.proba.app.get_nezo_aktualis_video());
+    assert!(
+        !pad.proba.app.get_szerkeszto_allapot().szerkesztheto,
+        "a videó képkockája nem szerkeszthető forrás"
+    );
+    let regiok = Rc::new(slint::VecModel::from(vec![crate::VorosszemRegio {
+        x: 0.25,
+        y: 0.25,
+        szel: 0.25,
+        mag: 0.25,
+    }]));
+    pad.proba
+        .app
+        .global::<crate::VorosszemAllapot>()
+        .set_regiok(regiok.into());
+    slint::platform::update_timers_and_animations();
+    assert!(
+        keretpontok(&pad.proba.rajzol()).is_empty(),
+        "a videón nem látszhat vörösszem keret"
+    );
+    pad.proba.billentyu(slint::platform::Key::Escape);
+    assert!(!pad.proba.app.get_nezo_nyitva());
+    Ok(())
+}
+
+#[test]
+fn a_video_kepkockajanak_megerkezese_nem_teszi_szerkeszthetove_a_videot() -> Result<(), String> {
+    nagy_vermu_proba(|| {
+        let mut pad = vorosszem_kezi_regioval("715-vorosszem-videokocka")?;
+        pad.proba.kezelo.allapot.borrow_mut().fotok[1].ut =
+            pad._alap.0.join("keptar/2024-nyar/kocka.mp4");
+        pad.kovetkezo(1)?;
+        let megnyitas_sorszam = pad.proba.kezelo.allapot.borrow().nagy_kep_sorszam();
+        let foto = pad.proba.kezelo.allapot.borrow().fotok[1].clone();
+        // Ahogy a háttér a videó első képkockáját adja; így a próba ffmpeg nélkül is fut.
+        let kocka = image::RgbImage::from_pixel(320, 240, image::Rgb([120, 60, 40]));
+        pad.proba.kezelo.egy_eredmeny(
+            &pad.proba.app,
+            crate::munkasok::Eredmeny::Nagy {
+                id: 1,
+                megnyitas_sorszam,
+                foto,
+                kep: Some(Pixelek {
+                    szel: 320,
+                    mag: 240,
+                    rgb: kocka.clone().into_raw(),
+                }),
+                lanc: String::new(),
+                crop: None,
+                filters_hiba: None,
+                forgatas: 0,
+                figyelmeztetes: None,
+                eredeti: Some(std::sync::Arc::new(kocka).into()),
+            },
+        );
+        assert_eq!(pad.proba.app.get_nezo_kep().size().width, 320);
+        video_nem_szerkesztheto(&mut pad)
+    })
+}
+
+#[test]
+fn valodi_videon_a_vorosszem_reteg_nem_latszik() -> Result<(), String> {
+    nagy_vermu_proba(|| {
+        let mut pad = vorosszem_kezi_regioval("715-vorosszem-valodi-video")?;
+        let video = pad._alap.0.join("keptar/2024-nyar/valodi.mp4");
+        let statusz = std::process::Command::new("ffmpeg")
+            .args(["-loglevel", "error", "-y", "-f", "lavfi", "-i"])
+            .arg("color=c=0x804020:size=328x246:duration=1")
+            .args(["-pix_fmt", "yuv420p", "-c:v", "mpeg4"])
+            .arg(&video)
+            .status();
+        match statusz {
+            Ok(statusz) => assert!(statusz.success(), "az ffmpeg tesztvideó készítése elbukott"),
+            // A GitHub futtatóin nincs ffmpeg: ott a képkocka sem érkezne meg, a viselkedést
+            // a képkockát közvetlenül beadó próba védi.
+            Err(hiba) if hiba.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+            Err(hiba) => return Err(hiba.to_string()),
+        }
+        pad.proba.kezelo.allapot.borrow_mut().fotok[1].ut = video;
+        pad.kovetkezo(1)?;
+        pad.proba.varj("a videó első képkockája", |proba| {
+            proba.app.get_nezo_kep().size().width == 328
+        })?;
+        pad.idofuttatas(std::time::Duration::from_millis(300));
+        video_nem_szerkesztheto(&mut pad)
     })
 }

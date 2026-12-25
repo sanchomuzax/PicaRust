@@ -141,7 +141,8 @@ pub(super) fn feldolgoz_eredmenyt(
                     // a képre nem került lépés nem olvasási hiba: előnézeti üzenet (#658)
                     None => szerkeszto_mentes::elonezet_uzenet(app, figyelmeztetes),
                 }
-                if let Some(eredeti) = eredeti {
+                // a videó képkockája csak látvány, mint az olvashatatlan képnél: nem szerkeszthető forrás (#715)
+                if let Some(eredeti) = eredeti.filter(|_| !foto_video_e(&foto)) {
                     szerkeszto.borrow_mut().kep_betoltve_vagassal(
                         aktualis_id,
                         lanc,
