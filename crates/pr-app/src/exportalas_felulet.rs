@@ -36,14 +36,37 @@ fn cel_tartalma(cel: &Path) -> Result<bool, String> {
     Ok(bejegyzesek.next().is_some())
 }
 
+/// Ennyi hibás fájl neve és oka fér a hibaüzenetbe (PicasaPy `_EXPORT_FAILED_DETAILS_LIMIT`).
+const HIBAS_RESZLET_KORLAT: usize = 5;
+
+/// A hibafajta fejléce (PicasaPy `_export_error_text`); ismeretlen fajtánál nincs fejléc.
+fn hibafajta_fejlece(fajta: &str) -> Option<&'static str> {
+    Some(match fajta {
+        "destdir" => "A célkönyvtár nem hozható létre.",
+        "delete" => "Belső hiba történt az előző album törlése közben.",
+        "remove" => "Belső hiba történt egy könyvtár eltávolítása közben.",
+        "scan" => "Belső hiba történt a könyvtárakban való keresés közben.",
+        "write" => {
+            "Lemezhiba miatt nem lehetséges az összes fájl írása. \
+                    Lehet, hogy a lemez megtelt vagy írásvédett."
+        }
+        _ => return None,
+    })
+}
+
 fn eredmeny_szoveg(jelentes: &Jelentes) -> String {
     let mut szoveg = format!("{} kép exportálva", jelentes.kesz.len());
     if jelentes.hibas.is_empty() {
         return format!("{szoveg}.");
     }
     szoveg.push_str(&format!(", {} sikertelen.", jelentes.hibas.len()));
-    // a hibás képek neve és oka soronként, ahogy a PicasaPy kiírja
-    for (ut, ok) in jelentes.hibas.iter().zip(&jelentes.okok) {
+    if let Some(fejlec) = hibafajta_fejlece(jelentes.hiba_fajta) {
+        szoveg.push('\n');
+        szoveg.push_str(fejlec);
+    }
+    // a hibás fájlok neve és oka soronként, legfeljebb öt, ahogy a PicasaPy kiírja
+    let reszletek = jelentes.hibas.iter().zip(&jelentes.okok);
+    for (ut, ok) in reszletek.take(HIBAS_RESZLET_KORLAT) {
         let nev = ut.file_name().unwrap_or(ut.as_os_str()).to_string_lossy();
         szoveg.push_str(&format!("\n{nev}: {ok}"));
     }
@@ -91,7 +114,9 @@ impl AthelyezesKezelo {
                     .set_export_hely(hely.into())
             }
             Ok(None) => {}
-            Err(_) => {}
+            Err(hiba) => app
+                .global::<HibasavAllapot>()
+                .set_szoveg(format!("A mappa tallózása nem sikerült: {hiba}").into()),
         }
     }
 
@@ -157,6 +182,9 @@ impl AthelyezesKezelo {
         f.set_arany(0.0);
         f.set_torles_jelolo(false);
         f.set_lap(AthelyezesLap::Halad);
+        // a célmappa az „Exportált képek” közé kerül, ahogy a PicasaPy az export előtt felveszi
+        self.exportalt
+            .megjegyez(&cel, self.export_iro.as_ref(), gyorstar.as_deref());
         let (ki, be) = mpsc::channel();
         std::thread::spawn(move || {
             let mut haladas = |k, o| {
@@ -185,6 +213,8 @@ impl AthelyezesKezelo {
                     f.set_arany(kesz as f32 / osszes.max(1) as f32);
                 }
                 Ok(ExportUzenet::Kesz(jelentes, cel)) => {
+                    // a célmappa csak most biztosan létezik
+                    self.exportalt.frissit();
                     let hibas = !jelentes.hibas.is_empty();
                     if !hibas && !jelentes.kesz.is_empty() {
                         self.export_cel_megnyitas(cel);
@@ -267,6 +297,37 @@ mod tesztek {
         );
         assert!(szoveg.contains("0.jpg: üres névnél"), "{szoveg}");
         assert!(!szoveg.contains("forrásképet tartalmaz"), "{szoveg}");
+    }
+    #[test]
+    fn a_hibauzenet_a_fejlec_es_legfeljebb_ot_fajl_az_okkal() {
+        let j = Jelentes {
+            kesz: Vec::new(),
+            hibas: (0..7)
+                .map(|i| PathBuf::from(format!("/x/{i}.jpg")))
+                .collect(),
+            okok: (0..7).map(|i| format!("ok-{i}")).collect(),
+            hiba_fajta: "write",
+        };
+        let sorok: Vec<String> = eredmeny_szoveg(&j).lines().map(str::to_owned).collect();
+        assert_eq!(sorok.len(), 7, "{sorok:?}");
+        assert_eq!(sorok[0], "0 kép exportálva, 7 sikertelen.");
+        assert!(sorok[1].starts_with("Lemezhiba miatt"), "{sorok:?}");
+        assert_eq!(sorok[2], "0.jpg: ok-0");
+        assert_eq!(sorok[6], "4.jpg: ok-4");
+    }
+    #[test]
+    fn minden_hibafajtanak_a_picasapy_fejlece_van() {
+        for (fajta, eleje) in [
+            ("destdir", "A célkönyvtár"),
+            ("delete", "Belső hiba történt az előző album"),
+            ("remove", "Belső hiba történt egy könyvtár"),
+            ("scan", "Belső hiba történt a könyvtárakban"),
+            ("write", "Lemezhiba"),
+        ] {
+            let fejlec = hibafajta_fejlece(fajta);
+            assert!(fejlec.is_some_and(|f| f.starts_with(eleje)), "{fajta}");
+        }
+        assert_eq!(hibafajta_fejlece("forras"), None);
     }
     #[test]
     fn a_cel_tartalma_hibaja_nem_tunik_el() {

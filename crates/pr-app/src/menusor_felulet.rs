@@ -248,12 +248,6 @@ fn torles_engedelyezett(album: bool, nezo: bool, kijeloles: bool) -> bool {
     !album && (nezo || kijeloles)
 }
 
-/// Az Exportálás addig csak a próbákból nyílik, amíg a mappaválasztója, a megőrzött beállításai
-/// és a meglévő célmappa kérdése el nem készül (#738): félkész párbeszéd nem kerül kiadásba.
-pub(crate) const fn exportalas_elerheto() -> bool {
-    cfg!(test)
-}
-
 fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
     match parancs {
         Parancs::Kilepes => true,
@@ -268,9 +262,9 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
         Parancs::Atnevezes => {
             !allapot.diavetites_fut && (allapot.nezo_nyitva || allapot.van_kijeloles)
         }
-        // a PicasaPy kijelölés nélkül tiltja (gyorsbillentyű-tábla: KepCel)
+        // nézőben a látott kép a forrás; a rácsban kijelölés nélkül tiltott; diavetítés alatt is
         Parancs::Exportalas => {
-            exportalas_elerheto() && !allapot.nezo_nyitva && allapot.van_kijeloles
+            !allapot.diavetites_fut && (allapot.nezo_nyitva || allapot.van_kijeloles)
         }
         Parancs::Mappakezelo => !allapot.nezo_nyitva,
         Parancs::DuplikatumKezeles => true,

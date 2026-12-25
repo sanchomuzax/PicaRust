@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 
 use pr_index::duplikatum_gyorsitar::HashKulcs;
 use pr_index::Index;
+use pr_scan::fajltipusok::{media_fajta, Fajta};
 use pr_scan::{Foto, Mappa};
 use pr_thumbs::belyegkep::{self, Pixelek};
 use pr_thumbs::dhash::compute_dhash;
@@ -181,7 +182,15 @@ impl GyorstarFolyamat {
         if let Some(&ertek) = self.elozetes_dhash.get(ut) {
             return Some(ertek);
         }
-        let ertek = compute_dhash(ut)?;
+        let Some(ertek) = compute_dhash(ut) else {
+            if media_fajta(ut) == Some(Fajta::Nyers) && std::fs::File::open(ut).is_ok() {
+                crate::naplo(&format!(
+                    "a hasonló képek kereséséből kimaradt a nyers fájl, mert nem olvasható belőle előnézet: {}",
+                    ut.display()
+                ));
+            }
+            return None;
+        };
         if let Some(&(mtime_ns, meret)) = self.kulcsok.get(ut) {
             self.uj_dhash
                 .push(((ut.to_path_buf(), mtime_ns, meret), ertek));
@@ -776,3 +785,7 @@ mod tesztek {
         Ok(())
     }
 }
+
+#[cfg(test)]
+#[path = "duplikatum_hatter_774_tesztek.rs"]
+mod tesztek_774;

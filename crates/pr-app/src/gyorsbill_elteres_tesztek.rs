@@ -7,7 +7,7 @@ use super::tesztek::{nezo, parancs, projektlap, racs};
 use super::{Allapot, Felulet, Nezettipus, ParancsAzonosito as P, PICASAPY_ELTERESEK};
 
 /// A jelenleg ismert eltérések; tétel eltűnése vagy új, próba nélküli tétel is buktat.
-const ISMERT_ELTERESEK: [&str; 17] = [
+const ISMERT_ELTERESEK: [&str; 18] = [
     "nezo-delete",
     "ures-album-delete",
     "shift-delete",
@@ -25,6 +25,7 @@ const ISMERT_ELTERESEK: [&str; 17] = [
     "vetites-effektus",
     "nezo-kep-nelkul",
     "talca-felulet",
+    "nezo-export",
 ];
 
 pub(super) struct Proba {
@@ -410,9 +411,27 @@ fn talca_probak() -> Vec<Proba> {
         .collect()
 }
 
+fn export_probak() -> [Proba; 3] {
+    let lappal = |allapot| Allapot {
+        van_nyitott_projektlap: true,
+        ..allapot
+    };
+    let vetites = Allapot {
+        diavetites_fut: true,
+        ..lappal(racs())
+    };
+    let export = Some(P::KepExportalasa);
+    [
+        proba("nezo-export", "Ctrl+Shift+S", nezo(), export),
+        proba("nezo-export", "Ctrl+Shift+S", lappal(nezo()), export),
+        proba("nezo-export", "Ctrl+Shift+S", vetites, None),
+    ]
+}
+
 pub(super) fn probak() -> Vec<Proba> {
     felulet_probak()
         .into_iter()
+        .chain(export_probak())
         .chain(projektlap_probak())
         .chain(allapot_probak())
         .chain(talca_probak())

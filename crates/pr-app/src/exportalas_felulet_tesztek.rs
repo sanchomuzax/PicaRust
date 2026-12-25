@@ -8,12 +8,16 @@ use std::time::Duration;
 
 use image::RgbImage;
 use slint::platform::{Key, WindowEvent};
-use slint::ComponentHandle;
+use slint::{ComponentHandle, Model};
 
 use super::super::exportalas_beallitas::ExportBeallitasok;
+use crate::beallitas_tar::{self, BeallitasIro};
 use crate::felulet::racs_tesztek::Proba;
+use crate::felulet_generalt::ProjektAllapot;
 use crate::lemezen_megkeres::{parancssor, Celpont, Indito, Parancssor, Platform, Varakozas};
-use crate::{AthelyezesAllapot, AthelyezesLap};
+use crate::mappalista_nezet::TaroltErtek;
+use crate::munkasok::figyelt_gyokerek::feloldott_gyoker;
+use crate::{AthelyezesAllapot, AthelyezesLap, HibasavAllapot};
 
 type Eredmeny = Result<(), String>;
 
@@ -22,6 +26,7 @@ const EXPORTALAS_GOMB: (f32, f32) = (672.0, 532.0);
 const IGEN_GOMB: (f32, f32) = (557.0, 350.0);
 const NEM_GOMB: (f32, f32) = (650.0, 350.0);
 const OK_GOMB: (f32, f32) = (660.0, 350.0);
+const TALLOZAS_GOMB: (f32, f32) = (751.0, 132.0);
 
 /// A fájlkezelő helyett csak feljegyzi a parancsot.
 struct HamisNyito(Arc<Mutex<Vec<Parancssor>>>);
@@ -70,7 +75,9 @@ impl Kornyezet {
         RgbImage::from_pixel(320, 240, image::Rgb([200, 30, 30]))
             .save(&forras)
             .map_err(hiba)?;
-        let mut p = Proba::uj_gyorstarral(680, gyorstar.clone())?;
+        // egyetlen mentőszál, mint a programban, különben két írás felülírhatja egymást
+        let mut p = Proba::uj_beallitassal(680, Some(BeallitasIro::indit(gyorstar.clone())))?;
+        p.kezelo.gyorstar = Some(gyorstar.clone());
         let nyitott = Arc::new(Mutex::new(Vec::new()));
         p.kezelo.athelyezes.export_mappa_nyito = Some(Arc::new(HamisNyito(Arc::clone(&nyitott))));
         p.kezelo.allapot.borrow_mut().fotok[0].ut = forras.clone();
@@ -267,9 +274,248 @@ fn a_hibas_export_utan_nem_nyilik_meg_a_celmappa() -> Eredmeny {
     k.nyit()?;
     k.exportal_ide(&k.gyoker.join("ki"));
     k.var("a hiba", |k| k.lap() == AthelyezesLap::Hiba)?;
-    assert!(f(&k.p).get_szoveg().contains("0.jpg: "));
+    // a hibafajta fejléce, majd a fájlnév a tényleges okkal
+    let ok = pr_thumbs::belyegkep::dekodol_tajolva(&k.forras, u16::MAX)
+        .err()
+        .ok_or("a rossz forrás dekódolható")?;
+    let szoveg = f(&k.p).get_szoveg().to_string();
+    assert!(szoveg.contains("\nLemezhiba miatt"), "{szoveg}");
+    assert!(szoveg.ends_with(&format!("\n0.jpg: {ok}")), "{szoveg}");
     std::thread::sleep(Duration::from_millis(100));
     k.p.kezelo.utem(&k.p.app);
     assert!(k.nyitottak().is_empty());
     Ok(())
+}
+
+#[test]
+fn a_tallozas_hibaja_a_hibasavba_kerul() -> Eredmeny {
+    let mut k = Kornyezet::uj("tallozas")?;
+    k.p.kezelo.athelyezes.export_mappa_valaszto = Some(Arc::new(|_: &str, _: &str| {
+        Err("nincs mappaválasztó".to_owned())
+    }));
+    k.nyit()?;
+    k.kattint(TALLOZAS_GOMB);
+    k.var("a hibasáv", |k| {
+        let sav = k.p.app.global::<HibasavAllapot>().get_szoveg();
+        sav.contains("nincs mappaválasztó")
+    })?;
+    assert!(f(&k.p).get_export_nyitva(), "a párbeszéd nyitva marad");
+    Ok(())
+}
+
+/// Valódi dupla kattintás az első képre: a nézőt nyitja.
+fn dupla_kattintas_az_elso_kepre(p: &mut Proba) -> Eredmeny {
+    p.menut_rajzol();
+    let (x, y) = {
+        let a = p.kezelo.allapot.borrow();
+        let sor = crate::elrendezes::foto_sora(&a.sorok, 0).ok_or("nincs rácssor")?;
+        let meret = p.app.get_cella_meret();
+        let racs = p.app.get_racs_szelesseg();
+        let szel = crate::elrendezes::cella_kiosztott_szelesseg(racs, meret);
+        let teteje = crate::elrendezes::sor_teteje(&a.sorok, sor, a.sor_magassag());
+        (272.0 + szel / 2.0, 90.0 + teteje + 9.0 + meret / 2.0)
+    };
+    p.kattint(x, y, &[]);
+    p.kattint(x, y, &[]);
+    Ok(())
+}
+
+/// A nyitott párbeszédből a megadott hely alá exportál, bezár, és a célmappa fájljait adja.
+fn exportalt_fajlok(k: &mut Kornyezet, hely: &str) -> Result<Vec<String>, String> {
+    k.var("a párbeszéd", |k| f(&k.p).get_export_nyitva())?;
+    k.p.menut_rajzol();
+    k.p.menut_rajzol();
+    let hely = k.gyoker.join(hely);
+    k.exportal_ide(&hely);
+    k.var("az összegzés", |k| k.lap() == AthelyezesLap::Osszegzes)?;
+    k.kattint(OK_GOMB);
+    k.var("a bezárás", |k| k.lap() == AthelyezesLap::Nincs)?;
+    let mut nevek = Vec::new();
+    for bejegyzes in std::fs::read_dir(hely.join("Nyaralas")).map_err(hiba)? {
+        let nev = bejegyzes.map_err(hiba)?.file_name();
+        nevek.push(nev.to_string_lossy().into_owned());
+    }
+    Ok(nevek)
+}
+
+#[test]
+fn nyitott_nezoben_a_menu_es_a_billentyu_a_latott_kepet_exportalja() -> Eredmeny {
+    let mut k = Kornyezet::uj("nezo")?;
+    let masodik = k.forras.with_file_name("1.jpg");
+    RgbImage::from_pixel(64, 48, image::Rgb([30, 200, 30]))
+        .save(&masodik)
+        .map_err(hiba)?;
+    k.p.kezelo.allapot.borrow_mut().fotok[1].ut = masodik;
+    dupla_kattintas_az_elso_kepre(&mut k.p)?;
+    assert!(k.p.app.get_nezo_nyitva(), "a néző nem nyílt meg");
+    // lapozás a második képre
+    let nyil: slint::SharedString = Key::RightArrow.into();
+    let ablak = k.p.app.window();
+    ablak.dispatch_event(WindowEvent::KeyPressed { text: nyil.clone() });
+    ablak.dispatch_event(WindowEvent::KeyReleased { text: nyil });
+    k.p.kezelo.utem(&k.p.app);
+
+    k.p.menupont_kattintas("menuFile", "menuFileExport")?;
+    assert_eq!(exportalt_fajlok(&mut k, "menu")?, ["1.jpg"]);
+    assert!(k.p.app.get_nezo_nyitva(), "az export nem zárja be a nézőt");
+
+    let s: slint::SharedString = "S".into();
+    let ablak = k.p.app.window();
+    for billentyu in [Key::Control, Key::Shift] {
+        ablak.dispatch_event(WindowEvent::KeyPressed {
+            text: billentyu.into(),
+        });
+    }
+    ablak.dispatch_event(WindowEvent::KeyPressed { text: s.clone() });
+    ablak.dispatch_event(WindowEvent::KeyReleased { text: s });
+    for billentyu in [Key::Shift, Key::Control] {
+        ablak.dispatch_event(WindowEvent::KeyReleased {
+            text: billentyu.into(),
+        });
+    }
+    assert_eq!(exportalt_fajlok(&mut k, "billentyu")?, ["1.jpg"]);
+    Ok(())
+}
+
+fn projektek(p: &Proba) -> Vec<String> {
+    let sorok = p.app.global::<ProjektAllapot>().get_mappak();
+    sorok.iter().map(|sor| sor.nev.to_string()).collect()
+}
+
+/// Az oldalsáv Projektek szakasza a PicasaPy `ProjectsSection.qml` képével (a PicasaPy
+/// görgetősávja a jobb szélen kimarad).
+fn projektek_osszevetese(sajat: &RgbImage, y: u32) -> Eredmeny {
+    let ut = crate::kepernyokep::picasapy_referencia_fajl("picasapy-projektek/projektek.png")?;
+    let minta = image::open(ut).map_err(hiba)?.into_rgb8();
+    let elteres = crate::kepernyokep::kepek_osszevetese(
+        &image::imageops::crop_imm(sajat, 0, y, 226, 59).to_image(),
+        &image::imageops::crop_imm(&minta, 0, 0, 226, 59).to_image(),
+        64,
+    )?;
+    let sor = format!(
+        "FELULETHUSEG: projektek-oldalsav terulet=0,{y},226x59 kuszob=64 eltero={}/{}\n",
+        elteres.eltero_pixel, elteres.osszes_pixel
+    );
+    io::Write::write_all(&mut io::stdout(), sor.as_bytes()).map_err(hiba)?;
+    if elteres.eltero_pixel * 20 > elteres.osszes_pixel {
+        return Err(sor);
+    }
+    Ok(())
+}
+
+#[test]
+fn az_exportalt_mappa_az_oldalsavon_latszik_es_kattintasra_megnyilik() -> Eredmeny {
+    let mut k = Kornyezet::uj("oldalsav")?;
+    k.p.kezelo.utem(&k.p.app);
+    assert!(projektek(&k.p).is_empty());
+    k.p.menut_rajzol();
+    let alap = k.p.app.get_mappafejlec_y();
+    k.nyit()?;
+    k.exportal_ide(&k.gyoker.join("ki"));
+    k.var("az összegzés", |k| k.lap() == AthelyezesLap::Osszegzes)?;
+    k.var("az exportált mappa sora", |k| {
+        projektek(&k.p) == ["Nyaralas"]
+    })?;
+    k.kattint(OK_GOMB);
+    k.var("a bezárás", |k| k.lap() == AthelyezesLap::Nincs)?;
+    // a képtár a feloldott útvonalat ismeri (Windowson a rövid név helyett a teljeset)
+    let cel = feloldott_gyoker(&k.gyoker.join("ki").join("Nyaralas"));
+    let cel_szoveg = cel.to_string_lossy().into_owned();
+
+    // a gyűjtemény csukva indul, a fejlécére kattintva nyílik
+    k.p.menut_rajzol();
+    assert_eq!(k.p.app.get_mappafejlec_y(), alap + 22.0);
+    k.kattint((60.0, alap + 11.0));
+    k.p.menut_rajzol();
+    let nyitott = k.p.app.get_mappafejlec_y();
+    assert_eq!(nyitott, alap + 59.0);
+    let oldalsav = k.pillanatkep()?;
+
+    // a sorra kattintva a mappa a rácsba kerül és kijelölt lesz
+    k.kattint((60.0, nyitott - 11.0));
+    let cel_most = cel_szoveg.clone();
+    k.var("a mappa a rácsban, kijelölve", |k| {
+        let allapot = k.p.kezelo.allapot.borrow();
+        allapot.mappa_index_ut(&cel_most).is_some()
+            && k.p.app.global::<ProjektAllapot>().get_aktiv_ut() == cel_most.as_str()
+    })?;
+    assert!(k
+        .p
+        .kezelo
+        .allapot
+        .borrow()
+        .fotok
+        .iter()
+        .any(|foto| foto.ut == cel.join("0.jpg")));
+
+    // a mappába azóta került kép az újabb kattintásra megjelenik
+    let ujabb = cel.join("ujabb.jpg");
+    std::fs::copy(cel.join("0.jpg"), &ujabb).map_err(hiba)?;
+    k.kattint((60.0, nyitott - 11.0));
+    k.var("az újabb kép a rácsban", |k| {
+        let allapot = k.p.kezelo.allapot.borrow();
+        allapot.fotok.iter().any(|foto| foto.ut == ujabb)
+    })?;
+
+    // újraindítás után a lista megmarad, a közben eltűnt mappa nem látszik
+    let gyorstar = k.gyorstar.clone();
+    let lista = format!("{}|/nincs/ilyen/mappa", cel_szoveg.replace(' ', "%20"));
+    std::thread::sleep(Duration::from_millis(100)); // a mentőszál sora kiürül
+    beallitas_tar::kiir(
+        &gyorstar,
+        &[("export/exportedfolders", TaroltErtek::Szoveg(lista))],
+    )?;
+    std::thread::spawn(move || ujrainditas_utan(gyorstar))
+        .join()
+        .map_err(|_| "az újraindított program próbája megállt".to_owned())??;
+
+    projektek_osszevetese(&oldalsav, nyitott.round() as u32 - 59)
+}
+
+/// Szimbolikus linken át megadott célnál is kijelölt lesz a megnyitott mappa sora.
+#[cfg(unix)]
+#[test]
+fn linken_at_exportalt_mappa_sora_is_kijelolt_lesz() -> Eredmeny {
+    let mut k = Kornyezet::uj("oldalsav-link")?;
+    let (valodi, link) = (k.gyoker.join("valodi"), k.gyoker.join("link"));
+    std::fs::create_dir_all(&valodi).map_err(hiba)?;
+    std::os::unix::fs::symlink(&valodi, &link).map_err(hiba)?;
+    k.p.menut_rajzol();
+    let alap = k.p.app.get_mappafejlec_y();
+    k.nyit()?;
+    k.exportal_ide(&link);
+    k.var("az összegzés", |k| k.lap() == AthelyezesLap::Osszegzes)?;
+    k.var("az exportált mappa sora", |k| {
+        projektek(&k.p) == ["Nyaralas"]
+    })?;
+    k.kattint(OK_GOMB);
+    k.var("a bezárás", |k| k.lap() == AthelyezesLap::Nincs)?;
+    k.p.menut_rajzol();
+    k.kattint((60.0, alap + 11.0));
+    k.p.menut_rajzol();
+    let sor_y = k.p.app.get_mappafejlec_y() - 11.0;
+    k.kattint((60.0, sor_y));
+    let vart = valodi.join("Nyaralas").to_string_lossy().into_owned();
+    k.var("a sor kijelölve", |k| {
+        let allapot = k.p.app.global::<ProjektAllapot>();
+        allapot.get_aktiv_ut() == vart.as_str()
+            && allapot
+                .get_mappak()
+                .iter()
+                .all(|mappa| mappa.ut == vart.as_str())
+    })
+}
+
+/// A felület szálanként egyszer indítható, ezért ez új szálon fut.
+fn ujrainditas_utan(gyorstar: PathBuf) -> Eredmeny {
+    let mut p = Proba::uj_gyorstarral(680, gyorstar)?;
+    for _ in 0..500 {
+        p.kezelo.utem(&p.app);
+        if !projektek(&p).is_empty() {
+            assert_eq!(projektek(&p), ["Nyaralas"]);
+            return Ok(());
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    Err("az exportált mappa az újraindítás után nem látszik".to_owned())
 }
