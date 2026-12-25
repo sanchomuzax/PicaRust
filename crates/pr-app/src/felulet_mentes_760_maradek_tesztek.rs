@@ -4,7 +4,7 @@
 
 use super::*;
 use crate::mentes_masolat::{
-    bekot_mentovel, bekot_valasztoval, masolat_mentese, MentesOrzo, Mento, Valaszto,
+    bekot_mentovel, bekot_valasztoval, masolat_mentese, MentesHiba, MentesOrzo, Mento, Valaszto,
 };
 use std::sync::{mpsc, Arc, Mutex};
 
@@ -399,4 +399,35 @@ fn mentes_maskent_a_haladasjelzo_csak_a_valasztas_utan_latszik() -> Result<(), S
     jo(engedely.send(()))?;
     pad.var("a kész fájl", |_| cel.is_file())?;
     pad.var("a panel eltűnik", |pad| !pad.haladas_latszik())
+}
+
+/// Hibával végződő mentés után sem maradhat kint a haladásjelző.
+#[test]
+fn a_mentes_hibajanal_is_eltunik_a_haladasjelzo() -> Result<(), String> {
+    let mut pad = pad("haladashiba", ROVID_ALBUM, &[])?;
+    let (engedely, var) = mpsc::channel::<()>();
+    let var = Mutex::new(var);
+    let mento: Mento = Arc::new(move |_: &Path, _: Option<&Path>| {
+        if let Ok(be) = var.lock() {
+            let _ = be.recv_timeout(Duration::from_secs(60));
+        }
+        Err(MentesHiba::Lemez)
+    });
+    let _orzo = bekot_mentovel(
+        &pad.proba.app,
+        &pad.proba.kezelo.allapot,
+        Arc::new(|_: &Path| Err("választó nyílt".into())),
+        mento,
+    );
+    pad.proba.kep_kattintas(pad.elso, &[])?;
+    pad.utem();
+    pad.menubol("menuFileSaveCopy")?;
+    pad.utem();
+    assert!(pad.haladas_latszik(), "mentés közben nem látszik");
+    jo(engedely.send(()))?;
+    // a hibaablak a panel fölött áll, ezért itt az állapot dönt, nem a kép
+    pad.var("a panel a hiba után eltűnik", |pad| {
+        let hibasav = pad.proba.app.global::<HibasavAllapot>();
+        !hibasav.get_mentes_haladas()
+    })
 }

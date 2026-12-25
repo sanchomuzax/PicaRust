@@ -240,8 +240,7 @@ impl OldalsavKezelo {
         a_racsban_van: impl FnOnce(&str) -> bool,
     ) -> Option<String> {
         let (ut, hatarido) = self.utolso.vart_mentett.take()?;
-        let elhagyta = self.albumok.aktiv_e()
-            || super::kereses_aktiv(app)
+        let elhagyta = self.fokusz_tiltott(app)
             || app.get_racs_felhasznalo_gorgetett()
             || self.modell.aktiv_ut() != Some(ut.as_str());
         if elhagyta || Instant::now() > hatarido {

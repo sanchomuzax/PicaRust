@@ -707,11 +707,8 @@ impl Kezelo {
 
     /// Mappaváltáskor a kijelölés megszűnik (PicasaPy `MainLibrarySelectionState.qml`).
     pub(super) fn regi_kijeloles_elengedese(&mut self, app: &AppWindow, mappa: usize) {
-        if !self.kijeloles.kijelolt().is_empty()
-            && self
-                .kijeloles
-                .mappa_valtas_szukseges(self.mappa_csoport(mappa))
-        {
+        let uj = self.mappa_csoport(mappa);
+        if !self.kijeloles.kijelolt().is_empty() && self.kijeloles.mappa_valtas_szukseges(uj) {
             self.kijeloles.mappa_valtas();
             self.kijeloles_frissites(app);
         }
