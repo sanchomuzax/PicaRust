@@ -290,6 +290,17 @@ fn felbemaradt_uzenet(forras: &Path, cel: &Path, hiba: &SzakaszHiba) -> String {
     }
 }
 
+/// Igaz, ha a cél nevén a forrásétól különböző szakasz áll a mappa ini-jében.
+pub(crate) fn mas_szakasz_all(forras: &Path, cel: &Path) -> std::io::Result<bool> {
+    let nev = |ut: &Path| {
+        ut.file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned()
+    };
+    pr_ini::iras::kulon_szakaszok(&cel.with_file_name(INI), &nev(forras), &nev(cel))
+}
+
 /// Egy kép áthelyezése a kísérőivel és az ini-szakaszával. A hibaszöveg a felhasználóé.
 fn kep_athelyezese(forras: &Path, cel: &Path, muveletek: &Muveletek) -> Result<(), String> {
     if !forras.is_file() {
@@ -306,8 +317,14 @@ fn kep_athelyezese(forras: &Path, cel: &Path, muveletek: &Muveletek) -> Result<(
         })
     };
     let van = szakasz_van(forras)?;
-    // csak betűt váltó átnevezésnél a célnéven talált szakasz a kép sajátja
-    if van && !sajat_nev(forras, cel) && szakasz_van(cel)? {
+    // csak betűt váltó átnevezésnél a célnéven talált szakasz lehet a kép sajátja
+    let foglalt = if sajat_nev(forras, cel) {
+        van && mas_szakasz_all(forras, cel)
+            .map_err(|hiba| format!("a .picasa.ini nem olvasható: {hiba}"))?
+    } else {
+        van && szakasz_van(cel)?
+    };
+    if foglalt {
         return Err("a célmappa .picasa.ini fájljában már van ilyen nevű szakasz".to_owned());
     }
     // a nem olvasható kísérőmappánál a kép sem mozdul: a kísérője különben lemaradna

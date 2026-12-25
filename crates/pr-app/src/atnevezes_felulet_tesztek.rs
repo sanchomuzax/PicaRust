@@ -518,6 +518,34 @@ fn windowson_a_csak_betu_valto_atnevezes_az_ini_es_az_eredeti_koveti() -> Result
 
 #[test]
 #[cfg(windows)]
+fn windowson_a_cel_neven_allo_arva_szakasznal_semmi_sem_valtozik() -> Result<(), String> {
+    let tar = Tar::uj("atnevezes-arva")?;
+    let mappa = tar.mappa("kepek")?;
+    let ini = b"[kep.jpg]\r\nstar=yes\r\n[Kep.jpg]\r\ncaption=idegen\r\n";
+    ir(&mappa.join("kep.jpg"), b"kep")?;
+    ir(&mappa.join(".picasa.ini"), ini)?;
+    let kepek = vec![Atnevezendo {
+        ut: mappa.join("kep.jpg"),
+        datum: None,
+        meret: None,
+    }];
+    let (uzenet, celok) = vegrehajt(&kepek, "Kep", (false, false));
+    assert_eq!(uzenet.as_deref(), Some("Kihagyva: kep.jpg"));
+    assert!(celok.is_empty(), "{celok:?}");
+    let megvan = std::fs::read_dir(&mappa)
+        .map_err(|h| h.to_string())?
+        .flatten()
+        .any(|elem| elem.file_name() == "kep.jpg");
+    assert!(megvan, "a kép régi neve megmarad");
+    assert_eq!(
+        std::fs::read(mappa.join(".picasa.ini")).map_err(|h| h.to_string())?,
+        ini
+    );
+    Ok(())
+}
+
+#[test]
+#[cfg(windows)]
 fn windowson_a_kisbetusen_azonos_de_kulon_fajlt_nem_irja_felul() -> Result<(), String> {
     let tar = Tar::uj("atnevezes-kulon-fajl")?;
     let mappa = tar.mappa("kepek")?;
