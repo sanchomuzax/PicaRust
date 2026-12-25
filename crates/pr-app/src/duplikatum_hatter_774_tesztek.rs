@@ -6,8 +6,8 @@ use std::process::Command;
 use std::sync::atomic::AtomicBool;
 use std::sync::{mpsc, Arc};
 
-use super::belso_tesztek::MunkaMappa;
-use super::hatter::{keres_hatterszalon, HatokorCel, HatterUzenet, KepAdat};
+use super::super::belso_tesztek::MunkaMappa;
+use super::{keres_hatterszalon, HatokorCel, HatterUzenet, KepAdat};
 
 const GYERMEK_ENV: &str = "PICARUST_774_RAW_HATOKOR_CHILD";
 
@@ -138,10 +138,11 @@ fn tdd774_elonezet_nelkuli_raw_hiba_nelkul_kimarad_es_naplozodik() -> Result<(),
         "azonos_1.cr2",
         "azonos_2.cr2",
     ] {
-        assert!(
-            stderr.contains(nev) && stderr.contains("kimaradt"),
-            "hiányzik a naplóból ({nev}): {stderr}"
-        );
+        let sorok = stderr
+            .lines()
+            .filter(|sor| sor.contains(nev) && sor.contains("nem olvasható belőle előnézet"))
+            .count();
+        assert_eq!(sorok, 1, "fájlonként egy naplósor kell ({nev}): {stderr}");
     }
     assert!(
         !stderr.contains("elonezetes.cr2"),

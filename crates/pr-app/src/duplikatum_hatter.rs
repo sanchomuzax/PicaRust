@@ -178,7 +178,7 @@ impl GyorstarFolyamat {
         let Some(ertek) = compute_dhash(ut) else {
             if media_fajta(ut) == Some(Fajta::Nyers) && std::fs::File::open(ut).is_ok() {
                 crate::naplo(&format!(
-                    "a hasonló képek kereséséből kimaradt a használható előnézet nélküli nyers fájl: {}",
+                    "a hasonló képek kereséséből kimaradt a nyers fájl, mert nem olvasható belőle előnézet: {}",
                     ut.display()
                 ));
             }
@@ -694,3 +694,7 @@ mod tesztek {
         Ok(())
     }
 }
+
+#[cfg(test)]
+#[path = "duplikatum_hatter_774_tesztek.rs"]
+mod tesztek_774;
