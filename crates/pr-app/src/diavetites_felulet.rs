@@ -136,7 +136,7 @@ impl DiavetitesKezelo {
             (0..allapot.fotok.len()).collect()
         };
         let kivalasztott_id = if app.get_nezo_nyitva() {
-            allapot.nezett
+            allapot.nezo_horgony()
         } else {
             allapot.kijelolt_elso()
         };
@@ -275,10 +275,9 @@ impl DiavetitesKezelo {
         if !idorendbol {
             if let Some(id) = grid_id {
                 if app.get_nezo_nyitva() {
-                    let mar_kiadott = self
-                        .allapot
-                        .try_borrow()
-                        .is_ok_and(|allapot| allapot.nezett == Some(id));
+                    let mar_kiadott = self.allapot.try_borrow().is_ok_and(|allapot| {
+                        allapot.nezett == Some(id) || allapot.nezo_horgony() == Some(id)
+                    });
                     if !mar_kiadott {
                         crate::nezo_eszkuz::diavetitesbol_kep_megnyitva(&app, id);
                     }

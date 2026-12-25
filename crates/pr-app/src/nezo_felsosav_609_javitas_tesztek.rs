@@ -181,14 +181,23 @@ fn az_azonos_foto_regi_azonositoju_belyegkepe_frissiti_a_filmszalagot() -> Resul
             .map_err(|hiba| hiba.to_string())?;
         pad.proba.kezelo.utem(&pad.proba.app);
         let uj = pad.proba.app.get_nezo_filmszalag();
-        let cella = (0..uj.row_count())
-            .filter_map(|i| uj.row_data(i))
-            .find(|cella| cella.id == 3)
-            .ok_or("nincs meg a kép cellája")?;
-        let kep = cella.kep.to_rgb8().ok_or("nincs bélyegkép a cellában")?;
+        // A nézett kép a középső cellában áll, a régi ötödik kép a jobb szélen.
+        let piros: Vec<usize> = (0..uj.row_count())
+            .filter(|&i| {
+                uj.row_data(i)
+                    .and_then(|cella| cella.kep.to_rgb8())
+                    .is_some_and(|kep| kep.as_bytes().starts_with(&[220, 30, 40]))
+            })
+            .collect();
+        assert_eq!(
+            piros,
+            vec![6],
+            "a háttérből késve érkező bélyegkép a fotó saját cellájába kerüljön",
+        );
+        let cella = uj.row_data(6).ok_or("nincs meg a kép cellája")?;
         assert!(
-            cella.van && kep.as_bytes().starts_with(&[220, 30, 40]),
-            "a háttérből késve érkező bélyegkép a fotó új azonosítójú celláját frissítse",
+            cella.van && cella.id == 3,
+            "a cella a fotó új azonosítóját viseli"
         );
         // ugyanakkora, de más tartalmú kép is lecseréli a régit
         pad.proba
@@ -565,7 +574,7 @@ fn diavetites_utan_a_retusaleszkoz_az_uj_kepen_is_nyitva_marad() -> Result<(), S
 }
 
 #[test]
-fn rejtett_nezett_kepnel_a_filmszalag_es_a_nyilak_megmaradnak() -> Result<(), String> {
+fn rejtett_nezett_kepnel_a_nagy_kep_marad_a_sav_a_sorszamot_tartja() -> Result<(), String> {
     nagy_vermu_proba(|| {
         let mut pad = FelsosavProba::uj("718-rejtett-nezett")?;
         pad.kovetkezo(1)?;
@@ -584,8 +593,6 @@ fn rejtett_nezett_kepnel_a_filmszalag_es_a_nyilak_megmaradnak() -> Result<(), St
         pad.proba.varj("a lapozott kép szerkesztője", |proba| {
             proba.app.get_szerkeszto_allapot().szerkesztheto
         })?;
-        // Nyitott Vágás mellett a helyettes megnyitása a lapozás
-        // eszközlezárásával történik.
         eszkoz_csempe_kattint(&mut pad, 0.0);
         pad.proba.varj("a Vágás megnyitása", |proba| {
             proba.app.get_szerkeszto_allapot().aktiv_eszkoz.as_str() == "crop"
@@ -602,36 +609,27 @@ fn rejtett_nezett_kepnel_a_filmszalag_es_a_nyilak_megmaradnak() -> Result<(), St
             &pad.proba.app,
             &pad.proba.kezelo.allapot,
         );
-        // Futó PicasaPy mérése: a sorszám marad, így mappa végén a
-        // következő mappa első képe kerül a nézőbe.
-        pad.proba.varj("a helyettesítő kép megnyitása", |proba| {
-            proba.kezelo.allapot.borrow().nezett == Some(3)
-        })?;
-        assert_eq!(
-            pad.cella_idk(),
-            vec![-1, -1, -1, 3, 4, -1, -1],
-            "a helyettesítő kép középen álljon, a második mappa képeivel",
-        );
+        pad.proba.kezelo.utem(&pad.proba.app);
+        // Futó PicasaPy mérése: a nagy kép marad, a sáv a sorszámra lépő képre
+        // áll; mappa végén ez a következő mappa első képe.
+        assert_eq!(pad.proba.kezelo.allapot.borrow().nezett, Some(2));
+        assert_eq!(pad.cella_idk(), vec![-1, -1, -1, 3, 4, -1, -1]);
         let kozepso = pad
             .proba
             .app
             .get_nezo_filmszalag()
             .row_data(3)
             .ok_or("a középső cella hiányzik")?;
-        // A bélyegkép a háttérben érkezik, ezért a `van` itt még hamis is lehet.
         assert!(
             kozepso.aktualis && kozepso.id == 3,
-            "a középső cella a helyettesítő kép legyen"
+            "a középső cella a sorszámra lépő kép legyen"
         );
-        assert!(
-            !pad.proba.app.global::<crate::VagasAllapot>().get_sel_van(),
-            "a helyettes megnyitása ürítse a Vágás kijelölését",
+        // A megnyitott eszköz és a kijelölése a látott képen marad.
+        assert!(pad.proba.app.global::<crate::VagasAllapot>().get_sel_van());
+        assert_eq!(
+            pad.proba.kezelo.szerkeszto.borrow().foto_ut(),
+            Some(pad.fotok[2].ut.as_path())
         );
-        // A szerkesztő az új képet kapja, nem a régit.
-        let uj_ut = pad.fotok[3].ut.clone();
-        pad.proba.varj("a szerkesztő az új képet kapja", |proba| {
-            proba.kezelo.szerkeszto.borrow().foto_ut() == Some(uj_ut.as_path())
-        })?;
         assert_eq!(pad.proba.kezelo.allapot.borrow().nezo_szomszed(-1), None);
         assert_eq!(pad.proba.kezelo.allapot.borrow().nezo_szomszed(1), Some(4));
         // Az utolsó kép elrejtése után a mérés szerint a sorszám a

@@ -20,6 +20,8 @@ pub(super) struct Szures {
     lathato: Vec<usize>,
     /// Mappánként a látszó képek helye a `lathato` listában.
     mappankent: Vec<Tartomany>,
+    /// A nézett kép utoljára látszó sorszáma a látszó listában.
+    nezo_sorszam: Option<usize>,
 }
 
 impl Allapot {
@@ -145,16 +147,24 @@ impl Allapot {
         }
     }
 
-    /// A kép helye a látható listában, kiszűrt képnél a beszúrási helye:
-    /// ott az a kép áll, amely a kiszűrt kép sorszámát örökli.
-    pub(crate) fn beszurasi_hely(&self, id: usize) -> usize {
-        if self.racs_szurt() {
-            match self.szures.lathato.binary_search(&id) {
-                Ok(hely) | Err(hely) => hely,
-            }
-        } else {
-            id
+    /// Megjegyzi a látszó nézett kép sorszámát; kiszűrt képnél az addigi marad.
+    pub(crate) fn nezo_helyet_jegyez(&mut self) {
+        if let Some(hely) = self.nezett.and_then(|id| self.foto_helye(id)) {
+            self.szures.nezo_sorszam = Some(hely);
         }
+    }
+
+    /// A néző helye a látszó listában: a nézett képé, kiszűrt képnél a legutóbbi sorszáma.
+    pub(crate) fn nezo_helye(&self) -> Option<usize> {
+        let id = self.nezett?;
+        self.foto_helye(id).or(self.szures.nezo_sorszam)
+    }
+
+    /// Az a kép, amelyre a filmszalag, a nyilak és a diavetítés támaszkodik: a nézett kép,
+    /// kiszűrtnél a sorszámára lépő. A futó PicasaPy-ban mérve a nagy kép közben a régi marad,
+    /// ezért a helyettes kép sosem nyílik meg magától (#718).
+    pub(crate) fn nezo_horgony(&self) -> Option<usize> {
+        self.foto_a_helyen(self.nezo_helye()?)
     }
 
     /// A mappa fejlécébe írt képszám: szűrés közben a találatoké.
