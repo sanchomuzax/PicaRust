@@ -43,7 +43,7 @@ const MAPPASOROK_ALATT: Terulet = mappasorok_alatt(680);
 
 /// Az oldalsáv az ablak alja fölött 105 képponttal ér véget, alatta már a képtálca van.
 const fn mappasorok_alatt(ablak_magassag: u32) -> Terulet {
-    (0, 176, 230, ablak_magassag - 105 - 176)
+    (0, 198, 230, ablak_magassag - 105 - 198)
 }
 /// Egy mappasor magassága.
 const MAPPASOR_MAG: u32 = 22;

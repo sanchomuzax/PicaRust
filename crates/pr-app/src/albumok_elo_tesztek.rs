@@ -484,7 +484,8 @@ fn sok_albumnal_a_mappalista_lathato_marad_es_az_albumok_gorgethetok() -> Result
             for _ in 0..40 {
                 gorget(&p, elso_sor + SOR_MAGASSAG, -120.0);
             }
-            p.kattint(80.0, fejlec - SOR_MAGASSAG / 2.0);
+            // az utolsó albumsor és a Mappák fejléce között a Projektek fejléce áll
+            p.kattint(80.0, fejlec - SOR_MAGASSAG * 1.5);
             assert_eq!(p.app.get_aktiv_album().as_str(), "alb-39");
             assert_eq!(p.app.get_mappafejlec_y(), fejlec, "a fejléc nem mozdul");
             Ok(())
