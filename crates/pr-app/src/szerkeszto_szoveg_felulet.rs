@@ -9,6 +9,7 @@ use crate::munkasok::SzovegBetoltes;
 use crate::szoveg_betuk::{bekot_rajzolo, betutipusok_szinkron};
 use crate::{SzovegAllapot, SzovegBlokkAdat};
 use pr_render::lanc::szoveg::SzovegBlokk;
+use pr_render::szoveg_horgony::uj_felirat_szoge;
 use slint::{Color, ComponentHandle, Model, VecModel};
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
@@ -197,7 +198,7 @@ fn forgatas_bekotese(app: &AppWindow) {
     let gyenge = app.as_weak();
     globalis.on_forgatas_huzas(move |nyers| {
         let Some(app) = gyenge.upgrade() else { return };
-        let Some((x, y, szog)) = forgatas::huzas(&app, f64::from(nyers)) else {
+        let Some((x, y, szog)) = forgatas::huzas(f64::from(nyers)) else {
             return;
         };
         SZOVEG.with(|allapot| {
@@ -566,6 +567,10 @@ pub(super) fn esemeny(
                         p.x = ertek.clamp(0.0, 1.0);
                         tartalom_valtozott = true;
                         fokusz_kell = true;
+                    }
+                    // az új felirat a kép negyedfordulataival ellentétes szöget kap (#843)
+                    "text-hely-lepes" => {
+                        a.piszkozat.forgatas = uj_felirat_szoge(ertek as u8);
                     }
                     // a hely előbb y-ként érkezik: a régi felirat itt tehető félre
                     "text-hely-y" => {

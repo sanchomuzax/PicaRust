@@ -1,10 +1,11 @@
 //! A felirat egeres forgatása és találata (#725): a PicasaPy `text_rotation.py`
-//! szögtapadása és az elforgatott doboz geometriája. A mentett `x`, `y`
-//! elforgatva a befoglaló bal felső sarka, álló feliratnál az igazítás
-//! horgonypontja; egyik sincs 0 és 1 közé vágva.
+//! szögtapadása és az elforgatott doboz geometriája. A mentett `x`, `y` mindig
+//! a doboz bal felső sarka, a doboz e körül fordul, és az igazítás a helyét nem
+//! változtatja (#843, az eredeti Picasa szerint); nincs 0 és 1 közé vágva.
 
 use crate::szoveg_betuk::felold_betu;
 use crate::{AppWindow, SzovegAllapot};
+use pr_render::szoveg_horgony::elforgatva;
 use pr_render::szoveg_rajzolo::{szoveg_meret, SzovegRajzolasParam};
 use slint::{ComponentHandle, Model};
 use std::cell::Cell;
@@ -52,38 +53,11 @@ struct Doboz {
     forgatas: f64,
 }
 
-/// Az igazítás aránya: álló feliratnál ennyivel balra indul a doboz a ponttól.
-fn arany(igazitas: i32, forgatas: f64) -> f64 {
-    match igazitas {
-        1 if forgatas == 0.0 => 0.5,
-        2 if forgatas == 0.0 => 1.0,
-        _ => 0.0,
-    }
-}
-
-/// Az elforgatott doboz tengelyirányú befoglalója.
-fn befoglalo((szel, mag): (f64, f64), forgatas: f64) -> (f64, f64) {
-    let (sin, cos) = forgatas.sin_cos();
-    (
-        szel * cos.abs() + mag * sin.abs(),
-        szel * sin.abs() + mag * cos.abs(),
-    )
-}
-
 impl Doboz {
-    fn uj(
-        hely: (f64, f64),
-        forgatas: f64,
-        igazitas: i32,
-        meret: (f64, f64),
-        kep: (f64, f64),
-    ) -> Self {
-        let (bef_szel, bef_mag) = befoglalo(meret, forgatas);
+    fn uj(hely: (f64, f64), forgatas: f64, meret: (f64, f64), kep: (f64, f64)) -> Self {
+        let kozepig = elforgatva((meret.0 / 2.0, meret.1 / 2.0), forgatas);
         Self {
-            kozep: (
-                hely.0 * kep.0 - arany(igazitas, forgatas) * meret.0 + bef_szel / 2.0,
-                hely.1 * kep.1 + bef_mag / 2.0,
-            ),
+            kozep: (hely.0 * kep.0 + kozepig.0, hely.1 * kep.1 + kozepig.1),
             szel: meret.0,
             mag: meret.1,
             forgatas,
@@ -91,11 +65,11 @@ impl Doboz {
     }
 
     /// Az új szöghöz tartozó mentett pont, amellyel a közép helyben marad.
-    fn hely(self, forgatas: f64, igazitas: i32, kep: (f64, f64)) -> (f64, f64) {
-        let (bef_szel, bef_mag) = befoglalo((self.szel, self.mag), forgatas);
+    fn hely(self, forgatas: f64, kep: (f64, f64)) -> (f64, f64) {
+        let kozepig = elforgatva((self.szel / 2.0, self.mag / 2.0), forgatas);
         (
-            (self.kozep.0 - bef_szel / 2.0 + arany(igazitas, forgatas) * self.szel) / kep.0,
-            (self.kozep.1 - bef_mag / 2.0) / kep.1,
+            (self.kozep.0 - kozepig.0) / kep.0,
+            (self.kozep.1 - kozepig.1) / kep.1,
         )
     }
 
@@ -178,7 +152,6 @@ fn sajat_doboz(globalis: &SzovegAllapot<'_>, kep: (f64, f64)) -> Option<Doboz> {
     Some(Doboz::uj(
         (f64::from(globalis.get_x()), f64::from(globalis.get_y())),
         f64::from(globalis.get_forgatas()),
-        globalis.get_igazitas(),
         meret,
         kep,
     ))
@@ -201,7 +174,6 @@ fn tobbi_doboz(globalis: &SzovegAllapot<'_>, kep: (f64, f64)) -> Vec<(i32, Doboz
             let doboz = Doboz::uj(
                 (f64::from(blokk.x), f64::from(blokk.y)),
                 f64::from(blokk.forgatas),
-                blokk.igazitas,
                 meret,
                 kep,
             );
@@ -229,11 +201,10 @@ pub(super) fn huzas_kezdet(app: &AppWindow, kep: (f64, f64)) {
 }
 
 /// A húzás nyers szögéhez tartozó `(x, y, forgatás)`.
-pub(super) fn huzas(app: &AppWindow, nyers: f64) -> Option<(f64, f64, f64)> {
+pub(super) fn huzas(nyers: f64) -> Option<(f64, f64, f64)> {
     let (doboz, kep) = HUZAS.with(Cell::get)?;
     let forgatas = huzas_szoge(nyers);
-    let igazitas = app.global::<SzovegAllapot>().get_igazitas();
-    let (x, y) = doboz.hely(forgatas, igazitas, kep);
+    let (x, y) = doboz.hely(forgatas, kep);
     Some((x, y, forgatas))
 }
 
@@ -263,31 +234,23 @@ mod tesztek {
     #[test]
     fn tdd725_forgatva_a_kozep_marad_es_a_pont_nincs_vagva() {
         let kep = (600.0, 400.0);
-        for igazitas in 0..3 {
-            let doboz = Doboz::uj((0.02, 0.01), 0.0, igazitas, (200.0, 50.0), kep);
-            let (x, y) = doboz.hely(std::f64::consts::FRAC_PI_2, igazitas, kep);
-            let forgatott = Doboz::uj(
-                (x, y),
-                std::f64::consts::FRAC_PI_2,
-                igazitas,
-                (200.0, 50.0),
-                kep,
-            );
-            assert!((forgatott.kozep.0 - doboz.kozep.0).abs() < 1e-9);
-            assert!((forgatott.kozep.1 - doboz.kozep.1).abs() < 1e-9);
-            assert!(y < 0.0, "a kép fölé lóg: {y}");
-            let vissza = forgatott.hely(0.0, igazitas, kep);
-            assert!((vissza.0 - 0.02).abs() < 1e-9 && (vissza.1 - 0.01).abs() < 1e-9);
-        }
+        let doboz = Doboz::uj((0.02, 0.01), 0.0, (200.0, 50.0), kep);
+        let (x, y) = doboz.hely(std::f64::consts::FRAC_PI_2, kep);
+        let forgatott = Doboz::uj((x, y), std::f64::consts::FRAC_PI_2, (200.0, 50.0), kep);
+        assert!((forgatott.kozep.0 - doboz.kozep.0).abs() < 1e-9);
+        assert!((forgatott.kozep.1 - doboz.kozep.1).abs() < 1e-9);
+        assert!(y < 0.0, "a kép fölé lóg: {y}");
+        let vissza = forgatott.hely(0.0, kep);
+        assert!((vissza.0 - 0.02).abs() < 1e-9 && (vissza.1 - 0.01).abs() < 1e-9);
     }
 
     #[test]
     fn tdd725_a_talalat_az_elforgatott_doboz_es_a_sorrend() {
         let kep = (600.0, 400.0);
         let negyed = std::f64::consts::FRAC_PI_4;
-        let sajat = Doboz::uj((0.1, 0.1), negyed, 0, (200.0, 40.0), kep);
+        let sajat = Doboz::uj((0.1, 0.1), negyed, (200.0, 40.0), kep);
         let (kx, ky) = sajat.kozep;
-        let szomszed = Doboz::uj((0.6, 0.6), 0.0, 0, (100.0, 40.0), kep);
+        let szomszed = Doboz::uj((0.6, 0.6), 0.0, (100.0, 40.0), kep);
         let tobbi = [(3, szomszed)];
         let keres = |pont| talalat_keres(pont, Some((sajat, true)), &tobbi);
         assert_eq!(keres((kx + 60.0, ky + 60.0)), SAJAT);

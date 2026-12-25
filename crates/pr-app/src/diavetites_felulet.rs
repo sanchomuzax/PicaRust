@@ -136,7 +136,7 @@ impl DiavetitesKezelo {
             (0..allapot.fotok.len()).collect()
         };
         let kivalasztott_id = if app.get_nezo_nyitva() {
-            allapot.nezett
+            allapot.nezo_horgony()
         } else {
             allapot.kijelolt_elso()
         };
@@ -275,10 +275,9 @@ impl DiavetitesKezelo {
         if !idorendbol {
             if let Some(id) = grid_id {
                 if app.get_nezo_nyitva() {
-                    let mar_kiadott = self
-                        .allapot
-                        .try_borrow()
-                        .is_ok_and(|allapot| allapot.nezett == Some(id));
+                    let mar_kiadott = self.allapot.try_borrow().is_ok_and(|allapot| {
+                        allapot.nezett == Some(id) || allapot.nezo_horgony() == Some(id)
+                    });
                     if !mar_kiadott {
                         crate::nezo_eszkuz::diavetitesbol_kep_megnyitva(&app, id);
                     }
@@ -289,42 +288,22 @@ impl DiavetitesKezelo {
         }
     }
 
+    /// A dia saját képe; amíg nincs meg, a dia üres. A PicasaPy diavetítése sem mutat helyette
+    /// semmit, a rács bélyegképe pedig még a szerkesztés előtti állapotot mutathatná (#724).
     fn dia_kep(&mut self, dia: &DiaElem) -> Option<Image> {
         if let Some(pix) = self.kepek.get(&dia.ut) {
             let keszit = || kep_slintbe(&forgatott_pixelek(pix, dia.forgatas));
             return Some(self.kiadott.kep(&dia.ut, dia.forgatas, keszit));
         }
         self.kepet_ker(&dia.ut);
-        // A PicasaPy-ban a sérült dia fekete: a rács bélyegképe és helyőrzője sem látszik.
-        if self.hibas.contains(&dia.ut) {
-            return None;
-        }
-        let Ok(mut allapot) = self.allapot.try_borrow_mut() else {
-            return None;
-        };
-        if allapot.belyegkep_hibas(&dia.ut) {
-            return None;
-        }
-        let id = dia
-            .grid_id
-            .filter(|&id| allapot.fotok.get(id).is_some_and(|f| f.ut == dia.ut))
-            .or_else(|| allapot.fotok.iter().position(|f| f.ut == dia.ut))?;
-        let cella = allapot.cella(id);
-        if !cella.van {
-            return None;
-        }
-        if dia.forgatas == 0 {
-            return Some(cella.kep);
-        }
-        let Some(rgb) = cella.kep.to_rgb8() else {
-            return Some(cella.kep);
-        };
-        let pix = Pixelek {
-            szel: rgb.width(),
-            mag: rgb.height(),
-            rgb: rgb.as_bytes().to_vec(),
-        };
-        Some(kep_slintbe(&forgatott_pixelek(&pix, dia.forgatas)))
+        None
+    }
+
+    /// Megvan-e már a vetített dia képe, vagy kiderült, hogy nem nyitható meg.
+    pub(crate) fn aktualis_dia_keszen(&self) -> bool {
+        self.modell
+            .aktualis_dia()
+            .is_none_or(|d| self.kepek.contains_key(&d.ut) || self.hibas.contains(&d.ut))
     }
 
     fn aktualis_kep_frissit(&mut self, app: &AppWindow) {

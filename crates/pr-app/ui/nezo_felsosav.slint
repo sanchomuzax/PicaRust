@@ -1,4 +1,6 @@
 import { NezoFilmszalagCella } from "szerkeszto.slint";
+import { DiavetitesAllapot } from "diavetites.slint";
+import { NezoSugoAllapot } from "eszkoztipp.slint";
 
 // A képnéző felső navigációs sávja.
 component PhotoViewerTopBarTool inherits Rectangle {
@@ -16,9 +18,12 @@ component PhotoViewerTopBarTool inherits Rectangle {
     out property <length> sugo-kozep: root.x + root.width / 2 + root.sugo-eltolas;
     out property <length> sugo-tete: root.y + root.sugo-y-eltolas;
     callback muvelet();
+    // a nyomva tartott nyíl egy ismétlő üteme
     callback tartott-irany(int);
 
     private property <bool> sugo-kesz: false;
+    private property <bool> ismetles-fut: false;
+    private property <int> utemek: 0;
 
     background: #00000000;
 
@@ -27,18 +32,17 @@ component PhotoViewerTopBarTool inherits Rectangle {
             if esemeny.button == PointerEventButton.left
                 && esemeny.kind == PointerEventKind.down {
                 if root.autorepeat && root.engedelyezett {
-                    root.tartott-irany(root.ismetles-irany);
+                    root.utemek = 0;
+                    root.ismetles-fut = true;
                 }
                 if root.engedelyezett && root.lenyomasra {
                     root.muvelet();
                 }
             } else if esemeny.button == PointerEventButton.left
                 && esemeny.kind == PointerEventKind.up {
-                if root.autorepeat {
-                    root.tartott-irany(0);
-                }
-            } else if esemeny.kind == PointerEventKind.cancel && root.autorepeat {
-                root.tartott-irany(0);
+                root.ismetles-fut = false;
+            } else if esemeny.kind == PointerEventKind.cancel {
+                root.ismetles-fut = false;
             }
         }
         clicked => {
@@ -59,6 +63,23 @@ component PhotoViewerTopBarTool inherits Rectangle {
         triggered => { root.sugo-kesz = true; }
     }
 
+    // A `PicasaButton.qml` ismétlője: minden ütemben nézi, hogy a gomb le van-e még nyomva,
+    // mert a felengedés elveszhet (például a jobb gomb közbejötte vagy diavetítés).
+    Timer {
+        interval: 100ms;
+        running: root.ismetles-fut;
+        triggered => {
+            if (!terulet.pressed || !root.engedelyezett || DiavetitesAllapot.nyitva) {
+                root.ismetles-fut = false;
+            } else {
+                root.utemek += 1;
+                // az első ismétlés 300 ms után jön
+                if (root.utemek >= 3) {
+                    root.tartott-irany(root.ismetles-irany);
+                }
+            }
+        }
+    }
 }
 
 export component PhotoViewerTopBar inherits Rectangle {
@@ -72,6 +93,8 @@ export component PhotoViewerTopBar inherits Rectangle {
         kovetkezo.aktiv-sugo != "" ? kovetkezo.aktiv-sugo :
         egykep.aktiv-sugo != "" ? egykep.aktiv-sugo :
         ketkulonbozo.aktiv-sugo != "" ? ketkulonbozo.aktiv-sugo : ketazonos.aktiv-sugo;
+    init => { NezoSugoAllapot.szoveg = ""; }
+    changed eszkoz-sugo-szoveg => { NezoSugoAllapot.szoveg = self.eszkoz-sugo-szoveg; }
     out property <length> eszkoz-sugo-kozep:
         lejatszas.aktiv-sugo != "" ? lejatszas.sugo-kozep :
         elozo.aktiv-sugo != "" ? elozo.sugo-kozep :
@@ -183,13 +206,14 @@ export component PhotoViewerTopBar inherits Rectangle {
             x: 1px; y: 1px; width: 2px; height: parent.height - 2px;
             background: #d6d6d6;
         }
+        // lenyomva a tartalom 1 px-lel lejjebb ül (`PicasaButton.qml:69`)
         Text {
-            x: 23px; y: 1px; width: 50px; height: parent.height;
+            x: 23px; y: lejatszas.eger-lenyomva ? 2px : 1px; width: 50px; height: parent.height;
             text: "Lejátszás"; color: #1c1b19cc; font-size: 12px;
             horizontal-alignment: center; vertical-alignment: center;
         }
         Image {
-            x: 10px; y: 11px; width: 10px; height: 10px;
+            x: 10px; y: lejatszas.eger-lenyomva ? 12px : 11px; width: 10px; height: 10px;
             source: @image-url("icons/nezo-lejatszas.svg");
         }
         lejatszas := PhotoViewerTopBarTool {
@@ -243,17 +267,19 @@ export component PhotoViewerTopBar inherits Rectangle {
                     background: #00000000;
                 }
             }
-            if filmszalag-eger.pressed && filmszalag-eger.fogott-index == idx && cell.id >= 0
-                && filmszalag-eger.fogott-id == cell.id: Rectangle {
+            if filmszalag-eger.pressed && filmszalag-eger.fogott-index == idx && cell.ut != ""
+                && filmszalag-eger.fogott-ut == cell.ut: Rectangle {
                 x: 0px; y: 0px; width: 28px; height: 28px;
                 background: #00000026;
             }
         }
-        // Egy egérterület az egész sorra. Ha a sor lenyomás közben elcsúszik, a koppintás elvész,
-        // ahogy a futó PicasaPy-ban mérve; a közben megérkező bélyegkép viszont nem zavarja (#715).
+        // Egy egérterület az egész sorra. A koppintás a kép útvonalát hasonlítja, mert törlés után a
+        // sorszám másik képet jelölhet: a lenyomott kép nyílik meg, vagy semmi. Ha a sor lenyomás
+        // közben elcsúszik, a koppintás elvész, ahogy a futó PicasaPy-ban mérve; a közben megérkező
+        // bélyegkép viszont nem zavarja (#715).
         filmszalag-eger := TouchArea {
             x: 0px; y: 0px; width: parent.width; height: parent.height;
-            property <int> fogott-id: -1;
+            property <string> fogott-ut: "";
             property <int> fogott-index: -1;
 
             function cella-a-pontban() -> int {
@@ -265,18 +291,18 @@ export component PhotoViewerTopBar inherits Rectangle {
             pointer-event(event) => {
                 if (event.button == PointerEventButton.left && event.kind == PointerEventKind.down) {
                     self.fogott-index = self.cella-a-pontban();
-                    self.fogott-id = self.fogott-index >= 0
-                        ? root.filmszalag[self.fogott-index].id : -1;
+                    self.fogott-ut = self.fogott-index >= 0
+                        ? root.filmszalag[self.fogott-index].ut : "";
                 } else if (event.button == PointerEventButton.left && event.kind == PointerEventKind.up) {
-                    let id = self.fogott-id;
+                    let ut = self.fogott-ut;
                     let idx = self.cella-a-pontban();
-                    if (id >= 0 && idx >= 0 && idx == self.fogott-index && root.filmszalag[idx].id == id) {
-                        root.filmszalag-kep-megnyitva(id);
+                    if (ut != "" && idx >= 0 && idx == self.fogott-index && root.filmszalag[idx].ut == ut) {
+                        root.filmszalag-kep-megnyitva(root.filmszalag[idx].id);
                     }
-                    self.fogott-id = -1;
+                    self.fogott-ut = "";
                     self.fogott-index = -1;
                 } else if (event.kind == PointerEventKind.cancel) {
-                    self.fogott-id = -1;
+                    self.fogott-ut = "";
                     self.fogott-index = -1;
                 }
             }

@@ -26,6 +26,7 @@ mod szin_besorolas;
 mod szoveg_betu_ttf;
 pub mod szoveg_egy_reteg;
 pub mod szoveg_forgato;
+pub mod szoveg_horgony;
 pub mod szoveg_keret;
 pub mod szoveg_rajz;
 pub mod szoveg_rajzolo;
