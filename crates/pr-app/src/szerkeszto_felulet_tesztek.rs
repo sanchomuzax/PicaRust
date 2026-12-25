@@ -59,8 +59,12 @@ mod szoveg;
 mod szoveg_725;
 #[path = "szerkeszto_szoveg_751_tesztek.rs"]
 mod szoveg_751;
+#[path = "szerkeszto_szoveg_751_eger_tesztek.rs"]
+mod szoveg_751_eger;
 #[path = "szerkeszto_szoveg_751_javitas_tesztek.rs"]
 mod szoveg_751_javitas;
+#[path = "szerkeszto_szoveg_751_reszlet_tesztek.rs"]
+mod szoveg_751_reszlet;
 #[path = "szerkeszto_vorosszem_felulet_tesztek.rs"]
 mod vorosszem;
 
@@ -86,6 +90,15 @@ fn kovetkezo(p: &Proba, nev: &str, jo: impl Fn(&Eredmeny) -> bool) -> Result<Ere
 
 impl Proba {
     fn uj(mappa_ut: &Path, kepek: &[Foto]) -> Result<Self, String> {
+        Self::uj_iroval(mappa_ut, kepek, None)
+    }
+
+    /// Ugyanaz, beállításíróval: a tartós jelölőket próbáló tesztekhez.
+    fn uj_iroval(
+        mappa_ut: &Path,
+        kepek: &[Foto],
+        iro: Option<crate::beallitas_tar::BeallitasIro>,
+    ) -> Result<Self, String> {
         let (ablak, app) = probaablak()?;
         ablak.set_size(PhysicalSize::new(1000, 680));
 
@@ -108,7 +121,7 @@ impl Proba {
             mappalista,
             RendszerMappak::default(),
             Vec::new(),
-            None,
+            iro,
         );
         oldalsav_kezelo.alkalmaz_mappak(&app, &[mappa]);
         let oldalsav_kezelo = Rc::new(RefCell::new(oldalsav_kezelo));

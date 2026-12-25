@@ -11,6 +11,8 @@ use image::codecs::jpeg::JpegEncoder;
 use image::metadata::Orientation;
 use image::{DynamicImage, ImageDecoder, ImageReader, ImageResult, Limits, RgbImage};
 
+static IDEIGLENES_SORSZAM: AtomicUsize = AtomicUsize::new(0);
+
 pub const MERET: u32 = 144;
 const MINOSEG: u8 = 85;
 /// A bélyegkép tartalmának változata a gyorstár kulcsában: ha ugyanabból a fájlból más kép
@@ -101,7 +103,7 @@ fn dekodol_tajolassal(ut: &Path, legalabb: u16) -> Result<(RgbImage, Orientation
         }
     }
     if video_fajl(ut) {
-        return video_kocka(ut);
+        return video_kocka(ut, legalabb);
     }
     teljes_meretben(ut).map_err(|e| format!("{}: {e}", ut.display()))
 }
@@ -116,8 +118,45 @@ fn video_fajl(ut: &Path) -> bool {
         .is_some_and(|k| VIDEOK.iter().any(|v| k.eq_ignore_ascii_case(v)))
 }
 
+/// Az első videókocka kinyerése: előbb `ffmpeg`, Windowson annak hiányában vagy hibájánál
+/// a rendszer saját Shell-bélyegkép-dekódolója (`IShellItemImageFactory`, #777).
+fn video_kocka(ut: &Path, legalabb: u16) -> Result<(RgbImage, Orientation), String> {
+    match ffmpeg_video_kocka(ut) {
+        Ok(eredmeny) => Ok(eredmeny),
+        #[cfg(windows)]
+        Err(_) => windows_video_kocka(ut, legalabb),
+        #[cfg(not(windows))]
+        Err(hiba) => {
+            let _ = legalabb;
+            Err(hiba)
+        }
+    }
+}
+
+fn varj_folyamat(
+    gyerek: &mut std::process::Child,
+    hatarido: std::time::Duration,
+    ut: &Path,
+    eszkoz: &str,
+) -> Result<std::process::ExitStatus, String> {
+    let hatar = std::time::Instant::now() + hatarido;
+    loop {
+        match gyerek.try_wait() {
+            Ok(Some(s)) => return Ok(s),
+            Ok(None) if std::time::Instant::now() < hatar => {
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            Ok(None) | Err(_) => {
+                let _ = gyerek.kill();
+                let _ = gyerek.wait();
+                return Err(format!("{}: {eszkoz} időtúllépés", ut.display()));
+            }
+        }
+    }
+}
+
 /// Az első videókocka kinyerése az `ffmpeg` paranccsal (ahogy a PicasaPy-ban).
-fn video_kocka(ut: &Path) -> Result<(RgbImage, Orientation), String> {
+fn ffmpeg_video_kocka(ut: &Path) -> Result<(RgbImage, Orientation), String> {
     let mut parancs = std::process::Command::new("ffmpeg");
     parancs
         .args(["-v", "error", "-nostdin", "-i"])
@@ -145,25 +184,121 @@ fn video_kocka(ut: &Path) -> Result<(RgbImage, Orientation), String> {
         let _ = csatorna.read_to_end(&mut buf);
         buf
     });
-    let hatar = std::time::Instant::now() + std::time::Duration::from_secs(5);
-    let statusz = loop {
-        match gyerek.try_wait() {
-            Ok(Some(s)) => break s,
-            Ok(None) if std::time::Instant::now() < hatar => {
-                std::thread::sleep(std::time::Duration::from_millis(20));
-            }
-            Ok(None) | Err(_) => {
-                let _ = gyerek.kill();
-                let _ = gyerek.wait();
-                let _ = olvaso.join();
-                return Err(format!("{}: ffmpeg időtúllépés", ut.display()));
-            }
+    let statusz = match varj_folyamat(&mut gyerek, std::time::Duration::from_secs(5), ut, "ffmpeg")
+    {
+        Ok(s) => s,
+        Err(hiba) => {
+            let _ = olvaso.join();
+            return Err(hiba);
         }
     };
     let bajtok = olvaso.join().unwrap_or_default();
     if !statusz.success() || bajtok.is_empty() {
         return Err(format!("{}: nem dekódolható videó", ut.display()));
     }
+    let kep = image::load_from_memory_with_format(&bajtok, image::ImageFormat::Png)
+        .map_err(|e| format!("{}: {e}", ut.display()))?
+        .to_rgb8();
+    Ok((kep, Orientation::NoTransforms))
+}
+
+#[cfg(any(windows, test))]
+fn windows_video_parancs(oldal: u32) -> String {
+    format!(
+        "$ErrorActionPreference='Stop'; try {{ \
+         Add-Type -AssemblyName System.Drawing; \
+         Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition '\
+         using System; using System.Drawing; using System.Drawing.Imaging; \
+         using System.Runtime.InteropServices; \
+         [StructLayout(LayoutKind.Sequential)] public struct PicaVideoSize {{ public int cx; public int cy; }} \
+         [ComImport] [Guid(\"bcc18b79-ba16-442f-80c4-8a59c30c463b\")] \
+         [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] \
+         public interface IPicaShellItemImageFactory {{ \
+         [PreserveSig] int GetImage(PicaVideoSize size, int flags, out IntPtr phbm); }} \
+         public static class PicaVideoKocka {{ \
+         [DllImport(\"shell32.dll\", CharSet = CharSet.Unicode)] \
+         public static extern int SHCreateItemFromParsingName(string pszPath, IntPtr pbc, ref Guid riid, out IPicaShellItemImageFactory ppv); \
+         [DllImport(\"gdi32.dll\")] public static extern bool DeleteObject(IntPtr hObject); \
+         public static int Ment(string forras, string cel, int oldal) {{ \
+         Guid iid = new Guid(\"bcc18b79-ba16-442f-80c4-8a59c30c463b\"); \
+         IPicaShellItemImageFactory gyar = null; \
+         int hr = SHCreateItemFromParsingName(forras, IntPtr.Zero, ref iid, out gyar); \
+         if (hr != 0 || gyar == null) {{ return hr != 0 ? hr : 1; }} \
+         IntPtr hbm = IntPtr.Zero; \
+         try {{ \
+         PicaVideoSize meret = new PicaVideoSize(); meret.cx = oldal; meret.cy = oldal; \
+         hr = gyar.GetImage(meret, 0x08, out hbm); \
+         if (hr != 0 || hbm == IntPtr.Zero) {{ return hr != 0 ? hr : 2; }} \
+         using (Bitmap kep = Image.FromHbitmap(hbm)) {{ kep.Save(cel, ImageFormat.Png); }} \
+         return 0; \
+         }} finally {{ if (hbm != IntPtr.Zero) {{ DeleteObject(hbm); }} Marshal.ReleaseComObject(gyar); }} }} }}'; \
+         $kod = [PicaVideoKocka]::Ment($env:PICARUST_VIDEO_FORRAS, $env:PICARUST_VIDEO_CEL, {oldal}); \
+         if ($kod -ne 0) {{ exit 1 }} \
+         }} catch {{ [Console]::Error.WriteLine($_); exit 2 }}"
+    )
+}
+
+#[cfg(windows)]
+fn powershell_ut() -> PathBuf {
+    std::env::var_os("SystemRoot")
+        .map_or_else(|| PathBuf::from(r"C:\Windows"), PathBuf::from)
+        .join("System32")
+        .join("WindowsPowerShell")
+        .join("v1.0")
+        .join("powershell.exe")
+}
+
+#[cfg(windows)]
+struct IdeiglenesKep(PathBuf);
+
+#[cfg(windows)]
+impl Drop for IdeiglenesKep {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+/// Windowson `ffmpeg` nélkül a Shell `IShellItemImageFactory::GetImage` (`SIIGBF_THUMBNAILONLY`)
+/// adja a videó képkockáját a telepített Windows-dekódolókkal (#777).
+#[cfg(windows)]
+fn windows_video_kocka(ut: &Path, legalabb: u16) -> Result<(RgbImage, Orientation), String> {
+    use std::os::windows::process::CommandExt;
+
+    let abszolut = std::path::absolute(ut).unwrap_or_else(|_| ut.to_path_buf());
+    let cel = IdeiglenesKep(std::env::temp_dir().join(format!(
+        "picarust-vk-{}-{}.png",
+        std::process::id(),
+        IDEIGLENES_SORSZAM.fetch_add(1, Ordering::Relaxed)
+    )));
+    let oldal = u32::from(legalabb).clamp(256, 800);
+    let mut parancs = std::process::Command::new(powershell_ut());
+    parancs
+        .args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-STA",
+            "-Command",
+            &windows_video_parancs(oldal),
+        ])
+        .env("PICARUST_VIDEO_FORRAS", &abszolut)
+        .env("PICARUST_VIDEO_CEL", &cel.0)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .creation_flags(0x0800_0000);
+    let mut gyerek = parancs
+        .spawn()
+        .map_err(|e| format!("{}: {e}", ut.display()))?;
+    let statusz = varj_folyamat(
+        &mut gyerek,
+        std::time::Duration::from_secs(15),
+        ut,
+        "powershell",
+    )?;
+    if !statusz.success() {
+        return Err(format!("{}: nem dekódolható videó", ut.display()));
+    }
+    let bajtok = std::fs::read(&cel.0).map_err(|e| format!("{}: {e}", ut.display()))?;
     let kep = image::load_from_memory_with_format(&bajtok, image::ImageFormat::Png)
         .map_err(|e| format!("{}: {e}", ut.display()))?
         .to_rgb8();
@@ -315,14 +450,16 @@ fn bazis_arany(ut: &Path, bazis: &RgbImage) -> f64 {
 
 /// Ideiglenes fájlba ír, majd átnevez, hogy más szál ne lásson félkész képet.
 fn ment(cel: &Path, kep: &RgbImage) -> Result<(), String> {
-    static SORSZAM: AtomicUsize = AtomicUsize::new(0);
     let mappa = cel.parent().ok_or("nincs szulomappa")?;
     std::fs::create_dir_all(mappa).map_err(|e| e.to_string())?;
     let mut puffer = Vec::new();
     JpegEncoder::new_with_quality(&mut puffer, MINOSEG)
         .encode_image(kep)
         .map_err(|e| e.to_string())?;
-    let ideiglenes = cel.with_extension(format!("{}.tmp", SORSZAM.fetch_add(1, Ordering::Relaxed)));
+    let ideiglenes = cel.with_extension(format!(
+        "{}.tmp",
+        IDEIGLENES_SORSZAM.fetch_add(1, Ordering::Relaxed)
+    ));
     std::fs::write(&ideiglenes, puffer).map_err(|e| e.to_string())?;
     std::fs::rename(&ideiglenes, cel).map_err(|e| e.to_string())
 }
@@ -556,6 +693,43 @@ mod tesztek {
         let hibas = gy.join("hibas.mp4");
         std::fs::write(&hibas, b"nem video").map_err(|e| e.to_string())?;
         assert!(dekodol_tajolva(&hibas, 144).is_err());
+
+        let _ = std::fs::remove_dir_all(&gy);
+        Ok(())
+    }
+
+    #[test]
+    fn a_windows_video_parancs_helykitolto_nelkuli_shell_belyeget_ker_777() {
+        let parancs = windows_video_parancs(256);
+        assert!(parancs.contains("Add-Type -AssemblyName System.Drawing"));
+        assert!(parancs.contains("SHCreateItemFromParsingName"));
+        assert!(parancs.contains("0x08"));
+        assert!(parancs.contains("$env:PICARUST_VIDEO_FORRAS"));
+        assert!(parancs.contains("$env:PICARUST_VIDEO_CEL"));
+        assert!(parancs.contains("DeleteObject"));
+        assert!(parancs.contains("Marshal.ReleaseComObject"));
+        assert!(parancs.contains(", 256)"));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windowson_a_shell_dekoder_lefut_es_a_hibas_videot_elutasitja_777() -> Result<(), String> {
+        let gy = std::env::temp_dir().join(format!("pr-thumbs-win-shell-{}", std::process::id()));
+        if gy.exists() {
+            std::fs::remove_dir_all(&gy).map_err(|e| e.to_string())?;
+        }
+        std::fs::create_dir_all(&gy).map_err(|e| e.to_string())?;
+        let kep = gy.join("minta.png");
+        RgbImage::from_pixel(240, 180, image::Rgb([220, 40, 35]))
+            .save(&kep)
+            .map_err(|e| e.to_string())?;
+        let (kapott, _) = windows_video_kocka(&kep, 144)?;
+        let p = kapott.get_pixel(kapott.width() / 2, kapott.height() / 2).0;
+        assert!(p[0] > 180 && p[2] < 70, "váratlan szín: {p:?}");
+
+        let hibas = gy.join("hibas.mp4");
+        std::fs::write(&hibas, b"nem video").map_err(|e| e.to_string())?;
+        assert!(windows_video_kocka(&hibas, 144).is_err());
 
         let _ = std::fs::remove_dir_all(&gy);
         Ok(())

@@ -121,10 +121,10 @@ fn szoveg_eszkoz_panel_gepeles_stilus_alkalmaz_es_ujranyitas() -> Result<(), Str
             p.app.window().dispatch_event(WindowEvent::PointerScrolled {
                 position: slint::LogicalPosition::new(175.0, 250.0),
                 delta_x: 0.0,
-                delta_y: -(gorgetett as f32) * 21.0,
+                delta_y: -(gorgetett as f32) * 20.0,
             });
         }
-        p.kattint(175.0, 221.0 + (open_sans_idx - gorgetett) as f32 * 21.0);
+        p.kattint(175.0, 223.0 + (open_sans_idx - gorgetett) as f32 * 20.0);
         assert_eq!(
             p.app
                 .global::<crate::SzovegAllapot>()
@@ -140,7 +140,7 @@ fn szoveg_eszkoz_panel_gepeles_stilus_alkalmaz_es_ujranyitas() -> Result<(), Str
         assert!(eltero > 10, "betűtípus képhatása: {eltero}");
         // Méret-legördülő: a 36-os sor választása.
         p.kattint(104.0, 231.0);
-        p.kattint(104.0, 462.0);
+        p.kattint(104.0, 454.0);
         assert_eq!(p.app.global::<crate::SzovegAllapot>().get_meret(), 36);
         p.kattint(88.0, 486.0);
         p.varj("ini mentés", |_p| {
@@ -321,6 +321,16 @@ fn szoveg_tobb_blokk_megmarad_es_a_megse_mindent_elvet() -> Result<(), String> {
         // feliratra kattintva a kijelölése jönne, nem új felirat.
         panelt_nyit(&mut p)?;
         p.kattint(700.0, 420.0);
+        // az üres képrész a beírt szöveget viszi magával, ezt előbb törölni kell
+        for _ in 0..p
+            .app
+            .global::<crate::SzovegAllapot>()
+            .get_tartalom()
+            .chars()
+            .count()
+        {
+            billentyu(&mut p, Key::Backspace);
+        }
         gepel(&mut p, "   ");
         assert!(!p.app.global::<crate::SzovegAllapot>().get_alkalmazhato());
         p.kattint(88.0, 486.0);
@@ -336,7 +346,7 @@ fn szoveg_tobb_blokk_megmarad_es_a_megse_mindent_elvet() -> Result<(), String> {
                 .get_felirat_kerdes_nyitva(),
             "nem üres piszkozatnál feliratátvételi kérdés nyíljon"
         );
-        p.kattint(557.0, 373.0);
+        p.kattint(518.0, 383.0);
         assert_eq!(
             p.app
                 .global::<crate::SzovegAllapot>()
