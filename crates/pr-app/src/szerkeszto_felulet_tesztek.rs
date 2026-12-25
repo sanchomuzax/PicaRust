@@ -31,6 +31,8 @@ use crate::{AppWindow, HibasavAllapot, MappaElem, VagasAllapot};
 mod csempe_814;
 #[path = "effektfulek_felulet_tesztek.rs"]
 mod effektfulek;
+#[path = "felirat_betu_815_tesztek.rs"]
+mod felirat_betu_815;
 #[path = "finomhangolas_felulet_tesztek.rs"]
 mod finomhangolas;
 #[path = "szerkeszto_hatter_tesztek.rs"]
@@ -67,6 +69,10 @@ mod szoveg_751_javitas;
 mod szoveg_751_reszlet;
 #[path = "szerkeszto_szoveg_751_zaro_tesztek.rs"]
 mod szoveg_751_zaro;
+#[path = "szerkeszto_szoveg_815_tesztek.rs"]
+mod szoveg_815;
+#[path = "szerkeszto_szoveg_815_eger_tesztek.rs"]
+mod szoveg_815_eger;
 #[path = "szerkeszto_vorosszem_felulet_tesztek.rs"]
 mod vorosszem;
 

@@ -264,6 +264,7 @@ fn atvesz(
     let Some(verzio) = szerkeszto.nagyobb_felbontas_erkezett(id, foto, eredeti.clone()) else {
         return;
     };
+    crate::nezo_felirat::forras_beallit(app, eredeti.kep.dimensions(), eredeti.forras_meret);
     let (lanc, crop, kepernyomeretu) = kert.map_or_else(
         || {
             let crop = szerkeszto.crop().map(str::to_owned);

@@ -239,34 +239,40 @@ fn szinkron(app: &AppWindow, panel_nyitva: bool) {
             .filter(|(ut, _, _)| Some(ut.as_path()) == a.foto.as_deref())
             .map(|(_, _, blokkok)| blokkok);
         let aktiv = a.aktiv || fuggo.is_some();
-        let lathato: Vec<SzovegBlokkAdat> =
+        let latszo: Vec<(usize, SzovegBlokk)> =
             if ((p.torolve || p.regiek_torolve) && panel_nyitva) || !aktiv {
                 Vec::new()
             } else {
                 modositasokkal(fuggo.unwrap_or(&a.blokkok), &a.modositott)
-                    .iter()
+                    .into_iter()
                     .enumerate()
                     .filter(|(index, _)| !(panel_nyitva && p.kijelolt == Some(*index)))
-                    .map(|(index, blokk)| SzovegBlokkAdat {
-                        index: index as i32,
-                        tartalom: blokk.tartalom.clone().into(),
-                        betutipus: blokk.betutipus.clone().into(),
-                        x: blokk.x as f32,
-                        y: blokk.y as f32,
-                        meret: (blokk.meret * 360.0) as f32,
-                        forgatas: blokk.forgatas as f32,
-                        felkover: blokk.felkover(),
-                        dolt: blokk.dolt(),
-                        alahuzott: blokk.alahuzott(),
-                        igazitas: blokk.igazitas() as i32,
-                        kitolto: szin(blokk.kitolto_argb & 0xff_ffff),
-                        korvonal: szin(blokk.korvonal_argb & 0xff_ffff),
-                        korvonal_vastagsag: blokk.korvonal_vastagsag as f32,
-                        csak_korvonal: blokk.elrendezes & 0xff == 1,
-                        atlatszosag: blokk.atlatszosag as f32,
-                    })
                     .collect()
             };
+        // a néző képébe a közös rajzoló ezeket rajzolja (#815)
+        let beegetendo = latszo.iter().map(|(_, blokk)| blokk.clone()).collect();
+        crate::nezo_felirat::blokkok_beallit(app, beegetendo);
+        let lathato: Vec<SzovegBlokkAdat> = latszo
+            .iter()
+            .map(|(index, blokk)| SzovegBlokkAdat {
+                index: *index as i32,
+                tartalom: blokk.tartalom.clone().into(),
+                betutipus: blokk.betutipus.clone().into(),
+                x: blokk.x as f32,
+                y: blokk.y as f32,
+                meret: (blokk.meret * 360.0) as f32,
+                forgatas: blokk.forgatas as f32,
+                felkover: blokk.felkover(),
+                dolt: blokk.dolt(),
+                alahuzott: blokk.alahuzott(),
+                igazitas: blokk.igazitas() as i32,
+                kitolto: szin(blokk.kitolto_argb & 0xff_ffff),
+                korvonal: szin(blokk.korvonal_argb & 0xff_ffff),
+                korvonal_vastagsag: blokk.korvonal_vastagsag as f32,
+                csak_korvonal: blokk.elrendezes & 0xff == 1,
+                atlatszosag: blokk.atlatszosag as f32,
+            })
+            .collect();
         globalis.set_blokkok(Rc::new(VecModel::from(lathato)).into());
     });
 }
