@@ -217,10 +217,11 @@ fn rejtett_nezett_kepbol_kilepve_a_helyere_lepo_kep_lesz_kijelolve() -> Result<(
         pad.kovetkezo(1)?;
         varj_szerkesztot(&mut pad)?;
         menu.rejtett_kepek(&mut pad)?;
-        pad.proba.varj("a 2-es kép a rejtett helyére lép", |proba| {
-            let cella = proba.app.get_nezo_filmszalag().row_data(3);
-            cella.is_some_and(|c| c.id == 2)
-        })?;
+        pad.proba
+            .varj("a 2-es kép a rejtett helyére lép", |proba| {
+                let cella = proba.app.get_nezo_filmszalag().row_data(3);
+                cella.is_some_and(|c| c.id == 2)
+            })?;
         pad.proba.app.invoke_vissza();
         pad.proba.kezelo.utem(&pad.proba.app);
         assert!(!pad.proba.app.get_nezo_nyitva());
