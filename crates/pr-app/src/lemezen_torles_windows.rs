@@ -340,9 +340,13 @@ mod tesztek {
     /// próba saját beállítása a felhasználó Lomtár-bejegyzésében, a végén visszaáll. A
     /// tiltó házirend és a minden fájlra vonatkozó kapcsoló itt nem állítható be, mert a
     /// párhuzamosan futó többi próba törlését is módosítaná, azok kézi mérésre valók.
+    /// Csak a CI eldobható gépén fut: a szűkebb korlát egy valódi felhasználó Lomtárát ürítené.
     #[cfg(windows)]
     #[test]
     fn a_lomtar_meretkorlatjanal_nagyobb_fajl_kerdest_ker() -> Result<(), String> {
+        if std::env::var_os("GITHUB_ACTIONS").is_none() {
+            return Ok(());
+        }
         let mappa =
             std::env::temp_dir().join(format!("picarust-lomtar-korlat-{}", std::process::id()));
         std::fs::create_dir_all(&mappa).map_err(|hiba| hiba.to_string())?;
@@ -384,9 +388,10 @@ mod tesztek {
             }
         };
         let regi = futtat("olvas", "")?;
-        futtat("ir", "1")?;
+        let beallitva = futtat("ir", "1");
         let eredmeny = super::rendszer_lomtarba(&fajl);
         let vissza = futtat("ir", &regi);
+        beallitva?;
         assert!(
             matches!(eredmeny, Err(super::TorlesHiba::Azonnali)),
             "{eredmeny:?}"
@@ -453,6 +458,7 @@ pub(crate) fn azonnali_kerdes_mutat(f: &super::AthelyezesAllapot<'_>) {
     f.set_gomb("Törlés".into());
     f.set_torles_ne_kerdezzen(false);
     // saját ablaka van (torles_kulon_kerdes.slint), a közös lapot nem foglalja
+    f.set_torles_torol_fokusz(false);
     f.set_torles_azonnali(true);
 }
 
@@ -500,6 +506,11 @@ pub(super) fn azonnali_torlest_indit(
     ki: std::sync::mpsc::Sender<super::TorlesJel>,
 ) {
     std::thread::spawn(move || {
+        // próbában a kép melletti `.varj` fájl tartja nyitva a törlést, amíg a próba el nem veszi
+        #[cfg(test)]
+        while ut.with_extension("varj").exists() {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
         let (toroltek, hibak, _) =
             torles_vegrehajt_azonnalival(vec![ut], false, None, &super::lomtarba);
         let uzenet = (!hibak.is_empty()).then(|| hibak.join("\n"));

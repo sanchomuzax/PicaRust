@@ -277,7 +277,6 @@ pub fn bekot_lomtarral(
                     felulet.set_lap(AthelyezesLap::Nincs);
                     folyamatban_valasz.set(futo_valasz.get() > 0);
                 } else {
-                    felulet.set_torles_azonnali(false);
                     torles_windows::azonnali_kerdes_mutat(&felulet);
                     allapot.1 = Some(Instant::now());
                     allapot.2 = (kod == 0).then(Instant::now);

@@ -490,21 +490,13 @@ fn a_gyors_tab_es_enter_utan_a_fokusz_a_torlesen_marad() -> Result<(), String> {
 }
 
 /// Két gyors jóváhagyás után az első elkészülte után sem kérhető újra a törlés,
-/// amíg a második még fut. A második kép sok kísérője és nagy listája
-/// lassítja a törlését, így az első kész jelzése biztosan előbb érkezik.
+/// amíg a második még fut. A második törlést a `b.varj` fájl tartja nyitva, ezért a
+/// próba nem a gép sebességén múlik.
 #[test]
 fn az_elso_kesz_jelzese_utan_sem_kerheto_ujra_amig_a_masodik_fut() -> Result<(), String> {
     let (gyoker, kepek) = ket_kep("ket-jovahagyas")?;
-    let eredetiek = gyoker.join("Originals");
-    fs::create_dir_all(&eredetiek).map_err(|hiba| hiba.to_string())?;
-    for szam in 0..200 {
-        ir(&eredetiek.join(format!("b.{szam}.jpg")), b"regi")?;
-    }
-    let mut lista = String::new();
-    for szam in 0..20000 {
-        lista.push_str(&format!("[masik-{szam}.jpg]\r\nstar=yes\r\n"));
-    }
-    ir(&eredetiek.join(".picasa.ini"), lista.as_bytes())?;
+    let kapu = gyoker.join("b.varj");
+    ir(&kapu, b"")?;
     let (ki, be) = mpsc::channel();
     let (_ablak, app, _orzo) = parbeszed_proba_lomtarral(
         &gyoker,
@@ -529,6 +521,11 @@ fn az_elso_kesz_jelzese_utan_sem_kerheto_ujra_amig_a_masodik_fut() -> Result<(),
         AthelyezesLap::Nincs,
         "új törléskérés indult, amíg a második jóváhagyott törlés fut"
     );
+    assert!(
+        kepek[1].exists(),
+        "a második törlés a kapu ellenére lefutott"
+    );
+    fs::remove_file(&kapu).map_err(|hiba| hiba.to_string())?;
     assert_eq!(toroltek(&be), std::slice::from_ref(&kepek[1]));
     assert!(kepek.iter().all(|kep| !kep.exists()), "kép maradt meg");
     let _ = fs::remove_dir_all(&gyoker);

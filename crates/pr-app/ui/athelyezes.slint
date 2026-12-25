@@ -55,6 +55,8 @@ export global AthelyezesAllapot {
     in property <bool> torles-jelolo;
     // a végleges törlés külön kérdése: ne kérdezzen jelölő nélkül
     in property <bool> torles-azonnali;
+    // a külön törlési kérdésben a Tab a Törlés gombra vitte a fókuszt; minden új kérdés a Mégse gombról indul (#722)
+    in-out property <bool> torles-torol-fokusz: false;
     out property <bool> torles-emlekezo: self.torles-jelolo && !self.torles-azonnali;
     in-out property <bool> torles-ne-kerdezzen;
     public function billentyu(szoveg: string) {

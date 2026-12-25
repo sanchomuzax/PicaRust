@@ -7,12 +7,9 @@ import { AthelyezesAllapot } from "athelyezes.slint";
 import { DuplikatumAllapot } from "duplikatum.slint";
 
 export global KulonTorlesAllapot {
-    // Tabbal a Törlés gomb is elérhető; minden új kérdés a Mégse gombról indul
-    in-out property <bool> torol-fokusz: false;
     public function valasz(kod: int) {
-        // a fókusz itt nem áll vissza: a dupla kattintás elleni őr elnyelheti a választ,
-        // és akkor a Tabbal választott gomb marad kijelölve. Új kérdésnél a
-        // torles-azonnali jelző váltása állítja vissza a Mégsére (app.slint).
+        // a fókusz itt nem áll vissza: a dupla kattintás elleni őr elnyelheti a választ, és akkor
+        // a Tabbal választott gomb marad kijelölve; új kérdésnél a megnyitás állítja a Mégse gombra
         if (DuplikatumAllapot.vegleges-torles-kerdes) {
             DuplikatumAllapot.vegleges-torles-valasz(kod);
         } else {
@@ -21,11 +18,11 @@ export global KulonTorlesAllapot {
     }
     public function billentyu(szoveg: string) {
         if (szoveg == Key.Tab || szoveg == Key.Backtab) {
-            root.torol-fokusz = !root.torol-fokusz;
+            AthelyezesAllapot.torles-torol-fokusz = !AthelyezesAllapot.torles-torol-fokusz;
         } else if (szoveg == Key.Escape) {
             root.valasz(0);
         } else if (szoveg == Key.Return || szoveg == Key.Space) {
-            root.valasz(root.torol-fokusz ? 1 : 0);
+            root.valasz(AthelyezesAllapot.torles-torol-fokusz ? 1 : 0);
         }
     }
 }
