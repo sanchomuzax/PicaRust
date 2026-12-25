@@ -1,11 +1,11 @@
 //! A néző eseménykezelőinek bekötése: megnyitás, lapozás, bezárás (#391); az állapotsor azonnal frissül.
 
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::mpsc::Sender;
 use std::time::{Duration, Instant};
 
-use slint::{ComponentHandle, Image, ModelRc, Timer, TimerMode};
+use slint::{ComponentHandle, Image, ModelRc};
 
 use super::{
     allapotsor::{self, StatusPrioritas},
@@ -52,7 +52,7 @@ mod szin_mru;
 #[path = "vagas_arany_felulet.rs"]
 mod vagas_arany_felulet;
 pub(super) use beallitas::{egyeni_aranyok_betoltese, enter_beallitas_alkalmazasa, foto_video_e};
-pub(super) use filmszalag::{filmszalag_tartalmazza, helyettes_frissites as filmszalag_frissites};
+pub(super) use filmszalag::{filmszalag_frissites, filmszalag_tartalmazza};
 pub(super) use nezo_vagas_felulet::vorosszem_szinkron;
 #[path = "nezo_szerkeszto_mentes.rs"]
 mod szerkeszto_mentes;
@@ -141,9 +141,9 @@ pub(super) fn feldolgoz_eredmenyt(
                     // a képre nem került lépés nem olvasási hiba: előnézeti üzenet (#658)
                     None => szerkeszto_mentes::elonezet_uzenet(app, figyelmeztetes),
                 }
-                if let Some(eredeti) = eredeti {
-                    let dekodolt = eredeti.kep.dimensions();
-                    crate::nezo_felirat::forras_beallit(app, dekodolt, eredeti.forras_meret);
+                crate::nezo_felirat::forras_beallit(app, eredeti.as_ref());
+                // a videó képkockája csak látvány, mint az olvashatatlan képnél: nem szerkeszthető (#715)
+                if let Some(eredeti) = eredeti.filter(|_| !foto_video_e(&foto)) {
                     szerkeszto.borrow_mut().kep_betoltve_vagassal(
                         aktualis_id,
                         lanc,
@@ -167,6 +167,7 @@ pub(super) fn feldolgoz_eredmenyt(
                 }
                 if let Some(kep) = kep {
                     app.set_nezo_forgatas(forgatas.into());
+                    meret_figyelo::video_latvany(foto_video_e(&foto).then(|| foto.ut.clone()));
                     crate::nezo_felirat::elonezet_latszik(app, false);
                     app.set_nezo_kep(kep_slintbe(&kep));
                 }
@@ -380,11 +381,11 @@ pub(super) fn bekot_visszahivasok(
             return;
         }
         let allapot = a.borrow();
-        if allapot.nezett == Some(id)
+        let horgony = allapot.nezo_horgony();
+        // a horgonyra koppintva a PicasaPy sem vált képet
+        if horgony == Some(id)
             || allapot.foto_helye(id).is_none()
-            || !allapot
-                .nezett
-                .is_some_and(|aktualis| filmszalag::azonos_mappaban(&allapot, aktualis, id))
+            || !horgony.is_some_and(|horgony| filmszalag::azonos_mappaban(&allapot, horgony, id))
         {
             return;
         }
@@ -421,71 +422,29 @@ pub(super) fn bekot_visszahivasok(
             &lapozas_szerkeszto,
         );
     });
-    let nyil_timer = Rc::new(Timer::default());
-    let nyil_irany = Rc::new(Cell::new(0_i32));
-    let nyil_utes = Rc::new(Cell::new(0_u8));
-    let (tartott_timer, tartott_irany, tartott_utes, tartott_app, tartott_allapot) = (
-        Rc::clone(&nyil_timer),
-        Rc::clone(&nyil_irany),
-        Rc::clone(&nyil_utes),
-        app.as_weak(),
-        Rc::clone(allapot),
-    );
+    // A nyomva tartott nyíl ismétlő üteme; hogy a gomb még le van-e nyomva, a Slint-oldali
+    // ütemező nézi (#718).
+    let (ism_app, ism_allapot) = (app.as_weak(), Rc::clone(allapot));
     app.on_nezo_nyil_tartott(move |irany| {
-        if irany == 0 {
-            tartott_irany.set(0);
-            tartott_utes.set(0);
-            tartott_timer.stop();
-            return;
+        let Some(app) = ism_app.upgrade() else { return };
+        let van_szomszed = ism_allapot.borrow().nezo_szomszed(irany).is_some();
+        if app.get_nezo_nyitva() && van_szomszed {
+            app.invoke_nezo_lapozas(irany);
         }
-        tartott_irany.set(irany);
-        tartott_utes.set(0);
-        let (gyenge, a, utes, irany_allapot, idozito) = (
-            tartott_app.clone(),
-            Rc::clone(&tartott_allapot),
-            Rc::clone(&tartott_utes),
-            Rc::clone(&tartott_irany),
-            Rc::downgrade(&tartott_timer),
-        );
-        tartott_timer.start(TimerMode::Repeated, Duration::from_millis(100), move || {
-            let lepesek = utes.get().saturating_add(1);
-            utes.set(lepesek);
-            if lepesek < 3 {
-                return;
-            }
-            let Some(app) = gyenge.upgrade() else { return };
-            let irany = irany_allapot.get();
-            let van_szomszed = a.borrow().nezo_szomszed(irany).is_some();
-            if irany != 0
-                && app.get_nezo_nyitva()
-                && van_szomszed
-                && !app.global::<crate::DiavetitesAllapot>().get_nyitva()
-            {
-                app.invoke_nezo_lapozas(irany);
-            } else {
-                irany_allapot.set(0);
-                if let Some(idozito) = idozito.upgrade() {
-                    idozito.stop();
-                }
-            }
-        });
     });
     let esc_munkas = szerkeszto_munkas.clone();
-    let (gyenge, a, esc_ki, esc_prioritas, esc_szerkeszto, esc_nyil_timer, esc_nyil_irany) = (
+    let (gyenge, a, esc_ki, esc_prioritas, esc_szerkeszto) = (
         app.as_weak(),
         Rc::clone(allapot),
         felulet_ki.clone(),
         Rc::clone(prioritas),
         Rc::clone(szerkeszto),
-        Rc::clone(&nyil_timer),
-        Rc::clone(&nyil_irany),
     );
     app.on_vissza(move || {
         let Some(app) = gyenge.upgrade() else { return };
-        esc_nyil_irany.set(0);
-        esc_nyil_timer.stop();
         let nezo_nyitva = app.get_nezo_nyitva();
-        let nezet_id = a.borrow().nezett;
+        // rejtett nézett képnél a sáv közepén álló kép lesz kijelölve, mint a PicasaPy-ban (#718)
+        let nezet_id = a.borrow().nezo_horgony();
         // nyitott néző nélkül ez az Esc a könyvtárban: a kijelölést törli
         if nezo_nyitva {
             if let Some(id) = nezet_id {
