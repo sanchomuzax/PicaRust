@@ -217,8 +217,13 @@ export component SzovegReteg inherits Rectangle {
             horizontal-alignment: SzovegAllapot.igazitas == 1 ? center
                 : SzovegAllapot.igazitas == 2 ? right : left;
             // fókuszált mező mellett a PicasaPy az Esc-re nem zár be semmit
-            // (`textEntryHasFocus`, #715); a nyitott színválasztót a gazda zárja be
+            // (`textEntryHasFocus`, #715); a nyitott színválasztót a gazda zárja be.
+            // Az Enterre sem tesz semmit (`handleReturnPressed`, #902): a mező
+            // egysoros, sortörés nem kerül a feliratba, lapozás sem történik.
             key-pressed(esemeny) => {
+                if (self.aktiv && esemeny.text == Key.Return) {
+                    return accept;
+                }
                 if (esemeny.text == Key.Escape && self.aktiv
                         && SzovegAllapot.szinvalaszto-nyitva == 0) {
                     return accept;

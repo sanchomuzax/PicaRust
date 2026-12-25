@@ -19,16 +19,18 @@ fn terulet_eltero(
     let minta = image::open(&ut)
         .map_err(|hiba| format!("{}: {hiba}", ut.display()))?
         .into_rgb8();
-    Ok((y0..y0 + mag)
-        .flat_map(|y| (x0..x0 + szel).map(move |x| (x, y)))
-        .filter(|&(x, y)| {
-            kep.get_pixel(x, y)
-                .0
-                .iter()
-                .zip(minta.get_pixel(x, y).0)
-                .any(|(a, b)| a.abs_diff(b) > 64)
-        })
-        .count())
+    let kivagas = image::imageops::crop_imm(kep, x0, y0, szel, mag).to_image();
+    let minta_kivagas = image::imageops::crop_imm(&minta, x0, y0, szel, mag).to_image();
+    let alap = std::env::temp_dir().join(format!("902-meres-{x0}-{y0}-{szel}x{mag}"));
+    let pr_ut = alap.with_extension("pr.png");
+    let py_ut = alap.with_extension("py.png");
+    kivagas.save(&pr_ut).map_err(|hiba| hiba.to_string())?;
+    minta_kivagas
+        .save(&py_ut)
+        .map_err(|hiba| hiba.to_string())?;
+    let elteres = crate::kepernyokep::png_osszevetese(&pr_ut, &py_ut, 64)?;
+    assert_eq!(elteres.osszes_pixel, (szel * mag) as usize);
+    Ok(elteres.eltero_pixel)
 }
 
 /// Kiírja a `FELULETHUSEG:` sort, és a területet 5% fölött elutasítja.

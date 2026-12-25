@@ -5,6 +5,9 @@ use super::*;
 #[path = "nezo_felsosav_715_felulet_tesztek.rs"]
 mod felulet;
 
+#[path = "nezo_felsosav_902_tesztek.rs"]
+mod szoveg_enter_902;
+
 const VOROSSZEM_KERET: image::Rgb<u8> = image::Rgb([0x83, 0xa7, 0xbd]);
 
 fn vorosszem_kezi_regioval(nev: &str) -> Result<FelsosavProba, String> {
