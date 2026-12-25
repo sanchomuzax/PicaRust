@@ -11,7 +11,7 @@ import {
     AthelyezesAllapot, AthelyezesLap, UjMappaAllapot, NaptarNap,
     ModalisRetegek, DiavetitesAllapot, DiavetitesReteg,
     ElsoInditasAllapot, ElsoInditasReteg, Hibasav, HibasavAllapot, MentesiCella,
-    Eszkoztipp, NezoSugoAllapot,
+    Eszkoztipp, EszkoztippAllapot, NezoSugoAllapot,
     NezoSzerkeszto, SzerkesztoAllapot, NezoFilmszalagCella, EffektAllapot, EffektCsempeAdat,
     EffektParamAdat, FinomAllapot, RetouchAllapot, EgyeniAranyTetel, VagasAllapot,
     VagasJavaslat, VorosszemAllapot, ImportalasAllapot, ImportElonezetElem, ImportEszkoztarGomb, ImportalasPanel, ImportalasBezarasKerdes, KepalairasAllapot,
@@ -28,7 +28,7 @@ import "fonts/OpenSans-Regular.ttf";
 import "fonts/OpenSans-Bold.ttf";
 // az eszköztipp betűje (#445): a PicasaPy Arialt kér, ez annak metrikus párja
 import "fonts/LiberationSans-Regular.ttf";
-export { AlbumElem, ProjektAllapot, ExportaltMappa, NezoFilmszalagCella, KeresoAllapot, MenuAllapot, MenuTetel, MenuPanel, MenuCim, Cella, Sor, MappaElem, NezetMenuAllapot, HelyiMenuAllapot, SzovegMenuAllapot, IdorendAllapot, IdorendPont, PicasaMappaAjanlat, TarsitasAllapot, ElsoInditasAllapot, MappakezeloSor, MappakezeloFigyelt, HibasavAllapot, MentesiCella, DiavetitesAllapot, SzerkesztoAllapot, EgyeniAranyTetel, VagasAllapot, VagasJavaslat, RejtettJelszoAllapot, AthelyezesAllapot, UjMappaAllapot, NaptarNap, EffektAllapot, EffektCsempeAdat, EffektParamAdat, FinomAllapot, HisztogramAllapot, KameraInfoSor, RetouchAllapot, VorosszemAllapot, KepalairasAllapot, ImportalasAllapot, ImportElonezetElem, DuplikatumAllapot, DuplikatumCsoport, DuplikatumKep, SzovegAllapot, SzovegBlokkAdat, SzovegRenderEredmeny, SzovegCsempe, NezoSugoAllapot, BeallitasokAllapot }
+export { AlbumElem, ProjektAllapot, ExportaltMappa, NezoFilmszalagCella, KeresoAllapot, MenuAllapot, MenuTetel, MenuPanel, MenuCim, Cella, Sor, MappaElem, NezetMenuAllapot, HelyiMenuAllapot, SzovegMenuAllapot, IdorendAllapot, IdorendPont, PicasaMappaAjanlat, TarsitasAllapot, ElsoInditasAllapot, MappakezeloSor, MappakezeloFigyelt, HibasavAllapot, MentesiCella, DiavetitesAllapot, SzerkesztoAllapot, EgyeniAranyTetel, VagasAllapot, VagasJavaslat, RejtettJelszoAllapot, AthelyezesAllapot, UjMappaAllapot, NaptarNap, EffektAllapot, EffektCsempeAdat, EffektParamAdat, FinomAllapot, HisztogramAllapot, KameraInfoSor, RetouchAllapot, VorosszemAllapot, KepalairasAllapot, ImportalasAllapot, ImportElonezetElem, DuplikatumAllapot, DuplikatumCsoport, DuplikatumKep, SzovegAllapot, SzovegBlokkAdat, SzovegRenderEredmeny, SzovegCsempe, NezoSugoAllapot, EszkoztippAllapot, BeallitasokAllapot }
 
 export component AppWindow inherits Window {
     title: "PicaRust";
@@ -512,7 +512,7 @@ export component AppWindow inherits Window {
             height: parent.height - MenuAllapot.magassag - 35px - 105px;
             background: fogantyu-terulet.pressed ? #989898
                 : fogantyu-terulet.has-hover ? #b2b2b2 : #cdcdcd;
-            animate background { duration: 100ms; }
+            animate background { duration: EszkoztippAllapot.effektusok-engedelyezve ? 100ms : 0ms; }
 
             fogantyu-terulet := TouchArea {
                 mouse-cursor: ew-resize;

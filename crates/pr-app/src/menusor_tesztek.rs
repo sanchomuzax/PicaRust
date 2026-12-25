@@ -718,6 +718,24 @@ fn beallitasok_ok_elfogad_esc_eldob() -> Result<(), String> {
     std::thread::spawn(move || -> Result<(), String> {
         let (_ablak, app) = probaablak()?;
         bekot_kilepessel(&app, || {});
+        let meret = app.window().size();
+        let w = (meret.width as f32).max(1.0);
+        let h = (meret.height as f32).max(1.0);
+        let panel_w = (w - 24.0).min(680.0);
+        let panel_h = (h - 24.0).min(488.0);
+        let px = ((w - panel_w) / 2.0).floor();
+        let py = ((h - panel_h) / 2.0).floor();
+        let tx = px;
+        let ty = py + 28.0;
+        let tw = panel_w;
+        let th = panel_h - 28.0;
+        let egy_x = tx + 188.0 + 10.0;
+        let egy_y = ty + 43.0 + 54.0 + 12.0;
+        let ok_x = tx + tw - 115.0 + 19.0;
+        let ok_y = ty + th - 41.0 + 14.0;
+        let megse_x = tx + tw - 69.0 + 28.0;
+        let megse_y = ok_y;
+
         let allapot = app.global::<BeallitasokAllapot>();
         assert_eq!(
             tetel_parancsa("menuToolsOptions"),
@@ -730,26 +748,27 @@ fn beallitasok_ok_elfogad_esc_eldob() -> Result<(), String> {
             allapot.get_p_egy_kattintas(),
             "a tárolt érték nem töltődött be"
         );
-        kattint(&app, 700.0, 540.0);
+        kattint(&app, ok_x, ok_y);
+        assert!(!allapot.get_nyitva(), "az első OK nem zárta be");
         assert!(
             app.get_nezo_egy_kattintas_kilepes(),
             "az elfogadás kikapcsolta"
         );
         vegrehajt(&app, Parancs::Beallitasok, &|| {});
-        kattint(&app, 371.0, 278.0);
+        kattint(&app, egy_x, egy_y);
         assert!(!allapot.get_p_egy_kattintas(), "a piszkozat nem kapcsolt");
         assert!(allapot.get_egy_kattintas(), "elfogadás előtt átvette");
-        kattint(&app, 371.0, 278.0);
+        kattint(&app, egy_x, egy_y);
         assert!(
             allapot.get_p_egy_kattintas(),
             "a piszkozat nem kapcsolt vissza"
         );
-        kattint(&app, 700.0, 540.0);
+        kattint(&app, ok_x, ok_y);
         assert!(!allapot.get_nyitva(), "az OK nem zárta be");
         assert!(allapot.get_egy_kattintas(), "az OK nem fogadta el");
         assert!(app.get_nezo_egy_kattintas_kilepes(), "nem hat a nézőre");
         vegrehajt(&app, Parancs::Beallitasok, &|| {});
-        kattint(&app, 371.0, 278.0);
+        kattint(&app, egy_x, egy_y);
         assert!(!allapot.get_p_egy_kattintas(), "a piszkozat nem kapcsolt");
         let esc: SharedString = Key::Escape.into();
         app.window()
@@ -757,12 +776,12 @@ fn beallitasok_ok_elfogad_esc_eldob() -> Result<(), String> {
         assert!(!allapot.get_nyitva(), "az Esc nem zárta be");
         vegrehajt(&app, Parancs::Beallitasok, &|| {});
         assert!(allapot.get_p_egy_kattintas(), "az Esc nem dobta el");
-        kattint(&app, 371.0, 278.0);
-        kattint(&app, 790.0, 540.0);
+        kattint(&app, egy_x, egy_y);
+        kattint(&app, megse_x, megse_y);
         assert!(!allapot.get_nyitva(), "a Mégse nem zárta be");
         vegrehajt(&app, Parancs::Beallitasok, &|| {});
         assert!(allapot.get_p_egy_kattintas(), "a Mégse nem dobta el");
-        kattint(&app, 371.0, 278.0);
+        kattint(&app, egy_x, egy_y);
         let enter: SharedString = Key::Return.into();
         app.window()
             .dispatch_event(WindowEvent::KeyPressed { text: enter });

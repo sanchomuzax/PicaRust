@@ -6,6 +6,7 @@
 
 mod beallitas;
 mod beallitas_tar;
+mod beallitasok_felulet;
 // A rács bélyegképei a meglévő szerkesztésekkel (#549).
 mod belyeg_szerkesztes;
 // A mentett felirat a rács bélyegképén (#813).

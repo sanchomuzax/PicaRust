@@ -697,12 +697,18 @@ pub fn bekot_kilepessel(app: &AppWindow, kilep: impl Fn() + 'static) {
                 });
             });
         });
-    // az elfogadott értékek közül az egykattintásos kilépés azonnal hat (#874)
+    // az elfogadott értékek a probaablak-tesztekben is azonnal hatnak (#874)
     let gyenge = app.as_weak();
     app.global::<BeallitasokAllapot>().on_mentes_kerve(move || {
         if let Some(app) = gyenge.upgrade() {
-            let ertek = app.global::<BeallitasokAllapot>().get_egy_kattintas();
+            let b = app.global::<BeallitasokAllapot>();
+            let ertek = b.get_egy_kattintas();
+            let seged = b.get_segedjelolesek();
+            let effektus = b.get_effektusok();
             app.set_nezo_egy_kattintas_kilepes(ertek);
+            crate::beallitasok_felulet::kapcsolok_alkalmazasa(&app, seged, effektus);
+            b.set_gyorsitotar(false);
+            b.set_p_gyorsitotar(false);
         }
     });
     // lenyitás előtt a tiltás és a pipa a mostani állapothoz igazodik

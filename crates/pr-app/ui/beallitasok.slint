@@ -1,239 +1,589 @@
-// A Beállítások párbeszéd (#874, PicasaPy `OptionsDialog.qml` és
-// `OptionsTabGeneral.qml`): 680x460 képpontos modális ablak, nyolc eredeti
-// fül, a görgető nyilakkal. Az Általános fül jelölői a piszkozatot
-// változtatják, az elfogadás egyben érvényesíti, a Mégse és az Esc eldobja,
-// ahogy a PicasaPy. A lemezre mentés a következő szelet.
+// A Beállítások párbeszéd (#874, PicasaPy `OptionsDialog.qml` és `OptionsTabGeneral.qml`):
+// 680x460 képpontos tartalomterület a 28 képpontos címsor alatt, a 9 eredeti füllel és
+// túlcsorduláskor megjelenő görgetőnyilakkal. A módosítások piszkozatban élnek: az OK
+// egyben ment és hat, a Mégse és az Esc mindent eldob.
 
-import { Gomb } from "parbeszed-elemek.slint";
+import { PicasaGomb } from "parbeszed-elemek.slint";
+import { SzovegMenuAllapot, SzovegMenuFogo } from "szovegmenu.slint";
 
 export global BeallitasokAllapot {
-    in-out property <bool> nyitva: false; in-out property <int> ful: 0;
+    in-out property <bool> nyitva: false;
+    in-out property <int> ful: 0;
+    in-out property <int> utolso-ful: 0;
     in-out property <int> eltolas: 0;
-    // az elfogadott értékek, a PicasaPy alapértékeivel
-    in-out property <bool> effektusok: true; in-out property <bool> segedjelolesek: true;
-    in-out property <bool> egy-kattintas: false; in-out property <bool> masodpeldany: true;
-    in-out property <bool> gyorsitotar: false; in-out property <bool> torles-kerdes-nelkul: false;
-    in-out property <bool> album-kivetel-kerdes-nelkul: false; in-out property <bool> frissites: true;
-    in-out property <string> nyelv: "Magyar"; in-out property <string> import-cel: "";
-    // a piszkozat az elfogadás előtt, a Mégse eldobja
-    in-out property <bool> p-effektusok: true; in-out property <bool> p-segedjelolesek: true;
-    in-out property <bool> p-egy-kattintas: false; in-out property <bool> p-masodpeldany: true;
-    in-out property <bool> p-gyorsitotar: false; in-out property <bool> p-torles-kerdes-nelkul: false;
-    in-out property <bool> p-album-kivetel-kerdes-nelkul: false; in-out property <bool> p-frissites: true;
-    in-out property <string> p-nyelv: "Magyar"; in-out property <string> p-import-cel: "";
+
+    // Elfogadott és tárolt értékek (PicasaPy alapértékei)
+    in-out property <bool> effektusok: true;
+    in-out property <bool> segedjelolesek: true;
+    in-out property <bool> egy-kattintas: false;
+    in-out property <bool> masodpeldany: true;
+    in-out property <bool> gyorsitotar: false;
+    in-out property <bool> torles-kerdes-nelkul: false;
+    in-out property <bool> album-kivetel-kerdes-nelkul: false;
+    in-out property <bool> frissites: true;
+    in-out property <string> nyelv: "Magyar";
+    in-out property <string> import-cel: "";
+
+    // Piszkozat az elfogadás előtt
+    in-out property <bool> p-effektusok: true;
+    in-out property <bool> p-segedjelolesek: true;
+    in-out property <bool> p-egy-kattintas: false;
+    in-out property <bool> p-masodpeldany: true;
+    in-out property <bool> p-gyorsitotar: false;
+    in-out property <bool> p-torles-kerdes-nelkul: false;
+    in-out property <bool> p-album-kivetel-kerdes-nelkul: false;
+    in-out property <bool> p-frissites: true;
+    in-out property <string> p-nyelv: "Magyar";
+    in-out property <string> p-import-cel: "";
     in-out property <string> varo-nyelv: "";
+
+    in-out property <bool> fuggoben-tallozas: false;
+    in-out property <bool> visszavonhato-cel: false;
+
+    callback megnyilt();
+    callback mentes-kerve();
+    callback elvetes-kerve();
+    callback tallozas-kerve();
+
     callback nyitas-kerve();
     nyitas-kerve => {
-        self.ful = 0; self.eltolas = 0;
-        self.varo-nyelv = ""; self.p-effektusok = self.effektusok;
-        self.p-segedjelolesek = self.segedjelolesek; self.p-egy-kattintas = self.egy-kattintas;
-        self.p-masodpeldany = self.masodpeldany; self.p-gyorsitotar = self.gyorsitotar;
+        self.ful = self.utolso-ful;
+        self.eltolas = 0;
+        self.varo-nyelv = "";
+        self.p-effektusok = self.effektusok;
+        self.p-segedjelolesek = self.segedjelolesek;
+        self.p-egy-kattintas = self.egy-kattintas;
+        self.p-masodpeldany = self.masodpeldany;
+        self.p-gyorsitotar = self.gyorsitotar;
         self.p-torles-kerdes-nelkul = self.torles-kerdes-nelkul;
         self.p-album-kivetel-kerdes-nelkul = self.album-kivetel-kerdes-nelkul;
-        self.p-frissites = self.frissites; self.p-nyelv = self.nyelv;
-        self.p-import-cel = self.import-cel; self.nyitva = true;
+        self.p-frissites = self.frissites;
+        self.p-nyelv = self.nyelv;
+        self.p-import-cel = self.import-cel;
+        self.visszavonhato-cel = false;
+        SzovegMenuAllapot.mezo-alaphelyzet(3, self.p-import-cel);
+        self.nyitva = true;
+        self.megnyilt();
     }
-    callback mentes-kerve(); callback tallozas-kerve();
+
     callback ok-kerve();
     ok-kerve => {
-        self.effektusok = self.p-effektusok; self.segedjelolesek = self.p-segedjelolesek;
-        self.egy-kattintas = self.p-egy-kattintas; self.masodpeldany = self.p-masodpeldany;
+        self.effektusok = self.p-effektusok;
+        self.segedjelolesek = self.p-segedjelolesek;
+        self.egy-kattintas = self.p-egy-kattintas;
+        self.masodpeldany = self.p-masodpeldany;
         self.gyorsitotar = self.p-gyorsitotar;
         self.torles-kerdes-nelkul = self.p-torles-kerdes-nelkul;
         self.album-kivetel-kerdes-nelkul = self.p-album-kivetel-kerdes-nelkul;
-        self.frissites = self.p-frissites; self.nyelv = self.p-nyelv;
+        self.frissites = self.p-frissites;
+        self.nyelv = self.p-nyelv;
         self.import-cel = self.p-import-cel;
-        self.gyorsitotar = false; self.p-gyorsitotar = false;
-        self.nyitva = false; self.mentes-kerve();
+        self.utolso-ful = self.ful;
+        self.nyitva = false;
+        self.mentes-kerve();
+        self.gyorsitotar = false;
+        self.p-gyorsitotar = false;
     }
+
     callback bezaras-kerve();
-    bezaras-kerve => { self.nyitva = false; }
+    bezaras-kerve => {
+        self.varo-nyelv = "";
+        self.nyitva = false;
+        self.elvetes-kerve();
+    }
 }
 
 component Fulcim inherits Rectangle {
     in property <string> felirat;
     in property <int> sorszam;
-    width: szoveg.preferred-width + 20px; height: 28px;
-    background: BeallitasokAllapot.ful == root.sorszam ? #ffffff : #dcdcdc;
-    border-width: 1px; border-color: #b5b5b5;
+    property <bool> aktiv: BeallitasokAllapot.ful == root.sorszam;
+    callback valasztva(int);
+
+    width: floor(szoveg.preferred-width / 1px) * 1px + 8px;
+    height: 21px;
+
+    Rectangle {
+        x: 0px;
+        y: root.aktiv ? 0px : 2px;
+        width: parent.width;
+        height: root.aktiv ? 21px : 19px;
+        border-width: 1px;
+        border-color: #b4b4b4;
+        background: root.aktiv
+            ? @linear-gradient(180deg, #f6f6f6 0%, #eaeaea 100%)
+            : @linear-gradient(180deg, #e7e7e7 0%, #d8d8d8 100%);
+    }
+
+    // Az aktív fül alsó éle egybeolvad a lappal, eltakarva a fülsáv alatti vonalat.
+    if root.aktiv: Rectangle {
+        x: 1px;
+        y: parent.height - 1px;
+        width: parent.width - 2px;
+        height: 1px;
+        background: #eaeaea;
+    }
+
     szoveg := Text {
-        x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
-        text: root.felirat; font-size: 12px;
+        x: (parent.width - self.width) / 2;
+        y: root.aktiv ? (parent.height - self.height) / 2 : 2px + (19px - self.height) / 2;
+        text: root.felirat;
+        font-size: 12px;
         color: #1c1b19;
     }
-    TouchArea { clicked => { BeallitasokAllapot.ful = root.sorszam; } }
+
+    TouchArea {
+        clicked => {
+            BeallitasokAllapot.ful = root.sorszam;
+            root.valasztva(root.sorszam);
+        }
+    }
+}
+
+component GorgetoGomb inherits Rectangle {
+    in property <string> nyil;
+    in property <bool> engedelyezett: true;
+    callback kattintva();
+
+    width: 22px;
+    height: 21px;
+    border-width: 1px;
+    border-radius: 2px;
+    border-color: root.engedelyezett ? #b4b4b4 : #c8c8c8;
+    background: !root.engedelyezett
+        ? #e8e8e8
+        : terulet.pressed
+            ? @linear-gradient(180deg, #d2d2d2 0%, #e4e4e4 100%)
+            : @linear-gradient(180deg, #f4f4f4 0%, #dcdcdc 100%);
+
+    Text {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2 - 1px;
+        text: root.nyil;
+        font-size: 13px;
+        color: root.engedelyezett ? #1c1b19 : #b0aeaa;
+    }
+
+    terulet := TouchArea {
+        enabled: root.engedelyezett;
+        clicked => { root.kattintva(); }
+    }
 }
 
 component Jelolo inherits Rectangle {
     in property <string> felirat;
+    in property <bool> engedelyezett: true;
     in-out property <bool> ertek;
-    x: 176px; height: 24px;
+
+    x: 188px;
+    width: 480px;
+    height: 24px;
+
     Rectangle {
-        x: 0px; y: 4px;
-        width: 14px; height: 14px;
-        background: #ffffff; border-width: 1px;
-        border-color: #8a8a8a;
+        x: 6px;
+        y: 5px;
+        width: 13px;
+        height: 13px;
+        background: root.engedelyezett ? #ffffff : #ebebeb;
+        border-width: 1px;
+        border-color: root.engedelyezett ? #a6a6a6 : #c8c8c8;
         if root.ertek: Image {
-            width: 14px; height: 14px;
+            x: 0px;
+            y: 0px;
+            width: 13px;
+            height: 13px;
+            opacity: root.engedelyezett ? 1.0 : 0.45;
             source: @image-url("pipa.svg");
         }
     }
+
     Text {
-        x: 22px; y: (parent.height - self.height) / 2;
-        text: root.felirat; font-size: 12px;
-        color: #1c1b19;
+        x: 26px;
+        y: (parent.height - self.height) / 2 + 1px;
+        width: max(0px, parent.width - 26px);
+        overflow: elide;
+        text: root.felirat;
+        font-size: 12px;
+        color: root.engedelyezett ? #1c1b19 : #8a8884;
     }
-    TouchArea { clicked => { root.ertek = !root.ertek; } }
+
+    TouchArea {
+        enabled: root.engedelyezett;
+        clicked => { root.ertek = !root.ertek; }
+    }
 }
 
 component Csoportcim inherits Text {
-    width: 160px; height: 20px;
-    horizontal-alignment: right; vertical-alignment: center;
-    font-size: 12px; color: #1c1b19;
+    x: 12px;
+    width: 176px;
+    height: 17px;
+    horizontal-alignment: right;
+    vertical-alignment: center;
+    font-size: 12px;
+    color: #1c1b19;
 }
 
 export component BeallitasokParbeszed inherits Rectangle {
     Rectangle {
-        width: parent.width; height: parent.height;
+        width: parent.width;
+        height: parent.height;
         background: #00000066;
         TouchArea { }
     }
+
     panel := Rectangle {
         x: floor((parent.width - self.width) / 2px) * 1px;
         y: floor((parent.height - self.height) / 2px) * 1px;
-        width: min(parent.width - 24px, 680px); height: min(parent.height - 24px, 460px);
+        width: min(parent.width - 24px, 680px);
+        height: min(parent.height - 24px, 488px);
         background: #eaeaea;
+        border-width: 1px;
+        border-color: #c2c2c2;
+
         Text {
-            x: 12px; y: 0px;
-            height: 32px; vertical-alignment: center;
-            text: "Beállítások"; font-size: 13px;
-            font-weight: 700; color: #1c1b19;
+            x: 8px;
+            y: 0px;
+            width: parent.width - 16px;
+            height: 28px;
+            vertical-alignment: center;
+            text: "Beállítások";
+            font-weight: 700;
+            color: #1c1b19;
         }
-        Rectangle { x: 0px; y: 31px; width: parent.width; height: 1px; background: #cdcdcd; }
-        Rectangle {
-            x: 12px; y: 42px;
-            width: parent.width - 76px; height: 28px;
-            clip: true;
-            HorizontalLayout {
-                x: BeallitasokAllapot.eltolas * 1px; spacing: 2px;
-                Fulcim { felirat: "Általános"; sorszam: 0; }
-                Fulcim { felirat: "E-mail"; sorszam: 1; }
-                Fulcim { felirat: "Fájltípusok"; sorszam: 2; }
-                Fulcim { felirat: "Diavetítés"; sorszam: 3; }
-                Fulcim { felirat: "Nyomtatás"; sorszam: 4; }
-                Fulcim { felirat: "Hálózat"; sorszam: 5; }
-                Fulcim { felirat: "Webalbumok"; sorszam: 6; }
-                Fulcim { felirat: "Névcímkék"; sorszam: 7; }
-                Fulcim { felirat: "Google Photos"; sorszam: 8; }
+
+        tartalom := Rectangle {
+            x: 0px;
+            y: 28px;
+            width: parent.width;
+            height: parent.height - 28px;
+            background: #eaeaea;
+
+            property <length> sav-szel: max(0px, self.width - 24px);
+            property <length> teljes-fulszele: f0.width + f1.width + f2.width + f3.width
+                + f4.width + f5.width + f6.width + f7.width + f8.width - 8px;
+            property <bool> tulcsordul: teljes-fulszele > sav-szel;
+            property <length> nyil-hely: tulcsordul ? 22px : 0px;
+            property <length> lathato-fulszele: max(0px, sav-szel - 2 * nyil-hely);
+            property <int> max-eltolas: max(0, ceil((teljes-fulszele - lathato-fulszele) / 1px));
+
+            function ful-eleje(idx: int) -> length {
+                if (idx <= 0) { return 0px; }
+                if (idx == 1) { return f0.width - 1px; }
+                if (idx == 2) { return f0.width + f1.width - 2px; }
+                if (idx == 3) { return f0.width + f1.width + f2.width - 3px; }
+                if (idx == 4) { return f0.width + f1.width + f2.width + f3.width - 4px; }
+                if (idx == 5) { return f0.width + f1.width + f2.width + f3.width + f4.width - 5px; }
+                if (idx == 6) { return f0.width + f1.width + f2.width + f3.width + f4.width + f5.width - 6px; }
+                if (idx == 7) { return f0.width + f1.width + f2.width + f3.width + f4.width + f5.width + f6.width - 7px; }
+                return f0.width + f1.width + f2.width + f3.width + f4.width + f5.width + f6.width + f7.width - 8px;
             }
-        }
-        Gomb {
-            x: parent.width - 60px; y: 42px;
-            width: 22px; magassag: 28px;
-            felirat: "<";
-            kattintva => {
-                BeallitasokAllapot.eltolas = min(0, BeallitasokAllapot.eltolas + 60);
+
+            function ful-vege(idx: int) -> length {
+                if (idx <= 0) { return f0.width; }
+                if (idx == 1) { return ful-eleje(1) + f1.width; }
+                if (idx == 2) { return ful-eleje(2) + f2.width; }
+                if (idx == 3) { return ful-eleje(3) + f3.width; }
+                if (idx == 4) { return ful-eleje(4) + f4.width; }
+                if (idx == 5) { return ful-eleje(5) + f5.width; }
+                if (idx == 6) { return ful-eleje(6) + f6.width; }
+                if (idx == 7) { return ful-eleje(7) + f7.width; }
+                return ful-eleje(8) + f8.width;
             }
-        }
-        Gomb {
-            x: parent.width - 34px; y: 42px;
-            width: 22px; magassag: 28px;
-            felirat: ">";
-            kattintva => {
-                BeallitasokAllapot.eltolas = max(-260, BeallitasokAllapot.eltolas - 60);
-            }
-        }
-        Rectangle {
-            x: 12px; y: 70px;
-            width: parent.width - 24px; height: parent.height - 124px;
-            background: #ffffff; border-width: 1px;
-            border-color: #b5b5b5;
-            if BeallitasokAllapot.ful == 0: VerticalLayout {
-                x: 16px; y: 12px;
-                width: parent.width - 32px; spacing: 2px;
-                Csoportcim { text: "Kezelőfelület:"; }
-                Jelolo { felirat: "Speciális effektusok használata"; ertek <=> BeallitasokAllapot.p-effektusok; }
-                Jelolo { felirat: "Segédjelölések megjelenítése"; ertek <=> BeallitasokAllapot.p-segedjelolesek; }
-                Jelolo { felirat: "Szerkesztési nézetből való kilépés egy kattintással"; ertek <=> BeallitasokAllapot.p-egy-kattintas; }
-                Csoportcim { text: "Fájlok:"; }
-                Jelolo { felirat: "Másodpéldányok észlelése az importálás során"; ertek <=> BeallitasokAllapot.p-masodpeldany; }
-                Jelolo { felirat: "Gyorsítótárban lévő fájlok törlése"; ertek <=> BeallitasokAllapot.p-gyorsitotar; }
-                Jelolo { felirat: "Törlés a lemezről megerősítés nélkül"; ertek <=> BeallitasokAllapot.p-torles-kerdes-nelkul; }
-                Jelolo { felirat: "Eltávolítás az albumból megerősítés nélkül"; ertek <=> BeallitasokAllapot.p-album-kivetel-kerdes-nelkul; }
-                Jelolo { felirat: "Frissítések keresése automatikusan"; ertek <=> BeallitasokAllapot.p-frissites; }
-                Text {
-                    x: 176px; height: 14px;
-                    text: "A PicaRust új változatot keres."; font-size: 11px;
-                    color: #6a6a6a;
+
+            function gorgetes-fulhoz(idx: int) {
+                if (!self.tulcsordul) {
+                    BeallitasokAllapot.eltolas = 0;
+                    return;
                 }
-                HorizontalLayout {
-                    height: 24px; spacing: 8px;
-                    Csoportcim { text: "Nyelv:"; }
-                    Rectangle {
-                        width: 220px; background: #ffffff;
-                        border-width: 1px; border-color: #8a8a8a;
-                        Text {
-                            x: 6px; y: (parent.height - self.height) / 2;
-                            text: BeallitasokAllapot.p-nyelv; font-size: 12px;
-                            color: #1c1b19;
-                        }
-                        TouchArea {
-                            clicked => {
-                                BeallitasokAllapot.varo-nyelv =
-                                    BeallitasokAllapot.p-nyelv == "Magyar"
-                                        ? "English (US)" : "Magyar";
-                            }
-                        }
-                    }
+                if (self.ful-eleje(idx) + BeallitasokAllapot.eltolas * 1px < 0px) {
+                    BeallitasokAllapot.eltolas = -floor(self.ful-eleje(idx) / 1px);
+                } else if (self.ful-vege(idx) + BeallitasokAllapot.eltolas * 1px > self.lathato-fulszele) {
+                    BeallitasokAllapot.eltolas = -ceil((self.ful-vege(idx) - self.lathato-fulszele) / 1px);
                 }
-                HorizontalLayout {
-                    height: 24px; spacing: 8px;
-                    Csoportcim { text: "Importált képek mentési helye:"; }
-                    Rectangle {
-                        width: 300px; background: #ffffff;
-                        border-width: 1px; border-color: #8a8a8a;
-                        Text { x: 6px; width: parent.width - 12px; y: (parent.height - self.height) / 2; text: BeallitasokAllapot.p-import-cel; font-size: 12px; color: #1c1b19; overflow: elide; }
-                    }
-                    Gomb { felirat: "Tallózás..."; kattintva => { BeallitasokAllapot.tallozas-kerve(); } }
+                BeallitasokAllapot.eltolas = max(-self.max-eltolas, min(0, BeallitasokAllapot.eltolas));
+            }
+
+            init => {
+                self.gorgetes-fulhoz(BeallitasokAllapot.ful);
+            }
+
+            Rectangle {
+                x: 12px;
+                y: 32px;
+                width: tartalom.sav-szel;
+                height: 1px;
+                background: #b4b4b4;
+            }
+
+            Rectangle {
+                x: 12px + tartalom.nyil-hely;
+                y: 12px;
+                width: tartalom.lathato-fulszele;
+                height: 21px;
+                clip: true;
+
+                Rectangle {
+                    x: tartalom.tulcsordul
+                        ? max(-tartalom.max-eltolas, min(0, BeallitasokAllapot.eltolas)) * 1px
+                        : 0px;
+                    y: 0px;
+                    width: tartalom.teljes-fulszele;
+                    height: 21px;
+
+                    f0 := Fulcim { x: 0px; felirat: "Általános"; sorszam: 0; valasztva(i) => { tartalom.gorgetes-fulhoz(i); } }
+                    f1 := Fulcim { x: tartalom.ful-eleje(1); felirat: "E-mail"; sorszam: 1; valasztva(i) => { tartalom.gorgetes-fulhoz(i); } }
+                    f2 := Fulcim { x: tartalom.ful-eleje(2); felirat: "Fájltípusok"; sorszam: 2; valasztva(i) => { tartalom.gorgetes-fulhoz(i); } }
+                    f3 := Fulcim { x: tartalom.ful-eleje(3); felirat: "Diavetítés"; sorszam: 3; valasztva(i) => { tartalom.gorgetes-fulhoz(i); } }
+                    f4 := Fulcim { x: tartalom.ful-eleje(4); felirat: "Nyomtatás"; sorszam: 4; valasztva(i) => { tartalom.gorgetes-fulhoz(i); } }
+                    f5 := Fulcim { x: tartalom.ful-eleje(5); felirat: "Hálózat"; sorszam: 5; valasztva(i) => { tartalom.gorgetes-fulhoz(i); } }
+                    f6 := Fulcim { x: tartalom.ful-eleje(6); felirat: "Webalbumok"; sorszam: 6; valasztva(i) => { tartalom.gorgetes-fulhoz(i); } }
+                    f7 := Fulcim { x: tartalom.ful-eleje(7); felirat: "Névcímkék"; sorszam: 7; valasztva(i) => { tartalom.gorgetes-fulhoz(i); } }
+                    f8 := Fulcim { x: tartalom.ful-eleje(8); felirat: "Google Fotók"; sorszam: 8; valasztva(i) => { tartalom.gorgetes-fulhoz(i); } }
                 }
             }
-        }
-        if BeallitasokAllapot.varo-nyelv != "": Rectangle {
-            x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
-            width: 360px; height: 120px;
-            background: #ffffff; border-width: 1px;
-            border-color: #8a8a8a;
-            TouchArea { }
-            Text {
-                x: 16px; y: 14px;
-                width: parent.width - 32px;
-                text: "Módosítja a PicasaPy kezelőfelületének nyelvét? A változás a program következő megnyitásakor lép érvénybe.";
-                font-size: 12px; color: #1c1b19;
-                wrap: word-wrap;
-            }
-            Gomb {
-                x: parent.width - 176px; y: parent.height - 42px;
-                felirat: "Igen";
+
+            if tartalom.tulcsordul: GorgetoGomb {
+                x: 12px;
+                y: 12px;
+                nyil: "\u{2039}";
+                engedelyezett: BeallitasokAllapot.eltolas < 0;
                 kattintva => {
-                    BeallitasokAllapot.p-nyelv = BeallitasokAllapot.varo-nyelv;
-                    BeallitasokAllapot.varo-nyelv = "";
+                    BeallitasokAllapot.eltolas = min(0, BeallitasokAllapot.eltolas + 80);
                 }
             }
-            Gomb {
-                x: parent.width - 88px; y: parent.height - 42px;
-                felirat: "Nem";
-                kattintva => { BeallitasokAllapot.varo-nyelv = ""; }
+
+            if tartalom.tulcsordul: GorgetoGomb {
+                x: tartalom.width - 34px;
+                y: 12px;
+                nyil: "\u{203a}";
+                engedelyezett: -BeallitasokAllapot.eltolas < tartalom.max-eltolas;
+                kattintva => {
+                    BeallitasokAllapot.eltolas = max(-tartalom.max-eltolas, BeallitasokAllapot.eltolas - 80);
+                }
             }
-        }
-        Gomb {
-            x: parent.width - 12px - self.width; y: parent.height - 42px;
-            felirat: "Mégse";
-            kattintva => { BeallitasokAllapot.bezaras-kerve(); }
-        }
-        Gomb {
-            x: parent.width - 100px - self.width; y: parent.height - 42px;
-            felirat: "OK";
-            kattintva => { BeallitasokAllapot.ok-kerve(); }
+
+            // Fültartalom-terület (a PicasaPy-hoz hasonlóan #eaeaea hátterű keret nélküli lap)
+            if BeallitasokAllapot.ful == 0: Rectangle {
+                x: 0px;
+                y: 43px;
+                width: parent.width;
+                height: max(0px, parent.height - 94px);
+                clip: true;
+
+                property <length> jobb-szel: max(0px, self.width - 200px);
+
+                Csoportcim { y: 11px; text: "Kezelőfelület:"; }
+                Jelolo { y: 6px; width: parent.jobb-szel; felirat: "Speciális effektusok használata"; ertek <=> BeallitasokAllapot.p-effektusok; }
+                Jelolo { y: 30px; width: parent.jobb-szel; felirat: "Segédjelölések megjelenítése"; ertek <=> BeallitasokAllapot.p-segedjelolesek; }
+                Jelolo { y: 54px; width: parent.jobb-szel; felirat: "Szerkesztési nézetből való kilépés egy kattintással"; ertek <=> BeallitasokAllapot.p-egy-kattintas; }
+
+                Csoportcim { y: 85px; text: "Fájlok:"; }
+                Jelolo { y: 80px; width: parent.jobb-szel; felirat: "Másodpéldányok észlelése az importálás során"; ertek <=> BeallitasokAllapot.p-masodpeldany; }
+                Jelolo { y: 104px; width: parent.jobb-szel; felirat: "Gyorsítótárban lévő fájlok törlése"; ertek <=> BeallitasokAllapot.p-gyorsitotar; }
+                Jelolo { y: 128px; width: parent.jobb-szel; felirat: "Törlés a lemezről megerősítés nélkül"; ertek <=> BeallitasokAllapot.p-torles-kerdes-nelkul; }
+                // Az albumból eltávolítás még nincs a PicaRustban, ezért letiltva marad (#874).
+                Jelolo {
+                    y: 152px;
+                    width: parent.jobb-szel;
+                    felirat: "Eltávolítás az albumból megerősítés nélkül";
+                    engedelyezett: false;
+                    ertek <=> BeallitasokAllapot.p-album-kivetel-kerdes-nelkul;
+                }
+
+                Rectangle {
+                    x: 12px;
+                    y: 177px;
+                    width: parent.width - 24px;
+                    height: 1px;
+                    background: #cdcdcd;
+                }
+
+                // A GitHub-frissítéskeresés még nincs a PicaRustban, ezért letiltva marad (#874).
+                Jelolo {
+                    y: 188px;
+                    width: parent.jobb-szel;
+                    felirat: "Frissítések keresése automatikusan";
+                    engedelyezett: false;
+                    ertek <=> BeallitasokAllapot.p-frissites;
+                }
+                Text {
+                    x: 188px;
+                    y: 216px;
+                    width: max(0px, parent.width - 200px);
+                    height: 14px;
+                    text: "A PicaRust új verziókat keres a GitHubon.";
+                    font-size: 11px;
+                    color: #7a776f;
+                }
+
+                // A nyelvváltás a PicaRustban nincs implementálva, a menüsorban is tiltva van (#874).
+                Csoportcim { y: 238px; text: "Nyelv:"; }
+                Rectangle {
+                    x: 188px;
+                    y: 230px;
+                    width: max(60px, parent.width - 200px);
+                    height: 32px;
+                    background: #ebebeb;
+                    border-width: 1px;
+                    border-color: #c8c8c8;
+                    border-radius: 2px;
+
+                    Text {
+                        x: 6px;
+                        y: (parent.height - self.height) / 2 + 1px;
+                        width: max(0px, parent.width - 26px);
+                        text: BeallitasokAllapot.p-nyelv;
+                        font-size: 12px;
+                        color: #8a8884;
+                        overflow: elide;
+                    }
+                    Image {
+                        x: parent.width - 14px;
+                        y: 14px;
+                        width: 7px;
+                        height: 4px;
+                        source: @image-url("icons/import-lenyilo.svg");
+                        colorize: #9a9892;
+                    }
+                }
+
+                Csoportcim { y: 271px; text: "Importált képek mentési helye:"; }
+                Rectangle {
+                    x: 188px;
+                    y: 262px;
+                    width: max(60px, parent.width - 300px);
+                    height: 32px;
+                    background: #ffffff;
+                    border-width: 1px;
+                    border-color: #b4b4b4;
+                    border-radius: 2px;
+                    clip: true;
+
+                    SzovegMenuFogo {
+                        x: 0px;
+                        y: 0px;
+                        width: parent.width;
+                        height: parent.height;
+                        mezo-id: 3;
+                        parbeszed: true;
+                        kijelolt: cel-mezo.anchor-position-byte-offset != cel-mezo.cursor-position-byte-offset;
+                        nem-ures: cel-mezo.text != "";
+                        visszavonhato: BeallitasokAllapot.visszavonhato-cel;
+                        fokusz-kerve => { cel-mezo.focus(); }
+                    }
+
+                    cel-mezo := TextInput {
+                        x: 4px;
+                        y: 1px;
+                        width: max(10px, parent.width - 8px);
+                        height: parent.height - 2px;
+                        text <=> BeallitasokAllapot.p-import-cel;
+                        single-line: true;
+                        vertical-alignment: center;
+                        font-size: 12px;
+                        color: #1c1b19;
+                        accepted => { BeallitasokAllapot.ok-kerve(); }
+                        edited => {
+                            BeallitasokAllapot.visszavonhato-cel = SzovegMenuAllapot.mezo-szerkesztve(
+                                3, self.text, self.cursor-position-byte-offset);
+                        }
+                        cursor-position-changed => {
+                            SzovegMenuAllapot.mezo-kurzor(3, self.text, self.cursor-position-byte-offset);
+                        }
+                        key-pressed(event) => {
+                            if (event.text == Key.Escape) {
+                                BeallitasokAllapot.bezaras-kerve();
+                                return accept;
+                            }
+                            if (SzovegMenuAllapot.visszavonas-billentyu(
+                                event.text, event.modifiers.control, event.modifiers.shift)) {
+                                if (SzovegMenuAllapot.mezo-visszavonas(3)) {
+                                    BeallitasokAllapot.p-import-cel = SzovegMenuAllapot.visszavont-szoveg;
+                                    BeallitasokAllapot.visszavonhato-cel = SzovegMenuAllapot.visszavonas-maradt;
+                                    self.set-selection-offsets(
+                                        SzovegMenuAllapot.visszavont-kurzor,
+                                        SzovegMenuAllapot.visszavont-kurzor,
+                                    );
+                                }
+                                return accept;
+                            }
+                            if (SzovegMenuAllapot.ujra-billentyu(
+                                event.text, event.modifiers.control, event.modifiers.shift)) {
+                                if (SzovegMenuAllapot.mezo-ujra(3)) {
+                                    BeallitasokAllapot.p-import-cel = SzovegMenuAllapot.visszavont-szoveg;
+                                    BeallitasokAllapot.visszavonhato-cel = SzovegMenuAllapot.visszavonas-maradt;
+                                    self.set-selection-offsets(
+                                        SzovegMenuAllapot.visszavont-kurzor,
+                                        SzovegMenuAllapot.visszavont-kurzor,
+                                    );
+                                }
+                                return accept;
+                            }
+                            if (SzovegMenuAllapot.gepeles-toro-billentyu(
+                                event.text,
+                                event.modifiers.control,
+                                event.modifiers.alt,
+                                event.modifiers.meta,
+                            )) {
+                                SzovegMenuAllapot.mezo-gepeles-megtorve(
+                                    3,
+                                    SzovegMenuAllapot.beillesztes-billentyu(
+                                        event.text,
+                                        event.modifiers.control,
+                                        event.modifiers.shift,
+                                        event.modifiers.alt,
+                                        event.modifiers.meta,
+                                    ),
+                                );
+                            }
+                            return reject;
+                        }
+                    }
+                }
+
+                PicasaGomb {
+                    x: parent.width - 104px;
+                    y: 262px;
+                    width: 92px;
+                    height: 32px;
+                    felirat: "Tallózás...";
+                    kattintva => { BeallitasokAllapot.tallozas-kerve(); }
+                }
+            }
+
+            // Alapértelmezett OK gomb (kék fókuszkerettel) és Mégse gomb
+            Rectangle {
+                x: tartalom.width - 115px;
+                y: tartalom.height - 41px;
+                width: 38px;
+                height: 29px;
+
+                PicasaGomb {
+                    x: 0px;
+                    y: 0px;
+                    width: parent.width;
+                    height: parent.height;
+                    felirat: "OK";
+                    kattintva => { BeallitasokAllapot.ok-kerve(); }
+                }
+                Rectangle {
+                    x: 0px;
+                    y: 0px;
+                    width: parent.width;
+                    height: parent.height;
+                    border-width: 2px;
+                    border-color: #83a7bd;
+                    border-radius: 2.5px;
+                }
+            }
+
+            PicasaGomb {
+                x: tartalom.width - 69px;
+                y: tartalom.height - 41px;
+                width: 57px;
+                height: 29px;
+                felirat: "Mégse";
+                kattintva => { BeallitasokAllapot.bezaras-kerve(); }
+            }
         }
     }
 }

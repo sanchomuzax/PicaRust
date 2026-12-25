@@ -240,6 +240,7 @@ pub(super) fn alkalmaz_indulo_beallitas(
     let mod_ertek = indulo.tarolt.felirat_mod.clone();
     let cella_meret = tarolt_cella_meret(indulo.tarolt.cella_meret.as_deref());
     super::nezo_felulet::enter_beallitas_alkalmazasa(app, &indulo);
+    crate::beallitasok_felulet::indulo_beallitas_alkalmazasa(app, &indulo);
     super::nezo_felulet::felirat_atvetel_kihagyva_beallit(&indulo.tarolt);
     let felhasznaloi_valtas = kezelo
         .oldalsav_kezelo
@@ -740,7 +741,7 @@ impl Kezelo {
     }
 
     /// A kép helyi menüje innen tudja a kijelölés első képét és darabszámát.
-    pub(super) fn kijeloles_kozzetetele(&self, app: &AppWindow) {
+    pub(crate) fn kijeloles_kozzetetele(&self, app: &AppWindow) {
         let kijelolt = self.kijeloles.kijelolt();
         let kijelolt_db = i32::try_from(kijelolt.len()).unwrap_or(i32::MAX);
         app.set_kijelolt_db(kijelolt_db);

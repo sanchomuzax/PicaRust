@@ -47,6 +47,14 @@ pub(crate) const KULCS_SZIN_MRU: [&str; 5] = [
     "picker/mru_3",
     "picker/mru_4",
 ];
+#[path = "beallitas_opciok.rs"]
+mod opciok;
+pub(crate) use opciok::{
+    logikai_ertek, tarolt_beallitas_ful, TaroltBeallitasOpciok, KULCS_ALBUM_KIVETEL_KIHAGYASA,
+    KULCS_EFFEKTEK, KULCS_FRISSITES_ELLENORZES, KULCS_GYORSITOTAR_TORLES, KULCS_SEGEDJELOLESEK,
+    KULCS_TORLES_MEGEROSITES, KULCS_UTOLSO_BEALLITAS_FUL, KULCS_VEGLEGES_TORLES_MEGEROSITES,
+};
+
 /// A felirat átvételének "Ne kérdezze meg újra" jelölője (`ConfirmDialog`).
 pub(crate) const KULCS_FELIRAT_ATVETEL_KIHAGYASA: &str = "confirm/copyCaptionOverwrite/remember";
 
@@ -69,6 +77,7 @@ pub struct TaroltMappalistaAdat {
     pub(crate) szin_mru: [Option<String>; 5],
     pub(crate) felirat_atvetel_kihagyva: Option<String>,
     pub(crate) utolso_mappa: Option<String>,
+    pub(crate) opciok: Box<TaroltBeallitasOpciok>,
 }
 
 impl TaroltMappalistaAdat {
@@ -170,7 +179,9 @@ fn ertelmez(tartalom: &str) -> TaroltMappalistaAdat {
             KULCS_CELLA_MERET => adat.cella_meret = Some(ertek),
             KULCS_FELIRAT_ATVETEL_KIHAGYASA => adat.felirat_atvetel_kihagyva = Some(ertek),
             KULCS_UTOLSO_MAPPA => adat.utolso_mappa = Some(utvonal_dekodol(&ertek)),
-            _ => {}
+            _ => {
+                let _ = opciok::ertelmez_kulcs(&mut adat.opciok, kulcs, &ertek, utvonal_dekodol);
+            }
         }
     }
     adat

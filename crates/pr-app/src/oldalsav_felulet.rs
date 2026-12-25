@@ -116,7 +116,7 @@ pub(crate) struct OldalsavKezelo {
     /// Mappánként a legutóbb borítónak kért kép.
     borito_kerve: HashMap<PathBuf, Foto>,
     /// Külön megosztott, hogy a kilépési várakozásnak ne kelljen az oldalsávot kölcsönöznie.
-    pub(super) iro: Option<Rc<BeallitasIro>>,
+    pub(crate) iro: Option<Rc<BeallitasIro>>,
     volt_nezet_adat: bool,
     volt_felhasznaloi_valtas: bool,
     volt_szelesseg_felhasznaloi_valtas: bool,
@@ -188,7 +188,7 @@ impl OldalsavKezelo {
         self.szinkronizal(app);
     }
 
-    pub(super) fn szinkronizal(&self, app: &AppWindow) {
+    pub(crate) fn szinkronizal(&self, app: &AppWindow) {
         let uj_nezet = app.get_fa_nezet() != self.modell.fa_nezet();
         self.lista_frissit(self.modell.slint_elemek(&self.boritok), uj_nezet);
         app.set_mappafejlec(SharedString::from(self.modell.fejlec_szoveg()));
@@ -381,6 +381,12 @@ impl OldalsavKezelo {
     pub(super) fn borito_erkezett(&mut self, ut: String, img: Image) -> bool {
         self.boritok.insert(ut, img);
         self.modell.belyegkepek_latszanak()
+    }
+
+    /// Kiüríti a memóriában tartott mappaborító-bélyegképeket (#874).
+    pub(crate) fn boritok_uritese(&mut self) {
+        self.boritok.clear();
+        self.borito_kerve.clear();
     }
 
     /// Feljegyzi a mappa borítókérését; hamis, ha ugyanezt a képet már kértük. Új kép vagy
