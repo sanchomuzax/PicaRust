@@ -6,6 +6,10 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.104.0] - 2026-12-25
+
+- A végleges törlés kérdésében a Shift+Tab is vált a gombok között, a gyors Tab és Enter után a fókusz a választott gombon marad, és amíg jóváhagyott törlés fut, új törlés nem kérhető. (#722)
+
 ## [0.103.0] - 2026-12-25
 
 - Az Átnevezés a Windows egyéni rövid dátum- és időformáját, a régi nyelvkódokat és a PicasaPy szerinti felvételi időket használja, az ablaka pedig ugyanott, ugyanakkora betűkkel nyílik, mint a PicasaPy-ban. (#702)
