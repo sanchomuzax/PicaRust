@@ -548,9 +548,7 @@ pub(super) fn esemeny(
                 let kihagyva = a.felirat_atvetel_kihagyva;
                 // elforgatva a mentett sarok a képen kívül is lehet: a húzás a
                 // kiinduló helyig (és a képen belül) mozoghat
-                let (kx, ky) = a
-                    .huzas_kezdet
-                    .unwrap_or((a.piszkozat.x, a.piszkozat.y));
+                let (kx, ky) = a.huzas_kezdet.unwrap_or((a.piszkozat.x, a.piszkozat.y));
                 match muvelet {
                     "text-huzas-kezdet" => {
                         a.huzas_kezdet = Some((a.piszkozat.x, a.piszkozat.y));
@@ -681,8 +679,7 @@ pub(super) fn esemeny(
                     !a.hibas && a.piszkozat.alkalmazhato()
                 });
                 app.global::<SzovegAllapot>().set_alkalmazhato(alkalmazhato);
-            } else if tartalom_valtozott
-                || !matches!(muvelet, "text-hely-y" | "text-huzas-kezdet")
+            } else if tartalom_valtozott || !matches!(muvelet, "text-hely-y" | "text-huzas-kezdet")
             {
                 szinkron(app, true);
             }

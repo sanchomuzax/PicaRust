@@ -410,3 +410,35 @@ fn tdd725r_ures_szoveg_a_picasapy_kepehez_merve() -> Result<(), String> {
         Ok(())
     })
 }
+
+#[test]
+fn tdd725r_allo_keretsav_jobb_gombbal_nem_mozgat() -> Result<(), String> {
+    let m = minta(
+        "725r-keretsav-jobb",
+        &[blokk("Allo felirat", 0.4, 0.3, 36.0)],
+    )?;
+    let (album, fotok) = (m.album.clone(), m.fotok.clone());
+    futtat(move || {
+        let (mut p, _) = nyit(&album, &fotok)?;
+        utem(&mut p);
+        let keret = kek_keret(&p.rajzol())?;
+        let sav = (keret.bal + 20.0, keret.felso + 2.0);
+        let elotte = allapot(&p);
+        huzas_gombbal(
+            &mut p,
+            &[sav, (sav.0 + 60.0, sav.1 + 40.0)],
+            PointerEventButton::Right,
+        );
+        assert_eq!(allapot(&p), elotte, "a jobb gomb nem mozgat a keretsávról");
+        huzas_gombbal(
+            &mut p,
+            &[sav, (sav.0 + 60.0, sav.1 + 40.0)],
+            PointerEventButton::Left,
+        );
+        assert!(
+            allapot(&p).2 > elotte.2 + 0.05,
+            "a bal gomb mozgat a keretsávról"
+        );
+        Ok(())
+    })
+}
