@@ -47,7 +47,7 @@ export global AthelyezesAllapot {
     callback export-kert(); callback export-valasz(int); pure callback export-nev-szures(string, bool) -> string;
     in property <bool> export-nyitva; in property <bool> export-kerdes; in property <bool> export-engedelyezett; in property <bool> export-van-film;
     // az export eredményének lapja (szélesebb); a vízjel a jegy szerint még tiltott (#738)
-    in property <bool> export-eredmeny; in property <bool> export-vizjel-engedelyezett;
+    in property <bool> export-eredmeny;
     in-out property <string> export-hely; in-out property <string> export-nev; in-out property <string> export-meret: "800";
     in-out property <bool> export-sorszamozas; in-out property <bool> export-atmeretez: true; in-out property <bool> export-film-teljes;
     in-out property <bool> export-vizjel; in-out property <string> export-vizjel-szoveg;
@@ -280,10 +280,9 @@ component ExportParbeszed inherits FocusScope {
         engedelyezett: AthelyezesAllapot.export-van-film;
         kattintva => { AthelyezesAllapot.export-film-teljes = true; } }
     ExportCimke { y: 345px; text: "Vízjel:"; }
-    ExportJelolo { x: 156px; y: 339px; felirat: "Vízjel hozzáadása"; be <=> AthelyezesAllapot.export-vizjel;
-        engedelyezett: AthelyezesAllapot.export-vizjel-engedelyezett; }
+    ExportJelolo { x: 156px; y: 339px; felirat: "Vízjel hozzáadása"; be <=> AthelyezesAllapot.export-vizjel; }
     ExportMezo { x: 156px; y: 372px; width: 448px; szoveg <=> AthelyezesAllapot.export-vizjel-szoveg;
-        engedelyezett: AthelyezesAllapot.export-vizjel-engedelyezett && AthelyezesAllapot.export-vizjel; }
+        engedelyezett: AthelyezesAllapot.export-vizjel; }
     Text { x: 156px; y: 401px; width: 448px; height: 30px; wrap: word-wrap; font-size: 11px; color: #7a776f;
         text: "A fotókra rábélyegezheti saját nevét, egy internetes domain nevét vagy egy szerzői jogi közleményt."; }
     Gomb { x: 438px; y: 435px; szelesseg: 79px; magassag: 29px; felirat: "Exportálás"; engedelyezett: AthelyezesAllapot.export-hely != "";

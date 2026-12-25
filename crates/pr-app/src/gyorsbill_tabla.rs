@@ -322,11 +322,11 @@ pub const KOTESEK: &[Kotes] = &[
     Kotes {
         billentyu: "Ctrl+Shift+S",
         parancsazonosito: ParancsAzonosito::KepExportalasa,
-        hatokor: Hatokor::Racs,
+        hatokor: Hatokor::RacsEsNezo,
         nezettipusok: MINDEN_NEZET,
-        tiltasi_feltetel: TiltoFeltetel::KepCel,
+        tiltasi_feltetel: TiltoFeltetel::KepCelVetitesNelkul,
         menutetelek: &["menuFileExport"],
-        forras: "spec 2.5 #6/3.3 0xd6dab4, cmd 0x9c81; spec 5: kijelölés nélkül tiltott",
+        forras: "spec 2.5 #6/3.3 0xd6dab4, cmd 0x9c81; spec 5: kijelölés nélkül tiltott; nézőben a látott kép (#738)",
     },
     Kotes {
         billentyu: "Ctrl+Enter",

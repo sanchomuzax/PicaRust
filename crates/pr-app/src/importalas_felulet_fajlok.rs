@@ -26,11 +26,15 @@ pub(super) fn masol_a_mappaba(
     cel_mappa: &Path,
     forras: &Path,
     hatar: u32,
+    resz_horog: Option<&dyn Fn(&Path)>,
 ) -> Result<(PathBuf, u64), String> {
     let kiserok = kiserok::forras_kiseroi(forras)?;
     let ideiglenes = ideiglenes_fajl(cel_mappa)?;
     let eredmeny =
         masol_vagy_atmeretez(forras, &ideiglenes, hatar, ment_atmeretezettet).and_then(|bajt| {
+            if let Some(horog) = resz_horog {
+                horog(forras);
+            }
             vegleges_nevre(&ideiglenes, cel_mappa, forras, &kiserok).map(|cel| (cel, bajt))
         });
     if eredmeny.is_err() {

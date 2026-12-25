@@ -274,12 +274,17 @@ mod tesztek {
         billentyu(&mut p, Key::Home.into());
         billentyu(&mut p, Key::Delete.into());
         assert_eq!(f(&p).get_export_meret(), "401");
-        // a vízjel jelölője és mezője a jegy szerint tiltott (#738)
+        // a vízjel jelölője átkapcsolható, a mezője szerkeszthető
         p.kattint(358.0, 436.0, &[]);
+        assert!(!f(&p).get_export_vizjel(), "a jelölő nem váltott ki");
+        p.kattint(358.0, 436.0, &[]);
+        assert!(f(&p).get_export_vizjel(), "a jelölő nem váltott vissza");
         p.kattint(575.0, 467.0, &[]);
         gepel(&mut p, "z");
-        assert!(f(&p).get_export_vizjel(), "a tiltott jelölő átváltott");
-        assert_eq!(f(&p).get_export_vizjel_szoveg(), " sajat nev ");
+        assert!(
+            f(&p).get_export_vizjel_szoveg().contains('z'),
+            "a mező nem szerkeszthető"
+        );
         p.kattint(358.0, 202.0, &[]); // a számok jelölője ki, majd Mégse
         p.kattint(758.0, 532.0, &[]);
         assert!(!f(&p).get_export_nyitva());
@@ -309,9 +314,18 @@ mod tesztek {
         let kep = image::open(&exportalt)
             .map_err(|h| h.to_string())?
             .to_rgb8();
+        // a tárolt jelölő hat: a fehér felirat a jobb alsó sarokban van, a kép többi része piros
+        let feherek: Vec<(u32, u32)> = kep
+            .enumerate_pixels()
+            .filter(|(_, _, px)| px.0[1] > 150)
+            .map(|(x, y, _)| (x, y))
+            .collect();
+        assert!(!feherek.is_empty(), "a vízjel nem került a képre");
         assert!(
-            kep.pixels().all(|px| px.0[1] < 120),
-            "a tiltott vízjel nem kerülhet a képre"
+            feherek
+                .iter()
+                .all(|&(x, y)| x > kep.width() / 3 && y > kep.height() * 3 / 4),
+            "a vízjel nem a jobb alsó sarokban van"
         );
         let bajtok = std::fs::read(&exportalt).map_err(|h| h.to_string())?;
         let dqt = bajtok

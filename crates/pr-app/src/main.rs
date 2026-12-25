@@ -112,6 +112,8 @@ mod munkasok;
 mod nagy_kep_sorszam;
 // A néző képváltáshoz tartozó eszközlezárása és a késve érkező bélyegkép (#609).
 mod nezo_eszkuz;
+// A mentett feliratok a néző képébe rajzolva (#815).
+mod nezo_felirat;
 // A néző kirajzolt képe a képterület fizikai méretében (#627).
 mod nezo_kijelzo;
 pub mod picasa_atvetel;

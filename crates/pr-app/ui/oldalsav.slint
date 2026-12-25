@@ -4,8 +4,9 @@ import { ListView } from "std-widgets.slint";
 import { AlbumElem, AlbumokSzakasz } from "albumok.slint";
 import { HelyiMenuAllapot } from "helyimenu.slint";
 import { AthelyezesAllapot } from "athelyezes.slint";
+import { ProjektekSzakasz, ProjektAllapot, ExportaltMappa } from "projektek.slint";
 
-export { AlbumElem }
+export { AlbumElem, ProjektAllapot, ExportaltMappa }
 
 export struct MappaElem {
     nev: string,
@@ -139,7 +140,7 @@ export component Oldalsav inherits Rectangle {
     in property <bool> mappak-csukva;
     in-out property <length> gorgetes <=> mappalista.viewport-y;
     out property <length> lista-magassag: mappalista.visible-height;
-    out property <length> mappak-teteje: albumok-szakasz.height;
+    out property <length> mappak-teteje: albumok-szakasz.height + projektek.height;
 
     callback album-valasztva(string);
     callback albumfejlec-kapcsol();
@@ -150,6 +151,9 @@ export component Oldalsav inherits Rectangle {
 
     background: #f3f3f3;
 
+    // a Projektek fejléce az Albumok és a Mappák között mindig elfér
+    property <length> projekt-fejlec: ProjektAllapot.mappak.length > 0 ? 22px : 0px;
+
     albumok-szakasz := AlbumokSzakasz {
         x: 0px;
         y: 0px;
@@ -158,16 +162,24 @@ export component Oldalsav inherits Rectangle {
         aktiv-album: root.aktiv-album;
         csukva: root.albumok-csukva;
         // nyitott Mappák mellett a két lista felezi a helyet, csukottnál az albumoké mind
-        max-lista-magassag: max(0px, root.mappak-csukva ? root.height - 44px
-            : (root.height - 44px) / 2);
+        max-lista-magassag: max(0px, root.mappak-csukva ? root.height - 44px - root.projekt-fejlec
+            : (root.height - 44px - root.projekt-fejlec) / 2);
         album-valasztva(token) => { root.album-valasztva(token); }
         fejlec-kapcsol => { root.albumfejlec-kapcsol(); }
     }
 
-    // gyűjtemény-fejléc (22px magas; az Albumok szakasz alatt)
-    Rectangle {
+    // a PicasaPy sorrendje: Albumok, Projektek, Mappák
+    projektek := ProjektekSzakasz {
         x: 0px;
         y: albumok-szakasz.height;
+        width: parent.width;
+        max-lista-magassag: max(0px, (root.height - albumok-szakasz.height - 60px) / 2);
+    }
+
+    // gyűjtemény-fejléc (22px magas; a Projektek szakasz alatt)
+    Rectangle {
+        x: 0px;
+        y: root.mappak-teteje;
         width: parent.width;
         height: 22px;
         background: @linear-gradient(180deg, #eef0f2 0%, #e1e4e7 100%);
@@ -229,9 +241,9 @@ export component Oldalsav inherits Rectangle {
     mappalista := ListView {
         visible: !root.mappak-csukva;
         x: 0px;
-        y: albumok-szakasz.height + 22px;
+        y: root.mappak-teteje + 22px;
         width: parent.width;
-        height: max(0px, parent.height - albumok-szakasz.height - 22px);
+        height: max(0px, parent.height - root.mappak-teteje - 22px);
 
         for mappa[i] in root.mappak: Rectangle {
             width: parent.width;

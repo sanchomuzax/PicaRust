@@ -257,7 +257,7 @@ fn tdd751_gepeles_elhelyezes_elott_tiltott_sav_kattinthato_es_felirat_rakerdez(
             "Piszkozat"
         );
         // "Igen" gomb megerősíti az átvételt.
-        p.kattint(557.0, 373.0);
+        p.kattint(518.0, 383.0);
         assert!(!p
             .app
             .global::<crate::SzovegAllapot>()
@@ -277,8 +277,8 @@ fn tdd751_gepeles_elhelyezes_elott_tiltott_sav_kattinthato_es_felirat_rakerdez(
             .app
             .global::<crate::SzovegAllapot>()
             .get_felirat_kerdes_nyitva());
-        p.kattint(315.0, 330.0);
-        p.kattint(557.0, 373.0);
+        p.kattint(353.0, 343.0);
+        p.kattint(518.0, 383.0);
         p.kattint(600.0, 400.0);
         gepel(&mut p, "Masodik");
         p.kattint(140.0, 170.0);
@@ -383,6 +383,7 @@ fn tdd751_szinkerek_mru_hosszu_tobbsoros_es_alahuzas() -> Result<(), String> {
                 1.0,
                 0.0,
                 0,
+                -1,
                 -1,
             )
         };
@@ -511,6 +512,28 @@ fn tdd751_fajlfigyelo_ujratoltes_es_lapozas_utani_mentes() -> Result<(), String>
     .map_err(|_| "a tesztszál pánikolt".to_owned())?
 }
 
+/// Az `a` azon képpontjai, amelyeknek a `b` 3x3-as környezetében nincs 40-en belüli párjuk.
+fn parja_nincs(a: &RgbImage, b: &RgbImage) -> usize {
+    let kozel = |p: &Rgb<u8>, q: &Rgb<u8>| p.0.iter().zip(&q.0).all(|(c, d)| c.abs_diff(*d) <= 40);
+    a.enumerate_pixels()
+        .filter(|&(x, y, p)| {
+            !(y.saturating_sub(1)..=(y + 1).min(b.height() - 1)).any(|by| {
+                (x.saturating_sub(1)..=(x + 1).min(b.width() - 1))
+                    .any(|bx| kozel(p, b.get_pixel(bx, by)))
+            })
+        })
+        .count()
+}
+
+/// A festék összege: a bal felső, háttérszínű képponttól vett eltérések.
+fn festek(kep: &RgbImage) -> u64 {
+    let hatter = kep.get_pixel(0, 0).0;
+    kep.pixels()
+        .flat_map(|p| p.0.iter().zip(&hatter))
+        .map(|(c, h)| u64::from(c.abs_diff(*h)))
+        .sum()
+}
+
 #[test]
 fn tdd751_forgatott_mentett_stilusazonossag_es_textactive_nulla() -> Result<(), String> {
     let alap = crate::kepernyokep::racs_tesztek::TesztMappa::uj("751-forg-rejtett")?;
@@ -566,12 +589,17 @@ fn tdd751_forgatott_mentett_stilusazonossag_es_textactive_nulla() -> Result<(), 
             "Rejtett"
         );
 
-        // Stílusazonosság: félkövér + dőlt + 50% átlátszóság gépeléskor vs Alkalmaz után.
+        // A PicasaPy az átlátszóságot csak előnézetben használja; Alkalmaz után
+        // a mentett felirat azonnal tömör, félkövér és dőlt marad.
+        // Az üres képrész kattintása új helyet kezd, a piszkozat tartalmát
+        // megtartja, az eredeti rejtett blokk pedig megmarad.
         p.kattint(450.0, 250.0);
         gepel(&mut p, "Stilus");
         // Félkövér (191, 231), Dőlt (214, 231), Átlátszóság csúszka félállás (140, 457).
         p.kattint(191.0, 231.0);
         p.kattint(214.0, 231.0);
+        // a festék mércéje a még tömör piszkozat: Alkalmaz után is tömör lesz (#815)
+        let tomor = p.rajzol();
         p.kattint(140.0, 457.0);
         {
             let globalis = p.app.global::<crate::SzovegAllapot>();
@@ -594,19 +622,49 @@ fn tdd751_forgatott_mentett_stilusazonossag_es_textactive_nulla() -> Result<(), 
                 && !p.app.global::<crate::SzovegAllapot>().get_fuggoben()
         })?;
         let alkalmaz_utan = p.rajzol();
-        let mut nagy_kulonbseg = 0;
-        for yy in 245..285 {
-            for xx in 445..530 {
-                let a = gepeles_kozben.get_pixel(xx, yy).0;
-                let b = alkalmaz_utan.get_pixel(xx, yy).0;
-                if a.iter().zip(b.iter()).any(|(x, y)| x.abs_diff(*y) > 40) {
-                    nagy_kulonbseg += 1;
-                }
-            }
-        }
+        // A mentett feliratot a közös rajzoló festi (#815), a piszkozatot a szerkesztőé: a
+        // betűélek simítása egy képpontnyit eltérhet. A stílust ezért a 3x3-as környezetben
+        // párt nem találó képpontok (dőlés, hely) és a festék összege (félkövér,
+        // átlátszóság) őrzik.
+        let resz = |kep: &RgbImage| image::imageops::crop_imm(kep, 445, 245, 85, 40).to_image();
+        let (elotte, utana) = (resz(&gepeles_kozben), resz(&alkalmaz_utan));
+        let nagy_kulonbseg = parja_nincs(&elotte, &utana) + parja_nincs(&utana, &elotte);
         assert!(
-            nagy_kulonbseg <= 20,
-            "Alkalmaz után a félkövér/dőlt/átlátszóság ugyanúgy nézzen ki: {nagy_kulonbseg} eltérő pixel"
+            nagy_kulonbseg > 20,
+            "Alkalmaz után a PicasaPy szerint a felirat tömör: {nagy_kulonbseg} eltérő pixel"
+        );
+        let alkalmazott = p.app.global::<crate::SzovegAllapot>().get_blokkok();
+        assert_eq!(alkalmazott.row_count(), 2);
+        assert_eq!(
+            alkalmazott
+                .row_data(0)
+                .map(|blokk| blokk.tartalom.to_string()),
+            Some("Rejtett".to_owned()),
+            "a rejtett blokk megmarad új elhelyezés indításakor"
+        );
+        assert_eq!(
+            alkalmazott
+                .row_data(1)
+                .map(|blokk| blokk.tartalom.to_string()),
+            Some("RejtettStilus".to_owned()),
+            "az új helyre a piszkozat szövege kerül"
+        );
+        assert_eq!(
+            alkalmazott.row_data(1).map(|blokk| blokk.atlatszosag),
+            Some(1.0),
+            "a mentett blokk előnézeti átlátszóság nélkül él tovább"
+        );
+        let (festek_elotte, festek_utana) = (festek(&resz(&tomor)), festek(&utana));
+        assert!(
+            festek_elotte.abs_diff(festek_utana) * 10 <= festek_elotte,
+            "Alkalmaz után ugyanannyi festék legyen: {festek_elotte} és {festek_utana}"
+        );
+        assert_eq!(
+            alkalmazott
+                .row_data(1)
+                .map(|blokk| (blokk.felkover, blokk.dolt)),
+            Some((true, true)),
+            "a félkövér és a dőlt stílus is mentődik"
         );
         Ok(())
     })

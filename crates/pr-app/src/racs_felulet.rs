@@ -282,6 +282,7 @@ pub(crate) fn kep_megnyitasa(
     app.set_nezo_cim(foto.ut.display().to_string().into());
     // az előnézet a rács már elforgatott bélyegképe: a forgatás a nagy képpel jön (#683)
     app.set_nezo_forgatas(0);
+    crate::nezo_felirat::elonezet_latszik(app, true);
     app.set_nezo_kep(elonezet.unwrap_or_default());
     app.set_nezo_aktualis_video(super::nezo_felulet::foto_video_e(&foto));
     if !app.get_nezo_nyitva() {
@@ -320,10 +321,7 @@ impl Kezelo {
         ));
         app.set_van_kijeloles(!self.kijeloles.kijelolt().is_empty());
         app.global::<crate::AthelyezesAllapot>()
-            .set_export_engedelyezett(
-                crate::menusor_felulet::exportalas_elerheto()
-                    && !self.kijeloles.kijelolt().is_empty(),
-            );
+            .set_export_engedelyezett(!self.kijeloles.kijelolt().is_empty());
         self.atmeretezes(app);
     }
 

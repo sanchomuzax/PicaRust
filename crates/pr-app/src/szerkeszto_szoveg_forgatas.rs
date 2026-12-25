@@ -158,6 +158,7 @@ fn doboz_meret(
         atlatszosag: 1.0,
         forgatas: 0.0,
         kurzor: None,
+        kijeloles: None,
     })
 }
 

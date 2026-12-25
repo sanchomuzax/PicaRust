@@ -4,6 +4,8 @@ use std::cell::Cell;
 use std::fs;
 use std::path::Path;
 use std::rc::Rc;
+use std::sync::{mpsc, Arc};
+use std::time::Duration;
 
 use image::{Rgb, RgbImage};
 use slint::platform::{Key, WindowEvent};
@@ -248,9 +250,11 @@ fn belyegkep_elotti_forgatas_lapozas_utan_sem_ures_nagy_elonezet_777() -> Eredme
     Ok(())
 }
 
-/// A "Kilépés most" futó importnál bevárja az épp futó import befejeződését (legfeljebb a
-/// kilépési keretig), így a csillag, a forgatás és a figyelt mappa kiíródik, `.import-*.resz` nem
-/// marad hátra (PicasaPy `wait_for_all_background_workers` mérés, #777).
+/// A "Kilépés most" futó importnál bevárja az épp futó import befejeződését (akkor is, ha
+/// egy nagyobb fájl másolása meghaladja a 2 másodperces beállításmentési keretet), így a
+/// csillag, a forgatás és a figyelt mappa kiíródik, `.import-*.resz` nem marad hátra (PicasaPy
+/// `wait_for_all_background_workers` 30s mérés, #777). A próba elbukik, ha az import már a
+/// bezárási kérés előtt véget ért.
 #[test]
 fn kilepes_most_bevarja_a_futo_importot_es_kiirja_az_init_777() -> Eredmeny {
     let (tar, _keptar, gyorstar, mut proba) = fajl_rendszer_proba("kilepes-most-bevar")?;
@@ -279,17 +283,36 @@ fn kilepes_most_bevarja_a_futo_importot_es_kiirja_az_init_777() -> Eredmeny {
     let (ki_iro, ki_torles) = proba.kezelo.oldalsav_kezelo.borrow().kilepo_varakozasok();
     crate::menusor_felulet::bekot_kilepessel(&proba.app, || {});
 
+    // A k01.jpg átmeneti `.import-*.resz` fájlja 2,3 másodpercre nyitva marad átnevezés előtt,
+    // így a 1,95 mp-es beállítási kereten túl is meg kell várni a fájl végét (#777).
+    let (resz_ki, resz_be) = mpsc::channel();
+    proba
+        .kezelo
+        .importalas
+        .teszthez_masolas_horgot_beallit(Some(Arc::new(move |ut| {
+            if ut.file_name().is_some_and(|n| n == "k01.jpg") {
+                let _ = resz_ki.send(());
+                std::thread::sleep(Duration::from_millis(2300));
+            }
+        })));
+
     // Import indítása, majd azonnali Fájl > Kilépés -> "Kilépés most" és kilépési kör.
     utem_nelkul_kattint(&mut proba, OSSZES_IMPORTALASA);
     assert!(imp(&proba).get_importalas_fut(), "az import nem indult el");
-    // az első kép már a célban van, tehát a megszakítás másolás közben éri az importot
-    let veg = std::time::Instant::now() + std::time::Duration::from_secs(20);
-    while !cel.join("Nyaralas").join("k00.jpg").is_file() {
-        if std::time::Instant::now() > veg {
-            return Err("az első kép nem készült el".to_owned());
-        }
-        std::thread::sleep(std::time::Duration::from_millis(2));
-    }
+    resz_be
+        .recv_timeout(Duration::from_secs(20))
+        .map_err(|e| format!("a k01.jpg .resz szakasza nem indult el: {e}"))?;
+    assert!(
+        cel.join("Nyaralas").join("k00.jpg").is_file(),
+        "az első kép nem készült el"
+    );
+
+    let import_varas = proba.kezelo.importalas.kilepo_varakozas();
+    assert_eq!(
+        import_varas.varj_kilepeskor(Duration::ZERO),
+        Some(false),
+        "az import már a bezárási kérés előtt véget ért"
+    );
 
     proba
         .app
@@ -301,8 +324,16 @@ fn kilepes_most_bevarja_a_futo_importot_es_kiirja_az_init_777() -> Eredmeny {
         "a kilépési kérdés nem jelent meg futó importnál"
     );
     utem_nelkul_kattint(&mut proba, KILEPES_MOST);
+    assert_eq!(
+        import_varas.varj_kilepeskor(Duration::ZERO),
+        Some(false),
+        "az import már a Kilépés most megnyomása előtt véget ért"
+    );
+    assert!(
+        !cel.join("Nyaralas").join(".picasa.ini").is_file(),
+        "a .picasa.ini már a kilépési várakozás előtt létrejött"
+    );
 
-    let import_varas = proba.kezelo.importalas.kilepo_varakozas();
     esemenyhurokkal_kilepes_importtal(
         || Ok(()),
         ki_iro.as_deref(),
@@ -311,8 +342,17 @@ fn kilepes_most_bevarja_a_futo_importot_es_kiirja_az_init_777() -> Eredmeny {
         Some(&import_varas),
     )
     .map_err(|e| e.to_string())?;
+    assert_eq!(
+        import_varas.varj_kilepeskor(Duration::ZERO),
+        None,
+        "a kilépési kör nem várta meg a futó fájl befejeződését"
+    );
 
     let cel_almappa = cel.join("Nyaralas");
+    assert!(
+        cel_almappa.join("k01.jpg").is_file(),
+        "a futó k01.jpg másolása nem fejeződött be"
+    );
     let maradek_resz: Vec<_> = fs::read_dir(&cel_almappa)
         .map_err(|e| e.to_string())?
         .filter_map(Result::ok)
@@ -342,6 +382,85 @@ fn kilepes_most_bevarja_a_futo_importot_es_kiirja_az_init_777() -> Eredmeny {
             || figyelt.contains(&*feloldott_cel.to_string_lossy()),
         "hiányzó figyelt mappa a watchedfolders.txt-ből: {figyelt}"
     );
+    Ok(())
+}
+
+/// Az importálás rácsában a beágyazott előnézetes RAW és (elérhető dekóderrel) a videó is
+/// valódi bélyegképpel jelenik meg, nem szürke helykitöltővel (#777).
+#[test]
+fn a_video_es_a_raw_belyegkepe_a_racsban_megjelenik_777() -> Eredmeny {
+    let (tar, _keptar, _gyorstar, mut proba) = fajl_rendszer_proba("video-raw-racs")?;
+    let forras = tar.0.join("forras");
+    let cel = tar.0.join("cel");
+    fs::create_dir_all(&forras).map_err(|e| e.to_string())?;
+    fs::create_dir_all(&cel).map_err(|e| e.to_string())?;
+
+    // 0. cella: beágyazott kék JPEG előnézettel rendelkező RAW fájl.
+    let mut kek_jpg = Vec::new();
+    image::DynamicImage::ImageRgb8(RgbImage::from_pixel(240, 180, Rgb([30, 80, 220])))
+        .write_to(
+            &mut std::io::Cursor::new(&mut kek_jpg),
+            image::ImageFormat::Jpeg,
+        )
+        .map_err(|e| e.to_string())?;
+    let mut raw_tarolo = b"CR2-RAW-PRELUDE".to_vec();
+    raw_tarolo.extend_from_slice(&kek_jpg);
+    fs::write(forras.join("foto.cr2"), &raw_tarolo).map_err(|e| e.to_string())?;
+
+    // 1. cella: piros képkockájú videó (`ffmpeg`-gel, ha elérhető a gépen).
+    let kocka = tar.0.join("kocka.png");
+    RgbImage::from_pixel(240, 180, Rgb([220, 40, 35]))
+        .save(&kocka)
+        .map_err(|e| e.to_string())?;
+    let video = forras.join("klip.mp4");
+    let van_video_dekoder = match std::process::Command::new("ffmpeg")
+        .args(["-v", "error", "-y", "-loop", "1", "-i"])
+        .arg(&kocka)
+        .args(["-t", "0.2", "-pix_fmt", "yuv420p"])
+        .arg(&video)
+        .status()
+    {
+        Ok(statusz) if statusz.success() => true,
+        Ok(statusz) => return Err(format!("a próbavideó nem készült el: {statusz}")),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            fs::write(&video, b"nincs dekoder").map_err(|e| e.to_string())?;
+            false
+        }
+        Err(e) => return Err(e.to_string()),
+    };
+
+    megnyit_forrassal(&mut proba, &forras, &cel, 2)?;
+    varj(&mut proba, "RAW és videó bélyegkép a rácsban", |p| {
+        let kepek = imp(p).get_kepek();
+        kepek.row_count() == 2
+            && kepek.row_data(0).is_some_and(|k| k.van_belyeg)
+            && kepek.row_data(1).is_some_and(|k| k.van_belyeg)
+    })?;
+
+    for magas in [MAGAS - 5, MAGAS, MAGAS + 5] {
+        proba
+            .ablak
+            .set_size(slint::PhysicalSize::new(SZELES, magas));
+        let kep = rajzol(&mut proba, SZELES, magas)?;
+        let raw_px = kep.get_pixel(36, 331).0;
+        assert!(
+            raw_px[2] > 170 && raw_px[0] < 70,
+            "a RAW bélyegkép nem jelent meg a rácsban (magasság {magas}): {raw_px:?}"
+        );
+        let video_px = kep.get_pixel(116, 331).0;
+        if van_video_dekoder {
+            assert!(
+                video_px[0] > 170 && video_px[2] < 70,
+                "a videó bélyegkép nem jelent meg a rácsban (magasság {magas}): {video_px:?}"
+            );
+        } else {
+            assert_eq!(
+                video_px,
+                [232, 232, 232],
+                "dekóder nélküli videó helyén nem a helykitöltő látszik: {video_px:?}"
+            );
+        }
+    }
     Ok(())
 }
 
