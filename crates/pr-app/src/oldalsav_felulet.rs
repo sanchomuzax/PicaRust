@@ -716,7 +716,11 @@ pub(super) fn varj_kilepeskor(
     kilepesi_kor(iro, varakozas, szerkeszto_munkas, None, false);
 }
 
-/// Egy bezárási kör: a beállításíró, a szerkesztőmunkás és a futó importálás közös határidőn osztozik.
+/// A futó importálás kilépési várakozása a PicasaPy mintájára (30 másodperc, #777).
+const IMPORT_KILEPESI_HATARIDO: std::time::Duration = std::time::Duration::from_secs(30);
+
+/// Egy bezárási kör: a futó importálás külön 30 mp-es kerettel fejezi be a másolt fájlt, a többi
+/// háttéríró a közös kilépési kereten osztozik.
 pub(super) fn kilepesi_kor(
     iro: Option<&BeallitasIro>,
     varakozas: Option<&OlvasatlanTorlesVarakozas>,
@@ -724,13 +728,13 @@ pub(super) fn kilepesi_kor(
     import_varakozas: Option<&crate::importalas_felulet_munkas::ImportVarakozas>,
     jon_meg_kor: bool,
 ) {
-    let hatar = std::time::Instant::now() + KILEPESI_VARAKOZASI_KERET;
     if let Some(varakozas) = varakozas {
         varakozas.kilepo_munkat_indit();
     }
     if let Some(import) = import_varakozas {
-        let _ = import.varj_kilepeskor(hatar.saturating_duration_since(std::time::Instant::now()));
+        let _ = import.varj_kilepeskor(IMPORT_KILEPESI_HATARIDO);
     }
+    let hatar = std::time::Instant::now() + KILEPESI_VARAKOZASI_KERET;
     if let Some(iro) = iro {
         let _ = iro.varj_kilepeskor(hatar.saturating_duration_since(std::time::Instant::now()));
     }
