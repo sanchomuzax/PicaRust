@@ -53,6 +53,47 @@ fn xmp_blokk(csomag: &[u8]) -> Vec<u8> {
     szegmens(0xE1, &[XMP_AZONOSITO, csomag].concat())
 }
 
+fn kiterjesztett_xmp_blokkok(csomag: &[u8], darab_meret: usize) -> Vec<Vec<u8>> {
+    let guid = b"0123456789ABCDEF0123456789ABCDEF";
+    csomag
+        .chunks(darab_meret)
+        .enumerate()
+        .map(|(i, adat)| {
+            let mut torzs = b"http://ns.adobe.com/xmp/extension/\0".to_vec();
+            torzs.extend_from_slice(guid);
+            torzs.extend_from_slice(&(csomag.len() as u32).to_be_bytes());
+            torzs.extend_from_slice(&((i * darab_meret) as u32).to_be_bytes());
+            torzs.extend_from_slice(adat);
+            szegmens(0xE1, &torzs)
+        })
+        .collect()
+}
+
+fn exportalt_vagott(tar: &Tar, nev: &str, blokkok: &[Vec<u8>]) -> Result<Vec<u8>, String> {
+    kep(&tar.f("alap.jpg"), 640, 480)?;
+    let forras = tar.f(nev);
+    fs::write(
+        &forras,
+        szegmensekkel(&bajtok(&tar.f("alap.jpg"))?, blokkok),
+    )
+    .map_err(|e| e.to_string())?;
+    fs::write(
+        tar.0.join("forras/.picasa.ini"),
+        format!("[{nev}]\ncrop=rect64(000000008000ffff)\nfilters=crop64=1,000000008000ffff;\n"),
+    )
+    .map_err(|e| e.to_string())?;
+    let j = exportal(
+        &[Elem {
+            forras,
+            taken_at_override: None,
+        }],
+        &tar.cel(),
+        &merettel(200),
+    );
+    assert!(j.hibas.is_empty(), "{:?}", j.okok);
+    bajtok(&tar.cel().join(nev))
+}
+
 /// Telítetlen színű negyedek finom sakktáblával: a felcserélt Cb/Cr, a hibás DCT vagy
 /// AC-kódolás a dekódolt képpontokon látszik.
 fn szines_kep() -> RgbImage {
@@ -247,6 +288,200 @@ fn tdd787_j4_belyegkep_nelkuli_ertelmezhetetlen_xmp_valtozatlan_marad() -> Resul
     assert!(
         tartalmazza(&ki, &csonka),
         "bélyegkép nélkül nincs mit törölni"
+    );
+    Ok(())
+}
+
+#[test]
+fn tdd787_j6_a_masodik_exif_belyegkepe_is_kikerul() -> Result<(), String> {
+    let tar = Tar::uj("masodik-exif")?;
+    let elso = szegmens(
+        0xE1,
+        &[b"Exif\0\0".as_slice(), b"II*\0\x08\0\0\0\0\0\0\0\0\0"].concat(),
+    );
+    let titok = b"SECOND_EXIF_THUMB_787";
+    let ifd0 = tabla(&[], 14);
+    let ifd1 = tabla(&[(0x0201, 4, 1, 44), (0x0202, 4, 1, titok.len() as u32)], 0);
+    let mut tiff = b"II*\0\x08\0\0\0".to_vec();
+    tiff.extend_from_slice(&ifd0);
+    tiff.extend_from_slice(&ifd1);
+    assert_eq!(tiff.len(), 44);
+    tiff.extend_from_slice(titok);
+    let masodik = szegmens(0xE1, &[b"Exif\0\0".as_slice(), &tiff].concat());
+    let ki = exportalt(&tar, "ket_exif.jpg", &[elso, masodik])?;
+    assert!(
+        !tartalmazza(&ki, titok),
+        "a második EXIF-szegmens régi bélyegképe bent maradt"
+    );
+    Ok(())
+}
+
+#[test]
+fn tdd787_j7_a_kiterjesztett_xmp_belyegkepe_kikerul_es_a_kulcsszo_megmarad() -> Result<(), String> {
+    let tar = Tar::uj("extended-xmp")?;
+    let feltoltes = "a".repeat(70_000);
+    let xml = format!(
+        "{META_KEZDET}{RDF_KEZDET}{KULCSSZO}<dc:source>{feltoltes}</dc:source>{BELYEGKEPEK}{RDF_VEG}{META_VEG}"
+    );
+    let guid = "0123456789ABCDEF0123456789ABCDEF";
+    let hivatkozas = format!(
+        "{META_KEZDET}<rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"><rdf:Description rdf:about=\"\" xmlns:xmp=\"http://ns.adobe.com/xap/1.0/\" xmlns:xmpNote=\"http://ns.adobe.com/xmp/note/\" xmpNote:HasExtendedXMP=\"{guid}\"/></rdf:RDF>{META_VEG}"
+    );
+    let mut blokkok = vec![xmp_blokk(hivatkozas.as_bytes())];
+    blokkok.extend(kiterjesztett_xmp_blokkok(xml.as_bytes(), 30_000));
+    let ki = exportalt(&tar, "extended.jpg", &blokkok)?;
+    assert!(
+        !tartalmazza(&ki, TITOK),
+        "a kiterjesztett XMP-bélyegkép bent maradt"
+    );
+    assert!(tartalmazza(&ki, b"utazas"), "az XMP-kulcsszó elveszett");
+    let xmp = xmp_szegmens_a_kimenetbol(&ki).ok_or("hiányzik a standard XMP")?;
+    let ext = super::metaadat::szegmensek(&ki)
+        .into_iter()
+        .filter(|(m, s)| {
+            *m == 0xE1
+                && s.get(4..)
+                    .is_some_and(|b| b.starts_with(b"http://ns.adobe.com/xmp/extension/\0"))
+        })
+        .collect::<Vec<_>>();
+    assert!(
+        ext.len() > 1,
+        "a kimeneti extension csomag maradjon darabolt"
+    );
+    let uj_guid = ext[0].1[4 + b"http://ns.adobe.com/xmp/extension/\0".len()..][..32].to_vec();
+    assert!(
+        xmp.contains(&format!(
+            "xmpNote:HasExtendedXMP=\"{}\"",
+            String::from_utf8_lossy(&uj_guid)
+        )),
+        "a standard XMP mutatója kövesse az új extension GUID-ot: {xmp}"
+    );
+    assert_ne!(
+        uj_guid,
+        guid.as_bytes(),
+        "a módosított csomag GUID-ja változzon"
+    );
+    Ok(())
+}
+
+#[test]
+fn tdd787_j8_csonka_ifd1_eseten_sem_maradnak_bent_a_belyegkeppontok() -> Result<(), String> {
+    let tar = Tar::uj("csonka-ifd1")?;
+    let titok = b"THMB";
+    let mut tiff = b"II*\0\x08\0\0\0".to_vec();
+    tiff.extend_from_slice(&tabla(&[], 14));
+    tiff.extend_from_slice(&3u16.to_le_bytes());
+    tiff.extend_from_slice(&bejegyzes(0x0201, 4, 1, &44u32.to_le_bytes()));
+    tiff.extend_from_slice(&bejegyzes(
+        0x0202,
+        4,
+        1,
+        &(titok.len() as u32).to_le_bytes(),
+    ));
+    tiff.resize(44, 0);
+    tiff.extend_from_slice(titok);
+    assert_eq!(tiff.len(), 48);
+    let exif = szegmens(0xE1, &[b"Exif\0\0".as_slice(), &tiff].concat());
+    let ki = exportalt(&tar, "csonka.jpg", &[exif])?;
+    assert!(
+        !tartalmazza(&ki, titok),
+        "a csonka IFD1 után maradtak forrás-bélyegképpontok"
+    );
+    Ok(())
+}
+
+#[test]
+fn tdd787_j9_ifd1_tulnyulo_belyegkephossz_eseten_sem_maradnak_bent_a_bajtok() -> Result<(), String>
+{
+    let tar = Tar::uj("tulnyulo-ifd1")?;
+    let titok = b"THUMB_OVERFLOW_787";
+    let ifd0 = tabla(&[], 14);
+    let ifd1 = tabla(&[(0x0201, 4, 1, 44), (0x0202, 4, 1, 65_535)], 0);
+    let mut tiff = b"II*\0\x08\0\0\0".to_vec();
+    tiff.extend_from_slice(&ifd0);
+    tiff.extend_from_slice(&ifd1);
+    assert_eq!(tiff.len(), 44);
+    tiff.extend_from_slice(titok);
+    let exif = szegmens(0xE1, &[b"Exif\0\0".as_slice(), &tiff].concat());
+    let ki = exportalt(&tar, "tulnyulo.jpg", &[exif])?;
+    assert!(
+        !tartalmazza(&ki, titok),
+        "a blokkon túlnyúló bélyegképhossz mellett a bájtok bent maradtak"
+    );
+    Ok(())
+}
+
+#[test]
+fn tdd787_j10_azonos_ifd1_belyegkepet_mutato_mezoparoknal_is_nullaz() -> Result<(), String> {
+    let tar = Tar::uj("ifd1-alias")?;
+    let titok = b"THUMB_ALIAS_787";
+    let ifd0 = tabla(&[], 14);
+    let ifd1 = tabla(
+        &[
+            (0x0201, 4, 1, 68),
+            (0x0202, 4, 1, titok.len() as u32),
+            (0x0111, 4, 1, 68),
+            (0x0117, 4, 1, titok.len() as u32),
+        ],
+        0,
+    );
+    let mut tiff = b"II*\0\x08\0\0\0".to_vec();
+    tiff.extend_from_slice(&ifd0);
+    tiff.extend_from_slice(&ifd1);
+    assert_eq!(tiff.len(), 68);
+    tiff.extend_from_slice(titok);
+    let exif = szegmens(0xE1, &[b"Exif\0\0".as_slice(), &tiff].concat());
+    let ki = exportalt(&tar, "alias.jpg", &[exif])?;
+    assert!(
+        !tartalmazza(&ki, titok),
+        "a két mezőpár ugyanarra a bélyegképadatra mutat"
+    );
+    Ok(())
+}
+
+#[test]
+fn tdd787_j11_vagott_keprol_olvashatatlan_exif_szegmens_kimarad() -> Result<(), String> {
+    let tar = Tar::uj("crop-invalid-exif")?;
+    let titok = b"INVALID_IFD0_787";
+    let exif = szegmens(
+        0xE1,
+        &[
+            b"Exif\0\0".as_slice(),
+            b"II*\0\xFF\xFF\xFF\x7F".as_slice(),
+            titok,
+        ]
+        .concat(),
+    );
+    let eredeti = exportalt(&tar, "egesz.jpg", std::slice::from_ref(&exif))?;
+    assert!(
+        tartalmazza(&eredeti, titok),
+        "vágatlan képnél változzon a viselkedés"
+    );
+    let vagott = exportalt_vagott(&tar, "vagott.jpg", &[exif])?;
+    assert!(
+        !tartalmazza(&vagott, titok),
+        "a vágott képen az olvashatatlan IFD0 az eredeti képrész bájtjait hagyta bent"
+    );
+    Ok(())
+}
+
+#[test]
+fn tdd787_j12_vagott_keprol_nem_vaghato_xmp_szegmens_kimarad() -> Result<(), String> {
+    let tar = Tar::uj("crop-invalid-xmp")?;
+    let torzs = format!(
+        "{META_KEZDET}{RDF_KEZDET}{KULCSSZO}<xmp:Thumbnails>{}",
+        String::from_utf8_lossy(TITOK)
+    );
+    let xmp = xmp_blokk(torzs.as_bytes());
+    let eredeti = exportalt(&tar, "egesz.jpg", std::slice::from_ref(&xmp))?;
+    assert!(
+        tartalmazza(&eredeti, &xmp),
+        "vágatlan képnél az XMP maradjon meg"
+    );
+    let vagott = exportalt_vagott(&tar, "vagott.jpg", &[xmp])?;
+    assert!(
+        !tartalmazza(&vagott, TITOK),
+        "a nem vágható XMP a vágott képrész bélyegképét bent hagyta"
     );
     Ok(())
 }

@@ -107,7 +107,7 @@ fn rendszer_unix_mp(ido: SystemTime) -> i64 {
 /// A kódolt JPEG a forrás adataival és ICC színprofillal (átméretezett importhoz, #777).
 pub(super) fn atvisz_icc(forras: &Path, kodolt: Vec<u8>) -> Vec<u8> {
     let mut gyors = IdozonaGyorsitar::uj(&[], koteg_idozona_lekerdezes);
-    atvisz_belso(forras, kodolt, false, None, &mut gyors, true)
+    atvisz_belso(forras, kodolt, false, false, None, &mut gyors, true)
 }
 
 /// A kódolt JPEG a forrás adataival; a mezők frissítése és az időzóna eltárolt eltolása.
@@ -115,10 +115,19 @@ pub(super) fn atvisz_idozonaval(
     forras: &Path,
     kodolt: Vec<u8>,
     frissit: bool,
+    vagott: bool,
     taken_at_override: Option<&str>,
     idozona: &mut IdozonaGyorsitar<'_>,
 ) -> Vec<u8> {
-    atvisz_belso(forras, kodolt, frissit, taken_at_override, idozona, false)
+    atvisz_belso(
+        forras,
+        kodolt,
+        frissit,
+        vagott,
+        taken_at_override,
+        idozona,
+        false,
+    )
 }
 
 fn icc_szegmens(jelolo: u8, szegmens: &[u8]) -> bool {
@@ -137,6 +146,7 @@ fn atvisz_belso(
     forras: &Path,
     kodolt: Vec<u8>,
     frissit: bool,
+    vagott: bool,
     taken_at_override: Option<&str>,
     idozona: &mut IdozonaGyorsitar<'_>,
     icc_vel: bool,
@@ -184,6 +194,17 @@ fn atvisz_belso(
 
     let exif_i = elso_szegmens(&kimenet_szegmensek, EXIF_ID);
     let xmp_i = elso_szegmens(&kimenet_szegmensek, XMP_ID);
+
+    for i in (0..kimenet_szegmensek.len()).rev() {
+        if Some(i) == exif_i || !app1_e(&kimenet_szegmensek[i], EXIF_ID) {
+            continue;
+        }
+        match tiff::tajolas_egre_biztonsagos(&kimenet_szegmensek[i]) {
+            Some(uj) => kimenet_szegmensek[i] = uj,
+            None if vagott => kimenet_szegmensek[i].clear(),
+            None => {}
+        }
+    }
 
     let exif_eredmeny = exif_uj(ExifBemenet {
         szegmens: exif_i.map(|i| kimenet_szegmensek[i].as_slice()),
@@ -233,20 +254,17 @@ fn atvisz_belso(
         }
         ExifEredmeny::Hiba => {
             if let Some(i) = exif_i {
-                kimenet_szegmensek[i] = tajolas_egre(&kimenet_szegmensek[i]);
+                if vagott {
+                    kimenet_szegmensek[i].clear();
+                } else {
+                    kimenet_szegmensek[i] = tajolas_egre(&kimenet_szegmensek[i]);
+                }
             }
         }
     }
 
-    // A nem frissíthető XMP a forrás bájtjaival maradt: a bélyegkép abból is kikerül, ha biztosan
-    // kivágható.
-    let kimenet_szegmensek: Vec<Vec<u8>> = kimenet_szegmensek
-        .into_iter()
-        .map(|s| match app1_e(&s, XMP_ID) {
-            true => belyeg_szures::xmp_belyegkep_nelkul(s),
-            false => s,
-        })
-        .collect();
+    let kimenet_szegmensek =
+        belyeg_szures::xmp_szegmensek_belyegkep_nelkul(kimenet_szegmensek, vagott);
 
     beszur(kodolt, &kimenet_szegmensek)
 }
