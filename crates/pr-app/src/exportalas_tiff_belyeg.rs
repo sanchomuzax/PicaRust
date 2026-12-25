@@ -23,9 +23,9 @@ fn ifd_reszleges(buf: &[u8], kezd: usize, k: bool) -> Option<Vec<Bej>> {
 }
 
 /// Az IFD1 és az azt követő képleíró táblák (IFD2, ...) bejegyzései. Olvashatatlan
-/// táblánál a csonka tábla elérhető része, ha előnézetre mutat (vágatlan képen); különben
-/// vágatlan képnél eddig jutva áll meg, vágottnál `None`, mert nem tudható, maradt-e régi
-/// bélyegkép.
+/// táblánál a csonka tábla elérhető része, ha előnézetre mutat (a tábla a fájl végén túlnyúlik,
+/// ezért további tábla nem jöhet utána); különben vágatlan képnél eddig jutva áll meg,
+/// vágottnál `None`, mert nem tudható, maradt-e régi bélyegkép.
 pub(super) fn ifd_lanc_tagek(
     buf: &[u8],
     ifd0_h: usize,
@@ -41,10 +41,8 @@ pub(super) fn ifd_lanc_tagek(
         let Ok(hely) = usize::try_from(kov) else {
             return (!vagott).then_some(tablak);
         };
-        if hely < 8 {
-            return (!vagott).then_some(tablak);
-        }
-        if latogatott.contains(&hely) {
+        // a TIFF-fejlécbe mutató hely nem tábla, régi bélyegkép sem lehet mögötte
+        if hely < 8 || latogatott.contains(&hely) {
             break;
         }
         latogatott.push(hely);
@@ -54,12 +52,8 @@ pub(super) fn ifd_lanc_tagek(
             kov = kovetkezo;
             continue;
         }
-        let reszleges = (!vagott)
-            .then(|| {
-                ifd_reszleges(buf, hely, k)
-                    .filter(|e| !elonezet_tartomanyok(buf, e, buf.len(), k).is_empty())
-            })
-            .flatten();
+        let reszleges = ifd_reszleges(buf, hely, k)
+            .filter(|e| !elonezet_tartomanyok(buf, e, buf.len(), k).is_empty());
         match reszleges {
             Some(tagek) => {
                 super::fogl_hozzaad(fogl, buf, hely, &tagek, buf.len(), k);

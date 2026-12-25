@@ -229,10 +229,10 @@ fn tdd862_2_ifd2_belyegkepek_torlese_es_megmarado_ifd0_vedelme() -> Result<(), S
     // Vágott képnél az átfedő vagy olvashatatlan IFD2 miatt ki kell maradnia a hibás EXIF-nek
     let atfedo_ifd2 = [
         b"II*\0\x08\0\0\0".as_slice(),
-        &tabla(&[(0x010E, 2, titok2.len() as u32, 80)], 26),
-        &tabla(&[(0x0201, 4, 1, 76), (0x0202, 4, 1, 4)], 56),
+        &tabla(&[(0x010E, 2, titok2.len() as u32, 90)], 26),
+        &tabla(&[(0x0201, 4, 1, 86), (0x0202, 4, 1, 4)], 56),
         &tabla(
-            &[(0x0201, 4, 1, 80), (0x0202, 4, 1, titok2.len() as u32)],
+            &[(0x0201, 4, 1, 90), (0x0202, 4, 1, titok2.len() as u32)],
             0,
         ),
         b"ELS1",
@@ -241,8 +241,9 @@ fn tdd862_2_ifd2_belyegkepek_torlese_es_megmarado_ifd0_vedelme() -> Result<(), S
     .concat();
     let rossz_ifd2 = [
         b"II*\0\x08\0\0\0".as_slice(),
-        &tabla(&[(0x010E, 2, titok2.len() as u32, 56)], 26),
+        &tabla(&[(0x010E, 2, titok2.len() as u32, 60)], 26),
         &tabla(&[(0x0201, 4, 1, 56), (0x0202, 4, 1, 4)], 0x7FFF_FFF0),
+        b"ELS1",
         titok2,
     ]
     .concat();
