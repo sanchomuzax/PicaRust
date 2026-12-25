@@ -734,3 +734,6 @@ mod javito_tesztek;
 #[cfg(test)]
 #[path = "duplikatum_690_tesztek.rs"]
 mod tesztek_690;
+#[cfg(test)]
+#[path = "duplikatum_hatter_774_tesztek.rs"]
+mod tesztek_774;
