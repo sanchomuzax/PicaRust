@@ -98,36 +98,92 @@ fn nyelv_valasztas(
 /// Windows a futó felhasználó rövid dátum- és időmintáit is a kultúrából veszi.
 #[cfg(windows)]
 fn rendszer_beallitas() -> datum::Beallitas {
-    windows_kimenet().unwrap_or_else(|| datum::beallitas("hu"))
+    match windows_kimenet() {
+        Ok(kimenet) => kimenet.beallitas,
+        Err(hiba) => {
+            crate::naplo(&format!("atnevezes: a Windows rövid formájának lekérdezése nem sikerült: {hiba}"));
+            windows_tartalek(windows_rendszer_nyelv().as_deref())
+        }
+    }
 }
 
 #[cfg(windows)]
-fn windows_kimenet() -> Option<datum::Beallitas> {
+struct WindowsKimenet {
+    beallitas: datum::Beallitas,
+    minta: String,
+}
+
+#[cfg(windows)]
+fn windows_kimenet() -> Result<WindowsKimenet, String> {
     use crate::elso_inditas::meghajtok::powershell_kimenet;
-    const PARANCS: &str = "[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); $ci = [Globalization.CultureInfo]::CurrentCulture; $d = $ci.DateTimeFormat; [Console]::WriteLine(@($ci.Name, $d.ShortDatePattern, $d.ShortTimePattern, $d.DateSeparator, $d.TimeSeparator, $d.AMDesignator, $d.PMDesignator) -join [char]31)";
-    let kimenet = powershell_kimenet(PARANCS).ok()?;
+    const PARANCS: &str = "[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); $ci = [Globalization.CultureInfo]::CurrentCulture; $d = $ci.DateTimeFormat; $dp = [regex]::Replace($d.ShortDatePattern, '(?<!y)yy(?!y)', 'yyyy'); $tp = [regex]::Replace($d.ShortTimePattern, '(?<!m)(\\W?)(m{1,2})(?!m)', '$1$2$1ss', 1); $sample = [datetime]::ParseExact('2004-08-01T14:30:45', \"yyyy-MM-dd'T'HH:mm:ss\", [Globalization.CultureInfo]::InvariantCulture).ToString($dp + ' ' + $tp, $ci); $fields = @($ci.Name, $d.ShortDatePattern, $d.ShortTimePattern, $d.DateSeparator, $d.TimeSeparator, $d.AMDesignator, $d.PMDesignator, ($d.AbbreviatedMonthNames -join [char]30), ($d.MonthNames -join [char]30), ($d.AbbreviatedDayNames -join [char]30), ($d.DayNames -join [char]30), $sample); [Console]::WriteLine($fields -join [char]31)";
+    let kimenet = powershell_kimenet(PARANCS)?;
     let szoveg = String::from_utf8_lossy(&kimenet);
-    let mut mezok = szoveg.trim_end_matches(['\r', '\n']).split('\x1f');
-    let nev = mezok.next()?.to_owned();
-    let datum = mezok.next()?;
-    let ido = mezok.next()?;
-    let datum_elvalaszto = mezok.next()?;
-    let ido_elvalaszto = mezok.next()?;
-    let delelott = mezok.next()?;
-    let delutan = mezok.next()?;
-    let nyelv = nyelv_valasztas([None, None, None], Some(nev), true);
-    Some(
-        datum::windows_beallitas(
-            &nyelv,
-            datum,
-            ido,
-            datum_elvalaszto,
-            ido_elvalaszto,
-            delelott,
-            delutan,
-        )
-        .unwrap_or_else(|| datum::beallitas(&nyelv)),
-    )
+    let mezok: Vec<&str> = szoveg
+        .trim_end_matches(['\r', '\n'])
+        .split('\x1f')
+        .collect();
+    if mezok.len() != 12 {
+        return Err(format!("a Windows formaválasza {} mezőt tartalmaz", mezok.len()));
+    }
+    let nev = mezok[0];
+    let datum = mezok[1];
+    let ido = mezok[2];
+    let datum_elvalaszto = mezok[3];
+    let ido_elvalaszto = mezok[4];
+    let delelott = mezok[5];
+    let delutan = mezok[6];
+    let nevek = |index: usize| mezok[index].split('\x1e').map(str::to_owned).collect();
+    let nyelv = nyelv_valasztas([None, None, None], Some(nev.to_owned()), true);
+    let beallitas = datum::windows_beallitas(datum::WindowsMinta {
+        datum: datum.to_owned(),
+        ido: ido.to_owned(),
+        datum_elvalaszto: datum_elvalaszto.to_owned(),
+        ido_elvalaszto: ido_elvalaszto.to_owned(),
+        delelott: delelott.to_owned(),
+        delutan: delutan.to_owned(),
+        honap_rovid: nevek(7),
+        honap_hosszu: nevek(8),
+        hetnap_rovid: nevek(9),
+        hetnap_hosszu: nevek(10),
+    })
+    .ok_or_else(|| format!("a Windows dátum- vagy időmintája értelmezhetetlen: {nyelv}"))?;
+    Ok(WindowsKimenet {
+        beallitas,
+        minta: mezok[11].to_owned(),
+    })
+}
+
+#[cfg(any(windows, test))]
+fn windows_regiszter_nyelv(kimenet: &str) -> Option<String> {
+    kimenet.lines().find_map(|sor| {
+        let mut mezok = sor.split_whitespace();
+        let nev = mezok.next()?;
+        (nev.eq_ignore_ascii_case("LocaleName")).then(|| mezok.last().map(str::to_owned))?
+    })
+}
+
+#[cfg(any(windows, test))]
+fn windows_tartalek(nyelv: Option<&str>) -> datum::Beallitas {
+    datum::beallitas(nyelv.unwrap_or("C"))
+}
+
+#[cfg(windows)]
+fn windows_rendszer_nyelv() -> Option<String> {
+    use std::process::Command;
+    let kimenet = Command::new("reg.exe")
+        .args([
+            "query",
+            r"HKCU\Control Panel\International",
+            "/v",
+            "LocaleName",
+        ])
+        .output()
+        .ok()?;
+    if !kimenet.status.success() {
+        return None;
+    }
+    windows_regiszter_nyelv(&String::from_utf8_lossy(&kimenet.stdout))
 }
 
 #[cfg(not(windows))]
@@ -138,6 +194,24 @@ fn rendszer_beallitas() -> datum::Beallitas {
         std::env::var("LANG").ok(),
     ];
     datum::beallitas(&nyelv_valasztas(kornyezet, None, false))
+}
+
+fn kijeloles_utak_atnevezes_utan(
+    kijeloles_elotte: &[PathBuf],
+    atnevezendo: &[PathBuf],
+    celok: &[PathBuf],
+    nezo_atnevezes: bool,
+) -> Vec<PathBuf> {
+    if !nezo_atnevezes {
+        return celok.to_vec();
+    }
+    let mut utak = kijeloles_elotte.to_vec();
+    if let (Some(forras), Some(cel)) = (atnevezendo.first(), celok.first()) {
+        if let Some(sor) = utak.iter().position(|ut| ut == forras) {
+            utak[sor] = cel.clone();
+        }
+    }
+    utak
 }
 
 /// Az alapnév a jelölők utótagjaival; hiányzó metaadatnál az utótag kimarad.
@@ -220,10 +294,18 @@ fn vegrehajt(
             Err(hiba) => {
                 crate::naplo(&format!("atnevezes: {}: {hiba}", ut.display()));
                 if hiba == KERET_HIBA {
-                    kihagyott.extend(kepek[sorszam..].iter().map(|kep| &kep.ut));
+                    for maradek in &kepek[sorszam..] {
+                        kihagyott.push(&maradek.ut);
+                        if maradek.ut.exists() {
+                            celok.push(maradek.ut.clone());
+                        }
+                    }
                     break;
                 }
                 kihagyott.push(ut);
+                if ut.exists() {
+                    celok.push(ut.clone());
+                }
                 continue;
             }
         };
@@ -241,6 +323,9 @@ fn vegrehajt(
         };
         if foglalt.unwrap_or(true) {
             kihagyott.push(ut);
+            if ut.exists() {
+                celok.push(ut.clone());
+            }
             continue;
         }
         let terv = VegrehajtasiTerv {
@@ -264,14 +349,17 @@ fn vegrehajt(
                 crate::naplo(&format!("atnevezes: {}: {hiba}", forras.display()));
             }
             kihagyott.push(ut);
+            if ut.exists() {
+                celok.push(ut.clone());
+            }
         }
     }
     let nevek: Vec<String> = kihagyott.iter().map(|ut| fajlnev(ut)).collect();
     let uzenet = (!nevek.is_empty()).then(|| format!("Kihagyva: {}", nevek.join(", ")));
-    // a kihagyott képek is kijelölve maradnak, csak az átnevezettek cserélődnek; az eltűnt
-    // fájl kimarad, mert a rácsban már nem lesz meg
-    if !celok.is_empty() {
-        celok.extend(kihagyott.into_iter().filter(|ut| ut.exists()).cloned());
+    // a célútlista forrássorrendű: a kihagyott képek maradnak, az eltűntek kimaradnak; ha
+    // semmi nem változott, az üres lista érintetlenül hagyja a kijelölést
+    if kihagyott.len() == kepek.len() {
+        celok.clear();
     }
     (uzenet, celok)
 }
@@ -365,6 +453,13 @@ impl Kezelo {
         if kepek.is_empty() {
             return;
         }
+        {
+            let allapot = self.allapot.borrow();
+            self.athelyezes.atnevezes_elotti_kijeloles = allapot.kijelolt_utak();
+        }
+        self.athelyezes.atnevezendo_eredeti_utak =
+            kepek.iter().map(|kep| kep.ut.clone()).collect();
+        self.athelyezes.nezo_atnevezes = app.get_nezo_nyitva();
         // a jelölők tárolt állása az első nyitáskor, háttérszálon töltődik
         if self.athelyezes.jelolo_mentett.is_none() && self.athelyezes.jelolo_betoltes.is_none() {
             match self.gyorstar.clone() {
@@ -418,38 +513,49 @@ impl Kezelo {
             .is_some_and(|hatarido| std::time::Instant::now() > hatarido)
         {
             self.athelyezes.kijeloles_celok.clear();
+            self.athelyezes.atnevezes_elotti_kijeloles.clear();
+            self.athelyezes.atnevezendo_eredeti_utak.clear();
+            self.athelyezes.nezo_atnevezes = false;
             return;
         }
-        let idk: Option<Vec<usize>> = {
+        let muvelet_celok = &self.athelyezes.kijeloles_celok;
+        let nezo_atnevezes = self.athelyezes.nezo_atnevezes;
+        let celutak = kijeloles_utak_atnevezes_utan(
+            &self.athelyezes.atnevezes_elotti_kijeloles,
+            &self.athelyezes.atnevezendo_eredeti_utak,
+            muvelet_celok,
+            nezo_atnevezes,
+        );
+        let nezo_cel = nezo_atnevezes.then(|| muvelet_celok.first()).flatten();
+        let (idk, nezo_id): (Option<Vec<usize>>, Option<usize>) = {
             let allapot = self.allapot.borrow();
-            self.athelyezes
-                .kijeloles_celok
+            let idk = celutak
                 .iter()
                 .map(|cel| allapot.fotok.iter().position(|foto| &foto.ut == cel))
-                .collect()
+                .collect();
+            let nezo_id = nezo_cel
+                .and_then(|cel| allapot.fotok.iter().position(|foto| &foto.ut == cel));
+            (idk, nezo_id)
         };
-        if let Some(idk) = idk {
-            self.athelyezes.kijeloles_celok.clear();
-            if app.get_nezo_nyitva() {
-                self.nezett_atnevezve(app, &idk);
-                return;
-            }
-            for (i, id) in idk.into_iter().enumerate() {
-                self.kijeloles.kattintas(id, i > 0, false, None);
-            }
-            self.kijeloles_frissites(app);
+        let Some(idk) = idk else {
+            return;
+        };
+        if nezo_atnevezes && nezo_id.is_none() {
+            return;
+        }
+        self.athelyezes.kijeloles_celok.clear();
+        self.athelyezes.atnevezes_elotti_kijeloles.clear();
+        self.athelyezes.atnevezendo_eredeti_utak.clear();
+        self.athelyezes.nezo_atnevezes = false;
+        self.kijeloles.kijelol_listat(idk);
+        self.kijeloles_frissites(app);
+        if let Some(id) = nezo_id {
+            self.nezett_atnevezve(app, id);
         }
     }
 
-    /// A nézőben átnevezett kép nyitva marad, a rács többi kijelölése megmarad.
-    fn nezett_atnevezve(&mut self, app: &AppWindow, idk: &[usize]) {
-        let Some(&id) = idk.first() else {
-            return;
-        };
-        if !self.kijeloles.kijelolt().contains(&id) {
-            self.kijeloles.kattintas(id, true, false, None);
-        }
-        self.kijeloles_frissites(app);
+    /// A nézőben átnevezett kép nyitva marad; a rács kijelölése útvonal szerint tér vissza.
+    fn nezett_atnevezve(&self, app: &AppWindow, id: usize) {
         if let Ok(id) = i32::try_from(id) {
             app.invoke_kep_megnyitva(id);
         }

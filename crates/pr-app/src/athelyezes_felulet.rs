@@ -187,6 +187,10 @@ pub(super) struct AthelyezesKezelo {
     /// Átnevezés után visszaállítandó kijelölés célútjai, határidővel.
     kijeloles_celok: Vec<PathBuf>,
     kijeloles_hatarido: Option<Instant>,
+    /// A nézőbeli átnevezés előtti, útvonal szerint mentett rácskijelölés.
+    atnevezes_elotti_kijeloles: Vec<PathBuf>,
+    atnevezendo_eredeti_utak: Vec<PathBuf>,
+    nezo_atnevezes: bool,
     export_beallitas: Option<ExportBeallitasok>,
     export_gyorstar: Option<PathBuf>,
     export_iro: Option<std::rc::Rc<crate::beallitas_tar::BeallitasIro>>,
