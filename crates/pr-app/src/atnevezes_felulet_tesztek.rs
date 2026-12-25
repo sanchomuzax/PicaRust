@@ -101,11 +101,13 @@ fn a_702_windows_a_sajat_rovid_formajat_hasznalja_es_kihagyja_a_kornyezetet() {
 #[test]
 fn a_702_windows_futaskor_lekeri_a_felhasznaloi_rovid_formakat() -> Result<(), String> {
     let kimenet = windows_kimenet()?;
-    let utotag = datum::datum_utotag_beallitassal(
-        "2004-08-01T14:30:45",
-        &kimenet.beallitas,
+    let utotag = datum::datum_utotag_beallitassal("2004-08-01T14:30:45", &kimenet.beallitas);
+    assert_eq!(
+        utotag,
+        datum::biztonsagos(&kimenet.minta),
+        "{}",
+        kimenet.minta
     );
-    assert_eq!(utotag, datum::biztonsagos(&kimenet.minta), "{}", kimenet.minta);
     Ok(())
 }
 

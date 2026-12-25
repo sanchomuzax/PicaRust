@@ -101,7 +101,9 @@ fn rendszer_beallitas() -> datum::Beallitas {
     match windows_kimenet() {
         Ok(kimenet) => kimenet.beallitas,
         Err(hiba) => {
-            crate::naplo(&format!("atnevezes: a Windows rövid formájának lekérdezése nem sikerült: {hiba}"));
+            crate::naplo(&format!(
+                "átnevezés: a Windows rövid formájának lekérdezése nem sikerült: {hiba}"
+            ));
             windows_tartalek(windows_rendszer_nyelv().as_deref())
         }
     }
@@ -124,7 +126,10 @@ fn windows_kimenet() -> Result<WindowsKimenet, String> {
         .split('\x1f')
         .collect();
     if mezok.len() != 12 {
-        return Err(format!("a Windows formaválasza {} mezőt tartalmaz", mezok.len()));
+        return Err(format!(
+            "a Windows formaválasza {} mezőt tartalmaz",
+            mezok.len()
+        ));
     }
     let nev = mezok[0];
     let datum = mezok[1];
@@ -356,7 +361,7 @@ fn vegrehajt(
     }
     let nevek: Vec<String> = kihagyott.iter().map(|ut| fajlnev(ut)).collect();
     let uzenet = (!nevek.is_empty()).then(|| format!("Kihagyva: {}", nevek.join(", ")));
-    // a célútlista forrássorrendű: a kihagyott képek maradnak, az eltűntek kimaradnak; ha
+    // a célok a források sorrendjében állnak: a kihagyott képek maradnak, az eltűntek kimaradnak; ha
     // semmi nem változott, az üres lista érintetlenül hagyja a kijelölést
     if kihagyott.len() == kepek.len() {
         celok.clear();
@@ -457,8 +462,7 @@ impl Kezelo {
             let allapot = self.allapot.borrow();
             self.athelyezes.atnevezes_elotti_kijeloles = allapot.kijelolt_utak();
         }
-        self.athelyezes.atnevezendo_eredeti_utak =
-            kepek.iter().map(|kep| kep.ut.clone()).collect();
+        self.athelyezes.atnevezendo_eredeti_utak = kepek.iter().map(|kep| kep.ut.clone()).collect();
         self.athelyezes.nezo_atnevezes = app.get_nezo_nyitva();
         // a jelölők tárolt állása az első nyitáskor, háttérszálon töltődik
         if self.athelyezes.jelolo_mentett.is_none() && self.athelyezes.jelolo_betoltes.is_none() {
@@ -533,8 +537,8 @@ impl Kezelo {
                 .iter()
                 .map(|cel| allapot.fotok.iter().position(|foto| &foto.ut == cel))
                 .collect();
-            let nezo_id = nezo_cel
-                .and_then(|cel| allapot.fotok.iter().position(|foto| &foto.ut == cel));
+            let nezo_id =
+                nezo_cel.and_then(|cel| allapot.fotok.iter().position(|foto| &foto.ut == cel));
             (idk, nezo_id)
         };
         let Some(idk) = idk else {

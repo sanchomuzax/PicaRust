@@ -43,8 +43,7 @@ fn windows_minta_kezel_aposztrofokat_es_elutasitja_a_hibasat() {
 #[test]
 fn windows_rovid_neves_mintaja_helyi_neveket_ir_ki() -> Result<(), String> {
     let honap_rovid = [
-        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov",
-        "Dec",
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
     ]
     .map(str::to_owned)
     .to_vec();
@@ -94,17 +93,11 @@ fn windows_rovid_neves_mintaja_helyi_neveket_ir_ki() -> Result<(), String> {
         .ok_or_else(|| "a dátum- és időminta olvashatatlan".to_owned())
     };
     assert_eq!(
-        datum::datum_utotag_beallitassal(
-            "2004-08-01T14:30:45",
-            &beallitas("dd-MMM-yy")?
-        ),
+        datum::datum_utotag_beallitassal("2004-08-01T14:30:45", &beallitas("dd-MMM-yy")?),
         "01-Aug-2004 14.30.45"
     );
     assert_eq!(
-        datum::datum_utotag_beallitassal(
-            "2004-08-01T14:30:45",
-            &beallitas("ddd, MMMM d, yy")?
-        ),
+        datum::datum_utotag_beallitassal("2004-08-01T14:30:45", &beallitas("ddd, MMMM d, yy")?),
         "Sun, August 1, 2004 14.30.45"
     );
     Ok(())
@@ -126,4 +119,3 @@ fn hibas_ido_csak_a_ervenyes_datumot_adja_vissza() {
     }
     assert_eq!(datum::datum_utotag("2004-02-30", "en_US"), "2004-02-30");
 }
-
