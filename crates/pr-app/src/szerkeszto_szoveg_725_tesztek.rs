@@ -9,6 +9,9 @@ use pr_render::lanc::szoveg::{sorosit, SzovegBlokk, SzovegErtek};
 use slint::Model as _;
 use std::path::{Path, PathBuf};
 
+#[path = "szerkeszto_szoveg_725_reszlet_tesztek.rs"]
+mod reszlet;
+
 /// A minta háttérszíne: ebből látszik, hol van a kirajzolt kép.
 const HATTER: [u8; 3] = [40, 80, 120];
 const KEK: [u8; 3] = [74, 144, 226];
