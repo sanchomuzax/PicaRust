@@ -32,43 +32,21 @@ pub(super) struct SzabalyKontextus<'a> {
 }
 
 impl<'a> SzabalyKontextus<'a> {
-    pub(super) fn uj(
-        index_ut: &Path,
-        gyoker: Option<&Path>,
-        csak_gyoker: bool,
-        mappak: &'a [Mappa],
-    ) -> Self {
+    pub(super) fn uj(index_ut: &Path, gyoker: Option<&Path>, mappak: &'a [Mappa]) -> Self {
         let gyorstar = index_ut.parent().unwrap_or_else(|| Path::new(""));
         let scanlista = crate::beallitas_tar::scanlista_beolvas(gyorstar);
-        let figyelt = if csak_gyoker {
-            Vec::new()
-        } else {
-            gyoker.map_or_else(
-                || crate::beallitas_tar::figyelt_gyokerek_beolvas(gyorstar, Path::new("")),
-                |g| crate::beallitas_tar::figyelt_gyokerek_beolvas(gyorstar, g),
-            )
-        };
-        let befoglalo_szoveg = match gyoker {
-            Some(g) if csak_gyoker => vec![figyelt_gyokerek::feloldott_gyoker(g)
-                .to_string_lossy()
-                .into_owned()],
-            Some(g) => figyelt_gyokerek::befoglalo_gyokerek(g, &figyelt, &scanlista),
-            None => figyelt_gyokerek::befoglalo_gyokerek(Path::new(""), &figyelt, &scanlista),
-        };
+        // A függő fájl közös: az egyetlen, parancssori gyökérrel indított program is látja a
+        // többi figyelt mappa sorait, ezért a szabály mindig az összes mentett mappát ismeri.
+        let gyoker = gyoker.unwrap_or_else(|| Path::new(""));
+        let figyelt = crate::beallitas_tar::figyelt_gyokerek_beolvas(gyorstar, gyoker);
+        let befoglalo_szoveg = figyelt_gyokerek::befoglalo_gyokerek(gyoker, &figyelt, &scanlista);
         let kizart_szoveg = figyelt_gyokerek::feloldott_kizarasok(
             &figyelt_gyokerek::kizart_a_sajat_adatmappaval(&scanlista.excluded, gyorstar),
         );
         let lathatosag = figyelt_gyokerek::lathatosag(&befoglalo_szoveg, &kizart_szoveg);
-        // a függő fájl közös: a parancssori gyökérrel indított program a többi figyelt gyökér
-        // sorait is látja, ezért azok is védettek
         let befoglalo_gyokerek = befoglalo_szoveg
-            .into_iter()
-            .chain(crate::beallitas_tar::figyelt_gyokerek_beolvas(
-                gyorstar,
-                Path::new(""),
-            ))
-            .filter(|gyoker| !gyoker.is_empty())
-            .map(|gyoker| feloldott_utvonal_mely(Path::new(&gyoker)))
+            .iter()
+            .map(|gyoker| feloldott_utvonal_mely(Path::new(gyoker)))
             .collect();
         let mappak_utak = mappak.iter().map(|m| m.ut.as_path()).collect();
         Self {
@@ -89,8 +67,8 @@ impl<'a> SzabalyKontextus<'a> {
             || self.gyoker_alatt_nevszurt(&feloldott)
     }
 
-    /// A névszűrő a legmélyebb befoglaló gyökértől lefelé számít: a külön figyelt mappát a
-    /// bejárás akkor is felveszi, ha egy tágabb gyökér alatt `temp` vagy hasonló nevű ős alatt ül.
+    /// A névszűrő a legmélyebb befoglaló gyökértől lefelé számít: a külön figyelt mappa a
+    /// PicasaPy bejárásában akkor sem kizárt, ha egy tágabb gyökér `temp` vagy hasonló mappájában ül.
     fn gyoker_alatt_nevszurt(&self, feloldott: &Path) -> bool {
         self.befoglalo_gyokerek
             .iter()
@@ -120,8 +98,8 @@ impl<'a> SzabalyKontextus<'a> {
         ures_mappa(mappa) && self.gyoker_ut(&feloldott_utvonal_mely(mappa))
     }
 
-    /// Igaz, ha a hiányzó mappa szülője - vagy egy ismert gyökér alatti, nem üres őse - elérhető,
-    /// és nem leválasztott csatolási pont. Ha egy figyelt gyökér hiányzik vagy üres, a sor marad.
+    /// Igaz, ha a hiányzó mappa szülője - vagy egy ismert gyökér alatti őse - elérhető, és nem
+    /// leválasztott csatolási pont. Ha egy figyelt gyökér hiányzik vagy üres, a sor marad.
     fn szulo_elerheto(&self, mappa: &Path) -> bool {
         if self.gyoker_ut(&feloldott_utvonal_mely(mappa)) {
             return false;
@@ -144,7 +122,7 @@ impl<'a> SzabalyKontextus<'a> {
             match std::fs::read_dir(os) {
                 Ok(_) => {
                     return !pr_scan::levalasztottnak_latszik(os)
-                        && !ures_mappa(os)
+                        && !self.ures_gyoker(os)
                         && self.gyoker_alatt_vagy_azonos(&feloldott_os);
                 }
                 Err(hiba) if hiba.kind() == ErrorKind::NotFound => {

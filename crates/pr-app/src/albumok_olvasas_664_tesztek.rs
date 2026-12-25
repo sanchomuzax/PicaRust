@@ -636,7 +636,7 @@ fn torolt_szulomappa_gyokerrel_es_hianyzo_figyelt_gyoker_719() -> Result<(), Str
 
     let gyorstar = gyoker.0.join("gyorstar");
     let index_ut = gyorstar.join(INDEX_FAJL);
-    AlbumForras::uj_gyokerrel(&gyorstar, &keptar, false).olvas(&[gyerek, megmarado.clone()]);
+    AlbumForras::uj_gyokerrel(&gyorstar, &keptar).olvas(&[gyerek, megmarado.clone()]);
 
     let kulso_meghajto = gyoker.0.join("kulso-usb");
     let kulso_mappa = kulso_meghajto.join("2025/nyar");
@@ -658,7 +658,7 @@ fn torolt_szulomappa_gyokerrel_es_hianyzo_figyelt_gyoker_719() -> Result<(), Str
     )?;
 
     std::fs::remove_dir_all(keptar.join("szulo")).map_err(|hiba| hiba.to_string())?;
-    AlbumForras::uj_gyokerrel(&gyorstar, &keptar, false).olvas(&[megmarado]);
+    AlbumForras::uj_gyokerrel(&gyorstar, &keptar).olvas(&[megmarado]);
 
     assert_eq!(
         fuggo_sorok(&index_ut),

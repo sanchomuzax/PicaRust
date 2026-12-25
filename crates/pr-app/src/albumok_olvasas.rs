@@ -87,7 +87,6 @@ struct IndexEredmeny {
 pub(crate) struct AlbumForras {
     index_ut: PathBuf,
     gyoker: Option<PathBuf>,
-    csak_gyoker: bool,
     inik: Ujjlenyomat,
     csillagos: HashSet<PathBuf>,
     rejtett_mappak: HashSet<PathBuf>,
@@ -112,18 +111,17 @@ pub(crate) struct AlbumForras {
 impl AlbumForras {
     #[cfg(test)]
     pub(crate) fn uj(gyorstar: &Path) -> Self {
-        Self::belso_uj(gyorstar, None, false)
+        Self::belso_uj(gyorstar, None)
     }
 
-    pub(crate) fn uj_gyokerrel(gyorstar: &Path, gyoker: &Path, csak_gyoker: bool) -> Self {
-        Self::belso_uj(gyorstar, Some(gyoker.to_path_buf()), csak_gyoker)
+    pub(crate) fn uj_gyokerrel(gyorstar: &Path, gyoker: &Path) -> Self {
+        Self::belso_uj(gyorstar, Some(gyoker.to_path_buf()))
     }
 
-    fn belso_uj(gyorstar: &Path, gyoker: Option<PathBuf>, csak_gyoker: bool) -> Self {
+    fn belso_uj(gyorstar: &Path, gyoker: Option<PathBuf>) -> Self {
         Self {
             index_ut: gyorstar.join(INDEX_FAJL),
             gyoker,
-            csak_gyoker,
             inik: Ujjlenyomat::new(),
             csillagos: HashSet::new(),
             rejtett_mappak: HashSet::new(),
@@ -358,12 +356,8 @@ impl AlbumForras {
             let sorra_kerulok = fuggoben_olvasott.iter().filter(|tetel| {
                 !volt_olvasottra_hiba || sikeres_olvasottra_mappak.contains(&tetel.mappa)
             });
-            let kontextus = feldolgozott::SzabalyKontextus::uj(
-                &self.index_ut,
-                self.gyoker.as_deref(),
-                self.csak_gyoker,
-                mappak,
-            );
+            let kontextus =
+                feldolgozott::SzabalyKontextus::uj(&self.index_ut, self.gyoker.as_deref(), mappak);
             let (feldolgozott, kepek_hiba) = feldolgozott::feldolgozott_tetelek(
                 &index,
                 sorra_kerulok,
