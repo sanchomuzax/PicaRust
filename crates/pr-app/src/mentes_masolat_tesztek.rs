@@ -477,7 +477,9 @@ fn a_masolat_mentese_es_a_mentes_maskent_beegeti_a_feliratot_es_az_ini_nem_ketto
     let ini = fs::read_to_string(crate::kepernyokep::picasapy_referencia_fajl(
         "picasapy-export-felirat/ini.txt",
     )?)
-    .map_err(|e| e.to_string())?;
+    .map_err(|e| e.to_string())?
+    // a középre igazított felirat pontja a doboz bal felső sarka (#843), mint az export próbájában
+    .replace("0.500000,0.300000,0.133333", "0.237106,0.300000,0.133333");
     let forras_ref =
         crate::kepernyokep::picasapy_referencia_fajl("picasapy-export-felirat/forras.jpg")?;
     let csupasz_ini: String = ini
