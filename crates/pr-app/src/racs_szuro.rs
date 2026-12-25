@@ -29,6 +29,18 @@ pub(super) struct Szures {
 }
 
 impl Allapot {
+    /// Kiüríti a memóriában tartott bélyegképeket és függő kéréseket (#874).
+    pub(crate) fn belyegkep_memoria_urites(&mut self) {
+        self.kepek.clear();
+        self.kep_sorrend.clear();
+        self.kert.clear();
+    }
+
+    #[cfg(test)]
+    pub(crate) fn belyegkep_memoria_db(&self) -> usize {
+        self.kepek.len()
+    }
+
     /// Explicit megnyitásnál a választott képre állítja a filmszalag horgonyát. Kiszűrt kép
     /// megnyitásakor (átnevezés keresés közben) a korábbi sorszám marad, különben a sáv kiürülne.
     pub(super) fn nezo_megnyitas(&mut self, id: usize) {
