@@ -9,6 +9,9 @@ pub mod iptc;
 pub mod kamera;
 mod kamera_folyam;
 pub mod objektiv;
+pub mod tulajdonsag;
+#[cfg(test)]
+mod tulajdonsag_tesztek;
 pub mod video;
 pub mod xmp;
 
@@ -175,7 +178,7 @@ fn jpeg_dqt_ervenyes(adat: &[u8]) -> bool {
     true
 }
 
-fn jpeg_kovetkezo_jelolo(bajtok: &[u8], hely: &mut usize) -> Option<u8> {
+pub(crate) fn jpeg_kovetkezo_jelolo(bajtok: &[u8], hely: &mut usize) -> Option<u8> {
     while *hely < bajtok.len() {
         if bajtok.get(*hely) != Some(&0xff) {
             *hely = hely.checked_add(1)?;
@@ -193,11 +196,11 @@ fn jpeg_kovetkezo_jelolo(bajtok: &[u8], hely: &mut usize) -> Option<u8> {
     None
 }
 
-fn jpeg_sof_jelolo(jelolo: u8) -> bool {
+pub(crate) fn jpeg_sof_jelolo(jelolo: u8) -> bool {
     (0xc0..=0xcf).contains(&jelolo) && !matches!(jelolo, 0xc4 | 0xc8 | 0xcc)
 }
 
-fn jpeg_hossz_nelkuli_jelolo(jelolo: u8) -> bool {
+pub(crate) fn jpeg_hossz_nelkuli_jelolo(jelolo: u8) -> bool {
     jelolo == 0xc8 || (0xd0..=0xd9).contains(&jelolo) || (0xf0..=0xfd).contains(&jelolo)
 }
 
@@ -256,21 +259,21 @@ fn png_idat_megfelelo(bajtok: &[u8], elso: PngDarab<'_>) -> bool {
         && (kezdet[2] >> 1) & 0x03 != 0x03
 }
 
-struct PngDarab<'a> {
-    tipus: &'a [u8],
-    adat: &'a [u8],
+pub(crate) struct PngDarab<'a> {
+    pub(crate) tipus: &'a [u8],
+    pub(crate) adat: &'a [u8],
     crc_adat: &'a [u8],
     crc: u32,
-    veg: usize,
+    pub(crate) veg: usize,
 }
 
 impl PngDarab<'_> {
-    fn crc_ervenyes(&self) -> bool {
+    pub(crate) fn crc_ervenyes(&self) -> bool {
         png_crc32(self.crc_adat) == self.crc
     }
 }
 
-fn png_darab(bajtok: &[u8], hely: usize) -> Option<PngDarab<'_>> {
+pub(crate) fn png_darab(bajtok: &[u8], hely: usize) -> Option<PngDarab<'_>> {
     let hossz = usize::try_from(be_u32(bajtok, hely)?).ok()?;
     let tipus_kezdet = hely.checked_add(4)?;
     let adatkezdet = hely.checked_add(8)?;
@@ -333,7 +336,7 @@ pub(crate) fn jpeg_exif(bajtok: &[u8]) -> Option<Vec<u8>> {
     (sos && talalt).then_some(tiff)
 }
 
-fn png_exif(bajtok: &[u8]) -> Result<Option<Vec<u8>>, ()> {
+pub(crate) fn png_exif(bajtok: &[u8]) -> Result<Option<Vec<u8>>, ()> {
     let mut hely = 8usize;
     let mut tiff = None;
     let mut hibas_exif = false;
@@ -382,40 +385,40 @@ fn png_crc32(bajtok: &[u8]) -> u32 {
     !crc
 }
 
-fn be_u16(bajtok: &[u8], hely: usize) -> Option<u16> {
+pub(crate) fn be_u16(bajtok: &[u8], hely: usize) -> Option<u16> {
     let veg = hely.checked_add(2)?;
     let par: [u8; 2] = bajtok.get(hely..veg)?.try_into().ok()?;
     Some(u16::from_be_bytes(par))
 }
 
-fn be_u32(bajtok: &[u8], hely: usize) -> Option<u32> {
+pub(crate) fn be_u32(bajtok: &[u8], hely: usize) -> Option<u32> {
     let veg = hely.checked_add(4)?;
     let negy: [u8; 4] = bajtok.get(hely..veg)?.try_into().ok()?;
     Some(u32::from_be_bytes(negy))
 }
 
 #[derive(Clone, Copy)]
-enum Bajsorrend {
+pub(crate) enum Bajsorrend {
     Kis,
     Nagy,
 }
 
-struct Tiff<'a> {
-    bajtok: &'a [u8],
-    sorrend: Bajsorrend,
-    elso_ifd: usize,
+pub(crate) struct Tiff<'a> {
+    pub(crate) bajtok: &'a [u8],
+    pub(crate) sorrend: Bajsorrend,
+    pub(crate) elso_ifd: usize,
     bigtiff: bool,
 }
 
 #[derive(Clone, Copy)]
-struct Bejegyzes {
-    tipus: u16,
-    darab: u32,
-    ertek: [u8; 4],
+pub(crate) struct Bejegyzes {
+    pub(crate) tipus: u16,
+    pub(crate) darab: u32,
+    pub(crate) ertek: [u8; 4],
 }
 
 impl<'a> Tiff<'a> {
-    fn uj(bajtok: &'a [u8]) -> Option<Self> {
+    pub(crate) fn uj(bajtok: &'a [u8]) -> Option<Self> {
         let sorrend = match bajtok.get(..4)? {
             b"II*\0" | b"II\0*" => Bajsorrend::Kis,
             // A Pillow `MM\0+` fejlécet klasszikus IFD-törzs esetén is megnyitja.
@@ -434,7 +437,7 @@ impl<'a> Tiff<'a> {
         })
     }
 
-    fn uj_kep(bajtok: &'a [u8]) -> Option<Self> {
+    pub(crate) fn uj_kep(bajtok: &'a [u8]) -> Option<Self> {
         if bajtok.get(..4) == Some(b"II+\0") {
             let tiff = Self {
                 bajtok,
@@ -449,7 +452,7 @@ impl<'a> Tiff<'a> {
         (tiff.elso_ifd != 0).then_some(tiff)
     }
 
-    fn u16(&self, hely: usize) -> Option<u16> {
+    pub(crate) fn u16(&self, hely: usize) -> Option<u16> {
         let veg = hely.checked_add(2)?;
         let par: [u8; 2] = self.bajtok.get(hely..veg)?.try_into().ok()?;
         Some(match self.sorrend {
@@ -458,7 +461,7 @@ impl<'a> Tiff<'a> {
         })
     }
 
-    fn u32(&self, hely: usize) -> Option<u32> {
+    pub(crate) fn u32(&self, hely: usize) -> Option<u32> {
         let veg = hely.checked_add(4)?;
         let negy: [u8; 4] = self.bajtok.get(hely..veg)?.try_into().ok()?;
         Some(match self.sorrend {
@@ -476,7 +479,7 @@ impl<'a> Tiff<'a> {
         })
     }
 
-    fn bejegyzes(&self, ifd: usize, keresett: u16) -> Option<Bejegyzes> {
+    pub(crate) fn bejegyzes(&self, ifd: usize, keresett: u16) -> Option<Bejegyzes> {
         let darab = usize::from(self.u16(ifd)?);
         let kezdet = ifd.checked_add(2)?;
         let mut talalat = None;
@@ -521,15 +524,26 @@ impl<'a> Tiff<'a> {
         talalat
     }
 
-    fn ifd_mutato(&self) -> Option<usize> {
-        let bejegyzes = self.bejegyzes(self.elso_ifd, 0x8769)?;
+    pub(crate) fn ifd_mutato(&self) -> Option<usize> {
+        self.sub_ifd(self.elso_ifd, 0x8769)
+    }
+
+    pub(crate) fn sub_ifd(&self, ifd: usize, tag: u16) -> Option<usize> {
+        let bejegyzes = self.bejegyzes(ifd, tag)?;
         if !matches!(bejegyzes.tipus, 3 | 4 | 6 | 8 | 9 | 13 | 16) || bejegyzes.darab == 0 {
             return None;
         }
         usize::try_from(self.egesz(&bejegyzes)?).ok()
     }
 
-    fn ascii(&self, bejegyzes: &Bejegyzes) -> Option<Vec<u8>> {
+    pub(crate) fn next_ifd(&self, ifd: usize) -> Option<usize> {
+        let darab = usize::from(self.u16(ifd)?);
+        let mutato_hely = ifd.checked_add(2)?.checked_add(darab.checked_mul(12)?)?;
+        let kovetkezo = usize::try_from(self.u32(mutato_hely)?).ok()?;
+        (kovetkezo != 0).then_some(kovetkezo)
+    }
+
+    pub(crate) fn ascii(&self, bejegyzes: &Bejegyzes) -> Option<Vec<u8>> {
         if bejegyzes.tipus != 2 {
             return None;
         }
@@ -552,7 +566,7 @@ impl<'a> Tiff<'a> {
         Some(ertek.to_vec())
     }
 
-    fn egesz(&self, bejegyzes: &Bejegyzes) -> Option<i64> {
+    pub(crate) fn egesz(&self, bejegyzes: &Bejegyzes) -> Option<i64> {
         // a 16-os típus (LONG8) a JPEG/PNG EXIF-ben is egész, a PicasaPy (Pillow) szerint (#401)
         if bejegyzes.darab == 0 || !matches!(bejegyzes.tipus, 3 | 4 | 6 | 8 | 9 | 13 | 16) {
             return None;
@@ -621,7 +635,7 @@ impl<'a> Tiff<'a> {
         })
     }
 
-    fn nyers_adat<'b>(&'b self, bejegyzes: &'b Bejegyzes) -> Option<&'b [u8]> {
+    pub(crate) fn nyers_adat<'b>(&'b self, bejegyzes: &'b Bejegyzes) -> Option<&'b [u8]> {
         let meret = tiff_tipus_meret(bejegyzes.tipus)?;
         let darab = usize::try_from(bejegyzes.darab).ok()?;
         if darab == 0 {
@@ -637,7 +651,7 @@ impl<'a> Tiff<'a> {
         }
     }
 
-    fn datum_bejegyzes(&self, bejegyzes: &Bejegyzes) -> Option<formatumok::DatumBejegyzes> {
+    pub(crate) fn datum_bejegyzes(&self, bejegyzes: &Bejegyzes) -> Option<formatumok::DatumBejegyzes> {
         let adat = self.nyers_adat(bejegyzes)?;
         let darab = usize::try_from(bejegyzes.darab).ok()?;
         formatumok::datum_bejegyzes_ertek(self.sorrend, bejegyzes.tipus, darab, adat)
@@ -685,7 +699,7 @@ fn tajolas_ervenyes(ertek: i64) -> Option<u8> {
     (1..=8).contains(&tajolas).then_some(tajolas)
 }
 
-fn datum_iso(bajtok: &[u8]) -> Option<String> {
+pub(crate) fn datum_iso(bajtok: &[u8]) -> Option<String> {
     let szoveg: String = bajtok
         .iter()
         .map(|bajt| char::from(*bajt))
