@@ -114,6 +114,18 @@ def kepeket_keszit(picasapy: Path, munka: Path, kimenet: Path) -> None:
         kozep = _kek_kozepe(kep)
         sorok = [_ment(kep, kozep, 340, 180, kimenet / "kijelolt-0.png")]
 
+        # Üresre törölt szöveg: a kijelölés 16 képpontos, a fogantyú marad.
+        edit.setTextDraft("")
+        QTest.mouseMove(ablak, QPoint(520, 14))
+        kep = racs._var_allando_kepre(qt_app, ablak)
+        sorok.append(_ment(kep, kozep, 340, 180, kimenet / "ures-0.png"))
+        ures = _lathato_elem(ablak.contentItem(), "textRotationHandle_0")
+        hely = ures.mapToScene(QPointF(12.0, 12.0))
+        sorok.append(f"ures_fogantyu={hely.x() - kozep[0]},{hely.y() - kozep[1]}")
+        edit.setTextDraft("Forgatás")
+        QTest.mouseMove(ablak, QPoint(520, 14))
+        racs._var_allando_kepre(qt_app, ablak)
+
         fogantyu = _lathato_elem(ablak.contentItem(), "textRotationHandle_0")
         pont = fogantyu.mapToScene(QPointF(12.0, 12.0))
         sugar = math.hypot(pont.x() - kozep[0], pont.y() - kozep[1])

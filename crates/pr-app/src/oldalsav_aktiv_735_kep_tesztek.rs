@@ -17,11 +17,11 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 // a hasáb két mappasora (2024-nyar, 2025-tel) a PicaRust és a PicasaPy képén
-const PICARUST_Y: u32 = 133;
+const PICARUST_Y: u32 = 155;
 const PICASAPY_Y: u32 = 217;
 const SZELESSEG: u32 = 230;
 // ugyanez a két sor a 2024-nyar gyökér eltávolítása után (2023-osz, 2025-tel)
-const PICARUST_UTANA_Y: u32 = 130;
+const PICARUST_UTANA_Y: u32 = 152;
 const PICASAPY_UTANA_Y: u32 = 214;
 const PICASAPY_ELTAVOLITAS: &str = "oldalsav-gyoker-eltavolitas-picasapy.png";
 const MAGASSAG: u32 = 44;

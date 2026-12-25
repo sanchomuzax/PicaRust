@@ -69,12 +69,24 @@ pub fn alkalmaz_vagassal_folyamban(
     arany: f64,
     szemcsek: &mut usize,
 ) -> RgbImage {
+    alkalmaz_vagassal_folyamban_jelzessel(lepesek, kep, arany, szemcsek).0
+}
+
+/// Mint az [`alkalmaz_vagassal_folyamban`], és azt is visszaadja, hogy a lánc ténylegesen
+/// vágott-e le képrészt (hatályos `crop64`, nem nulla fokos kiegyenesítés stb.).
+pub fn alkalmaz_vagassal_folyamban_jelzessel(
+    lepesek: &[Lepes],
+    kep: &RgbImage,
+    arany: f64,
+    szemcsek: &mut usize,
+) -> (RgbImage, bool) {
     let hatalyos = lepesek.iter().rposition(|l| l.nev == VAGAS);
     let mut futas = Futas::uj(kep);
     futas.szemcsek = *szemcsek;
     futas.fut(lepesek, 0, hatalyos, arany);
     *szemcsek = futas.szemcsek;
-    futas.kepet_kiad()
+    let vagott = futas.vagott;
+    (futas.kepet_kiad(), vagott)
 }
 
 /// Egy lépés, amely nem került a képre: a hibát adó vagy összeomló effekt, a hibás vagy üres
@@ -238,6 +250,8 @@ pub(crate) struct Futas {
     /// A kiegyenesítések előtti kép és az egymás utáni kiegyenesítések: ha közvetlenül utánuk
     /// vágunk, a Picasa a forrásablakot vágja ki, és azt dönti újra.
     dontes: Option<(Arc<RgbImage>, Vec<Lepes>)>,
+    /// Igaz, ha valamelyik hatályos művelet ténylegesen levágott képrészt.
+    vagott: bool,
     /// A képre nem került lépések, a lánc sorrendjében.
     pub(crate) kimaradt: Vec<Kimaradt>,
 }
@@ -257,6 +271,7 @@ impl Futas {
             szemcsek: 0,
             alpha: 255,
             dontes: None,
+            vagott: false,
             kimaradt: Vec::new(),
         }
     }
@@ -348,6 +363,9 @@ impl Futas {
             self.dontes = None;
         }
         let lepes_matrix = lepes_matrixa(lepes, elotte, uj.dimensions());
+        if lep_vagott(lepes, elotte, lepes_matrix) {
+            self.vagott = true;
+        }
         self.matrix = szorzat(lepes_matrix, self.matrix);
         self.eredeti_matrix = szorzat(lepes_matrix, self.eredeti_matrix);
         self.kep = Arc::new(uj);
@@ -363,6 +381,9 @@ impl Futas {
         const URES: &str = "üres vágási téglalap";
         let Some((forras, dontesek)) = self.dontes.take() else {
             if let Some((vagott, x0, y0)) = kivag(&self.kep, rect, self.matrix, self.eredeti) {
+                if vagott.dimensions() != self.kep.dimensions() {
+                    self.vagott = true;
+                }
                 self.kep = Arc::new(vagott);
                 let eltolas_matrix = [1.0, 0.0, -f64::from(x0), 0.0, 1.0, -f64::from(y0)];
                 self.matrix = szorzat(eltolas_matrix, self.matrix);
@@ -376,6 +397,9 @@ impl Futas {
             self.vagas_kimaradt(URES);
             return;
         };
+        if vagott.dimensions() != forras.dimensions() {
+            self.vagott = true;
+        }
         // a leképezés újraépül: eredeti -> vágott forrás -> újra döntött kép
         self.matrix = [1.0, 0.0, -f64::from(x0), 0.0, 1.0, -f64::from(y0)];
         self.kep = Arc::new(vagott);
@@ -394,6 +418,22 @@ impl Futas {
             }
         }
         self.eredeti_matrix = self.matrix;
+    }
+}
+
+fn lep_vagott(lepes: &Lepes, elotte: (u32, u32), lepes_matrix: Matrix) -> bool {
+    match lepes.nev.as_str() {
+        "tilt" => lepes_matrix != AZONOSSAG,
+        "polaroid" => elotte.0 != elotte.1,
+        "cinemascope" => {
+            let letterbox = lepes
+                .parameterek
+                .first()
+                .and_then(|s| s.trim().parse::<f64>().ok())
+                != Some(0.0);
+            letterbox && (f64::from(elotte.0) / 1.7).round_ties_even() < f64::from(elotte.1)
+        }
+        _ => false,
     }
 }
 

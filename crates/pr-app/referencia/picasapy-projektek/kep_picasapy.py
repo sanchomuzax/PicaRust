@@ -1,8 +1,9 @@
-"""A #738 oldalsáv-referenciája: a Projektek gyűjtemény nyitva, egy exportált mappával.
+"""A #738 oldalsáv-referenciái: a Projektek gyűjtemény nyitva, üresen és egy exportált mappával.
 
 Magyar PicasaPy-főablak 1000x680-ban, a rácsmérő szintetikus képtárán; a `ProjectsSection.qml`
-kivágása kerül a `projektek.png` fájlba. A PicaRust-próba ugyanazt az állapotot állítja elő:
-egy `Nyaralas` nevű exportált mappa, semmi nincs kijelölve.
+kivágása kerül a `projektek-ures.png` (üres gyűjtemény, csak a fejléc) és a `projektek.png` fájlba.
+A PicaRust-próba ugyanazt az állapotot állítja elő: előbb exportált mappa nélkül, majd egy
+`Nyaralas` nevű exportált mappával, semmi nincs kijelölve.
 
 Használat (a repó gyökeréből):
 
@@ -46,17 +47,21 @@ def main() -> None:
     szakasz = ablak.findChild(QObject, "projectsSection")
     if szakasz is None:
         raise RuntimeError("nincs projectsSection")
-    szakasz.setProperty("exportedFolders", [{"path": "/kepek/Nyaralas", "name": "Nyaralas"}])
-    szakasz.setProperty("collapsed", False)
-    QTest.mouseMove(ablak, QPoint(900, 675))
-    alap._var(qt_app, 30)
-    x = kifejezes(szakasz, "mapToItem(null, 0, 0).x")
-    y = kifejezes(szakasz, "mapToItem(null, 0, 0).y")
-    sz, m = kifejezes(szakasz, "width"), kifejezes(szakasz, "height")
-    print(f"projektek {x:.0f} {y:.0f} {sz:.0f} {m:.0f}", flush=True)
-    kep = ablak.grabWindow().copy(QRect(round(x), round(y), round(sz), round(m)))
-    if not kep.save(str(args.kimenet / "projektek.png")):
-        raise RuntimeError("nem menthető")
+    def kivag(nev: str, mappak: list[dict[str, str]]) -> None:
+        szakasz.setProperty("exportedFolders", mappak)
+        szakasz.setProperty("collapsed", False)
+        QTest.mouseMove(ablak, QPoint(900, 675))
+        alap._var(qt_app, 30)
+        x = kifejezes(szakasz, "mapToItem(null, 0, 0).x")
+        y = kifejezes(szakasz, "mapToItem(null, 0, 0).y")
+        sz, m = kifejezes(szakasz, "width"), kifejezes(szakasz, "height")
+        print(f"{nev} {x:.0f} {y:.0f} {sz:.0f} {m:.0f}", flush=True)
+        kep = ablak.grabWindow().copy(QRect(round(x), round(y), round(sz), round(m)))
+        if not kep.save(str(args.kimenet / f"{nev}.png")):
+            raise RuntimeError("nem menthető")
+
+    kivag("projektek-ures", [])
+    kivag("projektek", [{"path": "/kepek/Nyaralas", "name": "Nyaralas"}])
     os._exit(0)
 
 

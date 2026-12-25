@@ -223,3 +223,23 @@ fn a_szemcsefolyam_tovabbviszi_a_szamlalot_a_kepek_kozott() {
     let masodik_folyamban = alkalmaz_vagassal_folyamban(&egy_grain, &elso, 1.0, &mut sorszam);
     assert_eq!(masodik_folyamban, masodik_egy_lancban);
 }
+
+#[test]
+fn tdd862_a_vagas_jelzese_csak_levagott_kepresznel_igaz() {
+    use super::alkalmaz_vagassal_folyamban_jelzessel;
+    let teljes = Some("rect64(00000000ffffffff)");
+    for (lanc, crop, meret, vart) in [
+        ("Polaroid=1,5,00ffffff;", None, (40, 30), true),
+        ("Polaroid=1,5,00ffffff;", None, (30, 30), false),
+        ("Cinemascope=1;", None, (40, 30), true),
+        ("Cinemascope=1,0;", None, (40, 30), false),
+        ("Cinemascope=1;", None, (40, 20), false),
+        ("crop64=1,00000000ffffffff;", teljes, (40, 30), false),
+        ("Border=1,4,2,0,00ff0000,0000ff00,0;", None, (40, 30), false),
+    ] {
+        let bemenet = image::imageops::crop_imm(&mintakep(), 0, 0, meret.0, meret.1).to_image();
+        let lepesek = tenyleges_lepesek(lanc, crop);
+        let (_, vagott) = alkalmaz_vagassal_folyamban_jelzessel(&lepesek, &bemenet, 1.0, &mut 0);
+        assert_eq!(vagott, vart, "{lanc} {meret:?}");
+    }
+}
