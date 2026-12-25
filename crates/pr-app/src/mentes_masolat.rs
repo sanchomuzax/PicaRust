@@ -12,12 +12,11 @@ use std::fs;
 use std::io::{self, Cursor, Write};
 use std::path::{Path, PathBuf};
 
-use crate::exportalas::{bekapcsolt_feliratok, felirat_raegetese, tukroz_es_forgat};
-use image::{imageops, DynamicImage, ImageFormat, RgbImage};
+use crate::exportalas::{bekapcsolt_feliratok, renderel_szerkesztessel};
+use image::{DynamicImage, ImageFormat, RgbImage};
 use pr_ini::mezok::photo_fields;
 use pr_ini::IniDocument;
 use pr_render::lanc::szoveg::SzovegBlokk;
-use pr_render::vagas::{alkalmaz_vagassal, tenyleges_lepesek};
 
 /// A mentés hibája a PicasaPy `SaveDialogs.qml` `saveErrorDialog` ágai szerint.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -104,42 +103,30 @@ fn azonos_ut(forras: &Path, cel: &Path) -> bool {
     feloldott(forras) == feloldott(cel)
 }
 
-/// A kép a szerkesztésekkel beégetve, a PicasaPy `save_render._render_for_save`
-/// sorrendjében (#788 mérve: az export `render_photo_pixels`-ével szemben itt
-/// előbb tükrözés és forgatás fut, majd a `filters=` lánc a `crop=` kulccsal).
-/// A bekapcsolt feliratot a forgatás és tükrözés előtti keretben égeti be, hogy
-/// egyezzen a szerkesztővel és az exporttal (#814). A dekódolás az EXIF-tájolást
-/// alkalmazza.
+/// A kép a szerkesztésekkel beégetve, a néző és az exportálás közös lépéssorával (#886):
+/// előbb a `filters=` lánc a `crop=` kulccsal, utána a bekapcsolt felirat, végül a
+/// tükrözés és a negyedfordulat. A dekódolás az EXIF-tájolást alkalmazza.
 fn renderelt(forras: &Path) -> Result<RgbImage, MentesHiba> {
-    let sz = szerkesztes(forras);
-    let kep = pr_thumbs::belyegkep::dekodol_tajolva(forras, u16::MAX)
-        .map_err(|_| MentesHiba::Formatum)?;
-    let hosszabb_el = kep.width().max(kep.height());
-    let kep = tukroz_es_forgat(kep, sz.tukrozes, sz.forgatas);
-    let lepesek = tenyleges_lepesek(&sz.lanc, sz.crop.as_deref());
-    let kep = alkalmaz_vagassal(&lepesek, &kep, 1.0);
-    if sz.feliratok.is_empty() {
-        return Ok(kep);
-    }
-    let kep = forgat_vissza_es_tukroz(kep, sz.tukrozes, sz.forgatas);
-    let kep = felirat_raegetese(kep, &sz.feliratok, hosszabb_el);
-    Ok(tukroz_es_forgat(kep, sz.tukrozes, sz.forgatas))
+    renderelt_szerkesztessel(forras, &szerkesztes(forras))
 }
 
-fn forgat_vissza_es_tukroz(kep: RgbImage, tukrozes: u8, forgatas: u32) -> RgbImage {
-    let mut kep = match forgatas % 4 {
-        1 => imageops::rotate270(&kep),
-        2 => imageops::rotate180(&kep),
-        3 => imageops::rotate90(&kep),
-        _ => kep,
-    };
-    if tukrozes & 2 != 0 {
-        imageops::flip_vertical_in_place(&mut kep);
-    }
-    if tukrozes & 1 != 0 {
-        imageops::flip_horizontal_in_place(&mut kep);
-    }
-    kep
+/// Ugyanaz a már beolvasott szerkesztéssel: a Mentés (#872) azt égeti be, amit az ini-ből kivesz.
+fn renderelt_szerkesztessel(
+    forras: &Path,
+    sz: &MentendoSzerkesztes,
+) -> Result<RgbImage, MentesHiba> {
+    let mut szemcsek = 0;
+    renderel_szerkesztessel(
+        forras,
+        &sz.lanc,
+        sz.crop.as_deref(),
+        &sz.feliratok,
+        sz.tukrozes,
+        sz.forgatas,
+        &mut szemcsek,
+    )
+    .map(|(kep, _)| kep)
+    .map_err(|_| MentesHiba::Formatum)
 }
 
 #[derive(Default)]
@@ -696,9 +683,16 @@ fn valaszto_futtat(javaslat: &Path) -> Result<std::process::Output, String> {
         eredmeny => eredmeny.map_err(|hiba| hiba.to_string()),
     }
 }
+/// A Mentés (az eredeti felülírása, #872) magja; a kódolást és a sorrendet innen hívja.
+#[path = "mentes_eredeti.rs"]
+pub(crate) mod eredeti;
+
 #[cfg(test)]
 #[path = "mentes_masolat_felulet_tesztek.rs"]
 mod felulet_tesztek;
 #[cfg(test)]
 #[path = "mentes_masolat_tesztek.rs"]
 mod tesztek;
+#[cfg(test)]
+#[path = "mentes_masolat_886_tesztek.rs"]
+mod tesztek_886;

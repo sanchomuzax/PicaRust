@@ -21,7 +21,7 @@ use crate::menusor::{self, Fajta, Tetel};
 use crate::szovegmenu_felulet::{self, SzovegParancs};
 use crate::{
     naplo, AppWindow, AthelyezesAllapot, DiavetitesAllapot, HelyiMenuAllapot, IdorendAllapot,
-    MenuAllapot, MenuCim, MenuPanel, MenuTetel, NezetMenuAllapot, SzovegMenuAllapot,
+    MentesAllapot, MenuAllapot, MenuCim, MenuPanel, MenuTetel, NezetMenuAllapot, SzovegMenuAllapot,
     TarsitasAllapot,
 };
 
@@ -74,6 +74,8 @@ pub enum Parancs {
     DuplikatumKezeles,
     LemezrolTorles,
     MentesMasolat(bool),
+    /// Fájl > Mentés (#872): a szerkesztés az eredeti fájlba.
+    Mentes,
     Atnevezes, // „Fájlok átnevezése” (#599): Fájl és Kép menü, F2, nézőben is
     /// Fájl > Kép exportálása mappába (#738), Ctrl+Shift+S.
     Exportalas,
@@ -90,6 +92,8 @@ struct ProgramAllapot {
     van_kep: bool,
     van_kijeloles: bool,
     van_foto_kijeloles: bool,
+    /// Van-e a Mentés céljai között el nem mentett szerkesztés (#872).
+    van_mentendo: bool,
     nezo_video: bool,
     diavetites_fut: bool,
     /// Saját album (vagy belső gyűjtemény) látszik a rácsban.
@@ -127,6 +131,7 @@ impl ProgramAllapot {
             // a rács üteme a fotójelző frissítése nélkül is törölheti a kijelölést
             van_foto_kijeloles: app.get_van_kijeloles() && app.get_van_foto_kijeloles(),
             nezo_video: app.get_nezo_aktualis_video(),
+            van_mentendo: app.global::<MentesAllapot>().get_van_mentendo(),
             diavetites_fut: app.global::<DiavetitesAllapot>().get_nyitva(),
             album_nezet: !app.get_aktiv_album().is_empty(),
             nezet: app.get_nezet_menu(),
@@ -166,6 +171,7 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
         "menuFileExit" => Some(Parancs::Kilepes),
         "menuFileMoveToNewFolder" => Some(Parancs::UjMappaba(false)),
         "menuFileNewAlbum" => Some(Parancs::UjAlbum),
+        "menuFileSave" => Some(Parancs::Mentes),
         "menuFileSaveAs" => Some(Parancs::MentesMasolat(true)),
         "menuFileSaveCopy" => Some(Parancs::MentesMasolat(false)),
         "menuFileRename" | "menuBatchRename" => Some(Parancs::Atnevezes),
@@ -262,6 +268,7 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
         // a PicasaPy `hasPhotoSelection` szabálya; videót a kezelő is szűr
         Parancs::MentesMasolat(_) if allapot.nezo_nyitva => !allapot.nezo_video,
         Parancs::MentesMasolat(_) => allapot.van_foto_kijeloles,
+        Parancs::Mentes => allapot.van_mentendo,
         // nézőben a látott kép a cél, kijelölés nélkül is; diavetítés alatt tiltott
         Parancs::Atnevezes => {
             !allapot.diavetites_fut && (allapot.nezo_nyitva || allapot.van_kijeloles)
@@ -517,7 +524,7 @@ fn billentyu_allapot(allapot: &ProgramAllapot) -> gyorsbill::Allapot {
         aktualis_nezet_ures: !allapot.aktiv_mappa_van_kep,
         nezoben_aktualis_kep: allapot.nezo_nyitva,
         megnyitott_sajat_album_ures: false,
-        mentetlen_szerkesztes_a_celban: false,
+        mentetlen_szerkesztes_a_celban: allapot.van_mentendo,
         beillesztes_engedelyezett: false,
         talcaban_van_kijeloles: false,
     }
@@ -537,6 +544,7 @@ pub(crate) fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
         Parancs::UjAlbum => app.global::<AthelyezesAllapot>().invoke_uj_mappa_kert(true),
         Parancs::LemezrolTorles => app.global::<AthelyezesAllapot>().invoke_torles_kert(),
         Parancs::MentesMasolat(m) => app.global::<MenuAllapot>().invoke_mentes_kerve(m),
+        Parancs::Mentes => app.global::<MentesAllapot>().invoke_kerve(),
         Parancs::Atnevezes => app.global::<AthelyezesAllapot>().invoke_atnevezes_kert(),
         Parancs::Exportalas => app.global::<AthelyezesAllapot>().invoke_export_kert(),
         Parancs::VisszaAKonyvtarba => app.invoke_vissza(),

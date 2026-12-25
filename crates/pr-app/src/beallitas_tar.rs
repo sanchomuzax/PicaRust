@@ -268,6 +268,7 @@ enum MentesUzenet {
 /// Sorosított háttérszálon író beállításmentő, hogy a felület szála sose végezzen lemezműveletet.
 pub struct BeallitasIro {
     ki: Sender<MentesUzenet>,
+    mappa: PathBuf,
     /// Igaz, amíg van olyan sorba tett mentés, amelyre kilépéskor még nem vártunk.
     varando: Cell<bool>,
 }
@@ -276,6 +277,7 @@ impl BeallitasIro {
     /// Elindítja a háttér-mentő szálat a cél adatmappával.
     pub fn indit(gyorstar: PathBuf) -> Self {
         let (ki, be) = mpsc::channel::<MentesUzenet>();
+        let mappa = gyorstar.clone();
         std::thread::spawn(move || {
             for uzenet in be {
                 match uzenet {
@@ -304,6 +306,7 @@ impl BeallitasIro {
         });
         Self {
             ki,
+            mappa,
             varando: Cell::new(false),
         }
     }
@@ -312,8 +315,14 @@ impl BeallitasIro {
     pub(crate) fn masolat(&self) -> Self {
         Self {
             ki: self.ki.clone(),
+            mappa: self.mappa.clone(),
             varando: Cell::new(false),
         }
+    }
+
+    /// Az adatmappa, amelybe ír (a háttérszálak innen olvassák a beállítást).
+    pub(crate) fn mappa(&self) -> &Path {
+        &self.mappa
     }
 
     /// Sorba teszi a beállításváltozások háttérbeli mentését.

@@ -2,6 +2,8 @@
 // felső sarkához képest). A háttérfunkcióval bíró elemek (leírás olvasása/mentése,
 // csillagozottak kijelölése) élnek; a még nem implementált gombok tiltottak (25% átlátszóság).
 
+import { MentesAllapot } from "mentes_kerdes.slint";
+
 // A PicasaPy `PicasaButton` nyugalmi, rámutatott, lenyomott és tiltott (25% átlátszóság) alakja.
 export component FejlecGomb inherits Rectangle {
     in property <bool> tiltott: false;
@@ -192,7 +194,8 @@ export component RacsFejlec inherits Rectangle {
     csillag-gomb := FejlecGomb {
         x: play-gomb.x + play-gomb.width + 6px;
         y: 80px;
-        width: root.kijelolt-db > 0 ? 31px + csillag-szam.preferred-width : 31px;
+        // a PicasaPy-ban egy kijelölt képnél 48 px: a Mentés gomb a 386. oszlopon kezdődik
+        width: root.kijelolt-db > 0 ? 30px + ceil(csillag-szam.preferred-width / 1px) * 1px : 31px;
         tiltott: root.csillagos-db <= 0;
         interaktiv: true;
         lenyomva => {
@@ -221,7 +224,17 @@ export component RacsFejlec inherits Rectangle {
         y: 80px;
         felirat: root.kijelolt-db > 0 ? "Mentés (" + root.kijelolt-db + ")" : "Mentés";
         width: root.kijelolt-db > 0 ? max(61px, self.szoveg-szelesseg + 20px) : 61px;
-        tiltott: true;
+        felirat-eltolas: 2px;
+        // #872: a mappa összes szerkesztett képét menti
+        // kijelöléssel a kijelöltek, anélkül a mappa: ugyanaz, amit a kattintás ment
+        tiltott: root.kijelolt-db > 0
+            ? !MentesAllapot.van-mentendo
+            : !MentesAllapot.mappa-mentendo(root.mappa-index, MentesAllapot.valtozat);
+        interaktiv: true;
+        kattintva => {
+            root.fokusz-vissza();
+            MentesAllapot.mappa-mentese-kerve(root.mappa-index);
+        }
     }
     kollazs-gomb := FejlecGomb {
         x: mentes-gomb.x + mentes-gomb.width + 6px;

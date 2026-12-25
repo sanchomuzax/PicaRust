@@ -120,6 +120,7 @@ pub const MUKODO_TETELEK: &[&str] = &[
     "menuFileImportFrom",
     "menuFileMoveToNewFolder",
     "menuFileRename",
+    "menuFileSave",
     "menuFileSaveAs",
     "menuFileSaveCopy",
     "menuFileExport",

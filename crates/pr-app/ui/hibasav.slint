@@ -25,6 +25,9 @@ export global HibasavAllapot {
     in-out property <string> megnyitando-mappa;
     // Folyik a mentés írása: látszik a haladásjelző.
     in-out property <bool> mentes-haladas;
+    // az eredetibe mentés kötege (#872): hány képet ment (0: nem fut), és hol tart
+    in-out property <int> mentes-db;
+    in-out property <float> mentes-szazalek;
     // A színkeresés tájékoztatójának sorai; üres listánál nem látszik.
     in-out property <[string]> szinindex-sorok;
     // Fut a besorolás: látszik a Leállítás gomb.
@@ -332,7 +335,7 @@ component SzinindexPanel inherits Rectangle {
 component MentesHaladas inherits Rectangle {
     in property <length> ablak-szel;
 
-    visible: HibasavAllapot.mentes-haladas;
+    visible: HibasavAllapot.mentes-haladas || HibasavAllapot.mentes-db > 0;
     x: max(0px, root.ablak-szel - 274px);
     y: 349px;
     width: 250px;
@@ -348,7 +351,7 @@ component MentesHaladas inherits Rectangle {
         y: 11px;
         width: 230px;
         height: 17px;
-        text: "Fájl mentése: 0.0%";
+        text: (HibasavAllapot.mentes-db > 1 ? HibasavAllapot.mentes-db + " fájl mentése " : "Fájl mentése: ") + HibasavAllapot.mentes-szazalek.to-fixed(1) + "%";
         color: #1c1b19;
         font-size: 12px;
     }
@@ -362,6 +365,13 @@ component MentesHaladas inherits Rectangle {
         border-width: 1px;
         border-color: #cdcdcd;
         border-radius: 4px;
+
+        Rectangle {
+            x: 0px;
+            width: parent.width * clamp(HibasavAllapot.mentes-szazalek / 100, 0, 1);
+            background: #3b8f00;
+            border-radius: 4px;
+        }
     }
 }
 
