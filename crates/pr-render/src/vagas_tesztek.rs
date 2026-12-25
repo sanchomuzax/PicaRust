@@ -5,7 +5,7 @@
 
 use image::{Rgb, RgbImage};
 
-use super::{alkalmaz_vagassal, tenyleges_lepesek, vorosszem_helyzet};
+use super::{alkalmaz_vagassal, tenyleges_lepesek, tenyleges_lepesek_kihagyva, vorosszem_helyzet};
 
 const PICASAPY_ELVARASOK: &str = r#"
 csak_vagas|crop64=1,40004000c000ffff;|rect64(40004000c000ffff)|1.0|20x22|a428ac1fe9f1b665
@@ -242,4 +242,43 @@ fn tdd862_a_vagas_jelzese_csak_levagott_kepresznel_igaz() {
         let (_, vagott) = alkalmaz_vagassal_folyamban_jelzessel(&lepesek, &bemenet, 1.0, &mut 0);
         assert_eq!(vagott, vart, "{lanc} {meret:?}");
     }
+}
+
+#[test]
+fn az_ismeretlen_utani_effekt_mentesnel_lefut() {
+    let bemenet = mintakep();
+    assert_eq!(
+        alkalmaz_vagassal(
+            &tenyleges_lepesek_kihagyva("valami=1;bw=1;", None),
+            &bemenet,
+            1.0
+        ),
+        alkalmaz_vagassal(&tenyleges_lepesek("bw=1;", None), &bemenet, 1.0)
+    );
+    assert_eq!(
+        alkalmaz_vagassal(
+            &tenyleges_lepesek_kihagyva("Sepia=1;bw=1;", None),
+            &bemenet,
+            1.0
+        ),
+        alkalmaz_vagassal(&tenyleges_lepesek("bw=1;", None), &bemenet, 1.0)
+    );
+    assert_eq!(
+        alkalmaz_vagassal(
+            &tenyleges_lepesek_kihagyva(
+                "valami=1;bw=1;crop64=1,40004000c000ffff;",
+                Some("rect64(40004000c000ffff)")
+            ),
+            &bemenet,
+            1.0
+        ),
+        alkalmaz_vagassal(
+            &tenyleges_lepesek(
+                "bw=1;crop64=1,40004000c000ffff;",
+                Some("rect64(40004000c000ffff)")
+            ),
+            &bemenet,
+            1.0
+        )
+    );
 }

@@ -262,6 +262,10 @@ fn a_figyelmeztetes_ok_gombja_ment() -> Eredmeny {
     pad.var("elkészült a mentés", |p| {
         p.keszen() && p.bajtok("kep.jpg").is_ok_and(|b| b != elotte)
     })?;
+    // a figyelmeztetés ellenére az OK gombra valódi szépia mentődik
+    let kep = jo(image::open(pad.mappa.join("kep.jpg")))?.to_rgb8();
+    let p = kep.get_pixel(10, 10).0;
+    assert!(p[0] > p[2], "a valami=1 utáni szépia nem futott le: {p:?}");
     assert_eq!(pad.bajtok(".picasaoriginals/kep.jpg")?, elotte);
     Ok(())
 }
@@ -415,12 +419,19 @@ fn nezobol_mentve_egyezik(eset: &str, sorok: &str) -> Eredmeny {
 
 #[test]
 fn a_nezobol_mentett_forgatott_kep_egyezik() -> Eredmeny {
-    nezobol_mentve_egyezik("forgatott", "rotate=rotate(1)\n")
+    // a Ctrl+S csak filters= esetén aktív (PicasaPy): az üres crop64 nem rajzolódik ki
+    nezobol_mentve_egyezik(
+        "forgatott",
+        "filters=crop64=1,00000000ffffffff;\nrotate=rotate(1)\n",
+    )
 }
 
 #[test]
 fn a_nezobol_mentett_tukrozott_kep_egyezik() -> Eredmeny {
-    nezobol_mentve_egyezik("tukrozott", "flipped=flipped(1)\n")
+    nezobol_mentve_egyezik(
+        "tukrozott",
+        "filters=crop64=1,00000000ffffffff;\nflipped=flipped(1)\n",
+    )
 }
 
 #[test]
@@ -433,12 +444,42 @@ fn a_nezobol_mentett_vagott_kep_egyezik() -> Eredmeny {
 
 #[test]
 fn mentes_utan_a_racs_sarokjele_eltunik_es_a_belyegkep_a_mentett_kepet_mutatja() -> Eredmeny {
-    let mut pad = Pad::uj("sarokjel", &["kep.jpg"], SZEPIA_FORGATVA)?;
+    let mut pad = Pad::uj("sarokjel", &["kep.jpg"], "")?;
+    let ut = pad.mappa.join("kep.jpg");
+    // aszimmetrikus, erősen kék forráskép: a szépia és a forgatás után a piros csatorna erősebb
+    let eredeti = RgbImage::from_fn(120, 80, |x, _y| {
+        if x < 60 {
+            image::Rgb([20, 40, 220])
+        } else {
+            image::Rgb([20, 180, 220])
+        }
+    });
+    jo(eredeti.save(&ut))?;
+    let meta = jo(fs::metadata(&ut))?;
+    let regi_meret = meta.len();
+    let regi_ido = pr_scan::modositasi_ido_ns(&meta);
+    let gyorstar = pad.mappa.join("gyorstar");
+    // a régi, szerkesztetlen bélyegkép üres ini mellett már a lemezes gyorstárban van
+    jo(pr_thumbs::belyegkep::betolt_vagy_keszit(
+        &ut,
+        regi_meret,
+        regi_ido,
+        &gyorstar,
+        |_| {},
+    ))?;
+    jo(fs::write(pad.mappa.join(".picasa.ini"), SZEPIA_FORGATVA))?;
+    let _ = pad
+        .proba
+        .kezelo
+        .allapot
+        .borrow_mut()
+        .kep_mentes_utan_frissit(&ut, Some((regi_meret, regi_ido)));
+
     crate::munkasok::indit_belyegkep_szalak(
         1,
         &pad.proba.kezelo.munkak,
         &pad.proba.kezelo.eredmeny_ki,
-        &pad.mappa.join("gyorstar"),
+        &gyorstar,
     );
     let jeles = |p: &Pad| {
         p.proba
@@ -448,10 +489,41 @@ fn mentes_utan_a_racs_sarokjele_eltunik_es_a_belyegkep_a_mentett_kepet_mutatja()
             .csoportban_van_szerkesztett(0)
     };
     pad.proba.kezelo.modell.ujraepit();
-    pad.var("megjött a sarokjel", jeles)?;
+    pad.var("megjött a sarokjel és a szerkesztett bélyegkép", |p| {
+        jeles(p) && p.proba.kezelo.allapot.borrow_mut().cella(0).van
+    })?;
+
     pad.proba.kep_kattintas(0, &[])?;
     pad.mentes_inditasa()?;
-    pad.var("eltűnt a sarokjel", |p| p.keszen() && !jeles(p))?;
+    pad.var("eltűnt a sarokjel és frissült a kép adata", |p| {
+        let a = p.proba.kezelo.allapot.borrow();
+        p.keszen()
+            && !jeles(p)
+            && (a.fotok[0].meret != regi_meret || a.fotok[0].mtime_ns != regi_ido)
+    })?;
+    pad.var("megjött az új bélyegkép", |p| {
+        p.proba.kezelo.allapot.borrow_mut().cella(0).van
+    })?;
+    let cella = pad.proba.kezelo.allapot.borrow_mut().cella(0);
+    assert!(
+        cella.kep_szel < cella.kep_mag,
+        "a bélyegkép nem forgott el: {}x{}",
+        cella.kep_szel,
+        cella.kep_mag
+    );
+    let belyeg = cella
+        .kep
+        .to_rgb8()
+        .ok_or("nincs RGB8 képpont a bélyegképben")?;
+    let kozepe =
+        belyeg.as_slice()[(belyeg.height() / 2 * belyeg.width() + belyeg.width() / 2) as usize];
+    assert!(
+        kozepe.r > kozepe.b,
+        "a régi szerkesztetlen bélyegkép maradt a rácsban: ({}, {}, {})",
+        kozepe.r,
+        kozepe.g,
+        kozepe.b
+    );
     Ok(())
 }
 
@@ -474,10 +546,16 @@ fn a_folyamatjelzo_a_kepek_szamat_es_a_kesz_aranyt_mutatja() -> Eredmeny {
     let _ = elenged_a.send(());
     pad.odaert(&odaert_b)?;
     pad.var("az első kép kész", |p| p.haladas() == (2, 50.0))?;
-    // a másolat mentésének saját jelzője nem oltja el a köteg jelzőjét
-    let hibasav = pad.proba.app.global::<HibasavAllapot>();
-    hibasav.set_mentes_haladas(false);
-    assert_eq!(pad.haladas().0, 2);
+    // valódi másolatmentés közben: a saját jelzője befejeződik, de a köteg jelzője megmarad
+    pad.proba
+        .app
+        .global::<MenuAllapot>()
+        .invoke_mentes_kerve(false);
+    pad.var("a valódi másolat elkészült", |p| {
+        p.mappa.join("b-001.jpg").is_file()
+            && !p.proba.app.global::<HibasavAllapot>().get_mentes_haladas()
+    })?;
+    assert_eq!(pad.haladas(), (2, 50.0));
     let _ = elenged_b.send(());
     pad.var("elkészült a mentés", |p| {
         p.keszen()
@@ -485,6 +563,66 @@ fn a_folyamatjelzo_a_kepek_szamat_es_a_kesz_aranyt_mutatja() -> Eredmeny {
                 .iter()
                 .all(|nev| p.szakasz(nev).is_ok_and(|s| !s.contains("filters=")))
     })
+}
+
+#[test]
+fn tobb_mappanal_a_masik_mappa_fejlecgombja_csak_a_sajat_mappajat_menti() -> Eredmeny {
+    let mut pad = Pad::uj("ket-mappa", &["a.jpg"], "")?;
+    let masodik = pad.mappa.join("masodik");
+    jo(fs::create_dir_all(&masodik))?;
+    let bemenet = picasapy_referencia_fajl("picasapy-mentes-872/bemenet.jpg")?;
+    jo(fs::copy(&bemenet, masodik.join("b.jpg")))?;
+    jo(fs::write(
+        masodik.join(".picasa.ini"),
+        "[b.jpg]\nfilters=sepia=1;\n",
+    ))?;
+    {
+        let mut allapot = pad.proba.kezelo.allapot.borrow_mut();
+        allapot.hozzaad(
+            Mappa {
+                ut: masodik.clone(),
+                nev: "masodik".into(),
+                fotok: vec![Foto {
+                    ut: masodik.join("b.jpg"),
+                    meret: 1,
+                    mtime_ns: 0,
+                }],
+            },
+            1,
+        );
+    }
+    pad.proba.kezelo.modell.ujraepit();
+    pad.utem();
+
+    let elso_elotte = pad.bajtok("a.jpg")?;
+    let masodik_elotte = jo(fs::read(masodik.join("b.jpg")))?;
+    pad.var("a második mappa gombja engedélyezett", |p| {
+        let a = p.proba.app.global::<MentesAllapot>();
+        let v = a.get_valtozat();
+        !a.invoke_mappa_mentendo(0, v) && a.invoke_mappa_mentendo(1, v)
+    })?;
+
+    // a második mappa fejlécének y helyzete az elrendezésből
+    let fejlec_gomb_y = {
+        let a = pad.proba.kezelo.allapot.borrow();
+        let sor = crate::elrendezes::mappa_sora(&a.sorok, 1).ok_or("nincs 2. fejlécsor")?;
+        let teteje = crate::elrendezes::sor_teteje(&a.sorok, sor, a.sor_magassag());
+        90.0 + teteje + 80.0 + 11.0
+    };
+    pad.egerrel((FEJLEC_GOMB.0, fejlec_gomb_y));
+    pad.var("megnyílt a kérdés", |p| p.lap() == 1)?;
+    pad.egerrel(MENTES_GOMB);
+    pad.var("elkészült a második mappa mentése", |p| {
+        p.keszen() && masodik.join(".picasaoriginals/b.jpg").exists()
+    })?;
+    assert_eq!(pad.bajtok("a.jpg")?, elso_elotte);
+    assert!(!pad.mappa.join(".picasaoriginals").exists());
+    assert_ne!(jo(fs::read(masodik.join("b.jpg")))?, masodik_elotte);
+    assert_eq!(
+        jo(fs::read(masodik.join(".picasaoriginals/b.jpg")))?,
+        masodik_elotte
+    );
+    Ok(())
 }
 
 #[test]
