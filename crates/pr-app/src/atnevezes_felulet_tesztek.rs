@@ -355,7 +355,7 @@ fn a_f2_parbeszed_atnevezi_a_kijelolt_kepet_es_a_racs_frissul() -> Result<(), St
     }
     assert_eq!(f(&p).get_atnevezes_nev(), "xy");
     assert!(f(&p).get_atnevezes_engedelyezett());
-    p.kattint(524.0, 427.0, &[]);
+    p.kattint(524.0, 407.0, &[]);
     assert!(
         p.kezelo.athelyezes.szal.is_some(),
         "a szál fogantyúja megmarad"
@@ -389,7 +389,7 @@ fn a_f2_parbeszed_atnevezi_a_kijelolt_kepet_es_a_racs_frissul() -> Result<(), St
     billentyu(&mut p, Key::F2.into());
     lap_var(&mut p, AthelyezesLap::Atnevezes)?;
     // Dátum jelölő: minta és engedélyezés azonos névnél is, mentéssel
-    p.kattint(486.0, 349.0, &[]);
+    p.kattint(486.0, 329.0, &[]);
     utemek(&mut p, 2);
     assert!(f(&p).get_atnevezes_datum() && f(&p).get_atnevezes_engedelyezett());
     assert_eq!(
@@ -409,12 +409,12 @@ fn a_f2_parbeszed_atnevezi_a_kijelolt_kepet_es_a_racs_frissul() -> Result<(), St
     var(&mut p, "a jelölő visszatöltése", |p| {
         lap(p) == AthelyezesLap::Atnevezes && f(p).get_atnevezes_datum()
     })?;
-    p.kattint(486.0, 349.0, &[]);
+    p.kattint(486.0, 329.0, &[]);
     utemek(&mut p, 2);
     assert!(!f(&p).get_atnevezes_datum() && !f(&p).get_atnevezes_engedelyezett());
     billentyu(&mut p, " ".into());
     assert!(!f(&p).get_atnevezes_engedelyezett());
-    p.kattint(524.0, 427.0, &[]);
+    p.kattint(524.0, 407.0, &[]);
     utemek(&mut p, 2);
     assert_eq!(lap(&p), AthelyezesLap::Atnevezes);
     billentyu(&mut p, Key::Escape.into());
@@ -432,7 +432,7 @@ fn a_f2_parbeszed_atnevezi_a_kijelolt_kepet_es_a_racs_frissul() -> Result<(), St
     billentyu(&mut p, "a".into());
     billentyu(&mut p, "a".into());
     assert_eq!(f(&p).get_atnevezes_nev(), "aa");
-    p.kattint(524.0, 427.0, &[]);
+    p.kattint(524.0, 407.0, &[]);
     var(&mut p, "a nézőben átnevezett fájl", |_| {
         forras.join("aa.jpg").exists()
     })?;
@@ -459,7 +459,7 @@ fn a_f2_parbeszed_atnevezi_a_kijelolt_kepet_es_a_racs_frissul() -> Result<(), St
         billentyu(&mut p, karakter.into());
     }
     assert_eq!(f(&p).get_atnevezes_nev(), "bnyar");
-    p.kattint(524.0, 427.0, &[]);
+    p.kattint(524.0, 407.0, &[]);
     // a "Kihagyva" a nem modális hibasávon jelenik meg
     var(&mut p, "hibasáv", |p| {
         p.app
