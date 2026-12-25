@@ -96,8 +96,6 @@ fn a_parancsos_tetelek_a_modell_mukodo_listaja() {
         .iter()
         .map(|hely| hely.tetel.azonosito)
         .filter(|azonosito| tetel_parancsa(azonosito).is_some())
-        // az Exportálás a kiadásban még zárva van (`exportalas_elerheto`, #738)
-        .filter(|azonosito| *azonosito != "menuFileExport")
         .collect();
     assert_eq!(parancsos, MUKODO_TETELEK);
 }
@@ -281,6 +279,8 @@ fn a_tiltas_es_a_pipa_a_program_allapotat_koveti() -> Result<(), String> {
     vart_elo.insert("menuViewLibraryView".to_string());
     // a Nézőben a mutatott kép kereshető a lemezen és menthető másolatba
     vart_elo.extend(["menuFileLocate", "menuFileSaveAs", "menuFileSaveCopy"].map(String::from));
+    // a Nézőben a látott kép exportálható, kijelölés nélkül is (#738)
+    vart_elo.insert("menuFileExport".to_string());
     vart_elo.insert("menuFileDelete".to_string());
     // a Nézőben az Átnevezés mindkét tétele a mutatott képre él (#599)
     vart_elo.insert("menuFileRename".to_string());

@@ -16,6 +16,8 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+#[path = "exportalas_film.rs"]
+mod film;
 #[path = "exportalas_jpeg.rs"]
 mod jpeg;
 #[path = "exportalas_metaadat.rs"]
@@ -275,6 +277,9 @@ fn egy_elem(
     let forras = &elem.forras;
     let nev = forras.file_stem().map(|n| n.to_string_lossy());
     let torzs = format!("{elotag}{}", nev.unwrap_or_default());
+    if film::video_e(forras) {
+        return film::exportal(forras, cel, &torzs, b);
+    }
     let kiterj = forras
         .extension()
         .map(|k| k.to_string_lossy().to_lowercase());
@@ -306,16 +311,7 @@ fn egy_elem(
         masol(forras, &cel_ut)?;
         return Ok(cel_ut);
     }
-    let mut kep = renderelt(forras, &szerkesztes, szemcsek)?;
-    if let Some(max) = b.max_meret {
-        let (szel, mag) = kep.dimensions();
-        let leghosszabb = szel.max(mag);
-        if leghosszabb > max {
-            let arany = f64::from(max) / f64::from(leghosszabb);
-            let uj = |oldal: u32| ((f64::from(oldal) * arany).round() as u32).max(1);
-            kep = terulet_atmeretez(&kep, uj(szel), uj(mag));
-        }
-    }
+    let mut kep = kicsinyitve(renderelt(forras, &szerkesztes, szemcsek)?, b.max_meret);
     vizjel::alkalmaz(&mut kep, b.vizjel.as_deref());
     // Automatikus fokozatban a forrás táblái és mintavételezése döntenek,
     // ahogy a PicasaPy `_encode_jpeg` ága; hiba vagy nem támogatott minta
@@ -338,6 +334,18 @@ fn egy_elem(
         fajl.write_all(&puffer).map_err(|e| e.to_string())
     })?;
     Ok(cel_ut)
+}
+
+/// Méretkorlát felett a hosszabb élre kicsinyít; nagyítani nem nagyít.
+fn kicsinyitve(kep: RgbImage, max_meret: Option<u32>) -> RgbImage {
+    let (szel, mag) = kep.dimensions();
+    let leghosszabb = szel.max(mag);
+    let Some(max) = max_meret.filter(|&max| leghosszabb > max) else {
+        return kep;
+    };
+    let arany = f64::from(max) / f64::from(leghosszabb);
+    let uj = |oldal: u32| ((f64::from(oldal) * arany).round() as u32).max(1);
+    terulet_atmeretez(&kep, uj(szel), uj(mag))
 }
 
 fn exif_feluliras_datum(nyers: &str) -> Result<String, String> {

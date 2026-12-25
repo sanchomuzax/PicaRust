@@ -344,7 +344,7 @@ impl Kezelo {
         self.duplikatum_utem(app);
         self.ertesito_utem(app);
         // Az új üres album sora a bal oldalra kerül, és megnyílik (#602).
-        if let Some((az, nev)) = self.athelyezes.utem(app) {
+        if let Some((az, nev)) = self.athelyezes_utem(app) {
             self.kereses_torlese(app);
             let (mut ok, mut a) = (self.oldalsav_kezelo.borrow_mut(), self.allapot.borrow_mut());
             ok.albumok.albumlista.uj_ures_album(az.clone(), nev);
