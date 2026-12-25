@@ -257,6 +257,26 @@ fn a_beallitasok_altalanos_fule_felulethu_a_picasapyhoz() -> Result<(), String> 
             hibak.push(hiba);
         }
     }
+    // a nyitott nyelvlista a PicasaPy lenyílójának képéhez
+    let ref_ut = picasapy_referencia_fajl("picasapy-beallitasok/options-language.png")?;
+    let ref_kep = image::open(&ref_ut)
+        .map_err(|h| format!("{} nem olvasható: {h}", ref_ut.display()))?
+        .into_rgb8();
+    all.ablak.set_size(PhysicalSize::new(cel.szelesseg, 680));
+    all.app
+        .global::<BeallitasokAllapot>()
+        .set_nyelv_valaszto_nyitva(true);
+    all.kezelo.utem(&all.app);
+    slint::platform::update_timers_and_animations();
+    // az első rajz hozza létre a listát, a második már a kiválasztott sorhoz görgetve
+    rajzol_pufferbe(&all.ablak, cel.szelesseg, 680);
+    slint::platform::update_timers_and_animations();
+    let puffer = rajzol_pufferbe(&all.ablak, cel.szelesseg, 680);
+    let teljes = puffer_rgb8(cel.szelesseg, 680, &puffer)?;
+    let sajat = imageops::crop_imm(&teljes, (cel.szelesseg - 680) / 2, 124, 680, 460).to_image();
+    if let Some(hiba) = merj_terulet(&ref_kep, &sajat, "nyelvlista", (188, 0, 480, 276))? {
+        hibak.push(hiba);
+    }
     if !hibak.is_empty() {
         return Err(hibak.join("; "));
     }

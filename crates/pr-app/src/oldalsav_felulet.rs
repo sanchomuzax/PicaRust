@@ -666,7 +666,7 @@ pub(super) fn belyegkep_erkezett(
     )
 }
 
-pub(super) fn kuldd_borito_munkakat(
+pub(crate) fn kuldd_borito_munkakat(
     allapot: &RefCell<Allapot>,
     oldalsav_kezelo: &RefCell<OldalsavKezelo>,
 ) {

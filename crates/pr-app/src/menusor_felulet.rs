@@ -107,6 +107,8 @@ struct ProgramAllapot {
     szoveg_nem_ures: bool,
     szoveg_beillesztheto: bool,
     szoveg_visszavonhato: bool,
+    /// Csak olvasható mező: a módosító parancsai tiltottak (#874).
+    szoveg_csak_olvashato: bool,
     /// A rács bélyegmérete a csúszka szerint.
     cella_meret: f32,
 }
@@ -143,6 +145,7 @@ impl ProgramAllapot {
             szoveg_nem_ures: szoveg.get_nem_ures(),
             szoveg_beillesztheto: szoveg.get_beillesztheto(),
             szoveg_visszavonhato: szoveg.get_visszavonhato(),
+            szoveg_csak_olvashato: szoveg.get_csak_olvashato(),
             cella_meret: app.get_cella_meret(),
         }
     }
@@ -315,13 +318,15 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
         // nézőben is kattintható, a billentyűje ott a kötéstábla szerint nem él
         Parancs::IndexkepMeret(_) => true,
         Parancs::SzinKereses(_) => true,
-        Parancs::SzovegMenu(parancs) => szovegmenu_felulet::engedelyezett(
-            *parancs,
-            allapot.szoveg_kijelolve,
-            allapot.szoveg_nem_ures,
-            allapot.szoveg_beillesztheto,
-            allapot.szoveg_visszavonhato,
-        ),
+        Parancs::SzovegMenu(parancs) => {
+            szovegmenu_felulet::engedelyezett(
+                *parancs,
+                allapot.szoveg_kijelolve,
+                allapot.szoveg_nem_ures,
+                allapot.szoveg_beillesztheto,
+                allapot.szoveg_visszavonhato,
+            ) && !(allapot.szoveg_csak_olvashato && parancs.modosit())
+        }
     }
 }
 
@@ -682,43 +687,6 @@ pub fn bekot_kilepessel(app: &AppWindow, kilep: impl Fn() + 'static) {
     menu.set_cimek(ModelRc::new(VecModel::from(cimek)));
     menu.set_panelek(ModelRc::new(VecModel::from(panelek)));
 
-    // a Tallózás háttérszálon választ mappát, a válasz a piszkozatba kerül (#874)
-    let gyenge = app.as_weak();
-    app.global::<BeallitasokAllapot>()
-        .on_tallozas_kerve(move || {
-            let Some(app) = gyenge.upgrade() else { return };
-            let kiindulo = app
-                .global::<BeallitasokAllapot>()
-                .get_p_import_cel()
-                .to_string();
-            let gyenge = app.as_weak();
-            std::thread::spawn(move || {
-                let valasztott = crate::picasa_atvetel_felulet::konyvtarvalaszto(
-                    &kiindulo,
-                    "Importált képek mentési helye",
-                );
-                let _ = slint::invoke_from_event_loop(move || {
-                    if let (Some(app), Ok(Some(ut))) = (gyenge.upgrade(), valasztott) {
-                        app.global::<BeallitasokAllapot>()
-                            .set_p_import_cel(ut.to_string_lossy().into_owned().into());
-                    }
-                });
-            });
-        });
-    // az elfogadott értékek a probaablak-tesztekben is azonnal hatnak (#874)
-    let gyenge = app.as_weak();
-    app.global::<BeallitasokAllapot>().on_mentes_kerve(move || {
-        if let Some(app) = gyenge.upgrade() {
-            let b = app.global::<BeallitasokAllapot>();
-            let ertek = b.get_egy_kattintas();
-            let seged = b.get_segedjelolesek();
-            let effektus = b.get_effektusok();
-            app.set_nezo_egy_kattintas_kilepes(ertek);
-            crate::beallitasok_felulet::kapcsolok_alkalmazasa(&app, seged, effektus);
-            b.set_gyorsitotar(false);
-            b.set_p_gyorsitotar(false);
-        }
-    });
     // lenyitás előtt a tiltás és a pipa a mostani állapothoz igazodik
     let gyenge = app.as_weak();
     menu.on_frissites(move || {

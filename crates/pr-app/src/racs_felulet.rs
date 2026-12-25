@@ -20,7 +20,10 @@ use super::{munkasok, Kezelo};
 
 #[path = "racs_felulet_csoport.rs"]
 mod csoport;
+#[path = "racs_felulet_esemeny.rs"]
+mod esemeny;
 use csoport::{album_ugras, csoport_sorbol, csoport_tartomany, mappa_a_kepnel};
+pub(crate) use esemeny::FeluletiEsemeny;
 
 /// A rácsot a modellhez köti a látható sorablak két kérdésével együtt: melyik az első látható sor,
 /// és milyen magas a lista. A képernyőkép-mód a többi eseményt nem köti be, ezt igen.
@@ -131,50 +134,6 @@ pub(super) fn konyvtar_szelere(app: &AppWindow, allapot: &RefCell<Allapot>, vege
     if let Some(mappa) = utolso {
         mappa_valasztasa(app, allapot, mappa);
     }
-}
-
-pub(crate) enum FeluletiEsemeny {
-    MappaValasztva(usize),
-    MappaUtValasztva(String),
-    AlbumValasztva(String),
-    KepKattintas(usize, bool, bool),
-    /// Egy kép kijelölése az útja alapján (kilépés az Időrendből, #380).
-    KepUtKijeloles(String),
-    /// A mappa első képének kijelölése (kilépés az Időrendből album-nézetben).
-    MappaElsoKepe(String),
-    BelyegfeliratMod(String),
-    MindenKijeloles,
-    KijelolesMegforditasa,
-    /// Az Esc a könyvtárban.
-    KijelolesTorlese,
-    CellaMeret(f32),
-    PicasaMappakUjratoltese(PathBuf),
-    /// Importálás utáni újraolvasás: parancssori gyökérnél az importált célmappát is tölti (#777).
-    ImportUtaniUjratoltes(PathBuf, Vec<PathBuf>),
-    LeirasSzerkesztve(usize, String),
-    CsillagozottakKijelolese,
-    /// A rácsból mappára húzott kép (a lenyomott kép és a célmappa, #548).
-    AthelyezesKerelem(usize, PathBuf),
-    /// Válasz az áthelyezés párbeszédére (`AthelyezesAllapot.valasz`).
-    AthelyezesValasz(i32),
-    TorlesKesz(Vec<PathBuf>),
-    /// Fájl > Áthelyezés új mappába, vagy ugyanez a kép helyi menüjéből; igaz értékkel
-    /// Fájl > Új album (#602).
-    AthelyezesUjMappaba(bool),
-    AtnevezesKerelem,
-    /// Fájl > Kép exportálása mappába, Ctrl+Shift+S vagy a tálca gombja (#738).
-    ExportalasKerelem,
-    /// Válasz az exportálás párbeszédére (0: Mégse, 1: Exportálás, 2: Tallózás).
-    ExportalasValasz(i32),
-    /// Az új mappa ablakának zene `Tallózás…` gombja.
-    AthelyezesZeneTallozas,
-    RejtettKepekKapcsolo,
-    RejtettJelszoKezelesKerve,
-    RejtettJelszoImport,
-    RejtettJelszoBekuldes(String),
-    RejtettJelszoCsereKerve,
-    RejtettJelszoTorlesKerve,
-    RejtettJelszoMegse,
 }
 
 /// A Nézet menü feliratmód-parancsait a rács eseménysorába teszi, a többit a mappanézet kezeli.

@@ -4,7 +4,8 @@
 // egyben ment és hat, a Mégse és az Esc mindent eldob.
 
 import { PicasaGomb } from "parbeszed-elemek.slint";
-import { SzovegMenuAllapot, SzovegMenuFogo } from "szovegmenu.slint";
+import { SzovegMenuFogo } from "szovegmenu.slint";
+import { NyelvFelirat, NyelvLista } from "beallitasok_nyelv.slint";
 
 export global BeallitasokAllapot {
     in-out property <bool> nyitva: false;
@@ -24,6 +25,8 @@ export global BeallitasokAllapot {
     in-out property <string> nyelv: "hu";
     in-out property <bool> nyelv-valaszto-nyitva: false;
     in-out property <string> import-cel: "";
+    // a rendszer nyelvét leíró utótag a lista első soránál
+    in-out property <string> rendszer-utotag: "";
 
     // Piszkozat az elfogadás előtt
     in-out property <bool> p-effektusok: true;
@@ -39,7 +42,6 @@ export global BeallitasokAllapot {
     in-out property <string> varo-nyelv: "";
 
     in-out property <bool> fuggoben-tallozas: false;
-    in-out property <bool> visszavonhato-cel: false;
 
     callback megnyilt();
     callback mentes-kerve();
@@ -62,8 +64,6 @@ export global BeallitasokAllapot {
         self.p-frissites = self.frissites;
         self.p-nyelv = self.nyelv;
         self.p-import-cel = self.import-cel;
-        self.visszavonhato-cel = false;
-        SzovegMenuAllapot.mezo-alaphelyzet(3, self.p-import-cel);
         self.nyitva = true;
         self.megnyilt();
     }
@@ -108,6 +108,8 @@ export global BeallitasokAllapot {
     bezaras-kerve => {
         self.varo-nyelv = "";
         self.nyelv-valaszto-nyitva = false;
+        // a fül Mégse és Esc után is megmarad (PicasaPy `OptionsDialog.qml`)
+        self.utolso-ful = self.ful;
         self.nyitva = false;
         self.elvetes-kerve();
     }
@@ -240,31 +242,6 @@ component Csoportcim inherits Text {
     vertical-alignment: center;
     font-size: 12px;
     color: #1c1b19;
-}
-
-component NyelvValasztoSor inherits Rectangle {
-    in property <string> felirat;
-    in property <string> kod;
-    in property <bool> kijelolt: false;
-    callback valasztva(string);
-
-    height: 22px;
-    background: root.kijelolt ? #dce8f0 : terulet.has-hover ? #e4e4e4 : #ffffff;
-
-    Text {
-        x: 8px;
-        y: 0px;
-        width: parent.width - 16px;
-        height: parent.height;
-        vertical-alignment: center;
-        text: root.felirat;
-        font-size: 12px;
-        color: #1c1b19;
-    }
-
-    terulet := TouchArea {
-        clicked => { root.valasztva(root.kod); }
-    }
 }
 
 export component BeallitasokParbeszed inherits Rectangle {
@@ -470,18 +447,9 @@ export component BeallitasokParbeszed inherits Rectangle {
                     border-color: #c8c8c8;
                     border-radius: 2px;
 
-                    Text {
-                        x: 6px;
-                        y: (parent.height - self.height) / 2 + 1px;
-                        width: max(0px, parent.width - 26px);
-                        text: BeallitasokAllapot.p-nyelv == "en"
-                            ? "English (US)"
-                            : BeallitasokAllapot.p-nyelv == "system"
-                                ? "Alapértelmezett rendszerbeállítás"
-                                : "Magyar";
-                        font-size: 12px;
-                        color: #1c1b19;
-                        overflow: elide;
+                    NyelvFelirat {
+                        kod: BeallitasokAllapot.p-nyelv;
+                        utotag: BeallitasokAllapot.rendszer-utotag;
                     }
                     Image {
                         x: parent.width - 14px;
@@ -517,11 +485,11 @@ export component BeallitasokParbeszed inherits Rectangle {
                         y: 0px;
                         width: parent.width;
                         height: parent.height;
-                        mezo-id: 3;
                         parbeszed: true;
                         kijelolt: cel-mezo.anchor-position-byte-offset != cel-mezo.cursor-position-byte-offset;
                         nem-ures: cel-mezo.text != "";
-                        visszavonhato: BeallitasokAllapot.visszavonhato-cel;
+                        visszavonhato: false;
+                        csak-olvashato: true;
                         fokusz-kerve => { cel-mezo.focus(); }
                     }
 
@@ -532,62 +500,15 @@ export component BeallitasokParbeszed inherits Rectangle {
                         height: parent.height - 2px;
                         text <=> BeallitasokAllapot.p-import-cel;
                         single-line: true;
+                        read-only: true;
                         vertical-alignment: center;
                         font-size: 12px;
                         color: #1c1b19;
-                        accepted => { BeallitasokAllapot.ok-kerve(); }
-                        edited => {
-                            BeallitasokAllapot.visszavonhato-cel = SzovegMenuAllapot.mezo-szerkesztve(
-                                3, self.text, self.cursor-position-byte-offset);
-                        }
-                        cursor-position-changed => {
-                            SzovegMenuAllapot.mezo-kurzor(3, self.text, self.cursor-position-byte-offset);
-                        }
+                        // az Enter és az Esc az ablak közös sorrendjét követi
                         key-pressed(event) => {
-                            if (event.text == Key.Escape) {
-                                BeallitasokAllapot.bezaras-kerve();
+                            if (event.text == Key.Escape || event.text == Key.Return) {
+                                BeallitasokAllapot.billentyu(event.text);
                                 return accept;
-                            }
-                            if (SzovegMenuAllapot.visszavonas-billentyu(
-                                event.text, event.modifiers.control, event.modifiers.shift)) {
-                                if (SzovegMenuAllapot.mezo-visszavonas(3)) {
-                                    BeallitasokAllapot.p-import-cel = SzovegMenuAllapot.visszavont-szoveg;
-                                    BeallitasokAllapot.visszavonhato-cel = SzovegMenuAllapot.visszavonas-maradt;
-                                    self.set-selection-offsets(
-                                        SzovegMenuAllapot.visszavont-kurzor,
-                                        SzovegMenuAllapot.visszavont-kurzor,
-                                    );
-                                }
-                                return accept;
-                            }
-                            if (SzovegMenuAllapot.ujra-billentyu(
-                                event.text, event.modifiers.control, event.modifiers.shift)) {
-                                if (SzovegMenuAllapot.mezo-ujra(3)) {
-                                    BeallitasokAllapot.p-import-cel = SzovegMenuAllapot.visszavont-szoveg;
-                                    BeallitasokAllapot.visszavonhato-cel = SzovegMenuAllapot.visszavonas-maradt;
-                                    self.set-selection-offsets(
-                                        SzovegMenuAllapot.visszavont-kurzor,
-                                        SzovegMenuAllapot.visszavont-kurzor,
-                                    );
-                                }
-                                return accept;
-                            }
-                            if (SzovegMenuAllapot.gepeles-toro-billentyu(
-                                event.text,
-                                event.modifiers.control,
-                                event.modifiers.alt,
-                                event.modifiers.meta,
-                            )) {
-                                SzovegMenuAllapot.mezo-gepeles-megtorve(
-                                    3,
-                                    SzovegMenuAllapot.beillesztes-billentyu(
-                                        event.text,
-                                        event.modifiers.control,
-                                        event.modifiers.shift,
-                                        event.modifiers.alt,
-                                        event.modifiers.meta,
-                                    ),
-                                );
                             }
                             return reject;
                         }
@@ -603,57 +524,6 @@ export component BeallitasokParbeszed inherits Rectangle {
                     kattintva => { BeallitasokAllapot.tallozas-kerve(); }
                 }
 
-                if BeallitasokAllapot.nyelv-valaszto-nyitva: Rectangle {
-                    x: 188px;
-                    y: 262px;
-                    width: max(60px, parent.width - 200px);
-                    height: 68px;
-                    background: #ffffff;
-                    border-width: 1px;
-                    border-color: #9e9e9e;
-                    NyelvValasztoSor {
-                        x: 1px;
-                        y: 1px;
-                        width: parent.width - 2px;
-                        felirat: "Alapértelmezett rendszerbeállítás";
-                        kod: "system";
-                        kijelolt: BeallitasokAllapot.p-nyelv == "system";
-                        valasztva(kod) => {
-                            BeallitasokAllapot.nyelv-valaszto-nyitva = false;
-                            if (kod != BeallitasokAllapot.p-nyelv) {
-                                BeallitasokAllapot.varo-nyelv = kod;
-                            }
-                        }
-                    }
-                    NyelvValasztoSor {
-                        x: 1px;
-                        y: 23px;
-                        width: parent.width - 2px;
-                        felirat: "English (US)";
-                        kod: "en";
-                        kijelolt: BeallitasokAllapot.p-nyelv == "en";
-                        valasztva(kod) => {
-                            BeallitasokAllapot.nyelv-valaszto-nyitva = false;
-                            if (kod != BeallitasokAllapot.p-nyelv) {
-                                BeallitasokAllapot.varo-nyelv = kod;
-                            }
-                        }
-                    }
-                    NyelvValasztoSor {
-                        x: 1px;
-                        y: 45px;
-                        width: parent.width - 2px;
-                        felirat: "Magyar";
-                        kod: "hu";
-                        kijelolt: BeallitasokAllapot.p-nyelv == "hu";
-                        valasztva(kod) => {
-                            BeallitasokAllapot.nyelv-valaszto-nyitva = false;
-                            if (kod != BeallitasokAllapot.p-nyelv) {
-                                BeallitasokAllapot.varo-nyelv = kod;
-                            }
-                        }
-                    }
-                }
             }
 
             // Alapértelmezett OK gomb (kék fókuszkerettel) és Mégse gomb
@@ -689,6 +559,27 @@ export component BeallitasokParbeszed inherits Rectangle {
                 height: 29px;
                 felirat: "Mégse";
                 kattintva => { BeallitasokAllapot.bezaras-kerve(); }
+            }
+
+            // a listán kívüli kattintás bezárja (Qt `Popup`, `CloseOnPressOutside`)
+            if BeallitasokAllapot.nyelv-valaszto-nyitva && BeallitasokAllapot.ful == 0: TouchArea {
+                clicked => { BeallitasokAllapot.nyelv-valaszto-nyitva = false; }
+            }
+
+            // a PicasaPy lenyílója nem fér a mező alá: fölé nyílik, az ablak 60%-án
+            if BeallitasokAllapot.nyelv-valaszto-nyitva && BeallitasokAllapot.ful == 0: NyelvLista {
+                x: 188px;
+                y: max(0px, 273px - self.height);
+                width: max(60px, parent.width - 200px);
+                height: round(parent.height / 1px * 0.6) * 1px;
+                kijelolt: BeallitasokAllapot.p-nyelv;
+                utotag: BeallitasokAllapot.rendszer-utotag;
+                valasztva(kod) => {
+                    BeallitasokAllapot.nyelv-valaszto-nyitva = false;
+                    if (kod != BeallitasokAllapot.p-nyelv) {
+                        BeallitasokAllapot.varo-nyelv = kod;
+                    }
+                }
             }
         }
 

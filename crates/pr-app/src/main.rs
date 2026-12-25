@@ -5,6 +5,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod beallitas;
+mod beallitas_ertekek;
+mod beallitas_nyelv;
 mod beallitas_tar;
 mod beallitasok_felulet;
 // A rács bélyegképei a meglévő szerkesztésekkel (#549).

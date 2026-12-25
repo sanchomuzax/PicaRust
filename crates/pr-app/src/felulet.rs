@@ -71,7 +71,7 @@ pub(crate) struct Kezelo {
     be: Receiver<Eredmeny>,
     eredmeny_ki: Sender<Eredmeny>,
     pub(crate) munkak: Arc<Sorban<Munka>>,
-    gyoker: PathBuf,
+    pub(crate) gyoker: PathBuf,
     pub(crate) gyorstar: Option<PathBuf>,
     /// Az induló kérdés, amíg a beolvasás el nem indult.
     elso_inditas: Option<elso_inditas_felulet::ElsoInditas>,

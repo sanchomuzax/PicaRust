@@ -335,6 +335,8 @@ export component AppWindow inherits Window {
         }
     }
     property <bool> beallitasok-nyitva: BeallitasokAllapot.nyitva; changed beallitasok-nyitva => { billentyuk.focus(); }
+    // a fülváltással eltűnő mező nem viheti magával a billentyűket
+    property <int> beallitasok-ful: BeallitasokAllapot.ful; changed beallitasok-ful => { if (self.beallitasok-nyitva) { billentyuk.focus(); } }
     property <bool> duplikatum-nyitva: DuplikatumAllapot.nyitva; changed duplikatum-nyitva => { if (self.duplikatum-nyitva) { billentyuk.focus(); } }
     property <bool> torles-azonnali: AthelyezesAllapot.torles-azonnali; changed torles-azonnali => { AthelyezesAllapot.torles-torol-fokusz = false; if (self.torles-azonnali) { billentyuk.focus(); } }
     property <bool> elso-inditas-nyitva: ElsoInditasAllapot.nyitva;

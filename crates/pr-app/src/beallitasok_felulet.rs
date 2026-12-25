@@ -1,162 +1,124 @@
-//! A Beállítások párbeszéd (#874) állapota, háttérszálú mentése és élő hatásai.
+//! A Beállítások párbeszéd (#874) bekötése: megnyitás, Tallózás, mentés, elvetés és élő hatások.
 
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
-use std::sync::{mpsc, Arc};
+use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::Arc;
 use std::time::Duration;
 
 use slint::ComponentHandle;
 
-use crate::beallitas_tar::{self, logikai_ertek, tarolt_beallitas_ful, BeallitasIro};
+use crate::beallitas_ertekek::{ful_kulcs, BeallitasErtekek};
+use crate::beallitas_tar::{self, BeallitasIro};
 use crate::felulet::importalas_felulet::ImportalasKezelo;
-use crate::felulet::oldalsav_felulet::OldalsavKezelo;
-use crate::felulet_generalt::{AppWindow, BeallitasokAllapot, EszkoztippAllapot};
-use crate::importalas_felulet_beallitas::{
-    alapertelmezett_cel, KULCS_ALAP_CEL, KULCS_AUTO_KIZARAS,
+use crate::felulet::oldalsav_felulet::{kuldd_borito_munkakat, OldalsavKezelo};
+use crate::felulet::racs_felulet::FeluletiEsemeny;
+use crate::felulet_generalt::{
+    AppWindow, BeallitasokAllapot, EszkoztippAllapot, HibasavAllapot,
 };
-use crate::mappalista_nezet::{RendszerMappak, TaroltErtek};
 use crate::munkasok::InduloBeallitas;
+use crate::naplo;
 use crate::racsmodell::{Allapot, RacsModell};
 
 pub(crate) type MappaValaszto = Arc<dyn Fn(&str) -> Result<Option<PathBuf>, String> + Send + Sync>;
+
+/// Ennyit vár az újraolvasás a sorban álló mentésekre.
+const OLVASAS_VARAKOZAS: Duration = Duration::from_secs(5);
 
 /// Életben tartja a háttérválaszokat figyelő Slint időzítőt.
 pub(crate) struct Orzo {
     _idozito: slint::Timer,
 }
 
-#[derive(Clone, PartialEq, Eq)]
-struct BeallitasErtekek {
-    effektusok: bool,
-    segedjelolesek: bool,
-    egy_kattintas: bool,
-    masodpeldany: bool,
-    gyorsitotar: bool,
-    torles_kerdes_nelkul: bool,
-    album_kivetel_kerdes_nelkul: bool,
-    frissites: bool,
-    nyelv: String,
-    import_cel: String,
-    utolso_ful: i32,
+/// A nyitott ablak alapértékei: ehhez képest dől el, mit írt át a felhasználó.
+#[derive(Default)]
+struct Munkamenet {
+    /// Minden megnyitás, elfogadás és elvetés lépteti; a korábbi háttérválasz ettől elavul.
+    sorszam: u64,
+    alap: Option<BeallitasErtekek>,
 }
 
-impl BeallitasErtekek {
-    fn taroltbol(
-        tarolt: &beallitas_tar::TaroltMappalistaAdat,
-        rendszer_mappak: &RendszerMappak,
-    ) -> Self {
-        let opciok = &tarolt.opciok;
-        let torles = logikai_ertek(opciok.torles_megerosites_nelkul.as_deref(), false)
-            || logikai_ertek(opciok.vegleges_torles_megerosites_nelkul.as_deref(), false);
-        Self {
-            effektusok: logikai_ertek(opciok.ui_effektusok.as_deref(), true),
-            segedjelolesek: logikai_ertek(opciok.segedjelolesek.as_deref(), true),
-            egy_kattintas: logikai_ertek(tarolt.single_click_exit.as_deref(), false),
-            masodpeldany: logikai_ertek(opciok.masodpeldany_kizaras.as_deref(), true),
-            gyorsitotar: logikai_ertek(opciok.gyorsitotar_torles.as_deref(), false),
-            torles_kerdes_nelkul: torles,
-            album_kivetel_kerdes_nelkul: logikai_ertek(
-                opciok.album_kivetel_megerosites_nelkul.as_deref(),
-                false,
+type MunkamenetRc = Rc<RefCell<Munkamenet>>;
+
+/// A háttérben beolvasott értékek.
+struct Frissites {
+    sorszam: u64,
+    ertekek: BeallitasErtekek,
+    rendszer_utotag: String,
+}
+
+type TallozasValasz = (u64, Result<Option<PathBuf>, String>);
+
+/// A figyelt mappa felvételéhez szükséges adatok.
+#[derive(Clone)]
+struct Figyeles {
+    gyorstar: PathBuf,
+    fo_gyoker: PathBuf,
+    felulet_ki: Sender<FeluletiEsemeny>,
+}
+
+/// Az elfogadás élő hatásainak címzettjei.
+struct Hatasok {
+    allapot: Rc<RefCell<Allapot>>,
+    oldalsav: Rc<RefCell<OldalsavKezelo>>,
+    modell: Rc<RacsModell>,
+    importalas: ImportalasKezelo,
+    figyeles: Option<Figyeles>,
+}
+
+impl Hatasok {
+    fn alkalmaz(&self, app: &AppWindow, uj: &BeallitasErtekek, regi: &BeallitasErtekek) {
+        app.set_nezo_egy_kattintas_kilepes(uj.egy_kattintas);
+        kapcsolok_alkalmazasa(app, uj.segedjelolesek, uj.effektusok);
+        let uj_cel = uj.import_cel != regi.import_cel;
+        if uj_cel || uj.masodpeldany != regi.masodpeldany {
+            self.importalas
+                .beallitasok_frissitese(app, &uj.import_cel, uj.masodpeldany);
+        }
+        if uj.gyorsitotar {
+            self.allapot.borrow_mut().belyegkep_memoria_urites();
+            self.oldalsav.borrow_mut().boritok_uritese();
+            self.modell.ujraepit();
+            self.oldalsav.borrow().szinkronizal(app);
+            // a látható mappaborítók újra bekerülnek a munkasorba
+            kuldd_borito_munkakat(&self.allapot, &self.oldalsav);
+        }
+        if uj_cel && !uj.import_cel.is_empty() {
+            if let Some(figyeles) = self.figyeles.clone() {
+                importcel_figyelese(figyeles, uj.import_cel.clone());
+            }
+        }
+    }
+}
+
+/// Az új importálási cél a figyelt mappák közé kerül (PicasaPy `watchImportDestination`);
+/// a már figyelt, illetve figyelt mappa alatti cél nem kerül be újra.
+fn importcel_figyelese(figyeles: Figyeles, cel: String) {
+    std::thread::spawn(move || {
+        let cel_ut = PathBuf::from(&cel);
+        let figyelt =
+            beallitas_tar::figyelt_gyokerek_beolvas(&figyeles.gyorstar, &figyeles.fo_gyoker);
+        if figyelt.iter().any(|gyoker| cel_ut.starts_with(gyoker)) {
+            return;
+        }
+        match crate::picasa_atvetel_felulet::figyelt_mappak_mentese(
+            &figyeles.fo_gyoker,
+            &figyeles.gyorstar,
+            &[cel],
+        ) {
+            // bezárt programnál nincs, akinek jelenteni
+            Ok(_) => drop(
+                figyeles
+                    .felulet_ki
+                    .send(FeluletiEsemeny::ImportUtaniUjratoltes(
+                        figyeles.gyorstar,
+                        vec![cel_ut],
+                    )),
             ),
-            frissites: logikai_ertek(opciok.frissites_ellenorzes.as_deref(), true),
-            nyelv: opciok.nyelv.clone().unwrap_or_else(|| "hu".to_owned()),
-            import_cel: alapertelmezett_cel(opciok.import_cel.as_deref(), rendszer_mappak),
-            utolso_ful: tarolt_beallitas_ful(opciok.utolso_beallitas_ful.as_deref(), 0),
+            Err(ok) => naplo(&format!("az importálási cél figyelése nem menthető: {ok}")),
         }
-    }
-
-    fn allapotbol_elfogadott(b: &BeallitasokAllapot<'_>) -> Self {
-        Self {
-            effektusok: b.get_effektusok(),
-            segedjelolesek: b.get_segedjelolesek(),
-            egy_kattintas: b.get_egy_kattintas(),
-            masodpeldany: b.get_masodpeldany(),
-            gyorsitotar: b.get_gyorsitotar(),
-            torles_kerdes_nelkul: b.get_torles_kerdes_nelkul(),
-            album_kivetel_kerdes_nelkul: b.get_album_kivetel_kerdes_nelkul(),
-            frissites: b.get_frissites(),
-            nyelv: b.get_nyelv().to_string(),
-            import_cel: b.get_import_cel().to_string(),
-            utolso_ful: b.get_utolso_ful().clamp(0, 8),
-        }
-    }
-
-    fn allapotra(&self, app: &AppWindow) {
-        let b = app.global::<BeallitasokAllapot>();
-        b.set_effektusok(self.effektusok);
-        b.set_segedjelolesek(self.segedjelolesek);
-        b.set_egy_kattintas(self.egy_kattintas);
-        b.set_masodpeldany(self.masodpeldany);
-        b.set_gyorsitotar(self.gyorsitotar);
-        b.set_torles_kerdes_nelkul(self.torles_kerdes_nelkul);
-        b.set_album_kivetel_kerdes_nelkul(self.album_kivetel_kerdes_nelkul);
-        b.set_frissites(self.frissites);
-        b.set_nyelv(self.nyelv.clone().into());
-        b.set_import_cel(self.import_cel.clone().into());
-        b.set_utolso_ful(self.utolso_ful);
-
-        b.set_p_effektusok(self.effektusok);
-        b.set_p_segedjelolesek(self.segedjelolesek);
-        b.set_p_egy_kattintas(self.egy_kattintas);
-        b.set_p_masodpeldany(self.masodpeldany);
-        b.set_p_gyorsitotar(self.gyorsitotar);
-        b.set_p_torles_kerdes_nelkul(self.torles_kerdes_nelkul);
-        b.set_p_album_kivetel_kerdes_nelkul(self.album_kivetel_kerdes_nelkul);
-        b.set_p_frissites(self.frissites);
-        b.set_p_nyelv(self.nyelv.clone().into());
-        b.set_p_import_cel(self.import_cel.clone().into());
-    }
-
-    fn frissit_nem_szerkesztettet(&self, app: &AppWindow, nyitaskori: &Self) {
-        let b = app.global::<BeallitasokAllapot>();
-        b.set_effektusok(self.effektusok);
-        b.set_segedjelolesek(self.segedjelolesek);
-        b.set_egy_kattintas(self.egy_kattintas);
-        b.set_masodpeldany(self.masodpeldany);
-        b.set_gyorsitotar(self.gyorsitotar);
-        b.set_torles_kerdes_nelkul(self.torles_kerdes_nelkul);
-        b.set_album_kivetel_kerdes_nelkul(self.album_kivetel_kerdes_nelkul);
-        b.set_frissites(self.frissites);
-        b.set_nyelv(self.nyelv.clone().into());
-        b.set_import_cel(self.import_cel.clone().into());
-        b.set_utolso_ful(self.utolso_ful);
-
-        if b.get_p_effektusok() == nyitaskori.effektusok {
-            b.set_p_effektusok(self.effektusok);
-        }
-        if b.get_p_segedjelolesek() == nyitaskori.segedjelolesek {
-            b.set_p_segedjelolesek(self.segedjelolesek);
-        }
-        if b.get_p_egy_kattintas() == nyitaskori.egy_kattintas {
-            b.set_p_egy_kattintas(self.egy_kattintas);
-        }
-        if b.get_p_masodpeldany() == nyitaskori.masodpeldany {
-            b.set_p_masodpeldany(self.masodpeldany);
-        }
-        if b.get_p_gyorsitotar() == nyitaskori.gyorsitotar {
-            b.set_p_gyorsitotar(self.gyorsitotar);
-        }
-        if b.get_p_torles_kerdes_nelkul() == nyitaskori.torles_kerdes_nelkul {
-            b.set_p_torles_kerdes_nelkul(self.torles_kerdes_nelkul);
-        }
-        if b.get_p_album_kivetel_kerdes_nelkul() == nyitaskori.album_kivetel_kerdes_nelkul {
-            b.set_p_album_kivetel_kerdes_nelkul(self.album_kivetel_kerdes_nelkul);
-        }
-        if b.get_p_frissites() == nyitaskori.frissites {
-            b.set_p_frissites(self.frissites);
-        }
-        if b.get_p_nyelv().as_str() == nyitaskori.nyelv {
-            b.set_p_nyelv(self.nyelv.clone().into());
-        }
-        if b.get_p_import_cel().as_str() == nyitaskori.import_cel {
-            b.set_p_import_cel(self.import_cel.clone().into());
-        }
-        if b.get_ful() == nyitaskori.utolso_ful {
-            b.set_ful(self.utolso_ful);
-        }
-    }
+    });
 }
 
 /// Induláskor a háttérben beolvasott `beallitasok.ini` értékeket alkalmazza a felületre.
@@ -166,101 +128,107 @@ pub(crate) fn indulo_beallitas_alkalmazasa(app: &AppWindow, indulo: &InduloBeall
     kapcsolok_alkalmazasa(app, ertekek.segedjelolesek, ertekek.effektusok);
 }
 
-pub(crate) fn kapcsolok_alkalmazasa(app: &AppWindow, segedjelolesek: bool, effektusok: bool) {
+fn kapcsolok_alkalmazasa(app: &AppWindow, segedjelolesek: bool, effektusok: bool) {
     let tipp = app.global::<EszkoztippAllapot>();
     tipp.set_engedelyezve(segedjelolesek);
     tipp.set_effektusok_engedelyezve(effektusok);
 }
 
-/// Beköti a Beállítások ablak párbeszéd- és mentéskezelését a főablak `Kezelo`-jére.
+/// Beköti a Beállítások ablakot a főablak `Kezelo`-jére.
 pub(crate) fn bekot_kezelo(app: &AppWindow, kezelo: &crate::felulet::Kezelo) -> Orzo {
-    let iro = kezelo.oldalsav_kezelo.borrow().iro.clone();
-    bekot(
-        app,
-        Rc::clone(&kezelo.allapot),
-        Rc::clone(&kezelo.oldalsav_kezelo),
-        Rc::clone(&kezelo.modell),
-        kezelo.importalas.clone(),
-        (kezelo.gyorstar.clone(), iro),
-    )
+    let valaszto: MappaValaszto = Arc::new(|kiindulo| {
+        crate::picasa_atvetel_felulet::konyvtarvalaszto(kiindulo, "Importált képek mentési helye")
+    });
+    bekot_kezelo_valasztoval(app, kezelo, valaszto)
 }
 
-#[cfg(test)]
+/// A `bekot_kezelo` a megadott mappaválasztóval (a próbák a saját választójukat adják).
 pub(crate) fn bekot_kezelo_valasztoval(
     app: &AppWindow,
     kezelo: &crate::felulet::Kezelo,
     valaszto: MappaValaszto,
 ) -> Orzo {
     let iro = kezelo.oldalsav_kezelo.borrow().iro.clone();
-    bekot_valasztoval(
+    let munkamenet = MunkamenetRc::default();
+    let (tallozas_ki, tallozas_be) = mpsc::channel::<TallozasValasz>();
+    let (ujratolt_ki, ujratolt_be) = mpsc::channel::<Frissites>();
+    bekot_megnyitas(
         app,
-        Rc::clone(&kezelo.allapot),
-        Rc::clone(&kezelo.oldalsav_kezelo),
-        Rc::clone(&kezelo.modell),
-        kezelo.importalas.clone(),
-        (kezelo.gyorstar.clone(), iro),
-        valaszto,
-    )
-}
-
-/// Beköti a Beállítások ablak párbeszéd- és mentéskezelését a főablakba.
-pub(crate) fn bekot(
-    app: &AppWindow,
-    allapot: Rc<RefCell<Allapot>>,
-    oldalsav: Rc<RefCell<OldalsavKezelo>>,
-    modell: Rc<RacsModell>,
-    importalas: ImportalasKezelo,
-    tarolo: (Option<PathBuf>, Option<Rc<BeallitasIro>>),
-) -> Orzo {
-    let alap_valaszto: MappaValaszto = Arc::new(|kiindulo| {
-        crate::picasa_atvetel_felulet::konyvtarvalaszto(kiindulo, "Importált képek mentési helye")
+        &munkamenet,
+        (kezelo.gyorstar.clone(), iro.clone()),
+        ujratolt_ki,
+    );
+    bekot_tallozas(app, &munkamenet, valaszto, tallozas_ki);
+    let figyeles = kezelo.gyorstar.clone().map(|gyorstar| Figyeles {
+        gyorstar,
+        fo_gyoker: kezelo.gyoker.clone(),
+        felulet_ki: kezelo.felulet_ki.clone(),
     });
-    bekot_valasztoval(
-        app,
-        allapot,
-        oldalsav,
-        modell,
-        importalas,
-        tarolo,
-        alap_valaszto,
-    )
+    let hatasok = Hatasok {
+        allapot: Rc::clone(&kezelo.allapot),
+        oldalsav: Rc::clone(&kezelo.oldalsav_kezelo),
+        modell: Rc::clone(&kezelo.modell),
+        importalas: kezelo.importalas.clone(),
+        figyeles,
+    };
+    bekot_mentes(app, &munkamenet, iro.clone(), hatasok);
+    bekot_elvetes(app, &munkamenet, iro);
+    Orzo {
+        _idozito: valaszok_idozitoje(app, munkamenet, tallozas_be, ujratolt_be),
+    }
 }
 
-pub(crate) fn bekot_valasztoval(
+/// Nyitáskor háttérszálon frissít, hogy a közben (a törlés vagy az import párbeszédében)
+/// történt módosítások is látszódjanak.
+fn bekot_megnyitas(
     app: &AppWindow,
-    allapot: Rc<RefCell<Allapot>>,
-    oldalsav: Rc<RefCell<OldalsavKezelo>>,
-    modell: Rc<RacsModell>,
-    importalas: ImportalasKezelo,
+    munkamenet: &MunkamenetRc,
     (gyorstar, iro): (Option<PathBuf>, Option<Rc<BeallitasIro>>),
-    valaszto: MappaValaszto,
-) -> Orzo {
-    let (tallozas_ki, tallozas_be) = mpsc::channel::<Result<Option<PathBuf>, String>>();
-    let (ujratolt_ki, ujratolt_be) = mpsc::channel::<(BeallitasErtekek, BeallitasErtekek)>();
-
-    // Nyitáskor háttérszálon frissít, hogy a törlés-/import-párbeszéd alatti módosítások is látszódjanak.
+    ki: Sender<Frissites>,
+) {
     let gyenge = app.as_weak();
-    let olvas_gyorstar = gyorstar.clone();
+    let munkamenet = Rc::clone(munkamenet);
     app.global::<BeallitasokAllapot>().on_megnyilt(move || {
         let Some(app) = gyenge.upgrade() else {
             return;
         };
-        let Some(ref tar_mappa) = olvas_gyorstar else {
+        let sorszam = {
+            let mut m = munkamenet.borrow_mut();
+            m.sorszam += 1;
+            let b = app.global::<BeallitasokAllapot>();
+            m.alap = Some(BeallitasErtekek::allapotbol(&b));
+            m.sorszam
+        };
+        let Some(ut) = gyorstar.clone() else {
             return;
         };
-        let nyitaskori =
-            BeallitasErtekek::allapotbol_elfogadott(&app.global::<BeallitasokAllapot>());
-        let ut = tar_mappa.clone();
-        let ki = ujratolt_ki.clone();
+        let iro = iro.as_deref().map(BeallitasIro::masolat);
+        let ki = ki.clone();
         std::thread::spawn(move || {
+            // a sorban álló mentés előtti olvasás a régi értéket hozná vissza
+            if iro.is_some_and(|iro| !iro.varj_hataridovel(OLVASAS_VARAKOZAS)) {
+                return;
+            }
             let tarolt = beallitas_tar::beolvas(&ut);
             let rendszer = beallitas_tar::rendszermappak_feloldasa();
-            let friss = BeallitasErtekek::taroltbol(&tarolt, &rendszer);
-            let _ = ki.send((nyitaskori, friss));
+            // bezárt programnál nincs, akinek küldeni
+            drop(ki.send(Frissites {
+                sorszam,
+                ertekek: BeallitasErtekek::taroltbol(&tarolt, &rendszer),
+                rendszer_utotag: crate::beallitas_nyelv::rendszer_utotag(),
+            }));
         });
     });
+}
 
+fn bekot_tallozas(
+    app: &AppWindow,
+    munkamenet: &MunkamenetRc,
+    valaszto: MappaValaszto,
+    ki: Sender<TallozasValasz>,
+) {
     let gyenge = app.as_weak();
+    let munkamenet = Rc::clone(munkamenet);
     app.global::<BeallitasokAllapot>()
         .on_tallozas_kerve(move || {
             let Some(app) = gyenge.upgrade() else {
@@ -272,85 +240,76 @@ pub(crate) fn bekot_valasztoval(
             }
             b.set_fuggoben_tallozas(true);
             let kiindulo = b.get_p_import_cel().to_string();
+            let sorszam = munkamenet.borrow().sorszam;
             let valaszto = Arc::clone(&valaszto);
-            let ki = tallozas_ki.clone();
+            let ki = ki.clone();
             std::thread::spawn(move || {
-                let _ = ki.send(valaszto(&kiindulo));
+                drop(ki.send((sorszam, valaszto(&kiindulo))));
             });
         });
+}
 
+/// OK: az élő hatások, majd csak a módosított kulcsok mentése.
+fn bekot_mentes(
+    app: &AppWindow,
+    munkamenet: &MunkamenetRc,
+    iro: Option<Rc<BeallitasIro>>,
+    hatasok: Hatasok,
+) {
     let gyenge = app.as_weak();
+    let munkamenet = Rc::clone(munkamenet);
     app.global::<BeallitasokAllapot>().on_mentes_kerve(move || {
         let Some(app) = gyenge.upgrade() else {
             return;
         };
-        let ertekek = {
-            let b = app.global::<BeallitasokAllapot>();
-            let olvasott = BeallitasErtekek::allapotbol_elfogadott(&b);
-            b.set_gyorsitotar(false);
-            b.set_p_gyorsitotar(false);
-            olvasott
+        let b = app.global::<BeallitasokAllapot>();
+        let uj = BeallitasErtekek::allapotbol(&b);
+        b.set_gyorsitotar(false);
+        b.set_p_gyorsitotar(false);
+        let regi = {
+            let mut m = munkamenet.borrow_mut();
+            m.sorszam += 1;
+            m.alap.take()
         };
-        app.set_nezo_egy_kattintas_kilepes(ertekek.egy_kattintas);
-        kapcsolok_alkalmazasa(&app, ertekek.segedjelolesek, ertekek.effektusok);
-        importalas.beallitasok_frissitese(&app, &ertekek.import_cel, ertekek.masodpeldany);
-        if ertekek.gyorsitotar {
-            allapot.borrow_mut().belyegkep_memoria_urites();
-            oldalsav.borrow_mut().boritok_uritese();
-            modell.ujraepit();
-            oldalsav.borrow().szinkronizal(&app);
-        }
+        let Some(regi) = regi else {
+            return;
+        };
+        hatasok.alkalmaz(&app, &uj, &regi);
         if let Some(iro) = &iro {
-            iro.ment(vec![
-                (
-                    beallitas_tar::KULCS_EFFEKTEK,
-                    TaroltErtek::Logikai(ertekek.effektusok),
-                ),
-                (
-                    beallitas_tar::KULCS_SEGEDJELOLESEK,
-                    TaroltErtek::Logikai(ertekek.segedjelolesek),
-                ),
-                (
-                    beallitas_tar::KULCS_EGY_KATTINTAS_KILEPES,
-                    TaroltErtek::Logikai(ertekek.egy_kattintas),
-                ),
-                (
-                    KULCS_AUTO_KIZARAS,
-                    TaroltErtek::Logikai(ertekek.masodpeldany),
-                ),
-                (
-                    beallitas_tar::KULCS_GYORSITOTAR_TORLES,
-                    TaroltErtek::Logikai(false),
-                ),
-                (
-                    beallitas_tar::KULCS_TORLES_MEGEROSITES,
-                    TaroltErtek::Logikai(ertekek.torles_kerdes_nelkul),
-                ),
-                (
-                    beallitas_tar::KULCS_VEGLEGES_TORLES_MEGEROSITES,
-                    TaroltErtek::Logikai(ertekek.torles_kerdes_nelkul),
-                ),
-                (
-                    beallitas_tar::KULCS_ALBUM_KIVETEL_KIHAGYASA,
-                    TaroltErtek::Logikai(ertekek.album_kivetel_kerdes_nelkul),
-                ),
-                (
-                    beallitas_tar::KULCS_FRISSITES_ELLENORZES,
-                    TaroltErtek::Logikai(ertekek.frissites),
-                ),
-                (
-                    beallitas_tar::KULCS_NYELV,
-                    TaroltErtek::Szoveg(ertekek.nyelv),
-                ),
-                (KULCS_ALAP_CEL, TaroltErtek::Szoveg(ertekek.import_cel)),
-                (
-                    beallitas_tar::KULCS_UTOLSO_BEALLITAS_FUL,
-                    TaroltErtek::Szoveg(ertekek.utolso_ful.to_string()),
-                ),
-            ]);
+            iro.ment(uj.valtozasok(&regi));
         }
     });
+}
 
+/// Mégse és Esc: a piszkozat elvész, a legutóbbi fül megmarad (PicasaPy `saveLastTab`).
+fn bekot_elvetes(app: &AppWindow, munkamenet: &MunkamenetRc, iro: Option<Rc<BeallitasIro>>) {
+    let gyenge = app.as_weak();
+    let munkamenet = Rc::clone(munkamenet);
+    app.global::<BeallitasokAllapot>()
+        .on_elvetes_kerve(move || {
+            let Some(app) = gyenge.upgrade() else {
+                return;
+            };
+            let ful = app.global::<BeallitasokAllapot>().get_utolso_ful();
+            let regi = {
+                let mut m = munkamenet.borrow_mut();
+                m.sorszam += 1;
+                m.alap.take()
+            };
+            if let (Some(iro), Some(regi)) = (&iro, regi) {
+                if ful != regi.utolso_ful {
+                    iro.ment(vec![ful_kulcs(ful)]);
+                }
+            }
+        });
+}
+
+fn valaszok_idozitoje(
+    app: &AppWindow,
+    munkamenet: MunkamenetRc,
+    tallozas_be: Receiver<TallozasValasz>,
+    ujratolt_be: Receiver<Frissites>,
+) -> slint::Timer {
     let gyenge = app.as_weak();
     let idozito = slint::Timer::default();
     idozito.start(
@@ -360,22 +319,38 @@ pub(crate) fn bekot_valasztoval(
             let Some(app) = gyenge.upgrade() else {
                 return;
             };
-            while let Ok(eredmeny) = tallozas_be.try_recv() {
-                let b = app.global::<BeallitasokAllapot>();
+            let b = app.global::<BeallitasokAllapot>();
+            while let Ok((sorszam, eredmeny)) = tallozas_be.try_recv() {
                 b.set_fuggoben_tallozas(false);
-                if let Ok(Some(ut)) = eredmeny {
-                    b.set_p_import_cel(ut.to_string_lossy().into_owned().into());
+                if sorszam != munkamenet.borrow().sorszam {
+                    continue;
+                }
+                match eredmeny {
+                    Ok(Some(ut)) => b.set_p_import_cel(ut.to_string_lossy().into_owned().into()),
+                    Ok(None) => {}
+                    Err(hiba) => app
+                        .global::<HibasavAllapot>()
+                        .set_szoveg(format!("A mappa tallózása nem sikerült: {hiba}").into()),
                 }
             }
-            while let Ok((nyitaskori, friss)) = ujratolt_be.try_recv() {
-                friss.frissit_nem_szerkesztettet(&app, &nyitaskori);
+            while let Ok(friss) = ujratolt_be.try_recv() {
+                b.set_rendszer_utotag(friss.rendszer_utotag.into());
+                if friss.sorszam != munkamenet.borrow().sorszam {
+                    continue;
+                }
+                let elozo = munkamenet.borrow_mut().alap.replace(friss.ertekek.clone());
+                if let Some(elozo) = elozo {
+                    friss.ertekek.frissit_nem_szerkesztettet(&app, &elozo);
+                }
             }
         },
     );
-
-    Orzo { _idozito: idozito }
+    idozito
 }
 
 #[cfg(test)]
 #[path = "beallitasok_felulet_tesztek.rs"]
 mod beallitasok_felulet_tesztek;
+#[cfg(test)]
+#[path = "beallitasok_hibak_tesztek.rs"]
+mod beallitasok_hibak_tesztek;

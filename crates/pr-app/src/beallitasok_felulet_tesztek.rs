@@ -19,10 +19,10 @@ use crate::mappalista_nezet::RendszerMappak;
 use crate::menusor_felulet::{bekot as menu_bekot, vegrehajt, Parancs};
 use crate::ures_allapot::tesztek::probaablak;
 
-struct MunkaMappa(PathBuf);
+pub(super) struct MunkaMappa(pub(super) PathBuf);
 
 impl MunkaMappa {
-    fn uj(nev: &str) -> Result<Self, String> {
+    pub(super) fn uj(nev: &str) -> Result<Self, String> {
         static SORSZAM: AtomicUsize = AtomicUsize::new(0);
         let gyoker = Path::new(env!("CARGO_MANIFEST_DIR"))
             .ancestors()
@@ -47,7 +47,7 @@ impl Drop for MunkaMappa {
 }
 
 #[derive(Clone, Copy)]
-struct DialogGeometria {
+pub(super) struct DialogGeometria {
     tartalom_x: f32,
     tartalom_y: f32,
     tartalom_szel: f32,
@@ -55,7 +55,9 @@ struct DialogGeometria {
 }
 
 impl DialogGeometria {
-    fn az_ablakban(ablak: &slint::platform::software_renderer::MinimalSoftwareWindow) -> Self {
+    pub(super) fn az_ablakban(
+        ablak: &slint::platform::software_renderer::MinimalSoftwareWindow,
+    ) -> Self {
         let meret = ablak.size();
         let w = (meret.width as f32).max(1.0);
         let h = (meret.height as f32).max(1.0);
@@ -71,60 +73,78 @@ impl DialogGeometria {
         }
     }
 
-    fn jelolo(&self, stack_y: f32) -> (f32, f32) {
+    pub(super) fn jelolo(&self, stack_y: f32) -> (f32, f32) {
         (
             self.tartalom_x + 194.0,
             self.tartalom_y + 43.0 + stack_y + 12.0,
         )
     }
 
-    fn tallozas(&self) -> (f32, f32) {
+    pub(super) fn tallozas(&self) -> (f32, f32) {
         (
             self.tartalom_x + self.tartalom_szel - 58.0,
             self.tartalom_y + 43.0 + 262.0 + 16.0,
         )
     }
 
-    fn nyelv_legordulo(&self) -> (f32, f32) {
+    pub(super) fn nyelv_legordulo(&self) -> (f32, f32) {
         (self.tartalom_x + 260.0, self.tartalom_y + 43.0 + 246.0)
     }
 
-    fn nyelv_angol(&self) -> (f32, f32) {
-        let (x, y) = self.nyelv_legordulo();
-        (x, y + 39.0)
+    /// A nyitott nyelvlista felülről `hely`-edik látható sora (a lista a lap tetejéig ér).
+    pub(super) fn nyelv_lista_sor(&self, hely: u8) -> (f32, f32) {
+        (
+            self.tartalom_x + 260.0,
+            self.tartalom_y + 2.0 + 20.0 * f32::from(hely) + 10.0,
+        )
     }
 
-    fn ok(&self) -> (f32, f32) {
+    pub(super) fn import_mezo(&self) -> (f32, f32) {
+        (
+            self.tartalom_x + 218.0,
+            self.tartalom_y + 43.0 + 262.0 + 16.0,
+        )
+    }
+
+    /// A nyelvi kérdés gombja: a panel bal felső sarkától `x`.
+    fn kerdes_gomb(&self, x: f32) -> (f32, f32) {
+        (self.tartalom_x + x, self.tartalom_y - 28.0 + 298.0)
+    }
+
+    pub(super) fn ok(&self) -> (f32, f32) {
         (
             self.tartalom_x + self.tartalom_szel - 96.0,
             self.tartalom_y + self.tartalom_mag - 27.0,
         )
     }
 
-    fn megse(&self) -> (f32, f32) {
+    pub(super) fn megse(&self) -> (f32, f32) {
         (
             self.tartalom_x + self.tartalom_szel - 41.0,
             self.tartalom_y + self.tartalom_mag - 27.0,
         )
     }
 
-    fn ful(&self, kozepe_x: f32) -> (f32, f32) {
+    pub(super) fn ful(&self, kozepe_x: f32) -> (f32, f32) {
         (self.tartalom_x + kozepe_x, self.tartalom_y + 22.0)
     }
 
-    fn jobb_nyil(&self) -> (f32, f32) {
+    pub(super) fn jobb_nyil(&self) -> (f32, f32) {
         (
             self.tartalom_x + self.tartalom_szel - 23.0,
             self.tartalom_y + 22.0,
         )
     }
 
-    fn bal_nyil(&self) -> (f32, f32) {
+    pub(super) fn bal_nyil(&self) -> (f32, f32) {
         (self.tartalom_x + 23.0, self.tartalom_y + 22.0)
     }
 }
 
-fn kattint(ablak: &slint::platform::software_renderer::MinimalSoftwareWindow, (x, y): (f32, f32)) {
+pub(super) fn kattint(
+    ablak: &slint::platform::software_renderer::MinimalSoftwareWindow,
+    (x, y): (f32, f32),
+) {
     let position = LogicalPosition::new(x, y);
     ablak.dispatch_event(WindowEvent::PointerMoved { position });
     ablak.dispatch_event(WindowEvent::PointerPressed {
@@ -137,13 +157,32 @@ fn kattint(ablak: &slint::platform::software_renderer::MinimalSoftwareWindow, (x
     });
 }
 
-fn billentyu(ablak: &slint::platform::software_renderer::MinimalSoftwareWindow, k: Key) {
+/// A nyitott nyelvlistát a `sorszam`-adik tételig görgeti, és arra kattint.
+pub(super) fn nyelv_sorra_kattint(
+    ablak: &slint::platform::software_renderer::MinimalSoftwareWindow,
+    geo: &DialogGeometria,
+    sorszam: u8,
+) {
+    let (x, y) = geo.nyelv_lista_sor(0);
+    let position = LogicalPosition::new(x, y);
+    ablak.dispatch_event(WindowEvent::PointerMoved { position });
+    for delta_y in [2000.0, -20.0 * f32::from(sorszam)] {
+        ablak.dispatch_event(WindowEvent::PointerScrolled {
+            position,
+            delta_x: 0.0,
+            delta_y,
+        });
+    }
+    kattint(ablak, (x, y));
+}
+
+pub(super) fn billentyu(ablak: &slint::platform::software_renderer::MinimalSoftwareWindow, k: Key) {
     let text: SharedString = k.into();
     ablak.dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
     ablak.dispatch_event(WindowEvent::KeyReleased { text });
 }
 
-fn varj_feltetelre(
+pub(super) fn varj_feltetelre(
     mit: &str,
     mut lepes: impl FnMut(),
     feltetel: impl Fn() -> bool,
@@ -170,7 +209,7 @@ fn varj_ini_feltetelre(
     varj_feltetelre(mit, || {}, || feltetel(gyorstar))
 }
 
-fn ures_rendszer_mappak() -> RendszerMappak {
+pub(super) fn ures_rendszer_mappak() -> RendszerMappak {
     RendszerMappak {
         desktop: None,
         mydocs: None,
@@ -226,7 +265,7 @@ fn a_beallitasok_ok_ment_megse_es_esc_nem_ir_ujrainditaskor_visszatolt() -> Resu
         kattint(&ablak, geo.jelolo(152.0));
         kattint(&ablak, geo.jelolo(188.0));
         kattint(&ablak, geo.nyelv_legordulo());
-        kattint(&ablak, geo.nyelv_angol());
+        nyelv_sorra_kattint(&ablak, &geo, 9);
         let nyelv_kerdes_megnyilt = b.get_varo_nyelv().as_str() == "en";
         billentyu(&ablak, Key::Escape);
         let nyelv_kerdes_elutasitva = b.get_p_nyelv().as_str() == "hu";
@@ -251,8 +290,15 @@ fn a_beallitasok_ok_ment_megse_es_esc_nem_ir_ujrainditaskor_visszatolt() -> Resu
         assert_eq!(b.get_ful(), 1, "az E-mail fül nem váltott");
         kattint(&ablak, geo.megse());
         kezelo.utem(&app);
+        varj_ini_feltetelre(&gyorstar, "a Mégse fülmentése", |ut| {
+            beallitas_tar::ertek(ut, "options/lastUsedPage").as_deref() == Some("1")
+        })?;
         let most_ini = fs::read_to_string(&ini_ut).map_err(|h| h.to_string())?;
-        assert_eq!(most_ini, kezdeti_ini, "a Mégse nem írhat a lemezre");
+        assert_eq!(
+            most_ini,
+            format!("{kezdeti_ini}options/lastUsedPage=1\n"),
+            "a Mégse a fülön kívül mást is írt"
+        );
         assert!(b.get_effektusok(), "a Mégse nem dobta el az effektusokat");
         assert!(
             !b.get_egy_kattintas(),
@@ -269,13 +315,21 @@ fn a_beallitasok_ok_ment_megse_es_esc_nem_ir_ujrainditaskor_visszatolt() -> Resu
         // Módosítás, majd Escape billentyű
         vegrehajt(&app, Parancs::Beallitasok, &|| {});
         kezelo.utem(&app);
-        assert_eq!(b.get_ful(), 0, "Mégse után az előző fül maradt az alap");
+        assert_eq!(b.get_ful(), 1, "Mégse után is a legutóbbi fül nyílik");
+        b.set_ful(0);
         kattint(&ablak, geo.jelolo(6.0));
         billentyu(&ablak, Key::Escape);
         kezelo.utem(&app);
         assert!(!b.get_nyitva(), "az Esc nem zárta be");
+        varj_ini_feltetelre(&gyorstar, "az Esc fülmentése", |ut| {
+            beallitas_tar::ertek(ut, "options/lastUsedPage").as_deref() == Some("0")
+        })?;
         let most_ini = fs::read_to_string(&ini_ut).map_err(|h| h.to_string())?;
-        assert_eq!(most_ini, kezdeti_ini, "az Escape nem írhat a lemezre");
+        assert_eq!(
+            most_ini,
+            format!("{kezdeti_ini}options/lastUsedPage=0\n"),
+            "az Esc a fülön kívül mást is írt"
+        );
 
         // Módosítás, Tallózás, fülváltás, majd OK egérrel
         vegrehajt(&app, Parancs::Beallitasok, &|| {});
@@ -288,7 +342,7 @@ fn a_beallitasok_ok_ment_megse_es_esc_nem_ir_ujrainditaskor_visszatolt() -> Resu
         kattint(&ablak, geo.jelolo(152.0));
         kattint(&ablak, geo.jelolo(188.0));
         kattint(&ablak, geo.nyelv_legordulo());
-        kattint(&ablak, geo.nyelv_angol());
+        nyelv_sorra_kattint(&ablak, &geo, 9);
         assert_eq!(b.get_varo_nyelv().as_str(), "en");
         billentyu(&ablak, Key::Return);
         assert_eq!(b.get_p_nyelv().as_str(), "en");
@@ -328,16 +382,18 @@ fn a_beallitasok_ok_ment_megse_es_esc_nem_ir_ujrainditaskor_visszatolt() -> Resu
             Some("false")
         );
         assert_eq!(
-            beallitas_tar::ertek(&gyorstar, "view/disposePreviewsOnExit").as_deref(),
-            Some("false")
+            beallitas_tar::ertek(&gyorstar, "view/disposePreviewsOnExit"),
+            None,
+            "a nem módosított kulcs is íródott"
         );
         assert_eq!(
             beallitas_tar::ertek(&gyorstar, "confirm/delete/remember").as_deref(),
             Some("true")
         );
         assert_eq!(
-            beallitas_tar::ertek(&gyorstar, "confirm/deletePermanently/remember").as_deref(),
-            Some("true")
+            beallitas_tar::ertek(&gyorstar, "confirm/deletePermanently/remember"),
+            None,
+            "a végleges törlés kulcsához az ablak nem nyúlhat"
         );
         assert_eq!(
             beallitas_tar::ertek(&gyorstar, "confirm/removeFromAlbum/remember").as_deref(),
@@ -348,9 +404,10 @@ fn a_beallitasok_ok_ment_megse_es_esc_nem_ir_ujrainditaskor_visszatolt() -> Resu
             Some("false")
         );
         assert_eq!(
-            beallitas_tar::ertek(&gyorstar, "general/language").as_deref(),
+            beallitas_tar::ertek(&gyorstar, "general/language_pending").as_deref(),
             Some("en")
         );
+        assert_eq!(beallitas_tar::ertek(&gyorstar, "general/language"), None);
         assert_eq!(
             beallitas_tar::ertek(&gyorstar, "import/defaultdestination").as_deref(),
             Some(import_cel.to_string_lossy().as_ref())
@@ -401,6 +458,10 @@ fn a_beallitasok_ok_ment_megse_es_esc_nem_ir_ujrainditaskor_visszatolt() -> Resu
         assert!(
             b2.get_torles_kerdes_nelkul(),
             "újraindítás után nem töltötte vissza a törlési beállítást"
+        );
+        assert!(
+            b2.get_album_kivetel_kerdes_nelkul() && !b2.get_frissites(),
+            "újraindítás után nem töltötte vissza az albumkivételt vagy a frissítést"
         );
         assert_eq!(
             b2.get_import_cel().as_str(),
@@ -455,12 +516,18 @@ fn a_kapcsolok_a_valodi_funkciokat_vezerlik() -> Result<(), String> {
     );
     menu_bekot(&app);
     let _orzo = bekot_kezelo(&app, &kezelo);
-    let _lemezen = crate::lemezen_megkeres_felulet::bekot(
+    // próba-Lomtár: a törlés nem nyúl a felhasználó Lomtárához
+    let _lemezen = crate::lemezen_megkeres_felulet::bekot_inditoval(
         &app,
         &kezelo.allapot,
+        crate::lemezen_megkeres::Platform::futo(),
+        Arc::new(crate::lemezen_megkeres_felulet::ValodiIndito),
         kezelo.felulet_ki.clone(),
-        gyorstar.clone(),
-        kezelo.oldalsav_kezelo.borrow().iro.clone(),
+        Some(munka.0.join("Lomtar")),
+        (
+            Some(gyorstar.clone()),
+            kezelo.oldalsav_kezelo.borrow().iro.clone(),
+        ),
     );
     let betoltott_mappak = pr_scan::fa_beolvas(&keptar);
     kezelo.teszt_betolt_figyelo_nelkul(&app, betoltott_mappak)?;
@@ -481,8 +548,26 @@ fn a_kapcsolok_a_valodi_funkciokat_vezerlik() -> Result<(), String> {
     b.set_p_masodpeldany(false);
     b.set_p_torles_kerdes_nelkul(true);
     b.set_p_gyorsitotar(true);
+    // a megnyitás előtti bélyegképkéréseket kivesszük a sorból
+    let kert_utak = |kezelo: &Kezelo| -> Vec<PathBuf> {
+        let mut kepernyo = vec![slint::Rgb8Pixel::default(); 1000 * 680];
+        ablak.request_redraw();
+        ablak.draw_if_needed(|rajzolo| {
+            rajzolo.render(&mut kepernyo, 1000);
+        });
+        let allapot = kezelo.allapot.borrow();
+        let utak: Vec<PathBuf> = std::iter::from_fn(|| allapot.munkak().kivesz_surgos())
+            .map(|munka| munka.foto.ut)
+            .collect();
+        utak
+    };
+    let _korabbi = kert_utak(&kezelo);
     b.invoke_ok_kerve();
     kezelo.utem(&app);
+    assert!(
+        kert_utak(&kezelo).contains(&kep),
+        "a látható bélyegképet a törlés után nem kérte újra"
+    );
 
     varj_ini_feltetelre(&gyorstar, "hatás mentés", |ut| {
         beallitas_tar::ertek(ut, "confirm/delete/remember").as_deref() == Some("true")
@@ -513,12 +598,18 @@ fn a_kapcsolok_a_valodi_funkciokat_vezerlik() -> Result<(), String> {
     kezelo.kijeloles_kozzetetele(&app);
     app.set_van_kijeloles(true);
     app.global::<AthelyezesAllapot>().invoke_torles_kert();
-    kezelo.utem(&app);
-    assert_ne!(
-        app.global::<AthelyezesAllapot>().get_lap(),
-        AthelyezesLap::Megerosites,
-        "a megerősítő ablak mégis megnyílt"
-    );
+    varj_feltetelre(
+        "a törlés kérdés nélkül lefut",
+        || {
+            kezelo.utem(&app);
+            assert_ne!(
+                app.global::<AthelyezesAllapot>().get_lap(),
+                AthelyezesLap::Megerosites,
+                "a megerősítő ablak mégis megnyílt"
+            );
+        },
+        || !kep.exists(),
+    )?;
     Ok(())
 }
 
@@ -556,12 +647,28 @@ fn a_nyelvvalasztas_megerositest_ker_es_a_megse_elveti() -> Result<(), String> {
     let b = app.global::<BeallitasokAllapot>();
     let geo = DialogGeometria::az_ablakban(&ablak);
     kattint(&ablak, geo.nyelv_legordulo());
-    kattint(&ablak, geo.nyelv_angol());
+    nyelv_sorra_kattint(&ablak, &geo, 9);
     assert_eq!(b.get_varo_nyelv().as_str(), "en");
     assert_eq!(b.get_p_nyelv().as_str(), "hu");
     billentyu(&ablak, Key::Escape);
     assert_eq!(b.get_varo_nyelv().as_str(), "");
     assert_eq!(b.get_p_nyelv().as_str(), "hu");
+    for (gomb, sor, vart) in [
+        (357.0, 9, "en"),  // Igen
+        (423.0, 16, "en"), // Nem
+        (494.0, 16, "en"), // Mégse
+    ] {
+        kattint(&ablak, geo.nyelv_legordulo());
+        nyelv_sorra_kattint(&ablak, &geo, sor);
+        assert_ne!(b.get_varo_nyelv().as_str(), "", "nem jött fel a kérdés");
+        kattint(&ablak, geo.kerdes_gomb(gomb));
+        assert_eq!(
+            b.get_varo_nyelv().as_str(),
+            "",
+            "a gomb nem zárta a kérdést"
+        );
+        assert_eq!(b.get_p_nyelv().as_str(), vart);
+    }
     billentyu(&ablak, Key::Escape);
     assert!(!b.get_nyitva());
     assert_eq!(b.get_nyelv().as_str(), "hu");
