@@ -293,7 +293,7 @@ fn tdd862_3a_xmp_alapertelmezett_gimg_nevter_es_idegen_nevter_megorzese() -> Res
         "<Thumbnails xmlns=\"urn:masik\">MARAD_IDEGEN_THUMB</Thumbnails>",
         "</rdf:Description></rdf:RDF></x:xmpmeta>"
     );
-    // Második XMP-szegmens (közvetlenül az exportalas_belyeg_szures ágára jut)
+    // Második XMP-szegmens, közvetlenül a bélyegképszűrés ágára jut
     let masodik = concat!(
         "<rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">",
         "<rdf:Description rdf:about=\"\">",
