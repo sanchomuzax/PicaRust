@@ -6,7 +6,9 @@ use std::path::Path;
 use image::{imageops, RgbImage};
 use pr_render::lanc::szoveg::{aktiv_ertelmezese, SzovegBlokk, SzovegErtek};
 use pr_render::szoveg_egy_reteg::felirat_egy_reteggel_betukkel;
-use pr_render::vagas::{alkalmaz_vagassal_folyamban_jelzessel, tenyleges_lepesek};
+use pr_render::vagas::{
+    alkalmaz_vagassal_folyamban_jelzessel, tenyleges_lepesek, tenyleges_lepesek_kihagyva,
+};
 
 /// A szerkesztő előnézetének hosszabb éle (a PicasaPy `_MAX_PREVIEW_EDGE`-e): a felirat körvonala
 /// ezen a vásznon legfeljebb 8 képpont, ezért a nagyobb képen arányosan vastagabb.
@@ -38,11 +40,37 @@ pub(crate) fn renderel_szerkesztessel(
     forgatas: u32,
     szemcsek: &mut usize,
 ) -> Result<(RgbImage, bool), String> {
+    let lepesek = tenyleges_lepesek(lanc, crop);
+    renderel_lepesekkel(forras, &lepesek, feliratok, tukrozes, forgatas, szemcsek)
+}
+
+/// Mint a [`renderel_szerkesztessel`], de az ismeretlen vagy hibás lánc-elemek átugrásával
+/// (PicasaPy `save_render` a Mentéshez, #872).
+pub(crate) fn renderel_szerkesztessel_kihagyva(
+    forras: &Path,
+    lanc: &str,
+    crop: Option<&str>,
+    feliratok: &[SzovegBlokk],
+    tukrozes: u8,
+    forgatas: u32,
+    szemcsek: &mut usize,
+) -> Result<(RgbImage, bool), String> {
+    let lepesek = tenyleges_lepesek_kihagyva(lanc, crop);
+    renderel_lepesekkel(forras, &lepesek, feliratok, tukrozes, forgatas, szemcsek)
+}
+
+fn renderel_lepesekkel(
+    forras: &Path,
+    lepesek: &[pr_render::lanc::Lepes],
+    feliratok: &[SzovegBlokk],
+    tukrozes: u8,
+    forgatas: u32,
+    szemcsek: &mut usize,
+) -> Result<(RgbImage, bool), String> {
     let kep = pr_thumbs::belyegkep::dekodol_tajolva(forras, u16::MAX)?;
     // a körvonal léptéke a forrásé, nem a vágotté: a szerkesztő is a forrást kicsinyíti
     let hosszabb_el = kep.width().max(kep.height());
-    let lepesek = tenyleges_lepesek(lanc, crop);
-    let (kep, vagott) = alkalmaz_vagassal_folyamban_jelzessel(&lepesek, &kep, 1.0, szemcsek);
+    let (kep, vagott) = alkalmaz_vagassal_folyamban_jelzessel(lepesek, &kep, 1.0, szemcsek);
     let kep = felirat_raegetese(kep, feliratok, hosszabb_el);
     Ok((tukroz_es_forgat(kep, tukrozes, forgatas), vagott))
 }
