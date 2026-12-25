@@ -166,6 +166,7 @@ pub const MUKODO_TETELEK: &[&str] = &[
     "menuToolsSearchPurple",
     "menuToolsSearchBlack",
     "menuToolsImportFromPicasa",
+    "menuToolsOptions",
 ];
 
 impl Tetel {

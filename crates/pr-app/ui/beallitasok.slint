@@ -1,0 +1,141 @@
+// A Beállítások párbeszéd (#874, PicasaPy `OptionsDialog.qml`): 680x460 képpontos
+// modális ablak, nyolc eredeti fül, megnyitáskor az Általános fül látszik.
+// A fülek beállításainak bekötése külön szelet, a jelölők addig tiltottak.
+
+import { Gomb } from "parbeszed-elemek.slint";
+
+export global BeallitasokAllapot {
+    in-out property <bool> nyitva: false;
+    in-out property <int> ful: 0;
+    callback nyitas-kerve();
+    nyitas-kerve => {
+        self.ful = 0;
+        self.nyitva = true;
+    }
+    callback bezaras-kerve();
+    bezaras-kerve => { self.nyitva = false; }
+}
+
+component Fulcim inherits Rectangle {
+    in property <string> felirat;
+    in property <int> sorszam;
+    width: szoveg.preferred-width + 20px;
+    height: 28px;
+    background: BeallitasokAllapot.ful == root.sorszam ? #ffffff : #dcdcdc;
+    border-width: 1px;
+    border-color: #b5b5b5;
+    szoveg := Text {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        text: root.felirat;
+        font-size: 12px;
+        color: #1c1b19;
+    }
+    TouchArea {
+        clicked => { BeallitasokAllapot.ful = root.sorszam; }
+    }
+}
+
+component Jelolo inherits Rectangle {
+    in property <string> felirat;
+    height: 24px;
+    Rectangle {
+        x: 0px;
+        y: 4px;
+        width: 14px;
+        height: 14px;
+        background: #f3f3f3;
+        border-width: 1px;
+        border-color: #c9c9c9;
+    }
+    Text {
+        x: 22px;
+        y: (parent.height - self.height) / 2;
+        text: root.felirat;
+        font-size: 12px;
+        color: #9a9894;
+    }
+}
+
+export component BeallitasokParbeszed inherits Rectangle {
+    Rectangle {
+        width: parent.width;
+        height: parent.height;
+        background: #00000066;
+        TouchArea { }
+    }
+    panel := Rectangle {
+        x: floor((parent.width - self.width) / 2px) * 1px;
+        y: floor((parent.height - self.height) / 2px) * 1px;
+        width: min(parent.width - 24px, 680px);
+        height: min(parent.height - 24px, 460px);
+        background: #eaeaea;
+        Text {
+            x: 12px;
+            y: 0px;
+            height: 32px;
+            vertical-alignment: center;
+            text: "Beállítások";
+            font-size: 13px;
+            font-weight: 700;
+            color: #1c1b19;
+        }
+        Rectangle {
+            x: 0px;
+            y: 31px;
+            width: parent.width;
+            height: 1px;
+            background: #cdcdcd;
+        }
+        HorizontalLayout {
+            x: 12px;
+            y: 42px;
+            spacing: 2px;
+            Fulcim { felirat: "Általános"; sorszam: 0; }
+            Fulcim { felirat: "E-mail"; sorszam: 1; }
+            Fulcim { felirat: "Fájltípusok"; sorszam: 2; }
+            Fulcim { felirat: "Diavetítés"; sorszam: 3; }
+            Fulcim { felirat: "Nyomtatás"; sorszam: 4; }
+            Fulcim { felirat: "Hálózat"; sorszam: 5; }
+            Fulcim { felirat: "Webalbumok"; sorszam: 6; }
+            Fulcim { felirat: "Névcímkék"; sorszam: 7; }
+        }
+        Rectangle {
+            x: 12px;
+            y: 70px;
+            width: parent.width - 24px;
+            height: parent.height - 124px;
+            background: #ffffff;
+            border-width: 1px;
+            border-color: #b5b5b5;
+            if BeallitasokAllapot.ful == 0: VerticalLayout {
+                x: 16px;
+                y: 12px;
+                width: parent.width - 32px;
+                spacing: 2px;
+                Text { text: "Kezelőfelület:"; font-weight: 700; font-size: 12px; color: #1c1b19; }
+                Jelolo { felirat: "Speciális effektusok használata"; }
+                Jelolo { felirat: "Segédjelölések megjelenítése"; }
+                Jelolo { felirat: "Szerkesztési nézetből való kilépés egy kattintással"; }
+                Text { text: "Fájlok:"; font-weight: 700; font-size: 12px; color: #1c1b19; }
+                Jelolo { felirat: "Másodpéldányok észlelése az importálás során"; }
+                Jelolo { felirat: "Gyorsítótárban lévő fájlok törlése"; }
+                Jelolo { felirat: "Törlés a lemezről megerősítés nélkül"; }
+                Jelolo { felirat: "Eltávolítás az albumból megerősítés nélkül"; }
+                Jelolo { felirat: "Frissítések keresése automatikusan"; }
+            }
+        }
+        Gomb {
+            x: parent.width - 12px - self.width;
+            y: parent.height - 42px;
+            felirat: "Mégse";
+            kattintva => { BeallitasokAllapot.bezaras-kerve(); }
+        }
+        Gomb {
+            x: parent.width - 100px - self.width;
+            y: parent.height - 42px;
+            felirat: "OK";
+            kattintva => { BeallitasokAllapot.bezaras-kerve(); }
+        }
+    }
+}

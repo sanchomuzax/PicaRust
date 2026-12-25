@@ -697,3 +697,27 @@ mod jegy_460;
 
 #[path = "menusor_torles_tesztek.rs"]
 mod torles;
+
+#[test]
+fn eszkozok_beallitasok_megnyitja_az_altalanos_fulet_es_esc_bezarja() -> Result<(), String> {
+    std::thread::spawn(move || -> Result<(), String> {
+        let proba = Proba::uj()?;
+        let sorok = proba.menut_nyit(6)?;
+        let tetel = proba.keresd(&sorok, "menuToolsOptions")?;
+        assert!(
+            !proba.tetel(tetel.panel, tetel.sor)?.tiltott,
+            "a Beállítások tétel tiltott"
+        );
+        proba.sorra_kattint(&tetel);
+        let allapot = proba
+            .app
+            .global::<crate::felulet_generalt::BeallitasokAllapot>();
+        assert!(allapot.get_nyitva(), "a beállítás ablak nem nyílt meg");
+        assert_eq!(allapot.get_ful(), 0, "nem az Általános fül látszik");
+        proba.billentyuzik("Esc")?;
+        assert!(!allapot.get_nyitva(), "az Esc nem zárta be");
+        Ok(())
+    })
+    .join()
+    .map_err(|_| "a Slint-próbaszál pánikolt".to_owned())?
+}
