@@ -316,12 +316,20 @@ fn szoveg_tobb_blokk_megmarad_es_a_megse_mindent_elvet() -> Result<(), String> {
             p.app.get_szerkeszto_allapot().aktiv_eszkoz.is_empty()
         })?;
         assert_eq!(std::fs::read(&ini).map_err(|h| h.to_string())?, mentett_ini);
-        // Esc ugyanígy elvet mindent.
+        // Gépelés közben az Esc nem zár be semmit (PicasaPy, #715); a Mégse vet el mindent.
         panelt_nyit(&mut p)?;
         p.kattint(600.0, 300.0);
         gepel(&mut p, "Eldobott");
         billentyu(&mut p, Key::Escape);
-        p.varj("esc", |p| {
+        assert_eq!(p.app.get_szerkeszto_allapot().aktiv_eszkoz.as_str(), "text");
+        assert!(p.app.get_nezo_nyitva(), "a néző nyitva marad");
+        assert!(p
+            .app
+            .global::<crate::SzovegAllapot>()
+            .get_tartalom()
+            .contains("Eldobott"));
+        p.kattint(192.0, 486.0);
+        p.varj("mégse", |p| {
             p.app.get_szerkeszto_allapot().aktiv_eszkoz.is_empty()
         })?;
         assert_eq!(std::fs::read(&ini).map_err(|h| h.to_string())?, mentett_ini);
@@ -450,30 +458,26 @@ fn szoveg_kepvaltaskor_nem_szivarog_at_masik_kepre() -> Result<(), String> {
         );
         p.kattint(600.0, 300.0);
         gepel(&mut p, "Piszkozat");
-        // Lapozás a másik, azonos nevű képre: a piszkozat eldobódik.
+        // Lapozás a másik, azonos nevű képre: a piszkozat eldobódik, az eszköz a PicasaPy
+        // szerint nyitva marad az új kép feliratával (`onCurrentIndexChanged`, #715).
         p.app.invoke_nezo_lapozas(1);
         p.kezelo.utem(&p.app);
         p.varj("másik kép", |p| {
             p.app.get_szerkeszto_allapot().szerkesztheto
-                && p.app.get_szerkeszto_allapot().aktiv_eszkoz.is_empty()
+                && p.app.global::<crate::SzovegAllapot>().get_tartalom() == "B-blokk"
         })?;
-        p.kezelo.utem(&p.app);
+        assert_eq!(p.app.get_szerkeszto_allapot().aktiv_eszkoz.as_str(), "text");
+        // a kijelölt B-blokk a mezőben áll, A-blokk nem szivárog át
         let globalis = p.app.global::<crate::SzovegAllapot>();
-        assert_eq!(globalis.get_blokkok().row_count(), 1);
-        assert_eq!(
-            globalis
-                .get_blokkok()
-                .row_data(0)
-                .map(|b| b.tartalom.to_string()),
-            Some("B-blokk".to_owned())
-        );
-        panelt_nyit(&mut p)?;
-        assert_eq!(
-            p.app
-                .global::<crate::SzovegAllapot>()
-                .get_tartalom()
-                .as_str(),
-            "B-blokk"
+        assert_eq!(globalis.get_blokkok().row_count(), 0);
+        // A mező az új képen is fókuszt kap (`PhotoViewerTextInput.qml`, `onVisibleChanged`),
+        // ezért az Esc itt sem zár be semmit.
+        slint::platform::update_timers_and_animations();
+        let _ = p.rajzol();
+        billentyu(&mut p, Key::Escape);
+        assert!(
+            p.app.get_nezo_nyitva(),
+            "a fókuszált mező mellett a néző nyitva marad"
         );
         p.kattint(192.0, 486.0);
         for (ini, eredeti) in inik.iter().zip(&eredeti_inik) {
