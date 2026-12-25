@@ -6,6 +6,13 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.97.0] - 2026-12-25
+
+- Figyelt mappa eltávolítása után a rács és az oldalsáv is a visszaállított mappához görget, album- vagy keresőnézetből kikapcsolt szűrővel visszatér mappanézetbe (a keresőmező szövege megmarad), a Mappakezelő OK gombja üres kijelölésnél is visszaállítja az utoljára nyitott mappát, és kizárt aktív mappán a másodpéldány-keresés üres eredményt ad hiba helyett. (#735)
+- Megnyílt az Exportálás mappába (Ctrl+Shift+S): rácsból és nyitott nézőből is exportálhat átméretezve és vízjellel, videóból az első képkockát vagy a teljes filmet, a célmappa pedig az oldalsáv Projektek ▸ Exportált képek sorai között jelenik meg (#738).
+- Az előnézet nélküli RAW fájlok a hasonló képek kereséséből hibaüzenet nélkül, a naplóban jelezve maradnak ki (#774).
+- A Másodpéldányok áthelyezése megőrzi a nem UTF-8 fájlneveket, és félig sikerült áthelyezés után is frissíti a listát (#779).
+
 ## [0.96.0] - 2026-12-24
 
 - A mentés értesítője a PicasaPy-hoz igazodik: minden mentés külön cellát kap egymás alatt, a cellák be- és kicsúsznak, rájuk kattintva albumból és keresésből is a mentett kép mappája nyílik meg (képet nem jelöl ki), az értesítőn nem megy át sem a kattintás, sem a görgő, sok gyors mentésnél is látszik a legfrissebb, és vegyes kijelölésnél a fókuszban lévő tételről készül a másolat (videónál formátumhiba jelenik meg). (#760)
