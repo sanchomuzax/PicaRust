@@ -175,12 +175,20 @@ impl Piszkozat {
                 ..self.clone()
             };
         }
-        let erintetlen = self
-            .eredeti
-            .as_ref()
-            .is_some_and(|eredeti| *self == Self::blokkbol(eredeti, index));
+        // az átlátszóság az eszközé, nem a feliraté: attól még érintetlen a piszkozat (#751)
+        let atlatszosag = self.atlatszosag;
+        let erintetlen = self.eredeti.as_ref().is_some_and(|eredeti| {
+            *self
+                == Self {
+                    atlatszosag,
+                    ..Self::blokkbol(eredeti, index)
+                }
+        });
         if erintetlen {
-            Self::default()
+            Self {
+                atlatszosag,
+                ..Self::default()
+            }
         } else {
             Self {
                 kijelolt: None,
@@ -342,6 +350,21 @@ mod tesztek {
         ] {
             assert_eq!(tartalmak(&p.alkalmazva(&blokkok(lista))), vart, "{lista:?}");
         }
+    }
+
+    /// A csúszkán állított, feliratváltáskor megőrzött átlátszóság mellett is érintetlen a
+    /// piszkozat: a kívülről törölt felirat nem kerül vissza új blokként.
+    #[test]
+    fn tdd751_atlatszosag_mellett_a_kivulrol_torolt_felirat_nem_ter_vissza() {
+        let regiek = blokkok(&["Elso", "Masodik"]);
+        let p = Piszkozat {
+            atlatszosag: 0.25,
+            ..Piszkozat::blokkbol(&regiek[1], 1)
+        };
+        let uj = p.ujratoltve(&blokkok(&["Elso"]));
+        assert_eq!(uj.kijelolt, None);
+        assert!(uj.tartalom.is_empty(), "a törölt felirat szövege megmaradt");
+        assert!((uj.atlatszosag - 0.25).abs() < 1e-9);
     }
 
     #[test]
