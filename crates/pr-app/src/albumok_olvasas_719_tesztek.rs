@@ -47,7 +47,11 @@ fn ures_figyelt_gyoker_alatt_a_fuggo_sorok_maradnak_719() -> Result<(), String> 
 
     std::fs::create_dir_all(nas.join("2026")).map_err(|hiba| hiba.to_string())?;
     AlbumForras::uj_gyokerrel(&gyorstar, &keptar, false).olvas(&[megmarado]);
-    assert_eq!(fuggo_sorok(&index_ut), Vec::new(), "a takarítás nem folytatódott");
+    assert_eq!(
+        fuggo_sorok(&index_ut),
+        Vec::new(),
+        "a takarítás nem folytatódott"
+    );
     Ok(())
 }
 
