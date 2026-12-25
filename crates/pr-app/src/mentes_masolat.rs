@@ -111,7 +111,14 @@ fn azonos_ut(forras: &Path, cel: &Path) -> bool {
 /// egyezzen a szerkesztővel és az exporttal (#814). A dekódolás az EXIF-tájolást
 /// alkalmazza.
 fn renderelt(forras: &Path) -> Result<RgbImage, MentesHiba> {
-    let sz = szerkesztes(forras);
+    renderelt_szerkesztessel(forras, &szerkesztes(forras))
+}
+
+/// Ugyanaz a már beolvasott szerkesztéssel: a Mentés (#872) azt égeti be, amit az ini-ből kivesz.
+fn renderelt_szerkesztessel(
+    forras: &Path,
+    sz: &MentendoSzerkesztes,
+) -> Result<RgbImage, MentesHiba> {
     let kep = pr_thumbs::belyegkep::dekodol_tajolva(forras, u16::MAX)
         .map_err(|_| MentesHiba::Formatum)?;
     let hosszabb_el = kep.width().max(kep.height());

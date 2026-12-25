@@ -13,15 +13,19 @@ export global MentesAllapot {
     in property <bool> van-mentendo;
     // a mappafejléc gombjának frissítési számlálója
     in property <int> valtozat;
+    // a megérkezett bélyegképek szerkesztettség-változásainak számlálója
+    in property <int> tartalom;
     pure callback mappa-mentendo(int, int) -> bool;
     callback kerve();
     callback mappa-mentese-kerve(int);
     callback valasz(bool, bool);
 
+    // a PicasaPy-ban a kérdés gombján áll a fókusz: a szóköz nyomja meg, az Enter nem tesz
+    // semmit; a hibaablakot az Enter is bezárja
     public function billentyu(text: string) {
         if (text == Key.Escape) {
             self.valasz(false, false);
-        } else if (text == Key.Return || text == Key.Space) {
+        } else if (text == Key.Space || (text == Key.Return && self.parbeszed == 3)) {
             self.valasz(true, self.ne-kerdezzen);
         }
     }

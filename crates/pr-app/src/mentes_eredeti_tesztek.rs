@@ -340,7 +340,250 @@ fn a_mentendo_kep_szurese() -> Eredmeny {
     .map(|nev| mappa.join(nev))
     .collect();
     let mentendok = mentendok(&utak);
-    assert_eq!(mentendok, [mappa.join("a.jpg"), mappa.join("c.jpg")]);
+    // a csak elforgatott kép is mentendő, a már beégetett retus nem
+    assert_eq!(
+        mentendok,
+        ["a.jpg", "c.jpg", "d.jpg"].map(|nev| mappa.join(nev))
+    );
     drop(fs::remove_dir_all(&mappa));
+    Ok(())
+}
+
+fn biztonsagi_masolatok(mappa: &Path) -> Result<[Vec<u8>; 2], String> {
+    let eredetik = mappa.join(".picasaoriginals");
+    Ok([
+        jo(fs::read(eredetik.join("kep.jpg")))?,
+        jo(fs::read(eredetik.join(".picasapy-snapshots/kep.1.jpg")))?,
+    ])
+}
+
+#[test]
+fn a_biztonsagi_masolat_megmarad_ha_a_kep_mar_nem_az_eredeti() -> Eredmeny {
+    for eset in ["felulirt", "csonka", "eltunt"] {
+        let mappa = probamappa(eset)?;
+        let forras = forraskep(&mappa, "filters=sepia=1;\r\n")?;
+        let elotte = jo(fs::read(&forras))?;
+
+        let eredmeny = kep_mentese_pontokkal(&forras, &|pont| match (eset, pont) {
+            ("felulirt", Pont::Atmeneti) => fs::write(&forras, b"mas program irta"),
+            ("csonka", Pont::Atmeneti) => fs::write(&forras, &elotte[..elotte.len() / 2]),
+            ("eltunt", Pont::Atmeneti) => fs::remove_file(&forras),
+            _ => Ok(()),
+        });
+
+        assert!(eredmeny.is_err(), "{eset}");
+        let masolatok = biztonsagi_masolatok(&mappa).map_err(|h| format!("{eset}: {h}"))?;
+        assert_eq!(masolatok, [elotte.clone(), elotte], "{eset}");
+        let atmeneti = pillanat(&mappa)?
+            .iter()
+            .any(|(ut, _)| ut.to_string_lossy().contains(".mentes-"));
+        assert!(!atmeneti, "{eset}: átmeneti fájl maradt");
+        drop(fs::remove_dir_all(&mappa));
+    }
+    Ok(())
+}
+
+#[test]
+fn az_ini_irasi_hibaja_utan_a_kep_es_a_szerkesztes_erintetlen() -> Eredmeny {
+    // az eredetik ini-je nem írható: a csere előtt áll meg
+    let mappa = probamappa("eredeti-ini")?;
+    let forras = forraskep(&mappa, "filters=sepia=1;\r\n")?;
+    let elotte = jo(fs::read(&forras))?;
+    let ini = jo(fs::read(mappa.join(".picasa.ini")))?;
+    jo(fs::create_dir_all(
+        mappa.join(".picasaoriginals/.picasa.ini"),
+    ))?;
+    assert!(kep_mentese(&forras).is_err());
+    assert_eq!(jo(fs::read(&forras))?, elotte);
+    assert_eq!(jo(fs::read(mappa.join(".picasa.ini")))?, ini);
+    assert!(!mappa.join(".picasaoriginals/kep.jpg").exists());
+    drop(fs::remove_dir_all(&mappa));
+
+    // a mappa ini-je nem írható: a lecserélt kép visszaíródik
+    let mappa = probamappa("fo-ini")?;
+    let forras = forraskep(&mappa, "filters=sepia=1;\r\n")?;
+    let elotte = jo(fs::read(&forras))?;
+    let ini = mappa.join(".picasa.ini");
+    let eredmeny = kep_mentese_pontokkal(&forras, &|pont| match pont {
+        Pont::Csere => {
+            fs::remove_file(&ini)?;
+            fs::create_dir(&ini)
+        }
+        _ => Ok(()),
+    });
+    assert!(eredmeny.is_err());
+    assert_eq!(jo(fs::read(&forras))?, elotte);
+    assert!(!mappa.join(".picasaoriginals/kep.jpg").exists());
+    drop(fs::remove_dir_all(&mappa));
+    Ok(())
+}
+
+#[test]
+fn a_sikertelen_visszairasnal_a_masolatok_megmaradnak() -> Eredmeny {
+    let mappa = probamappa("visszairas")?;
+    let forras = forraskep(&mappa, "filters=sepia=1;\r\n")?;
+    let elotte = jo(fs::read(&forras))?;
+    let atnevezes = AtomicUsize::new(0);
+
+    let eredmeny = kep_mentese_pontokkal(&forras, &|pont| match pont {
+        Pont::Csere => Err(io::Error::other("mesterséges hiba")),
+        // a képcsere sikerül, a visszaírás végleg zárolt
+        Pont::Atnevezes if atnevezes.fetch_add(1, Ordering::Relaxed) > 0 => {
+            Err(io::Error::from(io::ErrorKind::PermissionDenied))
+        }
+        _ => Ok(()),
+    });
+
+    assert_eq!(eredmeny, Err(Hiba::Lemez(11)));
+    assert_ne!(jo(fs::read(&forras))?, elotte, "a kép visszaíródott");
+    assert_eq!(biztonsagi_masolatok(&mappa)?, [elotte.clone(), elotte]);
+    drop(fs::remove_dir_all(&mappa));
+    Ok(())
+}
+
+#[test]
+fn a_mentes_kozben_valtozott_szerkesztes_a_kepet_erintetlenul_hagyja() -> Eredmeny {
+    for (eset, mikor) in [("csere-elott", Pont::Atmeneti), ("csere-utan", Pont::Csere)] {
+        let mappa = probamappa(eset)?;
+        let forras = forraskep(&mappa, "filters=sepia=1;\r\n")?;
+        let elotte = jo(fs::read(&forras))?;
+        let ini = mappa.join(".picasa.ini");
+
+        let eredmeny = kep_mentese_pontokkal(&forras, &|pont| {
+            if pont != mikor {
+                return Ok(());
+            }
+            pr_ini::iras::dokumentum_frissit(&ini, false, |dok| {
+                dok.ertek_beallitva("kep.jpg", "filters", "sepia=1;bw=1;")
+            })
+            .map(drop)
+        });
+
+        assert!(eredmeny.is_err(), "{eset}");
+        assert_eq!(jo(fs::read(&forras))?, elotte, "{eset}");
+        let utana = szoveg(&ini)?;
+        assert!(utana.contains("filters=sepia=1;bw=1;"), "{eset}: {utana}");
+        drop(fs::remove_dir_all(&mappa));
+    }
+    Ok(())
+}
+
+/// A tükrözés és forgatás nyolc állását egyértelműen megkülönböztető kép.
+fn aszimmetrikus() -> RgbImage {
+    RgbImage::from_fn(64, 32, |x, y| {
+        let v = if x < 20 && y < 12 {
+            250
+        } else {
+            (x * 3 + y) as u8
+        };
+        image::Rgb([v, v, v])
+    })
+}
+
+/// Átlagos eltérés a két kép szürkeértékei közt; eltérő méretnél a lehető legnagyobb.
+fn atlag_elteres(a: &RgbImage, b: &RgbImage) -> u32 {
+    if a.dimensions() != b.dimensions() {
+        return 255;
+    }
+    let osszeg: u32 = a
+        .pixels()
+        .zip(b.pixels())
+        .map(|(p, q)| u32::from(p.0[1].abs_diff(q.0[1])))
+        .sum();
+    osszeg / (a.width() * a.height())
+}
+
+#[test]
+fn az_eredetik_inije_az_egymas_utani_mentesek_osszesitett_allasat_orzi() -> Eredmeny {
+    let mappa = probamappa("osszesitett")?;
+    let forras = mappa.join("kep.jpg");
+    jo(aszimmetrikus().save(&forras))?;
+    let eredeti = jo(image::open(&forras))?.to_rgb8();
+    // a mappa ini sorai mentésenként, majd az eredetik inijében várt rotate= és flipped=
+    let lepesek: [(&str, Option<&str>, Option<&str>); 7] = [
+        ("rotate=rotate(1)", Some("rotate(1)"), None),
+        ("filters=sepia=1;", Some("rotate(1)"), None),
+        ("rotate=rotate(1)", Some("rotate(2)"), None),
+        ("rotate=rotate(2)", None, None),
+        ("flipped=flipped(1)", None, Some("flipped(1)")),
+        ("rotate=rotate(1)", Some("rotate(1)"), Some("flipped(1)")),
+        ("flipped=flipped(2)", Some("rotate(1)"), None),
+    ];
+    for (sorszam, (sorok, forgatas, tukrozes)) in lepesek.into_iter().enumerate() {
+        let ini = format!("[kep.jpg]\r\n{sorok}\r\n");
+        jo(fs::write(mappa.join(".picasa.ini"), ini))?;
+        jo(kep_mentese(&forras))?;
+
+        let regi = szoveg(&mappa.join(".picasaoriginals/.picasa.ini"))?;
+        let dok = jo(IniDocument::parse(regi.as_bytes()))?;
+        let szakasz = dok.section("kep.jpg").ok_or("hiányzó eredeti szakasz")?;
+        assert_eq!(szakasz.get("rotate"), forgatas, "{sorszam}: {regi}");
+        assert_eq!(szakasz.get("flipped"), tukrozes, "{sorszam}: {regi}");
+        // a másolat az ini szerint fordítva a látott képet adja
+        let mezok = photo_fields(&dok, "kep.jpg");
+        let latott = crate::exportalas::tukroz_es_forgat(
+            eredeti.clone(),
+            mezok.flip_flags,
+            mezok.rotate_steps,
+        );
+        let most = jo(image::open(&forras))?.to_rgb8();
+        let elteres = atlag_elteres(&latott, &most);
+        assert!(elteres < 20, "{sorszam}: {elteres}");
+    }
+    drop(fs::remove_dir_all(&mappa));
+    Ok(())
+}
+
+#[test]
+fn a_csere_a_zarolt_celnal_tobbszor_probalkozik() -> Eredmeny {
+    for (zarolt, siker) in [(3, true), (usize::MAX, false)] {
+        let mappa = probamappa("zarolt")?;
+        let forras = forraskep(&mappa, "filters=sepia=1;\r\n")?;
+        let elotte = jo(fs::read(&forras))?;
+        let atnevezes = AtomicUsize::new(0);
+
+        let eredmeny = kep_mentese_pontokkal(&forras, &|pont| match pont {
+            Pont::Atnevezes if atnevezes.fetch_add(1, Ordering::Relaxed) < zarolt => {
+                Err(io::Error::from(io::ErrorKind::PermissionDenied))
+            }
+            _ => Ok(()),
+        });
+
+        if siker {
+            assert_eq!(eredmeny, Ok(()));
+            assert_ne!(jo(fs::read(&forras))?, elotte);
+        } else {
+            assert_eq!(eredmeny, Err(Hiba::Lemez(11)));
+            assert_eq!(jo(fs::read(&forras))?, elotte);
+            // a PicasaPy `_ZAR_UJRA`: egy próba és nyolc ismétlés
+            assert_eq!(atnevezes.load(Ordering::Relaxed), 9);
+        }
+        drop(fs::remove_dir_all(&mappa));
+    }
+    Ok(())
+}
+
+/// A PicasaPy mérve: a hivatkozás helyére sima fájl kerül, a célfájl érintetlen marad.
+#[cfg(unix)]
+#[test]
+fn a_hivatkozott_kep_mentese_a_hivatkozast_csereli_a_celfajlt_nem_irja() -> Eredmeny {
+    let mappa = probamappa("hivatkozas")?;
+    let masutt = probamappa("hivatkozas-cel")?;
+    let forras = forraskep(&mappa, "filters=sepia=1;\r\n")?;
+    let cel = masutt.join("valodi.jpg");
+    jo(fs::rename(&forras, &cel))?;
+    jo(std::os::unix::fs::symlink(&cel, &forras))?;
+    let elotte = jo(fs::read(&cel))?;
+
+    jo(kep_mentese(&forras))?;
+
+    assert!(!jo(fs::symlink_metadata(&forras))?.is_symlink());
+    assert_ne!(jo(fs::read(&forras))?, elotte);
+    assert_eq!(jo(fs::read(&cel))?, elotte, "a célfájl változott");
+    let masolat = mappa.join(".picasaoriginals/kep.jpg");
+    assert!(!jo(fs::symlink_metadata(&masolat))?.is_symlink());
+    assert_eq!(jo(fs::read(&masolat))?, elotte);
+    drop(fs::remove_dir_all(&mappa));
+    drop(fs::remove_dir_all(&masutt));
     Ok(())
 }

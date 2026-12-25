@@ -41,6 +41,10 @@ struct Pad {
 impl Pad {
     /// Teljes alkalmazás egy mappával: a `nevek` képei a PicasaPy-mérce bemenete.
     fn uj(nev: &str, nevek: &[&str], ini: &str) -> Result<Self, String> {
+        Self::felepit(nev, nevek, ini, false)
+    }
+
+    fn felepit(nev: &str, nevek: &[&str], ini: &str, szerkesztovel: bool) -> Result<Self, String> {
         static SORSZAM: AtomicUsize = AtomicUsize::new(0);
         let mappa = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../.tmp")
@@ -57,7 +61,11 @@ impl Pad {
         }
         jo(fs::write(mappa.join(".picasa.ini"), ini))?;
         let iro = BeallitasIro::indit(mappa.join("gyorstar"));
-        let proba = Proba::uj_beallitassal(680, Some(iro))?;
+        let proba = if szerkesztovel {
+            Proba::uj_szerkesztovel(680, Some(iro))?
+        } else {
+            Proba::uj_beallitassal(680, Some(iro))?
+        };
         let fotok: Vec<Foto> = nevek
             .iter()
             .map(|kep| Foto {
@@ -302,15 +310,8 @@ fn a_fejlec_gombja_a_mappa_minden_szerkesztett_kepet_menti() -> Eredmeny {
     let nevek = ["kep.jpg", "sima.jpg", "harmadik.jpg"];
     let mut pad = Pad::uj("fejlec", &nevek, &ini)?;
     let elotte = pad.bajtok("sima.jpg")?;
-    pad.egerrel(FEJLEC_GOMB);
-    std::thread::sleep(Duration::from_millis(100));
-    pad.utem();
-    assert_eq!(pad.lap(), 0, "a gomb bélyegjel nélkül is elsült");
-
-    pad.belyegkep(0, true)?;
-    pad.belyegkep(2, true)?;
-    pad.egerrel(FEJLEC_GOMB);
-    pad.var("megnyílt a kérdés", |p| p.lap() == 1)?;
+    // bélyegkép és sarokjel nélkül is él: a gomb az ini-t nézi, nem a kirajzolt jeleket
+    pad.fejlec_kattintas_amig_kerdez()?;
     assert_eq!(
         pad.proba
             .app
@@ -319,7 +320,7 @@ fn a_fejlec_gombja_a_mappa_minden_szerkesztett_kepet_menti() -> Eredmeny {
             .as_str(),
         "A program biztonsági másolatot készít ezekről a fájlokról."
     );
-    pad.billentyu(Key::Return);
+    pad.egerrel(MENTES_GOMB);
     pad.var("elkészült a mentés", |p| {
         p.keszen()
             && p.mappa.join(".picasaoriginals/kep.jpg").exists()
@@ -328,7 +329,8 @@ fn a_fejlec_gombja_a_mappa_minden_szerkesztett_kepet_menti() -> Eredmeny {
     })?;
     assert_eq!(pad.bajtok("sima.jpg")?, elotte);
     assert!(!pad.mappa.join(".picasaoriginals/sima.jpg").exists());
-    Ok(())
+    // mentés után nincs több mentetlen: a gomb kiszürkül
+    pad.gomb_nem_kerdez("mentés után")
 }
 
 #[test]
@@ -441,3 +443,6 @@ fn a_mentes_kerdese_es_a_fejlec_gombja_a_picasapy_kepe_szerint() -> Eredmeny {
     assert!(gomb.0 * 20 <= gomb.1, "a fejléc gombja eltér: {gomb:?}");
     Ok(())
 }
+
+#[path = "mentes_eredeti_felulet_javitas_tesztek.rs"]
+mod javitas;

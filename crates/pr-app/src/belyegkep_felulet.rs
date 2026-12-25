@@ -28,9 +28,9 @@ pub(super) fn feldolgoz(
         .borrow_mut()
         .szerkesztett_erkezett(id, &foto, szerkesztett);
     if jelvaltas.is_some() {
-        // a mappafejléc Mentés gombja a jelekből tudja, van-e mit menteni (#872)
+        // a szerkesztettség változott: a Mentés engedélyét újra kell vizsgálni (#872)
         let mentes = app.global::<crate::MentesAllapot>();
-        mentes.set_valtozat(mentes.get_valtozat().wrapping_add(1));
+        mentes.set_tartalom(mentes.get_tartalom().wrapping_add(1));
     }
     erintett.extend(jelvaltas);
     let (sor, borito) = oldalsav_felulet::belyegkep_erkezett(

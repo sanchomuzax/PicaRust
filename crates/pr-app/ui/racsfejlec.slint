@@ -226,7 +226,10 @@ export component RacsFejlec inherits Rectangle {
         width: root.kijelolt-db > 0 ? max(61px, self.szoveg-szelesseg + 20px) : 61px;
         felirat-eltolas: 2px;
         // #872: a mappa összes szerkesztett képét menti
-        tiltott: !MentesAllapot.mappa-mentendo(root.mappa-index, MentesAllapot.valtozat);
+        // kijelöléssel a kijelöltek, anélkül a mappa: ugyanaz, amit a kattintás ment
+        tiltott: root.kijelolt-db > 0
+            ? !MentesAllapot.van-mentendo
+            : !MentesAllapot.mappa-mentendo(root.mappa-index, MentesAllapot.valtozat);
         interaktiv: true;
         kattintva => {
             root.fokusz-vissza();

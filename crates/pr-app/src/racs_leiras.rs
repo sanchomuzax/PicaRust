@@ -78,7 +78,23 @@ impl Allapot {
             .collect()
     }
 
+    /// Ami a mentendő képek körét változtathatja (mappatartalom, szerkesztői írás): a Mentés
+    /// csak ennek változásakor olvas újra a lemezről (#872).
+    pub(crate) fn szerkesztes_jele(&self) -> (u64, u64, usize) {
+        (
+            self.valtozat,
+            self.szerkesztes_mentes_sorszam,
+            self.fuggoben_szerkesztesek.len(),
+        )
+    }
+
+    /// A lemezre mentett kép függő szerkesztése elavult: az ini és a kép már az új (#872).
+    pub(crate) fn fuggoben_szerkesztes_elvetese(&mut self, ut: &Path) {
+        self.fuggoben_szerkesztesek.remove(ut);
+    }
+
     /// Van-e a csoportban szerkesztett jelű kép; a jelet a megérkezett bélyegképek hozzák.
+    #[cfg(test)]
     pub(crate) fn csoportban_van_szerkesztett(&self, mappa: usize) -> bool {
         self.mappak.get(mappa).is_some_and(|adat| {
             let vege = (adat.tartomany.elso + adat.tartomany.db).min(self.fotok.len());

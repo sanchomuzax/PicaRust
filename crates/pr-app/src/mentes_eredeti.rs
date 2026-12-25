@@ -16,19 +16,23 @@ use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use image::{imageops, RgbImage};
+use image::RgbImage;
 use pr_ini::iras::{betolt_vagy_ures, dokumentum_frissit, visszaallit};
 use pr_ini::mezok::photo_fields;
 use pr_ini::IniDocument;
 use pr_render::lanc::szoveg::SzovegBlokk;
-use pr_render::szoveg_rajz::felirat_rajzolas_betukkel;
-use pr_render::vagas::{alkalmaz_vagassal, tenyleges_lepesek};
+use pr_render::vagas::tenyleges_lepesek;
 
 const EREDETIK: &str = ".picasaoriginals";
 const REGI_EREDETIK: &str = "Originals";
 const PILLANATKEPEK: &str = ".picasapy-snapshots";
+/// A PicasaPy `_replace_temp` értékei: zárolt célnál (Windows: vírusirtó, indexelő) a csere
+/// ennyiszer próbálkozik újra, egyre hosszabb várakozással.
+const ZAR_UJRA: u32 = 8;
+const ZAR_KESLELTETES: Duration = Duration::from_millis(50);
+const SZERKESZTES_VALTOZOTT: &str = "a kép vagy a szerkesztése mentés közben változott";
 
 /// A sikertelen mentés oka a PicasaPy `save_error_kind.py` ágai szerint.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -53,7 +57,7 @@ impl From<io::Error> for Hiba {
 }
 
 /// A mentés próbapontjai: a próbák itt adnak mesterséges hibát, vagy rontják el a fájlt.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Pont {
     /// A biztonsági másolat kész, a visszaolvasása előtt.
     Masolat,
@@ -61,6 +65,8 @@ pub(crate) enum Pont {
     Atmeneti,
     /// A kép lecserélve, a mappa ini-je még a régi.
     Csere,
+    /// Egy cserélő átnevezés előtt (a képcsere és a visszaírás is).
+    Atnevezes,
 }
 
 /// A kép mentendő szerkesztése a mappa ini-jéből.
@@ -93,10 +99,60 @@ impl Terv {
         crate::exportalas::bekapcsolt_feliratok(self.text.as_deref(), self.textactive.as_deref())
     }
 
-    /// Van-e még a képre nem írt szerkesztés. A magányos `retouch=1;` a már elmentett retus
-    /// jelölője, az elforgatás pedig a PicasaPy-ban sem engedi a Mentést.
+    /// Van-e még a képre nem írt szerkesztés: a lánc, a felirat, a forgatás és a tükrözés
+    /// számít; a magányos `retouch=1;` a már elmentett retus jelölője.
     fn mentendo(&self) -> bool {
-        !matches!(self.lanc.as_str(), "" | "retouch=1;") || !self.feliratok().is_empty()
+        !matches!(self.lanc.as_str(), "" | "retouch=1;")
+            || !self.feliratok().is_empty()
+            || !self.forgatas.is_multiple_of(4)
+            || self.tukrozes != 0
+    }
+}
+
+/// A kép állása: előbb a vízszintes tükrözés, utána `negyed` negyedfordulat. A tükrözés és a
+/// forgatás bármely sorozata felírható így.
+#[derive(Default, Clone, Copy)]
+struct Allas {
+    tukor: bool,
+    negyed: u32,
+}
+
+impl Allas {
+    /// A `flipped=` jelzőbitek és a `rotate=` lépésszám, a rajzoló sorrendjében.
+    fn ini_bol(tukrozes: u8, forgatas: u32) -> Self {
+        // a függőleges tükrözés vízszintes tükrözés és félfordulat
+        let (tukor, negyed) = match tukrozes & 3 {
+            1 => (true, 0),
+            2 => (true, 2),
+            3 => (false, 2),
+            _ => (false, 0),
+        };
+        Self {
+            tukor,
+            negyed: (negyed + forgatas % 4) % 4,
+        }
+    }
+
+    /// Előbb `self`, utána `masik`; a tükrözés a korábbi forgatás irányát megfordítja.
+    fn utana(self, masik: Self) -> Self {
+        let elozo = if masik.tukor {
+            4 - self.negyed
+        } else {
+            self.negyed
+        };
+        Self {
+            tukor: self.tukor != masik.tukor,
+            negyed: (masik.negyed + elozo) % 4,
+        }
+    }
+
+    /// Az ini alakja (`flipped`, `rotate`); a nulla azt jelenti, hogy a kulcs nem kell.
+    fn ini_be(self) -> (u8, u32) {
+        match (self.tukor, self.negyed) {
+            (false, negyed) => (0, negyed),
+            (true, 2) => (2, 0),
+            (true, negyed) => (1, negyed),
+        }
     }
 }
 
@@ -179,41 +235,17 @@ pub(crate) fn kirajzolhatatlanok(utak: &[PathBuf]) -> Vec<String> {
     nevek
 }
 
-fn tukroz(mut kep: RgbImage, jelzok: u8) -> RgbImage {
-    if jelzok & 1 != 0 {
-        imageops::flip_horizontal_in_place(&mut kep);
-    }
-    if jelzok & 2 != 0 {
-        imageops::flip_vertical_in_place(&mut kep);
-    }
-    kep
-}
-
-fn forgat(kep: RgbImage, negyedek: u32) -> RgbImage {
-    match negyedek % 4 {
-        1 => imageops::rotate90(&kep),
-        2 => imageops::rotate180(&kep),
-        3 => imageops::rotate270(&kep),
-        _ => kep,
-    }
-}
-
-/// A mentendő képpontok. Felirat nélkül a másolat-mentés sorrendje; felirattal a betűk a
-/// tükrözés és forgatás előtti keretbe kerülnek, ahogy a szerkesztőben látszanak.
-fn kesz_kep(ut: &Path, terv: &Terv, feliratok: &[SzovegBlokk]) -> Result<RgbImage, Hiba> {
-    if feliratok.is_empty() {
-        return super::renderelt(ut).map_err(|_| Hiba::Formatum);
-    }
-    let kep = pr_thumbs::belyegkep::dekodol_tajolva(ut, u16::MAX).map_err(|_| Hiba::Formatum)?;
-    let hosszabb_el = kep.width().max(kep.height());
-    let leptek = (hosszabb_el as f32 / crate::exportalas::SZERKESZTO_ELONEZET_EL as f32).max(1.0);
-    let kep = forgat(tukroz(kep, terv.tukrozes), terv.forgatas);
-    let lepesek = tenyleges_lepesek(&terv.lanc, terv.crop.as_deref());
-    let kep = alkalmaz_vagassal(&lepesek, &kep, 1.0);
-    let allo = tukroz(forgat(kep, 4 - terv.forgatas % 4), terv.tukrozes);
-    let feloldo = crate::szoveg_betuk::mentett_betu_betoltve;
-    let irt = felirat_rajzolas_betukkel(&allo, feliratok, leptek, &feloldo);
-    Ok(forgat(tukroz(irt, terv.tukrozes), terv.forgatas))
+/// A mentendő képpontok: a másolat-mentés és az export közös rajzolásával (#814), a tervben
+/// beolvasott szerkesztéssel.
+fn kesz_kep(ut: &Path, terv: &Terv) -> Result<RgbImage, Hiba> {
+    let szerkesztes = super::MentendoSzerkesztes {
+        lanc: terv.lanc.clone(),
+        crop: terv.crop.clone(),
+        forgatas: terv.forgatas,
+        tukrozes: terv.tukrozes,
+        feliratok: terv.feliratok(),
+    };
+    super::renderelt_szerkesztessel(ut, &szerkesztes).map_err(|_| Hiba::Formatum)
 }
 
 /// A `moddate` alakja: kis-endián FILETIME 16 kisbetűs hexajegyen.
@@ -231,6 +263,7 @@ pub(crate) fn moddate(ido: SystemTime) -> String {
 /// A mentés közben létrehozottak, hogy hibánál eltűnjenek.
 #[derive(Default)]
 struct Nyom {
+    atmeneti: Option<PathBuf>,
     fajlok: Vec<PathBuf>,
     mappak: Vec<PathBuf>,
     ini: Option<(PathBuf, Option<Vec<u8>>)>,
@@ -245,9 +278,18 @@ impl Nyom {
         Ok(())
     }
 
-    fn visszavon(self) {
-        if let Some((ut, elotte)) = self.ini {
-            drop(visszaallit(&ut, elotte.as_deref()));
+    /// Hibánál az átmeneti fájl törlődik, az eredetik ini-je visszaáll. A most készült
+    /// másolatok csak akkor törölhetők, ha a `ut` kép visszaolvasva bájtra az eredeti
+    /// (PicasaPy `save_storage.py`): különben ezek az egyetlen ép példányok.
+    fn visszavon(self, ut: &Path, eredeti: &[u8]) {
+        if let Some(atmeneti) = self.atmeneti {
+            drop(fs::remove_file(atmeneti));
+        }
+        if let Some((ini, elotte)) = self.ini {
+            drop(visszaallit(&ini, elotte.as_deref()));
+        }
+        if !fs::read(ut).is_ok_and(|bajtok| bajtok == eredeti) {
+            return;
         }
         for fajl in self.fajlok {
             drop(fs::remove_file(fajl));
@@ -317,13 +359,13 @@ fn eredetit_eltesz(
     adatok: &fs::Metadata,
     nyom: &mut Nyom,
     pont: &dyn Fn(Pont) -> io::Result<()>,
-) -> io::Result<PathBuf> {
+) -> io::Result<(PathBuf, bool)> {
     let meglevo = [REGI_EREDETIK, EREDETIK]
         .iter()
         .map(|m| mappa.join(m).join(nev))
         .find(|ut| ut.is_file());
     if let Some(ut) = meglevo {
-        return Ok(ut);
+        return Ok((ut, false));
     }
     let cel = mappa.join(EREDETIK).join(nev);
     nyom.mappat_letrehoz(&mappa.join(EREDETIK))?;
@@ -336,7 +378,7 @@ fn eredetit_eltesz(
             "a biztonsági másolat nem egyezik az eredetivel",
         ));
     }
-    Ok(cel)
+    Ok((cel, true))
 }
 
 /// Mentésenként sorszámozott pillanatkép a mentés előtti bájtokról (PicasaPy `undo_save`).
@@ -386,27 +428,32 @@ fn pillanatkepet_ir(
     Ok(())
 }
 
-/// Az eredetik ini-je: a lánc, a mentés előtti idő, és ami a képre került (felirat, forgatás).
+/// Az eredetik ini-je: a lánc, a mentés előtti idő, a képre került felirat, és az eredeti meg
+/// a mostani kép közti összesített forgatás és tükrözés (erre épül a Visszaállítás, #873).
 fn eredeti_inibe(
     cel: &Path,
     nev: &str,
     terv: &Terv,
     feliratos: bool,
     modositva: SystemTime,
+    uj_masolat: bool,
 ) -> io::Result<()> {
     let ido = moddate(modositva);
     let mut kulcsok = vec![("moddate", ido)];
-    if !terv.forgatas.is_multiple_of(4) {
-        kulcsok.push(("rotate", format!("rotate({})", terv.forgatas % 4)));
-    }
-    if terv.tukrozes != 0 {
-        kulcsok.push(("flipped", format!("flip({})", terv.tukrozes)));
-    }
     if feliratos {
         kulcsok.extend(terv.text.clone().map(|t| ("text", t)));
         kulcsok.extend(terv.textactive.clone().map(|t| ("textactive", t)));
     }
+    let mostani = Allas::ini_bol(terv.tukrozes, terv.forgatas);
     dokumentum_frissit(cel, false, |dok| {
+        // friss másolatnál nincs előzmény, egy ott maradt bejegyzés elavult
+        let elozo = if uj_masolat {
+            Allas::default()
+        } else {
+            let mezok = photo_fields(dok, nev);
+            Allas::ini_bol(mezok.flip_flags, mezok.rotate_steps)
+        };
+        let (tukrozes, forgatas) = elozo.utana(mostani).ini_be();
         let mut uj = if terv.lanc.is_empty() {
             dok.kulcs_torolve(nev, "filters")?
         } else {
@@ -415,12 +462,22 @@ fn eredeti_inibe(
         for (kulcs, ertek) in &kulcsok {
             uj = uj.ertek_beallitva(nev, kulcs, ertek)?;
         }
-        Ok(uj)
+        uj = if forgatas == 0 {
+            uj.kulcs_torolve(nev, "rotate")?
+        } else {
+            uj.ertek_beallitva(nev, "rotate", &format!("rotate({forgatas})"))?
+        };
+        if tukrozes == 0 {
+            uj.kulcs_torolve(nev, "flipped")
+        } else {
+            uj.ertek_beallitva(nev, "flipped", &format!("flipped({tukrozes})"))
+        }
     })
     .map(drop)
 }
 
-/// A mappa ini-je a mentés után; a többi sor bájtra megmarad.
+/// A mappa ini-je a mentés után; a többi sor bájtra megmarad. Ha a kép szerkesztése közben
+/// más lett, mint amit beégettünk, az ini nem változik, és a mentés hibás.
 fn fo_inibe(cel: &Path, nev: &str, terv: &Terv, feliratos: bool) -> io::Result<()> {
     let hash = crate::szerkeszto::aktualis_backuphash()?;
     // a retus helyét a PicasaPy egy paraméter nélküli jelölővel tartja meg
@@ -429,7 +486,12 @@ fn fo_inibe(cel: &Path, nev: &str, terv: &Terv, feliratos: bool) -> io::Result<(
     if feliratos {
         torlendok.extend(["text", "textactive"]);
     }
+    let mut valtozott = false;
     dokumentum_frissit(cel, true, |dok| {
+        valtozott = Terv::ini_bol(dok, nev) != *terv;
+        if valtozott {
+            return Ok(dok.clone());
+        }
         // a backuphash kerül be előbb: a szakasz így nem ürül ki, és a helyén marad
         let mut uj = dok.ertek_beallitva(nev, "backuphash", &hash)?;
         uj = if retus {
@@ -441,16 +503,44 @@ fn fo_inibe(cel: &Path, nev: &str, terv: &Terv, feliratos: bool) -> io::Result<(
             uj = uj.kulcs_torolve(nev, kulcs)?;
         }
         Ok(uj)
-    })
-    .map(drop)
+    })?;
+    if valtozott {
+        return Err(io::Error::other(SZERKESZTES_VALTOZOTT));
+    }
+    Ok(())
+}
+
+/// Foglalt-e a cél egy másik program miatt; a 32-es a Windows megosztási ütközése.
+fn zarolt(hiba: &io::Error) -> bool {
+    hiba.kind() == io::ErrorKind::PermissionDenied
+        || (cfg!(windows) && hiba.raw_os_error() == Some(32))
+}
+
+/// A cserélő átnevezés; zárolt célnál többször próbálkozik.
+fn lecserel(atmeneti: &Path, cel: &Path, pont: &dyn Fn(Pont) -> io::Result<()>) -> io::Result<()> {
+    let mut proba = 0;
+    loop {
+        match pont(Pont::Atnevezes).and_then(|()| fs::rename(atmeneti, cel)) {
+            Err(hiba) if zarolt(&hiba) && proba < ZAR_UJRA => {
+                proba += 1;
+                std::thread::sleep(ZAR_KESLELTETES * proba);
+            }
+            egyeb => return egyeb,
+        }
+    }
 }
 
 /// A kép visszaírása az eredeti bájtokkal, átnevezéssel.
-fn visszateszi(ut: &Path, eredeti: &[u8], adatok: &fs::Metadata) -> io::Result<()> {
+fn visszateszi(
+    ut: &Path,
+    eredeti: &[u8],
+    adatok: &fs::Metadata,
+    pont: &dyn Fn(Pont) -> io::Result<()>,
+) -> io::Result<()> {
     let atmeneti = atmeneti_ut(ut);
     let jogok = Some(adatok.permissions());
     let eredmeny = uj_fajlba(&atmeneti, eredeti, jogok, adatok.modified().ok())
-        .and_then(|()| fs::rename(&atmeneti, ut));
+        .and_then(|()| lecserel(&atmeneti, ut, pont));
     if eredmeny.is_err() {
         drop(fs::remove_file(&atmeneti));
     }
@@ -459,7 +549,11 @@ fn visszateszi(ut: &Path, eredeti: &[u8], adatok: &fs::Metadata) -> io::Result<(
 
 /// Egy kép mentése a saját helyére.
 pub(crate) fn kep_mentese(ut: &Path) -> Result<(), Hiba> {
-    kep_mentese_pontokkal(ut, &|_| Ok(()))
+    kep_mentese_pontokkal(ut, &|_pont| {
+        #[cfg(test)]
+        kapu::varj(ut, _pont);
+        Ok(())
+    })
 }
 
 pub(crate) fn kep_mentese_pontokkal(
@@ -472,9 +566,8 @@ pub(crate) fn kep_mentese_pontokkal(
     let modositva = adatok.modified()?;
     let fo_ini = mappa.join(".picasa.ini");
     let terv = Terv::ini_bol(&betolt_vagy_ures(&fo_ini)?, nev);
-    let feliratok = terv.feliratok();
-    let feliratos = !feliratok.is_empty();
-    let kep = kesz_kep(ut, &terv, &feliratok)?;
+    let feliratos = !terv.feliratok().is_empty();
+    let kep = kesz_kep(ut, &terv)?;
     let vagott = tenyleges_lepesek(&terv.lanc, terv.crop.as_deref())
         .iter()
         .any(|lepes| lepes.nev == "crop64");
@@ -497,10 +590,11 @@ pub(crate) fn kep_mentese_pontokkal(
 
     let mut nyom = Nyom::default();
     let mut iras = || -> io::Result<()> {
-        let masolat = eredetit_eltesz(mappa, nev, &eredeti, &adatok, &mut nyom, pont)?;
+        let (masolat, uj_masolat) =
+            eredetit_eltesz(mappa, nev, &eredeti, &adatok, &mut nyom, pont)?;
         pillanatkepet_ir(mappa, nev, &eredeti, &adatok, &mut nyom)?;
         let atmeneti = atmeneti_ut(ut);
-        nyom.fajlok.push(atmeneti.clone());
+        nyom.atmeneti = Some(atmeneti.clone());
         uj_fajlba(&atmeneti, &kodolt, Some(adatok.permissions()), None)?;
         pont(Pont::Atmeneti)?;
         let eredeti_ini = masolat.with_file_name(".picasa.ini");
@@ -510,17 +604,15 @@ pub(crate) fn kep_mentese_pontokkal(
             Err(hiba) => return Err(hiba),
         };
         nyom.ini = Some((eredeti_ini.clone(), elotte));
-        eredeti_inibe(&eredeti_ini, nev, &terv, feliratos, modositva)?;
+        eredeti_inibe(&eredeti_ini, nev, &terv, feliratos, modositva, uj_masolat)?;
         // közben más nem írt sem a képbe, sem a szerkesztésbe
         if fs::read(ut)? != eredeti || Terv::ini_bol(&betolt_vagy_ures(&fo_ini)?, nev) != terv {
-            return Err(io::Error::other(
-                "a kép vagy a szerkesztése mentés közben változott",
-            ));
+            return Err(io::Error::other(SZERKESZTES_VALTOZOTT));
         }
-        fs::rename(&atmeneti, ut)?;
+        lecserel(&atmeneti, ut, pont)?;
         let utana = pont(Pont::Csere).and_then(|()| fo_inibe(&fo_ini, nev, &terv, feliratos));
         if let Err(hiba) = utana {
-            if let Err(vissza) = visszateszi(ut, &eredeti, &adatok) {
+            if let Err(vissza) = visszateszi(ut, &eredeti, &adatok, pont) {
                 // a másolatok az egyetlen ép példányok: semmi nem törölhető
                 nyom = Nyom::default();
                 return Err(vissza);
@@ -531,10 +623,51 @@ pub(crate) fn kep_mentese_pontokkal(
     };
     let eredmeny = iras();
     if let Err(hiba) = eredmeny {
-        nyom.visszavon();
+        nyom.visszavon(ut, &eredeti);
         return Err(hiba.into());
     }
     Ok(())
+}
+
+/// Próbakapu: a megadott kép mentése a csere előtt megáll, amíg a próba el nem engedi.
+#[cfg(test)]
+pub(crate) mod kapu {
+    use std::path::{Path, PathBuf};
+    use std::sync::mpsc::{self, Receiver, Sender};
+    use std::sync::{Mutex, PoisonError};
+    use std::time::Duration;
+
+    use super::Pont;
+
+    type Kapu = (PathBuf, Sender<()>, Receiver<()>);
+    static KAPUK: Mutex<Vec<Kapu>> = Mutex::new(Vec::new());
+
+    /// Kapu a `ut` képre: az első csatorna jelzi, hogy a mentés odaért, a második elengedi.
+    pub(crate) fn beallit(ut: &Path) -> (Receiver<()>, Sender<()>) {
+        let (odaert_ki, odaert_be) = mpsc::channel();
+        let (elenged_ki, elenged_be) = mpsc::channel();
+        KAPUK.lock().unwrap_or_else(PoisonError::into_inner).push((
+            ut.to_path_buf(),
+            odaert_ki,
+            elenged_be,
+        ));
+        (odaert_be, elenged_ki)
+    }
+
+    pub(super) fn varj(ut: &Path, pont: Pont) {
+        if pont != Pont::Atmeneti {
+            return;
+        }
+        let kapu = {
+            let mut kapuk = KAPUK.lock().unwrap_or_else(PoisonError::into_inner);
+            let hely = kapuk.iter().position(|(kert, ..)| kert == ut);
+            hely.map(|hely| kapuk.remove(hely))
+        };
+        if let Some((_, odaert, elenged)) = kapu {
+            let _ = odaert.send(());
+            let _ = elenged.recv_timeout(Duration::from_secs(60));
+        }
+    }
 }
 
 #[cfg(test)]
