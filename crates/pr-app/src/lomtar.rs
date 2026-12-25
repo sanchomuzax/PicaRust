@@ -25,12 +25,57 @@ pub(crate) struct KepTorlesEredmeny {
     pub utolagos_hiba: Option<String>,
 }
 
+/// A rendszer kukázása elutasította-e a műveletet, vagy más hiba történt.
+#[cfg(any(windows, test))]
+#[derive(Debug)]
+pub(crate) enum KukabaHiba {
+    Azonnali,
+    Uzenet(String),
+}
+
+#[cfg(any(windows, test))]
+impl std::fmt::Display for KukabaHiba {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Azonnali => write!(f, "a fájl nem kerülhet a Kukába"),
+            Self::Uzenet(uzenet) => write!(f, "{uzenet}"),
+        }
+    }
+}
+
+#[cfg(windows)]
+fn rendszer_lomtarba(ut: &Path) -> Result<PathBuf, KukabaHiba> {
+    crate::lemezen_megkeres_felulet::torles_windows::rendszer_lomtarba(ut).map_err(
+        |hiba| match hiba {
+            crate::lemezen_megkeres_felulet::torles_windows::TorlesHiba::Azonnali => {
+                KukabaHiba::Azonnali
+            }
+            crate::lemezen_megkeres_felulet::torles_windows::TorlesHiba::Uzenet(uzenet) => {
+                KukabaHiba::Uzenet(uzenet)
+            }
+        },
+    )
+}
+
 /// Egy képet és kísérőit a kukába helyezi, majd törli a kísérők `.picasa.ini` szakaszait. A kép
 /// saját szakasza megmarad: visszaállításkor a csillag, a felirat és a szerkesztés is visszatér.
+#[cfg(test)]
 pub(crate) fn kep_kukaba(
     ut: &Path,
     teszt_kuka: Option<&Path>,
 ) -> Result<KepTorlesEredmeny, String> {
+    kep_kukaba_kerdezzel(ut, teszt_kuka, |_| false)?
+        .ok_or_else(|| "a kukázást a felhasználó megszakította".to_owned())
+}
+
+/// A kukázást végzi, és csak a rendszer 15-ös válaszánál kérdezi meg a végleges törlést.
+pub(crate) fn kep_kukaba_kerdezzel(
+    ut: &Path,
+    teszt_kuka: Option<&Path>,
+    vegleges_torles_jovahagyva: impl FnMut(&Path) -> bool,
+) -> Result<Option<KepTorlesEredmeny>, String> {
+    #[cfg(not(windows))]
+    let _ = vegleges_torles_jovahagyva;
     if !ut.is_file() {
         return Err(format!("a fájl nem található: {}", ut.display()));
     }
@@ -39,6 +84,16 @@ pub(crate) fn kep_kukaba(
         .into_iter()
         .map(|(_, kisero_ut)| kisero_ut)
         .collect();
+
+    #[cfg(windows)]
+    if teszt_kuka.is_none() {
+        return kep_kukaba_windows_kerdezett(
+            ut,
+            &kiserok,
+            rendszer_lomtarba,
+            vegleges_torles_jovahagyva,
+        );
+    }
 
     // A Windows Lomtárából programból nem hozható vissza a fájl, ezért ott a kép megy előbb
     // (`photo_delete.py`, `_rendszer_lomtaraba`).
@@ -56,10 +111,47 @@ pub(crate) fn kep_kukaba(
         kukabol_visszaallit,
     )?;
 
-    Ok(KepTorlesEredmeny {
+    Ok(Some(KepTorlesEredmeny {
         kuka_ut,
         utolagos_hiba: kiserok_kukazas_utan(ut, &elvitt, &mut utolagos_hibak),
-    })
+    }))
+}
+
+/// A Windows képtörlés ága próbaként is futtatható: az első rendszereredmény kérdés előtt
+/// érkezik, a jóváhagyás után pedig a kép és a kísérői véglegesen törlődnek.
+#[cfg(any(windows, test))]
+pub(crate) fn kep_kukaba_windows_kerdezett(
+    kep: &Path,
+    kiserok: &[PathBuf],
+    mut lomtarba: impl FnMut(&Path) -> Result<PathBuf, KukabaHiba>,
+    mut vegleges_torles_jovahagyva: impl FnMut(&Path) -> bool,
+) -> Result<Option<KepTorlesEredmeny>, String> {
+    match lomtarba(kep) {
+        Ok(_) => {
+            let (_, elvitt, mut utolagos_hibak) = kep_elobb_kukaba(kep, kiserok, |fajl| {
+                if fajl == kep {
+                    Ok(())
+                } else {
+                    lomtarba(fajl).map(|_| ()).map_err(|hiba| hiba.to_string())
+                }
+            })?;
+            Ok(Some(KepTorlesEredmeny {
+                kuka_ut: None,
+                utolagos_hiba: kiserok_kukazas_utan(kep, &elvitt, &mut utolagos_hibak),
+            }))
+        }
+        Err(KukabaHiba::Azonnali) if vegleges_torles_jovahagyva(kep) => {
+            let (_, elvitt, mut utolagos_hibak) = kep_elobb_kukaba(kep, kiserok, |fajl| {
+                fs::remove_file(fajl).map_err(|hiba| hiba.to_string())
+            })?;
+            Ok(Some(KepTorlesEredmeny {
+                kuka_ut: None,
+                utolagos_hiba: kiserok_kukazas_utan(kep, &elvitt, &mut utolagos_hibak),
+            }))
+        }
+        Err(KukabaHiba::Azonnali) => Ok(None),
+        Err(KukabaHiba::Uzenet(hiba)) => Err(format!("{}: {hiba}", kep.display())),
+    }
 }
 
 type KepKukabaSorrendEredmeny = (Option<PathBuf>, Vec<PathBuf>, Vec<String>);
@@ -233,8 +325,9 @@ fn rendszer_kukaba(ut: &Path) -> Result<Option<PathBuf>, String> {
     }
     #[cfg(windows)]
     {
-        windows_lomtarba(ut)?;
-        Ok(None)
+        rendszer_lomtarba(ut)
+            .map(|_| None)
+            .map_err(|hiba| hiba.to_string())
     }
     #[cfg(not(any(unix, windows)))]
     {
@@ -258,31 +351,6 @@ fn freedesktop_kuka_mappa() -> Result<PathBuf, String> {
         .join(".local")
         .join("share")
         .join("Trash"))
-}
-
-#[cfg(windows)]
-fn windows_lomtarba(ut: &Path) -> Result<(), String> {
-    // nem `canonicalize`: annak `\\?\` előtagját a Windows lomtára nem fogadja el
-    let teljes = std::path::absolute(ut).unwrap_or_else(|_| ut.to_path_buf());
-    let allapot = std::process::Command::new("powershell")
-        .args([
-            "-NoProfile",
-            "-NonInteractive",
-            "-Command",
-            "Add-Type -AssemblyName Microsoft.VisualBasic; \
-             [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile(\
-             $env:PICARUST_TRASH_UT, 'OnlyErrorDialogs', 'SendToRecycleBin')",
-        ])
-        .env("PICARUST_TRASH_UT", &teljes)
-        .status()
-        .map_err(|h| format!("a Windows lomtár nem indítható: {h}"))?;
-    if allapot.success() {
-        Ok(())
-    } else {
-        Err(format!(
-            "a Windows lomtárba helyezés sikertelen ({allapot})"
-        ))
-    }
 }
 
 fn freedesktop_kukaba(ut: &Path, kuka_mappa: &Path) -> io::Result<PathBuf> {
