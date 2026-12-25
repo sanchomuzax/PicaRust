@@ -138,6 +138,20 @@ fn tdd751_reszletek_a_picasapy_kepehez_merve() -> Result<(), String> {
             "aláhúzás: {alahuzas:?}"
         );
         ellenoriz(&kep, felirat("szoveg-tobbsoros-elso-sor", 48, 300, 144, 46))?;
+        // A két sor külön sávban: az első és a második sorban is vannak fehér
+        // betűképpontok, köztük a sortávolság látszik.
+        let feher_sorban = |y0: u32, y1: u32| {
+            (y0..y1)
+                .flat_map(|y| (bal + 48..bal + 280).map(move |x| (x, y)))
+                .filter(|&(x, y)| kep.get_pixel(x, y).0 == [255, 255, 255])
+                .count()
+        };
+        let sor1 = feher_sorban(felso + 300, felso + 340);
+        let sor2 = feher_sorban(felso + 345, felso + 395);
+        assert!(
+            sor1 > 80 && sor2 > 80,
+            "a kétsoros szöveg mindkét sora rajzolódjon: {sor1}, {sor2}"
+        );
         // A PicasaPy a kétsoros feliratot egy sorba teszi, a PicaRust a jegy
         // szerint két sorba: a teljes terület a mért eltéréshez kötött.
         let (teljes, _) = merj(
@@ -345,6 +359,70 @@ fn tdd751_a_kijeloles_a_picasapy_kepehez_merve() -> Result<(), String> {
         };
         let meres = merj(&kep, &resz, &ki)?;
         assert!(ot_szazalek(meres), "kijelölés: {meres:?}");
+        Ok(())
+    })
+    .join()
+    .map_err(|_| "a tesztszál pánikolt".to_owned())?
+}
+
+/// Ellenpróba az 5 százalékos képküszöbökre: ha az adott felületi elem vagy
+/// kiemelés hiányzik, minden 5 százalékos mérés elbukik.
+#[test]
+fn tdd751_ot_szazalekos_kepkuszobok_ellenprobaja() -> Result<(), String> {
+    let mappa = crate::kepernyokep::racs_tesztek::TesztMappa::uj("751-5szazalek-ellen")?;
+    let album = mappa.0.join("album");
+    let minta = RgbImage::from_pixel(608, 456, Rgb(HATTER));
+    let foto = foto_iras(&album.join("kep-0.png"), &minta, ImageFormat::Png)?;
+    let mut blokk = SzovegBlokk::uj("Kijelölés".to_owned(), 0.5, 0.03);
+    blokk.betutipus = "Open Sans".to_owned();
+    blokk.meret = 48.0 / 360.0;
+    std::fs::write(
+        album.join(".picasa.ini"),
+        format!(
+            "[kep-0.png]\ntext={}\ntextactive=1\n",
+            sorosit(std::slice::from_ref(&blokk))
+        ),
+    )
+    .map_err(|h| h.to_string())?;
+    let ki = mappa.0.clone();
+    std::thread::spawn(move || -> Result<(), String> {
+        let mut p = Proba::uj(&album, &[foto])?;
+        nagy_kepet_nyit(&mut p)?;
+        panelt_nyit(&mut p)?;
+        let kep = allo_kep(&mut p);
+        let (bal, felso, ..) = fotoresz(&kep)?;
+        for (nev, fajl, sajat, vart, meret) in [
+            ("ellen-szinkerek", "szinkerek.png", (10, 337), (0, 0), (225, 225)),
+            ("ellen-betulista", "betulista.png", (80, 211), (0, 0), (190, 84)),
+            ("ellen-megerosito", "megerosito.png", (334, 276), (0, 0), (332, 128)),
+            (
+                "ellen-kijeloles",
+                "kijeloles.png",
+                (bal + 296, felso + 8),
+                (0, 0),
+                (240, 96),
+            ),
+            (
+                "ellen-tobbsoros-elso-sor",
+                "blokkok.png",
+                (bal + 48, felso + 300),
+                (48, 300),
+                (144, 46),
+            ),
+        ] {
+            let resz = Resz {
+                nev,
+                sajat,
+                kep: fajl,
+                vart,
+                meret,
+            };
+            let meres = merj(&kep, &resz, &ki)?;
+            assert!(
+                !ot_szazalek(meres),
+                "{nev}: az ellenpróbának 5% fölött kell eltérnie ({meres:?})"
+            );
+        }
         Ok(())
     })
     .join()

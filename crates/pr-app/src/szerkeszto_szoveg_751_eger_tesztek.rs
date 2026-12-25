@@ -234,17 +234,41 @@ fn tdd751_elforgatott_kijelolt_feliraton_kattintas_kurzort_tesz_huzas_mozgat() -
 #[test]
 fn tdd751_meretlista_a_legkozelebbi_erteket_mutatja_nyilakkal() -> Result<(), String> {
     let felirat = blokk("Nagy", 0.3, 0.3, 40.0);
-    let (_alap, album, foto) = album("751-meretlista", &felirat_ini(&[felirat]))?;
+    let (_alap, album, foto) = album(
+        "751-meretlista",
+        &felirat_ini(std::slice::from_ref(&felirat)),
+    )?;
     szalon(move || {
         let mut p = Proba::uj(&album, &[foto])?;
-        panelt_es_kepet_nyit(&mut p)?;
+        let (_, _, _, mag) = panelt_es_kepet_nyit(&mut p)?;
         {
             let a = p.app.global::<crate::SzovegAllapot>();
-            assert_eq!(a.get_meret(), 40, "a rajz a mentett méretet követi");
+            assert_eq!(
+                a.get_meret(),
+                36,
+                "kijelöléskor a legközelebbi listaértékkel rajzol tovább"
+            );
             assert_eq!(a.get_meret_lista(), 36, "a lista a legközelebbi érték");
         }
-        // lefelé mutató nyíl a betűtípus és a méret mező jobb szélén
+        // A képen a felirat magassága is a 36-os mérethez igazodik (nem 40-hez).
         let kep = p.rajzol();
+        let feher_y: Vec<u32> = kep
+            .enumerate_pixels()
+            .filter(|&(x, _, s)| x > 320 && s.0 == [255, 255, 255])
+            .map(|(_, y, _)| y)
+            .collect();
+        let (min_y, max_y) = (
+            *feher_y.iter().min().ok_or("nincs fehér betű")?,
+            *feher_y.iter().max().ok_or("nincs fehér betű")?,
+        );
+        let (_, mag36) = doboz(&p, &blokk("Nagy", 0.3, 0.3, 36.0), mag);
+        let (_, mag40) = doboz(&p, &felirat, mag);
+        let mert_mag = (max_y - min_y + 1) as f32;
+        assert!(
+            mert_mag <= mag36 && mag40 > mag36,
+            "a 36-os rajz magassága ({mert_mag}) kisebb a 40-esnél ({mag40}, 36={mag36})"
+        );
+        // lefelé mutató nyíl a betűtípus és a méret mező jobb szélén
         for (nev, x0, y0) in [("betűtípus", 255, 195), ("méret", 113, 226)] {
             let sotet = (y0..y0 + 12)
                 .flat_map(|y| (x0..x0 + 11).map(move |x| (x, y)))
@@ -284,12 +308,23 @@ fn tdd751_ne_kerdezze_meg_ujra_ujraindulas_utan_is_megmarad() -> Result<(), Stri
                 == Some("true")
         })
     })?;
-    // újraindulás: az induló beállítások alapján már nem kérdez
+    // újraindulás: valódi induló beolvasó szállal tölti be a beállításokat
     szalon(move || {
-        let mut p = Proba::uj(&album, &[foto])?;
-        crate::felulet::nezo_felulet::felirat_atvetel_kihagyva_beallit(
-            &crate::beallitas_tar::beolvas(&gyorstar),
+        let _ = foto;
+        let mut p = Proba::uj(&album, &[])?;
+        let munkak = Arc::clone(&p.kezelo.munkak);
+        *p.kezelo.allapot.borrow_mut() = Allapot::uj(4, munkak);
+        p.kezelo.modell.ujraepit();
+        p.kezelo.indulo = crate::felulet::felulet_indulo::InduloAllapot::default();
+        crate::munkasok::indit_indulo_beolvasas_csak_gyokerrel(
+            album.clone(),
+            gyorstar.clone(),
+            gyorstar.join("arc.log"),
+            p.kezelo.eredmeny_kuldo().clone(),
+            true,
         );
+        p.kezelo.varj_indulora(&p.app, Duration::from_secs(20))?;
+        utem(&mut p);
         nagy_kepet_nyit(&mut p)?;
         panelt_nyit(&mut p)?;
         p.kattint(560.0, 365.0);

@@ -300,8 +300,7 @@ fn alahuzas_hanyadok(bajtok: &[u8], subfont: u32) -> (f64, f64) {
 /// A szövegdoboz (elforgatás előtti) szélessége és magassága, raszterizálás nélkül.
 pub fn szoveg_meret(p: &SzovegRajzolasParam<'_>) -> (f64, f64) {
     let Some(ttf) = TtfForras::betolt(p.betu_bajtok, p.subfont) else {
-        let rajz = cff::szoveg_rendereles(p);
-        return (rajz.doboz_szel, rajz.doboz_mag);
+        return cff::szoveg_meret(p);
     };
     let m = meres(ttf, p);
     (m.doboz_szel, m.doboz_mag)
@@ -331,7 +330,7 @@ pub fn szoveg_rendereles(p: &SzovegRajzolasParam<'_>) -> RendereltSzoveg {
     // A PicasaPy körvonaltolla: round(v * 8) képpont.
     let toll = (p.korvonal_vastagsag * 8.0).round_ties_even().max(0.0);
     let van_korvonal = toll > 0.0;
-    let kitoltes_lathato = !p.csak_korvonal;
+    let kitoltes_lathato = !p.csak_korvonal || !van_korvonal;
     let van_rajz = doboz_szel > 0.0 && (kitoltes_lathato || van_korvonal);
     if !van_rajz && p.kurzor.is_none() {
         let igazitas_eltolas = if p.forgatas != 0.0 {
@@ -392,16 +391,7 @@ pub fn szoveg_rendereles(p: &SzovegRajzolasParam<'_>) -> RendereltSzoveg {
         }
     }
 
-    let fel_korvonal = if van_korvonal {
-        let alap = toll / 2.0;
-        if p.szintetikus_felkover && !kitoltes_lathato {
-            alap + (betu_px * 0.02).min(1.0)
-        } else {
-            alap
-        }
-    } else {
-        0.0
-    };
+    let fel_korvonal = if van_korvonal { toll / 2.0 } else { 0.0 };
     let dolt_tullepes = if p.szintetikus_dolt {
         (ascent * 0.22).ceil() as i32
     } else {
@@ -478,12 +468,7 @@ pub fn szoveg_rendereles(p: &SzovegRajzolasParam<'_>) -> RendereltSzoveg {
     }
 
     let (szel, mag) = (img_szel as usize, img_mag as usize);
-    let mut fill_alfa = if kitoltes_lathato {
-        sokszog_kitoltes(&poli_lista, szel, mag)
-    } else {
-        vec![0.0_f32; szel * mag]
-    };
-    if kitoltes_lathato && p.szintetikus_felkover {
+    let eltolt_lista = (p.szintetikus_felkover && (kitoltes_lathato || van_korvonal)).then(|| {
         let tol_x = felkover_eltolas * cos_t;
         let tol_y = felkover_eltolas * sin_t;
         let mut eltolt = poli_lista.clone();
@@ -493,7 +478,15 @@ pub fn szoveg_rendereles(p: &SzovegRajzolasParam<'_>) -> RendereltSzoveg {
                 *y += tol_y;
             }
         }
-        let masodik = sokszog_kitoltes(&eltolt, szel, mag);
+        eltolt
+    });
+    let mut fill_alfa = if kitoltes_lathato || (van_korvonal && eltolt_lista.is_some()) {
+        sokszog_kitoltes(&poli_lista, szel, mag)
+    } else {
+        vec![0.0_f32; szel * mag]
+    };
+    if let Some(eltolt) = &eltolt_lista {
+        let masodik = sokszog_kitoltes(eltolt, szel, mag);
         for (a, b) in fill_alfa.iter_mut().zip(masodik) {
             if b > *a {
                 *a = b;
@@ -501,10 +494,31 @@ pub fn szoveg_rendereles(p: &SzovegRajzolasParam<'_>) -> RendereltSzoveg {
         }
     }
     let stroke_alfa = if van_korvonal {
-        korvonal_raszter(&poli_lista, szel, mag, fel_korvonal)
+        if !kitoltes_lathato && eltolt_lista.is_some() {
+            let tg = cff::maszk_tagitas(&fill_alfa, szel, mag, fel_korvonal as f32);
+            let bel = cff::maszk_szukites(&fill_alfa, szel, mag, fel_korvonal as f32);
+            tg.iter()
+                .zip(bel)
+                .map(|(k, b)| (k - b).clamp(0.0, 1.0))
+                .collect()
+        } else {
+            let mut alap = korvonal_raszter(&poli_lista, szel, mag, fel_korvonal);
+            if let Some(eltolt) = &eltolt_lista {
+                let masodik = korvonal_raszter(eltolt, szel, mag, fel_korvonal);
+                for (a, b) in alap.iter_mut().zip(masodik) {
+                    if b > *a {
+                        *a = b;
+                    }
+                }
+            }
+            alap
+        }
     } else {
         vec![0.0_f32; szel * mag]
     };
+    if !kitoltes_lathato {
+        fill_alfa.fill(0.0);
+    }
     let alahuzas_alfa = if !alahuzas_lista.is_empty() {
         sokszog_kitoltes(&alahuzas_lista, szel, mag)
     } else {
@@ -522,9 +536,13 @@ pub fn szoveg_rendereles(p: &SzovegRajzolasParam<'_>) -> RendereltSzoveg {
         vec![0.0_f32; szel * mag]
     };
 
-    let kitolto = rgb_komponensek(p.kitolto_rgb);
     let korvonal = rgb_komponensek(p.korvonal_rgb);
-    let alahuzas_szin = if kitoltes_lathato { kitolto } else { korvonal };
+    let kitolto = if p.csak_korvonal {
+        korvonal
+    } else {
+        rgb_komponensek(p.kitolto_rgb)
+    };
+    let alahuzas_szin = if p.csak_korvonal { korvonal } else { kitolto };
     let global_alfa = p.atlatszosag.clamp(0.0, 1.0) as f32;
     let mut kep = RgbaImage::new(img_szel, img_mag);
     for (idx, pixel) in kep.pixels_mut().enumerate() {

@@ -4,6 +4,20 @@
 use pr_render::lanc::szoveg::{sorosit, SzovegBlokk, SzovegErtek, VALASZTHATO_BETUTIPUSOK};
 use std::path::Path;
 
+/// A PicasaPy 16 választható betűmérete.
+const MERETEK: [f64; 16] = [
+    8.0, 10.0, 12.0, 14.0, 16.0, 18.0, 20.0, 22.0, 26.0, 30.0, 36.0, 48.0, 60.0, 72.0, 84.0, 96.0,
+];
+
+/// A méretlistában a kért mérethez legközelebbi érték; egyenlő távolságnál a kisebb.
+pub(super) fn legkozelebbi_meret(meret: f64) -> f64 {
+    MERETEK
+        .iter()
+        .min_by(|x, y| (*x - meret).abs().total_cmp(&(*y - meret).abs()))
+        .copied()
+        .unwrap_or(12.0)
+}
+
 #[derive(Clone, PartialEq)]
 pub(super) struct Piszkozat {
     pub(super) tartalom: String,
@@ -26,6 +40,7 @@ pub(super) struct Piszkozat {
     pub(super) torolve: bool,
     pub(super) regiek_torolve: bool,
     pub(super) betutipus_valtozott: bool,
+    pub(super) meret_valtozott: bool,
     /// A betöltött blokk, amelyet a piszkozat szerkeszt: ebből derül ki, hogy
     /// a sorszám még ugyanarra a blokkra mutat-e.
     pub(super) eredeti: Option<SzovegBlokk>,
@@ -54,6 +69,7 @@ impl Default for Piszkozat {
             torolve: false,
             regiek_torolve: false,
             betutipus_valtozott: false,
+            meret_valtozott: false,
             eredeti: None,
         }
     }
@@ -66,7 +82,7 @@ impl Piszkozat {
             betutipus: blokk.betutipus.clone(),
             x: blokk.x,
             y: blokk.y,
-            meret: blokk.meret * 360.0,
+            meret: legkozelebbi_meret(blokk.meret * 360.0),
             forgatas: blokk.forgatas,
             felkover: blokk.felkover(),
             dolt: blokk.dolt(),
@@ -82,6 +98,7 @@ impl Piszkozat {
             torolve: false,
             regiek_torolve: false,
             betutipus_valtozott: false,
+            meret_valtozott: false,
             eredeti: Some(blokk.clone()),
         }
     }
@@ -98,7 +115,9 @@ impl Piszkozat {
         }
         blokk.x = self.x;
         blokk.y = self.y;
-        blokk.meret = self.meret / 360.0;
+        if self.meret_valtozott || regi.is_none() {
+            blokk.meret = self.meret / 360.0;
+        }
         blokk.forgatas = self.forgatas;
         blokk.kitolto_argb = (blokk.kitolto_argb & 0xff00_0000) | self.kitolto_rgb;
         blokk.korvonal_argb = (blokk.korvonal_argb & 0xff00_0000) | self.korvonal_rgb;

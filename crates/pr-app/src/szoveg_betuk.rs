@@ -693,4 +693,38 @@ mod tesztek {
         assert_eq!(csalad.normal.map(|v| v.subfont), Some(4));
         assert_eq!(csalad.felkover.map(|v| v.subfont), Some(7));
     }
+
+    #[test]
+    fn tdd751_a_valodi_rendszerbetuk_listaja_rendezett() -> Result<(), String> {
+        elokeszit();
+        for _ in 0..3000 {
+            if tar().lock().is_ok_and(|zart| zart.katalogus_kesz) {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        if !tar().lock().is_ok_and(|zart| zart.katalogus_kesz) {
+            return Err("időtúllépés a rendszerbetűk bejárásában".to_owned());
+        }
+        let nevek = csalad_nevek();
+        assert!(nevek.len() >= 4, "kevés család: {}", nevek.len());
+        if Path::new("/usr/share/fonts").is_dir() {
+            assert!(
+                nevek.len() > 4,
+                "rendszerbetűk is kellenek a listába: {nevek:?}"
+            );
+        }
+        for par in nevek.windows(2) {
+            let (a, b) = (&par[0], &par[1]);
+            let ord = a
+                .to_lowercase()
+                .cmp(&b.to_lowercase())
+                .then_with(|| a.cmp(b));
+            assert!(
+                ord == std::cmp::Ordering::Less,
+                "nem szigorúan rendezett pár: {a:?}, {b:?}"
+            );
+        }
+        Ok(())
+    }
 }

@@ -2,33 +2,6 @@
 // élő rajza, a beviteli mező, a kijelölés kerete és a keretről húzás.
 import { SzovegAllapot, SzovegRenderEredmeny } from "szoveg_panel.slint";
 
-// A kijelölt felirat keretének sávja: a húzás innen indul, a belsejében
-// kattintva kurzor tehető. Az elmozdulás rögzített szülő koordinátájában
-// számolódik, mert a keret a húzással együtt mozog.
-component KeretSav inherits TouchArea {
-    in property <length> keret-x; in property <length> keret-y;
-    in property <length> festett-szel; in property <length> festett-mag;
-    callback esemeny(string, float);
-    property <float> kezdo-x: 0; property <float> kezdo-y: 0;
-    property <length> kezdo-eger-x: 0px; property <length> kezdo-eger-y: 0px;
-    mouse-cursor: MouseCursor.move;
-    pointer-event(event) => {
-        if (event.kind == PointerEventKind.down) {
-            self.kezdo-x = SzovegAllapot.x; self.kezdo-y = SzovegAllapot.y;
-            self.kezdo-eger-x = self.keret-x + self.x + self.mouse-x;
-            self.kezdo-eger-y = self.keret-y + self.y + self.mouse-y;
-        }
-    }
-    moved => {
-        if (self.pressed) {
-            root.esemeny("text-mozgatas-x", self.kezdo-x
-                + (self.keret-x + self.x + self.mouse-x - self.kezdo-eger-x) / self.festett-szel);
-            root.esemeny("text-mozgatas-y", self.kezdo-y
-                + (self.keret-y + self.y + self.mouse-y - self.kezdo-eger-y) / self.festett-mag);
-        }
-    }
-}
-
 export component SzovegReteg inherits Rectangle {
     // nyitva van-e a Szöveg eszköz; a mentett feliratok enélkül is látszanak
     in property <bool> eszkoz-nyitva;
@@ -332,40 +305,6 @@ export component SzovegReteg inherits Rectangle {
             if (!self.huzott && self.talalt == -2 && SzovegAllapot.tartalom != "") {
                 self.jelol(self.mouse-x, self.mouse-y, true);
             }
-        }
-    }
-    // Az álló kijelölt felirat széle húzással mozgatható; az új helyzet az
-    // Alkalmaz után íródik az inibe, a Mégse a mozgatást is visszavonja.
-    // (Elforgatva a fenti egérterület végzi a húzást; a belsejéből nem mozog.)
-    if SzovegAllapot.kijelolt && SzovegAllapot.van-hely && root.eszkoz-nyitva && !root.forgatott: Rectangle {
-        x: root.doboz-bal - 6px;
-        y: root.doboz-teto - 6px;
-        width: max(16px, root.doboz-szel * 1px + 12px);
-        height: root.doboz-mag * 1px + 12px;
-        background: #00000000;
-        KeretSav {
-            x: 0px; y: 0px; width: parent.width; height: 6px;
-            keret-x: parent.x; keret-y: parent.y;
-            festett-szel: root.festett-szel; festett-mag: root.festett-mag;
-            esemeny(e, v) => { root.esemeny(e, v); }
-        }
-        KeretSav {
-            x: 0px; y: parent.height - 6px; width: parent.width; height: 6px;
-            keret-x: parent.x; keret-y: parent.y;
-            festett-szel: root.festett-szel; festett-mag: root.festett-mag;
-            esemeny(e, v) => { root.esemeny(e, v); }
-        }
-        KeretSav {
-            x: 0px; y: 0px; width: 6px; height: parent.height;
-            keret-x: parent.x; keret-y: parent.y;
-            festett-szel: root.festett-szel; festett-mag: root.festett-mag;
-            esemeny(e, v) => { root.esemeny(e, v); }
-        }
-        KeretSav {
-            x: parent.width - 6px; y: 0px; width: 6px; height: parent.height;
-            keret-x: parent.x; keret-y: parent.y;
-            festett-szel: root.festett-szel; festett-mag: root.festett-mag;
-            esemeny(e, v) => { root.esemeny(e, v); }
         }
     }
     // A PicasaPy forgatófogantyúja a kijelölt feliraton, 81 képpontra a

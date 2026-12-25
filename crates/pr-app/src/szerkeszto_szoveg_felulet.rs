@@ -21,12 +21,9 @@ mod kurzor;
 #[path = "szerkeszto_szoveg_piszkozat.rs"]
 mod piszkozat;
 use kurzor::{fokusz_kerelem, kijelolest_bekot};
-use piszkozat::{felretesz, modositasokkal, nelkule, szoveg_mentese, visszahoz, Piszkozat};
-
-/// A PicasaPy 16 választható betűmérete.
-const MERETEK: [f64; 16] = [
-    8.0, 10.0, 12.0, 14.0, 16.0, 18.0, 20.0, 22.0, 26.0, 30.0, 36.0, 48.0, 60.0, 72.0, 84.0, 96.0,
-];
+use piszkozat::{
+    felretesz, legkozelebbi_meret, modositasokkal, nelkule, szoveg_mentese, visszahoz, Piszkozat,
+};
 
 #[derive(Default)]
 struct SzovegAllapotRust {
@@ -58,15 +55,6 @@ impl SzovegAllapotRust {
 
 thread_local! {
     static SZOVEG: RefCell<SzovegAllapotRust> = RefCell::new(SzovegAllapotRust::default());
-}
-
-/// A méretlistában a kért mérethez legközelebbi érték; egyenlő távolságnál a kisebb.
-fn legkozelebbi_meret(meret: f64) -> f64 {
-    MERETEK
-        .iter()
-        .min_by(|x, y| (*x - meret).abs().total_cmp(&(*y - meret).abs()))
-        .copied()
-        .unwrap_or(12.0)
 }
 
 fn szin(rgb: u32) -> Color {
@@ -592,7 +580,10 @@ pub(super) fn esemeny(
                             a.piszkozat.betutipus_valtozott = true;
                         }
                     }
-                    "text-meret" => a.piszkozat.meret = legkozelebbi_meret(ertek),
+                    "text-meret" => {
+                        a.piszkozat.meret = legkozelebbi_meret(ertek);
+                        a.piszkozat.meret_valtozott = true;
+                    }
                     "text-igazitas" => a.piszkozat.igazitas = ertek.clamp(0.0, 2.0) as u32,
                     "text-kitolto-szin" => {
                         let rgb = ertek as u32 & 0xff_ffff;
