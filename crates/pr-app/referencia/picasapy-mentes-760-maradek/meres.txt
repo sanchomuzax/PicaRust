@@ -1,0 +1,14 @@
+kezdet: currentFolder='a-mappa' view_mode=folder filterActive=False searchActive=False keresomezo='' racs_sorai=17 racs_mappai=['a-mappa', 'b-mappa'] contentY=-0.0 anchorPath='' csillag_aktiv=False
+kivul: currentFolder='kivul' view_mode=folder filterActive=False searchActive=False keresomezo='' racs_sorai=17 racs_mappai=['a-mappa', 'b-mappa'] contentY=-0.0 anchorPath='' csillag_aktiv=False
+jpeg: sampling=2 (0=4:4:4, 2=4:2:0) meret=(320, 240)
+originfast: a_masolat_kulcsa_egyezik_a_forraseval=False tarolt_sorok=[]
+kivul-gorgetve-elott: currentFolder='a-mappa' view_mode=folder filterActive=False searchActive=False keresomezo='' racs_sorai=17 racs_mappai=['a-mappa', 'b-mappa'] contentY=150.0 anchorPath='a-mappa' csillag_aktiv=False
+kivul-gorgetve-utana: currentFolder='kivul' view_mode=folder filterActive=False searchActive=False keresomezo='' racs_sorai=17 racs_mappai=['a-mappa', 'b-mappa'] contentY=150.0 anchorPath='a-mappa' csillag_aktiv=False
+almappa-utana: currentFolder='uj-almappa' view_mode=folder filterActive=False searchActive=False keresomezo='' racs_sorai=18 racs_mappai=['a-mappa', 'b-mappa', 'uj-almappa'] contentY=946.0 anchorPath='uj-almappa' csillag_aktiv=False
+csillag-szurve: currentFolder='a-mappa' view_mode=starred filterActive=True searchActive=False keresomezo='' racs_sorai=2 racs_mappai=['a-mappa'] contentY=-0.0 anchorPath='a-mappa' csillag_aktiv=True
+csillag-utana: currentFolder='a-mappa' view_mode=folder filterActive=False searchActive=False keresomezo='' racs_sorai=19 racs_mappai=['a-mappa', 'b-mappa', 'uj-almappa'] contentY=-0.0 anchorPath='a-mappa' csillag_aktiv=False
+kereses-szurve: currentFolder='a-mappa' view_mode=search filterActive=True searchActive=True keresomezo='alma' racs_sorai=7 racs_mappai=['a-mappa', 'uj-almappa'] contentY=-0.0 anchorPath='a-mappa' csillag_aktiv=False
+kereses-utana: currentFolder='a-mappa' view_mode=folder filterActive=False searchActive=False keresomezo='alma' racs_sorai=20 racs_mappai=['a-mappa', 'b-mappa', 'uj-almappa'] contentY=-0.0 anchorPath='a-mappa' csillag_aktiv=False
+haladas: x=726 y=349 szel=250 mag=51 szoveg='Fájl mentése: 0.0%'
+haladas: a mentés végén a panel eltűnt
+haladas-1280x800: x=1006 y=349

@@ -98,9 +98,8 @@ impl Hisztogram {
 
     /// A 256x70-es belső kép a 213x59-es dobozra nyújtva, simítás nélkül (spec 4.6): a
     /// képpontok színe nem keveredik. Függőlegesen a sor közepe dönt, vízszintesen az oszlop a
-    /// PicasaPy simítatlan nyújtása szerinti bint rajzolja. Ez a nyújtás 43 bint kihagyna: a
-    /// kimaradó bin a saját oszlopának üres képpontjain látszik, így egyetlen binben álló csúcs
-    /// sem tűnik el, sűrű görbénél pedig a kép a PicasaPyéval egyezik.
+    /// PicasaPy simítatlan nyújtása szerinti bint rajzolja. Ez a nyújtás 43 bint kihagy: a
+    /// kimaradó bin a PicasaPyban sem látszik, egyetlen binben álló csúcsa eltűnik.
     pub(crate) fn kep(&self) -> Pixelek {
         let belso = self.belso_maszkok();
         let mut rgb = Vec::with_capacity(KEP_SZEL * KEP_MAG * 3);
@@ -110,12 +109,6 @@ impl Hisztogram {
             let mut sor = [0u8; KEP_SZEL];
             for (oszlop, maszk) in sor.iter_mut().enumerate() {
                 *maszk = belso_sor[mintavett_bin(oszlop)];
-            }
-            for (bin, maszk) in belso_sor.iter().enumerate() {
-                let cel = &mut sor[bin_oszlopa(bin)];
-                if *cel == 0 {
-                    *cel = *maszk;
-                }
             }
             for maszk in sor {
                 rgb.extend(kever(usize::from(maszk)));
@@ -127,11 +120,6 @@ impl Hisztogram {
             rgb,
         }
     }
-}
-
-/// A bin oszlopa a 213 képpont széles dobozban: a bin közepe szerint.
-fn bin_oszlopa(bin: usize) -> usize {
-    ((2 * bin + 1) * KEP_SZEL / (2 * BIN_DB)).min(KEP_SZEL - 1)
 }
 
 /// Az oszlop közepére eső bin, ahogy a PicasaPy (Qt) simítatlan nyújtása mintavételez. A
@@ -436,18 +424,27 @@ mod tesztek {
             hisztogram.voros[bin] = 1.0;
             let kep = hisztogram.kep();
             assert_eq!((kep.szel, kep.mag), (213, 59));
-            // a 256 bin a saját közepe szerinti oszlopba kerül, egy sem marad ki
-            let oszlop = (2 * bin + 1) * 213 / 512;
-            assert_eq!(
-                rajzolt_oszlopok(&kep),
-                [oszlop],
-                "a(z) {bin}. bin csúcsa egyetlen oszlopban látsszon"
-            );
-            assert_eq!(
-                rajzolt_sorok(&kep, oszlop).len(),
-                59,
-                "a(z) {bin}. bin teljes magasságú csúcsa a doboz minden sorát kitöltse"
-            );
+            // a PicasaPy simítatlan nyújtása 213 bint mintavételez, 43 kimarad: a kimaradó
+            // bin egyetlen csúcsa nem látszik, a mintavett biné egy oszlopot tölt ki
+            let oszlop = (0..213).find(|oszlop| super::mintavett_bin(*oszlop) == bin);
+            match oszlop {
+                Some(oszlop) => {
+                    assert_eq!(
+                        rajzolt_oszlopok(&kep),
+                        [oszlop],
+                        "a(z) {bin}. bin csúcsa egyetlen oszlopban látsszon"
+                    );
+                    assert_eq!(
+                        rajzolt_sorok(&kep, oszlop).len(),
+                        59,
+                        "a(z) {bin}. bin teljes magasságú csúcsa a doboz minden sorát kitöltse"
+                    );
+                }
+                None => assert!(
+                    rajzolt_oszlopok(&kep).is_empty(),
+                    "a(z) {bin}. kimaradó bin csúcsa a PicasaPyban sem látszik"
+                ),
+            }
         }
     }
 
@@ -467,7 +464,8 @@ mod tesztek {
         let kep = hisztogram.kep();
 
         assert_eq!(rajzolt_oszlopok(&kep), [2]);
-        assert_eq!(rajzolt_sorok(&kep, 2).len(), 59);
+        // csak a mintavett zöld bin alsó fele látszik, a kimaradó vörös sehol
+        assert_eq!(rajzolt_sorok(&kep, 2), (29..59).collect::<Vec<_>>());
         assert_eq!(
             keppont(&kep, 2, 58),
             super::kever(2),
@@ -475,8 +473,8 @@ mod tesztek {
         );
         assert_eq!(
             keppont(&kep, 2, 0),
-            super::kever(1),
-            "fölötte a kimaradó bin"
+            [226, 226, 226],
+            "fölötte üres, a kimaradó bin nem rajzolódik ki"
         );
     }
 
@@ -496,6 +494,19 @@ mod tesztek {
         hatar.voros[127] = 1.0;
         hatar.zold[128] = 1.0;
         assert_eq!(keppont(&hatar.kep(), 106, 30), super::kever(1));
+    }
+
+    #[test]
+    fn a_keveresi_szinek_a_picasapy_mert_szamaival_egyeznek() {
+        // a PicasaPy színe és átlátszósága a 226-os háttér fölött, maszk szerint mérve
+        assert_eq!(super::kever(0), [226, 226, 226]);
+        assert_eq!(super::kever(1), [236, 151, 151]);
+        assert_eq!(super::kever(2), [151, 236, 151]);
+        assert_eq!(super::kever(3), [161, 161, 75]);
+        assert_eq!(super::kever(4), [151, 151, 236]);
+        assert_eq!(super::kever(5), [161, 75, 161]);
+        assert_eq!(super::kever(6), [75, 161, 161]);
+        assert_eq!(super::kever(7), [85, 85, 85]);
     }
 
     #[test]
@@ -551,20 +562,7 @@ mod tesztek {
 
     /// A mért esetek, amelyekben a PicaRust szándékosan eltér a PicasaPytól: a név után a
     /// PicaRust bal és jobb oszlopa.
-    const SZANDEKOS_ELTERESEK: [(&str, &str, &str); 5] = [
-        // a többértékű mezőt a PicasaPy kihagyja, a PicaRust az első értékét mutatja
-        (
-            "tobb_racionalis",
-            "NIKON D850|Fókusztávolság: 35.0 mm",
-            "1/125 s|f/2.8",
-        ),
-        (
-            "tobb_egesz",
-            "NIKON D850|Fókusztávolság: 50.0 mm",
-            "2.0 s|f/8.0",
-        ),
-        ("tobb_iso", "NIKON D850", "ISO: 100"),
-        ("harom_iso", "NIKON D850", "ISO: 400"),
+    const SZANDEKOS_ELTERESEK: [(&str, &str, &str); 1] = [
         // a BYTE típust a Pillow bájtsorként adja, a PicasaPy az 50-es bájtot "2" szövegként
         // olvasná számmá (`2.0 mm`); a PicaRust a BYTE típusú mezőt kihagyja
         ("egesz_byte", "NIKON D850", ""),

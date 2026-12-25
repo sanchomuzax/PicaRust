@@ -39,15 +39,17 @@ pub(crate) fn osszesit(
             ..KameraAdatok::default()
         };
     };
+    // a többértékű mezőt a PicasaPy (Pillow) sorozatként kapja, és kihagyja: a
+    // fókusztávolság, a záridő, a rekesz és az ISO csak egy értékkel jelenik meg
     let szam = |tag| {
         tiff.bejegyzes(exif_ifd, tag)
+            .filter(|mezo| mezo.darab == 1)
             .and_then(|mezo| szamertek(tiff, &mezo))
     };
-    // Többértékű ISO-nál az első érték számít (a gépek egy része kettőt ír); a PicasaPy
-    // (Pillow) a többértékűt sorozatként kapja és kihagyja, itt az első érték jelenik meg.
     // A nem egész típusú ISO a PicasaPyban sem jelenik meg.
     let iso = tiff
         .bejegyzes(exif_ifd, 0x8827)
+        .filter(|mezo| mezo.darab == 1)
         .and_then(|mezo| tiff.egesz(&mezo))
         .filter(|ertek| *ertek != 0);
     // a többértékű tagot a PicasaPy (Pillow) sorozatként kapja, és nem veszi figyelembe
@@ -121,7 +123,7 @@ fn kamera_nev(make: Option<String>, model: Option<String>) -> Option<String> {
 /// A fókusztávolság, a záridő és a rekesz értéke. A PicasaPy `float(value)`-val olvassa
 /// (`reader.py` `_rational`), ezért mérve nemcsak az előjel nélküli racionális, hanem az
 /// előjeles racionális, az egész és a lebegőpontos típus is megjelenik; a nulla nevező
-/// nem ad értéket. Többértékű mezőnél az első érték számít. A BYTE típus kimarad: azt a
+/// nem ad értéket. A BYTE típus kimarad: azt a
 /// Pillow bájtsorként adja, a PicasaPy pedig szövegként olvasná számmá.
 fn szamertek(tiff: &crate::Tiff<'_>, mezo: &crate::Bejegyzes) -> Option<f64> {
     let ertek = match mezo.tipus {
@@ -401,13 +403,15 @@ mod tesztek {
 
     #[test]
     fn a_tobberteku_racionalis_mezo_elso_erteke_szamit() {
-        // a PicasaPy a többértékű mezőt kihagyja; a PicaRust az első értéket mutatja
+        // a PicasaPy a többértékű mezőt kihagyja, egyik érték sem jelenik meg
         let adat = olvas(&exif_mezos_tiff(&[
             (FOKUSZ, 5, 2, racionalis(&[(35, 1), (70, 1)])),
             (ZARIDO, 3, 2, rovidek(&[2, 4])),
+            (REKESZ, 5, 2, racionalis(&[(28, 10), (56, 10)])),
         ]));
-        assert_eq!(adat.fokusztav_mm, Some(35.0));
-        assert_eq!(adat.expozicio_masodperc, Some(2.0));
+        assert_eq!(adat.fokusztav_mm, None);
+        assert_eq!(adat.expozicio_masodperc, None);
+        assert_eq!(adat.rekesz, None);
     }
 
     #[test]
@@ -415,9 +419,9 @@ mod tesztek {
         let iso =
             |tipus, darab, bajtok| olvas(&exif_mezos_tiff(&[(ISO, tipus, darab, bajtok)])).iso;
         assert_eq!(iso(3, 1, rovidek(&[100])), Some(100));
-        // a PicasaPy a többértékű ISO-t kihagyja; a PicaRust az első értéket mutatja
-        assert_eq!(iso(3, 2, rovidek(&[100, 200])), Some(100));
-        assert_eq!(iso(3, 3, rovidek(&[400, 400, 800])), Some(400));
+        // a PicasaPy a többértékű ISO-t kihagyja, egyik érték sem jelenik meg
+        assert_eq!(iso(3, 2, rovidek(&[100, 200])), None);
+        assert_eq!(iso(3, 3, rovidek(&[400, 400, 800])), None);
         assert_eq!(iso(4, 1, 102_400_u32.to_le_bytes().to_vec()), Some(102_400));
         // mérve: a nulla és a racionális ISO a PicasaPyban sem jelenik meg
         assert_eq!(iso(3, 1, rovidek(&[0])), None);
