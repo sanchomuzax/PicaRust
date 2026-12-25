@@ -11,7 +11,7 @@ use crate::ures_allapot::tesztek::probaablak;
 use crate::AppWindow;
 use std::time::{Duration, Instant};
 
-fn varj_ig(
+pub(super) fn varj_ig(
     k: &mut Kezelo,
     app: &AppWindow,
     uzenet: &str,
@@ -30,7 +30,7 @@ fn varj_ig(
     }
 }
 
-fn valassz_ut(k: &mut Kezelo, app: &AppWindow, ut: &Path) -> Result<(), String> {
+pub(super) fn valassz_ut(k: &mut Kezelo, app: &AppWindow, ut: &Path) -> Result<(), String> {
     let index = k
         .allapot
         .borrow()
@@ -41,7 +41,7 @@ fn valassz_ut(k: &mut Kezelo, app: &AppWindow, ut: &Path) -> Result<(), String> 
     Ok(())
 }
 
-fn aktiv_szoveg(k: &Kezelo) -> Option<String> {
+pub(super) fn aktiv_szoveg(k: &Kezelo) -> Option<String> {
     k.oldalsav_kezelo
         .borrow()
         .modell
@@ -164,7 +164,11 @@ fn valodi_mappafigyelo_gyorstarral_735() -> Result<(), String> {
 }
 
 /// A Mappakezelő mentése: a figyelt gyökerek és a kizárt mappák.
-fn mappakezelo(p: &mut Inditas, figyelt: &[&Path], kizart: &[&Path]) -> Result<(), String> {
+pub(super) fn mappakezelo(
+    p: &mut Inditas,
+    figyelt: &[&Path],
+    kizart: &[&Path],
+) -> Result<(), String> {
     let szoveg = |utak: &[&Path]| -> Vec<String> {
         utak.iter()
             .map(|ut| ut.to_string_lossy().into_owned())
@@ -181,7 +185,7 @@ fn mappakezelo(p: &mut Inditas, figyelt: &[&Path], kizart: &[&Path]) -> Result<(
 }
 
 /// Az A, B és C mappa egy-egy képpel, beolvasva.
-fn harom_mappa(nev: &str) -> Result<(Inditas, [PathBuf; 3]), String> {
+pub(super) fn harom_mappa(nev: &str) -> Result<(Inditas, [PathBuf; 3]), String> {
     let mut p = Inditas::uj(nev, None)?;
     p.ablak.set_size(slint::PhysicalSize::new(1000, 900));
     let utak = ["A", "B", "C"].map(|nev| p.gyok.join(nev));
@@ -192,7 +196,7 @@ fn harom_mappa(nev: &str) -> Result<(Inditas, [PathBuf; 3]), String> {
     Ok((p, utak))
 }
 
-fn mint_aktiv(ut: &Path) -> Option<String> {
+pub(super) fn mint_aktiv(ut: &Path) -> Option<String> {
     Some(ut.to_string_lossy().into_owned())
 }
 

@@ -43,7 +43,9 @@ enum Uzenet {
 }
 
 pub(super) enum Valtozas {
-    /// A mentett figyelt mappák, a kizárt gyökerek és a láthatóság befoglaló bejegyzései.
+    /// A Mappakezelő megnyitásakor betöltött gyökerek és kizárások.
+    Betoltve(Vec<String>, Vec<String>, Vec<String>),
+    /// Az OK után mentett figyelt mappák, kizárt gyökerek és befoglaló bejegyzések.
     Beallitasok(Vec<String>, Vec<String>, Vec<String>),
     BeolvasottMappak(Vec<Mappa>),
 }
@@ -517,7 +519,7 @@ impl Kezelo {
                     });
                     self.betoltes = false;
                     self.varakozas_szoveg.clear();
-                    valtozasok.push(Valtozas::Beallitasok(
+                    valtozasok.push(Valtozas::Betoltve(
                         self.figyelt.clone(),
                         adat.kizart_gyokerek,
                         adat.befoglalo_gyokerek,
