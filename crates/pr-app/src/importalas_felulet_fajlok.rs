@@ -256,7 +256,7 @@ fn ment_atmeretezettet(
 
 /// A PicasaPy `has_enough_free_space`: a forrásfájlok összmérete elfér-e a célban. Ha a szabad
 /// hely nem állapítható meg, a másolás elindul.
-pub(super) fn van_eleg_hely<'a>(
+pub(crate) fn van_eleg_hely<'a>(
     forrasok: impl Iterator<Item = &'a Path>,
     cel: &Path,
     szabad_hely: fn(&Path) -> Option<u64>,

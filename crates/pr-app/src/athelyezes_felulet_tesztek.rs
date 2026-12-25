@@ -735,8 +735,8 @@ fn az_export_a_kezi_datumot_az_indextol_az_exportalt_fajlig_viszi_787() -> Eredm
         std::thread::sleep(Duration::from_millis(20));
         proba.kezelo.utem(&proba.app);
     }
-    // üres névnél a cél a hely alatti `exportálás` mappa (#738)
-    let ki = fs::read(cel.join("exportálás").join("foto.jpg")).map_err(|e| e.to_string())?;
+    // üres névnél a cél maga a választott hely (#738)
+    let ki = fs::read(cel.join("foto.jpg")).map_err(|e| e.to_string())?;
     assert!(
         ki.windows(19).any(|w| w == b"2024:11:12 13:14:15"),
         "az exportált fájlban az index kézi dátuma legyen"

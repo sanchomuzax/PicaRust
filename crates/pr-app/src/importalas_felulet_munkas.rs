@@ -25,14 +25,14 @@ const FORRAS_ERINTETLEN: &str =
 /// Ennyi hibasor jelenik meg (PicasaPy `_IMPORT_FAILED_DETAILS_LIMIT`).
 const HIBASOR_KORLAT: usize = 5;
 /// A PicasaPy hibaüzenete, ha a forrásfájlok nem férnek el a célban.
-const NINCS_ELEG_HELY: &str =
+pub(crate) const NINCS_ELEG_HELY: &str =
     "Sajnáljuk, nincs elég szabad lemezhely a képek biztonságos letöltéséhez.";
 
 #[path = "importalas_felulet_fajlok.rs"]
 mod fajlok;
 #[path = "importalas_felulet_kiserok.rs"]
 mod kiserok;
-pub(crate) use fajlok::szabad_bajt;
+pub(crate) use fajlok::{szabad_bajt, van_eleg_hely};
 
 #[derive(Debug, Clone)]
 pub(crate) struct BeolvasottTetel {
