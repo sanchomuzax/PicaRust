@@ -128,7 +128,7 @@ impl ProgramAllapot {
             // a rács üteme a fotójelző frissítése nélkül is törölheti a kijelölést
             van_foto_kijeloles: app.get_van_kijeloles() && app.get_van_foto_kijeloles(),
             nezo_video: app.get_nezo_aktualis_video(),
-            van_mentendo: app.global::<MentesAllapot>().get_van_mentendo(),
+            van_mentendo: app.global::<MentesAllapot>().get_van_menu_mentendo(),
             diavetites_fut: app.global::<DiavetitesAllapot>().get_nyitva(),
             album_nezet: !app.get_aktiv_album().is_empty(),
             nezet: app.get_nezet_menu(),
