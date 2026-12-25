@@ -112,6 +112,8 @@ fn rendszer_beallitas() -> datum::Beallitas {
 #[cfg(windows)]
 struct WindowsKimenet {
     beallitas: datum::Beallitas,
+    /// A Windows saját szövege a próba dátumára.
+    #[cfg(test)]
     minta: String,
 }
 
@@ -155,6 +157,7 @@ fn windows_kimenet() -> Result<WindowsKimenet, String> {
     .ok_or_else(|| format!("a Windows dátum- vagy időmintája értelmezhetetlen: {nyelv}"))?;
     Ok(WindowsKimenet {
         beallitas,
+        #[cfg(test)]
         minta: mezok[11].to_owned(),
     })
 }
