@@ -51,6 +51,8 @@ fn a_celnev_es_a_bevitel_a_picasapy_szabalyat_koveti() {
         ("2004-08-01T14:30:45", "zh_Hans_CN", "2004-8-1 14-30-45"),
         ("2004-08-01T14:30:45", "no_NO", "01.08.2004 14-30-45"),
         ("2004-08-01T14:30:45", "xx_YY", "1 08 2004 14-30-45"),
+        ("2004-08-01T12:00:00", "en_US", "8-1-2004 12-00-00 PM"),
+        ("2004-08-01T12:59:59", "zh_TW", "2004-8-1 下午12-59-59"),
         ("ismeretlen idő", "hu_HU", "ismeretlen"),
     ] {
         assert_eq!(datum_utotag(iso, nyelv), vart);
