@@ -283,8 +283,8 @@ fn hibas_vagy_erintetlen_kep_kozben_a_kesobbi_szemcse_a_picasapy_szerint_folytat
     let rust_er2 = image::open(tar_erintetlen.cel().join("szemcse_2.jpg"))
         .map_err(|e| e.to_string())?
         .into_rgb8();
-    szemcse_egyezik("erintetlen közben 1", &rust_er1, &py1)?;
-    let e_er2 = szemcse_egyezik("erintetlen közben 2", &rust_er2, &py2)?;
+    szemcse_egyezik("érintetlen kép közben 1", &rust_er1, &py1)?;
+    let e_er2 = szemcse_egyezik("érintetlen kép közben 2", &rust_er2, &py2)?;
     assert!(
         kepek_osszevetese(&rust_er2, &py1, 8)?.eltero_arany() > e_er2.eltero_arany() + 0.10,
         "az érintetlen közbeni kép nem válik el az első lépéstől"
@@ -318,7 +318,7 @@ fn hibas_vagy_erintetlen_kep_kozben_a_kesobbi_szemcse_a_picasapy_szerint_folytat
         .map_err(|e| e.to_string())?
         .into_rgb8();
     assert_eq!(rust_h2, rust_er2);
-    szemcse_egyezik("hibás közben 2", &rust_h2, &py2)?;
+    szemcse_egyezik("hibás kép közben 2", &rust_h2, &py2)?;
     Ok(())
 }
 
