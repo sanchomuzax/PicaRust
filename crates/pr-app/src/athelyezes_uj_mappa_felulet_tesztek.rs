@@ -510,5 +510,163 @@ fn az_elso_lathato_mappa_a_rejtettet_kihagyja() -> Eredmeny {
         .modell
         .frissit_adatok_csoporttal(vec![sor("/keptar/lathato")], vec![sor("/keptar/rejtett")]);
     assert_eq!(kezelo.modell.elso_lathato_mappa(), Some("/keptar/lathato"));
+    // több látható mappa közül tényleg az első a tartalék cél (#687)
+    kezelo.modell.frissit_adatok_csoporttal(
+        vec![
+            sor("/keptar/elso"),
+            sor("/keptar/masodik"),
+            sor("/keptar/harmadik"),
+        ],
+        vec![sor("/keptar/rejtett")],
+    );
+    assert_eq!(kezelo.modell.elso_lathato_mappa(), Some("/keptar/elso"));
     Ok(())
+}
+
+#[test]
+fn az_ures_album_sora_gyoker_kivetele_es_kiurult_konyvtar_utan_is_marad() -> Eredmeny {
+    use slint::Model;
+    let mut k = menus_kepernyo("uj-album-gyoker-nelkul")?;
+    let gyorstar = k.tar.gyoker.join("gyorstar");
+    // az üres album az indexben áll, a forrás mappához tartozik (#687)
+    let mut index = pr_index::Index::megnyit(&gyorstar.join(crate::munkasok::INDEX_FAJL))
+        .map_err(|hiba| hiba.to_string())?;
+    let mentett = index
+        .ures_albumot_ment(&pr_index::IndexUresAlbum {
+            token: "ures687".to_owned(),
+            mappa: k.forras.clone(),
+            nev: Some("Megmaradó".to_owned()),
+            datum: String::new(),
+            hely: String::new(),
+            leiras: String::new(),
+            zene_be: false,
+            zene: String::new(),
+        })
+        .map_err(|hiba| hiba.to_string())?;
+    assert!(mentett, "az üres album nem mentődött az indexbe");
+    drop(index);
+    // a bal hasáb a kezelő albumlistáját mutatja, ahogy a futó programban
+    k.proba
+        .app
+        .set_albumok(slint::ModelRc::from(std::rc::Rc::clone(
+            &k.proba.kezelo.oldalsav_kezelo.borrow().albumok.lista,
+        )));
+    // a forrás kikerül a beolvasott gyökerek közül, majd a könyvtár kiürül:
+    // az album sora mindkét esetben a bal hasábban marad
+    let cel_mappa = crate::munkasok::Mappa {
+        ut: k.cel.clone(),
+        nev: "Őszi válogatás".to_owned(),
+        fotok: Vec::new(),
+    };
+    for mappak in [vec![cel_mappa], Vec::new()] {
+        let mut forras = crate::albumok_olvasas::AlbumForras::uj(&gyorstar);
+        let (_, lista, _) = forras.olvas(&mappak);
+        k.proba
+            .kezelo
+            .oldalsav_kezelo
+            .borrow_mut()
+            .albumok
+            .alkalmaz(&k.proba.app, lista);
+        k.rajzol();
+        let nevek: Vec<String> = k
+            .proba
+            .app
+            .get_albumok()
+            .iter()
+            .map(|elem| elem.nev.to_string())
+            .collect();
+        assert!(
+            nevek.iter().any(|nev| nev == "Megmaradó"),
+            "az üres album sora eltűnt: {nevek:?}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn indulaskor_a_legutobb_hasznalt_mappa_az_uj_album_celja() -> Eredmeny {
+    let k = menus_kepernyo("uj-album-utolso-mappa")?;
+    let (forras, cel) = (k.forras.clone(), k.cel.clone());
+    // a cél nem az első látható mappa, ezért a tartalék cél nem ő lenne
+    let elso = k
+        .proba
+        .kezelo
+        .oldalsav_kezelo
+        .borrow()
+        .modell
+        .elso_lathato_mappa()
+        .map(str::to_owned);
+    assert_eq!(elso.as_deref(), Some(forras.to_string_lossy().as_ref()));
+    let gyorstar = k.tar.gyoker.join("gyorstar");
+    let lib = k.tar.gyoker.join("Képtár");
+    // az előző futás mentett mappája a cél (#735)
+    crate::beallitas_tar::kiir(
+        &gyorstar,
+        &[(
+            crate::beallitas_tar::KULCS_UTOLSO_MAPPA,
+            crate::mappalista_nezet::TaroltErtek::Szoveg(
+                cel.to_string_lossy()
+                    .replace('%', "%25")
+                    .replace(' ', "%20"),
+            ),
+        )],
+    )?;
+    let Kepernyo { proba, tar, .. } = k;
+    drop(proba);
+    // újraindítás ugyanazzal a profillal, külön szálon, kattintás nélkül
+    let cel_varhato = cel.clone();
+    let eredmeny = std::thread::scope(|szal| {
+        szal.spawn(move || -> Eredmeny {
+            let mut ujra = Proba::uj_gyorstarral(680, gyorstar.clone())?;
+            ujra.kezelo.indulo = Default::default();
+            ujra.kezelo.olvasd_be(&gyorstar, &[lib], true);
+            ujra.kezelo
+                .varj_indulora(&ujra.app, std::time::Duration::from_secs(20))?;
+            for _ in 0..5 {
+                ujra.kezelo.utem(&ujra.app);
+            }
+            let aktiv = ujra
+                .kezelo
+                .oldalsav_kezelo
+                .borrow()
+                .modell
+                .aktiv_ut()
+                .map(str::to_owned);
+            assert_eq!(
+                aktiv.as_deref(),
+                Some(cel_varhato.to_string_lossy().as_ref()),
+                "induláskor nem az utoljára használt mappa állt vissza"
+            );
+            crate::menusor_felulet::bekot(&ujra.app);
+            ujra.app
+                .global::<MenuAllapot>()
+                .invoke_valaszt("menuFileNewAlbum".into());
+            ujra.kezelo.utem(&ujra.app);
+            let enter: SharedString = Key::Return.into();
+            ujra.app.window().dispatch_event(WindowEvent::KeyPressed {
+                text: enter.clone(),
+            });
+            ujra.app
+                .window()
+                .dispatch_event(WindowEvent::KeyReleased { text: enter });
+            let hatarido = std::time::Instant::now() + std::time::Duration::from_secs(20);
+            while ujra.app.get_aktiv_album().is_empty() {
+                if std::time::Instant::now() > hatarido {
+                    return Err("az új album nem nyílt meg újraindítás után".to_owned());
+                }
+                std::thread::sleep(std::time::Duration::from_millis(20));
+                ujra.kezelo.utem(&ujra.app);
+            }
+            let albumok = pr_index::Index::megnyit(&gyorstar.join(crate::munkasok::INDEX_FAJL))
+                .and_then(|index| index.ures_albumok())
+                .map_err(|hiba| hiba.to_string())?;
+            assert_eq!(albumok.len(), 1, "{albumok:?}");
+            assert_eq!(albumok[0].mappa, cel_varhato);
+            Ok(())
+        })
+        .join()
+    })
+    .map_err(|_| "az újraindított próbapad szála pánikolt".to_owned())?;
+    drop(tar);
+    eredmeny
 }

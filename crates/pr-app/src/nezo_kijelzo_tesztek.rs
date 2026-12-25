@@ -98,7 +98,7 @@ pub(crate) fn kirajzol(ablak: &MinimalSoftwareWindow) -> RgbImage {
 
 /// Kontroll: a bekötés nélküli állapot, a kép nyersen kerül a rajzolóhoz.
 pub(super) fn simitas_nelkul(app: &AppWindow, kep: &RgbImage) {
-    app.on_nezo_kijelzo_keszit(|_, _, _, _, _| Image::default());
+    app.on_nezo_kijelzo_keszit(|_, _, _, _, _, _| Image::default());
     kitesz(app, kep);
 }
 

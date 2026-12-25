@@ -343,27 +343,50 @@ fn az_albumok_szakasz_sorai_egyeznek_a_modellel() -> Result<(), String> {
 #[test]
 fn local_empty_album_602_bal_hasab_albumvalasztas_torli_a_keresest() -> Result<(), String> {
     let mut p = Proba::uj("album-kereses-torles", 680)?;
+    let gyorstar = p._alap.join("gyorstar");
+    p.kezelo.inditsd_a_keresot(&p.app, &gyorstar);
+    // a szűrőgombok közepe az 1000 képpont széles ablak eszköztárában
+    let gombok = [(409.0, "csillag"), (434.0, "arc"), (459.0, "videó")];
     for magassag in [675, 680, 685] {
         p.ablak.set_size(PhysicalSize::new(1000, magassag));
-        p.kezelo.keress(&p.app, "nyár");
-        assert_eq!(
-            p.app
-                .global::<crate::felulet_generalt::KeresoAllapot>()
-                .get_szoveg(),
-            "nyár"
-        );
+        for (sorszam, (gomb_x, gomb_nev)) in gombok.into_iter().enumerate() {
+            p.kezelo.keress(&p.app, "nyár");
+            assert_eq!(
+                p.app
+                    .global::<crate::felulet_generalt::KeresoAllapot>()
+                    .get_szoveg(),
+                "nyár"
+            );
+            // a gomb keresés mellé kötve kapcsol be, valódi kattintással
+            p.kattint(gomb_x, 46.5);
+            let sav = p.app.global::<crate::felulet_generalt::KeresoAllapot>();
+            assert_eq!(
+                (
+                    sav.get_csillag_aktiv(),
+                    sav.get_arc_aktiv(),
+                    sav.get_video_aktiv()
+                ),
+                (sorszam == 0, sorszam == 1, sorszam == 2),
+                "{magassag}px ablakban nem a {gomb_nev} gomb kapcsolt be"
+            );
 
-        let (x, y) = p.album_pont("alb-alfa")?;
-        p.kattint(x, y);
+            let (x, y) = p.album_pont("alb-alfa")?;
+            p.kattint(x, y);
 
-        assert_eq!(p.app.get_aktiv_album(), "alb-alfa");
-        assert_eq!(
-            p.app
-                .global::<crate::felulet_generalt::KeresoAllapot>()
-                .get_szoveg(),
-            "",
-            "{magassag}px ablakban az albumsorra kattintás nem törölte a keresést"
-        );
+            assert_eq!(p.app.get_aktiv_album(), "alb-alfa");
+            let sav = p.app.global::<crate::felulet_generalt::KeresoAllapot>();
+            assert_eq!(
+                sav.get_szoveg(),
+                "",
+                "{magassag}px ablakban az albumsorra kattintás nem törölte a keresést"
+            );
+            // PicasaPy-mérés (#687): az albumsorra kattintás a csillag, az arc
+            // és a videó gombot is kikapcsolja, keresés mellé kötve is
+            assert!(
+                !sav.get_csillag_aktiv() && !sav.get_arc_aktiv() && !sav.get_video_aktiv(),
+                "{magassag}px ablakban a {gomb_nev} gomb bekapcsolva maradt"
+            );
+        }
     }
     Ok(())
 }
