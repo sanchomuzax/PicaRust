@@ -36,6 +36,7 @@ struct BeallitasErtekek {
     torles_kerdes_nelkul: bool,
     album_kivetel_kerdes_nelkul: bool,
     frissites: bool,
+    nyelv: String,
     import_cel: String,
     utolso_ful: i32,
 }
@@ -60,6 +61,7 @@ impl BeallitasErtekek {
                 false,
             ),
             frissites: logikai_ertek(opciok.frissites_ellenorzes.as_deref(), true),
+            nyelv: opciok.nyelv.clone().unwrap_or_else(|| "hu".to_owned()),
             import_cel: alapertelmezett_cel(opciok.import_cel.as_deref(), rendszer_mappak),
             utolso_ful: tarolt_beallitas_ful(opciok.utolso_beallitas_ful.as_deref(), 0),
         }
@@ -75,6 +77,7 @@ impl BeallitasErtekek {
             torles_kerdes_nelkul: b.get_torles_kerdes_nelkul(),
             album_kivetel_kerdes_nelkul: b.get_album_kivetel_kerdes_nelkul(),
             frissites: b.get_frissites(),
+            nyelv: b.get_nyelv().to_string(),
             import_cel: b.get_import_cel().to_string(),
             utolso_ful: b.get_utolso_ful().clamp(0, 8),
         }
@@ -90,6 +93,7 @@ impl BeallitasErtekek {
         b.set_torles_kerdes_nelkul(self.torles_kerdes_nelkul);
         b.set_album_kivetel_kerdes_nelkul(self.album_kivetel_kerdes_nelkul);
         b.set_frissites(self.frissites);
+        b.set_nyelv(self.nyelv.clone().into());
         b.set_import_cel(self.import_cel.clone().into());
         b.set_utolso_ful(self.utolso_ful);
 
@@ -101,6 +105,7 @@ impl BeallitasErtekek {
         b.set_p_torles_kerdes_nelkul(self.torles_kerdes_nelkul);
         b.set_p_album_kivetel_kerdes_nelkul(self.album_kivetel_kerdes_nelkul);
         b.set_p_frissites(self.frissites);
+        b.set_p_nyelv(self.nyelv.clone().into());
         b.set_p_import_cel(self.import_cel.clone().into());
     }
 
@@ -114,6 +119,7 @@ impl BeallitasErtekek {
         b.set_torles_kerdes_nelkul(self.torles_kerdes_nelkul);
         b.set_album_kivetel_kerdes_nelkul(self.album_kivetel_kerdes_nelkul);
         b.set_frissites(self.frissites);
+        b.set_nyelv(self.nyelv.clone().into());
         b.set_import_cel(self.import_cel.clone().into());
         b.set_utolso_ful(self.utolso_ful);
 
@@ -140,6 +146,9 @@ impl BeallitasErtekek {
         }
         if b.get_p_frissites() == nyitaskori.frissites {
             b.set_p_frissites(self.frissites);
+        }
+        if b.get_p_nyelv().as_str() == nyitaskori.nyelv {
+            b.set_p_nyelv(self.nyelv.clone().into());
         }
         if b.get_p_import_cel().as_str() == nyitaskori.import_cel {
             b.set_p_import_cel(self.import_cel.clone().into());
@@ -328,6 +337,10 @@ pub(crate) fn bekot_valasztoval(
                 (
                     beallitas_tar::KULCS_FRISSITES_ELLENORZES,
                     TaroltErtek::Logikai(ertekek.frissites),
+                ),
+                (
+                    beallitas_tar::KULCS_NYELV,
+                    TaroltErtek::Szoveg(ertekek.nyelv),
                 ),
                 (KULCS_ALAP_CEL, TaroltErtek::Szoveg(ertekek.import_cel)),
                 (

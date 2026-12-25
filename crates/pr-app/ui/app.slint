@@ -384,7 +384,9 @@ export component AppWindow inherits Window {
             }
             // a Beállítások modális: az Esc és az Enter zárja (PicasaPy, #874)
             if (BeallitasokAllapot.nyitva) {
-                if (BeallitasokAllapot.varo-nyelv != "") {
+                if (BeallitasokAllapot.nyelv-valaszto-nyitva) {
+                    if (event.text == Key.Escape || event.text == Key.Return) { BeallitasokAllapot.nyelv-valaszto-nyitva = false; }
+                } else if (BeallitasokAllapot.varo-nyelv != "") {
                     if (event.text == Key.Escape) { BeallitasokAllapot.varo-nyelv = ""; }
                     if (event.text == Key.Return) { BeallitasokAllapot.p-nyelv = BeallitasokAllapot.varo-nyelv; BeallitasokAllapot.varo-nyelv = ""; }
                 } else {

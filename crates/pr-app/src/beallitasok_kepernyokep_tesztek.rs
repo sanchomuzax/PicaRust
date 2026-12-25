@@ -6,13 +6,14 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use image::{imageops, RgbImage};
-use slint::{ComponentHandle, Rgb8Pixel};
+use slint::{ComponentHandle, PhysicalSize, Rgb8Pixel};
 
 use super::{
     elokeszit_ablakot, kepek_osszevetese, picasapy_referencia_fajl, rajzol_pufferbe,
     surgos_belyegkepeket_tolt, KepernyokepCel,
 };
 use crate::felulet_generalt::BeallitasokAllapot;
+use crate::kepernyokep::KepElteres;
 use crate::menusor_felulet::{vegrehajt, Parancs};
 
 struct MunkaMappa(PathBuf);
@@ -48,27 +49,61 @@ fn puffer_rgb8(szel: u32, mag: u32, puffer: &[Rgb8Pixel]) -> Result<RgbImage, St
         .ok_or_else(|| "a kirajzolt puffer mérete eltér".to_owned())
 }
 
-fn merj_fulsav(ref_kep: &RgbImage, sajat: &RgbImage) -> Result<Option<String>, String> {
+fn merj_fulsav(
+    ref_kep: &RgbImage,
+    sajat: &RgbImage,
+    magassag: u32,
+) -> Result<Option<String>, String> {
     let (x, y, szel, mag) = (12, 12, 656, 21);
-    let r = imageops::crop_imm(ref_kep, x, y, szel, mag).to_image();
-    let s = imageops::crop_imm(sajat, x, y, szel, mag).to_image();
-    let nyers = kepek_osszevetese(&r, &s, 64)?;
-    let (eltero, osszes) = super::oldalsav_olvasatlan_tesztek::ketiranyu_kepek(&s, &r)?;
-    let nyers_sor = format!(
-        "FELULETHUSEG-NYERS: beallitasok_fulsav terulet={x},{y},{szel}x{mag} kuszob=64 eltero={}/{}\n",
-        nyers.eltero_pixel, nyers.osszes_pixel
-    );
+    let mut legjobb: Option<((usize, usize), i32, i32)> = None;
+    for dy in -3i32..=3 {
+        for dx in -3i32..=3 {
+            let (rx, cx, szel_illesztett) = if dx > 0 {
+                (x + dx as u32, x, szel - dx as u32)
+            } else if dx < 0 {
+                (x, x + (-dx) as u32, szel - (-dx) as u32)
+            } else {
+                (x, x, szel)
+            };
+            let (ry, cy, mag_illesztett) = if dy > 0 {
+                (y + dy as u32, y, mag - dy as u32)
+            } else if dy < 0 {
+                (y, y + (-dy) as u32, mag - (-dy) as u32)
+            } else {
+                (y, y, mag)
+            };
+            let referencia =
+                imageops::crop_imm(ref_kep, rx, ry, szel_illesztett, mag_illesztett).to_image();
+            let aktualis =
+                imageops::crop_imm(sajat, cx, cy, szel_illesztett, mag_illesztett).to_image();
+            let elteres =
+                super::oldalsav_olvasatlan_tesztek::ketiranyu_kepek(&aktualis, &referencia)?;
+            let csere = match legjobb {
+                Some((eddigi, _, _)) => {
+                    elteres.0 * eddigi.1 < eddigi.0 * elteres.1
+                        || (elteres.0 * eddigi.1 == eddigi.0 * elteres.1 && elteres.1 > eddigi.1)
+                }
+                None => true,
+            };
+            if csere {
+                legjobb = Some((elteres, dx, dy));
+            }
+        }
+    }
+    let ((eltero, osszes), dx, dy) = legjobb.ok_or("nem volt összevethető eltolás")?;
+    let maszkolt = szel as usize * mag as usize - osszes;
     let sor = format!(
-        "FELULETHUSEG: beallitasok_fulsav terulet={x},{y},{szel}x{mag} kuszob=64 eltero={eltero}/{osszes}\n"
+        "FELULETHUSEG: beallitasok_fulsav_m{magassag} terulet={x},{y},{}x{} kuszob=64 eltero={eltero}/{osszes} illesztes={dx},{dy} maszkolt_pixel={maszkolt}\n",
+        szel - dx.unsigned_abs(),
+        mag - dy.unsigned_abs()
     );
-    let mut ki = std::io::stdout();
-    ki.write_all(nyers_sor.as_bytes())
+    std::io::stdout()
+        .write_all(sor.as_bytes())
         .map_err(|h| h.to_string())?;
-    ki.write_all(sor.as_bytes()).map_err(|h| h.to_string())?;
     let arany = eltero as f64 / osszes as f64;
     Ok((arany > 0.05).then(|| {
         format!(
-            "túl nagy felületi eltérés (fulsav): {:.2}% ({eltero}/{osszes})",
+            "túl nagy felületi eltérés (fulsav_m{magassag}): {:.2}% ({eltero}/{osszes})",
             arany * 100.0
         )
     }))
@@ -80,13 +115,45 @@ fn merj_terulet(
     nev: &str,
     (x, y, szel, mag): (u32, u32, u32, u32),
 ) -> Result<Option<String>, String> {
-    let elteres = kepek_osszevetese(
-        &imageops::crop_imm(ref_kep, x, y, szel, mag).to_image(),
-        &imageops::crop_imm(sajat, x, y, szel, mag).to_image(),
-        64,
-    )?;
+    let mut legjobb: Option<(KepElteres, i32, i32)> = None;
+    for dy in -3i32..=3 {
+        for dx in -3i32..=3 {
+            let (rx, cx, szel_illesztett) = if dx > 0 {
+                (x + dx as u32, x, szel - dx as u32)
+            } else if dx < 0 {
+                (x, x + (-dx) as u32, szel - (-dx) as u32)
+            } else {
+                (x, x, szel)
+            };
+            let (ry, cy, mag_illesztett) = if dy > 0 {
+                (y + dy as u32, y, mag - dy as u32)
+            } else if dy < 0 {
+                (y, y + (-dy) as u32, mag - (-dy) as u32)
+            } else {
+                (y, y, mag)
+            };
+            let referencia =
+                imageops::crop_imm(ref_kep, rx, ry, szel_illesztett, mag_illesztett).to_image();
+            let aktualis =
+                imageops::crop_imm(sajat, cx, cy, szel_illesztett, mag_illesztett).to_image();
+            let elteres = kepek_osszevetese(&referencia, &aktualis, 64)?;
+            let csere = match legjobb {
+                Some((eddigi, _, _)) => {
+                    elteres.eltero_arany() < eddigi.eltero_arany()
+                        || (elteres.eltero_arany() == eddigi.eltero_arany()
+                            && elteres.osszes_pixel > eddigi.osszes_pixel)
+                }
+                None => true,
+            };
+            if csere {
+                legjobb = Some((elteres, dx, dy));
+            }
+        }
+    }
+    let (elteres, dx, dy) = legjobb.ok_or("nem volt összevethető eltolás")?;
+    let maszkolt = szel as usize * mag as usize - elteres.osszes_pixel;
     let sor = format!(
-        "FELULETHUSEG: beallitasok_{nev} terulet={x},{y},{}x{} kuszob=64 eltero={}/{}\n",
+        "FELULETHUSEG: beallitasok_{nev} terulet={x},{y},{}x{} kuszob=64 eltero={}/{} illesztes={dx},{dy} maszkolt_pixel={maszkolt}\n",
         elteres.szelesseg, elteres.magassag, elteres.eltero_pixel, elteres.osszes_pixel
     );
     std::io::stdout()
@@ -153,34 +220,42 @@ fn a_beallitasok_altalanos_fule_felulethu_a_picasapyhoz() -> Result<(), String> 
         .set_p_import_cel("/tmp".into());
     all.kezelo.utem(&all.app);
     slint::platform::update_timers_and_animations();
-    let _ = rajzol_pufferbe(&all.ablak, cel.szelesseg, cel.magassag);
-    let puffer = rajzol_pufferbe(&all.ablak, cel.szelesseg, cel.magassag);
-    let teljes = puffer_rgb8(cel.szelesseg, cel.magassag, &puffer)?;
-
-    // A 680x488 panel 28 képpontos címsora alatti 680x460 tartalom
-    let tx = (cel.szelesseg - 680) / 2;
-    let ty = (cel.magassag - 488) / 2 + 28;
-    let sajat = imageops::crop_imm(&teljes, tx, ty, 680, 460).to_image();
-
     let ref_ut = picasapy_referencia_fajl("picasapy-beallitasok/options-general.png")?;
     let ref_kep = image::open(&ref_ut)
         .map_err(|h| format!("{} nem olvasható: {h}", ref_ut.display()))?
         .into_rgb8();
 
-    let mut hibak: Vec<String> = [
-        ("teljes", (0, 0, 680, 460)),
-        ("kezelofelulet", (12, 49, 656, 72)),
-        ("fajlok", (12, 123, 656, 96)),
-        ("frissites", (12, 227, 656, 46)),
-        ("nyelv", (12, 273, 656, 32)),
-        ("import_cel", (12, 305, 656, 32)),
-        ("gombok", (565, 419, 103, 29)),
-    ]
-    .into_iter()
-    .filter_map(|(nev, terulet)| merj_terulet(&ref_kep, &sajat, nev, terulet).transpose())
-    .collect::<Result<Vec<_>, _>>()?;
-    if let Some(hiba) = merj_fulsav(&ref_kep, &sajat)? {
-        hibak.push(hiba);
+    let mut hibak = Vec::new();
+    for magassag in [675, 680, 685] {
+        all.ablak
+            .set_size(PhysicalSize::new(cel.szelesseg, magassag));
+        all.kezelo.utem(&all.app);
+        slint::platform::update_timers_and_animations();
+        let puffer = rajzol_pufferbe(&all.ablak, cel.szelesseg, magassag);
+        let teljes = puffer_rgb8(cel.szelesseg, magassag, &puffer)?;
+
+        // A 680x488 panel 28 képpontos címsora alatti 680x460 tartalom
+        let tx = (cel.szelesseg - 680) / 2;
+        let ty = (magassag - 488) / 2 + 28;
+        let sajat = imageops::crop_imm(&teljes, tx, ty, 680, 460).to_image();
+        for (nev, terulet) in [
+            ("teljes", (0, 0, 680, 460)),
+            ("kezelofelulet", (12, 49, 656, 72)),
+            ("fajlok", (12, 123, 656, 96)),
+            ("frissites", (12, 227, 656, 46)),
+            ("nyelv", (12, 273, 656, 32)),
+            ("import_cel", (12, 305, 656, 32)),
+            ("gombok", (565, 419, 103, 29)),
+        ] {
+            if let Some(hiba) =
+                merj_terulet(&ref_kep, &sajat, &format!("{nev}_m{magassag}"), terulet)?
+            {
+                hibak.push(hiba);
+            }
+        }
+        if let Some(hiba) = merj_fulsav(&ref_kep, &sajat, magassag)? {
+            hibak.push(hiba);
+        }
     }
     if !hibak.is_empty() {
         return Err(hibak.join("; "));

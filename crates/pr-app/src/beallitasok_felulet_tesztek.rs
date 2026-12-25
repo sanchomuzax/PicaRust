@@ -89,6 +89,11 @@ impl DialogGeometria {
         (self.tartalom_x + 260.0, self.tartalom_y + 43.0 + 246.0)
     }
 
+    fn nyelv_angol(&self) -> (f32, f32) {
+        let (x, y) = self.nyelv_legordulo();
+        (x, y + 39.0)
+    }
+
     fn ok(&self) -> (f32, f32) {
         (
             self.tartalom_x + self.tartalom_szel - 96.0,
@@ -218,6 +223,24 @@ fn a_beallitasok_ok_ment_megse_es_esc_nem_ir_ujrainditaskor_visszatolt() -> Resu
         kattint(&ablak, geo.jelolo(54.0));
         kattint(&ablak, geo.jelolo(80.0));
         kattint(&ablak, geo.jelolo(128.0));
+        kattint(&ablak, geo.jelolo(152.0));
+        kattint(&ablak, geo.jelolo(188.0));
+        kattint(&ablak, geo.nyelv_legordulo());
+        kattint(&ablak, geo.nyelv_angol());
+        let nyelv_kerdes_megnyilt = b.get_varo_nyelv().as_str() == "en";
+        billentyu(&ablak, Key::Escape);
+        let nyelv_kerdes_elutasitva = b.get_p_nyelv().as_str() == "hu";
+        assert!(
+            b.get_p_album_kivetel_kerdes_nelkul()
+                && !b.get_p_frissites()
+                && nyelv_kerdes_megnyilt
+                && nyelv_kerdes_elutasitva,
+            "a funkció nélküli beállítások nem lettek szerkeszthetők: album={}, frissítés={}, nyelvkérdés={}, nyelv-visszaállt={}",
+            b.get_p_album_kivetel_kerdes_nelkul(),
+            b.get_p_frissites(),
+            nyelv_kerdes_megnyilt,
+            nyelv_kerdes_elutasitva,
+        );
         kattint(&ablak, geo.tallozas());
         varj_feltetelre(
             "tallózás válasza",
@@ -228,13 +251,18 @@ fn a_beallitasok_ok_ment_megse_es_esc_nem_ir_ujrainditaskor_visszatolt() -> Resu
         assert_eq!(b.get_ful(), 1, "az E-mail fül nem váltott");
         kattint(&ablak, geo.megse());
         kezelo.utem(&app);
-        std::thread::sleep(Duration::from_millis(80));
         let most_ini = fs::read_to_string(&ini_ut).map_err(|h| h.to_string())?;
         assert_eq!(most_ini, kezdeti_ini, "a Mégse nem írhat a lemezre");
         assert!(b.get_effektusok(), "a Mégse nem dobta el az effektusokat");
         assert!(
             !b.get_egy_kattintas(),
-            "a Mégse nem dobta el az egykattintást"
+            "a Mégse nem dobta el az egyetlen kattintásra történő kilépés beállítását"
+        );
+        assert!(
+            !b.get_album_kivetel_kerdes_nelkul()
+                && b.get_frissites()
+                && b.get_nyelv().as_str() == "hu",
+            "a Mégse nem dobta el az Általános fül piszkozatát"
         );
         assert!(app.global::<EszkoztippAllapot>().get_engedelyezve());
 
@@ -246,7 +274,6 @@ fn a_beallitasok_ok_ment_megse_es_esc_nem_ir_ujrainditaskor_visszatolt() -> Resu
         billentyu(&ablak, Key::Escape);
         kezelo.utem(&app);
         assert!(!b.get_nyitva(), "az Esc nem zárta be");
-        std::thread::sleep(Duration::from_millis(80));
         let most_ini = fs::read_to_string(&ini_ut).map_err(|h| h.to_string())?;
         assert_eq!(most_ini, kezdeti_ini, "az Escape nem írhat a lemezre");
 
@@ -258,6 +285,13 @@ fn a_beallitasok_ok_ment_megse_es_esc_nem_ir_ujrainditaskor_visszatolt() -> Resu
         kattint(&ablak, geo.jelolo(54.0));
         kattint(&ablak, geo.jelolo(80.0));
         kattint(&ablak, geo.jelolo(128.0));
+        kattint(&ablak, geo.jelolo(152.0));
+        kattint(&ablak, geo.jelolo(188.0));
+        kattint(&ablak, geo.nyelv_legordulo());
+        kattint(&ablak, geo.nyelv_angol());
+        assert_eq!(b.get_varo_nyelv().as_str(), "en");
+        billentyu(&ablak, Key::Return);
+        assert_eq!(b.get_p_nyelv().as_str(), "en");
         kattint(&ablak, geo.tallozas());
         varj_feltetelre(
             "tallózás másodszorra",
@@ -306,6 +340,18 @@ fn a_beallitasok_ok_ment_megse_es_esc_nem_ir_ujrainditaskor_visszatolt() -> Resu
             Some("true")
         );
         assert_eq!(
+            beallitas_tar::ertek(&gyorstar, "confirm/removeFromAlbum/remember").as_deref(),
+            Some("true")
+        );
+        assert_eq!(
+            beallitas_tar::ertek(&gyorstar, "updates/autoCheck").as_deref(),
+            Some("false")
+        );
+        assert_eq!(
+            beallitas_tar::ertek(&gyorstar, "general/language").as_deref(),
+            Some("en")
+        );
+        assert_eq!(
             beallitas_tar::ertek(&gyorstar, "import/defaultdestination").as_deref(),
             Some(import_cel.to_string_lossy().as_ref())
         );
@@ -346,7 +392,7 @@ fn a_beallitasok_ok_ment_megse_es_esc_nem_ir_ujrainditaskor_visszatolt() -> Resu
         );
         assert!(
             b2.get_egy_kattintas(),
-            "újraindítás után nem töltötte vissza az egykattintást"
+            "újraindítás után nem állította vissza az egyetlen kattintásra történő kilépés beállítását"
         );
         assert!(
             !b2.get_masodpeldany(),
@@ -378,6 +424,7 @@ fn a_beallitasok_ok_ment_megse_es_esc_nem_ir_ujrainditaskor_visszatolt() -> Resu
             1,
             "újraindítás után nem a megjegyzett fülön nyílt meg"
         );
+        assert_eq!(b2.get_nyelv().as_str(), "en");
         Ok(())
     })
     .join()
@@ -476,7 +523,7 @@ fn a_kapcsolok_a_valodi_funkciokat_vezerlik() -> Result<(), String> {
 }
 
 #[test]
-fn a_hianyzo_funkciok_sorai_letiltva_vannak_es_a_nyilak_tultolaskor_gorgetnek() -> Result<(), String>
+fn a_funkcio_nelkuli_sorok_szerkeszthetok_es_a_nyilak_tultolaskor_gorgetnek() -> Result<(), String>
 {
     let (ablak, app) = probaablak()?;
     // 504x412 ablakban a tartalom 480x360, ezért a 9 fül túlcsordul
@@ -485,21 +532,11 @@ fn a_hianyzo_funkciok_sorai_letiltva_vannak_es_a_nyilak_tultolaskor_gorgetnek() 
     vegrehajt(&app, Parancs::Beallitasok, &|| {});
     let b = app.global::<BeallitasokAllapot>();
     assert!(b.get_nyitva());
-    let forras = include_str!("../ui/beallitasok.slint");
-    assert!(
-        forras.contains("engedelyezett: false"),
-        "a nem működő soroknak láthatóan letiltva kell lenniük a Slintben"
-    );
     let geo = DialogGeometria::az_ablakban(&ablak);
-    let regi_album = b.get_p_album_kivetel_kerdes_nelkul();
-    let regi_friss = b.get_p_frissites();
     kattint(&ablak, geo.jelolo(152.0));
     kattint(&ablak, geo.jelolo(188.0));
-    kattint(&ablak, geo.nyelv_legordulo());
-    assert_eq!(b.get_p_album_kivetel_kerdes_nelkul(), regi_album);
-    assert_eq!(b.get_p_frissites(), regi_friss);
-    assert_eq!(b.get_nyelv().as_str(), "Magyar");
-    assert_eq!(b.get_varo_nyelv().as_str(), "");
+    assert!(b.get_p_album_kivetel_kerdes_nelkul());
+    assert!(!b.get_p_frissites());
 
     // Görgetőnyilak működése túlcsordulásnál
     assert_eq!(b.get_eltolas(), 0);
@@ -507,5 +544,26 @@ fn a_hianyzo_funkciok_sorai_letiltva_vannak_es_a_nyilak_tultolaskor_gorgetnek() 
     assert!(b.get_eltolas() < 0, "a jobb görgetőnyíl nem görgetett");
     kattint(&ablak, geo.bal_nyil());
     assert_eq!(b.get_eltolas(), 0, "a bal görgetőnyíl nem görgetett vissza");
+    Ok(())
+}
+
+#[test]
+fn a_nyelvvalasztas_megerositest_ker_es_a_megse_elveti() -> Result<(), String> {
+    let (ablak, app) = probaablak()?;
+    ablak.set_size(PhysicalSize::new(1000, 680));
+    menu_bekot(&app);
+    vegrehajt(&app, Parancs::Beallitasok, &|| {});
+    let b = app.global::<BeallitasokAllapot>();
+    let geo = DialogGeometria::az_ablakban(&ablak);
+    kattint(&ablak, geo.nyelv_legordulo());
+    kattint(&ablak, geo.nyelv_angol());
+    assert_eq!(b.get_varo_nyelv().as_str(), "en");
+    assert_eq!(b.get_p_nyelv().as_str(), "hu");
+    billentyu(&ablak, Key::Escape);
+    assert_eq!(b.get_varo_nyelv().as_str(), "");
+    assert_eq!(b.get_p_nyelv().as_str(), "hu");
+    billentyu(&ablak, Key::Escape);
+    assert!(!b.get_nyitva());
+    assert_eq!(b.get_nyelv().as_str(), "hu");
     Ok(())
 }

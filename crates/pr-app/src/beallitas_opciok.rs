@@ -14,6 +14,8 @@ pub(crate) const KULCS_VEGLEGES_TORLES_MEGEROSITES: &str = "confirm/deletePerman
 pub(crate) const KULCS_ALBUM_KIVETEL_KIHAGYASA: &str = "confirm/removeFromAlbum/remember";
 /// Az automatikus frissítéskeresés kapcsolója (PicasaPy `updates/autoCheck`).
 pub(crate) const KULCS_FRISSITES_ELLENORZES: &str = "updates/autoCheck";
+/// A PicasaPy indításkor alkalmazandó nyelvkódja.
+pub(crate) const KULCS_NYELV: &str = "general/language";
 /// A Beállítások ablak legutóbb használt fülének indexe (PicasaPy `options/lastUsedPage`).
 pub(crate) const KULCS_UTOLSO_BEALLITAS_FUL: &str = "options/lastUsedPage";
 
@@ -28,6 +30,7 @@ pub(crate) struct TaroltBeallitasOpciok {
     pub(crate) vegleges_torles_megerosites_nelkul: Option<String>,
     pub(crate) album_kivetel_megerosites_nelkul: Option<String>,
     pub(crate) frissites_ellenorzes: Option<String>,
+    pub(crate) nyelv: Option<String>,
     pub(crate) import_cel: Option<String>,
     pub(crate) utolso_beallitas_ful: Option<String>,
 }
@@ -70,6 +73,7 @@ pub(super) fn ertelmez_kulcs(
             opciok.album_kivetel_megerosites_nelkul = Some(ertek.to_owned());
         }
         KULCS_FRISSITES_ELLENORZES => opciok.frissites_ellenorzes = Some(ertek.to_owned()),
+        KULCS_NYELV => opciok.nyelv = Some(ertek.to_owned()),
         crate::importalas_felulet_beallitas::KULCS_ALAP_CEL => {
             opciok.import_cel = Some(dekodolt(ertek));
         }
