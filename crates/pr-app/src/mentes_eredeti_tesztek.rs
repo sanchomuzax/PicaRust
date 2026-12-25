@@ -499,7 +499,7 @@ fn az_eredetik_inije_az_egymas_utani_mentesek_osszesitett_allasat_orzi() -> Ered
     let forras = mappa.join("kep.jpg");
     jo(aszimmetrikus().save(&forras))?;
     let eredeti = jo(image::open(&forras))?.to_rgb8();
-    // a mappa ini sorai mentésenként, majd az eredetik inijében várt rotate= és flipped=
+    // a mappa ini sorai mentésenként, majd az eredetik `.picasa.ini` fájljában várt rotate= és flipped=
     let lepesek: [(&str, Option<&str>, Option<&str>); 7] = [
         ("rotate=rotate(1)", Some("rotate(1)"), None),
         ("filters=sepia=1;", Some("rotate(1)"), None),
