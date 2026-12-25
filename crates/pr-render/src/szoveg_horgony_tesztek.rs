@@ -7,7 +7,7 @@
 //! A kattintás helye mind a négynél a képernyő (701; 451) pontja volt, és a doboz bal felső
 //! sarka itt van. Az alapvonal az eredetiben a saroktól egy betűméretnyire van, a mi első
 //! sorunk a betű felnyúlásánál (kb. 0,9 betűméret): a balra igazított, álló felirat helye nem
-//! változhat, ezért a függőleges tűrés 3 képpont, a sorköz viszont 1 képpontra egyezik.
+//! változhat, ezért a függőleges tűrés 3-4 képpont, a sorköz viszont 1 képpontra egyezik.
 
 use super::uj_felirat_szoge;
 use crate::lanc::szoveg::{SzovegBlokk, SzovegErtek};

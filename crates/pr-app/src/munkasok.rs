@@ -332,7 +332,7 @@ pub fn indit_indulo_beolvasas_csak_gyokerrel(
             mappak.len(),
             mappak.iter().map(|m| m.fotok.len()).sum::<usize>()
         ));
-        let mut albumok = AlbumForras::uj(&gyorstar);
+        let mut albumok = AlbumForras::uj_gyokerrel(&gyorstar, &gyoker);
         let (rendezesi_sorok, albumlista, csillagos_kepek) = albumok.olvas(&mappak);
         // az induló mappák előtt megy, hogy a sáv már az első rajznál dátumot írjon
         let _ = beallitas_ki.send(Eredmeny::AllapotAdatok {

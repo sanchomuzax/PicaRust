@@ -23,7 +23,6 @@ use crate::duplikatum::{
     PontosCsoport, ALAP_PHASH_KUSZOB, DUPLIKATUMOK_ALMAPPA,
 };
 use crate::felulet::konyvtar_valtozas::KizarasSzuro;
-use crate::lomtar::kep_kukaba;
 use crate::munkasok::{figyelt_gyokerek, picasa_gyorskulcs, INDEX_FAJL};
 
 const HASH_FLUSHLIMIT: usize = 200;
@@ -56,6 +55,9 @@ pub(super) enum HatterUzenet {
     Belyegek {
         generacio: u64,
         belyegek: HashMap<PathBuf, Pixelek>,
+    },
+    VeglegesTorlesKerdes {
+        valasz: Sender<bool>,
     },
     MuveletKesz {
         feloldott: HashSet<PathBuf>,
@@ -568,7 +570,7 @@ fn indexet_frissit(gyorstar: &Path, frissek: &[FrissMappa]) -> Result<(), pr_ind
 /// Hibát ad, ha a két út ugyanarra a lemezen levő fájlra mutat (mappalink, betűváltás). A bejárás
 /// a mappalinkeket is követi, így egy fájl kétszer is a csoportba kerülhet; ilyenkor a "másolat"
 /// törlése az egyetlen példányt vinné el. Feloldhatatlan útnál is hiba: bizonytalanul nem törlünk.
-fn kulon_fajlok(megtartando: &Path, torlendo: &Path) -> Result<(), String> {
+pub(super) fn kulon_fajlok(megtartando: &Path, torlendo: &Path) -> Result<(), String> {
     match (megtartando.canonicalize(), torlendo.canonicalize()) {
         (Ok(egyik), Ok(masik)) if egyik != masik => Ok(()),
         (Ok(_), Ok(_)) => Err(format!(
@@ -624,12 +626,13 @@ pub(super) fn muvelet_hatterszalon(munka: MuveletMunka) {
                 continue;
             }
             let eredmeny = if kukaba {
-                kep_kukaba(&ut, teszt_kuka.as_deref()).map(|kukazott| {
-                    hibak.extend(kukazott.utolagos_hiba);
-                    None
-                })
+                let kuka = teszt_kuka.as_deref();
+                super::torles::kukaba_kerdessel(&megtartando, &ut, kuka, &kuldo, &mut hibak)
             } else {
-                athelyezes_duplikatumok_mappaba(&ut).map(Some)
+                Some(athelyezes_duplikatumok_mappaba(&ut).map(Some))
+            };
+            let Some(eredmeny) = eredmeny else {
+                continue;
             };
             match eredmeny {
                 Ok(cel) => {
