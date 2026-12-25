@@ -56,6 +56,7 @@ class Eset:
     max_meret: int | None = None
     aktiv: int = 1
     tartalom: str | None = "Nyári emlék"
+    betu: str = "Liberation Sans"
 
     @property
     def nagy(self) -> bool:
@@ -106,7 +107,7 @@ def nagy_forraskep(cel: Path) -> None:
 
 def feliratsor(e: Eset) -> str:
     """Egy blokk a `text=` sor mért alakjában."""
-    betu = "Liberation Sans"
+    betu = e.betu
     geometria = f"{e.x:.6f},{e.y:.6f},{e.meret_pt / 360.0:.6f},0.000000"
     jelzok = 49152 | (0x8 if e.dolt else 0) | (0x1 if e.alahuzott else 0)
     mod = 2 if e.vastagsag > 0 else 0

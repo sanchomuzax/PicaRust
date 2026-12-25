@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::tipusok::Mappa;
+use kep_tesztek::egeret_mozgat;
 use pr_thumbs::belyegkep::Pixelek;
 use slint::Model;
 use std::cell::Cell;
@@ -98,6 +99,14 @@ fn belyegkep_eredmeny(pad: &FelsosavProba, id: usize) -> Eredmeny {
         }),
         szerkesztett: false,
     }
+}
+
+fn sugo_szoveg(proba: &Proba) -> String {
+    proba
+        .app
+        .global::<crate::felulet_generalt::NezoSugoAllapot>()
+        .get_szoveg()
+        .to_string()
 }
 
 fn sugo_felulet_pixel_db(proba: &mut Proba) -> usize {
@@ -411,10 +420,22 @@ fn csak_a_filmszalag_helyen_allo_belyegkep_eredmenye_epiti_ujra_a_sort() -> Resu
             kulso, cellan_beluli,
             "a hét cella egyikének bélyegképe a meglévő sorban frissüljön"
         );
-        assert!(
-            cellan_beluli.row_data(3).is_some_and(|cella| cella.van),
-            "a megérkezett bélyegkép látszódjon a cellában"
+        let szinesek: Vec<usize> = (0..cellan_beluli.row_count())
+            .filter(|&i| {
+                cellan_beluli
+                    .row_data(i)
+                    .and_then(|cella| cella.kep.to_rgb8())
+                    .is_some_and(|kep| kep.as_bytes().starts_with(&[90, 130, 170]))
+            })
+            .collect();
+        assert_eq!(
+            szinesek,
+            vec![3],
+            "a megérkezett bélyegkép a saját, középső cellájában látszódjon"
         );
+        assert!(cellan_beluli
+            .row_data(3)
+            .is_some_and(|cella| cella.van && cella.id == 0));
         Ok(())
     })
 }
@@ -423,27 +444,32 @@ fn csak_a_filmszalag_helyen_allo_belyegkep_eredmenye_epiti_ujra_a_sort() -> Resu
 fn a_felsosav_szuk_ablakban_sem_csuszik_a_vissza_gombra() -> Result<(), String> {
     nagy_vermu_proba(|| {
         let mut pad = FelsosavProba::uj("609-filmszalag-szuk")?;
-        let foto = pad.fotok[0].clone();
-        pad.proba.kezelo.allapot.borrow_mut().kep_erkezett(
-            0,
-            &foto,
-            Some(Pixelek {
-                szel: 8,
-                mag: 8,
-                rgb: [220, 30, 40].repeat(64),
-            }),
-        );
-        crate::felulet::nezo_felulet::filmszalag_frissites(
-            &pad.proba.app,
-            &pad.proba.kezelo.allapot,
-        );
-        pad.proba.ablak.set_size(PhysicalSize::new(400, 680));
-        let kep = pad.proba.rajzol();
-        assert_eq!(
-            *kep.get_pixel(130, 52),
-            Rgb([226, 226, 226]),
-            "a 12 px-es rés maradjon a Vissza gomb után",
-        );
+        // A navigációs csoport bal széle a PicasaPy képletével: max(138, min(szél/2-90, szél-505)).
+        for (szel, nav_x) in [
+            (400_u32, 138_u32),
+            (640, 138),
+            (700, 195),
+            (800, 295),
+            (1000, 410),
+        ] {
+            pad.proba.ablak.set_size(PhysicalSize::new(szel, 680));
+            let kep = pad.proba.rajzol();
+            assert_eq!(
+                *kep.get_pixel(130, 52),
+                Rgb([226, 226, 226]),
+                "{szel} px: a 12 px-es rés maradjon a Vissza gomb után",
+            );
+            assert_eq!(
+                *kep.get_pixel(nav_x, 52),
+                Rgb([187, 187, 187]),
+                "{szel} px: a Lejátszás bal kerete a {nav_x}. oszlopban",
+            );
+            assert_eq!(
+                *kep.get_pixel(nav_x - 1, 52),
+                Rgb([226, 226, 226]),
+                "{szel} px: a Lejátszás előtt a sáv háttere",
+            );
+        }
         Ok(())
     })
 }
@@ -458,10 +484,15 @@ fn a_lejatszas_nyilak_es_nezetgombok_feletti_sugo_megjelenik() -> Result<(), Str
         let menu_y = pad.proba.app.global::<crate::MenuAllapot>().get_magassag();
         for magassag in [675, 680, 685] {
             pad.proba.ablak.set_size(PhysicalSize::new(1000, magassag));
-            for (x, y, gomb_tete) in [
-                (451.0, menu_y + 22.0, 8.0),
-                (767.0, menu_y + 22.0, 7.0),
-                (812.0, menu_y + 23.0, 12.0),
+            for (x, y, gomb_tete, szoveg) in [
+                (
+                    451.0,
+                    menu_y + 22.0,
+                    8.0,
+                    "Állítson össze és nézzen diavetítést ezekből a fotókból",
+                ),
+                (767.0, menu_y + 22.0, 7.0, "Következő fotó"),
+                (812.0, menu_y + 23.0, 12.0, "Csak egy kép megjelenítése"),
             ] {
                 pad.proba
                     .app
@@ -471,7 +502,7 @@ fn a_lejatszas_nyilak_es_nezetgombok_feletti_sugo_megjelenik() -> Result<(), Str
                     });
                 pad.proba
                     .varj(&format!("a felső sáv súgója ({x},{y})"), |proba| {
-                        sugo_felulet_pixel_db(proba) > 0
+                        sugo_szoveg(proba) == szoveg && sugo_felulet_pixel_db(proba) > 0
                     })?;
                 let (sugo_x, sugo_y, sugo_szel, sugo_mag) = sugo_felulet_doboz(&mut pad.proba)
                     .ok_or("nem rajzolódik ki a felső sáv súgója")?;
@@ -498,6 +529,14 @@ fn a_lejatszas_nyilak_es_nezetgombok_feletti_sugo_megjelenik() -> Result<(), Str
         for (x, y) in [(513.0, 52.0), (850.0, 60.0), (888.0, 60.0)] {
             tiltott_sugo_nem_jelenik_meg(&mut pad.proba, x, y)?;
         }
+        // A második képen az Előző is engedélyezett, és a saját súgóját mutatja.
+        pad.proba.ablak.set_size(PhysicalSize::new(1000, 680));
+        let _ = pad.proba.rajzol();
+        pad.kovetkezo(1)?;
+        egeret_mozgat(&pad.proba, 513.0, menu_y + 22.0);
+        pad.proba.varj("az Előző gomb súgója", |proba| {
+            sugo_szoveg(proba) == "Előző fotó" && sugo_felulet_pixel_db(proba) > 0
+        })?;
         Ok(())
     })
 }
@@ -624,3 +663,6 @@ mod nyil_tesztek;
 
 #[path = "nezo_felsosav_715_maradek_tesztek.rs"]
 mod maradek;
+
+#[path = "nezo_rejtett_718_tesztek.rs"]
+mod rejtett_718;

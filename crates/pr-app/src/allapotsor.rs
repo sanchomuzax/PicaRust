@@ -410,7 +410,7 @@ pub(super) const KOLLAZS_VARAKOZAS: &str = "Várakozás a kollázs elkészítés
 /// címkék, a `mappa > ` előtag és az `(összes / aktuális)` számláló nélkül.
 pub(super) fn nezo_rovid_szoveg(allapot: &Allapot) -> String {
     allapot
-        .nezett
+        .nezo_horgony()
         .and_then(|id| allapot.fotok.get(id))
         .map_or_else(String::new, |foto| {
             egy_kep_szovege(allapot.felirat_adatok().get(foto.ut.as_os_str()), foto)
@@ -455,6 +455,7 @@ fn tartalom(adatok: &AllapotAdatok, allapot: &Allapot, kijelolt: &[usize]) -> St
     }
 }
 
+/// A néző adatsora. Elrejtett nézett képnél, mint a PicasaPy-ban, a sorszámára lépő képé (#718).
 fn nezo_szovege(allapot: &Allapot, id: Option<usize>) -> String {
     id.and_then(|id| {
         let foto = allapot.fotok.get(id)?;
@@ -527,7 +528,7 @@ pub(super) fn esemenykori_frissites(
         let status = prioritas.borrow();
         allapotsor_szovege(app, allapot, &status.prioritas, || {
             if app.get_nezo_nyitva() {
-                nezo_szovege(allapot, allapot.nezett)
+                nezo_szovege(allapot, allapot.nezo_horgony())
             } else {
                 tartalom(allapot.felirat_adatok(), allapot, kijelolt)
             }
@@ -614,7 +615,7 @@ impl Kezelo {
             app.get_kollazs_keszul(),
             app.get_nezo_nyitva(),
             app.get_nezo_rovid_allapot(),
-            self.allapot.borrow().nezett,
+            self.allapot.borrow().nezo_horgony(),
         );
         let hely = allapotsor_hely(app);
         let meret_valtozott = self
@@ -703,7 +704,7 @@ impl Kezelo {
 
     fn kepadatok_szovege(&self, app: &AppWindow, allapot: &Allapot) -> String {
         let nezo_nyitva = app.get_nezo_nyitva();
-        let nezo = nezo_nyitva.then_some(allapot.nezett).flatten();
+        let nezo = nezo_nyitva.then(|| allapot.nezo_horgony()).flatten();
         let kijelolt = self.kijeloles.kijelolt();
         let mut tarolo = self.sav.tartalom.borrow_mut();
         let kesz = tarolo.as_ref().filter(|gyors| {

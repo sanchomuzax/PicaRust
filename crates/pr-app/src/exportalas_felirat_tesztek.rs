@@ -109,6 +109,14 @@ fn blokkok(ini: &str, nev: &str) -> Result<Vec<SzovegBlokk>, String> {
     }
 }
 
+/// A `vagott.jpg` felirata középre igazított: a PicasaPy a tárolt pontot a sor közepének veszi,
+/// mi (#843) az eredeti Picasát követve a doboz bal felső sarkának. A mércével való
+/// összevetéshez a pont a sor fél szélességével (269,2 képpont az 512 széles vágott képen)
+/// balra kerül: 0,5 - 269,2 / 2 / 512 = 0,237106.
+fn picasapy_helyere(ini: &str) -> String {
+    ini.replace("0.500000,0.300000,0.133333", "0.237106,0.300000,0.133333")
+}
+
 /// Az a téglalap, ahol a kettő bármely csatornában 32-nél többel eltér: (x0, y0, x1, y1).
 fn kulonbseg(a: &RgbImage, b: &RgbImage) -> Option<(u32, u32, u32, u32)> {
     a.enumerate_pixels()
@@ -159,7 +167,7 @@ fn felulethuseg_sor(
 fn a_mentett_felirat_rakerul_az_exportalt_kepre_a_picasapy_rajzoloja_szerint_814(
 ) -> Result<(), String> {
     let tar = Tar::uj("kepen")?;
-    let ini = merce_ini()?;
+    let ini = picasapy_helyere(&merce_ini()?);
     let forras = merce_fajl("forras.jpg")?;
     let feliratos = exportal_keszletet(&tar.0.join("feliratos"), &ini, &forras, &ESETEK)?;
     let csupasz = felirat_nelkul(&ini);

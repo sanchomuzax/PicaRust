@@ -27,6 +27,8 @@ use crate::{DiavetitesAllapot, MappaElem};
 mod hibas_kep;
 #[path = "diavetites_kijelzo_felulet_tesztek.rs"]
 mod kijelzo;
+#[path = "diavetites_724_maradek_tesztek.rs"]
+mod maradek_724;
 #[path = "diavetites_rejtett_tesztek.rs"]
 mod rejtett;
 
@@ -409,7 +411,20 @@ fn ellenorizd_a_vezeloket_es_kattints(magassag: u32) -> Result<(), String> {
     assert_eq!(pad.dia().get_felirat_mod(), "none");
     assert_eq!(pad.dia().get_felirat(), "");
 
+    // a dia csak a saját képét mutatja: a dekódolt kép megérkezik (az első vetítés sorszáma 1)
+    let kep = Pixelek {
+        szel: 8,
+        mag: 4,
+        rgb: vec![90; 8 * 4 * 3],
+    };
+    pad.kezelo.borrow_mut().kep_erkezett(
+        &pad.proba.app,
+        &PathBuf::from("keptar/nyar/kep-0.png"),
+        1,
+        Some(kep),
+    );
     let elotte_meret = pad.dia().get_kep().size();
+    assert_eq!((elotte_meret.width, elotte_meret.height), (8, 4));
     pad.vezerlore_kattint("slideshowRotateRightButton")?;
     let utana_meret = pad.dia().get_kep().size();
     assert_eq!(
