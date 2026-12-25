@@ -442,3 +442,254 @@ fn maradek_760_a_mentett_jpeg_420_mintavetelu_mint_a_picasapy() -> Eredmeny {
     drop(fs::remove_dir_all(&mappa));
     Ok(())
 }
+
+/// A két kép eltérő képpontjainak befoglaló téglalapja 32-es csatornaküszöbön.
+fn elteres_doboz(a: &RgbImage, b: &RgbImage) -> Option<(u32, u32, u32, u32)> {
+    let mut doboz: Option<(u32, u32, u32, u32)> = None;
+    for ((x, y, p), q) in a.enumerate_pixels().zip(b.pixels()) {
+        if p.0.iter().zip(q.0).any(|(x, y)| x.abs_diff(y) > 32) {
+            doboz = Some(match doboz {
+                Some((x0, y0, x1, y1)) => (x0.min(x), y0.min(y), x1.max(x), y1.max(y)),
+                None => (x, y, x, y),
+            });
+        }
+    }
+    doboz
+}
+
+fn kivagas(kep: &RgbImage, (x0, y0, x1, y1): (u32, u32, u32, u32)) -> RgbImage {
+    imageops::crop_imm(kep, x0, y0, x1 - x0 + 1, y1 - y0 + 1).to_image()
+}
+
+fn ref_kep_felirat(nev: &str) -> Result<RgbImage, String> {
+    let ut =
+        crate::kepernyokep::picasapy_referencia_fajl(&format!("picasapy-export-felirat/{nev}"))?;
+    Ok(jo(image::open(ut))?.into_rgb8())
+}
+
+#[test]
+fn a_masolat_mentese_es_a_mentes_maskent_beegeti_a_feliratot_es_az_ini_nem_kettoz_814_maradek(
+) -> Eredmeny {
+    use crate::belyeg_szerkesztes::Szerkesztesek;
+    use std::io::Write;
+
+    let mappa = probamappa("felirat-814")?;
+    let ini = fs::read_to_string(crate::kepernyokep::picasapy_referencia_fajl(
+        "picasapy-export-felirat/ini.txt",
+    )?)
+    .map_err(|e| e.to_string())?;
+    let forras_ref =
+        crate::kepernyokep::picasapy_referencia_fajl("picasapy-export-felirat/forras.jpg")?;
+    let csupasz_ini: String = ini
+        .lines()
+        .filter(|s| !s.starts_with("text=") && !s.starts_with("textactive="))
+        .map(|s| format!("{s}\n"))
+        .collect();
+
+    let feliratos_mappa = mappa.join("feliratos");
+    let csupasz_mappa = mappa.join("csupasz");
+    let maskent_mappa = mappa.join("maskent");
+    jo(fs::create_dir_all(&feliratos_mappa))?;
+    jo(fs::create_dir_all(&csupasz_mappa))?;
+    jo(fs::create_dir_all(&maskent_mappa))?;
+    jo(fs::write(feliratos_mappa.join(".picasa.ini"), &ini))?;
+    jo(fs::write(csupasz_mappa.join(".picasa.ini"), &csupasz_ini))?;
+
+    for nev in ["sima.jpg", "forgatott.jpg", "vagott.jpg", "kikapcsolt.jpg"] {
+        let forras = feliratos_mappa.join(nev);
+        let iker_forras = csupasz_mappa.join(nev);
+        jo(fs::copy(&forras_ref, &forras))?;
+        jo(fs::copy(&forras_ref, &iker_forras))?;
+
+        let masolat = jo(masolat_mentese(&forras, None))?;
+        let maskent_cel = maskent_mappa.join(format!("uj-{nev}"));
+        let maskent = jo(masolat_mentese(&forras, Some(&maskent_cel)))?;
+        let nelkule = jo(masolat_mentese(&iker_forras, None))?;
+
+        let (kep_m, kep_a, kep_n) = (
+            jo(image::open(&masolat))?.into_rgb8(),
+            jo(image::open(&maskent))?.into_rgb8(),
+            jo(image::open(&nelkule))?.into_rgb8(),
+        );
+        if nev == "kikapcsolt.jpg" {
+            assert_eq!(kep_m, kep_n, "textactive=0 mellett is rajzolt (Másolat)");
+            assert_eq!(kep_a, kep_n, "textactive=0 mellett is rajzolt (Másként)");
+            continue;
+        }
+        let torzs = nev.trim_end_matches(".jpg");
+        let merce = ref_kep_felirat(&format!("ref-{torzs}.png"))?;
+        assert_eq!(kep_m.dimensions(), merce.dimensions(), "{nev}");
+        assert_eq!(kep_a.dimensions(), merce.dimensions(), "{nev}");
+
+        let d_m = elteres_doboz(&kep_m, &kep_n)
+            .ok_or_else(|| format!("{nev}: nincs felirat a Másolat mentésén"))?;
+        let d_ref = elteres_doboz(&merce, &kep_n).ok_or("nincs referencia-eltérés")?;
+        let d = (
+            d_m.0.min(d_ref.0),
+            d_m.1.min(d_ref.1),
+            d_m.2.max(d_ref.2),
+            d_m.3.max(d_ref.3),
+        );
+        for (mod_nev, kep) in [("masolat", &kep_m), ("maskent", &kep_a)] {
+            let e =
+                crate::kepernyokep::kepek_osszevetese(&kivagas(kep, d), &kivagas(&merce, d), 64)?;
+            let sor = format!(
+                "FELULETHUSEG: mentes-{mod_nev}-{torzs} terulet={},{},{}x{} kuszob=64 eltero={}/{}\n",
+                d.0,
+                d.1,
+                d.2 - d.0 + 1,
+                d.3 - d.1 + 1,
+                e.eltero_pixel,
+                e.osszes_pixel
+            );
+            jo(std::io::stdout().write_all(sor.as_bytes()))?;
+            assert!(
+                e.eltero_arany() <= 0.05,
+                "{nev} ({mod_nev}): eltér a PicasaPy-tól: {e:?}"
+            );
+        }
+        // az ini változatlan: a mentett képek szakaszában nem marad szerkeszthető felirat
+        let ini_most = jo(fs::read_to_string(feliratos_mappa.join(".picasa.ini")))?;
+        assert_eq!(ini_most, ini, "{nev}: a forrás .picasa.ini megváltozott");
+        assert!(
+            !maskent_mappa.join(".picasa.ini").exists(),
+            "a Mentés másként nem írhat .picasa.ini-t"
+        );
+        let szerk = Szerkesztesek::uj();
+        assert!(
+            szerk.olvas(&masolat).kulcs().is_empty(),
+            "{nev}: a másolatnak nincs üres szerkesztési kulcsa"
+        );
+        assert!(
+            szerk.olvas(&maskent).kulcs().is_empty(),
+            "{nev}: a Mentés másként képének nincs üres szerkesztési kulcsa"
+        );
+    }
+    drop(fs::remove_dir_all(&mappa));
+    Ok(())
+}
+
+#[test]
+fn a_masolat_mentese_nagy_tukrozott_es_tobb_feliratos_kepen_is_jo_814_maradek() -> Eredmeny {
+    use pr_render::lanc::szoveg::{sorosit, SzovegBlokk};
+    use std::io::Write;
+
+    let mappa = probamappa("felirat-nagy-tukor-814")?;
+    let ini = fs::read_to_string(crate::kepernyokep::picasapy_referencia_fajl(
+        "picasapy-export-felirat/ini.txt",
+    )?)
+    .map_err(|e| e.to_string())?;
+    let forras_nagy = mappa.join("nagy.png");
+    jo(RgbImage::from_fn(4200, 3000, |x, _| {
+        image::Rgb(if x < 2100 {
+            [40, 80, 90]
+        } else {
+            [90, 60, 110]
+        })
+    })
+    .save(&forras_nagy))?;
+    jo(fs::write(mappa.join(".picasa.ini"), &ini))?;
+    let mentett_nagy = jo(masolat_mentese(&forras_nagy, None))?;
+    let merce_nagy = ref_kep_felirat("ref-nagy.png")?;
+    let (szel, mag) = merce_nagy.dimensions();
+    let kicsi = imageops::resize(
+        &jo(image::open(&mentett_nagy))?.into_rgb8(),
+        szel,
+        mag,
+        imageops::FilterType::Triangle,
+    );
+    let ures_nagy = RgbImage::from_fn(szel, mag, |x, _| {
+        image::Rgb(if x < szel / 2 {
+            [40, 80, 90]
+        } else {
+            [90, 60, 110]
+        })
+    });
+    let d_ref = elteres_doboz(&merce_nagy, &ures_nagy).ok_or("nincs nagy referencia-eltérés")?;
+    let d_kap = elteres_doboz(&kicsi, &ures_nagy).ok_or("nincs nagy felirat a másolaton")?;
+    let d = (
+        d_ref.0.min(d_kap.0),
+        d_ref.1.min(d_kap.1),
+        d_ref.2.max(d_kap.2),
+        d_ref.3.max(d_kap.3),
+    );
+    let e =
+        crate::kepernyokep::kepek_osszevetese(&kivagas(&kicsi, d), &kivagas(&merce_nagy, d), 64)?;
+    let sor = format!(
+        "FELULETHUSEG: mentes-nagy terulet={},{},{}x{} kuszob=64 eltero={}/{}\n",
+        d.0,
+        d.1,
+        d.2 - d.0 + 1,
+        d.3 - d.1 + 1,
+        e.eltero_pixel,
+        e.osszes_pixel
+    );
+    jo(std::io::stdout().write_all(sor.as_bytes()))?;
+    assert!(e.eltero_arany() <= 0.05, "nagy másolat eltér: {e:?}");
+
+    // tükrözött (flipped(1) + rotate(1)) és több feliratos eset
+    let tukor_mappa = mappa.join("tukor");
+    jo(fs::create_dir_all(&tukor_mappa))?;
+    let forras_ref =
+        crate::kepernyokep::picasapy_referencia_fajl("picasapy-export-felirat/forras.jpg")?;
+    let forras_t = tukor_mappa.join("sima.jpg");
+    let forras_tobb = tukor_mappa.join("tobb.jpg");
+    jo(fs::copy(&forras_ref, &forras_t))?;
+    jo(fs::copy(&forras_ref, &forras_tobb))?;
+
+    let sima_text = ini
+        .lines()
+        .find(|s| s.starts_with("text="))
+        .ok_or("nincs sima text=")?;
+    let mut b1 = SzovegBlokk::uj("Felső".to_owned(), 0.1, 0.15);
+    b1.meret = 48.0 / 360.0;
+    b1.kitolto_argb = 0xffff_dc28;
+    let mut b2 = SzovegBlokk::uj("Alsó".to_owned(), 0.1, 0.70);
+    b2.meret = 48.0 / 360.0;
+    b2.kitolto_argb = 0xff28_dcff;
+    let tobb_ini = format!(
+        "[sima.jpg]\nflipped=flipped(1)\nrotate=rotate(1)\n{sima_text}\ntextactive=1\n\
+         [tobb.jpg]\ntext={}\ntextactive=1\n",
+        sorosit(&[b1, b2])
+    );
+    jo(fs::write(tukor_mappa.join(".picasa.ini"), tobb_ini))?;
+
+    let mentett_t = jo(masolat_mentese(&forras_t, None))?;
+    let kep_t = jo(image::open(&mentett_t))?.into_rgb8();
+    assert_eq!(kep_t.dimensions(), (480, 640));
+    // rotate(1) visszafordítása (rotate270), majd flipped(1) visszatükrözése
+    let vissza = imageops::flip_horizontal(&imageops::rotate270(&kep_t));
+    let merce_sima = ref_kep_felirat("ref-sima.png")?;
+    let forras_kep = jo(image::open(&forras_ref))?.into_rgb8();
+    let d_sima = elteres_doboz(&merce_sima, &forras_kep).ok_or("nincs sima referencia")?;
+    let e_t = crate::kepernyokep::kepek_osszevetese(
+        &kivagas(&vissza, d_sima),
+        &kivagas(&merce_sima, d_sima),
+        64,
+    )?;
+    assert!(
+        e_t.eltero_arany() <= 0.05,
+        "tükrözött+forgatott másolat eltér: {e_t:?}"
+    );
+
+    let mentett_tobb = jo(masolat_mentese(&forras_tobb, None))?;
+    let kep_tobb = jo(image::open(&mentett_tobb))?.into_rgb8();
+    let felso_eltero = kivagas(&kep_tobb, (40, 50, 260, 150))
+        .pixels()
+        .zip(kivagas(&forras_kep, (40, 50, 260, 150)).pixels())
+        .filter(|(a, b)| a.0.iter().zip(b.0).any(|(x, y)| x.abs_diff(y) > 48))
+        .count();
+    let also_eltero = kivagas(&kep_tobb, (40, 310, 260, 410))
+        .pixels()
+        .zip(kivagas(&forras_kep, (40, 310, 260, 410)).pixels())
+        .filter(|(a, b)| a.0.iter().zip(b.0).any(|(x, y)| x.abs_diff(y) > 48))
+        .count();
+    assert!(
+        felso_eltero > 100,
+        "hiányzik a felső felirat: {felso_eltero}"
+    );
+    assert!(also_eltero > 100, "hiányzik az alsó felirat: {also_eltero}");
+
+    drop(fs::remove_dir_all(&mappa));
+    Ok(())
+}
