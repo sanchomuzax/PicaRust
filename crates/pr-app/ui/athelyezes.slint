@@ -95,22 +95,22 @@ component AtnevezesParbeszed inherits FocusScope {
         else if (event.text == Key.Return && AthelyezesAllapot.atnevezes-engedelyezett) { root.valasz(1); }
         accept
     }
-    Rectangle { width: 100%; height: 100%; background: #efefef;
-        border-width: 1px; border-color: #b8b8b8; border-radius: 2px; }
+    Rectangle { width: 100%; height: 100%; background: #eaeaea;
+        border-width: 1px; border-color: #cdcdcd; border-radius: 2px; }
     Text { x: 6px; y: 8px; height: 16px; vertical-alignment: center; color: #1c1b19;
         text: "Fájlok átnevezése"; font-weight: 700; }
-    for sor in [{ y: 35px, szoveg: AthelyezesAllapot.atnevezes-db + " fájl kijelölve átnevezésre." },
-                { y: 56px, szoveg: "Kérjük, adjon új nevet ezeknek a fájloknak:" },
-                { y: 152px, szoveg: AthelyezesAllapot.atnevezes-minta }]: Text {
-        x: 6px; y: sor.y; height: 17px; vertical-alignment: center; color: #1c1b19; font-size: 11px; text: sor.szoveg; }
+    for sor in [{ y: 36px, szoveg: AthelyezesAllapot.atnevezes-db + " fájl kijelölve átnevezésre." },
+                { y: 57px, szoveg: "Kérjük, adjon új nevet ezeknek a fájloknak:" },
+                { y: 153px, szoveg: AthelyezesAllapot.atnevezes-minta }]: Text {
+        x: 6px; y: sor.y; height: 17px; vertical-alignment: center; color: #1c1b19; text: sor.szoveg; }
     Rectangle {
         x: 6px; y: 77px; width: 300px; height: 25px; background: #ffffff;
-        border-width: 1px; border-radius: 2px; border-color: mezo.has-focus ? #26709e : #a7a7a7;
-        Rectangle { x: 1px; y: 1px; width: 298px; height: 23px; border-width: 1px; border-color: #dde9f0; }
+        border-width: 1px; border-radius: 2px; border-color: mezo.has-focus ? #698697 : #a7a7a7;
+        Rectangle { x: 1px; y: 1px; width: 298px; height: 23px; border-width: 1px; border-color: #dfe4e7; }
         mezo := TextInput {
-            x: 4px; y: 5px; width: parent.width - 8px; height: 17px; single-line: true;
+            x: 4px; y: 4px; width: parent.width - 8px; height: 17px; single-line: true;
             color: #1c1b19; text: AthelyezesAllapot.atnevezes-nev;
-            selection-background-color: #26709e; selection-foreground-color: #ffffff;
+            selection-background-color: #83a7bd; selection-foreground-color: #ffffff;
             edited => {
                 root.szurt = AthelyezesAllapot.atnevezes-szures(self.text, root.elozo);
                 if (root.szurt != self.text) { self.text = root.szurt; }
@@ -118,17 +118,17 @@ component AtnevezesParbeszed inherits FocusScope {
             accepted => { if (AthelyezesAllapot.atnevezes-engedelyezett) { root.valasz(1); } }
         }
     }
-    Text { x: 6px; y: 106px; height: 17px; vertical-alignment: center; color: #1c1b19;
-        text: "Befoglalás a fájlnévbe:"; font-size: 11px; }
-    for jelolo in [{ y: 108px, felirat: "Dátum", kod: 4, be: AthelyezesAllapot.atnevezes-datum },
+    Text { x: 6px; y: 107px; height: 17px; vertical-alignment: center; color: #1c1b19;
+        text: "Befoglalás a fájlnévbe:"; }
+    for jelolo in [{ y: 110px, felirat: "Dátum", kod: 4, be: AthelyezesAllapot.atnevezes-datum },
                    { y: 131px, felirat: "Képfelbontás", kod: 5, be: AthelyezesAllapot.atnevezes-meret }]: Rectangle {
-        x: 135px; y: jelolo.y; width: 14px; height: 14px; background: #ffffff;
-        border-width: 1px; border-color: #bcbcbc; border-radius: 2px;
+        x: 133px; y: jelolo.y; width: 14px; height: 14px; background: #ffffff;
+        border-width: 1px; border-color: #b8b8b8; border-radius: 2px;
         if jelolo.be: Image { x: 0px; y: 0px; width: 14px; height: 14px;
             source: @image-url("pipa.svg"); }
         TouchArea { x: -2px; y: -2px; width: 120px; height: 18px;
             clicked => { root.valasz(jelolo.kod); mezo.focus(); } }
-        Text { x: 20px; y: -2px; height: 17px; vertical-alignment: center; color: #1c1b19; font-size: 11px;
+        Text { x: 20px; y: -1px; height: 17px; vertical-alignment: center; color: #1c1b19;
             text: jelolo.felirat; }
     }
     for gomb in [{ x: 140px, felirat: "Átnevezés", kod: 1 }, { x: 226px, felirat: "Mégse", kod: 0 }]: Rectangle {
@@ -137,7 +137,7 @@ component AtnevezesParbeszed inherits FocusScope {
         border-color: gomb.kod == 0 || AthelyezesAllapot.atnevezes-engedelyezett ? #ababab : #c4c4c4;
         background: @linear-gradient(180deg, #fefefe 0%, #eeeeee 100%);
         Text { x: ceil((parent.width - self.width) / 2 / 1px) * 1px;
-            y: (parent.height - self.height) / 2; text: gomb.felirat; font-size: 11px;
+            y: (parent.height - self.height) / 2 + 1px; text: gomb.felirat;
             color: gomb.kod == 0 || AthelyezesAllapot.atnevezes-engedelyezett ? #1c1b19 : #c1c1c1; }
         TouchArea { clicked => {
             if (gomb.kod == 0 || AthelyezesAllapot.atnevezes-engedelyezett) { root.valasz(gomb.kod); } } } }
@@ -327,7 +327,7 @@ export component AthelyezesReteg inherits Rectangle {
 
     if root.lap == AthelyezesLap.atnevezes: AtnevezesParbeszed {
         x: round((root.width - self.width) / 2 / 1px) * 1px;
-        y: round((root.height - self.height) / 2 / 1px) * 1px;
+        y: floor((root.height - 40px - self.height) / 2 / 1px) * 1px;
         valasz(kod) => { AthelyezesAllapot.valasz(kod); } }
 
     if root.lap != AthelyezesLap.halad && root.lap != AthelyezesLap.uj-mappa
