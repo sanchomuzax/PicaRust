@@ -788,3 +788,7 @@ mod tesztek_664;
 #[cfg(test)]
 #[path = "albumok_olvasas_772_tesztek.rs"]
 mod tesztek_772;
+
+#[cfg(test)]
+#[path = "albumok_olvasas_719_tesztek.rs"]
+mod tesztek_719;

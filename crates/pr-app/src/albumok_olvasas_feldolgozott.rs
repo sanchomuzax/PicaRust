@@ -79,15 +79,19 @@ impl<'a> SzabalyKontextus<'a> {
             || self.gyoker_alatt_nevszurt(&feloldott)
     }
 
+    /// A névszűrő a legmélyebb befoglaló gyökértől lefelé számít: a külön figyelt mappát a
+    /// bejárás akkor is felveszi, ha egy tágabb gyökér alatt `temp` vagy hasonló nevű ős alatt ül.
     fn gyoker_alatt_nevszurt(&self, feloldott: &Path) -> bool {
-        self.befoglalo_gyokerek.iter().any(|gyoker| {
-            feloldott.strip_prefix(gyoker).is_ok_and(|relativ| {
+        self.befoglalo_gyokerek
+            .iter()
+            .filter_map(|gyoker| feloldott.strip_prefix(gyoker).ok())
+            .min_by_key(|relativ| relativ.components().count())
+            .is_some_and(|relativ| {
                 relativ.components().any(|resz| {
                     let nev = resz.as_os_str().to_string_lossy();
                     nev.starts_with('.') || self.nev_szuro.konyvtar_kizart(&nev)
                 })
             })
-        })
     }
 
     fn gyoker_ut(&self, feloldott: &Path) -> bool {
@@ -100,14 +104,22 @@ impl<'a> SzabalyKontextus<'a> {
             .any(|g| feloldott.starts_with(g))
     }
 
-    /// Igaz, ha a hiányzó mappa szülője - vagy egy ismert gyökér alatti őse - elérhető, és nem
-    /// leválasztott csatolási pont. Ha maga egy figyelt gyökér hiányzik, a sor marad.
+    /// Üres figyelt gyökér: a lecsatolt tároló csatolási pontja is így marad vissza, ezért a
+    /// PicasaPy (`_gyoker_baja`) sem veszi bizonyítéknak arra, hogy a képek eltűntek.
+    fn ures_gyoker(&self, mappa: &Path) -> bool {
+        ures_mappa(mappa) && self.gyoker_ut(&feloldott_utvonal_mely(mappa))
+    }
+
+    /// Igaz, ha a hiányzó mappa szülője - vagy egy ismert gyökér alatti, nem üres őse - elérhető,
+    /// és nem leválasztott csatolási pont. Ha egy figyelt gyökér hiányzik vagy üres, a sor marad.
     fn szulo_elerheto(&self, mappa: &Path) -> bool {
         let Some(szulo) = mappa.parent() else {
             return false;
         };
         match std::fs::read_dir(szulo) {
-            Ok(_) => return !pr_scan::levalasztottnak_latszik(szulo),
+            Ok(_) => {
+                return !pr_scan::levalasztottnak_latszik(szulo) && !self.ures_gyoker(szulo);
+            }
             Err(hiba) if hiba.kind() == ErrorKind::NotFound => {}
             Err(_) => return false,
         }
@@ -119,6 +131,7 @@ impl<'a> SzabalyKontextus<'a> {
             match std::fs::read_dir(os) {
                 Ok(_) => {
                     return !pr_scan::levalasztottnak_latszik(os)
+                        && !ures_mappa(os)
                         && self.gyoker_alatt_vagy_azonos(&feloldott_os);
                 }
                 Err(hiba) if hiba.kind() == ErrorKind::NotFound => {
@@ -131,6 +144,10 @@ impl<'a> SzabalyKontextus<'a> {
         }
         false
     }
+}
+
+fn ures_mappa(mappa: &Path) -> bool {
+    std::fs::read_dir(mappa).is_ok_and(|mut tartalom| tartalom.next().is_none())
 }
 
 fn feloldott_utvonal_mely(ut: &Path) -> PathBuf {
@@ -202,12 +219,12 @@ fn feldolgozott_tetel(
     })
 }
 
-/// A tétel biztosan eltűnt képei. Az olvasási hiba és a csatolási határon ülő, üresen maradt
-/// csatolási pont (`levalasztottnak_latszik`) nem hiány. Ismert korlát, mint a PicasaPy-ban: a
-/// szülővel azonos eszközön ülő, teljesen lecsatolt beágyazott megosztás egyszerűen üresnek
-/// számít.
+/// A tétel biztosan eltűnt képei. Az olvasási hiba, az üres figyelt gyökér és a csatolási
+/// határon ülő, üresen maradt csatolási pont (`levalasztottnak_latszik`) nem hiány. Ismert
+/// korlát, mint a PicasaPy-ban: a figyelt gyökér alá csatolt, lecsatolás után a szülővel azonos
+/// eszközön ülő megosztás egyszerűen üres mappának számít.
 fn eltunt_kepek(tetel: &FuggobenOlvasott, kontextus: &SzabalyKontextus<'_>) -> Vec<PathBuf> {
-    if pr_scan::levalasztottnak_latszik(&tetel.mappa) {
+    if pr_scan::levalasztottnak_latszik(&tetel.mappa) || kontextus.ures_gyoker(&tetel.mappa) {
         return Vec::new();
     }
     match std::fs::read_dir(&tetel.mappa) {

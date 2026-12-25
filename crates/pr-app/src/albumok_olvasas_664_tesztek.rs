@@ -7,12 +7,12 @@ use pr_index::Index;
 use super::AlbumForras;
 use crate::munkasok::{Foto, Mappa, INDEX_FAJL};
 
-struct Gyoker(PathBuf);
+pub(super) struct Gyoker(pub(super) PathBuf);
 
 static GYOKER_SORSZAM: AtomicU64 = AtomicU64::new(0);
 
 impl Gyoker {
-    fn uj() -> Result<Self, String> {
+    pub(super) fn uj() -> Result<Self, String> {
         let sorszam = GYOKER_SORSZAM.fetch_add(1, Ordering::Relaxed);
         let ut = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .ancestors()
@@ -24,7 +24,7 @@ impl Gyoker {
         Ok(Self(ut))
     }
 
-    fn mappa(&self, nev: &str) -> Result<Mappa, String> {
+    pub(super) fn mappa(&self, nev: &str) -> Result<Mappa, String> {
         let ut = self.0.join(nev);
         std::fs::create_dir_all(&ut).map_err(|hiba| hiba.to_string())?;
         let kep = ut.join("a.jpg");
@@ -151,7 +151,7 @@ fn ures_feldolgozott_kotegnel_az_albumindexeles_nem_irja_ujra_a_tsvt_664() -> Re
 }
 
 /// A függő fájl mappák szerint rendezve, a mappa, a képek és az `U` jelző hármasaként.
-fn fuggo_sorok(index_ut: &std::path::Path) -> Vec<(PathBuf, Vec<PathBuf>, bool)> {
+pub(super) fn fuggo_sorok(index_ut: &std::path::Path) -> Vec<(PathBuf, Vec<PathBuf>, bool)> {
     let mut sorok: Vec<_> = crate::olvasatlan_torles::fuggoben_olvasott_beolvas(index_ut)
         .into_iter()
         .map(|tetel| (tetel.mappa, tetel.kepek, tetel.ujabb_kep))
@@ -244,7 +244,7 @@ fn az_indexolvasas_kozben_hozzairt_kep_es_megnyitas_megmarad_664() -> Result<(),
     Ok(())
 }
 
-fn fuggoben_ir(
+pub(super) fn fuggoben_ir(
     index_ut: &std::path::Path,
     tetelek: &[(PathBuf, Vec<PathBuf>)],
 ) -> Result<(), String> {
