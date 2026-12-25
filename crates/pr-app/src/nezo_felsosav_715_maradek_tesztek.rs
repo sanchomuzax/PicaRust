@@ -2,6 +2,9 @@
 
 use super::*;
 
+#[path = "nezo_felsosav_715_felulet_tesztek.rs"]
+mod felulet;
+
 const VOROSSZEM_KERET: image::Rgb<u8> = image::Rgb([0x83, 0xa7, 0xbd]);
 
 fn vorosszem_kezi_regioval(nev: &str) -> Result<FelsosavProba, String> {
@@ -430,6 +433,259 @@ fn videokocka_erkezik(pad: &mut FelsosavProba) -> Result<(), String> {
     Ok(())
 }
 
+fn eszkoz_csempe_kattint(pad: &mut FelsosavProba, eszkoz: &str) -> Result<(), String> {
+    if eszkoz == "text" {
+        pad.proba
+            .app
+            .global::<crate::SzovegCsempe>()
+            .set_elerheto(true);
+    }
+    let menumagassag = pad.proba.app.global::<crate::MenuAllapot>().get_magassag();
+    let (x, y) = match eszkoz {
+        "crop" => (59.0, menumagassag + 46.0 + 45.0 + 32.0),
+        "retouch" => (59.0, menumagassag + 46.0 + 45.0 + 128.0 + 32.0),
+        "text" => (140.0, 263.0),
+        _ => return Err(format!("ismeretlen próbabeli eszköz: {eszkoz}")),
+    };
+    pad.proba.kattint(x, y);
+    pad.proba.varj(
+        &format!("a {eszkoz} eszköz valódi csempekattintásra megnyílik"),
+        |proba| proba.app.get_szerkeszto_allapot().aktiv_eszkoz == eszkoz,
+    )
+}
+
+fn video_mod_kepek(eszkoz: &'static str) -> Result<(image::RgbImage, image::RgbImage), String> {
+    let mut pad = FelsosavProba::uj(&format!("715-video-reteg-{eszkoz}"))?;
+    videokocka_erkezik(&mut pad)?;
+    pad.proba
+        .app
+        .window()
+        .dispatch_event(slint::platform::WindowEvent::PointerMoved {
+            position: slint::LogicalPosition::new(500.0, 300.0),
+        });
+    let alap = pad.proba.rajzol();
+    pad.proba.billentyu(slint::platform::Key::LeftArrow);
+    pad.proba.varj("visszalépés az állóképre", |proba| {
+        proba.kezelo.allapot.borrow().nezett == Some(0)
+            && proba.app.get_szerkeszto_allapot().szerkesztheto
+    })?;
+    eszkoz_csempe_kattint(&mut pad, eszkoz)?;
+    videokocka_erkezik(&mut pad)?;
+    assert!(pad.proba.app.get_nezo_aktualis_video());
+    assert_eq!(pad.proba.app.get_szerkeszto_allapot().aktiv_eszkoz, eszkoz);
+    pad.proba
+        .app
+        .window()
+        .dispatch_event(slint::platform::WindowEvent::PointerMoved {
+            position: slint::LogicalPosition::new(500.0, 300.0),
+        });
+    let aktiv = pad.proba.rajzol();
+    Ok((alap, aktiv))
+}
+
+fn eltero_keppontok(a: &image::RgbImage, b: &image::RgbImage) -> usize {
+    assert_eq!(a.dimensions(), b.dimensions());
+    a.pixels().zip(b.pixels()).filter(|(x, y)| x != y).count()
+}
+
+#[test]
+fn videon_nyitott_vagassal_nem_fogja_az_egeres_kijelolest() -> Result<(), String> {
+    nagy_vermu_proba(|| {
+        let mut pad = FelsosavProba::uj("715-video-vagas-eger")?;
+        eszkoz_csempe_kattint(&mut pad, "crop")?;
+        videokocka_erkezik(&mut pad)?;
+        pad.proba.huz(480.0, 300.0, 620.0, 420.0);
+        assert!(
+            !pad.proba.app.global::<crate::VagasAllapot>().get_sel_van(),
+            "videón a rejtett Vágás réteg nem vehet fel kijelölést"
+        );
+        Ok(())
+    })
+}
+
+#[test]
+fn videon_nyitott_retusnal_nem_latszik_az_ecsetkurzor() -> Result<(), String> {
+    nagy_vermu_proba(|| {
+        let (alap, aktiv) = video_mod_kepek("retouch")?;
+        assert_eq!(
+            eltero_keppontok(&alap, &aktiv),
+            0,
+            "videón a Retusálás ecsetkurzora nem rajzolódhat ki"
+        );
+        Ok(())
+    })
+}
+
+#[test]
+fn videon_nyitott_szoveggel_nem_latszik_a_panel_vagy_a_reteg() -> Result<(), String> {
+    nagy_vermu_proba(|| {
+        let (alap, aktiv) = video_mod_kepek("text")?;
+        assert_eq!(
+            eltero_keppontok(&alap, &aktiv),
+            0,
+            "videón a Szöveg panel és réteg nem rajzolódhat ki"
+        );
+        Ok(())
+    })
+}
+
+#[test]
+fn videon_nyitott_vagassal_az_enter_lapoz() -> Result<(), String> {
+    nagy_vermu_proba(|| {
+        let mut pad = FelsosavProba::uj("715-video-vagas-enter")?;
+        eszkoz_csempe_kattint(&mut pad, "crop")?;
+        videokocka_erkezik(&mut pad)?;
+        assert!(pad.proba.app.get_nezo_aktualis_video());
+        assert_eq!(pad.proba.app.get_szerkeszto_allapot().aktiv_eszkoz, "crop");
+
+        pad.proba.billentyu(slint::platform::Key::Return);
+        pad.proba.varj(
+            "az Enter továbblép a következő képre videón",
+            |proba| proba.kezelo.allapot.borrow().nezett == Some(2),
+        )
+    })
+}
+
+#[test]
+fn retusnal_fuggo_folt_nelkul_az_escape_a_nezot_zarja_be() -> Result<(), String> {
+    nagy_vermu_proba(|| {
+        let mut pad = FelsosavProba::uj("715-retus-esc")?;
+        eszkoz_csempe_kattint(&mut pad, "retouch")?;
+        assert!(!pad.proba.app.get_szerkeszto_allapot().retouch_cel_van);
+        pad.proba.billentyu(slint::platform::Key::Escape);
+        assert!(
+            !pad.proba.app.get_nezo_nyitva(),
+            "függő folt nélkül az Escape a nézőt zárja be"
+        );
+        Ok(())
+    })
+}
+
+#[test]
+fn szovegeszkoznel_az_escape_a_nezot_zarja_be() -> Result<(), String> {
+    nagy_vermu_proba(|| {
+        let mut pad = FelsosavProba::uj("715-szoveg-esc")?;
+        eszkoz_csempe_kattint(&mut pad, "text")?;
+        pad.proba.billentyu(slint::platform::Key::Escape);
+        assert!(
+            !pad.proba.app.get_nezo_nyitva(),
+            "a szövegeszköznél az Escape a nézőt zárja be"
+        );
+        Ok(())
+    })
+}
+
+/// A PicasaPy a beviteli mezőben lévő fókusznál nem zár be semmit az Esc-re
+/// (`PhotoViewerKeyboard.qml`, `textEntryHasFocus`), a beírt felirat megmarad (#715).
+#[test]
+fn szovegmezoben_gepeles_kozben_az_escape_nem_zar_be_semmit() -> Result<(), String> {
+    nagy_vermu_proba(|| {
+        let mut pad = FelsosavProba::uj("715-szoveg-esc-gepeles")?;
+        eszkoz_csempe_kattint(&mut pad, "text")?;
+        pad.proba.kattint(600.0, 300.0);
+        // a fókuszkérés a Slint következő ütemében érvényesül
+        pad.idofuttatas(std::time::Duration::from_millis(50));
+        super::super::szoveg_751::gepel(&mut pad.proba, "Abc");
+        let tartalom = |pad: &FelsosavProba| {
+            pad.proba
+                .app
+                .global::<crate::SzovegAllapot>()
+                .get_tartalom()
+                .to_string()
+        };
+        assert_eq!(
+            tartalom(&pad),
+            "Abc",
+            "a kattintás a mezőnek adja a fókuszt"
+        );
+
+        for kor in 1..=2 {
+            pad.proba.billentyu(slint::platform::Key::Escape);
+            assert!(
+                pad.proba.app.get_nezo_nyitva(),
+                "{kor}. Esc: gépelés közben a néző nyitva marad"
+            );
+            assert_eq!(
+                pad.proba.app.get_szerkeszto_allapot().aktiv_eszkoz,
+                "text",
+                "{kor}. Esc: az eszköz nyitva marad"
+            );
+            assert_eq!(tartalom(&pad), "Abc", "{kor}. Esc: a felirat megmarad");
+        }
+
+        // A Mégse bezárja az eszközt; a rejtett mező ezután nem nyelheti el az Esc-et.
+        pad.proba.kattint(192.0, 486.0);
+        pad.proba
+            .varj("a Mégse bezárja a Szöveg eszközt", |proba| {
+                proba.app.get_szerkeszto_allapot().aktiv_eszkoz.is_empty()
+            })?;
+        pad.proba.billentyu(slint::platform::Key::Escape);
+        assert!(
+            !pad.proba.app.get_nezo_nyitva(),
+            "bezárt eszköznél az Esc a nézőt zárja be"
+        );
+        Ok(())
+    })
+}
+
+/// Elhelyezett felirat nélkül az Enter a következő képre lép, az eszköz nyitva marad
+/// (`handleReturnPressed`, #715).
+#[test]
+fn szovegeszkoznel_elhelyezes_nelkul_az_enter_lapoz() -> Result<(), String> {
+    nagy_vermu_proba(|| {
+        let mut pad = FelsosavProba::uj("715-szoveg-enter")?;
+        eszkoz_csempe_kattint(&mut pad, "text")?;
+        pad.proba.billentyu(slint::platform::Key::Return);
+        pad.proba.varj("az Enter a következő képre lép", |proba| {
+            proba.kezelo.allapot.borrow().nezett == Some(1)
+        })?;
+        assert_eq!(
+            pad.proba.app.get_szerkeszto_allapot().aktiv_eszkoz,
+            "text",
+            "a Szöveg eszköz nyitva marad"
+        );
+        Ok(())
+    })
+}
+
+/// Gépelés után videóra lapozva a mező elrejtődik: a rejtett mező nem tarthatja meg sem a
+/// nyilakat, sem az Esc-et.
+/// Szándékos eltérés: a PicasaPy-ban a rejtett mező elnyeli őket (`meres.txt`, `video_esc`).
+#[test]
+fn videon_a_rejtett_szovegmezo_nem_nyeli_el_a_billentyuket() -> Result<(), String> {
+    nagy_vermu_proba(|| {
+        let mut pad = FelsosavProba::uj("715-video-szoveg-esc")?;
+        eszkoz_csempe_kattint(&mut pad, "text")?;
+        pad.proba.kattint(600.0, 300.0);
+        pad.idofuttatas(std::time::Duration::from_millis(50));
+        super::super::szoveg_751::gepel(&mut pad.proba, "Abc");
+        videokocka_erkezik(&mut pad)?;
+        assert!(pad.proba.app.get_nezo_aktualis_video());
+        pad.idofuttatas(std::time::Duration::from_millis(50));
+        pad.proba.billentyu(slint::platform::Key::LeftArrow);
+        pad.proba.varj("a nyíl videóról is visszalapoz", |proba| {
+            proba.kezelo.allapot.borrow().nezett == Some(0)
+                && proba.app.get_szerkeszto_allapot().szerkesztheto
+        })?;
+        assert_eq!(
+            pad.proba
+                .app
+                .global::<crate::SzovegAllapot>()
+                .get_tartalom(),
+            "",
+            "a be nem fejezett felirat a videón át visszalapozva sem marad meg"
+        );
+        videokocka_erkezik(&mut pad)?;
+        pad.idofuttatas(std::time::Duration::from_millis(50));
+        pad.proba.billentyu(slint::platform::Key::Escape);
+        assert!(
+            !pad.proba.app.get_nezo_nyitva(),
+            "videón az Esc a nézőt zárja be"
+        );
+        Ok(())
+    })
+}
+
 #[test]
 fn a_video_kepkockajanak_megerkezese_nem_teszi_szerkeszthetove_a_videot() -> Result<(), String> {
     nagy_vermu_proba(|| {
@@ -462,6 +718,7 @@ fn valodi_videon_a_vorosszem_reteg_nem_latszik() -> Result<(), String> {
         pad.proba.varj("a videó első képkockája", |proba| {
             proba.app.get_nezo_kep().size().width == 328
         })?;
+        // egy később érkező háttéreredmény sem teheti szerkeszthetővé
         pad.idofuttatas(std::time::Duration::from_millis(300));
         video_nem_szerkesztheto(&mut pad)
     })

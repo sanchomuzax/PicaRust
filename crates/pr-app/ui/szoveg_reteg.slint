@@ -18,6 +18,8 @@ export component SzovegReteg inherits Rectangle {
     callback esemeny(string, float);
     // a képen kívüli lenyomás: a gazda ilyenkor elengedi a képaláírás mezőjét
     callback kivul-lenyomva();
+    // a fókuszált beviteli mező elrejtődött: a billentyűzet a gazdáé
+    callback mezo-elrejtve();
 
     // a forrás (forgatás előtti) kép festett oldalai: negyedfordulatnál cserélve (#815)
     property <length> forras-szel: mod(root.lepes, 2) == 1 ? root.festett-mag : root.festett-szel;
@@ -167,8 +169,19 @@ export component SzovegReteg inherits Rectangle {
             source: root.rajz.kep;
         }
         bevitel := TextInput {
-            visible: root.eszkoz-nyitva && SzovegAllapot.van-hely;
-            enabled: root.eszkoz-nyitva && SzovegAllapot.van-hely;
+            property <bool> aktiv: root.eszkoz-nyitva && SzovegAllapot.van-hely;
+            visible: self.aktiv;
+            enabled: self.aktiv;
+            // A PicasaPy mezője láthatóvá válva fókuszt kér (`onVisibleChanged`, #715).
+            // Elrejtve ott is megtartja, és a nyilakat meg az Esc-et elnyeli: ezt a
+            // hibát szándékosan nem vesszük át, a billentyűzetet a gazda veszi vissza.
+            changed aktiv => {
+                if (self.aktiv) {
+                    self.focus();
+                } else if (self.has-focus) {
+                    root.mezo-elrejtve();
+                }
+            }
             property <int> fokusz: SzovegAllapot.fokusz-kerelem;
             changed fokusz => {
                 if (root.eszkoz-nyitva && SzovegAllapot.van-hely) {
@@ -203,6 +216,15 @@ export component SzovegReteg inherits Rectangle {
             transform-rotation: root.latott-forgatas * 57.2957795deg;
             horizontal-alignment: SzovegAllapot.igazitas == 1 ? center
                 : SzovegAllapot.igazitas == 2 ? right : left;
+            // fókuszált mező mellett a PicasaPy az Esc-re nem zár be semmit
+            // (`textEntryHasFocus`, #715); a nyitott színválasztót a gazda zárja be
+            key-pressed(esemeny) => {
+                if (esemeny.text == Key.Escape && self.aktiv
+                        && SzovegAllapot.szinvalaszto-nyitva == 0) {
+                    return accept;
+                }
+                reject
+            }
             changed text => {
                 if (root.eszkoz-nyitva && SzovegAllapot.van-hely) {
                     root.esemeny("text-tartalom:" + self.text, 0);

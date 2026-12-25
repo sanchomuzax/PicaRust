@@ -196,8 +196,9 @@ pub(super) fn talalat(
     sorszam: Option<usize>,
 ) -> i32 {
     let globalis = app.global::<SzovegAllapot>();
+    // az üresre törölt mentett felirat megfogható, az új, még üres hely nem: ott a kattintás áthelyez
     let sajat = sajat_doboz(&globalis, kep)
-        .filter(|_| !globalis.get_tartalom().is_empty())
+        .filter(|_| sorszam.is_some() || !globalis.get_tartalom().is_empty())
         .map(|doboz| (doboz, sorszam));
     talalat_keres(pont, sajat, &tobbi_doboz(&globalis, kep))
 }

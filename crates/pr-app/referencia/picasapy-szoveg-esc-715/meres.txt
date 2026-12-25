@@ -1,0 +1,18 @@
+eset=megnyitva_elotte fokusz=photoViewer valaszto=0 nezo_nyitva=1 eszkoz_aktiv=1
+eset=megnyitva_esc fokusz=photoViewerLoader valaszto=0 nezo_nyitva=0 eszkoz_aktiv=0
+eset=gepelve_elotte fokusz=textContentField valaszto=0 nezo_nyitva=1 eszkoz_aktiv=1
+eset=gepelve_esc1 fokusz=textContentField valaszto=0 nezo_nyitva=1 eszkoz_aktiv=1
+eset=gepelve_esc2 fokusz=textContentField valaszto=0 nezo_nyitva=1 eszkoz_aktiv=1
+eset=felkover_elotte fokusz=textContentField valaszto=0 nezo_nyitva=1 eszkoz_aktiv=1
+eset=felkover_esc fokusz=textContentField valaszto=0 nezo_nyitva=1 eszkoz_aktiv=1
+eset=valaszto_elotte fokusz=ColorSpectrumPicker valaszto=1 nezo_nyitva=1 eszkoz_aktiv=1
+eset=valaszto_esc1 fokusz=textContentField valaszto=0 nezo_nyitva=1 eszkoz_aktiv=1
+eset=valaszto_esc2 fokusz=textContentField valaszto=0 nezo_nyitva=1 eszkoz_aktiv=1
+eset=mentett_ini text_sor=1
+eset=mentett_elotte fokusz=textContentField valaszto=0 nezo_nyitva=1 eszkoz_aktiv=1
+eset=mentett_esc fokusz=textContentField valaszto=0 nezo_nyitva=1 eszkoz_aktiv=1
+eset=lapozas fokusz=textContentField valaszto=0 nezo_nyitva=1 eszkoz_aktiv=1 fotok_sorszam=2 piszkozat='Abc' ini_valtozott=0
+eset=video fokusz=textContentField valaszto=0 nezo_nyitva=1 eszkoz_aktiv=1 fotok_sorszam=3 video=1 panel_latszik=0
+eset=video_esc fokusz=textContentField valaszto=0 nezo_nyitva=1 eszkoz_aktiv=1
+eset=retus_elotte fokusz=photoViewer valaszto=0 nezo_nyitva=1 eszkoz_aktiv=1
+eset=retus_esc fokusz=photoViewerLoader valaszto=0 nezo_nyitva=0 eszkoz_aktiv=0

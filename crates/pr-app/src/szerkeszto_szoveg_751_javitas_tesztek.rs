@@ -397,8 +397,16 @@ fn tdd751_esc_a_nyitott_szinvalasztot_zarja_be() -> Result<(), String> {
             "az eszköz nyitva marad"
         );
         assert_eq!(tartalom(&p), "Abc");
+        // A választó zárása után a fókusz a mezőé: a második Esc már semmit nem zár be,
+        // ahogy a futó PicasaPy-ban mérve (#715).
         esc(&mut p);
-        assert!(p.app.get_szerkeszto_allapot().aktiv_eszkoz.is_empty());
+        assert!(p.app.get_nezo_nyitva(), "a néző nyitva marad");
+        assert_eq!(
+            p.app.get_szerkeszto_allapot().aktiv_eszkoz.as_str(),
+            "text",
+            "az eszköz nyitva marad"
+        );
+        assert_eq!(tartalom(&p), "Abc");
         Ok(())
     })
 }
