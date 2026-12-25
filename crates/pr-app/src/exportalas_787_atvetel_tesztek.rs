@@ -466,6 +466,64 @@ fn tdd787_j11_vagott_keprol_olvashatatlan_exif_szegmens_kimarad() -> Result<(), 
 }
 
 #[test]
+fn tdd787_j13_vagott_keprol_a_nem_torolheto_belyegkep_szegmense_is_kimarad() -> Result<(), String> {
+    let tar = Tar::uj("crop-ifd1-atfedes")?;
+    let titok = b"THUMB_OVERLAP_787";
+    let hossz = titok.len() as u32;
+    // a képleírás (0x010E) ugyanazokra a bájtokra mutat, mint a bélyegkép
+    let atfedo = [
+        b"II*\0\x08\0\0\0".to_vec(),
+        tabla(&[(0x010E, 2, hossz, 56)], 26),
+        tabla(&[(0x0201, 4, 1, 56), (0x0202, 4, 1, hossz)], 0),
+        titok.to_vec(),
+    ]
+    .concat();
+    // ismételt tagok: a titok a második bélyegképben van
+    let ismetelt = [
+        b"II*\0\x08\0\0\0".to_vec(),
+        tabla(&[], 14),
+        tabla(
+            &[
+                (0x0201, 4, 1, 68),
+                (0x0202, 4, 1, 4),
+                (0x0201, 4, 1, 72),
+                (0x0202, 4, 1, hossz),
+            ],
+            0,
+        ),
+        b"ELSO".to_vec(),
+        titok.to_vec(),
+    ]
+    .concat();
+    // helytag hossztag nélkül
+    let hianyos = [
+        b"II*\0\x08\0\0\0".to_vec(),
+        tabla(&[], 14),
+        tabla(&[(0x0201, 4, 1, 32)], 0),
+        titok.to_vec(),
+    ]
+    .concat();
+    let jo = szegmens(
+        0xE1,
+        &[b"Exif\0\0".as_slice(), b"II*\0\x08\0\0\0", &tabla(&[], 0)].concat(),
+    );
+    for (nev, tiff) in [
+        ("atfedo", atfedo),
+        ("ismetelt", ismetelt),
+        ("hianyos", hianyos),
+    ] {
+        assert!(tartalmazza(&tiff, titok), "{nev}: a minta hibás");
+        let exif = szegmens(0xE1, &[b"Exif\0\0".as_slice(), &tiff].concat());
+        // első és második EXIF-szegmensként is
+        let elso = exportalt_vagott(&tar, &format!("{nev}-1.jpg"), std::slice::from_ref(&exif))?;
+        assert!(!tartalmazza(&elso, titok), "{nev}: első szegmens");
+        let masodik = exportalt_vagott(&tar, &format!("{nev}-2.jpg"), &[jo.clone(), exif])?;
+        assert!(!tartalmazza(&masodik, titok), "{nev}: második szegmens");
+    }
+    Ok(())
+}
+
+#[test]
 fn tdd787_j12_vagott_keprol_nem_vaghato_xmp_szegmens_kimarad() -> Result<(), String> {
     let tar = Tar::uj("crop-invalid-xmp")?;
     let torzs = format!(

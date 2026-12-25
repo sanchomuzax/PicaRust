@@ -29,6 +29,7 @@ pub(super) struct ExifBemenet<'a> {
     pub(super) most: (i64, i64),
     pub(super) ido: Option<(i64, i64)>,
     pub(super) taken_at_override: Option<&'a str>,
+    pub(super) vagott: bool,
 }
 
 enum Ertek {
@@ -208,11 +209,12 @@ fn cel_szabad(
 
 /// Az IFD0 tájolása 1-re, az IFD-lánc elvágva és a forrás bélyegképe törölve.
 pub(super) fn tajolas_egre(szegmens: &[u8]) -> Vec<u8> {
-    tajolas_egre_biztonsagos(szegmens).unwrap_or_else(|| szegmens.to_vec())
+    tajolas_egre_biztonsagos(szegmens, false).unwrap_or_else(|| szegmens.to_vec())
 }
 
-/// A tájolás és a bélyegkép biztonságos frissítése; olvashatatlan IFD-nél `None`.
-pub(super) fn tajolas_egre_biztonsagos(szegmens: &[u8]) -> Option<Vec<u8>> {
+/// A tájolás és a bélyegkép biztonságos frissítése; `None` olvashatatlan IFD-nél, és vágott
+/// képnél akkor is, ha a régi bélyegkép nem törölhető.
+pub(super) fn tajolas_egre_biztonsagos(szegmens: &[u8], vagott: bool) -> Option<Vec<u8>> {
     let mut buf = szegmens.get(4 + EXIF_ID.len()..)?.to_vec();
     let k = match buf.get(..4) {
         Some(b"II*\0") => true,
@@ -267,7 +269,10 @@ pub(super) fn tajolas_egre_biztonsagos(szegmens: &[u8]) -> Option<Vec<u8>> {
     }
     let lanc_vege = ifd0_h + 2 + ifd0.len() * 12;
     buf[lanc_vege..lanc_vege + 4].fill(0);
-    regi_belyeg::regi_elonezet_torlese(&mut buf, &ifd1, &mut orig_len, &fogl, k);
+    let teljes = regi_belyeg::regi_elonezet_torlese(&mut buf, &ifd1, &mut orig_len, &fogl, k);
+    if vagott && !teljes {
+        return None;
+    }
     app1(EXIF_ID, &buf)
 }
 
@@ -584,7 +589,10 @@ pub(super) fn exif_uj(bemenet: ExifBemenet<'_>) -> ExifEredmeny {
     } else {
         Vec::new()
     };
-    regi_belyeg::regi_elonezet_torlese(&mut buf, &ifd1, &mut orig_len, &fogl, k);
+    let teljes = regi_belyeg::regi_elonezet_torlese(&mut buf, &ifd1, &mut orig_len, &fogl, k);
+    if bemenet.vagott && !teljes {
+        return ExifEredmeny::Hiba;
+    }
 
     let szoveg = |s: &str| [s.as_bytes(), b"\0"].concat();
     let datum =

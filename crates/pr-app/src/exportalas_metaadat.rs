@@ -199,7 +199,7 @@ fn atvisz_belso(
         if Some(i) == exif_i || !app1_e(&kimenet_szegmensek[i], EXIF_ID) {
             continue;
         }
-        match tiff::tajolas_egre_biztonsagos(&kimenet_szegmensek[i]) {
+        match tiff::tajolas_egre_biztonsagos(&kimenet_szegmensek[i], vagott) {
             Some(uj) => kimenet_szegmensek[i] = uj,
             None if vagott => kimenet_szegmensek[i].clear(),
             None => {}
@@ -214,6 +214,7 @@ fn atvisz_belso(
         most: (most, elt),
         ido: ido.zip(ido_elt),
         taken_at_override,
+        vagott,
     });
 
     let xmp_uj = match xmp_i {

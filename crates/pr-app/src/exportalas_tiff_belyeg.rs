@@ -37,36 +37,32 @@ pub(super) fn elonezet_tartomanyok(
     k: bool,
 ) -> Vec<(usize, usize, usize)> {
     let mut ki = Vec::new();
-    if let (Some(hely), Some(hossz)) = (
-        ifd1.iter().find(|b| b.tag == 0x0201),
-        ifd1.iter().find(|b| b.tag == 0x0202),
-    ) {
-        if hely.darab == 1 && hossz.darab == 1 {
-            if let (Some(k_lista), Some(m_lista)) = (
-                super::egesz_lista(buf, hely, orig_len, k),
-                super::egesz_lista(buf, hossz, orig_len, k),
-            ) {
-                if let (Some(&kezdet), Some(&meret)) = (k_lista.first(), m_lista.first()) {
-                    if let Some((kezdet, veg)) = elerheto_adat_tartomany(kezdet, meret, orig_len) {
-                        ki.push((kezdet, veg, hely.hely));
-                    }
+    for (hely, hossz) in tagparok(ifd1, 0x0201, 0x0202) {
+        if hely.darab != 1 || hossz.darab != 1 {
+            continue;
+        }
+        if let (Some(k_lista), Some(m_lista)) = (
+            super::egesz_lista(buf, hely, orig_len, k),
+            super::egesz_lista(buf, hossz, orig_len, k),
+        ) {
+            if let (Some(&kezdet), Some(&meret)) = (k_lista.first(), m_lista.first()) {
+                if let Some((kezdet, veg)) = elerheto_adat_tartomany(kezdet, meret, orig_len) {
+                    ki.push((kezdet, veg, hely.hely));
                 }
             }
         }
     }
-    if let (Some(hely), Some(hossz)) = (
-        ifd1.iter().find(|b| b.tag == 0x0111),
-        ifd1.iter().find(|b| b.tag == 0x0117),
-    ) {
-        if hely.darab >= 1 && hely.darab == hossz.darab {
-            if let (Some(k_lista), Some(m_lista)) = (
-                super::egesz_lista(buf, hely, orig_len, k),
-                super::egesz_lista(buf, hossz, orig_len, k),
-            ) {
-                for (kezdet, meret) in k_lista.into_iter().zip(m_lista) {
-                    if let Some((kezdet, veg)) = elerheto_adat_tartomany(kezdet, meret, orig_len) {
-                        ki.push((kezdet, veg, hely.hely + 1));
-                    }
+    for (hely, hossz) in tagparok(ifd1, 0x0111, 0x0117) {
+        if hely.darab < 1 || hely.darab != hossz.darab {
+            continue;
+        }
+        if let (Some(k_lista), Some(m_lista)) = (
+            super::egesz_lista(buf, hely, orig_len, k),
+            super::egesz_lista(buf, hossz, orig_len, k),
+        ) {
+            for (kezdet, meret) in k_lista.into_iter().zip(m_lista) {
+                if let Some((kezdet, veg)) = elerheto_adat_tartomany(kezdet, meret, orig_len) {
+                    ki.push((kezdet, veg, hely.hely + 1));
                 }
             }
         }
@@ -74,13 +70,29 @@ pub(super) fn elonezet_tartomanyok(
     ki
 }
 
+/// A hely- és hossztagok sorrendben párosítva; ismételt tagnál mindegyik pár.
+fn tagparok(ifd1: &[Bej], hely: u16, hossz: u16) -> impl Iterator<Item = (&Bej, &Bej)> {
+    ifd1.iter()
+        .filter(move |b| b.tag == hely)
+        .zip(ifd1.iter().filter(move |b| b.tag == hossz))
+}
+
+/// Minden helytagnak van azonos darabszámú hossztagja.
+fn parositott(ifd1: &[Bej], hely: u16, hossz: u16) -> bool {
+    ifd1.iter().filter(|b| b.tag == hely).count() == ifd1.iter().filter(|b| b.tag == hossz).count()
+        && tagparok(ifd1, hely, hossz).all(|(h, m)| h.darab == m.darab)
+}
+
+/// A forrás bélyegképének bájtjai törölve. Hamis, ha maradhatott belőlük: másik mező is használja
+/// őket, vagy a tagok nem párosíthatók; vágott képnél ilyenkor az egész szegmens kimarad.
 pub(super) fn regi_elonezet_torlese(
     buf: &mut Vec<u8>,
     ifd1: &[Bej],
     orig_len: &mut usize,
     fogl: &[(usize, usize, usize)],
     k: bool,
-) {
+) -> bool {
+    let mut teljes = parositott(ifd1, 0x0201, 0x0202) && parositott(ifd1, 0x0111, 0x0117);
     let mut tartomanyok = elonezet_tartomanyok(buf, ifd1, *orig_len, k);
     let thumb_kulcsok: Vec<usize> = tartomanyok.iter().map(|t| t.2).collect();
     tartomanyok.sort_by_key(|a| std::cmp::Reverse(a.0));
@@ -100,6 +112,7 @@ pub(super) fn regi_elonezet_torlese(
             .iter()
             .any(|f| !thumb_kulcsok.contains(&f.2) && kezdet < f.1 && f.0 < veg);
         if mas_adat || kezdet >= veg || veg > *orig_len {
+            teljes = false;
             continue;
         }
         if veg == *orig_len && *orig_len == buf.len() {
@@ -109,4 +122,5 @@ pub(super) fn regi_elonezet_torlese(
             buf[kezdet..veg].fill(0);
         }
     }
+    teljes
 }
