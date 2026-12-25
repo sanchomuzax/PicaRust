@@ -777,7 +777,11 @@ fn tdd787_8_egy_exportban_egyszer_fut_az_idozona_lekerdezes() -> Result<(), Stri
 mod atvetel;
 #[path = "exportalas_787_bovites_tesztek.rs"]
 mod bovites;
+#[path = "exportalas_862_csonka_tesztek.rs"]
+mod csonka_862;
 #[path = "exportalas_787_merce_tesztek.rs"]
 mod merce;
 #[path = "exportalas_787_osszevetes_tesztek.rs"]
 mod osszevetes;
+#[path = "exportalas_862_tesztek.rs"]
+mod tesztek_862;
