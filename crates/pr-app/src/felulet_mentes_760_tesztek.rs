@@ -345,10 +345,15 @@ impl Pad {
 
     /// Rácskattintás a képre, majd Fájl > Másolat mentése; megvárja a kész fájlt és a cellát.
     fn masolatot_ment(&mut self, kep: usize, kesz: &str) -> Result<(), String> {
+        self.menubol_ment("menuFileSaveCopy", kep, kesz)
+    }
+
+    /// Rácskattintás a képre, majd a kért mentő menüpont; megvárja a kész fájlt és a cellát.
+    fn menubol_ment(&mut self, menu: &str, kep: usize, kesz: &str) -> Result<(), String> {
         let elozo = self.legujabb_cella();
         self.proba.kep_kattintas(kep, &[])?;
         self.utem();
-        self.menubol("menuFileSaveCopy")?;
+        self.menubol(menu)?;
         let cel = self.mappa.join(kesz);
         self.var(kesz, |_| cel.is_file())?;
         // a háttérszál a fájl után küldi az eredményt, a 30 ms-os óra veszi át
@@ -759,3 +764,6 @@ fn az_ertesito_folott_a_gorgo_nem_gorgeti_a_racsot() -> Result<(), String> {
     }
     Ok(())
 }
+
+#[path = "felulet_mentes_760_maradek_tesztek.rs"]
+mod maradek_760;

@@ -353,8 +353,8 @@ fn a_masolat_mentese_a_picasapy_sorrendjet_koveti_forgatassal_vagassal_es_effekt
 
 /// A #760 6. pontja: ugyanarról a forrásról és ini-ről a PicasaPy `_render_for_save` és
 /// `save_copy` útja futott (`tests/mentes_760_picasapy.py`), a két mentett kép képpontjait
-/// mérjük. A PicasaPy 4:2:0, a PicaRust 4:4:4 színmintavétellel ír JPEG-et, ezért a színes
-/// éleken a három csatorna eltérhet; a fényesség viszont nem.
+/// mérjük. Mindkettő 4:2:0 színmintavétellel ír JPEG-et; a két kódoló kerekítése miatt a
+/// színes éleken apró eltérés maradhat, a fényességben nem.
 #[test]
 fn a_mentett_kep_keppontjai_a_picasapy_mentesehez_merve() -> Eredmeny {
     use std::io::Write;
@@ -405,5 +405,39 @@ fn a_mentett_kep_keppontjai_a_picasapy_mentesehez_merve() -> Eredmeny {
         elteresek.is_empty(),
         "a mentett kép eltér a PicasaPy mentésétől: {elteresek:?}"
     );
+    Ok(())
+}
+
+/// A kép színösszetevőinek mintavételi bájtjai a JPEG SOF szakaszából.
+fn mintavetel(ut: &Path) -> Result<Vec<u8>, String> {
+    let adat = jo(fs::read(ut))?;
+    let (_, sof) = crate::exportalas::metaadat::szegmensek(&adat)
+        .into_iter()
+        .find(|(jel, _)| matches!(jel, 0xC0..=0xC2))
+        .ok_or("nincs SOF szakasz")?;
+    // jel (2), hossz (2), bitmélység (1), méret (4), darab (1), majd összetevőnként 3 bájt
+    Ok(sof[10..]
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .map(|resz| resz[1])
+        .collect())
+}
+
+/// A #760 maradéka: a PicasaPy a másolatot 4:2:0 színmintavétellel írja.
+#[test]
+fn maradek_760_a_mentett_jpeg_420_mintavetelu_mint_a_picasapy() -> Eredmeny {
+    let mappa = probamappa("mintavetel")?;
+    let forras = forraskep(&mappa)?;
+
+    let cel = jo(masolat_mentese(&forras, None))?;
+
+    let minta = crate::kepernyokep::picasapy_referencia_fajl(
+        "picasapy-ertesito-760/eset-vagott-javitott/mentett.jpg",
+    )?;
+    let minta = mintavetel(&minta)?;
+    assert_eq!(minta, [0x22, 0x11, 0x11], "a PicasaPy mintája nem 4:2:0");
+    assert_eq!(mintavetel(&cel)?, minta, "a mentett kép mintavétele");
+    drop(fs::remove_dir_all(&mappa));
     Ok(())
 }

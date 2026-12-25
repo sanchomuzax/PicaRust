@@ -16,6 +16,7 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::time::Instant;
 
 #[derive(Default)]
 pub(super) struct UtolsoMappa {
@@ -31,6 +32,8 @@ pub(super) struct UtolsoMappa {
     /// Igaz, ha a mappalista az induló képtárból épült (indexadat nélkül).
     pub(super) indulasi_lista: bool,
     pub(super) figyelt_gyokerek: Vec<String>,
+    /// Az értesítőről megnyitott, a rácsban még nem látható mappa és a várakozás határideje.
+    pub(super) vart_mentett: Option<(String, Instant)>,
 }
 impl UtolsoMappa {
     /// A tárolt mappa és a figyelt gyökerek az induló beállításból.
@@ -224,6 +227,30 @@ impl OldalsavKezelo {
             self.modell.kijelol_utat(ut);
             self.szinkronizal(app);
         }
+    }
+    /// Az értesítőről megnyitott mappa még nincs a rácsban: a határidőig várunk rá.
+    pub(crate) fn mentett_mappara_var(&mut self, ut: &str, hatarido: Instant) {
+        self.utolso.vart_mentett = Some((ut.to_owned(), hatarido));
+    }
+    /// A várt mappa, amint megjelent a rácsban; a várakozás ezzel véget ér. Lejárat után, vagy
+    /// ha közben máshova váltottak, nincs mire görgetni.
+    pub(crate) fn vart_mentett_mappa(
+        &mut self,
+        app: &AppWindow,
+        a_racsban_van: impl FnOnce(&str) -> bool,
+    ) -> Option<String> {
+        let (ut, hatarido) = self.utolso.vart_mentett.take()?;
+        let elhagyta = self.albumok.aktiv_e()
+            || super::kereses_aktiv(app)
+            || self.modell.aktiv_ut() != Some(ut.as_str());
+        if elhagyta || Instant::now() > hatarido {
+            return None;
+        }
+        if a_racsban_van(&ut) {
+            return Some(ut);
+        }
+        self.utolso.vart_mentett = Some((ut, hatarido));
+        None
     }
     /// PicasaPy `restoreSession`: az első mappaadatra kijelöli a mentett (vagy az első látható)
     /// mappát, és a rácsot a fejlécéhez viszi, amint a tartalom engedi (#735).
