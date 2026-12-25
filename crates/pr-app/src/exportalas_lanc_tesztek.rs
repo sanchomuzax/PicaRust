@@ -3,7 +3,8 @@
 
 use super::MinosegFokozat::Normal;
 use super::*;
-use crate::kepernyokep::{kepek_osszevetese, picasapy_referencia_fajl};
+use crate::kepernyokep::{kepek_osszevetese, picasapy_referencia_fajl, KepElteres};
+use image::RgbImage;
 use std::fs;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -46,6 +47,35 @@ fn fut(tar: &Tar, nevek: &[&str], cel: &Path, b: &Beallitasok) -> Jelentes {
     exportal(&elemek, cel, b)
 }
 
+fn ref_kep(fajl: &str) -> Result<RgbImage, String> {
+    let ut = picasapy_referencia_fajl(&format!("picasapy-export-lanc/{fajl}"))?;
+    image::open(ut)
+        .map_err(|e| e.to_string())
+        .map(|kep| kep.into_rgb8())
+}
+
+fn szemcse_egyezik(cimke: &str, kapott: &RgbImage, vart: &RgbImage) -> Result<KepElteres, String> {
+    // Mért JPEG-kódolási eltérés a PicasaPy-hoz képest: legfeljebb 10 árnyalat,
+    // 8-as küszöbön <= 0.08% képpont (szemben a hibás mag ~39%-ával).
+    let elteres = kepek_osszevetese(kapott, vart, 8)?;
+    assert!(
+        elteres.max_csatorna_kulonbseg <= 12 && elteres.eltero_arany() <= 0.002,
+        "{cimke} eltérés: {elteres:?}"
+    );
+    Ok(elteres)
+}
+
+fn szerkesztett_egyezik(cimke: &str, kapott: &RgbImage, vart: &RgbImage) -> Result<(), String> {
+    // Mért JPEG-kódolási eltérés a PicasaPy-hoz képest: legfeljebb 6 árnyalat,
+    // 8-as küszöbön 0 eltérő képpont.
+    let elteres = kepek_osszevetese(kapott, vart, 8)?;
+    assert!(
+        elteres.eltero_pixel == 0 && elteres.max_csatorna_kulonbseg <= 8,
+        "{cimke} eltérés: {elteres:?}"
+    );
+    Ok(())
+}
+
 #[test]
 fn a_szemcse_folyama_kozos_a_kepek_kozott_az_exportban() -> Result<(), String> {
     let tar = Tar::uj("szemcse-folyam")?;
@@ -81,15 +111,13 @@ fn a_szemcse_folyama_kozos_a_kepek_kozott_az_exportban() -> Result<(), String> {
 
     let py1 = image::open(py1_ref).map_err(|e| e.to_string())?.into_rgb8();
     let py2 = image::open(py2_ref).map_err(|e| e.to_string())?.into_rgb8();
-    let e1 = kepek_osszevetese(&rust1, &py1, 24)?;
-    let e2 = kepek_osszevetese(&rust2, &py2, 24)?;
-    assert!(e1.eltero_arany() <= 0.01, "szemcse_1 eltérés: {e1:?}");
-    assert!(e2.eltero_arany() <= 0.01, "szemcse_2 eltérés: {e2:?}");
+    szemcse_egyezik("szemcse_1", &rust1, &py1)?;
+    let e2 = szemcse_egyezik("szemcse_2", &rust2, &py2)?;
 
     // kontroll: a második kép az első kép PicasaPy-mintájától jóval nagyobb arányban tér el
-    let kontroll = kepek_osszevetese(&rust2, &py1, 24)?;
+    let kontroll = kepek_osszevetese(&rust2, &py1, 8)?;
     assert!(
-        kontroll.eltero_arany() > e2.eltero_arany() + 0.01,
+        kontroll.eltero_arany() > e2.eltero_arany() + 0.10,
         "kontroll nem válik el: e2={e2:?}, kontroll={kontroll:?}"
     );
     Ok(())
@@ -150,11 +178,7 @@ fn a_picasapy_exportjaval_egyezik_a_szerkesztett_atmeretezett_es_erintetlen_expo
     .map_err(|e| e.to_string())?
     .into_rgb8();
     assert_eq!(rust_szerk.dimensions(), (48, 32));
-    let e_szerk = kepek_osszevetese(&rust_szerk, &py_szerk, 16)?;
-    assert!(
-        e_szerk.eltero_arany() <= 0.01,
-        "szerkesztett eltérés: {e_szerk:?}"
-    );
+    szerkesztett_egyezik("szerkesztett", &rust_szerk, &py_szerk)?;
 
     let rust_fugg = image::open(cel_szerk.join("forras_fuggoleges.jpg"))
         .map_err(|e| e.to_string())?
@@ -164,11 +188,7 @@ fn a_picasapy_exportjaval_egyezik_a_szerkesztett_atmeretezett_es_erintetlen_expo
     )?)
     .map_err(|e| e.to_string())?
     .into_rgb8();
-    let e_fugg = kepek_osszevetese(&rust_fugg, &py_fugg, 16)?;
-    assert!(
-        e_fugg.eltero_arany() <= 0.01,
-        "függőleges tükrözés eltérés: {e_fugg:?}"
-    );
+    szerkesztett_egyezik("függőleges tükrözés", &rust_fugg, &py_fugg)?;
     // felül az eredeti alsó kék sáv, alul az eredeti felső narancssárga sáv
     let felso = rust_fugg.get_pixel(32, 4).0;
     let also = rust_fugg.get_pixel(32, 43).0;
@@ -193,11 +213,7 @@ fn a_picasapy_exportjaval_egyezik_a_szerkesztett_atmeretezett_es_erintetlen_expo
     .map_err(|e| e.to_string())?
     .into_rgb8();
     assert_eq!(rust_meret.dimensions(), (100, 67));
-    let e_meret = kepek_osszevetese(&rust_meret, &py_meret, 16)?;
-    assert!(
-        e_meret.eltero_arany() <= 0.01,
-        "átméretezett-szerkesztett eltérés: {e_meret:?}"
-    );
+    szerkesztett_egyezik("átméretezett-szerkesztett", &rust_meret, &py_meret)?;
 
     // Picasa.ini alapú szerkesztés (.picasa.ini nélkül)
     let tar_regi = Tar::uj("picasa-ini")?;
@@ -219,6 +235,159 @@ fn a_picasapy_exportjaval_egyezik_a_szerkesztett_atmeretezett_es_erintetlen_expo
     assert_eq!(
         fs::read(tar_regi.cel().join("forras_fuggoleges.jpg")).map_err(|e| e.to_string())?,
         fs::read(cel_szerk.join("forras_fuggoleges.jpg")).map_err(|e| e.to_string())?
+    );
+    Ok(())
+}
+
+#[test]
+fn hibas_vagy_erintetlen_kep_kozben_a_kesobbi_szemcse_a_picasapy_szerint_folytatodik(
+) -> Result<(), String> {
+    let forras_szemcse = picasapy_referencia_fajl("picasapy-export-lanc/forras_szemcse.png")?;
+    let forras_erintetlen = picasapy_referencia_fajl("picasapy-export-lanc/forras_erintetlen.jpg")?;
+    let py1 = ref_kep("szemcse_1.jpg")?;
+    let py2 = ref_kep("szemcse_2.jpg")?;
+    let py3 = ref_kep("szemcse_3.jpg")?;
+
+    let b = Beallitasok {
+        fokozat: Normal,
+        ..Default::default()
+    };
+
+    // 1) Érintetlenül másolt kép két szemcsés kép között: nem lép a CRT-folyam, a második
+    // szemcsés kép a második PicasaPy-magot kapja.
+    let tar_erintetlen = Tar::uj("szemcse-erintetlen-kozben")?;
+    fs::copy(&forras_szemcse, tar_erintetlen.f("szemcse_1.png")).map_err(|e| e.to_string())?;
+    fs::copy(&forras_erintetlen, tar_erintetlen.f("erintetlen.jpg")).map_err(|e| e.to_string())?;
+    fs::copy(&forras_szemcse, tar_erintetlen.f("szemcse_2.png")).map_err(|e| e.to_string())?;
+    fs::write(
+        tar_erintetlen.f(".picasa.ini"),
+        "[szemcse_1.png]\nfilters=grain=1;\n[erintetlen.jpg]\nstar=yes\n[szemcse_2.png]\nfilters=grain=1;\n",
+    )
+    .map_err(|e| e.to_string())?;
+
+    let j_er = fut(
+        &tar_erintetlen,
+        &["szemcse_1.png", "erintetlen.jpg", "szemcse_2.png"],
+        &tar_erintetlen.cel(),
+        &b,
+    );
+    assert!(j_er.hibas.is_empty(), "{:?}", j_er.okok);
+    assert_eq!(
+        fs::read(tar_erintetlen.cel().join("erintetlen.jpg")).map_err(|e| e.to_string())?,
+        fs::read(&forras_erintetlen).map_err(|e| e.to_string())?,
+        "a középső kép nem érintetlenül másolódott"
+    );
+    let rust_er1 = image::open(tar_erintetlen.cel().join("szemcse_1.jpg"))
+        .map_err(|e| e.to_string())?
+        .into_rgb8();
+    let rust_er2 = image::open(tar_erintetlen.cel().join("szemcse_2.jpg"))
+        .map_err(|e| e.to_string())?
+        .into_rgb8();
+    szemcse_egyezik("erintetlen közben 1", &rust_er1, &py1)?;
+    let e_er2 = szemcse_egyezik("erintetlen közben 2", &rust_er2, &py2)?;
+    assert!(
+        kepek_osszevetese(&rust_er2, &py1, 8)?.eltero_arany() > e_er2.eltero_arany() + 0.10,
+        "az érintetlen közbeni kép nem válik el az első lépéstől"
+    );
+    assert!(
+        kepek_osszevetese(&rust_er2, &py3, 8)?.eltero_arany() > e_er2.eltero_arany() + 0.10,
+        "az érintetlen közbeni kép nem válik el a harmadik lépéstől"
+    );
+
+    // 2) Hibás kép két szemcsés kép között (még akkor is, ha az ini-jében grain=1 van):
+    // a dekódolási hiba miatt nem fogyaszt szemcsét, a későbbi kép a második magot kapja.
+    let tar_hibas = Tar::uj("szemcse-hibas-kozben")?;
+    fs::copy(&forras_szemcse, tar_hibas.f("szemcse_1.png")).map_err(|e| e.to_string())?;
+    fs::write(tar_hibas.f("hibas.jpg"), b"nem dekodolhato kep").map_err(|e| e.to_string())?;
+    fs::copy(&forras_szemcse, tar_hibas.f("szemcse_2.png")).map_err(|e| e.to_string())?;
+    fs::write(
+        tar_hibas.f(".picasa.ini"),
+        "[szemcse_1.png]\nfilters=grain=1;\n[hibas.jpg]\nfilters=grain=1;\n[szemcse_2.png]\nfilters=grain=1;\n",
+    )
+    .map_err(|e| e.to_string())?;
+
+    let j_hib = fut(
+        &tar_hibas,
+        &["szemcse_1.png", "hibas.jpg", "szemcse_2.png"],
+        &tar_hibas.cel(),
+        &b,
+    );
+    assert_eq!(j_hib.hibas, vec![tar_hibas.f("hibas.jpg")]);
+    assert_eq!(j_hib.kesz.len(), 2);
+    let rust_h2 = image::open(tar_hibas.cel().join("szemcse_2.jpg"))
+        .map_err(|e| e.to_string())?
+        .into_rgb8();
+    assert_eq!(rust_h2, rust_er2);
+    szemcse_egyezik("hibás közben 2", &rust_h2, &py2)?;
+    Ok(())
+}
+
+#[test]
+fn ket_szemcse_lepes_utan_a_masodik_kep_a_harmadikkal_folytatja() -> Result<(), String> {
+    let forras_szemcse = picasapy_referencia_fajl("picasapy-export-lanc/forras_szemcse.png")?;
+    let py1 = ref_kep("szemcse_1.jpg")?;
+    let py2 = ref_kep("szemcse_2.jpg")?;
+    let py3 = ref_kep("szemcse_3.jpg")?;
+    let b = Beallitasok {
+        fokozat: Normal,
+        ..Default::default()
+    };
+
+    // Első kép két szemcselépéssel (grain + grain2), a második egy szemcsével folytatja.
+    let tar_ketto = Tar::uj("ket-szemcse-elso")?;
+    fs::copy(&forras_szemcse, tar_ketto.f("elso.png")).map_err(|e| e.to_string())?;
+    fs::copy(&forras_szemcse, tar_ketto.f("masodik.png")).map_err(|e| e.to_string())?;
+    fs::write(
+        tar_ketto.f(".picasa.ini"),
+        "[elso.png]\nfilters=grain=1;grain2=1;\n[masodik.png]\nfilters=grain=1;\n",
+    )
+    .map_err(|e| e.to_string())?;
+    let j_ketto = fut(
+        &tar_ketto,
+        &["elso.png", "masodik.png"],
+        &tar_ketto.cel(),
+        &b,
+    );
+    assert!(j_ketto.hibas.is_empty(), "{:?}", j_ketto.okok);
+
+    // Kontrollként három külön kép egy-egy szemcsével: a 3. kép pontosan ugyanazt a
+    // szemcsemagot kapja, mint a kétlépéses első kép utáni 2. kép.
+    let tar_harom = Tar::uj("harom-egyszemcses")?;
+    for nev in ["k1.png", "k2.png", "k3.png"] {
+        fs::copy(&forras_szemcse, tar_harom.f(nev)).map_err(|e| e.to_string())?;
+    }
+    fs::write(
+        tar_harom.f(".picasa.ini"),
+        "[k1.png]\nfilters=grain=1;\n[k2.png]\nfilters=grain=1;\n[k3.png]\nfilters=grain=1;\n",
+    )
+    .map_err(|e| e.to_string())?;
+    let j_harom = fut(
+        &tar_harom,
+        &["k1.png", "k2.png", "k3.png"],
+        &tar_harom.cel(),
+        &b,
+    );
+    assert!(j_harom.hibas.is_empty(), "{:?}", j_harom.okok);
+
+    let rust_masodik = image::open(tar_ketto.cel().join("masodik.jpg"))
+        .map_err(|e| e.to_string())?
+        .into_rgb8();
+    let rust_harmadik = image::open(tar_harom.cel().join("k3.jpg"))
+        .map_err(|e| e.to_string())?
+        .into_rgb8();
+    assert_eq!(
+        rust_masodik, rust_harmadik,
+        "a két szemcselépés utáni második kép nem a harmadik szemcsefolyammal futott"
+    );
+
+    let e3 = szemcse_egyezik("szemcse_3", &rust_masodik, &py3)?;
+    assert!(
+        kepek_osszevetese(&rust_masodik, &py1, 8)?.eltero_arany() > e3.eltero_arany() + 0.10,
+        "kontroll py1 nem válik el: {e3:?}"
+    );
+    assert!(
+        kepek_osszevetese(&rust_masodik, &py2, 8)?.eltero_arany() > e3.eltero_arany() + 0.10,
+        "kontroll py2 nem válik el: {e3:?}"
     );
     Ok(())
 }
