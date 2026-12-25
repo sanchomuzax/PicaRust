@@ -22,12 +22,9 @@ mod kurzor;
 #[path = "szerkeszto_szoveg_piszkozat.rs"]
 mod piszkozat;
 use kurzor::{fokusz_kerelem, kijelolest_bekot};
-use piszkozat::{felretesz, modositasokkal, nelkule, szoveg_mentese, visszahoz, Piszkozat};
-
-/// A PicasaPy 16 választható betűmérete.
-const MERETEK: [f64; 16] = [
-    8.0, 10.0, 12.0, 14.0, 16.0, 18.0, 20.0, 22.0, 26.0, 30.0, 36.0, 48.0, 60.0, 72.0, 84.0, 96.0,
-];
+use piszkozat::{
+    felretesz, legkozelebbi_meret, modositasokkal, nelkule, szoveg_mentese, visszahoz, Piszkozat,
+};
 
 #[derive(Default)]
 struct SzovegAllapotRust {
@@ -59,15 +56,6 @@ impl SzovegAllapotRust {
 
 thread_local! {
     static SZOVEG: RefCell<SzovegAllapotRust> = RefCell::new(SzovegAllapotRust::default());
-}
-
-/// A méretlistában a kért mérethez legközelebbi érték; egyenlő távolságnál a kisebb.
-fn legkozelebbi_meret(meret: f64) -> f64 {
-    MERETEK
-        .iter()
-        .min_by(|x, y| (*x - meret).abs().total_cmp(&(*y - meret).abs()))
-        .copied()
-        .unwrap_or(12.0)
 }
 
 fn szin(rgb: u32) -> Color {
@@ -233,7 +221,7 @@ fn szinkron(app: &AppWindow, panel_nyitva: bool) {
         globalis.set_x(p.x as f32);
         globalis.set_y(p.y as f32);
         globalis.set_meret(p.meret.round() as i32);
-        // a lista a legközelebbi értéket mutatja, a rajz a mentett méretet követi
+        // a lista a legközelebbi értéket mutatja, a rajz is azzal készül
         globalis.set_meret_lista(legkozelebbi_meret(p.meret) as i32);
         globalis.set_forgatas(p.forgatas as f32);
         globalis.set_felkover(p.felkover);
@@ -589,7 +577,10 @@ pub(super) fn esemeny(
                         let blokk = lathato.and_then(|blokkok| blokkok.get(index).cloned());
                         if let Some(blokk) = blokk.filter(|_| !a.piszkozat.regiek_torolve) {
                             let felre = felretesz(&a.modositott, &a.piszkozat);
+                            // az átlátszóság a PicasaPy-ban nem a felirathoz tartozik
+                            let atlatszosag = a.piszkozat.atlatszosag;
                             a.piszkozat = visszahoz(&felre, &blokk, index);
+                            a.piszkozat.atlatszosag = atlatszosag;
                             a.modositott = nelkule(&felre, &blokk);
                             tartalom_valtozott = true;
                             fokusz_kell = true;
@@ -603,7 +594,10 @@ pub(super) fn esemeny(
                             a.piszkozat.betutipus_valtozott = true;
                         }
                     }
-                    "text-meret" => a.piszkozat.meret = legkozelebbi_meret(ertek),
+                    "text-meret" => {
+                        a.piszkozat.meret = legkozelebbi_meret(ertek);
+                        a.piszkozat.meret_valtozott = true;
+                    }
                     "text-igazitas" => a.piszkozat.igazitas = ertek.clamp(0.0, 2.0) as u32,
                     "text-kitolto-szin" => {
                         let rgb = ertek as u32 & 0xff_ffff;
