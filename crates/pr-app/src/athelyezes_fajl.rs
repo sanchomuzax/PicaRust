@@ -35,11 +35,13 @@ pub(crate) fn csak_betut_valt(forras: &Path, cel: &Path) -> bool {
     forras != cel && forras.to_string_lossy().to_lowercase() == cel.to_string_lossy().to_lowercase()
 }
 
-/// Windowson a csak betűt váltó cél maga a forrás, nem foglalt hely: a
-/// rendszer saját átnevezése ilyenkor a nevet írja át, más létező fájlt
-/// továbbra sem ír felül (a PicasaPy windowsos ága is így jár el).
+/// Windowson a csak betűt váltó cél maga a forrás, nem foglalt hely. A
+/// rendszer átnevezése a létező célt lecserélné, ezért a két útnak ugyanarra
+/// a fájlra kell mutatnia: a ß és az ẞ kisbetűs alakja azonos, a fájljuk nem.
 pub(crate) fn sajat_nev(forras: &Path, cel: &Path) -> bool {
-    cfg!(windows) && csak_betut_valt(forras, cel)
+    cfg!(windows)
+        && csak_betut_valt(forras, cel)
+        && matches!((fs::canonicalize(forras), fs::canonicalize(cel)), (Ok(egyik), Ok(masik)) if egyik == masik)
 }
 
 /// A forrás áthelyezése a `cel` útvonalra (teljes fájlútvonal, nem mappa).

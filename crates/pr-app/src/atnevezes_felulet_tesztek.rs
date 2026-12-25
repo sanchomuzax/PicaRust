@@ -509,6 +509,28 @@ fn windowson_a_csak_betu_valto_atnevezes_az_ini_es_az_eredeti_koveti() -> Result
         "{ini}"
     );
     let ini = std::fs::read_to_string(eredetik.join(".picasa.ini")).map_err(|h| h.to_string())?;
-    assert!(ini.contains("[Kep.jpg]"), "{ini}");
+    assert!(
+        ini.contains("[Kep.jpg]") && ini.contains("filters=autolight=1;"),
+        "{ini}"
+    );
+    Ok(())
+}
+
+#[test]
+#[cfg(windows)]
+fn windowson_a_kisbetusen_azonos_de_kulon_fajlt_nem_irja_felul() -> Result<(), String> {
+    let tar = Tar::uj("atnevezes-kulon-fajl")?;
+    let mappa = tar.mappa("kepek")?;
+    let (egyik, masik) = (
+        mappa.join("stra\u{df}e.jpg"),
+        mappa.join("stra\u{1e9e}e.jpg"),
+    );
+    ir(&egyik, b"egyik")?;
+    ir(&masik, b"masik")?;
+    assert!(crate::athelyezes::csak_betut_valt(&egyik, &masik));
+    assert!(!crate::athelyezes::sajat_nev(&egyik, &masik));
+    assert!(crate::athelyezes::kep_athelyezese_fajl(&egyik, &masik).is_err());
+    assert_eq!(std::fs::read(&egyik).map_err(|h| h.to_string())?, b"egyik");
+    assert_eq!(std::fs::read(&masik).map_err(|h| h.to_string())?, b"masik");
     Ok(())
 }
