@@ -94,11 +94,22 @@ impl KeresesKezelo {
         self.ervenyesit(app);
     }
 
-    fn torles(&mut self, app: &AppWindow) {
+    pub(super) fn szuro_aktiv(&self) -> bool {
+        self.szuro.nezet() != Nezet::Konyvtar
+    }
+
+    pub(super) fn torles(&mut self, app: &AppWindow) {
         self.szuro = self.szuro.mindent_torol();
         app.global::<KeresoAllapot>().set_szoveg("".into());
         app.global::<KeresoAllapot>().set_mezo_elhagyva(false);
         self.ervenyesit(app);
+    }
+
+    /// A `kilepes` úgy, hogy a rács a szűrés előtti helyére sem ugrik vissza: a hívó görget.
+    pub(super) fn kilepes_gorgetes_nelkul(&mut self, app: &AppWindow) {
+        if self.kilepes(app) {
+            self.visszaallitando = None;
+        }
     }
 
     /// A keresés és a szűrőgomb elhagyása úgy, hogy a mező szövege megmarad (PicasaPy
