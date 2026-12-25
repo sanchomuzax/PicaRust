@@ -401,14 +401,24 @@ pub(crate) fn vegleges_torles_dupla_valasz(
         || (kod == 0 && megse_kezdet.is_some_and(|i| i.elapsed() < vedelem))
 }
 
-/// Nyílhat-e a végleges törlés külön kérdése. Amíg hibaablak, másik párbeszéd vagy az
-/// Exportálás látszik, nem; a nyitott kérdés is félreáll előlük, a sorban álló kép kérdése
+/// Takarja-e most más ablak a végleges törlés kérdését. A jelszóablak a kérdés fölött rajzolódik,
+/// ezért alatta a kérdés nem kaphat billentyűt.
+pub(crate) fn azonnali_kerdes_takarva(app: &crate::AppWindow) -> bool {
+    let f = app.global::<super::AthelyezesAllapot>();
+    !app.global::<crate::TarsitasAllapot>().get_hiba().is_empty()
+        || f.get_lap() != super::AthelyezesLap::Nincs
+        || f.get_export_nyitva()
+        || app
+            .global::<crate::felulet_generalt::RejtettJelszoAllapot>()
+            .get_nyitva()
+}
+
+/// Nyílhat-e a végleges törlés külön kérdése. Amíg hibaablak, másik párbeszéd, a jelszóablak
+/// vagy az Exportálás látszik, nem; a nyitott kérdés is félreáll előlük, a sorban álló kép kérdése
 /// pedig a bezárásuk után nyílik meg újra.
 pub(crate) fn azonnali_kerdes_nyilhat(app: &crate::AppWindow) -> bool {
     let f = app.global::<super::AthelyezesAllapot>();
-    let takarva = !app.global::<crate::TarsitasAllapot>().get_hiba().is_empty()
-        || f.get_lap() != super::AthelyezesLap::Nincs
-        || f.get_export_nyitva();
+    let takarva = azonnali_kerdes_takarva(app);
     if takarva {
         f.set_torles_azonnali(false);
         // a Másodpéldányok félretett kérdése is újra nyílik, a válasza addig nem övé

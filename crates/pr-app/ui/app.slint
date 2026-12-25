@@ -352,7 +352,7 @@ export component AppWindow inherits Window {
             reject
         }
         key-pressed(event) => {
-            if (AthelyezesAllapot.torles-azonnali) { KulonTorlesAllapot.billentyu(event.text); return accept; } // minden takart ablak előtt (#722)
+            if (AthelyezesAllapot.torles-azonnali && !RejtettJelszoAllapot.nyitva) { KulonTorlesAllapot.billentyu(event.text); return accept; } // minden takart ablak előtt (#722)
             if (VagasAllapot.parbeszed != 0 || SzovegAllapot.felirat-kerdes-nyitva) { return accept; }
             EffektAllapot.shift-billentyu(event.text, true);
             // a rejtett gyűjtemény kapuja modális: minden billentyű az övé

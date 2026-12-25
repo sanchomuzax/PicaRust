@@ -8,11 +8,12 @@ use std::time::Instant;
 
 use slint::ComponentHandle;
 
+use super::hatter::kulon_fajlok;
 use super::HatterUzenet;
 use crate::felulet_generalt::DuplikatumAllapot;
 use crate::lemezen_megkeres_felulet::torles_windows;
 use crate::lomtar::kep_kukaba_kerdezzel;
-use crate::{AppWindow, AthelyezesAllapot, AthelyezesLap, TarsitasAllapot};
+use crate::{AppWindow, AthelyezesAllapot};
 
 /// A háttérszál végleges törlésre váró kérdése és az előző válasz ideje.
 #[derive(Default)]
@@ -42,18 +43,23 @@ impl TorlesKerdes {
 }
 
 /// Egy kép a kukába kerül; ha ez nem lehetséges, a felület kérdezi meg a végleges törlést.
-/// `None`: a felhasználó a Mégse gombot választotta, a kép a helyén maradt.
+/// `None`: a felhasználó a Mégse gombot választotta, vagy a megtartandó fájl közben eltűnt; a kép a
+/// helyén maradt.
 pub(super) fn kukaba_kerdessel(
+    megtartando: &Path,
     ut: &Path,
     teszt_kuka: Option<&Path>,
     kuldo: &Sender<HatterUzenet>,
     hibak: &mut Vec<String>,
 ) -> Option<Result<Option<PathBuf>, String>> {
+    let mut eltunt = None;
     let eredmeny = kep_kukaba_kerdezzel(ut, teszt_kuka, |_| {
-        let (valasz, valasz_be) = channel();
-        let elkuldve = kuldo.send(HatterUzenet::VeglegesTorlesKerdes { valasz });
-        elkuldve.is_ok() && valasz_be.recv().unwrap_or(false)
+        vegleges_torles_jovahagyva(megtartando, ut, kuldo).unwrap_or_else(|hiba| {
+            eltunt = Some(hiba);
+            false
+        })
     });
+    hibak.extend(eltunt);
     match eredmeny {
         Ok(Some(kukazott)) => {
             hibak.extend(kukazott.utolagos_hiba);
@@ -62,6 +68,21 @@ pub(super) fn kukaba_kerdessel(
         Ok(None) => None,
         Err(hiba) => Some(Err(hiba)),
     }
+}
+
+/// A felhasználó válasza a végleges törlésre. A kérdés bármeddig nyitva állhat, ezért a jóváhagyás
+/// után újra kiderül, hogy a megtartandó példány még megvan-e; ha nincs, a kép nem törölhető.
+pub(super) fn vegleges_torles_jovahagyva(
+    megtartando: &Path,
+    ut: &Path,
+    kuldo: &Sender<HatterUzenet>,
+) -> Result<bool, String> {
+    let (valasz, valasz_be) = channel();
+    let elkuldve = kuldo.send(HatterUzenet::VeglegesTorlesKerdes { valasz });
+    if elkuldve.is_err() || !valasz_be.recv().unwrap_or(false) {
+        return Ok(false);
+    }
+    kulon_fajlok(megtartando, ut).map(|()| true)
 }
 
 pub(super) fn bekot(app: &AppWindow, kerdes: &Rc<RefCell<TorlesKerdes>>) {
@@ -98,9 +119,7 @@ pub(super) fn kerdes_mutat(app: &AppWindow, kerdes: &Rc<RefCell<TorlesKerdes>>) 
     }
     if kerdes.borrow().valasz.is_none()
         || f.get_torles_azonnali()
-        || f.get_lap() != AthelyezesLap::Nincs
-        || f.get_export_nyitva()
-        || !app.global::<TarsitasAllapot>().get_hiba().is_empty()
+        || torles_windows::azonnali_kerdes_takarva(app)
     {
         return;
     }

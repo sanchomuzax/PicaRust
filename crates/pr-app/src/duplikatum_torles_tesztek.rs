@@ -130,3 +130,64 @@ fn a_hibaablak_ala_kerult_kerdes_ujra_megnyilik() -> Result<(), String> {
     assert_eq!(be.try_recv(), Ok(false));
     Ok(())
 }
+
+/// A jelszóablak a kérdés fölött van: alatta a kérdés félreáll, a billentyű nem válaszol rá.
+#[test]
+fn a_jelszoablak_alatt_a_kerdes_nem_kap_billentyut() -> Result<(), String> {
+    let (ablak, app) = probaablak()?;
+    let mut kezelo = DuplikatumKezelo::uj(&app);
+    let duplikatum = app.global::<DuplikatumAllapot>();
+    let jelszo = app.global::<crate::felulet_generalt::RejtettJelszoAllapot>();
+    duplikatum.set_nyitva(true);
+    let be = kerdez(&mut kezelo, &app)?;
+    kirajzol(&ablak);
+    std::thread::sleep(Duration::from_millis(450));
+
+    jelszo.set_nyitva(true);
+    for gomb in [slint::platform::Key::Tab, slint::platform::Key::Return] {
+        app.window()
+            .dispatch_event(WindowEvent::KeyPressed { text: gomb.into() });
+    }
+    assert!(be.try_recv().is_err(), "a takart kérdés választ kapott");
+    assert!(!torles_windows::azonnali_kerdes_nyilhat(&app));
+    kezelo.utem(&app);
+    assert!(!duplikatum.get_vegleges_torles_kerdes(), "nem állt félre");
+
+    jelszo.set_nyitva(false);
+    kezelo.utem(&app);
+    assert!(duplikatum.get_vegleges_torles_kerdes(), "nem nyílt újra");
+    Ok(())
+}
+
+/// A jóváhagyásra várva eltűnt megtartandó fájl után a másik példány már nem törölhető.
+#[test]
+fn a_varakozas_alatt_eltunt_megtartando_utan_nincs_vegleges_torles() -> Result<(), String> {
+    let mappa = std::env::temp_dir().join(format!("picarust-722-eltunt-{}", std::process::id()));
+    std::fs::create_dir_all(&mappa).map_err(|h| h.to_string())?;
+    let (megtartando, masolat) = (mappa.join("a.jpg"), mappa.join("b.jpg"));
+    for ut in [&megtartando, &masolat] {
+        std::fs::write(ut, b"jpeg").map_err(|h| h.to_string())?;
+    }
+    let kerdes = |valasz: bool, eltunik: bool| {
+        let (ki, be) = mpsc::channel();
+        let (egyik, masik) = (megtartando.clone(), masolat.clone());
+        let szal = std::thread::spawn(move || {
+            super::torles::vegleges_torles_jovahagyva(&egyik, &masik, &ki)
+        });
+        if let Ok(HatterUzenet::VeglegesTorlesKerdes { valasz: ide }) = be.recv() {
+            if eltunik {
+                let _ = std::fs::remove_file(&megtartando);
+            }
+            let _ = ide.send(valasz);
+        }
+        szal.join().map_err(|_| "a háttérszál pánikolt".to_owned())
+    };
+    let megse = kerdes(false, false)?;
+    let torles = kerdes(true, false)?;
+    let eltunt = kerdes(true, true)?;
+    let _ = std::fs::remove_dir_all(&mappa);
+    assert_eq!(megse, Ok(false));
+    assert_eq!(torles, Ok(true));
+    assert!(eltunt.is_err(), "az utolsó példány törölhető maradt");
+    Ok(())
+}

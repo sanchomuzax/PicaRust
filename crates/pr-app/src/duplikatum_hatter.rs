@@ -570,7 +570,7 @@ fn indexet_frissit(gyorstar: &Path, frissek: &[FrissMappa]) -> Result<(), pr_ind
 /// Hibát ad, ha a két út ugyanarra a lemezen levő fájlra mutat (mappalink, betűváltás). A bejárás
 /// a mappalinkeket is követi, így egy fájl kétszer is a csoportba kerülhet; ilyenkor a "másolat"
 /// törlése az egyetlen példányt vinné el. Feloldhatatlan útnál is hiba: bizonytalanul nem törlünk.
-fn kulon_fajlok(megtartando: &Path, torlendo: &Path) -> Result<(), String> {
+pub(super) fn kulon_fajlok(megtartando: &Path, torlendo: &Path) -> Result<(), String> {
     match (megtartando.canonicalize(), torlendo.canonicalize()) {
         (Ok(egyik), Ok(masik)) if egyik != masik => Ok(()),
         (Ok(_), Ok(_)) => Err(format!(
@@ -626,7 +626,8 @@ pub(super) fn muvelet_hatterszalon(munka: MuveletMunka) {
                 continue;
             }
             let eredmeny = if kukaba {
-                super::torles::kukaba_kerdessel(&ut, teszt_kuka.as_deref(), &kuldo, &mut hibak)
+                let kuka = teszt_kuka.as_deref();
+                super::torles::kukaba_kerdessel(&megtartando, &ut, kuka, &kuldo, &mut hibak)
             } else {
                 Some(athelyezes_duplikatumok_mappaba(&ut).map(Some))
             };
