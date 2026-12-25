@@ -1,0 +1,5 @@
+blokkok 342 89 608 456
+szinkerek 10 337 225 225
+betulista 80 211 190 84
+megerosito 341 276 332 128
+kijeloles 639 97 240 96

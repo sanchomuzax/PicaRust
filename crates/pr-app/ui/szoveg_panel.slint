@@ -35,8 +35,8 @@ export struct SzovegRenderEredmeny {
 
 export global SzovegAllapot {
     in-out property <string> tartalom: "";
-    in-out property <string> betutipus: "Liberation Sans";
-    in-out property <[string]> betutipusok: ["Liberation Sans", "Open Sans"];
+    in-out property <string> betutipus: "Arial";
+    in-out property <[string]> betutipusok: ["Arial", "Liberation Sans", "DejaVu Sans", "Open Sans"];
     in-out property <int> betu-verzio: 0;
     in-out property <bool> van-hely: false;
     in-out property <bool> mentett: false;
@@ -48,6 +48,8 @@ export global SzovegAllapot {
     in-out property <float> x: 0.3;
     in-out property <float> y: 0.6;
     in-out property <int> meret: 12;
+    // a méretlista kijelzése: a mentett mérethez legközelebbi listaérték
+    in-out property <int> meret-lista: 12;
     in-out property <float> forgatas: 0;
     in-out property <bool> felkover: false;
     in-out property <bool> dolt: false;
@@ -59,7 +61,11 @@ export global SzovegAllapot {
     in-out property <float> atlatszosag: 1;
     in-out property <bool> csak-korvonal: false;
     in-out property <[SzovegBlokkAdat]> blokkok: [];
+    // a fókuszkérés sorszáma; a hozzá tartozó kurzorhely és a kijelölés másik
+    // vége bájtpozíció (a szöveg hosszán túli érték a végét jelenti)
     in-out property <int> fokusz-kerelem: 0;
+    in-out property <int> kurzor-hely: 0;
+    in-out property <int> kijeloles-vege: 0;
     // 0: zárva, 1: kitöltőszín választó nyitva, 2: körvonalszín választó nyitva
     in-out property <int> szinvalaszto-nyitva: 0;
     in-out property <bool> felirat-kerdes-nyitva: false;
@@ -68,8 +74,11 @@ export global SzovegAllapot {
 
     pure callback szoveg-render(
         string, string, float, bool, bool, bool, int,
-        color, color, float, bool, float, float, int, int
+        color, color, float, bool, float, float, int, int, int
     ) -> SzovegRenderEredmeny;
+    // egeres kijelölés a szerkesztett feliratban: a lenyomás és az egér helye a
+    // rajz bal felső sarkához képest, a betű képpontban, és hogy egész szót
+    callback kijelol(float, float, float, float, float, bool);
     // a felirat alatti rétegek (dobozméret, forgatás): a kijelölés (kék keret és
     // forgatókorong), fölötte a szerkesztőkeret
     pure callback kijeloles-render(float, float, float) -> image;
@@ -172,7 +181,7 @@ component SzovegSzinek inherits Rectangle {
     height: 35px;
 
     property <[color]> szinek: [#ffffff, #000000, #ff0000, #ffff00, #00a651, #0072bc, #ff7f27, #a349a4];
-    property <[int]> ertekek: [16777215, 0, 16711680, 16776960, 42577, 29244, 16744487, 10722212];
+    property <[int]> ertekek: [16777215, 0, 16711680, 16776960, 42577, 29372, 16744231, 10701220];
     property <color> aktiv-szin: root.korvonal-e ? SzovegAllapot.korvonal : SzovegAllapot.kitolto;
 
     for szin[index] in root.szinek: Rectangle {
@@ -262,40 +271,53 @@ component SzovegLegordulo inherits Rectangle {
         text: root.ertek; font-size: 11px; color: #1c1b19;
         vertical-alignment: center; overflow: elide;
     }
-    Text {
-        x: parent.width - 17px; width: 14px; height: 21px;
-        text: "▾"; font-size: 11px; color: #1c1b19;
-        vertical-alignment: center;
+    // kép, nem betűjel: a rendszerbetűben a lefelé nyíl jele hiányozhat
+    Image {
+        x: parent.width - 13px;
+        y: 9px;
+        width: 7px;
+        height: 4px;
+        source: @image-url("icons/import-lenyilo.svg");
+        colorize: #4a4843;
     }
     TouchArea {
         width: parent.width; height: 21px;
         clicked => { root.nyitva = !root.nyitva; }
     }
+    // a PicasaPy legördülő listája (mérve): 2 képpontos keret, 20 képpontos sorok
     if root.nyitva: Rectangle {
         y: 21px;
         width: parent.width;
-        height: root.latszo-sorok * 21px;
-        background: #ffffff;
-        border-width: 1px;
-        border-color: #a8a8a8;
+        height: root.latszo-sorok * 20px + 4px;
+        background: #d6d6d6;
         clip: true;
 
+        Rectangle {
+            x: 1px; y: 1px;
+            width: parent.width - 2px;
+            height: parent.height - 2px;
+            background: #e8e8e8;
+            border-width: 1px;
+            border-color: #bababa;
+        }
         Flickable {
-            x: 0px; y: 0px;
-            width: parent.width;
-            height: parent.height;
+            x: 2px; y: 2px;
+            width: parent.width - 4px;
+            height: parent.height - 4px;
             viewport-width: self.width;
-            viewport-height: root.tetelek.length * 21px;
+            viewport-height: root.tetelek.length * 20px;
 
             for tetel[index] in root.tetelek: Rectangle {
                 x: 0px;
-                y: index * 21px;
+                y: index * 20px;
                 width: parent.width;
-                height: 21px;
-                background: tetel == root.ertek ? #b9cdd9 : #ffffff;
+                height: 20px;
+                background: tetel == root.ertek ? #83a7bd : #00000000;
+                border-radius: 2px;
                 Text {
-                    x: 5px; width: parent.width - 10px; height: 21px;
-                    text: tetel; font-size: 11px; color: #1c1b19;
+                    y: 1px; width: parent.width; height: 20px;
+                    text: tetel; font-size: 11px;
+                    color: tetel == root.ertek ? #ffffff : #1c1b19;
                     vertical-alignment: center; overflow: elide;
                 }
                 TouchArea {
@@ -465,7 +487,7 @@ export component SzovegPanel inherits Rectangle {
     }
     meret-legordulo := SzovegLegordulo {
         x: 70px; y: 101px; width: 48px; sorok: 16;
-        ertek: SzovegAllapot.meret;
+        ertek: SzovegAllapot.meret-lista;
         tetelek: ["8", "10", "12", "14", "16", "18", "20", "22", "26", "30", "36", "48", "60", "72", "84", "96"];
         valasztva(i) => {
             SzovegAllapot.meret = i == 0 ? 8 : i == 1 ? 10 : i == 2 ? 12 : i == 3 ? 14
@@ -597,8 +619,8 @@ export component FeliratAtvetelKerdes inherits Rectangle {
     Rectangle {
         x: round((root.width - self.width) / 2 / 1px) * 1px;
         y: floor((root.height - self.height) / 2 / 1px) * 1px;
-        width: 410px;
-        height: 118px;
+        width: 332px;
+        height: 128px;
         background: #eaeaea;
         border-width: 1px;
         border-color: #cdcdcd;
@@ -606,14 +628,13 @@ export component FeliratAtvetelKerdes inherits Rectangle {
 
         TouchArea { }
         Text {
-            x: 10px; y: 8px; width: 390px; height: 22px;
-            vertical-alignment: center;
-            text: "A felirat felülírja a beírt szöveget. (Ez a művelet nem vonható vissza.)";
+            x: 6px; y: 7px; width: 320px; height: 34px;
+            text: "A felirat felülírja a beírt szöveget. (Ez a művelet nem\nvonható vissza.)";
             font-size: 12px;
             color: #1c1b19;
         }
         Rectangle {
-            x: 12px; y: 42px; width: 14px; height: 14px;
+            x: 12px; y: 60px; width: 14px; height: 14px;
             border-width: 1px; border-color: #cdcdcd; background: #ffffff;
             if root.kihagy: Rectangle {
                 x: 1px; y: 1px; width: 12px; height: 12px;
@@ -624,27 +645,27 @@ export component FeliratAtvetelKerdes inherits Rectangle {
             }
         }
         Text {
-            x: 32px; y: 40px; height: 17px;
+            x: 33px; y: 58px; height: 17px;
             vertical-alignment: center;
             text: "Ne kérdezze meg újra";
             color: #1c1b19;
         }
         TouchArea {
-            x: 6px; y: 35px; width: 170px; height: 29px;
+            x: 6px; y: 53px; width: 170px; height: 29px;
             clicked => { root.kihagy = !root.kihagy; }
         }
         ZoldGomb {
-            x: 240px; y: 78px; width: 44px; height: 29px;
+            x: 162px; y: 93px; width: 44px; height: 29px;
             felirat: "Igen";
             kattintva => { root.igen(); }
         }
         PicasaGomb {
-            x: 292px; y: 78px; width: 47px; height: 29px;
+            x: 214px; y: 93px; width: 47px; height: 29px;
             felirat: "Nem";
             kattintva => { root.elutasit(); }
         }
         PicasaGomb {
-            x: 347px; y: 78px; width: 57px; height: 29px;
+            x: 269px; y: 93px; width: 57px; height: 29px;
             felirat: "Mégse";
             kattintva => { root.elutasit(); }
         }

@@ -590,6 +590,33 @@ pub(crate) fn vegrehajt_importot_megszakithato(
     esemeny_ki: &Sender<ImportMunkaEsemeny>,
     megszakit: &AtomicBool,
 ) {
+    vegrehajt_importot_belso(kerelem, esemeny_ki, megszakit, None);
+}
+
+#[cfg(test)]
+pub(crate) type MasolasReszHorog = Arc<dyn Fn(&Path) + Send + Sync>;
+
+#[cfg(test)]
+pub(crate) fn vegrehajt_importot_horoggal(
+    kerelem: &ImportVegrehajtasiKerelem,
+    esemeny_ki: &Sender<ImportMunkaEsemeny>,
+    megszakit: &AtomicBool,
+    resz_horog: Option<&(dyn Fn(&Path) + Send + Sync)>,
+) {
+    vegrehajt_importot_belso(
+        kerelem,
+        esemeny_ki,
+        megszakit,
+        resz_horog.map(|h| h as &dyn Fn(&Path)),
+    );
+}
+
+fn vegrehajt_importot_belso(
+    kerelem: &ImportVegrehajtasiKerelem,
+    esemeny_ki: &Sender<ImportMunkaEsemeny>,
+    megszakit: &AtomicBool,
+    resz_horog: Option<&dyn Fn(&Path)>,
+) {
     let forrasok = kerelem.tetelek.iter().map(|t| t.forras.as_path());
     if !fajlok::van_eleg_hely(forrasok, &kerelem.cel_gyoker, kerelem.szabad_hely) {
         let _ = esemeny_ki.send(ImportMunkaEsemeny::ImportKesz {
@@ -623,8 +650,12 @@ pub(crate) fn vegrehajt_importot_megszakithato(
         let cel_mappa = kerelem.cel_gyoker.join(almappa);
         let eredmeny: Result<(), String> = (|| {
             fs::create_dir_all(&cel_mappa).map_err(|e| format!("{}: {e}", cel_mappa.display()))?;
-            let (cel_ut, bajt) =
-                fajlok::masol_a_mappaba(&cel_mappa, &tetel.forras, kerelem.atmeretezes_hatar)?;
+            let (cel_ut, bajt) = fajlok::masol_a_mappaba(
+                &cel_mappa,
+                &tetel.forras,
+                kerelem.atmeretezes_hatar,
+                resz_horog,
+            )?;
             masolt_bajt += bajt;
             if tetel.csillagos || tetel.forgatas % 4 != 0 {
                 if let Some(nev) = cel_ut.file_name().map(|n| n.to_string_lossy().into_owned()) {

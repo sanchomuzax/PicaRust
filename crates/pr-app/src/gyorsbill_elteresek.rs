@@ -130,6 +130,13 @@ pub const PICASAPY_ELTERESEK: &[PicasaPyElteres] = &[
         dontes: "kép nélküli nézőben nem old fel; képpel a nézőben a fájlt keresi, mint a PicasaPy",
     },
     PicasaPyElteres {
+        azonosito: "nezo-export",
+        billentyu: "Ctrl+Shift+S",
+        spec: "3.3 0xd6dab4: az Exportálás menürekord, a nézőben is él",
+        picasapy: "MainKeyboardShortcuts.qml shortcutExportSelection: !viewerOpen, vetítés alatt is él; a nézőben csak a menütétel exportál (MainMenuBar.qml onExportRequested)",
+        dontes: "a Ctrl+Shift+S a nézőben is a látott képet exportálja (#738); vetítés alatt nem old fel, a menütétel is tiltott",
+    },
+    PicasaPyElteres {
         azonosito: "talca-felulet",
         billentyu: "Ctrl+H, Ctrl+R, Ctrl+Shift+R, Ctrl+Enter, Alt+Enter",
         spec: "4.1 0x00732ee0: a képtálca helyi menüje ezt az öt billentyűt írja ki",

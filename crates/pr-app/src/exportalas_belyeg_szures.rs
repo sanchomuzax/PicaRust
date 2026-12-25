@@ -3,6 +3,7 @@
 //! Photoshop-blokkból is kikerül a bélyegkép; a biztosan nem vágható XMP viszont a mezőivel együtt
 //! változatlan marad. Ahol nincs bélyegkép, a blokk bájtra változatlan.
 
+use std::collections::BTreeMap;
 use std::ops::Range;
 
 use super::{app1, MAX_SZEGMENS, XMP_ID};
@@ -11,6 +12,17 @@ const FOTOSHOP_ID: &[u8] = b"Photoshop 3.0\0";
 const BELYEG_FEJEK: [&[u8]; 2] = [b"8BIM\x04\x09", b"8BIM\x04\x0C"];
 const XMP_URI: &[u8] = b"http://ns.adobe.com/xap/1.0/";
 const GIMG_URI: &[u8] = b"http://ns.adobe.com/xap/1.0/g/img/";
+const EXT_XMP_ID: &[u8] = b"http://ns.adobe.com/xmp/extension/\0";
+const EXT_XMP_FEJ: usize = 32 + 4 + 4;
+const EXT_XMP_MAX_ADAT: usize = MAX_SZEGMENS - 2 - EXT_XMP_ID.len() - EXT_XMP_FEJ;
+
+enum XmpBelyegEredmeny {
+    Nincs,
+    Kesz(Vec<u8>),
+    NemVaghato,
+}
+
+type ExtensionDarab = (usize, u32, u32, Vec<u8>);
 
 fn fotoshop_e(szegmens: &[u8]) -> bool {
     szegmens.get(1) == Some(&0xED)
@@ -85,31 +97,257 @@ fn kovetkezo_eroforras(b: &[u8]) -> usize {
         .map_or(b.len(), |i| i + 1)
 }
 
-/// Az XMP-szegmens bélyegkép nélkül. Ha a bélyegkép nem vágható ki biztosan (csonka elem, nem
-/// bájtonkénti kódolás), a szegmens bájtra változatlan, ahogy a PicasaPy-ban: a forrás mezői nem
-/// veszhetnek el.
-pub(super) fn xmp_belyegkep_nelkul(szegmens: Vec<u8>) -> Vec<u8> {
-    vagott_xmp(&szegmens).unwrap_or(szegmens)
+/// A bélyegképet hordozó XMP mezőket kiveszi, és az extension csomagot újradarabolja.
+/// Vágott képnél a biztonságosan nem feldolgozható, bélyegképet hordozó csomag kimarad.
+pub(super) fn xmp_szegmensek_belyegkep_nelkul(
+    szegmensek: Vec<Vec<u8>>,
+    vagott: bool,
+) -> Vec<Vec<u8>> {
+    let mut helyettesites: Vec<Option<Vec<Vec<u8>>>> = std::iter::repeat_with(|| None)
+        .take(szegmensek.len())
+        .collect();
+    let mut kihagy = vec![false; szegmensek.len()];
+    let mut guid_cserek = Vec::new();
+
+    for (i, szegmens) in szegmensek.iter().enumerate() {
+        if !app1_e(szegmens, XMP_ID) {
+            continue;
+        }
+        match xmp_szegmens_tisztitasa(szegmens) {
+            XmpBelyegEredmeny::Nincs => {}
+            XmpBelyegEredmeny::Kesz(uj) => helyettesites[i] = Some(vec![uj]),
+            XmpBelyegEredmeny::NemVaghato if vagott => kihagy[i] = true,
+            XmpBelyegEredmeny::NemVaghato => {}
+        }
+    }
+
+    let mut csoportok: BTreeMap<[u8; 32], Vec<ExtensionDarab>> = BTreeMap::new();
+    let mut hibas_extension = Vec::new();
+    for (i, szegmens) in szegmensek.iter().enumerate() {
+        if !app1_e(szegmens, EXT_XMP_ID) {
+            continue;
+        }
+        if let Some((guid, teljes, eltol, adat)) = ext_xmp_adat(szegmens) {
+            csoportok
+                .entry(guid)
+                .or_default()
+                .push((i, teljes, eltol, adat));
+        } else {
+            hibas_extension.push(i);
+        }
+    }
+    if vagott {
+        for i in hibas_extension {
+            kihagy[i] = true;
+        }
+    }
+
+    for (guid, mut darabok) in csoportok {
+        let indexek: Vec<usize> = darabok.iter().map(|d| d.0).collect();
+        let Some(csomag) = ext_xmp_osszerakas(&mut darabok) else {
+            if vagott {
+                for i in indexek {
+                    kihagy[i] = true;
+                }
+            }
+            continue;
+        };
+        let tisztitott = match xmp_csomag_tisztitasa(&csomag) {
+            XmpBelyegEredmeny::Nincs => continue,
+            XmpBelyegEredmeny::NemVaghato if vagott => {
+                for i in indexek {
+                    kihagy[i] = true;
+                }
+                continue;
+            }
+            XmpBelyegEredmeny::NemVaghato => continue,
+            XmpBelyegEredmeny::Kesz(uj) => uj,
+        };
+        let uj_guid = md5_hex(&tisztitott);
+        let Some(uj_szegmensek) = ext_xmp_darabolas(&uj_guid, &tisztitott) else {
+            if vagott {
+                for i in indexek {
+                    kihagy[i] = true;
+                }
+            }
+            continue;
+        };
+        let Some(&elso) = indexek.iter().min() else {
+            continue;
+        };
+        helyettesites[elso] = Some(uj_szegmensek);
+        for &i in &indexek {
+            if i != elso {
+                kihagy[i] = true;
+            }
+        }
+        if guid != uj_guid {
+            guid_cserek.push((guid, uj_guid));
+        }
+    }
+
+    if !guid_cserek.is_empty() {
+        for (i, szegmens) in szegmensek.iter().enumerate() {
+            if kihagy[i] || !app1_e(szegmens, XMP_ID) {
+                continue;
+            }
+            let mut uj = helyettesites[i]
+                .clone()
+                .unwrap_or_else(|| vec![szegmens.clone()]);
+            for egy in &mut uj {
+                for (regi, uj_guid) in &guid_cserek {
+                    *egy = extended_hivatkozas_csere(egy, regi, uj_guid);
+                }
+            }
+            if uj.first() != Some(szegmens) || uj.len() != 1 {
+                helyettesites[i] = Some(uj);
+            }
+        }
+    }
+
+    let mut ki = Vec::new();
+    for (i, szegmens) in szegmensek.into_iter().enumerate() {
+        if kihagy[i] {
+            continue;
+        }
+        if let Some(uj) = helyettesites[i].take() {
+            ki.extend(uj);
+        } else {
+            ki.push(szegmens);
+        }
+    }
+    ki
 }
 
-/// A bélyegkép nélkül újra összerakott szegmens; `None`, ha nincs mit, vagy nem lehet biztosan
-/// kivágni.
-fn vagott_xmp(szegmens: &[u8]) -> Option<Vec<u8>> {
-    let csomag = szegmens.get(4 + XMP_ID.len()..)?;
+fn app1_e(szegmens: &[u8], azonosito: &[u8]) -> bool {
+    szegmens.get(1) == Some(&0xE1) && szegmens.get(4..).is_some_and(|t| t.starts_with(azonosito))
+}
+
+fn xmp_szegmens_tisztitasa(szegmens: &[u8]) -> XmpBelyegEredmeny {
+    let Some(csomag) = szegmens.get(4 + XMP_ID.len()..) else {
+        return XmpBelyegEredmeny::Nincs;
+    };
+    match xmp_csomag_tisztitasa(csomag) {
+        XmpBelyegEredmeny::Kesz(tiszta) => {
+            app1(XMP_ID, &tiszta).map_or(XmpBelyegEredmeny::NemVaghato, XmpBelyegEredmeny::Kesz)
+        }
+        egyeb => egyeb,
+    }
+}
+
+fn xmp_csomag_tisztitasa(csomag: &[u8]) -> XmpBelyegEredmeny {
     let nullmentes: Vec<u8> = csomag.iter().copied().filter(|&b| b != 0).collect();
     let elotagok = Elotagok::uj(&nullmentes);
     if !van_belyegkep(&nullmentes, &elotagok) {
-        return None;
+        return XmpBelyegEredmeny::Nincs;
     }
-    let vege = csomag.iter().rposition(|&b| b != 0)? + 1;
+    let Some(vege) = csomag.iter().rposition(|&b| b != 0).map(|i| i + 1) else {
+        return XmpBelyegEredmeny::NemVaghato;
+    };
     if csomag[..vege].contains(&0) {
-        return None;
+        return XmpBelyegEredmeny::NemVaghato;
     }
-    let tiszta = kivag(&csomag[..vege], &elotagok)?;
+    let Some(tiszta) = kivag(&csomag[..vege], &elotagok) else {
+        return XmpBelyegEredmeny::NemVaghato;
+    };
     if van_belyegkep(&tiszta, &elotagok) {
+        return XmpBelyegEredmeny::NemVaghato;
+    }
+    XmpBelyegEredmeny::Kesz(tiszta)
+}
+
+fn ext_xmp_adat(szegmens: &[u8]) -> Option<([u8; 32], u32, u32, Vec<u8>)> {
+    let adat = szegmens.get(4..)?.strip_prefix(EXT_XMP_ID)?;
+    let guid: [u8; 32] = adat.get(..32)?.try_into().ok()?;
+    let teljes = u32::from_be_bytes(adat.get(32..36)?.try_into().ok()?);
+    let eltol = u32::from_be_bytes(adat.get(36..40)?.try_into().ok()?);
+    Some((guid, teljes, eltol, adat.get(40..)?.to_vec()))
+}
+
+fn ext_xmp_osszerakas(darabok: &mut [ExtensionDarab]) -> Option<Vec<u8>> {
+    let teljes = usize::try_from(darabok.first()?.1).ok()?;
+    if darabok
+        .iter()
+        .any(|d| usize::try_from(d.1).ok() != Some(teljes))
+    {
         return None;
     }
-    app1(XMP_ID, &tiszta)
+    darabok.sort_by_key(|d| d.2);
+    let mut osszes = 0usize;
+    for (_, _, eltol, adat) in darabok.iter() {
+        if usize::try_from(*eltol).ok()? != osszes {
+            return None;
+        }
+        osszes = osszes.checked_add(adat.len())?;
+        if osszes > teljes {
+            return None;
+        }
+    }
+    if osszes != teljes {
+        return None;
+    }
+    let mut csomag = Vec::with_capacity(teljes);
+    for (_, _, _, adat) in darabok {
+        csomag.extend_from_slice(adat);
+    }
+    Some(csomag)
+}
+
+fn md5_hex(adat: &[u8]) -> [u8; 32] {
+    const HEX: &[u8; 16] = b"0123456789ABCDEF";
+    let mut ki = [0; 32];
+    for (i, b) in crate::gyujtemeny_jelszo::md5(adat).iter().enumerate() {
+        ki[i * 2] = HEX[usize::from(*b >> 4)];
+        ki[i * 2 + 1] = HEX[usize::from(*b & 0x0F)];
+    }
+    ki
+}
+
+fn ext_xmp_darabolas(guid: &[u8; 32], csomag: &[u8]) -> Option<Vec<Vec<u8>>> {
+    let teljes = u32::try_from(csomag.len()).ok()?;
+    let darabok: Vec<&[u8]> = if csomag.is_empty() {
+        vec![&[]]
+    } else {
+        csomag.chunks(EXT_XMP_MAX_ADAT).collect()
+    };
+    darabok
+        .iter()
+        .enumerate()
+        .map(|(i, adat)| {
+            let mut torzs = Vec::with_capacity(EXT_XMP_FEJ + adat.len());
+            torzs.extend_from_slice(guid);
+            torzs.extend_from_slice(&teljes.to_be_bytes());
+            torzs.extend_from_slice(
+                &u32::try_from(i.checked_mul(EXT_XMP_MAX_ADAT)?)
+                    .ok()?
+                    .to_be_bytes(),
+            );
+            torzs.extend_from_slice(adat);
+            app1(EXT_XMP_ID, &torzs)
+        })
+        .collect()
+}
+
+fn extended_hivatkozas_csere(szegmens: &[u8], regi: &[u8; 32], uj: &[u8; 32]) -> Vec<u8> {
+    let Some(csomag) = szegmens.get(4 + XMP_ID.len()..) else {
+        return szegmens.to_vec();
+    };
+    let mut ki = Vec::with_capacity(csomag.len());
+    let mut hely = 0;
+    while hely < csomag.len() {
+        if csomag.get(hely..hely + regi.len()) == Some(regi.as_slice()) {
+            ki.extend_from_slice(uj);
+            hely += regi.len();
+        } else {
+            ki.push(csomag[hely]);
+            hely += 1;
+        }
+    }
+    if ki == csomag {
+        szegmens.to_vec()
+    } else {
+        app1(XMP_ID, &ki).unwrap_or_else(|| szegmens.to_vec())
+    }
 }
 
 /// A két érintett névtér előtagjai: a szokásosak és a csomagban deklaráltak. Az XMP-nél az üres
