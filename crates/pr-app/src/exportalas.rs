@@ -4,11 +4,10 @@
 //! átvitel, a szerkesztések beégetése (#737, #786), vízjel (#785), a mentett
 //! felirat (#814). Következő: párbeszéd.
 
-use image::{imageops, RgbImage};
+use image::RgbImage;
 use pr_ini::mezok::photo_fields;
 use pr_ini::{Encoding, IniDocument};
-use pr_render::lanc::szoveg::{aktiv_ertelmezese, SzovegBlokk, SzovegErtek};
-use pr_render::szoveg_rajz::felirat_rajzolas_betukkel;
+use pr_render::lanc::szoveg::SzovegBlokk;
 use pr_render::vagas::{alkalmaz_vagassal_folyamban_jelzessel, tenyleges_lepesek};
 use std::collections::HashMap;
 use std::fs::File;
@@ -16,6 +15,8 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+#[path = "exportalas_felirat.rs"]
+mod felirat;
 #[path = "exportalas_film.rs"]
 mod film;
 #[path = "exportalas_ini.rs"]
@@ -35,10 +36,9 @@ pub(crate) fn jpeg_420(kep: &image::RgbImage, minoseg: u8) -> Result<Vec<u8>, St
 pub(crate) mod metaadat;
 #[path = "exportalas_vizjel.rs"]
 mod vizjel;
+
+pub(crate) use felirat::{bekapcsolt_feliratok, felirat_raegetese, tukroz_es_forgat};
 pub const MERET_ELOBEALLITASOK: [u32; 7] = [320, 480, 640, 800, 1024, 1200, 1600];
-/// A szerkesztő előnézetének hosszabb éle (a PicasaPy `_MAX_PREVIEW_EDGE`-e): a felirat körvonala
-/// ezen a vásznon legfeljebb 8 képpont, ezért a nagyobb képen arányosan vastagabb.
-const SZERKESZTO_ELONEZET_EL: u32 = 2560;
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum MinosegFokozat {
     #[default]
@@ -578,17 +578,6 @@ fn szerkesztes(forras: &Path) -> Result<Szerkesztes, String> {
     })
 }
 
-/// A `text=` blokkjai, ha a felirat nincs kikapcsolva (`textactive=0`); az üres tartalmúak nem.
-fn bekapcsolt_feliratok(text: Option<&str>, textactive: Option<&str>) -> Vec<SzovegBlokk> {
-    match text.map(SzovegErtek::ertelmez) {
-        Some(SzovegErtek::Blokkok(blokkok)) if aktiv_ertelmezese(textactive) => blokkok
-            .into_iter()
-            .filter(|b| !b.tartalom.is_empty())
-            .collect(),
-        _ => Vec::new(),
-    }
-}
-
 fn nem_utf8_szakasz<'a>(
     dokumentum: &'a IniDocument,
     nev_os: &std::ffi::OsStr,
@@ -626,25 +615,10 @@ fn renderelt(
     // a körvonal léptéke a forrásé, nem a vágotté: a szerkesztő is a forrást kicsinyíti
     let hosszabb_el = kep.width().max(kep.height());
     let lepesek = tenyleges_lepesek(&szerkesztes.lanc, szerkesztes.crop.as_deref());
-    let (mut kep, vagott) = alkalmaz_vagassal_folyamban_jelzessel(&lepesek, &kep, 1.0, szemcsek);
-    if !szerkesztes.feliratok.is_empty() {
-        let leptek = (hosszabb_el as f32 / SZERKESZTO_ELONEZET_EL as f32).max(1.0);
-        let feloldo = crate::szoveg_betuk::mentett_betu_betoltve;
-        kep = felirat_rajzolas_betukkel(&kep, &szerkesztes.feliratok, leptek, &feloldo);
-    }
-    if szerkesztes.tukrozes & 1 != 0 {
-        imageops::flip_horizontal_in_place(&mut kep);
-    }
-    if szerkesztes.tukrozes & 2 != 0 {
-        imageops::flip_vertical_in_place(&mut kep);
-    }
+    let (kep, vagott) = alkalmaz_vagassal_folyamban_jelzessel(&lepesek, &kep, 1.0, szemcsek);
+    let kep = felirat_raegetese(kep, &szerkesztes.feliratok, hosszabb_el);
     Ok((
-        match szerkesztes.forgatas % 4 {
-            1 => imageops::rotate90(&kep),
-            2 => imageops::rotate180(&kep),
-            3 => imageops::rotate270(&kep),
-            _ => kep,
-        },
+        tukroz_es_forgat(kep, szerkesztes.tukrozes, szerkesztes.forgatas),
         vagott,
     ))
 }
