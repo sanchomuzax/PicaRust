@@ -70,7 +70,7 @@ pub(super) fn kep_torlodik(pad: &mut FelsosavProba, ut: &Path) -> Result<(), Str
 }
 
 /// A 2-es kép a nézett, majd a Rejtett képek kikapcsolása után a sáv közepén a 3-as áll.
-fn rejtett_nezett_kep(pad: &mut FelsosavProba) -> Result<RgbImage, String> {
+pub(super) fn rejtett_nezett_kep(pad: &mut FelsosavProba) -> Result<RgbImage, String> {
     rejtve_es_latszik(pad, &[2]);
     let menu = Menu::bekot(pad);
     pad.kovetkezo(1)?;

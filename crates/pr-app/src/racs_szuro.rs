@@ -242,8 +242,23 @@ impl Allapot {
     /// A horgonykép útja a képlista cseréje előtt, hogy utána is követhető legyen.
     pub(super) fn horgony_utja(&mut self) -> Option<PathBuf> {
         self.nezo_helyet_jegyez();
-        let foto = self.fotok.get(self.nezo_horgony()?)?;
-        Some(foto.ut.clone())
+        self.nezo_celkep_ut()
+    }
+
+    /// A néző képre ható parancsainak közös célképe: a filmszalag közepén álló kép (PicasaPy
+    /// `currentIndex`), rejtett nézett képnél is.
+    pub(crate) fn nezo_celkep_ut(&self) -> Option<PathBuf> {
+        Some(self.fotok.get(self.nezo_horgony()?)?.ut.clone())
+    }
+
+    /// Az átnevezett rejtett kép az új néven is rejtett marad.
+    pub(super) fn rejtett_utat_atir(&mut self, regi: &Path, uj: &Path) {
+        let szures = &mut self.szures;
+        for halmaz in [&mut szures.rejtettek, &mut szures.sajat_rejtettek] {
+            if halmaz.remove(regi) {
+                halmaz.insert(uj.to_path_buf());
+            }
+        }
     }
 
     /// A képlista cseréje után a horgony ugyanazon a képen marad. Ha a nézett kép eltűnt, csak
@@ -278,7 +293,8 @@ impl Allapot {
             // kiszűrt nézett képnél a sorszám későbbi eltolódása a nagy képet is váltja
             self.szures.nezo_rejtett = horgony.is_some();
         }
-        if eltunt && kiszurt {
+        // a törölt kép sorszámán egy másik, látszó kép állhat: az sem maradhat a nagy kép
+        if eltunt && self.nezett.is_some() {
             self.nezett = horgony;
             self.szures.nezo_rejtett = false;
             if horgony.is_none() {

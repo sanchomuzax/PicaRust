@@ -339,12 +339,7 @@ impl Kezelo {
         let kepek: Vec<Atnevezendo> = {
             let allapot = self.allapot.borrow();
             let utak = if app.get_nezo_nyitva() {
-                allapot
-                    .nezett
-                    .and_then(|id| allapot.fotok.get(id))
-                    .map(|foto| foto.ut.clone())
-                    .into_iter()
-                    .collect()
+                allapot.nezo_celkep_ut().into_iter().collect()
             } else {
                 allapot.kijelolt_utak()
             };
@@ -450,7 +445,13 @@ impl Kezelo {
             self.kijeloles.kattintas(id, true, false, None);
         }
         self.kijeloles_frissites(app);
-        if let Ok(id) = i32::try_from(id) {
+        // a változás már követte az átnevezést (#718); a kép csak akkor nyílik újra, ha a
+        // párosítás nem sikerült
+        let nyitando = {
+            let allapot = self.allapot.borrow();
+            allapot.nezett != Some(id) && allapot.nezo_rejtett_hely().is_none()
+        };
+        if let Some(id) = i32::try_from(id).ok().filter(|_| nyitando) {
             app.invoke_kep_megnyitva(id);
         }
     }

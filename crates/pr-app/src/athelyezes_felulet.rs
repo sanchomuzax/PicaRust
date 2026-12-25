@@ -516,11 +516,9 @@ impl super::Kezelo {
         if !matches!(self.athelyezes.szakasz, Szakasz::Nyugalom) {
             return;
         }
-        // nyitott nézőben a látott kép a forrás (PicasaPy `photoActionRows`)
+        // nyitott nézőben a parancsok közös célképe a forrás (PicasaPy `photoActionRows`)
         let utak = if app.get_nezo_nyitva() {
-            let allapot = self.allapot.borrow();
-            let latott = allapot.nezett.and_then(|id| allapot.fotok.get(id));
-            latott.map(|foto| foto.ut.clone()).into_iter().collect()
+            self.allapot.borrow().nezo_celkep_ut().into_iter().collect()
         } else {
             self.allapot.borrow().kijelolt_utak()
         };

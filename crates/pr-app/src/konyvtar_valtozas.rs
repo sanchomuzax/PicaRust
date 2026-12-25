@@ -19,6 +19,8 @@ use std::time::Instant;
 
 #[path = "konyvtar_valtozas_mappakezelo.rs"]
 mod mappakezelo;
+#[path = "konyvtar_valtozas_nezo.rs"]
+mod nezo_atnevezes;
 /// A mentett kizárás szűrője: a közös láthatósági szabály (#662), és a háttérben (linken át)
 /// nem látszónak talált mappák (#535).
 #[derive(Clone)]
@@ -550,6 +552,7 @@ impl Kezelo {
                     }
                 }
             }
+            NezoTeendo::Atnevezes => self.atnevezett_nezot_igazit(app, nezo),
             NezoTeendo::Kiurites => {
                 let mut szerkeszto = self.szerkeszto.borrow_mut();
                 szerkeszto.uresre();
