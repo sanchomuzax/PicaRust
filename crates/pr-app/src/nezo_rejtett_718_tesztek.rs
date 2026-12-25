@@ -209,6 +209,27 @@ fn az_elotte_is_elrejtett_kepek_utan_a_sav_a_regi_latszo_sorszamot_tartja() -> R
 }
 
 #[test]
+fn rejtett_nezett_kepbol_kilepve_a_helyere_lepo_kep_lesz_kijelolve() -> Result<(), String> {
+    nagy_vermu_proba(|| {
+        let mut pad = FelsosavProba::uj("718-menu-kilepes")?;
+        rejtve_es_latszik(&mut pad, &[1]);
+        let menu = Menu::bekot(&pad);
+        pad.kovetkezo(1)?;
+        varj_szerkesztot(&mut pad)?;
+        menu.rejtett_kepek(&mut pad)?;
+        pad.proba.varj("a 2-es kép a rejtett helyére lép", |proba| {
+            let cella = proba.app.get_nezo_filmszalag().row_data(3);
+            cella.is_some_and(|c| c.id == 2)
+        })?;
+        pad.proba.app.invoke_vissza();
+        pad.proba.kezelo.utem(&pad.proba.app);
+        assert!(!pad.proba.app.get_nezo_nyitva());
+        assert_eq!(pad.proba.kezelo.kijeloles.kijelolt(), &[2]);
+        Ok(())
+    })
+}
+
+#[test]
 fn a_mappa_vegen_elrejtett_kepnel_a_sav_a_kovetkezo_mappara_all() -> Result<(), String> {
     nagy_vermu_proba(|| {
         let mut pad = FelsosavProba::uj("718-menu-mappa-vege")?;

@@ -442,7 +442,8 @@ pub(super) fn bekot_visszahivasok(
     app.on_vissza(move || {
         let Some(app) = gyenge.upgrade() else { return };
         let nezo_nyitva = app.get_nezo_nyitva();
-        let nezet_id = a.borrow().nezett;
+        // rejtett nézett képnél a sáv közepén álló kép lesz kijelölve, mint a PicasaPy-ban (#718)
+        let nezet_id = a.borrow().nezo_horgony();
         // nyitott néző nélkül ez az Esc a könyvtárban: a kijelölést törli
         if nezo_nyitva {
             if let Some(id) = nezet_id {
