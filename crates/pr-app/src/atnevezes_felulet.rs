@@ -9,7 +9,6 @@ use crate::fajlmuveletek::{FajlTeendo, FajlTerv, MuveletFajta, UtkozesHazirend, 
 use crate::felulet::Kezelo;
 use crate::mappalista_nezet::TaroltErtek;
 use crate::{AppWindow, AthelyezesAllapot, AthelyezesLap};
-use datum::datum_utotag;
 use slint::ComponentHandle;
 use std::{
     io::ErrorKind,
@@ -76,58 +75,81 @@ pub(super) fn jelolok_frissit(app: &AppWindow, jelolok: (bool, bool)) {
     }
 }
 
-/// A területi beállítás választása: az LC_ALL előzi az LC_TIME és a LANG
-/// értékét, Windowson a rendszer beállítása jön utána, mint a QLocale.system().
-fn nyelv_valasztas(kornyezet: [Option<String>; 3], rendszer: Option<String>) -> String {
-    kornyezet
-        .into_iter()
-        .chain([rendszer])
-        .flatten()
-        .find(|ertek| !ertek.trim().is_empty())
+/// A területi beállítás választása: Windows a rendszerkultúrát, máshol LC_ALL, LC_TIME, LANG.
+fn nyelv_valasztas(
+    kornyezet: [Option<String>; 3],
+    rendszer: Option<String>,
+    windows: bool,
+) -> String {
+    let kivalasztott = if windows {
+        rendszer.filter(|ertek| !ertek.trim().is_empty())
+    } else {
+        kornyezet
+            .into_iter()
+            .chain([rendszer])
+            .flatten()
+            .find(|ertek| !ertek.trim().is_empty())
+    };
+    kivalasztott
         .map(|ertek| ertek.trim().replace('-', "_"))
         .unwrap_or_else(|| "hu".to_owned())
 }
 
-/// Windowson nincs LC_TIME és LANG, a felhasználó területi beállítását a
-/// rendszer adja, kötőjeles alakban, például hu-HU.
+/// Windows a futó felhasználó rövid dátum- és időmintáit is a kultúrából veszi.
 #[cfg(windows)]
-fn rendszer_beallitas() -> Option<String> {
+fn rendszer_beallitas() -> datum::Beallitas {
+    windows_kimenet().unwrap_or_else(|| datum::beallitas("hu"))
+}
+
+#[cfg(windows)]
+fn windows_kimenet() -> Option<datum::Beallitas> {
     use crate::elso_inditas::meghajtok::powershell_kimenet;
-    powershell_kimenet("[Globalization.CultureInfo]::CurrentCulture.Name")
-        .ok()
-        .map(|kimenet| String::from_utf8_lossy(&kimenet).trim().to_owned())
+    const PARANCS: &str = "[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); $ci = [Globalization.CultureInfo]::CurrentCulture; $d = $ci.DateTimeFormat; [Console]::WriteLine(@($ci.Name, $d.ShortDatePattern, $d.ShortTimePattern, $d.DateSeparator, $d.TimeSeparator, $d.AMDesignator, $d.PMDesignator) -join [char]31)";
+    let kimenet = powershell_kimenet(PARANCS).ok()?;
+    let szoveg = String::from_utf8_lossy(&kimenet);
+    let mut mezok = szoveg.trim_end_matches(['\r', '\n']).split('\x1f');
+    let nev = mezok.next()?.to_owned();
+    let datum = mezok.next()?;
+    let ido = mezok.next()?;
+    let datum_elvalaszto = mezok.next()?;
+    let ido_elvalaszto = mezok.next()?;
+    let delelott = mezok.next()?;
+    let delutan = mezok.next()?;
+    let nyelv = nyelv_valasztas([None, None, None], Some(nev), true);
+    Some(
+        datum::windows_beallitas(
+            &nyelv,
+            datum,
+            ido,
+            datum_elvalaszto,
+            ido_elvalaszto,
+            delelott,
+            delutan,
+        )
+        .unwrap_or_else(|| datum::beallitas(&nyelv)),
+    )
 }
 
 #[cfg(not(windows))]
-fn rendszer_beallitas() -> Option<String> {
-    None
-}
-
-fn rendszer_nyelv() -> String {
+fn rendszer_beallitas() -> datum::Beallitas {
     let kornyezet = [
         std::env::var("LC_ALL").ok(),
         std::env::var("LC_TIME").ok(),
         std::env::var("LANG").ok(),
     ];
-    // a rendszer beállítása Windowson folyamatot indít, ezért csak akkor
-    // kérjük le, ha a környezeti változók üresek
-    let rendszer = kornyezet
-        .iter()
-        .all(|ertek| {
-            ertek
-                .as_deref()
-                .is_none_or(|szoveg| szoveg.trim().is_empty())
-        })
-        .then(rendszer_beallitas)
-        .flatten();
-    nyelv_valasztas(kornyezet, rendszer)
+    datum::beallitas(&nyelv_valasztas(kornyezet, None, false))
 }
 
 /// Az alapnév a jelölők utótagjaival; hiányzó metaadatnál az utótag kimarad.
-fn torzs(alap: &str, kep: &Atnevezendo, jelolok: (bool, bool), nyelv: &str) -> String {
+fn torzs(
+    alap: &str,
+    kep: &Atnevezendo,
+    jelolok: (bool, bool),
+    beallitas: Option<&datum::Beallitas>,
+) -> String {
     let mut reszek = vec![alap.to_owned()];
-    if let (true, Some(datum)) = (jelolok.0, &kep.datum) {
-        reszek.push(datum_utotag(datum, nyelv));
+    if let (true, Some(felvetel), Some(beallitas)) = (jelolok.0, &kep.datum, beallitas) {
+        reszek.push(datum::datum_utotag_beallitassal(felvetel, beallitas));
     }
     if let (true, Some((szel, mag))) = (jelolok.1, kep.meret) {
         if szel > 0 && mag > 0 {
@@ -186,16 +208,12 @@ fn vegrehajt(
         Err(hiba) => Err(format!("{}: {hiba}", ut.display())),
     };
     // a területi beállítás csak a dátumhoz kell, Windowson folyamatot indít
-    let nyelv = if jelolok.0 {
-        rendszer_nyelv()
-    } else {
-        String::new()
-    };
+    let beallitas = jelolok.0.then(rendszer_beallitas);
     let mut kihagyott = Vec::new();
     let mut celok = Vec::new();
     for (sorszam, kep) in kepek.iter().enumerate() {
         let ut = &kep.ut;
-        let nev = match cel_nev(&torzs(alap, kep, jelolok, &nyelv), ut, &szabad) {
+        let nev = match cel_nev(&torzs(alap, kep, jelolok, beallitas.as_ref()), ut, &szabad) {
             Ok(nev) => nev,
             // a cél ellenőrzésének hibája csak ezt a fájlt hagyja ki, a
             // köteg a következő fájllal folytatódik

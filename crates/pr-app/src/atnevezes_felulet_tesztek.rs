@@ -7,6 +7,90 @@ use crate::racsmodell::Allapot;
 use slint::platform::{Key, WindowEvent};
 use slint::{ComponentHandle, SharedString};
 use std::time::Duration;
+
+#[test]
+fn a_702_regi_qt_nyelvkodok_es_valtozatok_terulete_megmarad() {
+    for (nyelv, vart) in [
+        ("tl", "8-1-2004 9-05-03 AM"),
+        ("sh", "1. 8. 2004. 09-05-03"),
+        ("mo", "01.08.2004 09-05-03"),
+        ("in", "01-08-2004 09.05.03"),
+        ("iw", "1.8.2004 9-05-03"),
+        ("zh-TW_pronun", "2004-8-1 上午9-05-03"),
+        ("en_GB_valami", "01-08-2004 09-05-03"),
+    ] {
+        assert_eq!(
+            datum::datum_utotag("2004-08-01T09:05:03", nyelv),
+            vart,
+            "{nyelv}"
+        );
+    }
+}
+
+#[test]
+fn a_702_picasapy_idobelyeg_esetekben_az_ido_es_a_nyers_hibas_datum_latszik() {
+    for (iso, nyelv, vart) in [
+        ("2004-08-01T09:05", "en_US", "8-1-2004 9-05-00 AM"),
+        ("2004-08-01T09:05:03.125", "en_US", "8-1-2004 9-05-03 AM"),
+        ("2004-08-01T09:05:03Z", "en_US", "8-1-2004 9-05-03 AM"),
+        ("2004-08-01T09:05:03+02:30", "en_US", "8-1-2004 9-05-03 AM"),
+        ("2004-02-30T09:05:03", "en_US", "2004-02-30"),
+    ] {
+        assert_eq!(datum::datum_utotag(iso, nyelv), vart, "{iso}");
+    }
+}
+
+#[test]
+fn a_702_windows_a_sajat_rovid_formajat_hasznalja_es_kihagyja_a_kornyezetet() {
+    let beallitas = datum::windows_beallitas("en-US", "M/d/yy", "h:mm tt", ".", ".", "AM", "PM");
+    assert!(beallitas.is_some(), "a Windows rövid mintái átalakíthatók");
+    let Some(beallitas) = beallitas else {
+        return;
+    };
+    assert_eq!(
+        datum::datum_utotag_beallitassal("2004-08-01T14:30:45", &beallitas),
+        "8.1.2004 2.30.45 PM"
+    );
+    assert_eq!(
+        datum::windows_minta("dd.MM.yy", true, ".", ":").as_deref(),
+        Some("dd.MM.yyyy")
+    );
+    // a mintában már szereplő másodperc nem kerül bele még egyszer, az idézett szöveg nem elválasztó
+    for (minta, vart) in [
+        ("H:mm:ss", "H:mm:ss"),
+        ("h:mm:ss tt", "h:mm:ss Ap"),
+        ("H'h'mm", "H'h'mm:ss"),
+        ("H\"s\"mm", "H's'mm:ss"),
+    ] {
+        assert_eq!(datum::windows_minta(minta, false, "/", ":").as_deref(), Some(vart), "{minta}");
+    }
+    assert_eq!(
+        datum::datum_utotag("2004-08-01T14:30:45", "EN_us"),
+        datum::datum_utotag("2004-08-01T14:30:45", "en_US")
+    );
+    assert_eq!(
+        nyelv_valasztas(
+            [
+                Some("en_US".into()),
+                Some("de_DE".into()),
+                Some("fi_FI".into())
+            ],
+            Some("hu-HU".into()),
+            true,
+        ),
+        "hu_HU"
+    );
+}
+
+#[cfg(windows)]
+#[test]
+fn a_702_windows_futaskor_lekeri_a_felhasznaloi_rovid_formakat() {
+    let beallitas = windows_kimenet().expect("a Windows kultúra rövid mintái elérhetők");
+    let utotag = datum::datum_utotag_beallitassal("2004-08-01T14:30:45", &beallitas);
+    assert!(utotag.contains("2004"), "{utotag}");
+    assert!(!utotag.contains(':'), "{utotag}");
+}
+
 #[test]
 fn a_celnev_es_a_bevitel_a_picasapy_szabalyat_koveti() {
     let foglalt = ["nyaralas.jpg", "nyaralas-001.jpg", "kep-2.jpg"];
@@ -55,7 +139,7 @@ fn a_celnev_es_a_bevitel_a_picasapy_szabalyat_koveti() {
         ("2004-08-01T12:59:59", "zh_TW", "2004-8-1 下午12-59-59"),
         ("ismeretlen idő", "hu_HU", "ismeretlen"),
     ] {
-        assert_eq!(datum_utotag(iso, nyelv), vart);
+        assert_eq!(datum::datum_utotag(iso, nyelv), vart);
     }
     // minden területi beállítás a PicasaPy valódi kimenetéhez mérve (#702)
     let mert = include_str!("../referencia/picasapy-datumformak/elvart.tsv");
@@ -66,7 +150,7 @@ fn a_celnev_es_a_bevitel_a_picasapy_szabalyat_koveti() {
             .iter()
             .zip(&mezok[1..])
         {
-            let sajat = datum_utotag(iso, mezok[0]);
+            let sajat = datum::datum_utotag(iso, mezok[0]);
             if sajat != *vart {
                 elteresek.push(format!("{}: {sajat} / {vart}", mezok[0]));
             }
@@ -79,21 +163,23 @@ fn a_celnev_es_a_bevitel_a_picasapy_szabalyat_koveti() {
         datum: Some("2004-08-01T14:30:45".to_owned()),
         meret: Some((640, 480)),
     };
+    let beallitas = datum::beallitas("hu_HU");
     assert_eq!(
-        torzs("nyar", &kep, (true, true), "hu_HU"),
+        torzs("nyar", &kep, (true, true), Some(&beallitas)),
         "nyar 2004. 08. 01. 14-30-45 640x480"
     );
-    assert_eq!(torzs("nyar", &kep, (false, false), "hu_HU"), "nyar");
+    assert_eq!(torzs("nyar", &kep, (false, false), None), "nyar");
     // az LC_ALL előzi az LC_TIME értékét, Windowson a rendszeré jön
     assert_eq!(
         nyelv_valasztas(
             [Some("fi_FI".into()), Some("de_DE".into()), None],
-            Some("hu-HU".into())
+            Some("hu-HU".into()),
+            false,
         ),
         "fi_FI"
     );
     assert_eq!(
-        nyelv_valasztas([None, None, None], Some("hu-HU".into())),
+        nyelv_valasztas([None, None, None], Some("hu-HU".into()), false),
         "hu_HU"
     );
     // csak kis- és nagybetűs változásnál Windowson nincs sorszám-utótag,
