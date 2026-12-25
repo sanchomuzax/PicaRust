@@ -206,8 +206,7 @@ impl AthelyezesKezelo {
         f.set_lap(AthelyezesLap::Halad);
         let (ki, be) = mpsc::channel();
         std::thread::spawn(move || {
-            if let Err(jelentes) =
-                crate::exportalas::elozetes_ellenorzes(&utak, &cel, szabad_hely)
+            if let Err(jelentes) = crate::exportalas::elozetes_ellenorzes(&utak, &cel, szabad_hely)
             {
                 let _ = ki.send(ExportUzenet::Kesz(jelentes, cel));
                 return;

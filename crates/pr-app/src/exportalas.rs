@@ -733,11 +733,11 @@ mod minoseg_tesztek;
 mod tesztek;
 
 #[cfg(test)]
+#[path = "exportalas_ini_tesztek.rs"]
+mod maradek_738_ini;
+#[cfg(test)]
 #[path = "exportalas_787_tesztek.rs"]
 mod tesztek_787;
 #[cfg(test)]
 #[path = "exportalas_urites_tesztek.rs"]
 mod urites_tesztek;
-#[cfg(test)]
-#[path = "exportalas_ini_tesztek.rs"]
-mod maradek_738_ini;

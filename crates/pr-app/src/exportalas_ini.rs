@@ -52,6 +52,8 @@ pub(super) fn ir(cel: &Path, sorok: &[Sor]) {
             })
     });
     if let Err(hiba) = eredmeny {
-        crate::naplo(&format!("export: a képaláírás nem került az ini-be: {hiba}"));
+        crate::naplo(&format!(
+            "export: a képaláírás nem került az ini-be: {hiba}"
+        ));
     }
 }

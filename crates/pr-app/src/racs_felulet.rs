@@ -319,12 +319,11 @@ impl Kezelo {
             self.figyelo_olvasas.olvas(Instant::now()),
             self.allapot.borrow().lathato_db(),
         ));
-        app.set_van_kijeloles(!self.kijeloles.kijelolt().is_empty());
+        let van = !self.kijeloles.kijelolt().is_empty();
+        app.set_van_kijeloles(van);
+        // nyitott nézőben a PicasaPy tálcagombja tiltott (`TrayActionArea.qml`)
         app.global::<crate::AthelyezesAllapot>()
-            // nyitott nézőben a PicasaPy tálcagombja tiltott (`TrayActionArea.qml`)
-            .set_export_engedelyezett(
-                !self.kijeloles.kijelolt().is_empty() && !app.get_nezo_nyitva(),
-            );
+            .set_export_engedelyezett(van && !app.get_nezo_nyitva());
         self.atmeretezes(app);
     }
 
