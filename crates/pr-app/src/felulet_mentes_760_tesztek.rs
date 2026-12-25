@@ -609,11 +609,13 @@ fn racskattintas_utan_a_fokuszalt_kep_menti_es_az_uj_fajl_a_racsba_kerul() -> Re
         nev: "keptar".to_string(),
         fotok: pad.proba.kezelo.allapot.borrow().fotok[pad.elso..].to_vec(),
     };
+    pad.masolatot_ment(pad.elso + 1, "b-001.jpg")?;
+
+    // a figyelő a mentés előtti listával, de csak most indul: a pad lemezen nem létező albumát
+    // kivenné a rácsból, és a kattintás előtt elcsúsznának a sorszámok
     pad.proba.kezelo.gyoker = mappa.clone();
     pad.proba.kezelo.figyelot_indito_mappak = Some(vec![elozo]);
     pad.utem();
-
-    pad.masolatot_ment(pad.elso + 1, "b-001.jpg")?;
 
     assert!(!mappa.join("a-001.jpg").exists(), "nem a fókuszált kép");
     let uj = mappa.join("b-001.jpg");
