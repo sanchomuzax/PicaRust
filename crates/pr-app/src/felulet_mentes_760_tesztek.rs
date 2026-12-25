@@ -67,6 +67,9 @@ fn pad(nev: &str, album_db: usize, tovabbi: &[&str]) -> Result<Pad, String> {
     jo(std::fs::create_dir_all(&mappa))?;
     // a figyelő a feloldott utat adja vissza, a próbák ahhoz mérnek
     let mappa = jo(mappa.canonicalize())?;
+    // Windowson a figyelő a hosszú utak `\\?\` előtagja nélkül ír, ahogy a program is
+    let rovid = mappa.to_str().and_then(|ut| ut.strip_prefix(r"\\?\"));
+    let mappa = rovid.map_or_else(|| mappa.clone(), PathBuf::from);
     let mut fotok = Vec::new();
     for (sorszam, fajl) in (0..).zip(["a.jpg", "b.jpg", "c.jpg"].iter().chain(tovabbi)) {
         let ut = mappa.join(fajl);
@@ -345,10 +348,15 @@ impl Pad {
 
     /// Rácskattintás a képre, majd Fájl > Másolat mentése; megvárja a kész fájlt és a cellát.
     fn masolatot_ment(&mut self, kep: usize, kesz: &str) -> Result<(), String> {
+        self.menubol_ment("menuFileSaveCopy", kep, kesz)
+    }
+
+    /// Rácskattintás a képre, majd a kért mentő menüpont; megvárja a kész fájlt és a cellát.
+    fn menubol_ment(&mut self, menu: &str, kep: usize, kesz: &str) -> Result<(), String> {
         let elozo = self.legujabb_cella();
         self.proba.kep_kattintas(kep, &[])?;
         self.utem();
-        self.menubol("menuFileSaveCopy")?;
+        self.menubol(menu)?;
         let cel = self.mappa.join(kesz);
         self.var(kesz, |_| cel.is_file())?;
         // a háttérszál a fájl után küldi az eredményt, a 30 ms-os óra veszi át
@@ -601,11 +609,13 @@ fn racskattintas_utan_a_fokuszalt_kep_menti_es_az_uj_fajl_a_racsba_kerul() -> Re
         nev: "keptar".to_string(),
         fotok: pad.proba.kezelo.allapot.borrow().fotok[pad.elso..].to_vec(),
     };
+    pad.masolatot_ment(pad.elso + 1, "b-001.jpg")?;
+
+    // a figyelő a mentés előtti listával, de csak most indul: a pad lemezen nem létező albumát
+    // kivenné a rácsból, és a kattintás előtt elcsúsznának a sorszámok
     pad.proba.kezelo.gyoker = mappa.clone();
     pad.proba.kezelo.figyelot_indito_mappak = Some(vec![elozo]);
     pad.utem();
-
-    pad.masolatot_ment(pad.elso + 1, "b-001.jpg")?;
 
     assert!(!mappa.join("a-001.jpg").exists(), "nem a fókuszált kép");
     let uj = mappa.join("b-001.jpg");
@@ -759,3 +769,6 @@ fn az_ertesito_folott_a_gorgo_nem_gorgeti_a_racsot() -> Result<(), String> {
     }
     Ok(())
 }
+
+#[path = "felulet_mentes_760_maradek_tesztek.rs"]
+mod maradek_760;
