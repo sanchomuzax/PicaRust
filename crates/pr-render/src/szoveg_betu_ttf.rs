@@ -1,5 +1,5 @@
-//! Memóriában lévő TrueType (TTF/TTC) állományok `name`, `cmap`, `hmtx` és
-//! `glyf` kontúrjainak beolvasása (#751). A csomag nem végez lemezműveletet.
+//! Memóriában lévő TrueType/OpenType állományok tábláinak beolvasása (#751).
+//! A csomag nem végez lemezműveletet.
 
 /// Egy TTF/TTC állományban talált betűváltozat alapadatai.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -12,6 +12,9 @@ pub struct BetuAdat {
     pub suly: u16,
     /// Az `OS/2` szélességosztály (1-9); tábla nélkül 5 (normál).
     pub szelesseg: u16,
+    /// Igaz a régi (1-es azonosítójú) családnéven feljegyzett másolatra: a
+    /// Windowson mentett "Segoe UI Light" jellegű nevek ezen oldódnak fel.
+    pub alnev: bool,
 }
 
 fn u16_be(b: &[u8], off: usize) -> Option<u16> {
@@ -111,7 +114,7 @@ fn utf16be_szoveg(nyers: &[u8]) -> Option<String> {
     String::from_utf16(&egysegek).ok()
 }
 
-/// A betűfájlban lévő összes használható (TrueType `glyf`) betűcsalád-változat.
+/// A betűfájlban lévő összes használható betűcsalád-változat.
 pub fn ttf_betuk_adat(bytes: &[u8]) -> Vec<BetuAdat> {
     let mut eredmeny = Vec::new();
     for (subfont, sfnt_off) in sfnt_offsetek(bytes) {
@@ -121,12 +124,15 @@ pub fn ttf_betuk_adat(bytes: &[u8]) -> Vec<BetuAdat> {
         let Some(name) = sfnt_tabla(bytes, sfnt_off, b"name") else {
             continue;
         };
+        let van_kontur = (sfnt_tabla(bytes, sfnt_off, b"loca").is_some()
+            && sfnt_tabla(bytes, sfnt_off, b"glyf").is_some())
+            || sfnt_tabla(bytes, sfnt_off, b"CFF ").is_some()
+            || sfnt_tabla(bytes, sfnt_off, b"CFF2").is_some();
         let van_minden = sfnt_tabla(bytes, sfnt_off, b"maxp").is_some()
             && sfnt_tabla(bytes, sfnt_off, b"hhea").is_some()
             && sfnt_tabla(bytes, sfnt_off, b"hmtx").is_some()
-            && sfnt_tabla(bytes, sfnt_off, b"loca").is_some()
-            && sfnt_tabla(bytes, sfnt_off, b"glyf").is_some()
-            && sfnt_tabla(bytes, sfnt_off, b"cmap").is_some();
+            && sfnt_tabla(bytes, sfnt_off, b"cmap").is_some()
+            && van_kontur;
         if !van_minden {
             continue;
         }
@@ -165,7 +171,22 @@ pub fn ttf_betuk_adat(bytes: &[u8]) -> Vec<BetuAdat> {
             subfont,
             suly,
             szelesseg,
+            alnev: false,
         });
+        let regi = nev_szoveg(name, 1).filter(|_| nev_szoveg(name, 16).is_some());
+        let tipografiai = eredmeny.last().map(|a| a.csalad.clone());
+        if let Some(regi) = regi.filter(|regi| Some(regi) != tipografiai.as_ref()) {
+            let regi_stilus = nev_szoveg(name, 2).unwrap_or_default().to_ascii_lowercase();
+            eredmeny.push(BetuAdat {
+                csalad: regi,
+                felkover: regi_stilus.contains("bold"),
+                dolt: dolt || regi_stilus.contains("italic"),
+                subfont,
+                suly,
+                szelesseg,
+                alnev: true,
+            });
+        }
     }
     eredmeny
 }

@@ -176,7 +176,7 @@ const ELVARASOK: &[LeltarElvaras] = &[
     ),
     sor(
         "MainKeyboardShortcuts:shortcutExportSelection",
-        &[H::Racs],
+        &[H::Racs, H::Nezo],
         P::KepExportalasa,
     ),
     sor(
@@ -520,7 +520,7 @@ const LELTAR_KAPUK: &[(&str, &[K])] = &[
     ),
     (
         "MainKeyboardShortcuts:shortcutExportSelection",
-        &[K::NemNezoben],
+        &[K::NezobenElter("nezo-export")],
     ),
     (
         "MainKeyboardShortcuts:shortcutInvertSelection",

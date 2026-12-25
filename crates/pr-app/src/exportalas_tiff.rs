@@ -3,6 +3,9 @@
 
 use std::collections::HashMap;
 
+#[path = "exportalas_tiff_belyeg.rs"]
+mod regi_belyeg;
+
 use super::belyegkep;
 use super::{app1, datum_szoveg, EXIF_ID};
 
@@ -26,6 +29,7 @@ pub(super) struct ExifBemenet<'a> {
     pub(super) most: (i64, i64),
     pub(super) ido: Option<(i64, i64)>,
     pub(super) taken_at_override: Option<&'a str>,
+    pub(super) vagott: bool,
 }
 
 enum Ertek {
@@ -108,7 +112,7 @@ fn fogl_hozzaad(
             }
         }
     }
-    fogl.extend(elonezet_tartomanyok(buf, lista, orig_len, k));
+    fogl.extend(regi_belyeg::elonezet_tartomanyok(buf, lista, orig_len, k));
 }
 
 fn mutatott_ifd(
@@ -186,54 +190,6 @@ fn egesz_lista(buf: &[u8], b: &Bej, orig_len: usize, k: bool) -> Option<Vec<usiz
     Some(ki)
 }
 
-fn elonezet_tartomanyok(
-    buf: &[u8],
-    ifd1: &[Bej],
-    orig_len: usize,
-    k: bool,
-) -> Vec<(usize, usize, usize)> {
-    let mut ki = Vec::new();
-    if let (Some(hely), Some(hossz)) = (
-        ifd1.iter().find(|b| b.tag == 0x0201),
-        ifd1.iter().find(|b| b.tag == 0x0202),
-    ) {
-        if hely.darab == 1 && hossz.darab == 1 {
-            if let (Some(k_lista), Some(m_lista)) = (
-                egesz_lista(buf, hely, orig_len, k),
-                egesz_lista(buf, hossz, orig_len, k),
-            ) {
-                if let (Some(&kezdet), Some(&meret)) = (k_lista.first(), m_lista.first()) {
-                    if let Some(veg) = kezdet.checked_add(meret) {
-                        if kezdet < veg && veg <= orig_len {
-                            ki.push((kezdet, veg, hely.hely));
-                        }
-                    }
-                }
-            }
-        }
-    }
-    if let (Some(hely), Some(hossz)) = (
-        ifd1.iter().find(|b| b.tag == 0x0111),
-        ifd1.iter().find(|b| b.tag == 0x0117),
-    ) {
-        if hely.darab >= 1 && hely.darab == hossz.darab {
-            if let (Some(k_lista), Some(m_lista)) = (
-                egesz_lista(buf, hely, orig_len, k),
-                egesz_lista(buf, hossz, orig_len, k),
-            ) {
-                for (kezdet, meret) in k_lista.into_iter().zip(m_lista) {
-                    if let Some(veg) = kezdet.checked_add(meret) {
-                        if kezdet < veg && veg <= orig_len {
-                            ki.push((kezdet, veg, hely.hely + 1));
-                        }
-                    }
-                }
-            }
-        }
-    }
-    ki
-}
-
 fn cel_szabad(
     kezdet: usize,
     hossz: usize,
@@ -251,46 +207,22 @@ fn cel_szabad(
             .any(|f| f.2 != kiveve && kezdet < f.1 && f.0 < veg)
 }
 
-fn regi_elonezet_torlese(
-    buf: &mut Vec<u8>,
-    ifd1: &[Bej],
-    orig_len: &mut usize,
-    fogl: &[(usize, usize, usize)],
-    k: bool,
-) {
-    let mut tartomanyok = elonezet_tartomanyok(buf, ifd1, *orig_len, k);
-    tartomanyok.sort_by_key(|a| std::cmp::Reverse(a.0));
-    for (kezdet, veg, kulcs) in tartomanyok {
-        let meret = veg - kezdet;
-        if meret == 0 || !cel_szabad(kezdet, meret, kulcs, *orig_len, fogl) {
-            continue;
-        }
-        if veg == *orig_len && *orig_len == buf.len() {
-            buf.truncate(kezdet);
-            *orig_len = kezdet;
-        } else {
-            buf[kezdet..veg].fill(0);
-        }
-    }
-}
-
 /// Az IFD0 tájolása 1-re, az IFD-lánc elvágva és a forrás bélyegképe törölve.
 pub(super) fn tajolas_egre(szegmens: &[u8]) -> Vec<u8> {
-    let mut buf = match szegmens.get(4 + EXIF_ID.len()..) {
-        Some(torzs) => torzs.to_vec(),
-        None => return szegmens.to_vec(),
-    };
+    tajolas_egre_biztonsagos(szegmens, false).unwrap_or_else(|| szegmens.to_vec())
+}
+
+/// A tájolás és a bélyegkép biztonságos frissítése; `None` olvashatatlan IFD-nél, és vágott
+/// képnél akkor is, ha a régi bélyegkép nem törölhető.
+pub(super) fn tajolas_egre_biztonsagos(szegmens: &[u8], vagott: bool) -> Option<Vec<u8>> {
+    let mut buf = szegmens.get(4 + EXIF_ID.len()..)?.to_vec();
     let k = match buf.get(..4) {
         Some(b"II*\0") => true,
         Some(b"MM\0*") => false,
-        _ => return szegmens.to_vec(),
+        _ => return None,
     };
-    let Some(ifd0_h) = szam(&buf, 4, 4, k).and_then(|o| usize::try_from(o).ok()) else {
-        return szegmens.to_vec();
-    };
-    let Some((ifd0, ifd1_h)) = ifd_olvas(&buf, ifd0_h, k) else {
-        return szegmens.to_vec();
-    };
+    let ifd0_h = usize::try_from(szam(&buf, 4, 4, k)?).ok()?;
+    let (ifd0, ifd1_h) = ifd_olvas(&buf, ifd0_h, k)?;
     let mut orig_len = buf.len();
     let mut fogl = Vec::new();
     fogl_hozzaad(&mut fogl, &buf, ifd0_h, &ifd0, orig_len, k);
@@ -309,16 +241,7 @@ pub(super) fn tajolas_egre(szegmens: &[u8]) -> Vec<u8> {
         &mut fogl,
     );
     let _ = interop_ifd(&buf, &exif, orig_len, k, &mut fogl);
-    let ifd1 = if ifd1_h >= 8 {
-        ifd_olvas(&buf, ifd1_h as usize, k)
-            .map(|(e, _)| {
-                fogl_hozzaad(&mut fogl, &buf, ifd1_h as usize, &e, orig_len, k);
-                e
-            })
-            .unwrap_or_default()
-    } else {
-        Vec::new()
-    };
+    let ifd1 = regi_belyeg::ifd1_tagek(&buf, ifd1_h, &mut fogl, k, vagott)?;
 
     for b in &ifd0 {
         if b.tag == 0x0112 && b.darab == 1 && (b.tipus == SHORT || b.tipus == LONG) {
@@ -328,8 +251,11 @@ pub(super) fn tajolas_egre(szegmens: &[u8]) -> Vec<u8> {
     }
     let lanc_vege = ifd0_h + 2 + ifd0.len() * 12;
     buf[lanc_vege..lanc_vege + 4].fill(0);
-    regi_elonezet_torlese(&mut buf, &ifd1, &mut orig_len, &fogl, k);
-    app1(EXIF_ID, &buf).unwrap_or_else(|| szegmens.to_vec())
+    let teljes = regi_belyeg::regi_elonezet_torlese(&mut buf, &ifd1, &mut orig_len, &fogl, k);
+    if vagott && !teljes {
+        return None;
+    }
+    app1(EXIF_ID, &buf)
 }
 
 fn helyben_irhato(
@@ -622,17 +548,13 @@ pub(super) fn exif_uj(bemenet: ExifBemenet<'_>) -> ExifEredmeny {
         &mut fogl,
     );
     let interop = interop_ifd(&buf, &exif, orig_len, k, &mut fogl);
-    let ifd1 = if ifd1_h >= 8 {
-        ifd_olvas(&buf, ifd1_h as usize, k)
-            .map(|(e, _)| {
-                fogl_hozzaad(&mut fogl, &buf, ifd1_h as usize, &e, orig_len, k);
-                e
-            })
-            .unwrap_or_default()
-    } else {
-        Vec::new()
+    let Some(ifd1) = regi_belyeg::ifd1_tagek(&buf, ifd1_h, &mut fogl, k, bemenet.vagott) else {
+        return ExifEredmeny::Hiba;
     };
-    regi_elonezet_torlese(&mut buf, &ifd1, &mut orig_len, &fogl, k);
+    let teljes = regi_belyeg::regi_elonezet_torlese(&mut buf, &ifd1, &mut orig_len, &fogl, k);
+    if bemenet.vagott && !teljes {
+        return ExifEredmeny::Hiba;
+    }
 
     let szoveg = |s: &str| [s.as_bytes(), b"\0"].concat();
     let datum =

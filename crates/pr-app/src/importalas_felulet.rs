@@ -25,11 +25,15 @@ use crate::importalas_felulet_eszkozok::{
     rendszer_meghajtok, rendszer_tobb_fajl_valaszto, MappaValaszto, MeghajtoFelderito,
     TobbFajlValaszto,
 };
+#[cfg(not(test))]
+use crate::importalas_felulet_munkas::vegrehajt_importot_megszakithato;
 use crate::importalas_felulet_munkas::{
     beolvas_forrast, dekodol_kep_dobozba, konyvtar_fajlok_meretbol, rendszermappak_alap,
-    szabad_bajt, vegrehajt_importot_megszakithato, BeolvasasiEredmeny, ImportMasolando,
-    ImportMunkaEsemeny, ImportVarakozas, ImportVegrehajtasiKerelem,
+    szabad_bajt, BeolvasasiEredmeny, ImportMasolando, ImportMunkaEsemeny, ImportVarakozas,
+    ImportVegrehajtasiKerelem,
 };
+#[cfg(test)]
+use crate::importalas_felulet_munkas::{vegrehajt_importot_horoggal, MasolasReszHorog};
 use crate::picasa_atvetel_felulet::konyvtarvalaszto;
 use crate::racsmodell::Allapot;
 use crate::AppWindow;
@@ -135,6 +139,8 @@ pub(super) struct ImportalasBelso {
     pub(super) forras_fajl_valaszto: TobbFajlValaszto,
     pub(super) cel_mappa_valaszto: MappaValaszto,
     pub(super) meghajto_felderito: MeghajtoFelderito,
+    #[cfg(test)]
+    pub(super) masolas_resz_horog: Option<MasolasReszHorog>,
 }
 
 impl ImportalasKezelo {
@@ -217,6 +223,8 @@ impl ImportalasKezelo {
             forras_fajl_valaszto,
             cel_mappa_valaszto,
             meghajto_felderito,
+            #[cfg(test)]
+            masolas_resz_horog: None,
         }))
     }
 
@@ -327,6 +335,11 @@ impl ImportalasKezelo {
         let mut b = self.belso.borrow_mut();
         b.celt_valaszt(cel);
         b.tukroz(app);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn teszthez_masolas_horgot_beallit(&self, horog: Option<MasolasReszHorog>) {
+        self.belso.borrow_mut().masolas_resz_horog = horog;
     }
 
     #[cfg(test)]
@@ -519,9 +532,14 @@ impl ImportalasBelso {
         let or = self.import_varakozas.feliratkozik();
         let megszakit = Arc::new(AtomicBool::new(false));
         self.import_megszakit = Some(Arc::clone(&megszakit));
+        #[cfg(test)]
+        let horog = self.masolas_resz_horog.clone();
         std::thread::spawn(move || {
             let _or = or;
+            #[cfg(not(test))]
             vegrehajt_importot_megszakithato(&kerelem, &ki, &megszakit);
+            #[cfg(test)]
+            vegrehajt_importot_horoggal(&kerelem, &ki, &megszakit, horog.as_deref());
         });
     }
 

@@ -437,9 +437,10 @@ fn tdd725_a_talalati_terulet_az_elforgatott_doboz() -> Result<(), String> {
         );
         // a tengelyirányú befoglaló sarka már a dobozon kívül van
         p.kattint(kozep.0 + atlo / 2.0 - 6.0, kozep.1 - atlo / 2.0 + 6.0);
-        let (tartalom, kijelolt, ..) = allapot(&p);
+        let (tartalom, kijelolt, x, y, _) = allapot(&p);
+        // #751: a beírt szöveg piszkozatként az új helyre kerül
         assert!(
-            tartalom.is_empty() && !kijelolt,
+            !kijelolt && tartalom == elotte.0 && (x, y) != (elotte.2, elotte.3),
             "a befoglaló sarkán új felirat helye lesz: {tartalom}"
         );
         Ok(())

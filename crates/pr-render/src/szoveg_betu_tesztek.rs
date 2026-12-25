@@ -60,17 +60,17 @@ fn forgatott_glifa() -> Vec<u8> {
     g
 }
 
-fn nev_tabla(csalad: &str, alcsalad: &str) -> Vec<u8> {
-    let szovegek: Vec<Vec<u8>> = [csalad, alcsalad]
+fn nev_tabla(nevek: &[(u16, &str)]) -> Vec<u8> {
+    let szovegek: Vec<Vec<u8>> = nevek
         .iter()
-        .map(|s| s.encode_utf16().flat_map(u16::to_be_bytes).collect())
+        .map(|(_, s)| s.encode_utf16().flat_map(u16::to_be_bytes).collect())
         .collect();
     let mut t = Vec::new();
     u16b(&mut t, 0);
-    u16b(&mut t, 2);
-    u16b(&mut t, 6 + 2 * 12);
+    u16b(&mut t, nevek.len() as u16);
+    u16b(&mut t, 6 + nevek.len() as u16 * 12);
     let mut eltolas = 0_u16;
-    for (id, szoveg) in [1_u16, 2].iter().zip(&szovegek) {
+    for ((id, _), szoveg) in nevek.iter().zip(&szovegek) {
         for v in [3, 1, 0x0409, *id, szoveg.len() as u16, eltolas] {
             u16b(&mut t, v);
         }
@@ -112,6 +112,10 @@ fn cmap_tabla() -> Vec<u8> {
 
 /// Teljes TTF a megadott névvel és `OS/2` súlyosztállyal.
 pub(crate) fn proba_betu(csalad: &str, alcsalad: &str, suly: u16) -> Vec<u8> {
+    proba_betu_nevekkel(&[(1, csalad), (2, alcsalad)], suly)
+}
+
+fn proba_betu_nevekkel(nevek: &[(u16, &str)], suly: u16) -> Vec<u8> {
     let glifak = [Vec::new(), negyzet_glifa(), forgatott_glifa()];
     let mut glyf = Vec::new();
     let mut loca = Vec::new();
@@ -146,7 +150,7 @@ pub(crate) fn proba_betu(csalad: &str, alcsalad: &str, suly: u16) -> Vec<u8> {
         (b"hmtx", hmtx),
         (b"loca", loca),
         (b"maxp", maxp),
-        (b"name", nev_tabla(csalad, alcsalad)),
+        (b"name", nev_tabla(nevek)),
     ];
     let mut ki = Vec::new();
     u32b(&mut ki, 0x0001_0000);
@@ -203,6 +207,7 @@ fn korvonalas_negyzet(vastagsag: f64) -> (usize, u32) {
         atlatszosag: 1.0,
         forgatas: 0.0,
         kurzor: None,
+        kijeloles: None,
     })
     .kep;
     let Some(kep) = kep else {
@@ -274,6 +279,7 @@ fn negyzet_kozepe(csak_korvonal: bool) -> Option<[u8; 4]> {
         atlatszosag: 1.0,
         forgatas: 0.0,
         kurzor: None,
+        kijeloles: None,
     })
     .kep?;
     let lathato: Vec<(u32, u32)> = kep
@@ -297,4 +303,79 @@ fn negyzet_kozepe(csak_korvonal: bool) -> Option<[u8; 4]> {
 fn tdd751_csak_korvonalnal_a_betu_belseje_atlatszo() {
     assert_eq!(negyzet_kozepe(false), Some([255, 255, 255, 255]));
     assert_eq!(negyzet_kozepe(true).map(|p| p[3]), Some(0));
+}
+
+#[test]
+fn tdd751_a_regi_csaladnev_is_feljegyzett_valtozat() {
+    let nevek = [
+        (1, "Proba Light"),
+        (2, "Regular"),
+        (16, "Proba"),
+        (17, "Light"),
+    ];
+    let adat: Vec<(String, bool, u16)> = ttf_betuk_adat(&proba_betu_nevekkel(&nevek, 300))
+        .into_iter()
+        .map(|a| (a.csalad, a.alnev, a.suly))
+        .collect();
+    assert_eq!(
+        adat,
+        vec![
+            ("Proba".to_owned(), false, 300),
+            ("Proba Light".to_owned(), true, 300)
+        ]
+    );
+}
+
+/// A kijelölés rétege mindkét rajzolási úton (TTF és CFF): sötétkék háttér,
+/// fehér betű, és a kijelöletlen rész változatlan.
+#[test]
+fn tdd751_a_kijeloles_sotetkek_hattere_mindket_rajzolasi_uton() -> Result<(), String> {
+    const CFF: &[u8] = include_bytes!("../testadatok/Cantarell-VF.otf");
+    const TTF: &[u8] = include_bytes!("../../pr-app/ui/fonts/OpenSans-Regular.ttf");
+    for (nev, betu) in [("TTF", TTF), ("CFF", CFF)] {
+        let rajz = |kijeloles| {
+            szoveg_rendereles(&SzovegRajzolasParam {
+                tartalom: "HH\nHH",
+                betu_bajtok: betu,
+                subfont: 0,
+                betu_px: 60.0,
+                szintetikus_felkover: false,
+                szintetikus_dolt: false,
+                alahuzott: false,
+                igazitas: 0,
+                kitolto_rgb: 0x00_ff00,
+                korvonal_rgb: 0,
+                korvonal_vastagsag: 0.0,
+                csak_korvonal: false,
+                atlatszosag: 0.5,
+                forgatas: 0.0,
+                kurzor: None,
+                kijeloles,
+            })
+        };
+        let szamol =
+            |kep: &image::RgbaImage, szin: [u8; 4]| kep.pixels().filter(|p| p.0 == szin).count();
+        // az első sor második betűjétől a második sor első betűjének végéig
+        let (Some(sima), Some(jelolt)) = (rajz(None).kep, rajz(Some((1, 4))).kep) else {
+            return Err(format!("{nev}: nincs kép"));
+        };
+        assert_eq!(sima.dimensions(), jelolt.dimensions(), "{nev}");
+        assert_eq!(
+            szamol(&sima, [0, 0, 128, 255]),
+            0,
+            "{nev}: kijelölés nélkül"
+        );
+        let hatter = szamol(&jelolt, [0, 0, 128, 255]);
+        assert!(hatter > 1000, "{nev}: sötétkék háttér ({hatter})");
+        // a kijelölt betű tömör fehér, a szöveg átlátszóságától függetlenül
+        let feher = szamol(&jelolt, [255, 255, 255, 255]);
+        assert!(feher > 100, "{nev}: fehér kijelölt betű ({feher})");
+        // a kijelöletlen betűk a kitöltőszínükben maradnak
+        let zold = jelolt
+            .pixels()
+            .filter(|p| p.0[0] == 0 && p.0[1] == 255 && p.0[2] == 0 && p.0[3] == 128)
+            .count();
+        assert!(zold > 100, "{nev}: kijelöletlen betű ({zold})");
+    }
+    Ok(())
 }

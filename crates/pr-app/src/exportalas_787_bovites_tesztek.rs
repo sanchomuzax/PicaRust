@@ -549,6 +549,27 @@ fn tdd787_k6_eros_gps_lanczos_es_idozona_probak() -> Result<(), String> {
     let exif = exif_szegmens_a_kimenetbol(&ki).ok_or("nincs EXIF")?;
     let tiff = &exif[10..];
     assert_eq!(&tiff[104..128], gps_lat.as_slice(), "GPSLatitude sérült");
+    let ifd0_h = tiff_szm(tiff, 4, 4) as usize;
+    let ifd0 = ifd_bejegyzesek(tiff, ifd0_h);
+    let datum = ifd0
+        .iter()
+        .find(|b| b.0 == 0x0132)
+        .ok_or("nincs DateTime")?;
+    assert_eq!((datum.1, datum.2), (2, 20));
+    let datum_h = datum.3 as usize;
+    let datum_bajtok = tiff.get(datum_h..datum_h + 20).ok_or("rövid DateTime")?;
+    assert_eq!(datum_bajtok[4], b':');
+    assert_eq!(datum_bajtok[7], b':');
+    assert_eq!(datum_bajtok[10], b' ');
+    assert_eq!(datum_bajtok[13], b':');
+    assert_eq!(datum_bajtok[16], b':');
+    assert_eq!(datum_bajtok[19], 0);
+    assert!(
+        [0..4, 5..7, 8..10, 11..13, 14..16, 17..19]
+            .into_iter()
+            .all(|tartomany| datum_bajtok[tartomany].iter().all(u8::is_ascii_digit)),
+        "a GPS által fedett forrásadat helyett friss DateTime kell: {datum_bajtok:?}"
+    );
 
     // 2) Lanczos-3 nem-2-hatvány méreteken: minden képpont a PicasaPy kimenete szerint
     for (w, h) in [(500u32, 375u32), (401, 301)] {

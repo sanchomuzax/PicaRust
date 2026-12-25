@@ -122,7 +122,7 @@ const HATOKOROK: &[(&str, &str, &str)] = &[
         "spec 2.5 #5; PicasaPy MainKeyboardShortcuts.qml:450-455",
     ),
     ("Ctrl+S", "RN", "spec 2.5 #7 és 3.3 0xd6da50"),
-    ("Ctrl+Shift+S", "R", "spec 2.5 #6 és 3.3 0xd6dab4"),
+    ("Ctrl+Shift+S", "RN", "spec 2.5 #6 és 3.3 0xd6dab4"),
     (
         "Ctrl+Enter",
         "RNT",
@@ -201,6 +201,7 @@ const VETITES_ALATT_TILTOTT: &[&str] = &[
     "Ctrl+R",
     "Ctrl+Shift+G",
     "Ctrl+Shift+R",
+    "Ctrl+Shift+S",
     "F2",
     "F3",
     "F4",
