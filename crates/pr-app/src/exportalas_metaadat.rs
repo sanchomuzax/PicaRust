@@ -255,11 +255,12 @@ fn atvisz_belso(
         }
         ExifEredmeny::Hiba => {
             if let Some(i) = exif_i {
-                if vagott {
-                    kimenet_szegmensek[i].clear();
+                kimenet_szegmensek[i] = if vagott {
+                    // ha a régi bélyegkép nem törölhető biztosan, az egész szegmens kimarad
+                    tiff::tajolas_egre_biztonsagos(&kimenet_szegmensek[i], true).unwrap_or_default()
                 } else {
-                    kimenet_szegmensek[i] = tajolas_egre(&kimenet_szegmensek[i]);
-                }
+                    tajolas_egre(&kimenet_szegmensek[i])
+                };
             }
         }
     }

@@ -523,6 +523,117 @@ fn tdd787_j13_vagott_keprol_a_nem_torolheto_belyegkep_szegmense_is_kimarad() -> 
     Ok(())
 }
 
+/// A kimenet első képleíró táblájának (tag, típus, darab, érték) sorai.
+fn ifd0_a_kimenetbol(ki: &[u8]) -> Result<Vec<(u16, u16, u32, u32)>, String> {
+    let exif = exif_szegmens_a_kimenetbol(ki).ok_or("az EXIF-szegmens kimaradt")?;
+    let kezdet = exif
+        .windows(4)
+        .position(|w| w == b"II*\0")
+        .ok_or("sérült a TIFF-fejléc")?;
+    let tiff = &exif[kezdet..];
+    Ok(ifd_bejegyzesek(tiff, tiff_szm(tiff, 4, 4) as usize))
+}
+
+#[test]
+fn tdd787_j14_olvashatatlan_ifd1_mellett_is_frissul_a_vagatlan_kep_exifje() -> Result<(), String> {
+    let tar = Tar::uj("rossz-ifd1")?;
+    // a második tábla mutatója a blokkon kívülre visz, illetve bélyegkép nélküli csonka táblára
+    let tulmutato = [
+        b"II*\0\x08\0\0\0".to_vec(),
+        tabla(&[(0x0112, 3, 1, 6)], 0x7FFF_FFF0),
+    ]
+    .concat();
+    let csonka = [
+        b"II*\0\x08\0\0\0".to_vec(),
+        tabla(&[(0x0112, 3, 1, 6)], 26),
+        9u16.to_le_bytes().to_vec(),
+        bejegyzes(0x0103, 3, 1, &6u32.to_le_bytes()),
+    ]
+    .concat();
+    for (nev, tiff) in [("tulmutato.jpg", tulmutato), ("csonka.jpg", csonka)] {
+        let exif = szegmens(0xE1, &[b"Exif\0\0".as_slice(), &tiff].concat());
+        let sorok = ifd0_a_kimenetbol(&exportalt(&tar, nev, &[exif])?)?;
+        let tajolas = sorok.iter().find(|s| s.0 == 0x0112).map(|s| s.3 & 0xFFFF);
+        assert_eq!(tajolas, Some(1), "{nev}: a tájolás a régi maradt");
+        assert!(
+            sorok.iter().any(|s| s.0 == 0x0132),
+            "{nev}: a módosítás ideje nem került be"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn tdd787_j15_a_fejlecre_mutato_elonezet_nem_torli_a_tiff_fejlecet() -> Result<(), String> {
+    let tar = Tar::uj("fejlecre-mutat")?;
+    let tiff = [
+        b"II*\0\x08\0\0\0".to_vec(),
+        tabla(&[(0x0112, 3, 1, 6)], 26),
+        tabla(&[(0x0201, 4, 1, 0), (0x0202, 4, 1, 8)], 0),
+    ]
+    .concat();
+    let exif = szegmens(0xE1, &[b"Exif\0\0".as_slice(), &tiff].concat());
+    let sorok = ifd0_a_kimenetbol(&exportalt(&tar, "fejlec.jpg", &[exif])?)?;
+    assert!(sorok.iter().any(|s| s.0 == 0x0112 && s.3 & 0xFFFF == 1));
+    Ok(())
+}
+
+#[test]
+fn tdd787_j16_vagott_kepnel_a_dupla_irando_mezo_nem_viszi_el_az_exifet() -> Result<(), String> {
+    let tar = Tar::uj("crop-dupla-mezo")?;
+    let titok = b"THUMB_DUPLA_787";
+    let tiff = [
+        b"II*\0\x08\0\0\0".to_vec(),
+        tabla(
+            &[
+                (0x010F, 2, 4, u32::from_le_bytes(*b"ABC\0")),
+                (0x0112, 3, 1, 6),
+                (0x0132, 2, 4, u32::from_le_bytes(*b"111\0")),
+                (0x0132, 2, 4, u32::from_le_bytes(*b"222\0")),
+            ],
+            62,
+        ),
+        tabla(&[(0x0201, 4, 1, 92), (0x0202, 4, 1, titok.len() as u32)], 0),
+        titok.to_vec(),
+    ]
+    .concat();
+    let exif = szegmens(0xE1, &[b"Exif\0\0".as_slice(), &tiff].concat());
+    let ki = exportalt_vagott(&tar, "dupla.jpg", &[exif])?;
+    assert!(
+        !tartalmazza(&ki, titok),
+        "a kivágott rész bélyegképe bent maradt"
+    );
+    let sorok = ifd0_a_kimenetbol(&ki)?;
+    assert!(
+        sorok.iter().any(|s| s.0 == 0x010F),
+        "a gép neve elveszett: {sorok:?}"
+    );
+    assert!(sorok.iter().any(|s| s.0 == 0x0112 && s.3 & 0xFFFF == 1));
+    Ok(())
+}
+
+#[test]
+fn tdd787_j17_vagott_kepnel_az_ertelmezhetetlen_elonezet_mezo_miatt_kimarad_a_szegmens(
+) -> Result<(), String> {
+    let tar = Tar::uj("crop-rossz-tipus")?;
+    let titok = b"THUMB_TIPUS_787";
+    // a hely mező típusa nem egész szám, ezért a bélyegkép helye nem ismert
+    let tiff = [
+        b"II*\0\x08\0\0\0".to_vec(),
+        tabla(&[], 14),
+        tabla(&[(0x0201, 7, 4, 44), (0x0202, 4, 4, titok.len() as u32)], 0),
+        titok.to_vec(),
+    ]
+    .concat();
+    let exif = szegmens(0xE1, &[b"Exif\0\0".as_slice(), &tiff].concat());
+    let ki = exportalt_vagott(&tar, "tipus.jpg", &[exif])?;
+    assert!(
+        !tartalmazza(&ki, titok),
+        "a nem azonosítható bélyegkép bent maradt"
+    );
+    Ok(())
+}
+
 #[test]
 fn tdd787_j12_vagott_keprol_nem_vaghato_xmp_szegmens_kimarad() -> Result<(), String> {
     let tar = Tar::uj("crop-invalid-xmp")?;

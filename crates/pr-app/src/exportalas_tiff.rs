@@ -241,25 +241,7 @@ pub(super) fn tajolas_egre_biztonsagos(szegmens: &[u8], vagott: bool) -> Option<
         &mut fogl,
     );
     let _ = interop_ifd(&buf, &exif, orig_len, k, &mut fogl);
-    let ifd1 = if ifd1_h >= 8 {
-        let ifd1_h = ifd1_h as usize;
-        match ifd_olvas(&buf, ifd1_h, k) {
-            Some((e, _)) => {
-                fogl_hozzaad(&mut fogl, &buf, ifd1_h, &e, orig_len, k);
-                e
-            }
-            None => {
-                let e = regi_belyeg::ifd_reszleges(&buf, ifd1_h, k)?;
-                if regi_belyeg::elonezet_tartomanyok(&buf, &e, orig_len, k).is_empty() {
-                    return None;
-                }
-                fogl_hozzaad(&mut fogl, &buf, ifd1_h, &e, orig_len, k);
-                e
-            }
-        }
-    } else {
-        Vec::new()
-    };
+    let ifd1 = regi_belyeg::ifd1_tagek(&buf, ifd1_h, &mut fogl, k, vagott)?;
 
     for b in &ifd0 {
         if b.tag == 0x0112 && b.darab == 1 && (b.tipus == SHORT || b.tipus == LONG) {
@@ -566,28 +548,8 @@ pub(super) fn exif_uj(bemenet: ExifBemenet<'_>) -> ExifEredmeny {
         &mut fogl,
     );
     let interop = interop_ifd(&buf, &exif, orig_len, k, &mut fogl);
-    let ifd1 = if ifd1_h >= 8 {
-        let ifd1_h = ifd1_h as usize;
-        match ifd_olvas(&buf, ifd1_h, k) {
-            Some((e, _)) => {
-                fogl_hozzaad(&mut fogl, &buf, ifd1_h, &e, orig_len, k);
-                e
-            }
-            None => {
-                let Some(e) = regi_belyeg::ifd_reszleges(&buf, ifd1_h, k) else {
-                    return ExifEredmeny::Hiba;
-                };
-                if e.is_empty()
-                    || regi_belyeg::elonezet_tartomanyok(&buf, &e, orig_len, k).is_empty()
-                {
-                    return ExifEredmeny::Hiba;
-                }
-                fogl_hozzaad(&mut fogl, &buf, ifd1_h, &e, orig_len, k);
-                e
-            }
-        }
-    } else {
-        Vec::new()
+    let Some(ifd1) = regi_belyeg::ifd1_tagek(&buf, ifd1_h, &mut fogl, k, bemenet.vagott) else {
+        return ExifEredmeny::Hiba;
     };
     let teljes = regi_belyeg::regi_elonezet_torlese(&mut buf, &ifd1, &mut orig_len, &fogl, k);
     if bemenet.vagott && !teljes {

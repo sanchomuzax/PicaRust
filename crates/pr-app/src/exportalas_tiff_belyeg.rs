@@ -1,7 +1,7 @@
 use super::Bej;
 
 /// A csonka IFD elérhető bejegyzései. A TIFF tábla vége és a következő mutató nem kell hozzá.
-pub(super) fn ifd_reszleges(buf: &[u8], kezd: usize, k: bool) -> Option<Vec<Bej>> {
+fn ifd_reszleges(buf: &[u8], kezd: usize, k: bool) -> Option<Vec<Bej>> {
     if kezd < 8 {
         return None;
     }
@@ -22,11 +22,43 @@ pub(super) fn ifd_reszleges(buf: &[u8], kezd: usize, k: bool) -> Option<Vec<Bej>
         .collect()
 }
 
+/// A második képleíró tábla (IFD1) bejegyzései. Olvashatatlan táblánál a csonka tábla elérhető
+/// része, ha előnézetre mutat; különben vágatlan képnél üres, ahogy a PicasaPy veszi, vágottnál
+/// `None`, mert nem tudható, maradt-e régi bélyegkép.
+pub(super) fn ifd1_tagek(
+    buf: &[u8],
+    ifd1_h: u32,
+    fogl: &mut Vec<(usize, usize, usize)>,
+    k: bool,
+    vagott: bool,
+) -> Option<Vec<Bej>> {
+    let hely = usize::try_from(ifd1_h).ok()?;
+    if hely < 8 {
+        return Some(Vec::new());
+    }
+    let tagek = super::ifd_olvas(buf, hely, k)
+        .map(|(tagek, _)| tagek)
+        .or_else(|| {
+            ifd_reszleges(buf, hely, k)
+                .filter(|e| !elonezet_tartomanyok(buf, e, buf.len(), k).is_empty())
+        });
+    match tagek {
+        Some(tagek) => {
+            super::fogl_hozzaad(fogl, buf, hely, &tagek, buf.len(), k);
+            Some(tagek)
+        }
+        None if vagott => None,
+        None => Some(Vec::new()),
+    }
+}
+
 fn elerheto_adat_tartomany(kezdet: usize, meret: usize, orig_len: usize) -> Option<(usize, usize)> {
     if kezdet >= orig_len || meret == 0 {
         return None;
     }
     let veg = kezdet.saturating_add(meret).min(orig_len);
+    // a TIFF-fejléc nem képadat, hibás eltolásnál sem nullázható
+    let kezdet = kezdet.max(8);
     (kezdet < veg).then_some((kezdet, veg))
 }
 
@@ -83,6 +115,14 @@ fn parositott(ifd1: &[Bej], hely: u16, hossz: u16) -> bool {
         && tagparok(ifd1, hely, hossz).all(|(h, m)| h.darab == m.darab)
 }
 
+/// Az előnézet helye és hossza minden párnál kiolvasható egész szám.
+fn kiolvashato(buf: &[u8], ifd1: &[Bej], orig_len: usize, k: bool) -> bool {
+    let egesz = |b: &Bej| super::egesz_lista(buf, b, orig_len, k).is_some();
+    tagparok(ifd1, 0x0201, 0x0202)
+        .all(|(h, m)| h.darab == 1 && m.darab == 1 && egesz(h) && egesz(m))
+        && tagparok(ifd1, 0x0111, 0x0117).all(|(h, m)| egesz(h) && egesz(m))
+}
+
 /// A forrás bélyegképének bájtjai törölve. Hamis, ha maradhatott belőlük: másik mező is használja
 /// őket, vagy a tagok nem párosíthatók; vágott képnél ilyenkor az egész szegmens kimarad.
 pub(super) fn regi_elonezet_torlese(
@@ -92,7 +132,9 @@ pub(super) fn regi_elonezet_torlese(
     fogl: &[(usize, usize, usize)],
     k: bool,
 ) -> bool {
-    let mut teljes = parositott(ifd1, 0x0201, 0x0202) && parositott(ifd1, 0x0111, 0x0117);
+    let mut teljes = parositott(ifd1, 0x0201, 0x0202)
+        && parositott(ifd1, 0x0111, 0x0117)
+        && kiolvashato(buf, ifd1, *orig_len, k);
     let mut tartomanyok = elonezet_tartomanyok(buf, ifd1, *orig_len, k);
     let thumb_kulcsok: Vec<usize> = tartomanyok.iter().map(|t| t.2).collect();
     tartomanyok.sort_by_key(|a| std::cmp::Reverse(a.0));
