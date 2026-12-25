@@ -306,7 +306,7 @@ fn tdd843_az_uj_felirat_szoge_a_kep_fordulataval_ellentetes() {
     use std::f64::consts::{FRAC_PI_2, PI};
     assert_eq!(uj_felirat_szoge(0), 0.0);
     // 974.ini: `rotate(1)` mellett a szerkesztőben írt felirat szöge -1.570796
-    assert!((uj_felirat_szoge(1) + 1.570796).abs() < 1e-6);
+    assert_eq!(format!("{:.6}", uj_felirat_szoge(1)), "-1.570796");
     assert!((uj_felirat_szoge(2) + PI).abs() < 1e-9);
     assert!((uj_felirat_szoge(3) - FRAC_PI_2).abs() < 1e-9);
 }
