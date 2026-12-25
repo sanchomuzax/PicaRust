@@ -55,7 +55,7 @@ fn a_celnev_es_a_bevitel_a_picasapy_szabalyat_koveti() {
     ] {
         assert_eq!(datum_utotag(iso, nyelv), vart);
     }
-    // minden területi beállítás a PicasaPy valódi kimenetével (atnevezes_datumformak_picasapy_702.py)
+    // minden területi beállítás a PicasaPy valódi kimenetéhez mérve (#702)
     let mert = include_str!("../referencia/picasapy-datumformak/elvart.tsv");
     let mut elteresek = Vec::new();
     for sor in mert.lines() {
