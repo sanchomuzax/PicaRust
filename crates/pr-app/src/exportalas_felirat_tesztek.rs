@@ -51,8 +51,11 @@ fn merce_fajl(nev: &str) -> Result<PathBuf, String> {
     picasapy_referencia_fajl(&format!("picasapy-export-felirat/{nev}"))
 }
 
+/// A mércefájl Windowson CRLF sorvéggel jön a tárból: a próbák LF-fel számolnak.
 fn merce_ini() -> Result<String, String> {
-    fs::read_to_string(merce_fajl("ini.txt")?).map_err(|e| e.to_string())
+    fs::read_to_string(merce_fajl("ini.txt")?)
+        .map(|ini| ini.replace("\r\n", "\n"))
+        .map_err(|e| e.to_string())
 }
 
 /// Az ini a `text=` és `textactive=` sorok nélkül: a felirat nélküli iker mappa tartalma.
