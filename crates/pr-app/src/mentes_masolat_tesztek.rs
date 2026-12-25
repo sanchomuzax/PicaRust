@@ -342,9 +342,10 @@ fn a_masolat_mentese_a_picasapy_sorrendjet_koveti_forgatassal_vagassal_es_effekt
     let rust_kep = jo(image::open(&cel))?.into_rgb8();
     let py_kep = jo(image::open(&py_masolat_ref))?.into_rgb8();
     assert_eq!(rust_kep.dimensions(), (24, 64));
-    let elteres = kepek_osszevetese(&rust_kep, &py_kep, 16)?;
+    // Mért JPEG-kódolási eltérés: legfeljebb 5 árnyalat, 4-es küszöbön ~0.13% képpont.
+    let elteres = kepek_osszevetese(&rust_kep, &py_kep, 4)?;
     assert!(
-        elteres.eltero_arany() <= 0.01,
+        elteres.max_csatorna_kulonbseg <= 6 && elteres.eltero_arany() <= 0.005,
         "a másolat mentése eltér a PicasaPy _render_for_save kimenetétől: {elteres:?}"
     );
     drop(fs::remove_dir_all(&mappa));
