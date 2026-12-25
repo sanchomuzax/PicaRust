@@ -6,6 +6,10 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.99.0] - 2026-12-25
+
+- Mentés alatt haladásjelző látszik, a mentett JPEG a PicasaPy-vel egyező (4:2:0) színmintavételű, és ha a másolat egy most létrehozott mappába került, az értesítőre kattintva a rács odagörget, amint a mappa megjelenik (#760).
+
 ## [0.98.0] - 2026-12-25
 
 - A hisztogram a széthúzásból kimaradó értékeknél nem rajzol vonalat, a kamera adatai között pedig a több értéket tartalmazó mező nem jelenik meg, ahogy a PicasaPy-ban sem. (#726)
