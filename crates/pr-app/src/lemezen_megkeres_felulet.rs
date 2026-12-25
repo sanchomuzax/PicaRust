@@ -184,7 +184,11 @@ pub fn bekot_lomtarral(
     let (torles_ki, torles_be) = mpsc::channel::<TorlesJel>();
     let fuggoben = Rc::new(RefCell::new(None::<TorlesCsoportok>));
     let folyamatban = Rc::new(Cell::new(false));
-    let azonnali_sor = Rc::new(RefCell::new((Vec::<PathBuf>::new(), None::<Instant>)));
+    let azonnali_sor = Rc::new(RefCell::new((
+        Vec::<PathBuf>::new(),
+        None::<Instant>,
+        None::<Instant>,
+    )));
     let mero_lomtar = Rc::new(mero_lomtar);
     let (gyenge, allapot_torles, ki) = (app.as_weak(), Rc::clone(allapot), torles_ki.clone());
     let mero_lomtar_kert = Rc::clone(&mero_lomtar);
@@ -204,7 +208,7 @@ pub fn bekot_lomtarral(
             return;
         };
         app.global::<AthelyezesAllapot>().set_torles_azonnali(false);
-        *azonnali_kert.borrow_mut() = (Vec::new(), None);
+        *azonnali_kert.borrow_mut() = (Vec::new(), None, None);
         let mut utak = allapot.kijelolt_utak();
         if app.get_nezo_nyitva() {
             let nezett = allapot.nezett.and_then(|id| allapot.fotok.get(id));
@@ -255,20 +259,17 @@ pub fn bekot_lomtarral(
         let felulet = app.global::<AthelyezesAllapot>();
         if felulet.get_torles_azonnali() {
             let mut allapot = azonnali_valasz.borrow_mut();
-            if kod == 1
-                && allapot
-                    .1
-                    .is_some_and(|i| i.elapsed() < Duration::from_millis(400))
-            {
+            if torles_windows::vegleges_torles_dupla_valasz(kod, allapot.1, allapot.2) {
                 return;
             }
-            let sor = &mut allapot.0;
-            if !sor.is_empty() {
-                let ut = sor.remove(0);
+            if !allapot.0.is_empty() {
+                let ut = allapot.0.remove(0);
                 if kod == 1 {
                     torles_windows::azonnali_torlest_indit(ut, ki.clone());
+                    allapot.2 = None;
                 }
-                if sor.is_empty() {
+                if allapot.0.is_empty() {
+                    allapot.2 = None;
                     felulet.set_torles_azonnali(false);
                     felulet.set_torles_jelolo(false);
                     felulet.set_lap(AthelyezesLap::Nincs);
@@ -278,6 +279,7 @@ pub fn bekot_lomtarral(
                 } else {
                     torles_windows::azonnali_kerdes_mutat(&felulet);
                     allapot.1 = Some(Instant::now());
+                    allapot.2 = (kod == 0).then(Instant::now);
                 }
             }
             return;
@@ -778,11 +780,12 @@ pub fn lomtarba(ut: &Path, gyoker: Option<&Path>) -> Result<PathBuf, TorlesHiba>
     }
     Ok(cel)
 }
+
 #[cfg(test)]
 #[path = "lemezen_torles_tesztek.rs"]
 mod torles_tesztek;
 #[path = "lemezen_torles_windows.rs"]
-mod torles_windows;
+pub(crate) mod torles_windows;
 use torles_windows::TorlesHiba;
 #[cfg(test)]
 use torles_windows::{

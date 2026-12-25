@@ -82,7 +82,7 @@ fn parancs_szovege() -> String {
 
 /// A fájl a rendszer lomtárába kerül; hiba esetén a fájl a helyén marad.
 #[cfg(windows)]
-pub fn rendszer_lomtarba(ut: &Path) -> Result<PathBuf, TorlesHiba> {
+pub(crate) fn rendszer_lomtarba(ut: &Path) -> Result<PathBuf, TorlesHiba> {
     // nem `canonicalize`: annak verbatim előtagját a Windows lomtára nem fogadja el
     let abszolut = std::path::absolute(ut).unwrap_or_else(|_| ut.to_path_buf());
     let mut folyamat = std::process::Command::new("powershell.exe");
@@ -346,9 +346,13 @@ mod tesztek {
             "::GetVolumePathNameW(",
             "::GetDriveTypeW(",
             "::QueryDosDeviceW(",
+            "$fajta -ne 3",
             ".NoRecycleFiles",
+            "$p.NoRecycleFiles -eq 1",
             ".NukeOnDelete",
+            "$b.NukeOnDelete -eq 1",
             ".MaxCapacity",
+            "-gt [int64]$b.MaxCapacity * 1MB",
             "exit 15",
         ] {
             assert!(
@@ -374,7 +378,7 @@ mod tesztek {
 }
 
 /// A végleges törlést kérő kérdés szövege, ahogy a PicasaPy kérdezi.
-pub(super) fn azonnali_kerdes_mutat(f: &super::AthelyezesAllapot<'_>) {
+pub(crate) fn azonnali_kerdes_mutat(f: &super::AthelyezesAllapot<'_>) {
     f.set_cim("Elemek törlése".into());
     f.set_szoveg(
         "A fájl nem helyezhető át a Kukába, a program azonnal törölni fogja. \
@@ -387,16 +391,39 @@ pub(super) fn azonnali_kerdes_mutat(f: &super::AthelyezesAllapot<'_>) {
     f.set_torles_azonnali(true);
 }
 
-/// Nyílhat-e a végleges törlés külön kérdése. Amíg hibaablak, másik párbeszéd vagy az
-/// Exportálás látszik, nem; a nyitott kérdés is félreáll előlük, a sorban álló kép kérdése
-/// pedig a bezárásuk után nyílik meg újra.
-pub(super) fn azonnali_kerdes_nyilhat(app: &crate::AppWindow) -> bool {
+pub(crate) fn vegleges_torles_dupla_valasz(
+    kod: i32,
+    torles_kezdet: Option<std::time::Instant>,
+    megse_kezdet: Option<std::time::Instant>,
+) -> bool {
+    let vedelem = std::time::Duration::from_millis(400);
+    (kod == 1 && torles_kezdet.is_some_and(|i| i.elapsed() < vedelem))
+        || (kod == 0 && megse_kezdet.is_some_and(|i| i.elapsed() < vedelem))
+}
+
+/// Takarja-e most más ablak a végleges törlés kérdését. A jelszóablak a kérdés fölött rajzolódik,
+/// ezért alatta a kérdés nem kaphat billentyűt.
+pub(crate) fn azonnali_kerdes_takarva(app: &crate::AppWindow) -> bool {
     let f = app.global::<super::AthelyezesAllapot>();
-    let takarva = !app.global::<crate::TarsitasAllapot>().get_hiba().is_empty()
+    !app.global::<crate::TarsitasAllapot>().get_hiba().is_empty()
         || f.get_lap() != super::AthelyezesLap::Nincs
-        || f.get_export_nyitva();
+        || f.get_export_nyitva()
+        || app
+            .global::<crate::felulet_generalt::RejtettJelszoAllapot>()
+            .get_nyitva()
+}
+
+/// Nyílhat-e a végleges törlés külön kérdése. Amíg hibaablak, másik párbeszéd, a jelszóablak
+/// vagy az Exportálás látszik, nem; a nyitott kérdés is félreáll előlük, a sorban álló kép kérdése
+/// pedig a bezárásuk után nyílik meg újra.
+pub(crate) fn azonnali_kerdes_nyilhat(app: &crate::AppWindow) -> bool {
+    let f = app.global::<super::AthelyezesAllapot>();
+    let takarva = azonnali_kerdes_takarva(app);
     if takarva {
         f.set_torles_azonnali(false);
+        // a Másodpéldányok félretett kérdése is újra nyílik, a válasza addig nem övé
+        app.global::<crate::felulet_generalt::DuplikatumAllapot>()
+            .set_vegleges_torles_kerdes(false);
     }
     !takarva && !f.get_torles_azonnali()
 }

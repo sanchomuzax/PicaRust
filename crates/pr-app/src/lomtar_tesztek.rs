@@ -753,3 +753,6 @@ fn a_kep_elobb_sorrend_a_hibas_kepet_is_megnevezi() -> Result<(), String> {
     assert!(hiba.contains("mappa/kep.jpg"), "{hiba}");
     Ok(())
 }
+
+#[path = "lomtar_torles_megerosites_tesztek.rs"]
+mod torles_megerosites;
