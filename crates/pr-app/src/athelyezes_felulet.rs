@@ -190,6 +190,8 @@ pub(super) struct AthelyezesKezelo {
     export_beallitas: Option<ExportBeallitasok>,
     export_gyorstar: Option<PathBuf>,
     export_iro: Option<std::rc::Rc<crate::beallitas_tar::BeallitasIro>>,
+    /// A cél meghajtójának szabad helye; a próbák cserélik, üresen a valódi (#738).
+    export_szabad_hely: Option<fn(&Path) -> Option<u64>>,
     /// A Tallózás mappaválasztója; a próbák cserélik (#738).
     export_mappa_valaszto: Option<crate::picasa_atvetel_felulet::MappaValaszto>,
     export_tallozas_fut: Option<Receiver<Result<Option<PathBuf>, String>>>,
@@ -607,7 +609,7 @@ impl AthelyezesKezelo {
             f.set_export_nyitva(false);
             return;
         }
-        // üres helynél a gomb tiltott; üres névnél a cél a hely alatti `exportálás` mappa
+        // üres helynél a gomb tiltott; üres névnél a cél maga a választott hely
         let Some(cel) = exportalas_beallitas::celmappa(
             &PathBuf::from(f.get_export_hely().as_str()),
             &f.get_export_nev(),
@@ -616,7 +618,7 @@ impl AthelyezesKezelo {
             return;
         };
         f.set_export_nyitva(false);
-        // elfogadáskor a kilenc beállítás és a célhely mentődik, a kérdésre adott Nem után is (#738)
+        // elfogadáskor a kilenc beállítás mentődik; a hely csak az induló exporttal (#738)
         // a PicasaPy szerint a 0 és az üres mező 800-ként tárolódik (az export eredeti méretű)
         let meret = f.get_export_meret().trim().parse::<u32>();
         let meret = meret
@@ -636,6 +638,7 @@ impl AthelyezesKezelo {
             vizjel_szoveg: f.get_export_vizjel_szoveg().to_string(),
         };
         tarolt.ment(self.export_iro.as_ref(), self.export_gyorstar.as_deref());
+        let hely = tarolt.hely.clone();
         self.export_beallitas = Some(tarolt);
         use crate::exportalas::{Beallitasok, MinosegFokozat};
         let beallitasok = Beallitasok {
@@ -659,9 +662,12 @@ impl AthelyezesKezelo {
             film_teljes: f.get_export_film_teljes(),
         };
         // a meglévő célmappára kérdés jön, az export csak utána indul (#738)
+        let urithet = cel != Path::new(&hely);
         self.export_ellenorzes(ExportInditas {
             utak,
             cel,
+            hely,
+            urithet,
             beallitasok,
             gyorstar: gyorstar.map(Path::to_path_buf),
         });

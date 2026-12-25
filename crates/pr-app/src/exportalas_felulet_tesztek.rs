@@ -229,7 +229,7 @@ fn a_felulirasi_kerdes_igen_aga_urit_exportal_es_megnyitja_a_celt() -> Eredmeny 
 }
 
 #[test]
-fn a_nem_ag_semmit_nem_exportal_es_a_hely_megmarad() -> Eredmeny {
+fn a_nem_ag_semmit_nem_exportal_es_a_hely_nem_tarolodik() -> Eredmeny {
     let mut k = Kornyezet::uj("nem")?;
     let hely = k.gyoker.join("masik");
     let cel = regi_cel(&hely)?;
@@ -240,15 +240,18 @@ fn a_nem_ag_semmit_nem_exportal_es_a_hely_megmarad() -> Eredmeny {
     })?;
     k.kattint(NEM_GOMB);
     k.var("a bezárás", |k| k.lap() == AthelyezesLap::Nincs)?;
-    let elfogadott = hely.to_string_lossy().into_owned();
-    k.var("a hely elmentése", |k| {
-        ExportBeallitasok::beolvas(&k.gyorstar).hely == elfogadott
+    let valasztott = hely.to_string_lossy().into_owned();
+    // a beállítások mentődnek, a hely csak elindult exportnál (PicasaPy `startExport`)
+    k.var("a beállítások mentése", |k| {
+        beallitas_tar::ertek(&k.gyorstar, "export/size").is_some()
     })?;
+    assert!(ExportBeallitasok::beolvas(&k.gyorstar).hely.is_empty());
     assert!(cel.join("regi.jpg").is_file());
     assert!(!cel.join("0.jpg").exists());
     assert!(k.nyitottak().is_empty());
     k.nyit()?;
-    assert_eq!(f(&k.p).get_export_hely().as_str(), elfogadott);
+    // ugyanabban a futásban a párbeszéd a választott helyet mutatja
+    assert_eq!(f(&k.p).get_export_hely().as_str(), valasztott);
     Ok(())
 }
 
@@ -384,16 +387,17 @@ fn projektek(p: &Proba) -> Vec<String> {
 
 /// Az oldalsáv Projektek szakasza a PicasaPy `ProjectsSection.qml` képével (a PicasaPy
 /// görgetősávja a jobb szélen kimarad).
-fn projektek_osszevetese(sajat: &RgbImage, y: u32) -> Eredmeny {
-    let ut = crate::kepernyokep::picasapy_referencia_fajl("picasapy-projektek/projektek.png")?;
+fn projektek_osszevetese(sajat: &RgbImage, allapot: &str, y: u32, mag: u32) -> Eredmeny {
+    let fajl = format!("picasapy-projektek/{allapot}.png");
+    let ut = crate::kepernyokep::picasapy_referencia_fajl(&fajl)?;
     let minta = image::open(ut).map_err(hiba)?.into_rgb8();
     let elteres = crate::kepernyokep::kepek_osszevetese(
-        &image::imageops::crop_imm(sajat, 0, y, 226, 59).to_image(),
-        &image::imageops::crop_imm(&minta, 0, 0, 226, 59).to_image(),
+        &image::imageops::crop_imm(sajat, 0, y, 226, mag).to_image(),
+        &image::imageops::crop_imm(&minta, 0, 0, 226, mag).to_image(),
         64,
     )?;
     let sor = format!(
-        "FELULETHUSEG: projektek-oldalsav terulet=0,{y},226x59 kuszob=64 eltero={}/{}\n",
+        "FELULETHUSEG: {allapot}-oldalsav terulet=0,{y},226x{mag} kuszob=64 eltero={}/{}\n",
         elteres.eltero_pixel, elteres.osszes_pixel
     );
     io::Write::write_all(&mut io::stdout(), sor.as_bytes()).map_err(hiba)?;
@@ -410,6 +414,9 @@ fn az_exportalt_mappa_az_oldalsavon_latszik_es_kattintasra_megnyilik() -> Eredme
     assert!(projektek(&k.p).is_empty());
     k.p.menut_rajzol();
     let alap = k.p.app.get_mappafejlec_y();
+    // üresen is látszik a fejléc: „Projektek (0)”
+    let ures = k.pillanatkep()?;
+    projektek_osszevetese(&ures, "projektek-ures", alap.round() as u32 - 22, 22)?;
     k.nyit()?;
     k.exportal_ide(&k.gyoker.join("ki"));
     k.var("az összegzés", |k| k.lap() == AthelyezesLap::Osszegzes)?;
@@ -422,13 +429,10 @@ fn az_exportalt_mappa_az_oldalsavon_latszik_es_kattintasra_megnyilik() -> Eredme
     let cel = feloldott_gyoker(&k.gyoker.join("ki").join("Nyaralas"));
     let cel_szoveg = cel.to_string_lossy().into_owned();
 
-    // a gyűjtemény csukva indul, a fejlécére kattintva nyílik
-    k.p.menut_rajzol();
-    assert_eq!(k.p.app.get_mappafejlec_y(), alap + 22.0);
-    k.kattint((60.0, alap + 11.0));
+    // a fejléc üresen is ott volt, a gyűjtemény nyitva indul: a sor alatta jelenik meg
     k.p.menut_rajzol();
     let nyitott = k.p.app.get_mappafejlec_y();
-    assert_eq!(nyitott, alap + 59.0);
+    assert_eq!(nyitott, alap + 37.0);
     let oldalsav = k.pillanatkep()?;
 
     // a sorra kattintva a mappa a rácsba kerül és kijelölt lesz
@@ -469,7 +473,7 @@ fn az_exportalt_mappa_az_oldalsavon_latszik_es_kattintasra_megnyilik() -> Eredme
         .join()
         .map_err(|_| "az újraindított program próbája megállt".to_owned())??;
 
-    projektek_osszevetese(&oldalsav, nyitott.round() as u32 - 59)
+    projektek_osszevetese(&oldalsav, "projektek", nyitott.round() as u32 - 59, 59)
 }
 
 /// Szimbolikus linken át megadott célnál is kijelölt lesz a megnyitott mappa sora.
@@ -480,8 +484,6 @@ fn linken_at_exportalt_mappa_sora_is_kijelolt_lesz() -> Eredmeny {
     let (valodi, link) = (k.gyoker.join("valodi"), k.gyoker.join("link"));
     std::fs::create_dir_all(&valodi).map_err(hiba)?;
     std::os::unix::fs::symlink(&valodi, &link).map_err(hiba)?;
-    k.p.menut_rajzol();
-    let alap = k.p.app.get_mappafejlec_y();
     k.nyit()?;
     k.exportal_ide(&link);
     k.var("az összegzés", |k| k.lap() == AthelyezesLap::Osszegzes)?;
@@ -490,8 +492,6 @@ fn linken_at_exportalt_mappa_sora_is_kijelolt_lesz() -> Eredmeny {
     })?;
     k.kattint(OK_GOMB);
     k.var("a bezárás", |k| k.lap() == AthelyezesLap::Nincs)?;
-    k.p.menut_rajzol();
-    k.kattint((60.0, alap + 11.0));
     k.p.menut_rajzol();
     let sor_y = k.p.app.get_mappafejlec_y() - 11.0;
     k.kattint((60.0, sor_y));
@@ -505,6 +505,9 @@ fn linken_at_exportalt_mappa_sora_is_kijelolt_lesz() -> Eredmeny {
                 .all(|mappa| mappa.ut == vart.as_str())
     })
 }
+
+#[path = "exportalas_maradek_tesztek.rs"]
+mod maradek_738;
 
 /// A felület szálanként egyszer indítható, ezért ez új szálon fut.
 fn ujrainditas_utan(gyorstar: PathBuf) -> Eredmeny {

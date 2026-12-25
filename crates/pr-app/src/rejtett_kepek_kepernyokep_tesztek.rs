@@ -20,7 +20,7 @@ const REJTETT_CELLA: (u32, u32, u32, u32) = (285, 247, 154, 118);
 const RACS_BELSO: (u32, u32, u32, u32) = (272, 90, 722, 459);
 const JELSZO_KAPU: (u32, u32, u32, u32) = (284, 238, 432, 205);
 const JELSZO_BEALLITAS: (u32, u32, u32, u32) = (284, 220, 432, 239);
-const MAPPALISTA_REJTETT_SAV: (u32, u32, u32, u32) = (0, 130, 230, 66);
+const MAPPALISTA_REJTETT_SAV: (u32, u32, u32, u32) = (0, 152, 230, 66);
 const PICASAPY_REJTETT_SAV: (u32, u32, u32, u32) = (0, 214, 230, 66);
 
 fn hex_bajtok(szoveg: &str) -> Result<Vec<u8>, String> {
