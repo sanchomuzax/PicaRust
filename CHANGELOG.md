@@ -9,6 +9,8 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 ## [0.104.0] - 2026-12-25
 
 - A végleges törlés kérdésében a Shift+Tab is vált a gombok között, a gyors Tab és Enter után a fókusz a választott gombon marad, és amíg jóváhagyott törlés fut, új törlés nem kérhető. (#722)
+- A Fájl menü Mentés pontja, a Ctrl+S és a mappafejléc lemez gombja a szerkesztett képet az eredeti fájlba menti, előtte biztonsági másolatot készít róla a .picasaoriginals mappába, és a PicasaPy kérdését, figyelmeztetését és hibaüzeneteit mutatja. (#872)
+- Elforgatott és vágott képről a Másolat mentése és a Mentés másként ugyanazt a vágott részletet és feliratot menti, mint amit a néző és az exportálás mutat. (#886)
 
 ## [0.103.0] - 2026-12-25
 
