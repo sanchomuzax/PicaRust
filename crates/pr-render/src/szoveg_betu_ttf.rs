@@ -3,7 +3,7 @@
 
 #[path = "szoveg_betu_gpos.rs"]
 mod gpos;
-pub(crate) use gpos::GposKern;
+pub(crate) use gpos::{betukoz_px, GposKern};
 
 /// Egy TTF/TTC állományban talált betűváltozat alapadatai.
 #[derive(Clone, Debug, PartialEq, Eq)]

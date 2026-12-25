@@ -200,9 +200,9 @@ fn tdd751_elforgatott_kijelolt_feliraton_kattintas_kurzort_tesz_huzas_mozgat() -
         let mut p = Proba::uj(&album, &[foto])?;
         let (bal, felso, szel, mag) = panelt_es_kepet_nyit(&mut p)?;
         let (doboz_szel, doboz_mag) = doboz(&p, &felirat, mag);
-        // negyedfordulatnál a befoglaló oldalai felcserélődnek
+        // a doboz a bal felső sarka körül fordul: negyedfordulattal attól balra áll (#843)
         let kozep = (
-            bal + felirat.x as f32 * szel + doboz_mag / 2.0,
+            bal + felirat.x as f32 * szel - doboz_mag / 2.0,
             felso + felirat.y as f32 * mag + doboz_szel / 2.0,
         );
         let (_, x0, y0, szog0) = allapot(&p);
@@ -414,7 +414,7 @@ fn tdd751_elforgatott_felirat_belsejeben_huzva_is_kijelol() -> Result<(), String
         let mut p = Proba::uj(&album, &[foto])?;
         let (bal, felso, szel, mag) = panelt_es_kepet_nyit(&mut p)?;
         let (doboz_szel, doboz_mag) = doboz(&p, &felirat, mag);
-        let x = bal + felirat.x as f32 * szel + doboz_mag / 2.0;
+        let x = bal + felirat.x as f32 * szel - doboz_mag / 2.0;
         let y = felso + felirat.y as f32 * mag;
         let (_, x0, y0, szog0) = allapot(&p);
         let ab = betuk_szele(&p, "AB", 30.0, mag);
@@ -512,7 +512,8 @@ fn tdd751_kozepre_es_jobbra_igazitott_feliratban_is_a_helyere_kerul_a_kurzor() -
         ] {
             let (szeles, magas) = doboz(&p, b, mag);
             let rovid_szel = betuk_szele(&p, rovid, 36.0, mag);
-            let sor_bal = bal + b.x as f32 * szel - szeles * arany + (szeles - rovid_szel) * arany;
+            // a mentett pont a doboz bal széle, a sor a dobozon belül igazodik (#843)
+            let sor_bal = bal + b.x as f32 * szel + (szeles - rovid_szel) * arany;
             let elotte = betuk_szele(&p, &rovid[..2], 36.0, mag);
             let pont = (sor_bal + elotte, felso + b.y as f32 * mag + magas * 0.75);
             if !p

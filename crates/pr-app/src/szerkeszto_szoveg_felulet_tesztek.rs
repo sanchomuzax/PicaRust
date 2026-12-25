@@ -78,13 +78,13 @@ fn szoveg_eszkoz_panel_gepeles_stilus_alkalmaz_es_ujranyitas() -> Result<(), Str
         // A panel a (10, 120) pontban áll (menüsorral), a gombok közepe
         // innen számolva: stílus y=231, igazítás y=263.
         let mut elozo = p.rajzol();
-        for (nev, x, y) in [
-            ("félkövér", 191.0, 231.0),
-            ("dőlt", 214.0, 231.0),
-            ("aláhúzott", 237.0, 231.0),
-            ("középre", 224.0, 263.0),
-            ("jobbra", 256.0, 263.0),
-            ("balra", 192.0, 263.0),
+        for (nev, x, y, igazitas) in [
+            ("félkövér", 191.0, 231.0, None),
+            ("dőlt", 214.0, 231.0, None),
+            ("aláhúzott", 237.0, 231.0, None),
+            ("középre", 224.0, 263.0, Some(1)),
+            ("jobbra", 256.0, 263.0, Some(2)),
+            ("balra", 192.0, 263.0, Some(0)),
         ] {
             p.kattint(x, y);
             let kep = p.rajzol();
@@ -92,7 +92,15 @@ fn szoveg_eszkoz_panel_gepeles_stilus_alkalmaz_es_ujranyitas() -> Result<(), Str
                 .flat_map(|yy| (340..660).map(move |xx| (xx, yy)))
                 .filter(|&(xx, yy)| kep.get_pixel(xx, yy) != elozo.get_pixel(xx, yy))
                 .count();
-            assert!(eltero > 10, "{nev} képhatása: {eltero}");
+            match igazitas {
+                // az egysoros feliratot az igazítás nem mozdítja el (#843), csak a gomb vált
+                Some(vart) => {
+                    let a = p.app.global::<crate::SzovegAllapot>();
+                    assert_eq!(a.get_igazitas(), vart, "{nev}");
+                    assert_eq!(eltero, 0, "{nev}: a felirat nem mozdulhat");
+                }
+                None => assert!(eltero > 10, "{nev} képhatása: {eltero}"),
+            }
             elozo = kep;
         }
         {

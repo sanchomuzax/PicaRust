@@ -4,6 +4,7 @@
 
 use super::szoveg_betu_ttf::TtfForras;
 pub use super::szoveg_betu_ttf::{ttf_betuk_adat, BetuAdat};
+use crate::szoveg_horgony::{befoglalo, doboz_magassag, elforgatva, sor_bal, sortavolsag};
 use image::{Rgba, RgbaImage};
 
 #[path = "szoveg_betukeszlet.rs"]
@@ -184,12 +185,12 @@ fn rgb_komponensek(rgb: u32) -> [f32; 3] {
 }
 
 /// A kijelölt szakasz soronkénti téglalapjai (bal, felső, jobb, alsó) a
-/// szövegdoboz bal felső sarkához képest.
+/// szövegdoboz bal felső sarkához képest; a `sorkoz` a sorok teteje közti táv.
 fn kijeloles_teglalapok(
     tartalom: &str,
     (tol, ig): (usize, usize),
-    sor_magassag: f64,
-    sor_bal: impl Fn(usize) -> f64,
+    (sorkoz, sor_magassag): (f64, f64),
+    sor_eleje: impl Fn(usize) -> f64,
     elore: impl Fn(&str) -> f64,
 ) -> Vec<[f64; 4]> {
     let mut kezdet = 0;
@@ -199,8 +200,8 @@ fn kijeloles_teglalapok(
         let (a, b) = (tol.max(kezdet), ig.min(kezdet + sor.len()));
         if a < b {
             if let (Some(eleje), Some(vege)) = (sor.get(..a - kezdet), sor.get(..b - kezdet)) {
-                let teto = sor_idx as f64 * sor_magassag;
-                let bal = sor_bal(sor_idx);
+                let teto = sor_idx as f64 * sorkoz;
+                let bal = sor_eleje(sor_idx);
                 // a Qt a kiemelést kifelé kerekíti egész képpontra
                 eredmeny.push([
                     (bal + elore(eleje)).floor(),
@@ -234,7 +235,9 @@ struct Meres<'a> {
     betu_px: f64,
     keszlet: Keszlet<'a>,
     ascent: f64,
+    /// Egy sor kurzorának és kijelölésének magassága (a betű teljes magassága).
     sor_magassag: f64,
+    sorkoz: f64,
     sorok: Vec<&'a str>,
     felkover_eltolas: f64,
     sor_szelessegek: Vec<f64>,
@@ -277,12 +280,13 @@ fn meres<'a>(ttf: TtfForras<'a>, p: &SzovegRajzolasParam<'a>) -> Meres<'a> {
     }
 
     let doboz_szel = sor_szelessegek.iter().copied().fold(0.0_f64, f64::max);
-    let doboz_mag = sor_magassag * sorok.len() as f64;
+    let doboz_mag = doboz_magassag(sor_magassag, betu_px, sorok.len());
     Meres {
         betu_px,
         keszlet,
         ascent,
         sor_magassag,
+        sorkoz: sortavolsag(betu_px),
         sorok,
         felkover_eltolas,
         sor_szelessegek,
@@ -316,6 +320,7 @@ pub fn szoveg_rendereles(p: &SzovegRajzolasParam<'_>) -> RendereltSzoveg {
         keszlet,
         ascent,
         sor_magassag,
+        sorkoz,
         sorok,
         felkover_eltolas,
         sor_szelessegek,
@@ -333,18 +338,9 @@ pub fn szoveg_rendereles(p: &SzovegRajzolasParam<'_>) -> RendereltSzoveg {
     let kitoltes_lathato = !p.csak_korvonal || !van_korvonal;
     let van_rajz = doboz_szel > 0.0 && (kitoltes_lathato || van_korvonal);
     if !van_rajz && p.kurzor.is_none() {
-        let igazitas_eltolas = if p.forgatas != 0.0 {
-            0
-        } else if p.igazitas == 1 {
-            -(doboz_szel / 2.0).round() as i32
-        } else if p.igazitas == 2 {
-            -(doboz_szel.round() as i32)
-        } else {
-            0
-        };
         return RendereltSzoveg {
             kep: None,
-            eltolas_x: igazitas_eltolas,
+            eltolas_x: 0,
             eltolas_y: 0,
             doboz_szel,
             doboz_mag,
@@ -357,13 +353,9 @@ pub fn szoveg_rendereles(p: &SzovegRajzolasParam<'_>) -> RendereltSzoveg {
     let mut alahuzas_lista = Vec::new();
     let (alahuzas_le, alahuzas_vastag) = alahuzas_hanyadok(p.betu_bajtok, p.subfont);
     for (sor_idx, (sor, &sor_szel)) in sorok.iter().zip(&sor_szelessegek).enumerate() {
-        let sor_x0 = match p.igazitas {
-            1 => (doboz_szel - sor_szel) / 2.0,
-            2 => doboz_szel - sor_szel,
-            _ => 0.0,
-        };
+        let sor_x0 = sor_bal(p.igazitas, doboz_szel, sor_szel);
         // Az alapvonal egész képpontra esik, mint a Qt-ben.
-        let alapvonal_y = sor_idx as f64 * sor_magassag + ascent.round();
+        let alapvonal_y = sor_idx as f64 * sorkoz + ascent.round();
         for jel in keszlet.sor(sor).0 {
             let (konturok, skala) = keszlet.konturok(&jel);
             for mut kontur in konturok {
@@ -398,8 +390,13 @@ pub fn szoveg_rendereles(p: &SzovegRajzolasParam<'_>) -> RendereltSzoveg {
         0
     };
     let pad = fel_korvonal.ceil() as i32 + dolt_tullepes + (felkover_eltolas.ceil() as i32) + 4;
-    let img_szel = ((forgatott_szel.ceil() as u32) + (pad as u32) * 2).clamp(1, MAX_KEP_OLDAL);
-    let img_mag = ((forgatott_mag.ceil() as u32) + (pad as u32) * 2).clamp(1, MAX_KEP_OLDAL);
+    // A mentett pont a doboz bal felső sarka, a rajz e körül fordul (#843): a kép bal felső
+    // sarka ehhez a ponthoz képest egész képpontra esik.
+    let (x_min, y_min, x_max, y_max) = befoglalo((0.0, 0.0, doboz_szel, doboz_mag), p.forgatas);
+    let rahagyas = f64::from(pad);
+    let (bal, fent) = (x_min.floor() - rahagyas, y_min.floor() - rahagyas);
+    let img_szel = ((x_max.ceil() + rahagyas - bal) as u32).clamp(1, MAX_KEP_OLDAL);
+    let img_mag = ((y_max.ceil() + rahagyas - fent) as u32).clamp(1, MAX_KEP_OLDAL);
 
     // A kurzor egy képpont széles, a sor tetejétől az aljáig ér.
     let mut kurzor_lista: Vec<Vec<(f64, f64)>> = p
@@ -412,13 +409,9 @@ pub fn szoveg_rendereles(p: &SzovegRajzolasParam<'_>) -> RendereltSzoveg {
             let sor_idx = elotte.matches('\n').count().min(sorok.len() - 1);
             let sor_eleje = elotte.rfind('\n').map_or(0, |i| i + 1);
             let elore = keszlet.sor(elotte[sor_eleje..].trim_end_matches('\r')).1;
-            let sor_x0 = match p.igazitas {
-                1 => (doboz_szel - sor_szelessegek[sor_idx]) / 2.0,
-                2 => doboz_szel - sor_szelessegek[sor_idx],
-                _ => 0.0,
-            };
+            let sor_x0 = sor_bal(p.igazitas, doboz_szel, sor_szelessegek[sor_idx]);
             let x = (sor_x0 + elore).round();
-            let teto = sor_idx as f64 * sor_magassag;
+            let teto = sor_idx as f64 * sorkoz;
             let alj = teto + sor_magassag;
             vec![vec![(x, teto), (x + 1.0, teto), (x + 1.0, alj), (x, alj)]]
         })
@@ -427,30 +420,19 @@ pub fn szoveg_rendereles(p: &SzovegRajzolasParam<'_>) -> RendereltSzoveg {
     let mut kijeloles_lista: Vec<Vec<(f64, f64)>> = p
         .kijeloles
         .map(|szakasz| {
-            let sor_bal = |i: usize| match p.igazitas {
-                1 => (doboz_szel - sor_szelessegek[i]) / 2.0,
-                2 => doboz_szel - sor_szelessegek[i],
-                _ => 0.0,
-            };
+            let sor_eleje = |i: usize| sor_bal(p.igazitas, doboz_szel, sor_szelessegek[i]);
             let elore = |resz: &str| keszlet.sor(resz).1;
-            kijeloles_teglalapok(p.tartalom, szakasz, sor_magassag, sor_bal, elore)
+            let magassagok = (sorkoz, sor_magassag);
+            kijeloles_teglalapok(p.tartalom, szakasz, magassagok, sor_eleje, elore)
                 .into_iter()
                 .map(|[x0, y0, x1, y1]| vec![(x0, y0), (x1, y0), (x1, y1), (x0, y1)])
                 .collect()
         })
         .unwrap_or_default();
 
-    let cx0 = doboz_szel / 2.0;
-    let cy0 = doboz_mag / 2.0;
-    let cel_cx = pad as f64 + forgatott_szel / 2.0;
-    let cel_cy = pad as f64 + forgatott_mag / 2.0;
-    let pont_atvisz = |(x, y): (f64, f64)| -> (f64, f64) {
-        let dx = x - cx0;
-        let dy = y - cy0;
-        (
-            cel_cx + dx * cos_t - dy * sin_t,
-            cel_cy + dx * sin_t + dy * cos_t,
-        )
+    let pont_atvisz = |pont: (f64, f64)| -> (f64, f64) {
+        let (x, y) = elforgatva(pont, p.forgatas);
+        (x - bal, y - fent)
     };
     for poli in &mut poli_lista {
         for pont in poli {
@@ -590,19 +572,10 @@ pub fn szoveg_rendereles(p: &SzovegRajzolasParam<'_>) -> RendereltSzoveg {
         }
     }
 
-    let igazitas_eltolas = if p.forgatas != 0.0 {
-        0
-    } else if p.igazitas == 1 {
-        -(doboz_szel / 2.0).round() as i32
-    } else if p.igazitas == 2 {
-        -(doboz_szel.round() as i32)
-    } else {
-        0
-    };
     RendereltSzoveg {
         kep: Some(kep),
-        eltolas_x: igazitas_eltolas - pad,
-        eltolas_y: -pad,
+        eltolas_x: bal as i32,
+        eltolas_y: fent as i32,
         doboz_szel,
         doboz_mag,
         forgatott_szel,

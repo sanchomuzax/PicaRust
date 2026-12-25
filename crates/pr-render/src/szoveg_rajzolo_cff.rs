@@ -1,7 +1,8 @@
 //! CFF/CFF2 OpenType-betűk memóriabeli mérése és raszterezése.
 
 use super::{rgb_komponensek, RendereltSzoveg, SzovegRajzolasParam, MAX_KEP_OLDAL, TARTALEK_BETU};
-use crate::szoveg_betu_ttf::GposKern;
+use crate::szoveg_betu_ttf::{betukoz_px, GposKern};
+use crate::szoveg_horgony::{doboz_magassag, elforgatva, sor_bal, sortavolsag};
 use ab_glyph::{point, Font, FontRef, Glyph, PxScale, ScaleFont};
 use image::{Rgba, RgbaImage};
 
@@ -87,20 +88,6 @@ fn cff_maszk_forgatasa(
     (eredmeny, uj_szel, uj_mag)
 }
 
-fn betukoz_px<F: Font>(
-    font: &ab_glyph::PxScaleFont<F>,
-    gpos: Option<&GposKern<'_>>,
-    px: f32,
-    elozo: ab_glyph::GlyphId,
-    aktualis: ab_glyph::GlyphId,
-) -> f32 {
-    if let Some(gpos) = gpos {
-        let egyseg = font.font().units_per_em().unwrap_or(1000.0).max(1.0);
-        return gpos.igazitas(elozo.0, aktualis.0) as f32 * px / egyseg;
-    }
-    font.kern(elozo, aktualis)
-}
-
 fn sor_meres<'a>(
     sor: &str,
     skala: &ab_glyph::PxScaleFont<&'a FontRef<'a>>,
@@ -180,7 +167,7 @@ fn cff_meres<'a>(p: &SzovegRajzolasParam<'a>) -> Option<CffMeres<'a>> {
         } else {
             0.0
         };
-    let doboz_mag = sor_mag * sorok.len().max(1) as f32;
+    let doboz_mag = doboz_magassag(f64::from(sor_mag), f64::from(px), sorok.len()) as f32;
     Some(CffMeres {
         betu,
         gpos,
@@ -229,6 +216,17 @@ pub(super) fn szoveg_rendereles(p: &SzovegRajzolasParam<'_>) -> RendereltSzoveg 
     } = m;
     let skala = betu.as_scaled(em_meret(&betu, px));
     let tartalek_skala = tartalek.as_ref().map(|b| b.as_scaled(em_meret(b, px)));
+    let mer_sor = |resz: &str| {
+        sor_meres(
+            resz,
+            &skala,
+            gpos.as_ref(),
+            tartalek_skala.as_ref(),
+            tartalek_gpos.as_ref(),
+            px,
+        )
+    };
+    let sorkoz = sortavolsag(f64::from(px)) as f32;
     let toll = (p.korvonal_vastagsag * 8.0).round_ties_even().max(0.0) as f32;
     let van_korvonal = toll > 0.0;
     let kitoltes_lathato = !p.csak_korvonal || !van_korvonal;
@@ -277,12 +275,8 @@ pub(super) fn szoveg_rendereles(p: &SzovegRajzolasParam<'_>) -> RendereltSzoveg 
     let mut kurzor = vec![0.0_f32; szel * mag];
     for (sor_idx, sor) in sorok.iter().enumerate() {
         let sor_szel = sor_szelek[sor_idx];
-        let sor_x = match p.igazitas {
-            1 => (doboz_szel - sor_szel) * 0.5,
-            2 => doboz_szel - sor_szel,
-            _ => 0.0,
-        };
-        let alapvonal = pad as f32 + skala.ascent().round() + sor_idx as f32 * sor_mag;
+        let sor_x = sor_bal(p.igazitas, f64::from(doboz_szel), f64::from(sor_szel)) as f32;
+        let alapvonal = pad as f32 + skala.ascent().round() + sor_idx as f32 * sorkoz;
         let mut x = pad as f32 + sor_x;
         let mut elozo = None;
         for ch in sor.chars() {
@@ -360,22 +354,10 @@ pub(super) fn szoveg_rendereles(p: &SzovegRajzolasParam<'_>) -> RendereltSzoveg 
             .min(sorok.len().saturating_sub(1));
         let sor_eleje = elotte.rfind('\n').map_or(0, |i| i + 1);
         let prefix = &elotte[sor_eleje..];
-        let sor_x = match p.igazitas {
-            1 => (doboz_szel - sor_szelek[sor_idx]) * 0.5,
-            2 => doboz_szel - sor_szelek[sor_idx],
-            _ => 0.0,
-        };
-        let kurzor_x = pad as f32
-            + sor_x
-            + sor_meres(
-                prefix,
-                &skala,
-                gpos.as_ref(),
-                tartalek_skala.as_ref(),
-                tartalek_gpos.as_ref(),
-                px,
-            );
-        let y0 = pad + sor_idx * sor_mag as usize;
+        let sor_szel = f64::from(sor_szelek[sor_idx]);
+        let sor_x = sor_bal(p.igazitas, f64::from(doboz_szel), sor_szel) as f32;
+        let kurzor_x = pad as f32 + sor_x + mer_sor(prefix);
+        let y0 = pad + (sor_idx as f32 * sorkoz).round() as usize;
         let x0 = kurzor_x.round().max(0.0) as usize;
         for y in y0..(y0 + (sor_mag.ceil() as usize)).min(mag) {
             if x0 < szel {
@@ -385,24 +367,12 @@ pub(super) fn szoveg_rendereles(p: &SzovegRajzolasParam<'_>) -> RendereltSzoveg 
     }
     let mut kijeloles = vec![0.0_f32; szel * mag];
     if let Some(szakasz) = p.kijeloles {
-        let sor_bal = |i: usize| match p.igazitas {
-            1 => f64::from((doboz_szel - sor_szelek[i]) * 0.5),
-            2 => f64::from(doboz_szel - sor_szelek[i]),
-            _ => 0.0,
-        };
-        let elore = |resz: &str| {
-            f64::from(sor_meres(
-                resz,
-                &skala,
-                gpos.as_ref(),
-                tartalek_skala.as_ref(),
-                tartalek_gpos.as_ref(),
-                px,
-            ))
-        };
-        let sorhely = f64::from(sor_mag);
+        let sor_eleje =
+            |i: usize| sor_bal(p.igazitas, f64::from(doboz_szel), f64::from(sor_szelek[i]));
+        let elore = |resz: &str| f64::from(mer_sor(resz));
+        let magassagok = (f64::from(sorkoz), f64::from(sor_mag));
         for [x0, y0, x1, y1] in
-            super::kijeloles_teglalapok(p.tartalom, szakasz, sorhely, sor_bal, elore)
+            super::kijeloles_teglalapok(p.tartalom, szakasz, magassagok, sor_eleje, elore)
         {
             let hatar = |v: f64, meret: usize| (v.max(0.0) as usize + pad).min(meret);
             for y in hatar(y0, mag)..hatar(y1, mag) {
@@ -483,19 +453,10 @@ pub(super) fn szoveg_rendereles(p: &SzovegRajzolasParam<'_>) -> RendereltSzoveg 
             (alfa * 255.0).round().clamp(0.0, 255.0) as u8,
         ]);
     }
-    let igazitas = match p.igazitas {
-        1 => -(f64::from(doboz_szel) / 2.0).round() as i32,
-        2 => -(f64::from(doboz_szel).round() as i32),
-        _ => 0,
-    };
-    let (eltolas_x, eltolas_y) = if p.forgatas == 0.0 {
-        (f64::from(igazitas - pad as i32), -(pad as f64))
-    } else {
-        (
-            (forgatott_szel - out_szel as f64) / 2.0,
-            (forgatott_mag - out_mag as f64) / 2.0,
-        )
-    };
+    // a maszk közepe a doboz közepe, a bal felső sarok körül elfordítva (#843)
+    let kozep = (core_szel as f64 / 2.0, core_mag as f64 / 2.0);
+    let (kx, ky) = elforgatva(kozep, p.forgatas);
+    let (eltolas_x, eltolas_y) = (kx - out_szel as f64 / 2.0, ky - out_mag as f64 / 2.0);
     RendereltSzoveg {
         kep: Some(kep),
         eltolas_x: eltolas_x.round() as i32,

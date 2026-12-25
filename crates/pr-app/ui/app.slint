@@ -11,7 +11,7 @@ import {
     AthelyezesAllapot, AthelyezesLap, UjMappaAllapot, NaptarNap,
     ModalisRetegek, DiavetitesAllapot, DiavetitesReteg,
     ElsoInditasAllapot, ElsoInditasReteg, Hibasav, HibasavAllapot, MentesiCella,
-    Eszkoztipp,
+    Eszkoztipp, NezoSugoAllapot,
     NezoSzerkeszto, SzerkesztoAllapot, NezoFilmszalagCella, EffektAllapot, EffektCsempeAdat,
     EffektParamAdat, FinomAllapot, RetouchAllapot, EgyeniAranyTetel, VagasAllapot,
     VagasJavaslat, VorosszemAllapot, ImportalasAllapot, ImportElonezetElem, ImportEszkoztarGomb, ImportalasPanel, ImportalasBezarasKerdes, KepalairasAllapot,
@@ -27,7 +27,7 @@ import "fonts/OpenSans-Regular.ttf";
 import "fonts/OpenSans-Bold.ttf";
 // az eszköztipp betűje (#445): a PicasaPy Arialt kér, ez annak metrikus párja
 import "fonts/LiberationSans-Regular.ttf";
-export { AlbumElem, ProjektAllapot, ExportaltMappa, NezoFilmszalagCella, KeresoAllapot, MenuAllapot, MenuTetel, MenuPanel, MenuCim, Cella, Sor, MappaElem, NezetMenuAllapot, HelyiMenuAllapot, SzovegMenuAllapot, IdorendAllapot, IdorendPont, PicasaMappaAjanlat, TarsitasAllapot, ElsoInditasAllapot, MappakezeloSor, MappakezeloFigyelt, HibasavAllapot, MentesiCella, DiavetitesAllapot, SzerkesztoAllapot, EgyeniAranyTetel, VagasAllapot, VagasJavaslat, RejtettJelszoAllapot, AthelyezesAllapot, UjMappaAllapot, NaptarNap, EffektAllapot, EffektCsempeAdat, EffektParamAdat, FinomAllapot, HisztogramAllapot, KameraInfoSor, RetouchAllapot, VorosszemAllapot, KepalairasAllapot, ImportalasAllapot, ImportElonezetElem, DuplikatumAllapot, DuplikatumCsoport, DuplikatumKep, SzovegAllapot, SzovegBlokkAdat, SzovegRenderEredmeny, SzovegCsempe }
+export { AlbumElem, ProjektAllapot, ExportaltMappa, NezoFilmszalagCella, KeresoAllapot, MenuAllapot, MenuTetel, MenuPanel, MenuCim, Cella, Sor, MappaElem, NezetMenuAllapot, HelyiMenuAllapot, SzovegMenuAllapot, IdorendAllapot, IdorendPont, PicasaMappaAjanlat, TarsitasAllapot, ElsoInditasAllapot, MappakezeloSor, MappakezeloFigyelt, HibasavAllapot, MentesiCella, DiavetitesAllapot, SzerkesztoAllapot, EgyeniAranyTetel, VagasAllapot, VagasJavaslat, RejtettJelszoAllapot, AthelyezesAllapot, UjMappaAllapot, NaptarNap, EffektAllapot, EffektCsempeAdat, EffektParamAdat, FinomAllapot, HisztogramAllapot, KameraInfoSor, RetouchAllapot, VorosszemAllapot, KepalairasAllapot, ImportalasAllapot, ImportElonezetElem, DuplikatumAllapot, DuplikatumCsoport, DuplikatumKep, SzovegAllapot, SzovegBlokkAdat, SzovegRenderEredmeny, SzovegCsempe, NezoSugoAllapot }
 
 export component AppWindow inherits Window {
     title: "PicaRust";
@@ -423,10 +423,10 @@ export component AppWindow inherits Window {
             } else if (root.nezo-nyitva && MenuAllapot.nyitott < 0 && root.szerkeszto-allapot.aktiv_eszkoz != "" && !(event.text == Key.Return && event.modifiers.control)) {
                 let eszkoz = root.szerkeszto-allapot.aktiv_eszkoz;
                 let nyil = (event.text == Key.LeftArrow || event.text == Key.RightArrow) && !event.modifiers.control && !event.modifiers.shift && !event.modifiers.alt && !event.modifiers.meta;
-                // videón és olvashatatlan képen a Vörösszem nem fogja el az Esc-et: a PicasaPy a nézőt zárja be
-                if (event.text == Key.Escape && eszkoz == "redeye" && !root.szerkeszto-allapot.szerkesztheto) { root.vissza(); }
+                // a Vörösszemnek a PicasaPy-ban nincs saját Esc-je: az első Esc a nézőt zárja be, betöltött képen mérve, betöltés közben a PicasaPy forrása szerint (#715)
+                if (event.text == Key.Escape && eszkoz == "redeye") { root.vissza(); }
                 else if (event.text == Key.Escape && eszkoz == "text" && SzovegAllapot.szinvalaszto-nyitva != 0) { SzovegAllapot.szinvalaszto-nyitva = 0; }
-                else if (event.text == Key.Escape) { root.szerkeszto-esemeny(eszkoz == "crop" ? "crop-cancel" : eszkoz == "retouch" ? "retouch-cancel" : eszkoz == "redeye" ? "redeye-cancel" : eszkoz == "text" ? "text-cancel" : "tilt-cancel", 0); }
+                else if (event.text == Key.Escape) { root.szerkeszto-esemeny(eszkoz == "crop" ? "crop-cancel" : eszkoz == "retouch" ? "retouch-cancel" : eszkoz == "text" ? "text-cancel" : "tilt-cancel", 0); }
                 else if (nyil) { root.nezo-lapozas(event.text == Key.LeftArrow ? -1 : 1); }
                 else if (event.text == Key.Return && eszkoz == "crop" && VagasAllapot.sel-van) { VagasAllapot.elfogad(VagasAllapot.sel-bal, VagasAllapot.sel-felso, VagasAllapot.sel-bal + VagasAllapot.sel-szel, VagasAllapot.sel-felso + VagasAllapot.sel-mag, true); }
                 else if (event.text == Key.Return && eszkoz != "crop" && eszkoz != "text") { root.nezo-lapozas(1); }
@@ -634,11 +634,11 @@ export component AppWindow inherits Window {
                 width: root.width;
                 height: root.height;
             }
-            if nezo-szerkeszto.eszkoz-sugo-szoveg != "": Eszkoztipp {
+            if NezoSugoAllapot.szoveg != "": Eszkoztipp {
                 x: clamp(nezo-szerkeszto.eszkoz-sugo-kozep - self.width / 2,
                     0px, root.width - self.width);
                 y: nezo-szerkeszto.y + nezo-szerkeszto.eszkoz-sugo-tete - self.height - 4px;
-                szoveg: nezo-szerkeszto.eszkoz-sugo-szoveg;
+                szoveg: NezoSugoAllapot.szoveg;
             }
         }
 

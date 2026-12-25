@@ -73,6 +73,8 @@ mod szoveg_751_zaro;
 mod szoveg_815;
 #[path = "szerkeszto_szoveg_815_eger_tesztek.rs"]
 mod szoveg_815_eger;
+#[path = "szerkeszto_szoveg_843_tesztek.rs"]
+mod szoveg_843;
 #[path = "szerkeszto_vorosszem_felulet_tesztek.rs"]
 mod vorosszem;
 

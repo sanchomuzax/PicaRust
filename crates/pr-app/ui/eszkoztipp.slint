@@ -4,6 +4,11 @@
 // Liberation Sanst rajzolja, mert a Slint hiányzó családnál nem helyettesít rokonnal.
 // A helyét a hívó adja meg.
 
+// A képnéző felső sávjának súgószövege: a buborék ezt rajzolja ki, a próbák is ezt olvassák (#718).
+export global NezoSugoAllapot {
+    in-out property <string> szoveg;
+}
+
 export component Eszkoztipp inherits Rectangle {
     in property <string> szoveg;
 

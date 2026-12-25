@@ -2,6 +2,7 @@
 //! Extension LookupType 9) memóriabeli olvasása (#751).
 
 use super::{i16_be, sfnt_offsetek, sfnt_tabla, u16_be, u32_be};
+use ab_glyph::{Font, GlyphId, PxScaleFont, ScaleFont};
 
 /// Egy betűfájl `GPOS` táblájából kinyert vízszintes betűköz-táblák.
 pub(crate) struct GposKern<'a> {
@@ -90,6 +91,22 @@ impl<'a> GposKern<'a> {
         }
         0
     }
+}
+
+/// Két szomszédos jel betűköze képpontban: a `GPOS` tábláé, ennek híján a régi `kern` tábláé. A
+/// szerkesztő és a mentett felirat rajza is ezt használja, hogy a szélességük egyezzen (#751).
+pub(crate) fn betukoz_px<F: Font>(
+    font: &PxScaleFont<F>,
+    gpos: Option<&GposKern<'_>>,
+    px: f32,
+    elozo: GlyphId,
+    aktualis: GlyphId,
+) -> f32 {
+    if let Some(gpos) = gpos {
+        let egyseg = font.font().units_per_em().unwrap_or(1000.0).max(1.0);
+        return gpos.igazitas(elozo.0, aktualis.0) as f32 * px / egyseg;
+    }
+    font.kern(elozo, aktualis)
 }
 
 fn kern_lookup_indexek(gpos: &[u8], script_list_off: usize, feature_list_off: usize) -> Vec<u16> {

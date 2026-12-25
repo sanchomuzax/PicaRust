@@ -24,8 +24,9 @@ impl Felirat {
             {
                 Self {
                     blokkok,
-                    // a jelölő a beépített betűvel rajzolt, régi gyorstárat érvényteleníti (#815)
-                    kulcs: format!("text={ertek};betu=sajat;"),
+                    // a jelölő a beépített betűvel (#815) és a régi helyre (#843) rajzolt
+                    // gyorstárat érvényteleníti
+                    kulcs: format!("text={ertek};betu=sajat;hely=sarok;"),
                 }
             }
             _ => Self::default(),

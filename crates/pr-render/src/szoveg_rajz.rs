@@ -1,6 +1,9 @@
 //! A mentett felirat rajzolása a képbe (#724), a PicasaPy `render/text_overlay.py` szabályaival:
-//! horgony a tárolt pont, körvonal a tárolt érték nyolcszorosa, üres belső csak körvonal módban.
+//! körvonal a tárolt érték nyolcszorosa, üres belső csak körvonal módban. A felirat helye az
+//! eredeti Picasáé (#843, `szoveg_horgony.rs`): a tárolt pont a doboz bal felső sarka.
 use crate::lanc::szoveg::SzovegBlokk;
+use crate::szoveg_betu_ttf::{betukoz_px, GposKern};
+use crate::szoveg_horgony::{befoglalo, sor_bal, sortavolsag};
 use crate::szoveg_rajzolo::alahuzas_hanyadok;
 use ab_glyph::{point, Font, FontRef, Glyph, GlyphId, PxScale, PxScaleFont, ScaleFont};
 use image::RgbImage;
@@ -99,6 +102,9 @@ fn meretezve(betu: FontRef<'_>, meret: f32) -> Betu<'_> {
 struct Keszlet<'a> {
     fo: Betu<'a>,
     tartalek: Betu<'a>,
+    fo_gpos: Option<GposKern<'a>>,
+    tartalek_gpos: Option<GposKern<'a>>,
+    meret: f32,
 }
 impl<'a> Keszlet<'a> {
     fn jel(&self, jel: char) -> (&Betu<'a>, GlyphId) {
@@ -119,7 +125,12 @@ impl<'a> Keszlet<'a> {
             // alávágás csak azonos betűn belül
             if let Some((elozo, e, _)) = jelek.last() {
                 if std::ptr::eq(*elozo, betu) {
-                    x += betu.kern(*e, id);
+                    let gpos = if std::ptr::eq(betu, &self.fo) {
+                        self.fo_gpos.as_ref()
+                    } else {
+                        self.tartalek_gpos.as_ref()
+                    };
+                    x += betukoz_px(betu, gpos, self.meret, *e, id);
                 }
             }
             jelek.push((betu, id, x));
@@ -138,6 +149,9 @@ fn fedettseg(
     let keszlet = Keszlet {
         fo: meretezve(arc(valasztott)?, meret),
         tartalek: meretezve(FontRef::try_from_slice(BETUK[0]).ok()?, meret),
+        fo_gpos: GposKern::betolt(valasztott.bajtok.as_slice(), valasztott.subfont),
+        tartalek_gpos: GposKern::betolt(BETUK[0], 0),
+        meret,
     };
     let m = &keszlet.fo;
     // a hiányzó félkövért a jelek eltolt második rajza pótolja, mint a szerkesztőben
@@ -156,11 +170,9 @@ fn fedettseg(
     let szel = ss.iter().map(|s| sor_szel(s)).fold(0.0f32, f32::max);
     // az aláhúzás helye és vastagsága a betű saját adata, mint a szerkesztőben
     let (al_le, al_vastag) = alahuzas_hanyadok(valasztott.bajtok.as_slice(), valasztott.subfont);
-    // A sorok távolsága a betűméret, ahogy a PicasaPy méri.
-    let (sm, mag) = (
-        meret * 0.98,
-        m.height() + meret * 0.98 * (ss.len() - 1) as f32,
-    );
+    // A sorok távolsága a betűméret, ahogy az eredeti Picasa mutatja (#843).
+    let sm = sortavolsag(f64::from(meret)) as f32;
+    let mag = m.height() + sm * (ss.len() - 1) as f32;
     if !szel.is_finite() || !mag.is_finite() || szel <= 0.0 {
         return None;
     }
@@ -174,8 +186,7 @@ fn fedettseg(
     let mut mm = vec![0.0f32; ds * dm];
     for (index, sor) in ss.iter().enumerate() {
         let s2 = sor_szel(sor);
-        let ig = (b.igazitas() == 1) as usize + 2 * (b.igazitas() == 2) as usize;
-        let k = margo as f32 + [0.0, (szel - s2) / 2.0, szel - s2][ig];
+        let k = margo as f32 + sor_bal(b.igazitas(), f64::from(szel), f64::from(s2)) as f32;
         let a = margo as f32 + m.ascent() + index as f32 * sm;
         let eltolasok = [Some(0.0), (vastagitas > 0.0).then_some(vastagitas)];
         for (betu, id, x) in keszlet.sor(sor).0 {
@@ -292,7 +303,7 @@ fn blokk_rajzolasa(
     }
     let s = vast / 2.0;
     let margo = s.ceil() as usize + (meret * 0.4).ceil() as usize + 2;
-    let Some((m, ds, dm, szel, mag)) = fedettseg(b, valasztott, meret, margo) else {
+    let Some((m, ds, dm, _, mag)) = fedettseg(b, valasztott, meret, margo) else {
         return;
     };
     let kv = if vast > 0.0 {
@@ -310,45 +321,34 @@ fn blokk_rajzolasa(
         vec![0.0; m.len()]
     };
     let (fs, ks2) = (szin(b.kitolto_argb), szin(b.korvonal_argb));
+    // A mentett pont a doboz bal felső sarka, a felirat e körül fordul (#843).
     let pont = ((b.x as f32 * ks).round(), (b.y as f32 * km).round());
-    let ig = (b.igazitas() == 1) as usize + 2 * (b.igazitas() == 2) as usize;
-    let e = [0.0, szel / 2.0, szel][ig];
     let (sin, cos) = (b.forgatas.sin() as f32, b.forgatas.cos() as f32);
-    let forg = (
-        szel * cos.abs() + mag * sin.abs(),
-        szel * sin.abs() + mag * cos.abs(),
-    );
-    let (k, bal) = if b.forgatas == 0.0 {
-        // Elforgatatlan felirat egész képpontra áll.
-        let bal = ((pont.0 - e).round(), pont.1);
-        ((bal.0 + szel / 2.0, bal.1 + mag / 2.0), bal)
-    } else {
-        let k = (pont.0 + forg.0 / 2.0, pont.1 + forg.1 / 2.0);
-        let h = k.0 - szel / 2.0 + e;
-        (k, (h.round() - e, (k.1 - mag / 2.0).round()))
-    };
-    let h = (forg.0.max(forg.1) / 2.0 + margo as f32 + 2.0).ceil();
-    let tart = |k: f32, m: f32| {
+    // a ráhagyással együtt mintavételezett maszk elfordított befoglalója a ponthoz képest
+    let r = margo as f64;
+    let (x_min, y_min, x_max, y_max) =
+        befoglalo((-r, -r, ds as f64 - r, dm as f64 - r), b.forgatas);
+    let tart = |k: f32, tol: f64, ig: f64, m: f32| {
+        let hatar = |v: f64| v.clamp(0.0, f64::from(m)) as i32;
         (
-            (k - h).floor().clamp(0.0, m) as i32,
-            (k + h).ceil().clamp(0.0, m) as i32,
+            hatar((f64::from(k) + tol).floor()),
+            hatar((f64::from(k) + ig).ceil() + 1.0),
         )
     };
-    let ((x0, x1), (y0, y1)) = (tart(k.0, ks), tart(k.1, km));
+    let ((x0, x1), (y0, y1)) = (
+        tart(pont.0, x_min, x_max, ks),
+        tart(pont.1, y_min, y_max, km),
+    );
     for py in y0..y1 {
         for px in x0..x1 {
-            let (dx, dy) = (px as f32 - k.0, py as f32 - k.1);
-            let mut hx = dx * cos + dy * sin + szel / 2.0;
-            let hy = -dx * sin + dy * cos + mag / 2.0;
+            let (dx, dy) = (px as f32 - pont.0, py as f32 - pont.1);
+            let mut hx = dx * cos + dy * sin;
+            let hy = -dx * sin + dy * cos;
             if valasztott.szintetikus_dolt {
                 // Soronként az alapvonalhoz mérve nyírás, nem a teljes magassághoz.
                 let sorok = b.tartalom.matches('\n').count() as f32 + 1.0;
                 let sor_mag = mag / sorok;
                 hx -= (sor_mag - hy.rem_euclid(sor_mag)) * 0.18;
-            }
-            let (fx, fy) = (bal.0 + hx, bal.1 + hy);
-            if fx < 0.0 || fy < 0.0 || fx >= ks || fy >= km {
-                continue;
             }
             let (mx, my) = (hx + margo as f32, hy + margo as f32);
             let kf = minta(&kv, ds, dm, mx, my) * alfa;
@@ -457,6 +457,7 @@ mod tesztek {
                 _ => 0,
             }] << 8)
                 | (m[9] != "1") as u32;
+            let b = picasapy_helyere(b, h.dimensions())?;
             let kep = felirat_rajzolas(&h, &[b]);
             let v = kep_be(m[0])?;
             // Mérés a felirat befoglaló területén, nem a teljes felületen.
@@ -476,9 +477,34 @@ mod tesztek {
                 y1 - y0 + 1,
                 d as f32 / t as f32
             );
-            assert!(d * 20 <= t, "{} d={d}/{t}", m[0]);
+            // a sorköz az eredeti Picasáé (1 em, #843), a PicasaPy-é 0,98 em: a többsoros
+            // mércén a második sor egy képponttal lejjebb áll, ott 8% a határ
+            let hatar = if m[1].contains("\\n") { 8 } else { 5 };
+            assert!(d * 100 <= t * hatar, "{} d={d}/{t}", m[0]);
         }
         Ok(())
+    }
+    /// A PicasaPy az `x`, `y` pontot álló feliratnál az igazítás horgonyának, elforgatva a
+    /// befoglaló bal felső sarkának veszi; nálunk (#843) a doboz bal felső sarka. A két rajz
+    /// összevetéséhez a pont átszámítva kerül a rajzolóba, a doboz a PicasaPy helyén áll.
+    fn picasapy_helyere(b: SzovegBlokk, (ks, km): (u32, u32)) -> Result<SzovegBlokk, String> {
+        let (ks, km) = (f64::from(ks), f64::from(km));
+        let betu = beepitett_betu(b.rajzolt_betutipus(), b.felkover(), b.dolt());
+        let meret = (b.meret * km).round() as f32;
+        let (_, _, _, szel, mag) = fedettseg(&b, &betu, meret, 40).ok_or("nincs maszk")?;
+        let (szel, mag) = (f64::from(szel), f64::from(mag));
+        let (hx, hy) = (b.x * ks, b.y * km);
+        let (x, y) = if b.forgatas == 0.0 {
+            (hx - [0.0, szel / 2.0, szel][b.igazitas() as usize % 3], hy)
+        } else {
+            let (x0, y0, _, _) = befoglalo((0.0, 0.0, szel, mag), b.forgatas);
+            (hx - x0, hy - y0)
+        };
+        Ok(SzovegBlokk {
+            x: x / ks,
+            y: y / km,
+            ..b
+        })
     }
     /// A legnagyobb és a legkisebb érték különbsége; üres sornál nulla.
     fn kiterjedes(ertekek: impl Iterator<Item = u32> + Clone) -> u32 {

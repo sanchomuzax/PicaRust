@@ -305,6 +305,36 @@ fn szurt_nezoben_a_picasapy_szerinti_lathato_szamlalo_jelenik_meg() -> Result<()
     Ok(())
 }
 
+/// Elrejtett nézett képnél a nagy kép marad, a sáv viszont a PicasaPy `viewerInfo(currentIndex)`
+/// szerint a sorszámára lépő képé, nem üres (#718).
+#[test]
+fn elrejtett_nezett_kepnel_a_sav_a_helyere_lepo_kepe() -> Result<(), String> {
+    let mut proba = proba()?;
+    egerrel_megnyit(&mut proba, 0)?;
+    assert_eq!(sav(&proba), mert_nezo("keptar_0")?);
+
+    let rejtett: std::collections::HashSet<_> = [PathBuf::from("album/0.jpg")].into();
+    proba
+        .kezelo
+        .allapot
+        .borrow_mut()
+        .rejtett_adatok_beallit(rejtett.clone(), rejtett);
+    proba
+        .kezelo
+        .allapotsor_utem(&proba.app, Instant::now() + Duration::from_secs(1));
+
+    assert_eq!(proba.kezelo.allapot.borrow().nezett, Some(0));
+    let vart = mert_nezo("keptar_1")?.replace("(8 / 2)", "(7 / 1)");
+    assert_eq!(sav(&proba), vart);
+
+    proba.app.set_nezo_rovid_allapot(true);
+    proba
+        .kezelo
+        .allapotsor_utem(&proba.app, Instant::now() + Duration::from_secs(2));
+    assert_eq!(sav(&proba), mert_egy("felulet_1")?, "rövid alak");
+    Ok(())
+}
+
 #[test]
 fn a_torolt_utolso_kep_nezoindexe_a_lista_vegen_kivul_ures_sort_ad() -> Result<(), String> {
     let mut proba = proba()?;

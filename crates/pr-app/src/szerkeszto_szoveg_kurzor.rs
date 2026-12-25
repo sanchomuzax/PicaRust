@@ -4,6 +4,7 @@
 use super::{szin, Piszkozat};
 use crate::szoveg_betuk::felold_betu;
 use crate::{AppWindow, SzovegAllapot, SzovegRenderEredmeny};
+use pr_render::szoveg_horgony::{sor_bal, sortavolsag};
 use pr_render::szoveg_rajzolo::{szoveg_meret, SzovegRajzolasParam};
 use slint::ComponentHandle;
 
@@ -124,8 +125,10 @@ fn kurzor_bajt(
     let dy = y - f64::from(kepmeret.height) * 0.5;
     let helyi_x = szelesseg * 0.5 + dx * p.forgatas.cos() + dy * p.forgatas.sin();
     let helyi_y = magassag * 0.5 - dx * p.forgatas.sin() + dy * p.forgatas.cos();
-    let sor_magassag = magassag / sorok.len() as f64;
-    let index = (helyi_y / sor_magassag).floor() as isize;
+    // a sorok a sorközzel követik egymást, az utolsó alatt marad a betű lenyúlása (#843)
+    let sorkoz = sortavolsag(betu_px);
+    let lenyulas = magassag - sorkoz * sorok.len() as f64;
+    let index = ((helyi_y - lenyulas) / sorkoz).floor() as isize;
     let sor_index = index.clamp(0, sorok.len() as isize - 1) as usize;
     let (kezdet, veg) = sorok[sor_index];
     let sor = &p.tartalom[kezdet..veg];
@@ -153,12 +156,7 @@ fn kurzor_bajt(
         .0
     };
     let teljes_sor_szel = mertes(sor);
-    let sor_bal = match p.igazitas {
-        1 => (szelesseg - teljes_sor_szel) * 0.5,
-        2 => szelesseg - teljes_sor_szel,
-        _ => 0.0,
-    };
-    let cel_x = helyi_x - sor_bal;
+    let cel_x = helyi_x - sor_bal(p.igazitas, szelesseg, teljes_sor_szel);
     let mut hatarok = vec![(kezdet, "")];
     for (offset, karakter) in sor.char_indices() {
         let vege = offset + karakter.len_utf8();

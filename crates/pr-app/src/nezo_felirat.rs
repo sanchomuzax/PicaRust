@@ -8,6 +8,7 @@ use pr_render::lanc::szoveg::SzovegBlokk;
 use pr_render::szoveg_egy_reteg::felirat_egy_reteggel_betukkel;
 use std::cell::RefCell;
 
+use crate::szerkeszto::Elonezet;
 use crate::AppWindow;
 
 /// A PicasaPy előnézetének leghosszabb éle: a körvonal vastagsága ehhez a képmérethez tartozik.
@@ -65,8 +66,9 @@ fn leptek(dekodolt: (u32, u32), eredeti: (u32, u32)) -> f64 {
 }
 
 /// Új dekódolt forrás: a körvonal aránya ehhez igazodik.
-pub(crate) fn forras_beallit(app: &AppWindow, dekodolt: (u32, u32), eredeti: (u32, u32)) {
-    let uj = leptek(dekodolt, eredeti);
+pub(crate) fn forras_beallit(app: &AppWindow, forras: Option<&Elonezet>) {
+    let Some(forras) = forras else { return };
+    let uj = leptek(forras.kep.dimensions(), forras.forras_meret);
     let valtozott = BEEGETES.with(|allapot| {
         let mut a = allapot.borrow_mut();
         let valtozott = (a.leptek - uj).abs() > 1e-6 && !a.blokkok.is_empty();
