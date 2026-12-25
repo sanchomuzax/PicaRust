@@ -1,9 +1,11 @@
 //! A mentett felirat rajzolása a képbe (#724), a PicasaPy `render/text_overlay.py` szabályaival:
 //! horgony a tárolt pont, körvonal a tárolt érték nyolcszorosa, üres belső csak körvonal módban.
 use crate::lanc::szoveg::SzovegBlokk;
-use ab_glyph::{point, Font, FontRef, Glyph, PxScale, ScaleFont};
+use crate::szoveg_rajzolo::alahuzas_hanyadok;
+use ab_glyph::{point, Font, FontRef, Glyph, GlyphId, PxScale, PxScaleFont, ScaleFont};
 use image::RgbImage;
 use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::sync::Arc;
 const BETUK: [&[u8]; 6] = [
     include_bytes!("../../pr-app/ui/fonts/LiberationSans-Regular.ttf"),
     include_bytes!("../../pr-app/ui/fonts/LiberationSans-Bold.ttf"),
@@ -12,6 +14,43 @@ const BETUK: [&[u8]; 6] = [
     include_bytes!("../../pr-app/ui/fonts/OpenSans-Regular.ttf"),
     include_bytes!("../../pr-app/ui/fonts/OpenSans-Bold.ttf"),
 ];
+/// Egy betűfájl bájtjai: beépített, vagy amit a hívó a lemezről beolvasott.
+pub enum BetuBajtok {
+    Statikus(&'static [u8]),
+    Tarolt(Arc<Vec<u8>>),
+}
+impl BetuBajtok {
+    pub fn as_slice(&self) -> &[u8] {
+        match self {
+            Self::Statikus(b) => b,
+            Self::Tarolt(b) => b.as_slice(),
+        }
+    }
+}
+/// A rajzoláshoz választott betű: a fájl, azon belül a betű sorszáma és a hiányzó stílus pótlása.
+pub struct ValasztottBetu {
+    pub bajtok: BetuBajtok,
+    pub subfont: u32,
+    pub szintetikus_felkover: bool,
+    pub szintetikus_dolt: bool,
+}
+/// A blokk betűje a hívótól (#815); `None`: a beépített rajzol.
+pub type BetuFeloldo<'a> = &'a dyn Fn(&SzovegBlokk) -> Option<ValasztottBetu>;
+
+/// A beépített betű: az Open Sans, minden más névre a Liberation Sans. Dőlt Open Sans nincs.
+pub fn beepitett_bajtok(csalad: &str, felkover: bool, dolt: bool) -> &'static [u8] {
+    let ny = (csalad == "Open Sans") as usize;
+    BETUK[ny * 4 + (1 - ny) * 2 * dolt as usize + felkover as usize]
+}
+/// A beépített betű a rajzolónak átadható alakban.
+pub fn beepitett_betu(csalad: &str, felkover: bool, dolt: bool) -> ValasztottBetu {
+    ValasztottBetu {
+        bajtok: BetuBajtok::Statikus(beepitett_bajtok(csalad, felkover, dolt)),
+        subfont: 0,
+        szintetikus_felkover: false,
+        szintetikus_dolt: dolt && csalad == "Open Sans",
+    }
+}
 /// A blokkok feliratát a képre rajzolja; hibás blokk nem rajzolódik.
 pub fn felirat_rajzolas(kep: &RgbImage, blokkok: &[SzovegBlokk]) -> RgbImage {
     felirat_rajzolas_leptekkel(kep, blokkok, 1.0)
@@ -24,41 +63,99 @@ pub fn felirat_rajzolas_leptekkel(
     blokkok: &[SzovegBlokk],
     korvonal_leptek: f32,
 ) -> RgbImage {
+    felirat_rajzolas_betukkel(kep, blokkok, korvonal_leptek, &|_| None)
+}
+/// Mint a `felirat_rajzolas_leptekkel`, de a blokk betűjét a `feloldo` adja (#815), mert a csomag
+/// nem nyúl a lemezhez. Ahol nem ad, vagy a fájl nem olvasható betűnek, a beépített rajzol.
+pub fn felirat_rajzolas_betukkel(
+    kep: &RgbImage,
+    blokkok: &[SzovegBlokk],
+    korvonal_leptek: f32,
+    feloldo: BetuFeloldo,
+) -> RgbImage {
     catch_unwind(AssertUnwindSafe(|| {
         let mut ered = kep.clone();
-        blokkok
-            .iter()
-            .for_each(|b| blokk_rajzolasa(&mut ered, b, korvonal_leptek));
+        blokkok.iter().for_each(|b| {
+            let betu = feloldo(b)
+                .filter(|v| arc(v).is_some())
+                .unwrap_or_else(|| beepitett_betu(b.rajzolt_betutipus(), b.felkover(), b.dolt()));
+            blokk_rajzolasa(&mut ered, b, &betu, korvonal_leptek)
+        });
         ered
     }))
     .unwrap_or_else(|_| kep.clone())
 }
-fn betu(b: &SzovegBlokk) -> Option<FontRef<'static>> {
-    let ny = (b.rajzolt_betutipus() == "Open Sans") as usize;
-    let i = ny * 4 + (1 - ny) * 2 * b.dolt() as usize;
-    FontRef::try_from_slice(BETUK[i + b.felkover() as usize]).ok()
+fn arc(v: &ValasztottBetu) -> Option<FontRef<'_>> {
+    FontRef::try_from_slice_and_index(v.bajtok.as_slice(), v.subfont).ok()
 }
-fn sor_szel<F: Font>(betu: &ab_glyph::PxScaleFont<F>, sor: &str) -> f32 {
-    sor.chars()
-        .fold((0.0, None), |(szel, e), jel| {
-            let id = betu.glyph_id(jel);
-            (
-                szel + e.map_or(0.0, |e| betu.kern(e, id)) + betu.h_advance(id),
-                Some(id),
-            )
-        })
-        .0
+type Betu<'a> = PxScaleFont<FontRef<'a>>;
+/// A betűméret em-méret, ahogy a PicasaPy `pixelSize`-a.
+fn meretezve(betu: FontRef<'_>, meret: f32) -> Betu<'_> {
+    let em = betu.units_per_em().unwrap_or(2048.0);
+    let sk = meret * (betu.ascent_unscaled() - betu.descent_unscaled()) / em;
+    betu.into_scaled(PxScale::from(sk))
+}
+/// A választott betű és a hiányzó jelei pótlására a beépített, mint a szerkesztő rajzában.
+struct Keszlet<'a> {
+    fo: Betu<'a>,
+    tartalek: Betu<'a>,
+}
+impl<'a> Keszlet<'a> {
+    fn jel(&self, jel: char) -> (&Betu<'a>, GlyphId) {
+        let id = self.fo.glyph_id(jel);
+        let potlo = self.tartalek.glyph_id(jel);
+        if id.0 == 0 && potlo.0 != 0 {
+            (&self.tartalek, potlo)
+        } else {
+            (&self.fo, id)
+        }
+    }
+    /// A sor jelei a vízszintes helyükkel, és a sor szélessége.
+    fn sor(&self, sor: &str) -> (Vec<(&Betu<'a>, GlyphId, f32)>, f32) {
+        let mut jelek: Vec<(&Betu<'a>, GlyphId, f32)> = Vec::new();
+        let mut x = 0.0f32;
+        for jel in sor.chars() {
+            let (betu, id) = self.jel(jel);
+            // alávágás csak azonos betűn belül
+            if let Some((elozo, e, _)) = jelek.last() {
+                if std::ptr::eq(*elozo, betu) {
+                    x += betu.kern(*e, id);
+                }
+            }
+            jelek.push((betu, id, x));
+            x += betu.h_advance(id);
+        }
+        (jelek, x)
+    }
 }
 type Maszk = (Vec<f32>, usize, usize, f32, f32);
-fn fedettseg(b: &SzovegBlokk, meret: f32, margo: usize) -> Option<Maszk> {
-    let betu = betu(b)?;
-    let sk = meret * (betu.ascent_unscaled() - betu.descent_unscaled())
-        / betu.units_per_em().unwrap_or(2048.0);
-    let m = betu.as_scaled(PxScale::from(sk));
+fn fedettseg(
+    b: &SzovegBlokk,
+    valasztott: &ValasztottBetu,
+    meret: f32,
+    margo: usize,
+) -> Option<Maszk> {
+    let keszlet = Keszlet {
+        fo: meretezve(arc(valasztott)?, meret),
+        tartalek: meretezve(FontRef::try_from_slice(BETUK[0]).ok()?, meret),
+    };
+    let m = &keszlet.fo;
+    // a hiányzó félkövért a jelek eltolt második rajza pótolja, mint a szerkesztőben
+    let vastagitas = if valasztott.szintetikus_felkover {
+        (meret * 0.045).max(0.8)
+    } else {
+        0.0
+    };
+    let sor_szel = |sor: &str| {
+        let szel = keszlet.sor(sor).1;
+        szel + if szel > 0.0 { vastagitas } else { 0.0 }
+    };
     // A PicasaPy a kocsi-vissza jelre hibázik, ezért kivesszük, a sorvég marad.
     let tartalom: String = b.tartalom.chars().filter(|j| *j != '\r').collect();
     let ss: Vec<&str> = tartalom.split('\n').collect();
-    let szel = ss.iter().map(|s| sor_szel(&m, s)).fold(0.0f32, f32::max);
+    let szel = ss.iter().map(|s| sor_szel(s)).fold(0.0f32, f32::max);
+    // az aláhúzás helye és vastagsága a betű saját adata, mint a szerkesztőben
+    let (al_le, al_vastag) = alahuzas_hanyadok(valasztott.bajtok.as_slice(), valasztott.subfont);
     // A sorok távolsága a betűméret, ahogy a PicasaPy méri.
     let (sm, mag) = (
         meret * 0.98,
@@ -76,20 +173,21 @@ fn fedettseg(b: &SzovegBlokk, meret: f32, margo: usize) -> Option<Maszk> {
     }
     let mut mm = vec![0.0f32; ds * dm];
     for (index, sor) in ss.iter().enumerate() {
-        let s2 = sor_szel(&m, sor);
+        let s2 = sor_szel(sor);
         let ig = (b.igazitas() == 1) as usize + 2 * (b.igazitas() == 2) as usize;
         let k = margo as f32 + [0.0, (szel - s2) / 2.0, szel - s2][ig];
         let a = margo as f32 + m.ascent() + index as f32 * sm;
-        let (mut x, mut e) = (k, None);
-        for jel in sor.chars() {
-            let id = m.glyph_id(jel);
-            x += e.map_or(0.0, |e| m.kern(e, id));
-            let kep = Glyph {
-                id,
-                scale: PxScale::from(sk),
-                position: point(x, a),
-            };
-            if let Some(kv) = m.outline_glyph(kep) {
+        let eltolasok = [Some(0.0), (vastagitas > 0.0).then_some(vastagitas)];
+        for (betu, id, x) in keszlet.sor(sor).0 {
+            for eltolas in eltolasok.iter().flatten() {
+                let kep = Glyph {
+                    id,
+                    scale: betu.scale(),
+                    position: point(k + x + eltolas, a),
+                };
+                let Some(kv) = betu.outline_glyph(kep) else {
+                    continue;
+                };
                 let h = kv.px_bounds();
                 kv.draw(|gx, gy, fedett| {
                     let (px, py) = (h.min.x as i32 + gx as i32, h.min.y as i32 + gy as i32);
@@ -99,14 +197,12 @@ fn fedettseg(b: &SzovegBlokk, meret: f32, margo: usize) -> Option<Maszk> {
                     }
                 });
             }
-            x += m.h_advance(id);
-            e = Some(id);
         }
         if b.alahuzott() && s2 > 0.0 {
             let fedett = |kezd: f32, hossz: f32, p: usize| {
                 ((kezd + hossz).min(p as f32 + 1.0) - kezd.max(p as f32)).clamp(0.0, 1.0)
             };
-            let (y0, vast) = (a + meret * 0.033, meret * 0.073);
+            let (y0, vast) = (a + meret * al_le as f32, meret * al_vastag as f32);
             for py in y0.floor() as usize..((y0 + vast).ceil() as usize).min(dm) {
                 for px in k.floor() as usize..((k + s2).ceil() as usize).min(ds) {
                     let hely = py * ds + px;
@@ -163,7 +259,12 @@ fn minta(m: &[f32], szel: usize, mag: usize, x: f32, y: f32) -> f32 {
 fn szin(argb: u32) -> [f32; 3] {
     [16, 8, 0].map(|e| ((argb >> e) & 0xff) as f32)
 }
-fn blokk_rajzolasa(kep: &mut RgbImage, b: &SzovegBlokk, korvonal_leptek: f32) {
+fn blokk_rajzolasa(
+    kep: &mut RgbImage,
+    b: &SzovegBlokk,
+    valasztott: &ValasztottBetu,
+    korvonal_leptek: f32,
+) {
     let (ks, km) = (kep.width() as f32, kep.height() as f32);
     let veges = |e: f64| {
         if e.is_finite() {
@@ -191,7 +292,7 @@ fn blokk_rajzolasa(kep: &mut RgbImage, b: &SzovegBlokk, korvonal_leptek: f32) {
     }
     let s = vast / 2.0;
     let margo = s.ceil() as usize + (meret * 0.4).ceil() as usize + 2;
-    let Some((m, ds, dm, szel, mag)) = fedettseg(b, meret, margo) else {
+    let Some((m, ds, dm, szel, mag)) = fedettseg(b, valasztott, meret, margo) else {
         return;
     };
     let kv = if vast > 0.0 {
@@ -239,7 +340,7 @@ fn blokk_rajzolasa(kep: &mut RgbImage, b: &SzovegBlokk, korvonal_leptek: f32) {
             let (dx, dy) = (px as f32 - k.0, py as f32 - k.1);
             let mut hx = dx * cos + dy * sin + szel / 2.0;
             let hy = -dx * sin + dy * cos + mag / 2.0;
-            if b.dolt() && b.rajzolt_betutipus() == "Open Sans" {
+            if valasztott.szintetikus_dolt {
                 // Soronként az alapvonalhoz mérve nyírás, nem a teljes magassághoz.
                 let sorok = b.tartalom.matches('\n').count() as f32 + 1.0;
                 let sor_mag = mag / sorok;
@@ -283,6 +384,46 @@ mod tesztek {
             });
         (x / db, y / db)
     }
+    fn rajz(tartalom: &str, betu: Option<(&'static [u8], bool, bool)>) -> RgbImage {
+        let mut blokk = SzovegBlokk::uj(tartalom.to_owned(), 0.1, 0.1);
+        blokk.meret = 0.3;
+        felirat_rajzolas_betukkel(&f(), &[blokk], 1.0, &|_| {
+            betu.map(|(bajtok, felkover, dolt)| ValasztottBetu {
+                bajtok: BetuBajtok::Statikus(bajtok),
+                subfont: 0,
+                szintetikus_felkover: felkover,
+                szintetikus_dolt: dolt,
+            })
+        })
+    }
+    fn festek(kep: &RgbImage) -> u64 {
+        kep.pixels().map(|p| u64::from(p[0])).sum()
+    }
+
+    #[test]
+    fn tdd815_a_feloldott_betuvel_rajzol_hibas_betunel_a_beepitettel() {
+        let beepitett = rajz("III", None);
+        assert!(rajz("III", Some((BETUK[5], false, false))) != beepitett);
+        assert!(rajz("III", Some((b"nem betu", false, false))) == beepitett);
+    }
+
+    #[test]
+    fn tdd815_a_hianyzo_stilus_potlasa() {
+        let sima = rajz("III", Some((BETUK[0], false, false)));
+        let felkover = rajz("III", Some((BETUK[0], true, false)));
+        let dolt = rajz("III", Some((BETUK[0], false, true)));
+        assert!(festek(&felkover) > festek(&sima) * 11 / 10, "nem vastagabb");
+        assert!(dolt != sima, "nem dőlt");
+    }
+
+    #[test]
+    fn tdd815_a_hianyzo_jel_a_beepitettbol_jon() {
+        // az Open Sansban nincs nyíl: a helyén a Liberation Sans nyila, nem üres négyzet
+        let nyil = rajz("\u{2192}", Some((BETUK[4], false, false)));
+        let hianyzo = rajz("\u{e000}", Some((BETUK[4], false, false)));
+        assert!(nyil != hianyzo && nyil != f(), "a nyíl helyén üres négyzet");
+    }
+
     #[test]
     fn a_picasapy_merce_esetei_724() -> Result<(), String> {
         let kep_be = |nev: &str| {

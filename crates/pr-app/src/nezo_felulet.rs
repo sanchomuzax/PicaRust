@@ -142,6 +142,8 @@ pub(super) fn feldolgoz_eredmenyt(
                     None => szerkeszto_mentes::elonezet_uzenet(app, figyelmeztetes),
                 }
                 if let Some(eredeti) = eredeti {
+                    let dekodolt = eredeti.kep.dimensions();
+                    crate::nezo_felirat::forras_beallit(app, dekodolt, eredeti.forras_meret);
                     szerkeszto.borrow_mut().kep_betoltve_vagassal(
                         aktualis_id,
                         lanc,
