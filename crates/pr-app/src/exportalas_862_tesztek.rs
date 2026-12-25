@@ -477,7 +477,7 @@ fn tdd862_3c_megjegyzes_es_cdata_minta_nem_belyegkep() -> Result<(), String> {
     )
     .map_err(|e| e.to_string())?;
     let xmp_id = b"http://ns.adobe.com/xap/1.0/\0";
-    // Második XMP-ként közvetlenül a belyeg_szures elemzőjén megy át, benne csonkának látszó
+    // Második XMP-ként közvetlenül a bélyegképszűrés elemzőjén megy át, benne csonkának látszó
     // megjegyzés-minta ÉS CDATA-minta, de igazi bélyegkép nincs!
     let xmp_elso = "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"><rdf:Description rdf:about=\"\"/></rdf:RDF></x:xmpmeta>";
     let xmp_masodik = concat!(
