@@ -441,7 +441,7 @@ fn a_nyelvlista_a_picasapy_sorrendjet_koveti() -> Result<(), String> {
     Ok(())
 }
 
-/// Látszik-e buborék a nézetváltó fölött, ha 600 ms-ig rajta áll az egér.
+/// Látszik-e buborék a nézetváltó fölött, ha 600 ezredmásodpercig rajta áll az egér.
 fn buborek_latszik(p: &Proba) -> bool {
     const KITOLTES: Rgb8Pixel = Rgb8Pixel::new(0xf4, 0xf1, 0xe5);
     let ora = ProbaOra::megallit();
@@ -529,12 +529,7 @@ fn a_gyorsitotar_torlese_utan_a_mappaboritot_ujrakeri() -> Result<(), String> {
     let kep = album.join("a.jpg");
     fs::write(&kep, b"jpg").map_err(|h| h.to_string())?;
     // a fanézetben a mappák borítója mindig látszik
-    let _ = p
-        .kezelo
-        .oldalsav_kezelo
-        .borrow_mut()
-        .modell
-        .valaszt_menu("menuViewTreeView");
+    p.app.invoke_nezet_menu_valasztva("menuViewTreeView".into());
     let mappak = pr_scan::fa_beolvas(&p.keptar);
     p.kezelo.teszt_betolt_figyelo_nelkul(&p.app, mappak)?;
     p.nyit();
@@ -548,7 +543,10 @@ fn a_gyorsitotar_torlese_utan_a_mappaboritot_ujrakeri() -> Result<(), String> {
     while sor.hossz() > 0 {
         kert.push(sor.kivesz().foto.ut);
     }
-    assert!(kert.contains(&kep), "a mappa borítóját nem kérte újra: {kert:?}");
+    assert!(
+        kert.contains(&kep),
+        "a mappa borítóját nem kérte újra: {kert:?}"
+    );
     Ok(())
 }
 
@@ -585,7 +583,7 @@ fn fulvaltas_utan_az_esc_a_mezobol_is_bezarja_az_ablakot() -> Result<(), String>
     let mut p = Proba::uj("fulvaltas", "")?;
     p.nyit();
     kattint(&p.ablak, p.geo().import_mezo());
-    kattint(&p.ablak, p.geo().ful(120.0));
+    kattint(&p.ablak, p.geo().ful(91.0));
     p.pumpal(50);
     assert_ne!(p.b().get_ful(), 0, "a kattintás nem váltott fület");
     billentyu(&p.ablak, Key::Escape);

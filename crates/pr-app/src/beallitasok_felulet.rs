@@ -14,9 +14,7 @@ use crate::beallitas_tar::{self, BeallitasIro};
 use crate::felulet::importalas_felulet::ImportalasKezelo;
 use crate::felulet::oldalsav_felulet::{kuldd_borito_munkakat, OldalsavKezelo};
 use crate::felulet::racs_felulet::FeluletiEsemeny;
-use crate::felulet_generalt::{
-    AppWindow, BeallitasokAllapot, EszkoztippAllapot, HibasavAllapot,
-};
+use crate::felulet_generalt::{AppWindow, BeallitasokAllapot, EszkoztippAllapot, HibasavAllapot};
 use crate::munkasok::InduloBeallitas;
 use crate::naplo;
 use crate::racsmodell::{Allapot, RacsModell};
