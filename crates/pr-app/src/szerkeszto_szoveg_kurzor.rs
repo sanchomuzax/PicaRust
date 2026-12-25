@@ -47,9 +47,11 @@ fn szo_hatarok(tartalom: &str, hely: usize) -> (usize, usize) {
 pub(super) fn kijelolest_bekot(app: &AppWindow) {
     let gyenge = app.as_weak();
     app.global::<SzovegAllapot>()
-        .on_kijelol(move |x0, y0, x1, y1, betu_px, szot| {
+        .on_kijelol(move |x0, y0, x1, y1, forgatas, betu_px, szot| {
             let Some(app) = gyenge.upgrade() else { return };
-            let p = super::SZOVEG.with(|allapot| allapot.borrow().piszkozat.clone());
+            let mut p = super::SZOVEG.with(|allapot| allapot.borrow().piszkozat.clone());
+            // forgatott képen a doboz a látott szögben áll, nem a mentettben (#815)
+            p.forgatas = f64::from(forgatas);
             let betu_px = f64::from(betu_px);
             let rajz = rajz_geometria(&app, &p, betu_px);
             let bajt =

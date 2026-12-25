@@ -4,7 +4,7 @@
 use image::RgbImage;
 use pr_ini::IniSection;
 use pr_render::lanc::szoveg::{aktiv_ertelmezese, SzovegBlokk, SzovegErtek};
-use pr_render::szoveg_rajz::felirat_rajzolas;
+use pr_render::szoveg_rajz::felirat_rajzolas_betukkel;
 
 /// Egy kép látható felirata. Üres: nincs felirat, rejtett (`textactive=0`) vagy hibás a sora.
 #[derive(Default)]
@@ -24,7 +24,8 @@ impl Felirat {
             {
                 Self {
                     blokkok,
-                    kulcs: format!("text={ertek};"),
+                    // a jelölő a beépített betűvel rajzolt, régi gyorstárat érvényteleníti (#815)
+                    kulcs: format!("text={ertek};betu=sajat;"),
                 }
             }
             _ => Self::default(),
@@ -43,6 +44,7 @@ impl Felirat {
         if self.blokkok.is_empty() {
             return kep;
         }
-        felirat_rajzolas(&kep, &self.blokkok)
+        let feloldo = crate::szoveg_betuk::mentett_betu_betoltve;
+        felirat_rajzolas_betukkel(&kep, &self.blokkok, 1.0, &feloldo)
     }
 }

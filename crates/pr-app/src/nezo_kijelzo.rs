@@ -49,7 +49,7 @@ pub(crate) fn elkeszit(forras: &RgbImage, doboz: (u32, u32)) -> RgbImage {
 /// marad a szerkesztés előtti vagy az előző fotóhoz tartozó kép. A `rotate=` negyedfordulat
 /// a megjelenítés utolsó lépése: a `nezo-kep` a forgatás előtti képet tartja (#683).
 pub(crate) fn bekot(app: &AppWindow) {
-    app.on_nezo_kijelzo_keszit(|kep, szel, mag, scale_factor, forgatas| {
+    app.on_nezo_kijelzo_keszit(|kep, szel, mag, scale_factor, forgatas, _felirat_verzio| {
         let doboz = fizikai_doboz(szel, mag, scale_factor);
         kijelzo_kep(&kep, doboz, forgatas.rem_euclid(4).unsigned_abs()).unwrap_or_default()
     });
@@ -62,11 +62,9 @@ fn kijelzo_kep(kep: &Image, doboz: (u32, u32), forgatas: u32) -> Option<Image> {
         return None;
     }
     let kep = kep.to_rgb8()?;
-    let pixelek = Pixelek {
-        szel: kep.width(),
-        mag: kep.height(),
-        rgb: kep.as_bytes().to_vec(),
-    };
+    let nyers = RgbImage::from_raw(kep.width(), kep.height(), kep.as_bytes().to_vec())?;
+    // a mentett felirat a forgatás előtti képre kerül, a képpel együtt fordul (#815)
+    let pixelek = Pixelek::from(crate::nezo_felirat::raeget(nyers));
     let allo = forgat_es_tukroz(pixelek, forgatas, 0);
     let forras = RgbImage::from_raw(allo.szel, allo.mag, allo.rgb)?;
     Some(kep_slintbe(&Pixelek::from(elkeszit(&forras, doboz))))
