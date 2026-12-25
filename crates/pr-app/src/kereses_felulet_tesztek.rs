@@ -37,6 +37,9 @@ mod opciok;
 #[path = "kereses_szinindex_tesztek.rs"]
 mod szinindex_sav;
 
+#[path = "kereses_mentes_760_tesztek.rs"]
+mod maradek_760;
+
 const MIND: [&str; 6] = [
     "kutya.png",
     "tenger-este.png",

@@ -22,6 +22,8 @@ export global HibasavAllapot {
     callback mentes-eltavolitas(int);
     // Az utoljára kattintott cella mappája; a program üteme nyitja meg és üríti ki.
     in-out property <string> megnyitando-mappa;
+    // Folyik a mentés írása: látszik a haladásjelző.
+    in-out property <bool> mentes-haladas;
     // A színkeresés tájékoztatójának sorai; üres listánál nem látszik.
     in-out property <[string]> szinindex-sorok;
     // Fut a besorolás: látszik a Leállítás gomb.
@@ -316,6 +318,44 @@ component SzinindexPanel inherits Rectangle {
     }
 }
 
+// A PicasaPy `SaveProgressPanel`: a mentés alatt a jobb szélen, rögzített magasságban. Egeret
+// nem fog. Egyetlen fájlnál a PicasaPy a mentés végéig 0%-ot mutat.
+component MentesHaladas inherits Rectangle {
+    in property <length> ablak-szel;
+
+    visible: HibasavAllapot.mentes-haladas;
+    x: max(0px, root.ablak-szel - 274px);
+    y: 349px;
+    width: 250px;
+    height: 51px;
+    background: #f8f8f8;
+    border-width: 1px;
+    border-color: #cdcdcd;
+    border-radius: 4px;
+
+    Text {
+        x: 10px;
+        // a Slint 1 képponttal feljebb raszterez, mint a Qt
+        y: 11px;
+        width: 230px;
+        height: 17px;
+        text: "Fájl mentése: 0.0%";
+        color: #1c1b19;
+        font-size: 12px;
+    }
+
+    Rectangle {
+        x: 10px;
+        y: 33px;
+        width: 230px;
+        height: 8px;
+        background: #dddddd;
+        border-width: 1px;
+        border-color: #cdcdcd;
+        border-radius: 4px;
+    }
+}
+
 // A sávok az ablak teljes területén belül helyezkednek el; maga a keret nem fog egeret.
 export component Hibasav inherits Rectangle {
     in property <length> ablak-szelesseg;
@@ -326,6 +366,10 @@ export component Hibasav inherits Rectangle {
 
     SzinindexPanel {
         ablak-szelesseg: root.ablak-szelesseg;
+    }
+
+    MentesHaladas {
+        ablak-szel: root.ablak-szelesseg;
     }
 
     MentesiErtesito {

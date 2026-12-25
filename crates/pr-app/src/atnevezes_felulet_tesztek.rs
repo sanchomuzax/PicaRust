@@ -39,10 +39,41 @@ fn a_celnev_es_a_bevitel_a_picasapy_szabalyat_koveti() {
         ("2004-08-01T09:30:45", "en_US", "8-1-2004 9-30-45 AM"),
         ("2004-08-01T09:30:45", "en_GB", "01-08-2004 09-30-45"),
         ("2004-08-01T14:30:45", "fi_FI", "1.8.2004 14.30.45"),
-        ("2004-08-01T14:30:45", "fil_PH", "2004-08-01 14-30-45"),
+        ("2004-08-01T14:30:45", "fil_PH", "8-1-2004 2-30-45 PM"),
+        // a kódolás, a változat és az írásrendszer nem számít
+        ("2004-08-01T09:30:45", "hu.UTF-8", "2004. 08. 01. 9-30-45"),
+        ("2004-08-01T14:30:45", "de@euro", "01.08.2004 14-30-45"),
+        (
+            "2004-08-01T00:30:45",
+            "en_CA.UTF-8",
+            "2004-08-01 12-30-45 a.m.",
+        ),
+        ("2004-08-01T14:30:45", "zh_Hans_CN", "2004-8-1 14-30-45"),
+        ("2004-08-01T14:30:45", "no_NO", "01.08.2004 14-30-45"),
+        ("2004-08-01T14:30:45", "xx_YY", "1 08 2004 14-30-45"),
+        ("2004-08-01T12:00:00", "en_US", "8-1-2004 12-00-00 PM"),
+        ("2004-08-01T12:59:59", "zh_TW", "2004-8-1 下午12-59-59"),
+        ("ismeretlen idő", "hu_HU", "ismeretlen"),
     ] {
         assert_eq!(datum_utotag(iso, nyelv), vart);
     }
+    // minden területi beállítás a PicasaPy valódi kimenetéhez mérve (#702)
+    let mert = include_str!("../referencia/picasapy-datumformak/elvart.tsv");
+    let mut elteresek = Vec::new();
+    for sor in mert.lines() {
+        let mezok: Vec<&str> = sor.split('\t').collect();
+        for (iso, vart) in ["2004-08-01T09:05:03", "2004-11-23T14:30:45", "2004-08-01"]
+            .iter()
+            .zip(&mezok[1..])
+        {
+            let sajat = datum_utotag(iso, mezok[0]);
+            if sajat != *vart {
+                elteresek.push(format!("{}: {sajat} / {vart}", mezok[0]));
+            }
+        }
+    }
+    assert_eq!(mert.lines().count(), 964);
+    assert!(elteresek.is_empty(), "{elteresek:#?}");
     let kep = Atnevezendo {
         ut: a.clone(),
         datum: Some("2004-08-01T14:30:45".to_owned()),
