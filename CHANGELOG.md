@@ -6,6 +6,11 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.103.0] - 2026-12-25
+
+- Az Átnevezés a Windows egyéni rövid dátum- és időformáját, a régi nyelvkódokat és a PicasaPy szerinti felvételi időket használja, az ablaka pedig ugyanott, ugyanakkora betűkkel nyílik, mint a PicasaPy-ban. (#702)
+- Windowson a csak kis- és nagybetűt változtató Átnevezés is végbemegy, a beállítások és a megőrzött eredeti neve követi (#884).
+
 ## [0.102.0] - 2026-12-25
 
 - A képre írt felirat egérrel pontosabban kezelhető: egymást fedő feliratoknál a később felvett van felül, két teljesen azonos felirat nem veszi át egymás helyét, a képen kívülről induló húzás ugyanazzal a mozdulattal visszavihető, és az üresre törölt felirat is forgatható (#725).
