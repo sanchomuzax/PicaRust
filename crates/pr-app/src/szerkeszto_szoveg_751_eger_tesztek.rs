@@ -9,13 +9,13 @@ use pr_render::lanc::szoveg::{sorosit, SzovegBlokk};
 
 const HATTER: [u8; 3] = [40, 80, 120];
 
-type Album = (
+pub(super) type Album = (
     crate::kepernyokep::racs_tesztek::TesztMappa,
     std::path::PathBuf,
     Foto,
 );
 
-fn utem(p: &mut Proba) {
+pub(super) fn utem(p: &mut Proba) {
     for _ in 0..3 {
         slint::platform::update_timers_and_animations();
         p.kezelo.utem(&p.app);
@@ -23,7 +23,7 @@ fn utem(p: &mut Proba) {
     }
 }
 
-fn blokk(tartalom: &str, x: f64, y: f64, meret: f64) -> SzovegBlokk {
+pub(super) fn blokk(tartalom: &str, x: f64, y: f64, meret: f64) -> SzovegBlokk {
     let mut blokk = SzovegBlokk::uj(tartalom.to_owned(), x, y);
     blokk.betutipus = "Open Sans".to_owned();
     blokk.meret = meret / 360.0;
@@ -31,7 +31,7 @@ fn blokk(tartalom: &str, x: f64, y: f64, meret: f64) -> SzovegBlokk {
 }
 
 /// Egy képes próbamappa 720x500-as egyszínű fotóval és a megadott ini-vel.
-fn album(nev: &str, ini: &str) -> Result<Album, String> {
+pub(super) fn album(nev: &str, ini: &str) -> Result<Album, String> {
     let alap = crate::kepernyokep::racs_tesztek::TesztMappa::uj(nev)?;
     let album = alap.0.join("album");
     let minta = RgbImage::from_pixel(720, 500, Rgb(HATTER));
@@ -40,18 +40,20 @@ fn album(nev: &str, ini: &str) -> Result<Album, String> {
     Ok((alap, album, foto))
 }
 
-fn felirat_ini(blokkok: &[SzovegBlokk]) -> String {
+pub(super) fn felirat_ini(blokkok: &[SzovegBlokk]) -> String {
     format!("[kep.png]\ntext={}\ntextactive=1\n", sorosit(blokkok))
 }
 
-fn szalon(proba: impl FnOnce() -> Result<(), String> + Send + 'static) -> Result<(), String> {
+pub(super) fn szalon(
+    proba: impl FnOnce() -> Result<(), String> + Send + 'static,
+) -> Result<(), String> {
     std::thread::spawn(proba)
         .join()
         .map_err(|_| "a tesztszál pánikolt".to_owned())?
 }
 
 /// A megnyitott panel és a kirajzolt kép téglalapja: bal, felső, szélesség, magasság.
-fn panelt_es_kepet_nyit(p: &mut Proba) -> Result<(f32, f32, f32, f32), String> {
+pub(super) fn panelt_es_kepet_nyit(p: &mut Proba) -> Result<(f32, f32, f32, f32), String> {
     nagy_kepet_nyit(p)?;
     panelt_nyit(p)?;
     utem(p);
@@ -68,7 +70,7 @@ fn panelt_es_kepet_nyit(p: &mut Proba) -> Result<(f32, f32, f32, f32), String> {
 }
 
 /// A felirat dobozának mérete képpontban, a rajzolóval mérve.
-fn doboz(p: &Proba, b: &SzovegBlokk, kep_mag: f32) -> (f32, f32) {
+pub(super) fn doboz(p: &Proba, b: &SzovegBlokk, kep_mag: f32) -> (f32, f32) {
     let globalis = p.app.global::<crate::SzovegAllapot>();
     let rajz = globalis.invoke_szoveg_render(
         b.tartalom.clone().into(),
@@ -91,7 +93,7 @@ fn doboz(p: &Proba, b: &SzovegBlokk, kep_mag: f32) -> (f32, f32) {
     (rajz.doboz_szel, rajz.doboz_mag)
 }
 
-fn allapot(p: &Proba) -> (String, f32, f32, f32) {
+pub(super) fn allapot(p: &Proba) -> (String, f32, f32, f32) {
     let a = p.app.global::<crate::SzovegAllapot>();
     (
         a.get_tartalom().to_string(),
@@ -102,7 +104,7 @@ fn allapot(p: &Proba) -> (String, f32, f32, f32) {
 }
 
 /// Bal gombbal húzás két pont között, egy köztes ponttal.
-fn huzas(p: &mut Proba, honnan: (f32, f32), hova: (f32, f32)) {
+pub(super) fn huzas(p: &mut Proba, honnan: (f32, f32), hova: (f32, f32)) {
     let kozep = ((honnan.0 + hova.0) / 2.0, (honnan.1 + hova.1) / 2.0);
     let pont = |(x, y): (f32, f32)| LogicalPosition::new(x, y);
     p.app.window().dispatch_event(WindowEvent::PointerMoved {
@@ -125,7 +127,7 @@ fn huzas(p: &mut Proba, honnan: (f32, f32), hova: (f32, f32)) {
     utem(p);
 }
 
-fn kozel(kapott: f32, vart: f32, tures: f32, mi: &str) {
+pub(super) fn kozel(kapott: f32, vart: f32, tures: f32, mi: &str) {
     assert!(
         (kapott - vart).abs() <= tures,
         "{mi}: {kapott} helyett {vart} várt"
