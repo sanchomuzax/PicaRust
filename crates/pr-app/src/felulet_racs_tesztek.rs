@@ -39,7 +39,7 @@ pub(crate) struct Proba {
     felulet_ki: Sender<FeluletiEsemeny>,
     pub(super) menupontok: Rc<RefCell<Vec<RajzoltMenupont>>>,
     _arc_be: Receiver<Foto>,
-    _mentes: crate::mentes_masolat::MentesOrzo,
+    _mentes: crate::mentes_eredeti_felulet::Orzok,
 }
 
 impl Proba {

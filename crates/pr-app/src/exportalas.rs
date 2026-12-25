@@ -36,7 +36,7 @@ mod vizjel;
 pub const MERET_ELOBEALLITASOK: [u32; 7] = [320, 480, 640, 800, 1024, 1200, 1600];
 /// A szerkesztő előnézetének hosszabb éle (a PicasaPy `_MAX_PREVIEW_EDGE`-e): a felirat körvonala
 /// ezen a vásznon legfeljebb 8 képpont, ezért a nagyobb képen arányosan vastagabb.
-const SZERKESZTO_ELONEZET_EL: u32 = 2560;
+pub(crate) const SZERKESZTO_ELONEZET_EL: u32 = 2560;
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum MinosegFokozat {
     #[default]
@@ -452,7 +452,10 @@ fn szerkesztes(forras: &Path) -> Result<Szerkesztes, String> {
 }
 
 /// A `text=` blokkjai, ha a felirat nincs kikapcsolva (`textactive=0`); az üres tartalmúak nem.
-fn bekapcsolt_feliratok(text: Option<&str>, textactive: Option<&str>) -> Vec<SzovegBlokk> {
+pub(crate) fn bekapcsolt_feliratok(
+    text: Option<&str>,
+    textactive: Option<&str>,
+) -> Vec<SzovegBlokk> {
     match text.map(SzovegErtek::ertelmez) {
         Some(SzovegErtek::Blokkok(blokkok)) if aktiv_ertelmezese(textactive) => blokkok
             .into_iter()
@@ -647,6 +650,12 @@ fn jpeg_tablak(bajtok: &[u8]) -> Option<[Option<[u8; 64]>; 2]> {
 /// (az importálás kicsinyített másolatához, #777).
 pub(crate) fn metaadat_atvitele(forras: &Path, kodolt: Vec<u8>) -> Vec<u8> {
     metaadat::atvisz_icc(forras, kodolt)
+}
+
+/// A Mentés metaadatai (#872): a forrás adatai és színprofilja megmaradnak, a módosítás ideje
+/// frissül, az elavult bélyegkép nem marad bent.
+pub(crate) fn metaadat_atvitele_mentesnel(forras: &Path, kodolt: Vec<u8>, vagott: bool) -> Vec<u8> {
+    metaadat::atvisz_mentesnel(forras, kodolt, vagott)
 }
 
 /// Írás ütközésmentes ideiglenes fájlon át (`create_new`), kemény hivatkozással véglegesítve.

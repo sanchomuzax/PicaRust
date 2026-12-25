@@ -666,6 +666,10 @@ fn valaszto_futtat(javaslat: &Path) -> Result<std::process::Output, String> {
         eredmeny => eredmeny.map_err(|hiba| hiba.to_string()),
     }
 }
+/// A Mentés (az eredeti felülírása, #872) magja; a kódolást és a sorrendet innen hívja.
+#[path = "mentes_eredeti.rs"]
+pub(crate) mod eredeti;
+
 #[cfg(test)]
 #[path = "mentes_masolat_felulet_tesztek.rs"]
 mod felulet_tesztek;

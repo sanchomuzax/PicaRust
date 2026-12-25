@@ -497,6 +497,23 @@ where
     ))
 }
 
+/// Egy elbukott művelet visszavonása: a `cel` ini a korábbi bájtjait kapja vissza, és
+/// eltűnik, ha előtte nem létezett.
+pub fn visszaallit(cel: &Path, elotte: Option<&[u8]>) -> io::Result<()> {
+    let zar = utvonal_zar(cel);
+    let _zarolt = match zar.lock() {
+        Ok(zarolt) => zarolt,
+        Err(megmergezett) => megmergezett.into_inner(),
+    };
+    match elotte {
+        Some(bajtok) => atomikus_iras(cel, bajtok),
+        None => match fs::remove_file(cel) {
+            Err(hiba) if hiba.kind() == io::ErrorKind::NotFound => Ok(()),
+            eredmeny => eredmeny,
+        },
+    }
+}
+
 /// Van-e `nev` nevű szakasz a mappa ini-jében (`.picasa.ini`, ennek híján `Picasa.ini`).
 pub fn van_szakasz(ini: &Path, nev: &str) -> io::Result<bool> {
     Ok(betolt_vagy_ures(ini)?.section(nev).is_some())

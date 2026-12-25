@@ -110,6 +110,12 @@ pub(super) fn atvisz_icc(forras: &Path, kodolt: Vec<u8>) -> Vec<u8> {
     atvisz_belso(forras, kodolt, false, false, None, &mut gyors, true)
 }
 
+/// A Mentés kimenete (#872): mint az export, de a forrás ICC-profiljával együtt.
+pub(super) fn atvisz_mentesnel(forras: &Path, kodolt: Vec<u8>, vagott: bool) -> Vec<u8> {
+    let mut gyors = IdozonaGyorsitar::uj(&[], koteg_idozona_lekerdezes);
+    atvisz_belso(forras, kodolt, true, vagott, None, &mut gyors, true)
+}
+
 /// A kódolt JPEG a forrás adataival; a mezők frissítése és az időzóna eltárolt eltolása.
 pub(super) fn atvisz_idozonaval(
     forras: &Path,

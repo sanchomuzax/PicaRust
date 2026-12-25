@@ -1,0 +1,2 @@
+gomb=386,170,79x22 engedelyezett=True felirat=Mentés (1)
+parbeszed=304,244,392x153

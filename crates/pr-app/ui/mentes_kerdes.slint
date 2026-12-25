@@ -1,0 +1,137 @@
+// A Mentés kérdése (#872), a kirajzolhatatlan szerkesztés figyelmeztetése és a hibaablak:
+// a PicasaPy `SaveDialogs.qml` párja. A méretek és a színek a PicasaPy offscreen képéről
+// mértek (referencia/picasapy-mentes-872/kerdes.png).
+
+export global MentesAllapot {
+    // 0 nincs, 1 megerősítés, 2 kirajzolhatatlan lépés, 3 hiba
+    in-out property <int> parbeszed;
+    in property <string> cim;
+    in property <string> szoveg;
+    in property <string> masodik-sor;
+    in-out property <bool> ne-kerdezzen;
+    // a Mentés menüpont és a Ctrl+S engedélye (háttérszál méri)
+    in property <bool> van-mentendo;
+    // a mappafejléc gombjának frissítési számlálója
+    in property <int> valtozat;
+    pure callback mappa-mentendo(int, int) -> bool;
+    callback kerve();
+    callback mappa-mentese-kerve(int);
+    callback valasz(bool, bool);
+
+    public function billentyu(text: string) {
+        if (text == Key.Escape) {
+            self.valasz(false, false);
+        } else if (text == Key.Return || text == Key.Space) {
+            self.valasz(true, self.ne-kerdezzen);
+        }
+    }
+}
+
+component MentesGomb inherits Rectangle {
+    in property <string> felirat;
+    callback kattintva();
+
+    width: 80px;
+    height: 25px;
+    border-width: 1px;
+    border-radius: 2px;
+    border-color: #a7a7a7;
+    background: erint.pressed
+        ? @linear-gradient(180deg, #d4d4d4 0%, #e8e8e8 100%)
+        : @linear-gradient(180deg, #fdfdfd 0%, #e8e8e8 100%);
+    Text {
+        text: root.felirat;
+        color: #1c1b19;
+    }
+    erint := TouchArea {
+        clicked => { root.kattintva(); }
+    }
+}
+
+export component MentesKerdes inherits Rectangle {
+    // modális: a kattintás és a görgetés nem jut a háttérhez
+    TouchArea { scroll-event(esemeny) => { accept } }
+
+    lap := Rectangle {
+        x: floor((root.width - self.width) / 2 / 1px) * 1px;
+        y: floor((root.height - self.height) / 2 / 1px) * 1px - 19px;
+        width: 392px;
+        height: MentesAllapot.parbeszed == 1 ? 153px : max(116px, uzenet.preferred-height + 82px);
+        background: #eaeaea;
+        border-width: 1px;
+        border-color: #cdcdcd;
+        border-radius: 2px;
+
+        TouchArea { }
+        Text {
+            x: 6px;
+            y: 5px;
+            height: 16px;
+            vertical-alignment: center;
+            text: MentesAllapot.cim;
+            font-weight: 700;
+            color: #1c1b19;
+        }
+        uzenet := Text {
+            x: 6px;
+            y: 33px;
+            width: 380px;
+            height: self.preferred-height;
+            wrap: word-wrap;
+            text: MentesAllapot.szoveg;
+            color: #1c1b19;
+        }
+        if MentesAllapot.parbeszed == 1: Text {
+            x: 6px;
+            y: 56px;
+            width: 380px;
+            height: 18px;
+            vertical-alignment: center;
+            text: MentesAllapot.masodik-sor;
+            color: #7b7870;
+        }
+        if MentesAllapot.parbeszed == 1: Rectangle {
+            x: 12px;
+            y: 86px;
+            width: 140px;
+            height: 18px;
+            Rectangle {
+                x: 0px;
+                y: 2px;
+                width: 14px;
+                height: 14px;
+                background: #ffffff;
+                border-width: 1px;
+                border-color: #b8b8b8;
+                if MentesAllapot.ne-kerdezzen: Image {
+                    width: 12px;
+                    height: 12px;
+                    source: @image-url("pipa.svg");
+                }
+            }
+            Text {
+                x: 20px;
+                y: 0px;
+                height: 18px;
+                vertical-alignment: center;
+                text: "Ne kérdezzen újra.";
+                color: #1c1b19;
+            }
+            TouchArea {
+                clicked => { MentesAllapot.ne-kerdezzen = !MentesAllapot.ne-kerdezzen; }
+            }
+        }
+        if MentesAllapot.parbeszed != 3: MentesGomb {
+            x: 220px;
+            y: lap.height - 31px;
+            felirat: MentesAllapot.parbeszed == 1 ? "Mentés" : "OK";
+            kattintva => { MentesAllapot.valasz(true, MentesAllapot.ne-kerdezzen); }
+        }
+        MentesGomb {
+            x: 306px;
+            y: lap.height - 31px;
+            felirat: MentesAllapot.parbeszed == 3 ? "OK" : "Mégse";
+            kattintva => { MentesAllapot.valasz(MentesAllapot.parbeszed == 3, false); }
+        }
+    }
+}
