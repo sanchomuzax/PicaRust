@@ -268,8 +268,16 @@ impl Allapot {
                 self.foto_a_helyen(self.szures.nezo_sorszam?)
             });
         self.szures.nezo_horgony_id = horgony;
-        self.szures.nezo_sorszam = horgony.and_then(|id| self.foto_helye(id));
+        // a kép nélkül maradt sorszám is megmarad, mint a PicasaPy `currentIndex`-e: a sáv üres,
+        // és a később oda kerülő kép lép bele
+        if let Some(id) = horgony {
+            self.szures.nezo_sorszam = self.foto_helye(id);
+        }
         let kiszurt = self.nezett.is_some_and(|id| self.foto_helye(id).is_none());
+        if kiszurt {
+            // kiszűrt nézett képnél a sorszám későbbi eltolódása a nagy képet is váltja
+            self.szures.nezo_rejtett = horgony.is_some();
+        }
         if eltunt && kiszurt {
             self.nezett = horgony;
             self.szures.nezo_rejtett = false;

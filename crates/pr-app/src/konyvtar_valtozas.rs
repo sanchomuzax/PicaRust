@@ -522,27 +522,32 @@ impl Kezelo {
             }
             NezoTeendo::Ujratoltes => {
                 if let NezoEredmeny::Ujratoltendo { id, foto } = nezo {
-                    let mut szerkeszto = self.szerkeszto.borrow_mut();
-                    szerkeszto.betoltes_kezdese(*id);
-                    app.set_szerkeszto_allapot(szerkeszto.feluleti_allapot());
-                    super::nezo_felulet::vorosszem_szinkron(app, &szerkeszto);
-                    drop(szerkeszto);
-                    app.set_nezo_cim(foto.ut.display().to_string().into());
-                    app.set_nezo_kep(Image::default());
-                    crate::hisztogram::doboz_uritese(app);
-                    let (sorszam, szerkesztes) = {
-                        let mut allapot = self.allapot.borrow_mut();
-                        let sorszam = allapot.nagy_kep_sorszam_novel();
-                        let szerkesztes = allapot.fuggoben_levo_szerkesztes(&foto.ut);
-                        (sorszam, szerkesztes)
-                    };
-                    crate::hisztogram::megnyitott_kep_betoltese(
-                        *id,
-                        sorszam,
-                        foto.clone(),
-                        szerkesztes,
-                        self.eredmeny_ki.clone(),
-                    );
+                    // másik fotóra váltás: ugyanaz, mint a lapozáskor (#718)
+                    if app.get_nezo_cim().as_str() != foto.ut.display().to_string() {
+                        crate::nezo_eszkuz::eszkoz_lapozas_elott(app);
+                        self.nyiss_nezot(app, *id);
+                    } else {
+                        let mut szerkeszto = self.szerkeszto.borrow_mut();
+                        szerkeszto.betoltes_kezdese(*id);
+                        app.set_szerkeszto_allapot(szerkeszto.feluleti_allapot());
+                        super::nezo_felulet::vorosszem_szinkron(app, &szerkeszto);
+                        drop(szerkeszto);
+                        app.set_nezo_kep(Image::default());
+                        crate::hisztogram::doboz_uritese(app);
+                        let (sorszam, szerkesztes) = {
+                            let mut allapot = self.allapot.borrow_mut();
+                            let sorszam = allapot.nagy_kep_sorszam_novel();
+                            let szerkesztes = allapot.fuggoben_levo_szerkesztes(&foto.ut);
+                            (sorszam, szerkesztes)
+                        };
+                        crate::hisztogram::megnyitott_kep_betoltese(
+                            *id,
+                            sorszam,
+                            foto.clone(),
+                            szerkesztes,
+                            self.eredmeny_ki.clone(),
+                        );
+                    }
                 }
             }
             NezoTeendo::Kiurites => {

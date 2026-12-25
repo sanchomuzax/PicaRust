@@ -11,6 +11,9 @@ use super::*;
 #[path = "nezo_rejtett_718_hatter_tesztek.rs"]
 mod hatter;
 
+#[path = "nezo_rejtett_718_valtas_tesztek.rs"]
+mod valtas_718;
+
 type Sor = (i32, String, f32, f32, f32, f32);
 /// Kivágás: x, y, szélesség, magasság.
 type Terulet = (u32, u32, u32, u32);
@@ -153,6 +156,8 @@ fn a_menubol_elrejtett_nezett_kep_nagy_kepe_marad_a_sav_a_sorszamot_tartja() -> 
                 .ablak
                 .set_size(slint::PhysicalSize::new(1000, magassag));
             let _ = pad.proba.rajzol();
+            varj_szerkesztot(&mut pad)?;
+            let nulladik = nagy_kep_resz(&mut pad);
             rejtve_es_latszik(&mut pad, &[1]);
             let menu = Menu::bekot(&pad);
             pad.kovetkezo(1)?;
@@ -250,69 +255,16 @@ fn a_menubol_elrejtett_nezett_kep_nagy_kepe_marad_a_sav_a_sorszamot_tartja() -> 
             pad.proba.varj("az előző nyíl a 0. képre lép", |proba| {
                 proba.kezelo.allapot.borrow().nezett == Some(0)
             })?;
-            assert_ne!(nagy_kep_resz(&mut pad), nagy, "lapozáskor már vált a kép");
-            Ok(())
-        })?;
-    }
-    Ok(())
-}
-
-#[test]
-fn a_szurovaltas_a_filmszalag_azonositojat_orzi() -> Result<(), String> {
-    for magassag in [675_u32, 680, 685] {
-        nagy_vermu_proba(move || {
-            let mut pad = FelsosavProba::uj("718-horgony-azonosito")?;
-            pad.proba
-                .ablak
-                .set_size(slint::PhysicalSize::new(1000, magassag));
-            let _ = pad.proba.rajzol();
-            rejtve_es_latszik(&mut pad, &[2]);
-            let menu = Menu::bekot(&pad);
-            pad.kovetkezo(1)?;
-            pad.kovetkezo(2)?;
-            menu.rejtett_kepek(&mut pad)?;
-            pad.proba
-                .varj("a 3-as kép lesz a rejtett hely horgonya", |proba| {
-                    proba
-                        .app
-                        .get_nezo_filmszalag()
-                        .row_data(3)
-                        .is_some_and(|c| c.id == 3)
-                })?;
-
-            let rejtettek: HashSet<PathBuf> = [0, 2]
-                .into_iter()
-                .map(|id| pad.fotok[id].ut.clone())
-                .collect();
-            pad.proba
-                .kezelo
-                .allapot
-                .borrow_mut()
-                .rejtett_adatok_beallit(rejtettek.clone(), rejtettek);
-            pad.proba.kezelo.modell.ujraepit();
-            crate::felulet::nezo_felulet::filmszalag_frissites(
-                &pad.proba.app,
-                &pad.proba.kezelo.allapot,
+            let elso = pad.fotok[0].ut.display().to_string();
+            pad.proba.varj("a 0. kép teljes felbontásban", |proba| {
+                proba.app.get_nezo_cim() == elso.as_str()
+                    && proba.app.get_szerkeszto_allapot().szerkesztheto
+            })?;
+            assert_eq!(
+                nagy_kep_resz(&mut pad),
+                nulladik,
+                "lapozáskor a nagy kép a 0. kép tartalmára vált",
             );
-            pad.proba
-                .varj("a korábbi fotó eltűnik a szűrőből", |proba| {
-                    proba
-                        .app
-                        .get_nezo_filmszalag()
-                        .row_data(3)
-                        .is_some_and(|c| c.id == 3)
-                })?;
-            assert_eq!(pad.cella_idk(), vec![-1, -1, 1, 3, 4, -1, -1]);
-            menu.rejtett_kepek(&mut pad)?;
-            pad.proba
-                .varj("a sávhorgony marad a visszakapcsolt nézet", |proba| {
-                    proba
-                        .app
-                        .get_nezo_filmszalag()
-                        .row_data(3)
-                        .is_some_and(|c| c.id == 3)
-                        && proba.kezelo.allapot.borrow().nezett == Some(3)
-                })?;
             Ok(())
         })?;
     }

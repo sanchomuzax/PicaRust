@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use super::*;
 
-fn nezett_ut(proba: &Proba) -> Option<PathBuf> {
+pub(super) fn nezett_ut(proba: &Proba) -> Option<PathBuf> {
     let allapot = proba.kezelo.allapot.borrow();
     allapot
         .nezett
@@ -17,7 +17,11 @@ fn nezett_ut(proba: &Proba) -> Option<PathBuf> {
 }
 
 /// Új kép érkezik a háttérből a mappa elejére vagy végére.
-fn uj_kep_erkezik(pad: &mut FelsosavProba, nev: &str, elore: bool) -> Result<(), String> {
+pub(super) fn uj_kep_erkezik(
+    pad: &mut FelsosavProba,
+    nev: &str,
+    elore: bool,
+) -> Result<(), String> {
     let album = pad.fotok[0]
         .ut
         .parent()
@@ -50,7 +54,7 @@ fn uj_kep_erkezik(pad: &mut FelsosavProba, nev: &str, elore: bool) -> Result<(),
 }
 
 /// A kép a háttérben törlődik.
-fn kep_torlodik(pad: &mut FelsosavProba, ut: &Path) -> Result<(), String> {
+pub(super) fn kep_torlodik(pad: &mut FelsosavProba, ut: &Path) -> Result<(), String> {
     std::fs::remove_file(ut).map_err(|hiba| hiba.to_string())?;
     let mut mappak = pad.proba.kezelo.allapot.borrow().konyvtar_pillanatkep();
     mappak[0].fotok.retain(|foto| foto.ut != ut);
@@ -84,7 +88,7 @@ fn rejtett_nezett_kep(pad: &mut FelsosavProba) -> Result<RgbImage, String> {
 }
 
 /// Megvárja, hogy a nagy kép a megadott fotó legyen, betöltött képpel.
-fn varj_nagy_kepre(pad: &mut FelsosavProba, ut: &Path) -> Result<(), String> {
+pub(super) fn varj_nagy_kepre(pad: &mut FelsosavProba, ut: &Path) -> Result<(), String> {
     let cim = ut.display().to_string();
     pad.proba
         .varj("a nagy kép a sáv közepén állóra vált", |proba| {
@@ -160,8 +164,22 @@ fn hatterben_elotte_elrejtett_kepnel_a_rejtett_nezett_kep_helyere_lep() -> Resul
     })
 }
 
+/// Látható kép nélkül a nagy kép, a cím és a filmszalag is üres.
+fn ures_a_nezo(pad: &mut FelsosavProba) {
+    assert_eq!(pad.proba.app.get_nezo_cim(), "", "a cím kiürült");
+    assert_eq!(
+        pad.proba.app.get_nezo_kep().size().width,
+        0,
+        "a nagy kép kiürült",
+    );
+    assert!(
+        pad.cella_idk().iter().all(|&id| id < 0),
+        "a filmszalag kiürült",
+    );
+}
+
 #[test]
-fn kulso_torles_utan_uj_latszo_kep_nem_nyilik_meg_magatatol() -> Result<(), String> {
+fn kulso_torles_utan_uj_latszo_kep_nem_nyilik_meg_magatol() -> Result<(), String> {
     for magassag in [675_u32, 680, 685] {
         nagy_vermu_proba(move || {
             let mut pad = FelsosavProba::uj("718-torles-uj-kep")?;
@@ -179,6 +197,7 @@ fn kulso_torles_utan_uj_latszo_kep_nem_nyilik_meg_magatatol() -> Result<(), Stri
             let torolt = pad.fotok[3].ut.clone();
             kep_torlodik(&mut pad, &torolt)?;
             assert_eq!(pad.proba.kezelo.allapot.borrow().nezett, None);
+            ures_a_nezo(&mut pad);
 
             uj_kep_erkezik(&mut pad, "kep-9.jpg", false)?;
             assert_eq!(
@@ -186,6 +205,7 @@ fn kulso_torles_utan_uj_latszo_kep_nem_nyilik_meg_magatatol() -> Result<(), Stri
                 None,
                 "a néző ne ugorjon magától az új kép végére",
             );
+            ures_a_nezo(&mut pad);
             Ok(())
         })?;
     }
