@@ -23,6 +23,8 @@ use super::racs_felulet::FeluletiEsemeny;
 mod export_felulet;
 #[path = "exportalas_beallitas.rs"]
 pub(crate) mod exportalas_beallitas;
+#[path = "exportalt_mappak.rs"]
+mod exportalt_mappak;
 use export_felulet::{ExportInditas, ExportUzenet};
 #[path = "athelyezes_felulet_uj_mappa.rs"]
 mod uj_mappa_ablak;
@@ -195,6 +197,8 @@ pub(super) struct AthelyezesKezelo {
     export_mappa_nyito: Option<std::sync::Arc<dyn crate::lemezen_megkeres::Indito>>,
     /// A megnyitás hibája a háttérszálról.
     export_nyitas_hiba: Option<Receiver<String>>,
+    /// Az oldalsáv „Exportált képek” sorai (#738).
+    exportalt: exportalt_mappak::ExportaltMappak,
 }
 
 impl Drop for AthelyezesKezelo {
@@ -510,7 +514,14 @@ impl super::Kezelo {
         if !matches!(self.athelyezes.szakasz, Szakasz::Nyugalom) {
             return;
         }
-        let utak = self.allapot.borrow().kijelolt_utak();
+        // nyitott nézőben a látott kép a forrás (PicasaPy `photoActionRows`)
+        let utak = if app.get_nezo_nyitva() {
+            let allapot = self.allapot.borrow();
+            let latott = allapot.nezett.and_then(|id| allapot.fotok.get(id));
+            latott.map(|foto| foto.ut.clone()).into_iter().collect()
+        } else {
+            self.allapot.borrow().kijelolt_utak()
+        };
         if utak.is_empty() {
             return;
         }
@@ -643,11 +654,8 @@ impl AthelyezesKezelo {
                 _ => MinosegFokozat::Automatikus,
             },
             sorszamozas: f.get_export_sorszamozas(),
-            // tiltott vezérlőknél a tárolt jelölő sem hat
-            vizjel: (f.get_export_vizjel_engedelyezett()
-                && f.get_export_vizjel()
-                && !f.get_export_vizjel_szoveg().is_empty())
-            .then(|| f.get_export_vizjel_szoveg().to_string()),
+            vizjel: (f.get_export_vizjel() && !f.get_export_vizjel_szoveg().is_empty())
+                .then(|| f.get_export_vizjel_szoveg().to_string()),
             film_teljes: f.get_export_film_teljes(),
         };
         // a meglévő célmappára kérdés jön, az export csak utána indul (#738)
