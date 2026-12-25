@@ -7,8 +7,8 @@ hogy a néző vagy az eszköz záródott-e be. Az esetek:
 
   betoltott     a kép betöltése befejeződött;
   kijelolessel  betöltött képen kézzel húzott, még nem alkalmazott kijelöléssel;
-  lapozaskor    a jobbra nyíl után azonnal, a kép betöltése előtt;
-  olvashatatlan az eszköz nyitva marad egy hibás fájlra lapozva;
+  lapozaskor    a jobbra nyíl után azonnal (a kép a gyorstárból már Ready lehet);
+  olvashatatlan az eszköz nyitva marad egy hibás fájlra lapozva (szintén lehet Ready);
   video         videóra lapozva (ha a lejátszó itt nem tölthető be, kimarad).
 
 Futtatás (a repó gyökeréből):

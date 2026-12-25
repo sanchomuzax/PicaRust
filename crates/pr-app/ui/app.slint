@@ -423,7 +423,7 @@ export component AppWindow inherits Window {
             } else if (root.nezo-nyitva && MenuAllapot.nyitott < 0 && root.szerkeszto-allapot.aktiv_eszkoz != "" && !(event.text == Key.Return && event.modifiers.control)) {
                 let eszkoz = root.szerkeszto-allapot.aktiv_eszkoz;
                 let nyil = (event.text == Key.LeftArrow || event.text == Key.RightArrow) && !event.modifiers.control && !event.modifiers.shift && !event.modifiers.alt && !event.modifiers.meta;
-                // a Vörösszemnek a PicasaPy-ban nincs saját Esc-je: az első Esc a nézőt zárja be, betöltés közben is (#715, mérve)
+                // a Vörösszemnek a PicasaPy-ban nincs saját Esc-je: az első Esc a nézőt zárja be, betöltött képen mérve, betöltés közben a PicasaPy forrása szerint (#715)
                 if (event.text == Key.Escape && eszkoz == "redeye") { root.vissza(); }
                 else if (event.text == Key.Escape && eszkoz == "text" && SzovegAllapot.szinvalaszto-nyitva != 0) { SzovegAllapot.szinvalaszto-nyitva = 0; }
                 else if (event.text == Key.Escape) { root.szerkeszto-esemeny(eszkoz == "crop" ? "crop-cancel" : eszkoz == "retouch" ? "retouch-cancel" : eszkoz == "text" ? "text-cancel" : "tilt-cancel", 0); }

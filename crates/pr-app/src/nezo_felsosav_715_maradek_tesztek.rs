@@ -399,37 +399,42 @@ fn video_nem_szerkesztheto(pad: &mut FelsosavProba) -> Result<(), String> {
     Ok(())
 }
 
+/// A következő kép videó, és a háttér az első képkockáját adja; így a próba ffmpeg nélkül is fut.
+fn videokocka_erkezik(pad: &mut FelsosavProba) -> Result<(), String> {
+    pad.proba.kezelo.allapot.borrow_mut().fotok[1].ut =
+        pad._alap.0.join("keptar/2024-nyar/kocka.mp4");
+    pad.kovetkezo(1)?;
+    let megnyitas_sorszam = pad.proba.kezelo.allapot.borrow().nagy_kep_sorszam();
+    let foto = pad.proba.kezelo.allapot.borrow().fotok[1].clone();
+    let kocka = image::RgbImage::from_pixel(320, 240, image::Rgb([120, 60, 40]));
+    pad.proba.kezelo.egy_eredmeny(
+        &pad.proba.app,
+        crate::munkasok::Eredmeny::Nagy {
+            id: 1,
+            megnyitas_sorszam,
+            foto,
+            kep: Some(Pixelek {
+                szel: 320,
+                mag: 240,
+                rgb: kocka.clone().into_raw(),
+            }),
+            lanc: String::new(),
+            crop: None,
+            filters_hiba: None,
+            forgatas: 0,
+            figyelmeztetes: None,
+            eredeti: Some(std::sync::Arc::new(kocka).into()),
+        },
+    );
+    assert_eq!(pad.proba.app.get_nezo_kep().size().width, 320);
+    Ok(())
+}
+
 #[test]
 fn a_video_kepkockajanak_megerkezese_nem_teszi_szerkeszthetove_a_videot() -> Result<(), String> {
     nagy_vermu_proba(|| {
         let mut pad = vorosszem_kezi_regioval("715-vorosszem-videokocka")?;
-        pad.proba.kezelo.allapot.borrow_mut().fotok[1].ut =
-            pad._alap.0.join("keptar/2024-nyar/kocka.mp4");
-        pad.kovetkezo(1)?;
-        let megnyitas_sorszam = pad.proba.kezelo.allapot.borrow().nagy_kep_sorszam();
-        let foto = pad.proba.kezelo.allapot.borrow().fotok[1].clone();
-        // Ahogy a háttér a videó első képkockáját adja; így a próba ffmpeg nélkül is fut.
-        let kocka = image::RgbImage::from_pixel(320, 240, image::Rgb([120, 60, 40]));
-        pad.proba.kezelo.egy_eredmeny(
-            &pad.proba.app,
-            crate::munkasok::Eredmeny::Nagy {
-                id: 1,
-                megnyitas_sorszam,
-                foto,
-                kep: Some(Pixelek {
-                    szel: 320,
-                    mag: 240,
-                    rgb: kocka.clone().into_raw(),
-                }),
-                lanc: String::new(),
-                crop: None,
-                filters_hiba: None,
-                forgatas: 0,
-                figyelmeztetes: None,
-                eredeti: Some(std::sync::Arc::new(kocka).into()),
-            },
-        );
-        assert_eq!(pad.proba.app.get_nezo_kep().size().width, 320);
+        videokocka_erkezik(&mut pad)?;
         video_nem_szerkesztheto(&mut pad)
     })
 }
@@ -459,5 +464,23 @@ fn valodi_videon_a_vorosszem_reteg_nem_latszik() -> Result<(), String> {
         })?;
         pad.idofuttatas(std::time::Duration::from_millis(300));
         video_nem_szerkesztheto(&mut pad)
+    })
+}
+
+/// A videónak nincs szerkeszthető forrása, de a nyitott néző a külső elforgatását is követi.
+#[test]
+fn a_nezett_video_kulso_elforgatasa_latszik() -> Result<(), String> {
+    nagy_vermu_proba(|| {
+        let mut pad = vorosszem_kezi_regioval("715-video-forgatas")?;
+        videokocka_erkezik(&mut pad)?;
+        assert_eq!(pad.proba.app.get_nezo_forgatas(), 0);
+        std::fs::write(
+            pad._alap.0.join("keptar/2024-nyar/.picasa.ini"),
+            "[kocka.mp4]\nrotate=rotate(1)\n",
+        )
+        .map_err(|hiba| hiba.to_string())?;
+        pad.proba.varj("az elforgatott videó", |proba| {
+            proba.app.get_nezo_forgatas() == 1
+        })
     })
 }

@@ -1,7 +1,7 @@
 //! A néző nagyobb képterületének figyelése, háttérdekódolása és a nagyobb forrás átvétele (#676).
 
 use std::cell::RefCell;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::{Duration, Instant};
 
@@ -70,8 +70,11 @@ impl NezoMeretFigyelo {
             .get_nezo_nyitva()
             .then(|| betoltott_forras(allapot, szerkeszto))
             .flatten();
-        self.forgatas
-            .kovet(app, betoltott.as_ref().map(|(_, foto, _)| foto.ut.clone()));
+        let forgathato = betoltott
+            .as_ref()
+            .map(|(_, foto, _)| foto.ut.clone())
+            .or_else(|| nezett_video(app, &allapot.borrow()));
+        self.forgatas.kovet(app, forgathato);
         self.meretet_kovet(
             app,
             allapot.borrow().nagy_kep_sorszam(),
@@ -180,6 +183,23 @@ impl NezoMeretFigyelo {
     pub(super) fn bead(&self, valasz: Nagyobb) -> Result<(), String> {
         self.ki.send(valasz).map_err(|hiba| hiba.to_string())
     }
+}
+
+std::thread_local! {
+    /// A látszó videó-képkocka útvonala: a videónak nincs szerkeszthető forrása (#715).
+    static VIDEO_LATVANY: RefCell<Option<PathBuf>> = const { RefCell::new(None) };
+}
+
+/// Új nagy kép látszik; a videó útvonalát a `rotate=` követéséhez jegyzi meg.
+pub(super) fn video_latvany(ut: Option<PathBuf>) {
+    VIDEO_LATVANY.with(|latvany| latvany.replace(ut));
+}
+
+/// A nézett videó útvonala, ha a képkockája már látszik.
+fn nezett_video(app: &AppWindow, allapot: &Allapot) -> Option<PathBuf> {
+    let foto = allapot.fotok.get(allapot.nezett?)?;
+    let latszik = VIDEO_LATVANY.with(|latvany| latvany.borrow().as_ref() == Some(&foto.ut));
+    (app.get_nezo_nyitva() && latszik).then(|| foto.ut.clone())
 }
 
 /// A nézett kép a szerkesztő már betöltött forrásával.

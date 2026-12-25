@@ -167,6 +167,7 @@ pub(super) fn feldolgoz_eredmenyt(
                 }
                 if let Some(kep) = kep {
                     app.set_nezo_forgatas(forgatas.into());
+                    meret_figyelo::video_latvany(foto_video_e(&foto).then(|| foto.ut.clone()));
                     crate::nezo_felirat::elonezet_latszik(app, false);
                     app.set_nezo_kep(kep_slintbe(&kep));
                 }
