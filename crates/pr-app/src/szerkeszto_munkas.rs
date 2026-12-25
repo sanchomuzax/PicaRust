@@ -630,3 +630,7 @@ fn mentes_vegrehajtasa(munka: &MentesMunka, szoveg: Option<SzovegMunka>) -> Resu
 #[cfg(test)]
 #[path = "szerkeszto_munkas_tesztek.rs"]
 mod tesztek;
+
+#[cfg(test)]
+#[path = "szerkeszto_munkas_jpeg_716_tesztek.rs"]
+mod jpeg_716_tesztek;

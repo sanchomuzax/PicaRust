@@ -572,7 +572,7 @@ pub(crate) fn kep_mentese_pontokkal(
         .iter()
         .any(|lepes| lepes.nev == "crop64");
     let kodolt = super::kodolt(ut, &kep).map_err(|_| Hiba::Formatum)?;
-    let kodolt = crate::exportalas::metaadat_atvitele_mentesnel(ut, kodolt, vagott);
+    let kodolt = crate::exportalas::metaadat::atvisz_mentesnel(ut, kodolt, vagott);
 
     // a root az írásvédett mappába is írna, a Windows mappajelzője viszont nem tilt
     if cfg!(unix) && fs::metadata(mappa)?.permissions().readonly() {

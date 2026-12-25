@@ -111,7 +111,7 @@ pub(super) fn atvisz_icc(forras: &Path, kodolt: Vec<u8>) -> Vec<u8> {
 }
 
 /// A Mentés kimenete (#872): mint az export, de a forrás ICC-profiljával együtt.
-pub(super) fn atvisz_mentesnel(forras: &Path, kodolt: Vec<u8>, vagott: bool) -> Vec<u8> {
+pub(crate) fn atvisz_mentesnel(forras: &Path, kodolt: Vec<u8>, vagott: bool) -> Vec<u8> {
     let mut gyors = IdozonaGyorsitar::uj(&[], koteg_idozona_lekerdezes);
     atvisz_belso(forras, kodolt, true, vagott, None, &mut gyors, true)
 }

@@ -4,6 +4,20 @@
 use pr_render::lanc::szoveg::{sorosit, SzovegBlokk, SzovegErtek, VALASZTHATO_BETUTIPUSOK};
 use std::path::Path;
 
+/// A PicasaPy 16 választható betűmérete.
+const MERETEK: [f64; 16] = [
+    8.0, 10.0, 12.0, 14.0, 16.0, 18.0, 20.0, 22.0, 26.0, 30.0, 36.0, 48.0, 60.0, 72.0, 84.0, 96.0,
+];
+
+/// A méretlistában a kért mérethez legközelebbi érték; egyenlő távolságnál a kisebb.
+pub(super) fn legkozelebbi_meret(meret: f64) -> f64 {
+    MERETEK
+        .iter()
+        .min_by(|x, y| (*x - meret).abs().total_cmp(&(*y - meret).abs()))
+        .copied()
+        .unwrap_or(12.0)
+}
+
 #[derive(Clone, PartialEq)]
 pub(super) struct Piszkozat {
     pub(super) tartalom: String,
@@ -26,6 +40,7 @@ pub(super) struct Piszkozat {
     pub(super) torolve: bool,
     pub(super) regiek_torolve: bool,
     pub(super) betutipus_valtozott: bool,
+    pub(super) meret_valtozott: bool,
     /// A betöltött blokk, amelyet a piszkozat szerkeszt: ebből derül ki, hogy
     /// a sorszám még ugyanarra a blokkra mutat-e.
     pub(super) eredeti: Option<SzovegBlokk>,
@@ -54,6 +69,7 @@ impl Default for Piszkozat {
             torolve: false,
             regiek_torolve: false,
             betutipus_valtozott: false,
+            meret_valtozott: false,
             eredeti: None,
         }
     }
@@ -66,7 +82,7 @@ impl Piszkozat {
             betutipus: blokk.betutipus.clone(),
             x: blokk.x,
             y: blokk.y,
-            meret: blokk.meret * 360.0,
+            meret: legkozelebbi_meret(blokk.meret * 360.0),
             forgatas: blokk.forgatas,
             felkover: blokk.felkover(),
             dolt: blokk.dolt(),
@@ -82,6 +98,7 @@ impl Piszkozat {
             torolve: false,
             regiek_torolve: false,
             betutipus_valtozott: false,
+            meret_valtozott: false,
             eredeti: Some(blokk.clone()),
         }
     }
@@ -98,7 +115,9 @@ impl Piszkozat {
         }
         blokk.x = self.x;
         blokk.y = self.y;
-        blokk.meret = self.meret / 360.0;
+        if self.meret_valtozott || regi.is_none() {
+            blokk.meret = self.meret / 360.0;
+        }
         blokk.forgatas = self.forgatas;
         blokk.kitolto_argb = (blokk.kitolto_argb & 0xff00_0000) | self.kitolto_rgb;
         blokk.korvonal_argb = (blokk.korvonal_argb & 0xff00_0000) | self.korvonal_rgb;
@@ -138,9 +157,10 @@ impl Piszkozat {
         blokkok.iter().position(|b| azonos(b, eredeti))
     }
 
-    /// Megvan-e még a szerkesztett blokk a listában.
-    pub(super) fn helyen_van(&self, blokkok: &[SzovegBlokk]) -> bool {
-        self.helye(blokkok).is_some()
+    /// Ehhez a blokkhoz tartozik-e: a sorszám és a mentett alak együtt, mert
+    /// két felirat teljesen azonos is lehet.
+    fn ehhez(&self, blokk: &SzovegBlokk, index: usize) -> bool {
+        self.kijelolt == Some(index) && self.eredeti.as_ref().is_some_and(|e| azonos(e, blokk))
     }
 
     /// A piszkozat a kívülről újraolvasott lista mellett: a kijelölés a saját
@@ -156,12 +176,20 @@ impl Piszkozat {
                 ..self.clone()
             };
         }
-        let erintetlen = self
-            .eredeti
-            .as_ref()
-            .is_some_and(|eredeti| *self == Self::blokkbol(eredeti, index));
+        // az átlátszóság az eszközé, nem a feliraté: attól még érintetlen a piszkozat (#751)
+        let atlatszosag = self.atlatszosag;
+        let erintetlen = self.eredeti.as_ref().is_some_and(|eredeti| {
+            *self
+                == Self {
+                    atlatszosag,
+                    ..Self::blokkbol(eredeti, index)
+                }
+        });
         if erintetlen {
-            Self::default()
+            Self {
+                atlatszosag,
+                ..Self::default()
+            }
         } else {
             Self {
                 kijelolt: None,
@@ -195,7 +223,7 @@ pub(super) fn felretesz(modositott: &[Piszkozat], p: &Piszkozat) -> Vec<Piszkoza
     let (Some(index), Some(eredeti)) = (p.kijelolt, p.eredeti.as_ref()) else {
         return modositott.to_vec();
     };
-    let mut uj = nelkule(modositott, eredeti);
+    let mut uj = nelkule(modositott, eredeti, index);
     if (p.x, p.y, p.forgatas) != (eredeti.x, eredeti.y, eredeti.forgatas) {
         uj.push(Piszkozat {
             x: p.x,
@@ -207,12 +235,30 @@ pub(super) fn felretesz(modositott: &[Piszkozat], p: &Piszkozat) -> Vec<Piszkoza
     uj
 }
 
-/// A félretett módosítások a `blokk` nélkül.
-pub(super) fn nelkule(modositott: &[Piszkozat], blokk: &SzovegBlokk) -> Vec<Piszkozat> {
+/// A félretett módosítások az `index` helyű `blokk` nélkül.
+pub(super) fn nelkule(
+    modositott: &[Piszkozat],
+    blokk: &SzovegBlokk,
+    index: usize,
+) -> Vec<Piszkozat> {
     modositott
         .iter()
-        .filter(|m| !m.eredeti.as_ref().is_some_and(|e| azonos(e, blokk)))
+        .filter(|m| !m.ehhez(blokk, index))
         .cloned()
+        .collect()
+}
+
+/// A félretett módosítások az újraolvasott lista sorszámaival; az eltűnt
+/// blokké kimarad.
+pub(super) fn athelyezve(modositott: &[Piszkozat], blokkok: &[SzovegBlokk]) -> Vec<Piszkozat> {
+    modositott
+        .iter()
+        .filter_map(|m| {
+            m.helye(blokkok).map(|hely| Piszkozat {
+                kijelolt: Some(hely),
+                ..m.clone()
+            })
+        })
         .collect()
 }
 
@@ -221,7 +267,7 @@ pub(super) fn visszahoz(modositott: &[Piszkozat], blokk: &SzovegBlokk, index: us
     let alap = Piszkozat::blokkbol(blokk, index);
     modositott
         .iter()
-        .find(|m| m.eredeti.as_ref().is_some_and(|e| azonos(e, blokk)))
+        .find(|m| m.ehhez(blokk, index))
         .map_or_else(
             || alap.clone(),
             |m| Piszkozat {
@@ -325,6 +371,21 @@ mod tesztek {
         }
     }
 
+    /// A csúszkán állított, feliratváltáskor megőrzött átlátszóság mellett is érintetlen a
+    /// piszkozat: a kívülről törölt felirat nem kerül vissza új blokként.
+    #[test]
+    fn tdd751_atlatszosag_mellett_a_kivulrol_torolt_felirat_nem_ter_vissza() {
+        let regiek = blokkok(&["Elso", "Masodik"]);
+        let p = Piszkozat {
+            atlatszosag: 0.25,
+            ..Piszkozat::blokkbol(&regiek[1], 1)
+        };
+        let uj = p.ujratoltve(&blokkok(&["Elso"]));
+        assert_eq!(uj.kijelolt, None);
+        assert!(uj.tartalom.is_empty(), "a törölt felirat szövege megmaradt");
+        assert!((uj.atlatszosag - 0.25).abs() < 1e-9);
+    }
+
     #[test]
     fn tdd751_az_erintetlen_piszkozat_eltunt_blokknal_kiurul() {
         let p = Piszkozat::elso_blokkbol(&blokkok(&["Elso"]));
@@ -332,5 +393,19 @@ mod tesztek {
         assert!(uj.tartalom.is_empty() && uj.kijelolt.is_none());
         let kovet = p.ujratoltve(&blokkok(&["Harmadik", "Elso"]));
         assert_eq!(kovet.kijelolt, Some(1));
+    }
+
+    /// A listán kívüli méret a lista legközelebbi értékével látszik, de az Alkalmaz csak
+    /// választás után írja át.
+    #[test]
+    fn tdd751_a_listan_kivuli_meret_mozgataskor_megmarad() {
+        let mut eredeti = blokkok(&["Elso"]);
+        eredeti[0].meret = 40.0 / 360.0;
+        let mut p = Piszkozat::elso_blokkbol(&eredeti);
+        assert_eq!(p.meret, 36.0);
+        p.x = 0.4;
+        assert_eq!(p.alkalmazva(&eredeti)[0].meret, 40.0 / 360.0);
+        (p.meret, p.meret_valtozott) = (48.0, true);
+        assert_eq!(p.alkalmazva(&eredeti)[0].meret, 48.0 / 360.0);
     }
 }

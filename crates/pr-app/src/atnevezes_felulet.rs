@@ -214,8 +214,14 @@ fn vegrehajt(
             celok.push(cel);
             continue;
         }
-        // árva ini-szakasz célja elutasítva, az idegen adat nem kerül a képre (rename.py:73)
-        if pr_ini::iras::van_szakasz(&cel.with_file_name(".picasa.ini"), &nev).unwrap_or(true) {
+        // árva ini-szakasz célja elutasítva, az idegen adat nem kerül a képre;
+        // csak betűt váltó átnevezésnél a kép saját szakasza nem akadály
+        let foglalt = if athelyezes::sajat_nev(ut, &cel) {
+            athelyezes::mas_szakasz_all(ut, &cel)
+        } else {
+            pr_ini::iras::van_szakasz(&cel.with_file_name(".picasa.ini"), &nev)
+        };
+        if foglalt.unwrap_or(true) {
             kihagyott.push(ut);
             continue;
         }

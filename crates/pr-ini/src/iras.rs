@@ -519,6 +519,17 @@ pub fn van_szakasz(ini: &Path, nev: &str) -> io::Result<bool> {
     Ok(betolt_vagy_ures(ini)?.section(nev).is_some())
 }
 
+/// Igaz, ha a két név a mappa ini-jében két külön szakaszt jelöl: az `uj` néven ekkor nem a kép
+/// saját szakasza áll, csak betűt váltó átnevezésnél sem.
+pub fn kulon_szakaszok(ini: &Path, regi: &str, uj: &str) -> io::Result<bool> {
+    let dokumentum = betolt_vagy_ures(ini)?;
+    let indexek = (
+        dokumentum.szakasz_indexe(regi),
+        dokumentum.szakasz_indexe(uj),
+    );
+    Ok(matches!(indexek, (Some(egyik), Some(masik)) if egyik != masik))
+}
+
 /// A szakasz-átvitel hibája: melyik írás bukott el, mert a teendő ettől függ.
 #[derive(Debug)]
 pub enum SzakaszHiba {

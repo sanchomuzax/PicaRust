@@ -6,6 +6,21 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.102.0] - 2026-12-25
+
+- A képre írt felirat egérrel pontosabban kezelhető: egymást fedő feliratoknál a később felvett van felül, két teljesen azonos felirat nem veszi át egymás helyét, a képen kívülről induló húzás ugyanazzal a mozdulattal visszavihető, és az üresre törölt felirat is forgatható (#725).
+- A Szöveg eszközben a felirat betűköze a modern betűtípusoknál is pontos, és Alkalmaz után ugyanakkora marad; a módosított, de még nem alkalmazott felirat is húzható, az átlátszóság csúszkája pedig feliratváltáskor a PicasaPy-hoz hasonlóan megtartja az állását (#751).
+- A Másolat mentése és a Mentés másként is ráégeti a mentett feliratot a mentett képre (a `.picasa.ini` érintetlen marad, így a felirat nem látszik kétszer), az export pedig több, félig átlátszó és tükrözött felirattal, valamint vízjellel együtt is helyesen rajzol (#814).
+
+## [0.101.0] - 2026-12-25
+
+- Az olvasatlan jelölés függő mentése megőrzi a hiányzó vagy üres figyelt gyökér (például lecsatolt meghajtó) sorait, a szülőjével együtt törölt vagy kizárt mappa sorát pedig eltávolítja (#719).
+- A Lomtár nélküli meghajtón végzett törlés képenként külön rákérdez a végleges törlésre, a Másodpéldányok ablakából indítva is; a kérdés mindig a Mégse gombról indul (#722).
+- Az Exportálás a képaláírást és a kulcsszót is átviszi a célmappába, kevés szabad helynél vagy hiányzó forrásnál előre szól, az üresre törölt mappanév a választott helyre exportál, a Projektek fejléce pedig üresen is látszik, és az exportált mappák sorainak jobb gombos menüje is van (#738).
+- A képre írt felirat ott jelenik meg, ahol az eredeti Picasa mutatja: a mentett pont a felirat dobozának bal felső sarka, ezért az igazítás váltása és a forgatás nem mozdítja el, a többsoros felirat sorai nem csúsznak össze, az elforgatott képre írt új felirat pedig állva látszik. A korábban középre, jobbra igazítva vagy elforgatva mentett feliratok emiatt az eredeti Picasa szerinti helyükre kerülnek (#843).
+- A vágott export keretes és kiegyenesített képeknél, IFD2 tábláknál, kiterjesztett és alapértelmezett névterű XMP-nél, tömör ISO-dátumnál és záró időzónaszabálynál sem hagy régi bélyegképet (#862).
+- A diavetítés nem mutatja a rács régi bélyegképét, amíg a dia képe készül (így a törölt vagy átírt felirat sem villan fel), hanem a PicasaPy-hoz hasonlóan üres marad (#870).
+
 ## [0.100.0] - 2026-12-25
 
 - Az Átnevezés dátum utótagja minden nyelven és országban a területi beállítás szokásos rövid dátum- és időformáját adja, ahogy a PicasaPy. (#702)

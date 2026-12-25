@@ -67,6 +67,8 @@ mod szoveg_751_eger;
 mod szoveg_751_javitas;
 #[path = "szerkeszto_szoveg_751_reszlet_tesztek.rs"]
 mod szoveg_751_reszlet;
+#[path = "szerkeszto_szoveg_751_zaro_tesztek.rs"]
+mod szoveg_751_zaro;
 #[path = "szerkeszto_szoveg_815_tesztek.rs"]
 mod szoveg_815;
 #[path = "szerkeszto_szoveg_815_eger_tesztek.rs"]
