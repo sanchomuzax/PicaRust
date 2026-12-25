@@ -311,7 +311,8 @@ fn egy_elem(
         masol(forras, &cel_ut)?;
         return Ok(cel_ut);
     }
-    let mut kep = kicsinyitve(renderelt(forras, &szerkesztes, szemcsek)?, b.max_meret);
+    let (kep, vagott) = renderelt(forras, &szerkesztes, szemcsek)?;
+    let mut kep = kicsinyitve(kep, b.max_meret);
     vizjel::alkalmaz(&mut kep, b.vizjel.as_deref());
     // Automatikus fokozatban a forrás táblái és mintavételezése döntenek,
     // ahogy a PicasaPy `_encode_jpeg` ága; hiba vagy nem támogatott minta
@@ -327,8 +328,14 @@ fn egy_elem(
         }
     };
     let puffer = jpeg::kodol(&kep, &parameterek)?;
-    let puffer =
-        metaadat::atvisz_idozonaval(forras, puffer, true, taken_at_override.as_deref(), idozona);
+    let puffer = metaadat::atvisz_idozonaval(
+        forras,
+        puffer,
+        true,
+        vagott,
+        taken_at_override.as_deref(),
+        idozona,
+    );
     let cel_ut = egyedi_cel(cel, &torzs, "jpg");
     atomikusan(&cel_ut, |fajl| {
         fajl.write_all(&puffer).map_err(|e| e.to_string())
@@ -478,12 +485,15 @@ fn renderelt(
     forras: &Path,
     szerkesztes: &Szerkesztes,
     szemcsek: &mut usize,
-) -> Result<RgbImage, String> {
+) -> Result<(RgbImage, bool), String> {
     let kep = pr_thumbs::belyegkep::dekodol_tajolva(forras, u16::MAX)?;
+    let forras_meret = kep.dimensions();
     // a körvonal léptéke a forrásé, nem a vágotté: a szerkesztő is a forrást kicsinyíti
     let hosszabb_el = kep.width().max(kep.height());
     let lepesek = tenyleges_lepesek(&szerkesztes.lanc, szerkesztes.crop.as_deref());
+    let van_vagas = lepesek.iter().any(|lepes| lepes.nev == "crop64");
     let mut kep = alkalmaz_vagassal_folyamban(&lepesek, &kep, 1.0, szemcsek);
+    let vagott = van_vagas && kep.dimensions() != forras_meret;
     if !szerkesztes.feliratok.is_empty() {
         let leptek = (hosszabb_el as f32 / SZERKESZTO_ELONEZET_EL as f32).max(1.0);
         kep = felirat_rajzolas_leptekkel(&kep, &szerkesztes.feliratok, leptek);
@@ -494,12 +504,15 @@ fn renderelt(
     if szerkesztes.tukrozes & 2 != 0 {
         imageops::flip_vertical_in_place(&mut kep);
     }
-    Ok(match szerkesztes.forgatas % 4 {
-        1 => imageops::rotate90(&kep),
-        2 => imageops::rotate180(&kep),
-        3 => imageops::rotate270(&kep),
-        _ => kep,
-    })
+    Ok((
+        match szerkesztes.forgatas % 4 {
+            1 => imageops::rotate90(&kep),
+            2 => imageops::rotate180(&kep),
+            3 => imageops::rotate270(&kep),
+            _ => kep,
+        },
+        vagott,
+    ))
 }
 
 /// Területátlagolásos kicsinyítés (cv2 `INTER_AREA`): területarányos átlag, nem egész arányra is.
