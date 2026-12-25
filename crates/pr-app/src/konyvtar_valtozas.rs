@@ -352,10 +352,16 @@ impl Kezelo {
         rejtettek: HashSet<PathBuf>,
         sajat_rejtettek: HashSet<PathBuf>,
     ) {
-        let valtozott = self
-            .allapot
-            .borrow_mut()
-            .rejtett_adatok_beallit(rejtettek, sajat_rejtettek);
+        let (valtozott, uj_nezet) = {
+            let mut allapot = self.allapot.borrow_mut();
+            let regi_hely = allapot.nezo_rejtett_hely();
+            let valtozott = allapot.rejtett_adatok_beallit(rejtettek, sajat_rejtettek);
+            allapot.nezo_helyet_jegyez();
+            (valtozott, allapot.nezo_eltolt_horgonyra_valt(regi_hely))
+        };
+        if let Some(id) = uj_nezet {
+            self.nezo_ujratoltese(app, id);
+        }
         if valtozott {
             self.modell.ujraepit();
             self.kijeloles_frissites(app);

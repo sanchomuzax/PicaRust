@@ -298,6 +298,7 @@ impl Allapot {
     ) -> Vec<Munka> {
         // A néző a PicasaPy viewerPhotoAnchor viselkedése szerint a fotót követi.
         let horgony = self.horgony_utja();
+        let regi_hely = self.nezo_rejtett_hely();
         let regi_nezett = self.nezett;
         let regi_nezett_ut =
             regi_nezett.and_then(|id| self.fotok.get(id).map(|foto| foto.ut.clone()));
@@ -380,7 +381,7 @@ impl Allapot {
         self.kert = uj_kert;
         self.elrendez();
         let uj_horgony = horgony.and_then(|ut| uj_sorok.get(&ut).copied());
-        self.nezot_igazit(uj_nezett.is_none(), uj_horgony);
+        self.nezot_igazit(uj_nezett.is_none(), uj_horgony, regi_hely);
         self.kijelolt.retain(|&id| id < self.fotok.len());
 
         let mut felujitendo = BTreeSet::new();

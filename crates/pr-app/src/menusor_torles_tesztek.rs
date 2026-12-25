@@ -248,7 +248,10 @@ fn a_torles_valodi_uton_menubol_es_delete_billentyuvel() -> Result<(), String> {
         Some(vec![szomszed.clone()]),
         "a törlés a néző állapotsorában látszó horgonyképre vonatkozzon",
     );
-    assert!(rejtett.exists(), "a megnyitott, rejtett kép maradjon a helyén");
+    assert!(
+        rejtett.exists(),
+        "a megnyitott, rejtett kép maradjon a helyén"
+    );
     assert!(!szomszed.exists(), "a horgonykép kerüljön a mérőlomtárba");
     let _ = std::fs::remove_dir_all(&gyoker);
     Ok(())

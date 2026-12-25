@@ -36,9 +36,8 @@ impl FelsosavProba {
         crate::kepernyokep::racs_tesztek::keptar_ir(&keptar, &gyorstar)?;
         let album = keptar.join("2024-nyar");
         if let Some(id) = minta_id {
-            let minta = crate::kepernyokep::picasapy_referencia_fajl(
-                "picasapy-nezo-627/minta.jpg",
-            )?;
+            let minta =
+                crate::kepernyokep::picasapy_referencia_fajl("picasapy-nezo-627/minta.jpg")?;
             std::fs::copy(minta, album.join(format!("kep-{id}.jpg")))
                 .map_err(|hiba| hiba.to_string())?;
         }

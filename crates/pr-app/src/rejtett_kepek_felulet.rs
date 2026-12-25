@@ -290,13 +290,10 @@ fn megjelenit(kezelo: &mut Kezelo, app: &AppWindow, latszik: bool) {
         .set_rejtettek_latszanak(latszik);
     let uj_nezet = {
         let mut allapot = kezelo.allapot.borrow_mut();
+        let regi_hely = allapot.nezo_rejtett_hely();
         allapot.rejtettek_latszanak(latszik);
-        if latszik {
-            allapot.nezo_rejtett_visszaallit()
-        } else {
-            allapot.nezo_helyet_jegyez();
-            None
-        }
+        allapot.nezo_helyet_jegyez();
+        allapot.nezo_eltolt_horgonyra_valt(regi_hely)
     };
     if let Some(id) = uj_nezet {
         kezelo.nezo_ujratoltese(app, id);
