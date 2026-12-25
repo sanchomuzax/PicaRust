@@ -5,6 +5,7 @@ use super::{dekodolt_forras, forras_doboz, kepterulet, Eredmeny};
 use crate::belyeg_szerkesztes::{self, Szerkesztesek};
 use crate::naplo;
 use pr_render::lanc::szoveg::{aktiv_ertelmezese, SzovegBlokk, SzovegErtek};
+use pr_render::szoveg_egy_reteg::felirat_egy_reteggel_betukkel;
 use pr_thumbs::belyegkep::Pixelek;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::Sender;
@@ -71,7 +72,8 @@ fn dia_kep(ut: &Path) -> Result<Pixelek, String> {
     let doboz = kepterulet::vagott_doboz(forras_doboz((2560, 2560), forgatas), &lanc, crop);
     let forras = dekodolt_forras(ut, doboz)?;
     let (kep, _) = crate::szerkeszto_tar::megnyitott_kep(&forras, &lanc, crop);
-    let kep = pr_render::szoveg_rajz::felirat_rajzolas(&kep, &blokkok).into();
+    let feloldo = crate::szoveg_betuk::mentett_betu_betoltve;
+    let kep = felirat_egy_reteggel_betukkel(&kep, &blokkok, 1.0, &feloldo).into();
     Ok(belyeg_szerkesztes::forgat_es_tukroz(
         kep,
         forgatas.into(),

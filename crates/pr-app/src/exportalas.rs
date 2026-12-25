@@ -8,7 +8,7 @@ use image::{imageops, RgbImage};
 use pr_ini::mezok::photo_fields;
 use pr_ini::{Encoding, IniDocument};
 use pr_render::lanc::szoveg::{aktiv_ertelmezese, SzovegBlokk, SzovegErtek};
-use pr_render::szoveg_rajz::felirat_rajzolas_leptekkel;
+use pr_render::szoveg_rajz::felirat_rajzolas_betukkel;
 use pr_render::vagas::{alkalmaz_vagassal_folyamban, tenyleges_lepesek};
 use std::collections::HashMap;
 use std::fs::File;
@@ -20,6 +20,15 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 mod film;
 #[path = "exportalas_jpeg.rs"]
 mod jpeg;
+
+/// Szabványos táblás 4:2:0 JPEG, ahogy a PicasaPy a mentett másolatot írja (#760).
+pub(crate) fn jpeg_420(kep: &image::RgbImage, minoseg: u8) -> Result<Vec<u8>, String> {
+    jpeg::kodol(
+        kep,
+        &jpeg::szabvanyos_parameterek(minoseg, jpeg::Mintavetel::Y420),
+    )
+}
+
 #[path = "exportalas_metaadat.rs"]
 pub(crate) mod metaadat;
 #[path = "exportalas_vizjel.rs"]
@@ -496,7 +505,8 @@ fn renderelt(
     let vagott = van_vagas && kep.dimensions() != forras_meret;
     if !szerkesztes.feliratok.is_empty() {
         let leptek = (hosszabb_el as f32 / SZERKESZTO_ELONEZET_EL as f32).max(1.0);
-        kep = felirat_rajzolas_leptekkel(&kep, &szerkesztes.feliratok, leptek);
+        let feloldo = crate::szoveg_betuk::mentett_betu_betoltve;
+        kep = felirat_rajzolas_betukkel(&kep, &szerkesztes.feliratok, leptek, &feloldo);
     }
     if szerkesztes.tukrozes & 1 != 0 {
         imageops::flip_horizontal_in_place(&mut kep);

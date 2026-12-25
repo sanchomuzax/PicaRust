@@ -141,7 +141,8 @@ pub(super) fn feldolgoz_eredmenyt(
                     // a képre nem került lépés nem olvasási hiba: előnézeti üzenet (#658)
                     None => szerkeszto_mentes::elonezet_uzenet(app, figyelmeztetes),
                 }
-                // a videó képkockája csak látvány, mint az olvashatatlan képnél: nem szerkeszthető forrás (#715)
+                crate::nezo_felirat::forras_beallit(app, eredeti.as_ref());
+                // a videó képkockája csak látvány, mint az olvashatatlan képnél: nem szerkeszthető (#715)
                 if let Some(eredeti) = eredeti.filter(|_| !foto_video_e(&foto)) {
                     szerkeszto.borrow_mut().kep_betoltve_vagassal(
                         aktualis_id,
@@ -166,6 +167,7 @@ pub(super) fn feldolgoz_eredmenyt(
                 }
                 if let Some(kep) = kep {
                     app.set_nezo_forgatas(forgatas.into());
+                    crate::nezo_felirat::elonezet_latszik(app, false);
                     app.set_nezo_kep(kep_slintbe(&kep));
                 }
             }
@@ -186,6 +188,7 @@ pub(super) fn feldolgoz_eredmenyt(
                 match kep {
                     Ok(kep) => {
                         szerkeszto.borrow_mut().kep_kirajzolva(verzio);
+                        crate::nezo_felirat::elonezet_latszik(app, false);
                         app.set_nezo_kep(kep_slintbe(&kep));
                         if let Some(gorbe) = hisztogram {
                             app.set_hisztogram_kep(kep_slintbe(&gorbe));

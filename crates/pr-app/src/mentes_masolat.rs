@@ -3,8 +3,8 @@
 //! `edit/save_copy.py`, `app/save_as_copy.py`, `app/save_render.py` és
 //! `metadata/copy_signature.py` modulja, futtatva mérve: a másolat neve
 //! `<tő>-001.<kit>` (ütközésnél `-002`, legfeljebb `-4095`), a Mentés másként
-//! fájlválasztója ugyanezt ajánlja fel a kép mappájában, a JPEG-minőség 95, az
-//! ini-be semmi nem kerül. A forrás adatai nem kerülnek át: a kimenetre saját
+//! fájlválasztója ugyanezt ajánlja fel a kép mappájában, a JPEG-minőség 95 és 4:2:0
+//! a színmintavétel, az ini-be semmi nem kerül. A forrás adatai nem kerülnek át: a kimenetre saját
 //! EXIF és XMP aláírás kerül ("PicaRust", módosítási idő, eredeti idő), EXIF
 //! nélküli forrásnál is. A mentés és a fájlválasztó háttérszálon fut.
 
@@ -150,16 +150,14 @@ fn szerkesztes(forras: &Path) -> (String, Option<String>, u32, u8) {
     (lanc, crop, mezok.rotate_steps, mezok.flip_flags)
 }
 
-/// Kódolás a cél kiterjesztése szerint, JPEG-nél 95-ös minőséggel; kiterjesztés
-/// nélkül JPEG készül, ahogy a PicasaPy `_encode_image` ága.
+/// Kódolás a cél kiterjesztése szerint, JPEG-nél 95-ös minőséggel és 4:2:0
+/// színmintavétellel; kiterjesztés nélkül JPEG készül, ahogy a PicasaPy `_encode_image` ága.
 fn kodolt(cel: &Path, kep: &RgbImage) -> Result<Vec<u8>, MentesHiba> {
     let kit = cel.extension().map(|k| k.to_string_lossy().to_lowercase());
     let kit = kit.unwrap_or_default();
     let mut bajtok = Vec::new();
     let eredmeny = if matches!(kit.as_str(), "" | "jpg" | "jpeg") {
-        image::codecs::jpeg::JpegEncoder::new_with_quality(&mut bajtok, 95)
-            .encode_image(kep)
-            .map_err(|hiba| hiba.to_string())
+        crate::exportalas::jpeg_420(kep, 95).map(|jpeg| bajtok = jpeg)
     } else if matches!(
         kit.as_str(),
         "webp" | "png" | "bmp" | "gif" | "tif" | "tiff"
@@ -447,7 +445,7 @@ fn atomikusan_ir_hard_linkkel(
     })
 }
 
-use crate::{racsmodell::Allapot, AppWindow, MenuAllapot, TarsitasAllapot};
+use crate::{racsmodell::Allapot, AppWindow, HibasavAllapot, MenuAllapot, TarsitasAllapot};
 use slint::{ComponentHandle, Timer, TimerMode};
 use std::time::Duration;
 use std::{
@@ -457,12 +455,29 @@ use std::{
 };
 pub(crate) type Valaszto = Arc<dyn Fn(&Path) -> Result<Option<PathBuf>, String> + Send + Sync>;
 pub(crate) type MentesOrzo = Timer;
+/// A mentés maga; a próbák lassabbat adnak a helyére.
+pub(crate) type Mento =
+    Arc<dyn Fn(&Path, Option<&Path>) -> Result<PathBuf, MentesHiba> + Send + Sync>;
 type AllapotRc = Rc<RefCell<Allapot>>;
+/// A mentés szálának jelzései a felületnek.
+enum Uzenet {
+    /// Megvan a cél, kezdődik az írás: látszik a haladásjelző.
+    Irni,
+    Kesz(Result<PathBuf, (String, String)>),
+}
 pub(crate) fn bekot(app: &AppWindow, allapot: &AllapotRc) -> MentesOrzo {
     bekot_valasztoval(app, allapot, Arc::new(rendszer_mentes_valaszto))
 }
-fn bekot_valasztoval(app: &AppWindow, allapot: &AllapotRc, v: Valaszto) -> MentesOrzo {
-    let (eredmeny_ki, eredmeny_be) = mpsc::channel::<Result<PathBuf, (String, String)>>();
+pub(crate) fn bekot_valasztoval(app: &AppWindow, allapot: &AllapotRc, v: Valaszto) -> MentesOrzo {
+    bekot_mentovel(app, allapot, v, Arc::new(masolat_mentese))
+}
+pub(crate) fn bekot_mentovel(
+    app: &AppWindow,
+    allapot: &AllapotRc,
+    v: Valaszto,
+    mento: Mento,
+) -> MentesOrzo {
+    let (eredmeny_ki, eredmeny_be) = mpsc::channel::<Uzenet>();
     let fut = Rc::new(Cell::new(false));
     let (gyenge, allapot, fut_keres) = (app.as_weak(), Rc::clone(allapot), Rc::clone(&fut));
     app.global::<MenuAllapot>()
@@ -475,6 +490,7 @@ fn bekot_valasztoval(app: &AppWindow, allapot: &AllapotRc, v: Valaszto) -> Mente
                 return;
             };
             let (valaszto, eredmeny_ki) = (Arc::clone(&v), eredmeny_ki.clone());
+            let mento = Arc::clone(&mento);
             let szal = std::thread::Builder::new()
                 .name("mentes-masolat".into())
                 .spawn(move || {
@@ -484,14 +500,22 @@ fn bekot_valasztoval(app: &AppWindow, allapot: &AllapotRc, v: Valaszto) -> Mente
                             MentesHiba::Lemez.uzenet().into(),
                         )
                     };
+                    let irni = || drop(eredmeny_ki.send(Uzenet::Irni));
                     let eredmeny = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                        ment(&forras, mas_kent, &valaszto)
+                        ment(&forras, mas_kent, &valaszto, &mento, &irni)
                     }))
                     .unwrap_or_else(|_| Err(lemez()));
-                    drop(eredmeny_ki.send(eredmeny));
+                    drop(eredmeny_ki.send(Uzenet::Kesz(eredmeny)));
                 });
             match szal {
-                Ok(_) => fut_keres.set(true),
+                Ok(_) => {
+                    fut_keres.set(true);
+                    // Másolat mentésénél a PicasaPy a kattintásra mutatja a jelzőt, Mentés
+                    // másként esetén csak a választás után
+                    if !mas_kent {
+                        app.global::<HibasavAllapot>().set_mentes_haladas(true);
+                    }
+                }
                 Err(hiba) => mutasd_a_hibat(&app, MentesHiba::Lemez.cim(), &hiba.to_string()),
             }
         });
@@ -505,7 +529,13 @@ fn bekot_valasztoval(app: &AppWindow, allapot: &AllapotRc, v: Valaszto) -> Mente
         if ablak.get_hiba().is_empty() && ablak.get_hiba_cim().as_str() != cim {
             ablak.set_hiba_cim(cim.into());
         }
-        while let Ok(eredmeny) = eredmeny_be.try_recv() {
+        while let Ok(uzenet) = eredmeny_be.try_recv() {
+            let haladas = app.global::<HibasavAllapot>();
+            let Uzenet::Kesz(eredmeny) = uzenet else {
+                haladas.set_mentes_haladas(true);
+                continue;
+            };
+            haladas.set_mentes_haladas(false);
             fut.set(false);
             match eredmeny {
                 Ok(cel) => {
@@ -518,10 +548,16 @@ fn bekot_valasztoval(app: &AppWindow, allapot: &AllapotRc, v: Valaszto) -> Mente
     });
     idozito
 }
-fn ment(forras: &Path, mas_kent: bool, valaszto: &Valaszto) -> Result<PathBuf, (String, String)> {
+fn ment(
+    forras: &Path,
+    mas_kent: bool,
+    valaszto: &Valaszto,
+    mento: &Mento,
+    irni: &dyn Fn(),
+) -> Result<PathBuf, (String, String)> {
     let hiba = |hiba: MentesHiba| (hiba.cim().to_string(), hiba.uzenet().to_string());
     if !mas_kent {
-        return masolat_mentese(forras, None).map_err(hiba);
+        return mento(forras, None).map_err(hiba);
     }
     let javaslat = kovetkezo_masolat_ut(forras).map_err(hiba)?;
     let Some(mut cel) =
@@ -532,7 +568,8 @@ fn ment(forras: &Path, mas_kent: bool, valaszto: &Valaszto) -> Result<PathBuf, (
     if cel.extension().is_none() {
         cel.set_extension("jpg");
     } // PicasaPy `defaultSuffix`
-    masolat_mentese(forras, Some(&cel)).map_err(hiba)
+    irni();
+    mento(forras, Some(&cel)).map_err(hiba)
 }
 fn celpont(app: &AppWindow, allapot: &AllapotRc) -> Option<PathBuf> {
     let allapot = allapot.try_borrow().ok()?;

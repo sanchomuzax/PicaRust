@@ -282,6 +282,7 @@ pub(crate) fn kep_megnyitasa(
     app.set_nezo_cim(foto.ut.display().to_string().into());
     // az előnézet a rács már elforgatott bélyegképe: a forgatás a nagy képpel jön (#683)
     app.set_nezo_forgatas(0);
+    crate::nezo_felirat::elonezet_latszik(app, true);
     app.set_nezo_kep(elonezet.unwrap_or_default());
     app.set_nezo_aktualis_video(super::nezo_felulet::foto_video_e(&foto));
     if !app.get_nezo_nyitva() {
@@ -358,14 +359,7 @@ impl Kezelo {
             self.sav.bevitel(Instant::now());
             match esemeny {
                 FeluletiEsemeny::MappaValasztva(mappa) => {
-                    if !self.kijeloles.kijelolt().is_empty()
-                        && self
-                            .kijeloles
-                            .mappa_valtas_szukseges(self.mappa_csoport(mappa))
-                    {
-                        self.kijeloles.mappa_valtas();
-                        self.kijeloles_frissites(app);
-                    }
+                    self.regi_kijeloles_elengedese(app, mappa);
                     self.valassz_mappat(app, mappa);
                 }
                 FeluletiEsemeny::MappaUtValasztva(ut) => {
@@ -709,6 +703,18 @@ impl Kezelo {
             .and_then(|id| mappa_a_kepnel(&allapot, id))
             .filter(|&mappa| allapot.mappa_utja(mappa).as_ref() == Some(&ut))
             .or_else(|| allapot.mappa_index_ut(&ut))
+    }
+
+    /// Mappaváltáskor a kijelölés megszűnik (PicasaPy `MainLibrarySelectionState.qml`).
+    pub(super) fn regi_kijeloles_elengedese(&mut self, app: &AppWindow, mappa: usize) {
+        if !self.kijeloles.kijelolt().is_empty()
+            && self
+                .kijeloles
+                .mappa_valtas_szukseges(self.mappa_csoport(mappa))
+        {
+            self.kijeloles.mappa_valtas();
+            self.kijeloles_frissites(app);
+        }
     }
 
     fn mappa_csoport(&self, mappa: usize) -> Option<CsoportTartomany> {
