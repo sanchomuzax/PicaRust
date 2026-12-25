@@ -16,6 +16,46 @@ fn nagy_kep_resz(pad: &mut FelsosavProba) -> RgbImage {
     image::imageops::crop_imm(&kep, 420, 220, 300, 200).to_image()
 }
 
+/// A PicasaPy #627 nézőreferencia fotótartalma, kezelősáv nélkül.
+fn foto_tartalom(kep: &RgbImage) -> Result<(RgbImage, (u32, u32, u32, u32)), String> {
+    let (x, y, szel, magas) = (294_u32, 89_u32, 692_u32, 456_u32);
+    let hatter = *kep.get_pixel(x, y + magas / 2);
+    let mut oszlopok = (x..x + szel)
+        .filter(|&px| (y..y + magas - 40).any(|py| *kep.get_pixel(px, py) != hatter));
+    let elso = oszlopok
+        .next()
+        .ok_or("a képernyőképen nincs fotótartalom")?;
+    let utolso = oszlopok.next_back().unwrap_or(elso);
+    let festett = image::imageops::crop_imm(kep, elso, y, utolso - elso + 1, magas).to_image();
+    let (festett_szel, festett_magas) = festett.dimensions();
+    let x = elso + 4;
+    let y = y + 4;
+    let szel = festett_szel.saturating_sub(8);
+    let magas = festett_magas.saturating_sub(44);
+    Ok((
+        image::imageops::crop_imm(&festett, 4, 4, szel, magas).to_image(),
+        (x, y, szel, magas),
+    ))
+}
+
+fn nagy_kep_elterese(
+    pad: &mut FelsosavProba,
+) -> Result<(crate::kepernyokep::KepElteres, (u32, u32, u32, u32)), String> {
+    let ut = crate::kepernyokep::picasapy_referencia_fajl(
+        "picasapy-nezo-627/picasapy-nezo-627.png",
+    )?;
+    let picasapy = image::open(ut)
+        .map_err(|hiba| hiba.to_string())?
+        .into_rgb8();
+    let picasarust = pad.proba.rajzol();
+    let (picasapy_foto, terulet) = foto_tartalom(&picasapy)?;
+    let (picasarust_foto, _) = foto_tartalom(&picasarust)?;
+    Ok((
+        crate::kepernyokep::kepek_osszevetese(&picasarust_foto, &picasapy_foto, 64)?,
+        terulet,
+    ))
+}
+
 /// A rejtett kép jelölése úgy, hogy a Rejtett képek pont be van kapcsolva.
 fn rejtve_es_latszik(pad: &mut FelsosavProba, idk: &[usize]) {
     let utak: HashSet<PathBuf> = idk.iter().map(|&id| pad.fotok[id].ut.clone()).collect();
@@ -95,8 +135,13 @@ fn varj_szerkesztot(pad: &mut FelsosavProba) -> Result<(), String> {
 
 #[test]
 fn a_menubol_elrejtett_nezett_kep_nagy_kepe_marad_a_sav_a_sorszamot_tartja() -> Result<(), String> {
-    nagy_vermu_proba(|| {
-        let mut pad = FelsosavProba::uj("718-menu-kozepen")?;
+    for magassag in [675_u32, 680, 685] {
+        nagy_vermu_proba(move || {
+        let mut pad = FelsosavProba::uj_mintafoto("718-menu-kozepen", Some(2))?;
+        pad.proba
+            .ablak
+            .set_size(slint::PhysicalSize::new(1000, magassag));
+        let _ = pad.proba.rajzol();
         rejtve_es_latszik(&mut pad, &[1]);
         let menu = Menu::bekot(&pad);
         pad.kovetkezo(1)?;
@@ -104,6 +149,13 @@ fn a_menubol_elrejtett_nezett_kep_nagy_kepe_marad_a_sav_a_sorszamot_tartja() -> 
         let cim = pad.proba.app.get_nezo_cim();
         let sorszam = pad.proba.kezelo.allapot.borrow().nagy_kep_sorszam();
         let nagy = nagy_kep_resz(&mut pad);
+        if magassag == 680 {
+            let (rontas, _) = nagy_kep_elterese(&mut pad)?;
+            assert!(
+                !rontas.egyezik(0.05),
+                "a másik fotóval végzett képmérésnek pirosnak kell lennie"
+            );
+        }
 
         menu.rejtett_kepek(&mut pad)?;
         pad.proba.varj("a rejtett kép eltűnik a sávról", |proba| {
@@ -155,17 +207,30 @@ fn a_menubol_elrejtett_nezett_kep_nagy_kepe_marad_a_sav_a_sorszamot_tartja() -> 
         })?;
         assert_eq!(pad.proba.kezelo.allapot.borrow().nezett, Some(1));
 
-        // Visszakapcsolva a nézett kép megint látszik, a sáv rá áll, a nagy kép ugyanaz.
+        // Visszakapcsolva a sáv közepén álló kép marad kiválasztva, a nagy kép is arra vált.
         menu.rejtett_kepek(&mut pad)?;
         pad.proba.varj("a rejtett kép visszatér a sávba", |proba| {
             proba
                 .app
                 .get_nezo_filmszalag()
                 .row_data(3)
-                .is_some_and(|c| c.id == 1)
+                .is_some_and(|c| c.id == 2)
         })?;
-        assert_eq!(pad.proba.kezelo.allapot.borrow().nezett, Some(1));
-        assert_eq!(nagy_kep_resz(&mut pad), nagy);
+        assert_eq!(pad.proba.kezelo.allapot.borrow().nezett, Some(2));
+        assert_ne!(nagy_kep_resz(&mut pad), nagy);
+        if magassag == 680 {
+            let (elteres, (x, y, szel, magas)) = nagy_kep_elterese(&mut pad)?;
+            let sor = format!(
+                "FELULETHUSEG: nezo-visszakapcsolas-minta terulet={x},{y},{szel}x{magas} kuszob=64 eltero={}/{}\n",
+                elteres.eltero_pixel, elteres.osszes_pixel,
+            );
+            std::io::Write::write_all(&mut std::io::stdout(), sor.as_bytes())
+                .map_err(|hiba| hiba.to_string())?;
+            assert!(
+                elteres.egyezik(0.05),
+                "a visszakapcsolt nagy kép eltér a PicasaPytól: {sor}"
+            );
+        }
 
         // Újra elrejtve az előző nyíl a sorszámra lépő kép elé lép.
         menu.rejtett_kepek(&mut pad)?;
@@ -175,7 +240,124 @@ fn a_menubol_elrejtett_nezett_kep_nagy_kepe_marad_a_sav_a_sorszamot_tartja() -> 
         })?;
         assert_ne!(nagy_kep_resz(&mut pad), nagy, "lapozáskor már vált a kép");
         Ok(())
-    })
+        })?;
+    }
+    Ok(())
+}
+
+#[test]
+fn a_szurovaltas_a_filmszalag_azonositojat_orzi() -> Result<(), String> {
+    for magassag in [675_u32, 680, 685] {
+        nagy_vermu_proba(move || {
+        let mut pad = FelsosavProba::uj("718-horgony-azonosito")?;
+        pad.proba
+            .ablak
+            .set_size(slint::PhysicalSize::new(1000, magassag));
+        let _ = pad.proba.rajzol();
+        rejtve_es_latszik(&mut pad, &[2]);
+        let menu = Menu::bekot(&pad);
+        pad.kovetkezo(1)?;
+        pad.kovetkezo(2)?;
+        menu.rejtett_kepek(&mut pad)?;
+        pad.proba.varj("a 3-as kép lesz a rejtett hely horgonya", |proba| {
+            proba
+                .app
+                .get_nezo_filmszalag()
+                .row_data(3)
+                .is_some_and(|c| c.id == 3)
+        })?;
+
+        let rejtettek: HashSet<PathBuf> = [0, 2].into_iter().map(|id| pad.fotok[id].ut.clone()).collect();
+        pad.proba.kezelo.allapot.borrow_mut().rejtett_adatok_beallit(
+            rejtettek.clone(),
+            rejtettek,
+        );
+        pad.proba.kezelo.modell.ujraepit();
+        crate::felulet::nezo_felulet::filmszalag_frissites(
+            &pad.proba.app,
+            &pad.proba.kezelo.allapot,
+        );
+        pad.proba.varj("a korábbi fotó eltűnik a szűrőből", |proba| {
+            proba.app.get_nezo_filmszalag().row_data(3).is_some_and(|c| c.id == 3)
+        })?;
+        assert_eq!(pad.cella_idk(), vec![-1, -1, 1, 3, 4, -1, -1]);
+        menu.rejtett_kepek(&mut pad)?;
+        pad.proba.varj("a sávhorgony marad a visszakapcsolt nézet", |proba| {
+            proba.app.get_nezo_filmszalag().row_data(3).is_some_and(|c| c.id == 3)
+                && proba.kezelo.allapot.borrow().nezett == Some(3)
+        })?;
+        Ok(())
+        })?;
+    }
+    Ok(())
+}
+
+#[test]
+fn kulso_torles_utan_uj_latszo_kep_nem_nyilik_meg_magatatol() -> Result<(), String> {
+    for magassag in [675_u32, 680, 685] {
+        nagy_vermu_proba(move || {
+        let mut pad = FelsosavProba::uj("718-torles-uj-kep")?;
+        pad.proba
+            .ablak
+            .set_size(slint::PhysicalSize::new(1000, magassag));
+        let _ = pad.proba.rajzol();
+        rejtve_es_latszik(&mut pad, &[0, 1, 2, 4]);
+        pad.kovetkezo(1)?;
+        pad.kovetkezo(2)?;
+        pad.kovetkezo(3)?;
+        let menu = Menu::bekot(&pad);
+        menu.rejtett_kepek(&mut pad)?;
+
+        let torolt = pad.fotok[3].ut.clone();
+        std::fs::remove_file(&torolt).map_err(|hiba| hiba.to_string())?;
+        let mut mappak = pad.proba.kezelo.allapot.borrow().konyvtar_pillanatkep();
+        mappak[0].fotok.retain(|foto| foto.ut != torolt);
+        pad.proba.kezelo.valtozasok_erkeztek(
+            &pad.proba.app,
+            pr_scan::Valtozasok {
+                megszunt_kepek: vec![torolt],
+                ..Default::default()
+            },
+            mappak,
+        );
+        assert_eq!(pad.proba.kezelo.allapot.borrow().nezett, None);
+
+        let album = pad.fotok[0]
+            .ut
+            .parent()
+            .ok_or("a próbaképnek nincs mappája")?;
+        let uj_ut = album.join("kep-9.jpg");
+        foto_iras(
+            &uj_ut,
+            &RgbImage::from_pixel(12, 8, Rgb([120, 80, 160])),
+            ImageFormat::Jpeg,
+        )?;
+        let uj_foto = Foto {
+            meret: std::fs::metadata(&uj_ut)
+                .map_err(|hiba| hiba.to_string())?
+                .len(),
+            ut: uj_ut.clone(),
+            mtime_ns: 0,
+        };
+        let mut mappak = pad.proba.kezelo.allapot.borrow().konyvtar_pillanatkep();
+        mappak[0].fotok.push(uj_foto);
+        pad.proba.kezelo.valtozasok_erkeztek(
+            &pad.proba.app,
+            pr_scan::Valtozasok {
+                uj_kepek: vec![uj_ut],
+                ..Default::default()
+            },
+            mappak,
+        );
+        assert_eq!(
+            pad.proba.kezelo.allapot.borrow().nezett,
+            None,
+            "a néző ne ugorjon magától az új kép végére",
+        );
+        Ok(())
+        })?;
+    }
+    Ok(())
 }
 
 #[test]

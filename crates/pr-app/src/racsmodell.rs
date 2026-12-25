@@ -459,6 +459,7 @@ impl Allapot {
     pub fn megnyit(&mut self, id: usize) -> Option<(Foto, Option<Image>)> {
         let foto = self.fotok.get(id)?.clone();
         self.nezett = Some(id);
+        self.nezo_megnyitas(id);
         Some((foto, self.kepek.get(&id).cloned()))
     }
 

@@ -211,8 +211,10 @@ pub fn bekot_lomtarral(
         *azonnali_kert.borrow_mut() = (Vec::new(), None, None);
         let mut utak = allapot.kijelolt_utak();
         if app.get_nezo_nyitva() {
-            let nezett = allapot.nezett.and_then(|id| allapot.fotok.get(id));
-            utak = nezett.map(|f| f.ut.clone()).into_iter().collect();
+            let horgony = allapot
+                .nezo_horgony()
+                .and_then(|id| allapot.fotok.get(id));
+            utak = horgony.map(|f| f.ut.clone()).into_iter().collect();
         }
         let ki = ki.clone();
         let mero_lomtar = (*mero_lomtar_kert).clone();

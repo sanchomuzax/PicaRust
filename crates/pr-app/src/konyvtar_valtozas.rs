@@ -495,7 +495,14 @@ impl Kezelo {
         alkalmazas.munkak
     }
 
-    fn nezot_igazit(&self, app: &AppWindow, nezo: &NezoEredmeny) {
+    pub(super) fn nezo_ujratoltese(&self, app: &AppWindow, id: usize) {
+        let Some(foto) = self.allapot.borrow().fotok.get(id).cloned() else {
+            return;
+        };
+        self.nezot_igazit(app, &NezoEredmeny::Ujratoltendo { id, foto });
+    }
+
+    pub(super) fn nezot_igazit(&self, app: &AppWindow, nezo: &NezoEredmeny) {
         match valtozas_alkalmaz::feluleti_nezo_dontes(nezo, app.get_nezo_nyitva()) {
             NezoTeendo::NemTeendo => {
                 if app.get_nezo_nyitva() && matches!(nezo, NezoEredmeny::Valtozatlan) {
