@@ -25,6 +25,51 @@ fn sarok(ter: Teglalap, x: f32, y: f32) -> (f32, f32) {
     (ter.bal + x * ter.szel, ter.felso + y * ter.mag)
 }
 
+fn kulso_ini_ujratoltes(
+    p: &mut Proba,
+    album: &Path,
+    fotok: &[Foto],
+    blokkok: &[SzovegBlokk],
+) -> Result<(), String> {
+    std::fs::write(
+        album.join(".picasa.ini"),
+        format!("[kep-0.png]\ntext={}\ntextactive=1\n", sorosit(blokkok)),
+    )
+    .map_err(|h| h.to_string())?;
+    let mut mod_foto = fotok[0].clone();
+    mod_foto.mtime_ns = mod_foto.mtime_ns.wrapping_add(1);
+    p.kezelo.egy_eredmeny(
+        &p.app,
+        Eredmeny::Valtozasok {
+            valtozasok: pr_scan::Valtozasok {
+                modosult_kepek: vec![fotok[0].ut.clone()],
+                ..pr_scan::Valtozasok::default()
+            },
+            mappak: vec![Mappa {
+                ut: album.to_path_buf(),
+                nev: "album".to_owned(),
+                fotok: vec![mod_foto, fotok[1].clone()],
+            }],
+        },
+    );
+    p.varj("a fájlfigyelő újratöltése", |p| {
+        p.app
+            .global::<crate::SzovegAllapot>()
+            .get_blokkok()
+            .row_count()
+            == blokkok.len().saturating_sub(1)
+    })
+}
+
+/// A fotó képtéglalapja a megadott ablakmagasságú felületen.
+fn ablakmagassagot_allit(p: &mut Proba, magassag: u32) -> Result<Teglalap, String> {
+    p.ablak.set_size(slint::PhysicalSize::new(1000, magassag));
+    p.varj("az új ablakmagasság kirajzolódott", |p| {
+        p.rajzol().height() == magassag
+    })?;
+    befoglalo(&p.rajzol(), |x, _, c| x > 280 && c == HATTER)
+}
+
 #[test]
 fn tdd725r_elforgatott_feliratban_kurzor_huzott_es_dupla_kattintasos_kijeloles(
 ) -> Result<(), String> {
@@ -291,6 +336,67 @@ fn tdd725r_uresre_torolt_szovegnel_a_fogantyu_forgat() -> Result<(), String> {
 }
 
 #[test]
+fn tdd725r_ures_felirat_tizenhat_pixeles_dobozara_kattintva_kijelolt_marad() -> Result<(), String> {
+    let felirat = blokk("Torlendo", 0.4, 0.3, 36.0);
+    let m = minta("725r-ures-kijeloles", std::slice::from_ref(&felirat))?;
+    let (album, fotok) = (m.album.clone(), m.fotok.clone());
+    futtat(move || {
+        let (mut p, _) = nyit(&album, &fotok)?;
+        utem(&mut p);
+        let ter = befoglalo(&p.rajzol(), |x, _, c| x > 280 && c == HATTER)?;
+        let (w, h) = doboz(&p, &felirat, ter.mag);
+        let bal_felso = (ter.bal + 0.4 * ter.szel, ter.felso + 0.3 * ter.mag);
+        let kozep = (bal_felso.0 + w / 2.0, bal_felso.1 + h / 2.0);
+        forgat(&mut p, kozep, 0.0, 90.0);
+        for _ in 0..8 {
+            p.billentyu(Key::Backspace);
+        }
+        utem(&mut p);
+        let elotte = allapot(&p);
+        kozel(
+            elotte.4.to_degrees(),
+            90.0,
+            0.01,
+            "az üres felirat elforgatva marad",
+        );
+
+        for magassag in [675, 680, 685] {
+            let ter = ablakmagassagot_allit(&mut p, magassag)?;
+            let (_, h) = doboz(&p, &felirat, ter.mag);
+            let elotte = allapot(&p);
+            // A 4 px-es üres doboz 6 px-es ráhagyása összesen 16 px hitmező. A pont a látható
+            // forgatott mező szélén van, de a doboz szűk, 4 px-es részén kívül.
+            let kattintas =
+                forgatott_pont(sarok(ter, elotte.2, elotte.3), elotte.4, (7.0, h / 2.0));
+            p.kattint(kattintas.0, kattintas.1);
+            let utana = allapot(&p);
+            kozel(utana.2, elotte.2, 1e-5, "az üres felirat x helye");
+            kozel(utana.3, elotte.3, 1e-5, "az üres felirat y helye");
+            kozel(utana.4, elotte.4, 1e-5, "az üres felirat szöge");
+            assert!(utana.1, "az üres felirat kijelölt marad {magassag}px-nél");
+        }
+
+        // Az új, még üres hely nem fogható meg: az 5 képponttal arrébb kattintás áthelyezi.
+        let ter = ablakmagassagot_allit(&mut p, 680)?;
+        let (x, y) = sarok(ter, 0.75, 0.75);
+        p.kattint(x, y);
+        utem(&mut p);
+        let elso = allapot(&p);
+        assert!(elso.0.is_empty() && !elso.1, "új, üres hely: {elso:?}");
+        kozel(elso.2, 0.75, 0.01, "az új hely x");
+        p.kattint(x + 5.0, y);
+        utem(&mut p);
+        kozel(
+            (allapot(&p).2 - elso.2) * ter.szel,
+            5.0,
+            1.0,
+            "az áthelyezett új hely",
+        );
+        Ok(())
+    })
+}
+
+#[test]
 fn tdd725r_kozepre_es_jobbra_igazitott_felirat_forgatasa_es_a_mentett_sor() -> Result<(), String> {
     for (igazitas, elrendezes) in [(1, 256), (2, 512)] {
         let mut felirat = blokk("Ab\nhosszabb sor", 0.3, 0.3, 36.0);
@@ -403,10 +509,51 @@ fn tdd725r_ures_szoveg_a_picasapy_kepehez_merve() -> Result<(), String> {
         let kep = p.rajzol();
         let mernivalo = ("picasapy-szoveg-forgatas/ures-0.png", 340, 180);
         let egesz = (-170, -90, 340, 180);
-        let jo = merj(&kep, kozep, mernivalo, egesz, &ki, "szoveg-ures-0fok")?;
-        let gomb = (-62, -4, 29, 9);
-        let gomb = merj(&kep, kozep, mernivalo, gomb, &ki, "szoveg-ures-fogantyu")?;
-        assert_eq!([jo, gomb], [true; 2], "5% fölötti eltérés");
+        let egesz = merj(&kep, kozep, mernivalo, egesz, &ki, "szoveg-ures-0fok")?;
+        assert!(egesz, "az üres felirat környéke 5% fölött tér el");
+        // A kivágás a PicasaPy üres feliratán látható fogantyút és rövid szárát fedi.
+        let gomb = (-50, -10, 20, 20);
+        let jo = merj(&kep, kozep, mernivalo, gomb, &ki, "szoveg-ures-fogantyu")?;
+
+        // Rontás-kontroll: ugyanez a felület úgy, mintha a fogantyú hiányozna.
+        let mut fogantyu_nelkul = kep.clone();
+        let (dx, dy, szel, mag) = gomb;
+        let (x, y) = (kozep.0 as i32 + dx, kozep.1 as i32 + dy);
+        let hatter = *kep.get_pixel((kozep.0 as i32 - 20) as u32, kozep.1);
+        for yy in y..y + mag as i32 {
+            for xx in x..x + szel as i32 {
+                fogantyu_nelkul.put_pixel(xx as u32, yy as u32, hatter);
+            }
+        }
+        let hiba = ki.join("szoveg-ures-fogantyu-nelkul.png");
+        image::imageops::crop_imm(&fogantyu_nelkul, x as u32, y as u32, szel, mag)
+            .to_image()
+            .save(&hiba)
+            .map_err(|h| h.to_string())?;
+        let picasapy = image::open(crate::kepernyokep::picasapy_referencia_fajl(mernivalo.0)?)
+            .map_err(|h| h.to_string())?
+            .to_rgb8();
+        let ref_x = (mernivalo.1 as i32 / 2 + dx) as u32;
+        let ref_y = (mernivalo.2 as i32 / 2 + dy) as u32;
+        let ref_crop = ki.join("szoveg-ures-fogantyu-nelkul-picasapy.png");
+        image::imageops::crop_imm(&picasapy, ref_x, ref_y, szel, mag)
+            .to_image()
+            .save(&ref_crop)
+            .map_err(|h| h.to_string())?;
+        let ellenproba = crate::kepernyokep::png_osszevetese(&hiba, &ref_crop, 64)?;
+        let sor = format!(
+            "ELLENPROBA: szoveg-ures-fogantyu-nelkul terulet={x},{y},{szel}x{mag} kuszob=64 eltero={}/{}\n",
+            ellenproba.eltero_pixel, ellenproba.osszes_pixel
+        );
+        std::io::Write::write_all(&mut std::io::stdout(), sor.as_bytes())
+            .map_err(|h| h.to_string())?;
+        assert!(jo, "a fogantyú képe 5% fölött tér el");
+        assert!(
+            ellenproba.eltero_pixel * 20 > ellenproba.osszes_pixel,
+            "a fogantyú hiányát a szűk kivágásnak el kell kapnia: {}/{}",
+            ellenproba.eltero_pixel,
+            ellenproba.osszes_pixel
+        );
         Ok(())
     })
 }
@@ -439,6 +586,79 @@ fn tdd725r_allo_keretsav_jobb_gombbal_nem_mozgat() -> Result<(), String> {
             allapot(&p).2 > elotte.2 + 0.05,
             "a bal gomb mozgat a keretsávról"
         );
+        Ok(())
+    })
+}
+
+#[test]
+fn tdd725r_fajlfigyelos_ujraolvasas_utan_az_ikerfeliratok_kulon_maradnak() -> Result<(), String> {
+    let iker = blokk("Iker", 0.3, 0.3, 36.0);
+    let m = minta("725r-iker-figyelo", &[iker.clone(), iker.clone()])?;
+    let (album, ini, fotok) = (m.album.clone(), m.ini.clone(), m.fotok.clone());
+    futtat(move || {
+        let (mut p, ter) = nyit(&album, &fotok)?;
+        utem(&mut p);
+        let (w, h) = doboz(&p, &iker, ter.mag);
+        let bal_felso = (ter.bal + 0.3 * ter.szel, ter.felso + 0.3 * ter.mag);
+        let kozep = (bal_felso.0 + w / 2.0, bal_felso.1 + h / 2.0);
+        forgat(&mut p, kozep, 0.0, 90.0);
+        let (elso_x, elso_y, elso_szog) = (allapot(&p).2, allapot(&p).3, allapot(&p).4);
+
+        // Az eltérő ablakmagasság mellett is a doboz tényleges geometriájából vesszük a pontot.
+        let ter = ablakmagassagot_allit(&mut p, 675)?;
+        let (w, h) = doboz(&p, &iker, ter.mag);
+        let bal_felso = (ter.bal + 0.3 * ter.szel, ter.felso + 0.3 * ter.mag);
+        // A második példány az eredeti helyén maradt; a forgatott első szövegmezőjén kívül jelöljük ki.
+        let elerheto = (bal_felso.0 + w - 4.0, bal_felso.1 + h / 2.0);
+        p.kattint(elerheto.0, elerheto.1);
+        utem(&mut p);
+        assert_eq!(allapot(&p).0, "Iker");
+        assert_eq!(
+            allapot(&p).4,
+            0.0,
+            "a második példány szöge eredetileg nulla"
+        );
+        let start = (bal_felso.0 + 14.0, bal_felso.1 - 4.0);
+        huzas_gombbal(
+            &mut p,
+            &[start, (start.0 + 50.0, start.1 + 20.0)],
+            PointerEventButton::Left,
+        );
+        let (masodik_x, masodik_y) = (allapot(&p).2, allapot(&p).3);
+        assert!(
+            masodik_x > 0.3 && masodik_y > 0.3,
+            "a második felirat elmozdult"
+        );
+        // Az első iker visszajelölése félreteszi a második mozgatását: az újraolvasáskor a
+        // kijelölt első és a félretett második külön útvonalon keresi meg a saját blokkját.
+        let ter = ablakmagassagot_allit(&mut p, 685)?;
+        let (w, h) = doboz(&p, &iker, ter.mag);
+        let elso_kozep = forgatott_pont(sarok(ter, elso_x, elso_y), elso_szog, (w / 2.0, h / 2.0));
+        p.kattint(elso_kozep.0, elso_kozep.1);
+        utem(&mut p);
+        kozel(allapot(&p).4, elso_szog, 1e-4, "visszajelölt első iker");
+
+        // Külső ini-szerkesztés: egy új, eltérő blokk kerül az ikerpár elé.
+        let uj = blokk("X", 0.8, 0.75, 30.0);
+        kulso_ini_ujratoltes(&mut p, &album, &fotok, &[uj, iker.clone(), iker.clone()])?;
+        assert_eq!(allapot(&p).0, "Iker", "a kijelölt első példány megmarad");
+        alkalmaz(&mut p)?;
+
+        let mentett = ini_blokkok(&ini)?;
+        assert_eq!(mentett.len(), 3);
+        assert_eq!(mentett[0].tartalom, "X");
+        assert_eq!(mentett[1].tartalom, "Iker");
+        assert_eq!(mentett[2].tartalom, "Iker");
+        kozel(mentett[1].x as f32, elso_x, 1e-5, "az első iker x");
+        kozel(mentett[1].y as f32, elso_y, 1e-5, "az első iker y");
+        kozel(
+            mentett[1].forgatas as f32,
+            elso_szog,
+            1e-5,
+            "az első iker szöge",
+        );
+        kozel(mentett[2].x as f32, masodik_x, 1e-5, "a második iker x");
+        kozel(mentett[2].y as f32, masodik_y, 1e-5, "a második iker y");
         Ok(())
     })
 }
