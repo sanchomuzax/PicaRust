@@ -18,6 +18,7 @@ import {
     DuplikatumAllapot, DuplikatumParbeszed, DuplikatumCsoport, DuplikatumKep, SzovegAllapot, SzovegBlokkAdat, SzovegRenderEredmeny, SzovegCsempe,
 } from "app_osszevont.slint";
 import { Nezetvalto } from "nezetvalto.slint";
+import { BeallitasokAllapot, BeallitasokParbeszed } from "beallitasok.slint";
 import { HisztogramAllapot, KameraInfoSor } from "hisztogram.slint";
 import { AppAllapotSav } from "app_allapot_sav.slint";
 import { KulonTorlesKerdes, KulonTorlesAllapot } from "torles_kulon_kerdes.slint";
@@ -27,7 +28,7 @@ import "fonts/OpenSans-Regular.ttf";
 import "fonts/OpenSans-Bold.ttf";
 // az eszköztipp betűje (#445): a PicasaPy Arialt kér, ez annak metrikus párja
 import "fonts/LiberationSans-Regular.ttf";
-export { AlbumElem, ProjektAllapot, ExportaltMappa, NezoFilmszalagCella, KeresoAllapot, MenuAllapot, MenuTetel, MenuPanel, MenuCim, Cella, Sor, MappaElem, NezetMenuAllapot, HelyiMenuAllapot, SzovegMenuAllapot, IdorendAllapot, IdorendPont, PicasaMappaAjanlat, TarsitasAllapot, ElsoInditasAllapot, MappakezeloSor, MappakezeloFigyelt, HibasavAllapot, MentesiCella, DiavetitesAllapot, SzerkesztoAllapot, EgyeniAranyTetel, VagasAllapot, VagasJavaslat, RejtettJelszoAllapot, AthelyezesAllapot, UjMappaAllapot, NaptarNap, EffektAllapot, EffektCsempeAdat, EffektParamAdat, FinomAllapot, HisztogramAllapot, KameraInfoSor, RetouchAllapot, VorosszemAllapot, KepalairasAllapot, ImportalasAllapot, ImportElonezetElem, DuplikatumAllapot, DuplikatumCsoport, DuplikatumKep, SzovegAllapot, SzovegBlokkAdat, SzovegRenderEredmeny, SzovegCsempe, NezoSugoAllapot }
+export { AlbumElem, ProjektAllapot, ExportaltMappa, NezoFilmszalagCella, KeresoAllapot, MenuAllapot, MenuTetel, MenuPanel, MenuCim, Cella, Sor, MappaElem, NezetMenuAllapot, HelyiMenuAllapot, SzovegMenuAllapot, IdorendAllapot, IdorendPont, PicasaMappaAjanlat, TarsitasAllapot, ElsoInditasAllapot, MappakezeloSor, MappakezeloFigyelt, HibasavAllapot, MentesiCella, DiavetitesAllapot, SzerkesztoAllapot, EgyeniAranyTetel, VagasAllapot, VagasJavaslat, RejtettJelszoAllapot, AthelyezesAllapot, UjMappaAllapot, NaptarNap, EffektAllapot, EffektCsempeAdat, EffektParamAdat, FinomAllapot, HisztogramAllapot, KameraInfoSor, RetouchAllapot, VorosszemAllapot, KepalairasAllapot, ImportalasAllapot, ImportElonezetElem, DuplikatumAllapot, DuplikatumCsoport, DuplikatumKep, SzovegAllapot, SzovegBlokkAdat, SzovegRenderEredmeny, SzovegCsempe, NezoSugoAllapot, BeallitasokAllapot }
 
 export component AppWindow inherits Window {
     title: "PicaRust";
@@ -334,6 +335,8 @@ export component AppWindow inherits Window {
             billentyuk.focus();
         }
     }
+    property <bool> beallitasok-nyitva: BeallitasokAllapot.nyitva;
+    changed beallitasok-nyitva => { billentyuk.focus(); }
     property <bool> duplikatum-nyitva: DuplikatumAllapot.nyitva;
     changed duplikatum-nyitva => { if (self.duplikatum-nyitva) { billentyuk.focus(); } }
     property <bool> torles-azonnali: AthelyezesAllapot.torles-azonnali;
@@ -377,6 +380,17 @@ export component AppWindow inherits Window {
             // a keresési legördülő az Esc-re zárul; a mezőben az Esc a mezőé, ide nem jut
             if (KeresoAllapot.opciok-nyitva && event.text == Key.Escape) {
                 KeresoAllapot.opciok-nyitva = false;
+                return accept;
+            }
+            // a Beállítások modális: az Esc és az Enter zárja (PicasaPy, #874)
+            if (BeallitasokAllapot.nyitva) {
+                if (BeallitasokAllapot.varo-nyelv != "") {
+                    if (event.text == Key.Escape) { BeallitasokAllapot.varo-nyelv = ""; }
+                    if (event.text == Key.Return) { BeallitasokAllapot.p-nyelv = BeallitasokAllapot.varo-nyelv; BeallitasokAllapot.varo-nyelv = ""; }
+                } else {
+                    if (event.text == Key.Escape) { BeallitasokAllapot.bezaras-kerve(); }
+                    if (event.text == Key.Return) { BeallitasokAllapot.ok-kerve(); }
+                }
                 return accept;
             }
             // a Duplikátum-kereső alkalmazás-modális, az Esc sem zárja (PicasaPy, #630)
@@ -795,6 +809,7 @@ export component AppWindow inherits Window {
     }
     // csak nyitva létezik: az AppWindow felépítése így nem cipeli az ablak elemeit (#630)
     if DuplikatumAllapot.nyitva: DuplikatumParbeszed { x: 0px; y: 0px; width: root.width; height: root.height; }
+    if BeallitasokAllapot.nyitva: BeallitasokParbeszed { x: 0px; y: 0px; width: root.width; height: root.height; }
     if AthelyezesAllapot.torles-azonnali: KulonTorlesKerdes { x: 0px; y: 0px; width: root.width; height: root.height; } // a többi ablak fölött (#722)
     RejtettJelszoReteg { x: 0px; y: 0px; width: root.width; height: root.height; ablak-szel: root.width; ablak-mag: root.height; }
 }

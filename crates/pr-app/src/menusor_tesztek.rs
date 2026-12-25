@@ -644,6 +644,7 @@ fn a_kilepes_a_konyvtarba_visszalepes_es_a_mappanezet_tetelei_tartoznak_mukodo_k
         "menuToolsSearchBlue",
         "menuToolsSearchPurple",
         "menuToolsSearchBlack",
+        "menuToolsOptions",
         "menuToolsImportFromPicasa",
     ];
     let mukodok: Vec<&str> = bejar()
@@ -692,4 +693,86 @@ fn a_mukodo_tetelek_listaja_csak_letezo_tetelt_nevez() {
             "ismeretlen azonosító: {azonosito}"
         );
     }
+}
+
+use crate::felulet_generalt::BeallitasokAllapot;
+use crate::menusor_felulet::{bekot_kilepessel, tetel_parancsa, vegrehajt, Parancs};
+use crate::ures_allapot::tesztek::probaablak;
+use crate::AppWindow;
+use slint::platform::{Key, PointerEventButton, WindowEvent};
+use slint::{ComponentHandle, LogicalPosition, SharedString};
+
+fn kattint(app: &AppWindow, x: f32, y: f32) {
+    let position = LogicalPosition::new(x, y);
+    let button = PointerEventButton::Left;
+    app.window()
+        .dispatch_event(WindowEvent::PointerMoved { position });
+    app.window()
+        .dispatch_event(WindowEvent::PointerPressed { position, button });
+    app.window()
+        .dispatch_event(WindowEvent::PointerReleased { position, button });
+}
+
+#[test]
+fn beallitasok_ok_elfogad_esc_eldob() -> Result<(), String> {
+    std::thread::spawn(move || -> Result<(), String> {
+        let (_ablak, app) = probaablak()?;
+        bekot_kilepessel(&app, || {});
+        let allapot = app.global::<BeallitasokAllapot>();
+        assert_eq!(
+            tetel_parancsa("menuToolsOptions"),
+            Some(Parancs::Beallitasok)
+        );
+        app.set_nezo_egy_kattintas_kilepes(true);
+        vegrehajt(&app, Parancs::Beallitasok, &|| {});
+        assert!(allapot.get_nyitva() && allapot.get_ful() == 0);
+        assert!(
+            allapot.get_p_egy_kattintas(),
+            "a tárolt érték nem töltődött be"
+        );
+        kattint(&app, 700.0, 540.0);
+        assert!(
+            app.get_nezo_egy_kattintas_kilepes(),
+            "az elfogadás kikapcsolta"
+        );
+        vegrehajt(&app, Parancs::Beallitasok, &|| {});
+        kattint(&app, 371.0, 278.0);
+        assert!(!allapot.get_p_egy_kattintas(), "a piszkozat nem kapcsolt");
+        assert!(allapot.get_egy_kattintas(), "elfogadás előtt átvette");
+        kattint(&app, 371.0, 278.0);
+        assert!(
+            allapot.get_p_egy_kattintas(),
+            "a piszkozat nem kapcsolt vissza"
+        );
+        kattint(&app, 700.0, 540.0);
+        assert!(!allapot.get_nyitva(), "az OK nem zárta be");
+        assert!(allapot.get_egy_kattintas(), "az OK nem fogadta el");
+        assert!(app.get_nezo_egy_kattintas_kilepes(), "nem hat a nézőre");
+        vegrehajt(&app, Parancs::Beallitasok, &|| {});
+        kattint(&app, 371.0, 278.0);
+        assert!(!allapot.get_p_egy_kattintas(), "a piszkozat nem kapcsolt");
+        let esc: SharedString = Key::Escape.into();
+        app.window()
+            .dispatch_event(WindowEvent::KeyPressed { text: esc });
+        assert!(!allapot.get_nyitva(), "az Esc nem zárta be");
+        vegrehajt(&app, Parancs::Beallitasok, &|| {});
+        assert!(allapot.get_p_egy_kattintas(), "az Esc nem dobta el");
+        kattint(&app, 371.0, 278.0);
+        kattint(&app, 790.0, 540.0);
+        assert!(!allapot.get_nyitva(), "a Mégse nem zárta be");
+        vegrehajt(&app, Parancs::Beallitasok, &|| {});
+        assert!(allapot.get_p_egy_kattintas(), "a Mégse nem dobta el");
+        kattint(&app, 371.0, 278.0);
+        let enter: SharedString = Key::Return.into();
+        app.window()
+            .dispatch_event(WindowEvent::KeyPressed { text: enter });
+        assert!(!allapot.get_nyitva(), "az Enter nem zárta be");
+        assert!(
+            !app.get_nezo_egy_kattintas_kilepes(),
+            "az Enter nem fogadta el"
+        );
+        Ok(())
+    })
+    .join()
+    .map_err(|_| "a Slint-próbaszál pánikolt".to_owned())?
 }

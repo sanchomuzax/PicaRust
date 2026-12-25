@@ -10,6 +10,7 @@ use slint::{ComponentHandle, Model, ModelRc, VecModel};
 use std::rc::Rc;
 
 use crate::felulet::importalas_felulet::bezarast_visszatart;
+use crate::felulet_generalt::BeallitasokAllapot;
 use crate::felulet_generalt::{
     DuplikatumAllapot, ImportalasAllapot, KeresoAllapot, RejtettJelszoAllapot,
 };
@@ -76,6 +77,8 @@ pub enum Parancs {
     Atnevezes, // „Fájlok átnevezése” (#599): Fájl és Kép menü, F2, nézőben is
     /// Fájl > Kép exportálása mappába (#738), Ctrl+Shift+S.
     Exportalas,
+    /// Eszközök > Beállítások… (#874): a beállításablak az Általános füllel.
+    Beallitasok,
 }
 
 /// A program állapotának az a része, amelytől a menü függ.
@@ -184,6 +187,7 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
         "menuFileAddFolder" | "menuToolsFolderManager" => Some(Parancs::Mappakezelo),
         "menuFileImportFrom" => Some(Parancs::Importalas),
         "menuToolsDedupManager" => Some(Parancs::DuplikatumKezeles),
+        "menuToolsOptions" => Some(Parancs::Beallitasok),
         crate::idorend_felulet::MENUPONT => Some(Parancs::Idorend),
         "menuFileLocate" => Some(Parancs::LemezenKereses(Cel::Kepek)),
         "menuFileDelete" | "contextMenuDelete" | "viewerMenuDelete" => {
@@ -268,6 +272,7 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
         }
         Parancs::Mappakezelo => !allapot.nezo_nyitva,
         Parancs::DuplikatumKezeles => true,
+        Parancs::Beallitasok => true,
         Parancs::VisszaAKonyvtarba => allapot.nezo_nyitva,
         Parancs::OsszesKijelolese | Parancs::KijelolesMegforditasa => {
             !allapot.nezo_nyitva && allapot.aktiv_mappa_van_kep
@@ -518,7 +523,7 @@ fn billentyu_allapot(allapot: &ProgramAllapot) -> gyorsbill::Allapot {
     }
 }
 
-fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
+pub(crate) fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
     let allapot = ProgramAllapot::olvas(app);
     if !engedelyezett(&parancs, &allapot) {
         return;
@@ -544,6 +549,12 @@ fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
         Parancs::Mappakezelo => app.invoke_mappakezelo_kerve(),
         Parancs::DuplikatumKezeles => {
             app.global::<DuplikatumAllapot>().invoke_nyitas_kerve();
+        }
+        Parancs::Beallitasok => {
+            // a tárolt érték nyitáskor töltődik be, az elfogadás nem írja felül (#874)
+            let allapot = app.global::<BeallitasokAllapot>();
+            allapot.set_egy_kattintas(app.get_nezo_egy_kattintas_kilepes());
+            allapot.invoke_nyitas_kerve();
         }
         Parancs::Mappanezet(azonosito) => app.invoke_nezet_menu_valasztva(azonosito.into()),
         Parancs::Belyegfelirat(azonosito) => app.invoke_nezet_menu_valasztva(azonosito.into()),
@@ -663,6 +674,37 @@ pub fn bekot_kilepessel(app: &AppWindow, kilep: impl Fn() + 'static) {
     menu.set_cimek(ModelRc::new(VecModel::from(cimek)));
     menu.set_panelek(ModelRc::new(VecModel::from(panelek)));
 
+    // a Tallózás háttérszálon választ mappát, a válasz a piszkozatba kerül (#874)
+    let gyenge = app.as_weak();
+    app.global::<BeallitasokAllapot>()
+        .on_tallozas_kerve(move || {
+            let Some(app) = gyenge.upgrade() else { return };
+            let kiindulo = app
+                .global::<BeallitasokAllapot>()
+                .get_p_import_cel()
+                .to_string();
+            let gyenge = app.as_weak();
+            std::thread::spawn(move || {
+                let valasztott = crate::picasa_atvetel_felulet::konyvtarvalaszto(
+                    &kiindulo,
+                    "Importált képek mentési helye",
+                );
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let (Some(app), Ok(Some(ut))) = (gyenge.upgrade(), valasztott) {
+                        app.global::<BeallitasokAllapot>()
+                            .set_p_import_cel(ut.to_string_lossy().into_owned().into());
+                    }
+                });
+            });
+        });
+    // az elfogadott értékek közül az egykattintásos kilépés azonnal hat (#874)
+    let gyenge = app.as_weak();
+    app.global::<BeallitasokAllapot>().on_mentes_kerve(move || {
+        if let Some(app) = gyenge.upgrade() {
+            let ertek = app.global::<BeallitasokAllapot>().get_egy_kattintas();
+            app.set_nezo_egy_kattintas_kilepes(ertek);
+        }
+    });
     // lenyitás előtt a tiltás és a pipa a mostani állapothoz igazodik
     let gyenge = app.as_weak();
     menu.on_frissites(move || {
