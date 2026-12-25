@@ -363,3 +363,22 @@ fn a_fajl_sha256_kivonata_a_tartalombol_szamol() -> Result<(), String> {
     assert_eq!(sha256_fajl(&mappa.join("nincs.bin")), None);
     Ok(())
 }
+
+#[cfg(unix)]
+#[test]
+fn az_athelyezes_megorzi_a_nem_utf8_fajlnevet() -> Result<(), String> {
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt;
+
+    let alap = TesztMappa::uj("nem-utf8-nev")?;
+    let nev = OsStr::from_bytes(b"k\xffp.jpg");
+    let forras = alap.join(nev);
+    fs::write(&forras, b"kep").map_err(|h| h.to_string())?;
+
+    let cel = athelyezes_duplikatumok_mappaba(&forras)?;
+    let vart = alap.join(DUPLIKATUMOK_ALMAPPA).join(nev);
+    assert_eq!(cel, vart);
+    assert!(vart.is_file());
+    assert!(!forras.exists());
+    Ok(())
+}

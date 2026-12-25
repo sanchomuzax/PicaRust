@@ -662,12 +662,46 @@ pub(super) fn muvelet_hatterszalon(munka: MuveletMunka) {
 #[cfg(test)]
 mod tesztek {
     use super::*;
+    use std::process::Command;
+
+    const GYEREK_JEL: &str = "PICARUST_779_MENTES_NAPLO_GYEREK";
+    const GYEREK_MAPPA: &str = "PICARUST_779_MENTES_NAPLO_MAPPA";
+    const GYEREK_TESZT: &str =
+        "duplikatum_felulet::hatter::tesztek::a_mentesi_hiba_naplosort_ad_gyerek";
+
+    struct IdeiglenesMappa(PathBuf);
+
+    impl IdeiglenesMappa {
+        fn uj() -> Result<Self, String> {
+            let gyoker = Path::new(env!("CARGO_MANIFEST_DIR"))
+                .ancestors()
+                .nth(2)
+                .ok_or("nem található a munkafa gyökere")?;
+            let ut = gyoker
+                .join(".tmp")
+                .join(format!("pr-779-mentes-{}", std::process::id()));
+            if ut.exists() {
+                std::fs::remove_dir_all(&ut).map_err(|h| h.to_string())?;
+            }
+            std::fs::create_dir_all(&ut).map_err(|h| h.to_string())?;
+            Ok(Self(ut))
+        }
+    }
+
+    impl Drop for IdeiglenesMappa {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
 
     #[test]
-    fn a_mentesi_hiba_naplosort_ad() -> Result<(), String> {
-        let mappa = std::env::temp_dir().join(format!("pr-690-mentes-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&mappa);
-        std::fs::create_dir_all(&mappa).map_err(|h| h.to_string())?;
+    fn a_mentesi_hiba_naplosort_ad_gyerek() -> Result<(), String> {
+        if std::env::var_os(GYEREK_JEL).is_none() {
+            return Ok(());
+        }
+        let mappa = std::env::var_os(GYEREK_MAPPA)
+            .map(PathBuf::from)
+            .ok_or("hiányzik a gyermekmappa útvonala")?;
         let index = Index::megnyit(&mappa.join("index.db")).map_err(|h| h.to_string())?;
         let mut folyamat = GyorstarFolyamat {
             index: Some(index),
@@ -675,13 +709,50 @@ mod tesztek {
             elozetes_dhash: HashMap::new(),
             elozetes_gyorskulcs: HashMap::new(),
             uj_dhash: vec![((PathBuf::from("kep.jpg"), i128::MAX, 1), 7)],
-            uj_gyorskulcs: Vec::new(),
+            uj_gyorskulcs: vec![((PathBuf::from("kep.jpg"), i128::MAX, 1), 9)],
         };
-        let hibak = folyamat.urit();
+        folyamat.urit_naplozva();
+        Ok(())
+    }
+
+    #[test]
+    fn a_mentesi_hiba_naplosort_ad() -> Result<(), String> {
+        let mappa = IdeiglenesMappa::uj()?;
+        let mappa_ut = mappa.0.clone();
+        let exe = std::env::current_exe().map_err(|h| h.to_string())?;
+        let kimenet = Command::new(exe)
+            .arg(GYEREK_TESZT)
+            .arg("--exact")
+            .arg("--nocapture")
+            .env(GYEREK_JEL, "1")
+            .env(GYEREK_MAPPA, &mappa_ut)
+            .output()
+            .map_err(|h| h.to_string())?;
+        let stdout = String::from_utf8_lossy(&kimenet.stdout);
+        let stderr = String::from_utf8_lossy(&kimenet.stderr);
         assert!(
-            hibak.iter().any(|h| h.contains("mentése sikertelen")),
-            "{hibak:?}"
+            kimenet.status.success() && stdout.contains("1 passed"),
+            "a mentési hiba gyerektesztje elbukott:\n{stdout}\n{stderr}"
         );
+        let van_naplosor = |minta: &str| {
+            stderr.lines().any(|sor| {
+                sor.trim_start()
+                    .split_once(' ')
+                    .is_some_and(|(ido, szoveg)| {
+                        ido.parse::<f64>().is_ok() && szoveg.starts_with(minta)
+                    })
+            })
+        };
+        assert!(
+            van_naplosor("a lenyomatok mentése sikertelen:"),
+            "hiányzik a lenyomat-mentési naplósor: {stderr}"
+        );
+        assert!(
+            van_naplosor("a gyorskulcsok mentése sikertelen:"),
+            "hiányzik a gyorskulcs-mentési naplósor: {stderr}"
+        );
+        drop(mappa);
+        assert!(!mappa_ut.exists(), "az ideiglenes mappa megmaradt");
         Ok(())
     }
 }

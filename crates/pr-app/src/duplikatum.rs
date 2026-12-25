@@ -454,13 +454,12 @@ pub(crate) fn athelyezes_duplikatumok_mappaba(forras: &Path) -> Result<PathBuf, 
     }
     let nev = forras
         .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .filter(|s| !s.is_empty())
+        .filter(|n| !n.is_empty())
         .ok_or_else(|| format!("hiányzó fájlnév: {}", forras.display()))?;
     let cel_mappa = szulo.join(DUPLIKATUMOK_ALMAPPA);
     fs::create_dir_all(&cel_mappa)
         .map_err(|h| format!("a Duplikátumok mappa létrehozása sikertelen: {h}"))?;
-    let cel = cel_mappa.join(&nev);
+    let cel = cel_mappa.join(nev);
     if cel.symlink_metadata().is_ok() {
         return Err(format!("A célfájl már létezik: {}", cel.display()));
     }

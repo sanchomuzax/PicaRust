@@ -1,4 +1,5 @@
 use std::collections::{HashMap, HashSet};
+use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -6,6 +7,7 @@ use std::sync::{mpsc, Arc};
 use std::time::{Duration, Instant};
 
 use image::{ImageFormat, Rgb, RgbImage};
+use pr_index::Index;
 use slint::{ComponentHandle, Model};
 
 use super::belso_tesztek::MunkaMappa;
@@ -14,7 +16,11 @@ use super::hatter::{
     KepAdat,
 };
 use super::{CsoportAllapot, DuplikatumKezelo, HatterUzenet, MuveletKerelem};
+use crate::felulet::felulet_indulo::InduloAllapot;
+use crate::felulet::racs_tesztek::Proba;
 use crate::felulet_generalt::DuplikatumAllapot;
+use crate::munkasok::INDEX_FAJL;
+use crate::racsmodell::Allapot;
 use crate::ures_allapot::tesztek::probaablak;
 
 fn csoport(utak: Vec<PathBuf>) -> CsoportAllapot {
@@ -215,45 +221,188 @@ fn a_kesobb_erkezo_belyegkep_a_meglevo_sorba_kerul() -> Result<(), String> {
 
 #[test]
 fn a_nyitott_parbeszed_felirata_koveti_a_kijelolest() -> Result<(), String> {
-    for (darab, vart) in [
-        (0, "Kijelölt képek (nincs)"),
-        (1, "Kijelölt képek (nincs)"),
-        (2, "Kijelölt képek (2)"),
-        (3, "Kijelölt képek (3)"),
+    let mut proba = Proba::uj(680)?;
+    let g = proba.app.global::<DuplikatumAllapot>();
+    let kijelolt_cellak = |proba: &Proba| -> Vec<usize> {
+        (0..6)
+            .filter(|&i| {
+                proba
+                    .kezelo
+                    .modell
+                    .row_data(1 + i / 4)
+                    .and_then(|sor| sor.cellak.row_data(i % 4))
+                    .is_some_and(|cella| cella.kijelolt)
+            })
+            .collect()
+    };
+
+    // Zárt párbeszédnél a `kijeloles_kovetese` nem írja felül a feliratot.
+    g.set_kijeloles_felirat("marad".into());
+    proba.app.invoke_kep_kattintas(0, false, false);
+    proba.app.invoke_kep_kattintas(1, true, false);
+    proba.kezelo.utem(&proba.app);
+    assert_eq!(kijelolt_cellak(&proba), vec![0, 1]);
+    assert_eq!(g.get_kijeloles_felirat().as_str(), "marad");
+
+    // Nyitott párbeszédnél a `kijeloles_kovetese` a rács valódi kijelölését követi.
+    proba.app.invoke_kijeloles_torles();
+    proba.kezelo.utem(&proba.app);
+    g.invoke_nyitas_kerve();
+    proba.kezelo.utem(&proba.app);
+    assert!(g.get_nyitva());
+    assert_eq!(g.get_kijeloles_felirat().as_str(), "Kijelölt képek (nincs)");
+
+    for (muvelet, vart_kijelolt, vart_felirat) in [
+        (Some((0, false)), vec![0], "Kijelölt képek (nincs)"),
+        (Some((1, true)), vec![0, 1], "Kijelölt képek (2)"),
+        (Some((2, true)), vec![0, 1, 2], "Kijelölt képek (3)"),
+        (None, vec![], "Kijelölt képek (nincs)"),
     ] {
-        assert_eq!(super::kijeloles_felirata(darab), vart);
+        match muvelet {
+            Some((id, ctrl)) => proba.app.invoke_kep_kattintas(id, ctrl, false),
+            None => proba.app.invoke_kijeloles_torles(),
+        }
+        proba.kezelo.utem(&proba.app);
+        assert_eq!(kijelolt_cellak(&proba), vart_kijelolt);
+        assert_eq!(g.get_kijeloles_felirat().as_str(), vart_felirat);
     }
+
+    g.invoke_bezaras_kerve();
+    proba.kezelo.utem(&proba.app);
+    Ok(())
+}
+
+fn felig_sikerult_athelyezes_proba(mappa_nev: &str, mozgo_nev: &OsStr) -> Result<(), String> {
+    let munka = MunkaMappa::uj(mappa_nev)?;
+    let lib = munka.0.join("Képtár");
+    let gyorstar = munka.0.join("gyorstar");
+    let mappa = lib.join("Mappa");
+    fs::create_dir_all(&mappa).map_err(|h| h.to_string())?;
+    fs::create_dir_all(&gyorstar).map_err(|h| h.to_string())?;
+
+    let marad = mappa.join("marad.jpg");
+    let mozgo = mappa.join(mozgo_nev);
+    for ut in [&marad, &mozgo] {
+        fs::write(ut, b"kep").map_err(|h| h.to_string())?;
+    }
+    let ini_tartalom = format!("[{}]\r\nstar=yes\r\n", mozgo_nev.to_string_lossy());
+    fs::write(mappa.join(".picasa.ini"), ini_tartalom.as_bytes()).map_err(|h| h.to_string())?;
+
+    // a célmappa ini-je helyén mappa áll: a kép átkerül, az adatai nem írhatók ki
+    let cel = mappa.join(crate::duplikatum::DUPLIKATUMOK_ALMAPPA);
+    fs::create_dir_all(cel.join(".picasa.ini").join("tele")).map_err(|h| h.to_string())?;
+
+    let kezd_mappak = pr_scan::fa_beolvas(&lib);
+    let mut index = Index::megnyit(&gyorstar.join(INDEX_FAJL)).map_err(|h| h.to_string())?;
+    index.frissit(&kezd_mappak).map_err(|h| h.to_string())?;
+    drop(index);
+
+    let mut proba = Proba::uj_gyorstarral(680, gyorstar.clone())?;
+    let munkak = Arc::clone(&proba.kezelo.munkak);
+    *proba.kezelo.allapot.borrow_mut() = Allapot::uj(4, munkak);
+    proba.kezelo.modell.ujraepit();
+    proba.kezelo.indulo = InduloAllapot::default();
+    proba
+        .kezelo
+        .olvasd_be(&gyorstar, std::slice::from_ref(&lib), true);
+    proba
+        .kezelo
+        .varj_indulora(&proba.app, Duration::from_secs(15))?;
+
+    proba.kezelo.duplikatum.csoportok = vec![csoport(vec![marad.clone(), mozgo.clone()])];
+    proba.kezelo.duplikatum.slint_csoportok_frissit(&proba.app);
+    proba
+        .kezelo
+        .duplikatum
+        .duplikatumok_mappaba(&proba.app, 0, Some(&gyorstar));
+
+    varj(|| {
+        proba.kezelo.duplikatum.utem(&proba.app);
+        !proba.kezelo.duplikatum.muvelet_folyamatban
+    })?;
+
+    let cel_fajl = cel.join(mozgo_nev);
+    assert!(
+        !mozgo.exists() && cel_fajl.is_file(),
+        "a fájl nem került át a célba"
+    );
+    assert!(
+        proba.kezelo.duplikatum.csoportok.is_empty(),
+        "az elvitt kép a csoportban maradt"
+    );
+    assert_eq!(
+        proba
+            .app
+            .global::<DuplikatumAllapot>()
+            .get_csoportok()
+            .row_count(),
+        0,
+        "a felületi csoportlista nem ürült ki"
+    );
+    let hiba = proba.app.global::<DuplikatumAllapot>().get_hiba_szoveg();
+    assert!(!hiba.is_empty(), "az adatok hibája nem látszik");
+
+    let friss_kepek: HashSet<PathBuf> = proba
+        .kezelo
+        .duplikatum
+        .frissek
+        .iter()
+        .flat_map(|(_, mappak)| {
+            mappak
+                .iter()
+                .flat_map(|m| m.fotok.iter().map(|f| f.ut.clone()))
+        })
+        .collect();
+    assert_eq!(
+        friss_kepek,
+        HashSet::from([marad.clone(), cel_fajl.clone()]),
+        "a frissített képek listája nem egyezik"
+    );
+
+    // A főablak üteme átveszi a frissített mappákat, így a rács is frissül.
+    proba.kezelo.utem(&proba.app);
+    let racs_kepek: HashSet<PathBuf> = proba
+        .kezelo
+        .allapot
+        .borrow()
+        .fotok
+        .iter()
+        .map(|f| f.ut.clone())
+        .collect();
+    assert_eq!(
+        racs_kepek,
+        HashSet::from([marad.clone(), cel_fajl.clone()]),
+        "a rács nem frissült a félig sikerült áthelyezés után"
+    );
+
+    let index = Index::megnyit(&gyorstar.join(INDEX_FAJL)).map_err(|h| h.to_string())?;
+    let index_kepek: HashSet<PathBuf> = index
+        .osszes_kep(true)
+        .map_err(|h| h.to_string())?
+        .into_iter()
+        .map(|k| k.ut)
+        .collect();
+    assert_eq!(
+        index_kepek,
+        HashSet::from([marad, cel_fajl]),
+        "az index nem frissült a félig sikerült áthelyezés után"
+    );
     Ok(())
 }
 
 #[test]
 fn a_felig_sikerult_athelyezes_utan_a_kep_kikerul_a_csoportbol() -> Result<(), String> {
-    let munka = MunkaMappa::uj("felig-athelyezett")?;
-    let (marad, mozgo) = (munka.0.join("marad.jpg"), munka.0.join("mozgo.jpg"));
-    for ut in [&marad, &mozgo] {
-        fs::write(ut, b"kep").map_err(|h| h.to_string())?;
-    }
-    fs::write(munka.0.join(".picasa.ini"), b"[mozgo.jpg]\r\nstar=yes\r\n")
-        .map_err(|h| h.to_string())?;
-    // a célmappa ini-je helyén mappa áll: a kép átkerül, az adatai nem írhatók ki
-    let cel = munka.0.join(crate::duplikatum::DUPLIKATUMOK_ALMAPPA);
-    fs::create_dir_all(cel.join(".picasa.ini").join("tele")).map_err(|h| h.to_string())?;
-    let (_ablak, app) = probaablak()?;
-    let mut kezelo = DuplikatumKezelo::uj(&app);
-    kezelo.csoportok = vec![csoport(vec![marad, mozgo.clone()])];
-    kezelo.duplikatumok_mappaba(&app, 0, None);
-    varj(|| {
-        kezelo.utem(&app);
-        !kezelo.muvelet_folyamatban
-    })?;
-    assert!(!mozgo.exists() && cel.join("mozgo.jpg").is_file());
-    assert!(
-        kezelo.csoportok.is_empty(),
-        "az elvitt kép a csoportban maradt"
-    );
-    let hiba = app.global::<DuplikatumAllapot>().get_hiba_szoveg();
-    assert!(!hiba.is_empty(), "az adatok hibája nem látszik");
-    Ok(())
+    felig_sikerult_athelyezes_proba("felig-athelyezett", OsStr::new("mozgo.jpg"))
+}
+
+#[cfg(unix)]
+#[test]
+fn a_felig_sikerult_athelyezes_nem_utf8_fajlnevnel_is_frissiti_a_listat() -> Result<(), String> {
+    use std::os::unix::ffi::OsStrExt;
+    felig_sikerult_athelyezes_proba(
+        "felig-athelyezett-nem-utf8",
+        OsStr::from_bytes(b"mozgo-\xff.jpg"),
+    )
 }
 
 #[test]
