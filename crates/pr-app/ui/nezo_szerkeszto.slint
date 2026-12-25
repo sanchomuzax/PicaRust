@@ -109,7 +109,7 @@ export component NezoSzerkeszto inherits Rectangle {
     // A képterület margója a PicasaPy PhotoViewerPhotoArea szerint (#608):
     // minden oldalon 14 képpont, alul 30 képpont a feliratsáv helyének.
     // A festett kép és minden rá igazított réteg ebből a belső területből számol.
-    if root.allapot.aktiv_eszkoz == "text": SzovegPanel { x: 10px; y: 91px;
+    if root.allapot.aktiv_eszkoz == "text" && !root.video: SzovegPanel { x: 10px; y: 91px;
         esemeny(muvelet, ertek) => { root.esemeny(muvelet, ertek); } }
 
     kep-terulet := Rectangle {
@@ -194,7 +194,7 @@ export component NezoSzerkeszto inherits Rectangle {
                 }
             }
         }
-        if root.allapot.aktiv_eszkoz == "crop": CropOverlay {
+        if root.allapot.aktiv_eszkoz == "crop" && !root.video: CropOverlay {
             x: kep-terulet.festett-x;
             y: kep-terulet.festett-y;
             width: kep-terulet.festett-szel;
@@ -243,7 +243,7 @@ export component NezoSzerkeszto inherits Rectangle {
         // A Retusálás ecsetköre az egeret követi; a függő cél külön gyűrűt kap.
         // Az első kattintás a célt, a második a forrást jelöli ki.
         retouch-ta := TouchArea {
-            enabled: root.allapot.aktiv_eszkoz == "retouch";
+            enabled: root.allapot.aktiv_eszkoz == "retouch" && !root.video;
             x: kep-terulet.festett-x;
             y: kep-terulet.festett-y;
             width: kep-terulet.festett-szel;
@@ -295,7 +295,7 @@ export component NezoSzerkeszto inherits Rectangle {
                 self.ctrl-volt = false;
             }
         }
-        if root.allapot.aktiv_eszkoz == "retouch" && root.allapot.retouch_cel_van: Rectangle {
+        if root.allapot.aktiv_eszkoz == "retouch" && root.allapot.retouch_cel_van && !root.video: Rectangle {
             x: kep-terulet.festett-x + KepForgatas.latott-x(kep-terulet.lepes,
                     root.allapot.retouch_cel_x, root.allapot.retouch_cel_y) * kep-terulet.festett-szel
                 - kep-terulet.retouch-sugar - 1px;
@@ -318,7 +318,7 @@ export component NezoSzerkeszto inherits Rectangle {
                 background: #00000000;
             }
         }
-        if root.allapot.aktiv_eszkoz == "retouch" && retouch-ta.has-hover && !retouch-ta.ctrl-pasztaz: Rectangle {
+        if root.allapot.aktiv_eszkoz == "retouch" && retouch-ta.has-hover && !retouch-ta.ctrl-pasztaz && !root.video: Rectangle {
             x: kep-terulet.festett-x + retouch-ta.mouse-x - kep-terulet.retouch-sugar - 1px;
             y: kep-terulet.festett-y + retouch-ta.mouse-y - kep-terulet.retouch-sugar - 1px;
             width: kep-terulet.retouch-sugar * 2 + 2px;
@@ -340,7 +340,7 @@ export component NezoSzerkeszto inherits Rectangle {
 
         SzovegReteg {
             x: 0px; y: 0px; width: parent.width; height: parent.height;
-            eszkoz-nyitva: root.allapot.aktiv_eszkoz == "text";
+            eszkoz-nyitva: root.allapot.aktiv_eszkoz == "text" && !root.video;
             festett-x: kep-terulet.festett-x;
             festett-y: kep-terulet.festett-y;
             festett-szel: kep-terulet.festett-szel;
@@ -379,7 +379,7 @@ export component NezoSzerkeszto inherits Rectangle {
         gomb-lathato: !root.video && root.allapot.aktiv_eszkoz != "crop";
     }
 
-    if root.allapot.aktiv_eszkoz == "text" && SzovegAllapot.szinvalaszto-nyitva != 0: SzovegSzinvalaszto {
+    if root.allapot.aktiv_eszkoz == "text" && SzovegAllapot.szinvalaszto-nyitva != 0 && !root.video: SzovegSzinvalaszto {
         x: 0px; y: 0px; width: parent.width; height: parent.height;
         korvonal-e: SzovegAllapot.szinvalaszto-nyitva == 2;
         doboz-x: SzovegAllapot.szinvalaszto-nyitva == 2 ? 143px : 10px;
