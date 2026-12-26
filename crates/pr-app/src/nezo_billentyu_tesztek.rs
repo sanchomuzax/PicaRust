@@ -1,6 +1,6 @@
 use super::*;
 use crate::beallitas_tar::{self, BEALLITAS_FAJL};
-use crate::felulet_generalt::KeresoAllapot;
+use crate::felulet_generalt::{KeresoAllapot, TulajdonsagAllapot};
 use crate::munkasok::{Eredmeny, InduloBeallitas};
 use crate::EffektAllapot;
 use std::path::PathBuf;
@@ -144,11 +144,12 @@ fn modositos_enter_nem_zarja_be_es_nem_lapozza_a_nezot() -> Result<(), String> {
 }
 
 #[test]
-fn shift_alt_meta_enter_a_picasapy_szerint_lapoz_a_nezoben() -> Result<(), String> {
-    let mut proba = Proba::uj(680)?;
+fn shift_meta_enter_lapoz_az_alt_enter_a_tulajdonsagokat_nyitja_a_nezoben() -> Result<(), String> {
+    let mut proba = Proba::uj_gyorstarral(680, PathBuf::from(".tmp/905-fiok"))?;
     proba.app.set_nezo_egy_kattintas_kilepes(true);
 
-    for modosito in [Key::Shift, Key::Alt, Key::Meta] {
+    // az Alt+Enter az eredeti néző helyi menüje szerint a Tulajdonságok (#905)
+    for (modosito, vart) in [(Key::Shift, 3), (Key::Alt, 2), (Key::Meta, 3)] {
         assert!(proba.kezelo.nyiss_nezot(&proba.app, 2));
         let ablak = proba.app.window();
         let modosito_szoveg: SharedString = modosito.into();
@@ -169,9 +170,12 @@ fn shift_alt_meta_enter_a_picasapy_szerint_lapoz_a_nezoben() -> Result<(), Strin
         assert!(proba.app.get_nezo_nyitva());
         assert_eq!(
             proba.kezelo.allapot.borrow().nezett,
-            Some(3),
-            "{modosito:?}+Enter a PicasaPy szerint lapoz"
+            Some(vart),
+            "{modosito:?}+Enter"
         );
+        let panel = proba.app.global::<TulajdonsagAllapot>();
+        assert_eq!(panel.get_nyitva(), vart == 2, "{modosito:?}");
+        panel.set_nyitva(false);
     }
     Ok(())
 }

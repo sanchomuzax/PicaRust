@@ -319,7 +319,7 @@ export component NezoSzerkeszto inherits Rectangle {
             height: kep-terulet.festett-mag;
         }
 
-        if root.allapot.aktiv_eszkoz == "tilt": StraightenGridOverlay {
+        if root.allapot.aktiv_eszkoz == "tilt" && !root.video: StraightenGridOverlay {
             x: kep-terulet.festett-x;
             y: kep-terulet.festett-y;
             width: kep-terulet.festett-szel;
@@ -332,7 +332,7 @@ export component NezoSzerkeszto inherits Rectangle {
             gombpar-also: (kep-terulet.sav-y + 28px) - kep-terulet.festett-y;
         }
 
-        if root.allapot.aktiv_eszkoz == "tilt": EditorTiltToolBar {
+        if root.allapot.aktiv_eszkoz == "tilt" && !root.video: EditorTiltToolBar {
             x: kep-terulet.sav-x;
             y: kep-terulet.sav-y;
             ertek <=> VagasAllapot.tilt-ertek;
@@ -477,7 +477,7 @@ export component NezoSzerkeszto inherits Rectangle {
 
     // a képaláírás sávja a fotóterület alján (#610), a képterület alsó 30 képpontos margójában
     felirat-sav := KepalairasSav {
-        x: 280px; y: parent.height - 21px; width: max(0px, parent.width - 280px);
+        x: 280px; y: parent.height - 21px; width: max(0px, root.kepterulet-szel + 28px);
         gomb-lathato: !root.video && root.allapot.aktiv_eszkoz != "crop";
     }
 

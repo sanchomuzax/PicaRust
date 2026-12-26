@@ -48,6 +48,8 @@ use crate::kepernyokep::{kepek_osszevetese, KepElteres};
 const ALMENU_ELTOLAS: (u32, u32) = (278, 276);
 /// A jobb kattintás helye a rács 8-as képén (a rács 7..11 cellái 180 px-esek, a 8-as a 452. oszloptól).
 const KATTINTAS: (f32, f32) = (480.0, 306.0);
+/// A gyökérmenü első elválasztó vonalának képpontsora a kivágáson.
+const ELVALASZTO_SOR: u32 = 60;
 /// A maszkolt mérés korlátja százalékban: a #490 célja, lásd a modul leírását.
 const HATAR_SZAZALEK: usize = 5;
 /// A maszkolatlan mérés korlátja százalékban (mért: 5,07%, a letiltott sorokkal együtt).
@@ -287,6 +289,26 @@ fn a_megnyitas_ezzel_almenu_kepe_a_mert_hataron_belul_marad() -> Result<(), Stri
     kiir(&format!(
         "MENUGEO: tarsitas-menu={menu_hely:?} almenu={almenu_hely:?} (PicaRust, ablakban)"
     ))?;
+
+    // az almenü bal kerete és az elválasztó két vége képpontra a mért helyen van
+    let keret = Rgb([0xa7, 0xa7, 0xa7]);
+    let almenu_sora = almenu_hely.1 + 60;
+    assert_eq!(*rust.get_pixel(almenu_hely.0, almenu_sora), keret);
+    assert_ne!(*rust.get_pixel(almenu_hely.0 - 1, almenu_sora), keret);
+    // a jobb vég a menü saját jobb keretéhez mérve: a PicaRust menüje a betűszélesség miatt
+    // 1 px-szel szélesebb lehet
+    let vonal = |kep: &RgbImage, x: u32, y: u32| -> Result<[Rgb<u8>; 4], String> {
+        let y = y + ELVALASZTO_SOR;
+        let jobb_keret = (x + 278..(x + 283).min(kep.width()))
+            .find(|oszlop| *kep.get_pixel(*oszlop, y) == keret)
+            .ok_or("nincs jobb keret az elválasztó sorában")?;
+        Ok([x + 5, x + 6, jobb_keret - 6, jobb_keret - 5].map(|oszlop| *kep.get_pixel(oszlop, y)))
+    };
+    assert_eq!(
+        vonal(&rust, menu_hely.0, menu_hely.1)?,
+        vonal(&py_menu, 0, 0)?,
+        "az elválasztó vonal két vége"
+    );
 
     // A maszkolás azonosítókhoz kötött. Egy új vagy PicasaPy-ban is tiltott sor nem tűnhet el
     // attól, hogy véletlenül sötét képpont került a teljes sor szélességébe.

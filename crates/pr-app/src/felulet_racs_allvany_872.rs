@@ -16,3 +16,6 @@ impl Proba {
         drop(self._mentes.take());
     }
 }
+
+#[path = "tulajdonsag_interakcio_tesztek.rs"]
+mod tulajdonsag_interakcio;

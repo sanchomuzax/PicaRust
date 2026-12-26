@@ -1,0 +1,348 @@
+use super::super::Proba;
+use crate::felulet_generalt::ImportalasAllapot;
+use crate::{MenuAllapot, TulajdonsagAllapot};
+use slint::platform::{Key, PointerEventButton, WindowEvent};
+use slint::{ComponentHandle, LogicalPosition, Model, Rgb8Pixel};
+use std::collections::HashMap;
+use std::path::PathBuf;
+
+#[test]
+fn menu_es_fejlec_kattintas_nezo_alt_enter_nyitja_zarja_a_panelt() -> Result<(), String> {
+    let mut proba = Proba::uj_gyorstarral(680, PathBuf::from(".tmp/905-fiok"))?;
+    proba.kep_kattintas(0, &[])?;
+    let _ = rajzol(&mut proba);
+    let teljes_racs = proba.app.get_racs_szelesseg();
+
+    proba.menupont_kattintas("menuView", "menuViewProperties")?;
+    assert!(proba.app.global::<TulajdonsagAllapot>().get_nyitva());
+    let _ = rajzol(&mut proba);
+    assert_eq!(
+        proba.app.get_racs_szelesseg(),
+        teljes_racs - 280.0,
+        "a PicasaPy-ban a rács a fiók mellé húzódik össze, nem alá"
+    );
+
+    let felso = proba.app.global::<MenuAllapot>().get_magassag() + 35.0;
+    proba.kattint(987.0, felso + 15.0, &[]);
+    assert!(!proba.app.global::<TulajdonsagAllapot>().get_nyitva());
+    let (x, y) = proba.cella_kozepe(0)?;
+    proba.dupla_kattintas(x, y);
+    assert!(
+        proba.app.get_nezo_nyitva(),
+        "a valódi dupla kattintás nyissa meg a nézőt"
+    );
+
+    let teljes_kepterulet = proba.app.get_nezo_kepterulet_szel();
+    alt_enter(&mut proba);
+    assert!(proba.app.global::<TulajdonsagAllapot>().get_nyitva());
+    assert_eq!(
+        proba.app.get_nezo_kepterulet_szel(),
+        teljes_kepterulet - 210.0,
+        "a néző képterülete a 210 px-es panel mellé húzódik össze"
+    );
+
+    let meret = proba.ablak.size();
+    proba.ablak.request_redraw();
+    let mut puffer = vec![Rgb8Pixel::default(); 1000 * meret.height as usize];
+    proba.ablak.draw_if_needed(|rajzolo| {
+        rajzolo.render(&mut puffer, 1000);
+    });
+    let panelen_kivuli_pont = puffer[80 * 1000 + 760];
+    assert_ne!(
+        panelen_kivuli_pont,
+        Rgb8Pixel::new(243, 243, 243),
+        "a 210 px-es nézőpanel bal széle x=790; x=760 a nézőterület része"
+    );
+    alt_enter(&mut proba);
+    assert!(!proba.app.global::<TulajdonsagAllapot>().get_nyitva());
+    Ok(())
+}
+
+#[test]
+fn kijelolesvaltas_frissit_es_elavult_tulajdonsagot_elutasit() -> Result<(), String> {
+    let mut proba = Proba::uj_gyorstarral(680, PathBuf::from(".tmp/905-fiok"))?;
+    proba.kep_kattintas(0, &[])?;
+    proba.menupont_kattintas("menuView", "menuViewProperties")?;
+    assert_eq!(
+        proba.app.global::<TulajdonsagAllapot>().get_fajl_cim(),
+        "0.jpg tulajdonságai:"
+    );
+
+    proba.kep_kattintas(1, &[])?;
+    proba.kezelo.utem(&proba.app);
+    assert_eq!(
+        proba.app.global::<TulajdonsagAllapot>().get_fajl_cim(),
+        "1.jpg tulajdonságai:"
+    );
+
+    // a régi kérés ugyanarra a képre, és a mostani kérés egy másik képre is elavult
+    let mostani = proba.kezelo.tulajdonsag.keres_id;
+    for (keres_id, ut) in [(mostani - 1, "album/1.jpg"), (mostani, "album/0.jpg")] {
+        proba
+            .kezelo
+            .eredmeny_ki
+            .send(crate::munkasok::Eredmeny::Tulajdonsagok {
+                keres_id,
+                foto_ut: PathBuf::from(ut),
+                sorok: vec![("Hely".to_owned(), "ELAVULT".to_owned())],
+            })
+            .map_err(|hiba| hiba.to_string())?;
+    }
+    proba.kezelo.utem(&proba.app);
+    assert_eq!(
+        proba.app.global::<TulajdonsagAllapot>().get_fajl_cim(),
+        "1.jpg tulajdonságai:"
+    );
+    assert!(!proba
+        .app
+        .global::<TulajdonsagAllapot>()
+        .get_sorok()
+        .iter()
+        .any(|sor| sor.ertek == "ELAVULT"));
+    Ok(())
+}
+
+// a sorok cseréje után a kirajzolás a Slint részleges rajzolójában pánikolt
+#[test]
+fn uj_sorok_kirajzolasa_a_nyitott_panelen_nem_panikol() -> Result<(), String> {
+    let mut proba = Proba::uj_gyorstarral(680, PathBuf::from(".tmp/905-fiok"))?;
+    proba.kep_kattintas(0, &[])?;
+    proba.menupont_kattintas("menuView", "menuViewProperties")?;
+    for kep in [0, 1, 0] {
+        proba.kep_kattintas(kep, &[])?;
+        // az első kirajzolás még az üres listát, a későbbiek a megérkezett sorokat látják
+        for _ in 0..500 {
+            let _ = rajzol(&mut proba);
+            let panel = proba.app.global::<TulajdonsagAllapot>();
+            if panel.get_sorok().row_count() > 0 {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        let _ = rajzol(&mut proba);
+        let panel = proba.app.global::<TulajdonsagAllapot>();
+        assert!(panel.get_sorok().row_count() > 0, "{kep}. kép: nincs sor");
+    }
+    Ok(())
+}
+
+// a PicasaPy menüpontja (`valtsFiokLapot`) a már nyitott panelt nyitva hagyja
+#[test]
+fn a_menupont_ujra_valasztva_nyitva_hagyja_a_panelt() -> Result<(), String> {
+    let mut proba = nyitott_panel()?;
+    for (menu, pont) in [
+        ("menuView", "menuViewProperties"),
+        ("menuPicture", "menuPictureProperties"),
+    ] {
+        proba.menupont_kattintas(menu, pont)?;
+        proba.kezelo.utem(&proba.app);
+        assert!(
+            proba.app.global::<TulajdonsagAllapot>().get_nyitva(),
+            "{pont}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn a_keson_erkezo_kulcsszavak_megjelennek_a_nyitott_panelen() -> Result<(), String> {
+    let mut proba = nyitott_panel()?;
+    let panel = proba.app.global::<TulajdonsagAllapot>();
+    assert_eq!(panel.get_kulcsszavak(), "");
+    for kulcsszo in ["tenger", "hegy"] {
+        let adat = pr_index::AllapotAdat {
+            kulcsszavak: Some(kulcsszo.to_owned()),
+            ..Default::default()
+        };
+        let _ = proba
+            .kezelo
+            .allapot
+            .borrow_mut()
+            .felirat_adatok_beallit(HashMap::from([("album/0.jpg".into(), adat)]));
+        proba.kezelo.utem(&proba.app);
+        assert_eq!(panel.get_kulcsszavak(), kulcsszo);
+    }
+    Ok(())
+}
+
+// a PicasaPy `selectedIndex`-e a leválasztott képen marad
+#[test]
+fn ctrl_kattintassal_levalasztott_kep_adata_a_panelen_marad() -> Result<(), String> {
+    let mut proba = nyitott_panel()?;
+    proba.kep_kattintas(0, &[Key::Control])?;
+    proba.kezelo.utem(&proba.app);
+    assert_eq!(proba.app.get_kijelolt_db(), 0);
+    let panel = proba.app.global::<TulajdonsagAllapot>();
+    assert!(panel.get_van_kijeloles());
+    assert_eq!(panel.get_fajl_cim(), "0.jpg tulajdonságai:");
+    Ok(())
+}
+
+#[test]
+fn uj_kepnel_a_lista_az_elejere_ugrik() -> Result<(), String> {
+    let mut proba = nyitott_panel()?;
+    let _ = rajzol(&mut proba);
+    proba.app.global::<TulajdonsagAllapot>().set_gorgetes(-40.0);
+    slint::platform::update_timers_and_animations();
+    proba.kep_kattintas(1, &[])?;
+    proba.kezelo.utem(&proba.app);
+    slint::platform::update_timers_and_animations();
+    assert_eq!(proba.app.global::<TulajdonsagAllapot>().get_gorgetes(), 0.0);
+    Ok(())
+}
+
+// a PicasaPy `WrapAtWordBoundaryOrAnywhere` módja a szóköz nélküli útvonalat is tördeli
+#[test]
+fn a_hosszu_szokoz_nelkuli_utvonal_tobb_sorba_tordel() -> Result<(), String> {
+    let mut proba = nyitott_panel()?;
+    let _ = rajzol(&mut proba);
+    let sor = |cimke: &str, ertek: String| crate::TulajdonsagSor {
+        cimke: cimke.into(),
+        ertek: ertek.into(),
+    };
+    let modell = proba.app.global::<TulajdonsagAllapot>().get_sorok();
+    modell
+        .as_any()
+        .downcast_ref::<slint::VecModel<crate::TulajdonsagSor>>()
+        .ok_or("a panel sorai nem VecModelben állnak")?
+        .set_vec(vec![
+            sor("Fájl útvonala", "W".repeat(200)),
+            sor("Fájlméret", "1 KB".to_owned()),
+        ]);
+    let kep = {
+        proba.ablak.request_redraw();
+        let mut puffer = vec![Rgb8Pixel::default(); 1000 * 680];
+        proba.ablak.draw_if_needed(|rajzolo| {
+            rajzolo.render(&mut puffer, 1000);
+        });
+        puffer
+    };
+    let utolso = (126..530)
+        .rev()
+        .find(|y| (730..980).any(|x| kep[y * 1000 + x].r < 100))
+        .ok_or("nincs szöveg a panelen")?;
+    assert!(utolso > 126 + 130, "az utolsó szövegsor: y={utolso}");
+    Ok(())
+}
+
+#[test]
+fn importalas_kozben_a_panel_nem_latszik() -> Result<(), String> {
+    let mut proba = nyitott_panel()?;
+    proba.app.global::<ImportalasAllapot>().set_nyitva(true);
+    let nyitott = rajzol(&mut proba);
+    proba.app.global::<TulajdonsagAllapot>().set_nyitva(false);
+    let csukott = rajzol(&mut proba);
+    let eltero = nyitott
+        .iter()
+        .zip(&csukott)
+        .enumerate()
+        .filter(|(i, (a, b))| i % 1000 >= 720 && a != b)
+        .count();
+    assert_eq!(eltero, 0, "a fiók az importálás panelje fölé rajzolódott");
+    Ok(())
+}
+
+#[test]
+fn a_nezo_paneljere_kattintva_nem_nyilik_a_nezo_menuje() -> Result<(), String> {
+    let mut proba = nyitott_panel()?;
+    let (x, y) = proba.cella_kozepe(0)?;
+    proba.dupla_kattintas(x, y);
+    assert!(proba.app.get_nezo_nyitva());
+    let _ = rajzol(&mut proba);
+    let menu_nyilt = |proba: &mut Proba, x: f32| {
+        let position = LogicalPosition::new(x, 400.0);
+        let button = PointerEventButton::Right;
+        let ablak = proba.app.window();
+        ablak.dispatch_event(WindowEvent::PointerMoved { position });
+        ablak.dispatch_event(WindowEvent::PointerPressed { position, button });
+        ablak.dispatch_event(WindowEvent::PointerReleased { position, button });
+        proba.kezelo.utem(&proba.app);
+        let menu = proba.app.global::<MenuAllapot>();
+        let nyitva = menu.get_helyi_nyitva();
+        menu.invoke_zarj();
+        nyitva
+    };
+    assert!(!menu_nyilt(&mut proba, 900.0), "a panel fölött");
+    assert!(menu_nyilt(&mut proba, 600.0), "a kép fölött");
+    Ok(())
+}
+
+#[test]
+fn csukott_panelnel_masik_kepre_valtva_a_lista_az_elejerol_indul() -> Result<(), String> {
+    let mut proba = nyitott_panel()?;
+    // a panel a rajzoláskor jön létre, előbb nem kattintható
+    let _ = rajzol(&mut proba);
+    proba.app.global::<TulajdonsagAllapot>().set_gorgetes(-40.0);
+    let felso = proba.app.global::<MenuAllapot>().get_magassag() + 35.0;
+    proba.kattint(987.0, felso + 15.0, &[]);
+    assert!(!proba.app.global::<TulajdonsagAllapot>().get_nyitva());
+    proba.kep_kattintas(1, &[])?;
+    proba.menupont_kattintas("menuView", "menuViewProperties")?;
+    proba.kezelo.utem(&proba.app);
+    let _ = rajzol(&mut proba);
+    let allapot = proba.app.global::<TulajdonsagAllapot>();
+    assert!(allapot.get_nyitva());
+    assert_eq!(allapot.get_gorgetes(), 0.0);
+    Ok(())
+}
+
+#[test]
+fn a_fejlec_gombjai_fole_allva_megjelenik_a_sugo() -> Result<(), String> {
+    let mut proba = nyitott_panel()?;
+    let felso = proba.app.global::<MenuAllapot>().get_magassag() + 35.0;
+    let krem = |kep: &[Rgb8Pixel]| {
+        let sorok = (felso as usize - 16)..(felso as usize + 4);
+        sorok
+            .flat_map(|y| (700..1000).map(move |x| y * 1000 + x))
+            .filter(|&i| kep[i] == Rgb8Pixel::new(244, 241, 229))
+            .count()
+    };
+    assert_eq!(krem(&rajzol(&mut proba)), 0);
+    for x in [733.0, 987.0] {
+        proba
+            .app
+            .window()
+            .dispatch_event(WindowEvent::PointerMoved {
+                position: LogicalPosition::new(x, felso + 15.0),
+            });
+        slint::platform::update_timers_and_animations();
+        assert!(krem(&rajzol(&mut proba)) > 500, "x={x}");
+    }
+    Ok(())
+}
+
+fn nyitott_panel() -> Result<Proba, String> {
+    let mut proba = Proba::uj_gyorstarral(680, PathBuf::from(".tmp/905-fiok"))?;
+    proba.kep_kattintas(0, &[])?;
+    proba.menupont_kattintas("menuView", "menuViewProperties")?;
+    proba.kezelo.utem(&proba.app);
+    assert!(proba.app.global::<TulajdonsagAllapot>().get_nyitva());
+    Ok(proba)
+}
+
+fn rajzol(proba: &mut Proba) -> Vec<Rgb8Pixel> {
+    proba.ablak.request_redraw();
+    let mut puffer = vec![Rgb8Pixel::default(); 1000 * 680];
+    proba.ablak.draw_if_needed(|rajzolo| {
+        rajzolo.render(&mut puffer, 1000);
+    });
+    proba.kezelo.utem(&proba.app);
+    puffer
+}
+
+fn alt_enter(proba: &mut Proba) {
+    let ablak = proba.app.window();
+    ablak.dispatch_event(WindowEvent::KeyPressed {
+        text: Key::Alt.into(),
+    });
+    ablak.dispatch_event(WindowEvent::KeyPressed {
+        text: Key::Return.into(),
+    });
+    ablak.dispatch_event(WindowEvent::KeyReleased {
+        text: Key::Return.into(),
+    });
+    ablak.dispatch_event(WindowEvent::KeyReleased {
+        text: Key::Alt.into(),
+    });
+    proba.kezelo.utem(&proba.app);
+}

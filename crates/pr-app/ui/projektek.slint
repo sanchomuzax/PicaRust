@@ -8,10 +8,15 @@ export struct ExportaltMappa {
     ut: string,
     // a projekt- és az egyéb mappák képeinek száma
     db: int,
+    // a mappa besorolása: a helyi menü ezt pipálja
+    kategoria: string,
 }
 
 export global ProjektAllapot {
+    // az „Exportált képek” sorai: a nyilvántartott exportcélok, a besorolásukkal
     in property <[ExportaltMappa]> mappak;
+    in property <[ExportaltMappa]> nyilvantartott;
+    in property <[ExportaltMappa]> besorolt;
     // a „Projects (internal)” besorolású mappák
     in property <[ExportaltMappa]> projekt-mappak;
     // az Egyebek gyűjtemény sorai is itt vannak, hogy az app.slint ne nőjön
@@ -204,7 +209,7 @@ export component ProjektekSzakasz inherits Rectangle {
             y: root.export-teteje + i * 22px;
             width: root.width;
             ut: mappa.ut;
-            kategoria: "";
+            kategoria: mappa.kategoria;
             kivalasztott: mappa.ut == ProjektAllapot.aktiv-ut;
             valasztva => { ProjektAllapot.valasztva(mappa.ut); }
 
