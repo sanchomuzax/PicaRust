@@ -67,6 +67,7 @@ struct Figyeles {
     gyorstar: PathBuf,
     fo_gyoker: PathBuf,
     felulet_ki: Sender<FeluletiEsemeny>,
+    iro: Option<Rc<BeallitasIro>>,
 }
 
 /// Az elfogadás élő hatásainak címzettjei.
@@ -180,9 +181,20 @@ pub(super) fn importcel_celja(
 /// Az új importálási cél a figyelt mappák közé kerül (PicasaPy `watchImportDestination`);
 /// a már figyelt, illetve figyelt mappa alatti cél nem kerül be újra.
 fn importcel_figyelese(figyeles: Figyeles, cel: String) {
+    let iro = figyeles.iro.as_deref().map(BeallitasIro::masolat);
+    let Figyeles {
+        gyorstar,
+        fo_gyoker,
+        felulet_ki,
+        ..
+    } = figyeles;
     std::thread::spawn(move || {
-        let figyelt =
-            beallitas_tar::figyelt_gyokerek_beolvas(&figyeles.gyorstar, &figyeles.fo_gyoker);
+        // a mappák újraolvasása a beállításokat is beolvassa: a sorban álló mentés előtt a
+        // régi értékeket hozná vissza
+        if iro.is_some_and(|iro| !iro.varj_hataridovel(OLVASAS_VARAKOZAS)) {
+            naplo("az importálási cél figyelése a beállítások mentése előtt indul");
+        }
+        let figyelt = beallitas_tar::figyelt_gyokerek_beolvas(&gyorstar, &fo_gyoker);
         let Some(cel) = importcel_celja(
             &cel,
             &figyelt,
@@ -194,27 +206,26 @@ fn importcel_figyelese(figyeles: Figyeles, cel: String) {
             return;
         };
         let cel_ut = PathBuf::from(&cel);
-        match crate::picasa_atvetel_felulet::figyelt_mappak_mentese(
-            &figyeles.fo_gyoker,
-            &figyeles.gyorstar,
-            &[cel],
-        ) {
+        match crate::picasa_atvetel_felulet::figyelt_mappak_mentese(&fo_gyoker, &gyorstar, &[cel]) {
             // bezárt programnál nincs, akinek jelenteni
-            Ok(_) => drop(
-                figyeles
-                    .felulet_ki
-                    .send(FeluletiEsemeny::ImportUtaniUjratoltes(
-                        figyeles.gyorstar,
-                        vec![cel_ut],
-                    )),
-            ),
+            Ok(_) => drop(felulet_ki.send(FeluletiEsemeny::ImportUtaniUjratoltes(
+                gyorstar,
+                vec![cel_ut],
+            ))),
             Err(ok) => naplo(&format!("az importálási cél figyelése nem menthető: {ok}")),
         }
     });
 }
 
-/// Induláskor a háttérben beolvasott `beallitasok.ini` értékeket alkalmazza a felületre.
+/// Induláskor a háttérben beolvasott `beallitasok.ini` értékeket alkalmazza a felületre. A
+/// mappák későbbi újraolvasásának értékei kimaradnak: egy közben elfogadott módosításnál
+/// régebbiek lehetnek, és a nyitott ablak OK gombja visszamentené őket (#874).
 pub(crate) fn indulo_beallitas_alkalmazasa(app: &AppWindow, indulo: &InduloBeallitas) {
+    let b = app.global::<BeallitasokAllapot>();
+    if b.get_betoltve() {
+        return;
+    }
+    b.set_betoltve(true);
     let ertekek = BeallitasErtekek::taroltbol(&indulo.tarolt, &indulo.rendszer_mappak);
     ertekek.allapotra(app);
     kapcsolok_alkalmazasa(app, ertekek.segedjelolesek, ertekek.effektusok);
@@ -255,6 +266,7 @@ pub(crate) fn bekot_kezelo_valasztoval(
         gyorstar,
         fo_gyoker: kezelo.gyoker.clone(),
         felulet_ki: kezelo.felulet_ki.clone(),
+        iro: iro.clone(),
     });
     let hatasok = Hatasok {
         allapot: Rc::clone(&kezelo.allapot),
@@ -388,10 +400,11 @@ fn bekot_mentes(
                 t.elfogadott = Some(uj.clone());
             }
         }
-        hatasok.alkalmaz(&app, &uj, &regi);
+        // előbb a mentés áll sorba: az élő hatások újraolvasása már ezt várja meg
         if let Some(iro) = &iro {
             iro.ment(uj.valtozasok(&regi));
         }
+        hatasok.alkalmaz(&app, &uj, &regi);
     });
 }
 

@@ -372,6 +372,73 @@ fn a_halozatra_mutato_link_celja_nem_figyelheto_874() {
     assert_eq!(felvett, None, "a linkként figyelt gyökér alatti cél");
 }
 
+/// A tárolt beállítások úgy, ahogy a mappák újraolvasása háttérszálon beolvassa őket.
+fn ujraolvasott(p: &Kornyezet) -> Result<crate::munkasok::InduloBeallitas, String> {
+    let (gyorstar, keptar) = (p.gyorstar.clone(), p.keptar.clone());
+    std::thread::spawn(move || {
+        crate::munkasok::figyelt_gyokerek::indulo_beallitas(&gyorstar, &keptar)
+    })
+    .join()
+    .map_err(|_| "az olvasó szál pánikolt".to_owned())
+}
+
+#[test]
+fn a_kesve_erkezo_ujraolvasas_nem_irja_at_a_nyitott_ablakot_874() -> Result<(), String> {
+    let mut p = Kornyezet::uj("kesoi-olvasas")?;
+    let regi = ujraolvasott(&p)?;
+    p.nyit();
+    let geo = DialogGeometria::az_ablakban(&p.ablak);
+    kattint(&p.ablak, geo.jelolo(6.0));
+    super::indulo_beallitas_alkalmazasa(&p.app, &regi);
+    let app = p.app.clone_strong();
+    let b = app.global::<BeallitasokAllapot>();
+    assert!(!b.get_p_effektusok(), "a piszkozat elveszett");
+    kattint(&p.ablak, geo.ok());
+    let mentve = |ut: &Path| beallitas_tar::ertek(ut, "view/uiTransitions");
+    varj_ini_feltetelre(&p.gyorstar, "OK mentése", |ut| {
+        mentve(ut).as_deref() == Some("false")
+    })?;
+
+    // a mentés előtt beolvasott érték az újranyitott ablakba érkezik, majd újabb OK
+    p.nyit();
+    super::indulo_beallitas_alkalmazasa(&p.app, &regi);
+    billentyu(&p.ablak, Key::Return);
+    assert!(!b.get_nyitva());
+    p.porget(Duration::from_millis(300));
+    assert_eq!(mentve(&p.gyorstar).as_deref(), Some("false"));
+    assert!(!b.get_effektusok());
+    Ok(())
+}
+
+#[test]
+fn az_uj_importalasi_cel_ujraolvasasa_megvarja_a_mentest_874() -> Result<(), String> {
+    let mut p = Kornyezet::uj("ujraolvasas-sorrend")?;
+    let cel = mappa(&p, "Importalt")?;
+    p.nyit();
+    let geo = DialogGeometria::az_ablakban(&p.ablak);
+    kattint(&p.ablak, geo.jelolo(54.0));
+    let app = p.app.clone_strong();
+    app.global::<BeallitasokAllapot>()
+        .set_p_import_cel(szoveg(&cel));
+    if let Some(iro) = &p.kezelo.oldalsav_kezelo.borrow().iro {
+        iro.kesleltet(Duration::from_millis(700));
+    }
+    kattint(&p.ablak, geo.ok());
+    assert!(app.get_nezo_egy_kattintas_kilepes());
+    let gyorstar = p.gyorstar.clone();
+    varj_feltetelre(
+        "a célmappa figyelt",
+        || p.porget(Duration::from_millis(20)),
+        || figyelt_mappak(&gyorstar).contains(&cel),
+    )?;
+    p.porget(Duration::from_millis(2500));
+    assert!(
+        app.get_nezo_egy_kattintas_kilepes(),
+        "a mentés előtti érték jött vissza"
+    );
+    Ok(())
+}
+
 // az importálás, az exportálás és a Beállítások külön szálon ment ugyanabba a fájlba
 #[test]
 fn a_parhuzamos_mentesek_egymas_kulcsait_nem_irjak_felul_874() -> Result<(), String> {
