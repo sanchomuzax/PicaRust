@@ -362,7 +362,7 @@ impl Proba {
     }
 
     fn helyi_menu_tetel_kattintas(&mut self, azonosito: &str) -> Result<(), String> {
-        self.menupontok.borrow_mut().clear();
+        self.menupontok.borrow_mut().retain(|m| m.0 == -1);
         // az első mappasor közepe a Mappák fejléce alatt, amely az Albumok szakasszal mozog
         let hely = LogicalPosition::new(60.0, self.app.get_mappafejlec_y() + 33.0);
         let ablak = self.app.window();
@@ -459,7 +459,7 @@ impl Proba {
         fomenu: &str,
         azonosito: &str,
     ) -> Result<(), String> {
-        self.menupontok.borrow_mut().clear();
+        self.menupontok.borrow_mut().retain(|m| m.0 == -1); // a címek egyszer jelentenek
         self.menut_rajzol();
         let cim_sor = {
             let menu = self.app.global::<MenuAllapot>();
@@ -472,7 +472,7 @@ impl Proba {
             .menupontok
             .borrow()
             .iter()
-            .find(|(panel, sor, ..)| *panel == -1 && *sor == cim_sor as i32)
+            .rfind(|(panel, sor, ..)| *panel == -1 && *sor == cim_sor as i32)
             .copied()
             .ok_or_else(|| format!("nem rajzolódott ki a(z) {fomenu} főmenü"))?;
         self.kattint(
@@ -481,7 +481,7 @@ impl Proba {
             &[],
         );
 
-        self.menupontok.borrow_mut().clear();
+        self.menupontok.borrow_mut().retain(|m| m.0 == -1);
         self.menut_rajzol();
         let (gyoker_panel, panel_sor, item_sor, nyitando) = {
             let menu = self.app.global::<MenuAllapot>();
@@ -524,7 +524,7 @@ impl Proba {
                 .copied()
                 .ok_or_else(|| format!("nem rajzolódott ki az almenü: {azonosito}"))?;
             self.kattint(parent.2 + parent.4 / 2.0, parent.3 + parent.5 / 2.0, &[]);
-            self.menupontok.borrow_mut().clear();
+            self.menupontok.borrow_mut().retain(|m| m.0 == -1);
             self.menut_rajzol();
         }
         let item_pont = self
