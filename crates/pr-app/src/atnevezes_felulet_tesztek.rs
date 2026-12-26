@@ -71,7 +71,7 @@ fn a_702_windows_a_sajat_rovid_formajat_hasznalja_es_kihagyja_a_kornyezetet() {
     // a mintában már szereplő másodperc nem kerül bele még egyszer, az idézett szöveg nem elválasztó
     for (minta, vart) in [
         ("H:mm:ss", "H:mm:ss"),
-        ("h:mm:ss tt", "h:mm:ss Ap"),
+        ("h:mm:ss tt", "h:mm:ss AP"),
         ("H'h'mm", "H'h'mm'ss"),
         ("H\"s\"mm", "H's'mm'ss"),
     ] {

@@ -291,7 +291,8 @@ pub(super) fn windows_minta(
                     "s"
                 }
             }
-            't' if !datum && (1..=2).contains(&hossz) => "Ap",
+            // a Qt az egy- és a kétbetűs alakból is nagybetűs napszakot ad (`winToQtFormat`)
+            't' if !datum && (1..=2).contains(&hossz) => "AP",
             _ => return None,
         };
         ertelmezheto = true;
@@ -539,7 +540,7 @@ fn kovetkezo_qt_token<'a>(maradek: &mut &'a str, idezet: &mut bool) -> Option<Qt
     }
     let hossz = if *idezet || !jel.is_ascii_alphabetic() {
         jel.len_utf8()
-    } else if maradek.starts_with("Ap") {
+    } else if maradek.starts_with("Ap") || maradek.starts_with("AP") {
         2
     } else {
         maradek.len() - maradek.trim_start_matches(jel).len()
@@ -621,6 +622,8 @@ fn mezo(elem: &str, forma: &Forma, idopont: &Idopont) -> String {
         }
         "Ap" if idopont.ora < 12 => return forma.delelott.clone(),
         "Ap" => return forma.delutan.clone(),
+        "AP" if idopont.ora < 12 => return forma.delelott.to_uppercase(),
+        "AP" => return forma.delutan.to_uppercase(),
         "MM" | "M" => idopont.ho,
         "dd" | "d" => idopont.nap,
         "HH" | "H" => idopont.ora,

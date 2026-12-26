@@ -128,7 +128,7 @@ fn tdd915_ragozott_honapnev_d_mmmm_egyutt_picasapy_szerint() -> Result<(), Strin
         })
         .ok_or_else(|| "a dátumminta olvashatatlan".to_owned())
     };
-    // d MMMM együtt: PicasaPy/Qt kimenetében ragozott ('1 августа 2004')
+    // a d és az MMMM együtt: a PicasaPy ragozott hónapnevet ír
     assert_eq!(
         datum::datum_utotag_beallitassal("2004-08-01T14:30:45", &beallitas("d MMMM yyyy")?),
         "1 августа 2004 14.30.45"
@@ -138,7 +138,7 @@ fn tdd915_ragozott_honapnev_d_mmmm_egyutt_picasapy_szerint() -> Result<(), Strin
         datum::datum_utotag_beallitassal("2004-08-01T14:30:45", &beallitas("d MMM yyyy")?),
         "1 авг. 2004 14.30.45"
     );
-    // önálló MMMM (nap nélkül) és ddd + MMMM: alanyeset marad
+    // a nap száma nélkül, önállóan vagy a hét napjával együtt, a hónapnév alanyesetben marad
     assert_eq!(
         datum::datum_utotag_beallitassal("2004-08-01T14:30:45", &beallitas("MMMM yyyy")?),
         "август 2004 14.30.45"
@@ -183,6 +183,38 @@ fn tdd915_nem_latin_betu_utan_nincs_extra_elvalaszto() -> Result<(), String> {
         datum::datum_utotag_beallitassal("2004-08-01T14:30:45", &beallitas),
         "2004-08-01 14時3045"
     );
+    Ok(())
+}
+
+#[test]
+fn tdd915_windows_napszak_nagybetus() -> Result<(), String> {
+    for ido in ["h:mm t", "h:mm tt"] {
+        let beallitas = datum::windows_beallitas(datum::WindowsMinta {
+            datum: "yyyy-MM-dd".to_owned(),
+            ido: ido.to_owned(),
+            datum_elvalaszto: "-".to_owned(),
+            ido_elvalaszto: ":".to_owned(),
+            delelott: "am".to_owned(),
+            delutan: "pm".to_owned(),
+            honap_rovid: vec![],
+            honap_hosszu: vec![],
+            honap_rovid_ragozott: vec![],
+            honap_hosszu_ragozott: vec![],
+            hetnap_rovid: vec![],
+            hetnap_hosszu: vec![],
+        })
+        .ok_or_else(|| format!("az időminta olvashatatlan: {ido}"))?;
+        for (idopont, vart) in [
+            ("2004-08-01T09:30:45", "2004-08-01 9.30.45 AM"),
+            ("2004-08-01T14:30:45", "2004-08-01 2.30.45 PM"),
+        ] {
+            assert_eq!(
+                datum::datum_utotag_beallitassal(idopont, &beallitas),
+                vart,
+                "{ido}"
+            );
+        }
+    }
     Ok(())
 }
 
@@ -362,7 +394,7 @@ fn tdd915_horgony_es_kurzor_az_atnevezett_horgonykepen_marad() -> Result<(), Str
     let tar = Tar::uj("atnevezes-915-horgony")?;
     let (mut p, forras) = keptar(&tar, &["a.jpg", "b.jpg", "c.jpg", "d.jpg"])?;
 
-    // 4a: Shift-kijelölés a.jpg (horgony) -> b.jpg (kurzor); átnevezés zz-re (a rács végére kerülnek)
+    // 4a: Shift-kijelölés a.jpg (horgony) -> b.jpg (kurzor); az új név miatt a rács végére kerülnek
     p.kep_kattintas(sorszam(&p, &forras.join("a.jpg")).ok_or("a.jpg")?, &[])?;
     p.kep_kattintas(
         sorszam(&p, &forras.join("b.jpg")).ok_or("b.jpg")?,
