@@ -10,10 +10,8 @@ use slint::{ComponentHandle, Model, ModelRc, VecModel};
 use std::rc::Rc;
 
 use crate::felulet::importalas_felulet::bezarast_visszatart;
-use crate::felulet_generalt::BeallitasokAllapot;
-use crate::felulet_generalt::{
-    DuplikatumAllapot, ImportalasAllapot, KeresoAllapot, RejtettJelszoAllapot,
-};
+use crate::felulet_generalt::{BeallitasokAllapot, DuplikatumAllapot, ImportalasAllapot};
+use crate::felulet_generalt::{KeresoAllapot, RejtettJelszoAllapot};
 use crate::gyorsbill::{self, Felulet, Hatokor, Kotes, Nezettipus, ParancsAzonosito};
 use crate::lemezen_megkeres_felulet::Cel;
 use crate::mappalista_nezet::MenuTetel as MappanezetTetel;
@@ -342,8 +340,7 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
         // a PicasaPy `folderLocateEnabled` szabálya
         Parancs::LemezenKereses(Cel::Mappa) => !allapot.album_nezet && allapot.mappak > 0,
         // nézőben is kattintható, a billentyűje ott a kötéstábla szerint nem él
-        Parancs::IndexkepMeret(_) => true,
-        Parancs::SzinKereses(_) => true,
+        Parancs::IndexkepMeret(_) | Parancs::SzinKereses(_) => true,
         Parancs::SzovegMenu(parancs) => {
             szovegmenu_felulet::engedelyezett(
                 *parancs,
