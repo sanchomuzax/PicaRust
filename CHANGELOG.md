@@ -6,6 +6,12 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.112.0] - 2026-12-26
+
+- A Beállítások ablakban a Tallózással választott mappa akkor sem vész el, ha közben OK-t nyomtál és újranyitottad az ablakot; a célmezőbe kattintva a fókusz és a keret is odakerül, a Shift+F1 pedig részletes súgót ad. A nézőben az egykattintásos kilépés a rendszer dupla kattintási idejét várja ki, videón pedig már a lenyomásra visszalép. (#874)
+- Ha a nézőben megnyitott kép a háttérben eltűnik, a Retusálás, a Kiegyenesítés és a Szöveg eszköz a lapozáshoz hasonlóan viselkedik, az átnevezett kép és videó adatai pedig megmaradnak az új néven (#922).
+- A Mentés visszavonása külső képmódosítás után is visszaadja a kép forgatását és megőrzi a korábbi feliratot, az eredeti visszaállítása pedig a PicasaPy szerint nem aktiválja újra az eredetik mappájában maradt feliratot (#928).
+
 ## [0.111.0] - 2026-12-26
 
 - A nézőben a Fájl menü Áthelyezés új mappába pontja a bélyegképsor közepén álló képet viszi át, nem a rács kijelölését. Mentés közben átnevezett képnél a szerkesztés és a képaláírás az új néven is megmarad, rejtett képnél pedig a képaláírás a bélyegképsor közepén álló képé, ahogy a PicasaPy-ban. Ha a sor utolsó képe a lemezről törlődik, a nagy kép látszik tovább. (#718)
