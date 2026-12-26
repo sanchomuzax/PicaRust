@@ -11,6 +11,7 @@ export global SzovegMenuAllapot {
     in-out property <bool> nem-ures;
     in-out property <bool> beillesztheto;
     in-out property <bool> visszavonhato;
+    in-out property <bool> csak-olvashato;
 
     // A visszavonási és az Újra verem (#530) közös állapota; a két mező előzményeit a Rust oldal
     // tartja (0: keresőmező, 1: Picasa-adatátvétel mappamezője). A `visszavont-*` az utolsó
@@ -61,6 +62,7 @@ export component SzovegMenuFogo inherits TouchArea {
     in property <bool> kijelolt;
     in property <bool> nem-ures;
     in property <bool> visszavonhato;
+    in property <bool> csak-olvashato: false;
     callback fokusz-kerve();
 
     // Rejtett próba-TextInput a vágólap ellenőrzésére (#516): a Slint nem ad közvetlen
@@ -87,6 +89,7 @@ export component SzovegMenuFogo inherits TouchArea {
         if (esemeny.button == PointerEventButton.right && esemeny.kind == PointerEventKind.up) {
             vagolap-proba.text = "";
             vagolap-proba.paste();
+            SzovegMenuAllapot.csak-olvashato = root.csak-olvashato;
             SzovegMenuAllapot.kerve(root.parbeszed, root.kijelolt, root.nem-ures,
                 vagolap-proba.text != "", root.visszavonhato,
                 self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);

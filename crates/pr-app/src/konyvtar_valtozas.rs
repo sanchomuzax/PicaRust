@@ -612,6 +612,7 @@ mod torles_tesztek {
     use crate::munkasok::{Foto, Mappa};
     use crate::ures_allapot::tesztek::probaablak;
     use slint::PhysicalSize;
+    use std::sync::atomic::{AtomicUsize, Ordering};
     type Proba = (
         Rc<slint::platform::software_renderer::MinimalSoftwareWindow>,
         AppWindow,
@@ -619,7 +620,13 @@ mod torles_tesztek {
         PathBuf,
     );
     fn torles_proba() -> Result<Proba, String> {
-        let gyoker = std::env::temp_dir().join(format!("pr-torles-racs-{}", std::process::id()));
+        // a próbák egyszerre futnak: közös mappában egymás alól törölnék a fájlokat (#913)
+        static SORSZAM: AtomicUsize = AtomicUsize::new(0);
+        let gyoker = std::env::temp_dir().join(format!(
+            "pr-torles-racs-{}-{}",
+            std::process::id(),
+            SORSZAM.fetch_add(1, Ordering::Relaxed)
+        ));
         let _ = std::fs::remove_dir_all(&gyoker);
         let gyorstar = gyoker.join("gyorstar");
         std::fs::create_dir_all(&gyorstar).map_err(|e| e.to_string())?;

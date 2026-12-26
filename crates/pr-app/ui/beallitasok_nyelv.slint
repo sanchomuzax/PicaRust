@@ -1,0 +1,196 @@
+// A Beállítások nyelvválasztója (#874): a PicasaPy `SUPPORTED_LANGUAGES` listája a saját
+// nyelvű nevekkel (`OWN_LANGUAGE_NAMES`), elöl a rendszerbeállítás tétele.
+
+export struct NyelvSor {
+    kod: string,
+    nev: string,
+}
+
+export global NyelvKatalogus {
+    out property <[NyelvSor]> sorok: [
+        { kod: "system", nev: "Alapértelmezett rendszerbeállítás" },
+        { kod: "ar", nev: "العربية" },
+        { kod: "fa", nev: "فارسی" },
+        { kod: "iw", nev: "עִבְרִית" },
+        { kod: "id", nev: "Bahasa Indonesia" },
+        { kod: "ca", nev: "Català" },
+        { kod: "da", nev: "Dansk" },
+        { kod: "de", nev: "Deutsch" },
+        { kod: "enUK", nev: "English (UK)" },
+        { kod: "en", nev: "English (US)" },
+        { kod: "es", nev: "Español" },
+        { kod: "fr", nev: "Français" },
+        { kod: "hr", nev: "Hrvatski" },
+        { kod: "it", nev: "Italiano" },
+        { kod: "lv", nev: "Latviešu" },
+        { kod: "lt", nev: "Lietuvių" },
+        { kod: "hu", nev: "Magyar" },
+        { kod: "nl", nev: "Nederlands" },
+        { kod: "no", nev: "Norsk" },
+        { kod: "pl", nev: "Polski" },
+        { kod: "pt", nev: "Português" },
+        { kod: "pt-BR", nev: "Português do Brasil" },
+        { kod: "ro", nev: "Română" },
+        { kod: "sk", nev: "Slovenský" },
+        { kod: "sl", nev: "Slovenščina" },
+        { kod: "fi", nev: "Suomi" },
+        { kod: "sv", nev: "Svenska" },
+        { kod: "fil", nev: "Filipino" },
+        { kod: "vi", nev: "Tiếng Việt" },
+        { kod: "tr", nev: "Türkçe" },
+        { kod: "cs", nev: "Česky" },
+        { kod: "el", nev: "Ελληνικά" },
+        { kod: "ru", nev: "Русский" },
+        { kod: "sr", nev: "Српски" },
+        { kod: "uk", nev: "Українська" },
+        { kod: "bg", nev: "Български" },
+        { kod: "hi", nev: "हिन्दी" },
+        { kod: "th", nev: "ภาษาไทย" },
+        { kod: "zh-CN", nev: "中文(简体)" },
+        { kod: "zh-TW", nev: "中文 (繁體)" },
+        { kod: "ja", nev: "日本語" },
+        { kod: "ko", nev: "한국어" },
+    ];
+
+    // a rendszer-tétel a gép területi beállítását is mutatja, pl. „(hu-HU)”
+    public pure function felirat(sor: NyelvSor, utotag: string) -> string {
+        return sor.kod == "system" && utotag != "" ? sor.nev + " (" + utotag + ")" : sor.nev;
+    }
+}
+
+// A zárt lenyíló felirata: a kiválasztott nyelv neve.
+export component NyelvFelirat inherits Rectangle {
+    in property <string> kod;
+    in property <string> utotag;
+
+    for sor in NyelvKatalogus.sorok: Rectangle {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+
+        if sor.kod == root.kod: Text {
+            x: 6px;
+            y: (parent.height - self.height) / 2 + 1px;
+            width: max(0px, parent.width - 26px);
+            text: NyelvKatalogus.felirat(sor, root.utotag);
+            font-size: 12px;
+            color: #1c1b19;
+            overflow: elide;
+        }
+    }
+}
+
+// A nyitott lista a PicasaPy `PicasaComboBox.qml` rajzával: árnyék, 1 képpontos keret, sík
+// kitöltés, alul két fénysor, 20 képpontos sorok, jobb szélen vékony görgetősáv.
+export component NyelvLista inherits Rectangle {
+    in property <string> kijelolt;
+    in property <string> utotag;
+    callback valasztva(string);
+
+    // az egér alatti sor; -1, amíg a mutató nem járt a listán
+    property <int> lebego: -1;
+    property <length> sor-magas: 20px;
+    property <length> teljes: NyelvKatalogus.sorok.length * sor-magas;
+    property <length> huvelyk-magas: max(24px, floor(flick.height * (flick.height / teljes) / 1px) * 1px);
+
+    background: #d6d6d6;
+
+    Rectangle {
+        x: 1px;
+        y: 1px;
+        width: parent.width - 2px;
+        height: parent.height - 2px;
+        background: #e8e8e8;
+        border-width: 1px;
+        border-color: #bababa;
+    }
+    Rectangle { x: 3px; y: parent.height - 4px; width: parent.width - 6px; height: 1px; background: #f8f8f8; }
+    Rectangle { x: 2px; y: parent.height - 3px; width: parent.width - 4px; height: 1px; background: #f0f0f0; }
+
+    flick := Flickable {
+        x: 2px;
+        y: 2px;
+        width: parent.width - 4px;
+        height: parent.height - 4px;
+        viewport-width: self.width;
+        viewport-height: root.teljes;
+
+        for sor[i] in NyelvKatalogus.sorok: Rectangle {
+            x: 0px;
+            y: i * root.sor-magas;
+            width: flick.width;
+            height: root.sor-magas;
+
+            property <bool> kiemelt: root.lebego >= 0 ? root.lebego == i : sor.kod == root.kijelolt;
+
+            // nyitáskor a kiválasztott nyelv a lista tetejére kerül
+            init => {
+                if (sor.kod == root.kijelolt) {
+                    flick.viewport-y = -max(0px, min(i * root.sor-magas, root.teljes - flick.height));
+                }
+            }
+
+            Rectangle {
+                visible: parent.kiemelt;
+                x: 1px;
+                width: parent.width - 2px;
+                border-radius: 2px;
+                background: #83a7bd;
+            }
+
+            // a mintán a felirat a lista bal szélén kezdődik (a Qt a tartalmat a margóra teszi)
+            Text {
+                x: 0px;
+                y: 1px;
+                width: parent.width - 4px;
+                height: parent.height;
+                vertical-alignment: center;
+                text: NyelvKatalogus.felirat(sor, root.utotag);
+                font-size: 11px;
+                color: parent.kiemelt ? #ffffff : #1c1b19;
+                overflow: elide;
+            }
+
+            terulet := TouchArea {
+                changed has-hover => {
+                    if (self.has-hover) { root.lebego = i; }
+                }
+                clicked => { root.valasztva(sor.kod); }
+            }
+        }
+    }
+
+    // a görgetősáv a lista jobb szélén
+    Rectangle {
+        x: root.width - 12px;
+        y: 2px;
+        width: 10px;
+        height: flick.height;
+        background: #e3e3e399;
+
+        Rectangle {
+            x: 0px;
+            y: floor((parent.height - root.huvelyk-magas)
+                * (-flick.viewport-y / max(1px, root.teljes - flick.height)) / 1px) * 1px;
+            width: 10px;
+            height: root.huvelyk-magas;
+            border-radius: 5px;
+            background: @linear-gradient(90deg, #c3c3c3 0%, #eaeaea 89%, #dbdbdb 100%);
+        }
+
+        huzo := TouchArea {
+            property <length> fogas;
+            pointer-event(esemeny) => {
+                if (esemeny.kind == PointerEventKind.down) { self.fogas = -flick.viewport-y; }
+            }
+            moved => {
+                if (self.pressed) {
+                    flick.viewport-y = -max(0px, min(root.teljes - flick.height,
+                        self.fogas + (self.mouse-y - self.pressed-y)
+                            * ((root.teljes - flick.height) / max(1px, parent.height - root.huvelyk-magas))));
+                }
+            }
+        }
+    }
+}

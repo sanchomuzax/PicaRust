@@ -212,6 +212,7 @@ struct ElokeszitettAblak {
     kezelo: Kezelo,
     munkak: Arc<Sorban<Munka>>,
     tarsitas: crate::megnyitas_ezzel_felulet::Orzo,
+    _beallitasok: crate::beallitasok_felulet::Orzo,
 }
 
 #[cfg(test)]
@@ -352,6 +353,7 @@ fn elokeszit_ablakot(
     crate::szoveg_betuk::bekot_rajzolo(&app);
     let tarsitas =
         crate::megnyitas_ezzel_felulet::bekot_kepernyokephez(&app, &kezelo.allapot, &cel.gyorstar);
+    let beallitasok = crate::beallitasok_felulet::bekot_kezelo(&app, &kezelo);
     kezelo.inditsd_a_keresot(&app, &cel.gyorstar);
     kezelo.frissit_allapotsort(&app);
     // a tárolt nézetbeállítás (fanézet, rendezés) a képen is érvényes, mint az ablakban
@@ -387,6 +389,7 @@ fn elokeszit_ablakot(
         kezelo,
         munkak,
         tarsitas,
+        _beallitasok: beallitasok,
     })
 }
 
@@ -429,6 +432,7 @@ fn keszit_menuvel_belso(
         mut kezelo,
         munkak,
         tarsitas,
+        _beallitasok,
     } = elokeszit_ablakot(cel, felirat_mod_kapcsolo)?;
 
     if let Some(szoveg) = &cel.kereses {
@@ -702,6 +706,9 @@ pub fn png_osszevetese(
     kepek_osszevetese(&elso, &masodik, csatorna_kuszob)
 }
 
+#[cfg(test)]
+#[path = "beallitasok_kepernyokep_tesztek.rs"]
+mod beallitasok_tesztek;
 #[cfg(test)]
 #[path = "duplikatum_kepernyokep_tesztek.rs"]
 mod duplikatum_tesztek;

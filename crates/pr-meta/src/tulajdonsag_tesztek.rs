@@ -249,5 +249,8 @@ fn ures_png_es_serult_bemenet_ures_metaadatot_ad() {
     let adat = olvas(png);
     assert_eq!(adat, Default::default());
     assert_eq!(olvas(b"not an image"), Default::default());
-    assert_eq!(olvas_folyambol(Cursor::new(b"\xff\xd8\xff\xe1\xff\xff")), Default::default());
+    assert_eq!(
+        olvas_folyambol(Cursor::new(b"\xff\xd8\xff\xe1\xff\xff")),
+        Default::default()
+    );
 }

@@ -28,7 +28,16 @@ pub use crate::redeye::{foltok_szama, Szemkor};
 /// kulcs nélkül minden `crop64` kimarad, érvényes kulcsnál az utolsó `crop64` a kulcs értékét
 /// kapja, hibás kulcsnál a lánc marad. A láncot az ép előtagig olvassa ([`crate::lanc`]).
 pub fn tenyleges_lepesek(lanc: &str, crop: Option<&str>) -> Vec<Lepes> {
-    let lepesek = crate::lanc::ertelmez(lanc).lepesek;
+    normalizalt_vagas(crate::lanc::ertelmez(lanc).lepesek, crop)
+}
+
+/// Mint a [`tenyleges_lepesek`], de az ismeretlen vagy hibás elemek csak önmagukban maradnak
+/// ki, a lánc további lépései lefutnak (PicasaPy `parse_filters` a Mentéshez, #872).
+pub fn tenyleges_lepesek_kihagyva(lanc: &str, crop: Option<&str>) -> Vec<Lepes> {
+    normalizalt_vagas(crate::lanc::ertelmez_kihagyva(lanc), crop)
+}
+
+fn normalizalt_vagas(lepesek: Vec<Lepes>, crop: Option<&str>) -> Vec<Lepes> {
     let Some(crop) = crop else {
         return lepesek.into_iter().filter(|l| l.nev != VAGAS).collect();
     };

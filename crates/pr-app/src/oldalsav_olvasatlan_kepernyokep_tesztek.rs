@@ -92,19 +92,12 @@ fn van_egyezo_szomszed(kep: &image::RgbImage, x: u32, y: u32, minta: [u8; 3]) ->
     })
 }
 
-/// Kétirányú ±1 képpontos összevetés: egy pixel eltér, ha a referencia pixelének nincs párja a
-/// PicaRust-képen, VAGY a PicaRust-kép pixelének nincs párja a referencián. A többlet (például egy
-/// ott félkövér sor, ahol a referencián normál) így is eltérésnek számít.
-pub(crate) fn elteres_ketiranyu(
-    elso_ut: &Path,
-    masodik_ut: &Path,
+/// Kétirányú ±1 képpontos összevetés két képrészleten: szoros szövegsávoknál a Qt és a Slint
+/// betűsimítását kiegyenlíti, de a valódi eltolódást és hibát jelzi.
+pub(crate) fn ketiranyu_kepek(
+    rust: &image::RgbImage,
+    picasapy: &image::RgbImage,
 ) -> Result<(usize, usize), String> {
-    let rust = image::open(elso_ut)
-        .map_err(|hiba| format!("{} nem olvasható: {hiba}", elso_ut.display()))?
-        .into_rgb8();
-    let picasapy = image::open(masodik_ut)
-        .map_err(|hiba| format!("{} nem olvasható: {hiba}", masodik_ut.display()))?
-        .into_rgb8();
     let (szelesseg, magassag) = rust.dimensions();
     if picasapy.dimensions() != (szelesseg, magassag) {
         return Err(format!(
@@ -119,8 +112,8 @@ pub(crate) fn elteres_ketiranyu(
     let mut eltero = 0usize;
     for y in 0..magassag {
         for x in 0..szelesseg {
-            let referencia_par = van_egyezo_szomszed(&rust, x, y, picasapy.get_pixel(x, y).0);
-            let rust_par = van_egyezo_szomszed(&picasapy, x, y, rust.get_pixel(x, y).0);
+            let referencia_par = van_egyezo_szomszed(rust, x, y, picasapy.get_pixel(x, y).0);
+            let rust_par = van_egyezo_szomszed(picasapy, x, y, rust.get_pixel(x, y).0);
             if !(referencia_par && rust_par) {
                 eltero += 1;
             }
@@ -128,6 +121,22 @@ pub(crate) fn elteres_ketiranyu(
     }
 
     Ok((eltero, (szelesseg as usize) * (magassag as usize)))
+}
+
+/// Kétirányú ±1 képpontos összevetés: egy pixel eltér, ha a referencia pixelének nincs párja a
+/// PicaRust-képen, VAGY a PicaRust-kép pixelének nincs párja a referencián. A többlet (például egy
+/// ott félkövér sor, ahol a referencián normál) így is eltérésnek számít.
+pub(crate) fn elteres_ketiranyu(
+    elso_ut: &Path,
+    masodik_ut: &Path,
+) -> Result<(usize, usize), String> {
+    let rust = image::open(elso_ut)
+        .map_err(|hiba| format!("{} nem olvasható: {hiba}", elso_ut.display()))?
+        .into_rgb8();
+    let picasapy = image::open(masodik_ut)
+        .map_err(|hiba| format!("{} nem olvasható: {hiba}", masodik_ut.display()))?
+        .into_rgb8();
+    ketiranyu_kepek(&rust, &picasapy)
 }
 
 fn meresi_sor(eltero: usize, osszes: usize) -> Result<(), String> {
