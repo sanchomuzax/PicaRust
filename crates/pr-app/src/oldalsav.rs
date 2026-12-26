@@ -87,7 +87,10 @@ pub struct OldalsavModell {
     /// Az olvasatlan mappák a megnyitásukig: az összehasonlító alak az eredeti útvonalhoz.
     olvasatlan_mappak: HashMap<String, PathBuf>,
     lapos_sorok: Vec<MappaRendezesiSor>,
+    /// A látszó gyűjtemények: a definíciók és a mappákban találtak.
     gyujtemenyek: Vec<Gyujtemeny>,
+    /// A tárolandó lista; a talált nevek csak a felhasználó változtatásakor kerülnek bele.
+    definiciok: Vec<Gyujtemeny>,
     /// Igaz, ha a tárolt gyűjtemény-definíciók már megérkeztek.
     gyujtemenyek_betoltve: bool,
     /// A betöltés előtt végzett változtatások: a tárolt listára is érvényesek.
@@ -122,6 +125,7 @@ impl OldalsavModell {
             olvasatlan_mappak: HashMap::new(),
             lapos_sorok: Vec::new(),
             gyujtemenyek: Vec::new(),
+            definiciok: Vec::new(),
             gyujtemenyek_betoltve: false,
             koztes_valtasok: Vec::new(),
             rejtett_lapos_utak: HashSet::new(),
@@ -203,7 +207,7 @@ impl OldalsavModell {
             })
             .collect();
         self.lapos_sorok = lapos_sorok;
-        self.gyujtemenyek = gyujtemenyek::talaltakkal(&self.gyujtemenyek, &self.lapos_sorok);
+        self.gyujtemenyek = gyujtemenyek::talaltakkal(&self.definiciok, &self.lapos_sorok);
         if self.nezet.fa_nezet() && !self.volt_ag_muvelet {
             self.kibontott.insert(mappafa::ROOT_PATH.to_owned());
             if let Some(ut) = self.alapertelmezett_kibontando_ut() {

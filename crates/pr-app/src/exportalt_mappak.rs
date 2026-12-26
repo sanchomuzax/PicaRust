@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::mpsc::{self, Receiver, Sender};
 
-use slint::{ComponentHandle, Model, ModelRc, VecModel};
+use slint::{ComponentHandle, ModelRc, VecModel};
 
 use super::super::racs_felulet::FeluletiEsemeny;
 use crate::beallitas_tar::{self, BeallitasIro};
@@ -207,10 +207,9 @@ fn modellbe(app: &AppWindow, mappak: &[(PathBuf, PathBuf)]) {
             ..ExportaltMappa::default()
         })
         .collect();
-    let allapot = app.global::<ProjektAllapot>();
-    if !allapot.get_mappak().iter().eq(sorok.iter().cloned()) {
-        allapot.set_mappak(ModelRc::new(VecModel::from(sorok)));
-    }
+    app.global::<ProjektAllapot>()
+        .set_nyilvantartott(ModelRc::new(VecModel::from(sorok)));
+    crate::felulet::oldalsav_felulet::gyujtemenyek::exportaltakat_egyesit(app);
 }
 
 impl super::super::Kezelo {

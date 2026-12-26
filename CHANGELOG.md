@@ -6,6 +6,11 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.113.0] - 2026-12-26
+
+- A kijelölt kép fájl- és felvételi adatai megjelennek a rács és a néző Tulajdonságok paneljén. (#905)
+- A mappafejléc „Szinkronizálás az internettel” felirata a kapcsolója mellé került, és keskeny rácsnál sem ér a mappanévre. (#905)
+
 ## [0.112.0] - 2026-12-26
 
 - A Beállítások ablakban a Tallózással választott mappa akkor sem vész el, ha közben OK-t nyomtál és újranyitottad az ablakot; a célmezőbe kattintva a fókusz és a keret is odakerül, a Shift+F1 pedig részletes súgót ad. A nézőben az egykattintásos kilépés a rendszer dupla kattintási idejét várja ki, videón pedig már a lenyomásra visszalép. (#874)
