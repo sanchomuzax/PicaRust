@@ -3,11 +3,12 @@
 //! A PicasaPy `timestamp_controller.py`, `timestamp_metadata.py` és `iptc_writer.py` szerint
 //! dolgozik: JPEG-nél `DateTimeOriginal` + `ExifVersion`, `exif:DateTimeOriginal` XMP és
 //! IPTC `1:90`/`2:55`/`2:60` + `0x0425` MD5 frissül ideiglenes fájlon (`sync_all` + `rename`)
-//! az eredeti `atime`/`mtime` megőrzésével. Nem JPEG képeknél a fájl érintetlen, és az index
-//! `taken_at_override` mezője frissül. A `.picasa.ini` nem változik.
+//! a fájlidők megőrzésével. Ahol ez nem megy (nem JPEG, sérült vagy nem cserélhető fájl), a fájl
+//! érintetlen marad, hibajelzés nincs, és a dátum az index `taken_at_override` mezőjébe kerül
+//! (mért viselkedés: `referencia/picasapy-idobelyeg/viselkedes.txt`). A `.picasa.ini` nem változik.
 
 use std::fs::{self, File, FileTimes};
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
 use crate::exportalas::metaadat::{helyi_eltolas, idobelyeg_exif_frissit, idobelyeg_xmp};
@@ -20,7 +21,6 @@ const FOTOSHOP_ID: &[u8] = b"Photoshop 3.0\0";
 const JFIF_ID: &[u8] = b"JFIF\0";
 const SOS: u8 = 0xda;
 const MAX_SZEGMENS: usize = 0xffff;
-const NAPOK_1970_IG: i64 = 719_162;
 
 /// Egy kép időmódosításának eredménye a lemezen.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -31,7 +31,8 @@ pub enum IrasEredmeny {
         uj_meret: u64,
         taken_at: String,
     },
-    /// Nem JPEG fájl: a lemezfájl érintetlen, az index `taken_at_override`-ja kapja az értéket.
+    /// Nem JPEG, sérült vagy nem cserélhető fájl: a lemezfájl érintetlen, az index
+    /// `taken_at_override`-ja kapja az értéket.
     IndexFeluliras { ut: PathBuf, taken_at: String },
 }
 
@@ -66,15 +67,69 @@ fn megszakitas_tesztben() -> Result<(), String> {
     Ok(())
 }
 
-/// A naiv helyi időponthoz tartozó helyi UTC-eltolás másodpercben.
-pub fn eltolas_idopontra(cel: Idopont) -> i64 {
-    let napok = nap_sorszam(cel.nap()) - NAPOK_1970_IG;
-    let becsult_helyi = napok * 86_400 + i64::from(cel.napi_masodperc());
-    let elso = helyi_eltolas(becsult_helyi);
-    helyi_eltolas(becsult_helyi - elso)
+/// A beállított idő a PicasaPy `target.astimezone()` alakjában: ez kerül az XMP-be és az IPTC-be.
+/// Az EXIF és az index a beállított (naiv) időt kapja.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HelyiIdo {
+    pub ido: Idopont,
+    pub eltolas_mp: i64,
+    /// Ugyanez a pillanat UTC-ben, Unix-másodpercben.
+    pub unix_mp: i64,
 }
 
-fn nap_sorszam(nap: NaptariNap) -> i64 {
+/// A naiv helyi időpont átszámítása a Python `astimezone()` (`fold=0`) szabályával: az őszi
+/// ismétlődő órában a korábbi (nyári) eltolás, a tavaszi kimaradó órában az óra egyet előrébb lép.
+/// Az `eltolas` az adott UTC-pillanat eltérése másodpercben.
+pub fn helyi_ido(cel: Idopont, eltolas: impl Fn(i64) -> i64) -> Option<HelyiIdo> {
+    let naiv = unix_nap(cel.nap()) * 86_400 + i64::from(cel.napi_masodperc());
+    let helyi = |u: i64| u + eltolas(u);
+    let a = helyi(naiv) - naiv;
+    let u1 = naiv - a;
+    let t1 = helyi(u1);
+    let b = if t1 == naiv {
+        let korabbi = u1 - 86_400;
+        helyi(korabbi) - korabbi
+    } else {
+        t1 - u1
+    };
+    let u2 = naiv - b;
+    let unix_mp = if t1 == naiv && a == b {
+        u1
+    } else if helyi(u2) == naiv {
+        u2
+    } else if t1 == naiv {
+        u1
+    } else {
+        u1.max(u2)
+    };
+    let eltolas_mp = eltolas(unix_mp);
+    Some(HelyiIdo {
+        ido: idopont_masodpercbol(unix_mp + eltolas_mp, 0)?,
+        eltolas_mp,
+        unix_mp,
+    })
+}
+
+/// Helyi időben mért másodpercekből (1970 óta) időpont.
+pub fn idopont_masodpercbol(helyi: i64, mikro: u32) -> Option<Idopont> {
+    let (ev, ho, nap) = crate::oldalsav::naptar_datum(helyi)?;
+    let napszak = helyi.rem_euclid(86_400);
+    let nap = NaptariNap::uj(
+        i32::try_from(ev).ok()?,
+        u8::try_from(ho).ok()?,
+        u8::try_from(nap).ok()?,
+    )?;
+    Idopont::uj(
+        nap,
+        u8::try_from(napszak / 3_600).ok()?,
+        u8::try_from(napszak % 3_600 / 60).ok()?,
+        u8::try_from(napszak % 60).ok()?,
+        mikro,
+    )
+}
+
+/// Az 1970-01-01 óta eltelt napok száma.
+fn unix_nap(nap: NaptariNap) -> i64 {
     let ev = i64::from(nap.ev()) - i64::from(nap.honap() <= 2);
     let korszak = ev.div_euclid(400);
     let ev_a_korszakban = ev.rem_euclid(400);
@@ -82,7 +137,7 @@ fn nap_sorszam(nap: NaptariNap) -> i64 {
     let nap_az_evben = (153 * honap_marciustol + 2) / 5 + i64::from(nap.nap()) - 1;
     let nap_a_korszakban =
         ev_a_korszakban * 365 + ev_a_korszakban / 4 - ev_a_korszakban / 100 + nap_az_evben;
-    korszak * 146_097 + nap_a_korszakban - 719_468 + NAPOK_1970_IG
+    korszak * 146_097 + nap_a_korszakban - 719_468
 }
 
 fn onallo_jelolo(jelolo: u8) -> bool {
@@ -97,19 +152,20 @@ fn jpeg_szegmensek(bajtok: &[u8]) -> Option<(SzegmensLista, usize)> {
     }
     let mut szegmensek = Vec::new();
     let mut pos = 2usize;
-    while pos < bajtok.len() {
-        let kezdet = pos;
-        if bajtok[pos] != 0xff {
-            return None;
-        }
+    // nem-0xFF bájtnál, csonka jelölőnél vagy SOS-nál a fejlécnek vége, a maradék (a PicasaPy
+    // szerint) változatlanul megy tovább
+    while bajtok.get(pos) == Some(&0xff) {
         let mut jelolo_pos = pos + 1;
-        while jelolo_pos < bajtok.len() && bajtok[jelolo_pos] == 0xff {
+        while bajtok.get(jelolo_pos) == Some(&0xff) {
             jelolo_pos += 1;
         }
-        let &jelolo = bajtok.get(jelolo_pos)?;
+        let Some(&jelolo) = bajtok.get(jelolo_pos) else {
+            break;
+        };
         if jelolo == SOS {
-            return Some((szegmensek, pos));
+            break;
         }
+        let kezdet = pos;
         if onallo_jelolo(jelolo) {
             pos = jelolo_pos + 1;
         } else {
@@ -125,7 +181,7 @@ fn jpeg_szegmensek(bajtok: &[u8]) -> Option<(SzegmensLista, usize)> {
         }
         szegmensek.push((jelolo, bajtok[kezdet..pos].to_vec()));
     }
-    None
+    Some((szegmensek, pos))
 }
 
 fn app1_szegmens(azonosito: &[u8], payload: &[u8]) -> Option<Vec<u8>> {
@@ -156,41 +212,49 @@ fn szegmens_prioritas(jelolo: u8, adat: &[u8]) -> u8 {
     }
 }
 
-fn formazott_idok(cel: Idopont, eltolas_mp: i64) -> (String, String, String, String, String) {
-    let nap = cel.nap();
-    let mp = cel.napi_masodperc();
-    let (ora, perc, msp) = (mp / 3_600, mp % 3_600 / 60, mp % 60);
-    let abs_elt = eltolas_mp.abs();
-    let (elt_o, elt_p) = (abs_elt / 3_600, abs_elt % 3_600 / 60);
-    let jel = if eltolas_mp < 0 { '-' } else { '+' };
-    let exif_str = format!(
-        "{:04}:{:02}:{:02} {:02}:{:02}:{:02}",
+/// Az `ÉÉÉÉ, HH, NN, óó, pp, mm` részek.
+fn reszek(ido: Idopont) -> (i32, u8, u8, u32, u32, u32) {
+    let nap = ido.nap();
+    let mp = ido.napi_masodperc();
+    (
         nap.ev(),
         nap.honap(),
         nap.nap(),
-        ora,
-        perc,
-        msp
-    );
-    let iso_local = format!(
-        "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}",
-        nap.ev(),
-        nap.honap(),
-        nap.nap(),
-        ora,
-        perc,
-        msp
-    );
-    let xmp_iso = format!("{iso_local}{jel}{elt_o:02}:{elt_p:02}");
-    let iptc_datum = format!("{:04}{:02}{:02}", nap.ev(), nap.honap(), nap.nap());
-    let iptc_ido = format!("{ora:02}{perc:02}{msp:02}{jel}{elt_o:02}{elt_p:02}");
-    (exif_str, iso_local, xmp_iso, iptc_datum, iptc_ido)
+        mp / 3_600,
+        mp % 3_600 / 60,
+        mp % 60,
+    )
+}
+
+/// Az index `taken_at` alakja.
+fn iso_alak(ido: Idopont) -> String {
+    let (ev, ho, nap, ora, perc, mp) = reszek(ido);
+    format!("{ev:04}-{ho:02}-{nap:02}T{ora:02}:{perc:02}:{mp:02}")
+}
+
+fn exif_alak(ido: Idopont) -> String {
+    let (ev, ho, nap, ora, perc, mp) = reszek(ido);
+    format!("{ev:04}:{ho:02}:{nap:02} {ora:02}:{perc:02}:{mp:02}")
+}
+
+/// Az XMP ISO alakja, az IPTC dátuma és ideje.
+fn app_alakok(helyi: HelyiIdo) -> (String, String, String) {
+    let (ev, ho, nap, ora, perc, mp) = reszek(helyi.ido);
+    let abs = helyi.eltolas_mp.abs();
+    let (eo, ep) = (abs / 3_600, abs % 3_600 / 60);
+    let jel = if helyi.eltolas_mp < 0 { '-' } else { '+' };
+    (
+        format!("{}{jel}{eo:02}:{ep:02}", iso_alak(helyi.ido)),
+        format!("{ev:04}{ho:02}{nap:02}"),
+        format!("{ora:02}{perc:02}{mp:02}{jel}{eo:02}{ep:02}"),
+    )
 }
 
 /// A JPEG bájtjainak módosítása EXIF/XMP/IPTC dátumírással és szegmens-sorrendezéssel.
-pub fn jpeg_idobelyeg_beirva(bajtok: &[u8], cel: Idopont, eltolas_mp: i64) -> Option<Vec<u8>> {
+pub fn jpeg_idobelyeg_beirva(bajtok: &[u8], cel: Idopont, helyi: HelyiIdo) -> Option<Vec<u8>> {
     let (mut szegmensek, sos) = jpeg_szegmensek(bajtok)?;
-    let (exif_str, _iso_local, xmp_iso, iptc_datum, iptc_ido) = formazott_idok(cel, eltolas_mp);
+    let exif_str = exif_alak(cel);
+    let (xmp_iso, iptc_datum, iptc_ido) = app_alakok(helyi);
 
     let exif_hely = szegmensek
         .iter()
@@ -275,72 +339,127 @@ fn ideiglenes_ut(forras: &Path) -> PathBuf {
     PathBuf::from(nev)
 }
 
-fn jpeg_kiterjesztes_e(ut: &Path) -> bool {
-    ut.extension()
-        .and_then(|k| k.to_str())
-        .is_some_and(|k| matches!(k.to_ascii_lowercase().as_str(), "jpg" | "jpeg" | "jpe"))
+/// A megőrzendő fájlidők (Windowson a létrehozási idő is).
+fn eredeti_idok(meta: &fs::Metadata) -> FileTimes {
+    let mut idok = FileTimes::new();
+    if let Ok(hozzaferes) = meta.accessed() {
+        idok = idok.set_accessed(hozzaferes);
+    }
+    if let Ok(modositas) = meta.modified() {
+        idok = idok.set_modified(modositas);
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::FileTimesExt;
+        if let Ok(letrehozas) = meta.created() {
+            idok = idok.set_created(letrehozas);
+        }
+    }
+    idok
 }
 
-/// Egy kép dátumának kiírása. JPEG-nél `.tmp` + `sync_all` + `rename` és fájlidő-visszaállítás;
-/// nem JPEG-nél érintetlen fájl és `IndexFeluliras`.
+/// Sikertelen EXIF-írásnál a PicasaPy Windowson a létrehozási időt a beállított időre állítja.
+#[cfg(windows)]
+fn letrehozasi_ido_celra(ut: &Path, unix_mp: i64) {
+    use std::os::windows::fs::{FileTimesExt, OpenOptionsExt};
+    const FILE_WRITE_ATTRIBUTES: u32 = 0x0100;
+    let Ok(mp) = u64::try_from(unix_mp) else {
+        return;
+    };
+    let idok =
+        FileTimes::new().set_created(std::time::UNIX_EPOCH + std::time::Duration::from_secs(mp));
+    // csak attribútumírás: írásvédett fájlon is megy
+    if let Err(hiba) = File::options()
+        .access_mode(FILE_WRITE_ATTRIBUTES)
+        .open(ut)
+        .and_then(|fajl| fajl.set_times(idok))
+    {
+        crate::naplo(&format!("{}: {hiba}", ut.display()));
+    }
+}
+
+#[cfg(not(windows))]
+fn letrehozasi_ido_celra(_ut: &Path, _unix_mp: i64) {}
+
+fn jpeg_e(ut: &Path) -> Result<(), String> {
+    let mut eleje = [0u8; 2];
+    File::open(ut)
+        .and_then(|mut fajl| fajl.read_exact(&mut eleje))
+        .map_err(|h| h.to_string())?;
+    if eleje == [0xff, 0xd8] {
+        Ok(())
+    } else {
+        Err("nem JPEG".to_owned())
+    }
+}
+
+/// A JPEG cseréje `.tmp` + `sync_all` + `rename` úton; az új méret.
+fn exif_csere(
+    ut: &Path,
+    meta: &fs::Metadata,
+    cel: Idopont,
+    helyi: HelyiIdo,
+) -> Result<u64, String> {
+    // a videót és a többi nem JPEG-et ne olvassuk be egészben
+    jpeg_e(ut)?;
+    // Windowson a PicasaPy `os.replace`-e írásvédett célra hibázik
+    if cfg!(windows) && meta.permissions().readonly() {
+        return Err("a fájl írásvédett".to_owned());
+    }
+    let beolvasott = fs::read(ut).map_err(|h| h.to_string())?;
+    let uj_bajtok = jpeg_idobelyeg_beirva(&beolvasott, cel, helyi)
+        .ok_or_else(|| "érvénytelen vagy hibás JPEG metaadat".to_owned())?;
+
+    let temp = ideiglenes_ut(ut);
+    let csere = (|| -> Result<(), String> {
+        let mut fajl = File::create(&temp).map_err(|h| h.to_string())?;
+        fajl.write_all(&uj_bajtok).map_err(|h| h.to_string())?;
+        // az átnevezés a fájlidőket viszi magával; a beállításuk hibája nem állítja meg az írást
+        if let Err(hiba) = fajl.set_times(eredeti_idok(meta)) {
+            crate::naplo(&format!("{}: {hiba}", temp.display()));
+        }
+        fajl.sync_all().map_err(|h| h.to_string())?;
+        megszakitas_tesztben()?;
+        if let Err(hiba) = fs::set_permissions(&temp, meta.permissions()) {
+            crate::naplo(&format!("{}: {hiba}", temp.display()));
+        }
+        fs::rename(&temp, ut).map_err(|h| h.to_string())
+    })();
+    if csere.is_err() {
+        let _ = fs::remove_file(&temp);
+    }
+    csere?;
+    u64::try_from(uj_bajtok.len()).map_err(|h| h.to_string())
+}
+
+/// Egy kép dátumának kiírása. Hiba csak akkor, ha a fájl nem is látszik (a PicasaPy is ekkor
+/// jelez); minden írási hiba `IndexFeluliras`.
 pub fn kep_idobelyeg_iras(
     ut: &Path,
     cel: Idopont,
-    eltolas_mp: i64,
+    helyi: HelyiIdo,
 ) -> Result<IrasEredmeny, String> {
     let meta = fs::metadata(ut).map_err(|h| format!("{}: {h}", ut.display()))?;
-    let (_, iso_local, _, _, _) = formazott_idok(cel, eltolas_mp);
-    let beolvasott = fs::read(ut).map_err(|h| format!("{}: {h}", ut.display()))?;
-    if !beolvasott.starts_with(&[0xff, 0xd8]) {
-        if jpeg_kiterjesztes_e(ut) {
-            return Err(format!("{}: sérült vagy nem JPEG képfájl", ut.display()));
-        }
-        return Ok(IrasEredmeny::IndexFeluliras {
+    let taken_at = iso_alak(cel);
+    match exif_csere(ut, &meta, cel, helyi) {
+        Ok(uj_meret) => Ok(IrasEredmeny::ExifFrissitve {
             ut: ut.to_path_buf(),
-            taken_at: iso_local,
-        });
-    }
-    if meta.permissions().readonly() {
-        return Err(format!("{}: a fájl írásvédett", ut.display()));
-    }
-    let uj_bajtok = jpeg_idobelyeg_beirva(&beolvasott, cel, eltolas_mp)
-        .ok_or_else(|| format!("{}: érvénytelen vagy hibás JPEG metaadat", ut.display()))?;
-
-    let temp = ideiglenes_ut(ut);
-    let iras_eredmeny = (|| -> Result<u64, String> {
-        let mut fajl = File::create(&temp).map_err(|h| format!("{}: {h}", temp.display()))?;
-        fajl.write_all(&uj_bajtok)
-            .map_err(|h| format!("{}: {h}", temp.display()))?;
-        fajl.sync_all()
-            .map_err(|h| format!("{}: {h}", temp.display()))?;
-        megszakitas_tesztben()?;
-        let _ = fs::set_permissions(&temp, meta.permissions());
-        fs::rename(&temp, ut).map_err(|h| format!("{}: {h}", ut.display()))?;
-        let mut idok = FileTimes::new();
-        if let Ok(hozzaferes) = meta.accessed() {
-            idok = idok.set_accessed(hozzaferes);
+            uj_meret,
+            taken_at,
+        }),
+        Err(hiba) => {
+            crate::naplo(&format!("dátumírás az indexbe, {}: {hiba}", ut.display()));
+            letrehozasi_ido_celra(ut, helyi.unix_mp);
+            Ok(IrasEredmeny::IndexFeluliras {
+                ut: ut.to_path_buf(),
+                taken_at,
+            })
         }
-        if let Ok(modositas) = meta.modified() {
-            idok = idok.set_modified(modositas);
-        }
-        if let Ok(cel_fajl) = File::options().write(true).open(ut) {
-            let _ = cel_fajl.set_times(idok);
-        }
-        u64::try_from(uj_bajtok.len()).map_err(|h| h.to_string())
-    })();
-    if iras_eredmeny.is_err() {
-        let _ = fs::remove_file(&temp);
     }
-    let uj_meret = iras_eredmeny?;
-    Ok(IrasEredmeny::ExifFrissitve {
-        ut: ut.to_path_buf(),
-        uj_meret,
-        taken_at: iso_local,
-    })
 }
 
-/// Több kép soros feldolgozása háttérszálon: hibás/írásvédett fájlnál a többi kép elkészül,
-/// az érintett indexbejegyzések pedig közös tranzakcióban frissülnek.
+/// Több kép soros feldolgozása háttérszálon; az érintett indexbejegyzések közös tranzakcióban
+/// frissülnek.
 pub fn koteg_iras(
     kepek: &[(PathBuf, Idopont)],
     gyorstar: Option<&Path>,
@@ -350,8 +469,14 @@ pub fn koteg_iras(
     let osszes = kepek.len();
     for (i, (ut, cel)) in kepek.iter().enumerate() {
         halad(i + 1, osszes);
-        let eltolas = eltolas_idopontra(*cel);
-        match kep_idobelyeg_iras(ut, *cel, eltolas) {
+        let Some(helyi) = helyi_ido(*cel, helyi_eltolas) else {
+            eredmeny.hibak.push(format!(
+                "{}: a dátum a tartományon kívül esik",
+                ut.display()
+            ));
+            continue;
+        };
+        match kep_idobelyeg_iras(ut, *cel, helyi) {
             Ok(IrasEredmeny::ExifFrissitve {
                 ut,
                 uj_meret,

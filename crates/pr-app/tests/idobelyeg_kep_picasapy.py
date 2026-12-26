@@ -99,23 +99,8 @@ def _bemenet_jpeg_keszit(
     os.utime(cel, ns=(mtime_ns, mtime_ns))
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--picasapy", type=Path, required=True)
-    parser.add_argument("--munka", type=Path, required=True)
-    parser.add_argument("--kimenet", type=Path, required=True)
-    args = parser.parse_args()
-
-    repo = Path(__file__).resolve().parents[3]
-    picasapy = args.picasapy.resolve()
-    munka = args.munka.resolve()
-    kimenet = args.kimenet.resolve()
-
-    if munka.exists():
-        shutil.rmtree(munka)
-    munka.mkdir(parents=True)
-    kimenet.mkdir(parents=True, exist_ok=True)
-
+def kornyezet(picasapy: Path, munka: Path) -> None:
+    """Offscreen, elszigetelt HOME, budapesti időzóna, a mért PicasaPy a sys.path elején."""
     sys.path.insert(0, str(picasapy / "src"))
     for k, v in (
         ("QT_QPA_PLATFORM", "offscreen"),
@@ -137,27 +122,9 @@ def main() -> int:
         ut.mkdir(parents=True, exist_ok=True)
         os.environ[k] = str(ut)
 
-    keptar = munka / "keptar"
-    mappa = keptar / "album"
-    mappa.mkdir(parents=True)
 
-    from PIL import Image
-
-    src1 = repo / "crates/pr-app/referencia/picasapy-nezo-627/minta.jpg"
-    src2 = repo / "crates/pr-app/referencia/picasapy-diavetites-638/minta.jpg"
-    j1 = mappa / "a_elso.jpg"
-    j2 = mappa / "b_masodik.jpg"
-    p1 = mappa / "c_png.png"
-
-    _bemenet_jpeg_keszit(src1, j1, "2022:05:10 14:30:00", True, 1700000000_000_000_000)
-    _bemenet_jpeg_keszit(src2, j2, "2022:06:01 08:15:00", False, 1700010000_000_000_000)
-    Image.new("RGB", (320, 240), (30, 110, 200)).save(p1, "PNG")
-    os.utime(p1, ns=(1700020000_000_000_000, 1700020000_000_000_000))
-
-    shutil.copy2(j1, kimenet / "bemenet_1.jpg")
-    shutil.copy2(j2, kimenet / "bemenet_2.jpg")
-    shutil.copy2(p1, kimenet / "bemenet_3.png")
-
+def alkalmazas_indit(munka: Path, keptar: Path, mappa: Path):
+    """A teljes PicasaPy a valódi indulási lépésekkel; visszaadja (qt_app, ablak, state)."""
     beallitas = munka / "xdg_config" / "picasapy"
     beallitas.mkdir(parents=True, exist_ok=True)
     (beallitas / "WatchedFolders.txt").write_text(f"{keptar}\n", encoding="utf-8")
@@ -230,6 +197,54 @@ def main() -> int:
 
     state.controller.selectFolder(str(mappa))
     _pump(qt_app, 30)
+
+    return qt_app, ablak, state
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--picasapy", type=Path, required=True)
+    parser.add_argument("--munka", type=Path, required=True)
+    parser.add_argument("--kimenet", type=Path, required=True)
+    args = parser.parse_args()
+
+    repo = Path(__file__).resolve().parents[3]
+    picasapy = args.picasapy.resolve()
+    munka = args.munka.resolve()
+    kimenet = args.kimenet.resolve()
+
+    if munka.exists():
+        shutil.rmtree(munka)
+    munka.mkdir(parents=True)
+    kimenet.mkdir(parents=True, exist_ok=True)
+
+    kornyezet(picasapy, munka)
+
+    keptar = munka / "keptar"
+    mappa = keptar / "album"
+    mappa.mkdir(parents=True)
+
+    from PIL import Image
+
+    src1 = repo / "crates/pr-app/referencia/picasapy-nezo-627/minta.jpg"
+    src2 = repo / "crates/pr-app/referencia/picasapy-diavetites-638/minta.jpg"
+    j1 = mappa / "a_elso.jpg"
+    j2 = mappa / "b_masodik.jpg"
+    p1 = mappa / "c_png.png"
+
+    _bemenet_jpeg_keszit(src1, j1, "2022:05:10 14:30:00", True, 1700000000_000_000_000)
+    _bemenet_jpeg_keszit(src2, j2, "2022:06:01 08:15:00", False, 1700010000_000_000_000)
+    Image.new("RGB", (320, 240), (30, 110, 200)).save(p1, "PNG")
+    os.utime(p1, ns=(1700020000_000_000_000, 1700020000_000_000_000))
+
+    shutil.copy2(j1, kimenet / "bemenet_1.jpg")
+    shutil.copy2(j2, kimenet / "bemenet_2.jpg")
+    shutil.copy2(p1, kimenet / "bemenet_3.png")
+
+    from PySide6.QtCore import QMetaObject, QObject, QPoint, Qt
+    from PySide6.QtTest import QTest
+
+    qt_app, ablak, state = alkalmazas_indit(munka, keptar, mappa)
 
     meres: list[str] = []
     geo: list[str] = []

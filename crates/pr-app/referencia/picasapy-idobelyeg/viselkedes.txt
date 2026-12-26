@@ -1,0 +1,63 @@
+xmp nevter_nelkul valtozott=True
+xmp gyoker_nelkul valtozott=False
+xmp mas_elotag valtozott=True
+xmp leiras_nelkul valtozott=True
+xmp rdf_nelkul valtozott=True
+xmp onzaro_elem valtozott=True
+ora 2023-10-29T02:30:00 xmp=2023-10-29T02:30:00+02:00 iptc=20231029 023000+0200
+ora 2023-03-26T02:30:00 xmp=2023-03-26T03:30:00+02:00 iptc=20230326 033000+0200
+ora 2023-01-15T02:30:00 xmp=2023-01-15T02:30:00+01:00 iptc=20230115 023000+0100
+racs_sorai=a_ep.jpg,b_irasvedett.jpg,c_serult.jpg,d_szemet.jpg
+fajl a_ep.jpg bajtra_azonos=False mod=664 mtime_maradt=True taken_at=2023-07-15T09:45:30 override=None
+fajl b_irasvedett.jpg bajtra_azonos=False mod=664 mtime_maradt=True taken_at=2023-07-15T09:45:30 override=None
+fajl c_serult.jpg bajtra_azonos=True mod=664 mtime_maradt=True taken_at=None override=2023-07-15T09:45:30
+fajl d_szemet.jpg bajtra_azonos=False mod=664 mtime_maradt=True taken_at=2023-07-15T09:45:30 override=None
+hibajelzes_db=0
+kezdo: nyitva=True naptar=False irasok=0 fokusz=adjustTimestampAccept
+tab1=adjustTimestampCancel
+tab2=adjustTimestampNewDate
+tab3=adjustTimestampTime
+tab4=adjustTimestampRelative
+tab5=adjustTimestampAbsolute
+tab6=adjustTimestampAccept
+tab7=adjustTimestampCancel
+tab8=adjustTimestampNewDate
+shift_tab1=adjustTimestampCancel
+shift_tab2=adjustTimestampAccept
+shift_tab3=adjustTimestampAbsolute
+shift_tab4=adjustTimestampRelative
+shift_tab5=adjustTimestampTime
+shift_tab6=adjustTimestampNewDate
+shift_tab7=adjustTimestampCancel
+shift_tab8=adjustTimestampAccept
+esc: nyitva=False naptar=False irasok=0 fokusz=ConfirmDialog
+enter_kezdo: nyitva=True naptar=False irasok=0 fokusz=adjustTimestampAccept
+enter@adjustTimestampCancel: nyitva=True naptar=False irasok=0 fokusz=adjustTimestampCancel
+szokoz@adjustTimestampCancel: nyitva=False naptar=False irasok=0 fokusz=ConfirmDialog
+enter@adjustTimestampAccept: nyitva=True naptar=False irasok=0 fokusz=adjustTimestampAccept
+szokoz@adjustTimestampAccept: nyitva=False naptar=False irasok=1 fokusz=ConfirmDialog
+enter@adjustTimestampNewDate: nyitva=True naptar=False irasok=1 fokusz=adjustTimestampNewDate
+szokoz@adjustTimestampNewDate: nyitva=True naptar=True irasok=1 fokusz=Popup
+enter@adjustTimestampTime: nyitva=True naptar=False irasok=1 fokusz=adjustTimestampTime
+szokoz@adjustTimestampTime: nyitva=True naptar=False irasok=1 fokusz=adjustTimestampTime
+enter@adjustTimestampRelative: nyitva=True naptar=False irasok=1 fokusz=adjustTimestampRelative
+szokoz@adjustTimestampRelative: nyitva=True naptar=False irasok=1 fokusz=adjustTimestampRelative
+enter@adjustTimestampAbsolute: nyitva=True naptar=False irasok=1 fokusz=adjustTimestampAbsolute
+szokoz@adjustTimestampAbsolute: nyitva=True naptar=False irasok=1 fokusz=adjustTimestampAbsolute
+kivulre_kattintas: nyitva=False naptar=False irasok=1 fokusz=ConfirmDialog
+naptar_nyitva: nyitva=True naptar=True irasok=1 fokusz=Popup
+naptar_esc: nyitva=True naptar=False irasok=1 fokusz=adjustTimestampNewDate
+naptar_kivulre: nyitva=False naptar=False irasok=1 fokusz=ConfirmDialog
+naptar_parbeszeden_belul_kivulre: nyitva=True naptar=False irasok=1 fokusz=adjustTimestampNewDate
+naptar_datumgomb_ujra: nyitva=True naptar=True irasok=1 fokusz=adjustTimestampNewDate
+naptar_leptetes_fel: naptar=False nyitva=True ido_valtozott=True abszolut=False
+naptar_rel_radio: naptar=False nyitva=True ido_valtozott=False abszolut=False
+naptar_abs_radio: naptar=False nyitva=True ido_valtozott=False abszolut=False
+nyil_fel ertek=35190
+nyil_le ertek=35130
+mezo_elhagyas '12:3' tab: mezo='09:45:30' ertek=35130 nyitva=True
+mezo_elhagyas '11:22:33' tab: mezo='11:22:33' ertek=40953 nyitva=True
+mezo_elhagyas '12:3' enter: mezo='09:45:30' ertek=35130 nyitva=True
+idoszoveg '12:3' ok: mezo='12:3' nyitva=False uj_irasok=1 taken_at=2023-07-15T09:45:30 override=None
+idoszoveg '25:99:99' ok: mezo='2' nyitva=False uj_irasok=1 taken_at=2023-07-15T09:45:30 override=None
+idoszoveg '11:22:33' enter: mezo='11:22:33' nyitva=True uj_irasok=0 taken_at=2023-07-15T09:45:30 override=None

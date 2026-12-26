@@ -84,5 +84,40 @@ pub fn csomag_aux_objektiv(xmp: &[u8]) -> Option<String> {
     csomag::elemez(xmp).and_then(|fa| aux_objektiv::objektiv(&fa))
 }
 
+/// Az XMP-csomag elemfája kanonikus szövegként: előtagok helyett névtér-URI-k, rendezett
+/// attribútumok, soronként egy elem a mélységével. Két csomag tartalmi összevetéséhez (#912);
+/// nem jólformált XML-re `None`.
+pub fn csomag_kanonikus(xmp: &[u8]) -> Option<String> {
+    let fa = csomag::elemez(xmp)?;
+    let nev = |n: &fa::Nev| match n.uri.and_then(|i| fa.uri_k.get(i)) {
+        Some(uri) => format!("{{{uri}}}{}", n.helyi),
+        None => n.helyi.clone(),
+    };
+    let mut sorok = Vec::new();
+    let mut verem = vec![(0usize, 0usize)];
+    while let Some((index, melyseg)) = verem.pop() {
+        let elem = fa.elemek.get(index)?;
+        let mut attributumok: Vec<String> = elem
+            .attributumok
+            .iter()
+            .map(|(n, ertek)| format!("{}={ertek}", nev(n)))
+            .collect();
+        attributumok.sort();
+        let szoveg = elem.szoveg.as_deref().map(str::trim).unwrap_or_default();
+        sorok.push(format!(
+            "{melyseg}|{}|{}|{szoveg}",
+            nev(&elem.nev),
+            attributumok.join("|")
+        ));
+        verem.extend(
+            elem.gyerekek
+                .iter()
+                .rev()
+                .map(|&gyerek| (gyerek, melyseg + 1)),
+        );
+    }
+    Some(sorok.join("\n"))
+}
+
 #[cfg(test)]
 mod tests;

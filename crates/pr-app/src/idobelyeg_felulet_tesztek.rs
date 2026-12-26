@@ -1,20 +1,27 @@
 use std::fs;
 use std::path::PathBuf;
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::{Duration, Instant, UNIX_EPOCH};
 
-use image::{imageops::crop_imm, ImageBuffer, Rgb};
 use slint::platform::{Key, PointerEventButton, WindowEvent};
 use slint::{ComponentHandle, LogicalPosition, SharedString};
 
 use crate::athelyezes::tesztek::{ir, Tar};
 use crate::felulet::felulet_indulo::InduloAllapot;
 use crate::felulet::racs_tesztek::Proba;
-use crate::kepernyokep::{kepek_osszevetese, picasapy_referencia_fajl};
+use crate::kepernyokep::picasapy_referencia_fajl;
 use crate::racsmodell::Allapot;
 use crate::{HibasavAllapot, IdobelyegAllapot, MenuAllapot};
 
+#[path = "idobelyeg_felulet_tesztek_iras.rs"]
+mod iras;
+#[path = "idobelyeg_felulet_tesztek_kep.rs"]
+mod kep;
+
 type Eredmeny = Result<(), String>;
+/// A két JPEG és a PNG mintakép tartalma.
+type Bemenetek = (Vec<u8>, Vec<u8>, Vec<u8>);
 
 fn mappa_eltolas_mp() -> i64 {
     1_700_000_000
@@ -105,94 +112,153 @@ fn parbeszed_origo(magassag: u32) -> (f32, f32) {
     (dx, dy)
 }
 
-fn png_osszevet(
-    allapot: &str,
-    sajat: &[slint::Rgb8Pixel],
-    magassag: u32,
-    (sx, sy): (u32, u32),
-    ref_fajl: &str,
-    (x, y, szel, mag): (u32, u32, u32, u32),
-) -> Eredmeny {
-    let sajat_img = ImageBuffer::<Rgb<u8>, Vec<u8>>::from_raw(
-        1000,
-        magassag,
-        sajat.iter().flat_map(|p| [p.r, p.g, p.b]).collect(),
-    )
-    .ok_or("saját kép buffer")?;
-    let minta = image::open(picasapy_referencia_fajl(ref_fajl)?)
-        .map_err(|h| h.to_string())?
-        .into_rgb8();
-    let elteres = kepek_osszevetese(
-        &crop_imm(&sajat_img, sx, sy, szel, mag).to_image(),
-        &crop_imm(&minta, x, y, szel, mag).to_image(),
-        64,
-    )?;
-    let sor = format!(
-        "FELULETHUSEG: {allapot} terulet={x},{y},{szel}x{mag} kuszob=64 eltero={}/{}\n",
-        elteres.eltero_pixel, elteres.osszes_pixel
-    );
-    std::io::Write::write_all(&mut std::io::stdout(), sor.as_bytes()).map_err(|h| h.to_string())?;
-    if elteres.eltero_pixel * 20 > elteres.osszes_pixel {
-        return Err(sor);
+fn bemenetek() -> Result<Bemenetek, String> {
+    let olvas = |nev: &str| {
+        fs::read(picasapy_referencia_fajl(&format!(
+            "picasapy-idobelyeg/{nev}"
+        ))?)
+        .map_err(|h| h.to_string())
+    };
+    Ok((
+        olvas("bemenet_1.jpg")?,
+        olvas("bemenet_2.jpg")?,
+        olvas("bemenet_3.png")?,
+    ))
+}
+
+fn nyit(proba: &mut Proba) {
+    // a lezárt ablak példánya csak rajzoláskor szűnik meg; enélkül a régi éledne újra
+    rajzol(proba, 680);
+    proba
+        .app
+        .global::<MenuAllapot>()
+        .invoke_valaszt("menuToolsAdjustTimestamp".into());
+    utemek(proba, 2);
+    rajzol(proba, 680);
+}
+
+fn kijelol(proba: &mut Proba, sorok: &[usize]) {
+    proba.kezelo.kijeloles.mappa_valtas();
+    for (i, &sor) in sorok.iter().enumerate() {
+        proba.kezelo.kijeloles.kattintas(sor, i > 0, false, None);
     }
-    Ok(())
+}
+
+fn allapot<'a>(proba: &'a Proba) -> IdobelyegAllapot<'a> {
+    proba.app.global::<IdobelyegAllapot>()
+}
+
+/// Shift+Tab, ahogy egy billentyűzet küldi: lenyomott Shift mellett Tab.
+fn shift_tab(proba: &mut Proba) {
+    let shift: SharedString = Key::Shift.into();
+    proba.app.window().dispatch_event(WindowEvent::KeyPressed {
+        text: shift.clone(),
+    });
+    billentyu(proba, Key::Tab);
+    proba
+        .app
+        .window()
+        .dispatch_event(WindowEvent::KeyReleased { text: shift });
+}
+
+/// A tesztpadon nem futnak a háttérmunkások: elkészíti a kért bélyegképeket és lezártnak jelöli az
+/// arckeresést, hogy az állapotsor és a rács a kész állapotot mutassa.
+fn hattermunka_lezarasa(proba: &mut Proba, gyorstar: &std::path::Path) {
+    for _ in 0..50 {
+        while proba.kezelo.munkak.hossz() > 0 {
+            let munka = proba.kezelo.munkak.kivesz();
+            let szerkesztes = crate::belyeg_szerkesztes::Szerkesztesek::uj().olvas(&munka.foto.ut);
+            let kep = crate::belyeg_szerkesztes::belyegkep_szerkesztve(
+                &munka.foto,
+                gyorstar,
+                &szerkesztes,
+                crate::naplo,
+            )
+            .ok();
+            let _ = proba
+                .kezelo
+                .eredmeny_kuldo()
+                .send(crate::munkasok::Eredmeny::Belyegkep {
+                    id: munka.id,
+                    foto: munka.foto,
+                    kep,
+                    szerkesztett: szerkesztes.van_szerkesztese(),
+                });
+        }
+        utemek(proba, 2);
+        rajzol(proba, 680);
+        if proba.kezelo.munkak.hossz() == 0 && !proba.kezelo.allapot.borrow().belyegkepre_var() {
+            break;
+        }
+    }
+    let arc = &proba.kezelo.arc_szamlalo;
+    arc.kesz
+        .store(arc.osszes.load(Ordering::SeqCst), Ordering::SeqCst);
+    for masodperc in [5, 10] {
+        proba
+            .kezelo
+            .allapotsor_utem(&proba.app, Instant::now() + Duration::from_secs(masodperc));
+    }
+}
+
+fn var_iras_vegere(proba: &mut Proba) -> Eredmeny {
+    var(proba, "dátumírás befejezése", |p| {
+        !allapot(p).get_halad()
+    })
+}
+
+fn felveteli_ido(proba: &Proba, ut: &std::path::Path) -> Option<String> {
+    proba
+        .kezelo
+        .allapot
+        .borrow()
+        .felirat_adatok()
+        .get(ut.as_os_str())
+        .and_then(|a| a.felveteli_ido.clone())
 }
 
 #[test]
 fn a_parbeszed_megnyilik_kijeloles_szerint_nezetekben() -> Eredmeny {
-    let jpg1 = fs::read(picasapy_referencia_fajl(
-        "picasapy-idobelyeg/bemenet_1.jpg",
-    )?)
-    .map_err(|h| h.to_string())?;
-    let jpg2 = fs::read(picasapy_referencia_fajl(
-        "picasapy-idobelyeg/bemenet_2.jpg",
-    )?)
-    .map_err(|h| h.to_string())?;
+    let (jpg1, jpg2, _) = bemenetek()?;
+    let ini = b"[.album:teszt-album]\nname=Teszt\ntoken=teszt-album\n\
+                [a.jpg]\nalbums=teszt-album\n";
 
     let (mut proba, _tar, lib, _gy) = felulettel(
         "nyitas-szabalyok",
         680,
-        &[("mappa", "a.jpg", &jpg1), ("mappa", "b.jpg", &jpg2)],
+        &[
+            ("mappa", "a.jpg", &jpg1),
+            ("mappa", "b.jpg", &jpg2),
+            ("mappa", ".picasa.ini", ini),
+        ],
     )?;
     // 1) Mappanézetben kijelölés nélkül az aktív mappa összes képére nyílik.
-    assert!(!proba.app.global::<IdobelyegAllapot>().get_nyitva());
-    proba
-        .app
-        .global::<MenuAllapot>()
-        .invoke_valaszt("menuToolsAdjustTimestamp".into());
-    utemek(&mut proba, 2);
-    assert!(proba.app.global::<IdobelyegAllapot>().get_nyitva());
+    assert!(!allapot(&proba).get_nyitva());
+    nyit(&mut proba);
+    assert!(allapot(&proba).get_nyitva());
     assert_eq!(
-        proba.app.global::<IdobelyegAllapot>().get_cim(),
+        allapot(&proba).get_cim(),
         "Fotó dátumának módosítása - 2 elem."
     );
-    proba.app.global::<IdobelyegAllapot>().invoke_megse();
+    allapot(&proba).invoke_megse();
     utemek(&mut proba, 1);
-    assert!(!proba.app.global::<IdobelyegAllapot>().get_nyitva());
 
-    // 2) Keresési szűrésben kijelölés nélkül nem nyílik.
+    // 2) Keresési szűrésben kijelölés nélkül akkor sem nyílik, ha van látható találat.
     proba
         .kezelo
         .allapot
         .borrow_mut()
-        .szurd(Some(std::collections::HashSet::new()));
+        .szurd(Some(std::collections::HashSet::from([
+            lib.join("mappa/a.jpg")
+        ])));
     utemek(&mut proba, 1);
-    proba
-        .app
-        .global::<MenuAllapot>()
-        .invoke_valaszt("menuToolsAdjustTimestamp".into());
-    utemek(&mut proba, 2);
-    assert!(!proba.app.global::<IdobelyegAllapot>().get_nyitva());
+    assert!(proba.kezelo.allapot.borrow().szurt());
+    assert!(proba.kezelo.allapot.borrow().foto_helye(0).is_some());
+    nyit(&mut proba);
+    assert!(!allapot(&proba).get_nyitva(), "keresésben megnyílt");
     proba.kezelo.allapot.borrow_mut().szurd(None);
 
-    // 3) Albumnézetben kijelölés nélkül nem nyílik.
-    proba
-        .kezelo
-        .oldalsav_kezelo
-        .borrow_mut()
-        .albumok
-        .albumlista
-        .uj_ures_album("teszt_album".to_owned(), Some("Teszt".to_owned()));
+    // 3) Albumnézetben (képpel) kijelölés nélkül nem nyílik.
     let mut a = proba.kezelo.allapot.borrow_mut();
     let mut ok = proba.kezelo.oldalsav_kezelo.borrow_mut();
     ok.albumok.album_valasztas(
@@ -200,16 +266,17 @@ fn a_parbeszed_megnyilik_kijeloles_szerint_nezetekben() -> Eredmeny {
         &mut a,
         &mut proba.kezelo.kijeloles,
         &proba.kezelo.modell,
-        "teszt_album",
+        "teszt-album",
+    );
+    assert!(ok.albumok.aktiv_e(), "az album nem lett aktív");
+    assert!(
+        (0..a.fotok.len()).any(|id| a.foto_helye(id).is_some()),
+        "az albumban nincs látható kép"
     );
     drop((a, ok));
     utemek(&mut proba, 1);
-    proba
-        .app
-        .global::<MenuAllapot>()
-        .invoke_valaszt("menuToolsAdjustTimestamp".into());
-    utemek(&mut proba, 2);
-    assert!(!proba.app.global::<IdobelyegAllapot>().get_nyitva());
+    nyit(&mut proba);
+    assert!(!allapot(&proba).get_nyitva(), "albumnézetben megnyílt");
 
     // Vissza mappába, üres állapotpróba előtt nézőben nyitás
     let vissza = lib.join("mappa").to_string_lossy().into_owned();
@@ -264,18 +331,7 @@ fn a_parbeszed_megnyilik_kijeloles_szerint_nezetekben() -> Eredmeny {
 }
 
 fn kattintas_es_billentyuk_magassagon(magassag: u32) -> Eredmeny {
-    let jpg1 = fs::read(picasapy_referencia_fajl(
-        "picasapy-idobelyeg/bemenet_1.jpg",
-    )?)
-    .map_err(|h| h.to_string())?;
-    let jpg2 = fs::read(picasapy_referencia_fajl(
-        "picasapy-idobelyeg/bemenet_2.jpg",
-    )?)
-    .map_err(|h| h.to_string())?;
-    let png = fs::read(picasapy_referencia_fajl(
-        "picasapy-idobelyeg/bemenet_3.png",
-    )?)
-    .map_err(|h| h.to_string())?;
+    let (jpg1, jpg2, png) = bemenetek()?;
 
     {
         let (mut proba, _tar, lib, _gy) = felulettel(
@@ -295,13 +351,8 @@ fn kattintas_es_billentyuk_magassagon(magassag: u32) -> Eredmeny {
         proba.kezelo.kijeloles.kattintas(1, true, false, None);
         utemek(&mut proba, 1);
 
-        // Valódi menünyitás és kattintás az Eszközök -> Dátum és idő beállítása pontra
-        crate::menusor_felulet::nyisd(&proba.app, "menuTools")?;
-        utemek(&mut proba, 1);
-        proba
-            .app
-            .global::<MenuAllapot>()
-            .invoke_valaszt("menuToolsAdjustTimestamp".into());
+        // Valódi kattintás az Eszközök menüre, majd a menüpontra
+        proba.menupont_kattintas("menuTools", "menuToolsAdjustTimestamp")?;
         utemek(&mut proba, 2);
         rajzol(&proba, magassag);
 
@@ -338,7 +389,7 @@ fn kattintas_es_billentyuk_magassagon(magassag: u32) -> Eredmeny {
         billentyu(&mut proba, Key::Escape);
         assert!(!proba.app.global::<IdobelyegAllapot>().get_nyitva());
 
-        // Újranyitás, naptár + idő léptetés, reláció/azonos mód és Enter elfogadás
+        // Újranyitás, naptár + idő léptetés, azonos mód; az Enter nem fogad el, az OK igen
         proba
             .app
             .global::<MenuAllapot>()
@@ -378,11 +429,14 @@ fn kattintas_es_billentyuk_magassagon(magassag: u32) -> Eredmeny {
         kattint_ponton(&mut proba, dx + 40.0, dy + 210.0);
         assert!(!proba.app.global::<IdobelyegAllapot>().get_eltolas_mod());
 
-        // Enterrel elfogadás -> háttérírás -> frissült dátum és megmaradt kijelölés
+        // Enter a PicasaPy szerint semmit nem ír; az OK gombra kattintás igen
         billentyu(&mut proba, Key::Return);
-        var(&mut proba, "dátumírás befejezése", |p| {
-            !p.app.global::<IdobelyegAllapot>().get_halad()
-        })?;
+        assert!(
+            allapot(&proba).get_nyitva(),
+            "az Enter elfogadta a párbeszédet"
+        );
+        kattint_ponton(&mut proba, dx + 408.0, dy + 249.5);
+        var_iras_vegere(&mut proba)?;
         assert_eq!(proba.kezelo.kijeloles.kijelolt(), &[0, 1]);
 
         let mappa_a = lib.join("2022-elso");
@@ -453,197 +507,172 @@ fn valodi_kattintas_es_billentyuk_685px() -> Eredmeny {
     kattintas_es_billentyuk_magassagon(685)
 }
 
+/// L10, L13-L15, L22: a fókusz hatását nézi, nem a számlálót.
 #[test]
-fn irasvedett_kepnel_hibasav_jelenik_meg_es_a_tobbi_elkeszul() -> Eredmeny {
-    let jpg1 = fs::read(picasapy_referencia_fajl(
-        "picasapy-idobelyeg/bemenet_1.jpg",
-    )?)
-    .map_err(|h| h.to_string())?;
-    let jpg2 = fs::read(picasapy_referencia_fajl(
-        "picasapy-idobelyeg/bemenet_2.jpg",
-    )?)
-    .map_err(|h| h.to_string())?;
+fn a_billentyuk_a_picasapyt_kovetik_valodi_fokusszal() -> Eredmeny {
+    let (jpg1, _, _) = bemenetek()?;
+    let (mut proba, _tar, lib, _gy) = felulettel("billentyuk", 680, &[("mappa", "a.jpg", &jpg1)])?;
+    let kep = lib.join("mappa/a.jpg");
 
-    let (mut proba, _tar, lib, _gy) = felulettel(
-        "vedett-felulet",
-        680,
-        &[
-            ("mappa", "a_vedett.jpg", &jpg1),
-            ("mappa", "b_jo.jpg", &jpg2),
-        ],
-    )?;
-    let vedett = lib.join("mappa/a_vedett.jpg");
-    let jo = lib.join("mappa/b_jo.jpg");
-    let eredeti_eng = fs::metadata(&vedett)
-        .map_err(|h| h.to_string())?
-        .permissions();
-    let mut eng = eredeti_eng.clone();
-    eng.set_readonly(true);
-    fs::set_permissions(&vedett, eng).map_err(|h| h.to_string())?;
+    // kezdő fókusz az OK-n: a szóköz elfogad; az Enter előtte semmit nem tesz
+    kijelol(&mut proba, &[0]);
+    nyit(&mut proba);
+    billentyu(&mut proba, Key::Return);
+    assert!(allapot(&proba).get_nyitva(), "Enter az OK-n elfogadott");
+    billentyu(&mut proba, " ");
+    assert!(!allapot(&proba).get_nyitva(), "a kezdő fókusz nem az OK");
+    var_iras_vegere(&mut proba)?;
 
-    proba.kezelo.kijeloles.kattintas(0, false, false, None);
-    proba.kezelo.kijeloles.kattintas(1, true, false, None);
-    proba
-        .app
-        .global::<MenuAllapot>()
-        .invoke_valaszt("menuToolsAdjustTimestamp".into());
-    utemek(&mut proba, 2);
-    rajzol(&proba, 680);
-
-    let (dx, dy) = parbeszed_origo(680);
-    kattint_ponton(&mut proba, dx + 516.0, dy + 124.0);
-    kattint_ponton(&mut proba, dx + 408.0, dy + 249.5);
-    var(&mut proba, "hibás köteg vége", |p| {
-        !p.app.global::<IdobelyegAllapot>().get_halad()
-    })?;
-
+    // Tab: Mégse; az Enter nem ír, a szóköz bezár írás nélkül
+    let elotte = fs::read(&kep).map_err(|h| h.to_string())?;
+    nyit(&mut proba);
+    billentyu(&mut proba, Key::Tab);
+    billentyu(&mut proba, Key::Return);
     assert!(
-        !proba.app.global::<HibasavAllapot>().get_szoveg().is_empty(),
-        "a hibasáv nem jelent meg írásvédett fájlnál"
+        allapot(&proba).get_nyitva(),
+        "Enter a Mégse gombon elfogadott"
     );
-    assert_eq!(fs::read(&vedett).map_err(|h| h.to_string())?, jpg1);
-    let jo_meta = pr_meta::olvas(&fs::read(&jo).map_err(|h| h.to_string())?);
-    assert_eq!(jo_meta.keszitve.as_deref(), Some("2022-06-01T08:16:00"));
+    billentyu(&mut proba, " ");
+    assert!(!allapot(&proba).get_nyitva());
+    assert!(!allapot(&proba).get_halad());
+    assert_eq!(fs::read(&kep).map_err(|h| h.to_string())?, elotte);
 
-    let _ = fs::set_permissions(&vedett, eredeti_eng);
+    // Tab Tab: dátumgomb (szóköz nyitja a naptárt, Esc után ide tér vissza a fókusz)
+    nyit(&mut proba);
+    billentyu(&mut proba, Key::Tab);
+    billentyu(&mut proba, Key::Tab);
+    for _ in 0..2 {
+        billentyu(&mut proba, " ");
+        assert!(allapot(&proba).get_naptar_nyitva());
+        billentyu(&mut proba, Key::Escape);
+        assert!(!allapot(&proba).get_naptar_nyitva());
+        assert!(allapot(&proba).get_nyitva());
+    }
+    // időmező: a fel és a le nyíl léptet
+    billentyu(&mut proba, Key::Tab);
+    billentyu(&mut proba, Key::UpArrow);
+    assert_eq!(allapot(&proba).get_uj_ido_szoveg(), "14:31:00");
+    billentyu(&mut proba, Key::DownArrow);
+    assert_eq!(allapot(&proba).get_uj_ido_szoveg(), "14:30:00");
+    // Tabbal ki lehet lépni a mezőből: a második rádiógomb, majd Shift+Tab az elsőre
+    billentyu(&mut proba, Key::Tab);
+    billentyu(&mut proba, Key::Tab);
+    billentyu(&mut proba, " ");
+    assert!(
+        !allapot(&proba).get_eltolas_mod(),
+        "az 5. megálló nem az azonos mód"
+    );
+    shift_tab(&mut proba);
+    billentyu(&mut proba, " ");
+    assert!(
+        allapot(&proba).get_eltolas_mod(),
+        "Shift+Tab nem lépett vissza"
+    );
+    billentyu(&mut proba, Key::Backtab);
+    billentyu(&mut proba, Key::UpArrow);
+    assert_eq!(allapot(&proba).get_uj_ido_szoveg(), "14:31:00");
+    billentyu(&mut proba, Key::Escape);
+    assert!(!allapot(&proba).get_nyitva());
     Ok(())
 }
 
+/// L10, L12: a kívülre kattintás bezár, a naptár a PicasaPy `Popup`-ja szerint viselkedik.
 #[test]
-fn a_parbeszed_kepei_a_picasapyval_egyeznek() -> Eredmeny {
-    let jpg1 = fs::read(picasapy_referencia_fajl(
-        "picasapy-idobelyeg/bemenet_1.jpg",
-    )?)
-    .map_err(|h| h.to_string())?;
-    let jpg2 = fs::read(picasapy_referencia_fajl(
-        "picasapy-idobelyeg/bemenet_2.jpg",
-    )?)
-    .map_err(|h| h.to_string())?;
-
-    let (mut proba, _tar, _lib, gyorstar) = felulettel(
-        "felulethuseg",
-        680,
-        &[
-            ("album", "a_elso.jpg", &jpg1),
-            ("album", "b_masodik.jpg", &jpg2),
-        ],
-    )?;
-    // Bélyegképek betöltése a rácsban is (ne üres szürke csempék legyenek a háttérben)
-    rajzol(&proba, 680);
-    for _ in 0..8 {
-        let mut volt = false;
-        while let Some(munka) = proba.kezelo.munkak.kivesz_surgos() {
-            volt = true;
-            let szerkesztes = crate::belyeg_szerkesztes::Szerkesztesek::uj().olvas(&munka.foto.ut);
-            let kep = crate::belyeg_szerkesztes::belyegkep_szerkesztve(
-                &munka.foto,
-                &gyorstar,
-                &szerkesztes,
-                crate::naplo,
-            )
-            .ok();
-            let _ = proba
-                .kezelo
-                .eredmeny_kuldo()
-                .send(crate::munkasok::Eredmeny::Belyegkep {
-                    id: munka.id,
-                    foto: munka.foto,
-                    kep,
-                    szerkesztett: szerkesztes.van_szerkesztese(),
-                });
-        }
-        if !volt {
-            break;
-        }
-        utemek(&mut proba, 2);
-        rajzol(&proba, 680);
-    }
-    proba.kezelo.kijeloles.kattintas(0, false, false, None);
-    proba.kezelo.kijeloles.kattintas(1, true, false, None);
-    proba
-        .app
-        .global::<MenuAllapot>()
-        .invoke_valaszt("menuToolsAdjustTimestamp".into());
-    var(&mut proba, "előnézeti bélyegkép betöltése", |p| {
-        p.app
-            .global::<IdobelyegAllapot>()
-            .get_elonezet()
-            .size()
-            .width
-            > 0
-    })?;
-    utemek(&mut proba, 2);
-    let kep_2 = rajzol(&proba, 680);
-    png_osszevet(
-        "idobelyeg-2elem",
-        &kep_2,
-        680,
-        (230, 206),
-        "picasapy-idobelyeg/dialog_2rows.png",
-        (230, 206, 540, 268),
-    )?;
-
-    // Naptár megnyitása
+fn a_kivulre_kattintas_es_a_naptar_a_picasapyt_koveti() -> Eredmeny {
+    let (jpg1, _, _) = bemenetek()?;
+    let (mut proba, _tar, lib, _gy) = felulettel("kivulre", 680, &[("mappa", "a.jpg", &jpg1)])?;
     let (dx, dy) = parbeszed_origo(680);
-    kattint_ponton(&mut proba, dx + 274.0, dy + 130.5);
-    let kep_naptar = rajzol(&proba, 680);
-    png_osszevet(
-        "idobelyeg-naptar-elozo",
-        &kep_naptar,
-        680,
-        (244, 278),
-        "picasapy-idobelyeg/dialog_calendar.png",
-        (244, 278, 80, 25),
-    )?;
-    png_osszevet(
-        "idobelyeg-naptar-kovetkezo",
-        &kep_naptar,
-        680,
-        (468, 278),
-        "picasapy-idobelyeg/dialog_calendar.png",
-        (468, 278, 80, 25),
-    )?;
-    png_osszevet(
-        "idobelyeg-naptar-racs",
-        &kep_naptar,
-        680,
-        (244, 307),
-        "picasapy-idobelyeg/dialog_calendar.png",
-        (244, 307, 304, 281),
-    )?;
+    let datumgomb = (dx + 274.0, dy + 130.5);
+    kijelol(&mut proba, &[0]);
 
-    // Egy kép címsora
-    proba.app.global::<IdobelyegAllapot>().invoke_megse();
-    proba.kezelo.kijeloles.mappa_valtas();
-    proba.kezelo.kijeloles.kattintas(0, false, false, None);
-    proba
-        .app
-        .global::<MenuAllapot>()
-        .invoke_valaszt("menuToolsAdjustTimestamp".into());
-    utemek(&mut proba, 2);
-    let kep_1 = rajzol(&proba, 680);
-    png_osszevet(
-        "idobelyeg-1elem-cimsor",
-        &kep_1,
-        680,
-        (230, 206),
-        "picasapy-idobelyeg/dialog_1row.png",
-        (230, 206, 540, 29),
-    )?;
+    nyit(&mut proba);
+    kattint_ponton(&mut proba, 5.0, 675.0);
+    assert!(
+        !allapot(&proba).get_nyitva(),
+        "a kívülre kattintás nem zárt be"
+    );
+    assert!(!allapot(&proba).get_halad());
 
-    // Haladásjelző
-    proba.app.global::<IdobelyegAllapot>().invoke_megse();
-    proba.app.global::<IdobelyegAllapot>().set_halad(true);
-    utemek(&mut proba, 1);
-    let kep_halad = rajzol(&proba, 680);
-    png_osszevet(
-        "idobelyeg-haladas",
-        &kep_halad,
-        680,
-        (340, 300),
-        "picasapy-idobelyeg/dialog_progress.png",
-        (340, 300, 320, 81),
-    )?;
-    proba.app.global::<IdobelyegAllapot>().set_halad(false);
+    nyit(&mut proba);
+    kattint_ponton(&mut proba, datumgomb.0, datumgomb.1);
+    kattint_ponton(&mut proba, datumgomb.0, datumgomb.1);
+    rajzol(&proba, 680);
+    assert!(allapot(&proba).get_naptar_nyitva(), "a dátumgomb becsukta");
+    // a naptár alsó sorai a párbeszéd alá lógnak: 2022. május 30. (6. sor, hétfő)
+    kattint_ponton(&mut proba, dx + 35.0, dy + 119.0 + 5.0 * 44.0 + 21.0);
+    assert!(
+        allapot(&proba).get_nyitva(),
+        "a naptár napja bezárta az ablakot"
+    );
+    assert_eq!(allapot(&proba).get_uj_datum(), "2022-05-30");
+
+    // a léptetőre kattintás bezárja a naptárt, és léptet is
+    kattint_ponton(&mut proba, datumgomb.0, datumgomb.1);
+    rajzol(&proba, 680);
+    kattint_ponton(&mut proba, dx + 516.0, dy + 124.0);
+    assert!(!allapot(&proba).get_naptar_nyitva());
+    assert_eq!(allapot(&proba).get_uj_ido_szoveg(), "14:31:00");
+
+    // nyitott naptárnál a párbeszéden kívül: minden bezár, írás nélkül
+    kattint_ponton(&mut proba, datumgomb.0, datumgomb.1);
+    rajzol(&proba, 680);
+    kattint_ponton(&mut proba, 995.0, 5.0);
+    assert!(!allapot(&proba).get_nyitva());
+    assert!(!allapot(&proba).get_naptar_nyitva());
+    assert_eq!(
+        fs::read(lib.join("mappa/a.jpg")).map_err(|h| h.to_string())?,
+        jpg1
+    );
+
+    // L23: a Mégse gomb valódi kattintással
+    nyit(&mut proba);
+    kattint_ponton(&mut proba, dx + 494.0, dy + 249.5);
+    assert!(!allapot(&proba).get_nyitva());
+    assert!(!allapot(&proba).get_halad());
+    Ok(())
+}
+
+/// L5: hibás időszövegnél a korábbi érvényes érték marad (PicasaPy `valueFromText`).
+#[test]
+fn a_hibas_idoszoveg_a_korabbi_erteket_hagyja() -> Eredmeny {
+    let (jpg1, _, _) = bemenetek()?;
+    let (mut proba, _tar, lib, _gy) = felulettel("hibas-ido", 680, &[("mappa", "a.jpg", &jpg1)])?;
+    let (dx, dy) = parbeszed_origo(680);
+    let kep = lib.join("mappa/a.jpg");
+    let beir = |proba: &mut Proba, szoveg: &str| {
+        billentyu(proba, Key::End);
+        for _ in 0..10 {
+            billentyu(proba, Key::Backspace);
+        }
+        for jel in szoveg.chars() {
+            billentyu(proba, jel.to_string());
+        }
+    };
+    kijelol(&mut proba, &[0]);
+    nyit(&mut proba);
+    kattint_ponton(&mut proba, dx + 458.0, dy + 130.5);
+
+    // hibás szöveg és Enter: a mező a korábbi értéket mutatja, a párbeszéd nyitva marad
+    beir(&mut proba, "12:3");
+    assert_eq!(allapot(&proba).get_uj_ido_szoveg(), "12:3");
+    billentyu(&mut proba, Key::Return);
+    assert_eq!(allapot(&proba).get_uj_ido_szoveg(), "14:30:00");
+    assert!(allapot(&proba).get_nyitva());
+
+    // érvényes szöveg a mező elhagyásakor rögzül
+    beir(&mut proba, "11:22:33");
+    billentyu(&mut proba, Key::Tab);
+    assert_eq!(allapot(&proba).get_uj_ido_szoveg(), "11:22:33");
+
+    // hibás szöveg és OK: a rögzített érték íródik ki, hibajelzés nélkül
+    shift_tab(&mut proba);
+    beir(&mut proba, "25:9");
+    kattint_ponton(&mut proba, dx + 408.0, dy + 249.5);
+    var_iras_vegere(&mut proba)?;
+    assert!(proba.app.global::<HibasavAllapot>().get_szoveg().is_empty());
+    assert_eq!(
+        felveteli_ido(&proba, &kep).as_deref(),
+        Some("2022-05-10T11:22:33")
+    );
     Ok(())
 }

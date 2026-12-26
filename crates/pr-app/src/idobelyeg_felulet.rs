@@ -33,6 +33,53 @@ enum Esemeny {
         adatok: Option<AllapotAdatok>,
         rendezesi_sorok: Option<Vec<MappaRendezesiSor>>,
     },
+    /// Az író szál eredmény nélkül ért véget (nem indult el, vagy pánikolt).
+    Megszakadt {
+        munkamenet: u64,
+    },
+}
+
+/// Az író szálé: ha eredményküldés nélkül dobódik el, jelez. Ez fedi a szál indítási hibáját
+/// (a lezárás eldobódik) és a pánikot is.
+struct Jelzo {
+    ki: Sender<Esemeny>,
+    munkamenet: u64,
+    elkuldve: bool,
+}
+
+impl Jelzo {
+    fn kesz(
+        mut self,
+        eredmeny: KotegEredmeny,
+        adatok: Option<AllapotAdatok>,
+        rendezesi_sorok: Option<Vec<MappaRendezesiSor>>,
+    ) {
+        self.elkuldve = true;
+        let _ = self.ki.send(Esemeny::Kesz {
+            munkamenet: self.munkamenet,
+            eredmeny,
+            adatok,
+            rendezesi_sorok,
+        });
+    }
+}
+
+impl Drop for Jelzo {
+    fn drop(&mut self) {
+        if !self.elkuldve {
+            let _ = self.ki.send(Esemeny::Megszakadt {
+                munkamenet: self.munkamenet,
+            });
+        }
+    }
+}
+
+/// A háttérszál hibája a próbákban.
+#[cfg(test)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum TesztHiba {
+    NemIndul,
+    Panik,
 }
 
 #[derive(Default)]
@@ -44,6 +91,8 @@ struct Belso {
     kepek: Vec<KepIdo>,
     utak: HashMap<usize, PathBuf>,
     gyorstar: Option<PathBuf>,
+    #[cfg(test)]
+    teszt_hiba: Option<TesztHiba>,
 }
 
 pub(crate) struct IdobelyegKezelo {
@@ -70,6 +119,36 @@ impl IdobelyegKezelo {
     pub(crate) fn gyorstar_beallit(&self, gyorstar: Option<PathBuf>) {
         self.belso.borrow_mut().gyorstar = gyorstar;
     }
+
+    #[cfg(test)]
+    pub(crate) fn teszt_hiba_beallit(&self, hiba: TesztHiba) {
+        self.belso.borrow_mut().teszt_hiba = Some(hiba);
+    }
+}
+
+/// A naptár hónapcíme a futó PicasaPy szerint: a QML `Qt.formatDate(…, "MMMM yyyy")` hívása a
+/// magyar felületen is angol hónapnevet ad (`referencia/picasapy-idobelyeg/dialog_calendar.png`).
+fn honapcim(honap_szam: i32) -> String {
+    const HONAPOK: [&str; 12] = [
+        "January",
+        "February",
+        "March",
+        "April",
+        "May",
+        "June",
+        "July",
+        "August",
+        "September",
+        "October",
+        "November",
+        "December",
+    ];
+    let nev = usize::try_from(honap_szam.rem_euclid(12))
+        .ok()
+        .and_then(|hely| HONAPOK.get(hely))
+        .copied()
+        .unwrap_or_default();
+    format!("{nev} {}", honap_szam.div_euclid(12))
 }
 
 fn bekot_visszahivasok(app: &AppWindow, belso: &Rc<RefCell<Belso>>, utem_ki: &Sender<Esemeny>) {
@@ -85,15 +164,12 @@ fn bekot_visszahivasok(app: &AppWindow, belso: &Rc<RefCell<Belso>>, utem_ki: &Se
     f.on_naptar_nyit(move || {
         let Some(app) = gyenge.upgrade() else { return };
         let g = app.global::<IdobelyegAllapot>();
-        let uj_allapot = !g.get_naptar_nyitva();
-        if uj_allapot {
-            if let Some(p) = &b.borrow().parbeszed {
-                let (ev, ho) = p.naptar_honapja();
-                g.set_naptar_honap(ev * 12 + i32::from(ho) - 1);
-                g.set_naptar_valasztott(p.uj_datum().into());
-            }
+        if let Some(p) = &b.borrow().parbeszed {
+            let (ev, ho) = p.naptar_honapja();
+            g.set_naptar_honap(ev * 12 + i32::from(ho) - 1);
+            g.set_naptar_valasztott(p.uj_datum().into());
         }
-        g.set_naptar_nyitva(uj_allapot);
+        g.set_naptar_nyitva(true);
     });
 
     let gyenge = app.as_weak();
@@ -132,7 +208,7 @@ fn bekot_visszahivasok(app: &AppWindow, belso: &Rc<RefCell<Belso>>, utem_ki: &Se
         g.set_naptar_nyitva(false);
     });
 
-    f.on_naptar_cim(|honap_szam| crate::athelyezes::naptar::cim(honap_szam).into());
+    f.on_naptar_cim(|honap_szam| honapcim(honap_szam).into());
 
     let b = Rc::clone(belso);
     f.on_naptar_napok(move |honap_szam, valasztott| {
@@ -185,6 +261,22 @@ fn bekot_visszahivasok(app: &AppWindow, belso: &Rc<RefCell<Belso>>, utem_ki: &Se
 
     let gyenge = app.as_weak();
     let b = Rc::clone(belso);
+    f.on_ido_rogzit(move || {
+        let Some(app) = gyenge.upgrade() else { return };
+        let g = app.global::<IdobelyegAllapot>();
+        let aktualis = g.get_uj_ido_szoveg().to_string();
+        let mut guard = b.borrow_mut();
+        let Some(p) = guard.parbeszed.take() else {
+            return;
+        };
+        // érvényes szöveg rögzül, a hibás helyére a korábbi érték áll vissza
+        let uj = p.with_ido_szoveg(&aktualis);
+        g.set_uj_ido_szoveg(uj.uj_ido().into());
+        guard.parbeszed = Some(uj);
+    });
+
+    let gyenge = app.as_weak();
+    let b = Rc::clone(belso);
     f.on_megse(move || {
         let mut guard = b.borrow_mut();
         guard.nyitva = false;
@@ -203,10 +295,10 @@ fn bekot_visszahivasok(app: &AppWindow, belso: &Rc<RefCell<Belso>>, utem_ki: &Se
         let Some(app) = gyenge.upgrade() else { return };
         let g = app.global::<IdobelyegAllapot>();
         let uj_datum = g.get_uj_datum().to_string();
-        let uj_ido = g.get_uj_ido_szoveg().to_string();
+        let beirt_ido = g.get_uj_ido_szoveg().to_string();
         let eltolas_mod = g.get_eltolas_mod();
 
-        let (feladatok, munkamenet, gy) = {
+        let (feladatok, jelzo, gy) = {
             let mut guard = b.borrow_mut();
             if guard.halad {
                 return;
@@ -214,6 +306,8 @@ fn bekot_visszahivasok(app: &AppWindow, belso: &Rc<RefCell<Belso>>, utem_ki: &Se
             let Some(p) = guard.parbeszed.take() else {
                 return;
             };
+            // hibás időszövegnél a korábbi érvényes érték marad (PicasaPy `valueFromText`)
+            let uj_ido = p.with_ido_szoveg(&beirt_ido).uj_ido();
             let modja = if eltolas_mod {
                 Mod::Eltolas
             } else {
@@ -242,63 +336,65 @@ fn bekot_visszahivasok(app: &AppWindow, belso: &Rc<RefCell<Belso>>, utem_ki: &Se
             }
             guard.halad = true;
             guard.munkamenet = guard.munkamenet.wrapping_add(1);
-            (feladatok, guard.munkamenet, guard.gyorstar.clone())
+            let jelzo = Jelzo {
+                ki: ki.clone(),
+                munkamenet: guard.munkamenet,
+                elkuldve: false,
+            };
+            (feladatok, jelzo, guard.gyorstar.clone())
         };
 
         g.set_halad(true);
-        let ki = ki.clone();
-        std::thread::Builder::new()
-            .name("picarust-idobelyeg".to_owned())
-            .spawn(move || {
-                let eredmeny = idobelyeg_iras::koteg_iras(&feladatok, gy.as_deref(), |_, _| {});
-                let (adatok, rendezesi_sorok) = if let Some(gy_ut) = gy.as_deref() {
-                    if eredmeny.frissitesek.is_empty() {
-                        (None, None)
-                    } else {
-                        let index_ut = gy_ut.join(crate::munkasok::INDEX_FAJL);
-                        let _sor = crate::index_sor::sorra_var(&index_ut);
-                        match pr_index::Index::megnyit(&index_ut) {
-                            Ok(index) => (
-                                index.allapot_adatok().ok().map(|v| {
-                                    v.into_iter()
-                                        .map(|(ut, a)| (ut.into_os_string(), a))
-                                        .collect()
-                                }),
-                                index.mappa_rendezesi_sorok(false).ok(),
-                            ),
-                            Err(_) => (None, None),
-                        }
-                    }
-                } else {
+        #[cfg(test)]
+        let teszt_hiba = b.borrow_mut().teszt_hiba.take();
+        let iras = move || {
+            #[cfg(test)]
+            if teszt_hiba == Some(TesztHiba::Panik) {
+                std::panic::resume_unwind(Box::new("próbapánik"));
+            }
+            let eredmeny = idobelyeg_iras::koteg_iras(&feladatok, gy.as_deref(), |_, _| {});
+            let (adatok, rendezesi_sorok) = if let Some(gy_ut) = gy.as_deref() {
+                if eredmeny.frissitesek.is_empty() {
                     (None, None)
-                };
-                let _ = ki.send(Esemeny::Kesz {
-                    munkamenet,
-                    eredmeny,
-                    adatok,
-                    rendezesi_sorok,
-                });
-            })
-            .ok();
+                } else {
+                    let index_ut = gy_ut.join(crate::munkasok::INDEX_FAJL);
+                    let _sor = crate::index_sor::sorra_var(&index_ut);
+                    match pr_index::Index::megnyit(&index_ut) {
+                        Ok(index) => (
+                            index.allapot_adatok().ok().map(|v| {
+                                v.into_iter()
+                                    .map(|(ut, a)| (ut.into_os_string(), a))
+                                    .collect()
+                            }),
+                            index.mappa_rendezesi_sorok(false).ok(),
+                        ),
+                        Err(_) => (None, None),
+                    }
+                }
+            } else {
+                (None, None)
+            };
+            jelzo.kesz(eredmeny, adatok, rendezesi_sorok);
+        };
+        #[cfg(test)]
+        if teszt_hiba == Some(TesztHiba::NemIndul) {
+            drop(iras);
+            return;
+        }
+        // indítási hibánál a lezárás eldobódik, a `Jelzo` szól
+        if let Err(hiba) = std::thread::Builder::new()
+            .name("picarust-idobelyeg".to_owned())
+            .spawn(iras)
+        {
+            crate::naplo(&format!("az időbélyeg-író szál nem indult el: {hiba}"));
+        }
     });
 }
 
 fn helyi_idopont_ns(mtime_ns: i128) -> Option<Idopont> {
     let mp = i64::try_from(mtime_ns.div_euclid(1_000_000_000)).ok()?;
     let mikro = u32::try_from(mtime_ns.rem_euclid(1_000_000_000) / 1000).ok()?;
-    let eltolas = helyi_eltolas(mp);
-    let helyi = mp.checked_add(eltolas)?;
-    let (ev, ho, nap) = crate::oldalsav::naptar_datum(helyi)?;
-    let napszak = helyi.rem_euclid(86_400);
-    let ora = u8::try_from(napszak / 3_600).ok()?;
-    let perc = u8::try_from(napszak % 3_600 / 60).ok()?;
-    let masodperc = u8::try_from(napszak % 60).ok()?;
-    let nap = NaptariNap::uj(
-        i32::try_from(ev).ok()?,
-        u8::try_from(ho).ok()?,
-        u8::try_from(nap).ok()?,
-    )?;
-    Idopont::uj(nap, ora, perc, masodperc, mikro)
+    idobelyeg_iras::idopont_masodpercbol(mp.checked_add(helyi_eltolas(mp))?, mikro)
 }
 
 impl Kezelo {
@@ -440,6 +536,15 @@ impl Kezelo {
         for esemeny in esemenyek {
             match esemeny {
                 Esemeny::NyitasKerelem => self.idobelyeg_nyitas(app),
+                Esemeny::Megszakadt { munkamenet } => {
+                    let mut guard = self.idobelyeg.belso.borrow_mut();
+                    if guard.munkamenet == munkamenet {
+                        guard.halad = false;
+                        app.global::<IdobelyegAllapot>().set_halad(false);
+                        app.global::<HibasavAllapot>()
+                            .set_szoveg("A fotók dátumának beállítása megszakadt.".into());
+                    }
+                }
                 Esemeny::Elonezet { munkamenet, kep } => {
                     let guard = self.idobelyeg.belso.borrow();
                     if guard.nyitva && guard.munkamenet == munkamenet {
