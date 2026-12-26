@@ -21,7 +21,10 @@ mod effekt_szinpaletta;
 mod elrendezes;
 // Az exportálás felület nélküli motorja (#603).
 pub mod exportalas;
+mod figyelmezteto_felulet;
 mod finomhangolas_minta;
+// A háttérkép motorja felület nélkül (#930).
+pub mod hatterkep;
 // Az első indítás beolvasási kérdésének felület nélküli része (#410).
 mod duplikatum;
 mod duplikatum_felulet;
@@ -32,6 +35,7 @@ mod gyorsnezo_932;
 mod hisztogram;
 mod kepalairas_mentes;
 mod lomtar;
+mod mentesi_ellenorzes;
 // Az induló beolvasás és a mappafigyelő gyökerei (#410).
 mod oldalsav;
 mod programnev;
@@ -134,6 +138,7 @@ mod nezo_kijelzo;
 pub mod picasa_atvetel;
 mod prioritas;
 mod racsmodell;
+mod sajat_iras;
 mod szerkeszto;
 mod szerkeszto_munkas;
 mod szerkeszto_tar;
@@ -203,14 +208,14 @@ mod felulet_generalt {
 use felulet_generalt::SzovegCsempe;
 use felulet_generalt::{
     AlbumElem, AppWindow, AthelyezesAllapot, AthelyezesLap, Cella, DiavetitesAllapot,
-    EffektAllapot, EffektCsempeAdat, EffektParamAdat, ElsoInditasAllapot, FinomAllapot,
-    GyorsNezoAllapot, GyujtemenyAllapot, GyujtemenyParbeszedFajta, HelyiMenuAllapot,
-    HibasavAllapot, HisztogramAllapot, IdobelyegAllapot, IdorendAllapot, IdorendPont,
-    KameraInfoSor, KepalairasAllapot, MappaElem, MappakezeloFigyelt, MappakezeloSor, MentesAllapot,
-    MentesiCella, MenuAllapot, MenuCim, MenuPanel, MenuTetel, NaptarNap, NezetMenuAllapot,
-    NezoFilmszalagCella, PicasaMappaAjanlat, RetouchAllapot, Sor, SzerkesztoAllapot, SzovegAllapot,
-    SzovegBlokkAdat, SzovegMenuAllapot, SzovegRenderEredmeny, TarsitasAllapot, TulajdonsagAllapot,
-    TulajdonsagSor, UjMappaAllapot, VagasAllapot, VagasJavaslat, VorosszemAllapot, VorosszemRegio,
+    EffektAllapot, EffektCsempeAdat, EffektParamAdat, ElsoInditasAllapot, FigyelmeztetoAllapot,
+    FinomAllapot, GyorsNezoAllapot, GyujtemenyAllapot, GyujtemenyParbeszedFajta, HelyiMenuAllapot, HibasavAllapot,
+    HisztogramAllapot, IdobelyegAllapot, IdorendAllapot, IdorendPont, KameraInfoSor,
+    KepalairasAllapot, MappaElem, MappakezeloFigyelt, MappakezeloSor, MentesAllapot, MentesiCella,
+    MenuAllapot, MenuCim, MenuPanel, MenuTetel, NaptarNap, NezetMenuAllapot, NezoFilmszalagCella,
+    PicasaMappaAjanlat, RetouchAllapot, Sor, SzerkesztoAllapot, SzovegAllapot, SzovegBlokkAdat,
+    SzovegMenuAllapot, SzovegRenderEredmeny, TarsitasAllapot, TulajdonsagAllapot, TulajdonsagSor,
+    UjMappaAllapot, VagasAllapot, VagasJavaslat, VorosszemAllapot, VorosszemRegio,
 };
 
 /// Egy naplósor a hibakimenetre, az indulás óta eltelt idővel (a mérő fájlba irányítja).

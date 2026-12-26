@@ -64,6 +64,12 @@ impl UtolsoElonezet {
         }
     }
 
+    /// A legutóbbi kérés próbák hibaüzenetéhez.
+    #[cfg(test)]
+    pub(crate) fn utolso(&self) -> Option<KertElonezet> {
+        self.0.lock().ok().and_then(|utolso| utolso.clone())
+    }
+
     /// A legutóbbi kérés, ha ebből a forrásképből készült.
     pub(crate) fn ebbol(&self, forras: &Arc<RgbImage>) -> Option<KertElonezet> {
         let utolso = self.0.lock().ok()?;

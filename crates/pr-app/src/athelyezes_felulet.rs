@@ -25,6 +25,8 @@ mod export_felulet;
 pub(crate) mod exportalas_beallitas;
 #[path = "exportalt_mappak.rs"]
 mod exportalt_mappak;
+#[path = "hatterkep_felulet.rs"]
+pub(super) mod hatterkep_felulet;
 use export_felulet::{ExportInditas, ExportUzenet};
 #[path = "athelyezes_felulet_mappa.rs"]
 mod mappa_felulet;
@@ -109,6 +111,12 @@ pub(super) fn bekot(app: &AppWindow, felulet_ki: &Sender<FeluletiEsemeny>) {
     allapot.on_export_kert(move || {
         let _ = ki.send(FeluletiEsemeny::ExportalasKerelem);
     });
+    hatterkep_felulet::bekot(app, felulet_ki);
+    let ki = felulet_ki.clone();
+    app.global::<crate::felulet_generalt::HatterkepAllapot>()
+        .on_kerve(move || {
+            let _ = ki.send(FeluletiEsemeny::HatterkepKerelem);
+        });
     let ki = felulet_ki.clone();
     allapot.on_export_valasz(move |kod| {
         let _ = ki.send(FeluletiEsemeny::ExportalasValasz(kod));
@@ -217,6 +225,11 @@ pub(super) struct AthelyezesKezelo {
     export_nyitas_hiba: Option<Receiver<String>>,
     /// Az oldalsáv „Exportált képek” sorai (#738).
     exportalt: exportalt_mappak::ExportaltMappak,
+    pub(super) hatterkep_cel: Option<PathBuf>, // megerősítésre váró kép (#930)
+    pub(super) hatterkep_fut: Option<hatterkep_felulet::HatterFutas>,
+    pub(super) hatterkep_szal: Option<JoinHandle<()>>,
+    pub(super) hatterkep_kepek: Option<PathBuf>, // a próbák cserélik, üresen a valódi
+    pub(super) hatterkep_beallito: Option<fn(&Path) -> Option<&'static str>>,
     /// A mappaáthelyezés (#937) célválasztója; a próbák cserélik.
     mappa_valaszto: Option<crate::picasa_atvetel_felulet::MappaValaszto>,
     mappa_uzenetek: Option<Receiver<mappa_felulet::Uzenet>>,
@@ -227,8 +240,11 @@ pub(super) struct AthelyezesKezelo {
 }
 
 impl Drop for AthelyezesKezelo {
-    /// Kilépéskor a folyamatban lévő áthelyezés befejeződik, nem szakad félbe.
+    /// Kilépéskor a folyamatban lévő áthelyezés és háttérkép befejeződik, nem szakad félbe.
     fn drop(&mut self) {
+        if let Some(szal) = self.hatterkep_szal.take() {
+            let _ = szal.join();
+        }
         // a csatorna eldobása engedi tovább a nyugtára váró áthelyezést
         if self.mappa_uzenetek.take().is_some()
             && !self.mappa_mozgat.load(std::sync::atomic::Ordering::SeqCst)
@@ -280,6 +296,7 @@ impl AthelyezesKezelo {
     pub(super) fn utem(&mut self, app: &AppWindow) -> Option<(String, Option<String>)> {
         self.zene_utem(app);
         self.export_tallozas_utem(app);
+        self.hatterkep_utem(app);
         self.export_nyitas_utem(app);
         let mut uj_album = None;
         if let Some(be) = self.jelolo_betoltes.take() {
