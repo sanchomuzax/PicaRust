@@ -24,8 +24,22 @@ pub(crate) fn retouch_ablak_merete(app: &AppWindow, szerkeszto: &mut Szerkeszto,
 
 /// Tényleges képváltás előtt a lapozás eszközlezárását végzi el.
 pub(crate) fn eszkoz_lapozas_elott(app: &AppWindow) {
+    eszkoz_kepvaltas_elott(app, false);
+}
+
+/// A nézett kép háttérbeli eltűnésekor a Retusálás, a döntés és a Szöveg
+/// nyitva marad az új képen (#922): a félbehagyott állapot elvész, az
+/// eszköz nem zárul le. A többi eszköz a lapozással azonos módon viselkedik.
+pub(crate) fn eszkoz_hattervaltas_elott(app: &AppWindow) {
+    eszkoz_kepvaltas_elott(app, true);
+}
+
+fn eszkoz_kepvaltas_elott(app: &AppWindow, hatter: bool) {
     match app.get_szerkeszto_allapot().aktiv_eszkoz.as_str() {
         "crop" => app.global::<VagasAllapot>().invoke_torol_kijelolest(),
+        // Háttérből jövő váltáskor a döntés nyitva marad, a csúszka visszaáll
+        // nullára, a félbehagyott döntés nem mentődik.
+        "tilt" if hatter => app.global::<VagasAllapot>().set_tilt_ertek(0.0),
         "tilt" => app.invoke_szerkeszto_esemeny("tilt-cancel".into(), 0.0),
         "retouch" if app.get_szerkeszto_allapot().retouch_cel_van => {
             app.invoke_szerkeszto_esemeny("retouch-cancel".into(), 0.0)
