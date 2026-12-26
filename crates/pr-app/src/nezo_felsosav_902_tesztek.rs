@@ -155,27 +155,157 @@ fn kepen_a_vagas_huzassal_kijelolest_vesz_fel() -> Result<(), String> {
     })
 }
 
-/// Álló képen a Retusálás első kattintásra függő foltot jelöl ki, a második
-/// lerakja, de még nem alkalmazza; ekkor az Esc a nézőt zárja be, ahogy a
-/// PicasaPy is csak a félbehagyott foltot törli Esc-re (#902).
+/// Az egeret kiviszi az ablakból: sem ecsetkör, sem rámutatási kiemelés nem marad.
+fn eger_kivisz(pad: &FelsosavProba) {
+    pad.proba
+        .app
+        .window()
+        .dispatch_event(slint::platform::WindowEvent::PointerExited);
+}
+
+/// A (600; 300) célpont körüli 40x40 képpont, egér nélkül, megnyugodott képen.
+fn cel_kivagat(pad: &mut FelsosavProba) -> Result<image::RgbImage, String> {
+    eger_kivisz(pad);
+    let kep = nyugvo_rajz(pad)?;
+    Ok(image::imageops::crop_imm(&kep, 580, 280, 40, 40).to_image())
+}
+
+/// A teljes ablak egér nélkül: bezárt nézőnél ez a rács a bélyegképekkel.
+fn racs_eger_nelkul(pad: &mut FelsosavProba) -> Result<image::RgbImage, String> {
+    eger_kivisz(pad);
+    nyugvo_rajz(pad)
+}
+
+/// A rács első celláján dupla kattintással újranyitja a nézőt, és a Retusálást választja.
+fn retusalas_ujranyitasa(pad: &mut FelsosavProba) -> Result<(), String> {
+    let cella_szel = crate::elrendezes::cella_kiosztott_szelesseg(1000.0 - 278.0, 144.0);
+    pad.proba
+        .dupla_kattint(272.0 + cella_szel / 2.0, 90.0 + 135.0 + 9.0 + 72.0);
+    pad.proba.varj("a néző újranyílik", |proba| {
+        proba.app.get_nezo_nyitva()
+            && proba.kezelo.allapot.borrow().nezett == Some(0)
+            && proba.app.get_szerkeszto_allapot().szerkesztheto
+    })?;
+    eszkoz_csempe_kattint(pad, "retouch")
+}
+
+/// A `meres.txt` egy sora a PicaRust mostani állapotából.
+fn retus_sor(pad: &FelsosavProba, eset: &str) -> String {
+    let allapot = pad.proba.app.get_szerkeszto_allapot();
+    let ini =
+        std::fs::read_to_string(pad.fotok[0].ut.with_file_name(".picasa.ini")).unwrap_or_default();
+    format!(
+        "eset={eset} nezo_nyitva={} eszkoz_aktiv={} fuggofolt={} foltok={} ini_retouch={}",
+        u8::from(pad.proba.app.get_nezo_nyitva()),
+        u8::from(allapot.aktiv_eszkoz == "retouch"),
+        u8::from(allapot.retouch_cel_van),
+        u8::from(allapot.retouch_alkalmazhato),
+        u8::from(ini.contains("retouch=")),
+    )
+}
+
+/// Lerakott, nem alkalmazott retusfolttal az Esc egyből a nézőt zárja be, és a folt
+/// elvész; félbehagyott (csak kijelölt) foltnál az első Esc csak a célt törli. A lépések
+/// és a várt sorok a futó PicasaPy mérése (`picasapy-retus-esc-902/meres.txt`, #902);
+/// a PicaRustban itt nincs kérdező ablak, ezért a `parbeszed=-` mező marad ki.
 #[test]
-fn lerakott_folttal_az_escape_a_nezot_zarja_be() -> Result<(), String> {
+fn lerakott_retusfolttal_az_escape_a_picasapy_merese_szerint_mukodik() -> Result<(), String> {
     nagy_vermu_proba(|| {
-        let mut pad = FelsosavProba::uj("902-retus-esc")?;
-        eszkoz_csempe_kattint(&mut pad, "retouch")?;
-        pad.proba.kattint(600.0, 300.0);
-        assert!(
-            pad.proba.app.get_szerkeszto_allapot().retouch_cel_van,
-            "álló képen az első kattintás függő foltot jelöl ki"
-        );
-        pad.proba.kattint(500.0, 300.0);
-        let allapot = pad.proba.app.get_szerkeszto_allapot();
-        assert!(allapot.retouch_alkalmazhato, "a folt lerakva");
-        assert!(!allapot.retouch_cel_van, "a folt nem félbehagyott");
+        let meres =
+            crate::kepernyokep::picasapy_referencia_fajl("picasapy-retus-esc-902/meres.txt")?;
+        let vart = std::fs::read_to_string(meres).map_err(|hiba| hiba.to_string())?;
+        let mut pad = FelsosavProba::uj_mintafoto("902-retus-esc", Some(0))?;
+        let kep_fajl = pad.fotok[0].ut.clone();
+        let kep_eredetileg = std::fs::read(&kep_fajl).map_err(|hiba| hiba.to_string())?;
+        let mut sorok = Vec::new();
+
         pad.proba.billentyu(slint::platform::Key::Escape);
+        let racs_elotte = racs_eger_nelkul(&mut pad)?;
+        retusalas_ujranyitasa(&mut pad)?;
+        let folt_nelkul = cel_kivagat(&mut pad)?;
+        pad.proba.kattint(600.0, 300.0);
+        pad.proba.kattint(500.0, 300.0);
+        eger_kivisz(&pad);
+        pad.proba.varj("a folt megjelenik az előnézeten", |proba| {
+            let kep = proba.rajzol();
+            image::imageops::crop_imm(&kep, 580, 280, 40, 40).to_image() != folt_nelkul
+        })?;
+        let folttal = cel_kivagat(&mut pad)?;
+        sorok.push(format!(
+            "{} folt_az_elonezeten={}",
+            retus_sor(&pad, "lerakott_elotte"),
+            u8::from(folttal != folt_nelkul)
+        ));
+
+        pad.proba.billentyu(slint::platform::Key::Escape);
+        let racs_utana = racs_eger_nelkul(&mut pad)?;
+        let kep_most = std::fs::read(&kep_fajl).map_err(|hiba| hiba.to_string())?;
+        sorok.push(format!(
+            "{} kepfajl_valtozott={} racs_valtozatlan={}",
+            retus_sor(&pad, "lerakott_esc"),
+            u8::from(kep_most != kep_eredetileg),
+            u8::from(racs_utana == racs_elotte)
+        ));
+
+        retusalas_ujranyitasa(&mut pad)?;
+        let ujra = cel_kivagat(&mut pad)?;
+        sorok.push(format!(
+            "{} kep_eredeti={}",
+            retus_sor(&pad, "lerakott_ujranyitas"),
+            u8::from(ujra == folt_nelkul)
+        ));
+
+        pad.proba.kattint(600.0, 300.0);
+        sorok.push(retus_sor(&pad, "fuggo_elotte"));
+        for eset in ["fuggo_esc1", "fuggo_esc2"] {
+            pad.proba.billentyu(slint::platform::Key::Escape);
+            sorok.push(retus_sor(&pad, eset));
+        }
+
+        assert_eq!(
+            sorok.join("\n") + "\n",
+            vart.replace(" parbeszed=-", ""),
+            "a PicaRust a PicasaPy mérését követi"
+        );
+        Ok(())
+    })
+}
+
+/// A két kép eltérő képpontjainak befoglalója: bal, felső, jobb, alsó.
+fn eltero_doboz(a: &image::RgbImage, b: &image::RgbImage) -> Option<(u32, u32, u32, u32)> {
+    a.enumerate_pixels()
+        .filter(|&(x, y, pixel)| b.get_pixel(x, y) != pixel)
+        .fold(None, |doboz, (x, y, _)| {
+            Some(match doboz {
+                None => (x, y, x, y),
+                Some((bal, felso, jobb, also)) => {
+                    (bal.min(x), felso.min(y), jobb.max(x), also.max(y))
+                }
+            })
+        })
+}
+
+/// Álló képen a Retusálás ecsetköre az egér körül kirajzolódik: ez a videós próba
+/// (`videon_nyitott_retusnal_nem_latszik_az_ecsetkurzor`) pozitív kontrollja (#902).
+#[test]
+fn kepen_a_retus_ecsetkurzora_latszik() -> Result<(), String> {
+    nagy_vermu_proba(|| {
+        let mut pad = FelsosavProba::uj("902-retus-kurzor")?;
+        eszkoz_csempe_kattint(&mut pad, "retouch")?;
+        eger_kivisz(&pad);
+        let nelkule = nyugvo_rajz(&mut pad)?;
+        egeret_mozgat(&pad.proba, 500.0, 300.0);
+        let vele = nyugvo_rajz(&mut pad)?;
+        let (bal, felso, jobb, also) = eltero_doboz(&nelkule, &vele)
+            .ok_or("álló képen a Retusálás ecsetkurzora nem rajzolódott ki")?;
+        let kozep = ((bal + jobb).div_ceil(2), (felso + also).div_ceil(2));
         assert!(
-            !pad.proba.app.get_nezo_nyitva(),
-            "lerakott, nem alkalmazott folttal az Esc a nézőt zárja be"
+            kozep.0.abs_diff(500) <= 1 && kozep.1.abs_diff(300) <= 1,
+            "a kör az egér körül áll, a mért közepe {kozep:?}"
+        );
+        assert!(
+            (5..100).contains(&(jobb - bal)) && (jobb - bal).abs_diff(also - felso) <= 1,
+            "kör alakú, ecsetméretű rajz: {bal},{felso} - {jobb},{also}"
         );
         Ok(())
     })

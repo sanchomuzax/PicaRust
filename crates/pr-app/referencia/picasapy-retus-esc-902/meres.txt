@@ -1,0 +1,6 @@
+eset=lerakott_elotte nezo_nyitva=1 eszkoz_aktiv=1 fuggofolt=0 foltok=1 ini_retouch=0 parbeszed=- folt_az_elonezeten=1
+eset=lerakott_esc nezo_nyitva=0 eszkoz_aktiv=0 fuggofolt=0 foltok=0 ini_retouch=0 parbeszed=- kepfajl_valtozott=0 racs_valtozatlan=1
+eset=lerakott_ujranyitas nezo_nyitva=1 eszkoz_aktiv=1 fuggofolt=0 foltok=0 ini_retouch=0 parbeszed=- kep_eredeti=1
+eset=fuggo_elotte nezo_nyitva=1 eszkoz_aktiv=1 fuggofolt=1 foltok=0 ini_retouch=0 parbeszed=-
+eset=fuggo_esc1 nezo_nyitva=1 eszkoz_aktiv=1 fuggofolt=0 foltok=0 ini_retouch=0 parbeszed=-
+eset=fuggo_esc2 nezo_nyitva=0 eszkoz_aktiv=0 fuggofolt=0 foltok=0 ini_retouch=0 parbeszed=-
