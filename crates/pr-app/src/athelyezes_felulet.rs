@@ -219,14 +219,18 @@ pub(super) struct AthelyezesKezelo {
     exportalt: exportalt_mappak::ExportaltMappak,
     pub(super) hatterkep_cel: Option<PathBuf>, // megerősítésre váró kép (#930)
     pub(super) hatterkep_fut: Option<hatterkep_felulet::HatterFutas>,
+    pub(super) hatterkep_szal: Option<JoinHandle<()>>,
     pub(super) hatterkep_kepek: Option<PathBuf>, // a próbák cserélik, üresen a valódi
     pub(super) hatterkep_beallito: Option<fn(&Path) -> Option<&'static str>>,
 }
 
 impl Drop for AthelyezesKezelo {
-    /// Kilépéskor a folyamatban lévő áthelyezés befejeződik, nem szakad félbe.
+    /// Kilépéskor a folyamatban lévő áthelyezés és háttérkép befejeződik, nem szakad félbe.
     fn drop(&mut self) {
-        if let Some(szal) = self.szal.take() {
+        for szal in [self.szal.take(), self.hatterkep_szal.take()]
+            .into_iter()
+            .flatten()
+        {
             let _ = szal.join();
         }
     }

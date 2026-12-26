@@ -46,7 +46,7 @@ impl super::super::Kezelo {
         let beallito = self.athelyezes.hatterkep_beallito;
         let gyorstar = self.gyorstar.clone();
         let (ki, be) = mpsc::channel();
-        std::thread::spawn(move || {
+        let szal = std::thread::spawn(move || {
             let _ = ki.send(hatterkep_munka(
                 &forras,
                 &kepek,
@@ -55,6 +55,7 @@ impl super::super::Kezelo {
             ));
         });
         self.athelyezes.hatterkep_fut = Some(be);
+        self.athelyezes.hatterkep_szal = Some(szal);
     }
 }
 fn hatterkep_munka(
@@ -216,6 +217,31 @@ mod tesztek {
                 .get_ertesites_szoveg()
                 .as_str(),
             uzenet.as_str()
+        );
+        Ok(())
+    }
+    #[test]
+    fn kilepeskor_a_megkezdett_hatterkep_befejezodik() -> Eredmeny {
+        let mut kor = Kornyezet::uj("kilepes", |bmp| {
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            std::fs::write(bmp.with_file_name("beallitva"), b"").ok()?;
+            Some("gsettings")
+        })?;
+        kor.nyit()?;
+        kor.p.billentyu(Key::Return);
+        for _ in 0..50 {
+            if kor.p.kezelo.athelyezes.hatterkep_szal.is_some() {
+                break;
+            }
+            kor.p.kezelo.utem(&kor.p.app);
+        }
+        assert!(kor.p.kezelo.athelyezes.hatterkep_szal.is_some());
+        // a program kilépésekor a kezelő megszűnik
+        kor.p.kezelo.athelyezes = Default::default();
+        assert!(kor.bmp().is_file(), "a BMP nem készült el");
+        assert!(
+            kor.bmp().with_file_name("beallitva").is_file(),
+            "a beállítás félbeszakadt"
         );
         Ok(())
     }

@@ -393,8 +393,16 @@ mod tesztek {
         kep.save(&forras).map_err(hiba)?;
         let forras_elotte = std::fs::read(&forras).map_err(hiba)?;
         let ini = "[kep.png]\nrotate=rotate(1)\n\
-            text=1;0.5,0.5,0.8,0.2;0;0;Arial;24;1;0;0;255,255,255;0;Felirat\n";
+            text=1;131;7;Felirat;Open Sans;0.300000,0.600000,0.400000,0.000000;\
+            v1,4294967295,4278190080,128.000000,1.000000,0.000000,1.000000,400,0,49152;;\n";
         std::fs::write(forras_mappa.join(".picasa.ini"), ini).map_err(hiba)?;
+        // ellenpróba: a felirat valóban rákerülne a képre, ha a háttérkép nem hagyná el
+        let szerkesztes = crate::exportalas::szerkesztes(&forras).map_err(hiba)?;
+        assert_eq!(szerkesztes.feliratok.len(), 1);
+        let (feliratos, _) = crate::exportalas::renderelt(&forras, &szerkesztes, &mut 0)?;
+        assert!(feliratos
+            .pixels()
+            .any(|p| p.0 != [200, 30, 30] && p.0 != [30, 30, 200]));
         let mappa = gyoker.join("Picasa").join("Hátterek");
         let cel = hatterkep_irasa(&forras, &mappa)?;
         assert_eq!(cel, mappa.join("picasabackground.bmp"));
