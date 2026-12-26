@@ -110,11 +110,18 @@ impl NezoMeretFigyelo {
                 // a nyitott panel számít, nem az, hogy a legutóbbi kérés
                 // képernyőméretű volt-e: elengedett csúszkánál is az új
                 // képterületre készül az előnézet
-                if app.global::<EffektAllapot>().get_param_panel_nyitva() {
+                let effekt = app.global::<EffektAllapot>();
+                if effekt.get_param_panel_nyitva() {
                     let verzio = szerkeszto.borrow_mut().render_verzio_novelese();
                     let meret = super::param_elonezet::meret(app);
                     munkas
                         .render_kepernyomerettel(id, verzio, eredeti, kert.lanc, kert.crop, meret);
+                } else if effekt.get_ful() == 1 && kert.lanc != szerkeszto.borrow().lanc() {
+                    // csak az el nem fogadott Finomhangolás-piszkozat készül újra
+                    // ablak nagyítás után, újradekódolás nélkül is, különben
+                    // beragadhat; a mentett láncot nem rendereljük fölöslegesen (#951)
+                    let verzio = szerkeszto.borrow_mut().render_verzio_novelese();
+                    munkas.render(id, verzio, eredeti, kert.lanc, kert.crop);
                 }
             }
         }
