@@ -90,6 +90,21 @@ fn ket_valodi_jpeg_kimenete_egyezik_a_picasapyval_es_pixelek_valtozatlanok() -> 
             .map(|(j, s)| szegmens_prioritas(*j, s))
             .collect();
         assert_eq!(kapott_jelolok, vart_jelolok, "{be} szegmens-sorrend eltér");
+        // L16: a dátumot nem hordozó szegmensek (JFIF, ICC, megjegyzés, táblák) bájtra maradnak
+        let egyeb = |szegmensek: &SzegmensLista| -> Vec<Vec<u8>> {
+            szegmensek
+                .iter()
+                .filter(|(j, s)| matches!(szegmens_prioritas(*j, s), 0 | 4))
+                .map(|(_, s)| s.clone())
+                .collect()
+        };
+        let (be_szeg, _) = jpeg_szegmensek(&bemenet).ok_or("bemeneti JPEG")?;
+        assert!(!egyeb(&be_szeg).is_empty());
+        assert_eq!(
+            egyeb(&kapott_szeg),
+            egyeb(&be_szeg),
+            "{be} többi adata változott"
+        );
 
         // Valódi parserrel (`pr-meta`) ellenőrzött értékek és megmaradt mezők
         let meta_kapott = pr_meta::olvas(&kapott);
@@ -279,7 +294,7 @@ fn serult_es_megszakitott_fajl_erintetlen_az_irasvedett_atirodik() -> Result<(),
     let koteg = koteg_iras(
         &[(vedett.clone(), cel), (gyoker.join("nincs.jpg"), cel)],
         None,
-        |_, _| {},
+        |_, _| true,
     );
     assert_eq!(koteg.hibak.len(), 1, "csak a hiányzó fájl hiba");
     assert_eq!(koteg.frissitesek.len(), 1);
@@ -317,13 +332,11 @@ fn az_xmp_alakok_a_picasapyval_egyezo_tartalmat_adnak() -> Result<(), String> {
             "{nev}"
         );
     }
-    // `xmpmeta` nélküli csomagot a PicasaPy érintetlenül hagy; a #912 döntése szerint itt sem
-    // maradhat régi dátum.
+    // `xmpmeta` nélküli csomagot a PicasaPy érintetlenül hagy (#912, L5): nincs cserecsomag, a
+    // fájlban a mért kimenet, vagyis a bemenet marad.
     let be = minta("xmp_gyoker_nelkul_be.xml")?;
-    let ki = idobelyeg_xmp(Some(&be), uj).ok_or("gyoker_nelkul: nincs kimenet")?;
-    let alak = kanonikus(&ki)?;
-    assert_eq!(alak.matches("DateTimeOriginal").count(), 1);
-    assert!(alak.contains(uj) && !alak.contains("2022-05-10"));
+    assert_eq!(be, minta("xmp_gyoker_nelkul_ki.xml")?);
+    assert_eq!(idobelyeg_xmp(Some(&be), uj), None, "gyoker_nelkul");
     // idegen névtérre kötött `exif` előtag mellé sem kerülhet hibás attribútum
     let idegen = concat!(
         "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\" xmlns:exif=\"urn:mas\">",
@@ -359,5 +372,49 @@ fn az_oraatallas_ket_oraja_a_picasapy_eltolasat_adja() -> Result<(), String> {
         mert += 1;
     }
     assert_eq!(mert, 3);
+    Ok(())
+}
+
+/// L2: a köteg közben megszakadva is az index adja a már átírt képek új idejét.
+#[test]
+fn a_felbeszakadt_koteg_mar_atirt_kepei_az_uj_idot_kapjak_az_indexben() -> Result<(), String> {
+    let gyoker = ideiglenes_mappa("felbeszakadt")?;
+    let kepek = gyoker.join("kepek");
+    fs::create_dir_all(&kepek).map_err(|h| h.to_string())?;
+    let nevek = ["a.jpg", "b.jpg", "c.jpg"];
+    for nev in nevek {
+        fs::write(kepek.join(nev), minta("bemenet_1.jpg")?).map_err(|h| h.to_string())?;
+    }
+    let gyorstar = gyoker.join("gyorstar");
+    let index_ut = gyorstar.join(crate::munkasok::INDEX_FAJL);
+    pr_index::Index::megnyit(&index_ut)
+        .and_then(|mut index| index.frissit(&pr_scan::fa_beolvas(&kepek)))
+        .map_err(|h| h.to_string())?;
+    let cel = idopont(2024, 1, 2, 3, 4, 5)?;
+    let koteg: Vec<_> = nevek.iter().map(|nev| (kepek.join(nev), cel)).collect();
+
+    let megszakitva = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        koteg_iras(&koteg, Some(&gyorstar), |sorszam, _| {
+            if sorszam == 3 {
+                std::panic::resume_unwind(Box::new("a harmadik kép előtt vége"));
+            }
+            true
+        })
+    }));
+    assert!(megszakitva.is_err());
+
+    let adatok = pr_index::Index::megnyit(&index_ut)
+        .and_then(|index| index.allapot_adatok())
+        .map_err(|h| h.to_string())?;
+    let ido = |nev: &str| {
+        adatok
+            .iter()
+            .find(|(ut, _)| ut.ends_with(nev))
+            .and_then(|(_, adat)| adat.felveteli_ido.clone())
+    };
+    assert_eq!(ido("a.jpg").as_deref(), Some("2024-01-02T03:04:05"));
+    assert_eq!(ido("b.jpg").as_deref(), Some("2024-01-02T03:04:05"));
+    assert_eq!(ido("c.jpg").as_deref(), Some("2022-05-10T14:30:00"));
+    let _ = fs::remove_dir_all(&gyoker);
     Ok(())
 }

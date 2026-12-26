@@ -18,6 +18,10 @@ use crate::{HibasavAllapot, IdobelyegAllapot, MenuAllapot};
 mod iras;
 #[path = "idobelyeg_felulet_tesztek_kep.rs"]
 mod kep;
+#[path = "idobelyeg_felulet_tesztek_kiindulas.rs"]
+mod kiindulas;
+#[path = "idobelyeg_felulet_tesztek_mezo.rs"]
+mod mezo;
 
 type Eredmeny = Result<(), String>;
 /// A két JPEG és a PNG mintakép tartalma.

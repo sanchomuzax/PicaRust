@@ -12,6 +12,10 @@ export global IdobelyegAllapot {
     in-out property <string> jelenlegi-ido;
     in-out property <string> uj-datum;
     in-out property <string> uj-ido-szoveg;
+    // a legutóbb elfogadott időszöveg: az elutasított szerkesztés ide tér vissza
+    in-out property <string> elfogadott-ido;
+    // a kiinduló idő még a háttérből jön: a mezők üresek, az OK nem nyomható
+    in-out property <bool> adat-var;
     in-out property <bool> eltolas-mod: true;
     in-out property <bool> naptar-nyitva;
     in-out property <int> naptar-honap;
@@ -23,6 +27,7 @@ export global IdobelyegAllapot {
     callback ido-lepes(int);
     // a mező elhagyásakor és Enterre: érvényes szöveg rögzül, hibás helyére a korábbi érték
     callback ido-rogzit();
+    pure callback ido-elfogadhato(string) -> bool;
     callback naptar-nyit();
     callback naptar-lapoz(int);
     callback naptar-valaszt(string);
@@ -250,7 +255,11 @@ export component IdobelyegParbeszed inherits FocusScope {
         if (kov == 0) { ok-gomb.focus(); }
         else if (kov == 1) { megse-gomb.focus(); }
         else if (kov == 2) { uj-datum-gomb.focus(); }
-        else if (kov == 3) { ido-beviteli.focus(); }
+        else if (kov == 3) {
+            // billentyűvel érkezve a kurzor a szöveg végén áll (a PicasaPy szerint)
+            ido-beviteli.focus();
+            ido-beviteli.set-selection-offsets(8, 8);
+        }
         else if (kov == 4) { eltolas-radio.focus(); }
         else { azonos-radio.focus(); }
     }
@@ -414,7 +423,7 @@ export component IdobelyegParbeszed inherits FocusScope {
             width: 252px;
             height: 25px;
             key-pressed(event) => {
-                if (event.text == " ") {
+                if (event.text == " " && !IdobelyegAllapot.adat-var) {
                     IdobelyegAllapot.naptar-nyit();
                     return accept;
                 }
@@ -427,6 +436,7 @@ export component IdobelyegParbeszed inherits FocusScope {
                 magassag: 25px;
                 szoveg-lejjebb: 1px;
                 felirat: IdobelyegAllapot.uj-datum;
+                engedelyezett: !IdobelyegAllapot.adat-var;
                 kattintva => {
                     root.billentyus-fokusz = false;
                     uj-datum-gomb.focus();
@@ -456,48 +466,61 @@ export component IdobelyegParbeszed inherits FocusScope {
             border-color: ido-beviteli.has-focus ? #698697 : #a7a7a7;
             background: #ffffff;
 
-            ido-beviteli := TextInput {
-                x: 5px;
-                y: 4px;
-                width: 100px;
-                height: 19px;
-                single-line: true;
-                horizontal-alignment: center;
-                vertical-alignment: center;
-                color: #1c1b19;
-                selection-background-color: #83a7bd;
-                selection-foreground-color: #ffffff;
-                text <=> IdobelyegAllapot.uj-ido-szoveg;
-                accepted => { IdobelyegAllapot.ido-rogzit(); }
-                key-pressed(event) => {
-                    if (event.text == Key.UpArrow) {
-                        IdobelyegAllapot.ido-lepes(1);
-                        return accept;
-                    }
-                    if (event.text == Key.DownArrow) {
-                        IdobelyegAllapot.ido-lepes(-1);
-                        return accept;
-                    }
-                    reject
-                }
-                changed has-focus => {
-                    if (self.has-focus) {
-                        IdobelyegAllapot.teszt-fokusz = 3;
-                    } else {
-                        IdobelyegAllapot.ido-rogzit();
-                    }
-                }
-            }
+            // a buboréksúgó területe a mező szülője: a kattintást és a húzást a mező kapja meg
             SugosTerulet {
                 x: 0px;
                 y: 0px;
-                width: 107px;
+                width: 108px;
                 height: parent.height;
                 sugo: "Új fotó időpontja";
-                clicked => {
-                    root.zard-naptart();
-                    ido-beviteli.focus();
-                    IdobelyegAllapot.teszt-fokusz = 3;
+                clicked => { ido-beviteli.focus(); }
+
+                ido-beviteli := TextInput {
+                    property <int> mentett-kurzor;
+                    property <int> mentett-horgony;
+                    x: 2px;
+                    y: 4px;
+                    width: 106px;
+                    height: 19px;
+                    enabled: !IdobelyegAllapot.adat-var;
+                    single-line: true;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                    color: #1c1b19;
+                    selection-background-color: #83a7bd;
+                    selection-foreground-color: #ffffff;
+                    text <=> IdobelyegAllapot.uj-ido-szoveg;
+                    accepted => { IdobelyegAllapot.ido-rogzit(); }
+                    // a PicasaPy mezője csak érvényes idő elejét adó szerkesztést enged
+                    edited => {
+                        if (IdobelyegAllapot.ido-elfogadhato(self.text)) {
+                            IdobelyegAllapot.elfogadott-ido = self.text;
+                        } else {
+                            self.text = IdobelyegAllapot.elfogadott-ido;
+                            self.set-selection-offsets(self.mentett-horgony, self.mentett-kurzor);
+                        }
+                    }
+                    key-pressed(event) => {
+                        self.mentett-kurzor = self.cursor-position-byte-offset;
+                        self.mentett-horgony = self.anchor-position-byte-offset;
+                        if (event.text == Key.UpArrow) {
+                            IdobelyegAllapot.ido-lepes(1);
+                            return accept;
+                        }
+                        if (event.text == Key.DownArrow) {
+                            IdobelyegAllapot.ido-lepes(-1);
+                            return accept;
+                        }
+                        reject
+                    }
+                    changed has-focus => {
+                        if (self.has-focus) {
+                            root.zard-naptart();
+                            IdobelyegAllapot.teszt-fokusz = 3;
+                        } else {
+                            IdobelyegAllapot.ido-rogzit();
+                        }
+                    }
                 }
             }
             Rectangle {
@@ -526,6 +549,7 @@ export component IdobelyegParbeszed inherits FocusScope {
                 szin: #555553;
             }
             fel-terulet := TouchArea {
+                enabled: !IdobelyegAllapot.adat-var;
                 x: 108px;
                 y: 0px;
                 width: 18px;
@@ -537,6 +561,7 @@ export component IdobelyegParbeszed inherits FocusScope {
                 }
             }
             le-terulet := TouchArea {
+                enabled: !IdobelyegAllapot.adat-var;
                 x: 108px;
                 y: 12px;
                 width: 18px;
@@ -553,7 +578,7 @@ export component IdobelyegParbeszed inherits FocusScope {
         eltolas-radio := RadioValaszto {
             x: 6px;
             y: 155px;
-            width: 340px;
+            width: 297px;
             keret: root.billentyus-fokusz;
             felirat: "Minden fotó dátumának eltolása ugyanannyival";
             bejelolve: IdobelyegAllapot.eltolas-mod;
@@ -567,7 +592,7 @@ export component IdobelyegParbeszed inherits FocusScope {
         azonos-radio := RadioValaszto {
             x: 6px;
             y: 196px;
-            width: 380px;
+            width: 350px;
             keret: root.billentyus-fokusz;
             felirat: "Minden fotó dátumának és idejének beállítása ugyanarra";
             bejelolve: !IdobelyegAllapot.eltolas-mod;
@@ -586,7 +611,7 @@ export component IdobelyegParbeszed inherits FocusScope {
             width: 80px;
             height: 25px;
             key-pressed(event) => {
-                if (event.text == " ") {
+                if (event.text == " " && !IdobelyegAllapot.adat-var) {
                     IdobelyegAllapot.elfogad();
                     return accept;
                 }
@@ -599,6 +624,7 @@ export component IdobelyegParbeszed inherits FocusScope {
                 magassag: 25px;
                 szoveg-lejjebb: 1px;
                 felirat: "OK";
+                engedelyezett: !IdobelyegAllapot.adat-var;
                 kattintva => { IdobelyegAllapot.elfogad(); }
             }
             if ok-gomb.has-focus && root.billentyus-fokusz: Rectangle {

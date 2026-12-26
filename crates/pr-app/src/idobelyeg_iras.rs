@@ -458,67 +458,74 @@ pub fn kep_idobelyeg_iras(
     }
 }
 
-/// Több kép soros feldolgozása háttérszálon; az érintett indexbejegyzések közös tranzakcióban
-/// frissülnek.
+/// Egy kép dátumának kiírása és az indexnek szóló változás; `None`, ha a kép nem írható ki.
+fn kep_frissites(
+    ut: &Path,
+    cel: Idopont,
+    hibak: &mut Vec<String>,
+) -> Option<pr_index::IdobelyegFrissites> {
+    let Some(helyi) = helyi_ido(cel, helyi_eltolas) else {
+        hibak.push(format!(
+            "{}: a dátum a tartományon kívül esik",
+            ut.display()
+        ));
+        return None;
+    };
+    match kep_idobelyeg_iras(ut, cel, helyi) {
+        Ok(IrasEredmeny::ExifFrissitve {
+            ut,
+            uj_meret,
+            taken_at,
+        }) => Some(pr_index::IdobelyegFrissites {
+            ut,
+            exif_frissult: true,
+            uj_meret: Some(uj_meret),
+            taken_at,
+        }),
+        Ok(IrasEredmeny::IndexFeluliras { ut, taken_at }) => Some(pr_index::IdobelyegFrissites {
+            ut,
+            exif_frissult: false,
+            uj_meret: None,
+            taken_at,
+        }),
+        Err(hiba) => {
+            hibak.push(hiba);
+            None
+        }
+    }
+}
+
+fn indexbe_ir(index_ut: &Path, frissites: &pr_index::IdobelyegFrissites) -> Result<(), String> {
+    let _sor = crate::index_sor::sorra_var(index_ut);
+    pr_index::Index::megnyit(index_ut)
+        .map_err(|hiba| format!("Az index nem nyitható meg: {hiba}"))?
+        .idobelyegeket_frissit(std::slice::from_ref(frissites))
+        .map_err(|hiba| format!("Az index dátumfrissítése sikertelen: {hiba}"))
+}
+
+/// Több kép soros feldolgozása háttérszálon. Az index képenként frissül (PicasaPy
+/// `timestamp_controller.py` `write_file`), hogy félbeszakadt kötegnél is a már átírt képek új
+/// idejét adja. A `folytathato` minden kép előtt fut; `false` esetén új kép már nem kezdődik.
 pub fn koteg_iras(
     kepek: &[(PathBuf, Idopont)],
     gyorstar: Option<&Path>,
-    mut halad: impl FnMut(usize, usize),
+    mut folytathato: impl FnMut(usize, usize) -> bool,
 ) -> KotegEredmeny {
     let mut eredmeny = KotegEredmeny::default();
-    let osszes = kepek.len();
+    let index_ut = gyorstar.map(|gyorstar| gyorstar.join(crate::munkasok::INDEX_FAJL));
     for (i, (ut, cel)) in kepek.iter().enumerate() {
-        halad(i + 1, osszes);
-        let Some(helyi) = helyi_ido(*cel, helyi_eltolas) else {
-            eredmeny.hibak.push(format!(
-                "{}: a dátum a tartományon kívül esik",
-                ut.display()
-            ));
+        if !folytathato(i + 1, kepek.len()) {
+            break;
+        }
+        let Some(frissites) = kep_frissites(ut, *cel, &mut eredmeny.hibak) else {
             continue;
         };
-        match kep_idobelyeg_iras(ut, *cel, helyi) {
-            Ok(IrasEredmeny::ExifFrissitve {
-                ut,
-                uj_meret,
-                taken_at,
-            }) => {
-                eredmeny.frissitesek.push(pr_index::IdobelyegFrissites {
-                    ut,
-                    exif_frissult: true,
-                    uj_meret: Some(uj_meret),
-                    taken_at,
-                });
-            }
-            Ok(IrasEredmeny::IndexFeluliras { ut, taken_at }) => {
-                eredmeny.frissitesek.push(pr_index::IdobelyegFrissites {
-                    ut,
-                    exif_frissult: false,
-                    uj_meret: None,
-                    taken_at,
-                });
-            }
-            Err(hiba) => {
+        if let Some(Err(hiba)) = index_ut.as_deref().map(|ut| indexbe_ir(ut, &frissites)) {
+            if !eredmeny.hibak.contains(&hiba) {
                 eredmeny.hibak.push(hiba);
             }
         }
-    }
-    if let Some(gyorstar) = gyorstar {
-        let index_ut = gyorstar.join(crate::munkasok::INDEX_FAJL);
-        let _sor = crate::index_sor::sorra_var(&index_ut);
-        match pr_index::Index::megnyit(&index_ut) {
-            Ok(mut index) => {
-                if let Err(hiba) = index.idobelyegeket_frissit(&eredmeny.frissitesek) {
-                    eredmeny
-                        .hibak
-                        .push(format!("Az index dátumfrissítése sikertelen: {hiba}"));
-                }
-            }
-            Err(hiba) => {
-                eredmeny
-                    .hibak
-                    .push(format!("Az index nem nyitható meg: {hiba}"));
-            }
-        }
+        eredmeny.frissitesek.push(frissites);
     }
     eredmeny
 }

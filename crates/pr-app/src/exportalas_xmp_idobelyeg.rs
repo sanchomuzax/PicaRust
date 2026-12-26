@@ -13,7 +13,8 @@ const UJ_CSOMAG_VEG: &str = "<?xpacket end=\"w\"?>";
 const NS_XML: &str = "http://www.w3.org/XML/1998/namespace";
 
 /// Meglévő csomagnál az `exif:DateTimeOriginal` frissítése vagy beszúrása, hiányzó csomagnál az
-/// 509 bájtos sablon. `None`: a csomag nem értelmezhető, a hívó érintetlenül hagyja.
+/// 509 bájtos sablon. `None`: a csomag nem értelmezhető vagy nincs `xmpmeta` gyökere, a hívó
+/// érintetlenül hagyja.
 pub(crate) fn idobelyeg_xmp(csomag: Option<&[u8]>, felvetel_iso: &str) -> Option<Vec<u8>> {
     let Some(nyers_bajtok) = csomag else {
         return uj_csomag(felvetel_iso);
@@ -45,19 +46,14 @@ fn uj_csomag(felvetel_iso: &str) -> Option<Vec<u8>> {
     Some(ki)
 }
 
-/// A gyökérelem határai: a `xmpmeta` elem bármely előtaggal; ennek híján a `rdf:RDF`.
+/// A gyökérelem, a `xmpmeta` határai (bármely előtaggal). Nélküle a PicasaPy sem nyúl a
+/// csomaghoz (mérve: `xmp_gyoker_nelkul_*`).
 fn gyoker_hatarai(nyers: &str) -> Option<(usize, usize)> {
-    ["xmpmeta", "RDF"]
-        .iter()
-        .find_map(|helyi| elem_hatarai(nyers, helyi))
-}
-
-fn elem_hatarai(nyers: &str, helyi: &str) -> Option<(usize, usize)> {
     nyers.match_indices('<').find_map(|(kezd, _)| {
         let utana = &nyers[kezd + 1..];
         let hossz = utana.find(|j: char| j.is_whitespace() || matches!(j, '>' | '/'))?;
         let nev = &utana[..hossz];
-        if nev.rsplit(':').next() != Some(helyi) {
+        if nev.rsplit(':').next() != Some("xmpmeta") {
             return None;
         }
         let zaro = format!("</{nev}>");

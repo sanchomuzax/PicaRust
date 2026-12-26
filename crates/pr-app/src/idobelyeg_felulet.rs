@@ -9,20 +9,33 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::Arc;
 
 use pr_index::mappa_rendezes::MappaRendezesiSor;
 use slint::{ComponentHandle, ModelRc, VecModel};
 
-use crate::exportalas::metaadat::helyi_eltolas;
 use crate::felulet::Kezelo;
-use crate::idobelyeg::{self, IdoParbeszed, Idopont, KepIdo, Mod, NaptariNap};
+use crate::idobelyeg::{self, IdoParbeszed, Idopont, KepIdo, Mod};
 use crate::idobelyeg_iras::{self, KotegEredmeny};
 use crate::munkasok::AllapotAdatok;
 use crate::{AppWindow, HibasavAllapot, IdobelyegAllapot, NaptarNap};
 
+#[path = "idobelyeg_kiindulas.rs"]
+mod kiindulas;
+#[path = "idobelyeg_kilepes.rs"]
+mod kilepes;
+
+use kiindulas::KepForras;
+pub(crate) use kilepes::IdobelyegLezaro;
+
 enum Esemeny {
     NyitasKerelem,
+    Kiindulas {
+        munkamenet: u64,
+        kepek: Result<Vec<KepIdo>, String>,
+    },
     Elonezet {
         munkamenet: u64,
         kep: pr_thumbs::belyegkep::Pixelek,
@@ -91,8 +104,15 @@ struct Belso {
     kepek: Vec<KepIdo>,
     utak: HashMap<usize, PathBuf>,
     gyorstar: Option<PathBuf>,
+    iro: kilepes::IroHely,
     #[cfg(test)]
     teszt_hiba: Option<TesztHiba>,
+    /// A kiinduló időt olvasó szál erre vár.
+    #[cfg(test)]
+    teszt_olvasas: Option<Receiver<()>>,
+    /// Az író szál minden kép előtt hívja a sorszámmal.
+    #[cfg(test)]
+    teszt_iras: Option<Box<dyn Fn(usize) + Send>>,
 }
 
 pub(crate) struct IdobelyegKezelo {
@@ -120,10 +140,31 @@ impl IdobelyegKezelo {
         self.belso.borrow_mut().gyorstar = gyorstar;
     }
 
+    /// A kilépéskor eldobandó őr, amely megvárja a futó dátumírást.
+    pub(crate) fn lezaro(&self) -> IdobelyegLezaro {
+        IdobelyegLezaro(Rc::clone(&self.belso.borrow().iro))
+    }
+
     #[cfg(test)]
     pub(crate) fn teszt_hiba_beallit(&self, hiba: TesztHiba) {
         self.belso.borrow_mut().teszt_hiba = Some(hiba);
     }
+
+    #[cfg(test)]
+    pub(crate) fn teszt_olvasas_visszatart(&self, engedely: Receiver<()>) {
+        self.belso.borrow_mut().teszt_olvasas = Some(engedely);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn teszt_iras_horog(&self, horog: Box<dyn Fn(usize) + Send>) {
+        self.belso.borrow_mut().teszt_iras = Some(horog);
+    }
+}
+
+/// Az időmező szövege; a felület az elutasított szerkesztés után ehhez tér vissza.
+fn ido_szoveg_beallit(g: &IdobelyegAllapot, szoveg: String) {
+    g.set_elfogadott_ido(szoveg.as_str().into());
+    g.set_uj_ido_szoveg(szoveg.into());
 }
 
 /// A naptár hónapcíme a futó PicasaPy szerint: a QML `Qt.formatDate(…, "MMMM yyyy")` hívása a
@@ -209,6 +250,7 @@ fn bekot_visszahivasok(app: &AppWindow, belso: &Rc<RefCell<Belso>>, utem_ki: &Se
     });
 
     f.on_naptar_cim(|honap_szam| honapcim(honap_szam).into());
+    f.on_ido_elfogadhato(|szoveg| idobelyeg::ido_eleje(&szoveg));
 
     let b = Rc::clone(belso);
     f.on_naptar_napok(move |honap_szam, valasztott| {
@@ -256,7 +298,7 @@ fn bekot_visszahivasok(app: &AppWindow, belso: &Rc<RefCell<Belso>>, utem_ki: &Se
         let uj = p.with_ido_szoveg(&aktualis).with_ido_lepes(irany);
         let szoveg = uj.uj_ido();
         guard.parbeszed = Some(uj);
-        g.set_uj_ido_szoveg(szoveg.into());
+        ido_szoveg_beallit(&g, szoveg);
     });
 
     let gyenge = app.as_weak();
@@ -271,7 +313,7 @@ fn bekot_visszahivasok(app: &AppWindow, belso: &Rc<RefCell<Belso>>, utem_ki: &Se
         };
         // érvényes szöveg rögzül, a hibás helyére a korábbi érték áll vissza
         let uj = p.with_ido_szoveg(&aktualis);
-        g.set_uj_ido_szoveg(uj.uj_ido().into());
+        ido_szoveg_beallit(&g, uj.uj_ido());
         guard.parbeszed = Some(uj);
     });
 
@@ -346,15 +388,28 @@ fn bekot_visszahivasok(app: &AppWindow, belso: &Rc<RefCell<Belso>>, utem_ki: &Se
 
         g.set_halad(true);
         #[cfg(test)]
-        let teszt_hiba = b.borrow_mut().teszt_hiba.take();
+        let (teszt_hiba, teszt_iras) = {
+            let mut guard = b.borrow_mut();
+            (guard.teszt_hiba.take(), guard.teszt_iras.take())
+        };
+        let leallas = Arc::new(AtomicBool::new(false));
+        let kilepes_jel = Arc::clone(&leallas);
         let iras = move || {
             #[cfg(test)]
             if teszt_hiba == Some(TesztHiba::Panik) {
                 std::panic::resume_unwind(Box::new("próbapánik"));
             }
-            let eredmeny = idobelyeg_iras::koteg_iras(&feladatok, gy.as_deref(), |_, _| {});
+            let eredmeny = idobelyeg_iras::koteg_iras(&feladatok, gy.as_deref(), |_sorszam, _| {
+                // kilépéskor új kép már nem kezdődik
+                let megall = kilepes_jel.load(Ordering::SeqCst);
+                #[cfg(test)]
+                if let Some(horog) = teszt_iras.as_ref().filter(|_| !megall) {
+                    horog(_sorszam);
+                }
+                !megall
+            });
             let (adatok, rendezesi_sorok) = if let Some(gy_ut) = gy.as_deref() {
-                if eredmeny.frissitesek.is_empty() {
+                if eredmeny.frissitesek.is_empty() || kilepes_jel.load(Ordering::SeqCst) {
                     (None, None)
                 } else {
                     let index_ut = gy_ut.join(crate::munkasok::INDEX_FAJL);
@@ -382,19 +437,16 @@ fn bekot_visszahivasok(app: &AppWindow, belso: &Rc<RefCell<Belso>>, utem_ki: &Se
             return;
         }
         // indítási hibánál a lezárás eldobódik, a `Jelzo` szól
-        if let Err(hiba) = std::thread::Builder::new()
+        match std::thread::Builder::new()
             .name("picarust-idobelyeg".to_owned())
             .spawn(iras)
         {
-            crate::naplo(&format!("az időbélyeg-író szál nem indult el: {hiba}"));
+            Ok(szal) => {
+                *b.borrow().iro.borrow_mut() = Some(kilepes::IroSzal { szal, leallas });
+            }
+            Err(hiba) => crate::naplo(&format!("az időbélyeg-író szál nem indult el: {hiba}")),
         }
     });
-}
-
-fn helyi_idopont_ns(mtime_ns: i128) -> Option<Idopont> {
-    let mp = i64::try_from(mtime_ns.div_euclid(1_000_000_000)).ok()?;
-    let mikro = u32::try_from(mtime_ns.rem_euclid(1_000_000_000) / 1000).ok()?;
-    idobelyeg_iras::idopont_masodpercbol(mp.checked_add(helyi_eltolas(mp))?, mikro)
 }
 
 impl Kezelo {
@@ -441,91 +493,127 @@ impl Kezelo {
         sorok.sort_unstable();
         sorok.dedup();
 
-        let mut kepek = Vec::with_capacity(sorok.len());
-        let mut utak = HashMap::with_capacity(sorok.len());
-        for sor in sorok {
-            let Some(foto) = allapot.fotok.get(sor) else {
-                continue;
-            };
-            let adat = allapot.felirat_adatok().get(foto.ut.as_os_str());
-            let felvetel = adat.and_then(|a| a.felveteli_ido.clone());
-            let fajlido = adat
-                .and_then(|a| a.fajl_ido.as_deref())
-                .and_then(Idopont::elemez)
-                .or_else(|| helyi_idopont_ns(foto.mtime_ns))
-                .or_else(|| NaptariNap::uj(1970, 1, 1).and_then(|n| Idopont::uj(n, 0, 0, 0, 0)));
-            let Some(fajlido) = fajlido else {
-                continue;
-            };
-            utak.insert(sor, foto.ut.clone());
-            kepek.push(KepIdo {
-                sor,
-                felvetel,
-                fajlido,
-            });
-        }
-        let parbeszed = match IdoParbeszed::nyit(kepek.clone()) {
-            Ok(p) => p,
-            Err(hiba) => {
-                app.global::<HibasavAllapot>()
-                    .set_szoveg(hiba.to_string().into());
-                return;
-            }
+        let forrasok: Vec<KepForras> = sorok
+            .into_iter()
+            .filter_map(|sor| {
+                let foto = allapot.fotok.get(sor)?;
+                let adat = allapot.felirat_adatok().get(foto.ut.as_os_str());
+                Some(KepForras::uj(sor, foto.clone(), adat))
+            })
+            .collect();
+        // a sorok rendezettek: az előnézet és a kiinduló idő az első képé
+        let Some((elso_sor, elso_ut)) = forrasok.first().map(|f| (f.sor, f.foto.ut.clone())) else {
+            return;
         };
-        let elso_sor = parbeszed.elonezeti_sor();
-        let elso_ut = utak.get(&elso_sor).cloned();
         let elonezet_cache = allapot.belyegkep_cache(elso_sor);
         drop(allapot);
 
-        let cim = if kepek.len() > 1 {
-            format!("Fotó dátumának módosítása - {} elem.", kepek.len())
+        let cim = if forrasok.len() > 1 {
+            format!("Fotó dátumának módosítása - {} elem.", forrasok.len())
         } else {
             "Fotó dátumának módosítása".to_owned()
         };
-        let (ev, ho) = parbeszed.naptar_honapja();
-        let jelenlegi_datum = parbeszed.jelenlegi_datum();
-        let jelenlegi_ido = parbeszed.jelenlegi_ido();
-        let uj_datum = parbeszed.uj_datum();
-        let uj_ido = parbeszed.uj_ido();
-
         let munkamenet = {
             let mut guard = self.idobelyeg.belso.borrow_mut();
             guard.nyitva = true;
             guard.munkamenet = guard.munkamenet.wrapping_add(1);
-            guard.parbeszed = Some(parbeszed);
-            guard.kepek = kepek;
-            guard.utak = utak;
+            guard.parbeszed = None;
+            guard.kepek = Vec::new();
+            guard.utak = forrasok
+                .iter()
+                .map(|f| (f.sor, f.foto.ut.clone()))
+                .collect();
             guard.munkamenet
         };
 
         let g = app.global::<IdobelyegAllapot>();
         g.set_cim(cim.into());
         g.set_elonezet(elonezet_cache.clone().unwrap_or_default());
-        g.set_jelenlegi_datum(jelenlegi_datum.into());
-        g.set_jelenlegi_ido(jelenlegi_ido.into());
-        g.set_uj_datum(uj_datum.clone().into());
-        g.set_uj_ido_szoveg(uj_ido.into());
+        g.set_jelenlegi_datum("".into());
+        g.set_jelenlegi_ido("".into());
+        g.set_uj_datum("".into());
+        ido_szoveg_beallit(&g, String::new());
         g.set_eltolas_mod(true);
         g.set_naptar_nyitva(false);
-        g.set_naptar_honap(ev * 12 + i32::from(ho) - 1);
-        g.set_naptar_valasztott(uj_datum.into());
+        g.set_adat_var(true);
         g.set_nyitva(true);
 
         if elonezet_cache.is_none() {
-            if let Some(ut) = elso_ut {
-                let ki = self.idobelyeg.utem_ki.clone();
-                let _ = std::thread::Builder::new()
-                    .name("picarust-idobelyeg-elonezet".to_owned())
-                    .spawn(move || {
-                        if let Ok(kep) = pr_thumbs::belyegkep::dekodol_tajolva(&ut, 256) {
-                            let _ = ki.send(Esemeny::Elonezet {
-                                munkamenet,
-                                kep: kep.into(),
-                            });
-                        }
-                    });
-            }
+            let ki = self.idobelyeg.utem_ki.clone();
+            let _ = std::thread::Builder::new()
+                .name("picarust-idobelyeg-elonezet".to_owned())
+                .spawn(move || {
+                    if let Ok(kep) = pr_thumbs::belyegkep::dekodol_tajolva(&elso_ut, 256) {
+                        let _ = ki.send(Esemeny::Elonezet {
+                            munkamenet,
+                            kep: kep.into(),
+                        });
+                    }
+                });
         }
+
+        match kiindulas::indexbol(&forrasok) {
+            Some(kepek) => self.idobelyeg_kiindulas(app, Ok(kepek)),
+            None => self.idobelyeg_kiindulas_hatterben(app, forrasok, munkamenet),
+        }
+    }
+
+    /// Az index-adat nélküli képek idejét a háttérszál olvassa; addig az OK letiltva marad.
+    fn idobelyeg_kiindulas_hatterben(
+        &mut self,
+        app: &AppWindow,
+        forrasok: Vec<KepForras>,
+        munkamenet: u64,
+    ) {
+        let ki = self.idobelyeg.utem_ki.clone();
+        #[cfg(test)]
+        let engedely = self.idobelyeg.belso.borrow_mut().teszt_olvasas.take();
+        let inditas = std::thread::Builder::new()
+            .name("picarust-idobelyeg-kiindulas".to_owned())
+            .spawn(move || {
+                #[cfg(test)]
+                if let Some(engedely) = engedely {
+                    let _ = engedely.recv();
+                }
+                let kepek = std::panic::catch_unwind(|| kiindulas::fajlbol(&forrasok))
+                    .unwrap_or_else(|_| Err("A fotók dátumának beolvasása megszakadt.".to_owned()));
+                let _ = ki.send(Esemeny::Kiindulas { munkamenet, kepek });
+            });
+        if let Err(hiba) = inditas {
+            let hiba = format!("A fotók dátumának beolvasása nem indult el: {hiba}");
+            self.idobelyeg_kiindulas(app, Err(hiba));
+        }
+    }
+
+    /// A megjött kiinduló idők a mezőkbe; hibánál a párbeszéd bezár, és semmi nem íródik.
+    fn idobelyeg_kiindulas(&mut self, app: &AppWindow, kepek: Result<Vec<KepIdo>, String>) {
+        let parbeszed = kepek.and_then(|kepek| {
+            IdoParbeszed::nyit(kepek.clone())
+                .map(|parbeszed| (parbeszed, kepek))
+                .map_err(|hiba| hiba.to_string())
+        });
+        let g = app.global::<IdobelyegAllapot>();
+        let mut guard = self.idobelyeg.belso.borrow_mut();
+        let (parbeszed, kepek) = match parbeszed {
+            Ok(par) => par,
+            Err(hiba) => {
+                guard.nyitva = false;
+                g.set_nyitva(false);
+                app.global::<HibasavAllapot>().set_szoveg(hiba.into());
+                return;
+            }
+        };
+        let (ev, ho) = parbeszed.naptar_honapja();
+        let uj_datum = parbeszed.uj_datum();
+        g.set_jelenlegi_datum(parbeszed.jelenlegi_datum().into());
+        g.set_jelenlegi_ido(parbeszed.jelenlegi_ido().into());
+        g.set_uj_datum(uj_datum.as_str().into());
+        ido_szoveg_beallit(&g, parbeszed.uj_ido());
+        g.set_naptar_honap(ev * 12 + i32::from(ho) - 1);
+        g.set_naptar_valasztott(uj_datum.into());
+        g.set_adat_var(false);
+        guard.parbeszed = Some(parbeszed);
+        guard.kepek = kepek;
     }
 
     pub(super) fn idobelyeg_utem(&mut self, app: &AppWindow) {
@@ -536,6 +624,15 @@ impl Kezelo {
         for esemeny in esemenyek {
             match esemeny {
                 Esemeny::NyitasKerelem => self.idobelyeg_nyitas(app),
+                Esemeny::Kiindulas { munkamenet, kepek } => {
+                    let aktualis = {
+                        let guard = self.idobelyeg.belso.borrow();
+                        guard.nyitva && guard.munkamenet == munkamenet
+                    };
+                    if aktualis {
+                        self.idobelyeg_kiindulas(app, kepek);
+                    }
+                }
                 Esemeny::Megszakadt { munkamenet } => {
                     let mut guard = self.idobelyeg.belso.borrow_mut();
                     if guard.munkamenet == munkamenet {

@@ -61,3 +61,30 @@ mezo_elhagyas '12:3' enter: mezo='09:45:30' ertek=35130 nyitva=True
 idoszoveg '12:3' ok: mezo='12:3' nyitva=False uj_irasok=1 taken_at=2023-07-15T09:45:30 override=None
 idoszoveg '25:99:99' ok: mezo='2' nyitva=False uj_irasok=1 taken_at=2023-07-15T09:45:30 override=None
 idoszoveg '11:22:33' enter: mezo='11:22:33' nyitva=True uj_irasok=0 taken_at=2023-07-15T09:45:30 override=None
+szerkesztes del_elejen: szoveg='14:30:00' kurzor=0 kijelolt=''
+szerkesztes bs_vegen: szoveg='14:30:0' kurzor=7 kijelolt=''
+szerkesztes bs_vegen_ketszer: szoveg='14:30:' kurzor=6 kijelolt=''
+szerkesztes bs_kozepen: szoveg='14:30:00' kurzor=5 kijelolt=''
+szerkesztes del_kozepen: szoveg='14:30:00' kurzor=3 kijelolt=''
+szerkesztes bs_vegen_majd_9: szoveg='14:30:09' kurzor=8 kijelolt=''
+szerkesztes bs_vegen_majd_betu: szoveg='14:30:0' kurzor=7 kijelolt=''
+szerkesztes kozepre_beszuras: szoveg='14:30:00' kurzor=1 kijelolt=''
+szerkesztes vegere_beszuras: szoveg='14:30:00' kurzor=8 kijelolt=''
+szerkesztes perc_kijelolve_4: szoveg='14:30:00' kurzor=5 kijelolt='30'
+szerkesztes egy_jegy_kijelolve_5: szoveg='14:35:00' kurzor=5 kijelolt=''
+szerkesztes egy_jegy_kijelolve_7: szoveg='14:30:00' kurzor=4 kijelolt='3'
+szerkesztes farok_kijelolve_4: szoveg='14:4' kurzor=4 kijelolt=''
+szerkesztes mind_torolve: szoveg='' kurzor=0 kijelolt=''
+szerkesztes mind_torolve_majd_9: szoveg='' kurzor=0 kijelolt=''
+szerkesztes mind_torolve_majd_2: szoveg='2' kurzor=1 kijelolt=''
+szerkesztes mind_kiirva_kilenc_jellel: szoveg='11:22:33' kurzor=8 kijelolt=''
+szerkesztes mind_kiirva_hibas: szoveg='2' kurzor=1 kijelolt=''
+szerkesztes kettospont_nelkul: szoveg='11' kurzor=2 kijelolt=''
+eger kattintas x=4: szoveg='14:30:00' kurzor=0 kijelolt=''
+eger kattintas x=54: szoveg='14:30:00' kurzor=4 kijelolt=''
+eger kattintas x=104: szoveg='14:30:00' kurzor=8 kijelolt=''
+eger huzas 4..104: szoveg='14:30:00' kurzor=8 kijelolt='14:30:00'
+tab fokusz az idomezon: szoveg='14:30:00' kurzor=8 kijelolt=''
+nyil nyomva 1,5 mp: tobb_lepes=True
+naptar tab: adjustTimestampPreviousMonth:‹ | adjustTimestampNextMonth:› | adjustTimestampPreviousMonth:‹ | adjustTimestampNextMonth:› | adjustTimestampPreviousMonth:‹
+naptar szokoz: naptar=True datum_valtozott=False

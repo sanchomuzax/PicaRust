@@ -381,8 +381,16 @@ pub(crate) fn datum_szoveg(unix_mp: i64, eltolas_mp: i64) -> String {
     format!("{ev:04}-{ho:02}-{nap:02}T{o:02}:{p:02}:{m:02}{jel}{eo:02}:{ep:02}")
 }
 
+// Próbákban: hányszor kérdezte ez a szál az időzónát (a felület szála nem olvashat lemezt, #912).
+#[cfg(test)]
+std::thread_local! {
+    pub(crate) static IDOZONA_OLVASASOK: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 /// A helyi eltérés az UTC-től, a rendszer időzóna-állományából.
 pub(crate) fn helyi_eltolas(unix_mp: i64) -> i64 {
+    #[cfg(test)]
+    IDOZONA_OLVASASOK.with(|db| db.set(db.get() + 1));
     #[cfg(windows)]
     {
         if let Some(Some(elt)) =

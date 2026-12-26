@@ -20,6 +20,7 @@ pub mod duplikatum_gyorsitar;
 mod felretetes;
 mod idobelyeg;
 pub use idobelyeg::IdobelyegFrissites;
+pub use kepek::felveteli_ido_fajlbol;
 pub mod idorend;
 mod index_albumok;
 mod kepek;

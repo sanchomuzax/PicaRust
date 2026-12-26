@@ -343,6 +343,129 @@ def _billentyu_meres(qt_app, ablak, state, mappa: Path, sorok: list[str]) -> Non
             f"uj_irasok={len(irasok) - elotte} taken_at={sor[0]} override={sor[1]}"
         )
 
+    _mezo_meres(qt_app, ablak, ido, nyit, gomb, kattint, sorok)
+
+
+# A mező szerkesztési esetei: (név, kurzor vagy (tól, ig) kijelölés, billentyűk).
+_SZERKESZTESEK = (
+    ("del_elejen", 0, ("Delete",)),
+    ("bs_vegen", 8, ("Backspace",)),
+    ("bs_vegen_ketszer", 8, ("Backspace", "Backspace")),
+    ("bs_kozepen", 5, ("Backspace",)),
+    ("del_kozepen", 3, ("Delete",)),
+    ("bs_vegen_majd_9", 8, ("Backspace", "9")),
+    ("bs_vegen_majd_betu", 8, ("Backspace", "a")),
+    ("kozepre_beszuras", 1, ("1",)),
+    ("vegere_beszuras", 8, ("1",)),
+    ("perc_kijelolve_4", (3, 5), ("4",)),
+    ("egy_jegy_kijelolve_5", (4, 5), ("5",)),
+    ("egy_jegy_kijelolve_7", (3, 4), ("7",)),
+    ("farok_kijelolve_4", (3, 8), ("4",)),
+    ("mind_torolve", (0, 8), ("Delete",)),
+    ("mind_torolve_majd_9", (0, 8), ("Delete", "9")),
+    ("mind_torolve_majd_2", (0, 8), ("Delete", "2")),
+    ("mind_kiirva_kilenc_jellel", (0, 8), tuple("11:22:339")),
+    ("mind_kiirva_hibas", (0, 8), tuple("25:99:99")),
+    ("kettospont_nelkul", (0, 8), tuple("112233")),
+)
+
+
+def _mezo_meres(qt_app, ablak, ido, nyit, gomb, kattint, sorok: list[str]) -> None:
+    from PySide6.QtCore import QObject, QPoint, Qt
+    from PySide6.QtTest import QTest
+
+    mezo = ido.property("contentItem")
+
+    def allapot_sor() -> str:
+        return (
+            f"szoveg='{mezo.property('text')}' kurzor={mezo.property('cursorPosition')} "
+            f"kijelolt='{mezo.property('selectedText')}'"
+        )
+
+    def alaphelyzet() -> None:
+        nyit()
+        _eval(ido, "value = 52200")  # 14:30:00
+        kattint(ido)
+        _pump(qt_app, 10)
+
+    for nev, hely, billentyuk in _SZERKESZTESEK:
+        alaphelyzet()
+        if isinstance(hely, tuple):
+            _eval(mezo, f"select({hely[0]}, {hely[1]})")
+        else:
+            _eval(mezo, f"cursorPosition = {hely}")
+        for jel in billentyuk:
+            if jel == "Delete":
+                gomb(Qt.Key.Key_Delete)
+            elif jel == "Backspace":
+                gomb(Qt.Key.Key_Backspace)
+            else:
+                QTest.keyClick(ablak, jel)
+                _pump(qt_app, 5)
+        sorok.append(f"szerkesztes {nev}: {allapot_sor()}")
+
+    # egérrel: kattintás a mező két szélére és a szöveg közepére, majd húzás
+    def pont(x: int):
+        p = _eval(ido, f"mapToItem(null, {x}, height/2)")
+        return QPoint(int(p.x()), int(p.y()))
+
+    gombok = (Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
+    for x in (4, 54, 104):
+        alaphelyzet()
+        QTest.qWait(600)  # ne legyen dupla kattintás
+        QTest.mouseClick(ablak, *gombok, pont(x))
+        _pump(qt_app, 10)
+        sorok.append(f"eger kattintas x={x}: {allapot_sor()}")
+    alaphelyzet()
+    QTest.qWait(600)
+    QTest.mousePress(ablak, *gombok, pont(4))
+    QTest.mouseMove(ablak, pont(54))
+    QTest.mouseMove(ablak, pont(104))
+    QTest.mouseRelease(ablak, *gombok, pont(104))
+    _pump(qt_app, 10)
+    sorok.append(f"eger huzas 4..104: {allapot_sor()}")
+
+    # billentyűvel érkező fókusz
+    nyit()
+    _eval(ido, "value = 52200")
+    for _ in range(3):
+        gomb(Qt.Key.Key_Tab)
+    sorok.append(f"tab fokusz az idomezon: {allapot_sor()}")
+
+    # a nyíl nyomva tartása
+    nyit()
+    _eval(ido, "value = 52200")
+    fel = _eval(ido, "mapToItem(null, 117, 6)")
+    fel_pont = QPoint(int(fel.x()), int(fel.y()))
+    QTest.mousePress(ablak, *gombok, fel_pont)
+    for _ in range(100):
+        qt_app.processEvents()
+        QTest.qWait(15)
+    QTest.mouseRelease(ablak, *gombok, fel_pont)
+    _pump(qt_app, 10)
+    lepes = (ido.property("value") - 52200) // 60
+    sorok.append(f"nyil nyomva 1,5 mp: tobb_lepes={lepes > 1}")
+
+    # a nyitott naptár bejárása Tabbal, majd szóköz a fókuszban lévő elemen
+    nyit()
+    datumgomb = ablak.findChild(QObject, "adjustTimestampNewDate")
+    datum_elotte = datumgomb.property("text")
+    kattint(datumgomb)
+    bejart = []
+    for _ in range(5):
+        gomb(Qt.Key.Key_Tab)
+        elem = ablak.activeFocusItem()
+        nev = elem.objectName() or elem.metaObject().className().split("_QMLTYPE")[0]
+        felirat = elem.property("text") or elem.property("day")
+        bejart.append(f"{nev}:{felirat}")
+    sorok.append(f"naptar tab: {' | '.join(bejart)}")
+    gomb(Qt.Key.Key_Space)
+    naptar = ablak.findChild(QObject, "adjustTimestampCalendar")
+    sorok.append(
+        f"naptar szokoz: naptar={naptar.property('visible')} "
+        f"datum_valtozott={datumgomb.property('text') != datum_elotte}"
+    )
+
 
 def main() -> int:
     parser = argparse.ArgumentParser()
