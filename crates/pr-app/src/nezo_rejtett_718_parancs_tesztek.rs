@@ -163,7 +163,7 @@ fn rejtett_nezett_kepnel_a_parancsok_a_sav_kozepen_allo_kepre_hatnak() -> Result
             &pad.proba.kezelo.allapot,
             Platform::MacOs,
             Arc::clone(&rogzito) as Arc<dyn Indito>,
-            felulet_ki,
+            felulet_ki.clone(),
             None,
             (None, None),
         );
@@ -183,7 +183,7 @@ fn rejtett_nezett_kepnel_a_parancsok_a_sav_kozepen_allo_kepre_hatnak() -> Result
         let _mentes = crate::mentes_eredeti_felulet::bekot(
             &pad.proba.app,
             &pad.proba.kezelo.allapot,
-            (None, pad.proba.kezelo.szerkeszto_munkas.clone()),
+            (None, pad.proba.kezelo.szerkeszto_munkas.clone(), felulet_ki),
         );
         pad.proba
             .app
