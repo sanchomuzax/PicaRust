@@ -115,6 +115,8 @@ mod mentes_eredeti_felulet;
 pub mod mentes_masolat;
 mod munkasok;
 mod nagy_kep_sorszam;
+// A rendszer dupla kattintási ideje (#874).
+mod nezo_dupla_ido;
 // A néző képváltáshoz tartozó eszközlezárása és a késve érkező bélyegkép (#609).
 mod nezo_eszkuz;
 // A mentett feliratok a néző képébe rajzolva (#815).
