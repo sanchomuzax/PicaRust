@@ -92,6 +92,8 @@ pub enum Parancs {
     Beallitasok,
     /// Szerkesztés > Az összes effektus másolása, beillesztése, visszavonása (#943).
     Effektus(&'static str),
+    /// Létrehozás > Poszter készítése… (#929): rácsból; nézőben szürke, mint a PicasaPy-ban.
+    Poszter,
     /// A mappa áthelyezése (#937); igaz, ha a mappasor vagy a mappafa helyi menüjéből.
     MappaAthelyezes(bool),
     /// Létrehozás > Beállítás háttérképként… (#930).
@@ -159,6 +161,7 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
         | "viewerMenuProperties" => Some(Parancs::Tulajdonsagok(azonosito.starts_with("viewer"))),
         "menuToolsOptions" => Some(Parancs::Beallitasok),
         "menuCreateWallpaper" => Some(Parancs::Hatterkep),
+        "menuCreatePoster" => Some(Parancs::Poszter),
         crate::idorend_felulet::MENUPONT => Some(Parancs::Idorend),
         "menuFileLocate" => Some(Parancs::LemezenKereses(Cel::Kepek)),
         "menuFileDelete" | "contextMenuDelete" | "viewerMenuDelete" => {
@@ -244,12 +247,9 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
         Parancs::MentesMasolat(_) => allapot.van_foto_kijeloles,
         Parancs::Mentes => allapot.van_mentendo,
         Parancs::Visszaallitas => allapot.van_visszaallithato,
-        // nézőben a látott kép a cél, kijelölés nélkül is; diavetítés alatt tiltott
-        Parancs::Atnevezes => {
-            !allapot.diavetites_fut && (allapot.nezo_nyitva || allapot.van_kijeloles)
-        }
-        // nézőben a látott kép a forrás; a rácsban kijelölés nélkül tiltott; diavetítés alatt is
-        Parancs::Exportalas => {
+        Parancs::Poszter if allapot.nezo_nyitva => false,
+        // nézőben a látott kép a cél vagy a forrás, kijelölés nélkül is; diavetítés alatt tiltott
+        Parancs::Atnevezes | Parancs::Exportalas | Parancs::Poszter => {
             !allapot.diavetites_fut && (allapot.nezo_nyitva || allapot.van_kijeloles)
         }
         Parancs::Mappakezelo => !allapot.nezo_nyitva,
@@ -553,6 +553,7 @@ pub(crate) fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
             allapot.set_egy_kattintas(app.get_nezo_egy_kattintas_kilepes());
             allapot.invoke_nyitas_kerve();
         }
+        Parancs::Poszter => app.global::<crate::PoszterAllapot>().invoke_nyitas_kerve(),
         Parancs::Mappanezet(azonosito) => app.invoke_nezet_menu_valasztva(azonosito.into()),
         Parancs::Belyegfelirat(azonosito) => app.invoke_nezet_menu_valasztva(azonosito.into()),
         Parancs::RejtettKepek => app.invoke_nezet_menu_valasztva("menuViewHidden".into()),

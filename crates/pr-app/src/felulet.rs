@@ -72,7 +72,7 @@ pub(crate) struct Kezelo {
     pub(crate) modell: Rc<RacsModell>,
     pub(crate) oldalsav_kezelo: Rc<RefCell<OldalsavKezelo>>,
     be: Receiver<Eredmeny>,
-    eredmeny_ki: Sender<Eredmeny>,
+    pub(crate) eredmeny_ki: Sender<Eredmeny>,
     pub(crate) munkak: Arc<Sorban<Munka>>,
     pub(crate) gyoker: PathBuf,
     pub(crate) gyorstar: Option<PathBuf>,
@@ -663,8 +663,7 @@ pub fn futtat(beallitas: &Beallitas) -> Result<(), slint::PlatformError> {
         munkas.program_beallitasa(beallitas.modell.clone(), &beallitas.gyorstar);
     }
     kezelo.allapotsor(&app);
-    // csak létező parancssori gyökérrel indul azonnal a beolvasás, különben az első indítás
-    // kérdése után
+    // azonnali beolvasás csak létező parancssori gyökérrel, különben az első indítás kérdése után
     kezelo.indulj(
         &app,
         &beallitas.gyorstar,
@@ -687,6 +686,7 @@ pub fn futtat(beallitas: &Beallitas) -> Result<(), slint::PlatformError> {
     let _effektus = effektus_vagolap_felulet::bekot(&app, &kezelo);
     crate::figyelmezteto_felulet::bekot(&app, &kezelo.allapot, &beallitas.gyorstar);
     let _beallitasok = crate::beallitasok_felulet::bekot_kezelo(&app, &kezelo);
+    let _poszter = crate::poszter_felulet::bekot_kezelo(&app, &kezelo);
     let _picasa_atvetel = crate::picasa_atvetel_felulet::bekot(
         &app,
         beallitas.gyoker.clone(),

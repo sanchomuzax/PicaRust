@@ -291,7 +291,7 @@ fn celkepek(app: &AppWindow, allapot: &Rc<RefCell<Allapot>>) -> Vec<PathBuf> {
     if app.get_nezo_nyitva() {
         allapot.nezo_celkep_ut().into_iter().collect()
     } else {
-        allapot.kijelolt_utak_kattintva()
+        allapot.kijelolt_utak_valasztas_szerint()
     }
 }
 

@@ -135,7 +135,7 @@ fn db(tartalom: &str, minta: &str) -> usize {
 fn masolas_beillesztes_es_visszavonas_a_menubol() -> Eredmeny {
     let (mut proba, _tar, mappa, _orzo) = felulettel("effektus-menubol")?;
     proba.kezelo.allapot.borrow_mut().kijeloles_frissit(&[2, 0]);
-    let utak = proba.kezelo.allapot.borrow().kijelolt_utak_kattintva();
+    let utak = proba.kezelo.allapot.borrow().kijelolt_utak_valasztas_szerint();
     assert!(
         utak[0].ends_with("c.jpg") && utak[1].ends_with("a.jpg"),
         "{utak:?}"
