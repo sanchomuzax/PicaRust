@@ -136,10 +136,11 @@ fn rejtett_kozepso_kep_elrejtese_utan_a_picasapyval_azonos_celra_menti_feliratot
         let rejtett_bajtok = std::fs::read(&rejtett).map_err(|hiba| hiba.to_string())?;
         let rejtett_szakasz = ini_szakasz(&rejtett);
         menu.rejtett_kepek(&mut pad)?;
-        pad.proba.varj("a néző a következő látható képre vált", |proba| {
-            proba.kezelo.allapot.borrow().nezett == Some(3)
-                && proba.app.get_szerkeszto_allapot().szerkesztheto
-        })?;
+        pad.proba
+            .varj("a néző a következő látható képre vált", |proba| {
+                proba.kezelo.allapot.borrow().nezett == Some(3)
+                    && proba.app.get_szerkeszto_allapot().szerkesztheto
+            })?;
         assert_eq!(mezo(&pad), "lathato helyettesito");
 
         pad.proba.kattint(960.0, 564.0);
@@ -149,13 +150,16 @@ fn rejtett_kozepso_kep_elrejtese_utan_a_picasapyval_azonos_celra_menti_feliratot
         ablak.dispatch_event(WindowEvent::KeyReleased { text });
         pad.idofuttatas(Duration::from_millis(100));
         pad.proba.kattint(640.0, 300.0);
-        pad.proba.varj("a felirat a látható helyettesítő képre mentődik", |_| {
-            std::fs::read(&helyettesito)
-                .ok()
-                .and_then(|bajtok| pr_index::iptc::olvas(&bajtok).felirat)
-                .as_deref()
-                == Some("lathato helyettesito!")
-        })?;
+        pad.proba.varj(
+            "a felirat a látható helyettesítő képre mentődik",
+            |_| {
+                std::fs::read(&helyettesito)
+                    .ok()
+                    .and_then(|bajtok| pr_index::iptc::olvas(&bajtok).felirat)
+                    .as_deref()
+                    == Some("lathato helyettesito!")
+            },
+        )?;
         assert_eq!(
             std::fs::read(&rejtett).map_err(|hiba| hiba.to_string())?,
             rejtett_bajtok,
@@ -173,9 +177,10 @@ fn torolt_nezett_kep_fuggo_felirata_nem_ad_hibasavot() -> Result<(), String> {
         rejtve_es_latszik(&mut pad, &[0, 2, 3, 4]);
         let menu = Menu::bekot(&pad);
         menu.rejtett_kepek(&mut pad)?;
-        pad.proba.varj("az egyetlen látható kép nyílik meg", |proba| {
-            proba.kezelo.allapot.borrow().nezett == Some(1)
-        })?;
+        pad.proba
+            .varj("az egyetlen látható kép nyílik meg", |proba| {
+                proba.kezelo.allapot.borrow().nezett == Some(1)
+            })?;
         varj_szerkesztot(&mut pad)?;
         assert_eq!(mezo(&pad), "");
         let nagy = nagy_kep_resz(&mut pad);
@@ -191,10 +196,18 @@ fn torolt_nezett_kep_fuggo_felirata_nem_ad_hibasavot() -> Result<(), String> {
         kep_torlodik(&mut pad, &torolt)?;
         assert_eq!(nezett_ut(&pad.proba), None);
         assert_eq!(mezo(&pad), "");
-        assert_eq!(nagy_kep_resz(&mut pad), nagy, "a PicasaPy megtartja a törölt kép nagy képét");
+        assert_eq!(
+            nagy_kep_resz(&mut pad),
+            nagy,
+            "a PicasaPy megtartja a törölt kép nagy képét"
+        );
 
         uj_kep_erkezik(&mut pad, "kep-9.jpg", false)?;
-        assert_eq!(nezett_ut(&pad.proba), None, "az új kép nem nyílik meg magától");
+        assert_eq!(
+            nezett_ut(&pad.proba),
+            None,
+            "az új kép nem nyílik meg magától"
+        );
         assert_eq!(
             nagy_kep_resz(&mut pad),
             nagy,

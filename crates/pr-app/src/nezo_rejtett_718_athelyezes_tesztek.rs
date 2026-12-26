@@ -10,15 +10,16 @@ fn gepel(pad: &mut FelsosavProba, szoveg: &str) {
     let ablak = pad.proba.app.window();
     for karakter in szoveg.chars() {
         let text = SharedString::from(karakter.to_string());
-        ablak.dispatch_event(slint::platform::WindowEvent::KeyPressed {
-            text: text.clone(),
-        });
+        ablak.dispatch_event(slint::platform::WindowEvent::KeyPressed { text: text.clone() });
         ablak.dispatch_event(slint::platform::WindowEvent::KeyReleased { text });
         pad.proba.kezelo.utem(&pad.proba.app);
     }
 }
 
-fn felulethuseg(pad: &mut FelsosavProba, sor: (i32, String, f32, f32, f32, f32)) -> Result<(), String> {
+fn felulethuseg(
+    pad: &mut FelsosavProba,
+    sor: (i32, String, f32, f32, f32, f32),
+) -> Result<(), String> {
     let (x, y, szel, magas) = (
         sor.2.round() as u32,
         sor.3.round() as u32,
@@ -56,8 +57,7 @@ fn fajl_menupont_kattintas(pad: &mut FelsosavProba, menu: &Menu) -> Result<(), S
         menu.keres(true, "Fájl").is_some()
     })?;
     let cim = menu.keres(true, "Fájl").ok_or("nincs Fájl menücím")?;
-    pad.proba
-        .kattint(cim.2 + cim.4 / 2.0, cim.3 + cim.5 / 2.0);
+    pad.proba.kattint(cim.2 + cim.4 / 2.0, cim.3 + cim.5 / 2.0);
     pad.proba.varj("az áthelyezés menüpont kirajzolódik", |_| {
         menu.keres(false, "Áthelyezés új mappába…").is_some()
     })?;
@@ -98,9 +98,10 @@ fn athelyezes_a_nezett_celre(
     );
     pad.proba.billentyu(Key::Return);
     pad.proba
-        .varj("a filmszalag középső képe az új mappába kerül", |_| {
-            uj.is_file() && !forras.exists()
-        })
+        .varj(
+            "a filmszalag középső képe az új mappába kerül",
+            |_| uj.is_file() && !forras.exists(),
+        )
         .map_err(|hiba| {
             let mappa = forras.parent().unwrap_or_else(|| std::path::Path::new("."));
             let tartalom = std::fs::read_dir(mappa)
@@ -131,7 +132,10 @@ fn a_nezobol_uj_mappaba_a_lathato_filmszalagkep_kerul() -> Result<(), String> {
         );
         let menu = Menu::bekot(&lathato);
         athelyezes_a_nezett_celre(&mut lathato, &menu, 1, "nezo-lathato")?;
-        assert!(lathato.fotok[0].ut.is_file(), "a rács kijelölt képe maradjon");
+        assert!(
+            lathato.fotok[0].ut.is_file(),
+            "a rács kijelölt képe maradjon"
+        );
         Ok(())
     })
 }
@@ -151,7 +155,10 @@ fn a_nezobol_uj_mappaba_a_rejtett_kep_filmszalagbeli_helyettesitoje_kerul() -> R
             "rejtett nézett kép mellett a filmszalag helyettesítője a cél"
         );
         athelyezes_a_nezett_celre(&mut rejtett, &menu, 3, "nezo-rejtett")?;
-        assert!(rejtett.fotok[0].ut.is_file(), "a rács kijelölt képe maradjon");
+        assert!(
+            rejtett.fotok[0].ut.is_file(),
+            "a rács kijelölt képe maradjon"
+        );
         assert!(rejtett.fotok[2].ut.is_file(), "a rejtett nagy kép maradjon");
         Ok(())
     })

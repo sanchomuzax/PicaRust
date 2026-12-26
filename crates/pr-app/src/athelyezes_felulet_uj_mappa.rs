@@ -84,8 +84,7 @@ impl super::super::Kezelo {
                 let utak = fokusz.iter().cloned().collect();
                 (utak, fokusz)
             } else {
-                let utak: Vec<PathBuf> =
-                    self.kijeloles.kijelolt().iter().filter_map(ut).collect();
+                let utak: Vec<PathBuf> = self.kijeloles.kijelolt().iter().filter_map(ut).collect();
                 let fokusz = self.kijeloles.kurzor().as_ref().and_then(ut);
                 (utak, fokusz)
             };

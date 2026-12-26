@@ -68,6 +68,25 @@ impl Allapot {
         self.rejtett_utat_atir(regi, uj);
     }
 
+    pub(crate) fn szerkesztes_mentese_befejezodott(
+        &mut self,
+        ut: &std::path::Path,
+        sorszam: u64,
+        sikeres: bool,
+    ) {
+        if !sikeres {
+            return;
+        }
+        // a régi néven azóta új kép állhat: a sorszám dönti el, melyiké a mentés
+        for ut in [ut.to_path_buf(), self.mai_ut(ut.to_path_buf(), 0)] {
+            let fuggo = self.fuggoben_szerkesztesek.get(&ut);
+            if fuggo.is_some_and(|(aktualis, _, _)| *aktualis == sorszam) {
+                self.fuggoben_szerkesztesek.remove(&ut);
+                return;
+            }
+        }
+    }
+
     /// Az eddig észlelt átnevezések száma; a függő adat ehhez viszonyítva kéri a mai útvonalát.
     pub(crate) fn atnevezesek_szama(&self) -> usize {
         self.atnevezesek.0.len()

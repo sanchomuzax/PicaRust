@@ -130,13 +130,15 @@ fn atnevezes_utan_regi_utra_erkezo_valasz_torol_a_fuggo_szerkesztest() -> Result
             .allapot
             .borrow_mut()
             .szerkesztes_mentese_befejezodott(&regi, sorszam, true);
-        assert!(pad
-            .proba
-            .kezelo
-            .allapot
-            .borrow()
-            .fuggoben_levo_szerkesztes(&uj)
-            .is_none(), "a régi útra késve érkező sikeres válasz törölje az új név függő szerkesztését");
+        assert!(
+            pad.proba
+                .kezelo
+                .allapot
+                .borrow()
+                .fuggoben_levo_szerkesztes(&uj)
+                .is_none(),
+            "a régi útra késve érkező sikeres válasz törölje az új név függő szerkesztését"
+        );
         Ok(())
     })
 }
@@ -171,7 +173,11 @@ fn atnevezes_utan_regi_utra_erkezo_feliratmentes_az_uj_uthoz_ir() -> Result<(), 
             "atnevezes utan is megmarad",
             "a válasz a képaláírást az átnevezett útvonal alatt frissítse"
         );
-        assert_eq!(allapot.felirat_utja(&regi), "", "régi útvonalon ne maradjon felirat");
+        assert_eq!(
+            allapot.felirat_utja(&regi),
+            "",
+            "régi útvonalon ne maradjon felirat"
+        );
         Ok(())
     })
 }

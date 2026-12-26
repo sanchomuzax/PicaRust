@@ -504,25 +504,6 @@ impl Allapot {
             .map(|(_, lanc, crop)| (lanc.clone(), crop.clone()))
     }
 
-    pub(crate) fn szerkesztes_mentese_befejezodott(
-        &mut self,
-        ut: &std::path::Path,
-        sorszam: u64,
-        sikeres: bool,
-    ) {
-        if !sikeres {
-            return;
-        }
-        // a régi néven azóta új kép állhat: a sorszám dönti el, melyiké a mentés
-        for ut in [ut.to_path_buf(), self.mai_ut(ut.to_path_buf(), 0)] {
-            let fuggo = self.fuggoben_szerkesztesek.get(&ut);
-            if fuggo.is_some_and(|(aktualis, _, _)| *aktualis == sorszam) {
-                self.fuggoben_szerkesztesek.remove(&ut);
-                return;
-            }
-        }
-    }
-
     /// A néző balra-jobbra lépése a látható listán, az aktuális mappa határain belül marad.
     pub(crate) fn nezo_szomszed(&self, irany: i32) -> Option<usize> {
         let hely = self.nezo_helye()?;

@@ -129,8 +129,11 @@ impl ProgramAllapot {
             .or_else(|| mappalista.row_data(0));
         let nezo_nyitva = app.get_nezo_nyitva();
         let nezo_filmszalag = app.get_nezo_filmszalag();
-        let nezo_van_celkep = (0..nezo_filmszalag.row_count())
-            .any(|index| nezo_filmszalag.row_data(index).is_some_and(|cella| cella.aktualis));
+        let nezo_van_celkep = (0..nezo_filmszalag.row_count()).any(|index| {
+            nezo_filmszalag
+                .row_data(index)
+                .is_some_and(|cella| cella.aktualis)
+        });
         let van_mappakep = (0..mappalista.row_count())
             .any(|index| mappalista.row_data(index).is_some_and(|mappa| mappa.db > 0));
         let szoveg = app.global::<SzovegMenuAllapot>();
