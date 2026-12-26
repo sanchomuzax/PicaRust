@@ -218,8 +218,8 @@ pub(crate) fn menu_nev(kategoria: &str) -> String {
         .map_or_else(|| kategoria.to_owned(), |(menu, _)| (*menu).to_owned())
 }
 
-/// A menütétel művelete. Az Exportált képek és a Webalbumok besorolásnak nincs látható hatása
-/// (a PicasaPy-ban sem), ezért ezek a tételek `None`-t adnak, és szürkék maradnak.
+/// A menütétel művelete. Az Exportált képek és a Webalbumok besorolás a mappa helyén nem
+/// változtat, de a `.picasa.ini`-be bekerül, mint a PicasaPy-ban.
 pub(crate) fn menu_muvelet(azonosito: &str) -> Option<MenuMuvelet> {
     if let Some(nev) = azonosito.strip_prefix(SAJAT_TETEL) {
         return Some(MenuMuvelet::Athelyezes(Some(nev.to_owned())));
@@ -228,7 +228,6 @@ pub(crate) fn menu_muvelet(azonosito: &str) -> Option<MenuMuvelet> {
         let tomor = |szoveg: &str| szoveg.replace(' ', "");
         return BEEPITETT
             .iter()
-            .filter(|(menu, _)| *menu != "Exported Pictures" && *menu != "Web Albums")
             .find(|(menu, _)| tomor(menu) == nev)
             .map(|(_, ertek)| MenuMuvelet::Athelyezes(ertek.map(str::to_owned)));
     }

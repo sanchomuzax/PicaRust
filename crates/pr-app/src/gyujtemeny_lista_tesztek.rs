@@ -159,14 +159,14 @@ fn gyujtemeny_904_a_menutetel_azonositoja_a_muveletet_adja() {
         menu_muvelet("folderMenuHideFolder"),
         Some(MenuMuvelet::Elrejtes)
     );
-    // a PicasaPy-ban sincs látható hatása az Exportált képek és a Webalbumok besorolásnak
-    for beepitett in ["ExportedPictures", "WebAlbums"] {
+    for (tetel, ertek) in [
+        ("ExportedPictures", "Exported Pictures"),
+        ("WebAlbums", "Web Albums"),
+    ] {
         assert_eq!(
-            menu_muvelet(&format!(
-                "folderContextMenuMoveToCollectionBuiltin_{beepitett}"
-            )),
-            None,
-            "{beepitett}"
+            menu_muvelet(&format!("folderContextMenuMoveToCollectionBuiltin_{tetel}")),
+            Some(MenuMuvelet::Athelyezes(Some(ertek.to_owned()))),
+            "{tetel}"
         );
     }
 }

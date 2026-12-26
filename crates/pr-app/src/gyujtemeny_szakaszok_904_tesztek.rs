@@ -74,12 +74,14 @@ fn gyujtemeny_904_projektek_es_egyebek_a_menubol_es_vissza() -> Eredmeny904 {
     let mut proba = Proba::indit(&gyoker.0, &gyorstar.0)?;
     let ketto = ["2025-tel", "2026-nyar"];
 
-    // Projektek: a mappa a Mappák listájáról a Projektek alá kerül
+    // Projektek: a mappa a Mappák listájáról a Projektek alá kerül, a becsukott szakasz kinyílik
+    proba.app.global::<ProjektAllapot>().set_csukva(true);
     proba.menubol("folder", "2025-tel", &[ATHELYEZES, "Projektek"])?;
     proba.var("a mappa a Projektek alatt", |p| {
         projekt_db(p) == 1 && p.lista() == ["2026-nyar"]
     })?;
     assert!(ini(&gyoker.0, "2025-tel").contains("P2category=Projects (internal)"));
+    assert!(!proba.app.global::<ProjektAllapot>().get_csukva());
     // a Projektek egyetlen sora közvetlenül a Mappák fejléce fölött áll; onnan vissza
     let sor = (60.0, proba.app.get_mappafejlec_y() - 11.0);
     pontrol(&mut proba, sor, &[ATHELYEZES, "Mappák"])?;
@@ -89,22 +91,32 @@ fn gyujtemeny_904_projektek_es_egyebek_a_menubol_es_vissza() -> Eredmeny904 {
     // mint a PicasaPy-ban: a „Mappák” célpont a besorolást törli
     assert!(!ini(&gyoker.0, "2025-tel").contains("P2category"));
 
-    // Egyebek: csukva indul, a fejléc a mappalista alatt nyitja, az állapot mentődik
+    // Egyebek: csukva indul, az áthelyezés és a fejléce is nyitja, az állapot mentődik
+    assert!(proba.app.global::<ProjektAllapot>().get_egyeb_csukva());
     proba.menubol("folder", "2025-tel", &[ATHELYEZES, "Egyebek"])?;
     proba.var("a mappa az Egyebek alatt", |p| {
         egyeb_db(p) == 1 && p.lista() == ["2026-nyar"]
     })?;
     assert!(ini(&gyoker.0, "2025-tel").contains("P2category=Other Stuff"));
-    assert!(proba.app.global::<ProjektAllapot>().get_egyeb_csukva());
-    let teteje = proba.sor_teteje(proba.mappak().len());
-    proba.kattint((60.0, teteje + 11.0), PointerEventButton::Left);
     assert!(!proba.app.global::<ProjektAllapot>().get_egyeb_csukva());
     proba.mentes_bevarasa();
-    let beallitas = crate::beallitas_tar::beolvas(&gyorstar.0);
-    assert_eq!(
-        beallitas.opciok.gyujtemenyek.egyeb_csukott.as_deref(),
-        Some("false")
-    );
+    let csukott = || {
+        crate::beallitas_tar::beolvas(&gyorstar.0)
+            .opciok
+            .gyujtemenyek
+            .egyeb_csukott
+    };
+    assert_eq!(csukott().as_deref(), Some("false"));
+    let teteje = proba.sor_teteje(proba.mappak().len());
+    for vart in [true, false] {
+        proba.kattint((60.0, teteje + 11.0), PointerEventButton::Left);
+        assert_eq!(
+            proba.app.global::<ProjektAllapot>().get_egyeb_csukva(),
+            vart
+        );
+        proba.mentes_bevarasa();
+        assert_eq!(csukott(), Some(vart.to_string()));
+    }
     pontrol(&mut proba, (60.0, teteje + 33.0), &[ATHELYEZES, "Mappák"])?;
     proba.var("vissza az Egyebekből", |p| {
         egyeb_db(p) == 0 && p.lista() == ketto
@@ -306,8 +318,11 @@ fn gyujtemeny_904_a_levalasztott_mappat_nem_hozza_letre_es_a_beepitett_nev_tilto
 
     std::fs::remove_dir_all(gyoker.0.join("2026-nyar")).map_err(|h| h.to_string())?;
     proba.menubol("folder", "2026-nyar", &[ATHELYEZES, "Egyebek"])?;
-    // a mappasort a figyelő később leveszi a listáról, ezért azt itt nem nézzük
     proba.var("a hibaüzenet", |p| hibasav(p).contains("2026-nyar"))?;
+    // a lista cseréje a nyitott menüt bezárná, ezért a következő kattintás előtt megvárjuk
+    proba.var("a leválasztott mappa sora eltűnt", |p| {
+        p.lista() == ["2025-tel"]
+    })?;
     assert!(!gyoker.0.join("2026-nyar").exists());
     assert_eq!(egyeb_db(&proba), 0);
 

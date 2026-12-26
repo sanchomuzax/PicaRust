@@ -90,6 +90,23 @@ pub fn set_folder_category(folder: &Path, category: &str) -> io::Result<()> {
     Ok(())
 }
 
+/// Mint a [`set_folder_category`], de az időközben elrejtett mappát rejtve hagyja (PicasaPy
+/// `_write_folder_category`). A mappa érvényes besorolását adja vissza.
+pub fn set_folder_category_keeping_hidden(folder: &Path, category: &str) -> io::Result<String> {
+    let mut ervenyes = category.to_owned();
+    crate::iras::dokumentum_frissit(&folder.join(".picasa.ini"), true, |document| {
+        let mostani = read_folder_category(document)
+            .filter(|ertek| ertek.eq_ignore_ascii_case(HIDDEN_FOLDERS_CATEGORY));
+        if let Some(rejtett) = mostani {
+            ervenyes = rejtett;
+            return Ok(document.clone());
+        }
+        category.clone_into(&mut ervenyes);
+        with_folder_category(document, category)
+    })?;
+    Ok(ervenyes)
+}
+
 /// A Mappák gyűjteménybe helyezéséhez törli a korábbi besorolást.
 pub fn clear_folder_category(folder: &Path) -> io::Result<()> {
     crate::iras::dokumentum_frissit(&folder.join(".picasa.ini"), true, without_folder_category)?;

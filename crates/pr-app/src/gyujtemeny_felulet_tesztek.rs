@@ -770,3 +770,6 @@ fn gyujtemeny_904_kepe_egyezik_a_picasapy_kepevel() -> Eredmeny904 {
 
 #[path = "gyujtemeny_szakaszok_904_tesztek.rs"]
 mod szakaszok;
+
+#[path = "gyujtemeny_kovetes_904_tesztek.rs"]
+mod kovetes;
