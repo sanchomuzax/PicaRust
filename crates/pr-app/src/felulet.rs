@@ -36,6 +36,8 @@ use kereses_felulet::KeresesKezelo;
 mod diavetites_varas;
 #[path = "konyvtar_valtozas.rs"]
 pub(crate) mod konyvtar_valtozas;
+#[path = "mappa_rendezes_felulet.rs"]
+pub(crate) mod mappa_rendezes_felulet;
 #[path = "rejtett_kepek_felulet.rs"]
 pub(crate) mod rejtett_kepek_felulet;
 
@@ -222,23 +224,18 @@ impl Kezelo {
             idobelyeg: idobelyeg_felulet::IdobelyegKezelo::uj(app, gyorstar),
         }
     }
-
     pub(crate) fn eredmeny_kuldo(&self) -> &Sender<Eredmeny> {
         &self.eredmeny_ki
     }
-
     pub(crate) fn kesz_az_indulas(&self) -> bool {
         self.indulo.kesz && self.mappa_sor.is_empty()
     }
-
     pub(crate) fn mappak_szama(&self) -> usize {
         self.allapot.borrow().mappak.len()
     }
-
     pub(crate) fn fotok_szama(&self) -> usize {
         self.allapot.borrow().fotok.len()
     }
-
     pub(crate) fn kepernyokep_utem(&mut self, app: &AppWindow) {
         self.eredmenyek(app);
         let ut_mappak = kovetkezo_mappa_utem(&mut self.mappa_sor);
@@ -697,6 +694,8 @@ pub fn futtat(beallitas: &Beallitas) -> Result<(), slint::PlatformError> {
         picasa_ujratoltes_kerese(kezelo.felulet_ki.clone(), beallitas.gyorstar.clone()),
     );
     let (ki, tar) = (kezelo.felulet_ki.clone(), beallitas.gyorstar.clone());
+    let oldalsav = Rc::clone(&kezelo.oldalsav_kezelo);
+    mappa_rendezes_felulet::bekot(ki.clone(), tar.clone(), Some(oldalsav));
     let iro = kezelo.oldalsav_kezelo.borrow().iro.clone();
     let _lemezen = crate::lemezen_megkeres_felulet::bekot(&app, &kezelo.allapot, ki, tar, iro);
     let _tarsitas =

@@ -18,6 +18,8 @@ pub(crate) enum FeluletiEsemeny {
     KijelolesTorlese,
     CellaMeret(f32),
     PicasaMappakUjratoltese(PathBuf),
+    /// Egy mappa rendezése kész (#935): csak ez a mappa olvasódott újra.
+    MappaRendezesKesz(crate::munkasok::Mappa),
     /// Importálás utáni újraolvasás: parancssori gyökérnél az importált célmappát is tölti (#777).
     ImportUtaniUjratoltes(PathBuf, Vec<PathBuf>),
     LeirasSzerkesztve(usize, String),

@@ -116,7 +116,25 @@ fn futtat(
             .filter(|kep| !megprobalt.contains(&azonossag(kep)))
             .collect();
         if varo.is_empty() {
-            return Ok(());
+            let potlando: Vec<KepSor> = sorban(index_ut, || index.atlagos_szin_jeloltek())?
+                .into_iter()
+                .filter(|kep| !megprobalt.contains(&azonossag(kep)))
+                .collect();
+            if potlando.is_empty() {
+                return Ok(());
+            }
+            for koteg in potlando.chunks(KOTEG) {
+                if megallj.load(Ordering::SeqCst) {
+                    return Ok(());
+                }
+                megprobalt.extend(koteg.iter().map(azonossag));
+                atlagokat_tarol(index_ut, &mut index, koteg)?;
+                // a pótlás is haladást küld, zárt csatornánál megáll (#935)
+                if !haladast_kuld(index_ut, &mut index, ki)? {
+                    return Ok(());
+                }
+            }
+            continue;
         }
         for koteg in varo.chunks(KOTEG) {
             if megallj.load(Ordering::SeqCst) {
@@ -128,11 +146,22 @@ fn futtat(
                 .collect();
             megprobalt.extend(koteg.iter().map(azonossag));
             sorban(index_ut, || index.szintokeneket_tarol(&adag))?;
+            let kepek: Vec<KepSor> = adag.iter().map(|(kep, _)| kep.clone()).collect();
+            atlagokat_tarol(index_ut, &mut index, &kepek)?;
             if !haladast_kuld(index_ut, &mut index, ki)? {
                 return Ok(());
             }
         }
     }
+}
+
+/// A képek indexelt átlagos színét tárolja, a nyers kép kimarad (#935).
+fn atlagokat_tarol(index_ut: &Path, index: &mut Index, kepek: &[KepSor]) -> Result<(), Hiba> {
+    let atlagok: Vec<(KepSor, i64)> = kepek
+        .iter()
+        .filter_map(|kep| atlagos_szin_a_fajlbol(&kep.ut).map(|szin| (kep.clone(), szin)))
+        .collect();
+    sorban(index_ut, || index.atlagos_szineket_tarol(&atlagok))
 }
 
 /// Hamis, ha már nincs, aki fogadja (a program bezárult).
@@ -173,6 +202,54 @@ fn szintokenek_a_fajlbol(ut: &Path) -> Option<Vec<String>> {
     }
 }
 
+/// A kép indexelt átlagos színe: a csatornák egész átlaga. A dekódolhatatlan
+/// kép jele a nulla, átmeneti olvasási hibánál nincs tárolás.
+pub(crate) fn atlagos_szin_a_fajlbol(ut: &Path) -> Option<i64> {
+    // a nyers kép nem kap átlagos színt (#935)
+    if media_fajta(ut) == Some(Fajta::Nyers) {
+        return None;
+    }
+    let raszter = kep_rasztere(ut);
+    let kep = match raszter {
+        Ok(kep) => kep,
+        Err(RaszterHiba::Olvasas(_)) => return None,
+        Err(RaszterHiba::Tartalom(_)) => return Some(0),
+    };
+    if kep.width() < 2 || kep.height() < 2 {
+        return Some(0);
+    }
+    let darab = u64::from(kep.width()) * u64::from(kep.height());
+    let mut osszeg = [0_u64; 3];
+    for pixel in kep.pixels() {
+        for (csatorna, ertek) in osszeg.iter_mut().zip(pixel.0) {
+            *csatorna += u64::from(ertek);
+        }
+    }
+    let atlag = osszeg.map(|resz| (resz / darab) as i64);
+    Some((255 << 24) | (atlag[0] << 16) | (atlag[1] << 8) | atlag[2])
+}
+
 #[cfg(test)]
 #[path = "munkasok_szinindex_tesztek.rs"]
 pub(crate) mod tesztek;
+
+#[cfg(test)]
+mod atlag_tesztek {
+    use super::*;
+    #[test]
+    fn az_atlagos_szin_csatornai_nem_cserelodnek_fel() -> Result<(), String> {
+        // eltérő csatornaértékek: csere esetén más szám jönne ki (#935)
+        let mappa = std::env::temp_dir().join(format!("picarust-935-atlag-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&mappa);
+        std::fs::create_dir_all(&mappa).map_err(|h| h.to_string())?;
+        let ut = mappa.join("kep.png");
+        image::RgbImage::from_pixel(4, 4, image::Rgb([200, 30, 90]))
+            .save(&ut)
+            .map_err(|h| h.to_string())?;
+        assert_eq!(
+            atlagos_szin_a_fajlbol(&ut),
+            Some((255 << 24) | (200 << 16) | (30 << 8) | 90)
+        );
+        Ok(())
+    }
+}

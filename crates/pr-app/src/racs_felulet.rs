@@ -416,6 +416,9 @@ impl Kezelo {
                         false,
                     );
                 }
+                FeluletiEsemeny::MappaRendezesKesz(olvasott) => {
+                    super::mappa_rendezes_felulet::rendezes_kesz(self, app, olvasott);
+                }
                 FeluletiEsemeny::ImportUtaniUjratoltes(gyorstar, importalt_gyokerek) => {
                     munkasok::picasa::indit_mappak_ujratoltes_gyokerekkel(
                         self.gyoker.clone(),

@@ -533,6 +533,8 @@ fn hibas_kepek_megtartasaval(
             let mut fotok = mappa.fotok;
             fotok.extend(regiek);
             fotok.sort_by(|a, b| a.ut.cmp(&b.ut));
+            // a pótlás után is a tárolt kézi sorrend áll (#935)
+            pr_scan::kezi_sorrend(&mappa.ut, &mut fotok);
             Mappa { fotok, ..mappa }
         })
         .collect()
