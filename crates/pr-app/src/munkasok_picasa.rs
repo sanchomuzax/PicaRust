@@ -74,11 +74,8 @@ pub(crate) fn indit_teljes_belyeg_ujraolvasas(
                 &gyorstar,
             );
             let _ = ki.send(Eredmeny::InduloBeallitas(beallitas));
-            let mappak = figyelt_gyokerek::fa_beolvas_figyelt_gyokerekkel(
-                &gyoker,
-                &figyelt,
-                &kizart,
-            );
+            let mappak =
+                figyelt_gyokerek::fa_beolvas_figyelt_gyokerekkel(&gyoker, &figyelt, &kizart);
             for foto in mappak.iter().flat_map(|mappa| &mappa.fotok) {
                 crate::belyeg_szerkesztes::elavult_belyegek_torlese(&foto.ut, &gyorstar);
             }
@@ -101,7 +98,9 @@ pub(crate) fn indit_teljes_belyeg_ujraolvasas(
             let _ = ki.send(Eredmeny::Valtozasok { valtozasok, mappak });
         });
     if let Err(hiba) = inditas {
-        crate::naplo(&format!("a teljes bélyegképfrissítés nem indult el: {hiba}"));
+        crate::naplo(&format!(
+            "a teljes bélyegképfrissítés nem indult el: {hiba}"
+        ));
     }
 }
 

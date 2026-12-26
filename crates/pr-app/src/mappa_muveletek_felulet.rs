@@ -6,9 +6,9 @@ use std::sync::mpsc::Sender;
 
 use slint::{ComponentHandle, Model};
 
+use crate::felulet::kereses_felulet::kereses_aktiv;
 use crate::felulet::racs_felulet::FeluletiEsemeny;
 use crate::felulet_generalt::{MappaMuveletAllapot, MappaParbeszedFajta};
-use crate::felulet::kereses_felulet::kereses_aktiv;
 use crate::lemezen_megkeres_felulet::megnyitott_mappa;
 use crate::mappa_muveletek::{
     eltavolitas_kerdese, menu_muvelet, torles_kerdese, MappaCel, MappaEsemeny, MappaMuvelet,

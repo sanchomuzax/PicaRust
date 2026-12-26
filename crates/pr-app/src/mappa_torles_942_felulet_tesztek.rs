@@ -485,19 +485,13 @@ fn mappa_torles_942_a_fomenubol_a_billentyuk_a_picasapy_szerint_hatnak() -> Ered
     // keresés közben a törlés tiltott, ahogy a PicasaPy-ban
     proba.valaszd_a_mappat("2026-nyar")?;
     assert!(!proba.fomenu_tiltott("menuFolderDelete")?);
-    proba
-        .app
-        .global::<KeresoAllapot>()
-        .set_mezo_elhagyva(false);
+    proba.app.global::<KeresoAllapot>().set_mezo_elhagyva(false);
     proba.app.global::<KeresoAllapot>().set_szoveg("kep".into());
     assert!(proba.fomenu_tiltott("menuFolderDelete")?);
     proba.app.global::<KeresoAllapot>().set_szoveg("   ".into());
     assert!(!proba.fomenu_tiltott("menuFolderDelete")?);
     proba.app.global::<KeresoAllapot>().set_szoveg("kep".into());
-    proba
-        .app
-        .global::<KeresoAllapot>()
-        .set_mezo_elhagyva(true);
+    proba.app.global::<KeresoAllapot>().set_mezo_elhagyva(true);
     assert!(!proba.fomenu_tiltott("menuFolderDelete")?);
     assert!(!proba.fomenu_tiltott("menuFolderRemoveFromPicasa")?);
     Ok(())
@@ -703,7 +697,9 @@ fn mappa_torles_942_torles_es_eltavolitas_a_masik_mappa_kijeloleset_megtartja() 
     proba.helyi_menubol("2025-tel", "folderMenuDeleteFolder")?;
     let gomb = proba.zold_gomb()?;
     proba.kattint(gomb, PointerEventButton::Left);
-    proba.var("a törölt mappa eltűnik", |p| !p.mappak().contains(&"2025-tel".to_owned()))?;
+    proba.var("a törölt mappa eltűnik", |p| {
+        !p.mappak().contains(&"2025-tel".to_owned())
+    })?;
     assert_eq!(
         proba.kijelolt_utak().as_slice(),
         std::slice::from_ref(&megmarado)
@@ -726,8 +722,7 @@ fn mappa_torles_942_torles_es_eltavolitas_a_masik_mappa_kijeloleset_megtartja() 
             .and_then(|index| index.mappak())
             .is_ok_and(|mappak| {
                 mappak.iter().all(|mappa| {
-                    mappa.ut != gyoker.0.join("2025-tel")
-                        && mappa.ut != gyoker.0.join("2026-nyar")
+                    mappa.ut != gyoker.0.join("2025-tel") && mappa.ut != gyoker.0.join("2026-nyar")
                 })
             })
     })?;
@@ -763,7 +758,9 @@ fn mappa_torles_942_reszleges_hiba_utan_a_megmaradt_mappa_ujraolvasodik() -> Ere
             && !p.foto_utak().contains(&kep)
     })?;
     assert!(mappa.is_dir());
-    assert!(proba.hiba().contains("A program a mappában lévő képeket törölte"));
+    assert!(proba
+        .hiba()
+        .contains("A program a mappában lévő képeket törölte"));
     Ok(())
 }
 

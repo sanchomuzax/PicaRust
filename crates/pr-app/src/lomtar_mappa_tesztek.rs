@@ -212,11 +212,8 @@ fn shell_hiba_utan_a_reszleges_mappatorles_picasapy_uzenetet_ad() -> Result<(), 
 
     let elemek = super::mappa_alatti_utak(&mappa).map_err(|hiba| hiba.to_string())?;
     fs::remove_file(mappa.join("kep.jpg")).map_err(|hiba| hiba.to_string())?;
-    let eredmeny = super::lomtarba_eredmenyt_ellenoriz(
-        &mappa,
-        &elemek,
-        Err("Shell hiba".to_owned()),
-    );
+    let eredmeny =
+        super::lomtarba_eredmenyt_ellenoriz(&mappa, &elemek, Err("Shell hiba".to_owned()));
 
     let hiba = eredmeny.expect_err("a hiba nem lehet siker");
     assert!(matches!(hiba, MappaHiba::Reszleges), "{hiba:?}");
@@ -274,15 +271,18 @@ fn a_linkelt_mappa_trashinfo_ja_a_link_sajat_utjat_tarolja() -> Result<(), Strin
 
     assert!(cel.join("kep.jpg").is_file(), "a link célja érintetlen");
     assert!(!link.exists(), "a link került a Lomtárba");
-    let info = fs::read_to_string(kuka.join("info").join("link.trashinfo"))
-        .map_err(|h| h.to_string())?;
+    let info =
+        fs::read_to_string(kuka.join("info").join("link.trashinfo")).map_err(|h| h.to_string())?;
     assert!(
         info.lines()
             .any(|sor| sor.starts_with("Path=") && sor.ends_with("/link")),
         "a link saját útvonala legyen benne: {info}"
     );
     let hely = hely.ok_or("nem ismert a link lomtári útja")?;
-    assert!(fs::symlink_metadata(hely).map_err(|h| h.to_string())?.file_type().is_symlink());
+    assert!(fs::symlink_metadata(hely)
+        .map_err(|h| h.to_string())?
+        .file_type()
+        .is_symlink());
     Ok(())
 }
 

@@ -93,12 +93,9 @@ fn lomtarba_eredmenyt_ellenoriz(
     if fs::symlink_metadata(ut).is_err() {
         return Ok(None);
     }
-    let reszben_eltunt = elemek_elotte
-        .iter()
-        .any(|elem| {
-            fs::symlink_metadata(elem)
-                .is_err_and(|hiba| hiba.kind() == io::ErrorKind::NotFound)
-        });
+    let reszben_eltunt = elemek_elotte.iter().any(|elem| {
+        fs::symlink_metadata(elem).is_err_and(|hiba| hiba.kind() == io::ErrorKind::NotFound)
+    });
     match (eredmeny, reszben_eltunt) {
         (Err(_), true) | (Ok(()), true) => Err(MappaHiba::Reszleges),
         (Err(hiba), false) => Err(MappaHiba::Nem(hiba)),
@@ -120,7 +117,11 @@ pub(crate) fn hosszu_utvonal_van(ut: &Path, kuszob: usize) -> io::Result<bool> {
         }
         let adat = fs::symlink_metadata(&elem)?;
         if adat.is_dir() && !windows_atjaro(&adat) {
-            sor.extend(fs::read_dir(elem)?.map(|bejegyzes| bejegyzes.map(|ertek| ertek.path())).collect::<io::Result<Vec<_>>>()?);
+            sor.extend(
+                fs::read_dir(elem)?
+                    .map(|bejegyzes| bejegyzes.map(|ertek| ertek.path()))
+                    .collect::<io::Result<Vec<_>>>()?,
+            );
         }
     }
     Ok(false)

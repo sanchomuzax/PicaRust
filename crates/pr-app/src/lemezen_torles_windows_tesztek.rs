@@ -516,7 +516,10 @@ fn a_hosszu_gyermekut_elott_a_mappa_torlese_megall() -> Result<(), String> {
 
     let eredmeny = crate::lomtar_mappa::mappa_kukaba(&mappa, None);
 
-    assert!(matches!(eredmeny, Err(crate::lomtar_mappa::MappaHiba::Nem(_))));
+    assert!(matches!(
+        eredmeny,
+        Err(crate::lomtar_mappa::MappaHiba::Nem(_))
+    ));
     assert_eq!(
         std::fs::read(&kep).map_err(|hiba| hiba.to_string())?,
         b"ne torlodjon veglegesen"
@@ -568,8 +571,7 @@ fn a_hosszu_utvonalor_nem_jarja_be_a_junction_tartalmat() -> Result<(), String> 
         return Err("a Windows junction próba létrehozása nem sikerült".to_owned());
     }
 
-    assert!(!crate::lomtar_mappa::hosszu_utvonal_van(&mappa, 260)
-        .map_err(|hiba| hiba.to_string())?);
+    assert!(!crate::lomtar_mappa::hosszu_utvonal_van(&mappa, 260).map_err(|hiba| hiba.to_string())?);
     std::fs::remove_dir_all(&gyoker).map_err(|hiba| hiba.to_string())?;
     Ok(())
 }

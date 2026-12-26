@@ -165,7 +165,9 @@ pub(crate) fn eltavolitas_mentese(
             );
             return Err(match vissza {
                 Ok(()) => hiba,
-                Err(vissza_hiba) => format!("{hiba}; a korábbi bejárási lista visszaállítása sem sikerült: {vissza_hiba}"),
+                Err(vissza_hiba) => format!(
+                    "{hiba}; a korábbi bejárási lista visszaállítása sem sikerült: {vissza_hiba}"
+                ),
             });
         }
     }

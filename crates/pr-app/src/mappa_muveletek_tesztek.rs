@@ -153,10 +153,7 @@ fn a_tetelek_a_picasapy_szerint_engedelyezettek() {
 
 #[test]
 fn a_fomenubeli_frissites_mappa_nelkul_is_engedelyezett() {
-    assert!(MenuAllapot::default().engedelyezett(
-        MappaMuvelet::Frissites,
-        MappaCel::Megnyitott
-    ));
+    assert!(MenuAllapot::default().engedelyezett(MappaMuvelet::Frissites, MappaCel::Megnyitott));
 }
 
 #[test]
@@ -221,7 +218,10 @@ fn hianyzo_adatmappaba_nem_menti_el_az_eltavolitast() -> Result<(), String> {
 
     let eredmeny = eltavolitas_mentese(&adat, &gyoker, &mappa);
 
-    assert!(eredmeny.is_err(), "hiányzó adatmappát nem hoz létre csendben");
+    assert!(
+        eredmeny.is_err(),
+        "hiányzó adatmappát nem hoz létre csendben"
+    );
     assert!(mappa.join("kep.jpg").is_file(), "a lemez érintetlen");
     assert!(!adat.exists(), "nem keletkezik új adatmappa");
     Ok(())
@@ -267,7 +267,10 @@ fn az_eltavolitas_masodik_beallitashibaja_visszaallitja_a_bejarasi_listat() -> R
     let eredmeny = eltavolitas_mentese(&adat, &gyoker, &mappa);
 
     assert!(eredmeny.is_err(), "az írási hiba látható");
-    assert_eq!(fs::read(adat.join(SCANLIST_FAJL)).map_err(|hiba| hiba.to_string())?, regi_scan);
+    assert_eq!(
+        fs::read(adat.join(SCANLIST_FAJL)).map_err(|hiba| hiba.to_string())?,
+        regi_scan
+    );
     assert_eq!(
         fs::read(adat.join("watchedfolders.txt")).map_err(|hiba| hiba.to_string())?,
         regi_figyelt
