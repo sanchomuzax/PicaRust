@@ -1,7 +1,7 @@
 use super::super::Proba;
 use crate::felulet_generalt::ImportalasAllapot;
 use crate::{MenuAllapot, TulajdonsagAllapot};
-use slint::platform::{Key, WindowEvent};
+use slint::platform::{Key, PointerEventButton, WindowEvent};
 use slint::{ComponentHandle, LogicalPosition, Model, Rgb8Pixel};
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -239,6 +239,50 @@ fn importalas_kozben_a_panel_nem_latszik() -> Result<(), String> {
         .filter(|(i, (a, b))| i % 1000 >= 720 && a != b)
         .count();
     assert_eq!(eltero, 0, "a fiók az importálás panelje fölé rajzolódott");
+    Ok(())
+}
+
+#[test]
+fn a_nezo_paneljere_kattintva_nem_nyilik_a_nezo_menuje() -> Result<(), String> {
+    let mut proba = nyitott_panel()?;
+    let (x, y) = proba.cella_kozepe(0)?;
+    proba.dupla_kattintas(x, y);
+    assert!(proba.app.get_nezo_nyitva());
+    let _ = rajzol(&mut proba);
+    let menu_nyilt = |proba: &mut Proba, x: f32| {
+        let position = LogicalPosition::new(x, 400.0);
+        let button = PointerEventButton::Right;
+        let ablak = proba.app.window();
+        ablak.dispatch_event(WindowEvent::PointerMoved { position });
+        ablak.dispatch_event(WindowEvent::PointerPressed { position, button });
+        ablak.dispatch_event(WindowEvent::PointerReleased { position, button });
+        proba.kezelo.utem(&proba.app);
+        let menu = proba.app.global::<MenuAllapot>();
+        let nyitva = menu.get_helyi_nyitva();
+        menu.invoke_zarj();
+        nyitva
+    };
+    assert!(!menu_nyilt(&mut proba, 900.0), "a panel fölött");
+    assert!(menu_nyilt(&mut proba, 600.0), "a kép fölött");
+    Ok(())
+}
+
+#[test]
+fn csukott_panelnel_masik_kepre_valtva_a_lista_az_elejerol_indul() -> Result<(), String> {
+    let mut proba = nyitott_panel()?;
+    proba
+        .app
+        .global::<TulajdonsagAllapot>()
+        .set_gorgetes(-40.0);
+    proba.menupont_kattintas("menuView", "menuViewProperties")?;
+    assert!(!proba.app.global::<TulajdonsagAllapot>().get_nyitva());
+    proba.kep_kattintas(1, &[])?;
+    proba.menupont_kattintas("menuView", "menuViewProperties")?;
+    proba.kezelo.utem(&proba.app);
+    let _ = rajzol(&mut proba);
+    let allapot = proba.app.global::<TulajdonsagAllapot>();
+    assert!(allapot.get_nyitva());
+    assert_eq!(allapot.get_gorgetes(), 0.0);
     Ok(())
 }
 

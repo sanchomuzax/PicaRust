@@ -34,6 +34,11 @@ export component TulajdonsagPanel inherits Rectangle {
     border-color: #cdcdcd;
     clip: true;
 
+    // a panelre érkező kattintás és görgetés nem jut az alatta lévő nézőhöz
+    TouchArea {
+        scroll-event(esemeny) => { accept }
+    }
+
     belso := Rectangle {
         x: 8px;
         y: 8px;

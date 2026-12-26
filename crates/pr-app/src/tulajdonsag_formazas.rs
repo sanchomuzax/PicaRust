@@ -218,25 +218,29 @@ fn felveteli_datum_forras<'a>(
     orig.map(str::to_owned)
 }
 
-/// A PicasaPy `photo_date`-je: a felvételi idő (EXIF `DateTimeOriginal`, ennek híján
-/// `DateTime`), és csak ezek nélkül a befagyasztott, végül az élő fájlidő.
+/// A PicasaPy `photo_date`-je: az index felvételi ideje (benne a kézzel átírt dátum), a be nem
+/// olvasott képnél a fájl EXIF-dátuma, és csak ezek nélkül a befagyasztott, végül az élő fájlidő.
 fn fajl_datuma_szoveg(forras: &TulajdonsagForras) -> Option<String> {
     if !forras.fajl_elerheto {
         return None;
     }
+    let allapot = forras.allapot.as_ref();
+    let nem_ures = |s: &&str| !s.is_empty();
+    let indexelt = allapot
+        .and_then(|a| a.felveteli_ido.as_deref())
+        .filter(nem_ures);
     let felvetel = forras.meta.as_ref().and_then(|m| {
         m.datetime_original
             .as_deref()
             .or(m.datetime_modified.as_deref())
     });
-    let idx_ido = forras
-        .allapot
-        .as_ref()
+    let fajl_ido = allapot
         .filter(|a| a.fajl_ido_pozitiv)
         .and_then(|a| a.fajl_ido.as_deref())
-        .filter(|s| !s.is_empty());
-    let forras_iso = felvetel
-        .or(idx_ido)
+        .filter(nem_ures);
+    let forras_iso = indexelt
+        .or(felvetel)
+        .or(fajl_ido)
         .or(forras.fajl_ido_tartalek.as_deref())?;
     fajl_datum_masodperccel(forras_iso)
 }
@@ -723,6 +727,27 @@ mod tesztek {
         forras.meta = Some(TulajdonsagMetaadat::default());
         let sorok = tulajdonsag_sorok(&forras);
         assert!(sorok.contains(&("Fájl dátuma".to_owned(), "2019. 02. 03. 4:05:06".to_owned())));
+    }
+
+    #[test]
+    fn a_kezzel_atirt_datum_a_fajl_datuma_sorban_is_latszik() {
+        let mut forras = forras();
+        forras.allapot = Some(AllapotAdat {
+            felveteli_ido: Some("2021-05-06T07:08:09".to_owned()),
+            fajl_ido: Some("2019-02-03T04:05:06".to_owned()),
+            fajl_ido_pozitiv: true,
+            ..AllapotAdat::default()
+        });
+        let vart = ("Fájl dátuma".to_owned(), "2021. 05. 06. 7:08:09".to_owned());
+
+        // EXIF nélküli kép, majd olyan, amelynek a fájljában a régi dátum maradt
+        forras.meta = Some(TulajdonsagMetaadat::default());
+        assert!(tulajdonsag_sorok(&forras).contains(&vart));
+        forras.meta = Some(TulajdonsagMetaadat {
+            datetime_original: Some("2024-07-15T14:30:45".to_owned()),
+            ..TulajdonsagMetaadat::default()
+        });
+        assert!(tulajdonsag_sorok(&forras).contains(&vart));
     }
 
     #[test]

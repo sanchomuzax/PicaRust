@@ -132,6 +132,8 @@ impl TulajdonsagFelulet {
         let uj_kep = self.betoltott_ut.as_ref() != Some(&foto.ut);
         if uj_kep {
             glob.set_kep_valtas(glob.get_kep_valtas().wrapping_add(1));
+            // a csukott panel nem látja a képváltást, ezért az állás itt is nullázódik
+            glob.set_gorgetes(0.0);
         }
         let valtozat = allapot.felirat_adatok_valtozata;
         if uj_kep || self.betoltott_kijeloles != kijelolt || self.betoltott_valtozat != valtozat {
