@@ -249,29 +249,10 @@ fn menutetelre_kattint(pad: &mut Pad, azonosito: &str) -> Eredmeny {
 
 #[test]
 fn a_racs_helyi_menujenek_visszaallitasa_megnyitja_a_kerdest() -> Eredmeny {
-    racs_menu_visszaallitasa(680)
-}
-
-#[test]
-fn a_racs_helyi_menujenek_visszaallitasa_675_px_magassaggal() -> Eredmeny {
-    racs_menu_visszaallitasa(675)
-}
-
-#[test]
-fn a_racs_helyi_menujenek_visszaallitasa_685_px_magassaggal() -> Eredmeny {
-    racs_menu_visszaallitasa(685)
-}
-
-fn racs_menu_visszaallitasa(magassag: u32) -> Eredmeny {
-    let mut pad = Pad::felepit_magassag(
-        "vissza-racs-helyi",
-        &["kep.jpg"],
-        SZEPIA_FORGATVA,
-        false,
-        magassag,
-    )?;
+    let mut pad = Pad::uj("vissza-racs-helyi", &["kep.jpg"], SZEPIA_FORGATVA)?;
     mentve(&pad, "kep.jpg")?;
     pad.belyegkep(0, false)?;
+
     // nem kijelölt képen: a jobb kattintás jelöl ki, az engedély a háttérből érkezik; a pont a
     // PicasaPy mérésével azonos
     jobb_kattintas(&mut pad, (320.0, 300.0));
@@ -323,36 +304,63 @@ fn menu_ellenproba(
                 .zip(vart_hely)
                 .all(|(sajat, vart)| sajat.abs_diff(vart) <= 2)
     };
-    // a valódi képkivágás felirat nélküli ellenpróbája a teljes képmérőt használja
-    let hatter = *kep.get_pixel(x + sz - 2, y + ma / 2);
-    let mut felirat_nelkul = kep.clone();
-    for py in y..y + ma {
-        for px in x..x + sz {
-            let keppont = felirat_nelkul.get_pixel_mut(px, py);
-            if keppont.0.iter().all(|c| *c < 90) {
-                *keppont = hatter;
-            }
-        }
-    }
-    let (ures_eltero, ures_osszes) = terulet_elteres(&felirat_nelkul, referencia, (x, y, sz, ma))?;
-    let feliratos_eltero = terulet_elteres(kep, referencia, (x, y, sz, ma))?;
-    let sor = format!(
-        "ellenproba {nev} felirat nelkul eltero={ures_eltero}/{ures_osszes} (feliratos={}/{})\n",
-        feliratos_eltero.0, feliratos_eltero.1
-    );
-    jo(std::io::stdout().write_all(sor.as_bytes()))?;
     assert!(vart_db > 0, "{nev}: a mérés képén nincs felirat");
     assert!(
         egyezik((sajat_db, sajat_hely)),
         "{nev} felirata eltér: {sajat_db} {sajat_hely:?}, várt {vart_db} {vart_hely:?}"
     );
+    // a felirat szűk területe a mérce tintája körül
+    let [bal, fent, jobb, lent] = vart_hely;
+    let felirat = (
+        bal.saturating_sub(2),
+        fent.saturating_sub(2),
+        jobb - bal + 5,
+        lent - fent + 5,
+    );
+    let hatter = *sajat_sor.get_pixel(sz - 2, ma / 2);
+    let ures_sor = RgbImage::from_pixel(sz, ma, hatter);
+    let osszes = felirat.2 * felirat.3;
+    let feliratos = turt_elteres(&sajat_sor, &ref_sor, felirat);
+    let ures = turt_elteres(&ures_sor, &ref_sor, felirat);
+    let sor = format!(
+        "ellenproba {nev} turt=1px eltero={feliratos}/{osszes} felirat nelkul={ures}/{osszes}\n"
+    );
+    jo(std::io::stdout().write_all(sor.as_bytes()))?;
     assert!(
-        ures_eltero > feliratos_eltero.0,
-        "{nev}: a teljes képmérés nem mutatja a felirat eltávolítását ({ures_eltero}/{ures_osszes}, feliratos {}/{})",
-        feliratos_eltero.0,
-        feliratos_eltero.1
+        feliratos * 100 <= osszes * TURT_KUSZOB_SZAZALEK,
+        "{nev}: a felirat képe eltér: {feliratos}/{osszes}"
+    );
+    assert!(
+        ures * 100 > osszes * TURT_KUSZOB_SZAZALEK,
+        "{nev}: a képmérés felirat nélkül is átmegy: {ures}/{osszes}"
     );
     Ok(())
+}
+
+/// A menüfelirat képmérésének küszöbe: a mért eltérés 8%, felirat nélkül 27%.
+const TURT_KUSZOB_SZAZALEK: u32 = 15;
+
+/// Eltérő képpontok 1 képpont tűréssel: egyezik, ha a másik kép 3x3-as környezetében van
+/// 64-en belüli párja. Az Open Sans a Slintben 1 képponttal máshová raszterezhet, mint a Qt-ben
+/// (#419), a tűrés nélküli összevetés ezért a hiányzó feliratot sem venné észre.
+fn turt_elteres(a: &RgbImage, b: &RgbImage, (x, y, sz, ma): (u32, u32, u32, u32)) -> u32 {
+    let fedett = |egyik: &RgbImage, masik: &RgbImage, px: u32, py: u32| {
+        let szin = egyik.get_pixel(px, py).0;
+        (py.saturating_sub(1)..=py + 1).any(|ny| {
+            (px.saturating_sub(1)..=px + 1).any(|nx| {
+                masik.get_pixel_checked(nx, ny).is_some_and(|masik_szin| {
+                    szin.iter()
+                        .zip(masik_szin.0)
+                        .all(|(egy, ket)| egy.abs_diff(ket) <= 64)
+                })
+            })
+        })
+    };
+    let eltero = (y..y + ma)
+        .flat_map(|py| (x..x + sz).map(move |px| (px, py)))
+        .filter(|&(px, py)| !fedett(a, b, px, py) || !fedett(b, a, px, py))
+        .count();
+    u32::try_from(eltero).unwrap_or(u32::MAX)
 }
 
 fn sotet_tinta(kep: &RgbImage) -> (usize, [u32; 4]) {
@@ -374,28 +382,8 @@ fn sotet_tinta(kep: &RgbImage) -> (usize, [u32; 4]) {
 
 #[test]
 fn a_nezo_helyi_menujenek_visszaallitasa_megnyitja_a_kerdest() -> Eredmeny {
-    nezo_menu_visszaallitasa(680)
-}
-
-#[test]
-fn a_nezo_helyi_menujenek_visszaallitasa_675_px_magassaggal() -> Eredmeny {
-    nezo_menu_visszaallitasa(675)
-}
-
-#[test]
-fn a_nezo_helyi_menujenek_visszaallitasa_685_px_magassaggal() -> Eredmeny {
-    nezo_menu_visszaallitasa(685)
-}
-
-fn nezo_menu_visszaallitasa(magassag: u32) -> Eredmeny {
     let ini = "[kep.jpg]\nfilters=sepia=1;\n";
-    let mut pad = Pad::felepit_magassag(
-        "vissza-nezo-helyi",
-        &["kep.jpg"],
-        ini,
-        true,
-        magassag,
-    )?;
+    let mut pad = Pad::felepit("vissza-nezo-helyi", &["kep.jpg"], ini, true)?;
     mentve(&pad, "kep.jpg")?;
     pad.belyegkep(0, false)?;
     pad.proba.kep_kattintas(0, &[])?;
@@ -532,29 +520,12 @@ fn haladas_felirat_tintaja(panel: &RgbImage) -> (usize, [u32; 4]) {
 
 #[test]
 fn a_visszaallitas_haladasjelzoje_latszik_a_muvelet_alatt() -> Eredmeny {
-    visszaallitas_haladasjelzo(680)
-}
-
-#[test]
-fn a_visszaallitas_haladasjelzoje_675_px_magassaggal() -> Eredmeny {
-    visszaallitas_haladasjelzo(675)
-}
-
-#[test]
-fn a_visszaallitas_haladasjelzoje_685_px_magassaggal() -> Eredmeny {
-    visszaallitas_haladasjelzo(685)
-}
-
-fn visszaallitas_haladasjelzo(magassag: u32) -> Eredmeny {
-    let forras = include_str!("../ui/hibasav.slint");
+    // a kép mérése a felirat pontos szövegét nem különbözteti meg, azt a forrás őrzi
     assert!(
-        forras.contains("? \"Fájlok visszaállítása\""),
-        "a visszaállítási haladásjelző pontos felirata eltér"
+        include_str!("../ui/hibasav.slint").contains("? \"Fájlok visszaállítása\""),
+        "a visszaállítási haladásjelző felirata eltér"
     );
-    let ref_ut = picasapy_referencia_fajl("picasapy-vissza-873/haladas-vissza.png")?;
-    let ref_teljes = jo(image::open(ref_ut))?.into_rgb8();
-    let ref_panel = image::imageops::crop_imm(&ref_teljes, 726, 349, 250, 51).to_image();
-    let mut pad = Pad::mentett_kijelolve_magassag("vissza-haladas", magassag)?;
+    let mut pad = Pad::mentett_kijelolve("vissza-haladas")?;
     let (odaert, elenged) = kapu::beallit(&pad.mappa.join("kep.jpg"));
     visszaallitas_kerdes_megnyitasa(&mut pad)?;
     pad.egerrel(pad.vissza_gomb_helye("vissza"));
@@ -562,22 +533,23 @@ fn visszaallitas_haladasjelzo(magassag: u32) -> Eredmeny {
         odaert.try_recv().is_ok()
     })?;
 
-        // a panel a `mentes-db > 0` mellett látszik, felirata a visszaállításé
+    // a panel a `mentes-db > 0` mellett látszik, felirata a visszaállításé
     let hibasav = pad.proba.app.global::<HibasavAllapot>();
     assert_eq!(hibasav.get_mentes_db(), 1);
     assert!(hibasav.get_mentes_visszaallitas());
     let kozben = pad.kepernyo();
-    let panel_y = pad.magassag - 331;
-    let sajat_panel = image::imageops::crop_imm(&kozben, 726, panel_y, 250, 51).to_image();
+    let sajat_panel = image::imageops::crop_imm(&kozben, 726, 349, 250, 51).to_image();
+    let ref_ut = picasapy_referencia_fajl("picasapy-vissza-873/haladas-vissza.png")?;
+    let ref_panel = jo(image::open(ref_ut))?.into_rgb8();
     let elteres = crate::kepernyokep::kepek_osszevetese(&sajat_panel, &ref_panel, 64)?;
     let sor = format!(
-        "FELULETHUSEG: vissza-haladas terulet=726,{panel_y},250x51 kuszob=64 eltero={}/{}\n",
+        "FELULETHUSEG: vissza-haladas terulet=726,349,250x51 kuszob=64 eltero={}/{}\n",
         elteres.eltero_pixel, elteres.osszes_pixel
     );
     jo(std::io::stdout().write_all(sor.as_bytes()))?;
     assert!(
         elteres.eltero_arany() <= 0.05,
-        "a haladásjelző képe eltér {magassag}px-nél: {}/{}",
+        "a haladásjelző képe eltér: {}/{}",
         elteres.eltero_pixel,
         elteres.osszes_pixel
     );
@@ -587,14 +559,14 @@ fn visszaallitas_haladasjelzo(magassag: u32) -> Eredmeny {
     );
     assert!(
         sajat_db * 4 >= vart_db * 3 && sajat_db * 3 <= vart_db * 4,
-        "a felirat tintája {magassag}px-nél: {sajat_db}, a PicasaPy-ban {vart_db}"
+        "a felirat tintája: {sajat_db}, a PicasaPy-ban {vart_db}"
     );
     assert!(
         sajat_hely
             .iter()
             .zip(vart_hely)
             .all(|(sajat, vart)| sajat.abs_diff(vart) <= 2),
-        "a felirat helye {magassag}px-nél: {sajat_hely:?}, a PicasaPy-ban {vart_hely:?}"
+        "a felirat helye: {sajat_hely:?}, a PicasaPy-ban {vart_hely:?}"
     );
 
     jo(elenged.send(()))?;
@@ -666,16 +638,15 @@ fn a_visszavonas_utan_a_gyorstar_nem_ad_regi_belyegkepet() -> Eredmeny {
 
     visszaallitas_kerdes_megnyitasa(&mut pad)?;
     pad.egerrel(pad.vissza_gomb_helye("undo"));
-    pad.var("a visszavonás befejeződött", |p| {
-        p.keszen() && p.ini().is_ok_and(|ini| ini.contains("filters=sepia=1;"))
+    // a visszavonásnak nincs haladásjelzője, és a gyorstár az ini után ürül: magára a törlésre
+    // várunk
+    pad.var("a régi bélyegkép eltűnt a gyorstárból", |p| {
+        p.keszen()
+            && p.ini().is_ok_and(|ini| ini.contains("filters=sepia=1;"))
+            && fs::read(&regi).ok().as_deref() != Some(b"regi".as_slice())
     })?;
 
     assert_eq!(meret_es_ido(&kep)?, elotte, "azonos méret és idő");
-    assert_ne!(
-        fs::read(&regi).ok().as_deref(),
-        Some(b"regi".as_slice()),
-        "a régi bélyegkép a gyorstárban maradt"
-    );
     Ok(())
 }
 

@@ -59,9 +59,7 @@ fn reszlet(ut: &Path, hiba: &VisszaHiba) -> String {
         Hiba::Lemez(_) => {
             let ok = hiba.lemez_szoveg.as_deref().unwrap_or(UZENET_LEMEZ);
             if let Some(kod) = hiba.lemez_kod {
-                let os_reszlet = ok
-                    .strip_suffix(&format!(" (os error {kod})"))
-                    .unwrap_or(ok);
+                let os_reszlet = ok.strip_suffix(&format!(" (os error {kod})")).unwrap_or(ok);
                 format!("{nev}: [Errno {kod}] {os_reszlet}: '{}'", ut.display())
             } else {
                 format!("{nev}: {ok}")
