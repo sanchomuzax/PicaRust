@@ -254,6 +254,19 @@ impl KeresesKezelo {
         }
     }
 
+    /// Az áthelyezett mappa útvonalait (#937) a keresőszál írja át, a korábban küldött állapotok
+    /// után. Kereső nélkül a nyugta eldobása engedi tovább a várakozót.
+    pub(super) fn mappa_athelyezve(
+        &self,
+        regi: std::path::PathBuf,
+        uj: std::path::PathBuf,
+        nyugta: std::sync::mpsc::Sender<()>,
+    ) {
+        if let Some(kereso) = &self.kereso {
+            let _ = kereso.send(KeresoKeres::Athelyezes { regi, uj, nyugta });
+        }
+    }
+
     /// A mappafigyelő változása: az index követi, a látszó szűrés újrafut.
     pub(super) fn mappak_valtoztak(&mut self, mappak: Vec<Mappa>) {
         let Some(kereso) = &self.kereso else { return };
