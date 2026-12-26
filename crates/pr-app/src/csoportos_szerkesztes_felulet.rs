@@ -328,7 +328,7 @@ fn visszavonas(korabbi: &[Korabbi], jel: &AtomicBool, haladas: &Haladas<'_>) -> 
 enum Uzenet {
     Haladas(String, usize, usize),
     Kesz(Kesz),
-    /// Nem volt átállítható szövegfedvény: a PicasaPy ilyenkor köteget sem indít.
+    /// Nem volt átállítható felirat: a PicasaPy ilyenkor köteget sem indít.
     Valtozatlan,
 }
 fn celkepek(app: &AppWindow, allapot: &Rc<RefCell<Allapot>>) -> Vec<PathBuf> {
