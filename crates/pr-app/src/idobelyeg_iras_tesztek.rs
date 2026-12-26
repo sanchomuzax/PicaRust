@@ -632,6 +632,11 @@ fn hibas_indexnel_a_fajl_erintetlen_es_hiba_jon() -> Result<(), String> {
     );
 
     assert_eq!(eredmeny.hibak.len(), 1, "{:?}", eredmeny.hibak);
+    assert!(
+        eredmeny.hibak[0].contains("a.jpg"),
+        "a hiba nem nevezi meg a képet: {:?}",
+        eredmeny.hibak
+    );
     assert!(eredmeny.frissitesek.is_empty());
     assert_eq!(fs::read(&kep).map_err(|h| h.to_string())?, eredeti);
     let _ = fs::remove_dir_all(&gyoker);

@@ -13,6 +13,7 @@ nyil tartva 0.35: lepes=0
 nyil tartva 0.45: lepes=1
 nyil tartva 0.55: lepes=2
 nyil tartva 1.55: lepes=12
+nyil lehuzva tartva 1.55: lepes=1
 beillesztes betu_kurzor2: szoveg='14:30:00' kurzor=2 kijelolt=''
 beillesztes betu_kurzor0: szoveg='14:30:00' kurzor=0 kijelolt=''
 beillesztes jegy_vegen: szoveg='14:30:00' kurzor=8 kijelolt=''

@@ -546,12 +546,14 @@ fn egy_kep_irasa(
         return kep_frissites(ut, cel, hibak);
     };
     let _sor = crate::index_sor::sorra_var(index_ut);
-    let elokeszitve = index_megnyitasa(index_ut).and_then(|mut index| {
-        index
-            .idobelyeg_elojelol(ut)
-            .map_err(|hiba| format!("Az index dátumfrissítése sikertelen: {hiba}"))?;
-        Ok(index)
-    });
+    let elokeszitve = index_megnyitasa(index_ut)
+        .and_then(|mut index| {
+            index
+                .idobelyeg_elojelol(ut)
+                .map_err(|hiba| format!("Az index dátumfrissítése sikertelen: {hiba}"))?;
+            Ok(index)
+        })
+        .map_err(|hiba| format!("{}: {hiba}", ut.display()));
     // jelölés nélkül a fájlhoz sem nyúlunk: az index csendben elmaradhatna tőle
     let mut index = match elokeszitve {
         Ok(index) => index,
@@ -565,7 +567,10 @@ fn egy_kep_irasa(
         if let Err(hiba) = index.idobelyegeket_frissit(std::slice::from_ref(&frissites)) {
             hiba_feljegyzese(
                 hibak,
-                format!("Az index dátumfrissítése sikertelen: {hiba}"),
+                format!(
+                    "{}: Az index dátumfrissítése sikertelen: {hiba}",
+                    frissites.ut.display()
+                ),
             );
         }
     }

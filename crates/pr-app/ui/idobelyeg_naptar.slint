@@ -7,6 +7,8 @@ import { NaptarNap, SugosTerulet } from "naptar.slint";
 export component LeptetoTerulet inherits TouchArea {
     callback lep();
     property <bool> ismetel;
+    property <bool> eger-felette: root.mouse-x >= 0px && root.mouse-x < root.width
+        && root.mouse-y >= 0px && root.mouse-y < root.height;
     pointer-event(event) => {
         if (event.kind == PointerEventKind.down) {
             self.ismetel = false;
@@ -19,12 +21,12 @@ export component LeptetoTerulet inherits TouchArea {
     }
     Timer {
         interval: 300ms;
-        running: root.pressed && !root.ismetel;
+        running: root.pressed && root.eger-felette && !root.ismetel;
         triggered => { root.ismetel = true; }
     }
     Timer {
         interval: 100ms;
-        running: root.pressed && root.ismetel;
+        running: root.pressed && root.eger-felette && root.ismetel;
         triggered => { root.lep(); }
     }
 }
@@ -68,14 +70,19 @@ export component IdoNaptar inherits FocusScope {
     in-out property <int> gomb;
     // a fókuszkeret csak billentyűs fókusznál látszik
     in-out property <bool> billentyus;
+    // Egy lenyomásból a natív billentyűzet ismétlődő KeyPressed eseményeket küldhet.
+    property <bool> szokoz-lenyomva;
     callback lapoz(int);
     callback valaszt(string);
     callback bezar();
 
     width: 320px;
     height: 326px;
-    init => { self.focus(); }
-    changed fokusz-kerelem => { self.focus(); }
+    init => { self.focus(); self.szokoz-lenyomva = false; }
+    changed fokusz-kerelem => {
+        self.focus();
+        if (root.gomb != 0) { root.billentyus = true; }
+    }
     key-pressed(event) => {
         if (event.text == Key.Escape) {
             root.bezar();
@@ -84,10 +91,17 @@ export component IdoNaptar inherits FocusScope {
             root.gomb = root.gomb == 1 ? 2 : root.gomb == 2 ? 1
                 : event.text == Key.Backtab || event.modifiers.shift ? 2 : 1;
             root.billentyus = true;
-        } else if (event.text == " " && root.gomb != 0) {
-            root.lapoz(root.gomb == 1 ? -1 : 1);
+        } else if (event.text == " ") {
+            if (!root.szokoz-lenyomva && root.gomb != 0) {
+                root.lapoz(root.gomb == 1 ? -1 : 1);
+            }
+            root.szokoz-lenyomva = true;
         }
         accept
+    }
+    key-released(event) => {
+        if (event.text == " ") { root.szokoz-lenyomva = false; }
+        reject
     }
 
     Rectangle {

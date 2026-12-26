@@ -193,6 +193,39 @@ def _nyil_meres(a: _Ablak, sorok: list[str]) -> None:
         sorok.append(f"nyil tartva {tartas}: lepes={(a.ido.property('value') - 52200) // 60}")
 
 
+def _nyil_lehuzas_meres(a: _Ablak, sorok: list[str]) -> None:
+    """A nyílra kattintás utáni egérlehúzás ismétlését méri."""
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtTest import QTest
+
+    a.nyit()
+    _eval(a.ido, "value = 52200")
+    nyil = a.kozep(a.ido, "117", "6")
+    le = QPoint(5, 675)
+    kezdet = time.monotonic()
+    QTest.mousePress(
+        a.ablak,
+        Qt.MouseButton.LeftButton,
+        Qt.KeyboardModifier.NoModifier,
+        nyil,
+    )
+    while time.monotonic() - kezdet < 0.4:
+        a.qt_app.processEvents()
+        QTest.qWait(3)
+    QTest.mouseMove(a.ablak, le)
+    while time.monotonic() - kezdet < 1.55:
+        a.qt_app.processEvents()
+        QTest.qWait(3)
+    QTest.mouseRelease(
+        a.ablak,
+        Qt.MouseButton.LeftButton,
+        Qt.KeyboardModifier.NoModifier,
+        le,
+    )
+    _pump(a.qt_app, 30)
+    sorok.append(f"nyil lehuzva tartva 1.55: lepes={(a.ido.property('value') - 52200) // 60}")
+
+
 def _beillesztes_meres(a: _Ablak, sorok: list[str]) -> None:
     from PySide6.QtCore import Qt
     from PySide6.QtGui import QGuiApplication
@@ -388,6 +421,7 @@ def main() -> int:
     sorok: list[str] = []
     _naptar_meres(a, sorok)
     _nyil_meres(a, sorok)
+    _nyil_lehuzas_meres(a, sorok)
     _beillesztes_meres(a, sorok)
     _naptar_napok(a, sorok)
     _lapozott_naptar_kepe(a, kimenet, sorok)

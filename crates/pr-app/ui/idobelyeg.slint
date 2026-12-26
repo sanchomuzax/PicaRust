@@ -25,6 +25,7 @@ export global IdobelyegAllapot {
     in-out property <int> naptar-gomb;
     // ha a fókusz a párbeszéden kívülre került, a párbeszéd ennek változására kéri vissza
     in-out property <int> fokusz-kerelem;
+    in-out property <bool> kulso-shift;
     // teszteléshez a fókusz látható sorrendje (0=OK, 1=Mégse, 2=Új dátum, 3=Új idő, 4=Eltolás, 5=Azonos)
     in-out property <int> teszt-fokusz: 0;
 
@@ -43,11 +44,32 @@ export global IdobelyegAllapot {
 
     // a nyitott párbeszéd mellett a főablakra került billentyű: a könyvtárhoz nem jut el
     public function kulso-billentyu(jel: string) {
-        if (jel == Key.Escape && self.naptar-nyitva) {
-            self.naptar-nyitva = false;
-            self.teszt-fokusz = 2;
+        if (self.naptar-nyitva) {
+            if (jel == Key.Escape) {
+                self.naptar-nyitva = false;
+                self.teszt-fokusz = 2;
+            } else if (jel == Key.Tab || jel == Key.Backtab) {
+                self.naptar-gomb = self.naptar-gomb == 1 ? 2
+                    : self.naptar-gomb == 2 ? 1
+                    : jel == Key.Backtab || self.kulso-shift ? 2 : 1;
+            } else if (jel == " " && self.naptar-gomb != 0) {
+                self.naptar-lapoz(self.naptar-gomb == 1 ? -1 : 1);
+            }
         } else if (jel == Key.Escape) {
             self.megse();
+        } else if (jel == Key.Tab || jel == Key.Backtab) {
+            let irany = jel == Key.Backtab || self.kulso-shift ? -1 : 1;
+            self.teszt-fokusz = mod(self.teszt-fokusz + irany + 6, 6);
+        } else if (jel == " ") {
+            if (self.teszt-fokusz == 0) { self.elfogad(); }
+            else if (self.teszt-fokusz == 1) { self.megse(); }
+            else if (self.teszt-fokusz == 2) { self.naptar-nyit(); }
+            else if (self.teszt-fokusz == 4) { self.eltolas-mod = true; }
+            else if (self.teszt-fokusz == 5) { self.eltolas-mod = false; }
+        } else if (jel == Key.UpArrow && self.teszt-fokusz == 3) {
+            self.ido-lepes(1);
+        } else if (jel == Key.DownArrow && self.teszt-fokusz == 3) {
+            self.ido-lepes(-1);
         }
         self.fokusz-kerelem += 1;
     }
@@ -167,6 +189,7 @@ export component IdobelyegParbeszed inherits FocusScope {
     property <int> kerelem: IdobelyegAllapot.fokusz-kerelem;
     changed kerelem => {
         if (!IdobelyegAllapot.naptar-nyitva) {
+            root.billentyus-fokusz = true;
             root.fokusz-beallit(IdobelyegAllapot.teszt-fokusz);
         }
     }
