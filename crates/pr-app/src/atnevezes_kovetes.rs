@@ -1,7 +1,7 @@
 //! Az átnevezett kép ugyanaz a fotó (#718): a bejárás egy eltűnt és egy új útvonalat ad. Ez a
 //! modul párosítja őket, hogy a néző ne „másik fotóként” bánjon a fájllal.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use super::Allapot;
@@ -11,28 +11,42 @@ use crate::munkasok::Foto;
 #[derive(Default)]
 pub(super) struct Atnevezesek(Vec<(PathBuf, PathBuf)>);
 
-/// A `regi` utódja: ugyanabban a mappában az egyetlen, korábban nem látott, azonos méretű és
-/// idejű fájl. Több jelöltnél nincs párosítás.
-fn utod(regi: &Path, regi_fotok: &[Foto], uj_fotok: &[Foto]) -> Option<PathBuf> {
-    if uj_fotok.iter().any(|foto| foto.ut == regi) {
-        return None;
+/// Az átnevezett képek (régi, új) párjai: egy eltűnt kép utódja ugyanabban a mappában az egyetlen
+/// új, azonos méretű és idejű fájl. Több jelöltnél, vagy ha két eltűnt képnek ugyanaz volna az
+/// utódja, nincs párosítás. A lista hosszával arányos idejű: tömeges átnevezés után is fut.
+fn atnevezettek(regi_fotok: &[Foto], uj_fotok: &[Foto]) -> Vec<(PathBuf, PathBuf)> {
+    fn utak(fotok: &[Foto]) -> HashSet<&Path> {
+        fotok.iter().map(|foto| foto.ut.as_path()).collect()
     }
-    let eredeti = regi_fotok.iter().find(|foto| foto.ut == regi)?;
-    let ismert: HashSet<&Path> = regi_fotok.iter().map(|foto| foto.ut.as_path()).collect();
-    let mut jeloltek = uj_fotok.iter().filter(|foto| {
-        foto.meret == eredeti.meret
-            && foto.mtime_ns == eredeti.mtime_ns
-            && foto.ut.parent() == regi.parent()
-            && !ismert.contains(foto.ut.as_path())
-    });
-    let jelolt = jeloltek.next()?;
-    jeloltek.next().is_none().then(|| jelolt.ut.clone())
-}
-
-/// Két eltűnt kép nem lehet ugyanannak az új fájlnak az elődje: ilyenkor egyik sem párosul.
-fn egyertelmuek(parok: &mut Vec<(PathBuf, PathBuf)>) {
-    let ujak: Vec<PathBuf> = parok.iter().map(|(_, uj)| uj.clone()).collect();
-    parok.retain(|(_, uj)| ujak.iter().filter(|masik| *masik == uj).count() == 1);
+    fn kulcs(foto: &Foto) -> (Option<&Path>, u64, i128) {
+        (foto.ut.parent(), foto.meret, foto.mtime_ns)
+    }
+    let (regi_utak, uj_utak) = (utak(regi_fotok), utak(uj_fotok));
+    let mut ujak: HashMap<_, Vec<&Path>> = HashMap::new();
+    for foto in uj_fotok {
+        if !regi_utak.contains(foto.ut.as_path()) {
+            ujak.entry(kulcs(foto)).or_default().push(&foto.ut);
+        }
+    }
+    if ujak.is_empty() {
+        return Vec::new();
+    }
+    let eltuntek: Vec<&Foto> = regi_fotok
+        .iter()
+        .filter(|foto| !uj_utak.contains(foto.ut.as_path()))
+        .collect();
+    let mut eltunt_db: HashMap<_, usize> = HashMap::new();
+    for foto in &eltuntek {
+        *eltunt_db.entry(kulcs(foto)).or_default() += 1;
+    }
+    eltuntek
+        .into_iter()
+        .filter(|foto| eltunt_db.get(&kulcs(foto)) == Some(&1))
+        .filter_map(|foto| match ujak.get(&kulcs(foto))?.as_slice() {
+            [uj] => Some((foto.ut.clone(), uj.to_path_buf())),
+            _ => None,
+        })
+        .collect()
 }
 
 impl Allapot {
@@ -43,27 +57,7 @@ impl Allapot {
         regi_fotok: &[Foto],
         utak: [Option<PathBuf>; 2],
     ) -> [Option<PathBuf>; 2] {
-        let mut atnevezettek: Vec<(PathBuf, PathBuf)> = Vec::new();
-        let regi_utak: HashSet<&Path> = regi_fotok.iter().map(|foto| foto.ut.as_path()).collect();
-        let uj_szulok: HashSet<Option<&Path>> = self
-            .fotok
-            .iter()
-            .filter(|foto| !regi_utak.contains(foto.ut.as_path()))
-            .map(|foto| foto.ut.parent())
-            .collect();
-        if !uj_szulok.is_empty() {
-            let uj_utak: HashSet<&Path> = self.fotok.iter().map(|foto| foto.ut.as_path()).collect();
-            for foto in regi_fotok {
-                let regi = foto.ut.as_path();
-                if uj_utak.contains(regi) || !uj_szulok.contains(&regi.parent()) {
-                    continue;
-                }
-                if let Some(uj) = utod(regi, regi_fotok, &self.fotok) {
-                    atnevezettek.push((regi.to_path_buf(), uj));
-                }
-            }
-        }
-        egyertelmuek(&mut atnevezettek);
+        let atnevezettek = atnevezettek(regi_fotok, &self.fotok);
         for (regi, uj) in &atnevezettek {
             self.utat_atir(regi, uj);
         }
@@ -139,45 +133,62 @@ mod tesztek {
         }
     }
 
+    fn par(regi: &str, uj: &str) -> (PathBuf, PathBuf) {
+        (PathBuf::from(regi), PathBuf::from(uj))
+    }
+
     #[test]
     fn az_utod_ugyanabban_a_mappaban_az_egyetlen_azonos_meretu_uj_fajl() {
         let regi = [foto("/a/egy.jpg", 1, 5), foto("/a/ket.jpg", 1, 5)];
         let uj = [foto("/a/ket.jpg", 1, 5), foto("/a/uj.jpg", 1, 5)];
-        let talalt = utod(Path::new("/a/egy.jpg"), &regi, &uj);
-        assert_eq!(talalt, Some(PathBuf::from("/a/uj.jpg")));
-        // megmaradt kép, más mappa, más méret vagy más módosítási idő: nincs átnevezés
-        assert_eq!(utod(Path::new("/a/ket.jpg"), &regi, &uj), None);
+        let vart = [par("/a/egy.jpg", "/a/uj.jpg")];
+        assert_eq!(atnevezettek(&regi, &uj), vart);
+        // más mappa, más méret vagy más módosítási idő: törlés és független új fájl, nem átnevezés
         for masik in [
             foto("/b/uj.jpg", 1, 5),
             foto("/a/uj.jpg", 2, 5),
             foto("/a/uj.jpg", 1, 6),
         ] {
-            assert_eq!(utod(Path::new("/a/egy.jpg"), &regi, &[masik]), None);
+            let uj = [foto("/a/ket.jpg", 1, 5), masik];
+            assert_eq!(atnevezettek(&regi, &uj), []);
         }
         // az eltérő módosítási idejű másik új fájl nem akadályozza a párosítást
-        let vegyes = [foto("/a/uj.jpg", 1, 5), foto("/a/mas.jpg", 1, 6)];
-        assert_eq!(
-            utod(Path::new("/a/egy.jpg"), &regi, &vegyes),
-            Some(PathBuf::from("/a/uj.jpg"))
-        );
+        let vegyes = [
+            foto("/a/ket.jpg", 1, 5),
+            foto("/a/uj.jpg", 1, 5),
+            foto("/a/mas.jpg", 1, 6),
+        ];
+        assert_eq!(atnevezettek(&regi, &vegyes), vart);
     }
 
     #[test]
     fn ket_eltunt_kep_nem_kaphatja_ugyanazt_az_uj_nevet() {
-        let par = |regi: &str, uj: &str| (PathBuf::from(regi), PathBuf::from(uj));
-        let mut parok = vec![
-            par("/a/egy.jpg", "/a/uj.jpg"),
-            par("/a/ket.jpg", "/a/uj.jpg"),
-            par("/a/harom.jpg", "/a/masik.jpg"),
+        let regi = [
+            foto("/a/egy.jpg", 1, 5),
+            foto("/a/ket.jpg", 1, 5),
+            foto("/a/harom.jpg", 2, 5),
         ];
-        egyertelmuek(&mut parok);
-        assert_eq!(parok, [par("/a/harom.jpg", "/a/masik.jpg")]);
+        let uj = [foto("/a/uj.jpg", 1, 5), foto("/a/masik.jpg", 2, 5)];
+        let vart = [par("/a/harom.jpg", "/a/masik.jpg")];
+        assert_eq!(atnevezettek(&regi, &uj), vart);
     }
 
     #[test]
     fn ket_jeloltnel_nincs_parositas() {
         let regi = [foto("/a/egy.jpg", 1, 5)];
         let uj = [foto("/a/uj.jpg", 1, 5), foto("/a/masolat.jpg", 1, 5)];
-        assert_eq!(utod(Path::new("/a/egy.jpg"), &regi, &uj), None);
+        assert_eq!(atnevezettek(&regi, &uj), []);
+    }
+
+    #[test]
+    fn minden_atnevezett_kep_a_sajat_uj_nevet_kapja() {
+        let lista = |elotag: &str| -> Vec<Foto> {
+            (0..20_000)
+                .map(|i| foto(&format!("/a/{elotag}{i}.jpg"), i, 5))
+                .collect()
+        };
+        let parok = atnevezettek(&lista("regi"), &lista("uj"));
+        assert_eq!(parok.len(), 20_000);
+        assert_eq!(parok[137], par("/a/regi137.jpg", "/a/uj137.jpg"));
     }
 }
