@@ -19,8 +19,9 @@ use crate::{naplo, AppWindow, HibasavAllapot, KepalairasAllapot};
 struct Vezerlo {
     allapot: Rc<RefCell<Allapot>>,
     iro: FeliratIro,
-    /// A begépelés kezdetekor nézett kép: ide megy a mentés, akkor is, ha közben lapoztak.
-    cel: RefCell<Option<PathBuf>>,
+    /// A begépelés kezdetekor nézett kép és az addigi átnevezések száma: ide megy a mentés,
+    /// akkor is, ha közben lapoztak vagy a fájlt átnevezték.
+    cel: RefCell<Option<(PathBuf, usize)>>,
     /// Elküldött, még vissza nem igazolt mentések: (sorszám, szöveg).
     fuggoben: RefCell<HashMap<PathBuf, (i32, String)>>,
     sorszam: Cell<i32>,
@@ -77,7 +78,8 @@ impl Vezerlo {
             return;
         }
         sav.set_modositva(false);
-        if let Some(cel) = self.cel.take() {
+        if let Some((cel, ettol)) = self.cel.take() {
+            let cel = self.allapot.borrow().mai_ut(cel, ettol);
             let szoveg = egy_sorban(&sav.get_szoveg());
             self.ment(app, cel, szoveg);
         }
@@ -138,7 +140,8 @@ pub(super) fn bekot(
     });
     let v = Rc::clone(&vezerlo);
     sav.on_szerkesztes_kezdve(move || {
-        v.cel.replace(v.nezett_ut());
+        let ettol = v.allapot.borrow().atnevezesek_szama();
+        v.cel.replace(v.nezett_ut().map(|ut| (ut, ettol)));
     });
     let (gyenge, v) = (app.as_weak(), Rc::clone(&vezerlo));
     sav.on_lezaras(move || {

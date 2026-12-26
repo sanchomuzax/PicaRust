@@ -439,12 +439,7 @@ impl Kezelo {
         let kepek: Vec<Atnevezendo> = {
             let allapot = self.allapot.borrow();
             let utak = if app.get_nezo_nyitva() {
-                allapot
-                    .nezett
-                    .and_then(|id| allapot.fotok.get(id))
-                    .map(|foto| foto.ut.clone())
-                    .into_iter()
-                    .collect()
+                allapot.nezo_celkep_ut().into_iter().collect()
             } else {
                 allapot.kijelolt_utak()
             };
@@ -482,6 +477,7 @@ impl Kezelo {
         }
         self.athelyezes.atnevezendo_eredeti_utak = kepek.iter().map(|kep| kep.ut.clone()).collect();
         self.athelyezes.nezo_atnevezes = app.get_nezo_nyitva();
+        self.athelyezes.nezo_elhagyva = false;
         // a jelölők tárolt állása az első nyitáskor, háttérszálon töltődik
         if self.athelyezes.jelolo_mentett.is_none() && self.athelyezes.jelolo_betoltes.is_none() {
             match self.gyorstar.clone() {
@@ -537,10 +533,9 @@ impl Kezelo {
             self.visszaallitas_elvetese();
             return;
         }
-        if self.nezo_kozben_elhagyva(app) {
-            self.visszaallitas_elvetese();
-            return;
-        }
+        // az elhagyott néző nem nyílik vissza, de a rács kijelölése akkor is az új névre vált
+        let elhagyva = self.nezo_kozben_elhagyva(app);
+        self.athelyezes.nezo_elhagyva |= elhagyva;
         let muvelet_celok = &self.athelyezes.kijeloles_celok;
         let nezo_atnevezes = self.athelyezes.nezo_atnevezes;
         let celutak = kijeloles_utak_atnevezes_utan(
@@ -549,23 +544,19 @@ impl Kezelo {
             muvelet_celok,
             nezo_atnevezes,
         );
-        let nezo_cel = nezo_atnevezes.then(|| muvelet_celok.first()).flatten();
-        let (idk, nezo_id): (Option<Vec<usize>>, Option<usize>) = {
+        let nezo_nyitando = nezo_atnevezes && !self.athelyezes.nezo_elhagyva;
+        let (idk, nezo_id): (Vec<usize>, Option<usize>) = {
             let allapot = self.allapot.borrow();
-            let idk = celutak
-                .iter()
-                .map(|cel| allapot.fotok.iter().position(|foto| &foto.ut == cel))
-                .collect();
-            let nezo_id =
-                nezo_cel.and_then(|cel| allapot.fotok.iter().position(|foto| &foto.ut == cel));
-            (idk, nezo_id)
+            let sorszam = |cel: &PathBuf| allapot.fotok.iter().position(|foto| &foto.ut == cel);
+            if !muvelet_celok.iter().all(|cel| sorszam(cel).is_some()) {
+                return; // a rács még nem frissült
+            }
+            // a közben eltűnt vagy kiszűrt kép kimarad, a többi kijelölése visszaáll
+            let mut idk: Vec<usize> = celutak.iter().filter_map(sorszam).collect();
+            idk.sort_unstable();
+            let nezo_cel = muvelet_celok.first().filter(|_| nezo_nyitando);
+            (idk, nezo_cel.and_then(sorszam))
         };
-        let Some(idk) = idk else {
-            return;
-        };
-        if nezo_atnevezes && nezo_id.is_none() {
-            return;
-        }
         self.visszaallitas_elvetese();
         self.kijeloles.kijelol_listat(idk);
         self.kijeloles_frissites(app);
@@ -579,6 +570,7 @@ impl Kezelo {
         self.athelyezes.atnevezes_elotti_kijeloles.clear();
         self.athelyezes.atnevezendo_eredeti_utak.clear();
         self.athelyezes.nezo_atnevezes = false;
+        self.athelyezes.nezo_elhagyva = false;
     }
 
     /// A nézőbeli átnevezés után, a rács frissülése előtt bezárta-e a nézőt, vagy másik képre
@@ -599,7 +591,13 @@ impl Kezelo {
 
     /// A nézőben átnevezett kép nyitva marad; a rács kijelölése útvonal szerint tér vissza.
     fn nezett_atnevezve(&self, app: &AppWindow, id: usize) {
-        if let Ok(id) = i32::try_from(id) {
+        // a változás már követte az átnevezést (#718); a kép csak akkor nyílik újra, ha a
+        // párosítás nem sikerült
+        let nyitando = {
+            let allapot = self.allapot.borrow();
+            allapot.nezett != Some(id) && allapot.nezo_rejtett_hely().is_none()
+        };
+        if let Some(id) = i32::try_from(id).ok().filter(|_| nyitando) {
             app.invoke_kep_megnyitva(id);
         }
     }

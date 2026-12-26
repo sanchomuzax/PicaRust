@@ -237,6 +237,11 @@ fn nezobeli_atnevezes_utan(
     atnevezve?;
     var(p, "az új név a rácsban", |p| sorszam(p, uj).is_some())?;
     utemek(p, 5);
+    assert_eq!(
+        p.kezelo.allapot.borrow().kijelolt_utak(),
+        [uj.to_path_buf()],
+        "a rács kijelölése nem követte az új nevet"
+    );
     Ok(())
 }
 
@@ -331,7 +336,7 @@ fn a_racs_sorrendje_reszleges_hiba_es_nezo_kijeloles_a_feluleten() -> Result<(),
         };
         p.kezelo.allapot.borrow().kijelolt_utak()
             == [forras.join("elso-001.jpg"), forras.join("elso.jpg")]
-            && p.kezelo.kijeloles.kijelolt() == [elso, masodik]
+            && p.kezelo.kijeloles.kijelolt() == [elso.min(masodik), elso.max(masodik)]
     })?;
     // részleges köteghiba: b.jpg árva ini-szakasz miatt kimarad, e.png átneveződik
     p.kep_kattintas(id(&p, "b.jpg")?, &[])?;
