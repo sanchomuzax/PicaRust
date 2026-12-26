@@ -2,15 +2,14 @@
 
 use crate::beallitas_tar::BeallitasIro;
 use crate::felulet_generalt::KetkepAllapot;
-use crate::szerkeszto::{Elonezet, Szerkeszto};
-use crate::szerkeszto_munkas::{JavaslatKeres, SzerkesztoMunkas};
 use crate::munkasok::Eredmeny;
 use crate::racsmodell::Allapot;
+use crate::szerkeszto::{Elonezet, Szerkeszto};
+use crate::szerkeszto_munkas::{JavaslatKeres, SzerkesztoMunkas};
 use crate::szerkeszto_vagas::VagasKeret;
 use crate::vagas_arany::kivalasztott_arany;
 use crate::{
-    AppWindow, RetouchAllapot, VagasAllapot, VagasJavaslat, VorosszemAllapot,
-    VorosszemRegio,
+    AppWindow, RetouchAllapot, VagasAllapot, VagasJavaslat, VorosszemAllapot, VorosszemRegio,
 };
 use slint::{ComponentHandle, Model, VecModel};
 use std::cell::RefCell;
@@ -494,10 +493,26 @@ pub(super) fn esemeny_kezelese(
                 nyitott_eszkoz_modosult(app, &sz)
             };
             if !modosult {
-                return esemeny_kezelese(app, a, szerkeszto, munkas, id, eredeti, ("ketkep-elvet", 0.0));
+                return esemeny_kezelese(
+                    app,
+                    a,
+                    szerkeszto,
+                    munkas,
+                    id,
+                    eredeti,
+                    ("ketkep-elvet", 0.0),
+                );
             }
             if KETKEP_NEM_KERDEZ.with(|jelolo| jelolo.get()) {
-                return esemeny_kezelese(app, a, szerkeszto, munkas, id, eredeti, ("ketkep-alkalmaz", 0.0));
+                return esemeny_kezelese(
+                    app,
+                    a,
+                    szerkeszto,
+                    munkas,
+                    id,
+                    eredeti,
+                    ("ketkep-alkalmaz", 0.0),
+                );
             }
             let kerdes = app.global::<KetkepAllapot>();
             kerdes.set_ne_kerdezzen(false);
@@ -556,23 +571,29 @@ pub(super) fn bekot_vagas_visszahivasok(
     {
         let gyenge = app.as_weak();
         let iro_ketkep = iro.clone();
-        app.global::<KetkepAllapot>().on_valasz(move |alkalmaz, ne_kerdezzen| {
-            if ne_kerdezzen {
-                KETKEP_NEM_KERDEZ.with(|jelolo| jelolo.set(true));
-                if let Some(iro) = iro_ketkep.as_deref() {
-                    iro.ment(vec![(
-                        "confirm/DoNotAskOnEndEditModality/remember",
-                        crate::mappalista_nezet::TaroltErtek::Logikai(true),
-                    )]);
+        app.global::<KetkepAllapot>()
+            .on_valasz(move |alkalmaz, ne_kerdezzen| {
+                if ne_kerdezzen {
+                    KETKEP_NEM_KERDEZ.with(|jelolo| jelolo.set(true));
+                    if let Some(iro) = iro_ketkep.as_deref() {
+                        iro.ment(vec![(
+                            "confirm/DoNotAskOnEndEditModality/remember",
+                            crate::mappalista_nezet::TaroltErtek::Logikai(true),
+                        )]);
+                    }
                 }
-            }
-            if let Some(app) = gyenge.upgrade() {
-                app.invoke_szerkeszto_esemeny(
-                    if alkalmaz { "ketkep-alkalmaz" } else { "ketkep-elvet" }.into(),
-                    0.0,
-                );
-            }
-        });
+                if let Some(app) = gyenge.upgrade() {
+                    app.invoke_szerkeszto_esemeny(
+                        if alkalmaz {
+                            "ketkep-alkalmaz"
+                        } else {
+                            "ketkep-elvet"
+                        }
+                        .into(),
+                        0.0,
+                    );
+                }
+            });
     }
     // A Retusálás képre kattintása és egérmozgatása (#596): első kattintás
     // a cél, mozgatás a csereterület élő előnézete, második kattintás a forrás.
@@ -777,4 +798,3 @@ pub(super) fn bekot_vagas_visszahivasok(
         }
     });
 }
-
