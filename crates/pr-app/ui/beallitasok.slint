@@ -546,6 +546,11 @@ export component BeallitasokParbeszed inherits Rectangle {
                                 BeallitasokAllapot.billentyu(event.text, event.modifiers.shift);
                                 return accept;
                             }
+                            // a mezőben a Szóköz nem nyomhatja meg az OK gombot
+                            if (event.text == " " && !BeallitasokAllapot.nyelv-valaszto-nyitva
+                                && BeallitasokAllapot.varo-nyelv == "") {
+                                return accept;
+                            }
                             return reject;
                         }
                     }

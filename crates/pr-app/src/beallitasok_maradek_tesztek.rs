@@ -531,6 +531,9 @@ fn billentyuzet_eger_utani_szokoz_nyelvlista_es_nyelvkerdes() -> Result<(), Stri
     let geo = DialogGeometria::az_ablakban(&p.ablak);
     let b = p.app.global::<BeallitasokAllapot>();
     let kezdeti = b.get_p_effektusok();
+    kattint(&p.ablak, geo.import_mezo());
+    szoveg_billentyu(&p.ablak, " ", false);
+    assert!(b.get_nyitva(), "a célmező Szóköze elfogadta az ablakot");
     kattint(&p.ablak, geo.jelolo(6.0));
     assert_ne!(b.get_p_effektusok(), kezdeti, "a kattintás nem váltott");
     szoveg_billentyu(&p.ablak, " ", false);
