@@ -16,6 +16,7 @@ import { HistogramBox } from "hisztogram.slint";
 import { KepForgatas } from "kep_forgatas.slint";
 import { SzovegAllapot, SzovegBlokkAdat, SzovegRenderEredmeny, SzovegPanel, SzovegSzinvalaszto } from "szoveg_panel.slint";
 import { SzovegReteg } from "szoveg_reteg.slint";
+import { GyorsNezoAllapot, NezoGyorsEszkoztar } from "nezo_gyorsnezo.slint";
 
 export { SzovegAllapot, SzovegBlokkAdat, SzovegRenderEredmeny }
 export component NezoSzerkeszto inherits Rectangle {
@@ -74,6 +75,7 @@ export component NezoSzerkeszto inherits Rectangle {
 
     felso-sav := PhotoViewerTopBar {
         x: 0px; y: 0px; width: parent.width;
+        visible: !GyorsNezoAllapot.aktiv;
         ablak-szel: parent.width;
         filmszalag: root.filmszalag;
         vissza => { root.vissza(); }
@@ -90,6 +92,7 @@ export component NezoSzerkeszto inherits Rectangle {
 
     panel := PhotoViewerEditorPanel {
         x: 0px; y: 46px; width: 280px; height: parent.height - 46px;
+        visible: !GyorsNezoAllapot.aktiv;
         allapot: root.allapot;
         kep: root.kep;
         hisztogram-kep: root.hisztogram-kep;
@@ -103,7 +106,7 @@ export component NezoSzerkeszto inherits Rectangle {
     // `visible: !isCurrentVideo`); a fiók háttere és a hisztogramdoboz a helyén marad. A panel
     // itt takarásba kerül, nem válik láthatatlanná: a láthatatlan elemtől a Slint elvenné a
     // billentyűfókuszt, és a lapozás billentyűi nem jutnának el a nézőhöz.
-    if root.video: Rectangle {
+    if root.video && !GyorsNezoAllapot.aktiv: Rectangle {
         x: 0px; y: 46px; width: 280px; height: parent.height - 46px;
         background: #e2e2e2;
         TouchArea {
@@ -126,7 +129,9 @@ export component NezoSzerkeszto inherits Rectangle {
         esemeny(muvelet, ertek) => { root.esemeny(muvelet, ertek); } }
 
     kep-terulet := Rectangle {
-        x: 294px; y: 60px; width: root.kepterulet-szel; height: root.kepterulet-mag;
+        x: GyorsNezoAllapot.aktiv ? 14px : 294px;
+        y: GyorsNezoAllapot.aktiv ? 14px : 60px;
+        width: root.kepterulet-szel; height: root.kepterulet-mag;
         background: root.nezo-hatter;
 
         // a látott kép oldalai: negyedfordulatnál a forráskép oldalai cserélve (#683)
@@ -136,7 +141,8 @@ export component NezoSzerkeszto inherits Rectangle {
         property <float> kh: max(1, self.allo ? root.kep.width : root.kep.height);
         property <float> cw: max(1px, self.width) / 1px;
         property <float> ch: max(1px, self.height) / 1px;
-        property <float> skala: min(cw / kw, ch / kh);
+        property <float> illesztes: min(cw / kw, ch / kh);
+        property <float> skala: illesztes * (GyorsNezoAllapot.aktiv ? GyorsNezoAllapot.nagyitas : 1);
         property <length> festett-szel: round(kw * skala) * 1px;
         property <length> festett-mag: round(kh * skala) * 1px;
         // a Ctrl-húzás pásztázása a Retusálás alatt; kilépéskor visszaáll
@@ -516,5 +522,15 @@ export component NezoSzerkeszto inherits Rectangle {
         x: 8px;
         y: 42px;
         szoveg: panel.sugo-szoveg;
+    }
+    NezoGyorsEszkoztar {
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
+        szerkesztes => { GyorsNezoAllapot.aktiv = false; root.vissza(); }
+        lapozas(irany) => { root.lapozas(irany); }
+        diavetites => { root.diavetites-indit(); }
+        nagyitas-egy => { GyorsNezoAllapot.nagyitas = 1 / max(0.001, kep-terulet.illesztes); }
+        tovabbi => {
+            HelyiMenuAllapot.nezo-kerve(root.width / 2 + 276px, root.height - 32px);
+        }
     }
 }

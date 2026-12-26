@@ -28,6 +28,7 @@ mod duplikatum_felulet;
 mod elso_inditas;
 mod feladat;
 mod felulet;
+mod gyorsnezo_932;
 mod hisztogram;
 mod kepalairas_mentes;
 mod lomtar;
@@ -129,6 +130,9 @@ mod szerkeszto_munkas;
 mod szerkeszto_tar;
 #[cfg(test)]
 mod szerkeszto_terheles_tesztek;
+#[cfg(test)]
+#[path = "gyorsnezo_932_tesztek.rs"]
+mod gyorsnezo_932_tesztek;
 mod szerkeszto_vagas;
 mod szoveg_betuk;
 mod vagas_arany;
@@ -191,7 +195,7 @@ mod felulet_generalt {
 use felulet_generalt::SzovegCsempe;
 use felulet_generalt::{
     AlbumElem, AppWindow, AthelyezesAllapot, AthelyezesLap, Cella, DiavetitesAllapot,
-    EffektAllapot, EffektCsempeAdat, EffektParamAdat, ElsoInditasAllapot, FinomAllapot,
+    EffektAllapot, EffektCsempeAdat, EffektParamAdat, ElsoInditasAllapot, FinomAllapot, GyorsNezoAllapot,
     HelyiMenuAllapot, HibasavAllapot, HisztogramAllapot, IdobelyegAllapot, IdorendAllapot,
     IdorendPont, KameraInfoSor, KepalairasAllapot, MappaElem, MappakezeloFigyelt, MappakezeloSor,
     MentesAllapot, MentesiCella, MenuAllapot, MenuCim, MenuPanel, MenuTetel, NaptarNap,

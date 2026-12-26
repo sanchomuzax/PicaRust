@@ -321,6 +321,7 @@ fn megnyitas_frissitessel(
     ));
     let megnyitotta = racs_felulet::kep_megnyitasa(app, allapot, id, ki);
     if megnyitotta {
+        crate::gyorsnezo_932::kep_megnyitva(app, allapot);
         crate::hisztogram::doboz_uritese(app);
         filmszalag::filmszalag_frissites(app, allapot);
         szerkeszto.borrow_mut().betoltes_kezdese(id);
@@ -443,6 +444,10 @@ pub(super) fn bekot_visszahivasok(
     );
     app.on_vissza(move || {
         let Some(app) = gyenge.upgrade() else { return };
+        if app.global::<crate::GyorsNezoAllapot>().get_aktiv() {
+            app.window().set_fullscreen(false);
+            app.global::<crate::GyorsNezoAllapot>().set_aktiv(false);
+        }
         let nezo_nyitva = app.get_nezo_nyitva();
         // rejtett nézett képnél a sáv közepén álló kép lesz kijelölve, mint a PicasaPy-ban (#718)
         let nezet_id = a.borrow().nezo_horgony();

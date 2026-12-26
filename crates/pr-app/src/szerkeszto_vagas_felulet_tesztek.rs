@@ -126,6 +126,7 @@ impl VagasProba {
             eredmeny_ki: eredmeny_ki.clone(),
             munkak,
             gyoker: mappa_ut.to_path_buf(),
+            gyorsnezo_kep: None,
             gyorstar: None,
             elso_inditas: None,
             csak_gyoker: false,

@@ -24,6 +24,8 @@ pub struct KepernyokepBeallitas {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Beallitas {
     pub gyoker: PathBuf,
+    /// A fájlkezelőtől kapott kép, amelyet indulás után közvetlenül meg kell nyitni.
+    pub(crate) gyorsnezo_kep: Option<PathBuf>,
     /// Igaz, ha a gyökeret parancssorban adták meg. Csak a kapcsoló jelenlétét jelzi: hogy a mappa
     /// létezik-e, és így elnyomja-e az első indítási kérdést, az indulás dönti el (lemezművelet).
     pub(crate) gyoker_megadva: bool,
@@ -45,6 +47,7 @@ impl Beallitas {
     pub fn ertelmez<I: IntoIterator<Item = String>>(argumentumok: I) -> Result<Self, String> {
         let mut gyoker = kornyezeti_mappa("USERPROFILE").join("Pictures");
         let mut gyoker_megadva = false;
+        let mut gyorsnezo_kep = None;
         let mut gyorstar = None;
         let mut modell = std::env::current_exe()
             .ok()
@@ -65,6 +68,13 @@ impl Beallitas {
         let mut kepernyokep_mappakezelo = false;
         let mut sor = argumentumok.into_iter();
         while let Some(kapcsolo) = sor.next() {
+            if !kapcsolo.starts_with('-') {
+                if gyorsnezo_kep.is_some() {
+                    return Err("egyszerre csak egy képfájl adható meg".to_string());
+                }
+                gyorsnezo_kep = Some(PathBuf::from(kapcsolo));
+                continue;
+            }
             if kapcsolo == "--mappakezelo" {
                 kepernyokep_mappakezelo = true;
                 continue;
@@ -103,6 +113,14 @@ impl Beallitas {
             Some(ut) => ut,
             None => alap_gyorstar()?,
         };
+        if let Some(kep) = &gyorsnezo_kep {
+            gyoker = kep
+                .parent()
+                .filter(|mappa| !mappa.as_os_str().is_empty())
+                .unwrap_or_else(|| std::path::Path::new("."))
+                .to_path_buf();
+            gyoker_megadva = true;
+        }
         let kepernyokep = kepernyokep_ut.map(|kimenet| {
             let (szelesseg, magassag) = meret.unwrap_or((1000, 680));
             KepernyokepBeallitas {
@@ -120,6 +138,7 @@ impl Beallitas {
         });
         Ok(Self {
             gyoker,
+            gyorsnezo_kep,
             gyoker_megadva,
             modell,
             gyorstar,
