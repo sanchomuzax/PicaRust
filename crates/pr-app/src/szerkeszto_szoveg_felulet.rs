@@ -402,6 +402,28 @@ pub(crate) fn mentes_kesz(app: &AppWindow, sorszam: u64, sikeres: bool) {
     szinkron(app, panel_nyitva);
 }
 
+/// Lapozáskor a nyitott Szöveg eszköz piszkozata elvész, az eszköz nyitva marad.
+pub(crate) fn lapozas(app: &AppWindow, sz: &mut Szerkeszto) {
+    SZOVEG.with(|allapot| {
+        let mut a = allapot.borrow_mut();
+        let fuggoben = a.fuggoben.take();
+        let iro = a.iro.clone();
+        let kihagyva = a.felirat_atvetel_kihagyva;
+        *a = SzovegAllapotRust {
+            fuggoben,
+            iro,
+            felirat_atvetel_kihagyva: kihagyva,
+            ..SzovegAllapotRust::default()
+        };
+    });
+    sz.set_aktiv_eszkoz("text");
+    app.set_szerkeszto_allapot(sz.feluleti_allapot());
+    let globalis = app.global::<SzovegAllapot>();
+    globalis.set_szinvalaszto_nyitva(0);
+    globalis.set_felirat_kerdes_nyitva(false);
+    szinkron(app, false);
+}
+
 pub(super) fn esemeny(
     app: &AppWindow,
     allapot: &RefCell<Allapot>,
@@ -452,26 +474,7 @@ pub(super) fn esemeny(
             Some(false)
         }
         "text-lapozas" => {
-            SZOVEG.with(|allapot| {
-                let mut a = allapot.borrow_mut();
-                let fuggoben = a.fuggoben.take();
-                let iro = a.iro.clone();
-                let kihagyva = a.felirat_atvetel_kihagyva;
-                *a = SzovegAllapotRust {
-                    fuggoben,
-                    iro,
-                    felirat_atvetel_kihagyva: kihagyva,
-                    ..SzovegAllapotRust::default()
-                };
-            });
-            let mut sz = szerkeszto.borrow_mut();
-            sz.set_aktiv_eszkoz("text");
-            app.set_szerkeszto_allapot(sz.feluleti_allapot());
-            drop(sz);
-            let globalis = app.global::<SzovegAllapot>();
-            globalis.set_szinvalaszto_nyitva(0);
-            globalis.set_felirat_kerdes_nyitva(false);
-            szinkron(app, false);
+            lapozas(app, &mut szerkeszto.borrow_mut());
             Some(false)
         }
         "text-cancel" => {

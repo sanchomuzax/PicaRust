@@ -1,0 +1,91 @@
+== vezerlo ==
+kezdohely mentett nelkul: file://<G>/Nyári képek
+ures cel: move_folder: Choose a destination folder first.
+onmaga: hibak=1 jelek=0 mentett=<G>/Nyári képek
+foglalt: move_folder: Ilyen nevű mappa már létezik a célmappában.
+mentett hiba utan is: <G>/Cél mappa
+kezdohely mentettel: file://<G>/Cél mappa
+kezdohely eltunt mentettel: file://<G>/Nyári képek
+vedett /usr: True ures: False
+== siker ==
+siker -> <G>/Cél mappa/Nyári képek
+Cél mappa/
+Cél mappa/Nyári képek/
+Cél mappa/Nyári képek/.picasa.ini 63
+Cél mappa/Nyári képek/.picasaoriginals/
+Cél mappa/Nyári képek/.picasaoriginals/a.jpg 5
+Cél mappa/Nyári képek/a.jpg 10
+Cél mappa/Nyári képek/a.thm 3
+Cél mappa/Nyári képek/al mappa/
+Cél mappa/Nyári képek/al mappa/Őszi/
+Cél mappa/Nyári képek/al mappa/Őszi/b.jpg 7
+ini azonos: True
+a.jpg mtime azonos: True
+== foglalt_nev ==
+FolderMoveError: Ilyen nevű mappa már létezik a célmappában.
+forras sertetlen: True
+== foglalt_fajl ==
+FolderMoveError: Ilyen nevű mappa már létezik a célmappában.
+forras sertetlen: True
+== onmaga ==
+FolderMoveError: A mappa nem helyezhető át önmagába.
+forras sertetlen: True
+== sajat_almappa ==
+FolderMoveError: A mappa nem helyezhető át önmagába.
+forras sertetlen: True
+== mar_ott_van ==
+FolderMoveError: A mappa már ebben a célmappában van.
+forras sertetlen: True
+== nincs_cel ==
+FolderMoveError: A célmappa nem található: <G>/nincs
+forras sertetlen: True
+== nincs_forras ==
+FolderMoveError: A mappa nem található: <G>/nincs
+forras sertetlen: True
+== irasvedett_cel ==
+FolderMoveError: A mappa áthelyezése egy hiba miatt nem sikerült: [Errno 13] Engedély megtagadva: '<G>/Cél mappa/.Nyári képek.athelyezes'. A mappa a régi helyén maradt, a célban nem keletkezett semmi.
+forras sertetlen: True
+== masik_meghajto ==
+siker -> <G>/Cél mappa/Nyári képek
+forras sertetlen: False
+Cél mappa/
+Cél mappa/Nyári képek/
+Cél mappa/Nyári képek/.picasa.ini 63
+Cél mappa/Nyári képek/.picasaoriginals/
+Cél mappa/Nyári képek/.picasaoriginals/a.jpg 5
+Cél mappa/Nyári képek/a.jpg 10
+Cél mappa/Nyári képek/a.thm 3
+Cél mappa/Nyári képek/al mappa/
+Cél mappa/Nyári képek/al mappa/Őszi/
+Cél mappa/Nyári képek/al mappa/Őszi/b.jpg 7
+== masolas_hiba ==
+FolderMoveError: A mappa áthelyezése egy hiba miatt nem sikerült: [Errno 28] No space left on device: '<G>/Cél mappa/.Nyári képek.athelyezes'. A mappa a régi helyén maradt, a célban nem keletkezett semmi.
+forras sertetlen: True
+== torles_hiba_reszleges ==
+FolderMoveError: A mappa áthelyezése egy hiba miatt nem sikerült: [Errno 13] Permission denied: '<G>/Nyári képek'. A mappa a régi helyén maradt, a célban nem keletkezett semmi.
+forras sertetlen: False
+Cél mappa/
+Nyári képek/
+== irasvedett_forras_szulo ==
+FolderMoveError: A mappa áthelyezése egy hiba miatt nem sikerült: [Errno 13] Engedély megtagadva: '<G>/ro/Nyári képek'. A mappa a régi helyén maradt, a célban nem keletkezett semmi.
+forras a.jpg megmaradt: False
+a celban a.jpg megvan: False
+== vedett (is_system_path) ==
+/: True
+/usr: True
+/usr/share: True
+/var: True
+/tmp: True
+/home: True
+/usr/local/share: True
+/media: False
+~: True
+~/Pictures: True
+~/Pictures/nyar: False
+~/Documents: True
+~/Desktop: True
+~/Music: True
+~/Videos: True
+~/.local/share: True
+~/.config: False
+~/Downloads: False

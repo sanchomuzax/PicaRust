@@ -1,0 +1,48 @@
+01_minta.jpg	@cim	01_minta.jpg tulajdonságai:
+01_minta.jpg	@kulcsszavak	varos, nyar
+01_minta.jpg	Fájl útvonala	/kepek/905-minta/01_minta.jpg
+01_minta.jpg	Fájlméret	53 KB
+01_minta.jpg	Méretek	640x480 képpont
+01_minta.jpg	Fényképezőgép gyártmánya	Canon
+01_minta.jpg	Fényképezőgép típusa	Canon EOS 80D
+01_minta.jpg	Fényképezőgép dátuma	2024. 07. 15. 14:30
+01_minta.jpg	Digitalizálás dátuma	2024. 07. 15. 14:31
+01_minta.jpg	Módosítás dátuma	2024. 07. 15. 15:00
+01_minta.jpg	Fájl dátuma	2024. 07. 15. 14:30:45
+01_minta.jpg	Tájolás	Normál
+01_minta.jpg	Vaku	Nem villant
+01_minta.jpg	Objektív	EF50mm f/1.8 STM
+01_minta.jpg	Fókusztávolság	50 mm
+01_minta.jpg	Fókusztávolság 35 mm-es filmen	80 mm
+01_minta.jpg	CCD szélessége	2.71
+01_minta.jpg	Exponálási idő	1/250 s
+01_minta.jpg	Rekesz	2.97
+01_minta.jpg	F-érték	f/2.8
+01_minta.jpg	Téma távolsága	3.5 m
+01_minta.jpg	ISO	400
+01_minta.jpg	Fehéregyensúly	Automatikus
+01_minta.jpg	Fénymérés módja	Mátrix
+01_minta.jpg	Exponálási program	Rekesz-előválasztásos mód
+01_minta.jpg	Tömörítés	JPEG (régi típusú)
+01_minta.jpg	Színtér	sRGB
+01_minta.jpg	ICC-profil	Beágyazott
+01_minta.jpg	JPEG minőség	85 (411)
+01_minta.jpg	Kulcsszavak	varos, nyar
+01_minta.jpg	Személycímkék	Kiss Anna
+01_minta.jpg	GPS - földrajzi szélesség	47.497900
+01_minta.jpg	GPS - földrajzi hosszúság	19.040200
+01_minta.jpg	GPS - magasság	120.5 m
+01_minta.jpg	Egyedi azonosító	0123456789ABCDEF
+02_ures.png	@cim	02_ures.png tulajdonságai:
+02_ures.png	@kulcsszavak	
+02_ures.png	Fájl útvonala	/kepek/905-minta/02_ures.png
+02_ures.png	Fájlméret	24 KB
+02_ures.png	Méretek	320x240 képpont
+02_ures.png	Fájl dátuma	2024. 07. 20. 12:01:00
+03_klip.mp4	@cim	03_klip.mp4 tulajdonságai:
+03_klip.mp4	@kulcsszavak	
+03_klip.mp4	Fájl útvonala	/kepek/905-minta/03_klip.mp4
+03_klip.mp4	Fájlméret	21 KB
+03_klip.mp4	Mozgófilm adatai	MP4
+03_klip.mp4	Képkockasebesség	25 fps
+03_klip.mp4	Mozgófilm hossza	0:02

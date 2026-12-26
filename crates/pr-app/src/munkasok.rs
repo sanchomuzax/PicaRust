@@ -2,6 +2,7 @@
 
 use crate::albumlista::AlbumLista;
 use crate::albumok_olvasas::AlbumForras;
+use crate::athelyezes::mappa::figyelo_atirasa;
 use crate::beallitas_tar::{self, TaroltMappalistaAdat};
 use crate::belyeg_szerkesztes::{self, Szerkesztesek};
 use crate::feladat::Sorban;
@@ -125,6 +126,12 @@ pub enum Eredmeny {
         bal: String,
         jobb: String,
     },
+    /// A Tulajdonságok panelhez olvasott sorok a háttérszálról (#905).
+    Tulajdonsagok {
+        keres_id: u64,
+        foto_ut: PathBuf,
+        sorok: Vec<(String, String)>,
+    },
     /// A szerkesztési lánc ini-mentésének eredménye.
     SzerkesztoMentes {
         id: usize,
@@ -247,6 +254,8 @@ pub struct InduloBeallitas {
     /// A láthatóság befoglaló bejegyzései feloldva: a képtár gyökere, a figyelt mappák és a
     /// scanlist "Keresés mindig" és "Keresés egyszer" mappái (#662).
     pub befoglalo_gyokerek: Vec<String>,
+    /// A rendszer dupla kattintási ideje a néző egykattintásos kilépéséhez (#874).
+    pub dupla_kattintas_ms: Option<i64>,
 }
 
 pub struct InduloAdat {
@@ -707,7 +716,7 @@ pub(crate) fn indit_mappafigyelot_gyorstarral(
 }
 
 fn indit_mappafigyelot(
-    gyoker: PathBuf,
+    mut gyoker: PathBuf,
     gyorstar: Option<PathBuf>,
     ismert: HashSet<PathBuf>,
     mut elozo: Vec<Mappa>,
@@ -716,6 +725,14 @@ fn indit_mappafigyelot(
 ) -> Arc<OlvasasJelzo> {
     let mut emlek = egyszeri::FigyeloEmlek::uj(ismert);
     indit_figyeloszalat_jelzovel(move |jelzo| {
+        // a zár a lépés végéig él: mappaáthelyezés közben a figyelő nem lép (#937)
+        let mut athelyezesek = jelzo.athelyezes_zar();
+        figyelo_atirasa(
+            &mut athelyezesek,
+            &mut gyoker,
+            &mut elozo,
+            &mut emlek.ismert,
+        );
         let volt_aktiv = jelzo
             .aktiv_mappa()
             .is_some_and(|ut| elozo.iter().any(|m| m.ut.starts_with(&ut)));

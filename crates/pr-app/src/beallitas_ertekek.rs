@@ -84,6 +84,10 @@ impl BeallitasErtekek {
     pub(crate) fn allapotra(&self, app: &AppWindow) {
         let b = app.global::<BeallitasokAllapot>();
         self.elfogadottkent(&b);
+        if b.get_nyitva() {
+            // a nyitott ablak piszkozatát a megnyitás saját olvasása frissíti
+            return;
+        }
 
         b.set_p_effektusok(self.effektusok);
         b.set_p_segedjelolesek(self.segedjelolesek);

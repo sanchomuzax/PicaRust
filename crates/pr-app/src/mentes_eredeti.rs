@@ -466,8 +466,8 @@ enum FeliratSorsa {
 }
 
 impl FeliratSorsa {
-    fn valaszt(feliratos: bool, uj_masolat: bool, van_allapot: bool) -> Self {
-        match (feliratos, uj_masolat || !van_allapot) {
+    fn valaszt(feliratos: bool, uj_masolat: bool) -> Self {
+        match (feliratos, uj_masolat) {
             (true, _) => Self::Beir,
             (false, true) => Self::Torol,
             (false, false) => Self::Marad,
@@ -662,8 +662,8 @@ pub(crate) fn kep_mentese_pontokkal(
             &adatai,
             pont,
         )?;
-        let felirat = FeliratSorsa::valaszt(feliratos, uj_masolat, allapot.is_some());
-        nyom.fajlok.extend(allapot);
+        let felirat = FeliratSorsa::valaszt(feliratos, uj_masolat);
+        nyom.fajlok.push(allapot);
         let atmeneti = atmeneti_ut(ut);
         nyom.atmeneti = Some(atmeneti.clone());
         uj_fajlba(&atmeneti, &kodolt, Some(adatok.permissions()), None)?;
@@ -703,23 +703,35 @@ pub(crate) mod kapu {
 
     use super::Pont;
 
-    static HIBAK: Mutex<Vec<(PathBuf, Pont)>> = Mutex::new(Vec::new());
+    static HIBAK: Mutex<Vec<(PathBuf, Pont, usize)>> = Mutex::new(Vec::new());
 
     /// A `ut` kép következő visszaállítása vagy visszavonása a `pont` ponton elbukik.
     pub(crate) fn hibat_ker(ut: &Path, pont: Pont) {
+        hibat_ker_hanyadik(ut, pont, 0);
+    }
+
+    /// A `ut` kép `pont` pontján `kihagy` sikeres áthaladás után bukik el.
+    pub(crate) fn hibat_ker_hanyadik(ut: &Path, pont: Pont, kihagy: usize) {
         HIBAK
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .push((ut.to_path_buf(), pont));
+            .push((ut.to_path_buf(), pont, kihagy));
     }
 
     pub(super) fn hiba(ut: &Path, pont: Pont) -> std::io::Result<()> {
         let mut hibak = HIBAK.lock().unwrap_or_else(PoisonError::into_inner);
-        let hely = hibak.iter().position(|(kert, p)| kert == ut && *p == pont);
-        match hely.map(|hely| hibak.remove(hely)) {
-            Some(_) => Err(std::io::Error::other("kért próbahiba")),
-            None => Ok(()),
+        let Some(hely) = hibak
+            .iter()
+            .position(|(kert, p, _)| kert == ut && *p == pont)
+        else {
+            return Ok(());
+        };
+        if hibak[hely].2 > 0 {
+            hibak[hely].2 -= 1;
+            return Ok(());
         }
+        hibak.remove(hely);
+        Err(std::io::Error::other("kért próbahiba"))
     }
 
     type Kapu = (PathBuf, Sender<()>, Receiver<()>);
@@ -761,6 +773,8 @@ mod tesztek;
 mod vissza;
 
 pub(crate) use vissza::{
-    allapotfajl, allapottal, eredeti_visszaallitasa, kulso_valtozas, utolso_mentes_visszavonasa,
-    van_mentett_masolat,
+    allapotfajl, allapottal, eredeti_visszaallitasa_reszlettel, kulso_valtozas,
+    utolso_mentes_visszavonasa_reszlettel, van_mentett_masolat, VisszaHiba,
 };
+#[cfg(test)]
+pub(crate) use vissza::{eredeti_visszaallitasa, utolso_mentes_visszavonasa};

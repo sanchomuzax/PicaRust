@@ -70,7 +70,7 @@ pub(crate) fn osszesit(
     }
 }
 
-fn exif_tiff(bajtok: &[u8]) -> Option<Vec<u8>> {
+pub(crate) fn exif_tiff(bajtok: &[u8]) -> Option<Vec<u8>> {
     if bajtok.starts_with(b"\xff\xd8") {
         return crate::jpeg_exif(bajtok);
     }
@@ -83,7 +83,7 @@ fn exif_tiff(bajtok: &[u8]) -> Option<Vec<u8>> {
     (bajtok.starts_with(b"II") || bajtok.starts_with(b"MM")).then(|| bajtok.to_vec())
 }
 
-fn ascii_mezo(tiff: &crate::Tiff<'_>, ifd: usize, tag: u16) -> Option<String> {
+pub(crate) fn ascii_mezo(tiff: &crate::Tiff<'_>, ifd: usize, tag: u16) -> Option<String> {
     let nev = tiff
         .bejegyzes(ifd, tag)
         .and_then(|mezo| tiff.ascii(&mezo))
@@ -125,7 +125,7 @@ fn kamera_nev(make: Option<String>, model: Option<String>) -> Option<String> {
 /// előjeles racionális, az egész és a lebegőpontos típus is megjelenik; a nulla nevező
 /// nem ad értéket. A BYTE típus kimarad: azt a
 /// Pillow bájtsorként adja, a PicasaPy pedig szövegként olvasná számmá.
-fn szamertek(tiff: &crate::Tiff<'_>, mezo: &crate::Bejegyzes) -> Option<f64> {
+pub(crate) fn szamertek(tiff: &crate::Tiff<'_>, mezo: &crate::Bejegyzes) -> Option<f64> {
     let ertek = match mezo.tipus {
         5 | 10 => {
             let adat = tiff.nyers_adat(mezo)?;

@@ -1,0 +1,26 @@
+kerdes szokoz: indulas=revertCancelButton; szokoz=Main; nyitva=False; eredmeny=elvetve
+kerdes enter: indulas=revertCancelButton; enter=Main; nyitva=False; eredmeny=semmi
+kerdes esc: indulas=revertCancelButton; esc=Main; nyitva=False; eredmeny=elvetve
+kerdes tab+tab+tab+tab: indulas=revertCancelButton; tab=revertOkButton; tab=revertUndoSaveButton; tab=revertCancelButton; tab=revertOkButton; nyitva=True; eredmeny=semmi
+kerdes shift-tab+shift-tab+shift-tab+shift-tab: indulas=revertCancelButton; shift-tab=revertUndoSaveButton; shift-tab=revertOkButton; shift-tab=revertCancelButton; shift-tab=revertUndoSaveButton; nyitva=True; eredmeny=semmi
+kerdes tab+szokoz: indulas=revertCancelButton; tab=revertOkButton; szokoz=Main; nyitva=False; eredmeny=elfogadva
+kerdes tab+enter: indulas=revertCancelButton; tab=revertOkButton; enter=revertOkButton; nyitva=True; eredmeny=semmi
+kerdes tab+tab+szokoz: indulas=revertCancelButton; tab=revertOkButton; tab=revertUndoSaveButton; szokoz=Main; nyitva=False; eredmeny=visszavonas
+kerdes tab+tab+enter: indulas=revertCancelButton; tab=revertOkButton; tab=revertUndoSaveButton; enter=revertUndoSaveButton; nyitva=True; eredmeny=semmi
+kerdes shift-tab+szokoz: indulas=revertCancelButton; shift-tab=revertUndoSaveButton; szokoz=egyeb; nyitva=False; eredmeny=visszavonas
+kerdes shift-tab+enter: indulas=revertCancelButton; shift-tab=revertUndoSaveButton; enter=revertUndoSaveButton; nyitva=True; eredmeny=semmi
+kerdes shift-tab+shift-tab+szokoz: indulas=revertCancelButton; shift-tab=revertUndoSaveButton; shift-tab=revertOkButton; szokoz=egyeb; nyitva=False; eredmeny=elfogadva
+kerdes shift-tab+shift-tab+enter: indulas=revertCancelButton; shift-tab=revertUndoSaveButton; shift-tab=revertOkButton; enter=revertOkButton; nyitva=True; eredmeny=semmi
+kulso szokoz: indulas=revertChangedCancelButton; szokoz=egyeb; nyitva=False; eredmeny=elvetve
+kulso enter: indulas=revertChangedCancelButton; enter=egyeb; nyitva=False; eredmeny=semmi
+kulso esc: indulas=revertChangedCancelButton; esc=egyeb; nyitva=False; eredmeny=elvetve
+kulso tab+tab+tab+tab: indulas=revertChangedCancelButton; tab=revertAnywayButton; tab=revertChangedCancelButton; tab=revertAnywayButton; tab=revertChangedCancelButton; nyitva=True; eredmeny=semmi
+kulso shift-tab+shift-tab+shift-tab+shift-tab: indulas=revertChangedCancelButton; shift-tab=revertAnywayButton; shift-tab=revertChangedCancelButton; shift-tab=revertAnywayButton; shift-tab=revertChangedCancelButton; nyitva=True; eredmeny=semmi
+kulso tab+szokoz: indulas=revertChangedCancelButton; tab=revertAnywayButton; szokoz=egyeb; nyitva=False; eredmeny=elfogadva
+kulso tab+enter: indulas=revertChangedCancelButton; tab=revertAnywayButton; enter=revertAnywayButton; nyitva=True; eredmeny=semmi
+kulso tab+tab+szokoz: indulas=revertChangedCancelButton; tab=revertAnywayButton; tab=revertChangedCancelButton; szokoz=egyeb; nyitva=False; eredmeny=elvetve
+kulso tab+tab+enter: indulas=revertChangedCancelButton; tab=revertAnywayButton; tab=revertChangedCancelButton; enter=egyeb; nyitva=False; eredmeny=semmi
+kulso shift-tab+szokoz: indulas=revertChangedCancelButton; shift-tab=revertAnywayButton; szokoz=egyeb; nyitva=False; eredmeny=elfogadva
+kulso shift-tab+enter: indulas=revertChangedCancelButton; shift-tab=revertAnywayButton; enter=revertAnywayButton; nyitva=True; eredmeny=semmi
+kulso shift-tab+shift-tab+szokoz: indulas=revertChangedCancelButton; shift-tab=revertAnywayButton; shift-tab=revertChangedCancelButton; szokoz=egyeb; nyitva=False; eredmeny=elvetve
+kulso shift-tab+shift-tab+enter: indulas=revertChangedCancelButton; shift-tab=revertAnywayButton; shift-tab=revertChangedCancelButton; enter=egyeb; nyitva=False; eredmeny=semmi

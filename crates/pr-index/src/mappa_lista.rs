@@ -1,5 +1,8 @@
 //! A mappák ini-ből és képekből származó indexadatai, valamint a mappalista sorai.
 
+#[path = "mappa_athelyezes.rs"]
+mod athelyezes;
+
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::path::Path;

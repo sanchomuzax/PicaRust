@@ -169,6 +169,17 @@ def main() -> None:
         raise RuntimeError(f"nem menthető a kép: {cel_tul}")
     (args.kimenet / "geometria-tulcsordulas.txt").write_text("\n".join(tul_sorok) + "\n", encoding="utf-8")
 
+    # Fókuszban lévő célmező az eredeti méreten, utolsónak, hogy a többi képet ne érintse
+    dlg.resize(680, 460)
+    ath._var(qt_app, 30)
+    mezo = talalt.get("optionsImportDestField")
+    if mezo is None:
+        raise RuntimeError("hiányzik az optionsImportDestField")
+    kifejezes(mezo, "forceActiveFocus()")
+    ath._var(qt_app, 30)
+    if not dlg.grabWindow().save(str(args.kimenet / "options-focus.png")):
+        raise RuntimeError("nem menthető a fókuszos kép")
+
     print("\n".join(sorok), flush=True)
     print("--- 480x360 ---", flush=True)
     print("\n".join(tul_sorok), flush=True)

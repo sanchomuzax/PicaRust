@@ -6,6 +6,27 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.114.0] - 2026-12-26
+
+- A gyűjtemények javításai: a mappákban talált gyűjteménynév úgy marad meg vagy tűnik el, ahogy a PicasaPy-ban, a rejtett mappa menüje, a beépített nevek és a fejléc dupla kattintása a PicasaPyt követi, a késve beolvasott adat pedig nem állítja vissza a mappa régi gyűjteményét. A hasáb mappasorai és a névkérő mezője képpontra a helyükre kerültek. (#904)
+- A nézőben a Retusálás, a döntés és a Szöveg nyitva marad, ha a nézett kép a háttérben eltűnik, a félbehagyott állapot elvész. (#922)
+
+## [0.113.0] - 2026-12-26
+
+- A kijelölt kép fájl- és felvételi adatai megjelennek a rács és a néző Tulajdonságok paneljén. (#905)
+- A mappafejléc „Szinkronizálás az internettel” felirata a kapcsolója mellé került, és keskeny rácsnál sem ér a mappanévre. (#905)
+
+## [0.112.0] - 2026-12-26
+
+- A Beállítások ablakban a Tallózással választott mappa akkor sem vész el, ha közben OK-t nyomtál és újranyitottad az ablakot; a célmezőbe kattintva a fókusz és a keret is odakerül, a Shift+F1 pedig részletes súgót ad. A nézőben az egykattintásos kilépés a rendszer dupla kattintási idejét várja ki, videón pedig már a lenyomásra visszalép. (#874)
+- Ha a nézőben megnyitott kép a háttérben eltűnik, a Retusálás, a Kiegyenesítés és a Szöveg eszköz a lapozáshoz hasonlóan viselkedik, az átnevezett kép és videó adatai pedig megmaradnak az új néven (#922).
+- A Mentés visszavonása külső képmódosítás után is visszaadja a kép forgatását és megőrzi a korábbi feliratot, az eredeti visszaállítása pedig a PicasaPy szerint nem aktiválja újra az eredetik mappájában maradt feliratot (#928).
+
+## [0.111.0] - 2026-12-26
+
+- A nézőben a Fájl menü Áthelyezés új mappába pontja a bélyegképsor közepén álló képet viszi át, nem a rács kijelölését. Mentés közben átnevezett képnél a szerkesztés és a képaláírás az új néven is megmarad, rejtett képnél pedig a képaláírás a bélyegképsor közepén álló képé, ahogy a PicasaPy-ban. Ha a sor utolsó képe a lemezről törlődik, a nagy kép látszik tovább. (#718)
+- A Dátum és idő beállítása ablak naptára billentyűzettel is lapozható, a léptetőnyíl nyomva tartva ismétel, és a nyitott ablak alatt a Delete nem törölhet a könyvtárból. A még be nem olvasott vagy sérült kép új dátuma sem vész el jelzés nélkül. (#912)
+
 ## [0.110.0] - 2026-12-26
 
 - A mappák saját gyűjteményekbe rendezhetők: a mappa menüjéből új gyűjtemény hozható létre, a mappa áthelyezhető, a gyűjtemény a fejlécéről átnevezhető, eltávolítható és összecsukható, a neve melletti jelzővel pedig bezárható (a képei ilyenkor nem látszanak a rácsban). A besorolás a mappa `.picasa.ini` fájljába kerül, ugyanúgy, ahogy a PicasaPy és az eredeti Picasa írja. A „Projektek”, az „Egyebek” és a „Rejtett mappák” célpont is működik: a mappa a megfelelő szakaszban jelenik meg, és onnan vissza is helyezhető. (#904)

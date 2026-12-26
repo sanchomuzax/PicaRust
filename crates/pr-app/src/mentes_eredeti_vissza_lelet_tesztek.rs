@@ -51,8 +51,11 @@ fn a_felirat_nelkuli_masodik_mentes_visszavonasa_nem_adja_vissza_a_raegetett_fel
     Ok(())
 }
 
+// A #928 3. pontja szerint frissítve: a PicasaPy `revert` nem hozza vissza a ráégetett feliratot
+// a mappa ini-jébe, és az eredetik ini-jéből is csak a `filters` (meg a PicaRust `rotate`/`flipped`)
+// kerül ki; a `text` és `textactive` ott marad.
 #[test]
-fn a_visszaallitas_a_meg_ki_nem_egetett_feliratot_szerkeszthetoen_adja_vissza() -> Eredmeny {
+fn a_visszaallitas_a_picasapy_szerint_nem_hozza_vissza_aktivnak_a_feliratot() -> Eredmeny {
     let proba = Proba::uj("felirat-vissza")?;
     proba.ini_modositas(FELIRAT_SOROK)?;
     jo(kep_mentese(&proba.kep))?;
@@ -63,59 +66,75 @@ fn a_visszaallitas_a_meg_ki_nem_egetett_feliratot_szerkeszthetoen_adja_vissza() 
 
     assert_eq!(proba.bajtok()?, proba.bemenet);
     let ini = proba.ini()?;
-    assert_eq!(felirat_sorok(&ini), 1, "{ini}");
+    assert_eq!(felirat_sorok(&ini), 0, "aktív felirat maradt: {ini}");
     assert!(!ini.contains("textactive="), "{ini}");
-    assert!(!eredeti_ini_szovege(&proba)?.contains("text="));
+    let eredeti_ini = eredeti_ini_szovege(&proba)?;
+    assert_eq!(felirat_sorok(&eredeti_ini), 1, "{eredeti_ini}");
+    assert!(eredeti_ini.contains("textactive=1"), "{eredeti_ini}");
+    assert!(!eredeti_ini.contains("filters="), "{eredeti_ini}");
 
-    // új mentés és visszavonás: a felirat egyszer van meg, a kép az eredeti
-    jo(kep_mentese(&proba.kep))?;
-    assert!(!proba.ini()?.contains("text="));
-    jo(utolso_mentes_visszavonasa(&proba.kep))?;
-    assert_eq!(proba.bajtok()?, proba.bemenet);
-    let ini = proba.ini()?;
-    assert_eq!(felirat_sorok(&ini), 1, "{ini}");
-    Ok(())
-}
-
-#[test]
-fn a_visszaallitas_utan_torolt_felirat_nem_tamad_fel_a_visszavonassal() -> Eredmeny {
-    let proba = Proba::uj("felirat-torolt")?;
-    proba.ini_modositas(FELIRAT_SOROK)?;
-    jo(kep_mentese(&proba.kep))?;
-    jo(eredeti_visszaallitasa(&proba.kep))?;
-    // a felhasználó a visszakapott feliratot törli, és mást szerkeszt
-    let ini: String = proba
-        .ini()?
-        .split_inclusive('\n')
-        .filter(|sor| !sor.starts_with("text="))
-        .collect();
-    jo(fs::write(proba.mappa.join(".picasa.ini"), ini))?;
+    // új mentés és visszavonás: a korábbi felirat nem támad fel a mappa ini-jében
     proba.ini_modositas("filters=bw=1;\r\n")?;
     jo(kep_mentese(&proba.kep))?;
-
     jo(utolso_mentes_visszavonasa(&proba.kep))?;
-
-    let ini = proba.ini()?;
-    assert!(!ini.contains("text="), "{ini}");
+    assert_eq!(proba.bajtok()?, proba.bemenet);
+    assert!(!proba.ini()?.contains("text="));
     Ok(())
 }
 
+/// Ha a `text` sort a Picasa tette az eredetik ini-jébe (állapotfájl nélkül), a Visszaállítás
+/// nem másolja vissza a mappa ini-jébe, és egy újabb mentés visszavonása sem teszi láthatóvá.
 #[test]
-fn irhatatlan_allapotfajl_mellett_a_mentes_sikerul_es_a_regi_felirat_nem_jon_vissza() -> Eredmeny {
+fn a_picasa_altal_eredeti_inibe_tett_felirat_visszaallitaskor_nem_valik_lathatova() -> Eredmeny {
+    let proba = Proba::uj("felirat-picasa")?;
+    proba.ini_modositas(FELIRAT_SOROK)?;
+    jo(kep_mentese(&proba.kep))?;
+    jo(fs::remove_file(proba.allapotfajl(1)))?;
+    jo(fs::remove_file(
+        proba
+            .mappa
+            .join(".picasaoriginals/.picasapy-snapshots/kep.1.jpg"),
+    ))?;
+
+    jo(eredeti_visszaallitasa(&proba.kep))?;
+
+    assert_eq!(proba.bajtok()?, proba.bemenet);
+    assert!(!proba.ini()?.contains("text="));
+    assert!(eredeti_ini_szovege(&proba)?.contains("text="));
+
+    proba.ini_modositas("filters=bw=1;\r\n")?;
+    jo(kep_mentese(&proba.kep))?;
+    jo(utolso_mentes_visszavonasa(&proba.kep))?;
+
+    assert!(!proba.ini()?.contains("text="));
+    Ok(())
+}
+
+// A #928 2. pontja szerint frissítve: írásvédett/írhatatlan állapotfájlnál a mentés nem törli ki
+// a korábbi feliratot az eredetik ini-jéből, hanem hibával leáll és minden fájl marad a régi.
+#[test]
+fn irhatatlan_allapotfajl_mellett_a_korabbi_felirat_nem_veszhet_el() -> Eredmeny {
     let proba = Proba::uj("allapot-irhatatlan")?;
     proba.ini_modositas(FELIRAT_SOROK)?;
     jo(kep_mentese(&proba.kep))?;
     let elso = proba.bajtok()?;
+    let eredeti_ini_elotte = proba.eredeti_ini()?;
     // a második mentés állapotfájlja helyén mappa áll: nem írható
     jo(fs::create_dir(proba.allapotfajl(2)))?;
     proba.ini_modositas("filters=bw=1;\r\n")?;
 
-    assert_eq!(kep_mentese(&proba.kep), Ok(()));
-    assert_ne!(proba.bajtok()?, elso);
-    jo(utolso_mentes_visszavonasa(&proba.kep))?;
+    assert!(kep_mentese(&proba.kep).is_err());
     assert_eq!(proba.bajtok()?, elso);
+    assert_eq!(proba.eredeti_ini()?, eredeti_ini_elotte);
+    assert!(eredeti_ini_szovege(&proba)?.contains("text="));
+    assert!(eredeti_ini_szovege(&proba)?.contains("textactive=1"));
+
+    jo(fs::remove_dir(proba.allapotfajl(2)))?;
+    jo(utolso_mentes_visszavonasa(&proba.kep))?;
+    assert_eq!(proba.bajtok()?, proba.bemenet);
     let ini = proba.ini()?;
-    assert!(!ini.contains("text="), "{ini}");
+    assert_eq!(felirat_sorok(&ini), 1, "{ini}");
+    assert!(ini.contains("textactive=1"), "{ini}");
     Ok(())
 }
 
@@ -404,5 +423,241 @@ fn a_vedett_kep_csereje_utan_es_hibaja_utan_is_vedett_marad() -> Eredmeny {
     assert_eq!(proba.bajtok()?, b"uj");
     assert!(vedett()?, "a csere után");
     assert_eq!(fajlok()?, elotte, "átmeneti fájl maradt");
+    Ok(())
+}
+
+#[test]
+fn kivulrol_atirt_kep_visszavonasa_visszaadja_a_forgatast_es_torli_az_eredeti_inibol() -> Eredmeny {
+    let proba = Proba::uj("kulso-forgatas-1")?;
+    proba.ini_modositas("rotate=rotate(1)\r\nflipped=flipped(1)\r\n")?;
+    jo(kep_mentese(&proba.kep))?;
+    jo(fs::write(&proba.kep, b"kivulrol irt kep"))?;
+
+    jo(utolso_mentes_visszavonasa(&proba.kep))?;
+
+    assert_eq!(proba.bajtok()?, proba.bemenet);
+    let ini = proba.ini()?;
+    assert!(ini.contains("rotate=rotate(1)"), "{ini}");
+    assert!(ini.contains("flipped=flipped(1)"), "{ini}");
+    let eredeti_ini = eredeti_ini_szovege(&proba)?;
+    assert!(!eredeti_ini.contains("rotate="), "{eredeti_ini}");
+    assert!(!eredeti_ini.contains("flipped="), "{eredeti_ini}");
+
+    // második mentés újabb forgatással, majd külső átírás és visszavonás: csak az első marad
+    let proba2 = Proba::uj("kulso-forgatas-2")?;
+    proba2.ini_modositas("rotate=rotate(1)\r\n")?;
+    jo(kep_mentese(&proba2.kep))?;
+    let elso = proba2.bajtok()?;
+    proba2.ini_modositas("rotate=rotate(1)\r\n")?;
+    jo(kep_mentese(&proba2.kep))?;
+    assert!(eredeti_ini_szovege(&proba2)?.contains("rotate=rotate(2)"));
+    jo(fs::write(&proba2.kep, b"kivulrol irt kep"))?;
+
+    jo(utolso_mentes_visszavonasa(&proba2.kep))?;
+
+    assert_eq!(proba2.bajtok()?, elso);
+    let ini2 = proba2.ini()?;
+    assert!(ini2.contains("rotate=rotate(1)"), "{ini2}");
+    let eredeti_ini2 = eredeti_ini_szovege(&proba2)?;
+    assert!(eredeti_ini2.contains("rotate=rotate(1)"), "{eredeti_ini2}");
+    assert!(!eredeti_ini2.contains("rotate=rotate(2)"), "{eredeti_ini2}");
+    Ok(())
+}
+
+/// Visszaállítás után a Mentés visszavonása a PicasaPy-ban sem a láncot, sem a forgatást nem
+/// hozza vissza (`save_operations.py`, `revert` és `undo_save`).
+#[test]
+fn visszaallitas_utani_visszavonas_nem_hozza_vissza_a_forgatast() -> Eredmeny {
+    let proba = Proba::uj("visszaallitas-utan")?;
+    proba.ini_modositas("filters=sepia=1;\r\nrotate=rotate(1)\r\nflipped=flipped(1)\r\n")?;
+    jo(kep_mentese(&proba.kep))?;
+    jo(eredeti_visszaallitasa(&proba.kep))?;
+    // a Visszaállítás utáni külső átírás sem hozza vissza a forgatást
+    jo(fs::write(&proba.kep, b"kivulrol irt kep"))?;
+
+    jo(utolso_mentes_visszavonasa(&proba.kep))?;
+
+    assert_eq!(proba.bajtok()?, proba.bemenet);
+    let ini = proba.ini()?;
+    let eredeti_ini = eredeti_ini_szovege(&proba)?;
+    for kulcs in ["filters=", "rotate=", "flipped="] {
+        assert!(!ini.contains(kulcs), "{kulcs} maradt: {ini}");
+        assert!(
+            !eredeti_ini.contains(kulcs),
+            "{kulcs} maradt: {eredeti_ini}"
+        );
+    }
+    Ok(())
+}
+
+/// Ha nem a Visszaállítás, hanem egy másik program tette vissza az eredeti képet, a mentés
+/// forgatása a visszavonással visszajön.
+#[test]
+fn kivulrol_visszatett_eredeti_mellett_a_visszavonas_visszaadja_a_forgatast() -> Eredmeny {
+    let proba = Proba::uj("kulso-eredeti")?;
+    proba.ini_modositas("rotate=rotate(1)\r\n")?;
+    jo(kep_mentese(&proba.kep))?;
+    jo(fs::write(&proba.kep, &proba.bemenet))?;
+
+    jo(utolso_mentes_visszavonasa(&proba.kep))?;
+
+    assert_eq!(proba.bajtok()?, proba.bemenet);
+    assert!(proba.ini()?.contains("rotate=rotate(1)"));
+    assert!(!eredeti_ini_szovege(&proba)?.contains("rotate="));
+    Ok(())
+}
+
+/// Egy régi, egész másodperces fájlidő: a felesleges írás új fájlidőt adna.
+fn regi_fajlido(ut: &std::path::Path) -> Result<std::time::SystemTime, String> {
+    let ido = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000_000);
+    let fajl = jo(fs::File::options().write(true).open(ut))?;
+    jo(fajl.set_modified(ido))?;
+    Ok(ido)
+}
+
+#[test]
+fn valtozas_nelkuli_irasvedett_eredeti_ini_mellett_a_visszavonas_es_visszaallitas_sikerul(
+) -> Eredmeny {
+    // 1) régi redo= mentés, nincs eredetik ini: a visszavonás nem hoz létre üres ini-t
+    let proba = Proba::uj("felesleges-ures")?;
+    jo(fs::write(
+        proba.mappa.join(".picasa.ini"),
+        "[kep.jpg]\r\nredo=sepia=1;\r\n",
+    ))?;
+    let pillanatok = proba.mappa.join(".picasaoriginals/.picasapy-snapshots");
+    jo(fs::create_dir_all(&pillanatok))?;
+    jo(fs::write(pillanatok.join("kep.1.jpg"), &proba.bemenet))?;
+    jo(fs::write(&proba.kep, b"mentett"))?;
+
+    jo(utolso_mentes_visszavonasa(&proba.kep))?;
+
+    assert_eq!(proba.bajtok()?, proba.bemenet);
+    assert!(!proba.mappa.join(".picasaoriginals/.picasa.ini").exists());
+    assert!(proba.ini()?.contains("filters=sepia=1;"));
+
+    // 2) írásvédett eredetik ini változás nélkül: sem a visszavonás, sem a visszaállítás nem akad el
+    let proba2 = Proba::uj("felesleges-vedett")?;
+    jo(fs::write(
+        proba2.mappa.join(".picasa.ini"),
+        "[kep.jpg]\r\nredo=sepia=1;\r\n",
+    ))?;
+    let pillanatok2 = proba2.mappa.join(".picasaoriginals/.picasapy-snapshots");
+    jo(fs::create_dir_all(&pillanatok2))?;
+    jo(fs::write(pillanatok2.join("kep.1.jpg"), &proba2.bemenet))?;
+    jo(fs::write(
+        proba2.mappa.join(".picasaoriginals/kep.jpg"),
+        &proba2.bemenet,
+    ))?;
+    jo(fs::write(&proba2.kep, b"mentett"))?;
+    let eredeti_ini = proba2.mappa.join(".picasaoriginals/.picasa.ini");
+    jo(fs::write(&eredeti_ini, "[masik.jpg]\r\nstar=yes\r\n"))?;
+    let ido2 = regi_fajlido(&eredeti_ini)?;
+    let irhato2 = jo(fs::metadata(&eredeti_ini))?.permissions();
+    let mut vedett2 = irhato2.clone();
+    vedett2.set_readonly(true);
+    jo(fs::set_permissions(&eredeti_ini, vedett2))?;
+
+    let vissza = utolso_mentes_visszavonasa(&proba2.kep);
+    // az első mentés visszavonása törli az eredeti másolatot: a visszaállításhoz új próba kell
+    let proba3 = Proba::uj("felesleges-vedett-revert")?;
+    jo(fs::create_dir_all(proba3.mappa.join(".picasaoriginals")))?;
+    jo(fs::write(
+        proba3.mappa.join(".picasaoriginals/kep.jpg"),
+        &proba3.bemenet,
+    ))?;
+    jo(fs::write(&proba3.kep, b"mentett"))?;
+    let eredeti_ini3 = proba3.mappa.join(".picasaoriginals/.picasa.ini");
+    jo(fs::write(&eredeti_ini3, "[masik.jpg]\r\nstar=yes\r\n"))?;
+    let ido3 = regi_fajlido(&eredeti_ini3)?;
+    let irhato3 = jo(fs::metadata(&eredeti_ini3))?.permissions();
+    let mut vedett3 = irhato3.clone();
+    vedett3.set_readonly(true);
+    jo(fs::set_permissions(&eredeti_ini3, vedett3))?;
+    let visszaall = eredeti_visszaallitasa(&proba3.kep);
+    let utani_idok = [&eredeti_ini, &eredeti_ini3]
+        .map(|ini| jo(fs::metadata(ini).and_then(|adat| adat.modified())));
+    jo(fs::set_permissions(&eredeti_ini, irhato2))?;
+    jo(fs::set_permissions(&eredeti_ini3, irhato3))?;
+
+    jo(vissza)?;
+    jo(visszaall)?;
+    assert_eq!(proba2.bajtok()?, proba2.bemenet);
+    assert_eq!(proba3.bajtok()?, proba3.bemenet);
+    // az írásvédelem egyes rendszereken nem állítja meg a fájlcserét: a fájlidő árulja el
+    assert_eq!(utani_idok, [Ok(ido2), Ok(ido3)], "felesleges ini-írás");
+    Ok(())
+}
+
+#[test]
+fn a_visszaallitas_a_regi_originals_mappabol_is_helyreallit() -> Eredmeny {
+    let proba = Proba::uj("regi-originals")?;
+    let originals = proba.mappa.join("Originals");
+    jo(fs::create_dir_all(&originals))?;
+    jo(fs::write(originals.join("kep.jpg"), &proba.bemenet))?;
+    jo(fs::write(
+        originals.join(".picasa.ini"),
+        format!("[kep.jpg]\r\nfilters=sepia=1;\r\nmoddate=abc\r\n{FELIRAT_SOROK}"),
+    ))?;
+    jo(fs::write(&proba.kep, b"szerkesztett kep"))?;
+    jo(fs::write(
+        proba.mappa.join(".picasa.ini"),
+        "[kep.jpg]\r\nfilters=bw=1;\r\nrotate=rotate(1)\r\nstar=yes\r\n",
+    ))?;
+
+    assert!(super::super::van_mentett_masolat(std::slice::from_ref(
+        &proba.kep
+    )));
+    jo(eredeti_visszaallitasa(&proba.kep))?;
+
+    assert_eq!(proba.bajtok()?, proba.bemenet);
+    let ini = proba.ini()?;
+    assert!(!ini.contains("filters="), "{ini}");
+    assert!(!ini.contains("rotate="), "{ini}");
+    assert!(!ini.contains("text="), "{ini}");
+    assert!(ini.contains("star=yes"), "{ini}");
+    let regi_ini = jo(fs::read_to_string(originals.join(".picasa.ini")))?;
+    assert!(!regi_ini.contains("filters="), "{regi_ini}");
+    assert!(regi_ini.contains("moddate=abc"), "{regi_ini}");
+    assert!(regi_ini.contains("text="), "{regi_ini}");
+    assert!(originals.join("kep.jpg").is_file());
+    Ok(())
+}
+
+#[test]
+fn a_visszavonas_uj_backuphash_erteket_ir() -> Eredmeny {
+    let proba = Proba::uj("backuphash")?;
+    jo(kep_mentese(&proba.kep))?;
+    let ini_ut = proba.mappa.join(".picasa.ini");
+    let alap = proba.ini()?;
+    let regivel = alap
+        .lines()
+        .map(|sor| {
+            if sor.starts_with("backuphash=") {
+                "backuphash=7"
+            } else {
+                sor
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\r\n")
+        + "\r\n";
+    jo(fs::write(&ini_ut, regivel))?;
+
+    let elotte = jo(crate::szerkeszto::aktualis_backuphash())?;
+    jo(utolso_mentes_visszavonasa(&proba.kep))?;
+    let utana = jo(crate::szerkeszto::aktualis_backuphash())?;
+
+    let kapott = proba
+        .ini()?
+        .lines()
+        .find_map(|sor| sor.strip_prefix("backuphash="))
+        .map(str::trim)
+        .map(str::to_owned)
+        .ok_or("hiányzó backuphash")?;
+    assert_ne!(kapott, "7");
+    assert!(
+        kapott == elotte || kapott == utana,
+        "kapott={kapott}, várt={elotte} vagy {utana}"
+    );
     Ok(())
 }

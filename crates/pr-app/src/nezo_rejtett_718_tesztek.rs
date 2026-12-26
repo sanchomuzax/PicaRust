@@ -17,6 +17,9 @@ mod valtas_718;
 #[path = "nezo_rejtett_718_parancs_tesztek.rs"]
 mod parancs_718;
 
+#[path = "nezo_rejtett_922_tesztek.rs"]
+mod javitas_922;
+
 #[path = "nezo_rejtett_718_athelyezes_tesztek.rs"]
 mod athelyezes_718;
 
@@ -511,6 +514,7 @@ fn elveszett_felengedesnel_a_nyomva_tartott_nyil_megall() -> Result<(), String> 
         let pont = slint::LogicalPosition::new(767.0, 52.0);
         egeret_lenyom(&pad.proba, 767.0, 52.0);
         let lenyomaskor = pad.proba.kezelo.allapot.borrow().nezett;
+        assert_eq!(lenyomaskor, Some(1), "a lenyomás lapozzon az 1. képre");
         let ablak = pad.proba.app.window();
         for esemeny in [
             slint::platform::WindowEvent::PointerPressed {
@@ -594,19 +598,11 @@ fn a_lejatszas_es_a_letiltott_ab_aa_rajza_a_picasapy_kepehez_egyezik() -> Result
 
         egeret_mozgat(&pad.proba, 10.0, 300.0);
         let nyugalom = pad.proba.rajzol();
-        gomb_merese(
-            &nyugalom,
-            "lejatszas-nyugalom",
-            LEJATSZAS,
-            &RgbImage::new(LEJATSZAS.2, LEJATSZAS.3),
-            64,
-            &mut hibak,
-        )?;
 
         egeret_mozgat(&pad.proba, 451.0, 52.0);
-        let kep = pad.proba.rajzol();
+        let ramutatas = pad.proba.rajzol();
         gomb_merese(
-            &kep,
+            &ramutatas,
             "lejatszas-ramutatas",
             LEJATSZAS,
             &vagd(&nyugalom, LEJATSZAS),
@@ -615,12 +611,20 @@ fn a_lejatszas_es_a_letiltott_ab_aa_rajza_a_picasapy_kepehez_egyezik() -> Result
         )?;
 
         egeret_lenyom(&pad.proba, 451.0, 52.0);
-        let kep = pad.proba.rajzol();
+        let lenyomas = pad.proba.rajzol();
         gomb_merese(
-            &kep,
+            &lenyomas,
             "lejatszas-lenyomas",
             LEJATSZAS,
             &vagd(&nyugalom, LEJATSZAS),
+            16,
+            &mut hibak,
+        )?;
+        gomb_merese(
+            &nyugalom,
+            "lejatszas-nyugalom",
+            LEJATSZAS,
+            &vagd(&lenyomas, LEJATSZAS),
             16,
             &mut hibak,
         )?;
@@ -628,18 +632,18 @@ fn a_lejatszas_es_a_letiltott_ab_aa_rajza_a_picasapy_kepehez_egyezik() -> Result
         egeret_felenged(&pad.proba, 10.0, 300.0);
 
         for (nev, hely, x) in [("nezet-ab", AB, 850.0), ("nezet-aa", AA, 888.0)] {
+            egeret_mozgat(&pad.proba, x, 52.0);
+            let ramutatas = pad.proba.rajzol();
             gomb_merese(
                 &nyugalom,
                 &format!("{nev}-letiltva"),
                 hely,
-                &RgbImage::new(hely.2, hely.3),
-                64,
+                &vagd(&ramutatas, hely),
+                8,
                 &mut hibak,
             )?;
-            egeret_mozgat(&pad.proba, x, 52.0);
-            let kep = pad.proba.rajzol();
             gomb_merese(
-                &kep,
+                &ramutatas,
                 &format!("{nev}-letiltva-ramutatas"),
                 hely,
                 &vagd(&nyugalom, hely),

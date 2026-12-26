@@ -34,13 +34,40 @@ const FORGATAS: [&str; 2] = ["rotate", "flipped"];
 /// A Visszaállítás által a mappa ini-jéből törölt kulcsok (PicasaPy `_EDIT_BOOKKEEPING_KEYS`);
 /// a `crop`, a `text`, a `moddate` és a `backuphash` megmarad.
 const VISSZA_KULCSOK: [&str; 5] = ["filters", "redo", "rotate", "flipped", "textactive"];
-/// Az eredetik ini-jéből a lánc kerül ki, és a PicaRust saját, összesített forgatása és
-/// tükrözése: a visszaállított képre már nem érvényes.
+/// A Visszaállítás által az eredetik ini-jéből törölt kulcsok: a PicasaPy csak a `filters`-t
+/// veszi ki, a PicaRust pedig a saját összesített forgatását és tükrözését is (#928). A
+/// `text`, `textactive` és `moddate` sorok a PicasaPy szerint megmaradnak.
 const EREDETI_TORLENDO: [&str; 3] = ["filters", "rotate", "flipped"];
 /// A mentés könyvelése az eredetik ini-jében, amit a visszavonás elhasznál.
 const MENTES_KONYVELES: [&str; 4] = ["filters", "moddate", "text", "textactive"];
 /// A ráégetett felirat sorai: a mentés az eredetik ini-jébe költözteti őket.
 const FELIRAT: [&str; 2] = ["text", "textactive"];
+
+/// A Visszaállítás és a Mentés visszavonása hibája az eredeti OS-hibaüzenettel együtt (#928).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct VisszaHiba {
+    pub(crate) hiba: Hiba,
+    pub(crate) lemez_szoveg: Option<String>,
+}
+
+impl From<io::Error> for VisszaHiba {
+    fn from(hiba: io::Error) -> Self {
+        let lemez_szoveg = Some(hiba.to_string());
+        Self {
+            hiba: Hiba::from(hiba),
+            lemez_szoveg,
+        }
+    }
+}
+
+impl From<Hiba> for VisszaHiba {
+    fn from(hiba: Hiba) -> Self {
+        Self {
+            hiba,
+            lemez_szoveg: None,
+        }
+    }
+}
 
 /// A kép a művelet előtt, a hibaági visszaíráshoz.
 struct Kep {
@@ -113,7 +140,7 @@ fn visszagorget(
     hatter: &Hatter,
     elotte: Option<&Kep>,
     pont: &dyn Fn(Pont) -> io::Result<()>,
-) -> Hiba {
+) -> VisszaHiba {
     let mut reszletek: Vec<String> = hatter
         .inik
         .iter()
@@ -140,13 +167,13 @@ fn visszagorget(
         }
     }
     if reszletek.is_empty() {
-        return Hiba::from(hiba);
+        return VisszaHiba::from(hiba);
     }
-    Hiba::Elter(format!(
+    VisszaHiba::from(Hiba::Elter(format!(
         "{} meghiúsult, és a korábbi fájlállapot teljes visszaállítása sem sikerült: {}",
         hatter.muvelet,
         reszletek.join("; ")
-    ))
+    )))
 }
 
 /// Amiből a hibaág dolgozik.
@@ -325,6 +352,21 @@ fn ujjlenyomat_elfelejtese(ut: &Path) -> io::Result<()> {
     allapot::kiir(&pillanatkep, &elfelejtett, &|_| Ok(())).map(drop)
 }
 
+/// A Visszaállítás a mentések láncával együtt a forgatásukat is eldobja: a későbbi Mentés
+/// visszavonása a PicasaPy szerint egyiket sem hozza vissza.
+fn mentesek_forgatasanak_elfelejtese(ut: &Path) -> io::Result<()> {
+    for (_, pillanatkep) in pillanatkepek(ut)? {
+        if let Some(mentes) = allapot::betolt(&pillanatkep) {
+            let forgatas_nelkul = allapot::Allapot {
+                fo_forgatas: [None, None],
+                ..mentes
+            };
+            allapot::kiir(&pillanatkep, &forgatas_nelkul, &|_| Ok(()))?;
+        }
+    }
+    Ok(())
+}
+
 /// Ami egy mentésről az állapotfájlba kerül.
 pub(super) struct MentesAdatai<'a> {
     pub(super) elotte: &'a [u8],
@@ -334,7 +376,7 @@ pub(super) struct MentesAdatai<'a> {
 }
 
 /// A mentés előtti forgatást, feliratsorokat és a két kép ujjlenyomatát a pillanatkép mellé
-/// menti. Ha az állapotfájl nem írható, a mentés nem bukik el: `None`.
+/// menti. Ha az állapotfájl nem írható, a mentés hibával leáll, nehogy a korábbi felirat elvesszen (#928).
 pub(super) fn mentes_meta_mentese(
     pillanatkep: &Path,
     foto_nev: &str,
@@ -342,7 +384,7 @@ pub(super) fn mentes_meta_mentese(
     eredeti_ini: &Path,
     adatai: &MentesAdatai,
     pont: &dyn Fn(Pont) -> io::Result<()>,
-) -> io::Result<Option<PathBuf>> {
+) -> io::Result<PathBuf> {
     // a sorszám újra kiosztható: az ott maradt állapot egy másik mentésé
     drop(fs::remove_file(allapotfajl(pillanatkep)));
     let regi_dok = betolt_vagy_ures(eredeti_ini)?;
@@ -358,13 +400,7 @@ pub(super) fn mentes_meta_mentese(
         // friss másolatnál nincs előzmény
         elozo_felirat: FELIRAT.map(|kulcs| regi(kulcs).filter(|_| !adatai.uj_masolat)),
     };
-    match allapot::kiir(pillanatkep, &mentes, pont) {
-        Ok(ut) => Ok(Some(ut)),
-        Err(hiba) => {
-            crate::naplo(&format!("a mentés állapotfájlja nem írható: {hiba}"));
-            Ok(None)
-        }
-    }
+    allapot::kiir(pillanatkep, &mentes, pont)
 }
 
 fn torolve(
@@ -377,7 +413,10 @@ fn torolve(
         .try_fold(dok.clone(), |dok, kulcs| dok.kulcs_torolve(nev, kulcs))
 }
 
-fn visszaallitas_pontokkal(ut: &Path, pont: &dyn Fn(Pont) -> io::Result<()>) -> Result<(), Hiba> {
+fn visszaallitas_reszlettel(
+    ut: &Path,
+    pont: &dyn Fn(Pont) -> io::Result<()>,
+) -> Result<(), VisszaHiba> {
     let (mappa, nev) = mappa_es_nev(ut).ok_or(Hiba::Lemez(2))?;
     let masolat = eredeti_ut(ut).ok_or(Hiba::NincsEredeti)?;
     let mut fo = IniNyom::olvas(mappa.join(".picasa.ini"), nev)?;
@@ -388,29 +427,17 @@ fn visszaallitas_pontokkal(ut: &Path, pont: &dyn Fn(Pont) -> io::Result<()>) -> 
         Some(kep) => kep.adatok.permissions(),
         None => fs::metadata(&masolat)?.permissions(),
     };
-    // a ráégetett felirat az eredeti képen még nincs rajta: szerkeszthetően visszakerül
-    let felirat = eredetik.ertek("text");
     // a PicasaPy új írást végez: a fájlidő a mostani
     kep_irasa(ut, &eredeti, Some(jogok), None, pont)?;
     let inik = (|| -> io::Result<()> {
         pont(Pont::Csere)?;
-        fo.frissit(|dok| {
-            let uj = match &felirat {
-                Some(felirat) if szakasz_ertek(dok, nev, "text").is_none() => {
-                    dok.ertek_beallitva(nev, "text", felirat)?
-                }
-                _ => dok.clone(),
-            };
-            torolve(&uj, nev, &VISSZA_KULCSOK)
-        })?;
+        fo.frissit(|dok| torolve(dok, nev, &VISSZA_KULCSOK))?;
         pont(Pont::Ini)?;
-        let torlendok = EREDETI_TORLENDO.iter().chain(&FELIRAT);
-        if torlendok
-            .clone()
+        if EREDETI_TORLENDO
+            .iter()
             .any(|kulcs| eredetik.ertek(kulcs).is_some())
         {
-            eredetik
-                .frissit(|dok| torolve(&torolve(dok, nev, &EREDETI_TORLENDO)?, nev, &FELIRAT))?;
+            eredetik.frissit(|dok| torolve(dok, nev, &EREDETI_TORLENDO))?;
         }
         Ok(())
     })();
@@ -423,13 +450,21 @@ fn visszaallitas_pontokkal(ut: &Path, pont: &dyn Fn(Pont) -> io::Result<()>) -> 
         };
         return Err(visszagorget(hiba, &hatter, elotte.as_ref(), pont));
     }
+    if let Err(hiba) = mentesek_forgatasanak_elfelejtese(ut) {
+        crate::naplo(&format!("a mentések állapotfájlja nem frissült: {hiba}"));
+    }
     // ha nem sikerül, a következő Visszaállítás legfeljebb fölöslegesen kérdez rá
     drop(ujjlenyomat_elfelejtese(ut));
     Ok(())
 }
 
-pub(crate) fn eredeti_visszaallitasa(ut: &Path) -> Result<(), Hiba> {
-    visszaallitas_pontokkal(ut, &|_pont| {
+#[cfg(test)]
+fn visszaallitas_pontokkal(ut: &Path, pont: &dyn Fn(Pont) -> io::Result<()>) -> Result<(), Hiba> {
+    visszaallitas_reszlettel(ut, pont).map_err(|e| e.hiba)
+}
+
+pub(crate) fn eredeti_visszaallitasa_reszlettel(ut: &Path) -> Result<(), VisszaHiba> {
+    visszaallitas_reszlettel(ut, &|_pont| {
         #[cfg(test)]
         super::kapu::varj(ut, _pont);
         #[cfg(test)]
@@ -438,10 +473,47 @@ pub(crate) fn eredeti_visszaallitasa(ut: &Path) -> Result<(), Hiba> {
     })
 }
 
-fn visszavonas_pontokkal(ut: &Path, pont: &dyn Fn(Pont) -> io::Result<()>) -> Result<(), Hiba> {
+#[cfg(test)]
+pub(crate) fn eredeti_visszaallitasa(ut: &Path) -> Result<(), Hiba> {
+    eredeti_visszaallitasa_reszlettel(ut).map_err(|e| e.hiba)
+}
+
+/// Igaz, ha a visszavonás ténylegesen változtatna az eredetik ini-jén; így elkerülhető a
+/// felesleges írás vagy írásvédett ini miatti hiba (#928).
+fn eredeti_valtozik_visszavonaskor(
+    eredetik: &IniNyom,
+    sajat: Option<&allapot::Allapot>,
+    elso_mentes: bool,
+) -> bool {
+    if ["filters", "moddate"]
+        .iter()
+        .any(|kulcs| eredetik.ertek(kulcs).is_some())
+    {
+        return true;
+    }
+    if FELIRAT.iter().enumerate().any(|(i, kulcs)| {
+        let vart = sajat.and_then(|m| m.elozo_felirat[i].as_deref());
+        eredetik.ertek(kulcs).as_deref() != vart
+    }) {
+        return true;
+    }
+    sajat.is_some_and(|mentes| {
+        FORGATAS.iter().enumerate().any(|(i, kulcs)| {
+            let vart = mentes.eredeti_forgatas[i]
+                .as_deref()
+                .filter(|_| !elso_mentes);
+            eredetik.ertek(kulcs).as_deref() != vart
+        })
+    })
+}
+
+fn visszavonas_reszlettel(
+    ut: &Path,
+    pont: &dyn Fn(Pont) -> io::Result<()>,
+) -> Result<(), VisszaHiba> {
     let (mappa, nev) = mappa_es_nev(ut).ok_or(Hiba::Lemez(2))?;
     let Some((_, pillanatkep)) = pillanatkepek(ut)?.pop() else {
-        return Err(ketertelmu(ut).unwrap_or(Hiba::NincsMentes));
+        return Err(ketertelmu(ut).unwrap_or(Hiba::NincsMentes).into());
     };
     let masolat = eredeti_ut(ut);
     let mut fo = IniNyom::olvas(mappa.join(".picasa.ini"), nev)?;
@@ -470,12 +542,6 @@ fn visszavonas_pontokkal(ut: &Path, pont: &dyn Fn(Pont) -> io::Result<()>) -> Re
         .map(fs::read)
         .transpose()?
         .is_some_and(|bajtok| bajtok == elozo_bajtok);
-    // a forgatás csak akkor jön vissza, ha a mostani kép a mentett
-    let mentes = sajat.as_ref().filter(|mentes| {
-        elotte
-            .as_ref()
-            .is_some_and(|kep| tartalom_alairas(&kep.bajtok) == mentes.mentett)
-    });
     let jogok = match &elotte {
         Some(kep) => kep.adatok.permissions(),
         None => fs::metadata(&pillanatkep)?.permissions(),
@@ -502,8 +568,9 @@ fn visszavonas_pontokkal(ut: &Path, pont: &dyn Fn(Pont) -> io::Result<()>) -> Re
                     uj = uj.ertek_beallitva(nev, kulcs, ertek)?;
                 }
             }
-            // a PicaRust mentése vette ki: csak akkor jön vissza, ha azóta nem keletkezett új
-            let forgatas = mentes
+            // a PicaRust mentése vette ki: akkor is visszajön, ha a képet közben más írta át,
+            // kivéve ha azóta új forgatás/tükrözés került a szakaszba
+            let forgatas = sajat
                 .iter()
                 .flat_map(|m| FORGATAS.iter().zip(&m.fo_forgatas));
             for (kulcs, ertek) in forgatas {
@@ -514,28 +581,31 @@ fn visszavonas_pontokkal(ut: &Path, pont: &dyn Fn(Pont) -> io::Result<()>) -> Re
             Ok(uj)
         })?;
         pont(Pont::Ini)?;
-        eredetik.frissit(|dok| {
-            let mut uj = torolve(dok, nev, &MENTES_KONYVELES)?;
-            // a korábbi mentés feliratsorai visszakerülnek
-            let elozo = sajat
-                .iter()
-                .flat_map(|m| FELIRAT.iter().zip(&m.elozo_felirat));
-            for (kulcs, ertek) in elozo {
-                if let Some(ertek) = ertek {
-                    uj = uj.ertek_beallitva(nev, kulcs, ertek)?;
+        if eredeti_valtozik_visszavonaskor(&eredetik, sajat.as_ref(), elso_mentes) {
+            eredetik.frissit(|dok| {
+                let mut uj = torolve(dok, nev, &MENTES_KONYVELES)?;
+                // a korábbi mentés feliratsorai visszakerülnek
+                let elozo = sajat
+                    .iter()
+                    .flat_map(|m| FELIRAT.iter().zip(&m.elozo_felirat));
+                for (kulcs, ertek) in elozo {
+                    if let Some(ertek) = ertek {
+                        uj = uj.ertek_beallitva(nev, kulcs, ertek)?;
+                    }
                 }
-            }
-            let Some(mentes) = mentes else {
-                return Ok(uj);
-            };
-            for (kulcs, ertek) in FORGATAS.iter().zip(&mentes.eredeti_forgatas) {
-                uj = match ertek.as_deref().filter(|_| !elso_mentes) {
-                    Some(ertek) => uj.ertek_beallitva(nev, kulcs, ertek)?,
-                    None => uj.kulcs_torolve(nev, kulcs)?,
+                let Some(mentes) = &sajat else {
+                    return Ok(uj);
                 };
-            }
-            Ok(uj)
-        })
+                for (kulcs, ertek) in FORGATAS.iter().zip(&mentes.eredeti_forgatas) {
+                    uj = match ertek.as_deref().filter(|_| !elso_mentes) {
+                        Some(ertek) => uj.ertek_beallitva(nev, kulcs, ertek)?,
+                        None => uj.kulcs_torolve(nev, kulcs)?,
+                    };
+                }
+                Ok(uj)
+            })?;
+        }
+        Ok(())
     })();
     if let Err(hiba) = inik {
         let hatter = Hatter {
@@ -555,12 +625,22 @@ fn visszavonas_pontokkal(ut: &Path, pont: &dyn Fn(Pont) -> io::Result<()>) -> Re
     Ok(())
 }
 
-pub(crate) fn utolso_mentes_visszavonasa(ut: &Path) -> Result<(), Hiba> {
-    visszavonas_pontokkal(ut, &|_pont| {
+#[cfg(test)]
+fn visszavonas_pontokkal(ut: &Path, pont: &dyn Fn(Pont) -> io::Result<()>) -> Result<(), Hiba> {
+    visszavonas_reszlettel(ut, pont).map_err(|e| e.hiba)
+}
+
+pub(crate) fn utolso_mentes_visszavonasa_reszlettel(ut: &Path) -> Result<(), VisszaHiba> {
+    visszavonas_reszlettel(ut, &|_pont| {
         #[cfg(test)]
         super::kapu::hiba(ut, _pont)?;
         Ok(())
     })
+}
+
+#[cfg(test)]
+pub(crate) fn utolso_mentes_visszavonasa(ut: &Path) -> Result<(), Hiba> {
+    utolso_mentes_visszavonasa_reszlettel(ut).map_err(|e| e.hiba)
 }
 
 #[cfg(test)]

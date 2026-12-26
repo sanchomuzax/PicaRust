@@ -745,6 +745,12 @@ impl Kezelo {
         regi_a_racsban && nezett.is_some_and(|foto| !eredeti.contains(&foto.ut))
     }
 
+    /// Fut-e még az átnevezés háttérszála, vagy vár-e az eredménye feldolgozásra.
+    #[cfg(test)]
+    pub(crate) fn atnevezes_fut(&self) -> bool {
+        matches!(self.athelyezes.szakasz, Szakasz::AtnevezesVegrehajtas(_))
+    }
+
     /// A nézőben átnevezett kép nyitva marad; a rács kijelölése útvonal szerint tér vissza.
     fn nezett_atnevezve(&self, app: &AppWindow, id: usize) {
         // a változás már követte az átnevezést (#718); a kép csak akkor nyílik újra, ha a

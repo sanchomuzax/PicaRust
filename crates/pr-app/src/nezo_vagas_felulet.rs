@@ -154,6 +154,7 @@ pub(super) fn vorosszem_auto_kesz(
 /// Szerkeszthető forrás nélküli képen (videó, olvashatatlan fájl) bezárja a nyitott eszközt.
 pub(super) fn forras_nelkuli_megse(app: &AppWindow, szerkeszto: &mut Szerkeszto) {
     szerkeszto.eszkoz_bezarasa_forras_nelkul();
+    app.global::<VagasAllapot>().set_tilt_ertek(0.0);
     app.set_szerkeszto_allapot(szerkeszto.feluleti_allapot());
     vorosszem_szinkron(app, szerkeszto);
 }

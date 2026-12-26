@@ -1,0 +1,4 @@
+mappa-menu-elo 153 335 245 29 enabled=True
+mappa-menu-szurke 153 335 245 29 enabled=False
+helyi-menu-elo 21 430 204 29 enabled=True
+helyi-menu-szurke 21 430 204 29 enabled=False

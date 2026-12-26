@@ -8,7 +8,8 @@ use slint::ComponentHandle;
 
 use super::{haladas_mutatasa, Felulet, Keres, UZENET_FORMATUM};
 use crate::mentes_masolat::eredeti::{
-    eredeti_visszaallitasa, kulso_valtozas, utolso_mentes_visszavonasa, Hiba,
+    eredeti_visszaallitasa_reszlettel, kulso_valtozas, utolso_mentes_visszavonasa_reszlettel, Hiba,
+    VisszaHiba,
 };
 use crate::{AppWindow, HibasavAllapot, MentesAllapot};
 
@@ -40,9 +41,9 @@ pub(super) enum VisszaMuvelet {
 }
 
 /// Egy hibás fájl sora: a neve és az oka (PicasaPy `f"{path.name}: {error}"`).
-fn reszlet(ut: &Path, hiba: &Hiba) -> String {
+fn reszlet(ut: &Path, hiba: &VisszaHiba) -> String {
     let nev = ut.file_name().unwrap_or_default().to_string_lossy();
-    match hiba {
+    match &hiba.hiba {
         Hiba::Ketertelmu(uzenet) | Hiba::Elter(uzenet) => format!("{nev}: {uzenet}"),
         Hiba::NincsEredeti => format!(
             "{nev}: Ehhez a képhez nincs megőrzött eredeti: {nev}. A kép melletti „Originals” és \
@@ -55,31 +56,39 @@ fn reszlet(ut: &Path, hiba: &Hiba) -> String {
         Hiba::NincsMentes => format!(
             "{nev}: Nincs visszavonható mentés: {nev} (.picasaoriginals üres vagy hiányzik)"
         ),
-        Hiba::Lemez(kod) => format!("{nev}: lemezhiba, hiba({kod})"),
+        Hiba::Lemez(_) => {
+            let ok = hiba.lemez_szoveg.as_deref().unwrap_or(UZENET_LEMEZ);
+            format!("{nev}: {ok}")
+        }
         Hiba::Formatum => format!("{nev}: {UZENET_FORMATUM}"),
     }
 }
 
 impl VisszaMuvelet {
-    pub(super) fn vegrehajt(self, ut: &Path) -> Result<(), Hiba> {
+    pub(super) fn vegrehajt(self, ut: &Path) -> Result<(), VisszaHiba> {
         match self {
-            Self::Eredeti => eredeti_visszaallitasa(ut),
-            Self::UtolsoMentes => utolso_mentes_visszavonasa(ut),
+            Self::Eredeti => eredeti_visszaallitasa_reszlettel(ut),
+            Self::UtolsoMentes => utolso_mentes_visszavonasa_reszlettel(ut),
         }
     }
 
     /// A PicasaPy hibaablakai: a Visszaállítás lemezhibájának saját címe és mondata van,
     /// minden más a fájlonkénti részletező.
-    pub(super) fn hibauzenetek(self, hibak: &[(PathBuf, Hiba)]) -> Vec<(&'static str, String)> {
+    pub(super) fn hibauzenetek(
+        self,
+        hibak: &[(PathBuf, VisszaHiba)],
+    ) -> Vec<(&'static str, String)> {
         if hibak.is_empty() {
             return Vec::new();
         }
-        let lemez = hibak.iter().any(|(_, hiba)| matches!(hiba, Hiba::Lemez(_)));
+        let lemez = hibak
+            .iter()
+            .any(|(_, hiba)| matches!(hiba.hiba, Hiba::Lemez(_)));
         let altalanos = self == Self::Eredeti && lemez;
         // az eltérő állapotról akkor is szólni kell, ha az általános lemezhiba-mondat jár
         let reszletek: Vec<String> = hibak
             .iter()
-            .filter(|(_, hiba)| !altalanos || matches!(hiba, Hiba::Elter(_)))
+            .filter(|(_, hiba)| !altalanos || matches!(hiba.hiba, Hiba::Elter(_)))
             .take(RESZLET_MAX)
             .map(|(ut, hiba)| reszlet(ut, hiba))
             .collect();

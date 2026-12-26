@@ -24,15 +24,8 @@ fn nyelvkod(ertek: &str) -> Option<&'static str> {
     }
     let reszek: Vec<&str> = normalt.split('_').collect();
     let nyelv = reszek.first().copied().unwrap_or_default();
-    let masodik = reszek.get(1).copied().unwrap_or_default();
-    let regio = if reszek.len() >= 3
-        && masodik.len() == 4
-        && masodik.chars().all(|c| c.is_ascii_alphabetic())
-    {
-        reszek[2]
-    } else {
-        masodik
-    };
+    // a PicasaPy a második részt veszi területnek, írásrendszernél is (`zh_Hans_CN`)
+    let regio = reszek.get(1).copied().unwrap_or_default();
     match (nyelv, regio) {
         ("he" | "iw", _) => Some("iw"),
         ("en", "gb" | "uk") => Some("enUK"),
@@ -154,7 +147,20 @@ mod tesztek {
         ] {
             assert_eq!(utotag_teruletbol(terulet), vart, "{terulet}");
         }
-        assert_eq!(nyelvkod("sr-Latn-RS"), Some("sr"));
-        assert_eq!(nyelvkod("zh-Hans-CN"), Some("zh-CN"));
+    }
+
+    #[test]
+    fn az_irasrendszeres_kodot_a_picasapy_szerint_ertelmezi_874() {
+        for (ertek, vart) in [
+            ("zh-Hans-CN", None),
+            ("zh-Hant-TW", None),
+            ("zh_Hans", None),
+            ("zh-CN", Some("zh-CN")),
+            ("sr-Latn-RS", Some("sr")),
+            ("en-Latn-GB", Some("en")),
+            ("pt-Latn-BR", Some("pt")),
+        ] {
+            assert_eq!(nyelvkod(ertek), vart, "{ertek}");
+        }
     }
 }

@@ -239,7 +239,10 @@ fn nezobeli_atnevezes_utan(
     }
     p.kezelo.be = hatter;
     atnevezve?;
-    var(p, "az új név a rácsban", |p| sorszam(p, uj).is_some())?;
+    // a figyelő közben a régi és az új nevet együtt is jelezheti: a kijelölés a régi eltűnésekor vált
+    var(p, "az új név a régi helyén a rácsban", |p| {
+        sorszam(p, uj).is_some() && sorszam(p, regi).is_none()
+    })?;
     utemek(p, 5);
     assert_eq!(
         p.kezelo.allapot.borrow().kijelolt_utak(),

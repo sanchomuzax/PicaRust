@@ -47,6 +47,7 @@ impl Kezelo {
                 figyelt_gyokerek,
                 kizart_gyokerek: Vec::new(),
                 befoglalo_gyokerek: Vec::new(),
+                dupla_kattintas_ms: None,
             },
         )
     }
@@ -681,6 +682,7 @@ fn a_mappak_utan_erkezo_indulo_beallitas_is_elore_keri_a_boritokat() -> Result<(
             figyelt_gyokerek: Vec::new(),
             kizart_gyokerek: Vec::new(),
             befoglalo_gyokerek: Vec::new(),
+            dupla_kattintas_ms: None,
         }),
     );
 

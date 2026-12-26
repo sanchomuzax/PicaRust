@@ -16,6 +16,12 @@ fn f2_es_elindit(p: &mut Proba, uj_nev: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Lezárult-e az átnevezés a kijelölés visszaállításával együtt. A rács frissülése megelőzheti a
+/// háttérszál eredményét, ezért a célok üressége egymagában nem elég.
+fn kijeloles_rendezve(p: &Proba) -> bool {
+    !p.kezelo.atnevezes_fut() && p.kezelo.athelyezes.kijeloles_celok.is_empty()
+}
+
 /// A háttér-beérkezést feltartva lefuttatja a felhasználói beavatkozást a rács frissülése előtt.
 fn varakozas_alatti_beavatkozas(
     p: &mut Proba,
@@ -240,7 +246,7 @@ fn tdd915_bezart_es_ellapozott_nezo_megtartja_a_tobb_elemu_racs_kijeloleset() ->
         sorszam(p, &uj).is_some()
     })?;
     var(&mut p, "a rács kijelölése visszaáll", |p| {
-        p.kezelo.athelyezes.kijeloles_celok.is_empty()
+        kijeloles_rendezve(p)
     })?;
     assert!(!p.app.get_nezo_nyitva(), "a bezárt néző újranyílt");
     assert_eq!(
@@ -266,7 +272,7 @@ fn tdd915_bezart_es_ellapozott_nezo_megtartja_a_tobb_elemu_racs_kijeloleset() ->
     })?;
     var(&mut p, "aa.jpg a rácsban", |p| sorszam(p, &uj_c).is_some())?;
     var(&mut p, "lapozott visszaállítás vége", |p| {
-        p.kezelo.athelyezes.kijeloles_celok.is_empty()
+        kijeloles_rendezve(p)
     })?;
     assert!(p.app.get_nezo_nyitva());
     assert!(
@@ -299,7 +305,7 @@ fn tdd915_varakozas_alatt_megvaltoztatott_kijeloles_megmarad() -> Result<(), Str
         sorszam(p, &forras.join("zz.jpg")).is_some()
     })?;
     var(&mut p, "a visszaállítás lezárul", |p| {
-        p.kezelo.athelyezes.kijeloles_celok.is_empty()
+        kijeloles_rendezve(p)
     })?;
     assert_eq!(
         p.kezelo.allapot.borrow().kijelolt_utak(),
@@ -320,7 +326,7 @@ fn tdd915_varakozas_alatt_megvaltoztatott_kijeloles_megmarad() -> Result<(), Str
         sorszam(p, &forras.join("yy.jpg")).is_some()
     })?;
     var(&mut p, "a Ctrl+kijelölés visszaáll", |p| {
-        p.kezelo.athelyezes.kijeloles_celok.is_empty()
+        kijeloles_rendezve(p)
     })?;
     assert_eq!(
         p.kezelo.allapot.borrow().kijelolt_utak(),
@@ -346,7 +352,7 @@ fn tdd915_varakozas_alatt_megvaltoztatott_kijeloles_megmarad() -> Result<(), Str
     var(
         &mut p,
         "a néző bezárása utáni kijelölés vége",
-        |p| p.kezelo.athelyezes.kijeloles_celok.is_empty(),
+        kijeloles_rendezve,
     )?;
     assert!(!p.app.get_nezo_nyitva());
     assert_eq!(
@@ -375,10 +381,7 @@ fn tdd915_egymas_regi_nevet_megkapo_kepek_kijelolve_maradnak() -> Result<(), Str
         sorszam(p, &forras.join("x.jpg")).is_some() && sorszam(p, &forras.join("y.jpg")).is_none()
     })?;
     utemek(&mut p, 3);
-    assert!(
-        p.kezelo.athelyezes.kijeloles_celok.is_empty(),
-        "a visszaállítás nem futott le"
-    );
+    assert!(kijeloles_rendezve(&p), "a visszaállítás nem futott le");
     let mut kijelolt = p.kezelo.allapot.borrow().kijelolt_utak();
     kijelolt.sort();
     assert_eq!(kijelolt, [forras.join("x-001.jpg"), forras.join("x.jpg")]);
@@ -433,10 +436,13 @@ fn tdd915_kozben_eltunt_kijelolt_kep_nem_akasztja_meg_a_visszaallitast() -> Resu
         Ok(())
     })?;
     var(&mut p, "zz.jpg a rácsban", |p| sorszam(p, &uj).is_some())?;
+    // a mappafigyelő a törlést az átnevezés után is jelentheti
+    let torolt = forras.join("c.jpg");
+    var(&mut p, "c.jpg eltűnt", |p| sorszam(p, &torolt).is_none())?;
     var(
         &mut p,
         "a visszaállítás az eltűnt kép ellenére lefut",
-        |p| p.kezelo.athelyezes.kijeloles_celok.is_empty(),
+        kijeloles_rendezve,
     )?;
     assert_eq!(
         p.kezelo.allapot.borrow().kijelolt_utak(),
@@ -465,7 +471,7 @@ fn tdd915_horgony_es_kurzor_az_atnevezett_horgonykepen_marad() -> Result<(), Str
             && sorszam(p, &forras.join("zz-001.jpg")).is_some()
     })?;
     var(&mut p, "a kijelölés visszaáll", |p| {
-        p.kezelo.athelyezes.kijeloles_celok.is_empty()
+        kijeloles_rendezve(p)
     })?;
     let zz_id = sorszam(&p, &forras.join("zz.jpg")).ok_or("zz.jpg")?;
     let zz1_id = sorszam(&p, &forras.join("zz-001.jpg")).ok_or("zz-001.jpg")?;
@@ -502,7 +508,7 @@ fn tdd915_horgony_es_kurzor_az_atnevezett_horgonykepen_marad() -> Result<(), Str
         sorszam(p, &forras.join("aa.jpg")).is_some()
     })?;
     var(&mut p, "nézőbeli horgony visszaáll", |p| {
-        p.kezelo.athelyezes.kijeloles_celok.is_empty()
+        kijeloles_rendezve(p)
     })?;
     let aa_id = sorszam(&p, &forras.join("aa.jpg")).ok_or("aa.jpg")?;
     let d_id = sorszam(&p, &forras.join("d.jpg")).ok_or("d.jpg")?;

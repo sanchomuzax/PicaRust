@@ -303,6 +303,7 @@ fn ma_a_kep_megnyitasa_es_a_konyvtarba_visszalepes_tartozik_mukodo_kodhoz() {
             "contextMenuRevert",
             "contextMenuLocate",
             "contextMenuDelete",
+            "contextMenuProperties",
             "folderMenuSelectAll",
             "folderMenuClearSelection",
             "folderMenuInvertSelection",
@@ -317,6 +318,7 @@ fn ma_a_kep_megnyitasa_es_a_konyvtarba_visszalepes_tartozik_mukodo_kodhoz() {
             "folderMenuHideFolder",
             "folderMenuLocate",
             "folderMenuRemoveFromPicasa",
+            "folderMenuMoveFolder",
             "folderMenuDeleteFolder",
             "collectionMenuRename",
             "collectionMenuRemove",
@@ -324,6 +326,7 @@ fn ma_a_kep_megnyitasa_es_a_konyvtarba_visszalepes_tartozik_mukodo_kodhoz() {
             "viewerMenuBackToLibrary",
             "viewerMenuRevert",
             "viewerMenuDelete",
+            "viewerMenuProperties",
             "textMenuUndo",
             "textMenuCut",
             "textMenuCopy",
@@ -331,7 +334,8 @@ fn ma_a_kep_megnyitasa_es_a_konyvtarba_visszalepes_tartozik_mukodo_kodhoz() {
             "textMenuDelete",
             "textMenuSelectAll",
             "hierMenuLocateOnDisk",
-            "hierMenuRemoveFromPicasa"
+            "hierMenuRemoveFromPicasa",
+            "hierMenuMoveFolder"
         ]
     );
     assert_eq!(
@@ -345,6 +349,7 @@ fn ma_a_kep_megnyitasa_es_a_konyvtarba_visszalepes_tartozik_mukodo_kodhoz() {
             "contextMenuRevert",
             "contextMenuLocate",
             "contextMenuDelete",
+            "contextMenuProperties",
             "folderMenuSelectAll",
             "folderMenuClearSelection",
             "folderMenuInvertSelection",
@@ -359,6 +364,7 @@ fn ma_a_kep_megnyitasa_es_a_konyvtarba_visszalepes_tartozik_mukodo_kodhoz() {
             "folderMenuHideFolder",
             "folderMenuLocate",
             "folderMenuRemoveFromPicasa",
+            "folderMenuMoveFolder",
             "folderMenuDeleteFolder",
             "collectionMenuRename",
             "collectionMenuRemove",
@@ -366,6 +372,7 @@ fn ma_a_kep_megnyitasa_es_a_konyvtarba_visszalepes_tartozik_mukodo_kodhoz() {
             "viewerMenuBackToLibrary",
             "viewerMenuRevert",
             "viewerMenuDelete",
+            "viewerMenuProperties",
             "textMenuUndo",
             "textMenuCut",
             "textMenuCopy",
@@ -373,7 +380,8 @@ fn ma_a_kep_megnyitasa_es_a_konyvtarba_visszalepes_tartozik_mukodo_kodhoz() {
             "textMenuDelete",
             "textMenuSelectAll",
             "hierMenuLocateOnDisk",
-            "hierMenuRemoveFromPicasa"
+            "hierMenuRemoveFromPicasa",
+            "hierMenuMoveFolder"
         ]
     );
     // a nézőmenü tétele ugyanazt a parancsot hívja, mint az Esc billentyű (`viewer.kerBezaras()`)

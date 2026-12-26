@@ -164,13 +164,15 @@ fn nezo_enter_584_valodi_ui_magassagon(magassag: u32) -> Result<(), String> {
             nezot_nyit_valodi_dupla_kattintassal(&mut p, 0)?;
         }
 
-        // Alt+Enter Shortcut nélkül a PicasaPy Ctrl/Alt-mérése szerint visszalép.
-        enter_modositoval(&mut p, Key::Alt);
-        assert!(
-            !p.app.get_nezo_nyitva(),
-            "A PicasaPy Ctrl/Alt-mérése szerint Alt+Enter bezárja a nézőt eszköz nélkül"
-        );
-        nezot_nyit_valodi_dupla_kattintassal(&mut p, 0)?;
+        // Az eredeti Picasa a nézőben is a Tulajdonságokat kapcsolja az Alt+Enterrel (#905);
+        // a PicasaPy ilyenkor a sima Enterrel zár.
+        for _ in 0..2 {
+            enter_modositoval(&mut p, Key::Alt);
+            assert!(
+                p.app.get_nezo_nyitva(),
+                "Az Alt+Enter a Tulajdonságokat kapcsolja, a nézőt nem zárja be"
+            );
+        }
 
         // A crop és az effektpanel valódi eszköznyitási útja egérkattintás.
         p.kattint(59.0, 152.0);

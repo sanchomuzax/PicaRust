@@ -66,18 +66,18 @@ def vegallapot(munka: Path, kimenet: Path, bemenet: Path, nev: str) -> None:
     os.utime(foto, ns=(BEMENET_IDO_NS, BEMENET_IDO_NS))
     ini = mappa / ".picasa.ini"
     ini.write_bytes(BEMENET_INI)
-    if nev == "feliratos":
+    if nev in ("feliratos", "visszaallitas-feliratos"):
         ini_modositas(ini, FELIRAT_SOROK)
     kep = cv2.imread(str(foto), cv2.IMREAD_COLOR)
     save_edited(foto, 255 - kep, EditSession.from_value("sepia=1;"))
     elvart = bemenet.read_bytes()
     eredeti_ini = mappa / ".picasaoriginals" / ".picasa.ini"
-    if nev == "feliratos":
+    if nev in ("feliratos", "visszaallitas-feliratos"):
         # a PicaRust (és az eredeti Picasa) mentése a ráégetett feliratot az eredetik
         # ini-jébe teszi át; a `save_edited` ezt a hívójára hagyja
         ini.write_bytes(ini.read_bytes().replace(FELIRAT_SOROK, b""))
         ini_modositas(eredeti_ini, FELIRAT_SOROK)
-    if nev == "visszaallitas":
+    if nev in ("visszaallitas", "visszaallitas-feliratos"):
         revert(foto)
     else:
         if nev == "ketszeri":
@@ -241,6 +241,55 @@ def menu_mentese(qt_app, ablak, kimenet: Path, azonosito: str, nev: str) -> None
     )
 
 
+def haladas_vissza(qt_app, ablak, controller, foto_sor: int, kimenet: Path) -> None:
+    """A Visszaállítás közben látszó haladásjelző képe (`haladas-vissza.png`)."""
+    import threading
+    from PySide6.QtCore import QObject, QPointF
+    import picasapy.app.save_controller as save_ctrl
+
+    eredeti = save_ctrl.revert
+    engedely = threading.Event()
+
+    def lassu(ut):
+        engedely.wait(20)
+        return eredeti(ut)
+
+    save_ctrl.revert = lassu
+    try:
+        controller.revertRowsToOriginal([foto_sor])
+        var(
+            qt_app,
+            lambda: (p := ablak.findChild(QObject, "saveProgressPanel")) is not None
+            and bool(p.property("visible")),
+            "a visszaállítás haladásjelzője nem jelent meg",
+        )
+        for _ in range(25):
+            qt_app.processEvents()
+            time.sleep(0.02)
+        panel = ablak.findChild(QObject, "saveProgressPanel")
+        szoveg_elem = ablak.findChild(QObject, "saveProgressPanelText")
+        szoveg = szoveg_elem.property("text") if szoveg_elem is not None else ""
+        if szoveg != "Fájlok visszaállítása":
+            raise RuntimeError(f"váratlan haladásjelző felirat: {szoveg!r}")
+        sarok = panel.mapToScene(QPointF(0, 0))
+        x, y = round(sarok.x()), round(sarok.y())
+        szel, mag = round(panel.property("width")), round(panel.property("height"))
+        kep = ablak.grabWindow()
+        kep.copy(x, y, szel, mag).save(str(kimenet / "haladas-vissza.png"))
+        (kimenet / "haladas-vissza.txt").write_text(
+            f"haladas-vissza={x},{y},{szel}x{mag} szoveg={szoveg!r}\n",
+            encoding="utf-8",
+        )
+    finally:
+        engedely.set()
+        save_ctrl.revert = eredeti
+    var(
+        qt_app,
+        lambda: not ablak.findChild(QObject, "saveProgressPanel").property("visible"),
+        "a visszaállítás haladásjelzője nem tűnt el",
+    )
+
+
 def racs_menu(qt_app, ablak, foto_sor: int, kimenet: Path) -> None:
     """A rács helyi menüje mentett képen, a (320, 300) pontban nyitva."""
     from PySide6.QtCore import Q_ARG, QMetaObject, Qt
@@ -277,6 +326,11 @@ def main() -> None:
         action="store_true",
         help="a rács helyi menüje (racs-menu.png és a Visszaállítás sorának helye)",
     )
+    parser.add_argument(
+        "--haladas",
+        action="store_true",
+        help="a Visszaállítás közben látszó haladásjelző panel képe (haladas-vissza.png)",
+    )
     parser.add_argument("--picasapy", type=Path, required=True)
     parser.add_argument("--munka", type=Path, required=True)
     parser.add_argument("--kimenet", type=Path, required=True)
@@ -310,7 +364,14 @@ def main() -> None:
         / "picasapy-mentes-872"
         / "bemenet.jpg"
     )
-    for nev in ("visszavonas", "visszaallitas", "ketszeri", "utolagos", "feliratos"):
+    for nev in (
+        "visszavonas",
+        "visszaallitas",
+        "ketszeri",
+        "utolagos",
+        "feliratos",
+        "visszaallitas-feliratos",
+    ):
         vegallapot(munka / "vegallapot", kimenet, bemenet, nev)
     if args.csak_vegallapot:
         return
@@ -400,6 +461,10 @@ def main() -> None:
     if args.racs_menu:
         racs_menu(qt_app, ablak, foto_sor, kimenet)
         return
+    if args.haladas:
+        haladas_vissza(qt_app, ablak, state.controller, foto_sor, kimenet)
+        sys.stdout.flush()
+        os._exit(0)
 
     loader = ablak.findChild(QObject, "saveDialogsLoader")
     if loader is None:
