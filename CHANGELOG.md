@@ -6,6 +6,10 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.116.0] - 2026-12-26
+
+- A képszerkesztő a PicasaPy-hoz hasonlóan ablakban szól, ha a kép mappája írásvédett, ha a mentés lemezhibába ütközik, ha a mentendő lépéssort az eredeti Picasa nem tudná feldolgozni, és ha egy másik program felülírta az itt készített szerkesztéseket (ezek egy gombbal visszaállíthatók). Az egyéni képarány törlésének kérdése billentyűzettel is használható. A félbehagyott szerkesztés kérdése, amely a PicasaPy-ban a kétképes nézetben jelenik meg, a kétképes nézettel együtt érkezik (#931).
+
 ## [0.115.0] - 2026-12-26
 
 - A mappa a képekkel együtt áthelyezhető: a Mappa menü Áthelyezés pontja, a mappasor és a mappafa helyi menüje bekéri a célmappát, és oda viszi a mappát a `.picasa.ini`-vel és a kísérőfájlokkal együtt. A csillagok, a feliratok, a szerkesztések és az albumtagság megmaradnak. Hiba esetén a mappa a régi helyén marad. (#937)
