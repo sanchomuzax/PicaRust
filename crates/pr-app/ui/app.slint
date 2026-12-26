@@ -19,6 +19,7 @@ import {
     TulajdonsagAllapot, TulajdonsagFiok, TulajdonsagSor,
 } from "app_osszevont.slint";
 import { Nezetvalto } from "nezetvalto.slint";
+import { CsoportosSzerkesztesAllapot, CsoportosSzerkesztesPanel } from "csoportos_szerkesztes.slint";
 import { BeallitasokSugoSzoveg } from "beallitasok_sugo.slint";
 import { HisztogramAllapot, KameraInfoSor } from "hisztogram.slint";
 import { AppAllapotSav } from "app_allapot_sav.slint";
@@ -30,7 +31,7 @@ import "fonts/OpenSans-Regular.ttf";
 import "fonts/OpenSans-Bold.ttf";
 // az eszköztipp betűje (#445): a PicasaPy Arialt kér, ez annak metrikus párja
 import "fonts/LiberationSans-Regular.ttf";
-export { AlbumElem, ProjektAllapot, ExportaltMappa, NezoFilmszalagCella, KeresoAllapot, MenuAllapot, MenuTetel, MenuPanel, MenuCim, Cella, Sor, MappaElem, NezetMenuAllapot, HelyiMenuAllapot, SzovegMenuAllapot, IdorendAllapot, IdorendPont, PicasaMappaAjanlat, TarsitasAllapot, ElsoInditasAllapot, MappakezeloSor, MappakezeloFigyelt, HibasavAllapot, MentesiCella, DiavetitesAllapot, SzerkesztoAllapot, EgyeniAranyTetel, VagasAllapot, VagasJavaslat, RejtettJelszoAllapot, AthelyezesAllapot, UjMappaAllapot, NaptarNap, EffektAllapot, EffektCsempeAdat, EffektParamAdat, FinomAllapot, HisztogramAllapot, KameraInfoSor, RetouchAllapot, VorosszemAllapot, KepalairasAllapot, ImportalasAllapot, ImportElonezetElem, DuplikatumAllapot, DuplikatumCsoport, DuplikatumKep, SzovegAllapot, SzovegBlokkAdat, SzovegRenderEredmeny, SzovegCsempe, NezoSugoAllapot, EszkoztippAllapot, BeallitasokAllapot, MentesAllapot, GyujtemenyAllapot, GyujtemenyParbeszedFajta, IdobelyegAllapot, BeallitasokSugoSzoveg, TulajdonsagAllapot, TulajdonsagSor }
+export { AlbumElem, ProjektAllapot, ExportaltMappa, NezoFilmszalagCella, KeresoAllapot, MenuAllapot, MenuTetel, MenuPanel, MenuCim, Cella, Sor, MappaElem, NezetMenuAllapot, HelyiMenuAllapot, SzovegMenuAllapot, IdorendAllapot, IdorendPont, PicasaMappaAjanlat, TarsitasAllapot, ElsoInditasAllapot, MappakezeloSor, MappakezeloFigyelt, HibasavAllapot, MentesiCella, DiavetitesAllapot, SzerkesztoAllapot, EgyeniAranyTetel, VagasAllapot, VagasJavaslat, RejtettJelszoAllapot, AthelyezesAllapot, UjMappaAllapot, NaptarNap, EffektAllapot, EffektCsempeAdat, EffektParamAdat, FinomAllapot, HisztogramAllapot, KameraInfoSor, RetouchAllapot, VorosszemAllapot, KepalairasAllapot, ImportalasAllapot, ImportElonezetElem, DuplikatumAllapot, DuplikatumCsoport, DuplikatumKep, SzovegAllapot, SzovegBlokkAdat, SzovegRenderEredmeny, SzovegCsempe, NezoSugoAllapot, EszkoztippAllapot, BeallitasokAllapot, MentesAllapot, GyujtemenyAllapot, GyujtemenyParbeszedFajta, IdobelyegAllapot, BeallitasokSugoSzoveg, TulajdonsagAllapot, TulajdonsagSor, CsoportosSzerkesztesAllapot }
 
 export component AppWindow inherits Window {
     title: "PicaRust";
@@ -749,6 +750,7 @@ export component AppWindow inherits Window {
 
         // csak nyitva létezik, a hibasáv és a kilépési kérdés alatt (#874)
         if BeallitasokAllapot.nyitva: BeallitasokParbeszed { x: 0px; y: 0px; width: root.width; height: root.height; }
+        if CsoportosSzerkesztesAllapot.aktiv: CsoportosSzerkesztesPanel { x: root.width - 274px + CsoportosSzerkesztesAllapot.eltolas-x; y: 168px + CsoportosSzerkesztesAllapot.eltolas-y; ablak-szel: root.width; ablak-mag: root.height; }
         // a hibasáv az összes ablak fölött látszik (#414, PicasaPy `MainErrorBanner.qml`)
         Hibasav { ablak-szelesseg: root.width; }
 

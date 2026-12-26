@@ -1,0 +1,53 @@
+// A Csoportos szerkesztés lebegő folyamatpanelje (#944), a PicasaPy panelje
+// szerint: 250 képpont széles, cím, mappa, haladás, Mégse gomb, húzható.
+export global CsoportosSzerkesztesAllapot {
+    in property <bool> aktiv: false; in property <string> mappa;
+    in property <int> kesz: 0; in property <int> osszes: 0;
+    in-out property <length> eltolas-x: 0px; in-out property <length> eltolas-y: 0px;
+    callback megse();
+}
+export component CsoportosSzerkesztesPanel inherits Rectangle {
+    in property <length> ablak-szel; in property <length> ablak-mag;
+    width: 250px; height: 105px; background: #f8f8f8;
+    border-width: 1px; border-color: #cdcdcd; border-radius: 4px;
+    Rectangle { x: -1px; y: -1px; width: 252px; height: 107px;
+        border-width: 1px; border-color: #33000000; border-radius: 5px; }
+    // a húzás a lenyomás abszolút helyéhez mér, több mozdulatnál sem csúszik;
+    // a Mégse gomb a húzó terület fölött marad
+    property <length> fogas-x; property <length> fogas-y;
+    property <length> kezdo-x; property <length> kezdo-y;
+    TouchArea {
+        pointer-event(esemeny) => { if (esemeny.kind == PointerEventKind.down) {
+            root.fogas-x = CsoportosSzerkesztesAllapot.eltolas-x;
+            root.fogas-y = CsoportosSzerkesztesAllapot.eltolas-y;
+            root.kezdo-x = self.absolute-position.x + self.mouse-x;
+            root.kezdo-y = self.absolute-position.y + self.mouse-y; } }
+        moved => { if (self.pressed) {
+            CsoportosSzerkesztesAllapot.eltolas-x = clamp(root.fogas-x
+                + self.absolute-position.x + self.mouse-x - root.kezdo-x,
+                -(root.ablak-szel - 274px), 24px);
+            CsoportosSzerkesztesAllapot.eltolas-y = clamp(root.fogas-y
+                + self.absolute-position.y + self.mouse-y - root.kezdo-y,
+                -168px, root.ablak-mag - 273px); } }
+    }
+    Text { x: 10px; y: 10px; width: 230px; height: 17px; text: "Csoportos szerkesztés";
+        font-size: 12px; font-weight: 700; color: #1c1b19; }
+    Text { x: 10px; y: 33px; width: 230px; height: 17px; font-size: 12px;
+        text: CsoportosSzerkesztesAllapot.mappa; color: #5a5750; overflow: elide; }
+    Rectangle { x: 10px; y: 56px; width: 230px; height: 8px; border-radius: 4px;
+        background: #dddddd; border-width: 1px; border-color: #cdcdcd;
+        Rectangle { x: 0px; y: 0px; height: parent.height; border-radius: 4px;
+            background: #3b8f00;
+            width: CsoportosSzerkesztesAllapot.osszes > 0 ? parent.width
+                * CsoportosSzerkesztesAllapot.kesz / CsoportosSzerkesztesAllapot.osszes : 0px; } }
+    Text { x: 10px; y: 75px; width: 140px; height: 16px; font-size: 11px; color: #7a776f;
+        text: CsoportosSzerkesztesAllapot.kesz + " / "
+            + CsoportosSzerkesztesAllapot.osszes + " mappa"; }
+    Rectangle { x: 160px; y: 70px; width: 80px; height: 25px; border-radius: 2px;
+        background: @linear-gradient(180deg, #fcfcfc 0%, #efefef 100%);
+        border-width: 1px; border-color: #ababab;
+        Text { width: parent.width; height: parent.height; text: "Mégse";
+            horizontal-alignment: center; vertical-alignment: center;
+            font-size: 12px; color: #1c1b19; }
+        TouchArea { clicked => { CsoportosSzerkesztesAllapot.megse(); } } }
+}

@@ -1,0 +1,509 @@
+use super::{
+    alkalmaz, allapot_nullazasa, forgat, lanc_bovitese, parancs, szoveg_lathatosag,
+    van_visszavonas, visszavonas, CsoportosParancs, Kesz,
+};
+use crate::athelyezes::tesztek::{ir, Tar};
+use crate::felulet::felulet_indulo::InduloAllapot;
+use crate::felulet::racs_tesztek::Proba;
+use crate::felulet_generalt::CsoportosSzerkesztesAllapot;
+use crate::kepernyokep::picasapy_referencia_fajl;
+use crate::racsmodell::Allapot;
+use crate::TarsitasAllapot;
+use slint::platform::{Key, PointerEventButton, WindowEvent};
+use slint::{ComponentHandle, LogicalPosition};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+type Eredmeny = Result<(), String>;
+const SZOVEG: &str = "text=1;139;9;Nyaralás;Liberation Sans;0.300000,0.600000,0.033333,0.000000;v1,4294967295,4278190080,128.000000,1.000000,0.000000,1.000000,400,0,49152;;";
+fn utemek(proba: &mut Proba, db: usize) {
+    for _ in 0..db {
+        slint::platform::update_timers_and_animations();
+        proba.kezelo.utem(&proba.app);
+    }
+}
+fn var(proba: &mut Proba, mit: &str, mut feltetel: impl FnMut(&Proba) -> bool) -> Eredmeny {
+    let veg = Instant::now() + Duration::from_secs(20);
+    while !feltetel(proba) {
+        if Instant::now() > veg {
+            return Err(format!("időtúllépés: {mit}"));
+        }
+        std::thread::sleep(Duration::from_millis(20));
+        utemek(proba, 1);
+    }
+    Ok(())
+}
+fn felulettel(nev: &str) -> Result<(Proba, Tar, PathBuf, slint::Timer), String> {
+    allapot_nullazasa();
+    let fajl = picasapy_referencia_fajl("picasapy-idobelyeg/bemenet_1.jpg")?;
+    let jpg = fs::read(fajl).map_err(|hiba| hiba.to_string())?;
+    let tar = Tar::uj(nev)?;
+    let (lib, gyorstar) = (tar.mappa("keptar")?, tar.mappa("gyorstar")?);
+    let mappa = lib.join("mappa");
+    for fajl in ["a.jpg", "b.jpg", "c.jpg"] {
+        ir(&mappa.join(fajl), &jpg)?;
+    }
+    let tartalom =
+        format!("[a.jpg]\nfilters=sepia=1;\n{SZOVEG}\n[b.jpg]\n{SZOVEG}\ntextactive=0\n");
+    ir(&mappa.join(".picasa.ini"), tartalom.as_bytes())?;
+    let mappa2 = lib.join("mappa2");
+    ir(&mappa2.join("d.jpg"), &jpg)?;
+    ir(&mappa2.join("film.mp4"), &jpg)?;
+    ir(&mappa2.join(".picasa.ini"), b"[d.jpg]\nfilters=warm=1;\n")?;
+    let mut proba = Proba::uj(680)?;
+    let munkak = Arc::clone(&proba.kezelo.munkak);
+    *proba.kezelo.allapot.borrow_mut() = Allapot::uj(4, munkak);
+    proba.kezelo.modell.ujraepit();
+    proba.kezelo.indulo = InduloAllapot::default();
+    proba
+        .kezelo
+        .olvasd_be(&gyorstar, std::slice::from_ref(&lib), true);
+    proba
+        .kezelo
+        .varj_indulora(&proba.app, Duration::from_secs(20))?;
+    let ki = proba.kezelo.felulet_ki.clone();
+    let orzo = super::bekot(&proba.app, &proba.kezelo.allapot, ki);
+    utemek(&mut proba, 4);
+    Ok((proba, tar, mappa, orzo))
+}
+fn panel(proba: &Proba) -> CsoportosSzerkesztesAllapot<'_> {
+    proba.app.global::<CsoportosSzerkesztesAllapot>()
+}
+fn reszleges(kesz: &Kesz, utak: &[PathBuf]) {
+    assert!(
+        kesz.hiba.is_some() && kesz.utak == utak[..1],
+        "{:?}",
+        kesz.hiba
+    );
+}
+fn panel_vege(proba: &mut Proba) -> Eredmeny {
+    var(proba, "panel vége", |proba| !panel(proba).get_aktiv())
+}
+fn elerheto(proba: &Proba, azonosito: &str) -> bool {
+    crate::menusor_felulet::elerheto(&proba.app, azonosito)
+}
+fn ini(mappa: &Path) -> String {
+    fs::read_to_string(mappa.join(".picasa.ini")).unwrap_or_default()
+}
+#[test]
+fn csoportos_effekt_a_menubol_es_visszavonas() -> Eredmeny {
+    let (mut proba, _tar, mappa, _orzo) = felulettel("csoportos-menubol")?;
+    assert!(!elerheto(&proba, "menuBatchSepia"));
+    assert!(!elerheto(&proba, "menuEditUndoBatchEdit"));
+    proba.kep_kattintas(0, &[])?;
+    proba.kep_kattintas(2, &[Key::Control])?;
+    assert!(elerheto(&proba, "menuBatchSepia"));
+    proba.menupont_kattintas("menuPicture", "menuBatchBlackWhite")?;
+    var(&mut proba, "csoportos effekt", |_| van_visszavonas())?;
+    let tartalom = ini(&mappa);
+    assert!(tartalom.contains("filters=sepia=1;bw=1;"), "{tartalom}");
+    assert_eq!(tartalom.matches("bw=1;").count(), 2, "{tartalom}");
+    assert!(tartalom.contains("backuphash="), "{tartalom}");
+    assert!(!panel(&proba).get_aktiv());
+    proba.menupont_kattintas("menuEdit", "menuEditUndoBatchEdit")?;
+    var(&mut proba, "visszavonás", |_| !van_visszavonas())?;
+    let tartalom = ini(&mappa);
+    assert!(tartalom.contains("filters=sepia=1;"), "{tartalom}");
+    assert!(!tartalom.contains("bw=1;"), "{tartalom}");
+    assert!(
+        !tartalom.contains("backuphash="),
+        "az előző időbélyeg nem tért vissza: {tartalom}"
+    );
+    Ok(())
+}
+#[test]
+fn forgatas_es_szoveg_a_menubol() -> Eredmeny {
+    let (mut proba, _tar, mappa, _orzo) = felulettel("csoportos-forgatas")?;
+    proba.kep_kattintas(0, &[])?;
+    proba.kep_kattintas(1, &[Key::Control])?;
+    proba.menupont_kattintas("menuPicture", "menuBatchRotateRight")?;
+    var(&mut proba, "forgatás", |_| {
+        ini(&mappa).matches("rotate=rotate(1)").count() == 2
+    })?;
+    proba.menupont_kattintas("menuPicture", "menuBatchRotateLeft")?;
+    var(&mut proba, "vissza forgatás", |_| {
+        ini(&mappa).matches("rotate=rotate(0)").count() == 2
+    })?;
+    panel_vege(&mut proba)?;
+    assert!(van_visszavonas(), "a forgatás nem vonható vissza");
+    proba.menupont_kattintas("menuPicture", "menuPictureHideText")?;
+    var(&mut proba, "szöveg elrejtése", |_| {
+        ini(&mappa).matches("textactive=0").count() == 2
+    })?;
+    panel_vege(&mut proba)?;
+    proba.menupont_kattintas("menuPicture", "menuPictureShowText")?;
+    var(&mut proba, "szöveg megjelenítése", |_| {
+        ini(&mappa).matches("textactive=1").count() == 2
+    })?;
+    panel_vege(&mut proba)?;
+    proba.menupont_kattintas("menuEdit", "menuEditUndoBatchEdit")?;
+    var(&mut proba, "szöveg visszavonása", |_| {
+        ini(&mappa).matches("textactive=0").count() == 2
+    })?;
+    Ok(())
+}
+#[test]
+fn a_hatastalan_szovegparancs_nem_viszi_el_a_visszavonast() -> Eredmeny {
+    let (mut proba, _tar, mappa, _orzo) = felulettel("csoportos-szoveg-ures")?;
+    // a c.jpg képen nincs szöveg
+    proba.kep_kattintas(2, &[])?;
+    proba.menupont_kattintas("menuPicture", "menuBatchSepia")?;
+    var(&mut proba, "szépia", |_| van_visszavonas())?;
+    assert_eq!(ini(&mappa).matches("sepia=1;").count(), 2);
+    let elotte = ini(&mappa);
+    proba.menupont_kattintas("menuPicture", "menuPictureHideText")?;
+    panel_vege(&mut proba)?;
+    assert_eq!(ini(&mappa), elotte);
+    assert!(van_visszavonas(), "az előző köteg visszavonása elveszett");
+    proba.menupont_kattintas("menuEdit", "menuEditUndoBatchEdit")?;
+    var(&mut proba, "a szépia visszavonása", |_| {
+        ini(&mappa).matches("sepia=1;").count() == 1
+    })
+}
+#[test]
+fn a_lanc_bovitese_a_picasapy_szerint() -> Eredmeny {
+    assert_eq!(lanc_bovitese("", "bw"), "bw=1;");
+    assert_eq!(lanc_bovitese("sepia=1", "bw"), "sepia=1;bw=1;");
+    assert_eq!(lanc_bovitese("bw=1;", "bw"), "bw=1;bw=1;");
+    assert_eq!(lanc_bovitese("", "unsharp"), "unsharp2=1,0.600000;");
+    assert_eq!(lanc_bovitese("redeye=1;bw=1;redeye=1;", "redeye"), "bw=1;");
+    assert_eq!(lanc_bovitese("redeye=1;", "redeye"), "");
+    for azonosito in [
+        "menuBatchRotateRight",
+        "menuBatchRotateLeft",
+        "menuBatchAutoContrast",
+        "menuBatchAutoColor",
+        "menuBatchEnhance",
+        "menuBatchSepia",
+        "menuBatchSharpen",
+        "menuBatchWarmify",
+        "menuBatchFilmGrain",
+        "menuBatchBlackWhite",
+        "menuBatchAutoRedeye",
+        "menuPictureShowText",
+        "menuPictureHideText",
+        "menuEditUndoBatchEdit",
+    ] {
+        assert_eq!(parancs(azonosito).map(|p| p.azonosito()), Some(azonosito));
+    }
+    assert_eq!(parancs("menuBatchRename"), None);
+    assert!(matches!(
+        parancs("menuBatchAutoRedeye"),
+        Some(CsoportosParancs::Effekt("redeye"))
+    ));
+    // a beírt vörösszem tag valóban javít, nem azonosság
+    let kep = image::RgbImage::from_pixel(4, 4, image::Rgb([200, 40, 30]));
+    let javitott =
+        pr_render::alkalmaz(&lanc_bovitese("", "redeye"), &kep).map_err(|hiba| hiba.to_string())?;
+    assert_eq!(javitott.get_pixel(0, 0).0, [30, 30, 30]);
+    Ok(())
+}
+#[test]
+fn tizenegy_csoportos_pont_ini_bajtra() -> Eredmeny {
+    let tar = Tar::uj("csoportos-bajt")?;
+    let pontok = [
+        ("menuBatchAutoContrast", "autolight=1;"),
+        ("menuBatchAutoColor", "autocolor=1;"),
+        ("menuBatchEnhance", "enhance=1;"),
+        ("menuBatchSepia", "sepia=1;"),
+        ("menuBatchSharpen", "unsharp2=1,0.600000;"),
+        ("menuBatchWarmify", "warm=1;"),
+        ("menuBatchFilmGrain", "grain2=1;"),
+        ("menuBatchBlackWhite", "bw=1;"),
+        ("menuBatchAutoRedeye", "redeye=1,autofull64();"),
+        ("menuBatchRotateRight", "rotate=rotate(1)"),
+        ("menuBatchRotateLeft", "rotate=rotate(3)"),
+    ];
+    for (azonosito, tag) in pontok {
+        let mappak = [tar.mappa(azonosito)?, tar.mappa(&format!("{azonosito}2"))?];
+        for mappa in &mappak {
+            ir(
+                &mappa.join(".picasa.ini"),
+                b"[a.jpg]\r\nfilters=sepia=1;\r\ncrop=rect64(1)\r\n",
+            )?;
+        }
+        let utak: Vec<PathBuf> = mappak.iter().map(|mappa| mappa.join("a.jpg")).collect();
+        let kesz = match parancs(azonosito) {
+            Some(CsoportosParancs::Effekt(nev)) => {
+                alkalmaz(&utak, nev, &AtomicBool::new(false), &|_, _, _| {})
+            }
+            Some(CsoportosParancs::Forgatas(delta)) => {
+                forgat(&utak, delta, &AtomicBool::new(false), &|_, _, _| {})
+            }
+            _ => return Err(format!("nincs parancs: {azonosito}")),
+        };
+        assert!(kesz.hiba.is_none(), "{azonosito}: {:?}", kesz.hiba);
+        for mappa in &mappak {
+            let nyers = fs::read(mappa.join(".picasa.ini")).map_err(|h| h.to_string())?;
+            let szoveg = String::from_utf8(nyers).map_err(|h| h.to_string())?;
+            let maszkolt: Vec<String> = szoveg
+                .split("\r\n")
+                .map(|sor| {
+                    if let Some(ertek) = sor.strip_prefix("backuphash=") {
+                        assert!(ertek.parse::<u64>().is_ok_and(|szam| szam > 0), "{sor}");
+                        "backuphash=X".to_owned()
+                    } else {
+                        sor.to_owned()
+                    }
+                })
+                .collect();
+            let vart = if tag.starts_with("rotate=") {
+                format!(
+                    "[a.jpg]\r\nfilters=sepia=1;\r\ncrop=rect64(1)\r\n{tag}\r\nbackuphash=X\r\n"
+                )
+            } else {
+                format!("[a.jpg]\r\nfilters=sepia=1;{tag}\r\ncrop=rect64(1)\r\nbackuphash=X\r\n")
+            };
+            assert_eq!(maszkolt.join("\r\n"), vart, "{azonosito}");
+        }
+    }
+    Ok(())
+}
+#[test]
+fn video_kimarad_es_figyelmeztetes_jon() -> Eredmeny {
+    let tar = Tar::uj("csoportos-video")?;
+    let mappa = tar.mappa("mappa")?;
+    ir(&mappa.join(".picasa.ini"), b"[a.jpg]\nstar=yes\n")?;
+    let utak = vec![mappa.join("a.jpg"), mappa.join("film.mp4")];
+    let kesz = alkalmaz(&utak, "bw", &AtomicBool::new(false), &|_, _, _| {});
+    assert!(kesz.figyelmeztetes.is_some());
+    let tartalom = ini(&mappa);
+    assert!(tartalom.contains("filters=bw=1;"), "{tartalom}");
+    assert!(!tartalom.contains("film.mp4"), "{tartalom}");
+    let kesz = alkalmaz(&utak[1..], "bw", &AtomicBool::new(false), &|_, _, _| {});
+    assert!(kesz.utak.is_empty() && kesz.figyelmeztetes.is_some());
+    let kesz = forgat(&utak, 1, &AtomicBool::new(false), &|_, _, _| {});
+    assert!(kesz.figyelmeztetes.is_some());
+    assert!(ini(&mappa).contains("rotate=rotate(1)"));
+    Ok(())
+}
+#[test]
+fn megszakitas_a_meg_nem_kezdett_mappakat_hagyja_ki() -> Eredmeny {
+    let tar = Tar::uj("csoportos-megszakitas")?;
+    let (elso, masodik) = (tar.mappa("a-mappa")?, tar.mappa("b-mappa")?);
+    let utak = vec![elso.join("a.jpg"), masodik.join("b.jpg")];
+    let megszakitva = AtomicBool::new(false);
+    let kesz = alkalmaz(&utak, "sepia", &megszakitva, &|_, kesz, osszes| {
+        assert_eq!(osszes, 2);
+        if kesz == 1 {
+            megszakitva.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+    });
+    assert!(ini(&elso).contains("filters=sepia=1;"));
+    assert!(
+        !ini(&masodik).contains("sepia"),
+        "a második mappa is íródott"
+    );
+    assert_eq!(kesz.utak.len(), 1);
+    Ok(())
+}
+#[test]
+fn szoveg_csak_a_szoveges_kepen_valtozik() -> Eredmeny {
+    let tar = Tar::uj("csoportos-szoveg")?;
+    let mappa = tar.mappa("mappa")?;
+    ir(
+        &mappa.join(".picasa.ini"),
+        format!("[a.jpg]\n{SZOVEG}\n[b.jpg]\nstar=yes\n[c.jpg]\n{SZOVEG}\ntextactive=0\n")
+            .as_bytes(),
+    )?;
+    let utak: Vec<PathBuf> = ["a.jpg", "b.jpg", "c.jpg", "film.mp4"]
+        .iter()
+        .map(|nev| mappa.join(nev))
+        .collect();
+    let kesz = szoveg_lathatosag(&utak, false, &AtomicBool::new(false), &|_, _, _| {});
+    assert_eq!(kesz.utak, vec![mappa.join("a.jpg")]);
+    assert_eq!(ini(&mappa).matches("textactive=0").count(), 2);
+    Ok(())
+}
+#[test]
+fn kesobbi_mappa_hibaja_reszleges_eredmenyt_ad() -> Eredmeny {
+    let tar = Tar::uj("csoportos-reszleges")?;
+    let keszit =
+        |nev: &str, tartalom: String| -> Result<(PathBuf, PathBuf, Vec<PathBuf>), String> {
+            let elso = tar.mappa(&format!("{nev}-a"))?;
+            let masodik = tar.mappa(&format!("{nev}-b"))?;
+            ir(&elso.join(".picasa.ini"), tartalom.as_bytes())?;
+            fs::create_dir_all(masodik.join(".picasa.ini")).map_err(|h| h.to_string())?;
+            let utak = vec![elso.join("a.jpg"), masodik.join("b.jpg")];
+            Ok((elso, masodik, utak))
+        };
+    let (elso, _, utak) = keszit("effekt", "[a.jpg]\nstar=yes\n".into())?;
+    let kesz = alkalmaz(&utak, "bw", &AtomicBool::new(false), &|_, _, _| {});
+    reszleges(&kesz, &utak);
+    assert!(ini(&elso).contains("filters=bw=1;"));
+    let (elso, _, utak) = keszit("forgatas", "[a.jpg]\nstar=yes\n".into())?;
+    let kesz = forgat(&utak, 1, &AtomicBool::new(false), &|_, _, _| {});
+    reszleges(&kesz, &utak);
+    assert!(ini(&elso).contains("rotate=rotate(1)"));
+    let (elso, _, utak) = keszit("szoveg", format!("[a.jpg]\n{SZOVEG}\n"))?;
+    let kesz = szoveg_lathatosag(&utak, false, &AtomicBool::new(false), &|_, _, _| {});
+    reszleges(&kesz, &utak);
+    assert!(ini(&elso).contains("textactive=0"));
+    let (elso, _, utak) = keszit("visszavonas", "[a.jpg]\nfilters=bw=1;\n".into())?;
+    let korabbi = vec![
+        (
+            utak[0].clone(),
+            [Some("sepia=1;".into()), None, None, None, None],
+        ),
+        (utak[1].clone(), Default::default()),
+    ];
+    let kesz = visszavonas(&korabbi, &AtomicBool::new(false), &|_, _, _| {});
+    reszleges(&kesz, &utak);
+    assert!(ini(&elso).contains("filters=sepia=1;"));
+    Ok(())
+}
+#[test]
+fn ket_mappas_menukattintas_es_visszavonas() -> Eredmeny {
+    let (mut proba, _tar, mappa, _orzo) = felulettel("csoportos-ket-mappa")?;
+    let mappa2 = mappa.with_file_name("mappa2");
+    proba.kep_kattintas(0, &[])?;
+    proba.kep_kattintas(3, &[Key::Control])?;
+    proba.menupont_kattintas("menuPicture", "menuBatchSepia")?;
+    var(&mut proba, "kétmappás effekt", |_| van_visszavonas())?;
+    assert!(ini(&mappa).contains("filters=sepia=1;sepia=1;"));
+    assert!(ini(&mappa2).contains("filters=warm=1;sepia=1;"));
+    assert_eq!(panel(&proba).get_osszes(), 2);
+    proba.menupont_kattintas("menuEdit", "menuEditUndoBatchEdit")?;
+    var(&mut proba, "kétmappás visszavonás", |_| {
+        !van_visszavonas()
+    })?;
+    assert!(ini(&mappa).contains("filters=sepia=1;") && !ini(&mappa).contains("sepia=1;sepia"));
+    assert!(ini(&mappa2).contains("filters=warm=1;") && !ini(&mappa2).contains("sepia"));
+    Ok(())
+}
+#[test]
+fn video_figyelmeztetes_szovege_a_feluleten() -> Eredmeny {
+    let (mut proba, _tar, mappa, _orzo) = felulettel("csoportos-video-felulet")?;
+    proba.kep_kattintas(0, &[])?;
+    proba.kep_kattintas(4, &[Key::Control])?;
+    proba.menupont_kattintas("menuPicture", "menuBatchBlackWhite")?;
+    var(&mut proba, "videós figyelmeztetés", |proba| {
+        !proba.app.global::<TarsitasAllapot>().get_hiba().is_empty()
+    })?;
+    assert_eq!(
+        proba.app.global::<TarsitasAllapot>().get_hiba().as_str(),
+        "Néhány képet nem sikerült módosítani a fájltípusa miatt. \
+         Megjegyzendő, hogy mozgóképekre nem lehet effektusokat alkalmazni."
+    );
+    assert!(ini(&mappa).contains("bw=1;"));
+    assert!(!ini(&mappa.with_file_name("mappa2")).contains("film.mp4"));
+    Ok(())
+}
+#[test]
+fn megse_gomb_megszakit_es_a_panel_huzhato() -> Eredmeny {
+    let (mut proba, _tar, mappa, _orzo) = felulettel("csoportos-megse")?;
+    let mappa2 = mappa.with_file_name("mappa2");
+    // nagy első ini, hogy a köteg a kattintásig biztosan fusson
+    let nagy = format!("{}\n{}", ini(&mappa), "# sor\n".repeat(60_000));
+    ir(&mappa.join(".picasa.ini"), nagy.as_bytes())?;
+    proba.kep_kattintas(0, &[])?;
+    proba.kep_kattintas(3, &[Key::Control])?;
+    proba.menupont_kattintas("menuPicture", "menuBatchSepia")?;
+    let allapot = panel(&proba);
+    assert!(
+        allapot.get_aktiv() && allapot.get_osszes() == 2 && allapot.get_kesz() == 0,
+        "induláskor nem a összes mappa száma látszik"
+    );
+    proba.kattint(926.0, 250.0, &[]); // a Mégse gomb közepe
+    panel_vege(&mut proba)?;
+    assert!(
+        ini(&mappa).contains("sepia=1;sepia=1;"),
+        "az első mappa nem íródott"
+    );
+    assert!(
+        !ini(&mappa2).contains("sepia"),
+        "a második mappa is íródott"
+    );
+    // húzás a panel címét fogva
+    panel(&proba).set_aktiv(true);
+    utemek(&mut proba, 2);
+    let ablak = proba.app.window();
+    for esemeny in [
+        WindowEvent::PointerPressed {
+            position: LogicalPosition::new(800.0, 180.0),
+            button: PointerEventButton::Left,
+        },
+        WindowEvent::PointerMoved {
+            position: LogicalPosition::new(780.0, 195.0),
+        },
+        WindowEvent::PointerMoved {
+            position: LogicalPosition::new(760.0, 210.0),
+        },
+        WindowEvent::PointerReleased {
+            position: LogicalPosition::new(760.0, 210.0),
+            button: PointerEventButton::Left,
+        },
+    ] {
+        ablak.dispatch_event(esemeny);
+    }
+    assert_eq!(panel(&proba).get_eltolas_x(), -40.0, "a panel nem húzható");
+    assert_eq!(panel(&proba).get_eltolas_y(), 30.0, "a panel nem húzható");
+    // a forgatás és a szöveg is panelt kap, Mégse gombbal
+    panel(&proba).set_aktiv(false);
+    panel(&proba).set_eltolas_x(0.0);
+    panel(&proba).set_eltolas_y(0.0);
+    // a b.jpg már rejtett szövegű, ezért az elrejtés után két sor áll
+    for (tetel, jel, darab) in [
+        ("menuBatchRotateRight", "rotate=rotate(1)", 1),
+        ("menuPictureHideText", "textactive=0", 2),
+    ] {
+        proba.menupont_kattintas("menuPicture", tetel)?;
+        assert!(
+            panel(&proba).get_aktiv() && panel(&proba).get_osszes() == 2,
+            "{tetel}: nincs panel"
+        );
+        proba.kattint(926.0, 250.0, &[]);
+        panel_vege(&mut proba)?;
+        assert_eq!(
+            ini(&mappa).matches(jel).count(),
+            darab,
+            "{tetel}: az első mappa nem íródott"
+        );
+        assert!(
+            !ini(&mappa2).contains(jel),
+            "{tetel}: a második mappa is íródott"
+        );
+    }
+    Ok(())
+}
+#[test]
+fn nezo_celkep_nelkul_szurke_es_a_nezo_kepere_hat() -> Eredmeny {
+    let (mut proba, _tar, mappa, _orzo) = felulettel("csoportos-nezo")?;
+    proba.app.set_nezo_nyitva(true);
+    assert!(!elerheto(&proba, "menuBatchSepia"));
+    proba.app.set_nezo_nyitva(false);
+    assert!(proba.kezelo.nyiss_nezot(&proba.app, 1));
+    var(&mut proba, "nézőkép", |proba| {
+        proba.app.get_nezo_kep().size().width > 0
+    })?;
+    let elotte = proba
+        .app
+        .get_nezo_kep()
+        .to_rgb8()
+        .ok_or("a néző képe nem olvasható")?
+        .as_bytes()
+        .to_vec();
+    proba.menupont_kattintas("menuPicture", "menuBatchBlackWhite")?;
+    // a nézett kép képpontjai azonnal az új állapotot mutatják
+    var(&mut proba, "nézőbeli effekt képpontjai", |proba| {
+        proba
+            .app
+            .get_nezo_kep()
+            .to_rgb8()
+            .is_some_and(|kep| kep.as_bytes() != elotte.as_slice())
+    })?;
+    let kep = proba
+        .app
+        .get_nezo_kep()
+        .to_rgb8()
+        .ok_or("a néző képe nem olvasható")?;
+    assert!(
+        kep.as_slice().iter().all(|p| p.r == p.g && p.g == p.b),
+        "a néző képe nem fekete-fehér"
+    );
+    assert_eq!(ini(&mappa).matches("bw=1;").count(), 1);
+    assert!(proba.app.global::<TarsitasAllapot>().get_hiba().is_empty());
+    Ok(())
+}
