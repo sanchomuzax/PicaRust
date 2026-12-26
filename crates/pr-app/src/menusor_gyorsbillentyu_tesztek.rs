@@ -1,3 +1,6 @@
+use std::cell::Cell;
+use std::rc::Rc;
+
 use super::*;
 
 #[test]
@@ -68,19 +71,28 @@ fn a_tiltott_pont_billentyuje_semmit_nem_valtoztat() -> Result<(), String> {
         .filter(|b| !b.is_empty())
         .collect();
     assert!(billentyuk.len() >= 20, "{billentyuk:?}");
+    let kapcsolasok = Rc::new(Cell::new(0));
+    let szamlalo = kapcsolasok.clone();
+    proba
+        .app
+        .global::<crate::TulajdonsagAllapot>()
+        .on_kapcsol(move || szamlalo.set(szamlalo.get() + 1));
     for nezoben in [false, true] {
         proba.app.set_nezo_nyitva(nezoben);
         proba.rajz();
         for billentyu in &billentyuk {
             let elotte = proba.lenyomat();
+            kapcsolasok.set(0);
             proba.billentyuzik(billentyu)?;
             if nezoben && *billentyu == "Alt+Enter" {
-                // A PicasaPy Alt+Return gyorsbillentyűje nyitott nézőnél ki van kapcsolva
-                // (MainKeyboardShortcuts.qml), ezért a néző kapja az Entert, és bezár (#584).
-                let vart = elotte.visszalepes_utan();
-                assert_eq!(proba.lenyomat(), vart, "{billentyu} a nézőben");
-                proba.app.set_nezo_nyitva(true);
-                proba.rajz();
+                // Az eredeti Picasa a nézőben is a Tulajdonságokat kapcsolja vele (gyorsbill_elteresek
+                // `alt-enter`, #905); a PicasaPy ilyenkor a sima Enterrel zár.
+                assert_eq!(proba.lenyomat(), elotte, "{billentyu} a nézőben");
+                assert_eq!(
+                    kapcsolasok.get(),
+                    1,
+                    "{billentyu} a nézőben egyszer kapcsol"
+                );
             } else {
                 assert_eq!(proba.lenyomat(), elotte, "{billentyu}, nézőben: {nezoben}");
             }
