@@ -307,6 +307,9 @@ fn a_beallitasok_altalanos_fule_felulethu_a_picasapyhoz() -> Result<(), String> 
             // a felirat, a teljes legördülő a nyíllal, illetve a célmező teljes szélessége
             ("nyelv", (145, 273, 523, 32)),
             ("import_cel", (12, 305, 556, 32)),
+            // a széles sávban a hiányzó felirat is beleférne az 5%-ba: a feliratot külön is mérjük
+            ("nyelv_felirat", (145, 273, 120, 32)),
+            ("import_cel_felirat", (12, 305, 220, 32)),
             ("nyelv_nyil", NYIL),
         ] {
             if let Some(hiba) =

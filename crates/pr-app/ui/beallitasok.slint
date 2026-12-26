@@ -593,6 +593,8 @@ export component BeallitasokParbeszed inherits Rectangle {
                         width: parent.width;
                         height: parent.height;
                         felirat: "Tallózás...";
+                        // a mappaválasztó az ablaktól függetlenül él: amíg nyitva van, nem indul másik
+                        engedelyezett: !BeallitasokAllapot.fuggoben-tallozas;
                         kattintva => {
                             BeallitasokAllapot.fokusz = 11;
                             BeallitasokAllapot.tallozas-kerve();
