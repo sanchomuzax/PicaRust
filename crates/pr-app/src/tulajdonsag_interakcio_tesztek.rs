@@ -273,7 +273,8 @@ fn csukott_panelnel_masik_kepre_valtva_a_lista_az_elejerol_indul() -> Result<(),
     // a panel a rajzoláskor jön létre, előbb nem kattintható
     let _ = rajzol(&mut proba);
     proba.app.global::<TulajdonsagAllapot>().set_gorgetes(-40.0);
-    proba.menupont_kattintas("menuView", "menuViewProperties")?;
+    let felso = proba.app.global::<MenuAllapot>().get_magassag() + 35.0;
+    proba.kattint(987.0, felso + 15.0, &[]);
     assert!(!proba.app.global::<TulajdonsagAllapot>().get_nyitva());
     proba.kep_kattintas(1, &[])?;
     proba.menupont_kattintas("menuView", "menuViewProperties")?;
