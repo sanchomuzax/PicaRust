@@ -681,8 +681,12 @@ pub fn futtat(beallitas: &Beallitas) -> Result<(), slint::PlatformError> {
     nezo_felulet::egyeni_aranyok_betoltese(beallitas.gyorstar.clone(), eredmeny_ki.clone());
     kezelo.inditsd_a_keresot(&app, &beallitas.gyorstar);
     crate::menusor_felulet::bekot(&app);
-    let _csoportos =
-        csoportos_szerkesztes_felulet::bekot(&app, &kezelo.allapot, kezelo.felulet_ki.clone());
+    let _csoportos = csoportos_szerkesztes_felulet::bekot(
+        &app,
+        &kezelo.allapot,
+        kezelo.felulet_ki.clone(),
+        &beallitas.gyorstar,
+    );
     crate::figyelmezteto_felulet::bekot(&app, &kezelo.allapot, &beallitas.gyorstar);
     let _beallitasok = crate::beallitasok_felulet::bekot_kezelo(&app, &kezelo);
     let _picasa_atvetel = crate::picasa_atvetel_felulet::bekot(

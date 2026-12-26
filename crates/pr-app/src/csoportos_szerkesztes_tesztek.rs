@@ -35,7 +35,7 @@ fn var(proba: &mut Proba, mit: &str, mut feltetel: impl FnMut(&Proba) -> bool) -
     }
     Ok(())
 }
-fn felulettel(nev: &str) -> Result<(Proba, Tar, PathBuf, slint::Timer), String> {
+fn felulettel(nev: &str) -> Result<(Proba, Tar, PathBuf, super::Orzo), String> {
     allapot_nullazasa();
     let fajl = picasapy_referencia_fajl("picasapy-idobelyeg/bemenet_1.jpg")?;
     let jpg = fs::read(fajl).map_err(|hiba| hiba.to_string())?;
@@ -65,7 +65,7 @@ fn felulettel(nev: &str) -> Result<(Proba, Tar, PathBuf, slint::Timer), String> 
             .and_then(|fajl| fajl.set_modified(ido))
             .map_err(|hiba| hiba.to_string())?;
     }
-    let mut proba = Proba::uj(680)?;
+    let mut proba = Proba::uj_szerkesztovel(680, None)?;
     let munkak = Arc::clone(&proba.kezelo.munkak);
     *proba.kezelo.allapot.borrow_mut() = Allapot::uj(4, munkak);
     proba.kezelo.modell.ujraepit();
@@ -77,7 +77,7 @@ fn felulettel(nev: &str) -> Result<(Proba, Tar, PathBuf, slint::Timer), String> 
         .kezelo
         .varj_indulora(&proba.app, Duration::from_secs(20))?;
     let ki = proba.kezelo.felulet_ki.clone();
-    let orzo = super::bekot(&proba.app, &proba.kezelo.allapot, ki);
+    let orzo = super::bekot(&proba.app, &proba.kezelo.allapot, ki, &gyorstar);
     utemek(&mut proba, 4);
     Ok((proba, tar, mappa, orzo))
 }
@@ -124,6 +124,14 @@ fn csoportos_effekt_a_menubol_es_visszavonas() -> Eredmeny {
     assert_eq!(tartalom.matches("bw=1;").count(), 2, "{tartalom}");
     assert!(tartalom.contains("backuphash="), "{tartalom}");
     assert!(!panel(&proba).get_aktiv());
+    let naplo = mappa
+        .join("../../gyorstar")
+        .join(pr_index::szerkesztes_naplo::NAPLO_FAJL);
+    let naplozott = |kep: &str| {
+        pr_index::szerkesztes_naplo::bejegyzes(&naplo, &mappa.join(kep)).map(|b| b.lanc)
+    };
+    assert_eq!(naplozott("a.jpg").as_deref(), Some("sepia=1;bw=1;"));
+    assert_eq!(naplozott("c.jpg").as_deref(), Some("bw=1;"));
     proba.menupont_kattintas("menuEdit", "menuEditUndoBatchEdit")?;
     // a menüpont azonnal kiszürkül, a fájlt a háttérszál írja
     var(&mut proba, "visszavonás", |_| {
@@ -134,6 +142,57 @@ fn csoportos_effekt_a_menubol_es_visszavonas() -> Eredmeny {
     assert!(!tartalom.contains("bw=1;"), "{tartalom}");
     // a visszavonás is írás: mindkét érintett kép friss időbélyeget kap
     assert_eq!(tartalom.matches("backuphash=").count(), 2, "{tartalom}");
+    // a naplóban sem marad a visszavont lánc: különben külső felülírásnak látszana
+    var(&mut proba, "a visszavonás naplózása", |_| {
+        naplozott("a.jpg").as_deref() == Some("sepia=1;") && naplozott("c.jpg").is_none()
+    })
+}
+/// Bezáráskor az épp írt mappa elkészül, a többi érintetlen marad.
+#[test]
+fn a_bezaras_megvarja_a_futo_mappat() -> Eredmeny {
+    let (mut proba, _tar, mappa, orzo) = felulettel("csoportos-bezaras")?;
+    let mappa2 = mappa.with_file_name("mappa2");
+    let nagy = format!("{}\n{}", ini(&mappa), "# sor\n".repeat(60_000));
+    ir(&mappa.join(".picasa.ini"), nagy.as_bytes())?;
+    ket_mappas_kijeloles(&mut proba, 3);
+    proba.menupont_kattintas("menuPicture", "menuBatchSepia")?;
+    drop(orzo);
+    let (elso, masodik) = (ini(&mappa), ini(&mappa2));
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(ini(&mappa), elso, "a bezárás után is íródott a mappa");
+    assert_eq!(ini(&mappa2), masodik, "a bezárás után is íródott a mappa");
+    assert!(!masodik.contains("sepia"), "a második mappa is íródott");
+    Ok(())
+}
+/// Futó vagy várakozó effekt alatt nincs visszavonás: a régi lépés az új effektet is elvinné.
+/// A végén csak az utolsó effekt vonódik vissza.
+#[test]
+fn futo_effekt_alatt_nincs_visszavonas_utana_az_utolso_effekte() -> Eredmeny {
+    let (mut proba, _tar, mappa, _orzo) = felulettel("csoportos-sorban")?;
+    proba.kep_kattintas(2, &[])?;
+    proba.menupont_kattintas("menuPicture", "menuBatchSepia")?;
+    var(&mut proba, "szépia", |_| van_visszavonas())?;
+    // ugyanaz a kép, közvetlen egymásutánban: a kötegek a visszavonás kérésekor még futnak
+    for tetel in [
+        "menuBatchWarmify",
+        "menuBatchBlackWhite",
+        "menuEditUndoBatchEdit",
+    ] {
+        let menu = proba.app.global::<crate::MenuAllapot>();
+        menu.invoke_csoportos_kerve(tetel.into());
+        assert!(!van_visszavonas(), "{tetel}");
+    }
+    var(&mut proba, "mindkét effekt", |_| van_visszavonas())?;
+    assert!(
+        ini(&mappa).contains("filters=sepia=1;warm=1;bw=1;"),
+        "{}",
+        ini(&mappa)
+    );
+    proba.menupont_kattintas("menuEdit", "menuEditUndoBatchEdit")?;
+    var(&mut proba, "az utolsó effekt visszavonása", |_| {
+        ini(&mappa).contains("filters=sepia=1;warm=1;") && !ini(&mappa).contains("bw=1;")
+    })?;
+    assert!(!van_visszavonas(), "a visszavont lépés nem tér vissza");
     Ok(())
 }
 #[test]
@@ -220,14 +279,11 @@ fn a_lanc_bovitese_a_picasapy_szerint() -> Eredmeny {
     assert_eq!(lanc_bovitese("sepia=1", "bw"), "sepia=1;bw=1;");
     assert_eq!(lanc_bovitese("bw=1;", "bw"), "bw=1;bw=1;");
     assert_eq!(lanc_bovitese("", "unsharp"), "unsharp2=1,0.600000;");
-    assert_eq!(lanc_bovitese("redeye=1;bw=1;redeye=1;", "redeye"), "bw=1;");
-    assert_eq!(lanc_bovitese("redeye=1;", "redeye"), "");
     // futtatott PicasaPy (`EditSession`): üres tag kiesik, minden tag lezárva
     assert_eq!(
         lanc_bovitese("sepia=1;;bw=1", "warm"),
         "sepia=1;bw=1;warm=1;"
     );
-    assert_eq!(lanc_bovitese("bw=1;;redeye=1", "redeye"), "bw=1;");
     for azonosito in [
         "menuBatchRotateRight",
         "menuBatchRotateLeft",
@@ -239,7 +295,6 @@ fn a_lanc_bovitese_a_picasapy_szerint() -> Eredmeny {
         "menuBatchWarmify",
         "menuBatchFilmGrain",
         "menuBatchBlackWhite",
-        "menuBatchAutoRedeye",
         "menuPictureShowText",
         "menuPictureHideText",
         "menuEditUndoBatchEdit",
@@ -247,14 +302,12 @@ fn a_lanc_bovitese_a_picasapy_szerint() -> Eredmeny {
         assert_eq!(parancs(azonosito).map(|p| p.azonosito()), Some(azonosito));
     }
     assert_eq!(parancs("menuBatchRename"), None);
-    assert!(matches!(
-        parancs("menuBatchAutoRedeye"),
-        Some(CsoportosParancs::Effekt("redeye"))
-    ));
+    // a megjelenítés nem ismeri az automatikus vörösszem-javítást, a tétel szürke
+    assert_eq!(parancs("menuBatchAutoRedeye"), None);
     Ok(())
 }
 #[test]
-fn tizenegy_csoportos_pont_ini_bajtra() -> Eredmeny {
+fn tiz_csoportos_pont_ini_bajtra() -> Eredmeny {
     let tar = Tar::uj("csoportos-bajt")?;
     let pontok = [
         ("menuBatchAutoContrast", "autolight=1;"),
@@ -265,7 +318,6 @@ fn tizenegy_csoportos_pont_ini_bajtra() -> Eredmeny {
         ("menuBatchWarmify", "warm=1;"),
         ("menuBatchFilmGrain", "grain2=1;"),
         ("menuBatchBlackWhite", "bw=1;"),
-        ("menuBatchAutoRedeye", "redeye=1;"),
         ("menuBatchRotateRight", "rotate=rotate(1)"),
         ("menuBatchRotateLeft", "rotate=rotate(3)"),
     ];
@@ -280,10 +332,10 @@ fn tizenegy_csoportos_pont_ini_bajtra() -> Eredmeny {
         let utak: Vec<PathBuf> = mappak.iter().map(|mappa| mappa.join("a.jpg")).collect();
         let kesz = match parancs(azonosito) {
             Some(CsoportosParancs::Effekt(nev)) => {
-                alkalmaz(&utak, nev, &AtomicBool::new(false), &|_, _, _| {})
+                alkalmaz(&utak, nev, &AtomicBool::new(false), &|_, _, _, _| {})
             }
             Some(CsoportosParancs::Forgatas(delta)) => {
-                forgat(&utak, delta, &AtomicBool::new(false), &|_, _, _| {})
+                forgat(&utak, delta, &AtomicBool::new(false), &|_, _, _, _| {})
             }
             _ => return Err(format!("nincs parancs: {azonosito}")),
         };
@@ -320,15 +372,15 @@ fn video_kimarad_es_figyelmeztetes_jon() -> Eredmeny {
     let mappa = tar.mappa("mappa")?;
     ir(&mappa.join(".picasa.ini"), b"[a.jpg]\nstar=yes\n")?;
     let utak = vec![mappa.join("a.jpg"), mappa.join("film.mp4")];
-    let kesz = alkalmaz(&utak, "bw", &AtomicBool::new(false), &|_, _, _| {});
+    let kesz = alkalmaz(&utak, "bw", &AtomicBool::new(false), &|_, _, _, _| {});
     assert!(kesz.figyelmeztetes.is_some());
     let tartalom = ini(&mappa);
     assert!(tartalom.contains("filters=bw=1;"), "{tartalom}");
     assert!(!tartalom.contains("film.mp4"), "{tartalom}");
-    let kesz = alkalmaz(&utak[1..], "bw", &AtomicBool::new(false), &|_, _, _| {});
+    let kesz = alkalmaz(&utak[1..], "bw", &AtomicBool::new(false), &|_, _, _, _| {});
     assert!(kesz.utak.is_empty() && kesz.figyelmeztetes.is_some());
     // a forgatás figyelmeztetése a kattintáskor jön, nem a végén
-    let kesz = forgat(&utak, 1, &AtomicBool::new(false), &|_, _, _| {});
+    let kesz = forgat(&utak, 1, &AtomicBool::new(false), &|_, _, _, _| {});
     assert!(kesz.figyelmeztetes.is_none() && kesz.korabbi.is_empty());
     assert!(ini(&mappa).contains("rotate=rotate(1)"));
     Ok(())
@@ -339,7 +391,7 @@ fn megszakitas_a_meg_nem_kezdett_mappakat_hagyja_ki() -> Eredmeny {
     let (elso, masodik) = (tar.mappa("a-mappa")?, tar.mappa("b-mappa")?);
     let utak = vec![elso.join("a.jpg"), masodik.join("b.jpg")];
     let megszakitva = AtomicBool::new(false);
-    let kesz = alkalmaz(&utak, "sepia", &megszakitva, &|_, kesz, osszes| {
+    let kesz = alkalmaz(&utak, "sepia", &megszakitva, &|_, _, kesz, osszes| {
         assert_eq!(osszes, 2);
         if kesz == 1 {
             megszakitva.store(true, std::sync::atomic::Ordering::Relaxed);
@@ -366,7 +418,7 @@ fn szoveg_csak_a_szoveges_kepen_valtozik() -> Eredmeny {
         .iter()
         .map(|nev| mappa.join(nev))
         .collect();
-    let kesz = szoveg_lathatosag(&utak, false, &AtomicBool::new(false), &|_, _, _| {});
+    let kesz = szoveg_lathatosag(&utak, false, &AtomicBool::new(false), &|_, _, _, _| {});
     assert_eq!(kesz.utak, vec![mappa.join("a.jpg")]);
     assert_eq!(ini(&mappa).matches("textactive=0").count(), 2);
     Ok(())
@@ -387,17 +439,17 @@ fn kesobbi_mappa_hibaja_reszleges_eredmenyt_ad() -> Eredmeny {
             Ok((elso, masodik, utak))
         };
     let (elso, masodik, utak) = keszit("effekt", "[a.jpg]\nstar=yes\n".into())?;
-    let kesz = alkalmaz(&utak, "bw", &AtomicBool::new(false), &|_, _, _| {});
+    let kesz = alkalmaz(&utak, "bw", &AtomicBool::new(false), &|_, _, _, _| {});
     reszleges(&kesz, &utak);
     assert_eq!(ini(&masodik), masodik_ini);
     assert!(ini(&elso).contains("filters=bw=1;"));
     let (elso, masodik, utak) = keszit("forgatas", "[a.jpg]\nstar=yes\n".into())?;
-    let kesz = forgat(&utak, 1, &AtomicBool::new(false), &|_, _, _| {});
+    let kesz = forgat(&utak, 1, &AtomicBool::new(false), &|_, _, _, _| {});
     reszleges(&kesz, &utak);
     assert_eq!(ini(&masodik), masodik_ini);
     assert!(ini(&elso).contains("rotate=rotate(1)"));
     let (elso, masodik, utak) = keszit("szoveg", format!("[a.jpg]\n{SZOVEG}\n"))?;
-    let kesz = szoveg_lathatosag(&utak, false, &AtomicBool::new(false), &|_, _, _| {});
+    let kesz = szoveg_lathatosag(&utak, false, &AtomicBool::new(false), &|_, _, _, _| {});
     reszleges(&kesz, &utak);
     assert_eq!(ini(&masodik), masodik_ini);
     assert!(ini(&elso).contains("textactive=0"));
@@ -406,7 +458,7 @@ fn kesobbi_mappa_hibaja_reszleges_eredmenyt_ad() -> Eredmeny {
         (utak[0].clone(), [Some("sepia=1;".into()), None]),
         (utak[1].clone(), Default::default()),
     ];
-    let kesz = visszavonas(&korabbi, &AtomicBool::new(false), &|_, _, _| {});
+    let kesz = visszavonas(&korabbi, &AtomicBool::new(false), &|_, _, _, _| {});
     reszleges(&kesz, &utak);
     assert_eq!(ini(&masodik), masodik_ini);
     assert!(ini(&elso).contains("filters=sepia=1;"));
@@ -532,7 +584,31 @@ fn nezo_celkep_nelkul_szurke_es_a_nezo_kepere_hat() -> Eredmeny {
         kep.as_slice().iter().all(|p| p.r == p.g && p.g == p.b),
         "a néző képe nem fekete-fehér"
     );
-    assert_eq!(ini(&mappa).matches("bw=1;").count(), 1);
+    // a szerkesztő útján ment: az Effektek fül látszik, és ott vonható vissza
+    let ful = |proba: &Proba| proba.app.global::<crate::EffektAllapot>().get_ful();
+    assert_eq!(ful(&proba), 2);
+    var(&mut proba, "nézőbeli mentés", |_| {
+        ini(&mappa).matches("bw=1;").count() == 1
+    })?;
+    assert!(!van_visszavonas(), "a nézőben kötegelt művelet indult");
+    proba.app.invoke_szerkeszto_esemeny("undo".into(), 0.0);
+    var(&mut proba, "nézőbeli visszavonás", |_| {
+        !ini(&mappa).contains("bw=1;")
+    })?;
+    // a filmszemcsének nincs csempéje, a kontraszt az első fülre vált
+    proba.menupont_kattintas("menuPicture", "menuBatchFilmGrain")?;
+    proba.menupont_kattintas("menuPicture", "menuBatchAutoContrast")?;
+    assert_eq!(ful(&proba), 0);
+    var(&mut proba, "filmszemcse és kontraszt", |_| {
+        ini(&mappa).contains("filters=grain2=1;autolight=1;")
+    })?;
+    // az élesítés a csempéje beállítópaneljét nyitja, addig a többi effekt szürke
+    proba.menupont_kattintas("menuPicture", "menuBatchSharpen")?;
+    assert!(proba
+        .app
+        .global::<crate::EffektAllapot>()
+        .get_param_panel_nyitva());
+    assert!(!elerheto(&proba, "menuBatchSepia"));
     assert!(proba.app.global::<TarsitasAllapot>().get_hiba().is_empty());
     Ok(())
 }
