@@ -352,7 +352,7 @@ fn tdd915_varakozas_alatt_megvaltoztatott_kijeloles_megmarad() -> Result<(), Str
     var(
         &mut p,
         "a néző bezárása utáni kijelölés vége",
-        |p| kijeloles_rendezve(p),
+        kijeloles_rendezve,
     )?;
     assert!(!p.app.get_nezo_nyitva());
     assert_eq!(
@@ -439,7 +439,7 @@ fn tdd915_kozben_eltunt_kijelolt_kep_nem_akasztja_meg_a_visszaallitast() -> Resu
     var(
         &mut p,
         "a visszaállítás az eltűnt kép ellenére lefut",
-        |p| kijeloles_rendezve(p),
+        kijeloles_rendezve,
     )?;
     assert_eq!(
         p.kezelo.allapot.borrow().kijelolt_utak(),
