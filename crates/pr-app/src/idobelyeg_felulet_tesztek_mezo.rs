@@ -3,14 +3,15 @@
 use slint::platform::Key;
 
 use super::*;
+use crate::ures_allapot::tesztek::{vagolap_ir, vagolap_olvas};
 
 /// A mező pontja a `viselkedes.txt` `eger kattintas x=` mérésének megfelelően.
-fn mezo_pont(x: f32) -> (f32, f32) {
+pub(super) fn mezo_pont(x: f32) -> (f32, f32) {
     let (dx, dy) = parbeszed_origo(680);
     (dx + 408.0 + x, dy + 130.5)
 }
 
-fn egy_kep(nev: &str) -> Result<(Proba, Tar, PathBuf, PathBuf), String> {
+pub(super) fn egy_kep(nev: &str) -> Result<(Proba, Tar, PathBuf, PathBuf), String> {
     let (jpg1, _, _) = bemenetek()?;
     felulettel(nev, 680, &[("mappa", "a.jpg", &jpg1)])
 }
@@ -49,6 +50,82 @@ fn huz(proba: &mut Proba, honnan: (f32, f32), hova: (f32, f32)) {
         button,
     });
     utemek(proba, 2);
+}
+
+/// Ctrl+betű, ahogy a billentyűzet küldi.
+pub(super) fn ctrl(proba: &mut Proba, betu: &str) {
+    let ctrl: SharedString = Key::Control.into();
+    proba
+        .app
+        .window()
+        .dispatch_event(WindowEvent::KeyPressed { text: ctrl.clone() });
+    billentyu(proba, betu);
+    proba
+        .app
+        .window()
+        .dispatch_event(WindowEvent::KeyReleased { text: ctrl });
+}
+
+/// A mért `kurzor=` és `kijelolt=` érték a megadott kezdetű sorból.
+fn mert_kurzor(meres: &str, kezdet: &str) -> Result<(usize, String), String> {
+    meres
+        .lines()
+        .find(|sor| sor.starts_with(kezdet))
+        .and_then(|sor| sor.split_once("kurzor="))
+        .and_then(|(_, tobbi)| tobbi.split_once(" kijelolt='"))
+        .and_then(|(kurzor, kijelolt)| {
+            Some((
+                kurzor.parse().ok()?,
+                kijelolt.strip_suffix('\'')?.to_owned(),
+            ))
+        })
+        .ok_or_else(|| format!("nincs kurzormérés: {kezdet}"))
+}
+
+/// A kijelölést a vágólapra másolva, a kurzort pedig egy Shift+nyíllal megmozdítva ellenőrzi:
+/// így a horgony és a kurzor helye is látszik.
+pub(super) fn kurzor_egyezik(proba: &mut Proba, meres: &str, kezdet: &str) -> Result<(), String> {
+    let (kurzor, kijelolt) = mert_kurzor(meres, kezdet)?;
+    let szoveg = allapot(proba).get_uj_ido_szoveg().to_string();
+    let masolat = |proba: &mut Proba| {
+        vagolap_ir(Some("-"));
+        ctrl(proba, "c");
+        vagolap_olvas().unwrap_or_default()
+    };
+    let elvart = if kijelolt.is_empty() {
+        "-"
+    } else {
+        kijelolt.as_str()
+    };
+    assert_eq!(masolat(proba), elvart, "{kezdet} kijelölés");
+
+    let elotte = kurzor
+        .checked_sub(kijelolt.len())
+        .filter(|&tol| !kijelolt.is_empty() && szoveg.get(tol..kurzor) == Some(&kijelolt));
+    let horgony = match elotte {
+        Some(tol) => tol,
+        None => kurzor + kijelolt.len(),
+    };
+    let (uj, nyil) = if kurzor > 0 {
+        (kurzor - 1, Key::LeftArrow)
+    } else {
+        ((kurzor + 1).min(szoveg.len()), Key::RightArrow)
+    };
+    let shift: SharedString = Key::Shift.into();
+    proba.app.window().dispatch_event(WindowEvent::KeyPressed {
+        text: shift.clone(),
+    });
+    billentyu(proba, nyil);
+    proba
+        .app
+        .window()
+        .dispatch_event(WindowEvent::KeyReleased { text: shift });
+    let varhato = szoveg
+        .get(uj.min(horgony)..uj.max(horgony))
+        .filter(|resz| !resz.is_empty())
+        .unwrap_or("-");
+    assert_eq!(masolat(proba), varhato, "{kezdet} kurzor");
+    Ok(())
 }
 
 /// Home, `tol` jobbra, majd Shift mellett `db` jobbra.
@@ -196,6 +273,7 @@ fn az_idomezo_csak_a_picasapy_altal_elfogadott_szerkesztest_engedi() -> Eredmeny
             mert_szoveg(&meres, &format!("szerkesztes {nev}:"))?,
             "{nev}"
         );
+        kurzor_egyezik(&mut proba, &meres, &format!("szerkesztes {nev}:"))?;
         allapot(&proba).invoke_megse();
         utemek(&mut proba, 1);
     }

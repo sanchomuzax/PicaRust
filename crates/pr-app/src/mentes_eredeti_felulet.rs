@@ -21,6 +21,7 @@ use crate::felulet::racs_felulet::FeluletiEsemeny;
 use crate::mappalista_nezet::TaroltErtek;
 use crate::mentes_masolat::eredeti::{
     kep_mentese, kirajzolhatatlanok, mentendok, menu_mentendok, van_mentett_masolat, Hiba,
+    VisszaHiba,
 };
 use crate::mentes_masolat::MentesOrzo;
 use crate::racsmodell::Allapot;
@@ -73,7 +74,7 @@ enum Valasz {
         nem_kerdez: bool,
     },
     KulsoVizsgalva(usize),
-    VisszaKesz(VisszaMuvelet, Vec<(PathBuf, Hiba)>),
+    VisszaKesz(VisszaMuvelet, Vec<(PathBuf, VisszaHiba)>),
     /// Egy kép mentése lezárult, sikerrel (új fájladattal) vagy hibával.
     Kep {
         ut: PathBuf,
@@ -112,14 +113,20 @@ impl Drop for Lezaro {
 }
 
 /// A köteg képenként; kilépéskor az éppen írt kép után megáll. A pánik a `panik` hiba.
-fn koteg(
+/// A lemezadat frissítését igénylő ágat (`adat_kell`) a hívó adja meg, így a részleges
+/// (`Hiba::Elter`) hibánál is újrakészül a bélyegkép.
+fn koteg<E>(
     utak: Vec<PathBuf>,
     friss_ini: bool,
     leallas: &AtomicBool,
     ki: &Sender<Valasz>,
-    panik: Hiba,
-    muvelet: impl Fn(&Path) -> Result<(), Hiba> + std::panic::RefUnwindSafe,
-) -> Vec<(PathBuf, Hiba)> {
+    panik: E,
+    adat_kell: impl Fn(&Result<(), E>) -> bool,
+    muvelet: impl Fn(&Path) -> Result<(), E> + std::panic::RefUnwindSafe,
+) -> Vec<(PathBuf, E)>
+where
+    E: Clone + From<Hiba>,
+{
     let mut hibak = Vec::new();
     for ut in utak {
         if leallas.load(Ordering::SeqCst) {
@@ -128,17 +135,18 @@ fn koteg(
         let eredmeny = if friss_ini {
             std::panic::catch_unwind(|| muvelet(&ut)).unwrap_or_else(|_| Err(panik.clone()))
         } else {
-            Err(Hiba::Lemez(2))
+            Err(E::from(Hiba::Lemez(2)))
         };
-        let uj_adat = match eredmeny {
-            Ok(()) => fs::metadata(&ut)
-                .ok()
-                .map(|meta| (meta.len(), pr_scan::modositasi_ido_ns(&meta))),
-            Err(hiba) => {
-                hibak.push((ut.clone(), hiba));
-                None
-            }
-        };
+        let uj_adat = adat_kell(&eredmeny)
+            .then(|| {
+                fs::metadata(&ut)
+                    .ok()
+                    .map(|meta| (meta.len(), pr_scan::modositasi_ido_ns(&meta)))
+            })
+            .flatten();
+        if let Err(hiba) = eredmeny {
+            hibak.push((ut.clone(), hiba));
+        }
         if ki.send(Valasz::Kep { ut, uj_adat }).is_err() {
             break;
         }
@@ -195,21 +203,54 @@ fn munkas_szal(
             Keres::Mentes(utak) => {
                 let friss_ini = bevarva();
                 let panik = Hiba::Formatum;
-                Valasz::Kesz(koteg(utak, friss_ini, &leallas, &ki, panik, kep_mentese))
+                Valasz::Kesz(koteg(
+                    utak,
+                    friss_ini,
+                    &leallas,
+                    &ki,
+                    panik,
+                    Result::is_ok,
+                    kep_mentese,
+                ))
             }
             Keres::Vissza(muvelet, utak) => {
                 let friss_ini = bevarva();
-                let panik = Hiba::Lemez(2);
+                let panik = VisszaHiba::from(Hiba::Lemez(2));
                 let vegrehajt = |ut: &Path| {
                     let eredmeny = muvelet.vegrehajt(ut);
-                    if let (Ok(()), Some(gyorstar)) = (&eredmeny, gyorstar.as_deref()) {
+                    let frissit = matches!(
+                        &eredmeny,
+                        Ok(())
+                            | Err(VisszaHiba {
+                                hiba: Hiba::Elter(_),
+                                ..
+                            })
+                    );
+                    if let (true, Some(gyorstar)) = (frissit, gyorstar.as_deref()) {
                         crate::belyeg_szerkesztes::elavult_belyegek_torlese(ut, gyorstar);
                     }
                     eredmeny
                 };
                 Valasz::VisszaKesz(
                     muvelet,
-                    koteg(utak, friss_ini, &leallas, &ki, panik, vegrehajt),
+                    koteg(
+                        utak,
+                        friss_ini,
+                        &leallas,
+                        &ki,
+                        panik,
+                        |e| {
+                            matches!(
+                                e,
+                                Ok(())
+                                    | Err(VisszaHiba {
+                                        hiba: Hiba::Elter(_),
+                                        ..
+                                    })
+                            )
+                        },
+                        vegrehajt,
+                    ),
                 )
             }
         };

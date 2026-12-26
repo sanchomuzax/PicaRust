@@ -157,6 +157,11 @@ impl ProbaOra {
 
     /// Előreléptet, lefuttatja a lejárt időzítőket, majd újra járatja az órát.
     pub(crate) fn leptet(self, ido: Duration) {
+        self.tovabb(ido);
+    }
+
+    /// Mint a `leptet`, de az óra állva marad: az ismétlő időzítőkhöz kis lépésekben.
+    pub(crate) fn tovabb(&self, ido: Duration) {
         ORA.set(OraAllapot {
             alap: ora_most() + ido,
             ..ORA.get()
