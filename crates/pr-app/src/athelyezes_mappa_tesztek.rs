@@ -494,7 +494,7 @@ fn irasvedett_forras_szulo_eseten_egy_kep_sem_vesz_el() -> Eredmeny {
     match eredmeny {
         Ok(kesz) => assert_eq!(fs::read(kesz.uj.join("a.jpg"))?, b"elso kep"),
         Err(hiba) => {
-            // a `meres.txt` irasvedett_forras_szulo esete: a hiba a forrás útját nevezi meg
+            // a futtatott PicasaPy szerint a hiba a forrás útját nevezi meg
             let ut = format!("Engedély megtagadva: '{}'", forras.display());
             assert!(hiba.contains(&ut), "{hiba}");
             assert_eq!(fs::read(forras.join("a.jpg"))?, b"elso kep");
