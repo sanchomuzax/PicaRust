@@ -1,0 +1,1 @@
+viewerMenuRevert=641,435,211x29 engedelyezett=True

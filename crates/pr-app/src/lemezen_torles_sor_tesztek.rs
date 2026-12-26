@@ -582,3 +582,26 @@ fn a_kulon_kerdes_felulethuseg_merese() -> Result<(), String> {
     let _ = fs::remove_dir_all(&gyoker);
     Ok(())
 }
+
+/// A pillanatkép melletti mentés-állapotfájl a lemezről törléskor is a képpel megy (#873).
+#[test]
+fn a_mentes_allapotfajlja_a_lemezrol_torleskor_a_keppel_megy() -> Result<(), String> {
+    let gyoker = proba_mappa("allapotfajl")?;
+    let kep = gyoker.join("a.jpg");
+    ir(&kep, b"jpeg")?;
+    let pillanatok = gyoker.join(".picasaoriginals/.picasapy-snapshots");
+    fs::create_dir_all(&pillanatok).map_err(|e| e.to_string())?;
+    let allapot = pillanatok.join("a.1.jpg.picarust-state");
+    ir(&pillanatok.join("a.1.jpg"), b"pillanat")?;
+    ir(&allapot, b"allapot")?;
+    let lomtar = gyoker.join("Trash");
+
+    let (toroltek, hibak) = super::torles_vegrehajt(vec![kep.clone()], true, Some(lomtar.clone()));
+
+    assert!(hibak.is_empty(), "{hibak:?}");
+    assert_eq!(toroltek, [kep]);
+    assert!(!allapot.exists(), "az állapotfájl ott maradt");
+    assert!(lomtar.join("files/a.1.jpg.picarust-state").is_file());
+    let _ = fs::remove_dir_all(&gyoker);
+    Ok(())
+}
