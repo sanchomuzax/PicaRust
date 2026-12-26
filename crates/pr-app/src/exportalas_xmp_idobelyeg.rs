@@ -19,13 +19,18 @@ pub(crate) fn idobelyeg_xmp(csomag: Option<&[u8]>, felvetel_iso: &str) -> Option
     let Some(nyers_bajtok) = csomag else {
         return uj_csomag(felvetel_iso);
     };
-    let nyers = std::str::from_utf8(nyers_bajtok).ok()?;
-    let (kezd, veg) = gyoker_hatarai(nyers)?;
-    let friss = datum_frissitve(&nyers[kezd..veg], felvetel_iso)?;
+    let (kezd, veg) = gyoker_hatarai(nyers_bajtok)?;
+    // csak a gyökérnek kell UTF-8-nak lennie: a körülötte álló bájtok változatlanul maradnak,
+    // ahogy a PicasaPy is meghagyja őket (mérve: `xmp_kivuli_bajt_*`)
+    let gyoker = std::str::from_utf8(nyers_bajtok.get(kezd..veg)?).ok()?;
+    let friss = datum_frissitve(gyoker, felvetel_iso)?;
     Some(
-        [&nyers[..kezd], &friss, &nyers[veg..]]
-            .concat()
-            .into_bytes(),
+        [
+            &nyers_bajtok[..kezd],
+            friss.as_bytes(),
+            &nyers_bajtok[veg..],
+        ]
+        .concat(),
     )
 }
 
@@ -48,16 +53,22 @@ fn uj_csomag(felvetel_iso: &str) -> Option<Vec<u8>> {
 
 /// A gyökérelem, a `xmpmeta` határai (bármely előtaggal). Nélküle a PicasaPy sem nyúl a
 /// csomaghoz (mérve: `xmp_gyoker_nelkul_*`).
-fn gyoker_hatarai(nyers: &str) -> Option<(usize, usize)> {
-    nyers.match_indices('<').find_map(|(kezd, _)| {
+fn gyoker_hatarai(nyers: &[u8]) -> Option<(usize, usize)> {
+    let kezdetek = nyers.iter().enumerate().filter(|(_, &b)| b == b'<');
+    kezdetek.map(|(hely, _)| hely).find_map(|kezd| {
         let utana = &nyers[kezd + 1..];
-        let hossz = utana.find(|j: char| j.is_whitespace() || matches!(j, '>' | '/'))?;
+        let hossz = utana
+            .iter()
+            .position(|&b| b.is_ascii_whitespace() || matches!(b, b'>' | b'/'))?;
         let nev = &utana[..hossz];
-        if nev.rsplit(':').next() != Some("xmpmeta") {
+        if nev.rsplit(|&b| b == b':').next() != Some(b"xmpmeta".as_slice()) {
             return None;
         }
-        let zaro = format!("</{nev}>");
-        let veg = nyers.rfind(&zaro)? + zaro.len();
+        let zaro = [b"</".as_slice(), nev, b">"].concat();
+        let veg = nyers
+            .windows(zaro.len())
+            .rposition(|ablak| ablak == zaro.as_slice())?
+            + zaro.len();
         (veg > kezd).then_some((kezd, veg))
     })
 }

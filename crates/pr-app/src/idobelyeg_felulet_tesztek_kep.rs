@@ -229,6 +229,37 @@ fn a_parbeszed_kepei_a_picasapyval_egyeznek() -> Eredmeny {
         .err(),
     );
 
+    // Billentyűvel lapozott naptár: a fókuszkeret az Előző hónap gombon, áprilisi napok
+    billentyu(&mut proba, Key::Tab);
+    billentyu(&mut proba, " ");
+    let kep_lapozott = rajzol(&proba, 680);
+    // A lapozott hónapcímnek csak a helyét vetjük össze: a Qt a hónapnév egyes betűit fél
+    // képpontra teszi, a Slint szoftveres rajzolója egészre (mért eltérés 118/2352).
+    for (nev, terulet) in [
+        ("naptar-fokusz-gomb", (244, 278, 80, 25)),
+        ("naptar-lapozott-racs", (244, 307, 304, 281)),
+    ] {
+        hibak.extend(
+            png_osszevet(
+                &format!("idobelyeg-{nev}"),
+                &kep_lapozott,
+                680,
+                (terulet.0, terulet.1),
+                "picasapy-idobelyeg/dialog_calendar_lapozva.png",
+                terulet,
+            )
+            .err(),
+        );
+    }
+    hibak.extend(
+        tinta_helye(
+            &kep_lapozott,
+            "dialog_calendar_lapozva.png",
+            (340, 280, 112, 21),
+        )
+        .err(),
+    );
+
     // Egy kép címsora
     proba.app.global::<IdobelyegAllapot>().invoke_megse();
     proba.kezelo.kijeloles.mappa_valtas();

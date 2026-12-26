@@ -5,13 +5,16 @@
 //!
 //! Ami mögött ma nincs funkció, az szürke; a képtárba író tételek mind ilyenek.
 
-use slint::{ComponentHandle, Model, ModelRc, VecModel};
+use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 use crate::helyimenu::{self, Fajta, Tetel};
 use crate::megnyitas_ezzel::Program;
 use crate::menusor_felulet::{elerheto, menu_sugo, mnemonik_nelkul};
 use crate::szovegmenu_felulet;
-use crate::{AppWindow, HelyiMenuAllapot, MenuAllapot, MenuPanel, MenuTetel, TarsitasAllapot};
+use crate::{
+    gyujtemeny_lista, AppWindow, GyujtemenyAllapot, HelyiMenuAllapot, MenuAllapot, MenuPanel,
+    MenuTetel, TarsitasAllapot,
+};
 
 const KEP_MENU: &str = "photoContextMenu";
 const NEZO_MENU: &str = "viewerContextMenu";
@@ -56,6 +59,8 @@ pub(crate) const TARSITAS_FELTETELEK: &[&str] = &[NEM_NATIV, NATIV, VAN_PROGRAM]
 const TARSITAS_ALMENU: &str = "contextMenuOpenWithMenu";
 const PROGRAMOK_HELYE: &str = "contextMenuOpenWithInstantiator";
 const PROGRAM_TETEL: &str = "contextMenuOpenWithApp";
+/// Az „Áthelyezés gyűjteménybe” almenü saját gyűjteményeinek helye (#904).
+const GYUJTEMENYEK_HELYE: &str = "folderContextMenuMoveToCollectionRepeater";
 
 /// A programtétel azonosítójában a program; a tétel mintájánál (`contextMenuOpenWithApp`) üres.
 pub fn program_azonosito(tetel: &str) -> Option<&str> {
@@ -90,6 +95,18 @@ pub(crate) const ALBUM_FELTETELEK: &[&str] = &[
 
 fn felirat(tetel: &Tetel) -> String {
     mnemonik_nelkul(&crate::programnev::felirat(tetel.magyar))
+}
+
+/// A rejtett mappán az elrejtés tétele megjelenítés (a tábla `menu.folderHidden` változata).
+fn mostani_felirat(app: &AppWindow, tetel: &Tetel) -> String {
+    let rejtett = tetel.azonosito == "folderMenuHideFolder"
+        && gyujtemeny_lista::rejtett_besorolas(
+            &app.global::<HelyiMenuAllapot>().get_mappa_kategoria(),
+        );
+    match (rejtett, tetel.valtozatok.first()) {
+        (true, Some(valtozat)) => mnemonik_nelkul(&crate::programnev::felirat(valtozat.magyar)),
+        _ => felirat(tetel),
+    }
 }
 
 /// A futásidőben épülő csoportok közül az albumoknak ma nincs forrásuk; a társított programokat
@@ -138,9 +155,24 @@ fn album_nezet_sorrend(tetelek: &[Tetel], album_nezet: bool) -> Vec<Tetel> {
     sorrend
 }
 
-/// Minden mappa a Mappák gyűjteményben van, mert más gyűjtemény még nincs.
-fn pipalt(azonosito: &str) -> bool {
-    azonosito == "folderContextMenuMoveToCollectionBuiltin_Folders"
+/// A jobb kattintott mappa mostani gyűjteménye pipált.
+fn pipalt(app: &AppWindow, azonosito: &str) -> bool {
+    let helyi = app.global::<HelyiMenuAllapot>();
+    gyujtemeny_lista::menu_pipalt(azonosito, &helyi.get_mappa_kategoria())
+}
+
+/// Egy saját gyűjtemény tétele; a neve adat, ezért változatlanul jelenik meg.
+fn gyujtemeny_eleme(app: &AppWindow, nev: &SharedString) -> MenuTetel {
+    let azonosito = format!("{}{nev}", gyujtemeny_lista::SAJAT_TETEL);
+    MenuTetel {
+        tiltott: !elerheto(app, &azonosito),
+        pipalt: pipalt(app, &azonosito),
+        azonosito: azonosito.into(),
+        felirat: nev.clone(),
+        kapcsolhato: true,
+        almenu: -1,
+        ..MenuTetel::default()
+    }
 }
 
 /// A panel sorai; az almenük panelje közben a `panelek` végére kerül.
@@ -159,6 +191,9 @@ fn sorok(
                     .iter()
                     .map(|program| program_eleme(app, program)),
             );
+        } else if tetel.azonosito == GYUJTEMENYEK_HELYE {
+            let nevek = app.global::<GyujtemenyAllapot>().get_nevek();
+            sorok.extend(nevek.iter().map(|nev| gyujtemeny_eleme(app, &nev)));
         } else if tetel.fajta != Fajta::Dinamikus {
             if lathato(tetel, k) {
                 sorok.push(menu_eleme(app, tetel, k, panelek));
@@ -207,14 +242,14 @@ fn menu_eleme(
     };
     MenuTetel {
         azonosito: tetel.azonosito.into(),
-        felirat: felirat(tetel).into(),
+        felirat: mostani_felirat(app, tetel).into(),
         gyorsbillentyu: billentyu.into(),
         elvalaszto,
         tiltott: !elvalaszto && almenu < 0 && !elerheto(app, tetel.azonosito),
         sajat: tetel.sajat,
         sugo: menu_sugo(tetel.sajat).into(),
         kapcsolhato: tetel.kapcsolhato,
-        pipalt: pipalt(tetel.azonosito),
+        pipalt: pipalt(app, tetel.azonosito),
         // a dupla kattintás alapértelmezett művelete (`ui-audit-context-menus.md` 2.)
         felkover: FELKOVER_TETELEK.contains(&tetel.azonosito),
         almenu,
@@ -408,7 +443,7 @@ pub fn bekot(app: &AppWindow) {
     helyi.on_mappa_kerve(move |x, y| {
         let Some(app) = gyenge.upgrade() else { return };
         let allapot = app.global::<HelyiMenuAllapot>();
-        let menu = if allapot.get_mappa_rejtett() {
+        let menu = if allapot.get_mappa_rejtett() || allapot.get_mappa_gyujtemeny_fejlec() {
             GYUJTEMENY_MENU
         } else if allapot.get_mappa_koztes() {
             KOZTES_MAPPA_MENU

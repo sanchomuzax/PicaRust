@@ -9,6 +9,7 @@ pub fn lathato_sorok() -> Vec<MappaRendezesiSor> {
             datum: Some("2024-01-01".into()),
             osszmeret: 10,
             utolso_valtozas: 1700000010000000000,
+            kategoria: None,
         },
         MappaRendezesiSor {
             nev: "9-kezd".into(),
@@ -17,6 +18,7 @@ pub fn lathato_sorok() -> Vec<MappaRendezesiSor> {
             datum: Some("2020-05-06".into()),
             osszmeret: 6,
             utolso_valtozas: 1700000030000000000,
+            kategoria: None,
         },
         MappaRendezesiSor {
             nev: "Beta".into(),
@@ -25,6 +27,7 @@ pub fn lathato_sorok() -> Vec<MappaRendezesiSor> {
             datum: Some("2022-03-04".into()),
             osszmeret: 10,
             utolso_valtozas: 1700000020000000000,
+            kategoria: None,
         },
         MappaRendezesiSor {
             nev: "STRASSE".into(),
@@ -33,6 +36,7 @@ pub fn lathato_sorok() -> Vec<MappaRendezesiSor> {
             datum: Some("2021-02-03".into()),
             osszmeret: 5,
             utolso_valtozas: 1700000040000000000,
+            kategoria: None,
         },
         MappaRendezesiSor {
             nev: "Straße".into(),
@@ -41,6 +45,7 @@ pub fn lathato_sorok() -> Vec<MappaRendezesiSor> {
             datum: Some("2021-02-03".into()),
             osszmeret: 5,
             utolso_valtozas: 1700000040000000000,
+            kategoria: None,
         },
         MappaRendezesiSor {
             nev: "beta".into(),
@@ -49,6 +54,7 @@ pub fn lathato_sorok() -> Vec<MappaRendezesiSor> {
             datum: Some("2022-03-04".into()),
             osszmeret: 10,
             utolso_valtozas: 1700000020000000000,
+            kategoria: None,
         },
         MappaRendezesiSor {
             nev: "csak-rejtett".into(),
@@ -57,6 +63,7 @@ pub fn lathato_sorok() -> Vec<MappaRendezesiSor> {
             datum: Some("2023-07-08".into()),
             osszmeret: 13,
             utolso_valtozas: 1700000070000000000,
+            kategoria: None,
         },
         MappaRendezesiSor {
             nev: "dupla".into(),
@@ -65,6 +72,7 @@ pub fn lathato_sorok() -> Vec<MappaRendezesiSor> {
             datum: Some("2021-02-03".into()),
             osszmeret: 5,
             utolso_valtozas: 1700000040000000000,
+            kategoria: None,
         },
         MappaRendezesiSor {
             nev: "dupla".into(),
@@ -73,6 +81,7 @@ pub fn lathato_sorok() -> Vec<MappaRendezesiSor> {
             datum: Some("2021-02-03".into()),
             osszmeret: 5,
             utolso_valtozas: 1700000040000000000,
+            kategoria: None,
         },
         MappaRendezesiSor {
             nev: "datum-nelkul".into(),
@@ -81,6 +90,7 @@ pub fn lathato_sorok() -> Vec<MappaRendezesiSor> {
             datum: None,
             osszmeret: 8,
             utolso_valtozas: 1700000100000000000,
+            kategoria: None,
         },
         MappaRendezesiSor {
             nev: "kezi-kepdatum".into(),
@@ -89,6 +99,7 @@ pub fn lathato_sorok() -> Vec<MappaRendezesiSor> {
             datum: Some("2025-02-03T04:05:06".into()),
             osszmeret: 10,
             utolso_valtozas: 1709251200000000000,
+            kategoria: None,
         },
         MappaRendezesiSor {
             nev: "modositott-kep".into(),
@@ -97,6 +108,7 @@ pub fn lathato_sorok() -> Vec<MappaRendezesiSor> {
             datum: Some("2024-01-01T00:00:00".into()),
             osszmeret: 9,
             utolso_valtozas: 1706745600000000000,
+            kategoria: None,
         },
         MappaRendezesiSor {
             nev: "rejtett-kep".into(),
@@ -105,6 +117,7 @@ pub fn lathato_sorok() -> Vec<MappaRendezesiSor> {
             datum: Some("2023-07-08".into()),
             osszmeret: 13,
             utolso_valtozas: 1700000060000000000,
+            kategoria: None,
         },
         MappaRendezesiSor {
             nev: "szamitott-datum".into(),
@@ -113,6 +126,7 @@ pub fn lathato_sorok() -> Vec<MappaRendezesiSor> {
             datum: Some("2024-01-01T00:00:00".into()),
             osszmeret: 7,
             utolso_valtozas: 1704067200000000000,
+            kategoria: None,
         },
         MappaRendezesiSor {
             nev: "Árvíz".into(),
@@ -121,6 +135,7 @@ pub fn lathato_sorok() -> Vec<MappaRendezesiSor> {
             datum: Some("2020-05-06".into()),
             osszmeret: 6,
             utolso_valtozas: 1700000030000000000,
+            kategoria: None,
         },
         MappaRendezesiSor {
             nev: "árvíz".into(),
@@ -129,6 +144,7 @@ pub fn lathato_sorok() -> Vec<MappaRendezesiSor> {
             datum: Some("2020-05-06".into()),
             osszmeret: 6,
             utolso_valtozas: 1700000030000000000,
+            kategoria: None,
         },
     ]
 }
@@ -142,6 +158,7 @@ pub fn minden_sorok() -> Vec<MappaRendezesiSor> {
             datum: Some("2024-01-01".into()),
             osszmeret: 10,
             utolso_valtozas: 1700000010000000000,
+            kategoria: None,
         },
         MappaRendezesiSor {
             nev: "9-kezd".into(),
@@ -150,6 +167,7 @@ pub fn minden_sorok() -> Vec<MappaRendezesiSor> {
             datum: Some("2020-05-06".into()),
             osszmeret: 6,
             utolso_valtozas: 1700000030000000000,
+            kategoria: None,
         },
         MappaRendezesiSor {
             nev: "Beta".into(),
@@ -158,6 +176,7 @@ pub fn minden_sorok() -> Vec<MappaRendezesiSor> {
             datum: Some("2022-03-04".into()),
             osszmeret: 10,
             utolso_valtozas: 1700000020000000000,
+            kategoria: None,
         },
         MappaRendezesiSor {
             nev: "STRASSE".into(),
@@ -166,6 +185,7 @@ pub fn minden_sorok() -> Vec<MappaRendezesiSor> {
             datum: Some("2021-02-03".into()),
             osszmeret: 5,
             utolso_valtozas: 1700000040000000000,
+            kategoria: None,
         },
         MappaRendezesiSor {
             nev: "Straße".into(),
@@ -174,6 +194,7 @@ pub fn minden_sorok() -> Vec<MappaRendezesiSor> {
             datum: Some("2021-02-03".into()),
             osszmeret: 5,
             utolso_valtozas: 1700000040000000000,
+            kategoria: None,
         },
         MappaRendezesiSor {
             nev: "beta".into(),
@@ -182,6 +203,7 @@ pub fn minden_sorok() -> Vec<MappaRendezesiSor> {
             datum: Some("2022-03-04".into()),
             osszmeret: 10,
             utolso_valtozas: 1700000020000000000,
+            kategoria: None,
         },
         MappaRendezesiSor {
             nev: "csak-rejtett".into(),
@@ -190,6 +212,7 @@ pub fn minden_sorok() -> Vec<MappaRendezesiSor> {
             datum: Some("2023-07-08".into()),
             osszmeret: 13,
             utolso_valtozas: 1700000070000000000,
+            kategoria: None,
         },
         MappaRendezesiSor {
             nev: "dupla".into(),
@@ -198,6 +221,7 @@ pub fn minden_sorok() -> Vec<MappaRendezesiSor> {
             datum: Some("2021-02-03".into()),
             osszmeret: 5,
             utolso_valtozas: 1700000040000000000,
+            kategoria: None,
         },
         MappaRendezesiSor {
             nev: "dupla".into(),
@@ -206,6 +230,7 @@ pub fn minden_sorok() -> Vec<MappaRendezesiSor> {
             datum: Some("2021-02-03".into()),
             osszmeret: 5,
             utolso_valtozas: 1700000040000000000,
+            kategoria: None,
         },
         MappaRendezesiSor {
             nev: "datum-nelkul".into(),
@@ -214,6 +239,7 @@ pub fn minden_sorok() -> Vec<MappaRendezesiSor> {
             datum: None,
             osszmeret: 8,
             utolso_valtozas: 1700000100000000000,
+            kategoria: None,
         },
         MappaRendezesiSor {
             nev: "kezi-kepdatum".into(),
@@ -222,6 +248,7 @@ pub fn minden_sorok() -> Vec<MappaRendezesiSor> {
             datum: Some("2025-02-03T04:05:06".into()),
             osszmeret: 10,
             utolso_valtozas: 1709251200000000000,
+            kategoria: None,
         },
         MappaRendezesiSor {
             nev: "modositott-kep".into(),
@@ -230,6 +257,7 @@ pub fn minden_sorok() -> Vec<MappaRendezesiSor> {
             datum: Some("2024-01-01T00:00:00".into()),
             osszmeret: 9,
             utolso_valtozas: 1706745600000000000,
+            kategoria: None,
         },
         MappaRendezesiSor {
             nev: "rejtett-kep".into(),
@@ -238,6 +266,7 @@ pub fn minden_sorok() -> Vec<MappaRendezesiSor> {
             datum: Some("2023-07-08".into()),
             osszmeret: 13,
             utolso_valtozas: 1700000060000000000,
+            kategoria: None,
         },
         MappaRendezesiSor {
             nev: "rejtett-mappa".into(),
@@ -246,6 +275,7 @@ pub fn minden_sorok() -> Vec<MappaRendezesiSor> {
             datum: Some("2024-01-01".into()),
             osszmeret: 11,
             utolso_valtozas: 1700000080000000000,
+            kategoria: None,
         },
         MappaRendezesiSor {
             nev: "szamitott-datum".into(),
@@ -254,6 +284,7 @@ pub fn minden_sorok() -> Vec<MappaRendezesiSor> {
             datum: Some("2024-01-01T00:00:00".into()),
             osszmeret: 7,
             utolso_valtozas: 1704067200000000000,
+            kategoria: None,
         },
         MappaRendezesiSor {
             nev: "Árvíz".into(),
@@ -262,6 +293,7 @@ pub fn minden_sorok() -> Vec<MappaRendezesiSor> {
             datum: Some("2020-05-06".into()),
             osszmeret: 6,
             utolso_valtozas: 1700000030000000000,
+            kategoria: None,
         },
         MappaRendezesiSor {
             nev: "árvíz".into(),
@@ -270,6 +302,7 @@ pub fn minden_sorok() -> Vec<MappaRendezesiSor> {
             datum: Some("2020-05-06".into()),
             osszmeret: 6,
             utolso_valtozas: 1700000030000000000,
+            kategoria: None,
         },
     ]
 }
@@ -309,6 +342,7 @@ pub fn egyetlen_sor() -> Vec<MappaRendezesiSor> {
             datum: Some("2025-01-02".into()),
             osszmeret: 2,
             utolso_valtozas: 1700000090000000000,
+            kategoria: None,
         },
     ]
 }
