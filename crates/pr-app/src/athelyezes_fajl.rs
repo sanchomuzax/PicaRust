@@ -161,6 +161,11 @@ pub(super) fn egyezest_koveteli(egyik: &Path, masik: &Path) -> io::Result<()> {
 /// (Windows), nincs teendő.
 fn mappat_rogzit(cel: &Path) {
     if let Some(mappa) = cel.parent() {
-        let _ = File::open(mappa).and_then(|mappa| mappa.sync_all());
+        mappa_lemezre(mappa);
     }
+}
+
+/// A mappa bejegyzéseinek lemezre írása, mint a `mappat_rogzit`-nél.
+pub(super) fn mappa_lemezre(mappa: &Path) {
+    let _ = File::open(mappa).and_then(|mappa| mappa.sync_all());
 }

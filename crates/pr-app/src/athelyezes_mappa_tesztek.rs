@@ -226,6 +226,142 @@ fn a_masolas_kozben_megjeleno_uj_fajl_is_megallitja_a_torlest() -> Eredmeny {
 }
 
 #[test]
+fn a_kepek_a_masolas_minden_pillanataban_lathato_neven_is_megvannak() -> Eredmeny {
+    let minta = minta()?;
+    let elotte = fa(&minta.forras)?;
+    let uj = minta.cel.join("Nyári képek");
+    let masik = masik_meghajto(&minta.forras, &minta.cel);
+    let felreteve = std::cell::Cell::new(false);
+    // a forrás csak akkor kerülhet félre, amikor a célban már a végleges nevén áll a teljes mappa
+    let atnevez = |honnan: &Path, hova: &Path| -> io::Result<()> {
+        if honnan == minta.forras && !hova.starts_with(&minta.cel) {
+            felreteve.set(true);
+            if fa(&uj)? != elotte {
+                return Err(io::Error::other("a célban még nincs meg"));
+            }
+        }
+        masik(honnan, hova)
+    };
+    let muveletek = MappaMuveletek {
+        atnevez: &atnevez,
+        ..MappaMuveletek::valodi()
+    };
+
+    let kesz = mappat_athelyez(&minta.forras, &minta.cel, &nincs_vedett(), &muveletek)?;
+
+    assert!(felreteve.get());
+    assert_eq!(fa(&kesz.uj)?, elotte);
+    Ok(())
+}
+
+#[test]
+fn az_egyeztetes_utan_modosult_kep_is_megallitja_a_torlest() -> Eredmeny {
+    let minta = minta()?;
+    let masik = masik_meghajto(&minta.forras, &minta.cel);
+    let atnevez = |honnan: &Path, hova: &Path| -> io::Result<()> {
+        if honnan == minta.forras && !hova.starts_with(&minta.cel) {
+            fs::write(minta.forras.join("a.jpg"), b"kozben szerkesztve")?;
+        }
+        masik(honnan, hova)
+    };
+    let muveletek = MappaMuveletek {
+        atnevez: &atnevez,
+        ..MappaMuveletek::valodi()
+    };
+
+    let eredmeny = mappat_athelyez(&minta.forras, &minta.cel, &nincs_vedett(), &muveletek);
+
+    let hiba = hiba_szovege(eredmeny)?;
+    assert!(hiba.contains("a másolás közben megváltozott"), "{hiba}");
+    let kep = fs::read(minta.forras.join("a.jpg"))?;
+    assert_eq!(kep, b"kozben szerkesztve");
+    assert_eq!(nevek(&minta.cel)?, Vec::<String>::new());
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn irasvedett_almappa_masik_meghajton_sem_hagy_maradekot() -> Eredmeny {
+    use std::os::unix::fs::PermissionsExt;
+    let zart = |mappa: &Path| fs::set_permissions(mappa, fs::Permissions::from_mode(0o555));
+    for bukik in [true, false] {
+        let minta = minta()?;
+        let elotte = fa(&minta.forras)?;
+        let almappa = minta.forras.join("Almappa");
+        let ido = SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_500_000_000);
+        fs::File::open(&almappa)?.set_times(fs::FileTimes::new().set_modified(ido))?;
+        zart(&almappa)?;
+        let atnevez = masik_meghajto(&minta.forras, &minta.cel);
+        // a hibás másolat csak az egyeztetéskor derül ki, amikor már minden mappa kész
+        let masol = |honnan: &Path, hova: &Path| -> io::Result<()> {
+            if bukik && honnan.ends_with("a.jpg") {
+                return fs::write(hova, b"serult");
+            }
+            super::kizarolagos_masolat(honnan, hova)
+        };
+        let muveletek = MappaMuveletek {
+            atnevez: &atnevez,
+            masol: &masol,
+            ..MappaMuveletek::valodi()
+        };
+
+        let eredmeny = mappat_athelyez(&minta.forras, &minta.cel, &nincs_vedett(), &muveletek);
+
+        let marado = if bukik {
+            hiba_szovege(eredmeny)?;
+            assert_eq!(nevek(&minta.cel)?, Vec::<String>::new());
+            minta.forras.clone()
+        } else {
+            let kesz = eredmeny?;
+            assert_eq!(kesz.maradek, None);
+            let szulo = minta.forras.parent().ok_or("nincs szülő")?;
+            assert_eq!(nevek(szulo)?, ["Cél mappa"]);
+            kesz.uj
+        };
+        assert_eq!(fa(&marado)?, elotte);
+        let almappa = marado.join("Almappa");
+        assert_eq!(fs::metadata(&almappa)?.permissions().mode() & 0o777, 0o555);
+        assert_eq!(mtime(&almappa)?, ido);
+        fs::set_permissions(&almappa, fs::Permissions::from_mode(0o755))?;
+    }
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn a_linken_at_elert_ismert_mappa_is_vedett() -> Eredmeny {
+    let minta = minta()?;
+    let link = minta.cel.join("Képek");
+    std::os::unix::fs::symlink(&minta.forras, &link)?;
+    let vedett = Vedett::uj(None, vec![link.clone()]).feloldottal();
+
+    assert!(vedett.vedett(&link));
+    assert!(vedett.vedett(&fs::canonicalize(&minta.forras)?));
+    let hiba = hiba_szovege(mappat_athelyez(
+        &minta.forras,
+        &minta.cel,
+        &vedett,
+        &MappaMuveletek::valodi(),
+    ))?;
+    assert_eq!(hiba, "Rendszermappa nem helyezhető át.");
+    Ok(())
+}
+
+#[test]
+fn a_hibakod_egyszer_szerepel_az_uzenetben() {
+    let kod = if cfg!(windows) { 33 } else { 30 };
+    let hiba = super::sikertelen(&io::Error::from_raw_os_error(kod), Path::new("x"));
+    assert!(!hiba.contains("os error"), "{hiba}");
+    assert_eq!(hiba.matches(&kod.to_string()).count(), 1, "{hiba}");
+    #[cfg(windows)]
+    {
+        // a másik meghajtó hibája (ERROR_NOT_SAME_DEVICE) indítja a másolást
+        let masik = io::Error::from_raw_os_error(17);
+        assert_eq!(masik.kind(), io::ErrorKind::CrossesDevices);
+    }
+}
+
+#[test]
 fn sikertelen_forrastorles_utan_a_masolat_a_celban_marad() -> Eredmeny {
     let minta = minta()?;
     let elotte = fa(&minta.forras)?;

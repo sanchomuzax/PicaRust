@@ -44,6 +44,11 @@ fn kep(ut: &Path) -> Eredmeny {
     Ok(())
 }
 
+fn megjegyzett_cel(k: &Kornyezet) -> Option<String> {
+    beallitas_tar::ertek(&k.gyorstar, KULCS_UTOLSO_CEL)
+        .map(|tarolt| beallitas_tar::utvonal_dekodol(&tarolt))
+}
+
 impl Kornyezet {
     fn uj() -> Result<Self, Box<dyn std::error::Error>> {
         let alap = TesztMappa::uj("mappa-ui")?;
@@ -282,7 +287,7 @@ fn a_mappa_menu_athelyezese_a_lemezt_es_a_program_allapotat_is_atviszi() -> Ered
     assert_ne!(hivasok[0].2, std::thread::current().id());
     let cel_szoveg = cel.to_string_lossy().into_owned();
     k.var("a megjegyzett cél", |k| {
-        beallitas_tar::ertek(&k.gyorstar, KULCS_UTOLSO_CEL).as_deref() == Some(cel_szoveg.as_str())
+        megjegyzett_cel(k).as_deref() == Some(cel_szoveg.as_str())
     })
 }
 
@@ -348,7 +353,7 @@ fn foglalt_nevnel_a_picasapy_hibaszovege_jon_es_a_forras_ep() -> Eredmeny {
     // az elfogadott cél hiba után is megmarad
     let cel_szoveg = cel.to_string_lossy().into_owned();
     k.var("a megjegyzett cél", |k| {
-        beallitas_tar::ertek(&k.gyorstar, KULCS_UTOLSO_CEL).as_deref() == Some(cel_szoveg.as_str())
+        megjegyzett_cel(k).as_deref() == Some(cel_szoveg.as_str())
     })
 }
 
@@ -372,6 +377,31 @@ fn a_visszavont_valaszto_es_az_onmagara_valasztas_nem_mozgat() -> Eredmeny {
         assert!(forras.join("a.jpg").is_file());
     }
     assert_eq!(k.hivasok().len(), 2);
+    Ok(())
+}
+
+#[test]
+fn a_kozben_megnyitott_masik_kep_nezoje_nyitva_marad() -> Eredmeny {
+    for (kep, nyitva) in [("Évek/2024/x.jpg", true), ("Nyári képek/a.jpg", false)] {
+        let mut k = Kornyezet::uj()?;
+        let forras = k.mappa("Nyári képek");
+        let cel = k.mappa("Cél mappa");
+        k.bal_kattintas_a_soron(&forras)?;
+        k.valaszt(&cel)?;
+        k.menusor_athelyezes()?;
+
+        let nezett = kep
+            .split('/')
+            .fold(k.gyoker.clone(), |ut, resz| ut.join(resz));
+        let id = k.fotok().iter().position(|ut| *ut == nezett);
+        let id = id.ok_or("nincs kép")?;
+        k.p.app.invoke_kep_megnyitva(i32::try_from(id)?);
+        assert!(k.p.app.get_nezo_nyitva());
+        let uj = cel.join("Nyári képek").join("a.jpg");
+        k.var("az áthelyezett kép", |k| k.fotok().contains(&uj))?;
+
+        assert_eq!(k.p.app.get_nezo_nyitva(), nyitva, "{kep}");
+    }
     Ok(())
 }
 

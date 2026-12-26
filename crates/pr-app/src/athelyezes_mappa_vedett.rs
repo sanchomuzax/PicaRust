@@ -55,6 +55,19 @@ impl Vedett {
         Self { home, ismert }
     }
 
+    /// A jelképes linken át elért mappák a feloldott helyükkel együtt védettek, mint a
+    /// PicasaPy-ban. Lemezt olvas.
+    pub(super) fn feloldottal(self) -> Self {
+        let feloldott: Vec<PathBuf> = self
+            .home
+            .iter()
+            .chain(&self.ismert)
+            .map(|ut| crate::munkasok::figyelt_gyokerek::feloldott_utvonal(ut))
+            .collect();
+        let ismert = self.ismert.into_iter().chain(feloldott).collect();
+        Self { ismert, ..self }
+    }
+
     /// A futó rendszer ismert mappái. Lemezt olvas (Windowson PowerShellt indít), ezért
     /// háttérszálon hívandó.
     pub(crate) fn rendszer() -> Self {
@@ -82,7 +95,7 @@ impl Vedett {
                     .filter_map(valtozo),
             )
             .collect();
-            return Self::uj(home, ismert);
+            return Self::uj(home, ismert).feloldottal();
         }
         let home = valtozo("HOME");
         let Some(sajat) = home.clone() else {
@@ -95,7 +108,7 @@ impl Vedett {
         let kozos = valtozo("XDG_DATA_DIRS")
             .unwrap_or_else(|| PathBuf::from("/usr/local/share:/usr/share"));
         ismert.extend(std::env::split_paths(&kozos));
-        Self::uj(home, ismert)
+        Self::uj(home, ismert).feloldottal()
     }
 
     /// Igaz, ha a mappa nem helyezhető át.

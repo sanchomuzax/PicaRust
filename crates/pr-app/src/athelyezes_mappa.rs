@@ -9,8 +9,9 @@ use std::collections::HashSet;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
-use super::fajl::{egyezest_koveteli, kizarolagos_masolat};
+use super::fajl::{egyezest_koveteli, kizarolagos_masolat, mappa_lemezre};
 use crate::munkasok::figyelt_gyokerek::feloldott_utvonal;
 use crate::munkasok::Mappa;
 use vedett::Vedett;
@@ -30,9 +31,33 @@ fn atnevez(forras: &Path, cel: &Path) -> io::Result<()> {
     fs::rename(forras, cel)
 }
 
+/// Az írásvédett almappa tartalma csak írhatóvá tett mappából törölhető; ide csak a másolat
+/// bájtos egyeztetése után jutunk.
 fn torol_fa(ut: &Path) -> io::Result<()> {
-    fs::remove_dir_all(ut)
+    fs::remove_dir_all(ut).or_else(|_| {
+        irhatova_tesz(ut);
+        fs::remove_dir_all(ut)
+    })
 }
+
+#[cfg(unix)]
+fn irhatova_tesz(mappa: &Path) {
+    use std::os::unix::fs::PermissionsExt;
+    let Ok(adat) = fs::symlink_metadata(mappa) else {
+        return;
+    };
+    if !adat.is_dir() {
+        return;
+    }
+    let jogok = fs::Permissions::from_mode(adat.permissions().mode() | 0o700);
+    let _ = fs::set_permissions(mappa, jogok);
+    for elem in fs::read_dir(mappa).into_iter().flatten().flatten() {
+        irhatova_tesz(&elem.path());
+    }
+}
+
+#[cfg(not(unix))]
+fn irhatova_tesz(_mappa: &Path) {}
 
 impl MappaMuveletek<'static> {
     pub(crate) fn valodi() -> Self {
@@ -106,7 +131,7 @@ pub(crate) fn mappat_athelyez(
         return Err(format!("A mappa nem található: {}", forras.display()));
     }
     let feloldott_forras = feloldott_utvonal(forras);
-    if vedettek.vedett(&feloldott_forras) {
+    if vedettek.vedett(forras) || vedettek.vedett(&feloldott_forras) {
         return Err("Rendszermappa nem helyezhető át.".into());
     }
     if !cel_szulo.is_dir() {
@@ -158,11 +183,19 @@ fn sikertelen(hiba: &io::Error, ut: &Path) -> String {
     let ok = match hiba.kind() {
         io::ErrorKind::PermissionDenied => "Engedély megtagadva".to_owned(),
         io::ErrorKind::StorageFull => "Nincs elég hely az eszközön".to_owned(),
-        _ => hiba.to_string(),
+        // a Rust a kódot a szöveg végére is odaírja
+        _ => {
+            let szoveg = hiba.to_string();
+            match szoveg.split_once(" (os error ") {
+                Some((ok, _)) => ok.to_owned(),
+                None => szoveg,
+            }
+        }
     };
+    let jel = if cfg!(windows) { "WinError" } else { "Errno" };
     let kod = hiba
         .raw_os_error()
-        .map(|kod| format!("[Errno {kod}] "))
+        .map(|kod| format!("[{jel} {kod}] "))
         .unwrap_or_default();
     format!(
         "A mappa áthelyezése egy hiba miatt nem sikerült: {kod}{ok}: '{}'. A mappa a régi \
@@ -188,9 +221,10 @@ fn ideiglenes_nev(ut: &Path, jel: &str) -> PathBuf {
         .unwrap_or(alap)
 }
 
-/// Más fájlrendszerre: másolat ideiglenes névre, a forrás félretéve, egyeztetés, végleges név,
-/// és csak ezután a forrás törlése. Törlés előtti bukásnál a forrás visszakapja a nevét, a
-/// saját másolat eltűnik.
+/// Más fájlrendszerre: másolat ideiglenes névre, bájtos egyeztetés, végleges név, és csak ezután
+/// kerül félre, majd törlődik a forrás. A tartalom így minden pillanatban látható néven is
+/// megvan: áramszünet vagy kilőtt program után legfeljebb két példány marad. A törlés előtti
+/// bukásnál a forrás a helyén marad, a saját másolat eltűnik.
 fn masolassal(
     forras: &Path,
     cel: PathBuf,
@@ -198,34 +232,85 @@ fn masolassal(
 ) -> Result<Athelyezett, String> {
     let atmeneti = ideiglenes_nev(&cel, "athelyezes");
     fs::create_dir(&atmeneti).map_err(|hiba| sikertelen(&hiba, &atmeneti))?;
-    let elvetes = |hiba: io::Error, ut: &Path| {
-        let _ = fs::remove_dir_all(&atmeneti);
+    let elvetes = |masolat: &Path, hiba: io::Error, ut: &Path| {
+        let _ = fs::remove_dir_all(masolat);
         sikertelen(&hiba, ut)
     };
-    fat_masol(forras, &atmeneti, muveletek).map_err(|hiba| elvetes(hiba, &atmeneti))?;
-    // a félretett forrásba közben senki nem ír a régi úton át, így az egyeztetés a törlésig áll
+    let indulo = lenyomat(forras).map_err(|hiba| elvetes(&atmeneti, hiba, forras))?;
+    fat_masol(forras, &atmeneti, muveletek)
+        .and_then(|()| fat_egyeztet(forras, &atmeneti))
+        .map_err(|hiba| elvetes(&atmeneti, hiba, &atmeneti))?;
+    (muveletek.atnevez)(&atmeneti, &cel).map_err(|hiba| elvetes(&atmeneti, hiba, &cel))?;
+    if let Some(szulo) = cel.parent() {
+        mappa_lemezre(szulo);
+    }
+    // a félretett forrásba a régi úton át már senki nem ír: ami eddig változott, az itt kiderül
     let felretett = ideiglenes_nev(forras, "athelyezes-torles");
-    (muveletek.atnevez)(forras, &felretett).map_err(|hiba| elvetes(hiba, forras))?;
-    let vissza = |hiba: io::Error| {
+    (muveletek.atnevez)(forras, &felretett).map_err(|hiba| elvetes(&cel, hiba, forras))?;
+    if let Err(hiba) = valtozatlan(&felretett, &indulo) {
         if (muveletek.atnevez)(&felretett, forras).is_err() {
-            let _ = fs::remove_dir_all(&atmeneti);
-            return format!(
+            return Err(format!(
                 "A mappa áthelyezése egy hiba miatt nem sikerült ({hiba}). A tartalom itt van: {}",
                 felretett.display()
-            );
+            ));
         }
-        elvetes(hiba, forras)
-    };
-    if let Err(hiba) = fat_egyeztet(&felretett, &atmeneti) {
-        return Err(vissza(hiba));
+        return Err(elvetes(&cel, hiba, forras));
     }
-    if let Err(hiba) = (muveletek.atnevez)(&atmeneti, &cel) {
-        return Err(vissza(hiba));
-    }
+    mappak_jellemzoi(&felretett, &cel);
     let maradek = (muveletek.torol_fa)(&felretett)
         .is_err()
         .then_some(felretett);
     Ok(Athelyezett { uj: cel, maradek })
+}
+
+/// Egy fa elemei: relatív út, méret és módosítási idő (mappánál csak az út).
+type Lenyomat = Vec<(PathBuf, Option<(u64, SystemTime)>)>;
+
+fn lenyomat(gyoker: &Path) -> io::Result<Lenyomat> {
+    let mut elemek = Vec::new();
+    let mut sor = vec![PathBuf::new()];
+    while let Some(mappa) = sor.pop() {
+        for elem in fs::read_dir(gyoker.join(&mappa))? {
+            let elem = elem?;
+            let relativ = mappa.join(elem.file_name());
+            let adat = fs::symlink_metadata(elem.path())?;
+            if adat.is_dir() {
+                sor.push(relativ.clone());
+                elemek.push((relativ, None));
+            } else {
+                elemek.push((relativ, Some((adat.len(), adat.modified()?))));
+            }
+        }
+    }
+    elemek.sort();
+    Ok(elemek)
+}
+
+/// Hiba, ha a félretett forrás a másolás kezdete óta megváltozott.
+fn valtozatlan(felretett: &Path, indulo: &Lenyomat) -> io::Result<()> {
+    if lenyomat(felretett)? == *indulo {
+        Ok(())
+    } else {
+        Err(io::Error::other("a mappa a másolás közben megváltozott"))
+    }
+}
+
+/// A mappák módosítási ideje és jogai a másolatra. Csak a kész másolaton: az írásvédetté tett
+/// almappát hiba után nem lehetne eltakarítani. A képek már megvannak, itt a hiba nem állít meg.
+fn mappak_jellemzoi(forras: &Path, cel: &Path) {
+    for elem in fs::read_dir(forras).into_iter().flatten().flatten() {
+        if elem.file_type().is_ok_and(|tipus| tipus.is_dir()) {
+            mappak_jellemzoi(&elem.path(), &cel.join(elem.file_name()));
+        }
+    }
+    let Ok(adat) = fs::metadata(forras) else {
+        return;
+    };
+    if let Ok(ido) = adat.modified() {
+        let idok = fs::FileTimes::new().set_modified(ido);
+        let _ = fs::File::open(cel).and_then(|mappa| mappa.set_times(idok));
+    }
+    let _ = fs::set_permissions(cel, adat.permissions());
 }
 
 /// A könyvtárfa másolata a már létező, üres `cel` mappába; a jelképes linkek linkek maradnak.
@@ -245,8 +330,8 @@ fn fat_masol(forras: &Path, cel: &Path, muveletek: &MappaMuveletek) -> io::Resul
             return Err(io::Error::other("különleges fájl nem másolható"));
         }
     }
-    let adat = fs::metadata(forras)?;
-    fs::set_permissions(cel, adat.permissions())
+    mappa_lemezre(cel);
+    Ok(())
 }
 
 #[cfg(unix)]

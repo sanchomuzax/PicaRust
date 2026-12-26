@@ -17,6 +17,7 @@ use crate::felulet::Kezelo;
 use crate::mappalista_nezet::TaroltErtek;
 use crate::munkasok::figyelt_gyokerek::feloldott_utvonal;
 use crate::munkasok::{Foto, Mappa};
+use crate::oldalsav_felulet::utvonal_kodol;
 use crate::picasa_atvetel_felulet::MappaValaszto;
 use crate::ures_allapot::OlvasasJelzo;
 use crate::{naplo, AppWindow};
@@ -77,6 +78,7 @@ fn szal(keres: Keres, ki: &Sender<Uzenet>) -> Uzenet {
         .gyorstar
         .as_deref()
         .and_then(|gyorstar| beallitas_tar::ertek(gyorstar, KULCS_UTOLSO_CEL))
+        .map(|tarolt| beallitas_tar::utvonal_dekodol(&tarolt))
         .filter(|tarolt| Path::new(tarolt).is_dir())
         .unwrap_or_else(|| keres.forras.to_string_lossy().into_owned());
     let cel = match (keres.valaszto)(&kiindulo, VALASZTO_CIM) {
@@ -297,7 +299,7 @@ impl Kezelo {
         if let Some(iro) = &self.oldalsav_kezelo.borrow().iro {
             iro.ment(vec![(
                 KULCS_UTOLSO_CEL,
-                TaroltErtek::Szoveg(cel.to_string_lossy().into_owned()),
+                TaroltErtek::Szoveg(utvonal_kodol(&cel.to_string_lossy())),
             )]);
         }
     }
@@ -365,7 +367,15 @@ impl Kezelo {
             .borrow_mut()
             .modell
             .mappat_atir(&regi, &uj);
-        if app.get_nezo_nyitva() {
+        // a másolás közben megnyitott, más mappában lévő kép nézője nyitva marad
+        let mas_kepet_nez = {
+            let allapot = self.allapot.borrow();
+            allapot
+                .nezo_horgony()
+                .and_then(|id| allapot.fotok.get(id))
+                .is_some_and(|foto| !foto.ut.starts_with(&uj))
+        };
+        if app.get_nezo_nyitva() && !mas_kepet_nez {
             app.invoke_vissza();
         }
         self.valtozasok_erkeztek(app, valtozasok, megmarado);
