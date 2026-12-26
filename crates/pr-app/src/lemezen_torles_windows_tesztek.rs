@@ -479,3 +479,54 @@ fn a_parancs_a_rendszer_lomtaraba_torol() {
     assert!(szoveg.contains("$env:PICARUST_TORLES_UT"));
     assert!(szoveg.contains("if ($eredmeny -eq 15) { exit 15 }"));
 }
+
+/// A mappa `Length` értéke a PowerShellben nem a tartalom mérete: a korlátnál nagyobb mappát az
+/// őr csak a fájljai összegéből ismeri fel (#942).
+#[test]
+fn a_parancs_mappanal_a_tartalom_meretet_veti_ossze_mappa_torles_942() {
+    let szoveg = parancs_szovege();
+    let hivas = szoveg.find("::SHFileOperationW([ref]").unwrap_or(0);
+    assert!(hivas > 0, "nincs törlő hívás");
+    for ellenorzes in [
+        "$elem.PSIsContainer",
+        "Get-ChildItem -LiteralPath $ut -Recurse -Force -File",
+        "Measure-Object -Property Length -Sum",
+    ] {
+        assert!(
+            szoveg[..hivas].contains(ellenorzes),
+            "a törlés előtt hiányzik: {ellenorzes}"
+        );
+    }
+}
+
+/// A Lomtár korlátjánál nagyobb mappa kérdést kér, és a tartalmával együtt a helyén marad.
+/// Csak a CI eldobható gépén fut, mint a fájlos párja.
+#[cfg(windows)]
+#[test]
+fn a_lomtar_meretkorlatjanal_nagyobb_mappa_a_helyen_marad_mappa_torles_942() -> Result<(), String> {
+    if std::env::var_os("GITHUB_ACTIONS").is_none() {
+        return Ok(());
+    }
+    let ut = kotet_beallitas_ut(&std::env::temp_dir())?;
+    let _zar = lomtar_zar();
+    let mappa = std::env::temp_dir().join(format!("picarust-lomtar-mappa-{}", std::process::id()));
+    std::fs::create_dir_all(&mappa).map_err(|hiba| hiba.to_string())?;
+    let fajl = mappa.join("kep.jpg");
+    let tartalom = vec![7u8; 2 * 1024 * 1024];
+    std::fs::write(&fajl, &tartalom).map_err(|hiba| hiba.to_string())?;
+    let or = BeallitasOr::beallit(ut, "MaxCapacity", "1")?;
+    let eredmeny = super::rendszer_lomtarba(&mappa);
+    let vissza = or.visszaallit();
+    assert!(
+        matches!(eredmeny, Err(super::TorlesHiba::Azonnali)),
+        "{eredmeny:?}"
+    );
+    let olvasott = std::fs::read(&fajl).map_err(|hiba| hiba.to_string())?;
+    assert!(
+        olvasott == tartalom,
+        "a mappa tartalma a kérdés előtt eltűnt"
+    );
+    vissza?;
+    drop(std::fs::remove_dir_all(&mappa));
+    Ok(())
+}

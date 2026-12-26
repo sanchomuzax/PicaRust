@@ -532,6 +532,7 @@ pub(super) fn bekot_visszahivasok(
 
     crate::albumok_felulet::bekot_visszahivasok(app, oldalsav_kezelo, &felulet_ki_eredeti);
     gyujtemenyek::bekot(app, allapot, oldalsav_kezelo, &felulet_ki_eredeti);
+    crate::mappa_muveletek_felulet::bekot(app, &felulet_ki_eredeti);
 
     let (gyenge, ok) = (app.as_weak(), Rc::clone(oldalsav_kezelo));
     app.on_fa_ag_kapcsol(move |sor_index| {

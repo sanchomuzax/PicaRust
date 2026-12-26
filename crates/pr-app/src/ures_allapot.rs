@@ -32,6 +32,8 @@ pub struct OlvasasJelzo {
     allapot: Mutex<Olvasas>,
     figyelo_leallt: AtomicBool,
     aktiv_mappa: Mutex<Option<PathBuf>>,
+    /// A programból törölt mappák: a figyelő ezek eltűnt tartalmát nem tartja meg (#942).
+    torolt: Mutex<Vec<PathBuf>>,
 }
 
 /// Amíg él, a jelző olvasást mutat; pánikoló olvasás után sem ragad be.
@@ -80,6 +82,21 @@ impl OlvasasJelzo {
 
     pub(crate) fn aktiv_mappa(&self) -> Option<PathBuf> {
         self.aktiv_mappa
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    /// A felület a lomtárba helyezés után jelzi a törölt mappát.
+    pub(crate) fn torolt_mappat_jegyez(&self, ut: PathBuf) {
+        let mut torolt = self.torolt.lock().unwrap_or_else(PoisonError::into_inner);
+        if !torolt.contains(&ut) {
+            torolt.push(ut);
+        }
+    }
+
+    pub(crate) fn torolt_mappak(&self) -> Vec<PathBuf> {
+        self.torolt
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone()

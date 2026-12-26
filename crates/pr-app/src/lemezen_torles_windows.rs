@@ -35,9 +35,10 @@ const PARANCS_ELEJE: &str = "$ErrorActionPreference='Stop'; try { \
 /// Az őr. A `FOF_NOCONFIRMATION` minden ablakra igent felel, így Lomtár nélkül a shell kérdés
 /// nélkül, véglegesen törölne: ezt a törlés ELŐTT kell észrevenni, 15-ös kilépéssel. Lomtár
 /// nélkülinek számít a hálózati út, a nem rögzített meghajtó, a `subst`, a kikapcsolt Lomtár
-/// és a Lomtár méreténél nagyobb fájl. Ismeretlen meghajtónál hiba jön, a fájl marad. A
-/// `subst` vizsgálata az első, mert ott a `GetVolumePathNameW` hibázhat (mérve a CI Windowsán;
-/// az őr nélkül a hálózati és a `subst` úton is kérdés nélkül, véglegesen törölt a shell).
+/// és a Lomtár méreténél nagyobb fájl vagy mappa (mappánál a fájlok összmérete számít).
+/// Ismeretlen meghajtónál hiba jön, a fájl marad. A `subst` vizsgálata az első, mert ott a
+/// `GetVolumePathNameW` hibázhat (mérve a CI Windowsán; az őr nélkül a hálózati és a `subst`
+/// úton is kérdés nélkül, véglegesen törölt a shell).
 #[cfg(any(windows, test))]
 const PARANCS_ORZO: &str = "if ($ut.StartsWith('\\\\')) { exit 15 }; \
      $cel = New-Object Text.StringBuilder 1024; \
@@ -58,8 +59,10 @@ const PARANCS_ORZO: &str = "if ($ut.StartsWith('\\\\')) { exit 15 }; \
      ('HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\BitBucket\\Volume\\' \
      + $Matches[0]) -ErrorAction SilentlyContinue; \
      if ($b.NukeOnDelete -eq 1) { exit 15 }; \
-     if ($null -ne $b.MaxCapacity -and \
-     (Get-Item -LiteralPath $ut -Force).Length -gt [int64]$b.MaxCapacity * 1MB) { exit 15 } }; ";
+     if ($null -ne $b.MaxCapacity) { $elem = Get-Item -LiteralPath $ut -Force; \
+     $meret = $elem.Length; if ($elem.PSIsContainer) { $meret = (Get-ChildItem -LiteralPath $ut \
+     -Recurse -Force -File | Measure-Object -Property Length -Sum).Sum }; \
+     if ($meret -gt [int64]$b.MaxCapacity * 1MB) { exit 15 } } }; ";
 
 /// Maga a törlés: a jelzők a PicasaPy értékei (visszavonható törlés, kérdés és haladásjelzés
 /// nélkül). A shell 15-ös válasza külön kilépési kódot kap.

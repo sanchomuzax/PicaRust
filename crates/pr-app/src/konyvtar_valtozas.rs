@@ -17,8 +17,13 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::time::Instant;
 
+#[cfg(test)]
+#[path = "mappa_torles_942_felulet_tesztek.rs"]
+mod mappa_torles_942;
 #[path = "konyvtar_valtozas_mappakezelo.rs"]
 mod mappakezelo;
+#[path = "konyvtar_valtozas_mappa.rs"]
+mod mappamuvelet;
 #[path = "konyvtar_valtozas_nezo.rs"]
 mod nezo_atnevezes;
 /// A mentett kizárás szűrője: a közös láthatósági szabály (#662), és a háttérben (linken át)

@@ -313,8 +313,11 @@ fn ma_a_kep_megnyitasa_es_a_konyvtarba_visszalepes_tartozik_mukodo_kodhoz() {
             "folderContextMenuMoveToCollectionBuiltin_Projects",
             "folderContextMenuMoveToCollectionBuiltin_WebAlbums",
             "folderContextMenuNewCollection",
+            "folderMenuRefreshThumbnails",
             "folderMenuHideFolder",
             "folderMenuLocate",
+            "folderMenuRemoveFromPicasa",
+            "folderMenuDeleteFolder",
             "collectionMenuRename",
             "collectionMenuRemove",
             "collectionMenuPassword",
@@ -327,7 +330,8 @@ fn ma_a_kep_megnyitasa_es_a_konyvtarba_visszalepes_tartozik_mukodo_kodhoz() {
             "textMenuPaste",
             "textMenuDelete",
             "textMenuSelectAll",
-            "hierMenuLocateOnDisk"
+            "hierMenuLocateOnDisk",
+            "hierMenuRemoveFromPicasa"
         ]
     );
     assert_eq!(
@@ -351,8 +355,11 @@ fn ma_a_kep_megnyitasa_es_a_konyvtarba_visszalepes_tartozik_mukodo_kodhoz() {
             "folderContextMenuMoveToCollectionBuiltin_Projects",
             "folderContextMenuMoveToCollectionBuiltin_WebAlbums",
             "folderContextMenuNewCollection",
+            "folderMenuRefreshThumbnails",
             "folderMenuHideFolder",
             "folderMenuLocate",
+            "folderMenuRemoveFromPicasa",
+            "folderMenuDeleteFolder",
             "collectionMenuRename",
             "collectionMenuRemove",
             "collectionMenuPassword",
@@ -365,7 +372,8 @@ fn ma_a_kep_megnyitasa_es_a_konyvtarba_visszalepes_tartozik_mukodo_kodhoz() {
             "textMenuPaste",
             "textMenuDelete",
             "textMenuSelectAll",
-            "hierMenuLocateOnDisk"
+            "hierMenuLocateOnDisk",
+            "hierMenuRemoveFromPicasa"
         ]
     );
     // a nézőmenü tétele ugyanazt a parancsot hívja, mint az Esc billentyű (`viewer.kerBezaras()`)

@@ -13,6 +13,10 @@ use crate::fajlmuveletek::nev_bontas;
 use crate::mentes_masolat::eredeti::allapottal;
 use crate::oldalsav::iso_datum_ns;
 
+#[path = "lomtar_mappa.rs"]
+mod mappa;
+pub(crate) use mappa::mappa_kukaba;
+
 fn visszaallithato_sorrend(teszt_kuka: bool, windows: bool) -> bool {
     teszt_kuka || !windows
 }
@@ -355,6 +359,14 @@ fn freedesktop_kuka_mappa() -> Result<PathBuf, String> {
 }
 
 fn freedesktop_kukaba(ut: &Path, kuka_mappa: &Path) -> io::Result<PathBuf> {
+    freedesktop_kukaba_mozgatassal(ut, kuka_mappa, fajl_athelyezes_kuka)
+}
+
+fn freedesktop_kukaba_mozgatassal(
+    ut: &Path,
+    kuka_mappa: &Path,
+    mozgat: impl FnOnce(&Path, &Path) -> io::Result<()>,
+) -> io::Result<PathBuf> {
     let files = kuka_mappa.join("files");
     let info = kuka_mappa.join("info");
     fs::create_dir_all(&files)?;
@@ -373,7 +385,7 @@ fn freedesktop_kukaba(ut: &Path, kuka_mappa: &Path) -> io::Result<PathBuf> {
     );
 
     let (cel_fajl, info_fajl) = egyedi_kuka_hely(&files, &info, &eredeti_nev, &trashinfo_tartalom)?;
-    if let Err(hiba) = fajl_athelyezes_kuka(ut, &cel_fajl) {
+    if let Err(hiba) = mozgat(ut, &cel_fajl) {
         let _ = fs::remove_file(&info_fajl);
         return Err(hiba);
     }

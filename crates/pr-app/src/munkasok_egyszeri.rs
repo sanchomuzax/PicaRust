@@ -18,6 +18,8 @@ pub(crate) struct FigyeloEmlek {
     /// A parancssori induláskor már tárolt "egyszer" bejegyzések: ezeket a parancssori
     /// figyelő nem olvassa be, csak a futás közben hozzáadott mappát (#747).
     parancssori_regiek: Option<HashSet<PathBuf>>,
+    /// A programból törölt mappák: ami alattuk eltűnt, nem marad meg a korábbi állapotból (#942).
+    pub(crate) torolt: Vec<PathBuf>,
 }
 
 /// Egy beolvasott "egyszer" mappa emléke.
@@ -44,6 +46,16 @@ impl FigyeloEmlek {
         Self {
             ismert,
             ..Self::default()
+        }
+    }
+
+    /// A törölt mappa alól a lemezen már nem levő mappákat elhagyja: a törölt figyelt gyökér
+    /// különben olvashatatlanként megmaradna. A figyelő szálán hívandó, a lemezt olvassa.
+    pub(crate) fn torolteket_elhagy(&self, mappak: &mut Vec<Mappa>) {
+        if !self.torolt.is_empty() {
+            mappak.retain(|mappa| {
+                !self.torolt.iter().any(|ut| mappa.ut.starts_with(ut)) || mappa.ut.exists()
+            });
         }
     }
 

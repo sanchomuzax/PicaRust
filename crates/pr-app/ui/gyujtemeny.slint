@@ -22,6 +22,8 @@ export global GyujtemenyAllapot {
     callback elfogad();
     // a gyűjtemény nevéhez: nyitottat bezár, bezártat megnyit
     callback zaras(string);
+    // a mappa elrejtése (igaz) vagy megjelenítése a Mappa főmenüből (#942)
+    callback rejtes(string, bool);
 
     public pure function eldontendo() -> bool {
         self.parbeszed == GyujtemenyParbeszedFajta.torles
@@ -34,13 +36,15 @@ export global GyujtemenyAllapot {
     }
 }
 
-component GyujtemenyGomb inherits Rectangle {
+export component GyujtemenyGomb inherits Rectangle {
     in property <string> felirat;
     in property <bool> engedelyezett: true;
     in property <brush> hatter: @linear-gradient(180deg, #fdfdfd 0%, #e8e8e8 100%);
     in property <color> keret: #a7a7a7;
     in property <color> betu: #1c1b19;
     in property <length> felirat-y: 4px;
+    // a középre igazított felirat eltolása, ahol a mérés kéri
+    in property <length> felirat-x: 0px;
     callback kattintva();
 
     border-width: 1px;
@@ -49,7 +53,7 @@ component GyujtemenyGomb inherits Rectangle {
     background: root.hatter;
 
     Text {
-        x: ceil((parent.width - self.width) / 2 / 1px) * 1px;
+        x: ceil((parent.width - self.width) / 2 / 1px) * 1px + root.felirat-x;
         y: root.felirat-y;
         text: root.felirat;
         color: root.engedelyezett ? root.betu : #7b7870;
@@ -155,8 +159,9 @@ component NevKero inherits Rectangle {
 
 // a PicasaPy sorköze 17 px, a Slinté kisebb: soronként egy-egy vágott ablak. A bekezdések
 // külön állnak, mert a Slint üres sora nem olyan magas, mint a szöveges.
-component Bekezdes inherits Rectangle {
+export component Bekezdes inherits Rectangle {
     in property <string> szoveg;
+    in property <length> szeles: 320px;
     // az első sor sorszáma a párbeszédben
     in property <int> elso;
     out property <int> sorok: max(1, round(egyben.preferred-height / root.sormagassag));
@@ -168,20 +173,20 @@ component Bekezdes inherits Rectangle {
     }
     egyben := Text {
         visible: false;
-        width: 320px;
+        width: root.szeles;
         wrap: word-wrap;
         text: root.szoveg;
     }
     for sor in root.sorok: Rectangle {
         x: 0px;
         y: (root.elso + sor) * 17px + (root.elso + sor > 0 ? 1px : 0px);
-        width: 320px;
+        width: root.szeles;
         height: 17px;
         clip: true;
         Text {
             x: 0px;
             y: -sor * root.sormagassag;
-            width: 320px;
+            width: root.szeles;
             wrap: word-wrap;
             text: root.szoveg;
             color: #1c1b19;

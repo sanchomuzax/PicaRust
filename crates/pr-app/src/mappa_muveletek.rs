@@ -1,0 +1,177 @@
+//! A mappa törlése, eltávolítása, elrejtése és bélyegképfrissítése (#942): a menüpontok, a két
+//! kérdés szövege, a tételek engedélyezése, az eltávolítás mentése és a háttérszálak üzenetei.
+
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+
+use pr_scan::mappakezelo::{set_scan_state, ScanAllapot};
+use pr_scan::scanlist::ScanList;
+
+use crate::beallitas_tar::{figyelt_gyokerek_beolvas, SCANLIST_FAJL};
+use crate::munkasok::figyelt_gyokerek::{
+    befoglalo_gyokerek, feloldott_kizarasok, feloldott_utvonal,
+};
+
+/// Mit kér a menüpont.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum MappaMuvelet {
+    Torles,
+    Eltavolitas,
+    Elrejtes,
+    Megjelenites,
+    Frissites,
+}
+
+/// Melyik mappára: amelyiknek a helyi menüje nyitva van, vagy a megnyitottra.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum MappaCel {
+    HelyiMenu,
+    Megnyitott,
+}
+
+/// A program állapotának az a része, amelytől a mappamenü tételei függenek.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct MenuAllapot {
+    /// Van megnyitott mappa.
+    pub(crate) mappa_nyitva: bool,
+    pub(crate) album: bool,
+    pub(crate) kereses: bool,
+    /// A megnyitott mappa rejtett.
+    pub(crate) rejtett: bool,
+    /// A helyi menü egy mappáé (nem gyűjteményfejlécé).
+    pub(crate) helyi_mappa: bool,
+}
+
+impl MenuAllapot {
+    /// A PicasaPy szabályai: albumnézetben a főmenü tételei nem mappára hatnak, keresés közben
+    /// nincs törlés, megjeleníteni csak rejtett mappát lehet.
+    pub(crate) fn engedelyezett(&self, muvelet: MappaMuvelet, cel: MappaCel) -> bool {
+        match cel {
+            MappaCel::HelyiMenu => self.helyi_mappa,
+            MappaCel::Megnyitott => {
+                self.mappa_nyitva
+                    && !self.album
+                    && match muvelet {
+                        MappaMuvelet::Torles => !self.kereses,
+                        MappaMuvelet::Megjelenites => self.rejtett,
+                        MappaMuvelet::Eltavolitas
+                        | MappaMuvelet::Elrejtes
+                        | MappaMuvelet::Frissites => true,
+                    }
+            }
+        }
+    }
+}
+
+/// A menüpont művelete; a saját mappamenün kívüli tételnek nincs.
+pub(crate) fn menu_muvelet(azonosito: &str) -> Option<(MappaMuvelet, MappaCel)> {
+    use MappaCel::{HelyiMenu, Megnyitott};
+    use MappaMuvelet::{Elrejtes, Eltavolitas, Frissites, Megjelenites, Torles};
+    Some(match azonosito {
+        "folderMenuDeleteFolder" => (Torles, HelyiMenu),
+        "folderMenuRemoveFromPicasa" | "hierMenuRemoveFromPicasa" => (Eltavolitas, HelyiMenu),
+        "folderMenuRefreshThumbnails" => (Frissites, HelyiMenu),
+        "menuFolderDelete" => (Torles, Megnyitott),
+        "menuFolderRemoveFromPicasa" => (Eltavolitas, Megnyitott),
+        "menuFolderHide" => (Elrejtes, Megnyitott),
+        "menuFolderShow" => (Megjelenites, Megnyitott),
+        "refresh-thumbnails" => (Frissites, Megnyitott),
+        _ => return None,
+    })
+}
+
+/// A törlés kérdése a mappa nevével.
+pub(crate) fn torles_kerdese(mappa: &Path) -> String {
+    let nev = mappa
+        .file_name()
+        .unwrap_or(mappa.as_os_str())
+        .to_string_lossy();
+    format!("Biztosan a Lomtárba helyezi a(z) \u{201e}{nev}\" mappát és a teljes tartalmát?")
+}
+
+/// Az eltávolítás kérdése a mappa teljes útjával.
+pub(crate) fn eltavolitas_kerdese(mappa: &Path) -> String {
+    format!(
+        "Eltávolítja a(z) \u{201e}{}\u{201d} mappát és a hozzá tartozó almappákat?",
+        mappa.display()
+    )
+}
+
+/// Az eltávolítás utáni beállítás, ahogy a Mappakezelő OK-ja is átadja.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub(crate) struct Mentett {
+    pub(crate) figyelt: Vec<String>,
+    pub(crate) kizart: Vec<String>,
+    pub(crate) befoglalo: Vec<String>,
+}
+
+/// A mappaművelet üzenetei a felület szála és a háttérszálak között.
+pub(crate) enum MappaEsemeny {
+    /// A lomtárba helyezés véget ért.
+    Torolve(PathBuf, Result<(), String>),
+    /// A felhasználó jóváhagyta az eltávolítást.
+    Eltavolitas(PathBuf),
+    /// Az eltávolítás mentése véget ért.
+    Eltavolitva(PathBuf, Result<Mentett, String>),
+    BelyegFrissites(PathBuf),
+    /// A felsorolt képek gyorstárazott bélyegképe törlődött.
+    BelyegekTorolve(Vec<PathBuf>),
+}
+
+/// A mappát kiveszi a programból: a lemezen a képek érintetlenek. A figyelt mappák közül
+/// kikerül, ami alatta van, a bejárási listán pedig kizárt lesz. Háttérszálon hívandó.
+pub(crate) fn eltavolitas_mentese(
+    gyorstar: &Path,
+    gyoker: &Path,
+    mappa: &Path,
+) -> Result<Mentett, String> {
+    let cel = feloldott_utvonal(mappa);
+    let alatta = |ut: &String| feloldott_utvonal(Path::new(ut)).starts_with(&cel);
+
+    let mut scanlista = scanlista_olvas(gyorstar)?;
+    scanlista.included.retain(|ut| !alatta(ut));
+    scanlista.scanned.retain(|ut| !alatta(ut));
+    let bajtok = set_scan_state(&mut scanlista, &cel.to_string_lossy(), ScanAllapot::Kizar);
+
+    let regi = figyelt_gyokerek_beolvas(gyorstar, gyoker);
+    let figyelt: Vec<String> = regi.iter().filter(|ut| !alatta(ut)).cloned().collect();
+
+    atomikusan_ir(&gyorstar.join(SCANLIST_FAJL), &bajtok)?;
+    if figyelt != regi {
+        atomikusan_ir(
+            &gyorstar.join("watchedfolders.txt"),
+            &pr_scan::watched::write_watched_folders(&figyelt),
+        )?;
+    }
+    Ok(Mentett {
+        kizart: feloldott_kizarasok(&scanlista.excluded),
+        befoglalo: befoglalo_gyokerek(gyoker, &figyelt, &scanlista),
+        figyelt,
+    })
+}
+
+/// A mentett bejárási lista. Az olvashatatlan fájl hiba: az üres listával felülírva a korábbi
+/// kizárások elvesznének.
+fn scanlista_olvas(gyorstar: &Path) -> Result<ScanList, String> {
+    match fs::read(gyorstar.join(SCANLIST_FAJL)) {
+        Ok(bajtok) => pr_scan::scanlist::read_scan_list(&bajtok)
+            .map_err(|_| "a bejárási lista nem olvasható".to_owned()),
+        Err(hiba) if hiba.kind() == io::ErrorKind::NotFound => Ok(ScanList::default()),
+        Err(hiba) => Err(format!("a bejárási lista nem olvasható: {hiba}")),
+    }
+}
+
+fn atomikusan_ir(cel: &Path, bajtok: &[u8]) -> Result<(), String> {
+    let irhatatlan = |hiba: io::Error| format!("a beállítás nem menthető: {hiba}");
+    if let Some(szulo) = cel.parent() {
+        fs::create_dir_all(szulo).map_err(irhatatlan)?;
+    }
+    let ideiglenes = cel.with_extension("txt.tmp");
+    fs::write(&ideiglenes, bajtok).map_err(irhatatlan)?;
+    fs::rename(&ideiglenes, cel).map_err(irhatatlan)
+}
+
+#[cfg(test)]
+#[path = "mappa_muveletek_tesztek.rs"]
+mod mappa_torles_942;

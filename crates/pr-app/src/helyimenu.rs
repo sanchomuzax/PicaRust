@@ -133,8 +133,11 @@ pub const MUKODO_TETELEK: &[&str] = &[
     "folderContextMenuMoveToCollectionBuiltin_Projects",
     "folderContextMenuMoveToCollectionBuiltin_WebAlbums",
     "folderContextMenuNewCollection",
+    "folderMenuRefreshThumbnails",
     "folderMenuHideFolder",
     "folderMenuLocate",
+    "folderMenuRemoveFromPicasa",
+    "folderMenuDeleteFolder",
     "collectionMenuRename",
     "collectionMenuRemove",
     "collectionMenuPassword",
@@ -148,6 +151,7 @@ pub const MUKODO_TETELEK: &[&str] = &[
     "textMenuDelete",
     "textMenuSelectAll",
     "hierMenuLocateOnDisk",
+    "hierMenuRemoveFromPicasa",
 ];
 
 /// Végrehajtja-e már a PicaRust ezt a tételt.
