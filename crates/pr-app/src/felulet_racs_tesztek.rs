@@ -11,10 +11,6 @@ use slint::platform::{Key, PointerEventButton, WindowEvent};
 use slint::{ComponentHandle, LogicalPosition, Model, ModelRc, PhysicalSize, SharedString};
 use std::cell::Cell;
 
-#[cfg(test)]
-#[path = "keptalca_muveletsor_tesztek.rs"]
-mod keptalca_muveletsor_tesztek;
-
 #[path = "allapotsor_felulet_tesztek.rs"]
 mod allapotsor_felulet;
 #[path = "allapotsor_kollazs_felulet_tesztek.rs"]
@@ -23,8 +19,12 @@ mod allapotsor_kollazs_felulet;
 mod allapotsor_rovidites_felulet;
 #[path = "indexkep_meret_felulet_tesztek.rs"]
 mod indexkep_meret_felulet;
+#[cfg(test)]
+#[path = "keptalca_muveletsor_tesztek.rs"]
+mod keptalca_muveletsor_tesztek;
 #[path = "lemezen_megkeres_felulet_tesztek.rs"]
 mod lemezen_megkeres;
+mod poszter_valodi_tesztek;
 #[path = "rejtett_kepek_racs_tesztek.rs"]
 mod rejtett_kepek;
 

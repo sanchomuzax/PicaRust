@@ -566,3 +566,59 @@ fn az_olvashatatlan_almappa_kepei_megmaradnak_747() -> Result<(), String> {
     assert!(kepek.contains(&egyszeri.join("kinti.jpg")));
     Ok(())
 }
+
+/// #929: a programból egy egyszeri mappába írt lapot a figyelő csak a kért mappára vonatkozó
+/// újraolvasás után veszi fel; a kérés a mappa alatti almappára is áll.
+#[test]
+fn a_poszter_altal_kert_egyszeri_mappa_ujraolvasodik() -> Result<(), String> {
+    let temp = TesztMappa::uj()?;
+    let (e, egyszeri, mut elozo) = egyszeri_elrendezes(&temp, &["al/regi.jpg"])?;
+    let (ki, _be) = mpsc::channel();
+    let mut emlek = FigyeloEmlek::default();
+    assert_eq!(kor(&e, &mut elozo, &mut emlek, &ki), Some(false));
+
+    let uj = egyszeri.join("al/0-0-regi.jpg");
+    iras(&uj, b"lap")?;
+    emlek.kert = vec![e.gyoker.join("masik")];
+    assert_eq!(
+        kor(&e, &mut elozo, &mut emlek, &ki),
+        Some(false),
+        "egy idegen kérés olvasta újra az egyszeri mappát"
+    );
+    emlek.kert = vec![egyszeri.join("al")];
+    assert_eq!(kor(&e, &mut elozo, &mut emlek, &ki), Some(true));
+    assert!(kepek_utjai(&elozo).contains(&uj));
+    Ok(())
+}
+
+/// #929: a kérés a figyelő szálán át is eljut a köréig (a jelzőn keresztül).
+#[test]
+fn a_poszter_kerese_a_figyelo_szalan_is_ujraolvastat() -> Result<(), String> {
+    let temp = TesztMappa::uj()?;
+    let (e, egyszeri, elozo) = egyszeri_elrendezes(&temp, &["regi.jpg"])?;
+    let (ki, be) = mpsc::channel();
+    let jelzo = crate::munkasok::figyelt_gyokerek::indit_mappafigyelot_figyelt_gyokerekkel(
+        e.gyoker.clone(),
+        e.gyorstar.clone(),
+        HashSet::new(),
+        elozo,
+        ki,
+        None,
+    );
+    let uj = egyszeri.join("0-0-regi.jpg");
+    iras(&uj, b"lap")?;
+    jelzo.ujraolvasast_ker(egyszeri.clone());
+    let hatarido = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    let megjott = loop {
+        let maradek = hatarido.saturating_duration_since(std::time::Instant::now());
+        match be.recv_timeout(maradek) {
+            Ok(Eredmeny::Valtozasok { mappak, .. }) if kepek_utjai(&mappak).contains(&uj) => {
+                break true
+            }
+            Ok(_) => continue,
+            Err(_) => break false,
+        }
+    };
+    assert!(megjott, "a kért mappa lapja nem jelent meg");
+    Ok(())
+}

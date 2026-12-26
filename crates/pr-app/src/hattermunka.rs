@@ -20,6 +20,7 @@ pub(super) enum Hattermunka {
     Arckereses,
     Szinindexeles,
     SzerkesztesiElonezet,
+    PoszterKeszites,
 }
 
 impl Hattermunka {
@@ -33,6 +34,8 @@ impl Hattermunka {
             Self::Szinindexeles => "Háttérmunka folyamatban",
             // a PicasaPy `picasapy-editpreview` szálának neve (`Rendering edit preview`)
             Self::SzerkesztesiElonezet => "Szerkesztési előnézet készítése",
+            // a PicasaPy `picasapy-poster` szálának neve (`Creating poster`)
+            Self::PoszterKeszites => "Poszter készítése",
         }
     }
 }
@@ -53,6 +56,8 @@ pub(super) struct MunkaHelyzet {
     pub(super) szinindexeles: bool,
     /// A szerkesztő előnézetének számolása vár vagy fut (#658).
     pub(super) szerkesztesi_elonezet: bool,
+    /// A Poszter készítése háttérszála fut (#929).
+    pub(super) poszter_keszul: bool,
     pub(super) nezo_nyitva: bool,
 }
 
@@ -130,6 +135,7 @@ impl Hatterjelzo {
                 Hattermunka::SzerkesztesiElonezet,
                 helyzet.szerkesztesi_elonezet,
             ),
+            (Hattermunka::PoszterKeszites, helyzet.poszter_keszul),
         ] {
             if !fut {
                 self.futok.retain(|&futo| futo != munka);
