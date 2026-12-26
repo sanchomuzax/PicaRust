@@ -106,6 +106,8 @@ pub struct HelyiMenu {
 ///   (`oldalsav_felulet_gyujtemenyek`, #904); a Rejtett mappákba helyezés nincs bekötve;
 /// - a kép és a néző menüjének Visszaállítás tétele a mentett kép visszaállító kérdését nyitja
 ///   (`mentes_eredeti_felulet_vissza`, #873);
+/// - a kép és a néző menüjének Tulajdonságok tétele a jobb oldali panelt nyitja vagy zárja
+///   (`tulajdonsag_felulet`, #905);
 /// - a kép, a mappa és a fanézet köztes mappájának Keresés a lemezen tétele a rendszer
 ///   fájlkezelőjét nyitja meg (`lemezen_megkeres_felulet`);
 /// - a nézőmenü Back to Library tétele a könyvtárba visz vissza, mint az Esc billentyű az
@@ -123,6 +125,7 @@ pub const MUKODO_TETELEK: &[&str] = &[
     "contextMenuRevert",
     "contextMenuLocate",
     "contextMenuDelete",
+    "contextMenuProperties",
     "folderMenuSelectAll",
     "folderMenuClearSelection",
     "folderMenuInvertSelection",
@@ -142,6 +145,7 @@ pub const MUKODO_TETELEK: &[&str] = &[
     "viewerMenuBackToLibrary",
     "viewerMenuRevert",
     "viewerMenuDelete",
+    "viewerMenuProperties",
     "textMenuUndo",
     "textMenuCut",
     "textMenuCopy",

@@ -126,6 +126,12 @@ pub enum Eredmeny {
         bal: String,
         jobb: String,
     },
+    /// A Tulajdonságok panelhez olvasott sorok a háttérszálról (#905).
+    Tulajdonsagok {
+        keres_id: u64,
+        foto_ut: PathBuf,
+        sorok: Vec<(String, String)>,
+    },
     /// A szerkesztési lánc ini-mentésének eredménye.
     SzerkesztoMentes {
         id: usize,

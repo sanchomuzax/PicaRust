@@ -5,16 +5,13 @@
 //! Ami mögött ma nincs funkció, az a menüben tiltott, a billentyűje pedig nem csinál semmit.
 //! A képtárat módosító tételek többnyire még tiltottak. A helyi menük (`helyimenu_felulet.rs`,
 //! #357) tételei ugyanezen a parancselosztón mennek.
-use slint::platform::Key;
 use slint::{ComponentHandle, ModelRc, VecModel};
 use std::rc::Rc;
 
 use crate::felulet::importalas_felulet::bezarast_visszatart;
-use crate::felulet_generalt::BeallitasokAllapot;
-use crate::felulet_generalt::{
-    DuplikatumAllapot, ImportalasAllapot, KeresoAllapot, RejtettJelszoAllapot,
-};
-use crate::gyorsbill::{self, Felulet, Kotes, Nezettipus, ParancsAzonosito};
+use crate::felulet_generalt::{BeallitasokAllapot, DuplikatumAllapot, ImportalasAllapot};
+use crate::felulet_generalt::{KeresoAllapot, RejtettJelszoAllapot};
+use crate::gyorsbill::{self, Felulet, Hatokor, Kotes, Nezettipus, ParancsAzonosito};
 use crate::lemezen_megkeres_felulet::{megnyitott_mappa, Cel};
 use crate::mappalista_nezet::MenuTetel as MappanezetTetel;
 use crate::menusor::{self, Fajta, Tetel};
@@ -40,6 +37,8 @@ pub enum Parancs {
     UgrasAKonyvtarElejere,
     UgrasAzUtolsoMappahoz,
     Mappakezelo,
+    /// A Tulajdonságok fiók megnyitása; igaz értéknél a nyitottat bezárja (#905).
+    Tulajdonsagok(bool),
     /// A Nézet ▸ Mappanézet tétele, az azonosítójával.
     Mappanezet(&'static str),
     /// A Nézet ▸ Indexkép felirata tétele, a feliratmóddal.
@@ -147,6 +146,10 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
         "menuFolderMove" => Some(Parancs::MappaAthelyezes(false)),
         "folderMenuMoveFolder" | "hierMenuMoveFolder" => Some(Parancs::MappaAthelyezes(true)),
         "menuToolsDedupManager" => Some(Parancs::DuplikatumKezeles),
+        "menuViewProperties"
+        | "menuPictureProperties"
+        | "contextMenuProperties"
+        | "viewerMenuProperties" => Some(Parancs::Tulajdonsagok(azonosito.starts_with("viewer"))),
         "menuToolsOptions" => Some(Parancs::Beallitasok),
         crate::idorend_felulet::MENUPONT => Some(Parancs::Idorend),
         "menuFileLocate" => Some(Parancs::LemezenKereses(Cel::Kepek)),
@@ -195,6 +198,9 @@ pub fn billentyu_parancsa(kotes: &Kotes) -> Option<Parancs> {
         ParancsAzonosito::EltavolitasAlbumbol | ParancsAzonosito::EltavolitasEmberekAlbumbol => {
             return None
         }
+        ParancsAzonosito::Tulajdonsagok if kotes.hatokor == Hatokor::RacsEsNezo => {
+            return Some(Parancs::Tulajdonsagok(true))
+        }
         _ => {}
     }
     if let Some(azonosito) = kotes.menutetelek.first() {
@@ -239,9 +245,12 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
             !allapot.diavetites_fut && (allapot.nezo_nyitva || allapot.van_kijeloles)
         }
         Parancs::Mappakezelo => !allapot.nezo_nyitva,
-        Parancs::IdobelyegBeallitas => true,
-        Parancs::DuplikatumKezeles => true,
-        Parancs::Beallitasok => true,
+        Parancs::Tulajdonsagok(_)
+        | Parancs::IdobelyegBeallitas
+        | Parancs::DuplikatumKezeles
+        | Parancs::Beallitasok
+        | Parancs::PicasaAdatImport
+        | Parancs::Importalas => true,
         Parancs::MappaAthelyezes(true) => allapot.helyi_mappa_athelyezheto,
         Parancs::MappaAthelyezes(false) => allapot.aktiv_mappa_athelyezheto,
         Parancs::VisszaAKonyvtarba => allapot.nezo_nyitva,
@@ -255,9 +264,7 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
         Parancs::Mappanezet(azonosito) => {
             mappanezet_allapota(azonosito, &allapot.nezet).is_some_and(|(_, elo)| elo)
         }
-        Parancs::Belyegfelirat(_) => true,
-        Parancs::RejtettKepek => true,
-        Parancs::RejtettJelszoKezeles => true,
+        Parancs::Belyegfelirat(_) | Parancs::RejtettKepek | Parancs::RejtettJelszoKezeles => true,
         Parancs::Diavetites => allapot.van_kep,
         Parancs::MegjeloltKepMegnyitasa
         | Parancs::Idorend
@@ -274,11 +281,8 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
         Parancs::LemezenKereses(Cel::HelyiKepek) => !allapot.nezo_nyitva,
         // a PicasaPy `folderLocateEnabled` szabálya
         Parancs::LemezenKereses(Cel::Mappa) => !allapot.album_nezet && allapot.mappak > 0,
-        Parancs::PicasaAdatImport => true,
-        Parancs::Importalas => true,
         // nézőben is kattintható, a billentyűje ott a kötéstábla szerint nem él
-        Parancs::IndexkepMeret(_) => true,
-        Parancs::SzinKereses(_) => true,
+        Parancs::IndexkepMeret(_) | Parancs::SzinKereses(_) => true,
         Parancs::SzovegMenu(parancs) => {
             szovegmenu_felulet::engedelyezett(
                 *parancs,
@@ -335,6 +339,7 @@ fn pipalt(azonosito: &str, allapot: &ProgramAllapot) -> bool {
     }
     match azonosito {
         "menuViewEditView" => allapot.nezo_nyitva,
+        "menuViewProperties" => allapot.tulajdonsag_nyitva,
         // a Könyvtárnézet pipája a PicasaPyban is állandó
         "menuViewLibraryView" | "menuViewThumbnailsOnly" | "menuLanguageHungarian" => true,
         "menuViewHidden" => allapot.rejtettek_latszanak,
@@ -430,56 +435,6 @@ fn menuk(allapot: &ProgramAllapot) -> (Vec<MenuCim>, Vec<MenuPanel>) {
     (cimek, panelek)
 }
 
-fn billentyunev(karakter: char) -> Option<String> {
-    const NEVESEK: &[(Key, &str)] = &[
-        (Key::Escape, "Esc"),
-        (Key::Return, "Enter"),
-        (Key::Delete, "Delete"),
-        (Key::Home, "Home"),
-        (Key::End, "End"),
-        (Key::LeftArrow, "Left"),
-        (Key::RightArrow, "Right"),
-        (Key::Tab, "Tab"),
-        // a Shift+Tab külön karakterként érkezik
-        (Key::Backtab, "Tab"),
-        (Key::F1, "F1"),
-        (Key::F2, "F2"),
-        (Key::F3, "F3"),
-        (Key::F4, "F4"),
-        (Key::F5, "F5"),
-        (Key::F6, "F6"),
-        (Key::F7, "F7"),
-        (Key::F8, "F8"),
-        (Key::F9, "F9"),
-        (Key::F10, "F10"),
-        (Key::F11, "F11"),
-        (Key::F12, "F12"),
-    ];
-    if let Some((_, nev)) = NEVESEK.iter().find(|(k, _)| char::from(*k) == karakter) {
-        return Some((*nev).to_string());
-    }
-    karakter
-        .is_ascii_alphanumeric()
-        .then(|| karakter.to_ascii_uppercase().to_string())
-}
-
-/// A Slint billentyűeseményéből a kötéstábla billentyűneve, például `Ctrl+Shift+O`.
-pub fn billentyu_neve(szoveg: &str, ctrl: bool, shift: bool, alt: bool) -> Option<String> {
-    // az AltGr Ctrl+Alt-ként érkezik: karaktert ír, nem parancs
-    if ctrl && alt {
-        return None;
-    }
-    let mut karakterek = szoveg.chars();
-    let (Some(karakter), None) = (karakterek.next(), karakterek.next()) else {
-        return None;
-    };
-    let elotag: String = [(ctrl, "Ctrl+"), (alt, "Alt+"), (shift, "Shift+")]
-        .into_iter()
-        .filter_map(|(lenyomva, nev)| lenyomva.then_some(nev))
-        .collect();
-    billentyunev(karakter).map(|nev| elotag + &nev)
-}
-
 /// A billentyű feloldásához a program mostani állapota. A keresőmező a saját billentyűit maga
 /// kapja, ezért ide szövegmező fókusza nélkül érkezik esemény (a `kereses_aktiv` csak a mező
 /// fókuszában számítana). Ami még nincs a programban (projektlap, képtálca), az nem aktív.
@@ -542,6 +497,7 @@ pub(crate) fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
         Parancs::UgrasAKonyvtarElejere => app.invoke_konyvtar_szele(false),
         Parancs::UgrasAzUtolsoMappahoz => app.invoke_konyvtar_szele(true),
         Parancs::Mappakezelo => app.invoke_mappakezelo_kerve(),
+        Parancs::Tulajdonsagok(kapcsol) => crate::tulajdonsag_felulet::parancs(app, kapcsol),
         Parancs::IdobelyegBeallitas => {
             app.global::<crate::IdobelyegAllapot>()
                 .invoke_nyitas_kerve();
@@ -741,6 +697,10 @@ pub fn nyisd(app: &AppWindow, nev: &str) -> Result<(), String> {
     app.global::<MenuAllapot>().invoke_nyisd(sorszam);
     Ok(())
 }
+
+#[path = "menusor_billentyunev.rs"]
+mod billentyunev;
+pub use billentyunev::billentyu_neve;
 
 #[cfg(test)]
 #[path = "menusor_felulet_tesztek.rs"]

@@ -24,6 +24,7 @@ pub(super) struct ProgramAllapot {
     /// Van-e a kijelölésben visszaállítható eredeti kép (#873).
     pub(super) van_visszaallithato: bool,
     pub(super) nezo_video: bool,
+    pub(super) tulajdonsag_nyitva: bool,
     pub(super) diavetites_fut: bool,
     /// Saját album (vagy belső gyűjtemény) látszik a rácsban.
     pub(super) album_nezet: bool,
@@ -73,6 +74,7 @@ impl ProgramAllapot {
             // a rács üteme a fotójelző frissítése nélkül is törölheti a kijelölést
             van_foto_kijeloles: app.get_van_kijeloles() && app.get_van_foto_kijeloles(),
             nezo_video: app.get_nezo_aktualis_video(),
+            tulajdonsag_nyitva: app.global::<crate::TulajdonsagAllapot>().get_nyitva(),
             van_mentendo: app.global::<MentesAllapot>().get_van_menu_mentendo(),
             van_visszaallithato: app.global::<MentesAllapot>().get_van_visszaallithato(),
             diavetites_fut: app.global::<DiavetitesAllapot>().get_nyitva(),

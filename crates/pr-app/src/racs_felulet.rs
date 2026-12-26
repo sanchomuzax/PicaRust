@@ -22,6 +22,9 @@ use super::{munkasok, Kezelo};
 mod csoport;
 #[path = "racs_felulet_esemeny.rs"]
 mod esemeny;
+#[cfg(test)]
+#[path = "racs_felulet_tulajdonsag_905.rs"]
+mod tulajdonsag_905;
 pub(super) use csoport::mappa_valasztasa;
 use csoport::{album_ugras, csoport_sorbol, csoport_tartomany, mappa_a_kepnel};
 pub(crate) use esemeny::FeluletiEsemeny;
@@ -171,6 +174,11 @@ pub(super) fn bekot_nezet_menu(
     hidden.on_megse_kert(move || {
         let _ = megse_ki.send(FeluletiEsemeny::RejtettJelszoMegse);
     });
+    let tulajdonsag = app.global::<crate::TulajdonsagAllapot>();
+    let tulajdonsag_ki = felulet_ki.clone();
+    tulajdonsag.on_kapcsol(move || {
+        let _ = tulajdonsag_ki.send(FeluletiEsemeny::TulajdonsagokKapcsol);
+    });
 }
 
 /// Az induló beállítások között érkező feliratmódot is a rácsra alkalmazza.
@@ -272,6 +280,11 @@ impl Kezelo {
         // nyitott nézőben a PicasaPy tálcagombja tiltott (`TrayActionArea.qml`)
         app.global::<crate::AthelyezesAllapot>()
             .set_export_engedelyezett(van && !app.get_nezo_nyitva());
+        if let Some(gyorstar) = self.gyorstar.as_deref() {
+            let allapot = self.allapot.borrow();
+            self.tulajdonsag
+                .frissit(app, &allapot, self.kijeloles.kijelolt(), gyorstar);
+        }
         self.atmeretezes(app);
     }
 
@@ -462,6 +475,14 @@ impl Kezelo {
                 }
                 FeluletiEsemeny::RejtettJelszoMegse => {
                     super::rejtett_kepek_felulet::megse(self, app);
+                }
+                FeluletiEsemeny::TulajdonsagokKapcsol => {
+                    let Some(gyorstar) = self.gyorstar.as_deref() else {
+                        continue;
+                    };
+                    let allapot = self.allapot.borrow();
+                    self.tulajdonsag
+                        .kapcsol(app, &allapot, self.kijeloles.kijelolt(), gyorstar);
                 }
             }
             if kijeloles_elotte.is_some_and(|elotte| elotte != self.kijeloles) {
