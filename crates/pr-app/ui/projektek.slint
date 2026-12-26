@@ -1,21 +1,31 @@
 // A bal oldalsáv Projektek gyűjteménye az „Exportált képek” soraival (#738), a PicasaPy
 // ProjectsSection.qml, CollectionHeader.qml és ProjectIcon.qml szerint.
-import { ListView } from "std-widgets.slint";
 import { KeresoAllapot } from "keresosav.slint";
 import { HelyiMenuAllapot } from "helyimenu.slint";
 
 export struct ExportaltMappa {
     nev: string,
     ut: string,
+    // a projekt- és az egyéb mappák képeinek száma
+    db: int,
 }
 
 export global ProjektAllapot {
     in property <[ExportaltMappa]> mappak;
+    // a „Projects (internal)” besorolású mappák
+    in property <[ExportaltMappa]> projekt-mappak;
+    // az Egyebek gyűjtemény sorai is itt vannak, hogy az app.slint ne nőjön
+    in property <[ExportaltMappa]> egyeb-mappak;
     // a PicasaPy-ban nyitva indul (`collections.py` DEFAULT_COLLAPSED), az állapot tárolódik
     in-out property <bool> csukva: false;
     callback csukva-valtott(bool);
+    // az Egyebek csukva indul
+    in-out property <bool> egyeb-csukva: true;
+    callback egyeb-csukva-valtott(bool);
     in property <string> aktiv-ut;
     callback valasztva(string);
+    // a besorolt (már a képtárban lévő) mappa választása
+    callback csoport-valasztva(string);
 }
 
 // A projekt-mappa ikonja: lila könyv csillaggal.
@@ -46,94 +56,157 @@ component ProjektIkon inherits Rectangle {
     }
 }
 
+// Egy szakaszsor: bal kattintásra választ, jobbra a mappa helyi menüje nyílik.
+component SzakaszSor inherits Rectangle {
+    in property <string> ut;
+    // a helyi menü a mappa mostani gyűjteményét pipálja
+    in property <string> kategoria;
+    in property <bool> kivalasztott;
+    out property <bool> vilagos: root.kivalasztott || terulet.has-hover;
+    callback valasztva();
+
+    height: 22px;
+    background: root.kivalasztott ? #25648b
+              : terulet.has-hover ? #83a7bd
+              : transparent;
+
+    terulet := TouchArea {
+        clicked => { root.valasztva(); }
+        pointer-event(e) => {
+            if (e.button == PointerEventButton.right && e.kind == PointerEventKind.up) {
+                HelyiMenuAllapot.mappa-ut = root.ut;
+                HelyiMenuAllapot.mappa-kategoria = root.kategoria;
+                HelyiMenuAllapot.mappa-gyujtemeny-fejlec = false;
+                HelyiMenuAllapot.mappa-koztes = false;
+                HelyiMenuAllapot.mappa-rejtett = false;
+                HelyiMenuAllapot.mappa-kerve(self.absolute-position.x + self.mouse-x,
+                    self.absolute-position.y + self.mouse-y);
+            }
+        }
+    }
+
+    @children
+}
+
+// A szakaszfejléc (PicasaPy `CollectionHeader.qml`).
+component SzakaszFejlec inherits Rectangle {
+    in property <string> szoveg;
+    in property <bool> csukva;
+    callback kapcsol();
+
+    height: 22px;
+    background: @linear-gradient(180deg, #eef0f2 0%, #e1e4e7 100%);
+    border-width: 1px;
+    border-color: #cdcdcd;
+
+    TouchArea {
+        clicked => { root.kapcsol(); }
+    }
+
+    Text {
+        x: 4px;
+        width: 12px;
+        height: parent.height;
+        vertical-alignment: center;
+        text: root.csukva ? "►" : "▼";
+        font-size: 9px;
+        color: root.csukva ? #e04a3f : #3b8f00;
+    }
+
+    // a Slint középre igazított felirata 1 px-szel feljebb ül, mint a PicasaPy-é
+    Text {
+        x: 16px;
+        y: 1px;
+        width: parent.width - 22px;
+        height: parent.height;
+        vertical-alignment: center;
+        text: root.szoveg;
+        font-weight: 700;
+        color: #3a3a3a;
+        overflow: elide;
+    }
+}
+
+// Projektek: a projekt-mappák, alattuk az „Exportált képek” (PicasaPy `ProjectsSection.qml`).
 export component ProjektekSzakasz inherits Rectangle {
     in property <length> max-lista-magassag;
-    property <bool> van: ProjektAllapot.mappak.length > 0;
-    property <length> lista-magassag: !root.van || ProjektAllapot.csukva ? 0px
-        : min(ProjektAllapot.mappak.length * 22px, root.max-lista-magassag);
+    property <int> projekt-db: ProjektAllapot.projekt-mappak.length;
+    property <int> export-db: ProjektAllapot.mappak.length;
+    // az „Exportált képek” felirata 15 px, utána a sorai
+    property <length> export-teteje: root.projekt-db * 22px + 15px;
+    property <length> tartalom: root.export-db > 0 ? root.export-teteje + root.export-db * 22px
+        : root.projekt-db * 22px;
+    property <length> latszo: ProjektAllapot.csukva ? 0px
+        : min(root.tartalom, root.max-lista-magassag + (root.export-db > 0 ? 15px : 0px));
 
     // a fejléc üresen is látszik, mint a PicasaPy-ban
-    height: !root.van || ProjektAllapot.csukva ? 22px : 37px + root.lista-magassag;
+    height: 22px + root.latszo;
     background: #f3f3f3;
     clip: true;
 
-    Rectangle {
+    SzakaszFejlec {
         x: 0px;
         y: 0px;
         width: parent.width;
-        height: 22px;
-        background: @linear-gradient(180deg, #eef0f2 0%, #e1e4e7 100%);
-        border-width: 1px;
-        border-color: #cdcdcd;
-
-        TouchArea {
-            clicked => {
-                ProjektAllapot.csukva = !ProjektAllapot.csukva;
-                ProjektAllapot.csukva-valtott(ProjektAllapot.csukva);
-            }
-        }
-
-        Text {
-            x: 4px;
-            width: 12px;
-            height: parent.height;
-            vertical-alignment: center;
-            text: ProjektAllapot.csukva ? "►" : "▼";
-            font-size: 9px;
-            color: ProjektAllapot.csukva ? #e04a3f : #3b8f00;
-        }
-
-        // a Slint középre igazított felirata 1 px-szel feljebb ül, mint a PicasaPy-é
-        Text {
-            x: 16px;
-            y: 1px;
-            width: parent.width - 22px;
-            height: parent.height;
-            vertical-alignment: center;
-            text: "Projektek (" + ProjektAllapot.mappak.length + ")";
-            font-weight: 700;
-            color: #3a3a3a;
-            overflow: elide;
+        szoveg: "Projektek (" + (root.projekt-db + root.export-db) + ")";
+        csukva: ProjektAllapot.csukva;
+        kapcsol => {
+            ProjektAllapot.csukva = !ProjektAllapot.csukva;
+            ProjektAllapot.csukva-valtott(ProjektAllapot.csukva);
         }
     }
 
-    if root.van && !ProjektAllapot.csukva: Text {
-        x: 12px;
-        y: 23px;
-        height: 15px;
-        vertical-alignment: center;
-        text: "Exportált képek";
-        font-size: 11px;
-        color: #7a776f;
-    }
-
-    if root.van && !ProjektAllapot.csukva: ListView {
+    if root.latszo > 0px: Flickable {
         x: 0px;
-        y: 37px;
+        y: 22px;
         width: parent.width;
-        height: root.lista-magassag;
+        height: root.latszo;
+        viewport-height: root.tartalom;
 
-        for mappa in ProjektAllapot.mappak: Rectangle {
+        for mappa[i] in ProjektAllapot.projekt-mappak: SzakaszSor {
+            x: 0px;
+            y: i * 22px;
             width: root.width;
-            height: 22px;
-            property <bool> kivalasztott: mappa.ut == ProjektAllapot.aktiv-ut;
-            background: kivalasztott ? #25648b
-                      : sor-area.has-hover ? #83a7bd
-                      : transparent;
+            ut: mappa.ut;
+            kategoria: "Projects (internal)";
+            kivalasztott: mappa.ut == ProjektAllapot.aktiv-ut;
+            valasztva => { ProjektAllapot.csoport-valasztva(mappa.ut); }
 
-            sor-area := TouchArea {
-                clicked => { ProjektAllapot.valasztva(mappa.ut); }
-                // jobb kattintás: a mappa helyi menüje, mint a PicasaPy-ban
-                pointer-event(e) => {
-                    if (e.button == PointerEventButton.right && e.kind == PointerEventKind.up) {
-                        HelyiMenuAllapot.mappa-ut = mappa.ut;
-                        HelyiMenuAllapot.mappa-koztes = false;
-                        HelyiMenuAllapot.mappa-rejtett = false;
-                        HelyiMenuAllapot.mappa-kerve(self.absolute-position.x + self.mouse-x,
-                            self.absolute-position.y + self.mouse-y);
-                    }
-                }
+            ProjektIkon {
+                x: 16px;
+                y: 4px;
             }
+
+            Text {
+                x: 34px;
+                y: 1px;
+                width: max(0px, parent.width - 38px);
+                height: parent.height;
+                vertical-alignment: center;
+                text: mappa.nev + " (" + mappa.db + ")";
+                color: parent.vilagos ? #ffffff : #1c1b19;
+                overflow: elide;
+            }
+        }
+
+        if root.export-db > 0: Text {
+            x: 12px;
+            y: root.projekt-db * 22px + 1px;
+            height: 15px;
+            vertical-alignment: center;
+            text: "Exportált képek";
+            font-size: 11px;
+            color: #7a776f;
+        }
+
+        for mappa[i] in ProjektAllapot.mappak: SzakaszSor {
+            x: 0px;
+            y: root.export-teteje + i * 22px;
+            width: root.width;
+            ut: mappa.ut;
+            kategoria: "";
+            kivalasztott: mappa.ut == ProjektAllapot.aktiv-ut;
+            valasztva => { ProjektAllapot.valasztva(mappa.ut); }
 
             ProjektIkon {
                 x: 20px;
@@ -147,7 +220,60 @@ export component ProjektekSzakasz inherits Rectangle {
                 height: parent.height;
                 vertical-alignment: center;
                 text: mappa.nev;
-                color: (kivalasztott || sor-area.has-hover) ? #ffffff : #1c1b19;
+                color: parent.vilagos ? #ffffff : #1c1b19;
+                overflow: elide;
+            }
+        }
+    }
+}
+
+// Egyebek: az „Other Stuff” mappái, a Mappák és a saját gyűjtemények alatt. A PicasaPy-ban a
+// sorok csak az egér alatt kapnak hátteret.
+export component EgyebekSzakasz inherits Rectangle {
+    in property <length> max-lista-magassag;
+    property <length> tartalom: ProjektAllapot.egyeb-mappak.length * 22px;
+    property <length> latszo: ProjektAllapot.egyeb-csukva ? 0px
+        : min(root.tartalom, root.max-lista-magassag);
+
+    height: 22px + root.latszo;
+    background: #f3f3f3;
+    clip: true;
+
+    SzakaszFejlec {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        szoveg: "Egyebek (" + ProjektAllapot.egyeb-mappak.length + ")";
+        csukva: ProjektAllapot.egyeb-csukva;
+        kapcsol => {
+            ProjektAllapot.egyeb-csukva = !ProjektAllapot.egyeb-csukva;
+            ProjektAllapot.egyeb-csukva-valtott(ProjektAllapot.egyeb-csukva);
+        }
+    }
+
+    if root.latszo > 0px: Flickable {
+        x: 0px;
+        y: 22px;
+        width: parent.width;
+        height: root.latszo;
+        viewport-height: root.tartalom;
+
+        for mappa[i] in ProjektAllapot.egyeb-mappak: SzakaszSor {
+            x: 0px;
+            y: i * 22px;
+            width: root.width;
+            ut: mappa.ut;
+            kategoria: "Other Stuff";
+            valasztva => { ProjektAllapot.csoport-valasztva(mappa.ut); }
+
+            Text {
+                x: 16px;
+                y: 1px;
+                width: max(0px, parent.width - 20px);
+                height: parent.height;
+                vertical-alignment: center;
+                text: mappa.nev + " (" + mappa.db + ")";
+                color: parent.vilagos ? #ffffff : #1c1b19;
                 overflow: elide;
             }
         }

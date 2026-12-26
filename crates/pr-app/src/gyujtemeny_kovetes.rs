@@ -1,0 +1,110 @@
+//! A gyűjtemény-besorolások követése futás közben (#904): az átnevezett, az új és a más
+//! programmal módosított mappa is a mostani gyűjteménye alatt áll. A figyelő és a saját írásunk
+//! külön szálon fut, ezért az írás előtti olvasás nem hozhatja vissza a régi besorolást.
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::time::Instant;
+
+use pr_index::mappa_rendezes::MappaRendezesiSor;
+
+use super::iro::Besorolva;
+use super::OldalsavKezelo;
+use crate::AppWindow;
+
+/// A figyelő egy olvasása. A be nem olvasható mappának nincs bejegyzése.
+pub(crate) struct MappaKategoriak {
+    /// Az olvasás kezdete.
+    pub(crate) olvasva: Instant,
+    pub(crate) ertekek: HashMap<PathBuf, Option<String>>,
+}
+
+#[derive(Default)]
+pub(super) struct Kovetes {
+    /// A háttérszálon még futó írások száma.
+    fuggoben: usize,
+    /// A mi legutóbbi írásunk ideje, mappánként.
+    irva: HashMap<PathBuf, Instant>,
+    /// Az írás alatt érkezett olvasás: az írás feldolgozása után érvényes.
+    varakozo: Option<MappaKategoriak>,
+}
+
+impl Kovetes {
+    pub(super) fn iras_indul(&mut self) {
+        self.fuggoben += 1;
+    }
+
+    /// Egy írás feldolgozása; az utolsó után visszaadja a közben érkezett olvasást.
+    pub(super) fn iras_kesz(&mut self, eredmeny: &Besorolva) -> Option<MappaKategoriak> {
+        self.fuggoben = self.fuggoben.saturating_sub(1);
+        for ut in eredmeny.sikeres.iter().chain(&eredmeny.rejtve_maradt) {
+            self.irva.insert(PathBuf::from(ut), eredmeny.kesz);
+        }
+        match self.fuggoben {
+            0 => self.varakozo.take(),
+            _ => None,
+        }
+    }
+
+    /// Az olvasás szerinti sorok; a saját írásunk előtt olvasott mappáé nem változik, azt a
+    /// figyelő a megváltozott fájl miatt újra elolvassa.
+    fn alkalmaz(
+        &self,
+        sorok: &[MappaRendezesiSor],
+        kategoriak: &MappaKategoriak,
+    ) -> Vec<MappaRendezesiSor> {
+        sorok
+            .iter()
+            .map(|sor| {
+                let ut = Path::new(&sor.ut);
+                let friss = self
+                    .irva
+                    .get(ut)
+                    .is_none_or(|irva| *irva < kategoriak.olvasva);
+                let olvasott = kategoriak.ertekek.get(ut).filter(|_| friss);
+                MappaRendezesiSor {
+                    kategoria: olvasott.unwrap_or(&sor.kategoria).clone(),
+                    ..sor.clone()
+                }
+            })
+            .collect()
+    }
+}
+
+impl OldalsavKezelo {
+    /// A figyelő által újraolvasott besorolások. Induláskor az index sorai adják.
+    pub(crate) fn kategoriakat_frissit(&mut self, app: &AppWindow, kategoriak: MappaKategoriak) {
+        if !self.volt_nezet_adat {
+            return;
+        }
+        if self.gyujtemeny.kovetes.fuggoben > 0 {
+            self.gyujtemeny.kovetes.varakozo = Some(kategoriak);
+            return;
+        }
+        let uj = self
+            .gyujtemeny
+            .kovetes
+            .alkalmaz(&self.nezet_sorok, &kategoriak);
+        if uj == self.nezet_sorok {
+            return;
+        }
+        self.nezet_sorok = uj;
+        self.frissit_adatok();
+        self.szinkronizal(app);
+    }
+}
+
+impl super::super::super::Kezelo {
+    /// A mappák frissen olvasott leírásai és besorolásai; a megváltozott rácssorokat adja.
+    pub(crate) fn mappa_inik_erkeztek(
+        &mut self,
+        app: &AppWindow,
+        leirasok: HashMap<PathBuf, String>,
+        kategoriak: MappaKategoriak,
+    ) -> Vec<usize> {
+        self.oldalsav_kezelo
+            .borrow_mut()
+            .kategoriakat_frissit(app, kategoriak);
+        self.allapot.borrow_mut().leirasok_beallit(leirasok)
+    }
+}

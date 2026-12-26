@@ -477,6 +477,7 @@ fn a_mappalista_kimenete_lapos_es_fa_modban_egyezik_a_mert_picasapyvel() -> Resu
                 datum: datum.map(str::to_owned),
                 osszmeret,
                 utolso_valtozas,
+                kategoria: None,
             },
         )
         .collect();

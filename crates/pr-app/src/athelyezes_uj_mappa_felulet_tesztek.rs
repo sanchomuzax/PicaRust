@@ -500,6 +500,7 @@ fn az_elso_lathato_mappa_a_rejtettet_kihagyja() -> Eredmeny {
         datum: None,
         osszmeret: 0,
         utolso_valtozas: 0,
+        kategoria: None,
     };
     let mut kezelo = k.proba.kezelo.oldalsav_kezelo.borrow_mut();
     kezelo
