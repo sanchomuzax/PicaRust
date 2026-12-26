@@ -45,6 +45,7 @@ use std::path::Path;
 #[cfg(test)]
 use std::sync::mpsc::Sender;
 use szalak::{inditsd_indulasi_felderitest, keresesi_kornyezet};
+pub(crate) use utvonal::normalizal_utvonal;
 use uzenetek::uzenetet_feldolgoz;
 
 #[derive(Clone, Copy)]

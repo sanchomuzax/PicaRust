@@ -10,7 +10,7 @@ const TAMOGATOTT_NYELVEK: [&str; 41] = [
 /// A „rendszer szerinti” választás álkódja.
 const RENDSZER_NYELV: &str = "system";
 
-/// Nyelvkód vagy területi beállítás (`hu_HU`) a támogatott kódra (PicasaPy `_normalise_language`).
+/// Nyelvkód vagy területi beállítás (`hu_HU`, `sr-Latn-RS`) a támogatott kódra (PicasaPy `_normalise_language`).
 fn nyelvkod(ertek: &str) -> Option<&'static str> {
     let normalt = ertek.trim().replace('-', "_").to_lowercase();
     let keres = |keresett: &str| {
@@ -22,9 +22,17 @@ fn nyelvkod(ertek: &str) -> Option<&'static str> {
     if let Some(kod) = keres(&normalt) {
         return Some(kod);
     }
-    let mut reszek = normalt.split('_');
-    let nyelv = reszek.next().unwrap_or_default();
-    let regio = reszek.next().unwrap_or_default();
+    let reszek: Vec<&str> = normalt.split('_').collect();
+    let nyelv = reszek.first().copied().unwrap_or_default();
+    let masodik = reszek.get(1).copied().unwrap_or_default();
+    let regio = if reszek.len() >= 3
+        && masodik.len() == 4
+        && masodik.chars().all(|c| c.is_ascii_alphabetic())
+    {
+        reszek[2]
+    } else {
+        masodik
+    };
     match (nyelv, regio) {
         ("he" | "iw", _) => Some("iw"),
         ("en", "gb" | "uk") => Some("enUK"),
@@ -54,13 +62,21 @@ pub(crate) fn megjelenitett_nyelv(varakozo: Option<&str>, ervenyes: Option<&str>
         .to_owned()
 }
 
-/// A rendszer-tétel utótagja, pl. `hu-HU` (PicasaPy `format_system_suffix`).
+/// A rendszer-tétel utótagja, pl. `hu-HU` vagy írásrendszeres nyelvnél (`sr-Latn-RS`) `sr-RS`
+/// (PicasaPy `format_system_suffix`).
 fn utotag_teruletbol(terulet: &str) -> String {
     let alap = terulet.split(['.', '@']).next().unwrap_or_default();
-    let mut reszek = alap.split(['_', '-']);
-    let nyelv = reszek.next().unwrap_or_default().to_lowercase();
-    let orszag = reszek.next().unwrap_or_default().to_uppercase();
+    let reszek: Vec<&str> = alap.split(['_', '-']).collect();
     let betus = |szoveg: &str| szoveg.chars().all(|c| c.is_ascii_alphabetic());
+    let nyelv = reszek.first().copied().unwrap_or_default().to_lowercase();
+    let masodik = reszek.get(1).copied().unwrap_or_default();
+    // BCP-47 írásrendszer (pl. Latn, Cyrl, Hans) átugrása a 3. részen álló országkódért
+    let orszag_nyers = if reszek.len() >= 3 && masodik.len() == 4 && betus(masodik) {
+        reszek[2]
+    } else {
+        masodik
+    };
+    let orszag = orszag_nyers.to_uppercase();
     let nyelv = if nyelv.len() < 2 || !betus(&nyelv) {
         "en".to_owned()
     } else {
@@ -128,11 +144,17 @@ mod tesztek {
         for (terulet, vart) in [
             ("hu_HU.UTF-8", "hu-HU"),
             ("en_GB@euro", "en-GB"),
+            ("sr-Latn-RS", "sr-RS"),
+            ("sr-Cyrl-RS", "sr-RS"),
+            ("zh-Hans-CN", "zh-CN"),
+            ("sr-Latn", "sr-US"),
             ("de", "de-US"),
             ("C", "en-US"),
             ("", "en-US"),
         ] {
             assert_eq!(utotag_teruletbol(terulet), vart, "{terulet}");
         }
+        assert_eq!(nyelvkod("sr-Latn-RS"), Some("sr"));
+        assert_eq!(nyelvkod("zh-Hans-CN"), Some("zh-CN"));
     }
 }
