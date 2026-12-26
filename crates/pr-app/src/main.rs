@@ -23,6 +23,8 @@ mod elrendezes;
 pub mod exportalas;
 mod figyelmezteto_felulet;
 mod finomhangolas_minta;
+// A háttérkép motorja felület nélkül (#930).
+pub mod hatterkep;
 // Az első indítás beolvasási kérdésének felület nélküli része (#410).
 mod duplikatum;
 mod duplikatum_felulet;
