@@ -252,9 +252,9 @@ fn a_parbeszed_megnyilik_kijeloles_szerint_nezetekben() -> Eredmeny {
         .kezelo
         .allapot
         .borrow_mut()
-        .szurd(Some(std::collections::HashSet::from([
-            lib.join("mappa/a.jpg")
-        ])));
+        .szurd(Some(std::collections::HashSet::from([lib
+            .join("mappa")
+            .join("a.jpg")])));
     utemek(&mut proba, 1);
     assert!(proba.kezelo.allapot.borrow().szurt());
     assert!(proba.kezelo.allapot.borrow().foto_helye(0).is_some());
@@ -485,7 +485,8 @@ fn kattintas_es_billentyuk_magassagon(magassag: u32) -> Eredmeny {
             var(&mut proba, "második dátumírás", |p| {
                 !p.app.global::<IdobelyegAllapot>().get_halad()
             })?;
-            let kep_c = fs::read(lib.join("2023-masodik/c.jpg")).map_err(|h| h.to_string())?;
+            let kep_c =
+                fs::read(lib.join("2023-masodik").join("c.jpg")).map_err(|h| h.to_string())?;
             assert_eq!(
                 pr_meta::olvas(&kep_c).keszitve.as_deref(),
                 Some("2022-06-01T08:16:00")
@@ -516,7 +517,7 @@ fn valodi_kattintas_es_billentyuk_685px() -> Eredmeny {
 fn a_billentyuk_a_picasapyt_kovetik_valodi_fokusszal() -> Eredmeny {
     let (jpg1, _, _) = bemenetek()?;
     let (mut proba, _tar, lib, _gy) = felulettel("billentyuk", 680, &[("mappa", "a.jpg", &jpg1)])?;
-    let kep = lib.join("mappa/a.jpg");
+    let kep = lib.join("mappa").join("a.jpg");
 
     // kezdő fókusz az OK-n: a szóköz elfogad; az Enter előtte semmit nem tesz
     kijelol(&mut proba, &[0]);
@@ -624,7 +625,7 @@ fn a_kivulre_kattintas_es_a_naptar_a_picasapyt_koveti() -> Eredmeny {
     assert!(!allapot(&proba).get_nyitva());
     assert!(!allapot(&proba).get_naptar_nyitva());
     assert_eq!(
-        fs::read(lib.join("mappa/a.jpg")).map_err(|h| h.to_string())?,
+        fs::read(lib.join("mappa").join("a.jpg")).map_err(|h| h.to_string())?,
         jpg1
     );
 
@@ -642,7 +643,7 @@ fn a_hibas_idoszoveg_a_korabbi_erteket_hagyja() -> Eredmeny {
     let (jpg1, _, _) = bemenetek()?;
     let (mut proba, _tar, lib, _gy) = felulettel("hibas-ido", 680, &[("mappa", "a.jpg", &jpg1)])?;
     let (dx, dy) = parbeszed_origo(680);
-    let kep = lib.join("mappa/a.jpg");
+    let kep = lib.join("mappa").join("a.jpg");
     let beir = |proba: &mut Proba, szoveg: &str| {
         billentyu(proba, Key::End);
         for _ in 0..10 {
