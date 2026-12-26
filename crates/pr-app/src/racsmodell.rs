@@ -24,6 +24,8 @@ use pr_index::AllapotAdat;
 use pr_scan::Valtozasok;
 use pr_thumbs::belyegkep::Pixelek;
 
+#[path = "atnevezes_kovetes.rs"]
+mod atnevezes_kovetes;
 #[path = "racs_leiras.rs"]
 mod racs_leiras;
 #[path = "racs_szuro.rs"]
@@ -81,6 +83,7 @@ pub struct Allapot {
     /// Sorban álló szerkesztési mentések, amelyeket újranyitáskor előbb kell figyelembe venni.
     fuggoben_szerkesztesek: HashMap<PathBuf, (u64, String, Option<String>)>,
     szerkesztes_mentes_sorszam: u64,
+    atnevezesek: atnevezes_kovetes::Atnevezesek,
     /// A mappafejlécek dátumsora, mappaútvonal szerint.
     datumok: HashMap<PathBuf, String>,
     /// A mappafejlécek `[Picasa]/description` leírása, mappaútvonal szerint.
@@ -113,6 +116,7 @@ impl Allapot {
             nagy_kep: Default::default(),
             fuggoben_szerkesztesek: HashMap::new(),
             szerkesztes_mentes_sorszam: 0,
+            atnevezesek: Default::default(),
             datumok: HashMap::new(),
             leirasok: HashMap::new(),
             leiras_valtozat: 0,
@@ -302,6 +306,7 @@ impl Allapot {
     ) -> Vec<Munka> {
         // A néző a PicasaPy viewerPhotoAnchor viselkedése szerint a fotót követi.
         let horgony = self.horgony_utja();
+        let regi_hely = self.nezo_rejtett_hely();
         let regi_nezett = self.nezett;
         let regi_nezett_ut =
             regi_nezett.and_then(|id| self.fotok.get(id).map(|foto| foto.ut.clone()));
@@ -374,8 +379,10 @@ impl Allapot {
             }
         }
 
-        let uj_nezett = regi_nezett_ut.and_then(|ut| uj_sorok.get(&ut).copied());
         self.fotok = uj_fotok;
+        // az átnevezett kép ugyanaz a fotó (#718)
+        let [nezett_ut, horgony] = self.atnevezeseket_kovet(&regi_fotok, [regi_nezett_ut, horgony]);
+        let uj_nezett = nezett_ut.and_then(|ut| uj_sorok.get(&ut).copied());
         self.nezett = uj_nezett.or(regi_nezett);
         self.valtozat += 1;
         self.mappak = uj_mappak;
@@ -384,7 +391,7 @@ impl Allapot {
         self.kert = uj_kert;
         self.elrendez();
         let uj_horgony = horgony.and_then(|ut| uj_sorok.get(&ut).copied());
-        self.nezot_igazit(uj_nezett.is_none(), uj_horgony);
+        self.nezot_igazit(uj_nezett.is_none(), uj_horgony, regi_hely);
         self.kijelolt.retain(|&id| id < self.fotok.len());
 
         let mut felujitendo = BTreeSet::new();
@@ -463,6 +470,7 @@ impl Allapot {
     pub fn megnyit(&mut self, id: usize) -> Option<(Foto, Option<Image>)> {
         let foto = self.fotok.get(id)?.clone();
         self.nezett = Some(id);
+        self.nezo_megnyitas(id);
         Some((foto, self.kepek.get(&id).cloned()))
     }
 
@@ -636,18 +644,6 @@ impl Allapot {
             magassag: adat.and_then(|adat| adat.magassag),
             tajolas: adat.map_or(1, |adat| adat.tajolas),
         })
-    }
-
-    /// Kiüríti a memóriában tartott bélyegképeket és függő kéréseket (#874).
-    pub(crate) fn belyegkep_memoria_urites(&mut self) {
-        self.kepek.clear();
-        self.kep_sorrend.clear();
-        self.kert.clear();
-    }
-
-    #[cfg(test)]
-    pub(crate) fn belyegkep_memoria_db(&self) -> usize {
-        self.kepek.len()
     }
 
     pub(crate) fn cella(&mut self, id: usize) -> Cella {

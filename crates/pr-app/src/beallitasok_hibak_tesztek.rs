@@ -107,9 +107,21 @@ impl Proba {
     }
 
     /// Megnyitja az ablakot, és megvárja a háttérben futó újraolvasást.
+    /// Lassú gépen az olvasás fix várakozásnál tovább tart, és a későn érkező érték a próba
+    /// közben írná át a mezőket; ezért a tényleges megérkezését várja.
     fn nyit(&mut self) {
+        const VARAKOZIK: &str = "még olvas";
+        self.b().set_rendszer_utotag(VARAKOZIK.into());
         vegrehajt(&self.app, Parancs::Beallitasok, &|| {});
-        self.pumpal(300);
+        let hatarido = Instant::now() + Duration::from_secs(30);
+        while self.b().get_rendszer_utotag() == VARAKOZIK {
+            assert!(
+                Instant::now() < hatarido,
+                "a beállítások háttérolvasása nem érkezett meg"
+            );
+            self.pumpal(20);
+        }
+        self.pumpal(50);
     }
 
     fn ok(&mut self) -> Result<(), String> {

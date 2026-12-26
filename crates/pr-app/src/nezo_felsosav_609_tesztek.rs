@@ -26,11 +26,21 @@ fn nagy_vermu_proba(
 
 impl FelsosavProba {
     fn uj(nev: &str) -> Result<Self, String> {
+        Self::uj_mintafoto(nev, None)
+    }
+
+    fn uj_mintafoto(nev: &str, minta_id: Option<usize>) -> Result<Self, String> {
         let alap = crate::kepernyokep::racs_tesztek::TesztMappa::uj(nev)?;
         let keptar = alap.0.join("keptar");
         let gyorstar = alap.0.join("gyorstar");
         crate::kepernyokep::racs_tesztek::keptar_ir(&keptar, &gyorstar)?;
         let album = keptar.join("2024-nyar");
+        if let Some(id) = minta_id {
+            let minta =
+                crate::kepernyokep::picasapy_referencia_fajl("picasapy-nezo-627/minta.jpg")?;
+            std::fs::copy(minta, album.join(format!("kep-{id}.jpg")))
+                .map_err(|hiba| hiba.to_string())?;
+        }
         let fotok: Vec<Foto> = (0..5)
             .map(|sorszam| {
                 let ut = album.join(format!("kep-{sorszam}.jpg"));
