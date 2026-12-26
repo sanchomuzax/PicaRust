@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use pr_index::AllapotAdat;
-use slint::{ComponentHandle, ModelRc, VecModel};
+use slint::{ComponentHandle, Model, ModelRc, VecModel};
 
 use crate::munkasok::Eredmeny;
 use crate::racsmodell::Allapot;
@@ -111,7 +111,10 @@ impl TulajdonsagFelulet {
             self.elfelejt();
             glob.set_van_kijeloles(false);
             glob.set_fajl_cim("".into());
-            self.sorok.set_vec(Vec::new());
+            // ütemenként fut: az üres listát nem írja újra, különben üresjáratban is újrarajzolna
+            if self.sorok.row_count() > 0 {
+                self.sorok.set_vec(Vec::new());
+            }
             glob.set_kulcsszavak("".into());
             return;
         };

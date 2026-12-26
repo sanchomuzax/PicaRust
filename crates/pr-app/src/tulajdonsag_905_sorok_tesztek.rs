@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, UNIX_EPOCH};
 
-use super::{feldolgoz, TulajdonsagKeres};
+use super::{feldolgoz, helyi_eltolas, TulajdonsagKeres};
 use crate::kepernyokep::picasapy_referencia_fajl;
 
 const MAPPA: &str = "905-minta";
@@ -79,18 +79,19 @@ impl Minta {
 
     /// A valódi mappa útját a referencia semleges útvonalára cseréli.
     pub(crate) fn semlegesit(&self, ertek: &str) -> String {
-        ertek.replace(&self.mappa().display().to_string(), SEMLEGES)
+        let valodi = self.mappa().display().to_string();
+        if ertek.contains(&valodi) {
+            // Windowson az útvonal elválasztója is más
+            ertek.replace(&valodi, SEMLEGES).replace('\\', "/")
+        } else {
+            ertek.to_owned()
+        }
     }
 }
 
 /// A fájlidőt úgy állítja, hogy helyi időben a megadott „naiv" másodperc legyen.
 fn helyi_ido_beallit(ut: &Path, naiv: i64) -> Result<(), String> {
-    let eltolas = |utc: i64| {
-        pr_index::helyi_eltolas(utc)
-            .map(i64::from)
-            .ok_or("nincs helyi időzóna-eltolás")
-    };
-    let utc = naiv - eltolas(naiv - eltolas(naiv)?)?;
+    let utc = naiv - helyi_eltolas(naiv - helyi_eltolas(naiv));
     let ido = UNIX_EPOCH + Duration::from_secs(u64::try_from(utc).map_err(hiba)?);
     File::options()
         .write(true)
@@ -156,5 +157,37 @@ fn a_sorok_a_futo_picasapy_panel_soraival_egyeznek() -> Result<(), String> {
         }
     }
     assert!(elteresek.is_empty(), "{}", elteresek.join("\n"));
+    Ok(())
+}
+
+#[test]
+fn serult_es_eltunt_fajlnal_is_megjelennek_az_alapsorok() -> Result<(), String> {
+    let minta = Minta::uj("hibas")?;
+    let sorai = |fajl: &str| {
+        feldolgoz(&TulajdonsagKeres {
+            keres_id: 1,
+            meret: 7,
+            video: fajl.ends_with(".mp4"),
+            foto_ut: minta.mappa().join(fajl),
+            allapot: None,
+            gyorstar: minta.gyorstar(),
+        })
+    };
+    let van = |sorok: &[(String, String)], cimke: &str| sorok.iter().any(|(c, _)| c == cimke);
+
+    for fajl in ["serult.jpg", "serult.mp4"] {
+        let ut = minta.mappa().join(fajl);
+        fs::write(&ut, b"nem kep, nem video").map_err(hiba)?;
+        helyi_ido_beallit(&ut, IDO_ALAP)?;
+        let sorok = sorai(fajl);
+        assert!(van(&sorok, "Fájl útvonala"), "{fajl}: {sorok:?}");
+        assert!(van(&sorok, "Fájlméret"), "{fajl}: {sorok:?}");
+        let datum = ("Fájl dátuma".to_owned(), "2024. 07. 20. 12:00:00".to_owned());
+        assert!(sorok.contains(&datum), "{fajl}: {sorok:?}");
+    }
+
+    let eltunt = sorai("eltunt.jpg");
+    assert!(van(&eltunt, "Fájl útvonala"), "{eltunt:?}");
+    assert!(!van(&eltunt, "Fájl dátuma"), "{eltunt:?}");
     Ok(())
 }
