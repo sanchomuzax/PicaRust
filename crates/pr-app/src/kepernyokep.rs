@@ -730,3 +730,6 @@ pub(crate) mod racs_tesztek;
 #[cfg(test)]
 #[path = "kepernyokep_tesztek.rs"]
 mod tesztek;
+#[cfg(test)]
+#[path = "tulajdonsag_905_kep_tesztek.rs"]
+mod tulajdonsag_905_kep;
