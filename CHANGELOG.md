@@ -6,6 +6,18 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.117.0] - 2026-12-26
+
+- A Létrehozás menü Beállítás háttérképként pontja megerősítés után a kijelölt képet az asztal hátterévé teszi, középre illesztve; a sikerről és a kudarcról is üzenet jön. (#930)
+
+## [0.116.0] - 2026-12-26
+
+- A képszerkesztő a PicasaPy-hoz hasonlóan ablakban szól, ha a kép mappája írásvédett, ha a mentés lemezhibába ütközik, ha a mentendő lépéssort az eredeti Picasa nem tudná feldolgozni, és ha egy másik program felülírta az itt készített szerkesztéseket (ezek egy gombbal visszaállíthatók). Az egyéni képarány törlésének kérdése billentyűzettel is használható. A félbehagyott szerkesztés kérdése, amely a PicasaPy-ban a kétképes nézetben jelenik meg, a kétképes nézettel együtt érkezik (#931).
+
+## [0.115.0] - 2026-12-26
+
+- A mappa a képekkel együtt áthelyezhető: a Mappa menü Áthelyezés pontja, a mappasor és a mappafa helyi menüje bekéri a célmappát, és oda viszi a mappát a `.picasa.ini`-vel és a kísérőfájlokkal együtt. A csillagok, a feliratok, a szerkesztések és az albumtagság megmaradnak. Hiba esetén a mappa a régi helyén marad. (#937)
+
 ## [0.114.0] - 2026-12-26
 
 - A gyűjtemények javításai: a mappákban talált gyűjteménynév úgy marad meg vagy tűnik el, ahogy a PicasaPy-ban, a rejtett mappa menüje, a beépített nevek és a fejléc dupla kattintása a PicasaPyt követi, a késve beolvasott adat pedig nem állítja vissza a mappa régi gyűjteményét. A hasáb mappasorai és a névkérő mezője képpontra a helyükre kerültek. (#904)

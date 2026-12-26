@@ -1,0 +1,90 @@
+export global HatterkepAllapot {
+    in-out property <bool> nyitva;
+    in-out property <int> fokusz;
+    callback valasz(bool);
+    callback kerve();
+    public function billentyu(text: string, shift: bool) {
+        if (text == Key.Escape) {
+            self.valasz(false);
+        } else if (text == Key.Tab || text == Key.Backtab) {
+            self.fokusz = self.fokusz == 0 ? 1 : 0;
+        } else if (text == Key.Return || text == Key.Space) {
+            self.valasz(self.fokusz == 0);
+        }
+    }
+}
+component HatterGomb inherits Rectangle {
+    in property <string> felirat; in property <length> szelesseg; in property <int> hely; in property <bool> zold;
+    callback kattintva();
+    width: szelesseg;
+    height: 29px;
+    border-width: 1px;
+    border-radius: 2px;
+    border-color: HatterkepAllapot.fokusz == root.hely ? (root.zold ? #174a00 : #698697) : (root.zold ? #2d6e00 : #bbbbbb);
+    background: root.zold
+        ? (erint.pressed
+            ? @linear-gradient(180deg, #3b8f00 0%, #2f7200 100%)
+            : @linear-gradient(180deg, #49b100 0%, #3c9100 100%))
+        : (erint.pressed
+            ? @linear-gradient(180deg, #d4d4d4 0%, #e8e8e8 100%)
+            : @linear-gradient(180deg, #f7f7f7 0%, #d4d4d4 100%));
+    Text {
+        x: (root.width - self.width) / 2;
+        y: (root.height - self.height) / 2 + 1px;
+        text: root.felirat;
+        color: root.zold ? #ffffff : #1c1b19;
+    }
+    erint := TouchArea {
+        clicked => { root.kattintva(); }
+    }
+}
+// Modális és halványít, ahogy a PicasaPy ablaka; kívül kattintva zár.
+export component HatterkepKerdes inherits Rectangle {
+    background: #00000066;
+    TouchArea {
+        scroll-event(esemeny) => { accept }
+        clicked => { HatterkepAllapot.valasz(false); }
+    }
+    lap := Rectangle {
+        x: floor((root.width - self.width) / 2 / 1px) * 1px;
+        y: floor((root.height - self.height) / 2 / 1px) * 1px - 19px;
+        width: 332px;
+        height: 116px;
+        background: #efefef;
+        border-width: 1px;
+        border-color: #b8b8b8;
+        border-radius: 2px;
+        TouchArea { }
+        Text {
+            x: 5px; y: 8px; height: 16px;
+            vertical-alignment: center;
+            text: "Jóváhagyás";
+            font-weight: 700;
+            color: #1c1b19;
+        }
+        Text {
+            x: 6px; y: 36px; width: 320px;
+            height: self.preferred-height;
+            wrap: word-wrap;
+            text: "Ezzel a művelettel lecseréli az asztal jelenlegi hátterét az aktuális képre. Biztosan folytatja?";
+            color: #1c1b19;
+        }
+        HatterGomb {
+            x: 138px;
+            y: lap.height - 35px;
+            felirat: "Háttérkép beállítása";
+            szelesseg: 133px;
+            hely: 0;
+            zold: true;
+            kattintva => { HatterkepAllapot.valasz(true); }
+        }
+        HatterGomb {
+            x: 279px;
+            y: lap.height - 35px;
+            felirat: "Nem";
+            szelesseg: 47px;
+            hely: 1;
+            kattintva => { HatterkepAllapot.valasz(false); }
+        }
+    }
+}
