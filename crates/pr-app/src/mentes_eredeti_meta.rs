@@ -100,7 +100,7 @@ pub(crate) struct MentesAdatai<'a> {
 }
 
 /// A mentett képre égetett, Visszaállításkor visszaadható felirat. Ha ez a mentés nem égetett,
-/// és a mappa ini-jében sincs felirat, a legutóbbi pillanatkép feliratja maradt a képen; a
+/// és a mappa ini-jében sincs felirat, a legutóbbi pillanatkép felirata maradt a képen; a
 /// mappa ini-jében lévő (rejtett) felirat ott marad, azt nem kell eltárolni.
 fn kep_felirata(
     pillanatkep: &Path,
