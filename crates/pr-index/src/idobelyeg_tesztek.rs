@@ -297,7 +297,7 @@ fn a_nem_indexelheto_kep_hibat_ad_a_tobbi_elmentodik() -> Result<(), String> {
     Ok(())
 }
 
-/// Az elojelölt kép fájlja kicserélődik (azonos méret és fájlidő), de az index írása elmarad.
+/// Az előre megjelölt kép fájlja kicserélődik (azonos méret és fájlidő), de az index írása elmarad.
 #[test]
 fn a_felbemaradt_iras_utan_a_bejaras_ujraolvassa_a_fajlt() -> Result<(), String> {
     let proba = TesztMappa::uj()?;

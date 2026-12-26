@@ -10,6 +10,7 @@ use pr_ini::iras::{dokumentum_frissit, van_szakasz};
 
 use crate::athelyezes::{biztos_athelyezes, kisero, Muveletek};
 use crate::fajlmuveletek::nev_bontas;
+use crate::mentes_masolat::eredeti::allapottal;
 use crate::oldalsav::iso_datum_ns;
 
 fn visszaallithato_sorrend(teszt_kuka: bool, windows: bool) -> bool {
@@ -82,7 +83,7 @@ pub(crate) fn kep_kukaba_kerdezzel(
     let kiserok: Vec<PathBuf> = kisero::kiserok(ut)
         .map_err(|h| format!("a kísérőfájlok nem olvashatók: {h}"))?
         .into_iter()
-        .map(|(_, kisero_ut)| kisero_ut)
+        .flat_map(|(_, kisero_ut)| allapottal(kisero_ut))
         .collect();
 
     #[cfg(windows)]

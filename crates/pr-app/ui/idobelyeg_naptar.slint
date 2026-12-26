@@ -2,7 +2,7 @@
 // `AdjustTimestampDialog.qml` Popupja és SpinBoxa mérés szerint (referencia/picasapy-idobelyeg).
 import { NaptarNap, SugosTerulet } from "naptar.slint";
 
-// A SpinBox léptetőnyila: 300 ms lenyomva tartás után 100 ms-onként lép. Ha a várakozás letelt,
+// A SpinBox léptetőnyila: 300 ms lenyomva tartás után minden 100 ms után lép. Ha a várakozás letelt,
 // a felengedés már nem lép (mért: 0,35 mp-es tartásnál egy lépés sincs).
 export component LeptetoTerulet inherits TouchArea {
     callback lep();
@@ -39,7 +39,7 @@ component NaptarLapozoGomb inherits Rectangle {
     height: 25px;
     border-width: 1px;
     border-radius: 2px;
-    // a PicasaPy billentyűs fókusznál a gomb keretét színezi (dialog_calendar_lapozva.png)
+    // a PicasaPy billentyűs fókusznál a gomb keretét színezi (a lapozott naptár referenciaképe)
     border-color: root.keret ? #698697 : #bbbbbb;
     background: terulet.pressed
         ? @linear-gradient(180deg, #dddddd 0%, #e6e6e6 100%)

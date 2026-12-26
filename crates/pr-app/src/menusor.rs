@@ -121,6 +121,7 @@ pub const MUKODO_TETELEK: &[&str] = &[
     "menuFileMoveToNewFolder",
     "menuFileRename",
     "menuFileSave",
+    "menuFileRevert",
     "menuFileSaveAs",
     "menuFileSaveCopy",
     "menuFileExport",

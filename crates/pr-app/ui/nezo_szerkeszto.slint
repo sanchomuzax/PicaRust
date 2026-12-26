@@ -1,5 +1,6 @@
 // A szerkesztő képfelülete és a paraméteres fókuszjelölő (#550).
 import { PhotoViewerTopBar } from "nezo_felsosav.slint";
+import { HelyiMenuAllapot } from "helyimenu.slint";
 import { PhotoViewerEditorPanel, KameraInfoSor, SzerkesztoAllapot, NezoFilmszalagCella, RetouchAllapot } from "szerkeszto.slint";
 import { EffektAllapot } from "effektfulek.slint";
 import { EffektFokuszPont } from "effekt_param_panel.slint";
@@ -59,6 +60,15 @@ export component NezoSzerkeszto inherits Rectangle {
         x: 0px; y: 0px; width: parent.width; height: parent.height;
         pointer-event(esemeny) => {
             if (esemeny.kind == PointerEventKind.down) { felirat-sav.elenged(); }
+            root.helyi-menu(esemeny, self.absolute-position.x + self.mouse-x,
+                self.absolute-position.y + self.mouse-y);
+        }
+    }
+
+    // jobb gomb: a néző helyi menüje a mutatónál (PicasaPy `ViewerContextMenu`)
+    function helyi-menu(esemeny: PointerEvent, x: length, y: length) {
+        if (esemeny.kind == PointerEventKind.up && esemeny.button == PointerEventButton.right) {
+            HelyiMenuAllapot.nezo-kerve(x, y);
         }
     }
 
@@ -172,6 +182,8 @@ export component NezoSzerkeszto inherits Rectangle {
             property <bool> dupla-kattintas-kilepes: false;
 
             pointer-event(esemeny) => {
+                root.helyi-menu(esemeny, self.absolute-position.x + self.mouse-x,
+                    self.absolute-position.y + self.mouse-y);
                 if (esemeny.kind == PointerEventKind.down) {
                     felirat-sav.elenged();
                     if (esemeny.button == PointerEventButton.left) {
