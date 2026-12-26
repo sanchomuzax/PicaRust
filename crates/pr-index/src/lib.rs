@@ -47,7 +47,7 @@ pub mod pmp_contacts_tar;
 #[cfg(test)]
 mod pmp_contacts_tar_tesztek;
 mod pmp_idozona;
-pub use pmp_idozona::helyi_eltolas;
+pub use {pmp_idozona::helyi_eltolas, pmp_utvonal_kulcs::halozati_utvonal_e};
 pub mod pmp_importer;
 #[cfg(test)]
 mod pmp_importer_tesztek;
@@ -79,7 +79,6 @@ use felretetes::{
     felretett_regiek_torol, felretett_regiek_torol_szukseg_eseten, regi_felretesz,
     takaritas_figyelmeztetes,
 };
-pub use pmp_utvonal_kulcs::halozati_utvonal_e;
 pub use schema::SHEMA_VERZIO;
 use schema::{
     schema_allapot, schema_letrehoz, schema_migral, sqlite_szerint_serult, SchemaAllapot,
