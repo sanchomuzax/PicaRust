@@ -192,14 +192,15 @@ mod felulet_generalt {
 #[cfg(test)]
 use felulet_generalt::SzovegCsempe;
 use felulet_generalt::{
-    AlbumElem, AppWindow, AthelyezesAllapot, AthelyezesLap, Cella, DiavetitesAllapot, EffektAllapot,
-    EffektCsempeAdat, EffektParamAdat, ElsoInditasAllapot, FinomAllapot, GyujtemenyAllapot,
-    GyujtemenyParbeszedFajta, HelyiMenuAllapot, HibasavAllapot, HisztogramAllapot, IdobelyegAllapot,
-    IdorendAllapot, IdorendPont, KameraInfoSor, KepalairasAllapot, MappaElem, MappakezeloFigyelt,
-    MappakezeloSor, MentesAllapot, MentesiCella, MenuAllapot, MenuCim, MenuPanel, MenuTetel,
-    NaptarNap, NezetMenuAllapot, NezoFilmszalagCella, PicasaMappaAjanlat, RetouchAllapot, Sor,
-    SzerkesztoAllapot, SzovegAllapot, SzovegBlokkAdat, SzovegMenuAllapot, SzovegRenderEredmeny,
-    TarsitasAllapot, UjMappaAllapot, VagasAllapot, VagasJavaslat, VorosszemAllapot, VorosszemRegio,
+    AlbumElem, AppWindow, AthelyezesAllapot, AthelyezesLap, Cella, DiavetitesAllapot,
+    EffektAllapot, EffektCsempeAdat, EffektParamAdat, ElsoInditasAllapot, FinomAllapot,
+    GyujtemenyAllapot, GyujtemenyParbeszedFajta, HelyiMenuAllapot, HibasavAllapot,
+    HisztogramAllapot, IdobelyegAllapot, IdorendAllapot, IdorendPont, KameraInfoSor,
+    KepalairasAllapot, MappaElem, MappakezeloFigyelt, MappakezeloSor, MentesAllapot, MentesiCella,
+    MenuAllapot, MenuCim, MenuPanel, MenuTetel, NaptarNap, NezetMenuAllapot, NezoFilmszalagCella,
+    PicasaMappaAjanlat, RetouchAllapot, Sor, SzerkesztoAllapot, SzovegAllapot, SzovegBlokkAdat,
+    SzovegMenuAllapot, SzovegRenderEredmeny, TarsitasAllapot, UjMappaAllapot, VagasAllapot,
+    VagasJavaslat, VorosszemAllapot, VorosszemRegio,
 };
 
 /// Egy naplósor a hibakimenetre, az indulás óta eltelt idővel (a mérő fájlba irányítja).
