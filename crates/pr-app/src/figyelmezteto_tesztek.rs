@@ -67,25 +67,6 @@ fn kep_egyezik(p: &mut Proba, nev: &str, terulet: (u32, u32, u32, u32)) -> Resul
     Ok(())
 }
 
-/// IDEIGLENES: a kiadásképek kiírása a futás naplójába.
-fn kiadaskep(nev: &str, kep: &RgbImage) -> Result<(), String> {
-    let mut png = std::io::Cursor::new(Vec::new());
-    kep.write_to(&mut png, ImageFormat::Png)
-        .map_err(|h| h.to_string())?;
-    let hexa: String = png
-        .into_inner()
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect();
-    let mut ki = std::io::stdout();
-    for (sorszam, darab) in hexa.as_bytes().chunks(4000).enumerate() {
-        let szoveg = std::str::from_utf8(darab).map_err(|h| h.to_string())?;
-        ki.write_all(format!("KIADASKEP {nev} {sorszam} {szoveg}\n").as_bytes())
-            .map_err(|h| h.to_string())?;
-    }
-    Ok(())
-}
-
 #[test]
 fn irasvedett_mappanal_az_irasvedett_ablak_nyilik_931() -> Result<(), String> {
     let alap = crate::kepernyokep::racs_tesztek::TesztMappa::uj("931-irasvedett")?;
@@ -206,8 +187,6 @@ fn a_lancor_elutasitasa_nem_ir_es_ablakot_nyit_931() -> Result<(), String> {
             sorok[0].starts_with("A szerkesztés nem menthető"),
             "{sorok:?}"
         );
-        let kep = p.rajzol();
-        kiadaskep("lanc-valodi", &kep)?;
         Ok(())
     })
 }
@@ -344,7 +323,6 @@ fn a_sok_felulirt_kep_listaja_gorgetheto_931() -> Result<(), String> {
         globalis.set_ablak(4);
         let _ = p.rajzol();
         let elotte = p.rajzol();
-        kiadaskep("sok", &elotte)?;
         // a lista az ablak közepén van; a görgő lefelé viszi
         p.ablak
             .dispatch_event(slint::platform::WindowEvent::PointerScrolled {
