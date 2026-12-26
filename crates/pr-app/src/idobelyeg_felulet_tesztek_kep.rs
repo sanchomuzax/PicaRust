@@ -19,7 +19,7 @@ fn png_osszevet(
         magassag,
         sajat.iter().flat_map(|p| [p.r, p.g, p.b]).collect(),
     )
-    .ok_or("saját kép buffer")?;
+    .ok_or("a saját kép mérete nem jó")?;
     let minta = image::open(picasapy_referencia_fajl(ref_fajl)?)
         .map_err(|h| h.to_string())?
         .into_rgb8();
@@ -62,7 +62,7 @@ fn tinta_helye(
         680,
         sajat.iter().flat_map(|p| [p.r, p.g, p.b]).collect(),
     )
-    .ok_or("saját kép buffer")?;
+    .ok_or("a saját kép mérete nem jó")?;
     let minta = image::open(picasapy_referencia_fajl(&format!(
         "picasapy-idobelyeg/{ref_fajl}"
     ))?)

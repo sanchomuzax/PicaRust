@@ -30,7 +30,7 @@ fn xmp_csomag(jpeg: &[u8]) -> Result<Vec<u8>, String> {
 /// Tartalmi alak XML-elemzővel; hibás XML-re hiba.
 fn kanonikus(xmp: &[u8]) -> Result<String, String> {
     pr_meta::xmp::csomag_kanonikus(xmp)
-        .ok_or_else(|| format!("nem jólformált XML: {}", String::from_utf8_lossy(xmp)))
+        .ok_or_else(|| format!("hibás XML: {}", String::from_utf8_lossy(xmp)))
 }
 
 fn minta(nev: &str) -> Result<Vec<u8>, String> {

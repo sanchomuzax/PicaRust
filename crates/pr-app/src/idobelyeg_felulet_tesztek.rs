@@ -358,7 +358,7 @@ fn kattintas_es_billentyuk_magassagon(magassag: u32) -> Eredmeny {
 
         assert!(
             proba.app.global::<IdobelyegAllapot>().get_nyitva(),
-            "magassag={magassag}: ablak nem nyílt meg"
+            "az ablak nem nyílt meg ({magassag} képpont magasan)"
         );
         assert_eq!(
             proba.app.global::<IdobelyegAllapot>().get_cim(),

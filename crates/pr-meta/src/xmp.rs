@@ -86,7 +86,7 @@ pub fn csomag_aux_objektiv(xmp: &[u8]) -> Option<String> {
 
 /// Az XMP-csomag elemfája kanonikus szövegként: előtagok helyett névtér-URI-k, rendezett
 /// attribútumok, soronként egy elem a mélységével. Két csomag tartalmi összevetéséhez (#912);
-/// nem jólformált XML-re `None`.
+/// hibás XML-re `None`.
 pub fn csomag_kanonikus(xmp: &[u8]) -> Option<String> {
     let fa = csomag::elemez(xmp)?;
     let nev = |n: &fa::Nev| match n.uri.and_then(|i| fa.uri_k.get(i)) {
