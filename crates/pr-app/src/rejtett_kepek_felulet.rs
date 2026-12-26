@@ -288,7 +288,16 @@ fn rejtett_mappakat_ujraolvas(kezelo: &Kezelo) {
 fn megjelenit(kezelo: &mut Kezelo, app: &AppWindow, latszik: bool) {
     app.global::<RejtettJelszoAllapot>()
         .set_rejtettek_latszanak(latszik);
-    kezelo.allapot.borrow_mut().rejtettek_latszanak(latszik);
+    let uj_nezet = {
+        let mut allapot = kezelo.allapot.borrow_mut();
+        let regi_hely = allapot.nezo_rejtett_hely();
+        allapot.rejtettek_latszanak(latszik);
+        allapot.nezo_helyet_jegyez();
+        allapot.nezo_eltolt_horgonyra_valt(regi_hely)
+    };
+    if let Some(id) = uj_nezet {
+        kezelo.nezo_ujratoltese(app, id);
+    }
     kezelo.modell.ujraepit();
     super::nezo_felulet::filmszalag_frissites(app, &kezelo.allapot);
     kezelo.kijeloles_frissites(app);

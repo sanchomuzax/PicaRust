@@ -8,12 +8,69 @@ use std::path::PathBuf;
 use super::kep_tesztek::{egeret_felenged, egeret_lenyom, egeret_mozgat};
 use super::*;
 
+#[path = "nezo_rejtett_718_hatter_tesztek.rs"]
+mod hatter;
+
+#[path = "nezo_rejtett_718_valtas_tesztek.rs"]
+mod valtas_718;
+
+#[path = "nezo_rejtett_718_parancs_tesztek.rs"]
+mod parancs_718;
+
 type Sor = (i32, String, f32, f32, f32, f32);
+/// Kivágás: x, y, szélesség, magasság.
+type Terulet = (u32, u32, u32, u32);
 
 /// A nagy kép egy belső darabja: ha a nézett kép cserélődik, ez is megváltozik.
 fn nagy_kep_resz(pad: &mut FelsosavProba) -> RgbImage {
     let kep = pad.proba.rajzol();
     image::imageops::crop_imm(&kep, 420, 220, 300, 200).to_image()
+}
+
+/// A PicasaPy #627 nézőreferencia fotótartalmának helye, a szél és az alsó gombsáv nélkül: a
+/// képterület háttértől eltérő oszlopai.
+fn foto_terulet(kep: &RgbImage) -> Result<Terulet, String> {
+    let (x, y, szel, magas) = (294_u32, 89_u32, 692_u32, 456_u32);
+    let hatter = *kep.get_pixel(x, y + magas / 2);
+    let mut oszlopok =
+        (x..x + szel).filter(|&px| (y..y + magas - 40).any(|py| *kep.get_pixel(px, py) != hatter));
+    let elso = oszlopok
+        .next()
+        .ok_or("a képernyőképen nincs fotótartalom")?;
+    let utolso = oszlopok.next_back().unwrap_or(elso);
+    Ok((
+        elso + 4,
+        y + 4,
+        (utolso - elso + 1).saturating_sub(8),
+        magas - 44,
+    ))
+}
+
+/// A nagy kép eltérése a PicasaPy nézőjétől, ugyanazon a téglalapon.
+fn nagy_kep_elterese(
+    pad: &mut FelsosavProba,
+) -> Result<(crate::kepernyokep::KepElteres, Terulet), String> {
+    let ut =
+        crate::kepernyokep::picasapy_referencia_fajl("picasapy-nezo-627/picasapy-nezo-627.png")?;
+    let picasapy = image::open(ut)
+        .map_err(|hiba| hiba.to_string())?
+        .into_rgb8();
+    let terulet = foto_terulet(&picasapy)?;
+    let (x, y, szel, magas) = terulet;
+    let kivagas = |kep: &RgbImage| image::imageops::crop_imm(kep, x, y, szel, magas).to_image();
+    let sajat = kivagas(&pad.proba.rajzol());
+    Ok((
+        crate::kepernyokep::kepek_osszevetese(&sajat, &kivagas(&picasapy), 64)?,
+        terulet,
+    ))
+}
+
+/// Megvárja, hogy a 3:2 arányú mintafotó teljes felbontásban legyen a nézőben.
+fn varj_mintafotot(pad: &mut FelsosavProba) -> Result<(), String> {
+    pad.proba.varj("a mintafotó betöltődik", |proba| {
+        let meret = proba.app.get_nezo_kep().size();
+        meret.width >= 684 && meret.width * 683 / 1024 == meret.height
+    })
 }
 
 /// A rejtett kép jelölése úgy, hogy a Rejtett képek pont be van kapcsolva.
@@ -95,87 +152,126 @@ fn varj_szerkesztot(pad: &mut FelsosavProba) -> Result<(), String> {
 
 #[test]
 fn a_menubol_elrejtett_nezett_kep_nagy_kepe_marad_a_sav_a_sorszamot_tartja() -> Result<(), String> {
-    nagy_vermu_proba(|| {
-        let mut pad = FelsosavProba::uj("718-menu-kozepen")?;
-        rejtve_es_latszik(&mut pad, &[1]);
-        let menu = Menu::bekot(&pad);
-        pad.kovetkezo(1)?;
-        varj_szerkesztot(&mut pad)?;
-        let cim = pad.proba.app.get_nezo_cim();
-        let sorszam = pad.proba.kezelo.allapot.borrow().nagy_kep_sorszam();
-        let nagy = nagy_kep_resz(&mut pad);
-
-        menu.rejtett_kepek(&mut pad)?;
-        pad.proba.varj("a rejtett kép eltűnik a sávról", |proba| {
-            let cellak = proba.app.get_nezo_filmszalag();
-            (0..cellak.row_count()).all(|i| cellak.row_data(i).is_some_and(|c| c.id != 1))
-        })?;
-
-        assert_eq!(
-            pad.proba.kezelo.allapot.borrow().nezett,
-            Some(1),
-            "a megnyitott kép ne cserélődjön le",
-        );
-        assert_eq!(pad.proba.app.get_nezo_cim(), cim);
-        assert_eq!(
-            pad.proba.kezelo.allapot.borrow().nagy_kep_sorszam(),
-            sorszam,
-            "a nagy kép ne töltődjön újra",
-        );
-        assert_eq!(nagy_kep_resz(&mut pad), nagy, "a nagy kép tartalma marad");
-        // látható: 0, 2, 3, 4; a nézett kép 1. sorszámán a 2-es kép áll
-        assert_eq!(pad.cella_idk(), vec![-1, -1, 0, 2, 3, 4, -1]);
-        let kozep = pad
-            .proba
-            .app
-            .get_nezo_filmszalag()
-            .row_data(3)
-            .ok_or("hiányzik a középső cella")?;
-        assert!(kozep.aktualis && kozep.id == 2, "a kék keret a 2-es képen");
-
-        // A diavetítés a sorszámra lépő képtől indul, és kilépve a nagy kép marad.
-        pad.proba.kattint(451.0, 52.0);
-        pad.proba.varj("a diavetítés megnyílik", |proba| {
-            proba.app.global::<crate::DiavetitesAllapot>().get_nyitva()
-        })?;
-        assert_eq!(
+    for magassag in [675_u32, 680, 685] {
+        nagy_vermu_proba(move || {
+            let mut pad = FelsosavProba::uj_mintafoto("718-menu-kozepen", Some(2))?;
             pad.proba
-                .app
-                .global::<crate::DiavetitesAllapot>()
-                .get_aktualis_index(),
-            1,
-            "a második látható dia a sorszámra lépő kép",
-        );
-        pad.proba
-            .app
-            .global::<crate::DiavetitesAllapot>()
-            .invoke_kilepes();
-        pad.proba.varj("a diavetítés bezárul", |proba| {
-            !proba.app.global::<crate::DiavetitesAllapot>().get_nyitva()
-        })?;
-        assert_eq!(pad.proba.kezelo.allapot.borrow().nezett, Some(1));
+                .ablak
+                .set_size(slint::PhysicalSize::new(1000, magassag));
+            let _ = pad.proba.rajzol();
+            varj_szerkesztot(&mut pad)?;
+            let nulladik = nagy_kep_resz(&mut pad);
+            rejtve_es_latszik(&mut pad, &[1]);
+            let menu = Menu::bekot(&pad);
+            pad.kovetkezo(1)?;
+            varj_szerkesztot(&mut pad)?;
+            let cim = pad.proba.app.get_nezo_cim();
+            let sorszam = pad.proba.kezelo.allapot.borrow().nagy_kep_sorszam();
+            let nagy = nagy_kep_resz(&mut pad);
+            if magassag == 680 {
+                let (rontas, _) = nagy_kep_elterese(&mut pad)?;
+                assert!(
+                    !rontas.egyezik(0.05),
+                    "a másik fotóval végzett képmérésnek pirosnak kell lennie"
+                );
+            }
 
-        // Visszakapcsolva a nézett kép megint látszik, a sáv rá áll, a nagy kép ugyanaz.
-        menu.rejtett_kepek(&mut pad)?;
-        pad.proba.varj("a rejtett kép visszatér a sávba", |proba| {
-            proba
+            menu.rejtett_kepek(&mut pad)?;
+            pad.proba.varj("a rejtett kép eltűnik a sávról", |proba| {
+                let cellak = proba.app.get_nezo_filmszalag();
+                (0..cellak.row_count()).all(|i| cellak.row_data(i).is_some_and(|c| c.id != 1))
+            })?;
+
+            assert_eq!(
+                pad.proba.kezelo.allapot.borrow().nezett,
+                Some(1),
+                "a megnyitott kép ne cserélődjön le",
+            );
+            assert_eq!(pad.proba.app.get_nezo_cim(), cim);
+            assert_eq!(
+                pad.proba.kezelo.allapot.borrow().nagy_kep_sorszam(),
+                sorszam,
+                "a nagy kép ne töltődjön újra",
+            );
+            assert_eq!(nagy_kep_resz(&mut pad), nagy, "a nagy kép tartalma marad");
+            // látható: 0, 2, 3, 4; a nézett kép 1. sorszámán a 2-es kép áll
+            assert_eq!(pad.cella_idk(), vec![-1, -1, 0, 2, 3, 4, -1]);
+            let kozep = pad
+                .proba
                 .app
                 .get_nezo_filmszalag()
                 .row_data(3)
-                .is_some_and(|c| c.id == 1)
-        })?;
-        assert_eq!(pad.proba.kezelo.allapot.borrow().nezett, Some(1));
-        assert_eq!(nagy_kep_resz(&mut pad), nagy);
+                .ok_or("hiányzik a középső cella")?;
+            assert!(kozep.aktualis && kozep.id == 2, "a kék keret a 2-es képen");
 
-        // Újra elrejtve az előző nyíl a sorszámra lépő kép elé lép.
-        menu.rejtett_kepek(&mut pad)?;
-        pad.proba.kattint(513.0, 52.0);
-        pad.proba.varj("az előző nyíl a 0. képre lép", |proba| {
-            proba.kezelo.allapot.borrow().nezett == Some(0)
+            // A diavetítés a sorszámra lépő képtől indul, és kilépve a nagy kép marad.
+            pad.proba.kattint(451.0, 52.0);
+            pad.proba.varj("a diavetítés megnyílik", |proba| {
+                proba.app.global::<crate::DiavetitesAllapot>().get_nyitva()
+            })?;
+            assert_eq!(
+                pad.proba
+                    .app
+                    .global::<crate::DiavetitesAllapot>()
+                    .get_aktualis_index(),
+                1,
+                "a második látható dia a sorszámra lépő kép",
+            );
+            pad.proba
+                .app
+                .global::<crate::DiavetitesAllapot>()
+                .invoke_kilepes();
+            pad.proba.varj("a diavetítés bezárul", |proba| {
+                !proba.app.global::<crate::DiavetitesAllapot>().get_nyitva()
+            })?;
+            assert_eq!(pad.proba.kezelo.allapot.borrow().nezett, Some(1));
+
+            // Visszakapcsolva a sáv közepén álló kép marad kiválasztva, a nagy kép is arra vált.
+            menu.rejtett_kepek(&mut pad)?;
+            pad.proba.varj("a rejtett kép visszatér a sávba", |proba| {
+                proba
+                    .app
+                    .get_nezo_filmszalag()
+                    .row_data(3)
+                    .is_some_and(|c| c.id == 2)
+            })?;
+            assert_eq!(pad.proba.kezelo.allapot.borrow().nezett, Some(2));
+            varj_mintafotot(&mut pad)?;
+            assert_ne!(nagy_kep_resz(&mut pad), nagy);
+            if magassag == 680 {
+                let (elteres, (x, y, szel, magas)) = nagy_kep_elterese(&mut pad)?;
+                let sor = format!(
+                "FELULETHUSEG: nezo-visszakapcsolas-minta terulet={x},{y},{szel}x{magas} kuszob=64 eltero={}/{}\n",
+                elteres.eltero_pixel, elteres.osszes_pixel,
+            );
+                std::io::Write::write_all(&mut std::io::stdout(), sor.as_bytes())
+                    .map_err(|hiba| hiba.to_string())?;
+                assert!(
+                    elteres.egyezik(0.05),
+                    "a visszakapcsolt nagy kép eltér a PicasaPytól: {sor}"
+                );
+            }
+
+            // Újra elrejtve az előző nyíl a sorszámra lépő kép elé lép.
+            menu.rejtett_kepek(&mut pad)?;
+            pad.proba.kattint(513.0, 52.0);
+            pad.proba.varj("az előző nyíl a 0. képre lép", |proba| {
+                proba.kezelo.allapot.borrow().nezett == Some(0)
+            })?;
+            let elso = pad.fotok[0].ut.display().to_string();
+            pad.proba.varj("a 0. kép teljes felbontásban", |proba| {
+                proba.app.get_nezo_cim() == elso.as_str()
+                    && proba.app.get_szerkeszto_allapot().szerkesztheto
+            })?;
+            assert_eq!(
+                nagy_kep_resz(&mut pad),
+                nulladik,
+                "lapozáskor a nagy kép a 0. kép tartalmára vált",
+            );
+            Ok(())
         })?;
-        assert_ne!(nagy_kep_resz(&mut pad), nagy, "lapozáskor már vált a kép");
-        Ok(())
-    })
+    }
+    Ok(())
 }
 
 #[test]

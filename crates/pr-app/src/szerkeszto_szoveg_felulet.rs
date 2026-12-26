@@ -346,6 +346,19 @@ pub(crate) fn betoltve(app: &AppWindow, foto: &Path, betoltes: SzovegBetoltes) {
 }
 
 /// A néző bezárásakor a piszkozat és a betöltött blokkok is eldobódnak.
+/// A nézett fájlt átnevezték: a félbehagyott szöveg a kép új nevéhez tartozik.
+pub(crate) fn atnevezve(regi: &Path, uj: &Path) {
+    SZOVEG.with(|allapot| {
+        let mut a = allapot.borrow_mut();
+        if a.foto.as_deref() == Some(regi) {
+            a.foto = Some(uj.to_path_buf());
+        }
+        if let Some(fuggo) = a.fuggoben.as_mut().filter(|fuggo| fuggo.0 == regi) {
+            fuggo.0 = uj.to_path_buf();
+        }
+    });
+}
+
 pub(crate) fn kep_bezarva(app: &AppWindow) {
     SZOVEG.with(|allapot| {
         let mut a = allapot.borrow_mut();
