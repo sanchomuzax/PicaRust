@@ -16,7 +16,7 @@ import {
     EffektParamAdat, FinomAllapot, RetouchAllapot, EgyeniAranyTetel, VagasAllapot,
     VagasJavaslat, VorosszemAllapot, ImportalasAllapot, ImportElonezetElem, ImportEszkoztarGomb, ImportalasPanel, ImportalasBezarasKerdes, KepalairasAllapot,
     DuplikatumAllapot, DuplikatumParbeszed, DuplikatumCsoport, DuplikatumKep, SzovegAllapot, SzovegBlokkAdat, SzovegRenderEredmeny, SzovegCsempe,
-    TulajdonsagAllapot, TulajdonsagFiok, TulajdonsagSor,
+    TulajdonsagAllapot, TulajdonsagFiok, TulajdonsagSor, HatterkepKerdes, HatterkepAllapot,
 } from "app_osszevont.slint";
 import { Nezetvalto } from "nezetvalto.slint";
 import { BeallitasokSugoSzoveg } from "beallitasok_sugo.slint";
@@ -24,7 +24,6 @@ import { HisztogramAllapot, KameraInfoSor } from "hisztogram.slint";
 import { AppAllapotSav } from "app_allapot_sav.slint";
 import { MentesKerdes, MentesAllapot } from "mentes_kerdes.slint";
 import { KulonTorlesKerdes, KulonTorlesAllapot } from "torles_kulon_kerdes.slint"; import { GyujtemenyParbeszed, GyujtemenyAllapot, GyujtemenyParbeszedFajta } from "gyujtemeny.slint";
-import { HatterkepKerdes, HatterkepAllapot } from "hatterkep.slint";
 // A PicasaPy csomagolt Open Sans betűje (SIL OFL 1.1, a licenc a fonts mappában): a Slint
 // a programba ágyazza, ezért a felület a rendszer betűitől függetlenül ugyanazzal a betűvel rajzol.
 import "fonts/OpenSans-Regular.ttf";
@@ -718,8 +717,7 @@ export component AppWindow inherits Window {
 
         // a Társítás és az áthelyezés modális ablakai legfelül (#332, #548)
         ModalisRetegek { x: 0px; y: 0px; width: root.width; height: root.height; }
-        if MentesAllapot.parbeszed != 0: MentesKerdes { x: 0px; y: 0px; width: root.width; height: root.height; }  if GyujtemenyAllapot.parbeszed != GyujtemenyParbeszedFajta.nincs: GyujtemenyParbeszed { x: 0px; y: 0px; width: root.width; height: root.height; }
-        if HatterkepAllapot.nyitva: HatterkepKerdes { x: 0px; y: 0px; width: root.width; height: root.height; }
+        if MentesAllapot.parbeszed != 0: MentesKerdes { x: 0px; y: 0px; width: root.width; height: root.height; }  if GyujtemenyAllapot.parbeszed != GyujtemenyParbeszedFajta.nincs: GyujtemenyParbeszed { x: 0px; y: 0px; width: root.width; height: root.height; } if HatterkepAllapot.nyitva: HatterkepKerdes { x: 0px; y: 0px; width: root.width; height: root.height; }
 
         picasa-dialog := PicasaAtvetelDialog {
             visible: root.picasa-dialog-open;

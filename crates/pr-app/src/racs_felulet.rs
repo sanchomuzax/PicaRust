@@ -442,6 +442,7 @@ impl Kezelo {
                 FeluletiEsemeny::TorlesKesz(utak) => self.torles_kesz(app, &utak),
                 FeluletiEsemeny::AthelyezesUjMappaba(album) => self.uj_mappaba(app, album),
                 FeluletiEsemeny::AtnevezesKerelem => self.atnevezes_nyitas(app),
+                FeluletiEsemeny::MappaAthelyezesKerelem(ut) => self.mappa_athelyezes_kerelem(ut),
                 FeluletiEsemeny::ExportalasKerelem => self.exportalas_nyitas(app),
                 FeluletiEsemeny::HatterkepKerelem => self.hatterkep_keres(app),
                 FeluletiEsemeny::HatterkepValasz(elfogadva) => {

@@ -22,6 +22,12 @@ pub enum KeresoKeres {
     Mappak(Vec<Mappa>),
     /// Az állapotsor adatainak kérése az addig átadott mappaállapot indexéből.
     AllapotAdatok,
+    /// Egy mappa áthelyezése (#937): az index útvonalai átíródnak, majd a `nyugta` jelez.
+    Athelyezes {
+        regi: PathBuf,
+        uj: PathBuf,
+        nyugta: Sender<()>,
+    },
     /// A keresősáv állapota; a válasz ugyanezzel a sorszámmal jön.
     Szures {
         sorszam: u64,
@@ -72,6 +78,14 @@ impl Kereso {
                 match keres {
                     KeresoKeres::Mappak(uj) => mappak = Some(uj),
                     KeresoKeres::AllapotAdatok => adatkeresek += 1,
+                    KeresoKeres::Athelyezes { regi, uj, nyugta } => {
+                        // a korábban küldött, még a régi utakról szóló állapot előbb íródik be
+                        if let Some(korabbi) = mappak.take() {
+                            self.frissit(&korabbi);
+                        }
+                        self.athelyez(&regi, &uj);
+                        let _ = nyugta.send(());
+                    }
                     KeresoKeres::Szures {
                         sorszam,
                         szuro,
@@ -126,6 +140,17 @@ impl Kereso {
             return false;
         }
         true
+    }
+
+    fn athelyez(&mut self, regi: &Path, uj: &Path) {
+        self.konyvtar = None;
+        let _sor = index_sor::sorra_var(&self.index_ut);
+        if let Err(hiba) = self
+            .index()
+            .and_then(|index| index.mappat_athelyez(regi, uj))
+        {
+            naplo(&format!("index-atirasi hiba athelyezesnel: {hiba}"));
+        }
     }
 
     /// Hibánál is válaszol, adat nélkül. Hamis, ha már nincs, aki fogadja.

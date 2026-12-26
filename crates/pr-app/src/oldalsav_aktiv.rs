@@ -361,7 +361,7 @@ fn fejlec_felul(app: &AppWindow, allapot: &Allapot, ut: &str) -> bool {
 fn csak_betut_valt(regi: &Path, uj: &Path) -> bool {
     regi != uj && regi.to_string_lossy().to_lowercase() == uj.to_string_lossy().to_lowercase()
 }
-fn utvonal_kodol(ut: &str) -> String {
+pub(crate) fn utvonal_kodol(ut: &str) -> String {
     [('%', "%25"), ('\n', "%0A"), ('\r', "%0D"), (' ', "%20")]
         .iter()
         .fold(ut.to_owned(), |s, (a, b)| s.replace(*a, b))

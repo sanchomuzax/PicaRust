@@ -402,7 +402,7 @@ fn kepek(app: &AppWindow, allapot: &Allapot, kattintott: Option<usize>) -> Vec<C
         .collect()
 }
 /// Az oldalsáv aktív mappasora.
-fn megnyitott_mappa(app: &AppWindow) -> Option<PathBuf> {
+pub(crate) fn megnyitott_mappa(app: &AppWindow) -> Option<PathBuf> {
     let sor = usize::try_from(app.get_aktiv_mappa()).ok()?;
     app.get_mappak()
         .row_data(sor)

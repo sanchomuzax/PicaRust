@@ -22,12 +22,15 @@ fn kepek_mappa() -> PathBuf {
         })
 }
 impl super::super::Kezelo {
-    /// A kijelölés első képe a cél; nézőben a pont szürke, ahogy a PicasaPyban.
+    /// Az elsőnek kijelölt (kattintott) kép a cél; nézőben a pont szürke, ahogy a PicasaPyban.
     pub(in crate::felulet) fn hatterkep_keres(&mut self, app: &AppWindow) {
         if self.athelyezes.hatterkep_fut.is_some() || app.get_nezo_nyitva() {
             return;
         }
-        let cel = self.allapot.borrow().kijelolt_utak().into_iter().next();
+        let cel = self.kijeloles.kijelolt().first().and_then(|&id| {
+            let allapot = self.allapot.borrow();
+            allapot.fotok.get(id).map(|foto| foto.ut.clone())
+        });
         let Some(cel) = cel else { return };
         self.athelyezes.hatterkep_cel = Some(cel);
         let allapot = app.global::<HatterkepAllapot>();
@@ -84,7 +87,7 @@ fn hatterkep_munka(
     match beallit(&bmp) {
         Some(eszkoz) => Ok(eszkoz),
         None => Err(format!(
-            "A kép elkészült itt: {} \u{2014} az asztali háttérképet viszont nem sikerült magától beállítani.",
+            "A kép elkészült itt: {} - az asztali háttérképet viszont nem sikerült magától beállítani.",
             bmp.display()
         )),
     }
@@ -166,7 +169,10 @@ mod tesztek {
             Ok(Self { p, gyoker, kepek })
         }
         fn bmp(&self) -> PathBuf {
-            self.kepek.join("Picasa/Hátterek/picasabackground.bmp")
+            self.kepek
+                .join("Picasa")
+                .join("Hátterek")
+                .join("picasabackground.bmp")
         }
         fn nyit(&mut self) -> Eredmeny {
             self.p.kep_kattintas(0, &[])?;
@@ -300,7 +306,7 @@ mod tesztek {
         assert_eq!(
             uzenet.as_str(),
             format!(
-                "A kép elkészült itt: {} \u{2014} az asztali háttérképet viszont nem sikerült magától beállítani.",
+                "A kép elkészült itt: {} - az asztali háttérképet viszont nem sikerült magától beállítani.",
                 kor.bmp().display()
             )
         );
@@ -329,15 +335,16 @@ mod tesztek {
         Ok(())
     }
     #[test]
-    fn a_gomb_kattintasa_tobbes_kijelolesnel_az_elsot_allitja() -> Eredmeny {
+    fn a_gomb_kattintasa_tobbes_kijelolesnel_az_elsonek_kattintottat_allitja() -> Eredmeny {
         let mut kor = Kornyezet::uj("gomb", |_| Some("gsettings"))?;
         let masodik = kor.gyoker.join("album/masodik.jpg");
         image::RgbImage::from_pixel(8, 8, image::Rgb([30, 30, 200]))
             .save(&masodik)
             .map_err(hiba)?;
         kor.p.kezelo.allapot.borrow_mut().fotok[1].ut = masodik;
-        kor.p.kep_kattintas(0, &[])?;
-        kor.p.kep_kattintas(1, &[Key::Control])?;
+        // a kattintás sorrendje a rácsénak a fordítottja
+        kor.p.kep_kattintas(1, &[])?;
+        kor.p.kep_kattintas(0, &[Key::Control])?;
         kor.p.kezelo.utem(&kor.p.app);
         kor.p
             .menupont_kattintas("menuCreateRoot", "menuCreateWallpaper")?;
@@ -347,7 +354,7 @@ mod tesztek {
         kor.var_uzenetre()?;
         let bajtok = std::fs::read(kor.bmp()).map_err(hiba)?;
         let szel = i32::from_le_bytes(bajtok[18..22].try_into().map_err(hiba)?);
-        assert_eq!(szel, 16, "nem az első kijelölt kép ment háttérnek");
+        assert_eq!(szel, 8, "nem az elsőnek kattintott kép ment háttérnek");
         Ok(())
     }
     #[test]
