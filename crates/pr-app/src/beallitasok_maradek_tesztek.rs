@@ -514,7 +514,7 @@ fn billentyuzet_ok_fokusz_tab_bejaras_shift_f1_sugo_es_fulnyil_lepes() -> Result
     kattint(&p.ablak, geo.jobb_nyil());
     assert!(
         b.get_eltolas() <= -150,
-        "a fülsor nyilának a sáv szélességének felét (~228 px, max_eltolasig vágva) kell lépnie, nem 80-at: {}",
+        "a fülsor nyilának a sáv szélességének felét (~228 px, legfeljebb a görgetés végéig) kell lépnie, nem 80-at: {}",
         b.get_eltolas()
     );
     Ok(())
@@ -632,7 +632,7 @@ fn indulas_utani_ini_valtozas_betoltodik_es_regi_olvasas_elvetodik() -> Result<(
     )
     .map_err(|h| h.to_string())?;
     iro.kesleltet(Duration::from_millis(250));
-    // 1. nyitás: az olvasása várakozik (sorszam = k), majd Mégse lép és az INI változik,
+    // 1. nyitás: az olvasása várakozik (a k. megnyitás), majd Mégse lép és az INI változik,
     // majd 2. nyitás (sorszam = k+2) már az új false értéket látja
     vegrehajt(&p.app, Parancs::Beallitasok, &|| {});
     std::thread::sleep(Duration::from_millis(50));
