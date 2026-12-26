@@ -35,7 +35,7 @@ fn reszleges_hiba_utan_is_frissul_a_belyegkep_es_urul_a_gyorstar() -> Eredmeny {
     ))?;
     jo(fs::write(&elotte_gyorstar, b"regi"))?;
 
-    // a visszavonás az ini-nél elbukik, és a kép visszaírása is (Hiba::Elter)
+    // a visszavonás az ini-nél elbukik, és a kép visszaírása is
     kapu::hibat_ker(&kep, Pont::Ini);
     kapu::hibat_ker_hanyadik(&kep, Pont::Atnevezes, 1);
 
@@ -53,12 +53,12 @@ fn reszleges_hiba_utan_is_frissul_a_belyegkep_es_urul_a_gyorstar() -> Eredmeny {
     assert_ne!(
         fs::read(&elotte_gyorstar).ok().as_deref(),
         Some(b"regi".as_slice()),
-        "Hiba::Elter után a régi gyorstárbejegyzés megmaradt"
+        "a részleges hiba után a régi gyorstárbejegyzés megmaradt"
     );
     var_melegseg(
         &mut pad,
         cella,
-        "Hiba::Elter után is az eredeti hűvös bélyegkép jelenik meg a rácsban",
+        "Részleges hiba után is az eredeti hűvös bélyegkép jelenik meg a rácsban",
         false,
     )
 }

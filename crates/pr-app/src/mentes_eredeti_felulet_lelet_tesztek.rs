@@ -498,7 +498,7 @@ fn a_visszaallitas_haladasjelzoje_latszik_a_muvelet_alatt() -> Eredmeny {
     jo(std::io::stdout().write_all(sor.as_bytes()))?;
     assert!(
         elteres.eltero_arany() <= 0.05,
-        "vissza-haladas eltér: {}/{}",
+        "a haladásjelző képe eltér: {}/{}",
         elteres.eltero_pixel,
         elteres.osszes_pixel
     );

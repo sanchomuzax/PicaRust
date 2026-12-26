@@ -431,7 +431,7 @@ fn kivulrol_atirt_kep_visszavonasa_visszaadja_a_forgatast_es_torli_az_eredeti_in
     let proba = Proba::uj("kulso-forgatas-1")?;
     proba.ini_modositas("rotate=rotate(1)\r\nflipped=flipped(1)\r\n")?;
     jo(kep_mentese(&proba.kep))?;
-    jo(fs::write(&proba.kep, b"masik program altal irt kep"))?;
+    jo(fs::write(&proba.kep, b"kivulrol irt kep"))?;
 
     jo(utolso_mentes_visszavonasa(&proba.kep))?;
 
@@ -451,7 +451,7 @@ fn kivulrol_atirt_kep_visszavonasa_visszaadja_a_forgatast_es_torli_az_eredeti_in
     proba2.ini_modositas("rotate=rotate(1)\r\n")?;
     jo(kep_mentese(&proba2.kep))?;
     assert!(eredeti_ini_szovege(&proba2)?.contains("rotate=rotate(2)"));
-    jo(fs::write(&proba2.kep, b"masik program altal irt kep"))?;
+    jo(fs::write(&proba2.kep, b"kivulrol irt kep"))?;
 
     jo(utolso_mentes_visszavonasa(&proba2.kep))?;
 
