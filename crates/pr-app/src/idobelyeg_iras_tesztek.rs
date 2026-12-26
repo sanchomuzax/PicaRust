@@ -1,5 +1,5 @@
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, UNIX_EPOCH};
 
 use super::*;
@@ -47,115 +47,179 @@ fn ideiglenes_mappa(nev: &str) -> Result<PathBuf, String> {
     Ok(ut)
 }
 
+/// Egy bemenet PicaRust-kimenete a PicasaPy-éval összevetve: szegmens-sorrend, EXIF, XMP, IPTC,
+/// a többi adat és a képpontok; `bajtra` esetén a teljes fájl.
+fn vesd_ossze_a_picasapyval(
+    (be, ki): (&str, &str),
+    cel: Idopont,
+    (vart_iso, vart_exif): (&str, &str),
+    vart_iptc: (&str, &str),
+    bajtra: bool,
+) -> Result<(), String> {
+    let bemenet = fs::read(picasapy_referencia_fajl(be)?).map_err(|h| h.to_string())?;
+    let vart = fs::read(picasapy_referencia_fajl(ki)?).map_err(|h| h.to_string())?;
+    let kapott = jpeg_idobelyeg_beirva(&bemenet, cel, nyari(cel)?)
+        .ok_or_else(|| format!("{be}: nem adott JPEG kimenetet"))?;
+
+    // A kimenet szegmens-sorrendje, EXIF/XMP/IPTC adatai és az SOS utáni képfarok
+    // megegyeznek a PicasaPy kimenetével.
+    let (kapott_szeg, kapott_sos) = jpeg_szegmensek(&kapott).ok_or("kapott JPEG")?;
+    let (vart_szeg, vart_sos) = jpeg_szegmensek(&vart).ok_or("elvárt JPEG")?;
+    assert_eq!(
+        &kapott[kapott_sos..],
+        &vart[vart_sos..],
+        "{be} SOS utáni adatok eltérnek"
+    );
+    let kapott_jelolok: Vec<u8> = kapott_szeg
+        .iter()
+        .map(|(j, s)| szegmens_prioritas(*j, s))
+        .collect();
+    let vart_jelolok: Vec<u8> = vart_szeg
+        .iter()
+        .map(|(j, s)| szegmens_prioritas(*j, s))
+        .collect();
+    assert_eq!(kapott_jelolok, vart_jelolok, "{be} szegmens-sorrend eltér");
+    // L16: a dátumot nem hordozó szegmensek (JFIF, ICC, megjegyzés, táblák) bájtra maradnak
+    let egyeb = |szegmensek: &SzegmensLista| -> Vec<Vec<u8>> {
+        szegmensek
+            .iter()
+            .filter(|(j, s)| matches!(szegmens_prioritas(*j, s), 0 | 4))
+            .map(|(_, s)| s.clone())
+            .collect()
+    };
+    let (be_szeg, _) = jpeg_szegmensek(&bemenet).ok_or("bemeneti JPEG")?;
+    assert!(!egyeb(&be_szeg).is_empty());
+    assert_eq!(
+        egyeb(&kapott_szeg),
+        egyeb(&be_szeg),
+        "{be} többi adata változott"
+    );
+
+    // Valódi parserrel (`pr-meta`) ellenőrzött értékek és megmaradt mezők
+    let meta_kapott = pr_meta::olvas(&kapott);
+    let meta_vart = pr_meta::olvas(&vart);
+    assert_eq!(meta_kapott.keszitve.as_deref(), Some(vart_exif));
+    assert_eq!(meta_kapott.keszitve, meta_vart.keszitve);
+    let iptc_kapott = pr_meta::iptc::olvas(&kapott);
+    let iptc_vart = pr_meta::iptc::olvas(&vart);
+    assert_eq!(iptc_kapott.felirat, iptc_vart.felirat);
+    assert_eq!(iptc_kapott.kulcsszavak, iptc_vart.kulcsszavak);
+
+    // Az XMP XML-elemzővel beolvasható és a PicasaPy-éval azonos tartalmú, az EXIF szegmens
+    // (a többi címkével együtt) bájtra egyezik.
+    assert_eq!(
+        kanonikus(&xmp_csomag(&kapott)?)?,
+        kanonikus(&xmp_csomag(&vart)?)?,
+        "{be} XMP-tartalma eltér"
+    );
+    assert!(kanonikus(&xmp_csomag(&kapott)?)?.contains(vart_iso));
+    let exif = |szegmensek: &SzegmensLista| {
+        szegmensek
+            .iter()
+            .find(|(j, s)| *j == 0xe1 && s.get(4..).is_some_and(|t| t.starts_with(EXIF_ID)))
+            .map(|(_, s)| s.clone())
+    };
+    assert_eq!(exif(&kapott_szeg), exif(&vart_szeg), "{be} EXIF eltér");
+    if bajtra {
+        assert_eq!(kapott, vart, "{be} bájtra egyezzen a PicasaPy kimenetével");
+    }
+    let app13_k = kapott_szeg
+        .iter()
+        .find(|(j, _)| *j == 0xed)
+        .map(|(_, s)| s.as_slice())
+        .ok_or("nincs APP13")?;
+    let app13_v = vart_szeg
+        .iter()
+        .find(|(j, _)| *j == 0xed)
+        .map(|(_, s)| s.as_slice())
+        .ok_or("nincs elvárt APP13")?;
+    assert_eq!(app13_k, app13_v, "{be} APP13/IPTC eltér");
+    assert!(app13_k.windows(8).any(|w| w == vart_iptc.0.as_bytes()));
+    assert!(app13_k.windows(11).any(|w| w == vart_iptc.1.as_bytes()));
+
+    let be_kep = image::load_from_memory(&bemenet)
+        .map_err(|h| h.to_string())?
+        .to_rgb8();
+    let ki_kep = image::load_from_memory(&kapott)
+        .map_err(|h| h.to_string())?
+        .to_rgb8();
+    assert_eq!(be_kep.as_raw(), ki_kep.as_raw(), "{be} képpontjai eltérnek");
+    Ok(())
+}
+
 #[test]
 fn ket_valodi_jpeg_kimenete_egyezik_a_picasapyval_es_pixelek_valtozatlanok() -> Result<(), String> {
-    for (be, ki, cel, vart_iso, vart_exif, vart_iptc) in [
+    vesd_ossze_a_picasapyval(
         (
             "picasapy-idobelyeg/bemenet_1.jpg",
             "picasapy-idobelyeg/kimenet_1.jpg",
-            idopont(2023, 7, 15, 9, 45, 30)?,
-            "2023-07-15T09:45:30+02:00",
-            "2023-07-15T09:45:30",
-            ("20230715", "094530+0200"),
         ),
+        idopont(2023, 7, 15, 9, 45, 30)?,
+        ("2023-07-15T09:45:30+02:00", "2023-07-15T09:45:30"),
+        ("20230715", "094530+0200"),
+        false,
+    )?;
+    vesd_ossze_a_picasapyval(
         (
             "picasapy-idobelyeg/bemenet_2.jpg",
             "picasapy-idobelyeg/kimenet_2.jpg",
-            idopont(2023, 8, 6, 3, 30, 30)?,
-            "2023-08-06T03:30:30+02:00",
-            "2023-08-06T03:30:30",
-            ("20230806", "033030+0200"),
         ),
-    ] {
-        let bemenet = fs::read(picasapy_referencia_fajl(be)?).map_err(|h| h.to_string())?;
-        let vart = fs::read(picasapy_referencia_fajl(ki)?).map_err(|h| h.to_string())?;
-        let kapott = jpeg_idobelyeg_beirva(&bemenet, cel, nyari(cel)?)
-            .ok_or_else(|| format!("{be}: nem adott JPEG kimenetet"))?;
+        idopont(2023, 8, 6, 3, 30, 30)?,
+        ("2023-08-06T03:30:30+02:00", "2023-08-06T03:30:30"),
+        ("20230806", "033030+0200"),
+        true,
+    )
+}
 
-        // A kimenet szegmens-sorrendje, EXIF/XMP/IPTC adatai és az SOS utáni képfarok
-        // megegyeznek a PicasaPy kimenetével.
-        let (kapott_szeg, kapott_sos) = jpeg_szegmensek(&kapott).ok_or("kapott JPEG")?;
-        let (vart_szeg, vart_sos) = jpeg_szegmensek(&vart).ok_or("elvárt JPEG")?;
-        assert_eq!(
-            &kapott[kapott_sos..],
-            &vart[vart_sos..],
-            "{be} SOS utáni adatok eltérnek"
-        );
-        let kapott_jelolok: Vec<u8> = kapott_szeg
-            .iter()
-            .map(|(j, s)| szegmens_prioritas(*j, s))
-            .collect();
-        let vart_jelolok: Vec<u8> = vart_szeg
-            .iter()
-            .map(|(j, s)| szegmens_prioritas(*j, s))
-            .collect();
-        assert_eq!(kapott_jelolok, vart_jelolok, "{be} szegmens-sorrend eltér");
-        // L16: a dátumot nem hordozó szegmensek (JFIF, ICC, megjegyzés, táblák) bájtra maradnak
-        let egyeb = |szegmensek: &SzegmensLista| -> Vec<Vec<u8>> {
-            szegmensek
-                .iter()
-                .filter(|(j, s)| matches!(szegmens_prioritas(*j, s), 0 | 4))
-                .map(|(_, s)| s.clone())
-                .collect()
-        };
-        let (be_szeg, _) = jpeg_szegmensek(&bemenet).ok_or("bemeneti JPEG")?;
-        assert!(!egyeb(&be_szeg).is_empty());
-        assert_eq!(
-            egyeb(&kapott_szeg),
-            egyeb(&be_szeg),
-            "{be} többi adata változott"
-        );
-
-        // Valódi parserrel (`pr-meta`) ellenőrzött értékek és megmaradt mezők
-        let meta_kapott = pr_meta::olvas(&kapott);
-        let meta_vart = pr_meta::olvas(&vart);
-        assert_eq!(meta_kapott.keszitve.as_deref(), Some(vart_exif));
-        assert_eq!(meta_kapott.keszitve, meta_vart.keszitve);
-        let iptc_kapott = pr_meta::iptc::olvas(&kapott);
-        let iptc_vart = pr_meta::iptc::olvas(&vart);
-        assert_eq!(iptc_kapott.felirat, iptc_vart.felirat);
-        assert_eq!(iptc_kapott.kulcsszavak, iptc_vart.kulcsszavak);
-
-        // Az XMP XML-elemzővel beolvasható és a PicasaPy-éval azonos tartalmú, az EXIF szegmens
-        // (a többi címkével együtt) bájtra egyezik.
-        assert_eq!(
-            kanonikus(&xmp_csomag(&kapott)?)?,
-            kanonikus(&xmp_csomag(&vart)?)?,
-            "{be} XMP-tartalma eltér"
-        );
-        assert!(kanonikus(&xmp_csomag(&kapott)?)?.contains(vart_iso));
-        let exif = |szegmensek: &SzegmensLista| {
-            szegmensek
-                .iter()
-                .find(|(j, s)| *j == 0xe1 && s.get(4..).is_some_and(|t| t.starts_with(EXIF_ID)))
-                .map(|(_, s)| s.clone())
-        };
-        assert_eq!(exif(&kapott_szeg), exif(&vart_szeg), "{be} EXIF eltér");
-        if be.ends_with("2.jpg") {
-            assert_eq!(kapott, vart, "{be} bájtra egyezzen a PicasaPy kimenetével");
-        }
-        let app13_k = kapott_szeg
-            .iter()
-            .find(|(j, _)| *j == 0xed)
-            .map(|(_, s)| s.as_slice())
-            .ok_or("nincs APP13")?;
-        let app13_v = vart_szeg
-            .iter()
-            .find(|(j, _)| *j == 0xed)
-            .map(|(_, s)| s.as_slice())
-            .ok_or("nincs elvárt APP13")?;
-        assert_eq!(app13_k, app13_v, "{be} APP13/IPTC eltér");
-        assert!(app13_k.windows(8).any(|w| w == vart_iptc.0.as_bytes()));
-        assert!(app13_k.windows(11).any(|w| w == vart_iptc.1.as_bytes()));
-
-        let be_kep = image::load_from_memory(&bemenet)
-            .map_err(|h| h.to_string())?
-            .to_rgb8();
-        let ki_kep = image::load_from_memory(&kapott)
-            .map_err(|h| h.to_string())?
-            .to_rgb8();
-        assert_eq!(be_kep.as_raw(), ki_kep.as_raw(), "{be} képpontjai eltérnek");
+/// EXIF nélküli és big-endian (`MM`) JPEG: a PicasaPy írójával bájtra azonos kimenet.
+#[test]
+fn exif_nelkuli_es_big_endian_jpeg_kimenete_a_picasapy_szerinti() -> Result<(), String> {
+    for nev in ["exif_nelkul", "big_endian"] {
+        vesd_ossze_a_picasapyval(
+            (
+                &format!("picasapy-idobelyeg/{nev}_be.jpg"),
+                &format!("picasapy-idobelyeg/{nev}_ki.jpg"),
+            ),
+            idopont(2023, 7, 15, 9, 45, 30)?,
+            ("2023-07-15T09:45:30+02:00", "2023-07-15T09:45:30"),
+            ("20230715", "094530+0200"),
+            true,
+        )?;
     }
+    Ok(())
+}
+
+/// A PicasaPy a gyökéren kívüli, nem UTF-8 bájt mellett is frissíti az XMP-dátumot.
+#[test]
+fn a_gyokeren_kivuli_nem_utf8_bajt_mellett_is_frissul_az_xmp() -> Result<(), String> {
+    let be = minta("xmp_kivuli_bajt_be.xml")?;
+    let vart = minta("xmp_kivuli_bajt_ki.xml")?;
+    let kapott =
+        idobelyeg_xmp(Some(&be), "2023-07-15T09:45:30+02:00").ok_or("a csomag nem frissült")?;
+    // [gyökér előtti bájtok, gyökér, gyökér utáni bájtok]
+    let reszek = |csomag: &[u8]| -> Result<[Vec<u8>; 3], String> {
+        let kezdet = b"<x:xmpmeta";
+        let zaro = b"</x:xmpmeta>";
+        let kezd = csomag
+            .windows(kezdet.len())
+            .position(|a| a == kezdet)
+            .ok_or("nincs gyökér")?;
+        let veg = csomag
+            .windows(zaro.len())
+            .position(|a| a == zaro)
+            .ok_or("nincs záró elem")?
+            + zaro.len();
+        Ok([
+            csomag[..kezd].to_vec(),
+            csomag[kezd..veg].to_vec(),
+            csomag[veg..].to_vec(),
+        ])
+    };
+    let [elotte, gyoker, utana] = reszek(&kapott)?;
+    let [vart_elotte, vart_gyoker, vart_utana] = reszek(&vart)?;
+    assert_eq!(elotte, vart_elotte);
+    assert_eq!(utana, vart_utana);
+    assert_eq!(kanonikus(&gyoker)?, kanonikus(&vart_gyoker)?);
     Ok(())
 }
 
@@ -415,6 +479,204 @@ fn a_felbeszakadt_koteg_mar_atirt_kepei_az_uj_idot_kapjak_az_indexben() -> Resul
     assert_eq!(ido("a.jpg").as_deref(), Some("2024-01-02T03:04:05"));
     assert_eq!(ido("b.jpg").as_deref(), Some("2024-01-02T03:04:05"));
     assert_eq!(ido("c.jpg").as_deref(), Some("2022-05-10T14:30:00"));
+    let _ = fs::remove_dir_all(&gyoker);
+    Ok(())
+}
+
+/// Próbagyűjtemény a megadott fájlokkal és egy üres indexszel; `(gyökér, képek, gyorstár, index)`.
+fn gyujtemeny(
+    nev: &str,
+    fajlok: &[(&str, &[u8])],
+) -> Result<(PathBuf, PathBuf, PathBuf, PathBuf), String> {
+    let gyoker = ideiglenes_mappa(nev)?;
+    let kepek = gyoker.join("kepek");
+    fs::create_dir_all(&kepek).map_err(|h| h.to_string())?;
+    for (nev, bajtok) in fajlok {
+        fs::write(kepek.join(nev), bajtok).map_err(|h| h.to_string())?;
+    }
+    let gyorstar = gyoker.join("gyorstar");
+    let index_ut = gyorstar.join(crate::munkasok::INDEX_FAJL);
+    pr_index::Index::megnyit(&index_ut).map_err(|h| h.to_string())?;
+    Ok((gyoker, kepek, gyorstar, index_ut))
+}
+
+fn bejarva(index_ut: &Path, kepek: &Path) -> Result<(), String> {
+    pr_index::Index::megnyit(index_ut)
+        .and_then(|mut index| index.frissit(&pr_scan::fa_beolvas(kepek)))
+        .map(|_| ())
+        .map_err(|h| h.to_string())
+}
+
+fn index_ideje(index_ut: &Path, nev: &str) -> Result<Option<String>, String> {
+    let adatok = pr_index::Index::megnyit(index_ut)
+        .and_then(|index| index.allapot_adatok())
+        .map_err(|h| h.to_string())?;
+    Ok(adatok
+        .into_iter()
+        .find(|(ut, _)| ut.ends_with(nev))
+        .and_then(|(_, adat)| adat.felveteli_ido))
+}
+
+/// A még nem indexelt, nem JPEG vagy sérült kép dátuma sem vész el jelzés nélkül.
+#[test]
+fn a_nem_indexelt_png_es_serult_jpeg_datuma_bekerul_az_indexbe() -> Result<(), String> {
+    let (gyoker, kepek, gyorstar, index_ut) = gyujtemeny(
+        "nem-indexelt",
+        &[
+            ("uj.png", b"\x89PNG\r\n\x1a\nnem teljes".as_slice()),
+            ("serult.jpg", b"\xff\xd8\xff\xe1\x00".as_slice()),
+        ],
+    )?;
+    let cel = idopont(2024, 1, 2, 3, 4, 5)?;
+    let koteg = [(kepek.join("uj.png"), cel), (kepek.join("serult.jpg"), cel)];
+
+    let eredmeny = koteg_iras(&koteg, Some(&gyorstar), |_, _| true);
+
+    assert_eq!(eredmeny.hibak, Vec::<String>::new());
+    for nev in ["uj.png", "serult.jpg"] {
+        assert_eq!(
+            index_ideje(&index_ut, nev)?.as_deref(),
+            Some("2024-01-02T03:04:05"),
+            "{nev}"
+        );
+    }
+    let _ = fs::remove_dir_all(&gyoker);
+    Ok(())
+}
+
+/// A fájl lecserélődött, az index írása elmaradt: a következő bejárás újraolvassa, akkor is,
+/// ha a méret és a fájlidő nem változott.
+#[test]
+fn az_elmaradt_indexiras_utan_a_bejaras_ujraolvassa_a_kepet() -> Result<(), String> {
+    let (gyoker, kepek, gyorstar, index_ut) = gyujtemeny(
+        "elmaradt-iras",
+        &[("a.jpg", minta("bemenet_1.jpg")?.as_slice())],
+    )?;
+    bejarva(&index_ut, &kepek)?;
+    let kep = kepek.join("a.jpg");
+    // az első írás után a fájlban már minden mező megvan: a második azonos méretet ad
+    let elso = koteg_iras(
+        &[(kep.clone(), idopont(2023, 1, 2, 3, 4, 5)?)],
+        Some(&gyorstar),
+        |_, _| true,
+    );
+    assert_eq!(elso.hibak, Vec::<String>::new());
+    let meret = fs::metadata(&kep).map_err(|h| h.to_string())?.len();
+
+    teszt_indexiras_elott(|| false);
+    koteg_iras(
+        &[(kep.clone(), idopont(2024, 6, 7, 8, 9, 10)?)],
+        Some(&gyorstar),
+        |_, _| true,
+    );
+    assert_eq!(fs::metadata(&kep).map_err(|h| h.to_string())?.len(), meret);
+    bejarva(&index_ut, &kepek)?;
+
+    assert_eq!(
+        index_ideje(&index_ut, "a.jpg")?.as_deref(),
+        Some("2024-06-07T08:09:10")
+    );
+    let _ = fs::remove_dir_all(&gyoker);
+    Ok(())
+}
+
+/// A kereső és a dátumíró közös sora a fájlcsere és az index írása közben is foglalt.
+#[test]
+fn a_datumiro_a_fajlcsere_es_az_indexiras_kozt_tartja_a_kozos_sort() -> Result<(), String> {
+    let (gyoker, kepek, gyorstar, index_ut) = gyujtemeny(
+        "kozos-sor",
+        &[("a.jpg", minta("bemenet_1.jpg")?.as_slice())],
+    )?;
+    let (kuld, fogad) = std::sync::mpsc::channel::<()>();
+    let (szabad_kuld, szabad_fogad) = std::sync::mpsc::channel::<bool>();
+    let masik_index = index_ut.clone();
+    teszt_indexiras_elott(move || {
+        std::thread::spawn(move || {
+            let _sor = crate::index_sor::sorra_var(&masik_index);
+            let _ = kuld.send(());
+        });
+        let kozben = fogad.recv_timeout(Duration::from_millis(300)).is_ok();
+        let _ = szabad_kuld.send(kozben);
+        true
+    });
+
+    koteg_iras(
+        &[(kepek.join("a.jpg"), idopont(2024, 1, 2, 3, 4, 5)?)],
+        Some(&gyorstar),
+        |_, _| true,
+    );
+
+    assert_eq!(
+        szabad_fogad.try_recv(),
+        Ok(false),
+        "a másik szál nem juthatott sorra az index írása előtt"
+    );
+    let _ = fs::remove_dir_all(&gyoker);
+    Ok(())
+}
+
+/// Ha az index nem jelölhető, a fájl érintetlen marad, és a hiba látszik.
+#[test]
+fn hibas_indexnel_a_fajl_erintetlen_es_hiba_jon() -> Result<(), String> {
+    let gyoker = ideiglenes_mappa("hibas-index")?;
+    let kep = gyoker.join("a.jpg");
+    let eredeti = minta("bemenet_1.jpg")?;
+    fs::write(&kep, &eredeti).map_err(|h| h.to_string())?;
+    let gyorstar = gyoker.join("gyorstar");
+    fs::create_dir_all(gyorstar.join(crate::munkasok::INDEX_FAJL)).map_err(|h| h.to_string())?;
+
+    let eredmeny = koteg_iras(
+        &[(kep.clone(), idopont(2024, 1, 2, 3, 4, 5)?)],
+        Some(&gyorstar),
+        |_, _| true,
+    );
+
+    assert_eq!(eredmeny.hibak.len(), 1, "{:?}", eredmeny.hibak);
+    assert!(eredmeny.frissitesek.is_empty());
+    assert_eq!(fs::read(&kep).map_err(|h| h.to_string())?, eredeti);
+    let _ = fs::remove_dir_all(&gyoker);
+    Ok(())
+}
+
+/// A köteg elején álló olvashatatlan és sérült kép nem állítja meg a többi írását.
+#[test]
+fn a_koteg_elejen_allo_hibas_kep_nem_allitja_meg_a_tobbit() -> Result<(), String> {
+    let (gyoker, kepek, gyorstar, index_ut) = gyujtemeny(
+        "hibas-elso",
+        &[
+            ("serult.jpg", b"\xff\xd8\xff\xe1\x00".as_slice()),
+            ("a.jpg", minta("bemenet_1.jpg")?.as_slice()),
+        ],
+    )?;
+    let cel = idopont(2024, 1, 2, 3, 4, 5)?;
+    let koteg: Vec<_> = ["nincs.jpg", "serult.jpg", "a.jpg"]
+        .iter()
+        .map(|nev| (kepek.join(nev), cel))
+        .collect();
+
+    let eredmeny = koteg_iras(&koteg, Some(&gyorstar), |_, _| true);
+
+    assert_eq!(eredmeny.hibak.len(), 1, "{:?}", eredmeny.hibak);
+    assert!(eredmeny.hibak[0].contains("nincs.jpg"));
+    let irtak: Vec<_> = eredmeny
+        .frissitesek
+        .iter()
+        .map(|f| (f.ut.clone(), f.exif_frissult))
+        .collect();
+    assert_eq!(
+        irtak,
+        [
+            (kepek.join("serult.jpg"), false),
+            (kepek.join("a.jpg"), true)
+        ]
+    );
+    for nev in ["serult.jpg", "a.jpg"] {
+        assert_eq!(
+            index_ideje(&index_ut, nev)?.as_deref(),
+            Some("2024-01-02T03:04:05"),
+            "{nev}"
+        );
+    }
     let _ = fs::remove_dir_all(&gyoker);
     Ok(())
 }
