@@ -35,6 +35,10 @@ struct Munkamenet {
     /// Minden megnyitás, elfogadás és elvetés lépteti; a korábbi háttérválasz ettől elavul.
     sorszam: u64,
     alap: Option<BeallitasErtekek>,
+    /// Az éppen futó mappaválasztóhoz tartozó nyitási sorszám.
+    fuggoben_tallozas: Option<u64>,
+    /// Nyitott mappaválasztó mellett elfogadott OK adatai, hogy a későbbi mappa ne vesszen el.
+    fuggoben_ok: Option<(u64, BeallitasErtekek)>,
 }
 
 type MunkamenetRc = Rc<RefCell<Munkamenet>>;
@@ -57,6 +61,7 @@ struct Figyeles {
 }
 
 /// Az elfogadás élő hatásainak címzettjei.
+#[derive(Clone)]
 struct Hatasok {
     allapot: Rc<RefCell<Allapot>>,
     oldalsav: Rc<RefCell<OldalsavKezelo>>,
@@ -90,6 +95,35 @@ impl Hatasok {
     }
 }
 
+fn ut_alatta_e(cel: &str, gyoker: &str, windows_e: bool) -> bool {
+    let cel_norm = crate::picasa_atvetel_felulet::normalizal_utvonal(cel, windows_e);
+    let gyoker_norm = crate::picasa_atvetel_felulet::normalizal_utvonal(gyoker, windows_e);
+    if cel_norm.is_empty() || gyoker_norm.is_empty() {
+        return false;
+    }
+    crate::mappakezelo_utvonalak::windows_alatt(&cel_norm, &gyoker_norm)
+        .unwrap_or_else(|| PathBuf::from(&cel_norm).starts_with(&gyoker_norm))
+}
+
+pub(super) fn importcel_figyelendo_e(
+    cel: &str,
+    figyelt: &[String],
+    windows_e: bool,
+    halozati_e: impl Fn(&std::path::Path) -> bool,
+    mappa_e: impl Fn(&std::path::Path) -> bool,
+) -> bool {
+    if cel.trim().is_empty() {
+        return false;
+    }
+    let cel_ut = PathBuf::from(cel);
+    if halozati_e(&cel_ut) || !mappa_e(&cel_ut) {
+        return false;
+    }
+    !figyelt
+        .iter()
+        .any(|gyoker| ut_alatta_e(cel, gyoker, windows_e))
+}
+
 /// Az új importálási cél a figyelt mappák közé kerül (PicasaPy `watchImportDestination`);
 /// a már figyelt, illetve figyelt mappa alatti cél nem kerül be újra.
 fn importcel_figyelese(figyeles: Figyeles, cel: String) {
@@ -97,7 +131,13 @@ fn importcel_figyelese(figyeles: Figyeles, cel: String) {
         let cel_ut = PathBuf::from(&cel);
         let figyelt =
             beallitas_tar::figyelt_gyokerek_beolvas(&figyeles.gyorstar, &figyeles.fo_gyoker);
-        if figyelt.iter().any(|gyoker| cel_ut.starts_with(gyoker)) {
+        if !importcel_figyelendo_e(
+            &cel,
+            &figyelt,
+            cfg!(windows),
+            pr_index::halozati_utvonal_e,
+            |ut| ut.is_dir(),
+        ) {
             return;
         }
         match crate::picasa_atvetel_felulet::figyelt_mappak_mentese(
@@ -169,10 +209,10 @@ pub(crate) fn bekot_kezelo_valasztoval(
         importalas: kezelo.importalas.clone(),
         figyeles,
     };
-    bekot_mentes(app, &munkamenet, iro.clone(), hatasok);
-    bekot_elvetes(app, &munkamenet, iro);
+    bekot_mentes(app, &munkamenet, iro.clone(), hatasok.clone());
+    bekot_elvetes(app, &munkamenet, iro.clone());
     Orzo {
-        _idozito: valaszok_idozitoje(app, munkamenet, tallozas_be, ujratolt_be),
+        _idozito: valaszok_idozitoje(app, munkamenet, tallozas_be, ujratolt_be, iro, hatasok),
     }
 }
 
@@ -194,7 +234,10 @@ fn bekot_megnyitas(
             let mut m = munkamenet.borrow_mut();
             m.sorszam += 1;
             let b = app.global::<BeallitasokAllapot>();
+            b.set_fuggoben_tallozas(false);
             m.alap = Some(BeallitasErtekek::allapotbol(&b));
+            m.fuggoben_tallozas = None;
+            m.fuggoben_ok = None;
             m.sorszam
         };
         let Some(ut) = gyorstar.clone() else {
@@ -233,12 +276,16 @@ fn bekot_tallozas(
                 return;
             };
             let b = app.global::<BeallitasokAllapot>();
-            if b.get_fuggoben_tallozas() {
-                return;
-            }
+            let sorszam = {
+                let mut m = munkamenet.borrow_mut();
+                if m.fuggoben_tallozas == Some(m.sorszam) {
+                    return;
+                }
+                m.fuggoben_tallozas = Some(m.sorszam);
+                m.sorszam
+            };
             b.set_fuggoben_tallozas(true);
             let kiindulo = b.get_p_import_cel().to_string();
-            let sorszam = munkamenet.borrow().sorszam;
             let valaszto = Arc::clone(&valaszto);
             let ki = ki.clone();
             std::thread::spawn(move || {
@@ -266,6 +313,9 @@ fn bekot_mentes(
         b.set_p_gyorsitotar(false);
         let regi = {
             let mut m = munkamenet.borrow_mut();
+            let aktualis_sorszam = m.sorszam;
+            m.fuggoben_ok = (m.fuggoben_tallozas == Some(aktualis_sorszam))
+                .then(|| (aktualis_sorszam, uj.clone()));
             m.sorszam += 1;
             m.alap.take()
         };
@@ -288,10 +338,14 @@ fn bekot_elvetes(app: &AppWindow, munkamenet: &MunkamenetRc, iro: Option<Rc<Beal
             let Some(app) = gyenge.upgrade() else {
                 return;
             };
-            let ful = app.global::<BeallitasokAllapot>().get_utolso_ful();
+            let b = app.global::<BeallitasokAllapot>();
+            b.set_fuggoben_tallozas(false);
+            let ful = b.get_utolso_ful();
             let regi = {
                 let mut m = munkamenet.borrow_mut();
                 m.sorszam += 1;
+                m.fuggoben_tallozas = None;
+                m.fuggoben_ok = None;
                 m.alap.take()
             };
             if let (Some(iro), Some(regi)) = (&iro, regi) {
@@ -302,11 +356,43 @@ fn bekot_elvetes(app: &AppWindow, munkamenet: &MunkamenetRc, iro: Option<Rc<Beal
         });
 }
 
+fn kesoi_tallozas_alkalmazasa(
+    app: &AppWindow,
+    b: &BeallitasokAllapot<'_>,
+    iro: Option<&Rc<BeallitasIro>>,
+    hatasok: &Hatasok,
+    mentett_uj: &BeallitasErtekek,
+    ut: PathBuf,
+) {
+    let cel = ut.to_string_lossy().into_owned();
+    if cel.contains(['\n', '\r']) || cel == mentett_uj.import_cel {
+        return;
+    }
+    b.set_import_cel(cel.clone().into());
+    b.set_p_import_cel(cel.clone().into());
+    if let Some(iro) = iro {
+        iro.ment(vec![(
+            crate::importalas_felulet_beallitas::KULCS_ALAP_CEL,
+            crate::mappalista_nezet::TaroltErtek::Szoveg(cel.clone()),
+        )]);
+    }
+    hatasok
+        .importalas
+        .beallitasok_frissitese(app, &cel, mentett_uj.masodpeldany);
+    if !cel.is_empty() {
+        if let Some(figyeles) = hatasok.figyeles.clone() {
+            importcel_figyelese(figyeles, cel);
+        }
+    }
+}
+
 fn valaszok_idozitoje(
     app: &AppWindow,
     munkamenet: MunkamenetRc,
     tallozas_be: Receiver<TallozasValasz>,
     ujratolt_be: Receiver<Frissites>,
+    iro: Option<Rc<BeallitasIro>>,
+    hatasok: Hatasok,
 ) -> slint::Timer {
     let gyenge = app.as_weak();
     let idozito = slint::Timer::default();
@@ -319,16 +405,48 @@ fn valaszok_idozitoje(
             };
             let b = app.global::<BeallitasokAllapot>();
             while let Ok((sorszam, eredmeny)) = tallozas_be.try_recv() {
-                b.set_fuggoben_tallozas(false);
-                if sorszam != munkamenet.borrow().sorszam {
-                    continue;
-                }
-                match eredmeny {
-                    Ok(Some(ut)) => b.set_p_import_cel(ut.to_string_lossy().into_owned().into()),
-                    Ok(None) => {}
-                    Err(hiba) => app
-                        .global::<HibasavAllapot>()
-                        .set_szoveg(format!("A mappa tallózása nem sikerült: {hiba}").into()),
+                let (aktualis, fuggoben_ok) = {
+                    let mut m = munkamenet.borrow_mut();
+                    if m.fuggoben_tallozas == Some(sorszam) {
+                        m.fuggoben_tallozas = None;
+                        b.set_fuggoben_tallozas(false);
+                    }
+                    let ok_adat = if m
+                        .fuggoben_ok
+                        .as_ref()
+                        .is_some_and(|(ok_s, _)| *ok_s == sorszam)
+                    {
+                        m.fuggoben_ok.take().map(|(_, uj)| uj)
+                    } else {
+                        None
+                    };
+                    (sorszam == m.sorszam, ok_adat)
+                };
+                if aktualis {
+                    match eredmeny {
+                        Ok(Some(ut)) => {
+                            b.set_p_import_cel(ut.to_string_lossy().into_owned().into());
+                        }
+                        Ok(None) => {}
+                        Err(hiba) => app
+                            .global::<HibasavAllapot>()
+                            .set_szoveg(format!("A mappa tallózása nem sikerült: {hiba}").into()),
+                    }
+                } else if let Some(mentett_uj) = fuggoben_ok {
+                    match eredmeny {
+                        Ok(Some(ut)) => kesoi_tallozas_alkalmazasa(
+                            &app,
+                            &b,
+                            iro.as_ref(),
+                            &hatasok,
+                            &mentett_uj,
+                            ut,
+                        ),
+                        Ok(None) => {}
+                        Err(hiba) => app
+                            .global::<HibasavAllapot>()
+                            .set_szoveg(format!("A mappa tallózása nem sikerült: {hiba}").into()),
+                    }
                 }
             }
             while let Ok(friss) = ujratolt_be.try_recv() {
@@ -352,3 +470,6 @@ mod beallitasok_felulet_tesztek;
 #[cfg(test)]
 #[path = "beallitasok_hibak_tesztek.rs"]
 mod beallitasok_hibak_tesztek;
+#[cfg(test)]
+#[path = "beallitasok_maradek_tesztek.rs"]
+mod beallitasok_maradek_tesztek;

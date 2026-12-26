@@ -47,6 +47,14 @@ pub(crate) struct Halozat<'a> {
     pub tavoli_meghajtok: Option<&'a HashSet<char>>,
 }
 
+pub fn halozati_utvonal_e(path: &Path) -> bool {
+    let halozat = Halozat {
+        mountok: halozati_mountok_gyorsitva(),
+        tavoli_meghajtok: windows_tavoli_meghajtok(),
+    };
+    halozati_ut_e(path, cfg!(windows), &halozat)
+}
+
 pub(crate) fn path_key(path: &Path) -> PathBuf {
     let halozat = Halozat {
         mountok: halozati_mountok_gyorsitva(),

@@ -307,6 +307,9 @@ impl Kezelo {
     pub(super) fn feluleti_esemenyek(&mut self, app: &AppWindow) {
         while let Ok(esemeny) = self.felulet_be.try_recv() {
             self.sav.bevitel(Instant::now());
+            let kijeloles_elotte = self
+                .van_atnevezes_pillanatkep()
+                .then(|| self.kijeloles.clone());
             match esemeny {
                 FeluletiEsemeny::MappaValasztva(mappa) => {
                     self.regi_kijeloles_elengedese(app, mappa);
@@ -459,6 +462,9 @@ impl Kezelo {
                 FeluletiEsemeny::RejtettJelszoMegse => {
                     super::rejtett_kepek_felulet::megse(self, app);
                 }
+            }
+            if kijeloles_elotte.is_some_and(|elotte| elotte != self.kijeloles) {
+                self.csere_utani_kijeloles_elvetese();
             }
         }
     }
