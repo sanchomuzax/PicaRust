@@ -249,9 +249,12 @@ pub(super) fn feldolgoz_eredmenyt(
             allapot
                 .borrow_mut()
                 .szerkesztes_mentese_befejezodott(mentes_sorszam, eredmeny.is_ok());
-            nezo_vagas_felulet::szoveg::mentes_kesz(app, &foto, mentes_sorszam, eredmeny.is_ok());
+            nezo_vagas_felulet::szoveg::mentes_kesz(app, mentes_sorszam, eredmeny.is_ok());
             if let Err(hiba) = eredmeny {
-                naplo(&format!("{id}. kép szerkesztési mentési hiba: {hiba}"));
+                naplo(&format!(
+                    "{id}. kép ({}) szerkesztési mentési hiba: {hiba}",
+                    foto.display()
+                ));
                 app.global::<HibasavAllapot>()
                     .set_szoveg(format!("{}: {hiba}", ini.display()).into());
             }

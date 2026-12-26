@@ -493,6 +493,11 @@ impl Kezelo {
     ) -> Vec<Munka> {
         self.atnevezes_modellcsere_elott(mappak);
         let mas_kepek = !self.ugyanazok_a_kepek(mappak);
+        let torolt_nezett = {
+            let allapot = self.allapot.borrow();
+            let nezett = allapot.nezett.and_then(|id| allapot.fotok.get(id));
+            nezett.is_some_and(|foto| valtozasok.megszunt_kepek.contains(&foto.ut))
+        };
         let alkalmazas = valtozas_alkalmaz::alkalmaz(
             &mut self.allapot.borrow_mut(),
             &mut self.kijeloles,
@@ -511,6 +516,15 @@ impl Kezelo {
         } else {
             for sor in kijeloles_sorai {
                 self.modell.sor_valtozott(sor);
+            }
+        }
+        if matches!(alkalmazas.nezo, NezoEredmeny::Kiuritendo { .. }) {
+            // a nézetből csak kikerült kép félbehagyott képaláírása lemezre megy, a törölté nem
+            let kepalairas = app.global::<crate::KepalairasAllapot>();
+            if torolt_nezett {
+                kepalairas.invoke_elvetes();
+            } else {
+                kepalairas.invoke_lezaras();
             }
         }
         self.nezot_igazit(app, &alkalmazas.nezo);
@@ -571,7 +585,6 @@ impl Kezelo {
             }
             NezoTeendo::Atnevezes => self.atnevezett_nezot_igazit(app, nezo),
             NezoTeendo::Kiurites => {
-                app.global::<crate::KepalairasAllapot>().invoke_elvetes();
                 let mut szerkeszto = self.szerkeszto.borrow_mut();
                 szerkeszto.uresre();
                 app.set_szerkeszto_allapot(szerkeszto.feluleti_allapot());

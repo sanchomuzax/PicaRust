@@ -2,7 +2,7 @@
 
 use std::cell::RefCell;
 
-use slint::{Image, Model, ModelRc, VecModel};
+use slint::{ComponentHandle, Image, Model, ModelRc, VecModel};
 
 use crate::racsmodell::Allapot;
 use crate::{AppWindow, NezoFilmszalagCella};

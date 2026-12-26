@@ -286,6 +286,10 @@ impl Allapot {
             // szűretlen rácsban a horgony a nézett kép; a csere előtti azonosító elavult
             self.szures.nezo_horgony_id = None;
             self.szures.nezo_rejtett = false;
+            if eltunt {
+                // az utolsó helyen törölt kép sorszámán nem áll másik kép
+                self.nezett = self.nezett.filter(|&id| id < self.fotok.len());
+            }
             return;
         }
         let horgony = uj_horgony
@@ -295,8 +299,7 @@ impl Allapot {
                 self.foto_a_helyen(self.szures.nezo_sorszam?)
             });
         self.szures.nezo_horgony_id = horgony;
-        // a kép nélkül maradt sorszám is megmarad, mint a PicasaPy `currentIndex`-e: a sáv üres,
-        // és a később oda kerülő kép lép bele
+        // a kép nélkül maradt sorszám is megmarad, mint a PicasaPy `currentIndex`-e: a sáv üres
         if let Some(id) = horgony {
             self.szures.nezo_sorszam = self.foto_helye(id);
         }

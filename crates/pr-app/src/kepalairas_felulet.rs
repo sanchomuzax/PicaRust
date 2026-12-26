@@ -202,16 +202,8 @@ pub(crate) fn mentes_kesz(
         }
         Err(hiba) => {
             naplo(&format!("képaláírás mentési hiba: {hiba}"));
-            // a közben törölt kép félbehagyott szövegére a PicasaPy sem jelez (futva mérve, #718)
-            let megvan = {
-                let allapot = allapot.borrow();
-                let ut = allapot.mai_ut(keres.ut, keres.ettol);
-                allapot.fotok.iter().any(|foto| foto.ut == ut)
-            };
-            if megvan {
-                app.global::<HibasavAllapot>()
-                    .set_szoveg(format!("A képaláírás nem menthető: {hiba}").into());
-            }
+            app.global::<HibasavAllapot>()
+                .set_szoveg(format!("A képaláírás nem menthető: {hiba}").into());
             Vec::new()
         }
     };

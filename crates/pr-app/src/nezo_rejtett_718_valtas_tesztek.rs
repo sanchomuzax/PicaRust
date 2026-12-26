@@ -182,34 +182,58 @@ fn rejtett_kozepso_kep_elrejtese_utan_a_picasapyval_azonos_celra_menti_feliratot
     })
 }
 
-/// A törölt kép helyére lépő képnél a félbehagyott szöveg mentése elbukik: a felhasználó nem kap
-/// hibajelzést, a meglévő kép hibája viszont látszik.
+/// Ha a nézett kép csak a nézetből kerül ki (például egy album változásakor), a félbehagyott
+/// képaláírása nem vész el.
 #[test]
-fn a_torolt_kep_feliratmentesenek_hibaja_nem_latszik() -> Result<(), String> {
+fn a_nezetbol_kikerulo_kep_felbehagyott_felirata_lemezre_megy() -> Result<(), String> {
     nagy_vermu_proba(|| {
-        let mut pad = FelsosavProba::uj("718-torolt-felirat-hiba")?;
-        pad.kovetkezo(1)?;
-        let torolt = pad.fotok[1].ut.clone();
-        let megvan = pad.fotok[2].ut.clone();
-        kep_torlodik(&mut pad, &torolt)?;
-        for (ut, latszik) in [(torolt, false), (megvan, true)] {
-            let mentve = crate::kepalairas_mentes::Mentve {
-                keres: crate::kepalairas_mentes::Keres {
-                    sorszam: 1,
-                    ut,
-                    ettol: 0,
-                    szoveg: "piszkozat".to_owned(),
-                },
-                eredmeny: Err("nincs ilyen fájl".to_owned()),
-            };
-            crate::felulet::nezo_felulet::kepalairas::mentes_kesz(
-                &pad.proba.app,
-                &pad.proba.kezelo.allapot,
-                mentve,
-            );
-            let sav = pad.proba.app.global::<crate::HibasavAllapot>().get_szoveg();
-            assert_eq!(!sav.is_empty(), latszik, "{sav}");
+        let mut pad = FelsosavProba::uj("718-nezetbol-kikerul")?;
+        for lepes in 1..=4 {
+            pad.kovetkezo(lepes)?;
         }
+        let ut = pad.fotok[4].ut.clone();
+        pad.proba.kattint(960.0, 564.0);
+        let text = SharedString::from("piszkozat");
+        let ablak = pad.proba.app.window();
+        ablak.dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
+        ablak.dispatch_event(WindowEvent::KeyReleased { text });
+        assert_eq!(mezo(&pad), "piszkozat");
+
+        let mut mappak = pad.proba.kezelo.allapot.borrow().konyvtar_pillanatkep();
+        mappak[0].fotok.retain(|foto| foto.ut != ut);
+        pad.proba.kezelo.valtozasok_erkeztek(
+            &pad.proba.app,
+            pr_scan::Valtozasok::default(),
+            mappak,
+        );
+        pad.proba.varj("a félbehagyott felirat lemezre kerül", |_| {
+            let bajtok = std::fs::read(&ut).ok();
+            let felirat = bajtok.and_then(|b| pr_index::iptc::olvas(&b).felirat);
+            felirat.as_deref() == Some("piszkozat")
+        })
+    })
+}
+
+/// Szűretlen rácsban is: a sorszámon nem áll másik kép, ezért a törölt kép látszik tovább, és a
+/// később érkező sem nyílik meg magától.
+#[test]
+fn szuretlen_racsban_az_utolso_kep_torlese_utan_a_nagy_kep_marad() -> Result<(), String> {
+    nagy_vermu_proba(|| {
+        let mut pad = FelsosavProba::uj("718-szuretlen-utolso")?;
+        for lepes in 1..=4 {
+            pad.kovetkezo(lepes)?;
+        }
+        varj_szerkesztot(&mut pad)?;
+        let cim = pad.proba.app.get_nezo_cim();
+        let nagy = nagy_kep_resz(&mut pad);
+        let torolt = pad.fotok[4].ut.clone();
+        kep_torlodik(&mut pad, &torolt)?;
+        assert_eq!(pad.proba.app.get_nezo_cim(), cim);
+        assert_eq!(nagy_kep_resz(&mut pad), nagy);
+        uj_kep_erkezik(&mut pad, "kep-9.jpg", false)?;
+        assert_eq!(nezett_ut(&pad.proba), None);
+        assert_eq!(pad.proba.app.get_nezo_cim(), cim);
+        assert_eq!(nagy_kep_resz(&mut pad), nagy);
         Ok(())
     })
 }
@@ -281,7 +305,7 @@ fn torolt_nezett_kep_fuggo_felirata_nem_ad_hibasavot() -> Result<(), String> {
             nagy,
             "a PicasaPy nem vált át az üres sáv végére érkező képre",
         );
-        // a háttérmentés válasza is megérkezik
+        // a lap szerint még ütemezett teendők is lefutnak
         pad.idofuttatas(Duration::from_millis(300));
         assert_eq!(
             pad.proba
