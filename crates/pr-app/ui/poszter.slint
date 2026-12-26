@@ -1,0 +1,228 @@
+// A Poszter készítése párbeszéde (#929, PicasaPy PosterCreateDialog.qml):
+// 440 képpont széles, középen, nagyítás, papír méret és átfedés választása.
+// Munka közben ugyanaz a keret a lapok számát mutatja, hibánál az üzenetet.
+import { Gomb } from "parbeszed-elemek.slint";
+export global PoszterAllapot {
+    in-out property <bool> nyitva: false;
+    in-out property <int> nagyitas-index: 0;
+    in-out property <int> papir-index: 0;
+    in-out property <string> papir-1: "10x15";
+    in-out property <string> papir-2: "20x25";
+    in-out property <bool> atfedes: false;
+    // 0 párbeszéd, 1 haladás, 2 hiba
+    in-out property <int> lap: 0;
+    in-out property <string> haladas-szoveg: "";
+    in-out property <float> arany: 0;
+    in-out property <string> hiba-szoveg: "";
+    callback nyitas-kerve();
+    callback ok-kerve();
+    callback bezaras-kerve();
+}
+component PoszterLegordulo inherits Rectangle {
+    in property <string> szoveg;
+    in property <[string]> sorok;
+    in-out property <int> valasztott;
+    property <bool> nyitva: false;
+    height: 21px;
+    background: #ffffff;
+    border-width: 1px;
+    border-radius: 2px;
+    border-color: #a7a7a7;
+    Text {
+        x: 4px;
+        height: 21px;
+        vertical-alignment: center;
+        color: #1c1b19;
+        text: root.szoveg;
+    }
+    Text {
+        x: parent.width - 16px;
+        height: 21px;
+        vertical-alignment: center;
+        text: "▾";
+        color: #1c1b19;
+    }
+    TouchArea {
+        clicked => { root.nyitva = !root.nyitva; }
+    }
+    if root.nyitva: Rectangle {
+        y: 21px;
+        width: parent.width;
+        height: root.sorok.length * 21px;
+        background: #ffffff;
+        border-width: 1px;
+        border-color: #a7a7a7;
+        for felirat[index] in root.sorok: Rectangle {
+            y: index * 21px;
+            width: parent.width;
+            height: 21px;
+            background: index == root.valasztott ? #d6e4f0 : #ffffff;
+            Text {
+                x: 4px;
+                height: 21px;
+                vertical-alignment: center;
+                color: #1c1b19;
+                text: felirat;
+            }
+            TouchArea {
+                clicked => {
+                    root.valasztott = index;
+                    root.nyitva = false;
+                }
+            }
+        }
+    }
+}
+export component PoszterParbeszed inherits FocusScope {
+    property <[string]> nagyitasok: ["200%", "300%", "400%", "500%", "600%",
+        "700%", "800%", "900%", "1000%"];
+    key-pressed(event) => {
+        if (event.text == Key.Escape) {
+            PoszterAllapot.bezaras-kerve();
+        } else if (event.text == Key.Return && PoszterAllapot.lap == 0) {
+            PoszterAllapot.ok-kerve();
+        }
+        accept
+    }
+    Rectangle {
+        background: #00000012;
+        TouchArea { }
+    }
+    Rectangle {
+        x: round((root.width - self.width) / 2 / 1px) * 1px;
+        y: round((root.height - 247px) / 2 / 1px) * 1px;
+        width: min(440px, root.width - 32px);
+        height: 206px;
+        background: #eaeaea;
+        border-width: 1px;
+        border-color: #cdcdcd;
+        border-radius: 2px;
+        TouchArea { }
+        Text {
+            x: 6px;
+            y: 7px;
+            height: 16px;
+            vertical-alignment: center;
+            text: PoszterAllapot.lap == 2 ? "Hiba" : "Poszter beállításai";
+            font-weight: 700;
+            color: #1c1b19;
+        }
+        if PoszterAllapot.lap == 0: Text {
+            x: 6px;
+            y: 32px;
+            width: parent.width - 12px;
+            wrap: word-wrap;
+            text: "Tipp: ha nem szeretne vágni, vágja a képet a papír méretére.";
+            color: #1c1b19;
+        }
+        if PoszterAllapot.lap == 0: Text {
+            x: 6px;
+            y: 64px;
+            height: 21px;
+            vertical-alignment: center;
+            text: "Poszter mérete:";
+            color: #1c1b19;
+        }
+        if PoszterAllapot.lap == 0: PoszterLegordulo {
+            x: 86px;
+            y: 64px;
+            width: parent.width - 92px;
+            szoveg: root.nagyitasok[PoszterAllapot.nagyitas-index];
+            sorok: root.nagyitasok;
+            valasztott <=> PoszterAllapot.nagyitas-index;
+        }
+        if PoszterAllapot.lap == 0: Text {
+            x: 6px;
+            y: 97px;
+            height: 21px;
+            vertical-alignment: center;
+            text: "Papír mérete:";
+            color: #1c1b19;
+        }
+        if PoszterAllapot.lap == 0: PoszterLegordulo {
+            x: 86px;
+            y: 97px;
+            width: parent.width - 92px;
+            szoveg: [PoszterAllapot.papir-1, PoszterAllapot.papir-2][PoszterAllapot.papir-index];
+            sorok: [PoszterAllapot.papir-1, PoszterAllapot.papir-2];
+            valasztott <=> PoszterAllapot.papir-index;
+        }
+        if PoszterAllapot.lap == 0: Rectangle {
+            x: 12px;
+            y: 138px;
+            width: 14px;
+            height: 14px;
+            border-width: 1px;
+            border-radius: 2px;
+            border-color: #b8b8b8;
+            background: #ffffff;
+            if PoszterAllapot.atfedes: Image {
+                width: 14px;
+                height: 14px;
+                source: @image-url("pipa.svg");
+            }
+            TouchArea {
+                clicked => { PoszterAllapot.atfedes = !PoszterAllapot.atfedes; }
+            }
+        }
+        if PoszterAllapot.lap == 0: Text {
+            x: 32px;
+            y: 137px;
+            height: 17px;
+            vertical-alignment: center;
+            text: "Lapok átfedése";
+            color: #1c1b19;
+            TouchArea {
+                clicked => { PoszterAllapot.atfedes = !PoszterAllapot.atfedes; }
+            }
+        }
+        if PoszterAllapot.lap == 1: Text {
+            x: 6px;
+            y: 62px;
+            width: parent.width - 12px;
+            wrap: word-wrap;
+            text: PoszterAllapot.haladas-szoveg;
+            color: #1c1b19;
+        }
+        if PoszterAllapot.lap == 1: Rectangle {
+            x: 6px;
+            y: 95px;
+            width: parent.width - 12px;
+            height: 14px;
+            background: #ffffff;
+            border-width: 1px;
+            border-color: #a7a7a7;
+            Rectangle {
+                width: parent.width * PoszterAllapot.arany;
+                height: 12px;
+                y: 1px;
+                background: #4cb000;
+            }
+        }
+        if PoszterAllapot.lap == 2: Text {
+            x: 6px;
+            y: 40px;
+            width: parent.width - 12px;
+            wrap: word-wrap;
+            text: PoszterAllapot.hiba-szoveg;
+            color: #1c1b19;
+        }
+        if PoszterAllapot.lap == 0: Gomb {
+            x: parent.width - 174px;
+            y: parent.height - 35px;
+            szelesseg: 80px;
+            magassag: 29px;
+            felirat: "OK";
+            zold: true;
+            kattintva => { PoszterAllapot.ok-kerve(); }
+        }
+        if PoszterAllapot.lap != 1: Gomb {
+            x: parent.width - 86px;
+            y: parent.height - 35px;
+            szelesseg: 80px;
+            magassag: 29px;
+            felirat: PoszterAllapot.lap == 2 ? "OK" : "Mégse";
+            kattintva => { PoszterAllapot.bezaras-kerve(); }
+        }
+    }
+}

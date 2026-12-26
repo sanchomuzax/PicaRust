@@ -170,6 +170,7 @@ pub const MUKODO_TETELEK: &[&str] = &[
     "menuToolsSearchBlack",
     "menuToolsOptions",
     "menuToolsImportFromPicasa",
+    "menuCreatePoster",
 ];
 
 impl Tetel {

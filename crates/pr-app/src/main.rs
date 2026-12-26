@@ -9,6 +9,8 @@ mod beallitas_ertekek;
 mod beallitas_nyelv;
 mod beallitas_tar;
 mod beallitasok_felulet;
+mod poszter;
+mod poszter_felulet;
 // A rács bélyegképei a meglévő szerkesztésekkel (#549).
 mod belyeg_szerkesztes;
 // A mentett felirat a rács bélyegképén (#813).
@@ -198,9 +200,9 @@ use felulet_generalt::{
     HisztogramAllapot, IdobelyegAllapot, IdorendAllapot, IdorendPont, KameraInfoSor,
     KepalairasAllapot, MappaElem, MappakezeloFigyelt, MappakezeloSor, MentesAllapot, MentesiCella,
     MenuAllapot, MenuCim, MenuPanel, MenuTetel, NaptarNap, NezetMenuAllapot, NezoFilmszalagCella,
-    PicasaMappaAjanlat, RetouchAllapot, Sor, SzerkesztoAllapot, SzovegAllapot, SzovegBlokkAdat,
-    SzovegMenuAllapot, SzovegRenderEredmeny, TarsitasAllapot, UjMappaAllapot, VagasAllapot,
-    VagasJavaslat, VorosszemAllapot, VorosszemRegio,
+    PicasaMappaAjanlat, PoszterAllapot, RetouchAllapot, Sor, SzerkesztoAllapot, SzovegAllapot,
+    SzovegBlokkAdat, SzovegMenuAllapot, SzovegRenderEredmeny, TarsitasAllapot, UjMappaAllapot,
+    VagasAllapot, VagasJavaslat, VorosszemAllapot, VorosszemRegio,
 };
 
 /// Egy naplósor a hibakimenetre, az indulás óta eltelt idővel (a mérő fájlba irányítja).

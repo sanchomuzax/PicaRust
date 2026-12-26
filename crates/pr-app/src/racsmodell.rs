@@ -538,6 +538,11 @@ impl Allapot {
             .collect()
     }
 
+    /// A kép sorszáma útvonal szerint, ha már a rácsban van.
+    pub(crate) fn foto_id_ut(&self, ut: &std::path::Path) -> Option<usize> {
+        self.fotok.iter().position(|foto| foto.ut == ut)
+    }
+
     pub(crate) fn kijelolt_elso(&self) -> Option<usize> {
         self.kijelolt.iter().next().copied()
     }

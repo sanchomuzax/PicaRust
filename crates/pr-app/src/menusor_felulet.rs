@@ -87,6 +87,8 @@ pub enum Parancs {
     IdobelyegBeallitas,
     /// Eszközök > Beállítások… (#874): a beállításablak az Általános füllel.
     Beallitasok,
+    /// Létrehozás > Poszter készítése… (#929): rácsból és nézőből is.
+    Poszter,
 }
 
 /// A program állapotának az a része, amelytől a menü függ.
@@ -219,6 +221,7 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
         "menuFileImportFrom" => Some(Parancs::Importalas),
         "menuToolsDedupManager" => Some(Parancs::DuplikatumKezeles),
         "menuToolsOptions" => Some(Parancs::Beallitasok),
+        "menuCreatePoster" => Some(Parancs::Poszter),
         crate::idorend_felulet::MENUPONT => Some(Parancs::Idorend),
         "menuFileLocate" => Some(Parancs::LemezenKereses(Cel::Kepek)),
         "menuFileDelete" | "contextMenuDelete" | "viewerMenuDelete" => {
@@ -301,18 +304,12 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
         Parancs::MentesMasolat(_) => allapot.van_foto_kijeloles,
         Parancs::Mentes => allapot.van_mentendo,
         Parancs::Visszaallitas => allapot.van_visszaallithato,
-        // nézőben a látott kép a cél, kijelölés nélkül is; diavetítés alatt tiltott
-        Parancs::Atnevezes => {
-            !allapot.diavetites_fut && (allapot.nezo_nyitva || allapot.van_kijeloles)
-        }
-        // nézőben a látott kép a forrás; a rácsban kijelölés nélkül tiltott; diavetítés alatt is
-        Parancs::Exportalas => {
+        // nézőben a látott kép a cél vagy a forrás, kijelölés nélkül is; diavetítés alatt tiltott
+        Parancs::Atnevezes | Parancs::Exportalas | Parancs::Poszter => {
             !allapot.diavetites_fut && (allapot.nezo_nyitva || allapot.van_kijeloles)
         }
         Parancs::Mappakezelo => !allapot.nezo_nyitva,
-        Parancs::IdobelyegBeallitas => true,
-        Parancs::DuplikatumKezeles => true,
-        Parancs::Beallitasok => true,
+        Parancs::IdobelyegBeallitas | Parancs::DuplikatumKezeles | Parancs::Beallitasok => true,
         Parancs::VisszaAKonyvtarba => allapot.nezo_nyitva,
         Parancs::OsszesKijelolese | Parancs::KijelolesMegforditasa => {
             !allapot.nezo_nyitva && allapot.aktiv_mappa_van_kep
@@ -324,9 +321,7 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
         Parancs::Mappanezet(azonosito) => {
             mappanezet_allapota(azonosito, &allapot.nezet).is_some_and(|(_, elo)| elo)
         }
-        Parancs::Belyegfelirat(_) => true,
-        Parancs::RejtettKepek => true,
-        Parancs::RejtettJelszoKezeles => true,
+        Parancs::Belyegfelirat(_) | Parancs::RejtettKepek | Parancs::RejtettJelszoKezeles => true,
         Parancs::Diavetites => allapot.van_kep,
         Parancs::MegjeloltKepMegnyitasa
         | Parancs::Idorend
@@ -343,11 +338,9 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
         Parancs::LemezenKereses(Cel::HelyiKepek) => !allapot.nezo_nyitva,
         // a PicasaPy `folderLocateEnabled` szabálya
         Parancs::LemezenKereses(Cel::Mappa) => !allapot.album_nezet && allapot.mappak > 0,
-        Parancs::PicasaAdatImport => true,
-        Parancs::Importalas => true,
+        Parancs::PicasaAdatImport | Parancs::Importalas => true,
         // nézőben is kattintható, a billentyűje ott a kötéstábla szerint nem él
-        Parancs::IndexkepMeret(_) => true,
-        Parancs::SzinKereses(_) => true,
+        Parancs::IndexkepMeret(_) | Parancs::SzinKereses(_) => true,
         Parancs::SzovegMenu(parancs) => {
             szovegmenu_felulet::engedelyezett(
                 *parancs,
@@ -624,6 +617,7 @@ pub(crate) fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
             allapot.set_egy_kattintas(app.get_nezo_egy_kattintas_kilepes());
             allapot.invoke_nyitas_kerve();
         }
+        Parancs::Poszter => app.global::<crate::PoszterAllapot>().invoke_nyitas_kerve(),
         Parancs::Mappanezet(azonosito) => app.invoke_nezet_menu_valasztva(azonosito.into()),
         Parancs::Belyegfelirat(azonosito) => app.invoke_nezet_menu_valasztva(azonosito.into()),
         Parancs::RejtettKepek => app.invoke_nezet_menu_valasztva("menuViewHidden".into()),

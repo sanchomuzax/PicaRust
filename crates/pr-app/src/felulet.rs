@@ -71,7 +71,7 @@ pub(crate) struct Kezelo {
     pub(crate) modell: Rc<RacsModell>,
     pub(crate) oldalsav_kezelo: Rc<RefCell<OldalsavKezelo>>,
     be: Receiver<Eredmeny>,
-    eredmeny_ki: Sender<Eredmeny>,
+    pub(crate) eredmeny_ki: Sender<Eredmeny>,
     pub(crate) munkak: Arc<Sorban<Munka>>,
     pub(crate) gyoker: PathBuf,
     pub(crate) gyorstar: Option<PathBuf>,
@@ -683,6 +683,7 @@ pub fn futtat(beallitas: &Beallitas) -> Result<(), slint::PlatformError> {
     kezelo.inditsd_a_keresot(&app, &beallitas.gyorstar);
     crate::menusor_felulet::bekot(&app);
     let _beallitasok = crate::beallitasok_felulet::bekot_kezelo(&app, &kezelo);
+    let _poszter = crate::poszter_felulet::bekot_kezelo(&app, &kezelo);
     let _picasa_atvetel = crate::picasa_atvetel_felulet::bekot(
         &app,
         beallitas.gyoker.clone(),
