@@ -42,7 +42,18 @@ fn a_702_picasapy_idobelyeg_esetekben_az_ido_es_a_nyers_hibas_datum_latszik() {
 
 #[test]
 fn a_702_windows_a_sajat_rovid_formajat_hasznalja_es_kihagyja_a_kornyezetet() {
-    let beallitas = datum::windows_beallitas("en-US", "M/d/yy", "h:mm tt", ".", ".", "AM", "PM");
+    let beallitas = datum::windows_beallitas(datum::WindowsMinta {
+        datum: "M/d/yy".to_owned(),
+        ido: "h:mm tt".to_owned(),
+        datum_elvalaszto: ".".to_owned(),
+        ido_elvalaszto: ".".to_owned(),
+        delelott: "AM".to_owned(),
+        delutan: "PM".to_owned(),
+        honap_rovid: vec![],
+        honap_hosszu: vec![],
+        hetnap_rovid: vec![],
+        hetnap_hosszu: vec![],
+    });
     assert!(beallitas.is_some(), "a Windows rövid mintái átalakíthatók");
     let Some(beallitas) = beallitas else {
         return;
@@ -59,8 +70,8 @@ fn a_702_windows_a_sajat_rovid_formajat_hasznalja_es_kihagyja_a_kornyezetet() {
     for (minta, vart) in [
         ("H:mm:ss", "H:mm:ss"),
         ("h:mm:ss tt", "h:mm:ss Ap"),
-        ("H'h'mm", "H'h'mm:ss"),
-        ("H\"s\"mm", "H's'mm:ss"),
+        ("H'h'mm", "H'h'mm'ss"),
+        ("H\"s\"mm", "H's'mm'ss"),
     ] {
         assert_eq!(
             datum::windows_minta(minta, false, "/", ":").as_deref(),
@@ -89,11 +100,36 @@ fn a_702_windows_a_sajat_rovid_formajat_hasznalja_es_kihagyja_a_kornyezetet() {
 #[cfg(windows)]
 #[test]
 fn a_702_windows_futaskor_lekeri_a_felhasznaloi_rovid_formakat() -> Result<(), String> {
-    let beallitas = windows_kimenet().ok_or("a Windows kultúra rövid mintái nem érhetők el")?;
-    let utotag = datum::datum_utotag_beallitassal("2004-08-01T14:30:45", &beallitas);
-    assert!(utotag.contains("2004"), "{utotag}");
-    assert!(!utotag.contains(':'), "{utotag}");
+    let kimenet = windows_kimenet()?;
+    let utotag = datum::datum_utotag_beallitassal("2004-08-01T14:30:45", &kimenet.beallitas);
+    assert_eq!(
+        utotag,
+        datum::biztonsagos(&kimenet.minta),
+        "{}",
+        kimenet.minta
+    );
     Ok(())
+}
+
+#[test]
+fn a_702_windows_ps_hibaja_a_rendszernyelv_formatjara_esik_vissza() {
+    assert_eq!(
+        windows_regiszter_nyelv(
+            "HKEY_CURRENT_USER\\Control Panel\\International\n    LocaleName    REG_SZ    de-DE\n"
+        )
+        .as_deref(),
+        Some("de-DE")
+    );
+    let beallitas = windows_tartalek(Some("de-DE"));
+    assert_eq!(
+        datum::datum_utotag_beallitassal("2004-08-01T14:30:45", &beallitas),
+        "01.08.2004 14-30-45"
+    );
+    let ismeretlen = windows_tartalek(None);
+    assert_eq!(
+        datum::datum_utotag_beallitassal("2004-08-01T14:30:45", &ismeretlen),
+        "1 08 2004 14-30-45"
+    );
 }
 
 #[test]
@@ -212,7 +248,8 @@ fn a_koteg_hibas_fajl_utan_is_folytatodik() -> Result<(), String> {
     ir(&mappa.join("b.jpg"), b"ketto")?;
     ir(&mappa.join("c.jpg"), b"harom")?;
     // árva szakasz foglalja a harmadik kép új nevét, ezért az kimarad
-    ir(&mappa.join(".picasa.ini"), b"[nyar-001.jpg]\ncaption=x\n")?;
+    ir(&mappa.join("c.png"), b"harom")?;
+    ir(&mappa.join(".picasa.ini"), b"[nyar.png]\ncaption=x\n")?;
     // az első út ellenőrzése nem NotFound hibát ad, a második átneveződik
     let kepek = vec![
         Atnevezendo {
@@ -221,20 +258,20 @@ fn a_koteg_hibas_fajl_utan_is_folytatodik() -> Result<(), String> {
             meret: None,
         },
         Atnevezendo {
-            ut: mappa.join("b.jpg"),
+            ut: mappa.join("c.png"),
             datum: None,
             meret: None,
         },
         Atnevezendo {
-            ut: mappa.join("c.jpg"),
+            ut: mappa.join("b.jpg"),
             datum: None,
             meret: None,
         },
     ];
     let (uzenet, celok) = vegrehajt(&kepek, "nyar", (false, false));
-    assert_eq!(uzenet.as_deref(), Some("Kihagyva: a.jpg, c.jpg"));
+    assert_eq!(uzenet.as_deref(), Some("Kihagyva: a.jpg, c.png"));
     // a kihagyott, de meglévő kép kijelölve marad, az eltűnt nem
-    assert_eq!(celok, [mappa.join("nyar.jpg"), mappa.join("c.jpg")]);
+    assert_eq!(celok, [mappa.join("c.png"), mappa.join("nyar.jpg")]);
     assert!(mappa.join("nyar.jpg").exists());
     Ok(())
 }
@@ -438,6 +475,8 @@ fn a_f2_parbeszed_atnevezi_a_kijelolt_kepet_es_a_racs_frissul() -> Result<(), St
     assert_eq!(lap(&p), AthelyezesLap::Atnevezes);
     billentyu(&mut p, Key::Escape.into());
     lap_var(&mut p, AthelyezesLap::Nincs)?;
+    // a rácsban b marad kijelölve, miközben a nézőben a másik képet nevezzük át
+    p.kep_kattintas(id(&p, "b.jpg")?, &[])?;
     p.app
         .invoke_kep_megnyitva(i32::try_from(id(&p, "xy.jpg")?).unwrap_or(0));
     utemek(&mut p, 3);
@@ -461,6 +500,14 @@ fn a_f2_parbeszed_atnevezi_a_kijelolt_kepet_es_a_racs_frissul() -> Result<(), St
             .nezett
             .and_then(|id| allapot.fotok.get(id))
             .is_some_and(|foto| foto.ut == forras.join("aa.jpg"))
+    })?;
+    // a néző már a fájl átnevezésekor vált (#718), a következő F2 viszont a művelet végére vár
+    var(&mut p, "az átnevezés vége", |p| {
+        matches!(p.kezelo.athelyezes.szakasz, Szakasz::Nyugalom)
+            && p.kezelo.athelyezes.kijeloles_celok.is_empty()
+    })?;
+    var(&mut p, "a rács kijelölése stabil marad", |p| {
+        id(p, "b.jpg").is_ok_and(|id| p.kezelo.kijeloles.kijelolt() == [id])
     })?;
     p.app.global::<crate::DiavetitesAllapot>().set_nyitva(true);
     billentyu(&mut p, Key::F2.into());
@@ -653,3 +700,6 @@ fn windowson_a_kisbetusen_azonos_de_kulon_fajlt_nem_irja_felul() -> Result<(), S
     assert_eq!(std::fs::read(&masik).map_err(|h| h.to_string())?, b"masik");
     Ok(())
 }
+
+#[path = "atnevezes_felulet_702_tesztek.rs"]
+mod maradek_702;

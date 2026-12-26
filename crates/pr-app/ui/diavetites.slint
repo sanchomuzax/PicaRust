@@ -2,6 +2,7 @@
 // `SlideshowControls.qml` elrendezése, gombjai, feliratai és időzítői.
 
 import { MenuAllapot } from "menusor.slint";
+import { EszkoztippAllapot } from "eszkoztipp.slint";
 
 export global DiavetitesAllapot {
     in property <bool> nyitva;
@@ -220,7 +221,8 @@ export component DiavetitesReteg inherits Rectangle {
     // A kezelősáv áttűnése (`SlideshowControls.qml:145-170`)
     property <float> sav-opacitas: root.sav-lathato ? 1.0 : 0.0;
     animate sav-opacitas {
-        duration: DiavetitesAllapot.space-szunet ? 0ms
+        duration: !EszkoztippAllapot.effektusok-engedelyezve || DiavetitesAllapot.space-szunet
+            ? 0ms
             : (root.sav-lathato ? 250ms : 1200ms);
     }
 

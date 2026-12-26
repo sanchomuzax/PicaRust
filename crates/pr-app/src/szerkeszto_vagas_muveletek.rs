@@ -4,6 +4,12 @@ use super::Szerkeszto;
 use std::path::Path;
 
 impl Szerkeszto {
+    /// A nézett fájlt átnevezték: az eszközök állapota marad, a mentés az új útvonalra megy.
+    pub(crate) fn atnevezve(&mut self, kep_id: usize, ut: &Path) {
+        self.kep_id = Some(kep_id);
+        self.foto_ut = Some(ut.to_path_buf());
+    }
+
     /// Új háttér-javaslatkérés sorszáma: a korábbi kérések válaszai ezzel érvénytelenné válnak.
     pub(crate) fn javaslat_kerese(&mut self) -> u64 {
         self.javaslat_sorszam = self.javaslat_sorszam.wrapping_add(1);

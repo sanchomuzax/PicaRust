@@ -658,11 +658,13 @@ fn tdd546_hibas_kovetkezo_kepnel_letiltva_marad_a_szerkeszto() -> Result<(), Str
         &RgbImage::from_pixel(80, 60, Rgb([120, 80, 60])),
         ImageFormat::Png,
     )?;
-    let uj = foto_iras(
+    let mut uj = foto_iras(
         &album.join("b.png"),
         &RgbImage::from_pixel(80, 60, Rgb([60, 100, 140])),
         ImageFormat::Png,
     )?;
+    // másik fotó: azonos mérettel és idővel átnevezésnek számítana (#718)
+    uj.mtime_ns += 1;
 
     std::thread::spawn(move || -> Result<(), String> {
         let mut p = Proba::uj(&album, std::slice::from_ref(&regi))?;

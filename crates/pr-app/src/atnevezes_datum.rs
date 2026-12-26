@@ -13,10 +13,32 @@ struct Forma {
     ido: String,
     delelott: String,
     delutan: String,
+    nevek: Option<WindowsNevek>,
+}
+
+struct WindowsNevek {
+    honap_rovid: Vec<String>,
+    honap_hosszu: Vec<String>,
+    hetnap_rovid: Vec<String>,
+    hetnap_hosszu: Vec<String>,
 }
 
 pub(super) struct Beallitas {
     forma: Forma,
+}
+
+#[cfg(any(windows, test))]
+pub(super) struct WindowsMinta {
+    pub(super) datum: String,
+    pub(super) ido: String,
+    pub(super) datum_elvalaszto: String,
+    pub(super) ido_elvalaszto: String,
+    pub(super) delelott: String,
+    pub(super) delutan: String,
+    pub(super) honap_rovid: Vec<String>,
+    pub(super) honap_hosszu: Vec<String>,
+    pub(super) hetnap_rovid: Vec<String>,
+    pub(super) hetnap_hosszu: Vec<String>,
 }
 
 struct Idopont {
@@ -37,23 +59,31 @@ pub(super) fn beallitas(nyelv: &str) -> Beallitas {
 
 /// Windows rövid dátum- és időmintája a fájlnévhez használható tokenekre alakítva.
 #[cfg(any(windows, test))]
-pub(super) fn windows_beallitas(
-    _nyelv: &str,
-    datum: &str,
-    ido: &str,
-    datum_elvalaszto: &str,
-    ido_elvalaszto: &str,
-    delelott: &str,
-    delutan: &str,
-) -> Option<Beallitas> {
-    let datum = windows_minta(datum, true, datum_elvalaszto, ido_elvalaszto)?;
-    let ido = windows_minta(ido, false, datum_elvalaszto, ido_elvalaszto)?;
+pub(super) fn windows_beallitas(minta: WindowsMinta) -> Option<Beallitas> {
+    let datum = windows_minta(
+        &minta.datum,
+        true,
+        &minta.datum_elvalaszto,
+        &minta.ido_elvalaszto,
+    )?;
+    let ido = windows_minta(
+        &minta.ido,
+        false,
+        &minta.datum_elvalaszto,
+        &minta.ido_elvalaszto,
+    )?;
     Some(Beallitas {
         forma: Forma {
             datum,
             ido,
-            delelott: delelott.to_owned(),
-            delutan: delutan.to_owned(),
+            delelott: minta.delelott,
+            delutan: minta.delutan,
+            nevek: Some(WindowsNevek {
+                honap_rovid: minta.honap_rovid,
+                honap_hosszu: minta.honap_hosszu,
+                hetnap_rovid: minta.hetnap_rovid,
+                hetnap_hosszu: minta.hetnap_hosszu,
+            }),
         },
     })
 }
@@ -61,17 +91,72 @@ pub(super) fn windows_beallitas(
 /// Áll-e a mintában a jel idézett szövegen kívül.
 #[cfg(any(windows, test))]
 fn idezeten_kivul(jelek: &[char], keresett: char) -> bool {
-    let mut idezet = false;
-    let mut elozo = ' ';
-    for &jel in jelek {
-        if matches!(jel, '\'' | '"') {
-            idezet = !idezet;
-        } else if jel == keresett && !idezet && elozo != '\\' {
+    let mut idezet = None;
+    let mut i = 0;
+    while i < jelek.len() {
+        let jel = jelek[i];
+        if jel == '\\' {
+            i += 2;
+            continue;
+        }
+        if let Some(vege) = idezet {
+            if jel == vege {
+                if jelek.get(i + 1) == Some(&vege) {
+                    i += 2;
+                    continue;
+                }
+                idezet = None;
+            }
+        } else if matches!(jel, '\'' | '"') {
+            if jelek.get(i + 1) == Some(&jel) {
+                i += 2;
+                continue;
+            }
+            idezet = Some(jel);
+        } else if jel == keresett {
             return true;
         }
-        elozo = jel;
+        i += 1;
     }
     false
+}
+
+#[cfg(any(windows, test))]
+fn windows_literal(kimenet: &mut String, szoveg: &str) {
+    if szoveg.is_empty() {
+        return;
+    }
+    if szoveg.chars().all(|jel| jel == '\'') {
+        // idézeten kívül is dupla jel: így nem olvad össze a szomszéd szakasszal
+        kimenet.push_str(&szoveg.repeat(2));
+        return;
+    }
+    // a közvetlenül előtte záródó szakasz folytatódik: a két összeérő jel aposztróf volna
+    let zaro_jelek = kimenet.chars().rev().take_while(|jel| *jel == '\'').count();
+    if zaro_jelek % 2 == 1 {
+        kimenet.pop();
+    } else {
+        kimenet.push('\'');
+    }
+    for jel in szoveg.chars() {
+        kimenet.push(jel);
+        if jel == '\'' {
+            kimenet.push('\'');
+        }
+    }
+    kimenet.push('\'');
+}
+
+#[cfg(any(windows, test))]
+fn windows_elvalaszto(kimenet: &mut String, elvalaszto: &str) {
+    if elvalaszto
+        .chars()
+        .any(|jel| jel.is_ascii_alphabetic() || jel == '\'')
+    {
+        windows_literal(kimenet, elvalaszto);
+    } else {
+        kimenet.push_str(elvalaszto);
+    }
 }
 
 /// A Windows `.NET` mintából Qt-mintát készít; a rövid időhöz másodpercet illeszt.
@@ -83,53 +168,66 @@ pub(super) fn windows_minta(
     ido_elvalaszto: &str,
 ) -> Option<String> {
     let jelek: Vec<char> = minta.chars().collect();
+    if jelek.is_empty() {
+        return None;
+    }
     let mut eredmeny = String::new();
-    let mut idezet = false;
+    let mut idezet = None;
+    let mut literal = String::new();
     let mut perc_megvolt = false;
     let masodperc_megvolt = idezeten_kivul(&jelek, 's');
-    let mut ev_megvolt = false;
-    let mut honap_megvolt = false;
-    let mut nap_megvolt = false;
+    let mut ertelmezheto = false;
     let mut i = 0;
     while i < jelek.len() {
         let jel = jelek[i];
-        // a `.NET` a kettős idézőjeles szöveget is szó szerint veszi, a Qt csak az aposztrófosat
-        if jel == '"' {
-            idezet = !idezet;
-            eredmeny.push('\'');
-            i += 1;
-            continue;
-        }
-        if jel == '\'' {
-            if jelek.get(i + 1) == Some(&'\'') {
-                eredmeny.push_str("''");
-                i += 2;
-                continue;
-            }
-            idezet = !idezet;
-            eredmeny.push(jel);
-            i += 1;
-            continue;
-        }
-        if jel == '\\' && !idezet {
+        if jel == '\\' {
             let kovetkezo = *jelek.get(i + 1)?;
-            eredmeny.push('\'');
-            eredmeny.push(kovetkezo);
-            eredmeny.push('\'');
+            if idezet.is_some() {
+                literal.push(kovetkezo);
+            } else if kovetkezo == '\'' {
+                eredmeny.push_str("''");
+            } else {
+                windows_literal(&mut eredmeny, &kovetkezo.to_string());
+            }
             i += 2;
             continue;
         }
-        if idezet || !jel.is_ascii_alphabetic() {
-            let ki = match jel {
-                '/' if datum && !idezet => datum_elvalaszto,
-                ':' if !datum && !idezet => ido_elvalaszto,
-                _ => {
-                    eredmeny.push(jel);
-                    i += 1;
+        if let Some(vege) = idezet {
+            if jel == vege {
+                if jelek.get(i + 1) == Some(&vege) {
+                    literal.push(jel);
+                    i += 2;
                     continue;
                 }
-            };
-            eredmeny.push_str(ki);
+                windows_literal(&mut eredmeny, &literal);
+                literal.clear();
+                idezet = None;
+            } else {
+                literal.push(jel);
+            }
+            i += 1;
+            continue;
+        }
+        if matches!(jel, '\'' | '"') {
+            if jelek.get(i + 1) == Some(&jel) {
+                if jel == '\'' {
+                    eredmeny.push_str("''");
+                } else {
+                    windows_literal(&mut eredmeny, "\"");
+                }
+                i += 2;
+            } else {
+                idezet = Some(jel);
+                i += 1;
+            }
+            continue;
+        }
+        if !jel.is_ascii_alphabetic() {
+            match jel {
+                '/' if datum => windows_elvalaszto(&mut eredmeny, datum_elvalaszto),
+                ':' if !datum => windows_elvalaszto(&mut eredmeny, ido_elvalaszto),
+                _ => eredmeny.push(jel),
+            }
             i += 1;
             continue;
         }
@@ -140,26 +238,19 @@ pub(super) fn windows_minta(
         }
         let hossz = vege - i;
         let token = match jel {
-            'y' if datum => {
-                ev_megvolt = true;
-                "yyyy"
-            }
-            'M' if datum && hossz <= 2 => {
-                honap_megvolt = true;
-                if hossz == 2 {
-                    "MM"
-                } else {
-                    "M"
-                }
-            }
-            'd' if datum && hossz <= 2 => {
-                nap_megvolt = true;
-                if hossz == 2 {
-                    "dd"
-                } else {
-                    "d"
-                }
-            }
+            'y' if datum => "yyyy",
+            'M' if datum && (1..=4).contains(&hossz) => match hossz {
+                1 => "M",
+                2 => "MM",
+                3 => "MMM",
+                _ => "MMMM",
+            },
+            'd' if datum && (1..=4).contains(&hossz) => match hossz {
+                1 => "d",
+                2 => "dd",
+                3 => "ddd",
+                _ => "dddd",
+            },
             'h' | 'H' if !datum && hossz <= 2 => {
                 if hossz == 2 {
                     if jel == 'h' {
@@ -187,22 +278,30 @@ pub(super) fn windows_minta(
                     "s"
                 }
             }
-            't' if !datum && hossz <= 2 => "Ap",
+            't' if !datum && (1..=2).contains(&hossz) => "Ap",
             _ => return None,
         };
+        ertelmezheto = true;
         eredmeny.push_str(token);
         if jel == 'm' && !datum && !perc_megvolt {
             perc_megvolt = true;
+            // Szándékos eltérés a PicasaPy-tól: ha a minta már tartalmaz másodpercet (pl. H:mm:ss), nem duplázza.
             if !masodperc_megvolt {
-                let elvalaszto = i
-                    .checked_sub(1)
-                    .and_then(|elozo| jelek.get(elozo))
-                    .filter(|elozo| !elozo.is_ascii_alphanumeric());
-                if let Some(elvalaszto) = elvalaszto {
-                    if matches!(*elvalaszto, ':' | '\'' | '"') {
-                        eredmeny.push_str(ido_elvalaszto);
-                    } else {
-                        eredmeny.push(*elvalaszto);
+                if let Some(elvalaszto) = i.checked_sub(1).and_then(|elozo| jelek.get(elozo)) {
+                    if !elvalaszto.is_ascii_alphanumeric() && *elvalaszto != '_' {
+                        if matches!(*elvalaszto, '\'' | '"') {
+                            // A PicasaPy a perc előtti idézőjelet másolja a másodperc elé.
+                            // A második jel így a rövid időminta maradékát idézett szöveggé teszi.
+                            eredmeny.push('\'');
+                            eredmeny.push_str("ss");
+                            i = vege;
+                            continue;
+                        }
+                        if *elvalaszto == ':' {
+                            windows_elvalaszto(&mut eredmeny, ido_elvalaszto);
+                        } else {
+                            eredmeny.push(*elvalaszto);
+                        }
                     }
                 }
                 eredmeny.push_str("ss");
@@ -210,7 +309,7 @@ pub(super) fn windows_minta(
         }
         i = vege;
     }
-    if idezet || (datum && !(ev_megvolt && honap_megvolt && nap_megvolt)) {
+    if idezet.is_some() || !ertelmezheto {
         return None;
     }
     Some(eredmeny)
@@ -391,6 +490,7 @@ fn ismeretlen_forma() -> Forma {
         ido: "HH:mm:ss".to_owned(),
         delelott: String::new(),
         delutan: String::new(),
+        nevek: None,
     }
 }
 
@@ -402,6 +502,7 @@ fn forma_neven(nev: &str) -> Option<Forma> {
             ido: mezok.next()?.to_owned(),
             delelott: mezok.next()?.to_owned(),
             delutan: mezok.next()?.to_owned(),
+            nevek: None,
         };
         mezok
             .next()?
@@ -417,6 +518,11 @@ fn kitolt(minta: &str, forma: &Forma, idopont: &Idopont) -> String {
     let mut idezet = false;
     let mut maradek = minta;
     while let Some(jel) = maradek.chars().next() {
+        if maradek.starts_with("''") {
+            ki.push('\'');
+            maradek = &maradek[2..];
+            continue;
+        }
         let hossz = if idezet || !jel.is_ascii_alphabetic() {
             jel.len_utf8()
         } else if maradek.starts_with("Ap") {
@@ -441,6 +547,38 @@ fn mezo(elem: &str, forma: &Forma, idopont: &Idopont) -> String {
     let ora12 = (idopont.ora + 11) % 12 + 1;
     let ertek = match elem {
         "yyyy" => return format!("{:04}", idopont.ev),
+        "MMM" => {
+            return forma
+                .nevek
+                .as_ref()
+                .and_then(|nevek| nevek.honap_rovid.get(idopont.ho as usize - 1))
+                .cloned()
+                .unwrap_or_else(|| elem.to_owned());
+        }
+        "MMMM" => {
+            return forma
+                .nevek
+                .as_ref()
+                .and_then(|nevek| nevek.honap_hosszu.get(idopont.ho as usize - 1))
+                .cloned()
+                .unwrap_or_else(|| elem.to_owned());
+        }
+        "ddd" => {
+            return forma
+                .nevek
+                .as_ref()
+                .and_then(|nevek| nevek.hetnap_rovid.get(hetnap(idopont) as usize))
+                .cloned()
+                .unwrap_or_else(|| elem.to_owned());
+        }
+        "dddd" => {
+            return forma
+                .nevek
+                .as_ref()
+                .and_then(|nevek| nevek.hetnap_hosszu.get(hetnap(idopont) as usize))
+                .cloned()
+                .unwrap_or_else(|| elem.to_owned());
+        }
         "Ap" if idopont.ora < 12 => return forma.delelott.clone(),
         "Ap" => return forma.delutan.clone(),
         "MM" | "M" => idopont.ho,
@@ -454,7 +592,17 @@ fn mezo(elem: &str, forma: &Forma, idopont: &Idopont) -> String {
     format!("{ertek:0hossz$}", hossz = elem.len())
 }
 
-fn biztonsagos(szoveg: &str) -> String {
+fn hetnap(idopont: &Idopont) -> u32 {
+    const ELTOLAS: [u32; 12] = [0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4];
+    let ev = if idopont.ho < 3 {
+        idopont.ev - 1
+    } else {
+        idopont.ev
+    };
+    (ev + ev / 4 - ev / 100 + ev / 400 + ELTOLAS[idopont.ho as usize - 1] + idopont.nap) % 7
+}
+
+pub(super) fn biztonsagos(szoveg: &str) -> String {
     let mut ki = String::new();
     for mut jel in szoveg.chars() {
         if matches!(
