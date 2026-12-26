@@ -11,6 +11,7 @@ mod beallitas_tar;
 mod beallitasok_felulet;
 mod poszter;
 mod poszter_felulet;
+mod poszter_papir;
 // A rács bélyegképei a meglévő szerkesztésekkel (#549).
 mod belyeg_szerkesztes;
 // A mentett felirat a rács bélyegképén (#813).

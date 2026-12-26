@@ -6,8 +6,11 @@ use image::RgbImage;
 use pr_ini::mezok::photo_fields;
 use pr_ini::{Encoding, IniDocument};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 /// A választható nagyítás értékei százalékban.
 pub const NAGYITASOK: [u32; 9] = [200, 300, 400, 500, 600, 700, 800, 900, 1000];
+/// A lejárt időkorlát üzenete, a PicasaPy szövege.
+pub const IDOTULLEPES: &str = "A poszterlapok készítése időtúllépés miatt leállt.";
 /// Egy cella vágási határa egy tengelyen, átfedés esetén a belső széleken
 /// a cella méretének tized részével kiterjesztett, ahogy a PicasaPy számolja.
 fn hatar(hossz: u32, darab: u32, sorszam: u32, atfedes: bool) -> (u32, u32) {
@@ -115,13 +118,21 @@ fn szakasz<'a>(
     let talalat = jeloltek.into_iter().find_map(|n| dokumentum.section(n));
     talalat
 }
-/// A kijelölt kép vágása a saját mappájába. Előbb minden lap
-/// elkészül a memóriában, és csak utána írunk, így kódolási hiba nem hagy
-/// félkész sorozatot. Visszaadja minden megírt lap útját soronként.
+/// Egy megírandó lap: a célút, a kódolt kép és a helyén álló régi tartalom.
+struct Lap {
+    cel: PathBuf,
+    kodolt: Vec<u8>,
+    regi: Option<Vec<u8>>,
+}
+/// A kijelölt kép vágása a saját mappájába. Előbb minden lap elkészül a
+/// memóriában, és minden célt megvizsgálunk; írás csak ezután jön. Hiba vagy
+/// megszakítás után az új lapok törlődnek, a régiek visszakapják a tartalmukat,
+/// semmit nem nevezünk át. Visszaadja minden megírt lap útját soronként.
 pub fn poszter_keszit(
     forras: &Path,
     nagyitas: u32,
     atfedes: bool,
+    megszakitas: &AtomicBool,
     haladas: &mut dyn FnMut(usize, usize),
 ) -> Result<Vec<PathBuf>, String> {
     if !NAGYITASOK.contains(&nagyitas) {
@@ -134,62 +145,120 @@ pub fn poszter_keszit(
     if pr_scan::fajltipusok::media_fajta(forras) == Some(pr_scan::fajltipusok::Fajta::Video) {
         return Err("Nem dekódolható kép.".to_owned());
     }
+    let eredeti = std::fs::read(forras)
+        .map_err(|h| format!("A kép nem olvasható: {}: {h}", forras.display()))?;
     let kep = szerkesztett_kep(forras)?;
     if kep.width() == 0 || kep.height() == 0 {
-        return Err(format!(
-            "A kép nem olvasható: {}",
-            forras
-                .file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_default()
-        ));
+        return Err(format!("A kép nem olvasható: {}", forras.display()));
     }
     if kep.width() < nagyitas / 100 || kep.height() < nagyitas / 100 {
         return Err("A kép túl kicsi ehhez a nagyításhoz.".to_owned());
     }
-    let mut kesz = Vec::new();
+    let mut kodoltak = Vec::new();
     for (oszlop, sor, lap) in lapokra_vag(&kep, nagyitas, atfedes) {
+        megszakitva(megszakitas)?;
         let cel = forras.with_file_name(lap_nev(forras, oszlop, sor));
         let kodolt = crate::exportalas::jpeg_420(&lap, 90)
             .map_err(|e| format!("A lap nem kódolható: {oszlop}-{sor}: {e}"))?;
-        kesz.push((cel, kodolt));
+        kodoltak.push((cel, kodolt));
     }
-    let osszes = kesz.len();
-    let mut utak = Vec::new();
-    let mut ujak = Vec::new();
-    let mut mentettek: Vec<(PathBuf, PathBuf)> = Vec::new();
-    for (cel, kodolt) in kesz {
-        // A meglévő lap félre kerül, az új cél még írás előtt a takarítási
-        // listába kerül: hiba esetén sem csonka, sem felülírt lap nem marad.
-        // szimbolikus kapcsolásnál a cél fájlba írunk, ahogy a PicasaPy
-        let kapcsolt =
-            std::fs::symlink_metadata(&cel).is_ok_and(|adat| adat.file_type().is_symlink());
-        let mentes = if kapcsolt {
-            None
-        } else if cel.exists() {
-            let mentes = cel.with_extension("jpg.poszter-mentes");
-            if let Err(hiba) = std::fs::rename(&cel, &mentes) {
-                takarit(&ujak, &mentettek);
-                return Err(hiba.to_string());
+    irhato_mappa(forras)?;
+    let mut lapok = Vec::new();
+    for (cel, kodolt) in kodoltak {
+        let regi = regi_tartalom(&cel, &eredeti)?;
+        lapok.push(Lap { cel, kodolt, regi });
+    }
+    lemezre_ir(&lapok, megszakitas, haladas, &mut |cel, bajtok| {
+        std::fs::write(cel, bajtok)
+    })?;
+    Ok(lapok.into_iter().map(|lap| lap.cel).collect())
+}
+fn megszakitva(megszakitas: &AtomicBool) -> Result<(), String> {
+    if megszakitas.load(Ordering::SeqCst) {
+        return Err(IDOTULLEPES.to_owned());
+    }
+    Ok(())
+}
+/// A minden írási jogától megfosztott mappába rendszergazdaként sem írunk.
+/// Windowson a mappák írásvédett jelzője nem tiltja a fájlírást, ott a rendszer dönt.
+fn irhato_mappa(forras: &Path) -> Result<(), String> {
+    if cfg!(unix) {
+        if let Some(mappa) = forras.parent() {
+            if std::fs::metadata(mappa).is_ok_and(|adat| adat.permissions().readonly()) {
+                return Err(format!("A mappa írásvédett: {}", mappa.display()));
             }
-            mentettek.push((cel.clone(), mentes.clone()));
-            Some(mentes)
-        } else {
-            ujak.push(cel.clone());
-            None
-        };
-        if let Err(hiba) = std::fs::write(&cel, &kodolt) {
-            takarit(&ujak, &mentettek);
-            return Err(hiba.to_string());
         }
-        let _ = mentes;
-        utak.push(cel);
-        haladas(utak.len(), osszes);
     }
-    for (_, mentes) in &mentettek {
-        let _ = std::fs::remove_file(mentes);
+    Ok(())
+}
+/// A cél jelenlegi tartalma, ha már létezik. Mappa, írásvédett vagy törött
+/// hivatkozású cél hiba; a forrás tartalmával egyező cél (a forrásra mutató
+/// link, kemény hivatkozás vagy betűméretben eltérő név) szintén.
+fn regi_tartalom(cel: &Path, eredeti: &[u8]) -> Result<Option<Vec<u8>>, String> {
+    let adat = match std::fs::metadata(cel) {
+        Ok(adat) => adat,
+        Err(h) if h.kind() == std::io::ErrorKind::NotFound => {
+            if std::fs::symlink_metadata(cel).is_ok() {
+                return Err(format!(
+                    "A lap helyén törött hivatkozás áll: {}",
+                    cel.display()
+                ));
+            }
+            return Ok(None);
+        }
+        Err(h) => return Err(format!("A lap helye nem olvasható: {}: {h}", cel.display())),
+    };
+    if !adat.is_file() {
+        return Err(format!("A lap nevén mappa áll: {}", cel.display()));
     }
-    Ok(utak)
+    if adat.permissions().readonly() {
+        return Err(format!("A lap írásvédett: {}", cel.display()));
+    }
+    let regi = std::fs::read(cel)
+        .map_err(|h| format!("A meglévő lap nem olvasható: {}: {h}", cel.display()))?;
+    if regi == eredeti {
+        return Err(format!("A lap neve a forrásképre mutat: {}", cel.display()));
+    }
+    Ok(Some(regi))
+}
+/// A lapok kiírása helyben, átnevezés nélkül. A megszakítást minden lap előtt
+/// és a legvégén is nézzük, így lejárt idő után nem marad új lap.
+fn lemezre_ir(
+    lapok: &[Lap],
+    megszakitas: &AtomicBool,
+    haladas: &mut dyn FnMut(usize, usize),
+    ir: &mut dyn FnMut(&Path, &[u8]) -> std::io::Result<()>,
+) -> Result<(), String> {
+    for (sorszam, lap) in lapok.iter().enumerate() {
+        if let Err(uzenet) = megszakitva(megszakitas) {
+            return Err(visszaallit(&lapok[..sorszam], uzenet));
+        }
+        if let Err(hiba) = ir(&lap.cel, &lap.kodolt) {
+            let uzenet = format!("A lap nem írható: {}: {hiba}", lap.cel.display());
+            return Err(visszaallit(&lapok[..=sorszam], uzenet));
+        }
+        haladas(sorszam + 1, lapok.len());
+    }
+    megszakitva(megszakitas).map_err(|uzenet| visszaallit(lapok, uzenet))
+}
+/// Az új lapok törlése (ez helyet is szabadít fel), majd a régi tartalmak
+/// visszaírása. A vissza nem állítható lapot a hibaüzenet megnevezi.
+fn visszaallit(lapok: &[Lap], mut uzenet: String) -> String {
+    for lap in lapok.iter().filter(|lap| lap.regi.is_none()) {
+        if let Err(hiba) = std::fs::remove_file(&lap.cel) {
+            if hiba.kind() != std::io::ErrorKind::NotFound {
+                uzenet += &format!("; a félkész lap nem törölhető: {}", lap.cel.display());
+            }
+        }
+    }
+    for lap in lapok {
+        if let Some(regi) = &lap.regi {
+            if std::fs::write(&lap.cel, regi).is_err() {
+                uzenet += &format!("; a régi lap nem állt vissza: {}", lap.cel.display());
+            }
+        }
+    }
+    uzenet
 }
 /// A lap neve a forrás alap nevével, nem UTF-8 névnél is az eredeti
 /// bájtokkal, ahogy a PicasaPy név képzése megőrzi őket.
@@ -208,16 +277,9 @@ fn lap_nev(forras: &Path, oszlop: u32, sor: u32) -> std::ffi::OsString {
         std::ffi::OsString::from(format!("{oszlop}-{sor}-{}.jpg", alap.to_string_lossy()))
     }
 }
-/// Írás hiba után az új lapok törlődnek, a félretett régiek visszaállnak.
-fn takarit(ujak: &[PathBuf], mentettek: &[(PathBuf, PathBuf)]) {
-    for ut in ujak {
-        let _ = std::fs::remove_file(ut);
-    }
-    for (cel, mentes) in mentettek {
-        let _ = std::fs::remove_file(cel);
-        let _ = std::fs::rename(mentes, cel);
-    }
-}
+#[cfg(test)]
+#[path = "poszter_picasapy_tesztek.rs"]
+mod picasapy_tesztek;
 #[cfg(test)]
 #[path = "poszter_tesztek.rs"]
 mod tesztek;

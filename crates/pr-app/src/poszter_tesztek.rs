@@ -13,7 +13,8 @@ fn probamappa(nev: &str) -> Result<PathBuf, String> {
     Ok(mappa)
 }
 fn keszit(forras: &Path, nagyitas: u32, atfedes: bool) -> Result<Vec<PathBuf>, String> {
-    poszter_keszit(forras, nagyitas, atfedes, &mut |_, _| {})
+    let megszakitas = AtomicBool::new(false);
+    poszter_keszit(forras, nagyitas, atfedes, &megszakitas, &mut |_, _| {})
 }
 #[test]
 fn ketszaz_szazalek_negy_lapot_ad_atfedes_nelkul() {
@@ -45,7 +46,10 @@ fn paratlan_meret_atfedessel_a_futtatott_picasapy_lapjait_adja() -> Result<(), S
         .save(&forras)
         .map_err(|h| h.to_string())?;
     let mut haladas = Vec::new();
-    let utak = poszter_keszit(&forras, 200, true, &mut |k, o| haladas.push((k, o)))?;
+    let megszakitas = AtomicBool::new(false);
+    let utak = poszter_keszit(&forras, 200, true, &megszakitas, &mut |k, o| {
+        haladas.push((k, o))
+    })?;
     let meretek: Vec<(u32, u32)> = utak
         .iter()
         .map(|ut| {
@@ -141,25 +145,73 @@ fn ervenytelen_nagyitas_hianyzo_forras_es_video_hibat_ad() -> Result<(), String>
 #[test]
 fn irasi_hiba_utan_nem_marad_felkesz_es_a_regi_lap_visszaall() -> Result<(), String> {
     let mappa = probamappa("hiba")?;
-    let forras = mappa.join("kep.jpg");
-    minta_kep(64, 48).save(&forras).map_err(|h| h.to_string())?;
-    std::fs::write(mappa.join("0-0-kep.jpg"), b"regi lap").map_err(|h| h.to_string())?;
-    // a félretett lap helye nem üres mappa, így a félretétel hibát ad
-    let mentes = mappa.join("1-0-kep.jpg.poszter-mentes");
-    std::fs::create_dir_all(mentes.join("bent")).map_err(|h| h.to_string())?;
-    std::fs::write(mappa.join("1-0-kep.jpg"), b"regi").map_err(|h| h.to_string())?;
-    assert!(keszit(&forras, 200, false).is_err());
-    // A meglévő lap eredeti tartalma visszaáll, új lap nem marad.
+    let lap = |nev: &str, regi: Option<&[u8]>| -> Result<Lap, String> {
+        let cel = mappa.join(nev);
+        if let Some(regi) = regi {
+            std::fs::write(&cel, regi).map_err(|h| h.to_string())?;
+        }
+        Ok(Lap {
+            cel,
+            kodolt: b"uj tartalom".to_vec(),
+            regi: regi.map(<[u8]>::to_vec),
+        })
+    };
+    let lapok = [
+        lap("0-0-kep.jpg", Some(b"regi lap"))?,
+        lap("1-0-kep.jpg", None)?,
+        lap("0-1-kep.jpg", Some(b"masik regi"))?,
+        lap("1-1-kep.jpg", None)?,
+    ];
+    let mut hivas = 0;
+    let megszakitas = AtomicBool::new(false);
+    let eredmeny = lemezre_ir(&lapok, &megszakitas, &mut |_, _| {}, &mut |cel, bajtok| {
+        hivas += 1;
+        if hivas == 3 {
+            // a betelt lemez félig megírt fájlt hagy maga után
+            std::fs::write(cel, &bajtok[..2])?;
+            return Err(std::io::Error::other("betelt a lemez"));
+        }
+        std::fs::write(cel, bajtok)
+    });
+    let uzenet = eredmeny.err().unwrap_or_default();
+    assert!(uzenet.contains("betelt a lemez"), "{uzenet}");
+    assert_eq!(nevek(&mappa)?, ["0-0-kep.jpg", "0-1-kep.jpg"]);
     assert_eq!(
         std::fs::read(mappa.join("0-0-kep.jpg")).map_err(|h| h.to_string())?,
         b"regi lap"
     );
-    assert!(!mappa.join("0-1-kep.jpg").exists());
     assert_eq!(
-        std::fs::read(mappa.join("1-0-kep.jpg")).map_err(|h| h.to_string())?,
-        b"regi"
+        std::fs::read(mappa.join("0-1-kep.jpg")).map_err(|h| h.to_string())?,
+        b"masik regi"
     );
     std::fs::remove_dir_all(&mappa).map_err(|h| h.to_string())
+}
+#[test]
+fn megszakitas_utan_nem_marad_uj_lap_es_a_regi_visszaall() -> Result<(), String> {
+    // a második, illetve a legutolsó lap után lejáró idő
+    for utolso in [2usize, 4] {
+        let mappa = probamappa(&format!("megszakitas-{utolso}"))?;
+        let forras = mappa.join("kep.jpg");
+        minta_kep(64, 48).save(&forras).map_err(|h| h.to_string())?;
+        std::fs::write(mappa.join("0-0-kep.jpg"), b"regi").map_err(|h| h.to_string())?;
+        let megszakitas = AtomicBool::new(false);
+        let mut irt = 0;
+        let eredmeny = poszter_keszit(&forras, 200, false, &megszakitas, &mut |kesz, _| {
+            irt = kesz;
+            if kesz == utolso {
+                megszakitas.store(true, Ordering::SeqCst);
+            }
+        });
+        assert_eq!(eredmeny, Err(IDOTULLEPES.to_owned()));
+        assert_eq!(irt, utolso, "a megszakítás után is írt lapot");
+        assert_eq!(nevek(&mappa)?, ["0-0-kep.jpg", "kep.jpg"]);
+        assert_eq!(
+            std::fs::read(mappa.join("0-0-kep.jpg")).map_err(|h| h.to_string())?,
+            b"regi"
+        );
+        std::fs::remove_dir_all(&mappa).map_err(|h| h.to_string())?;
+    }
+    Ok(())
 }
 #[cfg(unix)]
 #[test]
@@ -235,5 +287,92 @@ fn tul_kicsi_kep_hibat_ad_ures_lap_helyett() -> Result<(), String> {
     let hiba = keszit(&forras, 1000, false).err().unwrap_or_default();
     assert!(hiba.contains("túl kicsi"), "{hiba}");
     assert!(!mappa.join("0-0-kep.jpg").exists());
+    std::fs::remove_dir_all(&mappa).map_err(|h| h.to_string())
+}
+/// A mappa minden bejegyzésének neve, rendezve: a takarítás ellenőrzéséhez.
+fn nevek(mappa: &Path) -> Result<Vec<String>, String> {
+    let mut nevek = std::fs::read_dir(mappa)
+        .map_err(|h| h.to_string())?
+        .map(|b| b.map(|b| b.file_name().to_string_lossy().into_owned()))
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|h| h.to_string())?;
+    nevek.sort();
+    Ok(nevek)
+}
+#[test]
+fn a_cel_neven_allo_mappa_nem_nevezodik_at() -> Result<(), String> {
+    let mappa = probamappa("celmappa")?;
+    let forras = mappa.join("kep.jpg");
+    minta_kep(64, 48).save(&forras).map_err(|h| h.to_string())?;
+    std::fs::create_dir(mappa.join("1-0-kep.jpg")).map_err(|h| h.to_string())?;
+    std::fs::write(mappa.join("1-0-kep.jpg").join("bent.txt"), b"enyem")
+        .map_err(|h| h.to_string())?;
+    assert!(keszit(&forras, 200, false).is_err());
+    assert_eq!(nevek(&mappa)?, ["1-0-kep.jpg", "kep.jpg"]);
+    assert_eq!(
+        std::fs::read(mappa.join("1-0-kep.jpg").join("bent.txt")).map_err(|h| h.to_string())?,
+        b"enyem"
+    );
+    std::fs::remove_dir_all(&mappa).map_err(|h| h.to_string())
+}
+#[test]
+fn irasvedett_cel_hibat_ad_es_minden_erintetlen() -> Result<(), String> {
+    let mappa = probamappa("irasvedett")?;
+    let forras = mappa.join("kep.jpg");
+    minta_kep(64, 48).save(&forras).map_err(|h| h.to_string())?;
+    let cel = mappa.join("1-0-kep.jpg");
+    std::fs::write(&cel, b"regi").map_err(|h| h.to_string())?;
+    let eredeti = std::fs::metadata(&cel)
+        .map_err(|h| h.to_string())?
+        .permissions();
+    let mut jogok = eredeti.clone();
+    jogok.set_readonly(true);
+    std::fs::set_permissions(&cel, jogok).map_err(|h| h.to_string())?;
+    let eredmeny = keszit(&forras, 200, false);
+    let tartalom = std::fs::read(&cel).map_err(|h| h.to_string())?;
+    let maradt = nevek(&mappa)?;
+    let irasvedett = std::fs::metadata(&cel)
+        .map_err(|h| h.to_string())?
+        .permissions()
+        .readonly();
+    // a takarításhoz az eredeti jog vissza kell (Windows)
+    std::fs::set_permissions(&cel, eredeti).map_err(|h| h.to_string())?;
+    assert!(eredmeny.is_err());
+    assert_eq!(tartalom, b"regi");
+    assert!(irasvedett, "az írásvédettség elveszett");
+    assert_eq!(maradt, ["1-0-kep.jpg", "kep.jpg"]);
+    std::fs::remove_dir_all(&mappa).map_err(|h| h.to_string())
+}
+#[cfg(unix)]
+#[test]
+fn a_forrasra_mutato_link_hibat_ad_es_a_forras_ep() -> Result<(), String> {
+    let mappa = probamappa("forraslink")?;
+    let forras = mappa.join("kep.jpg");
+    minta_kep(64, 48).save(&forras).map_err(|h| h.to_string())?;
+    let elotte = std::fs::read(&forras).map_err(|h| h.to_string())?;
+    std::os::unix::fs::symlink(&forras, mappa.join("1-0-kep.jpg")).map_err(|h| h.to_string())?;
+    assert!(keszit(&forras, 200, false).is_err());
+    assert_eq!(std::fs::read(&forras).map_err(|h| h.to_string())?, elotte);
+    assert_eq!(nevek(&mappa)?, ["1-0-kep.jpg", "kep.jpg"]);
+    std::fs::remove_file(mappa.join("1-0-kep.jpg")).map_err(|h| h.to_string())?;
+    // ugyanez kemény hivatkozással: a két név egy fájl
+    std::fs::hard_link(&forras, mappa.join("1-0-kep.jpg")).map_err(|h| h.to_string())?;
+    assert!(keszit(&forras, 200, false).is_err());
+    assert_eq!(std::fs::read(&forras).map_err(|h| h.to_string())?, elotte);
+    std::fs::remove_dir_all(&mappa).map_err(|h| h.to_string())
+}
+#[test]
+fn idegen_felretett_nevu_fajl_erintetlen_marad() -> Result<(), String> {
+    let mappa = probamappa("idegen")?;
+    let forras = mappa.join("kep.jpg");
+    minta_kep(64, 48).save(&forras).map_err(|h| h.to_string())?;
+    std::fs::write(mappa.join("0-0-kep.jpg"), b"regi").map_err(|h| h.to_string())?;
+    let idegen = mappa.join("0-0-kep.jpg.poszter-mentes");
+    std::fs::write(&idegen, b"a felhasznalo fajlja").map_err(|h| h.to_string())?;
+    keszit(&forras, 200, false)?;
+    assert_eq!(
+        std::fs::read(&idegen).map_err(|h| h.to_string())?,
+        b"a felhasznalo fajlja"
+    );
     std::fs::remove_dir_all(&mappa).map_err(|h| h.to_string())
 }

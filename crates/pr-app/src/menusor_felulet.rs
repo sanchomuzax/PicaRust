@@ -87,7 +87,7 @@ pub enum Parancs {
     IdobelyegBeallitas,
     /// Eszközök > Beállítások… (#874): a beállításablak az Általános füllel.
     Beallitasok,
-    /// Létrehozás > Poszter készítése… (#929): rácsból és nézőből is.
+    /// Létrehozás > Poszter készítése… (#929): rácsból; nézőben szürke, mint a PicasaPy-ban.
     Poszter,
 }
 
@@ -304,6 +304,7 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
         Parancs::MentesMasolat(_) => allapot.van_foto_kijeloles,
         Parancs::Mentes => allapot.van_mentendo,
         Parancs::Visszaallitas => allapot.van_visszaallithato,
+        Parancs::Poszter if allapot.nezo_nyitva => false,
         // nézőben a látott kép a cél vagy a forrás, kijelölés nélkül is; diavetítés alatt tiltott
         Parancs::Atnevezes | Parancs::Exportalas | Parancs::Poszter => {
             !allapot.diavetites_fut && (allapot.nezo_nyitva || allapot.van_kijeloles)

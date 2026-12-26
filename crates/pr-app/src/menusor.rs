@@ -158,6 +158,7 @@ pub const MUKODO_TETELEK: &[&str] = &[
     "menuFolderSlideshow",
     "menuFolderLocate",
     "menuBatchRename",
+    "menuCreatePoster",
     "menuToolsFolderManager",
     "menuToolsAdjustTimestamp",
     "menuToolsDedupManager",
@@ -170,7 +171,6 @@ pub const MUKODO_TETELEK: &[&str] = &[
     "menuToolsSearchBlack",
     "menuToolsOptions",
     "menuToolsImportFromPicasa",
-    "menuCreatePoster",
 ];
 
 impl Tetel {

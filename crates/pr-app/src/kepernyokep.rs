@@ -516,6 +516,9 @@ fn keszit_menuvel_belso(
                 let _ = kezelo.varj_diavetites_kepre(&app, VARAKOZAS);
             }
         }
+    } else if menu == Some("menuCreatePoster") {
+        // a Poszter-párbeszéd a rács fölött (#929)
+        app.global::<crate::PoszterAllapot>().set_nyitva(true);
     } else if let Some(menu) = menu {
         let rajzol = || {
             let _ = rajzol_pufferbe(&ablak, cel.szelesseg, cel.magassag);
