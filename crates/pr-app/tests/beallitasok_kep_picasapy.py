@@ -10,7 +10,6 @@ from __future__ import annotations
 import argparse
 import os
 import sys
-import time
 from pathlib import Path
 
 import athelyezes_kep_picasapy as ath
@@ -130,6 +129,19 @@ def main() -> None:
     if not kep.save(str(cel)):
         raise RuntimeError(f"nem menthető a kép: {cel}")
     (args.kimenet / "geometria.txt").write_text("\n".join(sorok) + "\n", encoding="utf-8")
+
+    # Nyitott nyelvválasztó rögzítése (options-language.png)
+    nyelv_combo = talalt.get("optionsLanguageCombo")
+    if nyelv_combo is None:
+        raise RuntimeError("hiányzik az optionsLanguageCombo")
+    kifejezes(nyelv_combo, "popup.open()")
+    ath._var(qt_app, 30)
+    kep_nyelv = dlg.grabWindow()
+    cel_nyelv = args.kimenet / "options-language.png"
+    if not kep_nyelv.save(str(cel_nyelv)):
+        raise RuntimeError(f"nem menthető a kép: {cel_nyelv}")
+    kifejezes(nyelv_combo, "popup.close()")
+    ath._var(qt_app, 10)
 
     # Túlcsorduló fülsor mérése 480x360-on
     dlg.resize(480, 360)

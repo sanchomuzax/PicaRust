@@ -49,12 +49,12 @@ fn puffer_rgb8(szel: u32, mag: u32, puffer: &[Rgb8Pixel]) -> Result<RgbImage, St
         .ok_or_else(|| "a kirajzolt puffer mérete eltér".to_owned())
 }
 
-fn merj_fulsav(
+fn merj_szoveges_terulet(
     ref_kep: &RgbImage,
     sajat: &RgbImage,
-    magassag: u32,
+    nev: &str,
+    (x, y, szel, mag): (u32, u32, u32, u32),
 ) -> Result<Option<String>, String> {
-    let (x, y, szel, mag) = (12, 12, 656, 21);
     let mut legjobb: Option<((usize, usize), i32, i32)> = None;
     for dy in -3i32..=3 {
         for dx in -3i32..=3 {
@@ -93,7 +93,7 @@ fn merj_fulsav(
     let ((eltero, osszes), dx, dy) = legjobb.ok_or("nem volt összevethető eltolás")?;
     let maszkolt = szel as usize * mag as usize - osszes;
     let sor = format!(
-        "FELULETHUSEG: beallitasok_fulsav_m{magassag} terulet={x},{y},{}x{} kuszob=64 eltero={eltero}/{osszes} illesztes={dx},{dy} maszkolt_pixel={maszkolt}\n",
+        "FELULETHUSEG: beallitasok_{nev} terulet={x},{y},{}x{} kuszob=64 eltero={eltero}/{osszes} illesztes={dx},{dy} maszkolt_pixel={maszkolt}\n",
         szel - dx.unsigned_abs(),
         mag - dy.unsigned_abs()
     );
@@ -103,7 +103,7 @@ fn merj_fulsav(
     let arany = eltero as f64 / osszes as f64;
     Ok((arany > 0.05).then(|| {
         format!(
-            "túl nagy felületi eltérés (fulsav_m{magassag}): {:.2}% ({eltero}/{osszes})",
+            "túl nagy felületi eltérés ({nev}): {:.2}% ({eltero}/{osszes})",
             arany * 100.0
         )
     }))
@@ -242,9 +242,7 @@ fn a_beallitasok_altalanos_fule_felulethu_a_picasapyhoz() -> Result<(), String> 
             ("teljes", (0, 0, 680, 460)),
             ("kezelofelulet", (12, 49, 656, 72)),
             ("fajlok", (12, 123, 656, 96)),
-            ("frissites", (12, 227, 656, 46)),
-            ("nyelv", (12, 273, 656, 32)),
-            ("import_cel", (12, 305, 656, 32)),
+            ("tallozas", (576, 305, 92, 32)),
             ("gombok", (565, 419, 103, 29)),
         ] {
             if let Some(hiba) =
@@ -253,8 +251,17 @@ fn a_beallitasok_altalanos_fule_felulethu_a_picasapyhoz() -> Result<(), String> 
                 hibak.push(hiba);
             }
         }
-        if let Some(hiba) = merj_fulsav(&ref_kep, &sajat, magassag)? {
-            hibak.push(hiba);
+        for (nev, terulet) in [
+            ("fulsav", (12, 12, 656, 21)),
+            ("frissites", (188, 227, 250, 46)),
+            ("nyelv", (145, 273, 120, 32)),
+            ("import_cel", (12, 305, 220, 32)),
+        ] {
+            if let Some(hiba) =
+                merj_szoveges_terulet(&ref_kep, &sajat, &format!("{nev}_m{magassag}"), terulet)?
+            {
+                hibak.push(hiba);
+            }
         }
     }
     // a nyitott nyelvlista a PicasaPy lenyílójának képéhez
@@ -277,6 +284,78 @@ fn a_beallitasok_altalanos_fule_felulethu_a_picasapyhoz() -> Result<(), String> 
     if let Some(hiba) = merj_terulet(&ref_kep, &sajat, "nyelvlista", (188, 0, 480, 276))? {
         hibak.push(hiba);
     }
+    all.app
+        .global::<BeallitasokAllapot>()
+        .set_nyelv_valaszto_nyitva(false);
+
+    // Túlcsorduló fülsor mérése 480x360 tartalommal (504x412 ablak)
+    let ref_tul_ut = picasapy_referencia_fajl("picasapy-beallitasok/options-overflow.png")?;
+    let ref_tul = image::open(&ref_tul_ut)
+        .map_err(|h| format!("{} nem olvasható: {h}", ref_tul_ut.display()))?
+        .into_rgb8();
+    all.ablak.set_size(PhysicalSize::new(504, 412));
+    all.kezelo.utem(&all.app);
+    slint::platform::update_timers_and_animations();
+    let puffer = rajzol_pufferbe(&all.ablak, 504, 412);
+    let teljes = puffer_rgb8(504, 412, &puffer)?;
+    let sajat_tul =
+        imageops::crop_imm(&teljes, (504 - 480) / 2, (412 - 388) / 2 + 28, 480, 360).to_image();
+    if let Some(hiba) = merj_szoveges_terulet(
+        &ref_tul,
+        &sajat_tul,
+        "tulcsordulo_fulsav",
+        (12, 12, 456, 21),
+    )? {
+        hibak.push(hiba);
+    }
+
+    // Ellenpróba: feliratok és vezérlők nélküli üres #eaeaea panelnek minden vizsgált területen
+    // meg kell buknia a 5%-os küszöbön, igazolva, hogy a mérősávok tényleg tartalmat fednek.
+    let ures_panel = RgbImage::from_pixel(680, 460, image::Rgb([0xea, 0xea, 0xea]));
+    let ref_general = image::open(picasapy_referencia_fajl(
+        "picasapy-beallitasok/options-general.png",
+    )?)
+    .map_err(|h| h.to_string())?
+    .into_rgb8();
+    for (nev, terulet) in [
+        ("kezelofelulet", (12, 49, 656, 72)),
+        ("fajlok", (12, 123, 656, 96)),
+        ("tallozas", (576, 305, 92, 32)),
+        ("gombok", (565, 419, 103, 29)),
+    ] {
+        if merj_terulet(
+            &ref_general,
+            &ures_panel,
+            &format!("ellenproba_{nev}"),
+            terulet,
+        )?
+        .is_none()
+        {
+            hibak.push(format!(
+                "az ellenpróba átment feliratok nélkül a(z) {nev} területen"
+            ));
+        }
+    }
+    for (nev, terulet) in [
+        ("fulsav", (12, 12, 656, 21)),
+        ("frissites", (188, 227, 250, 46)),
+        ("nyelv", (145, 273, 120, 32)),
+        ("import_cel", (12, 305, 220, 32)),
+    ] {
+        if merj_szoveges_terulet(
+            &ref_general,
+            &ures_panel,
+            &format!("ellenproba_{nev}"),
+            terulet,
+        )?
+        .is_none()
+        {
+            hibak.push(format!(
+                "az ellenpróba átment feliratok nélkül a(z) {nev} területen"
+            ));
+        }
+    }
+
     if !hibak.is_empty() {
         return Err(hibak.join("; "));
     }

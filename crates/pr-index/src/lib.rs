@@ -77,6 +77,7 @@ use felretetes::{
     felretett_regiek_torol, felretett_regiek_torol_szukseg_eseten, regi_felretesz,
     takaritas_figyelmeztetes,
 };
+pub use pmp_utvonal_kulcs::halozati_utvonal_e;
 pub use schema::SHEMA_VERZIO;
 use schema::{
     schema_allapot, schema_letrehoz, schema_migral, sqlite_szerint_serult, SchemaAllapot,
