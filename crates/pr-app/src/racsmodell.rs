@@ -70,6 +70,8 @@ pub struct Allapot {
     kep_sorrend: VecDeque<usize>,
     kert: HashSet<usize>,
     kijelolt: BTreeSet<usize>,
+    /// A kijelölés kattintási sorrendje, ahogy a PicasaPy listája (#943).
+    kijeloles_sorrend: Vec<usize>,
     csillagos_kepek: HashSet<PathBuf>,
     szerkesztett_kepek: HashSet<PathBuf>,
     felirat_adatok: HashMap<OsString, AllapotAdat>,
@@ -107,6 +109,7 @@ impl Allapot {
             kep_sorrend: VecDeque::new(),
             kert: HashSet::new(),
             kijelolt: BTreeSet::new(),
+            kijeloles_sorrend: Vec::new(),
             csillagos_kepek: HashSet::new(),
             szerkesztett_kepek: HashSet::new(),
             felirat_adatok: HashMap::new(),
@@ -248,6 +251,12 @@ impl Allapot {
             .filter_map(|&id| elrendezes::foto_sora(&self.sorok, self.foto_helye(id)?))
             .collect();
         self.kijelolt = uj;
+        self.kijeloles_sorrend.clear();
+        for &id in kijelolt {
+            if self.kijelolt.contains(&id) && !self.kijeloles_sorrend.contains(&id) {
+                self.kijeloles_sorrend.push(id);
+            }
+        }
         erintett.into_iter().collect()
     }
 
@@ -532,9 +541,9 @@ impl Allapot {
             .map(|m| m.ut.to_string_lossy().into_owned())
     }
 
-    /// A kijelölt képek útvonalai rácssorrendben.
+    /// A kijelölt képek útvonalai kattintási sorrendben (#943).
     pub(crate) fn kijelolt_utak(&self) -> Vec<PathBuf> {
-        self.kijelolt
+        self.kijeloles_sorrend
             .iter()
             .filter_map(|&id| self.fotok.get(id))
             .map(|foto| foto.ut.clone())

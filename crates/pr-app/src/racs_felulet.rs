@@ -454,6 +454,24 @@ impl Kezelo {
                         self.modell.sor_valtozott(sor);
                     }
                 }
+                FeluletiEsemeny::EffektusSorokValtoztak(sorok, utak) => {
+                    sorok
+                        .into_iter()
+                        .for_each(|sor| self.modell.sor_valtozott(sor));
+                    if app.get_nezo_nyitva() {
+                        let ujratoltendo = {
+                            let allapot = self.allapot.borrow();
+                            allapot.nezo_horgony().filter(|id| {
+                                allapot.fotok.get(*id).is_some_and(|f| utak.contains(&f.ut))
+                            })
+                        };
+                        if let Some(id) = ujratoltendo {
+                            self.nezo_ujratoltese(app, id);
+                        } else {
+                            super::nezo_felulet::filmszalag_frissites(app, &self.allapot);
+                        }
+                    }
+                }
                 FeluletiEsemeny::RejtettKepekKapcsolo => {
                     super::rejtett_kepek_felulet::kapcsolo(self, app);
                 }
