@@ -104,6 +104,8 @@ pub struct HelyiMenu {
 /// - a mappa „Áthelyezés gyűjteménybe” tételei és az Új gyűjtemény, valamint a saját gyűjtemény
 ///   fejlécének átnevezése és eltávolítása a mappák `.picasa.ini` besorolását írja
 ///   (`oldalsav_felulet_gyujtemenyek`, #904); a Rejtett mappákba helyezés nincs bekötve;
+/// - a kép és a néző menüjének Visszaállítás tétele a mentett kép visszaállító kérdését nyitja
+///   (`mentes_eredeti_felulet_vissza`, #873);
 /// - a kép, a mappa és a fanézet köztes mappájának Keresés a lemezen tétele a rendszer
 ///   fájlkezelőjét nyitja meg (`lemezen_megkeres_felulet`);
 /// - a nézőmenü Back to Library tétele a könyvtárba visz vissza, mint az Esc billentyű az
@@ -118,6 +120,7 @@ pub const MUKODO_TETELEK: &[&str] = &[
     "contextMenuOpenWithApp",
     "contextMenuOpenWithChoose",
     "contextMenuOpenWithNative",
+    "contextMenuRevert",
     "contextMenuLocate",
     "contextMenuDelete",
     "folderMenuSelectAll",
@@ -134,6 +137,7 @@ pub const MUKODO_TETELEK: &[&str] = &[
     "collectionMenuRemove",
     "collectionMenuPassword",
     "viewerMenuBackToLibrary",
+    "viewerMenuRevert",
     "viewerMenuDelete",
     "textMenuUndo",
     "textMenuCut",
