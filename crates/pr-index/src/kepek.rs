@@ -151,7 +151,14 @@ pub(crate) fn cel_adatok(
                 }
                 _ => fajl_metaadat(&foto.ut, kind),
             };
-            let taken_at_override = korabbi.and_then(|regi| regi.taken_at_override.clone());
+            // a félbemaradt dátumírás jelölése (#912): ha a fájl dátuma azóta megváltozott,
+            // az érvényes, nem a kézi
+            let taken_at_override = korabbi
+                .filter(|regi| {
+                    regi.mtime_ns != crate::idobelyeg::ELAVULT_MTIME_NS
+                        || regi.fajl.taken_at == fajl.taken_at
+                })
+                .and_then(|regi| regi.taken_at_override.clone());
             let first_seen_mtime_ns = korabbi
                 .and_then(|regi| regi.first_seen_mtime_ns)
                 .unwrap_or(mtime_ns);

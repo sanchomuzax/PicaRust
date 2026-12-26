@@ -14,6 +14,7 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::Arc;
 
 use pr_index::mappa_rendezes::MappaRendezesiSor;
+use pr_scan::Foto;
 use slint::{ComponentHandle, ModelRc, VecModel};
 
 use crate::felulet::Kezelo;
@@ -159,6 +160,19 @@ impl IdobelyegKezelo {
     pub(crate) fn teszt_iras_horog(&self, horog: Box<dyn Fn(usize) + Send>) {
         self.belso.borrow_mut().teszt_iras = Some(horog);
     }
+}
+
+/// A még be nem töltött előnézet a rácséval azonos, szerkesztett bélyegkép (a PicasaPy
+/// `image://thumbs` képe is a szerkesztéseket mutatja).
+fn elonezet_keszit(
+    foto: &Foto,
+    gyorstar: Option<&Path>,
+) -> Result<pr_thumbs::belyegkep::Pixelek, String> {
+    let Some(gyorstar) = gyorstar else {
+        return pr_thumbs::belyegkep::dekodol_tajolva(&foto.ut, 256).map(Into::into);
+    };
+    let szerkesztes = crate::belyeg_szerkesztes::Szerkesztesek::uj().olvas(&foto.ut);
+    crate::belyeg_szerkesztes::belyegkep_szerkesztve(foto, gyorstar, &szerkesztes, crate::naplo)
 }
 
 /// Az időmező szövege; a felület az elutasított szerkesztés után ehhez tér vissza.
@@ -474,7 +488,8 @@ impl Kezelo {
                         oldalsav.modell.aktiv_ut().map(PathBuf::from),
                     )
                 };
-                if !album_aktiv && !allapot.szurt() {
+                // a függő keresés vagy szűrő a PicasaPy-ban már szűrt nézet: ott sem nyílik
+                if !album_aktiv && !allapot.szurt() && !self.kereses.borrow().szuro_aktiv() {
                     if let Some(mappa_ut) = aktiv_mappa {
                         valasztott = (0..allapot.fotok.len())
                             .filter(|&id| {
@@ -502,7 +517,7 @@ impl Kezelo {
             })
             .collect();
         // a sorok rendezettek: az előnézet és a kiinduló idő az első képé
-        let Some((elso_sor, elso_ut)) = forrasok.first().map(|f| (f.sor, f.foto.ut.clone())) else {
+        let Some((elso_sor, elso_foto)) = forrasok.first().map(|f| (f.sor, f.foto.clone())) else {
             return;
         };
         let elonezet_cache = allapot.belyegkep_cache(elso_sor);
@@ -540,14 +555,12 @@ impl Kezelo {
 
         if elonezet_cache.is_none() {
             let ki = self.idobelyeg.utem_ki.clone();
+            let gyorstar = self.gyorstar.clone();
             let _ = std::thread::Builder::new()
                 .name("picarust-idobelyeg-elonezet".to_owned())
                 .spawn(move || {
-                    if let Ok(kep) = pr_thumbs::belyegkep::dekodol_tajolva(&elso_ut, 256) {
-                        let _ = ki.send(Esemeny::Elonezet {
-                            munkamenet,
-                            kep: kep.into(),
-                        });
+                    if let Ok(kep) = elonezet_keszit(&elso_foto, gyorstar.as_deref()) {
+                        let _ = ki.send(Esemeny::Elonezet { munkamenet, kep });
                     }
                 });
         }
