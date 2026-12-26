@@ -4,11 +4,14 @@
 
 use std::path::Path;
 use std::sync::mpsc::{self, Sender};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-use pr_ini::folder_category::{clear_folder_category, set_folder_category};
+use pr_ini::folder_category::{
+    clear_folder_category, set_folder_category, set_folder_category_keeping_hidden,
+};
 
 use super::{FeluletiEsemeny, GyujtemenyEsemeny};
+use crate::gyujtemeny_lista::rejtett_besorolas;
 
 /// Kilépéskor ennyit vár a még függő írásokra.
 const LEZARASI_VARAKOZAS: Duration = Duration::from_millis(500);
@@ -31,8 +34,12 @@ pub(crate) struct Besorolas {
 /// A lemezre került besorolás: csak a `sikeres` mappák változhatnak a felületen.
 pub(crate) struct Besorolva {
     pub(crate) sikeres: Vec<String>,
+    /// A közben más programból elrejtett mappák: rejtve maradtak.
+    pub(crate) rejtve_maradt: Vec<String>,
     pub(crate) kategoria: Option<String>,
     pub(crate) utana: Utana,
+    /// Az írások vége.
+    pub(crate) kesz: Instant,
     /// Az első sikertelen írás üzenete.
     pub(crate) hiba: Option<String>,
 }
@@ -46,19 +53,26 @@ pub(crate) struct GyujtemenyIro {
     ki: Sender<Uzenet>,
 }
 
-fn ir(keres: Besorolas) -> Besorolva {
+pub(super) fn ir(keres: Besorolas) -> Besorolva {
     let mut sikeres = Vec::new();
+    let mut rejtve_maradt = Vec::new();
     let mut hiba = None;
     for mappa in keres.mappak {
         let ut = Path::new(&mappa);
         // a leválasztott mappát nem hozzuk létre újra
         let eredmeny = match (ut.is_dir(), keres.kategoria.as_deref()) {
             (false, _) => Err(std::io::Error::from(std::io::ErrorKind::NotFound)),
-            (true, Some(kategoria)) => set_folder_category(ut, kategoria),
-            (true, None) => clear_folder_category(ut),
+            (true, Some(kategoria)) if keres.utana == Utana::Semmi => {
+                set_folder_category(ut, kategoria).map(|()| false)
+            }
+            // a gyűjtemény átnevezése és törlése a rejtett mappát nem hozza elő
+            (true, Some(kategoria)) => set_folder_category_keeping_hidden(ut, kategoria)
+                .map(|ervenyes| rejtett_besorolas(&ervenyes)),
+            (true, None) => clear_folder_category(ut).map(|()| false),
         };
         match eredmeny {
-            Ok(()) => sikeres.push(mappa),
+            Ok(false) => sikeres.push(mappa),
+            Ok(true) => rejtve_maradt.push(mappa),
             Err(e) => {
                 hiba.get_or_insert_with(|| format!("{}: {e}", ut.join(".picasa.ini").display()));
             }
@@ -66,8 +80,10 @@ fn ir(keres: Besorolas) -> Besorolva {
     }
     Besorolva {
         sikeres,
+        rejtve_maradt,
         kategoria: keres.kategoria,
         utana: keres.utana,
+        kesz: Instant::now(),
         hiba,
     }
 }

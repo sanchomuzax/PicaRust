@@ -8,6 +8,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::mpsc::Sender;
 
+use pr_ini::folder_category::{HIDDEN_FOLDERS_CATEGORY, OTHER_STUFF_CATEGORY, PROJECTS_CATEGORY};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 use super::super::racs_felulet::FeluletiEsemeny;
@@ -25,6 +26,9 @@ use crate::{GyujtemenyAllapot, GyujtemenyParbeszedFajta, HelyiMenuAllapot, Hibas
 #[path = "gyujtemeny_iro.rs"]
 pub(crate) mod iro;
 use iro::{Besorolas, Besorolva, GyujtemenyIro, Utana};
+
+#[path = "gyujtemeny_kovetes.rs"]
+pub(crate) mod kovetes;
 
 /// A törléskor és a rejtett mappa megjelenítésekor ide kerülnek a mappák (PicasaPy
 /// `deleteCollection`, `toggleFolderHidden`).
@@ -54,6 +58,8 @@ pub(super) struct GyujtemenyKezeles {
     elhallgatva: Vec<String>,
     /// A rácsnak legutóbb elküldött bezárt mappák.
     zart: RefCell<HashSet<PathBuf>>,
+    /// A figyelő olvasásainak és a saját írásainknak a sorrendje.
+    kovetes: kovetes::Kovetes,
     /// Igaz, ha a felhasználó az Egyebeket a tárolt érték megérkezése előtt kapcsolta.
     egyeb_valtott: bool,
 }
@@ -239,6 +245,7 @@ impl OldalsavKezelo {
         allapot.set_hiba("".into());
         match muvelet {
             MenuMuvelet::Athelyezes(kategoria) => {
+                self.szakaszt_kinyit(app, kategoria.as_deref());
                 self.besorolast_kuld(vec![mappa], kategoria, Utana::Semmi);
             }
             MenuMuvelet::Uj => {
@@ -257,10 +264,32 @@ impl OldalsavKezelo {
             MenuMuvelet::Elrejtes => {
                 let uj = match gyujtemeny_lista::rejtett_besorolas(&nev) {
                     true => MAPPAK_A_LEMEZEN,
-                    false => pr_ini::folder_category::HIDDEN_FOLDERS_CATEGORY,
+                    false => HIDDEN_FOLDERS_CATEGORY,
                 };
                 self.besorolast_kuld(vec![mappa], Some(uj.to_owned()), Utana::Semmi);
             }
+        }
+    }
+
+    /// A Projektek vagy az Egyebek szakasza kinyílik, ha mappa kerül bele (PicasaPy
+    /// `onMoveToCollectionRequested`), különben a mappa eltűnne a listáról.
+    fn szakaszt_kinyit(&mut self, app: &AppWindow, kategoria: Option<&str>) {
+        let allapot = app.global::<ProjektAllapot>();
+        match kategoria {
+            Some(PROJECTS_CATEGORY) => {
+                if allapot.get_csukva() {
+                    allapot.set_csukva(false);
+                    allapot.invoke_csukva_valtott(false);
+                }
+            }
+            Some(OTHER_STUFF_CATEGORY) => {
+                allapot.set_egyeb_csukva(false);
+                self.gyujtemeny.egyeb_valtott = true;
+                if let Some(iro) = &self.iro {
+                    iro.ment(vec![(KULCS_EGYEB_CSUKOTT, TaroltErtek::Logikai(false))]);
+                }
+            }
+            _ => {}
         }
     }
 
@@ -442,6 +471,7 @@ impl OldalsavKezelo {
         let Some(felulet_ki) = &self.gyujtemeny.felulet_ki else {
             return;
         };
+        self.gyujtemeny.kovetes.iras_indul();
         self.gyujtemeny
             .iro
             .get_or_insert_with(|| GyujtemenyIro::indit(felulet_ki.clone()))
@@ -455,18 +485,28 @@ impl OldalsavKezelo {
     /// A háttérszál végzett: csak a lemezre került mappák kapnak új besorolást. Igaz, ha a
     /// rejtett mappák köre változott.
     pub(crate) fn gyujtemeny_besorolva(&mut self, app: &AppWindow, eredmeny: Besorolva) -> bool {
+        let varakozo = self.gyujtemeny.kovetes.iras_kesz(&eredmeny);
+        let rejtett_valtozik = self.besorolast_atvesz(app, eredmeny);
+        if let Some(kategoriak) = varakozo {
+            self.kategoriakat_frissit(app, kategoriak);
+        }
+        rejtett_valtozik
+    }
+
+    fn besorolast_atvesz(&mut self, app: &AppWindow, eredmeny: Besorolva) -> bool {
         if let Some(hiba) = &eredmeny.hiba {
             crate::naplo(&format!("gyujtemeny-besorolasi hiba: {hiba}"));
             app.global::<HibasavAllapot>()
                 .set_szoveg(hiba.as_str().into());
         }
-        if eredmeny.sikeres.is_empty() {
+        if eredmeny.sikeres.is_empty() && eredmeny.rejtve_maradt.is_empty() {
             return false;
         }
-        let rejtett_valtozik = eredmeny
-            .kategoria
-            .as_deref()
-            .is_some_and(gyujtemeny_lista::rejtett_besorolas)
+        let rejtett_valtozik = !eredmeny.rejtve_maradt.is_empty()
+            || eredmeny
+                .kategoria
+                .as_deref()
+                .is_some_and(gyujtemeny_lista::rejtett_besorolas)
             || eredmeny
                 .sikeres
                 .iter()
@@ -474,12 +514,18 @@ impl OldalsavKezelo {
         self.nezet_sorok = self
             .nezet_sorok
             .iter()
-            .map(|sor| match eredmeny.sikeres.contains(&sor.ut) {
-                true => MappaRendezesiSor {
-                    kategoria: eredmeny.kategoria.clone(),
+            .map(|sor| {
+                let kategoria = if eredmeny.sikeres.contains(&sor.ut) {
+                    eredmeny.kategoria.clone()
+                } else if eredmeny.rejtve_maradt.contains(&sor.ut) {
+                    Some(HIDDEN_FOLDERS_CATEGORY.to_owned())
+                } else {
+                    sor.kategoria.clone()
+                };
+                MappaRendezesiSor {
+                    kategoria,
                     ..sor.clone()
-                },
-                false => sor.clone(),
+                }
             })
             .collect();
         // előbb a sorok, utána a lista: a sikertelenül maradt mappák gyűjteményét a sorokból

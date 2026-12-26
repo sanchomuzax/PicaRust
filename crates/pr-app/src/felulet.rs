@@ -460,10 +460,10 @@ impl Kezelo {
             }
             eredmeny @ Eredmeny::Tulajdonsagok { .. } => self.tulajdonsag.eredmeny(app, eredmeny),
             Eredmeny::Csillagok { kepek } => self.csillagok_beallit(kepek),
-            Eredmeny::MappaLeirasok { leirasok } => {
-                let sorok = self.allapot.borrow_mut().leirasok_beallit(leirasok);
-                erintett.extend(sorok);
-            }
+            Eredmeny::MappaLeirasok {
+                leirasok,
+                kategoriak,
+            } => erintett.extend(self.mappa_inik_erkeztek(app, leirasok, kategoriak)),
             Eredmeny::MappaLeirasMentve { mappa, eredmeny } => {
                 self.leiras_iro.befejezve();
                 let szoveg = match eredmeny {
