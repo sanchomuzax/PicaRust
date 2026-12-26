@@ -53,7 +53,7 @@ impl IniNyom {
         szakasz_ertek(&self.elotte, &self.szakasz, kulcs)
     }
 
-    /// Írás, a ténylegesen lemezre került előállapot feljegyzésével.
+    /// Írás, az előtte lemezen lévő tartalom feljegyzésével.
     pub(super) fn frissit(
         &mut self,
         mut modosit: impl FnMut(&IniDocument) -> Result<IniDocument, IniError>,

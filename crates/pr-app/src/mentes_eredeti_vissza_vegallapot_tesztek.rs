@@ -278,7 +278,7 @@ fn mas_kephez_tartozo_allapotfajl_nem_ir_vissza_idegen_erteket() -> Eredmeny {
         proba
             .mappa
             .join(".picasaoriginals/.picasapy-snapshots/kep.1.jpg"),
-        b"masik kep mentes elott",
+        b"masodik kep tartalma",
     ))?;
     jo(fs::write(
         proba.mappa.join(".picasa.ini"),
@@ -287,7 +287,7 @@ fn mas_kephez_tartozo_allapotfajl_nem_ir_vissza_idegen_erteket() -> Eredmeny {
 
     jo(utolso_mentes_visszavonasa(&proba.kep))?;
 
-    assert_eq!(proba.bajtok()?, b"masik kep mentes elott");
+    assert_eq!(proba.bajtok()?, b"masodik kep tartalma");
     let ini = proba.ini()?;
     assert!(!ini.contains("rotate="), "idegen forgatás: {ini}");
     Ok(())
@@ -327,7 +327,7 @@ fn az_allapotfajl_atnevezeskor_es_athelyezeskor_a_keppel_megy() -> Eredmeny {
     assert_ne!(jo(fs::read(&gazdatlan))?, b"gazdatlan");
     // a saját állapot ment vele: a külső módosítást az új helyen is észreveszi
     assert!(!kulso_valtozas(&athelyezett));
-    jo(fs::write(&athelyezett, b"egy masik program irta at"))?;
+    jo(fs::write(&athelyezett, b"idegen program tartalma"))?;
     assert!(kulso_valtozas(&athelyezett));
     Ok(())
 }

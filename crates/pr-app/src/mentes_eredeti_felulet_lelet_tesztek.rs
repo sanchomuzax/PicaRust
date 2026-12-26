@@ -33,7 +33,7 @@ fn mentve(pad: &Pad, nev: &str) -> Eredmeny {
     kep_mentese(&pad.mappa.join(nev)).map_err(|hiba| format!("{hiba:?}"))
 }
 
-/// A keretpontok színe a PicasaPy azonos fókuszállású képén mért.
+/// A keretpontok színe a PicasaPy képén mért, ahol ugyanaz a gomb van fókuszban.
 fn fokusz_keret(pad: &mut Pad, referencia: &str, pontok: &[(u32, u32)]) -> Eredmeny {
     let kep = pad.kepernyo();
     let referencia_ut = picasapy_referencia_fajl(referencia)?;
@@ -73,7 +73,7 @@ fn a_kerdes_gombsora_billentyuvel_a_picasapy_szerint_mukodik() -> Eredmeny {
     visszaallitas_kerdes_megnyitasa(&mut pad)?;
     nincs_fokuszkeret(&mut pad, &KERDES_KERETEK);
 
-    // a Mégséről indul: Visszaállítás, Mentés visszavonása, Mégse, és körbe
+    // a Mégse gombtól indul: Visszaállítás, Mentés visszavonása, Mégse, és körbe
     for (billentyu, sorszam) in [
         (Key::Tab, 1),
         (Key::Tab, 2),
@@ -97,7 +97,7 @@ fn a_kerdes_gombsora_billentyuvel_a_picasapy_szerint_mukodik() -> Eredmeny {
     )?;
     pad.billentyu(Key::Backtab);
     pad.billentyu(Key::Backtab);
-    // az Enter a Mégsén kívül nem nyom gombot
+    // az Enter csak a Mégse gombot nyomja meg
     pad.billentyu(Key::Return);
     kivar(&mut pad);
     assert_eq!(pad.lap(), 4);
@@ -115,7 +115,7 @@ fn a_kerdes_gombsora_billentyuvel_a_picasapy_szerint_mukodik() -> Eredmeny {
     mentes_a_fajlmenubol(&mut pad)?;
     pad.var("újra visszaállítható", Pad::visszaallithato)?;
     visszaallitas_kerdes_megnyitasa(&mut pad)?;
-    // új kérdésnél a fókusz megint a Mégsén, keret nélkül
+    // új kérdésnél a fókusz megint a Mégse gombon van, keret nélkül
     nincs_fokuszkeret(&mut pad, &KERDES_KERETEK);
     for billentyu in [Key::Backtab, Key::Tab, Key::Return] {
         pad.billentyu(billentyu);
