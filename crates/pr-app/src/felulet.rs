@@ -104,6 +104,7 @@ pub(crate) struct Kezelo {
     athelyezes: athelyezes_felulet::AthelyezesKezelo,
     pub(crate) importalas: importalas_felulet::ImportalasKezelo,
     pub(crate) duplikatum: crate::duplikatum_felulet::DuplikatumKezelo,
+    tulajdonsag: crate::tulajdonsag_felulet::TulajdonsagFelulet,
     pub(crate) idobelyeg: idobelyeg_felulet::IdobelyegKezelo,
 }
 
@@ -193,6 +194,7 @@ impl Kezelo {
             modell,
             oldalsav_kezelo,
             be,
+            tulajdonsag: crate::tulajdonsag_felulet::TulajdonsagFelulet::indit(eredmeny_ki.clone()),
             eredmeny_ki,
             munkak,
             gyoker,
@@ -262,8 +264,7 @@ impl Kezelo {
         racs_felulet::mappa_valasztasa(app, &self.allapot, mappa);
     }
 
-    /// Az oldalsáv borítóihoz kellő képek. Az ablakban a háttérsor tölti be őket, a
-    /// képernyőkép-módnak viszont nincsenek bélyegkép-szálai.
+    /// Az oldalsáv borítóit a háttérsor tölti be; képernyőkép-módban nincs bélyegkép-szál.
     pub(crate) fn borito_munkak(&self) -> Vec<Munka> {
         oldalsav_felulet::borito_munkak_allapotbol(&self.allapot, &self.oldalsav_kezelo)
     }
@@ -462,6 +463,7 @@ impl Kezelo {
             Eredmeny::AllapotAdatok { adatok, kerelmek } => {
                 self.allapot_adatok_erkeztek(app, adatok, kerelmek);
             }
+            eredmeny @ Eredmeny::Tulajdonsagok { .. } => self.tulajdonsag.eredmeny(app, eredmeny),
             Eredmeny::Csillagok { kepek } => self.csillagok_beallit(kepek),
             Eredmeny::MappaLeirasok {
                 leirasok,
@@ -612,9 +614,8 @@ impl Kezelo {
         );
     }
 
-    /// Az induló beolvasást a választott gyökerekkel indítja; a lemezt a háttérszál olvassa. A
-    /// figyelt gyökerek egyetlen forrása a mentett lista (`watchedfolders.txt`, #360), az első
-    /// választott mappa a fő gyökér; gyökér nélkül (Esc) üres a képtár.
+    /// Az induló beolvasás a választott gyökereket használja; a lemezt háttérszál olvassa. A
+    /// figyeltek forrása a `watchedfolders.txt` (#360), gyökér nélkül (Esc) üres a képtár.
     pub(crate) fn olvasd_be(&mut self, gyorstar: &Path, gyokerek: &[PathBuf], csak_gyoker: bool) {
         self.gyoker = gyokerek.first().cloned().unwrap_or_default();
         self.gyorstar = Some(gyorstar.to_path_buf());

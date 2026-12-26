@@ -18,6 +18,7 @@ struct WebpAdat<'a> {
     magassag: u32,
     exif: Option<&'a [u8]>,
     xmp: Option<&'a [u8]>,
+    icc: bool,
 }
 
 /// GIF, BMP, TIFF vagy WEBP bájtokból kiolvassa a dátumot, tájolást és méretet.
@@ -44,6 +45,10 @@ pub(crate) fn webp_exif_szelet(bajtok: &[u8]) -> Option<&[u8]> {
 
 pub(crate) fn webp_xmp_szelet(bajtok: &[u8]) -> Option<&[u8]> {
     webp_elemzes(bajtok)?.xmp
+}
+
+pub(crate) fn webp_icc_van(bajtok: &[u8]) -> bool {
+    webp_elemzes(bajtok).is_some_and(|adat| adat.icc)
 }
 
 /// TIFF fájl első IFD-jének egy mezője (típus és adat), klasszikus és BigTIFF alakban is.
@@ -268,6 +273,7 @@ fn webp_elemzes(bajtok: &[u8]) -> Option<WebpAdat<'_>> {
     let mut van_anmf = false;
     let mut elso_exif: Option<&[u8]> = None;
     let mut elso_xmp: Option<&[u8]> = None;
+    let mut van_iccp = false;
 
     while hely < riff_veg {
         let (negyes, adat, kovetkezo) = riff_darab(tartalom, hely)?;
@@ -330,6 +336,9 @@ fn webp_elemzes(bajtok: &[u8]) -> Option<WebpAdat<'_>> {
             b"XMP " if elso_xmp.is_none() => {
                 elso_xmp = Some(adat);
             }
+            b"ICCP" => {
+                van_iccp = !adat.is_empty();
+            }
             _ => {}
         }
         hely = kovetkezo;
@@ -357,6 +366,7 @@ fn webp_elemzes(bajtok: &[u8]) -> Option<WebpAdat<'_>> {
     let xmp = vp8x
         .filter(|(jelzok, _, _)| jelzok & 0x04 != 0)
         .and(elso_xmp);
+    let icc = vp8x.is_some_and(|(jelzok, _, _)| jelzok & 0x20 != 0) && van_iccp;
     let tiszta_exif = match exif {
         Some(mut nyers) => {
             while let Some(maradek) = nyers.strip_prefix(b"Exif\0\0") {
@@ -377,6 +387,7 @@ fn webp_elemzes(bajtok: &[u8]) -> Option<WebpAdat<'_>> {
         magassag,
         exif: tiszta_exif,
         xmp,
+        icc,
     })
 }
 

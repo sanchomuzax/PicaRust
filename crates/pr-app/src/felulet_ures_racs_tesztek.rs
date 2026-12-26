@@ -84,6 +84,9 @@ impl Proba {
             allapot,
             oldalsav_kezelo: Rc::default(),
             be,
+            tulajdonsag: crate::tulajdonsag_felulet::TulajdonsagFelulet::uj(
+                crate::tulajdonsag_munkas::TulajdonsagMunkas::indit(eredmeny_ki.clone()),
+            ),
             eredmeny_ki: eredmeny_ki.clone(),
             munkak,
             gyoker: gyoker(),
