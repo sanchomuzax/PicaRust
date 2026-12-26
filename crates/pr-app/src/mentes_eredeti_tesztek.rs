@@ -123,6 +123,7 @@ fn forgatott_vagott_kepnel_a_latott_reszlet_kerul_az_eredetibe() -> Eredmeny {
     for (nev, sorok, meret) in [
         ("forgatott", "rotate=rotate(1)\r\n", (16, 8)),
         ("tukrozott", "flipped=flipped(1)\r\n", (8, 16)),
+        ("tukrozott3", "flipped=flipped(3)\r\n", (8, 16)),
         (
             "mindketto",
             "rotate=rotate(3)\r\nflipped=flipped(1)\r\n",
@@ -346,11 +347,78 @@ fn a_hibakod_a_picasapy_besorolasa() {
 
 #[test]
 fn a_nem_kirajzolhato_lepesek_nevei() {
-    // ismeretlen lépésnél a lánc elvágódik: az utána álló ismert lépés is elveszne
-    assert_eq!(nem_kirajzolhato("sepia=1;valami=1;bw=1;"), ["bw", "valami"]);
+    // csak az ismeretlen lépések kerülnek a figyelmeztetésbe, az utána álló ismert nem
+    assert_eq!(nem_kirajzolhato("sepia=1;valami=1;bw=1;"), ["valami"]);
+    assert_eq!(nem_kirajzolhato("valami=1;sepia=1;"), ["valami"]);
+    assert_eq!(nem_kirajzolhato("Sepia=1;bw=1;"), ["sepia"]);
     assert!(nem_kirajzolhato("sepia=1;bw=1;autocolor=1;").is_empty());
     assert!(nem_kirajzolhato("retouch=1;crop64=1,3000300080008000;").is_empty());
     assert!(nem_kirajzolhato("").is_empty());
+}
+
+#[test]
+fn az_ismeretlen_lepes_utan_a_kovetkezo_effektek_lefutnak() -> Eredmeny {
+    let mappa_ismeretlen = probamappa("ism-utan")?;
+    let mappa_tiszta = probamappa("tiszta-utan")?;
+    let forras_ism = forraskep(&mappa_ismeretlen, "filters=valami=1;sepia=1;\r\n")?;
+    let forras_tiszta = forraskep(&mappa_tiszta, "filters=sepia=1;\r\n")?;
+
+    jo(kep_mentese(&forras_ism))?;
+    jo(kep_mentese(&forras_tiszta))?;
+
+    let kep_ism = jo(image::open(&forras_ism))?.to_rgb8();
+    let kep_tiszta = jo(image::open(&forras_tiszta))?.to_rgb8();
+    assert_eq!(
+        kep_ism, kep_tiszta,
+        "az ismeretlen lépés utáni szépia nem futott le"
+    );
+    drop(fs::remove_dir_all(&mappa_ismeretlen));
+    drop(fs::remove_dir_all(&mappa_tiszta));
+    Ok(())
+}
+
+#[test]
+fn a_bmp_gif_tiff_es_webp_kep_mentese_sajat_formatumban() -> Eredmeny {
+    let minta = RgbImage::from_fn(32, 16, |x, y| {
+        image::Rgb([20, (y * 15) as u8, (220 - x * 6) as u8])
+    });
+    for (kit, formatum) in [
+        ("bmp", image::ImageFormat::Bmp),
+        ("gif", image::ImageFormat::Gif),
+        ("tif", image::ImageFormat::Tiff),
+        ("tiff", image::ImageFormat::Tiff),
+        ("webp", image::ImageFormat::WebP),
+    ] {
+        let mappa = probamappa(&format!("eredeti-{kit}"))?;
+        let forras = mappa.join(format!("kep.{kit}"));
+        jo(minta.save_with_format(&forras, formatum))?;
+        let elotte = jo(fs::read(&forras))?;
+        jo(fs::write(
+            mappa.join(".picasa.ini"),
+            format!("[kep.{kit}]\r\nfilters=sepia=1;\r\nrotate=rotate(1)\r\n"),
+        ))?;
+
+        jo(kep_mentese(&forras))?;
+
+        assert_eq!(
+            jo(fs::read(
+                mappa.join(".picasaoriginals").join(format!("kep.{kit}"))
+            ))?,
+            elotte
+        );
+        let utana = jo(fs::read(&forras))?;
+        assert_eq!(
+            image::guess_format(&utana).ok(),
+            Some(formatum),
+            "{kit}: megváltozott formátum"
+        );
+        let kep = jo(image::load_from_memory(&utana))?.to_rgb8();
+        assert_eq!(kep.dimensions(), (16, 32), "{kit}: forgatás");
+        let p = kep.get_pixel(8, 16).0;
+        assert!(p[0] > p[2], "{kit}: szépia: {p:?}");
+        drop(fs::remove_dir_all(&mappa));
+    }
+    Ok(())
 }
 
 #[test]
@@ -374,6 +442,9 @@ fn a_mentendo_kep_szurese() -> Eredmeny {
         mentendok,
         ["a.jpg", "c.jpg", "d.jpg"].map(|nev| mappa.join(nev))
     );
+    // a Fájl > Mentés és Ctrl+S csak filters=-re engedélyezett (a retouch=1; nélkül)
+    assert!(super::menu_mentendok(&[utak[0].clone()]));
+    assert!(!super::menu_mentendok(&utak[1..]));
     drop(fs::remove_dir_all(&mappa));
     Ok(())
 }
@@ -529,7 +600,7 @@ fn az_eredetik_inije_az_egymas_utani_mentesek_osszesitett_allasat_orzi() -> Ered
     jo(aszimmetrikus().save(&forras))?;
     let eredeti = jo(image::open(&forras))?.to_rgb8();
     // a mappa ini sorai mentésenként, majd az eredetik `.picasa.ini` fájljában várt rotate= és flipped=
-    let lepesek: [(&str, Option<&str>, Option<&str>); 7] = [
+    let lepesek: [(&str, Option<&str>, Option<&str>); 8] = [
         ("rotate=rotate(1)", Some("rotate(1)"), None),
         ("filters=sepia=1;", Some("rotate(1)"), None),
         ("rotate=rotate(1)", Some("rotate(2)"), None),
@@ -537,6 +608,7 @@ fn az_eredetik_inije_az_egymas_utani_mentesek_osszesitett_allasat_orzi() -> Ered
         ("flipped=flipped(1)", None, Some("flipped(1)")),
         ("rotate=rotate(1)", Some("rotate(1)"), Some("flipped(1)")),
         ("flipped=flipped(2)", Some("rotate(1)"), None),
+        ("flipped=flipped(3)", Some("rotate(3)"), None),
     ];
     for (sorszam, (sorok, forgatas, tukrozes)) in lepesek.into_iter().enumerate() {
         let ini = format!("[kep.jpg]\r\n{sorok}\r\n");

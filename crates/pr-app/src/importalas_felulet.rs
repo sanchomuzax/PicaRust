@@ -84,6 +84,7 @@ pub(super) struct Erintett {
     pub(super) meret: bool,
 }
 
+#[derive(Clone)]
 pub(crate) struct ImportalasKezelo {
     belso: Rc<RefCell<ImportalasBelso>>,
 }
@@ -346,6 +347,33 @@ impl ImportalasKezelo {
     pub(crate) fn teszthez_valasztasok(&self) -> (Elnevezes, MasolasUtan) {
         let b = self.belso.borrow();
         (b.elnevezes, b.masolas_utan)
+    }
+
+    /// A Beállítások ablakból érkező új alapértelmezett célmappa és másodpéldány-szűrés alkalmazása (#874).
+    pub(crate) fn beallitasok_frissitese(
+        &self,
+        app: &AppWindow,
+        alap_cel: &str,
+        auto_kizaras: bool,
+    ) {
+        let mut b = self.belso.borrow_mut();
+        b.beallitas.alap_cel = alap_cel.to_owned();
+        b.beallitas.auto_kizaras = auto_kizaras;
+        if !b.erintett.cel {
+            b.cel_beallit(alap_cel);
+        }
+        let uj_elonezet = b.panel.elonezet().with_auto_kizaras(auto_kizaras);
+        let cel = b.cel.clone();
+        b.panel = if matches!(b.panel.forras(), Forras::Nincs) {
+            ImportPanel::uj(auto_kizaras)
+                .with_elnevezes(b.elnevezes)
+                .with_masolas_utan(b.masolas_utan)
+                .with_cel(&cel)
+                .with_mappanev(&b.kezi_mappanev)
+        } else {
+            b.panel.with_elonezet(uj_elonezet)
+        };
+        b.tukroz(app);
     }
 }
 

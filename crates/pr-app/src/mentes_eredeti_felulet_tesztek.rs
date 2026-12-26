@@ -409,10 +409,116 @@ fn az_ismeretlen_lepesrol_a_jelolo_mellett_is_figyelmeztet() -> Eredmeny {
     pad.ctrl_s();
     pad.var("megnyílt a figyelmeztetés", |p| p.lap() == 2)?;
     let szoveg = pad.proba.app.global::<MentesAllapot>().get_szoveg();
-    assert!(szoveg.contains("megjeleníteni: sepia, valami"), "{szoveg}");
+    assert!(szoveg.contains("megjeleníteni: valami\n"), "{szoveg}");
+    assert!(!szoveg.contains("sepia"), "{szoveg}");
     pad.billentyu(Key::Escape);
     assert_eq!(pad.lap(), 0);
     assert_eq!(pad.bajtok("kep.jpg")?, elotte);
+    Ok(())
+}
+
+#[test]
+fn a_formatumhiba_ablaka_es_a_fajl_erintetlen_marad() -> Eredmeny {
+    let mut pad = Pad::uj(
+        "formatumhiba",
+        &["kep.jpg"],
+        "[kep.jpg]\nfilters=sepia=1;\n",
+    )?;
+    jo(fs::write(pad.mappa.join("kep.jpg"), b"nem kep"))?;
+    let ini_elotte = pad.ini()?;
+    pad.proba.kep_kattintas(0, &[])?;
+    pad.var("mentendő a kijelölés", Pad::mentheto)?;
+    pad.ctrl_s();
+    pad.var("megnyílt a kérdés", |p| p.lap() == 1)?;
+    pad.egerrel(MENTES_GOMB);
+    pad.var("megjelent a formátumhiba", |p| p.lap() == 3)?;
+    let ablak = pad.proba.app.global::<MentesAllapot>();
+    assert_eq!(ablak.get_cim().as_str(), "Hiba");
+    assert_eq!(
+        ablak.get_szoveg().as_str(),
+        "Fájlformázási hiba miatt a fájl nem menthető."
+    );
+    assert_eq!(pad.bajtok("kep.jpg")?, b"nem kep");
+    assert_eq!(pad.ini()?, ini_elotte);
+    assert!(!pad.mappa.join(".picasaoriginals").exists());
+    pad.billentyu(Key::Return);
+    assert_eq!(pad.lap(), 0);
+    Ok(())
+}
+
+#[test]
+fn csak_elforgatott_kepnel_a_menu_mentes_es_ctrl_s_tiltott() -> Eredmeny {
+    let felirat = "1;135;12;PicasaPy7327;Times;0.3,0.1,0.03,0.0;v1,4294967295,4278190080,128.0,1.0,0.0,1.0,700,256,49152;;";
+    let ini = format!(
+        "[rot.jpg]\nrotate=rotate(1)\n\
+         [flip.jpg]\nflipped=flipped(1)\n\
+         [text.jpg]\ntext={felirat}\ntextactive=1\n\
+         [sepia.jpg]\nfilters=sepia=1;\n"
+    );
+    let nevek = ["rot.jpg", "flip.jpg", "text.jpg", "sepia.jpg"];
+    let mut pad = Pad::uj("menu-tiltas", &nevek, &ini)?;
+
+    let menu_mentes_tiltott = |pad: &mut Pad| -> Result<bool, String> {
+        pad.utem();
+        pad.proba.menupontok.borrow_mut().clear();
+        pad.egerrel((14.0, 14.0));
+        let panelek = pad.proba.app.global::<MenuAllapot>().get_panelek();
+        let tiltott = panelek
+            .iter()
+            .find_map(|adat| {
+                adat.tetelek
+                    .iter()
+                    .find(|tetel| tetel.azonosito == "menuFileSave")
+                    .map(|tetel| tetel.tiltott)
+            })
+            .ok_or("nincs menuFileSave")?;
+        pad.billentyu(Key::Escape);
+        Ok(tiltott)
+    };
+
+    let utemezve = |pad: &mut Pad| {
+        for _ in 0..30 {
+            std::thread::sleep(Duration::from_millis(10));
+            pad.utem();
+        }
+    };
+
+    for (idx, nev) in [(0, "rot"), (1, "flip"), (2, "text")] {
+        pad.proba.kep_kattintas(idx, &[])?;
+        utemezve(&mut pad);
+        assert!(menu_mentes_tiltott(&mut pad)?, "{nev}: menuFileSave aktív");
+        pad.ctrl_s();
+        utemezve(&mut pad);
+        assert_eq!(pad.lap(), 0, "{nev}: Ctrl+S megnyitotta a kérdést");
+    }
+
+    // nézőben is csak filters=-re él
+    pad.proba.app.invoke_kep_megnyitva(0);
+    utemezve(&mut pad);
+    assert!(
+        menu_mentes_tiltott(&mut pad)?,
+        "nézőben rot: menuFileSave aktív"
+    );
+    pad.ctrl_s();
+    utemezve(&mut pad);
+    assert_eq!(pad.lap(), 0, "nézőben rot: Ctrl+S megnyitotta a kérdést");
+    pad.proba.app.invoke_vissza();
+    pad.utem();
+
+    // filters= esetén él a menü és a Ctrl+S is
+    pad.proba.kep_kattintas(3, &[])?;
+    pad.var("mentendő a sepia", |p| {
+        p.proba
+            .app
+            .global::<MentesAllapot>()
+            .get_van_menu_mentendo()
+    })?;
+    assert!(
+        !menu_mentes_tiltott(&mut pad)?,
+        "sepia: menuFileSave szürke"
+    );
+    pad.ctrl_s();
+    pad.var("sepia: Ctrl+S nyitotta a kérdést", |p| p.lap() == 1)?;
     Ok(())
 }
 

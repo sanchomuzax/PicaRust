@@ -12,12 +12,14 @@ export global MentesAllapot {
     in property <string> ket-sor-elso;
     in property <string> ket-sor-masodik;
     in-out property <bool> ne-kerdezzen;
-    // a Mentés menüpont és a Ctrl+S engedélye (háttérszál méri)
+    // a kiválasztott vagy mappabeli célok közt van-e mentendő (mappafejléc kijelöléssel)
     in property <bool> van-mentendo;
     in property <bool> van-visszaallithato;
     in property <int> visszaallithato-db;
     in property <int> visszavonhato-db;
     in property <int> vissza-kijelolt-db;
+    // a Fájl ▸ Mentés és a Ctrl+S engedélye (PicasaPy szerint csak filters=, háttérszál méri)
+    in property <bool> van-menu-mentendo;
     // a mappafejléc gombjának frissítési számlálója
     in property <int> valtozat;
     // a megérkezett bélyegképek szerkesztettség-változásainak számlálója

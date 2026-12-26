@@ -43,6 +43,16 @@ pub enum SzovegParancs {
     OsszesKijelolese,
 }
 
+impl SzovegParancs {
+    /// Megváltoztatná a mező szövegét; csak olvasható mezőn tiltott (PicasaPy `readOnly`).
+    pub fn modosit(self) -> bool {
+        matches!(
+            self,
+            Self::Visszavonas | Self::Kivagas | Self::Beillesztes | Self::Torles
+        )
+    }
+}
+
 /// A tétel parancsa az azonosítója szerint.
 pub fn tetel_parancsa(azonosito: &str) -> Option<SzovegParancs> {
     match azonosito {
@@ -56,7 +66,7 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<SzovegParancs> {
     }
 }
 
-/// Elérhető-e a parancs a megnyitáskor rögzített mezőállapotban. Mindkét mező szerkeszthető.
+/// Elérhető-e a parancs a megnyitáskor rögzített mezőállapotban. A csak olvasható mezőt a `modosit` szűri.
 pub fn engedelyezett(
     parancs: SzovegParancs,
     kijelolt: bool,

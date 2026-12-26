@@ -21,6 +21,19 @@ pub(super) fn album_ugras(app: &AppWindow, allapot: &RefCell<Allapot>, lefele: b
     }
 }
 
+/// A mappasor kiválasztása a hozzá tartozó rácssorhoz görget.
+pub(crate) fn mappa_valasztasa(app: &AppWindow, allapot: &RefCell<Allapot>, mappa: usize) {
+    let magassag = app.get_racs_magassag();
+    let cel = {
+        let a = allapot.borrow();
+        elrendezes::mappa_sora(&a.sorok, mappa)
+            .map(|sor| elrendezes::gorgetes_sorhoz(&a.sorok, sor, magassag, a.sor_magassag()))
+    };
+    if let Some(y) = cel {
+        app.set_gorgetes(y);
+    }
+}
+
 /// A rács azon mappaszakasza, amelyben az adott sorszámú kép áll.
 pub(super) fn mappa_a_kepnel(allapot: &Allapot, id: usize) -> Option<usize> {
     allapot

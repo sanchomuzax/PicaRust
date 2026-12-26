@@ -5,6 +5,7 @@
 
 use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -16,9 +17,10 @@ use std::time::{Duration, Instant};
 use slint::{ComponentHandle, Timer, TimerMode};
 
 use crate::beallitas_tar::{ertek, BeallitasIro};
+use crate::felulet::racs_felulet::FeluletiEsemeny;
 use crate::mappalista_nezet::TaroltErtek;
 use crate::mentes_masolat::eredeti::{
-    eredeti_elerheto, kep_mentese, kirajzolhatatlanok, mentendok, Hiba,
+    eredeti_elerheto, kep_mentese, kirajzolhatatlanok, mentendok, menu_mentendok, Hiba,
 };
 use crate::mentes_masolat::MentesOrzo;
 use crate::racsmodell::Allapot;
@@ -61,6 +63,7 @@ enum Valasz {
     Proba {
         van: bool,
         van_eredeti: bool,
+        menu_van: bool,
         mappak: Vec<(usize, bool)>,
     },
     Vizsgalva {
@@ -70,8 +73,11 @@ enum Valasz {
     },
     VisszaVizsgalva(Lelet),
     VisszaKesz(VisszaMuvelet, Vec<(PathBuf, Hiba)>),
-    /// Egy kép mentése lezárult, sikerrel vagy hibával.
-    Kep(PathBuf),
+    /// Egy kép mentése lezárult, sikerrel (új fájladattal) vagy hibával.
+    Kep {
+        ut: PathBuf,
+        uj_adat: Option<(u64, i128)>,
+    },
     Kesz(Vec<(PathBuf, Hiba)>),
 }
 
@@ -123,10 +129,16 @@ fn koteg(
         } else {
             Err(Hiba::Lemez(2))
         };
-        if let Err(hiba) = eredmeny {
-            hibak.push((ut.clone(), hiba));
-        }
-        if ki.send(Valasz::Kep(ut)).is_err() {
+        let uj_adat = match eredmeny {
+            Ok(()) => fs::metadata(&ut)
+                .ok()
+                .map(|meta| (meta.len(), pr_scan::modositasi_ido_ns(&meta))),
+            Err(hiba) => {
+                hibak.push((ut.clone(), hiba));
+                None
+            }
+        };
+        if ki.send(Valasz::Kep { ut, uj_adat }).is_err() {
             break;
         }
     }
@@ -156,6 +168,7 @@ fn munkas_szal(
                 Valasz::Proba {
                     van: van_mentendo(&celok),
                     van_eredeti: celok.iter().any(|ut| eredeti_elerheto(ut)),
+                    menu_van: menu_mentendok(&celok),
                     mappak: mappak
                         .into_iter()
                         .map(|(mappa, utak)| (mappa, van_mentendo(&utak)))
@@ -289,6 +302,7 @@ struct Felulet {
     allapot: Rc<RefCell<Allapot>>,
     szerkeszto: Option<SzerkesztoMunkas>,
     iro: Option<Rc<BeallitasIro>>,
+    felulet_ki: Sender<FeluletiEsemeny>,
     keres: Sender<Keres>,
     sor: RefCell<Sor>,
     fejlecek: RefCell<Fejlecek>,
@@ -396,11 +410,18 @@ impl Felulet {
         }
     }
 
-    /// Egy kép mentése lezárult: a függő szerkesztés elavult, a nézett kép újratöltődik, és a
-    /// szerkesztő megint írhatja.
-    fn kep_lezarva(&self, app: &AppWindow, ut: &Path) {
+    /// Egy kép mentése lezárult: a függő szerkesztés elavult, a rács bélyegképe azonnal
+    /// frissül az új fájladattal, a nézett kép újratöltődik, és a szerkesztő megint írhatja.
+    fn kep_lezarva(&self, app: &AppWindow, ut: &Path, uj_adat: Option<(u64, i128)>) {
         if let Ok(mut allapot) = self.allapot.try_borrow_mut() {
             allapot.fuggoben_szerkesztes_elvetese(ut);
+            if uj_adat.is_some() {
+                if let Some(sor) = allapot.kep_mentes_utan_frissit(ut, uj_adat) {
+                    let _ = self
+                        .felulet_ki
+                        .send(FeluletiEsemeny::SorokValtoztak(vec![sor]));
+                }
+            }
         }
         nezett_ujratoltese(app, &self.allapot, ut);
         if let Some(szerkeszto) = &self.szerkeszto {
@@ -417,6 +438,7 @@ impl Felulet {
             Valasz::Proba {
                 van,
                 van_eredeti,
+                menu_van,
                 mappak,
             } => {
                 let ablak = app.global::<MentesAllapot>();
@@ -426,6 +448,7 @@ impl Felulet {
                 if !sor.elavult {
                     ablak.set_van_mentendo(van && !sor.probalt.is_empty());
                     ablak.set_van_visszaallithato(van_eredeti && !sor.probalt.is_empty());
+                    ablak.set_van_menu_mentendo(menu_van && !sor.probalt.is_empty());
                 }
                 if self.fejlecek.borrow_mut().rogzit(mappak) {
                     ablak.set_valtozat(ablak.get_valtozat().wrapping_add(1));
@@ -437,7 +460,7 @@ impl Felulet {
                 nem_kerdez,
             } => self.vizsgalva(app, utak, &ismeretlen, nem_kerdez),
             Valasz::VisszaVizsgalva(lelet) => self.vissza_vizsgalva(app, lelet),
-            Valasz::Kep(ut) => self.kep_lezarva(app, &ut),
+            Valasz::Kep { ut, uj_adat } => self.kep_lezarva(app, &ut, uj_adat),
             Valasz::Kesz(hibak) => self.koteg_lezarva(app, hibauzenetek(&hibak)),
             Valasz::VisszaKesz(muvelet, hibak) => {
                 self.koteg_lezarva(app, muvelet.hibauzenetek(&hibak));
@@ -470,6 +493,7 @@ impl Felulet {
             // a szerkesztő most írt: a Ctrl+S ne várja meg a vizsgálatot
             if jel.0 .1 != sor.jel.0 .1 && !celok.is_empty() {
                 ablak.set_van_mentendo(true);
+                ablak.set_van_menu_mentendo(true);
             }
             sor.jel = jel;
             sor.elavult = true;
@@ -478,6 +502,7 @@ impl Felulet {
             if celok.is_empty() {
                 ablak.set_van_mentendo(false);
                 ablak.set_van_visszaallithato(false);
+                ablak.set_van_menu_mentendo(false);
             }
             sor.probalt = celok;
             sor.elavult = true;
@@ -566,7 +591,11 @@ fn visszahivasok_bekotese(app: &AppWindow, felulet: &Rc<Felulet>) {
 pub(crate) fn bekot(
     app: &AppWindow,
     allapot: &Rc<RefCell<Allapot>>,
-    (iro, szerkeszto): (Option<Rc<BeallitasIro>>, Option<SzerkesztoMunkas>),
+    (iro, szerkeszto, felulet_ki): (
+        Option<Rc<BeallitasIro>>,
+        Option<SzerkesztoMunkas>,
+        Sender<FeluletiEsemeny>,
+    ),
 ) -> Orzok {
     let masolat = crate::mentes_masolat::bekot(app, allapot);
     let (keres_ki, keres_be) = mpsc::channel();
@@ -588,6 +617,7 @@ pub(crate) fn bekot(
         allapot: Rc::clone(allapot),
         szerkeszto,
         iro,
+        felulet_ki,
         keres: keres_ki,
         sor: RefCell::default(),
         fejlecek: RefCell::default(),
