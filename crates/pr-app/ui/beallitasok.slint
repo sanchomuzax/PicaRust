@@ -5,8 +5,9 @@
 
 import { PicasaGomb } from "parbeszed-elemek.slint";
 import { SzovegMenuFogo } from "szovegmenu.slint";
+import { BeallitasokSugo } from "beallitasok_sugo.slint";
 import {
-    NyelvFelirat, NyelvLista, NyelvKatalogus, BeallitasokSugo,
+    NyelvFelirat, NyelvLista, NyelvKatalogus,
     BeallitasokGorgetoGomb, BeallitasokJelolo, BeallitasokCsoportcim,
 } from "beallitasok_nyelv.slint";
 
@@ -473,23 +474,25 @@ export component BeallitasokParbeszed inherits Rectangle {
                     y: 230px;
                     width: max(60px, parent.width - 200px);
                     height: 32px;
-                    background: #ffffff;
+                    background: @linear-gradient(180deg, #fefefe 0%, #eeeeee 100%);
                     border-width: BeallitasokAllapot.fokusz == 9 ? 2px : 1px;
-                    border-color: BeallitasokAllapot.fokusz == 9 ? #83a7bd : #b4b4b4;
+                    border-color: BeallitasokAllapot.fokusz == 9 ? #83a7bd : #ababab;
                     border-radius: 2px;
 
                     NyelvFelirat {
                         kod: BeallitasokAllapot.p-nyelv;
                         utotag: BeallitasokAllapot.rendszer-utotag;
                     }
-                    Image {
-                        x: parent.width - 14px;
-                        y: 14px;
-                        width: 7px;
-                        height: 4px;
-                        source: @image-url("icons/import-lenyilo.svg");
-                        colorize: #1c1b19;
+                    // a PicasaPy háromszöge: lefelé rövidülő sorok, a ferde élen félárnyalattal
+                    for sor in [0, 1, 2]: Rectangle {
+                        x: parent.width - 14px + sor * 1px;
+                        y: 14px + sor * 1px;
+                        width: (8 - 2 * sor) * 1px;
+                        height: 1px;
+                        background: #a0a0a0;
+                        Rectangle { x: 1px; width: parent.width - 2px; background: #444444; }
                     }
+                    Rectangle { x: parent.width - 11px; y: 17px; width: 2px; height: 1px; background: #9c9c9c; }
                     TouchArea {
                         enabled: BeallitasokAllapot.varo-nyelv == "";
                         clicked => {
@@ -500,16 +503,26 @@ export component BeallitasokParbeszed inherits Rectangle {
                 }
 
                 BeallitasokCsoportcim { y: 270px; text: "Importált képek mentési helye:"; }
+                // a mező kerete a PicasaPy-é: fókuszban kék, belül egy halvány vonallal
                 Rectangle {
                     x: 188px;
                     y: 262px;
                     width: max(60px, parent.width - 300px);
                     height: 32px;
                     background: #ffffff;
-                    border-width: BeallitasokAllapot.fokusz == 10 ? 2px : 1px;
-                    border-color: BeallitasokAllapot.fokusz == 10 ? #83a7bd : #b4b4b4;
+                    border-width: 1px;
+                    border-color: BeallitasokAllapot.fokusz == 10 ? #26709e : #ababab;
                     border-radius: 2px;
                     clip: true;
+
+                    if BeallitasokAllapot.fokusz == 10: Rectangle {
+                        x: 1px;
+                        y: 1px;
+                        width: parent.width - 2px;
+                        height: parent.height - 2px;
+                        border-width: 1px;
+                        border-color: #dde9f0;
+                    }
 
                     SzovegMenuFogo {
                         x: 0px;
@@ -538,11 +551,23 @@ export component BeallitasokParbeszed inherits Rectangle {
                         vertical-alignment: center;
                         font-size: 12px;
                         color: #1c1b19;
-                        // a Tab, Shift+F1, Enter és Esc az ablak közös sorrendjét követi
+                        // a mezőbe kattintás a fókuszsorrendet is átviszi: a Tab innen lép
+                        changed has-focus => {
+                            if (self.has-focus) { BeallitasokAllapot.fokusz = 10; }
+                        }
+                        // a Tab, Enter és Esc az ablak közös sorrendjét követi
                         key-pressed(event) => {
+                            // a fókusz már máshol jár: a billentyű az ablaké
+                            if (BeallitasokAllapot.fokusz != 10) {
+                                BeallitasokAllapot.billentyu(event.text, event.modifiers.shift);
+                                return accept;
+                            }
+                            // a célmezőben a PicasaPy sem nyit súgót
+                            if (event.text == Key.F1) {
+                                return accept;
+                            }
                             if (event.text == Key.Escape || event.text == Key.Return
-                                || event.text == Key.Tab || event.text == Key.Backtab
-                                || (event.text == Key.F1 && event.modifiers.shift)) {
+                                || event.text == Key.Tab || event.text == Key.Backtab) {
                                 BeallitasokAllapot.billentyu(event.text, event.modifiers.shift);
                                 return accept;
                             }

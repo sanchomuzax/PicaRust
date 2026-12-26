@@ -1,0 +1,137 @@
+// A Beállítások Shift+F1 súgója (#874): a PicasaPy `help/features/beallitasok.md` lapjának
+// arra a részére szabva, ami a PicaRustban megvan.
+export struct SugoResz {
+    cim: string,
+    szoveg: string,
+}
+
+export global BeallitasokSugoSzoveg {
+    out property <[SugoResz]> reszek: [
+        {
+            cim: "A Beállítások ablak",
+            szoveg: "Az Eszközök > Beállítások… paranccsal nyílik. A kilenc fül közül most az Általánosnak van tartalma. Az ablak mindig a legutóbb használt fülön nyílik meg, akár OK-val, akár Mégsével zártad be. Az OK vagy az Enter elmenti a változtatásokat; a Mégse, az Esc vagy az ablak bezárása elveti őket. A beállítások csak az OK után lépnek életbe. Keskeny ablakban a fülsor a két szélén lévő nyilakkal görgethető.",
+        },
+        {
+            cim: "Általános fül: Kezelőfelület",
+            szoveg: "Speciális effektusok használata: a felület animációit kapcsolja. Kikapcsolva a változások mozgás nélkül történnek. Alapból be van kapcsolva.\nSegédjelölések megjelenítése: a gombok és vezérlők fölött felbukkanó kis súgócímkék. Alapból be van kapcsolva.\nSzerkesztési nézetből való kilépés egy kattintással: bekapcsolva a nagy nézetből egyetlen kattintással léphetsz vissza a könyvtárba, képen és videón is. Alapból ki van kapcsolva: ekkor videón a dupla kattintás, képen a Vissza a könyvtárhoz gomb vagy az Esc visz vissza.",
+        },
+        {
+            cim: "Fájlok",
+            szoveg: "Másodpéldányok észlelése az importálás során: bekapcsolva az importálás kihagyja azokat a képeket, amelyek már benne vannak a könyvtárban. Alapból be van kapcsolva.\nGyorsítótárban lévő fájlok törlése: az OK után azonnal kiüríti a memóriában tartott bélyegképeket, a jelölő pedig újra kikapcsol. A lemezen semmit nem töröl.\nEltávolítás az albumból megerősítés nélkül: a program megjegyzi a választást, de a megerősítés nélküli eltávolítás még nincs kész.",
+        },
+        {
+            cim: "Frissítések keresése",
+            szoveg: "A Frissítések keresése automatikusan jelölő állása megmarad. Az automatikus keresés még nincs kész.",
+        },
+        {
+            cim: "Nyelv",
+            szoveg: "A lista első tétele az Alapértelmezett rendszerbeállítás, utána a 41 nyelv következik, mindegyik a saját nevén. Választás után a program rákérdez; Igen és OK után elmenti. A felület nyelvváltása még nincs kész: a program egyelőre magyarul jelenik meg.",
+        },
+        {
+            cim: "Importált képek mentési helye",
+            szoveg: "Az importálás alapértelmezett célmappája, alapból a Képek mappád. A Tallózás… gombbal választhatsz másikat. Ha az OK-val új mappát állítottál be, a program felveszi a figyelt mappák közé, így az oda importált képek megjelennek a könyvtárban. Ha a mappát már figyeli, vagy egy figyelt mappán belül van, nem történik semmi. Hálózati mappát, hálózatra mutató linket sem vesz fel. Sortörést tartalmazó nevű mappa nem választható.",
+        },
+        {
+            cim: "Törlés megerősítése",
+            szoveg: "A Törlés a lemezről megerősítés nélkül jelölő bekapcsolásával a törlés nem kérdez rá többé. Ugyanezt állítja be a törlést megerősítő ablak Ne kérdezzen újból, mindig távolítsa el jelölője is.",
+        },
+    ];
+}
+
+export component BeallitasokSugo inherits Rectangle {
+    callback bezaras();
+
+    background: #00000066;
+    TouchArea {
+        scroll-event => { accept }
+    }
+
+    Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: min(560px, parent.width - 48px);
+        height: min(440px, parent.height - 48px);
+        background: #eaeaea;
+        border-width: 1px;
+        border-color: #b4b4b4;
+
+        Text {
+            x: 16px;
+            y: 12px;
+            width: parent.width - 32px;
+            text: "Beállítások - Súgó";
+            font-size: 13px;
+            font-weight: 700;
+            color: #1c1b19;
+        }
+        Rectangle {
+            x: 16px;
+            y: 40px;
+            width: parent.width - 32px;
+            height: parent.height - 92px;
+            clip: true;
+
+            flick := Flickable {
+                width: parent.width;
+                height: parent.height;
+                viewport-width: self.width;
+                viewport-height: max(self.height, lista.preferred-height);
+
+                lista := VerticalLayout {
+                    x: 0px;
+                    y: 0px;
+                    width: flick.width - 14px;
+                    alignment: start;
+                    spacing: 10px;
+
+                    for resz in BeallitasokSugoSzoveg.reszek: VerticalLayout {
+                        spacing: 3px;
+                        Text {
+                            text: resz.cim;
+                            font-size: 12px;
+                            font-weight: 700;
+                            color: #1c1b19;
+                            wrap: word-wrap;
+                        }
+                        Text {
+                            text: resz.szoveg;
+                            font-size: 12px;
+                            color: #1c1b19;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+            }
+            // a görgetés jelzése: a hüvelyk a látható rész helyét mutatja
+            if flick.viewport-height > flick.height: Rectangle {
+                x: parent.width - 6px;
+                y: -flick.viewport-y / flick.viewport-height * parent.height;
+                width: 6px;
+                height: parent.height / flick.viewport-height * parent.height;
+                border-radius: 3px;
+                background: #b4b4b4;
+            }
+        }
+        Rectangle {
+            x: parent.width - 74px;
+            y: parent.height - 42px;
+            width: 58px;
+            height: 29px;
+            border-width: 2px;
+            border-color: #83a7bd;
+            border-radius: 2.5px;
+            background: sugo-ta.pressed
+                ? @linear-gradient(180deg, #a4a19d 0%, #cbc6c2 100%)
+                : @linear-gradient(180deg, #f9f9f9 0%, #d0d0d0 100%);
+            Text {
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2 + 1px;
+                text: "OK";
+                color: #1c1b19cc;
+            }
+            sugo-ta := TouchArea {
+                clicked => { root.bezaras(); }
+            }
+        }
+    }
+}
