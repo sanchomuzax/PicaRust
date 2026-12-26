@@ -46,8 +46,8 @@ pub use allapot::AllapotAdatok;
 use allapot::{allapot_adatok, allapot_adatok_indexbol};
 #[path = "munkasok_leiras.rs"]
 mod leiras;
-use leiras::mappa_leirasok_olvas;
 pub(crate) use leiras::LeirasIro;
+use leiras::{albumfrissites_kuldese, mappa_leirasok_olvas};
 use pr_faces::{arc::Detektor, arcnaplo};
 use pr_index::mappa_rendezes::MappaRendezesiSor;
 use pr_scan::{Bejaras, Valtozasok};
@@ -193,9 +193,10 @@ pub enum Eredmeny {
     Csillagok {
         kepek: HashSet<PathBuf>,
     },
-    /// A mappák `[Picasa]/description` leírásai, mappaútvonal szerint.
+    /// A mappák `[Picasa]/description` leírásai és gyűjtemény-besorolásai, mappaútvonal szerint.
     MappaLeirasok {
         leirasok: HashMap<PathBuf, String>,
+        kategoriak: crate::felulet::oldalsav_felulet::gyujtemenyek::kovetes::MappaKategoriak,
     },
     /// A mappaleírás háttérbeli mentésének eredménye.
     MappaLeirasMentve {
@@ -344,9 +345,7 @@ pub fn indit_indulo_beolvasas_csak_gyokerrel(
         let _ = beallitas_ki.send(Eredmeny::Csillagok {
             kepek: csillagos_kepek,
         });
-        let _ = beallitas_ki.send(Eredmeny::MappaLeirasok {
-            leirasok: mappa_leirasok_olvas(&mappak),
-        });
+        let _ = beallitas_ki.send(mappa_leirasok_olvas(&mappak));
         let _ = beallitas_ki.send(Eredmeny::AlbumAdat(albumlista, Some(albumok)));
         let _ = beallitas_ki.send(Eredmeny::NezetAdat { rendezesi_sorok });
 
@@ -728,33 +727,7 @@ fn indit_mappafigyelot(
             None => mappafigyelo_lepes(&gyoker, &mut elozo, &mut emlek.ismert, &ki)?,
         };
         picasa::ures_aktiv_ellenorzese(jelzo, volt_aktiv, &elozo, &ki)?;
-        let frissites = albumok.as_mut().and_then(|forras| {
-            forras.frissites(&elozo, valtozott).map(|lista| {
-                (
-                    lista,
-                    forras.csillagos_kepek(),
-                    forras.utolso_index_frissult(),
-                    forras.indulo_olvasatlan().clone(),
-                    forras.olvasatlan_potlas_jelentendo(),
-                )
-            })
-        });
-        if let Some((lista, csillagos, index_frissult, olvasatlan, potlas_jelentendo)) = frissites {
-            ki.send(Eredmeny::Csillagok { kepek: csillagos }).ok()?;
-            ki.send(Eredmeny::MappaLeirasok {
-                leirasok: mappa_leirasok_olvas(&elozo),
-            })
-            .ok()?;
-            if index_frissult && potlas_jelentendo {
-                ki.send(Eredmeny::OlvasatlanMappak(olvasatlan)).ok()?;
-            }
-            let eredmeny = if index_frissult {
-                Eredmeny::AlbumAdat(lista, None)
-            } else {
-                Eredmeny::AlbumAdatIndexNelkul(lista)
-            };
-            ki.send(eredmeny).ok()?;
-        }
+        albumfrissites_kuldese(albumok.as_mut(), &elozo, valtozott, &ki)?;
         Some(valtozott)
     })
 }

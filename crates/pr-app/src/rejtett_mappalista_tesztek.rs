@@ -173,7 +173,13 @@ fn a_rejtett_mappak_kulon_fejlec_alatt_a_lista_vegere_kerulnek() -> Result<(), S
         .app
         .invoke_nezet_menu_valasztva("menuViewTreeView".into());
     proba.kezelo.utem(&proba.app);
-    assert!(!sorok().iter().any(|sor| sor == "hidden:Rejtett mappák"));
+    // a rejtett mappák csoportja a fanézet alján is megvan (#904), a mappa a fában is
+    let fa = sorok();
+    assert_eq!(
+        fa[fa.len().saturating_sub(2)..],
+        ["hidden:Rejtett mappák", "folder:2025-tel"],
+        "{fa:?}"
+    );
     assert!(mappasor(&proba, &rejtett).is_some());
     Ok(())
 }

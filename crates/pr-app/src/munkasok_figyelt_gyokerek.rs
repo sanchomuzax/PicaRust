@@ -248,27 +248,7 @@ pub(crate) fn indit_mappafigyelot_figyelt_gyokerekkel(
             .is_some_and(|ut| elozo.iter().any(|m| m.ut.starts_with(&ut)));
         let valtozott = mappafigyelo_lepes(&gyoker, &gyorstar, &mut elozo, &mut emlek, &ki)?;
         picasa::ures_aktiv_ellenorzese(jelzo, volt_aktiv, &elozo, &ki)?;
-        let frissites = albumok.as_mut().and_then(|forras| {
-            forras.frissites(&elozo, valtozott).map(|lista| {
-                (
-                    lista,
-                    forras.utolso_index_frissult(),
-                    forras.indulo_olvasatlan().clone(),
-                    forras.olvasatlan_potlas_jelentendo(),
-                )
-            })
-        });
-        if let Some((lista, index_frissult, olvasatlan, potlas_jelentendo)) = frissites {
-            if index_frissult && potlas_jelentendo {
-                ki.send(Eredmeny::OlvasatlanMappak(olvasatlan)).ok()?;
-            }
-            let eredmeny = if index_frissult {
-                Eredmeny::AlbumAdat(lista, None)
-            } else {
-                Eredmeny::AlbumAdatIndexNelkul(lista)
-            };
-            ki.send(eredmeny).ok()?;
-        }
+        albumfrissites_kuldese(albumok.as_mut(), &elozo, valtozott, &ki)?;
         Some(valtozott)
     })
 }

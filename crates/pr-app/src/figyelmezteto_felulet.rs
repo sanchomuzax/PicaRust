@@ -228,12 +228,9 @@ impl Figyelo {
                 allapot.fuggoben_szerkesztes_elvetese(foto);
                 let _ = allapot.kep_mentes_utan_frissit(foto, None);
             }
-            nezett = allapot.nezett.filter(|&id| {
-                allapot
-                    .fotok
-                    .get(id)
-                    .is_some_and(|f| kepek.contains(&f.ut))
-            });
+            nezett = allapot
+                .nezett
+                .filter(|&id| allapot.fotok.get(id).is_some_and(|f| kepek.contains(&f.ut)));
         }
         if let Some(id) = nezett.and_then(|id| i32::try_from(id).ok()) {
             if app.get_nezo_nyitva() {
@@ -278,7 +275,10 @@ pub(crate) fn bekot(app: &AppWindow, allapot: &Rc<RefCell<Allapot>>, gyorstar: &
     let ablak = app.global::<FigyelmeztetoAllapot>();
     let mentes = keres.clone();
     ablak.on_mentve(move |foto| {
-        if mentes.send(Keres::Mentve(PathBuf::from(foto.as_str()))).is_err() {
+        if mentes
+            .send(Keres::Mentve(PathBuf::from(foto.as_str())))
+            .is_err()
+        {
             naplo("a szerkesztés-napló szála leállt");
         }
     });

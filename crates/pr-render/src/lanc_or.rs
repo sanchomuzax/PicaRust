@@ -19,10 +19,7 @@ pub fn visszautasitas(elozo: &str, uj: &str, hely: &str) -> Option<String> {
         .filter(|(_, tag)| !elozo.split(';').any(|regi| regi == **tag))
         .filter_map(|(sorszam, tag)| {
             hiba(tag).map(|(fajta, reszlet)| {
-                let mut sor = format!(
-                    "  • {}. lépés ('{tag}'): {fajta} - {reszlet}",
-                    sorszam + 1
-                );
+                let mut sor = format!("  • {}. lépés ('{tag}'): {fajta} - {reszlet}", sorszam + 1);
                 let elveszo: Vec<String> = tagok[sorszam + 1..]
                     .iter()
                     .map(|tag| format!("'{tag}'"))

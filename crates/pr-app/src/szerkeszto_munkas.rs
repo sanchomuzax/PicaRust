@@ -1,8 +1,8 @@
 //! A szerkesztő kép-renderelő és INI-író háttérszála (#546).
 
 use crate::effekt_csempek::CsempeMunkas;
-use crate::munkasok::{Eredmeny, Foto};
 use crate::mentesi_ellenorzes::{self, MentesHiba, MentesHibaFaja};
+use crate::munkasok::{Eredmeny, Foto};
 use crate::szerkeszto::Elonezet;
 use crate::szerkeszto_tar;
 use image::RgbImage;
@@ -608,10 +608,7 @@ fn javaslatok_szamitasa(munka: &JavaslatKeres) -> Vec<crate::szerkeszto_vagas::V
 
 /// A lánc és a vágás kiírása a kép `.picasa.ini` szakaszába; előtte az írható mappa és a láncőr
 /// (#931).
-fn mentes_vegrehajtasa(
-    munka: &MentesMunka,
-    szoveg: Option<SzovegMunka>,
-) -> Result<(), MentesHiba> {
+fn mentes_vegrehajtasa(munka: &MentesMunka, szoveg: Option<SzovegMunka>) -> Result<(), MentesHiba> {
     #[cfg(test)]
     assert!(
         !munka.lanc.contains(szerkeszto_tar::TESZT_OSSZEOMLAS),

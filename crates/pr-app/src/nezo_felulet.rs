@@ -247,16 +247,17 @@ pub(super) fn feldolgoz_eredmenyt(
             eredmeny,
             faja,
         } => {
-            allapot.borrow_mut().szerkesztes_mentese_befejezodott(
-                &foto,
-                mentes_sorszam,
-                eredmeny.is_ok(),
-            );
-            nezo_vagas_felulet::szoveg::mentes_kesz(app, &foto, mentes_sorszam, eredmeny.is_ok());
+            allapot
+                .borrow_mut()
+                .szerkesztes_mentese_befejezodott(mentes_sorszam, eredmeny.is_ok());
+            nezo_vagas_felulet::szoveg::mentes_kesz(app, mentes_sorszam, eredmeny.is_ok());
             match eredmeny {
                 Ok(()) => crate::figyelmezteto_felulet::mentve(app, &foto),
                 Err(hiba) => {
-                    naplo(&format!("{id}. kép szerkesztési mentési hiba: {hiba}"));
+                    naplo(&format!(
+                        "{id}. kép ({}) szerkesztési mentési hiba: {hiba}",
+                        foto.display()
+                    ));
                     crate::figyelmezteto_felulet::mentesi_hiba(app, faja, &ini, &hiba);
                 }
             }

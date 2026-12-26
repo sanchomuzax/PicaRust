@@ -304,7 +304,7 @@ fn leirasvaltozasig(
     while std::time::Instant::now() < hatarido {
         let maradek = hatarido.saturating_duration_since(std::time::Instant::now());
         match be.recv_timeout(maradek) {
-            Ok(Eredmeny::MappaLeirasok { leirasok }) => {
+            Ok(Eredmeny::MappaLeirasok { leirasok, .. }) => {
                 if leirasok.get(album).map(String::as_str) == vart {
                     return Ok(());
                 }

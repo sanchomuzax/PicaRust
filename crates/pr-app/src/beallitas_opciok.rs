@@ -1,5 +1,8 @@
 //! A Beállítások párbeszéd Általános fülének INI-kulcsai és értelmezése (#874).
 
+#[path = "beallitas_gyujtemenyek.rs"]
+pub(crate) mod gyujtemenyek;
+
 /// A kezelőfelület átmeneti effektusainak kapcsolója (PicasaPy `view/uiTransitions`).
 pub(crate) const KULCS_EFFEKTEK: &str = "view/uiTransitions";
 /// A segédjelölések láthatóságának kapcsolója (PicasaPy `view/showTooltips`).
@@ -22,6 +25,7 @@ pub(crate) const KULCS_UTOLSO_BEALLITAS_FUL: &str = "options/lastUsedPage";
 /// A Beállítások ablak Általános fülének tárolt értékei (`Box` mögött az enum-méret miatt).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct TaroltBeallitasOpciok {
+    pub(crate) gyujtemenyek: gyujtemenyek::TaroltGyujtemenyek,
     pub(crate) ui_effektusok: Option<String>,
     pub(crate) segedjelolesek: Option<String>,
     pub(crate) masodpeldany_kizaras: Option<String>,
@@ -72,7 +76,7 @@ pub(super) fn ertelmez_kulcs(opciok: &mut TaroltBeallitasOpciok, kulcs: &str, er
             opciok.import_cel = Some(ertek.to_owned());
         }
         KULCS_UTOLSO_BEALLITAS_FUL => opciok.utolso_beallitas_ful = Some(ertek.to_owned()),
-        _ => return false,
+        _ => return gyujtemenyek::ertelmez_kulcs(&mut opciok.gyujtemenyek, kulcs, ertek),
     }
     true
 }

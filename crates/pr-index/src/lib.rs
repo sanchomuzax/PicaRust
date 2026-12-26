@@ -56,7 +56,6 @@ pub mod pmp_rejtett_jelszo;
 #[cfg(test)]
 mod pmp_rejtett_jelszo_tesztek;
 pub mod pmp_table;
-pub mod szerkesztes_naplo;
 #[cfg(test)]
 mod pmp_table_tesztek;
 pub mod pmp_thumbindex;
@@ -66,6 +65,7 @@ mod pmp_utf8;
 mod pmp_utvonal_kulcs;
 mod pmp_wordhash;
 mod schema;
+pub mod szerkesztes_naplo;
 mod szin_gyorsitar;
 #[cfg(test)]
 mod szintokenek_tesztek;

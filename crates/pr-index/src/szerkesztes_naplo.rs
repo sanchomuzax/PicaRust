@@ -44,9 +44,7 @@ fn betolt(ut: &Path) -> Naplo {
 fn kiir(ut: &Path, naplo: &Naplo) -> io::Result<()> {
     let ertek: serde_json::Map<String, Value> = naplo
         .iter()
-        .map(|(kulcs, (lanc, mentve))| {
-            (kulcs.clone(), json!({"chain": lanc, "saved_at": mentve}))
-        })
+        .map(|(kulcs, (lanc, mentve))| (kulcs.clone(), json!({"chain": lanc, "saved_at": mentve})))
         .collect();
     // a szövegekben nincs nyers sortörés, ezért a behúzás soronként felezhető
     let szoveg: Vec<String> = serde_json::to_string_pretty(&Value::Object(ertek))?

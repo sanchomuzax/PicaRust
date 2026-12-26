@@ -73,7 +73,11 @@ fn kiadaskep(nev: &str, kep: &RgbImage) -> Result<(), String> {
     let mut png = std::io::Cursor::new(Vec::new());
     kep.write_to(&mut png, ImageFormat::Png)
         .map_err(|h| h.to_string())?;
-    let hexa: String = png.into_inner().iter().map(|b| format!("{b:02x}")).collect();
+    let hexa: String = png
+        .into_inner()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
     let mut ki = std::io::stdout();
     for (sorszam, darab) in hexa.as_bytes().chunks(4000).enumerate() {
         let szoveg = std::str::from_utf8(darab).map_err(|h| h.to_string())?;
@@ -163,7 +167,11 @@ fn a_lemezhiba_es_a_lancor_ablaka_egyezik_a_picasapyvel_931() -> Result<(), Stri
         let hiba = |p: &Proba, faja, szoveg: &str| {
             crate::figyelmezteto_felulet::mentesi_hiba(&p.app, faja, &ini, szoveg);
         };
-        hiba(&p, MentesHibaFaja::Lemez, "[Errno 28] No space left on device");
+        hiba(
+            &p,
+            MentesHibaFaja::Lemez,
+            "[Errno 28] No space left on device",
+        );
         assert_eq!(ablak(&p), 2);
         kep_egyezik(&mut p, "mentes", (341, 276, 332, 128))?;
         hiba(&p, MentesHibaFaja::Lanc, "A lánc visszautasítva.");
@@ -195,7 +203,10 @@ fn a_lancor_elutasitasa_nem_ir_es_ablakot_nyit_931() -> Result<(), String> {
         assert!(!album.join(".picasa.ini").exists(), "nem írhatott");
         assert_eq!(p.app.global::<HibasavAllapot>().get_szoveg(), "");
         let sorok = szovegek(p.app.global::<FigyelmeztetoAllapot>().get_sorok());
-        assert!(sorok[0].starts_with("A szerkesztés nem menthető"), "{sorok:?}");
+        assert!(
+            sorok[0].starts_with("A szerkesztés nem menthető"),
+            "{sorok:?}"
+        );
         Ok(())
     })
 }
@@ -212,9 +223,7 @@ fn a_kulso_felulirast_eszreveszi_es_visszaallitja_931() -> Result<(), String> {
         crate::figyelmezteto_felulet::bekot(&p.app, &p.kezelo.allapot, &gyorstar);
         let ini = album.join(".picasa.ini");
         let naplo = gyorstar.join("edit-journal.json");
-        let naploban = |lanc: &str| {
-            std::fs::read_to_string(&naplo).is_ok_and(|s| s.contains(lanc))
-        };
+        let naploban = |lanc: &str| std::fs::read_to_string(&naplo).is_ok_and(|s| s.contains(lanc));
         // Egy Picasa-írás a saját rekordjából: a `filters=` nincs benne.
         let felulir = || std::fs::write(&ini, "[kep-2.jpg]\r\nrotate=rotate(0)\r\n");
         let nezetvaltas = |p: &mut Proba| {

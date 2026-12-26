@@ -9,6 +9,8 @@ pub struct MappaRendezesiSor {
     pub nev: String,
     /// A mappa teljes útvonala.
     pub ut: String,
+    /// A `[Picasa]` `P2category` vagy régi `category` mezője.
+    pub kategoria: Option<String>,
     /// A látható képek száma.
     pub kep_db: u64,
     /// A mappa dátuma, ha van.

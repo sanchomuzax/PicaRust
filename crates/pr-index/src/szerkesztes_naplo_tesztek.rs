@@ -52,11 +52,7 @@ fn a_naplo_a_picasapy_alakjaban_keszul_es_az_ures_lanc_torli_931() -> Result<(),
     let szoveg = std::fs::read_to_string(&naplo).map_err(|h| h.to_string())?;
     let sorok: Vec<&str> = szoveg.lines().collect();
     assert_eq!(sorok[2], "  \"chain\": \"bw=1;\",", "{szoveg}");
-    assert_eq!(
-        sorok[3],
-        format!("  \"saved_at\": \"{IDO}\""),
-        "{szoveg}"
-    );
+    assert_eq!(sorok[3], format!("  \"saved_at\": \"{IDO}\""), "{szoveg}");
 
     let mappak: HashSet<PathBuf> = [alap.0.clone()].into_iter().collect();
     assert!(elveszettek(&naplo, &mappak).is_empty());
@@ -68,7 +64,10 @@ fn a_naplo_a_picasapy_alakjaban_keszul_es_az_ures_lanc_torli_931() -> Result<(),
     visszaallit(&talalt[0]).map_err(|h| h.to_string())?;
     let vissza = std::fs::read_to_string(&ini).map_err(|h| h.to_string())?;
     assert!(vissza.lines().any(|sor| sor == "filters=bw=1;"), "{vissza}");
-    assert!(vissza.lines().any(|sor| sor == "rotate=rotate(0)"), "{vissza}");
+    assert!(
+        vissza.lines().any(|sor| sor == "rotate=rotate(0)"),
+        "{vissza}"
+    );
 
     // a felhasználó maga vonta vissza: a bejegyzés törlődik
     std::fs::write(&ini, "[kep.jpg]\r\n").map_err(|h| h.to_string())?;

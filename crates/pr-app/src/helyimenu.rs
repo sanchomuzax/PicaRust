@@ -101,6 +101,9 @@ pub struct HelyiMenu {
 ///   Windowson a regisztrált programmal, illetve a rendszer párbeszédével nyitják meg a képet
 ///   (`megnyitas_ezzel_felulet`);
 /// - a mappa menüjének három kijelölési tétele a rács kijelölésmodelljét használja;
+/// - a mappa „Áthelyezés gyűjteménybe” tételei és az Új gyűjtemény, valamint a saját gyűjtemény
+///   fejlécének átnevezése és eltávolítása a mappák `.picasa.ini` besorolását írja
+///   (`oldalsav_felulet_gyujtemenyek`, #904); a Rejtett mappákba helyezés nincs bekötve;
 /// - a kép és a néző menüjének Visszaállítás tétele a mentett kép visszaállító kérdését nyitja
 ///   (`mentes_eredeti_felulet_vissza`, #873);
 /// - a kép, a mappa és a fanézet köztes mappájának Keresés a lemezen tétele a rendszer
@@ -123,7 +126,17 @@ pub const MUKODO_TETELEK: &[&str] = &[
     "folderMenuSelectAll",
     "folderMenuClearSelection",
     "folderMenuInvertSelection",
+    "folderContextMenuMoveToCollectionBuiltin_ExportedPictures",
+    "folderContextMenuMoveToCollectionBuiltin_Folders",
+    "folderContextMenuMoveToCollectionBuiltin_HiddenFolders",
+    "folderContextMenuMoveToCollectionBuiltin_OtherStuff",
+    "folderContextMenuMoveToCollectionBuiltin_Projects",
+    "folderContextMenuMoveToCollectionBuiltin_WebAlbums",
+    "folderContextMenuNewCollection",
+    "folderMenuHideFolder",
     "folderMenuLocate",
+    "collectionMenuRename",
+    "collectionMenuRemove",
     "collectionMenuPassword",
     "viewerMenuBackToLibrary",
     "viewerMenuRevert",

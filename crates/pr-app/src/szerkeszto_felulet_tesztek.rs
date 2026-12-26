@@ -578,7 +578,7 @@ fn tdd546_irasi_hibanal_latszik_a_hiba_es_megmarad_a_szerkesztes_931() -> Result
         // A megnyitás után az ini könyvtárként jön létre, így az írás garantáltan elbukik.
         std::fs::create_dir_all(&ini).map_err(|h| h.to_string())?;
         p.kattint(221.0, 216.0); // Automatikus szín
-        // a PicasaPy a mentés lemezhibáját ablakban jelzi (`editSaveFailed`, #931)
+                                 // a PicasaPy a mentés lemezhibáját ablakban jelzi (`editSaveFailed`, #931)
         p.varj("lemezhiba ablaka", |p| {
             p.app.global::<crate::FigyelmeztetoAllapot>().get_ablak() == 2
         })?;
