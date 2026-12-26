@@ -8,6 +8,7 @@
 //! követi. Ez eltér a `picasa-mappanezet.md` leírásától, amely szerint az eredeti
 //! Mappanézet almenüben három szerkezeti tétel áll, a rendezés pedig külön helyen van.
 
+use crate::athelyezes::mappa::atirt_ut;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
@@ -87,7 +88,10 @@ pub struct OldalsavModell {
     /// Az olvasatlan mappák a megnyitásukig: az összehasonlító alak az eredeti útvonalhoz.
     olvasatlan_mappak: HashMap<String, PathBuf>,
     lapos_sorok: Vec<MappaRendezesiSor>,
+    /// A látszó gyűjtemények: a definíciók és a mappákban találtak.
     gyujtemenyek: Vec<Gyujtemeny>,
+    /// A tárolandó lista; a talált nevek csak a felhasználó változtatásakor kerülnek bele.
+    definiciok: Vec<Gyujtemeny>,
     /// Igaz, ha a tárolt gyűjtemény-definíciók már megérkeztek.
     gyujtemenyek_betoltve: bool,
     /// A betöltés előtt végzett változtatások: a tárolt listára is érvényesek.
@@ -122,6 +126,7 @@ impl OldalsavModell {
             olvasatlan_mappak: HashMap::new(),
             lapos_sorok: Vec::new(),
             gyujtemenyek: Vec::new(),
+            definiciok: Vec::new(),
             gyujtemenyek_betoltve: false,
             koztes_valtasok: Vec::new(),
             rejtett_lapos_utak: HashSet::new(),
@@ -203,7 +208,7 @@ impl OldalsavModell {
             })
             .collect();
         self.lapos_sorok = lapos_sorok;
-        self.gyujtemenyek = gyujtemenyek::talaltakkal(&self.gyujtemenyek, &self.lapos_sorok);
+        self.gyujtemenyek = gyujtemenyek::talaltakkal(&self.definiciok, &self.lapos_sorok);
         if self.nezet.fa_nezet() && !self.volt_ag_muvelet {
             self.kibontott.insert(mappafa::ROOT_PATH.to_owned());
             if let Some(ut) = self.alapertelmezett_kibontando_ut() {
@@ -324,6 +329,25 @@ impl OldalsavModell {
         });
         self.aktiv_ut = Some(ut.to_owned());
         self.aktiv_sor = aktiv_sor;
+    }
+
+    /// Az áthelyezett mappa (#937) kijelölése, nyitott ágai és olvasatlan jelölése az új útra áll.
+    pub(crate) fn mappat_atir(&mut self, regi: &Path, uj: &Path) {
+        let atir = |ut: &str| {
+            atirt_ut(Path::new(ut), regi, uj).map(|cel| cel.to_string_lossy().into_owned())
+        };
+        self.kibontott = std::mem::take(&mut self.kibontott)
+            .into_iter()
+            .map(|ut| atir(&ut).unwrap_or(ut))
+            .collect();
+        self.olvasatlan_mappak = std::mem::take(&mut self.olvasatlan_mappak)
+            .into_values()
+            .map(|ut| atirt_ut(&ut, regi, uj).unwrap_or(ut))
+            .map(|ut| (osszehasonlito_alak(&ut.to_string_lossy()), ut))
+            .collect();
+        if let Some(aktiv) = self.aktiv_ut.as_deref().and_then(atir) {
+            self.kijelol_utat(&aktiv);
+        }
     }
 
     /// A tárolt rendszermappa-gyökér célsora ki van-e jelölve.

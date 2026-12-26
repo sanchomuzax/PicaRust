@@ -34,6 +34,9 @@ pub struct OlvasasJelzo {
     aktiv_mappa: Mutex<Option<PathBuf>>,
     /// A program által írt mappák, amelyeket a figyelő a következő körben újraolvas (#929).
     ujraolvasando: Mutex<Vec<PathBuf>>,
+    /// A mappaáthelyezések (#937): amíg a zár él, a figyelő nem lép; a benne álló (régi, új)
+    /// párokat a figyelő a következő lépése előtt átvezeti.
+    athelyezesek: Mutex<Vec<(PathBuf, PathBuf)>>,
 }
 
 /// Amíg él, a jelző olvasást mutat; pánikoló olvasás után sem ragad be.
@@ -63,6 +66,13 @@ impl OlvasasJelzo {
         };
         *allapot = kovetkezo;
         olvas
+    }
+
+    pub(crate) fn athelyezes_zar(&self) -> MutexGuard<'_, Vec<(PathBuf, PathBuf)>> {
+        // a zár alatt a lista csak bővül vagy ürül, a mérgezett zár tartalma is érvényes
+        self.athelyezesek
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
     }
 
     fn zar(&self) -> MutexGuard<'_, Olvasas> {
