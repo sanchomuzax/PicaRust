@@ -11,7 +11,6 @@ use slint::platform::{Key, PointerEventButton, WindowEvent};
 use slint::{ComponentHandle, LogicalPosition, Model, ModelRc, PhysicalSize, SharedString};
 use std::cell::Cell;
 
-#[cfg(test)]
 #[path = "keptalca_muveletsor_tesztek.rs"]
 mod keptalca_muveletsor_tesztek;
 
