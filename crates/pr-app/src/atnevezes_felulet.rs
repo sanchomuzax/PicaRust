@@ -222,6 +222,11 @@ pub(super) struct KijelolesPillanatkep {
     horgony: Option<PathBuf>,
 }
 
+/// Megkapta-e a régi nevet ugyanannak az átnevezésnek egy másik képe.
+fn ujra_kiosztott(parok: &[(PathBuf, PathBuf)], regi: &Path) -> bool {
+    parok.iter().any(|(_, uj)| uj == regi)
+}
+
 fn kijeloles_atnevezes_utan(
     fotok: &[crate::munkasok::Foto],
     jelenlegi: &crate::kijeloles::Kijeloles,
@@ -236,7 +241,11 @@ fn kijeloles_atnevezes_utan(
         parok
             .iter()
             .find(|(regi, _)| regi == ut)
-            .filter(|(regi, uj)| sorszam(regi).is_none() && sorszam(uj).is_some())
+            .filter(|(regi, uj)| {
+                // a felszabadult régi nevet a sorozat egy későbbi képe is megkaphatta
+                let mas_kapta = pillanatkep.is_some() && ujra_kiosztott(parok, regi);
+                (mas_kapta || sorszam(regi).is_none()) && sorszam(uj).is_some()
+            })
             .map(|(_, uj)| uj)
     };
     let alap_kijelolt;
@@ -626,16 +635,15 @@ impl Kezelo {
         let (uj_kijeloles, nezo_id) = {
             let allapot = self.allapot.borrow();
             let sorszam = |cel: &PathBuf| allapot.fotok.iter().position(|foto| &foto.ut == cel);
+            let parok = &self.athelyezes.atnevezes_parok;
             let kesz = self
                 .athelyezes
                 .kijeloles_celok
                 .iter()
                 .all(|cel| sorszam(cel).is_some())
-                && self
-                    .athelyezes
-                    .atnevezes_parok
+                && parok
                     .iter()
-                    .all(|(regi, _)| sorszam(regi).is_none());
+                    .all(|(regi, _)| ujra_kiosztott(parok, regi) || sorszam(regi).is_none());
             if !kesz {
                 return; // a rács még nem frissült
             }

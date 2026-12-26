@@ -74,13 +74,13 @@ pub(super) fn windows_beallitas(minta: WindowsMinta) -> Option<Beallitas> {
         &minta.datum_elvalaszto,
         &minta.ido_elvalaszto,
     )?;
-    let ragozott = van_nap_token(&datum);
-    let honap_rovid = if ragozott && !minta.honap_rovid_ragozott.is_empty() {
+    // a Qt a nap száma nélkül is a ragozott hónapnevet írja (`QSystemLocalePrivate::monthName`)
+    let honap_rovid = if !minta.honap_rovid_ragozott.is_empty() {
         minta.honap_rovid_ragozott
     } else {
         minta.honap_rovid
     };
-    let honap_hosszu = if ragozott && !minta.honap_hosszu_ragozott.is_empty() {
+    let honap_hosszu = if !minta.honap_hosszu_ragozott.is_empty() {
         minta.honap_hosszu_ragozott
     } else {
         minta.honap_hosszu
@@ -555,18 +555,6 @@ fn kovetkezo_qt_token<'a>(maradek: &mut &'a str, idezet: &mut bool) -> Option<Qt
     } else {
         Some(QtToken::Mezo(elem))
     }
-}
-
-#[cfg(any(windows, test))]
-fn van_nap_token(minta: &str) -> bool {
-    let mut idezet = false;
-    let mut maradek = minta;
-    while let Some(token) = kovetkezo_qt_token(&mut maradek, &mut idezet) {
-        if matches!(token, QtToken::Mezo("d" | "dd")) {
-            return true;
-        }
-    }
-    false
 }
 
 /// A Qt mintájának kitöltése; az aposztrófok közti szöveg változatlan.

@@ -106,7 +106,7 @@ fn orosz_honapok() -> (Vec<String>, Vec<String>, Vec<String>, Vec<String>) {
 }
 
 #[test]
-fn tdd915_ragozott_honapnev_d_mmmm_egyutt_picasapy_szerint() -> Result<(), String> {
+fn tdd915_ragozott_honapnev_picasapy_szerint() -> Result<(), String> {
     let (honap_rovid, honap_hosszu, honap_rovid_ragozott, honap_hosszu_ragozott) = orosz_honapok();
     let hetnap_rovid = ["вс", "пн", "вт", "ср", "чт", "пт", "сб"]
         .map(str::to_owned)
@@ -138,14 +138,14 @@ fn tdd915_ragozott_honapnev_d_mmmm_egyutt_picasapy_szerint() -> Result<(), Strin
         datum::datum_utotag_beallitassal("2004-08-01T14:30:45", &beallitas("d MMM yyyy")?),
         "1 авг. 2004 14.30.45"
     );
-    // a nap száma nélkül, önállóan vagy a hét napjával együtt, a hónapnév alanyesetben marad
+    // a nap száma nélkül is ragozott (a futó PicasaPy ru_RU kimenete: „августа 2004”)
     assert_eq!(
         datum::datum_utotag_beallitassal("2004-08-01T14:30:45", &beallitas("MMMM yyyy")?),
-        "август 2004 14.30.45"
+        "августа 2004 14.30.45"
     );
     assert_eq!(
         datum::datum_utotag_beallitassal("2004-08-01T14:30:45", &beallitas("ddd, MMMM yyyy")?),
-        "вс, август 2004 14.30.45"
+        "вс, августа 2004 14.30.45"
     );
     Ok(())
 }
@@ -352,6 +352,64 @@ fn tdd915_varakozas_alatt_megvaltoztatott_kijeloles_megmarad() -> Result<(), Str
     assert_eq!(
         p.kezelo.allapot.borrow().kijelolt_utak(),
         [forras.join("yy.jpg")]
+    );
+    Ok(())
+}
+
+#[test]
+fn tdd915_egymas_regi_nevet_megkapo_kepek_kijelolve_maradnak() -> Result<(), String> {
+    let tar = Tar::uj("atnevezes-915-lanc")?;
+    let (mut p, forras) = keptar(&tar, &["a.jpg", "x-001.jpg", "y.jpg"])?;
+    p.kep_kattintas(
+        sorszam(&p, &forras.join("x-001.jpg")).ok_or("x-001.jpg")?,
+        &[],
+    )?;
+    p.kep_kattintas(
+        sorszam(&p, &forras.join("y.jpg")).ok_or("y.jpg")?,
+        &[Key::Control],
+    )?;
+    utemek(&mut p, 2);
+    // x-001 -> x, majd y -> x-001: a második kép az első régi nevét kapja
+    f2_es_elindit(&mut p, "x")?;
+    var(&mut p, "x.jpg a rácsban", |p| {
+        sorszam(p, &forras.join("x.jpg")).is_some() && sorszam(p, &forras.join("y.jpg")).is_none()
+    })?;
+    utemek(&mut p, 3);
+    assert!(
+        p.kezelo.athelyezes.kijeloles_celok.is_empty(),
+        "a visszaállítás nem futott le"
+    );
+    let mut kijelolt = p.kezelo.allapot.borrow().kijelolt_utak();
+    kijelolt.sort();
+    assert_eq!(kijelolt, [forras.join("x-001.jpg"), forras.join("x.jpg")]);
+    Ok(())
+}
+
+#[test]
+fn tdd915_a_modellcsere_utani_kattintas_elveti_a_pillanatkepet() -> Result<(), String> {
+    let tar = Tar::uj("atnevezes-915-elvetes")?;
+    let (mut p, forras) = keptar(&tar, &["a.jpg", "b.jpg", "c.jpg"])?;
+    p.kep_kattintas(sorszam(&p, &forras.join("a.jpg")).ok_or("a.jpg")?, &[])?;
+    utemek(&mut p, 2);
+    varakozas_alatti_beavatkozas(&mut p, &forras.join("a.jpg"), "zz", |p| {
+        // részleges frissülés: a régi név már eltűnt, az új még nem érkezett meg
+        p.kezelo.atnevezes_modellcsere_elott(&[]);
+        assert!(p.kezelo.van_atnevezes_pillanatkep());
+        p.kep_kattintas(sorszam(p, &forras.join("c.jpg")).ok_or("c.jpg")?, &[])?;
+        utemek(p, 2);
+        assert!(
+            !p.kezelo.van_atnevezes_pillanatkep(),
+            "a kattintás nem vetette el a pillanatképet"
+        );
+        Ok(())
+    })?;
+    var(&mut p, "zz.jpg a rácsban", |p| {
+        sorszam(p, &forras.join("zz.jpg")).is_some()
+    })?;
+    utemek(&mut p, 3);
+    assert_eq!(
+        p.kezelo.allapot.borrow().kijelolt_utak(),
+        [forras.join("c.jpg")]
     );
     Ok(())
 }
