@@ -26,6 +26,8 @@ use pr_thumbs::belyegkep::Pixelek;
 
 #[path = "atnevezes_kovetes.rs"]
 mod atnevezes_kovetes;
+#[path = "racs_kijeloles.rs"]
+mod racs_kijeloles;
 #[path = "racs_leiras.rs"]
 mod racs_leiras;
 #[path = "racs_szuro.rs"]
@@ -70,6 +72,8 @@ pub struct Allapot {
     kep_sorrend: VecDeque<usize>,
     kert: HashSet<usize>,
     kijelolt: BTreeSet<usize>,
+    /// A kijelölés sorrendje (`selection.js`); a `kijelolt` halmaz a tagságra való.
+    kijelolt_sorrend: Vec<usize>,
     csillagos_kepek: HashSet<PathBuf>,
     szerkesztett_kepek: HashSet<PathBuf>,
     felirat_adatok: HashMap<OsString, AllapotAdat>,
@@ -107,6 +111,7 @@ impl Allapot {
             kep_sorrend: VecDeque::new(),
             kert: HashSet::new(),
             kijelolt: BTreeSet::new(),
+            kijelolt_sorrend: Vec::new(),
             csillagos_kepek: HashSet::new(),
             szerkesztett_kepek: HashSet::new(),
             felirat_adatok: HashMap::new(),
@@ -232,23 +237,6 @@ impl Allapot {
     pub fn meret_valaszt(&mut self, meret: u16, oszlop: usize, felso: usize) -> usize {
         self.cella_meret = meret;
         self.atrendez(oszlop, felso)
-    }
-
-    /// A kijelölés változását az érintett képsorokként adja vissza.
-    pub(crate) fn kijeloles_frissit(&mut self, kijelolt: &[usize]) -> Vec<usize> {
-        let uj: BTreeSet<usize> = kijelolt
-            .iter()
-            .copied()
-            .filter(|&id| id < self.fotok.len())
-            .collect();
-        let erintett: BTreeSet<usize> = self
-            .kijelolt
-            .symmetric_difference(&uj)
-            // a képsorok a rács helyeire mutatnak, ami szűrés közben nem az azonosító
-            .filter_map(|&id| elrendezes::foto_sora(&self.sorok, self.foto_helye(id)?))
-            .collect();
-        self.kijelolt = uj;
-        erintett.into_iter().collect()
     }
 
     fn tartomanyok(&self) -> Vec<Tartomany> {
@@ -396,6 +384,7 @@ impl Allapot {
         let uj_horgony = horgony.and_then(|ut| uj_sorok.get(&ut).copied());
         self.nezot_igazit(uj_nezett.is_none(), uj_horgony, regi_hely);
         self.kijelolt.retain(|&id| id < self.fotok.len());
+        self.kijelolt_sorrend.retain(|&id| id < self.fotok.len());
 
         let mut felujitendo = BTreeSet::new();
         felujitendo.extend(valtozasok.uj_kepek.iter().cloned());
@@ -532,17 +521,9 @@ impl Allapot {
             .map(|m| m.ut.to_string_lossy().into_owned())
     }
 
-    /// A kijelölt képek útvonalai rácssorrendben.
-    pub(crate) fn kijelolt_utak(&self) -> Vec<PathBuf> {
-        self.kijelolt
-            .iter()
-            .filter_map(|&id| self.fotok.get(id))
-            .map(|foto| foto.ut.clone())
-            .collect()
-    }
-
-    pub(crate) fn kijelolt_elso(&self) -> Option<usize> {
-        self.kijelolt.iter().next().copied()
+    /// A kép sorszáma útvonal szerint, ha már a rácsban van.
+    pub(crate) fn foto_id_ut(&self, ut: &std::path::Path) -> Option<usize> {
+        self.fotok.iter().position(|foto| foto.ut == ut)
     }
 
     pub(crate) fn csillag_e(&self, ut: &std::path::Path) -> bool {
