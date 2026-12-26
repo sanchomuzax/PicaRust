@@ -551,13 +551,9 @@ export component BeallitasokParbeszed inherits Rectangle {
                         vertical-alignment: center;
                         font-size: 12px;
                         color: #1c1b19;
-                        // Ablakváltáskor a Slint a mezőnek adja vissza a fókuszt, akkor is, ha a
-                        // fókuszsorrend már továbblépett.
-                        property <bool> tovabblepett;
                         // a mezőbe kattintás a fókuszsorrendet is átviszi: a Tab innen lép
                         changed has-focus => {
-                            if (self.has-focus && !self.tovabblepett) { BeallitasokAllapot.fokusz = 10; }
-                            self.tovabblepett = !self.has-focus && BeallitasokAllapot.fokusz != 10;
+                            if (self.has-focus) { BeallitasokAllapot.fokusz = 10; }
                         }
                         // a Tab, Enter és Esc az ablak közös sorrendjét követi
                         key-pressed(event) => {
