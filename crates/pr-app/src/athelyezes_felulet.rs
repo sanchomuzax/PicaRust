@@ -187,6 +187,10 @@ pub(super) struct AthelyezesKezelo {
     /// Átnevezés után visszaállítandó kijelölés célútjai, határidővel.
     kijeloles_celok: Vec<PathBuf>,
     kijeloles_hatarido: Option<Instant>,
+    /// A nézőbeli átnevezés előtti, útvonal szerint mentett rácskijelölés.
+    atnevezes_elotti_kijeloles: Vec<PathBuf>,
+    atnevezendo_eredeti_utak: Vec<PathBuf>,
+    nezo_atnevezes: bool,
     export_beallitas: Option<ExportBeallitasok>,
     export_gyorstar: Option<PathBuf>,
     export_iro: Option<std::rc::Rc<crate::beallitas_tar::BeallitasIro>>,
@@ -306,6 +310,11 @@ impl AthelyezesKezelo {
             Szakasz::Vegrehajtas { jelentesek, cel } => self.haladas(app, jelentesek, cel),
             Szakasz::AtnevezesVegrehajtas(be) => match be.try_recv() {
                 Ok((hiba, celok)) => {
+                    if celok.is_empty() {
+                        self.atnevezes_elotti_kijeloles.clear();
+                        self.atnevezendo_eredeti_utak.clear();
+                        self.nezo_atnevezes = false;
+                    }
                     self.kijeloles_celok = celok;
                     self.kijeloles_hatarido =
                         Some(Instant::now() + std::time::Duration::from_secs(10));
