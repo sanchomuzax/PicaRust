@@ -182,7 +182,10 @@ fn serult_es_eltunt_fajlnal_is_megjelennek_az_alapsorok() -> Result<(), String> 
         let sorok = sorai(fajl);
         assert!(van(&sorok, "Fájl útvonala"), "{fajl}: {sorok:?}");
         assert!(van(&sorok, "Fájlméret"), "{fajl}: {sorok:?}");
-        let datum = ("Fájl dátuma".to_owned(), "2024. 07. 20. 12:00:00".to_owned());
+        let datum = (
+            "Fájl dátuma".to_owned(),
+            "2024. 07. 20. 12:00:00".to_owned(),
+        );
         assert!(sorok.contains(&datum), "{fajl}: {sorok:?}");
     }
 
