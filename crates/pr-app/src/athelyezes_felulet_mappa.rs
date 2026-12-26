@@ -4,6 +4,7 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Sender, TryRecvError};
 use std::sync::Arc;
 use std::time::Duration;
@@ -57,6 +58,8 @@ struct Keres {
     gyoker: PathBuf,
     figyelo: Arc<OlvasasJelzo>,
     valaszto: MappaValaszto,
+    /// A választó után áll igazra: a kilépés ettől kezdve megvárja az áthelyezést.
+    mozgat: Arc<AtomicBool>,
 }
 
 /// A rendszer mappaválasztója; a záró elválasztó nélkül a `zenity` a szülőben nyílna.
@@ -86,7 +89,12 @@ fn szal(keres: Keres, ki: &Sender<Uzenet>) -> Uzenet {
         Ok(None) => return Uzenet::Semmi,
         Err(hiba) => return Uzenet::Hiba(format!("A mappa tallózása nem sikerült: {hiba}")),
     };
-    let _ = ki.send(Uzenet::Valasztott(cel.clone()));
+    // a jelzés a küldés előtt áll be, így a kilépés vagy megvárja a szálat, vagy a küldés hibázik
+    keres.mozgat.store(true, Ordering::SeqCst);
+    if ki.send(Uzenet::Valasztott(cel.clone())).is_err() {
+        // a program a nyitott választó alatt bezárult: már nincs, aki az indexet átírja
+        return Uzenet::Semmi;
+    }
     // a mappa önmagára választása hatás nélküli és csendes
     if cel == keres.forras {
         return Uzenet::Semmi;
@@ -264,7 +272,9 @@ impl Kezelo {
                 .mappa_valaszto
                 .get_or_insert_with(rendszer_valaszto)
                 .clone(),
+            mozgat: Arc::default(),
         };
+        self.athelyezes.mappa_mozgat = Arc::clone(&keres.mozgat);
         let (ki, be) = mpsc::channel();
         self.athelyezes.szal = Some(std::thread::spawn(move || {
             let vege = szal(keres, &ki);
@@ -366,10 +376,7 @@ impl Kezelo {
             .cloned()
             .collect();
         let valtozasok = pr_scan::kulonbseg(&atirt, &megmarado);
-        self.oldalsav_kezelo
-            .borrow_mut()
-            .modell
-            .mappat_atir(&regi, &uj);
+        self.oldalsav_kezelo.borrow_mut().mappat_atir(&regi, &uj);
         // a másolás közben megnyitott, más mappában lévő kép nézője nyitva marad
         let mas_kepet_nez = {
             let allapot = self.allapot.borrow();

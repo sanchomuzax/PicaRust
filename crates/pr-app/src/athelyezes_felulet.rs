@@ -220,6 +220,8 @@ pub(super) struct AthelyezesKezelo {
     /// A mappaáthelyezés (#937) célválasztója; a próbák cserélik.
     mappa_valaszto: Option<crate::picasa_atvetel_felulet::MappaValaszto>,
     mappa_uzenetek: Option<Receiver<mappa_felulet::Uzenet>>,
+    /// Igaz, ha a mappaáthelyezés már túl van a célválasztón.
+    mappa_mozgat: std::sync::Arc<std::sync::atomic::AtomicBool>,
     /// Az áthelyezés ellen védett mappák lekérdezése.
     vedett_betoltes: Option<Receiver<crate::athelyezes::mappa::vedett::Vedett>>,
 }
@@ -228,7 +230,12 @@ impl Drop for AthelyezesKezelo {
     /// Kilépéskor a folyamatban lévő áthelyezés befejeződik, nem szakad félbe.
     fn drop(&mut self) {
         // a csatorna eldobása engedi tovább a nyugtára váró áthelyezést
-        self.mappa_uzenetek = None;
+        if self.mappa_uzenetek.take().is_some()
+            && !self.mappa_mozgat.load(std::sync::atomic::Ordering::SeqCst)
+        {
+            // a nyitott célválasztóra a kilépés nem vár: a szál a csatorna nélkül nem mozgat
+            return;
+        }
         if let Some(szal) = self.szal.take() {
             let _ = szal.join();
         }

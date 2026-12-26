@@ -18,6 +18,7 @@ use crate::beallitas_tar::{self, BeallitasIro};
 use crate::felulet::racs_tesztek::Proba;
 use crate::kepernyokep::racs_tesztek::TesztMappa;
 use crate::{AthelyezesAllapot, AthelyezesLap, MenuAllapot};
+use pr_index::mappa_rendezes::MappaRendezesiSor;
 use pr_thumbs::belyegkep;
 
 type Eredmeny = Result<(), Box<dyn std::error::Error>>;
@@ -288,6 +289,82 @@ fn a_mappa_menu_athelyezese_a_lemezt_es_a_program_allapotat_is_atviszi() -> Ered
     k.var("a megjegyzett cél", |k| {
         megjegyzett_cel(k).as_deref() == Some(cel_szoveg.as_str())
     })
+}
+
+#[test]
+fn az_athelyezett_mappa_az_indexbeli_datumaval_marad_az_oldalsavon() -> Eredmeny {
+    let mut k = Kornyezet::uj()?;
+    let forras = k.mappa("Nyári képek");
+    let cel = k.mappa("Cél mappa");
+    // az index a fájlidőnél régebbi felvételi évet ismer
+    let sorok = crate::oldalsav::rendezesi_sorok_mappakbol(&k.p.kezelo.teljes_konyvtar())
+        .into_iter()
+        .map(|sor| MappaRendezesiSor {
+            datum: if Path::new(&sor.ut) == forras {
+                Some("2003-07-15".to_owned())
+            } else {
+                sor.datum.clone()
+            },
+            ..sor
+        })
+        .collect();
+    k.p.kezelo
+        .oldalsav_kezelo
+        .borrow_mut()
+        .alkalmaz_nezet_adat(&k.p.app, sorok);
+    let ev_sor = |k: &Kornyezet| {
+        let sorok = k.p.app.get_mappak();
+        let hely = sorok
+            .iter()
+            .position(|sor| sor.fajta == "year" && sor.nev.contains("2003"))?;
+        sorok.row_data(hely + 1).map(|sor| PathBuf::from(sor.ut.as_str()))
+    };
+    assert_eq!(ev_sor(&k), Some(forras.clone()));
+    k.valaszt(&cel)?;
+
+    k.jobb_kattintas_a_soron(&forras)?;
+    k.nyitott_tetel("folderMenuMoveFolder")?;
+    let uj = cel.join("Nyári képek");
+    k.var("az áthelyezett sor", |k| k.sor(&uj).is_ok())?;
+
+    assert_eq!(ev_sor(&k), Some(uj));
+    Ok(())
+}
+
+#[test]
+fn a_nyitott_valaszto_alatti_kilepes_nem_var_es_a_mappa_a_helyen_marad() -> Eredmeny {
+    let mut k = Kornyezet::uj()?;
+    let forras = k.mappa("Nyári képek");
+    let cel = k.mappa("Cél mappa");
+    let (nyitva_ki, nyitva) = std::sync::mpsc::channel();
+    let (valasz_ki, valasz) = std::sync::mpsc::channel::<PathBuf>();
+    let (vege_ki, vege) = std::sync::mpsc::channel::<()>();
+    let (valasz, vege_ki) = (Mutex::new(valasz), Mutex::new(Some(vege_ki)));
+    k.p.kezelo.athelyezes.mappa_valaszto = Some(Arc::new(move |_: &str, _: &str| {
+        nyitva_ki.send(()).map_err(|hiba| hiba.to_string())?;
+        let cel = valasz
+            .lock()
+            .map_err(|_| "mérgezett zár")?
+            .recv()
+            .map_err(|hiba| hiba.to_string())?;
+        drop(vege_ki.lock().map_err(|_| "mérgezett zár")?.take());
+        Ok(Some(cel))
+    }));
+    k.jobb_kattintas_a_soron(&forras)?;
+    k.nyitott_tetel("folderMenuMoveFolder")?;
+    nyitva.recv_timeout(Duration::from_secs(5))?;
+
+    // a kezelő eldobása a kilépés: a választóra várva itt örökre megállna
+    let kezelo = std::mem::take(&mut k.p.kezelo.athelyezes);
+    drop(kezelo);
+    valasz_ki.send(cel.clone())?;
+    // a szál a választó után már csak a küldésig jut
+    let _ = vege.recv_timeout(Duration::from_secs(5));
+    std::thread::sleep(Duration::from_millis(500));
+
+    assert!(forras.join("a.jpg").is_file(), "a mappa kilépés után átkerült");
+    assert!(!cel.join("Nyári képek").exists());
+    Ok(())
 }
 
 #[test]
