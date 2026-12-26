@@ -541,13 +541,16 @@ impl Allapot {
             .map(|m| m.ut.to_string_lossy().into_owned())
     }
 
-    /// A kijelölt képek útvonalai kattintási sorrendben (#943).
+    /// A kijelölt képek útvonalai rácssorrendben.
     pub(crate) fn kijelolt_utak(&self) -> Vec<PathBuf> {
-        self.kijeloles_sorrend
-            .iter()
-            .filter_map(|&id| self.fotok.get(id))
-            .map(|foto| foto.ut.clone())
-            .collect()
+        let ut = |&id: &usize| Some(self.fotok.get(id)?.ut.clone());
+        self.kijelolt.iter().filter_map(ut).collect()
+    }
+
+    /// Ugyanez kattintási sorrendben (#943).
+    pub(crate) fn kijelolt_utak_kattintva(&self) -> Vec<PathBuf> {
+        let ut = |&id: &usize| Some(self.fotok.get(id)?.ut.clone());
+        self.kijeloles_sorrend.iter().filter_map(ut).collect()
     }
 
     pub(crate) fn kijelolt_elso(&self) -> Option<usize> {

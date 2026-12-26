@@ -109,6 +109,16 @@ pub(crate) fn naplozas(gyorstar: &Path, foto: &Path, lanc: Option<&str>) {
         Some(lanc) => naplo_tar::rogzit(&ut, foto, lanc, &most()),
         None => naplo_tar::rogzit_lemezrol(&ut, foto, &most()),
     };
+    naplohiba(eredmeny);
+}
+
+/// Mint a `naplozas`, egy köteg egy mappájának képeire, egyetlen naplóírással.
+pub(crate) fn koteg_naplozasa(gyorstar: &Path, fotok: &[PathBuf]) {
+    let ut = gyorstar.join(NAPLO_FAJL);
+    naplohiba(naplo_tar::rogzit_sok_lemezrol(&ut, fotok, &most()));
+}
+
+fn naplohiba(eredmeny: std::io::Result<()>) {
     if let Err(hiba) = eredmeny {
         naplo(&format!("a szerkesztés-napló nem írható: {hiba}"));
     }

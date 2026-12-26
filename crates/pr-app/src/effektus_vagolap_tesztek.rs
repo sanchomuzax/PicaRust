@@ -135,7 +135,7 @@ fn db(tartalom: &str, minta: &str) -> usize {
 fn masolas_beillesztes_es_visszavonas_a_menubol() -> Eredmeny {
     let (mut proba, _tar, mappa, _orzo) = felulettel("effektus-menubol")?;
     proba.kezelo.allapot.borrow_mut().kijeloles_frissit(&[2, 0]);
-    let utak = proba.kezelo.allapot.borrow().kijelolt_utak();
+    let utak = proba.kezelo.allapot.borrow().kijelolt_utak_kattintva();
     assert!(
         utak[0].ends_with("c.jpg") && utak[1].ends_with("a.jpg"),
         "{utak:?}"
@@ -234,7 +234,7 @@ fn ures_lanc_beillesztese_torli_a_kulcsokat() -> Eredmeny {
         b"[a.jpg]\nfilters=bw;\ncrop=rect64(000000008000ffff)\nstar=yes\n",
     )?;
     let utak = vec![mappa.join("a.jpg")];
-    let korabbi = beillesztes(&utak, "").map_err(|hiba| hiba.to_string())?;
+    let korabbi = beillesztes(&utak, "", &|_| ()).map_err(|hiba| hiba.to_string())?;
     let tartalom = ini(&mappa);
     assert!(!tartalom.contains("filters="), "maradt lánc: {tartalom}");
     assert!(
@@ -242,13 +242,13 @@ fn ures_lanc_beillesztese_torli_a_kulcsokat() -> Eredmeny {
         "maradt tükör kulcs: {tartalom}"
     );
     assert!(tartalom.contains("star=yes"), "más kulcs is törlődött");
-    visszavonas(&korabbi).map_err(|hiba| hiba.to_string())?;
+    visszavonas(&korabbi, &|_| ()).map_err(|hiba| hiba.to_string())?;
     let tartalom = ini(&mappa);
     assert!(tartalom.contains("filters=bw;"));
     assert!(tartalom.contains("crop=rect64(000000008000ffff)"));
     ir(&mappa.join(".picasa.ini"), b"[a.jpg]\nfilters=\nstar=yes\n")?;
-    let korabbi = beillesztes(&utak, "bw=1;").map_err(|hiba| hiba.to_string())?;
-    visszavonas(&korabbi).map_err(|hiba| hiba.to_string())?;
+    let korabbi = beillesztes(&utak, "bw=1;", &|_| ()).map_err(|hiba| hiba.to_string())?;
+    visszavonas(&korabbi, &|_| ()).map_err(|hiba| hiba.to_string())?;
     assert!(
         ini(&mappa).contains("filters=\n"),
         "az üres sor elveszett: {}",
@@ -330,12 +330,12 @@ fn ket_mappas_beillesztes_sorrendje_es_hibaja() -> Eredmeny {
     ir(&kesobbi.join(".picasa.ini"), b"[a.jpg]\nfilters=sepia=1;\n")?;
     ir(&korabbi.join(".picasa.ini"), b"[b.jpg]\nfilters=sepia=1;\n")?;
     let utak = vec![kesobbi.join("a.jpg"), korabbi.join("b.jpg")];
-    let korabbi_allapot = beillesztes(&utak, "bw=1;").map_err(|hiba| hiba.to_string())?;
+    let korabbi_allapot = beillesztes(&utak, "bw=1;", &|_| ()).map_err(|hiba| hiba.to_string())?;
     assert_eq!(ini(&kesobbi), "[a.jpg]\nfilters=bw=1;\n");
     assert_eq!(ini(&korabbi), "[b.jpg]\nfilters=bw=1;\n");
     assert_eq!(korabbi_allapot[0].0, utak[0]);
     assert_eq!(korabbi_allapot[1].0, utak[1]);
-    visszavonas(&korabbi_allapot).map_err(|hiba| hiba.to_string())?;
+    visszavonas(&korabbi_allapot, &|_| ()).map_err(|hiba| hiba.to_string())?;
     assert!(ini(&kesobbi).contains("filters=sepia=1;"));
     assert!(ini(&korabbi).contains("filters=sepia=1;"));
     Ok(())
@@ -364,10 +364,10 @@ fn a_beillesztes_es_a_visszavonas_bajtra_a_picasapy_kimenete() -> Eredmeny {
         let lanc = lanc_olvasasa(&mappa.join("forras.jpg"))
             .map_err(|hiba| format!("{}: {hiba:?}", eset.nev))?;
         let celok = [mappa.join("cel-1.jpg"), mappa.join("cel-2.jpg")];
-        let korabbi = beillesztes(&celok, &lanc).map_err(|hiba| hiba.to_string())?;
+        let korabbi = beillesztes(&celok, &lanc, &|_| ()).map_err(|hiba| hiba.to_string())?;
         let mit = format!("{} beillesztés", eset.nev);
         hibak.extend(bajtra_egyezik(&ini_ut, eset.beillesztve, &mit).err());
-        visszavonas(&korabbi).map_err(|hiba| hiba.to_string())?;
+        visszavonas(&korabbi, &|_| ()).map_err(|hiba| hiba.to_string())?;
         let mit = format!("{} visszavonás", eset.nev);
         hibak.extend(bajtra_egyezik(&ini_ut, eset.visszavonva, &mit).err());
     }
@@ -406,13 +406,19 @@ fn ket_mappas_eset(eset: &PicasaPyKetmappas, akadaly: Akadaly) -> Result<bool, S
     } else {
         fs::create_dir(vedett.join(".picasa.ini.bak")).map_err(|hiba| hiba.to_string())?;
     }
-    let eredmeny = beillesztes(&utak, &lanc);
+    let irt = std::cell::RefCell::new(Vec::new());
+    let eredmeny = beillesztes(&utak, &lanc, &|kepek| {
+        irt.borrow_mut().extend_from_slice(kepek);
+    });
     jog(0o755).map_err(|hiba| hiba.to_string())?;
     if eredmeny.is_ok() {
         assert!(ini(&tar.gyoker.join("ket-a")).contains("filters=bw=1;"));
         assert!(ini(&tar.gyoker.join("ket-b")).contains("filters=bw=1;"));
         return Ok(false);
     }
+    // a hiba előtt kiírt mappa képe ismert, így a felületen azonnal frissülhet
+    let kiirt = if eset.vedett == "ket-b" { 1 } else { 0 };
+    assert_eq!(irt.into_inner(), utak[..kiirt]);
     for (mappa, vart) in [("ket-a", eset.ket_a), ("ket-b", eset.ket_b)] {
         let mit = format!("{akadaly:?}, védett {}: {mappa}", eset.vedett);
         bajtra_egyezik(&tar.gyoker.join(mappa).join(".picasa.ini"), vart, &mit)?;
