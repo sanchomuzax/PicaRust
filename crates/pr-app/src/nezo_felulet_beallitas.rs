@@ -23,6 +23,10 @@ pub(crate) fn enter_beallitas_alkalmazasa(app: &AppWindow, indulo: &InduloBealli
         .as_deref()
         .is_some_and(|ertek| ertek.eq_ignore_ascii_case("true") || ertek == "1");
     app.set_nezo_egy_kattintas_kilepes(egy_kattintasos_kilepes);
+    // ismeretlen rendszerértéknél a felület alapértéke marad
+    if let Some(ms) = indulo.dupla_kattintas_ms {
+        app.set_nezo_dupla_kattintas_ido(ms);
+    }
     let sav_rejtve = indulo
         .tarolt
         .caption_visible
@@ -30,4 +34,28 @@ pub(crate) fn enter_beallitas_alkalmazasa(app: &AppWindow, indulo: &InduloBealli
         .is_some_and(|ertek| ertek.eq_ignore_ascii_case("false") || ertek == "0");
     app.global::<KepalairasAllapot>()
         .set_sav_latszik(!sav_rejtve);
+}
+
+#[cfg(test)]
+mod tesztek {
+    use super::*;
+
+    #[test]
+    fn indulaskor_a_nezo_a_rendszer_dupla_kattintasi_idejet_kapja_874() -> Result<(), String> {
+        let (_ablak, app) = crate::ures_allapot::tesztek::probaablak()?;
+        assert_eq!(app.get_nezo_dupla_kattintas_ido(), 400, "alapérték");
+        let indulo = InduloBeallitas {
+            dupla_kattintas_ms: Some(830),
+            ..InduloBeallitas::default()
+        };
+        enter_beallitas_alkalmazasa(&app, &indulo);
+        assert_eq!(app.get_nezo_dupla_kattintas_ido(), 830);
+        enter_beallitas_alkalmazasa(&app, &InduloBeallitas::default());
+        assert_eq!(
+            app.get_nezo_dupla_kattintas_ido(),
+            830,
+            "ismeretlen rendszerérték nem írhat felül"
+        );
+        Ok(())
+    }
 }
