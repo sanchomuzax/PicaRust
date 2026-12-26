@@ -1,33 +1,86 @@
 //! A mappafejlécek leírása (#414): olvasás a háttérszálon, a szerkesztett leírás sorosított
 //! mentése. A `.picasa.ini`-t csak a `pr-ini` írja, a felület szála nem végez lemezműveletet.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
+
+use pr_ini::folder_category::{read_folder_category, FOLDER_SECTION};
 
 use super::{Eredmeny, Mappa};
+use crate::albumok_olvasas::AlbumForras;
+use crate::felulet::oldalsav_felulet::gyujtemenyek::kovetes::MappaKategoriak;
 use crate::{naplo, prioritas};
 
 /// Kilépéskor ennyit vár a még függő mentések lezárására.
 const LEZARASI_VARAKOZAS: Duration = Duration::from_millis(500);
 
-/// A nem üres mappaleírások, mappaútvonal szerint. A hívó háttérszál, mert minden mappa
-/// `.picasa.ini` fájlját megnyitja.
-pub(super) fn mappa_leirasok_olvas(mappak: &[Mappa]) -> HashMap<PathBuf, String> {
+/// A nem üres mappaleírások és a gyűjtemény-besorolások, mappaútvonal szerint. A hívó
+/// háttérszál, mert minden mappa `.picasa.ini` fájlját megnyitja.
+pub(super) fn mappa_leirasok_olvas(mappak: &[Mappa]) -> Eredmeny {
+    let olvasva = Instant::now();
     let mut leirasok = HashMap::new();
+    let mut ertekek = HashMap::new();
+    let mut olvasott = HashSet::new();
     for mappa in mappak {
-        if leirasok.contains_key(&mappa.ut) {
+        if !olvasott.insert(&mappa.ut) {
             continue;
         }
-        let szoveg = pr_ini::iras::mappa_leiras_olvas(&mappa.ut);
-        if !szoveg.is_empty() {
-            leirasok.insert(mappa.ut.clone(), szoveg);
+        let ini_ut = mappa.ut.join(".picasa.ini");
+        let Ok(ini) = pr_ini::iras::betolt_vagy_ures(&ini_ut) else {
+            continue;
+        };
+        let leiras = ini
+            .section(FOLDER_SECTION)
+            .and_then(|szakasz| szakasz.get("description"))
+            .filter(|szoveg| !szoveg.is_empty());
+        if let Some(szoveg) = leiras {
+            leirasok.insert(mappa.ut.clone(), szoveg.to_owned());
+        }
+        let kategoria = read_folder_category(&ini);
+        // a közben elérhetetlenné vált mappa vagy ini besorolása nem tűnik el, csak nem ismert
+        if kategoria.is_some() || (mappa.ut.is_dir() && !ini_ut.is_dir()) {
+            ertekek.insert(mappa.ut.clone(), kategoria);
         }
     }
-    leirasok
+    Eredmeny::MappaLeirasok {
+        leirasok,
+        kategoriak: MappaKategoriak { olvasva, ertekek },
+    }
+}
+
+/// A figyelő egy lépése után, ha a képek vagy az ini-fájlok változtak: a csillagok, a mappák
+/// leírása és besorolása, majd az albumlista. Minden figyelő ezt küldi, így a más programmal
+/// módosított ini a figyelt mappákban is látszik (#904). `None`, ha a fogadó már leállt.
+pub(super) fn albumfrissites_kuldese(
+    albumok: Option<&mut AlbumForras>,
+    mappak: &[Mappa],
+    valtozott: bool,
+    ki: &Sender<Eredmeny>,
+) -> Option<()> {
+    let Some(forras) = albumok else {
+        return Some(());
+    };
+    let Some(lista) = forras.frissites(mappak, valtozott) else {
+        return Some(());
+    };
+    let index_frissult = forras.utolso_index_frissult();
+    let kepek = forras.csillagos_kepek();
+    ki.send(Eredmeny::Csillagok { kepek }).ok()?;
+    ki.send(mappa_leirasok_olvas(mappak)).ok()?;
+    if index_frissult && forras.olvasatlan_potlas_jelentendo() {
+        let olvasatlan = forras.indulo_olvasatlan().clone();
+        ki.send(Eredmeny::OlvasatlanMappak(olvasatlan)).ok()?;
+    }
+    let eredmeny = if index_frissult {
+        Eredmeny::AlbumAdat(lista, None)
+    } else {
+        Eredmeny::AlbumAdatIndexNelkul(lista)
+    };
+    ki.send(eredmeny).ok()
 }
 
 enum LeirasUzenet {

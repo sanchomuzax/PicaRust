@@ -273,7 +273,7 @@ fn friss_so() -> So {
     so
 }
 
-fn rejtett_mappakat_ujraolvas(kezelo: &Kezelo) {
+pub(super) fn rejtett_mappakat_ujraolvas(kezelo: &Kezelo) {
     let Some(gyorstar) = kezelo.gyorstar.clone() else {
         return;
     };
