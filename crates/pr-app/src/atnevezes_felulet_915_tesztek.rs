@@ -381,7 +381,7 @@ fn tdd915_egymas_regi_nevet_megkapo_kepek_kijelolve_maradnak() -> Result<(), Str
         sorszam(p, &forras.join("x.jpg")).is_some() && sorszam(p, &forras.join("y.jpg")).is_none()
     })?;
     utemek(&mut p, 3);
-    assert!(kijeloles_rendezve(p), "a visszaállítás nem futott le");
+    assert!(kijeloles_rendezve(&p), "a visszaállítás nem futott le");
     let mut kijelolt = p.kezelo.allapot.borrow().kijelolt_utak();
     kijelolt.sort();
     assert_eq!(kijelolt, [forras.join("x-001.jpg"), forras.join("x.jpg")]);
