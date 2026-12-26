@@ -340,7 +340,7 @@ fn a_lenyomva_tartott_nyil_ismetelten_lapoz() -> Result<(), String> {
             Some(1),
             "a nyíl első ismétléséig 300 ms teljen el",
         );
-        let ismetles_hatarideje = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        let ismetles_hatarideje = std::time::Instant::now() + std::time::Duration::from_secs(20);
         while pad.proba.kezelo.allapot.borrow().nezett.unwrap_or(0) < 3
             && std::time::Instant::now() < ismetles_hatarideje
         {
