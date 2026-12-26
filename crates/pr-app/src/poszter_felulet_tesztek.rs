@@ -232,10 +232,14 @@ fn a_fokusz_a_vezerlo_szuk_teruleten_a_picasapy_kepe() -> Result<(), String> {
             bukasok.push(format!("a(z) {i}. fókuszhelyzet eltérése 5% fölött van"));
         }
         if ures_doboz <= harom * 2 {
-            bukasok.push(format!("a(z) {i}. fókuszhelyzet: az üres doboz sem különbözik"));
+            bukasok.push(format!(
+                "a(z) {i}. fókuszhelyzet: az üres doboz sem különbözik"
+            ));
         }
         if i < RAJZOLT_FOKUSZ && harom * 3 > fokusz_nelkul {
-            bukasok.push(format!("a(z) {i}. fókuszhelyzet: a fókuszrajz nem különbözteti meg"));
+            bukasok.push(format!(
+                "a(z) {i}. fókuszhelyzet: a fókuszrajz nem különbözteti meg"
+            ));
         }
     }
     std::fs::remove_dir_all(&mappa).map_err(hiba)?;
