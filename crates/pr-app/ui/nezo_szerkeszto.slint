@@ -38,6 +38,7 @@ export component NezoSzerkeszto inherits Rectangle {
     in property <length> kepterulet-szel;
     in property <length> kepterulet-mag;
     in property <bool> video;
+    in property <bool> egy-kattintas-kilepes: false;
     callback esemeny(string, float);
     callback vissza();
     // a Szöveg fókuszált mezője elrejtődött: a billentyűzet visszakerül az alkalmazáshoz (#715)
@@ -145,6 +146,22 @@ export component NezoSzerkeszto inherits Rectangle {
         changed eszkoz => {
             if (self.eszkoz != "retouch") { self.pan-x = 0px; self.pan-y = 0px; }
         }
+        property <bool> egy-kattintas-aktiv: root.egy-kattintas-kilepes;
+        changed egy-kattintas-aktiv => {
+            if (!self.egy-kattintas-aktiv) { egy-kattintas-idozito.stop(); }
+        }
+        egy-kattintas-idozito := Timer {
+            interval: 400ms;
+            running: false;
+            triggered => {
+                self.stop();
+                if (root.egy-kattintas-kilepes && !root.video
+                    && root.allapot.aktiv_eszkoz != "crop"
+                    && root.allapot.aktiv_eszkoz != "tilt") {
+                    root.vissza();
+                }
+            }
+        }
         property <length> festett-x: (self.width - festett-szel) / 2 + self.pan-x;
         property <length> festett-y: (self.height - festett-mag) / 2 + self.pan-y;
         property <length> sav-x: round((festett-x + (festett-szel - 447px) / 2) / 1px) * 1px;
@@ -157,10 +174,75 @@ export component NezoSzerkeszto inherits Rectangle {
 
         TouchArea {
             x: 0px; y: 0px; width: parent.width; height: parent.height;
+            property <length> lenyomas-x: 0px;
+            property <length> lenyomas-y: 0px;
+            property <length> fuggoben-x: 0px;
+            property <length> fuggoben-y: 0px;
+            property <bool> huzva: false;
+            property <bool> dupla-kattintas-kilepes: false;
+
             pointer-event(esemeny) => {
-                if (esemeny.kind == PointerEventKind.down) { felirat-sav.elenged(); }
                 root.helyi-menu(esemeny, self.absolute-position.x + self.mouse-x,
                     self.absolute-position.y + self.mouse-y);
+                if (esemeny.kind == PointerEventKind.down) {
+                    felirat-sav.elenged();
+                    if (esemeny.button == PointerEventButton.left) {
+                        self.huzva = false;
+                        self.lenyomas-x = self.mouse-x;
+                        self.lenyomas-y = self.mouse-y;
+                        if (egy-kattintas-idozito.running
+                            && abs(self.mouse-x - self.fuggoben-x) <= 4px
+                            && abs(self.mouse-y - self.fuggoben-y) <= 4px
+                            && root.egy-kattintas-kilepes && !root.video
+                            && root.allapot.aktiv_eszkoz != "crop"
+                            && root.allapot.aktiv_eszkoz != "tilt") {
+                            egy-kattintas-idozito.stop();
+                            self.dupla-kattintas-kilepes = true;
+                        }
+                    }
+                } else if (esemeny.kind == PointerEventKind.up
+                    && esemeny.button == PointerEventButton.left
+                    && self.dupla-kattintas-kilepes) {
+                    self.dupla-kattintas-kilepes = false;
+                    root.vissza();
+                }
+            }
+            moved => {
+                if (self.pressed
+                    && abs(self.mouse-x - self.lenyomas-x) + abs(self.mouse-y - self.lenyomas-y) > 4px) {
+                    self.huzva = true;
+                }
+            }
+            clicked => {
+                if (self.dupla-kattintas-kilepes || self.huzva) {
+                    return;
+                }
+                if (root.egy-kattintas-kilepes) {
+                    if (root.video) {
+                        root.vissza();
+                    } else if (root.allapot.aktiv_eszkoz != "crop"
+                        && root.allapot.aktiv_eszkoz != "tilt") {
+                        self.fuggoben-x = self.mouse-x;
+                        self.fuggoben-y = self.mouse-y;
+                        if (egy-kattintas-idozito.running) {
+                            egy-kattintas-idozito.restart();
+                        } else {
+                            egy-kattintas-idozito.start();
+                        }
+                    }
+                }
+            }
+            double-clicked => {
+                if (root.video) {
+                    if (!root.egy-kattintas-kilepes) {
+                        root.vissza();
+                    }
+                } else if (root.egy-kattintas-kilepes
+                    && root.allapot.aktiv_eszkoz != "crop"
+                    && root.allapot.aktiv_eszkoz != "tilt") {
+                    egy-kattintas-idozito.stop();
+                    self.dupla-kattintas-kilepes = true;
+                }
             }
         }
         Image {

@@ -35,7 +35,7 @@ fn elemek(utvonal: &Path) -> Vec<Elem> {
 ///
 /// Windowson csak a `.` és a `..` szegmenst oldja fel: a link feloldása ott nincs megvalósítva,
 /// és ezen a gépen nem is futtatható.
-pub(super) fn normalizal_utvonal(utvonal: &str, windows_e: bool) -> String {
+pub(crate) fn normalizal_utvonal(utvonal: &str, windows_e: bool) -> String {
     let szoveg = utvonal.trim();
     if szoveg.is_empty() {
         return String::new();
