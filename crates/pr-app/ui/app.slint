@@ -624,6 +624,7 @@ export component AppWindow inherits Window {
                 diavetites-indit => { DiavetitesAllapot.indits(); } mezo-elrejtve => { billentyuk.focus(); }
             }
 
+            TulajdonsagFiok { x: 0px; y: 0px; width: root.width; height: root.height; nezo-nyitva: true; menu-magassag: MenuAllapot.magassag; }
             MenuSor {
                 x: 0px;
                 y: 0px;
@@ -640,6 +641,8 @@ export component AppWindow inherits Window {
 
         if ImportalasAllapot.nyitva: ImportalasPanel { x: 0px; y: MenuAllapot.magassag + 35px; width: root.width; height: root.height - MenuAllapot.magassag - 140px; } // #629
 
+        // a jobb fiók a menüsor lenyílói alatt van; a nézőben a réteg saját példánya rajzol
+        tfiok := TulajdonsagFiok { x: 0px; y: 0px; width: root.width; height: root.height; nezo-nyitva: root.nezo-nyitva; lathato: !root.nezo-nyitva && !ImportalasAllapot.nyitva; menu-magassag: MenuAllapot.magassag; }
         // A gyökér menüsora a rácsban és az importálásnál van jelen; nézőben a réteg saját sora rajzol.
         if !root.nezo-nyitva || ImportalasAllapot.nyitva: MenuSor {
             x: 0px;
@@ -658,8 +661,6 @@ export component AppWindow inherits Window {
             y: MenuAllapot.magassag + nezetvalto.y - self.height - 4px;
             szoveg: nezetvalto.sugo-szoveg;
         }
-
-        tfiok := TulajdonsagFiok { x: 0px; y: 0px; width: root.width; height: root.height; nezo-nyitva: root.nezo-nyitva; menu-magassag: MenuAllapot.magassag; }
 
         // A keresési beállítások a fő sáv fölött, a teljes képernyős rétegek alatt vannak.
         keresesi-opciok := KeresesiOpciok {

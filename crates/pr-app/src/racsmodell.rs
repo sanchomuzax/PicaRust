@@ -73,6 +73,7 @@ pub struct Allapot {
     csillagos_kepek: HashSet<PathBuf>,
     szerkesztett_kepek: HashSet<PathBuf>,
     felirat_adatok: HashMap<OsString, AllapotAdat>,
+    pub(crate) felirat_adatok_valtozata: u64,
     felirat: BelyegfeliratAllapot,
     munkak: Arc<Sorban<Munka>>,
     szures: racs_szuro::Szures,
@@ -109,6 +110,7 @@ impl Allapot {
             csillagos_kepek: HashSet::new(),
             szerkesztett_kepek: HashSet::new(),
             felirat_adatok: HashMap::new(),
+            felirat_adatok_valtozata: 0,
             felirat: BelyegfeliratAllapot::betolt(None),
             munkak,
             szures: racs_szuro::Szures::default(),
@@ -214,6 +216,7 @@ impl Allapot {
             Vec::new()
         };
         self.felirat_adatok = adatok;
+        self.felirat_adatok_valtozata += 1;
         valtozott
     }
 

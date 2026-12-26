@@ -19,10 +19,21 @@ pub struct TulajdonsagFelulet {
     /// beállításakor a régi elemek rajzolás közben bomlanának le, amin a Slint 1.14.1
     /// részleges rajzolója pánikol.
     sorok: Rc<VecModel<TulajdonsagSor>>,
-    keres_id: u64,
+    pub(crate) keres_id: u64,
     betoltott_ut: Option<PathBuf>,
     betoltott_adat_kulcs: Option<(u64, Option<AllapotAdat>)>,
     betoltott_kijeloles: Vec<usize>,
+    /// Az indexadatok változata, amelyből a kulcsszavak sora készült.
+    betoltott_valtozat: u64,
+}
+
+/// A menüpont és a billentyű parancsa: a könyvtár menüpontjai a nyitott panelt nyitva hagyják,
+/// az Alt+Enter és a néző helyi menüje be is zárja (PicasaPy `valtsFiokLapot`).
+pub(crate) fn parancs(app: &AppWindow, kapcsol: bool) {
+    let panel = app.global::<TulajdonsagAllapot>();
+    if kapcsol || !panel.get_nyitva() {
+        panel.invoke_kapcsol();
+    }
 }
 
 impl TulajdonsagFelulet {
@@ -40,6 +51,7 @@ impl TulajdonsagFelulet {
             betoltott_ut: None,
             betoltott_adat_kulcs: None,
             betoltott_kijeloles: Vec::new(),
+            betoltott_valtozat: 0,
         }
     }
 
@@ -117,8 +129,14 @@ impl TulajdonsagFelulet {
         } else {
             kijelolt
         };
-        if self.betoltott_kijeloles != kijelolt || self.betoltott_ut.as_ref() != Some(&foto.ut) {
+        let uj_kep = self.betoltott_ut.as_ref() != Some(&foto.ut);
+        if uj_kep {
+            glob.set_kep_valtas(glob.get_kep_valtas().wrapping_add(1));
+        }
+        let valtozat = allapot.felirat_adatok_valtozata;
+        if uj_kep || self.betoltott_kijeloles != kijelolt || self.betoltott_valtozat != valtozat {
             self.betoltott_kijeloles = kijelolt.to_vec();
+            self.betoltott_valtozat = valtozat;
             glob.set_kulcsszavak(kijeloles_kulcsszavai(allapot, kijelolt).into());
         }
 
@@ -208,14 +226,15 @@ fn cel_foto<'a>(app: &AppWindow, allapot: &'a Allapot) -> Option<&'a crate::tipu
     if app.get_nezo_nyitva() {
         return allapot.nezo_horgony().and_then(|id| allapot.fotok.get(id));
     }
-    if app.get_kijelolt_db() <= 0 {
-        return None;
-    }
+    // a PicasaPy a `selectedIndex` képét mutatja: Ctrl+kattintással leválasztva is az marad
     let idx = app.get_fokuszalt_kep();
     if idx >= 0 {
         if let Some(f) = usize::try_from(idx).ok().and_then(|i| allapot.fotok.get(i)) {
             return Some(f);
         }
+    }
+    if app.get_kijelolt_db() <= 0 {
+        return None;
     }
     let elso = app.global::<crate::HelyiMenuAllapot>().get_elso_kijelolt();
     usize::try_from(elso)

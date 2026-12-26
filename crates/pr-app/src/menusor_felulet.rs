@@ -34,8 +34,8 @@ pub enum Parancs {
     UgrasAKonyvtarElejere,
     UgrasAzUtolsoMappahoz,
     Mappakezelo,
-    /// A Tulajdonságok jobb oldali fiók megnyitása vagy bezárása (#905).
-    Tulajdonsagok,
+    /// A Tulajdonságok fiók megnyitása; igaz értéknél a nyitottat bezárja (#905).
+    Tulajdonsagok(bool),
     /// A Nézet ▸ Mappanézet tétele, az azonosítójával.
     Mappanezet(&'static str),
     /// A Nézet ▸ Indexkép felirata tétele, a feliratmóddal.
@@ -215,7 +215,7 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
         "menuViewProperties"
         | "menuPictureProperties"
         | "contextMenuProperties"
-        | "viewerMenuProperties" => Some(Parancs::Tulajdonsagok),
+        | "viewerMenuProperties" => Some(Parancs::Tulajdonsagok(azonosito.starts_with("viewer"))),
         "menuToolsOptions" => Some(Parancs::Beallitasok),
         crate::idorend_felulet::MENUPONT => Some(Parancs::Idorend),
         "menuFileLocate" => Some(Parancs::LemezenKereses(Cel::Kepek)),
@@ -264,15 +264,15 @@ pub fn billentyu_parancsa(kotes: &Kotes) -> Option<Parancs> {
         ParancsAzonosito::EltavolitasAlbumbol | ParancsAzonosito::EltavolitasEmberekAlbumbol => {
             return None
         }
+        ParancsAzonosito::Tulajdonsagok if kotes.hatokor == Hatokor::RacsEsNezo => {
+            return Some(Parancs::Tulajdonsagok(true))
+        }
         _ => {}
     }
     if let Some(azonosito) = kotes.menutetelek.first() {
         return tetel_parancsa(azonosito);
     }
     match kotes.parancsazonosito {
-        ParancsAzonosito::Tulajdonsagok if kotes.hatokor == Hatokor::RacsEsNezo => {
-            Some(Parancs::Tulajdonsagok)
-        }
         ParancsAzonosito::VisszateresAKonyvtarba => Some(Parancs::VisszaAKonyvtarba),
         ParancsAzonosito::GorgetesAKonyvtarElejere => Some(Parancs::UgrasAKonyvtarElejere),
         ParancsAzonosito::GorgetesAzUtolsoMappahoz => Some(Parancs::UgrasAzUtolsoMappahoz),
@@ -305,7 +305,7 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
             !allapot.diavetites_fut && (allapot.nezo_nyitva || allapot.van_kijeloles)
         }
         Parancs::Mappakezelo => !allapot.nezo_nyitva,
-        Parancs::Tulajdonsagok
+        Parancs::Tulajdonsagok(_)
         | Parancs::IdobelyegBeallitas
         | Parancs::DuplikatumKezeles
         | Parancs::Beallitasok
@@ -605,7 +605,7 @@ pub(crate) fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
         Parancs::UgrasAKonyvtarElejere => app.invoke_konyvtar_szele(false),
         Parancs::UgrasAzUtolsoMappahoz => app.invoke_konyvtar_szele(true),
         Parancs::Mappakezelo => app.invoke_mappakezelo_kerve(),
-        Parancs::Tulajdonsagok => app.global::<crate::TulajdonsagAllapot>().invoke_kapcsol(),
+        Parancs::Tulajdonsagok(kapcsol) => crate::tulajdonsag_felulet::parancs(app, kapcsol),
         Parancs::IdobelyegBeallitas => {
             app.global::<crate::IdobelyegAllapot>()
                 .invoke_nyitas_kerve();

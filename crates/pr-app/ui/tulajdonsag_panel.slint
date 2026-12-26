@@ -1,6 +1,7 @@
 // A jobb oldali fiók Tulajdonságok panelje (PicasaPy `PropertiesPanel.qml`).
 import { JobbFiok } from "jobb_fiok.slint";
 import { PicasaGomb } from "parbeszed-elemek.slint";
+import { Eszkoztipp } from "eszkoztipp.slint";
 
 export struct TulajdonsagSor {
     cimke: string,
@@ -15,6 +16,10 @@ export global TulajdonsagAllapot {
     in-out property <[TulajdonsagSor]> sorok;
     // a kijelölés kulcsszavai a lista alatti gomb mellett
     in-out property <string> kulcsszavak: "";
+    // minden új képnél nő: a lista ilyenkor az elejére ugrik
+    in-out property <int> kep-valtas: 0;
+    // a lista görgetési állása, a próbák is ezt olvassák
+    in-out property <length> gorgetes: 0px;
     callback kapcsol();
 }
 
@@ -77,6 +82,8 @@ export component TulajdonsagPanel inherits Rectangle {
                 height: max(0px, parent.height - self.y - 35px);
                 clip: true;
                 background: transparent;
+                property <int> kep-valtas: TulajdonsagAllapot.kep-valtas;
+                changed kep-valtas => { fl.viewport-y = 0px; }
 
                 fl := Flickable {
                     x: 0px;
@@ -86,6 +93,7 @@ export component TulajdonsagPanel inherits Rectangle {
                     viewport-width: parent.width;
                     viewport-height: tartalom-oszlop.preferred-height;
                     interactive: true;
+                    viewport-y <=> TulajdonsagAllapot.gorgetes;
 
                     tartalom-oszlop := VerticalLayout {
                         width: parent.width;
@@ -194,13 +202,17 @@ export component TulajdonsagPanel inherits Rectangle {
 export component TulajdonsagFiok inherits Rectangle {
     in property <bool> nezo-nyitva: false;
     in property <length> menu-magassag: 29px;
+    in property <bool> lathato: true;
+    property <string> sugo: "";
+    property <length> sugo-kozep;
+    property <length> sugo-felso;
     // ennyivel szűkül a rács és a néző képterülete, amíg a fiók nyitva van
     out property <length> lefoglalt: !TulajdonsagAllapot.nyitva ? 0px
         : root.nezo-nyitva ? 210px
         : TulajdonsagAllapot.nagy ? min(root.width * 0.3, 392px) : 280px;
     background: transparent;
 
-    if TulajdonsagAllapot.nyitva: JobbFiok {
+    if TulajdonsagAllapot.nyitva && root.lathato: JobbFiok {
         x: root.width - self.width;
         y: root.nezo-nyitva ? root.menu-magassag + 46px : root.menu-magassag + 35px;
         width: root.nezo-nyitva ? 210px : self.kivant-szelesseg;
@@ -209,8 +221,19 @@ export component TulajdonsagFiok inherits Rectangle {
         cim: "Tulajdonságok";
         fejlec-lathato: !root.nezo-nyitva;
         nagy <=> TulajdonsagAllapot.nagy;
-        bezarva => { TulajdonsagAllapot.kapcsol(); }
+        bezarva => { root.sugo = ""; TulajdonsagAllapot.kapcsol(); }
+        changed aktiv-sugo => {
+            root.sugo-kozep = self.aktiv-sugo-x;
+            root.sugo-felso = self.aktiv-sugo-y;
+            root.sugo = self.aktiv-sugo;
+        }
         // méret nélkül a fiók tartalomterületét tölti ki (a `parent` itt a teljes fiók lenne)
         TulajdonsagPanel { }
+    }
+
+    if root.sugo != "" && TulajdonsagAllapot.nyitva && root.lathato: Eszkoztipp {
+        x: clamp(root.sugo-kozep - self.width / 2, 0px, root.width - self.width);
+        y: root.sugo-felso - self.height - 4px;
+        szoveg: root.sugo;
     }
 }

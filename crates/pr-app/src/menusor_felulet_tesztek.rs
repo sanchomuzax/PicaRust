@@ -119,6 +119,10 @@ fn a_menuteteles_billentyu_ugyanazt_hivja_mint_a_menupont() {
             let vart = match kotes.parancsazonosito {
                 crate::gyorsbill::ParancsAzonosito::EltavolitasAlbumbol
                 | crate::gyorsbill::ParancsAzonosito::EltavolitasEmberekAlbumbol => None,
+                // a PicasaPy menüpontja csak nyit, az Alt+Enter be is zár (#905)
+                crate::gyorsbill::ParancsAzonosito::Tulajdonsagok => {
+                    Some(super::Parancs::Tulajdonsagok(true))
+                }
                 _ => tetel_parancsa(azonosito),
             };
             assert_eq!(
