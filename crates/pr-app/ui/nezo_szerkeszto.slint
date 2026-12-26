@@ -39,6 +39,8 @@ export component NezoSzerkeszto inherits Rectangle {
     in property <length> kepterulet-mag;
     in property <bool> video;
     in property <bool> egy-kattintas-kilepes: false;
+    // a rendszer dupla kattintási ideje: ennyit vár az egyetlen kattintás a kilépéssel (#874)
+    in property <duration> dupla-kattintas-ido: 400ms;
     callback esemeny(string, float);
     callback vissza();
     // a Szöveg fókuszált mezője elrejtődött: a billentyűzet visszakerül az alkalmazáshoz (#715)
@@ -151,7 +153,7 @@ export component NezoSzerkeszto inherits Rectangle {
             if (!self.egy-kattintas-aktiv) { egy-kattintas-idozito.stop(); }
         }
         egy-kattintas-idozito := Timer {
-            interval: 400ms;
+            interval: root.dupla-kattintas-ido;
             running: false;
             triggered => {
                 self.stop();
@@ -188,8 +190,12 @@ export component NezoSzerkeszto inherits Rectangle {
                     felirat-sav.elenged();
                     if (esemeny.button == PointerEventButton.left) {
                         self.huzva = false;
+                        // egy elmaradt felengedés jelzője ne érjen át a következő lenyomásra
+                        self.dupla-kattintas-kilepes = false;
                         self.lenyomas-x = self.mouse-x;
                         self.lenyomas-y = self.mouse-y;
+                        // videón a PicasaPy már a lenyomásra kilép (`VideoExitGestureArea`)
+                        if (root.video && root.egy-kattintas-kilepes) { root.vissza(); }
                         if (egy-kattintas-idozito.running
                             && abs(self.mouse-x - self.fuggoben-x) <= 4px
                             && abs(self.mouse-y - self.fuggoben-y) <= 4px
@@ -205,6 +211,8 @@ export component NezoSzerkeszto inherits Rectangle {
                     && self.dupla-kattintas-kilepes) {
                     self.dupla-kattintas-kilepes = false;
                     root.vissza();
+                } else if (esemeny.kind == PointerEventKind.cancel) {
+                    self.dupla-kattintas-kilepes = false;
                 }
             }
             moved => {
@@ -217,18 +225,15 @@ export component NezoSzerkeszto inherits Rectangle {
                 if (self.dupla-kattintas-kilepes || self.huzva) {
                     return;
                 }
-                if (root.egy-kattintas-kilepes) {
-                    if (root.video) {
-                        root.vissza();
-                    } else if (root.allapot.aktiv_eszkoz != "crop"
-                        && root.allapot.aktiv_eszkoz != "tilt") {
-                        self.fuggoben-x = self.mouse-x;
-                        self.fuggoben-y = self.mouse-y;
-                        if (egy-kattintas-idozito.running) {
-                            egy-kattintas-idozito.restart();
-                        } else {
-                            egy-kattintas-idozito.start();
-                        }
+                if (root.egy-kattintas-kilepes && !root.video
+                    && root.allapot.aktiv_eszkoz != "crop"
+                    && root.allapot.aktiv_eszkoz != "tilt") {
+                    self.fuggoben-x = self.mouse-x;
+                    self.fuggoben-y = self.mouse-y;
+                    if (egy-kattintas-idozito.running) {
+                        egy-kattintas-idozito.restart();
+                    } else {
+                        egy-kattintas-idozito.start();
                     }
                 }
             }

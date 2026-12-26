@@ -115,6 +115,8 @@ mod mentes_eredeti_felulet;
 pub mod mentes_masolat;
 mod munkasok;
 mod nagy_kep_sorszam;
+// A rendszer dupla kattintási ideje (#874).
+mod nezo_dupla_ido;
 // A kép Tulajdonságok panelje (#905).
 pub(crate) mod tulajdonsag_felulet;
 mod tulajdonsag_formazas;

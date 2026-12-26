@@ -49,7 +49,7 @@ fn kek_keret(pad: &FelsosavProba) -> Option<i32> {
         .map(|cella| cella.id)
 }
 
-fn gepel(pad: &FelsosavProba, szoveg: &str) {
+pub(super) fn gepel(pad: &FelsosavProba, szoveg: &str) {
     let ablak = pad.proba.app.window();
     for karakter in szoveg.chars() {
         let text = SharedString::from(karakter.to_string());
@@ -59,7 +59,11 @@ fn gepel(pad: &FelsosavProba, szoveg: &str) {
 }
 
 /// A nézett kép átnevezése a párbeszédben, az OK gombbal; a fájlt a program nevezi át.
-fn atnevezes_a_parbeszedben(pad: &mut FelsosavProba, nev: &str, uj: &Path) -> Result<(), String> {
+pub(super) fn atnevezes_a_parbeszedben(
+    pad: &mut FelsosavProba,
+    nev: &str,
+    uj: &Path,
+) -> Result<(), String> {
     pad.proba
         .app
         .global::<AthelyezesAllapot>()
@@ -75,12 +79,19 @@ fn atnevezes_a_parbeszedben(pad: &mut FelsosavProba, nev: &str, uj: &Path) -> Re
     })?;
     pad.proba.kattint(524.0, 407.0);
     pad.proba.varj("a lezárt átnevezés", |proba| {
-        uj.exists() && proba.app.global::<AthelyezesAllapot>().get_lap() == AthelyezesLap::Nincs
+        // az ablak már a munka indításakor bezár, a fájl pedig az eredmény előtt áll át
+        uj.exists()
+            && !proba.kezelo.atnevezes_fut()
+            && proba.app.global::<AthelyezesAllapot>().get_lap() == AthelyezesLap::Nincs
     })
 }
 
 /// A háttérből érkező változás az átnevezésről: a fájl mérete és ideje a régi marad.
-fn atnevezes_erkezik(pad: &mut FelsosavProba, regi: &Path, uj: &Path) -> Result<(), String> {
+pub(super) fn atnevezes_erkezik(
+    pad: &mut FelsosavProba,
+    regi: &Path,
+    uj: &Path,
+) -> Result<(), String> {
     let mut mappak = pad.proba.kezelo.allapot.borrow().konyvtar_pillanatkep();
     let foto = mappak[0]
         .fotok
