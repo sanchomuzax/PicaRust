@@ -2,7 +2,7 @@
 //!
 //! A modul kizárólag memóriában formáz; a fájl- és `.picasa.ini`-olvasást a háttérmunkás végzi.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 
 use pr_index::AllapotAdat;
 use pr_meta::tulajdonsag::{Feheregyensuly, TulajdonsagMetaadat};
@@ -209,10 +209,9 @@ fn szemelycimkek_szoveg(
 ) -> Option<String> {
     let nevek: &[String] = if !forras.szemelyek_ini.is_empty() {
         &forras.szemelyek_ini
-    } else if let Some(xmp) = meta.map(|m| m.xmp_people.as_slice()).filter(|s| !s.is_empty()) {
-        xmp
     } else {
-        return None;
+        meta.map(|m| m.xmp_people.as_slice())
+            .filter(|s| !s.is_empty())?
     };
     let mut darab = HashMap::<&str, usize>::new();
     let mut sorrend = Vec::<&str>::new();

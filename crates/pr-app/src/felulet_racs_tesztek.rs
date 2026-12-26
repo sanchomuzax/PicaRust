@@ -119,6 +119,9 @@ impl Proba {
             modell,
             oldalsav_kezelo,
             be,
+            tulajdonsag: crate::tulajdonsag_felulet::TulajdonsagFelulet::uj(
+                crate::tulajdonsag_munkas::TulajdonsagMunkas::indit(eredmeny_ki.clone()),
+            ),
             eredmeny_ki: eredmeny_ki.clone(),
             munkak,
             gyoker: PathBuf::from("album"),
@@ -794,3 +797,6 @@ mod meretezes;
 
 #[path = "felulet_racs_allvany_872.rs"]
 mod allvany_872;
+
+#[path = "tulajdonsag_interakcio_tesztek.rs"]
+mod tulajdonsag_interakcio;

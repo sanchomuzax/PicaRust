@@ -175,6 +175,7 @@ pub(crate) enum FeluletiEsemeny {
     RejtettJelszoCsereKerve,
     RejtettJelszoTorlesKerve,
     RejtettJelszoMegse,
+    TulajdonsagokKapcsol,
 }
 
 /// A Nézet menü feliratmód-parancsait a rács eseménysorába teszi, a többit a mappanézet kezeli.
@@ -223,6 +224,11 @@ pub(super) fn bekot_nezet_menu(
     let megse_ki = felulet_ki.clone();
     hidden.on_megse_kert(move || {
         let _ = megse_ki.send(FeluletiEsemeny::RejtettJelszoMegse);
+    });
+    let tulajdonsag = app.global::<crate::TulajdonsagAllapot>();
+    let tulajdonsag_ki = felulet_ki.clone();
+    tulajdonsag.on_kapcsol(move || {
+        let _ = tulajdonsag_ki.send(FeluletiEsemeny::TulajdonsagokKapcsol);
     });
 }
 
@@ -504,6 +510,18 @@ impl Kezelo {
                 }
                 FeluletiEsemeny::RejtettJelszoMegse => {
                     super::rejtett_kepek_felulet::megse(self, app);
+                }
+                FeluletiEsemeny::TulajdonsagokKapcsol => {
+                    let Some(gyorstar) = self.gyorstar.as_deref() else {
+                        continue;
+                    };
+                    let allapot = self.allapot.borrow();
+                    self.tulajdonsag.kapcsol(
+                        app,
+                        &allapot,
+                        allapot.felirat_adatok(),
+                        gyorstar,
+                    );
                 }
             }
         }

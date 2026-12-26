@@ -381,7 +381,7 @@ fn canon_camera_settings(tiff: &Tiff<'_>, exif_ifd: usize) -> Option<Vec<u16>> {
     }
     let adat = tiff.nyers_adat(&bejegyzes)?;
     Some(
-        adat.chunks_exact(2)
+        adat.as_chunks::<2>().0.iter()
             .map(|p| match tiff.sorrend {
                 Bajsorrend::Kis => u16::from_le_bytes([p[0], p[1]]),
                 Bajsorrend::Nagy => u16::from_be_bytes([p[0], p[1]]),

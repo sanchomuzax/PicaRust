@@ -123,6 +123,9 @@ impl VagasProba {
             modell,
             oldalsav_kezelo,
             be,
+            tulajdonsag: crate::tulajdonsag_felulet::TulajdonsagFelulet::uj(
+                crate::tulajdonsag_munkas::TulajdonsagMunkas::indit(eredmeny_ki.clone()),
+            ),
             eredmeny_ki: eredmeny_ki.clone(),
             munkak,
             gyoker: mappa_ut.to_path_buf(),

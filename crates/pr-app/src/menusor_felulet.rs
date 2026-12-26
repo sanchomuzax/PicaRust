@@ -13,7 +13,7 @@ use crate::felulet::importalas_felulet::bezarast_visszatart;
 use crate::felulet_generalt::{
     DuplikatumAllapot, ImportalasAllapot, KeresoAllapot, RejtettJelszoAllapot,
 };
-use crate::gyorsbill::{self, Felulet, Kotes, Nezettipus, ParancsAzonosito};
+use crate::gyorsbill::{self, Felulet, Hatokor, Kotes, Nezettipus, ParancsAzonosito};
 use crate::lemezen_megkeres_felulet::Cel;
 use crate::mappalista_nezet::MenuTetel as MappanezetTetel;
 use crate::menusor::{self, Fajta, Tetel};
@@ -35,6 +35,8 @@ pub enum Parancs {
     UgrasAKonyvtarElejere,
     UgrasAzUtolsoMappahoz,
     Mappakezelo,
+    /// A Tulajdonságok jobb oldali fiók megnyitása vagy bezárása (#905).
+    Tulajdonsagok,
     /// A Nézet ▸ Mappanézet tétele, az azonosítójával.
     Mappanezet(&'static str),
     /// A Nézet ▸ Indexkép felirata tétele, a feliratmóddal.
@@ -92,6 +94,7 @@ struct ProgramAllapot {
     /// Van-e a Mentés céljai között el nem mentett szerkesztés (#872).
     van_mentendo: bool,
     nezo_video: bool,
+    tulajdonsag_nyitva: bool,
     diavetites_fut: bool,
     /// Saját album (vagy belső gyűjtemény) látszik a rácsban.
     album_nezet: bool,
@@ -128,6 +131,7 @@ impl ProgramAllapot {
             // a rács üteme a fotójelző frissítése nélkül is törölheti a kijelölést
             van_foto_kijeloles: app.get_van_kijeloles() && app.get_van_foto_kijeloles(),
             nezo_video: app.get_nezo_aktualis_video(),
+            tulajdonsag_nyitva: app.global::<crate::TulajdonsagAllapot>().get_nyitva(),
             van_mentendo: app.global::<MentesAllapot>().get_van_mentendo(),
             diavetites_fut: app.global::<DiavetitesAllapot>().get_nyitva(),
             album_nezet: !app.get_aktiv_album().is_empty(),
@@ -190,6 +194,10 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
         "menuFileAddFolder" | "menuToolsFolderManager" => Some(Parancs::Mappakezelo),
         "menuFileImportFrom" => Some(Parancs::Importalas),
         "menuToolsDedupManager" => Some(Parancs::DuplikatumKezeles),
+        "menuViewProperties"
+        | "menuPictureProperties"
+        | "contextMenuProperties"
+        | "viewerMenuProperties" => Some(Parancs::Tulajdonsagok),
         crate::idorend_felulet::MENUPONT => Some(Parancs::Idorend),
         "menuFileLocate" => Some(Parancs::LemezenKereses(Cel::Kepek)),
         "menuFileDelete" | "contextMenuDelete" | "viewerMenuDelete" => {
@@ -243,6 +251,9 @@ pub fn billentyu_parancsa(kotes: &Kotes) -> Option<Parancs> {
         return tetel_parancsa(azonosito);
     }
     match kotes.parancsazonosito {
+        ParancsAzonosito::Tulajdonsagok if kotes.hatokor == Hatokor::RacsEsNezo => {
+            Some(Parancs::Tulajdonsagok)
+        }
         ParancsAzonosito::VisszateresAKonyvtarba => Some(Parancs::VisszaAKonyvtarba),
         ParancsAzonosito::GorgetesAKonyvtarElejere => Some(Parancs::UgrasAKonyvtarElejere),
         ParancsAzonosito::GorgetesAzUtolsoMappahoz => Some(Parancs::UgrasAzUtolsoMappahoz),
@@ -274,6 +285,7 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
             !allapot.diavetites_fut && (allapot.nezo_nyitva || allapot.van_kijeloles)
         }
         Parancs::Mappakezelo => !allapot.nezo_nyitva,
+        Parancs::Tulajdonsagok => true,
         Parancs::DuplikatumKezeles => true,
         Parancs::VisszaAKonyvtarba => allapot.nezo_nyitva,
         Parancs::OsszesKijelolese | Parancs::KijelolesMegforditasa => {
@@ -347,6 +359,7 @@ fn pipalt(azonosito: &str, allapot: &ProgramAllapot) -> bool {
     }
     match azonosito {
         "menuViewEditView" => allapot.nezo_nyitva,
+        "menuViewProperties" => allapot.tulajdonsag_nyitva,
         // a Könyvtárnézet pipája a PicasaPyban is állandó
         "menuViewLibraryView" | "menuViewThumbnailsOnly" | "menuLanguageHungarian" => true,
         "menuViewHidden" => allapot.rejtettek_latszanak,
@@ -550,6 +563,7 @@ fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
         Parancs::UgrasAKonyvtarElejere => app.invoke_konyvtar_szele(false),
         Parancs::UgrasAzUtolsoMappahoz => app.invoke_konyvtar_szele(true),
         Parancs::Mappakezelo => app.invoke_mappakezelo_kerve(),
+        Parancs::Tulajdonsagok => app.global::<crate::TulajdonsagAllapot>().invoke_kapcsol(),
         Parancs::DuplikatumKezeles => {
             app.global::<DuplikatumAllapot>().invoke_nyitas_kerve();
         }

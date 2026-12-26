@@ -36,6 +36,7 @@ component FiokFejlecGomb inherits Rectangle {
 export component JobbFiok inherits Rectangle {
     in property <string> cim: "";
     in-out property <bool> nagy: false;
+    in property <bool> fejlec-lathato: true;
     in property <length> ablak-szelesseg: 1000px;
     out property <length> kivant-szelesseg: root.nagy
         ? min(root.ablak-szelesseg * 0.3, 392px)
@@ -58,7 +59,7 @@ export component JobbFiok inherits Rectangle {
 
     // A fejléc 30 px magas, balra a méretváltóval, középen a címmel, jobbra a bezárógombbal.
     fejlec := Rectangle {
-        visible: root.width > 0px;
+        visible: root.fejlec-lathato && root.width > 0px;
         x: 0px;
         y: 0px;
         width: parent.width;
@@ -101,9 +102,9 @@ export component JobbFiok inherits Rectangle {
     // A tartalom y=31-tol indul, a 280 px-es fiókban 276 px széles vászonra középre húzva.
     Rectangle {
         x: (parent.width - self.width) / 2;
-        y: 31px;
+        y: root.fejlec-lathato ? 31px : 0px;
         width: min(parent.width, 276px);
-        height: max(0px, parent.height - 31px);
+        height: max(0px, parent.height - (root.fejlec-lathato ? 31px : 0px));
         background: transparent;
         @children
     }

@@ -107,7 +107,7 @@ export component TulajdonsagPanel inherits Rectangle {
                 }
 
                 // PicasaScrollBar (10 px sav, 2 px margo -> 6 px szeles huvelyk)
-                if fl.viewport-height > lista-doboz.height: Rectangle {
+                if fl.viewport-height > lista-doboz.height: gorgetosav := Rectangle {
                     x: parent.width - 10px;
                     y: 0px;
                     width: 10px;
@@ -138,11 +138,12 @@ export component TulajdonsagPanel inherits Rectangle {
                         background: @linear-gradient(90deg, #b6b6b6 0%, #c8c8c8 7%, #d9d9d9 50%, #ededed 90%, #c8c8c8 100%);
                         TouchArea {
                             moved => {
-                                if (self.pressed && parent.height > parent.huvelyk-mag) {
+                                if (self.pressed && gorgetosav.height > gorgetosav.huvelyk-mag) {
                                     fl.viewport-y = clamp(
                                         fl.viewport-y - (self.mouse-y - self.pressed-y)
-                                            * (parent.legtobb / (parent.height - parent.huvelyk-mag)),
-                                        -parent.legtobb,
+                                            * (gorgetosav.legtobb
+                                                / (gorgetosav.height - gorgetosav.huvelyk-mag)),
+                                        -gorgetosav.legtobb,
                                         0px
                                     );
                                 }

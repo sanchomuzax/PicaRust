@@ -99,6 +99,7 @@ pub(crate) struct Kezelo {
     athelyezes: athelyezes_felulet::AthelyezesKezelo,
     pub(crate) importalas: importalas_felulet::ImportalasKezelo,
     pub(crate) duplikatum: crate::duplikatum_felulet::DuplikatumKezelo,
+    tulajdonsag: crate::tulajdonsag_felulet::TulajdonsagFelulet,
 }
 
 impl Kezelo {
@@ -187,6 +188,9 @@ impl Kezelo {
             modell,
             oldalsav_kezelo,
             be,
+            tulajdonsag: crate::tulajdonsag_felulet::TulajdonsagFelulet::uj(
+                crate::tulajdonsag_munkas::TulajdonsagMunkas::indit(eredmeny_ki.clone()),
+            ),
             eredmeny_ki,
             munkak,
             gyoker,
@@ -452,6 +456,13 @@ impl Kezelo {
             Eredmeny::AllapotAdatok { adatok, kerelmek } => {
                 self.allapot_adatok_erkeztek(app, adatok, kerelmek);
             }
+            Eredmeny::Tulajdonsagok {
+                keres_id,
+                foto_ut,
+                sorok,
+            } => self
+                .tulajdonsag
+                .eredmeny_erkezett(app, keres_id, &foto_ut, sorok),
             Eredmeny::Csillagok { kepek } => self.csillagok_beallit(kepek),
             Eredmeny::MappaLeirasok { leirasok } => {
                 let sorok = self.allapot.borrow_mut().leirasok_beallit(leirasok);

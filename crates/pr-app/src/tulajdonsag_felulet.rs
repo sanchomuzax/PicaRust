@@ -5,8 +5,7 @@ use std::path::{Path, PathBuf};
 use pr_index::AllapotAdat;
 use slint::{ComponentHandle, ModelRc, VecModel};
 
-use crate::allapotsor::AllapotAdatok;
-use crate::nezo_felulet_beallitas::foto_video_e;
+use crate::munkasok::AllapotAdatok;
 use crate::racsmodell::Allapot;
 use crate::tulajdonsag_munkas::{TulajdonsagKeres, TulajdonsagMunkas};
 use crate::{AppWindow, TulajdonsagAllapot, TulajdonsagSor};
@@ -110,7 +109,8 @@ impl TulajdonsagFelulet {
             keres_id: self.keres_id,
             foto_ut: foto.ut.clone(),
             meret: foto.meret,
-            video: foto_video_e(foto),
+            video: pr_scan::fajltipusok::media_fajta(&foto.ut)
+                == Some(pr_scan::fajltipusok::Fajta::Video),
             allapot: adat,
             gyorstar: gyorstar.to_path_buf(),
         });

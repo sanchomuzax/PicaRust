@@ -164,6 +164,24 @@ fn a_menusor_lathato_felirataiban_nincs_picasapy() -> Result<(), String> {
 }
 
 #[test]
+fn a_nezet_tulajdonsag_pipaja_a_fiok_nyitott_allapotat_mutatja() -> Result<(), String> {
+    let proba = Proba::uj()?;
+    let tulajdonsag = proba.app.global::<crate::TulajdonsagAllapot>();
+    tulajdonsag.set_nyitva(false);
+    assert!(!super::pipalt(
+        "menuViewProperties",
+        &super::ProgramAllapot::olvas(&proba.app)
+    ));
+
+    tulajdonsag.set_nyitva(true);
+    assert!(super::pipalt(
+        "menuViewProperties",
+        &super::ProgramAllapot::olvas(&proba.app)
+    ));
+    Ok(())
+}
+
+#[test]
 fn csak_a_modellben_felsorolt_feltetetes_tetel_rejtett() {
     let felteteles: Vec<&str> = bejar()
         .iter()

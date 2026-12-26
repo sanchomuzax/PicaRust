@@ -162,7 +162,7 @@ fn olvas_ini_szemelyeket(foto_ut: &Path, gyorstar: &Path) -> Vec<String> {
 }
 
 fn unix_helyi_iso(utc_mp: i64) -> Option<String> {
-    let eltolas = i64::from(pr_index::helyi_eltolas(utc_mp));
+    let eltolas = i64::from(pr_index::helyi_eltolas(utc_mp)?);
     let helyi = utc_mp.checked_add(eltolas)?;
     let napok = helyi.div_euclid(86_400);
     let mp_napban = helyi.rem_euclid(86_400);
