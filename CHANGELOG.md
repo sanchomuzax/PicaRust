@@ -6,6 +6,10 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.108.0] - 2026-12-26
+
+- A Beállítások ablakban bekapcsolt egykattintásos kilépés már egérkattintással is bezárja a nézőt. Az ablak teljesen kezelhető billentyűzettel, a tallózás hibája és a bezárás kérdése az ablak fölött jelenik meg, és az OK után megérkező mappaválasztás sem vész el. Hálózati importálási cél nem kerül a figyelt mappák közé. (#874)
+
 ## [0.107.0] - 2026-12-26
 
 - Az Átnevezés dátuma Windowson a hónapok és a napok nevét tartalmazó rövid dátumformát is követi. A nézőből indított átnevezés után a rács korábbi kijelölése megmarad. (#702)
