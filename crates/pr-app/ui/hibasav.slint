@@ -28,6 +28,8 @@ export global HibasavAllapot {
     // az eredetibe mentés kötege (#872): hány képet ment (0: nem fut), és hol tart
     in-out property <int> mentes-db;
     in-out property <float> mentes-szazalek;
+    // a köteg visszaállítás (#873): más a felirata
+    in-out property <bool> mentes-visszaallitas;
     // A színkeresés tájékoztatójának sorai; üres listánál nem látszik.
     in-out property <[string]> szinindex-sorok;
     // Fut a besorolás: látszik a Leállítás gomb.
@@ -351,7 +353,9 @@ component MentesHaladas inherits Rectangle {
         y: 11px;
         width: 230px;
         height: 17px;
-        text: (HibasavAllapot.mentes-db > 1 ? HibasavAllapot.mentes-db + " fájl mentése " : "Fájl mentése: ") + HibasavAllapot.mentes-szazalek.to-fixed(1) + "%";
+        text: HibasavAllapot.mentes-visszaallitas && HibasavAllapot.mentes-db > 0
+            ? "Fájlok visszaállítása"
+            : (HibasavAllapot.mentes-db > 1 ? HibasavAllapot.mentes-db + " fájl mentése " : "Fájl mentése: ") + HibasavAllapot.mentes-szazalek.to-fixed(1) + "%";
         color: #1c1b19;
         font-size: 12px;
     }
