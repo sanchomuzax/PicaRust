@@ -291,7 +291,7 @@ impl Proba {
     }
 
     /// A kép cellájának közepe; a rácsot előbb a sorához görgeti.
-    fn cella_kozepe(&mut self, index: usize) -> Result<(f32, f32), String> {
+    pub(super) fn cella_kozepe(&mut self, index: usize) -> Result<(f32, f32), String> {
         let (sor, oszlop, sor_magassag, sorok) = {
             let allapot = self.kezelo.allapot.borrow();
             let sor = crate::elrendezes::foto_sora(&allapot.sorok, index)

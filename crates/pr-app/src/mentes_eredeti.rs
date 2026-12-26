@@ -36,7 +36,7 @@ const ZAR_KESLELTETES: Duration = Duration::from_millis(50);
 const SZERKESZTES_VALTOZOTT: &str = "a kép vagy a szerkesztése mentés közben változott";
 
 /// A sikertelen mentés oka a PicasaPy `save_error_kind.py` ágai szerint.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Hiba {
     /// Lemezhiba a hibakóddal: 11 hozzáférés, 10 hiányzó fájl, 12 megtelt meghajtó, 2 egyéb.
     Lemez(u8),
@@ -46,6 +46,10 @@ pub(crate) enum Hiba {
     NincsEredeti,
     /// Nincs visszavonható mentés (#873).
     NincsMentes,
+    /// A régi helyű pillanatkép gazdája nem dönthető el; a teljes üzenet (#873).
+    Ketertelmu(String),
+    /// A hibaági visszaírás is elbukott, az állapot eltér; a teljes üzenet (#873).
+    Elter(String),
 }
 
 impl From<io::Error> for Hiba {
@@ -74,6 +78,8 @@ pub(crate) enum Pont {
     Ini,
     /// Egy cserélő átnevezés előtt (a képcsere és a visszaírás is).
     Atnevezes,
+    /// Az állapotfájl cserélő átnevezése előtt.
+    AllapotAtnevezes,
 }
 
 /// A kép mentendő szerkesztése a mappa ini-jéből.
@@ -448,22 +454,38 @@ fn pillanatkepet_ir(
     Ok(cel)
 }
 
+/// Mi legyen az eredetik ini-jének feliratsoraival.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum FeliratSorsa {
+    /// Ez a mentés égette rá a feliratot: a sorai az övéi.
+    Beir,
+    /// A korábbi mentés sorai maradnak, a visszavonás az állapotból tudja, kié.
+    Marad,
+    /// Gazdátlan sorok: a visszavonás tévesen visszaírná őket.
+    Torol,
+}
+
+impl FeliratSorsa {
+    fn valaszt(feliratos: bool, uj_masolat: bool, van_allapot: bool) -> Self {
+        match (feliratos, uj_masolat || !van_allapot) {
+            (true, _) => Self::Beir,
+            (false, true) => Self::Torol,
+            (false, false) => Self::Marad,
+        }
+    }
+}
+
 /// Az eredetik ini-je: a lánc, a mentés előtti idő, a képre került felirat, és az eredeti meg
 /// a mostani kép közti összesített forgatás és tükrözés (erre épül a Visszaállítás, #873).
 fn eredeti_inibe(
     cel: &Path,
     nev: &str,
     terv: &Terv,
-    feliratos: bool,
+    felirat: FeliratSorsa,
     modositva: SystemTime,
     uj_masolat: bool,
 ) -> io::Result<()> {
     let ido = moddate(modositva);
-    let mut kulcsok = vec![("moddate", ido)];
-    if feliratos {
-        kulcsok.extend(terv.text.clone().map(|t| ("text", t)));
-        kulcsok.extend(terv.textactive.clone().map(|t| ("textactive", t)));
-    }
     let mostani = Allas::ini_bol(terv.tukrozes, terv.forgatas);
     dokumentum_frissit(cel, false, |dok| {
         // friss másolatnál nincs előzmény, egy ott maradt bejegyzés elavult
@@ -479,8 +501,13 @@ fn eredeti_inibe(
         } else {
             dok.ertek_beallitva(nev, "filters", &terv.lanc)?
         };
-        for (kulcs, ertek) in &kulcsok {
-            uj = uj.ertek_beallitva(nev, kulcs, ertek)?;
+        uj = uj.ertek_beallitva(nev, "moddate", &ido)?;
+        for (kulcs, ertek) in [("text", &terv.text), ("textactive", &terv.textactive)] {
+            uj = match (felirat, ertek) {
+                (FeliratSorsa::Marad, _) => uj,
+                (FeliratSorsa::Beir, Some(ertek)) => uj.ertek_beallitva(nev, kulcs, ertek)?,
+                (FeliratSorsa::Beir | FeliratSorsa::Torol, _) => uj.kulcs_torolve(nev, kulcs)?,
+            };
         }
         uj = if forgatas == 0 {
             uj.kulcs_torolve(nev, "rotate")?
@@ -621,14 +648,27 @@ pub(crate) fn kep_mentese_pontokkal(
         };
         nyom.ini = Some((eredeti_ini.clone(), elotte));
         let pillanatkep = pillanatkepet_ir(mappa, nev, &eredeti, &adatok, &mut nyom)?;
-        let meta =
-            vissza::mentes_meta_mentese(&pillanatkep, nev, &fo_dokumentum, &eredeti_ini, &kodolt)?;
-        nyom.fajlok.push(meta);
+        let adatai = vissza::MentesAdatai {
+            elotte: &eredeti,
+            kiirt: &kodolt,
+            feliratos,
+            uj_masolat,
+        };
+        let allapot = vissza::mentes_meta_mentese(
+            &pillanatkep,
+            nev,
+            &fo_dokumentum,
+            &eredeti_ini,
+            &adatai,
+            pont,
+        )?;
+        let felirat = FeliratSorsa::valaszt(feliratos, uj_masolat, allapot.is_some());
+        nyom.fajlok.extend(allapot);
         let atmeneti = atmeneti_ut(ut);
         nyom.atmeneti = Some(atmeneti.clone());
         uj_fajlba(&atmeneti, &kodolt, Some(adatok.permissions()), None)?;
         pont(Pont::Atmeneti)?;
-        eredeti_inibe(&eredeti_ini, nev, &terv, feliratos, modositva, uj_masolat)?;
+        eredeti_inibe(&eredeti_ini, nev, &terv, felirat, modositva, uj_masolat)?;
         // közben más nem írt sem a képbe, sem a szerkesztésbe
         if fs::read(ut)? != eredeti || Terv::ini_bol(&betolt_vagy_ures(&fo_ini)?, nev) != terv {
             return Err(io::Error::other(SZERKESZTES_VALTOZOTT));
@@ -698,7 +738,7 @@ pub(crate) mod kapu {
     }
 
     pub(super) fn varj(ut: &Path, pont: Pont) {
-        if pont != Pont::Atmeneti {
+        if !matches!(pont, Pont::Atmeneti | Pont::Csere) {
             return;
         }
         let kapu = {

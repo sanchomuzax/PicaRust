@@ -16,6 +16,9 @@ export global MentesAllapot {
     in property <bool> van-mentendo;
     in property <bool> van-visszaallithato;
     in property <int> vissza-kijelolt-db;
+    // a Visszaállítás két kérdésén a billentyűvel kijelölt gomb balról számolva; -1: még nem
+    // lépett, a fókusz láthatatlanul a Mégsén áll (PicasaPy `SaveDialogs.qml`)
+    in-out property <int> fokusz: -1;
     // a Fájl ▸ Mentés és a Ctrl+S engedélye (PicasaPy szerint csak filters=, háttérszál méri)
     in property <bool> van-menu-mentendo;
     // a mappafejléc gombjának frissítési számlálója
@@ -29,21 +32,42 @@ export global MentesAllapot {
     callback valasz(bool, bool);
     callback vissza-valasz(int);
 
-    // a PicasaPy-ban a kérdés gombján áll a fókusz: a szóköz nyomja meg, az Enter nem tesz
-    // semmit; a hibaablakot az Enter is bezárja
-    public function billentyu(text: string) {
+    // a fókuszban lévő gomb művelete (`vissza-valasz`): 1 Visszaállítás, 2 Mentés visszavonása,
+    // 3 az ellenére is, 0 Mégse (az utolsó gomb)
+    pure function fokuszalt-muvelet() -> int {
+        if (self.fokusz < 0) {
+            return 0;
+        }
+        if (self.parbeszed == 5) {
+            return self.fokusz == 0 ? 3 : 0;
+        }
+        if (self.vissza-kijelolt-db == 1) {
+            return self.fokusz == 0 ? 1 : (self.fokusz == 1 ? 2 : 0);
+        }
+        return self.fokusz == 0 ? 1 : 0;
+    }
+
+    // a PicasaPy-ban a kérdés gombján áll a fókusz: a szóköz nyomja meg, az Enter a Mentés
+    // kérdésén nem tesz semmit; a hibaablakot az Enter is bezárja. A Visszaállítás kérdésein a
+    // Tab és a Shift+Tab körbejár, az Enter csak a Mégsét nyomja meg.
+    public function billentyu(text: string, shift: bool) {
+        let kerdes = self.parbeszed == 4 || self.parbeszed == 5;
         if (text == Key.Escape) {
-            if (self.parbeszed == 4 || self.parbeszed == 5) {
+            if (kerdes) {
                 self.vissza-valasz(0);
             } else {
                 self.valasz(false, false);
             }
-        } else if (text == Key.Space || (text == Key.Return && (self.parbeszed == 3 || self.parbeszed == 4 || self.parbeszed == 5))) {
-            if (self.parbeszed == 4 || self.parbeszed == 5) {
-                self.vissza-valasz(0);
-            } else {
-                self.valasz(true, self.ne-kerdezzen);
+        } else if (kerdes && (text == Key.Tab || text == Key.Backtab)) {
+            let db = self.parbeszed == 4 && self.vissza-kijelolt-db == 1 ? 3 : 2;
+            let hely = self.fokusz < 0 ? db - 1 : self.fokusz;
+            self.fokusz = mod(hely + (text == Key.Backtab || shift ? db - 1 : 1), db);
+        } else if (kerdes && (text == Key.Space || text == Key.Return)) {
+            if (text == Key.Space || self.fokuszalt-muvelet() == 0) {
+                self.vissza-valasz(self.fokuszalt-muvelet());
             }
+        } else if (text == Key.Space || (text == Key.Return && self.parbeszed == 3)) {
+            self.valasz(true, self.ne-kerdezzen);
         }
     }
 }
@@ -52,6 +76,8 @@ component MentesVisszaGomb inherits Rectangle {
     in property <string> felirat;
     in property <length> szelesseg: 96px;
     in property <int> muvelet;
+    // a gomb sorszáma a billentyűs léptetéshez
+    in property <int> hely;
     // a felirat mért eltolása a Qt raszteréhez képest
     in property <length> felirat-dx: 1px;
     in property <length> felirat-dy: 1px;
@@ -60,7 +86,8 @@ component MentesVisszaGomb inherits Rectangle {
     height: 25px;
     border-width: 1px;
     border-radius: 2px;
-    border-color: #a7a7a7;
+    // a billentyűvel elért gomb kerete a PicasaPy képén mért kék
+    border-color: MentesAllapot.fokusz == root.hely ? #698697 : #a7a7a7;
     background: erint.pressed
         ? @linear-gradient(180deg, #d4d4d4 0%, #e8e8e8 100%)
         : @linear-gradient(180deg, #fdfdfd 0%, #e8e8e8 100%);
@@ -227,6 +254,7 @@ export component MentesKerdes inherits Rectangle {
             felirat: "Visszaállítás";
             szelesseg: 80px;
             muvelet: 1;
+            hely: 0;
         }
         if MentesAllapot.parbeszed == 4 && MentesAllapot.vissza-kijelolt-db == 1: MentesVisszaGomb {
             x: 175px;
@@ -235,6 +263,7 @@ export component MentesKerdes inherits Rectangle {
             szelesseg: 126px;
             felirat-dx: 0px;
             muvelet: 2;
+            hely: 1;
         }
         if MentesAllapot.parbeszed == 5: MentesVisszaGomb {
             x: 140px;
@@ -243,6 +272,7 @@ export component MentesKerdes inherits Rectangle {
             szelesseg: 160px;
             felirat-dy: 0px;
             muvelet: 3;
+            hely: 0;
         }
         if MentesAllapot.parbeszed != 3 && MentesAllapot.parbeszed != 4 && MentesAllapot.parbeszed != 5: MentesGomb {
             x: 220px;
@@ -262,6 +292,7 @@ export component MentesKerdes inherits Rectangle {
             felirat: "Mégse";
             szelesseg: 80px;
             muvelet: 0;
+            hely: MentesAllapot.vissza-kijelolt-db == 1 ? 2 : 1;
         }
         if MentesAllapot.parbeszed == 5: MentesVisszaGomb {
             x: 306px;
@@ -270,6 +301,7 @@ export component MentesKerdes inherits Rectangle {
             felirat-dy: 0px;
             szelesseg: 80px;
             muvelet: 0;
+            hely: 1;
         }
     }
 }

@@ -111,8 +111,172 @@ def vegallapot(munka: Path, kimenet: Path, bemenet: Path, nev: str) -> None:
     )
 
 
+#: A billentyűmérés lépéssorai: a fókuszléptetések után az utolsó gomb a kérdésé.
+BILLENTYUSOROK = (
+    ("szokoz",),
+    ("enter",),
+    ("esc",),
+    ("tab", "tab", "tab", "tab"),
+    ("shift-tab", "shift-tab", "shift-tab", "shift-tab"),
+    ("tab", "szokoz"),
+    ("tab", "enter"),
+    ("tab", "tab", "szokoz"),
+    ("tab", "tab", "enter"),
+    ("shift-tab", "szokoz"),
+    ("shift-tab", "enter"),
+    ("shift-tab", "shift-tab", "szokoz"),
+    ("shift-tab", "shift-tab", "enter"),
+)
+
+
+def billentyuk(qt_app, ablak, kimenet: Path, nyit, kerdes, nev: str) -> list[str]:
+    """Melyik gombon áll a fókusz az egyes billentyűk után, és mit indít a kérdés."""
+    from PySide6.QtCore import QMetaObject, QObject, Qt
+    from PySide6.QtTest import QTest
+
+    gombok = {
+        "szokoz": (Qt.Key.Key_Space, Qt.KeyboardModifier.NoModifier),
+        "enter": (Qt.Key.Key_Return, Qt.KeyboardModifier.NoModifier),
+        "esc": (Qt.Key.Key_Escape, Qt.KeyboardModifier.NoModifier),
+        "tab": (Qt.Key.Key_Tab, Qt.KeyboardModifier.NoModifier),
+        "shift-tab": (Qt.Key.Key_Backtab, Qt.KeyboardModifier.ShiftModifier),
+    }
+    esemenyek: list[str] = []
+    kerdes.accepted.connect(lambda: esemenyek.append("elfogadva"))
+    kerdes.rejected.connect(lambda: esemenyek.append("elvetve"))
+    undo = ablak.findChild(QObject, "revertUndoSaveButton")
+    if undo is not None:
+        undo.clicked.connect(lambda: esemenyek.append("visszavonas"))
+
+    def fokusz() -> str:
+        elem = ablak.activeFocusItem()
+        if elem is None:
+            return "nincs"
+        return elem.property("objectName") or elem.property("text") or "egyeb"
+
+    def var_egy_kicsit() -> None:
+        for _ in range(10):
+            qt_app.processEvents()
+            time.sleep(0.01)
+
+    sorok = []
+    for sor in BILLENTYUSOROK:
+        nyit()
+        var(qt_app, lambda: bool(kerdes.property("opened")), f"{nev} nem nyílt meg")
+        var_egy_kicsit()
+        esemenyek.clear()
+        naplo = [f"indulas={fokusz()}"]
+        for lepes, billentyu in enumerate(sor):
+            QTest.keyClick(ablak, *gombok[billentyu])
+            var_egy_kicsit()
+            naplo.append(f"{billentyu}={fokusz()}")
+            if sor == ("tab", "tab", "tab", "tab") and lepes < 3:
+                ablak.grabWindow().save(str(kimenet / f"{nev}-fokusz-{lepes + 1}.png"))
+        naplo.append(f"nyitva={bool(kerdes.property('visible'))}")
+        naplo.append(f"eredmeny={','.join(esemenyek) or 'semmi'}")
+        sorok.append(f"{nev} {'+'.join(sor)}: {'; '.join(naplo)}")
+        QMetaObject.invokeMethod(kerdes, "close", Qt.ConnectionType.DirectConnection)
+        var(qt_app, lambda: not kerdes.property("visible"), f"{nev} nem zárult be")
+        var_egy_kicsit()
+    return sorok
+
+
+def nezo_menu(qt_app, ablak, foto_sor: int, kimenet: Path) -> None:
+    """A néző jobb gombos menüje mentett képen, és a Visszaállítás sorának helye."""
+    from PySide6.QtCore import Q_ARG, QMetaObject, QObject, QPoint, QPointF, Qt
+    from PySide6.QtTest import QTest
+
+    def pihen() -> None:
+        for _ in range(50):
+            qt_app.processEvents()
+            time.sleep(0.02)
+
+    QMetaObject.invokeMethod(
+        ablak,
+        "openPhotoViewer",
+        Qt.ConnectionType.DirectConnection,
+        Q_ARG("QVariant", foto_sor),
+    )
+    var(qt_app, lambda: bool(ablak.property("viewerOpen")), "a néző nem nyílt meg")
+    pihen()
+    QTest.mouseClick(
+        ablak,
+        Qt.MouseButton.RightButton,
+        Qt.KeyboardModifier.NoModifier,
+        QPoint(640, 330),
+    )
+    menu_mentese(qt_app, ablak, kimenet, "viewerMenuRevert", "nezo-menu")
+
+
+def menu_mentese(qt_app, ablak, kimenet: Path, azonosito: str, nev: str) -> None:
+    """A nyitott helyi menü képe (`<nev>.png`) és a megadott tétel helye (`<nev>.txt`)."""
+    from PySide6.QtCore import QObject, QPointF
+    from PySide6.QtGui import QPainter
+
+    var(
+        qt_app,
+        lambda: ablak.findChild(QObject, azonosito) is not None,
+        f"a(z) {nev} nem nyílt meg",
+    )
+    for _ in range(50):
+        qt_app.processEvents()
+        time.sleep(0.02)
+    sor = ablak.findChild(QObject, azonosito)
+    hely = sor.mapToScene(QPointF(0, 0))
+    kep = ablak.grabWindow()
+    # a menü külön ablakba is nyílhat: azt a helyére rajzoljuk a főablak képén
+    menu_ablak = sor.window()
+    if menu_ablak is not None and menu_ablak != ablak:
+        eltolas = QPointF(menu_ablak.x() - ablak.x(), menu_ablak.y() - ablak.y())
+        festo = QPainter(kep)
+        festo.drawImage(eltolas, menu_ablak.grabWindow())
+        festo.end()
+        hely += eltolas
+    kep.save(str(kimenet / f"{nev}.png"))
+    (kimenet / f"{nev}.txt").write_text(
+        f"{azonosito}={hely.x():.0f},{hely.y():.0f},"
+        f"{sor.width():.0f}x{sor.height():.0f} "
+        f"engedelyezett={sor.property('enabled')}\n",
+        encoding="utf-8",
+    )
+
+
+def racs_menu(qt_app, ablak, foto_sor: int, kimenet: Path) -> None:
+    """A rács helyi menüje mentett képen, a (320, 300) pontban nyitva."""
+    from PySide6.QtCore import Q_ARG, QMetaObject, Qt
+
+    for _ in range(50):
+        qt_app.processEvents()
+        time.sleep(0.02)
+    QMetaObject.invokeMethod(
+        ablak,
+        "openPhotoContextMenu",
+        Qt.ConnectionType.DirectConnection,
+        Q_ARG("QVariant", foto_sor),
+        Q_ARG("QVariant", ablak.contentItem()),
+        Q_ARG("QVariant", 320),
+        Q_ARG("QVariant", 300),
+    )
+    menu_mentese(qt_app, ablak, kimenet, "contextMenuRevert", "racs-menu")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--billentyuk",
+        action="store_true",
+        help="a két kérdés billentyűkezelésének mérése (fókusz és kiváltott művelet)",
+    )
+    parser.add_argument(
+        "--nezo-menu",
+        action="store_true",
+        help="a néző jobb gombos menüje (nezo-menu.png és a Visszaállítás sorának helye)",
+    )
+    parser.add_argument(
+        "--racs-menu",
+        action="store_true",
+        help="a rács helyi menüje (racs-menu.png és a Visszaállítás sorának helye)",
+    )
     parser.add_argument("--picasapy", type=Path, required=True)
     parser.add_argument("--munka", type=Path, required=True)
     parser.add_argument("--kimenet", type=Path, required=True)
@@ -230,6 +394,13 @@ def main() -> None:
     ablak.setProperty("selectedIndexes", [foto_sor])
     ablak.setProperty("selectedIndex", foto_sor)
 
+    if args.nezo_menu:
+        nezo_menu(qt_app, ablak, foto_sor, kimenet)
+        return
+    if args.racs_menu:
+        racs_menu(qt_app, ablak, foto_sor, kimenet)
+        return
+
     loader = ablak.findChild(QObject, "saveDialogsLoader")
     if loader is None:
         raise RuntimeError("a SaveDialogs betöltő nem található")
@@ -240,6 +411,32 @@ def main() -> None:
     confirm = ablak.findChild(QObject, "revertConfirmDialog")
     if confirm is None:
         raise RuntimeError("a Visszaállítás kérdése nem épült fel")
+    if args.billentyuk:
+        naplo = []
+        # minden próba friss, mentett másolatról indul: a Visszaállítás is lefuthat
+        eredeti_bajtok = foto.read_bytes()
+
+        def egy_kep() -> None:
+            foto.write_bytes(eredeti_bajtok)
+            dialogs.openRevert([foto_sor])
+
+        egy_kep()
+        var(qt_app, lambda: bool(confirm.property("opened")), "a kérdés nem nyílt meg")
+        QMetaObject.invokeMethod(confirm, "close", Qt.ConnectionType.DirectConnection)
+        var(qt_app, lambda: not confirm.property("visible"), "a kérdés nem zárult be")
+        naplo += billentyuk(qt_app, ablak, kimenet, egy_kep, confirm, "kerdes")
+        changed = ablak.findChild(QObject, "revertChangedDialog")
+
+        def kulso() -> None:
+            changed.setProperty("changedCount", 1)
+            QMetaObject.invokeMethod(changed, "open", Qt.ConnectionType.DirectConnection)
+
+        naplo += billentyuk(qt_app, ablak, kimenet, kulso, changed, "kulso")
+        (kimenet / "billentyuk.txt").write_text("\n".join(naplo) + "\n", encoding="utf-8")
+        print("\n".join(naplo))
+        sys.stdout.flush()
+        os._exit(0)
+
     sorok = []
     # több kijelölt kép: nincs Mentés visszavonása gomb és magyarázó sor
     dialogs.openRevert([foto_sor, 0 if foto_sor else 1])

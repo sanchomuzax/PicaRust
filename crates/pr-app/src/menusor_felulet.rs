@@ -180,7 +180,7 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
         "menuFileMoveToNewFolder" => Some(Parancs::UjMappaba(false)),
         "menuFileNewAlbum" => Some(Parancs::UjAlbum),
         "menuFileSave" => Some(Parancs::Mentes),
-        "menuFileRevert" => Some(Parancs::Visszaallitas),
+        "menuFileRevert" | "contextMenuRevert" | "viewerMenuRevert" => Some(Parancs::Visszaallitas),
         "menuFileSaveAs" => Some(Parancs::MentesMasolat(true)),
         "menuFileSaveCopy" => Some(Parancs::MentesMasolat(false)),
         "menuFileRename" | "menuBatchRename" => Some(Parancs::Atnevezes),

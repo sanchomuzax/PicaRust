@@ -126,7 +126,7 @@ fn koteg(
             break;
         }
         let eredmeny = if friss_ini {
-            std::panic::catch_unwind(|| muvelet(&ut)).unwrap_or(Err(panik))
+            std::panic::catch_unwind(|| muvelet(&ut)).unwrap_or_else(|_| Err(panik.clone()))
         } else {
             Err(Hiba::Lemez(2))
         };
@@ -200,7 +200,13 @@ fn munkas_szal(
             Keres::Vissza(muvelet, utak) => {
                 let friss_ini = bevarva();
                 let panik = Hiba::Lemez(2);
-                let vegrehajt = |ut: &Path| muvelet.vegrehajt(ut);
+                let vegrehajt = |ut: &Path| {
+                    let eredmeny = muvelet.vegrehajt(ut);
+                    if let (Ok(()), Some(gyorstar)) = (&eredmeny, gyorstar.as_deref()) {
+                        crate::belyeg_szerkesztes::elavult_belyegek_torlese(ut, gyorstar);
+                    }
+                    eredmeny
+                };
                 Valasz::VisszaKesz(
                     muvelet,
                     koteg(utak, friss_ini, &leallas, &ki, panik, vegrehajt),
@@ -220,7 +226,11 @@ fn hibauzenetek(hibak: &[(PathBuf, Hiba)]) -> Vec<(&'static str, String)> {
             let nev = ut.file_name().unwrap_or_default().to_string_lossy();
             Some(format!("{UZENET_LEMEZ}\n\n{nev}\nhiba({kod})"))
         }
-        Hiba::Formatum | Hiba::NincsEredeti | Hiba::NincsMentes => None,
+        Hiba::Formatum
+        | Hiba::NincsEredeti
+        | Hiba::NincsMentes
+        | Hiba::Ketertelmu(_)
+        | Hiba::Elter(_) => None,
     });
     let formatum = hibak
         .iter()
@@ -450,6 +460,7 @@ impl Felulet {
                     ablak.set_van_mentendo(van && !sor.probalt.is_empty());
                     ablak.set_van_visszaallithato(van_eredeti && !sor.probalt.is_empty());
                     ablak.set_van_menu_mentendo(menu_van && !sor.probalt.is_empty());
+                    crate::helyimenu_felulet::visszaallitas_engedelye(app);
                 }
                 if self.fejlecek.borrow_mut().rogzit(mappak) {
                     ablak.set_valtozat(ablak.get_valtozat().wrapping_add(1));

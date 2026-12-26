@@ -420,3 +420,7 @@ fn a_hibaag_a_kozben_erkezett_idegen_modositast_megtartja() -> Eredmeny {
     }
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "mentes_eredeti_vissza_lelet_tesztek.rs"]
+mod lelet;

@@ -5,15 +5,22 @@
 //! A pillanatkép nélkül maradt vagy más képhez tartozó állapotfájl érvénytelen: a mentés
 //! felülírja, a visszavonás csak a mentett kép egyező aláírásával veszi figyelembe.
 
+use std::ffi::OsString;
+use std::fmt::Write as _;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
-use super::super::{atmeneti_ut, uj_fajlba};
+use super::super::{lecserel, uj_fajlba, Pont};
 
 const VEGE: &str = ".picarust-state";
-const KEZDET: &[u8] = b"PicaRust #873\0\x02";
+const KEZDET: &[u8] = b"PicaRust #873\0\x03";
 const HIANYZO: u32 = u32::MAX;
+/// A fájlnevek hossza legfeljebb ennyi bájt a szokásos fájlrendszereken.
+const NEV_MAX: usize = 255;
+/// Hosszú képnévnél ennyi bájt marad meg a név elejéből.
+const NEV_ELEJE: usize = 200;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Allapot {
@@ -27,14 +34,38 @@ pub(super) struct Allapot {
     pub(super) masolat_meret: u64,
     /// Visszaállítás vagy visszavonás után nincs figyelmeztetés (PicasaPy `forget`).
     pub(super) elfelejtve: bool,
+    /// A mentés előtti kép tartalom-aláírása: ez köti az állapotot a pillanatképhez.
+    pub(super) elozo: [u8; 32],
+    /// A mentés ráégette a feliratot a képre.
+    pub(super) felirat_egett: bool,
+    /// Az eredetik ini-jének `text` és `textactive` sora a mentés előtt.
+    pub(super) elozo_felirat: [Option<String>; 2],
 }
 
-/// A pillanatképhez tartozó állapotfájl útja.
+/// A pillanatképhez tartozó állapotfájl útja. Ha a név a végződéssel nem férne a 255 bájtba,
+/// a név eleje és a teljes név lenyomata azonosítja.
 pub(crate) fn allapotfajl(pillanatkep: &Path) -> PathBuf {
     let nev = pillanatkep.file_name().unwrap_or_default();
-    let mut teljes = nev.to_os_string();
+    let mut teljes: OsString = if nev.len() + VEGE.len() <= NEV_MAX {
+        nev.to_os_string()
+    } else {
+        rovid_nev(&nev.to_string_lossy()).into()
+    };
     teljes.push(VEGE);
     pillanatkep.with_file_name(teljes)
+}
+
+fn rovid_nev(nev: &str) -> String {
+    let vege = (0..=NEV_ELEJE)
+        .rev()
+        .find(|hely| nev.is_char_boundary(*hely))
+        .unwrap_or(0);
+    let mut rovid = format!("{}~", &nev[..vege]);
+    for bajt in &crate::gyujtemeny_jelszo::sha256(nev.as_bytes())[..8] {
+        // String-be írás nem hibázhat
+        let _ = write!(rovid, "{bajt:02x}");
+    }
+    rovid
 }
 
 /// A kísérőfájl és mellette a PicaRust állapotfájlja, ha van: együtt költöznek és törlődnek.
@@ -50,19 +81,29 @@ fn hibas() -> io::Error {
 fn kodolt(allapot: &Allapot) -> io::Result<Vec<u8>> {
     let mut ki = KEZDET.to_vec();
     for ertek in allapot.fo_forgatas.iter().chain(&allapot.eredeti_forgatas) {
-        match ertek {
-            Some(ertek) => {
-                let hossz = u32::try_from(ertek.len()).map_err(io::Error::other)?;
-                ki.extend_from_slice(&hossz.to_be_bytes());
-                ki.extend_from_slice(ertek.as_bytes());
-            }
-            None => ki.extend_from_slice(&HIANYZO.to_be_bytes()),
-        }
+        szoveg_ir(&mut ki, ertek.as_deref())?;
     }
     ki.extend_from_slice(&allapot.mentett);
     ki.extend_from_slice(&allapot.masolat_meret.to_be_bytes());
     ki.push(u8::from(allapot.elfelejtve));
+    ki.extend_from_slice(&allapot.elozo);
+    ki.push(u8::from(allapot.felirat_egett));
+    for ertek in &allapot.elozo_felirat {
+        szoveg_ir(&mut ki, ertek.as_deref())?;
+    }
     Ok(ki)
+}
+
+fn szoveg_ir(ki: &mut Vec<u8>, ertek: Option<&str>) -> io::Result<()> {
+    match ertek {
+        Some(ertek) => {
+            let hossz = u32::try_from(ertek.len()).map_err(io::Error::other)?;
+            ki.extend_from_slice(&hossz.to_be_bytes());
+            ki.extend_from_slice(ertek.as_bytes());
+        }
+        None => ki.extend_from_slice(&HIANYZO.to_be_bytes()),
+    }
+    Ok(())
 }
 
 /// A következő `hossz` bájt; a maradék a `bajtok`-ban marad.
@@ -99,6 +140,11 @@ fn dekodolt(teljes: &[u8]) -> io::Result<Allapot> {
                 .map_err(io::Error::other)?,
         ),
         elfelejtve: levag(&mut bajtok, 1)? != [0],
+        elozo: levag(&mut bajtok, 32)?
+            .try_into()
+            .map_err(io::Error::other)?,
+        felirat_egett: levag(&mut bajtok, 1)? != [0],
+        elozo_felirat: [szoveg_olvas(&mut bajtok)?, szoveg_olvas(&mut bajtok)?],
     };
     if bajtok.is_empty() {
         Ok(allapot)
@@ -114,12 +160,20 @@ pub(super) fn betolt(pillanatkep: &Path) -> Option<Allapot> {
     dekodolt(&bajtok).ok()
 }
 
-/// Az állapot atomikus kiírása; az ott maradt, gazdátlan állapotfájlt felülírja.
-pub(super) fn kiir(pillanatkep: &Path, allapot: &Allapot) -> io::Result<PathBuf> {
+/// Az állapot atomikus kiírása; az ott maradt, gazdátlan állapotfájlt felülírja. Az átmeneti
+/// név rövid, nem a kép nevéből képződik; zárolt célnál a csere újrapróbálkozik.
+pub(super) fn kiir(
+    pillanatkep: &Path,
+    allapot: &Allapot,
+    pont: &dyn Fn(Pont) -> io::Result<()>,
+) -> io::Result<PathBuf> {
+    static SORSZAM: AtomicUsize = AtomicUsize::new(0);
     let cel = allapotfajl(pillanatkep);
-    let atmeneti = atmeneti_ut(&cel);
+    let sorszam = SORSZAM.fetch_add(1, Ordering::Relaxed);
+    let atmeneti = cel.with_file_name(format!("{VEGE}-{}-{sorszam}", std::process::id()));
+    let atnevezes = |_: Pont| pont(Pont::AllapotAtnevezes);
     let eredmeny = uj_fajlba(&atmeneti, &kodolt(allapot)?, None, None)
-        .and_then(|()| fs::rename(&atmeneti, &cel));
+        .and_then(|()| lecserel(&atmeneti, &cel, &atnevezes));
     if eredmeny.is_err() {
         drop(fs::remove_file(&atmeneti));
     }

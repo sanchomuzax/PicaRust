@@ -40,9 +40,10 @@ pub(super) enum VisszaMuvelet {
 }
 
 /// Egy hibás fájl sora: a neve és az oka (PicasaPy `f"{path.name}: {error}"`).
-fn reszlet(ut: &Path, hiba: Hiba) -> String {
+fn reszlet(ut: &Path, hiba: &Hiba) -> String {
     let nev = ut.file_name().unwrap_or_default().to_string_lossy();
     match hiba {
+        Hiba::Ketertelmu(uzenet) | Hiba::Elter(uzenet) => format!("{nev}: {uzenet}"),
         Hiba::NincsEredeti => format!(
             "{nev}: Ehhez a képhez nincs megőrzött eredeti: {nev}. A kép melletti „Originals” és \
              „.picasaoriginals” nevű almappák egyikében sem találtuk meg a mentés előtti \
@@ -74,15 +75,17 @@ impl VisszaMuvelet {
             return Vec::new();
         }
         let lemez = hibak.iter().any(|(_, hiba)| matches!(hiba, Hiba::Lemez(_)));
-        if self == Self::Eredeti && lemez {
-            return vec![(CIM, UZENET_LEMEZ.to_owned())];
-        }
+        let altalanos = self == Self::Eredeti && lemez;
+        // az eltérő állapotról akkor is szólni kell, ha az általános lemezhiba-mondat jár
         let reszletek: Vec<String> = hibak
             .iter()
+            .filter(|(_, hiba)| !altalanos || matches!(hiba, Hiba::Elter(_)))
             .take(RESZLET_MAX)
-            .map(|(ut, hiba)| reszlet(ut, *hiba))
+            .map(|(ut, hiba)| reszlet(ut, hiba))
             .collect();
-        vec![(CIM_RESZLETEK, reszletek.join("\n"))]
+        let reszletezo = (!reszletek.is_empty()).then(|| (CIM_RESZLETEK, reszletek.join("\n")));
+        let altalanos = altalanos.then(|| (CIM, UZENET_LEMEZ.to_owned()));
+        altalanos.into_iter().chain(reszletezo).collect()
     }
 }
 
@@ -115,6 +118,7 @@ impl Felulet {
         ket_sor(&ablak, MAGYARAZO);
         ablak.set_vissza_kijelolt_db(i32::try_from(utak.len()).unwrap_or(i32::MAX));
         sor.vissza_celok = utak;
+        ablak.set_fokusz(-1);
         ablak.set_parbeszed(4);
     }
 
@@ -185,5 +189,6 @@ fn kulso_kerdes(app: &AppWindow, db: usize) {
     ablak.set_szoveg(sorok.join(" ").into());
     ket_sor(&ablak, sorok);
     ablak.set_masodik_sor("Vissza szeretne térni?".into());
+    ablak.set_fokusz(-1);
     ablak.set_parbeszed(5);
 }
