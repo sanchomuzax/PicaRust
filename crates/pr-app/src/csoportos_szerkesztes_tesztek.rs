@@ -132,10 +132,8 @@ fn csoportos_effekt_a_menubol_es_visszavonas() -> Eredmeny {
     let tartalom = ini(&mappa);
     assert!(tartalom.contains("filters=sepia=1;"), "{tartalom}");
     assert!(!tartalom.contains("bw=1;"), "{tartalom}");
-    assert!(
-        !tartalom.contains("backuphash="),
-        "az előző időbélyeg nem tért vissza: {tartalom}"
-    );
+    // a visszavonás is írás: mindkét érintett kép friss időbélyeget kap
+    assert_eq!(tartalom.matches("backuphash=").count(), 2, "{tartalom}");
     Ok(())
 }
 #[test]
@@ -151,22 +149,48 @@ fn forgatas_es_szoveg_a_menubol() -> Eredmeny {
     var(&mut proba, "vissza forgatás", |_| {
         ini(&mappa).matches("rotate=rotate(0)").count() == 2
     })?;
-    panel_vege(&mut proba)?;
-    assert!(van_visszavonas(), "a forgatás nem vonható vissza");
     proba.menupont_kattintas("menuPicture", "menuPictureHideText")?;
     var(&mut proba, "szöveg elrejtése", |_| {
         ini(&mappa).matches("textactive=0").count() == 2
     })?;
-    panel_vege(&mut proba)?;
     proba.menupont_kattintas("menuPicture", "menuPictureShowText")?;
     var(&mut proba, "szöveg megjelenítése", |_| {
         ini(&mappa).matches("textactive=1").count() == 2
     })?;
-    panel_vege(&mut proba)?;
-    proba.menupont_kattintas("menuEdit", "menuEditUndoBatchEdit")?;
-    var(&mut proba, "szöveg visszavonása", |_| {
-        ini(&mappa).matches("textactive=0").count() == 2
+    utemek(&mut proba, 2);
+    assert!(!panel(&proba).get_aktiv(), "panel csak az effektnél jár");
+    assert!(!van_visszavonas() && !elerheto(&proba, "menuEditUndoBatchEdit"));
+    Ok(())
+}
+/// Az effekt utáni forgatás és szövegváltás nem viszi el az effekt visszavonását, és a
+/// visszavonás után is megmarad.
+#[test]
+fn a_visszavonas_csak_az_effektet_veszi_vissza() -> Eredmeny {
+    let (mut proba, _tar, mappa, _orzo) = felulettel("csoportos-csak-effekt")?;
+    proba.kep_kattintas(0, &[])?;
+    // a három parancs várakozás nélkül követi egymást: egyik sem veszhet el
+    for tetel in [
+        "menuBatchBlackWhite",
+        "menuBatchRotateRight",
+        "menuPictureHideText",
+    ] {
+        proba.menupont_kattintas("menuPicture", tetel)?;
+    }
+    var(&mut proba, "mindhárom parancs", |_| {
+        let tartalom = ini(&mappa);
+        van_visszavonas()
+            && tartalom.contains("filters=sepia=1;bw=1;")
+            && tartalom.contains("rotate=rotate(1)")
+            && tartalom.matches("textactive=0").count() == 2
     })?;
+    proba.menupont_kattintas("menuEdit", "menuEditUndoBatchEdit")?;
+    var(&mut proba, "visszavonás", |_| {
+        !ini(&mappa).contains("bw=1;")
+    })?;
+    let tartalom = ini(&mappa);
+    assert!(tartalom.contains("filters=sepia=1;"), "{tartalom}");
+    assert!(tartalom.contains("rotate=rotate(1)"), "{tartalom}");
+    assert_eq!(tartalom.matches("textactive=0").count(), 2, "{tartalom}");
     Ok(())
 }
 #[test]
@@ -179,7 +203,10 @@ fn a_hatastalan_szovegparancs_nem_viszi_el_a_visszavonast() -> Eredmeny {
     assert_eq!(ini(&mappa).matches("sepia=1;").count(), 2);
     let elotte = ini(&mappa);
     proba.menupont_kattintas("menuPicture", "menuPictureHideText")?;
-    panel_vege(&mut proba)?;
+    for _ in 0..10 {
+        std::thread::sleep(Duration::from_millis(20));
+        utemek(&mut proba, 1);
+    }
     assert_eq!(ini(&mappa), elotte);
     assert!(van_visszavonas(), "az előző köteg visszavonása elveszett");
     proba.menupont_kattintas("menuEdit", "menuEditUndoBatchEdit")?;
@@ -195,6 +222,12 @@ fn a_lanc_bovitese_a_picasapy_szerint() -> Eredmeny {
     assert_eq!(lanc_bovitese("", "unsharp"), "unsharp2=1,0.600000;");
     assert_eq!(lanc_bovitese("redeye=1;bw=1;redeye=1;", "redeye"), "bw=1;");
     assert_eq!(lanc_bovitese("redeye=1;", "redeye"), "");
+    // futtatott PicasaPy (`EditSession`): üres tag kiesik, minden tag lezárva
+    assert_eq!(
+        lanc_bovitese("sepia=1;;bw=1", "warm"),
+        "sepia=1;bw=1;warm=1;"
+    );
+    assert_eq!(lanc_bovitese("bw=1;;redeye=1", "redeye"), "bw=1;");
     for azonosito in [
         "menuBatchRotateRight",
         "menuBatchRotateLeft",
@@ -218,11 +251,6 @@ fn a_lanc_bovitese_a_picasapy_szerint() -> Eredmeny {
         parancs("menuBatchAutoRedeye"),
         Some(CsoportosParancs::Effekt("redeye"))
     ));
-    // a beírt vörösszem tag valóban javít, nem azonosság
-    let kep = image::RgbImage::from_pixel(4, 4, image::Rgb([200, 40, 30]));
-    let javitott =
-        pr_render::alkalmaz(&lanc_bovitese("", "redeye"), &kep).map_err(|hiba| hiba.to_string())?;
-    assert_eq!(javitott.get_pixel(0, 0).0, [30, 30, 30]);
     Ok(())
 }
 #[test]
@@ -237,7 +265,7 @@ fn tizenegy_csoportos_pont_ini_bajtra() -> Eredmeny {
         ("menuBatchWarmify", "warm=1;"),
         ("menuBatchFilmGrain", "grain2=1;"),
         ("menuBatchBlackWhite", "bw=1;"),
-        ("menuBatchAutoRedeye", "redeye=1,autofull64();"),
+        ("menuBatchAutoRedeye", "redeye=1;"),
         ("menuBatchRotateRight", "rotate=rotate(1)"),
         ("menuBatchRotateLeft", "rotate=rotate(3)"),
     ];
@@ -299,8 +327,9 @@ fn video_kimarad_es_figyelmeztetes_jon() -> Eredmeny {
     assert!(!tartalom.contains("film.mp4"), "{tartalom}");
     let kesz = alkalmaz(&utak[1..], "bw", &AtomicBool::new(false), &|_, _, _| {});
     assert!(kesz.utak.is_empty() && kesz.figyelmeztetes.is_some());
+    // a forgatás figyelmeztetése a kattintáskor jön, nem a végén
     let kesz = forgat(&utak, 1, &AtomicBool::new(false), &|_, _, _| {});
-    assert!(kesz.figyelmeztetes.is_some());
+    assert!(kesz.figyelmeztetes.is_none() && kesz.korabbi.is_empty());
     assert!(ini(&mappa).contains("rotate=rotate(1)"));
     Ok(())
 }
@@ -374,10 +403,7 @@ fn kesobbi_mappa_hibaja_reszleges_eredmenyt_ad() -> Eredmeny {
     assert!(ini(&elso).contains("textactive=0"));
     let (elso, masodik, utak) = keszit("visszavonas", "[a.jpg]\nfilters=bw=1;\n".into())?;
     let korabbi = vec![
-        (
-            utak[0].clone(),
-            [Some("sepia=1;".into()), None, None, None, None],
-        ),
+        (utak[0].clone(), [Some("sepia=1;".into()), None]),
         (utak[1].clone(), Default::default()),
     ];
     let kesz = visszavonas(&korabbi, &AtomicBool::new(false), &|_, _, _| {});
@@ -469,32 +495,6 @@ fn megse_gomb_megszakit_es_a_panel_huzhato() -> Eredmeny {
     }
     assert_eq!(panel(&proba).get_eltolas_x(), -40.0, "a panel nem húzható");
     assert_eq!(panel(&proba).get_eltolas_y(), 30.0, "a panel nem húzható");
-    // a forgatás és a szöveg is panelt kap, Mégse gombbal
-    panel(&proba).set_aktiv(false);
-    panel(&proba).set_eltolas_x(0.0);
-    panel(&proba).set_eltolas_y(0.0);
-    // a b.jpg már rejtett szövegű, ezért az elrejtés után két sor áll
-    for (tetel, jel, darab) in [
-        ("menuBatchRotateRight", "rotate=rotate(1)", 1),
-        ("menuPictureHideText", "textactive=0", 2),
-    ] {
-        proba.menupont_kattintas("menuPicture", tetel)?;
-        assert!(
-            panel(&proba).get_aktiv() && panel(&proba).get_osszes() == 2,
-            "{tetel}: nincs panel"
-        );
-        proba.kattint(926.0, 250.0, &[]);
-        panel_vege(&mut proba)?;
-        assert_eq!(
-            ini(&mappa).matches(jel).count(),
-            darab,
-            "{tetel}: az első mappa nem íródott"
-        );
-        assert!(
-            !ini(&mappa2).contains(jel),
-            "{tetel}: a második mappa is íródott"
-        );
-    }
     Ok(())
 }
 #[test]
