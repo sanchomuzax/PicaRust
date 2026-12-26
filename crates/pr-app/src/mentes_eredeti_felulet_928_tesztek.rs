@@ -127,7 +127,7 @@ fn tobb_kep_visszaallitasa_mindket_belyegkepet_frissiti() -> Eredmeny {
 }
 
 #[test]
-fn tobb_kep_mentesenek_visszavonasa_utan_a_mappafejlec_ujra_mentheto() -> Eredmeny {
+fn tobb_mentett_kep_kozul_egy_visszavonasa_utan_a_mappafejlec_ujra_mentheto() -> Eredmeny {
     let ini = "[kep.jpg]\nfilters=sepia=1;\n[b.jpg]\nfilters=sepia=1;\n";
     let mut pad = Pad::uj("vissza-tobb-fejlec", &["kep.jpg", "b.jpg"], ini)?;
     pad.proba.kep_kattintas(0, &[])?;
@@ -138,6 +138,9 @@ fn tobb_kep_mentesenek_visszavonasa_utan_a_mappafejlec_ujra_mentheto() -> Eredme
         !p.fejlec_mentheto() && p.visszaallithato()
     })?;
 
+    // a visszavonás gombja csak egyetlen kijelölt képnél látszik
+    pad.proba.kep_kattintas(1, &[])?;
+    pad.var("a b.jpg visszaállítható", Pad::visszaallithato)?;
     visszaallitas_kerdes_megnyitasa(&mut pad)?;
     pad.egerrel(pad.vissza_gomb_helye("undo"));
     pad.var(
@@ -145,7 +148,7 @@ fn tobb_kep_mentesenek_visszavonasa_utan_a_mappafejlec_ujra_mentheto() -> Eredme
         Pad::fejlec_mentheto,
     )?;
     let ini = pad.ini()?;
-    assert_eq!(ini.matches("filters=sepia=1;").count(), 2, "{ini}");
+    assert_eq!(ini.matches("filters=sepia=1;").count(), 1, "{ini}");
     Ok(())
 }
 
