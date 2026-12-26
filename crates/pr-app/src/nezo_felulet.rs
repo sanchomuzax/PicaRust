@@ -245,6 +245,7 @@ pub(super) fn feldolgoz_eredmenyt(
             mentes_sorszam,
             ini,
             eredmeny,
+            faja,
         } => {
             allapot
                 .borrow_mut()
@@ -255,8 +256,7 @@ pub(super) fn feldolgoz_eredmenyt(
                     "{id}. kép ({}) szerkesztési mentési hiba: {hiba}",
                     foto.display()
                 ));
-                app.global::<HibasavAllapot>()
-                    .set_szoveg(format!("{}: {hiba}", ini.display()).into());
+                crate::figyelmezteto_felulet::mentesi_hiba(app, faja, &ini, &hiba);
             }
             None
         }

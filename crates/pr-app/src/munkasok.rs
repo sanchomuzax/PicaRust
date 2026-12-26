@@ -139,6 +139,8 @@ pub enum Eredmeny {
         mentes_sorszam: u64,
         ini: PathBuf,
         eredmeny: Result<(), String>,
+        /// Hiba esetén ebből dől el, melyik ablak nyílik (#931).
+        faja: crate::mentesi_ellenorzes::MentesHibaFaja,
     },
     /// Egy effektcsempe elkészült előnézete (#547).
     EffektCsempe(crate::effekt_csempek::Csempekep),

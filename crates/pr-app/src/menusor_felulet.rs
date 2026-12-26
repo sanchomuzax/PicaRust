@@ -92,6 +92,8 @@ pub enum Parancs {
     Beallitasok,
     /// A mappa áthelyezése (#937); igaz, ha a mappasor vagy a mappafa helyi menüjéből.
     MappaAthelyezes(bool),
+    /// Létrehozás > Beállítás háttérképként… (#930).
+    Hatterkep,
 }
 
 /// A menüpont parancsa; amelyik mögött nincs funkció, annak nincs.
@@ -151,6 +153,7 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
         | "contextMenuProperties"
         | "viewerMenuProperties" => Some(Parancs::Tulajdonsagok(azonosito.starts_with("viewer"))),
         "menuToolsOptions" => Some(Parancs::Beallitasok),
+        "menuCreateWallpaper" => Some(Parancs::Hatterkep),
         crate::idorend_felulet::MENUPONT => Some(Parancs::Idorend),
         "menuFileLocate" => Some(Parancs::LemezenKereses(Cel::Kepek)),
         "menuFileDelete" | "contextMenuDelete" | "viewerMenuDelete" => {
@@ -251,6 +254,8 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
         | Parancs::Beallitasok
         | Parancs::PicasaAdatImport
         | Parancs::Importalas => true,
+        // nézőben szürke, rácsban kijelölés kell, ahogy a PicasaPyban
+        Parancs::Hatterkep => !allapot.nezo_nyitva && allapot.van_kijeloles,
         Parancs::MappaAthelyezes(true) => allapot.helyi_mappa_athelyezheto,
         Parancs::MappaAthelyezes(false) => allapot.aktiv_mappa_athelyezheto,
         Parancs::VisszaAKonyvtarba => allapot.nezo_nyitva,
@@ -524,6 +529,9 @@ pub(crate) fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
         Parancs::Idorend => app.global::<IdorendAllapot>().invoke_kapcsol(),
         Parancs::PicasaAdatImport => app.invoke_picasa_import_requested(),
         Parancs::Importalas => app.global::<ImportalasAllapot>().invoke_nyitas_kerve(),
+        Parancs::Hatterkep => app
+            .global::<crate::felulet_generalt::HatterkepAllapot>()
+            .invoke_kerve(),
         Parancs::MappaAthelyezes(helyi) => {
             let ut = if helyi {
                 app.global::<HelyiMenuAllapot>().get_mappa_ut()

@@ -449,6 +449,10 @@ impl Kezelo {
                     self.mappa_athelyezes_kerelem(app, ut)
                 }
                 FeluletiEsemeny::ExportalasKerelem => self.exportalas_nyitas(app),
+                FeluletiEsemeny::HatterkepKerelem => self.hatterkep_keres(app),
+                FeluletiEsemeny::HatterkepValasz(elfogadva) => {
+                    self.hatterkep_valasz(app, elfogadva)
+                }
                 FeluletiEsemeny::ExportalasValasz(kod) => {
                     self.athelyezes
                         .export_valasz(app, kod, self.gyorstar.as_deref())

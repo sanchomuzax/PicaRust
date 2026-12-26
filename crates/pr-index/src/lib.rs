@@ -10,7 +10,6 @@ use std::time::Duration;
 
 use pr_scan::Mappa;
 use rusqlite::{params, Connection, TransactionBehavior};
-
 mod albumdatum;
 pub mod albumok;
 mod allapot_adat;
@@ -66,6 +65,7 @@ mod pmp_utf8;
 mod pmp_utvonal_kulcs;
 mod pmp_wordhash;
 mod schema;
+pub mod szerkesztes_naplo;
 mod szin_gyorsitar;
 #[cfg(test)]
 mod szintokenek_tesztek;
