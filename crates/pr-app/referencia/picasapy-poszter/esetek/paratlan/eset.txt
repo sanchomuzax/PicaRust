@@ -1,0 +1,7 @@
+forras=kep.png
+nagyitas=200
+atfedes=1
+lap=0-0-kep.jpg 55 27
+lap=1-0-kep.jpg 56 27
+lap=0-1-kep.jpg 55 29
+lap=1-1-kep.jpg 56 29
