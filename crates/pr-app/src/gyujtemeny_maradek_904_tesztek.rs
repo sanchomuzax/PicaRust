@@ -181,16 +181,18 @@ fn gyujtemeny_904m_a_rejtett_mappa_menuje_a_picasapy_szerint() -> Eredmeny904 {
 
     // a tételek élnek, az áthelyezést a program utasítja el
     proba.menubol("folder", "2025-tel", &[ATHELYEZES, "Egyebek"])?;
+    // az üzenet 8 másodperc után magától eltűnik: az eseményre várunk, nem a képkockákra
+    proba.var("az elutasítás üzenete", |p| hibasav(p) == REJTETT_NEM_HELYEZHETO)?;
     lecsendesit(&mut proba);
-    assert_eq!(hibasav(&proba), REJTETT_NEM_HELYEZHETO);
     assert_eq!(ini(&gyoker.0, "2025-tel"), REJTETT);
 
     proba.app.global::<HibasavAllapot>().set_szoveg("".into());
     proba.uj_gyujtemeny("2025-tel")?;
     proba.gepel("Titkos");
     proba.billentyu(Key::Return.into());
+    // az üzenet 8 másodperc után magától eltűnik: az eseményre várunk, nem a képkockákra
+    proba.var("az elutasítás üzenete", |p| hibasav(p) == REJTETT_NEM_HELYEZHETO)?;
     lecsendesit(&mut proba);
-    assert_eq!(hibasav(&proba), REJTETT_NEM_HELYEZHETO);
     assert_eq!(ini(&gyoker.0, "2025-tel"), REJTETT);
     // a gyűjtemény létrejön, üresen, ahogy a PicasaPy-ban
     assert_eq!(proba.gyujtemenyek(), ["#Titkos (0)"]);
