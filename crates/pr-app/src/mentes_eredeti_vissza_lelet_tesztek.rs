@@ -7,8 +7,8 @@ use std::path::Path;
 
 use super::super::super::{kep_mentese_pontokkal, Pont};
 use super::super::{
-    allapotfajl, eredeti_visszaallitasa, utolso_mentes_visszavonasa, visszaallitas_pontokkal,
-    visszavonas_pontokkal,
+    allapotfajl, eredeti_visszaallitasa, utolso_mentes_visszavonasa, vedett_kep_irasa,
+    visszaallitas_pontokkal, visszavonas_pontokkal,
 };
 use super::{jo, Eredmeny, Proba, FELIRAT_SOROK};
 use crate::mentes_masolat::eredeti::kep_mentese;
@@ -373,5 +373,36 @@ fn irasvedett_kepnel_is_visszaall_a_fajlido() -> Eredmeny {
 
     assert_eq!(ido(&proba.kep)?, eredeti_ido);
     assert_eq!(proba.bajtok()?, proba.bemenet);
+    Ok(())
+}
+
+/// A windowsos út Linuxon is futtatható része: a védelem csak a csere idejére kerül le.
+#[test]
+fn a_vedett_kep_csereje_utan_es_hibaja_utan_is_vedett_marad() -> Eredmeny {
+    let proba = Proba::uj("vedett-csere")?;
+    let mut jogok = jo(fs::metadata(&proba.kep))?.permissions();
+    jogok.set_readonly(true);
+    jo(fs::set_permissions(&proba.kep, jogok.clone()))?;
+    let vedett = || jo(fs::metadata(&proba.kep)).map(|adat| adat.permissions().readonly());
+    let mappa = proba.kep.parent().ok_or("nincs mappa")?;
+    let fajlok = || jo(fs::read_dir(mappa)).map(Iterator::count);
+    let elotte = fajlok()?;
+
+    let hibas = |_pont: Pont| Err(io::Error::other("a csere elbukik"));
+    assert!(vedett_kep_irasa(&proba.kep, b"uj", Some(jogok.clone()), None, &hibas).is_err());
+    assert_eq!(proba.bajtok()?, proba.bemenet);
+    assert!(vedett()?, "a hibaág után");
+    assert_eq!(fajlok()?, elotte, "átmeneti fájl maradt");
+
+    jo(vedett_kep_irasa(
+        &proba.kep,
+        b"uj",
+        Some(jogok),
+        None,
+        &|_pont| Ok(()),
+    ))?;
+    assert_eq!(proba.bajtok()?, b"uj");
+    assert!(vedett()?, "a csere után");
+    assert_eq!(fajlok()?, elotte, "átmeneti fájl maradt");
     Ok(())
 }

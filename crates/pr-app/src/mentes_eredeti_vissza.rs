@@ -69,10 +69,37 @@ fn kep_irasa(
     ido: Option<SystemTime>,
     pont: &dyn Fn(Pont) -> io::Result<()>,
 ) -> io::Result<()> {
+    if cfg!(windows) && fs::metadata(ut).is_ok_and(|adatok| adatok.permissions().readonly()) {
+        return vedett_kep_irasa(ut, bajtok, jogok, ido, pont);
+    }
     let atmeneti = atmeneti_ut(ut);
     let eredmeny =
         uj_fajlba(&atmeneti, bajtok, jogok, ido).and_then(|()| lecserel(&atmeneti, ut, pont));
     if eredmeny.is_err() {
+        drop(fs::remove_file(&atmeneti));
+    }
+    eredmeny
+}
+
+/// Írásvédett kép cseréje. A Windows az írásvédett célt átnevezéssel sem írja felül, ezért a
+/// védelem a csere idejére lekerül a képről, utána pedig hibánál is visszakerül.
+fn vedett_kep_irasa(
+    ut: &Path,
+    bajtok: &[u8],
+    jogok: Option<fs::Permissions>,
+    ido: Option<SystemTime>,
+    pont: &dyn Fn(Pont) -> io::Result<()>,
+) -> io::Result<()> {
+    let vedett = fs::metadata(ut)?.permissions();
+    let atmeneti = atmeneti_ut(ut);
+    let eredmeny = uj_fajlba(&atmeneti, bajtok, None, ido)
+        .and_then(|()| fs::metadata(&atmeneti))
+        .and_then(|irhato| fs::set_permissions(ut, irhato.permissions()))
+        .and_then(|()| lecserel(&atmeneti, ut, pont));
+    if eredmeny.is_ok() {
+        drop(fs::set_permissions(ut, jogok.unwrap_or(vedett)));
+    } else {
+        drop(fs::set_permissions(ut, vedett));
         drop(fs::remove_file(&atmeneti));
     }
     eredmeny
