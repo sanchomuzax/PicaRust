@@ -773,3 +773,6 @@ mod szakaszok;
 
 #[path = "gyujtemeny_kovetes_904_tesztek.rs"]
 mod kovetes;
+
+#[path = "gyujtemeny_maradek_904_tesztek.rs"]
+mod maradek;

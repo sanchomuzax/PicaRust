@@ -8,7 +8,9 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::mpsc::Sender;
 
-use pr_ini::folder_category::{HIDDEN_FOLDERS_CATEGORY, OTHER_STUFF_CATEGORY, PROJECTS_CATEGORY};
+use pr_ini::folder_category::{
+    EXPORTED_PICTURES_CATEGORY, HIDDEN_FOLDERS_CATEGORY, OTHER_STUFF_CATEGORY, PROJECTS_CATEGORY,
+};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 use super::super::racs_felulet::FeluletiEsemeny;
@@ -167,20 +169,26 @@ impl OldalsavKezelo {
         }
     }
 
-    /// A Projektek és az Egyebek sorai a felületre.
+    /// A Projektek, az „Exportált képek” és az Egyebek sorai a felületre.
     fn szakaszokat_kozol(&self, app: &AppWindow) {
-        let elemek = |sorok: Vec<BeepitettSor>| -> Vec<ExportaltMappa> {
+        let elemek = |sorok: Vec<BeepitettSor>, kategoria: &str| -> Vec<ExportaltMappa> {
             sorok
                 .into_iter()
                 .map(|sor| ExportaltMappa {
                     nev: sor.nev.into(),
                     ut: sor.ut.into(),
                     db: sor.db,
+                    kategoria: kategoria.into(),
                 })
                 .collect()
         };
         let allapot = app.global::<ProjektAllapot>();
-        let projektek = elemek(self.modell.projekt_sorok());
+        let besorolt = elemek(self.modell.exportalt_sorok(), EXPORTED_PICTURES_CATEGORY);
+        if !allapot.get_besorolt().iter().eq(besorolt.iter().cloned()) {
+            allapot.set_besorolt(ModelRc::new(VecModel::from(besorolt)));
+            exportaltakat_egyesit(app);
+        }
+        let projektek = elemek(self.modell.projekt_sorok(), PROJECTS_CATEGORY);
         if !allapot
             .get_projekt_mappak()
             .iter()
@@ -188,7 +196,7 @@ impl OldalsavKezelo {
         {
             allapot.set_projekt_mappak(ModelRc::new(VecModel::from(projektek)));
         }
-        let egyebek = elemek(self.modell.egyeb_sorok());
+        let egyebek = elemek(self.modell.egyeb_sorok(), OTHER_STUFF_CATEGORY);
         if !allapot
             .get_egyeb_mappak()
             .iter()
@@ -219,7 +227,7 @@ impl OldalsavKezelo {
                 *self.gyujtemeny.zart.borrow_mut() = zart;
             }
         }
-        let tarolando = gyujtemeny_lista::kodol(self.modell.gyujtemenyek());
+        let tarolando = gyujtemeny_lista::kodol(self.modell.gyujtemeny_definiciok());
         // a tárolt lista megérkezése előtt nem ment: felülírná a beállítást
         if !self.modell.gyujtemenyek_betoltve() || *self.gyujtemeny.mentett.borrow() == tarolando {
             return;
@@ -244,6 +252,7 @@ impl OldalsavKezelo {
         let allapot = app.global::<GyujtemenyAllapot>();
         allapot.set_hiba("".into());
         match muvelet {
+            MenuMuvelet::Athelyezes(_) if self.rejtett_mappa(&mappa) => rejtett_uzenet(app),
             MenuMuvelet::Athelyezes(kategoria) => {
                 self.szakaszt_kinyit(app, kategoria.as_deref());
                 self.besorolast_kuld(vec![mappa], kategoria, Utana::Semmi);
@@ -271,12 +280,35 @@ impl OldalsavKezelo {
         }
     }
 
+    /// A rejtett mappa nem helyezhető át gyűjteménybe (PicasaPy `hidden-move`).
+    fn rejtett_mappa(&self, mappa: &str) -> bool {
+        self.rejtett_mappak.contains(std::path::Path::new(mappa))
+            || self.nezet_sorok.iter().any(|sor| {
+                sor.ut == mappa
+                    && sor
+                        .kategoria
+                        .as_deref()
+                        .is_some_and(gyujtemeny_lista::rejtett_besorolas)
+            })
+    }
+
+    /// A könyvtár mappái a rejtett képek szűrése nélkül; a rejtett mappák csak látszó állapotban.
+    fn teljes_lista(&self) -> Vec<MappaRendezesiSor> {
+        let szabaly = self.lathatosag();
+        self.nezet_sorok
+            .iter()
+            .filter(|sor| szabaly.latszik(std::path::Path::new(&sor.ut)))
+            .filter(|sor| self.rejtettek_latszanak || !self.rejtett_mappa(&sor.ut))
+            .cloned()
+            .collect()
+    }
+
     /// A Projektek vagy az Egyebek szakasza kinyílik, ha mappa kerül bele (PicasaPy
     /// `onMoveToCollectionRequested`), különben a mappa eltűnne a listáról.
     fn szakaszt_kinyit(&mut self, app: &AppWindow, kategoria: Option<&str>) {
         let allapot = app.global::<ProjektAllapot>();
         match kategoria {
-            Some(PROJECTS_CATEGORY) => {
+            Some(PROJECTS_CATEGORY | EXPORTED_PICTURES_CATEGORY) => {
                 if allapot.get_csukva() {
                     allapot.set_csukva(false);
                     allapot.invoke_csukva_valtott(false);
@@ -344,7 +376,7 @@ impl OldalsavKezelo {
         if self.modell.gyujtemeny_bezart(&nev) {
             return self.zarast_valt(app, &nev);
         }
-        let utolso = self.modell.zaras_mindent_elrejt(&nev);
+        let utolso = self.modell.zaras_mindent_elrejt(&nev, &self.teljes_lista());
         let elhallgatott: &[&str] = match self.elhallgatott(KULCS_GYUJTEMENY_ZARAS) {
             true => &[KULCS_GYUJTEMENY_ZARAS],
             false => &[],
@@ -422,8 +454,13 @@ impl OldalsavKezelo {
     fn uj_gyujtemeny(&mut self, app: &AppWindow, mappa: String, nev: String) {
         self.modell.gyujtemeny_valtas(Valtas::Uj(nev.clone()));
         self.szinkronizal(app);
-        if !mappa.is_empty() {
-            self.besorolast_kuld(vec![mappa], Some(nev), Utana::Semmi);
+        // a rejtett mappa gyűjteménye üresen jön létre, mint a PicasaPy-ban
+        if self.rejtett_mappa(&mappa) {
+            rejtett_uzenet(app);
+        } else if !mappa.is_empty() {
+            let kategoria = gyujtemeny_lista::nev_besorolasa(&nev);
+            self.szakaszt_kinyit(app, kategoria.as_deref());
+            self.besorolast_kuld(vec![mappa], kategoria, Utana::Semmi);
         }
     }
 
@@ -528,9 +565,8 @@ impl OldalsavKezelo {
                 }
             })
             .collect();
-        // előbb a sorok, utána a lista: a sikertelenül maradt mappák gyűjteményét a sorokból
-        // az egyesítés visszateszi
-        self.frissit_adatok();
+        // előbb a lista, a régi sorokkal: az átnevezendő gyűjtemény még megvan. A frissítés a
+        // sikertelenül maradt mappák gyűjteményét a sorokból visszateszi
         match eredmeny.utana {
             Utana::Semmi => {}
             Utana::Atnevezes { regi, uj } => self
@@ -538,9 +574,44 @@ impl OldalsavKezelo {
                 .gyujtemeny_valtas(Valtas::Atnevezes { regi, uj }),
             Utana::Torles(nev) => self.modell.gyujtemeny_valtas(Valtas::Torol(nev)),
         }
+        self.frissit_adatok();
         self.szinkronizal(app);
         rejtett_valtozik
     }
+}
+
+/// Az „Exportált képek” sorai: az exportcélok, utánuk a még nem köztük lévő, oda besorolt mappák.
+pub(crate) fn exportaltakat_egyesit(app: &AppWindow) {
+    let allapot = app.global::<ProjektAllapot>();
+    let besorolt: Vec<ExportaltMappa> = allapot.get_besorolt().iter().collect();
+    let mut sorok: Vec<ExportaltMappa> = allapot
+        .get_nyilvantartott()
+        .iter()
+        .map(|sor| ExportaltMappa {
+            kategoria: besorolt
+                .iter()
+                .find(|b| b.ut == sor.ut)
+                .map(|b| b.kategoria.clone())
+                .unwrap_or_default(),
+            ..sor
+        })
+        .collect();
+    let uj: Vec<ExportaltMappa> = besorolt
+        .into_iter()
+        .filter(|b| sorok.iter().all(|sor| sor.ut != b.ut))
+        .map(|b| ExportaltMappa { db: 0, ..b })
+        .collect();
+    sorok.extend(uj);
+    if !allapot.get_mappak().iter().eq(sorok.iter().cloned()) {
+        allapot.set_mappak(ModelRc::new(VecModel::from(sorok)));
+    }
+}
+
+/// A PicasaPy `hidden-move` üzenete (`picasapy_hu.ts`).
+fn rejtett_uzenet(app: &AppWindow) {
+    app.global::<HibasavAllapot>().set_szoveg(
+        "Rejtett mappa nem helyezhető át gyűjteménybe. Előbb szüntesse meg a rejtését.".into(),
+    );
 }
 
 fn hibaszoveg(hiba: NevHiba, nev: &str) -> String {

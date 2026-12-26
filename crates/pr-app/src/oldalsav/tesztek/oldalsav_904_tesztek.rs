@@ -252,10 +252,11 @@ fn gyujtemeny_904_a_tarolt_sorrend_csukott_allapot_es_ures_gyujtemeny_megmarad()
 fn gyujtemeny_904_a_bezart_gyujtemeny_mappasorai_eltunnek_a_gyujtemeny_alol() {
     let mut modell = modell();
     modell.gyujtemenyek_betoltese("01Zárt|00Nyitott");
-    modell.frissit_adatok(vec![
+    let mappak = vec![
         rendezesi_sor("zart", "/keptar/zart", Some("Zárt")),
         rendezesi_sor("nyitott", "/keptar/nyitott", Some("Nyitott")),
-    ]);
+    ];
+    modell.frissit_adatok(mappak.clone());
 
     assert_eq!(
         modell.zart_mappak(),
@@ -274,8 +275,8 @@ fn gyujtemeny_904_a_bezart_gyujtemeny_mappasorai_eltunnek_a_gyujtemeny_alol() {
         .collect();
     assert_eq!(bezart, [true, false]);
     // a másik bezárása után egyetlen képes mappa sem maradna
-    assert!(modell.zaras_mindent_elrejt("Nyitott"));
-    assert!(!modell.zaras_mindent_elrejt("Zárt"));
+    assert!(modell.zaras_mindent_elrejt("Nyitott", &mappak));
+    assert!(!modell.zaras_mindent_elrejt("Zárt", &mappak));
 }
 
 #[test]

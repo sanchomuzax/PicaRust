@@ -8,8 +8,9 @@ use crate::DiavetitesAllapot;
 
 const UTAZAS: &str = "[Picasa]\r\nP2category=Utazás\r\n";
 const ATHELYEZES: &str = "Áthelyezés gyűjteménybe";
-// a hasáb-kivágás megengedett eltérése; az ellenpróba köti a hibához
-const HASAB_KUSZOB: f64 = 0.05;
+// a hasáb-kivágás megengedett eltérése; az ellenpróba köti a hibához (mért jó érték 3,7 %,
+// egyetlen hiányzó sorral 4,9 %)
+const HASAB_KUSZOB: f64 = 0.042;
 
 fn projekt_db(p: &Proba) -> usize {
     p.app
@@ -179,7 +180,10 @@ fn gyujtemeny_904_a_fo_fejlec_csukasa_a_sajat_gyujtemenyt_meghagyja() -> Eredmen
         let sajat_fejlec = proba.sor_kozepe("collection", "Utazás")?;
         proba.kattint(sajat_fejlec, PointerEventButton::Left);
         assert_eq!(proba.gyujtemenyek(), ["#Utazás (1)"], "{nezet}");
+        // két külön kattintás: a gyors kettő dupla kattintás, egyetlen váltás
+        std::thread::sleep(Duration::from_millis(600));
         proba.kattint(sajat_fejlec, PointerEventButton::Left);
+        assert_eq!(proba.gyujtemenyek(), sajat, "{nezet}");
 
         let fo_fejlec = (60.0, proba.app.get_mappafejlec_y() + 11.0);
         proba.kattint(fo_fejlec, PointerEventButton::Left);
@@ -310,8 +314,7 @@ fn gyujtemeny_904_reszben_sikertelen_atnevezes_mindket_nevet_mutatja() -> Eredme
 }
 
 #[test]
-fn gyujtemeny_904_a_levalasztott_mappat_nem_hozza_letre_es_a_beepitett_nev_tiltott() -> Eredmeny904
-{
+fn gyujtemeny_904_a_levalasztott_mappat_nem_hozza_letre() -> Eredmeny904 {
     let gyoker = keptar("904-levalasztott", [None, None])?;
     let gyorstar = TesztGyorstar::uj("904-levalasztott-adat")?;
     let mut proba = Proba::indit(&gyoker.0, &gyorstar.0)?;
@@ -325,19 +328,6 @@ fn gyujtemeny_904_a_levalasztott_mappat_nem_hozza_letre_es_a_beepitett_nev_tilto
     })?;
     assert!(!gyoker.0.join("2026-nyar").exists());
     assert_eq!(egyeb_db(&proba), 0);
-
-    proba.uj_gyujtemeny("2025-tel")?;
-    for nev in ["Projects", "Other Stuff"] {
-        proba.mindent_kijelol();
-        proba.gepel(nev);
-        proba.billentyu(Key::Return.into());
-        assert_eq!(proba.parbeszed(), GyujtemenyParbeszedFajta::Uj);
-        assert_eq!(
-            proba.hiba(),
-            format!("A(z) „{nev}” nem érvényes gyűjteménynév")
-        );
-    }
-    proba.billentyu(Key::Escape.into());
     Ok(())
 }
 
@@ -380,6 +370,35 @@ fn hasab_elterese(
     png_osszevetese(&sajat, &referencia, 64)
 }
 
+/// A hasáb egy sávjának eltérő és összes képpontja a PicasaPy képétől; a sáv a hasábkivágás
+/// bal felső sarkához mérve (x, y, szélesség, magasság). Az egész hasáb 5 %-os küszöbe az
+/// 1 képpontos függőleges eltolást átengedné.
+fn sav_elterese(
+    proba: &Proba,
+    teteje: u32,
+    kimenet: &Path,
+    (x, y, szeles, magas): (u32, u32, u32, u32),
+    kuszob: u8,
+) -> Result<(usize, usize), String> {
+    let referencia =
+        picasapy_referencia_fajl("picasapy-gyujtemeny/picasapy-gyujtemeny-oldalsav.png")?;
+    let minta = image::open(referencia)
+        .map_err(|h| h.to_string())?
+        .to_rgb8();
+    let minta_ut = kimenet.join("sav-minta.png");
+    let sajat_ut = kimenet.join("sav-sajat.png");
+    image::imageops::crop_imm(&minta, x, y, szeles, magas)
+        .to_image()
+        .save(&minta_ut)
+        .map_err(|h| h.to_string())?;
+    image::imageops::crop_imm(&proba.kep(), x, teteje + y, szeles, magas)
+        .to_image()
+        .save(&sajat_ut)
+        .map_err(|h| h.to_string())?;
+    let elteres = png_osszevetese(&sajat_ut, &minta_ut, kuszob)?;
+    Ok((elteres.eltero_pixel, elteres.osszes_pixel))
+}
+
 #[test]
 fn gyujtemeny_904_az_oldalsav_szakaszsorrendje_egyezik_a_picasapy_kepevel() -> Eredmeny904 {
     let gyoker = oldalsav_keptar()?;
@@ -418,6 +437,15 @@ fn gyujtemeny_904_az_oldalsav_szakaszsorrendje_egyezik_a_picasapy_kepevel() -> E
         elteres.eltero_pixel, elteres.osszes_pixel
     );
     std::io::Write::write_all(&mut std::io::stdout(), sor.as_bytes()).map_err(|h| h.to_string())?;
+    // a lapos mappasorok felirata és a „Rejtett mappák” sor elválasztó vonala, képpontra
+    let (betu, osszes) = sav_elterese(&proba, teteje, &kimenet.0, (4, 68, 146, 84), 64)?;
+    let lapos = format!(
+        "FELULETHUSEG: oldalsav-lapos-mappasorok terulet=4,{},146x84 kuszob=64 eltero={betu}/{osszes}\n",
+        teteje + 68
+    );
+    std::io::Write::write_all(&mut std::io::stdout(), lapos.as_bytes())
+        .map_err(|h| h.to_string())?;
+    let (vonal, _) = sav_elterese(&proba, teteje, &kimenet.0, (100, 116, 130, 10), 16)?;
 
     // ellenpróba: egyetlen hiányzó sor (a becsukott saját gyűjteményé) már bukás
     let fejlec = proba.sor_kozepe("collection", "Utazás")?;
@@ -435,6 +463,7 @@ fn gyujtemeny_904_az_oldalsav_szakaszsorrendje_egyezik_a_picasapy_kepevel() -> E
     std::io::Write::write_all(&mut std::io::stdout(), ellenproba.as_bytes())
         .map_err(|h| h.to_string())?;
     assert!(elteres.egyezik(HASAB_KUSZOB), "{sor}");
+    assert!(betu <= 700 && vonal <= 20, "{lapos} vonal: {vonal}");
     assert!(!hianyos.egyezik(HASAB_KUSZOB), "{ellenproba}");
     Ok(())
 }
@@ -447,7 +476,7 @@ fn keret_es_felirat(allapot: &str) -> Result<(usize, [u32; 4]), String> {
     match allapot {
         "gyujtemeny-fejlec" | "gyujtemeny-fejlec-zart" => Ok((180, [14, 3, 76, 16])),
         "gyujtemeny-mappasor" => Ok((150, [14, 3, 68, 16])),
-        "uj-gyujtemeny" => Ok((1700, [5, 37, 155, 15])),
+        "uj-gyujtemeny" => Ok((700, [5, 37, 155, 15])),
         "foglalt-nev" => Ok((970, [5, 94, 196, 15])),
         "gyujtemeny-torles" => Ok((1500, [30, 75, 126, 15])),
         "gyujtemeny-bezaras" => Ok((3250, [5, 7, 202, 15])),

@@ -5,9 +5,8 @@
 use std::collections::{BTreeMap, HashSet};
 
 use pr_ini::folder_category::{
-    is_builtin_category, is_custom_collection_category, EXPORTED_PICTURES_CATEGORY,
-    FOLDERS_ON_DISK_CATEGORY, HIDDEN_FOLDERS_CATEGORY, OTHER_STUFF_CATEGORY, PROJECTS_CATEGORY,
-    WEB_ALBUMS_CATEGORY,
+    is_custom_collection_category, EXPORTED_PICTURES_CATEGORY, FOLDERS_ON_DISK_CATEGORY,
+    HIDDEN_FOLDERS_CATEGORY, OTHER_STUFF_CATEGORY, PROJECTS_CATEGORY, WEB_ALBUMS_CATEGORY,
 };
 
 use crate::gyorscimke_beallitas::casefold;
@@ -20,6 +19,9 @@ pub(crate) struct Gyujtemeny {
     pub(crate) csukott: bool,
     /// A mappái képei nem látszanak a rácsban (PicasaPy `setCollectionClosed`).
     pub(crate) bezart: bool,
+    /// Csak a mappák besorolásában talált név, amellyel a felhasználó még nem foglalkozott:
+    /// mappa nélkül nem látszik.
+    pub(crate) talalt: bool,
 }
 
 /// Az eredeti Picasa két névhibája.
@@ -68,8 +70,8 @@ pub(crate) fn nev_ellenorzes(
     atnevezett: Option<&str>,
 ) -> Result<String, NevHiba> {
     let nev = nev.trim();
-    let beepitett = BEEPITETT.iter().any(|(menu, _)| kulcs(menu) == kulcs(nev));
-    if nev.is_empty() || beepitett || is_builtin_category(Some(nev)) {
+    // a beépített nevet a PicasaPy is elfogadja; a besorolásnál a beépített célt jelenti
+    if nev.is_empty() {
         return Err(NevHiba::Ervenytelen);
     }
     let foglalt = lista
@@ -103,6 +105,7 @@ pub(crate) fn egyesit<'a>(
         nev,
         csukott: false,
         bezart: false,
+        talalt: true,
     }));
     eredmeny
 }
@@ -119,7 +122,9 @@ pub(crate) fn kodol(lista: &[Gyujtemeny]) -> String {
                 .replace('\n', "%0A")
                 .replace('\r', "%0D");
             let jel = |igaz: bool| if igaz { '1' } else { '0' };
-            format!("{}{}{nev}", jel(gy.csukott), jel(gy.bezart))
+            // a talált név sosem csukott: a jele a csukott helyén áll
+            let elso = if gy.talalt { 't' } else { jel(gy.csukott) };
+            format!("{elso}{}{nev}", jel(gy.bezart))
         })
         .collect::<Vec<_>>()
         .join("|")
@@ -130,7 +135,8 @@ pub(crate) fn dekodol(ertek: &str) -> Vec<Gyujtemeny> {
         .split('|')
         .filter_map(|elem| {
             let mut jelek = elem.chars();
-            let csukott = jelek.next()? == '1';
+            let elso = jelek.next()?;
+            let (csukott, talalt) = (elso == '1', elso == 't');
             let bezart = jelek.next()? == '1';
             let nev = jelek
                 .as_str()
@@ -142,6 +148,7 @@ pub(crate) fn dekodol(ertek: &str) -> Vec<Gyujtemeny> {
                 nev,
                 csukott,
                 bezart,
+                talalt,
             })
         })
         .collect()
@@ -153,6 +160,7 @@ pub(crate) fn hozzaad(lista: &[Gyujtemeny], nev: &str) -> Vec<Gyujtemeny> {
         nev: nev.to_owned(),
         csukott: false,
         bezart: false,
+        talalt: false,
     });
     egyesit(&uj, std::iter::empty())
 }
@@ -163,6 +171,7 @@ pub(crate) fn atnevez(lista: &[Gyujtemeny], regi: &str, uj: &str) -> Vec<Gyujtem
         .map(|gy| match kulcs(&gy.nev) == kulcs(regi) {
             true => Gyujtemeny {
                 nev: uj.to_owned(),
+                talalt: false,
                 ..gy.clone()
             },
             false => gy.clone(),
@@ -196,6 +205,7 @@ fn modositva(
 pub(crate) fn csukott_beallit(lista: &[Gyujtemeny], nev: &str, csukott: bool) -> Vec<Gyujtemeny> {
     modositva(lista, nev, |gy| Gyujtemeny {
         csukott,
+        talalt: false,
         ..gy.clone()
     })
 }
@@ -203,6 +213,7 @@ pub(crate) fn csukott_beallit(lista: &[Gyujtemeny], nev: &str, csukott: bool) ->
 pub(crate) fn bezart_beallit(lista: &[Gyujtemeny], nev: &str, bezart: bool) -> Vec<Gyujtemeny> {
     modositva(lista, nev, |gy| Gyujtemeny {
         bezart,
+        talalt: false,
         ..gy.clone()
     })
 }
@@ -218,11 +229,23 @@ pub(crate) fn menu_nev(kategoria: &str) -> String {
         .map_or_else(|| kategoria.to_owned(), |(menu, _)| (*menu).to_owned())
 }
 
+/// A gyűjtemény nevéhez tartozó besorolás (PicasaPy `moveFolderToCollection`): a beépített angol
+/// név a beépített célt jelenti, `None` a Mappák (a besorolás törlése).
+pub(crate) fn nev_besorolasa(nev: &str) -> Option<String> {
+    BEEPITETT
+        .iter()
+        .find(|(menu, _)| kulcs(menu) == kulcs(nev))
+        .map_or_else(
+            || Some(nev.to_owned()),
+            |(_, ertek)| ertek.map(str::to_owned),
+        )
+}
+
 /// A menütétel művelete. Az Exportált képek és a Webalbumok besorolás a mappa helyén nem
 /// változtat, de a `.picasa.ini`-be bekerül, mint a PicasaPy-ban.
 pub(crate) fn menu_muvelet(azonosito: &str) -> Option<MenuMuvelet> {
     if let Some(nev) = azonosito.strip_prefix(SAJAT_TETEL) {
-        return Some(MenuMuvelet::Athelyezes(Some(nev.to_owned())));
+        return Some(MenuMuvelet::Athelyezes(nev_besorolasa(nev)));
     }
     if let Some(nev) = azonosito.strip_prefix(BEEPITETT_TETEL) {
         let tomor = |szoveg: &str| szoveg.replace(' ', "");
@@ -255,16 +278,14 @@ pub(crate) fn menu_pipalt(azonosito: &str, kategoria: &str) -> bool {
 }
 
 /// Kattintható-e a művelet: a gyűjtemény fejlécén a gyűjtemény kezelhető, a mappán a
-/// besorolása, a mostani gyűjteményébe pedig nem helyezhető át újra. A rejtett mappa nem
-/// helyezhető át (PicasaPy `hidden-move`), csak megjeleníthető.
+/// besorolása, a mostani gyűjteményébe pedig nem helyezhető át újra. A rejtett mappa tételei is
+/// élnek, mint a PicasaPy-ban; az áthelyezést maga a művelet utasítja el (`hidden-move`).
 pub(crate) fn menu_engedelyezett(muvelet: &MenuMuvelet, kategoria: &str, fejlec: bool) -> bool {
     match muvelet {
         MenuMuvelet::Athelyezes(cel) => {
-            !fejlec
-                && !rejtett_besorolas(kategoria)
-                && kulcs(&menu_nev(cel.as_deref().unwrap_or(""))) != kulcs(&menu_nev(kategoria))
+            !fejlec && kulcs(&menu_nev(cel.as_deref().unwrap_or(""))) != kulcs(&menu_nev(kategoria))
         }
-        MenuMuvelet::Uj => !fejlec && !rejtett_besorolas(kategoria),
+        MenuMuvelet::Uj => !fejlec,
         MenuMuvelet::Elrejtes => !fejlec,
         MenuMuvelet::Atnevezes | MenuMuvelet::Torles => fejlec,
     }
