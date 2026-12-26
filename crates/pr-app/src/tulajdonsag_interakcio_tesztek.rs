@@ -270,10 +270,7 @@ fn a_nezo_paneljere_kattintva_nem_nyilik_a_nezo_menuje() -> Result<(), String> {
 #[test]
 fn csukott_panelnel_masik_kepre_valtva_a_lista_az_elejerol_indul() -> Result<(), String> {
     let mut proba = nyitott_panel()?;
-    proba
-        .app
-        .global::<TulajdonsagAllapot>()
-        .set_gorgetes(-40.0);
+    proba.app.global::<TulajdonsagAllapot>().set_gorgetes(-40.0);
     proba.menupont_kattintas("menuView", "menuViewProperties")?;
     assert!(!proba.app.global::<TulajdonsagAllapot>().get_nyitva());
     proba.kep_kattintas(1, &[])?;
