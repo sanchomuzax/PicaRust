@@ -9,19 +9,22 @@ use std::sync::mpsc::{self, RecvTimeoutError, Sender, TryRecvError};
 use std::sync::Arc;
 use std::time::Duration;
 
+use slint::ComponentHandle;
+
 use super::{AthelyezesKezelo, Szakasz};
 use crate::athelyezes::mappa::vedett::{self, Vedett};
 use crate::athelyezes::mappa::{atirt_ut, mappat_athelyez, MappaMuveletek};
 use crate::beallitas_tar::{self, SCANLIST_FAJL};
-use crate::belyeg_szerkesztes::{gyorstar_ut, Szerkesztesek};
+use crate::belyeg_szerkesztes::{self, gyorstar_ut, Szerkesztesek};
 use crate::felulet::oldalsav_felulet::utvonal_kodol;
+use crate::felulet::racs_felulet::FeluletiEsemeny;
 use crate::felulet::Kezelo;
 use crate::mappalista_nezet::TaroltErtek;
-use crate::munkasok::figyelt_gyokerek::feloldott_utvonal;
+use crate::munkasok::figyelt_gyokerek::{feloldott_gyoker, feloldott_utvonal};
 use crate::munkasok::{Foto, Mappa, INDEX_FAJL};
 use crate::picasa_atvetel_felulet::MappaValaszto;
 use crate::ures_allapot::OlvasasJelzo;
-use crate::{naplo, AppWindow};
+use crate::{naplo, AppWindow, HibasavAllapot};
 use pr_index::Index;
 use pr_thumbs::belyegkep;
 
@@ -31,6 +34,10 @@ pub(super) const KULCS_UTOLSO_CEL: &str = "Preferences/MoveFolderLastPath";
 const VALASZTO_CIM: &str = "Mappa tallózása";
 /// Ennyit vár a háttérszál arra, hogy a keresőszál átírja az indexet.
 const NYUGTA_VARAKOZAS: Duration = Duration::from_secs(30);
+/// A PicasaPy a mozgatás alatt nem vesz át új kérést (modális választó, a felület szálán futó
+/// művelet); itt a felület él, ezért az elutasított kérés a hibasávon szól.
+const UZENET_FOGLALT: &str = "Egy másik fájlművelet még tart. Próbáld újra, ha befejeződött.";
+const UZENET_BEOLVASAS: &str = "A képtár beolvasása még tart. Próbáld újra, ha befejeződött.";
 
 /// A háttérszál üzenetei.
 pub(super) enum Uzenet {
@@ -100,13 +107,20 @@ fn szal(keres: Keres, ki: &Sender<Uzenet>) -> Uzenet {
     if cel == keres.forras {
         return Uzenet::Semmi;
     }
+    let cel_szulo = bejarasi_alak(&cel, &keres.gyoker);
     let vedettek = Vedett::rendszer();
     let mut athelyezesek = keres.figyelo.athelyezes_zar();
-    let kesz = match mappat_athelyez(&keres.forras, &cel, &vedettek, &MappaMuveletek::valodi()) {
+    let kesz = match mappat_athelyez(
+        &keres.forras,
+        &cel_szulo,
+        &vedettek,
+        &MappaMuveletek::valodi(),
+    ) {
         Ok(kesz) => kesz,
         Err(hiba) => return Uzenet::Hiba(hiba),
     };
-    let mut kivul = !kesz.uj.starts_with(&keres.gyoker);
+    belyeg_szerkesztes::mappat_atir(&keres.forras, &kesz.uj);
+    let mut kivul = !kesz.uj.starts_with(feloldott_gyoker(&keres.gyoker));
     if let Some(gyorstar) = keres.gyorstar.as_deref() {
         belyegeket_athelyez(gyorstar, &keres.forras, &kesz.uj);
         kivul = listakat_atir(gyorstar, &keres.gyoker, &keres.forras, &kesz.uj);
@@ -132,6 +146,19 @@ fn szal(keres: Keres, ki: &Sender<Uzenet>) -> Uzenet {
         indexet_atir(&gyorstar.join(INDEX_FAJL), &regi, &uj);
     }
     Uzenet::Semmi
+}
+
+/// A választott célmappa a bejárás útalakjában (a PicasaPy `normalize_path`-a): a jelképes link
+/// feloldva, a képtáron belül pedig a gyökér alakjában, hogy a mappafigyelő ne törlésnek és új
+/// mappának lássa.
+fn bejarasi_alak(cel: &Path, gyoker: &Path) -> PathBuf {
+    let cel = feloldott_utvonal(cel);
+    let gyoker = feloldott_gyoker(gyoker);
+    atirt_ut(&cel, &feloldott_utvonal(&gyoker), &gyoker).unwrap_or(cel)
+}
+
+fn jelzi(app: &AppWindow, uzenet: &str) {
+    app.global::<HibasavAllapot>().set_szoveg(uzenet.into());
 }
 
 fn indexet_atir(index_ut: &Path, regi: &Path, uj: &Path) {
@@ -275,9 +302,40 @@ impl AthelyezesKezelo {
 }
 
 impl Kezelo {
+    /// Igaz, ha a fájlművelet egy futó mappaáthelyezés (a nyitott választót is beleértve) miatt
+    /// nem indulhat; ilyenkor a hibasáv szól.
+    pub(in crate::felulet) fn mappa_mozgas_elutasit(
+        &self,
+        app: &AppWindow,
+        esemeny: &FeluletiEsemeny,
+    ) -> bool {
+        use FeluletiEsemeny as E;
+        let fajlmuvelet = matches!(
+            esemeny,
+            E::AthelyezesKerelem(..)
+                | E::AthelyezesUjMappaba(_)
+                | E::AtnevezesKerelem
+                | E::ExportalasKerelem
+        );
+        let foglalt = fajlmuvelet && matches!(self.athelyezes.szakasz, Szakasz::MappaAthelyezes);
+        if foglalt {
+            jelzi(app, UZENET_FOGLALT);
+        }
+        foglalt
+    }
+
     /// A menüpont választása: egyszerre egy fájlművelet fut.
-    pub(in crate::felulet) fn mappa_athelyezes_kerelem(&mut self, forras: PathBuf) {
-        if !self.kesz_az_indulas() || !matches!(self.athelyezes.szakasz, Szakasz::Nyugalom) {
+    pub(in crate::felulet) fn mappa_athelyezes_kerelem(
+        &mut self,
+        app: &AppWindow,
+        forras: PathBuf,
+    ) {
+        if !self.kesz_az_indulas() {
+            jelzi(app, UZENET_BEOLVASAS);
+            return;
+        }
+        if !matches!(self.athelyezes.szakasz, Szakasz::Nyugalom) {
+            jelzi(app, UZENET_FOGLALT);
             return;
         }
         // Windowson a mappafa köztes sora `/` jellel tagolt, a bélyegképek kulcsa viszont a
@@ -427,3 +485,7 @@ impl Kezelo {
 #[cfg(test)]
 #[path = "athelyezes_felulet_mappa_tesztek.rs"]
 mod tesztek;
+
+#[cfg(test)]
+#[path = "athelyezes_felulet_mappa_allapot_tesztek.rs"]
+mod allapot_tesztek;

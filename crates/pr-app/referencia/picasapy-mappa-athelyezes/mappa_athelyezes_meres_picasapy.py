@@ -1,6 +1,6 @@
 """A mappa áthelyezésének (#937) mérése a futtatott PicasaPy-n, ablak nélkül.
 
-Két rész:
+Három rész:
 
 - ``--logika``: a `fileops.move_folder` és a `FileOpsController` végállapota a lemezen és az
   ini-ben, a hibaesetek szövege, a védett mappák, a célválasztó kiinduló helye. Az eredmény a
@@ -8,6 +8,8 @@ Két rész:
 - ``--kepek``: a teljes PicasaPy főablak 1000x680-ban; a Mappa menü, a mappasor és a fanézet
   helyi menüje élő és szürke mozgatás tétellel, a tétel helyével (`geometria.txt`), valamint a
   lemez és az index állapota az áthelyezés után (`app.txt`).
+- ``--foglalt``: van-e olyan állapot, amelyben egy második kérés elvész (a mozgatás a felület
+  szálán fut-e, a mappaválasztó modális-e). Az eredmény a `foglalt.txt`.
 
 Használat (a repó gyökeréből):
 
@@ -220,6 +222,51 @@ def vezerlo(munka: Path) -> list[str]:
     return sorok
 
 
+def foglalt(munka: Path) -> list[str]:
+    """Fut-e közben bármi a felület szálán, és modális-e a mappaválasztó."""
+    from PySide6.QtCore import QElapsedTimer, QSettings, QTimer, QUrl
+    from PySide6.QtGui import QGuiApplication
+    from PySide6.QtQml import QQmlComponent, QQmlEngine
+    from picasapy.app import fileops_controller as modul
+
+    app = QGuiApplication.instance() or QGuiApplication([])
+    g = _uj_munka(munka, "foglalt")
+    forras = _minta(g)
+    ini = QSettings(str(g / "beallitas.ini"), QSettings.Format.IniFormat)
+    vez = modul.FileOpsController()
+    vez._get_settings = lambda: ini
+    valodi = modul.move_folder
+    ora = QElapsedTimer()
+    idok: list[tuple[str, int]] = []
+
+    def lassu(forras_ut, cel):
+        time.sleep(1.0)
+        return valodi(forras_ut, cel)
+
+    modul.move_folder = lassu
+    try:
+        ora.start()
+        # a mozgatás indulása utáni 0,2 mp-re kért második kérés helye
+        QTimer.singleShot(200, lambda: idok.append(("masodik keres", ora.elapsed())))
+        vez.moveFolder(str(forras), str(g / "Cél mappa"))
+        idok.append(("moveFolder visszatert", ora.elapsed()))
+        _var(app, 0.3)
+    finally:
+        modul.move_folder = valodi
+    motor = QQmlEngine()
+    komponens = QQmlComponent(motor)
+    komponens.setData(b"import QtQuick.Dialogs\nFolderDialog {}", QUrl())
+    valaszto = komponens.create()
+    sorrend = [nev for nev, _ in idok]
+    return [
+        "== foglalt ==",
+        f"sorrend: {sorrend}",
+        f"a masodik keres a mozgatas utan jutott szohoz: {sorrend == ['moveFolder visszatert', 'masodik keres']}",
+        f"a mozgatas a felulet szalat tartotta (ms >= 1000): {idok[0][1] >= 1000}",
+        f"FolderDialog modality (0 nem modalis, 1 ablak, 2 alkalmazas): {int(valaszto.property('modality').value)}",
+    ]
+
+
 # -- a teljes főablak --------------------------------------------------------
 
 
@@ -385,6 +432,7 @@ def main() -> None:
     parser.add_argument("--kimenet", type=Path, default=ITT)
     parser.add_argument("--logika", action="store_true")
     parser.add_argument("--kepek", action="store_true")
+    parser.add_argument("--foglalt", action="store_true")
     args = parser.parse_args()
     args.picasapy = args.picasapy.resolve()
     args.munka = args.munka.resolve()
@@ -395,6 +443,10 @@ def main() -> None:
     if args.logika:
         sorok = vezerlo(args.munka) + logika(args.munka)
         (args.kimenet / "meres.txt").write_text("\n".join(sorok) + "\n", encoding="utf-8")
+        print("\n".join(sorok))
+    if args.foglalt:
+        sorok = foglalt(args.munka)
+        (args.kimenet / "foglalt.txt").write_text("\n".join(sorok) + "\n", encoding="utf-8")
         print("\n".join(sorok))
     if args.kepek:
         sorok = kepek(args.picasapy, args.munka / "app", args.kimenet)
