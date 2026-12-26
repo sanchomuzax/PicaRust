@@ -256,7 +256,7 @@ fn gyujtemeny_904_a_bezart_gyujtemeny_mappasorai_eltunnek_a_gyujtemeny_alol() {
         rendezesi_sor("zart", "/keptar/zart", Some("Zárt")),
         rendezesi_sor("nyitott", "/keptar/nyitott", Some("Nyitott")),
     ];
-    modell.frissit_adatok(mappak.clone());
+    modell.frissit_adatok(mappak);
 
     assert_eq!(
         modell.zart_mappak(),
@@ -275,8 +275,37 @@ fn gyujtemeny_904_a_bezart_gyujtemeny_mappasorai_eltunnek_a_gyujtemeny_alol() {
         .collect();
     assert_eq!(bezart, [true, false]);
     // a másik bezárása után egyetlen képes mappa sem maradna
-    assert!(modell.zaras_mindent_elrejt("Nyitott", &mappak));
-    assert!(!modell.zaras_mindent_elrejt("Zárt", &mappak));
+    assert!(modell.zaras_mindent_elrejt("Nyitott"));
+    assert!(!modell.zaras_mindent_elrejt("Zárt"));
+}
+
+#[test]
+fn gyujtemeny_904m_a_beepitett_nevu_gyujtemeny_nem_visz_beepitett_mappat() {
+    let mut modell = modell();
+    let nevek = [
+        "Other Stuff",
+        "Exported Pictures",
+        "Web Albums",
+        "Hidden Folders",
+        "Projects (internal)",
+        "Folders on Disk",
+    ];
+    modell.frissit_adatok(
+        nevek
+            .iter()
+            .map(|nev| rendezesi_sor(nev, &format!("/keptar/{nev}"), Some(nev)))
+            .collect(),
+    );
+    for nev in nevek {
+        modell.gyujtemeny_valtas(Valtas::Uj(nev.to_owned()));
+        modell.gyujtemeny_valtas(Valtas::Bezart(nev.to_owned(), true));
+    }
+    let fejlecek: Vec<String> = alak(&modell)
+        .into_iter()
+        .filter(|sor| sor.starts_with('#'))
+        .collect();
+    assert_eq!(fejlecek, nevek.map(|nev| format!("#{nev} (0)")));
+    assert!(modell.zart_mappak().is_empty());
 }
 
 #[test]

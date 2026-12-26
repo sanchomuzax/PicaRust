@@ -101,7 +101,7 @@ fn gyujtemeny_904m_a_keson_erkezo_indexsorok_nem_hozzak_vissza_a_besorolast() ->
 }
 
 #[test]
-fn gyujtemeny_904m_a_talalt_nev_nem_hagy_ures_fejlecet() -> Eredmeny904 {
+fn gyujtemeny_904m_a_talalt_nev_a_picasapy_szerint_marad_vagy_tunik_el() -> Eredmeny904 {
     let gyoker = keptar("904m-talalt", [Some(UTAZAS), None])?;
     let gyorstar = TesztGyorstar::uj("904m-talalt-adat")?;
     let mut proba = Proba::indit(&gyoker.0, &gyorstar.0)?;
@@ -121,18 +121,8 @@ fn gyujtemeny_904m_a_talalt_nev_nem_hagy_ures_fejlecet() -> Eredmeny904 {
     ini_iras(&gyoker.0, "2025-tel", UTAZAS)?;
     proba.var("a visszatett mappa", |p| p.gyujtemenyek() == talalt)?;
     proba.menubol("folder", "2025-tel", &[ATHELYEZES, "Mappák"])?;
-    proba.var("a menüből kivett mappa", |p| {
-        !p.sorok().iter().any(|sor| sor == "  2025-tel")
-    })?;
-    assert_eq!(proba.gyujtemenyek(), Vec::<String>::new());
-
-    // amivel a felhasználó foglalkozott, az az övé marad
-    ini_iras(&gyoker.0, "2025-tel", UTAZAS)?;
-    proba.var("újra a mappa", |p| p.gyujtemenyek() == talalt)?;
-    let fejlec = proba.sor_kozepe("collection", "Utazás")?;
-    proba.kattint(fejlec, PointerEventButton::Left);
-    ini_iras(&gyoker.0, "2025-tel", "[Picasa]\r\nname=Tél\r\n")?;
-    proba.var("a becsukott gyűjtemény megmarad", |p| {
+    // a PicasaPy az áthelyezéskor az egész listát elmenti, ezért a név üresen is megmarad (mért)
+    proba.var("a menüből kivett mappa gyűjteménye üres", |p| {
         p.gyujtemenyek() == ["#Utazás (0)"]
     })?;
     proba.mentes_bevarasa();
@@ -141,8 +131,8 @@ fn gyujtemeny_904m_a_talalt_nev_nem_hagy_ures_fejlecet() -> Eredmeny904 {
 }
 
 #[test]
-fn gyujtemeny_904m_az_utolso_gyujtemeny_a_teljes_lista_szerint() -> Eredmeny904 {
-    // az egyik gyűjtemény egyetlen képe rejtett: a szűrt listán üres, a teljesen nem
+fn gyujtemeny_904m_az_utolso_gyujtemeny_a_lathato_kepek_szerint() -> Eredmeny904 {
+    // az egyik gyűjtemény egyetlen képe rejtett: a másik bezárása után nem maradna látható kép
     let gyoker = keptar(
         "904m-utolso",
         [
@@ -158,8 +148,14 @@ fn gyujtemeny_904m_az_utolso_gyujtemeny_a_teljes_lista_szerint() -> Eredmeny904 
     lecsendesit(&mut proba);
 
     proba.jelzore_kattint("Kettő")?;
+    assert_eq!(proba.parbeszed(), GyujtemenyParbeszedFajta::Bezaras);
+    assert!(!proba.bezart("Kettő"));
+    proba.billentyu(Key::Escape.into());
+
+    // a másik oldalon semmi látható nem tűnne el, ott nincs kérdés (mért PicasaPy)
+    proba.jelzore_kattint("Egy")?;
     assert_eq!(proba.parbeszed(), GyujtemenyParbeszedFajta::Nincs);
-    assert!(proba.bezart("Kettő"));
+    assert!(proba.bezart("Egy"));
     Ok(())
 }
 
@@ -247,6 +243,33 @@ fn gyujtemeny_904m_a_beepitett_nev_uj_gyujtemenynek_a_picasapy_szerint() -> Ered
     proba.var("a menütétel is a beépített célt írja", move |p| {
         ini(&ut, "2025-tel").contains("P2category=Projects (internal)") && p.lista().is_empty()
     })
+}
+
+#[test]
+fn gyujtemeny_904m_a_beepitett_nevu_gyujtemeny_torlese_nem_ir_at_mappat() -> Eredmeny904 {
+    let gyoker = keptar("904m-idegen", [None, None])?;
+    let gyorstar = TesztGyorstar::uj("904m-idegen-adat")?;
+    let mut proba = Proba::indit(&gyoker.0, &gyorstar.0)?;
+    proba.uj_gyujtemeny("2025-tel")?;
+    proba.gepel("Other Stuff");
+    proba.billentyu(Key::Return.into());
+    // a mappa az Egyebek szakaszba kerül, a gyűjtemény üres marad (mért PicasaPy)
+    let ut = gyoker.0.clone();
+    proba.var("a mappa az Egyebek alatt", move |p| {
+        ini(&ut, "2025-tel").contains("P2category=Other Stuff")
+            && p.gyujtemenyek() == ["#Other Stuff (0)"]
+    })?;
+    lecsendesit(&mut proba);
+
+    proba.menubol("collection", "Other Stuff", &["Gyűjtemény eltávolítása"])?;
+    proba.kattint(
+        proba.torles_pontja(IGEN.0, IGEN.1),
+        PointerEventButton::Left,
+    );
+    proba.var("a törlés", |p| p.gyujtemenyek().is_empty())?;
+    lecsendesit(&mut proba);
+    assert!(ini(&gyoker.0, "2025-tel").contains("P2category=Other Stuff"));
+    Ok(())
 }
 
 #[test]

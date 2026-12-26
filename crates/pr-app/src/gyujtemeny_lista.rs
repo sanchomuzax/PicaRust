@@ -62,6 +62,13 @@ pub(crate) fn kulcs(nev: &str) -> String {
     casefold(nev)
 }
 
+/// Igaz, ha a besorolás a nevű saját gyűjteményt jelenti. A beépített besorolás akkor sem tag, ha
+/// a felhasználó ugyanilyen nevű gyűjteményt hozott létre: annak törlése vagy átnevezése nem
+/// nyúlhat a beépített szakasz mappáihoz (mért PicasaPy).
+pub(crate) fn tagja(kategoria: Option<&str>, nev: &str) -> bool {
+    is_custom_collection_category(kategoria) && kategoria.is_some_and(|k| kulcs(k) == kulcs(nev))
+}
+
 /// A levágott, elfogadható név, vagy a hiba. Az `atnevezett` az átnevezés alatt álló gyűjtemény:
 /// a saját neve nem ütközés.
 pub(crate) fn nev_ellenorzes(
@@ -216,6 +223,17 @@ pub(crate) fn bezart_beallit(lista: &[Gyujtemeny], nev: &str, bezart: bool) -> V
         talalt: false,
         ..gy.clone()
     })
+}
+
+/// A talált nevek is definícióvá válnak: a PicasaPy minden saját művelete az egyesített listát menti.
+pub(crate) fn rogzitve(lista: &[Gyujtemeny]) -> Vec<Gyujtemeny> {
+    lista
+        .iter()
+        .map(|gy| Gyujtemeny {
+            talalt: false,
+            ..gy.clone()
+        })
+        .collect()
 }
 
 /// A mappa besorolásának menübeli neve (PicasaPy `folderCollectionName`).

@@ -18,7 +18,7 @@ use super::*;
 use crate::beallitas_tar::gyujtemenyek::{KULCS_GYUJTEMENY_TORLES, KULCS_GYUJTEMENY_ZARAS};
 use crate::beallitas_tar::logikai_ertek;
 use crate::felulet_generalt::{ExportaltMappa, ProjektAllapot};
-use crate::gyujtemeny_lista::{self, kulcs, MenuMuvelet, NevHiba};
+use crate::gyujtemeny_lista::{self, MenuMuvelet, NevHiba};
 use crate::mappapanel_megerosites::{
     modellez, Elokeszites, GombValasz, Kijeloles, MegerositoParbeszed, Muvelet,
 };
@@ -292,17 +292,6 @@ impl OldalsavKezelo {
             })
     }
 
-    /// A könyvtár mappái a rejtett képek szűrése nélkül; a rejtett mappák csak látszó állapotban.
-    fn teljes_lista(&self) -> Vec<MappaRendezesiSor> {
-        let szabaly = self.lathatosag();
-        self.nezet_sorok
-            .iter()
-            .filter(|sor| szabaly.latszik(std::path::Path::new(&sor.ut)))
-            .filter(|sor| self.rejtettek_latszanak || !self.rejtett_mappa(&sor.ut))
-            .cloned()
-            .collect()
-    }
-
     /// A Projektek vagy az Egyebek szakasza kinyílik, ha mappa kerül bele (PicasaPy
     /// `onMoveToCollectionRequested`), különben a mappa eltűnne a listáról.
     fn szakaszt_kinyit(&mut self, app: &AppWindow, kategoria: Option<&str>) {
@@ -376,7 +365,7 @@ impl OldalsavKezelo {
         if self.modell.gyujtemeny_bezart(&nev) {
             return self.zarast_valt(app, &nev);
         }
-        let utolso = self.modell.zaras_mindent_elrejt(&nev, &self.teljes_lista());
+        let utolso = self.modell.zaras_mindent_elrejt(&nev);
         let elhallgatott: &[&str] = match self.elhallgatott(KULCS_GYUJTEMENY_ZARAS) {
             true => &[KULCS_GYUJTEMENY_ZARAS],
             false => &[],
@@ -467,11 +456,7 @@ impl OldalsavKezelo {
     fn gyujtemeny_mappai(&self, nev: &str) -> Vec<String> {
         self.nezet_sorok
             .iter()
-            .filter(|sor| {
-                sor.kategoria
-                    .as_deref()
-                    .is_some_and(|k| kulcs(k) == kulcs(nev))
-            })
+            .filter(|sor| gyujtemeny_lista::tagja(sor.kategoria.as_deref(), nev))
             .map(|sor| sor.ut.clone())
             .collect()
     }
@@ -568,7 +553,9 @@ impl OldalsavKezelo {
         // előbb a lista, a régi sorokkal: az átnevezendő gyűjtemény még megvan. A frissítés a
         // sikertelenül maradt mappák gyűjteményét a sorokból visszateszi
         match eredmeny.utana {
-            Utana::Semmi => {}
+            // az elrejtés a PicasaPy-ban nem menti a gyűjtemények listáját
+            Utana::Semmi if eredmeny.sikeres.is_empty() || rejtett_valtozik => {}
+            Utana::Semmi => self.modell.gyujtemeny_valtas(Valtas::Rogzites),
             Utana::Atnevezes { regi, uj } => self
                 .modell
                 .gyujtemeny_valtas(Valtas::Atnevezes { regi, uj }),

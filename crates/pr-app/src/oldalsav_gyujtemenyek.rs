@@ -25,6 +25,8 @@ pub(crate) enum Valtas {
     Csukott(String, bool),
     /// A gyűjtemény bezárva (igaz) vagy megnyitva.
     Bezart(String, bool),
+    /// Mappa került a menüből más gyűjteménybe: a neve megmarad annak is, amelyikből kikerült.
+    Rogzites,
 }
 
 /// Egy mappa sora a Projektek vagy az Egyebek szakaszban.
@@ -36,12 +38,17 @@ pub(crate) struct BeepitettSor {
 }
 
 fn alkalmaz(lista: &[Gyujtemeny], valtas: &Valtas) -> Vec<Gyujtemeny> {
+    // a becsukás nem a tárolt lista művelete, a többi a talált neveket is elmenti
+    if let Valtas::Csukott(nev, csukott) = valtas {
+        return gyujtemeny_lista::csukott_beallit(lista, nev, *csukott);
+    }
+    let lista = &gyujtemeny_lista::rogzitve(lista);
     match valtas {
         Valtas::Uj(nev) => gyujtemeny_lista::hozzaad(lista, nev),
         Valtas::Atnevezes { regi, uj } => gyujtemeny_lista::atnevez(lista, regi, uj),
         Valtas::Torol(nev) => gyujtemeny_lista::torol(lista, nev),
-        Valtas::Csukott(nev, csukott) => gyujtemeny_lista::csukott_beallit(lista, nev, *csukott),
         Valtas::Bezart(nev, bezart) => gyujtemeny_lista::bezart_beallit(lista, nev, *bezart),
+        Valtas::Rogzites | Valtas::Csukott(..) => lista.clone(),
     }
 }
 
@@ -143,30 +150,29 @@ impl super::OldalsavModell {
         zartak(&self.gyujtemenyek, &self.lapos_sorok)
     }
 
-    /// Igaz, ha a gyűjtemény bezárása után egyetlen képes mappa sem maradna. A `mappak` a teljes
-    /// lista: a rácsban nem látszó (rejtett) képek mappái is számítanak.
-    pub(crate) fn zaras_mindent_elrejt(&self, nev: &str, mappak: &[MappaRendezesiSor]) -> bool {
+    /// Igaz, ha a gyűjtemény bezárása után egyetlen látható kép sem maradna (PicasaPy
+    /// `closingHidesEverything`): a rejtett kép nem számít láthatónak.
+    pub(crate) fn zaras_mindent_elrejt(&self, nev: &str) -> bool {
         let utana = zartak(
             &gyujtemeny_lista::bezart_beallit(&self.gyujtemenyek, nev, true),
-            mappak,
+            &self.lapos_sorok,
         );
-        let mut kepesek = mappak.iter().filter(|sor| sor.kep_db > 0).peekable();
+        let mut kepesek = self
+            .lapos_sorok
+            .iter()
+            .filter(|sor| sor.kep_db > 0)
+            .peekable();
         kepesek.peek().is_some() && kepesek.all(|sor| utana.contains(Path::new(&sor.ut)))
     }
 }
 
 fn zartak(lista: &[Gyujtemeny], sorok: &[MappaRendezesiSor]) -> HashSet<PathBuf> {
-    let zart: HashSet<String> = lista
-        .iter()
-        .filter(|gy| gy.bezart)
-        .map(|gy| kulcs(&gy.nev))
-        .collect();
+    let zart: Vec<&Gyujtemeny> = lista.iter().filter(|gy| gy.bezart).collect();
     sorok
         .iter()
         .filter(|sor| {
-            sor.kategoria
-                .as_deref()
-                .is_some_and(|k| zart.contains(&kulcs(k)))
+            zart.iter()
+                .any(|gy| gyujtemeny_lista::tagja(sor.kategoria.as_deref(), &gy.nev))
         })
         .map(|sor| PathBuf::from(&sor.ut))
         .collect()
@@ -189,14 +195,9 @@ pub(super) fn talaltakkal(lista: &[Gyujtemeny], sorok: &[MappaRendezesiSor]) -> 
 pub(super) fn sorok(lista: &[Gyujtemeny], mappak: &[MappaRendezesiSor]) -> Vec<OldalsavSor> {
     let mut kimenet = Vec::new();
     for gyujtemeny in lista {
-        let nev_kulcs = kulcs(&gyujtemeny.nev);
         let mut sajat: Vec<_> = mappak
             .iter()
-            .filter(|sor| {
-                sor.kategoria
-                    .as_deref()
-                    .is_some_and(|k| kulcs(k) == nev_kulcs)
-            })
+            .filter(|sor| gyujtemeny_lista::tagja(sor.kategoria.as_deref(), &gyujtemeny.nev))
             .collect();
         sajat.sort_by_key(|sor| kulcs(&sor.ut));
         kimenet.push(OldalsavSor {
