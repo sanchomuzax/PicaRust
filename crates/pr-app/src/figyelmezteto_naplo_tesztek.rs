@@ -66,11 +66,13 @@ fn a_meg_naplozas_alatt_allo_sajat_mentes_nem_veszteseg_931() -> Result<(), Stri
     let (valasz_ki, valasz) = mpsc::channel();
     let mut szal = NaploSzal::uj(naplo_ut, valasz_ki);
 
-    // a felhasználó maga vonta vissza a láncot: az ini már kész, a napló kis késéssel követi
+    // a felhasználó maga vonta vissza a láncot: az ini már kész, a napló jóval később követi
     let (gyorstar, kep) = (hely.clone(), foto);
+    let iras = crate::sajat_iras::SajatIras::kezd(&kep);
     let mento = std::thread::spawn(move || {
-        std::thread::sleep(Duration::from_millis(100));
+        std::thread::sleep(Duration::from_millis(900));
         naplozas(&gyorstar, &kep, Some(""));
+        drop(iras);
     });
     szal.vizsgal(&HashSet::from([hely.join("mappa")]));
     mento

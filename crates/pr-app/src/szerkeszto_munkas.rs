@@ -287,6 +287,7 @@ impl SzerkesztoMunkas {
                     let _ = elert.send(());
                     let _ = feloldas.recv();
                 }
+                let iras = crate::sajat_iras::SajatIras::kezd(&munka.foto);
                 // az összeomló mentés hibaként jelenik meg, a szál tovább él (#658)
                 let eredmeny = if munka.zarolt {
                     Err(MentesHiba::uj(MentesHibaFaja::Egyeb, MENTES_ALATT))
@@ -307,6 +308,7 @@ impl SzerkesztoMunkas {
                         );
                     }
                 }
+                drop(iras);
                 let (eredmeny, faja) = match eredmeny {
                     Ok(()) => (Ok(()), MentesHibaFaja::Egyeb),
                     Err(hiba) => (Err(hiba.szoveg), hiba.faja),

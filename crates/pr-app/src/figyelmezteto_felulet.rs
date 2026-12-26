@@ -151,9 +151,8 @@ impl NaploSzal {
         if self.uj_vesztesegek(mappak).is_empty() {
             return;
         }
-        // Éppen most befejeződő saját mentés nem veszteség: a naplózása még folyamatban lehet.
-        std::thread::sleep(Duration::from_millis(300));
-        let talalt = self.uj_vesztesegek(mappak);
+        // A folyamatban lévő saját mentés nem veszteség: a naplózása még hátravan.
+        let talalt = crate::sajat_iras::nyugalomban(mappak, || self.uj_vesztesegek(mappak));
         self.jelzett
             .extend(talalt.iter().map(|b| (b.foto.clone(), b.lanc.clone())));
         if !talalt.is_empty() && self.ki.send(Valasz::Elveszett(talalt)).is_err() {

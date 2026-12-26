@@ -123,6 +123,13 @@ impl Pad {
         Err(format!("nem teljesült: {mire}"))
     }
 
+    /// A szerkesztés-napló fájlja a próba gyorstárában (#931).
+    fn szerkesztes_naplo(&self) -> PathBuf {
+        self.mappa
+            .join("gyorstar")
+            .join(pr_index::szerkesztes_naplo::NAPLO_FAJL)
+    }
+
     fn lap(&self) -> i32 {
         self.proba.app.global::<MentesAllapot>().get_parbeszed()
     }
@@ -268,6 +275,13 @@ fn a_ctrl_s_kerdez_ment_es_a_jelolo_megmarad() -> Eredmeny {
     let ini = format!("{SZEPIA_FORGATVA}[masik.jpg]\nfilters=sepia=1;\n");
     let mut pad = Pad::uj("ctrl-s", &["kep.jpg", "masik.jpg"], &ini)?;
     let elotte = pad.bajtok("kep.jpg")?;
+    // a szerkesztő korábban naplózta a láncot; a saját mentés ezt nem hagyhatja veszteségnek
+    jo(pr_index::szerkesztes_naplo::rogzit(
+        &pad.szerkesztes_naplo(),
+        &pad.mappa.join("kep.jpg"),
+        "sepia=1;",
+        "2026-12-26T00:00:00+00:00",
+    ))?;
     pad.proba.kep_kattintas(0, &[])?;
     pad.var("mentendő a kijelölés", Pad::mentheto)?;
 
@@ -298,6 +312,14 @@ fn a_ctrl_s_kerdez_ment_es_a_jelolo_megmarad() -> Eredmeny {
         p.keszen() && p.ini().is_ok_and(|ini| ini.contains("backuphash="))
     })?;
     assert_eq!(pad.bajtok(".picasaoriginals/kep.jpg")?, elotte);
+    pad.var("a saját mentés nem maradt veszteségként a naplóban", |p| {
+        pr_index::szerkesztes_naplo::elveszettek(
+            &p.szerkesztes_naplo(),
+            &std::collections::HashSet::from([p.mappa.clone()]),
+        )
+        .is_empty()
+    })?;
+    assert!(!pad.ini()?.contains("filters=sepia=1;\nrotate"));
 
     // a lemezen lévő kép a PicasaPy mentett képéhez mérve
     let merce = picasapy_referencia_fajl("picasapy-mentes-872/mentett.jpg")?;

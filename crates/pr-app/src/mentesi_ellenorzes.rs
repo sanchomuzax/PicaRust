@@ -83,6 +83,9 @@ mod tesztek {
             .count();
         assert_eq!(maradek, 0);
         assert!(!mappa_irhato(&alap.0.join("nincs")));
+        // létező mappa, amelybe a rendszergazda sem írhat
+        #[cfg(target_os = "linux")]
+        assert!(!mappa_irhato(Path::new("/proc")));
         Ok(())
     }
 }

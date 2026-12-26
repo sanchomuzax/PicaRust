@@ -128,6 +128,7 @@ mod nezo_kijelzo;
 pub mod picasa_atvetel;
 mod prioritas;
 mod racsmodell;
+mod sajat_iras;
 mod szerkeszto;
 mod szerkeszto_munkas;
 mod szerkeszto_tar;

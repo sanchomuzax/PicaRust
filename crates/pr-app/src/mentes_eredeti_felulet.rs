@@ -25,6 +25,7 @@ use crate::mentes_masolat::eredeti::{
 };
 use crate::mentes_masolat::MentesOrzo;
 use crate::racsmodell::Allapot;
+use crate::sajat_iras::SajatIras;
 use crate::szerkeszto_munkas::SzerkesztoMunkas;
 use crate::{AppWindow, HibasavAllapot, MentesAllapot};
 
@@ -204,6 +205,7 @@ fn munkas_szal(
                 let friss_ini = bevarva();
                 let panik = Hiba::Formatum;
                 let vegrehajt = |ut: &Path| {
+                    let _iras = SajatIras::kezd(ut);
                     let eredmeny = kep_mentese(ut);
                     if let (Ok(()), Some(gyorstar)) = (&eredmeny, gyorstar.as_deref()) {
                         crate::figyelmezteto_felulet::naplozas(gyorstar, ut, None);
@@ -224,6 +226,7 @@ fn munkas_szal(
                 let friss_ini = bevarva();
                 let panik = VisszaHiba::from(Hiba::Lemez(2));
                 let vegrehajt = |ut: &Path| {
+                    let _iras = SajatIras::kezd(ut);
                     let eredmeny = muvelet.vegrehajt(ut);
                     let frissit = matches!(
                         &eredmeny,
