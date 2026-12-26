@@ -14,6 +14,7 @@ use std::time::Duration;
 use slint::{ComponentHandle, Timer, TimerMode};
 
 use super::racs_felulet::FeluletiEsemeny;
+use super::Kezelo;
 use crate::felulet_generalt::EffektusVagolapAllapot;
 use crate::racsmodell::Allapot;
 use crate::{AppWindow, HibasavAllapot, MenuAllapot};
@@ -31,6 +32,7 @@ thread_local! {
     static TAROLT: RefCell<Tarolt> = RefCell::new(Tarolt::default());
 }
 
+#[cfg(test)]
 pub(crate) fn allapot_nullazasa() {
     TAROLT.with(|tarolt| *tarolt.borrow_mut() = Tarolt::default());
 }
@@ -85,23 +87,28 @@ pub(crate) fn lanc_masolata(ertek: Option<&str>) -> Result<String, String> {
     Ok(lanc)
 }
 
-/// A lánchoz tartozó vágás tükör kulcsa: az utolsó érvényes vágás lépés
-/// értéke. A Picasa elhagyja a vezető nullákat, ezért 1-16 jegyű hex érték
-/// is ép, kisbetűs alakra és 16 jegyre kiegészítve, ahogy a PicasaPy kódolja.
-/// A paraméter nélküli vagy hibás utolsó lépés nem törli az előző tükör kulcsot.
+/// A lánchoz tartozó vágás tükör kulcsa a PicasaPy `EditSession.crop()`
+/// szabályával: hátulról az első, legalább két paraméteres `crop64` dönt, ha
+/// annak értéke hibás, nincs kulcs. A két paraméter nélküli lépést átlépi.
 pub(crate) fn vagas_tukre(lanc: &str) -> Option<String> {
-    let mut tukor = None;
-    for tag in lanc.split(';') {
-        let Some(parameterek) = tag.strip_prefix("crop64=") else {
-            continue;
-        };
-        if let Some(ertek) = parameterek.split(',').nth(1).filter(|ertek| {
-            (1..=16).contains(&ertek.len()) && ertek.bytes().all(|bajt| bajt.is_ascii_hexdigit())
-        }) {
-            tukor = Some(format!("rect64({:0>16})", ertek.to_ascii_lowercase()));
-        }
-    }
-    tukor
+    let ertek = lanc
+        .split(';')
+        .rev()
+        .filter_map(|tag| tag.strip_prefix("crop64="))
+        .find_map(|parameterek| parameterek.split(',').nth(1))?;
+    tukor_kulcs(ertek)
+}
+
+/// A PicasaPy `decode_rect64` alakja: 1-16 jegyű hexa (a Picasa elhagyja a
+/// vezető nullákat), `rect64(...)` burokban is; kisbetűs, 16 jegyű kulcs lesz.
+fn tukor_kulcs(ertek: &str) -> Option<String> {
+    let belso = ertek.trim();
+    let belso = belso
+        .strip_prefix("rect64(")
+        .and_then(|burkolt| burkolt.strip_suffix(')'))
+        .unwrap_or(belso);
+    ((1..=16).contains(&belso.len()) && belso.bytes().all(|bajt| bajt.is_ascii_hexdigit()))
+        .then(|| format!("rect64({:0>16})", belso.to_ascii_lowercase()))
 }
 
 fn nev(ut: &Path) -> io::Result<String> {
@@ -277,11 +284,8 @@ impl Drop for Orzo {
 }
 
 /// A három menütétel bekötése; a visszaadott értéket a hívó tartja életben.
-pub(crate) fn bekot(
-    app: &AppWindow,
-    allapot: &Rc<RefCell<Allapot>>,
-    felulet_ki: Sender<FeluletiEsemeny>,
-) -> Orzo {
+pub(crate) fn bekot(app: &AppWindow, kezelo: &Kezelo) -> Orzo {
+    let (allapot, felulet_ki) = (&kezelo.allapot, kezelo.felulet_ki.clone());
     let (eredmeny_ki, eredmeny_be) = mpsc::channel::<Eredmeny>();
     let fut = Rc::new(Cell::new(false));
     let szal: Rc<RefCell<Option<std::thread::JoinHandle<()>>>> = Rc::new(RefCell::new(None));

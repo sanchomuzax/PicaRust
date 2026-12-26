@@ -384,11 +384,20 @@ fn lathato(tetel: &Tetel) -> bool {
 }
 
 /// A tételek paneljét (előtte az almenüikét) a `panelek` végére teszi, és a sorszámát adja.
-fn panelt_epit(tetelek: &[Tetel], allapot: &ProgramAllapot, panelek: &mut Vec<MenuPanel>) -> i32 {
+/// A `lejjebb` a panel saját soraira szól, az almenüikre nem.
+fn panelt_epit(
+    tetelek: &[Tetel],
+    allapot: &ProgramAllapot,
+    panelek: &mut Vec<MenuPanel>,
+    lejjebb: bool,
+) -> i32 {
     let sorok: Vec<MenuTetel> = tetelek
         .iter()
         .filter(|tetel| lathato(tetel))
-        .map(|tetel| menusor_eleme(tetel, allapot, panelek))
+        .map(|tetel| MenuTetel {
+            lejjebb,
+            ..menusor_eleme(tetel, allapot, panelek)
+        })
         .collect();
     panelek.push(MenuPanel {
         tetelek: ModelRc::new(VecModel::from(sorok)),
@@ -404,7 +413,7 @@ fn menusor_eleme(
     panelek: &mut Vec<MenuPanel>,
 ) -> MenuTetel {
     let almenu = match tetel.fajta {
-        Fajta::Almenu => panelt_epit(tetel.gyerekek, allapot, panelek),
+        Fajta::Almenu => panelt_epit(tetel.gyerekek, allapot, panelek, false),
         _ => -1,
     };
     let elvalaszto = tetel.fajta == Fajta::Elvalaszto;
@@ -429,6 +438,7 @@ fn menusor_eleme(
         pipalt: pipalt(tetel.azonosito, allapot),
         felkover: false,
         almenu,
+        lejjebb: false,
     }
 }
 
@@ -451,7 +461,12 @@ fn menuk(allapot: &ProgramAllapot) -> (Vec<MenuCim>, Vec<MenuPanel>) {
         .map(|menu| MenuCim {
             azonosito: menu.azonosito.into(),
             felirat: mnemonik_nelkul(&crate::programnev::felirat(menu.magyar)).into(),
-            panel: panelt_epit(menu.gyerekek, allapot, &mut panelek),
+            panel: panelt_epit(
+                menu.gyerekek,
+                allapot,
+                &mut panelek,
+                menu.azonosito == "menuEdit",
+            ),
         })
         .collect();
     (cimek, panelek)
@@ -729,4 +744,4 @@ pub use billentyunev::billentyu_neve;
 
 #[cfg(test)]
 #[path = "menusor_felulet_tesztek.rs"]
-mod tesztek;
+pub(crate) mod tesztek;

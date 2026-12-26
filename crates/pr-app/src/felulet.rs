@@ -38,6 +38,7 @@ mod diavetites_varas;
 pub(crate) mod konyvtar_valtozas;
 #[path = "rejtett_kepek_felulet.rs"]
 pub(crate) mod rejtett_kepek_felulet;
+
 #[path = "allapotsor.rs"]
 mod allapotsor;
 #[path = "athelyezes_felulet.rs"]
@@ -683,8 +684,7 @@ pub fn futtat(beallitas: &Beallitas) -> Result<(), slint::PlatformError> {
     nezo_felulet::egyeni_aranyok_betoltese(beallitas.gyorstar.clone(), eredmeny_ki.clone());
     kezelo.inditsd_a_keresot(&app, &beallitas.gyorstar);
     crate::menusor_felulet::bekot(&app);
-    let _effektus =
-        effektus_vagolap_felulet::bekot(&app, &kezelo.allapot, kezelo.felulet_ki.clone());
+    let _effektus = effektus_vagolap_felulet::bekot(&app, &kezelo);
     let _beallitasok = crate::beallitasok_felulet::bekot_kezelo(&app, &kezelo);
     let _picasa_atvetel = crate::picasa_atvetel_felulet::bekot(
         &app,
