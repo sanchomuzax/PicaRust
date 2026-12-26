@@ -1,0 +1,41 @@
+ar	العربية
+fa	فارسی
+iw	עִבְרִית
+id	Bahasa Indonesia
+ca	Català
+da	Dansk
+de	Deutsch
+enUK	English (UK)
+en	English (US)
+es	Español
+fr	Français
+hr	Hrvatski
+it	Italiano
+lv	Latviešu
+lt	Lietuvių
+hu	Magyar
+nl	Nederlands
+no	Norsk
+pl	Polski
+pt	Português
+pt-BR	Português do Brasil
+ro	Română
+sk	Slovenský
+sl	Slovenščina
+fi	Suomi
+sv	Svenska
+fil	Filipino
+vi	Tiếng Việt
+tr	Türkçe
+cs	Česky
+el	Ελληνικά
+ru	Русский
+sr	Српски
+uk	Українська
+bg	Български
+hi	हिन्दी
+th	ภาษาไทย
+zh-CN	中文(简体)
+zh-TW	中文 (繁體)
+ja	日本語
+ko	한국어

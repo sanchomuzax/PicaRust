@@ -1,0 +1,5 @@
+optionsTabBar 12 12 456 21 vis=1 en=1
+optionsTabScrollLeftButton 12 12 22 21 vis=1 en=0
+optionsTabScrollRightButton 446 12 22 21 vis=1 en=1
+optionsOkButton 365 319 38 29 vis=1 en=1
+optionsCancelButton 411 319 57 29 vis=1 en=1

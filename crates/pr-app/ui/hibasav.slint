@@ -4,6 +4,7 @@
 // futó besorolás élő számai, Leállítás és Bezárás gombbal.
 import { FejlecGomb } from "racsfejlec.slint";
 import { MenuAllapot } from "menusor.slint";
+import { EszkoztippAllapot } from "eszkoztipp.slint";
 
 // Egy mentés értesítő-cellája.
 export struct MentesiCella {
@@ -52,11 +53,14 @@ component MentesiCellaElem inherits Rectangle {
     border-color: #cdcdcd;
 
     animate x {
-        duration: root.kifele ? 300ms : 600ms;
+        duration: EszkoztippAllapot.effektusok-engedelyezve ? (root.kifele ? 300ms : 600ms) : 0ms;
         easing: ease-out-expo;
     }
     // a fölötte lejárt cella helyére lép
-    animate y { duration: 600ms; easing: ease-out-expo; }
+    animate y {
+        duration: EszkoztippAllapot.effektusok-engedelyezve ? 600ms : 0ms;
+        easing: ease-out-expo;
+    }
 
     // az `x` első kiértékelése nem animál: előbb ki kell értékelni a kinti helyet
     init => {
@@ -179,12 +183,17 @@ component MentesiErtesito inherits Rectangle {
     // értékadás animál biztosan: egy kötés első kiértékelése nem
     property <float> atlatszatlansag: 0;
     changed db => { self.atlatszatlansag = self.db > 0 ? 1 : 0; }
-    animate atlatszatlansag { duration: root.db > 0 ? 500ms : 250ms; }
+    animate atlatszatlansag {
+        duration: EszkoztippAllapot.effektusok-engedelyezve ? (root.db > 0 ? 500ms : 250ms) : 0ms;
+    }
 
     // A PicasaPy sávja a 4. cellától a munkaterület alá lóg (800 magas képernyőn 36 képpont), ott
     // a tálca fölé még kiér. Az ablakunkon kívülre nem rajzolhatunk, ezért a doboz fölfelé nő.
     property <length> emeles: max(0px, root.db * 45px - 144px);
-    animate emeles { duration: 600ms; easing: ease-out-expo; }
+    animate emeles {
+        duration: EszkoztippAllapot.effektusok-engedelyezve ? 600ms : 0ms;
+        easing: ease-out-expo;
+    }
 
     visible: root.db > 0 || root.atlatszatlansag > 0;
     x: max(0px, root.ablak-szel - 247px);

@@ -10,6 +10,7 @@ use slint::{ComponentHandle, Model, ModelRc, VecModel};
 use std::rc::Rc;
 
 use crate::felulet::importalas_felulet::bezarast_visszatart;
+use crate::felulet_generalt::BeallitasokAllapot;
 use crate::felulet_generalt::{
     DuplikatumAllapot, ImportalasAllapot, KeresoAllapot, RejtettJelszoAllapot,
 };
@@ -78,6 +79,8 @@ pub enum Parancs {
     Atnevezes, // „Fájlok átnevezése” (#599): Fájl és Kép menü, F2, nézőben is
     /// Fájl > Kép exportálása mappába (#738), Ctrl+Shift+S.
     Exportalas,
+    /// Eszközök > Beállítások… (#874): a beállításablak az Általános füllel.
+    Beallitasok,
 }
 
 /// A program állapotának az a része, amelytől a menü függ.
@@ -104,6 +107,8 @@ struct ProgramAllapot {
     szoveg_nem_ures: bool,
     szoveg_beillesztheto: bool,
     szoveg_visszavonhato: bool,
+    /// Csak olvasható mező: a módosító parancsai tiltottak (#874).
+    szoveg_csak_olvashato: bool,
     /// A rács bélyegmérete a csúszka szerint.
     cella_meret: f32,
 }
@@ -140,6 +145,7 @@ impl ProgramAllapot {
             szoveg_nem_ures: szoveg.get_nem_ures(),
             szoveg_beillesztheto: szoveg.get_beillesztheto(),
             szoveg_visszavonhato: szoveg.get_visszavonhato(),
+            szoveg_csak_olvashato: szoveg.get_csak_olvashato(),
             cella_meret: app.get_cella_meret(),
         }
     }
@@ -190,6 +196,7 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
         "menuFileAddFolder" | "menuToolsFolderManager" => Some(Parancs::Mappakezelo),
         "menuFileImportFrom" => Some(Parancs::Importalas),
         "menuToolsDedupManager" => Some(Parancs::DuplikatumKezeles),
+        "menuToolsOptions" => Some(Parancs::Beallitasok),
         crate::idorend_felulet::MENUPONT => Some(Parancs::Idorend),
         "menuFileLocate" => Some(Parancs::LemezenKereses(Cel::Kepek)),
         "menuFileDelete" | "contextMenuDelete" | "viewerMenuDelete" => {
@@ -275,6 +282,7 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
         }
         Parancs::Mappakezelo => !allapot.nezo_nyitva,
         Parancs::DuplikatumKezeles => true,
+        Parancs::Beallitasok => true,
         Parancs::VisszaAKonyvtarba => allapot.nezo_nyitva,
         Parancs::OsszesKijelolese | Parancs::KijelolesMegforditasa => {
             !allapot.nezo_nyitva && allapot.aktiv_mappa_van_kep
@@ -310,13 +318,15 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
         // nézőben is kattintható, a billentyűje ott a kötéstábla szerint nem él
         Parancs::IndexkepMeret(_) => true,
         Parancs::SzinKereses(_) => true,
-        Parancs::SzovegMenu(parancs) => szovegmenu_felulet::engedelyezett(
-            *parancs,
-            allapot.szoveg_kijelolve,
-            allapot.szoveg_nem_ures,
-            allapot.szoveg_beillesztheto,
-            allapot.szoveg_visszavonhato,
-        ),
+        Parancs::SzovegMenu(parancs) => {
+            szovegmenu_felulet::engedelyezett(
+                *parancs,
+                allapot.szoveg_kijelolve,
+                allapot.szoveg_nem_ures,
+                allapot.szoveg_beillesztheto,
+                allapot.szoveg_visszavonhato,
+            ) && !(allapot.szoveg_csak_olvashato && parancs.modosit())
+        }
     }
 }
 
@@ -525,7 +535,7 @@ fn billentyu_allapot(allapot: &ProgramAllapot) -> gyorsbill::Allapot {
     }
 }
 
-fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
+pub(crate) fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
     let allapot = ProgramAllapot::olvas(app);
     if !engedelyezett(&parancs, &allapot) {
         return;
@@ -552,6 +562,12 @@ fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
         Parancs::Mappakezelo => app.invoke_mappakezelo_kerve(),
         Parancs::DuplikatumKezeles => {
             app.global::<DuplikatumAllapot>().invoke_nyitas_kerve();
+        }
+        Parancs::Beallitasok => {
+            // a tárolt érték nyitáskor töltődik be, az elfogadás nem írja felül (#874)
+            let allapot = app.global::<BeallitasokAllapot>();
+            allapot.set_egy_kattintas(app.get_nezo_egy_kattintas_kilepes());
+            allapot.invoke_nyitas_kerve();
         }
         Parancs::Mappanezet(azonosito) => app.invoke_nezet_menu_valasztva(azonosito.into()),
         Parancs::Belyegfelirat(azonosito) => app.invoke_nezet_menu_valasztva(azonosito.into()),

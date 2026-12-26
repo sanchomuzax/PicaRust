@@ -2,6 +2,8 @@
 // kártyákat kész képként a Rust adja, itt a feliratok, a kezelősáv és a dátumsáv vannak.
 // Minden méret a 480 egység magas lap egységeiben értendő.
 
+import { EszkoztippAllapot } from "eszkoztipp.slint";
+
 export struct IdorendPont {
     x: float,
     y: float,
@@ -421,7 +423,7 @@ export component IdorendHely inherits Rectangle {
             opacity: parent.sotet;
 
             animate opacity {
-                duration: 1000ms;
+                duration: EszkoztippAllapot.effektusok-engedelyezve ? 1000ms : 0ms;
                 easing: ease-out;
             }
         }
