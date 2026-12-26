@@ -20,7 +20,7 @@ fn kozep(magassag: u32, alap_x: f32, alap_y: f32, szel: f32, mag: f32) -> (f32, 
     )
 }
 
-fn varj(mit: &str, feltetel: impl Fn() -> bool) -> Result<(), String> {
+fn varj(mit: &str, mut feltetel: impl FnMut() -> bool) -> Result<(), String> {
     let veg = Instant::now() + Duration::from_secs(3);
     while Instant::now() < veg {
         if feltetel() {
@@ -51,9 +51,9 @@ fn gyorsnezo(magassag: u32, index: usize) -> Result<(Proba, TesztMappa, PathBuf)
     if proba.kezelo.gyorsnezo_kep.is_some() || !proba.app.get_nezo_nyitva() {
         return Err("a tesztképet nem sikerült megnyitni".into());
     }
-    proba.app.set_nezo_kep(slint::Image::from_rgb8(
-        SharedPixelBuffer::<Rgb8Pixel>::new(160, 120),
-    ));
+    proba
+        .kezelo
+        .varj_nagy_kepre(&proba.app, Duration::from_secs(3))?;
     Ok((proba, alap, mappa))
 }
 
@@ -77,7 +77,19 @@ fn gombokat_ellenoriz(
     proba.app.global::<GyorsNezoAllapot>().set_nagyitas(1.25);
     let zoom_egy = kozep(magassag, 312.0, 744.0, 28.0, 19.0);
     proba.kattint(zoom_egy.0, zoom_egy.1, &[]);
-    assert_eq!(proba.app.global::<GyorsNezoAllapot>().get_nagyitas(), 1.0);
+    let kepmeret = proba.app.get_nezo_kep().size();
+    let illesztes = (proba.app.get_nezo_kepterulet_szel() / kepmeret.width as f32)
+        .min(proba.app.get_nezo_kepterulet_mag() / kepmeret.height as f32);
+    let nagyitas_egy_az_egyhez = 1.0 / illesztes.max(0.001);
+    let nagyitas = proba.app.global::<GyorsNezoAllapot>().get_nagyitas();
+    assert!(
+        (nagyitas - nagyitas_egy_az_egyhez).abs() < 0.001,
+        "1:1 nagyítás: mért={nagyitas}, várt={nagyitas_egy_az_egyhez}, kép={}x{}, képterület={}x{}",
+        kepmeret.width,
+        kepmeret.height,
+        proba.app.get_nezo_kepterulet_szel(),
+        proba.app.get_nezo_kepterulet_mag()
+    );
 
     for (x, y, szel, mag, vart) in [
         (473.0, 739.0, 29.0, 30.0, -1),
@@ -101,15 +113,24 @@ fn gombokat_ellenoriz(
         proba.app.global::<GyorsNezoAllapot>().get_nagyitas()
     );
 
+    let ini = mappa.join(".picasa.ini");
     let jobb = kozep(magassag, 668.0, 744.0, 28.0, 19.0);
     proba.kattint(jobb.0, jobb.1, &[]);
-    assert_eq!(proba.app.get_nezo_forgatas(), 1);
+    varj("a jobbra forgatás mentése", || {
+        std::fs::read_to_string(&ini).is_ok_and(|szoveg| szoveg.contains("rotate=rotate(1)"))
+    })?;
+    varj("a jobbra forgatás megjelenése", || {
+        proba.kezelo.utem(&proba.app);
+        proba.app.get_nezo_forgatas() == 1
+    })?;
     let bal = kozep(magassag, 639.0, 744.0, 28.0, 19.0);
     proba.kattint(bal.0, bal.1, &[]);
-    assert_eq!(proba.app.get_nezo_forgatas(), 0);
-    let ini = mappa.join(".picasa.ini");
     varj("a forgatások mentése", || {
         std::fs::read_to_string(&ini).is_ok_and(|szoveg| szoveg.contains("rotate=rotate(0)"))
+    })?;
+    varj("a balra forgatás megjelenése", || {
+        proba.kezelo.utem(&proba.app);
+        proba.app.get_nezo_forgatas() == 0
     })?;
 
     let csillag = kozep(magassag, 702.0, 744.0, 28.0, 19.0);

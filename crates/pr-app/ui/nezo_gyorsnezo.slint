@@ -20,6 +20,7 @@ component GyorsGomb inherits Rectangle {
     in property <bool> kor: false;
     in property <bool> atlatszo-hatter: false;
     callback kattintas();
+    opacity: root.engedelyezett ? 1 : 0.25;
     border-radius: root.kor ? root.height / 2 : 2px;
     border-width: root.szoveg != "" && !root.kor ? 1px : 0px;
     border-color: #bfbfbf;
@@ -30,7 +31,6 @@ component GyorsGomb inherits Rectangle {
         source: root.ikon;
         width: root.ikon-szel;
         height: root.ikon-mag;
-        opacity: root.engedelyezett ? 1 : 0.42;
         horizontal-alignment: center;
         vertical-alignment: center;
     }
@@ -85,6 +85,7 @@ export component NezoGyorsEszkoztar inherits Rectangle {
     GyorsGomb {
         x: (parent.width - 1024px) / 2 + 473px; y: parent.height - 800px + 739px;
         width: 29px; height: 30px; kor: true;
+        atlatszo-hatter: true;
         ikon: @image-url("icons/nezo-nyil-bal.svg"); ikon-szel: 30px; ikon-mag: 31px;
         engedelyezett: GyorsNezoAllapot.elozo-van;
         kattintas => { root.lapozas(-1); }
@@ -92,13 +93,14 @@ export component NezoGyorsEszkoztar inherits Rectangle {
     GyorsGomb {
         x: (parent.width - 1024px) / 2 + 494px; y: parent.height - 800px + 733px;
         width: 39px; height: 35px; kor: true;
-        ikon: @image-url("icons/nezo-lejatszas.svg"); ikon-szel: 14px; ikon-mag: 14px;
+        szoveg: "▶"; szoveg-meret: 12px;
         atlatszo-hatter: true;
         kattintas => { root.diavetites(); }
     }
     GyorsGomb {
         x: (parent.width - 1024px) / 2 + 523px; y: parent.height - 800px + 738px;
         width: 28px; height: 30px; kor: true;
+        atlatszo-hatter: true;
         ikon: @image-url("icons/nezo-nyil-jobb.svg"); ikon-szel: 30px; ikon-mag: 31px;
         engedelyezett: GyorsNezoAllapot.kovetkezo-van;
         kattintas => { root.lapozas(1); }
