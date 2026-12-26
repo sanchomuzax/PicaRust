@@ -8,7 +8,7 @@ use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Az új előnézet érkezésekor is nyitva maradó eszközök.
-const NYITVA_MARADO: [&str; 4] = ["crop", "retouch", "redeye", "text"];
+const NYITVA_MARADO: [&str; 5] = ["crop", "tilt", "retouch", "redeye", "text"];
 const INI_NEVEK: [&str; 2] = [".picasa.ini", "Picasa.ini"];
 
 #[path = "szerkeszto_elonezet.rs"]

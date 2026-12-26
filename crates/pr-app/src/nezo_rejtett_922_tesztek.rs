@@ -1,5 +1,6 @@
-//! A #922 próbái: háttérből jövő képváltásnál a Retusálás, a döntés és a Szöveg a
-//! lapozáskori viselkedést követi; az átnevezett kép és videó adatai megmaradnak.
+//! A #922 próbái: háttérből jövő képváltásnál a Retusálás, a döntés és a Szöveg
+//! nyitva marad az új képen, a félbehagyott állapot elvész; az átnevezett kép
+//! és videó adatai megmaradnak.
 
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsString;
@@ -148,13 +149,13 @@ fn hatterbol_jovo_kepvaltaskor_a_retus_nyitva_marad_es_a_cel_elvesz() -> Result<
 }
 
 #[test]
-fn hatterbol_jovo_kepvaltaskor_a_dontes_egyezik_a_lapozassal() -> Result<(), String> {
+fn hatterbol_jovo_kepvaltaskor_a_dontes_nyitva_marad_es_az_uj_kepre_ment() -> Result<(), String> {
     nagy_vermu_proba(|| {
         let mut pad = FelsosavProba::uj("922-hatter-tilt")?;
         let menu = Menu::bekot(&pad);
         let ini = pad.fotok[0].ut.with_file_name(".picasa.ini");
 
-        // 1. Külső törlés: ugyanúgy záródik és nullázódik, mint lapozáskor.
+        // 1. Külső törlés: a döntés nyitva marad, a csúszka nullázódik.
         csempe_kattint(&mut pad, "tilt")?;
         tilt_csuszka_huz(&mut pad)?;
         let torolt = pad.fotok[0].ut.clone();
@@ -162,8 +163,8 @@ fn hatterbol_jovo_kepvaltaskor_a_dontes_egyezik_a_lapozassal() -> Result<(), Str
         assert_eq!(nezett_ut(&pad.proba), Some(pad.fotok[1].ut.clone()));
         assert_eq!(
             pad.proba.app.get_szerkeszto_allapot().aktiv_eszkoz.as_str(),
-            "",
-            "döntés törléskor lezárul, mint lapozáskor",
+            "tilt",
+            "döntés törléskor nyitva marad az új képen",
         );
         assert_eq!(
             pad.proba.app.global::<VagasAllapot>().get_tilt_ertek(),
@@ -173,8 +174,7 @@ fn hatterbol_jovo_kepvaltaskor_a_dontes_egyezik_a_lapozassal() -> Result<(), Str
         assert!(!ini.exists(), "a félbehagyott döntés nem mentődik");
         varj_szerkesztot(&mut pad)?;
 
-        // 2. Rejtett képek kapcsolása.
-        csempe_kattint(&mut pad, "tilt")?;
+        // 2. Rejtett képek kapcsolása: a nyitva maradt döntés csúszkája újra húzható.
         tilt_csuszka_huz(&mut pad)?;
         rejtve_es_latszik(&mut pad, &[1]);
         menu.rejtett_kepek(&mut pad)?;
@@ -192,22 +192,43 @@ fn hatterbol_jovo_kepvaltaskor_a_dontes_egyezik_a_lapozassal() -> Result<(), Str
             })?;
         assert_eq!(
             pad.proba.app.get_szerkeszto_allapot().aktiv_eszkoz.as_str(),
-            ""
+            "tilt",
+            "a döntés nyitva marad az új képen",
         );
         assert_eq!(pad.proba.app.global::<VagasAllapot>().get_tilt_ertek(), 0.0);
         varj_szerkesztot(&mut pad)?;
 
         // 3. Keresés.
-        csempe_kattint(&mut pad, "tilt")?;
         tilt_csuszka_huz(&mut pad)?;
         kereses_valtas(&mut pad, &[1, 3, 4]);
         kereses_valtas(&mut pad, &[3, 4]);
         assert_eq!(nezett_ut(&pad.proba), Some(pad.fotok[3].ut.clone()));
         assert_eq!(
             pad.proba.app.get_szerkeszto_allapot().aktiv_eszkoz.as_str(),
-            ""
+            "tilt",
+            "a döntés nyitva marad az új képen",
         );
         assert_eq!(pad.proba.app.global::<VagasAllapot>().get_tilt_ertek(), 0.0);
+        varj_szerkesztot(&mut pad)?;
+
+        // 4. A nyitva maradt döntés Alkalmaz gombja az új kép szakaszába ír.
+        assert!(!ini.exists(), "a félbehagyott döntések nem mentődnek");
+        tilt_csuszka_huz(&mut pad)?;
+        let (fx, fy, fw, fh) = festett_doboz(&pad);
+        pad.proba
+            .kattint(fx + (fw - 447.0) / 2.0 + 318.0, fy + fh - 24.0);
+        pad.proba.varj("a döntés mentése", |_| {
+            std::fs::read_to_string(&ini).is_ok_and(|s| s.contains("tilt=1,"))
+        })?;
+        let szoveg = std::fs::read_to_string(&ini).map_err(|h| h.to_string())?;
+        let nev = pad.fotok[3].ut.file_name().and_then(|n| n.to_str());
+        let szakasz = format!("[{}]", nev.ok_or("a képnek nincs neve")?);
+        let (elotte, utana) = szoveg.split_once(&szakasz).ok_or("nincs szakasz")?;
+        assert!(
+            !elotte.contains("tilt=1,"),
+            "más kép szakaszába írt: {szoveg}"
+        );
+        assert_eq!(utana.matches("tilt=1,").count(), 1, "{szoveg}");
         Ok(())
     })
 }

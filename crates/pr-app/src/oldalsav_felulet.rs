@@ -246,7 +246,7 @@ impl OldalsavKezelo {
     pub(crate) fn alkalmaz_nezet_adat(&mut self, app: &AppWindow, sorok: Vec<MappaRendezesiSor>) {
         let elso = !self.volt_nezet_adat;
         self.volt_nezet_adat = true;
-        self.nezet_sorok = sorok;
+        self.nezet_sorok = self.sajat_megtartasaval(sorok);
         self.frissit_adatok();
         self.szinkronizal(app);
         // a tárolt gyorsmappa célsora induláskor is látszik

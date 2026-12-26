@@ -91,7 +91,9 @@ component NevKero inherits Rectangle {
     }
     Rectangle {
         x: 6px;
-        y: 61px;
+        // a PicasaPy középre tett párbeszéde a hibaüzenettel fél képpontra esik, a mezője ott
+        // egy képponttal lejjebb rajzolódik
+        y: GyujtemenyAllapot.hiba == "" ? 60px : 61px;
         width: 260px;
         height: 25px;
         background: #ffffff;
