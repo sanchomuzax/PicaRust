@@ -39,6 +39,7 @@ mod tesztek {
             datum: Some(datum.to_string()),
             osszmeret: 0,
             utolso_valtozas: 0,
+            kategoria: None,
         }
     }
 

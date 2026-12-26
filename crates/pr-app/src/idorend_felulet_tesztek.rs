@@ -167,6 +167,7 @@ impl Pad {
                 datum: datum.map(str::to_string),
                 osszmeret: 0,
                 utolso_valtozas: 0,
+                kategoria: None,
             });
         }
         let forras = Rc::new(RefCell::new(Forras {

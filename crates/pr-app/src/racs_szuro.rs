@@ -16,6 +16,8 @@ pub(super) struct Szures {
     /// Azok a rejtettek, amelyeket a kép saját `hidden` jelzője rejt, nem a mappájuk.
     sajat_rejtettek: HashSet<PathBuf>,
     rejtettek_latszanak: bool,
+    /// A bezárt gyűjtemények mappái: a képeik egyik nézetben sem látszanak.
+    zart: HashSet<PathBuf>,
     /// A látszó képek azonosítói növekvő sorrendben, ami a mappák sorrendje.
     lathato: Vec<usize>,
     /// Mappánként a látszó képek helye a `lathato` listában.
@@ -63,7 +65,19 @@ impl Allapot {
 
     pub(crate) fn racs_szurt(&self) -> bool {
         self.szures.talalatok.is_some()
+            || !self.szures.zart.is_empty()
             || (!self.szures.rejtettek_latszanak && !self.szures.rejtettek.is_empty())
+    }
+
+    /// Igaz, ha a bezárt mappák köre változott.
+    pub(crate) fn zart_mappak_beallit(&mut self, zart: HashSet<PathBuf>) -> bool {
+        if self.szures.zart == zart {
+            return false;
+        }
+        self.szures.zart = zart;
+        self.valtozat += 1;
+        self.elrendez();
+        true
     }
 
     #[cfg(test)]
@@ -137,6 +151,10 @@ impl Allapot {
                         .is_none_or(|talalatok| talalatok.contains(&foto.ut))
                         && (self.szures.rejtettek_latszanak
                             || !self.szures.rejtettek.contains(&foto.ut))
+                        && !foto
+                            .ut
+                            .parent()
+                            .is_some_and(|szulo| self.szures.zart.contains(szulo))
                 })
             }));
             mappankent.push(Tartomany {

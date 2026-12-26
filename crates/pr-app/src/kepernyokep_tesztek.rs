@@ -551,9 +551,14 @@ fn a_teljes_fa_kepernyokep_megjeleniti_a_fat_es_a_boritokat() -> Result<(), Stri
             "{sor}. sor: a mappanév nem rajzolódott ki"
         );
     }
+    // a fa után csak az „Egyebek” fejléce áll, a PicasaPy-ban is mindig látszik (#904)
     let utan = u32::try_from(sorok.len() + 1).map_err(|h| h.to_string())?;
     assert!(
-        !sorban_van_rajz(&kep, utan, 0),
+        sorban_van_rajz(&kep, utan, 0),
+        "hiányzik az Egyebek fejléce"
+    );
+    assert!(
+        !sorban_van_rajz(&kep, utan + 1, 0),
         "a fa a vártnál több sort rajzolt"
     );
     Ok(())
