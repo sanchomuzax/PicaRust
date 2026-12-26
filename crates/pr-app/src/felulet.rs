@@ -73,7 +73,7 @@ pub(crate) struct Kezelo {
     pub(crate) modell: Rc<RacsModell>,
     pub(crate) oldalsav_kezelo: Rc<RefCell<OldalsavKezelo>>,
     be: Receiver<Eredmeny>,
-    eredmeny_ki: Sender<Eredmeny>,
+    pub(crate) eredmeny_ki: Sender<Eredmeny>,
     pub(crate) munkak: Arc<Sorban<Munka>>,
     pub(crate) gyoker: PathBuf,
     pub(crate) gyorsnezo_kep: Option<PathBuf>,

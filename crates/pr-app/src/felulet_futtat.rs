@@ -75,6 +75,7 @@ pub(crate) fn futtat(beallitas: &Beallitas) -> Result<(), slint::PlatformError> 
     crate::menusor_felulet::bekot(&app);
     crate::figyelmezteto_felulet::bekot(&app, &kezelo.allapot, &beallitas.gyorstar);
     let _beallitasok = crate::beallitasok_felulet::bekot_kezelo(&app, &kezelo);
+    let _poszter = crate::poszter_felulet::bekot_kezelo(&app, &kezelo);
     let _picasa_atvetel = crate::picasa_atvetel_felulet::bekot(
         &app,
         beallitas.gyoker.clone(),
