@@ -1,5 +1,5 @@
 // A szerkesztő képfelülete és a paraméteres fókuszjelölő (#550).
-import { PhotoViewerTopBar } from "nezo_felsosav.slint";
+import { PhotoViewerTopBar, KetkepAllapot, KetkepKerdes } from "nezo_felsosav.slint";
 import { HelyiMenuAllapot } from "helyimenu.slint";
 import { PhotoViewerEditorPanel, KameraInfoSor, SzerkesztoAllapot, NezoFilmszalagCella, RetouchAllapot } from "szerkeszto.slint";
 import { EffektAllapot } from "effektfulek.slint";
@@ -79,6 +79,7 @@ export component NezoSzerkeszto inherits Rectangle {
         ablak-szel: parent.width;
         filmszalag: root.filmszalag;
         vissza => { root.vissza(); }
+        ketkep-kerve(mod) => { root.esemeny("ketkep", mod); }
         lapozas(irany) => { root.lapozas(irany); }
         tartott-irany(irany) => { root.tartott-irany(irany); }
         filmszalag-kep-megnyitva(id) => { root.filmszalag-kep-megnyitva(id); }
@@ -521,5 +522,8 @@ export component NezoSzerkeszto inherits Rectangle {
         x: 8px;
         y: 42px;
         szoveg: panel.sugo-szoveg;
+    }
+    if KetkepAllapot.nyitva: KetkepKerdes {
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
     }
 }

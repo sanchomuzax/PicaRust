@@ -1,16 +1,18 @@
 //! A Vágás és Kiegyenesítés eszköz Slint-bekötése a képnézőben (#552).
 
 use crate::beallitas_tar::BeallitasIro;
-use crate::munkasok::Eredmeny;
-use crate::racsmodell::Allapot;
+use crate::felulet_generalt::KetkepAllapot;
 use crate::szerkeszto::{Elonezet, Szerkeszto};
 use crate::szerkeszto_munkas::{JavaslatKeres, SzerkesztoMunkas};
+use crate::munkasok::Eredmeny;
+use crate::racsmodell::Allapot;
 use crate::szerkeszto_vagas::VagasKeret;
 use crate::vagas_arany::kivalasztott_arany;
 use crate::{
-    AppWindow, RetouchAllapot, VagasAllapot, VagasJavaslat, VorosszemAllapot, VorosszemRegio,
+    AppWindow, RetouchAllapot, VagasAllapot, VagasJavaslat, VorosszemAllapot,
+    VorosszemRegio,
 };
-use slint::{ComponentHandle, VecModel};
+use slint::{ComponentHandle, Model, VecModel};
 use std::cell::RefCell;
 use std::path::Path;
 use std::rc::Rc;
@@ -216,8 +218,27 @@ fn vorosszem_keres_inditasa(
     vorosszem_elonezet(app, szerkeszto, munkas, id, eredeti, elonezet_lanc);
 }
 
+thread_local! {
+    /// A „Ne kérdezzen újból" jelölő futás alatti állása (#955).
+    static KETKEP_NEM_KERDEZ: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 /// Kezeli a Vágás, Kiegyenesítés és Vörösszem panel/eszközsáv eseményeit.
 /// `None` = nem ez a modul kezeli.
+
+/// Nyitott és módosult modális eszköz-e a mostani (#955, PicasaPy
+/// _nyitottEszkozModosult): Vágás kijelöléssel, Retusálás folttal vagy
+/// függő céllal, Szöveg függő elhelyezéssel, Vörösszem régióval.
+fn nyitott_eszkoz_modosult(app: &AppWindow, szerkeszto: &Szerkeszto) -> bool {
+    match szerkeszto.aktiv_eszkoz() {
+        "crop" => app.global::<VagasAllapot>().get_sel_van(),
+        "retouch" => szerkeszto.retouch_alkalmazhato(),
+        "text" => app.global::<crate::SzovegAllapot>().get_van_hely(),
+        "redeye" => app.global::<VorosszemAllapot>().get_regiok().row_count() > 0,
+        _ => false,
+    }
+}
+
 pub(super) fn esemeny_kezelese(
     app: &AppWindow,
     a: &RefCell<Allapot>,
@@ -464,6 +485,56 @@ pub(super) fn esemeny_kezelese(
             vorosszem_elonezet(app, &sz, munkas, id, eredeti, lanc);
             Some(false)
         }
+        "ketkep" => {
+            // Kétképes nézetbe lépés kapuja (#955): módosult nyitott
+            // eszköznél kérdés, különben az eszköz csendben lezárul
+            // elvetéssel, ahogy a PicasaPy _eszkozZarasKapu.
+            let modosult = {
+                let sz = szerkeszto.borrow();
+                nyitott_eszkoz_modosult(app, &sz)
+            };
+            if !modosult {
+                return esemeny_kezelese(app, a, szerkeszto, munkas, id, eredeti, ("ketkep-elvet", 0.0));
+            }
+            if KETKEP_NEM_KERDEZ.with(|jelolo| jelolo.get()) {
+                return esemeny_kezelese(app, a, szerkeszto, munkas, id, eredeti, ("ketkep-alkalmaz", 0.0));
+            }
+            let kerdes = app.global::<KetkepAllapot>();
+            kerdes.set_ne_kerdezzen(false);
+            kerdes.set_nyitva(true);
+            Some(false)
+        }
+        "ketkep-alkalmaz" | "ketkep-elvet" => {
+            app.global::<KetkepAllapot>().set_nyitva(false);
+            let alkalmaz = muvelet == "ketkep-alkalmaz";
+            let eszkoz = szerkeszto.borrow().aktiv_eszkoz().to_owned();
+            let folytatas = match (eszkoz.as_str(), alkalmaz) {
+                ("crop", true) => {
+                    let vagas = app.global::<VagasAllapot>();
+                    if vagas.get_sel_van() {
+                        vagas.invoke_elfogad(
+                            vagas.get_sel_bal(),
+                            vagas.get_sel_felso(),
+                            vagas.get_sel_bal() + vagas.get_sel_szel(),
+                            vagas.get_sel_felso() + vagas.get_sel_mag(),
+                            false,
+                        );
+                    } else {
+                        szerkeszto.borrow_mut().set_aktiv_eszkoz("");
+                    }
+                    return Some(false);
+                }
+                ("crop", false) => "crop-cancel",
+                ("retouch", true) => "retouch-apply",
+                ("retouch", false) => "retouch-cancel",
+                ("text", true) => "text-apply",
+                ("text", false) => "text-cancel",
+                ("redeye", true) => "redeye-apply",
+                ("redeye", false) => "redeye-cancel",
+                _ => return Some(false),
+            };
+            esemeny_kezelese(app, a, szerkeszto, munkas, id, eredeti, (folytatas, 0.0))
+        }
         _ if muvelet == "text" || muvelet.starts_with("text-") => {
             szoveg::esemeny(app, a, szerkeszto, munkas, id, muvelet, ertek)
         }
@@ -482,6 +553,27 @@ pub(super) fn bekot_vagas_visszahivasok(
     iro: Option<Rc<BeallitasIro>>,
 ) {
     szoveg::bekot(app, iro.clone());
+    {
+        let gyenge = app.as_weak();
+        let iro_ketkep = iro.clone();
+        app.global::<KetkepAllapot>().on_valasz(move |alkalmaz, ne_kerdezzen| {
+            if ne_kerdezzen {
+                KETKEP_NEM_KERDEZ.with(|jelolo| jelolo.set(true));
+                if let Some(iro) = iro_ketkep.as_deref() {
+                    iro.ment(vec![(
+                        "confirm/DoNotAskOnEndEditModality/remember",
+                        crate::mappalista_nezet::TaroltErtek::Logikai(true),
+                    )]);
+                }
+            }
+            if let Some(app) = gyenge.upgrade() {
+                app.invoke_szerkeszto_esemeny(
+                    if alkalmaz { "ketkep-alkalmaz" } else { "ketkep-elvet" }.into(),
+                    0.0,
+                );
+            }
+        });
+    }
     // A Retusálás képre kattintása és egérmozgatása (#596): első kattintás
     // a cél, mozgatás a csereterület élő előnézete, második kattintás a forrás.
     for mozgatas in [false, true] {
@@ -685,3 +777,4 @@ pub(super) fn bekot_vagas_visszahivasok(
         }
     });
 }
+

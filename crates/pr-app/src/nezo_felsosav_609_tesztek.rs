@@ -713,3 +713,58 @@ mod maradek;
 
 #[path = "nezo_rejtett_718_tesztek.rs"]
 mod rejtett_718;
+
+#[test]
+fn ketkepes_nezetbe_lepeskor_kerdes_nyilik_modosult_vagasnal() -> Result<(), String> {
+    nagy_vermu_proba(|| {
+        let mut pad = FelsosavProba::uj("955-ketkep-kerdes")?;
+        pad.proba
+            .app
+            .invoke_szerkeszto_esemeny("crop-enter".into(), 0.0);
+        pad.proba.varj("a vágás megnyílik", |proba| {
+            proba.app.get_szerkeszto_allapot().aktiv_eszkoz == "crop"
+        })?;
+        // Módosult kijelölés, majd valódi kattintás az AB gombra.
+        let vagas = pad.proba.app.global::<crate::VagasAllapot>();
+        vagas.set_sel_bal(0.25);
+        vagas.set_sel_felso(0.25);
+        vagas.set_sel_szel(0.5);
+        vagas.set_sel_mag(0.5);
+        vagas.set_sel_van(true);
+        pad.proba.kattint(850.0, 52.0);
+        pad.proba.varj("a kérdés megnyílik", |proba| {
+            proba
+                .app
+                .global::<crate::felulet_generalt::KetkepAllapot>()
+                .get_nyitva()
+        })?;
+        // A Módosítások elvetése gomb valódi kattintással zárja az eszközt.
+        pad.proba.kattint(597.0, 402.0);
+        pad.proba.varj("az elvetés lezárja a vágást", |proba| {
+            !proba
+                .app
+                .global::<crate::felulet_generalt::KetkepAllapot>()
+                .get_nyitva()
+                && proba.app.get_szerkeszto_allapot().aktiv_eszkoz.is_empty()
+        })?;
+        // Módosítatlan nyitott eszköz csendben lezárul, kérdés nélkül.
+        pad.proba
+            .app
+            .invoke_szerkeszto_esemeny("crop-enter".into(), 0.0);
+        pad.proba.varj("a vágás újra megnyílik", |proba| {
+            proba.app.get_szerkeszto_allapot().aktiv_eszkoz == "crop"
+        })?;
+        pad.proba
+            .app
+            .global::<crate::VagasAllapot>()
+            .set_sel_van(false);
+        pad.proba.kattint(888.0, 52.0);
+        pad.proba.varj("kérdés nélkül zárul", |proba| {
+            !proba
+                .app
+                .global::<crate::felulet_generalt::KetkepAllapot>()
+                .get_nyitva()
+                && proba.app.get_szerkeszto_allapot().aktiv_eszkoz.is_empty()
+        })
+    })
+}
