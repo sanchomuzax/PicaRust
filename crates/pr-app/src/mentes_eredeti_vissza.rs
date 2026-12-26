@@ -465,6 +465,7 @@ pub(crate) fn eredeti_visszaallitasa(ut: &Path) -> Result<(), Hiba> {
 fn eredeti_valtozik_visszavonaskor(
     eredetik: &IniNyom,
     sajat: Option<&allapot::Allapot>,
+    forgatott: Option<&allapot::Allapot>,
     elso_mentes: bool,
 ) -> bool {
     if ["filters", "moddate"]
@@ -479,7 +480,7 @@ fn eredeti_valtozik_visszavonaskor(
     }) {
         return true;
     }
-    sajat.is_some_and(|mentes| {
+    forgatott.is_some_and(|mentes| {
         FORGATAS.iter().enumerate().any(|(i, kulcs)| {
             let vart = mentes.eredeti_forgatas[i]
                 .as_deref()
@@ -519,11 +520,14 @@ fn visszavonas_reszlettel(
         .as_deref()
         .map(|masolat| fs::metadata(masolat).and_then(|adat| adat.modified()))
         .transpose()?;
-    let elso_mentes = masolat
-        .as_deref()
-        .map(fs::read)
-        .transpose()?
-        .is_some_and(|bajtok| bajtok == elozo_bajtok);
+    let masolat_bajtok = masolat.as_deref().map(fs::read).transpose()?;
+    let elso_mentes = masolat_bajtok.as_ref() == Some(&elozo_bajtok);
+    // Visszaállítás után a mentés láncával együtt a forgatása is elveszett: a visszavonás a
+    // PicasaPy szerint egyiket sem hozza vissza
+    let visszaallitott = elotte
+        .as_ref()
+        .is_some_and(|kep| masolat_bajtok.as_ref() == Some(&kep.bajtok));
+    let forgatott = sajat.as_ref().filter(|_| !visszaallitott);
     let jogok = match &elotte {
         Some(kep) => kep.adatok.permissions(),
         None => fs::metadata(&pillanatkep)?.permissions(),
@@ -552,7 +556,7 @@ fn visszavonas_reszlettel(
             }
             // a PicaRust mentése vette ki: akkor is visszajön, ha a képet közben más írta át,
             // kivéve ha azóta új forgatás/tükrözés került a szakaszba
-            let forgatas = sajat
+            let forgatas = forgatott
                 .iter()
                 .flat_map(|m| FORGATAS.iter().zip(&m.fo_forgatas));
             for (kulcs, ertek) in forgatas {
@@ -563,7 +567,7 @@ fn visszavonas_reszlettel(
             Ok(uj)
         })?;
         pont(Pont::Ini)?;
-        if eredeti_valtozik_visszavonaskor(&eredetik, sajat.as_ref(), elso_mentes) {
+        if eredeti_valtozik_visszavonaskor(&eredetik, sajat.as_ref(), forgatott, elso_mentes) {
             eredetik.frissit(|dok| {
                 let mut uj = torolve(dok, nev, &MENTES_KONYVELES)?;
                 // a korábbi mentés feliratsorai visszakerülnek
@@ -575,7 +579,7 @@ fn visszavonas_reszlettel(
                         uj = uj.ertek_beallitva(nev, kulcs, ertek)?;
                     }
                 }
-                let Some(mentes) = &sajat else {
+                let Some(mentes) = forgatott else {
                     return Ok(uj);
                 };
                 for (kulcs, ertek) in FORGATAS.iter().zip(&mentes.eredeti_forgatas) {

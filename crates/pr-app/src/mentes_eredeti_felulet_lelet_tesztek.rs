@@ -296,24 +296,37 @@ fn menu_ellenproba(
     let ref_sor = image::imageops::crop_imm(&ref_teljes, x, y, sz, ma).to_image();
     let ((sajat_db, sajat_hely), (vart_db, vart_hely)) =
         (sotet_tinta(&sajat_sor), sotet_tinta(&ref_sor));
-    let ures_sor = RgbImage::from_pixel(sz, ma, image::Rgb([255, 255, 255]));
-    let (ures_db, _) = sotet_tinta(&ures_sor);
+    let egyezik = |(db, hely): (usize, [u32; 4])| {
+        db * 4 >= vart_db * 3
+            && db * 3 <= vart_db * 4
+            && hely
+                .iter()
+                .zip(vart_hely)
+                .all(|(sajat, vart)| sajat.abs_diff(vart) <= 2)
+    };
+    // a kirajzolt sor a felirat nélkül: a sötét képpontok helyén a sor háttere áll
+    let hatter = *sajat_sor.get_pixel(sz - 2, ma / 2);
+    let mut felirat_nelkul = sajat_sor.clone();
+    for keppont in felirat_nelkul.pixels_mut() {
+        if keppont.0.iter().all(|c| *c < 90) {
+            *keppont = hatter;
+        }
+    }
+    let ures = sotet_tinta(&felirat_nelkul);
+    let ures_db = ures.0;
     let sor = format!(
         "ellenproba {nev} felirat nelkul tinta={ures_db} (felirattal {sajat_db}, vart {vart_db})\n"
     );
     jo(std::io::stdout().write_all(sor.as_bytes()))?;
+    assert!(vart_db > 0, "{nev}: a mérés képén nincs felirat");
     assert!(
-        sajat_db * 4 >= vart_db * 3 && sajat_db * 3 <= vart_db * 4,
-        "{nev} felirat tintája eltér: {sajat_db} vs {vart_db}"
+        egyezik((sajat_db, sajat_hely)),
+        "{nev} felirata eltér: {sajat_db} {sajat_hely:?}, várt {vart_db} {vart_hely:?}"
     );
     assert!(
-        sajat_hely
-            .iter()
-            .zip(vart_hely)
-            .all(|(sajat, vart)| sajat.abs_diff(vart) <= 2),
-        "{nev} felirat helye eltér: {sajat_hely:?} vs {vart_hely:?}"
+        !egyezik(ures),
+        "{nev}: a mérés felirat nélkül is egyezést ad"
     );
-    assert_eq!(ures_db, 0, "{nev}: üres soron is talált tintát");
     Ok(())
 }
 

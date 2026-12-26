@@ -4,6 +4,19 @@
 
 use super::*;
 
+/// A kérdés megnyitása; amíg az előző művelet lezárása úton van, a menüpont nem hat.
+fn kerdes_ujranyitasa(pad: &mut Pad) -> Eredmeny {
+    let veg = Instant::now() + Duration::from_secs(30);
+    while Instant::now() < veg {
+        pad.menubol("menuFileRevert")?;
+        if pad.lap() == 4 {
+            return Ok(());
+        }
+        kivar(pad);
+    }
+    Err("nem nyílt meg a Visszaállítás kérdése".into())
+}
+
 #[test]
 fn reszleges_hiba_utan_is_frissul_a_belyegkep_es_urul_a_gyorstar() -> Eredmeny {
     let mut pad = Pad::uj("vissza-elter", &["kep.jpg"], SZEPIA_FORGATVA)?;
@@ -83,7 +96,7 @@ fn a_visszavonas_lemezhibaja_a_picasapy_reszletszoveget_adja() -> Eredmeny {
 }
 
 #[test]
-fn tobb_kep_visszaallitasa_mindket_belyegkepet_es_a_mappafejlecet_frissiti() -> Eredmeny {
+fn tobb_kep_visszaallitasa_mindket_belyegkepet_frissiti() -> Eredmeny {
     let ini = "[kep.jpg]\nfilters=sepia=1;\n[b.jpg]\nfilters=sepia=1;\n";
     let mut pad = Pad::uj("vissza-tobb-belyeg", &["kep.jpg", "b.jpg"], ini)?;
     crate::munkasok::indit_belyegkep_szalak(
@@ -107,11 +120,30 @@ fn tobb_kep_visszaallitasa_mindket_belyegkepet_es_a_mappafejlecet_frissiti() -> 
 
     visszaallitas_kerdes_megnyitasa(&mut pad)?;
     pad.egerrel(pad.vissza_gomb_helye("vissza"));
-    pad.var("befejeződött a visszaállítás", |p| {
-        p.keszen() && !p.fejlec_mentheto()
-    })?;
     var_melegseg(&mut pad, cella0, "első eredeti bélyegkép", false)?;
     var_melegseg(&mut pad, cella1, "második eredeti bélyegkép", false)
+}
+
+#[test]
+fn tobb_kep_mentesenek_visszavonasa_utan_a_mappafejlec_ujra_mentheto() -> Eredmeny {
+    let ini = "[kep.jpg]\nfilters=sepia=1;\n[b.jpg]\nfilters=sepia=1;\n";
+    let mut pad = Pad::uj("vissza-tobb-fejlec", &["kep.jpg", "b.jpg"], ini)?;
+    pad.proba.kep_kattintas(0, &[])?;
+    pad.proba.kep_kattintas(1, &[Key::Shift])?;
+    pad.var("aktív a mappa Mentés gombja", Pad::fejlec_mentheto)?;
+    mentes_a_fajlmenubol(&mut pad)?;
+    pad.var("mentés után inaktív a mappa Mentés gombja", |p| {
+        !p.fejlec_mentheto() && p.visszaallithato()
+    })?;
+
+    visszaallitas_kerdes_megnyitasa(&mut pad)?;
+    pad.egerrel(pad.vissza_gomb_helye("undo"));
+    pad.var("a visszavonás után újra aktív a Mentés gomb", |p| {
+        p.fejlec_mentheto() && !p.visszaallithato()
+    })?;
+    let ini = pad.ini()?;
+    assert_eq!(ini.matches("filters=sepia=1;").count(), 2, "{ini}");
+    Ok(())
 }
 
 #[test]
@@ -183,13 +215,11 @@ fn a_kerdes_billentyui_a_picasapy_billentyuk_txt_meresevel_egyeznek() -> Eredmen
         mentes.set_tartalom(mentes.get_tartalom().wrapping_add(1));
         pad.var("újra visszaállítható", Pad::visszaallithato)?;
 
+        kerdes_ujranyitasa(&mut pad)?;
         if is_kulso {
-            visszaallitas_kerdes_megnyitasa(&mut pad)?;
             jo(fs::write(pad.mappa.join("kep.jpg"), IDEGEN))?;
             pad.egerrel(pad.vissza_gomb_helye("vissza"));
             pad.var("megnyílt a külső kérdés", |p| p.lap() == 5)?;
-        } else {
-            visszaallitas_kerdes_megnyitasa(&mut pad)?;
         }
 
         for lepes in kulcsok.split('+') {
@@ -211,16 +241,23 @@ fn a_kerdes_billentyui_a_picasapy_billentyuk_txt_meresevel_egyeznek() -> Eredmen
         } else {
             pad.var("bezárult a kérdés", |p| p.lap() == 0)?;
         }
-        pad.var("művelet lezárult", Pad::keszen)?;
 
         let vart_muvelet = farok.split("eredmeny=").nth(1).unwrap_or("");
         match vart_muvelet {
-            "elfogadva" => assert_eq!(pad.bajtok("kep.jpg")?, eredeti, "{sor}"),
-            "visszavonas" => {
-                assert!(pad.ini()?.contains("filters=sepia=1;"), "{sor}");
-                assert_eq!(pad.bajtok("kep.jpg")?, eredeti, "{sor}");
-            }
+            // a lánc különbözteti meg a két műveletet: a kép bájtjai egyformák
+            "elfogadva" => pad.var(&format!("visszaállt az eredeti: {sor}"), |p| {
+                p.keszen()
+                    && p.bajtok("kep.jpg").as_ref() == Ok(&eredeti)
+                    && p.ini().is_ok_and(|ini| !ini.contains("filters="))
+                    && p.visszaallithato()
+            })?,
+            "visszavonas" => pad.var(&format!("visszavonódott a mentés: {sor}"), |p| {
+                p.bajtok("kep.jpg").as_ref() == Ok(&eredeti)
+                    && p.ini().is_ok_and(|ini| ini.contains("filters=sepia=1;"))
+                    && !p.visszaallithato()
+            })?,
             "elvetve" | "semmi" => {
+                kivar(&mut pad);
                 let vart_bajtok = if is_kulso { IDEGEN } else { mentett.as_slice() };
                 assert_eq!(pad.bajtok("kep.jpg")?, vart_bajtok, "{sor}");
             }

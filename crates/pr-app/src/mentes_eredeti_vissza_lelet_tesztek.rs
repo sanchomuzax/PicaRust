@@ -464,6 +464,38 @@ fn kivulrol_atirt_kep_visszavonasa_visszaadja_a_forgatast_es_torli_az_eredeti_in
     Ok(())
 }
 
+/// Visszaállítás után a Mentés visszavonása a PicasaPy-ban sem a láncot, sem a forgatást nem
+/// hozza vissza (`save_operations.py`, `revert` és `undo_save`).
+#[test]
+fn visszaallitas_utani_visszavonas_nem_hozza_vissza_a_forgatast() -> Eredmeny {
+    let proba = Proba::uj("visszaallitas-utan")?;
+    proba.ini_modositas("filters=sepia=1;\r\nrotate=rotate(1)\r\nflipped=flipped(1)\r\n")?;
+    jo(kep_mentese(&proba.kep))?;
+    jo(eredeti_visszaallitasa(&proba.kep))?;
+
+    jo(utolso_mentes_visszavonasa(&proba.kep))?;
+
+    assert_eq!(proba.bajtok()?, proba.bemenet);
+    let ini = proba.ini()?;
+    let eredeti_ini = eredeti_ini_szovege(&proba)?;
+    for kulcs in ["filters=", "rotate=", "flipped="] {
+        assert!(!ini.contains(kulcs), "{kulcs} maradt: {ini}");
+        assert!(
+            !eredeti_ini.contains(kulcs),
+            "{kulcs} maradt: {eredeti_ini}"
+        );
+    }
+    Ok(())
+}
+
+/// Egy régi, egész másodperces fájlidő: a felesleges írás új fájlidőt adna.
+fn regi_fajlido(ut: &std::path::Path) -> Result<std::time::SystemTime, String> {
+    let ido = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000_000);
+    let fajl = jo(fs::File::options().write(true).open(ut))?;
+    jo(fajl.set_modified(ido))?;
+    Ok(ido)
+}
+
 #[test]
 fn valtozas_nelkuli_irasvedett_eredeti_ini_mellett_a_visszavonas_es_visszaallitas_sikerul(
 ) -> Eredmeny {
@@ -500,6 +532,7 @@ fn valtozas_nelkuli_irasvedett_eredeti_ini_mellett_a_visszavonas_es_visszaallita
     jo(fs::write(&proba2.kep, b"mentett"))?;
     let eredeti_ini = proba2.mappa.join(".picasaoriginals/.picasa.ini");
     jo(fs::write(&eredeti_ini, "[masik.jpg]\r\nstar=yes\r\n"))?;
+    let ido2 = regi_fajlido(&eredeti_ini)?;
     let irhato2 = jo(fs::metadata(&eredeti_ini))?.permissions();
     let mut vedett2 = irhato2.clone();
     vedett2.set_readonly(true);
@@ -516,11 +549,14 @@ fn valtozas_nelkuli_irasvedett_eredeti_ini_mellett_a_visszavonas_es_visszaallita
     jo(fs::write(&proba3.kep, b"mentett"))?;
     let eredeti_ini3 = proba3.mappa.join(".picasaoriginals/.picasa.ini");
     jo(fs::write(&eredeti_ini3, "[masik.jpg]\r\nstar=yes\r\n"))?;
+    let ido3 = regi_fajlido(&eredeti_ini3)?;
     let irhato3 = jo(fs::metadata(&eredeti_ini3))?.permissions();
     let mut vedett3 = irhato3.clone();
     vedett3.set_readonly(true);
     jo(fs::set_permissions(&eredeti_ini3, vedett3))?;
     let visszaall = eredeti_visszaallitasa(&proba3.kep);
+    let utani_idok = [&eredeti_ini, &eredeti_ini3]
+        .map(|ini| jo(fs::metadata(ini).and_then(|adat| adat.modified())));
     jo(fs::set_permissions(&eredeti_ini, irhato2))?;
     jo(fs::set_permissions(&eredeti_ini3, irhato3))?;
 
@@ -528,6 +564,8 @@ fn valtozas_nelkuli_irasvedett_eredeti_ini_mellett_a_visszavonas_es_visszaallita
     jo(visszaall)?;
     assert_eq!(proba2.bajtok()?, proba2.bemenet);
     assert_eq!(proba3.bajtok()?, proba3.bemenet);
+    // az írásvédelem egyes rendszereken nem állítja meg a fájlcserét: a fájlidő árulja el
+    assert_eq!(utani_idok, [Ok(ido2), Ok(ido3)], "felesleges ini-írás");
     Ok(())
 }
 
