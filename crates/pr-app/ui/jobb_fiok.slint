@@ -1,0 +1,113 @@
+// A jobb oldali fiók közös kerete (PicasaPy `RightDrawer.qml` és `DrawerHeaderButton.qml`).
+// Szélesség: alapból 280 px, nagy állásban az ablak szélességének 30%-a, legfeljebb 392 px.
+// Fejléc: 30 px, középen bold 13 px cím, balra méretváltó (14x14), jobbra bezáró (14x14).
+// Tartalomterület: y = 31 px-től, 276 px szélességre középre igazítva.
+
+component FiokFejlecGomb inherits Rectangle {
+    in property <string> jel;
+    in property <string> sugo;
+    out property <bool> sugo-aktiv: area.has-hover && root.sugo != "";
+    out property <length> kozep-x: root.absolute-position.x + root.width / 2;
+    out property <length> felso-y: root.absolute-position.y;
+    callback kattintva();
+
+    width: 14px;
+    height: 14px;
+    border-radius: 2px;
+    background: area.pressed ? #b5b5b5 : area.has-hover ? #cdcdcd : transparent;
+
+    // 1 px-rel jobbra és lejjebb: ott, ahová a PicasaPy (Qt) rajzolja
+    Text {
+        x: 1px;
+        y: 1px;
+        width: parent.width;
+        height: parent.height;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        text: root.jel;
+        font-size: 9px;
+        color: #7a776f;
+    }
+
+    area := TouchArea {
+        clicked => { root.kattintva(); }
+    }
+}
+
+export component JobbFiok inherits Rectangle {
+    in property <string> cim: "";
+    in-out property <bool> nagy: false;
+    in property <bool> fejlec-lathato: true;
+    in property <length> ablak-szelesseg: 1000px;
+    out property <length> kivant-szelesseg: root.nagy
+        ? min(root.ablak-szelesseg * 0.3, 392px)
+        : 280px;
+    out property <length> meretvalto-kozep-x: meretvalto.absolute-position.x + meretvalto.width / 2;
+    out property <length> meretvalto-kozep-y: meretvalto.absolute-position.y + meretvalto.height / 2;
+    out property <length> bezar-kozep-x: bezar.absolute-position.x + bezar.width / 2;
+    out property <length> bezar-kozep-y: bezar.absolute-position.y + bezar.height / 2;
+    out property <string> aktiv-sugo: meretvalto.sugo-aktiv ? meretvalto.sugo
+        : bezar.sugo-aktiv ? bezar.sugo : "";
+    out property <length> aktiv-sugo-x: meretvalto.sugo-aktiv ? meretvalto.kozep-x : bezar.kozep-x;
+    out property <length> aktiv-sugo-y: meretvalto.sugo-aktiv ? meretvalto.felso-y : bezar.felso-y;
+
+    callback bezarva();
+
+    background: #f3f3f3;
+    border-width: 1px;
+    border-color: #cdcdcd;
+    clip: true;
+
+    // A fejléc 30 px magas, balra a méretváltóval, középen a címmel, jobbra a bezárógombbal.
+    fejlec := Rectangle {
+        visible: root.fejlec-lathato && root.width > 0px;
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: 30px;
+        background: #f3f3f3;
+        border-width: 1px;
+        border-color: #cdcdcd;
+
+        meretvalto := FiokFejlecGomb {
+            x: 6px;
+            y: 8px;
+            jel: root.nagy ? "‹" : "›";
+            sugo: "Váltás a kis és a nagy oldalpanel közt";
+            kattintva => { root.nagy = !root.nagy; }
+        }
+
+        Text {
+            x: (parent.width - self.width) / 2 + 1px;
+            y: (parent.height - self.height) / 2 + 1px;
+            width: 218px;
+            height: 19px;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            overflow: elide;
+            text: root.cim;
+            font-size: 13px;
+            font-weight: 700;
+            color: #1c1b19;
+        }
+
+        bezar := FiokFejlecGomb {
+            x: parent.width - 20px;
+            y: 8px;
+            // az Open Sansban nincs U+2715, a Slint pedig nem vált betűt
+            jel: "×";
+            sugo: "Oldalpanel bezárása";
+            kattintva => { root.bezarva(); }
+        }
+    }
+
+    // A tartalom y=31-tol indul, a 280 px-es fiókban 276 px széles vászonra középre húzva.
+    Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: root.fejlec-lathato ? 31px : 0px;
+        width: min(parent.width, 276px);
+        height: max(0px, parent.height - (root.fejlec-lathato ? 31px : 0px));
+        background: transparent;
+        @children
+    }
+}
