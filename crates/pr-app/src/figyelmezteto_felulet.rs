@@ -258,8 +258,8 @@ impl Figyelo {
             return;
         }
         // más párbeszéd vagy a diavetítés fölé nem nyílik: megvárja, amíg az bezárul
-        let foglalt = app.get_modalis_allapot() != 2
-            || app.global::<crate::DiavetitesAllapot>().get_nyitva();
+        let foglalt =
+            app.get_modalis_allapot() != 2 || app.global::<crate::DiavetitesAllapot>().get_nyitva();
         if foglalt {
             return;
         }
