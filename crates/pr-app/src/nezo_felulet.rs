@@ -246,11 +246,9 @@ pub(super) fn feldolgoz_eredmenyt(
             ini,
             eredmeny,
         } => {
-            allapot.borrow_mut().szerkesztes_mentese_befejezodott(
-                &foto,
-                mentes_sorszam,
-                eredmeny.is_ok(),
-            );
+            allapot
+                .borrow_mut()
+                .szerkesztes_mentese_befejezodott(mentes_sorszam, eredmeny.is_ok());
             nezo_vagas_felulet::szoveg::mentes_kesz(app, &foto, mentes_sorszam, eredmeny.is_ok());
             if let Err(hiba) = eredmeny {
                 naplo(&format!("{id}. kép szerkesztési mentési hiba: {hiba}"));

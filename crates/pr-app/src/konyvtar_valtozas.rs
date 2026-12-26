@@ -116,12 +116,8 @@ impl Kezelo {
         }
         self.konyvtarat_cserel(app, &valtozasok, mappak, None);
         if let Some((cim, kep)) = torolt_nezett {
-            let ures = {
-                let allapot = self.allapot.borrow();
-                allapot.nezett.is_none() && allapot.lathato_db() == 0
-            };
-            if ures {
-                // a PicasaPy üres sávnál is megtartja a törölt kép utolsó nagy képét (#718)
+            // a PicasaPy megtartja a törölt nagy képet, ha a sorszámán nem áll másik kép (#718)
+            if self.allapot.borrow().nezett.is_none() {
                 app.set_nezo_cim(cim);
                 app.set_nezo_kep(kep);
             }

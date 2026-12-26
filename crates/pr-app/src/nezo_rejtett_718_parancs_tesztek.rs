@@ -129,7 +129,7 @@ fn atnevezes_utan_regi_utra_erkezo_valasz_torol_a_fuggo_szerkesztest() -> Result
             .kezelo
             .allapot
             .borrow_mut()
-            .szerkesztes_mentese_befejezodott(&regi, sorszam, true);
+            .szerkesztes_mentese_befejezodott(sorszam, true);
         assert!(
             pad.proba
                 .kezelo
@@ -153,6 +153,7 @@ fn atnevezes_utan_regi_utra_erkezo_feliratmentes_az_uj_uthoz_ir() -> Result<(), 
         let keres = crate::kepalairas_mentes::Keres {
             sorszam: 718,
             ut: regi.clone(),
+            ettol: pad.proba.kezelo.allapot.borrow().atnevezesek_szama(),
             szoveg: "atnevezes utan is megmarad".to_owned(),
         };
 

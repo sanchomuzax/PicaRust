@@ -28,12 +28,10 @@ struct Vezerlo {
 }
 
 impl Vezerlo {
-    fn nezett_ut(&self) -> Option<PathBuf> {
-        let allapot = self.allapot.borrow();
-        allapot
-            .nezett
-            .and_then(|id| allapot.fotok.get(id))
-            .map(|foto| foto.ut.clone())
+    /// A mező képe: a filmszalag közepén álló kép. Rejtett nézett képnél ez nem a nagy kép, mint a
+    /// PicasaPy-ban, ahol a mező a `currentIndex` sorát olvassa és írja (futó programban mérve, #718).
+    fn cel_ut(&self) -> Option<PathBuf> {
+        self.allapot.borrow().nezo_celkep_ut()
     }
 
     /// A kép érvényes felirata: a függőben lévő mentésé, annak híján az indexé.
@@ -46,7 +44,7 @@ impl Vezerlo {
 
     fn mezo_frissit(&self, app: &AppWindow) {
         let szoveg = self
-            .nezett_ut()
+            .cel_ut()
             .map(|ut| self.mentett(&ut))
             .unwrap_or_default();
         app.global::<KepalairasAllapot>().set_szoveg(szoveg.into());
@@ -61,6 +59,7 @@ impl Vezerlo {
         let keres = Keres {
             sorszam,
             ut: ut.clone(),
+            ettol: self.allapot.borrow().atnevezesek_szama(),
             szoveg: szoveg.clone(),
         };
         if self.iro.ment(keres) {
@@ -95,7 +94,7 @@ impl Vezerlo {
     fn torles(&self, app: &AppWindow) {
         app.global::<KepalairasAllapot>().set_modositva(false);
         self.cel.take();
-        if let Some(ut) = self.nezett_ut() {
+        if let Some(ut) = self.cel_ut() {
             self.ment(app, ut, String::new());
         }
         self.mezo_frissit(app);
@@ -141,7 +140,7 @@ pub(super) fn bekot(
     let v = Rc::clone(&vezerlo);
     sav.on_szerkesztes_kezdve(move || {
         let ettol = v.allapot.borrow().atnevezesek_szama();
-        v.cel.replace(v.nezett_ut().map(|ut| (ut, ettol)));
+        v.cel.replace(v.cel_ut().map(|ut| (ut, ettol)));
     });
     let (gyenge, v) = (app.as_weak(), Rc::clone(&vezerlo));
     sav.on_lezaras(move || {
@@ -194,12 +193,8 @@ pub(crate) fn mentes_kesz(
     let valtozott = match eredmeny {
         Ok(()) => {
             let mut allapot = allapot.borrow_mut();
-            // a közben átnevezett képé az új néven él tovább; a régi néven azóta új kép állhat
-            let ut = if allapot.fotok.iter().any(|foto| foto.ut == keres.ut) {
-                keres.ut
-            } else {
-                allapot.mai_ut(keres.ut, 0)
-            };
+            // a közben átnevezett kép felirata az új néven él tovább
+            let ut = allapot.mai_ut(keres.ut, keres.ettol);
             let mut adatok = allapot.felirat_adatok().clone();
             adatok.entry(ut.into_os_string()).or_default().felirat =
                 (!keres.szoveg.is_empty()).then_some(keres.szoveg);
@@ -207,8 +202,16 @@ pub(crate) fn mentes_kesz(
         }
         Err(hiba) => {
             naplo(&format!("képaláírás mentési hiba: {hiba}"));
-            app.global::<HibasavAllapot>()
-                .set_szoveg(format!("A képaláírás nem menthető: {hiba}").into());
+            // a közben törölt kép félbehagyott szövegére a PicasaPy sem jelez (futva mérve, #718)
+            let megvan = {
+                let allapot = allapot.borrow();
+                let ut = allapot.mai_ut(keres.ut, keres.ettol);
+                allapot.fotok.iter().any(|foto| foto.ut == ut)
+            };
+            if megvan {
+                app.global::<HibasavAllapot>()
+                    .set_szoveg(format!("A képaláírás nem menthető: {hiba}").into());
+            }
             Vec::new()
         }
     };

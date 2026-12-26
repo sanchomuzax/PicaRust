@@ -232,7 +232,7 @@ impl Allapot {
     }
 
     /// A PicasaPy a lista változása után a sáv közepén álló képet azonosító szerint keresi meg, és
-    /// a nagy kép vált, ha másik kép áll a megőrzött sorszámon vagy eltolódik a horgony (#718). A
+    /// a nagy kép akkor vált rá, ha a sorszáma eltolódott (futó PicasaPy-ban mérve, #718). A
     /// visszaadott azonosító az újratöltendő kép.
     pub(crate) fn nezo_eltolt_horgonyra_valt(&mut self, regi_hely: Option<usize>) -> Option<usize> {
         let regi_hely = regi_hely?;
@@ -241,12 +241,12 @@ impl Allapot {
             .nezo_horgony_id
             .filter(|_| self.szures.nezo_rejtett)?;
         let uj_hely = self.foto_helye(horgony)?;
-        let valtott = (self.nezett != Some(horgony)).then_some(horgony);
-        if uj_hely == regi_hely && valtott.is_none() {
+        if uj_hely == regi_hely {
             return None;
         }
         self.szures.nezo_sorszam = Some(uj_hely);
         self.szures.nezo_rejtett = false;
+        let valtott = (self.nezett != Some(horgony)).then_some(horgony);
         self.nezett = Some(horgony);
         valtott
     }
