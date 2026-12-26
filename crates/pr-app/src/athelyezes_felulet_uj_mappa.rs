@@ -72,15 +72,23 @@ pub(super) fn bekot(app: &AppWindow, felulet_ki: &Sender<FeluletiEsemeny>) {
 }
 
 impl super::super::Kezelo {
-    /// Fájl > Áthelyezés új mappába: az ablak a kijelölt képekkel, a kijelölés sorrendjében (az
-    /// új mappa az első kép mappájában jön létre), a dátuma a fókuszban lévő képé. Az `album`
-    /// kérés a Fájl > Új album (#602).
+    /// Fájl > Áthelyezés új mappába: nézőben a filmszalag középső képével, rácsban a kijelölt
+    /// képekkel nyílik; az új mappa az első kép mappájában jön létre, dátuma a fókuszképé. Az
+    /// `album` kérés a Fájl > Új album (#602).
     pub(in super::super) fn uj_mappaba(&mut self, app: &AppWindow, album: bool) {
         let (utak, fokusz, felvetel) = {
             let allapot = self.allapot.borrow();
             let ut = |id: &usize| allapot.fotok.get(*id).map(|foto| foto.ut.clone());
-            let utak: Vec<PathBuf> = self.kijeloles.kijelolt().iter().filter_map(ut).collect();
-            let fokusz = self.kijeloles.kurzor().as_ref().and_then(ut);
+            let (utak, fokusz) = if app.get_nezo_nyitva() {
+                let fokusz = allapot.nezo_celkep_ut();
+                let utak = fokusz.iter().cloned().collect();
+                (utak, fokusz)
+            } else {
+                let utak: Vec<PathBuf> =
+                    self.kijeloles.kijelolt().iter().filter_map(ut).collect();
+                let fokusz = self.kijeloles.kurzor().as_ref().and_then(ut);
+                (utak, fokusz)
+            };
             let felvetel = fokusz.as_ref().or_else(|| utak.first()).and_then(|ut| {
                 let adat = allapot.felirat_adatok().get(ut.as_os_str())?;
                 adat.felveteli_ido.clone()

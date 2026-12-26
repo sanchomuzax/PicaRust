@@ -506,12 +506,16 @@ impl Allapot {
         sorszam: u64,
         sikeres: bool,
     ) {
-        let aktualis = self
-            .fuggoben_szerkesztesek
-            .get(ut)
-            .is_some_and(|(aktualis, _, _)| *aktualis == sorszam);
-        if sikeres && aktualis {
-            self.fuggoben_szerkesztesek.remove(ut);
+        if !sikeres {
+            return;
+        }
+        // a régi néven azóta új kép állhat: a sorszám dönti el, melyiké a mentés
+        for ut in [ut.to_path_buf(), self.mai_ut(ut.to_path_buf(), 0)] {
+            let fuggo = self.fuggoben_szerkesztesek.get(&ut);
+            if fuggo.is_some_and(|(aktualis, _, _)| *aktualis == sorszam) {
+                self.fuggoben_szerkesztesek.remove(&ut);
+                return;
+            }
         }
     }
 

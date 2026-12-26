@@ -106,6 +106,114 @@ fn masik_fotora_valtaskor_a_kepalairas_az_uj_kepe() -> Result<(), String> {
 }
 
 #[test]
+fn rejtett_kozepso_kep_elrejtese_utan_a_picasapyval_azonos_celra_menti_feliratot(
+) -> Result<(), String> {
+    nagy_vermu_proba(|| {
+        let mut pad = FelsosavProba::uj("718-rejtett-felirat-cel")?;
+        let adatok = [(2, "rejtett felirat"), (3, "lathato helyettesito")]
+            .into_iter()
+            .map(|(id, felirat)| {
+                let adat = pr_index::AllapotAdat {
+                    felirat: Some(felirat.to_owned()),
+                    ..pr_index::AllapotAdat::default()
+                };
+                (pad.fotok[id].ut.clone().into_os_string(), adat)
+            })
+            .collect();
+        pad.proba
+            .kezelo
+            .allapot
+            .borrow_mut()
+            .felirat_adatok_beallit(adatok);
+        rejtve_es_latszik(&mut pad, &[2]);
+        let menu = Menu::bekot(&pad);
+        pad.kovetkezo(1)?;
+        pad.kovetkezo(2)?;
+        varj_szerkesztot(&mut pad)?;
+
+        let rejtett = pad.fotok[2].ut.clone();
+        let helyettesito = pad.fotok[3].ut.clone();
+        let rejtett_bajtok = std::fs::read(&rejtett).map_err(|hiba| hiba.to_string())?;
+        let rejtett_szakasz = ini_szakasz(&rejtett);
+        menu.rejtett_kepek(&mut pad)?;
+        pad.proba.varj("a néző a következő látható képre vált", |proba| {
+            proba.kezelo.allapot.borrow().nezett == Some(3)
+                && proba.app.get_szerkeszto_allapot().szerkesztheto
+        })?;
+        assert_eq!(mezo(&pad), "lathato helyettesito");
+
+        pad.proba.kattint(960.0, 564.0);
+        let text = SharedString::from("!");
+        let ablak = pad.proba.app.window();
+        ablak.dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
+        ablak.dispatch_event(WindowEvent::KeyReleased { text });
+        pad.idofuttatas(Duration::from_millis(100));
+        pad.proba.kattint(640.0, 300.0);
+        pad.proba.varj("a felirat a látható helyettesítő képre mentődik", |_| {
+            std::fs::read(&helyettesito)
+                .ok()
+                .and_then(|bajtok| pr_index::iptc::olvas(&bajtok).felirat)
+                .as_deref()
+                == Some("lathato helyettesito!")
+        })?;
+        assert_eq!(
+            std::fs::read(&rejtett).map_err(|hiba| hiba.to_string())?,
+            rejtett_bajtok,
+            "a rejtett nézett kép bájtjai változatlanok"
+        );
+        assert_eq!(ini_szakasz(&rejtett), rejtett_szakasz);
+        Ok(())
+    })
+}
+
+#[test]
+fn torolt_nezett_kep_fuggo_felirata_nem_ad_hibasavot() -> Result<(), String> {
+    nagy_vermu_proba(|| {
+        let mut pad = FelsosavProba::uj("718-torolt-fuggo-felirat")?;
+        rejtve_es_latszik(&mut pad, &[0, 2, 3, 4]);
+        let menu = Menu::bekot(&pad);
+        menu.rejtett_kepek(&mut pad)?;
+        pad.proba.varj("az egyetlen látható kép nyílik meg", |proba| {
+            proba.kezelo.allapot.borrow().nezett == Some(1)
+        })?;
+        varj_szerkesztot(&mut pad)?;
+        assert_eq!(mezo(&pad), "");
+        let nagy = nagy_kep_resz(&mut pad);
+
+        pad.proba.kattint(960.0, 564.0);
+        let text = SharedString::from("torolt-piszkozat");
+        let ablak = pad.proba.app.window();
+        ablak.dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
+        ablak.dispatch_event(WindowEvent::KeyReleased { text });
+        assert_eq!(mezo(&pad), "torolt-piszkozat");
+
+        let torolt = pad.fotok[1].ut.clone();
+        kep_torlodik(&mut pad, &torolt)?;
+        assert_eq!(nezett_ut(&pad.proba), None);
+        assert_eq!(mezo(&pad), "");
+        assert_eq!(nagy_kep_resz(&mut pad), nagy, "a PicasaPy megtartja a törölt kép nagy képét");
+
+        uj_kep_erkezik(&mut pad, "kep-9.jpg", false)?;
+        assert_eq!(nezett_ut(&pad.proba), None, "az új kép nem nyílik meg magától");
+        assert_eq!(
+            nagy_kep_resz(&mut pad),
+            nagy,
+            "a PicasaPy nem vált át az üres sáv végére érkező képre",
+        );
+        assert_eq!(
+            pad.proba
+                .app
+                .global::<crate::HibasavAllapot>()
+                .get_szoveg()
+                .as_str(),
+            "",
+            "a törölt képen maradt piszkozat nem jelez mentési hibát",
+        );
+        Ok(())
+    })
+}
+
+#[test]
 fn masik_kepre_valtaskor_a_video_jelzo_friss() -> Result<(), String> {
     nagy_vermu_proba(|| {
         let mut pad = FelsosavProba::uj("718-valtas-video")?;

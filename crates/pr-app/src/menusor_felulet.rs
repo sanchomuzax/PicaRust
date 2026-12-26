@@ -87,6 +87,7 @@ pub enum Parancs {
 #[derive(Debug, Clone)]
 struct ProgramAllapot {
     nezo_nyitva: bool,
+    nezo_van_celkep: bool,
     mappak: usize,
     aktiv_mappa_van_kep: bool,
     van_kep: bool,
@@ -121,11 +122,15 @@ impl ProgramAllapot {
             .and_then(|index| mappalista.row_data(index))
             .or_else(|| mappalista.row_data(0));
         let nezo_nyitva = app.get_nezo_nyitva();
+        let nezo_filmszalag = app.get_nezo_filmszalag();
+        let nezo_van_celkep = (0..nezo_filmszalag.row_count())
+            .any(|index| nezo_filmszalag.row_data(index).is_some_and(|cella| cella.aktualis));
         let van_mappakep = (0..mappalista.row_count())
             .any(|index| mappalista.row_data(index).is_some_and(|mappa| mappa.db > 0));
         let szoveg = app.global::<SzovegMenuAllapot>();
         Self {
             nezo_nyitva,
+            nezo_van_celkep,
             mappak: mappalista.row_count(),
             aktiv_mappa_van_kep: aktiv_mappa.as_ref().is_some_and(|mappa| mappa.db > 0),
             van_kep: nezo_nyitva || van_mappakep || !app.get_aktiv_album().is_empty(),
@@ -265,7 +270,13 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
     match parancs {
         Parancs::Kilepes => true,
         // a jobb kattintás kijelölése a következő ütemben érvényesül, ezért ott nem feltétel
-        Parancs::UjMappaba(helyi) => !allapot.nezo_nyitva && (*helyi || allapot.van_kijeloles),
+        Parancs::UjMappaba(helyi) => {
+            if allapot.nezo_nyitva {
+                allapot.nezo_van_celkep
+            } else {
+                *helyi || allapot.van_kijeloles
+            }
+        }
         // A PicasaPy mappa nélkül is megnyitja a párbeszédet, majd mentéskor jelez hibát.
         Parancs::UjAlbum => true,
         // a PicasaPy `hasPhotoSelection` szabálya; videót a kezelő is szűr

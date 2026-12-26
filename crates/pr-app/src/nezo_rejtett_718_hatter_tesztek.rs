@@ -164,18 +164,14 @@ fn hatterben_elotte_elrejtett_kepnel_a_rejtett_nezett_kep_helyere_lep() -> Resul
     })
 }
 
-/// Látható kép nélkül a nagy kép, a cím és a filmszalag is üres.
-fn ures_a_nezo(pad: &mut FelsosavProba) {
-    assert_eq!(pad.proba.app.get_nezo_cim(), "", "a cím kiürült");
-    assert_eq!(
-        pad.proba.app.get_nezo_kep().size().width,
-        0,
-        "a nagy kép kiürült",
-    );
+/// Látható kép nélkül a filmszalag üres, a PicasaPy pedig a törölt nagy képet tartja.
+fn ures_a_filmszalag(pad: &mut FelsosavProba, cim: &str, nagy: &RgbImage) {
     assert!(
         pad.cella_idk().iter().all(|&id| id < 0),
         "a filmszalag kiürült",
     );
+    assert_eq!(pad.proba.app.get_nezo_cim().as_str(), cim);
+    assert_eq!(nagy_kep_resz(pad), *nagy);
 }
 
 #[test]
@@ -195,9 +191,11 @@ fn kulso_torles_utan_uj_latszo_kep_nem_nyilik_meg_magatol() -> Result<(), String
             menu.rejtett_kepek(&mut pad)?;
 
             let torolt = pad.fotok[3].ut.clone();
+            let cim = pad.proba.app.get_nezo_cim().to_string();
+            let nagy = nagy_kep_resz(&mut pad);
             kep_torlodik(&mut pad, &torolt)?;
             assert_eq!(pad.proba.kezelo.allapot.borrow().nezett, None);
-            ures_a_nezo(&mut pad);
+            ures_a_filmszalag(&mut pad, &cim, &nagy);
 
             uj_kep_erkezik(&mut pad, "kep-9.jpg", false)?;
             assert_eq!(
@@ -205,7 +203,7 @@ fn kulso_torles_utan_uj_latszo_kep_nem_nyilik_meg_magatol() -> Result<(), String
                 None,
                 "a néző ne ugorjon magától az új kép végére",
             );
-            ures_a_nezo(&mut pad);
+            ures_a_filmszalag(&mut pad, &cim, &nagy);
             Ok(())
         })?;
     }
