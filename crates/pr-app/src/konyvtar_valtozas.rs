@@ -117,7 +117,13 @@ impl Kezelo {
         self.konyvtarat_cserel(app, &valtozasok, mappak, None);
         if let Some((cim, kep)) = torolt_nezett {
             // a PicasaPy megtartja a törölt nagy képet, ha a sorszámán nem áll másik kép (#718)
-            if self.allapot.borrow().nezett.is_none() {
+            let van_masik = {
+                let allapot = self.allapot.borrow();
+                allapot
+                    .nezett
+                    .is_some_and(|id| allapot.fotok.get(id).is_some())
+            };
+            if !van_masik {
                 app.set_nezo_cim(cim);
                 app.set_nezo_kep(kep);
             }
@@ -493,10 +499,14 @@ impl Kezelo {
     ) -> Vec<Munka> {
         self.atnevezes_modellcsere_elott(mappak);
         let mas_kepek = !self.ugyanazok_a_kepek(mappak);
-        let torolt_nezett = {
+        // a képaláírás a sáv középső képéé
+        let (megszunt_cel, atnevezesek) = {
             let allapot = self.allapot.borrow();
-            let nezett = allapot.nezett.and_then(|id| allapot.fotok.get(id));
-            nezett.is_some_and(|foto| valtozasok.megszunt_kepek.contains(&foto.ut))
+            let cel = allapot.nezo_celkep_ut();
+            (
+                cel.filter(|ut| valtozasok.megszunt_kepek.contains(ut)),
+                allapot.atnevezesek_szama(),
+            )
         };
         let alkalmazas = valtozas_alkalmaz::alkalmaz(
             &mut self.allapot.borrow_mut(),
@@ -518,14 +528,15 @@ impl Kezelo {
                 self.modell.sor_valtozott(sor);
             }
         }
-        if matches!(alkalmazas.nezo, NezoEredmeny::Kiuritendo { .. }) {
-            // a nézetből csak kikerült kép félbehagyott képaláírása lemezre megy, a törölté nem
-            let kepalairas = app.global::<crate::KepalairasAllapot>();
-            if torolt_nezett {
-                kepalairas.invoke_elvetes();
-            } else {
-                kepalairas.invoke_lezaras();
-            }
+        // a törölt kép félbehagyott képaláírása elvész, az átnevezetté és a nézetből csak kikerülté
+        // nem
+        let torolt_cel = megszunt_cel
+            .is_some_and(|ut| self.allapot.borrow().mai_ut(ut.clone(), atnevezesek) == ut);
+        let kepalairas = app.global::<crate::KepalairasAllapot>();
+        if torolt_cel {
+            kepalairas.invoke_elvetes();
+        } else if matches!(alkalmazas.nezo, NezoEredmeny::Kiuritendo { .. }) {
+            kepalairas.invoke_lezaras();
         }
         self.nezot_igazit(app, &alkalmazas.nezo);
         if app.get_nezo_nyitva() {

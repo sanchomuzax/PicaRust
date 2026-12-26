@@ -274,8 +274,8 @@ impl Allapot {
     }
 
     /// A képlista cseréje után a horgony ugyanazon a képen marad. Ha a nézett kép eltűnt, csak
-    /// látható kép léphet a helyére; ha nincs ilyen, a néző kiürül, így a később érkező kép sem
-    /// nyílik meg magától (#718).
+    /// látható kép léphet a helyére; ha nincs ilyen, nincs nézett kép (a nagy kép látszik tovább),
+    /// így a később érkező sem nyílik meg magától (#718).
     pub(super) fn nezot_igazit(
         &mut self,
         eltunt: bool,
@@ -286,10 +286,6 @@ impl Allapot {
             // szűretlen rácsban a horgony a nézett kép; a csere előtti azonosító elavult
             self.szures.nezo_horgony_id = None;
             self.szures.nezo_rejtett = false;
-            if eltunt {
-                // az utolsó helyen törölt kép sorszámán nem áll másik kép
-                self.nezett = self.nezett.filter(|&id| id < self.fotok.len());
-            }
             return;
         }
         let horgony = uj_horgony

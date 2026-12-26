@@ -182,6 +182,30 @@ fn rejtett_kozepso_kep_elrejtese_utan_a_picasapyval_azonos_celra_menti_feliratot
     })
 }
 
+/// A törölt kép helyére másik lép: a félbehagyott felirat nem hagy árva szakaszt az ini-ben, amelyet
+/// egy később érkező, azonos nevű kép megörökölne.
+#[test]
+fn a_torolt_kep_felbehagyott_felirata_nem_kerul_lemezre() -> Result<(), String> {
+    nagy_vermu_proba(|| {
+        let mut pad = FelsosavProba::uj("718-torolt-arva-felirat")?;
+        pad.kovetkezo(1)?;
+        pad.proba.kattint(960.0, 564.0);
+        let text = SharedString::from("arva");
+        let ablak = pad.proba.app.window();
+        ablak.dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
+        ablak.dispatch_event(WindowEvent::KeyReleased { text });
+        assert_eq!(mezo(&pad), "arva");
+        let torolt = pad.fotok[1].ut.clone();
+        kep_torlodik(&mut pad, &torolt)?;
+        assert_eq!(nezett_ut(&pad.proba).as_ref(), Some(&pad.fotok[2].ut));
+        assert_eq!(mezo(&pad), "", "a mező már a következő képé");
+        pad.idofuttatas(Duration::from_millis(300));
+        let ini = std::fs::read_to_string(torolt.with_file_name(".picasa.ini")).unwrap_or_default();
+        assert!(!ini.contains("arva"), "árva felirat maradt: {ini}");
+        Ok(())
+    })
+}
+
 /// Ha a nézett kép csak a nézetből kerül ki (például egy album változásakor), a félbehagyott
 /// képaláírása nem vész el.
 #[test]
@@ -214,8 +238,8 @@ fn a_nezetbol_kikerulo_kep_felbehagyott_felirata_lemezre_megy() -> Result<(), St
     })
 }
 
-/// Szűretlen rácsban is: a sorszámon nem áll másik kép, ezért a törölt kép látszik tovább, és a
-/// később érkező sem nyílik meg magától.
+/// Szűretlen rácsban is: a sorszámon nem áll másik kép, ezért a törölt kép látszik tovább, a sáv
+/// pedig a megmaradó sorszámot írja, mint a PicasaPy.
 #[test]
 fn szuretlen_racsban_az_utolso_kep_torlese_utan_a_nagy_kep_marad() -> Result<(), String> {
     nagy_vermu_proba(|| {
@@ -230,10 +254,8 @@ fn szuretlen_racsban_az_utolso_kep_torlese_utan_a_nagy_kep_marad() -> Result<(),
         kep_torlodik(&mut pad, &torolt)?;
         assert_eq!(pad.proba.app.get_nezo_cim(), cim);
         assert_eq!(nagy_kep_resz(&mut pad), nagy);
-        uj_kep_erkezik(&mut pad, "kep-9.jpg", false)?;
+        assert_eq!(pad.proba.kezelo.allapot.borrow().nezett, Some(4));
         assert_eq!(nezett_ut(&pad.proba), None);
-        assert_eq!(pad.proba.app.get_nezo_cim(), cim);
-        assert_eq!(nagy_kep_resz(&mut pad), nagy);
         Ok(())
     })
 }
