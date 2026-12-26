@@ -6,6 +6,10 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.110.0] - 2026-12-26
+
+- A Visszaállítás pontja (Fájl menü, a rács és a néző helyi menüje) a mentett kép eredetijét hozza vissza, a Mentés visszavonása pedig az utolsó mentés előtti állapotot; a mentés óta a programon kívül módosított képnél a PicaRust külön rákérdez. A kérdés gombjai billentyűzettel is használhatók (#873).
+
 ## [0.109.0] - 2026-12-26
 
 - Az Eszközök menü Dátum és idő beállítása pontja átírja a kijelölt képek felvételi idejét: mind ugyanannyival eltolható, vagy egy közös időpontra állítható. JPEG képnél az új idő a fájlba kerül, a fájl saját ideje nem változik; más formátumnál a program jegyzi meg. (#912)
