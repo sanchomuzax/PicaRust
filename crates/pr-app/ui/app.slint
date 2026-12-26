@@ -374,6 +374,7 @@ export component AppWindow inherits Window {
                 return accept;
             }
             if ((ImportalasAllapot.foablak-bezaras-kerdes || ImportalasAllapot.bezaras-elotti-kerdes) && ImportalasAllapot.billentyu(event.text, true, event.repeat)) { return accept; }
+            if (IdobelyegAllapot.nyitva) { IdobelyegAllapot.kulso-billentyu(event.text); return accept; } // a háttéresemény elvitte a fókuszt (#912)
             // a keresési legördülő az Esc-re zárul; a mezőben az Esc a mezőé, ide nem jut
             if (KeresoAllapot.opciok-nyitva && event.text == Key.Escape) { KeresoAllapot.opciok-nyitva = false; return accept; }
             // a Beállítások modális: az Esc és az Enter zárja (PicasaPy, #874)

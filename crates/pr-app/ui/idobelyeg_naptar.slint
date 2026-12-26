@@ -1,0 +1,174 @@
+// A dátum-párbeszéd lenyíló naptára és az időmező léptetőnyilának területe (#912): a PicasaPy
+// `AdjustTimestampDialog.qml` Popupja és SpinBoxa mérés szerint (referencia/picasapy-idobelyeg).
+import { NaptarNap, SugosTerulet } from "naptar.slint";
+
+// A SpinBox léptetőnyila: 300 ms lenyomva tartás után 100 ms-onként lép. Ha a várakozás letelt,
+// a felengedés már nem lép (mért: 0,35 mp-es tartásnál egy lépés sincs).
+export component LeptetoTerulet inherits TouchArea {
+    callback lep();
+    property <bool> ismetel;
+    pointer-event(event) => {
+        if (event.kind == PointerEventKind.down) {
+            self.ismetel = false;
+        }
+    }
+    clicked => {
+        if (!self.ismetel) {
+            self.lep();
+        }
+    }
+    Timer {
+        interval: 300ms;
+        running: root.pressed && !root.ismetel;
+        triggered => { root.ismetel = true; }
+    }
+    Timer {
+        interval: 100ms;
+        running: root.pressed && root.ismetel;
+        triggered => { root.lep(); }
+    }
+}
+
+component NaptarLapozoGomb inherits Rectangle {
+    in property <string> felirat;
+    in property <string> sugo;
+    in property <bool> keret;
+    callback kattintva();
+
+    width: 80px;
+    height: 25px;
+    border-width: 1px;
+    border-radius: 2px;
+    // a PicasaPy billentyűs fókusznál a gomb keretét színezi (dialog_calendar_lapozva.png)
+    border-color: root.keret ? #698697 : #bbbbbb;
+    background: terulet.pressed
+        ? @linear-gradient(180deg, #dddddd 0%, #e6e6e6 100%)
+        : @linear-gradient(180deg, #fdfdfd 0%, #e9e9e9 100%);
+
+    Text {
+        width: parent.width;
+        height: parent.height;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        text: root.felirat;
+        color: #1c1b19;
+    }
+    terulet := SugosTerulet {
+        sugo: root.sugo;
+        clicked => { root.kattintva(); }
+    }
+}
+
+export component IdoNaptar inherits FocusScope {
+    in property <string> cim;
+    in property <[NaptarNap]> napok;
+    // a háttéresemény után ezzel kéri vissza a fókuszt
+    in property <int> fokusz-kerelem;
+    // a fókuszált lapozógomb (0: egyik sem, 1: előző, 2: következő); a nyitások közt megmarad
+    in-out property <int> gomb;
+    // a fókuszkeret csak billentyűs fókusznál látszik
+    in-out property <bool> billentyus;
+    callback lapoz(int);
+    callback valaszt(string);
+    callback bezar();
+
+    width: 320px;
+    height: 326px;
+    init => { self.focus(); }
+    changed fokusz-kerelem => { self.focus(); }
+    key-pressed(event) => {
+        if (event.text == Key.Escape) {
+            root.bezar();
+        } else if (event.text == Key.Tab || event.text == Key.Backtab) {
+            // a két gomb közt körbe jár; fókusz nélkül a Shift+Tab a következőre lép
+            root.gomb = root.gomb == 1 ? 2 : root.gomb == 2 ? 1
+                : event.text == Key.Backtab || event.modifiers.shift ? 2 : 1;
+            root.billentyus = true;
+        } else if (event.text == " " && root.gomb != 0) {
+            root.lapoz(root.gomb == 1 ? -1 : 1);
+        }
+        accept
+    }
+
+    Rectangle {
+        width: 100%;
+        height: 100%;
+        background: #eaeaea;
+        border-width: 1px;
+        border-color: #cdcdcd;
+        border-radius: 2px;
+    }
+    TouchArea { }
+
+    // az 1 képponttal szélesebb, középre igazított felirat a Qt kerekítését adja (#610)
+    Text {
+        x: 92px;
+        y: 9px;
+        width: 137px;
+        height: 25px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        text: root.cim;
+        color: #1c1b19;
+    }
+
+    // Hétfőtől vasárnapig a magyar PicasaPy-naptár fejlécével
+    for nev[oszlop] in ["H", "K", "Sze", "Cs", "P", "Szo", "V"]: Text {
+        x: 8px + oszlop * 43.7px;
+        y: 37px;
+        width: 42px;
+        height: 16px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        font-size: 10px;
+        text: nev;
+        color: #1c1b19;
+    }
+
+    for nap[i] in root.napok: Rectangle {
+        x: 8px + mod(i, 7) * 43.7px;
+        y: 55px + floor(i / 7) * 44px;
+        width: 42px;
+        height: 42px;
+        background: #ffffff;
+        Text {
+            x: 8px;
+            y: 0px;
+            width: parent.width - 12px;
+            height: parent.height;
+            horizontal-alignment: left;
+            vertical-alignment: center;
+            text: nap.szam;
+            color: nap.sajat ? #1c1b19 : #9a9894;
+        }
+        TouchArea {
+            enabled: nap.sajat;
+            clicked => { root.valaszt(nap.mezo); }
+        }
+    }
+
+    NaptarLapozoGomb {
+        x: 8px;
+        y: 8px;
+        felirat: "‹";
+        sugo: "Előző hónap";
+        keret: root.gomb == 1 && root.billentyus;
+        kattintva => {
+            root.gomb = 1;
+            root.billentyus = false;
+            root.lapoz(-1);
+        }
+    }
+    NaptarLapozoGomb {
+        x: 232px;
+        y: 8px;
+        felirat: "›";
+        sugo: "Következő hónap";
+        keret: root.gomb == 2 && root.billentyus;
+        kattintva => {
+            root.gomb = 2;
+            root.billentyus = false;
+            root.lapoz(1);
+        }
+    }
+}
