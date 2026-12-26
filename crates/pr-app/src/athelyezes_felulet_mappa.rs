@@ -251,6 +251,9 @@ impl Kezelo {
         if !self.kesz_az_indulas() || !matches!(self.athelyezes.szakasz, Szakasz::Nyugalom) {
             return;
         }
+        // Windowson a mappafa köztes sora `/` jellel tagolt, a bélyegképek kulcsa viszont a
+        // rendszer elválasztójával készül
+        let forras = forras.components().collect();
         let keres = Keres {
             forras,
             gyorstar: self.gyorstar.clone(),

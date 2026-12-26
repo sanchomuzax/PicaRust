@@ -545,10 +545,17 @@ fn a_vedett_mappak_a_picasapy_meresevel_egyeznek() {
 #[test]
 fn az_xdg_mappak_a_beallitasfajlbol_vagy_az_alapnevekbol_jonnek() {
     let home = Path::new("/h/u");
-    let fajl = "# komment\nXDG_PICTURES_DIR=\"$HOME/Képek\"\nXDG_DESKTOP_DIR=\"/adat/Asztal\"\n";
-    let mappak = super::vedett::xdg_mappak(home, fajl);
+    // csak a teljes útvonal érvényes, és Windowson ahhoz meghajtó is kell
+    let asztal = if cfg!(windows) {
+        "D:/adat/Asztal"
+    } else {
+        "/adat/Asztal"
+    };
+    let fajl =
+        format!("# komment\nXDG_PICTURES_DIR=\"$HOME/Képek\"\nXDG_DESKTOP_DIR=\"{asztal}\"\n");
+    let mappak = super::vedett::xdg_mappak(home, &fajl);
     assert!(mappak.contains(&home.join("Képek")));
-    assert!(mappak.contains(&PathBuf::from("/adat/Asztal")));
+    assert!(mappak.contains(&PathBuf::from(asztal)));
     for nev in ["Documents", "Music", "Videos"] {
         assert!(mappak.contains(&home.join(nev)), "{nev}");
     }

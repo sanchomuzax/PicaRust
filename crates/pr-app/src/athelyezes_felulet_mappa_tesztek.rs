@@ -157,14 +157,13 @@ impl Kornyezet {
 
     /// Az oldalsáv adott útvonalú sorának sorszáma.
     fn sor(&self, ut: &Path) -> Result<usize, Box<dyn std::error::Error>> {
-        let ut = ut.to_string_lossy();
         let sorok = self.p.app.get_mappak();
         sorok
             .iter()
-            .position(|sor| sor.ut == ut.as_ref())
+            .position(|sor| !sor.ut.is_empty() && Path::new(sor.ut.as_str()) == ut)
             .ok_or_else(|| {
                 let utak: Vec<_> = sorok.iter().map(|sor| sor.ut).collect();
-                format!("nincs {ut} sor az oldalsávon: {utak:?}").into()
+                format!("nincs {} sor az oldalsávon: {utak:?}").into()
             })
     }
 
