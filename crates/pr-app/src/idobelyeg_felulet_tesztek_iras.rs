@@ -82,7 +82,7 @@ fn az_index_az_oldalsav_es_az_idorend_az_uj_datumot_mutatja() -> Eredmeny {
     ir_datumot(&mut proba, &elso_sorok)?;
     assert!(proba.app.global::<HibasavAllapot>().get_szoveg().is_empty());
     assert_eq!(
-        fs::read(lib.join("elso/a_serult.jpg")).map_err(|h| h.to_string())?,
+        fs::read(lib.join("elso").join("a_serult.jpg")).map_err(|h| h.to_string())?,
         serult
     );
     for nev in ["a_serult.jpg", "b.png", "c.jpg"] {
@@ -161,7 +161,7 @@ fn iras_kozben_a_billentyuk_nem_jutnak_a_konyvtarhoz() -> Eredmeny {
         proba.app.global::<AthelyezesAllapot>().get_lap(),
         crate::AthelyezesLap::Nincs
     );
-    assert!(lib.join("mappa/a.jpg").exists());
+    assert!(lib.join("mappa").join("a.jpg").exists());
     Ok(())
 }
 

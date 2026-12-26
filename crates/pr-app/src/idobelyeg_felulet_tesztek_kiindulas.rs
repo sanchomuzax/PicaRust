@@ -57,11 +57,11 @@ fn index_adat_nelkul_az_eltolas_a_kep_sajat_felveteli_idejebol_indul() -> Eredme
     kattint_ponton(&mut proba, dx + 408.0, dy + 249.5); // OK
     var_iras_vegere(&mut proba)?;
     assert_eq!(
-        felvetel_a_fajlbol(&lib.join("mappa/a.jpg")).as_deref(),
+        felvetel_a_fajlbol(&lib.join("mappa").join("a.jpg")).as_deref(),
         Some("2022-05-10T14:31:00")
     );
     assert_eq!(
-        felvetel_a_fajlbol(&lib.join("mappa/b.jpg")).as_deref(),
+        felvetel_a_fajlbol(&lib.join("mappa").join("b.jpg")).as_deref(),
         Some("2022-06-01T08:16:00")
     );
     Ok(())
@@ -71,7 +71,10 @@ fn index_adat_nelkul_az_eltolas_a_kep_sajat_felveteli_idejebol_indul() -> Eredme
 #[test]
 fn a_ket_mod_valodi_kattintassal_ket_eltero_idoju_kepre() -> Eredmeny {
     let (mut proba, _tar, lib, _gy) = ket_kep("ket-mod")?;
-    let (a, b) = (lib.join("mappa/a.jpg"), lib.join("mappa/b.jpg"));
+    let (a, b) = (
+        lib.join("mappa").join("a.jpg"),
+        lib.join("mappa").join("b.jpg"),
+    );
     let (dx, dy) = parbeszed_origo(680);
     kijelol(&mut proba, &[0, 1]);
 
@@ -124,7 +127,10 @@ fn kattint_utem_nelkul(proba: &Proba, x: f32, y: f32) {
 #[test]
 fn amig_a_kiindulo_ido_nem_jott_meg_az_ok_nem_nyomhato() -> Eredmeny {
     let (mut proba, _tar, lib, _gy) = ket_kep("ok-var")?;
-    let (a, b) = (lib.join("mappa/a.jpg"), lib.join("mappa/b.jpg"));
+    let (a, b) = (
+        lib.join("mappa").join("a.jpg"),
+        lib.join("mappa").join("b.jpg"),
+    );
     let mut adatok = proba.kezelo.allapot.borrow().felirat_adatok().clone();
     assert!(adatok.remove(b.as_os_str()).is_some());
     proba
@@ -169,7 +175,10 @@ fn amig_a_kiindulo_ido_nem_jott_meg_az_ok_nem_nyomhato() -> Eredmeny {
 #[test]
 fn olvashatatlan_kepnel_a_parbeszed_hibaval_bezar_es_nem_ir() -> Eredmeny {
     let (mut proba, _tar, lib, _gy) = ket_kep("olvashatatlan")?;
-    let (a, b) = (lib.join("mappa/a.jpg"), lib.join("mappa/b.jpg"));
+    let (a, b) = (
+        lib.join("mappa").join("a.jpg"),
+        lib.join("mappa").join("b.jpg"),
+    );
     ures_index(&mut proba);
     let elotte = fs::read(&a).map_err(|h| h.to_string())?;
     kijelol(&mut proba, &[0, 1]);
