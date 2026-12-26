@@ -493,7 +493,12 @@ fn irasvedett_forras_szulo_eseten_egy_kep_sem_vesz_el() -> Eredmeny {
     // rendszergazdaként a jogosultság nem akadály: ott a művelet sikerül
     match eredmeny {
         Ok(kesz) => assert_eq!(fs::read(kesz.uj.join("a.jpg"))?, b"elso kep"),
-        Err(_) => assert_eq!(fs::read(forras.join("a.jpg"))?, b"elso kep"),
+        Err(hiba) => {
+            // a `meres.txt` irasvedett_forras_szulo esete: a hiba a forrás útját nevezi meg
+            let ut = format!("Engedély megtagadva: '{}'", forras.display());
+            assert!(hiba.contains(&ut), "{hiba}");
+            assert_eq!(fs::read(forras.join("a.jpg"))?, b"elso kep");
+        }
     }
     Ok(())
 }

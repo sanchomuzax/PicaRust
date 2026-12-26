@@ -162,7 +162,17 @@ pub(crate) fn mappat_athelyez(
         Err(hiba) if hiba.kind() == io::ErrorKind::CrossesDevices => {
             masolassal(forras, cel, muveletek)
         }
-        Err(hiba) => Err(sikertelen(&hiba, &ideiglenes_nev(&cel, "athelyezes"))),
+        Err(hiba) => {
+            // a PicasaPy a cél írhatatlanságát az ott készülő másolat útjával jelzi, a forrásét a
+            // forrás útjával; az üres próbamappa rögtön eltűnik
+            let masolat = ideiglenes_nev(&cel, "athelyezes");
+            let cel_irhato = fs::create_dir(&masolat).is_ok();
+            if cel_irhato {
+                let _ = fs::remove_dir(&masolat);
+            }
+            let ut = if cel_irhato { forras } else { &masolat };
+            Err(sikertelen(&hiba, ut))
+        }
     }
 }
 

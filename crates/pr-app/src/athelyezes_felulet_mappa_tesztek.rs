@@ -373,6 +373,39 @@ fn a_nyitott_valaszto_alatti_kilepes_nem_var_es_a_mappa_a_helyen_marad() -> Ered
 }
 
 #[test]
+fn az_athelyezes_kozbeni_kilepes_utan_az_index_is_az_uj_utat_ismeri() -> Eredmeny {
+    let mut k = Kornyezet::uj()?;
+    let forras = k.mappa("Nyári képek");
+    let cel = k.mappa("Cél mappa");
+    let uj = cel.join("Nyári képek");
+    let index_ut = k.gyorstar.join(crate::munkasok::INDEX_FAJL);
+    let mappak = pr_scan::fa_beolvas_kizarasokkal(&k.gyoker, &[]);
+    let mut index = pr_index::Index::megnyit(&index_ut)?;
+    index.frissit(&mappak)?;
+    index.olvasatlanra_allit(&forras)?;
+    drop(index);
+    k.valaszt(&cel)?;
+    k.jobb_kattintas_a_soron(&forras)?;
+    k.nyitott_tetel("folderMenuMoveFolder")?;
+    let hatarido = std::time::Instant::now() + Duration::from_secs(10);
+    while !uj.join("a.jpg").is_file() {
+        assert!(std::time::Instant::now() < hatarido, "nem indult el");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+
+    // a kezelő eldobása a kilépés: a kész áthelyezés üzenetét a felület már nem veszi át
+    drop(std::mem::take(&mut k.p.kezelo.athelyezes));
+
+    let index = pr_index::Index::megnyit(&index_ut)?;
+    assert!(index.kepek(&forras)?.is_empty());
+    let utak: Vec<PathBuf> = index.kepek(&uj)?.into_iter().map(|sor| sor.ut).collect();
+    assert_eq!(utak, [uj.join("a.jpg")]);
+    // a csak az indexben élő jelző a mappával megy, nem újként kerül be
+    assert!(index.olvasatlan_mappak()?.contains(&uj));
+    Ok(())
+}
+
+#[test]
 fn a_mappasor_helyi_menuje_a_jobb_kattintott_mappat_viszi_a_megjegyzett_celrol() -> Eredmeny {
     let mut k = Kornyezet::uj()?;
     let forras = k.mappa("Nyári képek");

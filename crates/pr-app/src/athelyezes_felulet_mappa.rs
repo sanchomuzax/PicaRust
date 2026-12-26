@@ -5,7 +5,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{self, Sender, TryRecvError};
+use std::sync::mpsc::{self, RecvTimeoutError, Sender, TryRecvError};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -18,10 +18,11 @@ use crate::felulet::oldalsav_felulet::utvonal_kodol;
 use crate::felulet::Kezelo;
 use crate::mappalista_nezet::TaroltErtek;
 use crate::munkasok::figyelt_gyokerek::feloldott_utvonal;
-use crate::munkasok::{Foto, Mappa};
+use crate::munkasok::{Foto, Mappa, INDEX_FAJL};
 use crate::picasa_atvetel_felulet::MappaValaszto;
 use crate::ures_allapot::OlvasasJelzo;
 use crate::{naplo, AppWindow};
+use pr_index::Index;
 use pr_thumbs::belyegkep;
 
 /// Az elfogadott cél kulcsa, ahogy a PicasaPy tárolja.
@@ -112,6 +113,7 @@ fn szal(keres: Keres, ki: &Sender<Uzenet>) -> Uzenet {
     }
     athelyezesek.push((keres.forras.clone(), kesz.uj.clone()));
     let (nyugta, nyugta_be) = mpsc::channel();
+    let (regi, uj) = (keres.forras.clone(), kesz.uj.clone());
     let eredmeny = Uzenet::Kesz(Box::new(Kesz {
         regi: keres.forras,
         uj: kesz.uj,
@@ -119,11 +121,30 @@ fn szal(keres: Keres, ki: &Sender<Uzenet>) -> Uzenet {
         maradek: kesz.maradek,
         nyugta,
     }));
-    if ki.send(eredmeny).is_ok() {
-        // a nyugta eldobása is továbbenged: kereső vagy felület nélkül nincs mire várni
-        let _ = nyugta_be.recv_timeout(NYUGTA_VARAKOZAS);
+    // a nyugta nélkül eldobott üzenet azt jelenti, hogy a program közben kilépett vagy nincs
+    // kereső: ilyenkor itt íródik át az index, különben a mappa a csak ott élő adatait elvesztené
+    let atvette = ki.send(eredmeny).is_ok()
+        && !matches!(
+            nyugta_be.recv_timeout(NYUGTA_VARAKOZAS),
+            Err(RecvTimeoutError::Disconnected)
+        );
+    if let (false, Some(gyorstar)) = (atvette, keres.gyorstar.as_deref()) {
+        indexet_atir(&gyorstar.join(INDEX_FAJL), &regi, &uj);
     }
     Uzenet::Semmi
+}
+
+fn indexet_atir(index_ut: &Path, regi: &Path, uj: &Path) {
+    if !index_ut.is_file() {
+        return;
+    }
+    let _sor = crate::index_sor::sorra_var(index_ut);
+    let atirt = Index::megnyit(index_ut).and_then(|mut index| index.mappat_athelyez(regi, uj));
+    if let Err(hiba) = atirt {
+        naplo(&format!(
+            "az index átírása az áthelyezés után nem sikerült: {hiba}"
+        ));
+    }
 }
 
 /// A gyorstár kulcsa az útvonalból is adódik: az áthelyezett képek bélyegképei az új kulcsra
