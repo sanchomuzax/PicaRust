@@ -1,0 +1,302 @@
+//! Egy mappa áthelyezése a képekkel együtt (#937), a PicasaPy `fileops/move_folder.py` ellenőrzési
+//! sorrendjével és hibaszövegeivel. A felület szálán egyik függvény sem hívható.
+//!
+//! A forrás csak átnevezéssel, vagy más fájlrendszerre bájtra egyeztetett teljes másolat után
+//! tűnik el. A PicasaPy bármilyen átnevezési hiba után másol és töröl, ezért írásvédett forrás-
+//! szülőnél minden kép elveszik nála: mi csak a másik fájlrendszer hibájára másolunk.
+
+use std::collections::HashSet;
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+
+use super::fajl::{egyezest_koveteli, kizarolagos_masolat};
+use crate::munkasok::figyelt_gyokerek::feloldott_utvonal;
+use crate::munkasok::Mappa;
+use vedett::Vedett;
+
+#[path = "athelyezes_mappa_vedett.rs"]
+pub(crate) mod vedett;
+
+/// A lemezműveletek; a próbák hibásra cserélik.
+pub(crate) struct MappaMuveletek<'a> {
+    pub atnevez: &'a dyn Fn(&Path, &Path) -> io::Result<()>,
+    /// Egy fájl másolata még nem létező célba.
+    pub masol: &'a dyn Fn(&Path, &Path) -> io::Result<()>,
+    pub torol_fa: &'a dyn Fn(&Path) -> io::Result<()>,
+}
+
+fn atnevez(forras: &Path, cel: &Path) -> io::Result<()> {
+    fs::rename(forras, cel)
+}
+
+fn torol_fa(ut: &Path) -> io::Result<()> {
+    fs::remove_dir_all(ut)
+}
+
+impl MappaMuveletek<'static> {
+    pub(crate) fn valodi() -> Self {
+        Self {
+            atnevez: &atnevez,
+            masol: &kizarolagos_masolat,
+            torol_fa: &torol_fa,
+        }
+    }
+}
+
+/// Az útvonal az áthelyezés után; `None`, ha nem a `regi` mappa vagy annak része.
+pub(crate) fn atirt_ut(ut: &Path, regi: &Path, uj: &Path) -> Option<PathBuf> {
+    let relativ = ut.strip_prefix(regi).ok()?;
+    // üres maradéknál a `join` elválasztót fűzne a végére
+    Some(if relativ.as_os_str().is_empty() {
+        uj.to_path_buf()
+    } else {
+        uj.join(relativ)
+    })
+}
+
+/// A mappafigyelő a következő lépése előtt a saját emlékében is átvezeti az áthelyezést, így nem
+/// látja törlésnek és új mappának (#937).
+pub(crate) fn figyelo_atirasa(
+    athelyezesek: &mut Vec<(PathBuf, PathBuf)>,
+    gyoker: &mut PathBuf,
+    elozo: &mut [Mappa],
+    ismert: &mut HashSet<PathBuf>,
+) {
+    for (regi, uj) in athelyezesek.drain(..) {
+        if let Some(cel) = atirt_ut(gyoker, &regi, &uj) {
+            *gyoker = cel;
+        }
+        for mappa in elozo.iter_mut() {
+            if let Some(cel) = atirt_ut(&mappa.ut, &regi, &uj) {
+                mappa.ut = cel;
+            }
+            for foto in &mut mappa.fotok {
+                if let Some(cel) = atirt_ut(&foto.ut, &regi, &uj) {
+                    foto.ut = cel;
+                }
+            }
+        }
+        *ismert = std::mem::take(ismert)
+            .into_iter()
+            .map(|ut| atirt_ut(&ut, &regi, &uj).unwrap_or(ut))
+            .collect();
+    }
+    // az összehasonlítás útvonal szerint rendezett listát vár
+    elozo.sort_by(|bal, jobb| bal.ut.cmp(&jobb.ut));
+}
+
+/// A sikeres áthelyezés.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Athelyezett {
+    pub uj: PathBuf,
+    /// A régi hely mellett maradt, törölni nem sikerült rejtett mappa (a tartalom az `uj`-ban
+    /// teljes).
+    pub maradek: Option<PathBuf>,
+}
+
+/// A mappa a `cel_szulo` alá, a PicasaPy sorrendjében ellenőrizve.
+pub(crate) fn mappat_athelyez(
+    forras: &Path,
+    cel_szulo: &Path,
+    vedettek: &Vedett,
+    muveletek: &MappaMuveletek,
+) -> Result<Athelyezett, String> {
+    if !forras.is_dir() {
+        return Err(format!("A mappa nem található: {}", forras.display()));
+    }
+    let feloldott_forras = feloldott_utvonal(forras);
+    if vedettek.vedett(&feloldott_forras) {
+        return Err("Rendszermappa nem helyezhető át.".into());
+    }
+    if !cel_szulo.is_dir() {
+        return Err(format!("A célmappa nem található: {}", cel_szulo.display()));
+    }
+    let feloldott_cel = feloldott_utvonal(cel_szulo);
+    if feloldott_forras.parent() == Some(feloldott_cel.as_path()) {
+        return Err("A mappa már ebben a célmappában van.".into());
+    }
+    if feloldott_cel.starts_with(&feloldott_forras) {
+        return Err("A mappa nem helyezhető át önmagába.".into());
+    }
+    if rejtett(cel_szulo) {
+        return Err("Rejtett mappába nem lehet áthelyezni.".into());
+    }
+    let Some(nev) = forras.file_name() else {
+        return Err("Rendszermappa nem helyezhető át.".into());
+    };
+    let cel = cel_szulo.join(nev);
+    if cel.symlink_metadata().is_ok() {
+        return Err("Ilyen nevű mappa már létezik a célmappában.".into());
+    }
+    match (muveletek.atnevez)(forras, &cel) {
+        Ok(()) => Ok(Athelyezett {
+            uj: cel,
+            maradek: None,
+        }),
+        Err(hiba) if hiba.kind() == io::ErrorKind::CrossesDevices => {
+            masolassal(forras, cel, muveletek)
+        }
+        Err(hiba) => Err(sikertelen(&hiba, &ideiglenes_nev(&cel, "athelyezes"))),
+    }
+}
+
+/// A Windows rejtett mappája; máshol nincs ilyen attribútum.
+#[cfg(windows)]
+fn rejtett(mappa: &Path) -> bool {
+    use std::os::windows::fs::MetadataExt;
+    fs::metadata(mappa).is_ok_and(|adat| adat.file_attributes() & 0x2 != 0)
+}
+
+#[cfg(not(windows))]
+fn rejtett(_mappa: &Path) -> bool {
+    false
+}
+
+/// A PicasaPy szövege; az ok a Python `OSError` alakjában (`[Errno N] ok: 'útvonal'`).
+fn sikertelen(hiba: &io::Error, ut: &Path) -> String {
+    let ok = match hiba.kind() {
+        io::ErrorKind::PermissionDenied => "Engedély megtagadva".to_owned(),
+        io::ErrorKind::StorageFull => "Nincs elég hely az eszközön".to_owned(),
+        _ => hiba.to_string(),
+    };
+    let kod = hiba
+        .raw_os_error()
+        .map(|kod| format!("[Errno {kod}] "))
+        .unwrap_or_default();
+    format!(
+        "A mappa áthelyezése egy hiba miatt nem sikerült: {kod}{ok}: '{}'. A mappa a régi \
+         helyén maradt, a célban nem keletkezett semmi.",
+        ut.display()
+    )
+}
+
+/// A `.{név}.{jel}` rejtett név a `ut` mellett; foglalt névnél sorszámozva, mert a korábbi
+/// maradék lehet az egyetlen példány.
+fn ideiglenes_nev(ut: &Path, jel: &str) -> PathBuf {
+    let nev = ut
+        .file_name()
+        .map(|nev| nev.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let alap = ut.with_file_name(format!(".{nev}.{jel}"));
+    if alap.symlink_metadata().is_err() {
+        return alap;
+    }
+    (2..)
+        .map(|sorszam| ut.with_file_name(format!(".{nev}.{jel}.{sorszam}")))
+        .find(|jelolt| jelolt.symlink_metadata().is_err())
+        .unwrap_or(alap)
+}
+
+/// Más fájlrendszerre: másolat ideiglenes névre, a forrás félretéve, egyeztetés, végleges név,
+/// és csak ezután a forrás törlése. Törlés előtti bukásnál a forrás visszakapja a nevét, a
+/// saját másolat eltűnik.
+fn masolassal(
+    forras: &Path,
+    cel: PathBuf,
+    muveletek: &MappaMuveletek,
+) -> Result<Athelyezett, String> {
+    let atmeneti = ideiglenes_nev(&cel, "athelyezes");
+    fs::create_dir(&atmeneti).map_err(|hiba| sikertelen(&hiba, &atmeneti))?;
+    let elvetes = |hiba: io::Error, ut: &Path| {
+        let _ = fs::remove_dir_all(&atmeneti);
+        sikertelen(&hiba, ut)
+    };
+    fat_masol(forras, &atmeneti, muveletek).map_err(|hiba| elvetes(hiba, &atmeneti))?;
+    // a félretett forrásba közben senki nem ír a régi úton át, így az egyeztetés a törlésig áll
+    let felretett = ideiglenes_nev(forras, "athelyezes-torles");
+    (muveletek.atnevez)(forras, &felretett).map_err(|hiba| elvetes(hiba, forras))?;
+    let vissza = |hiba: io::Error| {
+        if (muveletek.atnevez)(&felretett, forras).is_err() {
+            let _ = fs::remove_dir_all(&atmeneti);
+            return format!(
+                "A mappa áthelyezése egy hiba miatt nem sikerült ({hiba}). A tartalom itt van: {}",
+                felretett.display()
+            );
+        }
+        elvetes(hiba, forras)
+    };
+    if let Err(hiba) = fat_egyeztet(&felretett, &atmeneti) {
+        return Err(vissza(hiba));
+    }
+    if let Err(hiba) = (muveletek.atnevez)(&atmeneti, &cel) {
+        return Err(vissza(hiba));
+    }
+    let maradek = (muveletek.torol_fa)(&felretett)
+        .is_err()
+        .then_some(felretett);
+    Ok(Athelyezett { uj: cel, maradek })
+}
+
+/// A könyvtárfa másolata a már létező, üres `cel` mappába; a jelképes linkek linkek maradnak.
+fn fat_masol(forras: &Path, cel: &Path, muveletek: &MappaMuveletek) -> io::Result<()> {
+    for elem in fs::read_dir(forras)? {
+        let elem = elem?;
+        let (honnan, hova) = (elem.path(), cel.join(elem.file_name()));
+        let tipus = elem.file_type()?;
+        if tipus.is_symlink() {
+            linket_masol(&honnan, &hova)?;
+        } else if tipus.is_dir() {
+            fs::create_dir(&hova)?;
+            fat_masol(&honnan, &hova, muveletek)?;
+        } else if tipus.is_file() {
+            (muveletek.masol)(&honnan, &hova)?;
+        } else {
+            return Err(io::Error::other("különleges fájl nem másolható"));
+        }
+    }
+    let adat = fs::metadata(forras)?;
+    fs::set_permissions(cel, adat.permissions())
+}
+
+#[cfg(unix)]
+fn linket_masol(honnan: &Path, hova: &Path) -> io::Result<()> {
+    std::os::unix::fs::symlink(fs::read_link(honnan)?, hova)
+}
+
+#[cfg(windows)]
+fn linket_masol(honnan: &Path, hova: &Path) -> io::Result<()> {
+    let celpont = fs::read_link(honnan)?;
+    if fs::metadata(honnan).is_ok_and(|adat| adat.is_dir()) {
+        std::os::windows::fs::symlink_dir(celpont, hova)
+    } else {
+        std::os::windows::fs::symlink_file(celpont, hova)
+    }
+}
+
+/// Hiba, ha a két fa nem ugyanazokból az elemekből és ugyanabból a tartalomból áll.
+fn fat_egyeztet(forras: &Path, masolat: &Path) -> io::Result<()> {
+    let elter = || io::Error::other("a másolat nem egyezik a forrással");
+    let elemek = |mappa: &Path| -> io::Result<Vec<_>> {
+        let mut elemek = fs::read_dir(mappa)?
+            .map(|elem| elem.map(|elem| elem.file_name()))
+            .collect::<io::Result<Vec<_>>>()?;
+        elemek.sort();
+        Ok(elemek)
+    };
+    let nevek = elemek(forras)?;
+    if nevek != elemek(masolat)? {
+        return Err(elter());
+    }
+    for nev in nevek {
+        let (egyik, masik) = (forras.join(&nev), masolat.join(&nev));
+        let tipus = fs::symlink_metadata(&egyik)?.file_type();
+        if tipus != fs::symlink_metadata(&masik)?.file_type() {
+            return Err(elter());
+        }
+        if tipus.is_symlink() {
+            if fs::read_link(&egyik)? != fs::read_link(&masik)? {
+                return Err(elter());
+            }
+        } else if tipus.is_dir() {
+            fat_egyeztet(&egyik, &masik)?;
+        } else {
+            egyezest_koveteli(&egyik, &masik)?;
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+#[path = "athelyezes_mappa_tesztek.rs"]
+mod tesztek;

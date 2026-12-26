@@ -26,6 +26,8 @@ pub(crate) mod exportalas_beallitas;
 #[path = "exportalt_mappak.rs"]
 mod exportalt_mappak;
 use export_felulet::{ExportInditas, ExportUzenet};
+#[path = "athelyezes_felulet_mappa.rs"]
+mod mappa_felulet;
 #[path = "athelyezes_felulet_uj_mappa.rs"]
 mod uj_mappa_ablak;
 use exportalas_beallitas::ExportBeallitasok;
@@ -100,6 +102,10 @@ pub(super) fn bekot(app: &AppWindow, felulet_ki: &Sender<FeluletiEsemeny>) {
         let _ = ki.send(FeluletiEsemeny::AtnevezesKerelem);
     });
     let ki = felulet_ki.clone();
+    allapot.on_mappa_athelyezes_kert(move |ut| {
+        let _ = ki.send(FeluletiEsemeny::MappaAthelyezesKerelem(ut.as_str().into()));
+    });
+    let ki = felulet_ki.clone();
     allapot.on_export_kert(move || {
         let _ = ki.send(FeluletiEsemeny::ExportalasKerelem);
     });
@@ -171,6 +177,8 @@ enum Szakasz {
     },
     /// Összegzés vagy hiba, az OK-ra vár.
     Lezaras,
+    /// Egy mappa áthelyezése (#937); az üzenetei a `mappa_uzenetek` csatornán jönnek.
+    MappaAthelyezes,
 }
 
 /// Az áthelyezés folyamata; egyszerre egy kérés fut.
@@ -209,11 +217,18 @@ pub(super) struct AthelyezesKezelo {
     export_nyitas_hiba: Option<Receiver<String>>,
     /// Az oldalsáv „Exportált képek” sorai (#738).
     exportalt: exportalt_mappak::ExportaltMappak,
+    /// A mappaáthelyezés (#937) célválasztója; a próbák cserélik.
+    mappa_valaszto: Option<crate::picasa_atvetel_felulet::MappaValaszto>,
+    mappa_uzenetek: Option<Receiver<mappa_felulet::Uzenet>>,
+    /// Az áthelyezés ellen védett mappák lekérdezése.
+    vedett_betoltes: Option<Receiver<crate::athelyezes::mappa::vedett::Vedett>>,
 }
 
 impl Drop for AthelyezesKezelo {
     /// Kilépéskor a folyamatban lévő áthelyezés befejeződik, nem szakad félbe.
     fn drop(&mut self) {
+        // a csatorna eldobása engedi tovább a nyugtára váró áthelyezést
+        self.mappa_uzenetek = None;
         if let Some(szal) = self.szal.take() {
             let _ = szal.join();
         }
@@ -228,6 +243,7 @@ impl AthelyezesKezelo {
         kezelo.export_mappa_nyito = Some(std::sync::Arc::new(
             crate::lemezen_megkeres_felulet::ValodiIndito,
         ));
+        kezelo.vedettek_betoltese();
         kezelo
     }
 

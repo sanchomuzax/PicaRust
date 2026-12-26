@@ -31,6 +31,8 @@ pub(crate) enum FeluletiEsemeny {
     /// Fájl > Új album (#602).
     AthelyezesUjMappaba(bool),
     AtnevezesKerelem,
+    /// Mappa > Áthelyezés és a mappa helyi menüinek ugyanilyen pontja (#937).
+    MappaAthelyezesKerelem(PathBuf),
     /// Fájl > Kép exportálása mappába, Ctrl+Shift+S vagy a tálca gombja (#738).
     ExportalasKerelem,
     /// Válasz az exportálás párbeszédére (0: Mégse, 1: Exportálás, 2: Tallózás).

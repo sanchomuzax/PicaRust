@@ -2,6 +2,7 @@
 
 use super::egyszeri::{mar_beolvasott, maradek, FigyeloEmlek};
 use super::*;
+use crate::athelyezes::mappa::figyelo_atirasa;
 use pr_scan::scanlist::ScanList;
 use pr_scan::Lathatosag;
 
@@ -234,7 +235,7 @@ pub(crate) fn fa_beolvas_figyelt_gyokerekkel(
 }
 
 pub(crate) fn indit_mappafigyelot_figyelt_gyokerekkel(
-    gyoker: PathBuf,
+    mut gyoker: PathBuf,
     gyorstar: PathBuf,
     ismert: HashSet<PathBuf>,
     mut elozo: Vec<Mappa>,
@@ -243,6 +244,14 @@ pub(crate) fn indit_mappafigyelot_figyelt_gyokerekkel(
 ) -> Arc<OlvasasJelzo> {
     let mut emlek = FigyeloEmlek::uj(ismert);
     indit_figyeloszalat_jelzovel(move |jelzo| {
+        // a zár a lépés végéig él: mappaáthelyezés közben a figyelő nem lép (#937)
+        let mut athelyezesek = jelzo.athelyezes_zar();
+        figyelo_atirasa(
+            &mut athelyezesek,
+            &mut gyoker,
+            &mut elozo,
+            &mut emlek.ismert,
+        );
         let volt_aktiv = jelzo
             .aktiv_mappa()
             .is_some_and(|ut| elozo.iter().any(|m| m.ut.starts_with(&ut)));

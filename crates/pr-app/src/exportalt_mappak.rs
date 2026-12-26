@@ -242,6 +242,7 @@ impl super::super::Kezelo {
         app: &AppWindow,
     ) -> Option<(String, Option<String>)> {
         let uj_album = self.athelyezes.utem(app);
+        self.mappa_athelyezes_utem(app);
         self.exportalt_mappak_utem(app);
         uj_album
     }

@@ -6,7 +6,7 @@
 //! A képtárat módosító tételek többnyire még tiltottak. A helyi menük (`helyimenu_felulet.rs`,
 //! #357) tételei ugyanezen a parancselosztón mennek.
 use slint::platform::Key;
-use slint::{ComponentHandle, Model, ModelRc, VecModel};
+use slint::{ComponentHandle, ModelRc, VecModel};
 use std::rc::Rc;
 
 use crate::felulet::importalas_felulet::bezarast_visszatart;
@@ -15,15 +15,19 @@ use crate::felulet_generalt::{
     DuplikatumAllapot, ImportalasAllapot, KeresoAllapot, RejtettJelszoAllapot,
 };
 use crate::gyorsbill::{self, Felulet, Kotes, Nezettipus, ParancsAzonosito};
-use crate::lemezen_megkeres_felulet::Cel;
+use crate::lemezen_megkeres_felulet::{megnyitott_mappa, Cel};
 use crate::mappalista_nezet::MenuTetel as MappanezetTetel;
 use crate::menusor::{self, Fajta, Tetel};
 use crate::szovegmenu_felulet::{self, SzovegParancs};
 use crate::{
     naplo, AppWindow, AthelyezesAllapot, DiavetitesAllapot, GyujtemenyAllapot, HelyiMenuAllapot,
     IdorendAllapot, MentesAllapot, MenuAllapot, MenuCim, MenuPanel, MenuTetel, NezetMenuAllapot,
-    SzovegMenuAllapot, TarsitasAllapot,
+    TarsitasAllapot,
 };
+
+#[path = "menusor_allapot.rs"]
+mod allapot;
+use allapot::ProgramAllapot;
 
 /// A menüpontok és gyorsbillentyűk mögött ma végrehajtható műveletek.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -87,85 +91,8 @@ pub enum Parancs {
     IdobelyegBeallitas,
     /// Eszközök > Beállítások… (#874): a beállításablak az Általános füllel.
     Beallitasok,
-}
-
-/// A program állapotának az a része, amelytől a menü függ.
-#[derive(Debug, Clone)]
-struct ProgramAllapot {
-    nezo_nyitva: bool,
-    nezo_van_celkep: bool,
-    mappak: usize,
-    aktiv_mappa_van_kep: bool,
-    van_kep: bool,
-    van_kijeloles: bool,
-    van_foto_kijeloles: bool,
-    /// Van-e a Mentés céljai között el nem mentett szerkesztés (#872).
-    van_mentendo: bool,
-    /// Van-e a kijelölésben visszaállítható eredeti kép (#873).
-    van_visszaallithato: bool,
-    nezo_video: bool,
-    diavetites_fut: bool,
-    /// Saját album (vagy belső gyűjtemény) látszik a rácsban.
-    album_nezet: bool,
-    /// A bal oldalsáv nézetmenüjének pipái és engedélyei.
-    nezet: NezetMenuAllapot,
-    belyegfelirat_mod: String,
-    rejtettek_latszanak: bool,
-    /// A jobb kattintott szövegmező állapota a menü megnyitásakor.
-    szoveg_kijelolve: bool,
-    szoveg_nem_ures: bool,
-    szoveg_beillesztheto: bool,
-    szoveg_visszavonhato: bool,
-    /// Csak olvasható mező: a módosító parancsai tiltottak (#874).
-    szoveg_csak_olvashato: bool,
-    /// A rács bélyegmérete a csúszka szerint.
-    cella_meret: f32,
-}
-
-impl ProgramAllapot {
-    fn olvas(app: &AppWindow) -> Self {
-        let mappalista = app.get_mappak();
-        let aktiv_mappa = usize::try_from(app.get_aktiv_mappa())
-            .ok()
-            .and_then(|index| mappalista.row_data(index))
-            .or_else(|| mappalista.row_data(0));
-        let nezo_nyitva = app.get_nezo_nyitva();
-        let nezo_filmszalag = app.get_nezo_filmszalag();
-        let nezo_van_celkep = (0..nezo_filmszalag.row_count()).any(|index| {
-            nezo_filmszalag
-                .row_data(index)
-                .is_some_and(|cella| cella.aktualis)
-        });
-        let van_mappakep = (0..mappalista.row_count())
-            .any(|index| mappalista.row_data(index).is_some_and(|mappa| mappa.db > 0));
-        let szoveg = app.global::<SzovegMenuAllapot>();
-        Self {
-            nezo_nyitva,
-            nezo_van_celkep,
-            mappak: mappalista.row_count(),
-            aktiv_mappa_van_kep: aktiv_mappa.as_ref().is_some_and(|mappa| mappa.db > 0),
-            van_kep: nezo_nyitva || van_mappakep || !app.get_aktiv_album().is_empty(),
-            van_kijeloles: app.get_van_kijeloles(),
-            // a rács üteme a fotójelző frissítése nélkül is törölheti a kijelölést
-            van_foto_kijeloles: app.get_van_kijeloles() && app.get_van_foto_kijeloles(),
-            nezo_video: app.get_nezo_aktualis_video(),
-            van_mentendo: app.global::<MentesAllapot>().get_van_menu_mentendo(),
-            van_visszaallithato: app.global::<MentesAllapot>().get_van_visszaallithato(),
-            diavetites_fut: app.global::<DiavetitesAllapot>().get_nyitva(),
-            album_nezet: !app.get_aktiv_album().is_empty(),
-            nezet: app.get_nezet_menu(),
-            belyegfelirat_mod: app.get_belyegfelirat_mod().to_string(),
-            rejtettek_latszanak: app
-                .global::<crate::felulet_generalt::RejtettJelszoAllapot>()
-                .get_rejtettek_latszanak(),
-            szoveg_kijelolve: szoveg.get_kijelolt(),
-            szoveg_nem_ures: szoveg.get_nem_ures(),
-            szoveg_beillesztheto: szoveg.get_beillesztheto(),
-            szoveg_visszavonhato: szoveg.get_visszavonhato(),
-            szoveg_csak_olvashato: szoveg.get_csak_olvashato(),
-            cella_meret: app.get_cella_meret(),
-        }
-    }
+    /// A mappa áthelyezése (#937); igaz, ha a mappasor vagy a mappafa helyi menüjéből.
+    MappaAthelyezes(bool),
 }
 
 /// A menüpont parancsa; amelyik mögött nincs funkció, annak nincs.
@@ -217,6 +144,8 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
         "menuViewSlideshow" | "menuFolderSlideshow" => Some(Parancs::Diavetites),
         "menuFileAddFolder" | "menuToolsFolderManager" => Some(Parancs::Mappakezelo),
         "menuFileImportFrom" => Some(Parancs::Importalas),
+        "menuFolderMove" => Some(Parancs::MappaAthelyezes(false)),
+        "folderMenuMoveFolder" | "hierMenuMoveFolder" => Some(Parancs::MappaAthelyezes(true)),
         "menuToolsDedupManager" => Some(Parancs::DuplikatumKezeles),
         "menuToolsOptions" => Some(Parancs::Beallitasok),
         crate::idorend_felulet::MENUPONT => Some(Parancs::Idorend),
@@ -313,6 +242,8 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
         Parancs::IdobelyegBeallitas => true,
         Parancs::DuplikatumKezeles => true,
         Parancs::Beallitasok => true,
+        Parancs::MappaAthelyezes(true) => allapot.helyi_mappa_athelyezheto,
+        Parancs::MappaAthelyezes(false) => allapot.aktiv_mappa_athelyezheto,
         Parancs::VisszaAKonyvtarba => allapot.nezo_nyitva,
         Parancs::OsszesKijelolese | Parancs::KijelolesMegforditasa => {
             !allapot.nezo_nyitva && allapot.aktiv_mappa_van_kep
@@ -637,6 +568,17 @@ pub(crate) fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
         Parancs::Idorend => app.global::<IdorendAllapot>().invoke_kapcsol(),
         Parancs::PicasaAdatImport => app.invoke_picasa_import_requested(),
         Parancs::Importalas => app.global::<ImportalasAllapot>().invoke_nyitas_kerve(),
+        Parancs::MappaAthelyezes(helyi) => {
+            let ut = if helyi {
+                app.global::<HelyiMenuAllapot>().get_mappa_ut()
+            } else {
+                megnyitott_mappa(app)
+                    .map(|ut| ut.to_string_lossy().into_owned().into())
+                    .unwrap_or_default()
+            };
+            app.global::<AthelyezesAllapot>()
+                .invoke_mappa_athelyezes_kert(ut);
+        }
         Parancs::IndexkepMeret(meret) => crate::indexkep_meret::valt(app, meret),
         Parancs::TarsitasValaszto => app.global::<TarsitasAllapot>().invoke_valaszto_kerve(),
         Parancs::TarsitasProgram(program) => {

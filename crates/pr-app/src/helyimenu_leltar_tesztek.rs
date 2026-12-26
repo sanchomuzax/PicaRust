@@ -315,6 +315,7 @@ fn ma_a_kep_megnyitasa_es_a_konyvtarba_visszalepes_tartozik_mukodo_kodhoz() {
             "folderContextMenuNewCollection",
             "folderMenuHideFolder",
             "folderMenuLocate",
+            "folderMenuMoveFolder",
             "collectionMenuRename",
             "collectionMenuRemove",
             "collectionMenuPassword",
@@ -327,7 +328,8 @@ fn ma_a_kep_megnyitasa_es_a_konyvtarba_visszalepes_tartozik_mukodo_kodhoz() {
             "textMenuPaste",
             "textMenuDelete",
             "textMenuSelectAll",
-            "hierMenuLocateOnDisk"
+            "hierMenuLocateOnDisk",
+            "hierMenuMoveFolder"
         ]
     );
     assert_eq!(
@@ -353,6 +355,7 @@ fn ma_a_kep_megnyitasa_es_a_konyvtarba_visszalepes_tartozik_mukodo_kodhoz() {
             "folderContextMenuNewCollection",
             "folderMenuHideFolder",
             "folderMenuLocate",
+            "folderMenuMoveFolder",
             "collectionMenuRename",
             "collectionMenuRemove",
             "collectionMenuPassword",
@@ -365,7 +368,8 @@ fn ma_a_kep_megnyitasa_es_a_konyvtarba_visszalepes_tartozik_mukodo_kodhoz() {
             "textMenuPaste",
             "textMenuDelete",
             "textMenuSelectAll",
-            "hierMenuLocateOnDisk"
+            "hierMenuLocateOnDisk",
+            "hierMenuMoveFolder"
         ]
     );
     // a nézőmenü tétele ugyanazt a parancsot hívja, mint az Esc billentyű (`viewer.kerBezaras()`)

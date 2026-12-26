@@ -1,0 +1,448 @@
+//! A mappa áthelyezésének próbái (#937). Az elvárt végállapot és a hibaszövegek a futtatott
+//! PicasaPy mérése (`referencia/picasapy-mappa-athelyezes/meres.txt`).
+
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::time::SystemTime;
+
+use super::vedett::Vedett;
+use super::{figyelo_atirasa, mappat_athelyez, MappaMuveletek};
+use crate::kepernyokep::racs_tesztek::TesztMappa;
+
+type Eredmeny = Result<(), Box<dyn std::error::Error>>;
+
+/// A próbaminta: ékezetes nevű mappa almappával, ini-vel, eredetivel és kísérőfájllal.
+struct Minta {
+    _alap: TesztMappa,
+    forras: PathBuf,
+    cel: PathBuf,
+}
+
+const INI: &[u8] = b"[a.jpg]\r\nstar=yes\r\ncaption=K\xc3\xa9p\r\n";
+
+fn iras(ut: &Path, tartalom: &[u8]) -> io::Result<()> {
+    if let Some(szulo) = ut.parent() {
+        fs::create_dir_all(szulo)?;
+    }
+    fs::write(ut, tartalom)
+}
+
+fn minta() -> Result<Minta, Box<dyn std::error::Error>> {
+    let alap = TesztMappa::uj("mappa-athelyezes")?;
+    let forras = alap.0.join("Nyári képek");
+    iras(&forras.join("a.jpg"), b"elso kep")?;
+    iras(&forras.join(".picasa.ini"), INI)?;
+    iras(&forras.join(".picasaoriginals").join("a.jpg"), b"eredeti")?;
+    iras(&forras.join("b.thm"), b"kisero")?;
+    iras(&forras.join("Almappa").join("c.jpg"), b"harmadik")?;
+    let cel = alap.0.join("Cél mappa");
+    fs::create_dir(&cel)?;
+    Ok(Minta {
+        _alap: alap,
+        forras,
+        cel,
+    })
+}
+
+/// A mappa fájljai (relatív név, tartalom), rendezve.
+fn fa(gyoker: &Path) -> io::Result<Vec<(PathBuf, Vec<u8>)>> {
+    let mut kesz = Vec::new();
+    let mut sor = vec![gyoker.to_path_buf()];
+    while let Some(mappa) = sor.pop() {
+        for elem in fs::read_dir(&mappa)? {
+            let ut = elem?.path();
+            if ut.is_dir() {
+                sor.push(ut);
+            } else {
+                let tartalom = fs::read(&ut)?;
+                let relativ = ut.strip_prefix(gyoker).map_err(io::Error::other)?;
+                kesz.push((relativ.to_path_buf(), tartalom));
+            }
+        }
+    }
+    kesz.sort();
+    Ok(kesz)
+}
+
+/// A mappa közvetlen elemeinek nevei, rendezve.
+fn nevek(mappa: &Path) -> io::Result<Vec<String>> {
+    let mut nevek = fs::read_dir(mappa)?
+        .map(|elem| elem.map(|elem| elem.file_name().to_string_lossy().into_owned()))
+        .collect::<io::Result<Vec<_>>>()?;
+    nevek.sort();
+    Ok(nevek)
+}
+
+fn mtime(ut: &Path) -> io::Result<SystemTime> {
+    fs::metadata(ut)?.modified()
+}
+
+fn nincs_vedett() -> Vedett {
+    Vedett::uj(None, Vec::new())
+}
+
+/// Más fájlrendszert játszik: a forrásról a célba az átnevezés nem megy.
+fn masik_meghajto(forras: &Path, cel: &Path) -> impl Fn(&Path, &Path) -> io::Result<()> {
+    let (forras, cel) = (forras.to_path_buf(), cel.to_path_buf());
+    move |honnan: &Path, hova: &Path| {
+        if honnan == forras && hova.starts_with(&cel) {
+            Err(io::Error::from(io::ErrorKind::CrossesDevices))
+        } else {
+            fs::rename(honnan, hova)
+        }
+    }
+}
+
+fn hiba_szovege<T: std::fmt::Debug>(eredmeny: Result<T, String>) -> Result<String, String> {
+    match eredmeny {
+        Ok(kesz) => Err(format!("hibát vártunk, ez jött: {kesz:?}")),
+        Err(hiba) => Ok(hiba),
+    }
+}
+
+#[test]
+fn a_mappa_ini_vel_kiserokkel_es_almappaval_megy_at() -> Eredmeny {
+    let minta = minta()?;
+    let elotte = fa(&minta.forras)?;
+    let ido = mtime(&minta.forras.join("a.jpg"))?;
+
+    let kesz = mappat_athelyez(
+        &minta.forras,
+        &minta.cel,
+        &nincs_vedett(),
+        &MappaMuveletek::valodi(),
+    )?;
+
+    assert_eq!(kesz.uj, minta.cel.join("Nyári képek"));
+    assert_eq!(kesz.maradek, None);
+    assert!(!minta.forras.exists(), "a forrás nem maradhat");
+    assert_eq!(fa(&kesz.uj)?, elotte);
+    assert_eq!(mtime(&kesz.uj.join("a.jpg"))?, ido);
+    Ok(())
+}
+
+#[test]
+fn mas_meghajtora_ellenorzott_masolat_utan_tunik_el_a_forras() -> Eredmeny {
+    let minta = minta()?;
+    let elotte = fa(&minta.forras)?;
+    let ido = mtime(&minta.forras.join("a.jpg"))?;
+    let atnevez = masik_meghajto(&minta.forras, &minta.cel);
+    let valodi = MappaMuveletek::valodi();
+    let muveletek = MappaMuveletek {
+        atnevez: &atnevez,
+        ..valodi
+    };
+
+    let kesz = mappat_athelyez(&minta.forras, &minta.cel, &nincs_vedett(), &muveletek)?;
+
+    assert_eq!(fa(&kesz.uj)?, elotte);
+    assert_eq!(mtime(&kesz.uj.join("a.jpg"))?, ido);
+    assert!(!minta.forras.exists());
+    // sem a célban, sem a forrás mellett nem maradt ideiglenes mappa
+    assert_eq!(nevek(&minta.cel)?, ["Nyári képek"]);
+    let szulo = minta.forras.parent().ok_or("nincs szülő")?;
+    assert_eq!(nevek(szulo)?, ["Cél mappa"]);
+    Ok(())
+}
+
+/// A forrás ép, a célban nincs semmi, és a hiba a PicasaPy szövege.
+fn masolas_bukik(masol: &dyn Fn(&Path, &Path) -> io::Result<()>) -> Eredmeny {
+    let minta = minta()?;
+    let elotte = fa(&minta.forras)?;
+    let atnevez = masik_meghajto(&minta.forras, &minta.cel);
+    let muveletek = MappaMuveletek {
+        atnevez: &atnevez,
+        masol,
+        ..MappaMuveletek::valodi()
+    };
+
+    let hiba = hiba_szovege(mappat_athelyez(
+        &minta.forras,
+        &minta.cel,
+        &nincs_vedett(),
+        &muveletek,
+    ))?;
+
+    assert!(
+        hiba.starts_with("A mappa áthelyezése egy hiba miatt nem sikerült: ")
+            && hiba.ends_with(". A mappa a régi helyén maradt, a célban nem keletkezett semmi."),
+        "{hiba}"
+    );
+    assert_eq!(fa(&minta.forras)?, elotte, "a forrás sértetlen");
+    assert_eq!(nevek(&minta.cel)?, Vec::<String>::new());
+    Ok(())
+}
+
+#[test]
+fn felbeszakadt_masolas_nem_hagy_semmit_a_celban_es_a_forras_ep() -> Eredmeny {
+    let elso_utan = std::cell::Cell::new(0);
+    masolas_bukik(&|forras, cel| {
+        elso_utan.set(elso_utan.get() + 1);
+        if elso_utan.get() > 2 {
+            return Err(io::Error::from(io::ErrorKind::StorageFull));
+        }
+        fs::copy(forras, cel).map(|_| ())
+    })
+}
+
+#[test]
+fn serult_masolat_utan_a_forras_nem_torlodik() -> Eredmeny {
+    // a másoló sikert jelent, de egy fájl tartalma más lett
+    masolas_bukik(&|forras, cel| {
+        let mut tartalom = fs::read(forras)?;
+        if forras.ends_with("c.jpg") {
+            tartalom.reverse();
+        }
+        fs::write(cel, tartalom)
+    })
+}
+
+#[test]
+fn a_masolas_kozben_megjeleno_uj_fajl_is_megallitja_a_torlest() -> Eredmeny {
+    let minta = minta()?;
+    let forras = minta.forras.clone();
+    let atnevez = masik_meghajto(&minta.forras, &minta.cel);
+    // a másolás közben a forrásba új kép érkezik, amely a másolatból hiányzik
+    let masol = |honnan: &Path, hova: &Path| -> io::Result<()> {
+        if honnan.ends_with("c.jpg") {
+            fs::write(forras.join("uj.jpg"), b"kozben erkezett")?;
+        }
+        fs::copy(honnan, hova).map(|_| ())
+    };
+    let muveletek = MappaMuveletek {
+        atnevez: &atnevez,
+        masol: &masol,
+        ..MappaMuveletek::valodi()
+    };
+
+    let eredmeny = mappat_athelyez(&minta.forras, &minta.cel, &nincs_vedett(), &muveletek);
+
+    assert!(eredmeny.is_err(), "{eredmeny:?}");
+    assert_eq!(fs::read(minta.forras.join("uj.jpg"))?, b"kozben erkezett");
+    assert_eq!(fs::read(minta.forras.join("a.jpg"))?, b"elso kep");
+    assert_eq!(nevek(&minta.cel)?, Vec::<String>::new());
+    Ok(())
+}
+
+#[test]
+fn sikertelen_forrastorles_utan_a_masolat_a_celban_marad() -> Eredmeny {
+    let minta = minta()?;
+    let elotte = fa(&minta.forras)?;
+    let atnevez = masik_meghajto(&minta.forras, &minta.cel);
+    let muveletek = MappaMuveletek {
+        atnevez: &atnevez,
+        torol_fa: &|_| Err(io::Error::from(io::ErrorKind::PermissionDenied)),
+        ..MappaMuveletek::valodi()
+    };
+
+    let kesz = mappat_athelyez(&minta.forras, &minta.cel, &nincs_vedett(), &muveletek)?;
+
+    // a PicasaPy itt a másolatot is törli, és minden kép elvész: mi megtartjuk
+    assert_eq!(fa(&kesz.uj)?, elotte);
+    assert!(!minta.forras.exists());
+    let maradek = kesz.maradek.ok_or("a megmaradt mappát meg kell nevezni")?;
+    assert_eq!(fa(&maradek)?, elotte);
+    Ok(())
+}
+
+#[test]
+fn mas_hiba_utan_nincs_masolas() -> Eredmeny {
+    let minta = minta()?;
+    let elotte = fa(&minta.forras)?;
+    let muveletek = MappaMuveletek {
+        atnevez: &|_, _| Err(io::Error::from(io::ErrorKind::PermissionDenied)),
+        masol: &|_, _| Err(io::Error::other("nem hívható")),
+        ..MappaMuveletek::valodi()
+    };
+
+    let hiba = hiba_szovege(mappat_athelyez(
+        &minta.forras,
+        &minta.cel,
+        &nincs_vedett(),
+        &muveletek,
+    ))?;
+
+    assert!(hiba.contains("Engedély megtagadva"), "{hiba}");
+    assert_eq!(fa(&minta.forras)?, elotte);
+    assert_eq!(nevek(&minta.cel)?, Vec::<String>::new());
+    Ok(())
+}
+
+#[test]
+fn a_korabbi_ideiglenes_mappa_nem_torlodik() -> Eredmeny {
+    let minta = minta()?;
+    // egy korábbi, félbeszakadt kör maradéka lehet az egyetlen példány
+    let regi = minta.cel.join(".Nyári képek.athelyezes").join("x.jpg");
+    iras(&regi, b"regi maradek")?;
+    let atnevez = masik_meghajto(&minta.forras, &minta.cel);
+    let muveletek = MappaMuveletek {
+        atnevez: &atnevez,
+        ..MappaMuveletek::valodi()
+    };
+
+    mappat_athelyez(&minta.forras, &minta.cel, &nincs_vedett(), &muveletek)?;
+
+    assert_eq!(fs::read(regi)?, b"regi maradek");
+    Ok(())
+}
+
+#[test]
+fn a_hibaesetek_a_picasapy_sorrendjeben_es_szovegevel_allnak_meg() -> Eredmeny {
+    let minta = minta()?;
+    let elotte = fa(&minta.forras)?;
+    let szulo = minta.forras.parent().ok_or("nincs szülő")?.to_path_buf();
+    let foglalt = minta.cel.join("Nyári képek");
+    let nincs = minta.cel.join("nincs");
+    let muveletek = MappaMuveletek::valodi();
+    let hiba = |forras: &Path, cel: &Path, vedett: &Vedett| {
+        hiba_szovege(mappat_athelyez(forras, cel, vedett, &muveletek))
+    };
+    let szabad = nincs_vedett();
+
+    assert_eq!(
+        hiba(&nincs, &minta.cel, &szabad)?,
+        format!("A mappa nem található: {}", nincs.display())
+    );
+    assert_eq!(
+        hiba(
+            &minta.forras,
+            &nincs,
+            &Vedett::uj(None, vec![minta.forras.clone()])
+        )?,
+        "Rendszermappa nem helyezhető át."
+    );
+    assert_eq!(
+        hiba(&minta.forras, &nincs, &szabad)?,
+        format!("A célmappa nem található: {}", nincs.display())
+    );
+    assert_eq!(
+        hiba(&minta.forras, &szulo, &szabad)?,
+        "A mappa már ebben a célmappában van."
+    );
+    for cel in [minta.forras.clone(), minta.forras.join("Almappa")] {
+        assert_eq!(
+            hiba(&minta.forras, &cel, &szabad)?,
+            "A mappa nem helyezhető át önmagába."
+        );
+    }
+    fs::write(&foglalt, b"azonos nevu fajl")?;
+    assert_eq!(
+        hiba(&minta.forras, &minta.cel, &szabad)?,
+        "Ilyen nevű mappa már létezik a célmappában."
+    );
+    assert_eq!(fs::read(&foglalt)?, b"azonos nevu fajl");
+    assert_eq!(fa(&minta.forras)?, elotte);
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn irasvedett_forras_szulo_eseten_egy_kep_sem_vesz_el() -> Eredmeny {
+    use std::os::unix::fs::PermissionsExt;
+    let minta = minta()?;
+    let zart = minta.forras.parent().ok_or("nincs szülő")?.join("zárt");
+    let forras = zart.join("Képek");
+    iras(&forras.join("a.jpg"), b"elso kep")?;
+    fs::set_permissions(&zart, fs::Permissions::from_mode(0o555))?;
+
+    let eredmeny = mappat_athelyez(
+        &forras,
+        &minta.cel,
+        &nincs_vedett(),
+        &MappaMuveletek::valodi(),
+    );
+    fs::set_permissions(&zart, fs::Permissions::from_mode(0o755))?;
+
+    // rendszergazdaként a jogosultság nem akadály: ott a művelet sikerül
+    match eredmeny {
+        Ok(kesz) => assert_eq!(fs::read(kesz.uj.join("a.jpg"))?, b"elso kep"),
+        Err(_) => assert_eq!(fs::read(forras.join("a.jpg"))?, b"elso kep"),
+    }
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn a_jelkepes_link_is_atmegy_mas_meghajtora_a_celpontja_marad() -> Eredmeny {
+    let minta = minta()?;
+    let kulso = minta.cel.parent().ok_or("nincs szülő")?.join("külső.jpg");
+    fs::write(&kulso, b"kulso tartalom")?;
+    std::os::unix::fs::symlink(&kulso, minta.forras.join("link.jpg"))?;
+    let atnevez = masik_meghajto(&minta.forras, &minta.cel);
+    let muveletek = MappaMuveletek {
+        atnevez: &atnevez,
+        ..MappaMuveletek::valodi()
+    };
+
+    let kesz = mappat_athelyez(&minta.forras, &minta.cel, &nincs_vedett(), &muveletek)?;
+
+    assert_eq!(fs::read_link(kesz.uj.join("link.jpg"))?, kulso);
+    assert_eq!(fs::read(&kulso)?, b"kulso tartalom");
+    Ok(())
+}
+
+#[test]
+fn a_vedett_mappak_a_picasapy_meresevel_egyeznek() {
+    let home = PathBuf::from("/h/u");
+    let kepek = home.join("Pictures");
+    let vedett = Vedett::uj(
+        Some(home.clone()),
+        vec![kepek.clone(), PathBuf::from("/usr/share")],
+    );
+    for ut in ["/", "/usr", "/var", "/tmp", "/home", "/usr/share", "/USR"] {
+        assert!(vedett.vedett(Path::new(ut)), "{ut} védett");
+    }
+    assert!(vedett.vedett(&home));
+    assert!(vedett.vedett(&kepek));
+    assert!(vedett.vedett(&kepek.join(".")));
+    for ut in [
+        PathBuf::from("/media"),
+        kepek.join("nyár"),
+        home.join(".config"),
+        home.join("Downloads"),
+    ] {
+        assert!(!vedett.vedett(&ut), "{} mozgatható", ut.display());
+    }
+}
+
+#[test]
+fn az_xdg_mappak_a_beallitasfajlbol_vagy_az_alapnevekbol_jonnek() {
+    let home = Path::new("/h/u");
+    let fajl = "# komment\nXDG_PICTURES_DIR=\"$HOME/Képek\"\nXDG_DESKTOP_DIR=\"/adat/Asztal\"\n";
+    let mappak = super::vedett::xdg_mappak(home, fajl);
+    assert!(mappak.contains(&home.join("Képek")));
+    assert!(mappak.contains(&PathBuf::from("/adat/Asztal")));
+    for nev in ["Documents", "Music", "Videos"] {
+        assert!(mappak.contains(&home.join(nev)), "{nev}");
+    }
+    assert!(!mappak.contains(&home.join("Pictures")));
+}
+
+#[test]
+fn a_figyelo_atirt_emleke_utan_az_athelyezes_nem_valtozas() -> Eredmeny {
+    let minta = minta()?;
+    let alap = minta.cel.parent().ok_or("nincs szülő")?.to_path_buf();
+    // a céloldalon is kell kép, hogy a célmappa a listában legyen
+    iras(&minta.cel.join("z.jpg"), b"cel kepe")?;
+    let mut elozo = pr_scan::fa_beolvas_kizarasokkal(&alap, &[]);
+    let mut gyoker = minta.forras.clone();
+    let mut ismert = std::collections::HashSet::from([minta.forras.join("Almappa")]);
+
+    let kesz = mappat_athelyez(
+        &minta.forras,
+        &minta.cel,
+        &nincs_vedett(),
+        &MappaMuveletek::valodi(),
+    )?;
+    let mut sor = vec![(minta.forras.clone(), kesz.uj.clone())];
+    figyelo_atirasa(&mut sor, &mut gyoker, &mut elozo, &mut ismert);
+
+    let most = pr_scan::fa_beolvas_kizarasokkal(&alap, &[]);
+    let valtozas = pr_scan::kulonbseg(&elozo, &most);
+    assert!(valtozas.ures(), "{valtozas:?}");
+    assert_eq!(gyoker, kesz.uj);
+    assert!(ismert.contains(&kesz.uj.join("Almappa")));
+    assert!(sor.is_empty());
+    Ok(())
+}

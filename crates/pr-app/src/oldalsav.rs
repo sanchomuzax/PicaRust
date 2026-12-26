@@ -8,6 +8,7 @@
 //! követi. Ez eltér a `picasa-mappanezet.md` leírásától, amely szerint az eredeti
 //! Mappanézet almenüben három szerkezeti tétel áll, a rendezés pedig külön helyen van.
 
+use crate::athelyezes::mappa::atirt_ut;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
@@ -324,6 +325,25 @@ impl OldalsavModell {
         });
         self.aktiv_ut = Some(ut.to_owned());
         self.aktiv_sor = aktiv_sor;
+    }
+
+    /// Az áthelyezett mappa (#937) kijelölése, nyitott ágai és olvasatlan jelölése az új útra áll.
+    pub(crate) fn mappat_atir(&mut self, regi: &Path, uj: &Path) {
+        let atir = |ut: &str| {
+            atirt_ut(Path::new(ut), regi, uj).map(|cel| cel.to_string_lossy().into_owned())
+        };
+        self.kibontott = std::mem::take(&mut self.kibontott)
+            .into_iter()
+            .map(|ut| atir(&ut).unwrap_or(ut))
+            .collect();
+        self.olvasatlan_mappak = std::mem::take(&mut self.olvasatlan_mappak)
+            .into_values()
+            .map(|ut| atirt_ut(&ut, regi, uj).unwrap_or(ut))
+            .map(|ut| (osszehasonlito_alak(&ut.to_string_lossy()), ut))
+            .collect();
+        if let Some(aktiv) = self.aktiv_ut.as_deref().and_then(atir) {
+            self.kijelol_utat(&aktiv);
+        }
     }
 
     /// A tárolt rendszermappa-gyökér célsora ki van-e jelölve.
