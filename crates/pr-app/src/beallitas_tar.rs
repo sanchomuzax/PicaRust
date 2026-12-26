@@ -28,6 +28,10 @@ use crate::rendszermappak_windows::ValodiMappak;
 pub const BEALLITAS_FAJL: &str = "beallitasok.ini";
 /// A mappapanel szélességének programbeállítás-kulcsa.
 pub(crate) const KULCS_OLDALSAV_SZELESSEG: &str = "view/folderPaneWidth";
+/// A saját gyűjtemények tárolt sorrendje.
+pub(crate) const KULCS_SAJAT_GYUJTEMENY_SORREND: &str = "view/collections/custom/order";
+/// A saját gyűjteményfejlécek tartósan összecsukott nevei.
+pub(crate) const KULCS_SAJAT_GYUJTEMENY_CSUKOTT: &str = "view/collections/custom/collapsed";
 /// A néző Enter-gombjának egykattintásos lapozási beállítása.
 pub(crate) const KULCS_EGY_KATTINTAS_KILEPES: &str = "view/singleClickExit";
 /// A néző képaláírás-sávja látszik-e (#610, PicasaPy `view/captionVisible`).
@@ -69,6 +73,8 @@ pub struct TaroltMappalistaAdat {
     pub(crate) szin_mru: [Option<String>; 5],
     pub(crate) felirat_atvetel_kihagyva: Option<String>,
     pub(crate) utolso_mappa: Option<String>,
+    pub(crate) sajat_gyujtemeny_csukott: Option<String>,
+    pub(crate) sajat_gyujtemeny_sorrend: Option<String>,
 }
 
 impl TaroltMappalistaAdat {
@@ -170,6 +176,8 @@ fn ertelmez(tartalom: &str) -> TaroltMappalistaAdat {
             KULCS_CELLA_MERET => adat.cella_meret = Some(ertek),
             KULCS_FELIRAT_ATVETEL_KIHAGYASA => adat.felirat_atvetel_kihagyva = Some(ertek),
             KULCS_UTOLSO_MAPPA => adat.utolso_mappa = Some(utvonal_dekodol(&ertek)),
+            KULCS_SAJAT_GYUJTEMENY_CSUKOTT => adat.sajat_gyujtemeny_csukott = Some(ertek),
+            KULCS_SAJAT_GYUJTEMENY_SORREND => adat.sajat_gyujtemeny_sorrend = Some(ertek),
             _ => {}
         }
     }

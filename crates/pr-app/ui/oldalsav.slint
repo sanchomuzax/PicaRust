@@ -12,6 +12,7 @@ export struct MappaElem {
     nev: string,
     db: int,
     fajta: string,
+    kategoria: string,
     olvasatlan: bool,
     ut: string,
     melyseg: int,
@@ -248,7 +249,7 @@ export component Oldalsav inherits Rectangle {
         for mappa[i] in root.mappak: Rectangle {
             width: parent.width;
             height: 22px;
-            property <bool> kivalasztott: i == root.aktiv-mappa && root.aktiv-album == "" && mappa.fajta != "root" && mappa.fajta != "year" && mappa.fajta != "hidden";
+            property <bool> kivalasztott: i == root.aktiv-mappa && root.aktiv-album == "" && mappa.fajta != "root" && mappa.fajta != "year" && mappa.fajta != "hidden" && mappa.fajta != "collection";
             // a rácsból húzott képek célsora (PicasaPy `Theme.listDragTarget`, #548)
             property <bool> ejtes-cel: AthelyezesAllapot.huzas && i == AthelyezesAllapot.cel-sor;
             property <bool> vilagos-betu: kivalasztott || ejtes-cel;
@@ -256,6 +257,35 @@ export component Oldalsav inherits Rectangle {
                       : kivalasztott ? #25648b
                       : (mappa.fajta != "year" && mappa.fajta != "hidden" && sor-area.has-hover) ? #83a7bd
                       : transparent;
+
+            if mappa.fajta == "collection": Rectangle {
+                width: parent.width;
+                height: parent.height;
+                background: @linear-gradient(180deg, #eef0f2 0%, #e1e4e7 100%);
+                border-width: 1px;
+                border-color: #cdcdcd;
+
+                Text {
+                    x: 4px;
+                    width: 12px;
+                    height: parent.height;
+                    vertical-alignment: center;
+                    text: mappa.kibontva ? "▼" : "►";
+                    font-size: 8px;
+                    color: mappa.kibontva ? #3b8f00 : #e04a3f;
+                }
+
+                Text {
+                    x: 18px;
+                    width: parent.width - 42px;
+                    height: parent.height;
+                    vertical-alignment: center;
+                    text: mappa.nev + " (" + mappa.db + ")";
+                    font-weight: 700;
+                    color: #3a3a3a;
+                    overflow: elide;
+                }
+            }
 
             if mappa.fajta == "year" || mappa.fajta == "hidden": HorizontalLayout {
                 x: 6px;
@@ -289,18 +319,20 @@ export component Oldalsav inherits Rectangle {
                 }
                 // jobb kattintás a mappán: helyi menü, a kijelölés nem változik
                 pointer-event(e) => {
-                    if ((mappa.fajta == "folder" || mappa.fajta == "hidden")
+                    if ((mappa.fajta == "folder" || mappa.fajta == "hidden" || mappa.fajta == "collection")
                         && e.button == PointerEventButton.right && e.kind == PointerEventKind.up) {
                         HelyiMenuAllapot.mappa-ut = mappa.ut;
+                        HelyiMenuAllapot.mappa-kategoria = mappa.kategoria;
                         HelyiMenuAllapot.mappa-koztes = mappa.koztes;
                         HelyiMenuAllapot.mappa-rejtett = mappa.fajta == "hidden";
+                        HelyiMenuAllapot.mappa-gyujtemeny-fejlec = mappa.fajta == "collection";
                         HelyiMenuAllapot.mappa-kerve(self.absolute-position.x + self.mouse-x,
                             self.absolute-position.y + self.mouse-y);
                     }
                 }
             }
 
-            if mappa.fajta != "year" && mappa.fajta != "hidden": HorizontalLayout {
+            if mappa.fajta != "year" && mappa.fajta != "hidden" && mappa.fajta != "collection": HorizontalLayout {
                 x: root.fa-nezet ? (6px + mappa.melyseg * 17px) : 12px;
                 width: max(0px, parent.width - self.x - 4px);
                 height: parent.height;

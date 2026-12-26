@@ -186,6 +186,29 @@ fn mappa_rejtettsege_az_ini_besorolasabol_jon() -> Result<(), String> {
 }
 
 #[test]
+fn a_rendezesi_sor_indulaskor_atveszi_a_p2category_es_a_regi_category_erteket(
+) -> Result<(), String> {
+    let gy = TesztMappa::uj("gyujtemeny-besorolas")?;
+    let konyvtar = gy.join("konyvtar");
+    let modern = konyvtar.join("modern");
+    let regi = konyvtar.join("regi");
+    fajl(&modern, "kep.jpg", b"kep", 1_700_000_000_000_000_000)?;
+    fajl(&regi, "kep.jpg", b"kep", 1_700_000_000_000_000_001)?;
+    ini(&modern, ".picasa.ini", "[Picasa]\nP2category=Nyári képek\n")?;
+    ini(&regi, ".picasa.ini", "[Picasa]\ncategory=Régi gyűjtemény\n")?;
+
+    let mut index = Index::megnyit(&gy.join("index.sqlite")).map_err(|hiba| hiba.to_string())?;
+    index
+        .frissit(&fa_beolvas(&konyvtar))
+        .map_err(|hiba| hiba.to_string())?;
+    let sorok = sorok(&index, false)?;
+
+    assert_eq!(sorok[0].kategoria.as_deref(), Some("Nyári képek"));
+    assert_eq!(sorok[1].kategoria.as_deref(), Some("Régi gyűjtemény"));
+    Ok(())
+}
+
+#[test]
 fn ini_nelkuli_nulla_kepes_mappa_latszik_az_inis_kimarad() -> Result<(), String> {
     let gy = TesztMappa::uj("nulla-kep")?;
     let konyvtar = gy.join("konyvtar");

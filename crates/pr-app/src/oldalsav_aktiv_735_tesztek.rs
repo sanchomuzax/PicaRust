@@ -480,6 +480,7 @@ fn sor(ut: &str, kep_db: u64) -> MappaRendezesiSor {
         datum: None,
         osszmeret: 0,
         utolso_valtozas: 0,
+        kategoria: None,
     }
 }
 

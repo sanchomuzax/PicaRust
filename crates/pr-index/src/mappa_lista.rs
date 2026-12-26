@@ -186,6 +186,10 @@ pub(crate) fn rendezesi_sorok(
             Ok(MappaRendezesiSor {
                 nev: mappa_nev(&ut),
                 ut: ut.to_string_lossy().into_owned(),
+                kategoria: ini_beolvas(&ut)
+                    .dokumentum
+                    .as_ref()
+                    .and_then(pr_ini::folder_category::read_folder_category),
                 kep_db: u64::try_from(kep_db).map_err(|hiba| Hiba::Schema(hiba.to_string()))?,
                 datum,
                 osszmeret: u64::try_from(osszmeret)
@@ -360,6 +364,7 @@ mod tesztek {
             datum: None,
             osszmeret: 0,
             utolso_valtozas: 0,
+            kategoria: None,
         };
         // a Windowson tárolt UTF-16LE bájtsorrend az `Ő`-t a `Pa` elé tenné
         let rendezett = utvonal_szerint(vec![sor("k/Ő"), sor("k/Za"), sor("k/Pa")]);

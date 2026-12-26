@@ -9,6 +9,7 @@ pub mod db3_arc;
 pub mod db3_atvetel;
 mod db3_formatum;
 pub mod db3_futtato;
+pub mod folder_category;
 pub mod iras;
 pub mod mezok;
 pub mod tulajdonsag;
@@ -475,5 +476,8 @@ mod iras_tesztek;
 #[cfg(test)]
 #[path = "szakasz_tesztek.rs"]
 mod szakasz_tesztek;
+#[cfg(test)]
+#[path = "folder_category_904_tesztek.rs"]
+mod folder_category_904_tesztek;
 #[cfg(test)]
 mod tests;

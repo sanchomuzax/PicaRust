@@ -12,7 +12,10 @@ use slint::{ComponentHandle, Image, ModelRc, SharedString, VecModel};
 
 use crate::albumok_felulet::AlbumokKezelo;
 use crate::albumok_olvasas::AlbumForras;
-use crate::beallitas_tar::{BeallitasIro, KILEPESI_VARAKOZASI_KERET, KULCS_OLDALSAV_SZELESSEG};
+use crate::beallitas_tar::{
+    BeallitasIro, KILEPESI_VARAKOZASI_KERET, KULCS_OLDALSAV_SZELESSEG,
+    KULCS_SAJAT_GYUJTEMENY_CSUKOTT, KULCS_SAJAT_GYUJTEMENY_SORREND,
+};
 use crate::mappalista_nezet::{RendszerMappak, TaroltBeallitas, TaroltErtek};
 use crate::munkasok::figyelt_gyokerek::lathatosag;
 use crate::munkasok::{Foto, InduloBeallitas, Mappa, Munka};
@@ -29,6 +32,8 @@ pub(super) use aktiv::aktiv_sorhoz_gorget;
 #[path = "oldalsav_rejtett.rs"]
 mod rejtett;
 pub(crate) use rejtett::rejtett_szerint;
+#[path = "oldalsav_felulet_gyujtemenyek.rs"]
+mod gyujtemenyek;
 
 /// A mappalista egy sorának magassága az `app.slint` szerint.
 const OLDALSAV_SOR: f32 = 22.0;
@@ -216,6 +221,12 @@ impl OldalsavKezelo {
         if !self.volt_felhasznaloi_valtas {
             self.modell.alkalmaz_tarolt(&indulo.tarolt.as_tarolt());
         }
+        if let Some(csukott) = indulo.tarolt.sajat_gyujtemeny_csukott.as_deref() {
+            self.modell.osszecsukott_gyujtemenyek_betoltese(csukott);
+        }
+        if let Some(sorrend) = indulo.tarolt.sajat_gyujtemeny_sorrend.as_deref() {
+            self.modell.gyujtemeny_sorrend_betoltese(sorrend);
+        }
         // a beállítás előtti húzás a később érkező tárolt értéknél erősebb (#432)
         if !self.volt_szelesseg_felhasznaloi_valtas && !app.get_oldalsav_korai_huzas() {
             app.set_oldalsav_szelesseg(ertelmezett_oldalsav_szelesseg(
@@ -233,9 +244,13 @@ impl OldalsavKezelo {
 
     pub(crate) fn alkalmaz_nezet_adat(&mut self, app: &AppWindow, sorok: Vec<MappaRendezesiSor>) {
         let elso = !self.volt_nezet_adat;
+        let sorrend_elotte = self.modell.gyujtemeny_sorrend_mentese();
         self.volt_nezet_adat = true;
         self.nezet_sorok = sorok;
         self.frissit_adatok();
+        if self.modell.gyujtemeny_sorrend_mentese() != sorrend_elotte {
+            self.gyujtemeny_sorrendet_ment();
+        }
         self.szinkronizal(app);
         // a tárolt gyorsmappa célsora induláskor is látszik
         if elso && self.modell.rendszer_gyoker_valasztva() {
@@ -252,8 +267,12 @@ impl OldalsavKezelo {
     }
 
     pub(crate) fn alkalmaz_mappak(&mut self, app: &AppWindow, mappak: &[Mappa]) {
+        let sorrend_elotte = self.modell.gyujtemeny_sorrend_mentese();
         self.nezet_sorok = oldalsav::rendezesi_sorok_mappakbol(mappak);
         self.frissit_adatok();
+        if self.modell.gyujtemeny_sorrend_mentese() != sorrend_elotte {
+            self.gyujtemeny_sorrendet_ment();
+        }
         self.szinkronizal(app);
     }
 
@@ -339,6 +358,7 @@ impl OldalsavKezelo {
     }
 
     pub(super) fn hozzaad_mappak(&mut self, app: &AppWindow, mappak: &[Mappa]) {
+        let sorrend_elotte = self.modell.gyujtemeny_sorrend_mentese();
         for sor in oldalsav::rendezesi_sorok_mappakbol(mappak) {
             if let Some(regi) = self.nezet_sorok.iter_mut().find(|elem| elem.ut == sor.ut) {
                 *regi = sor;
@@ -347,6 +367,9 @@ impl OldalsavKezelo {
             }
         }
         self.frissit_adatok();
+        if self.modell.gyujtemeny_sorrend_mentese() != sorrend_elotte {
+            self.gyujtemeny_sorrendet_ment();
+        }
         self.szinkronizal(app);
     }
 
@@ -402,6 +425,7 @@ fn ugyanaz_a_sor(a: &MappaElem, b: &MappaElem) -> bool {
         nev,
         db,
         fajta,
+        kategoria,
         ut,
         melyseg,
         van_gyerek,
@@ -414,6 +438,7 @@ fn ugyanaz_a_sor(a: &MappaElem, b: &MappaElem) -> bool {
     *nev == b.nev
         && *db == b.db
         && *fajta == b.fajta
+        && *kategoria == b.kategoria
         && *ut == b.ut
         && *melyseg == b.melyseg
         && *van_gyerek == b.van_gyerek
@@ -497,7 +522,11 @@ pub(super) fn bekot_visszahivasok(
         };
         let ut = {
             let mut ok = ok.borrow_mut();
+            let csukott_elotte = ok.modell.osszecsukott_gyujtemenyek_mentese();
             let valasztott = ok.modell.sor_kattintas(idx);
+            if ok.modell.osszecsukott_gyujtemenyek_mentese() != csukott_elotte {
+                ok.gyujtemeny_csukottsagot_ment();
+            }
             if let Some(ut) = valasztott.as_deref() {
                 ok.utolso_mappat_ment(ut);
                 // aktív keresésnél a PicasaPy `selectFolderKeepSearch`-t hív, az nem töröl
@@ -545,7 +574,11 @@ pub(super) fn bekot_visszahivasok(
             return;
         };
         let mut ok = ok.borrow_mut();
+        let csukott_elotte = ok.modell.osszecsukott_gyujtemenyek_mentese();
         ok.modell.ag_kapcsol(idx);
+        if ok.modell.osszecsukott_gyujtemenyek_mentese() != csukott_elotte {
+            ok.gyujtemeny_csukottsagot_ment();
+        }
         ok.szinkronizal(&app);
     });
 
