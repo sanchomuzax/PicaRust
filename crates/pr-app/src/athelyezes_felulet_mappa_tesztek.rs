@@ -317,7 +317,9 @@ fn az_athelyezett_mappa_az_indexbeli_datumaval_marad_az_oldalsavon() -> Eredmeny
         let hely = sorok
             .iter()
             .position(|sor| sor.fajta == "year" && sor.nev.contains("2003"))?;
-        sorok.row_data(hely + 1).map(|sor| PathBuf::from(sor.ut.as_str()))
+        sorok
+            .row_data(hely + 1)
+            .map(|sor| PathBuf::from(sor.ut.as_str()))
     };
     assert_eq!(ev_sor(&k), Some(forras.clone()));
     k.valaszt(&cel)?;
@@ -362,7 +364,10 @@ fn a_nyitott_valaszto_alatti_kilepes_nem_var_es_a_mappa_a_helyen_marad() -> Ered
     let _ = vege.recv_timeout(Duration::from_secs(5));
     std::thread::sleep(Duration::from_millis(500));
 
-    assert!(forras.join("a.jpg").is_file(), "a mappa kilépés után átkerült");
+    assert!(
+        forras.join("a.jpg").is_file(),
+        "a mappa kilépés után átkerült"
+    );
     assert!(!cel.join("Nyári képek").exists());
     Ok(())
 }
