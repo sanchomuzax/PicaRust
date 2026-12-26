@@ -1,5 +1,5 @@
 mod iras;
-pub use iras::felirat_beirva;
+pub use iras::{app13_idobelyeggel, felirat_beirva};
 
 #[cfg(test)]
 #[path = "iras_tesztek.rs"]

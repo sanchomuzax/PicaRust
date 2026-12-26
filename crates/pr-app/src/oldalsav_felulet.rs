@@ -25,6 +25,8 @@ use super::kereses_felulet::kereses_aktiv;
 
 #[path = "oldalsav_aktiv.rs"]
 mod aktiv;
+#[path = "oldalsav_datum.rs"]
+mod datum;
 pub(super) use aktiv::aktiv_sorhoz_gorget;
 #[path = "oldalsav_rejtett.rs"]
 mod rejtett;
@@ -252,7 +254,12 @@ impl OldalsavKezelo {
     }
 
     pub(crate) fn alkalmaz_mappak(&mut self, app: &AppWindow, mappak: &[Mappa]) {
-        self.nezet_sorok = oldalsav::rendezesi_sorok_mappakbol(mappak);
+        let sorok = oldalsav::rendezesi_sorok_mappakbol(mappak);
+        self.nezet_sorok = if self.volt_nezet_adat {
+            datum::index_datumokkal(sorok, &self.nezet_sorok)
+        } else {
+            sorok
+        };
         self.frissit_adatok();
         self.szinkronizal(app);
     }

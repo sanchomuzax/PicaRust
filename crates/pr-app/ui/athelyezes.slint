@@ -9,8 +9,9 @@ import { VagasParbeszedReteg } from "vagas_parbeszedek.slint";
 import { ImportalasAllapot, ImportalasPopupReteg } from "importalas.slint";
 import { KepalairasAllapot, KepalairasKerdes } from "kepalairas.slint";
 import { SzovegAllapot, FeliratAtvetelKerdes } from "szoveg_panel.slint";
+import { IdobelyegAllapot, IdobelyegParbeszed, IdobelyegHaladas } from "idobelyeg.slint";
 
-export { TarsitasAllapot, UjMappaAllapot, NaptarNap }
+export { TarsitasAllapot, UjMappaAllapot, NaptarNap, IdobelyegAllapot }
 
 export enum AthelyezesLap { nincs, megerosites, utkozes, halad, osszegzes, hiba, uj-mappa, atnevezes }
 
@@ -522,6 +523,19 @@ export component ModalisRetegek inherits Rectangle {
     }
     // a felirat átvételének megerősítése (#751)
     if SzovegAllapot.felirat-kerdes-nyitva: FeliratAtvetelKerdes {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+    }
+    // dátum- és időmódosító ablak és haladásjelző csak nyitáskor jön létre (#912)
+    if IdobelyegAllapot.nyitva: IdobelyegParbeszed {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+    }
+    if IdobelyegAllapot.halad: IdobelyegHaladas {
         x: 0px;
         y: 0px;
         width: root.width;
