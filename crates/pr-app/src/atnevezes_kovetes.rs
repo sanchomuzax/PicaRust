@@ -30,20 +30,43 @@ fn utod(regi: &Path, regi_fotok: &[Foto], uj_fotok: &[Foto]) -> Option<PathBuf> 
 }
 
 impl Allapot {
-    /// A képlista cseréje után (`self.fotok` már az új) átvezeti a nézett és a horgonykép
-    /// átnevezését, és a mai útvonalukat adja vissza.
+    /// A képlista cseréje után (`self.fotok` már az új) átvezeti az átnevezett fájlok
+    /// adatait, és visszaadja a nézett és a horgonykép mai útvonalát.
     pub(super) fn atnevezeseket_kovet(
         &mut self,
         regi_fotok: &[Foto],
         utak: [Option<PathBuf>; 2],
     ) -> [Option<PathBuf>; 2] {
+        let mut atnevezettek: Vec<(PathBuf, PathBuf)> = Vec::new();
+        let regi_utak: HashSet<&Path> = regi_fotok.iter().map(|foto| foto.ut.as_path()).collect();
+        let uj_szulok: HashSet<Option<&Path>> = self
+            .fotok
+            .iter()
+            .filter(|foto| !regi_utak.contains(foto.ut.as_path()))
+            .map(|foto| foto.ut.parent())
+            .collect();
+        if !uj_szulok.is_empty() {
+            let uj_utak: HashSet<&Path> = self.fotok.iter().map(|foto| foto.ut.as_path()).collect();
+            for foto in regi_fotok {
+                let regi = foto.ut.as_path();
+                if uj_utak.contains(regi) || !uj_szulok.contains(&regi.parent()) {
+                    continue;
+                }
+                if let Some(uj) = utod(regi, regi_fotok, &self.fotok) {
+                    atnevezettek.push((regi.to_path_buf(), uj));
+                }
+            }
+        }
+        for (regi, uj) in &atnevezettek {
+            self.utat_atir(regi, uj);
+        }
         utak.map(|ut| {
             let regi = ut?;
-            let Some(uj) = utod(&regi, regi_fotok, &self.fotok) else {
-                return Some(regi);
-            };
-            self.utat_atir(&regi, &uj);
-            Some(uj)
+            let uj = atnevezettek
+                .iter()
+                .find(|(r, _)| *r == regi)
+                .map(|(_, u)| u.clone());
+            Some(uj.unwrap_or(regi))
         })
     }
 
@@ -92,31 +115,41 @@ impl Allapot {
 mod tesztek {
     use super::*;
 
-    fn foto(ut: &str, meret: u64) -> Foto {
+    fn foto(ut: &str, meret: u64, mtime_ns: i128) -> Foto {
         Foto {
             ut: PathBuf::from(ut),
             meret,
-            mtime_ns: 5,
+            mtime_ns,
         }
     }
 
     #[test]
     fn az_utod_ugyanabban_a_mappaban_az_egyetlen_azonos_meretu_uj_fajl() {
-        let regi = [foto("/a/egy.jpg", 1), foto("/a/ket.jpg", 1)];
-        let uj = [foto("/a/ket.jpg", 1), foto("/a/uj.jpg", 1)];
+        let regi = [foto("/a/egy.jpg", 1, 5), foto("/a/ket.jpg", 1, 5)];
+        let uj = [foto("/a/ket.jpg", 1, 5), foto("/a/uj.jpg", 1, 5)];
         let talalt = utod(Path::new("/a/egy.jpg"), &regi, &uj);
         assert_eq!(talalt, Some(PathBuf::from("/a/uj.jpg")));
-        // megmaradt kép, más mappa vagy más méret: nincs átnevezés
+        // megmaradt kép, más mappa, más méret vagy más módosítási idő: nincs átnevezés
         assert_eq!(utod(Path::new("/a/ket.jpg"), &regi, &uj), None);
-        for masik in [foto("/b/uj.jpg", 1), foto("/a/uj.jpg", 2)] {
+        for masik in [
+            foto("/b/uj.jpg", 1, 5),
+            foto("/a/uj.jpg", 2, 5),
+            foto("/a/uj.jpg", 1, 6),
+        ] {
             assert_eq!(utod(Path::new("/a/egy.jpg"), &regi, &[masik]), None);
         }
+        // az eltérő módosítási idejű másik új fájl nem akadályozza a párosítást
+        let vegyes = [foto("/a/uj.jpg", 1, 5), foto("/a/mas.jpg", 1, 6)];
+        assert_eq!(
+            utod(Path::new("/a/egy.jpg"), &regi, &vegyes),
+            Some(PathBuf::from("/a/uj.jpg"))
+        );
     }
 
     #[test]
     fn ket_jeloltnel_nincs_parositas() {
-        let regi = [foto("/a/egy.jpg", 1)];
-        let uj = [foto("/a/uj.jpg", 1), foto("/a/masolat.jpg", 1)];
+        let regi = [foto("/a/egy.jpg", 1, 5)];
+        let uj = [foto("/a/uj.jpg", 1, 5), foto("/a/masolat.jpg", 1, 5)];
         assert_eq!(utod(Path::new("/a/egy.jpg"), &regi, &uj), None);
     }
 }

@@ -673,8 +673,19 @@ pub(super) fn bekot_visszahivasok(
             }
         };
         let Some(eredeti) = eredeti_ellenorzott else {
-            if muvelet.ends_with("-cancel") {
-                nezo_vagas_felulet::forras_nelkuli_megse(&app, &mut szerkeszto.borrow_mut());
+            match muvelet.as_str() {
+                "text-lapozas" => {
+                    nezo_vagas_felulet::szoveg::lapozas(&app, &mut szerkeszto.borrow_mut());
+                }
+                "retouch-cancel" => {
+                    let mut sz = szerkeszto.borrow_mut();
+                    let _ = sz.retouch_megse();
+                    app.set_szerkeszto_allapot(sz.feluleti_allapot());
+                }
+                _ if muvelet.ends_with("-cancel") => {
+                    nezo_vagas_felulet::forras_nelkuli_megse(&app, &mut szerkeszto.borrow_mut());
+                }
+                _ => {}
             }
             return;
         };

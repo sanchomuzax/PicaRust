@@ -49,7 +49,7 @@ fn kek_keret(pad: &FelsosavProba) -> Option<i32> {
         .map(|cella| cella.id)
 }
 
-fn gepel(pad: &FelsosavProba, szoveg: &str) {
+pub(super) fn gepel(pad: &FelsosavProba, szoveg: &str) {
     let ablak = pad.proba.app.window();
     for karakter in szoveg.chars() {
         let text = SharedString::from(karakter.to_string());
@@ -59,7 +59,11 @@ fn gepel(pad: &FelsosavProba, szoveg: &str) {
 }
 
 /// A nézett kép átnevezése a párbeszédben, az OK gombbal; a fájlt a program nevezi át.
-fn atnevezes_a_parbeszedben(pad: &mut FelsosavProba, nev: &str, uj: &Path) -> Result<(), String> {
+pub(super) fn atnevezes_a_parbeszedben(
+    pad: &mut FelsosavProba,
+    nev: &str,
+    uj: &Path,
+) -> Result<(), String> {
     pad.proba
         .app
         .global::<AthelyezesAllapot>()
@@ -80,7 +84,11 @@ fn atnevezes_a_parbeszedben(pad: &mut FelsosavProba, nev: &str, uj: &Path) -> Re
 }
 
 /// A háttérből érkező változás az átnevezésről: a fájl mérete és ideje a régi marad.
-fn atnevezes_erkezik(pad: &mut FelsosavProba, regi: &Path, uj: &Path) -> Result<(), String> {
+pub(super) fn atnevezes_erkezik(
+    pad: &mut FelsosavProba,
+    regi: &Path,
+    uj: &Path,
+) -> Result<(), String> {
     let mut mappak = pad.proba.kezelo.allapot.borrow().konyvtar_pillanatkep();
     let foto = mappak[0]
         .fotok

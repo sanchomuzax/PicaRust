@@ -454,7 +454,10 @@ fn csak_a_filmszalag_helyen_allo_belyegkep_eredmenye_epiti_ujra_a_sort() -> Resu
 fn a_felsosav_szuk_ablakban_sem_csuszik_a_vissza_gombra() -> Result<(), String> {
     nagy_vermu_proba(|| {
         let mut pad = FelsosavProba::uj("609-filmszalag-szuk")?;
-        // A navigációs csoport bal széle a PicasaPy képletével: max(138, min(szél/2-90, szél-505)).
+        let menu_y = pad.proba.app.global::<crate::MenuAllapot>().get_magassag();
+        let sav_y = menu_y as u32 + 22;
+        // A navigációs csoport bal széle a PicasaPy képletével: max(138, min(szél/2-90, szél-505)),
+        // teljes szélessége 497 px (Lejátszástól a nézetgombok jobb széléig).
         for (szel, nav_x) in [
             (400_u32, 138_u32),
             (640, 138),
@@ -463,22 +466,61 @@ fn a_felsosav_szuk_ablakban_sem_csuszik_a_vissza_gombra() -> Result<(), String> 
             (1000, 410),
         ] {
             pad.proba.ablak.set_size(PhysicalSize::new(szel, 680));
+            if szel >= 640 {
+                egeret_mozgat(&pad.proba, nav_x as f32 + 478.0, menu_y + 22.0);
+            } else {
+                egeret_mozgat(&pad.proba, 10.0, 300.0);
+            }
             let kep = pad.proba.rajzol();
             assert_eq!(
-                *kep.get_pixel(130, 52),
+                *kep.get_pixel(130, sav_y),
                 Rgb([226, 226, 226]),
                 "{szel} px: a 12 px-es rés maradjon a Vissza gomb után",
             );
             assert_eq!(
-                *kep.get_pixel(nav_x, 52),
+                *kep.get_pixel(nav_x, sav_y),
                 Rgb([187, 187, 187]),
                 "{szel} px: a Lejátszás bal kerete a {nav_x}. oszlopban",
             );
             assert_eq!(
-                *kep.get_pixel(nav_x - 1, 52),
+                *kep.get_pixel(nav_x - 1, sav_y),
                 Rgb([226, 226, 226]),
                 "{szel} px: a Lejátszás előtt a sáv háttere",
             );
+            assert_eq!(
+                *kep.get_pixel(nav_x + 82, sav_y),
+                Rgb([187, 187, 187]),
+                "{szel} px: a Lejátszás jobb kerete a {}. oszlopban",
+                nav_x + 82,
+            );
+            assert_eq!(
+                *kep.get_pixel(nav_x + 83, sav_y),
+                Rgb([226, 226, 226]),
+                "{szel} px: a Lejátszás és az Előző közti rés",
+            );
+            if szel >= 640 {
+                let jobb = nav_x + 497;
+                assert_eq!(
+                    *kep.get_pixel(nav_x + 383, sav_y),
+                    Rgb([195, 155, 98]),
+                    "{szel} px: az egyképes nézetgomb bal kerete",
+                );
+                assert_ne!(
+                    *kep.get_pixel(jobb - 1, sav_y),
+                    Rgb([226, 226, 226]),
+                    "{szel} px: a navigációs csoport jobb széle a {jobb}. oszlop előtt",
+                );
+                assert_eq!(
+                    *kep.get_pixel(jobb, sav_y),
+                    Rgb([226, 226, 226]),
+                    "{szel} px: a navigációs csoport után a sáv háttere",
+                );
+                assert_eq!(
+                    jobb - nav_x,
+                    497,
+                    "{szel} px: a navigációs csoport szélessége"
+                );
+            }
         }
         Ok(())
     })
