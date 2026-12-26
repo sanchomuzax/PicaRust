@@ -1,0 +1,5 @@
+[kep.png]
+rotate=rotate(1)
+flipped=flipped(1)
+crop=rect64(1000100080008000)
+filters=crop64=1,1000100080008000;bw=1;
