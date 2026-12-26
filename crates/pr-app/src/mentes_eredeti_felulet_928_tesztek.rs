@@ -46,7 +46,9 @@ fn reszleges_hiba_utan_is_frissul_a_belyegkep_es_urul_a_gyorstar() -> Eredmeny {
     jo(fs::create_dir_all(
         elotte_gyorstar.parent().ok_or("nincs gyorstármappa")?,
     ))?;
-    jo(fs::write(&elotte_gyorstar, b"regi"))?;
+    // érvényes, vörös kép: törlés nélkül ez jelenne meg a rácsban
+    jo(RgbImage::from_pixel(64, 48, image::Rgb([255, 0, 0])).save(&elotte_gyorstar))?;
+    let regi = jo(fs::read(&elotte_gyorstar))?;
 
     // a visszavonás az ini-nél elbukik, és a kép visszaírása is
     kapu::hibat_ker(&kep, Pont::Ini);
@@ -65,7 +67,7 @@ fn reszleges_hiba_utan_is_frissul_a_belyegkep_es_urul_a_gyorstar() -> Eredmeny {
 
     assert_ne!(
         fs::read(&elotte_gyorstar).ok().as_deref(),
-        Some(b"regi".as_slice()),
+        Some(regi.as_slice()),
         "a részleges hiba után a régi gyorstárbejegyzés megmaradt"
     );
     var_melegseg(

@@ -472,6 +472,8 @@ fn visszaallitas_utani_visszavonas_nem_hozza_vissza_a_forgatast() -> Eredmeny {
     proba.ini_modositas("filters=sepia=1;\r\nrotate=rotate(1)\r\nflipped=flipped(1)\r\n")?;
     jo(kep_mentese(&proba.kep))?;
     jo(eredeti_visszaallitasa(&proba.kep))?;
+    // a Visszaállítás utáni külső átírás sem hozza vissza a forgatást
+    jo(fs::write(&proba.kep, b"kivulrol irt kep"))?;
 
     jo(utolso_mentes_visszavonasa(&proba.kep))?;
 
@@ -485,6 +487,23 @@ fn visszaallitas_utani_visszavonas_nem_hozza_vissza_a_forgatast() -> Eredmeny {
             "{kulcs} maradt: {eredeti_ini}"
         );
     }
+    Ok(())
+}
+
+/// Ha nem a Visszaállítás, hanem egy másik program tette vissza az eredeti képet, a mentés
+/// forgatása a visszavonással visszajön.
+#[test]
+fn kivulrol_visszatett_eredeti_mellett_a_visszavonas_visszaadja_a_forgatast() -> Eredmeny {
+    let proba = Proba::uj("kulso-eredeti")?;
+    proba.ini_modositas("rotate=rotate(1)\r\n")?;
+    jo(kep_mentese(&proba.kep))?;
+    jo(fs::write(&proba.kep, &proba.bemenet))?;
+
+    jo(utolso_mentes_visszavonasa(&proba.kep))?;
+
+    assert_eq!(proba.bajtok()?, proba.bemenet);
+    assert!(proba.ini()?.contains("rotate=rotate(1)"));
+    assert!(!eredeti_ini_szovege(&proba)?.contains("rotate="));
     Ok(())
 }
 
