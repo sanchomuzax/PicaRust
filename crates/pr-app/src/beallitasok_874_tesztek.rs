@@ -192,6 +192,14 @@ fn a_celmezore_kattintas_atveszi_a_fokuszt_es_a_keretet_874() -> Result<(), Stri
     billentyu(&p.ablak, Key::Tab);
     assert_eq!(b.get_fokusz(), 11, "a Tab nem a célmezőtől lépett tovább");
     p.porget(Duration::from_millis(50));
+    // másik ablakba váltás és visszatérés: a sorrend a Tallózáson marad
+    for aktiv in [false, true] {
+        p.ablak
+            .dispatch_event(WindowEvent::WindowActiveChanged(aktiv));
+        p.porget(Duration::from_millis(50));
+    }
+    let fokusz = p.app.global::<BeallitasokAllapot>().get_fokusz();
+    assert_eq!(fokusz, 11, "az ablakváltás visszavitte a fókuszt a mezőre");
     kattint(&p.ablak, geo.import_mezo());
     p.porget(Duration::from_millis(50));
     let fokusz = p.app.global::<BeallitasokAllapot>().get_fokusz();
