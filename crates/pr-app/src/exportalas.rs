@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 #[path = "exportalas_felirat.rs"]
-mod felirat;
+pub(crate) mod felirat;
 #[path = "exportalas_film.rs"]
 mod film;
 #[path = "exportalas_ini.rs"]
