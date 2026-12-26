@@ -16,7 +16,7 @@ use crate::kepernyokep::kepek_osszevetese;
 use crate::kepernyokep::racs_tesztek::TesztMappa;
 use crate::munkasok::Foto;
 use crate::szerkeszto::Elonezet;
-use crate::{RetouchAllapot, VagasAllapot, VorosszemAllapot};
+use crate::{EffektAllapot, HibasavAllapot, RetouchAllapot, VagasAllapot, VorosszemAllapot};
 
 const KICSI: (u32, u32) = (1000, 680);
 const NAGY: (u32, u32) = (1920, 1080);
@@ -52,9 +52,19 @@ impl VagasProba {
             }
             std::thread::sleep(Duration::from_millis(10));
         }
+        let szerkeszto = self.kezelo.szerkeszto.borrow();
+        let utolso = self
+            .kezelo
+            .szerkeszto_munkas
+            .as_ref()
+            .and_then(|munkas| munkas.utolso_elonezet.utolso());
         Err(format!(
-            "időtúllépés: {mit} (a forrás mérete: {:?})",
-            self.forras()
+            "időtúllépés: {mit} (forrás: {:?}, néző: {:?}, verziók: {:?}, utolsó kérés: {:?}, hibasáv: {:?})",
+            self.forras(),
+            self.app.get_nezo_kep().size(),
+            szerkeszto.verziok(),
+            utolso.map(|kert| (kert.lanc, kert.crop, kert.kepernyomeretu)),
+            self.app.global::<HibasavAllapot>().get_szoveg().to_string()
         ))
     }
 
@@ -460,6 +470,133 @@ fn az_el_nem_fogadott_elonezet_atmeretezes_utan_is_a_kepen_marad() -> Result<(),
         .map_err(|hiba| format!("{nev}, átméretezés: {hiba}"))?;
     }
     Ok(())
+}
+
+#[test]
+fn finomhangolas_elonezete_ujradekodolas_nelkuli_nagyitas_utan_is_megjelenik() -> Result<(), String>
+{
+    // kis kép: ablak nagyításkor nem kell újradekódolás, az előnézet mégis
+    // újra készül, nem ragad be a régi rajz (#951)
+    let album = album("951-finom")?;
+    let kicsi = RgbImage::from_fn(800, 600, |x, y| {
+        Rgb([(40 + x / 6) as u8, (60 + y / 5) as u8, 120])
+    });
+    let fotok = [album.foto("kep.jpg", &kicsi)?];
+    let mappa = album.mappa.clone();
+    kulon_szalon(move || {
+        let mut p = nyit(&mappa, &fotok, KICSI, 0)?;
+        p.app.global::<EffektAllapot>().set_ful(1);
+        let sima = p.nezo_kep()?;
+        finomhangolas(&mut p)?;
+        let elonezet = p.nezo_kep()?;
+        assert!(sima != elonezet, "az előnézet nem látszik a képen");
+        let renderek = p
+            .kezelo
+            .szerkeszto_munkas
+            .as_ref()
+            .ok_or("nincs munkás")?
+            .render_meretek()
+            .len();
+        p.atmeretez(NAGY);
+        p.varj_sokaig("az előnézet újrarajzolása nagyítás után", |p| {
+            p.kezelo
+                .szerkeszto_munkas
+                .as_ref()
+                .is_some_and(|munkas| munkas.render_meretek().len() > renderek)
+                && p.render_kesz()
+        })?;
+        assert!(
+            p.nezo_kep()? == elonezet,
+            "nagyítás után eltűnt az előnézet"
+        );
+        // két egymás utáni átméretezés: a piszkozat mindkét esetben megmarad
+        p.atmeretez(KICSI);
+        p.csendben();
+        let renderek = p
+            .kezelo
+            .szerkeszto_munkas
+            .as_ref()
+            .ok_or("nincs munkás")?
+            .render_meretek()
+            .len();
+        p.atmeretez(NAGY);
+        p.varj_sokaig("az előnézet második újrarajzolása", |p| {
+            p.kezelo
+                .szerkeszto_munkas
+                .as_ref()
+                .is_some_and(|munkas| munkas.render_meretek().len() > renderek)
+                && p.render_kesz()
+        })?;
+        assert!(p.nezo_kep()? == elonezet, "második nagyítás után eltűnt");
+        // mentett láncnál nincs fölösleges újra renderelés átméretezéskor
+        p.szerkeszt("finom-veglegesit", 0.0);
+        p.varj_renderre()?;
+        p.csendben();
+        let renderek = p
+            .kezelo
+            .szerkeszto_munkas
+            .as_ref()
+            .ok_or("nincs munkás")?
+            .render_meretek()
+            .len();
+        p.atmeretez(KICSI);
+        p.csendben();
+        assert_eq!(
+            p.kezelo
+                .szerkeszto_munkas
+                .as_ref()
+                .ok_or("nincs munkás")?
+                .render_meretek()
+                .len(),
+            renderek,
+            "mentett láncot is újra renderelt átméretezéskor"
+        );
+        Ok(())
+    })
+}
+
+#[test]
+fn finomhangolas_piszkozata_a_nagy_forras_erkezese_kozben_sem_ragad_be() -> Result<(), String> {
+    // kapuzott sorrend: a kis előnézet renderje még fut, amikor az
+    // ablak nagyítás nagyobb forrás dekódolását indítja (#951)
+    let album = album("951-kapu")?;
+    let fotok = [album.foto("kep.jpg", &minta())?];
+    let (mappa, nagy_fotok) = (album.mappa.clone(), fotok.clone());
+    let vart = kulon_szalon(move || {
+        let mut p = nyit(&mappa, &nagy_fotok, NAGY, 0)?;
+        p.app.global::<EffektAllapot>().set_ful(1);
+        finomhangolas(&mut p)?;
+        p.nezo_kep()
+    })?;
+    let mappa = album.mappa.clone();
+    kulon_szalon(move || {
+        let mut p = nyit(&mappa, &fotok, KICSI, 0)?;
+        p.app.global::<EffektAllapot>().set_ful(1);
+        let (feloldas_ki, feloldas_be) = std::sync::mpsc::channel();
+        let (elert_ki, elert_be) = std::sync::mpsc::channel();
+        p.kezelo
+            .szerkeszto_munkas
+            .as_ref()
+            .ok_or("nincs munkás")?
+            .teszt_render_kaput_beallit(feloldas_be, elert_ki);
+        p.szerkeszt("finom-highlights", 0.4);
+        elert_be
+            .recv_timeout(TURELEM)
+            .map_err(|hiba| format!("a kis előnézet nem ért a kapuhoz: {hiba}"))?;
+        let megnyitas = p.sorszam();
+        p.atmeretez(NAGY);
+        p.varj_sokaig("a nagyobb forrás dekódolása elindul", |p| {
+            p.sorszam() != megnyitas
+        })?;
+        // a kis előnézet eredménye a nagy forrás kérése után érkezik meg
+        let _ = feloldas_ki.send(());
+        p.varj_nagy_nezore(&vart)?;
+        assert!(
+            p.nezo_kep()? == vart,
+            "a nagy forrás után nem a finomhangolás előnézete látszik"
+        );
+        Ok(())
+    })
 }
 
 #[test]

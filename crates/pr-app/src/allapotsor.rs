@@ -650,6 +650,7 @@ impl Kezelo {
                 .szerkeszto_munkas
                 .as_ref()
                 .is_some_and(crate::szerkeszto_munkas::SzerkesztoMunkas::render_fut),
+            poszter_keszul: app.global::<crate::PoszterAllapot>().get_keszul(),
             nezo_nyitva: app.get_nezo_nyitva(),
         }
     }
