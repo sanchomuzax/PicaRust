@@ -36,6 +36,7 @@ fn jo<T>(e: Result<T, impl std::fmt::Display>) -> Result<T, String> {
 struct Pad {
     proba: Proba,
     mappa: PathBuf,
+    magassag: u32,
 }
 
 impl Pad {
@@ -45,6 +46,16 @@ impl Pad {
     }
 
     fn felepit(nev: &str, nevek: &[&str], ini: &str, szerkesztovel: bool) -> Result<Self, String> {
+        Self::felepit_magassag(nev, nevek, ini, szerkesztovel, 680)
+    }
+
+    fn felepit_magassag(
+        nev: &str,
+        nevek: &[&str],
+        ini: &str,
+        szerkesztovel: bool,
+        magassag: u32,
+    ) -> Result<Self, String> {
         static SORSZAM: AtomicUsize = AtomicUsize::new(0);
         let mappa = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../.tmp")
@@ -62,9 +73,9 @@ impl Pad {
         jo(fs::write(mappa.join(".picasa.ini"), ini))?;
         let iro = BeallitasIro::indit(mappa.join("gyorstar"));
         let proba = if szerkesztovel {
-            Proba::uj_szerkesztovel(680, Some(iro))?
+            Proba::uj_szerkesztovel(magassag, Some(iro))?
         } else {
-            Proba::uj_beallitassal(680, Some(iro))?
+            Proba::uj_beallitassal(magassag, Some(iro))?
         };
         let fotok: Vec<Foto> = nevek
             .iter()
@@ -86,7 +97,11 @@ impl Pad {
         );
         *proba.kezelo.allapot.borrow_mut() = uj;
         proba.kezelo.modell.ujraepit();
-        let mut pad = Self { proba, mappa };
+        let mut pad = Self {
+            proba,
+            mappa,
+            magassag,
+        };
         pad.utem();
         Ok(pad)
     }
@@ -221,14 +236,19 @@ impl Pad {
         Ok(())
     }
 
+    fn fejlec_mentheto(&self) -> bool {
+        let allapot = self.proba.app.global::<MentesAllapot>();
+        allapot.invoke_mappa_mentendo(0, allapot.get_valtozat())
+    }
+
     fn kepernyo(&mut self) -> RgbImage {
         self.utem();
         self.proba.ablak.request_redraw();
-        let mut puffer = vec![Rgb8Pixel::default(); 1000 * 680];
+        let mut puffer = vec![Rgb8Pixel::default(); 1000 * self.magassag as usize];
         self.proba.ablak.draw_if_needed(|r| {
             r.render(&mut puffer, 1000);
         });
-        RgbImage::from_fn(1000, 680, |x, y| {
+        RgbImage::from_fn(1000, self.magassag, |x, y| {
             let p = puffer[(y * 1000 + x) as usize];
             image::Rgb([p.r, p.g, p.b])
         })
@@ -553,3 +573,6 @@ fn a_mentes_kerdese_es_a_fejlec_gombja_a_picasapy_kepe_szerint() -> Eredmeny {
 
 #[path = "mentes_eredeti_felulet_javitas_tesztek.rs"]
 mod javitas;
+
+#[path = "mentes_eredeti_felulet_vissza_tesztek.rs"]
+mod vissza;

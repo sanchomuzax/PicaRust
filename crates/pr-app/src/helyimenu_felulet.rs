@@ -14,6 +14,7 @@ use crate::szovegmenu_felulet;
 use crate::{AppWindow, HelyiMenuAllapot, MenuAllapot, MenuPanel, MenuTetel, TarsitasAllapot};
 
 const KEP_MENU: &str = "photoContextMenu";
+const NEZO_MENU: &str = "viewerContextMenu";
 const MAPPA_MENU: &str = "folderContextMenu";
 const GYUJTEMENY_MENU: &str = "collectionContextMenu";
 /// A fanézet köztes, saját kép nélküli mappájának menüje (PicasaPy `hierFolderContextMenu`).
@@ -22,6 +23,11 @@ const KEP_MENU_JEL: i32 = 1000;
 const MAPPA_MENU_JEL: i32 = 1001;
 const SZOVEG_MENU_JEL: i32 = 1002;
 const GYUJTEMENY_MENU_JEL: i32 = 1003;
+const NEZO_MENU_JEL: i32 = 1004;
+/// A rács és a néző menüjének alapértelmezett, félkövér tétele.
+const FELKOVER_TETELEK: [&str; 2] = ["contextMenuOpen", "viewerMenuBackToLibrary"];
+/// A képnek megőrzött eredetijétől függő tételek.
+const VISSZAALLITAS_TETELEK: [&str; 2] = ["contextMenuRevert", "viewerMenuRevert"];
 
 /// A képernyőkép-mód megnyitási pontjai: a rács első bélyegképének közepe, illetve az oldalsáv
 /// második mappasoráé. Az utóbbi y értéke a Mappák fejléc tetejétől mért, mert fölötte az
@@ -210,7 +216,7 @@ fn menu_eleme(
         kapcsolhato: tetel.kapcsolhato,
         pipalt: pipalt(tetel.azonosito),
         // a dupla kattintás alapértelmezett művelete (`ui-audit-context-menus.md` 2.)
-        felkover: tetel.azonosito == "contextMenuOpen",
+        felkover: FELKOVER_TETELEK.contains(&tetel.azonosito),
         almenu,
     }
 }
@@ -284,10 +290,33 @@ pub fn tarsitas_programok(app: &AppWindow, programok: &[Program]) {
     allapot.set_panelek(ModelRc::new(VecModel::from(panelek)));
 }
 
+/// A háttérből érkező engedélyt a már nyitott helyi menü Visszaállítás tétele is átveszi: a nem
+/// kijelölt képen a jobb kattintás előbb jelöl ki, a válasz utána jön.
+pub(crate) fn visszaallitas_engedelye(app: &AppWindow) {
+    let allapot = app.global::<MenuAllapot>();
+    if allapot.get_nyitott() != app.global::<HelyiMenuAllapot>().get_jel() {
+        return;
+    }
+    for panel in allapot.get_panelek().iter() {
+        for sor in 0..panel.tetelek.row_count() {
+            let Some(tetel) = panel.tetelek.row_data(sor) else {
+                continue;
+            };
+            if VISSZAALLITAS_TETELEK.contains(&tetel.azonosito.as_str()) {
+                let tiltott = !elerheto(app, &tetel.azonosito);
+                panel
+                    .tetelek
+                    .set_row_data(sor, MenuTetel { tiltott, ..tetel });
+            }
+        }
+    }
+}
+
 /// A menü jele a `MenuAllapot.nyitott` értékében.
 fn menu_jele(menu: &str) -> i32 {
     match menu {
         KEP_MENU => KEP_MENU_JEL,
+        NEZO_MENU => NEZO_MENU_JEL,
         szovegmenu_felulet::MENU => SZOVEG_MENU_JEL,
         GYUJTEMENY_MENU => GYUJTEMENY_MENU_JEL,
         _ => MAPPA_MENU_JEL,
@@ -363,6 +392,16 @@ pub fn bekot(app: &AppWindow) {
         let Some(app) = gyenge.upgrade() else { return };
         let db = kep_jobb_kattintas(&app, id, kijelolt);
         nyisd(&app, KEP_MENU, db, (x, y), false);
+    });
+
+    let gyenge = app.as_weak();
+    helyi.on_nezo_kerve(move |x, y| {
+        let Some(app) = gyenge.upgrade() else { return };
+        // a néző menüje a nézett képé; a rácsbeli célsorszámok itt nem értelmesek
+        let helyi = app.global::<HelyiMenuAllapot>();
+        helyi.set_kep(-1);
+        helyi.set_kattintott(-1);
+        nyisd(&app, NEZO_MENU, 1, (x, y), false);
     });
 
     let gyenge = app.as_weak();
