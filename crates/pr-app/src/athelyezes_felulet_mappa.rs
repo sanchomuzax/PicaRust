@@ -24,7 +24,7 @@ use crate::munkasok::figyelt_gyokerek::{feloldott_gyoker, feloldott_utvonal};
 use crate::munkasok::{Foto, Mappa, INDEX_FAJL};
 use crate::picasa_atvetel_felulet::MappaValaszto;
 use crate::ures_allapot::OlvasasJelzo;
-use crate::{naplo, AppWindow, HibasavAllapot};
+use crate::{naplo, AppWindow, AthelyezesAllapot, HibasavAllapot};
 use pr_index::Index;
 use pr_thumbs::belyegkep;
 
@@ -159,6 +159,15 @@ fn bejarasi_alak(cel: &Path, gyoker: &Path) -> PathBuf {
 
 fn jelzi(app: &AppWindow, uzenet: &str) {
     app.global::<HibasavAllapot>().set_szoveg(uzenet.into());
+}
+
+/// Igaz, ha a törlés egy futó mappaáthelyezés miatt nem indulhat; ilyenkor a hibasáv szól.
+pub(crate) fn torlest_elutasit(app: &AppWindow) -> bool {
+    let foglalt = app.global::<AthelyezesAllapot>().get_mappa_mozog();
+    if foglalt {
+        jelzi(app, UZENET_FOGLALT);
+    }
+    foglalt
 }
 
 fn indexet_atir(index_ut: &Path, regi: &Path, uj: &Path) {
@@ -360,6 +369,7 @@ impl Kezelo {
             let _ = ki.send(vege);
         }));
         self.athelyezes.szakasz = Szakasz::MappaAthelyezes;
+        app.global::<AthelyezesAllapot>().set_mappa_mozog(true);
         self.athelyezes.mappa_uzenetek = Some(be);
     }
 
@@ -369,20 +379,21 @@ impl Kezelo {
             match be.try_recv() {
                 Ok(Uzenet::Valasztott(cel)) => self.utolso_celt_ment(&cel),
                 Ok(Uzenet::Kesz(kesz)) => {
-                    self.mappa_vege();
+                    self.mappa_vege(app);
                     self.mappa_athelyezve(app, *kesz);
                 }
                 Ok(Uzenet::Hiba(hiba)) => {
-                    self.mappa_vege();
+                    self.mappa_vege(app);
                     self.athelyezes.hiba(app, hiba);
                 }
-                Ok(Uzenet::Semmi) | Err(TryRecvError::Disconnected) => self.mappa_vege(),
+                Ok(Uzenet::Semmi) | Err(TryRecvError::Disconnected) => self.mappa_vege(app),
                 Err(TryRecvError::Empty) => break,
             }
         }
     }
 
-    fn mappa_vege(&mut self) {
+    fn mappa_vege(&mut self, app: &AppWindow) {
+        app.global::<AthelyezesAllapot>().set_mappa_mozog(false);
         self.athelyezes.mappa_uzenetek = None;
         self.athelyezes.szakasz = Szakasz::Nyugalom;
     }

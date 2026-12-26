@@ -211,6 +211,15 @@ fn a_futo_athelyezes_alatt_kert_muvelet_uzenetet_kap_nem_vesz_el_szotlanul() -> 
     let forras = k.mappa("Nyári képek");
     // a második kérés egy másik, saját képet tartalmazó mappára megy
     let masik = k.mappa("Cél mappa");
+    let _torles = crate::lemezen_megkeres_felulet::bekot_inditoval(
+        &k.p.app,
+        &k.p.kezelo.allapot,
+        crate::lemezen_megkeres::Platform::futo(),
+        Arc::new(crate::lemezen_megkeres_felulet::ValodiIndito),
+        k.p.kezelo.felulet_ki.clone(),
+        Some(k.gyoker.join("lomtar-proba")),
+        (None, None),
+    );
     let (nyitva_ki, nyitva) = mpsc::channel();
     let (valasz_ki, valasz) = mpsc::channel::<()>();
     let valasz = Mutex::new(valasz);
@@ -238,6 +247,8 @@ fn a_futo_athelyezes_alatt_kert_muvelet_uzenetet_kap_nem_vesz_el_szotlanul() -> 
         .global::<AthelyezesAllapot>()
         .invoke_uj_mappa_kert(false);
     assert_eq!(hibasav(&mut k), FOGLALT, "áthelyezés új mappába");
+    k.p.app.global::<AthelyezesAllapot>().invoke_torles_kert();
+    assert_eq!(hibasav(&mut k), FOGLALT, "törlés");
     k.p.kezelo
         .felulet_ki
         .send(FeluletiEsemeny::AthelyezesKerelem(0, masik.clone()))?;
@@ -247,6 +258,7 @@ fn a_futo_athelyezes_alatt_kert_muvelet_uzenetet_kap_nem_vesz_el_szotlanul() -> 
     k.var("a választó vége", |k| {
         matches!(k.p.kezelo.athelyezes.szakasz, Szakasz::Nyugalom)
     })?;
+    assert!(!k.p.app.global::<AthelyezesAllapot>().get_mappa_mozog());
     assert!(forras.join("a.jpg").is_file());
     assert!(masik.join("z.jpg").is_file());
     Ok(())

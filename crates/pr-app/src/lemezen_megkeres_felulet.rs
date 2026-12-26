@@ -1,5 +1,6 @@
 //! A lemezen keresés bekötése: a menüpontok és a Ctrl+Enter célpontjai, a fájlkezelő
 //! indítása háttérszálon, és a hiba a Társítás hibaablakában.
+use crate::felulet::athelyezes_felulet::mappa_felulet::torlest_elutasit;
 use crate::felulet::racs_felulet::FeluletiEsemeny;
 use crate::lemezen_megkeres::{
     futtat, mappankent_az_elso, Argumentumok, Celpont, Indito, Parancssor, Platform, Varakozas,
@@ -202,6 +203,7 @@ pub fn bekot_lomtarral(
         let Some(app) = gyenge.upgrade() else { return };
         if folyamatban_kert.get()
             || app.global::<AthelyezesAllapot>().get_lap() != AthelyezesLap::Nincs
+            || torlest_elutasit(&app)
         {
             return;
         }
