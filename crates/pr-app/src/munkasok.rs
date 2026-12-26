@@ -139,6 +139,8 @@ pub enum Eredmeny {
         mentes_sorszam: u64,
         ini: PathBuf,
         eredmeny: Result<(), String>,
+        /// Hiba esetén ebből dől el, melyik ablak nyílik (#931).
+        faja: crate::mentesi_ellenorzes::MentesHibaFaja,
     },
     /// Egy effektcsempe elkészült előnézete (#547).
     EffektCsempe(crate::effekt_csempek::Csempekep),
@@ -737,6 +739,7 @@ fn indit_mappafigyelot(
         let volt_aktiv = jelzo
             .aktiv_mappa()
             .is_some_and(|ut| elozo.iter().any(|m| m.ut.starts_with(&ut)));
+        emlek.kert_atvetele(jelzo.ujraolvasando_elvesz());
         let valtozott = match gyorstar.as_deref() {
             Some(gyorstar) => {
                 mappafigyelo_lepes_gyorstarral(&gyoker, gyorstar, &mut elozo, &mut emlek, &ki)?

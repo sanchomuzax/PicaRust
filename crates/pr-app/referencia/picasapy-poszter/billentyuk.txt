@@ -1,0 +1,52 @@
+kijelolt_utak=1
+menupont_engedelyezett=True
+elso nyitas utan fokusz=PosterCreateDialog
+szoveg posterTip='Tipp: Ha nem szeretné, hogy a képet a program csonkolja, vágja a papírral azonos méretűre.' current=None
+szoveg posterSizeLabel='Poszterméret:' current=None
+szoveg posterSizeBox=None current='200%'
+szoveg posterPaperLabel='Papírméret:' current=None
+szoveg posterPaperBox=None current='10x15'
+szoveg posterOverlapCheck='Átfedő mozaikok' current=None
+szoveg posterAcceptButton='OK' current=None
+szoveg posterCancelButton='Mégse' current=None
+cim='Poszterbeállítások'
+lista-meret sorok=9 lathato_magassag=184
+lista-meret kivulre_kattintas_utan lista_nyitva=False parbeszed_nyitva=True
+lista-meret Esc_utan lista_nyitva=False parbeszed_nyitva=True
+lista-papir sorok=2 lathato_magassag=44
+lista-papir kivulre_kattintas_utan lista_nyitva=False parbeszed_nyitva=True
+lista-papir Esc_utan lista_nyitva=False parbeszed_nyitva=True
+ujranyitas utan fokusz=posterPaperBox
+Tab sorrend: posterSizeBox > posterPaperBox > posterOverlapCheck > posterAcceptButton > posterCancelButton > posterSizeBox > posterPaperBox
+Shift+Tab sorrend: posterSizeBox > posterCancelButton > posterAcceptButton > posterOverlapCheck > posterPaperBox > posterSizeBox > posterCancelButton
+Enter fokusz=posterSizeBox parbeszed_nyitva=True lapok=0 elotte=meret=0 papir=0 atfedes=False utana=meret=0 papir=0 atfedes=False lista_nyitva=False
+Enter fokusz=posterPaperBox parbeszed_nyitva=True lapok=0 elotte=meret=0 papir=0 atfedes=False utana=meret=0 papir=0 atfedes=False lista_nyitva=False
+Enter fokusz=posterOverlapCheck parbeszed_nyitva=True lapok=0 elotte=meret=0 papir=0 atfedes=False utana=meret=0 papir=0 atfedes=False
+Enter fokusz=posterAcceptButton parbeszed_nyitva=True lapok=0 elotte=meret=0 papir=0 atfedes=False utana=meret=0 papir=0 atfedes=False
+Enter fokusz=posterCancelButton parbeszed_nyitva=True lapok=0 elotte=meret=0 papir=0 atfedes=False utana=meret=0 papir=0 atfedes=False
+Space fokusz=posterSizeBox parbeszed_nyitva=True lapok=0 elotte=meret=0 papir=0 atfedes=False utana=meret=0 papir=0 atfedes=False lista_nyitva=True
+Space fokusz=posterPaperBox parbeszed_nyitva=True lapok=0 elotte=meret=0 papir=0 atfedes=False utana=meret=0 papir=0 atfedes=False lista_nyitva=True
+Space fokusz=posterOverlapCheck parbeszed_nyitva=True lapok=0 elotte=meret=0 papir=0 atfedes=False utana=meret=0 papir=0 atfedes=True
+Space fokusz=posterAcceptButton parbeszed_nyitva=False lapok=4 elotte=meret=0 papir=0 atfedes=False utana=meret=0 papir=0 atfedes=False
+Space fokusz=posterCancelButton parbeszed_nyitva=False lapok=0 elotte=meret=0 papir=0 atfedes=False utana=meret=0 papir=0 atfedes=False
+nyitott lista Le Le Enter: meret=2 papir=0 atfedes=False lista_nyitva=False parbeszed_nyitva=True
+zart lista posterSizeBox Down+Down+Up: meret=1 papir=0 atfedes=False parbeszed_nyitva=True
+zart lista posterPaperBox Down+Down: meret=1 papir=1 atfedes=False parbeszed_nyitva=True
+Esc parbeszed_nyitva=False lapok=0
+Delete parbeszed_nyitva=True forras_letezik=True kijelolt=1
+kattintas Megse kereten kivuli resz 771,402: parbeszed_nyitva=False lapok=0 lista_nyitva=False
+kattintas OK gomb kozepe 716,402: parbeszed_nyitva=False lapok=4 lista_nyitva=False
+kattintas meret lista jobb vege 780,291: parbeszed_nyitva=False lapok=0 lista_nyitva=False
+kattintas papir lista jobb vege 780,324: parbeszed_nyitva=False lapok=0 lista_nyitva=False
+kattintas ures hely a hatterben 950,120: parbeszed_nyitva=False lapok=0 lista_nyitva=False
+nyitott lista mellett kattintas kivul: parbeszed_nyitva=False lista_nyitva=False
+nyitott lista Space: meret=1 papir=0 atfedes=False fokusz=posterSizeBox lista_nyitva=False parbeszed_nyitva=True
+nyitott lista Tab: meret=0 papir=0 atfedes=False fokusz=posterPaperBox lista_nyitva=False parbeszed_nyitva=True
+eredmeny-siker cim='Létrehozás' szoveg='A poszterlapok elkészültek.\n/kepek/2024-nyar/0-0-kep-0.jpg\n/kepek/2024-nyar/1-0-kep-0.jpg'
+eredmeny-siker Esc_utan_nyitva=False
+eredmeny-siker Enter_utan_nyitva=True
+eredmeny-siker Space_utan_nyitva=False
+eredmeny-hiba cim='Létrehozás' szoveg='A poszterlapokat nem sikerült létrehozni.\nA kép nem olvasható: kep-0.jpg'
+eredmeny-hiba Esc_utan_nyitva=False
+eredmeny-hiba Enter_utan_nyitva=True
+eredmeny-hiba Space_utan_nyitva=False
