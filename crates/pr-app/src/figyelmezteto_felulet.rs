@@ -3,7 +3,7 @@
 //! háttérszálon futnak; a felület szála csak üzenetet küld és választ olvas.
 
 use std::cell::RefCell;
-use std::collections::HashSet;
+use std::collections::{HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -114,16 +114,24 @@ impl NaploSzal {
             .collect()
     }
 
-    fn vizsgal(&mut self, mappak: &HashSet<PathBuf>, be: &Receiver<Keres>) {
+    /// Megkeresi a felülírt szerkesztéseket. A várakozás alatt érkezett, még el nem végzett
+    /// kéréseket a hátralék végére teszi.
+    fn vizsgal(
+        &mut self,
+        mappak: &HashSet<PathBuf>,
+        be: &Receiver<Keres>,
+        hatralek: &mut VecDeque<Keres>,
+    ) {
         let mut talalt = self.uj_vesztesegek(mappak);
         if talalt.is_empty() {
             return;
         }
         // Éppen most befejeződő saját mentés nem veszteség: a jelzése még úton lehet.
         std::thread::sleep(Duration::from_millis(300));
-        for keres in be.try_iter().collect::<Vec<_>>() {
-            if let Keres::Mentve(foto) = keres {
-                self.rogzit(&foto);
+        for keres in be.try_iter() {
+            match keres {
+                Keres::Mentve(foto) => self.rogzit(&foto),
+                mas => hatralek.push_back(mas),
             }
         }
         talalt = self.uj_vesztesegek(mappak);
@@ -152,10 +160,11 @@ impl NaploSzal {
 
     fn fut(mut self, be: Receiver<Keres>) {
         crate::prioritas::sajat_szal(crate::prioritas::HATTER);
-        while let Ok(keres) = be.recv() {
+        let mut hatralek = VecDeque::new();
+        while let Some(keres) = hatralek.pop_front().or_else(|| be.recv().ok()) {
             match keres {
                 Keres::Mentve(foto) => self.rogzit(&foto),
-                Keres::Vizsgalat(mappak) => self.vizsgal(&mappak, &be),
+                Keres::Vizsgalat(mappak) => self.vizsgal(&mappak, &be, &mut hatralek),
                 Keres::Visszaallitas(lista) => self.visszaallit(lista),
             }
         }
@@ -291,3 +300,7 @@ pub(crate) fn bekot(app: &AppWindow, allapot: &Rc<RefCell<Allapot>>, gyorstar: &
         }
     });
 }
+
+#[cfg(test)]
+#[path = "figyelmezteto_naplo_tesztek.rs"]
+mod naplo_tesztek;
