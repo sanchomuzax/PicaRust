@@ -79,7 +79,10 @@ pub(super) fn atnevezes_a_parbeszedben(
     })?;
     pad.proba.kattint(524.0, 407.0);
     pad.proba.varj("a lezárt átnevezés", |proba| {
-        uj.exists() && proba.app.global::<AthelyezesAllapot>().get_lap() == AthelyezesLap::Nincs
+        // az ablak már a munka indításakor bezár, a fájl pedig az eredmény előtt áll át
+        uj.exists()
+            && !proba.kezelo.atnevezes_fut()
+            && proba.app.global::<AthelyezesAllapot>().get_lap() == AthelyezesLap::Nincs
     })
 }
 
