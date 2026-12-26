@@ -6,6 +6,11 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.111.0] - 2026-12-26
+
+- A nézőben a Fájl menü Áthelyezés új mappába pontja a bélyegképsor közepén álló képet viszi át, nem a rács kijelölését. Mentés közben átnevezett képnél a szerkesztés és a képaláírás az új néven is megmarad, rejtett képnél pedig a képaláírás a bélyegképsor közepén álló képé, ahogy a PicasaPy-ban. Ha a sor utolsó képe a lemezről törlődik, a nagy kép látszik tovább. (#718)
+- A Dátum és idő beállítása ablak naptára billentyűzettel is lapozható, a léptetőnyíl nyomva tartva ismétel, és a nyitott ablak alatt a Delete nem törölhet a könyvtárból. A még be nem olvasott vagy sérült kép új dátuma sem vész el jelzés nélkül. (#912)
+
 ## [0.110.0] - 2026-12-26
 
 - A mappák saját gyűjteményekbe rendezhetők: a mappa menüjéből új gyűjtemény hozható létre, a mappa áthelyezhető, a gyűjtemény a fejlécéről átnevezhető, eltávolítható és összecsukható, a neve melletti jelzővel pedig bezárható (a képei ilyenkor nem látszanak a rácsban). A besorolás a mappa `.picasa.ini` fájljába kerül, ugyanúgy, ahogy a PicasaPy és az eredeti Picasa írja. A „Projektek”, az „Egyebek” és a „Rejtett mappák” célpont is működik: a mappa a megfelelő szakaszban jelenik meg, és onnan vissza is helyezhető. (#904)
