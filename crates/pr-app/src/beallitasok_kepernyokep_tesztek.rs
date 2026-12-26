@@ -169,6 +169,56 @@ fn merj_terulet(
     }))
 }
 
+type Terulet = (u32, u32, u32, u32);
+
+/// A nyelvi legördülő nyila és szűk környéke.
+const NYIL: Terulet = (650, 283, 14, 11);
+
+/// A célmező a keretével.
+const CELMEZO: Terulet = (188, 305, 380, 32);
+
+/// A két mező doboza; a célmezőé 12 képponttal túlnyúlik, hogy a szélesebb mező is kiderüljön.
+const DOBOZOK: [(&str, Terulet); 2] = [
+    ("nyelv_doboz", (188, 273, 480, 32)),
+    ("import_doboz", (188, 305, 388, 32)),
+];
+
+/// Eltolás nélküli összevetés. A mező háttere és a lap színe között a 64-es küszöb nem lát
+/// különbséget (255 és 234), ezért a mezők kiterjedését alacsony, 12-es küszöb méri.
+fn merj_dobozt(
+    ref_kep: &RgbImage,
+    sajat: &RgbImage,
+    nev: &str,
+    (x, y, szel, mag): Terulet,
+    kuszob: u8,
+) -> Result<Option<String>, String> {
+    let referencia = imageops::crop_imm(ref_kep, x, y, szel, mag).to_image();
+    let aktualis = imageops::crop_imm(sajat, x, y, szel, mag).to_image();
+    let elteres = kepek_osszevetese(&referencia, &aktualis, kuszob)?;
+    let sor = format!(
+        "FELULETHUSEG: beallitasok_{nev} terulet={x},{y},{szel}x{mag} kuszob={kuszob} eltero={}/{}\n",
+        elteres.eltero_pixel, elteres.osszes_pixel
+    );
+    std::io::stdout()
+        .write_all(sor.as_bytes())
+        .map_err(|h| h.to_string())?;
+    Ok((!elteres.egyezik(0.05)).then(|| {
+        format!(
+            "a mező doboza eltér ({nev}): {:.2}% ({}/{})",
+            elteres.eltero_arany() * 100.0,
+            elteres.eltero_pixel,
+            elteres.osszes_pixel
+        )
+    }))
+}
+
+fn referencia_kep(nev: &str) -> Result<RgbImage, String> {
+    let ut = picasapy_referencia_fajl(nev)?;
+    Ok(image::open(&ut)
+        .map_err(|h| format!("{} nem olvasható: {h}", ut.display()))?
+        .into_rgb8())
+}
+
 #[test]
 fn a_beallitasok_altalanos_fule_felulethu_a_picasapyhoz() -> Result<(), String> {
     let munka = MunkaMappa::uj()?;
@@ -254,8 +304,13 @@ fn a_beallitasok_altalanos_fule_felulethu_a_picasapyhoz() -> Result<(), String> 
         for (nev, terulet) in [
             ("fulsav", (12, 12, 656, 21)),
             ("frissites", (188, 227, 250, 46)),
-            ("nyelv", (145, 273, 120, 32)),
-            ("import_cel", (12, 305, 220, 32)),
+            // a felirat, a teljes legördülő a nyíllal, illetve a célmező teljes szélessége
+            ("nyelv", (145, 273, 523, 32)),
+            ("import_cel", (12, 305, 556, 32)),
+            // a széles sávban a hiányzó felirat is beleférne az 5%-ba: a feliratot külön is mérjük
+            ("nyelv_felirat", (145, 273, 120, 32)),
+            ("import_cel_felirat", (12, 305, 220, 32)),
+            ("nyelv_nyil", NYIL),
         ] {
             if let Some(hiba) =
                 merj_szoveges_terulet(&ref_kep, &sajat, &format!("{nev}_m{magassag}"), terulet)?
@@ -263,7 +318,42 @@ fn a_beallitasok_altalanos_fule_felulethu_a_picasapyhoz() -> Result<(), String> 
                 hibak.push(hiba);
             }
         }
+        for (nev, terulet) in DOBOZOK {
+            if let Some(hiba) =
+                merj_dobozt(&ref_kep, &sajat, &format!("{nev}_m{magassag}"), terulet, 12)?
+            {
+                hibak.push(hiba);
+            }
+        }
     }
+    // a fókuszban lévő célmező kerete; a fókusz nélküli referenciaképnek meg kell buknia rajta
+    all.ablak.set_size(PhysicalSize::new(cel.szelesseg, 680));
+    all.app.global::<BeallitasokAllapot>().set_fokusz(10);
+    all.kezelo.utem(&all.app);
+    slint::platform::update_timers_and_animations();
+    rajzol_pufferbe(&all.ablak, cel.szelesseg, 680);
+    slint::platform::update_timers_and_animations();
+    let puffer = rajzol_pufferbe(&all.ablak, cel.szelesseg, 680);
+    let teljes = puffer_rgb8(cel.szelesseg, 680, &puffer)?;
+    let sajat = imageops::crop_imm(&teljes, (cel.szelesseg - 680) / 2, 124, 680, 460).to_image();
+    let ref_fokusz = referencia_kep("picasapy-beallitasok/options-focus.png")?;
+    if let Some(hiba) = merj_dobozt(&ref_fokusz, &sajat, "import_fokusz", CELMEZO, 64)? {
+        hibak.push(hiba);
+    }
+    let ref_nyugalmi = referencia_kep("picasapy-beallitasok/options-general.png")?;
+    if merj_dobozt(
+        &ref_fokusz,
+        &ref_nyugalmi,
+        "ellenproba_import_fokusz",
+        CELMEZO,
+        64,
+    )?
+    .is_none()
+    {
+        hibak.push("az ellenpróba átment fókuszkeret nélkül".to_owned());
+    }
+    all.app.global::<BeallitasokAllapot>().set_fokusz(12);
+
     // a nyitott nyelvlista a PicasaPy lenyílójának képéhez
     let ref_ut = picasapy_referencia_fajl("picasapy-beallitasok/options-language.png")?;
     let ref_kep = image::open(&ref_ut)
@@ -339,8 +429,10 @@ fn a_beallitasok_altalanos_fule_felulethu_a_picasapyhoz() -> Result<(), String> 
     for (nev, terulet) in [
         ("fulsav", (12, 12, 656, 21)),
         ("frissites", (188, 227, 250, 46)),
-        ("nyelv", (145, 273, 120, 32)),
-        ("import_cel", (12, 305, 220, 32)),
+        // a széles mezők nagy része fehér: az ellenpróba a feliratot és a nyilat külön nézi
+        ("nyelv_felirat", (145, 273, 120, 32)),
+        ("import_cel_felirat", (12, 305, 220, 32)),
+        ("nyelv_nyil", NYIL),
     ] {
         if merj_szoveges_terulet(
             &ref_general,
@@ -352,6 +444,22 @@ fn a_beallitasok_altalanos_fule_felulethu_a_picasapyhoz() -> Result<(), String> 
         {
             hibak.push(format!(
                 "az ellenpróba átment feliratok nélkül a(z) {nev} területen"
+            ));
+        }
+    }
+
+    for (nev, terulet) in DOBOZOK {
+        if merj_dobozt(
+            &ref_general,
+            &ures_panel,
+            &format!("ellenproba_{nev}"),
+            terulet,
+            12,
+        )?
+        .is_none()
+        {
+            hibak.push(format!(
+                "az ellenpróba átment mező nélkül a(z) {nev} területen"
             ));
         }
     }

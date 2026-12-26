@@ -18,6 +18,7 @@ import {
     DuplikatumAllapot, DuplikatumParbeszed, DuplikatumCsoport, DuplikatumKep, SzovegAllapot, SzovegBlokkAdat, SzovegRenderEredmeny, SzovegCsempe,
 } from "app_osszevont.slint";
 import { Nezetvalto } from "nezetvalto.slint";
+import { BeallitasokSugoSzoveg } from "beallitasok_sugo.slint";
 import { HisztogramAllapot, KameraInfoSor } from "hisztogram.slint";
 import { AppAllapotSav } from "app_allapot_sav.slint";
 import { MentesKerdes, MentesAllapot } from "mentes_kerdes.slint";
@@ -28,7 +29,7 @@ import "fonts/OpenSans-Regular.ttf";
 import "fonts/OpenSans-Bold.ttf";
 // az eszköztipp betűje (#445): a PicasaPy Arialt kér, ez annak metrikus párja
 import "fonts/LiberationSans-Regular.ttf";
-export { AlbumElem, ProjektAllapot, ExportaltMappa, NezoFilmszalagCella, KeresoAllapot, MenuAllapot, MenuTetel, MenuPanel, MenuCim, Cella, Sor, MappaElem, NezetMenuAllapot, HelyiMenuAllapot, SzovegMenuAllapot, IdorendAllapot, IdorendPont, PicasaMappaAjanlat, TarsitasAllapot, ElsoInditasAllapot, MappakezeloSor, MappakezeloFigyelt, HibasavAllapot, MentesiCella, DiavetitesAllapot, SzerkesztoAllapot, EgyeniAranyTetel, VagasAllapot, VagasJavaslat, RejtettJelszoAllapot, AthelyezesAllapot, UjMappaAllapot, NaptarNap, EffektAllapot, EffektCsempeAdat, EffektParamAdat, FinomAllapot, HisztogramAllapot, KameraInfoSor, RetouchAllapot, VorosszemAllapot, KepalairasAllapot, ImportalasAllapot, ImportElonezetElem, DuplikatumAllapot, DuplikatumCsoport, DuplikatumKep, SzovegAllapot, SzovegBlokkAdat, SzovegRenderEredmeny, SzovegCsempe, NezoSugoAllapot, EszkoztippAllapot, BeallitasokAllapot, MentesAllapot, GyujtemenyAllapot, GyujtemenyParbeszedFajta, IdobelyegAllapot }
+export { AlbumElem, ProjektAllapot, ExportaltMappa, NezoFilmszalagCella, KeresoAllapot, MenuAllapot, MenuTetel, MenuPanel, MenuCim, Cella, Sor, MappaElem, NezetMenuAllapot, HelyiMenuAllapot, SzovegMenuAllapot, IdorendAllapot, IdorendPont, PicasaMappaAjanlat, TarsitasAllapot, ElsoInditasAllapot, MappakezeloSor, MappakezeloFigyelt, HibasavAllapot, MentesiCella, DiavetitesAllapot, SzerkesztoAllapot, EgyeniAranyTetel, VagasAllapot, VagasJavaslat, RejtettJelszoAllapot, AthelyezesAllapot, UjMappaAllapot, NaptarNap, EffektAllapot, EffektCsempeAdat, EffektParamAdat, FinomAllapot, HisztogramAllapot, KameraInfoSor, RetouchAllapot, VorosszemAllapot, KepalairasAllapot, ImportalasAllapot, ImportElonezetElem, DuplikatumAllapot, DuplikatumCsoport, DuplikatumKep, SzovegAllapot, SzovegBlokkAdat, SzovegRenderEredmeny, SzovegCsempe, NezoSugoAllapot, EszkoztippAllapot, BeallitasokAllapot, MentesAllapot, GyujtemenyAllapot, GyujtemenyParbeszedFajta, IdobelyegAllapot, BeallitasokSugoSzoveg }
 
 export component AppWindow inherits Window {
     title: "PicaRust";
@@ -59,7 +60,7 @@ export component AppWindow inherits Window {
     // Nyitott nézőnél az ablak nem mehet a szerkesztőpanel igénye alá, mint a PicasaPyban
     // (`Main.qml` `minimumHeight`: a néző `requiredHeight`-je, mérve 400 px, és a menüsor).
     out property <length> ablak-min-magassag: root.nezo-nyitva ? 400px + MenuAllapot.magassag : 300px;
-    in property <bool> nezo-egy-kattintas-kilepes: false;
+    in property <bool> nezo-egy-kattintas-kilepes: false; in property <duration> nezo-dupla-kattintas-ido: 400ms;
     in property <bool> nezo-aktualis-video: false;
     in property <bool> nezo-rovid-allapot: false;
     in property <bool> kollazs-keszul: false;
@@ -619,7 +620,7 @@ export component AppWindow inherits Window {
                 filmszalag: root.nezo-filmszalag; kijelzo: root.nezo-kijelzo; forgatas: root.nezo-forgatas;
                 kepterulet-szel: root.nezo-kepterulet-szel; kepterulet-mag: root.nezo-kepterulet-mag;
                 esemeny(muvelet, ertek) => { root.szerkeszto-esemeny(muvelet, ertek); }
-                vissza => { root.vissza(); } video: root.nezo-aktualis-video; egy-kattintas-kilepes: root.nezo-egy-kattintas-kilepes;
+                vissza => { root.vissza(); } video: root.nezo-aktualis-video; egy-kattintas-kilepes: root.nezo-egy-kattintas-kilepes; dupla-kattintas-ido: root.nezo-dupla-kattintas-ido;
                 lapozas(irany) => { root.nezo-lapozas(irany); } filmszalag-kep-megnyitva(id) => { root.nezo-filmszalag-kep-megnyitva(id); }
                 tartott-irany(irany) => { root.nezo-nyil-tartott(irany); }
                 diavetites-indit => { DiavetitesAllapot.indits(); } mezo-elrejtve => { billentyuk.focus(); }

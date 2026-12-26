@@ -3,7 +3,7 @@
 use std::cell::Cell;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{self, Sender};
+use std::sync::{mpsc, mpsc::Sender, Mutex, PoisonError};
 use std::time::Duration;
 
 use pr_scan::scanlist::ScanList;
@@ -26,6 +26,8 @@ use crate::rendszermappak_windows::ValodiMappak;
 
 /// A nézetbeállításokat tároló INI-fájl neve a felhasználói adatmappában.
 pub const BEALLITAS_FAJL: &str = "beallitasok.ini";
+/// Több szál is ír: zár nélkül az egyik a másik közben mentett kulcsait írná vissza.
+static IRASI_ZAR: Mutex<()> = Mutex::new(());
 /// A mappapanel szélességének programbeállítás-kulcsa.
 pub(crate) const KULCS_OLDALSAV_SZELESSEG: &str = "view/folderPaneWidth";
 /// A néző Enter-gombjának egykattintásos lapozási beállítása.
@@ -202,6 +204,7 @@ pub(crate) fn kiir_es_torol(
     if valtozasok.is_empty() && torlendo.is_empty() {
         return Ok(());
     }
+    let _zar = IRASI_ZAR.lock().unwrap_or_else(PoisonError::into_inner);
     let cel = gyorstar.join(BEALLITAS_FAJL);
     if valtozasok.is_empty() && !cel.exists() {
         return Ok(());
@@ -248,9 +251,6 @@ pub(crate) fn kiir_es_torol(
     }
     let ideiglenes = gyorstar.join(format!("{BEALLITAS_FAJL}.tmp.{}", std::process::id()));
     std::fs::write(&ideiglenes, bajtok.as_bytes()).map_err(|hiba| hiba.to_string())?;
-    // A `std::fs::rename` a meglévő célt Windowson is felülírja (a std dokumentált
-    // viselkedése: "replacing the original file if `to` already exists"), ezért a csere
-    // egy lépés, a régi fájlt nem kell előbb törölni.
     std::fs::rename(&ideiglenes, &cel).map_err(|hiba| hiba.to_string())?;
     Ok(())
 }
