@@ -2,7 +2,7 @@
 //!
 //! A modul kizárólag memóriában formáz; a fájl- és `.picasa.ini`-olvasást a háttérmunkás végzi.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use pr_index::AllapotAdat;
 use pr_meta::tulajdonsag::{Feheregyensuly, TulajdonsagMetaadat};
@@ -24,7 +24,7 @@ pub struct TulajdonsagForras {
 /// Előállítja a Tulajdonságok panel `(címke, érték)` sorait a PicasaPy `properties.xml` sorrendjében.
 pub fn tulajdonsag_sorok(forras: &TulajdonsagForras) -> Vec<(String, String)> {
     let mut sorok = Vec::new();
-    sorok.push(("Hely".to_owned(), forras.ut.clone()));
+    sorok.push(("Fájl útvonala".to_owned(), forras.ut.clone()));
     let fajlmeret = forras.allapot.as_ref().map_or(forras.meret, |a| a.meret);
     sorok.push(("Fájlméret".to_owned(), meretszoveg(fajlmeret)));
 
@@ -178,7 +178,7 @@ pub fn tulajdonsag_sorok(forras: &TulajdonsagForras) -> Vec<(String, String)> {
         sorok.push(("JPEG minőség".to_owned(), q.to_owned()));
     }
     if let Some(kw) = kulcsszavak_szoveg(forras.allapot.as_ref()) {
-        sorok.push(("Címkék".to_owned(), kw));
+        sorok.push(("Kulcsszavak".to_owned(), kw));
     }
     if let Some(szemelyek) = szemelycimkek_szoveg(forras, meta) {
         sorok.push(("Személycímkék".to_owned(), szemelyek));
@@ -218,17 +218,26 @@ fn felveteli_datum_forras<'a>(
     orig.map(str::to_owned)
 }
 
+/// A PicasaPy `photo_date`-je: a felvételi idő (EXIF `DateTimeOriginal`, ennek híján
+/// `DateTime`), és csak ezek nélkül a befagyasztott, végül az élő fájlidő.
 fn fajl_datuma_szoveg(forras: &TulajdonsagForras) -> Option<String> {
     if !forras.fajl_elerheto {
         return None;
     }
+    let felvetel = forras.meta.as_ref().and_then(|m| {
+        m.datetime_original
+            .as_deref()
+            .or(m.datetime_modified.as_deref())
+    });
     let idx_ido = forras
         .allapot
         .as_ref()
         .filter(|a| a.fajl_ido_pozitiv)
         .and_then(|a| a.fajl_ido.as_deref())
         .filter(|s| !s.is_empty());
-    let forras_iso = idx_ido.or(forras.fajl_ido_tartalek.as_deref())?;
+    let forras_iso = felvetel
+        .or(idx_ido)
+        .or(forras.fajl_ido_tartalek.as_deref())?;
     fajl_datum_masodperccel(forras_iso)
 }
 
@@ -276,6 +285,32 @@ fn szemelycimkek_szoveg(
         })
         .collect();
     Some(formazott.join(", "))
+}
+
+/// A kijelölés kulcsszavai a PicasaPy `keywordsOfRows` rendje szerint: képenként egyszer
+/// számolva, gyakoriság, majd az ASCII-ban kisbetűsített név szerint csökkenőben; a
+/// megjelenő írásmód az elsőként látott.
+pub fn kulcsszavak_osszesitese(listak: &[&str]) -> String {
+    let mut latott: HashMap<String, (&str, usize)> = HashMap::new();
+    for lista in listak {
+        let mut kepen: HashSet<String> = HashSet::new();
+        for szo in lista.split(',').map(str::trim).filter(|s| !s.is_empty()) {
+            let hajtott = szo.to_ascii_lowercase();
+            if kepen.insert(hajtott.clone()) {
+                latott.entry(hajtott).or_insert((szo, 0)).1 += 1;
+            }
+        }
+    }
+    let mut rendezett: Vec<(usize, String, &str)> = latott
+        .into_iter()
+        .map(|(hajtott, (szo, db))| (db, hajtott, szo))
+        .collect();
+    rendezett.sort_by(|a, b| (b.0, &b.1).cmp(&(a.0, &a.1)));
+    rendezett
+        .into_iter()
+        .map(|(_, _, szo)| szo)
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 fn meretszoveg(bajt: u64) -> String {
@@ -649,7 +684,10 @@ mod tesztek {
 
         let sorok = tulajdonsag_sorok(&forras);
 
-        assert_eq!(sorok[0], ("Hely".to_owned(), "album/kep.jpg".to_owned()));
+        assert_eq!(
+            sorok[0],
+            ("Fájl útvonala".to_owned(), "album/kep.jpg".to_owned())
+        );
         assert_eq!(sorok[1], ("Fájlméret".to_owned(), "2 KB".to_owned()));
         assert_eq!(
             sorok[2],
@@ -657,12 +695,12 @@ mod tesztek {
         );
         assert_eq!(
             sorok.last(),
-            Some(&("Címkék".to_owned(), "cimke-a".to_owned()))
+            Some(&("Kulcsszavak".to_owned(), "cimke-a".to_owned()))
         );
     }
 
     #[test]
-    fn a_fajldatum_az_indexelt_fajlidot_hasznalja_az_exif_elott() {
+    fn a_fajldatum_az_exif_felvetel_idot_hasznalja_az_indexelt_fajlido_elott() {
         let mut forras = forras();
         let allapot = AllapotAdat {
             fajl_ido: Some("2019-02-03T04:05:06".to_owned()),
@@ -677,7 +715,13 @@ mod tesztek {
         forras.meta = Some(meta);
 
         let sorok = tulajdonsag_sorok(&forras);
+        assert!(sorok.contains(&(
+            "Fájl dátuma".to_owned(),
+            "2024. 07. 15. 14:30:45".to_owned()
+        )));
 
+        forras.meta = Some(TulajdonsagMetaadat::default());
+        let sorok = tulajdonsag_sorok(&forras);
         assert!(sorok.contains(&("Fájl dátuma".to_owned(), "2019. 02. 03. 4:05:06".to_owned())));
     }
 
@@ -704,6 +748,12 @@ mod tesztek {
         );
 
         assert_eq!(nevek, ["Anna"]);
+    }
+
+    #[test]
+    fn a_kijeloles_kulcsszavai_gyakorisag_majd_forditott_nevsor_szerint_allnak() {
+        let listak = ["nyar, varos", "Varos,ablak", ""];
+        assert_eq!(kulcsszavak_osszesitese(&listak), "varos, nyar, ablak");
     }
 
     #[test]

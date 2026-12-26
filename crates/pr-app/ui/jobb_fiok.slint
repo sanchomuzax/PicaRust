@@ -16,9 +16,10 @@ component FiokFejlecGomb inherits Rectangle {
     border-radius: 2px;
     background: area.pressed ? #b5b5b5 : area.has-hover ? #cdcdcd : transparent;
 
+    // 1 px-rel jobbra és lejjebb: ott, ahová a PicasaPy (Qt) rajzolja
     Text {
-        x: 0px;
-        y: 0px;
+        x: 1px;
+        y: 1px;
         width: parent.width;
         height: parent.height;
         horizontal-alignment: center;
@@ -77,8 +78,8 @@ export component JobbFiok inherits Rectangle {
         }
 
         Text {
-            x: (parent.width - self.width) / 2;
-            y: (parent.height - self.height) / 2;
+            x: (parent.width - self.width) / 2 + 1px;
+            y: (parent.height - self.height) / 2 + 1px;
             width: 218px;
             height: 19px;
             horizontal-alignment: center;
@@ -93,7 +94,8 @@ export component JobbFiok inherits Rectangle {
         bezar := FiokFejlecGomb {
             x: parent.width - 20px;
             y: 8px;
-            jel: "✕";
+            // az Open Sansban nincs U+2715, a Slint pedig nem vált betűt
+            jel: "×";
             sugo: "Oldalpanel bezárása";
             kattintva => { root.bezarva(); }
         }

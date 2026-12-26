@@ -272,6 +272,10 @@ fn polgari_datum_unixbol(z_nap: i64) -> Option<(i32, u8, u8)> {
 }
 
 #[cfg(test)]
+#[path = "tulajdonsag_905_sorok_tesztek.rs"]
+pub(crate) mod tulajdonsag_905_sorok;
+
+#[cfg(test)]
 mod tesztek {
     use super::*;
     use std::io::Write;

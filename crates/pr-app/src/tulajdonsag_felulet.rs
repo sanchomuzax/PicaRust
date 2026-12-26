@@ -1,21 +1,28 @@
 //! A Tulajdonságok panel (#905) felületi állapotának és háttér-szinkronjának koordinátora.
 
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 use pr_index::AllapotAdat;
 use slint::{ComponentHandle, ModelRc, VecModel};
 
-use crate::munkasok::{AllapotAdatok, Eredmeny};
+use crate::munkasok::Eredmeny;
 use crate::racsmodell::Allapot;
+use crate::tulajdonsag_formazas::kulcsszavak_osszesitese;
 use crate::tulajdonsag_munkas::{TulajdonsagKeres, TulajdonsagMunkas};
 use crate::{AppWindow, TulajdonsagAllapot, TulajdonsagSor};
 
 /// A jobb oldali fiók Tulajdonságok lapjának aktív állapota és kérésazonosítója.
 pub struct TulajdonsagFelulet {
     munkas: TulajdonsagMunkas,
+    /// A lista egyetlen, megmaradó modellje, csak a tartalma cserélődik: új modell
+    /// beállításakor a régi elemek rajzolás közben bomlanának le, amin a Slint 1.14.1
+    /// részleges rajzolója pánikol.
+    sorok: Rc<VecModel<TulajdonsagSor>>,
     keres_id: u64,
     betoltott_ut: Option<PathBuf>,
     betoltott_adat_kulcs: Option<(u64, Option<AllapotAdat>)>,
+    betoltott_kijeloles: Vec<usize>,
 }
 
 impl TulajdonsagFelulet {
@@ -28,9 +35,11 @@ impl TulajdonsagFelulet {
     pub fn uj(munkas: TulajdonsagMunkas) -> Self {
         Self {
             munkas,
+            sorok: Rc::default(),
             keres_id: 0,
             betoltott_ut: None,
             betoltott_adat_kulcs: None,
+            betoltott_kijeloles: Vec::new(),
         }
     }
 
@@ -39,11 +48,11 @@ impl TulajdonsagFelulet {
         &mut self,
         app: &AppWindow,
         allapot: &Allapot,
-        felirat_adatok: &AllapotAdatok,
+        kijelolt: &[usize],
         gyorstar: &Path,
     ) {
         let uj_nyitva = !app.global::<TulajdonsagAllapot>().get_nyitva();
-        self.allits(app, uj_nyitva, allapot, felirat_adatok, gyorstar);
+        self.allits(app, uj_nyitva, allapot, kijelolt, gyorstar);
     }
 
     /// Beállítja a panel láthatóságát (a nyitott állapot megőrzése rács és néző között közös).
@@ -52,18 +61,24 @@ impl TulajdonsagFelulet {
         app: &AppWindow,
         nyitva: bool,
         allapot: &Allapot,
-        felirat_adatok: &AllapotAdatok,
+        kijelolt: &[usize],
         gyorstar: &Path,
     ) {
         let glob = app.global::<TulajdonsagAllapot>();
         glob.set_nyitva(nyitva);
         if !nyitva {
-            self.keres_id = self.keres_id.wrapping_add(1);
-            self.betoltott_ut = None;
-            self.betoltott_adat_kulcs = None;
+            self.elfelejt();
             return;
         }
-        self.frissit(app, allapot, felirat_adatok, gyorstar);
+        self.frissit(app, allapot, kijelolt, gyorstar);
+    }
+
+    /// Az elavult kérés és a megjelenített adat kulcsainak eldobása.
+    fn elfelejt(&mut self) {
+        self.keres_id = self.keres_id.wrapping_add(1);
+        self.betoltott_ut = None;
+        self.betoltott_adat_kulcs = None;
+        self.betoltott_kijeloles.clear();
     }
 
     /// Frissíti a panelt, ha nyitva van és a kijelölés/nézett kép vagy az indexadat megváltozott.
@@ -71,23 +86,41 @@ impl TulajdonsagFelulet {
         &mut self,
         app: &AppWindow,
         allapot: &Allapot,
-        felirat_adatok: &AllapotAdatok,
+        kijelolt: &[usize],
         gyorstar: &Path,
     ) {
         let glob = app.global::<TulajdonsagAllapot>();
         if !glob.get_nyitva() {
             return;
         }
+        glob.set_sorok(ModelRc::from(self.sorok.clone()));
         let cel = cel_foto(app, allapot);
         let Some(foto) = cel else {
-            self.keres_id = self.keres_id.wrapping_add(1);
-            self.betoltott_ut = None;
-            self.betoltott_adat_kulcs = None;
+            self.elfelejt();
             glob.set_van_kijeloles(false);
             glob.set_fajl_cim("".into());
-            glob.set_sorok(ModelRc::default());
+            self.sorok.set_vec(Vec::new());
+            glob.set_kulcsszavak("".into());
             return;
         };
+
+        let felirat_adatok = allapot.felirat_adatok();
+        // nézőben a PicasaPy panelje egyedül a nézett képet tekinti kijelöltnek
+        let nezett: Vec<usize> = app
+            .get_nezo_nyitva()
+            .then(|| allapot.nezo_horgony())
+            .flatten()
+            .into_iter()
+            .collect();
+        let kijelolt = if app.get_nezo_nyitva() {
+            nezett.as_slice()
+        } else {
+            kijelolt
+        };
+        if self.betoltott_kijeloles != kijelolt || self.betoltott_ut.as_ref() != Some(&foto.ut) {
+            self.betoltott_kijeloles = kijelolt.to_vec();
+            glob.set_kulcsszavak(kijeloles_kulcsszavai(allapot, kijelolt).into());
+        }
 
         let adat = felirat_adatok.get(foto.ut.as_os_str()).cloned();
         let kulcs = (foto.meret, adat.clone());
@@ -104,7 +137,7 @@ impl TulajdonsagFelulet {
         glob.set_van_kijeloles(true);
         glob.set_fajl_cim(format!("{nev} tulajdonságai:").into());
         // A régebbi kép sorait azonnal töröljük, amíg az új kép adatai megérkeznek.
-        glob.set_sorok(ModelRc::default());
+        self.sorok.set_vec(Vec::new());
 
         self.keres_id = self.keres_id.wrapping_add(1);
         self.betoltott_ut = Some(foto.ut.clone());
@@ -143,7 +176,7 @@ impl TulajdonsagFelulet {
                 ertek: ertek.into(),
             })
             .collect();
-        glob.set_sorok(ModelRc::new(VecModel::from(slint_sorok)));
+        self.sorok.set_vec(slint_sorok);
     }
 
     /// Csak a Tulajdonságok háttéreredményét alkalmazza.
@@ -158,6 +191,17 @@ impl TulajdonsagFelulet {
         };
         self.eredmeny_erkezett(app, keres_id, &foto_ut, sorok);
     }
+}
+
+fn kijeloles_kulcsszavai(allapot: &Allapot, kijelolt: &[usize]) -> String {
+    let adatok = allapot.felirat_adatok();
+    let listak: Vec<&str> = kijelolt
+        .iter()
+        .filter_map(|&id| allapot.fotok.get(id))
+        .filter_map(|foto| adatok.get(foto.ut.as_os_str()))
+        .filter_map(|adat| adat.kulcsszavak.as_deref())
+        .collect();
+    kulcsszavak_osszesitese(&listak)
 }
 
 fn cel_foto<'a>(app: &AppWindow, allapot: &'a Allapot) -> Option<&'a crate::tipusok::Foto> {

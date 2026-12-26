@@ -72,7 +72,7 @@ export component AppWindow inherits Window {
     in property <int> nezo-forgatas: 0;
     // a néző kirajzolt képe és képterülete (#627): a kép e terület fizikai méretére
     // készül, mert a szoftveres rajzoló simítás nélkül méretez
-    out property <length> nezo-kepterulet-szel: root.width - 308px;
+    out property <length> nezo-kepterulet-szel: root.width - 308px - tfiok.lefoglalt;
     out property <length> nezo-kepterulet-mag: root.height - MenuAllapot.magassag - 105px - 90px;
     // kötés, nem esemény: a rajzolás mindig az aktuális képből készült képet kapja;
     // másik kijelzőn csak a méretarány változik, a logikai méret nem
@@ -538,7 +538,7 @@ export component AppWindow inherits Window {
         Rectangle {
             x: root.oldalsav-latszo-szel + 6px;
             y: MenuAllapot.magassag + 35px;
-            width: parent.width - root.oldalsav-latszo-szel - 6px;
+            width: parent.width - root.oldalsav-latszo-szel - 6px - tfiok.lefoglalt;
             height: parent.height - MenuAllapot.magassag - 35px - 105px;
             background: #eaeaea;
 
@@ -661,7 +661,7 @@ export component AppWindow inherits Window {
             szoveg: nezetvalto.sugo-szoveg;
         }
 
-        TulajdonsagFiok { x: 0px; y: 0px; width: root.width; height: root.height; nezo-nyitva: root.nezo-nyitva; menu-magassag: MenuAllapot.magassag; }
+        tfiok := TulajdonsagFiok { x: 0px; y: 0px; width: root.width; height: root.height; nezo-nyitva: root.nezo-nyitva; menu-magassag: MenuAllapot.magassag; }
 
         // A keresési beállítások a fő sáv fölött, a teljes képernyős rétegek alatt vannak.
         keresesi-opciok := KeresesiOpciok {

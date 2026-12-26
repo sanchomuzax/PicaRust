@@ -1,5 +1,6 @@
 // A jobb oldali fiók Tulajdonságok panelje (PicasaPy `PropertiesPanel.qml`).
 import { JobbFiok } from "jobb_fiok.slint";
+import { PicasaGomb } from "parbeszed-elemek.slint";
 
 export struct TulajdonsagSor {
     cimke: string,
@@ -12,6 +13,8 @@ export global TulajdonsagAllapot {
     in-out property <bool> van-kijeloles: false;
     in-out property <string> fajl-cim: "";
     in-out property <[TulajdonsagSor]> sorok;
+    // a kijelölés kulcsszavai a lista alatti gomb mellett
+    in-out property <string> kulcsszavak: "";
     callback kapcsol();
 }
 
@@ -19,6 +22,7 @@ export component TulajdonsagPanel inherits Rectangle {
     in property <bool> van-kijeloles: TulajdonsagAllapot.van-kijeloles;
     in property <string> fajl-cim: TulajdonsagAllapot.fajl-cim;
     in property <[TulajdonsagSor]> sorok: TulajdonsagAllapot.sorok;
+    in property <string> kulcsszavak: TulajdonsagAllapot.kulcsszavak;
 
     background: #f3f3f3;
     border-width: 1px;
@@ -53,9 +57,10 @@ export component TulajdonsagPanel inherits Rectangle {
             height: parent.height;
             background: transparent;
 
+            // a szövegek 1 px-rel lejjebb: a Qt alapvonalát követik
             fajlcim := Text {
                 x: 0px;
-                y: 0px;
+                y: 1px;
                 width: parent.width;
                 text: root.fajl-cim;
                 wrap: word-wrap;
@@ -68,15 +73,16 @@ export component TulajdonsagPanel inherits Rectangle {
                 x: 0px;
                 y: fajlcim.height + 6px;
                 width: parent.width;
-                height: max(0px, parent.height - self.y);
+                // alul a kulcsszavak 29 px-es sora és a 6 px-es köz
+                height: max(0px, parent.height - self.y - 35px);
                 clip: true;
                 background: transparent;
 
                 fl := Flickable {
                     x: 0px;
-                    y: 0px;
+                    y: 1px;
                     width: parent.width;
-                    height: parent.height;
+                    height: max(0px, parent.height - 1px);
                     viewport-width: parent.width;
                     viewport-height: tartalom-oszlop.preferred-height;
                     interactive: true;
@@ -107,13 +113,13 @@ export component TulajdonsagPanel inherits Rectangle {
                     }
                 }
 
-                // PicasaScrollBar (10 px sav, 2 px margo -> 6 px szeles huvelyk)
+                // PicasaScrollBar: 10 px-es sín (`chromeBg` 60%-kal), rajta ugyanolyan széles hüvelyk
                 if fl.viewport-height > lista-doboz.height: gorgetosav := Rectangle {
                     x: parent.width - 10px;
                     y: 0px;
                     width: 10px;
                     height: parent.height;
-                    background: transparent;
+                    background: #e2e2e299;
 
                     property <length> huvelyk-mag: min(
                         self.height,
@@ -131,11 +137,11 @@ export component TulajdonsagPanel inherits Rectangle {
                     }
 
                     huvelyk := Rectangle {
-                        x: 2px;
+                        x: 0px;
                         y: (parent.height - parent.huvelyk-mag) * parent.arany;
-                        width: 6px;
+                        width: parent.width;
                         height: parent.huvelyk-mag;
-                        border-radius: 3px;
+                        border-radius: 5px;
                         background: @linear-gradient(90deg, #b6b6b6 0%, #c8c8c8 7%, #d9d9d9 50%, #ededed 90%, #c8c8c8 100%);
                         TouchArea {
                             moved => {
@@ -153,6 +159,34 @@ export component TulajdonsagPanel inherits Rectangle {
                     }
                 }
             }
+
+            // PicasaPy `keywordsPropertyRow`: a gomb és mellette a kijelölés kulcsszavai
+            Rectangle {
+                x: 0px;
+                y: parent.height - self.height;
+                width: parent.width;
+                height: 29px;
+                background: transparent;
+
+                // letiltva: a kulcsszavak szerkesztésének még nincs felülete
+                PicasaGomb {
+                    x: 0px;
+                    y: 0px;
+                    width: 88px;
+                    height: parent.height;
+                    felirat: "Kulcsszavak";
+                    engedelyezett: false;
+                }
+                Text {
+                    x: 96px;
+                    y: (parent.height - self.height) / 2 + 1px;
+                    width: max(0px, parent.width - self.x);
+                    text: root.kulcsszavak;
+                    overflow: elide;
+                    font-size: 12px;
+                    color: #1c1b19;
+                }
+            }
         }
     }
 }
@@ -160,6 +194,10 @@ export component TulajdonsagPanel inherits Rectangle {
 export component TulajdonsagFiok inherits Rectangle {
     in property <bool> nezo-nyitva: false;
     in property <length> menu-magassag: 29px;
+    // ennyivel szűkül a rács és a néző képterülete, amíg a fiók nyitva van
+    out property <length> lefoglalt: !TulajdonsagAllapot.nyitva ? 0px
+        : root.nezo-nyitva ? 210px
+        : TulajdonsagAllapot.nagy ? min(root.width * 0.3, 392px) : 280px;
     background: transparent;
 
     if TulajdonsagAllapot.nyitva: JobbFiok {
@@ -172,9 +210,7 @@ export component TulajdonsagFiok inherits Rectangle {
         fejlec-lathato: !root.nezo-nyitva;
         nagy <=> TulajdonsagAllapot.nagy;
         bezarva => { TulajdonsagAllapot.kapcsol(); }
-        TulajdonsagPanel {
-            width: parent.width;
-            height: parent.height;
-        }
+        // méret nélkül a fiók tartalomterületét tölti ki (a `parent` itt a teljes fiók lenne)
+        TulajdonsagPanel { }
     }
 }

@@ -22,6 +22,9 @@ use super::{munkasok, Kezelo};
 mod csoport;
 #[path = "racs_felulet_esemeny.rs"]
 mod esemeny;
+#[cfg(test)]
+#[path = "racs_felulet_tulajdonsag_905.rs"]
+mod tulajdonsag_905;
 pub(super) use csoport::mappa_valasztasa;
 use csoport::{album_ugras, csoport_sorbol, csoport_tartomany, mappa_a_kepnel};
 pub(crate) use esemeny::FeluletiEsemeny;
@@ -280,7 +283,7 @@ impl Kezelo {
         if let Some(gyorstar) = self.gyorstar.as_deref() {
             let allapot = self.allapot.borrow();
             self.tulajdonsag
-                .frissit(app, &allapot, allapot.felirat_adatok(), gyorstar);
+                .frissit(app, &allapot, self.kijeloles.kijelolt(), gyorstar);
         }
         self.atmeretezes(app);
     }
@@ -474,7 +477,7 @@ impl Kezelo {
                     };
                     let allapot = self.allapot.borrow();
                     self.tulajdonsag
-                        .kapcsol(app, &allapot, allapot.felirat_adatok(), gyorstar);
+                        .kapcsol(app, &allapot, self.kijeloles.kijelolt(), gyorstar);
                 }
             }
         }
