@@ -45,7 +45,7 @@ pub(super) struct Kesz {
     /// Az új hely a képtáron kívül esik: a mappa eltűnik a listából.
     kivul: bool,
     maradek: Option<PathBuf>,
-    /// Az index átírása után jelzendő; addig a mappafigyelő áll.
+    /// Az index átírása után kell jelezni, addig a mappafigyelő áll.
     nyugta: Sender<()>,
 }
 
@@ -175,7 +175,7 @@ fn listat_ir(fajl: &Path, bajtok: &[u8]) {
     let ideiglenes = fajl.with_extension("athelyezes-tmp");
     if let Err(hiba) = fs::write(&ideiglenes, bajtok).and_then(|()| fs::rename(&ideiglenes, fajl)) {
         naplo(&format!(
-            "a figyelt mappak listaja nem irhato athelyezes utan: {hiba}"
+            "a figyelt mappák listája az áthelyezés után nem írható: {hiba}"
         ));
     }
 }

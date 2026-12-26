@@ -326,12 +326,12 @@ fn a_hibaesetek_a_picasapy_sorrendjeben_es_szovegevel_allnak_meg() -> Eredmeny {
             "A mappa nem helyezhető át önmagába."
         );
     }
-    fs::write(&foglalt, b"azonos nevu fajl")?;
+    fs::write(&foglalt, b"foglalt")?;
     assert_eq!(
         hiba(&minta.forras, &minta.cel, &szabad)?,
         "Ilyen nevű mappa már létezik a célmappában."
     );
-    assert_eq!(fs::read(&foglalt)?, b"azonos nevu fajl");
+    assert_eq!(fs::read(&foglalt)?, b"foglalt");
     assert_eq!(fa(&minta.forras)?, elotte);
     Ok(())
 }
