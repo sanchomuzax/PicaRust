@@ -469,7 +469,8 @@ fn kiserok(ut: &Path) -> Vec<PathBuf> {
                 })
                 .collect();
             pillanatok.sort();
-            talalt.extend(pillanatok.into_iter().map(|(_, ut)| ut));
+            let pillanatok = pillanatok.into_iter().map(|(_, ut)| ut);
+            talalt.extend(pillanatok.flat_map(crate::mentes_masolat::eredeti::allapottal));
         }
     }
     talalt

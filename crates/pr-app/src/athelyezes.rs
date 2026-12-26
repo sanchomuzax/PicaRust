@@ -16,6 +16,7 @@ use pr_ini::iras::{
 use crate::fajlmuveletek::{
     FajlTeendo, FajlmuveletBemenet, KotegEredmeny, MuveletFajta, VegrehajtasiTerv,
 };
+use crate::mentes_masolat::eredeti::allapotfajl;
 
 #[path = "athelyezes_fajl.rs"]
 mod fajl;
@@ -225,6 +226,22 @@ fn ures_mappat_torol(mappa: Option<&Path>) {
     }
 }
 
+/// A pillanatképek melletti PicaRust-állapotfájlok is a képpel mennek (#873). A célban
+/// gazdátlanul maradt állapotfájl érvénytelen, ezért az útból elkerül.
+fn allapotfajlokkal(terv: Vec<Mozgas>) -> Vec<Mozgas> {
+    let allapotok: Vec<Mozgas> = terv
+        .iter()
+        .map(|(honnan, hova)| (allapotfajl(honnan), allapotfajl(hova)))
+        .filter(|(honnan, _)| honnan.is_file())
+        .collect();
+    for (honnan, hova) in &allapotok {
+        if !sajat_nev(honnan, hova) {
+            drop(std::fs::remove_file(hova));
+        }
+    }
+    terv.into_iter().chain(allapotok).collect()
+}
+
 /// A kísérők és a szakaszaik átvitele a kép előtt; bukásnál minden visszakerül. A válasz a
 /// visszavételhez szükséges két lista.
 fn kiserok_atvitele(
@@ -343,7 +360,7 @@ fn kep_athelyezese(forras: &Path, cel: &Path, muveletek: &Muveletek) -> Result<(
         ));
     }
 
-    let (fajlok, szakaszok) = kiserok_atvitele(terv, muveletek)?;
+    let (fajlok, szakaszok) = kiserok_atvitele(allapotfajlokkal(terv), muveletek)?;
     if let Err(hiba) = athelyez_ujraprobalva(forras, cel, muveletek) {
         let maradek = visszavesz(&fajlok, &szakaszok, muveletek);
         return Err(format!("{}{maradek}", ok_szoveg(&hiba)));

@@ -315,6 +315,32 @@ pub(crate) fn gyorstar_ut(foto: &Foto, gyorstar: &Path, szerkesztes: &Szerkeszte
     )
 }
 
+/// A visszavonás az eredeti másolat fájlidejét adja a képnek: azonos méretnél és időnél a
+/// lemezes gyorstár más tartalomról készült képet adhatna, ezért a mostani kulcs törlődik.
+pub(crate) fn elavult_belyegek_torlese(ut: &Path, gyorstar: &Path) {
+    let Ok(adat) = std::fs::metadata(ut) else {
+        return;
+    };
+    let foto = Foto {
+        ut: ut.to_path_buf(),
+        meret: adat.len(),
+        mtime_ns: pr_scan::modositasi_ido_ns(&adat),
+    };
+    let szerkesztes = Szerkesztesek::uj().olvas(ut);
+    // a hiányzó bejegyzés törlése nem hiba
+    drop(std::fs::remove_file(gyorstar_ut(
+        &foto,
+        gyorstar,
+        &szerkesztes,
+    )));
+    drop(std::fs::remove_file(belyegkep::gyorstar_ut(
+        gyorstar,
+        ut,
+        foto.meret,
+        foto.mtime_ns,
+    )));
+}
+
 /// A kép bélyegképe a szerkesztéssel, felirattal, forgatással és tükrözéssel; ha a renderelés
 /// elhasal, a nyers kép jön.
 pub(crate) fn belyegkep_szerkesztve(

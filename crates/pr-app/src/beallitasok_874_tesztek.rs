@@ -98,7 +98,7 @@ fn a_mappavalasztas_az_ok_es_az_ujranyitas_utan_sem_vesz_el_874() -> Result<(), 
         },
     )?;
     assert_eq!(p.app.global::<BeallitasokAllapot>().get_import_cel(), vart);
-    // az újranyitott ablak Mégséje a már elfogadott választást nem vonja vissza
+    // az újranyitott ablakban a Mégse a már elfogadott választást nem vonja vissza
     kattint(&p.ablak, geo.megse());
     varj_ini_feltetelre(&p.gyorstar, "a késő mappa mentése", |ut| {
         beallitas_tar::ertek(ut, KULCS_CEL).as_deref() == Some(vart.as_str())
@@ -291,7 +291,7 @@ fn a_sortoreses_celmappa_sehova_nem_jut_el_874() -> Result<(), String> {
     );
     assert!(hibat_jelez(&p), "a mappaválasztó válasza: néma elutasítás");
 
-    // 2. a mezőbe került érték OK-kal
+    // 2. a mezőbe került érték az OK gombbal
     mezobe(&p, szoveg(&rossz));
     kattint(&p.ablak, geo.ok());
     p.porget(Duration::from_millis(300));

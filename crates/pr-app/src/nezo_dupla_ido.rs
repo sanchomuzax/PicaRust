@@ -5,7 +5,7 @@
 //! értéket, a felület alapértéke (400 ms, a Qt alapja) marad.
 
 /// Ezen kívüli érték hibás olvasásnak számít (a Windows a 200-5000 ms tartományt engedi,
-/// a GNOME 100 ms-tól).
+/// a GNOME legalább 100 ms-ot).
 #[cfg(any(windows, all(unix, not(target_os = "macos")), test))]
 fn tartomanyban(ertek: &str) -> Option<i64> {
     let ms = ertek.trim().parse().ok()?;
