@@ -53,7 +53,7 @@ fn ir_ifd(buf: &mut [u8], hely: usize, mezok: Vec<(u16, u16, u32, [u8; 4])>, kov
 }
 
 fn gazdag_exif_tiff() -> Vec<u8> {
-    // Szabályos kisvégű TIFF: IFD0 + ExifIFD + GPSIFD + InteropIFD + IFD1 thumbnail.
+    // Szabályos, kis bájtsorrendű TIFF: IFD0 + ExifIFD + GPSIFD + InteropIFD + IFD1 bélyegkép.
     let mut buf = vec![0_u8; 2048];
     buf[..4].copy_from_slice(b"II*\0");
     buf[4..8].copy_from_slice(&8_u32.to_le_bytes());
@@ -87,12 +87,36 @@ fn gazdag_exif_tiff() -> Vec<u8> {
     let dto_off = ir_adat(&mut buf, &mut adat_hely, b"2024:07:15 14:30:45\0");
     let dtd_off = ir_adat(&mut buf, &mut adat_hely, b"2024:07:15 14:31:00\0");
     let uid_off = ir_adat(&mut buf, &mut adat_hely, b"0123456789ABCDEF\0");
-    let exp_off = ir_adat(&mut buf, &mut adat_hely, &[1_u32.to_le_bytes(), 250_u32.to_le_bytes()].concat());
-    let fnum_off = ir_adat(&mut buf, &mut adat_hely, &[28_u32.to_le_bytes(), 10_u32.to_le_bytes()].concat());
-    let apex_off = ir_adat(&mut buf, &mut adat_hely, &[297_u32.to_le_bytes(), 100_u32.to_le_bytes()].concat());
-    let dist_off = ir_adat(&mut buf, &mut adat_hely, &[35_u32.to_le_bytes(), 10_u32.to_le_bytes()].concat());
-    let focal_off = ir_adat(&mut buf, &mut adat_hely, &[50_u32.to_le_bytes(), 1_u32.to_le_bytes()].concat());
-    let fpx_off = ir_adat(&mut buf, &mut adat_hely, &[6000000_u32.to_le_bytes(), 1000_u32.to_le_bytes()].concat());
+    let exp_off = ir_adat(
+        &mut buf,
+        &mut adat_hely,
+        &[1_u32.to_le_bytes(), 250_u32.to_le_bytes()].concat(),
+    );
+    let fnum_off = ir_adat(
+        &mut buf,
+        &mut adat_hely,
+        &[28_u32.to_le_bytes(), 10_u32.to_le_bytes()].concat(),
+    );
+    let apex_off = ir_adat(
+        &mut buf,
+        &mut adat_hely,
+        &[297_u32.to_le_bytes(), 100_u32.to_le_bytes()].concat(),
+    );
+    let dist_off = ir_adat(
+        &mut buf,
+        &mut adat_hely,
+        &[35_u32.to_le_bytes(), 10_u32.to_le_bytes()].concat(),
+    );
+    let focal_off = ir_adat(
+        &mut buf,
+        &mut adat_hely,
+        &[50_u32.to_le_bytes(), 1_u32.to_le_bytes()].concat(),
+    );
+    let fpx_off = ir_adat(
+        &mut buf,
+        &mut adat_hely,
+        &[6000000_u32.to_le_bytes(), 1000_u32.to_le_bytes()].concat(),
+    );
 
     ir_ifd(
         &mut buf,
@@ -158,7 +182,11 @@ fn gazdag_exif_tiff() -> Vec<u8> {
         ]
         .concat(),
     );
-    let alt_off = ir_adat(&mut buf, &mut adat_hely, &[1205_u32.to_le_bytes(), 10_u32.to_le_bytes()].concat());
+    let alt_off = ir_adat(
+        &mut buf,
+        &mut adat_hely,
+        &[1205_u32.to_le_bytes(), 10_u32.to_le_bytes()].concat(),
+    );
     ir_ifd(
         &mut buf,
         gps_hely,
@@ -184,6 +212,92 @@ fn gazdag_exif_tiff() -> Vec<u8> {
     );
 
     buf
+}
+
+fn canon_makernote_tiff() -> Vec<u8> {
+    let mut buf = vec![0_u8; 1024];
+    buf[..4].copy_from_slice(b"II*\0");
+    buf[4..8].copy_from_slice(&8_u32.to_le_bytes());
+    let mut adat_hely = 700_usize;
+    let make_off = ir_adat(&mut buf, &mut adat_hely, b"Canon\0");
+    let mut beallitasok = [0_u16; 28];
+    beallitasok[22] = 11;
+    beallitasok[23] = 35;
+    beallitasok[24] = 35;
+    beallitasok[25] = 1;
+    beallitasok[26] = 64;
+    let beallitas_byte: Vec<u8> = beallitasok
+        .iter()
+        .flat_map(|ertek| ertek.to_le_bytes())
+        .collect();
+    let beallitas_off = ir_adat(&mut buf, &mut adat_hely, &beallitas_byte);
+
+    ir_ifd(
+        &mut buf,
+        8,
+        vec![
+            (0x010f, 2, 6, make_off.to_le_bytes()),
+            (0x8769, 4, 1, 80_u32.to_le_bytes()),
+        ],
+        0,
+    );
+    ir_ifd(
+        &mut buf,
+        80,
+        vec![(0x927c, 7, 18, 120_u32.to_le_bytes())],
+        0,
+    );
+    ir_ifd(
+        &mut buf,
+        120,
+        vec![(0x0001, 3, 28, beallitas_off.to_le_bytes())],
+        0,
+    );
+    buf
+}
+
+fn tiff_make_az_elso_korlatozas_utan() -> Vec<u8> {
+    let ifd0 = 16 * 1024 * 1024 + 64;
+    let make = ifd0 + 18;
+    let mut buf = vec![0_u8; make + 6];
+    buf[..4].copy_from_slice(b"II*\0");
+    buf[4..8].copy_from_slice(&(ifd0 as u32).to_le_bytes());
+    buf[make..make + 6].copy_from_slice(b"Canon\0");
+    ir_ifd(
+        &mut buf,
+        ifd0,
+        vec![(0x010f, 2, 6, (make as u32).to_le_bytes())],
+        0,
+    );
+    buf
+}
+
+fn webp_exif_az_elso_korlatozas_utan() -> Vec<u8> {
+    let exif = canon_makernote_tiff();
+    let ures_nagy_darab = 64 * 1024 * 1024;
+    let mut darabok = Vec::with_capacity(ures_nagy_darab + exif.len() + 64);
+    darabok.extend_from_slice(b"VP8X");
+    darabok.extend_from_slice(&10_u32.to_le_bytes());
+    darabok.extend_from_slice(&[0x08, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    darabok.extend_from_slice(b"VP8L");
+    darabok.extend_from_slice(&5_u32.to_le_bytes());
+    darabok.extend_from_slice(&[0x2f, 0, 0, 0, 0]);
+    darabok.push(0);
+    darabok.extend_from_slice(b"JUNK");
+    darabok.extend_from_slice(&(ures_nagy_darab as u32).to_le_bytes());
+    darabok.resize(darabok.len() + ures_nagy_darab, 0);
+    darabok.extend_from_slice(b"EXIF");
+    darabok.extend_from_slice(&(exif.len() as u32).to_le_bytes());
+    darabok.extend_from_slice(&exif);
+    if exif.len() % 2 == 1 {
+        darabok.push(0);
+    }
+    let mut webp = Vec::with_capacity(darabok.len() + 12);
+    webp.extend_from_slice(b"RIFF");
+    webp.extend_from_slice(&((darabok.len() + 4) as u32).to_le_bytes());
+    webp.extend_from_slice(b"WEBP");
+    webp.extend_from_slice(&darabok);
+    webp
 }
 
 #[test]
@@ -215,15 +329,26 @@ fn jpeg_minden_exif_xmp_icc_belyegkep_es_minoseg_kiolvasodik() {
     assert_eq!(adat, olvas_folyambol(Cursor::new(&jpg)));
     assert_eq!(adat.make.as_deref(), Some("Canon"));
     assert_eq!(adat.model.as_deref(), Some("Canon EOS 80D"));
-    assert_eq!(adat.datetime_original.as_deref(), Some("2024-07-15T14:30:45"));
-    assert_eq!(adat.datetime_digitized.as_deref(), Some("2024-07-15T14:31:00"));
-    assert_eq!(adat.datetime_modified.as_deref(), Some("2024-07-15T15:00:00"));
+    assert_eq!(
+        adat.datetime_original.as_deref(),
+        Some("2024-07-15T14:30:45")
+    );
+    assert_eq!(
+        adat.datetime_digitized.as_deref(),
+        Some("2024-07-15T14:31:00")
+    );
+    assert_eq!(
+        adat.datetime_modified.as_deref(),
+        Some("2024-07-15T15:00:00")
+    );
     assert_eq!(adat.orientation, Some(6));
     assert_eq!(adat.flash_fired, Some(false));
     assert_eq!(adat.lens.as_deref(), Some("EF50mm f/1.8 STM"));
     assert_eq!(adat.focal_mm, Some(50.0));
     assert_eq!(adat.focal_35mm, Some(80));
-    assert!((adat.ccd_width.unwrap() - (1000.0 * 25.4 / 6000.0)).abs() < 1e-6);
+    assert!(adat
+        .ccd_width
+        .is_some_and(|v| (v - (1000.0 * 25.4 / 6000.0)).abs() < 1e-6));
     assert_eq!(adat.exposure_seconds, Some(1.0 / 250.0));
     assert_eq!(adat.aperture_apex, Some(2.97));
     assert_eq!(adat.f_number, Some(2.8));
@@ -238,9 +363,30 @@ fn jpeg_minden_exif_xmp_icc_belyegkep_es_minoseg_kiolvasodik() {
     assert!(adat.has_embedded_thumbnail);
     assert_eq!(adat.jpeg_quality.as_deref(), Some("100 (411)"));
     assert_eq!(adat.image_unique_id.as_deref(), Some("0123456789ABCDEF"));
-    assert!((adat.latitude.unwrap() - 47.4979).abs() < 1e-4);
-    assert!((adat.longitude.unwrap() - 19.0402).abs() < 1e-4);
+    assert!(adat.latitude.is_some_and(|v| (v - 47.4979).abs() < 1e-4));
+    assert!(adat.longitude.is_some_and(|v| (v - 19.0402).abs() < 1e-4));
     assert_eq!(adat.altitude_m, Some(120.5));
+}
+
+#[test]
+fn canon_objektiv_a_type7_makernote_ifd_bol_is_kiolvashato() {
+    let adat = olvas(&canon_makernote_tiff());
+
+    assert_eq!(adat.lens.as_deref(), Some("Canon EF 35mm f/2"));
+}
+
+#[test]
+fn fajl_hatar_utan_a_tiff_ifd0_adatot_is_kiolvassa() {
+    let adat = olvas_folyambol(Cursor::new(tiff_make_az_elso_korlatozas_utan()));
+
+    assert_eq!(adat.make.as_deref(), Some("Canon"));
+}
+
+#[test]
+fn fajl_hatar_utan_a_webp_exif_darabot_is_kiolvassa() {
+    let adat = olvas_folyambol(Cursor::new(webp_exif_az_elso_korlatozas_utan()));
+
+    assert_eq!(adat.make.as_deref(), Some("Canon"));
 }
 
 #[test]

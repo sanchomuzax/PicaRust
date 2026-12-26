@@ -12,7 +12,6 @@ use crate::objektiv::{canon_talalat, nikon_talalat, NikonKulcsok};
 use crate::{Bajsorrend, Tiff};
 
 const EXIF_KORLAT: u64 = 16 * 1024 * 1024;
-const WEBP_KORLAT: u64 = 64 * 1024 * 1024;
 
 /// A `WhiteBalance` (`0xA403`) nyers értelmezése a PicasaPy `reader.py` szerint.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -121,24 +120,26 @@ pub fn olvas_folyambol(mut olvaso: impl Read + Seek) -> TulajdonsagMetaadat {
         };
         return olvas(&kivonat);
     }
-    let korlat = if kezdet.get(..4) == Some(b"RIFF") && kezdet.get(8..12) == Some(b"WEBP") {
-        WEBP_KORLAT
-    } else if kezdet.starts_with(b"II") || kezdet.starts_with(b"MM") {
-        EXIF_KORLAT
-    } else {
+    if !(kezdet.get(..4) == Some(b"RIFF") && kezdet.get(8..12) == Some(b"WEBP")
+        || kezdet.starts_with(b"II")
+        || kezdet.starts_with(b"MM"))
+    {
         return TulajdonsagMetaadat::default();
-    };
+    }
     let Ok(hossz) = olvaso.seek(SeekFrom::End(0)) else {
         return TulajdonsagMetaadat::default();
     };
-    let olvasando = hossz.min(korlat);
-    let Ok(kapacitas) = usize::try_from(olvasando) else {
+    let Ok(kapacitas) = usize::try_from(hossz) else {
         return TulajdonsagMetaadat::default();
     };
     if olvaso.seek(SeekFrom::Start(0)).is_err() {
         return TulajdonsagMetaadat::default();
     }
-    let mut puffer = vec![0u8; kapacitas];
+    let mut puffer = Vec::new();
+    if puffer.try_reserve_exact(kapacitas).is_err() {
+        return TulajdonsagMetaadat::default();
+    }
+    puffer.resize(kapacitas, 0);
     if olvaso.read_exact(&mut puffer).is_err() {
         return TulajdonsagMetaadat::default();
     }
@@ -219,9 +220,7 @@ fn kitolt_tiff(tiff: &Tiff<'_>, xmp_lens: Option<String>, adat: &mut Tulajdonsag
         .and_then(|m| tiff.egesz(&m))
         .and_then(|v| u8::try_from(v).ok())
         .filter(|v| (1..=8).contains(v));
-    adat.compression = tiff
-        .bejegyzes(ifd0, 0x0103)
-        .and_then(|m| tiff.egesz(&m));
+    adat.compression = tiff.bejegyzes(ifd0, 0x0103).and_then(|m| tiff.egesz(&m));
     adat.has_embedded_thumbnail = van_ifd1_belyegkep(tiff);
 
     if let Some(gps_ifd) = tiff.sub_ifd(ifd0, 0x8825) {
@@ -309,7 +308,10 @@ fn van_ifd1_belyegkep(tiff: &Tiff<'_>) -> bool {
     else {
         return false;
     };
-    hossz > 0 && eltolas.checked_add(hossz).is_some_and(|veg| veg <= tiff.bajtok.len())
+    hossz > 0
+        && eltolas
+            .checked_add(hossz)
+            .is_some_and(|veg| veg <= tiff.bajtok.len())
 }
 
 fn ccd_szelesseg(tiff: &Tiff<'_>, exif_ifd: usize) -> Option<f64> {
@@ -374,14 +376,28 @@ fn felold_objektiv(
 }
 
 fn canon_camera_settings(tiff: &Tiff<'_>, exif_ifd: usize) -> Option<Vec<u16>> {
-    let mn_ifd = tiff.sub_ifd(exif_ifd, 0x927c)?;
+    let makernote = tiff.bejegyzes(exif_ifd, 0x927c)?;
+    if makernote.tipus != 7 {
+        return None;
+    }
+    let makernote_adat = tiff.nyers_adat(&makernote)?;
+    let mn_offset = match tiff.sorrend {
+        Bajsorrend::Kis => u32::from_le_bytes(makernote.ertek),
+        Bajsorrend::Nagy => u32::from_be_bytes(makernote.ertek),
+    };
+    let mn_ifd = usize::try_from(mn_offset).ok()?;
+    if makernote_adat.len() < 2 {
+        return None;
+    }
     let bejegyzes = tiff.bejegyzes(mn_ifd, 0x0001)?;
     if bejegyzes.tipus != 3 || bejegyzes.darab == 0 {
         return None;
     }
     let adat = tiff.nyers_adat(&bejegyzes)?;
     Some(
-        adat.as_chunks::<2>().0.iter()
+        adat.as_chunks::<2>()
+            .0
+            .iter()
             .map(|p| match tiff.sorrend {
                 Bajsorrend::Kis => u16::from_le_bytes([p[0], p[1]]),
                 Bajsorrend::Nagy => u16::from_be_bytes([p[0], p[1]]),

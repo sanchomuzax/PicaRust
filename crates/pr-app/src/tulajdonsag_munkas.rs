@@ -6,7 +6,7 @@
 
 use std::collections::HashMap;
 use std::fs::{self, File};
-use std::io::{BufReader, Read};
+use std::io::{BufReader, Read, Seek, SeekFrom};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Sender};
@@ -17,8 +17,6 @@ use pr_meta::tulajdonsag::TulajdonsagMetaadat;
 
 use crate::munkasok::Eredmeny;
 use crate::tulajdonsag_formazas::{ini_szemelyek, tulajdonsag_sorok, TulajdonsagForras};
-
-const MAX_VIDEO_BAJT: u64 = 16 * 1024 * 1024;
 
 /// A felületről a Tulajdonságok háttérszálára küldött olvasási kérés.
 #[derive(Debug, Clone)]
@@ -138,13 +136,94 @@ fn olvas_videot(ut: &Path) -> pr_meta::video::VideoMetadata {
     let Ok(fajl) = File::open(ut) else {
         return pr_meta::video::olvas(&[], kiterjesztes.as_deref());
     };
-    let mut puffer = Vec::new();
-    let _ = fajl.take(MAX_VIDEO_BAJT).read_to_end(&mut puffer);
-    pr_meta::video::olvas(&puffer, kiterjesztes.as_deref())
+    olvas_videofolyambol(fajl, kiterjesztes.as_deref())
+}
+
+fn olvas_videofolyambol(
+    mut fajl: impl Read + Seek,
+    kiterjesztes: Option<&str>,
+) -> pr_meta::video::VideoMetadata {
+    let alap = || pr_meta::video::olvas(&[], kiterjesztes);
+    let Ok(fajl_hossz) = fajl.seek(SeekFrom::End(0)) else {
+        return alap();
+    };
+    let mut hely = 0_u64;
+    while hely.checked_add(8).is_some_and(|vege| vege <= fajl_hossz) {
+        if fajl.seek(SeekFrom::Start(hely)).is_err() {
+            return alap();
+        }
+        let mut fejlec = [0_u8; 8];
+        if fajl.read_exact(&mut fejlec).is_err() {
+            return alap();
+        }
+        let meret32 = u32::from_be_bytes([fejlec[0], fejlec[1], fejlec[2], fejlec[3]]);
+        let (atom_hossz, fejlec_hossz) = match meret32 {
+            0 => (fajl_hossz.saturating_sub(hely), 8_u64),
+            1 => {
+                let mut kiterjesztett = [0_u8; 8];
+                if fajl.read_exact(&mut kiterjesztett).is_err() {
+                    return alap();
+                }
+                (u64::from_be_bytes(kiterjesztett), 16_u64)
+            }
+            _ => (u64::from(meret32), 8_u64),
+        };
+        if atom_hossz < fejlec_hossz {
+            return alap();
+        }
+        let Some(atom_vege) = hely.checked_add(atom_hossz) else {
+            return alap();
+        };
+        if atom_vege > fajl_hossz {
+            return alap();
+        }
+        if &fejlec[4..8] == b"moov" {
+            let adat_hossz = atom_hossz - fejlec_hossz;
+            let Ok(adat_hossz_usize) = usize::try_from(adat_hossz) else {
+                return alap();
+            };
+            let mut moov_fejlec = Vec::new();
+            if let Some(meret32) = adat_hossz
+                .checked_add(8)
+                .and_then(|meret| u32::try_from(meret).ok())
+            {
+                moov_fejlec.extend_from_slice(&meret32.to_be_bytes());
+                moov_fejlec.extend_from_slice(b"moov");
+            } else {
+                let Some(meret64) = adat_hossz.checked_add(16) else {
+                    return alap();
+                };
+                moov_fejlec.extend_from_slice(&1_u32.to_be_bytes());
+                moov_fejlec.extend_from_slice(b"moov");
+                moov_fejlec.extend_from_slice(&meret64.to_be_bytes());
+            }
+            let Some(teljes_hossz) = adat_hossz_usize.checked_add(moov_fejlec.len()) else {
+                return alap();
+            };
+            let adat_offset = moov_fejlec.len();
+            let mut moov = Vec::new();
+            if moov.try_reserve_exact(teljes_hossz).is_err() {
+                return alap();
+            }
+            moov.extend_from_slice(&moov_fejlec);
+            moov.resize(teljes_hossz, 0);
+            if fajl.seek(SeekFrom::Start(hely + fejlec_hossz)).is_err()
+                || fajl.read_exact(&mut moov[adat_offset..]).is_err()
+            {
+                return alap();
+            }
+            return pr_meta::video::olvas(&moov, kiterjesztes);
+        }
+        hely = atom_vege;
+    }
+    alap()
 }
 
 fn olvas_ini_szemelyeket(foto_ut: &Path, gyorstar: &Path) -> Vec<String> {
-    let (Some(mappa), Some(fajlnev)) = (foto_ut.parent(), foto_ut.file_name().and_then(|n| n.to_str())) else {
+    let (Some(mappa), Some(fajlnev)) = (
+        foto_ut.parent(),
+        foto_ut.file_name().and_then(|n| n.to_str()),
+    ) else {
         return Vec::new();
     };
     let Ok(dokumentum) = pr_ini::iras::betolt_vagy_ures(&mappa.join(".picasa.ini")) else {
@@ -190,4 +269,48 @@ fn polgari_datum_unixbol(z_nap: i64) -> Option<(i32, u8, u8)> {
     let honap = u8::try_from(m).ok()?;
     let nap = u8::try_from(d).ok()?;
     Some((ev, honap, nap))
+}
+
+#[cfg(test)]
+mod tesztek {
+    use super::*;
+    use std::io::Write;
+
+    #[test]
+    fn a_video_moov_atomja_tizenhat_mib_felett_is_olvashato() -> std::io::Result<()> {
+        let munkafa = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let ideiglenes = munkafa.join("../../.tmp");
+        std::fs::create_dir_all(&ideiglenes)?;
+        let ut = ideiglenes.join(format!("tulajdonsag-video-{}.mp4", std::process::id()));
+        let mut fajl = File::create(&ut)?;
+        let mdat_hossz = 16 * 1024 * 1024;
+        fajl.write_all(&20_u32.to_be_bytes())?;
+        fajl.write_all(b"ftypisom")?;
+        fajl.write_all(&0_u32.to_be_bytes())?;
+        fajl.write_all(b"isom")?;
+        fajl.write_all(&((mdat_hossz + 8) as u32).to_be_bytes())?;
+        fajl.write_all(b"mdat")?;
+        let blokk = [0_u8; 64 * 1024];
+        for _ in 0..mdat_hossz / blokk.len() {
+            fajl.write_all(&blokk)?;
+        }
+        fajl.write_all(&36_u32.to_be_bytes())?;
+        fajl.write_all(b"moov")?;
+        fajl.write_all(&28_u32.to_be_bytes())?;
+        fajl.write_all(b"mvhd")?;
+        let mut mvhd = Vec::from([0_u8; 4]);
+        mvhd.extend_from_slice(&0_u32.to_be_bytes());
+        mvhd.extend_from_slice(&0_u32.to_be_bytes());
+        mvhd.extend_from_slice(&1000_u32.to_be_bytes());
+        mvhd.extend_from_slice(&7000_u32.to_be_bytes());
+        fajl.write_all(&mvhd)?;
+        fajl.flush()?;
+        drop(fajl);
+
+        let meta = olvas_videot(&ut);
+        fs::remove_file(ut)?;
+
+        assert_eq!(meta.duration_seconds, Some(7.0));
+        Ok(())
+    }
 }

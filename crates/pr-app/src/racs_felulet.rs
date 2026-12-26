@@ -277,6 +277,11 @@ impl Kezelo {
         // nyitott nézőben a PicasaPy tálcagombja tiltott (`TrayActionArea.qml`)
         app.global::<crate::AthelyezesAllapot>()
             .set_export_engedelyezett(van && !app.get_nezo_nyitva());
+        if let Some(gyorstar) = self.gyorstar.as_deref() {
+            let allapot = self.allapot.borrow();
+            self.tulajdonsag
+                .frissit(app, &allapot, allapot.felirat_adatok(), gyorstar);
+        }
         self.atmeretezes(app);
     }
 
@@ -468,12 +473,8 @@ impl Kezelo {
                         continue;
                     };
                     let allapot = self.allapot.borrow();
-                    self.tulajdonsag.kapcsol(
-                        app,
-                        &allapot,
-                        allapot.felirat_adatok(),
-                        gyorstar,
-                    );
+                    self.tulajdonsag
+                        .kapcsol(app, &allapot, allapot.felirat_adatok(), gyorstar);
                 }
             }
         }

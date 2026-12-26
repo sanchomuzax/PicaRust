@@ -16,7 +16,7 @@ import {
     EffektParamAdat, FinomAllapot, RetouchAllapot, EgyeniAranyTetel, VagasAllapot,
     VagasJavaslat, VorosszemAllapot, ImportalasAllapot, ImportElonezetElem, ImportEszkoztarGomb, ImportalasPanel, ImportalasBezarasKerdes, KepalairasAllapot,
     DuplikatumAllapot, DuplikatumParbeszed, DuplikatumCsoport, DuplikatumKep, SzovegAllapot, SzovegBlokkAdat, SzovegRenderEredmeny, SzovegCsempe,
-    JobbFiok, TulajdonsagAllapot, TulajdonsagPanel, TulajdonsagSor,
+    TulajdonsagAllapot, TulajdonsagFiok, TulajdonsagSor,
 } from "app_osszevont.slint";
 import { Nezetvalto } from "nezetvalto.slint";
 import { HisztogramAllapot, KameraInfoSor } from "hisztogram.slint";
@@ -57,8 +57,7 @@ export component AppWindow inherits Window {
     in-out property <float> cella-meret: 144;
     in property <length> racs-sor-magassag: 162px;
     in property <bool> nezo-nyitva;
-    // Nyitott nézőnél az ablak nem mehet a szerkesztőpanel igénye alá, mint a PicasaPyban
-    // (`Main.qml` `minimumHeight`: a néző `requiredHeight`-je, mérve 400 px, és a menüsor).
+    // Nyitott nézőnél a minimum a szerkesztőpanel igénye: 400 px plusz a menüsor (`Main.qml`).
     out property <length> ablak-min-magassag: root.nezo-nyitva ? 400px + MenuAllapot.magassag : 300px;
     in property <bool> nezo-egy-kattintas-kilepes: false;
     in property <bool> nezo-aktualis-video: false;
@@ -651,9 +650,7 @@ export component AppWindow inherits Window {
             height: root.height;
         }
 
-        // A nézetváltó elemleírása a gombok fölött, a menüsor sávjára is ráérve jelenik meg (a
-        // PicasaPy-ban a gomb teteje y=38, a buborék teteje y=14), ezért a menüsor után rajzolódik.
-        // Az ablakbeli y a nézetváltó tényleges helyéből jön: a menüsor alja + a nézetváltó y-ja.
+        // A nézetváltó elemleírása a menüsor után, a gomb tényleges y-helyéből rajzolódik.
         if import-gomb.sugo-szoveg != "": Eszkoztipp {
             x: clamp(import-gomb.x + import-gomb.width / 2 - self.width / 2, 4px, root.width - self.width);
             y: MenuAllapot.magassag + import-gomb.y + import-gomb.height + 4px; szoveg: import-gomb.sugo-szoveg; }
@@ -664,22 +661,7 @@ export component AppWindow inherits Window {
             szoveg: nezetvalto.sugo-szoveg;
         }
 
-        // A Tulajdonságok a jobb oldali fiók közös keretébe kerül (#905).
-        if TulajdonsagAllapot.nyitva: JobbFiok {
-            x: root.width - self.width;
-            y: root.nezo-nyitva ? MenuAllapot.magassag + 46px : MenuAllapot.magassag + 35px;
-            width: root.nezo-nyitva ? 210px : self.kivant-szelesseg;
-            height: root.height - 105px - self.y;
-            ablak-szelesseg: root.width;
-            cim: "Tulajdonságok";
-            fejlec-lathato: !root.nezo-nyitva;
-            nagy <=> TulajdonsagAllapot.nagy;
-            bezarva => { TulajdonsagAllapot.kapcsol(); }
-            TulajdonsagPanel {
-                width: parent.width;
-                height: parent.height;
-            }
-        }
+        TulajdonsagFiok { x: 0px; y: 0px; width: root.width; height: root.height; nezo-nyitva: root.nezo-nyitva; menu-magassag: MenuAllapot.magassag; }
 
         // A keresési beállítások a fő sáv fölött, a teljes képernyős rétegek alatt vannak.
         keresesi-opciok := KeresesiOpciok {

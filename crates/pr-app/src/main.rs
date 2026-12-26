@@ -111,13 +111,13 @@ mod mentes_ertesito;
 pub mod mentes_keszlet;
 // A Mentés másként és a Másolat mentése magja (#601); a menübeli bekötés külön szelet.
 mod mentes_eredeti_felulet;
+pub mod mentes_masolat;
+mod munkasok;
+mod nagy_kep_sorszam;
 // A kép Tulajdonságok panelje (#905).
 pub(crate) mod tulajdonsag_felulet;
 mod tulajdonsag_formazas;
 pub(crate) mod tulajdonsag_munkas;
-pub mod mentes_masolat;
-mod munkasok;
-mod nagy_kep_sorszam;
 // A néző képváltáshoz tartozó eszközlezárása és a késve érkező bélyegkép (#609).
 mod nezo_eszkuz;
 // A mentett feliratok a néző képébe rajzolva (#815).
@@ -200,8 +200,7 @@ use felulet_generalt::{
     MentesiCella, MenuAllapot, MenuCim, MenuPanel, MenuTetel, NaptarNap, NezetMenuAllapot,
     NezoFilmszalagCella, PicasaMappaAjanlat, RetouchAllapot, Sor, SzerkesztoAllapot, SzovegAllapot,
     SzovegBlokkAdat, SzovegMenuAllapot, SzovegRenderEredmeny, TarsitasAllapot, TulajdonsagAllapot,
-    TulajdonsagSor, UjMappaAllapot,
-    VagasAllapot, VagasJavaslat, VorosszemAllapot, VorosszemRegio,
+    TulajdonsagSor, UjMappaAllapot, VagasAllapot, VagasJavaslat, VorosszemAllapot, VorosszemRegio,
 };
 
 /// Egy naplósor a hibakimenetre, az indulás óta eltelt idővel (a mérő fájlba irányítja).

@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use pr_index::AllapotAdat;
 use slint::{ComponentHandle, ModelRc, VecModel};
 
-use crate::munkasok::AllapotAdatok;
+use crate::munkasok::{AllapotAdatok, Eredmeny};
 use crate::racsmodell::Allapot;
 use crate::tulajdonsag_munkas::{TulajdonsagKeres, TulajdonsagMunkas};
 use crate::{AppWindow, TulajdonsagAllapot, TulajdonsagSor};
@@ -19,6 +19,11 @@ pub struct TulajdonsagFelulet {
 }
 
 impl TulajdonsagFelulet {
+    /// Elindítja a háttérmunkást a felületi eredménycsatornára kötve.
+    pub(crate) fn indit(eredmeny_ki: std::sync::mpsc::Sender<Eredmeny>) -> Self {
+        Self::uj(TulajdonsagMunkas::indit(eredmeny_ki))
+    }
+
     /// Létrehozza a kezelőt a dedikált háttérmunkással.
     pub fn uj(munkas: TulajdonsagMunkas) -> Self {
         Self {
@@ -140,13 +145,24 @@ impl TulajdonsagFelulet {
             .collect();
         glob.set_sorok(ModelRc::new(VecModel::from(slint_sorok)));
     }
+
+    /// Csak a Tulajdonságok háttéreredményét alkalmazza.
+    pub(crate) fn eredmeny(&self, app: &AppWindow, eredmeny: Eredmeny) {
+        let Eredmeny::Tulajdonsagok {
+            keres_id,
+            foto_ut,
+            sorok,
+        } = eredmeny
+        else {
+            return;
+        };
+        self.eredmeny_erkezett(app, keres_id, &foto_ut, sorok);
+    }
 }
 
 fn cel_foto<'a>(app: &AppWindow, allapot: &'a Allapot) -> Option<&'a crate::tipusok::Foto> {
     if app.get_nezo_nyitva() {
-        return allapot
-            .nezo_horgony()
-            .and_then(|id| allapot.fotok.get(id));
+        return allapot.nezo_horgony().and_then(|id| allapot.fotok.get(id));
     }
     if app.get_kijelolt_db() <= 0 {
         return None;
@@ -158,5 +174,7 @@ fn cel_foto<'a>(app: &AppWindow, allapot: &'a Allapot) -> Option<&'a crate::tipu
         }
     }
     let elso = app.global::<crate::HelyiMenuAllapot>().get_elso_kijelolt();
-    usize::try_from(elso).ok().and_then(|i| allapot.fotok.get(i))
+    usize::try_from(elso)
+        .ok()
+        .and_then(|i| allapot.fotok.get(i))
 }

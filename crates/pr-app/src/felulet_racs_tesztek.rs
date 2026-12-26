@@ -797,6 +797,3 @@ mod meretezes;
 
 #[path = "felulet_racs_allvany_872.rs"]
 mod allvany_872;
-
-#[path = "tulajdonsag_interakcio_tesztek.rs"]
-mod tulajdonsag_interakcio;

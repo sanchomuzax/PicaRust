@@ -1,4 +1,4 @@
-use super::Proba;
+use super::super::Proba;
 use crate::{MenuAllapot, TulajdonsagAllapot};
 use slint::platform::{Key, WindowEvent};
 use slint::{ComponentHandle, Model, Rgb8Pixel};
@@ -17,7 +17,10 @@ fn menu_es_fejlec_kattintas_nezo_alt_enter_nyitja_zarja_a_panelt() -> Result<(),
     assert!(!proba.app.global::<TulajdonsagAllapot>().get_nyitva());
     let (x, y) = proba.cella_kozepe(0)?;
     proba.dupla_kattintas(x, y);
-    assert!(proba.app.get_nezo_nyitva(), "a valódi dupla kattintás nyissa meg a nézőt");
+    assert!(
+        proba.app.get_nezo_nyitva(),
+        "a valódi dupla kattintás nyissa meg a nézőt"
+    );
 
     alt_enter(&mut proba);
     assert!(proba.app.global::<TulajdonsagAllapot>().get_nyitva());

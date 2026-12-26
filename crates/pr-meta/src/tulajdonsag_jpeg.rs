@@ -6,14 +6,14 @@ const EXIF_KORLAT: usize = 16 * 1024 * 1024;
 const MEZO_KORLAT: u64 = 1024 * 1024;
 const JELOLO_ABLAK: u64 = 512;
 
-/// IJG fényességi kvantálótábla (JPEG Annex K), természetes sorrendben.
+/// Az IJG-féle JPEG-fényességi kvantálótábla természetes sorrendben.
 const FENYESSEG_IJG: [u16; 64] = [
     16, 11, 10, 16, 24, 40, 51, 61, 12, 12, 14, 19, 26, 58, 60, 55, 14, 13, 16, 24, 40, 57, 69, 56,
     14, 17, 22, 29, 51, 87, 80, 62, 18, 22, 37, 56, 68, 109, 103, 77, 24, 35, 55, 64, 81, 104, 113,
     92, 49, 64, 78, 87, 103, 121, 120, 101, 72, 92, 95, 98, 112, 100, 103, 99,
 ];
 
-/// IJG színtábla (JPEG Annex K), természetes sorrendben.
+/// Az IJG-féle JPEG-színtábla természetes sorrendben.
 const SZIN_IJG: [u16; 64] = [
     17, 18, 24, 47, 99, 99, 99, 99, 18, 21, 26, 66, 99, 99, 99, 99, 24, 26, 56, 99, 99, 99, 99, 99,
     47, 66, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99,
@@ -84,9 +84,7 @@ pub(crate) fn jpeg_icc_es_minoseg(bajtok: &[u8]) -> JpegFejlecInfo {
 
     JpegFejlecInfo {
         icc_profil,
-        minoseg: minoseg
-            .filter(|m| *m != 0)
-            .map(|m| format!("{m}{utotag}")),
+        minoseg: minoseg.filter(|m| *m != 0).map(|m| format!("{m}{utotag}")),
     }
 }
 
@@ -156,7 +154,11 @@ fn dqt_tabla_becsles(elemek: &[u16; 64], tq: usize) -> i64 {
     } else {
         (200.0 - atlag) * 0.5
     };
-    ertek.round() as i64
+    minoseg_kerekitese(ertek)
+}
+
+fn minoseg_kerekitese(ertek: f64) -> i64 {
+    ertek.round_ties_even() as i64
 }
 
 fn mintavetel_utotag(szegmens: &[u8]) -> &'static str {
@@ -265,4 +267,14 @@ fn folyam_jpeg_jelolo(olvaso: &mut (impl Read + Seek), hossz: u64, hely: &mut u6
         *hely += (ablak.len() - megmarad) as u64;
     }
     None
+}
+
+#[cfg(test)]
+mod tesztek {
+    use super::*;
+
+    #[test]
+    fn a_dqt_minoseg_felerteknel_parosra_kerekit() {
+        assert_eq!(minoseg_kerekitese(24.5), 24);
+    }
 }

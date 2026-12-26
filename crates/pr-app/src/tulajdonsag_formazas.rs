@@ -24,7 +24,7 @@ pub struct TulajdonsagForras {
 /// Előállítja a Tulajdonságok panel `(címke, érték)` sorait a PicasaPy `properties.xml` sorrendjében.
 pub fn tulajdonsag_sorok(forras: &TulajdonsagForras) -> Vec<(String, String)> {
     let mut sorok = Vec::new();
-    sorok.push(("Fájl útvonala".to_owned(), forras.ut.clone()));
+    sorok.push(("Hely".to_owned(), forras.ut.clone()));
     let fajlmeret = forras.allapot.as_ref().map_or(forras.meret, |a| a.meret);
     sorok.push(("Fájlméret".to_owned(), meretszoveg(fajlmeret)));
 
@@ -52,10 +52,16 @@ pub fn tulajdonsag_sorok(forras: &TulajdonsagForras) -> Vec<(String, String)> {
     }
 
     let meta = forras.meta.as_ref();
-    if let Some(v) = meta.and_then(|m| m.make.as_deref()).filter(|s| !s.is_empty()) {
+    if let Some(v) = meta
+        .and_then(|m| m.make.as_deref())
+        .filter(|s| !s.is_empty())
+    {
         sorok.push(("Fényképezőgép gyártmánya".to_owned(), v.to_owned()));
     }
-    if let Some(v) = meta.and_then(|m| m.model.as_deref()).filter(|s| !s.is_empty()) {
+    if let Some(v) = meta
+        .and_then(|m| m.model.as_deref())
+        .filter(|s| !s.is_empty())
+    {
         sorok.push(("Fényképezőgép típusa".to_owned(), v.to_owned()));
     }
 
@@ -75,7 +81,7 @@ pub fn tulajdonsag_sorok(forras: &TulajdonsagForras) -> Vec<(String, String)> {
     {
         sorok.push(("Módosítás dátuma".to_owned(), datum));
     }
-    if let Some(datum) = fajl_datuma_szoveg(forras, meta) {
+    if let Some(datum) = fajl_datuma_szoveg(forras) {
         sorok.push(("Fájl dátuma".to_owned(), datum));
     }
     if let Some(felirat) = meta.and_then(|m| m.orientation).and_then(tajolas_szoveg) {
@@ -85,28 +91,49 @@ pub fn tulajdonsag_sorok(forras: &TulajdonsagForras) -> Vec<(String, String)> {
         let szoveg = if villant { "Villant" } else { "Nem villant" };
         sorok.push(("Vaku".to_owned(), szoveg.to_owned()));
     }
-    if let Some(v) = meta.and_then(|m| m.lens.as_deref()).filter(|s| !s.is_empty()) {
+    if let Some(v) = meta
+        .and_then(|m| m.lens.as_deref())
+        .filter(|s| !s.is_empty())
+    {
         sorok.push(("Objektív".to_owned(), v.to_owned()));
     }
-    if let Some(v) = meta.and_then(|m| m.focal_mm).filter(|v| *v != 0.0 && v.is_finite()) {
+    if let Some(v) = meta
+        .and_then(|m| m.focal_mm)
+        .filter(|v| *v != 0.0 && v.is_finite())
+    {
         sorok.push(("Fókusztávolság".to_owned(), format!("{} mm", qt_g(v, 4))));
     }
     if let Some(v) = meta.and_then(|m| m.focal_35mm).filter(|v| *v > 0) {
-        sorok.push(("Fókusztávolság 35 mm-es filmen".to_owned(), format!("{v} mm")));
+        sorok.push((
+            "Fókusztávolság 35 mm-es filmen".to_owned(),
+            format!("{v} mm"),
+        ));
     }
-    if let Some(v) = meta.and_then(|m| m.ccd_width).filter(|v| *v != 0.0 && v.is_finite()) {
+    if let Some(v) = meta
+        .and_then(|m| m.ccd_width)
+        .filter(|v| *v != 0.0 && v.is_finite())
+    {
         sorok.push(("CCD szélessége".to_owned(), picasa_szam(v)));
     }
-    if let Some(v) = meta.and_then(|m| m.exposure_seconds).filter(|v| *v != 0.0 && v.is_finite()) {
+    if let Some(v) = meta
+        .and_then(|m| m.exposure_seconds)
+        .filter(|v| *v != 0.0 && v.is_finite())
+    {
         sorok.push(("Exponálási idő".to_owned(), expozicio_szoveg(v)));
     }
     if let Some(v) = meta.and_then(|m| m.aperture_apex).filter(|v| v.is_finite()) {
         sorok.push(("Rekesz".to_owned(), picasa_szam(v)));
     }
-    if let Some(v) = meta.and_then(|m| m.f_number).filter(|v| *v != 0.0 && v.is_finite()) {
+    if let Some(v) = meta
+        .and_then(|m| m.f_number)
+        .filter(|v| *v != 0.0 && v.is_finite())
+    {
         sorok.push(("F-érték".to_owned(), format!("f/{}", qt_g(v, 3))));
     }
-    if let Some(v) = meta.and_then(|m| m.subject_distance_m).filter(|v| *v != 0.0 && v.is_finite()) {
+    if let Some(v) = meta
+        .and_then(|m| m.subject_distance_m)
+        .filter(|v| *v != 0.0 && v.is_finite())
+    {
         sorok.push(("Téma távolsága".to_owned(), format!("{} m", qt_g(v, 3))));
     }
     if let Some(iso) = meta.and_then(|m| m.iso).filter(|v| *v != 0) {
@@ -120,10 +147,16 @@ pub fn tulajdonsag_sorok(forras: &TulajdonsagForras) -> Vec<(String, String)> {
         };
         sorok.push(("Fehéregyensúly".to_owned(), szoveg));
     }
-    if let Some(v) = meta.and_then(|m| m.metering_mode).and_then(fenymeres_szoveg) {
+    if let Some(v) = meta
+        .and_then(|m| m.metering_mode)
+        .and_then(fenymeres_szoveg)
+    {
         sorok.push(("Fénymérés módja".to_owned(), v.to_owned()));
     }
-    if let Some(v) = meta.and_then(|m| m.exposure_program).and_then(program_szoveg) {
+    if let Some(v) = meta
+        .and_then(|m| m.exposure_program)
+        .and_then(program_szoveg)
+    {
         sorok.push(("Exponálási program".to_owned(), v.to_owned()));
     }
     if let Some(kod) = meta.and_then(|m| m.compression) {
@@ -138,11 +171,14 @@ pub fn tulajdonsag_sorok(forras: &TulajdonsagForras) -> Vec<(String, String)> {
     if meta.is_some_and(|m| m.has_embedded_thumbnail) {
         sorok.push(("Beágyazott bélyegkép".to_owned(), "Igen".to_owned()));
     }
-    if let Some(q) = meta.and_then(|m| m.jpeg_quality.as_deref()).filter(|s| !s.is_empty()) {
+    if let Some(q) = meta
+        .and_then(|m| m.jpeg_quality.as_deref())
+        .filter(|s| !s.is_empty())
+    {
         sorok.push(("JPEG minőség".to_owned(), q.to_owned()));
     }
     if let Some(kw) = kulcsszavak_szoveg(forras.allapot.as_ref()) {
-        sorok.push(("Kulcsszavak".to_owned(), kw));
+        sorok.push(("Címkék".to_owned(), kw));
     }
     if let Some(szemelyek) = szemelycimkek_szoveg(forras, meta) {
         sorok.push(("Személycímkék".to_owned(), szemelyek));
@@ -156,7 +192,10 @@ pub fn tulajdonsag_sorok(forras: &TulajdonsagForras) -> Vec<(String, String)> {
     if let Some(alt) = meta.and_then(|m| m.altitude_m).filter(|v| v.is_finite()) {
         sorok.push(("GPS - magasság".to_owned(), format!("{} m", qt_g(alt, 5))));
     }
-    if let Some(uid) = meta.and_then(|m| m.image_unique_id.as_deref()).filter(|s| !s.is_empty()) {
+    if let Some(uid) = meta
+        .and_then(|m| m.image_unique_id.as_deref())
+        .filter(|s| !s.is_empty())
+    {
         sorok.push(("Egyedi azonosító".to_owned(), uid.to_owned()));
     }
     sorok
@@ -168,7 +207,10 @@ fn felveteli_datum_forras<'a>(
 ) -> Option<String> {
     let orig = meta.and_then(|m| m.datetime_original.as_deref());
     let modified = meta.and_then(|m| m.datetime_modified.as_deref());
-    if let Some(idx_datum) = allapot.and_then(|a| a.felveteli_ido.as_deref()).filter(|s| !s.is_empty()) {
+    if let Some(idx_datum) = allapot
+        .and_then(|a| a.felveteli_ido.as_deref())
+        .filter(|s| !s.is_empty())
+    {
         if orig.is_some() || Some(idx_datum) != modified {
             return Some(idx_datum.to_owned());
         }
@@ -176,7 +218,7 @@ fn felveteli_datum_forras<'a>(
     orig.map(str::to_owned)
 }
 
-fn fajl_datuma_szoveg(forras: &TulajdonsagForras, meta: Option<&TulajdonsagMetaadat>) -> Option<String> {
+fn fajl_datuma_szoveg(forras: &TulajdonsagForras) -> Option<String> {
     if !forras.fajl_elerheto {
         return None;
     }
@@ -186,10 +228,7 @@ fn fajl_datuma_szoveg(forras: &TulajdonsagForras, meta: Option<&TulajdonsagMetaa
         .filter(|a| a.fajl_ido_pozitiv)
         .and_then(|a| a.fajl_ido.as_deref())
         .filter(|s| !s.is_empty());
-    let forras_iso = meta
-        .and_then(|m| m.datetime_original.as_deref())
-        .or(idx_ido)
-        .or(forras.fajl_ido_tartalek.as_deref())?;
+    let forras_iso = idx_ido.or(forras.fajl_ido_tartalek.as_deref())?;
     fajl_datum_masodperccel(forras_iso)
 }
 
@@ -253,7 +292,7 @@ fn meretszoveg(bajt: u64) -> String {
 }
 
 fn video_hossz_szoveg(masodperc: f64) -> String {
-    let osszes = masodperc.max(0.0).round() as u64;
+    let osszes = masodperc.max(0.0).round_ties_even() as u64;
     let ora = osszes / 3600;
     let maradek = osszes % 3600;
     let perc = maradek / 60;
@@ -267,7 +306,7 @@ fn video_hossz_szoveg(masodperc: f64) -> String {
 
 fn expozicio_szoveg(masodperc: f64) -> String {
     if masodperc > 0.0 && masodperc < 1.0 {
-        format!("1/{} s", (1.0 / masodperc).round() as i64)
+        format!("1/{} s", (1.0 / masodperc).round_ties_even() as i64)
     } else {
         format!("{masodperc:.1} s")
     }
@@ -411,7 +450,7 @@ fn crt_g(ertek: f64, pontossag: usize, fel_nullatol_el: bool) -> String {
         }
         let mantissza = vagd_nullak(mantissza);
         let exp_jel = if exp < 0 { '-' } else { '+' };
-        format!("{elojel}{mantissza}e{exp_jel}{:03}", exp.abs())
+        format!("{elojel}{mantissza}e{exp_jel}{:02}", exp.abs())
     }
 }
 
@@ -556,11 +595,20 @@ pub fn ini_szemelyek(
         let Some((rect, id)) = bejegyzes.split_once(',') else {
             continue;
         };
-        if !rect.starts_with("rect64(") || !rect.ends_with(')') {
+        let Some(hex) = rect
+            .strip_prefix("rect64(")
+            .and_then(|rect| rect.strip_suffix(')'))
+        else {
             continue;
-        }
+        };
         let id = id.trim().to_ascii_lowercase();
-        if id.is_empty() {
+        if !(1..=16).contains(&hex.len())
+            || !hex.bytes().all(|b| b.is_ascii_hexdigit())
+            || !(1..=16).contains(&id.len())
+            || !id.bytes().all(|b| b.is_ascii_hexdigit())
+            || id.trim_matches('0').is_empty()
+            || id == "ffffffffffffffff"
+        {
             continue;
         }
         if let Some(nev) = helyi_nevek.get(&id).filter(|s| !s.is_empty()) {
@@ -568,4 +616,98 @@ pub fn ini_szemelyek(
         }
     }
     nevek
+}
+
+#[cfg(test)]
+mod tesztek {
+    use super::*;
+
+    fn forras() -> TulajdonsagForras {
+        TulajdonsagForras {
+            ut: "album/kep.jpg".to_owned(),
+            meret: 2048,
+            fajl_elerheto: true,
+            allapot: Some(AllapotAdat::default()),
+            fajl_ido_tartalek: None,
+            video: None,
+            meta: Some(TulajdonsagMetaadat::default()),
+            szemelyek_ini: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn a_sorok_a_picasapy_panel_feliratait_es_sorrendjet_kovetik() {
+        let mut forras = forras();
+        let allapot = AllapotAdat {
+            meret: 2048,
+            szelesseg: Some(320),
+            magassag: Some(240),
+            kulcsszavak: Some("cimke-a".to_owned()),
+            ..AllapotAdat::default()
+        };
+        forras.allapot = Some(allapot);
+
+        let sorok = tulajdonsag_sorok(&forras);
+
+        assert_eq!(sorok[0], ("Hely".to_owned(), "album/kep.jpg".to_owned()));
+        assert_eq!(sorok[1], ("Fájlméret".to_owned(), "2 KB".to_owned()));
+        assert_eq!(
+            sorok[2],
+            ("Méretek".to_owned(), "320x240 képpont".to_owned())
+        );
+        assert_eq!(
+            sorok.last(),
+            Some(&("Címkék".to_owned(), "cimke-a".to_owned()))
+        );
+    }
+
+    #[test]
+    fn a_fajldatum_az_indexelt_fajlidot_hasznalja_az_exif_elott() {
+        let mut forras = forras();
+        let allapot = AllapotAdat {
+            fajl_ido: Some("2019-02-03T04:05:06".to_owned()),
+            fajl_ido_pozitiv: true,
+            ..AllapotAdat::default()
+        };
+        forras.allapot = Some(allapot);
+        let meta = TulajdonsagMetaadat {
+            datetime_original: Some("2024-07-15T14:30:45".to_owned()),
+            ..TulajdonsagMetaadat::default()
+        };
+        forras.meta = Some(meta);
+
+        let sorok = tulajdonsag_sorok(&forras);
+
+        assert!(sorok.contains(&("Fájl dátuma".to_owned(), "2019. 02. 03. 4:05:06".to_owned())));
+    }
+
+    #[test]
+    fn a_picasapy_kerekites_feleknel_parosra_kerekit() {
+        assert_eq!(video_hossz_szoveg(2.5), "0:02");
+    }
+
+    #[test]
+    fn az_expozicios_tort_feleknel_parosra_kerekit() {
+        assert_eq!(expozicio_szoveg(0.4), "1/2 s");
+    }
+
+    #[test]
+    fn az_arcnevek_kihagyjak_a_hibas_rectet_es_azonositot() {
+        let dokumentum = pr_ini::IniDocument::parse(
+            b"[kep.jpg]\nfaces=rect64(zz),badid;rect64(1),nothex;rect64(1),0123456789abcdef\n\
+              [Contacts2]\nbadid=Hibas teglalap;;\nnothex=Hibas azonosito;;\n\
+              0123456789abcdef=Anna;;\n",
+        );
+        let nevek = dokumentum.map_or_else(
+            |_| Vec::new(),
+            |dokumentum| ini_szemelyek(&dokumentum, "kep.jpg", &HashMap::new()),
+        );
+
+        assert_eq!(nevek, ["Anna"]);
+    }
+
+    #[test]
+    fn a_qt_g_kitevoben_ket_szamjegyet_ir() {
+        assert_eq!(qt_g(1e20, 3), "1e+20");
+    }
 }

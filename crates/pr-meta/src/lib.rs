@@ -651,7 +651,10 @@ impl<'a> Tiff<'a> {
         }
     }
 
-    pub(crate) fn datum_bejegyzes(&self, bejegyzes: &Bejegyzes) -> Option<formatumok::DatumBejegyzes> {
+    pub(crate) fn datum_bejegyzes(
+        &self,
+        bejegyzes: &Bejegyzes,
+    ) -> Option<formatumok::DatumBejegyzes> {
         let adat = self.nyers_adat(bejegyzes)?;
         let darab = usize::try_from(bejegyzes.darab).ok()?;
         formatumok::datum_bejegyzes_ertek(self.sorrend, bejegyzes.tipus, darab, adat)
