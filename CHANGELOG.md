@@ -6,6 +6,10 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.117.0] - 2026-12-26
+
+- A Létrehozás menü Beállítás háttérképként pontja megerősítés után a kijelölt képet az asztal hátterévé teszi, középre illesztve; a sikerről és a kudarcról is üzenet jön. (#930)
+
 ## [0.116.0] - 2026-12-26
 
 - A képszerkesztő a PicasaPy-hoz hasonlóan ablakban szól, ha a kép mappája írásvédett, ha a mentés lemezhibába ütközik, ha a mentendő lépéssort az eredeti Picasa nem tudná feldolgozni, és ha egy másik program felülírta az itt készített szerkesztéseket (ezek egy gombbal visszaállíthatók). Az egyéni képarány törlésének kérdése billentyűzettel is használható. A félbehagyott szerkesztés kérdése, amely a PicasaPy-ban a kétképes nézetben jelenik meg, a kétképes nézettel együtt érkezik (#931).
