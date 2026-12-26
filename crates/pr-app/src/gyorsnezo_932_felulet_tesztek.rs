@@ -100,7 +100,10 @@ fn gombokat_ellenoriz(
         .ok_or("nincs nyitott kép")?;
     let elozo = kozep(magassag, 473.0, 739.0, 29.0, 30.0);
     proba.kattint(elozo.0, elozo.1, &[]);
-    assert_eq!(proba.kezelo.allapot.borrow().nezo_horgony(), Some(aktualis - 1));
+    assert_eq!(
+        proba.kezelo.allapot.borrow().nezo_horgony(),
+        Some(aktualis - 1)
+    );
     let kovetkezo = kozep(magassag, 523.0, 738.0, 28.0, 30.0);
     proba.kattint(kovetkezo.0, kovetkezo.1, &[]);
     assert_eq!(proba.kezelo.allapot.borrow().nezo_horgony(), Some(aktualis));
@@ -219,9 +222,7 @@ fn szinvaltasok(kep: &RgbImage, y: u32) -> usize {
         let pont = kep.get_pixel(x, y).0;
         pont[0] > pont[2]
     };
-    (15..785)
-        .filter(|x| eloszo(*x) != eloszo(*x - 1))
-        .count()
+    (15..785).filter(|x| eloszo(*x) != eloszo(*x - 1)).count()
 }
 
 #[test]
@@ -318,24 +319,14 @@ fn a_gyorsnezo_ket_gyors_forgatasa_a_mentett_allasbol_indul() -> Result<(), Stri
     std::fs::write(&ini, "[2.jpg]\nrotate=rotate(2)\n").map_err(|hiba| hiba.to_string())?;
     proba.app.set_nezo_forgatas(0);
     assert!(proba.kezelo.nyiss_nezot(&proba.app, 2));
-    let _orzo = crate::gyorsnezo_932::bekot(
-        &proba.app,
-        &proba.kezelo.allapot,
-        &proba.kezelo.modell,
-    );
-    proba
-        .app
-        .global::<GyorsNezoAllapot>()
-        .invoke_forgatas(1);
-    proba
-        .app
-        .global::<GyorsNezoAllapot>()
-        .invoke_forgatas(1);
+    let _orzo =
+        crate::gyorsnezo_932::bekot(&proba.app, &proba.kezelo.allapot, &proba.kezelo.modell);
+    proba.app.global::<GyorsNezoAllapot>().invoke_forgatas(1);
+    proba.app.global::<GyorsNezoAllapot>().invoke_forgatas(1);
     varj("a két gyors forgatás mentése és megjelenése", || {
         slint::platform::update_timers_and_animations();
         proba.kezelo.utem(&proba.app);
-        std::fs::read_to_string(&ini)
-            .is_ok_and(|szoveg| szoveg.contains("rotate=rotate(0)"))
+        std::fs::read_to_string(&ini).is_ok_and(|szoveg| szoveg.contains("rotate=rotate(0)"))
             && proba.app.get_nezo_forgatas() == 0
     })?;
     let szoveg = std::fs::read_to_string(&ini).map_err(|hiba| hiba.to_string())?;
@@ -346,22 +337,15 @@ fn a_gyorsnezo_ket_gyors_forgatasa_a_mentett_allasbol_indul() -> Result<(), Stri
 #[test]
 fn a_gyorsnezo_mentesorzoje_kilepeskor_bevarja_a_csillagot_es_forgatast() -> Result<(), String> {
     let (proba, _alap, mappa) = gyorsnezo(800, 2)?;
-    let orzo = crate::gyorsnezo_932::bekot(
-        &proba.app,
-        &proba.kezelo.allapot,
-        &proba.kezelo.modell,
-    );
+    let orzo = crate::gyorsnezo_932::bekot(&proba.app, &proba.kezelo.allapot, &proba.kezelo.modell);
     proba
         .app
         .global::<GyorsNezoAllapot>()
         .invoke_csillag_kattintas();
-    proba
-        .app
-        .global::<GyorsNezoAllapot>()
-        .invoke_forgatas(1);
+    proba.app.global::<GyorsNezoAllapot>().invoke_forgatas(1);
     drop(orzo);
-    let ini = std::fs::read_to_string(mappa.join(".picasa.ini"))
-        .map_err(|hiba| hiba.to_string())?;
+    let ini =
+        std::fs::read_to_string(mappa.join(".picasa.ini")).map_err(|hiba| hiba.to_string())?;
     assert!(ini.contains("star=yes"), "{ini}");
     assert!(ini.contains("rotate=rotate(1)"), "{ini}");
     assert!(ini.contains("backuphash="), "{ini}");
@@ -373,16 +357,11 @@ fn a_gyorsnezo_videohoz_nem_ir_forgatast() -> Result<(), String> {
     let (proba, _alap, mappa) = gyorsnezo(800, 2)?;
     let video = mappa.join("klip.mp4");
     std::fs::write(&video, b"tesztvideo").map_err(|hiba| hiba.to_string())?;
-    proba.kezelo.allapot.borrow_mut().fotok[2].ut.clone_from(&video);
-    let orzo = crate::gyorsnezo_932::bekot(
-        &proba.app,
-        &proba.kezelo.allapot,
-        &proba.kezelo.modell,
-    );
-    proba
-        .app
-        .global::<GyorsNezoAllapot>()
-        .invoke_forgatas(1);
+    proba.kezelo.allapot.borrow_mut().fotok[2]
+        .ut
+        .clone_from(&video);
+    let orzo = crate::gyorsnezo_932::bekot(&proba.app, &proba.kezelo.allapot, &proba.kezelo.modell);
+    proba.app.global::<GyorsNezoAllapot>().invoke_forgatas(1);
     drop(orzo);
     let ini = std::fs::read_to_string(mappa.join(".picasa.ini")).unwrap_or_default();
     assert!(!ini.contains("rotate="), "{ini}");
@@ -397,21 +376,30 @@ fn a_gyorsnezo_nagyitas_gombja_ismetli_a_tartott_kattintast() -> Result<(), Stri
         proba.ablak.set_size(PhysicalSize::new(800, magassag));
         proba.app.global::<GyorsNezoAllapot>().set_nagyitas(0.0);
         let hely = kozep(magassag, 253.0, 744.0, 29.0, 19.0);
-        proba.app.window().dispatch_event(WindowEvent::PointerMoved {
-            position: LogicalPosition::new(hely.0, hely.1),
-        });
-        proba.app.window().dispatch_event(WindowEvent::PointerPressed {
-            position: LogicalPosition::new(hely.0, hely.1),
-            button: slint::platform::PointerEventButton::Left,
-        });
+        proba
+            .app
+            .window()
+            .dispatch_event(WindowEvent::PointerMoved {
+                position: LogicalPosition::new(hely.0, hely.1),
+            });
+        proba
+            .app
+            .window()
+            .dispatch_event(WindowEvent::PointerPressed {
+                position: LogicalPosition::new(hely.0, hely.1),
+                button: slint::platform::PointerEventButton::Left,
+            });
         let ujra = varj("a nyomva tartott nagyítás ismétlődik", || {
             slint::platform::update_timers_and_animations();
             proba.app.global::<GyorsNezoAllapot>().get_nagyitas() > 0.1
         });
-        proba.app.window().dispatch_event(WindowEvent::PointerReleased {
-            position: LogicalPosition::new(hely.0, hely.1),
-            button: slint::platform::PointerEventButton::Left,
-        });
+        proba
+            .app
+            .window()
+            .dispatch_event(WindowEvent::PointerReleased {
+                position: LogicalPosition::new(hely.0, hely.1),
+                button: slint::platform::PointerEventButton::Left,
+            });
         ujra?;
     }
     Ok(())
@@ -570,7 +558,10 @@ fn kiadaskep(kep: &RgbImage) -> Result<(), String> {
         .write_to(&mut png, image::ImageFormat::Png)
         .map_err(|hiba| hiba.to_string())?;
     for (sorsz, darab) in png.into_inner().chunks(1800).enumerate() {
-        let hexa = darab.iter().map(|bajt| format!("{bajt:02x}")).collect::<String>();
+        let hexa = darab
+            .iter()
+            .map(|bajt| format!("{bajt:02x}"))
+            .collect::<String>();
         ir(format!("KIADASKEP gyorsnezo-932-1 {sorsz} {hexa}\n"))?;
     }
     Ok(())
@@ -665,7 +656,8 @@ fn a_gyorsnezo_eszkosavja_a_picasapy_kepehez_illeszkedik() -> Result<(), String>
         kep_doboz.1,
         kep_doboz.2,
         kep_doboz.3,
-        kep_elteres.eltero_pixel, kep_elteres.osszes_pixel
+        kep_elteres.eltero_pixel,
+        kep_elteres.osszes_pixel
     ))?;
     assert!(
         kep_elteres.eltero_arany() <= 0.05,

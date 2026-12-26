@@ -24,7 +24,11 @@ fn a_fajl_mappa_tobb_es_hianyzo_argumentum_picasapy_szerint_fut() -> Result<(), 
     } else {
         PathBuf::from(format!("file://{}", kep.display()))
     };
-    assert_eq!(inditasi_celok(&[url], &mappa).0, Some(kep.clone()), "file URL");
+    assert_eq!(
+        inditasi_celok(&[url], &mappa).0,
+        Some(kep.clone()),
+        "file URL"
+    );
 
     let beallitas = Beallitas::ertelmez([kep.to_string_lossy().into_owned()])?;
     assert_eq!(beallitas.gyoker, mappa);

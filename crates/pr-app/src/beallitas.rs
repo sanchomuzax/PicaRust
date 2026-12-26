@@ -106,7 +106,8 @@ impl Beallitas {
                 _ => return Err(format!("ismeretlen kapcsolo: {kapcsolo}")),
             }
         }
-        let (inditott_kep, inditott_mappa) = inditasi_celok(&inditasi_utak, &std::env::current_dir().unwrap_or_default());
+        let (inditott_kep, inditott_mappa) =
+            inditasi_celok(&inditasi_utak, &std::env::current_dir().unwrap_or_default());
         let gyorsnezo_kep = inditott_kep;
         if gyorsnezo_kep.is_none() {
             if let Some(mappa) = inditott_mappa {
@@ -178,7 +179,11 @@ pub(crate) fn inditasi_celok(
         } else {
             PathBuf::from(helyi)
         };
-        let ut = if helyi.is_absolute() { helyi } else { alap.join(helyi) };
+        let ut = if helyi.is_absolute() {
+            helyi
+        } else {
+            alap.join(helyi)
+        };
         let Ok(ut) = ut.canonicalize() else { continue };
         if ut.is_dir() {
             if elso_mappa.is_none() {

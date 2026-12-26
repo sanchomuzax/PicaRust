@@ -138,7 +138,9 @@ pub(crate) fn bekot(
     let valasz = Rc::new(RefCell::new(forgatas_be));
     let idozito = Timer::default();
     idozito.start(TimerMode::Repeated, Duration::from_millis(20), move || {
-        let Ok(valaszok) = valasz.try_borrow() else { return };
+        let Ok(valaszok) = valasz.try_borrow() else {
+            return;
+        };
         while let Ok((kep, negyedes)) = valaszok.try_recv() {
             let Some(app) = gyenge.upgrade() else { return };
             if app.global::<GyorsNezoAllapot>().get_aktiv()
@@ -171,23 +173,17 @@ fn nezo_ut(allapot: &RefCell<Allapot>) -> Option<PathBuf> {
 fn nezo_adat(allapot: &RefCell<Allapot>) -> Option<(PathBuf, bool)> {
     let allapot = allapot.borrow();
     let id = allapot.nezo_horgony()?;
-    allapot
-        .fotok
-        .get(id)
-        .map(|foto| {
-            (
-                foto.ut.clone(),
-                pr_scan::fajltipusok::media_fajta(&foto.ut)
-                    == Some(pr_scan::fajltipusok::Fajta::Video),
-            )
-        })
+    allapot.fotok.get(id).map(|foto| {
+        (
+            foto.ut.clone(),
+            pr_scan::fajltipusok::media_fajta(&foto.ut) == Some(pr_scan::fajltipusok::Fajta::Video),
+        )
+    })
 }
 
 fn mentes(muvelet: &Mentendo) -> Result<Option<(PathBuf, u8)>, String> {
     if let Mentendo::Forgatas { kep, irany } = muvelet {
-        if pr_scan::fajltipusok::media_fajta(kep)
-            == Some(pr_scan::fajltipusok::Fajta::Video)
-        {
+        if pr_scan::fajltipusok::media_fajta(kep) == Some(pr_scan::fajltipusok::Fajta::Video) {
             return Ok(None);
         }
         let jelenlegi = crate::belyeg_szerkesztes::Szerkesztesek::uj()
