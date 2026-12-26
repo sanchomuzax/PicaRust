@@ -29,6 +29,12 @@ fn utod(regi: &Path, regi_fotok: &[Foto], uj_fotok: &[Foto]) -> Option<PathBuf> 
     jeloltek.next().is_none().then(|| jelolt.ut.clone())
 }
 
+/// Két eltűnt kép nem lehet ugyanannak az új fájlnak az elődje: ilyenkor egyik sem párosul.
+fn egyertelmuek(parok: &mut Vec<(PathBuf, PathBuf)>) {
+    let ujak: Vec<PathBuf> = parok.iter().map(|(_, uj)| uj.clone()).collect();
+    parok.retain(|(_, uj)| ujak.iter().filter(|masik| *masik == uj).count() == 1);
+}
+
 impl Allapot {
     /// A képlista cseréje után (`self.fotok` már az új) átvezeti az átnevezett fájlok
     /// adatait, és visszaadja a nézett és a horgonykép mai útvonalát.
@@ -57,6 +63,7 @@ impl Allapot {
                 }
             }
         }
+        egyertelmuek(&mut atnevezettek);
         for (regi, uj) in &atnevezettek {
             self.utat_atir(regi, uj);
         }
@@ -144,6 +151,18 @@ mod tesztek {
             utod(Path::new("/a/egy.jpg"), &regi, &vegyes),
             Some(PathBuf::from("/a/uj.jpg"))
         );
+    }
+
+    #[test]
+    fn ket_eltunt_kep_nem_kaphatja_ugyanazt_az_uj_nevet() {
+        let par = |regi: &str, uj: &str| (PathBuf::from(regi), PathBuf::from(uj));
+        let mut parok = vec![
+            par("/a/egy.jpg", "/a/uj.jpg"),
+            par("/a/ket.jpg", "/a/uj.jpg"),
+            par("/a/harom.jpg", "/a/masik.jpg"),
+        ];
+        egyertelmuek(&mut parok);
+        assert_eq!(parok, [par("/a/harom.jpg", "/a/masik.jpg")]);
     }
 
     #[test]

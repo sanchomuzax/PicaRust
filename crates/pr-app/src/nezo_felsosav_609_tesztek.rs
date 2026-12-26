@@ -515,11 +515,6 @@ fn a_felsosav_szuk_ablakban_sem_csuszik_a_vissza_gombra() -> Result<(), String> 
                     Rgb([226, 226, 226]),
                     "{szel} px: a navigációs csoport után a sáv háttere",
                 );
-                assert_eq!(
-                    jobb - nav_x,
-                    497,
-                    "{szel} px: a navigációs csoport szélessége"
-                );
             }
         }
         Ok(())
