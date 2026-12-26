@@ -81,10 +81,7 @@ pub(super) fn lapos_mappa_sor(sor: &MappaRendezesiSor) -> OldalsavSor {
         nev: sor.nev.clone(),
         ut: sor.ut.clone(),
         db: sor.kep_db.min(i32::MAX as u64) as i32,
-        melyseg: 0,
-        van_gyerek: false,
-        kibontva: false,
-        koztes: false,
+        ..OldalsavSor::default()
     }
 }
 
@@ -92,12 +89,7 @@ fn elvalaszto_sor(nev: String) -> OldalsavSor {
     OldalsavSor {
         fajta: "year",
         nev,
-        ut: String::new(),
-        db: 0,
-        melyseg: 0,
-        van_gyerek: false,
-        kibontva: false,
-        koztes: false,
+        ..OldalsavSor::default()
     }
 }
 
@@ -105,11 +97,6 @@ pub(super) fn rejtett_csoport_sor(nev: String) -> OldalsavSor {
     OldalsavSor {
         fajta: "hidden",
         nev,
-        ut: String::new(),
-        db: 0,
-        melyseg: 0,
-        van_gyerek: false,
-        kibontva: false,
-        koztes: false,
+        ..OldalsavSor::default()
     }
 }

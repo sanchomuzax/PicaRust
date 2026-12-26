@@ -28,11 +28,6 @@ use crate::rendszermappak_windows::ValodiMappak;
 pub const BEALLITAS_FAJL: &str = "beallitasok.ini";
 /// A mappapanel szélességének programbeállítás-kulcsa.
 pub(crate) const KULCS_OLDALSAV_SZELESSEG: &str = "view/folderPaneWidth";
-/// A saját gyűjtemények nevei, sorrendje és a fejlécek csukott állapota.
-pub(crate) const KULCS_SAJAT_GYUJTEMENYEK: &str = "view/collections/custom";
-/// A gyűjtemény törlésének és bezárásának „Ne kérdezze meg újra” válasza (#904).
-pub(crate) const KULCS_GYUJTEMENY_TORLES: &str = "confirm/removeCollection/remember";
-pub(crate) const KULCS_GYUJTEMENY_ZARAS: &str = "view/dontAskOnLastCollectionClose";
 /// A néző Enter-gombjának egykattintásos lapozási beállítása.
 pub(crate) const KULCS_EGY_KATTINTAS_KILEPES: &str = "view/singleClickExit";
 /// A néző képaláírás-sávja látszik-e (#610, PicasaPy `view/captionVisible`).
@@ -55,9 +50,10 @@ pub(crate) const KULCS_SZIN_MRU: [&str; 5] = [
 #[path = "beallitas_opciok.rs"]
 mod opciok;
 pub(crate) use opciok::{
-    logikai_ertek, tarolt_beallitas_ful, TaroltBeallitasOpciok, KULCS_ALBUM_KIVETEL_KIHAGYASA,
-    KULCS_EFFEKTEK, KULCS_FRISSITES_ELLENORZES, KULCS_GYORSITOTAR_TORLES, KULCS_NYELV_VARAKOZO,
-    KULCS_SEGEDJELOLESEK, KULCS_TORLES_MEGEROSITES, KULCS_UTOLSO_BEALLITAS_FUL,
+    gyujtemenyek, logikai_ertek, tarolt_beallitas_ful, TaroltBeallitasOpciok,
+    KULCS_ALBUM_KIVETEL_KIHAGYASA, KULCS_EFFEKTEK, KULCS_FRISSITES_ELLENORZES,
+    KULCS_GYORSITOTAR_TORLES, KULCS_NYELV_VARAKOZO, KULCS_SEGEDJELOLESEK, KULCS_TORLES_MEGEROSITES,
+    KULCS_UTOLSO_BEALLITAS_FUL,
 };
 
 /// A felirat átvételének "Ne kérdezze meg újra" jelölője (`ConfirmDialog`).
@@ -82,8 +78,6 @@ pub struct TaroltMappalistaAdat {
     pub(crate) szin_mru: [Option<String>; 5],
     pub(crate) felirat_atvetel_kihagyva: Option<String>,
     pub(crate) utolso_mappa: Option<String>,
-    pub(crate) sajat_gyujtemenyek: Option<String>,
-    pub(crate) gyujtemeny_elhallgatva: Vec<String>,
     pub(crate) opciok: Box<TaroltBeallitasOpciok>,
 }
 
@@ -186,10 +180,6 @@ fn ertelmez(tartalom: &str) -> TaroltMappalistaAdat {
             KULCS_CELLA_MERET => adat.cella_meret = Some(ertek),
             KULCS_FELIRAT_ATVETEL_KIHAGYASA => adat.felirat_atvetel_kihagyva = Some(ertek),
             KULCS_UTOLSO_MAPPA => adat.utolso_mappa = Some(utvonal_dekodol(&ertek)),
-            KULCS_SAJAT_GYUJTEMENYEK => adat.sajat_gyujtemenyek = Some(ertek),
-            KULCS_GYUJTEMENY_TORLES | KULCS_GYUJTEMENY_ZARAS if ertek == "true" => {
-                adat.gyujtemeny_elhallgatva.push(kulcs.to_owned())
-            }
             _ => {
                 let _ = opciok::ertelmez_kulcs(&mut adat.opciok, kulcs, &ertek);
             }

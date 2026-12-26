@@ -91,6 +91,18 @@ fn felirat(tetel: &Tetel) -> String {
     mnemonik_nelkul(&crate::programnev::felirat(tetel.magyar))
 }
 
+/// A rejtett mappán az elrejtés tétele megjelenítés (a tábla `menu.folderHidden` változata).
+fn mostani_felirat(app: &AppWindow, tetel: &Tetel) -> String {
+    let rejtett = tetel.azonosito == "folderMenuHideFolder"
+        && gyujtemeny_lista::rejtett_besorolas(
+            &app.global::<HelyiMenuAllapot>().get_mappa_kategoria(),
+        );
+    match (rejtett, tetel.valtozatok.first()) {
+        (true, Some(valtozat)) => mnemonik_nelkul(&crate::programnev::felirat(valtozat.magyar)),
+        _ => felirat(tetel),
+    }
+}
+
 /// A futásidőben épülő csoportok közül az albumoknak ma nincs forrásuk; a társított programokat
 /// a `panelt_epit` rakja a helyükre.
 fn lathato(tetel: &Tetel, k: Korulmeny<'_>) -> bool {
@@ -224,7 +236,7 @@ fn menu_eleme(
     };
     MenuTetel {
         azonosito: tetel.azonosito.into(),
-        felirat: felirat(tetel).into(),
+        felirat: mostani_felirat(app, tetel).into(),
         gyorsbillentyu: billentyu.into(),
         elvalaszto,
         tiltott: !elvalaszto && almenu < 0 && !elerheto(app, tetel.azonosito),

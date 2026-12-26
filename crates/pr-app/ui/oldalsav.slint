@@ -5,7 +5,7 @@ import { AlbumElem, AlbumokSzakasz } from "albumok.slint";
 import { HelyiMenuAllapot } from "helyimenu.slint";
 import { GyujtemenyAllapot } from "gyujtemeny.slint";
 import { AthelyezesAllapot } from "athelyezes.slint";
-import { ProjektekSzakasz, ProjektAllapot, ExportaltMappa } from "projektek.slint";
+import { ProjektekSzakasz, EgyebekSzakasz, ProjektAllapot, ExportaltMappa } from "projektek.slint";
 
 export { AlbumElem, ProjektAllapot, ExportaltMappa }
 
@@ -27,6 +27,8 @@ export struct MappaElem {
     gyujtemenyben: bool,
     // bezárt gyűjtemény fejléce: a mappái képei nem látszanak a rácsban
     bezart: bool,
+    // a kijelölt mappa további sora (saját gyűjtemény, rejtett csoport)
+    kijelolt: bool,
 }
 
 export struct NezetMenuAllapot {
@@ -145,7 +147,8 @@ export component Oldalsav inherits Rectangle {
     in property <bool> fa-nezet;
     in property <bool> mappak-csukva;
     in-out property <length> gorgetes <=> mappalista.viewport-y;
-    out property <length> lista-magassag: mappalista.visible-height;
+    // a Mappák lista rendelkezésére álló hely (a görgetés ezzel számol)
+    out property <length> lista-magassag: root.lista-hely;
     out property <length> mappak-teteje: albumok-szakasz.height + projektek.height;
 
     callback album-valasztva(string);
@@ -159,6 +162,7 @@ export component Oldalsav inherits Rectangle {
 
     // a Projektek fejléce az Albumok és a Mappák között mindig elfér
     property <length> projekt-fejlec: 22px;
+    property <length> lista-hely: max(0px, root.height - root.mappak-teteje - 22px - egyebek.height);
 
     albumok-szakasz := AlbumokSzakasz {
         x: 0px;
@@ -168,7 +172,8 @@ export component Oldalsav inherits Rectangle {
         aktiv-album: root.aktiv-album;
         csukva: root.albumok-csukva;
         // nyitott Mappák mellett a két lista felezi a helyet, csukottnál az albumoké mind
-        max-lista-magassag: max(0px, root.mappak-csukva ? root.height - 44px - root.projekt-fejlec
+        max-lista-magassag: max(0px, root.mappak-csukva && root.mappak.length == 0
+            ? root.height - 66px - root.projekt-fejlec
             : (root.height - 44px - root.projekt-fejlec) / 2);
         album-valasztva(token) => { root.album-valasztva(token); }
         fejlec-kapcsol => { root.albumfejlec-kapcsol(); }
@@ -179,7 +184,7 @@ export component Oldalsav inherits Rectangle {
         x: 0px;
         y: albumok-szakasz.height;
         width: parent.width;
-        max-lista-magassag: max(0px, (root.height - albumok-szakasz.height - 60px) / 2);
+        max-lista-magassag: max(0px, (root.height - albumok-szakasz.height - 82px) / 2);
     }
 
     // gyűjtemény-fejléc (22px magas; a Projektek szakasz alatt)
@@ -210,9 +215,11 @@ export component Oldalsav inherits Rectangle {
             color: root.mappak-csukva ? #e04a3f : #3b8f00;
         }
 
+        // a PicasaPy `CollectionHeader.qml` helye, mint a többi szakaszfejlécen
         Text {
-            x: 18px;
-            width: parent.width - 44px;
+            x: 16px;
+            y: 1px;
+            width: parent.width - 42px;
             height: parent.height;
             vertical-alignment: center;
             text: root.fejlec-szoveg;
@@ -245,16 +252,16 @@ export component Oldalsav inherits Rectangle {
 
     // mappalista / mappafa (az Albumok szakasz és a Mappák fejléc alatt)
     mappalista := ListView {
-        visible: !root.mappak-csukva;
         x: 0px;
         y: root.mappak-teteje + 22px;
         width: parent.width;
-        height: max(0px, parent.height - root.mappak-teteje - 22px);
+        // az Egyebek a sorok után áll, ha kevés a sor, különben az oldalsáv alján
+        height: min(root.mappak.length * 22px, root.lista-hely);
 
         for mappa[i] in root.mappak: mappa-sor := Rectangle {
             width: parent.width;
             height: 22px;
-            property <bool> kivalasztott: i == root.aktiv-mappa && root.aktiv-album == "" && mappa.fajta != "root" && mappa.fajta != "year" && mappa.fajta != "hidden" && mappa.fajta != "collection";
+            property <bool> kivalasztott: (i == root.aktiv-mappa || mappa.kijelolt) && root.aktiv-album == "" && mappa.fajta != "root" && mappa.fajta != "year" && mappa.fajta != "hidden" && mappa.fajta != "collection";
             // a rácsból húzott képek célsora (PicasaPy `Theme.listDragTarget`, #548)
             property <bool> ejtes-cel: AthelyezesAllapot.huzas && i == AthelyezesAllapot.cel-sor;
             property <bool> vilagos-betu: kivalasztott || ejtes-cel;
@@ -467,6 +474,14 @@ export component Oldalsav inherits Rectangle {
                 }
             }
         }
+    }
+
+    // Egyebek: a mappalista (és a saját gyűjtemények) alatt, a fejléce mindig látszik
+    egyebek := EgyebekSzakasz {
+        x: 0px;
+        y: mappalista.y + mappalista.height;
+        width: parent.width;
+        max-lista-magassag: max(0px, (root.height - root.mappak-teteje - 44px) / 3);
     }
 }
 

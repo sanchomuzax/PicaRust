@@ -12,9 +12,10 @@ use slint::{ComponentHandle, Image, ModelRc, SharedString, VecModel};
 
 use crate::albumok_felulet::AlbumokKezelo;
 use crate::albumok_olvasas::AlbumForras;
-use crate::beallitas_tar::{
-    BeallitasIro, KILEPESI_VARAKOZASI_KERET, KULCS_OLDALSAV_SZELESSEG, KULCS_SAJAT_GYUJTEMENYEK,
+use crate::beallitas_tar::gyujtemenyek::{
+    TaroltGyujtemenyek, KULCS_EGYEB_CSUKOTT, KULCS_SAJAT_GYUJTEMENYEK,
 };
+use crate::beallitas_tar::{BeallitasIro, KILEPESI_VARAKOZASI_KERET, KULCS_OLDALSAV_SZELESSEG};
 use crate::mappalista_nezet::{RendszerMappak, TaroltBeallitas, TaroltErtek};
 use crate::munkasok::figyelt_gyokerek::lathatosag;
 use crate::munkasok::{Foto, InduloBeallitas, Mappa, Munka};
@@ -224,10 +225,7 @@ impl OldalsavKezelo {
         if !self.volt_felhasznaloi_valtas {
             self.modell.alkalmaz_tarolt(&indulo.tarolt.as_tarolt());
         }
-        self.gyujtemenyeket_betolt(
-            indulo.tarolt.sajat_gyujtemenyek.as_deref().unwrap_or(""),
-            &indulo.tarolt.gyujtemeny_elhallgatva,
-        );
+        self.gyujtemenyeket_betolt(app, &indulo.tarolt.opciok.gyujtemenyek);
         // a beállítás előtti húzás a később érkező tárolt értéknél erősebb (#432)
         if !self.volt_szelesseg_felhasznaloi_valtas && !app.get_oldalsav_korai_huzas() {
             app.set_oldalsav_szelesseg(ertelmezett_oldalsav_szelesseg(
@@ -318,6 +316,15 @@ impl OldalsavKezelo {
         }
         if fuggoben_lezarhato {
             self.fuggoben_uj_kep_mappak.clear();
+        }
+    }
+
+    /// A kattintott mappa megjegyzése; keresés közben az olvasatlan jelölés marad (a PicasaPy
+    /// `selectFolderKeepSearch`-t hív, az nem töröl).
+    fn valasztas_feljegyzese(&mut self, app: &AppWindow, ut: &str) {
+        self.utolso_mappat_ment(ut);
+        if !kereses_aktiv(app) {
+            self.olvasatlan_torlese(ut);
         }
     }
 
@@ -440,10 +447,6 @@ impl crate::idorend_felulet::Mappaforras for OldalsavKezelo {
         self.modell.lapos_sorok()
     }
 
-    fn zart_mappak(&self) -> HashSet<std::path::PathBuf> {
-        self.modell.zart_mappak()
-    }
-
     fn albumlista(&self) -> &crate::albumlista::AlbumLista {
         &self.albumok.albumlista
     }
@@ -494,24 +497,13 @@ pub(super) fn bekot_visszahivasok(
             let mut ok = ok.borrow_mut();
             let valasztott = ok.modell.sor_kattintas(idx);
             if let Some(ut) = valasztott.as_deref() {
-                ok.utolso_mappat_ment(ut);
-                // aktív keresésnél a PicasaPy `selectFolderKeepSearch`-t hív, az nem töröl
-                if !kereses_aktiv(&app) {
-                    ok.olvasatlan_torlese(ut);
-                }
+                ok.valasztas_feljegyzese(&app, ut);
             }
             ok.szinkronizal(&app);
             valasztott
         };
         if let Some(ut) = ut {
-            if ok.borrow().albumok.aktiv_e() {
-                let _ = felulet_ki.send(super::FeluletiEsemeny::MappaUtValasztva(ut));
-                return;
-            }
-            if let Some(mappa) = a.borrow().mappa_index_ut(&ut) {
-                let _ = felulet_ki.send(super::FeluletiEsemeny::MappaValasztva(mappa));
-            }
-            gorgetes_mappara(&app, &a, &ut);
+            valasztott_mappara(&app, &a, &ok, &felulet_ki, ut);
         }
     });
 
@@ -532,7 +524,7 @@ pub(super) fn bekot_visszahivasok(
     });
 
     crate::albumok_felulet::bekot_visszahivasok(app, oldalsav_kezelo, &felulet_ki_eredeti);
-    gyujtemenyek::bekot(app, oldalsav_kezelo, &felulet_ki_eredeti);
+    gyujtemenyek::bekot(app, allapot, oldalsav_kezelo, &felulet_ki_eredeti);
 
     let (gyenge, ok) = (app.as_weak(), Rc::clone(oldalsav_kezelo));
     app.on_fa_ag_kapcsol(move |sor_index| {
@@ -569,6 +561,24 @@ pub(super) fn bekot_visszahivasok(
             );
         })
     });
+}
+
+/// A kiválasztott mappa utóélete: albumnézetből a mappára vált, különben a rácsban odaugrik.
+fn valasztott_mappara(
+    app: &AppWindow,
+    allapot: &Rc<RefCell<Allapot>>,
+    kezelo: &Rc<RefCell<OldalsavKezelo>>,
+    felulet_ki: &Sender<super::FeluletiEsemeny>,
+    ut: String,
+) {
+    if kezelo.borrow().albumok.aktiv_e() {
+        let _ = felulet_ki.send(super::FeluletiEsemeny::MappaUtValasztva(ut));
+        return;
+    }
+    if let Some(mappa) = allapot.borrow().mappa_index_ut(&ut) {
+        let _ = felulet_ki.send(super::FeluletiEsemeny::MappaValasztva(mappa));
+    }
+    gorgetes_mappara(app, allapot, &ut);
 }
 
 /// Végrehajtja egy Nézet ▸ Mappanézet menütétel választását és a beállítás mentését.

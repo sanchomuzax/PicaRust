@@ -544,6 +544,7 @@ pub(super) fn ugyanaz_a_sor(a: &MappaElem, b: &MappaElem) -> bool {
         borito,
         van_borito,
         koztes,
+        kijelolt,
     } = a;
     *nev == b.nev
         && *db == b.db
@@ -557,6 +558,7 @@ pub(super) fn ugyanaz_a_sor(a: &MappaElem, b: &MappaElem) -> bool {
         && *kibontva == b.kibontva
         && *olvasatlan == b.olvasatlan
         && *koztes == b.koztes
+        && *kijelolt == b.kijelolt
         && *van_borito == b.van_borito
         && (!van_borito || *borito == b.borito)
 }

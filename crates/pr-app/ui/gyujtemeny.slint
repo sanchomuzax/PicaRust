@@ -196,6 +196,8 @@ component MegerositoKerdes inherits Rectangle {
     in property <string> folytatas;
     in property <string> igen;
     in property <length> igen-szeles;
+    // a jelölő a Tabbal kap fókuszt; a gombokon a PicasaPy-ban sincs látható fókusz
+    in property <bool> jelolo-fokusz;
     property <length> cim-magas: root.cim == "" ? 0px : 29px;
     property <int> sorok: felso.sorok + (root.folytatas == "" ? 0 : 1 + also.sorok);
 
@@ -234,7 +236,7 @@ component MegerositoKerdes inherits Rectangle {
         height: 14px;
         background: #ffffff;
         border-width: 1px;
-        border-color: #b8b8b8;
+        border-color: root.jelolo-fokusz ? #698697 : #b8b8b8;
         border-radius: 2px;
         if GyujtemenyAllapot.ne-kerdezzen: Image {
             x: 0px;
@@ -309,11 +311,24 @@ export component GyujtemenyParbeszed inherits Rectangle {
         y: 0px;
         width: parent.width;
         height: parent.height;
+        // a kérdés fókusza: -1 sehol, 0 jelölő, 1 Igen, 2 Nem, 3 Mégse (PicasaPy `ConfirmDialog`:
+        // nyitáskor egyik gombon sincs, az Enter csak a fókuszban lévő Igen és Nem gombon hat)
+        property <int> fokusz: -1;
         key-pressed(esemeny) => {
             if (esemeny.text == Key.Escape) {
                 GyujtemenyAllapot.megse();
+            } else if (GyujtemenyAllapot.eldontendo()) {
+                if (esemeny.text == Key.Backtab
+                    || (esemeny.text == Key.Tab && esemeny.modifiers.shift)) {
+                    self.fokusz = self.fokusz < 0 ? 1 : mod(self.fokusz + 3, 4);
+                } else if (esemeny.text == Key.Tab) {
+                    self.fokusz = mod(self.fokusz + 1, 4);
+                } else if (esemeny.text == Key.Return && self.fokusz == 1) {
+                    GyujtemenyAllapot.elfogad();
+                } else if (esemeny.text == Key.Return && self.fokusz == 2) {
+                    GyujtemenyAllapot.megse();
+                }
             } else if (esemeny.text == Key.Return
-                && !GyujtemenyAllapot.eldontendo()
                 && !GyujtemenyAllapot.ures(GyujtemenyAllapot.nev)) {
                 GyujtemenyAllapot.elfogad();
             }
@@ -328,6 +343,7 @@ export component GyujtemenyParbeszed inherits Rectangle {
         if GyujtemenyAllapot.parbeszed == GyujtemenyParbeszedFajta.torles: MegerositoKerdes {
             x: floor((root.width - self.width) / 2 / 1px) * 1px;
             y: floor((root.height - self.height) / 2 / 1px) * 1px;
+            jelolo-fokusz: billentyuk.fokusz == 0;
             kerdes: GyujtemenyAllapot.kerdes;
             igen: "Igen";
             igen-szeles: 44px;
@@ -335,6 +351,7 @@ export component GyujtemenyParbeszed inherits Rectangle {
         if GyujtemenyAllapot.parbeszed == GyujtemenyParbeszedFajta.bezaras: MegerositoKerdes {
             x: floor((root.width - self.width) / 2 / 1px) * 1px;
             y: floor((root.height - self.height) / 2 / 1px) * 1px;
+            jelolo-fokusz: billentyuk.fokusz == 0;
             cim: "Bezárja a legutóbbi gyűjteményt?";
             kerdes: "Az utolsó gyűjteményének bezárására készül. Az indexképek területén egyetlen kép sem lesz látható. Folytatja?";
             folytatas: "Egy gyűjtemény megnyitásához kattintson duplán a nevére, vagy kattintson a mellette lévő ikonra.";

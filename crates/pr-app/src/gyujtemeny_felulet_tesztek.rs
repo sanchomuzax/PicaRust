@@ -13,6 +13,7 @@ use slint::{ComponentHandle, LogicalPosition, Model, SharedString};
 
 use super::super::super::mappalista_felulet_tesztek::{rajz, TesztGyorstar};
 use super::super::super::*;
+use crate::felulet_generalt::ProjektAllapot;
 use crate::kepernyokep::{picasapy_referencia_fajl, png_osszevetese};
 use crate::mappalista_nezet::RendszerMappak;
 use crate::ures_allapot::tesztek::probaablak;
@@ -31,8 +32,13 @@ struct Proba {
 }
 
 impl Proba {
-    /// A program indulása a megadott képtárral és adatmappával, a háttérbeolvasással.
+    /// A program indulása a megadott kétmappás képtárral és adatmappával.
     fn indit(gyoker: &Path, gyorstar: &Path) -> Result<Self, String> {
+        Self::indit_mappakkal(gyoker, gyorstar, 2)
+    }
+
+    /// Indulás a háttérbeolvasással; `mappa_db` a rejtetlen mappák száma.
+    fn indit_mappakkal(gyoker: &Path, gyorstar: &Path, mappa_db: usize) -> Result<Self, String> {
         let (ablak, app) = probaablak()?;
         let kezelo = Kezelo::teszt_uj(
             &app,
@@ -65,18 +71,13 @@ impl Proba {
             kezelo,
             menusorok,
         };
-        // a csukott gyűjtemény mappái nem sorok: a fejléc darabszáma számolja őket
+        // minden mappa vagy a Mappák listáján, vagy a Projektek, illetve az Egyebek alatt áll
         proba.var("a mappalista betöltése", |p| {
-            let mappak: i32 = p
-                .mappak()
-                .iter()
-                .map(|sor| match (sor.fajta.as_str(), sor.kibontva) {
-                    ("folder", _) => 1,
-                    ("collection", false) => sor.db,
-                    _ => 0,
-                })
-                .sum();
-            mappak == 2
+            let allapot = p.app.global::<ProjektAllapot>();
+            p.lista().len()
+                + allapot.get_projekt_mappak().row_count()
+                + allapot.get_egyeb_mappak().row_count()
+                == mappa_db
         })?;
         Ok(proba)
     }
@@ -157,6 +158,36 @@ impl Proba {
                 _ => sor.nev.to_string(),
             })
             .collect()
+    }
+
+    /// A Mappák listájának sorai név szerint (a dátum szerinti sorrend közömbös).
+    fn lista(&self) -> Vec<String> {
+        let mut sorok: Vec<String> = self
+            .mappak()
+            .iter()
+            .filter(|sor| sor.fajta == "folder" && !sor.gyujtemenyben)
+            .map(|sor| sor.nev.to_string())
+            .collect();
+        sorok.sort();
+        sorok
+    }
+
+    /// A saját gyűjtemények fejlécei és sorai, a megjelenés sorrendjében.
+    fn gyujtemenyek(&self) -> Vec<String> {
+        let sorok = self.sorok();
+        let eleje = sorok
+            .iter()
+            .position(|sor| sor.starts_with('#'))
+            .unwrap_or(sorok.len());
+        sorok[eleje..].to_vec()
+    }
+
+    /// A saját gyűjtemény mappasorának sorszáma.
+    fn tag_sora(&self, nev: &str) -> Result<usize, String> {
+        self.mappak()
+            .iter()
+            .position(|sor| sor.gyujtemenyben && sor.nev == nev)
+            .ok_or_else(|| format!("nincs gyűjtemény-sor: {nev}; sorok: {:?}", self.sorok()))
     }
 
     /// Rendezve, ahol a Mappák sorrendje (dátum szerint) közömbös.
@@ -384,8 +415,9 @@ fn gyujtemeny_904_letrehozas_athelyezes_atnevezes_torles_es_ujrainditas() -> Ere
     proba.var("a mappa az új gyűjteményben", |p| {
         p.sorok().contains(&"#Utazás (1)".to_owned())
     })?;
-    // a saját gyűjtemény a Mappák után áll, ahogy a PicasaPy-ban
-    assert_eq!(proba.sorok(), ["2026-nyar", "#Utazás (1)", "  2025-tel"]);
+    // a mappa a Mappák alatt marad, a saját gyűjtemény utána áll, ahogy a PicasaPy-ban
+    assert_eq!(proba.lista(), ["2025-tel", "2026-nyar"]);
+    assert_eq!(proba.gyujtemenyek(), ["#Utazás (1)", "  2025-tel"]);
     let tel = ini(&gyoker.0, "2025-tel");
     assert!(tel.contains("P2category=Utazás"), "{tel:?}");
     assert!(tel.contains("P2name=Tél\r\n"), "{tel:?}");
@@ -399,7 +431,10 @@ fn gyujtemeny_904_letrehozas_athelyezes_atnevezes_torles_es_ujrainditas() -> Ere
     proba.var("két mappa a gyűjteményben", |p| {
         p.sorok().contains(&"#Utazás (2)".to_owned())
     })?;
-    assert_eq!(proba.sorok(), ["#Utazás (2)", "  2025-tel", "  2026-nyar"]);
+    assert_eq!(
+        proba.gyujtemenyek(),
+        ["#Utazás (2)", "  2025-tel", "  2026-nyar"]
+    );
     assert!(ini(&gyoker.0, "2026-nyar").contains("P2category=Utazás"));
 
     // foglalt név: a párbeszéd nyitva marad a hibával, az Esc bezárja
@@ -429,17 +464,20 @@ fn gyujtemeny_904_letrehozas_athelyezes_atnevezes_torles_es_ujrainditas() -> Ere
     // a becsukás a fejlécre kattintva, és újraindítás után is megmarad
     let fejlec = proba.sor_kozepe("collection", "Utazások")?;
     proba.kattint(fejlec, PointerEventButton::Left);
-    assert_eq!(proba.sorok(), ["#Utazások (2)"]);
+    assert_eq!(proba.gyujtemenyek(), ["#Utazások (2)"]);
+    assert_eq!(proba.lista(), ["2025-tel", "2026-nyar"]);
     proba.mentes_bevarasa();
     drop(proba);
 
     let (kepek_gyoker, adat) = (gyoker.0.clone(), gyorstar.0.clone());
     uj_munkamenetben(kepek_gyoker.clone(), adat, move |mut proba| {
-        assert_eq!(proba.sorok(), ["#Utazások (2)"]);
+        proba.var("a becsukott gyűjtemény", |p| {
+            p.gyujtemenyek() == ["#Utazások (2)"]
+        })?;
         let fejlec = proba.sor_kozepe("collection", "Utazások")?;
         proba.kattint(fejlec, PointerEventButton::Left);
         assert_eq!(
-            proba.sorok(),
+            proba.gyujtemenyek(),
             ["#Utazások (2)", "  2025-tel", "  2026-nyar"]
         );
 
@@ -479,10 +517,9 @@ fn gyujtemeny_904_a_torles_kerdese_elhallgattathato() -> Eredmeny904 {
     )?;
     let gyorstar = TesztGyorstar::uj("904-elhallgat-adat")?;
     let mut proba = Proba::indit(&gyoker.0, &gyorstar.0)?;
-    assert_eq!(
-        proba.sorok(),
-        ["#Egy (1)", "  2025-tel", "#Kettő (1)", "  2026-nyar"]
-    );
+    proba.var("a két gyűjtemény", |p| {
+        p.gyujtemenyek() == ["#Egy (1)", "  2025-tel", "#Kettő (1)", "  2026-nyar"]
+    })?;
 
     proba.menubol("collection", "Egy", &["Gyűjtemény eltávolítása"])?;
     proba.kattint(
@@ -505,8 +542,8 @@ fn gyujtemeny_904_a_torles_kerdese_elhallgattathato() -> Eredmeny904 {
     proba.mentes_bevarasa();
     let beallitas = crate::beallitas_tar::beolvas(&gyorstar.0);
     assert_eq!(
-        beallitas.gyujtemeny_elhallgatva,
-        [crate::beallitas_tar::KULCS_GYUJTEMENY_TORLES]
+        beallitas.opciok.gyujtemenyek.elhallgatva,
+        [crate::beallitas_tar::gyujtemenyek::KULCS_GYUJTEMENY_TORLES]
     );
     Ok(())
 }
@@ -564,9 +601,11 @@ fn gyujtemeny_904_a_bezaras_elrejti_a_kepeket_es_ujrainditas_utan_is_ervenyes() 
     assert_eq!(proba.parbeszed(), GyujtemenyParbeszedFajta::Nincs);
     assert!(proba.bezart("Egy"));
     proba.var("az első gyűjtemény képe eltűnik", |p| p.lathato() == 1)?;
+    // a mappa a Mappák alatt marad, a bezárt gyűjtemény alatt nincs sora
+    assert_eq!(proba.lista(), ["2025-tel", "2026-nyar"]);
     assert_eq!(
-        proba.sorok(),
-        ["#Egy (1)", "  2025-tel", "#Kettő (1)", "  2026-nyar"]
+        proba.gyujtemenyek(),
+        ["#Egy (1)", "#Kettő (1)", "  2026-nyar"]
     );
 
     // az utolsó előtt kérdés: a Nem nem zár be, az Igen igen
@@ -608,30 +647,6 @@ fn gyujtemeny_904_a_bezaras_elrejti_a_kepeket_es_ujrainditas_utan_is_ervenyes() 
     })
 }
 
-/// Egy kivágás összevetése a PicasaPy offscreen képével; 5 % fölött a próba bukik.
-fn hasonlit(
-    kep: &RgbImage,
-    allapot: &str,
-    fajl: &str,
-    (x, y, szeles, magas): (u32, u32, u32, u32),
-    kimenet: &Path,
-) -> Eredmeny904 {
-    let kivagas = image::imageops::crop_imm(kep, x, y, szeles, magas).to_image();
-    let sajat = kimenet.join(fajl);
-    kivagas.save(&sajat).map_err(|h| h.to_string())?;
-    let referencia = picasapy_referencia_fajl(&format!("picasapy-gyujtemeny/{fajl}"))?;
-    let elteres = png_osszevetese(&sajat, &referencia, 64)?;
-    let sor = format!(
-        "FELULETHUSEG: {allapot} terulet={x},{y},{szeles}x{magas} kuszob=64 eltero={}/{}\n",
-        elteres.eltero_pixel, elteres.osszes_pixel
-    );
-    std::io::Write::write_all(&mut std::io::stdout(), sor.as_bytes()).map_err(|h| h.to_string())?;
-    match elteres.egyezik(0.05) {
-        true => Ok(()),
-        false => Err(format!("{allapot}: 5 % fölötti eltérés: {sor}")),
-    }
-}
-
 #[test]
 fn gyujtemeny_904_kepe_egyezik_a_picasapy_kepevel() -> Eredmeny904 {
     let gyoker = keptar("904-kep", [Some("[Picasa]\r\nP2category=Utazás\r\n"), None])?;
@@ -654,7 +669,7 @@ fn gyujtemeny_904_kepe_egyezik_a_picasapy_kepevel() -> Eredmeny904 {
     let kep = proba.kep();
     let mut bukott = Vec::new();
     let fejlec = teteje(&proba, "collection", "Utazás")?;
-    let mappasor = teteje(&proba, "folder", "2025-tel")?;
+    let mappasor = proba.sor_teteje(proba.tag_sora("2025-tel")?).round() as u32;
     for (allapot, fajl, y) in [
         (
             "gyujtemeny-fejlec",
@@ -667,13 +682,13 @@ fn gyujtemeny_904_kepe_egyezik_a_picasapy_kepevel() -> Eredmeny904 {
             mappasor,
         ),
     ] {
-        bukott.extend(hasonlit(&kep, allapot, fajl, (0, y, 240, 22), &kimenet.0).err());
+        bukott.extend(szakaszok::hasonlit(&kep, allapot, fajl, (0, y, 240, 22), &kimenet.0).err());
     }
 
     proba.jelzore_kattint("Utazás")?;
     let kep = proba.kep();
     bukott.extend(
-        hasonlit(
+        szakaszok::hasonlit(
             &kep,
             "gyujtemeny-fejlec-zart",
             "picasapy-gyujtemeny-fejlec-zart.png",
@@ -687,7 +702,7 @@ fn gyujtemeny_904_kepe_egyezik_a_picasapy_kepevel() -> Eredmeny904 {
     proba.uj_gyujtemeny("2026-nyar")?;
     let kep = proba.kep();
     bukott.extend(
-        hasonlit(
+        szakaszok::hasonlit(
             &kep,
             "uj-gyujtemeny",
             "picasapy-uj-gyujtemeny.png",
@@ -700,7 +715,7 @@ fn gyujtemeny_904_kepe_egyezik_a_picasapy_kepevel() -> Eredmeny904 {
     proba.billentyu(Key::Return.into());
     let kep = proba.kep();
     bukott.extend(
-        hasonlit(
+        szakaszok::hasonlit(
             &kep,
             "foglalt-nev",
             "picasapy-foglalt-nev.png",
@@ -714,7 +729,7 @@ fn gyujtemeny_904_kepe_egyezik_a_picasapy_kepevel() -> Eredmeny904 {
     proba.menubol("collection", "Utazás", &["Gyűjtemény eltávolítása"])?;
     let kep = proba.kep();
     bukott.extend(
-        hasonlit(
+        szakaszok::hasonlit(
             &kep,
             "gyujtemeny-torles",
             "picasapy-gyujtemeny-torles.png",
@@ -736,7 +751,7 @@ fn gyujtemeny_904_kepe_egyezik_a_picasapy_kepevel() -> Eredmeny904 {
     proba.jelzore_kattint("Utazás")?;
     let kep = proba.kep();
     bukott.extend(
-        hasonlit(
+        szakaszok::hasonlit(
             &kep,
             "gyujtemeny-bezaras",
             "picasapy-gyujtemeny-bezaras.png",
@@ -752,3 +767,6 @@ fn gyujtemeny_904_kepe_egyezik_a_picasapy_kepevel() -> Eredmeny904 {
         false => Err(bukott.join("\n")),
     }
 }
+
+#[path = "gyujtemeny_szakaszok_904_tesztek.rs"]
+mod szakaszok;

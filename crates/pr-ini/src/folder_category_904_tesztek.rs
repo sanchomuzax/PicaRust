@@ -3,8 +3,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::folder_category::{
-    is_custom_collection_category, read_folder_category, set_folder_category, with_folder_category,
-    without_folder_category, FOLDERS_ON_DISK_CATEGORY,
+    clear_folder_category, is_custom_collection_category, read_folder_category,
+    set_folder_category, with_folder_category, without_folder_category, FOLDERS_ON_DISK_CATEGORY,
 };
 use crate::IniDocument;
 
@@ -86,6 +86,23 @@ fn gyujtemeny_besorolas_904_a_beepitett_kategoriak_nem_sajatak() {
 #[test]
 fn gyujtemeny_besorolas_904_a_fajliras_hiba_eseten_hibat_ad() -> Result<(), String> {
     let proba = ProbaMappa::uj()?;
+    // a célútvonalon mappa áll: a megírt átmeneti fájlt nem lehet a helyére tenni
+    fs::create_dir(proba.0.join(".picasa.ini")).map_err(|hiba| hiba.to_string())?;
+
+    assert!(set_folder_category(&proba.0, "Kedvencek").is_err());
+
+    let maradek: Vec<_> = fs::read_dir(&proba.0)
+        .map_err(|hiba| hiba.to_string())?
+        .filter_map(Result::ok)
+        .map(|bejegyzes| bejegyzes.file_name())
+        .collect();
+    assert_eq!(maradek, [".picasa.ini"], "átmeneti fájl maradt");
+    Ok(())
+}
+
+#[test]
+fn gyujtemeny_besorolas_904_a_meglevo_ini_tartalma_megmarad() -> Result<(), String> {
+    let proba = ProbaMappa::uj()?;
     fs::write(
         proba.0.join(".picasa.ini"),
         b"[Picasa]\r\nname=Ny\xc3\xa1r\r\n",
@@ -97,5 +114,30 @@ fn gyujtemeny_besorolas_904_a_fajliras_hiba_eseten_hibat_ad() -> Result<(), Stri
         mentett,
         b"[Picasa]\r\nname=Ny\xc3\xa1r\r\nP2category=Kedvencek\r\n"
     );
+    Ok(())
+}
+
+#[test]
+fn gyujtemeny_besorolas_904_a_torles_nem_hoz_letre_ures_init() -> Result<(), String> {
+    let proba = ProbaMappa::uj()?;
+
+    clear_folder_category(&proba.0).map_err(|hiba| hiba.to_string())?;
+
+    assert!(!proba.0.join(".picasa.ini").exists());
+    Ok(())
+}
+
+#[test]
+fn gyujtemeny_besorolas_904_a_torles_a_regi_ini_besorolasat_is_felulirja() -> Result<(), String> {
+    let proba = ProbaMappa::uj()?;
+    fs::write(proba.0.join("Picasa.ini"), b"[Picasa]\r\ncategory=Regi\r\n")
+        .map_err(|hiba| hiba.to_string())?;
+
+    clear_folder_category(&proba.0).map_err(|hiba| hiba.to_string())?;
+
+    // az új fájl kell, különben a régi fájl besorolása tovább érvényesülne
+    let uj = fs::read(proba.0.join(".picasa.ini")).map_err(|hiba| hiba.to_string())?;
+    let dokumentum = IniDocument::parse(&uj).map_err(|hiba| hiba.to_string())?;
+    assert_eq!(read_folder_category(&dokumentum), None);
     Ok(())
 }

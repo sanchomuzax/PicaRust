@@ -12,22 +12,25 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use pr_index::mappa_rendezes::MappaRendezesiSor;
+use pr_ini::folder_category::HIDDEN_FOLDERS_CATEGORY;
 use slint::{Image, SharedString};
 
 use crate::gyujtemeny_lista::{self, Gyujtemeny};
-use crate::mappafa::{self, MappaBemenet, SorFajta};
+use crate::mappafa::{self, MappaBemenet};
 use crate::mappalista_nezet::{
-    GyokerToken, MappalistaKimenet, MappalistaNezetAllapot, MenuTetel, RendszerMappak,
-    TaroltBeallitas, ValasztasEredmeny,
+    MappalistaKimenet, MappalistaNezetAllapot, MenuTetel, RendszerMappak, TaroltBeallitas,
+    ValasztasEredmeny,
 };
 use crate::munkasok::Mappa;
 use crate::{MappaElem, NezetMenuAllapot};
 
 #[path = "oldalsav_elvalasztok.rs"]
 mod elvalasztok;
-use elvalasztok::{lapos_mappa_sor, rejtett_csoport_sor};
 #[path = "oldalsav_gyujtemenyek.rs"]
 mod gyujtemenyek;
+#[path = "oldalsav_sorok.rs"]
+mod sorepites;
+pub(crate) use gyujtemenyek::{BeepitettSor, Valtas};
 
 pub(crate) const HONAPOK: [&str; 12] = [
     "Január",
@@ -44,7 +47,19 @@ pub(crate) const HONAPOK: [&str; 12] = [
     "December",
 ];
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// A sor helye a hasábon; ugyanaz a mappa több helyen is állhat.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+enum Csoport {
+    /// A Mappák listája vagy fája.
+    #[default]
+    Lista,
+    /// Egy saját gyűjtemény alatti sor.
+    Gyujtemeny,
+    /// A fanézet Rejtett mappák csoportja: a mappa a fában is megvan.
+    RejtettMasolat,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 struct OldalsavSor {
     fajta: &'static str,
     nev: String,
@@ -54,6 +69,7 @@ struct OldalsavSor {
     van_gyerek: bool,
     kibontva: bool,
     koztes: bool,
+    csoport: Csoport,
 }
 
 /// A bal oldalsáv és nézetmenü teljes állapota, lemezolvasás nélkül.
@@ -72,6 +88,10 @@ pub struct OldalsavModell {
     olvasatlan_mappak: HashMap<String, PathBuf>,
     lapos_sorok: Vec<MappaRendezesiSor>,
     gyujtemenyek: Vec<Gyujtemeny>,
+    /// Igaz, ha a tárolt gyűjtemény-definíciók már megérkeztek.
+    gyujtemenyek_betoltve: bool,
+    /// A betöltés előtt végzett változtatások: a tárolt listára is érvényesek.
+    koztes_valtasok: Vec<Valtas>,
     rejtett_lapos_utak: HashSet<String>,
     fa_bemenet: Vec<MappaBemenet>,
     utolso_sorok: Vec<OldalsavSor>,
@@ -102,6 +122,8 @@ impl OldalsavModell {
             olvasatlan_mappak: HashMap::new(),
             lapos_sorok: Vec::new(),
             gyujtemenyek: Vec::new(),
+            gyujtemenyek_betoltve: false,
+            koztes_valtasok: Vec::new(),
             rejtett_lapos_utak: HashSet::new(),
             fa_bemenet: Vec::new(),
             utolso_sorok: Vec::new(),
@@ -154,6 +176,7 @@ impl OldalsavModell {
     pub fn elso_lathato_mappa(&self) -> Option<&str> {
         self.lapos_sorok
             .iter()
+            .filter(|sor| !gyujtemenyek::kulon_szakaszban(sor.kategoria.as_deref()))
             .find(|sor| !self.rejtett_lapos_utak.contains(&sor.ut))
             .map(|sor| sor.ut.as_str())
     }
@@ -174,7 +197,6 @@ impl OldalsavModell {
         let lapos_sorok = lathato_sorok;
         self.fa_bemenet = lapos_sorok
             .iter()
-            .filter(|sor| !gyujtemenyek::sajat_besorolas(sor.kategoria.as_deref()))
             .map(|sor| MappaBemenet {
                 path: sor.ut.clone(),
                 count: u128::from(sor.kep_db),
@@ -312,6 +334,7 @@ impl OldalsavModell {
     /// Összecsukja vagy kinyitja a teljes mappalistát a fejlécen.
     pub fn fejlec_kapcsol(&mut self) {
         self.csukott = !self.csukott;
+        self.ujraepit();
     }
 
     /// Igaz, ha a mappalista fejléc alatt össze van csukva.
@@ -343,7 +366,10 @@ impl OldalsavModell {
     pub fn mappa_db(&self) -> usize {
         self.lapos_sorok
             .iter()
-            .filter(|sor| !gyujtemenyek::sajat_besorolas(sor.kategoria.as_deref()))
+            .filter(|sor| {
+                self.rejtett_lapos_utak.contains(&sor.ut)
+                    || !gyujtemenyek::kulon_szakaszban(sor.kategoria.as_deref())
+            })
             .count()
     }
 
@@ -409,7 +435,7 @@ impl OldalsavModell {
                     .iter()
                     .enumerate()
                     .filter(|(_, sor)| egyezik(sor))
-                    .min_by_key(|(_, sor)| sor.melyseg)
+                    .min_by_key(|(_, sor)| (sor.csoport != Csoport::Lista, sor.melyseg))
                     .map(|(index, _)| index)
             })
             .and_then(|index| i32::try_from(index).ok())
@@ -419,9 +445,11 @@ impl OldalsavModell {
     /// Előállítja a Slint `VecModel<MappaElem>` sorait, opcionális előnézeti borítókkal.
     pub fn slint_elemek(&self, boritok: &HashMap<String, Image>) -> Vec<MappaElem> {
         let mutat_boritot = self.belyegkepek_latszanak();
+        let kijeloltek = self.kijelolt_sorok();
         self.utolso_sorok
             .iter()
-            .map(|sor| {
+            .enumerate()
+            .map(|(index, sor)| {
                 let borito = if mutat_boritot && sor.fajta == "folder" {
                     boritok.get(&sor.ut).cloned()
                 } else {
@@ -429,6 +457,9 @@ impl OldalsavModell {
                 };
                 let kategoria = if sor.fajta == "collection" {
                     Some(sor.nev.as_str())
+                } else if self.rejtett_lapos_utak.contains(&sor.ut) {
+                    // a rejtett mappa menüje a megjelenítést kínálja, az áthelyezést nem
+                    Some(HIDDEN_FOLDERS_CATEGORY)
                 } else {
                     self.lapos_sorok
                         .iter()
@@ -440,8 +471,8 @@ impl OldalsavModell {
                     db: sor.db,
                     fajta: SharedString::from(sor.fajta),
                     kategoria: SharedString::from(kategoria.unwrap_or_default()),
-                    gyujtemenyben: sor.fajta == "folder"
-                        && gyujtemenyek::sajat_besorolas(kategoria),
+                    gyujtemenyben: sor.csoport == Csoport::Gyujtemeny,
+                    kijelolt: kijeloltek.contains(&index),
                     bezart: sor.fajta == "collection" && self.gyujtemeny_bezart(&sor.nev),
                     // a fanézet csak a gyökérsort szedi félkövérrel (PicasaPy `FolderHierarchyView`)
                     olvasatlan: !self.nezet.fa_nezet()
@@ -462,8 +493,10 @@ impl OldalsavModell {
     }
 
     fn gyujtemeny_kapcsol(&mut self, nev: &str) {
-        self.gyujtemenyek = gyujtemeny_lista::csukas_valt(&self.gyujtemenyek, nev);
-        self.ujraepit();
+        let csukott = self.gyujtemenyek.iter().any(|gy| {
+            gy.csukott && gyujtemeny_lista::kulcs(&gy.nev) == gyujtemeny_lista::kulcs(nev)
+        });
+        self.gyujtemeny_valtas(Valtas::Csukott(nev.to_owned(), !csukott));
     }
 
     fn gyorsparancsok_elerhetosege(&self) -> (bool, bool) {
@@ -497,66 +530,6 @@ impl OldalsavModell {
             &self.fa_rendszermappak,
         )
     }
-
-    pub(crate) fn ujraepit(&mut self) {
-        self.utolso_sorok = match self.kimenet() {
-            MappalistaKimenet::Lapos { sorok, .. } => {
-                let (sajat, alap): (Vec<_>, Vec<_>) = sorok
-                    .into_iter()
-                    .partition(|sor| gyujtemenyek::sajat_besorolas(sor.kategoria.as_deref()));
-                let (lathato, rejtett): (Vec<_>, Vec<_>) = alap
-                    .into_iter()
-                    .partition(|sor| !self.rejtett_lapos_utak.contains(&sor.ut));
-                let mut kimenet = self.lapos_sorok_elvalasztokkal(&lathato);
-                kimenet.extend(gyujtemenyek::sorok(&self.gyujtemenyek, &sajat));
-                if !rejtett.is_empty() {
-                    kimenet.push(rejtett_csoport_sor("Rejtett mappák".to_owned()));
-                    kimenet.extend(rejtett.iter().map(lapos_mappa_sor));
-                }
-                kimenet
-            }
-            MappalistaKimenet::Fa { fa, gyoker, .. } => {
-                let gyoker_cimke = gyoker_felirat(gyoker);
-                let mut kimenet: Vec<_> = mappafa::flatten(&fa, &self.kibontott)
-                    .into_iter()
-                    .map(|sor| {
-                        let fajta = sor.kind().as_str();
-                        let nev = if sor.kind() == SorFajta::Gyoker {
-                            gyoker_cimke.to_owned()
-                        } else {
-                            sor.name().to_owned()
-                        };
-                        OldalsavSor {
-                            fajta,
-                            nev,
-                            ut: sor.path().to_owned(),
-                            db: sor.count().min(i32::MAX as u128) as i32,
-                            melyseg: sor.depth() as i32,
-                            van_gyerek: sor.has_children(),
-                            kibontva: sor.expanded(),
-                            koztes: sor.kind() == SorFajta::Mappa && sor.own() == 0,
-                        }
-                    })
-                    .collect();
-                let sajat: Vec<_> = self
-                    .lapos_sorok
-                    .iter()
-                    .filter(|sor| gyujtemenyek::sajat_besorolas(sor.kategoria.as_deref()))
-                    .cloned()
-                    .collect();
-                kimenet.extend(gyujtemenyek::sorok(&self.gyujtemenyek, &sajat));
-                kimenet
-            }
-        };
-    }
-
-    fn lapos_sorok_elvalasztokkal(&self, sorok: &[MappaRendezesiSor]) -> Vec<OldalsavSor> {
-        elvalasztok::lapos(self.nezet.aktiv_rendezes(), sorok)
-    }
-}
-
-fn gyoker_felirat(_gyoker: GyokerToken) -> &'static str {
-    "Sajátgép"
 }
 
 pub(crate) fn naptar_datum(mp: i64) -> Option<(i64, usize, i64)> {

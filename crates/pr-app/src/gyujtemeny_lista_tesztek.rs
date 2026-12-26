@@ -102,16 +102,16 @@ fn gyujtemeny_904_az_atnevezes_helyben_marad_a_torles_kiveszi() {
         nevek(&hozzaad(&atnevezett, "Delta")),
         ["Gamma", "Béta", "Delta"]
     );
-    assert!(!csukas_valt(&atnevezett, "Gamma")[0].csukott);
+    assert!(!csukott_beallit(&atnevezett, "Gamma", false)[0].csukott);
 }
 
 #[test]
 fn gyujtemeny_904_a_bezaras_a_csukottsagtol_fuggetlenul_valthato() {
-    let zart = zaras_valt(&lista(&["Alfa", "Béta"]), "alfa");
+    let zart = bezart_beallit(&lista(&["Alfa", "Béta"]), "alfa", true);
     assert!(zart[0].bezart && !zart[0].csukott && !zart[1].bezart);
     assert!(atnevez(&zart, "Alfa", "Gamma")[0].bezart);
-    assert!(csukas_valt(&zart, "Alfa")[0].bezart);
-    assert!(!zaras_valt(&zart, "Alfa")[0].bezart);
+    assert!(csukott_beallit(&zart, "Alfa", true)[0].bezart);
+    assert!(!bezart_beallit(&zart, "Alfa", false)[0].bezart);
 }
 
 #[test]
@@ -151,11 +151,37 @@ fn gyujtemeny_904_a_menutetel_azonositoja_a_muveletet_adja() {
         menu_muvelet("collectionMenuRemove"),
         Some(MenuMuvelet::Torles)
     );
-    // a rejtett mappák kezelése nincs bekötve: a tétel szürke marad
     assert_eq!(
         menu_muvelet("folderContextMenuMoveToCollectionBuiltin_HiddenFolders"),
-        None
+        Some(MenuMuvelet::Athelyezes(Some("Hidden Folders".to_owned())))
     );
+    assert_eq!(
+        menu_muvelet("folderMenuHideFolder"),
+        Some(MenuMuvelet::Elrejtes)
+    );
+    // a PicasaPy-ban sincs látható hatása az Exportált képek és a Webalbumok besorolásnak
+    for beepitett in ["ExportedPictures", "WebAlbums"] {
+        assert_eq!(
+            menu_muvelet(&format!(
+                "folderContextMenuMoveToCollectionBuiltin_{beepitett}"
+            )),
+            None,
+            "{beepitett}"
+        );
+    }
+}
+
+#[test]
+fn gyujtemeny_904_a_rejtett_mappa_csak_megjelenitheto() {
+    let rejtett = "Hidden Folders";
+    for cel in [None, Some("Other Stuff"), Some("Utazás")] {
+        let muvelet = MenuMuvelet::Athelyezes(cel.map(str::to_owned));
+        assert!(!menu_engedelyezett(&muvelet, rejtett, false), "{cel:?}");
+    }
+    assert!(!menu_engedelyezett(&MenuMuvelet::Uj, rejtett, false));
+    assert!(menu_engedelyezett(&MenuMuvelet::Elrejtes, rejtett, false));
+    assert!(menu_engedelyezett(&MenuMuvelet::Elrejtes, "", false));
+    assert!(!menu_engedelyezett(&MenuMuvelet::Elrejtes, "Utazás", true));
 }
 
 #[test]

@@ -341,6 +341,15 @@ pub fn elerheto(app: &AppWindow, azonosito: &str) -> bool {
         let allapot = ProgramAllapot::olvas(app);
         return torles_engedelyezett(allapot.album_nezet, true, true);
     }
+    // saját gyűjteménynél a jelszó gyűjteményenkénti, ez még nincs meg: a Rejtett mappák
+    // ablakát megnyitni félrevezető volna
+    if azonosito == "collectionMenuPassword"
+        && app
+            .global::<HelyiMenuAllapot>()
+            .get_mappa_gyujtemeny_fejlec()
+    {
+        return false;
+    }
     if let Some(muvelet) = crate::gyujtemeny_lista::menu_muvelet(azonosito) {
         let helyi = app.global::<HelyiMenuAllapot>();
         return crate::gyujtemeny_lista::menu_engedelyezett(

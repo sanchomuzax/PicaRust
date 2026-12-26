@@ -1,10 +1,10 @@
 //! A mappa helyi menüjének almenüje a főmenüsor kiemelőszínét kapja (#490), nem a kép menüjének
 //! rendszerszínét.
 
-use slint::{ComponentHandle, Model};
+use slint::{ComponentHandle, Model, ModelRc, VecModel};
 
 use super::{Helyi, MAGAS, SZELES};
-use crate::MenuAllapot;
+use crate::{MenuAllapot, MenuPanel, MenuTetel};
 
 #[test]
 fn a_mappa_almenuje_a_fomenusor_kijelolesi_szinere_marad() -> Result<(), String> {
@@ -29,14 +29,22 @@ fn a_mappa_almenuje_a_fomenusor_kijelolesi_szinere_marad() -> Result<(), String>
         let almenusorok = helyi.proba.panel_sorai(panel);
         let elso = almenusorok.first().ok_or("üres a mappa almenüje")?;
 
-        // az első tétel (Exportált képek) élő áthelyezési cél (#904), ezért kiemelhető
-        let elso_tetel = allapot
-            .get_panelek()
-            .iter()
-            .nth(usize::try_from(panel).map_err(|hiba| hiba.to_string())?)
-            .and_then(|menu| menu.tetelek.iter().next())
-            .ok_or("üres a mappa-almenü modellje")?;
-        assert!(!elso_tetel.tiltott, "az Exportált képek célnak élnie kell");
+        // A valódi sor letiltott, mert nincs hozzá bekötött művelet. A teszt ezt megőrzi,
+        // majd csak a kiemelési szín vizsgálatához teszi aktívvá a modellben.
+        let mut panelek: Vec<MenuPanel> = allapot.get_panelek().iter().collect();
+        let panel_index = usize::try_from(panel).map_err(|hiba| hiba.to_string())?;
+        let menu = panelek
+            .get_mut(panel_index)
+            .ok_or("hiányzó mappa-almenü panel")?;
+        let mut tetelek: Vec<MenuTetel> = menu.tetelek.iter().collect();
+        let elso_tetel = tetelek.first_mut().ok_or("üres a mappa-almenü modellje")?;
+        assert!(
+            elso_tetel.tiltott,
+            "a ki nem kötött Exportált képek műveletnek tiltottként kell megjelennie"
+        );
+        elso_tetel.tiltott = false;
+        menu.tetelek = ModelRc::new(VecModel::from(tetelek));
+        allapot.set_panelek(ModelRc::new(VecModel::from(panelek)));
 
         helyi.proba.mutat(elso.x + 3.0, elso.y + 3.0);
         let puffer = helyi.proba.rajz();

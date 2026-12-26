@@ -37,6 +37,8 @@ pub(crate) enum MenuMuvelet {
     Uj,
     Atnevezes,
     Torles,
+    /// A „Mappa elrejtése" tétel: a rejtett mappát visszahozza, a többit elrejti.
+    Elrejtes,
 }
 
 /// A beépített gyűjtemények menübeli nevei és `.picasa.ini`-értékei (a Mappáknak nincs értéke).
@@ -176,24 +178,33 @@ pub(crate) fn torol(lista: &[Gyujtemeny], nev: &str) -> Vec<Gyujtemeny> {
         .collect()
 }
 
-pub(crate) fn csukas_valt(lista: &[Gyujtemeny], nev: &str) -> Vec<Gyujtemeny> {
+/// A nevű gyűjtemény(ek) módosítva, a többi változatlan.
+fn modositva(
+    lista: &[Gyujtemeny],
+    nev: &str,
+    modosit: impl Fn(&Gyujtemeny) -> Gyujtemeny,
+) -> Vec<Gyujtemeny> {
     lista
         .iter()
-        .map(|gy| Gyujtemeny {
-            csukott: gy.csukott != (kulcs(&gy.nev) == kulcs(nev)),
-            ..gy.clone()
+        .map(|gy| match kulcs(&gy.nev) == kulcs(nev) {
+            true => modosit(gy),
+            false => gy.clone(),
         })
         .collect()
 }
 
-pub(crate) fn zaras_valt(lista: &[Gyujtemeny], nev: &str) -> Vec<Gyujtemeny> {
-    lista
-        .iter()
-        .map(|gy| Gyujtemeny {
-            bezart: gy.bezart != (kulcs(&gy.nev) == kulcs(nev)),
-            ..gy.clone()
-        })
-        .collect()
+pub(crate) fn csukott_beallit(lista: &[Gyujtemeny], nev: &str, csukott: bool) -> Vec<Gyujtemeny> {
+    modositva(lista, nev, |gy| Gyujtemeny {
+        csukott,
+        ..gy.clone()
+    })
+}
+
+pub(crate) fn bezart_beallit(lista: &[Gyujtemeny], nev: &str, bezart: bool) -> Vec<Gyujtemeny> {
+    modositva(lista, nev, |gy| Gyujtemeny {
+        bezart,
+        ..gy.clone()
+    })
 }
 
 /// A mappa besorolásának menübeli neve (PicasaPy `folderCollectionName`).
@@ -207,7 +218,8 @@ pub(crate) fn menu_nev(kategoria: &str) -> String {
         .map_or_else(|| kategoria.to_owned(), |(menu, _)| (*menu).to_owned())
 }
 
-/// A menütétel művelete. A Rejtett mappákba helyezés nincs bekötve, ezért arra `None`.
+/// A menütétel művelete. Az Exportált képek és a Webalbumok besorolásnak nincs látható hatása
+/// (a PicasaPy-ban sem), ezért ezek a tételek `None`-t adnak, és szürkék maradnak.
 pub(crate) fn menu_muvelet(azonosito: &str) -> Option<MenuMuvelet> {
     if let Some(nev) = azonosito.strip_prefix(SAJAT_TETEL) {
         return Some(MenuMuvelet::Athelyezes(Some(nev.to_owned())));
@@ -216,7 +228,7 @@ pub(crate) fn menu_muvelet(azonosito: &str) -> Option<MenuMuvelet> {
         let tomor = |szoveg: &str| szoveg.replace(' ', "");
         return BEEPITETT
             .iter()
-            .filter(|(menu, _)| *menu != "Hidden Folders")
+            .filter(|(menu, _)| *menu != "Exported Pictures" && *menu != "Web Albums")
             .find(|(menu, _)| tomor(menu) == nev)
             .map(|(_, ertek)| MenuMuvelet::Athelyezes(ertek.map(str::to_owned)));
     }
@@ -224,8 +236,14 @@ pub(crate) fn menu_muvelet(azonosito: &str) -> Option<MenuMuvelet> {
         "folderContextMenuNewCollection" => Some(MenuMuvelet::Uj),
         "collectionMenuRename" => Some(MenuMuvelet::Atnevezes),
         "collectionMenuRemove" => Some(MenuMuvelet::Torles),
+        "folderMenuHideFolder" => Some(MenuMuvelet::Elrejtes),
         _ => None,
     }
+}
+
+/// Rejtett-e a mappa a besorolása szerint.
+pub(crate) fn rejtett_besorolas(kategoria: &str) -> bool {
+    kulcs(kategoria) == kulcs(HIDDEN_FOLDERS_CATEGORY)
 }
 
 /// Pipás-e az áthelyezés tétele a mappa mostani besorolásánál (PicasaPy `folderCollectionName`).
@@ -238,13 +256,17 @@ pub(crate) fn menu_pipalt(azonosito: &str, kategoria: &str) -> bool {
 }
 
 /// Kattintható-e a művelet: a gyűjtemény fejlécén a gyűjtemény kezelhető, a mappán a
-/// besorolása, a mostani gyűjteményébe pedig nem helyezhető át újra.
+/// besorolása, a mostani gyűjteményébe pedig nem helyezhető át újra. A rejtett mappa nem
+/// helyezhető át (PicasaPy `hidden-move`), csak megjeleníthető.
 pub(crate) fn menu_engedelyezett(muvelet: &MenuMuvelet, kategoria: &str, fejlec: bool) -> bool {
     match muvelet {
         MenuMuvelet::Athelyezes(cel) => {
-            !fejlec && kulcs(&menu_nev(cel.as_deref().unwrap_or(""))) != kulcs(&menu_nev(kategoria))
+            !fejlec
+                && !rejtett_besorolas(kategoria)
+                && kulcs(&menu_nev(cel.as_deref().unwrap_or(""))) != kulcs(&menu_nev(kategoria))
         }
-        MenuMuvelet::Uj => !fejlec,
+        MenuMuvelet::Uj => !fejlec && !rejtett_besorolas(kategoria),
+        MenuMuvelet::Elrejtes => !fejlec,
         MenuMuvelet::Atnevezes | MenuMuvelet::Torles => fejlec,
     }
 }

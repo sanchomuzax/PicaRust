@@ -2,7 +2,9 @@
 
 Kétmappás próbaképtáron (a `2025-tel` mappa az `Utazás` gyűjteményben) menti a
 saját gyűjtemény fejlécét a mappasorával, az „Új gyűjtemény” névkérőt üresen és
-foglalt névvel, valamint a törlés és a bezárás kérdését.
+foglalt névvel, valamint a törlés és a bezárás kérdését. Az `--oldalsav` kapcsolóval
+(külön futás) a hasáb egybefüggő képét menti a Projektek fejlécétől az Egyebek
+utolsó soráig, bekapcsolt Rejtett képekkel.
 
 Használat:
 
@@ -11,6 +13,7 @@ Használat:
         --picasapy $HOME/.local/share/picarust-merce/picasapy \
         --munka .tmp/gyujtemeny_meres \
         --kimenet crates/pr-app/referencia/picasapy-gyujtemeny
+    (és ugyanez `--oldalsav` kapcsolóval, `--munka .tmp/gyujtemeny_oldalsav`)
 """
 
 from __future__ import annotations
@@ -83,13 +86,16 @@ def _parbeszed_kivag(ablak, parbeszed, cel: Path) -> None:
     print(f"{cel.name}: hely=({x},{y}), meret={w}x{h}")
 
 
-def kepeket_keszit(picasapy: Path, munka: Path, kimenet: Path) -> None:
+def program_indit(picasapy: Path, munka: Path, keptar_epit, beallitasok=None):
+    """A PicasaPy főablaka offscreen, a `keptar_epit` által elkészített képtárral.
+
+    Visszaadja a Qt alkalmazást, az ablakot, az indítási állapotot és a képtárat.
+    """
     src = str(racs._picasapy_src(picasapy))
     if src not in sys.path:
         sys.path.insert(0, src)
     if munka.exists():
         shutil.rmtree(munka)
-    kimenet.mkdir(parents=True, exist_ok=True)
 
     os.environ["QT_QPA_PLATFORM"] = "offscreen"
     os.environ["QT_QUICK_BACKEND"] = "software"
@@ -105,10 +111,7 @@ def kepeket_keszit(picasapy: Path, munka: Path, kimenet: Path) -> None:
         Path(os.environ[kulcs]).mkdir(parents=True, exist_ok=True)
 
     keptar = munka / "keptar"
-    racs.keptar_keszit(keptar, picasapy)
-    (keptar / "2025-tel" / ".picasa.ini").write_text(
-        f"[Picasa]\nP2category={GYUJTEMENY}\n", encoding="utf-8"
-    )
+    keptar_epit(keptar)
     (munka / "xdg_config" / "picasapy").mkdir(parents=True, exist_ok=True)
     (munka / "xdg_config" / "picasapy" / "WatchedFolders.txt").write_text(
         f"{keptar}\n", encoding="utf-8"
@@ -133,13 +136,14 @@ def kepeket_keszit(picasapy: Path, munka: Path, kimenet: Path) -> None:
         raise RuntimeError("a magyar forditas nem toltheto be")
 
     settings = QSettings("PicasaPy", "PicasaPy")
-    for kulcs, ertek in (
-        ("general/language", "hu"),
-        ("general/language_asked", True),
-        ("view/paneSort", "name"),
-        ("view/folderTreeView", False),
-        ("view/thumbCaption", "none"),
-    ):
+    alap = {
+        "general/language": "hu",
+        "general/language_asked": True,
+        "view/paneSort": "name",
+        "view/folderTreeView": False,
+        "view/thumbCaption": "none",
+    }
+    for kulcs, ertek in {**alap, **(beallitasok or {})}.items():
         settings.setValue(kulcs, ertek)
     settings.sync()
 
@@ -178,6 +182,77 @@ def kepeket_keszit(picasapy: Path, munka: Path, kimenet: Path) -> None:
         qt_app.processEvents()
         time.sleep(0.02)
     _var(qt_app, 1.5)
+
+    return qt_app, ablak, state, keptar
+
+
+def _utazas_keptar(picasapy: Path):
+    def epit(keptar: Path) -> None:
+        racs.keptar_keszit(keptar, picasapy)
+        (keptar / "2025-tel" / ".picasa.ini").write_text(
+            f"[Picasa]\nP2category={GYUJTEMENY}\n", encoding="utf-8"
+        )
+
+    return epit
+
+
+# a teljes hasáb képtára: minden szakaszba jut egy mappa
+OLDALSAV_MAPPAK = (
+    ("2022-titkos", "Hidden Folders"),
+    ("2023-projekt", "Projects (internal)"),
+    ("2024-egyeb", "Other Stuff"),
+    ("2025-tel", GYUJTEMENY),
+    ("2026-nyar", None),
+)
+
+
+def _oldalsav_keptar(keptar: Path) -> None:
+    from PIL import Image
+
+    for mappa, kategoria in OLDALSAV_MAPPAK:
+        cel = keptar / mappa
+        cel.mkdir(parents=True)
+        Image.new("RGB", (320, 240), (120, 160, 210)).save(cel / "kep.jpg", "JPEG")
+        if kategoria:
+            (cel / ".picasa.ini").write_text(
+                f"[Picasa]\nP2category={kategoria}\n", encoding="utf-8"
+            )
+
+
+def oldalsav_kepet_keszit(picasapy: Path, munka: Path, kimenet: Path) -> None:
+    """A hasáb a Projektek fejlécétől az Egyebek utolsó soráig, egy kivágásban."""
+    kimenet.mkdir(parents=True, exist_ok=True)
+    beallitasok = {
+        "view/showHidden": True,
+        "view/collection/projects/collapsed": False,
+        "view/collection/other/collapsed": False,
+    }
+    qt_app, ablak, state, keptar = program_indit(
+        picasapy, munka, _oldalsav_keptar, beallitasok
+    )
+    from PySide6.QtCore import QPointF
+
+    try:
+        _var(qt_app, 1.0)
+        fejlec = _keres(ablak, "projectsHeaderRow")
+        utolso = _keres(ablak, f"otherStuffFolder_{keptar / '2024-egyeb'}")
+        if fejlec is None or utolso is None:
+            raise RuntimeError("a Projektek fejlece vagy az Egyebek sora nincs meg")
+        sarok = fejlec.mapToScene(QPointF(0, 0))
+        alja = utolso.mapToScene(QPointF(0, 0)).y() + utolso.property("height")
+        x, y = round(sarok.x()), round(sarok.y())
+        w, h = round(fejlec.property("width")), round(alja) - y
+        cel = kimenet / "picasapy-gyujtemeny-oldalsav.png"
+        ablak.grabWindow().copy(x, y, w, h).save(str(cel))
+        print(f"{cel.name}: hely=({x},{y}), meret={w}x{h}")
+    finally:
+        state.controller.waitForBackgroundWorkers(5000)
+
+
+def kepeket_keszit(picasapy: Path, munka: Path, kimenet: Path) -> None:
+    kimenet.mkdir(parents=True, exist_ok=True)
+    qt_app, ablak, state, keptar = program_indit(picasapy, munka, _utazas_keptar(picasapy))
+    from PySide6.QtCore import Q_ARG, QMetaObject, QObject, Qt
 
     try:
         fejlec = _keres(ablak, f"customCollection_{GYUJTEMENY}Row")
@@ -251,8 +326,10 @@ def main() -> int:
     elemzo.add_argument("--picasapy", type=Path, required=True)
     elemzo.add_argument("--munka", type=Path, required=True)
     elemzo.add_argument("--kimenet", type=Path, required=True)
+    elemzo.add_argument("--oldalsav", action="store_true")
     args = elemzo.parse_args()
-    kepeket_keszit(args.picasapy, args.munka.resolve(), args.kimenet)
+    keszit = oldalsav_kepet_keszit if args.oldalsav else kepeket_keszit
+    keszit(args.picasapy, args.munka.resolve(), args.kimenet)
     return 0
 
 

@@ -12,18 +12,22 @@ use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 use super::super::racs_felulet::FeluletiEsemeny;
 use super::*;
-use crate::beallitas_tar::{KULCS_GYUJTEMENY_TORLES, KULCS_GYUJTEMENY_ZARAS};
+use crate::beallitas_tar::gyujtemenyek::{KULCS_GYUJTEMENY_TORLES, KULCS_GYUJTEMENY_ZARAS};
+use crate::beallitas_tar::logikai_ertek;
+use crate::felulet_generalt::{ExportaltMappa, ProjektAllapot};
 use crate::gyujtemeny_lista::{self, kulcs, MenuMuvelet, NevHiba};
 use crate::mappapanel_megerosites::{
     modellez, Elokeszites, GombValasz, Kijeloles, MegerositoParbeszed, Muvelet,
 };
+use crate::oldalsav::{BeepitettSor, Valtas};
 use crate::{GyujtemenyAllapot, GyujtemenyParbeszedFajta, HelyiMenuAllapot, HibasavAllapot};
 
 #[path = "gyujtemeny_iro.rs"]
 pub(crate) mod iro;
 use iro::{Besorolas, Besorolva, GyujtemenyIro, Utana};
 
-/// A törléskor a mappák ide kerülnek (PicasaPy `deleteCollection`).
+/// A törléskor és a rejtett mappa megjelenítésekor ide kerülnek a mappák (PicasaPy
+/// `deleteCollection`, `toggleFolderHidden`).
 const MAPPAK_A_LEMEZEN: &str = pr_ini::folder_category::FOLDERS_ON_DISK_CATEGORY;
 
 /// Ami a gyűjteményekről a rács eseménysorán érkezik.
@@ -50,13 +54,51 @@ pub(super) struct GyujtemenyKezeles {
     elhallgatva: Vec<String>,
     /// A rácsnak legutóbb elküldött bezárt mappák.
     zart: RefCell<HashSet<PathBuf>>,
+    /// Igaz, ha a felhasználó az Egyebeket a tárolt érték megérkezése előtt kapcsolta.
+    egyeb_valtott: bool,
+}
+
+/// A Projektek és az Egyebek sorai: a kattintás a mappalista sorával azonos úton választ.
+fn bekot_szakaszok(
+    app: &AppWindow,
+    allapot: &Rc<RefCell<Allapot>>,
+    kezelo: &Rc<RefCell<OldalsavKezelo>>,
+    felulet_ki: &Sender<FeluletiEsemeny>,
+) {
+    let projekt = app.global::<ProjektAllapot>();
+    let (gyenge, a, ok, ki) = (
+        app.as_weak(),
+        Rc::clone(allapot),
+        Rc::clone(kezelo),
+        felulet_ki.clone(),
+    );
+    projekt.on_csoport_valasztva(move |ut| {
+        let Some(app) = gyenge.upgrade() else { return };
+        {
+            let mut ok = ok.borrow_mut();
+            ok.valasztas_feljegyzese(&app, &ut);
+            ok.modell.kijelol_utat(&ut);
+            ok.szinkronizal(&app);
+        }
+        valasztott_mappara(&app, &a, &ok, &ki, ut.into());
+    });
+    let ok = Rc::clone(kezelo);
+    projekt.on_egyeb_csukva_valtott(move |csukott| {
+        let mut ok = ok.borrow_mut();
+        ok.gyujtemeny.egyeb_valtott = true;
+        if let Some(iro) = &ok.iro {
+            iro.ment(vec![(KULCS_EGYEB_CSUKOTT, TaroltErtek::Logikai(csukott))]);
+        }
+    });
 }
 
 pub(super) fn bekot(
     app: &AppWindow,
+    a: &Rc<RefCell<Allapot>>,
     kezelo: &Rc<RefCell<OldalsavKezelo>>,
     felulet_ki: &Sender<FeluletiEsemeny>,
 ) {
+    bekot_szakaszok(app, a, kezelo, felulet_ki);
     kezelo.borrow_mut().gyujtemeny.felulet_ki = Some(felulet_ki.clone());
     let allapot = app.global::<GyujtemenyAllapot>();
     allapot.on_ures(|nev| nev.trim().is_empty());
@@ -81,9 +123,14 @@ impl super::super::Kezelo {
     pub(crate) fn gyujtemeny_esemeny(&mut self, app: &AppWindow, esemeny: GyujtemenyEsemeny) {
         match esemeny {
             GyujtemenyEsemeny::Besorolva(e) => {
-                self.oldalsav_kezelo
+                let rejtett = self
+                    .oldalsav_kezelo
                     .borrow_mut()
                     .gyujtemeny_besorolva(app, e);
+                // a rejtett mappák listáját a megírt ini-kből olvassa újra
+                if rejtett {
+                    super::super::rejtett_kepek_felulet::rejtett_mappakat_ujraolvas(self);
+                }
             }
             GyujtemenyEsemeny::ZartMappak(mappak) => {
                 if self.allapot.borrow_mut().zart_mappak_beallit(mappak) {
@@ -97,15 +144,57 @@ impl super::super::Kezelo {
 }
 
 impl OldalsavKezelo {
-    /// A tárolt definíciók és az elhallgatott kérdések induláskor.
-    pub(super) fn gyujtemenyeket_betolt(&mut self, tarolt: &str, elhallgatva: &[String]) {
-        *self.gyujtemeny.mentett.borrow_mut() = tarolt.to_owned();
-        self.gyujtemeny.elhallgatva = elhallgatva.to_vec();
-        self.modell.gyujtemenyek_betoltese(tarolt);
+    /// A tárolt definíciók, az elhallgatott kérdések és az Egyebek állapota induláskor.
+    pub(super) fn gyujtemenyeket_betolt(&mut self, app: &AppWindow, tarolt: &TaroltGyujtemenyek) {
+        let definiciok = tarolt.sajat.as_deref().unwrap_or("");
+        *self.gyujtemeny.mentett.borrow_mut() = definiciok.to_owned();
+        // a betöltés előtt elhallgatott kérdés is megmarad
+        let kozben = std::mem::take(&mut self.gyujtemeny.elhallgatva);
+        self.gyujtemeny.elhallgatva = kozben
+            .into_iter()
+            .chain(tarolt.elhallgatva.iter().cloned())
+            .collect();
+        self.modell.gyujtemenyek_betoltese(definiciok);
+        if !self.gyujtemeny.egyeb_valtott {
+            app.global::<ProjektAllapot>()
+                .set_egyeb_csukva(logikai_ertek(tarolt.egyeb_csukott.as_deref(), true));
+        }
     }
 
-    /// A menü és a mentés a lista mostani alakját látja.
+    /// A Projektek és az Egyebek sorai a felületre.
+    fn szakaszokat_kozol(&self, app: &AppWindow) {
+        let elemek = |sorok: Vec<BeepitettSor>| -> Vec<ExportaltMappa> {
+            sorok
+                .into_iter()
+                .map(|sor| ExportaltMappa {
+                    nev: sor.nev.into(),
+                    ut: sor.ut.into(),
+                    db: sor.db,
+                })
+                .collect()
+        };
+        let allapot = app.global::<ProjektAllapot>();
+        let projektek = elemek(self.modell.projekt_sorok());
+        if !allapot
+            .get_projekt_mappak()
+            .iter()
+            .eq(projektek.iter().cloned())
+        {
+            allapot.set_projekt_mappak(ModelRc::new(VecModel::from(projektek)));
+        }
+        let egyebek = elemek(self.modell.egyeb_sorok());
+        if !allapot
+            .get_egyeb_mappak()
+            .iter()
+            .eq(egyebek.iter().cloned())
+        {
+            allapot.set_egyeb_mappak(ModelRc::new(VecModel::from(egyebek)));
+        }
+    }
+
+    /// A menü, a szakaszok és a mentés a lista mostani alakját látja.
     pub(super) fn gyujtemenyeket_kozol(&self, app: &AppWindow) {
+        self.szakaszokat_kozol(app);
         let nevek: Vec<SharedString> = self
             .modell
             .gyujtemenyek()
@@ -125,7 +214,8 @@ impl OldalsavKezelo {
             }
         }
         let tarolando = gyujtemeny_lista::kodol(self.modell.gyujtemenyek());
-        if *self.gyujtemeny.mentett.borrow() == tarolando {
+        // a tárolt lista megérkezése előtt nem ment: felülírná a beállítást
+        if !self.modell.gyujtemenyek_betoltve() || *self.gyujtemeny.mentett.borrow() == tarolando {
             return;
         }
         self.gyujtemeny_beallitast_ment(KULCS_SAJAT_GYUJTEMENYEK, tarolando.clone());
@@ -164,6 +254,13 @@ impl OldalsavKezelo {
                 allapot.set_parbeszed(GyujtemenyParbeszedFajta::Atnevezes);
             }
             MenuMuvelet::Torles => self.torlest_kerdez(app, nev),
+            MenuMuvelet::Elrejtes => {
+                let uj = match gyujtemeny_lista::rejtett_besorolas(&nev) {
+                    true => MAPPAK_A_LEMEZEN,
+                    false => pr_ini::folder_category::HIDDEN_FOLDERS_CATEGORY,
+                };
+                self.besorolast_kuld(vec![mappa], Some(uj.to_owned()), Utana::Semmi);
+            }
         }
     }
 
@@ -232,8 +329,9 @@ impl OldalsavKezelo {
     }
 
     fn zarast_valt(&mut self, app: &AppWindow, nev: &str) {
-        let lista = gyujtemeny_lista::zaras_valt(self.modell.gyujtemenyek(), nev);
-        self.modell.gyujtemenyek_beallit(lista);
+        let bezart = !self.modell.gyujtemeny_bezart(nev);
+        self.modell
+            .gyujtemeny_valtas(Valtas::Bezart(nev.to_owned(), bezart));
         self.szinkronizal(app);
     }
 
@@ -293,8 +391,7 @@ impl OldalsavKezelo {
     }
 
     fn uj_gyujtemeny(&mut self, app: &AppWindow, mappa: String, nev: String) {
-        let lista = gyujtemeny_lista::hozzaad(self.modell.gyujtemenyek(), &nev);
-        self.modell.gyujtemenyek_beallit(lista);
+        self.modell.gyujtemeny_valtas(Valtas::Uj(nev.clone()));
         self.szinkronizal(app);
         if !mappa.is_empty() {
             self.besorolast_kuld(vec![mappa], Some(nev), Utana::Semmi);
@@ -319,8 +416,8 @@ impl OldalsavKezelo {
         }
         let mappak = self.gyujtemeny_mappai(&regi);
         if mappak.is_empty() {
-            let lista = gyujtemeny_lista::atnevez(self.modell.gyujtemenyek(), &regi, &uj);
-            self.modell.gyujtemenyek_beallit(lista);
+            self.modell
+                .gyujtemeny_valtas(Valtas::Atnevezes { regi, uj });
             self.szinkronizal(app);
             return;
         }
@@ -330,8 +427,7 @@ impl OldalsavKezelo {
     fn gyujtemenyt_torol(&mut self, app: &AppWindow, nev: String) {
         let mappak = self.gyujtemeny_mappai(&nev);
         if mappak.is_empty() {
-            let lista = gyujtemeny_lista::torol(self.modell.gyujtemenyek(), &nev);
-            self.modell.gyujtemenyek_beallit(lista);
+            self.modell.gyujtemeny_valtas(Valtas::Torol(nev));
             self.szinkronizal(app);
             return;
         }
@@ -356,16 +452,25 @@ impl OldalsavKezelo {
             });
     }
 
-    /// A háttérszál végzett: csak a lemezre került mappák kapnak új besorolást.
-    pub(crate) fn gyujtemeny_besorolva(&mut self, app: &AppWindow, eredmeny: Besorolva) {
+    /// A háttérszál végzett: csak a lemezre került mappák kapnak új besorolást. Igaz, ha a
+    /// rejtett mappák köre változott.
+    pub(crate) fn gyujtemeny_besorolva(&mut self, app: &AppWindow, eredmeny: Besorolva) -> bool {
         if let Some(hiba) = &eredmeny.hiba {
             crate::naplo(&format!("gyujtemeny-besorolasi hiba: {hiba}"));
             app.global::<HibasavAllapot>()
                 .set_szoveg(hiba.as_str().into());
         }
         if eredmeny.sikeres.is_empty() {
-            return;
+            return false;
         }
+        let rejtett_valtozik = eredmeny
+            .kategoria
+            .as_deref()
+            .is_some_and(gyujtemeny_lista::rejtett_besorolas)
+            || eredmeny
+                .sikeres
+                .iter()
+                .any(|ut| self.rejtett_mappak.contains(std::path::Path::new(ut)));
         self.nezet_sorok = self
             .nezet_sorok
             .iter()
@@ -377,17 +482,18 @@ impl OldalsavKezelo {
                 false => sor.clone(),
             })
             .collect();
-        // a sikertelenül maradt mappák gyűjteményét a sorokból az egyesítés visszateszi
-        let lista = match &eredmeny.utana {
-            Utana::Semmi => self.modell.gyujtemenyek().to_vec(),
-            Utana::Atnevezes { regi, uj } => {
-                gyujtemeny_lista::atnevez(self.modell.gyujtemenyek(), regi, uj)
-            }
-            Utana::Torles(nev) => gyujtemeny_lista::torol(self.modell.gyujtemenyek(), nev),
-        };
+        // előbb a sorok, utána a lista: a sikertelenül maradt mappák gyűjteményét a sorokból
+        // az egyesítés visszateszi
         self.frissit_adatok();
-        self.modell.gyujtemenyek_beallit(lista);
+        match eredmeny.utana {
+            Utana::Semmi => {}
+            Utana::Atnevezes { regi, uj } => self
+                .modell
+                .gyujtemeny_valtas(Valtas::Atnevezes { regi, uj }),
+            Utana::Torles(nev) => self.modell.gyujtemeny_valtas(Valtas::Torol(nev)),
+        }
         self.szinkronizal(app);
+        rejtett_valtozik
     }
 }
 
