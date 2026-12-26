@@ -1,3 +1,6 @@
 # A gépi kinyerés kimenete bájtra összevetett minta: Windowson se kapjon CRLF sorvéget (#213).
 crates/pr-app/tests/data/*.tsv text eol=lf
 crates/pr-app/tests/data/*.rs text eol=lf
+# A futó PicasaPy mérései is szövegre összevetett minták (#902).
+crates/pr-app/referencia/**/*.txt text eol=lf
+crates/pr-app/referencia/**/*.tsv text eol=lf
