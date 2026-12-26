@@ -88,14 +88,14 @@ pub(crate) fn feldolgoz(keres: &TulajdonsagKeres) -> Vec<(String, String)> {
         .as_ref()
         .filter(|m| m.is_file())
         .map_or(keres.meret, |m| m.len());
-    // Windowson a helyi idő külön folyamat indítása, ezért csak index nélküli képnél kell
+    // Windowson a helyi idő külön folyamat indítása, ezért csak index nélküli képnél kell (videónál nincs dátumsor)
     let indexelt_ido = keres.allapot.as_ref().is_some_and(|a| {
         let van = |ido: &Option<String>| ido.as_deref().is_some_and(|i| !i.is_empty());
         van(&a.felveteli_ido) || a.fajl_ido_pozitiv && van(&a.fajl_ido)
     });
     let fajl_ido_tartalek = fajl_meta
         .as_ref()
-        .filter(|_| !indexelt_ido)
+        .filter(|_| !indexelt_ido && !keres.video)
         .and_then(|m| m.modified().ok())
         .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
         .and_then(|d| i64::try_from(d.as_secs()).ok())

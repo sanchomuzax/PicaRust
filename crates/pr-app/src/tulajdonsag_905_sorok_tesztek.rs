@@ -186,7 +186,12 @@ fn serult_es_eltunt_fajlnal_is_megjelennek_az_alapsorok() -> Result<(), String> 
             "Fájl dátuma".to_owned(),
             "2024. 07. 20. 12:00:00".to_owned(),
         );
-        assert!(sorok.contains(&datum), "{fajl}: {sorok:?}");
+        // a videó panelén a PicasaPy sem mutat dátumot
+        assert_eq!(
+            sorok.contains(&datum),
+            fajl.ends_with(".jpg"),
+            "{fajl}: {sorok:?}"
+        );
     }
 
     let eltunt = sorai("eltunt.jpg");
