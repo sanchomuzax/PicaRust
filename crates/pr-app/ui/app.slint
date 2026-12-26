@@ -11,7 +11,7 @@ import {
     AthelyezesAllapot, AthelyezesLap, UjMappaAllapot, NaptarNap, IdobelyegAllapot,
     ModalisRetegek, DiavetitesAllapot, DiavetitesReteg,
     ElsoInditasAllapot, ElsoInditasReteg, Hibasav, HibasavAllapot, MentesiCella,
-    Eszkoztipp, NezoSugoAllapot,
+    Eszkoztipp, EszkoztippAllapot, NezoSugoAllapot, BeallitasokAllapot, BeallitasokParbeszed,
     NezoSzerkeszto, SzerkesztoAllapot, NezoFilmszalagCella, EffektAllapot, EffektCsempeAdat,
     EffektParamAdat, FinomAllapot, RetouchAllapot, EgyeniAranyTetel, VagasAllapot,
     VagasJavaslat, VorosszemAllapot, ImportalasAllapot, ImportElonezetElem, ImportEszkoztarGomb, ImportalasPanel, ImportalasBezarasKerdes, KepalairasAllapot,
@@ -28,7 +28,7 @@ import "fonts/OpenSans-Regular.ttf";
 import "fonts/OpenSans-Bold.ttf";
 // az eszköztipp betűje (#445): a PicasaPy Arialt kér, ez annak metrikus párja
 import "fonts/LiberationSans-Regular.ttf";
-export { AlbumElem, ProjektAllapot, ExportaltMappa, NezoFilmszalagCella, KeresoAllapot, MenuAllapot, MenuTetel, MenuPanel, MenuCim, Cella, Sor, MappaElem, NezetMenuAllapot, HelyiMenuAllapot, SzovegMenuAllapot, IdorendAllapot, IdorendPont, PicasaMappaAjanlat, TarsitasAllapot, ElsoInditasAllapot, MappakezeloSor, MappakezeloFigyelt, HibasavAllapot, MentesiCella, DiavetitesAllapot, SzerkesztoAllapot, EgyeniAranyTetel, VagasAllapot, VagasJavaslat, RejtettJelszoAllapot, AthelyezesAllapot, UjMappaAllapot, NaptarNap, IdobelyegAllapot, EffektAllapot, EffektCsempeAdat, EffektParamAdat, FinomAllapot, HisztogramAllapot, KameraInfoSor, RetouchAllapot, VorosszemAllapot, KepalairasAllapot, ImportalasAllapot, ImportElonezetElem, DuplikatumAllapot, DuplikatumCsoport, DuplikatumKep, SzovegAllapot, SzovegBlokkAdat, SzovegRenderEredmeny, SzovegCsempe, NezoSugoAllapot, MentesAllapot }
+export { AlbumElem, ProjektAllapot, ExportaltMappa, NezoFilmszalagCella, KeresoAllapot, MenuAllapot, MenuTetel, MenuPanel, MenuCim, Cella, Sor, MappaElem, NezetMenuAllapot, HelyiMenuAllapot, SzovegMenuAllapot, IdorendAllapot, IdorendPont, PicasaMappaAjanlat, TarsitasAllapot, ElsoInditasAllapot, MappakezeloSor, MappakezeloFigyelt, HibasavAllapot, MentesiCella, DiavetitesAllapot, SzerkesztoAllapot, EgyeniAranyTetel, VagasAllapot, VagasJavaslat, RejtettJelszoAllapot, AthelyezesAllapot, UjMappaAllapot, NaptarNap, EffektAllapot, EffektCsempeAdat, EffektParamAdat, FinomAllapot, HisztogramAllapot, KameraInfoSor, RetouchAllapot, VorosszemAllapot, KepalairasAllapot, ImportalasAllapot, ImportElonezetElem, DuplikatumAllapot, DuplikatumCsoport, DuplikatumKep, SzovegAllapot, SzovegBlokkAdat, SzovegRenderEredmeny, SzovegCsempe, NezoSugoAllapot, EszkoztippAllapot, BeallitasokAllapot, MentesAllapot, IdobelyegAllapot }
 
 export component AppWindow inherits Window {
     title: "PicaRust";
@@ -334,6 +334,9 @@ export component AppWindow inherits Window {
             billentyuk.focus();
         }
     }
+    property <bool> beallitasok-nyitva: BeallitasokAllapot.nyitva; changed beallitasok-nyitva => { billentyuk.focus(); }
+    // a fülváltással eltűnő mező nem viheti magával a billentyűket
+    property <int> beallitasok-ful: BeallitasokAllapot.ful; changed beallitasok-ful => { if (self.beallitasok-nyitva) { billentyuk.focus(); } }
     property <bool> duplikatum-nyitva: DuplikatumAllapot.nyitva; changed duplikatum-nyitva => { if (self.duplikatum-nyitva) { billentyuk.focus(); } }
     property <bool> torles-azonnali: AthelyezesAllapot.torles-azonnali; changed torles-azonnali => { AthelyezesAllapot.torles-torol-fokusz = false; if (self.torles-azonnali) { billentyuk.focus(); } }
     property <bool> elso-inditas-nyitva: ElsoInditasAllapot.nyitva;
@@ -374,15 +377,12 @@ export component AppWindow inherits Window {
             }
             if ((ImportalasAllapot.foablak-bezaras-kerdes || ImportalasAllapot.bezaras-elotti-kerdes) && ImportalasAllapot.billentyu(event.text, true, event.repeat)) { return accept; }
             // a keresési legördülő az Esc-re zárul; a mezőben az Esc a mezőé, ide nem jut
-            if (KeresoAllapot.opciok-nyitva && event.text == Key.Escape) {
-                KeresoAllapot.opciok-nyitva = false;
-                return accept;
-            }
+            if (KeresoAllapot.opciok-nyitva && event.text == Key.Escape) { KeresoAllapot.opciok-nyitva = false; return accept; }
+            // a Beállítások modális: az Esc és az Enter zárja (PicasaPy, #874)
+            if (BeallitasokAllapot.nyitva) { BeallitasokAllapot.billentyu(event.text); return accept; }
             // a Duplikátum-kereső alkalmazás-modális, az Esc sem zárja (PicasaPy, #630)
             if (DuplikatumAllapot.nyitva) {
-                if (event.text == Key.Escape && DuplikatumAllapot.hatokor-lenyitva) {
-                    DuplikatumAllapot.hatokor-lenyitva = false;
-                }
+                if (event.text == Key.Escape) { DuplikatumAllapot.hatokor-lenyitva = false; }
                 return accept;
             }
             // a Társítás ablakai modálisak: minden billentyű az övék (#491)
@@ -392,9 +392,7 @@ export component AppWindow inherits Window {
             }
             // a nyitott Mappakezelőnél csak az Esc számít (#360)
             if (root.mappakezelo-nyitva) {
-                if (event.text == Key.Escape) {
-                    root.mappakezelo-esc();
-                }
+                if (event.text == Key.Escape) { root.mappakezelo-esc(); }
                 return accept;
             }
             // a nyitott Időrend minden billentyűt maga kap
@@ -497,7 +495,7 @@ export component AppWindow inherits Window {
             height: parent.height - MenuAllapot.magassag - 35px - 105px;
             background: fogantyu-terulet.pressed ? #989898
                 : fogantyu-terulet.has-hover ? #b2b2b2 : #cdcdcd;
-            animate background { duration: 100ms; }
+            animate background { duration: EszkoztippAllapot.effektusok-engedelyezve ? 100ms : 0ms; }
 
             fogantyu-terulet := TouchArea {
                 mouse-cursor: ew-resize;
@@ -795,6 +793,7 @@ export component AppWindow inherits Window {
     }
     // csak nyitva létezik: az AppWindow felépítése így nem cipeli az ablak elemeit (#630)
     if DuplikatumAllapot.nyitva: DuplikatumParbeszed { x: 0px; y: 0px; width: root.width; height: root.height; }
+    if BeallitasokAllapot.nyitva: BeallitasokParbeszed { x: 0px; y: 0px; width: root.width; height: root.height; }
     if AthelyezesAllapot.torles-azonnali: KulonTorlesKerdes { x: 0px; y: 0px; width: root.width; height: root.height; } // a többi ablak fölött (#722)
     RejtettJelszoReteg { x: 0px; y: 0px; width: root.width; height: root.height; ablak-szel: root.width; ablak-mag: root.height; }
 }

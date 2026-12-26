@@ -638,6 +638,18 @@ impl Allapot {
         })
     }
 
+    /// Kiüríti a memóriában tartott bélyegképeket és függő kéréseket (#874).
+    pub(crate) fn belyegkep_memoria_urites(&mut self) {
+        self.kepek.clear();
+        self.kep_sorrend.clear();
+        self.kert.clear();
+    }
+
+    #[cfg(test)]
+    pub(crate) fn belyegkep_memoria_db(&self) -> usize {
+        self.kepek.len()
+    }
+
     pub(crate) fn cella(&mut self, id: usize) -> Cella {
         let kep = self.kepek.get(&id).cloned();
         let kep_meret = kep.as_ref().map(slint::Image::size);

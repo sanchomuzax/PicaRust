@@ -19,6 +19,16 @@ pub(crate) const KULCS_ATMERETEZES_HATAR: &str = "import/resizeLimit";
 const MAX_ELOZMENY_FORRAS: usize = 8;
 const MAX_ELOZMENY_CEL: usize = 5;
 
+/// Üres vagy hiányzó importálási célnál a képek mappája, annak híján a saját mappa.
+pub(crate) fn alapertelmezett_cel(tarolt: Option<&str>, rendszermappak: &RendszerMappak) -> String {
+    tarolt
+        .filter(|ertek| !ertek.is_empty())
+        .map(str::to_owned)
+        .or_else(|| rendszermappak.mypics.clone())
+        .or_else(|| beallitas_tar::sajat_mappa().map(|ut| ut.to_string_lossy().into_owned()))
+        .unwrap_or_default()
+}
+
 /// A PicasaPy `importsource.ATMERETEZES_OPCIOK` képpontértékei.
 pub(crate) const ATMERETEZES_OPCIOK: [u32; 5] = [0, 2048, 1600, 1024, 800];
 
@@ -95,11 +105,10 @@ impl ImportBeallitasok {
 
         // Üres vagy hiányzó tárolt értéknél a képek mappája, annak híján a saját mappa (PicasaPy
         // `defaultDestination`).
-        let alap_cel = beallitas_tar::ertek(gyorstar, KULCS_ALAP_CEL)
-            .filter(|tarolt| !tarolt.is_empty())
-            .or_else(|| rendszermappak.mypics.clone())
-            .or_else(|| beallitas_tar::sajat_mappa().map(|ut| ut.to_string_lossy().into_owned()))
-            .unwrap_or_default();
+        let alap_cel = alapertelmezett_cel(
+            beallitas_tar::ertek(gyorstar, KULCS_ALAP_CEL).as_deref(),
+            rendszermappak,
+        );
 
         let mut elozmeny_forrasok = beallitas_tar::ertek(gyorstar, KULCS_ELOZMENY_FORRASOK)
             .map(|s| lista_dekodol(&s))

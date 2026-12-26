@@ -9,9 +9,16 @@ export global NezoSugoAllapot {
     in-out property <string> szoveg;
 }
 
+// Az Eszköztippek és a kezelőfelület átmeneteinek globális kapcsolói (#874).
+export global EszkoztippAllapot {
+    in-out property <bool> engedelyezve: true;
+    in-out property <bool> effektusok-engedelyezve: true;
+}
+
 export component Eszkoztipp inherits Rectangle {
     in property <string> szoveg;
 
+    visible: EszkoztippAllapot.engedelyezve;
     width: felirat.preferred-width + 12px;
     height: 20px;
 

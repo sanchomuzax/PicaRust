@@ -20,8 +20,11 @@ use super::{munkasok, Kezelo};
 
 #[path = "racs_felulet_csoport.rs"]
 mod csoport;
+#[path = "racs_felulet_esemeny.rs"]
+mod esemeny;
 pub(super) use csoport::mappa_valasztasa;
 use csoport::{album_ugras, csoport_sorbol, csoport_tartomany, mappa_a_kepnel};
+pub(crate) use esemeny::FeluletiEsemeny;
 
 /// A rácsot a modellhez köti a látható sorablak két kérdésével együtt: melyik az első látható sor,
 /// és milyen magas a lista. A képernyőkép-mód a többi eseményt nem köti be, ezt igen.
@@ -121,52 +124,6 @@ pub(super) fn konyvtar_szelere(app: &AppWindow, allapot: &RefCell<Allapot>, vege
     }
 }
 
-pub(crate) enum FeluletiEsemeny {
-    MappaValasztva(usize),
-    MappaUtValasztva(String),
-    AlbumValasztva(String),
-    KepKattintas(usize, bool, bool),
-    /// Egy kép kijelölése az útja alapján (kilépés az Időrendből, #380).
-    KepUtKijeloles(String),
-    /// A mappa első képének kijelölése (kilépés az Időrendből album-nézetben).
-    MappaElsoKepe(String),
-    BelyegfeliratMod(String),
-    MindenKijeloles,
-    KijelolesMegforditasa,
-    /// Az Esc a könyvtárban.
-    KijelolesTorlese,
-    CellaMeret(f32),
-    PicasaMappakUjratoltese(PathBuf),
-    /// Importálás utáni újraolvasás: parancssori gyökérnél az importált célmappát is tölti (#777).
-    ImportUtaniUjratoltes(PathBuf, Vec<PathBuf>),
-    LeirasSzerkesztve(usize, String),
-    CsillagozottakKijelolese,
-    /// A rácsból mappára húzott kép (a lenyomott kép és a célmappa, #548).
-    AthelyezesKerelem(usize, PathBuf),
-    /// Válasz az áthelyezés párbeszédére (`AthelyezesAllapot.valasz`).
-    AthelyezesValasz(i32),
-    TorlesKesz(Vec<PathBuf>),
-    /// Fájl > Áthelyezés új mappába, vagy ugyanez a kép helyi menüjéből; igaz értékkel
-    /// Fájl > Új album (#602).
-    AthelyezesUjMappaba(bool),
-    AtnevezesKerelem,
-    /// Fájl > Kép exportálása mappába, Ctrl+Shift+S vagy a tálca gombja (#738).
-    ExportalasKerelem,
-    /// Válasz az exportálás párbeszédére (0: Mégse, 1: Exportálás, 2: Tallózás).
-    ExportalasValasz(i32),
-    /// Az új mappa ablakának zene `Tallózás…` gombja.
-    AthelyezesZeneTallozas,
-    /// A Mentés után frissült bélyegképsorok azonnali újrarajzolása (#872).
-    SorokValtoztak(Vec<usize>),
-    RejtettKepekKapcsolo,
-    RejtettJelszoKezelesKerve,
-    RejtettJelszoImport,
-    RejtettJelszoBekuldes(String),
-    RejtettJelszoCsereKerve,
-    RejtettJelszoTorlesKerve,
-    RejtettJelszoMegse,
-}
-
 /// A Nézet menü feliratmód-parancsait a rács eseménysorába teszi, a többit a mappanézet kezeli.
 pub(super) fn bekot_nezet_menu(
     app: &AppWindow,
@@ -230,6 +187,7 @@ pub(super) fn alkalmaz_indulo_beallitas(
     let mod_ertek = indulo.tarolt.felirat_mod.clone();
     let cella_meret = tarolt_cella_meret(indulo.tarolt.cella_meret.as_deref());
     super::nezo_felulet::enter_beallitas_alkalmazasa(app, &indulo);
+    crate::beallitasok_felulet::indulo_beallitas_alkalmazasa(app, &indulo);
     super::nezo_felulet::felirat_atvetel_kihagyva_beallit(&indulo.tarolt);
     let felhasznaloi_valtas = kezelo
         .oldalsav_kezelo
@@ -737,7 +695,7 @@ impl Kezelo {
     }
 
     /// A kép helyi menüje innen tudja a kijelölés első képét és darabszámát.
-    pub(super) fn kijeloles_kozzetetele(&self, app: &AppWindow) {
+    pub(crate) fn kijeloles_kozzetetele(&self, app: &AppWindow) {
         let kijelolt = self.kijeloles.kijelolt();
         let kijelolt_db = i32::try_from(kijelolt.len()).unwrap_or(i32::MAX);
         app.set_kijelolt_db(kijelolt_db);
