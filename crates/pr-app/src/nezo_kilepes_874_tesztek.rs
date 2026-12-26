@@ -70,11 +70,6 @@ fn videon_bekapcsolva_mar_a_bal_gomb_lenyomasa_kilep_874() -> Result<(), String>
     nezot_nyit(&mut p, VIDEO);
     assert!(p.app.get_nezo_aktualis_video());
 
-    lenyom(&p, KOZEP, PointerEventButton::Right);
-    felenged(&p, KOZEP, PointerEventButton::Right);
-    telik(&mut p, 600);
-    assert!(p.app.get_nezo_nyitva(), "a jobb gomb bezárta a videót");
-
     lenyom(&p, KOZEP, PointerEventButton::Left);
     p.kezelo.utem(&p.app);
     assert!(
@@ -82,6 +77,15 @@ fn videon_bekapcsolva_mar_a_bal_gomb_lenyomasa_kilep_874() -> Result<(), String>
         "videón a lenyomás még nem zárta be a nézőt"
     );
     felenged(&p, KOZEP, PointerEventButton::Left);
+    // a felengedés egy későbbi kilépést sem indít
+    telik(&mut p, 600);
+
+    // a jobb gomb a helyi menüé; utoljára, mert a megnyíló menü elfogná a következő kattintást
+    nezot_nyit(&mut p, VIDEO);
+    lenyom(&p, KOZEP, PointerEventButton::Right);
+    felenged(&p, KOZEP, PointerEventButton::Right);
+    telik(&mut p, 600);
+    assert!(p.app.get_nezo_nyitva(), "a jobb gomb bezárta a videót");
     Ok(())
 }
 
