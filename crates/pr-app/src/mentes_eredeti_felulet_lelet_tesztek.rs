@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::belyeg_szerkesztes::{gyorstar_ut, Szerkesztesek};
-use crate::mentes_masolat::eredeti::kep_mentese;
+use crate::mentes_masolat::eredeti::{kapu, kep_mentese, Pont};
 
 /// A gombok felső keretsorának egy-egy pontja: Visszaállítás, Mentés visszavonása, Mégse.
 const KERDES_KERETEK: [(u32, u32); 3] = [(433, 368), (542, 368), (650, 368)];
@@ -272,9 +272,66 @@ fn a_racs_helyi_menujenek_visszaallitasa_megnyitja_a_kerdest() -> Eredmeny {
         "racs-helyi-menu-visszaallitas",
         (321, 553, 278, 29),
     )?;
+    // ellenpróba: a felirat tintája és helye a PicasaPy képéhez mérve, üres soron 0 tinta
+    menu_ellenproba(
+        &eltolt,
+        "picasapy-vissza-873/racs-menu.png",
+        "racs-helyi-menu",
+        (321, 553, 278, 29),
+    )?;
     menutetelre_kattint(&mut pad, "contextMenuRevert")?;
 
     pad.var("megnyílt a Visszaállítás kérdése", |p| p.lap() == 4)
+}
+
+fn menu_ellenproba(
+    kep: &RgbImage,
+    referencia: &str,
+    nev: &str,
+    (x, y, sz, ma): (u32, u32, u32, u32),
+) -> Eredmeny {
+    let ref_ut = picasapy_referencia_fajl(referencia)?;
+    let ref_teljes = jo(image::open(ref_ut))?.into_rgb8();
+    let sajat_sor = image::imageops::crop_imm(kep, x, y, sz, ma).to_image();
+    let ref_sor = image::imageops::crop_imm(&ref_teljes, x, y, sz, ma).to_image();
+    let ((sajat_db, sajat_hely), (vart_db, vart_hely)) =
+        (sotet_tinta(&sajat_sor), sotet_tinta(&ref_sor));
+    let ures_sor = RgbImage::from_pixel(sz, ma, image::Rgb([255, 255, 255]));
+    let (ures_db, _) = sotet_tinta(&ures_sor);
+    let sor = format!(
+        "ellenproba {nev} felirat nelkul tinta={ures_db} (felirattal {sajat_db}, vart {vart_db})\n"
+    );
+    jo(std::io::stdout().write_all(sor.as_bytes()))?;
+    assert!(
+        sajat_db * 4 >= vart_db * 3 && sajat_db * 3 <= vart_db * 4,
+        "{nev} felirat tintája eltér: {sajat_db} vs {vart_db}"
+    );
+    assert!(
+        sajat_hely
+            .iter()
+            .zip(vart_hely)
+            .all(|(sajat, vart)| sajat.abs_diff(vart) <= 2),
+        "{nev} felirat helye eltér: {sajat_hely:?} vs {vart_hely:?}"
+    );
+    assert_eq!(ures_db, 0, "{nev}: üres soron is talált tintát");
+    Ok(())
+}
+
+fn sotet_tinta(kep: &RgbImage) -> (usize, [u32; 4]) {
+    let sotet: Vec<(u32, u32)> = kep
+        .enumerate_pixels()
+        .filter(|(_, _, p)| p.0.iter().all(|c| *c < 90))
+        .map(|(x, y, _)| (x, y))
+        .collect();
+    let szele = |f: fn(&(u32, u32)) -> u32| {
+        let ertekek = sotet.iter().map(f);
+        (
+            ertekek.clone().min().unwrap_or(0),
+            ertekek.max().unwrap_or(0),
+        )
+    };
+    let ((bal, jobb), (fent, lent)) = (szele(|p| p.0), szele(|p| p.1));
+    (sotet.len(), [bal, fent, jobb, lent])
 }
 
 #[test]
@@ -298,6 +355,12 @@ fn a_nezo_helyi_menujenek_visszaallitasa_megnyitja_a_kerdest() -> Eredmeny {
         &kep,
         "picasapy-vissza-873/nezo-menu.png",
         "nezo-helyi-menu-visszaallitas",
+        (641, 435, 211, 29),
+    )?;
+    menu_ellenproba(
+        &kep,
+        "picasapy-vissza-873/nezo-menu.png",
+        "nezo-helyi-menu",
         (641, 435, 211, 29),
     )?;
     menutetelre_kattint(&mut pad, "viewerMenuRevert")?;
@@ -392,6 +455,23 @@ fn a_nezo_kepet_a_visszaallitas_utan_a_program_maga_frissiti() -> Eredmeny {
     var_melegseg(&mut pad, kozep, "a néző az eredeti képet mutatja", false)
 }
 
+fn haladas_felirat_tintaja(panel: &RgbImage) -> (usize, [u32; 4]) {
+    let sotet: Vec<(u32, u32)> = panel
+        .enumerate_pixels()
+        .filter(|(_, y, p)| (4..31).contains(y) && p.0.iter().all(|c| *c < 128))
+        .map(|(x, y, _)| (x, y))
+        .collect();
+    let szele = |f: fn(&(u32, u32)) -> u32| {
+        let ertekek = sotet.iter().map(f);
+        (
+            ertekek.clone().min().unwrap_or(0),
+            ertekek.max().unwrap_or(0),
+        )
+    };
+    let ((bal, jobb), (fent, lent)) = (szele(|p| p.0), szele(|p| p.1));
+    (sotet.len(), [bal, fent, jobb, lent])
+}
+
 #[test]
 fn a_visszaallitas_haladasjelzoje_latszik_a_muvelet_alatt() -> Eredmeny {
     let mut pad = Pad::mentett_kijelolve("vissza-haladas")?;
@@ -407,6 +487,36 @@ fn a_visszaallitas_haladasjelzoje_latszik_a_muvelet_alatt() -> Eredmeny {
     assert_eq!(hibasav.get_mentes_db(), 1);
     assert!(hibasav.get_mentes_visszaallitas());
     let kozben = pad.kepernyo();
+    let sajat_panel = image::imageops::crop_imm(&kozben, 726, 349, 250, 51).to_image();
+    let ref_ut = picasapy_referencia_fajl("picasapy-vissza-873/haladas-vissza.png")?;
+    let ref_panel = jo(image::open(ref_ut))?.into_rgb8();
+    let elteres = crate::kepernyokep::kepek_osszevetese(&sajat_panel, &ref_panel, 64)?;
+    let sor = format!(
+        "FELULETHUSEG: vissza-haladas terulet=726,349,250x51 kuszob=64 eltero={}/{}\n",
+        elteres.eltero_pixel, elteres.osszes_pixel
+    );
+    jo(std::io::stdout().write_all(sor.as_bytes()))?;
+    assert!(
+        elteres.eltero_arany() <= 0.05,
+        "vissza-haladas eltér: {}/{}",
+        elteres.eltero_pixel,
+        elteres.osszes_pixel
+    );
+    let ((sajat_db, sajat_hely), (vart_db, vart_hely)) = (
+        haladas_felirat_tintaja(&sajat_panel),
+        haladas_felirat_tintaja(&ref_panel),
+    );
+    assert!(
+        sajat_db * 4 >= vart_db * 3 && sajat_db * 3 <= vart_db * 4,
+        "a felirat tintája: {sajat_db}, a PicasaPy-ban {vart_db}"
+    );
+    assert!(
+        sajat_hely
+            .iter()
+            .zip(vart_hely)
+            .all(|(sajat, vart)| sajat.abs_diff(vart) <= 2),
+        "a felirat helye: {sajat_hely:?}, a PicasaPy-ban {vart_hely:?}"
+    );
 
     jo(elenged.send(()))?;
     pad.var("befejeződött", Pad::keszen)?;
@@ -489,3 +599,6 @@ fn a_visszavonas_utan_a_gyorstar_nem_ad_regi_belyegkepet() -> Eredmeny {
     );
     Ok(())
 }
+
+#[path = "mentes_eredeti_felulet_928_tesztek.rs"]
+mod javitas_928;

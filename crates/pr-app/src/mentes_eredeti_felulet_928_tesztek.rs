@@ -1,0 +1,232 @@
+//! A Visszaállítás és Mentés visszavonása #928-as körének felületi próbái: részleges
+//! hiba utáni rácsfrissítés, hibarészletek szövege, több képes frissülés, nézőmenü-törlés
+//! és a `billentyuk.txt` teljes ellenőrzése.
+
+use super::*;
+
+#[test]
+fn reszleges_hiba_utan_is_frissul_a_belyegkep_es_urul_a_gyorstar() -> Eredmeny {
+    let mut pad = Pad::uj("vissza-elter", &["kep.jpg"], SZEPIA_FORGATVA)?;
+    let kep = pad.mappa.join("kep.jpg");
+    let gyorstar = pad.mappa.join("gyorstar");
+    let adat = jo(fs::metadata(&kep))?;
+    let elotte_gyorstar = pr_thumbs::belyegkep::gyorstar_ut(
+        &gyorstar,
+        &kep,
+        adat.len(),
+        pr_scan::modositasi_ido_ns(&adat),
+    );
+
+    mentve(&pad, "kep.jpg")?;
+    crate::munkasok::indit_belyegkep_szalak(
+        1,
+        &pad.proba.kezelo.munkak,
+        &pad.proba.kezelo.eredmeny_ki,
+        &gyorstar,
+    );
+    let cella = pad.proba.cella_kozepe(0)?;
+    var_melegseg(&mut pad, cella, "a mentett kép bélyegképe szépia", true)?;
+    pad.proba.kep_kattintas(0, &[])?;
+    pad.var("engedélyezett a Visszaállítás", Pad::visszaallithato)?;
+
+    // a visszavont fájl méretéhez és idejéhez elavult bejegyzést teszünk a lemezes gyorstárba
+    jo(fs::create_dir_all(
+        elotte_gyorstar.parent().ok_or("nincs gyorstármappa")?,
+    ))?;
+    jo(fs::write(&elotte_gyorstar, b"regi"))?;
+
+    // a visszavonás az ini-nél elbukik, és a kép visszaírása is (Hiba::Elter)
+    kapu::hibat_ker(&kep, Pont::Ini);
+    kapu::hibat_ker_hanyadik(&kep, Pont::Atnevezes, 1);
+
+    visszaallitas_kerdes_megnyitasa(&mut pad)?;
+    pad.egerrel(pad.vissza_gomb_helye("undo"));
+    pad.var("megjelent az eltérő állapot hibaablaka", |p| {
+        p.lap() == 3
+    })?;
+    let ablak = pad.proba.app.global::<MentesAllapot>();
+    assert_eq!(ablak.get_cim().as_str(), "A fájlművelet nem sikerült");
+    assert!(ablak.get_szoveg().contains("A visszavonás meghiúsult"));
+    pad.billentyu(Key::Return);
+    assert_eq!(pad.lap(), 0);
+
+    assert_ne!(
+        fs::read(&elotte_gyorstar).ok().as_deref(),
+        Some(b"regi".as_slice()),
+        "Hiba::Elter után a régi gyorstárbejegyzés megmaradt"
+    );
+    var_melegseg(
+        &mut pad,
+        cella,
+        "Hiba::Elter után is az eredeti hűvös bélyegkép jelenik meg a rácsban",
+        false,
+    )
+}
+
+#[test]
+fn a_visszavonas_lemezhibaja_a_picasapy_reszletszoveget_adja() -> Eredmeny {
+    let mut pad = Pad::mentett_kijelolve("vissza-undo-lemezhiba")?;
+    let kep = pad.mappa.join("kep.jpg");
+    visszaallitas_kerdes_megnyitasa(&mut pad)?;
+    kapu::hibat_ker(&kep, Pont::Ini);
+
+    pad.egerrel(pad.vissza_gomb_helye("undo"));
+    pad.var("megjelent a hibaablak", |p| p.lap() == 3)?;
+
+    let ablak = pad.proba.app.global::<MentesAllapot>();
+    assert_eq!(ablak.get_cim().as_str(), "A fájlművelet nem sikerült");
+    let szoveg = ablak.get_szoveg().to_string();
+    assert!(szoveg.starts_with("kep.jpg: "), "{szoveg}");
+    assert!(!szoveg.contains("lemezhiba, hiba("), "{szoveg}");
+    assert!(szoveg.contains("kért próbahiba"), "{szoveg}");
+    Ok(())
+}
+
+#[test]
+fn tobb_kep_visszaallitasa_mindket_belyegkepet_es_a_mappafejlecet_frissiti() -> Eredmeny {
+    let ini = "[kep.jpg]\nfilters=sepia=1;\n[b.jpg]\nfilters=sepia=1;\n";
+    let mut pad = Pad::uj("vissza-tobb-belyeg", &["kep.jpg", "b.jpg"], ini)?;
+    crate::munkasok::indit_belyegkep_szalak(
+        1,
+        &pad.proba.kezelo.munkak,
+        &pad.proba.kezelo.eredmeny_ki,
+        &pad.mappa.join("gyorstar"),
+    );
+    let cella0 = pad.proba.cella_kozepe(0)?;
+    let cella1 = pad.proba.cella_kozepe(1)?;
+    var_melegseg(&mut pad, cella0, "első szépia", true)?;
+    var_melegseg(&mut pad, cella1, "második szépia", true)?;
+
+    pad.proba.kep_kattintas(0, &[])?;
+    pad.proba.kep_kattintas(1, &[Key::Shift])?;
+    pad.var("aktív a mappa Mentés gombja", Pad::fejlec_mentheto)?;
+    mentes_a_fajlmenubol(&mut pad)?;
+    pad.var("mentés után inaktív a mappa Mentés gombja", |p| {
+        !p.fejlec_mentheto() && p.visszaallithato()
+    })?;
+
+    visszaallitas_kerdes_megnyitasa(&mut pad)?;
+    pad.egerrel(pad.vissza_gomb_helye("vissza"));
+    pad.var("befejeződött a visszaállítás", |p| {
+        p.keszen() && !p.fejlec_mentheto()
+    })?;
+    var_melegseg(&mut pad, cella0, "első eredeti bélyegkép", false)?;
+    var_melegseg(&mut pad, cella1, "második eredeti bélyegkép", false)
+}
+
+#[test]
+fn a_nezo_helyi_menujebol_inditott_torles_a_kiseroket_es_allapotot_is_viszi() -> Eredmeny {
+    let mut pad = Pad::uj("vissza-nezo-torles", &["kep.jpg"], SZEPIA_FORGATVA)?;
+    mentve(&pad, "kep.jpg")?;
+    let allapotfajl = pad
+        .mappa
+        .join(".picasaoriginals/.picasapy-snapshots/kep.1.jpg.picarust-state");
+    assert!(allapotfajl.is_file());
+    let lomtar = pad.mappa.join("Trash");
+    let _torles = crate::lemezen_megkeres_felulet::bekot_inditoval(
+        &pad.proba.app,
+        &pad.proba.kezelo.allapot,
+        crate::lemezen_megkeres::Platform::futo(),
+        Arc::new(crate::lemezen_megkeres_felulet::ValodiIndito),
+        pad.proba.kezelo.felulet_ki.clone(),
+        Some(lomtar.clone()),
+        (None, None),
+    );
+    pad.belyegkep(0, false)?;
+    pad.proba.kep_kattintas(0, &[])?;
+    pad.proba.app.invoke_kep_megnyitva(0);
+    pad.utem();
+
+    jobb_kattintas(&mut pad, (640.0, 330.0));
+    menutetelre_kattint(&mut pad, "viewerMenuDelete")?;
+    pad.var("megnyílt a törlés megerősítése", |p| {
+        p.proba.app.global::<crate::AthelyezesAllapot>().get_lap()
+            == crate::AthelyezesLap::Megerosites
+    })?;
+    pad.proba
+        .app
+        .global::<crate::AthelyezesAllapot>()
+        .invoke_torles_valasz(1);
+    pad.var("a kép és az állapotfájl a lomtárba került", |p| {
+        !p.mappa.join("kep.jpg").exists()
+            && !p.mappa.join(".picasaoriginals/kep.jpg").exists()
+            && !allapotfajl.exists()
+    })?;
+    assert!(lomtar.join("files/kep.jpg").is_file());
+    assert!(lomtar.join("files/kep.1.jpg.picarust-state").is_file());
+    Ok(())
+}
+
+#[test]
+fn a_kerdes_billentyui_a_picasapy_billentyuk_txt_meresevel_egyeznek() -> Eredmeny {
+    let mut pad = Pad::mentett_kijelolve("vissza-billentyuk-txt")?;
+    let eredeti = jo(fs::read(picasapy_referencia_fajl(
+        "picasapy-mentes-872/bemenet.jpg",
+    )?))?;
+    let ut = picasapy_referencia_fajl("picasapy-vissza-873/billentyuk.txt")?;
+    let tartalom = jo(fs::read_to_string(ut))?;
+    let mut sor_db = 0;
+
+    for sor in tartalom.lines().filter(|s| !s.trim().is_empty()) {
+        sor_db += 1;
+        let (fej, farok) = sor.split_once(": ").ok_or("hibás sor")?;
+        let (mod_nev, kulcsok) = fej.split_once(' ').ok_or("hibás fejléc")?;
+        let is_kulso = mod_nev == "kulso";
+
+        // minden eset tiszta mentett állapotból indul, így a Visszaállítás is ismételhető
+        jo(fs::write(pad.mappa.join("kep.jpg"), &eredeti))?;
+        jo(fs::write(pad.mappa.join(".picasa.ini"), SZEPIA_FORGATVA))?;
+        drop(fs::remove_dir_all(pad.mappa.join(".picasaoriginals")));
+        mentve(&pad, "kep.jpg")?;
+        let mentett = pad.bajtok("kep.jpg")?;
+        let mentes = pad.proba.app.global::<MentesAllapot>();
+        mentes.set_tartalom(mentes.get_tartalom().wrapping_add(1));
+        pad.var("újra visszaállítható", Pad::visszaallithato)?;
+
+        if is_kulso {
+            visszaallitas_kerdes_megnyitasa(&mut pad)?;
+            jo(fs::write(pad.mappa.join("kep.jpg"), IDEGEN))?;
+            pad.egerrel(pad.vissza_gomb_helye("vissza"));
+            pad.var("megnyílt a külső kérdés", |p| p.lap() == 5)?;
+        } else {
+            visszaallitas_kerdes_megnyitasa(&mut pad)?;
+        }
+
+        for lepes in kulcsok.split('+') {
+            match lepes {
+                "szokoz" => pad.billentyu(Key::Space),
+                "enter" => pad.billentyu(Key::Return),
+                "esc" => pad.billentyu(Key::Escape),
+                "tab" => pad.billentyu(Key::Tab),
+                "shift-tab" => pad.billentyu(Key::Backtab),
+                mas => return Err(format!("ismeretlen billentyű: {mas}")),
+            }
+        }
+
+        let vart_nyitva = farok.contains("nyitva=True");
+        if vart_nyitva {
+            kivar(&mut pad);
+            assert_eq!(pad.lap(), if is_kulso { 5 } else { 4 }, "{sor}");
+            pad.billentyu(Key::Escape);
+        } else {
+            pad.var("bezárult a kérdés", |p| p.lap() == 0)?;
+        }
+        pad.var("művelet lezárult", Pad::keszen)?;
+
+        let vart_muvelet = farok.split("eredmeny=").nth(1).unwrap_or("");
+        match vart_muvelet {
+            "elfogadva" => assert_eq!(pad.bajtok("kep.jpg")?, eredeti, "{sor}"),
+            "visszavonas" => {
+                assert!(pad.ini()?.contains("filters=sepia=1;"), "{sor}");
+                assert_eq!(pad.bajtok("kep.jpg")?, eredeti, "{sor}");
+            }
+            "elvetve" | "semmi" => {
+                let vart_bajtok = if is_kulso { IDEGEN } else { mentett.as_slice() };
+                assert_eq!(pad.bajtok("kep.jpg")?, vart_bajtok, "{sor}");
+            }
+            mas => return Err(format!("ismeretlen eredmény: {mas}")),
+        }
+    }
+    assert_eq!(sor_db, 26);
+    Ok(())
+}

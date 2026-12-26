@@ -211,6 +211,15 @@ fn a_visszaallitas_a_picasapy_vegallapotat_adja() -> Eredmeny {
 }
 
 #[test]
+fn a_feliratos_visszaallitas_a_picasapy_vegallapotat_adja() -> Eredmeny {
+    let proba = Proba::uj("visszaallitas-feliratos")?;
+    proba.ini_modositas(FELIRAT_SOROK)?;
+    jo(kep_mentese(&proba.kep))?;
+    jo(eredeti_visszaallitasa(&proba.kep))?;
+    proba.egyezik("visszaallitas-feliratos", &proba.bemenet)
+}
+
+#[test]
 fn a_masodik_mentes_visszavonasa_a_picasapy_vegallapotat_adja() -> Eredmeny {
     let proba = Proba::uj("ketszeri")?;
     jo(kep_mentese(&proba.kep))?;
