@@ -158,6 +158,7 @@ pub const MUKODO_TETELEK: &[&str] = &[
     "menuViewSimplifiedTreeView",
     "menuFolderSlideshow",
     "menuFolderLocate",
+    "menuFolderMove",
     "menuBatchRename",
     "menuPictureProperties",
     "menuToolsFolderManager",

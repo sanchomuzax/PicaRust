@@ -28,6 +28,7 @@ use super::kereses_felulet::kereses_aktiv;
 
 #[path = "oldalsav_aktiv.rs"]
 mod aktiv;
+pub(crate) use aktiv::utvonal_kodol;
 #[path = "oldalsav_datum.rs"]
 mod datum;
 pub(super) use aktiv::aktiv_sorhoz_gorget;

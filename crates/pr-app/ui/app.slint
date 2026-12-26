@@ -16,11 +16,10 @@ import {
     EffektParamAdat, FinomAllapot, RetouchAllapot, EgyeniAranyTetel, VagasAllapot,
     VagasJavaslat, VorosszemAllapot, ImportalasAllapot, ImportElonezetElem, ImportEszkoztarGomb, ImportalasPanel, ImportalasBezarasKerdes, KepalairasAllapot,
     DuplikatumAllapot, DuplikatumParbeszed, DuplikatumCsoport, DuplikatumKep, SzovegAllapot, SzovegBlokkAdat, SzovegRenderEredmeny, SzovegCsempe,
-    TulajdonsagAllapot, TulajdonsagFiok, TulajdonsagSor,
+    TulajdonsagAllapot, TulajdonsagFiok, TulajdonsagSor, EffektusVagolapAllapot, EffektusVagolapInfo,
 } from "app_osszevont.slint";
 import { Nezetvalto } from "nezetvalto.slint";
 import { BeallitasokSugoSzoveg } from "beallitasok_sugo.slint";
-import { EffektusVagolapAllapot, EffektusVagolapInfo } from "effektus_vagolap.slint";
 import { HisztogramAllapot, KameraInfoSor } from "hisztogram.slint";
 import { AppAllapotSav } from "app_allapot_sav.slint";
 import { MentesKerdes, MentesAllapot } from "mentes_kerdes.slint";
@@ -379,11 +378,7 @@ export component AppWindow inherits Window {
             if (IdobelyegAllapot.nyitva) { IdobelyegAllapot.kulso-billentyu(event.text); return accept; } // a háttéresemény elvitte a fókuszt (#912)
             // a keresési legördülő az Esc-re zárul; a mezőben az Esc a mezőé, ide nem jut
             if (KeresoAllapot.opciok-nyitva && event.text == Key.Escape) { KeresoAllapot.opciok-nyitva = false; return accept; }
-            // az effektus tájékoztató ablak modális: az Esc és az Enter zárja (#943)
-            if (EffektusVagolapAllapot.nyitva) {
-                if (event.text == Key.Escape || event.text == Key.Return) { EffektusVagolapAllapot.nyitva = false; }
-                return accept;
-            }
+            if (EffektusVagolapAllapot.nyitva) { if (event.text == Key.Escape || event.text == Key.Return) { EffektusVagolapAllapot.nyitva = false; } return accept; } // modális (#943)
             // a Beállítások modális: az Esc és az Enter zárja (PicasaPy, #874)
             if (BeallitasokAllapot.nyitva) { BeallitasokAllapot.billentyu(event.text, event.modifiers.shift); return accept; }
             // a Duplikátum-kereső alkalmazás-modális, az Esc sem zárja (PicasaPy, #630)
@@ -648,7 +643,6 @@ export component AppWindow inherits Window {
         }
 
         if ImportalasAllapot.nyitva: ImportalasPanel { x: 0px; y: MenuAllapot.magassag + 35px; width: root.width; height: root.height - MenuAllapot.magassag - 140px; } // #629
-
         // a jobb fiók a menüsor lenyílói alatt van; a nézőben a réteg saját példánya rajzol
         tfiok := TulajdonsagFiok { x: 0px; y: 0px; width: root.width; height: root.height; nezo-nyitva: root.nezo-nyitva; lathato: !root.nezo-nyitva && !ImportalasAllapot.nyitva; menu-magassag: MenuAllapot.magassag; }
         // A gyökér menüsora a rácsban és az importálásnál van jelen; nézőben a réteg saját sora rajzol.

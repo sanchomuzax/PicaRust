@@ -6,6 +6,11 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.114.0] - 2026-12-26
+
+- A gyűjtemények javításai: a mappákban talált gyűjteménynév úgy marad meg vagy tűnik el, ahogy a PicasaPy-ban, a rejtett mappa menüje, a beépített nevek és a fejléc dupla kattintása a PicasaPyt követi, a késve beolvasott adat pedig nem állítja vissza a mappa régi gyűjteményét. A hasáb mappasorai és a névkérő mezője képpontra a helyükre kerültek. (#904)
+- A nézőben a Retusálás, a döntés és a Szöveg nyitva marad, ha a nézett kép a háttérben eltűnik, a félbehagyott állapot elvész. (#922)
+
 ## [0.113.0] - 2026-12-26
 
 - A kijelölt kép fájl- és felvételi adatai megjelennek a rács és a néző Tulajdonságok paneljén. (#905)
