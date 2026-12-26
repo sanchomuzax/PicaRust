@@ -1,0 +1,181 @@
+use super::*;
+
+fn lista(nevek: &[&str]) -> Vec<Gyujtemeny> {
+    nevek
+        .iter()
+        .map(|nev| Gyujtemeny {
+            nev: (*nev).to_owned(),
+            csukott: false,
+            bezart: false,
+        })
+        .collect()
+}
+
+fn nevek(lista: &[Gyujtemeny]) -> Vec<&str> {
+    lista.iter().map(|gy| gy.nev.as_str()).collect()
+}
+
+#[test]
+fn gyujtemeny_904_a_nev_ures_foglalt_es_beepitett_nem_lehet() {
+    let meglevok = lista(&["Utazás"]);
+    assert_eq!(
+        nev_ellenorzes(&meglevok, "  ", None),
+        Err(NevHiba::Ervenytelen)
+    );
+    assert_eq!(
+        nev_ellenorzes(&meglevok, "utazás", None),
+        Err(NevHiba::Foglalt)
+    );
+    // átnevezésnél a saját (akár kisbetűs) neve nem ütközés
+    assert_eq!(
+        nev_ellenorzes(&meglevok, " UTAZÁS ", Some("Utazás")),
+        Ok("UTAZÁS".to_owned())
+    );
+    for beepitett in [
+        "Projects",
+        "folders",
+        "Other Stuff",
+        "Projects (internal)",
+        "Folders on Disk",
+    ] {
+        assert_eq!(
+            nev_ellenorzes(&meglevok, beepitett, None),
+            Err(NevHiba::Ervenytelen),
+            "{beepitett}"
+        );
+    }
+    assert_eq!(
+        nev_ellenorzes(&meglevok, " Család ", None),
+        Ok("Család".to_owned())
+    );
+}
+
+#[test]
+fn gyujtemeny_904_a_definiciok_sorrendje_az_elso_a_talalt_uj_a_vegere_kerul() {
+    let talalt = ["zeta", "Utazás", "Alfa", "Projects (internal)", "utazás"];
+    let egyesitett = egyesit(&lista(&["Üres", "Utazás", "üres"]), talalt.into_iter());
+    assert_eq!(nevek(&egyesitett), ["Üres", "Utazás", "Alfa", "zeta"]);
+}
+
+#[test]
+fn gyujtemeny_904_a_tarolt_alak_egy_sor_es_visszaolvashato() {
+    let eredeti = vec![
+        Gyujtemeny {
+            nev: "Nyár | tél % ősz".to_owned(),
+            csukott: true,
+            bezart: false,
+        },
+        Gyujtemeny {
+            nev: "Család".to_owned(),
+            csukott: false,
+            bezart: true,
+        },
+    ];
+    let tarolt = kodol(&eredeti);
+    assert!(!tarolt.contains('\n'), "a beállításfájl soralapú: {tarolt}");
+    assert_eq!(dekodol(&tarolt), eredeti);
+    assert!(dekodol("").is_empty());
+}
+
+#[test]
+fn gyujtemeny_904_az_atnevezes_helyben_marad_a_torles_kiveszi() {
+    let meglevok = vec![
+        Gyujtemeny {
+            nev: "Alfa".to_owned(),
+            csukott: true,
+            bezart: false,
+        },
+        Gyujtemeny {
+            nev: "Béta".to_owned(),
+            csukott: false,
+            bezart: false,
+        },
+    ];
+    let atnevezett = atnevez(&meglevok, "Alfa", "Gamma");
+    assert_eq!(nevek(&atnevezett), ["Gamma", "Béta"]);
+    assert!(
+        atnevezett[0].csukott,
+        "az átnevezés a csukott állapotot megtartja"
+    );
+    assert_eq!(nevek(&torol(&atnevezett, "gamma")), ["Béta"]);
+    assert_eq!(
+        nevek(&hozzaad(&atnevezett, "Delta")),
+        ["Gamma", "Béta", "Delta"]
+    );
+    assert!(!csukas_valt(&atnevezett, "Gamma")[0].csukott);
+}
+
+#[test]
+fn gyujtemeny_904_a_bezaras_a_csukottsagtol_fuggetlenul_valthato() {
+    let zart = zaras_valt(&lista(&["Alfa", "Béta"]), "alfa");
+    assert!(zart[0].bezart && !zart[0].csukott && !zart[1].bezart);
+    assert!(atnevez(&zart, "Alfa", "Gamma")[0].bezart);
+    assert!(csukas_valt(&zart, "Alfa")[0].bezart);
+    assert!(!zaras_valt(&zart, "Alfa")[0].bezart);
+}
+
+#[test]
+fn gyujtemeny_904_a_menu_a_picasapy_szerint_nevezi_a_mappa_gyujtemenyet() {
+    assert_eq!(menu_nev(""), "Folders");
+    assert_eq!(menu_nev("folders on disk"), "Folders");
+    assert_eq!(menu_nev("Projects (internal)"), "Projects");
+    assert_eq!(menu_nev("Other Stuff"), "Other Stuff");
+    assert_eq!(menu_nev("Utazás"), "Utazás");
+}
+
+#[test]
+fn gyujtemeny_904_a_menutetel_azonositoja_a_muveletet_adja() {
+    assert_eq!(
+        menu_muvelet("folderContextMenuMoveToCollectionBuiltin_Projects"),
+        Some(MenuMuvelet::Athelyezes(Some(
+            "Projects (internal)".to_owned()
+        )))
+    );
+    assert_eq!(
+        menu_muvelet("folderContextMenuMoveToCollectionBuiltin_Folders"),
+        Some(MenuMuvelet::Athelyezes(None))
+    );
+    assert_eq!(
+        menu_muvelet("folderContextMenuMoveToCollectionItem_Utazás"),
+        Some(MenuMuvelet::Athelyezes(Some("Utazás".to_owned())))
+    );
+    assert_eq!(
+        menu_muvelet("folderContextMenuNewCollection"),
+        Some(MenuMuvelet::Uj)
+    );
+    assert_eq!(
+        menu_muvelet("collectionMenuRename"),
+        Some(MenuMuvelet::Atnevezes)
+    );
+    assert_eq!(
+        menu_muvelet("collectionMenuRemove"),
+        Some(MenuMuvelet::Torles)
+    );
+    // a rejtett mappák kezelése nincs bekötve: a tétel szürke marad
+    assert_eq!(
+        menu_muvelet("folderContextMenuMoveToCollectionBuiltin_HiddenFolders"),
+        None
+    );
+}
+
+#[test]
+fn gyujtemeny_904_a_pipa_a_mostani_gyujtemenyen_all_es_oda_nem_helyezheto_at() {
+    let utazas = "folderContextMenuMoveToCollectionItem_Utazás";
+    let mappak = "folderContextMenuMoveToCollectionBuiltin_Folders";
+    assert!(menu_pipalt(utazas, "utazás"));
+    assert!(!menu_pipalt(utazas, ""));
+    assert!(menu_pipalt(mappak, ""));
+    assert!(menu_pipalt(mappak, "Folders on Disk"));
+
+    let ide = MenuMuvelet::Athelyezes(Some("Utazás".to_owned()));
+    assert!(!menu_engedelyezett(&ide, "Utazás", false));
+    assert!(menu_engedelyezett(&ide, "", false));
+    // a fejléc menüje a gyűjteményt kezeli, a mappáé a besorolást
+    assert!(menu_engedelyezett(&MenuMuvelet::Torles, "Utazás", true));
+    assert!(!menu_engedelyezett(
+        &MenuMuvelet::Atnevezes,
+        "Utazás",
+        false
+    ));
+    assert!(!menu_engedelyezett(&MenuMuvelet::Uj, "Utazás", true));
+}

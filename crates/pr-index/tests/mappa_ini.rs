@@ -186,8 +186,8 @@ fn mappa_rejtettsege_az_ini_besorolasabol_jon() -> Result<(), String> {
 }
 
 #[test]
-fn a_rendezesi_sor_indulaskor_atveszi_a_p2category_es_a_regi_category_erteket(
-) -> Result<(), String> {
+fn a_rendezesi_sor_indulaskor_atveszi_a_p2category_es_a_regi_category_erteket() -> Result<(), String>
+{
     let gy = TesztMappa::uj("gyujtemeny-besorolas")?;
     let konyvtar = gy.join("konyvtar");
     let modern = konyvtar.join("modern");

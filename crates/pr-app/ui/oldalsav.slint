@@ -3,6 +3,7 @@
 import { ListView } from "std-widgets.slint";
 import { AlbumElem, AlbumokSzakasz } from "albumok.slint";
 import { HelyiMenuAllapot } from "helyimenu.slint";
+import { GyujtemenyAllapot } from "gyujtemeny.slint";
 import { AthelyezesAllapot } from "athelyezes.slint";
 import { ProjektekSzakasz, ProjektAllapot, ExportaltMappa } from "projektek.slint";
 
@@ -22,6 +23,10 @@ export struct MappaElem {
     van_borito: bool,
     // a fanézet olyan mappasora, amelyben közvetlenül nincs kép
     koztes: bool,
+    // saját gyűjtemény mappasora (#904)
+    gyujtemenyben: bool,
+    // bezárt gyűjtemény fejléce: a mappái képei nem látszanak a rácsban
+    bezart: bool,
 }
 
 export struct NezetMenuAllapot {
@@ -246,45 +251,39 @@ export component Oldalsav inherits Rectangle {
         width: parent.width;
         height: max(0px, parent.height - root.mappak-teteje - 22px);
 
-        for mappa[i] in root.mappak: Rectangle {
+        for mappa[i] in root.mappak: mappa-sor := Rectangle {
             width: parent.width;
             height: 22px;
             property <bool> kivalasztott: i == root.aktiv-mappa && root.aktiv-album == "" && mappa.fajta != "root" && mappa.fajta != "year" && mappa.fajta != "hidden" && mappa.fajta != "collection";
             // a rácsból húzott képek célsora (PicasaPy `Theme.listDragTarget`, #548)
             property <bool> ejtes-cel: AthelyezesAllapot.huzas && i == AthelyezesAllapot.cel-sor;
             property <bool> vilagos-betu: kivalasztott || ejtes-cel;
+            function menu-kerese(hol-x: length, hol-y: length) {
+                HelyiMenuAllapot.mappa-ut = mappa.ut;
+                HelyiMenuAllapot.mappa-kategoria = mappa.kategoria;
+                HelyiMenuAllapot.mappa-koztes = mappa.koztes;
+                HelyiMenuAllapot.mappa-rejtett = mappa.fajta == "hidden";
+                HelyiMenuAllapot.mappa-gyujtemeny-fejlec = mappa.fajta == "collection";
+                HelyiMenuAllapot.mappa-kerve(hol-x, hol-y);
+            }
             background: ejtes-cel ? #82a6bd
                       : kivalasztott ? #25648b
                       : (mappa.fajta != "year" && mappa.fajta != "hidden" && sor-area.has-hover) ? #83a7bd
                       : transparent;
 
-            if mappa.fajta == "collection": Rectangle {
-                width: parent.width;
-                height: parent.height;
-                background: @linear-gradient(180deg, #eef0f2 0%, #e1e4e7 100%);
-                border-width: 1px;
-                border-color: #cdcdcd;
-
-                Text {
-                    x: 4px;
-                    width: 12px;
-                    height: parent.height;
-                    vertical-alignment: center;
-                    text: mappa.kibontva ? "▼" : "►";
-                    font-size: 8px;
-                    color: mappa.kibontva ? #3b8f00 : #e04a3f;
-                }
-
-                Text {
-                    x: 18px;
-                    width: parent.width - 42px;
-                    height: parent.height;
-                    vertical-alignment: center;
-                    text: mappa.nev + " (" + mappa.db + ")";
-                    font-weight: 700;
-                    color: #3a3a3a;
-                    overflow: elide;
-                }
+            // saját gyűjtemény mappasora (PicasaPy `FolderPaneContent.qml`): ikon és név
+            if mappa.gyujtemenyben: MappaIkon {
+                x: 16px;
+                y: 6px;
+                meret: 13px;
+            }
+            if mappa.gyujtemenyben: Text {
+                x: 34px;
+                y: 3px;
+                width: max(0px, parent.width - 38px);
+                text: mappa.nev;
+                color: vilagos-betu ? #ffffff : #1c1b19;
+                overflow: elide;
             }
 
             if mappa.fajta == "year" || mappa.fajta == "hidden": HorizontalLayout {
@@ -313,6 +312,10 @@ export component Oldalsav inherits Rectangle {
                     }
                 }
                 double-clicked => {
+                    // a bezárt gyűjtemény a nevére duplán kattintva is nyílik
+                    if (mappa.fajta == "collection" && mappa.bezart) {
+                        GyujtemenyAllapot.zaras(mappa.nev);
+                    }
                     if (root.fa-nezet && mappa.van_gyerek && mappa.fajta != "year" && mappa.fajta != "hidden") {
                         root.fa-ag-kapcsol(i);
                     }
@@ -321,18 +324,70 @@ export component Oldalsav inherits Rectangle {
                 pointer-event(e) => {
                     if ((mappa.fajta == "folder" || mappa.fajta == "hidden" || mappa.fajta == "collection")
                         && e.button == PointerEventButton.right && e.kind == PointerEventKind.up) {
-                        HelyiMenuAllapot.mappa-ut = mappa.ut;
-                        HelyiMenuAllapot.mappa-kategoria = mappa.kategoria;
-                        HelyiMenuAllapot.mappa-koztes = mappa.koztes;
-                        HelyiMenuAllapot.mappa-rejtett = mappa.fajta == "hidden";
-                        HelyiMenuAllapot.mappa-gyujtemeny-fejlec = mappa.fajta == "collection";
-                        HelyiMenuAllapot.mappa-kerve(self.absolute-position.x + self.mouse-x,
+                        mappa-sor.menu-kerese(self.absolute-position.x + self.mouse-x,
                             self.absolute-position.y + self.mouse-y);
                     }
                 }
             }
 
-            if mappa.fajta != "year" && mappa.fajta != "hidden" && mappa.fajta != "collection": HorizontalLayout {
+            // a fejléc a sor érintése fölött áll, hogy a jelzője külön kattintható legyen
+            if mappa.fajta == "collection": Rectangle {
+                width: parent.width;
+                height: parent.height;
+                background: @linear-gradient(180deg, #eef0f2 0%, #e1e4e7 100%);
+                border-width: 1px;
+                border-color: #cdcdcd;
+
+                Text {
+                    x: 4px;
+                    y: -2px;
+                    height: parent.height;
+                    vertical-alignment: center;
+                    text: mappa.kibontva ? "▼" : "►";
+                    font-size: 10px;
+                    color: mappa.kibontva ? #3b8f00 : #e04a3f;
+                }
+
+                // a PicasaPy `CollectionHeader.qml` sora: az alapvonal a 14. képponton
+                gy-nev := Text {
+                    x: 15px;
+                    y: 3px;
+                    width: min(self.preferred-width, parent.width - 39px);
+                    text: mappa.nev + " (" + mappa.db + ")";
+                    font-weight: 700;
+                    color: #3a3a3a;
+                    overflow: elide;
+                }
+
+                // nyitott (●) és bezárt (○) jelző a név mellett (PicasaPy `CollectionHeader.qml`)
+                jelzo := Rectangle {
+                    x: floor((gy-nev.x + gy-nev.width) / 1px) * 1px + 5px;
+                    y: 6px;
+                    width: 7px;
+                    height: 7px;
+                    border-radius: 3.5px;
+                    border-width: 1px;
+                    border-color: #3a3a3a;
+                    background: mappa.bezart ? transparent : #3a3a3a;
+                }
+                TouchArea {
+                    x: jelzo.x - 3px;
+                    y: jelzo.y - 3px;
+                    width: 13px;
+                    height: 13px;
+                    clicked => { GyujtemenyAllapot.zaras(mappa.nev); }
+                    // a jobb kattintás a jelzőn is a fejléc menüje
+                    pointer-event(e) => {
+                        if (e.button == PointerEventButton.right && e.kind == PointerEventKind.up) {
+                            mappa-sor.menu-kerese(self.absolute-position.x + self.mouse-x,
+                                self.absolute-position.y + self.mouse-y);
+                        }
+                    }
+                }
+            }
+
+
+            if !mappa.gyujtemenyben && mappa.fajta != "year" && mappa.fajta != "hidden" && mappa.fajta != "collection": HorizontalLayout {
                 x: root.fa-nezet ? (6px + mappa.melyseg * 17px) : 12px;
                 width: max(0px, parent.width - self.x - 4px);
                 height: parent.height;

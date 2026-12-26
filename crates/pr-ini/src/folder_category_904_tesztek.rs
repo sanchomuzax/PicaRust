@@ -3,8 +3,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::folder_category::{
-    is_custom_collection_category, read_folder_category, set_folder_category,
-    with_folder_category, without_folder_category, FOLDERS_ON_DISK_CATEGORY,
+    is_custom_collection_category, read_folder_category, set_folder_category, with_folder_category,
+    without_folder_category, FOLDERS_ON_DISK_CATEGORY,
 };
 use crate::IniDocument;
 
@@ -44,13 +44,14 @@ fn gyujtemeny_besorolas_904_az_ini_kulcsbol_olvashato_es_frissitheto() -> Result
     let frissitett = with_folder_category(&dokumentum, "Családi")
         .and_then(|dokumentum| dokumentum.serialize())
         .map_err(|hiba| hiba.to_string())?;
-    let frissitett_dokumentum =
-        IniDocument::parse(&frissitett).map_err(|hiba| hiba.to_string())?;
+    let frissitett_dokumentum = IniDocument::parse(&frissitett).map_err(|hiba| hiba.to_string())?;
     assert_eq!(
         read_folder_category(&frissitett_dokumentum).as_deref(),
         Some("Családi")
     );
-    assert!(frissitett.starts_with(b"; fejl\xc3\xa9c\r\n[Picasa]\r\nname=Ny\xc3\xa1r\r\ncategory=Regi\r\nmasik=ertek\r\n"));
+    assert!(frissitett.starts_with(
+        b"; fejl\xc3\xa9c\r\n[Picasa]\r\nname=Ny\xc3\xa1r\r\ncategory=Regi\r\nmasik=ertek\r\n"
+    ));
     assert!(frissitett.ends_with(b"[a.jpg]\r\nstar=yes\r\n"));
 
     let torolt = without_folder_category(&frissitett_dokumentum)
@@ -73,7 +74,10 @@ fn gyujtemeny_besorolas_904_a_beepitett_kategoriak_nem_sajatak() {
         "Hidden Folders",
         "Downloaded Albums~user",
     ] {
-        assert!(!is_custom_collection_category(Some(kategoria)), "{kategoria}");
+        assert!(
+            !is_custom_collection_category(Some(kategoria)),
+            "{kategoria}"
+        );
     }
     assert!(is_custom_collection_category(Some("Családi képek")));
     assert!(!is_custom_collection_category(Some("  ")));
@@ -82,8 +86,11 @@ fn gyujtemeny_besorolas_904_a_beepitett_kategoriak_nem_sajatak() {
 #[test]
 fn gyujtemeny_besorolas_904_a_fajliras_hiba_eseten_hibat_ad() -> Result<(), String> {
     let proba = ProbaMappa::uj()?;
-    fs::write(proba.0.join(".picasa.ini"), b"[Picasa]\r\nname=Ny\xc3\xa1r\r\n")
-        .map_err(|hiba| hiba.to_string())?;
+    fs::write(
+        proba.0.join(".picasa.ini"),
+        b"[Picasa]\r\nname=Ny\xc3\xa1r\r\n",
+    )
+    .map_err(|hiba| hiba.to_string())?;
     set_folder_category(&proba.0, "Kedvencek").map_err(|hiba| hiba.to_string())?;
     let mentett = fs::read(proba.0.join(".picasa.ini")).map_err(|hiba| hiba.to_string())?;
     assert_eq!(

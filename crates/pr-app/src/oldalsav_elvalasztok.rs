@@ -1,10 +1,10 @@
-//! A lapos mappalista év- és frissítési hónap-elválasztói.
+//! A lapos mappalista év- és frissítési hónap-elválasztói, és a mappalista sorépítői.
 
 use pr_index::mappa_rendezes::MappaRendezesiSor;
 
 use crate::mappalista_nezet::RendezesMod;
 
-use super::{elvalaszto_sor, lapos_mappa_sor, naptar_datum, OldalsavSor, HONAPOK};
+use super::{naptar_datum, OldalsavSor, HONAPOK};
 
 pub(super) fn lapos(mod_nev: RendezesMod, sorok: &[MappaRendezesiSor]) -> Vec<OldalsavSor> {
     match mod_nev {
@@ -55,7 +55,10 @@ fn honap_elvalasztokkal(sorok: &[MappaRendezesiSor]) -> Vec<OldalsavSor> {
         };
         let kulcs = (ev, honap);
         if !kimenet.is_empty() && Some(kulcs) != elozo_honap && ev > 1900 {
-            kimenet.push(elvalaszto_sor(format!("Frissítve {} {ev}", HONAPOK[honap - 1])));
+            kimenet.push(elvalaszto_sor(format!(
+                "Frissítve {} {ev}",
+                HONAPOK[honap - 1]
+            )));
         }
         elozo_honap = Some(kulcs);
         kimenet.push(lapos_mappa_sor(sor));
@@ -70,4 +73,43 @@ fn valtozas_ev_honap(mtime_ns: i128) -> Option<(i64, usize)> {
     let mp = i64::try_from(mtime_ns.div_euclid(1_000_000_000)).ok()?;
     let (ev, honap, _) = naptar_datum(mp)?;
     Some((ev, honap))
+}
+
+pub(super) fn lapos_mappa_sor(sor: &MappaRendezesiSor) -> OldalsavSor {
+    OldalsavSor {
+        fajta: "folder",
+        nev: sor.nev.clone(),
+        ut: sor.ut.clone(),
+        db: sor.kep_db.min(i32::MAX as u64) as i32,
+        melyseg: 0,
+        van_gyerek: false,
+        kibontva: false,
+        koztes: false,
+    }
+}
+
+fn elvalaszto_sor(nev: String) -> OldalsavSor {
+    OldalsavSor {
+        fajta: "year",
+        nev,
+        ut: String::new(),
+        db: 0,
+        melyseg: 0,
+        van_gyerek: false,
+        kibontva: false,
+        koztes: false,
+    }
+}
+
+pub(super) fn rejtett_csoport_sor(nev: String) -> OldalsavSor {
+    OldalsavSor {
+        fajta: "hidden",
+        nev,
+        ut: String::new(),
+        db: 0,
+        melyseg: 0,
+        van_gyerek: false,
+        kibontva: false,
+        koztes: false,
+    }
 }

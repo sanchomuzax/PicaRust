@@ -8,7 +8,7 @@ use crate::elrendezes;
 use crate::mappalista_nezet::TaroltErtek;
 use crate::munkasok::{InduloBeallitas, Mappa};
 use crate::racsmodell::Allapot;
-use crate::AppWindow;
+use crate::{AppWindow, MappaElem};
 use pr_scan::Valtozasok;
 use slint::{ComponentHandle, Model};
 use std::cell::RefCell;
@@ -525,3 +525,38 @@ mod tesztek_735_folytatas;
 #[cfg(test)]
 #[path = "oldalsav_aktiv_735_zaro_tesztek.rs"]
 mod tesztek_735_zaro;
+
+/// A Slint két üres képet nem tekint egyenlőnek, ezért a borító csak akkor számít,
+/// ha a sornak van borítója.
+pub(super) fn ugyanaz_a_sor(a: &MappaElem, b: &MappaElem) -> bool {
+    let MappaElem {
+        nev,
+        db,
+        fajta,
+        kategoria,
+        gyujtemenyben,
+        bezart,
+        ut,
+        melyseg,
+        van_gyerek,
+        kibontva,
+        olvasatlan,
+        borito,
+        van_borito,
+        koztes,
+    } = a;
+    *nev == b.nev
+        && *db == b.db
+        && *fajta == b.fajta
+        && *kategoria == b.kategoria
+        && *gyujtemenyben == b.gyujtemenyben
+        && *bezart == b.bezart
+        && *ut == b.ut
+        && *melyseg == b.melyseg
+        && *van_gyerek == b.van_gyerek
+        && *kibontva == b.kibontva
+        && *olvasatlan == b.olvasatlan
+        && *koztes == b.koztes
+        && *van_borito == b.van_borito
+        && (!van_borito || *borito == b.borito)
+}

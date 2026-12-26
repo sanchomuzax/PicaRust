@@ -1,4 +1,15 @@
+//! A saját gyűjtemények sorai az oldalsáv modelljében (#904).
+
 use super::*;
+use crate::gyujtemeny_lista;
+
+fn modell() -> OldalsavModell {
+    OldalsavModell::uj(
+        &TaroltBeallitas::default(),
+        RendszerMappak::default(),
+        Vec::new(),
+    )
+}
 
 fn rendezesi_sor(nev: &str, ut: &str, kategoria: Option<&str>) -> MappaRendezesiSor {
     MappaRendezesiSor {
@@ -13,12 +24,8 @@ fn rendezesi_sor(nev: &str, ut: &str, kategoria: Option<&str>) -> MappaRendezesi
 }
 
 #[test]
-fn a_sajat_gyujtemenyek_fejlecekkel_darabszammal_es_sorokkal_jelennek_meg() {
-    let mut modell = OldalsavModell::uj(
-        &TaroltBeallitas::default(),
-        RendszerMappak::default(),
-        Vec::new(),
-    );
+fn gyujtemeny_904_fejlecek_darabszammal_es_nev_szerinti_sorokkal() {
+    let mut modell = modell();
     modell.frissit_adatok(vec![
         rendezesi_sor("sima", "/keptar/sima", None),
         rendezesi_sor("z-kep", "/keptar/z", Some("Zeta")),
@@ -32,38 +39,72 @@ fn a_sajat_gyujtemenyek_fejlecekkel_darabszammal_es_sorokkal_jelennek_meg() {
         .map(|sor| (sor.nev.to_string(), sor.db))
         .collect();
     assert_eq!(fejlecek, [("Alfa".to_owned(), 1), ("Zeta".to_owned(), 1)]);
-    assert!(sorok.iter().any(|sor| {
-        sor.fajta == "folder" && sor.nev == "a-kep" && sor.ut == "/keptar/a"
-    }));
-    assert!(sorok.iter().any(|sor| {
-        sor.fajta == "folder" && sor.nev == "z-kep" && sor.ut == "/keptar/z"
-    }));
+    for (nev, ut) in [("a-kep", "/keptar/a"), ("z-kep", "/keptar/z")] {
+        assert!(sorok.iter().any(|sor| {
+            sor.fajta == "folder" && sor.gyujtemenyben && sor.nev == nev && sor.ut == ut
+        }));
+    }
+    // a besorolás nélküli mappa a Mappák alatt marad
+    assert!(sorok
+        .iter()
+        .any(|sor| sor.ut == "/keptar/sima" && !sor.gyujtemenyben));
 }
 
 #[test]
-fn az_osszecsukott_gyujtemenyek_tartosan_beolvashatok_es_rendezve_menthetok() {
-    let mut modell = OldalsavModell::uj(
-        &TaroltBeallitas::default(),
-        RendszerMappak::default(),
-        Vec::new(),
-    );
-    modell.gyujtemeny_sorrend_betoltese("Zeta\nAlfa");
+fn gyujtemeny_904_a_tarolt_sorrend_csukott_allapot_es_ures_gyujtemeny_megmarad() {
+    let mut modell = modell();
+    modell.gyujtemenyek_betoltese("10Zeta|10Alfa|00Üres");
     modell.frissit_adatok(vec![
         rendezesi_sor("z-kep", "/keptar/z", Some("Zeta")),
         rendezesi_sor("a-kep", "/keptar/a", Some("Alfa")),
     ]);
 
-    modell.osszecsukott_gyujtemenyek_betoltese("Zeta\nAlfa");
-    let csukott = modell.slint_elemek(&HashMap::new());
+    let sorok = modell.slint_elemek(&HashMap::new());
+    let fejlecek: Vec<_> = sorok
+        .iter()
+        .filter(|sor| sor.fajta == "collection")
+        .map(|sor| (sor.nev.to_string(), sor.kibontva, sor.db))
+        .collect();
     assert_eq!(
-        csukott
-            .iter()
-            .filter(|sor| sor.fajta == "collection" && !sor.kibontva)
-            .map(|sor| sor.nev.to_string())
-            .collect::<Vec<_>>(),
-        ["Zeta", "Alfa"]
+        fejlecek,
+        [
+            ("Zeta".to_owned(), false, 1),
+            ("Alfa".to_owned(), false, 1),
+            ("Üres".to_owned(), true, 0),
+        ]
     );
-    assert!(!csukott.iter().any(|sor| sor.fajta == "folder"));
-    assert_eq!(modell.gyujtemeny_sorrend_mentese(), "Zeta\nAlfa");
-    assert_eq!(modell.osszecsukott_gyujtemenyek_mentese(), "Zeta\nAlfa");
+    assert!(!sorok.iter().any(|sor| sor.fajta == "folder"));
+    assert_eq!(
+        gyujtemeny_lista::kodol(modell.gyujtemenyek()),
+        "10Zeta|10Alfa|00Üres"
+    );
+}
+
+#[test]
+fn gyujtemeny_904_a_bezart_gyujtemeny_mappai_zartak_de_a_listaban_maradnak() {
+    let mut modell = modell();
+    modell.gyujtemenyek_betoltese("01Zárt|00Nyitott");
+    modell.frissit_adatok(vec![
+        rendezesi_sor("zart", "/keptar/zart", Some("Zárt")),
+        rendezesi_sor("nyitott", "/keptar/nyitott", Some("Nyitott")),
+    ]);
+
+    assert_eq!(
+        modell.zart_mappak(),
+        std::collections::HashSet::from([std::path::PathBuf::from("/keptar/zart")])
+    );
+    let sorok = modell.slint_elemek(&HashMap::new());
+    let fejlecek: Vec<_> = sorok
+        .iter()
+        .filter(|sor| sor.fajta == "collection")
+        .map(|sor| (sor.nev.to_string(), sor.bezart))
+        .collect();
+    assert_eq!(
+        fejlecek,
+        [("Zárt".to_owned(), true), ("Nyitott".to_owned(), false)]
+    );
+    assert!(sorok.iter().any(|sor| sor.ut == "/keptar/zart"));
+    // a másik bezárása után egyetlen képes mappa sem maradna
+    assert!(modell.zaras_mindent_elrejt("Nyitott"));
+    assert!(!modell.zaras_mindent_elrejt("Zárt"));
 }

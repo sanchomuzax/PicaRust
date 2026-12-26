@@ -480,6 +480,12 @@ fn csak_a_vegrehajthato_tetel_el_a_tobbi_szurke() -> Result<(), String> {
             "folderMenuClearSelection".to_string(),
             "folderMenuInvertSelection".to_string(),
             "folderMenuLocate".to_string(),
+            // a mostani (Mappák) gyűjteménybe és a Rejtett mappákba nem helyezhető át (#904)
+            "folderContextMenuMoveToCollectionBuiltin_ExportedPictures".to_string(),
+            "folderContextMenuMoveToCollectionBuiltin_OtherStuff".to_string(),
+            "folderContextMenuMoveToCollectionBuiltin_Projects".to_string(),
+            "folderContextMenuMoveToCollectionBuiltin_WebAlbums".to_string(),
+            "folderContextMenuNewCollection".to_string(),
         ])
     );
     // minden mappa a Mappák gyűjteményben van
@@ -593,8 +599,9 @@ fn a_szurke_tetelre_kattintas_semmit_nem_valtoztat() -> Result<(), String> {
     assert_eq!(tiltottakra_kattint(&helyi, &kep)?, 23 + 4);
     helyi.proba.billentyuzik("Esc")?;
     let mappa = helyi.menut_nyit(helyi.mappasor_kozepe(0))?;
-    // a mappa parancsai közül az Összes kijelölése, a Megfordítás és a Keresés a lemezen aktív
-    assert_eq!(tiltottakra_kattint(&helyi, &mappa)?, 20 + 8 + 6 - 3);
+    // a mappa parancsai közül az Összes kijelölése, a Megfordítás és a Keresés a lemezen aktív,
+    // a gyűjteményeknél pedig négy áthelyezési cél (a mostani Mappák nem) és az Új gyűjtemény
+    assert_eq!(tiltottakra_kattint(&helyi, &mappa)?, 20 + 8 + 6 - 3 - 5);
     assert!(helyi.megnyitott.borrow().is_empty());
     assert!(helyi.proba.nezet_valasztasok.borrow().is_empty());
     assert!(helyi.proba.mappa_valasztasok.borrow().is_empty());

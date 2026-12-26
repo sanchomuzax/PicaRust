@@ -21,14 +21,14 @@ import { Nezetvalto } from "nezetvalto.slint";
 import { HisztogramAllapot, KameraInfoSor } from "hisztogram.slint";
 import { AppAllapotSav } from "app_allapot_sav.slint";
 import { MentesKerdes, MentesAllapot } from "mentes_kerdes.slint";
-import { KulonTorlesKerdes, KulonTorlesAllapot } from "torles_kulon_kerdes.slint";
+import { KulonTorlesKerdes, KulonTorlesAllapot } from "torles_kulon_kerdes.slint"; import { GyujtemenyParbeszed, GyujtemenyAllapot, GyujtemenyParbeszedFajta } from "gyujtemeny.slint";
 // A PicasaPy csomagolt Open Sans betűje (SIL OFL 1.1, a licenc a fonts mappában): a Slint
 // a programba ágyazza, ezért a felület a rendszer betűitől függetlenül ugyanazzal a betűvel rajzol.
 import "fonts/OpenSans-Regular.ttf";
 import "fonts/OpenSans-Bold.ttf";
 // az eszköztipp betűje (#445): a PicasaPy Arialt kér, ez annak metrikus párja
 import "fonts/LiberationSans-Regular.ttf";
-export { AlbumElem, ProjektAllapot, ExportaltMappa, NezoFilmszalagCella, KeresoAllapot, MenuAllapot, MenuTetel, MenuPanel, MenuCim, Cella, Sor, MappaElem, NezetMenuAllapot, HelyiMenuAllapot, SzovegMenuAllapot, IdorendAllapot, IdorendPont, PicasaMappaAjanlat, TarsitasAllapot, ElsoInditasAllapot, MappakezeloSor, MappakezeloFigyelt, HibasavAllapot, MentesiCella, DiavetitesAllapot, SzerkesztoAllapot, EgyeniAranyTetel, VagasAllapot, VagasJavaslat, RejtettJelszoAllapot, AthelyezesAllapot, UjMappaAllapot, NaptarNap, EffektAllapot, EffektCsempeAdat, EffektParamAdat, FinomAllapot, HisztogramAllapot, KameraInfoSor, RetouchAllapot, VorosszemAllapot, KepalairasAllapot, ImportalasAllapot, ImportElonezetElem, DuplikatumAllapot, DuplikatumCsoport, DuplikatumKep, SzovegAllapot, SzovegBlokkAdat, SzovegRenderEredmeny, SzovegCsempe, NezoSugoAllapot, MentesAllapot }
+export { AlbumElem, ProjektAllapot, ExportaltMappa, NezoFilmszalagCella, KeresoAllapot, MenuAllapot, MenuTetel, MenuPanel, MenuCim, Cella, Sor, MappaElem, NezetMenuAllapot, HelyiMenuAllapot, SzovegMenuAllapot, IdorendAllapot, IdorendPont, PicasaMappaAjanlat, TarsitasAllapot, ElsoInditasAllapot, MappakezeloSor, MappakezeloFigyelt, HibasavAllapot, MentesiCella, DiavetitesAllapot, SzerkesztoAllapot, EgyeniAranyTetel, VagasAllapot, VagasJavaslat, RejtettJelszoAllapot, AthelyezesAllapot, UjMappaAllapot, NaptarNap, EffektAllapot, EffektCsempeAdat, EffektParamAdat, FinomAllapot, HisztogramAllapot, KameraInfoSor, RetouchAllapot, VorosszemAllapot, KepalairasAllapot, ImportalasAllapot, ImportElonezetElem, DuplikatumAllapot, DuplikatumCsoport, DuplikatumKep, SzovegAllapot, SzovegBlokkAdat, SzovegRenderEredmeny, SzovegCsempe, NezoSugoAllapot, MentesAllapot, GyujtemenyAllapot, GyujtemenyParbeszedFajta }
 
 export component AppWindow inherits Window {
     title: "PicaRust";
@@ -340,7 +340,7 @@ export component AppWindow inherits Window {
     changed elso-inditas-nyitva => { if (self.elso-inditas-nyitva) { billentyuk.focus(); } }
     // modális párbeszédek: a Picasa-ablak nyitásakor és az export-párbeszéd zárásakor ide jön a fókusz (#738)
     changed picasa-dialog-open => { if (self.picasa-dialog-open) { billentyuk.focus(); } }
-    property <bool> export-nyitva: AthelyezesAllapot.export-nyitva; changed export-nyitva => { if (!self.export-nyitva) { billentyuk.focus(); } }
+    property <bool> export-nyitva: AthelyezesAllapot.export-nyitva; changed export-nyitva => { if (!self.export-nyitva) { billentyuk.focus(); } }  property <bool> gyujtemeny-nyitva: GyujtemenyAllapot.parbeszed != GyujtemenyParbeszedFajta.nincs; changed gyujtemeny-nyitva => { if (!self.gyujtemeny-nyitva) { billentyuk.focus(); } }
     billentyuk := FocusScope {
         width: root.width;
         height: root.height;
@@ -717,7 +717,7 @@ export component AppWindow inherits Window {
 
         // a Társítás és az áthelyezés modális ablakai legfelül (#332, #548)
         ModalisRetegek { x: 0px; y: 0px; width: root.width; height: root.height; }
-        if MentesAllapot.parbeszed != 0: MentesKerdes { x: 0px; y: 0px; width: root.width; height: root.height; }
+        if MentesAllapot.parbeszed != 0: MentesKerdes { x: 0px; y: 0px; width: root.width; height: root.height; }  if GyujtemenyAllapot.parbeszed != GyujtemenyParbeszedFajta.nincs: GyujtemenyParbeszed { x: 0px; y: 0px; width: root.width; height: root.height; }
 
         picasa-dialog := PicasaAtvetelDialog {
             visible: root.picasa-dialog-open;

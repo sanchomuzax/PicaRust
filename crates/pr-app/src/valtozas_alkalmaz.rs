@@ -84,6 +84,8 @@ pub(crate) fn oldalsav_adatok(mappak: &[Mappa]) -> Vec<MappaElem> {
             db: mappa.fotok.len() as i32,
             fajta: "folder".into(),
             kategoria: String::new().into(),
+            gyujtemenyben: false,
+            bezart: false,
             olvasatlan: false,
             ut: mappa.ut.to_string_lossy().into_owned().into(),
             melyseg: 0,

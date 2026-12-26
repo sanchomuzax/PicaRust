@@ -133,6 +133,8 @@ mod vagas_javaslat;
 pub mod szurogombok;
 // A gyorscímkék beállításának és a címkelista párbeszédnek a felület nélküli modellje (#331).
 pub mod gyorscimke_beallitas;
+// A saját mappagyűjtemények listája, névszabályai és menütételei (#904).
+mod gyujtemeny_lista;
 pub mod kepernyokep;
 mod tipusok;
 mod ures_allapot;
@@ -188,12 +190,13 @@ use felulet_generalt::SzovegCsempe;
 use felulet_generalt::{
     AlbumElem, AppWindow, AthelyezesAllapot, AthelyezesLap, Cella, DiavetitesAllapot,
     EffektAllapot, EffektCsempeAdat, EffektParamAdat, ElsoInditasAllapot, FinomAllapot,
-    HelyiMenuAllapot, HibasavAllapot, HisztogramAllapot, IdorendAllapot, IdorendPont,
-    KameraInfoSor, KepalairasAllapot, MappaElem, MappakezeloFigyelt, MappakezeloSor, MentesAllapot,
-    MentesiCella, MenuAllapot, MenuCim, MenuPanel, MenuTetel, NaptarNap, NezetMenuAllapot,
-    NezoFilmszalagCella, PicasaMappaAjanlat, RetouchAllapot, Sor, SzerkesztoAllapot, SzovegAllapot,
-    SzovegBlokkAdat, SzovegMenuAllapot, SzovegRenderEredmeny, TarsitasAllapot, UjMappaAllapot,
-    VagasAllapot, VagasJavaslat, VorosszemAllapot, VorosszemRegio,
+    GyujtemenyAllapot, GyujtemenyParbeszedFajta, HelyiMenuAllapot, HibasavAllapot,
+    HisztogramAllapot, IdorendAllapot, IdorendPont, KameraInfoSor, KepalairasAllapot, MappaElem,
+    MappakezeloFigyelt, MappakezeloSor, MentesAllapot, MentesiCella, MenuAllapot, MenuCim,
+    MenuPanel, MenuTetel, NaptarNap, NezetMenuAllapot, NezoFilmszalagCella, PicasaMappaAjanlat,
+    RetouchAllapot, Sor, SzerkesztoAllapot, SzovegAllapot, SzovegBlokkAdat, SzovegMenuAllapot,
+    SzovegRenderEredmeny, TarsitasAllapot, UjMappaAllapot, VagasAllapot, VagasJavaslat,
+    VorosszemAllapot, VorosszemRegio,
 };
 
 /// Egy naplósor a hibakimenetre, az indulás óta eltelt idővel (a mérő fájlba irányítja).

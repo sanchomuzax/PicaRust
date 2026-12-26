@@ -22,7 +22,6 @@ use std::time::Duration;
 // a rács bal felső sarka az ablakban
 const RACS_BAL: f32 = 272.0;
 const RACS_TETEJE: f32 = 90.0;
-
 type K = Rc<RefCell<OldalsavKezelo>>;
 
 fn mappa(ut: &str, meret: u64) -> Mappa {

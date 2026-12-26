@@ -471,13 +471,13 @@ impl Iterator for CaseFold<'_> {
 }
 
 #[cfg(test)]
+#[path = "folder_category_904_tesztek.rs"]
+mod folder_category_904_tesztek;
+#[cfg(test)]
 #[path = "iras_tesztek.rs"]
 mod iras_tesztek;
 #[cfg(test)]
 #[path = "szakasz_tesztek.rs"]
 mod szakasz_tesztek;
-#[cfg(test)]
-#[path = "folder_category_904_tesztek.rs"]
-mod folder_category_904_tesztek;
 #[cfg(test)]
 mod tests;

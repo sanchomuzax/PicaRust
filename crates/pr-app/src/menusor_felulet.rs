@@ -19,9 +19,9 @@ use crate::mappalista_nezet::MenuTetel as MappanezetTetel;
 use crate::menusor::{self, Fajta, Tetel};
 use crate::szovegmenu_felulet::{self, SzovegParancs};
 use crate::{
-    naplo, AppWindow, AthelyezesAllapot, DiavetitesAllapot, HelyiMenuAllapot, IdorendAllapot,
-    MentesAllapot, MenuAllapot, MenuCim, MenuPanel, MenuTetel, NezetMenuAllapot, SzovegMenuAllapot,
-    TarsitasAllapot,
+    naplo, AppWindow, AthelyezesAllapot, DiavetitesAllapot, GyujtemenyAllapot, HelyiMenuAllapot,
+    IdorendAllapot, MentesAllapot, MenuAllapot, MenuCim, MenuPanel, MenuTetel, NezetMenuAllapot,
+    SzovegMenuAllapot, TarsitasAllapot,
 };
 
 /// A menüpontok és gyorsbillentyűk mögött ma végrehajtható műveletek.
@@ -78,6 +78,8 @@ pub enum Parancs {
     Atnevezes, // „Fájlok átnevezése” (#599): Fájl és Kép menü, F2, nézőben is
     /// Fájl > Kép exportálása mappába (#738), Ctrl+Shift+S.
     Exportalas,
+    /// A mappa besorolása vagy a gyűjtemény kezelése (#904), a menütétel azonosítójával.
+    Gyujtemeny(String),
 }
 
 /// A program állapotának az a része, amelytől a menü függ.
@@ -147,6 +149,9 @@ impl ProgramAllapot {
 
 /// A menüpont parancsa; amelyik mögött nincs funkció, annak nincs.
 pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
+    if crate::gyujtemeny_lista::menu_muvelet(azonosito).is_some() {
+        return Some(Parancs::Gyujtemeny(azonosito.to_owned()));
+    }
     if let Some(mod_ertek) = crate::belyegfelirat::menu_mod(azonosito) {
         return Some(Parancs::Belyegfelirat(mod_ertek));
     }
@@ -256,7 +261,7 @@ fn torles_engedelyezett(album: bool, nezo: bool, kijeloles: bool) -> bool {
 
 fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
     match parancs {
-        Parancs::Kilepes => true,
+        Parancs::Kilepes | Parancs::Gyujtemeny(_) => true,
         // a jobb kattintás kijelölése a következő ütemben érvényesül, ezért ott nem feltétel
         Parancs::UjMappaba(helyi) => !allapot.nezo_nyitva && (*helyi || allapot.van_kijeloles),
         // A PicasaPy mappa nélkül is megnyitja a párbeszédet, majd mentéskor jelez hibát.
@@ -325,6 +330,14 @@ pub fn elerheto(app: &AppWindow, azonosito: &str) -> bool {
     if matches!(azonosito, "contextMenuDelete" | "viewerMenuDelete") {
         let allapot = ProgramAllapot::olvas(app);
         return torles_engedelyezett(allapot.album_nezet, true, true);
+    }
+    if let Some(muvelet) = crate::gyujtemeny_lista::menu_muvelet(azonosito) {
+        let helyi = app.global::<HelyiMenuAllapot>();
+        return crate::gyujtemeny_lista::menu_engedelyezett(
+            &muvelet,
+            &helyi.get_mappa_kategoria(),
+            helyi.get_mappa_gyujtemeny_fejlec(),
+        );
     }
     tetel_parancsa(azonosito)
         .is_some_and(|parancs| engedelyezett(&parancs, &ProgramAllapot::olvas(app)))
@@ -543,6 +556,9 @@ fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
         Parancs::Atnevezes => app.global::<AthelyezesAllapot>().invoke_atnevezes_kert(),
         Parancs::Exportalas => app.global::<AthelyezesAllapot>().invoke_export_kert(),
         Parancs::VisszaAKonyvtarba => app.invoke_vissza(),
+        Parancs::Gyujtemeny(azonosito) => app
+            .global::<GyujtemenyAllapot>()
+            .invoke_menu(azonosito.into()),
         Parancs::OsszesKijelolese => app.invoke_minden_kijeloles(),
         Parancs::KijelolesTorlese => app.invoke_kijeloles_torles(),
         Parancs::KijelolesMegforditasa => app.invoke_kijeloles_megfordit(),

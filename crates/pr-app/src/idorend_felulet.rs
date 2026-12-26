@@ -45,6 +45,10 @@ const KOTEG: usize = 4;
 pub(crate) trait Mappaforras {
     fn mappa_sorok(&self) -> &[MappaRendezesiSor];
     fn albumlista(&self) -> &AlbumLista;
+    /// A bezárt gyűjtemények mappái: az Időrendben sem jelennek meg.
+    fn zart_mappak(&self) -> std::collections::HashSet<std::path::PathBuf> {
+        Default::default()
+    }
     /// Igaz, ha a rács most egy albumot mutat.
     fn albumban(&self) -> bool {
         false
@@ -328,8 +332,15 @@ impl<F: Mappaforras> Kezelo<F> {
         let Ok(forras) = self.forras.try_borrow() else {
             return;
         };
+        let zart = forras.zart_mappak();
+        let sorok: Vec<_> = forras
+            .mappa_sorok()
+            .iter()
+            .filter(|sor| !zart.contains(std::path::Path::new(&sor.ut)))
+            .cloned()
+            .collect();
         let tartalom = idorend_kartyak::tartalom_lathatosaggal(
-            forras.mappa_sorok(),
+            &sorok,
             forras.albumlista(),
             forras.most(),
             forras.rejtettek_latszanak(),
