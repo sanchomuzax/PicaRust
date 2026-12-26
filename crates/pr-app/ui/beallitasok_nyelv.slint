@@ -88,8 +88,17 @@ export component NyelvLista inherits Rectangle {
     in property <string> utotag;
     callback valasztva(string);
 
-    // az egér alatti sor; -1, amíg a mutató nem járt a listán
-    property <int> lebego: -1;
+    // a kiemelt sor: nyitáskor a kiválasztott nyelv, utána az egér vagy a nyilak viszik
+    in-out property <int> lebego: -1;
+    // minden billentyűs lépésnél nő: ekkor a kiemelt sor a látható részbe gördül
+    in property <int> lepes;
+    changed lepes => {
+        if (root.lebego * root.sor-magas < -flick.viewport-y) {
+            flick.viewport-y = -root.lebego * root.sor-magas;
+        } else if ((root.lebego + 1) * root.sor-magas > flick.height - flick.viewport-y) {
+            flick.viewport-y = flick.height - (root.lebego + 1) * root.sor-magas;
+        }
+    }
     property <length> sor-magas: 20px;
     property <length> teljes: NyelvKatalogus.sorok.length * sor-magas;
     property <length> huvelyk-magas: max(24px, floor(flick.height * (flick.height / teljes) / 1px) * 1px);
@@ -127,6 +136,7 @@ export component NyelvLista inherits Rectangle {
             // nyitáskor a kiválasztott nyelv a lista tetejére kerül
             init => {
                 if (sor.kod == root.kijelolt) {
+                    root.lebego = i;
                     flick.viewport-y = -max(0px, min(i * root.sor-magas, root.teljes - flick.height));
                 }
             }
@@ -289,6 +299,7 @@ export component BeallitasokJelolo inherits Rectangle {
     in property <bool> engedelyezett: true;
     in property <bool> fokuszban: false;
     in-out property <bool> ertek;
+    callback kattintva();
 
     x: 188px;
     width: 480px;
@@ -333,7 +344,10 @@ export component BeallitasokJelolo inherits Rectangle {
 
     TouchArea {
         enabled: root.engedelyezett;
-        clicked => { root.ertek = !root.ertek; }
+        clicked => {
+            root.ertek = !root.ertek;
+            root.kattintva();
+        }
     }
 }
 

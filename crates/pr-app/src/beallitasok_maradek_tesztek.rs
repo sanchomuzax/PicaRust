@@ -120,7 +120,12 @@ impl ProbaKornyezet {
 
     fn nyit(&mut self) {
         vegrehajt(&self.app, Parancs::Beallitasok, &|| {});
-        let hatar = Instant::now() + Duration::from_millis(250);
+        self.porget(Duration::from_millis(250));
+    }
+
+    /// A felület időzítőit és a háttérszálak válaszait dolgozza fel `ideig`.
+    fn porget(&mut self, ideig: Duration) {
+        let hatar = Instant::now() + ideig;
         while Instant::now() < hatar {
             slint::platform::update_timers_and_animations();
             self.kezelo.utem(&self.app);
@@ -377,11 +382,8 @@ fn nyitott_mappavalaszto_melletti_ok_menti_a_megse_pedig_eldobja_a_kesobbi_mappa
     valasz_ki_1
         .send(cel_megse.clone())
         .map_err(|h| h.to_string())?;
-    varj_feltetelre(
-        "mégse utáni tallózás lecseng",
-        || p.kezelo.utem(&p.app),
-        || !p.app.global::<BeallitasokAllapot>().get_fuggoben_tallozas(),
-    )?;
+    // a függő jelzés már a Mégsével törlődik: a késői válasz feldolgozására külön várni kell
+    p.porget(Duration::from_millis(400));
     assert_eq!(
         beallitas_tar::ertek(&p.gyorstar, "import/defaultdestination"),
         None,
@@ -520,6 +522,55 @@ fn billentyuzet_ok_fokusz_tab_bejaras_shift_f1_sugo_es_fulnyil_lepes() -> Result
     Ok(())
 }
 
+/// Egérrel váltott jelölő után a Szóköz ugyanazt a jelölőt váltja, a nyelvlista nyilakkal és
+/// Enterrel kezelhető, a nyelvkérdés Entere pedig a fókuszban lévő gombot nyomja.
+#[test]
+fn billentyuzet_eger_utani_szokoz_nyelvlista_es_nyelvkerdes() -> Result<(), String> {
+    let mut p = ProbaKornyezet::uj("billentyu-nyelv", "")?;
+    p.nyit();
+    let geo = DialogGeometria::az_ablakban(&p.ablak);
+    let b = p.app.global::<BeallitasokAllapot>();
+    let kezdeti = b.get_p_effektusok();
+    kattint(&p.ablak, geo.jelolo(6.0));
+    assert_ne!(b.get_p_effektusok(), kezdeti, "a kattintás nem váltott");
+    szoveg_billentyu(&p.ablak, " ", false);
+    assert!(b.get_nyitva(), "a Szóköz bezárta az ablakot");
+    assert_eq!(b.get_p_effektusok(), kezdeti, "a Szóköz nem váltott vissza");
+
+    b.set_p_nyelv("hu".into());
+    let lista_le_enter = || {
+        kattint(&p.ablak, geo.nyelv_legordulo());
+        rajzol(&p.ablak, 1000, 680);
+        billentyu(&p.ablak, Key::DownArrow);
+        billentyu(&p.ablak, Key::Return);
+    };
+    lista_le_enter();
+    assert_eq!(b.get_varo_nyelv().as_str(), "nl", "a magyar utáni nyelv");
+    // Tab a „Nem” gombra: ott az Enter elutasít
+    billentyu(&p.ablak, Key::Tab);
+    billentyu(&p.ablak, Key::Return);
+    assert_eq!(b.get_varo_nyelv().as_str(), "");
+    assert_eq!(
+        b.get_p_nyelv().as_str(),
+        "hu",
+        "a „Nem” elfogadta a nyelvet"
+    );
+    // az új kérdés megint az „Igen” gombbal nyílik
+    lista_le_enter();
+    billentyu(&p.ablak, Key::Return);
+    assert_eq!(b.get_p_nyelv().as_str(), "nl");
+    assert!(b.get_nyitva());
+
+    // az Esc választás nélkül csak a listát zárja
+    kattint(&p.ablak, geo.nyelv_legordulo());
+    rajzol(&p.ablak, 1000, 680);
+    billentyu(&p.ablak, Key::DownArrow);
+    billentyu(&p.ablak, Key::Escape);
+    assert!(b.get_nyitva() && !b.get_nyelv_valaszto_nyitva());
+    assert_eq!(b.get_varo_nyelv().as_str(), "");
+    Ok(())
+}
+
 /// 7. pont: A régi disposePreviewsOnExit=true érték OK után üríti a gyorsítótárat, és sortöréses cél nem rontja el az INI-t.
 #[test]
 fn regi_dispose_previews_ertek_ok_utan_torol_es_sortoreses_cel_nem_ir_uj_sort() -> Result<(), String>
@@ -631,32 +682,34 @@ fn indulas_utani_ini_valtozas_betoltodik_es_regi_olvasas_elvetodik() -> Result<(
         "view/uiTransitions=true\n",
     )
     .map_err(|h| h.to_string())?;
-    iro.kesleltet(Duration::from_millis(250));
-    // 1. nyitás: az olvasása várakozik (a k. megnyitás), majd Mégse lép és az INI változik,
-    // majd 2. nyitás (a k+2. megnyitás) már az új false értéket látja
+    // 1. nyitás: az olvasása lefut, de a válasza feldolgozatlanul a sorban marad
     vegrehajt(&p.app, Parancs::Beallitasok, &|| {});
-    std::thread::sleep(Duration::from_millis(50));
+    std::thread::sleep(Duration::from_millis(300));
     billentyu(&p.ablak, Key::Escape);
     fs::write(
         p.gyorstar.join("beallitasok.ini"),
         "view/uiTransitions=false\n",
     )
     .map_err(|h| h.to_string())?;
+    // 2. nyitás: a saját olvasása még az íróra vár, tehát csak a régi válasz érkezhet meg
+    iro.kesleltet(Duration::from_millis(900));
     p.nyit();
-    let app_gyenge = p.app.as_weak();
-    varj_feltetelre(
-        "újabb olvasás megérkezik",
-        || p.kezelo.utem(&p.app),
-        || {
-            app_gyenge
-                .upgrade()
-                .is_some_and(|a| !a.global::<BeallitasokAllapot>().get_p_effektusok())
-        },
-    )?;
     assert!(
         !p.app.global::<BeallitasokAllapot>().get_p_effektusok(),
-        "a régi nyitás sorszámmal elvetendő olvasása felülírta az újat"
+        "az előző megnyitás elkésett olvasása felülírta az újat"
     );
+    let app_gyenge = p.app.as_weak();
+    varj_feltetelre(
+        "az új olvasás megérkezik",
+        || p.kezelo.utem(&p.app),
+        || {
+            app_gyenge.upgrade().is_some_and(|a| {
+                !a.global::<BeallitasokAllapot>()
+                    .get_p_torles_kerdes_nelkul()
+            })
+        },
+    )?;
+    assert!(!p.app.global::<BeallitasokAllapot>().get_p_effektusok());
     Ok(())
 }
 
