@@ -319,7 +319,7 @@ export component NezoSzerkeszto inherits Rectangle {
             height: kep-terulet.festett-mag;
         }
 
-        if root.allapot.aktiv_eszkoz == "tilt": StraightenGridOverlay {
+        if root.allapot.aktiv_eszkoz == "tilt" && !root.video: StraightenGridOverlay {
             x: kep-terulet.festett-x;
             y: kep-terulet.festett-y;
             width: kep-terulet.festett-szel;
@@ -332,7 +332,7 @@ export component NezoSzerkeszto inherits Rectangle {
             gombpar-also: (kep-terulet.sav-y + 28px) - kep-terulet.festett-y;
         }
 
-        if root.allapot.aktiv_eszkoz == "tilt": EditorTiltToolBar {
+        if root.allapot.aktiv_eszkoz == "tilt" && !root.video: EditorTiltToolBar {
             x: kep-terulet.sav-x;
             y: kep-terulet.sav-y;
             ertek <=> VagasAllapot.tilt-ertek;

@@ -149,7 +149,7 @@ fn hatterbol_jovo_kepvaltaskor_a_retus_nyitva_marad_es_a_cel_elvesz() -> Result<
 }
 
 #[test]
-fn hatterbol_jovo_kepvaltaskor_a_dontes_egyezik_a_lapozassal() -> Result<(), String> {
+fn hatterbol_jovo_kepvaltaskor_a_dontes_nyitva_marad_es_az_uj_kepre_ment() -> Result<(), String> {
     nagy_vermu_proba(|| {
         let mut pad = FelsosavProba::uj("922-hatter-tilt")?;
         let menu = Menu::bekot(&pad);
@@ -209,6 +209,26 @@ fn hatterbol_jovo_kepvaltaskor_a_dontes_egyezik_a_lapozassal() -> Result<(), Str
             "a döntés nyitva marad az új képen",
         );
         assert_eq!(pad.proba.app.global::<VagasAllapot>().get_tilt_ertek(), 0.0);
+        varj_szerkesztot(&mut pad)?;
+
+        // 4. A nyitva maradt döntés Alkalmaz gombja az új kép szakaszába ír.
+        assert!(!ini.exists(), "a félbehagyott döntések nem mentődnek");
+        tilt_csuszka_huz(&mut pad)?;
+        let (fx, fy, fw, fh) = festett_doboz(&pad);
+        pad.proba
+            .kattint(fx + (fw - 447.0) / 2.0 + 318.0, fy + fh - 24.0);
+        pad.proba.varj("a döntés mentése", |_| {
+            std::fs::read_to_string(&ini).is_ok_and(|s| s.contains("tilt=1,"))
+        })?;
+        let szoveg = std::fs::read_to_string(&ini).map_err(|h| h.to_string())?;
+        let nev = pad.fotok[3].ut.file_name().and_then(|n| n.to_str());
+        let szakasz = format!("[{}]", nev.ok_or("a képnek nincs neve")?);
+        let (elotte, utana) = szoveg.split_once(&szakasz).ok_or("nincs szakasz")?;
+        assert!(
+            !elotte.contains("tilt=1,"),
+            "más kép szakaszába írt: {szoveg}"
+        );
+        assert_eq!(utana.matches("tilt=1,").count(), 1, "{szoveg}");
         Ok(())
     })
 }
