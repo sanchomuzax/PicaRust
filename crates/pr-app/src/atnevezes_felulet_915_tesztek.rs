@@ -436,6 +436,9 @@ fn tdd915_kozben_eltunt_kijelolt_kep_nem_akasztja_meg_a_visszaallitast() -> Resu
         Ok(())
     })?;
     var(&mut p, "zz.jpg a rácsban", |p| sorszam(p, &uj).is_some())?;
+    // a mappafigyelő a törlést az átnevezés után is jelentheti
+    let torolt = forras.join("c.jpg");
+    var(&mut p, "c.jpg eltűnt", |p| sorszam(p, &torolt).is_none())?;
     var(
         &mut p,
         "a visszaállítás az eltűnt kép ellenére lefut",
