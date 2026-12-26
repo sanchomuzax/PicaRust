@@ -205,8 +205,8 @@ fn tdd915_windows_napszak_nagybetus() -> Result<(), String> {
         })
         .ok_or_else(|| format!("az időminta olvashatatlan: {ido}"))?;
         for (idopont, vart) in [
-            ("2004-08-01T09:30:45", "2004-08-01 9.30.45 AM"),
-            ("2004-08-01T14:30:45", "2004-08-01 2.30.45 PM"),
+            ("2004-08-01T09:30:45", "2004-08-01 9-30-45 AM"),
+            ("2004-08-01T14:30:45", "2004-08-01 2-30-45 PM"),
         ] {
             assert_eq!(
                 datum::datum_utotag_beallitassal(idopont, &beallitas),
