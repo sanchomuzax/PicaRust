@@ -6,9 +6,15 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.107.0] - 2026-12-26
+
+- Az Átnevezés dátuma Windowson a hónapok és a napok nevét tartalmazó rövid dátumformát is követi. A nézőből indított átnevezés után a rács korábbi kijelölése megmarad. (#702)
+- Ha a nézőben megnyitott képet közben elrejted vagy törlöd, a képre ható parancsok a bélyegképsor közepén álló képre hatnak, és átnevezés közben a félbehagyott szerkesztés megmarad. A nézőből indított átnevezés után a rács kijelölése akkor is az új névre vált, ha a nézőt közben bezárod vagy továbblapozol. (#718)
+
 ## [0.106.0] - 2026-12-25
 
 - A Mentés és a Másolat mentése a BMP, a TIFF, a WebP és a GIF képet is a saját formátumában írja, az ismeretlen lépés utáni effekteket is megtartja, és mentés után a rács bélyegképe azonnal az új képet mutatja. A Fájl menü Mentés pontja és a Ctrl+S csak effektet tartalmazó képnél él, ahogy a PicasaPy-ban. (#872)
+- Új az Eszközök menü Beállítások ablaka: az Általános fül elmenti a beállításokat, és újraindítás után is alkalmazza a felületre, az importálásra, a gyorsítótárra és a törlési megerősítésre. Még nem hat a nyelv, a frissítések önműködő keresése és az albumból kivétel megerősítésének kapcsolója; az egykattintásos kilépés egyelőre csak Enterrel működik. (#874)
 
 ## [0.105.0] - 2026-12-25
 
