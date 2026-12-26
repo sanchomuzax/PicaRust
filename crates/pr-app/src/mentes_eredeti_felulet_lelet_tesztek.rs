@@ -605,11 +605,10 @@ fn a_visszavonas_utan_a_gyorstar_nem_ad_regi_belyegkepet() -> Eredmeny {
     })?;
 
     assert_eq!(meret_es_ido(&kep)?, elotte, "azonos méret és idő");
-    assert_ne!(
-        fs::read(&regi).ok().as_deref(),
-        Some(b"regi".as_slice()),
-        "a régi bélyegkép a gyorstárban maradt"
-    );
+    // a háttérszál az ini kiírása után, a haladásjelző megjelenése előtt is dolgozhat még
+    pad.var("a régi bélyegkép eltűnt a gyorstárból", |_| {
+        fs::read(&regi).ok().as_deref() != Some(b"regi".as_slice())
+    })?;
     Ok(())
 }
 

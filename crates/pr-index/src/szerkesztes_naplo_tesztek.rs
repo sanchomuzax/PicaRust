@@ -48,7 +48,7 @@ fn a_naplo_a_picasapy_alakjaban_keszul_es_az_ures_lanc_torli_931() -> Result<(),
     let naplo = alap.0.join("adat").join("edit-journal.json");
     let ini = alap.0.join(".picasa.ini");
     std::fs::write(&ini, "[kep.jpg]\r\nfilters=bw=1;\r\n").map_err(|h| h.to_string())?;
-    rogzit(&naplo, &foto, IDO).map_err(|h| h.to_string())?;
+    rogzit_lemezrol(&naplo, &foto, IDO).map_err(|h| h.to_string())?;
     let szoveg = std::fs::read_to_string(&naplo).map_err(|h| h.to_string())?;
     let sorok: Vec<&str> = szoveg.lines().collect();
     assert_eq!(sorok[2], "  \"chain\": \"bw=1;\",", "{szoveg}");
@@ -69,9 +69,15 @@ fn a_naplo_a_picasapy_alakjaban_keszul_es_az_ures_lanc_torli_931() -> Result<(),
         "{vissza}"
     );
 
+    // a külső felülírás után a kiírt lánc naplózása nem a lemez üres láncát veszi át
+    std::fs::write(&ini, "[kep.jpg]\r\nrotate=rotate(0)\r\n").map_err(|h| h.to_string())?;
+    rogzit(&naplo, &foto, "bw=1;", IDO).map_err(|h| h.to_string())?;
+    assert_eq!(elveszettek(&naplo, &mappak).len(), 1);
+    assert_eq!(naplozott_mappak(&naplo), mappak);
+
     // a felhasználó maga vonta vissza: a bejegyzés törlődik
     std::fs::write(&ini, "[kep.jpg]\r\n").map_err(|h| h.to_string())?;
-    rogzit(&naplo, &foto, IDO).map_err(|h| h.to_string())?;
+    rogzit_lemezrol(&naplo, &foto, IDO).map_err(|h| h.to_string())?;
     assert!(elveszettek(&naplo, &mappak).is_empty());
     Ok(())
 }
@@ -85,7 +91,7 @@ fn a_serult_naplo_uresnek_szamit_931() -> Result<(), String> {
     assert!(elveszettek(&naplo, &mappak).is_empty());
     std::fs::write(alap.0.join(".picasa.ini"), "[kep.jpg]\r\nfilters=bw=1;\r\n")
         .map_err(|h| h.to_string())?;
-    rogzit(&naplo, &foto, IDO).map_err(|h| h.to_string())?;
+    rogzit_lemezrol(&naplo, &foto, IDO).map_err(|h| h.to_string())?;
     assert!(!betolt(&naplo).is_empty());
     Ok(())
 }

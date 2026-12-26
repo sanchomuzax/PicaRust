@@ -6,6 +6,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
 
 use serde_json::{json, Value};
 
@@ -82,13 +83,13 @@ fn lanc_olvasasa(ini: &Path, szakasz: &str) -> io::Result<String> {
         .to_owned())
 }
 
-/// A kép mostani láncának felvétele; üres láncnál a bejegyzés törlődik (a felhasználó maga
+/// Több szál is naplóz: a zár a teljes olvasás, módosítás, írás kört fedi.
+static ZAR: Mutex<()> = Mutex::new(());
+
+/// A kép most kiírt láncának felvétele; üres láncnál a bejegyzés törlődik (a felhasználó maga
 /// vonta vissza, nincs mit védeni). A mentés idejét a hívó adja.
-pub fn rogzit(naplo_ut: &Path, foto: &Path, mentve: &str) -> io::Result<()> {
-    let Some((ini, szakasz)) = ini_es_szakasz(foto) else {
-        return Ok(());
-    };
-    let lanc = lanc_olvasasa(&ini, &szakasz)?;
+pub fn rogzit(naplo_ut: &Path, foto: &Path, lanc: &str, mentve: &str) -> io::Result<()> {
+    let _zar = ZAR.lock().unwrap_or_else(PoisonError::into_inner);
     let mut naplo = betolt(naplo_ut);
     let kulcs = foto.to_string_lossy().into_owned();
     if lanc.trim().is_empty() {
@@ -96,9 +97,25 @@ pub fn rogzit(naplo_ut: &Path, foto: &Path, mentve: &str) -> io::Result<()> {
             return Ok(());
         }
     } else {
-        naplo.insert(kulcs, (lanc, mentve.to_owned()));
+        naplo.insert(kulcs, (lanc.to_owned(), mentve.to_owned()));
     }
     kiir(naplo_ut, &naplo)
+}
+
+/// Mint a `rogzit`, a mappa ini-jében álló lánccal: ahol a művelet maga alakítja a láncot.
+pub fn rogzit_lemezrol(naplo_ut: &Path, foto: &Path, mentve: &str) -> io::Result<()> {
+    let Some((ini, szakasz)) = ini_es_szakasz(foto) else {
+        return Ok(());
+    };
+    rogzit(naplo_ut, foto, &lanc_olvasasa(&ini, &szakasz)?, mentve)
+}
+
+/// A mappák, amelyeknek van naplózott képe.
+pub fn naplozott_mappak(naplo_ut: &Path) -> HashSet<PathBuf> {
+    betolt(naplo_ut)
+        .into_keys()
+        .filter_map(|kulcs| PathBuf::from(kulcs).parent().map(Path::to_path_buf))
+        .collect()
 }
 
 /// A lánc műveletei halmazként: a Picasa más sorrendben is kiírhatja.

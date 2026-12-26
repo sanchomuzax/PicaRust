@@ -61,7 +61,6 @@ fn kep_egyezik(p: &mut Proba, nev: &str, terulet: (u32, u32, u32, u32)) -> Resul
     std::io::stdout()
         .write_all(sor.as_bytes())
         .map_err(|h| h.to_string())?;
-    kiadaskep(nev, &pr)?;
     if e.eltero_arany() >= 0.05 {
         return Err(format!("{nev}: {}/{}", e.eltero_pixel, e.osszes_pixel));
     }
@@ -207,6 +206,8 @@ fn a_lancor_elutasitasa_nem_ir_es_ablakot_nyit_931() -> Result<(), String> {
             sorok[0].starts_with("A szerkesztés nem menthető"),
             "{sorok:?}"
         );
+        let kep = p.rajzol();
+        kiadaskep("lanc-valodi", &kep)?;
         Ok(())
     })
 }
@@ -221,6 +222,8 @@ fn a_kulso_felulirast_eszreveszi_es_visszaallitja_931() -> Result<(), String> {
     kulon_szalon(move || {
         let mut p = nezo(&album, &foto)?;
         crate::figyelmezteto_felulet::bekot(&p.app, &p.kezelo.allapot, &gyorstar);
+        let munkas = p.kezelo.szerkeszto_munkas.as_ref().ok_or("nincs munkás")?;
+        munkas.naplo_beallitasa(&gyorstar);
         let ini = album.join(".picasa.ini");
         let naplo = gyorstar.join("edit-journal.json");
         let naploban = |lanc: &str| std::fs::read_to_string(&naplo).is_ok_and(|s| s.contains(lanc));
@@ -233,8 +236,8 @@ fn a_kulso_felulirast_eszreveszi_es_visszaallitja_931() -> Result<(), String> {
 
         p.kattint(221.0, 216.0); // Automatikus szín
         p.varj("naplóban", |_| naploban("autocolor=1;"))?;
+        // csak az ini változik, a nézet marad: a naplószál magától veszi észre
         felulir().map_err(|h| h.to_string())?;
-        nezetvaltas(&mut p);
         p.varj("felülírás ablaka", |p| ablak(p) == 4)?;
         assert_eq!(
             szovegek(p.app.global::<FigyelmeztetoAllapot>().get_nevek()),
@@ -243,6 +246,14 @@ fn a_kulso_felulirast_eszreveszi_es_visszaallitja_931() -> Result<(), String> {
         kep_egyezik(&mut p, "felulirva", (247, 223, 520, 194))?;
         p.billentyu(Key::Return);
         assert_eq!(ablak(&p), 4, "az Enter nem tesz semmit");
+        // a közben jött mentési hiba bezárása után a felülírás ablaka visszatér
+        let lemez = MentesHibaFaja::Lemez;
+        crate::figyelmezteto_felulet::mentesi_hiba(&p.app, lemez, &ini, "tele a lemez");
+        let hatarido = Instant::now() + Duration::from_millis(500);
+        p.varj("várakozás", |_| Instant::now() > hatarido)?;
+        assert_eq!(ablak(&p), 2);
+        p.billentyu(Key::Escape);
+        p.varj("a felülírás ablaka újra", |p| ablak(p) == 4)?;
         p.billentyu(Key::Escape);
         assert_eq!(ablak(&p), 0);
         // ugyanarra a veszteségre nem szól újra
@@ -314,6 +325,41 @@ fn a_keparany_torlesenek_kerdese_a_picasapy_billentyui_szerint_931() -> Result<(
         p.billentyu(Key::Return);
         assert_eq!(nyitva(&p), 0, "Nem");
         assert_eq!(*torolt.borrow(), 1);
+        Ok(())
+    })
+}
+
+#[test]
+fn a_sok_felulirt_kep_listaja_gorgetheto_931() -> Result<(), String> {
+    let alap = crate::kepernyokep::racs_tesztek::TesztMappa::uj("931-sok")?;
+    let album = alap.0.join("album");
+    let foto = kep_iras(&album.join("kep.jpg"))?;
+    kulon_szalon(move || {
+        let mut p = nezo(&album, &foto)?;
+        let globalis = p.app.global::<FigyelmeztetoAllapot>();
+        let nevek: Vec<slint::SharedString> = (1..=20)
+            .map(|i| format!("• kep-{i:02}.jpg").into())
+            .collect();
+        globalis.set_nevek(slint::ModelRc::new(slint::VecModel::from(nevek)));
+        globalis.set_ablak(4);
+        let _ = p.rajzol();
+        let elotte = p.rajzol();
+        kiadaskep("sok", &elotte)?;
+        // a lista az ablak közepén van; a görgő lefelé viszi
+        p.ablak
+            .dispatch_event(slint::platform::WindowEvent::PointerScrolled {
+                position: slint::LogicalPosition::new(400.0, 320.0),
+                delta_x: 0.0,
+                delta_y: -120.0,
+            });
+        let utana = p.rajzol();
+        let lista = |kep: &RgbImage| image::imageops::crop_imm(kep, 253, 240, 480, 160).to_image();
+        let e = kepek_osszevetese(&lista(&elotte), &lista(&utana), 64)?;
+        assert!(
+            e.eltero_pixel > 200,
+            "a lista nem görgethető: {}",
+            e.eltero_pixel
+        );
         Ok(())
     })
 }

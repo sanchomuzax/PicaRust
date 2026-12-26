@@ -3,10 +3,10 @@
 //! háttérszálon futnak; a felület szála csak üzenetet küld és választ olvas.
 
 use std::cell::RefCell;
-use std::collections::{HashSet, VecDeque};
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use pr_index::szerkesztes_naplo::{self as naplo_tar, Bejegyzes, NAPLO_FAJL};
@@ -26,6 +26,9 @@ const IRASVEDETT: [&str; 7] = [
     "szerkesztéséhez másold át egy írható mappába, vagy",
     "vedd le róla az írásvédelmet.",
 ];
+
+/// A külső felülírás ablakának száma.
+const FELULIRVA: i32 = 4;
 
 const LEMEZHIBA: &str = "Lemezhiba történt. A lemez megtelt, vagy csak olvasható.";
 
@@ -64,31 +67,6 @@ pub(crate) fn mentesi_hiba(app: &AppWindow, faja: MentesHibaFaja, ini: &Path, hi
     ablak.set_ablak(szam);
 }
 
-/// Egy kép láncát a program kiírta: a napló is jegyezze.
-pub(crate) fn mentve(app: &AppWindow, foto: &Path) {
-    app.global::<FigyelmeztetoAllapot>()
-        .invoke_mentve(foto.to_string_lossy().as_ref().into());
-}
-
-enum Keres {
-    Mentve(PathBuf),
-    Vizsgalat(HashSet<PathBuf>),
-    Visszaallitas(Vec<Bejegyzes>),
-}
-
-enum Valasz {
-    Elveszett(Vec<Bejegyzes>),
-    Visszaallitva(Vec<PathBuf>),
-}
-
-/// A napló háttérszála: a kérések sorban futnak, ezért a napló írása nem versenyez.
-struct NaploSzal {
-    ut: PathBuf,
-    ki: Sender<Valasz>,
-    /// A már jelzett veszteségek: ugyanarra nem szólunk újra.
-    jelzett: HashSet<(PathBuf, String)>,
-}
-
 /// A mentés ideje a napló ISO alakjában (UTC).
 fn most() -> String {
     SystemTime::now()
@@ -100,10 +78,65 @@ fn most() -> String {
         .unwrap_or_default()
 }
 
+/// Egy kép láncát a program kiírta: a mentő háttérszál jegyzi a naplóba. A lánc nélküli hívás
+/// a mappa ini-jéből olvassa ki.
+pub(crate) fn naplozas(gyorstar: &Path, foto: &Path, lanc: Option<&str>) {
+    let ut = gyorstar.join(NAPLO_FAJL);
+    let eredmeny = match lanc {
+        Some(lanc) => naplo_tar::rogzit(&ut, foto, lanc, &most()),
+        None => naplo_tar::rogzit_lemezrol(&ut, foto, &most()),
+    };
+    if let Err(hiba) = eredmeny {
+        naplo(&format!("a szerkesztés-napló nem írható: {hiba}"));
+    }
+}
+
+enum Keres {
+    Vizsgalat(HashSet<PathBuf>),
+    Visszaallitas(Vec<Bejegyzes>),
+}
+
+enum Valasz {
+    Elveszett(Vec<Bejegyzes>),
+    Visszaallitva(Vec<PathBuf>),
+}
+
+/// Ennyi időnként nézi meg a naplószál, változott-e egy figyelt mappa ini-je.
+const FIGYELES: Duration = Duration::from_secs(2);
+
+/// Egy fájl állapota (módosítási idő, méret); hiányzó fájlnál `None`.
+type Belyeg = Option<(SystemTime, u64)>;
+
+fn belyeg(ut: &Path) -> Belyeg {
+    let adat = std::fs::metadata(ut).ok()?;
+    Some((adat.modified().ok()?, adat.len()))
+}
+
+/// A napló háttérszála: a nézet mappáit kérésre és az ini változásakor is megvizsgálja.
+struct NaploSzal {
+    ut: PathBuf,
+    ki: Sender<Valasz>,
+    /// A már jelzett veszteségek: ugyanarra nem szólunk újra.
+    jelzett: HashSet<(PathBuf, String)>,
+    /// A nézet mappái a legutóbbi vizsgálatból.
+    nezet: HashSet<PathBuf>,
+    /// A naplózott mappák a naplófájl adott állapotában.
+    naplozott: (Belyeg, HashSet<PathBuf>),
+    /// Mappánként a legutóbb látott, illetve a már megvizsgált ini állapota.
+    latott: HashMap<PathBuf, Belyeg>,
+    vizsgalt: HashMap<PathBuf, Belyeg>,
+}
+
 impl NaploSzal {
-    fn rogzit(&self, foto: &Path) {
-        if let Err(hiba) = naplo_tar::rogzit(&self.ut, foto, &most()) {
-            naplo(&format!("a szerkesztés-napló nem írható: {hiba}"));
+    fn uj(ut: PathBuf, ki: Sender<Valasz>) -> Self {
+        Self {
+            ut,
+            ki,
+            jelzett: HashSet::new(),
+            nezet: HashSet::new(),
+            naplozott: (None, HashSet::new()),
+            latott: HashMap::new(),
+            vizsgalt: HashMap::new(),
         }
     }
 
@@ -114,32 +147,39 @@ impl NaploSzal {
             .collect()
     }
 
-    /// Megkeresi a felülírt szerkesztéseket. A várakozás alatt érkezett, még el nem végzett
-    /// kéréseket a hátralék végére teszi.
-    fn vizsgal(
-        &mut self,
-        mappak: &HashSet<PathBuf>,
-        be: &Receiver<Keres>,
-        hatralek: &mut VecDeque<Keres>,
-    ) {
-        let mut talalt = self.uj_vesztesegek(mappak);
-        if talalt.is_empty() {
+    fn vizsgal(&mut self, mappak: &HashSet<PathBuf>) {
+        if self.uj_vesztesegek(mappak).is_empty() {
             return;
         }
-        // Éppen most befejeződő saját mentés nem veszteség: a jelzése még úton lehet.
+        // Éppen most befejeződő saját mentés nem veszteség: a naplózása még folyamatban lehet.
         std::thread::sleep(Duration::from_millis(300));
-        for keres in be.try_iter() {
-            match keres {
-                Keres::Mentve(foto) => self.rogzit(&foto),
-                mas => hatralek.push_back(mas),
-            }
-        }
-        talalt = self.uj_vesztesegek(mappak);
+        let talalt = self.uj_vesztesegek(mappak);
         self.jelzett
             .extend(talalt.iter().map(|b| (b.foto.clone(), b.lanc.clone())));
         if !talalt.is_empty() && self.ki.send(Valasz::Elveszett(talalt)).is_err() {
             naplo("a felülírás jelzése nem küldhető el");
         }
+    }
+
+    /// Azok a naplózott mappák, amelyeknek az ini-je megváltozott, és két nézés óta nyugalomban
+    /// van (a félig kész írást nem vizsgáljuk).
+    fn valtozott_mappak(&mut self) -> HashSet<PathBuf> {
+        let naplo_belyeg = belyeg(&self.ut);
+        if self.naplozott.0 != naplo_belyeg {
+            self.naplozott = (naplo_belyeg, naplo_tar::naplozott_mappak(&self.ut));
+        }
+        let mut valtozott = HashSet::new();
+        for mappa in self.naplozott.1.intersection(&self.nezet) {
+            let mostani = belyeg(&mappa.join(".picasa.ini"));
+            if self.vizsgalt.get(mappa) == Some(&mostani) {
+                continue;
+            }
+            if self.latott.insert(mappa.clone(), mostani) == Some(mostani) {
+                self.vizsgalt.insert(mappa.clone(), mostani);
+                valtozott.insert(mappa.clone());
+            }
+        }
+        valtozott
     }
 
     fn visszaallit(&mut self, bejegyzesek: Vec<Bejegyzes>) {
@@ -160,12 +200,20 @@ impl NaploSzal {
 
     fn fut(mut self, be: Receiver<Keres>) {
         crate::prioritas::sajat_szal(crate::prioritas::HATTER);
-        let mut hatralek = VecDeque::new();
-        while let Some(keres) = hatralek.pop_front().or_else(|| be.recv().ok()) {
-            match keres {
-                Keres::Mentve(foto) => self.rogzit(&foto),
-                Keres::Vizsgalat(mappak) => self.vizsgal(&mappak, &be, &mut hatralek),
-                Keres::Visszaallitas(lista) => self.visszaallit(lista),
+        loop {
+            match be.recv_timeout(FIGYELES) {
+                Ok(Keres::Vizsgalat(mappak)) => {
+                    self.nezet = mappak;
+                    self.vizsgal(&self.nezet.clone());
+                }
+                Ok(Keres::Visszaallitas(lista)) => self.visszaallit(lista),
+                Err(RecvTimeoutError::Timeout) => {
+                    let mappak = self.valtozott_mappak();
+                    if !mappak.is_empty() {
+                        self.vizsgal(&mappak);
+                    }
+                }
+                Err(RecvTimeoutError::Disconnected) => break,
             }
         }
     }
@@ -181,6 +229,8 @@ struct Figyelo {
     /// A még meg nem mutatott veszteségek (egyszerre egy ablak van nyitva).
     varakozik: Vec<Bejegyzes>,
     mutatott: Rc<RefCell<Vec<Bejegyzes>>>,
+    /// Az előző ütemben nyitott ablak száma.
+    elozo_ablak: i32,
 }
 
 impl Figyelo {
@@ -197,7 +247,13 @@ impl Figyelo {
 
     fn mutat(&mut self, app: &AppWindow) {
         let ablak = app.global::<FigyelmeztetoAllapot>();
-        if self.varakozik.is_empty() || ablak.get_ablak() != 0 {
+        let mostani = ablak.get_ablak();
+        if self.elozo_ablak == FELULIRVA && (1..FELULIRVA).contains(&mostani) {
+            // egy mentési hiba az olvasatlan felülírás helyére nyílt: utána újra megmutatjuk
+            self.varakozik.append(&mut self.mutatott.borrow_mut());
+        }
+        self.elozo_ablak = mostani;
+        if self.varakozik.is_empty() || mostani != 0 {
             return;
         }
         let nevek = self
@@ -210,7 +266,8 @@ impl Figyelo {
             ablak.set_nevek(modell);
         }
         *self.mutatott.borrow_mut() = std::mem::take(&mut self.varakozik);
-        ablak.set_ablak(4);
+        ablak.set_ablak(FELULIRVA);
+        self.elozo_ablak = FELULIRVA;
     }
 
     fn nezet_figyelese(&mut self, app: &AppWindow) {
@@ -253,11 +310,7 @@ impl Figyelo {
 pub(crate) fn bekot(app: &AppWindow, allapot: &Rc<RefCell<Allapot>>, gyorstar: &Path) {
     let (keres, keres_be) = mpsc::channel();
     let (valasz_ki, valasz) = mpsc::channel();
-    let szal = NaploSzal {
-        ut: gyorstar.join(NAPLO_FAJL),
-        ki: valasz_ki,
-        jelzett: HashSet::new(),
-    };
+    let szal = NaploSzal::uj(gyorstar.join(NAPLO_FAJL), valasz_ki);
     std::thread::spawn(move || szal.fut(keres_be));
 
     let mutatott = Rc::new(RefCell::new(Vec::new()));
@@ -268,6 +321,7 @@ pub(crate) fn bekot(app: &AppWindow, allapot: &Rc<RefCell<Allapot>>, gyorstar: &
         latott: None,
         varakozik: Vec::new(),
         mutatott: Rc::clone(&mutatott),
+        elozo_ablak: 0,
     };
     let gyenge = app.as_weak();
     let idozito = slint::Timer::default();
@@ -282,15 +336,6 @@ pub(crate) fn bekot(app: &AppWindow, allapot: &Rc<RefCell<Allapot>>, gyorstar: &
     );
 
     let ablak = app.global::<FigyelmeztetoAllapot>();
-    let mentes = keres.clone();
-    ablak.on_mentve(move |foto| {
-        if mentes
-            .send(Keres::Mentve(PathBuf::from(foto.as_str())))
-            .is_err()
-        {
-            naplo("a szerkesztés-napló szála leállt");
-        }
-    });
     ablak.on_visszaallit(move || {
         // az időzítő a felülettel együtt él
         let _ = &idozito;

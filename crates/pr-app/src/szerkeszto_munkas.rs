@@ -85,6 +85,8 @@ pub(crate) struct SzerkesztoMunkas {
     javaslat: Sender<JavaslatKeres>,
     vorosszem: Sender<VorosszemMunka>,
     modell: Arc<Mutex<PathBuf>>,
+    /// A gyorstár, ahol a szerkesztés-napló van; a program állítja be (#931).
+    naplo: Arc<Mutex<Option<PathBuf>>>,
     #[cfg(test)]
     vorosszem_kapu: RenderTesztKapu,
     pub(crate) csempek: CsempeMunkas,
@@ -268,10 +270,14 @@ impl SzerkesztoMunkas {
                 }
             }
         });
+        let naplo = Arc::new(Mutex::new(None::<PathBuf>));
+        let naplo_szalu = Arc::clone(&naplo);
         std::thread::spawn(move || {
             crate::prioritas::sajat_szal(crate::prioritas::HATTER);
             while let Ok(mut munka) = mentes_be.recv() {
                 let szoveg = munka.szoveg.take();
+                // a Szöveg a `filters=` lánchoz nem nyúl, ezért nem is naplózzuk
+                let lancot_ir = szoveg.is_none();
                 #[cfg(test)]
                 if let Some((feloldas, elert)) = mentes_kapu_szalu
                     .lock()
@@ -291,6 +297,16 @@ impl SzerkesztoMunkas {
                             Err(MentesHiba::uj(MentesHibaFaja::Egyeb, szoveg))
                         })
                 };
+                if eredmeny.is_ok() && lancot_ir {
+                    let gyorstar = naplo_szalu.lock().ok().and_then(|hely| hely.clone());
+                    if let Some(gyorstar) = gyorstar {
+                        crate::figyelmezteto_felulet::naplozas(
+                            &gyorstar,
+                            &munka.foto,
+                            Some(&munka.lanc),
+                        );
+                    }
+                }
                 let (eredmeny, faja) = match eredmeny {
                     Ok(()) => (Ok(()), MentesHibaFaja::Egyeb),
                     Err(hiba) => (Err(hiba.szoveg), hiba.faja),
@@ -323,6 +339,7 @@ impl SzerkesztoMunkas {
             javaslat: javaslat_ki,
             vorosszem: vorosszem_ki,
             modell,
+            naplo,
             #[cfg(test)]
             vorosszem_kapu,
             csempek,
@@ -434,6 +451,19 @@ impl SzerkesztoMunkas {
     /// A vágási javaslatok számítása a háttérszálon; a választ `Eredmeny::VagasJavaslatok` hozza.
     pub(crate) fn javaslatok(&self, keres: JavaslatKeres) {
         let _ = self.javaslat.send(keres);
+    }
+
+    /// A program indulásakor: a vörösszem-modell és a szerkesztés-napló helye.
+    pub(crate) fn program_beallitasa(&self, modell: PathBuf, gyorstar: &Path) {
+        self.modell_beallitasa(modell);
+        self.naplo_beallitasa(gyorstar);
+    }
+
+    /// A szerkesztés-napló gyorstára: innentől minden kiírt lánc naplóba kerül.
+    pub(crate) fn naplo_beallitasa(&self, gyorstar: &Path) {
+        if let Ok(mut hely) = self.naplo.lock() {
+            *hely = Some(gyorstar.to_path_buf());
+        }
     }
 
     /// A YuNet-modell útvonala a vörösszem-kereséshez; a háttérszál tölti be.

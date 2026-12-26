@@ -1,6 +1,7 @@
 // A képszerkesztő figyelmeztető ablakai (#931): az írásvédett mappa, a mentési hiba, a láncőr
 // elutasítása és a külső felülírás. A méretek, a színek és a billentyűk a futtatott PicasaPy
 // `ConfirmDialog.qml` és `EditOverwriteDialog.qml` mérései (referencia/picasapy-figyelmeztetes).
+import { DuplikatumGorgetsav } from "duplikatum.slint";
 import { PicasaGomb } from "parbeszed-elemek.slint";
 
 export global FigyelmeztetoAllapot {
@@ -11,8 +12,6 @@ export global FigyelmeztetoAllapot {
     in property <[string]> nevek;
     // minden mentési hiba növeli: a még meglévő párbeszéd is elölről indul, fókusszal
     in property <int> nyitas;
-    // egy kép láncát a program kiírta vagy törölte: a szerkesztés-napló is jegyzi
-    callback mentve(string);
     callback visszaallit();
 }
 
@@ -289,14 +288,23 @@ component FelulirasAblak inherits FocusScope {
         y: 80px;
         width: 508px;
         height: root.lista-magassag;
-        clip: true;
-        for nev[i] in root.nevek: Text {
-            x: 0px;
-            y: i * 20px;
-            height: 17px;
-            vertical-alignment: center;
-            text: nev;
-            color: #1c1b19;
+        lista := Flickable {
+            viewport-height: max(self.height, root.nevek.length * 20px);
+            for nev[i] in root.nevek: Text {
+                x: 0px;
+                y: i * 20px;
+                height: 17px;
+                vertical-alignment: center;
+                text: nev;
+                color: #1c1b19;
+            }
+        }
+        if lista.viewport-height > lista.height: DuplikatumGorgetsav {
+            x: parent.width - self.width;
+            height: parent.height;
+            tartalom: lista.viewport-height;
+            lathato: lista.height;
+            gorgetes <=> lista.viewport-y;
         }
     }
     for sor[i] in ["Amíg ugyanaz a mappa nyitva van a Picasában, annak írásai felülírják az itt készített",

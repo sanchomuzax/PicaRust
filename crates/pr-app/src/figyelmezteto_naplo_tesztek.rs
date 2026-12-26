@@ -2,14 +2,13 @@
 
 use super::*;
 
-/// Egy mappa egyetlen képpel, amelynek naplózott lánca a mappa ini-jéből már hiányzik.
+/// Egy mappa egyetlen képpel, amelynek naplózott lánca a mappa ini-jéből hiányzik.
 fn felulirt_kep(mappa: &Path, naplo_ut: &Path) -> Result<PathBuf, String> {
     let hiba = |h: std::io::Error| h.to_string();
     std::fs::create_dir_all(mappa).map_err(hiba)?;
     let (foto, ini) = (mappa.join("a.jpg"), mappa.join(".picasa.ini"));
     std::fs::write(&foto, b"kep").map_err(hiba)?;
-    std::fs::write(&ini, "[a.jpg]\r\nfilters=bw=1;\r\n").map_err(hiba)?;
-    naplo_tar::rogzit(naplo_ut, &foto, "2026-12-26T10:00:00+00:00").map_err(hiba)?;
+    naplo_tar::rogzit(naplo_ut, &foto, "bw=1;", &most()).map_err(hiba)?;
     std::fs::write(&ini, "[a.jpg]\r\nstar=yes\r\n").map_err(hiba)?;
     Ok(foto)
 }
@@ -33,11 +32,7 @@ fn a_vizsgalat_kozben_erkezo_keres_nem_vesz_el_931() -> Result<(), String> {
         lanc: "bw=1;".to_owned(),
     }]))?;
     drop(keres);
-    let szal = NaploSzal {
-        ut: naplo_ut,
-        ki: valasz_ki,
-        jelzett: HashSet::new(),
-    };
+    let szal = NaploSzal::uj(naplo_ut, valasz_ki);
     std::thread::spawn(move || szal.fut(keres_be))
         .join()
         .map_err(|_| "a naplószál pánikolt".to_owned())?;
@@ -60,5 +55,33 @@ fn a_vizsgalat_kozben_erkezo_keres_nem_vesz_el_931() -> Result<(), String> {
         ]
     );
     assert!(ini.map_err(|h| h.to_string())?.contains("filters=bw=1;"));
+    Ok(())
+}
+
+#[test]
+fn a_meg_naplozas_alatt_allo_sajat_mentes_nem_veszteseg_931() -> Result<(), String> {
+    let hely = std::env::temp_dir().join(format!("pr-figyelmezteto-sajat-{}", std::process::id()));
+    let naplo_ut = hely.join(NAPLO_FAJL);
+    let foto = felulirt_kep(&hely.join("mappa"), &naplo_ut)?;
+    let (valasz_ki, valasz) = mpsc::channel();
+    let mut szal = NaploSzal::uj(naplo_ut, valasz_ki);
+
+    // a felhasználó maga vonta vissza a láncot: az ini már kész, a napló kis késéssel követi
+    let (gyorstar, kep) = (hely.clone(), foto);
+    let mento = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(100));
+        naplozas(&gyorstar, &kep, Some(""));
+    });
+    szal.vizsgal(&HashSet::from([hely.join("mappa")]));
+    mento
+        .join()
+        .map_err(|_| "a mentőszál pánikolt".to_owned())?;
+    drop(szal);
+    let _ = std::fs::remove_dir_all(&hely);
+    assert_eq!(
+        valasz.iter().count(),
+        0,
+        "a saját mentés veszteségnek látszott"
+    );
     Ok(())
 }

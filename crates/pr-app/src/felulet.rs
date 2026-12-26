@@ -658,7 +658,7 @@ pub fn futtat(beallitas: &Beallitas) -> Result<(), slint::PlatformError> {
     );
     kezelo.arc_szamlalo = arc_szamlalo;
     if let Some(munkas) = &kezelo.szerkeszto_munkas {
-        munkas.modell_beallitasa(beallitas.modell.clone());
+        munkas.program_beallitasa(beallitas.modell.clone(), &beallitas.gyorstar);
     }
     kezelo.allapotsor(&app);
     // csak létező parancssori gyökérrel indul azonnal a beolvasás, különben az első indítás

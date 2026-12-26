@@ -203,6 +203,13 @@ fn munkas_szal(
             Keres::Mentes(utak) => {
                 let friss_ini = bevarva();
                 let panik = Hiba::Formatum;
+                let vegrehajt = |ut: &Path| {
+                    let eredmeny = kep_mentese(ut);
+                    if let (Ok(()), Some(gyorstar)) = (&eredmeny, gyorstar.as_deref()) {
+                        crate::figyelmezteto_felulet::naplozas(gyorstar, ut, None);
+                    }
+                    eredmeny
+                };
                 Valasz::Kesz(koteg(
                     utak,
                     friss_ini,
@@ -210,7 +217,7 @@ fn munkas_szal(
                     &ki,
                     panik,
                     Result::is_ok,
-                    kep_mentese,
+                    vegrehajt,
                 ))
             }
             Keres::Vissza(muvelet, utak) => {
@@ -228,6 +235,7 @@ fn munkas_szal(
                     );
                     if let (true, Some(gyorstar)) = (frissit, gyorstar.as_deref()) {
                         crate::belyeg_szerkesztes::elavult_belyegek_torlese(ut, gyorstar);
+                        crate::figyelmezteto_felulet::naplozas(gyorstar, ut, None);
                     }
                     eredmeny
                 };
@@ -476,7 +484,6 @@ impl Felulet {
             }
         }
         nezett_ujratoltese(app, &self.allapot, ut);
-        crate::figyelmezteto_felulet::mentve(app, ut);
         if let Some(szerkeszto) = &self.szerkeszto {
             szerkeszto.felold(ut);
         }

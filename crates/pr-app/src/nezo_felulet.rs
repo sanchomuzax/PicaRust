@@ -251,15 +251,12 @@ pub(super) fn feldolgoz_eredmenyt(
                 .borrow_mut()
                 .szerkesztes_mentese_befejezodott(mentes_sorszam, eredmeny.is_ok());
             nezo_vagas_felulet::szoveg::mentes_kesz(app, mentes_sorszam, eredmeny.is_ok());
-            match eredmeny {
-                Ok(()) => crate::figyelmezteto_felulet::mentve(app, &foto),
-                Err(hiba) => {
-                    naplo(&format!(
-                        "{id}. kép ({}) szerkesztési mentési hiba: {hiba}",
-                        foto.display()
-                    ));
-                    crate::figyelmezteto_felulet::mentesi_hiba(app, faja, &ini, &hiba);
-                }
+            if let Err(hiba) = eredmeny {
+                naplo(&format!(
+                    "{id}. kép ({}) szerkesztési mentési hiba: {hiba}",
+                    foto.display()
+                ));
+                crate::figyelmezteto_felulet::mentesi_hiba(app, faja, &ini, &hiba);
             }
             None
         }
