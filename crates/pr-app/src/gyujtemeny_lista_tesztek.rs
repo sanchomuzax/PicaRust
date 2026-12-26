@@ -7,6 +7,7 @@ fn lista(nevek: &[&str]) -> Vec<Gyujtemeny> {
             nev: (*nev).to_owned(),
             csukott: false,
             bezart: false,
+            talalt: false,
         })
         .collect()
 }
@@ -16,7 +17,7 @@ fn nevek(lista: &[Gyujtemeny]) -> Vec<&str> {
 }
 
 #[test]
-fn gyujtemeny_904_a_nev_ures_foglalt_es_beepitett_nem_lehet() {
+fn gyujtemeny_904_a_nev_ures_es_foglalt_nem_lehet_a_beepitett_igen() {
     let meglevok = lista(&["Utazás"]);
     assert_eq!(
         nev_ellenorzes(&meglevok, "  ", None),
@@ -31,19 +32,27 @@ fn gyujtemeny_904_a_nev_ures_foglalt_es_beepitett_nem_lehet() {
         nev_ellenorzes(&meglevok, " UTAZÁS ", Some("Utazás")),
         Ok("UTAZÁS".to_owned())
     );
+    // a PicasaPy a beépített neveket is elfogadja (mért `validateCollectionName`)
     for beepitett in [
         "Projects",
         "folders",
         "Other Stuff",
         "Projects (internal)",
         "Folders on Disk",
+        "Mappák",
     ] {
         assert_eq!(
             nev_ellenorzes(&meglevok, beepitett, None),
-            Err(NevHiba::Ervenytelen),
+            Ok(beepitett.to_owned()),
             "{beepitett}"
         );
     }
+    assert_eq!(nev_besorolasa("folders"), None);
+    assert_eq!(
+        nev_besorolasa("Projects"),
+        Some("Projects (internal)".to_owned())
+    );
+    assert_eq!(nev_besorolasa("Mappák"), Some("Mappák".to_owned()));
     assert_eq!(
         nev_ellenorzes(&meglevok, " Család ", None),
         Ok("Család".to_owned())
@@ -64,17 +73,23 @@ fn gyujtemeny_904_a_tarolt_alak_egy_sor_es_visszaolvashato() {
             nev: "Nyár | tél % ősz".to_owned(),
             csukott: true,
             bezart: false,
+            talalt: false,
         },
         Gyujtemeny {
             nev: "Család".to_owned(),
             csukott: false,
             bezart: true,
+            talalt: false,
         },
     ];
     let tarolt = kodol(&eredeti);
     assert!(!tarolt.contains('\n'), "a beállításfájl soralapú: {tarolt}");
     assert_eq!(dekodol(&tarolt), eredeti);
     assert!(dekodol("").is_empty());
+    // a csak talált név a csukott helyén jelölve tárolódik
+    let talalt = egyesit(&[], ["Talált"].into_iter());
+    assert_eq!(kodol(&talalt), "t0Talált");
+    assert_eq!(dekodol("t0Talált"), talalt);
 }
 
 #[test]
@@ -84,11 +99,13 @@ fn gyujtemeny_904_az_atnevezes_helyben_marad_a_torles_kiveszi() {
             nev: "Alfa".to_owned(),
             csukott: true,
             bezart: false,
+            talalt: false,
         },
         Gyujtemeny {
             nev: "Béta".to_owned(),
             csukott: false,
             bezart: false,
+            talalt: false,
         },
     ];
     let atnevezett = atnevez(&meglevok, "Alfa", "Gamma");
@@ -172,13 +189,15 @@ fn gyujtemeny_904_a_menutetel_azonositoja_a_muveletet_adja() {
 }
 
 #[test]
-fn gyujtemeny_904_a_rejtett_mappa_csak_megjelenitheto() {
+fn gyujtemeny_904_a_rejtett_mappa_tetelei_elnek_a_mostani_kivetelevel() {
     let rejtett = "Hidden Folders";
     for cel in [None, Some("Other Stuff"), Some("Utazás")] {
         let muvelet = MenuMuvelet::Athelyezes(cel.map(str::to_owned));
-        assert!(!menu_engedelyezett(&muvelet, rejtett, false), "{cel:?}");
+        assert!(menu_engedelyezett(&muvelet, rejtett, false), "{cel:?}");
     }
-    assert!(!menu_engedelyezett(&MenuMuvelet::Uj, rejtett, false));
+    let ide = MenuMuvelet::Athelyezes(Some(rejtett.to_owned()));
+    assert!(!menu_engedelyezett(&ide, rejtett, false));
+    assert!(menu_engedelyezett(&MenuMuvelet::Uj, rejtett, false));
     assert!(menu_engedelyezett(&MenuMuvelet::Elrejtes, rejtett, false));
     assert!(menu_engedelyezett(&MenuMuvelet::Elrejtes, "", false));
     assert!(!menu_engedelyezett(&MenuMuvelet::Elrejtes, "Utazás", true));

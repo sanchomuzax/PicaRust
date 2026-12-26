@@ -1,0 +1,100 @@
+//! A program állapotának az a része, amelytől a menü engedélyei és pipái függnek.
+
+use slint::{ComponentHandle, Model};
+
+use crate::athelyezes::mappa::vedett::athelyezheto;
+use crate::lemezen_megkeres_felulet::megnyitott_mappa;
+use crate::{
+    AppWindow, DiavetitesAllapot, HelyiMenuAllapot, MentesAllapot, NezetMenuAllapot,
+    SzovegMenuAllapot,
+};
+
+/// A program állapotának az a része, amelytől a menü függ.
+#[derive(Debug, Clone)]
+pub(super) struct ProgramAllapot {
+    pub(super) nezo_nyitva: bool,
+    pub(super) nezo_van_celkep: bool,
+    pub(super) mappak: usize,
+    pub(super) aktiv_mappa_van_kep: bool,
+    pub(super) van_kep: bool,
+    pub(super) van_kijeloles: bool,
+    pub(super) van_foto_kijeloles: bool,
+    /// Van-e a Mentés céljai között el nem mentett szerkesztés (#872).
+    pub(super) van_mentendo: bool,
+    /// Van-e a kijelölésben visszaállítható eredeti kép (#873).
+    pub(super) van_visszaallithato: bool,
+    pub(super) nezo_video: bool,
+    pub(super) tulajdonsag_nyitva: bool,
+    pub(super) diavetites_fut: bool,
+    /// Saját album (vagy belső gyűjtemény) látszik a rácsban.
+    pub(super) album_nezet: bool,
+    /// A bal oldalsáv nézetmenüjének pipái és engedélyei.
+    pub(super) nezet: NezetMenuAllapot,
+    pub(super) belyegfelirat_mod: String,
+    pub(super) rejtettek_latszanak: bool,
+    /// A jobb kattintott szövegmező állapota a menü megnyitásakor.
+    pub(super) szoveg_kijelolve: bool,
+    pub(super) szoveg_nem_ures: bool,
+    pub(super) szoveg_beillesztheto: bool,
+    pub(super) szoveg_visszavonhato: bool,
+    /// Csak olvasható mező: a módosító parancsai tiltottak (#874).
+    pub(super) szoveg_csak_olvashato: bool,
+    /// A rács bélyegmérete a csúszka szerint.
+    pub(super) cella_meret: f32,
+    /// A nyitott mappa áthelyezhető-e (#937): a PicasaPy `folderMoveEnabled` szabálya.
+    pub(super) aktiv_mappa_athelyezheto: bool,
+    /// A jobb kattintott mappasor áthelyezhető-e (#937).
+    pub(super) helyi_mappa_athelyezheto: bool,
+}
+
+impl ProgramAllapot {
+    pub(super) fn olvas(app: &AppWindow) -> Self {
+        let mappalista = app.get_mappak();
+        let aktiv_mappa = usize::try_from(app.get_aktiv_mappa())
+            .ok()
+            .and_then(|index| mappalista.row_data(index))
+            .or_else(|| mappalista.row_data(0));
+        let nezo_nyitva = app.get_nezo_nyitva();
+        let nezo_filmszalag = app.get_nezo_filmszalag();
+        let nezo_van_celkep = (0..nezo_filmszalag.row_count()).any(|index| {
+            nezo_filmszalag
+                .row_data(index)
+                .is_some_and(|cella| cella.aktualis)
+        });
+        let van_mappakep = (0..mappalista.row_count())
+            .any(|index| mappalista.row_data(index).is_some_and(|mappa| mappa.db > 0));
+        let szoveg = app.global::<SzovegMenuAllapot>();
+        Self {
+            nezo_nyitva,
+            nezo_van_celkep,
+            mappak: mappalista.row_count(),
+            aktiv_mappa_van_kep: aktiv_mappa.as_ref().is_some_and(|mappa| mappa.db > 0),
+            van_kep: nezo_nyitva || van_mappakep || !app.get_aktiv_album().is_empty(),
+            van_kijeloles: app.get_van_kijeloles(),
+            // a rács üteme a fotójelző frissítése nélkül is törölheti a kijelölést
+            van_foto_kijeloles: app.get_van_kijeloles() && app.get_van_foto_kijeloles(),
+            nezo_video: app.get_nezo_aktualis_video(),
+            tulajdonsag_nyitva: app.global::<crate::TulajdonsagAllapot>().get_nyitva(),
+            van_mentendo: app.global::<MentesAllapot>().get_van_menu_mentendo(),
+            van_visszaallithato: app.global::<MentesAllapot>().get_van_visszaallithato(),
+            diavetites_fut: app.global::<DiavetitesAllapot>().get_nyitva(),
+            album_nezet: !app.get_aktiv_album().is_empty(),
+            nezet: app.get_nezet_menu(),
+            belyegfelirat_mod: app.get_belyegfelirat_mod().to_string(),
+            rejtettek_latszanak: app
+                .global::<crate::felulet_generalt::RejtettJelszoAllapot>()
+                .get_rejtettek_latszanak(),
+            szoveg_kijelolve: szoveg.get_kijelolt(),
+            szoveg_nem_ures: szoveg.get_nem_ures(),
+            szoveg_beillesztheto: szoveg.get_beillesztheto(),
+            szoveg_visszavonhato: szoveg.get_visszavonhato(),
+            szoveg_csak_olvashato: szoveg.get_csak_olvashato(),
+            cella_meret: app.get_cella_meret(),
+            aktiv_mappa_athelyezheto: app.get_aktiv_album().is_empty()
+                && megnyitott_mappa(app).is_some_and(|ut| athelyezheto(&ut.to_string_lossy())),
+            helyi_mappa_athelyezheto: athelyezheto(
+                &app.global::<HelyiMenuAllapot>().get_mappa_ut(),
+            ),
+        }
+    }
+}

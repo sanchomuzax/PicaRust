@@ -3,8 +3,12 @@
 //! vagy a legrégebbi felvételi idő) marad, különben egy átdátumozás visszaállna a fájlidőre.
 
 use std::collections::HashMap;
+use std::path::Path;
 
 use pr_index::mappa_rendezes::MappaRendezesiSor;
+
+use super::OldalsavKezelo;
+use crate::athelyezes::mappa::atirt_ut;
 
 /// Az `elozo` sorokban is szereplő mappák dátumát átviszi a bejárásból épült `sorok`-ra.
 pub(super) fn index_datumokkal(
@@ -25,6 +29,19 @@ pub(super) fn index_datumokkal(
             None => sor,
         })
         .collect()
+}
+
+impl OldalsavKezelo {
+    /// Az áthelyezett mappa (#937) sorai az új útra állnak, így a dátumuk, a besorolásuk és a
+    /// kijelölésük is velük megy.
+    pub(crate) fn mappat_atir(&mut self, regi: &Path, uj: &Path) {
+        for sor in &mut self.nezet_sorok {
+            if let Some(cel) = atirt_ut(Path::new(&sor.ut), regi, uj) {
+                sor.ut = cel.to_string_lossy().into_owned();
+            }
+        }
+        self.modell.mappat_atir(regi, uj);
+    }
 }
 
 #[cfg(test)]

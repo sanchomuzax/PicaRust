@@ -17,6 +17,8 @@ export struct MentesiCella {
 export global HibasavAllapot {
     // A megjelenített hibaüzenet; üres szövegnél a sáv nem látszik.
     in-out property <string> szoveg;
+    // A sikerüzenet szövege: amíg ez áll a sávban, borostyán a színe (#930).
+    in-out property <string> ertesites-szoveg;
     // A sikeres mentések cellái, a legrégebbi legfelül.
     in-out property <[MentesiCella]> mentesi-cellak;
     // A lejárt vagy bezárt cella a kicsúszása végén kéri a törlését.
@@ -232,7 +234,7 @@ component HibaPanel inherits Rectangle {
     x: max(0px, (root.ablak-szelesseg - self.width) / 2);
     width: sor.preferred-width + 16px;
     height: sor.preferred-height + 12px;
-    background: #c0392b;
+    background: HibasavAllapot.szoveg == HibasavAllapot.ertesites-szoveg ? #b7791f : #c0392b;
     border-radius: 4px;
 
     sor := HorizontalLayout {

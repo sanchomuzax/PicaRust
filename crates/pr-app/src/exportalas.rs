@@ -519,12 +519,12 @@ fn hms_resz(szoveg: &str, vesszo_is: bool) -> Option<(u8, u8, u8, u32)> {
 /// forgatás negyedfordulatokban, tükrözés és bekapcsolt felirat. A PicasaPy ezeket az
 /// indexből kapja elemenként, a `crop=` kulcsot az ini-ből olvassa; itt az
 /// ini az egyetlen forrás, mert a hívó még nem ad át mezőket.
-struct Szerkesztes {
-    lanc: String,
-    crop: Option<String>,
-    forgatas: u32,
-    tukrozes: u8,
-    feliratok: Vec<SzovegBlokk>,
+pub(crate) struct Szerkesztes {
+    pub(crate) lanc: String,
+    pub(crate) crop: Option<String>,
+    pub(crate) forgatas: u32,
+    pub(crate) tukrozes: u8,
+    pub(crate) feliratok: Vec<SzovegBlokk>,
     /// Az ini `caption=` és `keywords=` értéke, a célmappa ini-jébe kerül (#738).
     felirat: Option<String>,
     kulcsszavak: Option<String>,
@@ -533,7 +533,7 @@ struct Szerkesztes {
 /// A forrásmappa ini-jéből olvas; hiányzó ini nem szerkeszt. Olvashatatlan
 /// ini-nél a kép hibás lesz, mert a szerkesztések nélkül kiírt másolat
 /// némán mást adna, mint amit a felhasználó lát.
-fn szerkesztes(forras: &Path) -> Result<Szerkesztes, String> {
+pub(crate) fn szerkesztes(forras: &Path) -> Result<Szerkesztes, String> {
     let ures = Szerkesztes {
         lanc: String::new(),
         crop: None,
@@ -607,7 +607,7 @@ fn nem_utf8_szakasz<'a>(
 /// A szerkesztések beégetése a közös lépéssorral (#814, #886):
 /// előbb a `filters=` lánc a `crop=` kulccsal, utána a mentett felirat (mint a
 /// szerkesztő előnézetén és a diavetítésben), a tükrözés, végül a negyedfordulat.
-fn renderelt(
+pub(crate) fn renderelt(
     forras: &Path,
     szerkesztes: &Szerkesztes,
     szemcsek: &mut usize,

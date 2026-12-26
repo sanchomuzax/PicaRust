@@ -442,12 +442,18 @@ impl Kezelo {
                 FeluletiEsemeny::TorlesKesz(utak) => self.torles_kesz(app, &utak),
                 FeluletiEsemeny::AthelyezesUjMappaba(album) => self.uj_mappaba(app, album),
                 FeluletiEsemeny::AtnevezesKerelem => self.atnevezes_nyitas(app),
+                FeluletiEsemeny::MappaAthelyezesKerelem(ut) => self.mappa_athelyezes_kerelem(ut),
                 FeluletiEsemeny::ExportalasKerelem => self.exportalas_nyitas(app),
+                FeluletiEsemeny::HatterkepKerelem => self.hatterkep_keres(app),
+                FeluletiEsemeny::HatterkepValasz(elfogadva) => {
+                    self.hatterkep_valasz(app, elfogadva)
+                }
                 FeluletiEsemeny::ExportalasValasz(kod) => {
                     self.athelyezes
                         .export_valasz(app, kod, self.gyorstar.as_deref())
                 }
                 FeluletiEsemeny::AthelyezesZeneTallozas => self.athelyezes.zene_tallozas(app),
+                FeluletiEsemeny::MappaUjraolvasas(ut) => self.figyelo_olvasas.ujraolvasast_ker(ut),
                 FeluletiEsemeny::Gyujtemeny(e) => self.gyujtemeny_esemeny(app, e),
                 FeluletiEsemeny::SorokValtoztak(sorok) => {
                     for sor in sorok {
