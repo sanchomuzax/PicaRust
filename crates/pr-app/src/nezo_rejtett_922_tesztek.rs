@@ -1,5 +1,6 @@
-//! A #922 próbái: háttérből jövő képváltásnál a Retusálás, a döntés és a Szöveg a
-//! lapozáskori viselkedést követi; az átnevezett kép és videó adatai megmaradnak.
+//! A #922 próbái: háttérből jövő képváltásnál a Retusálás, a döntés és a Szöveg
+//! nyitva marad az új képen, a félbehagyott állapot elvész; az átnevezett kép
+//! és videó adatai megmaradnak.
 
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsString;
@@ -154,7 +155,7 @@ fn hatterbol_jovo_kepvaltaskor_a_dontes_egyezik_a_lapozassal() -> Result<(), Str
         let menu = Menu::bekot(&pad);
         let ini = pad.fotok[0].ut.with_file_name(".picasa.ini");
 
-        // 1. Külső törlés: ugyanúgy záródik és nullázódik, mint lapozáskor.
+        // 1. Külső törlés: a döntés nyitva marad, a csúszka nullázódik.
         csempe_kattint(&mut pad, "tilt")?;
         tilt_csuszka_huz(&mut pad)?;
         let torolt = pad.fotok[0].ut.clone();
@@ -162,8 +163,8 @@ fn hatterbol_jovo_kepvaltaskor_a_dontes_egyezik_a_lapozassal() -> Result<(), Str
         assert_eq!(nezett_ut(&pad.proba), Some(pad.fotok[1].ut.clone()));
         assert_eq!(
             pad.proba.app.get_szerkeszto_allapot().aktiv_eszkoz.as_str(),
-            "",
-            "döntés törléskor lezárul, mint lapozáskor",
+            "tilt",
+            "döntés törléskor nyitva marad az új képen",
         );
         assert_eq!(
             pad.proba.app.global::<VagasAllapot>().get_tilt_ertek(),
@@ -173,8 +174,7 @@ fn hatterbol_jovo_kepvaltaskor_a_dontes_egyezik_a_lapozassal() -> Result<(), Str
         assert!(!ini.exists(), "a félbehagyott döntés nem mentődik");
         varj_szerkesztot(&mut pad)?;
 
-        // 2. Rejtett képek kapcsolása.
-        csempe_kattint(&mut pad, "tilt")?;
+        // 2. Rejtett képek kapcsolása: a nyitva maradt döntés csúszkája újra húzható.
         tilt_csuszka_huz(&mut pad)?;
         rejtve_es_latszik(&mut pad, &[1]);
         menu.rejtett_kepek(&mut pad)?;
@@ -192,20 +192,21 @@ fn hatterbol_jovo_kepvaltaskor_a_dontes_egyezik_a_lapozassal() -> Result<(), Str
             })?;
         assert_eq!(
             pad.proba.app.get_szerkeszto_allapot().aktiv_eszkoz.as_str(),
-            ""
+            "tilt",
+            "a döntés nyitva marad az új képen",
         );
         assert_eq!(pad.proba.app.global::<VagasAllapot>().get_tilt_ertek(), 0.0);
         varj_szerkesztot(&mut pad)?;
 
         // 3. Keresés.
-        csempe_kattint(&mut pad, "tilt")?;
         tilt_csuszka_huz(&mut pad)?;
         kereses_valtas(&mut pad, &[1, 3, 4]);
         kereses_valtas(&mut pad, &[3, 4]);
         assert_eq!(nezett_ut(&pad.proba), Some(pad.fotok[3].ut.clone()));
         assert_eq!(
             pad.proba.app.get_szerkeszto_allapot().aktiv_eszkoz.as_str(),
-            ""
+            "tilt",
+            "a döntés nyitva marad az új képen",
         );
         assert_eq!(pad.proba.app.global::<VagasAllapot>().get_tilt_ertek(), 0.0);
         Ok(())
