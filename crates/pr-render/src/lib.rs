@@ -19,6 +19,7 @@ mod geometria;
 mod kanonikus_adatok;
 pub mod kepernyo_meret;
 pub mod lanc;
+pub mod lanc_or;
 mod redeye;
 pub mod reszeredmeny;
 mod retouch;
@@ -30,6 +31,7 @@ pub mod szoveg_horgony;
 pub mod szoveg_keret;
 pub mod szoveg_rajz;
 pub mod szoveg_rajzolo;
+pub mod szoveg_tordeles;
 pub mod vagas;
 
 pub use szin_besorolas::szintokenek;

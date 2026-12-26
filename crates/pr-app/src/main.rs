@@ -24,6 +24,7 @@ mod effekt_szinpaletta;
 mod elrendezes;
 // Az exportálás felület nélküli motorja (#603).
 pub mod exportalas;
+mod figyelmezteto_felulet;
 mod finomhangolas_minta;
 // Az első indítás beolvasási kérdésének felület nélküli része (#410).
 mod duplikatum;
@@ -34,6 +35,7 @@ mod felulet;
 mod hisztogram;
 mod kepalairas_mentes;
 mod lomtar;
+mod mentesi_ellenorzes;
 // Az induló beolvasás és a mappafigyelő gyökerei (#410).
 mod oldalsav;
 mod programnev;
@@ -133,6 +135,7 @@ mod nezo_kijelzo;
 pub mod picasa_atvetel;
 mod prioritas;
 mod racsmodell;
+mod sajat_iras;
 mod szerkeszto;
 mod szerkeszto_munkas;
 mod szerkeszto_tar;
@@ -202,8 +205,8 @@ mod felulet_generalt {
 use felulet_generalt::SzovegCsempe;
 use felulet_generalt::{
     AlbumElem, AppWindow, AthelyezesAllapot, AthelyezesLap, Cella, DiavetitesAllapot,
-    EffektAllapot, EffektCsempeAdat, EffektParamAdat, ElsoInditasAllapot, FinomAllapot,
-    GyujtemenyAllapot, GyujtemenyParbeszedFajta, HelyiMenuAllapot, HibasavAllapot,
+    EffektAllapot, EffektCsempeAdat, EffektParamAdat, ElsoInditasAllapot, FigyelmeztetoAllapot,
+    FinomAllapot, GyujtemenyAllapot, GyujtemenyParbeszedFajta, HelyiMenuAllapot, HibasavAllapot,
     HisztogramAllapot, IdobelyegAllapot, IdorendAllapot, IdorendPont, KameraInfoSor,
     KepalairasAllapot, MappaElem, MappakezeloFigyelt, MappakezeloSor, MentesAllapot, MentesiCella,
     MenuAllapot, MenuCim, MenuPanel, MenuTetel, NaptarNap, NezetMenuAllapot, NezoFilmszalagCella,
