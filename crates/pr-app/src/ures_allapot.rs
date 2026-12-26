@@ -34,6 +34,8 @@ pub struct OlvasasJelzo {
     aktiv_mappa: Mutex<Option<PathBuf>>,
     /// A programból törölt mappák: a figyelő ezek eltűnt tartalmát nem tartja meg (#942).
     torolt: Mutex<Vec<PathBuf>>,
+    /// A program által írt mappák, amelyeket a figyelő a következő körben újraolvas (#929).
+    ujraolvasando: Mutex<Vec<PathBuf>>,
     /// A mappaáthelyezések (#937): amíg a zár él, a figyelő nem lép; a benne álló (régi, új)
     /// párokat a figyelő a következő lépése előtt átvezeti.
     athelyezesek: Mutex<Vec<(PathBuf, PathBuf)>>,
@@ -109,6 +111,22 @@ impl OlvasasJelzo {
         let mut torolt = self.torolt.lock().unwrap_or_else(PoisonError::into_inner);
         torolt.retain(|ut| std::fs::symlink_metadata(ut).is_err());
         torolt.clone()
+    }
+
+    /// A figyelő a következő körben a mappát akkor is bejárja, ha csak egyszer olvasta be.
+    pub(crate) fn ujraolvasast_ker(&self, mappa: PathBuf) {
+        self.kertek().push(mappa);
+    }
+
+    /// Az eddig kért mappák, a kérések sora kiürül.
+    pub(crate) fn ujraolvasando_elvesz(&self) -> Vec<PathBuf> {
+        std::mem::take(&mut self.kertek())
+    }
+
+    fn kertek(&self) -> MutexGuard<'_, Vec<PathBuf>> {
+        self.ujraolvasando
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
     }
 
     pub(crate) fn figyelo_leallit(&self) {

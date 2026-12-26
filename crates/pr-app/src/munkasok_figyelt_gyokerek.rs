@@ -257,6 +257,7 @@ pub(crate) fn indit_mappafigyelot_figyelt_gyokerekkel(
             .aktiv_mappa()
             .is_some_and(|ut| elozo.iter().any(|m| m.ut.starts_with(&ut)));
         emlek.torolt = jelzo.torolt_mappak();
+        emlek.kert_atvetele(jelzo.ujraolvasando_elvesz());
         let valtozott = mappafigyelo_lepes(&gyoker, &gyorstar, &mut elozo, &mut emlek, &ki)?;
         picasa::ures_aktiv_ellenorzese(jelzo, volt_aktiv, &elozo, &ki)?;
         albumfrissites_kuldese(albumok.as_mut(), &elozo, valtozott, &ki)?;
