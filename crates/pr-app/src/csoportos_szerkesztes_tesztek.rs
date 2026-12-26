@@ -52,6 +52,19 @@ fn felulettel(nev: &str) -> Result<(Proba, Tar, PathBuf, slint::Timer), String> 
     ir(&mappa2.join("d.jpg"), &jpg)?;
     ir(&mappa2.join("film.mp4"), &jpg)?;
     ir(&mappa2.join(".picasa.ini"), b"[d.jpg]\nfilters=warm=1;\n")?;
+    // azonos fájlidő: a mappák és a képek sorrendje így nem függ az írás pillanatától
+    let ido = std::time::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+    for ut in ["a.jpg", "b.jpg", "c.jpg"]
+        .map(|nev| mappa.join(nev))
+        .into_iter()
+        .chain(["d.jpg", "film.mp4"].map(|nev| mappa2.join(nev)))
+    {
+        fs::File::options()
+            .write(true)
+            .open(ut)
+            .and_then(|fajl| fajl.set_modified(ido))
+            .map_err(|hiba| hiba.to_string())?;
+    }
     let mut proba = Proba::uj(680)?;
     let munkak = Arc::clone(&proba.kezelo.munkak);
     *proba.kezelo.allapot.borrow_mut() = Allapot::uj(4, munkak);
@@ -78,6 +91,15 @@ fn reszleges(kesz: &Kesz, utak: &[PathBuf]) {
         kesz.hiba
     );
 }
+/// Az `a.jpg` és a második mappa egy eleme együtt. A mappanézetben a másik mappába kattintás a
+/// PicasaPy szerint elengedi a kijelölést, ezért ez kattintással nem áll elő.
+fn ket_mappas_kijeloles(proba: &mut Proba, masodik: usize) {
+    proba.kezelo.kijeloles.kattintas(0, false, false, None);
+    proba.kezelo.kijeloles.kattintas(masodik, true, false, None);
+    proba.kezelo.kijeloles_frissites(&proba.app);
+    proba.kezelo.utem(&proba.app);
+    assert_eq!(proba.kijelolt(), [0, masodik]);
+}
 fn panel_vege(proba: &mut Proba) -> Eredmeny {
     var(proba, "panel vége", |proba| !panel(proba).get_aktiv())
 }
@@ -103,7 +125,10 @@ fn csoportos_effekt_a_menubol_es_visszavonas() -> Eredmeny {
     assert!(tartalom.contains("backuphash="), "{tartalom}");
     assert!(!panel(&proba).get_aktiv());
     proba.menupont_kattintas("menuEdit", "menuEditUndoBatchEdit")?;
-    var(&mut proba, "visszavonás", |_| !van_visszavonas())?;
+    // a menüpont azonnal kiszürkül, a fájlt a háttérszál írja
+    var(&mut proba, "visszavonás", |_| {
+        !van_visszavonas() && !ini(&mappa).contains("bw=1;")
+    })?;
     let tartalom = ini(&mappa);
     assert!(tartalom.contains("filters=sepia=1;"), "{tartalom}");
     assert!(!tartalom.contains("bw=1;"), "{tartalom}");
@@ -320,28 +345,34 @@ fn szoveg_csak_a_szoveges_kepen_valtozik() -> Eredmeny {
 #[test]
 fn kesobbi_mappa_hibaja_reszleges_eredmenyt_ad() -> Eredmeny {
     let tar = Tar::uj("csoportos-reszleges")?;
+    let masodik_ini = format!("[b.jpg]\nfilters=bw=1;\n{SZOVEG}\n");
     let keszit =
         |nev: &str, tartalom: String| -> Result<(PathBuf, PathBuf, Vec<PathBuf>), String> {
             let elso = tar.mappa(&format!("{nev}-a"))?;
             let masodik = tar.mappa(&format!("{nev}-b"))?;
             ir(&elso.join(".picasa.ini"), tartalom.as_bytes())?;
-            fs::create_dir_all(masodik.join(".picasa.ini")).map_err(|h| h.to_string())?;
+            // a második mappa ini-je ép, de a biztonsági mentése nem írható
+            ir(&masodik.join(".picasa.ini"), masodik_ini.as_bytes())?;
+            fs::create_dir_all(masodik.join(".picasa.ini.bak")).map_err(|h| h.to_string())?;
             let utak = vec![elso.join("a.jpg"), masodik.join("b.jpg")];
             Ok((elso, masodik, utak))
         };
-    let (elso, _, utak) = keszit("effekt", "[a.jpg]\nstar=yes\n".into())?;
+    let (elso, masodik, utak) = keszit("effekt", "[a.jpg]\nstar=yes\n".into())?;
     let kesz = alkalmaz(&utak, "bw", &AtomicBool::new(false), &|_, _, _| {});
     reszleges(&kesz, &utak);
+    assert_eq!(ini(&masodik), masodik_ini);
     assert!(ini(&elso).contains("filters=bw=1;"));
-    let (elso, _, utak) = keszit("forgatas", "[a.jpg]\nstar=yes\n".into())?;
+    let (elso, masodik, utak) = keszit("forgatas", "[a.jpg]\nstar=yes\n".into())?;
     let kesz = forgat(&utak, 1, &AtomicBool::new(false), &|_, _, _| {});
     reszleges(&kesz, &utak);
+    assert_eq!(ini(&masodik), masodik_ini);
     assert!(ini(&elso).contains("rotate=rotate(1)"));
-    let (elso, _, utak) = keszit("szoveg", format!("[a.jpg]\n{SZOVEG}\n"))?;
+    let (elso, masodik, utak) = keszit("szoveg", format!("[a.jpg]\n{SZOVEG}\n"))?;
     let kesz = szoveg_lathatosag(&utak, false, &AtomicBool::new(false), &|_, _, _| {});
     reszleges(&kesz, &utak);
+    assert_eq!(ini(&masodik), masodik_ini);
     assert!(ini(&elso).contains("textactive=0"));
-    let (elso, _, utak) = keszit("visszavonas", "[a.jpg]\nfilters=bw=1;\n".into())?;
+    let (elso, masodik, utak) = keszit("visszavonas", "[a.jpg]\nfilters=bw=1;\n".into())?;
     let korabbi = vec![
         (
             utak[0].clone(),
@@ -351,6 +382,7 @@ fn kesobbi_mappa_hibaja_reszleges_eredmenyt_ad() -> Eredmeny {
     ];
     let kesz = visszavonas(&korabbi, &AtomicBool::new(false), &|_, _, _| {});
     reszleges(&kesz, &utak);
+    assert_eq!(ini(&masodik), masodik_ini);
     assert!(ini(&elso).contains("filters=sepia=1;"));
     Ok(())
 }
@@ -358,8 +390,7 @@ fn kesobbi_mappa_hibaja_reszleges_eredmenyt_ad() -> Eredmeny {
 fn ket_mappas_menukattintas_es_visszavonas() -> Eredmeny {
     let (mut proba, _tar, mappa, _orzo) = felulettel("csoportos-ket-mappa")?;
     let mappa2 = mappa.with_file_name("mappa2");
-    proba.kep_kattintas(0, &[])?;
-    proba.kep_kattintas(3, &[Key::Control])?;
+    ket_mappas_kijeloles(&mut proba, 3);
     proba.menupont_kattintas("menuPicture", "menuBatchSepia")?;
     var(&mut proba, "kétmappás effekt", |_| van_visszavonas())?;
     assert!(ini(&mappa).contains("filters=sepia=1;sepia=1;"));
@@ -367,7 +398,7 @@ fn ket_mappas_menukattintas_es_visszavonas() -> Eredmeny {
     assert_eq!(panel(&proba).get_osszes(), 2);
     proba.menupont_kattintas("menuEdit", "menuEditUndoBatchEdit")?;
     var(&mut proba, "kétmappás visszavonás", |_| {
-        !van_visszavonas()
+        !van_visszavonas() && !ini(&mappa2).contains("sepia")
     })?;
     assert!(ini(&mappa).contains("filters=sepia=1;") && !ini(&mappa).contains("sepia=1;sepia"));
     assert!(ini(&mappa2).contains("filters=warm=1;") && !ini(&mappa2).contains("sepia"));
@@ -376,8 +407,7 @@ fn ket_mappas_menukattintas_es_visszavonas() -> Eredmeny {
 #[test]
 fn video_figyelmeztetes_szovege_a_feluleten() -> Eredmeny {
     let (mut proba, _tar, mappa, _orzo) = felulettel("csoportos-video-felulet")?;
-    proba.kep_kattintas(0, &[])?;
-    proba.kep_kattintas(4, &[Key::Control])?;
+    ket_mappas_kijeloles(&mut proba, 4);
     proba.menupont_kattintas("menuPicture", "menuBatchBlackWhite")?;
     var(&mut proba, "videós figyelmeztetés", |proba| {
         !proba.app.global::<TarsitasAllapot>().get_hiba().is_empty()
@@ -398,13 +428,12 @@ fn megse_gomb_megszakit_es_a_panel_huzhato() -> Eredmeny {
     // nagy első ini, hogy a köteg a kattintásig biztosan fusson
     let nagy = format!("{}\n{}", ini(&mappa), "# sor\n".repeat(60_000));
     ir(&mappa.join(".picasa.ini"), nagy.as_bytes())?;
-    proba.kep_kattintas(0, &[])?;
-    proba.kep_kattintas(3, &[Key::Control])?;
+    ket_mappas_kijeloles(&mut proba, 3);
     proba.menupont_kattintas("menuPicture", "menuBatchSepia")?;
     let allapot = panel(&proba);
     assert!(
         allapot.get_aktiv() && allapot.get_osszes() == 2 && allapot.get_kesz() == 0,
-        "induláskor nem a összes mappa száma látszik"
+        "induláskor nem az összes mappa száma látszik"
     );
     proba.kattint(926.0, 250.0, &[]); // a Mégse gomb közepe
     panel_vege(&mut proba)?;
