@@ -380,28 +380,36 @@ fn a_visszavont_valaszto_es_az_onmagara_valasztas_nem_mozgat() -> Eredmeny {
     Ok(())
 }
 
+/// Az áthelyezés közben megnyitott kép nézője: a futás után nyitva van-e.
+fn kozben_megnyitott_nezo(kep: &str) -> Result<bool, Box<dyn std::error::Error>> {
+    let mut k = Kornyezet::uj()?;
+    let forras = k.mappa("Nyári képek");
+    let cel = k.mappa("Cél mappa");
+    k.bal_kattintas_a_soron(&forras)?;
+    k.valaszt(&cel)?;
+    k.menusor_athelyezes()?;
+
+    let nezett = kep
+        .split('/')
+        .fold(k.gyoker.clone(), |ut, resz| ut.join(resz));
+    let id = k.fotok().iter().position(|ut| *ut == nezett);
+    let id = id.ok_or("nincs kép")?;
+    k.p.app.invoke_kep_megnyitva(i32::try_from(id)?);
+    assert!(k.p.app.get_nezo_nyitva());
+    let uj = cel.join("Nyári képek").join("a.jpg");
+    k.var("az áthelyezett kép", |k| k.fotok().contains(&uj))?;
+    Ok(k.p.app.get_nezo_nyitva())
+}
+
 #[test]
 fn a_kozben_megnyitott_masik_kep_nezoje_nyitva_marad() -> Eredmeny {
-    for (kep, nyitva) in [("Évek/2024/x.jpg", true), ("Nyári képek/a.jpg", false)] {
-        let mut k = Kornyezet::uj()?;
-        let forras = k.mappa("Nyári képek");
-        let cel = k.mappa("Cél mappa");
-        k.bal_kattintas_a_soron(&forras)?;
-        k.valaszt(&cel)?;
-        k.menusor_athelyezes()?;
+    assert!(kozben_megnyitott_nezo("Évek/2024/x.jpg")?);
+    Ok(())
+}
 
-        let nezett = kep
-            .split('/')
-            .fold(k.gyoker.clone(), |ut, resz| ut.join(resz));
-        let id = k.fotok().iter().position(|ut| *ut == nezett);
-        let id = id.ok_or("nincs kép")?;
-        k.p.app.invoke_kep_megnyitva(i32::try_from(id)?);
-        assert!(k.p.app.get_nezo_nyitva());
-        let uj = cel.join("Nyári képek").join("a.jpg");
-        k.var("az áthelyezett kép", |k| k.fotok().contains(&uj))?;
-
-        assert_eq!(k.p.app.get_nezo_nyitva(), nyitva, "{kep}");
-    }
+#[test]
+fn a_kozben_megnyitott_athelyezett_kep_nezoje_becsukodik() -> Eredmeny {
+    assert!(!kozben_megnyitott_nezo("Nyári képek/a.jpg")?);
     Ok(())
 }
 
