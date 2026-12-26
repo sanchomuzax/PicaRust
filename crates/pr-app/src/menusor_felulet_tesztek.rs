@@ -119,6 +119,10 @@ fn a_menuteteles_billentyu_ugyanazt_hivja_mint_a_menupont() {
             let vart = match kotes.parancsazonosito {
                 crate::gyorsbill::ParancsAzonosito::EltavolitasAlbumbol
                 | crate::gyorsbill::ParancsAzonosito::EltavolitasEmberekAlbumbol => None,
+                // a PicasaPy menüpontja csak nyit, az Alt+Enter be is zár (#905)
+                crate::gyorsbill::ParancsAzonosito::Tulajdonsagok => {
+                    Some(super::Parancs::Tulajdonsagok(true))
+                }
                 _ => tetel_parancsa(azonosito),
             };
             assert_eq!(
@@ -160,6 +164,24 @@ fn a_menusor_lathato_felirataiban_nincs_picasapy() -> Result<(), String> {
     for tetel in panelek.iter().flat_map(|panel| panel.tetelek.iter()) {
         assert!(!tetel.felirat.contains("PicasaPy"), "{}", tetel.felirat);
     }
+    Ok(())
+}
+
+#[test]
+fn a_nezet_tulajdonsag_pipaja_a_fiok_nyitott_allapotat_mutatja() -> Result<(), String> {
+    let proba = Proba::uj()?;
+    let tulajdonsag = proba.app.global::<crate::TulajdonsagAllapot>();
+    tulajdonsag.set_nyitva(false);
+    assert!(!super::pipalt(
+        "menuViewProperties",
+        &super::ProgramAllapot::olvas(&proba.app)
+    ));
+
+    tulajdonsag.set_nyitva(true);
+    assert!(super::pipalt(
+        "menuViewProperties",
+        &super::ProgramAllapot::olvas(&proba.app)
+    ));
     Ok(())
 }
 
@@ -245,7 +267,7 @@ fn a_tiltas_es_a_pipa_a_program_allapotat_koveti() -> Result<(), String> {
         "menuToolsFolderManager menuToolsAdjustTimestamp menuToolsDedupManager menuToolsSearchRed menuToolsSearchOrange ",
         "menuToolsSearchYellow menuToolsSearchGreen menuToolsSearchBlue ",
         "menuToolsSearchPurple menuToolsSearchBlack menuToolsOptions menuToolsImportFromPicasa ",
-        "menuViewHidden ",
+        "menuViewHidden menuViewProperties menuPictureProperties ",
         "menuViewThumbCaptionNone menuViewThumbCaptionFilename ",
         "menuViewThumbCaptionCaption menuViewThumbCaptionTags ",
         "menuViewThumbCaptionResolution menuViewSmallThumbnails menuViewNormalThumbnails ",

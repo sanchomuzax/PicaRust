@@ -1,0 +1,13 @@
+fiok 720 64 280 511
+rightDrawerHeader 720 64 280 30
+rightDrawerTitle 751 69 218 19
+rightDrawerSizeToggle 726 72 14 14
+rightDrawerClose 980 72 14 14
+propertiesFileTitle 730 103 260 17
+propertyList 730 126 260 406
+keywordsPropertyRow 730 538 260 29
+editKeywordsButton 730 538 88 29
+keywordsPropertyValue 826 544 164 17
+sor0 730 126 260 32
+sor1 730 162 260 32
+sor2 730 198 260 32

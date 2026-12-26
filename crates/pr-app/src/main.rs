@@ -117,6 +117,10 @@ mod munkasok;
 mod nagy_kep_sorszam;
 // A rendszer dupla kattintási ideje (#874).
 mod nezo_dupla_ido;
+// A kép Tulajdonságok panelje (#905).
+pub(crate) mod tulajdonsag_felulet;
+mod tulajdonsag_formazas;
+pub(crate) mod tulajdonsag_munkas;
 // A néző képváltáshoz tartozó eszközlezárása és a késve érkező bélyegkép (#609).
 mod nezo_eszkuz;
 // A mentett feliratok a néző képébe rajzolva (#815).
@@ -201,8 +205,8 @@ use felulet_generalt::{
     KepalairasAllapot, MappaElem, MappakezeloFigyelt, MappakezeloSor, MentesAllapot, MentesiCella,
     MenuAllapot, MenuCim, MenuPanel, MenuTetel, NaptarNap, NezetMenuAllapot, NezoFilmszalagCella,
     PicasaMappaAjanlat, RetouchAllapot, Sor, SzerkesztoAllapot, SzovegAllapot, SzovegBlokkAdat,
-    SzovegMenuAllapot, SzovegRenderEredmeny, TarsitasAllapot, UjMappaAllapot, VagasAllapot,
-    VagasJavaslat, VorosszemAllapot, VorosszemRegio,
+    SzovegMenuAllapot, SzovegRenderEredmeny, TarsitasAllapot, TulajdonsagAllapot, TulajdonsagSor,
+    UjMappaAllapot, VagasAllapot, VagasJavaslat, VorosszemAllapot, VorosszemRegio,
 };
 
 /// Egy naplósor a hibakimenetre, az indulás óta eltelt idővel (a mérő fájlba irányítja).

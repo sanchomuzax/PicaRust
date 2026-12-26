@@ -1,0 +1,244 @@
+// A jobb oldali fiók Tulajdonságok panelje (PicasaPy `PropertiesPanel.qml`).
+import { JobbFiok } from "jobb_fiok.slint";
+import { PicasaGomb } from "parbeszed-elemek.slint";
+import { Eszkoztipp } from "eszkoztipp.slint";
+
+export struct TulajdonsagSor {
+    cimke: string,
+    ertek: string,
+}
+
+export global TulajdonsagAllapot {
+    in-out property <bool> nyitva: false;
+    in-out property <bool> nagy: false;
+    in-out property <bool> van-kijeloles: false;
+    in-out property <string> fajl-cim: "";
+    in-out property <[TulajdonsagSor]> sorok;
+    // a kijelölés kulcsszavai a lista alatti gomb mellett
+    in-out property <string> kulcsszavak: "";
+    // minden új képnél nő: a lista ilyenkor az elejére ugrik
+    in-out property <int> kep-valtas: 0;
+    // a lista görgetési állása, a próbák is ezt olvassák
+    in-out property <length> gorgetes: 0px;
+    callback kapcsol();
+}
+
+export component TulajdonsagPanel inherits Rectangle {
+    in property <bool> van-kijeloles: TulajdonsagAllapot.van-kijeloles;
+    in property <string> fajl-cim: TulajdonsagAllapot.fajl-cim;
+    in property <[TulajdonsagSor]> sorok: TulajdonsagAllapot.sorok;
+    in property <string> kulcsszavak: TulajdonsagAllapot.kulcsszavak;
+
+    background: #f3f3f3;
+    border-width: 1px;
+    border-color: #cdcdcd;
+    clip: true;
+
+    // a panelre érkező kattintás és görgetés nem jut az alatta lévő nézőhöz
+    TouchArea {
+        scroll-event(esemeny) => { accept }
+    }
+
+    belso := Rectangle {
+        x: 8px;
+        y: 8px;
+        width: max(0px, parent.width - 16px);
+        height: max(0px, parent.height - 16px);
+        background: transparent;
+
+        if !root.van-kijeloles: Text {
+            x: 0px;
+            y: 0px;
+            width: parent.width;
+            height: parent.height;
+            text: "Jelölj ki egy képet a tulajdonságaihoz.";
+            wrap: word-wrap;
+            font-size: 11px;
+            font-italic: true;
+            color: #7a776f;
+            vertical-alignment: center;
+            horizontal-alignment: left;
+        }
+
+        if root.van-kijeloles: Rectangle {
+            x: 0px;
+            y: 0px;
+            width: parent.width;
+            height: parent.height;
+            background: transparent;
+
+            // a szövegek 1 px-rel lejjebb: a Qt alapvonalát követik
+            fajlcim := Text {
+                x: 0px;
+                y: 1px;
+                width: parent.width;
+                text: root.fajl-cim;
+                wrap: word-wrap;
+                font-size: 12px;
+                font-weight: 700;
+                color: #1c1b19;
+            }
+
+            lista-doboz := Rectangle {
+                x: 0px;
+                y: fajlcim.height + 6px;
+                width: parent.width;
+                // alul a kulcsszavak 29 px-es sora és a 6 px-es köz
+                height: max(0px, parent.height - self.y - 35px);
+                clip: true;
+                background: transparent;
+                property <int> kep-valtas: TulajdonsagAllapot.kep-valtas;
+                changed kep-valtas => { fl.viewport-y = 0px; }
+
+                fl := Flickable {
+                    x: 0px;
+                    y: 1px;
+                    width: parent.width;
+                    height: max(0px, parent.height - 1px);
+                    viewport-width: parent.width;
+                    viewport-height: tartalom-oszlop.preferred-height;
+                    interactive: true;
+                    viewport-y <=> TulajdonsagAllapot.gorgetes;
+
+                    tartalom-oszlop := VerticalLayout {
+                        width: parent.width;
+                        spacing: 4px;
+                        alignment: start;
+
+                        for sor in root.sorok: VerticalLayout {
+                            width: parent.width;
+                            spacing: 1px;
+                            Text {
+                                width: parent.width;
+                                text: sor.cimke;
+                                font-size: 10px;
+                                color: #7a776f;
+                                wrap: word-wrap;
+                            }
+                            Text {
+                                width: parent.width;
+                                text: sor.ertek;
+                                font-size: 12px;
+                                color: #1c1b19;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+                }
+
+                // PicasaScrollBar: 10 px-es sín (`chromeBg` 60%-kal), rajta ugyanolyan széles hüvelyk
+                if fl.viewport-height > lista-doboz.height: gorgetosav := Rectangle {
+                    x: parent.width - 10px;
+                    y: 0px;
+                    width: 10px;
+                    height: parent.height;
+                    background: #e2e2e299;
+
+                    property <length> huvelyk-mag: min(
+                        self.height,
+                        max(self.height * 0.06, self.height * (lista-doboz.height / max(1px, fl.viewport-height)))
+                    );
+                    property <length> legtobb: max(1px, fl.viewport-height - lista-doboz.height);
+                    property <float> arany: clamp(-fl.viewport-y / self.legtobb, 0, 1);
+
+                    TouchArea {
+                        clicked => {
+                            fl.viewport-y = self.mouse-y < huvelyk.y
+                                ? min(0px, fl.viewport-y + lista-doboz.height)
+                                : max(-parent.legtobb, fl.viewport-y - lista-doboz.height);
+                        }
+                    }
+
+                    huvelyk := Rectangle {
+                        x: 0px;
+                        y: (parent.height - parent.huvelyk-mag) * parent.arany;
+                        width: parent.width;
+                        height: parent.huvelyk-mag;
+                        border-radius: 5px;
+                        background: @linear-gradient(90deg, #b6b6b6 0%, #c8c8c8 7%, #d9d9d9 50%, #ededed 90%, #c8c8c8 100%);
+                        TouchArea {
+                            moved => {
+                                if (self.pressed && gorgetosav.height > gorgetosav.huvelyk-mag) {
+                                    fl.viewport-y = clamp(
+                                        fl.viewport-y - (self.mouse-y - self.pressed-y)
+                                            * (gorgetosav.legtobb
+                                                / (gorgetosav.height - gorgetosav.huvelyk-mag)),
+                                        -gorgetosav.legtobb,
+                                        0px
+                                    );
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // PicasaPy `keywordsPropertyRow`: a gomb és mellette a kijelölés kulcsszavai
+            Rectangle {
+                x: 0px;
+                y: parent.height - self.height;
+                width: parent.width;
+                height: 29px;
+                background: transparent;
+
+                // letiltva: a kulcsszavak szerkesztésének még nincs felülete
+                PicasaGomb {
+                    x: 0px;
+                    y: 0px;
+                    width: 88px;
+                    height: parent.height;
+                    felirat: "Kulcsszavak";
+                    engedelyezett: false;
+                }
+                Text {
+                    x: 96px;
+                    y: (parent.height - self.height) / 2 + 1px;
+                    width: max(0px, parent.width - self.x);
+                    text: root.kulcsszavak;
+                    overflow: elide;
+                    font-size: 12px;
+                    color: #1c1b19;
+                }
+            }
+        }
+    }
+}
+
+export component TulajdonsagFiok inherits Rectangle {
+    in property <bool> nezo-nyitva: false;
+    in property <length> menu-magassag: 29px;
+    in property <bool> lathato: true;
+    property <string> sugo: "";
+    property <length> sugo-kozep;
+    property <length> sugo-felso;
+    // ennyivel szűkül a rács és a néző képterülete, amíg a fiók nyitva van
+    out property <length> lefoglalt: !TulajdonsagAllapot.nyitva ? 0px
+        : root.nezo-nyitva ? 210px
+        : TulajdonsagAllapot.nagy ? min(root.width * 0.3, 392px) : 280px;
+    background: transparent;
+
+    if TulajdonsagAllapot.nyitva && root.lathato: JobbFiok {
+        x: root.width - self.width;
+        y: root.nezo-nyitva ? root.menu-magassag + 46px : root.menu-magassag + 35px;
+        width: root.nezo-nyitva ? 210px : self.kivant-szelesseg;
+        height: root.height - 105px - self.y;
+        ablak-szelesseg: root.width;
+        cim: "Tulajdonságok";
+        fejlec-lathato: !root.nezo-nyitva;
+        nagy <=> TulajdonsagAllapot.nagy;
+        bezarva => { root.sugo = ""; TulajdonsagAllapot.kapcsol(); }
+        changed aktiv-sugo => {
+            root.sugo-kozep = self.aktiv-sugo-x;
+            root.sugo-felso = self.aktiv-sugo-y;
+            root.sugo = self.aktiv-sugo;
+        }
+        // méret nélkül a fiók tartalomterületét tölti ki (a `parent` itt a teljes fiók lenne)
+        TulajdonsagPanel { }
+    }
+
+    if root.sugo != "" && TulajdonsagAllapot.nyitva && root.lathato: Eszkoztipp {
+        x: clamp(root.sugo-kozep - self.width / 2, 0px, root.width - self.width);
+        y: root.sugo-felso - self.height - 4px;
+        szoveg: root.sugo;
+    }
+}

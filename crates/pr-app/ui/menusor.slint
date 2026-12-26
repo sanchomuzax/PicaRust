@@ -162,10 +162,11 @@ component MenuElemSor inherits Rectangle {
         });
     }
 
+    // a PicasaPy vonala a panel szélétől 6 px-re kezdődik és végződik (a keret 1 px)
     if root.tetel.elvalaszto: Rectangle {
-        x: 1px;
+        x: 5px;
         y: 1px;
-        width: parent.width - 2px;
+        width: parent.width - 10px;
         height: 1px;
         background: #c3c3c3;
     }
@@ -452,12 +453,14 @@ component MenuCimElem inherits Rectangle {
 
 // Az almenü és az al-almenü 3 px-t fedjen rá a nyitó sor szélére, mint a PicasaPy QMenu. Ha nem
 // fér ki, a másik oldalán nyílik. Az elem a teljes ablakot fedje le: a helyek ablak-koordináták.
+// A helyi menü külön popup-ablak, ott a mért átfedés 1 px-szel kisebb.
 export component MenuAlmenuk inherits Rectangle {
+    property <length> atfedes: MenuAllapot.helyi-nyitva ? 2px : 3px;
     if MenuAllapot.al1 >= 0: MenuLenyilo {
         property <length> jobbra: MenuAllapot.al1-hely.x + MenuAllapot.al1-hely.szelesseg;
         x: self.jobbra + self.width <= root.width
-            ? self.jobbra - 3px
-            : max(0px, MenuAllapot.al1-hely.x - self.width + 3px);
+            ? self.jobbra - root.atfedes
+            : max(0px, MenuAllapot.al1-hely.x - self.width + root.atfedes);
         y: max(0px, min(MenuAllapot.al1-hely.y - 1px, root.height - self.height));
         panel: MenuAllapot.al1;
         szint: 2;
@@ -466,8 +469,8 @@ export component MenuAlmenuk inherits Rectangle {
     if MenuAllapot.al2 >= 0: MenuLenyilo {
         property <length> jobbra: MenuAllapot.al2-hely.x + MenuAllapot.al2-hely.szelesseg;
         x: self.jobbra + self.width <= root.width
-            ? self.jobbra - 3px
-            : max(0px, MenuAllapot.al2-hely.x - self.width + 3px);
+            ? self.jobbra - root.atfedes
+            : max(0px, MenuAllapot.al2-hely.x - self.width + root.atfedes);
         y: max(0px, min(MenuAllapot.al2-hely.y - 1px, root.height - self.height));
         panel: MenuAllapot.al2;
         szint: 3;

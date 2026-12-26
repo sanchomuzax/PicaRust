@@ -47,4 +47,5 @@ pub(crate) enum FeluletiEsemeny {
     RejtettJelszoCsereKerve,
     RejtettJelszoTorlesKerve,
     RejtettJelszoMegse,
+    TulajdonsagokKapcsol,
 }
