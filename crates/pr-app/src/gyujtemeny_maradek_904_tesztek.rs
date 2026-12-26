@@ -273,28 +273,22 @@ fn gyujtemeny_904m_a_beepitett_nevu_gyujtemeny_torlese_nem_ir_at_mappat() -> Ere
 }
 
 #[test]
-fn gyujtemeny_904m_az_exportalt_kepek_besorolas_megjelenik_a_listaban() -> Eredmeny904 {
+fn gyujtemeny_904m_az_exportalt_kepek_kozt_csak_a_nyilvantartott_exportcel_all() -> Eredmeny904 {
     let gyoker = keptar("904m-exportalt", [None, None])?;
     let gyorstar = TesztGyorstar::uj("904m-exportalt-adat")?;
     let mut proba = Proba::indit(&gyoker.0, &gyorstar.0)?;
     proba.menubol("folder", "2025-tel", &[ATHELYEZES, "Exportált képek"])?;
-    proba.var("a mappa az Exportált képek alatt", |p| {
-        exportaltak(p) == ["2025-tel"]
-    })?;
-    // a Mappák listáján is marad, ahogy a PicasaPy-ban
-    assert_eq!(proba.lista(), ["2025-tel", "2026-nyar"]);
-    proba.mentes_bevarasa();
-    drop(proba);
-
     let ut = gyoker.0.clone();
-    uj_munkamenetben(gyoker.0.clone(), gyorstar.0.clone(), move |mut proba| {
-        proba.var("újraindítás után is ott van", |p| {
-            exportaltak(p) == ["2025-tel"]
-        })?;
-        proba.menubol("folder", "2025-tel", &[ATHELYEZES, "Mappák"])?;
-        proba.var("kikerül onnan", |p| exportaltak(p).is_empty())?;
-        assert!(!ini(&ut, "2025-tel").contains("P2category"));
-        Ok(())
+    proba.var("a besorolás a lemezen", |_| {
+        ini(&ut, "2025-tel").contains("P2category=Exported Pictures")
+    })?;
+    lecsendesit(&mut proba);
+    // a PicasaPy listája az export nyilvántartása, a besorolt mappa a Mappák közt marad
+    assert!(exportaltak(&proba).is_empty());
+    assert_eq!(proba.lista(), ["2025-tel", "2026-nyar"]);
+    proba.menubol("folder", "2025-tel", &[ATHELYEZES, "Mappák"])?;
+    proba.var("a besorolás törlése", |_| {
+        !ini(&ut, "2025-tel").contains("P2category")
     })
 }
 
@@ -360,6 +354,19 @@ fn gyujtemeny_904m_a_fejlec_dupla_kattintasa_a_picasapy_szerint() -> Eredmeny904
     lecsendesit(&mut proba);
     assert!(!proba.bezart("Utazás"));
     assert_eq!(proba.gyujtemenyek(), nyitott);
+
+    // fanézetben is egyetlen váltás, az ág kapcsolója nem vált még egyet
+    proba
+        .app
+        .invoke_nezet_menu_valasztva("menuViewTreeView".into());
+    proba.var("fanézet", |p| {
+        p.app.get_fa_nezet() && p.gyujtemenyek() == nyitott
+    })?;
+    std::thread::sleep(Duration::from_millis(600));
+    let (_, y) = proba.sor_kozepe("collection", "Utazás")?;
+    proba.dupla_kattint((30.0, y));
+    lecsendesit(&mut proba);
+    assert_eq!(proba.gyujtemenyek(), ["#Utazás (1)"]);
     Ok(())
 }
 

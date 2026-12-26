@@ -297,7 +297,7 @@ impl OldalsavKezelo {
     fn szakaszt_kinyit(&mut self, app: &AppWindow, kategoria: Option<&str>) {
         let allapot = app.global::<ProjektAllapot>();
         match kategoria {
-            Some(PROJECTS_CATEGORY | EXPORTED_PICTURES_CATEGORY) => {
+            Some(PROJECTS_CATEGORY) => {
                 if allapot.get_csukva() {
                     allapot.set_csukva(false);
                     allapot.invoke_csukva_valtott(false);
@@ -447,8 +447,8 @@ impl OldalsavKezelo {
         if self.rejtett_mappa(&mappa) {
             rejtett_uzenet(app);
         } else if !mappa.is_empty() {
+            // a PicasaPy innen nem nyitja ki a szakaszt, csak a menü két beépített céljánál
             let kategoria = gyujtemeny_lista::nev_besorolasa(&nev);
-            self.szakaszt_kinyit(app, kategoria.as_deref());
             self.besorolast_kuld(vec![mappa], kategoria, Utana::Semmi);
         }
     }
@@ -567,11 +567,12 @@ impl OldalsavKezelo {
     }
 }
 
-/// Az „Exportált képek” sorai: az exportcélok, utánuk a még nem köztük lévő, oda besorolt mappák.
+/// Az „Exportált képek” sorai a nyilvántartott exportcélok (PicasaPy `exportedFolders`); a mappa
+/// besorolása csak a helyi menü pipájához kell.
 pub(crate) fn exportaltakat_egyesit(app: &AppWindow) {
     let allapot = app.global::<ProjektAllapot>();
     let besorolt: Vec<ExportaltMappa> = allapot.get_besorolt().iter().collect();
-    let mut sorok: Vec<ExportaltMappa> = allapot
+    let sorok: Vec<ExportaltMappa> = allapot
         .get_nyilvantartott()
         .iter()
         .map(|sor| ExportaltMappa {
@@ -583,12 +584,6 @@ pub(crate) fn exportaltakat_egyesit(app: &AppWindow) {
             ..sor
         })
         .collect();
-    let uj: Vec<ExportaltMappa> = besorolt
-        .into_iter()
-        .filter(|b| sorok.iter().all(|sor| sor.ut != b.ut))
-        .map(|b| ExportaltMappa { db: 0, ..b })
-        .collect();
-    sorok.extend(uj);
     if !allapot.get_mappak().iter().eq(sorok.iter().cloned()) {
         allapot.set_mappak(ModelRc::new(VecModel::from(sorok)));
     }
