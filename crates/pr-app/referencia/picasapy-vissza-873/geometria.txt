@@ -1,3 +1,4 @@
+kerdes-tobb=304,261,392x118
 kerdes=304,241,392x158
 forras=kep-0.jpg eredeti=320x240
 kulso-kerdes=304,252,392x135

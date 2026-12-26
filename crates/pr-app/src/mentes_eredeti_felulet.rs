@@ -20,7 +20,7 @@ use crate::beallitas_tar::{ertek, BeallitasIro};
 use crate::felulet::racs_felulet::FeluletiEsemeny;
 use crate::mappalista_nezet::TaroltErtek;
 use crate::mentes_masolat::eredeti::{
-    eredeti_elerheto, kep_mentese, kirajzolhatatlanok, mentendok, menu_mentendok, Hiba,
+    kep_mentese, kirajzolhatatlanok, mentendok, menu_mentendok, van_mentett_masolat, Hiba,
 };
 use crate::mentes_masolat::MentesOrzo;
 use crate::racsmodell::Allapot;
@@ -29,7 +29,7 @@ use crate::{AppWindow, HibasavAllapot, MentesAllapot};
 
 #[path = "mentes_eredeti_felulet_vissza.rs"]
 mod vissza;
-use vissza::{Lelet, VisszaMuvelet};
+use vissza::VisszaMuvelet;
 
 /// A PicasaPy `confirm/DoNotAskFileSave/remember` kulcsa.
 pub(crate) const KULCS_MENTES_NEM_KERDEZ: &str = "confirm/DoNotAskFileSave/remember";
@@ -53,7 +53,8 @@ enum Keres {
     },
     /// A kérés előtti vizsgálat: melyik kép mentendő, és kell-e kérdezni.
     Vizsgalat(Vec<PathBuf>),
-    VisszaVizsgalat(Vec<PathBuf>),
+    /// A Visszaállítás gomb után: módosult-e valamelyik cél a mentés óta.
+    KulsoVizsgalat(Vec<PathBuf>),
     Mentes(Vec<PathBuf>),
     Vissza(VisszaMuvelet, Vec<PathBuf>),
     Leallas,
@@ -71,7 +72,7 @@ enum Valasz {
         ismeretlen: Vec<String>,
         nem_kerdez: bool,
     },
-    VisszaVizsgalva(Lelet),
+    KulsoVizsgalva(usize),
     VisszaKesz(VisszaMuvelet, Vec<(PathBuf, Hiba)>),
     /// Egy kép mentése lezárult, sikerrel (új fájladattal) vagy hibával.
     Kep {
@@ -167,7 +168,7 @@ fn munkas_szal(
                 bevarva();
                 Valasz::Proba {
                     van: van_mentendo(&celok),
-                    van_eredeti: celok.iter().any(|ut| eredeti_elerheto(ut)),
+                    van_eredeti: van_mentett_masolat(&celok),
                     menu_van: menu_mentendok(&celok),
                     mappak: mappak
                         .into_iter()
@@ -187,9 +188,9 @@ fn munkas_szal(
                     utak,
                 }
             }
-            Keres::VisszaVizsgalat(utak) => {
+            Keres::KulsoVizsgalat(utak) => {
                 bevarva();
-                Valasz::VisszaVizsgalva(vissza::vizsgalat(&utak))
+                Valasz::KulsoVizsgalva(vissza::kulso_db(&utak))
             }
             Keres::Mentes(utak) => {
                 let friss_ini = bevarva();
@@ -219,7 +220,7 @@ fn hibauzenetek(hibak: &[(PathBuf, Hiba)]) -> Vec<(&'static str, String)> {
             let nev = ut.file_name().unwrap_or_default().to_string_lossy();
             Some(format!("{UZENET_LEMEZ}\n\n{nev}\nhiba({kod})"))
         }
-        Hiba::Formatum => None,
+        Hiba::Formatum | Hiba::NincsEredeti | Hiba::NincsMentes => None,
     });
     let formatum = hibak
         .iter()
@@ -245,10 +246,8 @@ struct Sor {
     /// Változott valami a legutóbbi engedélyvizsgálat óta.
     elavult: bool,
     probalt: Vec<PathBuf>,
-    /// A megerősítésre váró eredeti-visszaállítási és mentés-visszavonási célok.
-    visszaallithato: Vec<PathBuf>,
-    visszavonhato: Vec<PathBuf>,
-    kulso_valtozott: Vec<PathBuf>,
+    /// A megerősítésre váró visszaállítás vagy visszavonás céljai.
+    vissza_celok: Vec<PathBuf>,
     /// A változásjelek legutóbb látott értéke: a rácsé és a megérkezett bélyegképeké.
     jel: ((u64, u64, usize), i32),
 }
@@ -335,6 +334,8 @@ impl Felulet {
             szerkeszto.zarol(&utak);
         }
         sor.haladas = (0, utak.len());
+        app.global::<HibasavAllapot>()
+            .set_mentes_visszaallitas(false);
         if self.keres.send(Keres::Mentes(utak)).is_ok() {
             haladas_mutatasa(app, sor.haladas);
         } else {
@@ -459,7 +460,7 @@ impl Felulet {
                 ismeretlen,
                 nem_kerdez,
             } => self.vizsgalva(app, utak, &ismeretlen, nem_kerdez),
-            Valasz::VisszaVizsgalva(lelet) => self.vissza_vizsgalva(app, lelet),
+            Valasz::KulsoVizsgalva(db) => self.kulso_vizsgalva(app, db),
             Valasz::Kep { ut, uj_adat } => self.kep_lezarva(app, &ut, uj_adat),
             Valasz::Kesz(hibak) => self.koteg_lezarva(app, hibauzenetek(&hibak)),
             Valasz::VisszaKesz(muvelet, hibak) => {
@@ -563,7 +564,7 @@ fn visszahivasok_bekotese(app: &AppWindow, felulet: &Rc<Felulet>) {
     let (gyenge, f) = (app.as_weak(), Rc::clone(felulet));
     ablak.on_vissza_kerve(move || {
         let Some(app) = gyenge.upgrade() else { return };
-        f.vissza_vizsgal(celpontok(&app, &f.allapot).unwrap_or_default());
+        f.vissza_kerdes(&app, celpontok(&app, &f.allapot).unwrap_or_default());
     });
     let f = Rc::clone(felulet);
     ablak.on_mappa_mentese_kerve(move |mappa| f.vizsgal(f.fejlec_celjai(mappa)));

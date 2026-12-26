@@ -42,6 +42,10 @@ pub(crate) enum Hiba {
     Lemez(u8),
     /// A kép nem dekódolható, vagy a formátuma nem írható.
     Formatum,
+    /// Visszaállításkor a képnek nincs megőrzött eredetije (#873).
+    NincsEredeti,
+    /// Nincs visszavonható mentés (#873).
+    NincsMentes,
 }
 
 impl From<io::Error> for Hiba {
@@ -66,6 +70,8 @@ pub(crate) enum Pont {
     Atmeneti,
     /// A kép lecserélve, a mappa ini-je még a régi.
     Csere,
+    /// Visszaállításkor és visszavonáskor: a mappa ini-je átírva, az eredetiké még a régi.
+    Ini,
     /// Egy cserélő átnevezés előtt (a képcsere és a visszaírás is).
     Atnevezes,
 }
@@ -657,6 +663,25 @@ pub(crate) mod kapu {
 
     use super::Pont;
 
+    static HIBAK: Mutex<Vec<(PathBuf, Pont)>> = Mutex::new(Vec::new());
+
+    /// A `ut` kép következő visszaállítása vagy visszavonása a `pont` ponton elbukik.
+    pub(crate) fn hibat_ker(ut: &Path, pont: Pont) {
+        HIBAK
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push((ut.to_path_buf(), pont));
+    }
+
+    pub(super) fn hiba(ut: &Path, pont: Pont) -> std::io::Result<()> {
+        let mut hibak = HIBAK.lock().unwrap_or_else(PoisonError::into_inner);
+        let hely = hibak.iter().position(|(kert, p)| kert == ut && *p == pont);
+        match hely.map(|hely| hibak.remove(hely)) {
+            Some(_) => Err(std::io::Error::other("kért próbahiba")),
+            None => Ok(()),
+        }
+    }
+
     type Kapu = (PathBuf, Sender<()>, Receiver<()>);
     static KAPUK: Mutex<Vec<Kapu>> = Mutex::new(Vec::new());
 
@@ -696,6 +721,6 @@ mod tesztek;
 mod vissza;
 
 pub(crate) use vissza::{
-    eredeti_elerheto, eredeti_visszaallitasa, kulso_valtozas, utolso_mentes_visszavonasa,
-    utolso_mentes_visszavonhato,
+    allapotfajl, allapottal, eredeti_visszaallitasa, kulso_valtozas, utolso_mentes_visszavonasa,
+    van_mentett_masolat,
 };

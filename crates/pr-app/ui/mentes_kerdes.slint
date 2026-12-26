@@ -15,8 +15,6 @@ export global MentesAllapot {
     // a kiválasztott vagy mappabeli célok közt van-e mentendő (mappafejléc kijelöléssel)
     in property <bool> van-mentendo;
     in property <bool> van-visszaallithato;
-    in property <int> visszaallithato-db;
-    in property <int> visszavonhato-db;
     in property <int> vissza-kijelolt-db;
     // a Fájl ▸ Mentés és a Ctrl+S engedélye (PicasaPy szerint csak filters=, háttérszál méri)
     in property <bool> van-menu-mentendo;
@@ -54,6 +52,9 @@ component MentesVisszaGomb inherits Rectangle {
     in property <string> felirat;
     in property <length> szelesseg: 96px;
     in property <int> muvelet;
+    // a felirat mért eltolása a Qt raszteréhez képest
+    in property <length> felirat-dx: 1px;
+    in property <length> felirat-dy: 1px;
 
     width: szelesseg;
     height: 25px;
@@ -64,8 +65,8 @@ component MentesVisszaGomb inherits Rectangle {
         ? @linear-gradient(180deg, #d4d4d4 0%, #e8e8e8 100%)
         : @linear-gradient(180deg, #fdfdfd 0%, #e8e8e8 100%);
     Text {
-        // a Qt a gombfeliratot egy képponttal lejjebb rajzolja
-        y: (root.height - self.height) / 2 + 1px;
+        x: (root.width - self.width) / 2 + root.felirat-dx;
+        y: (root.height - self.height) / 2 + root.felirat-dy;
         text: root.felirat;
         color: #1c1b19;
     }
@@ -105,7 +106,8 @@ export component MentesKerdes inherits Rectangle {
             - (MentesAllapot.parbeszed == 4 || MentesAllapot.parbeszed == 5 ? 20px : 19px);
         width: 392px;
         height: MentesAllapot.parbeszed == 1 ? 153px
-            : MentesAllapot.parbeszed == 4 ? 158px
+            // több kijelölt képnél a Mentés visszavonásának magyarázata is kimarad
+            : MentesAllapot.parbeszed == 4 ? (MentesAllapot.vissza-kijelolt-db == 1 ? 158px : 118px)
             : MentesAllapot.parbeszed == 5 ? 135px
             : max(116px, uzenet.preferred-height + 82px);
         background: #eaeaea;
@@ -152,14 +154,14 @@ export component MentesKerdes inherits Rectangle {
             color: #1c1b19;
         }
         // Két sor külön: a Qt 17 képpontos sorközét a Slint tördelése nem adja.
-        if MentesAllapot.parbeszed == 4 && MentesAllapot.vissza-kijelolt-db == 1 && MentesAllapot.visszavonhato-db > 0: Text {
+        if MentesAllapot.parbeszed == 4 && MentesAllapot.vissza-kijelolt-db == 1: Text {
             x: 6px;
             y: 82px;
             height: self.preferred-height;
             text: MentesAllapot.ket-sor-elso;
             color: #1c1b19;
         }
-        if MentesAllapot.parbeszed == 4 && MentesAllapot.vissza-kijelolt-db == 1 && MentesAllapot.visszavonhato-db > 0: Text {
+        if MentesAllapot.parbeszed == 4 && MentesAllapot.vissza-kijelolt-db == 1: Text {
             x: 6px;
             y: 99px;
             height: self.preferred-height;
@@ -218,19 +220,20 @@ export component MentesKerdes inherits Rectangle {
                 clicked => { MentesAllapot.ne-kerdezzen = !MentesAllapot.ne-kerdezzen; }
             }
         }
-        if MentesAllapot.parbeszed == 4 && MentesAllapot.van-visszaallithato: MentesVisszaGomb {
+        if MentesAllapot.parbeszed == 4: MentesVisszaGomb {
             // a Mentés visszavonása csak egy kijelölt képnél látszik: nélküle a sor jobbra zár
-            x: MentesAllapot.vissza-kijelolt-db == 1 && MentesAllapot.visszavonhato-db > 0 ? 89px : 220px;
+            x: MentesAllapot.vissza-kijelolt-db == 1 ? 89px : 220px;
             y: lap.height - 31px;
             felirat: "Visszaállítás";
             szelesseg: 80px;
             muvelet: 1;
         }
-        if MentesAllapot.parbeszed == 4 && MentesAllapot.vissza-kijelolt-db == 1 && MentesAllapot.visszavonhato-db > 0: MentesVisszaGomb {
+        if MentesAllapot.parbeszed == 4 && MentesAllapot.vissza-kijelolt-db == 1: MentesVisszaGomb {
             x: 175px;
             y: lap.height - 31px;
             felirat: "Mentés visszavonása";
             szelesseg: 126px;
+            felirat-dx: 0px;
             muvelet: 2;
         }
         if MentesAllapot.parbeszed == 5: MentesVisszaGomb {
@@ -238,6 +241,7 @@ export component MentesKerdes inherits Rectangle {
             y: lap.height - 30px;
             felirat: "Visszaállítás ennek ellenére";
             szelesseg: 160px;
+            felirat-dy: 0px;
             muvelet: 3;
         }
         if MentesAllapot.parbeszed != 3 && MentesAllapot.parbeszed != 4 && MentesAllapot.parbeszed != 5: MentesGomb {
@@ -263,6 +267,7 @@ export component MentesKerdes inherits Rectangle {
             x: 306px;
             y: lap.height - 30px;
             felirat: "Mégse";
+            felirat-dy: 0px;
             szelesseg: 80px;
             muvelet: 0;
         }

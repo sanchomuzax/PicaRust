@@ -1,10 +1,8 @@
 //! A Visszaállítás és a Mentés visszavonása lemezállapot-próbái (#873).
 
 use super::super::Pont;
-use super::super::{
-    eredeti_elerheto, eredeti_visszaallitasa, kulso_valtozas, utolso_mentes_visszavonasa,
-    utolso_mentes_visszavonhato, Hiba,
-};
+use super::super::{eredeti_visszaallitasa, kulso_valtozas, utolso_mentes_visszavonasa, Hiba};
+use super::{pillanatkepek, van_mentett_masolat};
 use crate::mentes_masolat::eredeti::kep_mentese;
 use image::RgbImage;
 use std::fs;
@@ -63,7 +61,7 @@ fn az_utolso_mentes_visszavonasa_visszahozza_a_kepet_es_a_szerkeszteseket() -> E
     )?;
     let kep_mentes_elott = jo(fs::read(&ut))?;
     jo(kep_mentese(&ut))?;
-    assert!(utolso_mentes_visszavonhato(&ut));
+    assert!(!jo(pillanatkepek(&ut))?.is_empty());
     assert_ne!(jo(fs::read(&ut))?, kep_mentes_elott);
     let mentett_ido = ini_ertek(&mappa.join(".picasaoriginals"), "moddate")?;
 
@@ -80,7 +78,7 @@ fn az_utolso_mentes_visszavonasa_visszahozza_a_kepet_es_a_szerkeszteseket() -> E
     assert_eq!(ini_ertek(&mappa, "moddate")?, mentett_ido);
     assert!(ini.contains("backuphash="), "{ini}");
     assert!(
-        !eredeti_elerheto(&ut),
+        !van_mentett_masolat(std::slice::from_ref(&ut)),
         "az első mentés visszavonása után nincs eredeti"
     );
     drop(fs::remove_dir_all(&mappa));
@@ -103,7 +101,7 @@ fn a_visszaallitas_az_elso_eredetit_adja_es_a_picasapy_kulcsait_torli() -> Eredm
          backuphash=7\nstar=yes\n",
     ))?;
 
-    assert!(eredeti_elerheto(&ut));
+    assert!(van_mentett_masolat(std::slice::from_ref(&ut)));
     jo(eredeti_visszaallitasa(&ut))?;
 
     assert_eq!(jo(fs::read(&ut))?, eredeti);
@@ -150,7 +148,8 @@ fn mentetlen_kepnel_a_visszaallitas_hibazik_mentes_nelkul() -> Eredmeny {
     let kep_elotte = jo(fs::read(&ut))?;
     let ini_elotte = jo(fs::read(mappa.join(".picasa.ini")))?;
 
-    assert_eq!(eredeti_visszaallitasa(&ut), Err(Hiba::Lemez(10)));
+    assert_eq!(eredeti_visszaallitasa(&ut), Err(Hiba::NincsEredeti));
+    assert_eq!(utolso_mentes_visszavonasa(&ut), Err(Hiba::NincsMentes));
     assert_eq!(jo(fs::read(&ut))?, kep_elotte);
     assert_eq!(jo(fs::read(mappa.join(".picasa.ini")))?, ini_elotte);
     drop(fs::remove_dir_all(&mappa));
@@ -169,7 +168,7 @@ fn megszakitott_visszaallitas_utan_mindket_kep_es_az_ini_megmarad() -> Eredmeny 
     let eredeti = jo(fs::read(mappa.join(".picasaoriginals/kep.jpg")))?;
     let ini = jo(fs::read(mappa.join(".picasa.ini")))?;
 
-    let eredmeny = super::eredeti_visszaallitasa_pontokkal(&ut, &|pont| {
+    let eredmeny = super::visszaallitas_pontokkal(&ut, &|pont| {
         if pont == Pont::Csere {
             Err(std::io::Error::other("szándékos visszaállítási hiba"))
         } else {
@@ -229,7 +228,7 @@ fn visszavonas_utan_elfelejti_az_elozo_mentes_ujjlenyomatat() -> Eredmeny {
 
     assert!(!kulso_valtozas(&ut));
     assert!(
-        utolso_mentes_visszavonhato(&ut),
+        !jo(pillanatkepek(&ut))?.is_empty(),
         "az első mentés még visszavonható"
     );
     drop(fs::remove_dir_all(&mappa));
@@ -278,6 +277,35 @@ fn allapot_nelkuli_mentes_visszavonasa_a_picasapy_vegallapotat_adja() -> Eredmen
     for kulcs in ["filters", "moddate", "text", "textactive"] {
         assert_eq!(ini_ertek(&eredetik, kulcs)?, None, "eredetik: {kulcs}");
     }
+    drop(fs::remove_dir_all(&mappa));
+    Ok(())
+}
+
+#[test]
+fn a_menupont_a_picasapy_szerint_minden_eredeti_mappabeli_tonevre_aktiv() -> Eredmeny {
+    let mappa = mappa("menupont")?;
+    let ut = kep_es_ini(&mappa, "[kep.jpg]\n")?;
+    let utak = std::slice::from_ref(&ut);
+    assert!(!van_mentett_masolat(utak));
+    // csak régi helyű pillanatkép van: a PicasaPy `hasSavedBackup` ettől is aktív
+    jo(fs::create_dir(mappa.join(".picasaoriginals")))?;
+    jo(fs::write(mappa.join(".picasaoriginals/kep.1.jpg"), b"regi"))?;
+    assert!(van_mentett_masolat(utak));
+    drop(fs::remove_dir_all(&mappa));
+    Ok(())
+}
+
+#[test]
+fn az_originals_mappaban_nem_keres_es_nem_torol_pillanatkepet() -> Eredmeny {
+    let mappa = mappa("originals")?;
+    let ut = kep_es_ini(&mappa, "[kep.jpg]\n")?;
+    let regi = mappa.join("Originals");
+    jo(fs::create_dir(&regi))?;
+    jo(fs::write(regi.join("kep.1.jpg"), b"idegen pillanatkep"))?;
+
+    assert!(jo(pillanatkepek(&ut))?.is_empty());
+    assert_eq!(utolso_mentes_visszavonasa(&ut), Err(Hiba::NincsMentes));
+    assert!(regi.join("kep.1.jpg").is_file());
     drop(fs::remove_dir_all(&mappa));
     Ok(())
 }

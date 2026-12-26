@@ -28,11 +28,99 @@ def geometria(sorok, nev, dialog, QPointF) -> None:
     )
 
 
+#: A végállapot-forgatókönyvek bemeneti képének fájlideje (2020-01-02 03:04:05 UTC).
+BEMENET_IDO_NS = 1_577_934_245 * 1_000_000_000
+BEMENET_INI = (
+    "[kep.jpg]\r\nfilters=sepia=1;\r\nstar=yes\r\nidegen=érték\r\n"
+    "[masik.jpg]\r\nstar=yes\r\n"
+).encode("utf-8")
+
+# a `mentes_eredeti_tesztek.rs` feliratával azonos érték
+FELIRAT_SOROK = (
+    "text=1;135;12;PicasaPy7327;Times;0.316406,0.144531,0.033333,0.000000;"
+    "v1,4294967295,4278190080,128.000000,1.000000,0.000000,1.000000,700,256,49152;;\r\n"
+    "textactive=1\r\n"
+).encode("utf-8")
+
+
+def ini_modositas(ini: Path, sorok: bytes) -> None:
+    """Más program sorai a `kep.jpg` szakasz elejére, ahogy mentés után keletkezhetnek."""
+    elotte = ini.read_bytes()
+    fejlec = b"[kep.jpg]\r\n"
+    if fejlec not in elotte:
+        raise RuntimeError("a kep.jpg szakasz nem található")
+    ini.write_bytes(elotte.replace(fejlec, fejlec + sorok))
+
+
+def vegallapot(munka: Path, kimenet: Path, bemenet: Path, nev: str) -> None:
+    """A futó PicasaPy `undo_save` és `revert` művelete utáni lemezállapot."""
+    import cv2
+    from picasapy.edit.save import revert, save_edited, undo_save
+    from picasapy.edit.session import EditSession
+
+    mappa = munka / nev
+    shutil.rmtree(mappa, ignore_errors=True)
+    mappa.mkdir(parents=True)
+    foto = mappa / "kep.jpg"
+    shutil.copyfile(bemenet, foto)
+    os.utime(foto, ns=(BEMENET_IDO_NS, BEMENET_IDO_NS))
+    ini = mappa / ".picasa.ini"
+    ini.write_bytes(BEMENET_INI)
+    if nev == "feliratos":
+        ini_modositas(ini, FELIRAT_SOROK)
+    kep = cv2.imread(str(foto), cv2.IMREAD_COLOR)
+    save_edited(foto, 255 - kep, EditSession.from_value("sepia=1;"))
+    elvart = bemenet.read_bytes()
+    eredeti_ini = mappa / ".picasaoriginals" / ".picasa.ini"
+    if nev == "feliratos":
+        # a PicaRust (és az eredeti Picasa) mentése a ráégetett feliratot az eredetik
+        # ini-jébe teszi át; a `save_edited` ezt a hívójára hagyja
+        ini.write_bytes(ini.read_bytes().replace(FELIRAT_SOROK, b""))
+        ini_modositas(eredeti_ini, FELIRAT_SOROK)
+    if nev == "visszaallitas":
+        revert(foto)
+    else:
+        if nev == "ketszeri":
+            elvart = foto.read_bytes()
+            ini_modositas(ini, b"filters=bw=1;\r\n")
+            save_edited(foto, kep, EditSession.from_value("bw=1;"))
+        if nev == "utolagos":
+            ini_modositas(
+                ini,
+                b"rotate=rotate(1)\r\ncrop=rect64(20002000e000e000)\r\n"
+                b"originhash=abc123\r\ntext=0,0;utolag;\r\n",
+            )
+        undo_save(foto)
+
+    cel = kimenet / "vegallapot" / nev
+    cel.mkdir(parents=True, exist_ok=True)
+    (cel / "mappa.ini").write_bytes(ini.read_bytes())
+    (cel / "eredetik.ini").write_bytes(
+        eredeti_ini.read_bytes() if eredeti_ini.is_file() else b""
+    )
+    eredetik = sorted(
+        ut.relative_to(mappa).as_posix()
+        for dir_name in ("Originals", ".picasaoriginals")
+        for ut in (mappa / dir_name).rglob("*.jpg")
+    )
+    (cel / "allapot.txt").write_text(
+        f"kep={'vart' if foto.read_bytes() == elvart else 'mas'}\n"
+        f"ido={'bemenet' if foto.stat().st_mtime_ns == BEMENET_IDO_NS else 'uj'}\n"
+        f"eredetik={','.join(eredetik)}\n",
+        encoding="utf-8",
+    )
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--picasapy", type=Path, required=True)
     parser.add_argument("--munka", type=Path, required=True)
     parser.add_argument("--kimenet", type=Path, required=True)
+    parser.add_argument(
+        "--csak-vegallapot",
+        action="store_true",
+        help="csak a lemezállapotok, felület és képek nélkül",
+    )
     args = parser.parse_args()
     picasapy = args.picasapy.expanduser().resolve()
     munka = args.munka.resolve()
@@ -43,14 +131,25 @@ def main() -> None:
         QML_DISABLE_DISK_CACHE="1",
         QT_QPA_PLATFORMTHEME="",
     )
+    # előbb az ürítés, utána a saját mappák: így a PicasaPy tényleg elszigetelten fut
+    shutil.rmtree(munka, ignore_errors=True)
+    munka.mkdir(parents=True)
+    kimenet.mkdir(parents=True, exist_ok=True)
     for kulcs in ("HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_CONFIG_HOME"):
         os.environ[kulcs] = str(munka / kulcs.lower())
         Path(os.environ[kulcs]).mkdir(parents=True, exist_ok=True)
     sys.path.insert(0, str(picasapy / "src"))
     sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tests"))
-    shutil.rmtree(munka, ignore_errors=True)
-    munka.mkdir(parents=True)
-    kimenet.mkdir(parents=True, exist_ok=True)
+    bemenet = (
+        Path(__file__).resolve().parents[2]
+        / "referencia"
+        / "picasapy-mentes-872"
+        / "bemenet.jpg"
+    )
+    for nev in ("visszavonas", "visszaallitas", "ketszeri", "utolagos", "feliratos"):
+        vegallapot(munka / "vegallapot", kimenet, bemenet, nev)
+    if args.csak_vegallapot:
+        return
 
     import racs_kep_picasapy as racs
     import cv2
@@ -62,12 +161,6 @@ def main() -> None:
     racs.keptar_keszit(keptar, picasapy)
     foto = keptar / "2024-nyar" / "kep-0.jpg"
     mappa = foto.parent
-    bemenet = (
-        Path(__file__).resolve().parents[2]
-        / "referencia"
-        / "picasapy-mentes-872"
-        / "bemenet.jpg"
-    )
     shutil.copy2(bemenet, foto)
     ini = mappa / ".picasa.ini"
     ini.write_bytes(b"[kep-0.jpg]\r\nfilters=sepia=1;\r\n")
@@ -144,10 +237,18 @@ def main() -> None:
     dialogs = ablak.findChild(QObject, "saveDialogs")
     if dialogs is None:
         raise RuntimeError("a SaveDialogs nem épült fel")
-    dialogs.openRevert([foto_sor])
     confirm = ablak.findChild(QObject, "revertConfirmDialog")
     if confirm is None:
         raise RuntimeError("a Visszaállítás kérdése nem épült fel")
+    sorok = []
+    # több kijelölt kép: nincs Mentés visszavonása gomb és magyarázó sor
+    dialogs.openRevert([foto_sor, 0 if foto_sor else 1])
+    var(qt_app, lambda: bool(confirm.property("opened")), "a többes kérdés nem nyílt meg")
+    ablak.grabWindow().save(str(kimenet / "kerdes-tobb.png"))
+    geometria(sorok, "kerdes-tobb", confirm, QPointF)
+    QMetaObject.invokeMethod(confirm, "close", Qt.ConnectionType.DirectConnection)
+    var(qt_app, lambda: not confirm.property("visible"), "a többes kérdés nem zárult be")
+    dialogs.openRevert([foto_sor])
     undo = ablak.findChild(QObject, "revertUndoSaveButton")
     var(
         qt_app,
@@ -155,7 +256,6 @@ def main() -> None:
         "a Visszaállítás kérdése vagy a Mentés visszavonása gomb nem jelent meg",
     )
     ablak.grabWindow().save(str(kimenet / "kerdes.png"))
-    sorok = []
     geometria(sorok, "kerdes", confirm, QPointF)
     sorok.append(f"forras={foto.name} eredeti={nyitott.shape[1]}x{nyitott.shape[0]}")
 
