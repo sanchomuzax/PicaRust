@@ -204,6 +204,7 @@ fn modellbe(app: &AppWindow, mappak: &[(PathBuf, PathBuf)]) {
                 .as_ref()
                 .into(),
             ut: feloldott.to_string_lossy().as_ref().into(),
+            ..ExportaltMappa::default()
         })
         .collect();
     let allapot = app.global::<ProjektAllapot>();

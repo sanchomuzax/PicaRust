@@ -1,6 +1,7 @@
 // Képek dátumának és idejének beállítása (#912): a PicasaPy `AdjustTimestampDialog.qml` szerint.
 // A méretek, színek és elrendezés a PicasaPy offscreen képéből mértek (referencia/picasapy-idobelyeg).
 import { Gomb } from "parbeszed-elemek.slint";
+import { IdoNaptar, LeptetoTerulet } from "idobelyeg_naptar.slint";
 import { NaptarNap, SugosTerulet } from "naptar.slint";
 
 export global IdobelyegAllapot {
@@ -20,6 +21,10 @@ export global IdobelyegAllapot {
     in-out property <bool> naptar-nyitva;
     in-out property <int> naptar-honap;
     in-out property <string> naptar-valasztott;
+    // a naptár fókuszált lapozógombja; a PicasaPy a párbeszéd nyitásai közt is megtartja
+    in-out property <int> naptar-gomb;
+    // ha a fókusz a párbeszéden kívülre került, a párbeszéd ennek változására kéri vissza
+    in-out property <int> fokusz-kerelem;
     // teszteléshez a fókusz látható sorrendje (0=OK, 1=Mégse, 2=Új dátum, 3=Új idő, 4=Eltolás, 5=Azonos)
     in-out property <int> teszt-fokusz: 0;
 
@@ -35,6 +40,17 @@ export global IdobelyegAllapot {
     pure callback naptar-napok(int, string) -> [NaptarNap];
     callback elfogad();
     callback megse();
+
+    // a nyitott párbeszéd mellett a főablakra került billentyű: a könyvtárhoz nem jut el
+    public function kulso-billentyu(jel: string) {
+        if (jel == Key.Escape && self.naptar-nyitva) {
+            self.naptar-nyitva = false;
+            self.teszt-fokusz = 2;
+        } else if (jel == Key.Escape) {
+            self.megse();
+        }
+        self.fokusz-kerelem += 1;
+    }
 }
 
 // Balra igazított felirat a Qt kerekítésével (#610): a Slint a betűk helyét lefelé vágja, a Qt
@@ -113,123 +129,6 @@ component Nyil inherits Rectangle {
     }
 }
 
-component NaptarLapozoGomb inherits Rectangle {
-    in property <string> felirat;
-    in property <string> sugo;
-    callback kattintva();
-
-    width: 80px;
-    height: 25px;
-    border-width: 1px;
-    border-radius: 2px;
-    border-color: #bbbbbb;
-    background: terulet.pressed
-        ? @linear-gradient(180deg, #dddddd 0%, #e6e6e6 100%)
-        : @linear-gradient(180deg, #fdfdfd 0%, #e9e9e9 100%);
-
-    Text {
-        width: parent.width;
-        height: parent.height;
-        horizontal-alignment: center;
-        vertical-alignment: center;
-        text: root.felirat;
-        color: #1c1b19;
-    }
-    terulet := SugosTerulet {
-        sugo: root.sugo;
-        clicked => { root.kattintva(); }
-    }
-}
-
-component IdoNaptar inherits FocusScope {
-    in property <string> cim;
-    in property <[NaptarNap]> napok;
-    callback lapoz(int);
-    callback valaszt(string);
-    callback bezar();
-
-    width: 320px;
-    height: 326px;
-    init => { self.focus(); }
-    key-pressed(event) => {
-        if (event.text == Key.Escape) {
-            root.bezar();
-        }
-        accept
-    }
-
-    Rectangle {
-        width: 100%;
-        height: 100%;
-        background: #eaeaea;
-        border-width: 1px;
-        border-color: #cdcdcd;
-        border-radius: 2px;
-    }
-    TouchArea { }
-
-    Text {
-        x: 92px;
-        y: 9px;
-        width: 136px;
-        height: 25px;
-        horizontal-alignment: center;
-        vertical-alignment: center;
-        text: root.cim;
-        color: #1c1b19;
-    }
-
-    // Hétfőtől vasárnapig a magyar PicasaPy-naptár fejlécével
-    for nev[oszlop] in ["H", "K", "Sze", "Cs", "P", "Szo", "V"]: Text {
-        x: 8px + oszlop * 43.7px;
-        y: 37px;
-        width: 42px;
-        height: 16px;
-        horizontal-alignment: center;
-        vertical-alignment: center;
-        font-size: 10px;
-        text: nev;
-        color: #1c1b19;
-    }
-
-    for nap[i] in root.napok: Rectangle {
-        x: 8px + mod(i, 7) * 43.7px;
-        y: 55px + floor(i / 7) * 44px;
-        width: 42px;
-        height: 42px;
-        background: #ffffff;
-        Text {
-            x: 8px;
-            y: 0px;
-            width: parent.width - 12px;
-            height: parent.height;
-            horizontal-alignment: left;
-            vertical-alignment: center;
-            text: nap.szam;
-            color: nap.sajat ? #1c1b19 : #9a9894;
-        }
-        TouchArea {
-            enabled: nap.sajat;
-            clicked => { root.valaszt(nap.mezo); }
-        }
-    }
-
-    NaptarLapozoGomb {
-        x: 8px;
-        y: 8px;
-        felirat: "‹";
-        sugo: "Előző hónap";
-        kattintva => { root.lapoz(-1); }
-    }
-    NaptarLapozoGomb {
-        x: 232px;
-        y: 8px;
-        felirat: "›";
-        sugo: "Következő hónap";
-        kattintva => { root.lapoz(1); }
-    }
-}
-
 export component IdobelyegParbeszed inherits FocusScope {
     width: 100%;
     height: 100%;
@@ -248,20 +147,28 @@ export component IdobelyegParbeszed inherits FocusScope {
         IdobelyegAllapot.teszt-fokusz = 0;
     }
 
+    function fokusz-beallit(hova: int) {
+        if (hova == 0) { ok-gomb.focus(); }
+        else if (hova == 1) { megse-gomb.focus(); }
+        else if (hova == 2) { uj-datum-gomb.focus(); }
+        else if (hova == 3) { ido-beviteli.focus(); }
+        else if (hova == 4) { eltolas-radio.focus(); }
+        else { azonos-radio.focus(); }
+    }
     function fokusz-lepes(irany: int) {
         root.billentyus-fokusz = true;
         let kov = mod(IdobelyegAllapot.teszt-fokusz + irany + 6, 6);
         IdobelyegAllapot.teszt-fokusz = kov;
-        if (kov == 0) { ok-gomb.focus(); }
-        else if (kov == 1) { megse-gomb.focus(); }
-        else if (kov == 2) { uj-datum-gomb.focus(); }
-        else if (kov == 3) {
-            // billentyűvel érkezve a kurzor a szöveg végén áll (a PicasaPy szerint)
-            ido-beviteli.focus();
-            ido-beviteli.set-selection-offsets(8, 8);
+        root.fokusz-beallit(kov);
+        // billentyűvel érkezve a kurzor a szöveg végén áll (a PicasaPy szerint)
+        if (kov == 3) { ido-beviteli.set-selection-offsets(8, 8); }
+    }
+    // nyitott naptárnál a naptár kéri vissza magának
+    property <int> kerelem: IdobelyegAllapot.fokusz-kerelem;
+    changed kerelem => {
+        if (!IdobelyegAllapot.naptar-nyitva) {
+            root.fokusz-beallit(IdobelyegAllapot.teszt-fokusz);
         }
-        else if (kov == 4) { eltolas-radio.focus(); }
-        else { azonos-radio.focus(); }
     }
 
     key-pressed(event) => {
@@ -548,25 +455,25 @@ export component IdobelyegParbeszed inherits FocusScope {
                 lefele: true;
                 szin: #555553;
             }
-            fel-terulet := TouchArea {
+            LeptetoTerulet {
                 enabled: !IdobelyegAllapot.adat-var;
                 x: 108px;
                 y: 0px;
                 width: 18px;
                 height: 12px;
-                clicked => {
+                lep => {
                     root.zard-naptart();
                     ido-beviteli.focus();
                     IdobelyegAllapot.ido-lepes(1);
                 }
             }
-            le-terulet := TouchArea {
+            LeptetoTerulet {
                 enabled: !IdobelyegAllapot.adat-var;
                 x: 108px;
                 y: 12px;
                 width: 18px;
                 height: 13px;
-                clicked => {
+                lep => {
                     root.zard-naptart();
                     ido-beviteli.focus();
                     IdobelyegAllapot.ido-lepes(-1);
@@ -678,6 +585,9 @@ export component IdobelyegParbeszed inherits FocusScope {
                 IdobelyegAllapot.naptar-honap,
                 IdobelyegAllapot.naptar-valasztott
             );
+            gomb <=> IdobelyegAllapot.naptar-gomb;
+            billentyus <=> root.billentyus-fokusz;
+            fokusz-kerelem: IdobelyegAllapot.fokusz-kerelem;
             lapoz(irany) => { IdobelyegAllapot.naptar-lapoz(irany); }
             valaszt(mezo) => {
                 IdobelyegAllapot.naptar-valaszt(mezo);

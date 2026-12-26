@@ -246,14 +246,15 @@ pub(super) fn feldolgoz_eredmenyt(
             ini,
             eredmeny,
         } => {
-            allapot.borrow_mut().szerkesztes_mentese_befejezodott(
-                &foto,
-                mentes_sorszam,
-                eredmeny.is_ok(),
-            );
-            nezo_vagas_felulet::szoveg::mentes_kesz(app, &foto, mentes_sorszam, eredmeny.is_ok());
+            allapot
+                .borrow_mut()
+                .szerkesztes_mentese_befejezodott(mentes_sorszam, eredmeny.is_ok());
+            nezo_vagas_felulet::szoveg::mentes_kesz(app, mentes_sorszam, eredmeny.is_ok());
             if let Err(hiba) = eredmeny {
-                naplo(&format!("{id}. kép szerkesztési mentési hiba: {hiba}"));
+                naplo(&format!(
+                    "{id}. kép ({}) szerkesztési mentési hiba: {hiba}",
+                    foto.display()
+                ));
                 app.global::<HibasavAllapot>()
                     .set_szoveg(format!("{}: {hiba}", ini.display()).into());
             }
@@ -678,8 +679,19 @@ pub(super) fn bekot_visszahivasok(
             }
         };
         let Some(eredeti) = eredeti_ellenorzott else {
-            if muvelet.ends_with("-cancel") {
-                nezo_vagas_felulet::forras_nelkuli_megse(&app, &mut szerkeszto.borrow_mut());
+            match muvelet.as_str() {
+                "text-lapozas" => {
+                    nezo_vagas_felulet::szoveg::lapozas(&app, &mut szerkeszto.borrow_mut());
+                }
+                "retouch-cancel" => {
+                    let mut sz = szerkeszto.borrow_mut();
+                    let _ = sz.retouch_megse();
+                    app.set_szerkeszto_allapot(sz.feluleti_allapot());
+                }
+                _ if muvelet.ends_with("-cancel") => {
+                    nezo_vagas_felulet::forras_nelkuli_megse(&app, &mut szerkeszto.borrow_mut());
+                }
+                _ => {}
             }
             return;
         };

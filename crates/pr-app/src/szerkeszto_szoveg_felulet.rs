@@ -345,7 +345,6 @@ pub(crate) fn betoltve(app: &AppWindow, foto: &Path, betoltes: SzovegBetoltes) {
     szinkron(app, panel_nyitva);
 }
 
-/// A néző bezárásakor a piszkozat és a betöltött blokkok is eldobódnak.
 /// A nézett fájlt átnevezték: a félbehagyott szöveg a kép új nevéhez tartozik.
 pub(crate) fn atnevezve(regi: &Path, uj: &Path) {
     SZOVEG.with(|allapot| {
@@ -359,6 +358,7 @@ pub(crate) fn atnevezve(regi: &Path, uj: &Path) {
     });
 }
 
+/// A néző bezárásakor a piszkozat és a betöltött blokkok is eldobódnak.
 pub(crate) fn kep_bezarva(app: &AppWindow) {
     SZOVEG.with(|allapot| {
         let mut a = allapot.borrow_mut();
@@ -375,16 +375,17 @@ pub(crate) fn kep_bezarva(app: &AppWindow) {
     szinkron(app, false);
 }
 
-/// Sikeres ini-írás után a mentett jelző és a blokklista csak egyező fotónál frissül.
-pub(crate) fn mentes_kesz(app: &AppWindow, foto: &Path, sorszam: u64, sikeres: bool) {
+/// Sikeres ini-írás után a mentett jelző és a blokklista csak a még nyitott fotónál frissül. A
+/// mentést a sorszáma azonosítja, mert a fájlt közben átnevezhették.
+pub(crate) fn mentes_kesz(app: &AppWindow, sorszam: u64, sikeres: bool) {
     let panel_nyitva = app.get_szerkeszto_allapot().aktiv_eszkoz == "text";
     SZOVEG.with(|allapot| {
         let mut a = allapot.borrow_mut();
         if let Some((ut, fuggo_sorszam, blokkok)) = a.fuggoben.take() {
             if fuggo_sorszam != sorszam {
                 a.fuggoben = Some((ut, fuggo_sorszam, blokkok));
-            } else if ut == foto && sikeres {
-                if a.foto.as_deref() == Some(foto) {
+            } else if sikeres {
+                if a.foto.as_ref() == Some(&ut) {
                     a.aktiv = !blokkok.is_empty();
                     a.blokkok = blokkok;
                     if !panel_nyitva {
@@ -392,13 +393,35 @@ pub(crate) fn mentes_kesz(app: &AppWindow, foto: &Path, sorszam: u64, sikeres: b
                         a.kezdeti = a.piszkozat.clone();
                     }
                 }
-            } else if ut == foto && !sikeres && a.foto.as_deref() == Some(foto) {
+            } else if a.foto.as_ref() == Some(&ut) {
                 a.piszkozat = Piszkozat::elso_blokkbol(&a.blokkok);
                 a.kezdeti = a.piszkozat.clone();
             }
         }
     });
     szinkron(app, panel_nyitva);
+}
+
+/// Lapozáskor a nyitott Szöveg eszköz piszkozata elvész, az eszköz nyitva marad.
+pub(crate) fn lapozas(app: &AppWindow, sz: &mut Szerkeszto) {
+    SZOVEG.with(|allapot| {
+        let mut a = allapot.borrow_mut();
+        let fuggoben = a.fuggoben.take();
+        let iro = a.iro.clone();
+        let kihagyva = a.felirat_atvetel_kihagyva;
+        *a = SzovegAllapotRust {
+            fuggoben,
+            iro,
+            felirat_atvetel_kihagyva: kihagyva,
+            ..SzovegAllapotRust::default()
+        };
+    });
+    sz.set_aktiv_eszkoz("text");
+    app.set_szerkeszto_allapot(sz.feluleti_allapot());
+    let globalis = app.global::<SzovegAllapot>();
+    globalis.set_szinvalaszto_nyitva(0);
+    globalis.set_felirat_kerdes_nyitva(false);
+    szinkron(app, false);
 }
 
 pub(super) fn esemeny(
@@ -451,26 +474,7 @@ pub(super) fn esemeny(
             Some(false)
         }
         "text-lapozas" => {
-            SZOVEG.with(|allapot| {
-                let mut a = allapot.borrow_mut();
-                let fuggoben = a.fuggoben.take();
-                let iro = a.iro.clone();
-                let kihagyva = a.felirat_atvetel_kihagyva;
-                *a = SzovegAllapotRust {
-                    fuggoben,
-                    iro,
-                    felirat_atvetel_kihagyva: kihagyva,
-                    ..SzovegAllapotRust::default()
-                };
-            });
-            let mut sz = szerkeszto.borrow_mut();
-            sz.set_aktiv_eszkoz("text");
-            app.set_szerkeszto_allapot(sz.feluleti_allapot());
-            drop(sz);
-            let globalis = app.global::<SzovegAllapot>();
-            globalis.set_szinvalaszto_nyitva(0);
-            globalis.set_felirat_kerdes_nyitva(false);
-            szinkron(app, false);
+            lapozas(app, &mut szerkeszto.borrow_mut());
             Some(false)
         }
         "text-cancel" => {

@@ -46,8 +46,12 @@ pub(crate) fn nyitas_keres(kezelo: &mut Kezelo, app: &AppWindow) {
 /// A képcserénél frissíti a gyorsnéző gombjait is, a PicasaPy mappahatáros lapozása szerint.
 pub(crate) fn kep_megnyitva(app: &AppWindow, allapot: &RefCell<Allapot>) {
     let allapot = allapot.borrow();
-    let Some(id) = allapot.nezo_horgony() else { return };
-    let Some(foto) = allapot.fotok.get(id) else { return };
+    let Some(id) = allapot.nezo_horgony() else {
+        return;
+    };
+    let Some(foto) = allapot.fotok.get(id) else {
+        return;
+    };
     let gyorskep = app.global::<GyorsNezoAllapot>();
     gyorskep.set_elozo_van(allapot.nezo_szomszed(-1).is_some());
     gyorskep.set_kovetkezo_van(allapot.nezo_szomszed(1).is_some());
@@ -89,7 +93,9 @@ pub(crate) fn bekot(
     let (forgatas_ki, gyenge) = (ki.clone(), app.as_weak());
     app.global::<GyorsNezoAllapot>().on_forgatas(move |irany| {
         let Some(app) = gyenge.upgrade() else { return };
-        let Some(kep) = nezo_ut(&forgatas_allapot) else { return };
+        let Some(kep) = nezo_ut(&forgatas_allapot) else {
+            return;
+        };
         let negyedes = ((app.get_nezo_forgatas() + irany).rem_euclid(4)) as u8;
         app.set_nezo_forgatas(negyedes.into());
         let _ = forgatas_ki.send(Mentendo::Forgatas { kep, negyedes });

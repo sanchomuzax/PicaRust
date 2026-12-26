@@ -47,7 +47,7 @@ pub(super) fn qml_ures(szoveg: &str) -> bool {
 
 /// A Python `str.casefold()` a szabványkönyvtár betűváltásaiból összerakva. A teljes
 /// jelkészletet teszt veti össze a mért eltéréstáblával.
-pub(super) fn casefold(szoveg: &str) -> String {
+pub(crate) fn casefold(szoveg: &str) -> String {
     szoveg.chars().map(hajtott_jel).collect()
 }
 

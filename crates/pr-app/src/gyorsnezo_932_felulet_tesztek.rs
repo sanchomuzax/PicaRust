@@ -1,8 +1,8 @@
 //! A gyorsnéző gombjainak és PicasaPy-hű eszköztárának próbái (#932).
 
 use super::racs_tesztek::Proba;
-use crate::kepernyokep::{png_osszevetese, picasapy_referencia_fajl};
 use crate::kepernyokep::racs_tesztek::TesztMappa;
+use crate::kepernyokep::{picasapy_referencia_fajl, png_osszevetese};
 use crate::{DiavetitesAllapot, GyorsNezoAllapot, MenuAllapot};
 use image::{Rgb, RgbImage};
 use slint::platform::{Key, WindowEvent};
@@ -33,9 +33,7 @@ fn varj(mit: &str, feltetel: impl Fn() -> bool) -> Result<(), String> {
 
 fn gyorsnezo(magassag: u32, index: usize) -> Result<(Proba, TesztMappa, PathBuf), String> {
     let mut proba = Proba::uj(magassag)?;
-    proba
-        .ablak
-        .set_size(PhysicalSize::new(800, magassag));
+    proba.ablak.set_size(PhysicalSize::new(800, magassag));
     let alap = TesztMappa::uj("932-gyorsnezo")?;
     let mappa = alap.0.join("kepek");
     std::fs::create_dir_all(&mappa).map_err(|hiba| hiba.to_string())?;
@@ -73,7 +71,9 @@ fn gombokat_ellenoriz(
     assert!(proba.app.global::<GyorsNezoAllapot>().get_nagyitas() > nagyitas_elotte);
     let zoom_minusz = kozep(magassag, 283.0, 744.0, 28.0, 19.0);
     proba.kattint(zoom_minusz.0, zoom_minusz.1, &[]);
-    assert!((proba.app.global::<GyorsNezoAllapot>().get_nagyitas() - nagyitas_elotte).abs() < 0.001);
+    assert!(
+        (proba.app.global::<GyorsNezoAllapot>().get_nagyitas() - nagyitas_elotte).abs() < 0.001
+    );
     proba.app.global::<GyorsNezoAllapot>().set_nagyitas(1.25);
     let zoom_egy = kozep(magassag, 312.0, 744.0, 28.0, 19.0);
     proba.kattint(zoom_egy.0, zoom_egy.1, &[]);
@@ -96,7 +96,10 @@ fn gombokat_ellenoriz(
     let feltoltes_elott = proba.app.global::<GyorsNezoAllapot>().get_nagyitas();
     let feltoltes = kozep(magassag, 555.0, 744.0, 76.0, 19.0);
     proba.kattint(feltoltes.0, feltoltes.1, &[]);
-    assert_eq!(feltoltes_elott, proba.app.global::<GyorsNezoAllapot>().get_nagyitas());
+    assert_eq!(
+        feltoltes_elott,
+        proba.app.global::<GyorsNezoAllapot>().get_nagyitas()
+    );
 
     let jobb = kozep(magassag, 668.0, 744.0, 28.0, 19.0);
     proba.kattint(jobb.0, jobb.1, &[]);
@@ -177,15 +180,14 @@ fn kiadaskep(kep: &Path) -> Result<(), String> {
 #[test]
 fn a_gyorsnezo_minden_gombja_kattinthato_es_a_muveleteket_inditja() -> Result<(), String> {
     let (mut proba, _alap, mappa) = gyorsnezo(795, 2)?;
-    let _gyorsnezo = crate::gyorsnezo_932::bekot(
-        &proba.app,
-        &proba.kezelo.allapot,
-        &proba.kezelo.modell,
-    );
+    let _gyorsnezo =
+        crate::gyorsnezo_932::bekot(&proba.app, &proba.kezelo.allapot, &proba.kezelo.modell);
     crate::menusor_felulet::bekot(&proba.app);
     let iranyok = Rc::new(RefCell::new(Vec::new()));
     let kert_iranyok = Rc::clone(&iranyok);
-    proba.app.on_nezo_lapozas(move |irany| kert_iranyok.borrow_mut().push(irany));
+    proba
+        .app
+        .on_nezo_lapozas(move |irany| kert_iranyok.borrow_mut().push(irany));
     let lejatszas = Rc::new(RefCell::new(0));
     let jelzo = Rc::clone(&lejatszas);
     proba
@@ -212,11 +214,8 @@ fn a_gyorsnezo_minden_gombja_kattinthato_es_a_muveleteket_inditja() -> Result<()
 #[test]
 fn a_gyorsnezo_eszkosavja_a_picasapy_kepehez_illeszkedik() -> Result<(), String> {
     let (mut proba, _alap, _mappa) = gyorsnezo(800, 0)?;
-    let _gyorsnezo = crate::gyorsnezo_932::bekot(
-        &proba.app,
-        &proba.kezelo.allapot,
-        &proba.kezelo.modell,
-    );
+    let _gyorsnezo =
+        crate::gyorsnezo_932::bekot(&proba.app, &proba.kezelo.allapot, &proba.kezelo.modell);
     crate::menusor_felulet::bekot(&proba.app);
     let foto = picasapy_referencia_fajl("picasapy-nezo-627/minta.jpg")?;
     let kep = image::open(foto)

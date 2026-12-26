@@ -16,6 +16,8 @@ pub(super) struct Szures {
     /// Azok a rejtettek, amelyeket a kép saját `hidden` jelzője rejt, nem a mappájuk.
     sajat_rejtettek: HashSet<PathBuf>,
     rejtettek_latszanak: bool,
+    /// A bezárt gyűjtemények mappái: a képeik egyik nézetben sem látszanak.
+    zart: HashSet<PathBuf>,
     /// A látszó képek azonosítói növekvő sorrendben, ami a mappák sorrendje.
     lathato: Vec<usize>,
     /// Mappánként a látszó képek helye a `lathato` listában.
@@ -63,7 +65,19 @@ impl Allapot {
 
     pub(crate) fn racs_szurt(&self) -> bool {
         self.szures.talalatok.is_some()
+            || !self.szures.zart.is_empty()
             || (!self.szures.rejtettek_latszanak && !self.szures.rejtettek.is_empty())
+    }
+
+    /// Igaz, ha a bezárt mappák köre változott.
+    pub(crate) fn zart_mappak_beallit(&mut self, zart: HashSet<PathBuf>) -> bool {
+        if self.szures.zart == zart {
+            return false;
+        }
+        self.szures.zart = zart;
+        self.valtozat += 1;
+        self.elrendez();
+        true
     }
 
     #[cfg(test)]
@@ -137,6 +151,10 @@ impl Allapot {
                         .is_none_or(|talalatok| talalatok.contains(&foto.ut))
                         && (self.szures.rejtettek_latszanak
                             || !self.szures.rejtettek.contains(&foto.ut))
+                        && !foto
+                            .ut
+                            .parent()
+                            .is_some_and(|szulo| self.szures.zart.contains(szulo))
                 })
             }));
             mappankent.push(Tartomany {
@@ -274,8 +292,8 @@ impl Allapot {
     }
 
     /// A képlista cseréje után a horgony ugyanazon a képen marad. Ha a nézett kép eltűnt, csak
-    /// látható kép léphet a helyére; ha nincs ilyen, a néző kiürül, így a később érkező kép sem
-    /// nyílik meg magától (#718).
+    /// látható kép léphet a helyére; ha nincs ilyen, nincs nézett kép (a nagy kép látszik tovább),
+    /// így a később érkező sem nyílik meg magától (#718).
     pub(super) fn nezot_igazit(
         &mut self,
         eltunt: bool,
@@ -295,8 +313,7 @@ impl Allapot {
                 self.foto_a_helyen(self.szures.nezo_sorszam?)
             });
         self.szures.nezo_horgony_id = horgony;
-        // a kép nélkül maradt sorszám is megmarad, mint a PicasaPy `currentIndex`-e: a sáv üres,
-        // és a később oda kerülő kép lép bele
+        // a kép nélkül maradt sorszám is megmarad, mint a PicasaPy `currentIndex`-e: a sáv üres
         if let Some(id) = horgony {
             self.szures.nezo_sorszam = self.foto_helye(id);
         }
@@ -309,9 +326,6 @@ impl Allapot {
         if eltunt && self.nezett.is_some() {
             self.nezett = horgony;
             self.szures.nezo_rejtett = false;
-            if horgony.is_none() {
-                self.szures.nezo_sorszam = None;
-            }
         }
         self.nezo_eltolt_horgonyra_valt(regi_hely);
     }

@@ -84,10 +84,7 @@ pub(crate) fn futtat(beallitas: &Beallitas) -> Result<(), slint::PlatformError> 
             let ki = kezelo.felulet_ki.clone();
             move || drop(ki.send(FeluletiEsemeny::RejtettJelszoImport))
         },
-        felulet::picasa_ujratoltes_kerese(
-            kezelo.felulet_ki.clone(),
-            beallitas.gyorstar.clone(),
-        ),
+        felulet::picasa_ujratoltes_kerese(kezelo.felulet_ki.clone(), beallitas.gyorstar.clone()),
     );
     let (ki, tar) = (kezelo.felulet_ki.clone(), beallitas.gyorstar.clone());
     let iro = kezelo.oldalsav_kezelo.borrow().iro.clone();

@@ -49,7 +49,7 @@ fn kek_keret(pad: &FelsosavProba) -> Option<i32> {
         .map(|cella| cella.id)
 }
 
-fn gepel(pad: &FelsosavProba, szoveg: &str) {
+pub(super) fn gepel(pad: &FelsosavProba, szoveg: &str) {
     let ablak = pad.proba.app.window();
     for karakter in szoveg.chars() {
         let text = SharedString::from(karakter.to_string());
@@ -59,7 +59,11 @@ fn gepel(pad: &FelsosavProba, szoveg: &str) {
 }
 
 /// A nézett kép átnevezése a párbeszédben, az OK gombbal; a fájlt a program nevezi át.
-fn atnevezes_a_parbeszedben(pad: &mut FelsosavProba, nev: &str, uj: &Path) -> Result<(), String> {
+pub(super) fn atnevezes_a_parbeszedben(
+    pad: &mut FelsosavProba,
+    nev: &str,
+    uj: &Path,
+) -> Result<(), String> {
     pad.proba
         .app
         .global::<AthelyezesAllapot>()
@@ -75,12 +79,19 @@ fn atnevezes_a_parbeszedben(pad: &mut FelsosavProba, nev: &str, uj: &Path) -> Re
     })?;
     pad.proba.kattint(524.0, 407.0);
     pad.proba.varj("a lezárt átnevezés", |proba| {
-        uj.exists() && proba.app.global::<AthelyezesAllapot>().get_lap() == AthelyezesLap::Nincs
+        // az ablak már a munka indításakor bezár, a fájl pedig az eredmény előtt áll át
+        uj.exists()
+            && !proba.kezelo.atnevezes_fut()
+            && proba.app.global::<AthelyezesAllapot>().get_lap() == AthelyezesLap::Nincs
     })
 }
 
 /// A háttérből érkező változás az átnevezésről: a fájl mérete és ideje a régi marad.
-fn atnevezes_erkezik(pad: &mut FelsosavProba, regi: &Path, uj: &Path) -> Result<(), String> {
+pub(super) fn atnevezes_erkezik(
+    pad: &mut FelsosavProba,
+    regi: &Path,
+    uj: &Path,
+) -> Result<(), String> {
     let mut mappak = pad.proba.kezelo.allapot.borrow().konyvtar_pillanatkep();
     let foto = mappak[0]
         .fotok
@@ -99,6 +110,88 @@ fn atnevezes_erkezik(pad: &mut FelsosavProba, regi: &Path, uj: &Path) -> Result<
         mappak,
     );
     Ok(())
+}
+
+#[test]
+fn atnevezes_utan_regi_utra_erkezo_valasz_torol_a_fuggo_szerkesztest() -> Result<(), String> {
+    nagy_vermu_proba(|| {
+        let mut pad = FelsosavProba::uj("718-mentes-atnevezes-valasz")?;
+        pad.kovetkezo(1)?;
+        let regi = pad.fotok[1].ut.clone();
+        let uj = regi.with_file_name("kep-1a.jpg");
+        let sorszam = pad
+            .proba
+            .kezelo
+            .allapot
+            .borrow_mut()
+            .szerkesztes_mentese_kerve(&regi, "crop=1".to_owned(), None);
+
+        std::fs::rename(&regi, &uj).map_err(|hiba| hiba.to_string())?;
+        atnevezes_erkezik(&mut pad, &regi, &uj)?;
+        assert!(pad
+            .proba
+            .kezelo
+            .allapot
+            .borrow()
+            .fuggoben_levo_szerkesztes(&uj)
+            .is_some());
+
+        pad.proba
+            .kezelo
+            .allapot
+            .borrow_mut()
+            .szerkesztes_mentese_befejezodott(sorszam, true);
+        assert!(
+            pad.proba
+                .kezelo
+                .allapot
+                .borrow()
+                .fuggoben_levo_szerkesztes(&uj)
+                .is_none(),
+            "a régi útra késve érkező sikeres válasz törölje az új név függő szerkesztését"
+        );
+        Ok(())
+    })
+}
+
+#[test]
+fn atnevezes_utan_regi_utra_erkezo_feliratmentes_az_uj_uthoz_ir() -> Result<(), String> {
+    nagy_vermu_proba(|| {
+        let mut pad = FelsosavProba::uj("718-felirat-atnevezes-valasz")?;
+        pad.kovetkezo(1)?;
+        let regi = pad.fotok[1].ut.clone();
+        let uj = regi.with_file_name("kep-1a.jpg");
+        let keres = crate::kepalairas_mentes::Keres {
+            sorszam: 718,
+            ut: regi.clone(),
+            ettol: pad.proba.kezelo.allapot.borrow().atnevezesek_szama(),
+            szoveg: "atnevezes utan is megmarad".to_owned(),
+        };
+
+        std::fs::rename(&regi, &uj).map_err(|hiba| hiba.to_string())?;
+        atnevezes_erkezik(&mut pad, &regi, &uj)?;
+        crate::felulet::nezo_felulet::kepalairas::mentes_kesz(
+            &pad.proba.app,
+            &pad.proba.kezelo.allapot,
+            crate::kepalairas_mentes::Mentve {
+                keres,
+                eredmeny: Ok(()),
+            },
+        );
+
+        let allapot = pad.proba.kezelo.allapot.borrow();
+        assert_eq!(
+            allapot.felirat_utja(&uj),
+            "atnevezes utan is megmarad",
+            "a válasz a képaláírást az átnevezett útvonal alatt frissítse"
+        );
+        assert_eq!(
+            allapot.felirat_utja(&regi),
+            "",
+            "régi útvonalon ne maradjon felirat"
+        );
+        Ok(())
+    })
 }
 
 /// Egy kötegben törlődő képek.

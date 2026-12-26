@@ -11,12 +11,12 @@ use std::sync::{
 use std::time::{Duration, Instant};
 use std::{cell::RefCell, rc::Rc};
 
+use crate::beallitas_tar::BeallitasIro;
 use crate::feladat::Sorban;
 use crate::kijeloles::Kijeloles;
 use crate::mappalista_nezet::{RendszerMappak, TaroltBeallitas};
 use crate::munkasok::{self, ArcSzamlalo, Eredmeny, Foto, Mappa, Munka};
 use crate::racsmodell::{Allapot, RacsModell};
-use crate::beallitas_tar::BeallitasIro;
 use crate::{naplo, AppWindow, HibasavAllapot, MappaElem};
 
 #[path = "racs_felulet.rs"]
@@ -51,12 +51,12 @@ use felulet_indulo::{kovetkezo_mappa_utem, InduloAllapot, UtemezettMappa};
 mod belyegkep_felulet;
 #[path = "felulet_ertesito.rs"]
 mod felulet_ertesito;
+#[path = "felulet_futtat.rs"]
+mod futtatas;
 #[path = "idobelyeg_felulet.rs"]
 pub(crate) mod idobelyeg_felulet;
 #[path = "nezo_felulet.rs"]
 mod nezo_felulet;
-#[path = "felulet_futtat.rs"]
-mod futtatas;
 pub(crate) use futtatas::futtat;
 
 /// Az indításkori 1000-230 képpontos rácshoz; az első ütem a valódi szélességre igazít.
@@ -75,7 +75,8 @@ pub(crate) struct Kezelo {
     be: Receiver<Eredmeny>,
     eredmeny_ki: Sender<Eredmeny>,
     pub(crate) munkak: Arc<Sorban<Munka>>,
-    pub(crate) gyoker: PathBuf, pub(crate) gyorsnezo_kep: Option<PathBuf>,
+    pub(crate) gyoker: PathBuf,
+    pub(crate) gyorsnezo_kep: Option<PathBuf>,
     pub(crate) gyorstar: Option<PathBuf>,
     /// Az induló kérdés, amíg a beolvasás el nem indult.
     elso_inditas: Option<elso_inditas_felulet::ElsoInditas>,
@@ -462,10 +463,10 @@ impl Kezelo {
                 self.allapot_adatok_erkeztek(app, adatok, kerelmek);
             }
             Eredmeny::Csillagok { kepek } => self.csillagok_beallit(kepek),
-            Eredmeny::MappaLeirasok { leirasok } => {
-                let sorok = self.allapot.borrow_mut().leirasok_beallit(leirasok);
-                erintett.extend(sorok);
-            }
+            Eredmeny::MappaLeirasok {
+                leirasok,
+                kategoriak,
+            } => erintett.extend(self.mappa_inik_erkeztek(app, leirasok, kategoriak)),
             Eredmeny::MappaLeirasMentve { mappa, eredmeny } => {
                 self.leiras_iro.befejezve();
                 let szoveg = match eredmeny {
@@ -697,6 +698,9 @@ mod talca_csuszka_tesztek;
 mod ures_racs_tesztek;
 
 #[cfg(test)]
+#[path = "gyorsnezo_932_felulet_tesztek.rs"]
+mod gyorsnezo_932_felulet_tesztek;
+#[cfg(test)]
 #[path = "menusor_oldalsav_tesztek.rs"]
 mod menusor_oldalsav_tesztek;
 #[cfg(test)]
@@ -705,6 +709,3 @@ mod nezetmenu_felulet_tesztek;
 #[cfg(test)]
 #[path = "felulet_tesztek.rs"]
 mod tesztek;
-#[cfg(test)]
-#[path = "gyorsnezo_932_felulet_tesztek.rs"]
-mod gyorsnezo_932_felulet_tesztek;
