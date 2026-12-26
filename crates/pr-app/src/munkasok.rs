@@ -726,6 +726,7 @@ fn indit_mappafigyelot(
         let volt_aktiv = jelzo
             .aktiv_mappa()
             .is_some_and(|ut| elozo.iter().any(|m| m.ut.starts_with(&ut)));
+        emlek.kert_atvetele(jelzo.ujraolvasando_elvesz());
         let valtozott = match gyorstar.as_deref() {
             Some(gyorstar) => {
                 mappafigyelo_lepes_gyorstarral(&gyoker, gyorstar, &mut elozo, &mut emlek, &ki)?

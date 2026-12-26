@@ -108,25 +108,16 @@ fn a_parbeszed_a_listak_es_az_eredmeny_a_picasapy_kepe() -> Result<(), String> {
     f.set_papir_1("10x15".into());
     f.set_papir_2("20x25".into());
     f.set_nyitva(true);
-    let parbeszed = (280, 217, 440, 206);
+    let parbeszed = (237, 217, 440, 206);
     o.mer(
         &rajz(&ablak),
         "poszter-parbeszed",
         parbeszed,
         "parbeszed.png",
     )?;
-    for fokusz in 0..5 {
-        f.set_fokusz(fokusz);
-        let (nev, referencia) = (
-            format!("poszter-fokusz-{fokusz}"),
-            format!("fokusz-{fokusz}.png"),
-        );
-        o.mer(&rajz(&ablak), &nev, parbeszed, &referencia)?;
-    }
-    f.set_fokusz(-1);
     f.set_lista(1);
     f.set_lista_jelolt(0);
-    let meret = (370, 302, 430, 184);
+    let meret = (327, 302, 430, 184);
     o.mer(
         &rajz(&ablak),
         "poszter-lista-meret",
@@ -134,7 +125,7 @@ fn a_parbeszed_a_listak_es_az_eredmeny_a_picasapy_kepe() -> Result<(), String> {
         "lista-meret.png",
     )?;
     f.set_lista(2);
-    let papir = (357, 335, 443, 44);
+    let papir = (314, 335, 443, 44);
     o.mer(
         &rajz(&ablak),
         "poszter-lista-papir",
@@ -173,6 +164,85 @@ fn a_parbeszed_a_listak_es_az_eredmeny_a_picasapy_kepe() -> Result<(), String> {
     Ok(())
 }
 
+/// A fókuszos vezérlő tartalmát fedő szűk terület a PicasaPy 520x206 képpontos
+/// fókuszképein (a `geometria.txt` szerint a kerethez mérve): x, y, szélesség,
+/// magasság. A PicaRust kerete mindet körbefogja.
+const FOKUSZ_TERULET: [(u32, u32, u32, u32); 5] = [
+    (90, 64, 430, 21),
+    (77, 97, 443, 21),
+    (12, 138, 14, 14),
+    (417, 171, 38, 29),
+    (463, 171, 57, 29),
+];
+/// Ennyi vezérlő rajzol fókuszjelzést; a PicasaPy az OK és a Mégse gombon nem.
+const RAJZOLT_FOKUSZ: usize = 3;
+
+/// A két kivágás eltérő képpontjai a megadott csatornaküszöbön.
+fn elteres(mappa: &Path, egyik: &RgbImage, masik: &RgbImage, kuszob: u8) -> Result<u64, String> {
+    let (a, b) = (mappa.join("a.png"), mappa.join("b.png"));
+    egyik.save(&a).map_err(hiba)?;
+    masik.save(&b).map_err(hiba)?;
+    Ok(png_osszevetese(&a, &b, kuszob)?.eltero_pixel as u64)
+}
+
+/// A fókusz rajza finom (csatornánként 62 alatti), ezért a 64-es küszöb mellett
+/// 32-esen is mérünk, és a fókusz nélküli rajzunkkal ellenpróbálunk: ha a
+/// fókuszrajz elmarad, a két érték egyenlő lesz, és a próba elbukik.
+#[test]
+fn a_fokusz_a_vezerlo_szuk_teruleten_a_picasapy_kepe() -> Result<(), String> {
+    let (ablak, app) = probaablak()?;
+    ablak.set_size(PhysicalSize::new(1000, 680));
+    let mappa = std::env::temp_dir().join(format!("poszter-929-fokusz-{}", std::process::id()));
+    std::fs::create_dir_all(&mappa).map_err(hiba)?;
+    let f = app.global::<PoszterAllapot>();
+    f.set_papir_1("10x15".into());
+    f.set_papir_2("20x25".into());
+    f.set_nyitva(true);
+    let mut bukasok = Vec::new();
+    for (i, (x, y, szel, mag)) in FOKUSZ_TERULET.into_iter().enumerate() {
+        let referencia = picasapy_referencia_fajl(&format!("picasapy-poszter/fokusz-{i}.png"))?;
+        let referencia = image::open(referencia).map_err(hiba)?.into_rgb8();
+        let vart = image::imageops::crop_imm(&referencia, x, y, szel, mag).to_image();
+        let kivagas =
+            |kep: &RgbImage| image::imageops::crop_imm(kep, 237 + x, 217 + y, szel, mag).to_image();
+        f.set_fokusz(-1);
+        let nelkul = kivagas(&rajz(&ablak));
+        f.set_fokusz(i as i32);
+        let sajat = kivagas(&rajz(&ablak));
+        // a keret alapszíne a vezérlő nélkül: az üres doboz ellenpróbája
+        let alap = *referencia.get_pixel(430, 30);
+        let ures = RgbImage::from_pixel(szel, mag, alap);
+        let osszes = u64::from(szel * mag);
+        let (hat, harom) = (
+            elteres(&mappa, &sajat, &vart, 64)?,
+            elteres(&mappa, &sajat, &vart, 32)?,
+        );
+        let fokusz_nelkul = elteres(&mappa, &nelkul, &vart, 32)?;
+        let ures_doboz = elteres(&mappa, &ures, &vart, 32)?;
+        writeln!(
+            std::io::stdout(),
+            "FELULETHUSEG: poszter-fokusz-{i} terulet={},{},{szel}x{mag} kuszob=64 eltero={hat}/{osszes}\n\
+             ELLENPROBA: poszter-fokusz-{i} kuszob=32 sajat={harom} fokusz_nelkul={fokusz_nelkul} \
+             ures_doboz={ures_doboz} /{osszes}",
+            237 + x,
+            217 + y,
+        )
+        .map_err(hiba)?;
+        if hat * 100 > osszes * 5 {
+            bukasok.push(format!("a(z) {i}. fókuszhelyzet eltérése 5% fölött van"));
+        }
+        if ures_doboz <= harom * 2 {
+            bukasok.push(format!("a(z) {i}. fókuszhelyzet: az üres doboz sem különbözik"));
+        }
+        if i < RAJZOLT_FOKUSZ && harom * 3 > fokusz_nelkul {
+            bukasok.push(format!("a(z) {i}. fókuszhelyzet: a fókuszrajz nem különbözteti meg"));
+        }
+    }
+    std::fs::remove_dir_all(&mappa).map_err(hiba)?;
+    assert!(bukasok.is_empty(), "{bukasok:?}");
+    Ok(())
+}
+
 /// A párbeszéd a valódi rács fölött, bélyegképekkel is kirajzolódik.
 #[test]
 fn a_parbeszed_a_racs_folott_is_kirajzolodik() -> Result<(), String> {
@@ -205,7 +275,7 @@ fn a_parbeszed_a_racs_folott_is_kirajzolodik() -> Result<(), String> {
         .map_err(|_| "a képernyőkép-készítő szál pánikolt".to_string())??;
     let kep = image::open(&kimenet).map_err(hiba)?.into_rgb8();
     // a párbeszéd zöld OK gombja a helyén
-    let zold = kep.get_pixel(700, 402).0;
+    let zold = kep.get_pixel(657, 402).0;
     assert!(zold[1] > 100 && zold[0] < 100 && zold[2] < 60, "{zold:?}");
     std::fs::remove_dir_all(&gyoker).map_err(hiba)
 }

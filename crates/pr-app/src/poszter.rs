@@ -88,8 +88,14 @@ fn szerkesztett_kep(forras: &Path) -> Result<RgbImage, String> {
         tukrozes,
         forgatas,
         &mut szemcsek,
-    )?;
+    )
+    // a render csak a dekódoláson bukhat el, a PicasaPy az útvonalat mondja
+    .map_err(|_| nem_dekodolhato(forras))?;
     Ok(kep)
+}
+/// A PicasaPy `_decode_image` hibaszövege.
+fn nem_dekodolhato(forras: &Path) -> String {
+    format!("Nem dekódolható kép: {}", forras.display())
 }
 /// A kép szakasza a ini fájlban, nem UTF-8 fájlnévnél is, ahogy az
 /// exportálás keresi: a kódolás szerint a latin betűs és a veszteséges
@@ -143,7 +149,7 @@ pub fn poszter_keszit(
     }
     // A PicasaPy dekódolója videóra hibát ad, képkockát nem vág lapokra.
     if pr_scan::fajltipusok::media_fajta(forras) == Some(pr_scan::fajltipusok::Fajta::Video) {
-        return Err("Nem dekódolható kép.".to_owned());
+        return Err(nem_dekodolhato(forras));
     }
     let eredeti = std::fs::read(forras)
         .map_err(|h| format!("A kép nem olvasható: {}: {h}", forras.display()))?;

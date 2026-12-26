@@ -18,6 +18,9 @@ pub(crate) struct FigyeloEmlek {
     /// A parancssori induláskor már tárolt "egyszer" bejegyzések: ezeket a parancssori
     /// figyelő nem olvassa be, csak a futás közben hozzáadott mappát (#747).
     parancssori_regiek: Option<HashSet<PathBuf>>,
+    /// Ebben a körben a program által kért mappák: az őket tartalmazó "egyszer" mappa
+    /// újraolvasódik (#929).
+    pub(crate) kert: Vec<PathBuf>,
 }
 
 /// Egy beolvasott "egyszer" mappa emléke.
@@ -63,6 +66,7 @@ impl FigyeloEmlek {
             .filter(|ut| {
                 levaltak.contains(ut)
                     || (!ujraolvas
+                        && !self.kerve(ut)
                         && (a_listaban(ut) || self.egyszeri.contains_key(*ut))
                         && !self.visszatoltheto(ut))
             })
@@ -78,6 +82,15 @@ impl FigyeloEmlek {
             levaltak,
             olvasando,
         }
+    }
+
+    /// A kör elején a felülettől átvett kérések; a lemezt a figyelő szála érinti.
+    pub(crate) fn kert_atvetele(&mut self, utak: Vec<PathBuf>) {
+        self.kert = utak.iter().map(|ut| feloldott_utvonal(ut)).collect();
+    }
+
+    fn kerve(&self, egyszeri: &Path) -> bool {
+        self.kert.iter().any(|ut| ut.starts_with(egyszeri))
     }
 
     /// Azok a mappák, amelyeknek a kötete levált.

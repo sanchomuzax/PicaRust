@@ -139,7 +139,11 @@ fn ervenytelen_nagyitas_hianyzo_forras_es_video_hibat_ad() -> Result<(), String>
     let film = mappa.join("film.mp4");
     std::fs::write(&film, b"nem film").map_err(|h| h.to_string())?;
     let hiba = keszit(&film, 200, false).err().unwrap_or_default();
-    assert_eq!(hiba, "Nem dekódolható kép.");
+    assert_eq!(hiba, format!("Nem dekódolható kép: {}", film.display()));
+    let torott = mappa.join("torott.jpg");
+    std::fs::write(&torott, b"nem kep").map_err(|h| h.to_string())?;
+    let hiba = keszit(&torott, 200, false).err().unwrap_or_default();
+    assert_eq!(hiba, format!("Nem dekódolható kép: {}", torott.display()));
     std::fs::remove_dir_all(&mappa).map_err(|h| h.to_string())
 }
 #[test]
@@ -362,7 +366,7 @@ fn a_forrasra_mutato_link_hibat_ad_es_a_forras_ep() -> Result<(), String> {
     std::fs::remove_dir_all(&mappa).map_err(|h| h.to_string())
 }
 #[test]
-fn idegen_felretett_nevu_fajl_erintetlen_marad() -> Result<(), String> {
+fn a_felulirt_lap_melletti_idegen_fajl_erintetlen_marad() -> Result<(), String> {
     let mappa = probamappa("idegen")?;
     let forras = mappa.join("kep.jpg");
     minta_kep(64, 48).save(&forras).map_err(|h| h.to_string())?;
@@ -375,4 +379,35 @@ fn idegen_felretett_nevu_fajl_erintetlen_marad() -> Result<(), String> {
         b"a felhasznalo fajlja"
     );
     std::fs::remove_dir_all(&mappa).map_err(|h| h.to_string())
+}
+
+/// A PicasaPy 90-es JPEG-minősége: a lap kvantálási táblái (`FF DB`) egy 90-es
+/// kódolásé, nem egy gyengébbé.
+#[test]
+fn a_lapok_90_es_jpeg_minosegben_keszulnek() -> Result<(), String> {
+    let mappa = probamappa("minoseg")?;
+    let forras = mappa.join("kep.png");
+    minta_kep(64, 48).save(&forras).map_err(|h| h.to_string())?;
+    keszit(&forras, 200, false)?;
+    let lap = std::fs::read(mappa.join("0-0-kep.jpg")).map_err(|h| h.to_string())?;
+    let minta = |minoseg| crate::exportalas::jpeg_420(&minta_kep(32, 24), minoseg);
+    assert!(!kvantalo_tablak(&lap).is_empty());
+    assert_eq!(kvantalo_tablak(&lap), kvantalo_tablak(&minta(90)?));
+    assert_ne!(kvantalo_tablak(&lap), kvantalo_tablak(&minta(89)?));
+    std::fs::remove_dir_all(&mappa).map_err(|h| h.to_string())
+}
+/// A JPEG `DQT` szegmenseinek tartalma a képadat (`SOS`) előtt.
+fn kvantalo_tablak(jpeg: &[u8]) -> Vec<u8> {
+    let mut tablak = Vec::new();
+    let mut hely = 2;
+    while let Some(fej) = jpeg.get(hely..hely + 4) {
+        let hossz = usize::from(u16::from_be_bytes([fej[2], fej[3]]));
+        match fej[1] {
+            0xDA => break,
+            0xDB => tablak.extend_from_slice(jpeg.get(hely + 4..hely + 2 + hossz).unwrap_or(&[])),
+            _ => {}
+        }
+        hely += 2 + hossz;
+    }
+    tablak
 }

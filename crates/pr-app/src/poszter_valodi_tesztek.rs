@@ -12,8 +12,13 @@ use slint::platform::{Key, WindowEvent};
 use slint::{ComponentHandle, Model};
 
 use super::Proba;
+
+#[path = "poszter_papir_felulet_tesztek.rs"]
+mod papir;
 use crate::beallitas_tar::BeallitasIro;
 use crate::felulet_generalt::{MenuAllapot, PoszterAllapot};
+use crate::mappalista_nezet::TaroltErtek;
+use crate::munkasok::Eredmeny;
 use crate::poszter::IDOTULLEPES;
 use crate::poszter_felulet::{bekot_korlatokkal, Korlatok, Orzo};
 use crate::{AthelyezesAllapot, AthelyezesLap};
@@ -23,6 +28,13 @@ const LAPOK: [&str; 4] = ["0-0-0.jpg", "1-0-0.jpg", "0-1-0.jpg", "1-1-0.jpg"];
 
 fn hiba(e: impl std::fmt::Display) -> String {
     e.to_string()
+}
+
+/// Igaz, ha a név egy posztermozaiké: `oszlop-sor-alapnév.jpg`.
+fn lap_neve_e(nev: &str) -> bool {
+    let mut reszek = nev.splitn(3, '-');
+    let szam = |resz: Option<&str>| resz.is_some_and(|r| r.parse::<u32>().is_ok());
+    szam(reszek.next()) && szam(reszek.next()) && reszek.next().is_some()
 }
 
 /// Próbaprogram a `Nyaralas` mappa egy valódi képével.
@@ -76,12 +88,61 @@ impl Kornyezet {
     /// Kijelöli a képet, és a Létrehozás menüből nyitja meg a párbeszédet.
     fn nyit_menubol(&mut self) -> Result<(), String> {
         self.p.kep_kattintas(0, &[])?;
+        self.menubol_nyit()
+    }
+
+    /// A Létrehozás menüből nyit, a mostani kijelöléssel.
+    fn menubol_nyit(&mut self) -> Result<(), String> {
         self.p
             .menupont_kattintas("menuCreateRoot", "menuCreatePoster")?;
         self.porget();
         if !self.allapot().get_nyitva() {
             return Err("a menüből nem nyílt meg a párbeszéd".to_owned());
         }
+        Ok(())
+    }
+
+    /// Egy újabb valódi kép a `Nyaralas` mappában, a rács `index`. helyén.
+    fn kep_a_helyere(&mut self, index: usize, nev: &str) -> Result<PathBuf, String> {
+        let ut = self.forras.with_file_name(nev);
+        RgbImage::from_pixel(64, 48, image::Rgb([40, 90, 160]))
+            .save(&ut)
+            .map_err(hiba)?;
+        self.p.kezelo.allapot.borrow_mut().fotok[index].ut = ut.clone();
+        Ok(ut)
+    }
+
+    /// A mappa mostani tartalma a rácsba a változás-eredményen át, ahogy a figyelő küldi.
+    fn ujraolvas(&mut self) -> Result<(), String> {
+        let mappa = self.forras.parent().ok_or("nincs mappa")?;
+        let mappak = pr_scan::fa_beolvas_kizarasokkal(mappa, &[]);
+        let elozo = self.p.kezelo.allapot.borrow().konyvtar_pillanatkep();
+        let valtozasok = pr_scan::kulonbseg(&elozo, &mappak);
+        self.p
+            .kezelo
+            .eredmeny_ki
+            .send(Eredmeny::Valtozasok { valtozasok, mappak })
+            .map_err(hiba)?;
+        self.porget();
+        Ok(())
+    }
+
+    /// Megvárja, amíg a tárolt papírméret a háttérszálról megérkezett.
+    fn var_a_papirra(&mut self) -> Result<(), String> {
+        self.var_amig("a papírméret beolvasása", |k| {
+            k.orzo.as_ref().is_some_and(Orzo::papir_megjott)
+        })
+    }
+
+    fn tarolt_papir(&self) -> Option<String> {
+        crate::beallitas_tar::ertek(&self.gyoker.join("gyorstar"), "paper")
+    }
+
+    /// Közvetlenül a beállításíróval, a program saját útján.
+    fn beallitast_ir(&self, kulcs: &'static str, ertek: &str) -> Result<(), String> {
+        let iro = self.p.kezelo.oldalsav_kezelo.borrow().iro.clone();
+        iro.ok_or("nincs beállításíró")?
+            .ment(vec![(kulcs, TaroltErtek::Szoveg(ertek.to_owned()))]);
         Ok(())
     }
 
@@ -127,7 +188,7 @@ impl Kornyezet {
         self.porget();
     }
 
-    /// A forrás mappájának minden más fájlja, rendezve.
+    /// A forrás mappájának lapjai (`oszlop-sor-` kezdetű nevek), rendezve.
     fn lapok(&self) -> Vec<String> {
         let Some(mappa) = self.forras.parent() else {
             return Vec::new();
@@ -137,7 +198,7 @@ impl Kornyezet {
             .flatten()
             .flatten()
             .map(|b| b.file_name().to_string_lossy().into_owned())
-            .filter(|nev| nev != "0.jpg")
+            .filter(|nev| lap_neve_e(nev))
             .collect();
         nevek.sort();
         nevek
@@ -289,7 +350,7 @@ fn tab_szokoz_es_nyilak_a_picasapy_sorrendjeben() -> Result<(), String> {
 fn a_listak_minden_sora_kattinthato_es_egyszerre_egy_nyilik() -> Result<(), String> {
     let mut k = Kornyezet::uj("listak")?;
     k.nyit_menubol()?;
-    // a méret lista 9 sora (370,302 pontnál 430x184), alulról felfelé mind kattintható
+    // a méret lista 9 sora (327,302 pontnál 430x184), alulról felfelé mind kattintható
     for sor in (0..9).rev() {
         k.kattint(500.0, 291.0);
         assert_eq!(k.allapot().get_lista(), 1);
@@ -328,7 +389,7 @@ fn esc_es_megse_utan_semmi_nem_keszul() -> Result<(), String> {
     k.billentyu(Key::Escape);
     assert!(!k.allapot().get_nyitva());
     k.nyit_ujra();
-    k.kattint(771.0, 402.0);
+    k.kattint(728.0, 402.0);
     assert!(!k.allapot().get_nyitva(), "a Mégse nem zárta be");
     std::thread::sleep(Duration::from_millis(200));
     k.porget();
@@ -342,7 +403,8 @@ fn ok_utan_a_lapok_a_lemezen_vannak() -> Result<(), String> {
     let mut k = Kornyezet::uj("ok")?;
     let elotte = std::fs::read(&k.forras).map_err(hiba)?;
     k.nyit_menubol()?;
-    k.kattint(716.0, 402.0);
+    k.var_a_papirra()?;
+    k.kattint(673.0, 402.0);
     assert!(
         !k.allapot().get_nyitva(),
         "elfogadáskor a párbeszéd bezárul"
@@ -358,31 +420,42 @@ fn ok_utan_a_lapok_a_lemezen_vannak() -> Result<(), String> {
         assert_eq!((lap.width(), lap.height()), (160, 120), "{nev}");
     }
     assert_eq!(std::fs::read(&k.forras).map_err(hiba)?, elotte);
-    let gyorstar = k.gyoker.join("gyorstar");
     let vart_papir = crate::poszter_papir::gyors()[0];
-    k.var_amig("a papírméret mentése", |_| {
-        crate::beallitas_tar::ertek(&gyorstar, "paper").as_deref() == Some(vart_papir)
+    k.var_amig("a papírméret mentése", |k| {
+        k.tarolt_papir().as_deref() == Some(vart_papir)
     })?;
     Ok(())
 }
 
 #[test]
-fn az_elkeszult_utolso_lap_megnyilik_a_nezoben() -> Result<(), String> {
+fn az_elkeszult_lapok_ujraolvasas_utan_a_racsban_es_az_utolso_nyilik_meg() -> Result<(), String> {
     let mut k = Kornyezet::uj("megnyitas")?;
+    // valódi beolvasás a rácsban, hogy az újraolvasás is valódi legyen
+    k.ujraolvas()?;
     k.nyit_menubol()?;
-    // a mappafigyelő helyett az utolsó lapot kézzel vesszük fel a rácsba
+    k.kattint(673.0, 402.0);
+    k.var_amig("a négy lap", |k| {
+        k.lapok().len() == 4 && !k.allapot().get_keszul()
+    })?;
+    k.porget();
+    let mappa = k.forras.parent().ok_or("nincs mappa")?.to_path_buf();
+    assert_eq!(
+        k.p.kezelo.figyelo_olvasas.ujraolvasando_elvesz(),
+        [mappa],
+        "a lapok mappájának célzott újraolvasása"
+    );
+    k.ujraolvas()?;
     let utolso = k.forras.with_file_name(LAPOK[3]);
-    k.p.kezelo.allapot.borrow_mut().fotok[1].ut = utolso.clone();
-    k.kattint(716.0, 402.0);
     k.var_amig("a néző megnyílása", |k| k.p.app.get_nezo_nyitva())?;
     assert_eq!(
         k.p.app.get_nezo_cim().to_string(),
         utolso.display().to_string()
     );
-    assert_eq!(
-        k.p.kezelo.allapot.borrow().kijelolt_utak(),
-        [k.forras.clone()]
-    );
+    let allapot = k.p.kezelo.allapot.borrow();
+    // a lapok a forrás elé kerültek, a kijelölés mégis a forrásképen maradt
+    assert_ne!(allapot.foto_id_ut(&k.forras), Some(0), "nem mozdult el");
+    assert_eq!(allapot.kijelolt_utak(), [k.forras.clone()]);
+    drop(allapot);
     assert!(!k.allapot().get_eredmeny_nyitva());
     Ok(())
 }
@@ -395,7 +468,7 @@ fn a_racsba_be_nem_kerulo_lapokat_az_eredmeny_ablak_sorolja_fel() -> Result<(), 
     };
     let mut k = Kornyezet::korlatokkal("eredmeny", korlatok)?;
     k.nyit_menubol()?;
-    k.kattint(716.0, 402.0);
+    k.kattint(673.0, 402.0);
     k.var_amig("az eredmény ablaka", |k| k.allapot().get_eredmeny_nyitva())?;
     let mut vart = vec!["A poszterlapok elkészültek.".to_owned()];
     vart.extend(
@@ -419,7 +492,7 @@ fn a_hibat_az_eredmeny_ablak_mutatja() -> Result<(), String> {
     k.nyit_menubol()?;
     let elso = k.forras.with_file_name(LAPOK[0]);
     std::fs::create_dir(&elso).map_err(hiba)?;
-    k.kattint(716.0, 402.0);
+    k.kattint(673.0, 402.0);
     k.var_amig("a hibaablak", |k| k.allapot().get_eredmeny_nyitva())?;
     let sorok = k.eredmeny_sorok();
     assert_eq!(sorok[0], "A poszterlapokat nem sikerült létrehozni.");
@@ -454,7 +527,7 @@ fn lassu_munkas(
 }
 
 #[test]
-fn az_idokorlat_leallitja_a_munkast_es_addig_nem_indul_uj() -> Result<(), String> {
+fn az_idokorlat_leallitja_a_munkast_es_az_uj_inditas_kulon_fut() -> Result<(), String> {
     let korlatok = Korlatok {
         munka: Duration::from_millis(200),
         munkas: lassu_munkas,
@@ -462,7 +535,7 @@ fn az_idokorlat_leallitja_a_munkast_es_addig_nem_indul_uj() -> Result<(), String
     };
     let mut k = Kornyezet::korlatokkal("idokorlat", korlatok)?;
     k.nyit_menubol()?;
-    k.kattint(716.0, 402.0);
+    k.kattint(673.0, 402.0);
     assert!(k.allapot().get_keszul(), "az állapotsáv mutatja a munkát");
     let most = Instant::now();
     k.p.kezelo.allapotsor_utem(&k.p.app, most);
@@ -477,19 +550,137 @@ fn az_idokorlat_leallitja_a_munkast_es_addig_nem_indul_uj() -> Result<(), String
     assert!(k.allapot().get_keszul(), "a munkás még nem állt le");
     k.szokoz();
     k.nyit_ujra();
-    k.kattint(716.0, 402.0);
-    assert_eq!(
-        k.eredmeny_sorok()[1],
-        "A poszterlapok készítése még folyamatban van."
-    );
-    assert_eq!(LASSU_HIVASOK.load(Ordering::SeqCst), 1, "új futás indult");
+    k.kattint(673.0, 402.0);
+    // a PicasaPy minden elfogadásra új háttérszálat indít
+    k.var_amig("a második futás indulása", |_| {
+        LASSU_HIVASOK.load(Ordering::SeqCst) == 2
+    })?;
     LASSU_ELENGEDVE.store(true, Ordering::SeqCst);
-    k.var_amig("a munkás leállása", |k| !k.allapot().get_keszul())?;
+    k.var_amig("a munkások leállása", |k| !k.allapot().get_keszul())?;
     assert!(k.lapok().is_empty());
     Ok(())
 }
 
-/// Fél másodpercet késik, hogy a bezárás a munka közben érje.
+static KETTO_HIVASOK: AtomicUsize = AtomicUsize::new(0);
+static KETTO_ELENGEDVE: AtomicBool = AtomicBool::new(false);
+
+/// Addig áll, amíg a próba el nem engedi, utána a valódi motorral készít.
+fn varakozo_munkas(
+    forras: &Path,
+    nagyitas: u32,
+    atfedes: bool,
+    megszakitas: &AtomicBool,
+    haladas: &mut dyn FnMut(usize, usize),
+) -> Result<Vec<PathBuf>, String> {
+    KETTO_HIVASOK.fetch_add(1, Ordering::SeqCst);
+    let hatarido = Instant::now() + Duration::from_secs(60);
+    while !KETTO_ELENGEDVE.load(Ordering::SeqCst) {
+        if Instant::now() > hatarido {
+            return Err("a próba nem engedte el".to_owned());
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    crate::poszter::poszter_keszit(forras, nagyitas, atfedes, megszakitas, haladas)
+}
+
+/// A két kép lapjai: mindkét futás a saját forrásának lapjait írta meg.
+fn ket_kep_lapjai(masik: &str) -> Vec<String> {
+    let mut vart: Vec<String> = ["0.jpg", masik]
+        .iter()
+        .flat_map(|alap| {
+            let alap = alap.trim_end_matches(".jpg").trim_end_matches(".png");
+            ["0-0", "1-0", "0-1", "1-1"].map(|hely| format!("{hely}-{alap}.jpg"))
+        })
+        .collect();
+    vart.sort_unstable();
+    vart
+}
+
+#[test]
+fn futo_poszter_mellett_a_masodik_is_elindul() -> Result<(), String> {
+    let korlatok = Korlatok {
+        munkas: varakozo_munkas,
+        ..Korlatok::default()
+    };
+    let mut k = Kornyezet::korlatokkal("ketto", korlatok)?;
+    k.kep_a_helyere(1, "masik.png")?;
+    k.nyit_menubol()?;
+    k.kattint(673.0, 402.0);
+    k.p.kep_kattintas(1, &[])?;
+    k.menubol_nyit()?;
+    k.kattint(673.0, 402.0);
+    k.var_amig("a két futás indulása", |_| {
+        KETTO_HIVASOK.load(Ordering::SeqCst) == 2
+    })?;
+    assert!(!k.allapot().get_eredmeny_nyitva(), "a második elutasítva");
+    assert!(k.allapot().get_keszul());
+    KETTO_ELENGEDVE.store(true, Ordering::SeqCst);
+    k.var_amig("mindkét futás vége", |k| !k.allapot().get_keszul())?;
+    assert_eq!(k.lapok(), ket_kep_lapjai("masik.png"));
+    Ok(())
+}
+
+#[test]
+fn tobb_kijelolt_kepnel_az_elsonek_kattintott_a_forras() -> Result<(), String> {
+    let mut k = Kornyezet::uj("sorrend")?;
+    k.kep_a_helyere(1, "masodik.png")?;
+    k.kep_a_helyere(4, "otodik.png")?;
+    // kattintás az 5. képre, Ctrl+kattintás a 2. képre: az 5.-ből készül
+    k.p.kep_kattintas(4, &[])?;
+    k.p.kep_kattintas(1, &[Key::Control])?;
+    k.menubol_nyit()?;
+    k.kattint(673.0, 402.0);
+    k.var_amig("a négy lap", |k| {
+        k.lapok().len() == 4 && !k.allapot().get_keszul()
+    })?;
+    assert!(
+        k.lapok().iter().all(|nev| nev.ends_with("-otodik.jpg")),
+        "{:?}",
+        k.lapok()
+    );
+    Ok(())
+}
+
+#[test]
+fn kijeloles_nelkul_a_parbeszed_nem_nyilik() -> Result<(), String> {
+    let mut k = Kornyezet::uj("ures")?;
+    k.nyit_ujra();
+    assert!(!k.allapot().get_nyitva());
+    Ok(())
+}
+
+#[test]
+fn a_valasztott_nagyitas_es_atfedes_a_lapokig_jut() -> Result<(), String> {
+    let mut k = Kornyezet::uj("nagyitas")?;
+    k.nyit_menubol()?;
+    // a méret lista 3. sora a 400%, utána az átfedés jelölője
+    k.kattint(500.0, 291.0);
+    k.kattint(500.0, 354.0);
+    k.kattint(300.0, 361.0);
+    assert_eq!(
+        (k.allapot().get_nagyitas_index(), k.allapot().get_atfedes()),
+        (2, true)
+    );
+    k.kattint(673.0, 402.0);
+    k.var_amig("a tizenhat lap", |k| {
+        k.lapok().len() == 16 && !k.allapot().get_keszul()
+    })?;
+    // 320x240, 4x4 rész: 80x60-as cella, a belső széleken 8 illetve 6 képpont átfedés
+    for (nev, meret) in [
+        ("0-0-0.jpg", (88, 66)),
+        ("1-1-0.jpg", (96, 72)),
+        ("3-3-0.jpg", (88, 66)),
+    ] {
+        let lap = image::open(k.forras.with_file_name(nev)).map_err(hiba)?;
+        assert_eq!((lap.width(), lap.height()), meret, "{nev}");
+    }
+    Ok(())
+}
+
+static BEZARAS_ELENGEDVE: AtomicBool = AtomicBool::new(false);
+
+/// Az elengedésig áll, hogy a bezárás biztosan munka közben érje; a második
+/// kép futása utána még késik, hogy a bezárás mindkettőt kénytelen legyen bevárni.
 fn keso_munkas(
     forras: &Path,
     nagyitas: u32,
@@ -497,7 +688,13 @@ fn keso_munkas(
     megszakitas: &AtomicBool,
     haladas: &mut dyn FnMut(usize, usize),
 ) -> Result<Vec<PathBuf>, String> {
-    std::thread::sleep(Duration::from_millis(500));
+    let hatarido = Instant::now() + Duration::from_secs(60);
+    while !BEZARAS_ELENGEDVE.load(Ordering::SeqCst) && Instant::now() < hatarido {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    if forras.ends_with("masik.png") {
+        std::thread::sleep(Duration::from_millis(700));
+    }
     crate::poszter::poszter_keszit(forras, nagyitas, atfedes, megszakitas, haladas)
 }
 
@@ -508,13 +705,21 @@ fn a_bezaras_bevarja_a_lapokat() -> Result<(), String> {
         ..Korlatok::default()
     };
     let mut k = Kornyezet::korlatokkal("bezaras", korlatok)?;
+    k.kep_a_helyere(1, "masik.png")?;
     k.nyit_menubol()?;
-    k.kattint(716.0, 402.0);
-    assert!(k.lapok().is_empty(), "a munkás még késik");
+    k.kattint(673.0, 402.0);
+    k.p.kep_kattintas(1, &[])?;
+    k.menubol_nyit()?;
+    k.kattint(673.0, 402.0);
+    assert!(k.lapok().is_empty(), "a munkások még késnek");
+    let elengedo = std::thread::spawn(|| {
+        std::thread::sleep(Duration::from_millis(300));
+        BEZARAS_ELENGEDVE.store(true, Ordering::SeqCst);
+    });
     // a program bezárásakor az őrző megy el először
     drop(k.orzo.take());
-    let mut vart = LAPOK;
-    vart.sort_unstable();
-    assert_eq!(k.lapok(), vart);
-    Ok(())
+    assert_eq!(k.lapok(), ket_kep_lapjai("masik.png"));
+    elengedo
+        .join()
+        .map_err(|_| "az elengedő szál pánikolt".to_owned())
 }

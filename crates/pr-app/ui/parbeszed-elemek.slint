@@ -4,6 +4,8 @@
 export component PicasaGomb inherits Rectangle {
     in property <string> felirat;
     in property <bool> engedelyezett: true;
+    // a fő tett zöld gombja (PicasaPy `accent: Theme.picasaGreen`, #929)
+    in property <bool> zold;
     // vízszintes finomhangolás, ahol a Qt törtszélességű szövege 1 képponttal odébb ül (#629)
     in property <length> felirat-eltolas: 0px;
     callback kattintva();
@@ -15,22 +17,26 @@ export component PicasaGomb inherits Rectangle {
     border-width: 1px;
     border-radius: 2.5px;
     // a letiltott gombot a PicasaPy 25%-os átlátszósággal rajzolja: ezek a #eaeaea lapon mért színei
-    border-color: root.engedelyezett ? #bbbbbb : #dedede;
+    border-color: !root.engedelyezett ? #dedede : root.zold ? #2d6e00 : #bbbbbb;
     background: !root.engedelyezett
         ? @linear-gradient(180deg, #ececec 0%, #e3e3e3 100%)
-        : root.lenyomva
-            ? @linear-gradient(180deg, #a4a19d 0%, #cbc6c2 100%)
-            : @linear-gradient(180deg, #f9f9f9 0%, #d0d0d0 100%);
+        : root.zold
+            ? (root.lenyomva
+                ? @linear-gradient(180deg, #3e9500 0%, #317700 100%)
+                : @linear-gradient(180deg, #4ab300 0%, #3b8f00 100%))
+            : root.lenyomva
+                ? @linear-gradient(180deg, #a4a19d 0%, #cbc6c2 100%)
+                : @linear-gradient(180deg, #f9f9f9 0%, #d0d0d0 100%);
 
     // rámutatás: belső árnyék a felső és a bal szélen
-    if root.felette: Rectangle {
+    if root.felette && !root.zold: Rectangle {
         x: 1px;
         y: 1px;
         width: parent.width - 2px;
         height: 2px;
         background: #d6d6d6;
     }
-    if root.felette: Rectangle {
+    if root.felette && !root.zold: Rectangle {
         x: 1px;
         y: 1px;
         width: 2px;
@@ -43,7 +49,7 @@ export component PicasaGomb inherits Rectangle {
         y: (parent.height - self.height) / 2 + 1px;
         text: root.felirat;
         // a tinta 80%-os átlátszatlansággal
-        color: root.engedelyezett ? #1c1b19cc : #bebebd;
+        color: !root.engedelyezett ? #bebebd : root.zold ? #ffffff : #1c1b19cc;
     }
     terulet := TouchArea {
         enabled: root.engedelyezett;

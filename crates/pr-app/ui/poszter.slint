@@ -1,14 +1,16 @@
 // A Poszter készítése (#929): a PicasaPy PosterCreateDialog.qml és CreateResultDialog.qml
-// futtatott, mért elrendezése. A tartalom a PicasaPy-ban kilóg a 440 képpontos keretből
-// (a tanács nem tördelődik, a listák és a gombok vele szélesednek); a mérce a futtatott
-// program, ezért itt is kilóg, de minden látható vezérlő kattintható.
+// futtatott, mért elrendezése. A PicasaPy 440 képpontos keretéből a tartalom kilóg, mert ott
+// a tanács nem tördelődik; az eredeti Picasában ilyen nincs, ezért itt a keret 526 képpont
+// széles, és mindent körbefog. A vezérlők mérete és egymáshoz mért helye a PicasaPy szerinti.
 
-import { Gomb } from "parbeszed-elemek.slint";
+import { Gomb, PicasaGomb } from "parbeszed-elemek.slint";
 
 export global PoszterAllapot {
     in-out property <bool> nyitva: false;
     in-out property <int> nagyitas-index: 0;
     in-out property <int> papir-index: 0;
+    // a felhasználó nyúlt a papírmérethez: a késve beolvasott tárolt érték nem írja felül
+    in-out property <bool> papir-erintve: false;
     in-out property <string> papir-1: "10x15";
     in-out property <string> papir-2: "20x25";
     in-out property <bool> atfedes: false;
@@ -43,6 +45,7 @@ export global PoszterAllapot {
             self.nagyitas-index = sor;
         } else if (self.lista == 2) {
             self.papir-index = sor;
+            self.papir-erintve = true;
         }
         self.lista = 0;
     }
@@ -60,6 +63,7 @@ export global PoszterAllapot {
             self.nagyitas-index = max(0, min(self.nagyitasok.length - 1, self.nagyitas-index + irany));
         } else if (self.fokusz == 1) {
             self.papir-index = max(0, min(1, self.papir-index + irany));
+            self.papir-erintve = true;
         }
     }
 
@@ -189,7 +193,7 @@ component PoszterListaKeret inherits Rectangle {
 }
 
 component PoszterBeallitas inherits Rectangle {
-    property <length> keret-szel: min(440px, root.width - 32px);
+    property <length> keret-szel: min(526px, root.width - 32px);
     property <length> keret-x: round((root.width - self.keret-szel) / 2 / 1px) * 1px;
     property <length> keret-y: round((root.height - 246px) / 2 / 1px) * 1px;
 
@@ -266,23 +270,25 @@ component PoszterBeallitas inherits Rectangle {
                 PoszterAllapot.atfedes = !PoszterAllapot.atfedes;
             }
         }
-        Gomb {
+        PicasaGomb {
             x: 417px;
             y: 171px;
-            szelesseg: 38px;
-            magassag: 29px;
+            width: 38px;
+            height: 29px;
             felirat: "OK";
             zold: true;
+            // a Qt törtszélességű felirata 1 képponttal jobbra ül
+            felirat-eltolas: 1px;
             kattintva => {
                 PoszterAllapot.fokusz = 3;
                 PoszterAllapot.ok-kerve();
             }
         }
-        Gomb {
+        PicasaGomb {
             x: 463px;
             y: 171px;
-            szelesseg: 57px;
-            magassag: 29px;
+            width: 57px;
+            height: 29px;
             felirat: "Mégse";
             kattintva => {
                 PoszterAllapot.fokusz = 4;

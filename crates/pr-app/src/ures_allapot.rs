@@ -32,6 +32,8 @@ pub struct OlvasasJelzo {
     allapot: Mutex<Olvasas>,
     figyelo_leallt: AtomicBool,
     aktiv_mappa: Mutex<Option<PathBuf>>,
+    /// A program által írt mappák, amelyeket a figyelő a következő körben újraolvas (#929).
+    ujraolvasando: Mutex<Vec<PathBuf>>,
 }
 
 /// Amíg él, a jelző olvasást mutat; pánikoló olvasás után sem ragad be.
@@ -83,6 +85,22 @@ impl OlvasasJelzo {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone()
+    }
+
+    /// A figyelő a következő körben a mappát akkor is bejárja, ha csak egyszer olvasta be.
+    pub(crate) fn ujraolvasast_ker(&self, mappa: PathBuf) {
+        self.kertek().push(mappa);
+    }
+
+    /// Az eddig kért mappák, a kérések sora kiürül.
+    pub(crate) fn ujraolvasando_elvesz(&self) -> Vec<PathBuf> {
+        std::mem::take(&mut self.kertek())
+    }
+
+    fn kertek(&self) -> MutexGuard<'_, Vec<PathBuf>> {
+        self.ujraolvasando
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
     }
 
     pub(crate) fn figyelo_leallit(&self) {

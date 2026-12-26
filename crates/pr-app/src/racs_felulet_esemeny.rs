@@ -48,4 +48,6 @@ pub(crate) enum FeluletiEsemeny {
     RejtettJelszoTorlesKerve,
     RejtettJelszoMegse,
     TulajdonsagokKapcsol,
+    /// Egy mappába a program új képeket írt: a figyelő olvassa újra (poszter, #929).
+    MappaUjraolvasas(PathBuf),
 }
