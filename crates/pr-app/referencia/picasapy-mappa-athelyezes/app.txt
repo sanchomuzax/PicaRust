@@ -1,0 +1,24 @@
+== app ==
+aktiv elotte: <K>/Nyári képek
+kezdohely: file://<K>/Nyári képek
+hibak: []
+aktiv utana: <K>/Nyári képek
+Cél mappa/
+Cél mappa/Nyári képek/
+Cél mappa/Nyári képek/.picasa.ini 63
+Cél mappa/Nyári képek/kep0.jpg 1829
+Cél mappa/Nyári képek/kep1.jpg 1829
+Cél mappa/kep0.jpg 1830
+Cél mappa/kep1.jpg 1830
+index mappa: <K>/Cél mappa
+index mappa: <K>/Cél mappa/Nyári képek
+index kep: (1, 1, 'kep0.jpg', 'photo', 1830, 1798282011652114756, 0, 0, None, None, 0, 0, None, None, None, 1, 320, 240, None, None, None, None, 0, None, None, None, None, None, None, 1798282011652114756)
+index kep: (2, 1, 'kep1.jpg', 'photo', 1830, 1798282011652674609, 0, 0, None, None, 0, 0, None, None, None, 1, 320, 240, None, None, None, None, 0, None, None, None, None, None, None, 1798282011652674609)
+index kep: (5, 3, 'kep0.jpg', 'photo', 1829, 1798282011650801862, 0, 0, None, None, 0, 0, None, None, None, 1, 320, 240, None, None, None, None, 0, None, None, None, None, None, None, 1798282011650801862)
+index kep: (6, 3, 'kep1.jpg', 'photo', 1829, 1798282011651445105, 0, 0, None, None, 0, 0, None, None, None, 1, 320, 240, None, None, None, None, 0, None, None, None, None, None, None, 1798282011651445105)
+kivulre, index mappa: <K>/Cél mappa
+kivulre, aktiv: <K>/Nyári képek
+mappa-menu-elo 153 335 245 29 enabled=True
+mappa-menu-szurke 153 335 245 29 enabled=False
+helyi-menu-elo 21 430 204 29 enabled=True
+helyi-menu-szurke 21 430 204 29 enabled=False

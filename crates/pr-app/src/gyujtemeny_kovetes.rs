@@ -46,6 +46,29 @@ impl Kovetes {
         }
     }
 
+    /// A kívülről érkező sorok, az általunk írt mappák besorolását megtartva: a sorok az írás
+    /// előtt is beolvashatók voltak. A más programbeli változást a figyelő hozza.
+    fn sajat_megtartasa(
+        &self,
+        regi: &[MappaRendezesiSor],
+        uj: Vec<MappaRendezesiSor>,
+    ) -> Vec<MappaRendezesiSor> {
+        let ismert: HashMap<&str, &Option<String>> = regi
+            .iter()
+            .filter(|sor| self.irva.contains_key(Path::new(&sor.ut)))
+            .map(|sor| (sor.ut.as_str(), &sor.kategoria))
+            .collect();
+        uj.into_iter()
+            .map(|sor| match ismert.get(sor.ut.as_str()) {
+                Some(&kategoria) => MappaRendezesiSor {
+                    kategoria: kategoria.clone(),
+                    ..sor
+                },
+                None => sor,
+            })
+            .collect()
+    }
+
     /// Az olvasás szerinti sorok; a saját írásunk előtt olvasott mappáé nem változik, azt a
     /// figyelő a megváltozott fájl miatt újra elolvassa.
     fn alkalmaz(
@@ -72,6 +95,13 @@ impl Kovetes {
 }
 
 impl OldalsavKezelo {
+    /// A kívülről érkező sorok a saját írásaink besorolásának megtartásával.
+    pub(crate) fn sajat_megtartasaval(&self, uj: Vec<MappaRendezesiSor>) -> Vec<MappaRendezesiSor> {
+        self.gyujtemeny
+            .kovetes
+            .sajat_megtartasa(&self.nezet_sorok, uj)
+    }
+
     /// A figyelő által újraolvasott besorolások. Induláskor az index sorai adják.
     pub(crate) fn kategoriakat_frissit(&mut self, app: &AppWindow, kategoriak: MappaKategoriak) {
         if !self.volt_nezet_adat {

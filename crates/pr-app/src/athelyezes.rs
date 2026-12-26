@@ -22,6 +22,8 @@ use crate::mentes_masolat::eredeti::allapotfajl;
 mod fajl;
 #[path = "athelyezes_kiserok.rs"]
 pub(crate) mod kisero;
+#[path = "athelyezes_mappa.rs"]
+pub(crate) mod mappa;
 #[path = "athelyezes_naptar.rs"]
 pub mod naptar;
 #[path = "athelyezes_uj_mappa.rs"]

@@ -19,6 +19,7 @@ export global AthelyezesAllapot {
     // hamis: Fájl > Áthelyezés új mappába, és ugyanez a kép helyi menüjéből; igaz: Fájl > Új album
     callback uj-mappa-kert(bool);
     // Fájl > Átnevezés (F2) és Kép menü Átnevezés (#599)
+    callback mappa-athelyezes-kert(string);
     callback atnevezes-kert(); pure callback atnevezes-szures(string, string) -> string;
     in-out property <string> atnevezes-nev; in property <string> atnevezes-nyitott-nev;
     in property <int> atnevezes-db; in property <bool> atnevezes-engedelyezett;
