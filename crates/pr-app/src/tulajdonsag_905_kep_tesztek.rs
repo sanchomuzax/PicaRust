@@ -19,8 +19,8 @@ const SZELES: u32 = 1000;
 const MAGAS: u32 = 680;
 /// (név, x, y, szélesség, magasság, az eltérés határa ezrelékben)
 ///
-/// A fájlnévsor határa 7%: a PicasaPy Qt-je a 12 px-es félkövér betűt függőlegesen hinteli (a sor
-/// teteje 1 px-szel magasabb), a Slint szoftveres rajzolója nem hintel. Azonos elrendezésnél itt
+/// A fájlnévsor határa 7%: a PicasaPy Qt-je a 12 px-es félkövér betűt függőlegesen képponthoz
+/// igazítja (a sor teteje 1 px-szel magasabb), a Slint szoftveres rajzolója nem. Azonos elrendezésnél itt
 /// 6,2% a mért eltérés, egyetlen képpontos elcsúszás már 12% fölötti értéket ad.
 const TERULETEK: [(&str, u32, u32, u32, u32, usize); 6] = [
     ("fejlec", 720, 64, 280, 30, 50),

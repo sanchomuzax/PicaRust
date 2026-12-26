@@ -85,8 +85,8 @@ fn a_tiltott_pont_billentyuje_semmit_nem_valtoztat() -> Result<(), String> {
             kapcsolasok.set(0);
             proba.billentyuzik(billentyu)?;
             if nezoben && *billentyu == "Alt+Enter" {
-                // Az eredeti Picasa a nézőben is a Tulajdonságokat kapcsolja vele (gyorsbill_elteresek
-                // `alt-enter`, #905); a PicasaPy ilyenkor a sima Enterrel zár.
+                // Az eredeti Picasa a nézőben is a Tulajdonságokat kapcsolja vele (az eltérések
+                // listájában `alt-enter`, #905); a PicasaPy ilyenkor a sima Enterrel zár.
                 assert_eq!(proba.lenyomat(), elotte, "{billentyu} a nézőben");
                 assert_eq!(
                     kapcsolasok.get(),
