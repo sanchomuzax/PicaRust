@@ -19,6 +19,7 @@ use crate::beallitas_tar;
 use crate::felulet_generalt::{
     BeallitasokAllapot, BeallitasokSugoSzoveg, HibasavAllapot, ImportalasAllapot,
 };
+use crate::mappalista_nezet::TaroltErtek;
 use crate::menusor_felulet::{vegrehajt, Parancs};
 
 const KULCS_CEL: &str = "import/defaultdestination";
@@ -359,15 +360,44 @@ fn a_halozatra_mutato_link_celja_nem_figyelheto_874() {
         "a link célja már figyelt mappa alatt van"
     );
     // a figyelt gyökér maga is link, a cél a mutatott mappában van
+    let meghajto = if cfg!(windows) { "C:" } else { "" };
     let felvett = importcel_celja(
-        "/kepek/link/2026",
-        &["/kepek/link".to_owned()],
-        false,
+        &format!("{meghajto}/kepek/link/2026"),
+        &[format!("{meghajto}/kepek/link")],
+        cfg!(windows),
         halozati,
         |ut| PathBuf::from(ut.to_string_lossy().replace("/kepek/link", "/masik")),
         |_| true,
     );
     assert_eq!(felvett, None, "a linkként figyelt gyökér alatti cél");
+}
+
+// az importálás, az exportálás és a Beállítások külön szálon ment ugyanabba a fájlba
+#[test]
+fn a_parhuzamos_mentesek_egymas_kulcsait_nem_irjak_felul_874() -> Result<(), String> {
+    let p = Kornyezet::uj("parhuzamos")?;
+    let gyorstar = p.munka.0.join("parhuzamos-gyorstar");
+    let szalak: Vec<_> = ["egy", "ketto", "harom", "negy"]
+        .into_iter()
+        .map(|kulcs| {
+            let gyorstar = gyorstar.clone();
+            std::thread::spawn(move || {
+                for ertek in 0..50 {
+                    let uj = [(kulcs, TaroltErtek::Szoveg(ertek.to_string()))];
+                    beallitas_tar::kiir(&gyorstar, &uj)?;
+                    let vissza = beallitas_tar::ertek(&gyorstar, kulcs);
+                    if vissza != Some(ertek.to_string()) {
+                        return Err(format!("{kulcs}: {ertek} helyett {vissza:?}"));
+                    }
+                }
+                Ok(())
+            })
+        })
+        .collect();
+    for szal in szalak {
+        szal.join().map_err(|_| "a mentő szál pánikolt")??;
+    }
+    Ok(())
 }
 
 #[cfg(unix)]
