@@ -1,0 +1,207 @@
+//! A saját gyűjtemények sorainak előállítása az oldalsávhoz.
+
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+
+use pr_index::mappa_rendezes::MappaRendezesiSor;
+use pr_ini::folder_category::{OTHER_STUFF_CATEGORY, PROJECTS_CATEGORY};
+
+use super::elvalasztok::lapos_mappa_sor;
+use super::{Csoport, OldalsavSor};
+use crate::gyujtemeny_lista::{self, kulcs, Gyujtemeny};
+
+/// A felhasználó egy változtatása a gyűjtemények listáján.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Valtas {
+    Uj(String),
+    Atnevezes {
+        regi: String,
+        uj: String,
+    },
+    Torol(String),
+    /// A fejléc becsukva (igaz) vagy kinyitva.
+    Csukott(String, bool),
+    /// A gyűjtemény bezárva (igaz) vagy megnyitva.
+    Bezart(String, bool),
+}
+
+/// Egy mappa sora a Projektek vagy az Egyebek szakaszban.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct BeepitettSor {
+    pub(crate) nev: String,
+    pub(crate) db: i32,
+    pub(crate) ut: String,
+}
+
+fn alkalmaz(lista: &[Gyujtemeny], valtas: &Valtas) -> Vec<Gyujtemeny> {
+    match valtas {
+        Valtas::Uj(nev) => gyujtemeny_lista::hozzaad(lista, nev),
+        Valtas::Atnevezes { regi, uj } => gyujtemeny_lista::atnevez(lista, regi, uj),
+        Valtas::Torol(nev) => gyujtemeny_lista::torol(lista, nev),
+        Valtas::Csukott(nev, csukott) => gyujtemeny_lista::csukott_beallit(lista, nev, *csukott),
+        Valtas::Bezart(nev, bezart) => gyujtemeny_lista::bezart_beallit(lista, nev, *bezart),
+    }
+}
+
+/// A Projektek és az Egyebek mappái a saját szakaszukban állnak, nem a Mappák listáján.
+pub(super) fn kulon_szakaszban(kategoria: Option<&str>) -> bool {
+    [PROJECTS_CATEGORY, OTHER_STUFF_CATEGORY]
+        .iter()
+        .any(|beepitett| ilyen(kategoria, beepitett))
+}
+
+fn ilyen(kategoria: Option<&str>, beepitett: &str) -> bool {
+    kategoria.is_some_and(|k| k.trim().eq_ignore_ascii_case(beepitett))
+}
+
+impl super::OldalsavModell {
+    /// A tárolt gyűjtemény-definíciók átvétele; a mappákban talált újak a végükre kerülnek. A
+    /// beállítás megérkezése előtt végzett változtatások a tárolt listára is érvényesek.
+    pub(crate) fn gyujtemenyek_betoltese(&mut self, adat: &str) {
+        let lista = self
+            .koztes_valtasok
+            .iter()
+            .fold(gyujtemeny_lista::dekodol(adat), |lista, valtas| {
+                alkalmaz(&lista, valtas)
+            });
+        self.koztes_valtasok = Vec::new();
+        self.gyujtemenyek_betoltve = true;
+        self.gyujtemenyek_beallit(lista);
+    }
+
+    /// Igaz, ha a tárolt definíciók már megérkeztek; addig nem szabad menteni.
+    pub(crate) fn gyujtemenyek_betoltve(&self) -> bool {
+        self.gyujtemenyek_betoltve
+    }
+
+    /// A felhasználó változtatása; a betöltés előtt a tárolt listára is feljegyzi.
+    pub(crate) fn gyujtemeny_valtas(&mut self, valtas: Valtas) {
+        let lista = alkalmaz(&self.gyujtemenyek, &valtas);
+        if !self.gyujtemenyek_betoltve {
+            self.koztes_valtasok.push(valtas);
+        }
+        self.gyujtemenyek_beallit(lista);
+    }
+
+    /// A gyűjtemények mostani listája, a fejlécek sorrendjében.
+    pub(crate) fn gyujtemenyek(&self) -> &[Gyujtemeny] {
+        &self.gyujtemenyek
+    }
+
+    fn gyujtemenyek_beallit(&mut self, lista: Vec<Gyujtemeny>) {
+        self.gyujtemenyek = talaltakkal(&lista, &self.lapos_sorok);
+        self.ujraepit();
+    }
+
+    /// A Projektek szakasz mappái név szerint; a rejtettek a rejtett csoportban állnak.
+    pub(crate) fn projekt_sorok(&self) -> Vec<BeepitettSor> {
+        self.beepitett_sorok(PROJECTS_CATEGORY)
+    }
+
+    /// Az Egyebek szakasz mappái név szerint.
+    pub(crate) fn egyeb_sorok(&self) -> Vec<BeepitettSor> {
+        self.beepitett_sorok(OTHER_STUFF_CATEGORY)
+    }
+
+    fn beepitett_sorok(&self, beepitett: &str) -> Vec<BeepitettSor> {
+        let mut sorok: Vec<BeepitettSor> = self
+            .lapos_sorok
+            .iter()
+            .filter(|sor| !self.rejtett_lapos_utak.contains(&sor.ut))
+            .filter(|sor| ilyen(sor.kategoria.as_deref(), beepitett))
+            .map(|sor| BeepitettSor {
+                nev: sor.nev.clone(),
+                db: i32::try_from(sor.kep_db).unwrap_or(i32::MAX),
+                ut: sor.ut.clone(),
+            })
+            .collect();
+        sorok.sort_by_key(|sor| kulcs(&sor.nev));
+        sorok
+    }
+
+    pub(crate) fn gyujtemeny_bezart(&self, nev: &str) -> bool {
+        self.gyujtemenyek
+            .iter()
+            .any(|gy| gy.bezart && kulcs(&gy.nev) == kulcs(nev))
+    }
+
+    /// A bezárt gyűjtemények mappái: a képeik nem látszanak a rácsban.
+    pub(crate) fn zart_mappak(&self) -> HashSet<PathBuf> {
+        zartak(&self.gyujtemenyek, &self.lapos_sorok)
+    }
+
+    /// Igaz, ha a gyűjtemény bezárása után egyetlen képes mappa sem maradna.
+    pub(crate) fn zaras_mindent_elrejt(&self, nev: &str) -> bool {
+        let utana = zartak(
+            &gyujtemeny_lista::bezart_beallit(&self.gyujtemenyek, nev, true),
+            &self.lapos_sorok,
+        );
+        let mut kepesek = self
+            .lapos_sorok
+            .iter()
+            .filter(|sor| sor.kep_db > 0)
+            .peekable();
+        kepesek.peek().is_some() && kepesek.all(|sor| utana.contains(Path::new(&sor.ut)))
+    }
+}
+
+fn zartak(lista: &[Gyujtemeny], sorok: &[MappaRendezesiSor]) -> HashSet<PathBuf> {
+    let zart: HashSet<String> = lista
+        .iter()
+        .filter(|gy| gy.bezart)
+        .map(|gy| kulcs(&gy.nev))
+        .collect();
+    sorok
+        .iter()
+        .filter(|sor| {
+            sor.kategoria
+                .as_deref()
+                .is_some_and(|k| zart.contains(&kulcs(k)))
+        })
+        .map(|sor| PathBuf::from(&sor.ut))
+        .collect()
+}
+
+/// A lista a mappasorokban talált gyűjteményekkel kiegészítve.
+pub(super) fn talaltakkal(lista: &[Gyujtemeny], sorok: &[MappaRendezesiSor]) -> Vec<Gyujtemeny> {
+    gyujtemeny_lista::egyesit(
+        lista,
+        sorok.iter().filter_map(|sor| sor.kategoria.as_deref()),
+    )
+}
+
+/// Gyűjteményenként a fejléc a mappák számával, alatta a mappasorok az útvonaluk szerint
+/// (PicasaPy `merge_custom_collections`). Az üres gyűjtemény fejléce is látszik; a becsukott és a
+/// bezárt gyűjtemény sorai nem.
+pub(super) fn sorok(lista: &[Gyujtemeny], mappak: &[MappaRendezesiSor]) -> Vec<OldalsavSor> {
+    let mut kimenet = Vec::new();
+    for gyujtemeny in lista {
+        let nev_kulcs = kulcs(&gyujtemeny.nev);
+        let mut sajat: Vec<_> = mappak
+            .iter()
+            .filter(|sor| {
+                sor.kategoria
+                    .as_deref()
+                    .is_some_and(|k| kulcs(k) == nev_kulcs)
+            })
+            .collect();
+        sajat.sort_by_key(|sor| kulcs(&sor.ut));
+        kimenet.push(OldalsavSor {
+            fajta: "collection",
+            nev: gyujtemeny.nev.clone(),
+            ut: format!("collection:{}", gyujtemeny.nev),
+            db: i32::try_from(sajat.len()).unwrap_or(i32::MAX),
+            melyseg: 0,
+            van_gyerek: true,
+            kibontva: !gyujtemeny.csukott,
+            ..OldalsavSor::default()
+        });
+        if !gyujtemeny.csukott && !gyujtemeny.bezart {
+            kimenet.extend(sajat.into_iter().map(|sor| OldalsavSor {
+                csoport: Csoport::Gyujtemeny,
+                ..lapos_mappa_sor(sor)
+            }));
+        }
+    }
+    kimenet
+}
