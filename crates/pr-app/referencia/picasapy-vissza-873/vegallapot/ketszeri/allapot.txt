@@ -1,0 +1,3 @@
+kep=vart
+ido=bemenet
+eredetik=.picasaoriginals/.picasapy-snapshots/kep.1.jpg,.picasaoriginals/kep.jpg

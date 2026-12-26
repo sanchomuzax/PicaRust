@@ -18,6 +18,8 @@ mod arc;
 mod casefold;
 pub mod duplikatum_gyorsitar;
 mod felretetes;
+mod idobelyeg;
+pub use {idobelyeg::IdobelyegFrissites, kepek::felveteli_ido_fajlbol};
 pub mod idorend;
 mod index_albumok;
 mod kepek;
@@ -45,7 +47,7 @@ pub mod pmp_contacts_tar;
 #[cfg(test)]
 mod pmp_contacts_tar_tesztek;
 mod pmp_idozona;
-pub use pmp_idozona::helyi_eltolas;
+pub use {pmp_idozona::helyi_eltolas, pmp_utvonal_kulcs::halozati_utvonal_e};
 pub mod pmp_importer;
 #[cfg(test)]
 mod pmp_importer_tesztek;

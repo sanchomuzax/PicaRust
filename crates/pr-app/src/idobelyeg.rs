@@ -153,6 +153,20 @@ pub fn uj_idok(
         .collect()
 }
 
+/// Igaz, ha a szöveg egy `óó:pp:mm` idő eleje (az üres is). A PicasaPy időmezője
+/// (`RegularExpressionValidator`) csak az ilyen eredményű szerkesztést engedi meg.
+#[must_use]
+pub fn ido_eleje(szoveg: &str) -> bool {
+    szoveg.len() <= 8
+        && szoveg.chars().enumerate().all(|(hely, jel)| match hely {
+            0 => matches!(jel, '0'..='2'),
+            1 if szoveg.starts_with('2') => matches!(jel, '0'..='3'),
+            2 | 5 => jel == ':',
+            3 | 6 => matches!(jel, '0'..='5'),
+            _ => jel.is_ascii_digit(),
+        })
+}
+
 /// Egy mező ideje a Python `str.strip()` után: ott a 0x1C-0x1F elválasztó jelek is térközök.
 fn mezo_ideje(szoveg: &str) -> Option<Idopont> {
     Idopont::elemez(

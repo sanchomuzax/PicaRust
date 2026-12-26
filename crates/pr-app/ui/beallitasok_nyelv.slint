@@ -71,7 +71,7 @@ export component NyelvFelirat inherits Rectangle {
 
         if sor.kod == root.kod: Text {
             x: 6px;
-            y: (parent.height - self.height) / 2 + 1px;
+            y: (parent.height - self.height) / 2;
             width: max(0px, parent.width - 26px);
             text: NyelvKatalogus.felirat(sor, root.utotag);
             font-size: 12px;
@@ -88,8 +88,17 @@ export component NyelvLista inherits Rectangle {
     in property <string> utotag;
     callback valasztva(string);
 
-    // az egér alatti sor; -1, amíg a mutató nem járt a listán
-    property <int> lebego: -1;
+    // a kiemelt sor: nyitáskor a kiválasztott nyelv, utána az egér vagy a nyilak viszik
+    in-out property <int> lebego: -1;
+    // minden billentyűs lépésnél nő: ekkor a kiemelt sor a látható részbe gördül
+    in property <int> lepes;
+    changed lepes => {
+        if (root.lebego * root.sor-magas < -flick.viewport-y) {
+            flick.viewport-y = -root.lebego * root.sor-magas;
+        } else if ((root.lebego + 1) * root.sor-magas > flick.height - flick.viewport-y) {
+            flick.viewport-y = flick.height - (root.lebego + 1) * root.sor-magas;
+        }
+    }
     property <length> sor-magas: 20px;
     property <length> teljes: NyelvKatalogus.sorok.length * sor-magas;
     property <length> huvelyk-magas: max(24px, floor(flick.height * (flick.height / teljes) / 1px) * 1px);
@@ -127,6 +136,7 @@ export component NyelvLista inherits Rectangle {
             // nyitáskor a kiválasztott nyelv a lista tetejére kerül
             init => {
                 if (sor.kod == root.kijelolt) {
+                    root.lebego = i;
                     flick.viewport-y = -max(0px, min(i * root.sor-magas, root.teljes - flick.height));
                 }
             }
@@ -193,4 +203,160 @@ export component NyelvLista inherits Rectangle {
             }
         }
     }
+}
+
+// A Beállítások párbeszéd Shift+F1 súgója (#874).
+export component BeallitasokSugo inherits Rectangle {
+    callback bezaras();
+
+    background: #00000066;
+    TouchArea { }
+
+    Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: min(460px, parent.width - 48px);
+        height: 290px;
+        background: #eaeaea;
+        border-width: 1px;
+        border-color: #b4b4b4;
+
+        Text {
+            x: 16px;
+            y: 12px;
+            width: parent.width - 32px;
+            text: "Beállítások - Súgó";
+            font-size: 13px;
+            font-weight: 700;
+            color: #1c1b19;
+        }
+        Text {
+            x: 16px;
+            y: 40px;
+            width: parent.width - 32px;
+            height: parent.height - 92px;
+            wrap: word-wrap;
+            font-size: 12px;
+            color: #1c1b19;
+            text: "Az Általános fülön a kezelőfelület (speciális effektusok, segédjelölések, egykattintásos kilépés a szerkesztőből), a fájlkezelés (másodpéldány-észlelés, gyorsítótár ürítése, megerősítések), az automatikus frissítéskeresés, a nyelv és az importálás alapértelmezett célmappája állítható.\n\nAz OK vagy az Enter elmenti a módosításokat, a Mégse vagy az Esc elveti őket. A nyelvváltás a következő indításkor lép életbe.";
+        }
+        Rectangle {
+            x: parent.width - 74px;
+            y: parent.height - 42px;
+            width: 58px;
+            height: 29px;
+            border-width: 2px;
+            border-color: #83a7bd;
+            border-radius: 2.5px;
+            background: sugo-ta.pressed
+                ? @linear-gradient(180deg, #a4a19d 0%, #cbc6c2 100%)
+                : @linear-gradient(180deg, #f9f9f9 0%, #d0d0d0 100%);
+            Text {
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2 + 1px;
+                text: "OK";
+                color: #1c1b19cc;
+            }
+            sugo-ta := TouchArea {
+                clicked => { root.bezaras(); }
+            }
+        }
+    }
+}
+
+export component BeallitasokGorgetoGomb inherits Rectangle {
+    in property <string> nyil;
+    in property <bool> engedelyezett: true;
+    callback kattintva();
+
+    width: 22px;
+    height: 21px;
+    border-width: 1px;
+    border-radius: 2px;
+    border-color: root.engedelyezett ? #b4b4b4 : #c8c8c8;
+    background: !root.engedelyezett
+        ? #e8e8e8
+        : terulet.pressed
+            ? @linear-gradient(180deg, #d2d2d2 0%, #e4e4e4 100%)
+            : @linear-gradient(180deg, #f4f4f4 0%, #dcdcdc 100%);
+
+    Text {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2 - 1px;
+        text: root.nyil;
+        font-size: 13px;
+        color: root.engedelyezett ? #1c1b19 : #b0aeaa;
+    }
+
+    terulet := TouchArea {
+        enabled: root.engedelyezett;
+        clicked => { root.kattintva(); }
+    }
+}
+
+export component BeallitasokJelolo inherits Rectangle {
+    in property <string> felirat;
+    in property <bool> engedelyezett: true;
+    in property <bool> fokuszban: false;
+    in-out property <bool> ertek;
+    callback kattintva();
+
+    x: 188px;
+    width: 480px;
+    height: 24px;
+
+    if root.fokuszban: Rectangle {
+        x: 23px;
+        y: 2px;
+        width: max(0px, min(parent.width - 24px, szoveg.preferred-width + 6px));
+        height: 20px;
+        border-width: 1px;
+        border-color: #83a7bd;
+    }
+
+    Rectangle {
+        x: 6px;
+        y: 5px;
+        width: 13px;
+        height: 13px;
+        background: root.engedelyezett ? #ffffff : #ebebeb;
+        border-width: 1px;
+        border-color: root.engedelyezett ? #a6a6a6 : #c8c8c8;
+        if root.ertek: Image {
+            x: 0px;
+            y: 0px;
+            width: 13px;
+            height: 13px;
+            opacity: root.engedelyezett ? 1.0 : 0.45;
+            source: @image-url("pipa.svg");
+        }
+    }
+
+    szoveg := Text {
+        x: 26px;
+        y: (parent.height - self.height) / 2 + 1px;
+        width: max(0px, parent.width - 26px);
+        overflow: elide;
+        text: root.felirat;
+        font-size: 12px;
+        color: root.engedelyezett ? #1c1b19 : #8a8884;
+    }
+
+    TouchArea {
+        enabled: root.engedelyezett;
+        clicked => {
+            root.ertek = !root.ertek;
+            root.kattintva();
+        }
+    }
+}
+
+export component BeallitasokCsoportcim inherits Text {
+    x: 12px;
+    width: 176px;
+    height: 17px;
+    horizontal-alignment: right;
+    vertical-alignment: center;
+    font-size: 12px;
+    color: #1c1b19;
 }

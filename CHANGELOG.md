@@ -6,6 +6,16 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.109.0] - 2026-12-26
+
+- Az Eszközök menü Dátum és idő beállítása pontja átírja a kijelölt képek felvételi idejét: mind ugyanannyival eltolható, vagy egy közös időpontra állítható. JPEG képnél az új idő a fájlba kerül, a fájl saját ideje nem változik; más formátumnál a program jegyzi meg. (#912)
+- Egy képfájl módosulása után a bal oldali mappalista évcsoportjai a helyükön maradnak, nem állnak vissza a fájlok dátumára. (#912)
+- Az Átnevezés után a rács kijelölése, a kurzor és a horgony megmarad, akkor is, ha közben mást jelölsz ki vagy elhagyod a nézőt. A névbe írt dátum hónapneve ragozott, a napszak nagybetűs, ahogy a PicasaPy írja. (#915)
+
+## [0.108.0] - 2026-12-26
+
+- A Beállítások ablakban bekapcsolt egykattintásos kilépés már egérkattintással is bezárja a nézőt. Az ablak teljesen kezelhető billentyűzettel, a tallózás hibája és a bezárás kérdése az ablak fölött jelenik meg, és az OK után megérkező mappaválasztás sem vész el. Hálózati importálási cél nem kerül a figyelt mappák közé. (#874)
+
 ## [0.107.0] - 2026-12-26
 
 - Az Átnevezés dátuma Windowson a hónapok és a napok nevét tartalmazó rövid dátumformát is követi. A nézőből indított átnevezés után a rács korábbi kijelölése megmarad. (#702)

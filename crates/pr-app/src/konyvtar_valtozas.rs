@@ -495,6 +495,7 @@ impl Kezelo {
         valtozasok: &Valtozasok,
         mappak: &[Mappa],
     ) -> Vec<Munka> {
+        self.atnevezes_modellcsere_elott(mappak);
         let mas_kepek = !self.ugyanazok_a_kepek(mappak);
         let alkalmazas = valtozas_alkalmaz::alkalmaz(
             &mut self.allapot.borrow_mut(),

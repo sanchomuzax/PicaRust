@@ -183,6 +183,10 @@ impl Allapot {
         &self.felirat_adatok
     }
 
+    pub(crate) fn belyegkep_cache(&self, id: usize) -> Option<Image> {
+        self.kepek.get(&id).cloned()
+    }
+
     /// Új képfelirat-adatok; visszaadja azokat a képsorokat, amelyek cellafelirata változott.
     pub(crate) fn felirat_adatok_beallit(
         &mut self,

@@ -39,6 +39,8 @@ export global HelyiMenuAllapot {
     // a kép sorszáma, kijelölt-e, és a mutató helye
     callback kep-kerve(int, bool, length, length);
     callback mappa-kerve(length, length);
+    // a néző jobb kattintása: a mutató helye
+    callback nezo-kerve(length, length);
 }
 
 // A teljes ablakot lefedi; csak nyitott helyi menünél van benne bármi. A `parbeszed` rétege csak a

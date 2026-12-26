@@ -160,7 +160,7 @@ enum Szakasz {
     ExportalasKerdes(Box<ExportInditas>),
     /// A háttérszál exportál, a haladása és az eredménye itt érkezik.
     ExportalasVegrehajtas(Receiver<ExportUzenet>),
-    AtnevezesVegrehajtas(Receiver<(Option<String>, Vec<PathBuf>)>),
+    AtnevezesVegrehajtas(Receiver<atnevezes::VegrehajtasEredmeny>),
     /// A háttérszál létrehozza a mappát, és beolvassa a bemenetet.
     UjMappaElokeszites(Receiver<Result<FajlmuveletBemenet, String>>),
     /// A külön szál az új üres albumot írja a profil-indexbe (#602).
@@ -187,8 +187,10 @@ pub(super) struct AthelyezesKezelo {
     /// Átnevezés után visszaállítandó kijelölés célútjai, határidővel.
     kijeloles_celok: Vec<PathBuf>,
     kijeloles_hatarido: Option<Instant>,
-    /// A nézőbeli átnevezés előtti, útvonal szerint mentett rácskijelölés.
-    atnevezes_elotti_kijeloles: Vec<PathBuf>,
+    /// Az átnevezés során ténylegesen megváltozott (régi, új) útvonalpárok.
+    atnevezes_parok: Vec<(PathBuf, PathBuf)>,
+    /// A modellcsere pillanatában kiolvasott kijelölés, kurzor és horgony.
+    modellcsere_pillanatkep: Option<atnevezes::KijelolesPillanatkep>,
     atnevezendo_eredeti_utak: Vec<PathBuf>,
     nezo_atnevezes: bool,
     /// Az átnevezés után, a rács frissülése előtt bezárt vagy ellapozott néző.
@@ -311,17 +313,20 @@ impl AthelyezesKezelo {
             },
             Szakasz::Vegrehajtas { jelentesek, cel } => self.haladas(app, jelentesek, cel),
             Szakasz::AtnevezesVegrehajtas(be) => match be.try_recv() {
-                Ok((hiba, celok)) => {
-                    if celok.is_empty() {
-                        self.atnevezes_elotti_kijeloles.clear();
+                Ok(eredmeny) => {
+                    if eredmeny.celok.is_empty() {
                         self.atnevezendo_eredeti_utak.clear();
+                        self.atnevezes_parok.clear();
+                        self.modellcsere_pillanatkep = None;
                         self.nezo_atnevezes = false;
+                        self.nezo_elhagyva = false;
                     }
-                    self.kijeloles_celok = celok;
+                    self.kijeloles_celok = eredmeny.celok;
+                    self.atnevezes_parok = eredmeny.parok;
                     self.kijeloles_hatarido =
                         Some(Instant::now() + std::time::Duration::from_secs(10));
                     bezar(app);
-                    if let Some(hiba) = hiba {
+                    if let Some(hiba) = eredmeny.hiba {
                         app.global::<HibasavAllapot>().set_szoveg(hiba.into());
                     }
                 }

@@ -76,9 +76,13 @@ pub enum Parancs {
     MentesMasolat(bool),
     /// Fájl > Mentés (#872): a szerkesztés az eredeti fájlba.
     Mentes,
+    /// Fájl > Visszaállítás (#873): a mentett eredeti kép visszamásolása.
+    Visszaallitas,
     Atnevezes, // „Fájlok átnevezése” (#599): Fájl és Kép menü, F2, nézőben is
     /// Fájl > Kép exportálása mappába (#738), Ctrl+Shift+S.
     Exportalas,
+    /// Eszközök > Dátum és idő beállítása… (#912).
+    IdobelyegBeallitas,
     /// Eszközök > Beállítások… (#874): a beállításablak az Általános füllel.
     Beallitasok,
 }
@@ -95,6 +99,8 @@ struct ProgramAllapot {
     van_foto_kijeloles: bool,
     /// Van-e a Mentés céljai között el nem mentett szerkesztés (#872).
     van_mentendo: bool,
+    /// Van-e a kijelölésben visszaállítható eredeti kép (#873).
+    van_visszaallithato: bool,
     nezo_video: bool,
     diavetites_fut: bool,
     /// Saját album (vagy belső gyűjtemény) látszik a rácsban.
@@ -139,6 +145,7 @@ impl ProgramAllapot {
             van_foto_kijeloles: app.get_van_kijeloles() && app.get_van_foto_kijeloles(),
             nezo_video: app.get_nezo_aktualis_video(),
             van_mentendo: app.global::<MentesAllapot>().get_van_menu_mentendo(),
+            van_visszaallithato: app.global::<MentesAllapot>().get_van_visszaallithato(),
             diavetites_fut: app.global::<DiavetitesAllapot>().get_nyitva(),
             album_nezet: !app.get_aktiv_album().is_empty(),
             nezet: app.get_nezet_menu(),
@@ -180,10 +187,12 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
         "menuFileMoveToNewFolder" => Some(Parancs::UjMappaba(false)),
         "menuFileNewAlbum" => Some(Parancs::UjAlbum),
         "menuFileSave" => Some(Parancs::Mentes),
+        "menuFileRevert" | "contextMenuRevert" | "viewerMenuRevert" => Some(Parancs::Visszaallitas),
         "menuFileSaveAs" => Some(Parancs::MentesMasolat(true)),
         "menuFileSaveCopy" => Some(Parancs::MentesMasolat(false)),
         "menuFileRename" | "menuBatchRename" => Some(Parancs::Atnevezes),
         "menuFileExport" => Some(Parancs::Exportalas),
+        "menuToolsAdjustTimestamp" => Some(Parancs::IdobelyegBeallitas),
         "contextMenuMove" => Some(Parancs::UjMappaba(true)),
         "menuToolsImportFromPicasa" => Some(Parancs::PicasaAdatImport),
         "menuViewHidden" => Some(Parancs::RejtettKepek),
@@ -283,6 +292,7 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
         Parancs::MentesMasolat(_) if allapot.nezo_nyitva => !allapot.nezo_video,
         Parancs::MentesMasolat(_) => allapot.van_foto_kijeloles,
         Parancs::Mentes => allapot.van_mentendo,
+        Parancs::Visszaallitas => allapot.van_visszaallithato,
         // nézőben a látott kép a cél, kijelölés nélkül is; diavetítés alatt tiltott
         Parancs::Atnevezes => {
             !allapot.diavetites_fut && (allapot.nezo_nyitva || allapot.van_kijeloles)
@@ -292,6 +302,7 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
             !allapot.diavetites_fut && (allapot.nezo_nyitva || allapot.van_kijeloles)
         }
         Parancs::Mappakezelo => !allapot.nezo_nyitva,
+        Parancs::IdobelyegBeallitas => true,
         Parancs::DuplikatumKezeles => true,
         Parancs::Beallitasok => true,
         Parancs::VisszaAKonyvtarba => allapot.nezo_nyitva,
@@ -561,6 +572,7 @@ pub(crate) fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
         Parancs::LemezrolTorles => app.global::<AthelyezesAllapot>().invoke_torles_kert(),
         Parancs::MentesMasolat(m) => app.global::<MenuAllapot>().invoke_mentes_kerve(m),
         Parancs::Mentes => app.global::<MentesAllapot>().invoke_kerve(),
+        Parancs::Visszaallitas => app.global::<MentesAllapot>().invoke_vissza_kerve(),
         Parancs::Atnevezes => app.global::<AthelyezesAllapot>().invoke_atnevezes_kert(),
         Parancs::Exportalas => app.global::<AthelyezesAllapot>().invoke_export_kert(),
         Parancs::VisszaAKonyvtarba => app.invoke_vissza(),
@@ -571,6 +583,10 @@ pub(crate) fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
         Parancs::UgrasAKonyvtarElejere => app.invoke_konyvtar_szele(false),
         Parancs::UgrasAzUtolsoMappahoz => app.invoke_konyvtar_szele(true),
         Parancs::Mappakezelo => app.invoke_mappakezelo_kerve(),
+        Parancs::IdobelyegBeallitas => {
+            app.global::<crate::IdobelyegAllapot>()
+                .invoke_nyitas_kerve();
+        }
         Parancs::DuplikatumKezeles => {
             app.global::<DuplikatumAllapot>().invoke_nyitas_kerve();
         }
