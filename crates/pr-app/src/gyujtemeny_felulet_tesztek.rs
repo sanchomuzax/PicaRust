@@ -301,7 +301,8 @@ impl Proba {
         Ok(())
     }
 
-    /// Két kattintás kirajzolás nélkül, különben a Slint nem látja duplának.
+    /// Két kattintás kirajzolás nélkül: a lassú próbagépen a rajzolás túllépné a dupla kattintás
+    /// idejét. A kettő között a kezelő lép egyet, ahogy a programban: a sorok újraépülnek.
     fn dupla_kattint(&mut self, (x, y): (f32, f32)) {
         let position = LogicalPosition::new(x, y);
         let button = PointerEventButton::Left;
@@ -310,8 +311,8 @@ impl Proba {
         for _ in 0..2 {
             ablak.dispatch_event(WindowEvent::PointerPressed { position, button });
             ablak.dispatch_event(WindowEvent::PointerReleased { position, button });
+            self.kezelo.utem(&self.app);
         }
-        self.kezelo.utem(&self.app);
         self.rajzol();
     }
 
@@ -773,3 +774,6 @@ mod szakaszok;
 
 #[path = "gyujtemeny_kovetes_904_tesztek.rs"]
 mod kovetes;
+
+#[path = "gyujtemeny_maradek_904_tesztek.rs"]
+mod maradek;
