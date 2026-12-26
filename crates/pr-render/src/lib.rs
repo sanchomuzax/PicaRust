@@ -31,6 +31,7 @@ pub mod szoveg_horgony;
 pub mod szoveg_keret;
 pub mod szoveg_rajz;
 pub mod szoveg_rajzolo;
+pub mod szoveg_tordeles;
 pub mod vagas;
 
 pub use szin_besorolas::szintokenek;

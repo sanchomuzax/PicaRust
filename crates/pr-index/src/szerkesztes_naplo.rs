@@ -110,6 +110,15 @@ pub fn rogzit_lemezrol(naplo_ut: &Path, foto: &Path, mentve: &str) -> io::Result
     rogzit(naplo_ut, foto, &lanc_olvasasa(&ini, &szakasz)?, mentve)
 }
 
+/// A kép naplózott bejegyzése a napló mostani állapotában.
+pub fn bejegyzes(naplo_ut: &Path, foto: &Path) -> Option<Bejegyzes> {
+    let (lanc, _) = betolt(naplo_ut).remove(foto.to_string_lossy().as_ref())?;
+    (!lanc.trim().is_empty()).then(|| Bejegyzes {
+        foto: foto.to_path_buf(),
+        lanc,
+    })
+}
+
 /// A mappák, amelyeknek van naplózott képe.
 pub fn naplozott_mappak(naplo_ut: &Path) -> HashSet<PathBuf> {
     betolt(naplo_ut)

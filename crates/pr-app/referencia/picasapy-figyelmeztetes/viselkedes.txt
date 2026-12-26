@@ -22,8 +22,8 @@ editSaveErrorDialog mellékattintás után nyitva=False
 láncőr: editSaveErrorDialog=True
 láncőr szöveg='A lánc visszautasítva.'
 mentés után az ini-ben filters=True
-a felülírás után, frissítés nélkül: editOverwriteDialog=False
-frissítés után: editOverwriteDialog=True
+a felülírás után, Frissítés nélkül (figyelő): editOverwriteDialog=True 1 s múlva
+a figyelő a nézet 7 képét, 2 mappáját vetette össze a naplóval
 editOverwriteDialog nyitáskor fókusz=editOverwriteRestoreButton
 editOverwriteDialog Enter után nyitva=True ini=False
 editOverwriteDialog Esc után nyitva=False ini=False
@@ -31,6 +31,13 @@ ugyanarra a veszteségre újabb frissítés: nyitva=False
 editOverwriteDialog Tab sorrend=editOverwriteCloseButton,editOverwriteRestoreButton,editOverwriteCloseButton,editOverwriteRestoreButton
 editOverwriteDialog mellékattintás után nyitva=False
 Visszaállítás után nyitva=False ini filters=True
+deleteCustomAspectConfirmDialog nyitáskor fókusz=ConfirmDialog
+deleteCustomAspectConfirmDialog Enter után nyitva=True
+deleteCustomAspectConfirmDialog nyitáskor fókusz=ConfirmDialog
+deleteCustomAspectConfirmDialog Esc után nyitva=False
+deleteCustomAspectConfirmDialog Tab sorrend=deleteCustomAspectConfirmRememberCheck,deleteCustomAspectConfirmYesButton,deleteCustomAspectConfirmNoButton,deleteCustomAspectConfirmCancelButton,deleteCustomAspectConfirmRememberCheck
+deleteCustomAspectConfirmDialog mellékattintás után nyitva=False
+deleteCustomAspectConfirmDialog Shift+Tab sorrend=deleteCustomAspectConfirmCancelButton,deleteCustomAspectConfirmNoButton,deleteCustomAspectConfirmYesButton,deleteCustomAspectConfirmRememberCheck
 felbehagyott: a vágó eszköz módosult=True
 egyképes nézet, lapozás Jobbra nyíllal: endEditModalityDialog=False currentIndex=4
 egyképes nézet, lapozás vissza: endEditModalityDialog=False

@@ -498,13 +498,6 @@ export component ModalisRetegek inherits Rectangle {
         width: root.width;
         height: root.height;
     }
-    // a szerkesztő figyelmeztető ablakai (#931)
-    if FigyelmeztetoAllapot.ablak != 0: FigyelmeztetoReteg {
-        x: 0px;
-        y: 0px;
-        width: root.width;
-        height: root.height;
-    }
     // a Vágás panel egyéni képarányának felvétele és törlésének megerősítése (#552)
     if VagasAllapot.parbeszed != 0: VagasParbeszedReteg {
         x: 0px;
@@ -544,6 +537,13 @@ export component ModalisRetegek inherits Rectangle {
         height: root.height;
     }
     if IdobelyegAllapot.halad: IdobelyegHaladas {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+    }
+    // a szerkesztő figyelmeztető ablakai (#931) a többi fölött: a billentyűk is az övék
+    if FigyelmeztetoAllapot.ablak != 0: FigyelmeztetoReteg {
         x: 0px;
         y: 0px;
         width: root.width;

@@ -32,13 +32,33 @@ const FELULIRVA: i32 = 4;
 
 const LEMEZHIBA: &str = "Lemezhiba történt. A lemez megtelt, vagy csak olvasható.";
 
+/// A párbeszéd betűmérete és üzenetének szélessége (PicasaPy `ConfirmDialog`).
+const BETUMERET: f32 = 12.0;
+const UZENET_SZELES: f32 = 320.0;
+
+/// Az üzenet sorai a PicasaPy tördelése szerint: a felület soronként 17 képpontra rajzolja.
+fn tordeles(uzenet: &str) -> Vec<SharedString> {
+    uzenet
+        .lines()
+        .flat_map(|bekezdes| {
+            pr_render::szoveg_tordeles::sorokra(bekezdes, BETUMERET, UZENET_SZELES)
+        })
+        .map(Into::into)
+        .collect()
+}
+
+/// A sorok tört szélessége: ebből adja a felület a sor képpont alatti eltolását.
+fn szelessegek(sorok: &[SharedString]) -> Vec<f32> {
+    sorok
+        .iter()
+        .map(|sor| pr_render::szoveg_tordeles::sor_szelessege(sor, BETUMERET))
+        .collect()
+}
+
 /// A lista tartalmát a megmaradó modellben cseréli (rajzolás közbeni modellcsere pánikol);
 /// új modellt csak az első feltöltéskor ad vissza.
-fn feltolt(
-    mostani: ModelRc<SharedString>,
-    sorok: Vec<SharedString>,
-) -> Option<ModelRc<SharedString>> {
-    match mostani.as_any().downcast_ref::<VecModel<SharedString>>() {
+fn feltolt<T: Clone + 'static>(mostani: ModelRc<T>, sorok: Vec<T>) -> Option<ModelRc<T>> {
+    match mostani.as_any().downcast_ref::<VecModel<T>>() {
         Some(modell) => {
             modell.set_vec(sorok);
             None
@@ -51,8 +71,8 @@ fn feltolt(
 pub(crate) fn mentesi_hiba(app: &AppWindow, faja: MentesHibaFaja, ini: &Path, hiba: &str) {
     let (szam, sorok): (i32, Vec<SharedString>) = match faja {
         MentesHibaFaja::Irasvedett => (1, IRASVEDETT.iter().map(|&sor| sor.into()).collect()),
-        MentesHibaFaja::Lemez => (2, vec![LEMEZHIBA.into(), hiba.into()]),
-        MentesHibaFaja::Lanc => (3, hiba.lines().map(Into::into).collect()),
+        MentesHibaFaja::Lemez => (2, tordeles(&format!("{LEMEZHIBA}\n{hiba}"))),
+        MentesHibaFaja::Lanc => (3, tordeles(hiba)),
         MentesHibaFaja::Egyeb => {
             app.global::<HibasavAllapot>()
                 .set_szoveg(format!("{}: {hiba}", ini.display()).into());
@@ -60,6 +80,9 @@ pub(crate) fn mentesi_hiba(app: &AppWindow, faja: MentesHibaFaja, ini: &Path, hi
         }
     };
     let ablak = app.global::<FigyelmeztetoAllapot>();
+    if let Some(modell) = feltolt(ablak.get_szelessegek(), szelessegek(&sorok)) {
+        ablak.set_szelessegek(modell);
+    }
     if let Some(modell) = feltolt(ablak.get_sorok(), sorok) {
         ablak.set_sorok(modell);
     }
@@ -118,7 +141,9 @@ struct NaploSzal {
     ki: Sender<Valasz>,
     /// A már jelzett veszteségek: ugyanarra nem szólunk újra.
     jelzett: HashSet<(PathBuf, String)>,
-    /// A nézet mappái a legutóbbi vizsgálatból.
+    /// A nézet (a rács látszó) képei a legutóbbi vizsgálatból.
+    kepek: HashSet<PathBuf>,
+    /// A nézet mappái: ezek ini-jét figyeljük.
     nezet: HashSet<PathBuf>,
     /// A naplózott mappák a naplófájl adott állapotában.
     naplozott: (Belyeg, HashSet<PathBuf>),
@@ -133,6 +158,7 @@ impl NaploSzal {
             ut,
             ki,
             jelzett: HashSet::new(),
+            kepek: HashSet::new(),
             nezet: HashSet::new(),
             naplozott: (None, HashSet::new()),
             latott: HashMap::new(),
@@ -143,6 +169,7 @@ impl NaploSzal {
     fn uj_vesztesegek(&self, mappak: &HashSet<PathBuf>) -> Vec<Bejegyzes> {
         naplo_tar::elveszettek(&self.ut, mappak)
             .into_iter()
+            .filter(|b| self.kepek.contains(&b.foto))
             .filter(|b| !self.jelzett.contains(&(b.foto.clone(), b.lanc.clone())))
             .collect()
     }
@@ -171,7 +198,9 @@ impl NaploSzal {
         }
         let mut valtozott = HashSet::new();
         for mappa in self.naplozott.1.intersection(&self.nezet) {
-            let mostani = belyeg(&mappa.join(".picasa.ini"));
+            // a régi mappában a `Picasa.ini` a figyelt fájl
+            let ini = mappa.join(".picasa.ini");
+            let mostani = pr_ini::iras::forras_utvonal(&ini).and_then(|ut| belyeg(&ut));
             if self.vizsgalt.get(mappa) == Some(&mostani) {
                 continue;
             }
@@ -186,9 +215,13 @@ impl NaploSzal {
     fn visszaallit(&mut self, bejegyzesek: Vec<Bejegyzes>) {
         let mut kesz = Vec::new();
         for b in bejegyzesek {
-            match naplo_tar::visszaallit(&b) {
+            // a gombnyomáskor a napló friss állapota számít (PicasaPy `restoreOverwrittenEdit`)
+            let Some(friss) = naplo_tar::bejegyzes(&self.ut, &b.foto) else {
+                continue;
+            };
+            match naplo_tar::visszaallit(&friss) {
                 Ok(()) => {
-                    self.jelzett.remove(&(b.foto.clone(), b.lanc.clone()));
+                    self.jelzett.remove(&(b.foto.clone(), b.lanc));
                     kesz.push(b.foto);
                 }
                 Err(hiba) => naplo(&format!("a szerkesztés nem állítható vissza: {hiba}")),
@@ -203,8 +236,10 @@ impl NaploSzal {
         crate::prioritas::sajat_szal(crate::prioritas::HATTER);
         loop {
             match be.recv_timeout(FIGYELES) {
-                Ok(Keres::Vizsgalat(mappak)) => {
-                    self.nezet = mappak;
+                Ok(Keres::Vizsgalat(kepek)) => {
+                    let mappak = kepek.iter().filter_map(|kep| kep.parent());
+                    self.nezet = mappak.map(Path::to_path_buf).collect();
+                    self.kepek = kepek;
                     self.vizsgal(&self.nezet.clone());
                 }
                 Ok(Keres::Visszaallitas(lista)) => self.visszaallit(lista),
@@ -258,9 +293,7 @@ impl Figyelo {
             return;
         }
         // más párbeszéd vagy a diavetítés fölé nem nyílik: megvárja, amíg az bezárul
-        let foglalt =
-            app.get_modalis_allapot() != 2 || app.global::<crate::DiavetitesAllapot>().get_nyitva();
-        if foglalt {
+        if app.get_masik_parbeszed_nyitva() {
             return;
         }
         let nevek = self
@@ -286,9 +319,13 @@ impl Figyelo {
             return;
         }
         self.latott = Some(nezet);
-        let mappak: HashSet<&Path> = allapot.fotok.iter().filter_map(|f| f.ut.parent()).collect();
-        let mappak = mappak.into_iter().map(Path::to_path_buf).collect();
-        if self.keres.send(Keres::Vizsgalat(mappak)).is_err() {
+        // a nézet a rács látszó képei (PicasaPy `_show`): a kiszűrt és a rejtett kép nem
+        let kepek = (0..allapot.lathato_db())
+            .filter_map(|hely| allapot.foto_a_helyen(hely))
+            .filter_map(|id| allapot.fotok.get(id))
+            .map(|foto| foto.ut.clone())
+            .collect();
+        if self.keres.send(Keres::Vizsgalat(kepek)).is_err() {
             naplo("a szerkesztés-napló szála leállt");
         }
     }

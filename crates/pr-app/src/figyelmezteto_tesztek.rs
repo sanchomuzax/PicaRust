@@ -46,6 +46,18 @@ fn szovegek(lista: slint::ModelRc<slint::SharedString>) -> Vec<String> {
 
 /// A párbeszéd területe a PicaRust és a PicasaPy képén.
 fn kep_egyezik(p: &mut Proba, nev: &str, terulet: (u32, u32, u32, u32)) -> Result<(), String> {
+    kep_egyezik_kuszobbel(p, nev, "", terulet, 0.05)
+}
+
+/// Mint a `kep_egyezik`, egy elem területére, saját küszöbbel: az ablak 5%-ába egy hiányzó elem
+/// is beleférne.
+fn kep_egyezik_kuszobbel(
+    p: &mut Proba,
+    nev: &str,
+    elem: &str,
+    terulet: (u32, u32, u32, u32),
+    kuszob: f64,
+) -> Result<(), String> {
     let (x, y, szeles, magas) = terulet;
     let pr = p.rajzol();
     let ut = picasapy_referencia_fajl(&format!(
@@ -55,14 +67,17 @@ fn kep_egyezik(p: &mut Proba, nev: &str, terulet: (u32, u32, u32, u32)) -> Resul
     let resz = |kep: &RgbImage| image::imageops::crop_imm(kep, x, y, szeles, magas).to_image();
     let e = kepek_osszevetese(&resz(&pr), &resz(&py), 64)?;
     let sor = format!(
-        "FELULETHUSEG: figyelmeztetes-{nev} terulet={x},{y},{szeles}x{magas} kuszob=64 eltero={}/{}\n",
+        "FELULETHUSEG: figyelmeztetes-{nev}{elem} terulet={x},{y},{szeles}x{magas} kuszob=64 eltero={}/{}\n",
         e.eltero_pixel, e.osszes_pixel
     );
     std::io::stdout()
         .write_all(sor.as_bytes())
         .map_err(|h| h.to_string())?;
-    if e.eltero_arany() >= 0.05 {
-        return Err(format!("{nev}: {}/{}", e.eltero_pixel, e.osszes_pixel));
+    if e.eltero_arany() >= kuszob {
+        return Err(format!(
+            "{nev}{elem}: {}/{}",
+            e.eltero_pixel, e.osszes_pixel
+        ));
     }
     Ok(())
 }
@@ -82,11 +97,21 @@ fn irasvedett_mappanal_az_irasvedett_ablak_nyilik_931() -> Result<(), String> {
         p.varj("írásvédett ablak", |p| ablak(p) == 1)?;
         assert_eq!(p.app.global::<HibasavAllapot>().get_szoveg(), "");
         assert!(!elrejtve.join(".picasa.ini").exists(), "nem írhatott");
+        assert!(
+            !album.exists(),
+            "a program nem hozhatta létre újra a mappát"
+        );
         assert_eq!(
             szovegek(p.app.global::<FigyelmeztetoAllapot>().get_sorok())[0],
             "A fájl írásvédett; szerkesztéséhez a PicaRust-nak"
         );
         kep_egyezik(&mut p, "irasvedett", (341, 234, 332, 213))?;
+        let igen = *p.rajzol().get_pixel(506, 416);
+        assert!(
+            igen[1] > igen[0].saturating_add(8),
+            "a letiltott Igen halványzöld: {igen:?}"
+        );
+        kep_egyezik_kuszobbel(&mut p, "irasvedett", "-jelolo", (373, 377, 128, 17), 0.10)?;
 
         // a letiltott Igen nem csinál semmit
         p.kattint(525.0, 426.0);
@@ -144,6 +169,37 @@ fn irasvedett_mappanal_az_irasvedett_ablak_nyilik_931() -> Result<(), String> {
     })
 }
 
+/// Valódi kattintás egy mentési hiba ablakán: a letiltott Igen nem tesz semmit, a jelölő
+/// bejelöl, a Nem, a Mégse és a párbeszéden kívüli kattintás bezár.
+fn kattintasok(
+    p: &mut Proba,
+    hiba: &impl Fn(&Proba, MentesHibaFaja, &str),
+    faja: MentesHibaFaja,
+    gomb_y: f32,
+    jelolo: (u32, u32),
+) {
+    let ujra = |p: &mut Proba| {
+        hiba(p, faja, "próba");
+        slint::platform::update_timers_and_animations();
+        let _ = p.rajzol();
+        assert_ne!(ablak(p), 0);
+    };
+    ujra(p);
+    p.kattint(525.0, gomb_y);
+    assert_ne!(ablak(p), 0, "a letiltott Igen bezárta");
+    let ures = *p.rajzol().get_pixel(jelolo.0, jelolo.1);
+    p.kattint(jelolo.0 as f32 - 3.0, jelolo.1 as f32);
+    assert_ne!(*p.rajzol().get_pixel(jelolo.0, jelolo.1), ures, "a jelölő");
+    p.kattint(578.0, gomb_y);
+    assert_eq!(ablak(p), 0, "Nem");
+    ujra(p);
+    p.kattint(638.0, gomb_y);
+    assert_eq!(ablak(p), 0, "Mégse");
+    ujra(p);
+    p.kattint(100.0, 100.0);
+    assert_eq!(ablak(p), 0, "kattintás a párbeszéden kívül");
+}
+
 #[test]
 fn a_lemezhiba_es_a_lancor_ablaka_egyezik_a_picasapyvel_931() -> Result<(), String> {
     let alap = crate::kepernyokep::racs_tesztek::TesztMappa::uj("931-lemez")?;
@@ -162,10 +218,20 @@ fn a_lemezhiba_es_a_lancor_ablaka_egyezik_a_picasapyvel_931() -> Result<(), Stri
         );
         assert_eq!(ablak(&p), 2);
         kep_egyezik(&mut p, "mentes", (341, 276, 332, 128))?;
+        // a lemezhiba ablaka: 341,276, 332x128; a lánc ablaka: 341,284, 332x111 (mérve)
+        kattintasok(&mut p, &hiba, MentesHibaFaja::Lemez, 383.0, (356, 342));
         hiba(&p, MentesHibaFaja::Lanc, "A lánc visszautasítva.");
         assert_eq!(ablak(&p), 3);
-        kep_egyezik(&mut p, "lanc", (341, 285, 332, 111))?;
+        kep_egyezik(&mut p, "lanc", (341, 284, 332, 111))?;
+        let kep = p.rajzol();
+        assert_eq!(
+            *kep.get_pixel(500, 284),
+            Rgb([205, 205, 205]),
+            "felső keret"
+        );
+        assert_ne!(*kep.get_pixel(500, 283), Rgb([205, 205, 205]));
         p.billentyu(Key::Escape);
+        kattintasok(&mut p, &hiba, MentesHibaFaja::Lanc, 374.0, (356, 332));
         // minden más hiba a hibasávon marad
         hiba(&p, MentesHibaFaja::Egyeb, "valami más");
         assert_eq!(ablak(&p), 0);
@@ -297,7 +363,10 @@ fn a_keparany_torlesenek_kerdese_a_picasapy_billentyui_szerint_931() -> Result<(
         };
         let nyitva = |p: &Proba| p.app.global::<VagasAllapot>().get_parbeszed();
 
+        // nyitáskor a párbeszédé a fókusz: az Enter nem töröl és nem zár (PicasaPy)
         nyit(&mut p);
+        p.billentyu(Key::Return);
+        assert_eq!((nyitva(&p), *torolt.borrow()), (2, 0), "Enter nyitáskor");
         p.billentyu(Key::Escape);
         assert_eq!(nyitva(&p), 0, "Esc");
         nyit(&mut p);
@@ -352,6 +421,265 @@ fn a_sok_felulirt_kep_listaja_gorgetheto_931() -> Result<(), String> {
             "a lista nem görgethető: {}",
             e.eltero_pixel
         );
+        Ok(())
+    })
+}
+
+/// A láncőr valódi, hosszú üzenete a futó PicasaPy sorai szerint (`picasapy-figyelmeztetes-lanc-hosszu.png`).
+const HOSSZU_SOROK: [&str; 11] = [
+    "A szerkesztés nem menthető ([kep.jpg]): olyan lépés",
+    "került a szerkesztési sorba, amelyet az eredeti Picasa",
+    "nem tud feldolgozni. A Picasa az ilyen lépésnél megáll,",
+    "ezért nála az utána következő szerkesztések sem",
+    "futnának le - a kép egészen máshogy nézne ki, mint itt.",
+    "Ezért a mentést visszautasítottuk: a kép korábbi, működő",
+    "szerkesztése érintetlen maradt.",
+    "  • 1. lépés ('Nincsilyen=1'): ismeretlen szűrőnév - a(z)",
+    "'Nincsilyen' nevű szerkesztést az eredeti Picasa nem",
+    "ismeri (nincs a kanonikus szűrőnév-táblában)",
+    "(Technikai részlet: filters='Nincsilyen=1;')",
+];
+
+#[test]
+fn a_hosszu_lancor_uzenet_a_picasapy_sorai_szerint_torik_931() -> Result<(), String> {
+    let alap = crate::kepernyokep::racs_tesztek::TesztMappa::uj("931-hosszu")?;
+    let album = alap.0.join("album");
+    let foto = kep_iras(&album.join("kep.jpg"))?;
+    kulon_szalon(move || {
+        let mut p = nezo(&album, &foto)?;
+        let uzenet = pr_render::lanc_or::visszautasitas("", "Nincsilyen=1;", "kep.jpg")
+            .ok_or("nincs üzenet")?;
+        let ini = album.join(".picasa.ini");
+        crate::figyelmezteto_felulet::mentesi_hiba(&p.app, MentesHibaFaja::Lanc, &ini, &uzenet);
+        assert_eq!(
+            szovegek(p.app.global::<FigyelmeztetoAllapot>().get_sorok()),
+            HOSSZU_SOROK
+        );
+        kep_egyezik(&mut p, "lanc-hosszu", (341, 200, 332, 281))
+    })
+}
+
+#[test]
+fn a_tenyleges_irasi_hiba_a_lemezhiba_ablakat_nyitja_931() -> Result<(), String> {
+    let alap = crate::kepernyokep::racs_tesztek::TesztMappa::uj("931-iras")?;
+    let album = alap.0.join("album");
+    let foto = kep_iras(&album.join("kep.jpg"))?;
+    let ini = album.join(".picasa.ini");
+    let tartalom = "[kep.jpg]\r\nstar=yes\r\n";
+    std::fs::write(&ini, tartalom).map_err(|h| h.to_string())?;
+    // a biztonsági másolat helyén mappa áll: az olvasás sikerül, az írás nem
+    let masolat = album.join(".picasa.ini.bak").join("foglalt");
+    std::fs::create_dir_all(&masolat).map_err(|h| h.to_string())?;
+    kulon_szalon(move || {
+        let mut p = nezo(&album, &foto)?;
+        let munkas = p.kezelo.szerkeszto_munkas.as_ref().ok_or("nincs munkás")?;
+        munkas.mentes(0, &foto, 1, "autocolor=1;".to_owned(), None);
+        p.varj("lemezhiba ablaka", |p| ablak(p) == 2)?;
+        let sorok = szovegek(p.app.global::<FigyelmeztetoAllapot>().get_sorok());
+        assert_eq!(
+            sorok[0],
+            "Lemezhiba történt. A lemez megtelt, vagy csak olvasható."
+        );
+        assert!(sorok[1..].join(" ").contains("os error"), "{sorok:?}");
+        assert_eq!(p.app.global::<HibasavAllapot>().get_szoveg(), "");
+        let utana = std::fs::read_to_string(&ini).map_err(|h| h.to_string())?;
+        assert_eq!(utana, tartalom, "az ini nem változott");
+        Ok(())
+    })
+}
+
+#[test]
+fn a_mentesi_hiba_ablaka_a_vagas_kerdese_felett_van_931() -> Result<(), String> {
+    let alap = crate::kepernyokep::racs_tesztek::TesztMappa::uj("931-felett")?;
+    let album = alap.0.join("album");
+    let foto = kep_iras(&album.join("kep.jpg"))?;
+    kulon_szalon(move || {
+        let mut p = nezo(&album, &foto)?;
+        let kerdes = |p: &Proba| p.app.global::<VagasAllapot>().get_parbeszed();
+        let leptet = |p: &mut Proba| {
+            slint::platform::update_timers_and_animations();
+            let _ = p.rajzol();
+        };
+        p.app.global::<VagasAllapot>().set_parbeszed(2);
+        leptet(&mut p);
+        let ini = album.join(".picasa.ini");
+        crate::figyelmezteto_felulet::mentesi_hiba(&p.app, MentesHibaFaja::Lemez, &ini, "tele");
+        leptet(&mut p);
+        p.kattint(578.0, 383.0); // a figyelmeztetés Nem gombja
+        assert_eq!(ablak(&p), 0, "a figyelmeztetés van felül");
+        assert_eq!(kerdes(&p), 2, "a takart kérdés nem kapott kattintást");
+        leptet(&mut p);
+        p.billentyu(Key::Escape);
+        assert_eq!(kerdes(&p), 0, "a takart kérdés visszakapta a billentyűket");
+        Ok(())
+    })
+}
+
+#[test]
+fn a_felulirasi_ablak_gombjai_fokusza_es_a_tobbi_parbeszed_931() -> Result<(), String> {
+    let alap = crate::kepernyokep::racs_tesztek::TesztMappa::uj("931-gombok")?;
+    let album = alap.0.join("album");
+    let gyorstar = alap.0.join("gyorstar");
+    std::fs::create_dir_all(&gyorstar).map_err(|h| h.to_string())?;
+    let foto = kep_iras(&album.join("kep.jpg"))?;
+    kulon_szalon(move || {
+        let mut p = nezo(&album, &foto)?;
+        crate::figyelmezteto_felulet::bekot(&p.app, &p.kezelo.allapot, &gyorstar);
+        let ini = album.join(".picasa.ini");
+        let naplo = gyorstar.join("edit-journal.json");
+        // a naplóban a saját lánc, az ini-ben nincs: minden új lánc új veszteség
+        let veszit = |p: &mut Proba, lanc: &str| -> Result<(), String> {
+            let mentve = "2026-01-01T00:00:00+00:00";
+            pr_index::szerkesztes_naplo::rogzit(&naplo, &foto.ut, lanc, mentve)
+                .map_err(|h| h.to_string())?;
+            std::fs::write(&ini, "[kep.jpg]\r\nstar=yes\r\n").map_err(|h| h.to_string())?;
+            let mappa = if p.app.get_aktiv_mappa() == 0 { -1 } else { 0 };
+            p.app.set_aktiv_mappa(mappa);
+            Ok(())
+        };
+        let nyilik = |p: &mut Proba| p.varj("felülírás ablaka", |p| ablak(p) == 4);
+        let visszairva = |p: &mut Proba| {
+            p.varj("visszaírva", |_| {
+                std::fs::read_to_string(&ini).is_ok_and(|s| s.contains("filters=bw=1;"))
+            })
+        };
+
+        veszit(&mut p, "bw=1;")?;
+        nyilik(&mut p)?;
+        p.billentyu(Key::Space); // a fókusz a Visszaállításon indul
+        assert_eq!(ablak(&p), 0);
+        visszairva(&mut p)?;
+
+        veszit(&mut p, "bw=1;")?;
+        nyilik(&mut p)?;
+        p.kattint(721.0, 398.0); // Bezárás
+        assert_eq!(ablak(&p), 0, "Bezárás");
+
+        veszit(&mut p, "sepia=1;")?;
+        nyilik(&mut p)?;
+        p.kattint(100.0, 100.0);
+        assert_eq!(ablak(&p), 0, "kattintás a párbeszéden kívül");
+
+        // a fókuszt elvivő esemény után a felülírás ablaka is visszakapja a billentyűket
+        veszit(&mut p, "warm=1;")?;
+        nyilik(&mut p)?;
+        let kepalairas = p.app.global::<crate::KepalairasAllapot>();
+        kepalairas.set_fokusz_kerelem(kepalairas.get_fokusz_kerelem() + 1);
+        slint::platform::update_timers_and_animations();
+        p.billentyu(Key::Tab); // ezt még a háttér kapja
+        slint::platform::update_timers_and_animations();
+        p.billentyu(Key::Tab);
+        p.billentyu(Key::Space);
+        assert_eq!(ablak(&p), 0, "Tab és szóköz a fókusz elvesztése után");
+
+        // más modális ablak fölé nem nyílik
+        let beallitasok = |p: &Proba, nyitva| {
+            p.app
+                .global::<crate::felulet_generalt::BeallitasokAllapot>()
+                .set_nyitva(nyitva)
+        };
+        let duplikatum = |p: &Proba, nyitva| {
+            p.app
+                .global::<crate::felulet_generalt::DuplikatumAllapot>()
+                .set_nyitva(nyitva)
+        };
+        type Nyito<'a> = &'a dyn Fn(&Proba, bool);
+        let parbeszedek: [(Nyito, &str); 2] =
+            [(&beallitasok, "grain2=1;"), (&duplikatum, "tint=1;")];
+        for (nyit, lanc) in parbeszedek {
+            nyit(&p, true);
+            veszit(&mut p, lanc)?;
+            let hatarido = Instant::now() + Duration::from_millis(1500);
+            p.varj("várakozás", |_| Instant::now() > hatarido)?;
+            assert_eq!(ablak(&p), 0, "másik párbeszéd fölé nyílt");
+            nyit(&p, false);
+            nyilik(&mut p)?;
+            p.billentyu(Key::Escape);
+            assert_eq!(ablak(&p), 0);
+        }
+        Ok(())
+    })
+}
+
+#[test]
+fn a_racsbol_kiszurt_kep_felulirasa_nem_ugrik_fel_931() -> Result<(), String> {
+    let alap = crate::kepernyokep::racs_tesztek::TesztMappa::uj("931-kiszurt")?;
+    let album = alap.0.join("album");
+    let gyorstar = alap.0.join("gyorstar");
+    std::fs::create_dir_all(&gyorstar).map_err(|h| h.to_string())?;
+    let fotok = [
+        kep_iras(&album.join("a.jpg"))?,
+        kep_iras(&album.join("b.jpg"))?,
+    ];
+    kulon_szalon(move || {
+        let mut p = Proba::uj(&album, &fotok)?;
+        let naplo = gyorstar.join("edit-journal.json");
+        let mentve = "2026-01-01T00:00:00+00:00";
+        pr_index::szerkesztes_naplo::rogzit(&naplo, &fotok[1].ut, "bw=1;", mentve)
+            .map_err(|h| h.to_string())?;
+        let csak_a = std::collections::HashSet::from([fotok[0].ut.clone()]);
+        p.kezelo.allapot.borrow_mut().szurd(Some(csak_a));
+        crate::figyelmezteto_felulet::bekot(&p.app, &p.kezelo.allapot, &gyorstar);
+        let hatarido = Instant::now() + Duration::from_millis(1500);
+        p.varj("várakozás", |_| Instant::now() > hatarido)?;
+        assert_eq!(ablak(&p), 0, "a kiszűrt kép nincs a nézetben");
+        p.kezelo.allapot.borrow_mut().szurd(None);
+        p.varj("felülírás ablaka", |p| ablak(p) == 4)?;
+        assert_eq!(
+            szovegek(p.app.global::<FigyelmeztetoAllapot>().get_nevek()),
+            ["• b.jpg"]
+        );
+        Ok(())
+    })
+}
+
+#[test]
+fn a_gorgo_a_parbeszed_mogott_nem_gorgeti_a_racsot_931() -> Result<(), String> {
+    let alap = crate::kepernyokep::racs_tesztek::TesztMappa::uj("931-gorgo")?;
+    let album = alap.0.join("album");
+    let elso = kep_iras(&album.join("kep-00.jpg"))?;
+    let fotok: Vec<Foto> = (0..60)
+        .map(|i| Foto {
+            ut: album.join(format!("kep-{i:02}.jpg")),
+            ..elso.clone()
+        })
+        .collect();
+    kulon_szalon(move || {
+        let mut p = Proba::uj(&album, &fotok)?;
+        p.ablak.set_size(PhysicalSize::new(SZELES, 680));
+        let _ = p.rajzol();
+        let gorget = |p: &mut Proba, x, y| {
+            p.ablak
+                .dispatch_event(slint::platform::WindowEvent::PointerScrolled {
+                    position: slint::LogicalPosition::new(x, y),
+                    delta_x: 0.0,
+                    delta_y: -120.0,
+                });
+            slint::platform::update_timers_and_animations();
+            let _ = p.rajzol();
+            p.app.get_gorgetes()
+        };
+        let figyelmeztetes = |p: &mut Proba, ablak| {
+            p.app.global::<FigyelmeztetoAllapot>().set_ablak(ablak);
+            let _ = p.rajzol();
+        };
+        for szam in [2, 4] {
+            figyelmeztetes(&mut p, szam);
+            assert_eq!(gorget(&mut p, 950.0, 150.0), 0.0, "{szam}. ablak mellett");
+            assert_eq!(gorget(&mut p, 500.0, 330.0), 0.0, "{szam}. ablak fölött");
+        }
+        figyelmeztetes(&mut p, 0);
+        p.app.global::<VagasAllapot>().set_parbeszed(2);
+        let _ = p.rajzol();
+        assert_eq!(
+            gorget(&mut p, 950.0, 150.0),
+            0.0,
+            "a törlés kérdése mellett"
+        );
+        p.app.global::<VagasAllapot>().set_parbeszed(0);
+        let _ = p.rajzol();
+        // ellenpróba: párbeszéd nélkül ugyanez a görgő görget
+        assert!(gorget(&mut p, 950.0, 150.0) < 0.0, "a rács nem görgethető");
         Ok(())
     })
 }

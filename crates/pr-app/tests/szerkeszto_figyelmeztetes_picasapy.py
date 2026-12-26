@@ -6,7 +6,10 @@ a képüket és a geometriájukat:
 - `picasapy-figyelmeztetes-irasvedett.png`: írásvédett mappában végzett szerkesztés;
 - `picasapy-figyelmeztetes-mentes.png`: az ini írása lemezhibával bukik;
 - `picasapy-figyelmeztetes-lanc.png`: a láncőr visszautasította az írást;
-- `picasapy-figyelmeztetes-felulirva.png`: egy másik program elhagyta a mentett láncot;
+- `picasapy-figyelmeztetes-lanc-hosszu.png`: a láncőr teljes, sortöréses üzenete;
+- `picasapy-figyelmeztetes-felulirva.png`: egy másik program elhagyta a mentett láncot
+  (és: a figyelő hány mappa képeit veti össze a naplóval);
+- az egyéni képarány törlésének kérdése: fókusz, Tab és Shift+Tab sorrend;
 - `geometria.txt`: az ablakok és elemeik jelenetbeli (x, y, szélesség, magasság) mérete;
 - `viselkedes.txt`: a mért nyitási feltételek, a billentyűk és a gombok hatása.
 
@@ -35,6 +38,16 @@ import szerkeszto_vagas_kiegyenesites_picasapy as vagas  # noqa: E402
 import talca_csuszka_picasapy as talca  # noqa: E402
 
 LEMEZHIBA = OSError(errno.ENOSPC, "No space left on device")
+# a PicaRust láncőrének üzenete (`pr_render::lanc_or`) a `kep.jpg` szakaszra, ismeretlen névre
+HOSSZU_LANCHIBA = (
+    "A szerkesztés nem menthető ([kep.jpg]): olyan lépés került a szerkesztési sorba, amelyet "
+    "az eredeti Picasa nem tud feldolgozni. A Picasa az ilyen lépésnél megáll, ezért nála az "
+    "utána következő szerkesztések sem futnának le - a kép egészen máshogy nézne ki, mint "
+    "itt.\nEzért a mentést visszautasítottuk: a kép korábbi, működő szerkesztése érintetlen "
+    "maradt.\n  • 1. lépés ('Nincsilyen=1'): ismeretlen szűrőnév - a(z) 'Nincsilyen' nevű "
+    "szerkesztést az eredeti Picasa nem ismeri (nincs a kanonikus szűrőnév-táblában)\n"
+    "(Technikai részlet: filters='Nincsilyen=1;')"
+)
 
 
 class Meres:
@@ -267,6 +280,14 @@ def _meres_mentes_hiba(m: Meres) -> None:
         m.rogzit(f"láncőr szöveg={m.keres('editSaveErrorMessageLabel').property('text')!r}")
         m.keres("editSaveErrorDialog").close()
         m.var()
+
+        m.state.edit_controller.editChainRejected.emit(HOSSZU_LANCHIBA)
+        m.var()
+        m.mentes_kep("lanc-hosszu")
+        m.parbeszed_geometria("editSaveErrorDialog")
+        m.elem_geometria("editSaveErrorMessageLabel")
+        m.keres("editSaveErrorDialog").close()
+        m.var()
     finally:
         edit_controller.update_document = eredeti
     viewer = m.keres("photoViewer")
@@ -290,11 +311,32 @@ def _meres_felulirva(m: Meres) -> None:
         sorok = [sor for sor in ini.read_text(encoding="utf-8").splitlines() if not sor.startswith("filters=")]
         ini.write_text("\r\n".join(sorok) + "\r\n", encoding="utf-8")
 
+    nezetek: list[tuple[int, int]] = []
+    eredeti_ellenorzes = m.state.controller._check_external_overwrites
+
+    def szamol(records) -> None:
+        from picasapy.index.queries import full_path
+
+        nezetek.append((len(records), len({Path(full_path(r)).parent for r in records})))
+        eredeti_ellenorzes(records)
+
+    m.state.controller._check_external_overwrites = szamol
     kulso_feluliras()
-    m.rogzit(f"a felülírás után, frissítés nélkül: editOverwriteDialog={m.nyitva('editOverwriteDialog')}")
-    m.state.controller.rescan() if hasattr(m.state.controller, "rescan") else m.state.controller._refresh_view()
-    m.var(1.5)
-    m.rogzit(f"frissítés után: editOverwriteDialog={m.nyitva('editOverwriteDialog')}")
+    # a mappafigyelő a `.picasa.ini` változását is jelzi: kézi Frissítés nélkül várunk rá
+    kezdet = time.monotonic()
+    while not m.nyitva("editOverwriteDialog") and time.monotonic() < kezdet + 40.0:
+        m.var(0.2)
+    m.rogzit(
+        f"a felülírás után, Frissítés nélkül (figyelő): editOverwriteDialog={m.nyitva('editOverwriteDialog')} "
+        f"{time.monotonic() - kezdet:.0f} s múlva"
+    )
+    kepek, mappak = nezetek[-1] if nezetek else (0, 0)
+    m.rogzit(f"a figyelő a nézet {kepek} képét, {mappak} mappáját vetette össze a naplóval")
+    m.state.controller._check_external_overwrites = eredeti_ellenorzes
+    if not m.nyitva("editOverwriteDialog"):
+        m.state.controller.rescan() if hasattr(m.state.controller, "rescan") else m.state.controller._refresh_view()
+        m.var(1.5)
+        m.rogzit(f"frissítés után: editOverwriteDialog={m.nyitva('editOverwriteDialog')}")
     if not m.nyitva("editOverwriteDialog"):
         m.state.controller._refresh_view()
         m.var(1.5)
@@ -334,6 +376,35 @@ def _meres_felulirva(m: Meres) -> None:
     del parbeszed
 
 
+def _meres_torles_kerdes(m: Meres) -> None:
+    from PySide6.QtCore import Q_ARG, QMetaObject, Qt
+
+    viewer = _nezo_megnyitasa(m, 4)
+    nev = "deleteCustomAspectConfirmDialog"
+
+    def nyit() -> None:
+        QMetaObject.invokeMethod(
+            m.keres(nev),
+            "ask",
+            Qt.ConnectionType.DirectConnection,
+            Q_ARG("QVariant", "deleteCustomAspectRatio"),
+            Q_ARG("QVariant", "Törli ezt az egyéni méretarányt?"),
+        )
+        m.var()
+
+    _billentyu_proba(m, nev, nyit)
+    nyit()
+    sorrend = []
+    for _ in range(4):
+        m.gomb(Qt.Key.Key_Backtab)
+        sorrend.append(m.fokusz_nev())
+    m.rogzit(f"{nev} Shift+Tab sorrend={','.join(sorrend)}")
+    m.keres(nev).close()
+    m.var()
+    viewer.closed.emit()
+    m.var()
+
+
 def _meres_felbehagyott(m: Meres) -> None:
     from PySide6.QtCore import QMetaObject, QObject, Qt
 
@@ -367,6 +438,7 @@ def meres(picasapy: Path, munka: Path, kimenet: Path) -> None:
         _meres_irasvedett(m)
         _meres_mentes_hiba(m)
         _meres_felulirva(m)
+        _meres_torles_kerdes(m)
         _meres_felbehagyott(m)
         (kimenet / "geometria.txt").write_text("\n".join(m.geometria) + "\n", encoding="utf-8")
         (kimenet / "viselkedes.txt").write_text("\n".join(m.viselkedes) + "\n", encoding="utf-8")

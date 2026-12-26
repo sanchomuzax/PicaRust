@@ -8,6 +8,7 @@ export global FigyelmeztetoAllapot {
     // 0 nincs, 1 írásvédett mappa, 2 lemezhiba, 3 a láncőr elutasítása, 4 külső felülírás
     in-out property <int> ablak;
     in property <[string]> sorok;
+    in property <[float]> szelessegek;
     // a felülírt képek sorai a 4. ablakban
     in property <[string]> nevek;
     // minden mentési hiba növeli: a még meglévő párbeszéd is elölről indul, fókusszal
@@ -54,6 +55,8 @@ component Fokuszkeret inherits Rectangle {
 // kijelölt elemet nyomja meg, az Enter csak a kijelölt Igent vagy Nemet, az Esc bezár.
 export component MegerositoAblak inherits FocusScope {
     in property <[string]> sorok;
+    // a sorok tört szélessége képpontban; ha nincs megadva, a Slint felfelé kerekítettje marad
+    in property <[float]> szelessegek;
     in property <bool> igen-engedelyezett: true;
     in property <length> ablak-magassag;
     in-out property <bool> kihagy: false;
@@ -113,11 +116,17 @@ export component MegerositoAblak inherits FocusScope {
     uzenet := VerticalLayout {
         x: 6px;
         y: root.fel-keppont ? 6px : 7px;
-        width: 320px;
+        width: 325px;
         height: self.preferred-height;
         // soronként külön: a Qt 17 képpontos sorközét a Slint tördelése nem adja
-        for sor in root.sorok: Text {
-            width: 320px;
+        for sor[i] in root.sorok: Text {
+            // a Slint a betű x helyét lefelé vágja, a Qt kerekít: a tört sorszélességnél fél
+            // képponttal szélesebb dobozban középre igazítva a sor negyed-fél képpontot tolódik;
+            // a PicasaPy képéhez mérve ez a sáv adja a legkisebb eltérést
+            width: i < root.szelessegek.length
+                ? (root.szelessegek[i] + 0.5) * 1px
+                : self.preferred-width;
+            horizontal-alignment: center;
             height: max(17px, self.preferred-height);
             vertical-alignment: center;
             wrap: word-wrap;
@@ -340,12 +349,19 @@ export component FigyelmeztetoReteg inherits Rectangle {
 
     TouchArea {
         clicked => { FigyelmeztetoAllapot.ablak = 0; }
+        // a görgő sem jut a mögöttes rácsra
+        scroll-event(esemeny) => { accept }
     }
     if FigyelmeztetoAllapot.ablak >= 1 && FigyelmeztetoAllapot.ablak <= 3: MegerositoAblak {
         x: round((root.width - self.width) / 2 / 1px) * 1px;
-        y: round((root.height - self.height) / 2 / 1px) * 1px;
+        // a futó PicasaPy a mentési hiba egysoros ablakát a fél képpontnál lefelé kerekíti
+        // (mérve: 284); a többsorosat és a törlés kérdését felfelé
+        y: (self.sorok.length == 1
+            ? floor((root.height - self.height) / 2 / 1px)
+            : round((root.height - self.height) / 2 / 1px)) * 1px;
         ablak-magassag: root.height;
         sorok: FigyelmeztetoAllapot.sorok;
+        szelessegek: FigyelmeztetoAllapot.szelessegek;
         igen-engedelyezett: false;
         property <int> nyitas: FigyelmeztetoAllapot.nyitas;
         changed nyitas => {
@@ -353,6 +369,8 @@ export component FigyelmeztetoReteg inherits Rectangle {
             self.fokusz = 0;
             self.kihagy = false;
         }
+        // az Igen tiltott; ha mégis élne, a próba ezen veszi észre
+        igen => { FigyelmeztetoAllapot.ablak = 0; }
         nem => { FigyelmeztetoAllapot.ablak = 0; }
         megse => { FigyelmeztetoAllapot.ablak = 0; }
     }
@@ -361,6 +379,9 @@ export component FigyelmeztetoReteg inherits Rectangle {
         // a PicasaPy a tartalomterület közepére teszi, az alsó 40 képpont nélkül
         y: round((root.height - 40px - self.height) / 2 / 1px) * 1px;
         nevek: FigyelmeztetoAllapot.nevek;
+        // háttéresemény elvitte a fókuszt: a gyökér a `nyitas` növelésével adja vissza
+        property <int> nyitas: FigyelmeztetoAllapot.nyitas;
+        changed nyitas => { self.focus(); }
         visszaallit => {
             FigyelmeztetoAllapot.visszaallit();
             FigyelmeztetoAllapot.ablak = 0;

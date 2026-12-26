@@ -30,9 +30,11 @@ impl MentesHiba {
         }
     }
 
-    /// Az ini írásának hibája: a fájlrendszer hibája lemezhiba, az érvénytelen tartalom nem az.
+    /// Az ini írásának hibája: a fájlrendszer és az ini sorosításának hibája lemezhiba (a
+    /// PicasaPy `IniSaveError`-ja is), a szándékosan elutasított tartalom nem az.
     pub(crate) fn irasi(hiba: std::io::Error) -> Self {
-        let faja = if hiba.kind() == std::io::ErrorKind::InvalidData {
+        let ini_hiba = hiba.get_ref().is_some_and(|ok| ok.is::<pr_ini::IniError>());
+        let faja = if hiba.kind() == std::io::ErrorKind::InvalidData && !ini_hiba {
             MentesHibaFaja::Egyeb
         } else {
             MentesHibaFaja::Lemez
@@ -87,5 +89,15 @@ mod tesztek {
         #[cfg(target_os = "linux")]
         assert!(!mappa_irhato(Path::new("/proc")));
         Ok(())
+    }
+
+    #[test]
+    fn a_nem_sorosithato_ini_lemezhiba_az_elutasitott_szoveg_nem_931() {
+        use std::io::{Error, ErrorKind};
+        // a PicasaPy `IniSaveError`-ja a lemezhiba ablakát nyitja
+        let ini = Error::new(ErrorKind::InvalidData, pr_ini::IniError::LengthOverflow);
+        assert_eq!(MentesHiba::irasi(ini).faja, MentesHibaFaja::Lemez);
+        let szoveg = Error::new(ErrorKind::InvalidData, "a mentett text érték hibás");
+        assert_eq!(MentesHiba::irasi(szoveg).faja, MentesHibaFaja::Egyeb);
     }
 }
