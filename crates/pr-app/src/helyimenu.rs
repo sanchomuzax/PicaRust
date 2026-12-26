@@ -101,6 +101,8 @@ pub struct HelyiMenu {
 ///   Windowson a regisztrált programmal, illetve a rendszer párbeszédével nyitják meg a képet
 ///   (`megnyitas_ezzel_felulet`);
 /// - a mappa menüjének három kijelölési tétele a rács kijelölésmodelljét használja;
+/// - a kép és a néző menüjének Visszaállítás tétele a mentett kép visszaállító kérdését nyitja
+///   (`mentes_eredeti_felulet_vissza`, #873);
 /// - a kép, a mappa és a fanézet köztes mappájának Keresés a lemezen tétele a rendszer
 ///   fájlkezelőjét nyitja meg (`lemezen_megkeres_felulet`);
 /// - a nézőmenü Back to Library tétele a könyvtárba visz vissza, mint az Esc billentyű az
@@ -115,6 +117,7 @@ pub const MUKODO_TETELEK: &[&str] = &[
     "contextMenuOpenWithApp",
     "contextMenuOpenWithChoose",
     "contextMenuOpenWithNative",
+    "contextMenuRevert",
     "contextMenuLocate",
     "contextMenuDelete",
     "folderMenuSelectAll",
@@ -123,6 +126,7 @@ pub const MUKODO_TETELEK: &[&str] = &[
     "folderMenuLocate",
     "collectionMenuPassword",
     "viewerMenuBackToLibrary",
+    "viewerMenuRevert",
     "viewerMenuDelete",
     "textMenuUndo",
     "textMenuCut",
