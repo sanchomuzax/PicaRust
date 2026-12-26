@@ -253,6 +253,16 @@ fn iptc_kiegeszit(fajl_ut: &Path, mut fajl: FajlMetaadat) -> FajlMetaadat {
     fajl
 }
 
+/// A kép felvételi ideje a fájlból, ugyanazzal a kiolvasással, amellyel az index a `taken_at`
+/// mezőt tölti; nem fotónál `None`. Az olvasási hiba itt hiba marad, mert a hívó dátumot ír belőle.
+pub fn felveteli_ido_fajlbol(foto: &pr_scan::Foto) -> io::Result<Option<String>> {
+    if foto.fajta() != Some(Fajta::Foto) {
+        return Ok(None);
+    }
+    let bajtok = File::open(&foto.ut).and_then(olvas_metaadat_elotagot)?;
+    Ok(metaadat_olvas(&bajtok).keszitve)
+}
+
 fn fajl_metaadat(fajl: &Path, kind: &str) -> FajlMetaadat {
     let ures = FajlMetaadat {
         kind: kind.to_string(),

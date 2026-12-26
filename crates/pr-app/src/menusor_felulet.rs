@@ -83,6 +83,8 @@ pub enum Parancs {
     Exportalas,
     /// A mappa besorolása vagy a gyűjtemény kezelése (#904), a menütétel azonosítójával.
     Gyujtemeny(String),
+    /// Eszközök > Dátum és idő beállítása… (#912).
+    IdobelyegBeallitas,
     /// Eszközök > Beállítások… (#874): a beállításablak az Általános füllel.
     Beallitasok,
 }
@@ -190,6 +192,7 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
         "menuFileSaveCopy" => Some(Parancs::MentesMasolat(false)),
         "menuFileRename" | "menuBatchRename" => Some(Parancs::Atnevezes),
         "menuFileExport" => Some(Parancs::Exportalas),
+        "menuToolsAdjustTimestamp" => Some(Parancs::IdobelyegBeallitas),
         "contextMenuMove" => Some(Parancs::UjMappaba(true)),
         "menuToolsImportFromPicasa" => Some(Parancs::PicasaAdatImport),
         "menuViewHidden" => Some(Parancs::RejtettKepek),
@@ -293,6 +296,7 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
             !allapot.diavetites_fut && (allapot.nezo_nyitva || allapot.van_kijeloles)
         }
         Parancs::Mappakezelo => !allapot.nezo_nyitva,
+        Parancs::IdobelyegBeallitas => true,
         Parancs::DuplikatumKezeles => true,
         Parancs::Beallitasok => true,
         Parancs::VisszaAKonyvtarba => allapot.nezo_nyitva,
@@ -593,6 +597,10 @@ pub(crate) fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
         Parancs::UgrasAKonyvtarElejere => app.invoke_konyvtar_szele(false),
         Parancs::UgrasAzUtolsoMappahoz => app.invoke_konyvtar_szele(true),
         Parancs::Mappakezelo => app.invoke_mappakezelo_kerve(),
+        Parancs::IdobelyegBeallitas => {
+            app.global::<crate::IdobelyegAllapot>()
+                .invoke_nyitas_kerve();
+        }
         Parancs::DuplikatumKezeles => {
             app.global::<DuplikatumAllapot>().invoke_nyitas_kerve();
         }

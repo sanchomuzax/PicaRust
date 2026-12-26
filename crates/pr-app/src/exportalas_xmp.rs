@@ -6,6 +6,10 @@
 
 use std::collections::HashMap;
 
+#[path = "exportalas_xmp_idobelyeg.rs"]
+mod idobelyeg;
+pub(crate) use idobelyeg::idobelyeg_xmp;
+
 const NS_XMP: &str = "http://ns.adobe.com/xap/1.0/";
 const NS_XMP_G_IMG: &str = "http://ns.adobe.com/xap/1.0/g/img/";
 const NS_EXIF: &str = "http://ns.adobe.com/exif/1.0/";
