@@ -113,6 +113,7 @@ impl Proba {
             meretfigyelo: Default::default(),
             athelyezes: Default::default(),
             duplikatum: crate::duplikatum_felulet::DuplikatumKezelo::uj(&app),
+            idobelyeg: crate::felulet::idobelyeg_felulet::IdobelyegKezelo::uj(&app, None),
         };
         Ok(Self {
             kezelo,

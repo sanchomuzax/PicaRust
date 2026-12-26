@@ -320,6 +320,9 @@ impl Kezelo {
     pub(super) fn feluleti_esemenyek(&mut self, app: &AppWindow) {
         while let Ok(esemeny) = self.felulet_be.try_recv() {
             self.sav.bevitel(Instant::now());
+            let kijeloles_elotte = self
+                .van_atnevezes_pillanatkep()
+                .then(|| self.kijeloles.clone());
             match esemeny {
                 FeluletiEsemeny::MappaValasztva(mappa) => {
                     self.regi_kijeloles_elengedese(app, mappa);
@@ -445,6 +448,7 @@ impl Kezelo {
                         .export_valasz(app, kod, self.gyorstar.as_deref())
                 }
                 FeluletiEsemeny::AthelyezesZeneTallozas => self.athelyezes.zene_tallozas(app),
+                FeluletiEsemeny::Gyujtemeny(e) => self.gyujtemeny_esemeny(app, e),
                 FeluletiEsemeny::SorokValtoztak(sorok) => {
                     for sor in sorok {
                         self.modell.sor_valtozott(sor);
@@ -479,6 +483,9 @@ impl Kezelo {
                     self.tulajdonsag
                         .kapcsol(app, &allapot, self.kijeloles.kijelolt(), gyorstar);
                 }
+            }
+            if kijeloles_elotte.is_some_and(|elotte| elotte != self.kijeloles) {
+                self.csere_utani_kijeloles_elvetese();
             }
         }
     }

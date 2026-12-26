@@ -50,9 +50,10 @@ pub(crate) const KULCS_SZIN_MRU: [&str; 5] = [
 #[path = "beallitas_opciok.rs"]
 mod opciok;
 pub(crate) use opciok::{
-    logikai_ertek, tarolt_beallitas_ful, TaroltBeallitasOpciok, KULCS_ALBUM_KIVETEL_KIHAGYASA,
-    KULCS_EFFEKTEK, KULCS_FRISSITES_ELLENORZES, KULCS_GYORSITOTAR_TORLES, KULCS_NYELV_VARAKOZO,
-    KULCS_SEGEDJELOLESEK, KULCS_TORLES_MEGEROSITES, KULCS_UTOLSO_BEALLITAS_FUL,
+    gyujtemenyek, logikai_ertek, tarolt_beallitas_ful, TaroltBeallitasOpciok,
+    KULCS_ALBUM_KIVETEL_KIHAGYASA, KULCS_EFFEKTEK, KULCS_FRISSITES_ELLENORZES,
+    KULCS_GYORSITOTAR_TORLES, KULCS_NYELV_VARAKOZO, KULCS_SEGEDJELOLESEK, KULCS_TORLES_MEGEROSITES,
+    KULCS_UTOLSO_BEALLITAS_FUL,
 };
 
 /// A felirat átvételének "Ne kérdezze meg újra" jelölője (`ConfirmDialog`).

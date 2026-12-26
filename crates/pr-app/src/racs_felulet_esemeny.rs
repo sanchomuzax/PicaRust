@@ -42,6 +42,7 @@ pub(crate) enum FeluletiEsemeny {
     RejtettKepekKapcsolo,
     RejtettJelszoKezelesKerve,
     RejtettJelszoImport,
+    Gyujtemeny(super::super::oldalsav_felulet::gyujtemenyek::GyujtemenyEsemeny),
     RejtettJelszoBekuldes(String),
     RejtettJelszoCsereKerve,
     RejtettJelszoTorlesKerve,

@@ -44,6 +44,8 @@ mod parbeszed;
 #[path = "gyorscimke_szoveg.rs"]
 mod szoveg;
 
+pub(crate) use szoveg::casefold;
+
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, HashSet};
 

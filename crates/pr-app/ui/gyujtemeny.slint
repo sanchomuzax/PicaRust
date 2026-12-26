@@ -1,0 +1,362 @@
+// A saját mappagyűjtemények névkérője és törlési kérdése (#904): a PicasaPy
+// `NewCollectionDialog.qml` és `removeCollectionConfirm` párja. A méretek és a színek a PicasaPy
+// offscreen képeiről mértek (referencia/picasapy-gyujtemeny).
+
+export enum GyujtemenyParbeszedFajta { nincs, uj, atnevezes, torles, bezaras }
+
+export global GyujtemenyAllapot {
+    in-out property <GyujtemenyParbeszedFajta> parbeszed;
+    in-out property <string> nev;
+    in-out property <string> hiba;
+    // a kurzor helye nyitáskor, bájtban: átnevezésnél a név vége
+    in property <int> kurzor;
+    in property <string> kerdes;
+    // a saját gyűjtemények nevei a helyi menü almenüjéhez
+    in property <[string]> nevek;
+    // a törlés kérdésének „Ne kérdezze meg újra” jelölője
+    in-out property <bool> ne-kerdezzen;
+
+    // igaz, ha a névben szóközökön kívül nincs semmi
+    pure callback ures(string) -> bool;
+    callback menu(string);
+    callback elfogad();
+    // a gyűjtemény nevéhez: nyitottat bezár, bezártat megnyit
+    callback zaras(string);
+
+    public pure function eldontendo() -> bool {
+        self.parbeszed == GyujtemenyParbeszedFajta.torles
+            || self.parbeszed == GyujtemenyParbeszedFajta.bezaras
+    }
+
+    public function megse() {
+        self.hiba = "";
+        self.parbeszed = GyujtemenyParbeszedFajta.nincs;
+    }
+}
+
+component GyujtemenyGomb inherits Rectangle {
+    in property <string> felirat;
+    in property <bool> engedelyezett: true;
+    in property <brush> hatter: @linear-gradient(180deg, #fdfdfd 0%, #e8e8e8 100%);
+    in property <color> keret: #a7a7a7;
+    in property <color> betu: #1c1b19;
+    in property <length> felirat-y: 4px;
+    callback kattintva();
+
+    border-width: 1px;
+    border-radius: 2px;
+    border-color: root.engedelyezett ? root.keret : #c0c0c0;
+    background: root.hatter;
+
+    Text {
+        x: ceil((parent.width - self.width) / 2 / 1px) * 1px;
+        y: root.felirat-y;
+        text: root.felirat;
+        color: root.engedelyezett ? root.betu : #7b7870;
+    }
+    TouchArea {
+        enabled: root.engedelyezett;
+        clicked => { root.kattintva(); }
+    }
+}
+
+component NevKero inherits Rectangle {
+    width: 272px;
+    height: 128px + (GyujtemenyAllapot.hiba != "" ? ceil(uzenet.preferred-height / 1px) * 1px + 8px : 0px);
+    background: #eaeaea;
+    border-width: 1px;
+    border-color: #cdcdcd;
+    border-radius: 2px;
+
+    property <bool> kuldheto: !GyujtemenyAllapot.ures(GyujtemenyAllapot.nev);
+
+    init => {
+        mezo.focus();
+        mezo.set-selection-offsets(GyujtemenyAllapot.kurzor, GyujtemenyAllapot.kurzor);
+    }
+
+    TouchArea { }
+    Text {
+        x: 6px;
+        y: 7px;
+        text: "Új gyűjtemény";
+        font-weight: 700;
+        color: #1c1b19;
+    }
+    Text {
+        x: 6px;
+        y: 36px;
+        text: "Gyűjteménynév megadása:";
+        color: #1c1b19;
+    }
+    Rectangle {
+        x: 6px;
+        y: 61px;
+        width: 260px;
+        height: 25px;
+        background: #ffffff;
+        border-width: 1px;
+        border-radius: 2px;
+        border-color: #698697;
+        Rectangle {
+            x: 1px;
+            y: 1px;
+            width: 258px;
+            height: 23px;
+            border-width: 1px;
+            border-color: #e7ecef;
+        }
+        mezo := TextInput {
+            x: 4px;
+            y: 4px;
+            width: 252px;
+            height: 17px;
+            single-line: true;
+            color: #1c1b19;
+            selection-background-color: #83a7bd;
+            selection-foreground-color: #ffffff;
+            text <=> GyujtemenyAllapot.nev;
+            edited => { GyujtemenyAllapot.hiba = ""; }
+            accepted => {
+                if (root.kuldheto) {
+                    GyujtemenyAllapot.elfogad();
+                }
+            }
+        }
+    }
+    uzenet := Text {
+        visible: GyujtemenyAllapot.hiba != "";
+        x: 6px;
+        y: 94px;
+        width: 260px;
+        wrap: word-wrap;
+        text: GyujtemenyAllapot.hiba;
+        font-size: 11px;
+        color: #c0392b;
+    }
+    GyujtemenyGomb {
+        x: 100px;
+        y: GyujtemenyAllapot.hiba == "" ? 97px : root.height - 30px;
+        width: 80px;
+        height: 25px;
+        felirat: "OK";
+        engedelyezett: root.kuldheto;
+        kattintva => { GyujtemenyAllapot.elfogad(); }
+    }
+    GyujtemenyGomb {
+        x: 186px;
+        y: GyujtemenyAllapot.hiba == "" ? 97px : root.height - 30px;
+        width: 80px;
+        height: 25px;
+        felirat: "Mégse";
+        kattintva => { GyujtemenyAllapot.megse(); }
+    }
+}
+
+// a PicasaPy sorköze 17 px, a Slinté kisebb: soronként egy-egy vágott ablak. A bekezdések
+// külön állnak, mert a Slint üres sora nem olyan magas, mint a szöveges.
+component Bekezdes inherits Rectangle {
+    in property <string> szoveg;
+    // az első sor sorszáma a párbeszédben
+    in property <int> elso;
+    out property <int> sorok: max(1, round(egyben.preferred-height / root.sormagassag));
+    property <length> sormagassag: egysor.preferred-height;
+
+    egysor := Text {
+        visible: false;
+        text: "X";
+    }
+    egyben := Text {
+        visible: false;
+        width: 320px;
+        wrap: word-wrap;
+        text: root.szoveg;
+    }
+    for sor in root.sorok: Rectangle {
+        x: 0px;
+        y: (root.elso + sor) * 17px + (root.elso + sor > 0 ? 1px : 0px);
+        width: 320px;
+        height: 17px;
+        clip: true;
+        Text {
+            x: 0px;
+            y: -sor * root.sormagassag;
+            width: 320px;
+            wrap: word-wrap;
+            text: root.szoveg;
+            color: #1c1b19;
+        }
+    }
+}
+
+// a törlés és a bezárás kérdése; a bezárásé címet és második bekezdést is kap
+component MegerositoKerdes inherits Rectangle {
+    in property <string> cim;
+    in property <string> kerdes;
+    in property <string> folytatas;
+    in property <string> igen;
+    in property <length> igen-szeles;
+    // a jelölő a Tabbal kap fókuszt; a gombokon a PicasaPy-ban sincs látható fókusz
+    in property <bool> jelolo-fokusz;
+    property <length> cim-magas: root.cim == "" ? 0px : 29px;
+    property <int> sorok: felso.sorok + (root.folytatas == "" ? 0 : 1 + also.sorok);
+
+    width: 332px;
+    height: 145px + (root.sorok - 3) * 17px + root.cim-magas;
+    background: #eaeaea;
+    border-width: 1px;
+    border-color: #cdcdcd;
+    border-radius: 2px;
+
+    TouchArea { }
+    if root.cim != "": Text {
+        x: 6px;
+        y: 6px;
+        text: root.cim;
+        font-weight: 700;
+        color: #1c1b19;
+    }
+    felso := Bekezdes {
+        x: 6px;
+        y: root.cim-magas + 6px;
+        szoveg: root.kerdes;
+        elso: 0;
+    }
+    also := Bekezdes {
+        visible: root.folytatas != "";
+        x: 6px;
+        y: root.cim-magas + 6px;
+        szoveg: root.folytatas;
+        elso: felso.sorok + 1;
+    }
+    Rectangle {
+        x: 12px;
+        y: root.height - 69px;
+        width: 14px;
+        height: 14px;
+        background: #ffffff;
+        border-width: 1px;
+        border-color: root.jelolo-fokusz ? #698697 : #b8b8b8;
+        border-radius: 2px;
+        if GyujtemenyAllapot.ne-kerdezzen: Image {
+            x: 0px;
+            y: 0px;
+            width: 14px;
+            height: 14px;
+            source: @image-url("pipa.svg");
+        }
+    }
+    Text {
+        x: 32px;
+        y: root.height - 70px;
+        text: "Ne kérdezze meg újra";
+        color: #1c1b19;
+    }
+    TouchArea {
+        x: 12px;
+        y: root.height - 71px;
+        width: 150px;
+        height: 18px;
+        clicked => { GyujtemenyAllapot.ne-kerdezzen = !GyujtemenyAllapot.ne-kerdezzen; }
+    }
+    GyujtemenyGomb {
+        x: 206px - root.igen-szeles;
+        y: root.height - 35px;
+        width: root.igen-szeles;
+        height: 29px;
+        felirat: root.igen;
+        hatter: @linear-gradient(180deg, #49b000 0%, #3c9000 100%);
+        keret: #2d6e00;
+        betu: #ffffff;
+        felirat-y: 7px;
+        kattintva => { GyujtemenyAllapot.elfogad(); }
+    }
+    GyujtemenyGomb {
+        x: 214px;
+        y: root.height - 35px;
+        width: 47px;
+        height: 29px;
+        felirat: "Nem";
+        hatter: @linear-gradient(180deg, #f9f9f9 0%, #d0d0d0 100%);
+        keret: #bbbbbb;
+        betu: #1c1b19cc;
+        felirat-y: 7px;
+        kattintva => { GyujtemenyAllapot.megse(); }
+    }
+    GyujtemenyGomb {
+        x: 269px;
+        y: root.height - 35px;
+        width: 57px;
+        height: 29px;
+        felirat: "Mégse";
+        hatter: @linear-gradient(180deg, #f9f9f9 0%, #d0d0d0 100%);
+        keret: #bbbbbb;
+        betu: #1c1b19cc;
+        felirat-y: 7px;
+        kattintva => { GyujtemenyAllapot.megse(); }
+    }
+}
+
+export component GyujtemenyParbeszed inherits Rectangle {
+    init => {
+        if (GyujtemenyAllapot.eldontendo()) {
+            billentyuk.focus();
+        }
+    }
+
+    // modális: a kattintás, a görgetés és a billentyű nem jut a háttérhez
+    TouchArea { scroll-event(esemeny) => { accept } }
+    billentyuk := FocusScope {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
+        // a kérdés fókusza: -1 sehol, 0 jelölő, 1 Igen, 2 Nem, 3 Mégse (PicasaPy `ConfirmDialog`:
+        // nyitáskor egyik gombon sincs, az Enter csak a fókuszban lévő Igen és Nem gombon hat)
+        property <int> fokusz: -1;
+        key-pressed(esemeny) => {
+            if (esemeny.text == Key.Escape) {
+                GyujtemenyAllapot.megse();
+            } else if (GyujtemenyAllapot.eldontendo()) {
+                if (esemeny.text == Key.Backtab
+                    || (esemeny.text == Key.Tab && esemeny.modifiers.shift)) {
+                    self.fokusz = self.fokusz < 0 ? 1 : mod(self.fokusz + 3, 4);
+                } else if (esemeny.text == Key.Tab) {
+                    self.fokusz = mod(self.fokusz + 1, 4);
+                } else if (esemeny.text == Key.Return && self.fokusz == 1) {
+                    GyujtemenyAllapot.elfogad();
+                } else if (esemeny.text == Key.Return && self.fokusz == 2) {
+                    GyujtemenyAllapot.megse();
+                }
+            } else if (esemeny.text == Key.Return
+                && !GyujtemenyAllapot.ures(GyujtemenyAllapot.nev)) {
+                GyujtemenyAllapot.elfogad();
+            }
+            accept
+        }
+
+        if GyujtemenyAllapot.parbeszed == GyujtemenyParbeszedFajta.uj
+            || GyujtemenyAllapot.parbeszed == GyujtemenyParbeszedFajta.atnevezes: NevKero {
+            x: floor((root.width - self.width) / 2 / 1px) * 1px;
+            y: floor((root.height - self.height) / 2 / 1px) * 1px;
+        }
+        if GyujtemenyAllapot.parbeszed == GyujtemenyParbeszedFajta.torles: MegerositoKerdes {
+            x: floor((root.width - self.width) / 2 / 1px) * 1px;
+            y: floor((root.height - self.height) / 2 / 1px) * 1px;
+            jelolo-fokusz: billentyuk.fokusz == 0;
+            kerdes: GyujtemenyAllapot.kerdes;
+            igen: "Igen";
+            igen-szeles: 44px;
+        }
+        if GyujtemenyAllapot.parbeszed == GyujtemenyParbeszedFajta.bezaras: MegerositoKerdes {
+            x: floor((root.width - self.width) / 2 / 1px) * 1px;
+            y: floor((root.height - self.height) / 2 / 1px) * 1px;
+            jelolo-fokusz: billentyuk.fokusz == 0;
+            cim: "Bezárja a legutóbbi gyűjteményt?";
+            kerdes: "Az utolsó gyűjteményének bezárására készül. Az indexképek területén egyetlen kép sem lesz látható. Folytatja?";
+            folytatas: "Egy gyűjtemény megnyitásához kattintson duplán a nevére, vagy kattintson a mellette lévő ikonra.";
+            igen: "Gyűjtemény bezárása";
+            igen-szeles: 141px;
+        }
+    }
+}

@@ -52,6 +52,8 @@ use felulet_indulo::{kovetkezo_mappa_utem, InduloAllapot, UtemezettMappa};
 mod belyegkep_felulet;
 #[path = "felulet_ertesito.rs"]
 mod felulet_ertesito;
+#[path = "idobelyeg_felulet.rs"]
+pub(crate) mod idobelyeg_felulet;
 #[path = "nezo_felulet.rs"]
 mod nezo_felulet;
 
@@ -100,6 +102,7 @@ pub(crate) struct Kezelo {
     pub(crate) importalas: importalas_felulet::ImportalasKezelo,
     pub(crate) duplikatum: crate::duplikatum_felulet::DuplikatumKezelo,
     tulajdonsag: crate::tulajdonsag_felulet::TulajdonsagFelulet,
+    pub(crate) idobelyeg: idobelyeg_felulet::IdobelyegKezelo,
 }
 
 impl Kezelo {
@@ -192,7 +195,7 @@ impl Kezelo {
             eredmeny_ki,
             munkak,
             gyoker,
-            gyorstar,
+            gyorstar: gyorstar.clone(),
             elso_inditas: None,
             csak_gyoker: false,
             indulo: InduloAllapot::default(),
@@ -216,6 +219,7 @@ impl Kezelo {
             athelyezes: athelyezes_felulet::AthelyezesKezelo::valodi(),
             importalas,
             duplikatum: crate::duplikatum_felulet::DuplikatumKezelo::uj(app),
+            idobelyeg: idobelyeg_felulet::IdobelyegKezelo::uj(app, gyorstar),
         }
     }
 
@@ -343,6 +347,7 @@ impl Kezelo {
         }
         self.figyelot_indit();
         self.duplikatum_utem(app);
+        self.idobelyeg_utem(app);
         self.ertesito_utem(app);
         // Az új üres album sora a bal oldalra kerül, és megnyílik (#602).
         if let Some((az, nev)) = self.athelyezes_utem(app) {
@@ -608,6 +613,8 @@ impl Kezelo {
     /// figyeltek forrása a `watchedfolders.txt` (#360), gyökér nélkül (Esc) üres a képtár.
     pub(crate) fn olvasd_be(&mut self, gyorstar: &Path, gyokerek: &[PathBuf], csak_gyoker: bool) {
         self.gyoker = gyokerek.first().cloned().unwrap_or_default();
+        self.gyorstar = Some(gyorstar.to_path_buf());
+        self.idobelyeg.gyorstar_beallit(self.gyorstar.clone());
         self.importalas.gyokeret_beallit(&self.gyoker);
         self.csak_gyoker = csak_gyoker;
         munkasok::indit_indulo_beolvasas_csak_gyokerrel(
@@ -698,6 +705,7 @@ pub fn futtat(beallitas: &Beallitas) -> Result<(), slint::PlatformError> {
     let (kilepo_iro, kilepo_torles) = kezelo.oldalsav_kezelo.borrow().kilepo_varakozasok();
     let kilepo_szerkeszto_munkas = kezelo.szerkeszto_munkas.clone();
     let kilepo_import_varakozas = kezelo.importalas.kilepo_varakozas();
+    let _datumiras = kezelo.idobelyeg.lezaro();
     let _idozito = crate::mappakezelo_felulet::Kezelo::idozito(&app, beallitas, kezelo);
     naplo("ablak indul");
     importalas_felulet::kezelok::esemenyhurokkal_kilepes_importtal(
@@ -760,41 +768,33 @@ fn visszahivasok(
 }
 
 #[cfg(test)]
+#[path = "felulet_feliratmod_tesztek.rs"]
+mod feliratmod_tesztek;
+#[cfg(test)]
+#[path = "mappalista_felulet_tesztek.rs"]
+pub(crate) mod mappalista_felulet_tesztek;
+#[cfg(test)]
+#[path = "oldalsav_olvasatlan_felulet_tesztek.rs"]
+mod oldalsav_olvasatlan_felulet_tesztek;
+#[cfg(test)]
+#[path = "racs_fejlec_tesztek.rs"]
+mod racs_fejlec_tesztek;
+#[cfg(test)]
+#[path = "felulet_racs_tesztek.rs"]
+pub(crate) mod racs_tesztek;
+#[cfg(test)]
+#[path = "talca_csuszka_tesztek.rs"]
+mod talca_csuszka_tesztek;
+#[cfg(test)]
 #[path = "felulet_ures_racs_tesztek.rs"]
 mod ures_racs_tesztek;
 
 #[cfg(test)]
-#[path = "felulet_racs_tesztek.rs"]
-pub(crate) mod racs_tesztek;
-
-#[cfg(test)]
-#[path = "talca_csuszka_tesztek.rs"]
-mod talca_csuszka_tesztek;
-
-#[cfg(test)]
-#[path = "felulet_feliratmod_tesztek.rs"]
-mod feliratmod_tesztek;
-
-#[cfg(test)]
-#[path = "racs_fejlec_tesztek.rs"]
-mod racs_fejlec_tesztek;
-
-#[cfg(test)]
-#[path = "mappalista_felulet_tesztek.rs"]
-pub(crate) mod mappalista_felulet_tesztek;
-
-#[cfg(test)]
-#[path = "oldalsav_olvasatlan_felulet_tesztek.rs"]
-mod oldalsav_olvasatlan_felulet_tesztek;
-
+#[path = "menusor_oldalsav_tesztek.rs"]
+mod menusor_oldalsav_tesztek;
 #[cfg(test)]
 #[path = "nezetmenu_felulet_tesztek.rs"]
 mod nezetmenu_felulet_tesztek;
-
-#[cfg(test)]
-#[path = "menusor_oldalsav_tesztek.rs"]
-mod menusor_oldalsav_tesztek;
-
 #[cfg(test)]
 #[path = "felulet_tesztek.rs"]
 mod tesztek;

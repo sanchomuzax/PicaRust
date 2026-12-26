@@ -241,6 +241,18 @@ impl Kijeloles {
         self.horgony = self.kurzor;
     }
 
+    /// Átnevezés után a megtartott kijelölés, kurzor és horgony indexeinek beállítása.
+    pub(crate) fn kijelol_allapotot(
+        &mut self,
+        sorok: Vec<usize>,
+        kurzor: Option<usize>,
+        horgony: Option<usize>,
+    ) {
+        self.kijelolt = sorok;
+        self.kurzor = kurzor;
+        self.horgony = horgony;
+    }
+
     /// Törli a kijelölt indexeket és a kurzort mappaváltáskor.
     ///
     /// A `mappa_valtas_szukseges` adja vissza a #1183-as kivételt is. A külön

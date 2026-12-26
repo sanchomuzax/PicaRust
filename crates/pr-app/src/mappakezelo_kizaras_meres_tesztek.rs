@@ -38,12 +38,13 @@ const OLDALSAV: Terulet = (0, 64, 240, 511);
 /// A képrács a keretével és a belseje (a #389 mérésével azonos területek).
 const RACS: Terulet = (230, 51, 770, 565);
 const RACS_BELSO: Terulet = (272, 90, 722, 459);
-/// A mappalista a második mappasor alatt: kizárás után itt már nincs semmi.
+/// A mappalista a második mappasor és az utána álló „Egyebek” fejléc alatt: kizárás után itt már
+/// nincs semmi. A megmaradt harmadik sor a fejlécet ide tolná le (#904).
 const MAPPASOROK_ALATT: Terulet = mappasorok_alatt(680);
 
 /// Az oldalsáv az ablak alja fölött 105 képponttal ér véget, alatta már a képtálca van.
 const fn mappasorok_alatt(ablak_magassag: u32) -> Terulet {
-    (0, 198, 230, ablak_magassag - 105 - 198)
+    (0, 220, 230, ablak_magassag - 105 - 220)
 }
 /// Egy mappasor magassága.
 const MAPPASOR_MAG: u32 = 22;

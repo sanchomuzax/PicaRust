@@ -1,0 +1,8 @@
+dialog_2rows_title=Fotó dátumának módosítása - 2 elem.
+dialog_1row_title=Fotó dátumának módosítása
+db a_elso.jpg taken_at=2023-07-15T09:45:30 override=None
+db b_masodik.jpg taken_at=2023-08-06T03:30:30 override=None
+db c_png.png taken_at=None override=2025-01-19T00:02:10
+j1_mtime_unchanged=True
+j2_mtime_unchanged=True
+p1_bytes_unchanged=True
