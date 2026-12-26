@@ -67,6 +67,33 @@ fn megszakitas_tesztben() -> Result<(), String> {
     Ok(())
 }
 
+// A fájlcsere és az index írása közé kötött teszthorog; hamis válasznál az index írása elmarad.
+#[cfg(test)]
+type IndexHorog = Box<dyn FnOnce() -> bool>;
+
+#[cfg(test)]
+std::thread_local! {
+    static TESZT_INDEXIRAS: std::cell::RefCell<Option<IndexHorog>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+#[cfg(test)]
+pub(crate) fn teszt_indexiras_elott(horog: impl FnOnce() -> bool + 'static) {
+    TESZT_INDEXIRAS.with(|h| *h.borrow_mut() = Some(Box::new(horog)));
+}
+
+#[cfg(test)]
+fn indexiras_tesztben() -> bool {
+    TESZT_INDEXIRAS
+        .with(|h| h.borrow_mut().take())
+        .is_none_or(|horog| horog())
+}
+
+#[cfg(not(test))]
+fn indexiras_tesztben() -> bool {
+    true
+}
+
 /// A beállított idő a PicasaPy `target.astimezone()` alakjában: ez kerül az XMP-be és az IPTC-be.
 /// Az EXIF és az index a beállított (naiv) időt kapja.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -495,12 +522,54 @@ fn kep_frissites(
     }
 }
 
-fn indexbe_ir(index_ut: &Path, frissites: &pr_index::IdobelyegFrissites) -> Result<(), String> {
+fn index_megnyitasa(index_ut: &Path) -> Result<pr_index::Index, String> {
+    pr_index::Index::megnyit(index_ut).map_err(|hiba| format!("Az index nem nyitható meg: {hiba}"))
+}
+
+/// Az azonos hiba csak egyszer kerül a listába.
+fn hiba_feljegyzese(hibak: &mut Vec<String>, hiba: String) {
+    if !hibak.contains(&hiba) {
+        hibak.push(hiba);
+    }
+}
+
+/// Egy kép kiírása és indexelése. A régi sor olvasásától az új írásáig az index közös sorában
+/// fut, hogy a kereső közben ne írhassa felül. A fájl cseréje előtt a sor elavultnak jelölődik:
+/// hiba vagy leállás után a következő bejárás újraolvassa a képet.
+fn egy_kep_irasa(
+    ut: &Path,
+    cel: Idopont,
+    index_ut: Option<&Path>,
+    hibak: &mut Vec<String>,
+) -> Option<pr_index::IdobelyegFrissites> {
+    let Some(index_ut) = index_ut else {
+        return kep_frissites(ut, cel, hibak);
+    };
     let _sor = crate::index_sor::sorra_var(index_ut);
-    pr_index::Index::megnyit(index_ut)
-        .map_err(|hiba| format!("Az index nem nyitható meg: {hiba}"))?
-        .idobelyegeket_frissit(std::slice::from_ref(frissites))
-        .map_err(|hiba| format!("Az index dátumfrissítése sikertelen: {hiba}"))
+    let elokeszitve = index_megnyitasa(index_ut).and_then(|mut index| {
+        index
+            .idobelyeg_elojelol(ut)
+            .map_err(|hiba| format!("Az index dátumfrissítése sikertelen: {hiba}"))?;
+        Ok(index)
+    });
+    // jelölés nélkül a fájlhoz sem nyúlunk: az index csendben elmaradhatna tőle
+    let mut index = match elokeszitve {
+        Ok(index) => index,
+        Err(hiba) => {
+            hiba_feljegyzese(hibak, hiba);
+            return None;
+        }
+    };
+    let frissites = kep_frissites(ut, cel, hibak)?;
+    if indexiras_tesztben() {
+        if let Err(hiba) = index.idobelyegeket_frissit(std::slice::from_ref(&frissites)) {
+            hiba_feljegyzese(
+                hibak,
+                format!("Az index dátumfrissítése sikertelen: {hiba}"),
+            );
+        }
+    }
+    Some(frissites)
 }
 
 /// Több kép soros feldolgozása háttérszálon. Az index képenként frissül (PicasaPy
@@ -517,15 +586,9 @@ pub fn koteg_iras(
         if !folytathato(i + 1, kepek.len()) {
             break;
         }
-        let Some(frissites) = kep_frissites(ut, *cel, &mut eredmeny.hibak) else {
-            continue;
-        };
-        if let Some(Err(hiba)) = index_ut.as_deref().map(|ut| indexbe_ir(ut, &frissites)) {
-            if !eredmeny.hibak.contains(&hiba) {
-                eredmeny.hibak.push(hiba);
-            }
+        if let Some(frissites) = egy_kep_irasa(ut, *cel, index_ut.as_deref(), &mut eredmeny.hibak) {
+            eredmeny.frissitesek.push(frissites);
         }
-        eredmeny.frissitesek.push(frissites);
     }
     eredmeny
 }

@@ -507,21 +507,6 @@ impl Allapot {
             .map(|(_, lanc, crop)| (lanc.clone(), crop.clone()))
     }
 
-    pub(crate) fn szerkesztes_mentese_befejezodott(
-        &mut self,
-        ut: &std::path::Path,
-        sorszam: u64,
-        sikeres: bool,
-    ) {
-        let aktualis = self
-            .fuggoben_szerkesztesek
-            .get(ut)
-            .is_some_and(|(aktualis, _, _)| *aktualis == sorszam);
-        if sikeres && aktualis {
-            self.fuggoben_szerkesztesek.remove(ut);
-        }
-    }
-
     /// A néző balra-jobbra lépése a látható listán, az aktuális mappa határain belül marad.
     pub(crate) fn nezo_szomszed(&self, irany: i32) -> Option<usize> {
         let hely = self.nezo_helye()?;

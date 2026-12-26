@@ -2,7 +2,7 @@
 
 use std::cell::RefCell;
 
-use slint::{Image, Model, ModelRc, VecModel};
+use slint::{ComponentHandle, Image, Model, ModelRc, VecModel};
 
 use crate::racsmodell::Allapot;
 use crate::{AppWindow, NezoFilmszalagCella};
@@ -88,6 +88,8 @@ pub(crate) fn filmszalag_frissites(app: &AppWindow, allapot: &RefCell<Allapot>) 
         }
         None => app.set_nezo_filmszalag(ModelRc::new(VecModel::from(cellak))),
     }
+    // a képaláírás a sáv közepén álló képé (#718); a félbehagyott szöveg megmarad
+    app.global::<crate::KepalairasAllapot>().invoke_frissites(0);
 }
 
 fn mappa_index(allapot: &Allapot, id: usize) -> Option<usize> {

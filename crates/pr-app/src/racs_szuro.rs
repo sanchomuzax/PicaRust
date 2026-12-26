@@ -292,8 +292,8 @@ impl Allapot {
     }
 
     /// A képlista cseréje után a horgony ugyanazon a képen marad. Ha a nézett kép eltűnt, csak
-    /// látható kép léphet a helyére; ha nincs ilyen, a néző kiürül, így a később érkező kép sem
-    /// nyílik meg magától (#718).
+    /// látható kép léphet a helyére; ha nincs ilyen, nincs nézett kép (a nagy kép látszik tovább),
+    /// így a később érkező sem nyílik meg magától (#718).
     pub(super) fn nezot_igazit(
         &mut self,
         eltunt: bool,
@@ -313,8 +313,7 @@ impl Allapot {
                 self.foto_a_helyen(self.szures.nezo_sorszam?)
             });
         self.szures.nezo_horgony_id = horgony;
-        // a kép nélkül maradt sorszám is megmarad, mint a PicasaPy `currentIndex`-e: a sáv üres,
-        // és a később oda kerülő kép lép bele
+        // a kép nélkül maradt sorszám is megmarad, mint a PicasaPy `currentIndex`-e: a sáv üres
         if let Some(id) = horgony {
             self.szures.nezo_sorszam = self.foto_helye(id);
         }
@@ -327,9 +326,6 @@ impl Allapot {
         if eltunt && self.nezett.is_some() {
             self.nezett = horgony;
             self.szures.nezo_rejtett = false;
-            if horgony.is_none() {
-                self.szures.nezo_sorszam = None;
-            }
         }
         self.nezo_eltolt_horgonyra_valt(regi_hely);
     }
