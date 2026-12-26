@@ -151,7 +151,9 @@ impl NaploSzal {
         if self.uj_vesztesegek(mappak).is_empty() {
             return;
         }
-        // A folyamatban lévő saját mentés nem veszteség: a naplózása még hátravan.
+        // Egy szomszédos művelet (átnevezés, áthelyezés) vagy a másik program is lehet az írás
+        // közepén; a folyamatban lévő saját mentésnek pedig a naplózása van még hátra.
+        std::thread::sleep(Duration::from_millis(300));
         let talalt = crate::sajat_iras::nyugalomban(mappak, || self.uj_vesztesegek(mappak));
         self.jelzett
             .extend(talalt.iter().map(|b| (b.foto.clone(), b.lanc.clone())));
@@ -253,6 +255,12 @@ impl Figyelo {
         }
         self.elozo_ablak = mostani;
         if self.varakozik.is_empty() || mostani != 0 {
+            return;
+        }
+        // más párbeszéd vagy a diavetítés fölé nem nyílik: megvárja, amíg az bezárul
+        let foglalt = app.get_modalis_allapot() != 2
+            || app.global::<crate::DiavetitesAllapot>().get_nyitva();
+        if foglalt {
             return;
         }
         let nevek = self

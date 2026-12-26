@@ -123,6 +123,14 @@ fn irasvedett_mappanal_az_irasvedett_ablak_nyilik_931() -> Result<(), String> {
         ujra(&mut p);
         p.billentyu(Key::Escape);
         assert_eq!(ablak(&p), 0, "Esc");
+        // a fókuszt elvivő esemény után sem jut billentyű a nézőhöz
+        ujra(&mut p);
+        let kepalairas = p.app.global::<crate::KepalairasAllapot>();
+        kepalairas.set_fokusz_kerelem(kepalairas.get_fokusz_kerelem() + 1);
+        let _ = p.rajzol();
+        p.billentyu(Key::Escape);
+        assert_eq!(ablak(&p), 0, "Esc a fókusz elvesztése után");
+        assert!(p.app.get_nezo_nyitva(), "az Esc a nézőt zárta be");
         ujra(&mut p);
         p.kattint(100.0, 100.0);
         assert_eq!(ablak(&p), 0, "kattintás a párbeszéden kívül");
@@ -253,9 +261,15 @@ fn a_kulso_felulirast_eszreveszi_es_visszaallitja_931() -> Result<(), String> {
             std::fs::read_to_string(&ini)
                 .is_ok_and(|s| s.lines().any(|sor| sor == "filters=autocolor=1;enhance=1;"))
         })?;
-        // a másik billentyű: Tab a Bezárásra, szóköz bezár
+        // nyitott párbeszéd fölé nem nyílik, csak a bezárása után
+        p.app.global::<VagasAllapot>().set_parbeszed(2);
         felulir().map_err(|h| h.to_string())?;
         nezetvaltas(&mut p);
+        let hatarido = Instant::now() + Duration::from_millis(1500);
+        p.varj("várakozás", |_| Instant::now() > hatarido)?;
+        assert_eq!(ablak(&p), 0, "a képarány törlésének kérdése fölé nyílt");
+        p.app.global::<VagasAllapot>().set_parbeszed(0);
+        // a másik billentyű: Tab a Bezárásra, szóköz bezár
         p.varj("felülírás ablaka", |p| ablak(p) == 4)?;
         p.billentyu(Key::Tab);
         p.billentyu(Key::Space);
