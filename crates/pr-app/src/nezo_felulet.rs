@@ -53,6 +53,7 @@ mod szin_mru;
 mod vagas_arany_felulet;
 pub(super) use beallitas::{egyeni_aranyok_betoltese, enter_beallitas_alkalmazasa, foto_video_e};
 pub(super) use filmszalag::{filmszalag_frissites, filmszalag_tartalmazza};
+pub(super) use nezo_vagas_felulet::szoveg::atnevezve as szoveg_atnevezve;
 pub(super) use nezo_vagas_felulet::vorosszem_szinkron;
 #[path = "nezo_szerkeszto_mentes.rs"]
 mod szerkeszto_mentes;

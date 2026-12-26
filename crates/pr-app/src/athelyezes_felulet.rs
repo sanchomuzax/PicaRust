@@ -191,6 +191,8 @@ pub(super) struct AthelyezesKezelo {
     atnevezes_elotti_kijeloles: Vec<PathBuf>,
     atnevezendo_eredeti_utak: Vec<PathBuf>,
     nezo_atnevezes: bool,
+    /// Az átnevezés után, a rács frissülése előtt bezárt vagy ellapozott néző.
+    nezo_elhagyva: bool,
     export_beallitas: Option<ExportBeallitasok>,
     export_gyorstar: Option<PathBuf>,
     export_iro: Option<std::rc::Rc<crate::beallitas_tar::BeallitasIro>>,
@@ -525,11 +527,9 @@ impl super::Kezelo {
         if !matches!(self.athelyezes.szakasz, Szakasz::Nyugalom) {
             return;
         }
-        // nyitott nézőben a látott kép a forrás (PicasaPy `photoActionRows`)
+        // nyitott nézőben a parancsok közös célképe a forrás (PicasaPy `photoActionRows`)
         let utak = if app.get_nezo_nyitva() {
-            let allapot = self.allapot.borrow();
-            let latott = allapot.nezett.and_then(|id| allapot.fotok.get(id));
-            latott.map(|foto| foto.ut.clone()).into_iter().collect()
+            self.allapot.borrow().nezo_celkep_ut().into_iter().collect()
         } else {
             self.allapot.borrow().kijelolt_utak()
         };

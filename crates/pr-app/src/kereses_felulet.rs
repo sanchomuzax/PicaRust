@@ -144,6 +144,7 @@ impl KeresesKezelo {
         self.hiba = None;
         self.szin.felhasznaloi_keres();
         if self.szuro.nezet() == Nezet::Konyvtar {
+            // itt a néző zárva van, nincs mit újratölteni
             self.racsot_szur(app, None);
         } else {
             self.kerest_kuld();
@@ -221,14 +222,17 @@ impl KeresesKezelo {
         app: &AppWindow,
         sorszam: u64,
         talalat: Result<Option<HashSet<PathBuf>>, String>,
-    ) {
+    ) -> Option<usize> {
         if sorszam != self.sorszam {
-            return;
+            return None;
         }
         self.valaszra_var = false;
         match talalat {
             Ok(utak) => self.racsot_szur(app, utak),
-            Err(hiba) => self.hibat_jegyez(hiba),
+            Err(hiba) => {
+                self.hibat_jegyez(hiba);
+                None
+            }
         }
     }
 
@@ -294,12 +298,12 @@ impl KeresesKezelo {
 
     /// A rács szűkítése. Új szűrés a rács tetejéről indul, a megismételt a helyén marad, a
     /// teljes képtár pedig a szűrés előtti helyre tér vissza.
-    fn racsot_szur(&mut self, app: &AppWindow, utak: Option<HashSet<PathBuf>>) {
+    fn racsot_szur(&mut self, app: &AppWindow, utak: Option<HashSet<PathBuf>>) -> Option<usize> {
         let szurt_volt = self.allapot.borrow().szurt();
         if utak.is_none() && !szurt_volt {
             app.global::<KeresoAllapot>().set_jelzes(NINCS_KERESES);
             self.opciok_szoveget_frissit(app);
-            return;
+            return None;
         }
         // egy még függőben lévő visszaállítás a valódi hely, nem a rács mostani görgetése
         let fuggoben = self.visszaallitando.take();
@@ -307,7 +311,14 @@ impl KeresesKezelo {
             self.elotti_gorgetes = fuggoben.unwrap_or_else(|| app.get_gorgetes());
         }
         let teljes = utak.is_none();
-        self.allapot.borrow_mut().szurd(utak);
+        // a PicasaPy a modell újratöltése után a sáv közepén álló képet követi (#718)
+        let uj_nezet = {
+            let mut allapot = self.allapot.borrow_mut();
+            let regi_hely = allapot.nezo_rejtett_hely();
+            allapot.szurd(utak);
+            allapot.nezo_helyet_jegyez();
+            allapot.nezo_eltolt_horgonyra_valt(regi_hely)
+        };
         self.modell.ujraepit();
         super::nezo_felulet::filmszalag_frissites(app, &self.allapot);
         if teljes {
@@ -329,6 +340,7 @@ impl KeresesKezelo {
         };
         app.global::<KeresoAllapot>().set_jelzes(jelzes);
         self.opciok_szoveget_frissit(app);
+        uj_nezet
     }
 
     /// A keresőbeállítások eredményszövege a PicasaPy `searchBarText` szabálya szerint.
@@ -485,7 +497,10 @@ impl Kezelo {
         sorszam: u64,
         talalat: Result<Option<HashSet<PathBuf>>, String>,
     ) {
-        self.kereses.borrow_mut().valasz(app, sorszam, talalat);
+        let uj_nezet = self.kereses.borrow_mut().valasz(app, sorszam, talalat);
+        if let Some(id) = uj_nezet {
+            self.nezo_ujratoltese(app, id);
+        }
         let elotte = self.kijeloles.kijelolt().len();
         self.kijeloles_frissites(app);
         if self.kijeloles.kijelolt().len() < elotte {

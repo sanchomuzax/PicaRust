@@ -543,12 +543,11 @@ fn kovetkezo_hiba(app: &AppWindow, sor: &mut Sor) {
     ablak.set_parbeszed(3);
 }
 
-/// Nézőben a látott kép, a rácsban a kijelölés.
+/// Nézőben a parancsok célképe, a rácsban a kijelölés.
 fn celpontok(app: &AppWindow, allapot: &RefCell<Allapot>) -> Option<Vec<PathBuf>> {
     let allapot = allapot.try_borrow().ok()?;
     Some(if app.get_nezo_nyitva() {
-        let nezett = allapot.nezett.and_then(|id| allapot.fotok.get(id));
-        nezett.map(|foto| foto.ut.clone()).into_iter().collect()
+        allapot.nezo_celkep_ut().into_iter().collect()
     } else {
         allapot.kijelolt_utak()
     })

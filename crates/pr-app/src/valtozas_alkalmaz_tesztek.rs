@@ -124,7 +124,7 @@ fn meresi_tabla() -> String {
 
 fn nezo_sor(allapot: &Allapot, eredmeny: NezoEredmeny) -> (String, String) {
     match eredmeny {
-        NezoEredmeny::Ujratoltendo { id, foto } => (
+        NezoEredmeny::Ujratoltendo { id, foto } | NezoEredmeny::Atnevezve { id, foto, .. } => (
             id.to_string(),
             format!("file://{}", foto.ut.to_string_lossy()),
         ),
