@@ -5,6 +5,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use super::Allapot;
+use crate::athelyezes::mappa::atirt_ut;
 use crate::munkasok::Foto;
 
 /// Az észlelt átnevezések (régi, új) sorban; a függő adatok ezeken követik az útvonalukat.
@@ -69,6 +70,31 @@ impl Allapot {
                 .map(|(_, u)| u.clone());
             Some(uj.unwrap_or(regi))
         })
+    }
+
+    /// Az áthelyezett mappa (#937) képei ugyanazok a fotók az új útvonalon: a betöltött
+    /// bélyegkép, a kijelölés és az útvonalhoz kötött adatok megmaradnak.
+    pub(crate) fn mappat_atir(&mut self, regi: &Path, uj: &Path) {
+        let parok: Vec<(usize, PathBuf)> = self
+            .fotok
+            .iter()
+            .enumerate()
+            .filter_map(|(id, foto)| atirt_ut(&foto.ut, regi, uj).map(|cel| (id, cel)))
+            .collect();
+        for (id, cel) in parok {
+            let Some(foto) = self.fotok.get_mut(id) else {
+                continue;
+            };
+            let korabbi = std::mem::replace(&mut foto.ut, cel.clone());
+            self.utat_atir(&korabbi, &cel);
+        }
+        // a mappafejlécek dátuma és leírása mappaútvonal szerint áll
+        for terkep in [&mut self.datumok, &mut self.leirasok] {
+            *terkep = std::mem::take(terkep)
+                .into_iter()
+                .map(|(ut, ertek)| (atirt_ut(&ut, regi, uj).unwrap_or(ut), ertek))
+                .collect();
+        }
     }
 
     /// Az útvonalhoz kötött adatokat a fájl új nevére írja át.
@@ -171,6 +197,28 @@ mod tesztek {
         let uj = [foto("/a/uj.jpg", 1, 5), foto("/a/masik.jpg", 2, 5)];
         let vart = [par("/a/harom.jpg", "/a/masik.jpg")];
         assert_eq!(atnevezettek(&regi, &uj), vart);
+    }
+
+    #[test]
+    fn az_athelyezett_mappa_adatai_az_uj_utra_allnak() {
+        let mut allapot = Allapot::uj(4, std::sync::Arc::new(crate::feladat::Sorban::uj()));
+        let (regi, uj) = (Path::new("/a/nyar"), Path::new("/b/nyar"));
+        allapot.fotok = vec![
+            foto("/a/nyar/al/egy.jpg", 1, 5),
+            foto("/a/nyar 2/ket.jpg", 1, 5),
+        ];
+        allapot.csillagos_kepek.insert("/a/nyar/al/egy.jpg".into());
+        allapot.datumok.insert(regi.to_path_buf(), "2024".into());
+
+        allapot.mappat_atir(regi, uj);
+
+        assert_eq!(allapot.fotok[0].ut, Path::new("/b/nyar/al/egy.jpg"));
+        assert_eq!(allapot.fotok[1].ut, Path::new("/a/nyar 2/ket.jpg"));
+        assert!(allapot
+            .csillagos_kepek
+            .contains(Path::new("/b/nyar/al/egy.jpg")));
+        assert_eq!(allapot.csillagos_kepek.len(), 1);
+        assert!(allapot.datumok.contains_key(uj));
     }
 
     #[test]

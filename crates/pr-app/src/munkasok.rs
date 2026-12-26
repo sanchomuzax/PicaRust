@@ -2,6 +2,7 @@
 
 use crate::albumlista::AlbumLista;
 use crate::albumok_olvasas::AlbumForras;
+use crate::athelyezes::mappa::figyelo_atirasa;
 use crate::beallitas_tar::{self, TaroltMappalistaAdat};
 use crate::belyeg_szerkesztes::{self, Szerkesztesek};
 use crate::feladat::Sorban;
@@ -716,7 +717,7 @@ pub(crate) fn indit_mappafigyelot_gyorstarral(
 }
 
 fn indit_mappafigyelot(
-    gyoker: PathBuf,
+    mut gyoker: PathBuf,
     gyorstar: Option<PathBuf>,
     ismert: HashSet<PathBuf>,
     mut elozo: Vec<Mappa>,
@@ -725,6 +726,14 @@ fn indit_mappafigyelot(
 ) -> Arc<OlvasasJelzo> {
     let mut emlek = egyszeri::FigyeloEmlek::uj(ismert);
     indit_figyeloszalat_jelzovel(move |jelzo| {
+        // a zár a lépés végéig él: mappaáthelyezés közben a figyelő nem lép (#937)
+        let mut athelyezesek = jelzo.athelyezes_zar();
+        figyelo_atirasa(
+            &mut athelyezesek,
+            &mut gyoker,
+            &mut elozo,
+            &mut emlek.ismert,
+        );
         let volt_aktiv = jelzo
             .aktiv_mappa()
             .is_some_and(|ut| elozo.iter().any(|m| m.ut.starts_with(&ut)));

@@ -105,7 +105,7 @@ fn atmeneti_nev(cel: &Path) -> PathBuf {
 }
 
 /// Az `O_EXCL` megnyitás miatt létező fájlt nem érint; az idő és a jogok a képpel mennek.
-fn kizarolagos_masolat(forras: &Path, cel: &Path) -> io::Result<()> {
+pub(super) fn kizarolagos_masolat(forras: &Path, cel: &Path) -> io::Result<()> {
     let mut be = File::open(forras)?;
     let adat = be.metadata()?;
     let mut ki = OpenOptions::new().write(true).create_new(true).open(cel)?;
@@ -127,7 +127,7 @@ fn kizarolagos_masolat(forras: &Path, cel: &Path) -> io::Result<()> {
 }
 
 /// Hibát ad, ha a két fájl nem bájtra azonos.
-fn egyezest_koveteli(egyik: &Path, masik: &Path) -> io::Result<()> {
+pub(super) fn egyezest_koveteli(egyik: &Path, masik: &Path) -> io::Result<()> {
     let elter = || {
         io::Error::new(
             io::ErrorKind::InvalidData,
@@ -161,6 +161,11 @@ fn egyezest_koveteli(egyik: &Path, masik: &Path) -> io::Result<()> {
 /// (Windows), nincs teendő.
 fn mappat_rogzit(cel: &Path) {
     if let Some(mappa) = cel.parent() {
-        let _ = File::open(mappa).and_then(|mappa| mappa.sync_all());
+        mappa_lemezre(mappa);
     }
+}
+
+/// A mappa bejegyzéseinek lemezre írása, mint a `mappat_rogzit`-nél.
+pub(super) fn mappa_lemezre(mappa: &Path) {
+    let _ = File::open(mappa).and_then(|mappa| mappa.sync_all());
 }
