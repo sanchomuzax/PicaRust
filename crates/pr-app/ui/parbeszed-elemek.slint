@@ -6,17 +6,20 @@ export component PicasaGomb inherits Rectangle {
     in property <bool> engedelyezett: true;
     // vízszintes finomhangolás, ahol a Qt törtszélességű szövege 1 képponttal odébb ül (#629)
     in property <length> felirat-eltolas: 0px;
+    // a letiltást a hívó halványítja (a gyorsnéző az egész gombot 25%-osra), itt a szín a nyugalmi
+    in property <bool> kulso-halvanyitas;
     callback kattintva();
 
     property <bool> lenyomva: root.engedelyezett && terulet.pressed;
     property <bool> felette: root.engedelyezett && terulet.has-hover && !root.lenyomva;
     out property <bool> ramutatva: terulet.has-hover;
+    property <bool> halvany: !root.engedelyezett && !root.kulso-halvanyitas;
 
     border-width: 1px;
     border-radius: 2.5px;
     // a letiltott gombot a PicasaPy 25%-os átlátszósággal rajzolja: ezek a #eaeaea lapon mért színei
-    border-color: root.engedelyezett ? #bbbbbb : #dedede;
-    background: !root.engedelyezett
+    border-color: root.halvany ? #dedede : #bbbbbb;
+    background: root.halvany
         ? @linear-gradient(180deg, #ececec 0%, #e3e3e3 100%)
         : root.lenyomva
             ? @linear-gradient(180deg, #a4a19d 0%, #cbc6c2 100%)
@@ -43,7 +46,7 @@ export component PicasaGomb inherits Rectangle {
         y: (parent.height - self.height) / 2 + 1px;
         text: root.felirat;
         // a tinta 80%-os átlátszatlansággal
-        color: root.engedelyezett ? #1c1b19cc : #bebebd;
+        color: root.halvany ? #bebebd : #1c1b19cc;
     }
     terulet := TouchArea {
         enabled: root.engedelyezett;

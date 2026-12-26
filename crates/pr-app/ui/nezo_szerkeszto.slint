@@ -483,6 +483,7 @@ export component NezoSzerkeszto inherits Rectangle {
 
     // a képaláírás sávja a fotóterület alján (#610), a képterület alsó 30 képpontos margójában
     felirat-sav := KepalairasSav {
+        visible: !GyorsNezoAllapot.aktiv; // a gyorsnézőben nincs sáv és kapcsoló (#932)
         x: 280px; y: parent.height - 21px; width: max(0px, root.kepterulet-szel + 28px);
         gomb-lathato: !root.video && root.allapot.aktiv_eszkoz != "crop";
     }

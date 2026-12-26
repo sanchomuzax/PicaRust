@@ -2,10 +2,11 @@
 
 use super::racs_tesztek::Proba;
 use crate::kepernyokep::racs_tesztek::TesztMappa;
-use crate::kepernyokep::{picasapy_referencia_fajl, png_osszevetese};
+use crate::kepernyokep::{kepek_osszevetese, picasapy_referencia_fajl};
 use crate::{DiavetitesAllapot, GyorsNezoAllapot, MenuAllapot};
 use image::{Rgb, RgbImage};
 use slint::platform::{Key, WindowEvent};
+use slint::LogicalPosition;
 use slint::{ComponentHandle, PhysicalSize, Rgb8Pixel, SharedPixelBuffer};
 use std::cell::RefCell;
 use std::io::Write;
@@ -167,35 +168,162 @@ fn rajzol(proba: &mut Proba) -> RgbImage {
     })
 }
 
-fn maszkolt_eszkosav(kep: &RgbImage) -> RgbImage {
-    let mut sav = image::imageops::crop_imm(kep, 140, 733, 520, 36).to_image();
-    for (x, y, szel, mag) in [
-        (150, 744, 12, 19),
-        (178, 744, 14, 19),
-        (201, 744, 26, 19),
-        (263, 744, 92, 19),
-        (460, 744, 48, 19),
-    ] {
-        for py in y..y + mag {
-            for px in x..x + szel {
-                sav.put_pixel(px - 140, py - 733, Rgb([255, 0, 255]));
-            }
-        }
-    }
-    sav
+/// Egy téglalap a 800x800-as ablakban: bal, felső, szélesség, magasság.
+type Doboz = (u32, u32, u32, u32);
+
+/// Egy gomb a PicasaPy mért helyén, és a rajta látható jel (ikon vagy betű) doboza.
+struct Gomb {
+    nev: &'static str,
+    hely: Doboz,
+    jel: Doboz,
 }
 
-fn kiadaskep(kep: &Path) -> Result<(), String> {
-    let png = std::fs::read(kep).map_err(|hiba| hiba.to_string())?;
-    let hex: String = png.iter().map(|byte| format!("{byte:02x}")).collect();
-    for (sorszam, darab) in hex.as_bytes().chunks(4000).enumerate() {
-        let szoveg = std::str::from_utf8(darab).map_err(|hiba| hiba.to_string())?;
-        let sor = format!("KIADASKEP gyorsnezo-932 {sorszam} {szoveg}\n");
-        std::io::stdout()
-            .write_all(sor.as_bytes())
-            .map_err(|hiba| hiba.to_string())?;
+const GOMBOK: [Gomb; 12] = [
+    Gomb {
+        nev: "nagyitas-plusz",
+        hely: (141, 744, 29, 19),
+        jel: (151, 749, 9, 9),
+    },
+    Gomb {
+        nev: "nagyitas-minusz",
+        hely: (171, 744, 28, 19),
+        jel: (181, 752, 8, 3),
+    },
+    Gomb {
+        nev: "egy-az-egyhez",
+        hely: (200, 744, 28, 19),
+        jel: (206, 748, 15, 11),
+    },
+    Gomb {
+        nev: "szerkesztes",
+        hely: (239, 744, 119, 19),
+        jel: (245, 747, 19, 13),
+    },
+    Gomb {
+        nev: "elozo",
+        hely: (361, 739, 29, 30),
+        jel: (365, 739, 21, 30),
+    },
+    Gomb {
+        nev: "lejatszas",
+        hely: (382, 733, 39, 35),
+        jel: (396, 746, 11, 11),
+    },
+    Gomb {
+        nev: "kovetkezo",
+        hely: (411, 738, 28, 30),
+        jel: (415, 737, 20, 32),
+    },
+    Gomb {
+        nev: "feltoltes",
+        hely: (443, 744, 76, 19),
+        jel: (472, 745, 16, 14),
+    },
+    Gomb {
+        nev: "forgatas-balra",
+        hely: (527, 744, 28, 19),
+        jel: (533, 747, 16, 15),
+    },
+    Gomb {
+        nev: "forgatas-jobbra",
+        hely: (556, 744, 28, 19),
+        jel: (562, 747, 16, 15),
+    },
+    Gomb {
+        nev: "csillag",
+        hely: (590, 744, 28, 19),
+        jel: (596, 745, 16, 16),
+    },
+    Gomb {
+        nev: "tovabbi",
+        hely: (625, 743, 34, 21),
+        jel: (629, 746, 26, 15),
+    },
+];
+
+/// Csak a Szerkesztés gomb felirata maszkolható: a program neve eltér.
+const FELIRAT_MASZK: Doboz = (272, 746, 78, 15);
+
+/// A jel tintamennyisége ennyiszer térhet el a PicasaPy-étől (a hiányzó vagy idegen ikon bukik).
+const TINTA_ARANY: std::ops::RangeInclusive<f64> = 0.75..=1.25;
+
+fn benne((bal, felso, szel, mag): Doboz, x: u32, y: u32) -> bool {
+    x >= bal && x < bal + szel && y >= felso && y < felso + mag
+}
+
+/// A gomb kivágása a maszkolt felirattal.
+fn kivagas(kep: &RgbImage, doboz: Doboz) -> RgbImage {
+    RgbImage::from_fn(doboz.2, doboz.3, |x, y| {
+        let (x, y) = (doboz.0 + x, doboz.1 + y);
+        if benne(FELIRAT_MASZK, x, y) {
+            Rgb([255, 0, 255])
+        } else {
+            *kep.get_pixel(x, y)
+        }
+    })
+}
+
+/// A háttértől való eltérés összege a jel dobozában; a háttér soronként a doboz bal széle.
+fn tinta(kep: &RgbImage, (bal, felso, szel, mag): Doboz) -> u64 {
+    (felso..felso + mag)
+        .flat_map(|y| (bal..bal + szel).map(move |x| (x, y)))
+        .map(|(x, y)| {
+            let hatter = kep.get_pixel(bal - 1, y).0;
+            let pont = kep.get_pixel(x, y).0;
+            let elteres = (0..3).map(|i| pont[i].abs_diff(hatter[i])).max();
+            u64::from(elteres.unwrap_or(0))
+        })
+        .sum()
+}
+
+/// A gomb a mérce szerint: legfeljebb 5% eltérő képpont, és a jele ugyanannyi "tintát" hord.
+fn gomb_hibaja(sajat: &RgbImage, py: &RgbImage, gomb: &Gomb) -> Result<Option<String>, String> {
+    let elteres = kepek_osszevetese(&kivagas(sajat, gomb.hely), &kivagas(py, gomb.hely), 64)?;
+    let arany = tinta(sajat, gomb.jel) as f64 / tinta(py, gomb.jel).max(1) as f64;
+    Ok(
+        (elteres.eltero_arany() > 0.05 || !TINTA_ARANY.contains(&arany)).then(|| {
+            format!(
+                "{}: eltérő képpont {:.1}%, a jel tintája a PicasaPy-énak {arany:.2}-szerese",
+                gomb.nev,
+                elteres.eltero_arany() * 100.0
+            )
+        }),
+    )
+}
+
+/// Az ellenpróba képe: a gomb jele a háttér színével átfestve.
+fn jel_nelkul(kep: &RgbImage, (bal, felso, szel, mag): Doboz) -> RgbImage {
+    let mut masolat = kep.clone();
+    for y in felso..felso + mag {
+        let hatter = *kep.get_pixel(bal - 1, y);
+        for x in bal..bal + szel {
+            masolat.put_pixel(x, y, hatter);
+        }
     }
-    Ok(())
+    masolat
+}
+
+fn ir(sor: String) -> Result<(), String> {
+    std::io::stdout()
+        .write_all(sor.as_bytes())
+        .map_err(|hiba| hiba.to_string())
+}
+
+fn jelentsd_a_gombot(sajat: &RgbImage, py: &RgbImage, gomb: &Gomb) -> Result<(), String> {
+    let (bal, felso, szel, mag) = gomb.hely;
+    let elteres = kepek_osszevetese(&kivagas(sajat, gomb.hely), &kivagas(py, gomb.hely), 64)?;
+    let maszkolt = (felso..felso + mag)
+        .flat_map(|y| (bal..bal + szel).map(move |x| (x, y)))
+        .filter(|(x, y)| benne(FELIRAT_MASZK, *x, *y))
+        .count();
+    let maszk = (maszkolt > 0).then(|| format!(" maszkolt_pixel={maszkolt}"));
+    ir(format!(
+        "FELULETHUSEG: gyorsnezo-{} terulet={bal},{felso},{szel}x{mag} kuszob=64 eltero={}/{}{}\n",
+        gomb.nev,
+        elteres.eltero_pixel,
+        elteres.osszes_pixel - maszkolt,
+        maszk.unwrap_or_default()
+    ))
 }
 
 #[test]
@@ -248,36 +376,115 @@ fn a_gyorsnezo_eszkosavja_a_picasapy_kepehez_illeszkedik() -> Result<(), String>
     ));
 
     let teljes = rajzol(&mut proba);
-    let alap = TesztMappa::uj("932-gyorsnezo-kep")?;
-    let sajat_ut = alap.0.join("gyorsnezo.png");
-    let sajat_sav = alap.0.join("sajat-sav.png");
-    let picasapy_sav = alap.0.join("picasapy-sav.png");
-    teljes.save(&sajat_ut).map_err(|hiba| hiba.to_string())?;
-    maszkolt_eszkosav(&teljes)
-        .save(&sajat_sav)
-        .map_err(|hiba| hiba.to_string())?;
     let referencia = picasapy_referencia_fajl("picasapy-gyorsnezo-932/gyorsnezo.png")?;
     let py = image::open(referencia)
         .map_err(|hiba| hiba.to_string())?
         .into_rgb8();
-    maszkolt_eszkosav(&py)
-        .save(&picasapy_sav)
-        .map_err(|hiba| hiba.to_string())?;
 
-    let elteres = png_osszevetese(&sajat_sav, &picasapy_sav, 64)?;
-    let maszkolt = (12 + 14 + 26 + 92 + 48) * 19;
-    let sor = format!(
-        "FELULETHUSEG: gyorsnezo-eszkoztar terulet=140,733,520x36 kuszob=64 eltero={}/{} maszkolt_pixel={maszkolt}\n",
-        elteres.eltero_pixel, elteres.osszes_pixel
-    );
-    std::io::stdout()
-        .write_all(sor.as_bytes())
-        .map_err(|hiba| hiba.to_string())?;
-    kiadaskep(&sajat_ut)?;
-    assert!(
-        elteres.eltero_arany() <= 0.05,
-        "a gyorsnéző eszköztár eltérése {:.2}%, legfeljebb 5% lehet",
-        elteres.eltero_arany() * 100.0
-    );
+    let mut hibak = Vec::new();
+    for gomb in &GOMBOK {
+        jelentsd_a_gombot(&teljes, &py, gomb)?;
+        hibak.extend(gomb_hibaja(&teljes, &py, gomb)?);
+    }
+    assert!(hibak.is_empty(), "eltérő gombok:\n{}", hibak.join("\n"));
+
+    // ellenpróba: ha bármelyik gombról elvész a jel, a mérés észreveszi
+    for gomb in &GOMBOK {
+        assert!(
+            gomb_hibaja(&jel_nelkul(&teljes, gomb.jel), &py, gomb)?.is_some(),
+            "{}: a jel nélküli kép is átment a mérésen",
+            gomb.nev
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn a_gyorsnezo_alatt_nincs_kepalairas_sav_es_kapcsoloja() -> Result<(), String> {
+    let (mut proba, _alap, _mappa) = gyorsnezo(800, 0)?;
+    let teljes = rajzol(&mut proba);
+    let idegen = teljes
+        .enumerate_pixels()
+        .filter(|(_, y, pixel)| *y >= 775 && **pixel != Rgb([128, 128, 128]))
+        .count();
+    assert_eq!(idegen, 0, "a gyorsnéző alján idegen képpontok vannak");
+    Ok(())
+}
+
+/// Az időzítőket és a változáskezelőket pörgeti. Rajzolni nem kell hozzá: az optimalizálatlan
+/// teljes képrajzolás a 600 ms-os időzítő elől elvenné az időt.
+fn futtasd(idotartam: Duration) {
+    let veg = Instant::now() + idotartam;
+    while Instant::now() < veg {
+        slint::platform::update_timers_and_animations();
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    slint::platform::update_timers_and_animations();
+}
+
+fn sugo(proba: &Proba) -> String {
+    proba
+        .app
+        .global::<GyorsNezoAllapot>()
+        .get_sugo()
+        .to_string()
+}
+
+fn mutass_fole(proba: &mut Proba, gomb: &Gomb) {
+    let (bal, felso, szel, mag) = gomb.hely;
+    let hely = LogicalPosition::new((bal + szel / 2) as f32, (felso + mag / 2) as f32);
+    proba
+        .app
+        .window()
+        .dispatch_event(WindowEvent::PointerMoved { position: hely });
+}
+
+fn sugo_kepponto_db(proba: &mut Proba) -> usize {
+    rajzol(proba)
+        .pixels()
+        .filter(|pixel| **pixel == Rgb([244, 241, 229]))
+        .count()
+}
+
+#[test]
+fn a_gyorsnezo_gombjai_a_picasapy_magyar_sugojat_mutatjak() -> Result<(), String> {
+    // a második kép: az Előző és a Következő is él
+    let (mut proba, _alap, _mappa) = gyorsnezo(800, 1)?;
+    let vart = [
+        "Nagyítás",
+        "Kicsinyítés",
+        "Nagyítás 1:1 méretre",
+        "PicaRust indítása",
+        "Előző fotó",
+        "Állítson össze és nézzen diavetítést ezekből a fotókból",
+        "Következő fotó",
+        // a letiltott Gyors feltöltés gombnak a PicasaPy-ban sincs súgója
+        "",
+        "Forgatás balra",
+        "Forgatás jobbra",
+        "Csillag",
+        "Kattintson ide a további opciókért",
+    ];
+    // a fotóban is lehet a súgó krémszínével egyező képpont
+    let alap_db = sugo_kepponto_db(&mut proba);
+    for (gomb, szoveg) in GOMBOK.iter().zip(vart) {
+        mutass_fole(&mut proba, gomb);
+        assert_eq!(
+            sugo(&proba),
+            "",
+            "{}: a súgó késleltetés nélkül jött",
+            gomb.nev
+        );
+        futtasd(Duration::from_millis(800));
+        assert_eq!(sugo(&proba), szoveg, "{}", gomb.nev);
+        let latszik = sugo_kepponto_db(&mut proba) > alap_db;
+        assert_eq!(latszik, !szoveg.is_empty(), "{}", gomb.nev);
+        proba
+            .app
+            .window()
+            .dispatch_event(WindowEvent::PointerExited);
+        futtasd(Duration::from_millis(60));
+        assert_eq!(sugo(&proba), "", "{}: a súgó nem tűnt el", gomb.nev);
+    }
     Ok(())
 }
