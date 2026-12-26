@@ -8,7 +8,6 @@ use crate::beallitas_tar::{self, BeallitasIro};
 use crate::felulet::racs_felulet::FeluletiEsemeny;
 use crate::felulet::Kezelo;
 use crate::mappalista_nezet::TaroltErtek;
-use crate::munkasok::Eredmeny;
 use crate::poszter::{self, IDOTULLEPES, NAGYITASOK};
 use crate::poszter_papir;
 use crate::racsmodell::Allapot;
@@ -94,7 +93,6 @@ struct Kozos {
     sorok: Rc<VecModel<SharedString>>,
     gyorstar: Option<PathBuf>,
     iro: Option<Rc<BeallitasIro>>,
-    eredmeny_ki: Sender<Eredmeny>,
     felulet_ki: Sender<FeluletiEsemeny>,
     korlatok: Korlatok,
 }
@@ -144,7 +142,6 @@ pub(crate) fn bekot_korlatokkal(app: &AppWindow, kezelo: &Kezelo, korlatok: Korl
         sorok: Rc::new(VecModel::default()),
         gyorstar: kezelo.gyorstar.clone(),
         iro: kezelo.oldalsav_kezelo.borrow().iro.clone(),
-        eredmeny_ki: kezelo.eredmeny_ki.clone(),
         felulet_ki: kezelo.felulet_ki.clone(),
         korlatok,
     });
@@ -388,9 +385,12 @@ fn megnyitas_utem(app: &AppWindow, k: &Kozos) {
     let id = utak.last().and_then(|ut| k.allapot.borrow().foto_id_ut(ut));
     match id {
         Some(id) => {
-            let nyilt =
-                crate::felulet::racs_felulet::kep_megnyitasa(app, &k.allapot, id, &k.eredmeny_ki);
-            if !nyilt {
+            // a rács megnyitási útja: a szerkesztő, a filmszalag és a képaláírás is vált
+            if app.get_nezo_nyitva() {
+                crate::nezo_eszkuz::eszkoz_lapozas_elott(app);
+            }
+            app.invoke_kep_megnyitva(i32::try_from(id).unwrap_or(-1));
+            if !app.get_nezo_nyitva() || k.allapot.borrow().nezett != Some(id) {
                 jelent_siker(app, k, &utak);
             }
         }

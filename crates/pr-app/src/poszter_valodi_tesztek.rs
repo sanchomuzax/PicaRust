@@ -452,6 +452,12 @@ fn az_elkeszult_lapok_ujraolvasas_utan_a_racsban_es_az_utolso_nyilik_meg() -> Re
         k.p.app.get_nezo_cim().to_string(),
         utolso.display().to_string()
     );
+    // a szerkesztő és a filmszalag is az új lapra váltott
+    k.var_amig("a lap a szerkesztőben", |k| {
+        let id = k.p.kezelo.allapot.borrow().foto_id_ut(&utolso);
+        id.is_some() && k.p.kezelo.szerkeszto.borrow().kep_id() == id
+    })?;
+    assert!(k.p.app.get_nezo_filmszalag().row_count() > 0);
     let allapot = k.p.kezelo.allapot.borrow();
     // a lapok a forrás elé kerültek, a kijelölés mégis a forrásképen maradt
     assert_ne!(allapot.foto_id_ut(&k.forras), Some(0), "nem mozdult el");
