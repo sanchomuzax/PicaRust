@@ -25,6 +25,8 @@ mod export_felulet;
 pub(crate) mod exportalas_beallitas;
 #[path = "exportalt_mappak.rs"]
 mod exportalt_mappak;
+#[path = "hatterkep_felulet.rs"]
+pub(super) mod hatterkep_felulet;
 use export_felulet::{ExportInditas, ExportUzenet};
 #[path = "athelyezes_felulet_uj_mappa.rs"]
 mod uj_mappa_ablak;
@@ -103,6 +105,12 @@ pub(super) fn bekot(app: &AppWindow, felulet_ki: &Sender<FeluletiEsemeny>) {
     allapot.on_export_kert(move || {
         let _ = ki.send(FeluletiEsemeny::ExportalasKerelem);
     });
+    hatterkep_felulet::bekot(app, felulet_ki);
+    let ki = felulet_ki.clone();
+    app.global::<crate::felulet_generalt::HatterkepAllapot>()
+        .on_kerve(move || {
+            let _ = ki.send(FeluletiEsemeny::HatterkepKerelem);
+        });
     let ki = felulet_ki.clone();
     allapot.on_export_valasz(move |kod| {
         let _ = ki.send(FeluletiEsemeny::ExportalasValasz(kod));
@@ -209,6 +217,10 @@ pub(super) struct AthelyezesKezelo {
     export_nyitas_hiba: Option<Receiver<String>>,
     /// Az oldalsáv „Exportált képek” sorai (#738).
     exportalt: exportalt_mappak::ExportaltMappak,
+    pub(super) hatterkep_cel: Option<PathBuf>, // megerősítésre váró kép (#930)
+    pub(super) hatterkep_fut: Option<hatterkep_felulet::HatterFutas>,
+    pub(super) hatterkep_kepek: Option<PathBuf>, // a próbák cserélik, üresen a valódi
+    pub(super) hatterkep_beallito: Option<fn(&Path) -> Option<&'static str>>,
 }
 
 impl Drop for AthelyezesKezelo {
@@ -257,6 +269,7 @@ impl AthelyezesKezelo {
     pub(super) fn utem(&mut self, app: &AppWindow) -> Option<(String, Option<String>)> {
         self.zene_utem(app);
         self.export_tallozas_utem(app);
+        self.hatterkep_utem(app);
         self.export_nyitas_utem(app);
         let mut uj_album = None;
         if let Some(be) = self.jelolo_betoltes.take() {

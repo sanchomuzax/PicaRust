@@ -47,9 +47,7 @@ pub enum Parancs {
     MegjeloltKepMegnyitasa,
     /// A diavetítés elindítása a kijelölt gyűjteményből vagy az aktuális nézetből (#403).
     Diavetites,
-    /// Az Időrend nézet megnyitása.
     Idorend,
-    /// A Picasa adatimport párbeszédének megnyitása.
     PicasaAdatImport,
     /// A helyi menü „Társítás...” tétele (Windowson a „Társítás”).
     TarsitasValaszto,
@@ -65,27 +63,22 @@ pub enum Parancs {
     IndexkepMeret(u16),
     /// Az „Áthelyezés új mappába” ablak (#548); igaz, ha a kép helyi menüjéből.
     UjMappaba(bool),
-    /// Fájl > Új album (#602): az Album tulajdonságai ablak.
     UjAlbum,
-    /// Fájl > Importálás forrása (#629).
     Importalas,
     /// Eszközök > Kísérleti > Másodpéldányok kezelése… (#630).
     DuplikatumKezeles,
     LemezrolTorles,
     MentesMasolat(bool),
-    /// Fájl > Mentés (#872): a szerkesztés az eredeti fájlba.
     Mentes,
-    /// Fájl > Visszaállítás (#873): a mentett eredeti kép visszamásolása.
     Visszaallitas,
     Atnevezes, // „Fájlok átnevezése” (#599): Fájl és Kép menü, F2, nézőben is
     /// Fájl > Kép exportálása mappába (#738), Ctrl+Shift+S.
     Exportalas,
     /// A mappa besorolása vagy a gyűjtemény kezelése (#904), a menütétel azonosítójával.
     Gyujtemeny(String),
-    /// Eszközök > Dátum és idő beállítása… (#912).
     IdobelyegBeallitas,
-    /// Eszközök > Beállítások… (#874): a beállításablak az Általános füllel.
     Beallitasok,
+    Hatterkep, // Létrehozás > Beállítás háttérképként… (#930)
 }
 
 /// A program állapotának az a része, amelytől a menü függ.
@@ -224,6 +217,7 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
         | "contextMenuProperties"
         | "viewerMenuProperties" => Some(Parancs::Tulajdonsagok(azonosito.starts_with("viewer"))),
         "menuToolsOptions" => Some(Parancs::Beallitasok),
+        "menuCreateWallpaper" => Some(Parancs::Hatterkep),
         crate::idorend_felulet::MENUPONT => Some(Parancs::Idorend),
         "menuFileLocate" => Some(Parancs::LemezenKereses(Cel::Kepek)),
         "menuFileDelete" | "contextMenuDelete" | "viewerMenuDelete" => {
@@ -293,7 +287,20 @@ fn torles_engedelyezett(album: bool, nezo: bool, kijeloles: bool) -> bool {
 
 fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
     match parancs {
-        Parancs::Kilepes | Parancs::Gyujtemeny(_) => true,
+        // az új albumot a PicasaPy mappa nélkül is megnyitja, mentéskor jelez
+        Parancs::Kilepes
+        | Parancs::Gyujtemeny(_)
+        | Parancs::UjAlbum
+        | Parancs::IdobelyegBeallitas
+        | Parancs::DuplikatumKezeles
+        | Parancs::Beallitasok
+        | Parancs::Belyegfelirat(_)
+        | Parancs::RejtettKepek
+        | Parancs::RejtettJelszoKezeles
+        | Parancs::PicasaAdatImport
+        | Parancs::Importalas
+        | Parancs::IndexkepMeret(_)
+        | Parancs::SzinKereses(_) => true,
         // a jobb kattintás kijelölése a következő ütemben érvényesül, ezért ott nem feltétel
         Parancs::UjMappaba(helyi) => {
             if allapot.nezo_nyitva {
@@ -302,28 +309,18 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
                 *helyi || allapot.van_kijeloles
             }
         }
-        // A PicasaPy mappa nélkül is megnyitja a párbeszédet, majd mentéskor jelez hibát.
-        Parancs::UjAlbum => true,
         // a PicasaPy `hasPhotoSelection` szabálya; videót a kezelő is szűr
         Parancs::MentesMasolat(_) if allapot.nezo_nyitva => !allapot.nezo_video,
         Parancs::MentesMasolat(_) => allapot.van_foto_kijeloles,
         Parancs::Mentes => allapot.van_mentendo,
         Parancs::Visszaallitas => allapot.van_visszaallithato,
-        // nézőben a látott kép a cél, kijelölés nélkül is; diavetítés alatt tiltott
-        Parancs::Atnevezes => {
+        // nézőben a látott kép a cél, rácsban kijelölés kell; diavetítés alatt tiltott
+        Parancs::Atnevezes | Parancs::Exportalas => {
             !allapot.diavetites_fut && (allapot.nezo_nyitva || allapot.van_kijeloles)
         }
-        // nézőben a látott kép a forrás; a rácsban kijelölés nélkül tiltott; diavetítés alatt is
-        Parancs::Exportalas => {
-            !allapot.diavetites_fut && (allapot.nezo_nyitva || allapot.van_kijeloles)
-        }
-        Parancs::Mappakezelo => !allapot.nezo_nyitva,
-        Parancs::Tulajdonsagok(_)
-        | Parancs::IdobelyegBeallitas
-        | Parancs::DuplikatumKezeles
-        | Parancs::Beallitasok
-        | Parancs::PicasaAdatImport
-        | Parancs::Importalas => true,
+        Parancs::Tulajdonsagok(_) => true,
+        // nézőben szürke, rácsban kijelölés kell, ahogy a PicasaPyban
+        Parancs::Hatterkep => !allapot.nezo_nyitva && allapot.van_kijeloles,
         Parancs::VisszaAKonyvtarba => allapot.nezo_nyitva,
         Parancs::OsszesKijelolese | Parancs::KijelolesMegforditasa => {
             !allapot.nezo_nyitva && allapot.aktiv_mappa_van_kep
@@ -335,25 +332,22 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
         Parancs::Mappanezet(azonosito) => {
             mappanezet_allapota(azonosito, &allapot.nezet).is_some_and(|(_, elo)| elo)
         }
-        Parancs::Belyegfelirat(_) | Parancs::RejtettKepek | Parancs::RejtettJelszoKezeles => true,
         Parancs::Diavetites => allapot.van_kep,
-        Parancs::MegjeloltKepMegnyitasa
+        Parancs::Mappakezelo
+        | Parancs::MegjeloltKepMegnyitasa
         | Parancs::Idorend
         | Parancs::TarsitasValaszto
         | Parancs::TarsitasProgram(_)
-        | Parancs::LemezenKereses(Cel::HelyiMappa) => !allapot.nezo_nyitva,
+        | Parancs::LemezenKereses(Cel::HelyiMappa)
+        | Parancs::LemezenKereses(Cel::HelyiKepek) => !allapot.nezo_nyitva,
         Parancs::LemezenKereses(Cel::Kepek) => allapot.nezo_nyitva || allapot.van_kijeloles,
         Parancs::LemezrolTorles => torles_engedelyezett(
             allapot.album_nezet,
             allapot.nezo_nyitva,
             allapot.van_kijeloles,
         ),
-        // a jobb kattintás kijelölése a következő ütemben érvényesül, ezért nem feltétel
-        Parancs::LemezenKereses(Cel::HelyiKepek) => !allapot.nezo_nyitva,
         // a PicasaPy `folderLocateEnabled` szabálya
         Parancs::LemezenKereses(Cel::Mappa) => !allapot.album_nezet && allapot.mappak > 0,
-        // nézőben is kattintható, a billentyűje ott a kötéstábla szerint nem él
-        Parancs::IndexkepMeret(_) | Parancs::SzinKereses(_) => true,
         Parancs::SzovegMenu(parancs) => {
             szovegmenu_felulet::engedelyezett(
                 *parancs,
@@ -595,6 +589,9 @@ pub(crate) fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
         Parancs::Idorend => app.global::<IdorendAllapot>().invoke_kapcsol(),
         Parancs::PicasaAdatImport => app.invoke_picasa_import_requested(),
         Parancs::Importalas => app.global::<ImportalasAllapot>().invoke_nyitas_kerve(),
+        Parancs::Hatterkep => app
+            .global::<crate::felulet_generalt::HatterkepAllapot>()
+            .invoke_kerve(),
         Parancs::IndexkepMeret(meret) => crate::indexkep_meret::valt(app, meret),
         Parancs::TarsitasValaszto => app.global::<TarsitasAllapot>().invoke_valaszto_kerve(),
         Parancs::TarsitasProgram(program) => {
