@@ -8,6 +8,7 @@ export component PicasaGomb inherits Rectangle {
     in property <length> felirat-eltolas: 0px;
     // a letiltást a hívó halványítja (a gyorsnéző az egész gombot 25%-osra), itt a szín a nyugalmi
     in property <bool> kulso-halvanyitas;
+    in property <bool> auto-ismetles: false;
     callback kattintva();
 
     property <bool> lenyomva: root.engedelyezett && terulet.pressed;
@@ -51,6 +52,11 @@ export component PicasaGomb inherits Rectangle {
     terulet := TouchArea {
         enabled: root.engedelyezett;
         clicked => { root.kattintva(); }
+    }
+    Timer {
+        interval: 120ms;
+        running: root.auto-ismetles && terulet.pressed;
+        triggered => { root.kattintva(); }
     }
 }
 

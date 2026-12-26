@@ -1,11 +1,13 @@
 //! A fájlból indított gyorsnéző állapota és háttérben mentett vezérlői (#932).
 
 use std::cell::RefCell;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::mpsc::{self, Sender};
+use std::thread::JoinHandle;
+use std::time::Duration;
 
-use slint::ComponentHandle;
+use slint::{ComponentHandle, Timer, TimerMode};
 
 use crate::felulet::Kezelo;
 use crate::racsmodell::{Allapot, RacsModell};
@@ -13,11 +15,24 @@ use crate::{AppWindow, GyorsNezoAllapot};
 
 enum Mentendo {
     Csillag { kep: PathBuf, csillagos: bool },
-    Forgatas { kep: PathBuf, negyedes: u8 },
+    Forgatas { kep: PathBuf, irany: i32 },
 }
 
 pub(crate) struct Orzo {
-    _ki: Sender<Mentendo>,
+    ki: Rc<RefCell<Option<Sender<Mentendo>>>>,
+    szal: Option<JoinHandle<()>>,
+    _idozito: Timer,
+}
+
+impl Drop for Orzo {
+    fn drop(&mut self) {
+        drop(self.ki.borrow_mut().take());
+        if let Some(szal) = self.szal.take() {
+            if szal.join().is_err() {
+                crate::naplo("a gyorsnéző mentőszála hibával állt le");
+            }
+        }
+    }
 }
 
 /// A parancssori célképet megnyitja, amikor a háttérből bekerül az induló mappába.
@@ -56,7 +71,11 @@ pub(crate) fn kep_megnyitva(app: &AppWindow, allapot: &RefCell<Allapot>) {
     gyorskep.set_elozo_van(allapot.nezo_szomszed(-1).is_some());
     gyorskep.set_kovetkezo_van(allapot.nezo_szomszed(1).is_some());
     gyorskep.set_csillagos(allapot.csillag_e(&foto.ut));
-    gyorskep.set_nagyitas(1.0);
+    gyorskep.set_forgatas_helyi(false);
+    gyorskep.set_nagyitas(0.0);
+    gyorskep.set_fajl_szel(0);
+    gyorskep.set_fajl_mag(0);
+    gyorskep.set_egy_az_egy_kerve(false);
 }
 
 /// Beköti a csillagot és a forgatást; a `.picasa.ini`-t egyetlen háttéríró kezeli.
@@ -66,17 +85,23 @@ pub(crate) fn bekot(
     modell: &Rc<RacsModell>,
 ) -> Orzo {
     let (ki, be) = mpsc::channel();
-    std::thread::spawn(move || {
+    let ki = Rc::new(RefCell::new(Some(ki)));
+    let (forgatas_ki, forgatas_be) = mpsc::channel();
+    let szal = std::thread::spawn(move || {
         for muvelet in be {
-            if let Err(hiba) = mentes(&muvelet) {
-                crate::naplo(&format!("gyorsnéző mentési hiba: {hiba}"));
+            match mentes(&muvelet) {
+                Ok(Some((kep, negyedes))) => {
+                    let _ = forgatas_ki.send((kep, negyedes));
+                }
+                Ok(None) => {}
+                Err(hiba) => crate::naplo(&format!("gyorsnéző mentési hiba: {hiba}")),
             }
         }
     });
 
     let csillag_allapot = Rc::clone(allapot);
     let modell = Rc::clone(modell);
-    let (csillag_ki, gyenge) = (ki.clone(), app.as_weak());
+    let (csillag_ki, gyenge) = (Rc::clone(&ki), app.as_weak());
     app.global::<GyorsNezoAllapot>()
         .on_csillag_kattintas(move || {
             let Some((kep, csillagos)) = csillagot_valt(&csillag_allapot) else {
@@ -86,21 +111,48 @@ pub(crate) fn bekot(
             if let Some(app) = gyenge.upgrade() {
                 app.global::<GyorsNezoAllapot>().set_csillagos(csillagos);
             }
-            let _ = csillag_ki.send(Mentendo::Csillag { kep, csillagos });
+            if let Some(ki) = csillag_ki.borrow().as_ref() {
+                let _ = ki.send(Mentendo::Csillag { kep, csillagos });
+            }
         });
 
     let forgatas_allapot = Rc::clone(allapot);
-    let (forgatas_ki, gyenge) = (ki.clone(), app.as_weak());
+    let forgatas_keres = Rc::clone(&ki);
+    let gyenge = app.as_weak();
     app.global::<GyorsNezoAllapot>().on_forgatas(move |irany| {
         let Some(app) = gyenge.upgrade() else { return };
-        let Some(kep) = nezo_ut(&forgatas_allapot) else {
+        let Some((kep, video)) = nezo_adat(&forgatas_allapot) else {
             return;
         };
-        let negyedes = ((app.get_nezo_forgatas() + irany).rem_euclid(4)) as u8;
-        app.set_nezo_forgatas(negyedes.into());
-        let _ = forgatas_ki.send(Mentendo::Forgatas { kep, negyedes });
+        if video {
+            return;
+        }
+        app.global::<GyorsNezoAllapot>().set_forgatas_helyi(true);
+        if let Some(ki) = forgatas_keres.borrow().as_ref() {
+            let _ = ki.send(Mentendo::Forgatas { kep, irany });
+        }
     });
-    Orzo { _ki: ki }
+
+    let allapot = Rc::clone(allapot);
+    let gyenge = app.as_weak();
+    let valasz = Rc::new(RefCell::new(forgatas_be));
+    let idozito = Timer::default();
+    idozito.start(TimerMode::Repeated, Duration::from_millis(20), move || {
+        let Ok(valaszok) = valasz.try_borrow() else { return };
+        while let Ok((kep, negyedes)) = valaszok.try_recv() {
+            let Some(app) = gyenge.upgrade() else { return };
+            if app.global::<GyorsNezoAllapot>().get_aktiv()
+                && nezo_ut(&allapot).as_ref() == Some(&kep)
+            {
+                app.set_nezo_forgatas(i32::from(negyedes));
+            }
+        }
+    });
+    Orzo {
+        ki,
+        szal: Some(szal),
+        _idozito: idozito,
+    }
 }
 
 fn csillagot_valt(allapot: &RefCell<Allapot>) -> Option<(PathBuf, bool)> {
@@ -113,21 +165,42 @@ fn csillagot_valt(allapot: &RefCell<Allapot>) -> Option<(PathBuf, bool)> {
 }
 
 fn nezo_ut(allapot: &RefCell<Allapot>) -> Option<PathBuf> {
-    let allapot = allapot.borrow();
-    let id = allapot.nezo_horgony()?;
-    allapot.fotok.get(id).map(|foto| foto.ut.clone())
+    nezo_adat(allapot).map(|(ut, _)| ut)
 }
 
-fn mentes(muvelet: &Mentendo) -> Result<(), String> {
-    let (kep, kulcs, ertek) = match muvelet {
-        Mentendo::Csillag { kep, csillagos } => {
-            let ertek = csillagos.then(|| "yes".to_owned());
-            (kep, "star", ertek)
+fn nezo_adat(allapot: &RefCell<Allapot>) -> Option<(PathBuf, bool)> {
+    let allapot = allapot.borrow();
+    let id = allapot.nezo_horgony()?;
+    allapot
+        .fotok
+        .get(id)
+        .map(|foto| {
+            (
+                foto.ut.clone(),
+                pr_scan::fajltipusok::media_fajta(&foto.ut)
+                    == Some(pr_scan::fajltipusok::Fajta::Video),
+            )
+        })
+}
+
+fn mentes(muvelet: &Mentendo) -> Result<Option<(PathBuf, u8)>, String> {
+    if let Mentendo::Forgatas { kep, irany } = muvelet {
+        if pr_scan::fajltipusok::media_fajta(kep)
+            == Some(pr_scan::fajltipusok::Fajta::Video)
+        {
+            return Ok(None);
         }
-        Mentendo::Forgatas { kep, negyedes } => {
-            (kep, "rotate", Some(format!("rotate({negyedes})")))
-        }
+        let jelenlegi = crate::belyeg_szerkesztes::Szerkesztesek::uj()
+            .olvas(kep)
+            .forgatas();
+        let negyedes = (i32::from(jelenlegi) + irany).rem_euclid(4) as u8;
+        forgatas_mentese(kep, negyedes)?;
+        return Ok(Some((kep.clone(), negyedes)));
+    }
+    let Mentendo::Csillag { kep, csillagos } = muvelet else {
+        return Err("ismeretlen gyorsnéző mentési művelet".into());
     };
+    let ertek = csillagos.then(|| "yes".to_owned());
     let mappa = kep
         .parent()
         .ok_or_else(|| "a képnek nincs szülőmappája".to_string())?;
@@ -137,10 +210,50 @@ fn mentes(muvelet: &Mentendo) -> Result<(), String> {
         .ok_or_else(|| "a képnek nincs fájlneve".to_string())?;
     pr_ini::iras::dokumentum_frissit(&mappa.join(".picasa.ini"), true, |dokumentum| {
         match ertek.as_deref() {
-            Some(ertek) => dokumentum.ertek_beallitva(&nev, kulcs, ertek),
-            None => dokumentum.kulcs_torolve(&nev, kulcs),
+            Some(ertek) => dokumentum.ertek_beallitva(&nev, "star", ertek),
+            None => dokumentum.kulcs_torolve(&nev, "star"),
         }
+    })
+    .map(|_| None)
+    .map_err(|hiba| hiba.to_string())
+}
+
+fn forgatas_mentese(kep: &Path, negyedes: u8) -> Result<(), String> {
+    let backuphash = crate::szerkeszto::aktualis_backuphash().map_err(|hiba| hiba.to_string())?;
+    let mappa = kep
+        .parent()
+        .ok_or_else(|| "a képnek nincs szülőmappája".to_string())?;
+    let nev = kep
+        .file_name()
+        .map(|nev| nev.to_string_lossy().into_owned())
+        .ok_or_else(|| "a képnek nincs fájlneve".to_string())?;
+    pr_ini::iras::dokumentum_frissit(&mappa.join(".picasa.ini"), true, |dokumentum| {
+        dokumentum
+            .ertek_beallitva(&nev, "rotate", &format!("rotate({negyedes})"))?
+            .ertek_beallitva(&nev, "backuphash", &backuphash)
     })
     .map(|_| ())
     .map_err(|hiba| hiba.to_string())
+}
+
+#[cfg(test)]
+mod tesztek {
+    use super::*;
+
+    #[test]
+    fn a_video_gyorsnezo_forgatasa_nem_ir_ini_sort() -> Result<(), String> {
+        let alap = crate::kepernyokep::racs_tesztek::TesztMappa::uj("932-video-forgatas")?;
+        let video = alap.0.join("klip.mp4");
+        std::fs::write(&video, b"tesztvideo").map_err(|hiba| hiba.to_string())?;
+
+        mentes(&Mentendo::Forgatas {
+            kep: video.clone(),
+            irany: 1,
+        })?;
+        let mappa = video
+            .parent()
+            .ok_or_else(|| "a videónak nincs szülőmappája".to_string())?;
+        assert!(!mappa.join(".picasa.ini").exists());
+        Ok(())
+    }
 }

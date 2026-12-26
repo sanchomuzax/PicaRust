@@ -3,16 +3,19 @@
 use super::racs_tesztek::Proba;
 use crate::kepernyokep::racs_tesztek::TesztMappa;
 use crate::kepernyokep::{kepek_osszevetese, picasapy_referencia_fajl};
-use crate::{DiavetitesAllapot, GyorsNezoAllapot, MenuAllapot};
+use crate::{DiavetitesAllapot, GyorsNezoAllapot, HelyiMenuAllapot, MenuAllapot};
 use image::{Rgb, RgbImage};
 use slint::platform::{Key, WindowEvent};
 use slint::LogicalPosition;
 use slint::{ComponentHandle, PhysicalSize, Rgb8Pixel, SharedPixelBuffer};
 use std::cell::RefCell;
-use std::io::Write;
+use std::io::{Cursor, Write};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
+
+static GYORSNEZO_SORSZAM: AtomicUsize = AtomicUsize::new(0);
 
 fn kozep(magassag: u32, alap_x: f32, alap_y: f32, szel: f32, mag: f32) -> (f32, f32) {
     (
@@ -32,10 +35,11 @@ fn varj(mit: &str, mut feltetel: impl FnMut() -> bool) -> Result<(), String> {
     Err(format!("időtúllépés: {mit}"))
 }
 
-fn gyorsnezo(magassag: u32, index: usize) -> Result<(Proba, TesztMappa, PathBuf), String> {
+fn gyorsnezo_indulo(magassag: u32, index: usize) -> Result<(Proba, TesztMappa, PathBuf), String> {
     let mut proba = Proba::uj(magassag)?;
     proba.ablak.set_size(PhysicalSize::new(800, magassag));
-    let alap = TesztMappa::uj("932-gyorsnezo")?;
+    let sorszam = GYORSNEZO_SORSZAM.fetch_add(1, Ordering::Relaxed);
+    let alap = TesztMappa::uj(&format!("932-gyorsnezo-{sorszam}"))?;
     let mappa = alap.0.join("kepek");
     std::fs::create_dir_all(&mappa).map_err(|hiba| hiba.to_string())?;
     let minta = picasapy_referencia_fajl("picasapy-nezo-627/minta.jpg")?;
@@ -52,6 +56,11 @@ fn gyorsnezo(magassag: u32, index: usize) -> Result<(Proba, TesztMappa, PathBuf)
     if proba.kezelo.gyorsnezo_kep.is_some() || !proba.app.get_nezo_nyitva() {
         return Err("a tesztképet nem sikerült megnyitni".into());
     }
+    Ok((proba, alap, mappa))
+}
+
+fn gyorsnezo(magassag: u32, index: usize) -> Result<(Proba, TesztMappa, PathBuf), String> {
+    let (mut proba, alap, mappa) = gyorsnezo_indulo(magassag, index)?;
     proba
         .kezelo
         .varj_nagy_kepre(&proba.app, Duration::from_secs(3))?;
@@ -62,7 +71,6 @@ fn gombokat_ellenoriz(
     proba: &mut Proba,
     mappa: &Path,
     magassag: u32,
-    iranyok: &RefCell<Vec<i32>>,
     lejatszas: &RefCell<usize>,
 ) -> Result<(), String> {
     proba.ablak.set_size(PhysicalSize::new(800, magassag));
@@ -75,31 +83,27 @@ fn gombokat_ellenoriz(
     assert!(
         (proba.app.global::<GyorsNezoAllapot>().get_nagyitas() - nagyitas_elotte).abs() < 0.001
     );
-    proba.app.global::<GyorsNezoAllapot>().set_nagyitas(1.25);
+    proba.app.global::<GyorsNezoAllapot>().set_nagyitas(0.25);
     let zoom_egy = kozep(magassag, 312.0, 744.0, 28.0, 19.0);
     proba.kattint(zoom_egy.0, zoom_egy.1, &[]);
-    let kepmeret = proba.app.get_nezo_kep().size();
-    let illesztes = (proba.app.get_nezo_kepterulet_szel() / kepmeret.width as f32)
-        .min(proba.app.get_nezo_kepterulet_mag() / kepmeret.height as f32);
-    let nagyitas_egy_az_egyhez = 1.0 / illesztes.max(0.001);
     let nagyitas = proba.app.global::<GyorsNezoAllapot>().get_nagyitas();
     assert!(
-        (nagyitas - nagyitas_egy_az_egyhez).abs() < 0.001,
-        "1:1 nagyítás: mért={nagyitas}, várt={nagyitas_egy_az_egyhez}, kép={}x{}, képterület={}x{}",
-        kepmeret.width,
-        kepmeret.height,
-        proba.app.get_nezo_kepterulet_szel(),
-        proba.app.get_nezo_kepterulet_mag()
+        (nagyitas - 0.5).abs() < 0.001,
+        "1:1 nagyítási érték: mért={nagyitas}, várt=0.5"
     );
 
-    for (x, y, szel, mag, vart) in [
-        (473.0, 739.0, 29.0, 30.0, -1),
-        (523.0, 738.0, 28.0, 30.0, 1),
-    ] {
-        let (x, y) = kozep(magassag, x, y, szel, mag);
-        proba.kattint(x, y, &[]);
-        assert_eq!(iranyok.borrow().last(), Some(&vart));
-    }
+    let aktualis = proba
+        .kezelo
+        .allapot
+        .borrow()
+        .nezo_horgony()
+        .ok_or("nincs nyitott kép")?;
+    let elozo = kozep(magassag, 473.0, 739.0, 29.0, 30.0);
+    proba.kattint(elozo.0, elozo.1, &[]);
+    assert_eq!(proba.kezelo.allapot.borrow().nezo_horgony(), Some(aktualis - 1));
+    let kovetkezo = kozep(magassag, 523.0, 738.0, 28.0, 30.0);
+    proba.kattint(kovetkezo.0, kovetkezo.1, &[]);
+    assert_eq!(proba.kezelo.allapot.borrow().nezo_horgony(), Some(aktualis));
 
     let lejatszas_elotte = *lejatszas.borrow();
     let jatszas = kozep(magassag, 494.0, 733.0, 39.0, 35.0);
@@ -148,6 +152,9 @@ fn gombokat_ellenoriz(
     let tobb = kozep(magassag, 737.0, 743.0, 34.0, 21.0);
     proba.kattint(tobb.0, tobb.1, &[]);
     assert_ne!(proba.app.global::<MenuAllapot>().get_nyitott(), -1);
+    let helyi = proba.app.global::<HelyiMenuAllapot>();
+    assert!((helyi.get_x() - (proba.ablak.size().width as f32 / 2.0 + 225.0)).abs() < 0.1);
+    assert!((helyi.get_y() - (magassag as f32 - 36.0)).abs() < 0.1);
     proba.kattint(20.0, 20.0, &[]);
     assert_eq!(proba.app.global::<MenuAllapot>().get_nyitott(), -1);
 
@@ -166,6 +173,248 @@ fn rajzol(proba: &mut Proba) -> RgbImage {
         let pixel = puffer[y as usize * szel + x as usize];
         Rgb([pixel.r, pixel.g, pixel.b])
     })
+}
+
+fn kepteruleti_elteres(egyik: &RgbImage, masik: &RgbImage, kepterulet: (u32, u32)) -> usize {
+    let (szel, mag) = kepterulet;
+    (14..14 + mag.min(700))
+        .flat_map(|y| (14..14 + szel).map(move |x| (x, y)))
+        .filter(|(x, y)| egyik.get_pixel(*x, *y) != masik.get_pixel(*x, *y))
+        .count()
+}
+
+fn gyorsnezo_csikos() -> Result<(Proba, TesztMappa), String> {
+    let mut proba = Proba::uj(800)?;
+    proba.ablak.set_size(PhysicalSize::new(800, 800));
+    let alap = TesztMappa::uj("932-gyorsnezo-egy-az-egy")?;
+    let mappa = alap.0.join("kepek");
+    std::fs::create_dir_all(&mappa).map_err(|hiba| hiba.to_string())?;
+    let minta = mappa.join("csikos.png");
+    let kep = RgbImage::from_fn(1200, 600, |x, _| {
+        if x / 100 % 2 == 0 {
+            Rgb([235, 35, 40])
+        } else {
+            Rgb([35, 45, 235])
+        }
+    });
+    kep.save(&minta).map_err(|hiba| hiba.to_string())?;
+    {
+        let mut allapot = proba.kezelo.allapot.borrow_mut();
+        for (index, foto) in allapot.fotok.iter_mut().enumerate() {
+            foto.ut = mappa.join(format!("{index}.png"));
+            std::fs::copy(&minta, &foto.ut).map_err(|hiba| hiba.to_string())?;
+        }
+    }
+    proba.kezelo.gyorsnezo_kep = Some(mappa.join("0.png"));
+    proba.app.global::<GyorsNezoAllapot>().set_aktiv(true);
+    crate::gyorsnezo_932::nyitas_keres(&mut proba.kezelo, &proba.app);
+    proba
+        .kezelo
+        .varj_nagy_kepre(&proba.app, Duration::from_secs(3))?;
+    Ok((proba, alap))
+}
+
+fn szinvaltasok(kep: &RgbImage, y: u32) -> usize {
+    let eloszo = |x: u32| {
+        let pont = kep.get_pixel(x, y).0;
+        pont[0] > pont[2]
+    };
+    (15..785)
+        .filter(|x| eloszo(*x) != eloszo(*x - 1))
+        .count()
+}
+
+#[test]
+fn a_gyorsnezo_nagyitasa_a_kirajzolt_kepet_valtoztatja() -> Result<(), String> {
+    let (mut proba, _alap, _mappa) = gyorsnezo(800, 0)?;
+    let zoom = kozep(800, 253.0, 744.0, 29.0, 19.0);
+    let kepterulet = (
+        proba.app.get_nezo_kepterulet_szel().ceil() as u32,
+        proba.app.get_nezo_kepterulet_mag().ceil() as u32,
+    );
+
+    let illesztett = rajzol(&mut proba);
+    proba.kattint(zoom.0, zoom.1, &[]);
+    proba
+        .app
+        .window()
+        .dispatch_event(WindowEvent::PointerExited);
+    let nagyitott = rajzol(&mut proba);
+    assert!(
+        kepteruleti_elteres(&illesztett, &nagyitott, kepterulet) > 100,
+        "a nagyítás után a kirajzolt kép nem változott"
+    );
+
+    proba.app.global::<GyorsNezoAllapot>().set_nagyitas(0.25);
+    let egy = kozep(800, 312.0, 744.0, 28.0, 19.0);
+    proba.kattint(egy.0, egy.1, &[]);
+    proba
+        .app
+        .window()
+        .dispatch_event(WindowEvent::PointerExited);
+    let egy_az_egy = rajzol(&mut proba);
+    assert!(
+        kepteruleti_elteres(&illesztett, &egy_az_egy, kepterulet) > 100,
+        "az 1:1 kattintás után a kirajzolt kép nem változott"
+    );
+    Ok(())
+}
+
+#[test]
+fn az_egy_az_egyhez_a_fajl_valodi_meretet_hasznalja() -> Result<(), String> {
+    let (mut proba, _alap) = gyorsnezo_csikos()?;
+    crate::nezo_kijelzo::bekot(&proba.app);
+    let illesztett = rajzol(&mut proba);
+    let illesztett_valtasok = szinvaltasok(&illesztett, 400);
+    let egy = kozep(800, 312.0, 744.0, 28.0, 19.0);
+    proba.kattint(egy.0, egy.1, &[]);
+    proba
+        .app
+        .window()
+        .dispatch_event(WindowEvent::PointerExited);
+    let egy_az_egy = rajzol(&mut proba);
+    let egy_valtasok = szinvaltasok(&egy_az_egy, 400);
+    assert!(
+        egy_valtasok < illesztett_valtasok,
+        "az 1:1 nézet nem a 1200x600-as fájl méretében rajzol: illesztett={illesztett_valtasok}, 1:1={egy_valtasok}"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_gyorsnezo_szerkesztes_utan_nem_marad_teljes_kepernyon() -> Result<(), String> {
+    let (mut proba, _alap, _mappa) = gyorsnezo(795, 0)?;
+    for (szamlalo, magassag) in [795, 800, 805].into_iter().enumerate() {
+        if szamlalo > 0 {
+            assert!(proba.kezelo.nyiss_nezot(&proba.app, 0));
+            proba.app.global::<GyorsNezoAllapot>().set_aktiv(true);
+        }
+        proba.ablak.set_size(PhysicalSize::new(800, magassag));
+        proba.app.window().set_fullscreen(true);
+        assert!(proba.app.window().is_fullscreen());
+        let szerkesztes = kozep(magassag, 351.0, 744.0, 119.0, 19.0);
+        proba.kattint(szerkesztes.0, szerkesztes.1, &[]);
+        assert!(!proba.app.window().is_fullscreen());
+    }
+    Ok(())
+}
+
+#[test]
+fn a_gyorsnezo_escape_utan_nem_marad_teljes_kepernyon() -> Result<(), String> {
+    let (proba, _alap, _mappa) = gyorsnezo(800, 0)?;
+    proba.app.window().set_fullscreen(true);
+    assert!(proba.app.window().is_fullscreen());
+    proba.app.window().dispatch_event(WindowEvent::KeyPressed {
+        text: Key::Escape.into(),
+    });
+    assert!(!proba.app.window().is_fullscreen());
+    Ok(())
+}
+
+#[test]
+fn a_gyorsnezo_ket_gyors_forgatasa_a_mentett_allasbol_indul() -> Result<(), String> {
+    let (mut proba, _alap, mappa) = gyorsnezo_indulo(800, 2)?;
+    let ini = mappa.join(".picasa.ini");
+    std::fs::write(&ini, "[2.jpg]\nrotate=rotate(2)\n").map_err(|hiba| hiba.to_string())?;
+    proba.app.set_nezo_forgatas(0);
+    assert!(proba.kezelo.nyiss_nezot(&proba.app, 2));
+    let _orzo = crate::gyorsnezo_932::bekot(
+        &proba.app,
+        &proba.kezelo.allapot,
+        &proba.kezelo.modell,
+    );
+    proba
+        .app
+        .global::<GyorsNezoAllapot>()
+        .invoke_forgatas(1);
+    proba
+        .app
+        .global::<GyorsNezoAllapot>()
+        .invoke_forgatas(1);
+    varj("a két gyors forgatás mentése és megjelenése", || {
+        slint::platform::update_timers_and_animations();
+        proba.kezelo.utem(&proba.app);
+        std::fs::read_to_string(&ini)
+            .is_ok_and(|szoveg| szoveg.contains("rotate=rotate(0)"))
+            && proba.app.get_nezo_forgatas() == 0
+    })?;
+    let szoveg = std::fs::read_to_string(&ini).map_err(|hiba| hiba.to_string())?;
+    assert!(szoveg.contains("backuphash="), "{szoveg}");
+    Ok(())
+}
+
+#[test]
+fn a_gyorsnezo_mentesorzoje_kilepeskor_bevarja_a_csillagot_es_forgatast() -> Result<(), String> {
+    let (proba, _alap, mappa) = gyorsnezo(800, 2)?;
+    let orzo = crate::gyorsnezo_932::bekot(
+        &proba.app,
+        &proba.kezelo.allapot,
+        &proba.kezelo.modell,
+    );
+    proba
+        .app
+        .global::<GyorsNezoAllapot>()
+        .invoke_csillag_kattintas();
+    proba
+        .app
+        .global::<GyorsNezoAllapot>()
+        .invoke_forgatas(1);
+    drop(orzo);
+    let ini = std::fs::read_to_string(mappa.join(".picasa.ini"))
+        .map_err(|hiba| hiba.to_string())?;
+    assert!(ini.contains("star=yes"), "{ini}");
+    assert!(ini.contains("rotate=rotate(1)"), "{ini}");
+    assert!(ini.contains("backuphash="), "{ini}");
+    Ok(())
+}
+
+#[test]
+fn a_gyorsnezo_videohoz_nem_ir_forgatast() -> Result<(), String> {
+    let (proba, _alap, mappa) = gyorsnezo(800, 2)?;
+    let video = mappa.join("klip.mp4");
+    std::fs::write(&video, b"tesztvideo").map_err(|hiba| hiba.to_string())?;
+    proba.kezelo.allapot.borrow_mut().fotok[2].ut.clone_from(&video);
+    let orzo = crate::gyorsnezo_932::bekot(
+        &proba.app,
+        &proba.kezelo.allapot,
+        &proba.kezelo.modell,
+    );
+    proba
+        .app
+        .global::<GyorsNezoAllapot>()
+        .invoke_forgatas(1);
+    drop(orzo);
+    let ini = std::fs::read_to_string(mappa.join(".picasa.ini")).unwrap_or_default();
+    assert!(!ini.contains("rotate="), "{ini}");
+    assert!(!ini.contains("backuphash="), "{ini}");
+    Ok(())
+}
+
+#[test]
+fn a_gyorsnezo_nagyitas_gombja_ismetli_a_tartott_kattintast() -> Result<(), String> {
+    let (proba, _alap, _mappa) = gyorsnezo(795, 0)?;
+    for magassag in [795, 800, 805] {
+        proba.ablak.set_size(PhysicalSize::new(800, magassag));
+        proba.app.global::<GyorsNezoAllapot>().set_nagyitas(0.0);
+        let hely = kozep(magassag, 253.0, 744.0, 29.0, 19.0);
+        proba.app.window().dispatch_event(WindowEvent::PointerMoved {
+            position: LogicalPosition::new(hely.0, hely.1),
+        });
+        proba.app.window().dispatch_event(WindowEvent::PointerPressed {
+            position: LogicalPosition::new(hely.0, hely.1),
+            button: slint::platform::PointerEventButton::Left,
+        });
+        let ujra = varj("a nyomva tartott nagyítás ismétlődik", || {
+            slint::platform::update_timers_and_animations();
+            proba.app.global::<GyorsNezoAllapot>().get_nagyitas() > 0.1
+        });
+        proba.app.window().dispatch_event(WindowEvent::PointerReleased {
+            position: LogicalPosition::new(hely.0, hely.1),
+            button: slint::platform::PointerEventButton::Left,
+        });
+        ujra?;
+    }
+    Ok(())
 }
 
 /// Egy téglalap a 800x800-as ablakban: bal, felső, szélesség, magasság.
@@ -264,6 +513,12 @@ fn kivagas(kep: &RgbImage, doboz: Doboz) -> RgbImage {
 }
 
 /// A háttértől való eltérés összege a jel dobozában; a háttér soronként a doboz bal széle.
+fn kivagas_teljes(kep: &RgbImage, doboz: Doboz) -> RgbImage {
+    RgbImage::from_fn(doboz.2, doboz.3, |x, y| {
+        *kep.get_pixel(doboz.0 + x, doboz.1 + y)
+    })
+}
+
 fn tinta(kep: &RgbImage, (bal, felso, szel, mag): Doboz) -> u64 {
     (felso..felso + mag)
         .flat_map(|y| (bal..bal + szel).map(move |x| (x, y)))
@@ -309,6 +564,18 @@ fn ir(sor: String) -> Result<(), String> {
         .map_err(|hiba| hiba.to_string())
 }
 
+fn kiadaskep(kep: &RgbImage) -> Result<(), String> {
+    let mut png = Cursor::new(Vec::new());
+    image::DynamicImage::ImageRgb8(kep.clone())
+        .write_to(&mut png, image::ImageFormat::Png)
+        .map_err(|hiba| hiba.to_string())?;
+    for (sorsz, darab) in png.into_inner().chunks(1800).enumerate() {
+        let hexa = darab.iter().map(|bajt| format!("{bajt:02x}")).collect::<String>();
+        ir(format!("KIADASKEP gyorsnezo-932-1 {sorsz} {hexa}\n"))?;
+    }
+    Ok(())
+}
+
 fn jelentsd_a_gombot(sajat: &RgbImage, py: &RgbImage, gomb: &Gomb) -> Result<(), String> {
     let (bal, felso, szel, mag) = gomb.hely;
     let elteres = kepek_osszevetese(&kivagas(sajat, gomb.hely), &kivagas(py, gomb.hely), 64)?;
@@ -332,11 +599,6 @@ fn a_gyorsnezo_minden_gombja_kattinthato_es_a_muveleteket_inditja() -> Result<()
     let _gyorsnezo =
         crate::gyorsnezo_932::bekot(&proba.app, &proba.kezelo.allapot, &proba.kezelo.modell);
     crate::menusor_felulet::bekot(&proba.app);
-    let iranyok = Rc::new(RefCell::new(Vec::new()));
-    let kert_iranyok = Rc::clone(&iranyok);
-    proba
-        .app
-        .on_nezo_lapozas(move |irany| kert_iranyok.borrow_mut().push(irany));
     let lejatszas = Rc::new(RefCell::new(0));
     let jelzo = Rc::clone(&lejatszas);
     proba
@@ -344,7 +606,7 @@ fn a_gyorsnezo_minden_gombja_kattinthato_es_a_muveleteket_inditja() -> Result<()
         .global::<DiavetitesAllapot>()
         .on_indits(move || *jelzo.borrow_mut() += 1);
     for magassag in [795, 800, 805] {
-        gombokat_ellenoriz(&mut proba, &mappa, magassag, &iranyok, &lejatszas)?;
+        gombokat_ellenoriz(&mut proba, &mappa, magassag, &lejatszas)?;
     }
     let szerkesztes = kozep(805, 351.0, 744.0, 119.0, 19.0);
     proba.kattint(szerkesztes.0, szerkesztes.1, &[]);
@@ -376,10 +638,40 @@ fn a_gyorsnezo_eszkosavja_a_picasapy_kepehez_illeszkedik() -> Result<(), String>
     ));
 
     let teljes = rajzol(&mut proba);
+    kiadaskep(&teljes)?;
     let referencia = picasapy_referencia_fajl("picasapy-gyorsnezo-932/gyorsnezo.png")?;
     let py = image::open(referencia)
         .map_err(|hiba| hiba.to_string())?
         .into_rgb8();
+
+    let kepterulet = (
+        proba.app.get_nezo_kepterulet_szel().round() as u32,
+        proba.app.get_nezo_kepterulet_mag().round() as u32,
+    );
+    let festett = crate::nezo_kijelzo::illesztett((szel, mag), kepterulet);
+    let ablakmeret = proba.ablak.size();
+    let kep_doboz = (
+        (ablakmeret.width - kepterulet.0) / 2,
+        14 + (kepterulet.1 - festett.1) / 2,
+        festett.0,
+        festett.1,
+    );
+    let sajat_kep = kivagas_teljes(&teljes, kep_doboz);
+    let picasapy_kep = kivagas_teljes(&py, kep_doboz);
+    let kep_elteres = kepek_osszevetese(&sajat_kep, &picasapy_kep, 64)?;
+    ir(format!(
+        "FELULETHUSEG: gyorsnezo-kep terulet={},{},{}x{} kuszob=64 eltero={}/{}\n",
+        kep_doboz.0,
+        kep_doboz.1,
+        kep_doboz.2,
+        kep_doboz.3,
+        kep_elteres.eltero_pixel, kep_elteres.osszes_pixel
+    ))?;
+    assert!(
+        kep_elteres.eltero_arany() <= 0.05,
+        "a gyorsnéző képe {:.1}%-ban tér el a PicasaPy-tól",
+        kep_elteres.eltero_arany() * 100.0
+    );
 
     let mut hibak = Vec::new();
     for gomb in &GOMBOK {

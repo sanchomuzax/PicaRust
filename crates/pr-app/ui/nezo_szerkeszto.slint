@@ -135,6 +135,7 @@ export component NezoSzerkeszto inherits Rectangle {
         y: GyorsNezoAllapot.aktiv ? 14px : 60px;
         width: root.kepterulet-szel; height: root.kepterulet-mag;
         background: root.nezo-hatter;
+        clip: true;
 
         // a látott kép oldalai: negyedfordulatnál a forráskép oldalai cserélve (#683)
         property <int> lepes: mod(root.forgatas, 4);
@@ -144,7 +145,21 @@ export component NezoSzerkeszto inherits Rectangle {
         property <float> cw: max(1px, self.width) / 1px;
         property <float> ch: max(1px, self.height) / 1px;
         property <float> illesztes: min(cw / kw, ch / kh);
-        property <float> skala: illesztes * (GyorsNezoAllapot.aktiv ? GyorsNezoAllapot.nagyitas : 1);
+        property <float> actual-zoom-factor: {
+            let fajl-szel = max(1, GyorsNezoAllapot.fajl-szel);
+            let fajl-mag = max(1, GyorsNezoAllapot.fajl-mag);
+            let forgatott-szel = mod(root.forgatas, 2) == 1 ? fajl-mag : fajl-szel;
+            let forgatott-mag = mod(root.forgatas, 2) == 1 ? fajl-szel : fajl-mag;
+            max(0.01, max(forgatott-szel / self.cw, forgatott-mag / self.ch))
+        }
+        property <float> nagyitas-skala: {
+            let ertek = GyorsNezoAllapot.nagyitas;
+            let forras-arany = self.actual-zoom-factor;
+            ertek < 0.5
+                ? 1 + (pow(2, 2 * ertek) - 1) * (forras-arany - 1)
+                : forras-arany * pow(2, 4 * (ertek - 0.5))
+        }
+        property <float> skala: illesztes * (GyorsNezoAllapot.aktiv ? self.nagyitas-skala : 1);
         property <length> festett-szel: round(kw * skala) * 1px;
         property <length> festett-mag: round(kh * skala) * 1px;
         // a Ctrl-húzás pásztázása a Retusálás alatt; kilépéskor visszaáll
@@ -257,11 +272,15 @@ export component NezoSzerkeszto inherits Rectangle {
             }
         }
         Image {
-            x: kep-terulet.pan-x; y: kep-terulet.pan-y;
-            width: parent.width; height: parent.height;
+            width: parent.width * (GyorsNezoAllapot.aktiv ? kep-terulet.nagyitas-skala : 1);
+            height: parent.height * (GyorsNezoAllapot.aktiv ? kep-terulet.nagyitas-skala : 1);
+            x: (parent.width - self.width) / 2 + kep-terulet.pan-x;
+            y: (parent.height - self.height) / 2 + kep-terulet.pan-y;
             // a kész képterület-méretű kép 1:1-ben rajzolódik; amíg nincs kész,
             // a forráskép látszik (#627)
-            source: root.kijelzo.width > 0 ? root.kijelzo : root.kep;
+            source: GyorsNezoAllapot.aktiv && GyorsNezoAllapot.nagyitas >= 0.5
+                ? root.kep
+                : root.kijelzo.width > 0 ? root.kijelzo : root.kep;
             image-fit: contain;
         }
         if EffektAllapot.param-panel-nyitva && !EffektAllapot.param-panel-felfuggesztve
@@ -531,12 +550,12 @@ export component NezoSzerkeszto inherits Rectangle {
     }
     NezoGyorsEszkoztar {
         x: 0px; y: 0px; width: parent.width; height: parent.height;
-        szerkesztes => { GyorsNezoAllapot.aktiv = false; root.vissza(); }
+        szerkesztes => { root.vissza(); }
         lapozas(irany) => { root.lapozas(irany); }
         diavetites => { root.diavetites-indit(); }
-        nagyitas-egy => { GyorsNezoAllapot.nagyitas = 1 / max(0.001, kep-terulet.illesztes); }
+        nagyitas-egy => { GyorsNezoAllapot.nagyitas = 0.5; }
         tovabbi => {
-            HelyiMenuAllapot.nezo-kerve(root.width / 2 + 276px, root.height - 32px);
+            HelyiMenuAllapot.nezo-kerve(root.width / 2 + 225px, root.height - 36px);
         }
     }
 }

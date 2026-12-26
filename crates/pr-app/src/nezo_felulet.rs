@@ -135,6 +135,11 @@ pub(super) fn feldolgoz_eredmenyt(
         } => {
             let allapot = allapot.borrow();
             if let Some(aktualis_id) = nezett_megnyitas(&allapot, &foto, megnyitas_sorszam, id) {
+                if let Some(eredeti) = eredeti.as_ref() {
+                    let gyorskep = app.global::<crate::GyorsNezoAllapot>();
+                    gyorskep.set_fajl_szel(eredeti.forras_meret.0.min(i32::MAX as u32) as i32);
+                    gyorskep.set_fajl_mag(eredeti.forras_meret.1.min(i32::MAX as u32) as i32);
+                }
                 match filters_hiba {
                     Some(hiba) => app
                         .global::<HibasavAllapot>()
@@ -167,7 +172,9 @@ pub(super) fn feldolgoz_eredmenyt(
                     }
                 }
                 if let Some(kep) = kep {
-                    app.set_nezo_forgatas(forgatas.into());
+                    if !app.global::<crate::GyorsNezoAllapot>().get_forgatas_helyi() {
+                        app.set_nezo_forgatas(forgatas.into());
+                    }
                     meret_figyelo::video_latvany(foto_video_e(&foto).then(|| foto.ut.clone()));
                     crate::nezo_felirat::elonezet_latszik(app, false);
                     app.set_nezo_kep(kep_slintbe(&kep));
