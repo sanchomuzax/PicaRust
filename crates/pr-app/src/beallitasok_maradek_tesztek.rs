@@ -78,6 +78,9 @@ fn valasztott_mappak(gyorstar: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
+/// Amíg ez áll a rendszer-utótagban, a megnyitás háttérolvasása még nem érkezett meg.
+const MEG_OLVAS: &str = "még olvas";
+
 struct ProbaKornyezet {
     munka: MunkaMappa,
     keptar: PathBuf,
@@ -119,8 +122,22 @@ impl ProbaKornyezet {
     }
 
     fn nyit(&mut self) {
+        // a rendszer-utótagot a háttérben futó olvasás írja felül: addig várunk, nem rögzített ideig
+        self.app
+            .global::<BeallitasokAllapot>()
+            .set_rendszer_utotag(MEG_OLVAS.into());
         vegrehajt(&self.app, Parancs::Beallitasok, &|| {});
-        self.porget(Duration::from_millis(250));
+        let hatar = Instant::now() + Duration::from_secs(30);
+        while Instant::now() < hatar
+            && self
+                .app
+                .global::<BeallitasokAllapot>()
+                .get_rendszer_utotag()
+                == MEG_OLVAS
+        {
+            self.porget(Duration::from_millis(15));
+        }
+        self.porget(Duration::from_millis(50));
     }
 
     /// A felület időzítőit és a háttérszálak válaszait dolgozza fel `ideig`.
