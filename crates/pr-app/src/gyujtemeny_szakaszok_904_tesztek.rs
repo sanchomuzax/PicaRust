@@ -319,8 +319,11 @@ fn gyujtemeny_904_a_levalasztott_mappat_nem_hozza_letre() -> Eredmeny904 {
     let gyorstar = TesztGyorstar::uj("904-levalasztott-adat")?;
     let mut proba = Proba::indit(&gyoker.0, &gyorstar.0)?;
 
+    // a mappa a nyitott menü mellett tűnik el: ha előbb, a lista frissülése becsukhatja a menüt
+    proba.menubol("folder", "2026-nyar", &[ATHELYEZES])?;
+    let egyebek = proba.menusor("Egyebek")?;
     std::fs::remove_dir_all(gyoker.0.join("2026-nyar")).map_err(|h| h.to_string())?;
-    proba.menubol("folder", "2026-nyar", &[ATHELYEZES, "Egyebek"])?;
+    proba.kattint(egyebek, PointerEventButton::Left);
     proba.var("a hibaüzenet", |p| hibasav(p).contains("2026-nyar"))?;
     // a lista cseréje a nyitott menüt bezárná, ezért a következő kattintás előtt megvárjuk
     proba.var("a leválasztott mappa sora eltűnt", |p| {
