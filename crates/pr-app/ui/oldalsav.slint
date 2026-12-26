@@ -125,7 +125,9 @@ component MappaIkon inherits Rectangle {
         x: 0px;
         y: parent.height * 0.18;
         width: root.meret;
-        height: parent.height * 0.82;
+        // a PicasaPy `FolderIcon` 13-as méretben 11 képpont magasan rajzolódik (a Qt a törtrészes
+        // alsó élt is kitölti), ezért a test egész képpontig ér
+        height: ceil(parent.height / 1px) * 1px - self.y;
         border-radius: 2px;
         background: #9dc0e0;
         border-width: 1px;
@@ -293,20 +295,25 @@ export component Oldalsav inherits Rectangle {
                 overflow: elide;
             }
 
-            if mappa.fajta == "year" || mappa.fajta == "hidden": HorizontalLayout {
-                x: 6px;
-                width: parent.width - 12px;
+            // évszám és „Rejtett mappák” sor: a PicasaPy sorában a felirat a középre igazításnál
+            // egy képponttal lejjebb, a vonal a 10. képponton áll (elrendezés nem tartja meg)
+            if mappa.fajta == "year" || mappa.fajta == "hidden": Rectangle {
+                width: parent.width;
                 height: parent.height;
-                spacing: 6px;
-                Text {
+                ev-felirat := Text {
+                    x: 6px;
+                    y: 1px;
+                    width: self.preferred-width;
+                    height: parent.height;
                     vertical-alignment: center;
                     text: mappa.nev;
                     color: #7a776f;
                 }
                 Rectangle {
-                    horizontal-stretch: 1;
+                    x: ev-felirat.x + ev-felirat.width + 6px;
+                    y: 10px;
+                    width: max(0px, parent.width - self.x - 6px);
                     height: 1px;
-                    y: (parent.height - 1px) / 2;
                     background: #cdcdcd;
                 }
             }
@@ -319,11 +326,16 @@ export component Oldalsav inherits Rectangle {
                     }
                 }
                 double-clicked => {
-                    // a bezárt gyűjtemény a nevére duplán kattintva is nyílik
-                    if (mappa.fajta == "collection" && mappa.bezart) {
-                        GyujtemenyAllapot.zaras(mappa.nev);
+                    // mint a PicasaPy-ban: a dupla kattintás egyetlen csukás-váltás (a Slint
+                    // mindkét kattintást jelenti, a harmadik váltás állítja helyre), a bezárt
+                    // gyűjtemény közben meg is nyílik
+                    if (mappa.fajta == "collection") {
+                        if (mappa.bezart) {
+                            GyujtemenyAllapot.zaras(mappa.nev);
+                        }
+                        root.mappa-valasztva(i);
                     }
-                    if (root.fa-nezet && mappa.van_gyerek && mappa.fajta != "year" && mappa.fajta != "hidden") {
+                    if (root.fa-nezet && mappa.van_gyerek && mappa.fajta != "collection" && mappa.fajta != "year" && mappa.fajta != "hidden") {
                         root.fa-ag-kapcsol(i);
                     }
                 }
@@ -399,8 +411,10 @@ export component Oldalsav inherits Rectangle {
                 width: max(0px, parent.width - self.x - 4px);
                 height: parent.height;
                 spacing: root.fa-nezet ? 4px : 5px;
-                padding-top: 2px;
-                padding-bottom: 2px;
+                // a lapos lista felirata a PicasaPy sorában egy képponttal lejjebb áll, mint a
+                // fa nézeté; az ikon és a borító helyben marad
+                padding-top: root.fa-nezet ? 2px : 3px;
+                padding-bottom: root.fa-nezet ? 2px : 1px;
 
                 if root.fa-nezet: Rectangle {
                     width: 12px;
@@ -428,13 +442,13 @@ export component Oldalsav inherits Rectangle {
                     if mappa.van_borito: Image {
                         width: 20px;
                         height: 18px;
-                        y: 0px;
+                        y: root.fa-nezet ? 0px : -1px;
                         source: mappa.borito;
                         image-fit: contain;
                     }
                     if !mappa.van_borito: MappaIkon {
                         x: 0px;
-                        y: 4px;
+                        y: root.fa-nezet ? 4px : 3px;
                         meret: 13px;
                     }
                 }

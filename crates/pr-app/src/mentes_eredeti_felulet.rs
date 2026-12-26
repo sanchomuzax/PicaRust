@@ -25,6 +25,7 @@ use crate::mentes_masolat::eredeti::{
 };
 use crate::mentes_masolat::MentesOrzo;
 use crate::racsmodell::Allapot;
+use crate::sajat_iras::SajatIras;
 use crate::szerkeszto_munkas::SzerkesztoMunkas;
 use crate::{AppWindow, HibasavAllapot, MentesAllapot};
 
@@ -203,6 +204,14 @@ fn munkas_szal(
             Keres::Mentes(utak) => {
                 let friss_ini = bevarva();
                 let panik = Hiba::Formatum;
+                let vegrehajt = |ut: &Path| {
+                    let _iras = SajatIras::kezd(ut);
+                    let eredmeny = kep_mentese(ut);
+                    if let (Ok(()), Some(gyorstar)) = (&eredmeny, gyorstar.as_deref()) {
+                        crate::figyelmezteto_felulet::naplozas(gyorstar, ut, None);
+                    }
+                    eredmeny
+                };
                 Valasz::Kesz(koteg(
                     utak,
                     friss_ini,
@@ -210,13 +219,14 @@ fn munkas_szal(
                     &ki,
                     panik,
                     Result::is_ok,
-                    kep_mentese,
+                    vegrehajt,
                 ))
             }
             Keres::Vissza(muvelet, utak) => {
                 let friss_ini = bevarva();
                 let panik = VisszaHiba::from(Hiba::Lemez(2));
                 let vegrehajt = |ut: &Path| {
+                    let _iras = SajatIras::kezd(ut);
                     let eredmeny = muvelet.vegrehajt(ut);
                     let frissit = matches!(
                         &eredmeny,
@@ -228,6 +238,7 @@ fn munkas_szal(
                     );
                     if let (true, Some(gyorstar)) = (frissit, gyorstar.as_deref()) {
                         crate::belyeg_szerkesztes::elavult_belyegek_torlese(ut, gyorstar);
+                        crate::figyelmezteto_felulet::naplozas(gyorstar, ut, None);
                     }
                     eredmeny
                 };

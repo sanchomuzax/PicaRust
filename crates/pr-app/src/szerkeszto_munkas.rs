@@ -1,6 +1,7 @@
 //! A szerkesztő kép-renderelő és INI-író háttérszála (#546).
 
 use crate::effekt_csempek::CsempeMunkas;
+use crate::mentesi_ellenorzes::{self, MentesHiba, MentesHibaFaja};
 use crate::munkasok::{Eredmeny, Foto};
 use crate::szerkeszto::Elonezet;
 use crate::szerkeszto_tar;
@@ -84,6 +85,8 @@ pub(crate) struct SzerkesztoMunkas {
     javaslat: Sender<JavaslatKeres>,
     vorosszem: Sender<VorosszemMunka>,
     modell: Arc<Mutex<PathBuf>>,
+    /// A gyorstár, ahol a szerkesztés-napló van; a program állítja be (#931).
+    naplo: Arc<Mutex<Option<PathBuf>>>,
     #[cfg(test)]
     vorosszem_kapu: RenderTesztKapu,
     pub(crate) csempek: CsempeMunkas,
@@ -267,10 +270,14 @@ impl SzerkesztoMunkas {
                 }
             }
         });
+        let naplo = Arc::new(Mutex::new(None::<PathBuf>));
+        let naplo_szalu = Arc::clone(&naplo);
         std::thread::spawn(move || {
             crate::prioritas::sajat_szal(crate::prioritas::HATTER);
             while let Ok(mut munka) = mentes_be.recv() {
                 let szoveg = munka.szoveg.take();
+                // a Szöveg a `filters=` lánchoz nem nyúl, ezért nem is naplózzuk
+                let lancot_ir = szoveg.is_none();
                 #[cfg(test)]
                 if let Some((feloldas, elert)) = mentes_kapu_szalu
                     .lock()
@@ -280,12 +287,31 @@ impl SzerkesztoMunkas {
                     let _ = elert.send(());
                     let _ = feloldas.recv();
                 }
+                let iras = crate::sajat_iras::SajatIras::kezd(&munka.foto);
                 // az összeomló mentés hibaként jelenik meg, a szál tovább él (#658)
                 let eredmeny = if munka.zarolt {
-                    Err(MENTES_ALATT.to_owned())
+                    Err(MentesHiba::uj(MentesHibaFaja::Egyeb, MENTES_ALATT))
                 } else {
                     catch_unwind(AssertUnwindSafe(|| mentes_vegrehajtasa(&munka, szoveg)))
-                        .unwrap_or_else(|_| Err(szerkeszto_tar::OSSZEOMLOTT.to_owned()))
+                        .unwrap_or_else(|_| {
+                            let szoveg = szerkeszto_tar::OSSZEOMLOTT;
+                            Err(MentesHiba::uj(MentesHibaFaja::Egyeb, szoveg))
+                        })
+                };
+                if eredmeny.is_ok() && lancot_ir {
+                    let gyorstar = naplo_szalu.lock().ok().and_then(|hely| hely.clone());
+                    if let Some(gyorstar) = gyorstar {
+                        crate::figyelmezteto_felulet::naplozas(
+                            &gyorstar,
+                            &munka.foto,
+                            Some(&munka.lanc),
+                        );
+                    }
+                }
+                drop(iras);
+                let (eredmeny, faja) = match eredmeny {
+                    Ok(()) => (Ok(()), MentesHibaFaja::Egyeb),
+                    Err(hiba) => (Err(hiba.szoveg), hiba.faja),
                 };
                 let ini = munka.foto.parent().map_or_else(
                     || PathBuf::from(".picasa.ini"),
@@ -298,6 +324,7 @@ impl SzerkesztoMunkas {
                         mentes_sorszam: munka.mentes_sorszam,
                         ini,
                         eredmeny,
+                        faja,
                     })
                     .is_ok();
                 mentes_fuggoben_szalu.befejez();
@@ -314,6 +341,7 @@ impl SzerkesztoMunkas {
             javaslat: javaslat_ki,
             vorosszem: vorosszem_ki,
             modell,
+            naplo,
             #[cfg(test)]
             vorosszem_kapu,
             csempek,
@@ -425,6 +453,19 @@ impl SzerkesztoMunkas {
     /// A vágási javaslatok számítása a háttérszálon; a választ `Eredmeny::VagasJavaslatok` hozza.
     pub(crate) fn javaslatok(&self, keres: JavaslatKeres) {
         let _ = self.javaslat.send(keres);
+    }
+
+    /// A program indulásakor: a vörösszem-modell és a szerkesztés-napló helye.
+    pub(crate) fn program_beallitasa(&self, modell: PathBuf, gyorstar: &Path) {
+        self.modell_beallitasa(modell);
+        self.naplo_beallitasa(gyorstar);
+    }
+
+    /// A szerkesztés-napló gyorstára: innentől minden kiírt lánc naplóba kerül.
+    pub(crate) fn naplo_beallitasa(&self, gyorstar: &Path) {
+        if let Ok(mut hely) = self.naplo.lock() {
+            *hely = Some(gyorstar.to_path_buf());
+        }
     }
 
     /// A YuNet-modell útvonala a vörösszem-kereséshez; a háttérszál tölti be.
@@ -597,34 +638,40 @@ fn javaslatok_szamitasa(munka: &JavaslatKeres) -> Vec<crate::szerkeszto_vagas::V
         .collect()
 }
 
-/// A lánc és a vágás kiírása a kép `.picasa.ini` szakaszába.
-fn mentes_vegrehajtasa(munka: &MentesMunka, szoveg: Option<SzovegMunka>) -> Result<(), String> {
+/// A lánc és a vágás kiírása a kép `.picasa.ini` szakaszába; előtte az írható mappa és a láncőr
+/// (#931).
+fn mentes_vegrehajtasa(munka: &MentesMunka, szoveg: Option<SzovegMunka>) -> Result<(), MentesHiba> {
     #[cfg(test)]
     assert!(
         !munka.lanc.contains(szerkeszto_tar::TESZT_OSSZEOMLAS),
         "próbához kért összeomlás"
     );
-    let ini = munka.foto.parent().map(|mappa| mappa.join(".picasa.ini"));
     let szakasz = munka
         .foto
         .file_name()
         .map(|nev| nev.to_string_lossy().into_owned());
-    match (ini, szakasz) {
-        (Some(ini), Some(szakasz)) => {
-            // A Szöveg Alkalmaz csak a text és textactive kulcshoz nyúl.
-            match szoveg {
-                Some(f) => f(&ini, &szakasz),
-                None => crate::szerkeszto::filters_mentese(
-                    &ini,
-                    &szakasz,
-                    &munka.lanc,
-                    munka.crop.as_deref(),
-                ),
-            }
-            .map_err(|hiba| hiba.to_string())
-        }
-        _ => Err("a kép elérési útjából nem állítható elő az ini-szakasz".to_owned()),
+    let (Some(mappa), Some(szakasz)) = (munka.foto.parent(), szakasz) else {
+        return Err(MentesHiba::uj(
+            MentesHibaFaja::Egyeb,
+            "a kép elérési útjából nem állítható elő az ini-szakasz",
+        ));
+    };
+    let ini = mappa.join(".picasa.ini");
+    if !mentesi_ellenorzes::mappa_irhato(mappa) {
+        return Err(MentesHiba::uj(
+            MentesHibaFaja::Irasvedett,
+            "a mappa írásvédett",
+        ));
     }
+    // A Szöveg Alkalmaz csak a text és textactive kulcshoz nyúl.
+    match szoveg {
+        Some(f) => f(&ini, &szakasz),
+        None => {
+            mentesi_ellenorzes::lanc_ellenorzese(&ini, &szakasz, &munka.lanc)?;
+            crate::szerkeszto::filters_mentese(&ini, &szakasz, &munka.lanc, munka.crop.as_deref())
+        }
+    }
+    .map_err(MentesHiba::irasi)
 }
 
 #[cfg(test)]

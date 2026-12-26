@@ -566,9 +566,10 @@ impl Kezelo {
             }
             NezoTeendo::Ujratoltes => {
                 if let NezoEredmeny::Ujratoltendo { id, foto } = nezo {
-                    // másik fotóra váltás: ugyanaz, mint a lapozáskor (#718)
+                    // másik fotóra váltás háttérből: a Retusálás, a döntés és
+                    // a Szöveg nyitva marad az új képen (#922)
                     if app.get_nezo_cim().as_str() != foto.ut.display().to_string() {
-                        crate::nezo_eszkuz::eszkoz_lapozas_elott(app);
+                        crate::nezo_eszkuz::eszkoz_hattervaltas_elott(app);
                         self.nyiss_nezot(app, *id);
                     } else {
                         let mut szerkeszto = self.szerkeszto.borrow_mut();

@@ -141,7 +141,7 @@ pub(crate) fn kerekitett_cella_meret(meret: f32) -> u16 {
     meret.round().clamp(f32::from(min), f32::from(max)) as u16
 }
 
-fn utvonal_dekodol(ertek: &str) -> String {
+pub(crate) fn utvonal_dekodol(ertek: &str) -> String {
     let parok = [("%0A", "\n"), ("%0D", "\r"), ("%20", " "), ("%25", "%")];
     parok
         .iter()

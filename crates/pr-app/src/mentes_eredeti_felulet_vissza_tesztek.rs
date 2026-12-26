@@ -197,6 +197,10 @@ fn valodi_egerrel_ment_visszavon_ujrament_visszaallit_es_figyelmeztet() -> Eredm
             && p.ini().is_ok_and(|ini| ini.contains("filters=sepia=1;"))
             && p.proba.kezelo.szerkeszto.borrow().lanc() == "sepia=1;"
     })?;
+    // a visszahozott lánc bekerül a szerkesztés-naplóba, tehát innentől védett (#931)
+    pad.var("a visszahozott lánc naplózva van", |p| {
+        pr_index::szerkesztes_naplo::naplozott_mappak(&p.szerkesztes_naplo()).contains(&p.mappa)
+    })?;
     pad.belyegkep(0, true)?;
     pad.var("a mappa Mentés gombja újra aktív", Pad::fejlec_mentheto)?;
     pad.var("a Mentés menüpont újra engedélyezett", Pad::mentheto)?;

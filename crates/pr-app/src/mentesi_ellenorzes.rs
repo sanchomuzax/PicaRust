@@ -1,0 +1,103 @@
+//! A szerkesztés mentése előtti ellenőrzések (#931): az írható mappa (PicasaPy
+//! `_check_writable_before_save`) és a láncőr (`pr_render::lanc_or`). A háttérszálon futnak.
+
+use std::fs::OpenOptions;
+use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+/// A mentés hibájának fajtája: ebből dől el, melyik ablak nyílik.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum MentesHibaFaja {
+    /// Egyéb hiba: a hibasávon marad.
+    Egyeb,
+    Irasvedett,
+    Lemez,
+    Lanc,
+}
+
+/// A mentés hibája a fajtájával.
+#[derive(Debug)]
+pub(crate) struct MentesHiba {
+    pub(crate) faja: MentesHibaFaja,
+    pub(crate) szoveg: String,
+}
+
+impl MentesHiba {
+    pub(crate) fn uj(faja: MentesHibaFaja, szoveg: impl Into<String>) -> Self {
+        Self {
+            faja,
+            szoveg: szoveg.into(),
+        }
+    }
+
+    /// Az ini írásának hibája: a fájlrendszer és az ini sorosításának hibája lemezhiba (a
+    /// PicasaPy `IniSaveError`-ja is), a szándékosan elutasított tartalom nem az.
+    pub(crate) fn irasi(hiba: std::io::Error) -> Self {
+        let ini_hiba = hiba.get_ref().is_some_and(|ok| ok.is::<pr_ini::IniError>());
+        let faja = if hiba.kind() == std::io::ErrorKind::InvalidData && !ini_hiba {
+            MentesHibaFaja::Egyeb
+        } else {
+            MentesHibaFaja::Lemez
+        };
+        Self::uj(faja, hiba.to_string())
+    }
+}
+
+/// A mappába ténylegesen írható-e: egy próbafájl létrehozása és törlése (Windowson a
+/// jogosultságbit nem megbízható). Nem létező mappánál hamis.
+pub(crate) fn mappa_irhato(mappa: &Path) -> bool {
+    static SORSZAM: AtomicU64 = AtomicU64::new(0);
+    let proba = mappa.join(format!(
+        ".picarust-irasproba-{}-{}",
+        std::process::id(),
+        SORSZAM.fetch_add(1, Ordering::Relaxed)
+    ));
+    let letrejott = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&proba)
+        .is_ok();
+    if letrejott && std::fs::remove_file(&proba).is_err() {
+        crate::naplo(&format!("a próbafájl nem törölhető: {}", proba.display()));
+    }
+    letrejott
+}
+
+/// A láncőr: a `szakasz` eddigi láncához képest új hibás tagot nem írunk ki.
+pub(crate) fn lanc_ellenorzese(ini: &Path, szakasz: &str, lanc: &str) -> Result<(), MentesHiba> {
+    let elozo = crate::szerkeszto::filters_olvasasa(ini, szakasz).map_err(MentesHiba::irasi)?;
+    match pr_render::lanc_or::visszautasitas(&elozo, lanc, szakasz) {
+        Some(uzenet) => Err(MentesHiba::uj(MentesHibaFaja::Lanc, uzenet)),
+        None => Ok(()),
+    }
+}
+
+#[cfg(test)]
+mod tesztek {
+    use super::*;
+
+    #[test]
+    fn az_irhato_mappaban_nem_marad_probafajl_931() -> Result<(), String> {
+        let alap = crate::kepernyokep::racs_tesztek::TesztMappa::uj("931-irhato")?;
+        assert!(mappa_irhato(&alap.0));
+        let maradek = std::fs::read_dir(&alap.0)
+            .map_err(|h| h.to_string())?
+            .count();
+        assert_eq!(maradek, 0);
+        assert!(!mappa_irhato(&alap.0.join("nincs")));
+        // létező mappa, amelybe a rendszergazda sem írhat
+        #[cfg(target_os = "linux")]
+        assert!(!mappa_irhato(Path::new("/proc")));
+        Ok(())
+    }
+
+    #[test]
+    fn a_nem_sorosithato_ini_lemezhiba_az_elutasitott_szoveg_nem_931() {
+        use std::io::{Error, ErrorKind};
+        // a PicasaPy `IniSaveError`-ja a lemezhiba ablakát nyitja
+        let ini = Error::new(ErrorKind::InvalidData, pr_ini::IniError::LengthOverflow);
+        assert_eq!(MentesHiba::irasi(ini).faja, MentesHibaFaja::Lemez);
+        let szoveg = Error::new(ErrorKind::InvalidData, "a mentett text érték hibás");
+        assert_eq!(MentesHiba::irasi(szoveg).faja, MentesHibaFaja::Egyeb);
+    }
+}
