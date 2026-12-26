@@ -1,0 +1,13 @@
+posterDialog 280 217 440 206
+posterTip 286 252 514 17
+posterSizeLabel 286 283 79 17
+posterSizeBox 370 281 430 21
+posterPaperLabel 286 316 66 17
+posterPaperBox 357 314 443 21
+posterOverlapCheck 286 347 127 29
+posterAcceptButton 697 388 38 29
+posterCancelButton 743 388 57 29
+lista-meret 370 302 430 184
+lista-papir 357 335 443 44
+eredmeny-siker 314 256 372 129
+eredmeny-hiba 314 264 372 112
