@@ -58,7 +58,14 @@ fn reszlet(ut: &Path, hiba: &VisszaHiba) -> String {
         ),
         Hiba::Lemez(_) => {
             let ok = hiba.lemez_szoveg.as_deref().unwrap_or(UZENET_LEMEZ);
-            format!("{nev}: {ok}")
+            if let Some(kod) = hiba.lemez_kod {
+                let os_reszlet = ok
+                    .strip_suffix(&format!(" (os error {kod})"))
+                    .unwrap_or(ok);
+                format!("{nev}: [Errno {kod}] {os_reszlet}: '{}'", ut.display())
+            } else {
+                format!("{nev}: {ok}")
+            }
         }
         Hiba::Formatum => format!("{nev}: {UZENET_FORMATUM}"),
     }
@@ -200,4 +207,22 @@ fn kulso_kerdes(app: &AppWindow, db: usize) {
     ablak.set_masodik_sor("Vissza szeretne térni?".into());
     ablak.set_fokusz(-1);
     ablak.set_parbeszed(5);
+}
+
+#[cfg(test)]
+mod hibareszlet_tesztek {
+    use std::io;
+    use std::path::Path;
+
+    use super::reszlet;
+    use crate::mentes_masolat::eredeti::VisszaHiba;
+
+    #[test]
+    fn a_hibar_reszlet_picasapy_errno_uzenetet_es_utvonalat_ad() {
+        let ut = Path::new("/meres/kep.jpg");
+        let hiba = VisszaHiba::from(io::Error::from_raw_os_error(13));
+        let szoveg = reszlet(ut, &hiba);
+        assert!(szoveg.starts_with("kep.jpg: [Errno 13] "), "{szoveg}");
+        assert!(szoveg.ends_with("'/meres/kep.jpg'"), "{szoveg}");
+    }
 }

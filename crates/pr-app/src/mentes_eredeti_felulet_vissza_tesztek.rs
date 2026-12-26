@@ -87,7 +87,17 @@ impl Pad {
 
     /// Mentett, kijelölt kép, amelyre a Visszaállítás már engedélyezett.
     fn mentett_kijelolve(nev: &str) -> Result<Self, String> {
-        let mut pad = Self::uj(nev, &["kep.jpg"], SZEPIA_FORGATVA)?;
+        Self::mentett_kijelolve_magassag(nev, 680)
+    }
+
+    fn mentett_kijelolve_magassag(nev: &str, magassag: u32) -> Result<Self, String> {
+        let mut pad = Pad::felepit_magassag(
+            nev,
+            &["kep.jpg"],
+            SZEPIA_FORGATVA,
+            false,
+            magassag,
+        )?;
         crate::mentes_masolat::eredeti::kep_mentese(&pad.mappa.join("kep.jpg"))
             .map_err(|hiba| format!("{hiba:?}"))?;
         pad.belyegkep(0, false)?;

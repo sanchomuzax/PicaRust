@@ -15,7 +15,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use super::super::{lecserel, uj_fajlba, Pont};
 
 const VEGE: &str = ".picarust-state";
-const KEZDET: &[u8] = b"PicaRust #873\0\x03";
+const KEZDET_REGI: &[u8] = b"PicaRust #873\0\x03";
+const KEZDET: &[u8] = b"PicaRust #873\0\x04";
 const HIANYZO: u32 = u32::MAX;
 /// A fájlnevek hossza legfeljebb ennyi bájt a szokásos fájlrendszereken.
 const NEV_MAX: usize = 255;
@@ -40,6 +41,8 @@ pub(super) struct Allapot {
     pub(super) felirat_egett: bool,
     /// Az eredetik ini-jének `text` és `textactive` sora a mentés előtt.
     pub(super) elozo_felirat: [Option<String>; 2],
+    /// A mappa ini-jének `text` és `textactive` sora a mentés előtt.
+    pub(super) fo_felirat: [Option<String>; 2],
 }
 
 /// A pillanatképhez tartozó állapotfájl útja. Ha a név a végződéssel nem férne a 255 bájtba,
@@ -91,6 +94,9 @@ fn kodolt(allapot: &Allapot) -> io::Result<Vec<u8>> {
     for ertek in &allapot.elozo_felirat {
         szoveg_ir(&mut ki, ertek.as_deref())?;
     }
+    for ertek in &allapot.fo_felirat {
+        szoveg_ir(&mut ki, ertek.as_deref())?;
+    }
     Ok(ki)
 }
 
@@ -127,7 +133,13 @@ fn szoveg_olvas(bajtok: &mut &[u8]) -> io::Result<Option<String>> {
 }
 
 fn dekodolt(teljes: &[u8]) -> io::Result<Allapot> {
-    let mut bajtok = teljes.strip_prefix(KEZDET).ok_or_else(hibas)?;
+    let (mut bajtok, regi) = if let Some(bajtok) = teljes.strip_prefix(KEZDET) {
+        (bajtok, false)
+    } else if let Some(bajtok) = teljes.strip_prefix(KEZDET_REGI) {
+        (bajtok, true)
+    } else {
+        return Err(hibas());
+    };
     let allapot = Allapot {
         fo_forgatas: [szoveg_olvas(&mut bajtok)?, szoveg_olvas(&mut bajtok)?],
         eredeti_forgatas: [szoveg_olvas(&mut bajtok)?, szoveg_olvas(&mut bajtok)?],
@@ -145,6 +157,11 @@ fn dekodolt(teljes: &[u8]) -> io::Result<Allapot> {
             .map_err(io::Error::other)?,
         felirat_egett: levag(&mut bajtok, 1)? != [0],
         elozo_felirat: [szoveg_olvas(&mut bajtok)?, szoveg_olvas(&mut bajtok)?],
+        fo_felirat: if regi {
+            [None, None]
+        } else {
+            [szoveg_olvas(&mut bajtok)?, szoveg_olvas(&mut bajtok)?]
+        },
     };
     if bajtok.is_empty() {
         Ok(allapot)
