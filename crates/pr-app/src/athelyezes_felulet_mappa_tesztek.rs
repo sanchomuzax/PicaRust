@@ -163,7 +163,7 @@ impl Kornyezet {
             .position(|sor| !sor.ut.is_empty() && Path::new(sor.ut.as_str()) == ut)
             .ok_or_else(|| {
                 let utak: Vec<_> = sorok.iter().map(|sor| sor.ut).collect();
-                format!("nincs {} sor az oldalsávon: {utak:?}").into()
+                format!("nincs {} sor az oldalsávon: {utak:?}", ut.display()).into()
             })
     }
 
