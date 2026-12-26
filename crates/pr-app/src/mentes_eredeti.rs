@@ -601,13 +601,8 @@ pub(crate) fn kep_mentese_pontokkal(
         };
         nyom.ini = Some((eredeti_ini.clone(), elotte));
         let pillanatkep = pillanatkepet_ir(mappa, nev, &eredeti, &adatok, &mut nyom)?;
-        let meta = vissza::mentes_meta_mentese(
-            &pillanatkep,
-            nev,
-            &fo_dokumentum,
-            &eredeti_ini,
-            &kodolt,
-        )?;
+        let meta =
+            vissza::mentes_meta_mentese(&pillanatkep, nev, &fo_dokumentum, &eredeti_ini, &kodolt)?;
         nyom.fajlok.push(meta);
         let atmeneti = atmeneti_ut(ut);
         nyom.atmeneti = Some(atmeneti.clone());
@@ -687,6 +682,6 @@ mod tesztek;
 mod vissza;
 
 pub(crate) use vissza::{
-    eredeti_elerheto, eredeti_visszaallitasa, kulso_valtozas,
-    utolso_mentes_visszavonasa, utolso_mentes_visszavonhato,
+    eredeti_elerheto, eredeti_visszaallitasa, kulso_valtozas, utolso_mentes_visszavonasa,
+    utolso_mentes_visszavonhato,
 };

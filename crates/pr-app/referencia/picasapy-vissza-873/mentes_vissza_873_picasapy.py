@@ -72,7 +72,7 @@ def main() -> None:
     ini = mappa / ".picasa.ini"
     ini.write_bytes(b"[kep-0.jpg]\r\nfilters=sepia=1;\r\n")
     nyitott = cv2.imread(str(foto), cv2.IMREAD_COLOR)
-    mentett = _render_for_save(foto, 1, "sepia=1;", 0)
+    mentett = _render_for_save(foto, 0, "sepia=1;", 0)
     save_edited(foto, mentett, EditSession.from_value("sepia=1;"))
     shutil.copy2(foto, kimenet / "mentett.jpg")
     (munka / "xdg_config_home" / "picasapy").mkdir(parents=True, exist_ok=True)
@@ -168,6 +168,12 @@ def main() -> None:
     if changed is None:
         raise RuntimeError("a külső változás kérdése nem épült fel")
     var(qt_app, lambda: bool(changed.property("visible")), "a külső változás kérdése nem nyílt meg")
+    # A PicaRust minden feliratban a saját nevét írja (`programnev::felirat`): a referencia is.
+    uzenet = changed.findChild(QObject, "revertChangedMessage")
+    if uzenet is None:
+        raise RuntimeError("a külső változás üzenete nem található")
+    uzenet.setProperty("text", str(uzenet.property("text")).replace("PicasaPy", "PicaRust"))
+    qt_app.processEvents()
     ablak.grabWindow().save(str(kimenet / "kulso-kerdes.png"))
     geometria(sorok, "kulso-kerdes", changed, QPointF)
     (kimenet / "geometria.txt").write_text("\n".join(sorok) + "\n", encoding="utf-8")

@@ -18,13 +18,16 @@ use slint::{ComponentHandle, Timer, TimerMode};
 use crate::beallitas_tar::{ertek, BeallitasIro};
 use crate::mappalista_nezet::TaroltErtek;
 use crate::mentes_masolat::eredeti::{
-    eredeti_elerheto, eredeti_visszaallitasa, kep_mentese, kirajzolhatatlanok,
-    kulso_valtozas, mentendok, utolso_mentes_visszavonasa, utolso_mentes_visszavonhato, Hiba,
+    eredeti_elerheto, kep_mentese, kirajzolhatatlanok, mentendok, Hiba,
 };
 use crate::mentes_masolat::MentesOrzo;
 use crate::racsmodell::Allapot;
 use crate::szerkeszto_munkas::SzerkesztoMunkas;
 use crate::{AppWindow, HibasavAllapot, MentesAllapot};
+
+#[path = "mentes_eredeti_felulet_vissza.rs"]
+mod vissza;
+use vissza::{Lelet, VisszaMuvelet};
 
 /// A PicasaPy `confirm/DoNotAskFileSave/remember` kulcsa.
 pub(crate) const KULCS_MENTES_NEM_KERDEZ: &str = "confirm/DoNotAskFileSave/remember";
@@ -54,12 +57,6 @@ enum Keres {
     Leallas,
 }
 
-#[derive(Clone, Copy)]
-enum VisszaMuvelet {
-    Eredeti,
-    UtolsoMentes,
-}
-
 enum Valasz {
     Proba {
         van: bool,
@@ -71,12 +68,8 @@ enum Valasz {
         ismeretlen: Vec<String>,
         nem_kerdez: bool,
     },
-    VisszaVizsgalva {
-        kijelolt_db: usize,
-        eredeti: Vec<PathBuf>,
-        visszavonhato: Vec<PathBuf>,
-        kulso_valtozott: Vec<PathBuf>,
-    },
+    VisszaVizsgalva(Lelet),
+    VisszaKesz(VisszaMuvelet, Vec<(PathBuf, Hiba)>),
     /// Egy kép mentése lezárult, sikerrel vagy hibával.
     Kep(PathBuf),
     Kesz(Vec<(PathBuf, Hiba)>),
@@ -111,12 +104,14 @@ impl Drop for Lezaro {
     }
 }
 
-/// A köteg mentése képenként; kilépéskor az éppen írt kép után megáll.
-fn koteg_mentese(
+/// A köteg képenként; kilépéskor az éppen írt kép után megáll. A pánik a `panik` hiba.
+fn koteg(
     utak: Vec<PathBuf>,
     friss_ini: bool,
     leallas: &AtomicBool,
     ki: &Sender<Valasz>,
+    panik: Hiba,
+    muvelet: impl Fn(&Path) -> Result<(), Hiba> + std::panic::RefUnwindSafe,
 ) -> Vec<(PathBuf, Hiba)> {
     let mut hibak = Vec::new();
     for ut in utak {
@@ -124,7 +119,7 @@ fn koteg_mentese(
             break;
         }
         let eredmeny = if friss_ini {
-            std::panic::catch_unwind(|| kep_mentese(&ut)).unwrap_or(Err(Hiba::Formatum))
+            std::panic::catch_unwind(|| muvelet(&ut)).unwrap_or(Err(panik))
         } else {
             Err(Hiba::Lemez(2))
         };
@@ -160,7 +155,7 @@ fn munkas_szal(
                 bevarva();
                 Valasz::Proba {
                     van: van_mentendo(&celok),
-                van_eredeti: celok.iter().any(|ut| eredeti_elerheto(ut)),
+                    van_eredeti: celok.iter().any(|ut| eredeti_elerheto(ut)),
                     mappak: mappak
                         .into_iter()
                         .map(|(mappa, utak)| (mappa, van_mentendo(&utak)))
@@ -181,57 +176,21 @@ fn munkas_szal(
             }
             Keres::VisszaVizsgalat(utak) => {
                 bevarva();
-                let kijelolt_db = utak.len();
-                let eredeti: Vec<PathBuf> = utak
-                    .iter()
-                    .filter(|ut| eredeti_elerheto(ut))
-                    .cloned()
-                    .collect();
-                let visszavonhato: Vec<PathBuf> = utak
-                    .iter()
-                    .filter(|ut| utolso_mentes_visszavonhato(ut))
-                    .cloned()
-                    .collect();
-                let kulso_valtozott = eredeti
-                    .iter()
-                    .filter(|ut| kulso_valtozas(ut))
-                    .cloned()
-                    .collect();
-                Valasz::VisszaVizsgalva {
-                    kijelolt_db,
-                    eredeti,
-                    visszavonhato,
-                    kulso_valtozott,
-                }
+                Valasz::VisszaVizsgalva(vissza::vizsgalat(&utak))
             }
             Keres::Mentes(utak) => {
                 let friss_ini = bevarva();
-                Valasz::Kesz(koteg_mentese(utak, friss_ini, &leallas, &ki))
+                let panik = Hiba::Formatum;
+                Valasz::Kesz(koteg(utak, friss_ini, &leallas, &ki, panik, kep_mentese))
             }
             Keres::Vissza(muvelet, utak) => {
                 let friss_ini = bevarva();
-                let mut hibak = Vec::new();
-                for ut in utak {
-                    if leallas.load(Ordering::SeqCst) {
-                        break;
-                    }
-                    let eredmeny = if friss_ini {
-                        std::panic::catch_unwind(|| match muvelet {
-                            VisszaMuvelet::Eredeti => eredeti_visszaallitasa(&ut),
-                            VisszaMuvelet::UtolsoMentes => utolso_mentes_visszavonasa(&ut),
-                        })
-                        .unwrap_or(Err(Hiba::Lemez(2)))
-                    } else {
-                        Err(Hiba::Lemez(2))
-                    };
-                    if let Err(hiba) = eredmeny {
-                        hibak.push((ut.clone(), hiba));
-                    }
-                    if ki.send(Valasz::Kep(ut)).is_err() {
-                        break;
-                    }
-                }
-                Valasz::Kesz(hibak)
+                let panik = Hiba::Lemez(2);
+                let vegrehajt = |ut: &Path| muvelet.vegrehajt(ut);
+                Valasz::VisszaKesz(
+                    muvelet,
+                    koteg(utak, friss_ini, &leallas, &ki, panik, vegrehajt),
+                )
             }
         };
         if ki.send(valasz).is_err() {
@@ -241,7 +200,7 @@ fn munkas_szal(
 }
 
 /// A PicasaPy hibaüzenete; hibaáganként egy, a lemezhibánál az első fájl nevével.
-fn hibauzenetek(hibak: &[(PathBuf, Hiba)]) -> Vec<String> {
+fn hibauzenetek(hibak: &[(PathBuf, Hiba)]) -> Vec<(&'static str, String)> {
     let lemez = hibak.iter().find_map(|(ut, hiba)| match hiba {
         Hiba::Lemez(kod) => {
             let nev = ut.file_name().unwrap_or_default().to_string_lossy();
@@ -253,7 +212,8 @@ fn hibauzenetek(hibak: &[(PathBuf, Hiba)]) -> Vec<String> {
         .iter()
         .any(|(_, hiba)| *hiba == Hiba::Formatum)
         .then(|| UZENET_FORMATUM.to_owned());
-    lemez.into_iter().chain(formatum).collect()
+    let uzenetek = lemez.into_iter().chain(formatum);
+    uzenetek.map(|uzenet| ("Hiba", uzenet)).collect()
 }
 
 /// A kérdés, a mentés és az engedélyvizsgálat állapota a felület szálán.
@@ -263,8 +223,8 @@ struct Sor {
     varakozo: Vec<PathBuf>,
     /// A futó köteg képei: hány kész, és hány van összesen.
     haladas: (usize, usize),
-    /// A még meg nem mutatott hibaüzenetek.
-    hibak: Vec<String>,
+    /// A még meg nem mutatott hibaablakok: cím és szöveg.
+    hibak: Vec<(&'static str, String)>,
     /// Vizsgálat, kérdés vagy mentés fut: új kérés nem indul.
     foglalt: bool,
     nem_kerdez: bool,
@@ -342,13 +302,6 @@ impl Felulet {
         }
     }
 
-    fn vissza_vizsgal(&self, utak: Vec<PathBuf>) {
-        let mut sor = self.sor.borrow_mut();
-        if !sor.foglalt && !utak.is_empty() {
-            sor.foglalt = self.keres.send(Keres::VisszaVizsgalat(utak)).is_ok();
-        }
-    }
-
     /// A fejléc gombja: kijelöléssel a kijelöltek ("Mentés (N)"), anélkül a mappa képei.
     fn fejlec_celjai(&self, mappa: i32) -> Vec<PathBuf> {
         let Ok(allapot) = self.allapot.try_borrow() else {
@@ -373,65 +326,6 @@ impl Felulet {
         } else {
             sor.foglalt = false;
             self.mindet_feloldja();
-        }
-    }
-
-    fn vissza_inditasa(&self, app: &AppWindow, muvelet: VisszaMuvelet) {
-        let ablak = app.global::<MentesAllapot>();
-        let mut sor = self.sor.borrow_mut();
-        let utak = match muvelet {
-            VisszaMuvelet::Eredeti => std::mem::take(&mut sor.visszaallithato),
-            VisszaMuvelet::UtolsoMentes => std::mem::take(&mut sor.visszavonhato),
-        };
-        sor.kulso_valtozott.clear();
-        sor.foglalt = !utak.is_empty();
-        ablak.set_parbeszed(0);
-        if utak.is_empty() {
-            return;
-        }
-        if let Some(szerkeszto) = &self.szerkeszto {
-            szerkeszto.zarol(&utak);
-        }
-        sor.haladas = (0, utak.len());
-        if self.keres.send(Keres::Vissza(muvelet, utak)).is_ok() {
-            haladas_mutatasa(app, sor.haladas);
-        } else {
-            sor.foglalt = false;
-            self.mindet_feloldja();
-        }
-    }
-
-    fn vissza_valasz(&self, app: &AppWindow, valasz: i32) {
-        let ablak = app.global::<MentesAllapot>();
-        match valasz {
-            1 => {
-                if self.sor.borrow().kulso_valtozott.is_empty() {
-                    self.vissza_inditasa(app, VisszaMuvelet::Eredeti);
-                } else {
-                    let kulso_db = self.sor.borrow().kulso_valtozott.len();
-                    let tobb = kulso_db > 1;
-                    ablak.set_szoveg(
-                        if tobb {
-                            "Ezek a fájlok a PicasaPy programon kívül módosultak. Ha a visszaállítást választja, a módosítások elvesznek."
-                        } else {
-                            "Ez a fájl a PicasaPy programon kívül módosult. Ha a visszaállítást választja, a módosítások elvesznek."
-                        }
-                        .into(),
-                    );
-                    ablak.set_masodik_sor("Vissza szeretne térni?".into());
-                    ablak.set_parbeszed(5);
-                }
-            }
-            2 => self.vissza_inditasa(app, VisszaMuvelet::UtolsoMentes),
-            3 => self.vissza_inditasa(app, VisszaMuvelet::Eredeti),
-            _ => {
-                ablak.set_parbeszed(0);
-                let mut sor = self.sor.borrow_mut();
-                sor.visszaallithato.clear();
-                sor.visszavonhato.clear();
-                sor.kulso_valtozott.clear();
-                sor.foglalt = false;
-            }
         }
     }
 
@@ -502,48 +396,6 @@ impl Felulet {
         }
     }
 
-    fn vissza_vizsgalva(
-        &self,
-        app: &AppWindow,
-        kijelolt_db: usize,
-        eredeti: Vec<PathBuf>,
-        visszavonhato: Vec<PathBuf>,
-        kulso_valtozott: Vec<PathBuf>,
-    ) {
-        let ablak = app.global::<MentesAllapot>();
-        let mut sor = self.sor.borrow_mut();
-        sor.visszaallithato = eredeti;
-        sor.visszavonhato = visszavonhato;
-        sor.kulso_valtozott = kulso_valtozott;
-        ablak.set_van_visszaallithato(!sor.visszaallithato.is_empty());
-        if sor.visszaallithato.is_empty() && sor.visszavonhato.is_empty() {
-            sor.foglalt = false;
-            return;
-        }
-        let tobb = kijelolt_db > 1;
-        ablak.set_cim("Visszaállítás".into());
-        ablak.set_szoveg(
-            if tobb {
-                "Visszatér a fájlok eredeti változatához?"
-            } else {
-                "Visszatér a fájl eredeti változatához?"
-            }
-            .into(),
-        );
-        ablak.set_masodik_sor(
-            "Ez a művelet nem vonható vissza, és az összes módosítás elvész.".into(),
-        );
-        ablak.set_vissza_magyarazo(
-            "Az utolsó mentés visszavonásához és a szerkesztések megtartásához kattintson a \"Mentés visszavonása\" gombra."
-                .into(),
-        );
-        ablak.set_visszaallithato_db(i32::try_from(sor.visszaallithato.len()).unwrap_or(i32::MAX));
-        ablak.set_visszavonhato_db(i32::try_from(sor.visszavonhato.len()).unwrap_or(i32::MAX));
-        ablak.set_vissza_kijelolt_db(i32::try_from(kijelolt_db).unwrap_or(i32::MAX));
-        ablak.set_kulso_valtozott_db(i32::try_from(sor.kulso_valtozott.len()).unwrap_or(i32::MAX));
-        ablak.set_parbeszed(4);
-    }
-
     /// Egy kép mentése lezárult: a függő szerkesztés elavult, a nézett kép újratöltődik, és a
     /// szerkesztő megint írhatja.
     fn kep_lezarva(&self, app: &AppWindow, ut: &Path) {
@@ -584,28 +436,23 @@ impl Felulet {
                 ismeretlen,
                 nem_kerdez,
             } => self.vizsgalva(app, utak, &ismeretlen, nem_kerdez),
-            Valasz::VisszaVizsgalva {
-                kijelolt_db,
-                eredeti,
-                visszavonhato,
-                kulso_valtozott,
-            } => self.vissza_vizsgalva(
-                app,
-                kijelolt_db,
-                eredeti,
-                visszavonhato,
-                kulso_valtozott,
-            ),
+            Valasz::VisszaVizsgalva(lelet) => self.vissza_vizsgalva(app, lelet),
             Valasz::Kep(ut) => self.kep_lezarva(app, &ut),
-            Valasz::Kesz(hibak) => {
-                haladas_mutatasa(app, (0, 0));
-                self.mindet_feloldja();
-                let mut sor = self.sor.borrow_mut();
-                sor.hibak = hibauzenetek(&hibak);
-                sor.elavult = true;
-                kovetkezo_hiba(app, &mut sor);
+            Valasz::Kesz(hibak) => self.koteg_lezarva(app, hibauzenetek(&hibak)),
+            Valasz::VisszaKesz(muvelet, hibak) => {
+                self.koteg_lezarva(app, muvelet.hibauzenetek(&hibak));
             }
         }
+    }
+
+    /// A köteg végén a haladás eltűnik, a szerkesztő feloldódik, a hibaablakok sorra jönnek.
+    fn koteg_lezarva(&self, app: &AppWindow, hibak: Vec<(&'static str, String)>) {
+        haladas_mutatasa(app, (0, 0));
+        self.mindet_feloldja();
+        let mut sor = self.sor.borrow_mut();
+        sor.hibak = hibak;
+        sor.elavult = true;
+        kovetkezo_hiba(app, &mut sor);
     }
 
     /// Változott-e a cél, a szerkesztés vagy a rács tartalma; lemezt csak ilyenkor olvasunk.
@@ -664,8 +511,9 @@ fn kovetkezo_hiba(app: &AppWindow, sor: &mut Sor) {
         return;
     }
     let ablak = app.global::<MentesAllapot>();
-    ablak.set_cim("Hiba".into());
-    ablak.set_szoveg(sor.hibak.remove(0).into());
+    let (cim, szoveg) = sor.hibak.remove(0);
+    ablak.set_cim(cim.into());
+    ablak.set_szoveg(szoveg.into());
     ablak.set_parbeszed(3);
 }
 
