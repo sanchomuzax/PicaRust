@@ -201,7 +201,7 @@ pub(super) fn varj_feltetelre(
     }
 }
 
-fn varj_ini_feltetelre(
+pub(super) fn varj_ini_feltetelre(
     gyorstar: &Path,
     mit: &str,
     feltetel: impl Fn(&Path) -> bool,
