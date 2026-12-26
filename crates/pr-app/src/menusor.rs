@@ -174,6 +174,7 @@ pub const MUKODO_TETELEK: &[&str] = &[
     "menuPictureShowText",
     "menuPictureHideText",
     "menuPictureProperties",
+    "menuCreateWallpaper",
     "menuToolsFolderManager",
     "menuToolsAdjustTimestamp",
     "menuToolsDedupManager",
