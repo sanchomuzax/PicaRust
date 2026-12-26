@@ -17,6 +17,9 @@ mod valtas_718;
 #[path = "nezo_rejtett_718_parancs_tesztek.rs"]
 mod parancs_718;
 
+#[path = "nezo_rejtett_718_athelyezes_tesztek.rs"]
+mod athelyezes_718;
+
 type Sor = (i32, String, f32, f32, f32, f32);
 /// Kivágás: x, y, szélesség, magasság.
 type Terulet = (u32, u32, u32, u32);

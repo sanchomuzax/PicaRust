@@ -122,6 +122,8 @@ fn csere_ujraprobalva(
 pub struct Keres {
     pub(crate) sorszam: i32,
     pub(crate) ut: PathBuf,
+    /// A kérés pillanatában észlelt átnevezések száma: a későbbiek vezetnek a mai névhez.
+    pub(crate) ettol: usize,
     pub(crate) szoveg: String,
 }
 
