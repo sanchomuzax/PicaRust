@@ -194,7 +194,8 @@ fn a_celmezore_kattintas_atveszi_a_fokuszt_es_a_keretet_874() -> Result<(), Stri
     p.porget(Duration::from_millis(50));
     kattint(&p.ablak, geo.import_mezo());
     p.porget(Duration::from_millis(50));
-    assert_eq!(b.get_fokusz(), 10, "a második kattintás is a mezőé");
+    let fokusz = p.app.global::<BeallitasokAllapot>().get_fokusz();
+    assert_eq!(fokusz, 10, "a második kattintás is a mezőé");
     Ok(())
 }
 
