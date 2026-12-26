@@ -51,11 +51,18 @@ fn a_torles_valodi_uton_menubol_es_delete_billentyuvel() -> Result<(), String> {
     use crate::lemezen_megkeres_felulet::bekot_inditoval;
     use crate::munkasok::Foto;
     use crate::racsmodell::Allapot;
+    use crate::tipusok::Mappa;
     use crate::{AthelyezesAllapot, AthelyezesLap};
     use std::cell::RefCell;
+    use std::path::{Path, PathBuf};
     use std::rc::Rc;
     use std::sync::{mpsc, Arc};
-    let gyoker = std::env::temp_dir().join(format!("pr-torles-menu-{}", std::process::id()));
+    let gyoker = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .ancestors()
+        .nth(2)
+        .ok_or("nem található a munkafa gyökere")?
+        .join(".tmp")
+        .join(format!("pr-torles-menu-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&gyoker);
     std::fs::create_dir_all(&gyoker).map_err(|e| e.to_string())?;
     let lomtar = gyoker.join("Trash");
@@ -184,6 +191,68 @@ fn a_torles_valodi_uton_menubol_es_delete_billentyuvel() -> Result<(), String> {
             "nincs a mérőlomtárban"
         );
     }
+
+    let rejtett = gyoker.join("rejtett.jpg");
+    let szomszed = gyoker.join("szomszed.jpg");
+    std::fs::write(&rejtett, b"jpeg").map_err(|e| e.to_string())?;
+    std::fs::write(&szomszed, b"jpeg").map_err(|e| e.to_string())?;
+    let foto = |ut: PathBuf| Foto {
+        meret: std::fs::metadata(&ut).map_or(0, |adat| adat.len()),
+        ut,
+        mtime_ns: 0,
+    };
+    {
+        let mut racs = allapot.borrow_mut();
+        racs.fotok.clear();
+        racs.mappak.clear();
+        racs.nezett = None;
+        racs.hozzaad(
+            Mappa {
+                ut: gyoker.clone(),
+                nev: "próba".into(),
+                fotok: vec![foto(rejtett.clone()), foto(szomszed.clone())],
+            },
+            2,
+        );
+        racs.nezett = Some(0);
+        racs.nezo_helyet_jegyez();
+        racs.rejtettek_beallit([rejtett.clone()].into());
+    }
+    proba.app.set_nezo_nyitva(true);
+    assert_eq!(allapot.borrow().nezo_horgony(), Some(1));
+    let sorok = proba.menut_nyit(0)?;
+    let tetel = proba.keresd(&sorok, "menuFileDelete")?;
+    proba.sorra_kattint(&tetel);
+    let felulet = proba.app.global::<AthelyezesAllapot>();
+    for _ in 0..100 {
+        if felulet.get_lap() == AthelyezesLap::Megerosites {
+            break;
+        }
+        slint::platform::update_timers_and_animations();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    assert_eq!(felulet.get_lap(), AthelyezesLap::Megerosites);
+    proba.rajz();
+    proba.kattint(550.0, 406.0);
+    let mut kesz = None;
+    for _ in 0..100 {
+        slint::platform::update_timers_and_animations();
+        if let Ok(FeluletiEsemeny::TorlesKesz(utak)) = felulet_be.try_recv() {
+            kesz = Some(utak);
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    assert_eq!(
+        kesz,
+        Some(vec![szomszed.clone()]),
+        "a törlés a néző állapotsorában látszó horgonyképre vonatkozzon",
+    );
+    assert!(
+        rejtett.exists(),
+        "a megnyitott, rejtett kép maradjon a helyén"
+    );
+    assert!(!szomszed.exists(), "a horgonykép kerüljön a mérőlomtárba");
     let _ = std::fs::remove_dir_all(&gyoker);
     Ok(())
 }

@@ -6,6 +6,7 @@ use crate::racsmodell::Allapot;
 #[cfg(test)]
 use crate::MappaElem;
 use pr_scan::Valtozasok;
+use std::path::PathBuf;
 
 pub(crate) struct Alkalmazas {
     pub racs_frissult: bool,
@@ -16,8 +17,19 @@ pub(crate) struct Alkalmazas {
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum NezoEredmeny {
     Valtozatlan,
-    Ujratoltendo { id: usize, foto: Foto },
-    Kiuritendo { id: usize },
+    Ujratoltendo {
+        id: usize,
+        foto: Foto,
+    },
+    Kiuritendo {
+        id: usize,
+    },
+    /// A nézett fájlt átnevezték: ugyanaz a fotó, más útvonalon.
+    Atnevezve {
+        id: usize,
+        foto: Foto,
+        regi_ut: PathBuf,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -25,6 +37,7 @@ pub(crate) enum NezoTeendo {
     NemTeendo,
     Ujratoltes,
     Kiurites,
+    Atnevezes,
 }
 
 /// A néző eredményéből és nyitott állapotából felületi műveletet választ.
@@ -36,6 +49,7 @@ pub(crate) fn feluleti_nezo_dontes(eredmeny: &NezoEredmeny, nyitva: bool) -> Nez
         NezoEredmeny::Valtozatlan => NezoTeendo::NemTeendo,
         NezoEredmeny::Ujratoltendo { .. } => NezoTeendo::Ujratoltes,
         NezoEredmeny::Kiuritendo { .. } => NezoTeendo::Kiurites,
+        NezoEredmeny::Atnevezve { .. } => NezoTeendo::Atnevezes,
     }
 }
 
@@ -55,6 +69,7 @@ pub(crate) fn alkalmaz(
         .flat_map(|mappa| mappa.fotok.iter().map(|foto| foto.ut.clone()))
         .collect();
     kijeloles.valtozas_utan(&regi_azonositok, &uj_azonositok);
+    let atnevezesek = allapot.atnevezesek_szama();
     let munkak = allapot.alkalmaz_valtozasok(mappak, valtozasok);
     let uj_nezett = allapot
         .nezett
@@ -63,7 +78,17 @@ pub(crate) fn alkalmaz(
         (Some((id, _)), None) => NezoEredmeny::Kiuritendo { id },
         (None, Some((id, uj))) => NezoEredmeny::Ujratoltendo { id, foto: uj },
         (Some((_, regi)), Some((id, uj))) if regi != uj => {
-            NezoEredmeny::Ujratoltendo { id, foto: uj }
+            let atnevezve =
+                regi.ut != uj.ut && allapot.mai_ut(regi.ut.clone(), atnevezesek) == uj.ut;
+            if atnevezve {
+                NezoEredmeny::Atnevezve {
+                    id,
+                    foto: uj,
+                    regi_ut: regi.ut,
+                }
+            } else {
+                NezoEredmeny::Ujratoltendo { id, foto: uj }
+            }
         }
         _ => NezoEredmeny::Valtozatlan,
     };

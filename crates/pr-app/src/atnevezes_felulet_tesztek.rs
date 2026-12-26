@@ -501,6 +501,11 @@ fn a_f2_parbeszed_atnevezi_a_kijelolt_kepet_es_a_racs_frissul() -> Result<(), St
             .and_then(|id| allapot.fotok.get(id))
             .is_some_and(|foto| foto.ut == forras.join("aa.jpg"))
     })?;
+    // a néző már a fájl átnevezésekor vált (#718), a következő F2 viszont a művelet végére vár
+    var(&mut p, "az átnevezés vége", |p| {
+        matches!(p.kezelo.athelyezes.szakasz, Szakasz::Nyugalom)
+            && p.kezelo.athelyezes.kijeloles_celok.is_empty()
+    })?;
     var(&mut p, "a rács kijelölése stabil marad", |p| {
         id(p, "b.jpg").is_ok_and(|id| p.kezelo.kijeloles.kijelolt() == [id])
     })?;
