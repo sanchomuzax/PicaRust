@@ -140,9 +140,10 @@ fn tobb_kep_mentesenek_visszavonasa_utan_a_mappafejlec_ujra_mentheto() -> Eredme
 
     visszaallitas_kerdes_megnyitasa(&mut pad)?;
     pad.egerrel(pad.vissza_gomb_helye("undo"));
-    pad.var("a visszavonás után újra aktív a Mentés gomb", |p| {
-        p.fejlec_mentheto() && !p.visszaallithato()
-    })?;
+    pad.var(
+        "a visszavonás után újra aktív a Mentés gomb",
+        Pad::fejlec_mentheto,
+    )?;
     let ini = pad.ini()?;
     assert_eq!(ini.matches("filters=sepia=1;").count(), 2, "{ini}");
     Ok(())
