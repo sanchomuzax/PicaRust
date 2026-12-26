@@ -35,6 +35,10 @@ pub(crate) enum FeluletiEsemeny {
     MappaAthelyezesKerelem(PathBuf),
     /// Fájl > Kép exportálása mappába, Ctrl+Shift+S vagy a tálca gombja (#738).
     ExportalasKerelem,
+    /// Létrehozás > Beállítás háttérképként… (#930).
+    HatterkepKerelem,
+    /// Válasz a háttérkép megerősítésére.
+    HatterkepValasz(bool),
     /// Válasz az exportálás párbeszédére (0: Mégse, 1: Exportálás, 2: Tallózás).
     ExportalasValasz(i32),
     /// Az új mappa ablakának zene `Tallózás…` gombja.

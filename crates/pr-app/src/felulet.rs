@@ -660,7 +660,7 @@ pub fn futtat(beallitas: &Beallitas) -> Result<(), slint::PlatformError> {
     );
     kezelo.arc_szamlalo = arc_szamlalo;
     if let Some(munkas) = &kezelo.szerkeszto_munkas {
-        munkas.modell_beallitasa(beallitas.modell.clone());
+        munkas.program_beallitasa(beallitas.modell.clone(), &beallitas.gyorstar);
     }
     kezelo.allapotsor(&app);
     // csak létező parancssori gyökérrel indul azonnal a beolvasás, különben az első indítás
@@ -685,6 +685,7 @@ pub fn futtat(beallitas: &Beallitas) -> Result<(), slint::PlatformError> {
     kezelo.inditsd_a_keresot(&app, &beallitas.gyorstar);
     crate::menusor_felulet::bekot(&app);
     let _effektus = effektus_vagolap_felulet::bekot(&app, &kezelo);
+    crate::figyelmezteto_felulet::bekot(&app, &kezelo.allapot, &beallitas.gyorstar);
     let _beallitasok = crate::beallitasok_felulet::bekot_kezelo(&app, &kezelo);
     let _picasa_atvetel = crate::picasa_atvetel_felulet::bekot(
         &app,
@@ -703,7 +704,6 @@ pub fn futtat(beallitas: &Beallitas) -> Result<(), slint::PlatformError> {
     let _lemezen = crate::lemezen_megkeres_felulet::bekot(&app, &kezelo.allapot, ki, tar, iro);
     let _tarsitas =
         crate::megnyitas_ezzel_felulet::bekot(&app, &kezelo.allapot, &beallitas.gyorstar);
-
     let (kilepo_iro, kilepo_torles) = kezelo.oldalsav_kezelo.borrow().kilepo_varakozasok();
     let kilepo_szerkeszto_munkas = kezelo.szerkeszto_munkas.clone();
     let kilepo_import_varakozas = kezelo.importalas.kilepo_varakozas();
