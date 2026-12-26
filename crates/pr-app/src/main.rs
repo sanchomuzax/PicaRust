@@ -122,6 +122,8 @@ mod nezo_felirat;
 // A néző kirajzolt képe a képterület fizikai méretében (#627).
 mod nezo_kijelzo;
 pub mod picasa_atvetel;
+// A Poszter készítése motorja (#929); a párbeszéd külön szelet.
+pub mod poszter;
 mod prioritas;
 mod racsmodell;
 mod szerkeszto;
