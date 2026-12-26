@@ -1,0 +1,362 @@
+// A képszerkesztő figyelmeztető ablakai (#931): az írásvédett mappa, a mentési hiba, a láncőr
+// elutasítása és a külső felülírás. A méretek, a színek és a billentyűk a futtatott PicasaPy
+// `ConfirmDialog.qml` és `EditOverwriteDialog.qml` mérései (referencia/picasapy-figyelmeztetes).
+import { PicasaGomb } from "parbeszed-elemek.slint";
+
+export global FigyelmeztetoAllapot {
+    // 0 nincs, 1 írásvédett mappa, 2 lemezhiba, 3 a láncőr elutasítása, 4 külső felülírás
+    in-out property <int> ablak;
+    in property <[string]> sorok;
+    // a felülírt képek sorai a 4. ablakban
+    in property <[string]> nevek;
+    // minden mentési hiba növeli: a még meglévő párbeszéd is elölről indul, fókusszal
+    in property <int> nyitas;
+    // egy kép láncát a program kiírta vagy törölte: a szerkesztés-napló is jegyzi
+    callback mentve(string);
+    callback visszaallit();
+}
+
+// A PicasaPy `PicasaButton` zöld (`accent`) változata; letiltva halvány.
+export component ZoldGomb inherits Rectangle {
+    in property <string> felirat;
+    in property <bool> engedelyezett: true;
+    callback kattintva();
+
+    border-width: 1px;
+    border-radius: 2.5px;
+    border-color: root.engedelyezett ? #2d6e00 : #bacaaf;
+    background: !root.engedelyezett
+        ? @linear-gradient(180deg, #c1dbaf 0%, #bed3af 100%)
+        : terulet.pressed
+            ? @linear-gradient(180deg, #3c9000 0%, #49b000 100%)
+            : @linear-gradient(180deg, #49b000 0%, #3c9000 100%);
+
+    Text {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2 + 1px;
+        text: root.felirat;
+        color: root.engedelyezett ? #ffffff : #cde2bf;
+    }
+    terulet := TouchArea {
+        enabled: root.engedelyezett;
+        clicked => { root.kattintva(); }
+    }
+}
+
+// A billentyűzettel kijelölt gomb kék kerete.
+component Fokuszkeret inherits Rectangle {
+    border-width: 1px;
+    border-radius: 2.5px;
+    border-color: #698697;
+}
+
+// A PicasaPy `ConfirmDialog`: üzenet, „Ne kérdezze meg újra" jelölő, Igen, Nem és Mégse. A
+// billentyűk az ablakéi: Tab és Shift+Tab körbejár (a letiltott Igent kihagyja), a szóköz a
+// kijelölt elemet nyomja meg, az Enter csak a kijelölt Igent vagy Nemet, az Esc bezár.
+export component MegerositoAblak inherits FocusScope {
+    in property <[string]> sorok;
+    in property <bool> igen-engedelyezett: true;
+    in property <length> ablak-magassag;
+    in-out property <bool> kihagy: false;
+    // 0 maga a párbeszéd, 1 a jelölő, 2 Igen, 3 Nem, 4 Mégse
+    in-out property <int> fokusz: 0;
+    callback igen();
+    callback nem();
+    callback megse();
+
+    width: 332px;
+    height: uzenet.preferred-height + 94px;
+    // a Qt a fél képpontra eső párbeszédben az üzenetet és a jelölőt egy képponttal feljebb rajzolja
+    property <bool> fel-keppont: mod(floor((root.ablak-magassag - self.height) / 1px), 2) == 1;
+    property <length> jelolo-y: uzenet.preferred-height + (root.fel-keppont ? 25px : 26px);
+
+    function leptet(vissza: bool) {
+        let db = self.igen-engedelyezett ? 4 : 3;
+        // hely a körben 0-tól; a letiltott Igen nélkül a Nem és a Mégse egy hellyel előbbre kerül
+        let hely = self.fokusz == 0 ? (vissza ? 0 : db - 1)
+            : self.igen-engedelyezett || self.fokusz == 1 ? self.fokusz - 1 : self.fokusz - 2;
+        let uj = mod(hely + (vissza ? db - 1 : 1), db);
+        self.fokusz = self.igen-engedelyezett || uj == 0 ? uj + 1 : uj + 2;
+    }
+    function nyom() {
+        if (self.fokusz == 1) {
+            self.kihagy = !self.kihagy;
+        } else if (self.fokusz == 2) {
+            self.igen();
+        } else if (self.fokusz == 3) {
+            self.nem();
+        } else if (self.fokusz == 4) {
+            self.megse();
+        }
+    }
+    key-pressed(esemeny) => {
+        if (esemeny.text == Key.Escape) {
+            self.megse();
+        } else if (esemeny.text == Key.Tab || esemeny.text == Key.Backtab) {
+            self.leptet(esemeny.text == Key.Backtab || esemeny.modifiers.shift);
+        } else if (esemeny.text == Key.Space) {
+            self.nyom();
+        } else if (esemeny.text == Key.Return && (self.fokusz == 2 || self.fokusz == 3)) {
+            self.nyom();
+        }
+        accept
+    }
+    init => { self.focus(); }
+
+    Rectangle {
+        background: #eaeaea;
+        border-width: 1px;
+        border-color: #cdcdcd;
+        border-radius: 2px;
+    }
+    // a párbeszéd üres részére kattintás nem jut a háttérhez
+    TouchArea { }
+    uzenet := VerticalLayout {
+        x: 6px;
+        y: root.fel-keppont ? 6px : 7px;
+        width: 320px;
+        height: self.preferred-height;
+        // soronként külön: a Qt 17 képpontos sorközét a Slint tördelése nem adja
+        for sor in root.sorok: Text {
+            width: 320px;
+            height: max(17px, self.preferred-height);
+            vertical-alignment: center;
+            wrap: word-wrap;
+            text: sor;
+            color: #1c1b19;
+        }
+    }
+    Rectangle {
+        x: 12px;
+        y: root.jelolo-y;
+        width: 14px;
+        height: 14px;
+        border-width: 1px;
+        border-color: root.fokusz == 1 ? #698697 : #b8b8b8;
+        background: #ffffff;
+        Rectangle {
+            x: 1px;
+            y: 1px;
+            width: 12px;
+            height: 1px;
+            background: #ededed;
+        }
+        if root.kihagy: Rectangle {
+            x: 1px;
+            y: 1px;
+            width: 12px;
+            height: 12px;
+            for magassag[i] in [5, 6, 7, 6, 5, 4, 3, 2]: Rectangle {
+                x: (2 + i) * 1px;
+                y: magassag * 1px;
+                width: 1px;
+                height: 2px;
+                background: #83a7bd;
+            }
+        }
+    }
+    Text {
+        x: 32px;
+        y: root.jelolo-y - 1px;
+        height: 17px;
+        vertical-alignment: center;
+        text: "Ne kérdezze meg újra";
+        color: #1c1b19;
+    }
+    TouchArea {
+        x: 6px;
+        y: root.jelolo-y - 7px;
+        width: 154px;
+        height: 29px;
+        clicked => { root.kihagy = !root.kihagy; }
+    }
+    ZoldGomb {
+        x: 162px;
+        y: root.height - 35px;
+        width: 44px;
+        height: 29px;
+        felirat: "Igen";
+        engedelyezett: root.igen-engedelyezett;
+        kattintva => { root.igen(); }
+    }
+    PicasaGomb {
+        x: 214px;
+        y: root.height - 35px;
+        width: 47px;
+        height: 29px;
+        felirat: "Nem";
+        kattintva => { root.nem(); }
+    }
+    PicasaGomb {
+        x: 269px;
+        y: root.height - 35px;
+        width: 57px;
+        height: 29px;
+        felirat: "Mégse";
+        kattintva => { root.megse(); }
+    }
+    if root.fokusz >= 2: Fokuszkeret {
+        x: root.fokusz == 2 ? 162px : root.fokusz == 3 ? 214px : 269px;
+        y: root.height - 35px;
+        width: root.fokusz == 2 ? 44px : root.fokusz == 3 ? 47px : 57px;
+        height: 29px;
+    }
+}
+
+// A Fusion-stílus gombja (a PicasaPy `Button`).
+component SzurkeGomb inherits Rectangle {
+    in property <string> felirat;
+    in property <bool> fokuszban;
+    callback kattintva();
+
+    height: 25px;
+    border-width: 1px;
+    border-radius: 2px;
+    border-color: root.fokuszban ? #698697 : #a7a7a7;
+    background: terulet.pressed
+        ? @linear-gradient(180deg, #d4d4d4 0%, #e8e8e8 100%)
+        : @linear-gradient(180deg, #fdfdfd 0%, #e8e8e8 100%);
+    Text {
+        x: ceil((parent.width - self.width) / 2 / 1px) * 1px;
+        y: (parent.height - self.height) / 2 + 1px;
+        text: root.felirat;
+        color: #1c1b19;
+    }
+    terulet := TouchArea {
+        clicked => { root.kattintva(); }
+    }
+}
+
+// „A szerkesztéseket egy másik program felülírta": a PicasaPy `EditOverwriteDialog`. A fókusz a
+// Visszaállításon indul, az Enter nem tesz semmit, a szóköz a kijelölt gombot nyomja meg.
+component FelulirasAblak inherits FocusScope {
+    in property <[string]> nevek;
+    // 0 Visszaállítás, 1 Bezárás; a keret csak billentyűs léptetés után látszik (mérve)
+    in-out property <int> fokusz: 0;
+    property <bool> billentyus: false;
+    callback visszaallit();
+    callback bezar();
+
+    property <length> lista-magassag: min(root.nevek.length * 20px + 8px, 140px);
+    property <length> jegyzet-y: 89px + root.lista-magassag;
+    width: 520px;
+    height: root.jegyzet-y + 77px;
+
+    key-pressed(esemeny) => {
+        if (esemeny.text == Key.Escape) {
+            self.bezar();
+        } else if (esemeny.text == Key.Tab || esemeny.text == Key.Backtab) {
+            self.fokusz = 1 - self.fokusz;
+            self.billentyus = true;
+        } else if (esemeny.text == Key.Space) {
+            if (self.fokusz == 0) {
+                self.visszaallit();
+            } else {
+                self.bezar();
+            }
+        }
+        accept
+    }
+    init => { self.focus(); }
+
+    Rectangle {
+        background: #eaeaea;
+        border-width: 1px;
+        border-color: #cdcdcd;
+        border-radius: 2px;
+    }
+    TouchArea { }
+    Text {
+        x: 6px;
+        y: 7px;
+        height: 17px;
+        vertical-alignment: center;
+        text: "A szerkesztéseket egy másik program felülírta";
+        font-weight: 700;
+        color: #1c1b19;
+    }
+    for sor[i] in ["Egy másik program módosította ezeket a képeket, és eltávolította az itt készített",
+        "szerkesztéseket:"]: Text {
+        x: 6px;
+        y: 36px + i * 17px;
+        height: 17px;
+        vertical-alignment: center;
+        text: sor;
+        color: #1c1b19;
+    }
+    Rectangle {
+        x: 6px;
+        y: 80px;
+        width: 508px;
+        height: root.lista-magassag;
+        clip: true;
+        for nev[i] in root.nevek: Text {
+            x: 0px;
+            y: i * 20px;
+            height: 17px;
+            vertical-alignment: center;
+            text: nev;
+            color: #1c1b19;
+        }
+    }
+    for sor[i] in ["Amíg ugyanaz a mappa nyitva van a Picasában, annak írásai felülírják az itt készített",
+        "szerkesztéseket. A visszaállítás újra kiírja a tiédet."]: Text {
+        x: 6px;
+        y: root.jegyzet-y + 1px + i * 17px;
+        height: 17px;
+        vertical-alignment: center;
+        text: sor;
+        color: #7b7870;
+    }
+    SzurkeGomb {
+        x: 267px;
+        y: root.height - 31px;
+        width: 161px;
+        felirat: "Szerkesztések visszaállítása";
+        fokuszban: root.billentyus && root.fokusz == 0;
+        kattintva => { root.visszaallit(); }
+    }
+    SzurkeGomb {
+        x: 434px;
+        y: root.height - 31px;
+        width: 80px;
+        felirat: "Bezárás";
+        fokuszban: root.billentyus && root.fokusz == 1;
+        kattintva => { root.bezar(); }
+    }
+}
+
+// A főablak fölé kerülő modális réteg; a párbeszéden kívüli kattintás bezár (Qt `closePolicy`).
+export component FigyelmeztetoReteg inherits Rectangle {
+    background: #c8c8c87d;
+
+    TouchArea {
+        clicked => { FigyelmeztetoAllapot.ablak = 0; }
+    }
+    if FigyelmeztetoAllapot.ablak >= 1 && FigyelmeztetoAllapot.ablak <= 3: MegerositoAblak {
+        x: round((root.width - self.width) / 2 / 1px) * 1px;
+        y: round((root.height - self.height) / 2 / 1px) * 1px;
+        ablak-magassag: root.height;
+        sorok: FigyelmeztetoAllapot.sorok;
+        igen-engedelyezett: false;
+        property <int> nyitas: FigyelmeztetoAllapot.nyitas;
+        changed nyitas => {
+            self.focus();
+            self.fokusz = 0;
+            self.kihagy = false;
+        }
+        nem => { FigyelmeztetoAllapot.ablak = 0; }
+        megse => { FigyelmeztetoAllapot.ablak = 0; }
+    }
+    if FigyelmeztetoAllapot.ablak == 4: FelulirasAblak {
+        x: round((root.width - self.width) / 2 / 1px) * 1px;
+        // a PicasaPy a tartalomterület közepére teszi, az alsó 40 képpont nélkül
+        y: round((root.height - 40px - self.height) / 2 / 1px) * 1px;
+        nevek: FigyelmeztetoAllapot.nevek;
+        visszaallit => {
+            FigyelmeztetoAllapot.visszaallit();
+            FigyelmeztetoAllapot.ablak = 0;
+        }
+        bezar => { FigyelmeztetoAllapot.ablak = 0; }
+    }
+}

@@ -435,6 +435,7 @@ impl Felulet {
             }
         }
         nezett_ujratoltese(app, &self.allapot, ut);
+        crate::figyelmezteto_felulet::mentve(app, ut);
         if let Some(szerkeszto) = &self.szerkeszto {
             szerkeszto.felold(ut);
         }

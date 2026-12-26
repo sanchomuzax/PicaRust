@@ -6,6 +6,7 @@ import { UjMappaAllapot, UjMappaParbeszed } from "uj-mappa.slint";
 import { NaptarNap } from "naptar.slint";
 import { VagasAllapot } from "vagas.slint";
 import { VagasParbeszedReteg } from "vagas_parbeszedek.slint";
+import { FigyelmeztetoAllapot, FigyelmeztetoReteg } from "figyelmezteto.slint";
 import { ImportalasAllapot, ImportalasPopupReteg } from "importalas.slint";
 import { KepalairasAllapot, KepalairasKerdes } from "kepalairas.slint";
 import { SzovegAllapot, FeliratAtvetelKerdes } from "szoveg_panel.slint";
@@ -492,6 +493,13 @@ export component ModalisRetegek inherits Rectangle {
         height: root.height;
     }
     if AthelyezesAllapot.lap != AthelyezesLap.nincs: AthelyezesReteg {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+    }
+    // a szerkesztő figyelmeztető ablakai (#931)
+    if FigyelmeztetoAllapot.ablak != 0: FigyelmeztetoReteg {
         x: 0px;
         y: 0px;
         width: root.width;

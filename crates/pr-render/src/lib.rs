@@ -19,6 +19,7 @@ mod geometria;
 mod kanonikus_adatok;
 pub mod kepernyo_meret;
 pub mod lanc;
+pub mod lanc_or;
 mod redeye;
 pub mod reszeredmeny;
 mod retouch;

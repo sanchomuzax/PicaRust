@@ -33,6 +33,8 @@ mod csempe_814;
 mod effektfulek;
 #[path = "felirat_betu_815_tesztek.rs"]
 mod felirat_betu_815;
+#[path = "figyelmezteto_tesztek.rs"]
+mod figyelmezteto;
 #[path = "finomhangolas_felulet_tesztek.rs"]
 mod finomhangolas;
 #[path = "szerkeszto_hatter_tesztek.rs"]
@@ -557,7 +559,7 @@ fn tdd546_ujranyitas_visszatolti_a_mentett_lancot_es_megorzi_az_init() -> Result
 }
 
 #[test]
-fn tdd546_irasi_hibanal_latszik_a_hiba_es_megmarad_a_szerkesztes() -> Result<(), String> {
+fn tdd546_irasi_hibanal_latszik_a_hiba_es_megmarad_a_szerkesztes_931() -> Result<(), String> {
     let alap = crate::kepernyokep::racs_tesztek::TesztMappa::uj("546-irashiba")?;
     let album = alap.0.join("album");
     let ini = album.join(".picasa.ini");
@@ -576,8 +578,9 @@ fn tdd546_irasi_hibanal_latszik_a_hiba_es_megmarad_a_szerkesztes() -> Result<(),
         // A megnyitás után az ini könyvtárként jön létre, így az írás garantáltan elbukik.
         std::fs::create_dir_all(&ini).map_err(|h| h.to_string())?;
         p.kattint(221.0, 216.0); // Automatikus szín
-        p.varj("írási hiba a hibasávban", |p| {
-            !p.app.global::<HibasavAllapot>().get_szoveg().is_empty()
+        // a PicasaPy a mentés lemezhibáját ablakban jelzi (`editSaveFailed`, #931)
+        p.varj("lemezhiba ablaka", |p| {
+            p.app.global::<crate::FigyelmeztetoAllapot>().get_ablak() == 2
         })?;
         assert_eq!(
             p.app.get_szerkeszto_allapot().utolso_gyorsjavitas,

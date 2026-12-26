@@ -245,6 +245,7 @@ pub(super) fn feldolgoz_eredmenyt(
             mentes_sorszam,
             ini,
             eredmeny,
+            faja,
         } => {
             allapot.borrow_mut().szerkesztes_mentese_befejezodott(
                 &foto,
@@ -252,10 +253,12 @@ pub(super) fn feldolgoz_eredmenyt(
                 eredmeny.is_ok(),
             );
             nezo_vagas_felulet::szoveg::mentes_kesz(app, &foto, mentes_sorszam, eredmeny.is_ok());
-            if let Err(hiba) = eredmeny {
-                naplo(&format!("{id}. kép szerkesztési mentési hiba: {hiba}"));
-                app.global::<HibasavAllapot>()
-                    .set_szoveg(format!("{}: {hiba}", ini.display()).into());
+            match eredmeny {
+                Ok(()) => crate::figyelmezteto_felulet::mentve(app, &foto),
+                Err(hiba) => {
+                    naplo(&format!("{id}. kép szerkesztési mentési hiba: {hiba}"));
+                    crate::figyelmezteto_felulet::mentesi_hiba(app, faja, &ini, &hiba);
+                }
             }
             None
         }

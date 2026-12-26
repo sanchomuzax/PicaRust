@@ -10,7 +10,6 @@ use std::time::Duration;
 
 use pr_scan::Mappa;
 use rusqlite::{params, Connection, TransactionBehavior};
-
 mod albumdatum;
 pub mod albumok;
 mod allapot_adat;
@@ -57,6 +56,7 @@ pub mod pmp_rejtett_jelszo;
 #[cfg(test)]
 mod pmp_rejtett_jelszo_tesztek;
 pub mod pmp_table;
+pub mod szerkesztes_naplo;
 #[cfg(test)]
 mod pmp_table_tesztek;
 pub mod pmp_thumbindex;

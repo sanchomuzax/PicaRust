@@ -2,30 +2,8 @@
 // méretek és a színek a PicasaPy `AddCustomAspectRatioDialog.qml` és `ConfirmDialog.qml`
 // offscreen képeiből valók (referencia/picasapy-szerkeszto, vagas-egyeni-*).
 import { VagasAllapot } from "vagas.slint";
-import { Gomb, PicasaGomb } from "parbeszed-elemek.slint";
-
-// A PicasaPy `PicasaButton` zöld (`accent`) változata: a megerősítés Igen gombja.
-export component ZoldGomb inherits Rectangle {
-    in property <string> felirat;
-    callback kattintva();
-
-    border-width: 1px;
-    border-radius: 2.5px;
-    border-color: #2d6e00;
-    background: terulet.pressed
-        ? @linear-gradient(180deg, #3c9000 0%, #49b000 100%)
-        : @linear-gradient(180deg, #49b000 0%, #3c9000 100%);
-
-    Text {
-        x: (parent.width - self.width) / 2;
-        y: (parent.height - self.height) / 2 + 1px;
-        text: root.felirat;
-        color: #ffffff;
-    }
-    terulet := TouchArea {
-        clicked => { root.kattintva(); }
-    }
-}
+import { Gomb } from "parbeszed-elemek.slint";
+import { MegerositoAblak } from "figyelmezteto.slint";
 
 // Egysoros mező a Fusion-stílus keretével (a Társítás és az Új mappa mezőjével azonos színek).
 component Mezo inherits Rectangle {
@@ -168,116 +146,41 @@ component Felvetel inherits Rectangle {
     }
 }
 
-// "Törli ezt az egyéni méretarányt?": a PicasaPy `ConfirmDialog` Igen, Nem és Mégse gombbal
-component Megerosites inherits Rectangle {
-    width: 332px;
-    height: 111px;
-    background: #eaeaea;
-    border-width: 1px;
-    border-color: #cdcdcd;
-    border-radius: 2px;
-
-    property <bool> kihagy: false;
-    function torol() {
-        VagasAllapot.egyeni-torol(VagasAllapot.arany-index, root.kihagy);
-    }
-
-    TouchArea { }
-    Text {
-        x: 6px;
-        y: 6px;
-        width: 320px;
-        height: 17px;
-        vertical-alignment: center;
-        text: "Törli ezt az egyéni méretarányt?";
-        color: #1c1b19;
-    }
-    // "Ne kérdezze meg újra": a jelölőnégyzet és a felirata
-    Rectangle {
-        x: 12px;
-        y: 42px;
-        width: 14px;
-        height: 14px;
-        border-width: 1px;
-        border-color: #cdcdcd;
-        background: #ffffff;
-        if root.kihagy: Rectangle {
-            x: 1px;
-            y: 1px;
-            width: 12px;
-            height: 12px;
-            for magassag[i] in [5, 6, 7, 6, 5, 4, 3, 2]: Rectangle {
-                x: (2 + i) * 1px;
-                y: magassag * 1px;
-                width: 1px;
-                height: 2px;
-                background: #83a7bd;
-            }
-        }
-    }
-    Text {
-        x: 32px;
-        y: 40px;
-        height: 17px;
-        vertical-alignment: center;
-        text: "Ne kérdezze meg újra";
-        color: #1c1b19;
-    }
-    TouchArea {
-        x: 6px;
-        y: 35px;
-        width: 154px;
-        height: 29px;
-        clicked => { root.kihagy = !root.kihagy; }
-    }
-    ZoldGomb {
-        x: 162px;
-        y: 76px;
-        width: 44px;
-        height: 29px;
-        felirat: "Igen";
-        kattintva => { root.torol(); }
-    }
-    PicasaGomb {
-        x: 214px;
-        y: 76px;
-        width: 47px;
-        height: 29px;
-        felirat: "Nem";
-        kattintva => { VagasAllapot.parbeszed = 0; }
-    }
-    PicasaGomb {
-        x: 269px;
-        y: 76px;
-        width: 57px;
-        height: 29px;
-        felirat: "Mégse";
-        kattintva => { VagasAllapot.parbeszed = 0; }
-    }
-}
-
 // A főablak fölé kerülő modális réteg: a háttér elhalványul, a párbeszéd középen áll. Az Esc
 // bezárja; a többi billentyű a párbeszédé, és nem jut a nézőhöz.
 export component VagasParbeszedReteg inherits Rectangle {
     background: #c8c8c87d;
 
-    TouchArea { }
-    FocusScope {
+    // a törlés kérdését a párbeszéden kívüli kattintás is bezárja (Qt `closePolicy`)
+    TouchArea {
+        clicked => {
+            if (VagasAllapot.parbeszed == 2) {
+                VagasAllapot.parbeszed = 0;
+            }
+        }
+    }
+    // csak a felvételnél: a teljes rétegű fókuszkezelő elnyelné a törlés kérdése melletti kattintást
+    if VagasAllapot.parbeszed == 1: FocusScope {
         key-pressed(esemeny) => {
             if (esemeny.text == Key.Escape) {
                 VagasAllapot.parbeszed = 0;
             }
             accept
         }
-        init => { self.focus(); }
-
-        if VagasAllapot.parbeszed == 1: Felvetel {
+        // a fókuszt a felvétel szélességmezője kéri, az Esc onnan ide jut
+        Felvetel {
             x: round((root.width - self.width) / 2 / 1px) * 1px;
             y: round((root.height - self.height) / 2 / 1px) * 1px;
         }
-        if VagasAllapot.parbeszed == 2: Megerosites {
-            x: round((root.width - self.width) / 2 / 1px) * 1px;
-            y: round((root.height - self.height) / 2 / 1px) * 1px;
-        }
+    }
+    // "Törli ezt az egyéni méretarányt?": a PicasaPy `ConfirmDialog` Igen, Nem és Mégse gombbal
+    if VagasAllapot.parbeszed == 2: MegerositoAblak {
+        x: round((root.width - self.width) / 2 / 1px) * 1px;
+        y: round((root.height - self.height) / 2 / 1px) * 1px;
+        ablak-magassag: root.height;
+        sorok: ["Törli ezt az egyéni méretarányt?"];
+        igen => { VagasAllapot.egyeni-torol(VagasAllapot.arany-index, self.kihagy); }
+        nem => { VagasAllapot.parbeszed = 0; }
+        megse => { VagasAllapot.parbeszed = 0; }
     }
 }

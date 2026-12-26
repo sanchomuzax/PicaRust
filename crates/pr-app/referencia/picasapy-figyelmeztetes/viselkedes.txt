@@ -1,0 +1,37 @@
+irasvedett mappa, egykattintásos javítás: editReadOnlyDialog=True
+irasvedett mappa: ini változott=False
+irasvedett mappa: canUndo=True
+irasvedett Igen gomb engedélyezett=False
+irasvedett szöveg='A fájl írásvédett; szerkesztéséhez a PicasaPy-nak másolatot kell készítenie a fájl mappájáról. Szeretne most másolatot készíteni?\n\nAz automatikus másolás még nem érhető el. A kép szerkesztéséhez másold át egy írható mappába, vagy vedd le róla az írásvédelmet.'
+editReadOnlyDialog nyitáskor fókusz=ConfirmDialog
+editReadOnlyDialog Enter után nyitva=True
+editReadOnlyDialog nyitáskor fókusz=ConfirmDialog
+editReadOnlyDialog Esc után nyitva=False
+editReadOnlyDialog Tab sorrend=editReadOnlyRememberCheck,editReadOnlyNoButton,editReadOnlyCancelButton,editReadOnlyRememberCheck,editReadOnlyNoButton
+editReadOnlyDialog mellékattintás után nyitva=False
+editReadOnlyNoButton kattintás után nyitva=False
+editReadOnlyCancelButton kattintás után nyitva=False
+lemezhiba: editSaveErrorDialog=True
+lemezhiba szöveg='Lemezhiba történt. A lemez megtelt, vagy csak olvasható.\n[Errno 28] No space left on device'
+editSaveErrorDialog nyitáskor fókusz=ConfirmDialog
+editSaveErrorDialog Enter után nyitva=True
+editSaveErrorDialog nyitáskor fókusz=ConfirmDialog
+editSaveErrorDialog Esc után nyitva=False
+editSaveErrorDialog Tab sorrend=editSaveErrorRememberCheck,editSaveErrorNoButton,editSaveErrorCancelButton,editSaveErrorRememberCheck,editSaveErrorNoButton
+editSaveErrorDialog mellékattintás után nyitva=False
+láncőr: editSaveErrorDialog=True
+láncőr szöveg='A lánc visszautasítva.'
+mentés után az ini-ben filters=True
+a felülírás után, frissítés nélkül: editOverwriteDialog=False
+frissítés után: editOverwriteDialog=True
+editOverwriteDialog nyitáskor fókusz=editOverwriteRestoreButton
+editOverwriteDialog Enter után nyitva=True ini=False
+editOverwriteDialog Esc után nyitva=False ini=False
+ugyanarra a veszteségre újabb frissítés: nyitva=False
+editOverwriteDialog Tab sorrend=editOverwriteCloseButton,editOverwriteRestoreButton,editOverwriteCloseButton,editOverwriteRestoreButton
+editOverwriteDialog mellékattintás után nyitva=False
+Visszaállítás után nyitva=False ini filters=True
+felbehagyott: a vágó eszköz módosult=True
+egyképes nézet, lapozás Jobbra nyíllal: endEditModalityDialog=False currentIndex=4
+egyképes nézet, lapozás vissza: endEditModalityDialog=False
+kétképes nézetre váltás módosult vágással: endEditModalityDialog=True
