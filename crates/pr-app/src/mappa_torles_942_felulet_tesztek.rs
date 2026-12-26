@@ -25,11 +25,9 @@ type Eredmeny942 = Result<(), String>;
 #[path = "mappa_torles_942_kep_tesztek.rs"]
 mod kep;
 
-/// A kérdés gombjainak közepe: az x a PicasaPy képéről mért, az y a zöld gombé.
 const NEM_X: f32 = 636.0;
 const MEGSE_X: f32 = 631.0;
 
-/// Egy kirajzolt menüsor; a menüsáv címei a `-1` panel alatt jönnek.
 #[derive(Debug, Clone, Copy)]
 struct Rajzolt {
     panel: i32,
@@ -52,7 +50,6 @@ struct Proba {
 }
 
 impl Proba {
-    /// A program indulása a saját gyorstárral és a próba saját kukájával.
     fn indit(gyoker: &Path, gyorstar: &Path, kuka: &Path, mappa_db: usize) -> Result<Self, String> {
         let (ablak, app) = probaablak()?;
         let kezelo = Kezelo::teszt_uj(
@@ -62,7 +59,6 @@ impl Proba {
             RendszerMappak::default(),
             Vec::new(),
         );
-        // a valódi Lomtárhoz a próba nem nyúl
         crate::mappa_muveletek_felulet::bekot_kukaval(
             &app,
             &kezelo.felulet_ki,
@@ -115,7 +111,6 @@ impl Proba {
         slint::platform::update_timers_and_animations();
     }
 
-    /// A háttérszálak eredményeit addig dolgozza fel, amíg a feltétel igaz nem lesz.
     fn var(&mut self, mire: &str, feltetel: impl Fn(&Self) -> bool) -> Eredmeny942 {
         let hatarido = Instant::now() + Duration::from_secs(20);
         loop {
@@ -134,7 +129,6 @@ impl Proba {
         }
     }
 
-    /// A mappafigyelő néhány köre: ami visszatérne, addigra visszatér.
     fn figyelo_korok(&mut self) {
         let vege = Instant::now() + Duration::from_millis(2500);
         while Instant::now() < vege {
@@ -195,6 +189,27 @@ impl Proba {
     /// A rácsban látszó képek száma.
     fn lathato(&self) -> usize {
         self.kezelo.allapot.borrow().lathato_db()
+    }
+
+    fn foto_utak(&self) -> Vec<PathBuf> {
+        self.kezelo
+            .allapot
+            .borrow()
+            .fotok
+            .iter()
+            .map(|foto| foto.ut.clone())
+            .collect()
+    }
+
+    fn kijelolt_utak(&self) -> Vec<PathBuf> {
+        let allapot = self.kezelo.allapot.borrow();
+        self.kezelo
+            .kijeloles
+            .kijelolt()
+            .iter()
+            .filter_map(|&id| allapot.fotok.get(id))
+            .map(|foto| foto.ut.clone())
+            .collect()
     }
 
     /// A mappasor helyi menüje valódi jobb kattintással.
@@ -334,7 +349,6 @@ fn keptar(nev: &str, mappak: &[&str]) -> Result<TesztGyorstar, String> {
     Ok(gyoker)
 }
 
-/// Egy fájl a mappához mért útjával (részenként) és a tartalmával.
 type Fajl = (Vec<String>, Vec<u8>);
 
 /// A mappa minden fájlja, rendezve.
@@ -383,6 +397,11 @@ fn mappa_torles_942_a_helyi_menubol_a_mappa_a_lomtarba_kerul() -> Eredmeny942 {
     let gyorstar = TesztGyorstar::uj("942-torles-adat")?;
     let kuka = TesztGyorstar::uj("942-torles-kuka")?;
     let mappa = gyoker.0.join("2025-tel");
+    std::fs::write(
+        gyorstar.0.join("watchedfolders.txt"),
+        pr_scan::watched::write_watched_folders(&[mappa.to_string_lossy().into_owned()]),
+    )
+    .map_err(hibaszoveg)?;
     std::fs::write(mappa.join("jegyzet.txt"), b"nem kep").map_err(hibaszoveg)?;
     std::fs::create_dir(mappa.join("al")).map_err(hibaszoveg)?;
     std::fs::copy(mappa.join("kep.jpg"), mappa.join("al").join("belso.jpg")).map_err(hibaszoveg)?;
@@ -417,6 +436,11 @@ fn mappa_torles_942_a_helyi_menubol_a_mappa_a_lomtarba_kerul() -> Eredmeny942 {
         "{adat}"
     );
     assert!(proba.kezelo.kijeloles.kijelolt().is_empty());
+    proba.var("a törölt mappa az indexből is eltűnik", |_| {
+        pr_index::Index::megnyit(&gyorstar.0.join(crate::munkasok::INDEX_FAJL))
+            .and_then(|index| index.mappak())
+            .is_ok_and(|mappak| mappak.iter().all(|indexelt| indexelt.ut != mappa))
+    })?;
     // a mappafigyelő nem hozza vissza
     proba.figyelo_korok();
     assert_eq!(proba.mappak(), ["2026-nyar"]);
@@ -461,8 +485,20 @@ fn mappa_torles_942_a_fomenubol_a_billentyuk_a_picasapy_szerint_hatnak() -> Ered
     // keresés közben a törlés tiltott, ahogy a PicasaPy-ban
     proba.valaszd_a_mappat("2026-nyar")?;
     assert!(!proba.fomenu_tiltott("menuFolderDelete")?);
+    proba
+        .app
+        .global::<KeresoAllapot>()
+        .set_mezo_elhagyva(false);
     proba.app.global::<KeresoAllapot>().set_szoveg("kep".into());
     assert!(proba.fomenu_tiltott("menuFolderDelete")?);
+    proba.app.global::<KeresoAllapot>().set_szoveg("   ".into());
+    assert!(!proba.fomenu_tiltott("menuFolderDelete")?);
+    proba.app.global::<KeresoAllapot>().set_szoveg("kep".into());
+    proba
+        .app
+        .global::<KeresoAllapot>()
+        .set_mezo_elhagyva(true);
+    assert!(!proba.fomenu_tiltott("menuFolderDelete")?);
     assert!(!proba.fomenu_tiltott("menuFolderRemoveFromPicasa")?);
     Ok(())
 }
@@ -589,10 +625,145 @@ fn mappa_torles_942_az_indexkepek_frissitese_ujrakesziti_a_mappa_belyegkepet() -
         } else {
             proba.helyi_menubol("2025-tel", "folderMenuRefreshThumbnails")?;
         }
-        proba.var("a bélyegkép újrakészül", |_| {
+        let leiras = if fomenu {
+            "a főmenü után a bélyegkép újrakészül"
+        } else {
+            "a helyi menü után a bélyegkép újrakészül"
+        };
+        proba.var(leiras, |_| {
             std::fs::read(&belyeg).is_ok_and(|bajtok| image::load_from_memory(&bajtok).is_ok())
         })?;
     }
+    Ok(())
+}
+
+#[test]
+fn mappa_torles_942_a_frissites_helyi_es_fomenubol_ujraolvassa_a_mappakat() -> Eredmeny942 {
+    let gyoker = keptar("942-ujraolvas", &["2025-tel", "2026-nyar"])?;
+    let gyorstar = TesztGyorstar::uj("942-ujraolvas-adat")?;
+    let kuka = TesztGyorstar::uj("942-ujraolvas-kuka")?;
+    let helyi = gyoker.0.join("2025-tel").join("uj-helyi.jpg");
+    let masik = gyoker.0.join("2026-nyar").join("uj-fomenui.jpg");
+    let mut proba = Proba::indit(&gyoker.0, &gyorstar.0, &kuka.0, 2)?;
+    proba.var("a két induló kép", |p| p.lathato() == 2)?;
+    proba.kezelo.figyelo_olvasas.figyelo_leallit();
+
+    image::RgbImage::from_pixel(8, 8, image::Rgb([21, 31, 41]))
+        .save(&helyi)
+        .map_err(hibaszoveg)?;
+    image::RgbImage::from_pixel(8, 8, image::Rgb([51, 61, 71]))
+        .save(&masik)
+        .map_err(hibaszoveg)?;
+    proba.helyi_menubol("2025-tel", "folderMenuRefreshThumbnails")?;
+    proba.var("a helyi frissítés új képe", |p| {
+        p.foto_utak().contains(&helyi)
+    })?;
+
+    proba.fomenubol("refresh-thumbnails")?;
+    proba.var("a főmenü teljes újraolvasása", |p| {
+        p.foto_utak().contains(&helyi) && p.foto_utak().contains(&masik)
+    })?;
+    proba.var("a főmenü újraírta az indexet", |_| {
+        pr_index::Index::megnyit(&gyorstar.0.join(crate::munkasok::INDEX_FAJL))
+            .and_then(|index| index.kepek(&gyoker.0.join("2026-nyar")))
+            .is_ok_and(|kepek| kepek.iter().any(|kep| kep.ut == masik))
+    })?;
+    Ok(())
+}
+
+#[test]
+fn mappa_torles_942_torles_es_eltavolitas_a_masik_mappa_kijeloleset_megtartja() -> Eredmeny942 {
+    let gyoker = keptar("942-kijeloles", &["2025-tel", "2026-nyar", "2027-osz"])?;
+    let gyorstar = TesztGyorstar::uj("942-kijeloles-adat")?;
+    let kuka = TesztGyorstar::uj("942-kijeloles-kuka")?;
+    let mut proba = Proba::indit(&gyoker.0, &gyorstar.0, &kuka.0, 3)?;
+    proba.var("a három kép", |p| p.lathato() == 3)?;
+
+    let kijelol = |p: &mut Proba, cel: &Path, masik: &Path| -> Eredmeny942 {
+        let allapot = p.kezelo.allapot.borrow();
+        let cel_id = allapot
+            .fotok
+            .iter()
+            .position(|foto| foto.ut == cel)
+            .ok_or_else(|| format!("nincs kijelölendő kép: {}", cel.display()))?;
+        let masik_id = allapot
+            .fotok
+            .iter()
+            .position(|foto| foto.ut == masik)
+            .ok_or_else(|| format!("nincs megmaradó kép: {}", masik.display()))?;
+        drop(allapot);
+        p.kezelo.kijeloles.kijelol_listat(vec![cel_id, masik_id]);
+        p.kezelo.kijeloles_frissites(&p.app);
+        Ok(())
+    };
+
+    let torlendo = gyoker.0.join("2025-tel").join("kep.jpg");
+    let megmarado = gyoker.0.join("2027-osz").join("kep.jpg");
+    kijelol(&mut proba, &torlendo, &megmarado)?;
+    proba.helyi_menubol("2025-tel", "folderMenuDeleteFolder")?;
+    let gomb = proba.zold_gomb()?;
+    proba.kattint(gomb, PointerEventButton::Left);
+    proba.var("a törölt mappa eltűnik", |p| !p.mappak().contains(&"2025-tel".to_owned()))?;
+    assert_eq!(
+        proba.kijelolt_utak().as_slice(),
+        std::slice::from_ref(&megmarado)
+    );
+
+    proba.valaszd_a_mappat("2026-nyar")?;
+    let eltavolitando = gyoker.0.join("2026-nyar").join("kep.jpg");
+    let megmarado = gyoker.0.join("2027-osz").join("kep.jpg");
+    kijelol(&mut proba, &eltavolitando, &megmarado)?;
+    proba.helyi_menubol("2026-nyar", "folderMenuRemoveFromPicasa")?;
+    let gomb = proba.zold_gomb()?;
+    proba.kattint(gomb, PointerEventButton::Left);
+    proba.var("az eltávolított mappa eltűnik", |p| {
+        !p.mappak().contains(&"2026-nyar".to_owned())
+    })?;
+    assert_eq!(proba.kijelolt_utak(), [megmarado]);
+
+    proba.var("az indexből is eltűnik mindkét mappa", |_| {
+        pr_index::Index::megnyit(&gyorstar.0.join(crate::munkasok::INDEX_FAJL))
+            .and_then(|index| index.mappak())
+            .is_ok_and(|mappak| {
+                mappak.iter().all(|mappa| {
+                    mappa.ut != gyoker.0.join("2025-tel")
+                        && mappa.ut != gyoker.0.join("2026-nyar")
+                })
+            })
+    })?;
+    Ok(())
+}
+
+#[test]
+fn mappa_torles_942_reszleges_hiba_utan_a_megmaradt_mappa_ujraolvasodik() -> Eredmeny942 {
+    let gyoker = keptar("942-reszleges", &["2025-tel", "2026-nyar"])?;
+    let gyorstar = TesztGyorstar::uj("942-reszleges-adat")?;
+    let kuka = TesztGyorstar::uj("942-reszleges-kuka")?;
+    let mappa = gyoker.0.join("2025-tel");
+    let kep = mappa.join("kep.jpg");
+    let mut proba = Proba::indit(&gyoker.0, &gyorstar.0, &kuka.0, 2)?;
+    let marad = mappa.join("marad.jpg");
+    RgbImage::from_pixel(8, 8, Rgb([33, 44, 55]))
+        .save(&marad)
+        .map_err(hibaszoveg)?;
+    proba.var("a három induló kép", |p| p.lathato() == 3)?;
+    std::fs::remove_file(&kep).map_err(hibaszoveg)?;
+
+    proba.kezelo.mappa_esemeny(
+        &proba.app,
+        crate::mappa_muveletek::MappaEsemeny::Torolve(
+            mappa.clone(),
+            Err("A program a mappában lévő képeket törölte, de magát a mappát nem, mert más fájlok és/vagy mappák is vannak benne.".to_owned()),
+        ),
+    );
+
+    proba.var("a megmaradt mappát újraolvasta", |p| {
+        p.mappak().contains(&"2025-tel".to_owned())
+            && p.foto_utak().contains(&marad)
+            && !p.foto_utak().contains(&kep)
+    })?;
+    assert!(mappa.is_dir());
+    assert!(proba.hiba().contains("A program a mappában lévő képeket törölte"));
     Ok(())
 }
 

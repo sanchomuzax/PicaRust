@@ -106,10 +106,9 @@ impl OlvasasJelzo {
     }
 
     pub(crate) fn torolt_mappak(&self) -> Vec<PathBuf> {
-        self.torolt
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone()
+        let mut torolt = self.torolt.lock().unwrap_or_else(PoisonError::into_inner);
+        torolt.retain(|ut| std::fs::symlink_metadata(ut).is_err());
+        torolt.clone()
     }
 
     pub(crate) fn figyelo_leallit(&self) {

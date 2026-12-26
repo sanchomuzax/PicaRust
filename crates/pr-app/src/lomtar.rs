@@ -377,7 +377,9 @@ fn freedesktop_kukaba_mozgatassal(
         .map(|n| n.to_string_lossy().into_owned())
         .filter(|s| !s.is_empty())
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "hiányzó fájlnév"))?;
-    let teljes_ut = fs::canonicalize(ut).unwrap_or_else(|_| ut.to_path_buf());
+    // A PicasaPy a bemenő útvonalat írja a trashinfo-ba. A canonicalize a link célútját írná,
+    // miközben a Lomtárba maga a link kerül.
+    let teljes_ut = std::path::absolute(ut).unwrap_or_else(|_| ut.to_path_buf());
     let datum = aktualis_trash_datum();
     let trashinfo_tartalom = format!(
         "[Trash Info]\nPath={}\nDeletionDate={datum}\n",

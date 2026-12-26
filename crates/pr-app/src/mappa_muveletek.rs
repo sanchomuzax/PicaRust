@@ -49,6 +49,7 @@ impl MenuAllapot {
     pub(crate) fn engedelyezett(&self, muvelet: MappaMuvelet, cel: MappaCel) -> bool {
         match cel {
             MappaCel::HelyiMenu => self.helyi_mappa,
+            MappaCel::Megnyitott if muvelet == MappaMuvelet::Frissites => true,
             MappaCel::Megnyitott => {
                 self.mappa_nyitva
                     && !self.album
@@ -115,8 +116,10 @@ pub(crate) enum MappaEsemeny {
     /// Az eltávolítás mentése véget ért.
     Eltavolitva(PathBuf, Result<Mentett, String>),
     BelyegFrissites(PathBuf),
+    /// A Mappa főmenü teljes újraolvasása.
+    TeljesFrissites,
     /// A felsorolt képek gyorstárazott bélyegképe törlődött.
-    BelyegekTorolve(Vec<PathBuf>),
+    BelyegekTorolve(PathBuf, Vec<PathBuf>),
 }
 
 /// A mappát kiveszi a programból: a lemezen a képek érintetlenek. A figyelt mappák közül
@@ -126,23 +129,45 @@ pub(crate) fn eltavolitas_mentese(
     gyoker: &Path,
     mappa: &Path,
 ) -> Result<Mentett, String> {
+    if !gyorstar.is_dir() {
+        return Err("az adatmappa nem található".to_owned());
+    }
     let cel = feloldott_utvonal(mappa);
+    let cel_szoveg = cel
+        .to_str()
+        .ok_or_else(|| "a mappa útvonala nem menthető szövegként".to_owned())?;
     let alatta = |ut: &String| feloldott_utvonal(Path::new(ut)).starts_with(&cel);
 
     let mut scanlista = scanlista_olvas(gyorstar)?;
     scanlista.included.retain(|ut| !alatta(ut));
     scanlista.scanned.retain(|ut| !alatta(ut));
-    let bajtok = set_scan_state(&mut scanlista, &cel.to_string_lossy(), ScanAllapot::Kizar);
+    let bajtok = set_scan_state(&mut scanlista, cel_szoveg, ScanAllapot::Kizar);
 
     let regi = figyelt_gyokerek_beolvas(gyorstar, gyoker);
     let figyelt: Vec<String> = regi.iter().filter(|ut| !alatta(ut)).cloned().collect();
 
-    atomikusan_ir(&gyorstar.join(SCANLIST_FAJL), &bajtok)?;
+    let scan_cel = gyorstar.join(SCANLIST_FAJL);
+    let regi_scan = fs::read(&scan_cel).ok();
+    atomikusan_ir(&scan_cel, &bajtok)?;
     if figyelt != regi {
-        atomikusan_ir(
-            &gyorstar.join("watchedfolders.txt"),
+        let figyelt_cel = gyorstar.join("watchedfolders.txt");
+        if let Err(hiba) = atomikusan_ir(
+            &figyelt_cel,
             &pr_scan::watched::write_watched_folders(&figyelt),
-        )?;
+        ) {
+            let vissza = regi_scan.map_or_else(
+                || match fs::remove_file(&scan_cel) {
+                    Ok(()) => Ok(()),
+                    Err(hiba) if hiba.kind() == io::ErrorKind::NotFound => Ok(()),
+                    Err(hiba) => Err(hiba),
+                },
+                |bajtok| atomikusan_ir(&scan_cel, &bajtok).map_err(io::Error::other),
+            );
+            return Err(match vissza {
+                Ok(()) => hiba,
+                Err(vissza_hiba) => format!("{hiba}; a korábbi bejárási lista visszaállítása sem sikerült: {vissza_hiba}"),
+            });
+        }
     }
     Ok(Mentett {
         kizart: feloldott_kizarasok(&scanlista.excluded),
@@ -168,8 +193,15 @@ fn atomikusan_ir(cel: &Path, bajtok: &[u8]) -> Result<(), String> {
         fs::create_dir_all(szulo).map_err(irhatatlan)?;
     }
     let ideiglenes = cel.with_extension("txt.tmp");
-    fs::write(&ideiglenes, bajtok).map_err(irhatatlan)?;
-    fs::rename(&ideiglenes, cel).map_err(irhatatlan)
+    if let Err(hiba) = fs::write(&ideiglenes, bajtok) {
+        let _ = fs::remove_file(&ideiglenes);
+        return Err(irhatatlan(hiba));
+    }
+    if let Err(hiba) = fs::rename(&ideiglenes, cel) {
+        let _ = fs::remove_file(&ideiglenes);
+        return Err(irhatatlan(hiba));
+    }
+    Ok(())
 }
 
 #[cfg(test)]

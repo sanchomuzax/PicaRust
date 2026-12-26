@@ -54,6 +54,57 @@ pub fn indit_mappak_ujratoltes_gyokerekkel(
     }
 }
 
+/// A PicasaPy Mappa menüjének teljes bélyegképfrissítése: újraolvassa a teljes képtárat és új
+/// bélyegképet készít minden megtalált képhez.
+pub(crate) fn indit_teljes_belyeg_ujraolvasas(
+    gyoker: PathBuf,
+    gyorstar: PathBuf,
+    elozo: Vec<Mappa>,
+    aktiv: Option<PathBuf>,
+    ki: Sender<Eredmeny>,
+) {
+    let inditas = std::thread::Builder::new()
+        .name("picarust-teljes-belyeg-ujraolvasas".to_owned())
+        .spawn(move || {
+            prioritas::sajat_szal(prioritas::HATTER);
+            let beallitas = figyelt_gyokerek::indulo_beallitas(&gyorstar, &gyoker);
+            let figyelt = beallitas.befoglalo_gyokerek.clone();
+            let kizart = figyelt_gyokerek::kizart_a_sajat_adatmappaval(
+                &beallitas.kizart_gyokerek,
+                &gyorstar,
+            );
+            let _ = ki.send(Eredmeny::InduloBeallitas(beallitas));
+            let mappak = figyelt_gyokerek::fa_beolvas_figyelt_gyokerekkel(
+                &gyoker,
+                &figyelt,
+                &kizart,
+            );
+            for foto in mappak.iter().flat_map(|mappa| &mappa.fotok) {
+                crate::belyeg_szerkesztes::elavult_belyegek_torlese(&foto.ut, &gyorstar);
+            }
+            let mut valtozasok = kulonbseg(&elozo, &mappak).meglet_ellenorzessel();
+            if let Some(aktiv) = aktiv.filter(|ut| {
+                !elozo.iter().any(|m| m.ut.starts_with(ut))
+                    && !mappak.iter().any(|m| m.ut.starts_with(ut))
+                    && !ut.is_dir()
+                    && !pr_scan::levalasztottnak_latszik(ut)
+            }) {
+                valtozasok.megszunt_mappak.push(aktiv);
+            }
+            valtozasok.modosult_kepek.extend(
+                mappak
+                    .iter()
+                    .flat_map(|mappa| mappa.fotok.iter().map(|foto| foto.ut.clone())),
+            );
+            valtozasok.modosult_kepek.sort();
+            valtozasok.modosult_kepek.dedup();
+            let _ = ki.send(Eredmeny::Valtozasok { valtozasok, mappak });
+        });
+    if let Err(hiba) = inditas {
+        crate::naplo(&format!("a teljes bélyegképfrissítés nem indult el: {hiba}"));
+    }
+}
+
 /// A felületnek szánt új mappafa összevetése a jelenlegi pillanatképpel háttérszálon.
 pub fn indit_mappak_osszevetese(
     regiek: Vec<Mappa>,
@@ -78,6 +129,61 @@ pub fn indit_mappak_osszevetese(
         });
     if let Err(hiba) = inditas {
         crate::naplo(&format!("a mappafa összevetése nem indult el: {hiba}"));
+    }
+}
+
+/// A PicasaPy `resyncFolder` útja: csak a kért mappát olvassa újra, majd a teljes képtárba
+/// illeszti az eredményét és módosultnak jelöli a benne talált képeket.
+pub(crate) fn indit_mappa_ujraolvasas(
+    ut: PathBuf,
+    gyoker: PathBuf,
+    gyorstar: PathBuf,
+    elozo: Vec<Mappa>,
+    ki: Sender<Eredmeny>,
+) {
+    let inditas = std::thread::Builder::new()
+        .name("picarust-mappa-ujraolvasas".to_owned())
+        .spawn(move || {
+            prioritas::sajat_szal(prioritas::HATTER);
+            let beallitas = figyelt_gyokerek::indulo_beallitas(&gyorstar, &gyoker);
+            let kizart = figyelt_gyokerek::kizart_a_sajat_adatmappaval(
+                &beallitas.kizart_gyokerek,
+                &gyorstar,
+            )
+            .into_iter()
+            .map(PathBuf::from)
+            .collect::<Vec<_>>();
+            let elozo_resz = elozo
+                .iter()
+                .filter(|mappa| mappa.ut.starts_with(&ut))
+                .cloned()
+                .collect::<Vec<_>>();
+            let bejaras = pr_scan::fa_beolvas_hibaval_kizarasokkal(&ut, &kizart);
+            let friss_resz = super::mappak_egyesitese(&elozo_resz, bejaras);
+            for foto in friss_resz.iter().flat_map(|mappa| &mappa.fotok) {
+                crate::belyeg_szerkesztes::elavult_belyegek_torlese(&foto.ut, &gyorstar);
+            }
+            let mut mappak = elozo
+                .iter()
+                .filter(|mappa| !mappa.ut.starts_with(&ut))
+                .cloned()
+                .collect::<Vec<_>>();
+            mappak.extend(friss_resz);
+            mappak.sort_by(|bal, jobb| bal.ut.cmp(&jobb.ut));
+
+            let mut valtozasok = kulonbseg(&elozo, &mappak).meglet_ellenorzessel();
+            valtozasok.modosult_kepek.extend(
+                mappak
+                    .iter()
+                    .filter(|mappa| mappa.ut.starts_with(&ut))
+                    .flat_map(|mappa| mappa.fotok.iter().map(|foto| foto.ut.clone())),
+            );
+            valtozasok.modosult_kepek.sort();
+            valtozasok.modosult_kepek.dedup();
+            let _ = ki.send(Eredmeny::Valtozasok { valtozasok, mappak });
+        });
+    if let Err(hiba) = inditas {
+        crate::naplo(&format!("a mappa újraolvasása nem indult el: {hiba}"));
     }
 }
 

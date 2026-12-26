@@ -7,7 +7,8 @@ use std::sync::mpsc::Sender;
 use slint::{ComponentHandle, Model};
 
 use crate::felulet::racs_felulet::FeluletiEsemeny;
-use crate::felulet_generalt::{KeresoAllapot, MappaMuveletAllapot, MappaParbeszedFajta};
+use crate::felulet_generalt::{MappaMuveletAllapot, MappaParbeszedFajta};
+use crate::felulet::kereses_felulet::kereses_aktiv;
 use crate::lemezen_megkeres_felulet::megnyitott_mappa;
 use crate::mappa_muveletek::{
     eltavolitas_kerdese, menu_muvelet, torles_kerdese, MappaCel, MappaEsemeny, MappaMuvelet,
@@ -50,7 +51,7 @@ pub(crate) fn menu_allapot(app: &AppWindow) -> MenuAllapot {
     MenuAllapot {
         mappa_nyitva: megnyitott.is_some(),
         album: !app.get_aktiv_album().is_empty(),
-        kereses: !app.global::<KeresoAllapot>().get_szoveg().is_empty(),
+        kereses: kereses_aktiv(app),
         rejtett: megnyitott
             .is_some_and(|elem| gyujtemeny_lista::rejtett_besorolas(&elem.kategoria)),
         helyi_mappa: !helyi.get_mappa_ut().is_empty() && !helyi.get_mappa_gyujtemeny_fejlec(),
@@ -62,6 +63,10 @@ fn menu(app: &AppWindow, ki: &Sender<FeluletiEsemeny>, azonosito: &str) {
         return;
     };
     if !menu_allapot(app).engedelyezett(muvelet, cel) {
+        return;
+    }
+    if muvelet == MappaMuvelet::Frissites && cel == MappaCel::Megnyitott {
+        drop(ki.send(FeluletiEsemeny::Mappa(MappaEsemeny::TeljesFrissites)));
         return;
     }
     let ut = match cel {

@@ -102,7 +102,7 @@ fn a_tetelek_a_picasapy_szerint_engedelyezettek() {
         ..MenuAllapot::default()
     };
     let kerdes = |a: MenuAllapot, m| a.engedelyezett(m, Megnyitott);
-    for muvelet in [Torles, Eltavolitas, Elrejtes, Frissites] {
+    for muvelet in [Torles, Eltavolitas, Elrejtes] {
         assert!(kerdes(mappa, muvelet), "{muvelet:?}");
         assert!(!kerdes(MenuAllapot::default(), muvelet), "{muvelet:?}");
         assert!(
@@ -116,6 +116,14 @@ fn a_tetelek_a_picasapy_szerint_engedelyezettek() {
             "albumnézet: {muvelet:?}"
         );
     }
+    assert!(kerdes(MenuAllapot::default(), Frissites));
+    assert!(kerdes(
+        MenuAllapot {
+            album: true,
+            ..MenuAllapot::default()
+        },
+        Frissites
+    ));
     assert!(
         !kerdes(mappa, Megjelenites),
         "a látható mappa nem jeleníthető meg"
@@ -141,6 +149,14 @@ fn a_tetelek_a_picasapy_szerint_engedelyezettek() {
         assert!(helyi.engedelyezett(muvelet, HelyiMenu), "{muvelet:?}");
         assert!(!MenuAllapot::default().engedelyezett(muvelet, HelyiMenu));
     }
+}
+
+#[test]
+fn a_fomenubeli_frissites_mappa_nelkul_is_engedelyezett() {
+    assert!(MenuAllapot::default().engedelyezett(
+        MappaMuvelet::Frissites,
+        MappaCel::Megnyitott
+    ));
 }
 
 #[test]
@@ -192,6 +208,71 @@ fn az_eltavolitas_kizarja_a_mappat_es_a_lemezhez_nem_nyul() -> Result<(), String
     ] {
         assert!(ut.is_file(), "a lemez érintetlen: {}", ut.display());
     }
+    Ok(())
+}
+
+#[test]
+fn hianyzo_adatmappaba_nem_menti_el_az_eltavolitast() -> Result<(), String> {
+    let p = Proba::uj("hianyzo-adat")?;
+    let gyoker = p.0.join("kepek");
+    let mappa = gyoker.join("nyar");
+    kep(&mappa.join("kep.jpg"))?;
+    let adat = p.0.join("nincs-adatmappa");
+
+    let eredmeny = eltavolitas_mentese(&adat, &gyoker, &mappa);
+
+    assert!(eredmeny.is_err(), "hiányzó adatmappát nem hoz létre csendben");
+    assert!(mappa.join("kep.jpg").is_file(), "a lemez érintetlen");
+    assert!(!adat.exists(), "nem keletkezik új adatmappa");
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn nem_utf8_mappanevnel_az_eltavolitas_uzenettel_megall() -> Result<(), String> {
+    use std::os::unix::ffi::OsStringExt;
+
+    let p = Proba::uj("nem-utf8")?;
+    let gyoker = p.0.join("kepek");
+    let adat = p.0.join("adat");
+    let mappa = gyoker.join(std::ffi::OsString::from_vec(b"nyar-\xff".to_vec()));
+    kep(&mappa.join("kep.jpg"))?;
+    fs::create_dir_all(&adat).map_err(|h| h.to_string())?;
+
+    let eredmeny = eltavolitas_mentese(&adat, &gyoker, &mappa);
+
+    assert!(eredmeny.is_err(), "a hibás útvonal nem menthető szövegként");
+    assert!(mappa.join("kep.jpg").is_file(), "a lemez érintetlen");
+    assert!(
+        !adat.join(SCANLIST_FAJL).exists(),
+        "a hibás útvonal nem kerül a bejárási listába"
+    );
+    Ok(())
+}
+
+#[test]
+fn az_eltavolitas_masodik_beallitashibaja_visszaallitja_a_bejarasi_listat() -> Result<(), String> {
+    let p = Proba::uj("masodik-beallitas-hiba")?;
+    let gyoker = p.0.join("kepek");
+    let adat = p.0.join("adat");
+    let mappa = gyoker.join("nyar");
+    kep(&mappa.join("kep.jpg"))?;
+    fs::create_dir_all(&adat).map_err(|hiba| hiba.to_string())?;
+    let regi_figyelt = pr_scan::watched::write_watched_folders(&[szoveg(&gyoker), szoveg(&mappa)]);
+    let regi_scan = pr_scan::scanlist::write_scan_list(&[szoveg(&mappa)], &[], &[szoveg(&mappa)]);
+    fs::write(adat.join("watchedfolders.txt"), &regi_figyelt).map_err(|hiba| hiba.to_string())?;
+    fs::write(adat.join(SCANLIST_FAJL), &regi_scan).map_err(|hiba| hiba.to_string())?;
+    fs::create_dir(adat.join("watchedfolders.txt.tmp")).map_err(|hiba| hiba.to_string())?;
+
+    let eredmeny = eltavolitas_mentese(&adat, &gyoker, &mappa);
+
+    assert!(eredmeny.is_err(), "az írási hiba látható");
+    assert_eq!(fs::read(adat.join(SCANLIST_FAJL)).map_err(|hiba| hiba.to_string())?, regi_scan);
+    assert_eq!(
+        fs::read(adat.join("watchedfolders.txt")).map_err(|hiba| hiba.to_string())?,
+        regi_figyelt
+    );
+    assert!(mappa.join("kep.jpg").is_file(), "a forráslemez érintetlen");
     Ok(())
 }
 

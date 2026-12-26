@@ -19,9 +19,16 @@ impl Kezelo {
                 self.figyelo_olvasas.torolt_mappat_jegyez(ut.clone());
                 self.mappa_eltunt(app, &ut);
             }
-            MappaEsemeny::Torolve(_, Err(hiba)) | MappaEsemeny::Eltavolitva(_, Err(hiba)) => {
+            MappaEsemeny::Torolve(ut, Err(hiba)) => {
                 hibat_mutat(app, &hiba);
+                if ut.is_dir() {
+                    self.belyegeket_torol(&ut);
+                } else {
+                    self.figyelo_olvasas.torolt_mappat_jegyez(ut.clone());
+                    self.mappa_eltunt(app, &ut);
+                }
             }
+            MappaEsemeny::Eltavolitva(_, Err(hiba)) => hibat_mutat(app, &hiba),
             MappaEsemeny::Eltavolitas(ut) => self.eltavolitast_indit(app, ut),
             MappaEsemeny::Eltavolitva(ut, Ok(mentett)) => {
                 let Mentett {
@@ -35,14 +42,32 @@ impl Kezelo {
                 self.mappa_eltunt(app, &ut);
             }
             MappaEsemeny::BelyegFrissites(ut) => self.belyegeket_torol(&ut),
-            MappaEsemeny::BelyegekTorolve(utak) => {
-                let valtozasok = Valtozasok {
-                    modosult_kepek: utak,
-                    ..Valtozasok::default()
-                };
-                let betoltott = self.teljes_konyvtar();
-                let teljes = self.sorban_allokkal(betoltott.clone());
-                self.konyvtarat_cserel(app, &valtozasok, teljes, Some(&betoltott));
+            MappaEsemeny::TeljesFrissites => {
+                if let Some(gyorstar) = self.gyorstar.clone() {
+                    let aktiv = self
+                        .oldalsav_kezelo
+                        .borrow()
+                        .modell
+                        .aktiv_ut()
+                        .map(PathBuf::from);
+                    crate::munkasok::picasa::indit_teljes_belyeg_ujraolvasas(
+                        self.gyoker.clone(),
+                        gyorstar,
+                        self.teljes_konyvtar(),
+                        aktiv,
+                        self.eredmeny_ki.clone(),
+                    );
+                } else {
+                    hibat_mutat(app, "A képtár nem olvasható újra: nincs adatmappa.");
+                }
+            }
+            MappaEsemeny::BelyegekTorolve(ut, _utak) => {
+                if ut.is_dir() {
+                    self.mappa_ujraolvasas_indit(ut);
+                } else {
+                    self.figyelo_olvasas.torolt_mappat_jegyez(ut.clone());
+                    self.mappa_eltunt(app, &ut);
+                }
             }
         }
     }
@@ -63,8 +88,19 @@ impl Kezelo {
         teljes.retain(|mappa| !mappa.ut.starts_with(ut));
         betoltott.retain(|mappa| !mappa.ut.starts_with(ut));
         self.konyvtarat_cserel(app, &valtozasok, teljes, Some(&betoltott));
-        self.kijeloles.kijelol_listat(Vec::new());
-        self.kijeloles_frissites(app);
+    }
+
+    fn mappa_ujraolvasas_indit(&self, ut: PathBuf) {
+        let Some(gyorstar) = self.gyorstar.clone() else {
+            return;
+        };
+        crate::munkasok::picasa::indit_mappa_ujraolvasas(
+            ut,
+            self.gyoker.clone(),
+            gyorstar,
+            self.teljes_konyvtar(),
+            self.eredmeny_ki.clone(),
+        );
     }
 
     fn eltavolitast_indit(&self, app: &AppWindow, ut: PathBuf) {
@@ -90,15 +126,18 @@ impl Kezelo {
         let utak: Vec<PathBuf> = self
             .teljes_konyvtar()
             .into_iter()
-            .filter(|mappa| mappa.ut == ut)
+            .filter(|mappa| mappa.ut.starts_with(ut))
             .flat_map(|mappa| mappa.fotok.into_iter().map(|foto| foto.ut))
             .collect();
         let ki = self.felulet_ki.clone();
+        let mappa = ut.to_path_buf();
         std::thread::spawn(move || {
             for kep in &utak {
                 crate::belyeg_szerkesztes::elavult_belyegek_torlese(kep, &gyorstar);
             }
-            drop(ki.send(FeluletiEsemeny::Mappa(MappaEsemeny::BelyegekTorolve(utak))));
+            drop(ki.send(FeluletiEsemeny::Mappa(MappaEsemeny::BelyegekTorolve(
+                mappa, utak,
+            ))));
         });
     }
 }

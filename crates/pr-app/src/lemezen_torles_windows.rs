@@ -60,8 +60,9 @@ const PARANCS_ORZO: &str = "if ($ut.StartsWith('\\\\')) { exit 15 }; \
      + $Matches[0]) -ErrorAction SilentlyContinue; \
      if ($b.NukeOnDelete -eq 1) { exit 15 }; \
      if ($null -ne $b.MaxCapacity) { $elem = Get-Item -LiteralPath $ut -Force; \
-     $meret = $elem.Length; if ($elem.PSIsContainer) { $meret = (Get-ChildItem -LiteralPath $ut \
-     -Recurse -Force -File | Measure-Object -Property Length -Sum).Sum }; \
+     $meret = $elem.Length; if ($elem.PSIsContainer) { $osszeg = (Get-ChildItem -LiteralPath $ut \
+     -Recurse -Force -File | Measure-Object -Property Length -Sum).Sum; $meret = [int64]0; \
+     if ($null -ne $osszeg) { $meret = [int64]$osszeg } }; \
      if ($meret -gt [int64]$b.MaxCapacity * 1MB) { exit 15 } } }; ";
 
 /// Maga a törlés: a jelzők a PicasaPy értékei (visszavonható törlés, kérdés és haladásjelzés

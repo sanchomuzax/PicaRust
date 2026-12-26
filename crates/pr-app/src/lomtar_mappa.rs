@@ -13,6 +13,8 @@ pub(crate) enum MappaHiba {
     NemMappa,
     Gyoker,
     Nem(String),
+    #[cfg(windows)]
+    Reszleges,
 }
 
 impl std::fmt::Display for MappaHiba {
@@ -21,9 +23,11 @@ impl std::fmt::Display for MappaHiba {
             Self::Nincs => write!(f, "A mappa már nem található"),
             Self::NemMappa => write!(f, "Az útvonal nem mappa"),
             Self::Gyoker => write!(f, "Egy meghajtó gyökere nem törölhető"),
-            Self::Nem(ok) => write!(
+            Self::Nem(ok) => write!(f, "A mappa nem helyezhető a Lomtárba ({ok})"),
+            #[cfg(windows)]
+            Self::Reszleges => write!(
                 f,
-                "A mappa nem helyezhető a Lomtárba, a fájlok a helyükön maradtak ({ok})"
+                "A program a mappában lévő képeket törölte, de magát a mappát nem, mert más fájlok és/vagy mappák is vannak benne."
             ),
         }
     }
@@ -67,10 +71,88 @@ fn mappa_kukaba_mozgatassal(
 
 #[cfg(windows)]
 fn rendszer_lomtarba_mappat(ut: &Path) -> Result<Option<PathBuf>, MappaHiba> {
+    if hosszu_utvonal_van(ut, 260).map_err(|hiba| MappaHiba::Nem(hiba.to_string()))? {
+        return Err(MappaHiba::Nem(
+            "a mappa vagy valamelyik eleme túl hosszú útvonalon van".to_owned(),
+        ));
+    }
+    let elemek_elotte = mappa_alatti_utak(ut).map_err(|hiba| MappaHiba::Nem(hiba.to_string()))?;
     // a végleges törlést kérő válasz is hiba: mappát a program nem töröl véglegesen
-    super::rendszer_lomtarba(ut)
-        .map(|_| None)
-        .map_err(|hiba| MappaHiba::Nem(hiba.to_string()))
+    let eredmeny = super::rendszer_lomtarba(ut)
+        .map(|_| ())
+        .map_err(|hiba| hiba.to_string());
+    lomtarba_eredmenyt_ellenoriz(ut, &elemek_elotte, eredmeny)
+}
+
+#[cfg(windows)]
+fn lomtarba_eredmenyt_ellenoriz(
+    ut: &Path,
+    elemek_elotte: &[PathBuf],
+    eredmeny: Result<(), String>,
+) -> Result<Option<PathBuf>, MappaHiba> {
+    if fs::symlink_metadata(ut).is_err() {
+        return Ok(None);
+    }
+    let reszben_eltunt = elemek_elotte
+        .iter()
+        .any(|elem| {
+            fs::symlink_metadata(elem)
+                .is_err_and(|hiba| hiba.kind() == io::ErrorKind::NotFound)
+        });
+    match (eredmeny, reszben_eltunt) {
+        (Err(_), true) | (Ok(()), true) => Err(MappaHiba::Reszleges),
+        (Err(hiba), false) => Err(MappaHiba::Nem(hiba)),
+        (Ok(()), false) => Err(MappaHiba::Nem(
+            "a Windows Shell sikeres választ adott, de a mappa megmaradt".to_owned(),
+        )),
+    }
+}
+
+/// A hosszú elem útja megállítja a törlést, mielőtt a Shell véglegesen törölhetné.
+#[cfg(windows)]
+pub(crate) fn hosszu_utvonal_van(ut: &Path, kuszob: usize) -> io::Result<bool> {
+    use std::os::windows::ffi::OsStrExt;
+
+    let mut sor = vec![ut.to_path_buf()];
+    while let Some(elem) = sor.pop() {
+        if elem.as_os_str().encode_wide().count() >= kuszob {
+            return Ok(true);
+        }
+        let adat = fs::symlink_metadata(&elem)?;
+        if adat.is_dir() && !windows_atjaro(&adat) {
+            sor.extend(fs::read_dir(elem)?.map(|bejegyzes| bejegyzes.map(|ertek| ertek.path())).collect::<io::Result<Vec<_>>>()?);
+        }
+    }
+    Ok(false)
+}
+
+#[cfg(windows)]
+fn mappa_alatti_utak(ut: &Path) -> io::Result<Vec<PathBuf>> {
+    let mut utak = Vec::new();
+    let adat = fs::symlink_metadata(ut)?;
+    if adat.is_dir() && !windows_atjaro(&adat) {
+        let mut sor: Vec<PathBuf> = fs::read_dir(ut)?
+            .map(|bejegyzes| bejegyzes.map(|ertek| ertek.path()))
+            .collect::<io::Result<_>>()?;
+        while let Some(elem) = sor.pop() {
+            let adat = fs::symlink_metadata(&elem)?;
+            utak.push(elem.clone());
+            if adat.is_dir() && !windows_atjaro(&adat) {
+                sor.extend(
+                    fs::read_dir(elem)?
+                        .map(|bejegyzes| bejegyzes.map(|ertek| ertek.path()))
+                        .collect::<io::Result<Vec<_>>>()?,
+                );
+            }
+        }
+    }
+    Ok(utak)
+}
+
+#[cfg(windows)]
+fn windows_atjaro(adat: &fs::Metadata) -> bool {
+    use std::os::windows::fs::MetadataExt;
+    adat.file_attributes() & 0x400 != 0
 }
 
 #[cfg(unix)]

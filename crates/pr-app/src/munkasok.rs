@@ -541,7 +541,7 @@ fn hibas_kepek_megtartasaval(
 /// A bejárásból kimaradt korábbi mappák közül az előző képtár-részlettel egészíti ki azokat,
 /// amelyek nem olvasható részfában vannak, vagy most leválasztottnak látszanak, mint a PicasaPy
 /// takarítása; a megtalált mappák hibás képeit a [`hibas_kepek_megtartasaval`] pótolja (#316).
-fn mappak_egyesitese(elozo: &[Mappa], bejaras: Bejaras) -> Vec<Mappa> {
+pub(super) fn mappak_egyesitese(elozo: &[Mappa], bejaras: Bejaras) -> Vec<Mappa> {
     let mut mappak = hibas_kepek_megtartasaval(bejaras.mappak, elozo, &bejaras.olvashatatlan_kepek);
     let megtartott = {
         let talalt: HashSet<&Path> = mappak.iter().map(|mappa| mappa.ut.as_path()).collect();
