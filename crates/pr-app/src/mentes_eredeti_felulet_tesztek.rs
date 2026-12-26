@@ -312,13 +312,16 @@ fn a_ctrl_s_kerdez_ment_es_a_jelolo_megmarad() -> Eredmeny {
         p.keszen() && p.ini().is_ok_and(|ini| ini.contains("backuphash="))
     })?;
     assert_eq!(pad.bajtok(".picasaoriginals/kep.jpg")?, elotte);
-    pad.var("a saját mentés nem maradt veszteségként a naplóban", |p| {
-        pr_index::szerkesztes_naplo::elveszettek(
-            &p.szerkesztes_naplo(),
-            &std::collections::HashSet::from([p.mappa.clone()]),
-        )
-        .is_empty()
-    })?;
+    pad.var(
+        "a saját mentés nem maradt veszteségként a naplóban",
+        |p| {
+            pr_index::szerkesztes_naplo::elveszettek(
+                &p.szerkesztes_naplo(),
+                &std::collections::HashSet::from([p.mappa.clone()]),
+            )
+            .is_empty()
+        },
+    )?;
     assert!(!pad.ini()?.contains("filters=sepia=1;\nrotate"));
 
     // a lemezen lévő kép a PicasaPy mentett képéhez mérve
