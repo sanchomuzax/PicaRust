@@ -37,6 +37,8 @@ pub(super) struct WindowsMinta {
     pub(super) delutan: String,
     pub(super) honap_rovid: Vec<String>,
     pub(super) honap_hosszu: Vec<String>,
+    pub(super) honap_rovid_ragozott: Vec<String>,
+    pub(super) honap_hosszu_ragozott: Vec<String>,
     pub(super) hetnap_rovid: Vec<String>,
     pub(super) hetnap_hosszu: Vec<String>,
 }
@@ -72,6 +74,17 @@ pub(super) fn windows_beallitas(minta: WindowsMinta) -> Option<Beallitas> {
         &minta.datum_elvalaszto,
         &minta.ido_elvalaszto,
     )?;
+    // a Qt a nap száma nélkül is a ragozott hónapnevet írja (`QSystemLocalePrivate::monthName`)
+    let honap_rovid = if !minta.honap_rovid_ragozott.is_empty() {
+        minta.honap_rovid_ragozott
+    } else {
+        minta.honap_rovid
+    };
+    let honap_hosszu = if !minta.honap_hosszu_ragozott.is_empty() {
+        minta.honap_hosszu_ragozott
+    } else {
+        minta.honap_hosszu
+    };
     Some(Beallitas {
         forma: Forma {
             datum,
@@ -79,8 +92,8 @@ pub(super) fn windows_beallitas(minta: WindowsMinta) -> Option<Beallitas> {
             delelott: minta.delelott,
             delutan: minta.delutan,
             nevek: Some(WindowsNevek {
-                honap_rovid: minta.honap_rovid,
-                honap_hosszu: minta.honap_hosszu,
+                honap_rovid,
+                honap_hosszu,
                 hetnap_rovid: minta.hetnap_rovid,
                 hetnap_hosszu: minta.hetnap_hosszu,
             }),
@@ -278,7 +291,8 @@ pub(super) fn windows_minta(
                     "s"
                 }
             }
-            't' if !datum && (1..=2).contains(&hossz) => "Ap",
+            // a Qt az egy- és a kétbetűs alakból is nagybetűs napszakot ad (`winToQtFormat`)
+            't' if !datum && (1..=2).contains(&hossz) => "AP",
             _ => return None,
         };
         ertelmezheto = true;
@@ -288,7 +302,7 @@ pub(super) fn windows_minta(
             // Szándékos eltérés a PicasaPy-tól: ha a minta már tartalmaz másodpercet (pl. H:mm:ss), nem duplázza.
             if !masodperc_megvolt {
                 if let Some(elvalaszto) = i.checked_sub(1).and_then(|elozo| jelek.get(elozo)) {
-                    if !elvalaszto.is_ascii_alphanumeric() && *elvalaszto != '_' {
+                    if !elvalaszto.is_alphanumeric() && *elvalaszto != '_' {
                         if matches!(*elvalaszto, '\'' | '"') {
                             // A PicasaPy a perc előtti idézőjelet másolja a másodperc elé.
                             // A második jel így a rövid időminta maradékát idézett szöveggé teszi.
@@ -512,32 +526,47 @@ fn forma_neven(nev: &str) -> Option<Forma> {
     })
 }
 
+enum QtToken<'a> {
+    Aposztrof,
+    Szoveg(&'a str),
+    Mezo(&'a str),
+}
+
+fn kovetkezo_qt_token<'a>(maradek: &mut &'a str, idezet: &mut bool) -> Option<QtToken<'a>> {
+    let jel = maradek.chars().next()?;
+    if maradek.starts_with("''") {
+        *maradek = &maradek[2..];
+        return Some(QtToken::Aposztrof);
+    }
+    let hossz = if *idezet || !jel.is_ascii_alphabetic() {
+        jel.len_utf8()
+    } else if maradek.starts_with("Ap") || maradek.starts_with("AP") {
+        2
+    } else {
+        maradek.len() - maradek.trim_start_matches(jel).len()
+    };
+    let (elem, tovabb) = maradek.split_at(hossz);
+    *maradek = tovabb;
+    if jel == '\'' {
+        *idezet = !*idezet;
+        Some(QtToken::Szoveg(""))
+    } else if *idezet || !jel.is_ascii_alphabetic() {
+        Some(QtToken::Szoveg(elem))
+    } else {
+        Some(QtToken::Mezo(elem))
+    }
+}
+
 /// A Qt mintájának kitöltése; az aposztrófok közti szöveg változatlan.
 fn kitolt(minta: &str, forma: &Forma, idopont: &Idopont) -> String {
     let mut ki = String::new();
     let mut idezet = false;
     let mut maradek = minta;
-    while let Some(jel) = maradek.chars().next() {
-        if maradek.starts_with("''") {
-            ki.push('\'');
-            maradek = &maradek[2..];
-            continue;
-        }
-        let hossz = if idezet || !jel.is_ascii_alphabetic() {
-            jel.len_utf8()
-        } else if maradek.starts_with("Ap") {
-            2
-        } else {
-            maradek.len() - maradek.trim_start_matches(jel).len()
-        };
-        let (elem, tovabb) = maradek.split_at(hossz);
-        maradek = tovabb;
-        if jel == '\'' {
-            idezet = !idezet;
-        } else if idezet || !jel.is_ascii_alphabetic() {
-            ki.push(jel);
-        } else {
-            ki.push_str(&mezo(elem, forma, idopont));
+    while let Some(token) = kovetkezo_qt_token(&mut maradek, &mut idezet) {
+        match token {
+            QtToken::Aposztrof => ki.push('\''),
+            QtToken::Szoveg(szoveg) => ki.push_str(szoveg),
+            QtToken::Mezo(elem) => ki.push_str(&mezo(elem, forma, idopont)),
         }
     }
     ki
@@ -581,6 +610,8 @@ fn mezo(elem: &str, forma: &Forma, idopont: &Idopont) -> String {
         }
         "Ap" if idopont.ora < 12 => return forma.delelott.clone(),
         "Ap" => return forma.delutan.clone(),
+        "AP" if idopont.ora < 12 => return forma.delelott.to_uppercase(),
+        "AP" => return forma.delutan.to_uppercase(),
         "MM" | "M" => idopont.ho,
         "dd" | "d" => idopont.nap,
         "HH" | "H" => idopont.ora,

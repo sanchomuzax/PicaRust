@@ -51,6 +51,8 @@ fn a_702_windows_a_sajat_rovid_formajat_hasznalja_es_kihagyja_a_kornyezetet() {
         delutan: "PM".to_owned(),
         honap_rovid: vec![],
         honap_hosszu: vec![],
+        honap_rovid_ragozott: vec![],
+        honap_hosszu_ragozott: vec![],
         hetnap_rovid: vec![],
         hetnap_hosszu: vec![],
     });
@@ -69,7 +71,7 @@ fn a_702_windows_a_sajat_rovid_formajat_hasznalja_es_kihagyja_a_kornyezetet() {
     // a mintában már szereplő másodperc nem kerül bele még egyszer, az idézett szöveg nem elválasztó
     for (minta, vart) in [
         ("H:mm:ss", "H:mm:ss"),
-        ("h:mm:ss tt", "h:mm:ss Ap"),
+        ("h:mm:ss tt", "h:mm:ss AP"),
         ("H'h'mm", "H'h'mm'ss"),
         ("H\"s\"mm", "H's'mm'ss"),
     ] {
@@ -703,3 +705,6 @@ fn windowson_a_kisbetusen_azonos_de_kulon_fajlt_nem_irja_felul() -> Result<(), S
 
 #[path = "atnevezes_felulet_702_tesztek.rs"]
 mod maradek_702;
+
+#[path = "atnevezes_felulet_915_tesztek.rs"]
+mod maradek_915;
