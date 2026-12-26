@@ -120,14 +120,14 @@ struct WindowsKimenet {
 #[cfg(windows)]
 fn windows_kimenet() -> Result<WindowsKimenet, String> {
     use crate::elso_inditas::meghajtok::powershell_kimenet;
-    const PARANCS: &str = "[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); $ci = [Globalization.CultureInfo]::CurrentCulture; $d = $ci.DateTimeFormat; $dp = [regex]::Replace($d.ShortDatePattern, '(?<!y)yy(?!y)', 'yyyy'); $tp = [regex]::Replace($d.ShortTimePattern, '(?<!m)(\\W?)(m{1,2})(?!m)', '$1$2$1ss', 1); $sample = [datetime]::ParseExact('2004-08-01T14:30:45', \"yyyy-MM-dd'T'HH:mm:ss\", [Globalization.CultureInfo]::InvariantCulture).ToString($dp + ' ' + $tp, $ci); $fields = @($ci.Name, $d.ShortDatePattern, $d.ShortTimePattern, $d.DateSeparator, $d.TimeSeparator, $d.AMDesignator, $d.PMDesignator, ($d.AbbreviatedMonthNames -join [char]30), ($d.MonthNames -join [char]30), ($d.AbbreviatedDayNames -join [char]30), ($d.DayNames -join [char]30), $sample); [Console]::WriteLine($fields -join [char]31)";
+    const PARANCS: &str = "[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); $ci = [Globalization.CultureInfo]::CurrentCulture; $d = $ci.DateTimeFormat; $dp = [regex]::Replace($d.ShortDatePattern, '(?<!y)yy(?!y)', 'yyyy'); $tp = [regex]::Replace($d.ShortTimePattern, '(?<!m)(\\W?)(m{1,2})(?!m)', '$1$2$1ss', 1); $sample = [datetime]::ParseExact('2004-08-01T14:30:45', \"yyyy-MM-dd'T'HH:mm:ss\", [Globalization.CultureInfo]::InvariantCulture).ToString($dp + ' ' + $tp, $ci); $fields = @($ci.Name, $d.ShortDatePattern, $d.ShortTimePattern, $d.DateSeparator, $d.TimeSeparator, $d.AMDesignator, $d.PMDesignator, ($d.AbbreviatedMonthNames -join [char]30), ($d.MonthNames -join [char]30), ($d.AbbreviatedDayNames -join [char]30), ($d.DayNames -join [char]30), ($d.AbbreviatedMonthGenitiveNames -join [char]30), ($d.MonthGenitiveNames -join [char]30), $sample); [Console]::WriteLine($fields -join [char]31)";
     let kimenet = powershell_kimenet(PARANCS)?;
     let szoveg = String::from_utf8_lossy(&kimenet);
     let mezok: Vec<&str> = szoveg
         .trim_end_matches(['\r', '\n'])
         .split('\x1f')
         .collect();
-    if mezok.len() != 12 {
+    if mezok.len() != 14 {
         return Err(format!(
             "a Windows formaválasza {} mezőt tartalmaz",
             mezok.len()
@@ -151,6 +151,8 @@ fn windows_kimenet() -> Result<WindowsKimenet, String> {
         delutan: delutan.to_owned(),
         honap_rovid: nevek(7),
         honap_hosszu: nevek(8),
+        honap_rovid_ragozott: nevek(11),
+        honap_hosszu_ragozott: nevek(12),
         hetnap_rovid: nevek(9),
         hetnap_hosszu: nevek(10),
     })
@@ -158,7 +160,7 @@ fn windows_kimenet() -> Result<WindowsKimenet, String> {
     Ok(WindowsKimenet {
         beallitas,
         #[cfg(test)]
-        minta: mezok[11].to_owned(),
+        minta: mezok[13].to_owned(),
     })
 }
 
@@ -208,22 +210,94 @@ fn rendszer_beallitas() -> datum::Beallitas {
     datum::beallitas(&nyelv_valasztas(kornyezet, None, false))
 }
 
-fn kijeloles_utak_atnevezes_utan(
-    kijeloles_elotte: &[PathBuf],
-    atnevezendo: &[PathBuf],
-    celok: &[PathBuf],
-    nezo_atnevezes: bool,
-) -> Vec<PathBuf> {
-    if !nezo_atnevezes {
-        return celok.to_vec();
+pub(super) struct VegrehajtasEredmeny {
+    pub(super) hiba: Option<String>,
+    pub(super) celok: Vec<PathBuf>,
+    pub(super) parok: Vec<(PathBuf, PathBuf)>,
+}
+
+pub(super) struct KijelolesPillanatkep {
+    kijelolt: Vec<PathBuf>,
+    kurzor: Option<PathBuf>,
+    horgony: Option<PathBuf>,
+}
+
+fn kijeloles_atnevezes_utan(
+    fotok: &[crate::munkasok::Foto],
+    jelenlegi: &crate::kijeloles::Kijeloles,
+    pillanatkep: Option<&KijelolesPillanatkep>,
+    parok: &[(PathBuf, PathBuf)],
+) -> Option<(Vec<usize>, Option<usize>, Option<usize>)> {
+    if parok.is_empty() {
+        return None;
     }
-    let mut utak = kijeloles_elotte.to_vec();
-    if let (Some(forras), Some(cel)) = (atnevezendo.first(), celok.first()) {
-        if let Some(sor) = utak.iter().position(|ut| ut == forras) {
-            utak[sor] = cel.clone();
+    let sorszam = |ut: &Path| fotok.iter().position(|foto| foto.ut == ut);
+    let atnevezett_cel = |ut: &Path| {
+        parok
+            .iter()
+            .find(|(regi, _)| regi == ut)
+            .filter(|(regi, uj)| sorszam(regi).is_none() && sorszam(uj).is_some())
+            .map(|(_, uj)| uj)
+    };
+    let alap_kijelolt;
+    let alap_kurzor;
+    let alap_horgony;
+    let (kijelolt_utak, kurzor_ut, horgony_ut) = match pillanatkep {
+        Some(p) => (&p.kijelolt, p.kurzor.as_ref(), p.horgony.as_ref()),
+        None => {
+            let ut_indexbol =
+                |id: Option<usize>| id.and_then(|i| fotok.get(i).map(|f| f.ut.clone()));
+            alap_kijelolt = jelenlegi
+                .kijelolt()
+                .iter()
+                .filter_map(|&id| fotok.get(id).map(|f| f.ut.clone()))
+                .collect();
+            alap_kurzor = ut_indexbol(jelenlegi.kurzor());
+            alap_horgony = ut_indexbol(jelenlegi.horgony());
+            (&alap_kijelolt, alap_kurzor.as_ref(), alap_horgony.as_ref())
+        }
+    };
+    let mut cserelt_kijelolt = false;
+    let mut idk = Vec::new();
+    for ut in kijelolt_utak {
+        if let Some(uj_ut) = atnevezett_cel(ut) {
+            cserelt_kijelolt = true;
+            if let Some(id) = sorszam(uj_ut) {
+                idk.push(id);
+            }
+        } else if let Some(id) = sorszam(ut) {
+            idk.push(id);
         }
     }
-    utak
+    let uj_kijelolt = if cserelt_kijelolt {
+        idk.sort_unstable();
+        idk.dedup();
+        idk
+    } else {
+        jelenlegi.kijelolt().to_vec()
+    };
+    let mut cserelt_mutato = false;
+    let uj_kurzor = match kurzor_ut
+        .and_then(|ut| atnevezett_cel(ut))
+        .and_then(|uj| sorszam(uj))
+    {
+        Some(id) => {
+            cserelt_mutato = true;
+            Some(id)
+        }
+        None => jelenlegi.kurzor(),
+    };
+    let uj_horgony = match horgony_ut
+        .and_then(|ut| atnevezett_cel(ut))
+        .and_then(|uj| sorszam(uj))
+    {
+        Some(id) => {
+            cserelt_mutato = true;
+            Some(id)
+        }
+        None => jelenlegi.horgony(),
+    };
+    (cserelt_kijelolt || cserelt_mutato).then_some((uj_kijelolt, uj_kurzor, uj_horgony))
 }
 
 /// Az alapnév a jelölők utótagjaival; hiányzó metaadatnál az utótag kimarad.
@@ -283,11 +357,21 @@ fn fajlnev(ut: &Path) -> String {
         .into_owned()
 }
 /// Végrehajtás háttérszálon; visszaadja a kihagyottak üzenetét és a célutakat.
+#[cfg(test)]
 fn vegrehajt(
     kepek: &[Atnevezendo],
     alap: &str,
     jelolok: (bool, bool),
 ) -> (Option<String>, Vec<PathBuf>) {
+    let eredmeny = vegrehajt_parokkal(kepek, alap, jelolok);
+    (eredmeny.hiba, eredmeny.celok)
+}
+
+fn vegrehajt_parokkal(
+    kepek: &[Atnevezendo],
+    alap: &str,
+    jelolok: (bool, bool),
+) -> VegrehajtasEredmeny {
     let szabad = |ut: &Path| match ut.symlink_metadata() {
         Ok(_) => Ok(false),
         Err(hiba) if hiba.kind() == ErrorKind::NotFound => Ok(true),
@@ -297,6 +381,7 @@ fn vegrehajt(
     let beallitas = jelolok.0.then(rendszer_beallitas);
     let mut kihagyott = Vec::new();
     let mut celok = Vec::new();
+    let mut parok = Vec::new();
     for (sorszam, kep) in kepek.iter().enumerate() {
         let ut = &kep.ut;
         let nev = match cel_nev(&torzs(alap, kep, jelolok, beallitas.as_ref()), ut, &szabad) {
@@ -355,6 +440,7 @@ fn vegrehajt(
         let eredmeny =
             athelyezes::vegrehajt(&terv, &athelyezes::Muveletek::valodi(), &mut |_, _| {});
         if eredmeny.hibas.is_empty() {
+            parok.push((ut.clone(), cel.clone()));
             celok.push(cel);
         } else {
             for (forras, hiba) in &eredmeny.hibas {
@@ -367,13 +453,14 @@ fn vegrehajt(
         }
     }
     let nevek: Vec<String> = kihagyott.iter().map(|ut| fajlnev(ut)).collect();
-    let uzenet = (!nevek.is_empty()).then(|| format!("Kihagyva: {}", nevek.join(", ")));
+    let hiba = (!nevek.is_empty()).then(|| format!("Kihagyva: {}", nevek.join(", ")));
     // a célok a források sorrendjében állnak: a kihagyott képek maradnak, az eltűntek kimaradnak; ha
     // semmi nem változott, az üres lista érintetlenül hagyja a kijelölést
     if kihagyott.len() == kepek.len() {
         celok.clear();
+        parok.clear();
     }
-    (uzenet, celok)
+    VegrehajtasEredmeny { hiba, celok, parok }
 }
 
 pub(super) fn ablak(app: &AppWindow, kezelo: &mut AthelyezesKezelo, kepek: Vec<Atnevezendo>) {
@@ -424,7 +511,7 @@ pub(super) fn valasz(
             let jelolok = kezelo.jelolok;
             let (ki, be) = mpsc::channel();
             kezelo.szal = Some(std::thread::spawn(move || {
-                let _ = ki.send(vegrehajt(&kepek, &alap, jelolok));
+                let _ = ki.send(vegrehajt_parokkal(&kepek, &alap, jelolok));
             }));
             kezelo.szakasz = Szakasz::AtnevezesVegrehajtas(be);
         }
@@ -471,11 +558,9 @@ impl Kezelo {
             }
             self.visszaallitas_elvetese();
         }
-        {
-            let allapot = self.allapot.borrow();
-            self.athelyezes.atnevezes_elotti_kijeloles = allapot.kijelolt_utak();
-        }
         self.athelyezes.atnevezendo_eredeti_utak = kepek.iter().map(|kep| kep.ut.clone()).collect();
+        self.athelyezes.atnevezes_parok.clear();
+        self.athelyezes.modellcsere_pillanatkep = None;
         self.athelyezes.nezo_atnevezes = app.get_nezo_nyitva();
         self.athelyezes.nezo_elhagyva = false;
         // a jelölők tárolt állása az első nyitáskor, háttérszálon töltődik
@@ -536,38 +621,101 @@ impl Kezelo {
         // az elhagyott néző nem nyílik vissza, de a rács kijelölése akkor is az új névre vált
         let elhagyva = self.nezo_kozben_elhagyva(app);
         self.athelyezes.nezo_elhagyva |= elhagyva;
-        let muvelet_celok = &self.athelyezes.kijeloles_celok;
         let nezo_atnevezes = self.athelyezes.nezo_atnevezes;
-        let celutak = kijeloles_utak_atnevezes_utan(
-            &self.athelyezes.atnevezes_elotti_kijeloles,
-            &self.athelyezes.atnevezendo_eredeti_utak,
-            muvelet_celok,
-            nezo_atnevezes,
-        );
         let nezo_nyitando = nezo_atnevezes && !self.athelyezes.nezo_elhagyva;
-        let (idk, nezo_id): (Vec<usize>, Option<usize>) = {
+        let (uj_kijeloles, nezo_id) = {
             let allapot = self.allapot.borrow();
             let sorszam = |cel: &PathBuf| allapot.fotok.iter().position(|foto| &foto.ut == cel);
-            if !muvelet_celok.iter().all(|cel| sorszam(cel).is_some()) {
+            let kesz = self
+                .athelyezes
+                .kijeloles_celok
+                .iter()
+                .all(|cel| sorszam(cel).is_some())
+                && self
+                    .athelyezes
+                    .atnevezes_parok
+                    .iter()
+                    .all(|(regi, _)| sorszam(regi).is_none());
+            if !kesz {
                 return; // a rács még nem frissült
             }
-            // a közben eltűnt vagy kiszűrt kép kimarad, a többi kijelölése visszaáll
-            let mut idk: Vec<usize> = celutak.iter().filter_map(sorszam).collect();
-            idk.sort_unstable();
-            let nezo_cel = muvelet_celok.first().filter(|_| nezo_nyitando);
-            (idk, nezo_cel.and_then(sorszam))
+            let uj_kijeloles = kijeloles_atnevezes_utan(
+                &allapot.fotok,
+                &self.kijeloles,
+                self.athelyezes.modellcsere_pillanatkep.as_ref(),
+                &self.athelyezes.atnevezes_parok,
+            );
+            let nezo_cel = self
+                .athelyezes
+                .kijeloles_celok
+                .first()
+                .filter(|_| nezo_nyitando);
+            (uj_kijeloles, nezo_cel.and_then(sorszam))
         };
         self.visszaallitas_elvetese();
-        self.kijeloles.kijelol_listat(idk);
-        self.kijeloles_frissites(app);
+        if let Some((idk, kurzor, horgony)) = uj_kijeloles {
+            self.kijeloles.kijelol_allapotot(idk, kurzor, horgony);
+            self.kijeloles_frissites(app);
+        }
         if let Some(id) = nezo_id {
             self.nezett_atnevezve(app, id);
         }
     }
 
+    /// A modellcsere pillanatában olvassa ki a kijelölést, ha egy átnevezett kép eltűnik.
+    pub(in crate::felulet) fn atnevezes_modellcsere_elott(
+        &mut self,
+        mappak: &[crate::munkasok::Mappa],
+    ) {
+        let folyamatban = matches!(self.athelyezes.szakasz, Szakasz::AtnevezesVegrehajtas(_))
+            || !self.athelyezes.kijeloles_celok.is_empty();
+        if !folyamatban || self.athelyezes.modellcsere_pillanatkep.is_some() {
+            return;
+        }
+        let allapot = self.allapot.borrow();
+        let eredeti_latszik = |ut: &PathBuf| allapot.fotok.iter().any(|foto| &foto.ut == ut);
+        let uj_benne_van = |ut: &PathBuf| {
+            mappak
+                .iter()
+                .any(|mappa| mappa.fotok.iter().any(|foto| &foto.ut == ut))
+        };
+        let regi_eltunt = self
+            .athelyezes
+            .atnevezendo_eredeti_utak
+            .iter()
+            .any(|ut| eredeti_latszik(ut) && !uj_benne_van(ut));
+        if !regi_eltunt {
+            return;
+        }
+        let ut_indexbol = |index: Option<usize>| {
+            index.and_then(|id| allapot.fotok.get(id).map(|foto| foto.ut.clone()))
+        };
+        self.athelyezes.modellcsere_pillanatkep = Some(KijelolesPillanatkep {
+            kijelolt: self
+                .kijeloles
+                .kijelolt()
+                .iter()
+                .filter_map(|&id| allapot.fotok.get(id).map(|foto| foto.ut.clone()))
+                .collect(),
+            kurzor: ut_indexbol(self.kijeloles.kurzor()),
+            horgony: ut_indexbol(self.kijeloles.horgony()),
+        });
+    }
+
+    pub(in crate::felulet) fn van_atnevezes_pillanatkep(&self) -> bool {
+        self.athelyezes.modellcsere_pillanatkep.is_some()
+    }
+
+    pub(in crate::felulet) fn csere_utani_kijeloles_elvetese(&mut self) {
+        if self.athelyezes.modellcsere_pillanatkep.is_some() {
+            self.visszaallitas_elvetese();
+        }
+    }
+
     fn visszaallitas_elvetese(&mut self) {
         self.athelyezes.kijeloles_celok.clear();
-        self.athelyezes.atnevezes_elotti_kijeloles.clear();
+        self.athelyezes.atnevezes_parok.clear();
+        self.athelyezes.modellcsere_pillanatkep = None;
         self.athelyezes.atnevezendo_eredeti_utak.clear();
         self.athelyezes.nezo_atnevezes = false;
         self.athelyezes.nezo_elhagyva = false;
