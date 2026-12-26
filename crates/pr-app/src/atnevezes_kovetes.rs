@@ -98,6 +98,15 @@ impl Allapot {
         self.rejtett_utat_atir(regi, uj);
     }
 
+    /// A lefutott mentés függő szerkesztését veszi ki. A képet közben átnevezhették, a régi néven
+    /// pedig új kép állhat, ezért a sorszám azonosít, nem az útvonal.
+    pub(crate) fn szerkesztes_mentese_befejezodott(&mut self, sorszam: u64, sikeres: bool) {
+        if sikeres {
+            self.fuggoben_szerkesztesek
+                .retain(|_, (fuggo, _, _)| *fuggo != sorszam);
+        }
+    }
+
     /// Az eddig észlelt átnevezések száma; a függő adat ehhez viszonyítva kéri a mai útvonalát.
     pub(crate) fn atnevezesek_szama(&self) -> usize {
         self.atnevezesek.0.len()
