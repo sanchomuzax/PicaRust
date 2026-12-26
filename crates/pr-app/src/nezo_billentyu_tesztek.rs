@@ -145,7 +145,7 @@ fn modositos_enter_nem_zarja_be_es_nem_lapozza_a_nezot() -> Result<(), String> {
 
 #[test]
 fn shift_meta_enter_lapoz_az_alt_enter_a_tulajdonsagokat_nyitja_a_nezoben() -> Result<(), String> {
-    let mut proba = Proba::uj(680)?;
+    let mut proba = Proba::uj_gyorstarral(680, PathBuf::from(".tmp/905-fiok"))?;
     proba.app.set_nezo_egy_kattintas_kilepes(true);
 
     // az Alt+Enter az eredeti néző helyi menüje szerint a Tulajdonságok (#905)
