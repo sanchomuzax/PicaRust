@@ -203,7 +203,10 @@ mod tesztek {
     fn az_athelyezett_mappa_adatai_az_uj_utra_allnak() {
         let mut allapot = Allapot::uj(4, std::sync::Arc::new(crate::feladat::Sorban::uj()));
         let (regi, uj) = (Path::new("/a/nyar"), Path::new("/b/nyar"));
-        allapot.fotok = vec![foto("/a/nyar/al/egy.jpg", 1), foto("/a/nyar 2/ket.jpg", 1)];
+        allapot.fotok = vec![
+            foto("/a/nyar/al/egy.jpg", 1, 5),
+            foto("/a/nyar 2/ket.jpg", 1, 5),
+        ];
         allapot.csillagos_kepek.insert("/a/nyar/al/egy.jpg".into());
         allapot.datumok.insert(regi.to_path_buf(), "2024".into());
 
