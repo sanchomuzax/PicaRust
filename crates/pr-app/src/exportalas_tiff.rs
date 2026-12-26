@@ -713,3 +713,85 @@ pub(super) fn exif_uj(bemenet: ExifBemenet<'_>) -> ExifEredmeny {
     ir_szam(&mut buf, ifd0_kov_hely, 0, 4, k);
     app1(EXIF_ID, &buf).map_or(ExifEredmeny::Hiba, ExifEredmeny::Uj)
 }
+
+/// A meglévő (vagy hiányzó) EXIF APP1 szegmens frissítése csak `DateTimeOriginal` (0x9003) és
+/// hiányzó `ExifVersion` (0x9000) mezőkkel; az IFD0, GPS, Interop és IFD1 változatlan marad.
+pub(crate) fn idobelyeg_exif_frissit(szegmens: Option<&[u8]>, exif_datum: &str) -> Option<Vec<u8>> {
+    let mut buf = match szegmens {
+        Some(seg) => seg.get(4 + EXIF_ID.len()..)?.to_vec(),
+        None => b"II*\0\x08\0\0\0\0\0\0\0\0\0".to_vec(),
+    };
+    let k = match buf.get(..4) {
+        Some(b"II*\0") => true,
+        Some(b"MM\0*") => false,
+        _ => return None,
+    };
+    let ifd0_h = usize::try_from(szam(&buf, 4, 4, k)?).ok()?;
+    let (ifd0, ifd1_h) = ifd_olvas(&buf, ifd0_h, k)?;
+    let orig_len = buf.len();
+    let mut fogl = Vec::new();
+    fogl_hozzaad(&mut fogl, &buf, ifd0_h, &ifd0, orig_len, k);
+
+    let exif_mutato = ifd0.iter().find(|b| b.tag == 0x8769).copied();
+    let (exif, exif_kov) = match exif_mutato {
+        Some(b) if matches!(b.tipus, 4 | 13) && b.darab == 1 => {
+            let hely = usize::try_from(szam(&buf, b.hely + 8, 4, k)?).ok()?;
+            let (e, kov) = ifd_olvas(&buf, hely, k)?;
+            fogl_hozzaad(&mut fogl, &buf, hely, &e, orig_len, k);
+            (e, kov)
+        }
+        Some(_) => return None,
+        None => (Vec::new(), 0),
+    };
+    let _ = mutatott_ifd(
+        &buf,
+        ifd0.iter().find(|b| b.tag == 0x8825),
+        orig_len,
+        k,
+        &mut fogl,
+    );
+    let _ = interop_ifd(&buf, &exif, orig_len, k, &mut fogl);
+    let mut kovetkezo = usize::try_from(ifd1_h).ok().unwrap_or(0);
+    let mut korlat = 0usize;
+    while kovetkezo != 0 && korlat < 8 {
+        let Some((ifd, kov)) = ifd_olvas(&buf, kovetkezo, k) else {
+            break;
+        };
+        fogl_hozzaad(&mut fogl, &buf, kovetkezo, &ifd, orig_len, k);
+        kovetkezo = usize::try_from(kov).ok().unwrap_or(0);
+        korlat += 1;
+    }
+
+    let szoveg = [exif_datum.as_bytes(), b"\0"].concat();
+    let exif_v = [
+        Valt {
+            tag: 0x9003,
+            ertek: Ertek::Bajtok(2, szoveg),
+            modja: 0,
+        },
+        Valt {
+            tag: 0x9000,
+            ertek: Ertek::Bajtok(UNDEFINED, b"0220".to_vec()),
+            modja: 1,
+        },
+    ];
+    let uj_exif_h = ifd_frissit(&mut buf, &exif, &exif_v, exif_kov, k, orig_len, &fogl)?;
+    if let Some(hely) = uj_exif_h {
+        if let Some(m) = exif_mutato {
+            let szel = if m.tipus == SHORT { 2 } else { 4 };
+            ir_szam(&mut buf, m.hely + 8, hely as u32, szel, k);
+        } else {
+            let ifd0_v = [Valt {
+                tag: 0x8769,
+                ertek: Ertek::Egesz(LONG, hely as u32),
+                modja: 0,
+            }];
+            if let Some(uj_ifd0_h) =
+                ifd_frissit(&mut buf, &ifd0, &ifd0_v, ifd1_h, k, orig_len, &fogl)?
+            {
+                ir_szam(&mut buf, 4, uj_ifd0_h as u32, 4, k);
+            }
+        }
+    }
+    app1(EXIF_ID, &buf)
+}

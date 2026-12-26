@@ -218,7 +218,7 @@ pub(crate) fn rejtett_besorolas(dokumentum: &IniDocument) -> bool {
         .is_some_and(|ertek| casefold(ertek) == REJTETT_BESOROLAS)
 }
 
-fn datum_feluliras(dokumentum: &IniDocument) -> Option<String> {
+pub(crate) fn datum_feluliras(dokumentum: &IniDocument) -> Option<String> {
     let ertek = dokumentum.section("Picasa")?.get("date")?.trim();
     if ervenyes_iso_datum(ertek) {
         return Some(ertek.to_string());

@@ -159,6 +159,7 @@ pub const MUKODO_TETELEK: &[&str] = &[
     "menuFolderLocate",
     "menuBatchRename",
     "menuToolsFolderManager",
+    "menuToolsAdjustTimestamp",
     "menuToolsDedupManager",
     "menuToolsSearchRed",
     "menuToolsSearchOrange",

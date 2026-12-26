@@ -7,9 +7,12 @@
 const FOTOSHOP: &[u8] = b"Photoshop 3.0\0";
 const EROFORRAS_JEL: &[u8] = b"8BIM";
 const IPTC_EROFORRAS: u16 = 0x0404;
+const MD5_EROFORRAS: u16 = 0x0425;
 const APP13: u8 = 0xed;
 const SOS: u8 = 0xda;
 const KARAKTERKESZLET: (u8, u8) = (1, 90);
+const CREATED_DATE: (u8, u8) = (2, 55);
+const CREATED_TIME: (u8, u8) = (2, 60);
 const FELIRAT: (u8, u8) = (2, 120);
 const UTF8_JELOLO: &[u8] = b"\x1b%G";
 /// Az IPTC 2:120 szabvány korlátja bájtban.
@@ -263,4 +266,101 @@ fn vagott(szoveg: &str) -> &str {
         veg -= 1;
     }
     &szoveg[..veg]
+}
+
+/// Az APP13 Photoshop 3.0 erőforrások dátumfrissítése (`1:90`, `2:55`, `2:60` + `0x0425` MD5) a
+/// PicasaPy `iptc_writer._replace_timestamp_iptc_segments` szerint. Visszaadja az APP13
+/// szegmenseket (64 KB fölött darabolva).
+pub fn app13_idobelyeggel(
+    fotoshop_blokkok: &[&[u8]],
+    datum_8: &[u8],
+    ido_zona: &[u8],
+    md5: &dyn Fn(&[u8]) -> [u8; 16],
+) -> Option<Vec<Vec<u8>>> {
+    let mut osszevont = Vec::new();
+    for blokk in fotoshop_blokkok {
+        osszevont.extend_from_slice(blokk);
+    }
+    let (eroforrasok, maradek) = eroforrasok(&osszevont);
+    let mut iptc_adat = Vec::new();
+    let mut iptc_nev: &[u8] = &[0, 0];
+    let mut md5_nev: &[u8] = &[0, 0];
+    let mut van_iptc_nev = false;
+    let mut van_md5_nev = false;
+    for eroforras in &eroforrasok {
+        if eroforras.kod == IPTC_EROFORRAS {
+            if !van_iptc_nev {
+                iptc_nev = eroforras.nev;
+                van_iptc_nev = true;
+            }
+            iptc_adat.extend_from_slice(&eroforras.adat);
+        } else if eroforras.kod == MD5_EROFORRAS && !van_md5_nev {
+            md5_nev = eroforras.nev;
+            van_md5_nev = true;
+        }
+    }
+    let (mezok, dataset_tail) = adatmezok(&iptc_adat);
+    let megtartott: Vec<&[u8]> = mezok
+        .iter()
+        .filter(|mezo| !matches!(mezo.kulcs, KARAKTERKESZLET | CREATED_DATE | CREATED_TIME))
+        .map(|mezo| mezo.nyers)
+        .collect();
+    let mut uj_iptc = Vec::new();
+    uj_iptc.extend(kodolt_mezo(KARAKTERKESZLET, UTF8_JELOLO));
+    for nyers in megtartott {
+        uj_iptc.extend_from_slice(nyers);
+    }
+    uj_iptc.extend(kodolt_mezo(CREATED_DATE, datum_8));
+    uj_iptc.extend(kodolt_mezo(CREATED_TIME, ido_zona));
+    uj_iptc.extend_from_slice(dataset_tail);
+
+    let osszeg = md5(&uj_iptc);
+    let elso_cel = eroforrasok
+        .iter()
+        .position(|e| matches!(e.kod, IPTC_EROFORRAS | MD5_EROFORRAS));
+    let mut uj_eroforrasok = Vec::new();
+    let mut beszurva = false;
+    for (hely, eroforras) in eroforrasok.into_iter().enumerate() {
+        if Some(hely) == elso_cel && !beszurva {
+            uj_eroforrasok.push(Eroforras {
+                kod: IPTC_EROFORRAS,
+                nev: iptc_nev,
+                adat: uj_iptc.clone(),
+            });
+            uj_eroforrasok.push(Eroforras {
+                kod: MD5_EROFORRAS,
+                nev: md5_nev,
+                adat: osszeg.to_vec(),
+            });
+            beszurva = true;
+        }
+        if !matches!(eroforras.kod, IPTC_EROFORRAS | MD5_EROFORRAS) {
+            uj_eroforrasok.push(eroforras);
+        }
+    }
+    if !beszurva {
+        uj_eroforrasok.push(Eroforras {
+            kod: IPTC_EROFORRAS,
+            nev: iptc_nev,
+            adat: uj_iptc,
+        });
+        uj_eroforrasok.push(Eroforras {
+            kod: MD5_EROFORRAS,
+            nev: md5_nev,
+            adat: osszeg.to_vec(),
+        });
+    }
+    let sorositott = app13_sorositva(&uj_eroforrasok, maradek)?;
+    let mut darabok = Vec::new();
+    let mut pos = 0usize;
+    while pos + 4 <= sorositott.len() {
+        let hossz = usize::from(u16::from_be_bytes([
+            sorositott[pos + 2],
+            sorositott[pos + 3],
+        ]));
+        let veg = pos + 2 + hossz;
+        darabok.push(sorositott.get(pos..veg)?.to_vec());
+        pos = veg;
+    }
+    Some(darabok)
 }

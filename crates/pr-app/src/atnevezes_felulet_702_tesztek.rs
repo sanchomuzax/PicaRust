@@ -93,6 +93,8 @@ fn windows_rovid_neves_mintaja_helyi_neveket_ir_ki() -> Result<(), String> {
             delutan: "PM".to_owned(),
             honap_rovid: honap_rovid.clone(),
             honap_hosszu: honap_hosszu.clone(),
+            honap_rovid_ragozott: vec![],
+            honap_hosszu_ragozott: vec![],
             hetnap_rovid: hetnap_rovid.clone(),
             hetnap_hosszu: hetnap_hosszu.clone(),
         })
@@ -138,6 +140,8 @@ fn windows_idezes_es_betus_elvalaszto_teljes_uton() -> Result<(), String> {
             delutan: "PM".to_owned(),
             honap_rovid: vec![],
             honap_hosszu: vec![],
+            honap_rovid_ragozott: vec![],
+            honap_hosszu_ragozott: vec![],
             hetnap_rovid: vec![],
             hetnap_hosszu: vec![],
         })
@@ -181,7 +185,7 @@ fn a_szomszedos_idezett_szakaszok_kozott_nincs_aposztrof() {
 }
 
 /// Egy mappa képei a rácsban, valódi beolvasással és figyelővel.
-fn keptar(tar: &Tar, nevek: &[&str]) -> Result<(Proba, std::path::PathBuf), String> {
+pub(super) fn keptar(tar: &Tar, nevek: &[&str]) -> Result<(Proba, std::path::PathBuf), String> {
     let (lib, gyorstar) = (tar.mappa("Képtár")?, tar.mappa("gyorstar")?);
     let forras = lib.join("Mappa");
     for nev in nevek {
@@ -200,7 +204,7 @@ fn keptar(tar: &Tar, nevek: &[&str]) -> Result<(Proba, std::path::PathBuf), Stri
     Ok((p, forras))
 }
 
-fn sorszam(p: &Proba, ut: &std::path::Path) -> Option<usize> {
+pub(super) fn sorszam(p: &Proba, ut: &std::path::Path) -> Option<usize> {
     let allapot = p.kezelo.allapot.borrow();
     allapot.fotok.iter().position(|foto| foto.ut == ut)
 }
