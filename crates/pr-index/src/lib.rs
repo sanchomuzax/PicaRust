@@ -18,6 +18,8 @@ mod arc;
 mod casefold;
 pub mod duplikatum_gyorsitar;
 mod felretetes;
+mod idobelyeg;
+pub use idobelyeg::IdobelyegFrissites;
 pub mod idorend;
 mod index_albumok;
 mod kepek;

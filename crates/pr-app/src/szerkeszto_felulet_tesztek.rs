@@ -182,6 +182,7 @@ impl Proba {
             athelyezes: Default::default(),
             importalas,
             duplikatum: crate::duplikatum_felulet::DuplikatumKezelo::uj(&app),
+            idobelyeg: crate::felulet::idobelyeg_felulet::IdobelyegKezelo::uj(&app, None),
         };
         visszahivasok(
             &app,

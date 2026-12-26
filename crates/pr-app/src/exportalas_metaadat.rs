@@ -18,7 +18,9 @@ mod tiff;
 #[path = "exportalas_xmp.rs"]
 mod xmp;
 
+pub(crate) use tiff::idobelyeg_exif_frissit;
 use tiff::{exif_uj, tajolas_egre, ExifBemenet, ExifEredmeny};
+pub(crate) use xmp::idobelyeg_xmp;
 
 const EXIF_ID: &[u8] = b"Exif\0\0";
 const XMP_ID: &[u8] = b"http://ns.adobe.com/xap/1.0/\0";
