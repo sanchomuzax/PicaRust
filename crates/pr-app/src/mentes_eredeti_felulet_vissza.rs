@@ -58,15 +58,29 @@ fn reszlet(ut: &Path, hiba: &VisszaHiba) -> String {
         ),
         Hiba::Lemez(_) => {
             let ok = hiba.lemez_szoveg.as_deref().unwrap_or(UZENET_LEMEZ);
-            if let Some(kod) = hiba.lemez_kod {
-                let os_reszlet = ok.strip_suffix(&format!(" (os error {kod})")).unwrap_or(ok);
-                format!("{nev}: [Errno {kod}] {os_reszlet}: '{}'", ut.display())
-            } else {
-                format!("{nev}: {ok}")
+            match hiba.lemez_kod {
+                Some(kod) => {
+                    let hibas = hiba.lemez_ut.as_deref().unwrap_or(ut);
+                    format!("{nev}: {}", os_reszlet(kod, ok, hibas, cfg!(windows)))
+                }
+                None => format!("{nev}: {ok}"),
             }
         }
         Hiba::Formatum => format!("{nev}: {UZENET_FORMATUM}"),
     }
+}
+
+/// A PicasaPy `OSError` alakja: `[Errno N] szöveg: 'út'`. Windowson a kód Win32-kód, nem errno,
+/// ezért ott a rendszer szövege elég.
+fn os_reszlet(kod: i32, szoveg: &str, ut: &Path, windows: bool) -> String {
+    let vege = format!(" (os error {kod})");
+    let szoveg = szoveg.strip_suffix(&vege).unwrap_or(szoveg);
+    let errno = if windows {
+        String::new()
+    } else {
+        format!("[Errno {kod}] ")
+    };
+    format!("{errno}{szoveg}: '{}'", ut.display())
 }
 
 impl VisszaMuvelet {
@@ -209,18 +223,36 @@ fn kulso_kerdes(app: &AppWindow, db: usize) {
 
 #[cfg(test)]
 mod hibareszlet_tesztek {
-    use std::io;
-    use std::path::Path;
+    use std::path::{Path, PathBuf};
 
-    use super::reszlet;
-    use crate::mentes_masolat::eredeti::VisszaHiba;
+    use super::{os_reszlet, reszlet};
+    use crate::mentes_masolat::eredeti::{Hiba, VisszaHiba};
+
+    fn lemezhiba(kod: i32, szoveg: &str, ut: &str) -> VisszaHiba {
+        VisszaHiba {
+            hiba: Hiba::Lemez(11),
+            lemez_szoveg: Some(szoveg.to_owned()),
+            lemez_kod: Some(kod),
+            lemez_ut: Some(PathBuf::from(ut)),
+        }
+    }
 
     #[test]
-    fn a_hibar_reszlet_picasapy_errno_uzenetet_es_utvonalat_ad() {
-        let ut = Path::new("/meres/kep.jpg");
-        let hiba = VisszaHiba::from(io::Error::from_raw_os_error(13));
-        let szoveg = reszlet(ut, &hiba);
-        assert!(szoveg.starts_with("kep.jpg: [Errno 13] "), "{szoveg}");
-        assert!(szoveg.ends_with("'/meres/kep.jpg'"), "{szoveg}");
+    fn a_hibareszlet_a_kep_nevet_es_a_hibazo_fajl_utjat_irja() {
+        let hiba = lemezhiba(13, "Permission denied (os error 13)", "/meres/.picasa.ini");
+        let vart = if cfg!(windows) {
+            "kep.jpg: Permission denied: '/meres/.picasa.ini'"
+        } else {
+            "kep.jpg: [Errno 13] Permission denied: '/meres/.picasa.ini'"
+        };
+        assert_eq!(reszlet(Path::new("/meres/kep.jpg"), &hiba), vart);
+    }
+
+    #[test]
+    fn a_windows_hibakodot_nem_nevezzuk_errnonak() {
+        let szoveg = os_reszlet(5, "Access is denied. (os error 5)", Path::new("x"), true);
+        assert_eq!(szoveg, "Access is denied.: 'x'");
+        let unix = os_reszlet(13, "Permission denied (os error 13)", Path::new("x"), false);
+        assert_eq!(unix, "[Errno 13] Permission denied: 'x'");
     }
 }

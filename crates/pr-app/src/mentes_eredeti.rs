@@ -649,6 +649,7 @@ pub(crate) fn kep_mentese_pontokkal(
         nyom.ini = Some((eredeti_ini.clone(), elotte));
         let pillanatkep = pillanatkepet_ir(mappa, nev, &eredeti, &adatok, &mut nyom)?;
         let adatai = vissza::MentesAdatai {
+            kep: ut,
             elotte: &eredeti,
             kiirt: &kodolt,
             feliratos,

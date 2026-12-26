@@ -113,11 +113,11 @@ fn a_visszavonas_lemezhibaja_a_picasapy_reszletszoveget_adja() -> Eredmeny {
     Ok(())
 }
 
-/// A valódi lemezhiba a PicasaPy `[Errno N] ...: 'útvonal'` alakjában jut a hibaablakba.
+/// A valódi lemezhiba a PicasaPy `[Errno N] ...: 'útvonal'` alakjában, a ténylegesen hibázó
+/// fájl útjával jut a hibaablakba.
 #[test]
 fn a_valodi_lemezhiba_reszlete_errno_alakban_jelenik_meg() -> Eredmeny {
     let mut pad = Pad::mentett_kijelolve("vissza-errno")?;
-    let kep = pad.mappa.join("kep.jpg");
     visszaallitas_kerdes_megnyitasa(&mut pad)?;
     // az ini helyén mappa áll: a visszavonás valódi operációs rendszeri hibát kap
     let ini = pad.mappa.join(".picasa.ini");
@@ -129,11 +129,20 @@ fn a_valodi_lemezhiba_reszlete_errno_alakban_jelenik_meg() -> Eredmeny {
 
     let ablak = pad.proba.app.global::<MentesAllapot>();
     let szoveg = ablak.get_szoveg().to_string();
-    assert!(szoveg.starts_with("kep.jpg: [Errno "), "{szoveg}");
-    assert!(
-        szoveg.ends_with(&format!("'{}'", kep.display())),
-        "{szoveg}"
-    );
+    // a PicasaPy a ténylegesen hibázó fájl útját írja ki (mérve: ini helyén mappa)
+    if cfg!(windows) {
+        assert!(szoveg.starts_with("kep.jpg: "), "{szoveg}");
+        assert!(!szoveg.contains("Errno"), "{szoveg}");
+        assert!(
+            szoveg.ends_with(&format!("'{}'", ini.display())),
+            "{szoveg}"
+        );
+    } else {
+        assert_eq!(
+            szoveg,
+            format!("kep.jpg: [Errno 21] Is a directory: '{}'", ini.display())
+        );
+    }
     Ok(())
 }
 
