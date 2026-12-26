@@ -249,6 +249,8 @@ pub struct InduloBeallitas {
     /// A láthatóság befoglaló bejegyzései feloldva: a képtár gyökere, a figyelt mappák és a
     /// scanlist "Keresés mindig" és "Keresés egyszer" mappái (#662).
     pub befoglalo_gyokerek: Vec<String>,
+    /// A rendszer dupla kattintási ideje a néző egykattintásos kilépéséhez (#874).
+    pub dupla_kattintas_ms: Option<i64>,
 }
 
 pub struct InduloAdat {
