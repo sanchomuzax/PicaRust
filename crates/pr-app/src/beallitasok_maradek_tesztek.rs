@@ -633,7 +633,7 @@ fn indulas_utani_ini_valtozas_betoltodik_es_regi_olvasas_elvetodik() -> Result<(
     .map_err(|h| h.to_string())?;
     iro.kesleltet(Duration::from_millis(250));
     // 1. nyitás: az olvasása várakozik (a k. megnyitás), majd Mégse lép és az INI változik,
-    // majd 2. nyitás (sorszam = k+2) már az új false értéket látja
+    // majd 2. nyitás (a k+2. megnyitás) már az új false értéket látja
     vegrehajt(&p.app, Parancs::Beallitasok, &|| {});
     std::thread::sleep(Duration::from_millis(50));
     billentyu(&p.ablak, Key::Escape);
