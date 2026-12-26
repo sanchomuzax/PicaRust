@@ -200,6 +200,9 @@ fn valodi_egerrel_ment_visszavon_ujrament_visszaallit_es_figyelmeztet() -> Eredm
     pad.belyegkep(0, true)?;
     pad.var("a mappa Mentés gombja újra aktív", Pad::fejlec_mentheto)?;
     pad.var("a Mentés menüpont újra engedélyezett", Pad::mentheto)?;
+    pad.var("a Visszaállítás menüpontja újra szürke", |p| {
+        !p.visszaallithato()
+    })?;
     assert_eq!(
         pad.proba.kezelo.szerkeszto.borrow().lanc(),
         "sepia=1;",

@@ -333,9 +333,13 @@ fn sikeres_muveletnel_az_idegen_sorok_bajtra_megmaradnak() -> Eredmeny {
         jo(fs::write(proba.mappa.join(".picasa.ini"), INI))?;
         jo(kep_mentese(&proba.kep))?;
 
+        let elotte = proba.ini()?;
+
         jo(muvelet(&proba.kep, &|_| Ok(())))?;
 
         assert_eq!(idegen_sorok(&proba.ini()?), idegen_sorok(INI), "{nev}");
+        let masolat = jo(fs::read_to_string(proba.mappa.join(".picasa.ini.bak")))?;
+        assert_eq!(masolat, elotte, "{nev}: a művelet előtti ini másolata");
     }
     Ok(())
 }

@@ -59,7 +59,8 @@ impl IniNyom {
         mut modosit: impl FnMut(&IniDocument) -> Result<IniDocument, IniError>,
     ) -> io::Result<()> {
         let mut proba = None;
-        let eredmeny = dokumentum_frissit(&self.ut, false, |dok| {
+        // a PicasaPy is `.bak` másolattal ír (`update_document(..., backup=True)`)
+        let eredmeny = dokumentum_frissit(&self.ut, true, |dok| {
             let uj = modosit(dok)?;
             proba = Some((dok.clone(), uj.clone()));
             Ok(uj)

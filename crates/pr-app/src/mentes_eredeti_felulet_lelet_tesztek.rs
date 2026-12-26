@@ -378,7 +378,12 @@ fn a_nezo_kepet_a_visszaallitas_utan_a_program_maga_frissiti() -> Eredmeny {
     pad.proba.kep_kattintas(0, &[])?;
     pad.proba.app.invoke_kep_megnyitva(0);
     let kozep = (640.0, 320.0);
-    var_melegseg(&mut pad, kozep, "a néző a mentett, szépia képet mutatja", true)?;
+    var_melegseg(
+        &mut pad,
+        kozep,
+        "a néző a mentett, szépia képet mutatja",
+        true,
+    )?;
 
     jobb_kattintas(&mut pad, kozep);
     menutetelre_kattint(&mut pad, "viewerMenuRevert")?;
