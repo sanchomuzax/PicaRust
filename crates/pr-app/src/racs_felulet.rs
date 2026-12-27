@@ -22,6 +22,8 @@ use super::{munkasok, Kezelo};
 mod csoport;
 #[path = "racs_felulet_esemeny.rs"]
 mod esemeny;
+#[path = "racs_felulet_talca.rs"]
+mod talca;
 #[cfg(test)]
 #[path = "racs_felulet_tulajdonsag_905.rs"]
 mod tulajdonsag_905;
@@ -112,7 +114,6 @@ pub(super) fn bekot_visszahivasok(
         let _ = csillag_ki.send(FeluletiEsemeny::CsillagozottakKijelolese);
     });
 }
-
 /// Ctrl+Home és Ctrl+End: csak a rács görög, a kijelölés és az oldalsáv érintetlen
 /// (PicasaPy `LightboxFeed.qml`, `scrollToFeedEdge`).
 pub(super) fn konyvtar_szelere(app: &AppWindow, allapot: &RefCell<Allapot>, vegere: bool) {
@@ -126,7 +127,6 @@ pub(super) fn konyvtar_szelere(app: &AppWindow, allapot: &RefCell<Allapot>, vege
         mappa_valasztasa(app, allapot, mappa);
     }
 }
-
 /// A Nézet menü feliratmód-parancsait a rács eseménysorába teszi, a többit a mappanézet kezeli.
 pub(super) fn bekot_nezet_menu(
     app: &AppWindow,
@@ -180,7 +180,6 @@ pub(super) fn bekot_nezet_menu(
         let _ = tulajdonsag_ki.send(FeluletiEsemeny::TulajdonsagokKapcsol);
     });
 }
-
 /// Az induló beállítások között érkező feliratmódot is a rácsra alkalmazza.
 pub(super) fn alkalmaz_indulo_beallitas(
     kezelo: &mut Kezelo,
@@ -218,7 +217,6 @@ pub(super) fn alkalmaz_indulo_beallitas(
     }
     super::rejtett_kepek_felulet::indulo_beallitas(kezelo, app, rejtett_beallitas);
 }
-
 /// A rácsban megnyitott kép előnézetét azonnal, a teljes képet háttérben kéri.
 pub(crate) fn kep_megnyitasa(
     app: &AppWindow,
@@ -253,7 +251,6 @@ pub(crate) fn kep_megnyitasa(
     );
     true
 }
-
 impl Kezelo {
     /// A háttérből érkező csillagállapotot átadja a rács modelljének.
     pub(super) fn csillagok_beallit(&mut self, kepek: HashSet<PathBuf>) {
@@ -261,7 +258,6 @@ impl Kezelo {
             self.modell.ujraepit();
         }
     }
-
     /// A rács teendői egy időzítőütemben: a keresés, az üres rács üzenete, az Esc-nek szóló
     /// kijelölésjelzés és az oszlopszám.
     pub(super) fn racs_utem(&mut self, app: &AppWindow) {
@@ -275,11 +271,12 @@ impl Kezelo {
             self.figyelo_olvasas.olvas(Instant::now()),
             self.allapot.borrow().lathato_db(),
         ));
+        // A van_kijeloles csak a rácsé; a tálca külön jelző (#967).
         let van = !self.kijeloles.kijelolt().is_empty();
         app.set_van_kijeloles(van);
-        // nyitott nézőben a PicasaPy tálcagombja tiltott (`TrayActionArea.qml`)
-        app.global::<crate::AthelyezesAllapot>()
-            .set_export_engedelyezett(van && !app.get_nezo_nyitva());
+        let van_talca = crate::keptalca::felulet::van_talca_tartalom();
+        app.global::<crate::AthelyezesAllapot>().set_export_engedelyezett(
+            (van || van_talca) && !app.get_nezo_nyitva());
         if let Some(gyorstar) = self.gyorstar.as_deref() {
             let allapot = self.allapot.borrow();
             self.tulajdonsag
@@ -287,7 +284,6 @@ impl Kezelo {
         }
         self.atmeretezes(app);
     }
-
     pub(crate) fn kepernyokep_allapot(
         &mut self,
         app: &AppWindow,
@@ -316,7 +312,6 @@ impl Kezelo {
         self.kijeloles_frissites(app);
         Ok(())
     }
-
     pub(super) fn feluleti_esemenyek(&mut self, app: &AppWindow) {
         while let Ok(esemeny) = self.felulet_be.try_recv() {
             self.sav.bevitel(Instant::now());
@@ -449,6 +444,13 @@ impl Kezelo {
                     self.mappa_athelyezes_kerelem(app, ut)
                 }
                 FeluletiEsemeny::ExportalasKerelem => self.exportalas_nyitas(app),
+                // Csak mappára ejtés számít; külső programba húzás nincs.
+                FeluletiEsemeny::TalcaHuzasVege(utak, x, y) => {
+                    if let Some((_, cel)) = super::athelyezes_felulet::cel_a_pontban(app, x, y) {
+                        self.athelyezes.kerelem(utak, cel);
+                    }
+                }
+                FeluletiEsemeny::TalcaParancs(p, utak) => self.talca_parancs(app, p, &utak),
                 FeluletiEsemeny::HatterkepKerelem => self.hatterkep_keres(app),
                 FeluletiEsemeny::HatterkepValasz(elfogadva) => {
                     self.hatterkep_valasz(app, elfogadva)
@@ -503,7 +505,6 @@ impl Kezelo {
             }
         }
     }
-
     /// A húzott képek útjai: a teljes kijelölés, ha a lenyomott kép is benne van.
     pub(super) fn huzott_utak(&self, lenyomott: usize) -> Vec<PathBuf> {
         let mut idk = self.kijeloles.kijelolt().to_vec();
@@ -516,7 +517,6 @@ impl Kezelo {
             .filter_map(|&id| allapot.fotok.get(id).map(|foto| foto.ut.clone()))
             .collect()
     }
-
     fn kep_kattintasa(&mut self, app: &AppWindow, id: usize, ctrl: bool, shift: bool) {
         let (mappa, kattintott_csoport, horgony_csoport, horgony_mappa, foto_db) = {
             let allapot = self.allapot.borrow();
@@ -570,7 +570,6 @@ impl Kezelo {
         }
         self.kijeloles_frissites(app);
     }
-
     fn belyegfelirat_mod_beallit(&mut self, app: &AppWindow, mod_ertek: &str, mentes: bool) {
         if !self.allapot.borrow_mut().felirat_mod_beallit(mod_ertek) {
             return;
@@ -587,7 +586,6 @@ impl Kezelo {
             }
         }
     }
-
     /// A fejléc ☆ gombja a PicasaPy `selectStarred()` szerint (paraméter nélkül hívódik): a
     /// csoportot a kijelölés vagy a mostani mappa adja, nem a megnyomott fejléc. Ha a csoportban
     /// nincs csillagos kép, a kijelölés üres lesz, mint a PicasaPyban.
@@ -754,6 +752,13 @@ impl Kezelo {
         app.set_van_foto_kijeloles(crate::mentes_masolat::van_foto_kijeloles(
             &self.allapot.borrow(),
         ));
+        crate::keptalca::felulet::szinkron(
+            app,
+            &self.allapot,
+            kijelolt,
+            &self.oldalsav_kezelo,
+            &self.felulet_ki,
+        );
         self.allapotsor(app);
     }
 

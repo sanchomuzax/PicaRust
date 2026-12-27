@@ -63,7 +63,7 @@ fn sor_a_pontban(x: f32, y: f32, hasab: Hasab, sor_db: usize) -> Option<usize> {
 }
 
 /// A húzás célsora a pontban: csak valódi mappasor lehet.
-fn cel_a_pontban(app: &AppWindow, x: f32, y: f32) -> Option<(usize, PathBuf)> {
+pub(super) fn cel_a_pontban(app: &AppWindow, x: f32, y: f32) -> Option<(usize, PathBuf)> {
     if app.get_mappak_csukva() {
         return None;
     }
@@ -136,6 +136,10 @@ pub(super) fn bekot(app: &AppWindow, felulet_ki: &Sender<FeluletiEsemeny>) {
     allapot.on_ejtes(move |id, x, y| {
         let Some(app) = gyenge.upgrade() else { return };
         app.global::<AthelyezesAllapot>().set_cel_sor(-1);
+        if crate::keptalca::felulet::talca_pontban(&app, x, y) {
+            crate::keptalca::felulet::ejtes_talcara(&app);
+            return;
+        }
         if let (Ok(id), Some((_, cel))) = (usize::try_from(id), cel_a_pontban(&app, x, y)) {
             let _ = ki.send(FeluletiEsemeny::AthelyezesKerelem(id, cel));
         }
@@ -145,13 +149,11 @@ pub(super) fn bekot(app: &AppWindow, felulet_ki: &Sender<FeluletiEsemeny>) {
         let _ = ki.send(FeluletiEsemeny::AthelyezesValasz(kod));
     });
 }
-
 /// A végrehajtó szál üzenetei.
 enum Jelentes {
     Halad(usize, usize, f64),
     Kesz(KotegEredmeny),
 }
-
 #[derive(Default)]
 enum Szakasz {
     #[default]
@@ -188,7 +190,6 @@ enum Szakasz {
     /// Egy mappa áthelyezése (#937); az üzenetei a `mappa_uzenetek` csatornán jönnek.
     MappaAthelyezes,
 }
-
 /// Az áthelyezés folyamata; egyszerre egy kérés fut.
 #[derive(Default)]
 pub(super) struct AthelyezesKezelo {
@@ -238,7 +239,6 @@ pub(super) struct AthelyezesKezelo {
     /// Az áthelyezés ellen védett mappák lekérdezése.
     vedett_betoltes: Option<Receiver<crate::athelyezes::mappa::vedett::Vedett>>,
 }
-
 impl Drop for AthelyezesKezelo {
     /// Kilépéskor a folyamatban lévő áthelyezés és háttérkép befejeződik, nem szakad félbe.
     fn drop(&mut self) {
@@ -257,7 +257,6 @@ impl Drop for AthelyezesKezelo {
         }
     }
 }
-
 impl AthelyezesKezelo {
     /// A program kezelője: a célmappát a rendszer fájlkezelője nyitja meg.
     pub(super) fn valodi() -> Self {
@@ -269,7 +268,6 @@ impl AthelyezesKezelo {
         kezelo.vedettek_betoltese();
         kezelo
     }
-
     /// Új kérés a húzásból; a saját mappájára ejtett képekkel nincs teendő.
     pub(super) fn kerelem(&mut self, utak: Vec<PathBuf>, cel: PathBuf) {
         if !matches!(self.szakasz, Szakasz::Nyugalom) || utak.is_empty() {
@@ -289,7 +287,6 @@ impl AthelyezesKezelo {
         });
         self.szakasz = Szakasz::Elokeszites(be);
     }
-
     /// A külön szálak eredménye itt érkezik meg. Az új album azonosítóját
     /// és nevét visszaadja, hogy a hívó megnyissa (#602). Ha az írás nem
     /// sikerül, hiba jelenik meg, és a nézet marad.
@@ -573,10 +570,13 @@ impl super::Kezelo {
             return;
         }
         // nyitott nézőben a parancsok közös célképe a forrás (PicasaPy `photoActionRows`)
+        let talca = crate::keptalca::felulet::talca_utak();
         let utak = if app.get_nezo_nyitva() {
             self.allapot.borrow().nezo_celkep_ut().into_iter().collect()
-        } else {
+        } else if talca.is_empty() {
             self.allapot.borrow().kijelolt_utak()
+        } else {
+            talca
         };
         if utak.is_empty() {
             return;

@@ -9,6 +9,8 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
+#[path = "keptalca_felulet.rs"]
+pub mod felulet;
 #[path = "keptalca_parancsok.rs"]
 mod parancsok;
 #[path = "keptalca_regi.rs"]
@@ -241,6 +243,13 @@ impl KepTalca {
             }
         }
         self.elavult_kerdesek_elvetese();
+    }
+
+    /// A megtartás jeleit törli, az elemek a kijelölés tükre marad.
+    pub fn megtartas_torlese(&mut self) {
+        for elem in &mut self.tartalom.elemek {
+            elem.megtartott = false;
+        }
     }
 
     /// Teljes ürítés (`Clear`): minden elemet, a megtartottakat és a szellemelemeket is

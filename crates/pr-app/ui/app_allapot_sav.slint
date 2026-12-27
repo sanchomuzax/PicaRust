@@ -1,5 +1,5 @@
 // Az alkalmazás alsó állapotsora és képtálcája, a rejtett szövegmérővel együtt.
-import { Keptalcadoboz, Meretcsuszka } from "talca.slint";
+import { Keptalcadoboz, KeptalcaReteg, Meretcsuszka } from "talca.slint";
 import { KeptalcaMuveletsor, KeptalcaMenuReteg } from "talca_muveletsor.slint";
 
 export component AppAllapotSav inherits Rectangle {
@@ -75,6 +75,13 @@ export component AppAllapotSav inherits Rectangle {
         width: parent.width;
         height: 91px;
         ablak-magassag: root.ablak-magassag;
+    }
+
+    KeptalcaReteg {
+        x: 0px;
+        y: root.height - root.ablak-magassag;
+        width: root.width;
+        height: root.ablak-magassag;
     }
 
     KeptalcaMenuReteg {
