@@ -141,6 +141,18 @@ fn nezo_nagyitas_proba(magassag: u32) -> Result<(), String> {
         );
     }
 
+    // a Tényleges méret gomb megtartja az eltolást (PicasaPy `zoomActual`)
+    let elotte = {
+        let nagyitas = proba.app.global::<NezoNagyitasAllapot>();
+        (nagyitas.get_pan_x(), nagyitas.get_pan_y())
+    };
+    proba.kattint(proba.app.get_nezo_nagyitas_x() - 110.0 + 55.5, zoom_y);
+    {
+        let nagyitas = proba.app.global::<NezoNagyitasAllapot>();
+        assert_eq!(nagyitas.get_ertek(), 0.5);
+        assert_eq!((nagyitas.get_pan_x(), nagyitas.get_pan_y()), elotte);
+    }
+
     proba.app.global::<NezoNagyitasAllapot>().set_ertek(0.75);
     proba.app.invoke_nezo_lapozas(1);
     assert_eq!(
