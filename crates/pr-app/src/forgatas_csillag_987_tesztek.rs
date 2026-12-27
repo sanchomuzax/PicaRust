@@ -8,6 +8,7 @@ use crate::felulet::racs_tesztek::Proba;
 use crate::kepernyokep::{kepek_osszevetese, picasapy_referencia_fajl};
 use crate::munkasok::indit_belyegkep_szalak;
 use crate::{HelyiMenuAllapot, HibasavAllapot, MenuAllapot, TarsitasAllapot};
+use crate::GyorsNezoAllapot;
 use image::{imageops::crop_imm, RgbImage};
 use slint::platform::{Key, PointerEventButton, WindowEvent};
 use slint::{ComponentHandle, LogicalPosition, Model, SharedString};
@@ -78,6 +79,22 @@ fn minta_uzenet(eset: &str, lepes: &str) -> Result<String, String> {
         .find_map(|sor| sor.strip_prefix(&elotag))
         .map(str::to_owned)
         .ok_or_else(|| format!("nincs ilyen üzenet a referenciában: {elotag}"))
+}
+
+fn minta_hibasav(eset: &str, lepes: &str) -> Result<String, String> {
+    let fajl = picasapy_referencia_fajl("picasapy-forgatas-csillag/uzenetek.txt")?;
+    let szoveg = fs::read_to_string(fajl).map_err(|hiba| hiba.to_string())?;
+    let elotag = format!("hibasav_szoveg|{eset}|{lepes}|");
+    szoveg
+        .lines()
+        .find_map(|sor| sor.strip_prefix(&elotag))
+        .map(str::to_owned)
+        .ok_or_else(|| format!("nincs ilyen hibasáv-minta: {elotag}"))
+}
+
+fn hibasav_normalizalasa(szoveg: &str, mappa: &Path) -> String {
+    let mappa = mappa.to_string_lossy().replace('\\', "/");
+    szoveg.replace('\\', "/").replace(&mappa, "<MAPPA>")
 }
 
 /// A mért `engedely|<eset>|<tétel>|<True|False>` sorok.
@@ -167,13 +184,17 @@ fn kijelol(proba: &mut Proba, mappa: &Path, kepek: &[&str]) -> Eredmeny {
 
 /// A kirajzolt 1000x680-as ablak.
 fn ablakkep(proba: &Proba) -> Result<RgbImage, String> {
-    let mut puffer = vec![slint::Rgb8Pixel::default(); 1000 * 680];
+    let meret = proba.ablak.size();
+    let szelesseg = meret.width as usize;
+    let magassag = meret.height as usize;
+    let mut puffer = vec![slint::Rgb8Pixel::default(); szelesseg * magassag];
     proba.ablak.request_redraw();
     proba.ablak.draw_if_needed(|rajzolo| {
-        rajzolo.render(&mut puffer, 1000);
+        rajzolo.render(&mut puffer, szelesseg);
     });
     let nyers = puffer.iter().flat_map(|p| [p.r, p.g, p.b]).collect();
-    RgbImage::from_raw(1000, 680, nyers).ok_or_else(|| "hibás puffer".to_owned())
+    RgbImage::from_raw(meret.width, meret.height, nyers)
+        .ok_or_else(|| "hibás puffer".to_owned())
 }
 
 /// Az első mappafejléc ☆ gombja.
@@ -541,7 +562,9 @@ fn a_nezoben_a_billentyuk_es_a_nezomenu_a_nezett_kepre_hatnak() -> Eredmeny {
         "987-nezo",
         &[
             "nezo_forgatas",
+            "nezo_forgatas_balra",
             "nezo_tukrozes",
+            "nezo_tukrozes_fuggoleges",
             "nezo_csillag_f4",
             "nezo_csillag_ctrl8",
             "nezo_menu_forgatas",
@@ -550,7 +573,9 @@ fn a_nezoben_a_billentyuk_es_a_nezomenu_a_nezett_kepre_hatnak() -> Eredmeny {
     )?;
     for (eset, lepes) in [
         ("nezo_forgatas", "ctrl+r"),
+        ("nezo_forgatas_balra", "ctrl+shift+r"),
         ("nezo_tukrozes", "ctrl+shift+h"),
+        ("nezo_tukrozes_fuggoleges", "ctrl+shift+v"),
         ("nezo_csillag_f4", "f4"),
     ] {
         k.nezoben(eset)?;
@@ -616,6 +641,10 @@ fn a_szerkesztes_menu_a_csoport_csillagos_kepeit_jeloli_ki() -> Eredmeny {
         &k.proba.app,
         "select-starred"
     ));
+    k.proba.menupont_kattintas("menuEdit", "select-starred")?;
+    var(&mut k.proba, "a nézőből a csillagos képek kijelölése", |p| {
+        p.kijelolt() == csillagos
+    })?;
     Ok(())
 }
 
@@ -730,25 +759,57 @@ fn a_csillagozottak_kijelolese_sora_a_picasapy_menujevel_egyezik() -> Eredmeny {
     Ok(())
 }
 
-/// Szándékos eltérés (`referencia/README.md`): a PicasaPy írásvédett mappában a forgatásnál, a
-/// tükrözésnél és több kép F4-énél némán nem ír (`vedett|` sorok), a PicaRust mindig szól.
+/// A PicasaPy írási hibánál csak egy kép F4-es csillagozásakor mutat hibasávot.
 #[test]
-fn irasi_hibanal_a_picasapytol_elteroen_mindig_szol_a_hibasav() -> Eredmeny {
+fn irasi_hibanal_a_hibasav_a_picasapy_szerint_latszik() -> Eredmeny {
     let mut k = kornyezet("987-hiba", &["forgatas_jobbra"])?;
     let mappa = k.mappa("forgatas_jobbra");
     // az ini helyén mappa áll: az írás rendszergazdaként sem sikerülhet
     fs::create_dir(mappa.join(".picasa.ini")).map_err(|hiba| hiba.to_string())?;
-    for lepes in ["ctrl+r", "ctrl+shift+h", "f4"] {
-        let sav = k.proba.app.global::<HibasavAllapot>();
-        sav.set_szoveg("".into());
-        kijelol(&mut k.proba, &mappa, A)?;
+    for (lepes, kepek, hibasav_latszik) in [
+        ("ctrl+r", A, false),
+        ("ctrl+shift+h", A, false),
+        ("f4", AB, false),
+        ("f4", A, true),
+    ] {
+        k.proba
+            .app
+            .global::<HibasavAllapot>()
+            .set_szoveg("".into());
+        kijelol(&mut k.proba, &mappa, kepek)?;
+        let kesz_elotte = super::teszt_kesz_sorszam();
         nyom(&mut k.proba, lepes);
-        var(&mut k.proba, lepes, |p| {
-            !p.app.global::<HibasavAllapot>().get_szoveg().is_empty()
+        var(&mut k.proba, "az írási hiba feldolgozása", |_| {
+            super::teszt_kesz_sorszam() > kesz_elotte
         })?;
+        let szoveg = k
+            .proba
+            .app
+            .global::<HibasavAllapot>()
+            .get_szoveg()
+            .to_string();
+        assert_eq!(
+            !szoveg.is_empty(),
+            hibasav_latszik,
+            "{lepes}, {} kijelölt kép: {szoveg:?}",
+            kepek.len()
+        );
+        if hibasav_latszik {
+            let minta = minta_hibasav("1_kep_ini_mappa", "f4")?;
+            let kapott = hibasav_normalizalasa(&szoveg, &mappa);
+            if cfg!(windows) {
+                // Windowson a rendszer szövege más, a hibás fájl útja ugyanaz
+                assert!(kapott.ends_with(": '<MAPPA>/.picasa.ini'"), "{kapott}");
+            } else {
+                assert_eq!(kapott, minta);
+            }
+        }
     }
     Ok(())
 }
+
+#[path = "forgatas_csillag_987_ui_tesztek.rs"]
+mod ui;
 
 #[path = "forgatas_csillag_987_lelet_tesztek.rs"]
 mod lelet;

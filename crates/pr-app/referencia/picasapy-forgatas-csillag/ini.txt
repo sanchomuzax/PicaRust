@@ -38,8 +38,12 @@ kiindulas|video_csillag|-
 eredmeny|video_csillag|[v.mp4]\r\nstar=yes\r\n
 kiindulas|nezo_forgatas|-
 eredmeny|nezo_forgatas|[a.jpg]\r\nrotate=rotate(1)\r\nbackuphash=X\r\n
+kiindulas|nezo_forgatas_balra|-
+eredmeny|nezo_forgatas_balra|[a.jpg]\r\nrotate=rotate(3)\r\nbackuphash=X\r\n
 kiindulas|nezo_tukrozes|-
 eredmeny|nezo_tukrozes|[a.jpg]\r\nflipped=flipped(1)\r\n
+kiindulas|nezo_tukrozes_fuggoleges|-
+eredmeny|nezo_tukrozes_fuggoleges|[a.jpg]\r\nflipped=flipped(2)\r\n
 kiindulas|nezo_csillag_f4|-
 eredmeny|nezo_csillag_f4|[a.jpg]\r\nstar=yes\r\n
 kiindulas|nezo_csillag_ctrl8|-

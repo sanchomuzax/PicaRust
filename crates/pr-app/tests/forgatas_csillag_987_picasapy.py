@@ -68,7 +68,9 @@ ESETEK: tuple[tuple[str, str | None, tuple[str, ...], tuple[str, ...]], ...] = (
     ("video_tukrozes", None, (VIDEO,), ("ctrl+shift+h",)),
     ("video_csillag", None, (VIDEO,), ("f4",)),
     ("nezo_forgatas", None, ("a.jpg",), ("nezo", "ctrl+r")),
+    ("nezo_forgatas_balra", None, ("a.jpg",), ("nezo", "ctrl+shift+r")),
     ("nezo_tukrozes", None, ("a.jpg",), ("nezo", "ctrl+shift+h")),
+    ("nezo_tukrozes_fuggoleges", None, ("a.jpg",), ("nezo", "ctrl+shift+v")),
     ("nezo_csillag_f4", None, ("a.jpg",), ("nezo", "f4")),
     ("nezo_csillag_ctrl8", None, ("a.jpg",), ("nezo", "ctrl+8")),
     ("nezo_menu_forgatas", None, ("a.jpg",), ("nezo", "nezomenu:viewerMenuRotateRight")),
@@ -76,6 +78,7 @@ ESETEK: tuple[tuple[str, str | None, tuple[str, ...], tuple[str, ...]], ...] = (
     ("nincs_kijeloles", None, (), ("ctrl+r", "ctrl+shift+h", "f4")),
 )
 VEDETT = "zz-vedett"
+INI_MAPPA = "zz-ini-mappa"
 
 
 def _sorosit(bajtok: bytes | None) -> str:
@@ -88,7 +91,7 @@ def _sorosit(bajtok: bytes | None) -> str:
 def _keptar_keszit(gyoker: Path, _picasapy: Path) -> None:
     from PIL import Image
 
-    for mappa, kezdet, _, _ in ESETEK + ((VEDETT, None, (), ()),):
+    for mappa, kezdet, _, _ in ESETEK + ((VEDETT, None, (), ()), (INI_MAPPA, None, (), ())):
         hely = gyoker / mappa
         hely.mkdir(parents=True, exist_ok=True)
         for nev in KEPEK:
@@ -260,8 +263,32 @@ class Futtato:
                     self.lep(VEDETT, lepes)
                     latszik = bool(sav.property("visible")) and bool(szoveg.property("text"))
                     self.uzenetek.append(f"vedett|{len(nevek)}_kep|{lepes}|hibasav={latszik}")
+                    if latszik:
+                        hiba = str(szoveg.property("text"))
+                        hiba = hiba.replace(str(hely), "<MAPPA>")
+                        hiba = re.sub("[.]picasapy-atomic-[^']+[.]tmp", "<TEMP>", hiba)
+                        self.uzenetek.append(
+                            f"hibasav_szoveg|{len(nevek)}_kep|{lepes}|{hiba}"
+                        )
         finally:
             os.chmod(hely, 0o755)
+
+    def ini_mappa_hiba(self) -> None:
+        """Egy F4 hibája, amikor az ini célútja mappa."""
+        sorok = self.sorok(INI_MAPPA)
+        hely = self.keptar / INI_MAPPA
+        (hely / ".picasa.ini").mkdir()
+        sav, szoveg = self.keres("errorBanner"), self.keres("errorBannerText")
+        sav.setProperty("visible", False)
+        szoveg.setProperty("text", "")
+        self.fokusz()
+        self.kijelol([sorok["a.jpg"]])
+        self.lep(INI_MAPPA, "f4")
+        latszik = bool(sav.property("visible")) and bool(szoveg.property("text"))
+        self.uzenetek.append(f"hiba_ini_mappa|{latszik}")
+        if latszik:
+            hiba = str(szoveg.property("text")).replace(str(hely), "<MAPPA>")
+            self.uzenetek.append(f"hibasav_szoveg|1_kep_ini_mappa|f4|{hiba}")
 
 
 def meres(picasapy: Path, kimenet: Path, munka: Path) -> None:
@@ -273,6 +300,7 @@ def meres(picasapy: Path, kimenet: Path, munka: Path) -> None:
         sorok.append(f"eredmeny|{nev}|{futtato.eset(nev, kezdet, kijelolt, lepesek)}")
     futtato.engedelyek()
     futtato.vedett()
+    futtato.ini_mappa_hiba()
     kimenet.mkdir(parents=True, exist_ok=True)
     (kimenet / "ini.txt").write_text("\n".join(sorok) + "\n", encoding="utf-8")
     (kimenet / "uzenetek.txt").write_text("\n".join(futtato.uzenetek) + "\n", encoding="utf-8")

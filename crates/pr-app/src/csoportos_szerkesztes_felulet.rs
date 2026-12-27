@@ -9,7 +9,7 @@ use crate::racsmodell::Allapot;
 use crate::{AppWindow, EffektAllapot, HibasavAllapot, MenuAllapot, TarsitasAllapot};
 use pr_ini::{IniDocument, IniError};
 use slint::{ComponentHandle, Timer, TimerMode};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, VecDeque};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -25,6 +25,18 @@ use jelek::Csillagozas;
 const VIDEO_SZOVEG: &str = "Néhány képet nem sikerült módosítani a fájltípusa miatt. \
     Megjegyzendő, hogy mozgóképekre nem lehet effektusokat alkalmazni.";
 const FORGATAS_SZOVEG: &str = "Egy vagy több képet nem lehetett elforgatni a fájltípus miatt.";
+#[cfg(test)]
+thread_local! {
+    static TESZT_KESZ_JELZES: Cell<u64> = const { Cell::new(0) };
+}
+#[cfg(test)]
+pub(super) fn teszt_kesz_sorszam() -> u64 {
+    TESZT_KESZ_JELZES.with(Cell::get)
+}
+#[cfg(test)]
+fn teszt_kesz_jelzes_novelese() {
+    TESZT_KESZ_JELZES.with(|sorszam| sorszam.set(sorszam.get().saturating_add(1)));
+}
 /// A panel mappanevének mezője képpontban.
 const PANEL_NEV_HELY: f32 = 230.0;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -215,7 +227,11 @@ fn koteg(
             Ok(uj)
         });
         if let Err(hiba) = iras {
-            return reszleges(korabbi, erintett, hiba.to_string());
+            let szoveg = hiba.to_string();
+            let szoveg = hiba.raw_os_error().map_or(szoveg.clone(), |kod| {
+                crate::mentes_eredeti_felulet::os_reszlet(kod, &szoveg, &ini, cfg!(windows))
+            });
+            return reszleges(korabbi, erintett, szoveg);
         }
         let (utak, regi) = rogzitett.into_inner();
         folyamat.1(&utak, nev(&mappa), sorszam + 1, osszes);
@@ -357,7 +373,7 @@ fn visszavonas(korabbi: &[Korabbi], jel: &AtomicBool, haladas: &Haladas<'_>) -> 
 enum Uzenet {
     Haladas(String, usize, usize),
     /// Az eredmény és a parancsa (új visszavonási lépést csak az effekt ad).
-    Kesz(Kesz, CsoportosParancs),
+    Kesz(Kesz, CsoportosParancs, bool),
 }
 fn celkepek(app: &AppWindow, allapot: &Rc<RefCell<Allapot>>) -> Vec<PathBuf> {
     match allapot.try_borrow() {
@@ -539,6 +555,11 @@ fn indit(
     megszakitva.store(false, Ordering::Relaxed);
     let (parancs, utak, _) = &keres;
     let parancs = *parancs;
+    let hibasav_latszik = match parancs {
+        Forgatas(_) | Tukrozes(_) => false,
+        Csillag(_) => utak.iter().filter(|ut| !video_e(ut)).count() == 1,
+        _ => true,
+    };
     if parancs != Visszavonas {
         // a csillag videóra is hat, a többi parancs kihagyja
         let videora_is = matches!(parancs, Csillag(_));
@@ -573,7 +594,7 @@ fn indit(
     let szal = std::thread::Builder::new()
         .name("csoportos-szerkesztes".into())
         .spawn(move || {
-            let _ = ki.send(Uzenet::Kesz(futtat(munka), parancs));
+            let _ = ki.send(Uzenet::Kesz(futtat(munka), parancs, hibasav_latszik));
         });
     match szal {
         Ok(szal) => Some(Futo {
@@ -616,8 +637,14 @@ fn nezo_frissitese(
                 app.invoke_kep_megnyitva(id);
             }
         }
-        // a PicasaPy nézője a tükrözést és a csillagot nem rajzolja a nagy képre
-        Tukrozes(_) | Csillag(_) => {}
+        // a PicasaPy nézője a tükrözést nem rajzolja a nagy képre
+        Tukrozes(_) => {}
+        Csillag(_) => {
+            if let Some(&csillagos) = kesz.csillagok.get(&ut) {
+                app.global::<crate::GyorsNezoAllapot>()
+                    .set_csillagos(csillagos);
+            }
+        }
     }
 }
 /// Igaz, ha a kérés szűrőláncot ír, tehát a végén új visszavonási lépést ad.
@@ -704,7 +731,7 @@ pub(crate) fn bekot(
                     panel.set_kesz(i32::try_from(kesz).unwrap_or(i32::MAX));
                     panel.set_osszes(i32::try_from(osszes).unwrap_or(i32::MAX));
                 }
-                Uzenet::Kesz(mut kesz, parancs) => {
+                Uzenet::Kesz(mut kesz, parancs, hibasav_latszik) => {
                     // a szál az üzenettel végzett, a fogantyúja eldobható
                     drop(futo_szal.borrow_mut().take());
                     app.global::<CsoportosSzerkesztesAllapot>().set_aktiv(false);
@@ -718,13 +745,20 @@ pub(crate) fn bekot(
                     if app.get_nezo_nyitva() {
                         nezo_frissitese(&app, &allapot, parancs, &kesz);
                     }
-                    // a hiba a hibasávba, a kihagyott videó külön tájékoztatásba kerül
-                    if let Some(hiba) = &kesz.hiba {
-                        app.global::<HibasavAllapot>().set_szoveg(hiba.into());
+                    // a hiba a hibasávba, a kihagyott videó külön tájékoztatásba kerül; amit a
+                    // PicasaPy némán hagy (forgatás, tükrözés, több kép csillaga), az a naplóba
+                    match &kesz.hiba {
+                        Some(hiba) if hibasav_latszik => {
+                            app.global::<HibasavAllapot>().set_szoveg(hiba.into());
+                        }
+                        Some(hiba) => crate::naplo(&format!("csoportos szerkesztés: {hiba}")),
+                        None => {}
                     }
                     if let Some(uzenet) = kesz.figyelmeztetes {
                         tajekoztatas(&app, uzenet);
                     }
+                    #[cfg(test)]
+                    teszt_kesz_jelzes_novelese();
                 }
             }
         }
