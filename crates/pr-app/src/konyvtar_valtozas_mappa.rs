@@ -133,11 +133,7 @@ impl Kezelo {
                     crate::belyeg_szerkesztes::elavult_belyegek_torlese(kep, &gyorstar);
                 }
             }
-            drop(
-                ki.send(FeluletiEsemeny::Mappa(MappaEsemeny::BelyegekTorolve(
-                    mappa,
-                ))),
-            );
+            drop(ki.send(FeluletiEsemeny::Mappa(MappaEsemeny::BelyegekTorolve(mappa))));
         });
     }
 }
