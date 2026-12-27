@@ -102,8 +102,7 @@ fn menu_sor_kivagasa(
     azonosito: &str,
     kep: &RgbImage,
     referencia: &RgbImage,
-    referencia_menu_x: u32,
-    referencia_menu_y: u32,
+    (ref_x, ref_y, ref_szel): (u32, u32, u32),
     nev: &str,
 ) -> Eredmeny {
     let (panel, forgatas_sor, tiltott) = menutetel(proba, azonosito)?;
@@ -146,40 +145,42 @@ fn menu_sor_kivagasa(
     let (x, y, szel, _) = geometria(felso).ok_or("a felső szomszédos sor nem rajzolódott ki")?;
     let (_, alja, _, mag) = geometria(also).ok_or("az alsó szomszédos sor nem rajzolódott ki")?;
     let mag = (alja + mag - y).round() as u32;
-    let sav_szel = 274_u32.min((szel.round() as u32).saturating_sub(4));
-    let sav_x = (x + 2.0).round() as u32;
-    let picasapy = crop_imm(
-        referencia,
-        referencia_menu_x + 2,
-        referencia_menu_y,
-        sav_szel,
-        mag,
-    )
-    .to_image();
-    let mut legjobb: Option<(u32, i32, crate::kepernyokep::KepElteres)> = None;
-    for eltol in -1..=1 {
-        let sav_y = (y.round() as i32 + eltol) as u32;
-        let sajat = crop_imm(kep, sav_x, sav_y, sav_szel, mag).to_image();
-        let elteres = kepek_osszevetese(&sajat, &picasapy, 64)?;
-        let jobb = legjobb
-            .as_ref()
-            .is_none_or(|(_, legjobb_eltol, legjobb_elt)| {
-                (elteres.eltero_pixel, eltol.abs())
-                    < (legjobb_elt.eltero_pixel, legjobb_eltol.abs())
-            });
-        if jobb {
-            legjobb = Some((sav_y, eltol, elteres));
+    // a feliratok a menü bal, a billentyűnevek a jobb széléhez igazodnak; a két menü szélessége a
+    // betűk kerekítése miatt 1 képponttal eltérhet, ezért a két oszlop a saját széléhez mérve
+    let menu_x = x.round() as u32;
+    let bal = szel.round() as u32 - 82;
+    for (oszlop, sajat_x, picasapy_x, sav_szel) in [
+        ("felirat", menu_x + 2, ref_x + 2, bal.min(ref_szel - 82)),
+        (
+            "billentyu",
+            menu_x + szel.round() as u32 - 80,
+            ref_x + ref_szel - 80,
+            78,
+        ),
+    ] {
+        let picasapy = crop_imm(referencia, picasapy_x, ref_y, sav_szel, mag).to_image();
+        let mut legjobb: Option<(u32, crate::kepernyokep::KepElteres)> = None;
+        for eltol in [0, -1, 1] {
+            let sav_y = (y.round() as i32 + eltol) as u32;
+            let sajat = crop_imm(kep, sajat_x, sav_y, sav_szel, mag).to_image();
+            let elteres = kepek_osszevetese(&sajat, &picasapy, 64)?;
+            if legjobb
+                .as_ref()
+                .is_none_or(|(_, eddigi)| elteres.eltero_pixel < eddigi.eltero_pixel)
+            {
+                legjobb = Some((sav_y, elteres));
+            }
         }
+        let (sav_y, elteres) = legjobb.ok_or("nem készült menükép-összevetés")?;
+        let sor = format!(
+            "FELULETHUSEG: {nev}-{oszlop} terulet={sajat_x},{sav_y},{sav_szel}x{mag} kuszob=64 eltero={}/{}",
+            elteres.eltero_pixel, elteres.osszes_pixel
+        );
+        std::io::stdout()
+            .write_all(format!("{sor}\n").as_bytes())
+            .map_err(|hiba| hiba.to_string())?;
+        assert!(elteres.eltero_pixel * 20 <= elteres.osszes_pixel, "{sor}");
     }
-    let (sav_y, _, elteres) = legjobb.ok_or("nem készült menükép-összevetés")?;
-    let sor = format!(
-        "FELULETHUSEG: {nev} terulet={sav_x},{},{}x{mag} kuszob=64 eltero={}/{}",
-        sav_y, elteres.szelesseg, elteres.eltero_pixel, elteres.osszes_pixel
-    );
-    std::io::stdout()
-        .write_all(format!("{sor}\n").as_bytes())
-        .map_err(|hiba| hiba.to_string())?;
-    assert!(elteres.eltero_pixel * 20 <= elteres.osszes_pixel, "{sor}");
     Ok(())
 }
 
@@ -224,8 +225,7 @@ fn racs_menu_magassag_merese(k: &mut Kornyezet, magassag: u32) -> Eredmeny {
         "contextMenuRotateRight",
         &racs,
         &racs_ref,
-        321,
-        246,
+        (321, 246, 278),
         &format!("kep-helyi-menu-forgatas-szomszedok-{magassag}"),
     )?;
     k.proba.app.global::<MenuAllapot>().invoke_zarj();
@@ -251,8 +251,7 @@ fn nezo_menu_magassag_merese(k: &mut Kornyezet, magassag: u32) -> Eredmeny {
         "viewerMenuRotateRight",
         &nezo,
         &nezo_ref,
-        641,
-        186,
+        (641, 188, 211),
         &format!("nezo-helyi-menu-forgatas-szomszedok-{magassag}"),
     )?;
     k.proba.app.global::<MenuAllapot>().invoke_zarj();
