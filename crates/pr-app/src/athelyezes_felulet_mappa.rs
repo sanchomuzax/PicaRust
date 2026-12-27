@@ -37,7 +37,8 @@ const NYUGTA_VARAKOZAS: Duration = Duration::from_secs(30);
 /// A PicasaPy a mozgatás alatt nem vesz át új kérést (modális választó, a felület szálán futó
 /// művelet); itt a felület él, ezért az elutasított kérés a hibasávon szól.
 const UZENET_FOGLALT: &str = "Egy másik fájlművelet még tart. Próbáld újra, ha befejeződött.";
-const UZENET_BEOLVASAS: &str = "A képtár beolvasása még tart. Próbáld újra, ha befejeződött.";
+pub(super) const UZENET_BEOLVASAS: &str =
+    "A képtár beolvasása még tart. Próbáld újra, ha befejeződött.";
 
 /// A háttérszál üzenetei.
 pub(super) enum Uzenet {
@@ -119,33 +120,72 @@ fn szal(keres: Keres, ki: &Sender<Uzenet>) -> Uzenet {
         Ok(kesz) => kesz,
         Err(hiba) => return Uzenet::Hiba(hiba),
     };
-    belyeg_szerkesztes::mappat_atir(&keres.forras, &kesz.uj);
-    let mut kivul = !kesz.uj.starts_with(feloldott_gyoker(&keres.gyoker));
-    if let Some(gyorstar) = keres.gyorstar.as_deref() {
-        belyegeket_athelyez(gyorstar, &keres.forras, &kesz.uj);
-        kivul = listakat_atir(gyorstar, &keres.gyoker, &keres.forras, &kesz.uj);
+    let (kesz, atvetel) = kiserok_atirasa(
+        keres.gyorstar.as_deref(),
+        &keres.gyoker,
+        &mut athelyezesek,
+        keres.forras,
+        kesz.uj,
+        kesz.maradek,
+    );
+    let elkuldve = ki.send(Uzenet::Kesz(kesz)).is_ok();
+    atvetelre_var(atvetel, elkuldve, keres.gyorstar.as_deref());
+    Uzenet::Semmi
+}
+
+/// Az index átírására várakozó áthelyezés.
+pub(super) struct Atvetel {
+    nyugta: mpsc::Receiver<()>,
+    regi: PathBuf,
+    uj: PathBuf,
+}
+
+/// Az áthelyezett vagy átnevezett (#968) mappa kísérőadatai: szerkesztések, bélyegképek, a figyelt
+/// és kizárt mappák listái, és a mappafigyelő átírási sora. A `Kesz` a felületé, az `Atvetel`
+/// pedig az [`atvetelre_var`]-é.
+pub(super) fn kiserok_atirasa(
+    gyorstar: Option<&Path>,
+    gyoker: &Path,
+    athelyezesek: &mut Vec<(PathBuf, PathBuf)>,
+    regi: PathBuf,
+    uj: PathBuf,
+    maradek: Option<PathBuf>,
+) -> (Box<Kesz>, Atvetel) {
+    belyeg_szerkesztes::mappat_atir(&regi, &uj);
+    let mut kivul = !uj.starts_with(feloldott_gyoker(gyoker));
+    if let Some(gyorstar) = gyorstar {
+        belyegeket_athelyez(gyorstar, &regi, &uj);
+        kivul = listakat_atir(gyorstar, gyoker, &regi, &uj);
     }
-    athelyezesek.push((keres.forras.clone(), kesz.uj.clone()));
+    athelyezesek.push((regi.clone(), uj.clone()));
     let (nyugta, nyugta_be) = mpsc::channel();
-    let (regi, uj) = (keres.forras.clone(), kesz.uj.clone());
-    let eredmeny = Uzenet::Kesz(Box::new(Kesz {
-        regi: keres.forras,
-        uj: kesz.uj,
+    let atvetel = Atvetel {
+        nyugta: nyugta_be,
+        regi: regi.clone(),
+        uj: uj.clone(),
+    };
+    let kesz = Box::new(Kesz {
+        regi,
+        uj,
         kivul,
-        maradek: kesz.maradek,
+        maradek,
         nyugta,
-    }));
-    // a nyugta nélkül eldobott üzenet azt jelenti, hogy a program közben kilépett vagy nincs
-    // kereső: ilyenkor itt íródik át az index, különben a mappa a csak ott élő adatait elvesztené
-    let atvette = ki.send(eredmeny).is_ok()
+    });
+    (kesz, atvetel)
+}
+
+/// Megvárja, hogy a felület átvegye az áthelyezést. A nyugta nélkül eldobott üzenet azt jelenti,
+/// hogy a program közben kilépett vagy nincs kereső: ilyenkor itt íródik át az index, különben a
+/// mappa a csak ott élő adatait elvesztené.
+pub(super) fn atvetelre_var(atvetel: Atvetel, elkuldve: bool, gyorstar: Option<&Path>) {
+    let atvette = elkuldve
         && !matches!(
-            nyugta_be.recv_timeout(NYUGTA_VARAKOZAS),
+            atvetel.nyugta.recv_timeout(NYUGTA_VARAKOZAS),
             Err(RecvTimeoutError::Disconnected)
         );
-    if let (false, Some(gyorstar)) = (atvette, keres.gyorstar.as_deref()) {
-        indexet_atir(&gyorstar.join(INDEX_FAJL), &regi, &uj);
+    if let (false, Some(gyorstar)) = (atvette, gyorstar) {
+        indexet_atir(&gyorstar.join(INDEX_FAJL), &atvetel.regi, &atvetel.uj);
     }
-    Uzenet::Semmi
 }
 
 /// A választott célmappa a bejárás útalakjában (a PicasaPy `normalize_path`-a): a jelképes link
@@ -287,6 +327,13 @@ fn listakat_atir(gyorstar: &Path, gyoker: &Path, regi: &Path, uj: &Path) -> bool
         .any(|ut| uj.starts_with(feloldott_utvonal(&ut)))
 }
 
+impl Kesz {
+    /// Az áthelyezett mappa új útja.
+    pub(super) fn uj(&self) -> &Path {
+        &self.uj
+    }
+}
+
 impl AthelyezesKezelo {
     /// Az ismert mappákat háttérszálon kéri le; addig csak a rendszerutak védettek.
     pub(super) fn vedettek_betoltese(&mut self) {
@@ -425,7 +472,7 @@ impl Kezelo {
 
     /// A mappa az új helyén jelenik meg: a kijelölés rajta marad, a betöltött bélyegképek és az
     /// útvonalhoz kötött adatok vele mennek.
-    fn mappa_athelyezve(&mut self, app: &AppWindow, kesz: Kesz) {
+    pub(super) fn mappa_athelyezve(&mut self, app: &AppWindow, kesz: Kesz) {
         // a figyelőnek az áthelyezés előtt elküldött eredményei még a régi utakról szólnak
         self.eredmenyek(app);
         let regiek = self.teljes_konyvtar();
@@ -447,8 +494,12 @@ impl Kezelo {
         let mut atirt: Vec<Mappa> = regiek
             .into_iter()
             .map(|mappa| Mappa {
+                // az átnevezett mappa neve az új névre vált, az áthelyezetté nem változik
+                nev: match uj.file_name() {
+                    Some(nev) if mappa.ut == regi => nev.to_string_lossy().into_owned(),
+                    _ => mappa.nev,
+                },
                 ut: atirt_ut(&mappa.ut, &regi, &uj).unwrap_or(mappa.ut),
-                nev: mappa.nev,
                 fotok: mappa
                     .fotok
                     .into_iter()
@@ -495,7 +546,7 @@ impl Kezelo {
 
 #[cfg(test)]
 #[path = "athelyezes_felulet_mappa_tesztek.rs"]
-mod tesztek;
+pub(super) mod tesztek;
 
 #[cfg(test)]
 #[path = "athelyezes_felulet_mappa_allapot_tesztek.rs"]

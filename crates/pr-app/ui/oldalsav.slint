@@ -337,6 +337,9 @@ export component Oldalsav inherits Rectangle {
                     }
                     if (root.fa-nezet && mappa.van_gyerek && mappa.fajta != "collection" && mappa.fajta != "year" && mappa.fajta != "hidden") {
                         root.fa-ag-kapcsol(i);
+                    } else if (mappa.fajta == "folder") {
+                        // a levélsor (lapos nézetben minden mappasor) a tulajdonságokat nyitja (#968)
+                        AthelyezesAllapot.mappa-tulajdonsag-kert(mappa.ut);
                     }
                 }
                 // jobb kattintás a mappán: helyi menü, a kijelölés nem változik

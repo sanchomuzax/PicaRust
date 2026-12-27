@@ -230,24 +230,32 @@ impl Kezelo {
 
     pub(super) fn torles_kesz(&mut self, app: &AppWindow, toroltek: &[PathBuf]) {
         let torolt: HashSet<&Path> = toroltek.iter().map(PathBuf::as_path).collect();
-        let elso_kijelolt = {
+        // a törölt kép azonosítója és a látott sorrendbeli helye: keresés közben a kettő más
+        let (elso_kijelolt, elso_hely) = {
             let a = self.allapot.borrow();
-            app.get_nezo_nyitva()
+            let nezett = app
+                .get_nezo_nyitva()
                 .then_some(a.nezett)
                 .flatten()
                 .filter(|id| {
                     a.fotok
                         .get(*id)
                         .is_some_and(|f| torolt.contains(f.ut.as_path()))
-                })
-                .unwrap_or_else(|| self.kijeloles.kijelolt().iter().min().copied().unwrap_or(0))
+                });
+            let idk = nezett.map_or_else(|| self.kijeloles.kijelolt().to_vec(), |id| vec![id]);
+            let hely = idk.iter().filter_map(|&id| a.foto_helye(id)).min();
+            (idk.iter().min().copied().unwrap_or(0), hely)
         };
         let beragadt_nezo = {
             let a = self.allapot.borrow();
             // a kép után nincs több látszó kép: a nagy kép az utolsó marad
             let utolso = app.get_nezo_nyitva()
                 && a.nezett.is_some_and(|id| {
-                    (id + 1..a.fotok.len()).all(|kov| a.foto_helye(kov).is_none())
+                    let utana_nincs = a.foto_helye(id).map_or_else(
+                        || (id + 1..a.fotok.len()).all(|kov| a.foto_helye(kov).is_none()),
+                        |hely| hely + 1 >= a.lathato_db(),
+                    );
+                    utana_nincs
                         && a.fotok
                             .get(id)
                             .is_some_and(|f| torolt.contains(f.ut.as_path()))
@@ -271,9 +279,16 @@ impl Kezelo {
         let allapot = self.allapot.borrow();
         let db = allapot.fotok.len();
         let lathato = |id: &usize| allapot.foto_helye(*id).is_some();
-        let kovetkezo = (elso_kijelolt.min(db)..db)
-            .find(lathato)
-            .or_else(|| (0..elso_kijelolt.min(db)).rev().find(lathato));
+        // ugyanazon a látott helyen álló kép, a lista végén az utolsó
+        let kovetkezo = match elso_hely {
+            Some(hely) => allapot
+                .lathato_db()
+                .checked_sub(1)
+                .and_then(|utolso| allapot.foto_a_helyen(hely.min(utolso))),
+            None => (elso_kijelolt.min(db)..db)
+                .find(lathato)
+                .or_else(|| (0..elso_kijelolt.min(db)).rev().find(lathato)),
+        };
         drop(allapot);
         self.kijeloles
             .kijelol_listat(kovetkezo.into_iter().collect());
@@ -312,7 +327,7 @@ impl Kezelo {
     }
 
     /// A betöltés sorában álló mappadarabok nélkül a lista még nem a teljes képtár.
-    fn sorban_allokkal(&self, mut mappak: Vec<Mappa>) -> Vec<Mappa> {
+    pub(super) fn sorban_allokkal(&self, mut mappak: Vec<Mappa>) -> Vec<Mappa> {
         for utemezett in &self.mappa_sor {
             match mappak.last_mut() {
                 Some(utolso) if utolso.ut == utemezett.mappa.ut => {
@@ -353,7 +368,7 @@ impl Kezelo {
 
     /// Az új képtárat átadja az oldalsávnak, a rácsnak és a keresésnek. `betoltott` a rácsba már
     /// bekerült rész, ha a teljes lista a sorban álló mappákat is tartalmazza.
-    fn konyvtarat_cserel(
+    pub(super) fn konyvtarat_cserel(
         &mut self,
         app: &AppWindow,
         valtozasok: &Valtozasok,

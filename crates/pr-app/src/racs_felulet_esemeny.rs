@@ -22,6 +22,10 @@ pub(crate) enum FeluletiEsemeny {
     KijelolesTorlese,
     CellaMeret(f32),
     PicasaMappakUjratoltese(PathBuf),
+    /// Egy mappa rendezése kész (#935): csak ez a mappa olvasódott újra.
+    MappaRendezesKesz(crate::munkasok::Mappa),
+    /// Mappasorrend-írási hiba a munkás szálról (#935).
+    MappaRendezesHiba(String),
     /// Importálás utáni újraolvasás: parancssori gyökérnél az importált célmappát is tölti (#777).
     ImportUtaniUjratoltes(PathBuf, Vec<PathBuf>),
     LeirasSzerkesztve(usize, String),
@@ -37,6 +41,7 @@ pub(crate) enum FeluletiEsemeny {
     AtnevezesKerelem,
     /// Mappa > Áthelyezés és a mappa helyi menüinek ugyanilyen pontja (#937).
     MappaAthelyezesKerelem(PathBuf),
+    MappaTulajdonsagKerelem(PathBuf),
     /// Fájl > Kép exportálása mappába, Ctrl+Shift+S vagy a tálca gombja (#738).
     ExportalasKerelem,
     /// Létrehozás > Beállítás háttérképként… (#930).

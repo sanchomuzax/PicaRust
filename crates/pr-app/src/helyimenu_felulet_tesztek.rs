@@ -477,6 +477,7 @@ fn csak_a_vegrehajthato_tetel_el_a_tobbi_szurke() -> Result<(), String> {
     assert_eq!(
         elo,
         BTreeSet::from([
+            "folderMenuEditDescription".to_string(),
             "folderMenuSelectAll".to_string(),
             "folderMenuClearSelection".to_string(),
             "folderMenuInvertSelection".to_string(),
@@ -489,6 +490,13 @@ fn csak_a_vegrehajthato_tetel_el_a_tobbi_szurke() -> Result<(), String> {
             "folderContextMenuMoveToCollectionBuiltin_WebAlbums".to_string(),
             "folderContextMenuNewCollection".to_string(),
             "folderMenuHideFolder".to_string(),
+            // a Mappa rendezése almenü hat pontja (#935)
+            "folderMenuSortByName".to_string(),
+            "folderMenuSortByDate".to_string(),
+            "folderMenuSortBySize".to_string(),
+            "folderMenuSortByColor".to_string(),
+            "folderMenuSortByPriority".to_string(),
+            "folderMenuSortReverse".to_string(),
         ])
     );
     // minden mappa a Mappák gyűjteményben van
@@ -603,8 +611,12 @@ fn a_szurke_tetelre_kattintas_semmit_nem_valtoztat() -> Result<(), String> {
     helyi.proba.billentyuzik("Esc")?;
     let mappa = helyi.menut_nyit(helyi.mappasor_kozepe(0))?;
     // a mappa parancsai közül az Összes kijelölése, a Megfordítás és a Keresés a lemezen aktív,
-    // a Mappa elrejtése, a gyűjteményeknél öt áthelyezési cél és az Új gyűjtemény él
-    assert_eq!(tiltottakra_kattint(&helyi, &mappa)?, 20 + 8 + 6 - 4 - 6);
+    // a Mappa elrejtése, a gyűjteményeknél öt áthelyezési cél, az Új gyűjtemény, a
+    // Mappa rendezése almenü hat pontja (#935) és a Mappaleírás szerkesztése (#968) él
+    assert_eq!(
+        tiltottakra_kattint(&helyi, &mappa)?,
+        20 + 8 + 6 - 4 - 6 - 6 - 1
+    );
     assert!(helyi.megnyitott.borrow().is_empty());
     assert!(helyi.proba.nezet_valasztasok.borrow().is_empty());
     assert!(helyi.proba.mappa_valasztasok.borrow().is_empty());

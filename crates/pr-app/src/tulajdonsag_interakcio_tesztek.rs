@@ -206,7 +206,7 @@ fn a_hosszu_szokoz_nelkuli_utvonal_tobb_sorba_tordel() -> Result<(), String> {
         .downcast_ref::<slint::VecModel<crate::TulajdonsagSor>>()
         .ok_or("a panel sorai nem VecModelben állnak")?
         .set_vec(vec![
-            sor("Fájl útvonala", "W".repeat(200)),
+            sor("Hely", "W".repeat(200)),
             sor("Fájlméret", "1 KB".to_owned()),
         ]);
     let kep = {
@@ -309,6 +309,109 @@ fn a_fejlec_gombjai_fole_allva_megjelenik_a_sugo() -> Result<(), String> {
         assert!(krem(&rajzol(&mut proba)) > 500, "x={x}");
     }
     Ok(())
+}
+
+// az eredeti Picasa a fájl helyét Hely, a kulcsszavakat Címkék néven mutatja,
+// a címke már az adatsor előállítása közben így készül
+#[test]
+fn a_panel_cimkei_az_eredeti_picasa_feliratai() -> Result<(), String> {
+    let mut proba = nyitott_panel()?;
+    // a sorokat háttérszál olvassa, a menükattintás után megérkeznek
+    for _ in 0..500 {
+        let _ = rajzol(&mut proba);
+        if proba
+            .app
+            .global::<TulajdonsagAllapot>()
+            .get_sorok()
+            .row_count()
+            > 0
+        {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    let cimkek: Vec<String> = proba
+        .app
+        .global::<TulajdonsagAllapot>()
+        .get_sorok()
+        .iter()
+        .map(|sor| sor.cimke.to_string())
+        .collect();
+    assert_eq!(
+        cimkek.first().map(String::as_str),
+        Some("Hely"),
+        "{cimkek:?}"
+    );
+    assert!(
+        !cimkek
+            .iter()
+            .any(|cimke| cimke == "Fájl útvonala" || cimke == "Kulcsszavak"),
+        "{cimkek:?}"
+    );
+    Ok(())
+}
+
+/// Kijelölés nélkül a szöveg a panel közepén áll, a futó PicasaPy képéhez mérve. A próba a szöveg
+/// helyét méri, a betűk alakját nem: a PicasaPy dőlt betűje a beágyazott Open Sansban nincs meg.
+#[test]
+fn kijeloles_nelkul_a_szoveg_helye_a_picasapyval_egyezik() -> Result<(), String> {
+    const HELY: (usize, usize) = (722, 300);
+    let mut proba = Proba::uj_gyorstarral(680, PathBuf::from(".tmp/905-fiok"))?;
+    // az Alt+Enter kijelölés nélkül nem nyit, a menüpont igen
+    proba.menupont_kattintas("menuView", "menuViewProperties")?;
+    proba.kezelo.utem(&proba.app);
+    let panel = proba.app.global::<TulajdonsagAllapot>();
+    assert!(panel.get_nyitva());
+    assert!(!panel.get_van_kijeloles());
+    let kep = rajzol(&mut proba);
+    let minta = image::open(crate::kepernyokep::picasapy_referencia_fajl(
+        "picasapy-tulajdonsagok/ures.png",
+    )?)
+    .map_err(|hiba| hiba.to_string())?
+    .into_rgb8();
+    let (szel, mag) = minta.dimensions();
+    let kivagas = |le: usize| {
+        image::RgbImage::from_fn(szel, mag, |x, y| {
+            let p = kep[(HELY.1 + le + y as usize) * 1000 + HELY.0 + x as usize];
+            image::Rgb([p.r, p.g, p.b])
+        })
+    };
+    let elvart = szoveg_kerete(&minta)?;
+    let sajat = szoveg_kerete(&kivagas(0))?;
+    assert!(
+        kozel(sajat, elvart),
+        "a szöveg kerete (bal, felső, alsó): {sajat:?}, a PicasaPy-ban: {elvart:?}"
+    );
+    let csuszott = szoveg_kerete(&kivagas(4))?;
+    assert!(
+        !kozel(csuszott, elvart),
+        "a 4 képponttal elcsúszott szöveg is átmenne: {csuszott:?}"
+    );
+    Ok(())
+}
+
+/// A háttértől elütő képpontok bal, felső és alsó határa, a panel 1 képpontos szegélye nélkül.
+fn szoveg_kerete(kep: &image::RgbImage) -> Result<(u32, u32, u32), String> {
+    let hatter = kep.get_pixel(4, 4).0;
+    let elut = |p: &image::Rgb<u8>| p.0.iter().zip(hatter).any(|(a, b)| a.abs_diff(b) > 40);
+    let (szel, _) = kep.dimensions();
+    let pontok: Vec<(u32, u32)> = kep
+        .enumerate_pixels()
+        .filter(|(x, _, p)| (4..szel - 4).contains(x) && elut(p))
+        .map(|(x, y, _)| (x, y))
+        .collect();
+    let bal = pontok.iter().map(|p| p.0).min();
+    let felso = pontok.iter().map(|p| p.1).min();
+    let also = pontok.iter().map(|p| p.1).max();
+    match (bal, felso, also) {
+        (Some(bal), Some(felso), Some(also)) => Ok((bal, felso, also)),
+        _ => Err("nincs szöveg a képen".to_string()),
+    }
+}
+
+/// Egy képpont eltérés a betűk élsimításából adódhat, a dőlés miatt balra kettő.
+fn kozel(a: (u32, u32, u32), b: (u32, u32, u32)) -> bool {
+    a.0.abs_diff(b.0) <= 2 && a.1.abs_diff(b.1) <= 1 && a.2.abs_diff(b.2) <= 1
 }
 
 fn nyitott_panel() -> Result<Proba, String> {

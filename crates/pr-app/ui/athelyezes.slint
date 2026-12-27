@@ -7,6 +7,7 @@ import { NaptarNap } from "naptar.slint";
 import { VagasAllapot } from "vagas.slint";
 import { VagasParbeszedReteg } from "vagas_parbeszedek.slint";
 import { FigyelmeztetoAllapot, FigyelmeztetoReteg } from "figyelmezteto.slint";
+import { KetkepAllapot, KetkepKerdesReteg } from "ketkep.slint";
 import { ImportalasAllapot, ImportalasPopupReteg } from "importalas.slint";
 import { KepalairasAllapot, KepalairasKerdes } from "kepalairas.slint";
 import { SzovegAllapot, FeliratAtvetelKerdes } from "szoveg_panel.slint";
@@ -21,6 +22,8 @@ export global AthelyezesAllapot {
     callback uj-mappa-kert(bool);
     // Fájl > Átnevezés (F2) és Kép menü Átnevezés (#599)
     callback mappa-athelyezes-kert(string);
+    // Mappa tulajdonságai (#968): dupla kattintás a mappasoron és a két menüpont
+    callback mappa-tulajdonsag-kert(string);
     // fut egy mappaáthelyezés (a nyitott mappaválasztót is beleértve)
     in property <bool> mappa-mozog;
     callback atnevezes-kert(); pure callback atnevezes-szures(string, string) -> string;
@@ -540,6 +543,13 @@ export component ModalisRetegek inherits Rectangle {
         height: root.height;
     }
     if IdobelyegAllapot.halad: IdobelyegHaladas {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+    }
+    // a kétképes nézet kérdése (#955) a teljes ablakon, a PicasaPy helyén
+    if KetkepAllapot.kerdes != 0: KetkepKerdesReteg {
         x: 0px;
         y: 0px;
         width: root.width;

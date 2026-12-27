@@ -1,5 +1,6 @@
 // A rács és az üres rács állapota.
 import { HelyiMenuAllapot } from "helyimenu.slint";
+import { DiavetitesAllapot } from "diavetites.slint";
 import { AthelyezesAllapot } from "athelyezes.slint";
 import { RacsFejlec } from "racsfejlec.slint";
 import { RacsGorgeto } from "racsgorgeto.slint";
@@ -28,6 +29,8 @@ export struct Sor {
     leiras: string,
     leiras-valtozat: int,
     csillagos-db: int,
+    // a fejléc mappájának útvonala (a jobb gombos mappa-menü célja)
+    mappa-ut: string,
     // a sor alatt a következő mappacsoport előtti térköz
     koz: bool,
     // a sor teteje a lista tetejétől (`elrendezes::sor_teteje`)
@@ -93,6 +96,18 @@ export component Racs inherits Rectangle {
 
     // Rácssorok: a 135 px-es mappafejléc és a felirattól függő képsorok; a mappacsoport utolsó
     // sora alatt 14 px a térköz (az `elrendezes.rs` ugyanígy számol).
+    // a sorok alatti üres terület jobb gombja is a kiválasztott mappa menüje; a sorok és a
+    // fejlécek területe e fölött áll, ezért ott nem ez sül el
+    TouchArea {
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.up && event.button == PointerEventButton.right) {
+                HelyiMenuAllapot.mappa-ut = "";
+                HelyiMenuAllapot.racs-mappa-kerve(
+                    self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+            }
+        }
+    }
+
     racs := Flickable {
         x: 0px;
         y: 0px;
@@ -127,6 +142,13 @@ export component Racs inherits Rectangle {
                 }
                 csillagozottak-kerve => {
                     root.csillagozottak-kerve();
+                }
+                menu-kerve(x, y) => {
+                    HelyiMenuAllapot.mappa-ut = sor.mappa-ut;
+                    HelyiMenuAllapot.racs-mappa-kerve(x, y);
+                }
+                lejatszas-kerve => {
+                    DiavetitesAllapot.mappa-indits(sor.mappa-ut);
                 }
                 fokusz-valtozott(aktiv) => {
                     if (aktiv) {
@@ -354,6 +376,11 @@ export component Racs inherits Rectangle {
                         let oszlop = self.oszlop-a-pontban();
                         if (oszlop >= 0) {
                             HelyiMenuAllapot.kep-kerve(sor.cellak[oszlop].id, sor.cellak[oszlop].kijelolt,
+                                self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                        } else {
+                            // üres terület a képek között és mellett: a kiválasztott mappa menüje
+                            HelyiMenuAllapot.mappa-ut = "";
+                            HelyiMenuAllapot.racs-mappa-kerve(
                                 self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
                         }
                     }
