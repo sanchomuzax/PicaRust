@@ -282,6 +282,23 @@ fn szinkron(app: &AppWindow, panel_nyitva: bool) {
     });
 }
 
+/// Kötegelt feliratmutatás vagy -rejtés a nézett képen (#944): csak a láthatóság változik,
+/// a kép és a szerkesztő előzménye marad.
+pub(crate) fn lathatosag_valtozott(app: &AppWindow, foto: &Path, lathato: bool) {
+    let sajat = SZOVEG.with(|allapot| {
+        let mut a = allapot.borrow_mut();
+        let sajat = a.foto.as_deref() == Some(foto);
+        if sajat {
+            a.aktiv = lathato;
+        }
+        sajat
+    });
+    if sajat {
+        let panel_nyitva = app.get_szerkeszto_allapot().aktiv_eszkoz == "text";
+        szinkron(app, panel_nyitva);
+    }
+}
+
 /// A háttérben beolvasott blokkok átvétele, ha még mindig ezt a képet nézik.
 pub(crate) fn nezett_betoltve(
     app: &AppWindow,

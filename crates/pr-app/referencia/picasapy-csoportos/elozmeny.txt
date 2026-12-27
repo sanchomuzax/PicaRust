@@ -1,0 +1,2 @@
+forgatas_elott canUndo=True canRedo=True
+forgatas_utan canUndo=True canRedo=True

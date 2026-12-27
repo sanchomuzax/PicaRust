@@ -35,7 +35,7 @@ impl Drop for SajatIras {
 }
 
 /// A mappákban futó írások száma és a befejezettek összege.
-fn allas(mappak: &HashSet<PathBuf>) -> (usize, u64) {
+pub(crate) fn allas(mappak: &HashSet<PathBuf>) -> (usize, u64) {
     let irasok = IRASOK.lock().unwrap_or_else(PoisonError::into_inner);
     mappak
         .iter()

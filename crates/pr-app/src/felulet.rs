@@ -32,24 +32,25 @@ pub(crate) mod elso_inditas_felulet;
 #[path = "kereses_felulet.rs"]
 pub(crate) mod kereses_felulet;
 use kereses_felulet::KeresesKezelo;
-#[path = "felulet_diavetites_varas.rs"]
-mod diavetites_varas;
-#[path = "konyvtar_valtozas.rs"]
-pub(crate) mod konyvtar_valtozas;
-#[path = "rejtett_kepek_felulet.rs"]
-pub(crate) mod rejtett_kepek_felulet;
-
 #[path = "allapotsor.rs"]
 mod allapotsor;
 #[path = "athelyezes_felulet.rs"]
 pub(crate) mod athelyezes_felulet;
+#[path = "felulet_diavetites_varas.rs"]
+mod diavetites_varas;
 #[path = "felulet_indulo.rs"]
 pub(crate) mod felulet_indulo;
 #[path = "importalas_felulet.rs"]
 pub(crate) mod importalas_felulet;
+#[path = "konyvtar_valtozas.rs"]
+pub(crate) mod konyvtar_valtozas;
+#[path = "rejtett_kepek_felulet.rs"]
+pub(crate) mod rejtett_kepek_felulet;
 use felulet_indulo::{kovetkezo_mappa_utem, InduloAllapot, UtemezettMappa};
 #[path = "belyegkep_felulet.rs"]
 mod belyegkep_felulet;
+#[path = "csoportos_szerkesztes_felulet.rs"]
+pub(crate) mod csoportos_szerkesztes_felulet;
 #[path = "effektus_vagolap_felulet.rs"]
 pub(crate) mod effektus_vagolap_felulet;
 #[path = "felulet_ertesito.rs"]
@@ -105,7 +106,6 @@ pub(crate) struct Kezelo {
     tulajdonsag: crate::tulajdonsag_felulet::TulajdonsagFelulet,
     pub(crate) idobelyeg: idobelyeg_felulet::IdobelyegKezelo,
 }
-
 impl Kezelo {
     pub(crate) fn uj_kepernyokephez(
         app: &AppWindow,
@@ -127,14 +127,12 @@ impl Kezelo {
             felirat_mod,
         )
     }
-
     /// A képernyőkép explicit kapcsolója megelőzi az elmentett feliratmódot.
     pub(crate) fn felirat_mod_kapcsolo_megadva(&mut self) {
         self.oldalsav_kezelo
             .borrow_mut()
             .felirat_mod_felhasznaloi_valtas = true;
     }
-
     /// Az üres modelleket az ablakhoz köti; a tartalom a háttérszálak eredményeivel érkezik.
     fn uj(
         app: &AppWindow,
@@ -683,6 +681,8 @@ pub fn futtat(beallitas: &Beallitas) -> Result<(), slint::PlatformError> {
     nezo_felulet::egyeni_aranyok_betoltese(beallitas.gyorstar.clone(), eredmeny_ki.clone());
     kezelo.inditsd_a_keresot(&app, &beallitas.gyorstar);
     crate::menusor_felulet::bekot(&app);
+    let _csoportos =
+        csoportos_szerkesztes_felulet::bekot_kezelo(&app, &kezelo, &beallitas.gyorstar);
     let _effektus = effektus_vagolap_felulet::bekot(&app, &kezelo);
     crate::figyelmezteto_felulet::bekot(&app, &kezelo.allapot, &beallitas.gyorstar);
     let _beallitasok = crate::beallitasok_felulet::bekot_kezelo(&app, &kezelo);
@@ -724,7 +724,6 @@ pub fn futtat(beallitas: &Beallitas) -> Result<(), slint::PlatformError> {
     naplo("ablak bezarva");
     Ok(())
 }
-
 /// A Picasa-átvétel mentése után a képtár újraolvasását kéri a felület eseménysorától.
 pub(crate) fn picasa_ujratoltes_kerese(
     felulet_ki: Sender<FeluletiEsemeny>,
@@ -732,7 +731,6 @@ pub(crate) fn picasa_ujratoltes_kerese(
 ) -> impl Fn() + 'static {
     move || drop(felulet_ki.send(FeluletiEsemeny::PicasaMappakUjratoltese(gyorstar.clone())))
 }
-
 fn visszahivasok(
     app: &AppWindow,
     allapot: &Rc<RefCell<Allapot>>,
