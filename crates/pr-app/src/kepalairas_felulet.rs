@@ -18,7 +18,7 @@ use crate::{naplo, AppWindow, HibasavAllapot, KepalairasAllapot};
 
 struct Vezerlo {
     allapot: Rc<RefCell<Allapot>>,
-    iro: FeliratIro,
+    iro: Rc<FeliratIro>,
     /// A begépelés kezdetekor nézett kép és az addigi átnevezések száma: ide megy a mentés,
     /// akkor is, ha közben lapoztak vagy a fájlt átnevezték.
     cel: RefCell<Option<(PathBuf, usize)>>,
@@ -126,9 +126,14 @@ pub(super) fn bekot(
     ki: &Sender<Eredmeny>,
     beallitas_iro: Option<Rc<BeallitasIro>>,
 ) {
+    // a saját átnevezés utáni feliratátvitel ugyanennek az írónak a sorában fut (#922)
+    let iro = Rc::new(FeliratIro::indit(ki.clone()));
+    allapot
+        .borrow_mut()
+        .felirat_iro_beallit(Rc::downgrade(&iro));
     let vezerlo = Rc::new(Vezerlo {
         allapot: Rc::clone(allapot),
-        iro: FeliratIro::indit(ki.clone()),
+        iro,
         cel: RefCell::default(),
         fuggoben: RefCell::default(),
         sorszam: Cell::new(0),
@@ -189,10 +194,16 @@ pub(crate) fn mentes_kesz(
     allapot: &RefCell<Allapot>,
     mentve: Mentve,
 ) -> Vec<usize> {
-    let Mentve { keres, eredmeny } = mentve;
+    let Mentve {
+        keres,
+        eredmeny,
+        eltunt,
+    } = mentve;
     let valtozott = match eredmeny {
         Ok(()) => {
             let mut allapot = allapot.borrow_mut();
+            // a program saját átnevezése a régi néven kikötött feliratot is viszi (#922)
+            allapot.felirat_kiirva(&keres, eltunt);
             // a közben átnevezett kép felirata az új néven él tovább
             let ut = allapot.mai_ut(keres.ut, keres.ettol);
             let mut adatok = allapot.felirat_adatok().clone();
