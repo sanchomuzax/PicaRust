@@ -1,6 +1,7 @@
 //! A Kép menü Csoportos szerkesztés almenüje (#944): a tételek a kijelölt
 //! képekre, nézőben a nézett képre hatnak, mappánként egy írással,
-//! háttérszálon, panellel és egy lépéses visszavonással.
+//! háttérszálon, panellel és egy lépéses visszavonással. A tükrözés és a csillag (#987) ugyanezen
+//! a kötegen megy (`csoportos_jelek.rs`).
 use super::racs_felulet::FeluletiEsemeny;
 use crate::effekt_katalogus::{ful_csempei, ELSO_FUL};
 use crate::felulet_generalt::CsoportosSzerkesztesAllapot;
@@ -18,6 +19,9 @@ use std::sync::mpsc::{self, Sender};
 use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::Duration;
+#[path = "csoportos_jelek.rs"]
+pub(crate) mod jelek;
+use jelek::Csillagozas;
 const VIDEO_SZOVEG: &str = "Néhány képet nem sikerült módosítani a fájltípusa miatt. \
     Megjegyzendő, hogy mozgóképekre nem lehet effektusokat alkalmazni.";
 const FORGATAS_SZOVEG: &str = "Egy vagy több képet nem lehetett elforgatni a fájltípus miatt.";
@@ -28,6 +32,9 @@ pub(crate) enum CsoportosParancs {
     Effekt(&'static str),
     Forgatas(i32),
     Szoveg(bool),
+    /// A `flipped=` váltandó bitje.
+    Tukrozes(u8),
+    Csillag(Csillagozas),
     Visszavonas,
 }
 use CsoportosParancs::*;
@@ -45,6 +52,11 @@ const TETELEK: &[(&str, CsoportosParancs)] = &[
     ("menuPictureShowText", Szoveg(true)),
     ("menuPictureHideText", Szoveg(false)),
     ("menuEditUndoBatchEdit", Visszavonas),
+    // billentyűről és helyi menüből jönnek (`jelek`), menüsorbeli tételük nincs
+    ("jelTukrozesVizszintes", Tukrozes(1)),
+    ("jelTukrozesFuggoleges", Tukrozes(2)),
+    ("jelCsillagValtas", Csillag(Csillagozas::Valt)),
+    ("jelCsillagozas", Csillag(Csillagozas::Hozzaad)),
 ];
 impl CsoportosParancs {
     pub(crate) fn azonosito(&self) -> &'static str {
@@ -122,6 +134,8 @@ struct Kesz {
     hiba: Option<String>,
     /// A forgatás új lépésszáma képenként, a néző frissítéséhez.
     forgatasok: HashMap<PathBuf, i32>,
+    /// A csillag új állapota képenként, a rács azonnali frissítéséhez.
+    csillagok: HashMap<PathBuf, bool>,
 }
 type IniEredmeny<T> = Result<T, IniError>;
 /// Egy mappa elkészült: az írt képei, a neve, a kész és az összes mappa száma.
@@ -156,6 +170,7 @@ fn koteg(
         figyelmeztetes,
         hiba: Some(hiba),
         forgatasok: HashMap::new(),
+        csillagok: HashMap::new(),
     };
     let csoportok = match csoportok(&kepek) {
         Ok(csoportok) => csoportok,
@@ -213,6 +228,7 @@ fn koteg(
         figyelmeztetes,
         hiba: None,
         forgatasok: HashMap::new(),
+        csillagok: HashMap::new(),
     }
 }
 fn alkalmaz(utak: &[PathBuf], effekt: &str, jel: &AtomicBool, haladas: &Haladas<'_>) -> Kesz {
@@ -350,28 +366,38 @@ fn celkepek(app: &AppWindow, allapot: &Rc<RefCell<Allapot>>) -> Vec<PathBuf> {
         Err(_) => Vec::new(),
     }
 }
+/// A rács az írás után azonnal az új állapotot mutatja: a forgatott és tükrözött kép bélyegképe
+/// újra elkészül, a csillag jele a kiírt állapotot követi.
 fn sorok_frissitese(
     allapot: &Rc<RefCell<Allapot>>,
     ki: &Sender<FeluletiEsemeny>,
-    utak: &[PathBuf],
+    parancs: CsoportosParancs,
+    kesz: &Kesz,
 ) {
-    let Ok(allapot) = allapot.try_borrow() else {
+    let Ok(mut allapot) = allapot.try_borrow_mut() else {
         return;
     };
-    let mut sorok: Vec<usize> = Vec::new();
-    for (id, _foto) in allapot
-        .fotok
-        .iter()
-        .enumerate()
-        .filter(|(_, f)| utak.contains(&f.ut))
-    {
-        let sor = allapot
-            .foto_helye(id)
-            .and_then(|h| crate::elrendezes::foto_sora(&allapot.sorok, h));
-        if let Some(sor) = sor.filter(|sor| !sorok.contains(sor)) {
-            sorok.push(sor);
-        }
-    }
+    let mut sorok: Vec<usize> = match parancs {
+        Forgatas(_) | Tukrozes(_) => kesz
+            .utak
+            .iter()
+            .filter_map(|ut| allapot.belyeg_ujrakerese(ut))
+            .collect(),
+        Csillag(_) => jelek::csillagok_atvezetese(&mut allapot, &kesz.csillagok),
+        Effekt(_) | Szoveg(_) | Visszavonas => allapot
+            .fotok
+            .iter()
+            .enumerate()
+            .filter(|(_, f)| kesz.utak.contains(&f.ut))
+            .filter_map(|(id, _)| {
+                allapot
+                    .foto_helye(id)
+                    .and_then(|h| crate::elrendezes::foto_sora(&allapot.sorok, h))
+            })
+            .collect(),
+    };
+    sorok.sort_unstable();
+    sorok.dedup();
     if !sorok.is_empty() {
         let _ = ki.send(FeluletiEsemeny::SorokValtoztak(sorok));
     }
@@ -470,6 +496,10 @@ fn munka(
         Szoveg(lathato) => {
             Box::new(move || szoveg_lathatosag(&utak, lathato, &megszakitva, &haladas))
         }
+        Tukrozes(bit) => Box::new(move || jelek::tukroz(&utak, bit, &megszakitva, &haladas)),
+        Csillag(mod_ertek) => {
+            Box::new(move || jelek::csillagoz(&utak, mod_ertek, &megszakitva, &haladas))
+        }
         Visszavonas => Box::new(move || visszavonas(&korabbi, &megszakitva, &haladas)),
     }
 }
@@ -480,6 +510,7 @@ fn futtat(munka: Munka) -> Kesz {
         figyelmeztetes: None,
         hiba: Some("a művelet váratlanul megállt".into()),
         forgatasok: HashMap::new(),
+        csillagok: HashMap::new(),
     })
 }
 /// A panel mappaneve középen rövidítve (`Text.ElideMiddle`); a szélességet a rejtett mérő adja.
@@ -505,11 +536,17 @@ fn indit(
     let (parancs, utak, _) = &keres;
     let parancs = *parancs;
     if parancs != Visszavonas {
-        let kepek: Vec<PathBuf> = utak.iter().filter(|u| !video_e(u)).cloned().collect();
-        // a forgatás figyelmeztetése a PicasaPy szerint előre, az effekté a végén jön
+        // a csillag videóra is hat, a többi parancs kihagyja
+        let videora_is = matches!(parancs, Csillag(_));
+        let kepek: Vec<PathBuf> = utak
+            .iter()
+            .filter(|u| videora_is || !video_e(u))
+            .cloned()
+            .collect();
+        // a forgatás és a tükrözés figyelmeztetése a PicasaPy szerint előre, az effekté a végén jön
         match parancs {
             Effekt(_) if kepek.is_empty() => tajekoztatas(app, VIDEO_SZOVEG),
-            Forgatas(_) if kepek.len() < utak.len() => {
+            Forgatas(_) | Tukrozes(_) if kepek.len() < utak.len() => {
                 tajekoztatas(app, FORGATAS_SZOVEG);
             }
             _ => {}
@@ -575,6 +612,8 @@ fn nezo_frissitese(
                 app.invoke_kep_megnyitva(id);
             }
         }
+        // a PicasaPy nézője a tükrözést és a csillagot nem rajzolja a nagy képre
+        Tukrozes(_) | Csillag(_) => {}
     }
 }
 /// Igaz, ha a kérés szűrőláncot ír, tehát a végén új visszavonási lépést ad.
@@ -671,7 +710,7 @@ pub(crate) fn bekot(
                         let lepes = (!varakozik.borrow().iter().any(effektet_ir)).then_some(regi);
                         VISSZAVONAS.with(|t| *t.borrow_mut() = lepes);
                     }
-                    sorok_frissitese(&allapot, &felulet_ki, &kesz.utak);
+                    sorok_frissitese(&allapot, &felulet_ki, parancs, &kesz);
                     if app.get_nezo_nyitva() {
                         nezo_frissitese(&app, &allapot, parancs, &kesz);
                     }
@@ -696,6 +735,9 @@ pub(crate) fn bekot(
         gyorstar,
     }
 }
+#[cfg(test)]
+#[path = "forgatas_csillag_987_tesztek.rs"]
+mod forgatas_csillag_tesztek;
 #[cfg(test)]
 #[path = "csoportos_szerkesztes_tesztek.rs"]
 mod tesztek;

@@ -199,6 +199,25 @@ impl IniDocument {
 
     /// Új dokumentum az első egyező kulcs-sor nélkül; üressé váló szakasz eltűnik.
     pub fn kulcs_torolve(&self, szakasz_neve: &str, kulcs: &str) -> Result<Self, IniError> {
+        self.sor_torolve(szakasz_neve, kulcs, false)
+    }
+
+    /// Mint a `kulcs_torolve`, de a kiürülő szakasz fejléce megmarad (PicasaPy
+    /// `with_removed_preserving_section`: egyetlen kép csillagának levétele).
+    pub fn kulcs_torolve_fejlec_marad(
+        &self,
+        szakasz_neve: &str,
+        kulcs: &str,
+    ) -> Result<Self, IniError> {
+        self.sor_torolve(szakasz_neve, kulcs, true)
+    }
+
+    fn sor_torolve(
+        &self,
+        szakasz_neve: &str,
+        kulcs: &str,
+        fejlec_marad: bool,
+    ) -> Result<Self, IniError> {
         let Some(index) = self.szakasz_indexe(szakasz_neve) else {
             return Ok(self.clone());
         };
@@ -211,7 +230,7 @@ impl IniDocument {
         let szakasz_ures = sorok.iter().all(|elem| {
             elem.kulcs.is_none() && elem.szoveg.trim_matches(is_python_whitespace).is_empty()
         });
-        if szakasz_ures {
+        if szakasz_ures && !fejlec_marad {
             szakaszok.remove(index);
         }
         dokumentum_ujraepit(self.encoding, self.bom, self.bevezeto_sorok(), szakaszok)
