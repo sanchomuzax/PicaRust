@@ -27,8 +27,12 @@ impl Proba {
             fs::remove_dir_all(&ut).map_err(|h| h.to_string())?;
         }
         fs::create_dir_all(&ut).map_err(|h| h.to_string())?;
-        // a bejárás és a feloldás kanonikus utakat ad
-        let ut = fs::canonicalize(&ut).map_err(|h| h.to_string())?;
+        // feloldott út kell, de a program Windowson `\\?\` előtag nélkül tartja az útvonalait
+        let feloldott = fs::canonicalize(&ut).map_err(|h| h.to_string())?;
+        let ut = match feloldott.to_str().and_then(|ut| ut.strip_prefix(r"\\?\")) {
+            Some(ut) => PathBuf::from(ut),
+            None => feloldott,
+        };
         Ok(Self(ut))
     }
 }
