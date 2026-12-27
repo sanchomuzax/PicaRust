@@ -373,3 +373,43 @@ fn a_sav_kepe_megfelel_a_picasapy_savjanak() -> Result<(), String> {
     assert!(elteres.eltero_arany() <= 0.05, "{sor}");
     Ok(())
 }
+
+/// Régebbi index: a színtokenek megvannak, az átlagos színek még nem. A keresés teljes, ezért a
+/// pótlás sáv nélkül fut, és a besorolót nem hívja újra (#935).
+#[test]
+fn az_atlagos_szinek_potlasa_sav_nelkul_fut() -> Result<(), String> {
+    let (mut p, kapu) = szinproba("szin-potlas", &[])?;
+    let index_ut = index_ut(&p);
+    let potlando = |index_ut: &Path| {
+        let _sor = crate::index_sor::sorra_var(index_ut);
+        Index::megnyit(index_ut)
+            .and_then(|mut index| index.atlagos_szin_jeloltek())
+            .map(|kepek| kepek.len())
+            .map_err(|h| h.to_string())
+    };
+    {
+        let _sor = crate::index_sor::sorra_var(&index_ut);
+        let mut index = Index::megnyit(&index_ut).map_err(|h| h.to_string())?;
+        let mind: Vec<(KepSor, Vec<String>)> = index
+            .szinindex_jeloltek()
+            .map_err(|h| h.to_string())?
+            .into_iter()
+            .map(|kep| (kep, vec!["red".to_string()]))
+            .collect();
+        index
+            .szintokeneket_tarol(&mind)
+            .map_err(|h| h.to_string())?;
+    }
+    assert_eq!(potlando(&index_ut)?, 65);
+
+    szinkeresest_ir(&mut p);
+    var_amig(&mut p, "a pótlás elindul", fut)?;
+    var_amig(&mut p, "a pótlás sáv nélkül végigfut", |p| {
+        assert_eq!(sav(p), "");
+        assert!(!aktiv(p));
+        !fut(p)
+    })?;
+    assert_eq!(potlando(&index_ut)?, 0, "minden kép átlagos színe megvan");
+    assert_eq!(kapu.hivasok(), 0);
+    Ok(())
+}

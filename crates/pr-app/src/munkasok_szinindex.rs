@@ -31,6 +31,10 @@ pub enum SzinindexJel {
         kesz: u64,
         osszes: u64,
     },
+    /// A `sorszam`-ú színkeresésnél csak az átlagos színek hiányoznak: a pótlás csendben fut (#935).
+    Potlas {
+        sorszam: u64,
+    },
     Haladas {
         kesz: u64,
         osszes: u64,

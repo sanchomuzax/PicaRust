@@ -34,6 +34,12 @@ impl Index {
         Ok((kesz < osszes).then_some((kesz, osszes)))
     }
 
+    /// Igaz, ha színkeresésnél már besorolt fénykép átlagos színe hiányzik (#935). A keresést ez nem
+    /// érinti, ezért nem számít a haladásba. Színtoken nélküli keresésnél nem olvas indexet.
+    pub fn atlagos_szin_hianyzik(&mut self, kereses: &str) -> Result<bool, Hiba> {
+        Ok(szintokenes_kereses(kereses) && !self.atlagos_szin_jeloltek()?.is_empty())
+    }
+
     /// A színkereséshez hiányzó, feldolgozható képek. Színtoken nélküli keresésnél nem olvas indexet.
     pub fn szinre_varo_kepek(&mut self, kereses: &str) -> Result<Vec<KepSor>, Hiba> {
         if !szintokenes_kereses(kereses) {
@@ -124,7 +130,7 @@ const SZINES: [&str; 7] = ["red", "orange", "yellow", "green", "blue", "purple",
 fn haladas(kapcsolat: &Connection) -> Result<(u64, u64), Hiba> {
     let (kesz, osszes) = kapcsolat
         .query_row(
-            "SELECT COUNT(CASE WHEN k.kind = 'raw' OR s.avgcolor IS NOT NULL THEN s.ut END), COUNT(*)
+            "SELECT COUNT(s.ut), COUNT(*)
              FROM kepek AS k
              LEFT JOIN kepek_szin_tokenek AS s
                ON s.ut = k.ut AND s.meret = k.meret AND s.mtime_ns = k.mtime_ns
@@ -314,12 +320,14 @@ mod tesztek {
             .collect();
         e(index.szintokeneket_tarol(&tokenek))?;
         // token kész, átlagos szín hiányzik: a hiány indít, a nyers nem jelölt
-        assert!(e(index.szinindex_hiany("color:red"))?.is_some());
+        assert_eq!(e(index.szinindex_hiany("color:red"))?, None);
+        assert!(e(index.atlagos_szin_hianyzik("color:red"))?);
+        assert!(!e(index.atlagos_szin_hianyzik("piros"))?);
         let potlando = e(index.atlagos_szin_jeloltek())?;
         assert_eq!(potlando.len(), 3);
         let szinek: Vec<_> = potlando.into_iter().map(|k| (k, 0xff00_0000_i64)).collect();
         e(index.atlagos_szineket_tarol(&szinek))?;
-        assert_eq!(e(index.szinindex_hiany("color:red"))?, None);
+        assert!(!e(index.atlagos_szin_hianyzik("color:red"))?);
         let sorok = e(index.mappa_rendezesi_index(&keptar))?;
         let nev =
             |s: &MappaRendezesiIndexSor| s.ut.file_name().map(|n| n.to_string_lossy().into_owned());
@@ -338,7 +346,7 @@ mod tesztek {
         drop(index);
         let mut index = Index::megnyit(&fajl).map_err(|h| h.to_string())?;
         assert_eq!(e(index.atlagos_szin_jeloltek())?.len(), 3);
-        assert!(e(index.szinindex_hiany("color:red"))?.is_some());
+        assert!(e(index.atlagos_szin_hianyzik("color:red"))?);
         Ok(())
     }
 }
