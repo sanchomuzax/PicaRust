@@ -6,6 +6,7 @@
 
 import { Eszkoztipp } from "eszkoztipp.slint";
 import { AthelyezesAllapot } from "athelyezes.slint";
+import { KeptalcaAllapot } from "talca.slint";
 
 // a kimeneti gombok a PicasaPy sorrendjében: 0 nyomtatás, 1 e-mail, 2 exportálás, 3 kollázs, 4 film
 global Kimenet {
@@ -119,6 +120,13 @@ component KeptalcaGomb inherits Rectangle {
         changed has-hover => {
             if (!self.has-hover) {
                 root.sugo-latszik = false;
+            }
+        }
+        // jobb gomb: a tálca helyi menüje az alsó sáv egészén (PicasaPy `trayMainBar`)
+        pointer-event(esemeny) => {
+            if (esemeny.button == PointerEventButton.right && esemeny.kind == PointerEventKind.up) {
+                KeptalcaAllapot.helyi-menu-kerve(self.absolute-position.x + self.mouse-x,
+                    self.absolute-position.y + self.mouse-y);
             }
         }
     }

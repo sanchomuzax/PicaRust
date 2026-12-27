@@ -146,6 +146,14 @@ pub(crate) fn ures_albumok(kapcsolat: &Connection) -> Result<Vec<IndexUresAlbum>
         .map_err(lekerdezesi_hiba)
 }
 
+/// A tagot kapott, eddig üres album indexbeli rekordjának törlése.
+pub(crate) fn ures_albumot_torol(kapcsolat: &Connection, token: &str) -> Result<(), Hiba> {
+    kapcsolat
+        .execute("DELETE FROM local_empty_albums WHERE token = ?1", [token])
+        .map_err(lekerdezesi_hiba)?;
+    Ok(())
+}
+
 /// A félretett index üres albumai, ha olvashatók: ezek máshol
 /// nincsenek meg, ezért az új indexbe átkerülnek (#687).
 /// Olvashatatlan régi indexnél üres lista jön vissza, hiba nélkül.
@@ -593,6 +601,25 @@ mod tesztek {
             .map(|album| album.nev.as_deref())
             .collect();
         assert_eq!(nevek, [Some("Üres")]);
+        Ok(())
+    }
+
+    #[test]
+    fn a_tagot_kapott_ures_album_torolheto_az_indexbol() -> Result<(), String> {
+        let gyoker = TesztGyoker::uj()?;
+        let (mut index, mappa) = index_mappaval(&gyoker.0)?;
+        for token in ["ures1", "ures2"] {
+            assert!(index
+                .ures_albumot_ment(&ures_album(token, mappa.clone()))
+                .map_err(|h| h.to_string())?);
+        }
+        index
+            .ures_albumot_torol("ures1")
+            .map_err(|h| h.to_string())?;
+        assert_eq!(
+            index.ures_albumok().map_err(|h| h.to_string())?,
+            [ures_album("ures2", mappa)]
+        );
         Ok(())
     }
 

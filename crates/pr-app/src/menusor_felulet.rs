@@ -101,6 +101,8 @@ pub enum Parancs {
     MappaAthelyezes(bool),
     /// Létrehozás > Beállítás háttérképként… (#930).
     Hatterkep,
+    /// A képtálca két menüjének tételei (#967).
+    Talca(String),
 }
 
 /// A menüpont parancsa; amelyik mögött nincs funkció, annak nincs.
@@ -122,6 +124,9 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
     }
     if let Some(meret) = crate::indexkep_meret::menu_meret(azonosito) {
         return Some(Parancs::IndexkepMeret(meret));
+    }
+    if crate::keptalca::felulet::menu_tetel(azonosito) {
+        return Some(Parancs::Talca(azonosito.to_owned()));
     }
     match azonosito {
         "select-all" | "folderMenuSelectAll" => Some(Parancs::OsszesKijelolese),
@@ -237,7 +242,7 @@ fn torles_engedelyezett(album: bool, nezo: bool, kijeloles: bool) -> bool {
 
 fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
     match parancs {
-        Parancs::Kilepes | Parancs::Gyujtemeny(_) => true,
+        Parancs::Kilepes | Parancs::Gyujtemeny(_) | Parancs::Talca(_) => true,
         // a jobb kattintás kijelölése a következő ütemben érvényesül, ezért ott nem feltétel
         Parancs::UjMappaba(helyi) => {
             if allapot.nezo_nyitva {
@@ -538,6 +543,7 @@ pub(crate) fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
     }
     match parancs {
         Parancs::Kilepes => kilep(),
+        Parancs::Talca(azonosito) => crate::keptalca::felulet::menu_parancs(app, &azonosito),
         // az ablak módját a megnyitás állítja be: nyitott párbeszédnél a kérés hatástalan
         Parancs::UjMappaba(_) => app
             .global::<AthelyezesAllapot>()

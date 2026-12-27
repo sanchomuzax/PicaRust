@@ -1,8 +1,11 @@
 // Az alsó tálca elemei a PicasaPy `TrayBar.qml`, `TrayScratchPanel.qml` és `TrayTopRow.qml` szerint (#415):
 // a képtálca doboza és a bélyegméret-csúszka (`EditorSlider`, `scaleslider` család).
-// Minden szám a PicasaPy offscreen futásából mért (`tests/talca_csuszka_picasapy.py`).
+// Minden szám a PicasaPy offscreen futásából mért (`tests/talca_csuszka_picasapy.py`,
+// `tests/keptalca_doboz_picasapy.py`).
 
-// A képtálca doboza (`trayScratchBack`): fehér, 1 px-es kerettel, 2 px-es sarokkal, 81 px magas.
+import { AthelyezesAllapot } from "athelyezes.slint";
+import { PicasaGomb } from "parbeszed-elemek.slint";
+
 export struct TalcaKep {
     kep: image,
     ut: string,
@@ -10,26 +13,80 @@ export struct TalcaKep {
     kijelolt: bool,
 }
 
-// A tálca állapota: a kijelölés tükre és a megtartott képek együtt.
+// A tálca állapota (#967): a kijelölés tükre és a megtartott képek együtt. A tartalmat a
+// `keptalca_felulet.rs` írja; a modell végig ugyanaz marad (#905).
 export global KeptalcaAllapot {
-    in-out property <[TalcaKep]> kepek;
-    in-out property <bool> van-kijeloles: false;
-    in-out property <[string]> albumok;
-    in-out property <bool> album-menu-nyitva: false;
+    in property <[TalcaKep]> kepek;
+    // a tálca elemszáma a lemezről már törölt képekkel együtt (PicasaPy `heldCount`)
+    in property <int> darab: 0;
+    // a rácsban van kijelölés (a „Kijelölés megtartása” gombhoz; nézőben a gomb tiltott)
+    in property <bool> van-kijeloles: false;
     in-out property <bool> urites-kerdes: false;
-    in-out property <bool> helyi-menu-nyitva: false;
-    in-out property <length> helyi-menu-x;
-    in-out property <length> helyi-menu-y;
     callback kattintas(int, bool, bool);
     callback megtartas();
-    callback urites-kerve();
     callback urites-valasz(bool);
-    callback album-valasztva(int);
-    callback helyi-parancs(int);
-    callback huzas-vege(int, length, length);
+    // a helyi menü az ablak adott pontján
+    callback helyi-menu-kerve(length, length);
+    // az „Albumhoz adás” menü: a gomb bal felső sarka, a menü fölfelé nyílik
+    callback album-menu-kerve(length, length);
+    // a tálcáról húzott, kijelölt képek felengedése
+    callback huzas-vege(length, length);
+}
+
+// A doboz egyik gombja: a PicasaPy `PicasaButton`-ja ikonnal; a letiltott negyed alfával jelenik
+// meg, az ikonja még felével halványabb (`opacity: enabled ? 1.0 : 0.5`).
+component DobozGomb inherits Rectangle {
+    in property <image> ikon;
+    in property <bool> engedelyezett;
+    in property <length> ikon-x;
+    in property <length> ikon-y;
+    in property <length> ikon-szel;
+    in property <length> ikon-mag;
+    // a gomb bal felső sarka az ablakban. A helyet a (0,0)-ban ülő egérterület adja: kívülről,
+    // azonosítóval kérve az `absolute-position` a gomb saját eltolását még egyszer hozzáadja.
+    callback kattintva(length, length);
+
+    width: 34px;
+    opacity: root.engedelyezett ? 1 : 0.25;
+    border-width: 1px;
+    border-radius: 2.5px;
+    border-color: #bbbbbb;
+    background: root.engedelyezett && terulet.pressed
+        ? @linear-gradient(180deg, #a4a19d 0%, #cbc6c2 100%)
+        : @linear-gradient(180deg, #f9f9f9 0%, #d0d0d0 100%);
+
+    if root.engedelyezett && terulet.has-hover && !terulet.pressed: Rectangle {
+        x: 1px; y: 1px; width: parent.width - 2px; height: 2px; background: #d6d6d6;
+    }
+    if root.engedelyezett && terulet.has-hover && !terulet.pressed: Rectangle {
+        x: 1px; y: 1px; width: 2px; height: parent.height - 2px; background: #d6d6d6;
+    }
+    Image {
+        x: root.ikon-x;
+        y: root.ikon-y;
+        width: root.ikon-szel;
+        height: root.ikon-mag;
+        source: root.ikon;
+        image-fit: contain;
+        opacity: root.engedelyezett ? 1 : 0.5;
+    }
+    terulet := TouchArea {
+        clicked => {
+            if (root.engedelyezett) {
+                root.kattintva(self.absolute-position.x, self.absolute-position.y);
+            }
+        }
+        pointer-event(esemeny) => {
+            if (esemeny.button == PointerEventButton.right && esemeny.kind == PointerEventKind.up) {
+                KeptalcaAllapot.helyi-menu-kerve(self.absolute-position.x + self.mouse-x,
+                    self.absolute-position.y + self.mouse-y);
+            }
+        }
+    }
 }
 
 export component Keptalcadoboz inherits Rectangle {
+    in property <bool> nezo-nyitva;
     height: 81px;
     background: #ffffff;
     border-width: 1px;
@@ -38,11 +95,9 @@ export component Keptalcadoboz inherits Rectangle {
     clip: true;
 
     property <int> db: KeptalcaAllapot.kepek.length;
-    // A bélyegképsor a PicasaPy TrayScratchPanel.qml szerint: balra 5
-    // képpont margó, jobbról 50 képpont marad a három gombnak, a sáv
-    // magassága a doboz magasságánál 10 képponttal kisebb. A bélyegkép négyzetes,
-    // legfeljebb 54, legalább 12 képpont, és annyi sorba tördelődik,
-    // amennyi a magasságba fér, legfeljebb öt sorba, hogy kép ne tűnjön el.
+    // A bélyegképsor a PicasaPy `TrayScratchPanel.qml` szerint: balra 5 képpont, jobbról 50
+    // marad a három gombnak. A bélyegkép négyzetes, legfeljebb 54, legalább 12 képpont, és
+    // annyi sorba tördelődik, amennyi a magasságba fér (legfeljebb öt).
     property <length> hely: max(0px, root.width - 55px);
     pure function sor-meret(sorok: int) -> length {
         min(54px, floor((71 - (sorok - 1) * 2) / sorok) * 1px)
@@ -51,98 +106,102 @@ export component Keptalcadoboz inherits Rectangle {
         root.db <= max(1, floor((root.hely / 1px + 2)
             / (root.sor-meret(sorok) / 1px + 2))) * sorok
     }
-    property <length> meret: root.db == 0 || root.befer(1) ? root.sor-meret(1)
+    property <length> meret: root.befer(1) ? root.sor-meret(1)
         : root.befer(2) ? root.sor-meret(2)
         : root.befer(3) ? root.sor-meret(3)
         : root.befer(4) ? root.sor-meret(4) : root.sor-meret(5);
     property <int> oszlop: max(1, floor((root.hely + 2px) / (root.meret + 2px)));
 
-    Text {
-        x: 0px; y: 0px; width: root.width; height: root.height;
-        text: "Kijelölés"; color: #c3c3c3; font-size: 14px;
-        horizontal-alignment: center; vertical-alignment: center;
-    }
+    // A sáv vág (PicasaPy `Flow { clip: true }`): a kijelölés kerete a szélen levágódik.
+    Rectangle {
+        x: 5px;
+        y: 5px;
+        width: root.hely;
+        height: 71px;
+        clip: true;
 
-    for kep[i] in KeptalcaAllapot.kepek: Rectangle {
-        x: 5px + mod(i, root.oszlop) * (root.meret + 2px);
-        y: 5px + floor(i / root.oszlop) * (root.meret + 2px);
-        width: root.meret; height: root.meret;
-        background: #e8e8e8;
-        // A kijelölés két vonalból álló kerete a PicasaPy szerint: kívül kék,
-        // belül a kártya színe, a kép körül.
-        if kep.kijelolt: Rectangle {
-            x: -3px; y: -3px; width: parent.width + 6px;
-            height: parent.height + 6px; background: #009eff;
-        }
-        if kep.kijelolt: Rectangle {
-            x: -1px; y: -1px; width: parent.width + 2px;
-            height: parent.height + 2px; background: #ffffff;
-        }
-        Image {
-            x: 0px; y: 0px; width: parent.width; height: parent.height;
-            source: kep.kep; image-fit: cover;
-        }
-        if kep.megtartott: Image {
-            x: 2px; y: parent.height - 12px; width: 6px; height: 10px;
-            source: @image-url("talca-tarto.svg");
-        }
-        TouchArea {
-            property <bool> huzas;
-            pointer-event(esemeny) => {
-                if (esemeny.button == PointerEventButton.left
-                        && esemeny.kind == PointerEventKind.up) {
-                    if (self.huzas) {
-                        KeptalcaAllapot.huzas-vege(i,
-                            self.absolute-position.x + self.mouse-x,
+        for kep[i] in KeptalcaAllapot.kepek: Rectangle {
+            x: mod(i, root.oszlop) * (root.meret + 2px);
+            y: floor(i / root.oszlop) * (root.meret + 2px);
+            width: root.meret; height: root.meret;
+            // a kijelölés két vonalból álló kerete: kívül kék, belül a kártya színe
+            if kep.kijelolt: Rectangle {
+                x: -3px; y: -3px; width: parent.width + 6px;
+                height: parent.height + 6px; background: #009eff;
+            }
+            if kep.kijelolt: Rectangle {
+                x: -1px; y: -1px; width: parent.width + 2px;
+                height: parent.height + 2px; background: #ffffff;
+            }
+            Image {
+                x: 0px; y: 0px; width: parent.width; height: parent.height;
+                source: kep.kep; image-fit: cover;
+            }
+            if kep.megtartott: Image {
+                x: 2px; y: parent.height - 12px; width: 6px; height: 10px;
+                source: @image-url("talca-tarto.svg");
+                image-fit: contain;
+            }
+            TouchArea {
+                property <bool> huzas;
+                pointer-event(esemeny) => {
+                    if (esemeny.button == PointerEventButton.left
+                            && esemeny.kind == PointerEventKind.up) {
+                        if (self.huzas) {
+                            self.huzas = false;
+                            AthelyezesAllapot.huzas = false;
+                            KeptalcaAllapot.huzas-vege(self.absolute-position.x + self.mouse-x,
+                                self.absolute-position.y + self.mouse-y);
+                        } else {
+                            KeptalcaAllapot.kattintas(i, esemeny.modifiers.control,
+                                esemeny.modifiers.shift);
+                        }
+                    } else if (esemeny.button == PointerEventButton.right
+                            && esemeny.kind == PointerEventKind.up) {
+                        KeptalcaAllapot.helyi-menu-kerve(self.absolute-position.x + self.mouse-x,
                             self.absolute-position.y + self.mouse-y);
-                    } else {
-                        KeptalcaAllapot.kattintas(i, esemeny.modifiers.control,
-                            esemeny.modifiers.shift);
+                    } else if (esemeny.kind == PointerEventKind.cancel) {
+                        self.huzas = false;
+                        AthelyezesAllapot.huzas = false;
                     }
-                    self.huzas = false;
-                } else if (esemeny.button == PointerEventButton.right
-                        && esemeny.kind == PointerEventKind.up) {
-                    KeptalcaAllapot.helyi-menu-x = self.absolute-position.x + self.mouse-x;
-                    KeptalcaAllapot.helyi-menu-y = self.absolute-position.y + self.mouse-y;
-                    KeptalcaAllapot.helyi-menu-nyitva = true;
-                } else if (esemeny.kind == PointerEventKind.cancel) {
-                    self.huzas = false;
                 }
-            }
-            moved => {
-                if (self.pressed && kep.kijelolt && abs((self.mouse-x - self.pressed-x) / 1px)
-                        + abs((self.mouse-y - self.pressed-y) / 1px) > 8) {
-                    self.huzas = true;
+                moved => {
+                    // csak a tálcán kijelölt kép húzható; a küszöb a rácsé (8 px)
+                    if (self.pressed && kep.kijelolt && (self.huzas
+                            || abs((self.mouse-x - self.pressed-x) / 1px)
+                                + abs((self.mouse-y - self.pressed-y) / 1px) > 8)) {
+                        self.huzas = true;
+                        AthelyezesAllapot.huzas = true;
+                        AthelyezesAllapot.mozog(self.absolute-position.x + self.mouse-x,
+                            self.absolute-position.y + self.mouse-y);
+                    }
                 }
             }
         }
     }
 
-    // A három gomb oszlopa a doboz jobb szélén, mint a PicasaPy-ban.
-    for gomb[g] in 3: Rectangle {
-        x: root.width - 41px;
-        y: g == 0 ? 5px : g == 1 ? 27px : 54px;
-        width: 34px; height: g == 1 ? 20px : 22px;
-        background: #f0f0f0; border-width: 1px; border-color: #c8c8c8; border-radius: 2px;
-        opacity: (g == 0 && !KeptalcaAllapot.van-kijeloles)
-            || (g > 0 && root.db == 0) ? 0.5 : 1;
-        Image {
-            x: (parent.width - 16px) / 2; y: (parent.height - 16px) / 2;
-            width: 16px; height: 16px; image-fit: contain;
-            source: g == 0 ? @image-url("talca-tarto.svg")
-                : g == 1 ? @image-url("talca-urites.svg")
-                : @image-url("talca-hozzaadas.svg");
-        }
-        TouchArea {
-            clicked => {
-                if (g == 0 && KeptalcaAllapot.van-kijeloles) {
-                    KeptalcaAllapot.megtartas();
-                } else if (g == 1 && root.db > 0) {
-                    KeptalcaAllapot.urites-kerve();
-                } else if (g == 2 && root.db > 0) {
-                    KeptalcaAllapot.album-menu-nyitva = !KeptalcaAllapot.album-menu-nyitva;
-                }
-            }
+    // A három gomb oszlopa a doboz jobb szélétől 7 képpontra.
+    DobozGomb {
+        x: root.width - 41px; y: 5px; height: 22px;
+        ikon: @image-url("talca-tarto.svg");
+        ikon-x: 6px; ikon-y: 0px; ikon-szel: 22px; ikon-mag: 22px;
+        engedelyezett: KeptalcaAllapot.van-kijeloles && !root.nezo-nyitva;
+        kattintva => { KeptalcaAllapot.megtartas(); }
+    }
+    DobozGomb {
+        x: root.width - 41px; y: 27px; height: 20px;
+        ikon: @image-url("talca-urites.svg");
+        ikon-x: 7px; ikon-y: 0px; ikon-szel: 20px; ikon-mag: 20px;
+        engedelyezett: KeptalcaAllapot.darab > 0;
+        kattintva => { KeptalcaAllapot.urites-kerdes = true; }
+    }
+    DobozGomb {
+        x: root.width - 41px; y: 54px; height: 22px;
+        ikon: @image-url("talca-hozzaadas.svg");
+        ikon-x: 5px; ikon-y: 3px; ikon-szel: 24px; ikon-mag: 16px;
+        engedelyezett: KeptalcaAllapot.darab > 0;
+        kattintva(x, y) => {
+            KeptalcaAllapot.album-menu-kerve(x, y);
         }
     }
 }
@@ -265,6 +324,11 @@ export component Meretcsuszka inherits Rectangle {
             if (esemeny.button == PointerEventButton.left && esemeny.kind == PointerEventKind.down) {
                 root.allit(self.mouse-x);
             }
+            // jobb gomb: a tálca helyi menüje az alsó sáv egészén (PicasaPy `trayMainBar`)
+            if (esemeny.button == PointerEventButton.right && esemeny.kind == PointerEventKind.up) {
+                KeptalcaAllapot.helyi-menu-kerve(self.absolute-position.x + self.mouse-x,
+                    self.absolute-position.y + self.mouse-y);
+            }
         }
         moved => {
             if (self.pressed) {
@@ -274,117 +338,42 @@ export component Meretcsuszka inherits Rectangle {
     }
 }
 
-// A tálca felugró rétegei: album menü a + gomb fölött, jobb gombos menü a
-// mutatónál, és a teljes ürítés kérdése középen (PicasaPy TrayScratchPanel.qml
-// és TrayBar.qml). A réteg a teljes ablakot fedi, a menün kívüli lenyomás zár.
+// A teljes ürítés kérdése a teljes ablak fölött (PicasaPy `trayClearConfirmDialog`). Modális: a
+// kívül kattintás nem jut tovább.
 export component KeptalcaReteg inherits Rectangle {
-    property <length> osztopont: round(root.width / 1px * 0.365) * 1px;
-    property <length> album-menu-magassag: max(1, KeptalcaAllapot.albumok.length) * 24px;
-
-    if KeptalcaAllapot.album-menu-nyitva || KeptalcaAllapot.helyi-menu-nyitva: TouchArea {
-        x: 0px; y: 0px; width: parent.width; height: parent.height;
-        pointer-event(esemeny) => {
-            if (esemeny.kind == PointerEventKind.down) {
-                KeptalcaAllapot.album-menu-nyitva = false;
-                KeptalcaAllapot.helyi-menu-nyitva = false;
-            }
-        }
-    }
-
-    if KeptalcaAllapot.album-menu-nyitva: Rectangle {
-        x: max(5px, root.osztopont - 236px);
-        y: root.height - 31px - root.album-menu-magassag;
-        width: 180px; height: root.album-menu-magassag;
-        background: #ffffff; border-width: 1px; border-color: #c8c8c8;
-        if KeptalcaAllapot.albumok.length == 0: Text {
-            x: 8px; y: 0px; width: parent.width - 16px; height: parent.height;
-            text: "Nincs album"; color: #888888; font-size: 12px;
-            vertical-alignment: center;
-        }
-        for nev[i] in KeptalcaAllapot.albumok: Rectangle {
-            x: 0px; y: i * 24px; width: parent.width; height: 24px;
-            background: terulet.has-hover ? #dcecf7 : #ffffff;
-            Text {
-                x: 8px; y: 0px; width: parent.width - 16px; height: parent.height;
-                text: nev; color: #222222; font-size: 12px;
-                vertical-alignment: center; overflow: elide;
-            }
-            terulet := TouchArea {
-                clicked => {
-                    KeptalcaAllapot.album-menu-nyitva = false;
-                    KeptalcaAllapot.album-valasztva(i);
-                }
-            }
-        }
-    }
-
-    if KeptalcaAllapot.helyi-menu-nyitva: Rectangle {
-        // A helyi menü tételei és sorrendje a PicasaPy TrayContextMenu.qml
-        // szerint, elválasztóval a Tulajdonságok előtt. Az ürítés nem itt
-        // van, hanem a saját gombján, megerősítéssel.
-        x: min(KeptalcaAllapot.helyi-menu-x, root.width - 220px);
-        y: max(0px, KeptalcaAllapot.helyi-menu-y - 192px);
-        width: 220px; height: 192px;
-        background: #ffffff; border-width: 1px; border-color: #c8c8c8;
-        for felirat[i] in ["Megjelenítés és szerkesztés", "Kijelölés megtartása",
-                "Kijelölés eltávolítása", "Forgatás jobbra", "Forgatás balra",
-                "Megkeresés a lemezen", "", "Tulajdonságok"]: Rectangle {
-            x: 0px; y: i * 24px; width: parent.width; height: 24px;
-            background: terulet.has-hover && i != 6 ? #dcecf7 : #ffffff;
-            if i == 6: Rectangle {
-                x: 8px; y: 11px; width: parent.width - 16px; height: 1px;
-                background: #c8c8c8;
-            }
-            if i != 6: Text {
-                x: 8px; y: 0px; width: parent.width - 16px; height: parent.height;
-                text: felirat; color: #222222;
-                font-size: 12px; font-weight: i == 0 ? 700 : 400;
-                vertical-alignment: center;
-            }
-            terulet := TouchArea {
-                clicked => {
-                    KeptalcaAllapot.helyi-menu-nyitva = false;
-                    if (i != 6) {
-                        KeptalcaAllapot.helyi-parancs(i);
-                    }
-                }
-            }
-        }
-    }
-
     if KeptalcaAllapot.urites-kerdes: Rectangle {
         x: 0px; y: 0px; width: parent.width; height: parent.height;
-        background: #00000040;
-        TouchArea { }
-        Rectangle {
-            x: (parent.width - 320px) / 2;
-            y: (parent.height - 130px) / 2;
-            width: 320px; height: 130px;
-            background: #eaeaea; border-width: 1px; border-color: #cdcdcd;
+        background: #00000012;
+        TouchArea {
+            scroll-event(esemeny) => { accept }
+        }
+        // a méretek és a helyek a futtatott PicasaPy-ból mértek (referencia/picasapy-keptalca-967)
+        lap := Rectangle {
+            x: ceil((parent.width - self.width) / 2 / 1px) * 1px;
+            y: ceil((parent.height - self.height) / 2 / 1px) * 1px;
+            width: 385px; height: 87px;
+            background: #eaeaea; border-width: 1px; border-color: #d0d0d0;
             border-radius: 2px;
+            TouchArea { }
             Text {
-                x: 16px; y: 14px; width: parent.width - 32px; height: 24px;
-                text: "Tálca ürítése"; color: #222222; font-size: 14px;
-                font-weight: 700;
+                x: 6px; y: 7px; height: 16px; vertical-alignment: center;
+                text: "Tálca ürítése"; color: #1c1b19; font-weight: 700;
             }
             Text {
-                x: 16px; y: 42px; width: parent.width - 32px; height: 40px;
+                x: 6px; y: 36px; height: 16px; vertical-alignment: center;
                 text: "Ezzel a művelettel a teljes tálcát kiüríti. Biztosan ezt szeretné tenni?";
-                color: #222222; font-size: 12px; wrap: word-wrap;
+                color: #1c1b19;
             }
-            for felirat[i] in ["Törlés a tálcáról", "Mégse"]: Rectangle {
-                x: i == 0 ? 56px : 196px;
-                y: 92px; width: 120px; height: 24px;
-                background: terulet.has-hover ? #dcecf7 : #f0f0f0;
-                border-width: 1px; border-color: #c8c8c8; border-radius: 2px;
-                Text {
-                    x: 0px; y: 0px; width: parent.width; height: parent.height;
-                    text: felirat; color: #222222; font-size: 12px;
-                    horizontal-alignment: center; vertical-alignment: center;
-                }
-                terulet := TouchArea {
-                    clicked => { KeptalcaAllapot.urites-valasz(i == 0); }
-                }
+            PicasaGomb {
+                x: 195px; y: 58px; width: 109px; height: 29px;
+                felirat: "Törlés a tálcáról";
+                zold: true;
+                kattintva => { KeptalcaAllapot.urites-valasz(true); }
+            }
+            PicasaGomb {
+                x: 312px; y: 58px; width: 57px; height: 29px;
+                felirat: "Mégse";
+                kattintva => { KeptalcaAllapot.urites-valasz(false); }
             }
         }
     }

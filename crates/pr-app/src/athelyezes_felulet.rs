@@ -8,7 +8,7 @@ use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
 use std::thread::JoinHandle;
 use std::time::Instant;
 
-use slint::{ComponentHandle, Model, SharedString};
+use slint::{ComponentHandle, SharedString};
 
 use crate::athelyezes::{self, Muveletek};
 use crate::fajlmuveletek::{
@@ -33,68 +33,17 @@ pub(crate) mod mappa_felulet;
 #[path = "athelyezes_felulet_uj_mappa.rs"]
 mod uj_mappa_ablak;
 use exportalas_beallitas::ExportBeallitasok;
-
-/// A mappasor magassága a hasábon (`oldalsav.slint`).
-const SOR_MAGAS: f32 = 22.0;
-/// A hasáb legkisebb szélessége, és ennyi marad a rácsnak (`app.slint`).
-const HASAB_MIN: f32 = 240.0;
-
-/// A mappalista látható területe az ablak koordinátáiban.
-#[derive(Clone, Copy, Debug)]
-struct Hasab {
-    szelesseg: f32,
-    teteje: f32,
-    magassag: f32,
-    /// A `ListView` `viewport-y` értéke: görgetve negatív.
-    gorgetes: f32,
-}
-
-/// A pont alatti mappasor sorszáma.
-fn sor_a_pontban(x: f32, y: f32, hasab: Hasab, sor_db: usize) -> Option<usize> {
-    let belul =
-        x >= 0.0 && x < hasab.szelesseg && y >= hasab.teteje && y < hasab.teteje + hasab.magassag;
-    if !belul {
-        return None;
-    }
-    let sor = ((y - hasab.teteje - hasab.gorgetes) / SOR_MAGAS).floor();
-    // a `belul` és a nem pozitív görgetés miatt a hányados nem negatív
-    let sor = sor.max(0.0) as usize;
-    (sor < sor_db).then_some(sor)
-}
-
-/// A húzás célsora a pontban: csak valódi mappasor lehet.
-pub(super) fn cel_a_pontban(app: &AppWindow, x: f32, y: f32) -> Option<(usize, PathBuf)> {
-    if app.get_mappak_csukva() {
-        return None;
-    }
-    let ablak = app.window().size().to_logical(app.window().scale_factor());
-    let hasab = Hasab {
-        szelesseg: app
-            .get_oldalsav_szelesseg()
-            .max(HASAB_MIN)
-            .min((ablak.width - HASAB_MIN).max(HASAB_MIN)),
-        teteje: app.get_mappafejlec_y() + SOR_MAGAS,
-        magassag: app.get_oldalsav_magassag(),
-        gorgetes: app.get_oldalsav_gorgetes(),
-    };
-    let mappak = app.get_mappak();
-    let sor = sor_a_pontban(x, y, hasab, mappak.row_count())?;
-    let elem = mappak.row_data(sor)?;
-    (elem.fajta == "folder").then(|| (sor, PathBuf::from(elem.ut.as_str())))
-}
+#[path = "athelyezes_felulet_ejtes.rs"]
+mod ejtes;
+pub(crate) use ejtes::cel_a_pontban;
+#[cfg(test)]
+use ejtes::{sor_a_pontban, Hasab};
 
 /// A húzás és a párbeszédek visszahívásai; a döntés az eseménysorban születik, hogy a húzás
 /// előtti kattintás biztosan megelőzze.
 pub(super) fn bekot(app: &AppWindow, felulet_ki: &Sender<FeluletiEsemeny>) {
     let allapot = app.global::<AthelyezesAllapot>();
-    let gyenge = app.as_weak();
-    allapot.on_mozog(move |x, y| {
-        let Some(app) = gyenge.upgrade() else { return };
-        let sor = cel_a_pontban(&app, x, y)
-            .and_then(|(sor, _)| i32::try_from(sor).ok())
-            .unwrap_or(-1);
-        app.global::<AthelyezesAllapot>().set_cel_sor(sor);
-    });
+    ejtes::bekot(app, felulet_ki);
     let ki = felulet_ki.clone();
     allapot.on_uj_mappa_kert(move |album| {
         let _ = ki.send(FeluletiEsemeny::AthelyezesUjMappaba(album));
@@ -131,29 +80,18 @@ pub(super) fn bekot(app: &AppWindow, felulet_ki: &Sender<FeluletiEsemeny>) {
         szurt.into()
     });
     uj_mappa_ablak::bekot(app, felulet_ki);
-    let gyenge = app.as_weak();
-    let ki = felulet_ki.clone();
-    allapot.on_ejtes(move |id, x, y| {
-        let Some(app) = gyenge.upgrade() else { return };
-        app.global::<AthelyezesAllapot>().set_cel_sor(-1);
-        if crate::keptalca::felulet::talca_pontban(&app, x, y) {
-            crate::keptalca::felulet::ejtes_talcara(&app);
-            return;
-        }
-        if let (Ok(id), Some((_, cel))) = (usize::try_from(id), cel_a_pontban(&app, x, y)) {
-            let _ = ki.send(FeluletiEsemeny::AthelyezesKerelem(id, cel));
-        }
-    });
     let ki = felulet_ki.clone();
     allapot.on_valasz(move |kod| {
         let _ = ki.send(FeluletiEsemeny::AthelyezesValasz(kod));
     });
 }
+
 /// A végrehajtó szál üzenetei.
 enum Jelentes {
     Halad(usize, usize, f64),
     Kesz(KotegEredmeny),
 }
+
 #[derive(Default)]
 enum Szakasz {
     #[default]
@@ -190,6 +128,7 @@ enum Szakasz {
     /// Egy mappa áthelyezése (#937); az üzenetei a `mappa_uzenetek` csatornán jönnek.
     MappaAthelyezes,
 }
+
 /// Az áthelyezés folyamata; egyszerre egy kérés fut.
 #[derive(Default)]
 pub(super) struct AthelyezesKezelo {
@@ -197,6 +136,8 @@ pub(super) struct AthelyezesKezelo {
     szal: Option<JoinHandle<()>>,
     /// Az új mappa ablakának zeneválasztója (#562).
     zene: uj_mappa_ablak::ZeneValasztas,
+    /// A tálca „Új album” pontjából nyitott ablak képei (#967); üres albumnál üres.
+    uj_album_kepei: Vec<PathBuf>,
     /// Az átnevezés dátum- és képméret-jelölője, a tárolt állásukkal (#599).
     jelolok: (bool, bool),
     jelolo_mentett: Option<(bool, bool)>,
@@ -239,6 +180,7 @@ pub(super) struct AthelyezesKezelo {
     /// Az áthelyezés ellen védett mappák lekérdezése.
     vedett_betoltes: Option<Receiver<crate::athelyezes::mappa::vedett::Vedett>>,
 }
+
 impl Drop for AthelyezesKezelo {
     /// Kilépéskor a folyamatban lévő áthelyezés és háttérkép befejeződik, nem szakad félbe.
     fn drop(&mut self) {
@@ -257,6 +199,7 @@ impl Drop for AthelyezesKezelo {
         }
     }
 }
+
 impl AthelyezesKezelo {
     /// A program kezelője: a célmappát a rendszer fájlkezelője nyitja meg.
     pub(super) fn valodi() -> Self {
@@ -268,6 +211,7 @@ impl AthelyezesKezelo {
         kezelo.vedettek_betoltese();
         kezelo
     }
+
     /// Új kérés a húzásból; a saját mappájára ejtett képekkel nincs teendő.
     pub(super) fn kerelem(&mut self, utak: Vec<PathBuf>, cel: PathBuf) {
         if !matches!(self.szakasz, Szakasz::Nyugalom) || utak.is_empty() {
@@ -287,6 +231,7 @@ impl AthelyezesKezelo {
         });
         self.szakasz = Szakasz::Elokeszites(be);
     }
+
     /// A külön szálak eredménye itt érkezik meg. Az új album azonosítóját
     /// és nevét visszaadja, hogy a hívó megnyissa (#602). Ha az írás nem
     /// sikerül, hiba jelenik meg, és a nézet marad.
@@ -505,6 +450,7 @@ impl AthelyezesKezelo {
                     });
                 }
                 Ok(Jelentes::Kesz(eredmeny)) => {
+                    crate::keptalca::felulet::athelyezve(app, &eredmeny.kesz);
                     for (ut, hiba) in &eredmeny.hibas {
                         crate::naplo(&format!(
                             "athelyezes: {} -> {}: {hiba}",
@@ -569,14 +515,13 @@ impl super::Kezelo {
         if !matches!(self.athelyezes.szakasz, Szakasz::Nyugalom) {
             return;
         }
-        // nyitott nézőben a parancsok közös célképe a forrás (PicasaPy `photoActionRows`)
-        let talca = crate::keptalca::felulet::talca_utak();
+        // nyitott nézőben a látott kép a forrás; rácsban a tálca, ha van benne kép (#967)
         let utak = if app.get_nezo_nyitva() {
             self.allapot.borrow().nezo_celkep_ut().into_iter().collect()
-        } else if talca.is_empty() {
-            self.allapot.borrow().kijelolt_utak()
         } else {
-            talca
+            Some(crate::keptalca::felulet::talca_utak())
+                .filter(|utak| !utak.is_empty())
+                .unwrap_or_else(|| self.allapot.borrow().kijelolt_utak())
         };
         if utak.is_empty() {
             return;

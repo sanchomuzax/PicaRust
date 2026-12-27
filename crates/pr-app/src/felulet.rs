@@ -360,9 +360,13 @@ impl Kezelo {
             self.kereses_torlese(app);
             let (mut ok, mut a) = (self.oldalsav_kezelo.borrow_mut(), self.allapot.borrow_mut());
             ok.albumok.albumlista.uj_ures_album(az.clone(), nev);
+            // a tálcáról indított album a képeivel nyílik meg (#967)
+            let tagok = self.athelyezes.uj_album_tagjai();
+            ok.albumok.albumlista.tagokat_felvesz(&az, &tagok);
             ok.albumok
                 .album_valasztas(app, &mut a, &mut self.kijeloles, &self.modell, &az);
             drop((a, ok));
+            self.talca_mappak_ujraolvasasa(&tagok);
             self.kijeloles_kozzetetele(app);
         }
         self.racs_utem(app);
@@ -662,6 +666,7 @@ fn visszahivasok(
         szerkeszto_munkas.clone(),
     );
     racs_felulet::bekot_visszahivasok(app, allapot, felulet_ki);
+    crate::keptalca::felulet::bekot(app, allapot, oldalsav_kezelo, felulet_ki);
     racs_felulet::bekot_nezet_menu(app, allapot, oldalsav_kezelo, felulet_ki);
     let iro = oldalsav_kezelo.borrow().iro.clone();
     nezo_felulet::bekot_visszahivasok(
@@ -678,6 +683,12 @@ fn visszahivasok(
 #[cfg(test)]
 #[path = "felulet_feliratmod_tesztek.rs"]
 mod feliratmod_tesztek;
+#[cfg(test)]
+#[path = "keptalca_kep_tesztek.rs"]
+mod keptalca_kep_tesztek;
+#[cfg(test)]
+#[path = "keptalca_felulet_tesztek.rs"]
+mod keptalca_tesztek;
 #[cfg(test)]
 #[path = "mappalista_felulet_tesztek.rs"]
 pub(crate) mod mappalista_felulet_tesztek;

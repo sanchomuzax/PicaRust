@@ -58,10 +58,6 @@ pub(crate) enum FeluletiEsemeny {
     TulajdonsagokKapcsol,
     /// Egy mappába a program új képeket írt: a figyelő olvassa újra (poszter, #929).
     MappaUjraolvasas(PathBuf),
-    /// A tálcáról mappára húzott képek felengedése a mutatónál (#967).
-    TalcaHuzasVege(Vec<PathBuf>, f32, f32),
-    /// A képtálca helyi menüjének vagy album menüjének parancsa a tálca
-    /// képeivel (#967): 0 megjelenítés, 3 forgatás jobbra, 4 forgatás
-    /// balra, 5 megkeresés a lemezen, 7 tulajdonságok, 8 új album.
-    TalcaParancs(i32, Vec<PathBuf>),
+    /// A képtálca kérése vagy háttérszálának válasza (#967).
+    Talca(crate::keptalca::felulet::TalcaEsemeny),
 }

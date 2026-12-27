@@ -14,6 +14,7 @@ use super::super::racs_felulet::FeluletiEsemeny;
 use super::{bezar, AthelyezesKezelo, Szakasz};
 use crate::athelyezes::{self, naptar, uj_mappa};
 use crate::fajlvalaszto::{self, FajlValaszto};
+use crate::keptalca::felulet::album::{tagokat_ir, AlbumDef, Definicio};
 use crate::{
     AppWindow, AthelyezesAllapot, AthelyezesLap, HibasavAllapot, NaptarNap, UjMappaAllapot,
 };
@@ -173,7 +174,20 @@ impl AthelyezesKezelo {
             return;
         }
         self.ablakot_nyit(app, true, ma, ma);
+        self.uj_album_kepei.clear();
         self.szakasz = Szakasz::UjAlbumAblak(mappa);
+    }
+
+    /// A most nyitott „Album tulajdonságai” ablak az OK-ra ezeket a képeket veszi fel (#967).
+    pub(in super::super) fn uj_album_kepei(&mut self, kepek: Vec<PathBuf>) {
+        if matches!(self.szakasz, Szakasz::UjAlbumAblak(_)) {
+            self.uj_album_kepei = kepek;
+        }
+    }
+
+    /// A létrejött album tagjai, egyszeri felhasználásra.
+    pub(in super::super) fn uj_album_tagjai(&mut self) -> Vec<PathBuf> {
+        std::mem::take(&mut self.uj_album_kepei)
     }
 
     /// A mezők kezdőértékei és az ablak megjelenítése; a módot csak a sikeres nyitás állítja.
@@ -284,11 +298,6 @@ impl AthelyezesKezelo {
         let Some(datum) = uj_mappa::datum_iso(&mezok.get_datum()) else {
             return;
         };
-        let (Some(mappa), Some(gyorstar)) = (mappa, gyorstar) else {
-            app.global::<HibasavAllapot>()
-                .set_szoveg(ALBUM_MAPPA_HIBA.into());
-            return;
-        };
         let album = AlbumMezok {
             nev: mezok.get_nev().into(),
             datum,
@@ -296,6 +305,16 @@ impl AthelyezesKezelo {
             zene: mezok.get_zene().into(),
             hely: mezok.get_hely().into(),
             leiras: mezok.get_leiras().into(),
+        };
+        if !self.uj_album_kepei.is_empty() {
+            let kepek = self.uj_album_kepei.clone();
+            self.szakasz = Szakasz::UjAlbum(kepes_albumot_ir(kepek, album));
+            return;
+        }
+        let (Some(mappa), Some(gyorstar)) = (mappa, gyorstar) else {
+            app.global::<HibasavAllapot>()
+                .set_szoveg(ALBUM_MAPPA_HIBA.into());
+            return;
         };
         // A PicasaPy a tag nélküli albumot a profil-indexbe menti (#602).
         let nev = album_mezo(&album.nev);
@@ -307,6 +326,29 @@ impl AthelyezesKezelo {
         });
         self.szakasz = Szakasz::UjAlbum(be);
     }
+}
+
+/// Új album a kijelölt képekkel (PicasaPy `createAlbumWithProperties`, #967): a definíció és a
+/// tagság a képek mappáinak `.picasa.ini` fájljaiba kerül, háttérszálon.
+fn kepes_albumot_ir(
+    kepek: Vec<PathBuf>,
+    album: AlbumMezok,
+) -> Receiver<Result<(String, Option<String>), String>> {
+    let (ki, be) = mpsc::channel();
+    std::thread::spawn(move || {
+        let nev = album_mezo(&album.nev);
+        let token = album_token();
+        let def = AlbumDef {
+            nev: nev.clone().unwrap_or_default(),
+            datum: album.datum,
+            hely: album_mezo(&album.hely).unwrap_or_default(),
+            leiras: album_mezo(&album.leiras).unwrap_or_default(),
+            zene: Some((album.zene_be, album.zene)),
+        };
+        let eredmeny = tagokat_ir(&kepek, &token, &Definicio::Uj(def));
+        let _ = ki.send(eredmeny.map(|()| (token, nev)));
+    });
+    be
 }
 
 struct AlbumMezok {
