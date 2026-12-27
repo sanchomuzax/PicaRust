@@ -24,6 +24,8 @@ type Eredmeny942 = Result<(), String>;
 
 #[path = "mappa_torles_942_kep_tesztek.rs"]
 mod kep;
+#[path = "mappa_torles_942_rejtes_belyeg_tesztek.rs"]
+mod rejtes_belyeg;
 
 const NEM_X: f32 = 636.0;
 const MEGSE_X: f32 = 631.0;
@@ -448,6 +450,52 @@ fn mappa_torles_942_a_helyi_menubol_a_mappa_a_lomtarba_kerul() -> Eredmeny942 {
     Ok(())
 }
 
+/// A törölt fő gyökér nem tér vissza: a figyelő az olvashatatlanná vált gyökér előző állapotát
+/// megtartaná, és egy másik figyelt mappa változásakor a teljes listájával visszaadná.
+#[test]
+fn mappa_torles_942_a_torolt_fo_gyoker_valtozas_utan_sem_ter_vissza() -> Eredmeny942 {
+    let gyoker = TesztGyorstar::uj("942-fo-gyoker")?;
+    RgbImage::from_pixel(32, 24, Rgb([60, 160, 40]))
+        .save(gyoker.0.join("kep.jpg"))
+        .map_err(hibaszoveg)?;
+    let nev = gyoker
+        .0
+        .file_name()
+        .ok_or("a gyökérnek nincs neve")?
+        .to_string_lossy()
+        .into_owned();
+    let kulso = keptar("942-fo-kulso", &["2026-nyar"])?;
+    let masik = kulso.0.join("2026-nyar");
+    let gyorstar = TesztGyorstar::uj("942-fo-adat")?;
+    let kuka = TesztGyorstar::uj("942-fo-kuka")?;
+    std::fs::write(
+        gyorstar.0.join("watchedfolders.txt"),
+        pr_scan::watched::write_watched_folders(&[masik.to_string_lossy().into_owned()]),
+    )
+    .map_err(hibaszoveg)?;
+    let mut proba = Proba::indit(&gyoker.0, &gyorstar.0, &kuka.0, 2)?;
+    proba.var("a két kép", |p| p.lathato() == 2)?;
+
+    proba.helyi_menubol(&nev, "folderMenuDeleteFolder")?;
+    let gomb = proba.zold_gomb()?;
+    proba.kattint(gomb, PointerEventButton::Left);
+    proba.var("a törölt gyökér lekerül", |p| {
+        p.mappak() == ["2026-nyar"] && p.lathato() == 1
+    })?;
+    assert!(!gyoker.0.exists());
+
+    proba.figyelo_korok();
+    let uj = masik.join("masodik.jpg");
+    std::fs::copy(masik.join("kep.jpg"), &uj).map_err(hibaszoveg)?;
+    proba.var("a figyelő látja a másik mappa új képét", |p| {
+        p.foto_utak().contains(&uj)
+    })?;
+    proba.figyelo_korok();
+    assert_eq!(proba.mappak(), ["2026-nyar"]);
+    assert_eq!(proba.lathato(), 2);
+    Ok(())
+}
+
 #[test]
 fn mappa_torles_942_a_fomenubol_a_billentyuk_a_picasapy_szerint_hatnak() -> Eredmeny942 {
     let gyoker = keptar("942-billentyu", &["2025-tel", "2026-nyar"])?;
@@ -531,8 +579,10 @@ fn mappa_torles_942_az_eltavolitas_a_lemezt_nem_erinti_es_ujraindulas_utan_is_ha
         p.mappak() == ["2026-nyar", "2027-osz"] && p.lathato() == 2
     })?;
 
-    // a helyi menüből, a zöld gombbal
+    // a helyi menüből, a zöld gombbal; előbb a figyelő késői változása is beér
+    proba.figyelo_korok();
     proba.helyi_menubol("2027-osz", "folderMenuRemoveFromPicasa")?;
+    assert_eq!(proba.parbeszed(), MappaParbeszedFajta::Eltavolitas);
     let gomb = proba.zold_gomb()?;
     proba.kattint(gomb, PointerEventButton::Left);
     proba.var("a második eltávolított mappa lekerül", |p| {
@@ -557,78 +607,6 @@ fn mappa_torles_942_az_eltavolitas_a_lemezt_nem_erinti_es_ujraindulas_utan_is_ha
             Ok(())
         },
     )
-}
-
-#[test]
-fn mappa_torles_942_elrejtes_es_megjelenites_a_mappa_fomenubol() -> Eredmeny942 {
-    let gyoker = keptar("942-rejtes", &["2025-tel", "2026-nyar"])?;
-    let gyorstar = TesztGyorstar::uj("942-rejtes-adat")?;
-    let kuka = TesztGyorstar::uj("942-rejtes-kuka")?;
-    let ini = gyoker.0.join("2025-tel").join(".picasa.ini");
-    let olvas = move |ut: &Path| std::fs::read_to_string(ut).unwrap_or_default();
-    let mut proba = Proba::indit(&gyoker.0, &gyorstar.0, &kuka.0, 2)?;
-    proba.var("a két kép", |p| p.lathato() == 2)?;
-    proba.valaszd_a_mappat("2025-tel")?;
-    assert!(proba.fomenu_tiltott("menuFolderShow")?);
-
-    proba.fomenubol("menuFolderHide")?;
-    let fajl = ini.clone();
-    proba.var("a mappa elrejtve", move |p| {
-        p.mappak() == ["2026-nyar"] && olvas(&fajl).contains("P2category=Hidden Folders")
-    })?;
-
-    proba
-        .app
-        .invoke_nezet_menu_valasztva("menuViewHidden".into());
-    proba.var("a rejtett mappa a listán", |p| {
-        p.mappak() == ["2025-tel", "2026-nyar"]
-    })?;
-    proba.valaszd_a_mappat("2025-tel")?;
-    proba.fomenubol("menuFolderShow")?;
-    let fajl = ini.clone();
-    proba.var("a besorolás visszaállt", move |_| {
-        olvas(&fajl).contains("P2category=Folders on Disk")
-    })
-}
-
-#[test]
-fn mappa_torles_942_az_indexkepek_frissitese_ujrakesziti_a_mappa_belyegkepet() -> Eredmeny942 {
-    let gyoker = keptar("942-belyeg", &["2025-tel", "2026-nyar"])?;
-    let gyorstar = TesztGyorstar::uj("942-belyeg-adat")?;
-    let kuka = TesztGyorstar::uj("942-belyeg-kuka")?;
-    let kep = gyoker.0.join("2025-tel").join("kep.jpg");
-    let adat = std::fs::metadata(&kep).map_err(hibaszoveg)?;
-    let foto = crate::munkasok::Foto {
-        ut: kep.clone(),
-        meret: adat.len(),
-        mtime_ns: pr_scan::modositasi_ido_ns(&adat),
-    };
-    let belyeg = crate::belyeg_szerkesztes::gyorstar_ut(
-        &foto,
-        &gyorstar.0,
-        &crate::belyeg_szerkesztes::Szerkesztesek::uj().olvas(&kep),
-    );
-    let mut proba = Proba::indit(&gyoker.0, &gyorstar.0, &kuka.0, 2)?;
-    proba.var("az első bélyegkép", |_| belyeg.is_file())?;
-    proba.valaszd_a_mappat("2025-tel")?;
-
-    for fomenu in [false, true] {
-        std::fs::write(&belyeg, b"szemet").map_err(hibaszoveg)?;
-        if fomenu {
-            proba.fomenubol("refresh-thumbnails")?;
-        } else {
-            proba.helyi_menubol("2025-tel", "folderMenuRefreshThumbnails")?;
-        }
-        let leiras = if fomenu {
-            "a főmenü után a bélyegkép újrakészül"
-        } else {
-            "a helyi menü után a bélyegkép újrakészül"
-        };
-        proba.var(leiras, |_| {
-            std::fs::read(&belyeg).is_ok_and(|bajtok| image::load_from_memory(&bajtok).is_ok())
-        })?;
-    }
-    Ok(())
 }
 
 #[test]

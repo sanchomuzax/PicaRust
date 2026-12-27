@@ -251,6 +251,30 @@ fn nem_utf8_mappanevnel_az_eltavolitas_uzenettel_megall() -> Result<(), String> 
 }
 
 #[test]
+fn olvashatatlan_bejarasi_listanal_az_eltavolitas_semmit_nem_ir() -> Result<(), String> {
+    let p = Proba::uj("olvashatatlan-lista")?;
+    let gyoker = p.0.join("kepek");
+    let adat = p.0.join("adat");
+    let mappa = gyoker.join("nyar");
+    kep(&mappa.join("kep.jpg"))?;
+    // a lista helyén mappa áll: az olvasása hibát ad, de nem "nincs ilyen fájl" hibát
+    fs::create_dir_all(adat.join(SCANLIST_FAJL)).map_err(|hiba| hiba.to_string())?;
+
+    let eredmeny = eltavolitas_mentese(&adat, &gyoker, &mappa);
+
+    assert!(
+        eredmeny.is_err_and(|hiba| hiba.starts_with("a bejárási lista nem olvasható")),
+        "az olvasási hiba üzenete"
+    );
+    assert!(
+        !adat.join("watchedfolders.txt").exists(),
+        "a figyelt mappák listája nem íródik"
+    );
+    assert!(mappa.join("kep.jpg").is_file(), "a lemez érintetlen");
+    Ok(())
+}
+
+#[test]
 fn az_eltavolitas_masodik_beallitashibaja_visszaallitja_a_bejarasi_listat() -> Result<(), String> {
     let p = Proba::uj("masodik-beallitas-hiba")?;
     let gyoker = p.0.join("kepek");

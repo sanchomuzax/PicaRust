@@ -54,8 +54,8 @@ pub fn indit_mappak_ujratoltes_gyokerekkel(
     }
 }
 
-/// A PicasaPy Mappa menüjének teljes bélyegképfrissítése: újraolvassa a teljes képtárat és új
-/// bélyegképet készít minden megtalált képhez.
+/// A Mappa főmenü bélyegképfrissítése: a PicasaPy-hoz hasonlóan a teljes képtárat újraolvassa,
+/// bélyegképet pedig a megnyitott mappa képeihez készít újra (a többi mappáé a gyorstárban marad).
 pub(crate) fn indit_teljes_belyeg_ujraolvasas(
     gyoker: PathBuf,
     gyorstar: PathBuf,
@@ -76,8 +76,13 @@ pub(crate) fn indit_teljes_belyeg_ujraolvasas(
             let _ = ki.send(Eredmeny::InduloBeallitas(beallitas));
             let mappak =
                 figyelt_gyokerek::fa_beolvas_figyelt_gyokerekkel(&gyoker, &figyelt, &kizart);
-            for foto in mappak.iter().flat_map(|mappa| &mappa.fotok) {
-                crate::belyeg_szerkesztes::elavult_belyegek_torlese(&foto.ut, &gyorstar);
+            let frissitendo: Vec<PathBuf> = mappak
+                .iter()
+                .filter(|mappa| aktiv.as_ref().is_some_and(|ut| mappa.ut.starts_with(ut)))
+                .flat_map(|mappa| mappa.fotok.iter().map(|foto| foto.ut.clone()))
+                .collect();
+            for ut in &frissitendo {
+                crate::belyeg_szerkesztes::elavult_belyegek_torlese(ut, &gyorstar);
             }
             let mut valtozasok = kulonbseg(&elozo, &mappak).meglet_ellenorzessel();
             if let Some(aktiv) = aktiv.filter(|ut| {
@@ -88,11 +93,7 @@ pub(crate) fn indit_teljes_belyeg_ujraolvasas(
             }) {
                 valtozasok.megszunt_mappak.push(aktiv);
             }
-            valtozasok.modosult_kepek.extend(
-                mappak
-                    .iter()
-                    .flat_map(|mappa| mappa.fotok.iter().map(|foto| foto.ut.clone())),
-            );
+            valtozasok.modosult_kepek.extend(frissitendo);
             valtozasok.modosult_kepek.sort();
             valtozasok.modosult_kepek.dedup();
             let _ = ki.send(Eredmeny::Valtozasok { valtozasok, mappak });

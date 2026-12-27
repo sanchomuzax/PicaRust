@@ -215,7 +215,9 @@ fn shell_hiba_utan_a_reszleges_mappatorles_picasapy_uzenetet_ad() -> Result<(), 
     let eredmeny =
         super::lomtarba_eredmenyt_ellenoriz(&mappa, &elemek, Err("Shell hiba".to_owned()));
 
-    let hiba = eredmeny.expect_err("a hiba nem lehet siker");
+    let Err(hiba) = eredmeny else {
+        return Err("a hiba nem lehet siker".to_owned());
+    };
     assert!(matches!(hiba, MappaHiba::Reszleges), "{hiba:?}");
     assert_eq!(
         hiba.to_string(),

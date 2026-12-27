@@ -16,6 +16,9 @@ use crate::oldalsav::iso_datum_ns;
 #[path = "lomtar_mappa.rs"]
 mod mappa;
 pub(crate) use mappa::mappa_kukaba;
+// a Windows-próbák a mappatörlés belső őrét és hibáját is hívják
+#[cfg(all(windows, test))]
+pub(crate) use mappa::{hosszu_utvonal_van, MappaHiba};
 
 fn visszaallithato_sorrend(teszt_kuka: bool, windows: bool) -> bool {
     teszt_kuka || !windows
@@ -377,8 +380,8 @@ fn freedesktop_kukaba_mozgatassal(
         .map(|n| n.to_string_lossy().into_owned())
         .filter(|s| !s.is_empty())
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "hiányzó fájlnév"))?;
-    // A PicasaPy a bemenő útvonalat írja a trashinfo-ba. A canonicalize a link célútját írná,
-    // miközben a Lomtárba maga a link kerül.
+    // A PicasaPy a bemenő útvonalat írja a trashinfo-ba. A `canonicalize` a hivatkozás célútját írná,
+    // miközben a Lomtárba maga a hivatkozás kerül.
     let teljes_ut = std::path::absolute(ut).unwrap_or_else(|_| ut.to_path_buf());
     let datum = aktualis_trash_datum();
     let trashinfo_tartalom = format!(
