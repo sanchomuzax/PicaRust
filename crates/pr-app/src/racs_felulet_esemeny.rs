@@ -3,10 +3,14 @@
 use std::path::PathBuf;
 
 pub(crate) enum FeluletiEsemeny {
+    /// A mappa törlésének, eltávolításának és bélyegképfrissítésének lépései (#942).
+    Mappa(crate::mappa_muveletek::MappaEsemeny),
     MappaValasztva(usize),
     MappaUtValasztva(String),
     AlbumValasztva(String),
     KepKattintas(usize, bool, bool),
+    /// Gumikeret a rácsban (#966).
+    Lasszo(Keret),
     /// Egy kép kijelölése az útja alapján (kilépés az Időrendből, #380).
     KepUtKijeloles(String),
     /// A mappa első képének kijelölése (kilépés az Időrendből album-nézetben).
@@ -33,6 +37,7 @@ pub(crate) enum FeluletiEsemeny {
     AtnevezesKerelem,
     /// Mappa > Áthelyezés és a mappa helyi menüinek ugyanilyen pontja (#937).
     MappaAthelyezesKerelem(PathBuf),
+    MappaTulajdonsagKerelem(PathBuf),
     /// Fájl > Kép exportálása mappába, Ctrl+Shift+S vagy a tálca gombja (#738).
     ExportalasKerelem,
     /// Létrehozás > Beállítás háttérképként… (#930).
@@ -59,3 +64,6 @@ pub(crate) enum FeluletiEsemeny {
     /// Egy mappába a program új képeket írt: a figyelő olvassa újra (poszter, #929).
     MappaUjraolvasas(PathBuf),
 }
+
+/// A gumikeret állása: mappa, két sarok (x1, y1, x2, y2) rácskoordinátában, Ctrl, Shift, felengedés.
+pub(crate) type Keret = (usize, f32, f32, f32, f32, bool, bool, bool);

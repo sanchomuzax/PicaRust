@@ -22,6 +22,10 @@ use crate::{
     IdorendAllapot, MentesAllapot, MenuAllapot, MenuCim, MenuPanel, MenuTetel, NezetMenuAllapot,
     TarsitasAllapot,
 };
+use pipa::pipalt;
+
+#[path = "menusor_felulet_pipa.rs"]
+mod pipa;
 
 #[path = "menusor_allapot.rs"]
 mod allapot;
@@ -87,6 +91,8 @@ pub enum Parancs {
     Exportalas,
     /// A mappa besorolása vagy a gyűjtemény kezelése (#904), a menütétel azonosítójával.
     Gyujtemeny(String),
+    /// A mappa törlése, eltávolítása, elrejtése és bélyegképfrissítése (#942), az azonosítóval.
+    Mappa(String),
     /// Eszközök > Dátum és idő beállítása… (#912).
     IdobelyegBeallitas,
     /// Eszközök > Beállítások… (#874): a beállításablak az Általános füllel.
@@ -99,6 +105,8 @@ pub enum Parancs {
     Poszter,
     /// A mappa áthelyezése (#937); igaz, ha a mappasor vagy a mappafa helyi menüjéből.
     MappaAthelyezes(bool),
+    /// A Mappa tulajdonságai ablak (#968); igaz, ha a mappasor helyi menüjéből.
+    MappaTulajdonsag(bool),
     /// Létrehozás > Beállítás háttérképként… (#930).
     Hatterkep,
 }
@@ -110,6 +118,9 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
     }
     if crate::gyujtemeny_lista::menu_muvelet(azonosito).is_some() {
         return Some(Parancs::Gyujtemeny(azonosito.to_owned()));
+    }
+    if crate::mappa_muveletek::menu_muvelet(azonosito).is_some() {
+        return Some(Parancs::Mappa(azonosito.to_owned()));
     }
     if let Some(mod_ertek) = crate::belyegfelirat::menu_mod(azonosito) {
         return Some(Parancs::Belyegfelirat(mod_ertek));
@@ -159,6 +170,8 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
         "menuFileAddFolder" | "menuToolsFolderManager" => Some(Parancs::Mappakezelo),
         "menuFileImportFrom" => Some(Parancs::Importalas),
         "menuFolderMove" => Some(Parancs::MappaAthelyezes(false)),
+        "menuFolderEditDescription" => Some(Parancs::MappaTulajdonsag(false)),
+        "folderMenuEditDescription" => Some(Parancs::MappaTulajdonsag(true)),
         "folderMenuMoveFolder" | "hierMenuMoveFolder" => Some(Parancs::MappaAthelyezes(true)),
         "menuToolsDedupManager" => Some(Parancs::DuplikatumKezeles),
         "menuViewProperties"
@@ -238,6 +251,8 @@ fn torles_engedelyezett(album: bool, nezo: bool, kijeloles: bool) -> bool {
 fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
     match parancs {
         Parancs::Kilepes | Parancs::Gyujtemeny(_) => true,
+        Parancs::Mappa(azonosito) => crate::mappa_muveletek::menu_muvelet(azonosito)
+            .is_some_and(|(muvelet, cel)| allapot.mappa_menu.engedelyezett(muvelet, cel)),
         // a jobb kattintás kijelölése a következő ütemben érvényesül, ezért ott nem feltétel
         Parancs::UjMappaba(helyi) => {
             if allapot.nezo_nyitva {
@@ -269,6 +284,9 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
         Parancs::Hatterkep => !allapot.nezo_nyitva && allapot.van_kijeloles,
         Parancs::MappaAthelyezes(true) => allapot.helyi_mappa_athelyezheto,
         Parancs::MappaAthelyezes(false) => allapot.aktiv_mappa_athelyezheto,
+        // album-nézetben a PicasaPy az album leírását nyitja, az még nincs meg
+        Parancs::MappaTulajdonsag(false) => !allapot.album_nezet && allapot.mappak > 0,
+        Parancs::MappaTulajdonsag(true) => !allapot.nezo_nyitva,
         Parancs::VisszaAKonyvtarba => allapot.nezo_nyitva,
         Parancs::OsszesKijelolese | Parancs::KijelolesMegforditasa => {
             !allapot.nezo_nyitva && allapot.aktiv_mappa_van_kep
@@ -368,31 +386,6 @@ pub fn elerheto(app: &AppWindow, azonosito: &str) -> bool {
     }
     tetel_parancsa(azonosito)
         .is_some_and(|parancs| engedelyezett(&parancs, &ProgramAllapot::olvas(app)))
-}
-
-/// A Mappanézet pipái a bal oldalsáv állapotát követik, a két méretétel pipája a rács tényleges
-/// méretét. A többi a mai működést írja le: a program a kis képeket is mutatva, magyarul fut, és
-/// ezen még nem lehet változtatni.
-fn pipalt(azonosito: &str, allapot: &ProgramAllapot) -> bool {
-    if let Some((pipa, _)) = mappanezet_allapota(azonosito, &allapot.nezet) {
-        return pipa;
-    }
-    if let Some(mod_ertek) = crate::belyegfelirat::menu_mod(azonosito) {
-        return allapot.belyegfelirat_mod == mod_ertek;
-    }
-    if let Some(pipa) =
-        crate::indexkep_meret::pipalt(azonosito, allapot.cella_meret, allapot.nezo_nyitva)
-    {
-        return pipa;
-    }
-    match azonosito {
-        "menuViewEditView" => allapot.nezo_nyitva,
-        "menuViewProperties" => allapot.tulajdonsag_nyitva,
-        // a Könyvtárnézet pipája a PicasaPyban is állandó
-        "menuViewLibraryView" | "menuViewThumbnailsOnly" | "menuLanguageHungarian" => true,
-        "menuViewHidden" => allapot.rejtettek_latszanak,
-        _ => false,
-    }
 }
 
 /// A felirat a `&` gyorsbetűjel nélkül (a `&&` egyetlen `&`).
@@ -553,6 +546,9 @@ pub(crate) fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
         Parancs::Gyujtemeny(azonosito) => app
             .global::<GyujtemenyAllapot>()
             .invoke_menu(azonosito.into()),
+        Parancs::Mappa(azonosito) => app
+            .global::<crate::felulet_generalt::MappaMuveletAllapot>()
+            .invoke_menu(azonosito.into()),
         Parancs::OsszesKijelolese => app.invoke_minden_kijeloles(),
         Parancs::KijelolesTorlese => app.invoke_kijeloles_torles(),
         Parancs::KijelolesMegforditasa => app.invoke_kijeloles_megfordit(),
@@ -601,6 +597,17 @@ pub(crate) fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
             };
             app.global::<AthelyezesAllapot>()
                 .invoke_mappa_athelyezes_kert(ut);
+        }
+        Parancs::MappaTulajdonsag(helyi) => {
+            let ut = if helyi {
+                app.global::<HelyiMenuAllapot>().get_mappa_ut()
+            } else {
+                megnyitott_mappa(app)
+                    .map(|ut| ut.to_string_lossy().into_owned().into())
+                    .unwrap_or_default()
+            };
+            app.global::<AthelyezesAllapot>()
+                .invoke_mappa_tulajdonsag_kert(ut);
         }
         Parancs::IndexkepMeret(meret) => crate::indexkep_meret::valt(app, meret),
         Parancs::TarsitasValaszto => app.global::<TarsitasAllapot>().invoke_valaszto_kerve(),

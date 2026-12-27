@@ -28,10 +28,10 @@ const INI: &[u8] = b"[a.jpg]\r\nstar=yes\r\ncaption=K\xc3\xa9p\r\n";
 /// A választó hívásai: kezdőhely, cím, szál.
 type Hivasok = Arc<Mutex<Vec<(String, String, ThreadId)>>>;
 
-pub(super) struct Kornyezet {
-    pub(super) p: Proba,
-    pub(super) gyoker: PathBuf,
-    pub(super) gyorstar: PathBuf,
+pub(in crate::felulet) struct Kornyezet {
+    pub(in crate::felulet) p: Proba,
+    pub(in crate::felulet) gyoker: PathBuf,
+    pub(in crate::felulet) gyorstar: PathBuf,
     hivasok: Hivasok,
     valasz: Arc<Mutex<Option<PathBuf>>>,
     /// A Mappa menü címének közepe: a menüsor címei csak az első rajzoláskor jelentik a helyüket.
@@ -39,7 +39,7 @@ pub(super) struct Kornyezet {
     _alap: TesztMappa,
 }
 
-pub(super) fn kep(ut: &Path) -> Eredmeny {
+pub(in crate::felulet) fn kep(ut: &Path) -> Eredmeny {
     fs::create_dir_all(ut.parent().ok_or("nincs szülő")?)?;
     RgbImage::from_pixel(64, 48, image::Rgb([40, 120, 200])).save(ut)?;
     Ok(())
@@ -51,15 +51,24 @@ fn megjegyzett_cel(k: &Kornyezet) -> Option<String> {
 }
 
 impl Kornyezet {
-    pub(super) fn uj() -> Result<Self, Box<dyn std::error::Error>> {
+    pub(in crate::felulet) fn uj() -> Result<Self, Box<dyn std::error::Error>> {
+        Self::felepitve(|gyoker| {
+            let forras = gyoker.join("Nyári képek");
+            kep(&forras.join("a.jpg"))?;
+            fs::write(forras.join(".picasa.ini"), INI)?;
+            kep(&forras.join("Al").join("c.jpg"))?;
+            kep(&gyoker.join("Cél mappa").join("z.jpg"))?;
+            kep(&gyoker.join("Évek").join("2024").join("x.jpg"))
+        })
+    }
+
+    /// A környezet a hívó által felépített képtárral.
+    pub(in crate::felulet) fn felepitve(
+        keptar: impl FnOnce(&Path) -> Eredmeny,
+    ) -> Result<Self, Box<dyn std::error::Error>> {
         let alap = TesztMappa::uj("mappa-ui")?;
         let gyoker = alap.0.join("képek");
-        let forras = gyoker.join("Nyári képek");
-        kep(&forras.join("a.jpg"))?;
-        fs::write(forras.join(".picasa.ini"), INI)?;
-        kep(&forras.join("Al").join("c.jpg"))?;
-        kep(&gyoker.join("Cél mappa").join("z.jpg"))?;
-        kep(&gyoker.join("Évek").join("2024").join("x.jpg"))?;
+        keptar(&gyoker)?;
         let gyorstar = alap.0.join("gyorstar");
         fs::create_dir_all(&gyorstar)?;
         let mut p = Proba::uj_beallitassal(680, Some(BeallitasIro::indit(gyorstar.clone())))?;
@@ -108,32 +117,32 @@ impl Kornyezet {
     }
 
     /// Valódi kattintás a menüsor Mappa címére.
-    pub(super) fn mappa_menu(&mut self) {
+    pub(in crate::felulet) fn mappa_menu(&mut self) {
         self.p.menupontok.borrow_mut().clear();
         self.p.kattint(self.cim.0, self.cim.1, &[]);
         self.p.menut_rajzol();
     }
 
-    pub(super) fn menusor_athelyezes(&mut self) -> Eredmeny {
+    pub(in crate::felulet) fn menusor_athelyezes(&mut self) -> Eredmeny {
         self.mappa_menu();
         self.nyitott_tetel("menuFolderMove")
     }
 
-    pub(super) fn mappa(&self, nev: &str) -> PathBuf {
+    pub(in crate::felulet) fn mappa(&self, nev: &str) -> PathBuf {
         self.gyoker.join(nev)
     }
 
-    pub(super) fn valaszt(&self, cel: &Path) -> Eredmeny {
+    pub(in crate::felulet) fn valaszt(&self, cel: &Path) -> Eredmeny {
         *self.valasz.lock().map_err(|_| "mérgezett zár")? = Some(cel.to_path_buf());
         Ok(())
     }
 
-    pub(super) fn hivasok(&self) -> Vec<(String, String, ThreadId)> {
+    pub(in crate::felulet) fn hivasok(&self) -> Vec<(String, String, ThreadId)> {
         self.hivasok.lock().map(|h| h.clone()).unwrap_or_default()
     }
 
     /// Az ütemeket futtatja, amíg a feltétel teljesül (legfeljebb 5 mp).
-    pub(super) fn var(&mut self, mit: &str, kesz: impl Fn(&Self) -> bool) -> Eredmeny {
+    pub(in crate::felulet) fn var(&mut self, mit: &str, kesz: impl Fn(&Self) -> bool) -> Eredmeny {
         for _ in 0..500 {
             self.p.kezelo.utem(&self.p.app);
             if kesz(self) {
@@ -144,11 +153,11 @@ impl Kornyezet {
         Err(format!("nem állt elő: {mit}").into())
     }
 
-    pub(super) fn lap(&self) -> AthelyezesLap {
+    pub(in crate::felulet) fn lap(&self) -> AthelyezesLap {
         self.p.app.global::<AthelyezesAllapot>().get_lap()
     }
 
-    pub(super) fn hibaszoveg(&self) -> String {
+    pub(in crate::felulet) fn hibaszoveg(&self) -> String {
         self.p
             .app
             .global::<AthelyezesAllapot>()
@@ -157,7 +166,7 @@ impl Kornyezet {
     }
 
     /// Az oldalsáv adott útvonalú sorának sorszáma.
-    pub(super) fn sor(&self, ut: &Path) -> Result<usize, Box<dyn std::error::Error>> {
+    pub(in crate::felulet) fn sor(&self, ut: &Path) -> Result<usize, Box<dyn std::error::Error>> {
         let sorok = self.p.app.get_mappak();
         sorok
             .iter()
@@ -168,7 +177,7 @@ impl Kornyezet {
             })
     }
 
-    pub(super) fn bal_kattintas_a_soron(&mut self, ut: &Path) -> Eredmeny {
+    pub(in crate::felulet) fn bal_kattintas_a_soron(&mut self, ut: &Path) -> Eredmeny {
         let y = self.sor_kozepe(ut)?;
         self.p.kattint(80.0, y, &[]);
         self.p.kezelo.utem(&self.p.app);
@@ -192,7 +201,7 @@ impl Kornyezet {
         Ok(self.p.app.get_mappafejlec_y() + 33.0 + 22.0 * sor as f32)
     }
 
-    pub(super) fn jobb_kattintas_a_soron(&mut self, ut: &Path) -> Eredmeny {
+    pub(in crate::felulet) fn jobb_kattintas_a_soron(&mut self, ut: &Path) -> Eredmeny {
         let y = self.sor_kozepe(ut)?;
         self.p.menupontok.borrow_mut().clear();
         let hely = LogicalPosition::new(80.0, y);
@@ -225,7 +234,7 @@ impl Kornyezet {
     }
 
     /// Valódi kattintás a nyitott menü tételére.
-    pub(super) fn nyitott_tetel(&mut self, azonosito: &str) -> Eredmeny {
+    pub(in crate::felulet) fn nyitott_tetel(&mut self, azonosito: &str) -> Eredmeny {
         let (panel, sor, tiltott) = self.tetel(azonosito)?;
         if tiltott {
             return Err(format!("a menü {azonosito} tétele szürke").into());
@@ -242,7 +251,7 @@ impl Kornyezet {
         Ok(())
     }
 
-    pub(super) fn fotok(&self) -> Vec<PathBuf> {
+    pub(in crate::felulet) fn fotok(&self) -> Vec<PathBuf> {
         let allapot = self.p.kezelo.allapot.borrow();
         allapot.fotok.iter().map(|foto| foto.ut.clone()).collect()
     }

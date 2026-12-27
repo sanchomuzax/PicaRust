@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use super::vedett::Vedett;
-use super::{figyelo_atirasa, mappat_athelyez, MappaMuveletek};
+use super::{figyelo_atirasa, mappat_athelyez, mappat_atnevez, MappaMuveletek};
 use crate::kepernyokep::racs_tesztek::TesztMappa;
 
 type Eredmeny = Result<(), Box<dyn std::error::Error>>;
@@ -736,5 +736,52 @@ fn mas_meghajtora_a_mappak_ideje_is_atmegy() -> Eredmeny {
 
     assert_eq!(mtime(&kesz.uj.join("Almappa"))?, almappa);
     assert_eq!(mtime(&kesz.uj)?, gyoker);
+    Ok(())
+}
+
+#[test]
+fn az_atnevezett_mappa_minden_tartalommal_az_uj_neven_all() -> Eredmeny {
+    let m = minta()?;
+    let elotte = fa(&m.forras)?;
+    let cel = m.forras.with_file_name("Téli képek");
+
+    mappat_atnevez(&m.forras, &cel, &MappaMuveletek::valodi())?;
+
+    assert!(!m.forras.exists());
+    assert_eq!(fa(&cel)?, elotte);
+    Ok(())
+}
+
+#[test]
+fn a_csak_kis_es_nagybetuben_elteres_is_atnevez_es_nem_hagy_koztes_mappat() -> Eredmeny {
+    let m = minta()?;
+    let szulo = m.forras.parent().ok_or("nincs szülő")?.to_path_buf();
+    let cel = szulo.join("NYÁRI KÉPEK");
+
+    mappat_atnevez(&m.forras, &cel, &MappaMuveletek::valodi())?;
+
+    assert_eq!(nevek(&szulo)?, ["Cél mappa", "NYÁRI KÉPEK"]);
+    Ok(())
+}
+
+#[test]
+fn a_sikertelen_atnevezes_hibaja_a_picasapy_szovege_es_a_forras_ep() -> Eredmeny {
+    let m = minta()?;
+    let elotte = fa(&m.forras)?;
+    let tilt = |_: &Path, _: &Path| Err(io::Error::from(io::ErrorKind::PermissionDenied));
+    let muveletek = MappaMuveletek {
+        atnevez: &tilt,
+        ..MappaMuveletek::valodi()
+    };
+    let cel = m.forras.with_file_name("Téli képek");
+
+    let hiba = mappat_atnevez(&m.forras, &cel, &muveletek);
+
+    assert!(
+        hiba.as_ref()
+            .is_err_and(|h| h.starts_with("A mappa átnevezése nem sikerült: ")),
+        "{hiba:?}"
+    );
+    assert_eq!(fa(&m.forras)?, elotte);
     Ok(())
 }
