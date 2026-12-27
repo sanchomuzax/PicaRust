@@ -234,11 +234,12 @@ pub(crate) fn migracios_kereso_adatok(
                 photo_fields(dokumentum, &nev)
                     .album_refs
                     .into_iter()
-                    .filter(|token| definiciok.tokenek.contains(*token))
                     .map(|token| (kep_ut.clone(), token.to_owned())),
             );
         }
     }
+    // a kép egy később olvasott mappában definiált albumra is hivatkozhat, ezért a szűrés a végén van
+    tagok.retain(|(_, token): &(Vec<u8>, String)| definiciok.tokenek.contains(token));
     Ok((definiciok.nevek.into_iter().collect(), tagok))
 }
 

@@ -310,8 +310,15 @@ fn a_keresomezo_feliratban_talal_es_a_mentett_felirat_utan_frissul() -> Result<(
 
     // a mentett új felirat a látszó keresést is újrafuttatja
     let kep = p.keptar.join("nyaralas/hegy.png");
-    crate::kepalairas_mentes::felirat_mentese(&kep, "holdfeny").map_err(|h| h.to_string())?;
-    p.kezelo.kereses.borrow_mut().kep_szovege_valtozott(kep);
+    // a valódi úton: a feliratíró szál ment, a felület a mentés üzenetéből értesül
+    let iro = crate::kepalairas_mentes::FeliratIro::indit(p.kezelo.eredmeny_kuldo().clone());
+    assert!(iro.ment(crate::kepalairas_mentes::Keres {
+        sorszam: 1,
+        ut: kep,
+        ettol: 0,
+        szoveg: "holdfeny".to_owned(),
+    }));
+    drop(iro);
     p.var(&[])?;
     for _ in 0.."naplemente".len() {
         p.billentyu(Key::Backspace.into());

@@ -487,13 +487,15 @@ mod tesztek {
     fn a_tizes_index_migracioja_feltolti_az_albumkeresest() -> Result<(), String> {
         let mappa =
             std::env::temp_dir().join(format!("picarust-1024-migracio-{}", std::process::id()));
-        std::fs::create_dir_all(&mappa).map_err(|hiba| hiba.to_string())?;
-        std::fs::write(
-            mappa.join(".picasa.ini"),
-            "[.album:nyar]\nname=Nyári emlék\ntoken=nyar\n\
-             [a.jpg]\ncaption=Parti séta\nalbums=nyar\n",
-        )
-        .map_err(|hiba| hiba.to_string())?;
+        // az albumot a később olvasott mappa definiálja, a "nincs" albumot egyik sem
+        let (elso, masodik) = (mappa.join("1"), mappa.join("2"));
+        for (hova, szoveg) in [
+            (&elso, "[a.jpg]\ncaption=Parti séta\nalbums=nyar,nincs\n"),
+            (&masodik, "[.album:nyar]\nname=Nyári emlék\ntoken=nyar\n"),
+        ] {
+            std::fs::create_dir_all(hova).map_err(|hiba| hiba.to_string())?;
+            std::fs::write(hova.join(".picasa.ini"), szoveg).map_err(|hiba| hiba.to_string())?;
+        }
         let mut kapcsolat =
             rusqlite::Connection::open_in_memory().map_err(|hiba| hiba.to_string())?;
         kapcsolat
@@ -505,15 +507,23 @@ mod tesztek {
                  PRAGMA user_version = 10;",
             )
             .map_err(|hiba| hiba.to_string())?;
-        kapcsolat
-            .execute(
-                "INSERT INTO kepek VALUES (1, ?1, ?2, 'a.jpg', 'Parti séta', NULL, NULL, NULL)",
-                rusqlite::params![
-                    crate::ut_bajtok(&mappa.join("a.jpg")),
-                    crate::ut_bajtok(&mappa)
-                ],
-            )
-            .map_err(|hiba| hiba.to_string())?;
+        for (id, hova, nev, felirat) in [
+            (1, &elso, "a.jpg", Some("Parti séta")),
+            (2, &masodik, "b.jpg", None),
+        ] {
+            kapcsolat
+                .execute(
+                    "INSERT INTO kepek VALUES (?1, ?2, ?3, ?4, ?5, NULL, NULL, NULL)",
+                    rusqlite::params![
+                        id,
+                        crate::ut_bajtok(&hova.join(nev)),
+                        crate::ut_bajtok(hova),
+                        nev,
+                        felirat
+                    ],
+                )
+                .map_err(|hiba| hiba.to_string())?;
+        }
 
         schema_migral(&mut kapcsolat).map_err(|hiba| hiba.to_string())?;
 
@@ -533,6 +543,15 @@ mod tesztek {
             .query_row("SELECT COUNT(*) FROM kep_albumok", [], |sor| sor.get(0))
             .map_err(|hiba| hiba.to_string())?;
         assert_eq!(tagok, 1);
+        // a felirat is kereshető az első teljes frissítés előtt
+        let talalat: i64 = kapcsolat
+            .query_row(
+                "SELECT rowid FROM kepek_keresesi_fts WHERE kepek_keresesi_fts MATCH 'caption_ini:parti'",
+                [],
+                |sor| sor.get(0),
+            )
+            .map_err(|hiba| hiba.to_string())?;
+        assert_eq!(talalat, 1);
         let _ = std::fs::remove_dir_all(&mappa);
         Ok(())
     }
