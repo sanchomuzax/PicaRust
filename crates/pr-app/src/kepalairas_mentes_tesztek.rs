@@ -139,6 +139,15 @@ fn kepalairas_nem_zarolasi_hibanal_nincs_ujraprobalas() {
     assert_eq!((hivas, varakozasok), (1, Vec::new()));
 }
 
+/// Valódi, dekódolható JPEG: ennek a feliratát az olvasó is elfogadja.
+fn valodi_jpeg() -> Result<Vec<u8>, String> {
+    let mut puffer = io::Cursor::new(Vec::new());
+    image::DynamicImage::ImageRgb8(image::RgbImage::new(8, 8))
+        .write_to(&mut puffer, image::ImageFormat::Jpeg)
+        .map_err(|h| h.to_string())?;
+    Ok(puffer.into_inner())
+}
+
 /// A fájl módosítási idejét régire teszi, hogy egy későbbi írás látszódjon rajta.
 fn regire_allit(ut: &Path) -> Result<std::time::SystemTime, String> {
     let regi = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000_000);
@@ -161,7 +170,7 @@ fn modositva(ut: &Path) -> Result<std::time::SystemTime, String> {
 fn kepalairas_valtozatlan_szovegnel_sem_a_kepet_sem_az_init_nem_irja() -> Result<(), String> {
     // A PicasaPy 7027-es próbájának J5 pontja, bájtokkal és módosítási idővel.
     let alap = mappa("1026-valtozatlan")?;
-    let ut = fajl(&alap.0, "a.jpg", ALAP_JPEG)?;
+    let ut = fajl(&alap.0, "a.jpg", &valodi_jpeg()?)?;
     felirat_mentese(&ut, "Nyaralás").map_err(|h| h.to_string())?;
     let kep_bajtok = fs::read(&ut).map_err(|h| h.to_string())?;
     let ini_ut = alap.0.join(".picasa.ini");
@@ -184,13 +193,13 @@ fn kepalairas_valtozatlan_szovegnel_sem_a_kepet_sem_az_init_nem_irja() -> Result
 #[test]
 fn kepalairas_felirat_nelkul_az_ures_szoveg_sem_ir() -> Result<(), String> {
     let alap = mappa("1026-ures")?;
-    let ut = fajl(&alap.0, "a.jpg", ALAP_JPEG)?;
+    let ut = fajl(&alap.0, "a.jpg", &valodi_jpeg()?)?;
     let kep_regi = regire_allit(&ut)?;
 
     felirat_mentese(&ut, "").map_err(|h| h.to_string())?;
     felirat_mentese(&ut, "   ").map_err(|h| h.to_string())?;
 
-    assert_eq!(fs::read(&ut).map_err(|h| h.to_string())?, ALAP_JPEG);
+    assert_eq!(fs::read(&ut).map_err(|h| h.to_string())?, valodi_jpeg()?);
     assert_eq!(modositva(&ut)?, kep_regi, "a képfájl újra íródott");
     assert!(!alap.0.join(".picasa.ini").exists());
     Ok(())
@@ -221,16 +230,16 @@ fn kepalairas_ini_feliratnal_a_valtozatlan_szoveg_nem_ir_init() -> Result<(), St
 fn kepalairas_irasvedett_jpegnel_a_visszairt_szoveg_az_inibe_megy() -> Result<(), String> {
     // Írásvédett JPEG-nél az ini a cél: az A, B, A visszaírás nem veszhet el.
     let alap = mappa("1026-vedett-aba")?;
-    let ut = fajl(&alap.0, "d.jpg", ALAP_JPEG)?;
+    let ut = fajl(&alap.0, "d.jpg", &valodi_jpeg()?)?;
     felirat_mentese(&ut, "Alma").map_err(|h| h.to_string())?;
     let mut jogok = fs::metadata(&ut).map_err(|h| h.to_string())?.permissions();
     jogok.set_readonly(true);
     fs::set_permissions(&ut, jogok).map_err(|h| h.to_string())?;
 
     felirat_mentese(&ut, "Béla").map_err(|h| h.to_string())?;
-    assert_eq!(ini(&alap.0), "[d.jpg]\ncaption=Béla\nbackuphash=N");
+    assert_eq!(ini(&alap.0), "[d.jpg]\nbackuphash=N\ncaption=Béla");
     felirat_mentese(&ut, "Alma").map_err(|h| h.to_string())?;
-    assert_eq!(ini(&alap.0), "[d.jpg]\ncaption=Alma\nbackuphash=N");
+    assert_eq!(ini(&alap.0), "[d.jpg]\nbackuphash=N\ncaption=Alma");
     let bajtok = fs::read(&ut).map_err(|h| h.to_string())?;
     assert_eq!(
         pr_index::iptc::olvas(&bajtok).felirat.as_deref(),
@@ -244,7 +253,7 @@ fn kepalairas_hibas_ini_mellett_is_iptcbe_ir() -> Result<(), String> {
     // Az ini helyén mappa áll: az IPTC íródik, az ini hibája nem marad csendben.
     let alap = mappa("1026-hibas-ini")?;
     fs::create_dir(alap.0.join(".picasa.ini")).map_err(|h| h.to_string())?;
-    let ut = fajl(&alap.0, "a.jpg", ALAP_JPEG)?;
+    let ut = fajl(&alap.0, "a.jpg", &valodi_jpeg()?)?;
 
     let eredmeny = felirat_mentese(&ut, "Friss felirat");
 

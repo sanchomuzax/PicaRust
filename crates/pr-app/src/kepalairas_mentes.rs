@@ -62,9 +62,11 @@ fn felirat_mentese_maijal(
 fn mai_felirat(foto: &Path, ini: &Path, nev: &str) -> Option<String> {
     if jpeg_e(foto) && !irasvedett(foto) {
         let bajtok = fs::read(foto).ok()?;
-        if pr_index::iptc::felirat_beirva(&bajtok, "").is_some() {
-            let felirat = pr_index::iptc::olvas(&bajtok).felirat.unwrap_or_default();
-            return Some(egy_sorban(&felirat));
+        if let Some(felirat_nelkul) = pr_index::iptc::felirat_beirva(&bajtok, "") {
+            let felirat = egy_sorban(&pr_index::iptc::olvas(&bajtok).felirat.unwrap_or_default());
+            // az olvasó szigorúbb az írónál: ha nem lát feliratot, de a törlés változtatna a
+            // fájlon, a mai felirat ismeretlen, különben a törlés csendben elmaradna
+            return (!felirat.is_empty() || felirat_nelkul == bajtok).then_some(felirat);
         }
     }
     let dokumentum = pr_ini::iras::betolt_vagy_ures(ini).ok()?;
