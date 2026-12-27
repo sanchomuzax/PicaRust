@@ -6,6 +6,10 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.125.0] - 2026-12-27
+
+- A változatlan képaláírás mentése nem írja újra a képfájlt és a .picasa.ini fájlt. A csillag levétele után a kép szakasza üresen megmarad, ahogy az eredeti Picasa hagyja. Windowson a pillanatra zárolt .picasa.ini írása újrapróbálkozik. (#1026)
+
 ## [0.124.0] - 2026-12-27
 
 - A Tulajdonságok panelen a fájl helye Hely, a kulcsszavak Címkék néven látszik, ahogy az eredeti Picasában. Kijelölt kép nélkül a panel szövege a PicasaPy szerinti magasságban áll. (#905)
