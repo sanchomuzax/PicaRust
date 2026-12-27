@@ -1,0 +1,2 @@
+kivagas 185 81 102 33
+lanc autobacklight=1;

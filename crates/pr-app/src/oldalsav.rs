@@ -324,6 +324,32 @@ impl OldalsavModell {
         }
     }
 
+    /// A kijelölt mappától `lepes` mappával lejjebb (negatívnál feljebb) álló mappa sora. Az évszám és a
+    /// gyűjtemény sora kimarad, a lista szélén megáll; kijelölés nélkül az első mappa a kiindulás (#972).
+    pub fn szomszed_mappa_sora(&self, lepes: i32) -> Option<usize> {
+        let mappak: Vec<usize> = self
+            .utolso_sorok
+            .iter()
+            .enumerate()
+            .filter(|(_, sor)| sor.fajta == "folder")
+            .map(|(index, _)| index)
+            .collect();
+        let utolso = mappak.len().checked_sub(1)?;
+        let mostani = usize::try_from(self.aktiv_sor_index())
+            .ok()
+            .and_then(|aktiv| mappak.iter().position(|&index| index == aktiv));
+        let tavolsag = usize::try_from(lepes.unsigned_abs()).ok()?;
+        let cel = match mostani {
+            None => 0,
+            Some(hely) if lepes < 0 => hely.saturating_sub(tavolsag),
+            Some(hely) => hely.saturating_add(tavolsag).min(utolso),
+        };
+        if mostani == Some(cel) {
+            return None;
+        }
+        mappak.get(cel).copied()
+    }
+
     /// Kijelöli a megadott mappát.
     pub fn kijelol_utat(&mut self, ut: &str) {
         let aktiv_sor = self.aktiv_sor.filter(|&index| {

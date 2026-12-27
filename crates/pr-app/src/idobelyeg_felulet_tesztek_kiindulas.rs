@@ -39,7 +39,7 @@ fn index_adat_nelkul_az_eltolas_a_kep_sajat_felveteli_idejebol_indul() -> Eredme
     ures_index(&mut proba);
     kijelol(&mut proba, &[0, 1]);
     IDOZONA_OLVASASOK.with(|db| db.set(0));
-    proba.kezelo.idobelyeg_nyitas(&proba.app);
+    proba.kezelo.idobelyeg_nyitas(&proba.app, false);
     assert_eq!(
         IDOZONA_OLVASASOK.with(Cell::get),
         0,
@@ -141,7 +141,7 @@ fn amig_a_kiindulo_ido_nem_jott_meg_az_ok_nem_nyomhato() -> Eredmeny {
     proba.kezelo.idobelyeg.teszt_olvasas_visszatart(var_ra);
 
     kijelol(&mut proba, &[0, 1]);
-    proba.kezelo.idobelyeg_nyitas(&proba.app);
+    proba.kezelo.idobelyeg_nyitas(&proba.app, false);
     rajzol(&proba, 680);
     assert!(allapot(&proba).get_nyitva() && allapot(&proba).get_adat_var());
     assert!(allapot(&proba).get_uj_datum().is_empty());
@@ -183,7 +183,7 @@ fn olvashatatlan_kepnel_a_parbeszed_hibaval_bezar_es_nem_ir() -> Eredmeny {
     let elotte = fs::read(&a).map_err(|h| h.to_string())?;
     kijelol(&mut proba, &[0, 1]);
     fs::remove_file(&b).map_err(|h| h.to_string())?;
-    proba.kezelo.idobelyeg_nyitas(&proba.app);
+    proba.kezelo.idobelyeg_nyitas(&proba.app, false);
     var(&mut proba, "hibajelzés", |p| !allapot(p).get_nyitva())?;
     assert!(proba
         .app
