@@ -8,13 +8,14 @@ use slint::ComponentHandle;
 
 use super::super::racs_felulet::FeluletiEsemeny;
 use super::Kezelo;
-use crate::mappa_muveletek::{eltavolitas_mentese, MappaEsemeny, Mentett};
+use crate::mappa_muveletek::{eltavolitas_mentese, MappaEsemeny, Mentett, TorlesiHiba};
 use crate::munkasok::Mappa;
 use crate::{AppWindow, TarsitasAllapot};
 
 impl Kezelo {
     pub(crate) fn mappa_esemeny(&mut self, app: &AppWindow, esemeny: MappaEsemeny) {
         match esemeny {
+            MappaEsemeny::Torles(ut, kuka) => self.mappatorlest_indit(ut, kuka),
             MappaEsemeny::Torolve(ut, Ok(())) => {
                 // a figyelő a törölt figyelt gyökeret olvashatatlanként megtartaná
                 self.figyelo_olvasas.torolt_mappat_jegyez(ut.clone());
@@ -129,6 +130,18 @@ impl Kezelo {
         let betoltott = mappat_illeszt(self.teljes_konyvtar(), ut, friss);
         let teljes = self.sorban_allokkal(betoltott.clone());
         self.nezot_megtartva_cserel(app, &valtozasok, teljes, Some(&betoltott));
+    }
+
+    /// A kilépés megvárja: félbeszakadt lomtárba helyezés nem maradhat (#942).
+    fn mappatorlest_indit(&mut self, ut: PathBuf, kuka: Option<PathBuf>) {
+        let ki = self.felulet_ki.clone();
+        self.athelyezes.irok.felvesz(std::thread::spawn(move || {
+            let eredmeny = crate::lomtar::mappa_kukaba(&ut, kuka.as_deref())
+                .map(|_| ())
+                .map_err(|hiba| TorlesiHiba::uj(&ut, format!("{hiba}: {}", ut.display())));
+            // a fogadó csak a program bezárásakor hiányzik
+            drop(ki.send(FeluletiEsemeny::Mappa(MappaEsemeny::Torolve(ut, eredmeny))));
+        }));
     }
 
     fn eltavolitast_indit(&mut self, app: &AppWindow, ut: PathBuf) {

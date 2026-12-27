@@ -355,3 +355,39 @@ fn olvashatatlan_figyelt_listanal_az_eltavolitas_megall_es_semmit_nem_ir() -> Re
     assert!(!adat.join(SCANLIST_FAJL).exists(), "félig sem ment");
     Ok(())
 }
+
+/// A frissített mappa alatti kizárt mappában külön felvett almappa a képtárban marad.
+#[test]
+fn az_ujraolvasas_a_kizart_alatti_kulon_felvett_mappat_megtartja() -> Result<(), String> {
+    let p = Proba::uj("kulon-felvett")?;
+    let gyoker = p.0.join("kepek");
+    let adat = p.0.join("adat");
+    let kizart = gyoker.join("kizart");
+    fs::create_dir_all(&adat).map_err(|h| h.to_string())?;
+    kep(&gyoker.join("a.jpg"))?;
+    kep(&kizart.join("felvett").join("b.jpg"))?;
+    let kizart_szoveg = kizart.to_str().ok_or("nem szöveg")?;
+    let bajtok = set_scan_state(&mut ScanList::default(), kizart_szoveg, ScanAllapot::Kizar);
+    fs::write(adat.join(SCANLIST_FAJL), bajtok).map_err(|h| h.to_string())?;
+    let elozo = pr_scan::fa_beolvas_kizarasokkal(&gyoker, &[]);
+    assert_eq!(elozo.len(), 2);
+    kep(&gyoker.join("uj.jpg"))?;
+    let (ki, be) = mpsc::channel();
+
+    crate::munkasok::picasa::indit_mappa_ujraolvasas(
+        gyoker.clone(),
+        gyoker.clone(),
+        adat,
+        elozo,
+        move |_, valtozasok, friss| drop(ki.send((valtozasok, friss))),
+    );
+
+    let (valtozasok, friss) = be
+        .recv_timeout(std::time::Duration::from_secs(20))
+        .map_err(|h| h.to_string())?;
+    let utak: Vec<_> = friss.iter().map(|mappa| mappa.ut.clone()).collect();
+    assert_eq!(utak, [gyoker.clone(), kizart.join("felvett")]);
+    assert_eq!(friss[0].fotok.len(), 2, "az új kép is bekerült");
+    assert!(valtozasok.megszunt_mappak.is_empty());
+    Ok(())
+}

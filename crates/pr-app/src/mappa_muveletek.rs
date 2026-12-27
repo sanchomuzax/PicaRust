@@ -130,6 +130,8 @@ impl TorlesiHiba {
 
 /// A mappaművelet üzenetei a felület szála és a háttérszálak között.
 pub(crate) enum MappaEsemeny {
+    /// A felhasználó jóváhagyta a törlést; a második tag a próbák Lomtára.
+    Torles(PathBuf, Option<PathBuf>),
     /// A lomtárba helyezés véget ért.
     Torolve(PathBuf, Result<(), TorlesiHiba>),
     /// A felhasználó jóváhagyta az eltávolítást.

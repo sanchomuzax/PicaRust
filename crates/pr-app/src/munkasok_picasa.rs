@@ -183,6 +183,13 @@ pub(crate) fn indit_mappa_ujraolvasas(
             .collect::<Vec<_>>();
             let bejaras = pr_scan::fa_beolvas_hibaval_kizarasokkal(&ut, &kizart);
             let mut friss_resz = super::mappak_egyesitese(&elozo_resz, bejaras);
+            // a kizárt mappa alatti, külön felvett mappát a bejárás nem éri el: marad, ahogy volt
+            let kulon = |mappa: &&Mappa| {
+                let kizart_alatti = |ki: &PathBuf| ki.starts_with(&ut) && mappa.ut.starts_with(ki);
+                kizart.iter().any(kizart_alatti)
+            };
+            friss_resz.retain(|mappa| !kulon(&mappa));
+            friss_resz.extend(elozo_resz.iter().filter(kulon).cloned());
             friss_resz.sort_by(|bal, jobb| bal.ut.cmp(&jobb.ut));
 
             let mut valtozasok = kulonbseg(&elozo_resz, &friss_resz).meglet_ellenorzessel();
