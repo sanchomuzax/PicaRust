@@ -222,9 +222,6 @@ thread_local! {
     static KETKEP_NEM_KERDEZ: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
-/// Kezeli a Vágás, Kiegyenesítés és Vörösszem panel/eszközsáv eseményeit.
-/// `None` = nem ez a modul kezeli.
-
 /// Nyitott és módosult modális eszköz-e a mostani (#955, PicasaPy
 /// _nyitottEszkozModosult): Vágás kijelöléssel, Retusálás folttal vagy
 /// függő céllal, Szöveg függő elhelyezéssel, Vörösszem régióval.
@@ -238,6 +235,8 @@ fn nyitott_eszkoz_modosult(app: &AppWindow, szerkeszto: &Szerkeszto) -> bool {
     }
 }
 
+/// Kezeli a Vágás, Kiegyenesítés és Vörösszem panel/eszközsáv eseményeit.
+/// `None` = nem ez a modul kezeli.
 pub(super) fn esemeny_kezelese(
     app: &AppWindow,
     a: &RefCell<Allapot>,
