@@ -1,0 +1,68 @@
+mappak a keptarban: ['2024-nyar/', '2024-nyar/.picasa.ini', '2024-nyar/al/', '2024-nyar/al/al-kep.jpg', '2024-nyar/jegyzet.txt', '2024-nyar/kep-0.jpg', '2024-nyar/kep-1.jpg', '2024-nyar/kep-2.jpg', '2024-nyar/kep-3.jpg', '2024-nyar/kep-4.jpg', '2025-tel/', '2025-tel/al/', '2025-tel/al/al-tel.jpg', '2025-tel/tel-0.jpg', '2025-tel/tel-1.jpg', '2026-marad/', '2026-marad/marad.jpg']
+--- torles elott ---
+lemez: ['2024-nyar/', '2024-nyar/.picasa.ini', '2024-nyar/al/', '2024-nyar/al/al-kep.jpg', '2024-nyar/jegyzet.txt', '2024-nyar/kep-0.jpg', '2024-nyar/kep-1.jpg', '2024-nyar/kep-2.jpg', '2024-nyar/kep-3.jpg', '2024-nyar/kep-4.jpg', '2025-tel/', '2025-tel/al/', '2025-tel/al/al-tel.jpg', '2025-tel/tel-0.jpg', '2025-tel/tel-1.jpg', '2026-marad/', '2026-marad/marad.jpg']
+lomtar/files: ['(nincs)']
+beallitas WatchedFolders.txt: ['<keptar>']
+index folders.path: ['<keptar>/2024-nyar', '<keptar>/2024-nyar/al', '<keptar>/2025-tel', '<keptar>/2025-tel/al', '<keptar>/2026-marad']
+index removed_folders.path: []
+aktiv mappa: '<keptar>/2024-nyar'
+racs: ['2024-nyar/kep-0.jpg', '2024-nyar/kep-1.jpg', '2024-nyar/kep-2.jpg', '2024-nyar/kep-3.jpg', '2024-nyar/kep-4.jpg', '2025-tel/tel-0.jpg', '2025-tel/tel-1.jpg', '2026-marad/marad.jpg', 'al/al-kep.jpg', 'al/al-tel.jpg']
+mappalista: [('folder', '2024-nyar', 5), ('folder', '2025-tel', 2), ('folder', '2026-marad', 1), ('folder', 'al', 1), ('folder', 'al', 1)]
+kijeloles: []
+[torles] cim='Mappa törlése'
+[torles] uzenet='Biztosan a Lomtárba helyezi a(z) „2024-nyar" mappát és a teljes tartalmát?'
+[torles] iconType='none'
+[torles] yesText='Mappa törlése'
+[torles] noText='Nem'
+[torles] noVisible=True
+[torles] cancelVisible=False
+[torles] rememberVisible=False
+[torles] focusYesOnOpen=False
+[torles] focusNoOnOpen=True
+[torles] gomb YesButton felirat='Mappa törlése' fokusz=False
+[torles] gomb NoButton felirat='Nem' fokusz=True
+--- torles utan ---
+lemez: ['2025-tel/', '2025-tel/al/', '2025-tel/al/al-tel.jpg', '2025-tel/tel-0.jpg', '2025-tel/tel-1.jpg', '2026-marad/', '2026-marad/marad.jpg']
+lomtar/files: ['2024-nyar/', '2024-nyar/.picasa.ini', '2024-nyar/al/', '2024-nyar/al/al-kep.jpg', '2024-nyar/jegyzet.txt', '2024-nyar/kep-0.jpg', '2024-nyar/kep-1.jpg', '2024-nyar/kep-2.jpg', '2024-nyar/kep-3.jpg', '2024-nyar/kep-4.jpg']
+lomtar/info/2024-nyar.trashinfo: ['[Trash Info]', 'Path=<keptar>/2024-nyar']
+beallitas WatchedFolders.txt: ['<keptar>']
+index folders.path: ['<keptar>/2025-tel', '<keptar>/2025-tel/al', '<keptar>/2026-marad']
+index removed_folders.path: []
+aktiv mappa: '<keptar>/2024-nyar'
+racs: ['2025-tel/tel-0.jpg', '2025-tel/tel-1.jpg', '2026-marad/marad.jpg', 'al/al-tel.jpg']
+mappalista: [('folder', '2025-tel', 2), ('folder', '2026-marad', 1), ('folder', 'al', 1)]
+kijeloles: []
+--- eltavolitas elott ---
+lemez: ['2025-tel/', '2025-tel/al/', '2025-tel/al/al-tel.jpg', '2025-tel/tel-0.jpg', '2025-tel/tel-1.jpg', '2026-marad/', '2026-marad/marad.jpg']
+lomtar/files: ['2024-nyar/', '2024-nyar/.picasa.ini', '2024-nyar/al/', '2024-nyar/al/al-kep.jpg', '2024-nyar/jegyzet.txt', '2024-nyar/kep-0.jpg', '2024-nyar/kep-1.jpg', '2024-nyar/kep-2.jpg', '2024-nyar/kep-3.jpg', '2024-nyar/kep-4.jpg']
+lomtar/info/2024-nyar.trashinfo: ['[Trash Info]', 'Path=<keptar>/2024-nyar']
+beallitas WatchedFolders.txt: ['<keptar>']
+index folders.path: ['<keptar>/2025-tel', '<keptar>/2025-tel/al', '<keptar>/2026-marad']
+index removed_folders.path: []
+aktiv mappa: '<keptar>/2025-tel'
+racs: ['2025-tel/tel-0.jpg', '2025-tel/tel-1.jpg', '2026-marad/marad.jpg', 'al/al-tel.jpg']
+mappalista: [('folder', '2025-tel', 2), ('folder', '2026-marad', 1), ('folder', 'al', 1)]
+kijeloles: []
+[eltavolitas] cim='Jóváhagyás'
+[eltavolitas] uzenet='Eltávolítja a(z) „<keptar>/2025-tel” mappát és a hozzá tartozó almappákat?'
+[eltavolitas] iconType='picasa'
+[eltavolitas] yesText='Mappa eltávolítása'
+[eltavolitas] noText='Nem'
+[eltavolitas] noVisible=False
+[eltavolitas] cancelVisible=True
+[eltavolitas] rememberVisible=False
+[eltavolitas] focusYesOnOpen=True
+[eltavolitas] focusNoOnOpen=False
+[eltavolitas] gomb YesButton felirat='Mappa eltávolítása' fokusz=True
+[eltavolitas] gomb CancelButton felirat='Mégse' fokusz=False
+--- eltavolitas utan ---
+lemez: ['2025-tel/', '2025-tel/al/', '2025-tel/al/al-tel.jpg', '2025-tel/tel-0.jpg', '2025-tel/tel-1.jpg', '2026-marad/', '2026-marad/marad.jpg']
+lomtar/files: ['2024-nyar/', '2024-nyar/.picasa.ini', '2024-nyar/al/', '2024-nyar/al/al-kep.jpg', '2024-nyar/jegyzet.txt', '2024-nyar/kep-0.jpg', '2024-nyar/kep-1.jpg', '2024-nyar/kep-2.jpg', '2024-nyar/kep-3.jpg', '2024-nyar/kep-4.jpg']
+lomtar/info/2024-nyar.trashinfo: ['[Trash Info]', 'Path=<keptar>/2024-nyar']
+beallitas WatchedFolders.txt: ['<keptar>']
+index folders.path: ['<keptar>/2026-marad']
+index removed_folders.path: ['<keptar>/2025-tel']
+aktiv mappa: '<keptar>/2025-tel'
+racs: ['2026-marad/marad.jpg']
+mappalista: [('folder', '2026-marad', 1)]
+kijeloles: []

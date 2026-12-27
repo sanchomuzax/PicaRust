@@ -315,9 +315,12 @@ fn ma_a_kep_megnyitasa_es_a_konyvtarba_visszalepes_tartozik_mukodo_kodhoz() {
             "folderContextMenuMoveToCollectionBuiltin_Projects",
             "folderContextMenuMoveToCollectionBuiltin_WebAlbums",
             "folderContextMenuNewCollection",
+            "folderMenuRefreshThumbnails",
             "folderMenuHideFolder",
             "folderMenuLocate",
+            "folderMenuRemoveFromPicasa",
             "folderMenuMoveFolder",
+            "folderMenuDeleteFolder",
             "collectionMenuRename",
             "collectionMenuRemove",
             "collectionMenuPassword",
@@ -332,6 +335,7 @@ fn ma_a_kep_megnyitasa_es_a_konyvtarba_visszalepes_tartozik_mukodo_kodhoz() {
             "textMenuDelete",
             "textMenuSelectAll",
             "hierMenuLocateOnDisk",
+            "hierMenuRemoveFromPicasa",
             "hierMenuMoveFolder"
         ]
     );
@@ -358,9 +362,12 @@ fn ma_a_kep_megnyitasa_es_a_konyvtarba_visszalepes_tartozik_mukodo_kodhoz() {
             "folderContextMenuMoveToCollectionBuiltin_Projects",
             "folderContextMenuMoveToCollectionBuiltin_WebAlbums",
             "folderContextMenuNewCollection",
+            "folderMenuRefreshThumbnails",
             "folderMenuHideFolder",
             "folderMenuLocate",
+            "folderMenuRemoveFromPicasa",
             "folderMenuMoveFolder",
+            "folderMenuDeleteFolder",
             "collectionMenuRename",
             "collectionMenuRemove",
             "collectionMenuPassword",
@@ -375,6 +382,7 @@ fn ma_a_kep_megnyitasa_es_a_konyvtarba_visszalepes_tartozik_mukodo_kodhoz() {
             "textMenuDelete",
             "textMenuSelectAll",
             "hierMenuLocateOnDisk",
+            "hierMenuRemoveFromPicasa",
             "hierMenuMoveFolder"
         ]
     );

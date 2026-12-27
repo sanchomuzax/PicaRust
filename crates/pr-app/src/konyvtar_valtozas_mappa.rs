@@ -1,0 +1,206 @@
+//! A mappa törlése, eltávolítása és bélyegképfrissítése utáni képtár, rács és oldalsáv (#942). A
+//! lemezműveletek háttérszálon futnak, a felület csak az eredményüket alkalmazza.
+
+use std::path::{Path, PathBuf};
+
+use pr_scan::Valtozasok;
+use slint::ComponentHandle;
+
+use super::super::racs_felulet::FeluletiEsemeny;
+use super::Kezelo;
+use crate::mappa_muveletek::{eltavolitas_mentese, MappaEsemeny, Mentett, TorlesiHiba};
+use crate::munkasok::Mappa;
+use crate::{AppWindow, TarsitasAllapot};
+
+impl Kezelo {
+    pub(crate) fn mappa_esemeny(&mut self, app: &AppWindow, esemeny: MappaEsemeny) {
+        match esemeny {
+            MappaEsemeny::Torles(ut, kuka) => self.mappatorlest_indit(ut, kuka),
+            MappaEsemeny::Torolve(ut, Ok(())) => {
+                // a figyelő a törölt figyelt gyökeret olvashatatlanként megtartaná
+                self.figyelo_olvasas.torolt_mappat_jegyez(ut.clone());
+                self.mappa_eltunt(app, &ut);
+            }
+            MappaEsemeny::Torolve(ut, Err(hiba)) => {
+                hibat_mutat(app, &hiba.szoveg);
+                if hiba.eltunt {
+                    self.figyelo_olvasas.torolt_mappat_jegyez(ut.clone());
+                    self.mappa_eltunt(app, &ut);
+                } else {
+                    self.belyegeket_torol(&ut);
+                }
+            }
+            MappaEsemeny::Eltavolitva(_, Err(hiba)) => hibat_mutat(app, &hiba),
+            MappaEsemeny::Eltavolitas(ut) => self.eltavolitast_indit(app, ut),
+            MappaEsemeny::Eltavolitva(ut, Ok(mentett)) => {
+                let Mentett {
+                    figyelt,
+                    kizart,
+                    befoglalo,
+                } = mentett;
+                self.oldalsav_kezelo
+                    .borrow_mut()
+                    .mappakezelo_beallitas_atvetele(figyelt, kizart, befoglalo);
+                self.mappa_eltunt(app, &ut);
+            }
+            MappaEsemeny::BelyegFrissites(ut) => self.belyegeket_torol(&ut),
+            MappaEsemeny::TeljesFrissites => {
+                if let Some(gyorstar) = self.gyorstar.clone() {
+                    let aktiv = self
+                        .oldalsav_kezelo
+                        .borrow()
+                        .modell
+                        .aktiv_ut()
+                        .map(PathBuf::from);
+                    crate::munkasok::picasa::indit_teljes_belyeg_ujraolvasas(
+                        self.gyoker.clone(),
+                        gyorstar,
+                        self.sorban_allokkal(self.teljes_konyvtar()),
+                        aktiv,
+                        self.eredmeny_ki.clone(),
+                        self.csak_gyoker,
+                    );
+                } else {
+                    hibat_mutat(app, "A képtár nem olvasható újra: nincs adatmappa.");
+                }
+            }
+            // a frissítés nem törlés: a leválasztott meghajtó mappája a listán marad
+            MappaEsemeny::BelyegekTorolve(ut) => self.mappa_ujraolvasas_indit(ut),
+            MappaEsemeny::Ujraolvasva(ut, valtozasok, friss) => {
+                self.mappa_ujraolvasva(app, &ut, valtozasok, friss);
+            }
+        }
+    }
+
+    /// A mappa az almappáival együtt lekerül a képtárról, a rácsról és az oldalsávról.
+    fn mappa_eltunt(&mut self, app: &AppWindow, ut: &Path) {
+        let mut betoltott = self.teljes_konyvtar();
+        let mut teljes = self.sorban_allokkal(betoltott.clone());
+        let mut valtozasok = Valtozasok::default();
+        for mappa in teljes.iter().filter(|mappa| mappa.ut.starts_with(ut)) {
+            valtozasok.megszunt_mappak.push(mappa.ut.clone());
+            valtozasok
+                .megszunt_kepek
+                .extend(mappa.fotok.iter().map(|foto| foto.ut.clone()));
+        }
+        self.mappa_sor
+            .retain(|utemezett| !utemezett.mappa.ut.starts_with(ut));
+        teljes.retain(|mappa| !mappa.ut.starts_with(ut));
+        betoltott.retain(|mappa| !mappa.ut.starts_with(ut));
+        self.konyvtarat_cserel(app, &valtozasok, teljes, Some(&betoltott));
+    }
+
+    fn mappa_ujraolvasas_indit(&self, ut: PathBuf) {
+        let Some(gyorstar) = self.gyorstar.clone() else {
+            return;
+        };
+        let elozo_resz = self
+            .sorban_allokkal(self.teljes_konyvtar())
+            .into_iter()
+            .filter(|mappa| mappa.ut.starts_with(&ut))
+            .collect();
+        let ki = self.felulet_ki.clone();
+        crate::munkasok::picasa::indit_mappa_ujraolvasas(
+            ut,
+            self.gyoker.clone(),
+            gyorstar,
+            elozo_resz,
+            move |ut, valtozasok, friss| {
+                // a fogadó csak a program bezárásakor hiányzik
+                drop(ki.send(FeluletiEsemeny::Mappa(MappaEsemeny::Ujraolvasva(
+                    ut, valtozasok, friss,
+                ))));
+            },
+        );
+    }
+
+    /// Az újraolvasott mappa a mostani képtárba kerül, a betöltés sorában állók is megmaradnak.
+    fn mappa_ujraolvasva(
+        &mut self,
+        app: &AppWindow,
+        ut: &Path,
+        valtozasok: Valtozasok,
+        friss: Vec<Mappa>,
+    ) {
+        let Some((valtozasok, friss)) = self.kizaras_szuro().bejarasbol(valtozasok, friss) else {
+            return;
+        };
+        self.mappa_sor
+            .retain(|utemezett| !utemezett.mappa.ut.starts_with(ut));
+        let betoltott = mappat_illeszt(self.teljes_konyvtar(), ut, friss);
+        let teljes = self.sorban_allokkal(betoltott.clone());
+        self.nezot_megtartva_cserel(app, &valtozasok, teljes, Some(&betoltott));
+    }
+
+    /// A kilépés megvárja: félbeszakadt lomtárba helyezés nem maradhat (#942).
+    fn mappatorlest_indit(&mut self, ut: PathBuf, kuka: Option<PathBuf>) {
+        let ki = self.felulet_ki.clone();
+        self.athelyezes.irok.felvesz(std::thread::spawn(move || {
+            let eredmeny = crate::lomtar::mappa_kukaba(&ut, kuka.as_deref())
+                .map(|_| ())
+                .map_err(|hiba| TorlesiHiba::uj(&ut, format!("{hiba}: {}", ut.display())));
+            // a fogadó csak a program bezárásakor hiányzik
+            drop(ki.send(FeluletiEsemeny::Mappa(MappaEsemeny::Torolve(ut, eredmeny))));
+        }));
+    }
+
+    fn eltavolitast_indit(&mut self, app: &AppWindow, ut: PathBuf) {
+        let Some(gyorstar) = self.gyorstar.clone() else {
+            hibat_mutat(app, "Az eltávolítás nem menthető: nincs adatmappa.");
+            return;
+        };
+        let (gyoker, ki) = (self.gyoker.clone(), self.felulet_ki.clone());
+        self.athelyezes.irok.felvesz(std::thread::spawn(move || {
+            let eredmeny = eltavolitas_mentese(&gyorstar, &gyoker, &ut);
+            // a fogadó csak a program bezárásakor hiányzik
+            drop(ki.send(FeluletiEsemeny::Mappa(MappaEsemeny::Eltavolitva(
+                ut, eredmeny,
+            ))));
+        }));
+    }
+
+    /// A mappa képeinek gyorstárazott bélyegképei háttérszálon törlődnek, utána a rács újrakéri.
+    fn belyegeket_torol(&self, ut: &Path) {
+        let Some(gyorstar) = self.gyorstar.clone() else {
+            return;
+        };
+        let utak: Vec<PathBuf> = self
+            .teljes_konyvtar()
+            .into_iter()
+            .filter(|mappa| mappa.ut.starts_with(ut))
+            .flat_map(|mappa| mappa.fotok.into_iter().map(|foto| foto.ut))
+            .collect();
+        let ki = self.felulet_ki.clone();
+        let mappa = ut.to_path_buf();
+        std::thread::spawn(move || {
+            // az elérhetetlen mappa képeiről most nem készülhet új bélyegkép, a régi marad
+            if mappa.is_dir() {
+                for kep in &utak {
+                    crate::belyeg_szerkesztes::elavult_belyegek_torlese(kep, &gyorstar);
+                }
+            }
+            drop(ki.send(FeluletiEsemeny::Mappa(MappaEsemeny::BelyegekTorolve(mappa))));
+        });
+    }
+}
+
+/// Az `ut` alatti mappák helyére a `friss` lista kerül. Az utolsó mappa az utolsó marad: a
+/// betöltés sora a még hiányzó képeit ahhoz fűzi.
+fn mappat_illeszt(mut mappak: Vec<Mappa>, ut: &Path, friss: Vec<Mappa>) -> Vec<Mappa> {
+    let regi_hely = mappak.iter().position(|mappa| mappa.ut.starts_with(ut));
+    mappak.retain(|mappa| !mappa.ut.starts_with(ut));
+    let hely = regi_hely.unwrap_or_else(|| {
+        let utolso = mappak.len().saturating_sub(1);
+        let nagyobb = mappak.iter().position(|mappa| mappa.ut.as_path() > ut);
+        nagyobb.unwrap_or(utolso)
+    });
+    let hely = hely.min(mappak.len());
+    mappak.splice(hely..hely, friss);
+    mappak
+}
+
+fn hibat_mutat(app: &AppWindow, uzenet: &str) {
+    let ablak = app.global::<TarsitasAllapot>();
+    ablak.set_hiba_cim(crate::megnyitas_ezzel::HIBAABLAK_CIM.magyar.into());
+    ablak.set_hiba(uzenet.into());
+}
