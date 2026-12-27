@@ -447,6 +447,7 @@ impl Kezelo {
                     }
                 }
                 FeluletiEsemeny::CsillagozottakKijelolese => self.csillagozottak_kijelolese(app),
+                FeluletiEsemeny::CsillagValtozott(uj) => self.csillag_valtozott(app, &uj),
                 FeluletiEsemeny::AthelyezesKerelem(id, cel) => {
                     let utak = self.huzott_utak(id);
                     self.athelyezes.kerelem(utak, cel);

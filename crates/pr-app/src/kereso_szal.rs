@@ -22,6 +22,8 @@ pub enum KeresoKeres {
     Mappak(Vec<Mappa>),
     /// Az állapotsor adatainak kérése az addig átadott mappaállapot indexéből.
     AllapotAdatok,
+    /// A program saját csillagírása: a gyűjtött jellemzők az index frissülése előtt is követik.
+    Csillagok(HashMap<PathBuf, bool>),
     /// Egy mappa áthelyezése (#937): az index útvonalai átíródnak, majd a `nyugta` jelez.
     Athelyezes {
         regi: PathBuf,
@@ -51,6 +53,23 @@ struct Konyvtar {
     masodpeldanyok_gyujtve: bool,
 }
 
+impl Konyvtar {
+    fn csillagok_beallit(&mut self, uj: &HashMap<PathBuf, bool>) {
+        let mut kulcsok = HashMap::new();
+        for (ut, &csillag) in uj {
+            if let Some(jellemzok) = self.jellemzok.get_mut(ut) {
+                jellemzok.csillag = csillag;
+                kulcsok.insert(kulcs(ut), csillag);
+            }
+        }
+        for kep in &mut self.kepek {
+            if let Some(&csillag) = kulcsok.get(&(kep.mappa.clone(), kep.nev.clone())) {
+                kep.jellemzok.csillag = csillag;
+            }
+        }
+    }
+}
+
 struct Kereso {
     index_ut: PathBuf,
     index: Option<Index>,
@@ -78,6 +97,11 @@ impl Kereso {
                 match keres {
                     KeresoKeres::Mappak(uj) => mappak = Some(uj),
                     KeresoKeres::AllapotAdatok => adatkeresek += 1,
+                    KeresoKeres::Csillagok(uj) => {
+                        if let Some(konyvtar) = &mut self.konyvtar {
+                            konyvtar.csillagok_beallit(&uj);
+                        }
+                    }
                     KeresoKeres::Athelyezes { regi, uj, nyugta } => {
                         // a korábban küldött, még a régi utakról szóló állapot előbb íródik be
                         if let Some(korabbi) = mappak.take() {
