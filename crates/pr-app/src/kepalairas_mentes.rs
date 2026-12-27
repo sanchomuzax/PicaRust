@@ -18,7 +18,9 @@ static ATMENETI_SZAMLALO: AtomicU64 = AtomicU64::new(0);
 const CSERE_UJRAPROBAK: u32 = 4;
 const CSERE_VARAKOZAS: Duration = Duration::from_millis(50);
 
-/// Elmenti a kép feliratát; az üres szöveg törli. A sorvégek szóközzé válnak.
+/// Elmenti a kép feliratát; az üres szöveg törli. A sorvégek szóközzé válnak. A mai
+/// felirattal egyező szöveg nem ír sem a képfájlba, sem a `.picasa.ini`-be, a PicasaPy
+/// `setCaption` szabálya szerint; a körülvevő szóköz sem számít változásnak.
 pub(crate) fn felirat_mentese(foto: &Path, szoveg: &str) -> io::Result<()> {
     let szoveg = egy_sorban(szoveg);
     let (Some(mappa), Some(nev)) = (foto.parent(), foto.file_name()) else {
@@ -28,6 +30,9 @@ pub(crate) fn felirat_mentese(foto: &Path, szoveg: &str) -> io::Result<()> {
     };
     let nev = nev.to_string_lossy();
     let ini = mappa.join(".picasa.ini");
+    if szoveg == mai_felirat(foto, &ini, &nev)? {
+        return Ok(());
+    }
     let backuphash = crate::szerkeszto::aktualis_backuphash()?;
     let iptcbe_irt = jpeg_e(foto) && !irasvedett(foto) && iptc_irasa(foto, &szoveg)?;
     pr_ini::iras::dokumentum_frissit(&ini, true, |dokumentum| {
@@ -41,6 +46,22 @@ pub(crate) fn felirat_mentese(foto: &Path, szoveg: &str) -> io::Result<()> {
         dokumentum.ertek_beallitva(&nev, "backuphash", &backuphash)
     })?;
     Ok(())
+}
+
+/// A kép mai felirata a mentett alakban: a beágyazott felirat, annak hiányában az ini
+/// `caption=` kulcsa, ahogy az index is mutatja. Felirat nélkül üres szöveg.
+fn mai_felirat(foto: &Path, ini: &Path, nev: &str) -> io::Result<String> {
+    if let Ok(bajtok) = fs::read(foto) {
+        if let Some(felirat) = pr_index::iptc::olvas(&bajtok).felirat {
+            return Ok(egy_sorban(&felirat));
+        }
+    }
+    let dokumentum = pr_ini::iras::betolt_vagy_ures(ini)?;
+    let felirat = dokumentum
+        .section(nev)
+        .and_then(|szakasz| szakasz.get("caption"))
+        .unwrap_or_default();
+    Ok(egy_sorban(felirat))
 }
 
 /// A mentett alak: sorvégek nélkül, a szélső szóközök levágva.

@@ -7,6 +7,7 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
+use std::time::Duration;
 
 use crate::{
     is_python_whitespace, python_casefold_eq, Encoding, IniDocument, IniError, IniSection,
@@ -15,6 +16,9 @@ use crate::{
 
 /// Ennyiszer játssza újra a módosítást, ha a fájl a betöltés és a mentés között megváltozott.
 const MAX_UJRAPROBA: usize = 3;
+/// A zárolt `.picasa.ini` csere újrapróba száma a PicasaPy szerint.
+const CSERE_UJRAPROBAK: u32 = 8;
+const CSERE_VARAKOZAS: Duration = Duration::from_millis(50);
 static ATMENETI_SZAMLALO: AtomicU64 = AtomicU64::new(0);
 
 /// Az azonos útvonalra író szálak sorosítására szolgáló zár.
@@ -199,6 +203,26 @@ impl IniDocument {
 
     /// Új dokumentum az első egyező kulcs-sor nélkül; üressé váló szakasz eltűnik.
     pub fn kulcs_torolve(&self, szakasz_neve: &str, kulcs: &str) -> Result<Self, IniError> {
+        self.kulcs_torolve_altalanos(szakasz_neve, kulcs, false)
+    }
+
+    /// Új dokumentum az első egyező kulcs-sor nélkül, a szakaszt üresen is megtartva. A
+    /// csillag levétele ilyen: az eredeti Picasa üres szakaszt hagy a fájlban, a
+    /// PicasaPy `with_removed_preserving_section` útja szerint.
+    pub fn kulcs_torolve_szakaszt_megtartva(
+        &self,
+        szakasz_neve: &str,
+        kulcs: &str,
+    ) -> Result<Self, IniError> {
+        self.kulcs_torolve_altalanos(szakasz_neve, kulcs, true)
+    }
+
+    fn kulcs_torolve_altalanos(
+        &self,
+        szakasz_neve: &str,
+        kulcs: &str,
+        szakaszt_megtart: bool,
+    ) -> Result<Self, IniError> {
         let Some(index) = self.szakasz_indexe(szakasz_neve) else {
             return Ok(self.clone());
         };
@@ -211,7 +235,7 @@ impl IniDocument {
         let szakasz_ures = sorok.iter().all(|elem| {
             elem.kulcs.is_none() && elem.szoveg.trim_matches(is_python_whitespace).is_empty()
         });
-        if szakasz_ures {
+        if szakasz_ures && !szakaszt_megtart {
             szakaszok.remove(index);
         }
         dokumentum_ujraepit(self.encoding, self.bom, self.bevezeto_sorok(), szakaszok)
@@ -411,9 +435,27 @@ pub fn betolt_vagy_ures(cel: &Path) -> io::Result<IniDocument> {
     IniDocument::parse(&bajtok).map_err(|hiba| io::Error::new(io::ErrorKind::InvalidData, hiba))
 }
 
+/// A pillanatra zárolt cél cseréje a PicasaPy `_replace_temp` szerint: Windowson a nyitott
+/// `.picasa.ini` zárolja a cserét, ezért nyolcszor újrapróbál, 50 ms-os lépcsőben növekvő
+/// várakozással. Más hiba azonnal visszajön.
+pub(crate) fn csere_ujraprobalva(
+    mut csere: impl FnMut() -> io::Result<()>,
+    mut varakozas: impl FnMut(Duration),
+) -> io::Result<()> {
+    for probalkozas in 1..=CSERE_UJRAPROBAK {
+        match csere() {
+            Err(hiba) if hiba.kind() == io::ErrorKind::PermissionDenied => {
+                varakozas(CSERE_VARAKOZAS * probalkozas)
+            }
+            eredmeny => return eredmeny,
+        }
+    }
+    csere()
+}
+
 /// A cél mellé írt átmeneti fájlon át, átnevezéssel írja ki a bájtokat, így az olvasó sosem lát
-/// félig kész fájlt.
-fn atomikus_iras(cel: &Path, bajtok: &[u8]) -> io::Result<()> {
+/// félig kész fájlt. A `.picasa.ini` cseréje zároláskor újrapróbál, a `.bak` mentésé nem.
+fn atomikus_iras(cel: &Path, bajtok: &[u8], zarra_ujraprobal: bool) -> io::Result<()> {
     let szulo = cel.parent().unwrap_or_else(|| Path::new("."));
     let fajlnev = cel
         .file_name()
@@ -427,8 +469,11 @@ fn atomikus_iras(cel: &Path, bajtok: &[u8]) -> io::Result<()> {
         fajl.write_all(bajtok)?;
         fajl.sync_all()?;
         drop(fajl);
-        fs::rename(&atmeneti, cel)?;
-        Ok(())
+        if zarra_ujraprobal {
+            csere_ujraprobalva(|| fs::rename(&atmeneti, cel), std::thread::sleep)
+        } else {
+            fs::rename(&atmeneti, cel)
+        }
     })();
     if eredmeny.is_err() {
         let _ = fs::remove_file(&atmeneti);
@@ -484,10 +529,10 @@ where
                 if let Some(nev) = cel.file_name().and_then(|nev| nev.to_str()) {
                     let mentes_utja = cel.with_file_name(format!("{nev}.bak"));
                     let jelenlegi = fs::read(cel)?;
-                    atomikus_iras(&mentes_utja, &jelenlegi)?;
+                    atomikus_iras(&mentes_utja, &jelenlegi, false)?;
                 }
             }
-            atomikus_iras(cel, &bajtok)?;
+            atomikus_iras(cel, &bajtok, true)?;
             return Ok(modositott);
         }
     }
@@ -506,7 +551,7 @@ pub fn visszaallit(cel: &Path, elotte: Option<&[u8]>) -> io::Result<()> {
         Err(megmergezett) => megmergezett.into_inner(),
     };
     match elotte {
-        Some(bajtok) => atomikus_iras(cel, bajtok),
+        Some(bajtok) => atomikus_iras(cel, bajtok, true),
         None => match fs::remove_file(cel) {
             Err(hiba) if hiba.kind() == io::ErrorKind::NotFound => Ok(()),
             eredmeny => eredmeny,

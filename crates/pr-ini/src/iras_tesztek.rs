@@ -1,8 +1,9 @@
 use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use super::iras::{dokumentum_frissit, mappa_leiras_ir, mappa_leiras_olvas};
+use super::iras::{csere_ujraprobalva, dokumentum_frissit, mappa_leiras_ir, mappa_leiras_olvas};
 use super::{Encoding, IniDocument, LineEnding};
 
 static TESZT_SZAMLALO: AtomicU64 = AtomicU64::new(0);
@@ -231,4 +232,88 @@ fn parhuzamos_irasok_sem_hagynak_felig_kesz_fajlt_vagy_atmeneti_maradekot() -> R
         .count();
     assert_eq!(maradekok, 0);
     Ok(())
+}
+
+#[test]
+fn a_csillag_torlese_szakaszt_megtartva_ures_kepszakaszt_hagy() -> Result<(), String> {
+    // A PicasaPy 5396-os próbájának bájtjai.
+    let doc = IniDocument::parse(b"[7.jpg]\r\nstar=yes\r\n").map_err(|h| h.to_string())?;
+    let torolt = doc
+        .kulcs_torolve_szakaszt_megtartva("7.jpg", "star")
+        .map_err(|h| h.to_string())?;
+    assert!(torolt.section("7.jpg").is_some());
+    assert_eq!(
+        torolt.serialize().map_err(|h| h.to_string())?,
+        b"[7.jpg]\r\n"
+    );
+
+    // A többi sor megmarad, a szakasz nem ürül ki.
+    let doc = IniDocument::parse(b"[7.jpg]\r\nstar=yes\r\ncaption=Nyaralas\r\n")
+        .map_err(|h| h.to_string())?;
+    let torolt = doc
+        .kulcs_torolve_szakaszt_megtartva("7.jpg", "star")
+        .map_err(|h| h.to_string())?;
+    assert_eq!(
+        torolt.serialize().map_err(|h| h.to_string())?,
+        b"[7.jpg]\r\ncaption=Nyaralas\r\n"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_sima_kulcstorles_tovabbra_is_torli_az_uresse_valo_szakaszt() -> Result<(), String> {
+    // A PicasaPy `with_removed` útja: a szakasz a kulccsal együtt eltűnik.
+    let doc = IniDocument::parse(b"[7.jpg]\r\nstar=yes\r\n[8.jpg]\r\nstar=yes\r\n")
+        .map_err(|h| h.to_string())?;
+    let torolt = doc
+        .kulcs_torolve("7.jpg", "star")
+        .map_err(|h| h.to_string())?;
+    assert_eq!(
+        torolt.serialize().map_err(|h| h.to_string())?,
+        b"[8.jpg]\r\nstar=yes\r\n"
+    );
+    Ok(())
+}
+
+/// A csere `hibas` darab `hiba` után sikerül; a visszaadott érték: hívások, várakozások (ms).
+fn csere_proba(hibas: u32, hiba: io::ErrorKind) -> (io::Result<()>, u32, Vec<u128>) {
+    let mut hivas = 0;
+    let mut varakozasok = Vec::new();
+    let eredmeny = csere_ujraprobalva(
+        || {
+            hivas += 1;
+            if hivas <= hibas {
+                Err(io::Error::from(hiba))
+            } else {
+                Ok(())
+            }
+        },
+        |ido| varakozasok.push(ido.as_millis()),
+    );
+    (eredmeny, hivas, varakozasok)
+}
+
+#[test]
+fn a_zarolt_ini_cseret_ujraprobalja() {
+    // A PicasaPy 6043-as próbája: egyszer zárolt, utána sikeres.
+    let (eredmeny, hivas, varakozasok) = csere_proba(1, io::ErrorKind::PermissionDenied);
+    assert!(eredmeny.is_ok());
+    assert_eq!((hivas, varakozasok), (2, vec![50]));
+}
+
+#[test]
+fn a_tartos_zarolas_nyolc_ujraproba_utan_hibat_ad() {
+    let (eredmeny, hivas, varakozasok) = csere_proba(u32::MAX, io::ErrorKind::PermissionDenied);
+    assert!(eredmeny.is_err());
+    assert_eq!(
+        (hivas, varakozasok),
+        (9, vec![50, 100, 150, 200, 250, 300, 350, 400])
+    );
+}
+
+#[test]
+fn a_nem_zarolasi_hiba_ujraproba_nelkul_visszajon() {
+    let (eredmeny, hivas, varakozasok) = csere_proba(u32::MAX, io::ErrorKind::NotFound);
+    assert!(eredmeny.is_err());
+    assert_eq!((hivas, varakozasok), (1, Vec::new()));
 }
