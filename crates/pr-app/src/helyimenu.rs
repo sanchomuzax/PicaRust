@@ -112,6 +112,8 @@ pub struct HelyiMenu {
 ///   vágólapra (#988);
 /// - a kép, a mappa és a fanézet köztes mappájának Keresés a lemezen tétele a rendszer
 ///   fájlkezelőjét nyitja meg (`lemezen_megkeres_felulet`);
+/// - a kép és a néző menüjének forgatás és Csillagozott képek tétele a kijelölt, illetve a nézett
+///   képre hat (`csoportos_jelek`, #987);
 /// - a nézőmenü Back to Library tétele a könyvtárba visz vissza, mint az Esc billentyű az
 ///   `ui/app.slint` `key-pressed` kezelőjében (`root.vissza()`, a `felulet.rs` `on_vissza`
 ///   hívása). A nézőmenü maga még nincs bekötve (a #357 a rácsot és az oldalsávot köti be);
@@ -120,6 +122,9 @@ pub struct HelyiMenu {
 ///   két mezőn nem látszik, ezért nincs parancsa.
 pub const MUKODO_TETELEK: &[&str] = &[
     "contextMenuOpen",
+    "contextMenuAddToStarredPhotos",
+    "contextMenuRotateRight",
+    "contextMenuRotateLeft",
     "contextMenuMove",
     "contextMenuOpenWithApp",
     "contextMenuOpenWithChoose",
@@ -163,6 +168,9 @@ pub const MUKODO_TETELEK: &[&str] = &[
     "trayMenuLocate",
     "trayMenuProperties",
     "viewerMenuBackToLibrary",
+    "viewerMenuAddToStarredPhotos",
+    "viewerMenuRotateRight",
+    "viewerMenuRotateLeft",
     "viewerMenuRevert",
     "viewerMenuDelete",
     "viewerMenuCopyFullPath",

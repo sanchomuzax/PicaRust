@@ -138,6 +138,7 @@ pub const MUKODO_TETELEK: &[&str] = &[
     "menuEditCopyText",
     "menuEditPasteText",
     "select-all",
+    "select-starred",
     "menuEditInvertSelection",
     "c-lear-selection",
     "menuViewLibraryView",

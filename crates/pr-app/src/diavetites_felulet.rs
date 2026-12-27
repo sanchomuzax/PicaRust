@@ -23,7 +23,7 @@ use crate::felulet::kereses_felulet::ikonok as kereses_ikonok;
 use crate::felulet::oldalsav_felulet::OldalsavKezelo;
 use crate::munkasok::Eredmeny;
 use crate::racsmodell::{kep_slintbe, Allapot};
-use crate::{AppWindow, DiavetitesAllapot, IdorendAllapot};
+use crate::{AppWindow, DiavetitesAllapot, IdorendAllapot, MenuAllapot};
 use pr_thumbs::belyegkep::Pixelek;
 
 const EGER_KUSZOB_NEGYZET: f32 = 2500.0;
@@ -752,7 +752,17 @@ pub(crate) fn bekot(
     felulet.on_atmenet_utem(move || k.borrow_mut().atmenet_utem());
 
     let k = Rc::clone(&kezelo);
+    let gyenge = app.as_weak();
     felulet.on_billentyu(move |szoveg, ctrl, shift, alt| {
+        // a két tükröző billentyű vetítés alatt is él, mint a PicasaPy-ban: a menüsor oldja fel
+        let tukrozo = matches!(szoveg.to_ascii_lowercase().as_str(), "h" | "v");
+        if ctrl && shift && !alt && tukrozo {
+            if let Some(app) = gyenge.upgrade() {
+                app.global::<MenuAllapot>()
+                    .invoke_billentyu(szoveg, ctrl, shift, alt, false);
+            }
+            return;
+        }
         k.borrow_mut().billentyu(&szoveg, ctrl, shift, alt);
     });
 
