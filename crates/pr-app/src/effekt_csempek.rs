@@ -292,7 +292,7 @@ pub(crate) fn utem(
     let effekt = app.global::<EffektAllapot>();
     let ful = effekt.get_ful();
     let regi = app.get_nezo_nyitva()
-        && effekt_katalogus::regi_effekt_a_lancban(&szerkeszto.borrow().lanc());
+        && effekt_katalogus::regi_effekt_a_lancban(szerkeszto.borrow().lanc());
     if effekt.get_regi_jelzes() != regi {
         effekt.set_regi_jelzes(regi);
     }

@@ -82,9 +82,7 @@ const REGI_NEVEK: [&str; 21] = [
 pub(crate) fn regi_effekt_a_lancban(lanc: &str) -> bool {
     lanc.split(';').any(|bejegyzes| {
         let nev = bejegyzes.split('=').next().unwrap_or("").trim();
-        REGI_NEVEK
-            .iter()
-            .any(|regi| regi.eq_ignore_ascii_case(nev))
+        REGI_NEVEK.iter().any(|regi| regi.eq_ignore_ascii_case(nev))
     })
 }
 
