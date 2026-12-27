@@ -1,0 +1,144 @@
+//! A fájl- és szövegvágólap parancsai a menüsor parancselosztójába jutnak (#988).
+
+use crate::menusor_felulet::tetel_parancsa;
+use crate::{AthelyezesAllapot, HelyiMenuAllapot, MappaElem, NezoFilmszalagCella};
+use slint::{ComponentHandle, Model, ModelRc, VecModel};
+use std::cell::RefCell;
+use std::rc::Rc;
+
+#[test]
+fn a_988_fajl_es_szoveg_vagolap_azonositokhoz_van_parancs() {
+    for azonosito in [
+        "menuEditCopy",
+        "menuEditCut",
+        "menuEditPaste",
+        "menuEditCopyText",
+        "menuEditPasteText",
+        "contextMenuCopyFullPath",
+        "viewerMenuCopyFullPath",
+    ] {
+        assert!(
+            tetel_parancsa(azonosito).is_some(),
+            "a menüazonosítóhoz nincs végrehajtható parancs: {azonosito}"
+        );
+    }
+}
+
+fn kattint_menuparancs(proba: &super::Proba, azonosito: &str) -> Result<(), String> {
+    let sorok = proba.menut_nyit(1)?;
+    let sor = proba.keresd(&sorok, azonosito)?;
+    assert!(
+        !proba.tetel(sor.panel, sor.sor)?.tiltott,
+        "{azonosito} letiltott"
+    );
+    proba.sorra_kattint(&sor);
+    Ok(())
+}
+
+fn kattint_helyi_menuparancs(
+    proba: &super::Proba,
+    azonosito: &str,
+    nezo: bool,
+) -> Result<(), String> {
+    let helyi = proba.app.global::<HelyiMenuAllapot>();
+    if nezo {
+        helyi.invoke_nezo_kerve(500.0, 400.0);
+    } else {
+        helyi.set_kijelolt_db(1);
+        helyi.set_elso_kijelolt(0);
+        helyi.invoke_kep_kerve(0, true, 500.0, 400.0);
+    }
+    proba.rajz();
+    let sorok = proba.panel_sorai(helyi.get_panel());
+    let sor = proba.keresd(&sorok, azonosito)?;
+    assert!(
+        !proba.tetel(sor.panel, sor.sor)?.tiltott,
+        "{azonosito} letiltott"
+    );
+    proba.sorra_kattint(&sor);
+    Ok(())
+}
+
+#[test]
+fn az_eger_es_a_gyorsbillentyu_valodi_vagolap_kerelemmel_ter_vissza() -> Result<(), String> {
+    let proba = super::Proba::uj()?;
+    let app = &proba.app;
+    let felulet = app.global::<AthelyezesAllapot>();
+    let foto = "/forras/egy.jpg";
+    app.set_mappak(ModelRc::new(VecModel::from(vec![
+        MappaElem {
+            nev: "forrás".into(),
+            ut: "/forras".into(),
+            db: 1,
+            fajta: "folder".into(),
+            ..MappaElem::default()
+        },
+        MappaElem {
+            nev: "cél".into(),
+            ut: "/cel".into(),
+            db: 1,
+            fajta: "folder".into(),
+            ..MappaElem::default()
+        },
+    ])));
+    app.set_aktiv_mappa(1);
+    app.set_van_kijeloles(true);
+    app.set_van_foto_kijeloles(true);
+    felulet.set_foto_utak(ModelRc::new(VecModel::from(vec![foto.into()])));
+    felulet.set_kijelolt_utak(ModelRc::new(VecModel::from(vec![foto.into()])));
+    felulet.set_kijelolt_szoveg_van(true);
+    let kerelmek = Rc::new(RefCell::new(Vec::new()));
+    let naplo = Rc::clone(&kerelmek);
+    felulet.on_fajlmuvelet_kert(move |kod| naplo.borrow_mut().push(kod));
+
+    kattint_menuparancs(&proba, "menuEditCopy")?;
+    let masolt = felulet
+        .get_fajl_vagolap_utak()
+        .row_data(0)
+        .ok_or("a Másolás nem tett képet a vágólapra")?;
+    assert_eq!(masolt.as_str(), foto);
+    assert!(!felulet.get_fajl_vagolap_vagas());
+    proba.billentyuzik("Ctrl+C")?;
+    assert!(!felulet.get_fajl_vagolap_vagas());
+
+    kattint_menuparancs(&proba, "menuEditCut")?;
+    assert!(felulet.get_fajl_vagolap_vagas());
+    proba.billentyuzik("Ctrl+X")?;
+    assert!(felulet.get_fajl_vagolap_vagas());
+
+    proba.billentyuzik("Ctrl+V")?;
+    kattint_menuparancs(&proba, "menuEditPaste")?;
+    kattint_menuparancs(&proba, "menuEditCopyText")?;
+    kattint_menuparancs(&proba, "menuEditPasteText")?;
+    felulet.set_szoveg_vagolap("megőrzendő szövegréteg-vágólap".into());
+    felulet.set_szoveg_vagolap_van(true);
+    kattint_helyi_menuparancs(&proba, "contextMenuCopyFullPath", false)?;
+    assert_eq!(
+        felulet.get_szoveg_vagolap().as_str(),
+        "megőrzendő szövegréteg-vágólap"
+    );
+    assert_eq!(felulet.get_utvonal_vagolap_szoveg().as_str(), foto);
+
+    app.set_nezo_filmszalag(ModelRc::new(VecModel::from(vec![NezoFilmszalagCella {
+        id: 0,
+        ut: foto.into(),
+        van: true,
+        aktualis: true,
+        ..NezoFilmszalagCella::default()
+    }])));
+    app.set_nezo_nyitva(true);
+    kattint_menuparancs(&proba, "menuEditCopy")?;
+    assert_eq!(
+        felulet.get_fajl_vagolap_utak().row_data(0),
+        Some(foto.into()),
+        "a néző a fájlbeillesztéshez is megőrzi az aktuális kép útját"
+    );
+    kattint_helyi_menuparancs(&proba, "viewerMenuCopyFullPath", true)?;
+    assert_eq!(
+        felulet.get_utvonal_vagolap_szoveg().as_str(),
+        foto,
+        "a néző a megjelenített kép útját adja át"
+    );
+    assert_eq!(&*kerelmek.borrow(), &[0, 0, 1, 2, 3, 4, 3]);
+    Ok(())
+}

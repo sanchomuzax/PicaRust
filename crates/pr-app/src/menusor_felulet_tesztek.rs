@@ -719,3 +719,6 @@ mod jegy_460;
 
 #[path = "menusor_torles_tesztek.rs"]
 mod torles;
+
+#[path = "menusor_vagolap_988_tesztek.rs"]
+mod vagolap_988;

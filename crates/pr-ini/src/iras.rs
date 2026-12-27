@@ -589,6 +589,52 @@ pub fn szakasz_atvitel(
     Ok(true)
 }
 
+/// A forrás `.picasa.ini`-szakaszát a célba másolja, a forrás megtartásával.
+///
+/// Hamis, ha nincs forrásszakasz. A célmappa azonos nevű szakaszát nem írja felül.
+pub fn szakasz_masol(
+    forras_ini: &Path,
+    cel_ini: &Path,
+    forras_nev: &str,
+    cel_nev: &str,
+) -> io::Result<bool> {
+    let forras = betolt_vagy_ures(forras_ini)?;
+    let Some(szakasz) = forras.section(forras_nev) else {
+        return Ok(false);
+    };
+    if betolt_vagy_ures(cel_ini)?.section(cel_nev).is_some() {
+        return Ok(false);
+    }
+    dokumentum_frissit(cel_ini, true, |cel| {
+        if cel.section(cel_nev).is_some() {
+            Ok(cel.clone())
+        } else {
+            cel.szakasz_beillesztve(szakasz, cel_nev)
+        }
+    })?;
+    Ok(true)
+}
+
+/// A Picasa szövegréteg nyers értékét olvassa ki; üres vagy hiányzó értéknél `None`.
+pub fn szovegreteg_olvas(ini: &Path, fajlnev: &str) -> io::Result<Option<String>> {
+    Ok(betolt_vagy_ures(ini)?
+        .section(fajlnev)
+        .and_then(|szakasz| szakasz.get("text"))
+        .filter(|ertek| !ertek.is_empty())
+        .map(str::to_owned))
+}
+
+/// A szövegréteg beillesztése a kép szakaszába, a Picasa-aktív jelzővel és új backuphash-sel.
+pub fn szovegreteg_ir(ini: &Path, fajlnev: &str, ertek: &str, backuphash: &str) -> io::Result<()> {
+    dokumentum_frissit(ini, true, |dokumentum| {
+        dokumentum
+            .ertek_beallitva(fajlnev, "text", ertek)?
+            .ertek_beallitva(fajlnev, "textactive", "1")?
+            .ertek_beallitva(fajlnev, "backuphash", backuphash)
+    })?;
+    Ok(())
+}
+
 /// Mint a `szakasz_atvitel`, de ha a forrásból nem törölhető, a célból is visszaveszi: a célnéven
 /// korábban álló szakasz visszakerül, a most született ini eltűnik (PicasaPy `original_ini.py`
 /// `_undo`). A megőrzött eredetik ini-jéhez, ahol az egész átvitel visszagörgethető.

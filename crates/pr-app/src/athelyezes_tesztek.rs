@@ -7,7 +7,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use super::*;
 use crate::fajlmuveletek::{
-    FajlmuveletFolyamat, InditasMod, ParbeszedAllapot, UtkozesHazirend, VegrehajtasiTerv,
+    FajlmuveletFolyamat, InditasMod, MuveletFajta, ParbeszedAllapot, UtkozesHazirend,
+    VegrehajtasiTerv,
 };
 
 type Eredmeny = Result<(), String>;
@@ -149,6 +150,43 @@ fn a_kep_a_szakaszaval_az_eredetijevel_es_a_pillanatkepevel_megy() -> Eredmeny {
     assert_eq!(
         olvas(&cel.join(".picasaoriginals/.picasa.ini"))?,
         "[Tó partja.jpg]\r\nfilters=autolight=1;\r\n".as_bytes()
+    );
+    Ok(())
+}
+
+#[test]
+fn masolasnal_a_forras_megmarad_es_a_kiserokkel_az_ini_szakasszal_masolodik() -> Eredmeny {
+    let tar = Tar::uj("masolas-kiserok")?;
+    let forras = tar.mappa("innen")?;
+    let cel = tar.mappa("ide")?;
+    let kep = forras.join("a.jpg");
+    ir(&kep, b"kep")?;
+    ir(&forras.join("Originals/a.jpg"), b"eredeti")?;
+    ir(&forras.join("Originals/a.1.jpg"), b"pillanatkep")?;
+    ir(
+        &forras.join(".picasa.ini"),
+        b"[a.jpg]\r\nstar=yes\r\ntext=felirat\r\n",
+    )?;
+    let bemenet = bemenet_beolvas(vec![kep.clone()], &cel).map_err(|e| e.to_string())?;
+    let terv =
+        match FajlmuveletFolyamat::indit(InditasMod::Kozvetlen(MuveletFajta::Masolas), bemenet)
+            .allapot()
+        {
+            ParbeszedAllapot::VegrehajtasraKesz(terv) => terv.clone(),
+            allapot => return Err(format!("nem végrehajtható állapot: {allapot:?}")),
+        };
+
+    let eredmeny = vegrehajt(&terv, &Muveletek::valodi(), &mut |_, _| {});
+
+    assert!(eredmeny.hibas.is_empty(), "{:?}", eredmeny.hibas);
+    assert!(kep.is_file(), "másoláskor a forrás maradjon meg");
+    assert_eq!(olvas(&kep)?, b"kep");
+    assert_eq!(olvas(&cel.join("a.jpg"))?, b"kep");
+    assert_eq!(olvas(&cel.join("Originals/a.jpg"))?, b"eredeti");
+    assert_eq!(olvas(&cel.join("Originals/a.1.jpg"))?, b"pillanatkep");
+    assert_eq!(
+        olvas(&cel.join(".picasa.ini"))?,
+        b"[a.jpg]\r\nstar=yes\r\ntext=felirat\r\n"
     );
     Ok(())
 }

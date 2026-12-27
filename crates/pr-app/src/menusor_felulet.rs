@@ -26,6 +26,8 @@ use crate::{
 #[path = "menusor_allapot.rs"]
 mod allapot;
 use allapot::ProgramAllapot;
+#[path = "menusor_fajl_vagolap.rs"]
+mod fajl_vagolap;
 
 /// A menüpontok és gyorsbillentyűk mögött ma végrehajtható műveletek.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -60,6 +62,7 @@ pub enum Parancs {
     TarsitasValaszto,
     /// A helyi menü Társítás almenüjének egy programja, az azonosítójával.
     TarsitasProgram(String),
+    FajlVagolap(&'static str), // fájl-vágólap, szövegréteg vagy teljes útvonal
     /// A Picasa keresőszín-menüpontjának szűrője.
     SzinKereses(&'static str),
     /// Keresés a lemezen (Ctrl+Enter): a kijelölt képek vagy egy mappa a fájlkezelőben.
@@ -122,6 +125,9 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
     }
     if let Some(meret) = crate::indexkep_meret::menu_meret(azonosito) {
         return Some(Parancs::IndexkepMeret(meret));
+    }
+    if let Some(parancs) = fajl_vagolap::tetel_parancsa(azonosito) {
+        return Some(parancs);
     }
     match azonosito {
         "select-all" | "folderMenuSelectAll" => Some(Parancs::OsszesKijelolese),
@@ -238,6 +244,7 @@ fn torles_engedelyezett(album: bool, nezo: bool, kijeloles: bool) -> bool {
 fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
     match parancs {
         Parancs::Kilepes | Parancs::Gyujtemeny(_) => true,
+        Parancs::FajlVagolap(azonosito) => fajl_vagolap::engedelyezett(azonosito, allapot),
         // a jobb kattintás kijelölése a következő ütemben érvényesül, ezért ott nem feltétel
         Parancs::UjMappaba(helyi) => {
             if allapot.nezo_nyitva {
@@ -526,7 +533,7 @@ fn billentyu_allapot(allapot: &ProgramAllapot) -> gyorsbill::Allapot {
         nezoben_aktualis_kep: allapot.nezo_nyitva,
         megnyitott_sajat_album_ures: false,
         mentetlen_szerkesztes_a_celban: allapot.van_mentendo,
-        beillesztes_engedelyezett: false,
+        beillesztes_engedelyezett: allapot.fajl_vagolap_beillesztheto,
         talcaban_van_kijeloles: false,
     }
 }
@@ -538,6 +545,7 @@ pub(crate) fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
     }
     match parancs {
         Parancs::Kilepes => kilep(),
+        Parancs::FajlVagolap(azonosito) => fajl_vagolap::parancs(app, azonosito),
         // az ablak módját a megnyitás állítja be: nyitott párbeszédnél a kérés hatástalan
         Parancs::UjMappaba(_) => app
             .global::<AthelyezesAllapot>()

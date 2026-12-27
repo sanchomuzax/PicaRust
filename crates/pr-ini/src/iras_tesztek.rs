@@ -2,7 +2,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use super::iras::{dokumentum_frissit, mappa_leiras_ir, mappa_leiras_olvas};
+use super::iras::{
+    dokumentum_frissit, mappa_leiras_ir, mappa_leiras_olvas, szovegreteg_ir, szovegreteg_olvas,
+};
 use super::{Encoding, IniDocument, LineEnding};
 
 static TESZT_SZAMLALO: AtomicU64 = AtomicU64::new(0);
@@ -30,6 +32,31 @@ impl Drop for TesztMappa {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.0);
     }
+}
+
+#[test]
+fn szovegreteg_olvasasa_es_masolasa_a_forras_megtartasaval() -> Result<(), String> {
+    let mappa = TesztMappa::uj("szovegreteg-masol")?;
+    let forras = mappa.0.join("forras.ini");
+    let cel = mappa.0.join("cel.ini");
+    fs::write(&forras, b"[a.jpg]\r\ntext=1;Nyar\r\ntextactive=0\r\n")
+        .map_err(|hiba| hiba.to_string())?;
+
+    assert_eq!(
+        szovegreteg_olvas(&forras, "a.jpg").map_err(|h| h.to_string())?,
+        Some("1;Nyar".into())
+    );
+    szovegreteg_ir(&cel, "b.jpg", "1;Nyar", "7").map_err(|hiba| hiba.to_string())?;
+
+    assert_eq!(
+        fs::read(&cel).map_err(|hiba| hiba.to_string())?,
+        b"[b.jpg]\r\ntext=1;Nyar\r\ntextactive=1\r\nbackuphash=7\r\n"
+    );
+    assert_eq!(
+        fs::read(&forras).map_err(|hiba| hiba.to_string())?,
+        b"[a.jpg]\r\ntext=1;Nyar\r\ntextactive=0\r\n"
+    );
+    Ok(())
 }
 
 #[test]

@@ -26,6 +26,12 @@ pub(crate) enum FeluletiEsemeny {
     AthelyezesKerelem(usize, PathBuf),
     /// Válasz az áthelyezés párbeszédére (`AthelyezesAllapot.valasz`).
     AthelyezesValasz(i32),
+    /// A vágólap beillesztése vagy a szövegréteg művelete.
+    FajlmuveletKerelem(i32),
+    /// Háttérszálas szövegréteg-beolvasás eredménye.
+    SzovegVagolapOlvasva(PathBuf, Option<String>, bool),
+    /// Háttérszálas szövegréteg-beillesztés eredménye.
+    SzovegVagolapIrva(Result<usize, String>),
     TorlesKesz(Vec<PathBuf>),
     /// Fájl > Áthelyezés új mappába, vagy ugyanez a kép helyi menüjéből; igaz értékkel
     /// Fájl > Új album (#602).

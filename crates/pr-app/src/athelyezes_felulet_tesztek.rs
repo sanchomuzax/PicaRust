@@ -681,6 +681,9 @@ fn a_huzas_celsora_a_picasapy_kepevel_egyezik() -> Eredmeny {
     )
 }
 
+#[path = "athelyezes_vagolap_988_tesztek.rs"]
+mod vagolap_988;
+
 #[path = "athelyezes_uj_mappa_felulet_tesztek.rs"]
 mod uj_mappa;
 

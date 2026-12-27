@@ -32,6 +32,8 @@ use export_felulet::{ExportInditas, ExportUzenet};
 pub(crate) mod mappa_felulet;
 #[path = "athelyezes_felulet_uj_mappa.rs"]
 mod uj_mappa_ablak;
+#[path = "athelyezes_vagolap.rs"]
+mod vagolap;
 use exportalas_beallitas::ExportBeallitasok;
 
 /// A mappasor magassága a hasábon (`oldalsav.slint`).
@@ -144,6 +146,10 @@ pub(super) fn bekot(app: &AppWindow, felulet_ki: &Sender<FeluletiEsemeny>) {
     allapot.on_valasz(move |kod| {
         let _ = ki.send(FeluletiEsemeny::AthelyezesValasz(kod));
     });
+    let ki = felulet_ki.clone();
+    allapot.on_fajlmuvelet_kert(move |kod| {
+        let _ = ki.send(FeluletiEsemeny::FajlmuveletKerelem(kod));
+    });
 }
 
 /// A végrehajtó szál üzenetei.
@@ -157,7 +163,10 @@ enum Szakasz {
     #[default]
     Nyugalom,
     /// A háttérszál olvassa a mappákat.
-    Elokeszites(Receiver<Result<Option<FajlmuveletBemenet>, String>>),
+    Elokeszites(
+        Receiver<Result<Option<FajlmuveletBemenet>, String>>,
+        InditasMod,
+    ),
     /// Megerősítés vagy névütközés.
     Kerdes(Box<FajlmuveletFolyamat>),
     /// Az „Áthelyezés új mappába” ablak a kijelölt képekkel.
@@ -275,19 +284,7 @@ impl AthelyezesKezelo {
         if !matches!(self.szakasz, Szakasz::Nyugalom) || utak.is_empty() {
             return;
         }
-        let (ki, be) = mpsc::channel();
-        std::thread::spawn(move || {
-            let utak = athelyezes::mas_mappaban_levok(utak, &cel);
-            let bemenet = if utak.is_empty() {
-                Ok(None)
-            } else {
-                athelyezes::bemenet_beolvas(utak, &cel)
-                    .map(Some)
-                    .map_err(|hiba| format!("{}: {hiba}", cel.display()))
-            };
-            let _ = ki.send(bemenet);
-        });
-        self.szakasz = Szakasz::Elokeszites(be);
+        self.elokeszit(utak, cel, InditasMod::MappabaAthelyezes, true);
     }
 
     /// A külön szálak eredménye itt érkezik meg. Az új album azonosítóját
@@ -311,15 +308,14 @@ impl AthelyezesKezelo {
             }
         }
         match std::mem::take(&mut self.szakasz) {
-            Szakasz::Elokeszites(be) => match be.try_recv() {
+            Szakasz::Elokeszites(be, inditas) => match be.try_recv() {
                 Ok(Ok(Some(bemenet))) => {
-                    let folyamat =
-                        FajlmuveletFolyamat::indit(InditasMod::MappabaAthelyezes, bemenet);
+                    let folyamat = FajlmuveletFolyamat::indit(inditas, bemenet);
                     self.kovetkezo_lepes(app, Box::new(folyamat));
                 }
                 Ok(Ok(None)) => {}
                 Ok(Err(hiba)) => self.hiba(app, hiba),
-                Err(TryRecvError::Empty) => self.szakasz = Szakasz::Elokeszites(be),
+                Err(TryRecvError::Empty) => self.szakasz = Szakasz::Elokeszites(be, inditas),
                 Err(TryRecvError::Disconnected) => {
                     self.hiba(app, "a mappák beolvasása megszakadt".to_owned());
                 }

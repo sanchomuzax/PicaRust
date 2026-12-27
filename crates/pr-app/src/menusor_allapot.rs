@@ -5,8 +5,8 @@ use slint::{ComponentHandle, Model};
 use crate::athelyezes::mappa::vedett::athelyezheto;
 use crate::lemezen_megkeres_felulet::megnyitott_mappa;
 use crate::{
-    AppWindow, DiavetitesAllapot, HelyiMenuAllapot, MentesAllapot, NezetMenuAllapot,
-    SzovegMenuAllapot,
+    AppWindow, AthelyezesAllapot, DiavetitesAllapot, HelyiMenuAllapot, MentesAllapot,
+    NezetMenuAllapot, SzovegMenuAllapot,
 };
 
 /// A program állapotának az a része, amelytől a menü függ.
@@ -19,6 +19,12 @@ pub(super) struct ProgramAllapot {
     pub(super) van_kep: bool,
     pub(super) van_kijeloles: bool,
     pub(super) van_foto_kijeloles: bool,
+    /// Beilleszthető fájl-vágólap van egy másik könyvtári mappában.
+    pub(super) fajl_vagolap_beillesztheto: bool,
+    /// Az első kijelölt képen van másolható szövegréteg.
+    pub(super) kijelolt_szoveg_van: bool,
+    /// A belső szövegréteg-vágólap nem üres.
+    pub(super) szoveg_vagolap_van: bool,
     /// Van-e a Mentés céljai között el nem mentett szerkesztés (#872).
     pub(super) van_mentendo: bool,
     /// Van-e a kijelölésben visszaállítható eredeti kép (#873).
@@ -68,6 +74,20 @@ impl ProgramAllapot {
         let van_mappakep = (0..mappalista.row_count())
             .any(|index| mappalista.row_data(index).is_some_and(|mappa| mappa.db > 0));
         let szoveg = app.global::<SzovegMenuAllapot>();
+        let fajl_vagolap = app.global::<AthelyezesAllapot>();
+        let celmappa = megnyitott_mappa(app);
+        let vagolap = fajl_vagolap.get_fajl_vagolap_utak();
+        let fajl_vagolap_beillesztheto = !nezo_nyitva
+            && app.get_aktiv_album().is_empty()
+            && celmappa.as_ref().is_some_and(|cel| {
+                (0..vagolap.row_count()).any(|index| {
+                    vagolap.row_data(index).is_some_and(|ut| {
+                        std::path::Path::new(ut.as_str())
+                            .parent()
+                            .is_some_and(|forras| forras != cel.as_path())
+                    })
+                })
+            });
         Self {
             nezo_nyitva,
             nezo_van_celkep,
@@ -77,6 +97,9 @@ impl ProgramAllapot {
             van_kijeloles: app.get_van_kijeloles(),
             // a rács üteme a fotójelző frissítése nélkül is törölheti a kijelölést
             van_foto_kijeloles: app.get_van_kijeloles() && app.get_van_foto_kijeloles(),
+            fajl_vagolap_beillesztheto,
+            kijelolt_szoveg_van: fajl_vagolap.get_kijelolt_szoveg_van(),
+            szoveg_vagolap_van: fajl_vagolap.get_szoveg_vagolap_van(),
             nezo_video: app.get_nezo_aktualis_video(),
             tulajdonsag_nyitva: app.global::<crate::TulajdonsagAllapot>().get_nyitva(),
             van_mentendo: app.global::<MentesAllapot>().get_van_menu_mentendo(),
