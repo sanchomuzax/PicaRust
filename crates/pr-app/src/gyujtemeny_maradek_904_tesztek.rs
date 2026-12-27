@@ -603,6 +603,12 @@ fn gyujtemeny_904m_a_talalt_nev_becsukasa_nem_ment_es_elrejtve_is_eltunik() -> E
     })?;
     assert_eq!(tarolt_lista(&gyorstar.0), "");
 
+    // a csukottság a pontos névhez tartozik: más írásmóddal a gyűjtemény nyitva jelenik meg
+    ini_iras(&gyoker.0, "2025-tel", &UTAZAS.replace("Utazás", "UTAZÁS"))?;
+    proba.var("a más írásmódú gyűjtemény nyitva", |p| {
+        p.gyujtemenyek() == ["#UTAZÁS (1)", "  2025-tel"]
+    })?;
+
     // újra besorolva a gyűjtemény újra látszik, a mappája elrejtve megint eltűnik névvel együtt
     ini_iras(&gyoker.0, "2025-tel", UTAZAS)?;
     proba.var("a visszatett gyűjtemény", |p| {
@@ -610,10 +616,11 @@ fn gyujtemeny_904m_a_talalt_nev_becsukasa_nem_ment_es_elrejtve_is_eltunik() -> E
     })?;
     lecsendesit(&mut proba);
     std::thread::sleep(Duration::from_millis(600));
-    if proba.gyujtemenyek() == ["#Utazás (1)"] {
-        let fejlec = proba.sor_kozepe("collection", "Utazás")?;
-        proba.kattint(fejlec, PointerEventButton::Left);
-    }
+    // a PicasaPy a név csukottságát memóriában tartja (FolderPane collapsedCollections),
+    // ezért a visszatért gyűjtemény csukva jön vissza
+    assert_eq!(proba.gyujtemenyek(), ["#Utazás (1)"]);
+    let fejlec = proba.sor_kozepe("collection", "Utazás")?;
+    proba.kattint(fejlec, PointerEventButton::Left);
     assert_eq!(proba.gyujtemenyek(), nyitott);
     proba.menubol("folder", "2025-tel", &["Mappa elrejtése"])?;
     proba.var("az elrejtett mappa gyűjteménye eltűnt", |p| {
