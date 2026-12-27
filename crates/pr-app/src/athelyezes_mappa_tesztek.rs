@@ -594,3 +594,98 @@ fn a_figyelo_atirt_emleke_utan_az_athelyezes_nem_valtozas() -> Eredmeny {
     assert!(sor.is_empty());
     Ok(())
 }
+
+#[test]
+fn irhatatlan_cel_eseten_az_uzenet_a_masolat_utjat_nevezi_meg() -> Eredmeny {
+    let minta = minta()?;
+    let elotte = fa(&minta.forras)?;
+    let cel = minta.cel.clone();
+    // az átnevezés elbukik, és a célba már írni sem lehet; rendszergazdaként a jogosultság nem
+    // akadály, ezért a célmappa tűnik el
+    let atnevez = |_: &Path, _: &Path| -> io::Result<()> {
+        fs::remove_dir(&cel)?;
+        Err(io::Error::from(io::ErrorKind::PermissionDenied))
+    };
+    let muveletek = MappaMuveletek {
+        atnevez: &atnevez,
+        ..MappaMuveletek::valodi()
+    };
+
+    let hiba = hiba_szovege(mappat_athelyez(
+        &minta.forras,
+        &minta.cel,
+        &nincs_vedett(),
+        &muveletek,
+    ))?;
+
+    // a PicasaPy mérése: az írásvédett célnál a másolat útja áll a szövegben
+    let masolat = minta.cel.join(".Nyári képek.athelyezes");
+    assert!(hiba.contains(&format!("'{}'", masolat.display())), "{hiba}");
+    assert_eq!(fa(&minta.forras)?, elotte, "a forrás sértetlen");
+    Ok(())
+}
+
+#[test]
+fn a_rendszerhibak_oka_magyarul_jelenik_meg() {
+    let uzenet = |hiba: io::Error| super::sikertelen(&hiba, Path::new("x"));
+    // a glibc magyar fordítása, ahogy a PicasaPy `OSError` szövege mutatja
+    #[cfg(target_os = "linux")]
+    for (kod, ok) in [
+        (5, "Kimeneti/bemeneti hiba"),
+        (16, "Az eszköz vagy erőforrás foglalt"),
+        (28, "Nincs több hely a lemezen"),
+        (30, "Írásvédett fájlrendszer"),
+        (36, "Túl hosszú fájlnév"),
+        (40, "Túl sok szimbolikus link"),
+        (122, "Lemezkvóta túllépve"),
+    ] {
+        let szoveg = uzenet(io::Error::from_raw_os_error(kod));
+        let vart = format!("[Errno {kod}] {ok}: 'x'");
+        assert!(szoveg.contains(&vart), "{szoveg}");
+    }
+    for (fajta, ok) in [
+        (io::ErrorKind::NotFound, "Nincs ilyen fájl vagy könyvtár"),
+        (io::ErrorKind::PermissionDenied, "Engedély megtagadva"),
+        (io::ErrorKind::ReadOnlyFilesystem, "Írásvédett fájlrendszer"),
+        (io::ErrorKind::StorageFull, "Nincs több hely a lemezen"),
+        (
+            io::ErrorKind::ResourceBusy,
+            "Az eszköz vagy erőforrás foglalt",
+        ),
+        (io::ErrorKind::TimedOut, "Időtúllépés"),
+    ] {
+        let szoveg = uzenet(io::Error::from(fajta));
+        assert!(szoveg.contains(ok), "{szoveg}");
+    }
+    let ismeretlen = uzenet(io::Error::from_raw_os_error(9999));
+    assert!(
+        ismeretlen.contains("ismeretlen rendszerhiba"),
+        "{ismeretlen}"
+    );
+    // a program saját, magyar oka változatlan
+    let sajat = uzenet(io::Error::other("a másolat nem egyezik a forrással"));
+    assert!(
+        sajat.contains("a másolat nem egyezik a forrással"),
+        "{sajat}"
+    );
+}
+
+#[test]
+fn mas_meghajtora_a_mappak_ideje_is_atmegy() -> Eredmeny {
+    let minta = minta()?;
+    let almappa = mtime(&minta.forras.join("Almappa"))?;
+    let gyoker = mtime(&minta.forras)?;
+    // a másolat mappái ennél később készülnek: eltérne, ha az idő nem menne át
+    std::thread::sleep(std::time::Duration::from_millis(50));
+    let atnevez = masik_meghajto(&minta.forras, &minta.cel);
+    let muveletek = MappaMuveletek {
+        atnevez: &atnevez,
+        ..MappaMuveletek::valodi()
+    };
+
+    let kesz = mappat_athelyez(&minta.forras, &minta.cel, &nincs_vedett(), &muveletek)?;
+
+    assert_eq!(mtime(&kesz.uj.join("Almappa"))?, almappa);
+    assert_eq!(mtime(&kesz.uj)?, gyoker);
+    Ok(())
+}

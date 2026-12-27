@@ -134,7 +134,9 @@ component MenuElemSor inherits Rectangle {
     // A főpanel kapcsolható sorának szövege a PicasaPy-n 1 px-szel lejjebb és 2 px-szel jobbra
     // ül (#528); az almenüket nem mértük, azok maradnak.
     property <bool> mert-sor: root.szint == 1 && root.tetel.kapcsolhato;
-    property <length> szoveg-magassag: root.mert-sor ? 31px : 29px;
+    // A helyi menü sorának szövege is 1 px-szel lejjebb ül (#937, a mappa helyi menüjén mérve).
+    property <bool> helyi-sor: root.szint == 1 && MenuAllapot.helyi-nyitva;
+    property <length> szoveg-magassag: root.mert-sor || root.helyi-sor ? 31px : 29px;
 
     height: root.tetel.elvalaszto ? 3px : 29px;
     // A PicasaPy-ban a helyi menü külön popup-ablak, ezért az almenü aktuális sora a Qt alap
