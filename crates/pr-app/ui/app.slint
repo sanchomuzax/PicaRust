@@ -627,7 +627,7 @@ export component AppWindow inherits Window {
                 diavetites-indit => { DiavetitesAllapot.indits(); } mezo-elrejtve => { billentyuk.focus(); }
             }
 
-            TulajdonsagFiok { x: 0px; y: 0px; width: root.width; height: root.height; nezo-nyitva: true; menu-magassag: MenuAllapot.magassag; }
+            TulajdonsagFiok { x: 0px; y: 0px; width: root.width; height: root.height; nezo-nyitva: true; menu-magassag: MenuAllapot.magassag; } if CsoportosSzerkesztesAllapot.aktiv: CsoportosSzerkesztesPanel { tartalom-teto: MenuAllapot.magassag; ablak-szel: root.width; ablak-mag: root.height; }
             MenuSor {
                 x: 0px;
                 y: 0px;
@@ -644,7 +644,7 @@ export component AppWindow inherits Window {
 
         if ImportalasAllapot.nyitva: ImportalasPanel { x: 0px; y: MenuAllapot.magassag + 35px; width: root.width; height: root.height - MenuAllapot.magassag - 140px; } // #629
         // a jobb fiók a menüsor lenyílói alatt van; a nézőben a réteg saját példánya rajzol
-        tfiok := TulajdonsagFiok { x: 0px; y: 0px; width: root.width; height: root.height; nezo-nyitva: root.nezo-nyitva; lathato: !root.nezo-nyitva && !ImportalasAllapot.nyitva; menu-magassag: MenuAllapot.magassag; }
+        tfiok := TulajdonsagFiok { x: 0px; y: 0px; width: root.width; height: root.height; nezo-nyitva: root.nezo-nyitva; lathato: !root.nezo-nyitva && !ImportalasAllapot.nyitva; menu-magassag: MenuAllapot.magassag; } if CsoportosSzerkesztesAllapot.aktiv && (!root.nezo-nyitva || ImportalasAllapot.nyitva): CsoportosSzerkesztesPanel { tartalom-teto: MenuAllapot.magassag + 35px; ablak-szel: root.width; ablak-mag: root.height; }
         // A gyökér menüsora a rácsban és az importálásnál van jelen; nézőben a réteg saját sora rajzol.
         if !root.nezo-nyitva || ImportalasAllapot.nyitva: MenuSor {
             x: 0px;
@@ -749,7 +749,7 @@ export component AppWindow inherits Window {
 
         // csak nyitva létezik, a hibasáv és a kilépési kérdés alatt (#874)
         if BeallitasokAllapot.nyitva: BeallitasokParbeszed { x: 0px; y: 0px; width: root.width; height: root.height; }
-        if CsoportosSzerkesztesAllapot.aktiv: CsoportosSzerkesztesPanel { x: root.width - 274px + CsoportosSzerkesztesAllapot.eltolas-x; y: 168px + CsoportosSzerkesztesAllapot.eltolas-y; ablak-szel: root.width; ablak-mag: root.height; } if PoszterAllapot.nyitva || PoszterAllapot.eredmeny-nyitva: PoszterParbeszed { x: 0px; y: 0px; width: root.width; height: root.height; }
+        if PoszterAllapot.nyitva || PoszterAllapot.eredmeny-nyitva: PoszterParbeszed { x: 0px; y: 0px; width: root.width; height: root.height; }
         // a hibasáv az összes ablak fölött látszik (#414, PicasaPy `MainErrorBanner.qml`)
         Hibasav { ablak-szelesseg: root.width; }
 

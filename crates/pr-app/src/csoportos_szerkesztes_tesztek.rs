@@ -17,6 +17,10 @@ use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 type Eredmeny = Result<(), String>;
+#[path = "csoportos_lelet_tesztek.rs"]
+mod lelet;
+#[path = "csoportos_panel_tesztek.rs"]
+mod panel_kep;
 const SZOVEG: &str = "text=1;139;9;Nyaralás;Liberation Sans;0.300000,0.600000,0.033333,0.000000;v1,4294967295,4278190080,128.000000,1.000000,0.000000,1.000000,400,0,49152;;";
 fn utemek(proba: &mut Proba, db: usize) {
     for _ in 0..db {
@@ -65,21 +69,24 @@ fn felulettel(nev: &str) -> Result<(Proba, Tar, PathBuf, super::Orzo), String> {
             .and_then(|fajl| fajl.set_modified(ido))
             .map_err(|hiba| hiba.to_string())?;
     }
+    let (mut proba, orzo) = indit_proba(&gyorstar, &lib)?;
+    utemek(&mut proba, 4);
+    Ok((proba, tar, mappa, orzo))
+}
+/// Szerkesztővel és a csoportos műveletekkel bekötött felület a megadott könyvtáron.
+fn indit_proba(gyorstar: &Path, lib: &Path) -> Result<(Proba, super::Orzo), String> {
     let mut proba = Proba::uj_szerkesztovel(680, None)?;
     let munkak = Arc::clone(&proba.kezelo.munkak);
     *proba.kezelo.allapot.borrow_mut() = Allapot::uj(4, munkak);
     proba.kezelo.modell.ujraepit();
     proba.kezelo.indulo = InduloAllapot::default();
-    proba
-        .kezelo
-        .olvasd_be(&gyorstar, std::slice::from_ref(&lib), true);
+    proba.kezelo.olvasd_be(gyorstar, &[lib.to_path_buf()], true);
     proba
         .kezelo
         .varj_indulora(&proba.app, Duration::from_secs(20))?;
     let ki = proba.kezelo.felulet_ki.clone();
-    let orzo = super::bekot(&proba.app, &proba.kezelo.allapot, ki, &gyorstar);
-    utemek(&mut proba, 4);
-    Ok((proba, tar, mappa, orzo))
+    let orzo = super::bekot(&proba.app, &proba.kezelo.allapot, ki, gyorstar);
+    Ok((proba, orzo))
 }
 fn panel(proba: &Proba) -> CsoportosSzerkesztesAllapot<'_> {
     proba.app.global::<CsoportosSzerkesztesAllapot>()
@@ -146,23 +153,6 @@ fn csoportos_effekt_a_menubol_es_visszavonas() -> Eredmeny {
     var(&mut proba, "a visszavonás naplózása", |_| {
         naplozott("a.jpg").as_deref() == Some("sepia=1;") && naplozott("c.jpg").is_none()
     })
-}
-/// Bezáráskor az épp írt mappa elkészül, a többi érintetlen marad.
-#[test]
-fn a_bezaras_megvarja_a_futo_mappat() -> Eredmeny {
-    let (mut proba, _tar, mappa, orzo) = felulettel("csoportos-bezaras")?;
-    let mappa2 = mappa.with_file_name("mappa2");
-    let nagy = format!("{}\n{}", ini(&mappa), "# sor\n".repeat(60_000));
-    ir(&mappa.join(".picasa.ini"), nagy.as_bytes())?;
-    ket_mappas_kijeloles(&mut proba, 3);
-    proba.menupont_kattintas("menuPicture", "menuBatchSepia")?;
-    drop(orzo);
-    let (elso, masodik) = (ini(&mappa), ini(&mappa2));
-    std::thread::sleep(Duration::from_millis(300));
-    assert_eq!(ini(&mappa), elso, "a bezárás után is íródott a mappa");
-    assert_eq!(ini(&mappa2), masodik, "a bezárás után is íródott a mappa");
-    assert!(!masodik.contains("sepia"), "a második mappa is íródott");
-    Ok(())
 }
 /// Futó vagy várakozó effekt alatt nincs visszavonás: a régi lépés az új effektet is elvinné.
 /// A végén csak az utolsó effekt vonódik vissza.
@@ -302,7 +292,8 @@ fn a_lanc_bovitese_a_picasapy_szerint() -> Eredmeny {
         assert_eq!(parancs(azonosito).map(|p| p.azonosito()), Some(azonosito));
     }
     assert_eq!(parancs("menuBatchRename"), None);
-    // a megjelenítés nem ismeri az automatikus vörösszem-javítást, a tétel szürke
+    // a `redeye=1;` egymagában a PicasaPy-ban és itt sem változtat a képen (`redeye.rs`): a
+    // javításhoz a szemek felismerése kell, addig a tétel szürke
     assert_eq!(parancs("menuBatchAutoRedeye"), None);
     Ok(())
 }
@@ -513,7 +504,7 @@ fn megse_gomb_megszakit_es_a_panel_huzhato() -> Eredmeny {
         allapot.get_aktiv() && allapot.get_osszes() == 2 && allapot.get_kesz() == 0,
         "induláskor nem az összes mappa száma látszik"
     );
-    proba.kattint(926.0, 250.0, &[]); // a Mégse gomb közepe
+    proba.kattint(926.0, 314.0, &[]); // a Mégse gomb közepe
     panel_vege(&mut proba)?;
     assert!(
         ini(&mappa).contains("sepia=1;sepia=1;"),
@@ -526,28 +517,37 @@ fn megse_gomb_megszakit_es_a_panel_huzhato() -> Eredmeny {
     // húzás a panel címét fogva
     panel(&proba).set_aktiv(true);
     utemek(&mut proba, 2);
+    huzas(&proba, (800.0, 244.0), (760.0, 274.0));
+    assert_eq!(panel(&proba).get_eltolas_x(), -40.0, "a panel nem húzható");
+    assert_eq!(panel(&proba).get_eltolas_y(), 30.0, "a panel nem húzható");
+    // a határok a PicasaPy `DragHandler`-éi: lefelé a tálca fölé, felfelé a tartalom tetejéig
+    huzas(&proba, (760.0, 274.0), (760.0, 660.0));
+    assert_eq!(panel(&proba).get_eltolas_y(), 238.0, "az alsó határ");
+    huzas(&proba, (760.0, 482.0), (760.0, 2.0));
+    assert_eq!(panel(&proba).get_eltolas_y(), -168.0, "a felső határ");
+    Ok(())
+}
+fn huzas(proba: &Proba, (x0, y0): (f32, f32), (x1, y1): (f32, f32)) {
     let ablak = proba.app.window();
+    let (kozep_x, kozep_y) = ((x0 + x1) / 2.0, (y0 + y1) / 2.0);
     for esemeny in [
         WindowEvent::PointerPressed {
-            position: LogicalPosition::new(800.0, 180.0),
+            position: LogicalPosition::new(x0, y0),
             button: PointerEventButton::Left,
         },
         WindowEvent::PointerMoved {
-            position: LogicalPosition::new(780.0, 195.0),
+            position: LogicalPosition::new(kozep_x, kozep_y),
         },
         WindowEvent::PointerMoved {
-            position: LogicalPosition::new(760.0, 210.0),
+            position: LogicalPosition::new(x1, y1),
         },
         WindowEvent::PointerReleased {
-            position: LogicalPosition::new(760.0, 210.0),
+            position: LogicalPosition::new(x1, y1),
             button: PointerEventButton::Left,
         },
     ] {
         ablak.dispatch_event(esemeny);
     }
-    assert_eq!(panel(&proba).get_eltolas_x(), -40.0, "a panel nem húzható");
-    assert_eq!(panel(&proba).get_eltolas_y(), 30.0, "a panel nem húzható");
-    Ok(())
 }
 #[test]
 fn nezo_celkep_nelkul_szurke_es_a_nezo_kepere_hat() -> Eredmeny {

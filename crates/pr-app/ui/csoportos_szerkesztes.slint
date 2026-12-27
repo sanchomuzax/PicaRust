@@ -8,6 +8,10 @@ export global CsoportosSzerkesztesAllapot {
 }
 export component CsoportosSzerkesztesPanel inherits Rectangle {
     in property <length> ablak-szel; in property <length> ablak-mag;
+    // a tartalomterület teteje; a PicasaPy panelje ez alatt 56 + 100 + 12 képponttal áll
+    in property <length> tartalom-teto;
+    x: root.ablak-szel - 274px + CsoportosSzerkesztesAllapot.eltolas-x;
+    y: root.tartalom-teto + 168px + CsoportosSzerkesztesAllapot.eltolas-y;
     width: 250px; height: 105px; background: #f8f8f8;
     border-width: 1px; border-color: #cdcdcd; border-radius: 4px;
     Rectangle { x: -1px; y: -1px; width: 252px; height: 107px;
@@ -28,11 +32,14 @@ export component CsoportosSzerkesztesPanel inherits Rectangle {
                 -(root.ablak-szel - 274px), 24px);
             CsoportosSzerkesztesAllapot.eltolas-y = clamp(root.fogas-y
                 + self.absolute-position.y + self.mouse-y - root.kezdo-y,
-                -168px, root.ablak-mag - 273px); } }
+                -168px, root.ablak-mag - root.tartalom-teto - 378px); } }
     }
-    Text { x: 10px; y: 10px; width: 230px; height: 17px; text: "Csoportos szerkesztés";
+    // a feliratok 1 képponttal lejjebb: a Slint a sort ennyivel a Qt fölé rajzolja
+    Text { x: 10px; y: 11px; width: 230px; height: 17px; text: "Csoportos szerkesztés";
         font-size: 12px; font-weight: 700; color: #1c1b19; }
-    Text { x: 10px; y: 33px; width: 230px; height: 17px; font-size: 12px;
+    // a ritkítás a Qt egész képpontos betűközét közelíti
+    Text { x: 10px; y: 34px; width: 230px; height: 17px; font-size: 12px; letter-spacing: 0.02px;
+        // a nevet a program középen rövidíti, mint a PicasaPy `Text.ElideMiddle`
         text: CsoportosSzerkesztesAllapot.mappa; color: #5a5750; overflow: elide; }
     Rectangle { x: 10px; y: 56px; width: 230px; height: 8px; border-radius: 4px;
         background: #dddddd; border-width: 1px; border-color: #cdcdcd;
@@ -40,14 +47,14 @@ export component CsoportosSzerkesztesPanel inherits Rectangle {
             background: #3b8f00;
             width: CsoportosSzerkesztesAllapot.osszes > 0 ? parent.width
                 * CsoportosSzerkesztesAllapot.kesz / CsoportosSzerkesztesAllapot.osszes : 0px; } }
-    Text { x: 10px; y: 75px; width: 140px; height: 16px; font-size: 11px; color: #7a776f;
+    Text { x: 10px; y: 76px; width: 140px; height: 16px; font-size: 11px; color: #7a776f;
         text: CsoportosSzerkesztesAllapot.kesz + " / "
             + CsoportosSzerkesztesAllapot.osszes + " mappa"; }
     Rectangle { x: 160px; y: 70px; width: 80px; height: 25px; border-radius: 2px;
         background: @linear-gradient(180deg, #fcfcfc 0%, #efefef 100%);
         border-width: 1px; border-color: #ababab;
-        Text { width: parent.width; height: parent.height; text: "Mégse";
-            horizontal-alignment: center; vertical-alignment: center;
-            font-size: 12px; color: #1c1b19; }
+        // a Qt a törtpozíciót kerekíti, a Slint levágja: a PicasaPy feliratának helye kézzel
+        Text { x: 22px; y: 1px; width: parent.width - 22px; height: parent.height; text: "Mégse";
+            vertical-alignment: center; font-size: 12px; color: #1c1b19; }
         TouchArea { clicked => { CsoportosSzerkesztesAllapot.megse(); } } }
 }
