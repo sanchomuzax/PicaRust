@@ -6,6 +6,11 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.118.0] - 2026-12-27
+
+- A Létrehozás menü Poszter készítése pontja a rácsban kijelölt képből lapokat vág a saját mappájába 200-1000% nagyítással, választható papírmérettel és átfedéssel, ahogy a PicasaPy; a készítés az alsó állapotsávban látszik, siker után az utolsó lap nyílik meg a nézőben, hiba után pedig nem marad félkész lap (#929). Ha a programot készítés közben zárják be, a lapok a háttérben még elkészülnek.
+- A nézőben a finomhangolás előnézete az ablak nagyítása után is mindig megjelenik, nem ragad be. (#951)
+
 ## [0.117.0] - 2026-12-26
 
 - A Létrehozás menü Beállítás háttérképként pontja megerősítés után a kijelölt képet az asztal hátterévé teszi, középre illesztve; a sikerről és a kudarcról is üzenet jön. (#930)

@@ -29,7 +29,7 @@ mod exportalt_mappak;
 pub(super) mod hatterkep_felulet;
 use export_felulet::{ExportInditas, ExportUzenet};
 #[path = "athelyezes_felulet_mappa.rs"]
-mod mappa_felulet;
+pub(crate) mod mappa_felulet;
 #[path = "athelyezes_felulet_uj_mappa.rs"]
 mod uj_mappa_ablak;
 use exportalas_beallitas::ExportBeallitasok;
