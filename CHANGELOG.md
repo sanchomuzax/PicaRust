@@ -6,6 +6,13 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.124.0] - 2026-12-27
+
+- A mappa képei a menüből választható rendezési szemponttal rendezhetők, és a sorrend újraindítás után is megmarad (#935).
+- A mappák képei kézi sorrend nélkül kis- és nagybetűtől független névsorban állnak, ahogy a PicasaPy-ban; a keresés találatait a rendezés nem keveri át (#935).
+- A mappa rendezése után a megváltozott helyű képfájlok módosítási ideje frissül, hogy a párhuzamosan futó Picasa észrevegye a változást (#935).
+- A mappafejléc Lejátszás gombja a mappa első képétől vetíti a rács képeit, a fejléc és a rács üres területének jobb gombja pedig a mappa menüjét nyitja, csukott mappalistánál is. (#972)
+
 ## [0.123.0] - 2026-12-27
 
 - A Mappa tulajdonságai ablak megnyílik a mappasorra dupla kattintva, a mappa helyi menüjéből és a Mappa menü Leírás szerkesztése pontjából; a név, a dátum, a zene, a helyszín és a leírás menthető, a mappafejléc és a mappalista azonnal az új adatokat mutatja. (#968)
