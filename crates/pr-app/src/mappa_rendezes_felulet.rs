@@ -13,7 +13,7 @@ use slint::{ComponentHandle, Model};
 
 use super::oldalsav_felulet::OldalsavKezelo;
 use super::racs_felulet::FeluletiEsemeny;
-use crate::{naplo, AppWindow, HelyiMenuAllapot};
+use crate::{naplo, AppWindow, HelyiMenuAllapot, HibasavAllapot};
 
 pub fn tetel_modja(azonosito: &str) -> Option<(&'static str, bool)> {
     Some(match azonosito {
@@ -121,6 +121,11 @@ pub fn indit(app: &AppWindow, mod_ertek: &str, helyi: bool) {
             Err(hiba) => naplo(&format!("a mappa rendezése nem indult el: {hiba}")),
         }
     });
+}
+
+/// A meghiúsult rendezés szövege a főablak hibasávjába (#935).
+pub(crate) fn hiba(app: &AppWindow, uzenet: String) {
+    app.global::<HibasavAllapot>().set_szoveg(uzenet.into());
 }
 
 /// A rendezés kész (#935): albumban csak a félretett képtár frissül, egyébként

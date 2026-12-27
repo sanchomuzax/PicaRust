@@ -6,6 +6,12 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.120.0] - 2026-12-27
+
+- A lemezről talált gyűjtemény neve a fejléc becsukása után sem marad meg üresen, ha az utolsó mappája kikerül belőle, és az Exportált képek sorának menüje a mappa tényleges gyűjteményét pipálja, ahonnan a mappa a Mappákba is tehető. (#904)
+- A Szerkesztés menü Az összes effektus másolása pontja egy kép teljes szerkesztési láncát másolja, több kijelölt képnél tájékoztató ablakot mutat. Az összes effektus beillesztése a láncot a kijelölt képekre teszi a vágással együtt, és a beillesztés egy lépésben visszavonható, ahogy a PicasaPy-ban. (#943)
+- A Kép menü Csoportos szerkesztés almenüjének pontjai egyszerre hatnak a kijelölt képekre: forgatás, egykattintásos effektek és a szöveg megjelenítése vagy elrejtése, folyamatpanellel és megszakítással; a Szerkesztés menüben a csoportos szerkesztés egy lépésben visszavonható. (#944)
+
 ## [0.119.0] - 2026-12-27
 
 - Az ezután mentett képeknél a Visszaállítás a mentéskor a képre égetett feliratot szerkeszthető feliratként adja vissza, akkor is, ha azóta feliratot nem érintő mentés is volt. A rejtett vagy törölt feliratot nem hozza vissza, a mentés óta beírtat nem írja felül. (#928)

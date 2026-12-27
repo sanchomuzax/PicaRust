@@ -418,7 +418,7 @@ fn a_mappa_rendezese_valodi_kattintassal_parancsot_ad() -> Result<(), String> {
         hibasav.contains(&irhatatlan.display().to_string()),
         "{hibasav}"
     );
-    crate::felulet::racs_felulet::mappa_rendezes_hiba(&proba.app, hibasav);
+    crate::felulet::mappa_rendezes_felulet::hiba(&proba.app, hibasav);
     assert!(proba
         .app
         .global::<HibasavAllapot>()

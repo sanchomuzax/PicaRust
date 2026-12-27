@@ -84,6 +84,11 @@ pub fn kep_e(ut: &Path) -> bool {
     media_fajta(ut).is_some()
 }
 
+/// Egy mappa közvetlen képei név szerint, almappák nélkül (a gyorsnéző induló mappája).
+pub fn mappa_kepei(ut: &Path) -> Vec<Foto> {
+    tartalom(ut, &[]).0
+}
+
 /// Egy mappa közvetlen képei és almappái, név szerint. A parancsikon-mappákat kihagyja.
 fn tartalom(ut: &Path, kikapcsolt: &[Csoport]) -> (Vec<Foto>, Vec<(PathBuf, bool)>, bool, bool) {
     tartalom_friss(ut, kikapcsolt, false)

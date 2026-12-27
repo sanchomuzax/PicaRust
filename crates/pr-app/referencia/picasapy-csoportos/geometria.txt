@@ -1,0 +1,18 @@
+panel-rovid 726.00 232.00 250.00 105.00
+  batchEditProgressPanel 0.00 0.00 250.00 105.00
+  Csoportos szerkesztés 10.00 10.00 230.00 17.00
+  batchEditPanelFolder 10.00 33.00 230.00 17.00
+  batchEditPanelBarFill 10.00 56.00 115.00 8.00
+  batchEditPanelCounts 10.00 75.00 144.00 15.00
+  batchEditPanelCancel 160.00 70.00 80.00 25.00
+  Mégse 164.00 74.00 72.00 17.00
+  label 181.76 74.00 36.48 17.00
+panel-hosszu 726.00 232.00 250.00 105.00
+  batchEditProgressPanel 0.00 0.00 250.00 105.00
+  Csoportos szerkesztés 10.00 10.00 230.00 17.00
+  batchEditPanelFolder 10.00 33.00 230.00 17.00
+  batchEditPanelBarFill 10.00 56.00 0.00 8.00
+  batchEditPanelCounts 10.00 75.00 144.00 15.00
+  batchEditPanelCancel 160.00 70.00 80.00 25.00
+  Mégse 164.00 74.00 72.00 17.00
+  label 181.76 74.00 36.48 17.00

@@ -408,14 +408,15 @@ fn schema_letrehozasi_hiba(hiba: rusqlite::Error) -> crate::Hiba {
     crate::Hiba::Megnyitas(format!("az új index sémája nem hozható létre: {hiba}"))
 }
 
-/// Üres vagy hiányzó fájl érvényes; különben az SQLite fejlécének kell állnia az elején.
+/// Üres vagy hiányzó fájl érvényes; különben az SQLite fejlécének kell állnia az elején. A
+/// könyvtárnak nincs fejléce: a hibát a megnyitás adja, az SQLite saját szövegével.
 pub(super) fn sqlite_fejlece_ervenyes(fajl: &Path) -> Result<bool, Hiba> {
     let meta = match std::fs::metadata(fajl) {
         Ok(meta) => meta,
         Err(hiba) if hiba.kind() == std::io::ErrorKind::NotFound => return Ok(true),
         Err(hiba) => return Err(Hiba::Megnyitas(hiba.to_string())),
     };
-    if meta.len() == 0 {
+    if meta.len() == 0 || meta.is_dir() {
         return Ok(true);
     }
     let mut fajl = std::fs::File::open(fajl).map_err(|hiba| Hiba::Megnyitas(hiba.to_string()))?;
