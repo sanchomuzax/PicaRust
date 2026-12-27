@@ -132,9 +132,8 @@ fn mappa_torles_942_a_parancssori_mappa_frissitese_a_mappan_belul_marad() -> Ere
     let masik = keptar("942-gyoker-masik", &["2020-osz"])?;
     let gyorstar = TesztGyorstar::uj("942-gyoker-adat")?;
     let kuka = TesztGyorstar::uj("942-gyoker-kuka")?;
-    let mut proba = Proba::indit(&gyoker.0, &gyorstar.0, &kuka.0, 2)?;
+    let mut proba = Proba::indit_modban(&gyoker.0, &gyorstar.0, &kuka.0, 2, true)?;
     proba.var("a két kép", |p| p.lathato() == 2)?;
-    proba.kezelo.csak_gyoker = true;
     std::fs::write(
         gyorstar.0.join("watchedfolders.txt"),
         pr_scan::watched::write_watched_folders(&[masik.0.to_string_lossy().into_owned()]),

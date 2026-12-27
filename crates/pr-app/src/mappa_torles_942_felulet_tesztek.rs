@@ -55,14 +55,26 @@ struct Proba {
 
 impl Proba {
     fn indit(gyoker: &Path, gyorstar: &Path, kuka: &Path, mappa_db: usize) -> Result<Self, String> {
+        Self::indit_modban(gyoker, gyorstar, kuka, mappa_db, false)
+    }
+
+    /// `csak_gyoker`: a program a parancssorban kapott mappával indult.
+    fn indit_modban(
+        gyoker: &Path,
+        gyorstar: &Path,
+        kuka: &Path,
+        mappa_db: usize,
+        csak_gyoker: bool,
+    ) -> Result<Self, String> {
         let (ablak, app) = probaablak()?;
-        let kezelo = Kezelo::teszt_uj(
+        let mut kezelo = Kezelo::teszt_uj(
             &app,
             gyoker.to_path_buf(),
             gyorstar.to_path_buf(),
             RendszerMappak::default(),
             Vec::new(),
         );
+        kezelo.csak_gyoker = csak_gyoker;
         crate::mappa_muveletek_felulet::bekot_kukaval(
             &app,
             &kezelo.felulet_ki,
@@ -88,7 +100,7 @@ impl Proba {
             gyorstar.to_path_buf(),
             gyorstar.join("arcnaplo.txt"),
             kezelo.eredmeny_ki.clone(),
-            false,
+            csak_gyoker,
         );
         let mut proba = Self {
             ablak,
