@@ -553,6 +553,7 @@ fn a_keresosav_ikonjai_kirajzolodnak() -> Result<(), String> {
 fn a_felulet_szalan_nincs_index_lekerdezes() {
     let felulet_szala = [
         ("felulet.rs", include_str!("felulet.rs")),
+        ("felulet_futtat.rs", include_str!("felulet_futtat.rs")),
         ("nezo_felulet.rs", include_str!("nezo_felulet.rs")),
         ("kereses_felulet.rs", include_str!("kereses_felulet.rs")),
         ("kereses_ikonok.rs", include_str!("kereses_ikonok.rs")),
@@ -580,7 +581,8 @@ fn a_felulet_szalan_nincs_index_lekerdezes() {
     assert!(szal.contains("std::thread::spawn"));
     assert!(szal.contains(".keres("));
     assert!(
-        include_str!("felulet.rs").contains("kezelo.inditsd_a_keresot(&app, &beallitas.gyorstar)"),
+        include_str!("felulet_futtat.rs")
+            .contains("kezelo.inditsd_a_keresot(app, &beallitas.gyorstar)"),
         "a program indulása kösse be a keresőt"
     );
 }
