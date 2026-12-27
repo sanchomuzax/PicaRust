@@ -576,6 +576,8 @@ impl Kezelo {
             .allapot
             .borrow_mut()
             .kijeloles_frissit(self.kijeloles.kijelolt());
+        let (megszunt, modosult) = (&valtozasok.megszunt_kepek, &valtozasok.modosult_kepek);
+        crate::keptalca::felulet::konyvtar_valtozott(app, megszunt, modosult);
         // a kép helyi menüje a megmaradt kijelöléssel számoljon (#357)
         self.kijeloles_kozzetetele(app);
         if alkalmazas.racs_frissult || mas_kepek {

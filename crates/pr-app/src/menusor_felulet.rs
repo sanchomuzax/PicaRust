@@ -119,6 +119,8 @@ pub enum Parancs {
     MappaTulajdonsag(bool),
     /// Létrehozás > Beállítás háttérképként… (#930).
     Hatterkep,
+    /// A képtálca két menüjének tételei (#967).
+    Talca(String),
 }
 
 /// A menüpont parancsa; amelyik mögött nincs funkció, annak nincs.
@@ -149,6 +151,9 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
     }
     if let Some(meret) = crate::indexkep_meret::menu_meret(azonosito) {
         return Some(Parancs::IndexkepMeret(meret));
+    }
+    if crate::keptalca::felulet::menu_tetel(azonosito) {
+        return Some(Parancs::Talca(azonosito.to_owned()));
     }
     match azonosito {
         "select-all" | "folderMenuSelectAll" => Some(Parancs::OsszesKijelolese),
@@ -258,6 +263,9 @@ pub fn billentyu_parancsa(kotes: &Kotes) -> Option<Parancs> {
     }
     match kotes.parancsazonosito {
         ParancsAzonosito::VisszateresAKonyvtarba => Some(Parancs::VisszaAKonyvtarba),
+        ParancsAzonosito::KijelolesMegtartasa => {
+            Some(Parancs::Talca("trayMenuKeepSelection".to_owned()))
+        }
         ParancsAzonosito::GorgetesAKonyvtarElejere => Some(Parancs::UgrasAKonyvtarElejere),
         ParancsAzonosito::GorgetesAzUtolsoMappahoz => Some(Parancs::UgrasAzUtolsoMappahoz),
         _ => None,
@@ -273,6 +281,7 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
         // a rendezési tételeken a PicasaPy QML-jében sincs engedélyezési feltétel
         Parancs::Kilepes
         | Parancs::Gyujtemeny(_)
+        | Parancs::Talca(_)
         | Parancs::MappaRendezes(..)
         | Parancs::CsillagozottakKijelolese => true,
         // a helyi menü sosem szürke, a billentyű célképét a kötéstábla dönti el; vetítés alatt
@@ -455,6 +464,7 @@ pub(crate) fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
     }
     match parancs {
         Parancs::Kilepes => kilep(),
+        Parancs::Talca(azonosito) => crate::keptalca::felulet::menu_parancs(app, &azonosito),
         // az ablak módját a megnyitás állítja be: nyitott párbeszédnél a kérés hatástalan
         Parancs::UjMappaba(_) => app
             .global::<AthelyezesAllapot>()

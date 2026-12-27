@@ -1,0 +1,144 @@
+//! A képtálca (#967) azon műveletei, amelyekhez a rács kezelője kell: a rács kijelölése, a
+//! gyorstár és a figyelő.
+
+use std::collections::BTreeSet;
+use std::path::PathBuf;
+
+use slint::ComponentHandle;
+
+use super::{FeluletiEsemeny, Kezelo};
+use crate::keptalca::felulet::{album, TalcaEsemeny};
+use crate::{AppWindow, HibasavAllapot};
+
+impl Kezelo {
+    pub(super) fn talca_esemeny(&mut self, app: &AppWindow, esemeny: TalcaEsemeny) {
+        match esemeny {
+            TalcaEsemeny::Megjelenites => self.talca_megjelenites(app),
+            TalcaEsemeny::Csillag => self.talca_csillag(app),
+            TalcaEsemeny::AlbumhozAd(token, utak) => self.talca_albumhoz(token, utak),
+            TalcaEsemeny::UjAlbum => self.talca_uj_album(app),
+            TalcaEsemeny::Athelyezes(utak, cel) => self.athelyezes.kerelem(utak, cel),
+            TalcaEsemeny::AlbumKesz(token, utak, eredmeny) => {
+                if let Err(hiba) = eredmeny {
+                    talca_hiba(app, "Albumhoz adás sikertelen", &hiba);
+                    // a hiba előtt kiírt mappák tagsága már a lemezen van
+                    self.talca_mappak_ujraolvasasa(&utak);
+                    return;
+                }
+                {
+                    let mut oldalsav = self.oldalsav_kezelo.borrow_mut();
+                    oldalsav.albumok.albumlista.tagokat_felvesz(&token, &utak);
+                }
+                self.oldalsav_kezelo.borrow().szinkronizal(app);
+                self.talca_mappak_ujraolvasasa(&utak);
+            }
+            TalcaEsemeny::CsillagKesz(utak, eredmeny) => {
+                if let Err(hiba) = eredmeny {
+                    talca_hiba(app, "A csillagozás nem menthető", &hiba);
+                }
+                self.talca_mappak_ujraolvasasa(&utak);
+            }
+        }
+    }
+
+    /// A nézőben a látott kép, rácsban a kijelölt képek (PicasaPy `photoActionRows`).
+    fn talca_celkepek(&self, app: &AppWindow) -> Vec<PathBuf> {
+        if app.get_nezo_nyitva() {
+            self.allapot.borrow().nezo_celkep_ut().into_iter().collect()
+        } else {
+            self.allapot.borrow().kijelolt_utak()
+        }
+    }
+
+    /// PicasaPy `nezdEsSzerkeszd`: a rács első kijelölt képe, kijelölés nélkül az első kép.
+    fn talca_megjelenites(&mut self, app: &AppWindow) {
+        if app.get_nezo_nyitva() || self.allapot.borrow().fotok.is_empty() {
+            return;
+        }
+        let id = self.allapot.borrow().kijelolt_elso().unwrap_or(0);
+        app.invoke_kep_megnyitva(i32::try_from(id).unwrap_or(-1));
+    }
+
+    fn talca_csillag(&mut self, app: &AppWindow) {
+        let mut sorok = Vec::new();
+        let valtozasok: Vec<(PathBuf, bool)> = {
+            let utak = self.talca_celkepek(app);
+            let mut allapot = self.allapot.borrow_mut();
+            utak.into_iter()
+                .map(|ut| {
+                    sorok.extend(allapot.csillag_kapcsol(&ut));
+                    let csillag = allapot.csillag_e(&ut);
+                    (ut, csillag)
+                })
+                .collect()
+        };
+        if valtozasok.is_empty() {
+            return;
+        }
+        let _ = self.felulet_ki.send(FeluletiEsemeny::SorokValtoztak(sorok));
+        let ki = self.felulet_ki.clone();
+        // két gyors váltás a kattintás sorrendjében íródik ki
+        self.athelyezes.irok.sorban(move || {
+            let eredmeny = album::csillagot_ir(&valtozasok);
+            let utak = valtozasok.into_iter().map(|(ut, _)| ut).collect();
+            let _ = ki.send(FeluletiEsemeny::Talca(TalcaEsemeny::CsillagKesz(
+                utak, eredmeny,
+            )));
+        });
+    }
+
+    /// „Albumhoz adás” és az albumsorra ejtés: a képek a megadott albumba, háttérszálon.
+    fn talca_albumhoz(&mut self, token: String, utak: Vec<PathBuf>) {
+        if utak.is_empty() {
+            return;
+        }
+        let index_ut = self
+            .gyorstar
+            .as_deref()
+            .map(|gyorstar| gyorstar.join(crate::munkasok::INDEX_FAJL));
+        let tag_mappak: Vec<PathBuf> = self
+            .oldalsav_kezelo
+            .borrow()
+            .albumok
+            .albumlista
+            .albumok()
+            .iter()
+            .filter(|sor| sor.token() == token)
+            .flat_map(|sor| sor.tagok())
+            .filter_map(|ut| ut.parent().map(PathBuf::from))
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect();
+        let ki = self.felulet_ki.clone();
+        self.athelyezes.irok.sorban(move || {
+            let eredmeny = album::albumhoz_ad(&utak, &token, index_ut.as_deref(), &tag_mappak);
+            let _ = ki.send(FeluletiEsemeny::Talca(TalcaEsemeny::AlbumKesz(
+                token, utak, eredmeny,
+            )));
+        });
+    }
+
+    /// PicasaPy `openNewAlbumProperties(currentFolder, photoActionRows(), ...)`: az „Album
+    /// tulajdonságai” ablak a kijelölt képekkel.
+    fn talca_uj_album(&mut self, app: &AppWindow) {
+        let kepek = self.talca_celkepek(app);
+        self.uj_mappaba(app, true);
+        self.athelyezes.uj_album_kepei(kepek);
+    }
+
+    /// A megírt mappák újraolvasása: az albumlista és a csillagok a lemez szerint frissülnek.
+    pub(in super::super) fn talca_mappak_ujraolvasasa(&self, utak: &[PathBuf]) {
+        let mappak: BTreeSet<PathBuf> = utak
+            .iter()
+            .filter_map(|ut| ut.parent().map(PathBuf::from))
+            .collect();
+        for mappa in mappak {
+            self.figyelo_olvasas.ujraolvasast_ker(mappa);
+        }
+    }
+}
+
+fn talca_hiba(app: &AppWindow, mi: &str, hiba: &str) {
+    app.global::<HibasavAllapot>()
+        .set_szoveg(format!("{mi}: {hiba}").into());
+}
