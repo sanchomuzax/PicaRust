@@ -9,6 +9,8 @@ pub(crate) enum FeluletiEsemeny {
     MappaUtValasztva(String),
     AlbumValasztva(String),
     KepKattintas(usize, bool, bool),
+    /// Gumikeret a rácsban (#966).
+    Lasszo(Keret),
     /// Egy kép kijelölése az útja alapján (kilépés az Időrendből, #380).
     KepUtKijeloles(String),
     /// A mappa első képének kijelölése (kilépés az Időrendből album-nézetben).
@@ -65,3 +67,6 @@ pub(crate) enum FeluletiEsemeny {
     /// Egy mappába a program új képeket írt: a figyelő olvassa újra (poszter, #929).
     MappaUjraolvasas(PathBuf),
 }
+
+/// A gumikeret állása: mappa, két sarok (x1, y1, x2, y2) rácskoordinátában, Ctrl, Shift, felengedés.
+pub(crate) type Keret = (usize, f32, f32, f32, f32, bool, bool, bool);
