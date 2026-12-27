@@ -8,7 +8,7 @@
 use slint::{ComponentHandle, ModelRc, VecModel};
 use std::rc::Rc;
 
-use crate::felulet::csoportos_szerkesztes_felulet::{self, CsoportosParancs};
+use crate::felulet::csoportos_szerkesztes_felulet::{self, jelek, CsoportosParancs};
 use crate::felulet::importalas_felulet::kilepest_visszatart;
 use crate::felulet_generalt::{BeallitasokAllapot, DuplikatumAllapot, ImportalasAllapot};
 use crate::felulet_generalt::{KeresoAllapot, RejtettJelszoAllapot};
@@ -98,11 +98,16 @@ pub enum Parancs {
     /// A mappa törlése, eltávolítása, elrejtése és bélyegképfrissítése (#942), az azonosítóval.
     Mappa(String),
     /// Eszközök > Dátum és idő beállítása… (#912).
-    IdobelyegBeallitas,
+    /// Igaz értékkel csak a Tulajdonságok panel képe (#1019).
+    IdobelyegBeallitas(bool),
     /// Eszközök > Beállítások… (#874): a beállításablak az Általános füllel.
     Beallitasok,
     /// Kép > Csoportos szerkesztés tételei és a csoportos visszavonás (#944).
     Csoportos(CsoportosParancs),
+    /// Forgatás, tükrözés és csillag billentyűből és helyi menüből (#987).
+    KepJel(CsoportosParancs),
+    /// Szerkesztés > Csillagozottak kijelölése: a fejléc csillaggombja.
+    CsillagozottakKijelolese,
     /// Szerkesztés > Az összes effektus másolása, beillesztése, visszavonása (#943).
     Effektus(&'static str),
     /// Létrehozás > Poszter készítése… (#929): rácsból; nézőben szürke, mint a PicasaPy-ban.
@@ -123,6 +128,9 @@ pub enum Parancs {
 pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
     if let Some(parancs) = csoportos_szerkesztes_felulet::parancs(azonosito) {
         return Some(Parancs::Csoportos(parancs));
+    }
+    if let Some(parancs) = jelek::tetel_parancsa(azonosito) {
+        return Some(Parancs::KepJel(parancs));
     }
     if crate::gyujtemeny_lista::menu_muvelet(azonosito).is_some() {
         return Some(Parancs::Gyujtemeny(azonosito.to_owned()));
@@ -150,6 +158,7 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
     }
     match azonosito {
         "select-all" | "folderMenuSelectAll" => Some(Parancs::OsszesKijelolese),
+        "select-starred" => Some(Parancs::CsillagozottakKijelolese),
         "c-lear-selection" | "folderMenuClearSelection" => Some(Parancs::KijelolesTorlese),
         "menuEditInvertSelection" | "folderMenuInvertSelection" => {
             Some(Parancs::KijelolesMegforditasa)
@@ -166,7 +175,8 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
         "menuEditPasteEffects" => Some(Parancs::Effektus("menuEditPasteEffects")),
         "menuEditUndoPasteAllEffects" => Some(Parancs::Effektus("menuEditUndoPasteAllEffects")),
         "menuFileExport" => Some(Parancs::Exportalas),
-        "menuToolsAdjustTimestamp" => Some(Parancs::IdobelyegBeallitas),
+        "menuToolsAdjustTimestamp" => Some(Parancs::IdobelyegBeallitas(false)),
+        "propertiesMenuAdjustTimestamp" => Some(Parancs::IdobelyegBeallitas(true)),
         "contextMenuMove" => Some(Parancs::UjMappaba(true)),
         "menuToolsImportFromPicasa" => Some(Parancs::PicasaAdatImport),
         "menuViewHidden" => Some(Parancs::RejtettKepek),
@@ -250,6 +260,9 @@ pub fn billentyu_parancsa(kotes: &Kotes) -> Option<Parancs> {
     if let Some(azonosito) = kotes.menutetelek.first() {
         return tetel_parancsa(azonosito);
     }
+    if let Some(parancs) = jelek::billentyu_parancsa(kotes.parancsazonosito) {
+        return Some(Parancs::KepJel(parancs));
+    }
     match kotes.parancsazonosito {
         ParancsAzonosito::VisszateresAKonyvtarba => Some(Parancs::VisszaAKonyvtarba),
         ParancsAzonosito::KijelolesMegtartasa => {
@@ -271,7 +284,11 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
         Parancs::Kilepes
         | Parancs::Gyujtemeny(_)
         | Parancs::Talca(_)
-        | Parancs::MappaRendezes(..) => true,
+        | Parancs::MappaRendezes(..)
+        | Parancs::CsillagozottakKijelolese => true,
+        // a helyi menü sosem szürke, a billentyű célképét a kötéstábla dönti el; vetítés alatt
+        // a PicasaPy-ban csak a tükrözés billentyűje él
+        Parancs::KepJel(p) => !allapot.diavetites_fut || matches!(p, CsoportosParancs::Tukrozes(_)),
         Parancs::Mappa(azonosito) => crate::mappa_muveletek::menu_muvelet(azonosito)
             .is_some_and(|(muvelet, cel)| allapot.mappa_menu.engedelyezett(muvelet, cel)),
         // a jobb kattintás kijelölése a következő ütemben érvényesül, ezért ott nem feltétel
@@ -296,7 +313,7 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
         }
         Parancs::Mappakezelo => !allapot.nezo_nyitva,
         Parancs::Tulajdonsagok(_)
-        | Parancs::IdobelyegBeallitas
+        | Parancs::IdobelyegBeallitas(_)
         | Parancs::DuplikatumKezeles
         | Parancs::Beallitasok
         | Parancs::PicasaAdatImport
@@ -476,9 +493,9 @@ pub(crate) fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
         Parancs::UgrasAzUtolsoMappahoz => app.invoke_konyvtar_szele(true),
         Parancs::Mappakezelo => app.invoke_mappakezelo_kerve(),
         Parancs::Tulajdonsagok(kapcsol) => crate::tulajdonsag_felulet::parancs(app, kapcsol),
-        Parancs::IdobelyegBeallitas => {
+        Parancs::IdobelyegBeallitas(panel_kepe) => {
             app.global::<crate::IdobelyegAllapot>()
-                .invoke_nyitas_kerve();
+                .invoke_nyitas_kerve(panel_kepe);
         }
         Parancs::DuplikatumKezeles => {
             app.global::<DuplikatumAllapot>().invoke_nyitas_kerve();
@@ -545,9 +562,10 @@ pub(crate) fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
         Parancs::MappaRendezes(mod_ertek, helyi) => {
             crate::felulet::mappa_rendezes_felulet::indit(app, mod_ertek, helyi);
         }
-        Parancs::Csoportos(parancs) => app
+        Parancs::Csoportos(parancs) | Parancs::KepJel(parancs) => app
             .global::<MenuAllapot>()
             .invoke_csoportos_kerve(parancs.azonosito().into()),
+        Parancs::CsillagozottakKijelolese => app.invoke_fejlec_csillagozottak(),
         Parancs::SzinKereses(szin) => {
             let keresosav = app.global::<KeresoAllapot>();
             let kereses = format!("color:{szin}");
@@ -597,9 +615,12 @@ fn billentyu_erkezett(app: &AppWindow, billentyu: &str, kilep: &dyn Fn()) {
         }
         return;
     }
-    let allapot = billentyu_allapot(&ProgramAllapot::olvas(app));
-    if let Some(parancs) = gyorsbill::felold(billentyu, allapot).and_then(billentyu_parancsa) {
-        vegrehajt(app, parancs, kilep);
+    let program = ProgramAllapot::olvas(app);
+    let allapot = billentyu_allapot(&program);
+    match gyorsbill::felold(billentyu, allapot).and_then(billentyu_parancsa) {
+        Some(parancs) => vegrehajt(app, parancs, kilep),
+        None if !program.nezo_nyitva && !program.van_kijeloles => jelek::cel_nelkul(app, billentyu),
+        None => {}
     }
 }
 
@@ -664,8 +685,14 @@ pub fn bekot_kilepessel(app: &AppWindow, kilep: impl Fn() + 'static) {
     let (gyenge, menubol) = (app.as_weak(), Rc::clone(&kilep));
     menu.on_valasztva(move |azonosito| {
         let Some(app) = gyenge.upgrade() else { return };
-        if let Some(parancs) = tetel_parancsa(&azonosito) {
-            vegrehajt(&app, parancs, menubol.as_ref());
+        let parancs = tetel_parancsa(&azonosito).filter(|_| !jelek::nema_videon(&app, &azonosito));
+        let Some(parancs) = parancs else { return };
+        match jelek::nezo_forgatasa(&app, &azonosito) {
+            Some(forgatas) if engedelyezett(&parancs, &ProgramAllapot::olvas(&app)) => app
+                .global::<MenuAllapot>()
+                .invoke_csoportos_kerve(forgatas.into()),
+            Some(_) => {}
+            None => vegrehajt(&app, parancs, menubol.as_ref()),
         }
     });
 

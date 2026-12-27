@@ -52,6 +52,40 @@ pub(crate) fn ful_csempei(ful: i32) -> &'static [Csempe] {
     }
 }
 
+/// A PicasaPy régi effektjeinek nevei; a halott
+/// `focalpixelate` is köztük van, csempéje nincs.
+const REGI_NEVEK: [&str; 21] = [
+    "radtint",
+    "autobacklight",
+    "fill",
+    "linblur",
+    "dir_sat",
+    "dir_brite",
+    "dir_sharp",
+    "triple",
+    "triple2",
+    "triple3",
+    "colorfix",
+    "shadow",
+    "whitept",
+    "gamma",
+    "contrast",
+    "colortemp",
+    "blur",
+    "backlight",
+    "rainbow",
+    "autocontrast",
+    "focalpixelate",
+];
+
+/// Van-e régi effekt a láncban; ettől kap zöld pontot a hatodik fül.
+pub(crate) fn regi_effekt_a_lancban(lanc: &str) -> bool {
+    lanc.split(';').any(|bejegyzes| {
+        let nev = bejegyzes.split('=').next().unwrap_or("").trim();
+        REGI_NEVEK.iter().any(|regi| regi.eq_ignore_ascii_case(nev))
+    })
+}
+
 /// Az effekt neve a csempéje feliratából; a Visszavonás gomb ezt írja ki.
 pub(crate) fn csempe_neve(kulcs: &str) -> Option<String> {
     [ALAP, KREATIV, MUVESZI, OSSZEVONT]

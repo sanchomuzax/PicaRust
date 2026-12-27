@@ -3,7 +3,7 @@
 //! `szurogombok` modellé, a szűkítés a rácsmodellé.
 
 use std::cell::RefCell;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::mpsc::Sender;
@@ -281,6 +281,20 @@ impl KeresesKezelo {
         self.szin.belso_keres(KeresOka::Valtozas, self.valaszra_var);
         self.sorszam += 1;
         self.kerest_kuld();
+    }
+
+    /// Saját csillagírás után a gyűjtött jellemzők azonnal követik, az indexet a figyelő frissíti
+    /// utólag; a bekapcsolt csillagkeresés újraszűr (#987).
+    pub(super) fn csillagok_valtoztak(&mut self, uj: &HashMap<PathBuf, bool>) {
+        let Some(kereso) = &self.kereso else { return };
+        if kereso.send(KeresoKeres::Csillagok(uj.clone())).is_err() {
+            self.hibat_jegyez("a keresés háttérszála leállt".to_string());
+            return;
+        }
+        if self.szuro.gomb() == Some(Gomb::Csillag) {
+            self.sorszam += 1;
+            self.kerest_kuld();
+        }
     }
 
     /// Dolgozik-e még a háttérszál a módosult mappákon.

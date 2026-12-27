@@ -6,6 +6,12 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.126.0] - 2026-12-27
+
+- A képaláírás mentése közben a programban átnevezett kép felirata az új néven marad meg újraolvasás után is: JPEG-nél a képben, egyébként az új név .picasa.ini szakaszában. Más program átnevezésekor az ini nem íródik át (#922).
+- A képtálca mutatja a kijelölt és a megtartott képeket, egérrel kijelölhető, kiüríthető, a képei albumra és mappára húzhatók, a Ctrl+H megtartja a kijelölést, és az Exportálás a tálca tartalmával dolgozik (#967).
+- A forgatás, tükrözés és csillagozás billentyűről és menüből működik a rácsban és a nézőben; a több kijelölt képre ható műveletek a nézőt és a rácsot azonnal frissítik, az írási hibák jelzése a PicasaPy-t követi. (#987)
+
 ## [0.125.0] - 2026-12-27
 
 - A változatlan képaláírás mentése nem írja újra a képfájlt és a .picasa.ini fájlt. A csillag levétele után a kép szakasza üresen megmarad, ahogy az eredeti Picasa hagyja. Windowson a pillanatra zárolt .picasa.ini írása újrapróbálkozik. (#1026)

@@ -208,6 +208,28 @@ fn szokozok_a_fejlecben_kulcsban_es_ertekben_megmaradnak() -> Result<(), String>
 }
 
 #[test]
+fn a_fejlecet_megtarto_torles_a_kiurulo_szakaszt_nem_veszi_ki() -> Result<(), String> {
+    let bajtok = b"[a.jpg]\r\nstar=yes\r\n[b.jpg]\r\nstar=yes\r\nrotate=rotate(1)\r\n";
+    let document = IniDocument::parse(bajtok).map_err(|hiba| hiba.to_string())?;
+    let szoveg = |d: IniDocument| d.serialize().map_err(|hiba| hiba.to_string());
+    let megtartva = document
+        .kulcs_torolve_szakaszt_megtartva("a.jpg", "star")
+        .map_err(|hiba| hiba.to_string())?;
+    assert_eq!(
+        szoveg(megtartva)?,
+        b"[a.jpg]\r\n[b.jpg]\r\nstar=yes\r\nrotate=rotate(1)\r\n"
+    );
+    let torolve = document
+        .kulcs_torolve("a.jpg", "star")
+        .map_err(|hiba| hiba.to_string())?;
+    assert_eq!(
+        szoveg(torolve)?,
+        b"[b.jpg]\r\nstar=yes\r\nrotate=rotate(1)\r\n"
+    );
+    Ok(())
+}
+
+#[test]
 fn ures_szakasz_megmarad() -> Result<(), String> {
     let (_, document) = parse_case("empty_header")?;
     let section = document

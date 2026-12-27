@@ -6,6 +6,7 @@ import { HelyiMenuAllapot } from "helyimenu.slint";
 import { GyujtemenyAllapot } from "gyujtemeny.slint";
 import { AthelyezesAllapot } from "athelyezes.slint";
 import { ProjektekSzakasz, EgyebekSzakasz, ProjektAllapot, ExportaltMappa } from "projektek.slint";
+import { GorgoAllando } from "racs.slint";
 
 export { AlbumElem, ProjektAllapot, ExportaltMappa }
 
@@ -164,6 +165,20 @@ export component Oldalsav inherits Rectangle {
 
     background: #f3f3f3;
 
+    // PicasaPy `FolderPane.qml` (#972): a görgő egy foka a szomszéd mappára lép, az évszám sorokat átugorja, a kisebb érték gyűlik, egy esemény minden teljes foka lép
+    private property <float> gorgo-gyujto;
+    callback mappa-leptetes(int);
+    function gorgo-leptet(delta: length) {
+        root.gorgo-gyujto += delta / 1px;
+        let fok = GorgoAllando.egy-fok / 1px;
+        let lepes = floor(abs(root.gorgo-gyujto) / fok);
+        if (lepes > 0) {
+            let irany = root.gorgo-gyujto < 0 ? 1 : -1;
+            root.gorgo-gyujto += irany * lepes * fok;
+            root.mappa-leptetes(irany * lepes);
+        }
+    }
+
     // a Projektek fejléce az Albumok és a Mappák között mindig elfér
     property <length> projekt-fejlec: 22px;
     property <length> lista-hely: max(0px, root.height - root.mappak-teteje - 22px - egyebek.height);
@@ -321,7 +336,14 @@ export component Oldalsav inherits Rectangle {
             }
 
             sor-area := TouchArea {
-                enabled: mappa.fajta != "year";
+                // az évszám soron is él a görgő léptetése, a kattintás ott nem választ (#972)
+                // a fa nézet a PicasaPy-ban sem léptet, ott a görgő a listát görgeti
+                scroll-event(esemeny) => {
+                    if (!root.fa-nezet) {
+                        root.gorgo-leptet(esemeny.delta-y);
+                    }
+                    root.fa-nezet ? EventResult.reject : EventResult.accept
+                }
                 clicked => {
                     if (mappa.fajta != "year" && mappa.fajta != "hidden") {
                         root.mappa-valasztva(i);

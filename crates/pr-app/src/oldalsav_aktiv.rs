@@ -411,8 +411,13 @@ fn aktiv_sorhoz_gorget_ellenorizve(app: &AppWindow) -> bool {
     if teteje < most || teteje + OLDALSAV_SOR > most + magassag {
         let sorok = app.get_mappak().row_count() as f32;
         let legalul = (sorok * OLDALSAV_SOR - magassag).max(0.0);
-        let kozepre = teteje - (magassag - OLDALSAV_SOR) / 2.0;
-        let cel = -kozepre.clamp(0.0, legalul);
+        // csak a látótér széléig mozdul, mint a PicasaPy `ensurePaneRowVisible`-je
+        let szelig = if teteje < most {
+            teteje
+        } else {
+            teteje + OLDALSAV_SOR - magassag
+        };
+        let cel = -szelig.clamp(0.0, legalul);
         app.set_oldalsav_gorgetes(cel);
         return (app.get_oldalsav_gorgetes() - cel).abs() <= 0.5;
     }

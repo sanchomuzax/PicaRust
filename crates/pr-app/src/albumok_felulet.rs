@@ -4,6 +4,8 @@
 //! lemezműveletet és adatbázis-lekérdezést nem végez.
 
 use std::cell::RefCell;
+use std::collections::HashSet;
+use std::path::Path;
 use std::rc::Rc;
 use std::sync::mpsc::Sender;
 
@@ -94,6 +96,12 @@ impl AlbumokKezelo {
 
     pub(crate) fn alkalmaz(&mut self, app: &AppWindow, lista: AlbumLista) {
         self.albumlista = lista.helyi_uresekkel(&self.albumlista);
+        self.szinkronizal(app);
+    }
+
+    /// A megadott képek azonnal kikerülnek a Csillagozott képek albumból (#987).
+    pub(crate) fn csillag_levetele(&mut self, app: &AppWindow, kepek: &HashSet<&Path>) {
+        self.albumlista = self.albumlista.clone().csillag_nelkul(kepek);
         self.szinkronizal(app);
     }
 
