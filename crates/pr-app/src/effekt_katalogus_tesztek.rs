@@ -166,3 +166,44 @@ fn effekt_visszavonas_felirata_a_picasapy_neve_minden_csempen() -> Result<(), St
     );
     Ok(())
 }
+
+/// A zöld pont (#1008) neveit a PicasaPy `ini/legacy_effects.py` `LEGACY_EFFECTS` listája adja.
+#[test]
+fn regi_effekt_csak_a_picasapy_listajanak_neveire_jelez() {
+    for nev in [
+        "radtint",
+        "autobacklight",
+        "fill",
+        "linblur",
+        "dir_sat",
+        "dir_brite",
+        "dir_sharp",
+        "triple",
+        "triple2",
+        "triple3",
+        "colorfix",
+        "shadow",
+        "whitept",
+        "gamma",
+        "contrast",
+        "colortemp",
+        "blur",
+        "backlight",
+        "rainbow",
+        "autocontrast",
+        "focalpixelate",
+    ] {
+        assert!(super::regi_effekt_a_lancban(&format!("{nev}=1;")), "{nev}");
+        let vegyes = format!("sepia=1;{}=1,0.5;", nev.to_uppercase());
+        assert!(super::regi_effekt_a_lancban(&vegyes), "{vegyes}");
+    }
+    for lanc in [
+        "",
+        ";",
+        "sepia=1;",
+        "bw=1;crop64=1,a0000000ffff;enhance=1;",
+        "fill2=1;",
+    ] {
+        assert!(!super::regi_effekt_a_lancban(lanc), "{lanc}");
+    }
+}
