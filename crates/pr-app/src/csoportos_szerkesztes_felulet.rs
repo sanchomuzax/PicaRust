@@ -581,6 +581,11 @@ fn nezo_frissitese(
 fn effektet_ir((parancs, utak, _): &Keres) -> bool {
     matches!(parancs, Effekt(_)) && utak.iter().any(|ut| !video_e(ut))
 }
+/// A program bekötése a kezelő állapotával.
+pub(super) fn bekot_kezelo(app: &AppWindow, kezelo: &super::Kezelo, gyorstar: &Path) -> Orzo {
+    bekot(app, &kezelo.allapot, kezelo.felulet_ki.clone(), gyorstar)
+}
+
 pub(crate) fn bekot(
     app: &AppWindow,
     allapot: &Rc<RefCell<Allapot>>,

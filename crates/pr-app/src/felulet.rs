@@ -51,13 +51,14 @@ use felulet_indulo::{kovetkezo_mappa_utem, InduloAllapot, UtemezettMappa};
 mod belyegkep_felulet;
 #[path = "csoportos_szerkesztes_felulet.rs"]
 pub(crate) mod csoportos_szerkesztes_felulet;
+#[path = "effektus_vagolap_felulet.rs"]
+pub(crate) mod effektus_vagolap_felulet;
 #[path = "felulet_ertesito.rs"]
 mod felulet_ertesito;
 #[path = "idobelyeg_felulet.rs"]
 pub(crate) mod idobelyeg_felulet;
 #[path = "nezo_felulet.rs"]
 mod nezo_felulet;
-
 /// Az indításkori 1000-230 képpontos rácshoz; az első ütem a valódi szélességre igazít.
 const KEZDO_OSZLOP: usize = 4;
 const MAX_MAPPANKENTI_UTEM: usize = 32;
@@ -680,12 +681,9 @@ pub fn futtat(beallitas: &Beallitas) -> Result<(), slint::PlatformError> {
     nezo_felulet::egyeni_aranyok_betoltese(beallitas.gyorstar.clone(), eredmeny_ki.clone());
     kezelo.inditsd_a_keresot(&app, &beallitas.gyorstar);
     crate::menusor_felulet::bekot(&app);
-    let _csoportos = csoportos_szerkesztes_felulet::bekot(
-        &app,
-        &kezelo.allapot,
-        kezelo.felulet_ki.clone(),
-        &beallitas.gyorstar,
-    );
+    let _csoportos =
+        csoportos_szerkesztes_felulet::bekot_kezelo(&app, &kezelo, &beallitas.gyorstar);
+    let _effektus = effektus_vagolap_felulet::bekot(&app, &kezelo);
     crate::figyelmezteto_felulet::bekot(&app, &kezelo.allapot, &beallitas.gyorstar);
     let _beallitasok = crate::beallitasok_felulet::bekot_kezelo(&app, &kezelo);
     let _poszter = crate::poszter_felulet::bekot_kezelo(&app, &kezelo);

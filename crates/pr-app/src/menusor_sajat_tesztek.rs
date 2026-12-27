@@ -408,7 +408,12 @@ fn keverek(szin: [u8; 3], hatter: [u8; 3], festek: [u8; 3]) -> bool {
 /// Csak az eltérő betűrajzolás élsimított képpontja hagyható ki: mindkét képen ugyanannak a
 /// háttérnek és festéknek a keveréke, és legalább az egyiken részleges. A rossz feliratszín,
 /// a hiányzó kiemelés és a hiányzó súgódoboz nem ilyen, tehát eltérésnek számít.
-fn elsimitott_betuszel(a: Rgb8Pixel, b: Rgb8Pixel, hatter: [u8; 3], festek: [u8; 3]) -> bool {
+pub(crate) fn elsimitott_betuszel(
+    a: Rgb8Pixel,
+    b: Rgb8Pixel,
+    hatter: [u8; 3],
+    festek: [u8; 3],
+) -> bool {
     let reszleges = |p: Rgb8Pixel| {
         [hatter, festek, SZURKE]
             .iter()

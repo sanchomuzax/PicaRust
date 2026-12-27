@@ -405,6 +405,55 @@ fn mas_hiba_utan_nincs_masolas() -> Eredmeny {
     Ok(())
 }
 
+/// Windowson a mappa egyik fájljának olvasása közben az átnevezés hozzáférési hibával tér vissza.
+#[test]
+fn a_rovid_zarolast_az_athelyezes_megvarja() -> Eredmeny {
+    let minta = minta()?;
+    let elotte = fa(&minta.forras)?;
+    let hivasok = std::cell::Cell::new(0);
+    let atnevez = |honnan: &Path, hova: &Path| -> io::Result<()> {
+        hivasok.set(hivasok.get() + 1);
+        if hivasok.get() < 4 {
+            return Err(io::Error::from(io::ErrorKind::PermissionDenied));
+        }
+        fs::rename(honnan, hova)
+    };
+    let muveletek = MappaMuveletek {
+        atnevez: &atnevez,
+        ..MappaMuveletek::valodi()
+    };
+
+    let kesz = mappat_athelyez(&minta.forras, &minta.cel, &nincs_vedett(), &muveletek)?;
+
+    assert_eq!(hivasok.get(), 4);
+    assert_eq!(fa(&kesz.uj)?, elotte);
+    assert!(!minta.forras.exists());
+    Ok(())
+}
+
+/// A valódi Windows-zárolás: egy nyitva tartott képfájl mellett az áthelyezés megvárja a bezárást.
+#[test]
+fn a_nyitott_kep_bezarasa_utan_a_mappa_atkerul() -> Eredmeny {
+    let minta = minta()?;
+    let elotte = fa(&minta.forras)?;
+    let nyitott = fs::File::open(minta.forras.join("a.jpg"))?;
+    let zaro = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        drop(nyitott);
+    });
+
+    let kesz = mappat_athelyez(
+        &minta.forras,
+        &minta.cel,
+        &nincs_vedett(),
+        &MappaMuveletek::valodi(),
+    );
+    zaro.join().map_err(|_| "a záró szál elbukott")?;
+
+    assert_eq!(fa(&kesz?.uj)?, elotte);
+    Ok(())
+}
+
 #[test]
 fn a_korabbi_ideiglenes_mappa_nem_torlodik() -> Eredmeny {
     let minta = minta()?;
