@@ -1,5 +1,6 @@
 // A szerkesztő képfelülete és a paraméteres fókuszjelölő (#550).
 import { PhotoViewerTopBar } from "nezo_felsosav.slint";
+import { KetkepAllapot, KetkepMasikFel, KetkepJelveny } from "ketkep.slint";
 import { HelyiMenuAllapot } from "helyimenu.slint";
 import { PhotoViewerEditorPanel, KameraInfoSor, SzerkesztoAllapot, NezoFilmszalagCella, RetouchAllapot } from "szerkeszto.slint";
 import { EffektAllapot } from "effektfulek.slint";
@@ -41,6 +42,8 @@ export component NezoSzerkeszto inherits Rectangle {
     in property <length> kepterulet-mag;
     in property <bool> video;
     in property <bool> egy-kattintas-kilepes: false;
+    // a kétképes nézetben az állóképen az egy kattintás nem lép ki (PicasaPy `layoutMode`)
+    property <bool> egy-kattintas-allokep: root.egy-kattintas-kilepes && KetkepAllapot.nezet == 0;
     // a rendszer dupla kattintási ideje: ennyit vár az egyetlen kattintás a kilépéssel (#874)
     in property <duration> dupla-kattintas-ido: 400ms;
     callback esemeny(string, float);
@@ -131,10 +134,17 @@ export component NezoSzerkeszto inherits Rectangle {
     if root.allapot.aktiv_eszkoz == "text" && !root.video: SzovegPanel { x: 10px; y: 91px;
         esemeny(muvelet, ertek) => { root.esemeny(muvelet, ertek); } }
 
+    // kétképes nézetben (#955) a nem kijelölt fél külön kép, a kijelölt a teljes eszköztárú
+    if KetkepAllapot.nezet != 0: KetkepMasikFel {
+        x: 294px; y: 60px; width: root.kepterulet-szel; height: root.kepterulet-mag;
+        terulet-szel: root.kepterulet-szel; terulet-mag: root.kepterulet-mag;
+    }
+
     kep-terulet := Rectangle {
-        x: GyorsNezoAllapot.aktiv ? 14px : 294px;
-        y: GyorsNezoAllapot.aktiv ? 14px : 60px;
-        width: root.kepterulet-szel; height: root.kepterulet-mag;
+        x: (GyorsNezoAllapot.aktiv ? 14px : 294px) + KetkepAllapot.doboz-x(root.kepterulet-szel, root.kepterulet-mag, root.kep, root.forgatas);
+        y: (GyorsNezoAllapot.aktiv ? 14px : 60px) + KetkepAllapot.doboz-y(root.kepterulet-szel, root.kepterulet-mag, root.kep, root.forgatas);
+        width: KetkepAllapot.doboz-szel(root.kepterulet-szel, root.kepterulet-mag, root.kep, root.forgatas);
+        height: KetkepAllapot.doboz-mag(root.kepterulet-szel, root.kepterulet-mag, root.kep, root.forgatas);
         background: root.nezo-hatter;
         clip: true;
 
@@ -170,7 +180,7 @@ export component NezoSzerkeszto inherits Rectangle {
         changed eszkoz => {
             if (self.eszkoz != "retouch") { self.pan-x = 0px; self.pan-y = 0px; }
         }
-        property <bool> egy-kattintas-aktiv: root.egy-kattintas-kilepes;
+        property <bool> egy-kattintas-aktiv: root.egy-kattintas-allokep;
         changed egy-kattintas-aktiv => {
             if (!self.egy-kattintas-aktiv) { egy-kattintas-idozito.stop(); }
         }
@@ -179,7 +189,7 @@ export component NezoSzerkeszto inherits Rectangle {
             running: false;
             triggered => {
                 self.stop();
-                if (root.egy-kattintas-kilepes && !root.video
+                if (root.egy-kattintas-allokep && !root.video
                     && root.allapot.aktiv_eszkoz != "crop"
                     && root.allapot.aktiv_eszkoz != "tilt") {
                     root.vissza();
@@ -223,7 +233,7 @@ export component NezoSzerkeszto inherits Rectangle {
                         if (egy-kattintas-idozito.running
                             && abs(self.mouse-x - self.fuggoben-x) <= 4px
                             && abs(self.mouse-y - self.fuggoben-y) <= 4px
-                            && root.egy-kattintas-kilepes && !root.video
+                            && root.egy-kattintas-allokep && !root.video
                             && root.allapot.aktiv_eszkoz != "crop"
                             && root.allapot.aktiv_eszkoz != "tilt") {
                             egy-kattintas-idozito.stop();
@@ -261,7 +271,7 @@ export component NezoSzerkeszto inherits Rectangle {
                 if (self.dupla-kattintas-kilepes || self.huzva) {
                     return;
                 }
-                if (root.egy-kattintas-kilepes && !root.video
+                if (root.egy-kattintas-allokep && !root.video
                     && root.allapot.aktiv_eszkoz != "crop"
                     && root.allapot.aktiv_eszkoz != "tilt") {
                     self.fuggoben-x = self.mouse-x;
@@ -278,7 +288,7 @@ export component NezoSzerkeszto inherits Rectangle {
                     if (!root.egy-kattintas-kilepes) {
                         root.vissza();
                     }
-                } else if (root.egy-kattintas-kilepes
+                } else if (root.egy-kattintas-allokep
                     && root.allapot.aktiv_eszkoz != "crop"
                     && root.allapot.aktiv_eszkoz != "tilt") {
                     egy-kattintas-idozito.stop();
@@ -522,6 +532,13 @@ export component NezoSzerkeszto inherits Rectangle {
             }
         }
         // A fájl elérési útja nem kerül a fotóra (#608); a fájlnév az állapotsorban áll.
+    }
+
+    if KetkepAllapot.nezet != 0: KetkepJelveny {
+        kep-bal: kep-terulet.x + kep-terulet.festett-x;
+        kep-fent: kep-terulet.y + kep-terulet.festett-y;
+        kep-szel: kep-terulet.festett-szel;
+        kep-mag: kep-terulet.festett-mag;
     }
 
     // a képaláírás sávja a fotóterület alján (#610), a képterület alsó 30 képpontos margójában

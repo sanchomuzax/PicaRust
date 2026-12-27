@@ -15,19 +15,32 @@ pub(crate) fn filmszalag_frissites(app: &AppWindow, allapot: &RefCell<Allapot>) 
     let cellak = {
         let mut allapot = allapot.borrow_mut();
         allapot.nezo_helyet_jegyez();
+        // kétképes A/B nézetben a sáv a bal kép köré áll, a jobbét külön jelöli (#955)
+        let par = super::ketkep_felulet::filmszalag_par(app, &allapot);
         // kiszűrt nézett képnél a sáv a sorszámára lépő képet mutatja középen (#718)
-        let hely = allapot.nezo_helye();
-        let aktualis = allapot.nezo_horgony();
+        let (hely, aktualis) = match par {
+            Some((bal, _)) => (allapot.foto_helye(bal), Some(bal)),
+            None => (allapot.nezo_helye(), allapot.nezo_horgony()),
+        };
+        if par.is_some() {
+            // a lapozó nyilak a kijelölt oldal képéből számolnak, nem a bal köré álló sávból
+            let ketkep = app.global::<crate::felulet_generalt::KetkepAllapot>();
+            ketkep.set_elozo_van(allapot.nezo_szomszed(-1).is_some());
+            ketkep.set_kovetkezo_van(allapot.nezo_szomszed(1).is_some());
+        }
         let mappa = aktualis.and_then(|id| mappa_index(&allapot, id));
-        let elozo = allapot.nezo_szomszed(-1);
-        let kovetkezo = allapot.nezo_szomszed(1);
+        let szomszed = |irany: i32| match par {
+            Some(_) => None,
+            None => allapot.nezo_szomszed(irany),
+        };
+        let (elozo, kovetkezo) = (szomszed(-1), szomszed(1));
         (-3_i32..=3)
             .map(|eltolas| {
                 let id = match (hely, mappa) {
                     (Some(hely), Some(mappa)) => {
-                        if eltolas == -1 {
+                        if eltolas == -1 && par.is_none() {
                             elozo
-                        } else if eltolas == 1 {
+                        } else if eltolas == 1 && par.is_none() {
                             kovetkezo
                         } else {
                             let cel_hely = if eltolas < 0 {
@@ -56,6 +69,7 @@ pub(crate) fn filmszalag_frissites(app: &AppWindow, allapot: &RefCell<Allapot>) 
                         kep: cella.kep,
                         van: cella.van,
                         aktualis: Some(id) == aktualis,
+                        masik: par.is_some_and(|(_, jobb)| id == jobb),
                     }
                 } else {
                     NezoFilmszalagCella {
@@ -64,6 +78,7 @@ pub(crate) fn filmszalag_frissites(app: &AppWindow, allapot: &RefCell<Allapot>) 
                         kep: Image::default(),
                         van: false,
                         aktualis: false,
+                        masik: false,
                     }
                 }
             })

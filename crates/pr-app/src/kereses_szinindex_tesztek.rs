@@ -293,17 +293,44 @@ fn a_bezaras_utan_a_haladas_nem_hozza_vissza_a_savot() -> Result<(), String> {
 #[test]
 fn a_sav_nyolc_masodperc_utan_eltunik_es_a_haladas_nem_inditja_ujra_az_idozitot(
 ) -> Result<(), String> {
-    let (mut p, kapu) = szinproba("szin-idozito", &[26, 51])?;
+    for nev in ["szin-idozito-1", "szin-idozito-2", "szin-idozito-3"] {
+        if idozito_proba(nev)? {
+            return Ok(());
+        }
+    }
+    Err("a gép mindhárom körben nyolc másodpercnél tovább késett".into())
+}
+
+/// A sáv időzítőjének egy köre. Hamis, ha a terhelt gép a mérési pontot a nyolc másodperc utánra
+/// csúsztatta: ilyenkor az üres sáv nem hiba, a kört meg kell ismételni.
+fn idozito_proba(nev: &str) -> Result<bool, String> {
+    const HATAR: Duration = Duration::from_secs(8);
+    let (mut p, kapu) = szinproba(nev, &[26, 51])?;
     szinkeresest_ir(&mut p);
     var_megallasra(&mut p, &kapu)?;
     var_amig(&mut p, "a sáv", |p| sav(p) == mondat(25, 65))?;
     let kezdet = Instant::now();
 
     pihen(&mut p, kezdet + Duration::from_secs(5));
-    assert_eq!(sav(&p), mondat(25, 65), "öt másodpercnél még látszik");
+    let otnel = sav(&p);
+    if otnel != mondat(25, 65) && kezdet.elapsed() >= HATAR {
+        kapu.tovabb()?;
+        var_megallasra(&mut p, &kapu)?;
+        kapu.tovabb()?;
+        var_amig(&mut p, "a futás vége", |p| !fut(p))?;
+        return Ok(false);
+    }
+    assert_eq!(otnel, mondat(25, 65), "öt másodpercnél még látszik");
     kapu.tovabb()?;
     var_megallasra(&mut p, &kapu)?;
-    var_amig(&mut p, "a friss szám", |p| sav(p) == mondat(50, 65))?;
+    var_amig(&mut p, "a friss szám", |p| {
+        sav(p) == mondat(50, 65) || kezdet.elapsed() >= HATAR
+    })?;
+    if sav(&p) != mondat(50, 65) {
+        kapu.tovabb()?;
+        var_amig(&mut p, "a futás vége", |p| !fut(p))?;
+        return Ok(false);
+    }
 
     // a PicasaPy időzítője a sáv első megjelenésétől számol, a szövegfrissítés nem indítja újra
     pihen(&mut p, kezdet + Duration::from_millis(8_500));
@@ -312,7 +339,7 @@ fn a_sav_nyolc_masodperc_utan_eltunik_es_a_haladas_nem_inditja_ujra_az_idozitot(
     kapu.tovabb()?;
     var_amig(&mut p, "a futás vége", |p| !fut(p))?;
     assert_eq!(sav(&p), "");
-    Ok(())
+    Ok(true)
 }
 
 #[test]
@@ -371,5 +398,45 @@ fn a_sav_kepe_megfelel_a_picasapy_savjanak() -> Result<(), String> {
         .map_err(|h| h.to_string())?;
     kapu.tovabb()?;
     assert!(elteres.eltero_arany() <= 0.05, "{sor}");
+    Ok(())
+}
+
+/// Régebbi index: a színtokenek megvannak, az átlagos színek még nem. A keresés teljes, ezért a
+/// pótlás sáv nélkül fut, és a besorolót nem hívja újra (#935).
+#[test]
+fn az_atlagos_szinek_potlasa_sav_nelkul_fut() -> Result<(), String> {
+    let (mut p, kapu) = szinproba("szin-potlas", &[])?;
+    let index_ut = index_ut(&p);
+    let potlando = |index_ut: &Path| {
+        let _sor = crate::index_sor::sorra_var(index_ut);
+        Index::megnyit(index_ut)
+            .and_then(|mut index| index.atlagos_szin_jeloltek())
+            .map(|kepek| kepek.len())
+            .map_err(|h| h.to_string())
+    };
+    {
+        let _sor = crate::index_sor::sorra_var(&index_ut);
+        let mut index = Index::megnyit(&index_ut).map_err(|h| h.to_string())?;
+        let mind: Vec<(KepSor, Vec<String>)> = index
+            .szinindex_jeloltek()
+            .map_err(|h| h.to_string())?
+            .into_iter()
+            .map(|kep| (kep, vec!["red".to_string()]))
+            .collect();
+        index
+            .szintokeneket_tarol(&mind)
+            .map_err(|h| h.to_string())?;
+    }
+    assert_eq!(potlando(&index_ut)?, 65);
+
+    szinkeresest_ir(&mut p);
+    var_amig(&mut p, "a pótlás elindul", fut)?;
+    var_amig(&mut p, "a pótlás sáv nélkül végigfut", |p| {
+        assert_eq!(sav(p), "");
+        assert!(!aktiv(p));
+        !fut(p)
+    })?;
+    assert_eq!(potlando(&index_ut)?, 0, "minden kép átlagos színe megvan");
+    assert_eq!(kapu.hivasok(), 0);
     Ok(())
 }

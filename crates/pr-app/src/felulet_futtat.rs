@@ -129,6 +129,9 @@ pub(crate) fn indulas(
         felulet::picasa_ujratoltes_kerese(kezelo.felulet_ki.clone(), beallitas.gyorstar.clone()),
     );
     let (ki, tar) = (kezelo.felulet_ki.clone(), beallitas.gyorstar.clone());
+    let oldalsav = Rc::clone(&kezelo.oldalsav_kezelo);
+    let _mappa_rendezes =
+        felulet::mappa_rendezes_felulet::bekot(ki.clone(), tar.clone(), Some(oldalsav));
     let iro = kezelo.oldalsav_kezelo.borrow().iro.clone();
     let _lemezen = crate::lemezen_megkeres_felulet::bekot(app, &kezelo.allapot, ki, tar, iro);
     let _tarsitas =

@@ -1,6 +1,7 @@
 //! A #660 mappa-hatókör próbái: gyökér- és évsornál az utoljára megnyitott mappa marad aktív,
 //! elrejtéskor és eltávolításkor ürül, átnevezéskor az új útra áll.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use slint::{Model, ModelRc, VecModel};
@@ -172,12 +173,15 @@ fn csak_itt_keres(proba: &mut Proba, mappa: &Path, mikor: &str) -> Result<(), St
     Ok(())
 }
 
-/// A lemez mai állapota a mappafigyelő útján: az index frissül, a program a különbséget kapja.
+/// A lemez mai állapota a mappafigyelő útján: a program a különbséget kapja, az indexet a saját
+/// keresőszála írja. A próba nem ír az indexbe, mert egy késve induló korábbi írás felülírná.
 fn lemez_valtozott(k: &mut Kornyezet, regi: &[pr_scan::Mappa]) -> Result<(), String> {
     let uj = pr_scan::fa_beolvas(&k.lib);
-    Index::megnyit(&k.gyorstar.join(INDEX_FAJL))
-        .and_then(|mut index| index.frissit(&uj).map(|_| ()))
-        .map_err(|h| h.to_string())?;
+    let utak = |mappak: &[pr_scan::Mappa]| -> BTreeSet<PathBuf> {
+        let fotok = mappak.iter().flat_map(|mappa| &mappa.fotok);
+        fotok.map(|foto| foto.ut.clone()).collect()
+    };
+    let vart = utak(&uj);
     let valtozasok = pr_scan::kulonbseg(regi, &uj);
     k.proba.kezelo.egy_eredmeny(
         &k.proba.app,
@@ -186,7 +190,19 @@ fn lemez_valtozott(k: &mut Kornyezet, regi: &[pr_scan::Mappa]) -> Result<(), Str
             mappak: uj,
         },
     );
-    Ok(())
+    let index = Index::megnyit(&k.gyorstar.join(INDEX_FAJL)).map_err(|h| h.to_string())?;
+    let hatarido = Instant::now() + Duration::from_secs(30);
+    loop {
+        let kepek = index.osszes_kep(true).map_err(|h| h.to_string())?;
+        if kepek.into_iter().map(|kep| kep.ut).collect::<BTreeSet<_>>() == vart {
+            return Ok(());
+        }
+        if Instant::now() > hatarido {
+            return Err("a keresőszál nem írta be a változást az indexbe".into());
+        }
+        k.proba.kezelo.utem(&k.proba.app);
+        std::thread::sleep(Duration::from_millis(10));
+    }
 }
 
 fn rejtett_mappak_erkeztek(proba: &mut Proba, mappak: &[&Path]) {

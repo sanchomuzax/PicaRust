@@ -48,7 +48,7 @@ use super::racs_felulet::FeluletiEsemeny;
 pub(super) mod kezelok;
 #[path = "importalas_felulet_munkasor.rs"]
 mod munkasor;
-pub(crate) use kezelok::{bezarasi_keres, bezarast_visszatart};
+pub(crate) use kezelok::{bezarasi_keres, bezarast_visszatart, kilepest_visszatart};
 
 #[cfg(test)]
 #[path = "importalas_felulet_billentyu_tesztek.rs"]

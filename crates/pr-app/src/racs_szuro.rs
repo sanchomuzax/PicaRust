@@ -18,8 +18,12 @@ pub(super) struct Szures {
     rejtettek_latszanak: bool,
     /// A bezárt gyűjtemények mappái: a képeik egyik nézetben sem látszanak.
     zart: HashSet<PathBuf>,
-    /// A látszó képek azonosítói növekvő sorrendben, ami a mappák sorrendje.
+    /// A látszó képek azonosítói mappánként egymás után. Keresés és szűrőgomb közben a mappán
+    /// belül a fájlnév bájtsorrendje áll (PicasaPy `ORDER BY f.path, p.name`), különben a
+    /// könyvtáré.
     lathato: Vec<usize>,
+    /// Azonosítónként a hely a `lathato` listában; `None`, ha a kép nem látszik.
+    helyek: Vec<Option<usize>>,
     /// Mappánként a látszó képek helye a `lathato` listában.
     mappankent: Vec<Tartomany>,
     /// A nézett kép utoljára látszó sorszáma a látszó listában.
@@ -157,11 +161,23 @@ impl Allapot {
                             .is_some_and(|szulo| self.szures.zart.contains(szulo))
                 })
             }));
+            if self.szures.talalatok.is_some() {
+                // a találatokat a mappa kézi sorrendje nem rendezi (PicasaPy `is_active`, #935)
+                lathato[eddig..]
+                    .sort_by_key(|&id| self.fotok.get(id).map(|foto| foto.ut.file_name()));
+            }
             mappankent.push(Tartomany {
                 elso: eddig,
                 db: lathato.len() - eddig,
             });
         }
+        let mut helyek = vec![None; self.fotok.len()];
+        for (hely, &id) in lathato.iter().enumerate() {
+            if let Some(cel) = helyek.get_mut(id) {
+                *cel = Some(hely);
+            }
+        }
+        self.szures.helyek = helyek;
         let mut sorok = elrendezes::sorok(&mappankent, oszlop);
         sorok.retain(|sor| match sor {
             SorTipus::Fejlec { mappa } => mappankent.get(*mappa).is_some_and(|t| t.db > 0),
@@ -184,10 +200,34 @@ impl Allapot {
     /// A kép helye a rácsban; `None`, ha a szűrés elrejti.
     pub(crate) fn foto_helye(&self, id: usize) -> Option<usize> {
         if self.racs_szurt() {
-            self.szures.lathato.binary_search(&id).ok()
+            self.szures.helyek.get(id).copied().flatten()
         } else {
             Some(id)
         }
+    }
+
+    /// Keresés közben a Shift-tartomány a látott sorrendet követi: a horgonytól a kattintott
+    /// képig, a horgony mappájának látszó képeire vágva. Visszaadja a tartományt és a végét.
+    pub(crate) fn latszo_tartomany(
+        &self,
+        horgony: usize,
+        cel: usize,
+    ) -> Option<(Vec<usize>, usize)> {
+        let (mappa, adat) = self.mappak.iter().enumerate().find(|(_, m)| {
+            (m.tartomany.elso..m.tartomany.elso + m.tartomany.db).contains(&horgony)
+        })?;
+        let latszo = self.szurt_csoport_idk(mappa);
+        let helye = |keresett: usize| latszo.iter().position(|&id| id == keresett);
+        let tol = helye(horgony)?;
+        let ig = if cel < adat.tartomany.elso {
+            0
+        } else if cel >= adat.tartomany.elso + adat.tartomany.db {
+            latszo.len().checked_sub(1)?
+        } else {
+            helye(cel)?
+        };
+        let veg = *latszo.get(ig)?;
+        Some((latszo.get(tol.min(ig)..=tol.max(ig))?.to_vec(), veg))
     }
 
     /// Megjegyzi a filmszalag középső képét; szűrőváltáskor az azonosítóját őrzi.
