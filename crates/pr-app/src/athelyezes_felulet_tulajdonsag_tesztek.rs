@@ -155,6 +155,15 @@ impl Minta {
     }
 }
 
+/// A mentett zeneút: Windowson a PicasaPy is a rendszer elválasztójával írja ki.
+fn mentett_ut(ut: &str) -> String {
+    if cfg!(windows) {
+        ut.replace('/', "\\")
+    } else {
+        ut.to_owned()
+    }
+}
+
 #[test]
 fn a_dupla_kattintas_a_mappasoron_a_tarolt_adatokkal_nyit_es_a_nev_ki_van_jelolve() -> Eredmeny {
     let mut m = Minta::uj(TELJES)?;
@@ -256,8 +265,11 @@ fn az_ok_a_picasapy_alakjaban_ment_a_fejlec_es_az_index_frissul_es_ujranyitva_me
 
     assert_eq!(
         m.ini()?,
-        "[Picasa]\nname=Nyári képek\ndate=43529.000000\nmusic=/zene/dal.mp3\n\
-         location=Tihany\ndescription=Új leírás\n[a.jpg]\nstar=yes\n"
+        format!(
+            "[Picasa]\nname=Nyári képek\ndate=43529.000000\nmusic={}\n\
+             location=Tihany\ndescription=Új leírás\n[a.jpg]\nstar=yes\n",
+            mentett_ut("/zene/dal.mp3")
+        )
     );
     assert_eq!(
         m.fejlec_leirasa("Nyári képek").as_deref(),
@@ -276,7 +288,7 @@ fn az_ok_a_picasapy_alakjaban_ment_a_fejlec_es_az_index_frissul_es_ujranyitva_me
     let mezok = m.mezok();
     assert_eq!(mezok.get_datum(), "2019. 03. 05.");
     assert!(!mezok.get_zene_be());
-    assert_eq!(mezok.get_zene(), "/zene/dal.mp3");
+    assert_eq!(mezok.get_zene(), mentett_ut("/zene/dal.mp3").as_str());
     assert_eq!(mezok.get_leiras(), "Új leírás");
     Ok(())
 }
@@ -422,7 +434,8 @@ fn a_tallozas_a_valasztott_zenefajlt_a_mezobe_irja_es_a_mentes_kiirja() -> Eredm
     m.kattint(OK);
     m.var_bezarva()?;
 
-    assert!(m.ini()?.contains("music=/zene/uj.mp3\n"));
+    let sor = format!("music={}\n", mentett_ut("/zene/uj.mp3"));
+    assert!(m.ini()?.contains(&sor), "{}", m.ini()?);
     Ok(())
 }
 
