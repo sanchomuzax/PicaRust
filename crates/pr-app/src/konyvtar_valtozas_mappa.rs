@@ -21,7 +21,7 @@ impl Kezelo {
             }
             MappaEsemeny::Torolve(ut, Err(hiba)) => {
                 hibat_mutat(app, &hiba);
-                if ut.is_dir() {
+                if ut.is_dir() || pr_scan::levalasztottnak_latszik(&ut) {
                     self.belyegeket_torol(&ut);
                 } else {
                     self.figyelo_olvasas.torolt_mappat_jegyez(ut.clone());
@@ -56,19 +56,14 @@ impl Kezelo {
                         self.teljes_konyvtar(),
                         aktiv,
                         self.eredmeny_ki.clone(),
+                        self.csak_gyoker,
                     );
                 } else {
                     hibat_mutat(app, "A képtár nem olvasható újra: nincs adatmappa.");
                 }
             }
-            MappaEsemeny::BelyegekTorolve(ut, _utak) => {
-                if ut.is_dir() {
-                    self.mappa_ujraolvasas_indit(ut);
-                } else {
-                    self.figyelo_olvasas.torolt_mappat_jegyez(ut.clone());
-                    self.mappa_eltunt(app, &ut);
-                }
-            }
+            // a frissítés nem törlés: a leválasztott meghajtó mappája a listán marad
+            MappaEsemeny::BelyegekTorolve(ut) => self.mappa_ujraolvasas_indit(ut),
         }
     }
 
@@ -103,19 +98,19 @@ impl Kezelo {
         );
     }
 
-    fn eltavolitast_indit(&self, app: &AppWindow, ut: PathBuf) {
+    fn eltavolitast_indit(&mut self, app: &AppWindow, ut: PathBuf) {
         let Some(gyorstar) = self.gyorstar.clone() else {
             hibat_mutat(app, "Az eltávolítás nem menthető: nincs adatmappa.");
             return;
         };
         let (gyoker, ki) = (self.gyoker.clone(), self.felulet_ki.clone());
-        std::thread::spawn(move || {
+        self.athelyezes.irok.felvesz(std::thread::spawn(move || {
             let eredmeny = eltavolitas_mentese(&gyorstar, &gyoker, &ut);
             // a fogadó csak a program bezárásakor hiányzik
             drop(ki.send(FeluletiEsemeny::Mappa(MappaEsemeny::Eltavolitva(
                 ut, eredmeny,
             ))));
-        });
+        }));
     }
 
     /// A mappa képeinek gyorstárazott bélyegképei háttérszálon törlődnek, utána a rács újrakéri.
@@ -132,12 +127,15 @@ impl Kezelo {
         let ki = self.felulet_ki.clone();
         let mappa = ut.to_path_buf();
         std::thread::spawn(move || {
-            for kep in &utak {
-                crate::belyeg_szerkesztes::elavult_belyegek_torlese(kep, &gyorstar);
+            // az elérhetetlen mappa képeiről most nem készülhet új bélyegkép, a régi marad
+            if mappa.is_dir() {
+                for kep in &utak {
+                    crate::belyeg_szerkesztes::elavult_belyegek_torlese(kep, &gyorstar);
+                }
             }
             drop(
                 ki.send(FeluletiEsemeny::Mappa(MappaEsemeny::BelyegekTorolve(
-                    mappa, utak,
+                    mappa,
                 ))),
             );
         });

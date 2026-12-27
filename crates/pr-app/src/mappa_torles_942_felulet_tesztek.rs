@@ -24,6 +24,8 @@ type Eredmeny942 = Result<(), String>;
 
 #[path = "mappa_torles_942_kep_tesztek.rs"]
 mod kep;
+#[path = "mappa_torles_942_levalasztott_tesztek.rs"]
+mod levalasztott;
 #[path = "mappa_torles_942_rejtes_belyeg_tesztek.rs"]
 mod rejtes_belyeg;
 

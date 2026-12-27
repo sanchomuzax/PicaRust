@@ -107,6 +107,15 @@ impl OlvasasJelzo {
         }
     }
 
+    /// A jegyzék lemezművelet nélkül, a felület szálának; a visszaállított mappát a figyelő
+    /// következő köre veszi ki belőle.
+    pub(crate) fn torolt_jegyzek(&self) -> Vec<PathBuf> {
+        self.torolt
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
     pub(crate) fn torolt_mappak(&self) -> Vec<PathBuf> {
         let mut torolt = self.torolt.lock().unwrap_or_else(PoisonError::into_inner);
         torolt.retain(|ut| std::fs::symlink_metadata(ut).is_err());

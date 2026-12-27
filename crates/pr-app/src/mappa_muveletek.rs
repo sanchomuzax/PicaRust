@@ -4,6 +4,8 @@
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
+use std::thread::JoinHandle;
 
 use pr_scan::mappakezelo::{set_scan_state, ScanAllapot};
 use pr_scan::scanlist::ScanList;
@@ -118,9 +120,31 @@ pub(crate) enum MappaEsemeny {
     BelyegFrissites(PathBuf),
     /// A Mappa főmenü teljes újraolvasása.
     TeljesFrissites,
-    /// A felsorolt képek gyorstárazott bélyegképe törlődött.
-    BelyegekTorolve(PathBuf, Vec<PathBuf>),
+    /// A mappa képeinek gyorstárazott bélyegképe törlődött.
+    BelyegekTorolve(PathBuf),
 }
+
+/// A rövid beállításíró szálak: eldobáskor (kilépéskor) befejezik az írást.
+#[derive(Default)]
+pub(crate) struct IroSzalak(Vec<JoinHandle<()>>);
+
+impl IroSzalak {
+    pub(crate) fn felvesz(&mut self, szal: JoinHandle<()>) {
+        self.0.retain(|iro| !iro.is_finished());
+        self.0.push(szal);
+    }
+}
+
+impl Drop for IroSzalak {
+    fn drop(&mut self) {
+        for szal in self.0.drain(..) {
+            let _ = szal.join();
+        }
+    }
+}
+
+/// Egyszerre egy eltávolítás olvassa és írja a két listát, különben az egyik kizárás elveszne.
+static ELTAVOLITAS_ZAR: Mutex<()> = Mutex::new(());
 
 /// A mappát kiveszi a programból: a lemezen a képek érintetlenek. A figyelt mappák közül
 /// kikerül, ami alatta van, a bejárási listán pedig kizárt lesz. Háttérszálon hívandó.
@@ -132,6 +156,9 @@ pub(crate) fn eltavolitas_mentese(
     if !gyorstar.is_dir() {
         return Err("az adatmappa nem található".to_owned());
     }
+    let _zar = ELTAVOLITAS_ZAR
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
     let cel = feloldott_utvonal(mappa);
     let cel_szoveg = cel
         .to_str()

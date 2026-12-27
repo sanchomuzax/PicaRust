@@ -233,10 +233,10 @@ pub(super) struct AthelyezesKezelo {
     /// A mappaáthelyezés (#937) célválasztója; a próbák cserélik.
     mappa_valaszto: Option<crate::picasa_atvetel_felulet::MappaValaszto>,
     mappa_uzenetek: Option<Receiver<mappa_felulet::Uzenet>>,
-    /// Igaz, ha a mappaáthelyezés már túl van a célválasztón.
-    mappa_mozgat: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    mappa_mozgat: std::sync::Arc<std::sync::atomic::AtomicBool>, // túl van a célválasztón
     /// Az áthelyezés ellen védett mappák lekérdezése.
     vedett_betoltes: Option<Receiver<crate::athelyezes::mappa::vedett::Vedett>>,
+    pub(super) irok: crate::mappa_muveletek::IroSzalak, // a kilépés megvárja (#942)
 }
 
 impl Drop for AthelyezesKezelo {

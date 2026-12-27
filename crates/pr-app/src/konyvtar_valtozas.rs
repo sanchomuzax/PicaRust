@@ -32,13 +32,16 @@ mod nezo_atnevezes;
 pub(crate) struct KizarasSzuro {
     szabaly: Lathatosag,
     mappak: HashSet<PathBuf>,
+    /// A programból törölt mappák: a törlés előtt indult bejárás még hozhatja őket (#942).
+    torolt: Vec<PathBuf>,
 }
 
 impl KizarasSzuro {
-    /// Igaz, ha a mappa nem látszik: a legközelebbi bejegyzése kizárás, vagy a háttérben
+    /// Igaz, ha a mappa nem látszik: törölték, a legközelebbi bejegyzése kizárás, vagy a háttérben
     /// kizártnak talált ős alatt áll, és nincs annál mélyebb befoglaló bejegyzése.
     pub(crate) fn erinti(&self, ut: &Path) -> bool {
-        !self.szabaly.latszik(ut)
+        self.torolt.iter().any(|torolt| ut.starts_with(torolt))
+            || !self.szabaly.latszik(ut)
             || ut
                 .ancestors()
                 .find(|os| self.mappak.contains(*os))
@@ -324,6 +327,7 @@ impl Kezelo {
         KizarasSzuro {
             szabaly: oldalsav.lathatosag(),
             mappak,
+            torolt: self.figyelo_olvasas.torolt_jegyzek(),
         }
     }
 

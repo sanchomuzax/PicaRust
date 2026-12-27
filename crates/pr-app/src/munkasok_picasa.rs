@@ -62,12 +62,16 @@ pub(crate) fn indit_teljes_belyeg_ujraolvasas(
     elozo: Vec<Mappa>,
     aktiv: Option<PathBuf>,
     ki: Sender<Eredmeny>,
+    csak_gyoker: bool,
 ) {
     let inditas = std::thread::Builder::new()
         .name("picarust-teljes-belyeg-ujraolvasas".to_owned())
         .spawn(move || {
             prioritas::sajat_szal(prioritas::HATTER);
-            let beallitas = figyelt_gyokerek::indulo_beallitas(&gyorstar, &gyoker);
+            let mut beallitas = figyelt_gyokerek::indulo_beallitas(&gyorstar, &gyoker);
+            if csak_gyoker {
+                beallitas = figyelt_gyokerek::csak_a_gyokerekre(beallitas, &gyoker, &[]);
+            }
             let figyelt = beallitas.befoglalo_gyokerek.clone();
             let kizart = figyelt_gyokerek::kizart_a_sajat_adatmappaval(
                 &beallitas.kizart_gyokerek,
@@ -160,9 +164,6 @@ pub(crate) fn indit_mappa_ujraolvasas(
                 .collect::<Vec<_>>();
             let bejaras = pr_scan::fa_beolvas_hibaval_kizarasokkal(&ut, &kizart);
             let friss_resz = super::mappak_egyesitese(&elozo_resz, bejaras);
-            for foto in friss_resz.iter().flat_map(|mappa| &mappa.fotok) {
-                crate::belyeg_szerkesztes::elavult_belyegek_torlese(&foto.ut, &gyorstar);
-            }
             let mut mappak = elozo
                 .iter()
                 .filter(|mappa| !mappa.ut.starts_with(&ut))

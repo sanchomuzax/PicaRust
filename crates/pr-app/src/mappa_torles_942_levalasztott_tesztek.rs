@@ -1,0 +1,122 @@
+//! A frissítés és a törlés elérhetetlen mappánál, valamint a törlés előtt indult bejárás (#942).
+
+#[cfg(unix)]
+use std::path::PathBuf;
+
+use pr_scan::Valtozasok;
+
+use super::{hibaszoveg, keptar, Eredmeny942, Proba};
+use crate::felulet::mappalista_felulet_tesztek::TesztGyorstar;
+use crate::mappa_muveletek::MappaEsemeny;
+
+#[cfg(unix)]
+fn belyeg_utja(gyorstar: &std::path::Path, kep: &std::path::Path) -> Result<PathBuf, String> {
+    let adat = std::fs::metadata(kep).map_err(hibaszoveg)?;
+    let foto = crate::munkasok::Foto {
+        ut: kep.to_path_buf(),
+        meret: adat.len(),
+        mtime_ns: pr_scan::modositasi_ido_ns(&adat),
+    };
+    Ok(crate::belyeg_szerkesztes::gyorstar_ut(
+        &foto,
+        gyorstar,
+        &crate::belyeg_szerkesztes::Szerkesztesek::uj().olvas(kep),
+    ))
+}
+
+/// Elérhetetlen mappánál a frissítés nem veheti ki a képeket. A hibát önmagára mutató link adja:
+/// a mappa nem listázható, de nem is törölt, mint a levált hálózati megosztás.
+#[cfg(unix)]
+#[test]
+fn mappa_torles_942_az_elerhetetlen_mappa_frissitese_nem_torol_a_programbol() -> Eredmeny942 {
+    let gyoker = keptar("942-levalt", &["2025-tel", "2026-nyar"])?;
+    let gyorstar = TesztGyorstar::uj("942-levalt-adat")?;
+    let kuka = TesztGyorstar::uj("942-levalt-kuka")?;
+    let mappa = gyoker.0.join("2025-tel");
+    let belyeg = belyeg_utja(&gyorstar.0, &mappa.join("kep.jpg"))?;
+    let mut proba = Proba::indit(&gyoker.0, &gyorstar.0, &kuka.0, 2)?;
+    proba.var("a két kép és a bélyegkép", |p| {
+        p.lathato() == 2 && belyeg.is_file()
+    })?;
+    proba.kezelo.figyelo_olvasas.figyelo_leallit();
+    std::fs::rename(&mappa, kuka.0.join("levalasztva")).map_err(hibaszoveg)?;
+    std::os::unix::fs::symlink(&mappa, &mappa).map_err(hibaszoveg)?;
+
+    proba
+        .kezelo
+        .mappa_esemeny(&proba.app, MappaEsemeny::BelyegFrissites(mappa.clone()));
+    proba.figyelo_korok();
+
+    assert_eq!(proba.mappak(), ["2025-tel", "2026-nyar"]);
+    assert!(proba.foto_utak().contains(&mappa.join("kep.jpg")));
+    assert!(belyeg.is_file(), "az elérhetetlen kép bélyegképe megmaradt");
+    assert!(proba.kezelo.figyelo_olvasas.torolt_jegyzek().is_empty());
+    Ok(())
+}
+
+/// A törlés előtt indult, utána beérkező bejárás nem hozza vissza a törölt mappát.
+#[test]
+fn mappa_torles_942_a_keson_beero_bejaras_nem_hozza_vissza_a_torolt_mappat() -> Eredmeny942 {
+    let gyoker = keptar("942-kesoi", &["2025-tel", "2026-nyar"])?;
+    let gyorstar = TesztGyorstar::uj("942-kesoi-adat")?;
+    let kuka = TesztGyorstar::uj("942-kesoi-kuka")?;
+    let mappa = gyoker.0.join("2025-tel");
+    let mut proba = Proba::indit(&gyoker.0, &gyorstar.0, &kuka.0, 2)?;
+    proba.var("a két kép", |p| p.lathato() == 2)?;
+    proba.kezelo.figyelo_olvasas.figyelo_leallit();
+    let regi_bejaras = proba.kezelo.teljes_konyvtar();
+    std::fs::rename(&mappa, kuka.0.join("torolve")).map_err(hibaszoveg)?;
+    proba
+        .kezelo
+        .mappa_esemeny(&proba.app, MappaEsemeny::Torolve(mappa.clone(), Ok(())));
+    proba.var("a mappa eltűnt", |p| p.mappak() == ["2026-nyar"])?;
+
+    proba
+        .kezelo
+        .valtozasok_erkeztek(&proba.app, Valtozasok::default(), regi_bejaras);
+    proba.figyelo_korok();
+
+    assert_eq!(proba.mappak(), ["2026-nyar"]);
+    assert_eq!(proba.lathato(), 1);
+    Ok(())
+}
+
+/// A mappával indított program főmenüs frissítése nem hozza be a többi mentett figyelt mappát.
+#[test]
+fn mappa_torles_942_a_parancssori_mappa_frissitese_a_mappan_belul_marad() -> Eredmeny942 {
+    let gyoker = keptar("942-gyoker", &["2025-tel", "2026-nyar"])?;
+    let masik = keptar("942-gyoker-masik", &["2020-osz"])?;
+    let gyorstar = TesztGyorstar::uj("942-gyoker-adat")?;
+    let kuka = TesztGyorstar::uj("942-gyoker-kuka")?;
+    let mut proba = Proba::indit(&gyoker.0, &gyorstar.0, &kuka.0, 2)?;
+    proba.var("a két kép", |p| p.lathato() == 2)?;
+    proba.kezelo.csak_gyoker = true;
+    std::fs::write(
+        gyorstar.0.join("watchedfolders.txt"),
+        pr_scan::watched::write_watched_folders(&[masik.0.to_string_lossy().into_owned()]),
+    )
+    .map_err(hibaszoveg)?;
+    let uj = gyoker.0.join("2026-nyar").join("uj.jpg");
+    std::fs::copy(gyoker.0.join("2026-nyar").join("kep.jpg"), &uj).map_err(hibaszoveg)?;
+
+    proba.fomenubol("refresh-thumbnails")?;
+    proba.var("az új kép", |p| p.foto_utak().contains(&uj))?;
+
+    assert_eq!(proba.mappak(), ["2025-tel", "2026-nyar"]);
+    Ok(())
+}
+
+/// A program bezárása megvárja az eltávolítás írását.
+#[test]
+fn mappa_torles_942_a_bezaras_megvarja_az_eltavolitas_menteset() -> Eredmeny942 {
+    let kesz = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let jel = std::sync::Arc::clone(&kesz);
+    let mut irok = crate::mappa_muveletek::IroSzalak::default();
+    irok.felvesz(std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        jel.store(true, std::sync::atomic::Ordering::SeqCst);
+    }));
+    drop(irok);
+    assert!(kesz.load(std::sync::atomic::Ordering::SeqCst));
+    Ok(())
+}
