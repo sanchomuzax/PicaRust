@@ -66,10 +66,39 @@ pub(crate) fn cel_nelkul(app: &AppWindow, billentyu: &str) {
     }
 }
 
-/// A PicasaPy nézőmenüjének forgatása videón némán visszatér (`rotateRight`); a billentyűé üzen.
+pub(super) const NEZO_FORGATAS_JOBBRA: &str = "nezoForgatasJobbra";
+pub(super) const NEZO_FORGATAS_BALRA: &str = "nezoForgatasBalra";
+
+/// A nyitott nézőben a helyi menü és a Kép menü forgatása a PicasaPy egyképes `rotateRight`
+/// útja, nem a billentyű kötegelt `rotateRightMany` hívása.
+pub(crate) fn nezo_forgatasa(app: &AppWindow, azonosito: &str) -> Option<&'static str> {
+    if !app.get_nezo_nyitva() {
+        return None;
+    }
+    match azonosito {
+        "viewerMenuRotateRight" | "menuBatchRotateRight" => Some(NEZO_FORGATAS_JOBBRA),
+        "viewerMenuRotateLeft" | "menuBatchRotateLeft" => Some(NEZO_FORGATAS_BALRA),
+        _ => None,
+    }
+}
+
+/// Az egyképes forgatás videón némán visszatér; a billentyűé üzen.
 pub(crate) fn nema_videon(app: &AppWindow, azonosito: &str) -> bool {
-    matches!(azonosito, "viewerMenuRotateRight" | "viewerMenuRotateLeft")
-        && app.get_nezo_aktualis_video()
+    app.get_nezo_aktualis_video() && nezo_forgatasa(app, azonosito).is_some()
+}
+
+/// Az írási hiba csak a PicasaPy egyképes hívásainál (`rotateRight`, `toggleStar`) kerül a
+/// hibasávba, a kötegeltek (`rotateRightMany`, `toggleStarMany`, `addStarMany`) némák. A csillag
+/// váltásánál a kijelölés mérete dönt, a videó is számít.
+pub(super) fn hibasav_latszik(parancs: CsoportosParancs, azonosito: &str, kepek: usize) -> bool {
+    match parancs {
+        CsoportosParancs::Forgatas(_) => {
+            matches!(azonosito, NEZO_FORGATAS_JOBBRA | NEZO_FORGATAS_BALRA)
+        }
+        CsoportosParancs::Tukrozes(_) | CsoportosParancs::Csillag(Csillagozas::Hozzaad) => false,
+        CsoportosParancs::Csillag(Csillagozas::Valt) => kepek == 1,
+        _ => true,
+    }
 }
 
 /// A `flipped=` jelzőbitjeinek váltása. A nullára váltott, meglévő sor üresen marad, időbélyeg

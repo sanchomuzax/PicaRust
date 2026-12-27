@@ -69,6 +69,9 @@ const TETELEK: &[(&str, CsoportosParancs)] = &[
     ("jelTukrozesFuggoleges", Tukrozes(2)),
     ("jelCsillagValtas", Csillag(Csillagozas::Valt)),
     ("jelCsillagozas", Csillag(Csillagozas::Hozzaad)),
+    // a néző egyképes forgatása menüből: az írási hibája a hibasávba kerül
+    (jelek::NEZO_FORGATAS_JOBBRA, Forgatas(1)),
+    (jelek::NEZO_FORGATAS_BALRA, Forgatas(-1)),
 ];
 impl CsoportosParancs {
     pub(crate) fn azonosito(&self) -> &'static str {
@@ -427,8 +430,9 @@ fn tajekoztatas(app: &AppWindow, uzenet: &str) {
     ablak.set_hiba_cim("Info".into());
     ablak.set_hiba(uzenet.into());
 }
-/// Egy kattintás: a parancs, a kattintáskor kijelölt képek és a visszavonandó köteg.
-type Keres = (CsoportosParancs, Vec<PathBuf>, Vec<Korabbi>);
+/// Egy kattintás: a parancs, a kattintáskor kijelölt képek, a visszavonandó köteg, és hogy az
+/// írási hiba a hibasávban látszik-e.
+type Keres = (CsoportosParancs, Vec<PathBuf>, Vec<Korabbi>, bool);
 /// A nézőben az effekt a szerkesztőn át hat, a fülére váltva: ott a szerkesztő
 /// Visszavonása veszi vissza (a PicasaPy `selectMenuEffect` útja).
 fn nezoben(app: &AppWindow, effekt: &str) {
@@ -496,7 +500,7 @@ impl Drop for Orzo {
 type Munka = Box<dyn FnOnce() -> Kesz + Send>;
 /// A parancs munkája; a haladás a `ki` csatornán megy.
 fn munka(
-    (parancs, utak, korabbi): Keres,
+    (parancs, utak, korabbi, _): Keres,
     gyorstar: &Path,
     megszakitva: Arc<AtomicBool>,
     ki: Sender<Uzenet>,
@@ -553,13 +557,8 @@ fn indit(
     megszakitva: &Arc<AtomicBool>,
 ) -> Option<Futo> {
     megszakitva.store(false, Ordering::Relaxed);
-    let (parancs, utak, _) = &keres;
-    let parancs = *parancs;
-    let hibasav_latszik = match parancs {
-        Forgatas(_) | Tukrozes(_) => false,
-        Csillag(_) => utak.iter().filter(|ut| !video_e(ut)).count() == 1,
-        _ => true,
-    };
+    let (parancs, utak, _, hibasav_latszik) = &keres;
+    let (parancs, hibasav_latszik) = (*parancs, *hibasav_latszik);
     if parancs != Visszavonas {
         // a csillag videóra is hat, a többi parancs kihagyja
         let videora_is = matches!(parancs, Csillag(_));
@@ -648,7 +647,7 @@ fn nezo_frissitese(
     }
 }
 /// Igaz, ha a kérés szűrőláncot ír, tehát a végén új visszavonási lépést ad.
-fn effektet_ir((parancs, utak, _): &Keres) -> bool {
+fn effektet_ir((parancs, utak, ..): &Keres) -> bool {
     matches!(parancs, Effekt(_)) && utak.iter().any(|ut| !video_e(ut))
 }
 /// A program bekötése a kezelő állapotával.
@@ -707,7 +706,8 @@ pub(crate) fn bekot(
                 _ => utak = celkepek(&app, &allapot_keres),
             }
             if !utak.is_empty() || !korabbi.is_empty() {
-                let keres = (parancs, utak, korabbi);
+                let hibasav = jelek::hibasav_latszik(parancs, &azonosito, utak.len());
+                let keres = (parancs, utak, korabbi, hibasav);
                 // az új effekt felülírja az előző visszavonási lépést: a menüpont a köteg
                 // végéig szürke, különben a régi lépés az új effektet is elvinné
                 if effektet_ir(&keres) {
@@ -746,7 +746,7 @@ pub(crate) fn bekot(
                         nezo_frissitese(&app, &allapot, parancs, &kesz);
                     }
                     // a hiba a hibasávba, a kihagyott videó külön tájékoztatásba kerül; amit a
-                    // PicasaPy némán hagy (forgatás, tükrözés, több kép csillaga), az a naplóba
+                    // PicasaPy némán hagy (`jelek::hibasav_latszik`), az a naplóba
                     match &kesz.hiba {
                         Some(hiba) if hibasav_latszik => {
                             app.global::<HibasavAllapot>().set_szoveg(hiba.into());

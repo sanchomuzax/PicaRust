@@ -52,6 +52,11 @@ fn a_nezomenu_forgatasa_videon_nema_a_billentyue_uzen() -> Eredmeny {
         utemek(&mut k.proba, 5);
         assert_eq!(uzenet(&k.proba), "", "{azonosito}");
     }
+    for azonosito in ["menuBatchRotateRight", "menuBatchRotateLeft"] {
+        k.proba.menupont_kattintas("menuPicture", azonosito)?;
+        utemek(&mut k.proba, 5);
+        assert_eq!(uzenet(&k.proba), "", "{azonosito}");
+    }
     k.varj_mintara("video_tukrozes")?;
     nyom(&mut k.proba, "ctrl+r");
     let elvart = minta_uzenet("video_es_kep", "ctrl+r")?;
@@ -237,7 +242,67 @@ fn hibasav_normalizalasa(szoveg: &str, mappa: &Path) -> String {
     szoveg.replace('\\', "/").replace(&mappa, "<MAPPA>")
 }
 
-/// A PicasaPy írási hibánál csak egy kép F4-es csillagozásakor mutat hibasávot.
+/// Lefuttatja a lépést, megvárja az írás végét, és visszaadja a hibasáv szövegét.
+fn hibasav_utana(
+    k: &mut Kornyezet,
+    lepes: impl FnOnce(&mut Kornyezet) -> Eredmeny,
+) -> Result<String, String> {
+    use crate::felulet::csoportos_szerkesztes_felulet::teszt_kesz_sorszam;
+    k.proba.app.global::<HibasavAllapot>().set_szoveg("".into());
+    let kesz_elotte = teszt_kesz_sorszam();
+    lepes(k)?;
+    var(&mut k.proba, "az írási hiba feldolgozása", |_| {
+        teszt_kesz_sorszam() > kesz_elotte
+    })?;
+    let hibasav = k.proba.app.global::<HibasavAllapot>();
+    Ok(hibasav.get_szoveg().to_string())
+}
+
+/// A hibasávról a PicasaPy hívott útja dönt: az egyképes jelez, a kötegelt néma.
+#[test]
+fn a_hibasavrol_az_egykepes_vagy_kotegelt_ut_dont() -> Eredmeny {
+    let mut k = kornyezet("987-hiba-ut", &["video_es_kep"])?;
+    let mappa = k.mappa("video_es_kep");
+    let ini = mappa.join(".picasa.ini");
+    if ini.exists() {
+        fs::remove_file(&ini).map_err(|hiba| hiba.to_string())?;
+    }
+    fs::create_dir(&ini).map_err(|hiba| hiba.to_string())?;
+
+    // egyetlen videó F4-e egyképes, a videó és a kép együtt kötegelt
+    for (kepek, jelez) in [(&["v.mp4"][..], true), (&["a.jpg", "v.mp4"], false)] {
+        kijelol(&mut k.proba, &mappa, kepek)?;
+        let szoveg = hibasav_utana(&mut k, |k| {
+            nyom(&mut k.proba, "f4");
+            Ok(())
+        })?;
+        assert_eq!(!szoveg.is_empty(), jelez, "f4 {kepek:?}: {szoveg:?}");
+    }
+
+    // a nézőben a menük forgatása egyképes, a billentyűé és a hozzáadó csillagozás kötegelt
+    k.nezoben_kep("video_es_kep", "a.jpg")?;
+    for (azonosito, jelez) in [
+        ("viewerMenuRotateRight", true),
+        ("viewerMenuRotateLeft", true),
+        ("viewerMenuAddToStarredPhotos", false),
+    ] {
+        let szoveg = hibasav_utana(&mut k, |k| helyi_valaszt(&mut k.proba, KOZEP, azonosito))?;
+        assert_eq!(!szoveg.is_empty(), jelez, "{azonosito}: {szoveg:?}");
+    }
+    let szoveg = hibasav_utana(&mut k, |k| {
+        k.proba
+            .menupont_kattintas("menuPicture", "menuBatchRotateRight")
+    })?;
+    assert!(!szoveg.is_empty(), "a Kép menü forgatása a nézőben");
+    let szoveg = hibasav_utana(&mut k, |k| {
+        nyom(&mut k.proba, "ctrl+r");
+        Ok(())
+    })?;
+    assert_eq!(szoveg, "", "ctrl+r a nézőben");
+    Ok(())
+}
+
+/// A rács billentyűi írási hibánál: csak egy kép F4-es csillagozása mutat hibasávot.
 #[test]
 fn irasi_hibanal_a_hibasav_a_picasapy_szerint_latszik() -> Eredmeny {
     let mut k = kornyezet("987-hiba", &["forgatas_jobbra"])?;

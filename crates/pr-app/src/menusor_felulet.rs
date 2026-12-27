@@ -674,8 +674,13 @@ pub fn bekot_kilepessel(app: &AppWindow, kilep: impl Fn() + 'static) {
     menu.on_valasztva(move |azonosito| {
         let Some(app) = gyenge.upgrade() else { return };
         let parancs = tetel_parancsa(&azonosito).filter(|_| !jelek::nema_videon(&app, &azonosito));
-        if let Some(parancs) = parancs {
-            vegrehajt(&app, parancs, menubol.as_ref());
+        let Some(parancs) = parancs else { return };
+        match jelek::nezo_forgatasa(&app, &azonosito) {
+            Some(forgatas) if engedelyezett(&parancs, &ProgramAllapot::olvas(&app)) => app
+                .global::<MenuAllapot>()
+                .invoke_csoportos_kerve(forgatas.into()),
+            Some(_) => {}
+            None => vegrehajt(&app, parancs, menubol.as_ref()),
         }
     });
 

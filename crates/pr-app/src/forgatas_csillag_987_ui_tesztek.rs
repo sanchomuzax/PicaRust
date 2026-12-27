@@ -145,6 +145,10 @@ fn menu_sor_kivagasa(
     let (x, y, szel, _) = geometria(felso).ok_or("a felső szomszédos sor nem rajzolódott ki")?;
     let (_, alja, _, mag) = geometria(also).ok_or("az alsó szomszédos sor nem rajzolódott ki")?;
     let mag = (alja + mag - y).round() as u32;
+    let (_, forgatas_y, _, forgatas_mag) =
+        geometria(forgatas_sor).ok_or("a forgatás sora nem rajzolódott ki")?;
+    let forgatas_teteje = (forgatas_y - y).round() as u32;
+    let forgatas_alja = forgatas_teteje + forgatas_mag.round() as u32;
     // a feliratok a menü bal, a billentyűnevek a jobb széléhez igazodnak; a két menü szélessége a
     // betűk kerekítése miatt 1 képponttal eltérhet, ezért a két oszlop a saját széléhez mérve
     let menu_x = x.round() as u32;
@@ -180,6 +184,16 @@ fn menu_sor_kivagasa(
             .write_all(format!("{sor}\n").as_bytes())
             .map_err(|hiba| hiba.to_string())?;
         assert!(elteres.eltero_pixel * 20 <= elteres.osszes_pixel, "{sor}");
+        // ellenpróba: a forgatás sorának hiányzó szövege ennél jóval nagyobb eltérést adna
+        let hatter = *picasapy.get_pixel(0, forgatas_teteje + 2);
+        let mut hianyos = picasapy.clone();
+        for (_, sor_y, pixel) in hianyos.enumerate_pixels_mut() {
+            if (forgatas_teteje..forgatas_alja).contains(&sor_y) {
+                *pixel = hatter;
+            }
+        }
+        let hiany = kepek_osszevetese(&hianyos, &picasapy, 64)?.eltero_pixel;
+        assert!(elteres.eltero_pixel * 2 < hiany, "{sor}, hiányzó sornál {hiany}");
     }
     Ok(())
 }
