@@ -4,9 +4,11 @@
 use std::path::PathBuf;
 
 use pr_scan::Valtozasok;
+use slint::ComponentHandle;
 
 use super::{hibaszoveg, keptar, Eredmeny942, Proba};
 use crate::felulet::mappalista_felulet_tesztek::TesztGyorstar;
+use crate::felulet_generalt::MappaParbeszedFajta;
 use crate::mappa_muveletek::MappaEsemeny;
 
 #[cfg(unix)]
@@ -228,5 +230,44 @@ fn mappa_torles_942_a_bezaras_megvarja_a_lomtarba_helyezest() -> Eredmeny942 {
 
     assert!(!mappa.exists(), "a törlés a bezárás előtt befejeződött");
     assert!(kuka.0.join("files").join("2025-tel").is_dir());
+    Ok(())
+}
+
+/// A képtár háttérből jövő változása a mappa nyitott helyi menüjét nem csukja be, a kép menüjét
+/// igen: annak sorszáma elavulhat.
+#[test]
+fn mappa_torles_942_a_menu_kozben_valtozo_keptar_a_mappa_menujet_nyitva_hagyja() -> Eredmeny942 {
+    let gyoker = keptar("942-nyitott-menu", &["2025-tel", "2026-nyar", "2027-osz"])?;
+    let gyorstar = TesztGyorstar::uj("942-nyitott-menu-adat")?;
+    let kuka = TesztGyorstar::uj("942-nyitott-menu-kuka")?;
+    let mut proba = Proba::indit(&gyoker.0, &gyorstar.0, &kuka.0, 3)?;
+    proba.var("a három induló kép", |p| p.lathato() == 3)?;
+    proba.kezelo.figyelo_olvasas.figyelo_leallit();
+
+    proba.helyi_menu("2025-tel")?;
+    let eltunt = |proba: &mut Proba, nev: &str| {
+        let ut = gyoker.0.join(nev);
+        proba
+            .kezelo
+            .mappa_esemeny(&proba.app, MappaEsemeny::Torolve(ut, Ok(())));
+        proba.rajzol();
+    };
+    eltunt(&mut proba, "2027-osz");
+    assert_eq!(proba.lathato(), 2, "a rács frissült");
+    proba.valaszt("folderMenuRemoveFromPicasa")?;
+    assert_eq!(
+        proba.parbeszed(),
+        MappaParbeszedFajta::Eltavolitas,
+        "a menüpont a változás után is hat"
+    );
+    proba.billentyu(slint::platform::Key::Escape);
+
+    assert!(crate::helyimenu_felulet::mintanyitas(
+        &proba.app,
+        "photoContextMenu"
+    ));
+    eltunt(&mut proba, "2026-nyar");
+    let nyitott = proba.app.global::<crate::MenuAllapot>().get_nyitott();
+    assert_eq!(nyitott, -1, "a kép menüje bezárult");
     Ok(())
 }

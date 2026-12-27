@@ -542,7 +542,7 @@ impl Kezelo {
         self.kijeloles_kozzetetele(app);
         if alkalmazas.racs_frissult || mas_kepek {
             self.modell.ujraepit();
-            crate::helyimenu_felulet::zarj(app); // a megjelölt sorszám elavulhatott
+            crate::helyimenu_felulet::racscsere(app);
         } else {
             for sor in kijeloles_sorai {
                 self.modell.sor_valtozott(sor);
