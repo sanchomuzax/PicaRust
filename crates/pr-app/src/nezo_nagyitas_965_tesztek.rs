@@ -406,3 +406,6 @@ fn szoveg_nagyitas_proba(magassag: u32) -> Result<(), String> {
 
 #[path = "nezo_nagyitas_965_meres_tesztek.rs"]
 mod meres;
+
+#[path = "nezo_nagyitas_965_atnezes_tesztek.rs"]
+mod atnezes;

@@ -18,8 +18,17 @@ export global NagyitasMuveletek {
         regi != 0.5 && (regi - 0.5) * (uj - 0.5) < 0 ? 0.5 : uj
     }
 
-    public pure function csuszka-ertek(ertek: float) -> float {
-        round(clamp(ertek, 0, 1) * 20) / 20
+    // nincs rács: a finom görgetés összegyűlik; csak a lebegőpontos maradék tűnik el
+    public pure function vagott-ertek(ertek: float) -> float {
+        let t = clamp(ertek, 0, 1);
+        abs(t) < 0.0001 ? 0 : abs(t - 0.5) < 0.0001 ? 0.5 : abs(t - 1) < 0.0001 ? 1 : t
+    }
+
+    // ezek megnyitáskor illesztett nézetet kérnek (PicasaPy `forceFitFilters`)
+    public pure function illesztest-ker(kulcs: string) -> bool {
+        kulcs == "tilt" || kulcs == "radblur" || kulcs == "radsat" || kulcs == "linblur"
+            || kulcs == "dir_tint" || kulcs == "radtint" || kulcs == "dir_sat"
+            || kulcs == "dir_brite" || kulcs == "dir_sharp"
     }
 }
 
@@ -29,10 +38,9 @@ export global NezoNagyitasAllapot {
     in-out property <length> pan-x: 0px;
     in-out property <length> pan-y: 0px;
 
+    // a csúszka folytonos, a beakadás csak a léptetésé (PicasaPy `setZoomValue`)
     public function allit(ertek: float) {
-        let uj = NagyitasMuveletek.csuszka-ertek(ertek);
-        self.ertek = self.ertek != 0.5 && (self.ertek - 0.5) * (uj - 0.5) < 0
-            ? 0.5 : uj;
+        self.ertek = NagyitasMuveletek.vagott-ertek(ertek);
         if (self.ertek == 0) {
             self.pan-x = 0px;
             self.pan-y = 0px;

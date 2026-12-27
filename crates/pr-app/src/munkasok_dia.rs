@@ -68,10 +68,22 @@ pub(crate) fn teljes_mentett_kep(ut: &Path, forgatas: u8) -> Result<(Pixelek, (u
         crop,
         blokkok,
     } = mentett(ut);
+    teljes_kep_tartalommal(ut, forgatas, &lanc, crop.as_deref(), &blokkok)
+}
+
+/// Mint a [`teljes_mentett_kep`], de a megadott tartalommal: a nézőben a még ki nem írt
+/// módosítás is látszik (#965).
+pub(crate) fn teljes_kep_tartalommal(
+    ut: &Path,
+    forgatas: u8,
+    lanc: &str,
+    crop: Option<&str>,
+    blokkok: &[SzovegBlokk],
+) -> Result<(Pixelek, (u32, u32)), String> {
     let forras = dekodolt_forras(ut, (u32::MAX, u32::MAX))?;
-    let (kep, _) = crate::szerkeszto_tar::megnyitott_kep(&forras, &lanc, crop.as_deref());
+    let (kep, _) = crate::szerkeszto_tar::megnyitott_kep(&forras, lanc, crop);
     let meret = kep.dimensions();
-    let kep = crate::nezo_felirat::felirattal_teljes_meretben(kep, &blokkok).into();
+    let kep = crate::nezo_felirat::felirattal_teljes_meretben(kep, blokkok).into();
     Ok((
         belyeg_szerkesztes::forgat_es_tukroz(kep, forgatas.into(), 0),
         meret,

@@ -18,8 +18,8 @@ export component NagyithatoKep inherits Rectangle {
     property <float> kw: max(1, root.forras.width);
     property <float> kh: max(1, root.forras.height);
     property <float> illesztes: min(root.width / 1px / root.kw, root.height / 1px / root.kh);
-    property <length> rajz-szel: max(1, round(root.kw * root.illesztes * root.skala)) * 1px;
-    property <length> rajz-mag: max(1, round(root.kh * root.illesztes * root.skala)) * 1px;
+    out property <length> rajz-szel: max(1, round(root.kw * root.illesztes * root.skala)) * 1px;
+    out property <length> rajz-mag: max(1, round(root.kh * root.illesztes * root.skala)) * 1px;
 
     // a mozgatás határa: a kép széle nem kerülhet a területen belülre
     pure function hatar(terulet: length, rajz: length) -> length {
@@ -30,9 +30,9 @@ export component NagyithatoKep inherits Rectangle {
     }
 
     // a rajzolt kép bal felső sarka a területen, egész képpontra
-    property <length> kep-x: round(((root.width - root.rajz-szel) / 2
+    out property <length> kep-x: round(((root.width - root.rajz-szel) / 2
         + root.hataron-belul(root.pan-x, root.width, root.rajz-szel)) / 1px) * 1px;
-    property <length> kep-y: round(((root.height - root.rajz-mag) / 2
+    out property <length> kep-y: round(((root.height - root.rajz-mag) / 2
         + root.hataron-belul(root.pan-y, root.height, root.rajz-mag)) / 1px) * 1px;
     // forrásképpont egy rajzolt képpontra
     property <float> arany-x: root.kw / (root.rajz-szel / 1px);
@@ -70,13 +70,21 @@ export component NagyithatoKep inherits Rectangle {
         }
     }
 
+    // átméretezéskor és képcserénél a tárolt eltolás is a határon belülre kerül
+    function ujravag() {
+        if (root.forras.width > 0) {
+            root.pan-x = root.hataron-belul(root.pan-x, root.width, root.rajz-szel);
+            root.pan-y = root.hataron-belul(root.pan-y, root.height, root.rajz-mag);
+        }
+    }
+    changed width => { self.ujravag(); }
+    changed height => { self.ujravag(); }
+    changed rajz-szel => { self.ujravag(); }
+    changed rajz-mag => { self.ujravag(); }
     changed skala => {
         if (self.skala <= 1.001) {
             self.pan-x = 0px;
             self.pan-y = 0px;
-        } else {
-            self.pan-x = self.hataron-belul(self.pan-x, self.width, self.rajz-szel);
-            self.pan-y = self.hataron-belul(self.pan-y, self.height, self.rajz-mag);
         }
     }
 

@@ -170,15 +170,23 @@ export component NezoSzerkeszto inherits Rectangle {
             NagyitasMuveletek.skala-ertekbol(self.nagyitas-ertek, self.actual-zoom-factor)
         }
         property <float> skala: illesztes * self.nagyitas-skala;
-        property <length> festett-szel: round(kw * skala) * 1px;
-        property <length> festett-mag: round(kh * skala) * 1px;
+        // nagyítva a rétegek pontosan a rajzolt képen ülnek: a méret és a hely onnan jön
+        property <bool> nagyitott: self.nagyitas-ertek > 0;
+        property <length> festett-szel: self.nagyitott
+            ? nagyithato.rajz-szel : round(kw * skala) * 1px;
+        property <length> festett-mag: self.nagyitott
+            ? nagyithato.rajz-mag : round(kh * skala) * 1px;
         property <string> eszkoz: root.allapot.aktiv_eszkoz;
         changed eszkoz => {
-            if (self.eszkoz == "crop" || self.eszkoz == "tilt"
-                || self.eszkoz == "radblur" || self.eszkoz == "radsat"
-                || self.eszkoz == "linblur" || self.eszkoz == "dir_tint"
-                || self.eszkoz == "radtint" || self.eszkoz == "dir_sat"
-                || self.eszkoz == "dir_brite" || self.eszkoz == "dir_sharp") {
+            if (self.eszkoz == "crop" || NagyitasMuveletek.illesztest-ker(self.eszkoz)) {
+                NezoNagyitasAllapot.illeszt();
+            }
+        }
+        // az irányított effektek nem eszközök: a paraméterpaneljük nyílása illeszt
+        property <string> nyitott-effekt: EffektAllapot.param-panel-nyitva
+            ? EffektAllapot.param-panel-kulcs : "";
+        changed nyitott-effekt => {
+            if (NagyitasMuveletek.illesztest-ker(self.nyitott-effekt)) {
                 NezoNagyitasAllapot.illeszt();
             }
         }
@@ -198,16 +206,17 @@ export component NezoSzerkeszto inherits Rectangle {
                 }
             }
         }
-        property <length> kep-pan-x: NezoNagyitasAllapot.pan-x;
-        property <length> kep-pan-y: NezoNagyitasAllapot.pan-y;
-        property <length> festett-x: (self.width - festett-szel) / 2 + self.kep-pan-x;
-        property <length> festett-y: (self.height - festett-mag) / 2 + self.kep-pan-y;
+        property <length> festett-x: self.nagyitott
+            ? nagyithato.kep-x : (self.width - festett-szel) / 2;
+        property <length> festett-y: self.nagyitott
+            ? nagyithato.kep-y : (self.height - festett-mag) / 2;
         property <length> sav-x: round((festett-x + (festett-szel - 447px) / 2) / 1px) * 1px;
         // az ecsetkör képernyősugara: 100 * ecset * nagyítás, legalább 3
         // képpont (#596); a nagyítás állapotmező, vágott képen is a festett
         // kép méretéhez tartozik, nem a teljes forráshoz (#615)
         property <length> retouch-sugar: max(3px,
-            100 * root.allapot.retouch_ecset * root.allapot.retouch_nagyitas * 1px);
+            100 * root.allapot.retouch_ecset * root.allapot.retouch_nagyitas
+                * self.nagyitas-skala * 1px);
         property <length> sav-y: festett-y + festett-mag - 38px;
 
         TouchArea {
@@ -217,6 +226,8 @@ export component NezoSzerkeszto inherits Rectangle {
             property <length> fuggoben-x: 0px;
             property <length> fuggoben-y: 0px;
             property <bool> huzva: false;
+            // a Slint a húzás utáni újabb lenyomást is dupla kattintásnak veszi, a Qt nem
+            property <bool> elozo-huzas: false;
             property <bool> dupla-kattintas-kilepes: false;
 
             pointer-event(esemeny) => {
@@ -225,6 +236,7 @@ export component NezoSzerkeszto inherits Rectangle {
                 if (esemeny.kind == PointerEventKind.down) {
                     felirat-sav.elenged();
                     if (esemeny.button == PointerEventButton.left) {
+                        self.elozo-huzas = self.huzva;
                         self.huzva = false;
                         // egy elmaradt felengedés jelzője ne érjen át a következő lenyomásra
                         self.dupla-kattintas-kilepes = false;
@@ -269,11 +281,16 @@ export component NezoSzerkeszto inherits Rectangle {
             }
             scroll-event(esemeny) => {
                 if (GyorsNezoAllapot.aktiv) {
-                    nagyithato.gorgess(esemeny.delta-y, esemeny.modifiers.control);
+                    if (!(root.video && esemeny.modifiers.control)) {
+                        nagyithato.gorgess(esemeny.delta-y, esemeny.modifiers.control);
+                    }
                     return accept;
                 }
                 if (!esemeny.modifiers.control) { return reject; }
-                NezoNagyitasAllapot.lepj(esemeny.delta-y / 60px * 0.05);
+                // egy görgőfok itt 60 egység, a PicasaPy-ban 120: mindkettő 0,05
+                if (!root.video) {
+                    NezoNagyitasAllapot.lepj(esemeny.delta-y / 60px * 0.05);
+                }
                 accept
             }
             clicked => {
@@ -302,14 +319,18 @@ export component NezoSzerkeszto inherits Rectangle {
                     && root.allapot.aktiv_eszkoz != "tilt") {
                     egy-kattintas-idozito.stop();
                     self.dupla-kattintas-kilepes = true;
+                } else if (self.huzva || self.elozo-huzas) {
+                    // két gyors húzás nem kér illesztett nézetet
+                } else if (GyorsNezoAllapot.aktiv) {
+                    GyorsNezoAllapot.nagyitas = 0;
+                } else {
+                    NezoNagyitasAllapot.illeszt();
                 }
             }
         }
         Image {
             width: parent.width;
             height: parent.height;
-            x: NezoNagyitasAllapot.pan-x;
-            y: NezoNagyitasAllapot.pan-y;
             visible: !nagyithato.visible;
             // a kész képterület-méretű kép 1:1-ben rajzolódik; amíg nincs kész,
             // a forráskép látszik (#627)
@@ -337,7 +358,10 @@ export component NezoSzerkeszto inherits Rectangle {
         if EffektAllapot.param-panel-nyitva && !EffektAllapot.param-panel-felfuggesztve
             && EffektAllapot.param-pipetta-cel < 0
             && root.allapot.aktiv_eszkoz != "crop": EffektFokuszPont {
-            x: 0px; y: 0px; width: parent.width; height: parent.height;
+            x: kep-terulet.festett-x;
+            y: kep-terulet.festett-y;
+            width: kep-terulet.festett-szel;
+            height: kep-terulet.festett-mag;
             kep: root.kep;
             lepes: kep-terulet.lepes;
             effekt-kulcs: EffektAllapot.param-panel-kulcs;
@@ -355,13 +379,8 @@ export component NezoSzerkeszto inherits Rectangle {
             x: 0px; y: 0px; width: parent.width; height: parent.height;
             mouse-cursor: MouseCursor.crosshair;
             clicked => {
-                let kep-szel = kep-terulet.kw * 1px;
-                let kep-mag = kep-terulet.kh * 1px;
-                let skala = min(self.width / kep-szel, self.height / kep-mag);
-                let rajz-szel = kep-szel * skala;
-                let rajz-mag = kep-mag * skala;
-                let u = (self.mouse-x - (self.width - rajz-szel) / 2) / rajz-szel;
-                let v = (self.mouse-y - (self.height - rajz-mag) / 2) / rajz-mag;
+                let u = (self.mouse-x - kep-terulet.festett-x) / kep-terulet.festett-szel;
+                let v = (self.mouse-y - kep-terulet.festett-y) / kep-terulet.festett-mag;
                 if (u >= 0 && u <= 1 && v >= 0 && v <= 1) {
                     let index = EffektAllapot.param-pipetta-cel;
                     EffektAllapot.param-pipetta-cel = -1;
@@ -435,8 +454,9 @@ export component NezoSzerkeszto inherits Rectangle {
                     && esemeny.kind == PointerEventKind.down) {
                     self.ctrl-volt = esemeny.modifiers.control;
                     self.ctrl-pasztaz = esemeny.modifiers.control;
-                    self.pan-elozo-x = self.mouse-x;
-                    self.pan-elozo-y = self.mouse-y;
+                    // ablakhoz mért hely: a réteg a képpel együtt mozog
+                    self.pan-elozo-x = self.absolute-position.x + self.mouse-x;
+                    self.pan-elozo-y = self.absolute-position.y + self.mouse-y;
                 }
                 if (esemeny.kind == PointerEventKind.up) {
                     self.ctrl-pasztaz = false;
@@ -446,28 +466,27 @@ export component NezoSzerkeszto inherits Rectangle {
                     && !self.pressed && root.allapot.retouch_cel_van) {
                     let u = self.mouse-x / self.width;
                     let v = self.mouse-y / self.height;
+                    RetouchAllapot.nezet-nagyitas = kep-terulet.nagyitas-skala;
                     RetouchAllapot.mozgatas(KepForgatas.forras-x(kep-terulet.lepes, u, v),
                         KepForgatas.forras-y(kep-terulet.lepes, u, v));
                 }
             }
             moved => {
                 if (self.ctrl-pasztaz && self.pressed) {
-                    // Ctrl-húzás a képet mozgatja, foltot nem jelöl ki
-                    NezoNagyitasAllapot.pan-x = clamp(
-                        NezoNagyitasAllapot.pan-x + self.mouse-x - self.pan-elozo-x,
-                        -kep-terulet.width / 2, kep-terulet.width / 2);
-                    NezoNagyitasAllapot.pan-y = clamp(
-                        NezoNagyitasAllapot.pan-y + self.mouse-y - self.pan-elozo-y,
-                        -kep-terulet.height / 2, kep-terulet.height / 2);
+                    // Ctrl-húzás a képet mozgatja, foltot nem jelöl ki; a határ a képé
+                    let x = self.absolute-position.x + self.mouse-x;
+                    let y = self.absolute-position.y + self.mouse-y;
+                    nagyithato.huz(x - self.pan-elozo-x, y - self.pan-elozo-y);
+                    self.pan-elozo-x = x;
+                    self.pan-elozo-y = y;
                 }
-                self.pan-elozo-x = self.mouse-x;
-                self.pan-elozo-y = self.mouse-y;
             }
             clicked => {
                 // Ctrl melletti kattintás nem jelöl ki foltot
                 if (!self.ctrl-volt) {
                     let u = self.mouse-x / self.width;
                     let v = self.mouse-y / self.height;
+                    RetouchAllapot.nezet-nagyitas = kep-terulet.nagyitas-skala;
                     RetouchAllapot.kattintas(KepForgatas.forras-x(kep-terulet.lepes, u, v),
                         KepForgatas.forras-y(kep-terulet.lepes, u, v));
                 }
@@ -536,13 +555,8 @@ export component NezoSzerkeszto inherits Rectangle {
             x: 0px; y: 0px; width: parent.width; height: parent.height;
             mouse-cursor: MouseCursor.crosshair;
             clicked => {
-                let kep-szel = kep-terulet.kw * 1px;
-                let kep-mag = kep-terulet.kh * 1px;
-                let skala = min(self.width / kep-szel, self.height / kep-mag);
-                let rajz-szel = kep-szel * skala;
-                let rajz-mag = kep-mag * skala;
-                let u = (self.mouse-x - (self.width - rajz-szel) / 2) / rajz-szel;
-                let v = (self.mouse-y - (self.height - rajz-mag) / 2) / rajz-mag;
+                let u = (self.mouse-x - kep-terulet.festett-x) / kep-terulet.festett-szel;
+                let v = (self.mouse-y - kep-terulet.festett-y) / kep-terulet.festett-mag;
                 if (u >= 0 && u <= 1 && v >= 0 && v <= 1) {
                     FinomAllapot.minta(KepForgatas.forras-x(kep-terulet.lepes, u, v),
                         KepForgatas.forras-y(kep-terulet.lepes, u, v));

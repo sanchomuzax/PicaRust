@@ -74,8 +74,10 @@ export component NezoNagyitasVezerlo inherits Rectangle {
         x: 110px;
         y: 0px;
         minimum: 0;
-        maximum: 20;
-        value: NezoNagyitasAllapot.ertek * 20;
-        changed(ertek) => { NezoNagyitasAllapot.allit(ertek / 20); }
+        maximum: 1;
+        folytonos: true;
+        // kétirányú kötés: a húzás belső értékadása az egyirányút megszüntetné
+        value <=> NezoNagyitasAllapot.ertek;
+        changed(ertek) => { NezoNagyitasAllapot.allit(ertek); }
     }
 }
