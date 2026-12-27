@@ -41,6 +41,7 @@ pub(crate) enum FeluletiEsemeny {
     AtnevezesKerelem,
     /// Mappa > Áthelyezés és a mappa helyi menüinek ugyanilyen pontja (#937).
     MappaAthelyezesKerelem(PathBuf),
+    MappaTulajdonsagKerelem(PathBuf),
     /// Fájl > Kép exportálása mappába, Ctrl+Shift+S vagy a tálca gombja (#738).
     ExportalasKerelem,
     /// Létrehozás > Beállítás háttérképként… (#930).

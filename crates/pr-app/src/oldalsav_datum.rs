@@ -37,6 +37,12 @@ impl OldalsavKezelo {
     pub(crate) fn mappat_atir(&mut self, regi: &Path, uj: &Path) {
         for sor in &mut self.nezet_sorok {
             if let Some(cel) = atirt_ut(Path::new(&sor.ut), regi, uj) {
+                // az átnevezett mappa (#968) sora az új nevét mutatja
+                if Path::new(&sor.ut) == regi {
+                    if let Some(nev) = cel.file_name() {
+                        sor.nev = nev.to_string_lossy().into_owned();
+                    }
+                }
                 sor.ut = cel.to_string_lossy().into_owned();
             }
         }
