@@ -234,6 +234,20 @@ impl Kijeloles {
         self.kurzor = self.kijelolt.first().copied();
     }
 
+    /// Shift-tartomány a hívó által adott sorrendben: keresés közben a rács látott sorrendje
+    /// eltér az azonosítókétól (#935). A horgony marad, a kurzor a tartomány vége.
+    pub(crate) fn tartomanyt_jelol(&mut self, sorok: Vec<usize>, veg: usize) {
+        self.horgony = self.horgony.or(self.kurzor);
+        self.kijelolt = sorok;
+        self.kurzor = Some(veg);
+    }
+
+    /// Tömeges kijelölés után a lista és a kurzor a látott sorrendet követi (#935).
+    pub(crate) fn latott_sorrendbe(&mut self, hely: impl Fn(usize) -> Option<usize>) {
+        self.kijelolt.sort_by_key(|&sor| hely(sor));
+        self.kurzor = self.kijelolt.first().copied();
+    }
+
     /// Explicit indexlistát jelöl ki (pl. a mappa csillagozott képei), az elsőn a kurzorral.
     pub fn kijelol_listat(&mut self, sorok: Vec<usize>) {
         self.kijelolt = sorok;

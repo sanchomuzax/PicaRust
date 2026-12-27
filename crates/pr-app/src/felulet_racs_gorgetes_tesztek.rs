@@ -307,6 +307,11 @@ fn a_tulajdonsagok_panel_jobb_gombja_csak_a_datum_es_kulcsszavak_soron_nyit_menu
     assert!(tetel.tiltott, "a kulcsszavak tétele nem szürke");
     proba.app.global::<MenuAllapot>().invoke_zarj();
 
+    // az adatsorok közti Címkék sor ugyanezt a menüt adja
+    panel_sorok(&mut proba, "Címkék")?;
+    assert!(panel_menut_keres(&mut proba, "propertiesMenuEditTags"));
+    proba.app.global::<MenuAllapot>().invoke_zarj();
+
     // a dátum tétele a meglévő párbeszédet nyitja valódi kattintással
     panel_sorok(&mut proba, "Fényképezőgép dátuma")?;
     proba.menupontok.borrow_mut().retain(|m| m.0 == -1);

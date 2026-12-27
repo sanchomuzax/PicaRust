@@ -48,9 +48,10 @@ export component TulajdonsagPanel inherits Rectangle {
         height: max(0px, parent.height - 16px);
         background: transparent;
 
+        // 2 px-rel lejjebb: a futó PicasaPy-ban itt áll a szöveg középre igazítva
         if !root.van-kijeloles: Text {
             x: 0px;
-            y: 0px;
+            y: 2px;
             width: parent.width;
             height: parent.height;
             text: "Jelölj ki egy képet a tulajdonságaihoz.";
@@ -128,13 +129,13 @@ export component TulajdonsagPanel inherits Rectangle {
                                     wrap: word-wrap;
                                 }
                             }
-                            // PicasaPy `PropertiesPanel.qml`: jobb gomb csak a dátum és kulcsszavak során nyit menüt (#972)
-                            if sor.cimke == "Fényképezőgép dátuma" || sor.cimke == "Kulcsszavak": TouchArea {
+                            // PicasaPy `PropertiesPanel.qml`: jobb gomb csak a dátum és a címkék során nyit menüt (#972)
+                            if sor.cimke == "Fényképezőgép dátuma" || sor.cimke == "Címkék": TouchArea {
                                 pointer-event(esemeny) => {
                                     if (esemeny.button == PointerEventButton.right
                                         && esemeny.kind == PointerEventKind.up) {
                                         TulajdonsagAllapot.panel-menu-kerve(
-                                            sor.cimke == "Kulcsszavak" ? "kulcsszavak" : "datum",
+                                            sor.cimke == "Címkék" ? "kulcsszavak" : "datum",
                                             self.absolute-position.x + self.mouse-x,
                                             self.absolute-position.y + self.mouse-y);
                                     }

@@ -263,7 +263,9 @@ fn menu_eleme(
         // a dupla kattintás alapértelmezett művelete (`ui-audit-context-menus.md` 2.)
         felkover: FELKOVER_TETELEK.contains(&tetel.azonosito),
         almenu,
-        lejjebb: false,
+        // a Mappa rendezése almenü feliratai a PicasaPy-ban 1 képponttal lejjebb vannak (#935)
+        lejjebb: crate::felulet::mappa_rendezes_felulet::tetel_modja(tetel.azonosito)
+            .is_some_and(|(_, helyi)| helyi),
     }
 }
 

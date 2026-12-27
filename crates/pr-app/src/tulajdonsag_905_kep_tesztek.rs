@@ -22,10 +22,15 @@ const MAGAS: u32 = 680;
 /// A fájlnévsor határa 7%: a PicasaPy Qt-je a 12 px-es félkövér betűt függőlegesen képponthoz
 /// igazítja (a sor teteje 1 px-szel magasabb), a Slint szoftveres rajzolója nem. Azonos elrendezésnél itt
 /// 6,2% a mért eltérés, egyetlen képpontos elcsúszás már 12% fölötti értéket ad.
+///
+/// Az útvonalsorból csak az érték mérhető: a címkéje az eredeti Picasa szerint Hely, a futó magyar
+/// PicasaPy viszont a nyers "Fájl útvonala" címkét rajzolja. A feliratot a sorok próbája védi, a
+/// címke és az érték elrendezését a fájlméret teljes sora. A szűk terület csupa betű, ezért a
+/// rajzolók eltérése itt 7,6%; hogy a 9% még fogja a hibát, azt egy képpontos elcsúszás ellenpróbája őrzi.
 const TERULETEK: [(&str, u32, u32, u32, u32, usize); 6] = [
     ("fejlec", 720, 64, 280, 30, 50),
     ("csoportcim", 730, 103, 260, 17, 70),
-    ("adatsor-utvonal", 730, 126, 260, 32, 50),
+    ("adatsor-utvonal-ertek", 730, 142, 260, 16, 90),
     ("adatsor-fajlmeret", 730, 162, 260, 32, 50),
     ("kulcsszosor", 730, 538, 260, 29, 50),
     ("teljes-panel", 720, 64, 280, 511, 50),
@@ -119,6 +124,18 @@ fn meres() -> Result<(), String> {
         ))?;
         if e.eltero_pixel * 1000 > e.osszes_pixel * hatar {
             tul_nagy.push(nev);
+        }
+        if nev == "adatsor-utvonal-ertek" {
+            for elcsuszott_y in [y - 1, y + 1] {
+                let elcsuszott = crop_imm(&picarust, x, elcsuszott_y, szel, mag).to_image();
+                let e = kepek_osszevetese(&elcsuszott, &kivag(&picasapy), 64)?;
+                assert!(
+                    e.eltero_pixel * 1000 > e.osszes_pixel * hatar,
+                    "a határ nem fogja az elcsúszást: {}/{}",
+                    e.eltero_pixel,
+                    e.osszes_pixel
+                );
+            }
         }
     }
     assert_eq!(panel.get_fajl_cim().as_str(), mezo("@cim")?);
