@@ -15,7 +15,7 @@ import {
     EffektParamAdat, FinomAllapot, RetouchAllapot, EgyeniAranyTetel, VagasAllapot, FigyelmeztetoAllapot,
     VagasJavaslat, VorosszemAllapot, ImportalasAllapot, ImportElonezetElem, ImportEszkoztarGomb, ImportalasPanel, ImportalasBezarasKerdes, KepalairasAllapot,
     DuplikatumAllapot, DuplikatumParbeszed, DuplikatumCsoport, DuplikatumKep, SzovegAllapot, SzovegBlokkAdat, SzovegRenderEredmeny, SzovegCsempe,
-    TulajdonsagAllapot, TulajdonsagFiok, TulajdonsagSor, HatterkepKerdes, HatterkepAllapot, EffektusVagolapAllapot, EffektusVagolapInfo,
+    TulajdonsagAllapot, TulajdonsagFiok, TulajdonsagSor, CsoportosSzerkesztesAllapot, CsoportosSzerkesztesPanel, HatterkepKerdes, HatterkepAllapot, EffektusVagolapAllapot, EffektusVagolapInfo,
 } from "app_osszevont.slint";
 import { Nezetvalto } from "nezetvalto.slint";
 import { BeallitasokSugoSzoveg } from "beallitasok_sugo.slint";
@@ -28,7 +28,7 @@ import "fonts/OpenSans-Regular.ttf";
 import "fonts/OpenSans-Bold.ttf";
 // az eszköztipp betűje (#445): a PicasaPy Arialt kér, ez annak metrikus párja
 import "fonts/LiberationSans-Regular.ttf";
-export { AlbumElem, ProjektAllapot, ExportaltMappa, NezoFilmszalagCella, KeresoAllapot, MenuAllapot, MenuTetel, MenuPanel, MenuCim, Cella, Sor, MappaElem, NezetMenuAllapot, HelyiMenuAllapot, SzovegMenuAllapot, IdorendAllapot, IdorendPont, PicasaMappaAjanlat, TarsitasAllapot, ElsoInditasAllapot, MappakezeloSor, MappakezeloFigyelt, HibasavAllapot, MentesiCella, DiavetitesAllapot, SzerkesztoAllapot, EgyeniAranyTetel, VagasAllapot, VagasJavaslat, RejtettJelszoAllapot, AthelyezesAllapot, UjMappaAllapot, NaptarNap, EffektAllapot, EffektCsempeAdat, EffektParamAdat, FinomAllapot, HisztogramAllapot, KameraInfoSor, RetouchAllapot, VorosszemAllapot, KepalairasAllapot, ImportalasAllapot, ImportElonezetElem, DuplikatumAllapot, DuplikatumCsoport, DuplikatumKep, SzovegAllapot, SzovegBlokkAdat, SzovegRenderEredmeny, SzovegCsempe, NezoSugoAllapot, EszkoztippAllapot, BeallitasokAllapot, MentesAllapot, GyujtemenyAllapot, GyujtemenyParbeszedFajta, IdobelyegAllapot, BeallitasokSugoSzoveg, TulajdonsagAllapot, TulajdonsagSor, FigyelmeztetoAllapot, HatterkepAllapot, EffektusVagolapAllapot, PoszterAllapot, GyorsNezoAllapot }
+export { AlbumElem, ProjektAllapot, ExportaltMappa, NezoFilmszalagCella, KeresoAllapot, MenuAllapot, MenuTetel, MenuPanel, MenuCim, Cella, Sor, MappaElem, NezetMenuAllapot, HelyiMenuAllapot, SzovegMenuAllapot, IdorendAllapot, IdorendPont, PicasaMappaAjanlat, TarsitasAllapot, ElsoInditasAllapot, MappakezeloSor, MappakezeloFigyelt, HibasavAllapot, MentesiCella, DiavetitesAllapot, SzerkesztoAllapot, EgyeniAranyTetel, VagasAllapot, VagasJavaslat, RejtettJelszoAllapot, AthelyezesAllapot, UjMappaAllapot, NaptarNap, EffektAllapot, EffektCsempeAdat, EffektParamAdat, FinomAllapot, HisztogramAllapot, KameraInfoSor, RetouchAllapot, VorosszemAllapot, KepalairasAllapot, ImportalasAllapot, ImportElonezetElem, DuplikatumAllapot, DuplikatumCsoport, DuplikatumKep, SzovegAllapot, SzovegBlokkAdat, SzovegRenderEredmeny, SzovegCsempe, NezoSugoAllapot, EszkoztippAllapot, BeallitasokAllapot, MentesAllapot, GyujtemenyAllapot, GyujtemenyParbeszedFajta, IdobelyegAllapot, BeallitasokSugoSzoveg, TulajdonsagAllapot, TulajdonsagSor, FigyelmeztetoAllapot, CsoportosSzerkesztesAllapot, HatterkepAllapot, EffektusVagolapAllapot, PoszterAllapot, GyorsNezoAllapot }
 
 export component AppWindow inherits Window {
     title: "PicaRust";
@@ -627,7 +627,7 @@ export component AppWindow inherits Window {
                 diavetites-indit => { DiavetitesAllapot.indits(); } mezo-elrejtve => { billentyuk.focus(); }
             }
 
-            if !GyorsNezoAllapot.aktiv: TulajdonsagFiok { x: 0px; y: 0px; width: root.width; height: root.height; nezo-nyitva: true; menu-magassag: MenuAllapot.magassag; }
+            if !GyorsNezoAllapot.aktiv: TulajdonsagFiok { x: 0px; y: 0px; width: root.width; height: root.height; nezo-nyitva: true; menu-magassag: MenuAllapot.magassag; } if CsoportosSzerkesztesAllapot.aktiv: CsoportosSzerkesztesPanel { tartalom-teto: MenuAllapot.magassag; ablak-szel: root.width; ablak-mag: root.height; }
             if !GyorsNezoAllapot.aktiv: MenuSor {
                 x: 0px;
                 y: 0px;
@@ -644,7 +644,7 @@ export component AppWindow inherits Window {
 
         if ImportalasAllapot.nyitva: ImportalasPanel { x: 0px; y: MenuAllapot.magassag + 35px; width: root.width; height: root.height - MenuAllapot.magassag - 140px; } // #629
         // a jobb fiók a menüsor lenyílói alatt van; a nézőben a réteg saját példánya rajzol
-        tfiok := TulajdonsagFiok { x: 0px; y: 0px; width: root.width; height: root.height; nezo-nyitva: root.nezo-nyitva; lathato: !root.nezo-nyitva && !GyorsNezoAllapot.aktiv && !ImportalasAllapot.nyitva; menu-magassag: MenuAllapot.magassag; }
+        tfiok := TulajdonsagFiok { x: 0px; y: 0px; width: root.width; height: root.height; nezo-nyitva: root.nezo-nyitva; lathato: !root.nezo-nyitva && !GyorsNezoAllapot.aktiv && !ImportalasAllapot.nyitva; menu-magassag: MenuAllapot.magassag; } if CsoportosSzerkesztesAllapot.aktiv && (!root.nezo-nyitva || ImportalasAllapot.nyitva): CsoportosSzerkesztesPanel { tartalom-teto: MenuAllapot.magassag + 35px; ablak-szel: root.width; ablak-mag: root.height; }
         // A gyökér menüsora a rácsban és az importálásnál van jelen; nézőben a réteg saját sora rajzol.
         if (!root.nezo-nyitva && !GyorsNezoAllapot.aktiv) || ImportalasAllapot.nyitva: MenuSor {
             x: 0px;

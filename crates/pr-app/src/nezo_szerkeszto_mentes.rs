@@ -131,6 +131,11 @@ pub(super) fn csempe_muvelet(
             ertek as i32,
             muvelet == "effekt-shift",
         ),
+        // a filmszemcsének nincs csempéje, a Kép menü pontja innen fűzi a láncra (#944)
+        "menu-grain2" => {
+            szerkeszto.lancot_fuz("grain2=1;", "grain2");
+            true
+        }
         "undo" => szerkeszto.visszavonas(),
         "redo" => szerkeszto.ujra(),
         _ => false,

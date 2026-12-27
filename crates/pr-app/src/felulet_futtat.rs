@@ -110,6 +110,8 @@ pub(crate) fn indulas(
     );
     kezelo.inditsd_a_keresot(app, &beallitas.gyorstar);
     crate::menusor_felulet::bekot(app);
+    let _csoportos =
+        felulet::csoportos_szerkesztes_felulet::bekot_kezelo(app, &kezelo, &beallitas.gyorstar);
     let _effektus = felulet::effektus_vagolap_felulet::bekot(app, &kezelo);
     crate::figyelmezteto_felulet::bekot(app, &kezelo.allapot, &beallitas.gyorstar);
     let _beallitasok = crate::beallitasok_felulet::bekot_kezelo(app, &kezelo);
