@@ -137,6 +137,7 @@ component Fulgomb inherits Rectangle {
     in property <length> ikon-szel;
     in property <length> ikon-mag;
     in property <bool> aktiv;
+    in property <bool> jelolt;
     in property <bool> engedelyezett: true;
     in property <string> sugo;
     out property <string> aktiv-sugo: root.kesleltetes && ta.has-hover ? root.sugo : "";
@@ -158,6 +159,17 @@ component Fulgomb inherits Rectangle {
         height: root.ikon-mag;
         source: root.ikon;
         opacity: root.aktiv ? 1.0 : 0.72;
+    }
+
+    // zöld pont a fül jobb felső sarkában, ha a láncban régi effekt van
+    Rectangle {
+        visible: root.jelolt;
+        x: parent.width - 9px;
+        y: 3px;
+        width: 6px;
+        height: 6px;
+        border-radius: 3px;
+        background: #3b8f00;
     }
 
     ta := TouchArea {
@@ -234,6 +246,7 @@ export component EditorTabBar inherits Rectangle {
     }
     f5 := Fulgomb {
         x: 230px; aktiv: EffektAllapot.ful == 5;
+        jelolt: EffektAllapot.regi-jelzes;
         engedelyezett: root.engedelyezett;
         ikon: @image-url("icons/tab-legacy.svg"); ikon-szel: 25px; ikon-mag: 19px;
         sugo: "Régi elfeledett vagy kivezetett effektek újraélesztve";

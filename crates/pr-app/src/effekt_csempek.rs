@@ -291,6 +291,11 @@ pub(crate) fn utem(
 ) {
     let effekt = app.global::<EffektAllapot>();
     let ful = effekt.get_ful();
+    let regi = app.get_nezo_nyitva()
+        && effekt_katalogus::regi_effekt_a_lancban(&szerkeszto.borrow().lanc());
+    if effekt.get_regi_jelzes() != regi {
+        effekt.set_regi_jelzes(regi);
+    }
     if !app.get_nezo_nyitva() || ful < effekt_katalogus::ELSO_FUL {
         munkas.elvet();
         return;
@@ -339,6 +344,7 @@ pub(crate) fn utem(
 pub(crate) fn alaphelyzet(app: &AppWindow) {
     let effekt = app.global::<EffektAllapot>();
     effekt.set_ful(0);
+    effekt.set_regi_jelzes(false);
     effekt.set_shift(false);
     effekt.set_csempek(ModelRc::default());
 }

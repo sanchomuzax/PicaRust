@@ -699,3 +699,40 @@ fn effekt_felulethuseg_a_negy_fulon() -> Result<(), String> {
     .join()
     .map_err(|_| "a tesztszál pánikolt".to_owned())?
 }
+
+#[test]
+fn regi_effekt_zold_pontja_a_hatodik_fulon() -> Result<(), String> {
+    let (alap, foto) = egy_kepes_album("1008-regi-jelzes")?;
+    let album = alap.0.join("album");
+    let kepek = vec![foto];
+    std::thread::spawn(move || -> Result<(), String> {
+        let mut p = Proba::uj(&album, &kepek)?;
+        megnyit(&mut p)?;
+        p.ablak.set_size(PhysicalSize::new(1000, 680));
+        // a zöld pont közepe a hatodik fül jobb felső sarkában
+        let pont = |p: &mut Proba| {
+            p.kezelo.utem(&p.app);
+            p.rajzol().get_pixel(273, 91).0
+        };
+        assert!(!p.app.global::<EffektAllapot>().get_regi_jelzes());
+        assert_ne!(pont(&mut p), [0x3b, 0x8f, 0x00], "üres láncnál nincs pont");
+
+        // a hatodik fül régi csempéje valódi kattintással a láncba kerül
+        fulre(&mut p, 5)?;
+        assert_eq!(csempek(&p).len(), 25);
+        kattint_csempe(&mut p, 6);
+        assert_eq!(lanc(&p), "autobacklight=1;");
+        assert_eq!(pont(&mut p), [0x3b, 0x8f, 0x00], "a zöld pont látszik");
+        assert!(p.app.global::<EffektAllapot>().get_regi_jelzes());
+
+        // visszavonás után a pont eltűnik
+        let undo_y = undo_sor_kozep(&p);
+        p.kattint(73.0, undo_y);
+        assert_eq!(lanc(&p), "");
+        assert_ne!(pont(&mut p), [0x3b, 0x8f, 0x00], "visszavonva nincs pont");
+        assert!(!p.app.global::<EffektAllapot>().get_regi_jelzes());
+        Ok(())
+    })
+    .join()
+    .map_err(|_| "a tesztszál pánikolt".to_owned())?
+}
