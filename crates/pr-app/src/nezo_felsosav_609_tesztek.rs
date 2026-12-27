@@ -701,6 +701,8 @@ fn a_vorosszem_lapozas_utan_is_nyitva_marad() -> Result<(), String> {
 
 #[path = "nezo_felsosav_609_kep_tesztek.rs"]
 mod kep_tesztek;
+#[path = "ketkep_tesztek.rs"]
+mod ketkep_955;
 
 #[path = "nezo_felsosav_609_javitas_tesztek.rs"]
 mod javitas;

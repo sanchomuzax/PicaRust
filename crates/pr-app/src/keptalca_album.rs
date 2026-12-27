@@ -162,7 +162,7 @@ fn mappankent(utak: &[PathBuf]) -> BTreeMap<&Path, Vec<String>> {
     mappak
 }
 
-/// Egy mappa inijének egyetlen írása, a saját írás jelzésével.
+/// Egy mappa `.picasa.ini` fájljának egyetlen írása, a saját írás jelzésével.
 fn mappaba_ir(mappa: &Path, modosit: impl Fn(&IniDocument) -> Ini) -> Result<(), String> {
     let ini = mappa.join(".picasa.ini");
     let _sajat = crate::sajat_iras::SajatIras::kezd(&ini);

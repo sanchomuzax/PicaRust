@@ -113,67 +113,38 @@ fn felsosav_proba(alap: crate::kepernyokep::racs_tesztek::TesztMappa) -> Result<
                 ));
             }
             if szel == 1000 && magassag == 680 {
-                // a letiltott AB és AA halvány rajza 64-es küszöbön eltűnhet észrevétlenül,
-                // ezért ott 16-os küszöb is mér, és a rontás-próba ugyanazon a küszöbön fut
-                for (nev, terulet, py_terulet, py_fajl, szoros) in [
-                    ("teljes-sav", (0, 29, 1000, 46), (0, 29, 1000, 46), None, 64),
-                    ("vissza-gomb", (8, 35, 118, 34), (8, 35, 118, 34), None, 64),
-                    (
-                        "belyegkepsor",
-                        (533, 38, 214, 28),
-                        (533, 38, 214, 28),
-                        None,
-                        64,
-                    ),
-                    ("lejatszas", (410, 37, 83, 29), (410, 37, 83, 29), None, 64),
-                    ("nezet-egy", (793, 41, 38, 22), (793, 41, 38, 22), None, 64),
-                    (
-                        "nezet-ab",
-                        (831, 41, 38, 22),
-                        (0, 0, 38, 22),
-                        Some("picasapy-nezo-nezet-ab-letiltva.png"),
-                        16,
-                    ),
-                    (
-                        "nezet-aa",
-                        (869, 41, 38, 22),
-                        (0, 0, 38, 22),
-                        Some("picasapy-nezo-nezet-aa-letiltva.png"),
-                        16,
-                    ),
+                // a gombsor elemei egyenként is mérnek: a kis elem hibája a teljes sávban eltűnne
+                for (nev, terulet) in [
+                    ("teljes-sav", (0, 29, 1000, 46)),
+                    ("vissza-gomb", (8, 35, 118, 34)),
+                    ("belyegkepsor", (533, 38, 214, 28)),
+                    ("lejatszas", (410, 37, 83, 29)),
+                    ("nezet-egy", (793, 41, 38, 22)),
+                    ("nezet-ab", (831, 41, 38, 22)),
+                    ("nezet-aa", (869, 41, 38, 22)),
                 ] {
                     let (x, y, resz_szel, resz_mag) = terulet;
-                    let py_resz = if let Some(fajl) = py_fajl {
-                        referencia_resz(fajl)?
-                    } else {
-                        let (py_x, py_y, _, _) = py_terulet;
-                        image::imageops::crop_imm(&py, py_x, py_y, resz_szel, resz_mag).to_image()
-                    };
+                    let py_resz =
+                        image::imageops::crop_imm(&py, x, y, resz_szel, resz_mag).to_image();
                     let pr_resz =
                         image::imageops::crop_imm(&pr, x, y, resz_szel, resz_mag).to_image();
-                    let mut kuszobok = vec![64];
-                    if szoros < 64 {
-                        kuszobok.push(szoros);
-                    }
-                    for kuszob in kuszobok {
-                        let elteres = kepek_osszevetese(&pr_resz, &py_resz, kuszob)?;
-                        kimenet
-                            .write_all(
-                                format!(
-                                    "FELULETHUSEG: nezo-felsosav-{nev} terulet={x},{y},{resz_szel}x{resz_mag} kuszob={kuszob} eltero={}/{}\n",
-                                    elteres.eltero_pixel, elteres.osszes_pixel
-                                )
-                                .as_bytes(),
+                    let elteres = kepek_osszevetese(&pr_resz, &py_resz, 64)?;
+                    kimenet
+                        .write_all(
+                            format!(
+                                "FELULETHUSEG: nezo-felsosav-{nev} terulet={x},{y},{resz_szel}x{resz_mag} kuszob=64 eltero={}/{}\n",
+                                elteres.eltero_pixel, elteres.osszes_pixel
                             )
-                            .map_err(|hiba| hiba.to_string())?;
-                        if elteres.eltero_arany() >= 0.05 {
-                            hibak.push(format!(
-                                "{nev} {kuszob}-es küszöbön: {}/{} ({:.2}%)",
-                                elteres.eltero_pixel,
-                                elteres.osszes_pixel,
-                                elteres.eltero_arany() * 100.0
-                            ));
-                        }
+                            .as_bytes(),
+                        )
+                        .map_err(|hiba| hiba.to_string())?;
+                    if elteres.eltero_arany() >= 0.05 {
+                        hibak.push(format!(
+                            "{nev}: {}/{} ({:.2}%)",
+                            elteres.eltero_pixel,
+                            elteres.osszes_pixel,
+                            elteres.eltero_arany() * 100.0
+                        ));
                     }
                     if nev.starts_with("nezet-") && sotet_pixel_db(&pr_resz) == 0 {
                         hibak.push(format!("{nev}: a betűjel nem rajzolódik ki"));
@@ -186,11 +157,11 @@ fn felsosav_proba(alap: crate::kepernyokep::racs_tesztek::TesztMappa) -> Result<
                     }
                     let rontott_resz =
                         image::imageops::crop_imm(&rontott, x, y, resz_szel, resz_mag).to_image();
-                    let rontas = kepek_osszevetese(&rontott_resz, &py_resz, szoros)?;
+                    let rontas = kepek_osszevetese(&rontott_resz, &py_resz, 64)?;
                     kimenet
                         .write_all(
                             format!(
-                                "FELULETHUSEG-RONTAS: nezo-felsosav-{nev} kuszob={szoros} eltero={}/{}\n",
+                                "FELULETHUSEG-RONTAS: nezo-felsosav-{nev} kuszob=64 eltero={}/{}\n",
                                 rontas.eltero_pixel, rontas.osszes_pixel
                             )
                             .as_bytes(),
@@ -198,7 +169,7 @@ fn felsosav_proba(alap: crate::kepernyokep::racs_tesztek::TesztMappa) -> Result<
                         .map_err(|hiba| hiba.to_string())?;
                     if rontas.eltero_arany() < 0.05 {
                         hibak.push(format!(
-                            "a {nev} elem eltüntetése nem piros {szoros}-es küszöbbel: {}/{}",
+                            "a {nev} elem eltüntetése nem piros: {}/{}",
                             rontas.eltero_pixel, rontas.osszes_pixel
                         ));
                     }

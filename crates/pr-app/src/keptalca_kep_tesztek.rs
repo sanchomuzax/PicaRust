@@ -190,7 +190,7 @@ fn a_talcadoboz_es_az_albummenu_a_picasapy_kepevel_egyezik() -> Result<(), Strin
     )?;
     let megse = (620, 354, 57, 29);
     osszevet("urites-megse", &kep, &ref_urites, megse, &mut tullepes)?;
-    // a szűk szövegkivágásokat a két betűraszterizáló eltérése 7-10%-ra viszi (szavankénti
+    // a szűk szövegkivágásokat a Slint és a Qt eltérő betűrajzolása 7-10%-ra viszi (szavankénti
     // igazítás és betűköz sem javít rajta); itt csak a romlást fogjuk meg
     for (nev, hely) in [
         ("igen", (503, 354, 109, 29)),
