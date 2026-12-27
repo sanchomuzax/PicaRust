@@ -21,8 +21,18 @@ static ATMENETI_SZAMLALO: AtomicU64 = AtomicU64::new(0);
 const CSERE_UJRAPROBAK: u32 = 4;
 const CSERE_VARAKOZAS: Duration = Duration::from_millis(50);
 
-/// Elmenti a kép feliratát; az üres szöveg törli. A sorvégek szóközzé válnak.
+/// Elmenti a kép feliratát; az üres szöveg törli, a sorvégek szóközzé válnak. A mai
+/// felirattal egyező szöveg nem ír fájlt, a PicasaPy `setCaption` szabálya szerint.
 pub(crate) fn felirat_mentese(foto: &Path, szoveg: &str) -> io::Result<()> {
+    felirat_mentese_maijal(foto, szoveg, mai_felirat)
+}
+
+/// A mentés megadott mai felirattal, az átmeneti olvasási hiba próbájához.
+fn felirat_mentese_maijal(
+    foto: &Path,
+    szoveg: &str,
+    mai: impl FnOnce(&Path, &Path, &str) -> Option<String>,
+) -> io::Result<()> {
     let szoveg = egy_sorban(szoveg);
     let (Some(mappa), Some(nev)) = (foto.parent(), foto.file_name()) else {
         return Err(io::Error::other(
@@ -31,6 +41,9 @@ pub(crate) fn felirat_mentese(foto: &Path, szoveg: &str) -> io::Result<()> {
     };
     let nev = nev.to_string_lossy();
     let ini = mappa.join(".picasa.ini");
+    if mai(foto, &ini, &nev).is_some_and(|mai| mai == szoveg) {
+        return Ok(());
+    }
     let backuphash = crate::szerkeszto::aktualis_backuphash()?;
     let iptcbe_irt = jpeg_e(foto) && !irasvedett(foto) && iptc_irasa(foto, &szoveg)?;
     pr_ini::iras::dokumentum_frissit(&ini, true, |dokumentum| {
@@ -44,6 +57,27 @@ pub(crate) fn felirat_mentese(foto: &Path, szoveg: &str) -> io::Result<()> {
         dokumentum.ertek_beallitva(&nev, "backuphash", &backuphash)
     })?;
     Ok(())
+}
+
+/// A mai felirat ott, ahová a mentés ír: írható, ép JPEG-nél az IPTC, máskor az ini
+/// `caption=` kulcsa. Teljes fájl csak írható JPEG-nél olvasódik be, ismeretlen mai
+/// feliratnál `None` jön vissza, hogy a mentés lefusson.
+fn mai_felirat(foto: &Path, ini: &Path, nev: &str) -> Option<String> {
+    if jpeg_e(foto) && !irasvedett(foto) {
+        let bajtok = fs::read(foto).ok()?;
+        if let Some(felirat_nelkul) = pr_index::iptc::felirat_beirva(&bajtok, "") {
+            let felirat = egy_sorban(&pr_index::iptc::olvas(&bajtok).felirat.unwrap_or_default());
+            // az olvasó szigorúbb az írónál: ha nem lát feliratot, de a törlés változtatna a
+            // fájlon, a mai felirat ismeretlen, különben a törlés csendben elmaradna
+            return (!felirat.is_empty() || felirat_nelkul == bajtok).then_some(felirat);
+        }
+    }
+    let dokumentum = pr_ini::iras::betolt_vagy_ures(ini).ok()?;
+    let felirat = dokumentum
+        .section(nev)
+        .and_then(|szakasz| szakasz.get("caption"))
+        .unwrap_or_default();
+    Some(egy_sorban(felirat))
 }
 
 /// A mentett alak: sorvégek nélkül, a szélső szóközök levágva.
