@@ -351,10 +351,11 @@ fn a_panel_cimkei_az_eredeti_picasa_feliratai() -> Result<(), String> {
     Ok(())
 }
 
-// kijelölés nélkül a szöveg felül áll, nem középen: a PicasaPy képén a
-// panel első sora y=103 körül áll (geometria.txt, propertiesFileTitle)
+/// Kijelölés nélkül a szöveg a panel közepén áll, a futó PicasaPy képéhez mérve. A próba a szöveg
+/// helyét méri, a betűk alakját nem: a PicasaPy dőlt betűje a beágyazott Open Sansban nincs meg.
 #[test]
-fn kijeloles_nelkul_a_szoveg_a_panel_tetejen_all() -> Result<(), String> {
+fn kijeloles_nelkul_a_szoveg_helye_a_picasapyval_egyezik() -> Result<(), String> {
+    const HELY: (usize, usize) = (722, 300);
     let mut proba = Proba::uj_gyorstarral(680, PathBuf::from(".tmp/905-fiok"))?;
     // az Alt+Enter kijelölés nélkül nem nyit, a menüpont igen
     proba.menupont_kattintas("menuView", "menuViewProperties")?;
@@ -363,19 +364,54 @@ fn kijeloles_nelkul_a_szoveg_a_panel_tetejen_all() -> Result<(), String> {
     assert!(panel.get_nyitva());
     assert!(!panel.get_van_kijeloles());
     let kep = rajzol(&mut proba);
-    let sotet = |y: usize| (728..990).any(|x| kep[y * 1000 + x].r < 150);
-    let elso_szoveg_sor = (94..140)
-        .find(|&y| sotet(y))
-        .ok_or("nincs szöveg a panelen")?;
+    let minta = image::open(crate::kepernyokep::picasapy_referencia_fajl(
+        "picasapy-tulajdonsagok/ures.png",
+    )?)
+    .map_err(|hiba| hiba.to_string())?
+    .into_rgb8();
+    let (szel, mag) = minta.dimensions();
+    let kivagas = |le: usize| {
+        image::RgbImage::from_fn(szel, mag, |x, y| {
+            let p = kep[(HELY.1 + le + y as usize) * 1000 + HELY.0 + x as usize];
+            image::Rgb([p.r, p.g, p.b])
+        })
+    };
+    let elvart = szoveg_kerete(&minta)?;
+    let sajat = szoveg_kerete(&kivagas(0))?;
     assert!(
-        (100..116).contains(&elso_szoveg_sor),
-        "az első sor: y={elso_szoveg_sor}, a PicasaPy képen y=103 körül áll"
+        kozel(sajat, elvart),
+        "a szöveg kerete (bal, felső, alsó): {sajat:?}, a PicasaPy-ban: {elvart:?}"
     );
+    let csuszott = szoveg_kerete(&kivagas(4))?;
     assert!(
-        !(124..200).any(sotet),
-        "a szöveg alatt, y=124 és 200 között nem állhat másik sor"
+        !kozel(csuszott, elvart),
+        "a 4 képponttal elcsúszott szöveg is átmenne: {csuszott:?}"
     );
     Ok(())
+}
+
+/// A háttértől elütő képpontok bal, felső és alsó határa, a panel 1 képpontos szegélye nélkül.
+fn szoveg_kerete(kep: &image::RgbImage) -> Result<(u32, u32, u32), String> {
+    let hatter = kep.get_pixel(4, 4).0;
+    let elut = |p: &image::Rgb<u8>| p.0.iter().zip(hatter).any(|(a, b)| a.abs_diff(b) > 40);
+    let (szel, _) = kep.dimensions();
+    let pontok: Vec<(u32, u32)> = kep
+        .enumerate_pixels()
+        .filter(|(x, _, p)| (4..szel - 4).contains(x) && elut(p))
+        .map(|(x, y, _)| (x, y))
+        .collect();
+    let bal = pontok.iter().map(|p| p.0).min();
+    let felso = pontok.iter().map(|p| p.1).min();
+    let also = pontok.iter().map(|p| p.1).max();
+    match (bal, felso, also) {
+        (Some(bal), Some(felso), Some(also)) => Ok((bal, felso, also)),
+        _ => Err("nincs szöveg a képen".to_string()),
+    }
+}
+
+/// Egy képpont eltérés a betűk élsimításából adódhat, a dőlés miatt balra kettő.
+fn kozel(a: (u32, u32, u32), b: (u32, u32, u32)) -> bool {
+    a.0.abs_diff(b.0) <= 2 && a.1.abs_diff(b.1) <= 1 && a.2.abs_diff(b.2) <= 1
 }
 
 fn nyitott_panel() -> Result<Proba, String> {
