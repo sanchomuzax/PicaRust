@@ -232,6 +232,7 @@ pub(in crate::felulet) fn meretfigyelo_utem(kezelo: &mut crate::felulet::Kezelo,
         &kezelo.szerkeszto,
         kezelo.szerkeszto_munkas.as_ref(),
     );
+    super::ketkep_felulet::utem(app, &kezelo.allapot, &kezelo.szerkeszto);
 }
 
 /// A háttérválasz csak a még nézett kép legutóbbi megnyitásához tartozhat. Visszaadja a kép

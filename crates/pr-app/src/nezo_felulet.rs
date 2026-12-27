@@ -43,6 +43,8 @@ pub(crate) use param_panel::{param_minta_erkezett, param_recent_szin_beallit};
 mod beallitas;
 #[path = "nezo_felulet_filmszalag.rs"]
 mod filmszalag;
+#[path = "ketkep_felulet.rs"]
+pub(super) mod ketkep_felulet;
 #[path = "nezo_felulet_param_puck.rs"]
 mod param_puck;
 #[path = "nezo_felulet_param_spektrum.rs"]
@@ -349,6 +351,8 @@ pub(super) fn bekot_visszahivasok(
 ) {
     let (szerkeszto, szerkeszto_munkas, iro) = szerkeszto;
     crate::nezo_kijelzo::bekot(app);
+    let ketkep = (ki, prioritas, iro.clone());
+    ketkep_felulet::bekot(app, allapot, szerkeszto, szerkeszto_munkas.clone(), ketkep);
     app.global::<EffektAllapot>()
         .set_param_szinpaletta(crate::effekt_szinpaletta::kep());
     let (gyenge, a, nyitas_ki, nyitas_prioritas, nyitas_szerkeszto) = (
@@ -392,6 +396,9 @@ pub(super) fn bekot_visszahivasok(
             return;
         }
         drop(allapot);
+        if ketkep_felulet::kerdez(&app, Some(id)) {
+            return;
+        }
         crate::nezo_eszkuz::eszkoz_lapozas_elott(&app);
         megnyitas_frissitessel(
             &app,
@@ -414,6 +421,9 @@ pub(super) fn bekot_visszahivasok(
         let Some(id) = a.borrow().nezo_szomszed(irany) else {
             return;
         };
+        if ketkep_felulet::kerdez(&app, Some(id)) {
+            return;
+        }
         crate::nezo_eszkuz::eszkoz_lapozas_elott(&app);
         megnyitas_frissitessel(
             &app,
@@ -445,6 +455,9 @@ pub(super) fn bekot_visszahivasok(
     app.on_vissza(move || {
         let Some(app) = gyenge.upgrade() else { return };
         let nezo_nyitva = app.get_nezo_nyitva();
+        if nezo_nyitva && ketkep_felulet::kerdez(&app, None) {
+            return;
+        }
         // rejtett nézett képnél a sáv közepén álló kép lesz kijelölve, mint a PicasaPy-ban (#718)
         let nezet_id = a.borrow().nezo_horgony();
         // nyitott néző nélkül ez az Esc a könyvtárban: a kijelölést törli
@@ -470,6 +483,7 @@ pub(super) fn bekot_visszahivasok(
         app.set_nezo_aktualis_video(false);
         app.set_nezo_kep(Image::default());
         crate::effekt_csempek::alaphelyzet(&app);
+        ketkep_felulet::nezo_bezarva(&app);
         esc_szerkeszto.borrow_mut().uresre();
         nezo_vagas_felulet::szoveg::kep_bezarva(&app);
         frissit_effekt_param_panel(&app, &esc_szerkeszto.borrow());
