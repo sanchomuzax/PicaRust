@@ -73,6 +73,7 @@ pub(crate) fn indit_teljes_belyeg_ujraolvasas(
                 beallitas = figyelt_gyokerek::csak_a_gyokerekre(beallitas, &gyoker, &[]);
             }
             let figyelt = beallitas.befoglalo_gyokerek.clone();
+            let gyokerek = beallitas.figyelt_gyokerek.clone();
             let kizart = figyelt_gyokerek::kizart_a_sajat_adatmappaval(
                 &beallitas.kizart_gyokerek,
                 &gyorstar,
@@ -80,11 +81,21 @@ pub(crate) fn indit_teljes_belyeg_ujraolvasas(
             let _ = ki.send(Eredmeny::InduloBeallitas(beallitas));
             let mappak =
                 figyelt_gyokerek::fa_beolvas_figyelt_gyokerekkel(&gyoker, &figyelt, &kizart);
+            // csak a most olvasható képek bélyegképe dobható el: az elérhetetlené nem gyártható újra
             let frissitendo: Vec<PathBuf> = mappak
                 .iter()
                 .filter(|mappa| aktiv.as_ref().is_some_and(|ut| mappa.ut.starts_with(ut)))
                 .flat_map(|mappa| mappa.fotok.iter().map(|foto| foto.ut.clone()))
                 .collect();
+            // a most elérhetetlen mappa a listán marad, mint a figyelő köreiben
+            let mappak = super::mappak_egyesitese(
+                &elozo,
+                pr_scan::Bejaras {
+                    olvashatatlan_mappak: talalat_nelkuli_gyokerek(&gyoker, &gyokerek, &mappak),
+                    mappak,
+                    ..pr_scan::Bejaras::default()
+                },
+            );
             for ut in &frissitendo {
                 crate::belyeg_szerkesztes::elavult_belyegek_torlese(ut, &gyorstar);
             }
@@ -107,6 +118,18 @@ pub(crate) fn indit_teljes_belyeg_ujraolvasas(
             "a teljes bélyegképfrissítés nem indult el: {hiba}"
         ));
     }
+}
+
+/// A képtár és a figyelt gyökerek közül azok, amelyekben a bejárás semmit nem talált: a lecsatolt
+/// meghajtóé üres vagy nem létező mappa, a korábbi képei nem törölhetők.
+fn talalat_nelkuli_gyokerek(gyoker: &Path, figyelt: &[String], mappak: &[Mappa]) -> Vec<PathBuf> {
+    figyelt
+        .iter()
+        .map(|ut| figyelt_gyokerek::feloldott_utvonal(Path::new(ut)))
+        .chain(std::iter::once(figyelt_gyokerek::feloldott_gyoker(gyoker)))
+        .filter(|gyoker| !gyoker.as_os_str().is_empty())
+        .filter(|gyoker| !mappak.iter().any(|mappa| mappa.ut.starts_with(gyoker)))
+        .collect()
 }
 
 /// A felületnek szánt új mappafa összevetése a jelenlegi pillanatképpel háttérszálon.

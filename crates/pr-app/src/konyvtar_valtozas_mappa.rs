@@ -20,12 +20,12 @@ impl Kezelo {
                 self.mappa_eltunt(app, &ut);
             }
             MappaEsemeny::Torolve(ut, Err(hiba)) => {
-                hibat_mutat(app, &hiba);
-                if ut.is_dir() || pr_scan::levalasztottnak_latszik(&ut) {
-                    self.belyegeket_torol(&ut);
-                } else {
+                hibat_mutat(app, &hiba.szoveg);
+                if hiba.eltunt {
                     self.figyelo_olvasas.torolt_mappat_jegyez(ut.clone());
                     self.mappa_eltunt(app, &ut);
+                } else {
+                    self.belyegeket_torol(&ut);
                 }
             }
             MappaEsemeny::Eltavolitva(_, Err(hiba)) => hibat_mutat(app, &hiba),

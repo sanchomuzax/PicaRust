@@ -12,7 +12,7 @@ use crate::felulet_generalt::{MappaMuveletAllapot, MappaParbeszedFajta};
 use crate::lemezen_megkeres_felulet::megnyitott_mappa;
 use crate::mappa_muveletek::{
     eltavolitas_kerdese, menu_muvelet, torles_kerdese, MappaCel, MappaEsemeny, MappaMuvelet,
-    MenuAllapot,
+    MenuAllapot, TorlesiHiba,
 };
 use crate::{gyujtemeny_lista, AppWindow, GyujtemenyAllapot, HelyiMenuAllapot};
 
@@ -117,7 +117,7 @@ fn elfogad(app: &AppWindow, ki: &Sender<FeluletiEsemeny>, teszt_kuka: Option<Pat
             std::thread::spawn(move || {
                 let eredmeny = crate::lomtar::mappa_kukaba(&ut, teszt_kuka.as_deref())
                     .map(|_| ())
-                    .map_err(|hiba| format!("{hiba}: {}", ut.display()));
+                    .map_err(|hiba| TorlesiHiba::uj(&ut, format!("{hiba}: {}", ut.display())));
                 drop(ki.send(FeluletiEsemeny::Mappa(MappaEsemeny::Torolve(ut, eredmeny))));
             });
         }

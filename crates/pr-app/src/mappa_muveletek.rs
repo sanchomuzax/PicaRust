@@ -109,10 +109,27 @@ pub(crate) struct Mentett {
     pub(crate) befoglalo: Vec<String>,
 }
 
+/// A sikertelen lomtárba helyezés szövege, és hogy a mappa közben mégis eltűnt-e a lemezről. Az
+/// utóbbit a törlő szál nézi meg: akadozó hálózati meghajtónál a felület szála megállna rajta.
+#[derive(Debug)]
+pub(crate) struct TorlesiHiba {
+    pub(crate) szoveg: String,
+    pub(crate) eltunt: bool,
+}
+
+impl TorlesiHiba {
+    pub(crate) fn uj(ut: &Path, szoveg: String) -> Self {
+        Self {
+            szoveg,
+            eltunt: !ut.is_dir() && !pr_scan::levalasztottnak_latszik(ut),
+        }
+    }
+}
+
 /// A mappaművelet üzenetei a felület szála és a háttérszálak között.
 pub(crate) enum MappaEsemeny {
     /// A lomtárba helyezés véget ért.
-    Torolve(PathBuf, Result<(), String>),
+    Torolve(PathBuf, Result<(), TorlesiHiba>),
     /// A felhasználó jóváhagyta az eltávolítást.
     Eltavolitas(PathBuf),
     /// Az eltávolítás mentése véget ért.

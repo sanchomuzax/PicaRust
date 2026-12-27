@@ -42,6 +42,15 @@ fn mappa_torles_942_az_elerhetetlen_mappa_frissitese_nem_torol_a_programbol() ->
     std::fs::rename(&mappa, kuka.0.join("levalasztva")).map_err(hibaszoveg)?;
     std::os::unix::fs::symlink(&mappa, &mappa).map_err(hibaszoveg)?;
 
+    // a főmenü frissítése teljes bejárás, a helyi menüé csak a mappáé
+    let uj = gyoker.0.join("2026-nyar").join("uj.jpg");
+    std::fs::copy(gyoker.0.join("2026-nyar").join("kep.jpg"), &uj).map_err(hibaszoveg)?;
+    proba.fomenubol("refresh-thumbnails")?;
+    proba.var("a teljes bejárás eredménye", |p| {
+        p.foto_utak().contains(&uj)
+    })?;
+    assert_eq!(proba.mappak(), ["2025-tel", "2026-nyar"]);
+
     proba
         .kezelo
         .mappa_esemeny(&proba.app, MappaEsemeny::BelyegFrissites(mappa.clone()));
@@ -51,6 +60,41 @@ fn mappa_torles_942_az_elerhetetlen_mappa_frissitese_nem_torol_a_programbol() ->
     assert!(proba.foto_utak().contains(&mappa.join("kep.jpg")));
     assert!(belyeg.is_file(), "az elérhetetlen kép bélyegképe megmaradt");
     assert!(proba.kezelo.figyelo_olvasas.torolt_jegyzek().is_empty());
+    Ok(())
+}
+
+/// A lecsatolt meghajtón ülő, nem létező gyökér képei a főmenü frissítése után is megmaradnak.
+#[test]
+fn mappa_torles_942_a_lecsatolt_gyoker_a_fomenu_frissiteseben_megmarad() -> Eredmeny942 {
+    let gyoker = keptar("942-lecsatolt", &["2025-tel", "2026-nyar"])?;
+    let gyorstar = TesztGyorstar::uj("942-lecsatolt-adat")?;
+    let kuka = TesztGyorstar::uj("942-lecsatolt-kuka")?;
+    let mut proba = Proba::indit(&gyoker.0, &gyorstar.0, &kuka.0, 2)?;
+    proba.var("a két kép", |p| p.lathato() == 2)?;
+    proba.kezelo.figyelo_olvasas.figyelo_leallit();
+    let felre = kuka.0.join("lecsatolva");
+    std::fs::rename(&gyoker.0, &felre).map_err(hibaszoveg)?;
+
+    proba.fomenubol("refresh-thumbnails")?;
+    proba.figyelo_korok();
+    let latszik = proba.mappak();
+    std::fs::rename(&felre, &gyoker.0).map_err(hibaszoveg)?;
+
+    assert_eq!(latszik, ["2025-tel", "2026-nyar"]);
+    Ok(())
+}
+
+/// A mappa kérdése alatt a várakozó figyelmeztető ablak nem nyílhat a kérdés fölé.
+#[test]
+fn mappa_torles_942_a_mappa_kerdese_masik_parbeszednek_szamit() -> Eredmeny942 {
+    let gyoker = keptar("942-modalis", &["2025-tel", "2026-nyar"])?;
+    let gyorstar = TesztGyorstar::uj("942-modalis-adat")?;
+    let kuka = TesztGyorstar::uj("942-modalis-kuka")?;
+    let mut proba = Proba::indit(&gyoker.0, &gyorstar.0, &kuka.0, 2)?;
+    proba.valaszd_a_mappat("2025-tel")?;
+    assert!(!proba.app.get_masik_parbeszed_nyitva());
+    proba.fomenubol("menuFolderDelete")?;
+    assert!(proba.app.get_masik_parbeszed_nyitva());
     Ok(())
 }
 

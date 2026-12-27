@@ -722,13 +722,18 @@ fn mappa_torles_942_reszleges_hiba_utan_a_megmaradt_mappa_ujraolvasodik() -> Ere
         .save(&marad)
         .map_err(hibaszoveg)?;
     proba.var("a három induló kép", |p| p.lathato() == 3)?;
+    // a figyelő magától is észrevenné: az újraolvasást a hibaágnak kell indítania
+    proba.kezelo.figyelo_olvasas.figyelo_leallit();
     std::fs::remove_file(&kep).map_err(hibaszoveg)?;
 
     proba.kezelo.mappa_esemeny(
         &proba.app,
         crate::mappa_muveletek::MappaEsemeny::Torolve(
             mappa.clone(),
-            Err("A program a mappában lévő képeket törölte, de magát a mappát nem, mert más fájlok és/vagy mappák is vannak benne.".to_owned()),
+            Err(crate::mappa_muveletek::TorlesiHiba::uj(
+                &mappa,
+                "A program a mappában lévő képeket törölte, de magát a mappát nem, mert más fájlok és/vagy mappák is vannak benne.".to_owned(),
+            )),
         ),
     );
 
