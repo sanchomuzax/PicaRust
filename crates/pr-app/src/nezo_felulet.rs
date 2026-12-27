@@ -54,6 +54,7 @@ mod vagas_arany_felulet;
 pub(super) use beallitas::{egyeni_aranyok_betoltese, enter_beallitas_alkalmazasa, foto_video_e};
 pub(super) use filmszalag::{filmszalag_frissites, filmszalag_tartalmazza};
 pub(super) use nezo_vagas_felulet::szoveg::atnevezve as szoveg_atnevezve;
+pub(super) use nezo_vagas_felulet::szoveg::lathatosag_valtozott as szoveg_lathatosag_valtozott;
 pub(super) use nezo_vagas_felulet::vorosszem_szinkron;
 #[path = "nezo_szerkeszto_mentes.rs"]
 mod szerkeszto_mentes;
@@ -135,6 +136,11 @@ pub(super) fn feldolgoz_eredmenyt(
         } => {
             let allapot = allapot.borrow();
             if let Some(aktualis_id) = nezett_megnyitas(&allapot, &foto, megnyitas_sorszam, id) {
+                if let Some(eredeti) = eredeti.as_ref() {
+                    let gyorskep = app.global::<crate::GyorsNezoAllapot>();
+                    gyorskep.set_fajl_szel(eredeti.forras_meret.0.min(i32::MAX as u32) as i32);
+                    gyorskep.set_fajl_mag(eredeti.forras_meret.1.min(i32::MAX as u32) as i32);
+                }
                 match filters_hiba {
                     Some(hiba) => app
                         .global::<HibasavAllapot>()
@@ -167,7 +173,9 @@ pub(super) fn feldolgoz_eredmenyt(
                     }
                 }
                 if let Some(kep) = kep {
-                    app.set_nezo_forgatas(forgatas.into());
+                    if !app.global::<crate::GyorsNezoAllapot>().get_forgatas_helyi() {
+                        app.set_nezo_forgatas(forgatas.into());
+                    }
                     meret_figyelo::video_latvany(foto_video_e(&foto).then(|| foto.ut.clone()));
                     crate::nezo_felirat::elonezet_latszik(app, false);
                     app.set_nezo_kep(kep_slintbe(&kep));
@@ -322,6 +330,7 @@ fn megnyitas_frissitessel(
     ));
     let megnyitotta = racs_felulet::kep_megnyitasa(app, allapot, id, ki);
     if megnyitotta {
+        crate::gyorsnezo_932::kep_megnyitva(app, allapot);
         crate::hisztogram::doboz_uritese(app);
         filmszalag::filmszalag_frissites(app, allapot);
         szerkeszto.borrow_mut().betoltes_kezdese(id);
@@ -444,6 +453,10 @@ pub(super) fn bekot_visszahivasok(
     );
     app.on_vissza(move || {
         let Some(app) = gyenge.upgrade() else { return };
+        if app.global::<crate::GyorsNezoAllapot>().get_aktiv() {
+            app.window().set_fullscreen(false);
+            app.global::<crate::GyorsNezoAllapot>().set_aktiv(false);
+        }
         let nezo_nyitva = app.get_nezo_nyitva();
         // rejtett nézett képnél a sáv közepén álló kép lesz kijelölve, mint a PicasaPy-ban (#718)
         let nezet_id = a.borrow().nezo_horgony();

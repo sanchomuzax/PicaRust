@@ -34,6 +34,7 @@ mod duplikatum_felulet;
 mod elso_inditas;
 mod feladat;
 mod felulet;
+mod gyorsnezo_932;
 mod hisztogram;
 mod kepalairas_mentes;
 mod lomtar;
@@ -136,6 +137,9 @@ mod nezo_eszkuz;
 // A mentett feliratok a néző képébe rajzolva (#815).
 mod nezo_felirat;
 // A néző kirajzolt képe a képterület fizikai méretében (#627).
+#[cfg(test)]
+#[path = "gyorsnezo_932_tesztek.rs"]
+mod gyorsnezo_932_tesztek;
 mod nezo_kijelzo;
 pub mod picasa_atvetel;
 mod prioritas;
@@ -211,13 +215,14 @@ use felulet_generalt::SzovegCsempe;
 use felulet_generalt::{
     AlbumElem, AppWindow, AthelyezesAllapot, AthelyezesLap, Cella, DiavetitesAllapot,
     EffektAllapot, EffektCsempeAdat, EffektParamAdat, ElsoInditasAllapot, FigyelmeztetoAllapot,
-    FinomAllapot, GyujtemenyAllapot, GyujtemenyParbeszedFajta, HelyiMenuAllapot, HibasavAllapot,
-    HisztogramAllapot, IdobelyegAllapot, IdorendAllapot, IdorendPont, KameraInfoSor,
-    KepalairasAllapot, MappaElem, MappakezeloFigyelt, MappakezeloSor, MentesAllapot, MentesiCella,
-    MenuAllapot, MenuCim, MenuPanel, MenuTetel, NaptarNap, NezetMenuAllapot, NezoFilmszalagCella,
-    PicasaMappaAjanlat, PoszterAllapot, RetouchAllapot, Sor, SzerkesztoAllapot, SzovegAllapot,
-    SzovegBlokkAdat, SzovegMenuAllapot, SzovegRenderEredmeny, TarsitasAllapot, TulajdonsagAllapot,
-    TulajdonsagSor, UjMappaAllapot, VagasAllapot, VagasJavaslat, VorosszemAllapot, VorosszemRegio,
+    FinomAllapot, GyorsNezoAllapot, GyujtemenyAllapot, GyujtemenyParbeszedFajta, HelyiMenuAllapot,
+    HibasavAllapot, HisztogramAllapot, IdobelyegAllapot, IdorendAllapot, IdorendPont,
+    KameraInfoSor, KepalairasAllapot, MappaElem, MappakezeloFigyelt, MappakezeloSor, MentesAllapot,
+    MentesiCella, MenuAllapot, MenuCim, MenuPanel, MenuTetel, NaptarNap, NezetMenuAllapot,
+    NezoFilmszalagCella, PicasaMappaAjanlat, PoszterAllapot, RetouchAllapot, Sor,
+    SzerkesztoAllapot, SzovegAllapot, SzovegBlokkAdat, SzovegMenuAllapot, SzovegRenderEredmeny,
+    TarsitasAllapot, TulajdonsagAllapot, TulajdonsagSor, UjMappaAllapot, VagasAllapot,
+    VagasJavaslat, VorosszemAllapot, VorosszemRegio,
 };
 
 /// Egy naplósor a hibakimenetre, az indulás óta eltelt idővel (a mérő fájlba irányítja).

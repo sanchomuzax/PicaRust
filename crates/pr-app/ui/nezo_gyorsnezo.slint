@@ -1,0 +1,258 @@
+// A fájlból indított néző eszköztára a PicasaPy PhotoViewerQuickToolbar méretei szerint.
+import { PicasaGomb, IsmetloTerulet } from "parbeszed-elemek.slint";
+import { Eszkoztipp } from "eszkoztipp.slint";
+
+export global GyorsNezoAllapot {
+    in-out property <bool> aktiv: false;
+    in-out property <bool> elozo-van: false;
+    in-out property <bool> kovetkezo-van: false;
+    in-out property <bool> csillagos: false;
+    in-out property <bool> forgatas-helyi: false;
+    // a Szerkesztés gombbal hagyták el a gyorsnézőt: a könyvtárban a kép kijelölve marad
+    in-out property <bool> szerkesztes-kerve: false;
+    in-out property <float> nagyitas: 0;
+    in-out property <int> fajl-szel: 0;
+    in-out property <int> fajl-mag: 0;
+    // a nagyított nézet forrása: a teljes felbontású, forgatott kép, ha már megérkezett
+    in-out property <image> teljes-kep;
+    // a rámutatott gomb buboréksúgója és helye (a próbák is olvassák)
+    in-out property <string> sugo;
+    in-out property <length> sugo-kozep;
+    in-out property <length> sugo-teteje;
+    callback forgatas(int);
+    callback csillag-kattintas();
+
+    // a nagyítás léptetése; a 0.5-ös (1:1) rekeszen nem ugrik át (PicasaPy `lepjZoom`)
+    public function lepj(delta: float) {
+        let regi = self.nagyitas;
+        let uj = clamp(regi + delta, 0, 1);
+        self.nagyitas = regi != 0.5 && (regi - 0.5) * (uj - 0.5) < 0 ? 0.5 : uj;
+    }
+}
+
+// A PicasaPy 600 ms-os buboréksúgója: a rámutatott gomb adja a szöveget és a helyet.
+component GyorsSugo inherits Rectangle {
+    in property <bool> felette;
+    in property <string> szoveg;
+    in property <length> kozep;
+    in property <length> teteje;
+    property <bool> kesz;
+    width: 0px;
+    height: 0px;
+
+    changed felette => {
+        if (!self.felette) {
+            self.kesz = false;
+            if (GyorsNezoAllapot.sugo == self.szoveg) { GyorsNezoAllapot.sugo = ""; }
+        }
+    }
+    Timer {
+        interval: 600ms;
+        running: root.felette && !root.kesz;
+        triggered => {
+            root.kesz = true;
+            GyorsNezoAllapot.sugo-kozep = root.kozep;
+            GyorsNezoAllapot.sugo-teteje = root.teteje;
+            GyorsNezoAllapot.sugo = root.szoveg;
+        }
+    }
+}
+
+// Krómos gomb a közös `PicasaGomb` hátterével; letiltva az egész 25%-os, súgó nélkül.
+component GyorsGomb inherits Rectangle {
+    in property <string> felirat;
+    in property <length> felirat-eltolas;
+    in property <string> sugo;
+    in property <bool> engedelyezett: true;
+    in property <bool> auto-ismetles: false;
+    callback kattintas();
+    opacity: root.engedelyezett ? 1 : 0.25;
+
+    krom := PicasaGomb {
+        width: parent.width;
+        height: parent.height;
+        felirat: root.felirat;
+        felirat-eltolas: root.felirat-eltolas;
+        engedelyezett: root.engedelyezett;
+        auto-ismetles: root.auto-ismetles;
+        kulso-halvanyitas: true;
+        kattintva => { root.kattintas(); }
+    }
+    GyorsSugo {
+        felette: root.engedelyezett && krom.ramutatva;
+        szoveg: root.sugo;
+        kozep: root.x + root.width / 2;
+        teteje: root.y;
+    }
+    @children
+}
+
+// A léptetők és a lejátszás: króm nélkül, lenyomva sötétebb, lekerekített háttérrel.
+component GyorsNyil inherits Rectangle {
+    in property <string> sugo;
+    in property <bool> engedelyezett: true;
+    in property <bool> auto-ismetles: false;
+    callback kattintas();
+    opacity: root.engedelyezett ? 1 : 0.25;
+    border-radius: 15px;
+    background: terulet.pressed ? #b6b6b6 : transparent;
+
+    terulet := IsmetloTerulet {
+        enabled: root.engedelyezett;
+        auto-ismetles: root.auto-ismetles;
+        lepes => { root.kattintas(); }
+    }
+    GyorsSugo {
+        felette: root.engedelyezett && terulet.has-hover;
+        szoveg: root.sugo;
+        kozep: root.x + root.width / 2;
+        teteje: root.y;
+    }
+    @children
+}
+
+export component NezoGyorsEszkoztar inherits Rectangle {
+    callback szerkesztes();
+    callback lapozas(int);
+    callback diavetites();
+    callback nagyitas-egy();
+    callback tovabbi();
+    // a PicasaPy 1024x800-as keretéhez mért bal és felső él
+    property <length> bal: (self.width - 1024px) / 2;
+    property <length> alap: self.height - 800px;
+    property <bool> aktiv: GyorsNezoAllapot.aktiv;
+    changed aktiv => { GyorsNezoAllapot.sugo = ""; }
+    visible: GyorsNezoAllapot.aktiv;
+    background: #00000000;
+
+    GyorsGomb {
+        x: root.bal + 253px; y: root.alap + 744px; width: 29px; height: 19px;
+        auto-ismetles: true;
+        felirat: "+";
+        sugo: "Nagyítás";
+        kattintas => { GyorsNezoAllapot.lepj(0.05); }
+    }
+    GyorsGomb {
+        x: root.bal + 283px; y: root.alap + 744px; width: 28px; height: 19px;
+        auto-ismetles: true;
+        sugo: "Kicsinyítés";
+        kattintas => { GyorsNezoAllapot.lepj(-0.05); }
+        // a PicasaPy kicsinyítő jele rajzolva: a felületi szövegben nincs unicode mínusz
+        Rectangle { x: 11px; y: 9px; width: 6px; height: 1px; background: #1c1b19a2; }
+    }
+    GyorsGomb {
+        x: root.bal + 312px; y: root.alap + 744px; width: 28px; height: 19px;
+        felirat: "1:1";
+        felirat-eltolas: 1px; // a Qt törtszélességű szövege 1 képponttal jobbra ül
+        sugo: "Nagyítás 1:1 méretre";
+        kattintas => { root.nagyitas-egy(); }
+    }
+    GyorsGomb {
+        x: root.bal + 351px; y: root.alap + 744px; width: 119px; height: 19px;
+        sugo: "PicaRust indítása";
+        kattintas => { root.szerkesztes(); }
+        Image {
+            source: @image-url("icons/viewer-back-arrow.svg");
+            x: 7px; y: 2px; width: 17px; height: 15px;
+        }
+        // a PicasaPy 7 px-es, kétsoros felirata (30 px bal, 5 px jobb margó)
+        Text {
+            x: 30px; y: 1px; width: 84px;
+            text: "Szerkesztés a";
+            font-size: 7px;
+            color: #1c1b19cc;
+            horizontal-alignment: center;
+        }
+        Text {
+            x: 30px; y: 9px; width: 84px;
+            text: "PicaRustban";
+            font-size: 7px;
+            color: #1c1b19cc;
+            horizontal-alignment: center;
+        }
+    }
+    GyorsNyil {
+        x: root.bal + 473px; y: root.alap + 739px; width: 29px; height: 30px;
+        sugo: "Előző fotó";
+        engedelyezett: GyorsNezoAllapot.elozo-van;
+        auto-ismetles: true;
+        kattintas => { root.lapozas(-1); }
+        Image {
+            source: @image-url("icons/gyorsnezo-elozo.svg");
+            x: 5px; y: 0px; width: 19px; height: 30px;
+        }
+    }
+    GyorsNyil {
+        x: root.bal + 494px; y: root.alap + 733px; width: 39px; height: 35px;
+        sugo: "Állítson össze és nézzen diavetítést ezekből a fotókból";
+        kattintas => { root.diavetites(); }
+        Image {
+            source: @image-url("icons/nezo-lejatszas.svg");
+            x: 15px; y: 14px; width: 9px; height: 9px;
+        }
+    }
+    GyorsNyil {
+        x: root.bal + 523px; y: root.alap + 738px; width: 28px; height: 30px;
+        sugo: "Következő fotó";
+        engedelyezett: GyorsNezoAllapot.kovetkezo-van;
+        auto-ismetles: true;
+        kattintas => { root.lapozas(1); }
+        Image {
+            source: @image-url("icons/gyorsnezo-kovetkezo.svg");
+            x: 5px; y: 0px; width: 18px; height: 30px;
+        }
+    }
+    GyorsGomb {
+        x: root.bal + 555px; y: root.alap + 744px; width: 76px; height: 19px;
+        sugo: "Gyors feltöltés";
+        engedelyezett: false;
+        Image {
+            source: @image-url("icons/gyorsnezo-feltoltes.svg");
+            x: 28px; y: 0px; width: 20px; height: 19px;
+        }
+    }
+    GyorsGomb {
+        x: root.bal + 639px; y: root.alap + 744px; width: 28px; height: 19px;
+        sugo: "Forgatás balra";
+        kattintas => { GyorsNezoAllapot.forgatas(-1); }
+        Image {
+            source: @image-url("icons/gyorsnezo-forgat-balra.svg");
+            x: 5px; y: 0px; width: 18px; height: 19px;
+        }
+    }
+    GyorsGomb {
+        x: root.bal + 668px; y: root.alap + 744px; width: 28px; height: 19px;
+        sugo: "Forgatás jobbra";
+        kattintas => { GyorsNezoAllapot.forgatas(1); }
+        Image {
+            source: @image-url("icons/gyorsnezo-forgat-jobbra.svg");
+            x: 5px; y: 0px; width: 18px; height: 19px;
+        }
+    }
+    GyorsGomb {
+        x: root.bal + 702px; y: root.alap + 744px; width: 28px; height: 19px;
+        sugo: "Csillag";
+        kattintas => { GyorsNezoAllapot.csillag-kattintas(); }
+        Image {
+            source: GyorsNezoAllapot.csillagos ? @image-url("icons/gyorsnezo-csillag.svg")
+                : @image-url("icons/gyorsnezo-csillag-ures.svg");
+            x: 5px; y: 0px; width: 18px; height: 19px;
+        }
+    }
+    GyorsGomb {
+        x: root.bal + 737px; y: root.alap + 743px; width: 34px; height: 21px;
+        sugo: "Kattintson ide a további opciókért";
+        kattintas => { root.tovabbi(); }
+        Image {
+            source: @image-url("talca-tovabbi.svg");
+            x: 5px; y: 4px; width: 24px; height: 13px;
+        }
+    }
+
+    if GyorsNezoAllapot.sugo != "": Eszkoztipp {
+        x: clamp(round((GyorsNezoAllapot.sugo-kozep - self.width / 2) / 1px) * 1px,
+            0px, root.width - self.width);
+        y: GyorsNezoAllapot.sugo-teteje - 24px;
+        szoveg: GyorsNezoAllapot.sugo;
+    }
+}

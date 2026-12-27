@@ -8,6 +8,7 @@
 use slint::{ComponentHandle, ModelRc, VecModel};
 use std::rc::Rc;
 
+use crate::felulet::csoportos_szerkesztes_felulet::{self, CsoportosParancs};
 use crate::felulet::importalas_felulet::bezarast_visszatart;
 use crate::felulet_generalt::{BeallitasokAllapot, DuplikatumAllapot, ImportalasAllapot};
 use crate::felulet_generalt::{KeresoAllapot, RejtettJelszoAllapot};
@@ -96,6 +97,8 @@ pub enum Parancs {
     IdobelyegBeallitas,
     /// Eszközök > Beállítások… (#874): a beállításablak az Általános füllel.
     Beallitasok,
+    /// Kép > Csoportos szerkesztés tételei és a csoportos visszavonás (#944).
+    Csoportos(CsoportosParancs),
     /// Szerkesztés > Az összes effektus másolása, beillesztése, visszavonása (#943).
     Effektus(&'static str),
     /// Létrehozás > Poszter készítése… (#929): rácsból; nézőben szürke, mint a PicasaPy-ban.
@@ -108,6 +111,9 @@ pub enum Parancs {
 
 /// A menüpont parancsa; amelyik mögött nincs funkció, annak nincs.
 pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
+    if let Some(parancs) = csoportos_szerkesztes_felulet::parancs(azonosito) {
+        return Some(Parancs::Csoportos(parancs));
+    }
     if crate::gyujtemeny_lista::menu_muvelet(azonosito).is_some() {
         return Some(Parancs::Gyujtemeny(azonosito.to_owned()));
     }
@@ -304,6 +310,21 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
         Parancs::LemezenKereses(Cel::Mappa) => !allapot.album_nezet && allapot.mappak > 0,
         // nézőben is kattintható, a billentyűje ott a kötéstábla szerint nem él
         Parancs::IndexkepMeret(_) | Parancs::SzinKereses(_) => true,
+        // a visszavonás kijelöléstől független; a többi tétel nézőben a
+        // nézett képre, könyvtárban a kijelölésre hat, paraméterpanelnél
+        // és diavetítés alatt szürke
+        Parancs::Csoportos(CsoportosParancs::Visszavonas) => {
+            csoportos_szerkesztes_felulet::van_visszavonas()
+        }
+        Parancs::Csoportos(_) => {
+            !allapot.diavetites_fut
+                && !allapot.param_panel_nyitva
+                && if allapot.nezo_nyitva {
+                    allapot.nezo_van_celkep
+                } else {
+                    allapot.van_kijeloles
+                }
+        }
         // a célkép nézőben a nézett kép, különben a kijelölés (#943)
         Parancs::Effektus("menuEditCopyEffects") => {
             if allapot.nezo_nyitva {
@@ -584,6 +605,9 @@ pub(crate) fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
             .global::<MenuAllapot>()
             .invoke_effektus_kerve(azonosito.into()),
         Parancs::SzovegMenu(parancs) => szovegmenu_felulet::vegrehajt(app, parancs),
+        Parancs::Csoportos(parancs) => app
+            .global::<MenuAllapot>()
+            .invoke_csoportos_kerve(parancs.azonosito().into()),
         Parancs::SzinKereses(szin) => {
             let keresosav = app.global::<KeresoAllapot>();
             let kereses = format!("color:{szin}");

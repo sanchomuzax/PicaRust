@@ -15,7 +15,7 @@ use crate::naplo;
 use crate::picasa_atvetel::{
     AdatImportEredmeny, JavasoltMappa, KeresesiKornyezet, Muvelet, PicasaTelepites, UtvonalLekepzes,
 };
-use crate::AppWindow;
+use crate::{AppWindow, GyorsNezoAllapot};
 
 #[path = "picasa_atvetel_felulet_fajlmuveletek.rs"]
 mod fajlmuveletek;
@@ -44,7 +44,8 @@ pub(crate) use megjelenites::kepernyokep_dialogus_minta;
 use std::path::Path;
 #[cfg(test)]
 use std::sync::mpsc::Sender;
-use szalak::{inditsd_indulasi_felderitest, keresesi_kornyezet};
+use szalak::inditsd_indulasi_felderitest;
+pub(crate) use szalak::keresesi_kornyezet;
 pub(crate) use utvonal::normalizal_utvonal;
 use uzenetek::uzenetet_feldolgoz;
 
@@ -197,14 +198,13 @@ struct Bekotes {
 /// Az ablakhoz kapcsolja a Picasa-párbeszédet. A beállításíró és az ablak is a hívóé.
 pub(crate) fn bekot(
     app: &AppWindow,
-    fo_gyoker: PathBuf,
-    gyorstar: PathBuf,
+    (fo_gyoker, gyorstar): (PathBuf, PathBuf),
+    (kornyezet, lekepzes): (KeresesiKornyezet, UtvonalLekepzes),
     iro: Option<Rc<BeallitasIro>>,
     rejtett_jelszo: Rc<RefCell<GyujtemenyAllapot>>,
     rejtett_jelszo_import_utan: impl Fn() + 'static,
     ujratoltes: impl Fn() + 'static,
 ) -> Kezelo {
-    let kornyezet = keresesi_kornyezet();
     let szolgaltatasok = Szolgaltatasok::eles(gyorstar.join(crate::munkasok::INDEX_FAJL));
     bekot_belso(
         app,
@@ -215,7 +215,7 @@ pub(crate) fn bekot(
             rejtett_jelszo,
             rejtett_jelszo_import_utan: Rc::new(rejtett_jelszo_import_utan),
             kornyezet,
-            lekepzes: UtvonalLekepzes::Alapertelmezett,
+            lekepzes,
             ujratoltes: Rc::new(ujratoltes),
             szolgaltatasok,
         },
@@ -313,13 +313,16 @@ fn bekot_belso(app: &AppWindow, bekotes: Bekotes) -> Kezelo {
         rejtett_jelszo_import_utan: Some(rejtett_jelszo_import_utan),
         ..Allapot::default()
     }));
-    inditsd_indulasi_felderitest(
-        ki.clone(),
-        gyorstar.clone(),
-        kornyezet,
-        lekepzes,
-        iro.as_ref().map(|iro| iro.masolat()),
-    );
+    let felderites = {
+        let (ki, gyorstar) = (ki.clone(), gyorstar.clone());
+        let iro = iro.as_ref().map(|iro| iro.masolat());
+        move || inditsd_indulasi_felderitest(ki, gyorstar, kornyezet, lekepzes, iro)
+    };
+    // a gyorsnéző fölött nem jöhet ajánlat: a keresés a könyvtárba lépéskor indul (#932)
+    let mut halasztott = Some(felderites);
+    if !app.global::<GyorsNezoAllapot>().get_aktiv() {
+        halasztott.take().into_iter().for_each(|indit| indit());
+    }
     kezeloket_bekot(
         app,
         &Kozos {
@@ -338,6 +341,9 @@ fn bekot_belso(app: &AppWindow, bekotes: Bekotes) -> Kezelo {
     let teszt_allapot = Rc::clone(&allapot);
     idozito.start(TimerMode::Repeated, Duration::from_millis(20), move || {
         let Some(app) = gyenge.upgrade() else { return };
+        if !app.global::<GyorsNezoAllapot>().get_aktiv() {
+            halasztott.take().into_iter().for_each(|indit| indit());
+        }
         while let Ok(uzenet) = be.try_recv() {
             uzenetet_feldolgoz(
                 &app,
