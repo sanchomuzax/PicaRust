@@ -3,6 +3,7 @@
 // csillagozottak kijelölése) élnek; a még nem implementált gombok tiltottak (25% átlátszóság).
 
 import { MentesAllapot } from "mentes_kerdes.slint";
+import { Eszkoztipp } from "eszkoztipp.slint";
 
 // A PicasaPy `PicasaButton` nyugalmi, rámutatott, lenyomott és tiltott (25% átlátszóság) alakja.
 export component FejlecGomb inherits Rectangle {
@@ -77,11 +78,27 @@ export component RacsFejlec inherits Rectangle {
     in property <int> kijelolt-db: 0;
 
     callback leiras-szerkesztve(string);
+    // jobb gomb a fejlécen: ennek a mappának a menüje a mutatónál
+    callback menu-kerve(length, length);
+    // a Lejátszás gomb lenyomása: a mappa diavetítése az első képtől
+    callback lejatszas-kerve();
+    property <bool> lejatszas-sugo-letelt: false;
     callback csillagozottak-kerve();
     callback fokusz-valtozott(bool);
     callback fokusz-vissza();
 
     height: 131px;
+
+    // a fejléc üres része jobb gombra a mappa menüjét nyitja; a gombok és a leírásmező
+    // e fölött állnak, ezért azokon nem ez sül el
+    TouchArea {
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.up && event.button == PointerEventButton.right) {
+                root.menu-kerve(self.absolute-position.x + self.mouse-x,
+                    self.absolute-position.y + self.mouse-y);
+            }
+        }
+    }
 
     changed leiras => {
         if (!leiras-mezo.has-focus) {
@@ -172,7 +189,7 @@ export component RacsFejlec inherits Rectangle {
         color: #5a5750;
     }
 
-    // gombsor: diavetítés (tiltott), csillagozottak, mentés (tiltott), kollázs (tiltott),
+    // gombsor: diavetítés, csillagozottak, mentés, kollázs (tiltott),
     // film (tiltott), feltöltés (tiltott), online beállítások (tiltott)
     play-gomb := Rectangle {
         x: 28px;
@@ -182,8 +199,7 @@ export component RacsFejlec inherits Rectangle {
         border-radius: 3px;
         border-width: 1px;
         border-color: #cdcdcd;
-        background: #ffffff;
-        opacity: 0.25;
+        background: lejatszas-eru.has-hover ? #eeeeee : #ffffff;
         Image {
             x: 10px;
             y: 7px;
@@ -191,6 +207,26 @@ export component RacsFejlec inherits Rectangle {
             height: 8px;
             source: @image-url("nyil-jobbra.svg");
         }
+        // lenyomásra indul a vetítés, nem felengedésre (PicasaPy `LightboxHeaderButtons.qml`)
+        lejatszas-eru := TouchArea {
+            pointer-event(esemeny) => {
+                if (esemeny.kind == PointerEventKind.down
+                    && esemeny.button == PointerEventButton.left) {
+                    root.fokusz-vissza();
+                    root.lejatszas-kerve();
+                }
+            }
+            changed has-hover => {
+                if (!self.has-hover) {
+                    root.lejatszas-sugo-letelt = false;
+                }
+            }
+        }
+    }
+    Timer {
+        interval: 600ms;
+        running: lejatszas-eru.has-hover && !root.lejatszas-sugo-letelt;
+        triggered => { root.lejatszas-sugo-letelt = true; }
     }
     csillag-gomb := FejlecGomb {
         x: play-gomb.x + play-gomb.width + 6px;
@@ -321,5 +357,10 @@ export component RacsFejlec inherits Rectangle {
         font-size: 13px;
         font-italic: true;
         color: #a29e96;
+    }
+    if root.lejatszas-sugo-letelt && lejatszas-eru.has-hover: Eszkoztipp {
+        x: 28px;
+        y: 106px;
+        szoveg: "Diavetítés teljes képernyőn";
     }
 }

@@ -77,3 +77,44 @@ fn a_nezetvalto_kepe_megegyezik_a_picasapyval_mindket_nezetben() -> Result<(), S
     }
     Ok(())
 }
+
+/// A mappafejléc működő Lejátszás gombja (#972) a PicasaPy képe szerint: az első
+/// mappacsoport gombjának teljes területe. A `racs_fejlec_kep_picasapy.py` képe a mérce.
+#[test]
+fn a_mappafejlec_lejatszas_gombja_a_picasapy_szerint_972() -> Result<(), String> {
+    const GOMB: [u32; 4] = [super::PY_RACS_X + 28, super::PY_RACS_Y + 80, 26, 22];
+    let alap = super::TesztMappa::uj("lejatszas-972")?;
+    let (keptar, gyorstar) = (alap.0.join("keptar"), alap.0.join("gyorstar"));
+    super::keptar_ir(&keptar, &gyorstar)?;
+    let kimenet = alap.0.join("racs.png");
+    super::kepernyokep_moddal(&keptar, &gyorstar, &kimenet, "none")?;
+    let mappa = super::picasapy_referenciak("PICARUST_PICASAPY_FEJLEC_DIR", "picasapy-fejlec")?;
+    let merce = crate::kepernyokep::referencia_mappabol(
+        &mappa,
+        "picasapy-fejlec",
+        "picasapy-fejlec.png",
+        "racs_fejlec_kep_picasapy.py",
+    )?;
+    let gomb = |ut: &std::path::Path| -> Result<image::RgbImage, String> {
+        let kep = image::open(ut).map_err(|h| h.to_string())?.into_rgb8();
+        let [x, y, szeles, magas] = GOMB;
+        Ok(image::imageops::crop_imm(&kep, x, y, szeles, magas).to_image())
+    };
+    let (kapott, vart) = (gomb(&kimenet)?, gomb(&merce)?);
+    let e = kepek_osszevetese(&kapott, &vart, KUSZOB)?;
+    let [x, y, szeles, magas] = GOMB;
+    writeln!(
+        std::io::stdout().lock(),
+        "FELULETHUSEG: fejlec-lejatszas-gomb terulet={x},{y},{szeles}x{magas} kuszob={KUSZOB} eltero={}/{}",
+        e.eltero_pixel,
+        e.osszes_pixel
+    )
+    .map_err(|hiba| hiba.to_string())?;
+    assert!(e.egyezik(0.05), "a gomb képe eltér: {}", e.eltero_pixel);
+    // a jel maga is látszik mindkét képen: üres gomb nem lehet egyező
+    for (nev, kep) in [("PicaRust", &kapott), ("PicasaPy", &vart)] {
+        let jel = kep.pixels().filter(|p| p.0[0] < 150).count();
+        assert!(jel >= 8, "{nev}: a Lejátszás jele nem látszik ({jel})");
+    }
+    Ok(())
+}

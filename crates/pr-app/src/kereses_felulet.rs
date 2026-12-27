@@ -196,7 +196,8 @@ impl KeresesKezelo {
                 kesz,
                 osszes,
             } if sorszam == self.sorszam => self.szin.hiany(app, kesz, osszes),
-            SzinindexJel::Hiany { .. } => {}
+            SzinindexJel::Potlas { sorszam } if sorszam == self.sorszam => self.szin.potlas(),
+            SzinindexJel::Hiany { .. } | SzinindexJel::Potlas { .. } => {}
             SzinindexJel::Haladas { kesz, osszes } => self.szin.haladas(app, kesz, osszes),
             SzinindexJel::Vege => self.szinindex_vege(app),
         }
