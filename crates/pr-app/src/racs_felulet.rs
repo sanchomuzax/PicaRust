@@ -26,6 +26,8 @@ mod esemeny;
 mod kijeloles_parancs;
 #[path = "racs_lasszo.rs"]
 mod lasszo;
+#[path = "racs_felulet_talca.rs"]
+mod talca;
 #[cfg(test)]
 #[path = "racs_felulet_tulajdonsag_905.rs"]
 mod tulajdonsag_905;
@@ -469,6 +471,7 @@ impl Kezelo {
                     self.mappa_athelyezes_kerelem(app, ut)
                 }
                 FeluletiEsemeny::ExportalasKerelem => self.exportalas_nyitas(app),
+                FeluletiEsemeny::Talca(esemeny) => self.talca_esemeny(app, esemeny),
                 FeluletiEsemeny::HatterkepKerelem => self.hatterkep_keres(app),
                 FeluletiEsemeny::HatterkepValasz(elfogadva) => {
                     self.hatterkep_valasz(app, elfogadva)

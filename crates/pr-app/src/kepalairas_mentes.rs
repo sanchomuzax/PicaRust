@@ -13,13 +13,26 @@ use std::time::Duration;
 use crate::athelyezes::atmeneti_hiba;
 use crate::munkasok::Eredmeny;
 
+#[path = "kepalairas_atvitel.rs"]
+pub(crate) mod atvitel;
+
 static ATMENETI_SZAMLALO: AtomicU64 = AtomicU64::new(0);
 
 const CSERE_UJRAPROBAK: u32 = 4;
 const CSERE_VARAKOZAS: Duration = Duration::from_millis(50);
 
-/// Elmenti a kép feliratát; az üres szöveg törli. A sorvégek szóközzé válnak.
+/// Elmenti a kép feliratát; az üres szöveg törli, a sorvégek szóközzé válnak. A mai
+/// felirattal egyező szöveg nem ír fájlt, a PicasaPy `setCaption` szabálya szerint.
 pub(crate) fn felirat_mentese(foto: &Path, szoveg: &str) -> io::Result<()> {
+    felirat_mentese_maijal(foto, szoveg, mai_felirat)
+}
+
+/// A mentés megadott mai felirattal, az átmeneti olvasási hiba próbájához.
+fn felirat_mentese_maijal(
+    foto: &Path,
+    szoveg: &str,
+    mai: impl FnOnce(&Path, &Path, &str) -> Option<String>,
+) -> io::Result<()> {
     let szoveg = egy_sorban(szoveg);
     let (Some(mappa), Some(nev)) = (foto.parent(), foto.file_name()) else {
         return Err(io::Error::other(
@@ -28,6 +41,9 @@ pub(crate) fn felirat_mentese(foto: &Path, szoveg: &str) -> io::Result<()> {
     };
     let nev = nev.to_string_lossy();
     let ini = mappa.join(".picasa.ini");
+    if mai(foto, &ini, &nev).is_some_and(|mai| mai == szoveg) {
+        return Ok(());
+    }
     let backuphash = crate::szerkeszto::aktualis_backuphash()?;
     let iptcbe_irt = jpeg_e(foto) && !irasvedett(foto) && iptc_irasa(foto, &szoveg)?;
     pr_ini::iras::dokumentum_frissit(&ini, true, |dokumentum| {
@@ -41,6 +57,27 @@ pub(crate) fn felirat_mentese(foto: &Path, szoveg: &str) -> io::Result<()> {
         dokumentum.ertek_beallitva(&nev, "backuphash", &backuphash)
     })?;
     Ok(())
+}
+
+/// A mai felirat ott, ahová a mentés ír: írható, ép JPEG-nél az IPTC, máskor az ini
+/// `caption=` kulcsa. Teljes fájl csak írható JPEG-nél olvasódik be, ismeretlen mai
+/// feliratnál `None` jön vissza, hogy a mentés lefusson.
+fn mai_felirat(foto: &Path, ini: &Path, nev: &str) -> Option<String> {
+    if jpeg_e(foto) && !irasvedett(foto) {
+        let bajtok = fs::read(foto).ok()?;
+        if let Some(felirat_nelkul) = pr_index::iptc::felirat_beirva(&bajtok, "") {
+            let felirat = egy_sorban(&pr_index::iptc::olvas(&bajtok).felirat.unwrap_or_default());
+            // az olvasó szigorúbb az írónál: ha nem lát feliratot, de a törlés változtatna a
+            // fájlon, a mai felirat ismeretlen, különben a törlés csendben elmaradna
+            return (!felirat.is_empty() || felirat_nelkul == bajtok).then_some(felirat);
+        }
+    }
+    let dokumentum = pr_ini::iras::betolt_vagy_ures(ini).ok()?;
+    let felirat = dokumentum
+        .section(nev)
+        .and_then(|szakasz| szakasz.get("caption"))
+        .unwrap_or_default();
+    Some(egy_sorban(felirat))
 }
 
 /// A mentett alak: sorvégek nélkül, a szélső szóközök levágva.
@@ -131,25 +168,65 @@ pub struct Keres {
 pub struct Mentve {
     pub(crate) keres: Keres,
     pub(crate) eredmeny: Result<(), String>,
+    /// Az írás idején a fájl már nem állt a helyén: a felirat a régi néven köthetett ki.
+    pub(crate) eltunt: bool,
+}
+
+/// Az író szál teendője. Egy sorban futnak, ezért egy átvitel nem előz meg frissebb mentést.
+enum Teendo {
+    Mentes(Keres),
+    Atvitel {
+        regi: PathBuf,
+        uj: PathBuf,
+        szoveg: String,
+    },
+}
+
+/// A teendő elvégzése; a visszaadott eredmény a felület szálának szól.
+fn elvegez(teendo: Teendo) -> Option<Mentve> {
+    match teendo {
+        Teendo::Mentes(keres) => {
+            let eredmeny =
+                felirat_mentese(&keres.ut, &keres.szoveg).map_err(|hiba| hiba.to_string());
+            let eltunt = !keres.ut.exists();
+            Some(Mentve {
+                keres,
+                eredmeny,
+                eltunt,
+            })
+        }
+        // csak a hiba megy vissza, a hibasávba; a 0 sorszámhoz nem tartozik függő mentés
+        Teendo::Atvitel { regi, uj, szoveg } => {
+            let hiba = atvitel::felirat_atvitele(&regi, &uj, &szoveg).err()?;
+            Some(Mentve {
+                keres: Keres {
+                    sorszam: 0,
+                    ut: uj,
+                    ettol: 0,
+                    szoveg,
+                },
+                eredmeny: Err(hiba.to_string()),
+                eltunt: false,
+            })
+        }
+    }
 }
 
 /// A feliratokat a kérés sorrendjében író háttérszál. Eldobáskor megvárja a sorban álló
 /// írásokat, ezért a kilépéskor begépelt szöveg sem vész el.
 pub(crate) struct FeliratIro {
-    keresek: Option<Sender<Keres>>,
+    keresek: Option<Sender<Teendo>>,
     szal: Option<JoinHandle<()>>,
 }
 
 impl FeliratIro {
     pub(crate) fn indit(eredmeny_ki: Sender<Eredmeny>) -> Self {
-        let (keresek, be) = mpsc::channel::<Keres>();
+        let (keresek, be) = mpsc::channel::<Teendo>();
         let szal = std::thread::Builder::new()
             .name("felirat-iro".to_owned())
             .spawn(move || {
-                for keres in be {
-                    let eredmeny =
-                        felirat_mentese(&keres.ut, &keres.szoveg).map_err(|hiba| hiba.to_string());
-                    let _ = eredmeny_ki.send(Eredmeny::FeliratMentes(Mentve { keres, eredmeny }));
+                for mentve in be.into_iter().filter_map(elvegez) {
+                    let _ = eredmeny_ki.send(Eredmeny::FeliratMentes(mentve));
                 }
             });
         match szal {
@@ -169,9 +246,18 @@ impl FeliratIro {
 
     /// Hamis, ha az író nem fut, tehát a felirat nem kerül lemezre.
     pub(crate) fn ment(&self, keres: Keres) -> bool {
+        self.sorba(Teendo::Mentes(keres))
+    }
+
+    /// A saját átnevezés után a régi néven kikötött felirat átvitele; hamis, ha az író nem fut.
+    fn atvisz(&self, regi: PathBuf, uj: PathBuf, szoveg: String) -> bool {
+        self.sorba(Teendo::Atvitel { regi, uj, szoveg })
+    }
+
+    fn sorba(&self, teendo: Teendo) -> bool {
         self.keresek
             .as_ref()
-            .is_some_and(|keresek| keresek.send(keres).is_ok())
+            .is_some_and(|keresek| keresek.send(teendo).is_ok())
     }
 }
 

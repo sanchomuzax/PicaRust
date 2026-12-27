@@ -227,7 +227,7 @@ fn mentes(muvelet: &Mentendo) -> Result<Option<(PathBuf, u8)>, String> {
     pr_ini::iras::dokumentum_frissit(&mappa.join(".picasa.ini"), true, |dokumentum| {
         match ertek.as_deref() {
             Some(ertek) => dokumentum.ertek_beallitva(&nev, "star", ertek),
-            None => dokumentum.kulcs_torolve(&nev, "star"),
+            None => dokumentum.kulcs_torolve_szakaszt_megtartva(&nev, "star"),
         }
     })
     .map(|_| None)
@@ -270,6 +270,24 @@ mod tesztek {
             .parent()
             .ok_or_else(|| "a videónak nincs szülőmappája".to_string())?;
         assert!(!mappa.join(".picasa.ini").exists());
+        Ok(())
+    }
+
+    #[test]
+    fn a_csillag_levetele_ures_kepszakaszt_hagy() -> Result<(), String> {
+        let alap = crate::kepernyokep::racs_tesztek::TesztMappa::uj("1026-csillag")?;
+        let kep = alap.0.join("7.jpg");
+        std::fs::write(&kep, b"tesztkep").map_err(|hiba| hiba.to_string())?;
+        std::fs::write(alap.0.join(".picasa.ini"), b"[7.jpg]\r\nstar=yes\r\n")
+            .map_err(|hiba| hiba.to_string())?;
+
+        mentes(&Mentendo::Csillag {
+            kep,
+            csillagos: false,
+        })?;
+
+        let bajtok = std::fs::read(alap.0.join(".picasa.ini")).map_err(|hiba| hiba.to_string())?;
+        assert_eq!(bajtok, b"[7.jpg]\r\n");
         Ok(())
     }
 }

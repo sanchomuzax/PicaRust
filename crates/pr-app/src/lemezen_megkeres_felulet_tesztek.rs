@@ -656,3 +656,26 @@ fn a_fajl_menu_kijelolt_keppel_ot_szazalek_alatt_egyezik_a_picasapyval() -> Resu
     );
     Ok(())
 }
+
+/// A képtálca „Keresés a lemezen” tétele (#967) a tálcán kijelölt képet mutatja, nem a rács
+/// kijelölésének első képét.
+#[test]
+fn a_talca_menuje_a_talcan_kijelolt_kepet_keresi() -> Result<(), String> {
+    let mut proba = Proba::ket_mappas()?;
+    proba.kezelo.kijeloles.kijelol_listat(vec![2, 7]);
+    proba.kezelo.kijeloles_frissites(&proba.app);
+    let lemez = Lemez::uj(proba, 0);
+    let app = &lemez.proba.app;
+    app.global::<crate::felulet_generalt::KeptalcaAllapot>()
+        .invoke_kattintas(1, false, false);
+    crate::keptalca::felulet::menu_parancs(app, "trayMenuLocate");
+    let inditasok = lemez.inditasok(1);
+    assert_eq!(inditasok.len(), 1, "{inditasok:?}");
+    assert!(
+        inditasok[0]
+            .iter()
+            .any(|resz| resz.ends_with("masodik/1.jpg")),
+        "{inditasok:?}"
+    );
+    Ok(())
+}

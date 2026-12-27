@@ -31,6 +31,8 @@ pub(super) mod hatterkep_felulet;
 use export_felulet::{ExportInditas, ExportUzenet};
 #[path = "athelyezes_felulet_cel.rs"]
 mod cel_sor;
+#[path = "athelyezes_felulet_ejtes.rs"]
+mod ejtes;
 #[path = "athelyezes_felulet_feliratok.rs"]
 mod feliratok;
 #[path = "athelyezes_felulet_mappa.rs"]
@@ -41,7 +43,7 @@ mod tulajdonsag_ablak;
 mod uj_mappa_ablak;
 #[path = "athelyezes_vagolap.rs"]
 mod vagolap;
-use cel_sor::cel_a_pontban;
+pub(crate) use cel_sor::{album_a_pontban, cel_a_pontban};
 #[cfg(test)]
 use cel_sor::{sor_a_pontban, Hasab};
 use exportalas_beallitas::ExportBeallitasok;
@@ -51,14 +53,7 @@ use feliratok::{halad_feliratok, megszakadt, szamlalo};
 /// előtti kattintás biztosan megelőzze.
 pub(super) fn bekot(app: &AppWindow, felulet_ki: &Sender<FeluletiEsemeny>) {
     let allapot = app.global::<AthelyezesAllapot>();
-    let gyenge = app.as_weak();
-    allapot.on_mozog(move |x, y| {
-        let Some(app) = gyenge.upgrade() else { return };
-        let sor = cel_a_pontban(&app, x, y)
-            .and_then(|(sor, _)| i32::try_from(sor).ok())
-            .unwrap_or(-1);
-        app.global::<AthelyezesAllapot>().set_cel_sor(sor);
-    });
+    ejtes::bekot(app, felulet_ki);
     let ki = felulet_ki.clone();
     allapot.on_uj_mappa_kert(move |album| {
         let _ = ki.send(FeluletiEsemeny::AthelyezesUjMappaba(album));
@@ -95,15 +90,6 @@ pub(super) fn bekot(app: &AppWindow, felulet_ki: &Sender<FeluletiEsemeny>) {
         szurt.into()
     });
     uj_mappa_ablak::bekot(app, felulet_ki);
-    let gyenge = app.as_weak();
-    let ki = felulet_ki.clone();
-    allapot.on_ejtes(move |id, x, y| {
-        let Some(app) = gyenge.upgrade() else { return };
-        app.global::<AthelyezesAllapot>().set_cel_sor(-1);
-        if let (Ok(id), Some((_, cel))) = (usize::try_from(id), cel_a_pontban(&app, x, y)) {
-            let _ = ki.send(FeluletiEsemeny::AthelyezesKerelem(id, cel));
-        }
-    });
     let ki = felulet_ki.clone();
     allapot.on_valasz(move |kod| {
         let _ = ki.send(FeluletiEsemeny::AthelyezesValasz(kod));
@@ -174,6 +160,10 @@ pub(super) struct AthelyezesKezelo {
     szal: Option<JoinHandle<()>>,
     /// Az új mappa ablakának zeneválasztója (#562).
     zene: uj_mappa_ablak::ZeneValasztas,
+    /// A tálca „Új album” pontjából nyitott ablak képei (#967); üres albumnál üres.
+    uj_album_kepei: Vec<PathBuf>,
+    /// A hibával megállt új album képei: a mappáikat újra kell olvasni.
+    pub(super) felbemaradt_album: Vec<PathBuf>,
     /// Az átnevezés dátum- és képméret-jelölője, a tárolt állásukkal (#599).
     jelolok: (bool, bool),
     jelolo_mentett: Option<(bool, bool)>,
@@ -183,6 +173,8 @@ pub(super) struct AthelyezesKezelo {
     kijeloles_hatarido: Option<Instant>,
     /// Az átnevezés során ténylegesen megváltozott (régi, új) útvonalpárok.
     atnevezes_parok: Vec<(PathBuf, PathBuf)>,
+    /// Ugyanezek a feliratkövetőnek, egyszeri átadásra (#922).
+    atadando_parok: Vec<(PathBuf, PathBuf)>,
     /// A modellcsere pillanatában kiolvasott kijelölés, kurzor és horgony.
     modellcsere_pillanatkep: Option<atnevezes::KijelolesPillanatkep>,
     atnevezendo_eredeti_utak: Vec<PathBuf>,
@@ -312,6 +304,8 @@ impl AthelyezesKezelo {
                 Ok(Ok(kesz)) => uj_album = Some(kesz),
                 Ok(Err(hiba)) => {
                     crate::naplo(&format!("uj album: {hiba}"));
+                    // a hiba előtt kiírt mappák tagsága már a lemezen van
+                    self.felbemaradt_album = std::mem::take(&mut self.uj_album_kepei);
                     app.global::<HibasavAllapot>().set_szoveg(hiba.into());
                 }
                 Err(TryRecvError::Empty) => self.szakasz = Szakasz::UjAlbum(be),
@@ -332,6 +326,7 @@ impl AthelyezesKezelo {
                         self.nezo_elhagyva = false;
                     }
                     self.kijeloles_celok = eredmeny.celok;
+                    self.atadando_parok.clone_from(&eredmeny.parok);
                     self.atnevezes_parok = eredmeny.parok;
                     self.kijeloles_hatarido =
                         Some(Instant::now() + std::time::Duration::from_secs(10));
@@ -495,6 +490,7 @@ impl AthelyezesKezelo {
                     });
                 }
                 Ok(Jelentes::Kesz(eredmeny)) => {
+                    crate::keptalca::felulet::athelyezve(app, &eredmeny.kesz);
                     for (ut, hiba) in &eredmeny.hibas {
                         crate::naplo(&format!(
                             "fajlmuvelet ({muvelet:?}): {} -> {}: {hiba}",
@@ -557,11 +553,13 @@ impl super::Kezelo {
         if !matches!(self.athelyezes.szakasz, Szakasz::Nyugalom) {
             return;
         }
-        // nyitott nézőben a parancsok közös célképe a forrás (PicasaPy `photoActionRows`)
+        // nyitott nézőben a látott kép a forrás; rácsban a tálca, ha van benne kép (#967)
         let utak = if app.get_nezo_nyitva() {
             self.allapot.borrow().nezo_celkep_ut().into_iter().collect()
         } else {
-            self.allapot.borrow().kijelolt_utak()
+            Some(crate::keptalca::felulet::talca_utak())
+                .filter(|utak| !utak.is_empty())
+                .unwrap_or_else(|| self.allapot.borrow().kijelolt_utak())
         };
         if utak.is_empty() {
             return;

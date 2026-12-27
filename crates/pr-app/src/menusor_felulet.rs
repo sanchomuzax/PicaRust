@@ -15,14 +15,18 @@ use crate::felulet_generalt::{KeresoAllapot, RejtettJelszoAllapot};
 use crate::gyorsbill::{self, Hatokor, Kotes, ParancsAzonosito};
 use crate::lemezen_megkeres_felulet::{megnyitott_mappa, Cel};
 use crate::mappalista_nezet::MenuTetel as MappanezetTetel;
-use crate::menusor::{self, Fajta, Tetel};
+use crate::menusor;
 use crate::szovegmenu_felulet::{self, SzovegParancs};
 use crate::{
     naplo, AppWindow, AthelyezesAllapot, DiavetitesAllapot, GyujtemenyAllapot, HelyiMenuAllapot,
-    IdorendAllapot, MentesAllapot, MenuAllapot, MenuCim, MenuPanel, MenuTetel, NezetMenuAllapot,
-    TarsitasAllapot,
+    IdorendAllapot, MentesAllapot, MenuAllapot, NezetMenuAllapot, TarsitasAllapot,
 };
-use pipa::pipalt;
+pub(crate) use panelek::menu_sugo;
+use panelek::menuk;
+pub use panelek::mnemonik_nelkul;
+
+#[path = "menusor_panelek.rs"]
+mod panelek;
 
 #[path = "menusor_felulet_pipa.rs"]
 mod pipa;
@@ -114,6 +118,8 @@ pub enum Parancs {
     MappaTulajdonsag(bool),
     /// Létrehozás > Beállítás háttérképként… (#930).
     Hatterkep,
+    /// A képtálca két menüjének tételei (#967).
+    Talca(String),
 }
 
 /// A menüpont parancsa; amelyik mögött nincs funkció, annak nincs.
@@ -144,6 +150,9 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
     }
     if let Some(parancs) = fajl_vagolap::tetel_parancsa(azonosito) {
         return Some(parancs);
+    }
+    if crate::keptalca::felulet::menu_tetel(azonosito) {
+        return Some(Parancs::Talca(azonosito.to_owned()));
     }
     match azonosito {
         "select-all" | "folderMenuSelectAll" => Some(Parancs::OsszesKijelolese),
@@ -249,6 +258,9 @@ pub fn billentyu_parancsa(kotes: &Kotes) -> Option<Parancs> {
     }
     match kotes.parancsazonosito {
         ParancsAzonosito::VisszateresAKonyvtarba => Some(Parancs::VisszaAKonyvtarba),
+        ParancsAzonosito::KijelolesMegtartasa => {
+            Some(Parancs::Talca("trayMenuKeepSelection".to_owned()))
+        }
         ParancsAzonosito::GorgetesAKonyvtarElejere => Some(Parancs::UgrasAKonyvtarElejere),
         ParancsAzonosito::GorgetesAzUtolsoMappahoz => Some(Parancs::UgrasAzUtolsoMappahoz),
         _ => None,
@@ -262,7 +274,10 @@ fn torles_engedelyezett(album: bool, nezo: bool, kijeloles: bool) -> bool {
 fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
     match parancs {
         // a rendezési tételeken a PicasaPy QML-jében sincs engedélyezési feltétel
-        Parancs::Kilepes | Parancs::Gyujtemeny(_) | Parancs::MappaRendezes(..) => true,
+        Parancs::Kilepes
+        | Parancs::Gyujtemeny(_)
+        | Parancs::Talca(_)
+        | Parancs::MappaRendezes(..) => true,
         Parancs::FajlVagolap(azonosito) => fajl_vagolap::engedelyezett(azonosito, allapot),
         Parancs::Mappa(azonosito) => crate::mappa_muveletek::menu_muvelet(azonosito)
             .is_some_and(|(muvelet, cel)| allapot.mappa_menu.engedelyezett(muvelet, cel)),
@@ -401,109 +416,6 @@ pub fn elerheto(app: &AppWindow, azonosito: &str) -> bool {
         .is_some_and(|parancs| engedelyezett(&parancs, &ProgramAllapot::olvas(app)))
 }
 
-/// A felirat a `&` gyorsbetűjel nélkül (a `&&` egyetlen `&`).
-pub fn mnemonik_nelkul(felirat: &str) -> String {
-    felirat
-        .split("&&")
-        .map(|resz| resz.replace('&', ""))
-        .collect::<Vec<_>>()
-        .join("&")
-}
-
-/// A feltételes és a futásidőben épülő tételeknek ma nincs forrásuk, ezért nem látszanak.
-fn lathato(tetel: &Tetel) -> bool {
-    tetel.feltetel.is_empty() && tetel.fajta != Fajta::Dinamikus
-}
-
-/// A tételek paneljét (előtte az almenüikét) a `panelek` végére teszi, és a sorszámát adja.
-/// A `lejjebb` a panel saját soraira szól, az almenüikre nem.
-fn panelt_epit(
-    tetelek: &[Tetel],
-    allapot: &ProgramAllapot,
-    panelek: &mut Vec<MenuPanel>,
-    lejjebb: bool,
-) -> i32 {
-    let sorok: Vec<MenuTetel> = tetelek
-        .iter()
-        .filter(|tetel| lathato(tetel))
-        .map(|tetel| MenuTetel {
-            lejjebb,
-            ..menusor_eleme(tetel, allapot, panelek)
-        })
-        .collect();
-    panelek.push(MenuPanel {
-        tetelek: ModelRc::new(VecModel::from(sorok)),
-        meres_tetelek: ModelRc::default(),
-    });
-    // néhány tucat panel van, a sorszám elfér
-    i32::try_from(panelek.len() - 1).unwrap_or(-1)
-}
-
-fn menusor_eleme(
-    tetel: &Tetel,
-    allapot: &ProgramAllapot,
-    panelek: &mut Vec<MenuPanel>,
-) -> MenuTetel {
-    let almenu = match tetel.fajta {
-        Fajta::Almenu => panelt_epit(tetel.gyerekek, allapot, panelek, false),
-        _ => -1,
-    };
-    let elvalaszto = tetel.fajta == Fajta::Elvalaszto;
-    let mukodik =
-        tetel_parancsa(tetel.azonosito).is_some_and(|parancs| engedelyezett(&parancs, allapot));
-    MenuTetel {
-        azonosito: tetel.azonosito.into(),
-        felirat: mnemonik_nelkul(&crate::programnev::felirat(
-            if tetel.azonosito == "menuFileDelete" && allapot.album_nezet {
-                "Eltávolítás az albumból"
-            } else {
-                tetel.magyar
-            },
-        ))
-        .into(),
-        gyorsbillentyu: tetel.gyorsbillentyu.into(),
-        elvalaszto,
-        tiltott: !elvalaszto && almenu < 0 && !mukodik,
-        sajat: tetel.sajat,
-        sugo: menu_sugo(tetel.sajat).into(),
-        kapcsolhato: tetel.kapcsolhato,
-        pipalt: pipalt(tetel.azonosito, allapot),
-        felkover: false,
-        almenu,
-        lejjebb: false,
-    }
-}
-
-/// A PicasaPy saját menütételének súgója PicaRust névvel.
-pub(crate) fn menu_sugo(sajat: bool) -> String {
-    if sajat {
-        crate::programnev::felirat(
-            "Ez a PicasaPy kiegészítése - az eredeti Picasában nem volt ilyen.",
-        )
-    } else {
-        String::new()
-    }
-}
-
-/// A főmenük címei és az összes panel a program mostani állapota szerint.
-fn menuk(allapot: &ProgramAllapot) -> (Vec<MenuCim>, Vec<MenuPanel>) {
-    let mut panelek = Vec::new();
-    let cimek = menusor::fomenuk()
-        .iter()
-        .map(|menu| MenuCim {
-            azonosito: menu.azonosito.into(),
-            felirat: mnemonik_nelkul(&crate::programnev::felirat(menu.magyar)).into(),
-            panel: panelt_epit(
-                menu.gyerekek,
-                allapot,
-                &mut panelek,
-                menu.azonosito == "menuEdit",
-            ),
-        })
-        .collect();
-    (cimek, panelek)
-}
-
 pub(crate) fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
     let allapot = ProgramAllapot::olvas(app);
     // a Ctrl+V a szürke menüpontnál is üzen: üres vágólapnál ez mondja meg, miért nincs mit
@@ -512,6 +424,7 @@ pub(crate) fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
     }
     match parancs {
         Parancs::Kilepes => kilep(),
+        Parancs::Talca(azonosito) => crate::keptalca::felulet::menu_parancs(app, &azonosito),
         Parancs::FajlVagolap(azonosito) => fajl_vagolap::parancs(app, azonosito),
         // az ablak módját a megnyitás állítja be: nyitott párbeszédnél a kérés hatástalan
         Parancs::UjMappaba(_) => app

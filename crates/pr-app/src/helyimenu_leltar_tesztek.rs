@@ -331,6 +331,13 @@ fn ma_a_kep_megnyitasa_es_a_konyvtarba_visszalepes_tartozik_mukodo_kodhoz() {
             "collectionMenuRename",
             "collectionMenuRemove",
             "collectionMenuPassword",
+            "trayMenuViewAndEdit",
+            "trayMenuKeepSelection",
+            "trayMenuRemoveSelection",
+            "trayMenuRotateRight",
+            "trayMenuRotateLeft",
+            "trayMenuLocate",
+            "trayMenuProperties",
             "viewerMenuBackToLibrary",
             "viewerMenuRevert",
             "viewerMenuDelete",
@@ -344,7 +351,10 @@ fn ma_a_kep_megnyitasa_es_a_konyvtarba_visszalepes_tartozik_mukodo_kodhoz() {
             "textMenuSelectAll",
             "hierMenuLocateOnDisk",
             "hierMenuRemoveFromPicasa",
-            "hierMenuMoveFolder"
+            "hierMenuMoveFolder",
+            "trayAddToStarredPhotosItem",
+            "trayAddToAlbumItem",
+            "trayAddToNewAlbumItem"
         ]
     );
     assert_eq!(
@@ -386,6 +396,13 @@ fn ma_a_kep_megnyitasa_es_a_konyvtarba_visszalepes_tartozik_mukodo_kodhoz() {
             "collectionMenuRename",
             "collectionMenuRemove",
             "collectionMenuPassword",
+            "trayMenuViewAndEdit",
+            "trayMenuKeepSelection",
+            "trayMenuRemoveSelection",
+            "trayMenuRotateRight",
+            "trayMenuRotateLeft",
+            "trayMenuLocate",
+            "trayMenuProperties",
             "viewerMenuBackToLibrary",
             "viewerMenuRevert",
             "viewerMenuDelete",
@@ -399,7 +416,10 @@ fn ma_a_kep_megnyitasa_es_a_konyvtarba_visszalepes_tartozik_mukodo_kodhoz() {
             "textMenuSelectAll",
             "hierMenuLocateOnDisk",
             "hierMenuRemoveFromPicasa",
-            "hierMenuMoveFolder"
+            "hierMenuMoveFolder",
+            "trayAddToStarredPhotosItem",
+            "trayAddToAlbumItem",
+            "trayAddToNewAlbumItem"
         ]
     );
     // a nézőmenü tétele ugyanazt a parancsot hívja, mint az Esc billentyű (`viewer.kerBezaras()`)
