@@ -264,10 +264,6 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
         Parancs::Hatterkep => !allapot.nezo_nyitva && allapot.van_kijeloles,
         Parancs::MappaAthelyezes(true) => allapot.helyi_mappa_athelyezheto,
         Parancs::MappaAthelyezes(false) => allapot.aktiv_mappa_athelyezheto,
-        // a jobb kattintott mappa a helyi menü megnyitásakor áll be, nem feltétel
-        Parancs::MappaRendezes(_, helyi) => {
-            !allapot.nezo_nyitva && (*helyi || allapot.aktiv_mappa_van_kep)
-        }
         Parancs::VisszaAKonyvtarba => allapot.nezo_nyitva,
         Parancs::OsszesKijelolese | Parancs::KijelolesMegforditasa => {
             !allapot.nezo_nyitva && allapot.aktiv_mappa_van_kep
