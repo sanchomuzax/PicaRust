@@ -1,0 +1,309 @@
+//! A képfájllal indított gyorsnéző halasztott indulásának és szélső eseteinek próbái (#932).
+
+use super::gyorsnezo_932_felulet_tesztek::{gyorsnezo, kozep, varj};
+use super::racs_tesztek::Proba;
+use crate::elso_inditas::Kornyezet;
+use crate::kepernyokep::picasapy_referencia_fajl;
+use crate::kepernyokep::racs_tesztek::TesztMappa;
+use crate::munkasok::INDEX_FAJL;
+use crate::{DiavetitesAllapot, GyorsNezoAllapot, HibasavAllapot};
+use slint::platform::{Key, WindowEvent};
+use slint::{ComponentHandle, PhysicalSize};
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+struct Hely {
+    _alap: TesztMappa,
+    gyorstar: PathBuf,
+    figyelt: PathBuf,
+    kepek: PathBuf,
+    home: PathBuf,
+}
+
+/// Egy figyelt mappa egy képpel és egy nem figyelt mappa két képpel.
+fn hely(nev: &str) -> Result<Hely, String> {
+    let alap = TesztMappa::uj(nev)?;
+    // nincs előre feloldva: a képet a program parancssor-értelmezője oldja fel
+    let [gyorstar, figyelt, kepek, home] =
+        ["gyorstar", "figyelt", "kepek", "home"].map(|al| alap.0.join(al));
+    for mappa in [&gyorstar, &figyelt, &kepek, &home] {
+        std::fs::create_dir_all(mappa).map_err(|h| h.to_string())?;
+    }
+    let minta = picasapy_referencia_fajl("picasapy-nezo-627/minta.jpg")?;
+    for ut in [
+        figyelt.join("f.jpg"),
+        kepek.join("a.jpg"),
+        kepek.join("b.jpg"),
+    ] {
+        std::fs::copy(&minta, ut).map_err(|h| h.to_string())?;
+    }
+    std::fs::write(
+        gyorstar.join(crate::elso_inditas::FIGYELT_FAJL),
+        format!("{}\n", figyelt.display()),
+    )
+    .map_err(|h| h.to_string())?;
+    Ok(Hely {
+        _alap: alap,
+        gyorstar,
+        figyelt,
+        kepek,
+        home,
+    })
+}
+
+/// A program képfájllal indítva, ahogy a `futtat` teszi.
+fn inditas(hely: &Hely, kep: PathBuf) -> Result<Proba, String> {
+    let mut proba = Proba::uj(800)?;
+    proba.ablak.set_size(PhysicalSize::new(800, 800));
+    // az induló program állapota üres: a próbagép hat kitalált képe kikerül
+    proba.kezelo.allapot.borrow_mut().konyvtar_uritese();
+    proba.kezelo.modell.ujraepit();
+    proba.app.global::<GyorsNezoAllapot>().set_aktiv(true);
+    proba.app.window().set_fullscreen(true);
+    let home = hely.home.clone();
+    // ahogy a `main`; a hiányzó képet az értelmező elveti, azt nyersen adjuk tovább
+    let kep = crate::beallitas::inditasi_celok(std::slice::from_ref(&kep), &hely.kepek)
+        .0
+        .unwrap_or(kep);
+    proba
+        .kezelo
+        .gyorsnezo_indit(kep, hely.gyorstar.clone(), None, move || {
+            Kornyezet::proba(&home)
+        });
+    Ok(proba)
+}
+
+fn utemben_varj(
+    proba: &mut Proba,
+    mit: &str,
+    feltetel: impl Fn(&Proba) -> bool,
+) -> Result<(), String> {
+    let veg = Instant::now() + Duration::from_secs(20);
+    while Instant::now() < veg {
+        slint::platform::update_timers_and_animations();
+        proba.kezelo.utem(&proba.app);
+        if feltetel(proba) {
+            return Ok(());
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    Err(format!("időtúllépés: {mit}"))
+}
+
+fn utemek(proba: &mut Proba, idotartam: Duration) {
+    let veg = Instant::now() + idotartam;
+    while Instant::now() < veg {
+        slint::platform::update_timers_and_animations();
+        proba.kezelo.utem(&proba.app);
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+fn mappak(proba: &Proba) -> Vec<PathBuf> {
+    let allapot = proba.kezelo.allapot.borrow();
+    (0..allapot.mappak.len())
+        .filter_map(|sorszam| allapot.mappa_ut(sorszam))
+        .collect()
+}
+
+fn kijelolt_utak(proba: &Proba) -> Vec<PathBuf> {
+    let idk = proba.kijelolt();
+    let allapot = proba.kezelo.allapot.borrow();
+    idk.iter()
+        .filter_map(|&id| allapot.fotok.get(id).map(|f| f.ut.clone()))
+        .collect()
+}
+
+fn nezett_ut(proba: &Proba) -> Option<PathBuf> {
+    let allapot = proba.kezelo.allapot.borrow();
+    let id = allapot.nezo_horgony()?;
+    allapot.fotok.get(id).map(|f| f.ut.clone())
+}
+
+fn gyorsnezoben(hely: &Hely, kep: &Path) -> Result<Proba, String> {
+    let mut proba = inditas(hely, kep.to_path_buf())?;
+    utemben_varj(&mut proba, "a gyorsnéző megnyílása", |p| {
+        p.app.get_nezo_nyitva()
+    })?;
+    Ok(proba)
+}
+
+#[test]
+fn a_gyorsnezo_inditasa_csak_a_kep_mappajat_olvassa_es_nem_ir_indexet() -> Result<(), String> {
+    let hely = hely("932-halasztott-indulas")?;
+    let kep = hely.kepek.join("a.jpg");
+    let mut proba = gyorsnezoben(&hely, &kep)?;
+    utemek(&mut proba, Duration::from_millis(500));
+
+    assert_eq!(mappak(&proba), std::slice::from_ref(&hely.kepek));
+    assert_eq!(nezett_ut(&proba), Some(kep));
+    assert!(proba.app.global::<GyorsNezoAllapot>().get_kovetkezo_van());
+    assert!(
+        !hely.gyorstar.join(INDEX_FAJL).exists(),
+        "a gyorsnéző nem írhatja át az indexet a kép mappájára"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_gyorsnezobol_esc_utan_a_rendes_konyvtar_indul() -> Result<(), String> {
+    let hely = hely("932-halasztott-esc")?;
+    let mut proba = gyorsnezoben(&hely, &hely.kepek.join("a.jpg"))?;
+    proba.ablak.dispatch_event(WindowEvent::KeyPressed {
+        text: Key::Escape.into(),
+    });
+    utemben_varj(&mut proba, "a rendes könyvtár", |p| {
+        p.kezelo.kesz_az_indulas() && !p.app.get_nezo_nyitva()
+    })?;
+    utemek(&mut proba, Duration::from_millis(300));
+
+    assert!(!proba.app.window().is_fullscreen());
+    assert!(!proba.app.global::<GyorsNezoAllapot>().get_aktiv());
+    assert_eq!(mappak(&proba), std::slice::from_ref(&hely.figyelt));
+    assert_eq!(kijelolt_utak(&proba), Vec::<PathBuf>::new());
+    Ok(())
+}
+
+#[test]
+fn a_szerkesztes_utan_a_konyvtarban_a_nezett_kep_van_kijelolve() -> Result<(), String> {
+    let hely = hely("932-halasztott-szerkesztes")?;
+    let mut proba = gyorsnezoben(&hely, &hely.kepek.join("a.jpg"))?;
+    let kovetkezo = kozep(800, 523.0, 738.0, 28.0, 30.0);
+    proba.kattint(kovetkezo.0, kovetkezo.1, &[]);
+    let nezett = hely.kepek.join("b.jpg");
+    assert_eq!(nezett_ut(&proba), Some(nezett.clone()));
+
+    let szerkesztes = kozep(800, 351.0, 744.0, 119.0, 19.0);
+    proba.kattint(szerkesztes.0, szerkesztes.1, &[]);
+    utemben_varj(
+        &mut proba,
+        "a nézett kép kijelölése a könyvtárban",
+        |p| kijelolt_utak(p) == [nezett.clone()],
+    )?;
+
+    assert!(!proba.app.window().is_fullscreen());
+    assert!(!proba.app.get_nezo_nyitva());
+    let mut vart = vec![hely.figyelt.clone(), hely.kepek.clone()];
+    let mut lett = mappak(&proba);
+    vart.sort();
+    lett.sort();
+    assert_eq!(
+        lett, vart,
+        "a figyelt mappa megmarad, a kép mappája bekerül"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_gyorsnezo_csak_fotok_kozott_lapoz_a_konyvtarba_a_teljes_mappa_kerul() -> Result<(), String> {
+    let hely = hely("932-halasztott-fotok")?;
+    // név szerint a két fotó közé esnek
+    for nev in ["a2.nef", "a3.mp4"] {
+        std::fs::write(hely.kepek.join(nev), b"tesztadat").map_err(|h| h.to_string())?;
+    }
+    let mut proba = gyorsnezoben(&hely, &hely.kepek.join("a.jpg"))?;
+    let kovetkezo = kozep(800, 523.0, 738.0, 28.0, 30.0);
+    proba.kattint(kovetkezo.0, kovetkezo.1, &[]);
+    let nezett = hely.kepek.join("b.jpg");
+    assert_eq!(nezett_ut(&proba), Some(nezett.clone()));
+    assert!(!proba.app.global::<GyorsNezoAllapot>().get_kovetkezo_van());
+
+    let szerkesztes = kozep(800, 351.0, 744.0, 119.0, 19.0);
+    proba.kattint(szerkesztes.0, szerkesztes.1, &[]);
+    utemben_varj(&mut proba, "a kép kijelölése a könyvtárban", |p| {
+        kijelolt_utak(p) == [nezett.clone()]
+    })?;
+    let a_mappaban = proba
+        .kezelo
+        .allapot
+        .borrow()
+        .fotok
+        .iter()
+        .filter(|foto| foto.ut.parent() == Some(hely.kepek.as_path()))
+        .count();
+    assert_eq!(a_mappaban, 4, "a könyvtárba a teljes mappa kerül");
+    Ok(())
+}
+
+#[test]
+fn a_figyelt_mappa_kepenel_a_szerkesztes_nem_veszi_fel_ketszer() -> Result<(), String> {
+    let hely = hely("932-halasztott-figyelt")?;
+    let kep = hely.figyelt.join("f.jpg");
+    let mut proba = gyorsnezoben(&hely, &kep)?;
+    let szerkesztes = kozep(800, 351.0, 744.0, 119.0, 19.0);
+    proba.kattint(szerkesztes.0, szerkesztes.1, &[]);
+    utemben_varj(&mut proba, "a kép kijelölése a könyvtárban", |p| {
+        kijelolt_utak(p) == [kep.clone()]
+    })?;
+    utemek(&mut proba, Duration::from_millis(300));
+
+    assert_eq!(mappak(&proba), std::slice::from_ref(&hely.figyelt));
+    Ok(())
+}
+
+#[test]
+fn a_hianyzo_inditokep_a_konyvtarat_mutatja() -> Result<(), String> {
+    let hely = hely("932-halasztott-hianyzo")?;
+    let mut proba = inditas(&hely, hely.kepek.join("nincs.jpg"))?;
+    utemben_varj(&mut proba, "a könyvtár a hiányzó kép után", |p| {
+        !p.app.global::<GyorsNezoAllapot>().get_aktiv() && p.kezelo.kesz_az_indulas()
+    })?;
+
+    assert!(!proba.app.get_nezo_nyitva());
+    assert!(!proba.app.window().is_fullscreen());
+    assert_eq!(mappak(&proba), std::slice::from_ref(&hely.figyelt));
+    Ok(())
+}
+
+#[test]
+fn a_mentesi_hiba_visszaallitja_a_csillagot_es_hibasavot_ir() -> Result<(), String> {
+    let (mut proba, _alap, mappa) = gyorsnezo(800, 2)?;
+    let _orzo =
+        crate::gyorsnezo_932::bekot(&proba.app, &proba.kezelo.allapot, &proba.kezelo.modell);
+    // mappa a fájl helyén: a csillag mentése nem sikerülhet
+    std::fs::create_dir(mappa.join(".picasa.ini")).map_err(|h| h.to_string())?;
+    let csillag = kozep(800, 702.0, 744.0, 28.0, 19.0);
+    proba.kattint(csillag.0, csillag.1, &[]);
+    assert!(proba.app.global::<GyorsNezoAllapot>().get_csillagos());
+
+    varj("a mentési hiba megjelenése", || {
+        !proba.app.global::<HibasavAllapot>().get_szoveg().is_empty()
+    })?;
+    let szoveg = proba.app.global::<HibasavAllapot>().get_szoveg();
+    assert!(szoveg.starts_with("A csillag nem menthető"), "{szoveg}");
+    assert!(!proba.app.global::<GyorsNezoAllapot>().get_csillagos());
+    assert!(!proba
+        .kezelo
+        .allapot
+        .borrow()
+        .csillag_e(&mappa.join("2.jpg")));
+    Ok(())
+}
+
+#[test]
+fn a_gyorsnezo_a_mappa_szelen_nem_lapoz_tovabb() -> Result<(), String> {
+    let (mut proba, _alap, _mappa) = gyorsnezo(800, 0)?;
+    let elozo = kozep(800, 473.0, 739.0, 29.0, 30.0);
+    let kovetkezo = kozep(800, 523.0, 738.0, 28.0, 30.0);
+    proba.kattint(elozo.0, elozo.1, &[]);
+    assert_eq!(proba.kezelo.allapot.borrow().nezo_horgony(), Some(0));
+    for vart in 1..6 {
+        proba.kattint(kovetkezo.0, kovetkezo.1, &[]);
+        assert_eq!(proba.kezelo.allapot.borrow().nezo_horgony(), Some(vart));
+    }
+    assert!(!proba.app.global::<GyorsNezoAllapot>().get_kovetkezo_van());
+    proba.kattint(kovetkezo.0, kovetkezo.1, &[]);
+    assert_eq!(proba.kezelo.allapot.borrow().nezo_horgony(), Some(5));
+    Ok(())
+}
+
+#[test]
+fn a_gyorsnezo_lejatszas_gombja_elinditja_a_vetitest() -> Result<(), String> {
+    let (mut proba, _alap, _mappa) = gyorsnezo(800, 0)?;
+    let lejatszas = kozep(800, 494.0, 733.0, 39.0, 35.0);
+    proba.kattint(lejatszas.0, lejatszas.1, &[]);
+    varj("a vetítés elindulása", || {
+        proba.app.global::<DiavetitesAllapot>().get_nyitva()
+    })?;
+    Ok(())
+}

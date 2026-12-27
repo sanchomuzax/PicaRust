@@ -7,6 +7,8 @@ use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::time::Duration;
 
+use slint::ComponentHandle;
+
 use crate::belyeg_szerkesztes::Szerkesztesek;
 use crate::AppWindow;
 
@@ -45,6 +47,11 @@ impl ForgatasFigyelo {
             while let Ok(valasz) = csatorna.valasz.try_recv() {
                 self.ismert = Some(valasz);
             }
+        }
+        if app.global::<crate::GyorsNezoAllapot>().get_aktiv()
+            && app.global::<crate::GyorsNezoAllapot>().get_forgatas_helyi()
+        {
+            return;
         }
         let Some((ut, forgatas)) = &self.ismert else {
             return;

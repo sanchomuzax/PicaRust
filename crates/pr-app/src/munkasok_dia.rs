@@ -60,6 +60,24 @@ fn mentett(ut: &Path) -> Mentett {
     }
 }
 
+/// A kép teljes felbontásban, a mentett lánccal, vágással és felirattal, a `forgatas` szerint
+/// állítva; a méret a forgatás előtti, vágott képé. A gyorsnéző nagyított nézetéhez (#932).
+pub(crate) fn teljes_mentett_kep(ut: &Path, forgatas: u8) -> Result<(Pixelek, (u32, u32)), String> {
+    let Mentett {
+        lanc,
+        crop,
+        blokkok,
+    } = mentett(ut);
+    let forras = dekodolt_forras(ut, (u32::MAX, u32::MAX))?;
+    let (kep, _) = crate::szerkeszto_tar::megnyitott_kep(&forras, &lanc, crop.as_deref());
+    let meret = kep.dimensions();
+    let kep = crate::nezo_felirat::felirattal_teljes_meretben(kep, &blokkok).into();
+    Ok((
+        belyeg_szerkesztes::forgat_es_tukroz(kep, forgatas.into(), 0),
+        meret,
+    ))
+}
+
 /// A felirat a lánc után, a `rotate=` előtt kerül a képbe.
 fn dia_kep(ut: &Path) -> Result<Pixelek, String> {
     let Mentett {

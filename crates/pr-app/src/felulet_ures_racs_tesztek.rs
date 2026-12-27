@@ -90,6 +90,7 @@ impl Proba {
             eredmeny_ki: eredmeny_ki.clone(),
             munkak,
             gyoker: gyoker(),
+            gyorsinditas: Default::default(),
             gyorstar: None,
             elso_inditas: None,
             csak_gyoker: false,
