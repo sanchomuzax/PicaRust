@@ -6,7 +6,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-pub const SHEMA_VERZIO: i64 = 9;
+pub const SHEMA_VERZIO: i64 = 10;
 const ALBUMDATUM_TABLA: &str = "CREATE TABLE album_timeline_dates (
     token TEXT PRIMARY KEY NOT NULL,
     date TEXT NOT NULL
@@ -21,6 +21,10 @@ const HELYI_URES_ALBUMOK_TABLA: &str = "CREATE TABLE IF NOT EXISTS local_empty_a
     use_music INTEGER NOT NULL DEFAULT 0,
     music_file TEXT NOT NULL DEFAULT ''
 );";
+const SZIN_TABLA: &str = "CREATE TABLE IF NOT EXISTS kepek_szin_tokenek (
+    ut BLOB PRIMARY KEY NOT NULL, meret INTEGER NOT NULL,
+    mtime_ns INTEGER NOT NULL, tokenek TEXT NOT NULL, avgcolor INTEGER);
+CREATE INDEX IF NOT EXISTS kepek_szin_tokenek_tokenek ON kepek_szin_tokenek(tokenek);";
 static KOVETKEZO_AZONOSITO: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -89,6 +93,19 @@ pub(super) fn schema_migral(kapcsolat: &mut Connection) -> Result<(), rusqlite::
         if tarolt_verzio(&tx)? == 8 {
             tx.execute_batch(HELYI_URES_ALBUMOK_TABLA)?;
             tx.pragma_update(None, "user_version", 9)?;
+        }
+        tx.commit()?;
+    }
+    if tarolt_verzio(kapcsolat)? == 9 {
+        // a szín tábla és az átlagos szín oszlop itt, zár alatt bővül (#935)
+        let tx = kapcsolat.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        if tarolt_verzio(&tx)? == 9 {
+            tx.execute_batch(SZIN_TABLA)?;
+            let oszlopok = tabla_oszlopok(&tx, "kepek_szin_tokenek")?;
+            if !oszlopok.iter().any(|oszlop| oszlop.0 == "avgcolor") {
+                tx.execute_batch("ALTER TABLE kepek_szin_tokenek ADD COLUMN avgcolor INTEGER;")?;
+            }
+            tx.pragma_update(None, "user_version", 10)?;
         }
         tx.commit()?;
     }
@@ -349,6 +366,7 @@ pub(super) fn schema_letrehoz(kapcsolat: &mut Connection) -> Result<(), crate::H
             keywords_iptc TEXT
          );
          {HELYI_URES_ALBUMOK_TABLA}
+         {SZIN_TABLA}
          CREATE INDEX kepek_mappa ON kepek(mappa);
          CREATE VIRTUAL TABLE kepek_keresesi_fts USING fts5(nev);
          {ARC_TABLAK}

@@ -105,6 +105,8 @@ pub enum Parancs {
     Poszter,
     /// A mappa áthelyezése (#937); igaz, ha a mappasor vagy a mappafa helyi menüjéből.
     MappaAthelyezes(bool),
+    /// Mappa rendezése (#935): a mód és igaz értékkel a jobb kattintott mappa.
+    MappaRendezes(&'static str, bool),
     /// A Mappa tulajdonságai ablak (#968); igaz, ha a mappasor helyi menüjéből.
     MappaTulajdonsag(bool),
     /// Létrehozás > Beállítás háttérképként… (#930).
@@ -130,6 +132,9 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
     }
     if let Some(parancs) = crate::szovegmenu_felulet::tetel_parancsa(azonosito) {
         return Some(Parancs::SzovegMenu(parancs));
+    }
+    if let Some(parancs) = crate::felulet::mappa_rendezes_felulet::tetel_modja(azonosito) {
+        return Some(Parancs::MappaRendezes(parancs.0, parancs.1));
     }
     if let Some(meret) = crate::indexkep_meret::menu_meret(azonosito) {
         return Some(Parancs::IndexkepMeret(meret));
@@ -250,7 +255,8 @@ fn torles_engedelyezett(album: bool, nezo: bool, kijeloles: bool) -> bool {
 
 fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
     match parancs {
-        Parancs::Kilepes | Parancs::Gyujtemeny(_) => true,
+        // a rendezési tételeken a PicasaPy QML-jében sincs engedélyezési feltétel
+        Parancs::Kilepes | Parancs::Gyujtemeny(_) | Parancs::MappaRendezes(..) => true,
         Parancs::Mappa(azonosito) => crate::mappa_muveletek::menu_muvelet(azonosito)
             .is_some_and(|(muvelet, cel)| allapot.mappa_menu.engedelyezett(muvelet, cel)),
         // a jobb kattintás kijelölése a következő ütemben érvényesül, ezért ott nem feltétel
@@ -623,6 +629,9 @@ pub(crate) fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
             .global::<MenuAllapot>()
             .invoke_effektus_kerve(azonosito.into()),
         Parancs::SzovegMenu(parancs) => szovegmenu_felulet::vegrehajt(app, parancs),
+        Parancs::MappaRendezes(mod_ertek, helyi) => {
+            crate::felulet::mappa_rendezes_felulet::indit(app, mod_ertek, helyi);
+        }
         Parancs::Csoportos(parancs) => app
             .global::<MenuAllapot>()
             .invoke_csoportos_kerve(parancs.azonosito().into()),
