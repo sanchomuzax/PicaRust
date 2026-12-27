@@ -508,15 +508,12 @@ fn megse_gomb_megszakit_es_a_panel_huzhato() -> Eredmeny {
         allapot.get_aktiv() && allapot.get_osszes() == 2 && allapot.get_kesz() == 0,
         "induláskor nem az összes mappa száma látszik"
     );
+    elso_iras_elindult(&mappa)?;
     proba.kattint(926.0, 314.0, &[]); // a Mégse gomb közepe
     panel_vege(&mut proba)?;
-    // Terhelt gépen a kattintás a háttérszál indulását is megelőzheti: ilyenkor az első mappa
-    // érintetlen. Azt, hogy a megkezdett mappa végigíródik, a `megszakitas_a_meg_nem_kezdett_...`
-    // próba rögzíti.
-    let elso = ini(&mappa);
     assert!(
-        elso == nagy || elso.contains("sepia=1;sepia=1;"),
-        "az első mappa félbemaradt"
+        ini(&mappa).contains("sepia=1;sepia=1;"),
+        "az első mappa nem íródott"
     );
     assert!(
         !ini(&mappa2).contains("sepia"),
@@ -533,6 +530,20 @@ fn megse_gomb_megszakit_es_a_panel_huzhato() -> Eredmeny {
     assert_eq!(panel(&proba).get_eltolas_y(), 238.0, "az alsó határ");
     huzas(&proba, (760.0, 482.0), (760.0, 2.0));
     assert_eq!(panel(&proba).get_eltolas_y(), -168.0, "a felső határ");
+    Ok(())
+}
+/// A köteg a megszakítást mappánként, az írás előtt nézi: lassú gépen a kattintás az első mappa
+/// megkezdése elé kerülhet (#1029). A háttérszál eseménykezelés nélkül halad, ezért itt sűrűn
+/// lehet nézni, hogy az első mappa írása elindult-e.
+fn elso_iras_elindult(mappa: &Path) -> Eredmeny {
+    let mappak = std::collections::HashSet::from([mappa.to_path_buf()]);
+    let veg = Instant::now() + Duration::from_secs(20);
+    while crate::sajat_iras::allas(&mappak).0 == 0 {
+        if Instant::now() > veg {
+            return Err("időtúllépés: az első mappa írása nem indult el".into());
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    }
     Ok(())
 }
 fn huzas(proba: &Proba, (x0, y0): (f32, f32), (x1, y1): (f32, f32)) {
