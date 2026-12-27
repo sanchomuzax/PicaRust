@@ -34,7 +34,7 @@ fn felenged(proba: &Proba, (x, y): (f32, f32)) {
     });
 }
 
-/// A bal gombot `tartas_ms` ideig lenyomva tartja; a próbaóra 10 ms-onként lép. A felengedés
+/// A bal gombot `tartas_ms` ideig lenyomva tartja; a próbaóra tíz ezredmásodperces lépésekben halad. A felengedés
 /// után még 400 ms telik el: addig sem jöhet újabb lépés.
 fn tartott_kattintas(proba: &mut Proba, hely: (f32, f32), tartas_ms: u64) {
     let ora = ProbaOra::megallit();
@@ -151,7 +151,7 @@ fn egy_az_egyben(proba: &mut Proba) {
     proba.ablak.dispatch_event(WindowEvent::PointerExited);
 }
 
-/// Egy képpontos csíkokból a szomszédos képpontok teljes ellentétje csak 1:1-ben marad meg.
+/// Egy képpontos csíkokból a szomszédos képpontok éles különbsége csak 1:1-ben marad meg.
 fn elesen_valtakozik(pontok: &[u8]) -> Result<(), String> {
     let elesek = pontok
         .windows(2)
