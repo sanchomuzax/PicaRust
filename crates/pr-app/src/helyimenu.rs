@@ -113,6 +113,8 @@ pub struct HelyiMenu {
 /// - a nézőmenü Back to Library tétele a könyvtárba visz vissza, mint az Esc billentyű az
 ///   `ui/app.slint` `key-pressed` kezelőjében (`root.vissza()`, a `felulet.rs` `on_vissza`
 ///   hívása). A nézőmenü maga még nincs bekötve (a #357 a rácsot és az oldalsávot köti be);
+/// - a Tulajdonságok panel menüjének dátum tétele a meglévő dátum párbeszédet nyitja, a
+///   kulcsszavak tétele a felület elkészültéig szürke (#972);
 /// - a szövegmező menüjének hat tétele a keresőmezőn és a Picasa-adatátvétel mappamezőjén a
 ///   mezőnek küldött billentyűvel hat (`szovegmenu_felulet`, #516). Az Automatikus kitöltés ezen a
 ///   két mezőn nem látszik, ezért nincs parancsa.
@@ -159,6 +161,7 @@ pub const MUKODO_TETELEK: &[&str] = &[
     "hierMenuLocateOnDisk",
     "hierMenuRemoveFromPicasa",
     "hierMenuMoveFolder",
+    "propertiesMenuAdjustTimestamp",
 ];
 
 /// Végrehajtja-e már a PicaRust ezt a tételt.

@@ -78,17 +78,268 @@ fn a_tulgorgetett_racs_a_lista_vegere_all_vissza() -> Result<(), String> {
 fn az_egerkerek_keppontra_pontosan_gorgeti_a_racsot() -> Result<(), String> {
     let mut proba = Proba::hosszu_mappa()?;
     proba.kezelo.utem(&proba.app);
-    let position = LogicalPosition::new(RACS_BAL + 100.0, RACS_TETEJE + 200.0);
+    let sor = proba.app.get_racs_sor_magassag();
+    // az üres terület kezelője: a fejlécsor fölött egy valódi fok (60 egység) egy rácssor
+    gorget(&mut proba, RACS_BAL + 100.0, RACS_TETEJE + 60.0, -60.0);
+    assert_eq!(proba.app.get_gorgetes(), -sor);
+    // képen is pontosan egy sor, két átfedő kezelő sem léptet kétszer
+    gorget(&mut proba, RACS_BAL + 100.0, RACS_TETEJE + 200.0, -60.0);
+    assert_eq!(proba.app.get_gorgetes(), -2.0 * sor);
+    // több egymás utáni fok együtt több sort lép
+    gorget(&mut proba, RACS_BAL + 100.0, RACS_TETEJE + 200.0, -60.0);
+    assert_eq!(proba.app.get_gorgetes(), -3.0 * sor);
+    Ok(())
+}
 
+// A #972 próbái: a görgő léptetése és a Tulajdonságok panel menüje, valódi eseményekkel.
+use slint::platform::PointerEventButton;
+use slint::{Model, VecModel};
+
+use crate::munkasok::{Foto, Mappa};
+use crate::{IdobelyegAllapot, MenuAllapot, TulajdonsagAllapot, TulajdonsagSor};
+use std::path::PathBuf;
+
+fn gorget(proba: &mut Proba, x: f32, y: f32, delta_y: f32) {
     proba
         .app
         .window()
         .dispatch_event(WindowEvent::PointerScrolled {
-            position,
+            position: LogicalPosition::new(x, y),
             delta_x: 0.0,
-            delta_y: -120.0,
+            delta_y,
         });
+    proba.kezelo.utem(&proba.app);
+}
 
-    assert_eq!(proba.app.get_gorgetes(), -120.0);
+#[test]
+fn a_mappalista_gorgetese_a_szomszed_mappahoz_lep() -> Result<(), String> {
+    let mut proba = Proba::ket_mappas()?;
+    // harmadik mappa, évszám sorral a lista közepén: egy 2024-es mappa, évszám, két 2023-as mappa
+    let mappa = |nev: &str, ido: i128| Mappa {
+        ut: PathBuf::from(nev),
+        nev: nev.to_string(),
+        fotok: vec![Foto {
+            ut: PathBuf::from(format!("{nev}/0.jpg")),
+            meret: 1,
+            mtime_ns: ido,
+        }],
+    };
+    let (uj, regi) = (1_704_067_200_000_000_000, 1_672_531_200_000_000_000);
+    proba
+        .kezelo
+        .allapot
+        .borrow_mut()
+        .hozzaad(mappa("harmadik", regi), 1);
+    let sorok = [
+        mappa("album", uj),
+        mappa("masodik", regi),
+        mappa("harmadik", regi),
+    ];
+    proba
+        .kezelo
+        .oldalsav_kezelo
+        .borrow_mut()
+        .alkalmaz_mappak(&proba.app, &sorok);
+    proba.kezelo.modell.ujraepit();
+    assert!(proba.app.get_mappak().iter().any(|sor| sor.fajta == "year"));
+    proba.kep_kattintas(0, &[])?;
+    assert_eq!(proba.aktiv_mappa_ut().as_deref(), Some("album"));
+    let y = proba.app.get_mappafejlec_y() + 33.0;
+    // fél fok még nem lép, a második fél gyűjtve az évszám soron át lép
+    gorget(&mut proba, 60.0, y, -30.0);
+    assert_eq!(proba.aktiv_mappa_ut().as_deref(), Some("album"));
+    gorget(&mut proba, 60.0, y, -30.0);
+    assert_eq!(proba.aktiv_mappa_ut().as_deref(), Some("masodik"));
+    // egy eseményben két fok két mappát lép, a szélén megáll
+    gorget(&mut proba, 60.0, y, 120.0);
+    assert_eq!(proba.aktiv_mappa_ut().as_deref(), Some("album"));
+    gorget(&mut proba, 60.0, y, -120.0);
+    assert_eq!(proba.aktiv_mappa_ut().as_deref(), Some("harmadik"));
+    gorget(&mut proba, 60.0, y, -60.0);
+    assert_eq!(proba.aktiv_mappa_ut().as_deref(), Some("harmadik"));
+    gorget(&mut proba, 60.0, y, 60.0);
+    assert_eq!(proba.aktiv_mappa_ut().as_deref(), Some("masodik"));
+    Ok(())
+}
+
+fn jobb_kattint(proba: &mut Proba, x: f32, y: f32) {
+    let hely = LogicalPosition::new(x, y);
+    let ablak = proba.app.window();
+    for esemeny in [
+        WindowEvent::PointerMoved { position: hely },
+        WindowEvent::PointerPressed {
+            position: hely,
+            button: PointerEventButton::Right,
+        },
+        WindowEvent::PointerReleased {
+            position: hely,
+            button: PointerEventButton::Right,
+        },
+    ] {
+        ablak.dispatch_event(esemeny);
+    }
+    proba.kezelo.utem(&proba.app);
+}
+
+/// A panel listáján felülről lefelé jobb kattint, amíg a keresett tétel menüje meg nem nyílik.
+fn panel_menut_keres(proba: &mut Proba, azonosito: &str) -> bool {
+    let teto = proba.app.global::<MenuAllapot>().get_magassag() + 75.0;
+    for lepes in 0..40 {
+        jobb_kattint(proba, 800.0, teto + lepes as f32 * 5.0);
+        let menu = proba.app.global::<MenuAllapot>();
+        if menu.get_nyitott() == 1005 {
+            let talalt = menu
+                .get_panelek()
+                .iter()
+                .flat_map(|panel| panel.tetelek.iter().collect::<Vec<_>>())
+                .any(|tetel| tetel.azonosito == azonosito);
+            if talalt {
+                return true;
+            }
+            menu.invoke_zarj();
+        }
+    }
+    false
+}
+
+/// A panel egyetlen sora a megadott legyen. A panel a saját modelljét minden ütemben visszateszi,
+/// ezért a sor abba kerül, a kijelölt kép valódi adatainak megérkezése után.
+fn panel_sorok(proba: &mut Proba, cimke: &str) -> Result<(), String> {
+    let hatarido = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    let sorok = loop {
+        proba.kezelo.utem(&proba.app);
+        let sorok = proba.app.global::<TulajdonsagAllapot>().get_sorok();
+        if sorok.row_count() > 0 {
+            break sorok;
+        }
+        if std::time::Instant::now() > hatarido {
+            return Err("a kijelölt kép adatai nem érkeztek meg".to_string());
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    };
+    sorok
+        .as_any()
+        .downcast_ref::<VecModel<TulajdonsagSor>>()
+        .ok_or_else(|| "a panel sorai nem a várt modellben állnak".to_string())?
+        .set_vec(vec![TulajdonsagSor {
+            cimke: cimke.into(),
+            ertek: "érték".into(),
+        }]);
+    proba.kezelo.utem(&proba.app);
+    assert_eq!(
+        sorok
+            .row_data(0)
+            .map(|sor| sor.cimke.to_string())
+            .as_deref(),
+        Some(cimke),
+        "a panel felülírta a próba sorát"
+    );
+    proba.menut_rajzol();
+    Ok(())
+}
+
+/// A dátum tételének rajza a futó PicasaPy `propertiesMenuAdjustTimestamp` tételéhez mérve; a
+/// felirat nélküli sáv ellenpróbája mutatja, hogy az 5%-os határ fogja a hiányzó szöveget.
+fn datum_tetel_kepe(proba: &Proba, x: u32, y: u32) -> Result<(), String> {
+    let mut puffer = vec![slint::Rgb8Pixel::default(); 1000 * 680];
+    proba.ablak.request_redraw();
+    proba.ablak.draw_if_needed(|rajzolo| {
+        rajzolo.render(&mut puffer, 1000);
+    });
+    let referencia =
+        crate::kepernyokep::picasapy_referencia_fajl("picasapy-tulajdonsagok/menu-datum.png")?;
+    let picasapy = image::open(referencia)
+        .map_err(|hiba| hiba.to_string())?
+        .into_rgb8();
+    let (szel, mag) = picasapy.dimensions();
+    let picarust = image::RgbImage::from_fn(szel, mag, |kx, ky| {
+        let pont = puffer[((y + ky) * 1000 + x + kx) as usize];
+        image::Rgb([pont.r, pont.g, pont.b])
+    });
+    let ures = image::RgbImage::from_pixel(szel, mag, *picasapy.get_pixel(szel - 3, 3));
+    let osszes = (szel * mag) as usize;
+    let elteres = |kep: &image::RgbImage| -> Result<usize, String> {
+        Ok(crate::kepernyokep::kepek_osszevetese(kep, &picasapy, 64)?.eltero_pixel)
+    };
+    let (eltero, felirat_nelkul) = (elteres(&picarust)?, elteres(&ures)?);
+    let jelentes = format!(
+        "FELULETHUSEG: panel-menu-datum terulet={x},{y},{szel}x{mag} kuszob=64 eltero={eltero}/{osszes}\n"
+    );
+    std::io::Write::write_all(&mut std::io::stdout(), jelentes.as_bytes())
+        .map_err(|hiba| hiba.to_string())?;
+    assert!(eltero * 100 <= osszes * 5, "eltérés: {eltero}/{osszes}");
+    assert!(
+        felirat_nelkul * 100 > osszes * 5,
+        "a határ nem fogja a hiányzó feliratot: {felirat_nelkul}/{osszes}"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_tulajdonsagok_panel_jobb_gombja_csak_a_datum_es_kulcsszavak_soron_nyit_menut(
+) -> Result<(), String> {
+    let mut proba = Proba::uj_gyorstarral(680, PathBuf::from(".tmp/972-fiok"))?;
+    proba.kep_kattintas(0, &[])?;
+    proba.menupont_kattintas("menuView", "menuViewProperties")?;
+    assert!(proba.app.global::<TulajdonsagAllapot>().get_nyitva());
+
+    // más soron nincs menü
+    panel_sorok(&mut proba, "Fájlméret")?;
+    assert!(!panel_menut_keres(
+        &mut proba,
+        "propertiesMenuAdjustTimestamp"
+    ));
+    assert!(!panel_menut_keres(&mut proba, "propertiesMenuEditTags"));
+
+    // a kulcsszavak tétele szürke, a panel valódi kulcsszavak területén nyílik a menü
+    panel_sorok(&mut proba, "Fájlméret")?;
+    jobb_kattint(&mut proba, 900.0, 552.0);
+    assert_eq!(proba.app.global::<MenuAllapot>().get_nyitott(), 1005);
+    let tetel = proba
+        .app
+        .global::<MenuAllapot>()
+        .get_panelek()
+        .iter()
+        .flat_map(|panel| panel.tetelek.iter().collect::<Vec<_>>())
+        .find(|tetel| tetel.azonosito == "propertiesMenuEditTags")
+        .ok_or_else(|| "nincs kulcsszavak tétel".to_string())?;
+    assert_eq!(tetel.felirat.as_str(), "Szerkesztési címkék");
+    assert!(tetel.tiltott, "a kulcsszavak tétele nem szürke");
+    proba.app.global::<MenuAllapot>().invoke_zarj();
+
+    // a dátum tétele a meglévő párbeszédet nyitja valódi kattintással
+    panel_sorok(&mut proba, "Fényképezőgép dátuma")?;
+    proba.menupontok.borrow_mut().retain(|m| m.0 == -1);
+    assert!(panel_menut_keres(
+        &mut proba,
+        "propertiesMenuAdjustTimestamp"
+    ));
+    proba.menut_rajzol();
+    let (panel, sor) = proba
+        .app
+        .global::<MenuAllapot>()
+        .get_panelek()
+        .iter()
+        .enumerate()
+        .find_map(|(panel, adat)| {
+            adat.tetelek
+                .iter()
+                .position(|tetel| tetel.azonosito == "propertiesMenuAdjustTimestamp")
+                .map(|sor| (panel, sor))
+        })
+        .ok_or_else(|| "nincs dátum tétel".to_string())?;
+    let (_, _, x, y, szelesseg, magassag) = proba
+        .menupontok
+        .borrow()
+        .iter()
+        .find(|(p, s, ..)| *p == panel as i32 && *s == sor as i32)
+        .copied()
+        .ok_or_else(|| "nem rajzolódott ki a dátum tétel".to_string())?;
+    datum_tetel_kepe(&proba, x as u32, y as u32)?;
+    proba.kattint(x + szelesseg / 2.0, y + magassag / 2.0, &[]);
+    assert!(
+        proba.app.global::<IdobelyegAllapot>().get_nyitva(),
+        "a dátum tétele nem nyitotta meg a párbeszédet"
+    );
     Ok(())
 }

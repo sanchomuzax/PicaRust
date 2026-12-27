@@ -38,6 +38,11 @@ export struct Sor {
     cellak: [Cella],
 }
 
+// A görgő egy valódi foka 60 egység a Slintben, a rács és a mappalista közösen ezt használja (#972)
+export global GorgoAllando {
+    out property <length> egy-fok: 60px;
+}
+
 export component Racs inherits Rectangle {
     // a gumikeret nem rajzolódik az oldalsáv fölé és az alsó sávra
     clip: true;
@@ -87,6 +92,14 @@ export component Racs inherits Rectangle {
     // a lista teljes magassága (`elrendezes::sor_teteje`); a `Flickable` ehhez határol
     pure callback lista-magassag(length, int) -> length;
 
+    // PicasaPy `LightboxFeed.qml` (#972): a görgő egy foka egy rácssor, a kisebb érték arányos
+    function gorgo-leptet(delta: length) {
+        root.felhasznalo-gorgetett = true;
+        racs.viewport-y = clamp(
+            racs.viewport-y + delta / GorgoAllando.egy-fok * root.racs-sor-magassag,
+            min(0px, racs.height - racs.viewport-height), 0px);
+    }
+
     // Saját sorablak-kezelés: a Slint `ListView` eltérő sormagasságnál átlaggal becsli a görgetést,
     // ezért itt a `viewport-y` valódi képpont, és csak a látható sorok épülnek fel.
     private property <int> elso-sor: root.elso-lathato(racs.viewport-y, root.racs-sor-magassag,
@@ -118,6 +131,18 @@ export component Racs inherits Rectangle {
         // egérhúzás nem görget, a kerék igen (mint a `ScrollView`-nál)
         interactive: false;
         flicked => { root.felhasznalo-gorgetett = true; }
+
+        // a sorok alatti és közötti üres területen is a görgő soronként léptet (#972)
+        TouchArea {
+            x: 0px;
+            y: 0px;
+            width: racs.width;
+            height: racs.viewport-height;
+            scroll-event(esemeny) => {
+                root.gorgo-leptet(esemeny.delta-y);
+                accept
+            }
+        }
 
         for i in root.sor-ablak: Rectangle {
             private property <Sor> sor: root.sorok[root.elso-sor + i];
@@ -384,6 +409,10 @@ export component Racs inherits Rectangle {
                                 self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
                         }
                     }
+                }
+                scroll-event(esemeny) => {
+                    root.gorgo-leptet(esemeny.delta-y);
+                    accept
                 }
                 changed has-hover => {
                     if (!self.has-hover) {

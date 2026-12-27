@@ -172,13 +172,13 @@ fn a_nezet_tulajdonsag_pipaja_a_fiok_nyitott_allapotat_mutatja() -> Result<(), S
     let proba = Proba::uj()?;
     let tulajdonsag = proba.app.global::<crate::TulajdonsagAllapot>();
     tulajdonsag.set_nyitva(false);
-    assert!(!super::pipalt(
+    assert!(!super::pipa::pipalt(
         "menuViewProperties",
         &super::ProgramAllapot::olvas(&proba.app)
     ));
 
     tulajdonsag.set_nyitva(true);
-    assert!(super::pipalt(
+    assert!(super::pipa::pipalt(
         "menuViewProperties",
         &super::ProgramAllapot::olvas(&proba.app)
     ));

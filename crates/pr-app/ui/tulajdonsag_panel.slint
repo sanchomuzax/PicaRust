@@ -21,6 +21,8 @@ export global TulajdonsagAllapot {
     // a lista görgetési állása, a próbák is ezt olvassák
     in-out property <length> gorgetes: 0px;
     callback kapcsol();
+    // a panel jobb gombos menüje (#972): a sor fajtája (dátum vagy kulcsszavak) és a mutató helye
+    callback panel-menu-kerve(string, length, length);
 }
 
 export component TulajdonsagPanel inherits Rectangle {
@@ -105,22 +107,38 @@ export component TulajdonsagPanel inherits Rectangle {
                         spacing: 4px;
                         alignment: start;
 
-                        for sor in root.sorok: VerticalLayout {
+                        for sor in root.sorok: Rectangle {
                             width: parent.width;
-                            spacing: 1px;
-                            Text {
+                            height: sor-oszlop.preferred-height;
+                            sor-oszlop := VerticalLayout {
                                 width: parent.width;
-                                text: sor.cimke;
-                                font-size: 10px;
-                                color: #7a776f;
-                                wrap: word-wrap;
+                                spacing: 1px;
+                                Text {
+                                    width: parent.width;
+                                    text: sor.cimke;
+                                    font-size: 10px;
+                                    color: #7a776f;
+                                    wrap: word-wrap;
+                                }
+                                Text {
+                                    width: parent.width;
+                                    text: sor.ertek;
+                                    font-size: 12px;
+                                    color: #1c1b19;
+                                    wrap: word-wrap;
+                                }
                             }
-                            Text {
-                                width: parent.width;
-                                text: sor.ertek;
-                                font-size: 12px;
-                                color: #1c1b19;
-                                wrap: word-wrap;
+                            // PicasaPy `PropertiesPanel.qml`: jobb gomb csak a dátum és kulcsszavak során nyit menüt (#972)
+                            if sor.cimke == "Fényképezőgép dátuma" || sor.cimke == "Kulcsszavak": TouchArea {
+                                pointer-event(esemeny) => {
+                                    if (esemeny.button == PointerEventButton.right
+                                        && esemeny.kind == PointerEventKind.up) {
+                                        TulajdonsagAllapot.panel-menu-kerve(
+                                            sor.cimke == "Kulcsszavak" ? "kulcsszavak" : "datum",
+                                            self.absolute-position.x + self.mouse-x,
+                                            self.absolute-position.y + self.mouse-y);
+                                    }
+                                }
                             }
                         }
                     }
@@ -198,6 +216,17 @@ export component TulajdonsagPanel inherits Rectangle {
                     overflow: elide;
                     font-size: 12px;
                     color: #1c1b19;
+                }
+                // a kulcsszavak során a jobb gomb is a panel menüjét nyitja (#972)
+                TouchArea {
+                    pointer-event(esemeny) => {
+                        if (esemeny.button == PointerEventButton.right
+                            && esemeny.kind == PointerEventKind.up) {
+                            TulajdonsagAllapot.panel-menu-kerve("kulcsszavak",
+                                self.absolute-position.x + self.mouse-x,
+                                self.absolute-position.y + self.mouse-y);
+                        }
+                    }
                 }
             }
         }

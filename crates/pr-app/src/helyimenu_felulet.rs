@@ -13,7 +13,7 @@ use crate::menusor_felulet::{elerheto, menu_sugo, mnemonik_nelkul};
 use crate::szovegmenu_felulet;
 use crate::{
     gyujtemeny_lista, AppWindow, GyujtemenyAllapot, HelyiMenuAllapot, MenuAllapot, MenuPanel,
-    MenuTetel, TarsitasAllapot,
+    MenuTetel, TarsitasAllapot, TulajdonsagAllapot,
 };
 
 const KEP_MENU: &str = "photoContextMenu";
@@ -27,6 +27,12 @@ const MAPPA_MENU_JEL: i32 = 1001;
 const SZOVEG_MENU_JEL: i32 = 1002;
 const GYUJTEMENY_MENU_JEL: i32 = 1003;
 const NEZO_MENU_JEL: i32 = 1004;
+/// A Tulajdonságok panel menüje (PicasaPy `propertiesPanelContextMenu`, #972).
+const PANEL_MENU: &str = "propertiesPanelContextMenu";
+const PANEL_MENU_JEL: i32 = 1005;
+/// A panel menüjének két feltétele a táblában; a jobb kattintott sor fajtája dönti el.
+const PANEL_KULCSSZAVAK: &str = "panel.currentContextType === \"keywords\"";
+const PANEL_DATUM: &str = "panel.currentContextType === \"date\"";
 /// A rács és a néző menüjének alapértelmezett, félkövér tétele.
 const FELKOVER_TETELEK: [&str; 2] = ["contextMenuOpen", "viewerMenuBackToLibrary"];
 /// A képnek megőrzött eredetijétől függő tételek.
@@ -77,6 +83,8 @@ pub fn program_azonosito(tetel: &str) -> Option<&str> {
 struct Korulmeny<'a> {
     kijelolt_db: i32,
     album_nezet: bool,
+    /// A Tulajdonságok panel jobb kattintott sorának fajtája: a kulcsszavak, a dátum vagy üres.
+    panel_fajta: &'static str,
     /// A jobb kattintott képhez társított programok.
     programok: &'a [Program],
 }
@@ -118,6 +126,8 @@ fn lathato(tetel: &Tetel, k: Korulmeny<'_>) -> bool {
     match tetel.feltetel {
         "" => true,
         EGY_KEP => k.kijelolt_db == 1,
+        PANEL_KULCSSZAVAK => k.panel_fajta == "kulcsszavak",
+        PANEL_DATUM => k.panel_fajta == "datum",
         NEM_NATIV => true,
         NATIV => false,
         VAN_PROGRAM => !k.programok.is_empty(),
@@ -293,6 +303,7 @@ fn korulmeny<'a>(app: &AppWindow, kijelolt_db: i32, programok: &'a [Program]) ->
     Korulmeny {
         kijelolt_db,
         album_nezet: !app.get_aktiv_album().is_empty(),
+        panel_fajta: "",
         programok,
     }
 }
@@ -355,6 +366,7 @@ fn menu_jele(menu: &str) -> i32 {
         NEZO_MENU => NEZO_MENU_JEL,
         szovegmenu_felulet::MENU => SZOVEG_MENU_JEL,
         GYUJTEMENY_MENU => GYUJTEMENY_MENU_JEL,
+        PANEL_MENU => PANEL_MENU_JEL,
         _ => MAPPA_MENU_JEL,
     }
 }
@@ -363,11 +375,18 @@ fn menu_jele(menu: &str) -> i32 {
 /// `SzovegMenuAllapot` már tartalmazza. A párbeszéd mezőjének menüjét a párbeszéd saját rétege
 /// rajzolja.
 pub(crate) fn szoveg_menut_nyit(app: &AppWindow, parbeszed: bool, pont: (f32, f32)) {
-    nyisd(app, szovegmenu_felulet::MENU, 0, pont, parbeszed);
+    nyisd(app, szovegmenu_felulet::MENU, 0, pont, parbeszed, "");
 }
 
 /// A megnevezett helyi menü megnyitása az ablak adott pontján, ennyi kijelölt képre.
-fn nyisd(app: &AppWindow, menu: &str, kijelolt_db: i32, (x, y): (f32, f32), parbeszed: bool) {
+fn nyisd(
+    app: &AppWindow,
+    menu: &str,
+    kijelolt_db: i32,
+    (x, y): (f32, f32),
+    parbeszed: bool,
+    panel_fajta: &'static str,
+) {
     let Some(menu) = helyimenu::menuk().iter().find(|m| m.azonosito == menu) else {
         return;
     };
@@ -379,7 +398,8 @@ fn nyisd(app: &AppWindow, menu: &str, kijelolt_db: i32, (x, y): (f32, f32), parb
     helyi.set_tarsitas_panel(-1);
     let mut panelek = Vec::new();
     // a társított programok a háttérből, a megnyitás után érkeznek
-    let k = korulmeny(app, kijelolt_db, &[]);
+    let mut k = korulmeny(app, kijelolt_db, &[]);
+    k.panel_fajta = panel_fajta;
     let gyoker = panelt_epit(app, menu.tetelek, k, &mut panelek);
     allapot.set_panelek(ModelRc::new(VecModel::from(panelek)));
     helyi.set_panel(gyoker);
@@ -416,11 +436,18 @@ pub fn mintanyitas(app: &AppWindow, nev: &str) -> bool {
             let helyi = app.global::<HelyiMenuAllapot>();
             helyi.set_kep(0);
             helyi.set_kattintott(0);
-            nyisd(app, KEP_MENU, 1, KEP_MINTAHELY, false);
+            nyisd(app, KEP_MENU, 1, KEP_MINTAHELY, false, "");
         }
         MAPPA_MENU => {
             let (x, y) = MAPPA_MINTAHELY;
-            nyisd(app, MAPPA_MENU, 1, (x, app.get_mappafejlec_y() + y), false);
+            nyisd(
+                app,
+                MAPPA_MENU,
+                1,
+                (x, app.get_mappafejlec_y() + y),
+                false,
+                "",
+            );
         }
         _ => return false,
     }
@@ -435,7 +462,7 @@ pub fn bekot(app: &AppWindow) {
     helyi.on_kep_kerve(move |id, kijelolt, x, y| {
         let Some(app) = gyenge.upgrade() else { return };
         let db = kep_jobb_kattintas(&app, id, kijelolt);
-        nyisd(&app, KEP_MENU, db, (x, y), false);
+        nyisd(&app, KEP_MENU, db, (x, y), false, "");
     });
 
     let gyenge = app.as_weak();
@@ -445,8 +472,21 @@ pub fn bekot(app: &AppWindow) {
         let helyi = app.global::<HelyiMenuAllapot>();
         helyi.set_kep(-1);
         helyi.set_kattintott(-1);
-        nyisd(&app, NEZO_MENU, 1, (x, y), false);
+        nyisd(&app, NEZO_MENU, 1, (x, y), false, "");
     });
+
+    // a Tulajdonságok panel jobb gombja (#972): a dátum tétele párbeszédet nyit, a kulcsszavak szürke
+    let gyenge = app.as_weak();
+    app.global::<TulajdonsagAllapot>()
+        .on_panel_menu_kerve(move |fajta, x, y| {
+            let Some(app) = gyenge.upgrade() else { return };
+            let fajta = match fajta.as_str() {
+                "kulcsszavak" => "kulcsszavak",
+                "datum" => "datum",
+                _ => return,
+            };
+            nyisd(&app, PANEL_MENU, 1, (x, y), false, fajta);
+        });
 
     let gyenge = app.as_weak();
     helyi.on_mappa_kerve(move |x, y| {
@@ -459,7 +499,7 @@ pub fn bekot(app: &AppWindow) {
         } else {
             MAPPA_MENU
         };
-        nyisd(&app, menu, 1, (x, y), false);
+        nyisd(&app, menu, 1, (x, y), false, "");
     });
 }
 
