@@ -101,6 +101,22 @@ impl Allapot {
         true
     }
 
+    /// A rejtett mappák azonnali felületi hatása; a mappák `.picasa.ini`-je ettől még külön íródik.
+    pub(crate) fn rejtett_utakat_mappa_alapjan(
+        &self,
+        mappak: &HashSet<PathBuf>,
+    ) -> (HashSet<PathBuf>, HashSet<PathBuf>) {
+        let sajat = self.szures.sajat_rejtettek.clone();
+        let mut rejtettek = sajat.clone();
+        rejtettek.extend(
+            self.fotok
+                .iter()
+                .filter(|foto| mappak.iter().any(|mappa| foto.ut.starts_with(mappa)))
+                .map(|foto| foto.ut.clone()),
+        );
+        (rejtettek, sajat)
+    }
+
     #[cfg(test)]
     pub(crate) fn rejtett_e(&self, ut: &Path) -> bool {
         self.szures.rejtettek.contains(ut)

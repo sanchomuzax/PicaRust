@@ -272,6 +272,28 @@ impl OldalsavKezelo {
             false => MAPPAK_A_LEMEZEN,
         };
         app.global::<GyujtemenyAllapot>().set_hiba("".into());
+        for sor in &mut self.nezet_sorok {
+            if sor.ut == mappa {
+                sor.kategoria = Some(uj.to_owned());
+            }
+        }
+        let ut = std::path::PathBuf::from(&mappa);
+        let mut uj_rejtettek = self.rejtett_mappak.clone();
+        if rejt {
+            uj_rejtettek.insert(ut);
+        } else {
+            uj_rejtettek.remove(&ut);
+        }
+        self.aktiv_elrejtesnel(&uj_rejtettek);
+        self.rejtett_mappak = uj_rejtettek;
+        self.frissit_adatok();
+        self.szinkronizal(app);
+        if let Some(ki) = &self.gyujtemeny.felulet_ki {
+            let mappak = self.rejtett_mappak.iter().cloned().collect();
+            drop(ki.send(FeluletiEsemeny::Mappa(
+                crate::mappa_muveletek::MappaEsemeny::RejtettMappak(mappak),
+            )));
+        }
         self.besorolast_kuld(vec![mappa], Some(uj.to_owned()), Utana::Semmi);
     }
 

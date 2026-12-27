@@ -161,7 +161,8 @@ fn a_fomenubeli_frissites_mappa_nelkul_is_engedelyezett() {
 }
 
 #[test]
-fn az_eltavolitas_kizarja_a_mappat_es_a_lemezhez_nem_nyul() -> Result<(), String> {
+fn az_eltavolitas_a_pontosan_figyelt_mappat_veszi_ki_es_a_lemezhez_nem_nyul() -> Result<(), String>
+{
     let p = Proba::uj("mentes")?;
     let gyoker = p.0.join("kepek");
     let adat = p.0.join("adat");
@@ -191,13 +192,13 @@ fn az_eltavolitas_kizarja_a_mappat_es_a_lemezhez_nem_nyul() -> Result<(), String
 
     assert_eq!(
         mentett.figyelt,
-        [szoveg(&gyoker)],
-        "az alatta figyelt is kikerül"
+        [szoveg(&gyoker), szoveg(&alatta)],
+        "a külön figyelt almappa megmarad"
     );
     assert_eq!(mentett.kizart, [szoveg(&mappa)]);
     assert!(mentett.befoglalo.contains(&szoveg(&gyoker)));
     let figyelt = crate::beallitas_tar::figyelt_gyokerek_beolvas(&adat, &gyoker);
-    assert_eq!(figyelt, [szoveg(&gyoker)]);
+    assert_eq!(figyelt, [szoveg(&gyoker), szoveg(&alatta)]);
     let scanlista = crate::beallitas_tar::scanlista_beolvas(&adat);
     assert_eq!(scanlista.excluded, [szoveg(&mappa)]);
     assert!(scanlista.included.is_empty(), "{:?}", scanlista.included);

@@ -77,6 +77,22 @@ fn bejegyzesek(mappa: &Path) -> Vec<String> {
 }
 
 #[test]
+fn shell_utan_csak_a_notfound_olvasasi_hiba_jelent_sikert() {
+    assert_eq!(
+        super::utolagos_olvasasi_hiba(io::Error::from(io::ErrorKind::NotFound), true),
+        None
+    );
+    assert!(matches!(
+        super::utolagos_olvasasi_hiba(io::Error::from(io::ErrorKind::PermissionDenied), true),
+        Some(MappaHiba::Nem(_))
+    ));
+    assert!(matches!(
+        super::utolagos_olvasasi_hiba(io::Error::from(io::ErrorKind::NotFound), false),
+        Some(MappaHiba::Nem(_))
+    ));
+}
+
+#[test]
 fn a_teljes_mappa_minden_tartalmaval_a_lomtarba_kerul() -> Result<(), String> {
     let p = Proba::uj("teljes")?;
     let mappa = p.0.join("kepek").join("2024 nyár");
@@ -254,6 +270,22 @@ fn sikeres_shell_kodnal_az_eltunt_mappa_siker() -> Result<(), String> {
     let eredmeny = super::lomtarba_eredmenyt_ellenoriz(&mappa, &elemek, Ok(()));
 
     assert_eq!(eredmeny, Ok(None));
+    Ok(())
+}
+
+#[cfg(windows)]
+#[test]
+fn shell_hiba_utan_eltunt_mappa_is_hibauzenetet_ad() -> Result<(), String> {
+    let p = Proba::uj("shell-hiba-eltunt")?;
+    let mappa = p.0.join("kepek").join("nyar");
+    ir(&mappa.join("kep.jpg"), b"kep")?;
+    let elemek = super::mappa_alatti_utak(&mappa).map_err(|hiba| hiba.to_string())?;
+    fs::remove_dir_all(&mappa).map_err(|hiba| hiba.to_string())?;
+
+    let eredmeny =
+        super::lomtarba_eredmenyt_ellenoriz(&mappa, &elemek, Err("Shell hiba".to_owned()));
+
+    assert!(matches!(eredmeny, Err(MappaHiba::Nem(hiba)) if hiba == "Shell hiba"));
     Ok(())
 }
 

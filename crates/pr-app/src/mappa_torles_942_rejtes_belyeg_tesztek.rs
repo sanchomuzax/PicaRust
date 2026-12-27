@@ -65,7 +65,8 @@ fn mappa_torles_942_elrejtes_es_megjelenites_a_mappa_fomenubol() -> Eredmeny942 
 }
 
 #[test]
-fn mappa_torles_942_az_elrejtes_irasi_hibaja_uzenetet_ad_es_a_mappa_marad() -> Eredmeny942 {
+fn mappa_torles_942_az_elrejtes_irasi_hibaja_mellett_a_mappa_azonnal_elrejtve_marad() -> Eredmeny942
+{
     let gyoker = keptar("942-rejtes-hiba", &["2025-tel", "2026-nyar"])?;
     let gyorstar = TesztGyorstar::uj("942-rejtes-hiba-adat")?;
     let kuka = TesztGyorstar::uj("942-rejtes-hiba-kuka")?;
@@ -79,13 +80,12 @@ fn mappa_torles_942_az_elrejtes_irasi_hibaja_uzenetet_ad_es_a_mappa_marad() -> E
     proba.var("a hibaüzenet", |p| {
         !p.app.global::<HibasavAllapot>().get_szoveg().is_empty()
     })?;
-    assert_eq!(proba.mappak(), ["2025-tel", "2026-nyar"]);
-    assert_eq!(proba.lathato(), 2);
+    assert_eq!(proba.mappak(), ["2026-nyar"]);
+    assert_eq!(proba.lathato(), 1);
     Ok(())
 }
 
-/// A főmenü újraolvassa a teljes képtárat, de bélyegképet csak a megnyitott mappának készít
-/// újra: a PicasaPy sem dobja el a többi mappa gyorstárát.
+/// A főmenü a megnyitott mappát frissíti, a többi mappa bélyegkép-gyorstárát megtartja.
 #[test]
 fn mappa_torles_942_a_fomenu_frissites_a_tobbi_mappa_belyegkepet_megtartja() -> Eredmeny942 {
     let gyoker = keptar("942-belyeg-mas", &["2025-tel", "2026-nyar"])?;

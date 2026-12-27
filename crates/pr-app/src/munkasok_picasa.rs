@@ -54,84 +54,6 @@ pub fn indit_mappak_ujratoltes_gyokerekkel(
     }
 }
 
-/// A Mappa főmenü bélyegképfrissítése: a PicasaPy-hoz hasonlóan a teljes képtárat újraolvassa,
-/// bélyegképet pedig a megnyitott mappa képeihez készít újra (a többi mappáé a gyorstárban marad).
-pub(crate) fn indit_teljes_belyeg_ujraolvasas(
-    gyoker: PathBuf,
-    gyorstar: PathBuf,
-    elozo: Vec<Mappa>,
-    aktiv: Option<PathBuf>,
-    ki: Sender<Eredmeny>,
-    csak_gyoker: bool,
-) {
-    let inditas = std::thread::Builder::new()
-        .name("picarust-teljes-belyeg-ujraolvasas".to_owned())
-        .spawn(move || {
-            prioritas::sajat_szal(prioritas::HATTER);
-            let mut beallitas = figyelt_gyokerek::indulo_beallitas(&gyorstar, &gyoker);
-            if csak_gyoker {
-                beallitas = figyelt_gyokerek::csak_a_gyokerekre(beallitas, &gyoker, &[]);
-            }
-            let figyelt = beallitas.befoglalo_gyokerek.clone();
-            let gyokerek = beallitas.figyelt_gyokerek.clone();
-            let kizart = figyelt_gyokerek::kizart_a_sajat_adatmappaval(
-                &beallitas.kizart_gyokerek,
-                &gyorstar,
-            );
-            let _ = ki.send(Eredmeny::InduloBeallitas(beallitas));
-            let mappak =
-                figyelt_gyokerek::fa_beolvas_figyelt_gyokerekkel(&gyoker, &figyelt, &kizart);
-            // csak a most olvasható képek bélyegképe dobható el: az elérhetetlené nem gyártható újra
-            let frissitendo: Vec<PathBuf> = mappak
-                .iter()
-                .filter(|mappa| aktiv.as_ref().is_some_and(|ut| mappa.ut.starts_with(ut)))
-                .flat_map(|mappa| mappa.fotok.iter().map(|foto| foto.ut.clone()))
-                .collect();
-            // a most elérhetetlen mappa a listán marad, mint a figyelő köreiben
-            let mappak = super::mappak_egyesitese(
-                &elozo,
-                pr_scan::Bejaras {
-                    olvashatatlan_mappak: talalat_nelkuli_gyokerek(&gyoker, &gyokerek, &mappak),
-                    mappak,
-                    ..pr_scan::Bejaras::default()
-                },
-            );
-            for ut in &frissitendo {
-                crate::belyeg_szerkesztes::elavult_belyegek_torlese(ut, &gyorstar);
-            }
-            let mut valtozasok = kulonbseg(&elozo, &mappak).meglet_ellenorzessel();
-            if let Some(aktiv) = aktiv.filter(|ut| {
-                !elozo.iter().any(|m| m.ut.starts_with(ut))
-                    && !mappak.iter().any(|m| m.ut.starts_with(ut))
-                    && !ut.is_dir()
-                    && !pr_scan::levalasztottnak_latszik(ut)
-            }) {
-                valtozasok.megszunt_mappak.push(aktiv);
-            }
-            valtozasok.modosult_kepek.extend(frissitendo);
-            valtozasok.modosult_kepek.sort();
-            valtozasok.modosult_kepek.dedup();
-            let _ = ki.send(Eredmeny::Valtozasok { valtozasok, mappak });
-        });
-    if let Err(hiba) = inditas {
-        crate::naplo(&format!(
-            "a teljes bélyegképfrissítés nem indult el: {hiba}"
-        ));
-    }
-}
-
-/// A képtár és a figyelt gyökerek közül azok, amelyekben a bejárás semmit nem talált: a lecsatolt
-/// meghajtóé üres vagy nem létező mappa, a korábbi képei nem törölhetők.
-fn talalat_nelkuli_gyokerek(gyoker: &Path, figyelt: &[String], mappak: &[Mappa]) -> Vec<PathBuf> {
-    figyelt
-        .iter()
-        .map(|ut| figyelt_gyokerek::feloldott_utvonal(Path::new(ut)))
-        .chain(std::iter::once(figyelt_gyokerek::feloldott_gyoker(gyoker)))
-        .filter(|gyoker| !gyoker.as_os_str().is_empty())
-        .filter(|gyoker| !mappak.iter().any(|mappa| mappa.ut.starts_with(gyoker)))
-        .collect()
-}
-
 /// A felületnek szánt új mappafa összevetése a jelenlegi pillanatképpel háttérszálon.
 pub fn indit_mappak_osszevetese(
     regiek: Vec<Mappa>,
@@ -164,8 +86,8 @@ pub fn indit_mappak_osszevetese(
 /// hozzá érkezéskor, így a közben betöltött vagy változott mappák nem vesznek el (#942).
 pub(crate) fn indit_mappa_ujraolvasas(
     ut: PathBuf,
-    gyoker: PathBuf,
-    gyorstar: PathBuf,
+    _gyoker: PathBuf,
+    _gyorstar: PathBuf,
     elozo_resz: Vec<Mappa>,
     kesz: impl FnOnce(PathBuf, pr_scan::Valtozasok, Vec<Mappa>) + Send + 'static,
 ) {
@@ -173,28 +95,32 @@ pub(crate) fn indit_mappa_ujraolvasas(
         .name("picarust-mappa-ujraolvasas".to_owned())
         .spawn(move || {
             prioritas::sajat_szal(prioritas::HATTER);
-            let beallitas = figyelt_gyokerek::indulo_beallitas(&gyorstar, &gyoker);
-            let kizart = figyelt_gyokerek::kizart_a_sajat_adatmappaval(
-                &beallitas.kizart_gyokerek,
-                &gyorstar,
-            )
-            .into_iter()
-            .map(PathBuf::from)
-            .collect::<Vec<_>>();
-            let bejaras = pr_scan::fa_beolvas_hibaval_kizarasokkal(&ut, &kizart);
-            let mut friss_resz = super::mappak_egyesitese(&elozo_resz, bejaras);
-            // a kizárt mappa alatti, külön felvett mappát a bejárás nem éri el: marad, ahogy volt
-            let kulon = |mappa: &&Mappa| {
-                let kizart_alatti = |ki: &PathBuf| ki.starts_with(&ut) && mappa.ut.starts_with(ki);
-                kizart.iter().any(kizart_alatti)
-            };
-            friss_resz.retain(|mappa| !kulon(&mappa));
-            friss_resz.extend(elozo_resz.iter().filter(kulon).cloned());
+            let elozo_cel = elozo_resz.iter().find(|mappa| mappa.ut == ut).cloned();
+            let friss_cel = std::fs::read_dir(&ut).ok().map(|_| Mappa {
+                nev: ut
+                    .file_name()
+                    .unwrap_or(ut.as_os_str())
+                    .to_string_lossy()
+                    .into_owned(),
+                ut: ut.clone(),
+                fotok: pr_scan::mappa_kepei(&ut),
+            });
+            let friss_cel = friss_cel.or(elozo_cel.clone());
+            let mut friss_resz: Vec<Mappa> = elozo_resz
+                .iter()
+                .filter(|mappa| mappa.ut.starts_with(&ut) && mappa.ut != ut)
+                .cloned()
+                .collect();
+            if let Some(mappa) = friss_cel.clone() {
+                friss_resz.push(mappa);
+            }
             friss_resz.sort_by(|bal, jobb| bal.ut.cmp(&jobb.ut));
 
-            let mut valtozasok = kulonbseg(&elozo_resz, &friss_resz).meglet_ellenorzessel();
+            let regi_cel = elozo_cel.into_iter().collect::<Vec<_>>();
+            let uj_cel = friss_cel.into_iter().collect::<Vec<_>>();
+            let mut valtozasok = kulonbseg(&regi_cel, &uj_cel).meglet_ellenorzessel();
             valtozasok.modosult_kepek.extend(
-                friss_resz
+                uj_cel
                     .iter()
                     .flat_map(|mappa| mappa.fotok.iter().map(|foto| foto.ut.clone())),
             );

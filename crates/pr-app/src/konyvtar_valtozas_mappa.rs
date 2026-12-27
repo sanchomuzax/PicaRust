@@ -32,6 +32,12 @@ impl Kezelo {
             }
             MappaEsemeny::Eltavolitva(_, Err(hiba)) => hibat_mutat(app, &hiba),
             MappaEsemeny::Eltavolitas(ut) => self.eltavolitast_indit(app, ut),
+            MappaEsemeny::RejtettMappak(mappak) => {
+                let mappak: std::collections::HashSet<_> = mappak.into_iter().collect();
+                let (rejtettek, sajat) =
+                    self.allapot.borrow().rejtett_utakat_mappa_alapjan(&mappak);
+                self.racs_rejtett_adatai(app, rejtettek, sajat);
+            }
             MappaEsemeny::Eltavolitva(ut, Ok(mentett)) => {
                 let Mentett {
                     figyelt,
@@ -45,23 +51,16 @@ impl Kezelo {
             }
             MappaEsemeny::BelyegFrissites(ut) => self.belyegeket_torol(&ut),
             MappaEsemeny::TeljesFrissites => {
-                if let Some(gyorstar) = self.gyorstar.clone() {
-                    let aktiv = self
-                        .oldalsav_kezelo
-                        .borrow()
-                        .modell
-                        .aktiv_ut()
-                        .map(PathBuf::from);
-                    crate::munkasok::picasa::indit_teljes_belyeg_ujraolvasas(
-                        self.gyoker.clone(),
-                        gyorstar,
-                        self.sorban_allokkal(self.teljes_konyvtar()),
-                        aktiv,
-                        self.eredmeny_ki.clone(),
-                        self.csak_gyoker,
-                    );
-                } else {
+                if self.gyorstar.is_none() {
                     hibat_mutat(app, "A képtár nem olvasható újra: nincs adatmappa.");
+                } else if let Some(aktiv) = self
+                    .oldalsav_kezelo
+                    .borrow()
+                    .modell
+                    .aktiv_ut()
+                    .map(PathBuf::from)
+                {
+                    self.mappa_ujraolvasas_indit(aktiv);
                 }
             }
             // a frissítés nem törlés: a leválasztott meghajtó mappája a listán marad
@@ -74,6 +73,13 @@ impl Kezelo {
 
     /// A mappa az almappáival együtt lekerül a képtárról, a rácsról és az oldalsávról.
     fn mappa_eltunt(&mut self, app: &AppWindow, ut: &Path) {
+        let aktiv = self
+            .oldalsav_kezelo
+            .borrow()
+            .modell
+            .aktiv_ut()
+            .filter(|aktiv| Path::new(aktiv).starts_with(ut))
+            .map(str::to_owned);
         let mut betoltott = self.teljes_konyvtar();
         let mut teljes = self.sorban_allokkal(betoltott.clone());
         let mut valtozasok = Valtozasok::default();
@@ -88,6 +94,11 @@ impl Kezelo {
         teljes.retain(|mappa| !mappa.ut.starts_with(ut));
         betoltott.retain(|mappa| !mappa.ut.starts_with(ut));
         self.konyvtarat_cserel(app, &valtozasok, teljes, Some(&betoltott));
+        if let Some(aktiv) = aktiv {
+            let mut oldalsav = self.oldalsav_kezelo.borrow_mut();
+            oldalsav.modell.kijelol_utat(&aktiv);
+            oldalsav.szinkronizal(app);
+        }
     }
 
     fn mappa_ujraolvasas_indit(&self, ut: PathBuf) {
@@ -167,7 +178,7 @@ impl Kezelo {
         let utak: Vec<PathBuf> = self
             .teljes_konyvtar()
             .into_iter()
-            .filter(|mappa| mappa.ut.starts_with(ut))
+            .filter(|mappa| mappa.ut == ut)
             .flat_map(|mappa| mappa.fotok.into_iter().map(|foto| foto.ut))
             .collect();
         let ki = self.felulet_ki.clone();

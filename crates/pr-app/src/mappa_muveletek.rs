@@ -123,7 +123,8 @@ impl TorlesiHiba {
     pub(crate) fn uj(ut: &Path, szoveg: String) -> Self {
         Self {
             szoveg,
-            eltunt: !ut.is_dir() && !pr_scan::levalasztottnak_latszik(ut),
+            eltunt: matches!(fs::symlink_metadata(ut), Err(hiba) if hiba.kind() == io::ErrorKind::NotFound)
+                && !pr_scan::levalasztottnak_latszik(ut),
         }
     }
 }
@@ -136,10 +137,12 @@ pub(crate) enum MappaEsemeny {
     Torolve(PathBuf, Result<(), TorlesiHiba>),
     /// A felhasználó jóváhagyta az eltávolítást.
     Eltavolitas(PathBuf),
+    /// A mappamenü rejtési kérése után a felületi rácsban is azonnal érvényesített rejtett lista.
+    RejtettMappak(Vec<PathBuf>),
     /// Az eltávolítás mentése véget ért.
     Eltavolitva(PathBuf, Result<Mentett, String>),
     BelyegFrissites(PathBuf),
-    /// A Mappa főmenü teljes újraolvasása.
+    /// A Mappa főmenü frissítési kérése; a kijelölt mappán hat (#942).
     TeljesFrissites,
     /// A mappa képeinek gyorstárazott bélyegképe törlődött.
     BelyegekTorolve(PathBuf),
@@ -208,7 +211,11 @@ pub(crate) fn eltavolitas_mentese(
 
     figyelt_lista_olvashato(gyorstar)?;
     let regi = figyelt_gyokerek_beolvas(gyorstar, gyoker);
-    let figyelt: Vec<String> = regi.iter().filter(|ut| !alatta(ut)).cloned().collect();
+    let figyelt: Vec<String> = regi
+        .iter()
+        .filter(|ut| feloldott_utvonal(Path::new(ut)) != cel)
+        .cloned()
+        .collect();
 
     let scan_cel = gyorstar.join(SCANLIST_FAJL);
     let regi_scan = fs::read(&scan_cel).ok();
