@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 21 15" width="21" height="15">
+  <!-- PicasaPy viewer-swap-focus.svg: saját rajz, két képkeret és a köztük átnyúló kétfejű nyíl -->
+  <rect x="0.5" y="0.5" width="9" height="14" rx="1" fill="none" stroke="#5D5D5D" stroke-width="1"/>
+  <rect x="11.5" y="0.5" width="9" height="14" rx="1" fill="none" stroke="#5D5D5D" stroke-width="1"/>
+  <path d="M4 7.5 L8.5 4.5 L8.5 6.5 L12.5 6.5 L12.5 4.5 L17 7.5 L12.5 10.5 L12.5 8.5 L8.5 8.5 L8.5 10.5 Z"
+        fill="#5D5D5D"/>
+</svg>

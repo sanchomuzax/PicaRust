@@ -1,12 +1,43 @@
-//! A rács kijelölő parancsai: csillagozottak, minden kép, megfordítás, és az ezek alapjául
-//! szolgáló csoport.
+//! A rács kijelölő parancsai: kattintás, csillagozottak, minden kép, megfordítás, és az ezek
+//! alapjául szolgáló csoport.
 
+use crate::kijeloles::CsoportTartomany;
 use crate::AppWindow;
 
 use super::csoport::{csoport_sorbol, csoport_tartomany, mappa_a_kepnel};
 use super::Kezelo;
 
 impl Kezelo {
+    /// A képkattintás a kijelölésen. Keresés közben a Shift-tartomány a látott sorrendet
+    /// követi, mert az ott eltér az azonosítókétól (#935).
+    pub(super) fn kattintast_alkalmaz(
+        &mut self,
+        id: usize,
+        ctrl: bool,
+        shift: bool,
+        csoport: Option<CsoportTartomany>,
+    ) {
+        let latott = {
+            let allapot = self.allapot.borrow();
+            let horgony = self.kijeloles.horgony().or(self.kijeloles.kurzor());
+            horgony
+                .filter(|_| shift && allapot.szurt())
+                .and_then(|horgony| allapot.latszo_tartomany(horgony, id))
+        };
+        match latott {
+            Some((idk, veg)) => self.kijeloles.tartomanyt_jelol(idk, veg),
+            None => self.kijeloles.kattintas(id, ctrl, shift, csoport),
+        }
+    }
+
+    /// Keresés közben a tömeges kijelölés listája is a látott sorrendben áll (#935).
+    fn latott_sorrendbe(&mut self) {
+        let allapot = self.allapot.borrow();
+        if allapot.szurt() {
+            self.kijeloles.latott_sorrendbe(|id| allapot.foto_helye(id));
+        }
+    }
+
     /// A fejléc ☆ gombja a PicasaPy `selectStarred()` szerint (paraméter nélkül hívódik): a
     /// csoportot a kijelölés vagy a mostani mappa adja, nem a megnyomott fejléc. Ha a csoportban
     /// nincs csillagos kép, a kijelölés üres lesz, mint a PicasaPyban.
@@ -17,6 +48,7 @@ impl Kezelo {
         let idk = self.allapot.borrow().csillagos_idk_csoportban(mappa);
         let van_csillagos = !idk.is_empty();
         self.kijeloles.kijelol_listat(idk);
+        self.latott_sorrendbe();
         if van_csillagos {
             self.valassz_mappat_gorgetes_nelkul(app, mappa);
         }
@@ -71,6 +103,7 @@ impl Kezelo {
         self.kijeloles
             .minden_kijeloles(allapot.fotok.len(), csoport);
         drop(allapot);
+        self.latott_sorrendbe();
         self.kijeloles_frissites(app);
     }
 
@@ -100,6 +133,7 @@ impl Kezelo {
         self.kijeloles
             .megfordit_kijelolest(allapot.fotok.len(), csoport);
         drop(allapot);
+        self.latott_sorrendbe();
         self.kijeloles_frissites(app);
     }
 }

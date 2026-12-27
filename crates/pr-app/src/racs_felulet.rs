@@ -16,7 +16,7 @@ use crate::racsmodell::{Allapot, RacsModell};
 use crate::{beallitas_tar::tarolt_cella_meret, mappalista_nezet::TaroltErtek};
 use crate::{AppWindow, HelyiMenuAllapot};
 
-use super::{munkasok, Kezelo};
+use super::{mappa_rendezes_felulet as rendezes, munkasok, Kezelo};
 
 #[path = "racs_felulet_csoport.rs"]
 mod csoport;
@@ -425,6 +425,10 @@ impl Kezelo {
                         false,
                     );
                 }
+                FeluletiEsemeny::MappaRendezesKesz(olvasott) => {
+                    rendezes::rendezes_kesz(self, app, olvasott);
+                }
+                FeluletiEsemeny::MappaRendezesHiba(uzenet) => rendezes::hiba(app, uzenet),
                 FeluletiEsemeny::ImportUtaniUjratoltes(gyorstar, importalt_gyokerek) => {
                     munkasok::picasa::indit_mappak_ujratoltes_gyokerekkel(
                         self.gyoker.clone(),
@@ -517,8 +521,9 @@ impl Kezelo {
         if !idk.contains(&lenyomott) {
             return Vec::new();
         }
-        idk.sort_unstable();
         let allapot = self.allapot.borrow();
+        // a látott sorrend: keresés közben ez eltér az azonosítókétól (#935)
+        idk.sort_unstable_by_key(|&id| allapot.foto_helye(id));
         idk.iter()
             .filter_map(|&id| allapot.fotok.get(id).map(|foto| foto.ut.clone()))
             .collect()
@@ -561,7 +566,7 @@ impl Kezelo {
         }
         // A PicasaPy LightboxFeedSelection.qml applyThumbClick (164-173) a levágott végpontra
         // állítja a kurzort, ezért mappahatáron a horgonymappa marad aktív.
-        self.kijeloles.kattintas(
+        self.kattintast_alkalmaz(
             id,
             ctrl,
             shift,

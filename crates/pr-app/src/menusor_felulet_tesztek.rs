@@ -172,13 +172,13 @@ fn a_nezet_tulajdonsag_pipaja_a_fiok_nyitott_allapotat_mutatja() -> Result<(), S
     let proba = Proba::uj()?;
     let tulajdonsag = proba.app.global::<crate::TulajdonsagAllapot>();
     tulajdonsag.set_nyitva(false);
-    assert!(!super::pipalt(
+    assert!(!super::pipa::pipalt(
         "menuViewProperties",
         &super::ProgramAllapot::olvas(&proba.app)
     ));
 
     tulajdonsag.set_nyitva(true);
-    assert!(super::pipalt(
+    assert!(super::pipa::pipalt(
         "menuViewProperties",
         &super::ProgramAllapot::olvas(&proba.app)
     ));
@@ -271,7 +271,8 @@ fn a_tiltas_es_a_pipa_a_program_allapotat_koveti() -> Result<(), String> {
         "menuViewThumbCaptionNone menuViewThumbCaptionFilename ",
         "menuViewThumbCaptionCaption menuViewThumbCaptionTags ",
         "menuViewThumbCaptionResolution menuViewSmallThumbnails menuViewNormalThumbnails ",
-        "menuFolderLocate refresh-thumbnails"
+        "menuFolderLocate menuFolderSortByDate menuFolderSortByName menuFolderSortBySize ",
+        "menuFolderSortReverse refresh-thumbnails"
     )));
     // A PicasaPy az Új album sort sehol nem szürkíti: mappa nélkül az OK ad hibát (#602).
     vart_elo.insert("menuFileNewAlbum".to_string());
@@ -717,5 +718,7 @@ fn a_nyitott_menu_a_sav_alatt_rajzol_a_zart_nem() -> Result<(), String> {
 #[path = "menusor_460_tesztek.rs"]
 mod jegy_460;
 
+#[path = "menusor_rendezes_935_tesztek.rs"]
+mod rendezes_935;
 #[path = "menusor_torles_tesztek.rs"]
 mod torles;

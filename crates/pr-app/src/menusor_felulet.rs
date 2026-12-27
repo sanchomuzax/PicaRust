@@ -9,20 +9,25 @@ use slint::{ComponentHandle, ModelRc, VecModel};
 use std::rc::Rc;
 
 use crate::felulet::csoportos_szerkesztes_felulet::{self, jelek, CsoportosParancs};
-use crate::felulet::importalas_felulet::bezarast_visszatart;
+use crate::felulet::importalas_felulet::kilepest_visszatart;
 use crate::felulet_generalt::{BeallitasokAllapot, DuplikatumAllapot, ImportalasAllapot};
 use crate::felulet_generalt::{KeresoAllapot, RejtettJelszoAllapot};
 use crate::gyorsbill::{self, Felulet, Hatokor, Kotes, Nezettipus, ParancsAzonosito};
 use crate::lemezen_megkeres_felulet::{megnyitott_mappa, Cel};
 use crate::mappalista_nezet::MenuTetel as MappanezetTetel;
-use crate::menusor::{self, Fajta, Tetel};
+use crate::menusor;
 use crate::szovegmenu_felulet::{self, SzovegParancs};
 use crate::{
     naplo, AppWindow, AthelyezesAllapot, DiavetitesAllapot, GyujtemenyAllapot, HelyiMenuAllapot,
-    IdorendAllapot, MentesAllapot, MenuAllapot, MenuCim, MenuPanel, MenuTetel, NezetMenuAllapot,
+    IdorendAllapot, MentesAllapot, MenuAllapot, NezetMenuAllapot,
     TarsitasAllapot,
 };
-use pipa::pipalt;
+use panelek::menuk;
+pub use panelek::mnemonik_nelkul;
+pub(crate) use panelek::menu_sugo;
+
+#[path = "menusor_panelek.rs"]
+mod panelek;
 
 #[path = "menusor_felulet_pipa.rs"]
 mod pipa;
@@ -109,6 +114,8 @@ pub enum Parancs {
     Poszter,
     /// A mappa áthelyezése (#937); igaz, ha a mappasor vagy a mappafa helyi menüjéből.
     MappaAthelyezes(bool),
+    /// Mappa rendezése (#935): a mód és igaz értékkel a jobb kattintott mappa.
+    MappaRendezes(&'static str, bool),
     /// A Mappa tulajdonságai ablak (#968); igaz, ha a mappasor helyi menüjéből.
     MappaTulajdonsag(bool),
     /// Létrehozás > Beállítás háttérképként… (#930).
@@ -137,6 +144,9 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
     }
     if let Some(parancs) = crate::szovegmenu_felulet::tetel_parancsa(azonosito) {
         return Some(Parancs::SzovegMenu(parancs));
+    }
+    if let Some(parancs) = crate::felulet::mappa_rendezes_felulet::tetel_modja(azonosito) {
+        return Some(Parancs::MappaRendezes(parancs.0, parancs.1));
     }
     if let Some(meret) = crate::indexkep_meret::menu_meret(azonosito) {
         return Some(Parancs::IndexkepMeret(meret));
@@ -261,7 +271,11 @@ fn torles_engedelyezett(album: bool, nezo: bool, kijeloles: bool) -> bool {
 
 fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
     match parancs {
-        Parancs::Kilepes | Parancs::Gyujtemeny(_) | Parancs::CsillagozottakKijelolese => true,
+        // a rendezési tételeken a PicasaPy QML-jében sincs engedélyezési feltétel
+        Parancs::Kilepes
+        | Parancs::Gyujtemeny(_)
+        | Parancs::MappaRendezes(..)
+        | Parancs::CsillagozottakKijelolese => true,
         // a helyi menü sosem szürke, a billentyű célképét a kötéstábla dönti el; vetítés alatt
         // a PicasaPy-ban csak a tükrözés billentyűje él
         Parancs::KepJel(p) => !allapot.diavetites_fut || matches!(p, CsoportosParancs::Tukrozes(_)),
@@ -402,109 +416,6 @@ pub fn elerheto(app: &AppWindow, azonosito: &str) -> bool {
         .is_some_and(|parancs| engedelyezett(&parancs, &ProgramAllapot::olvas(app)))
 }
 
-/// A felirat a `&` gyorsbetűjel nélkül (a `&&` egyetlen `&`).
-pub fn mnemonik_nelkul(felirat: &str) -> String {
-    felirat
-        .split("&&")
-        .map(|resz| resz.replace('&', ""))
-        .collect::<Vec<_>>()
-        .join("&")
-}
-
-/// A feltételes és a futásidőben épülő tételeknek ma nincs forrásuk, ezért nem látszanak.
-fn lathato(tetel: &Tetel) -> bool {
-    tetel.feltetel.is_empty() && tetel.fajta != Fajta::Dinamikus
-}
-
-/// A tételek paneljét (előtte az almenüikét) a `panelek` végére teszi, és a sorszámát adja.
-/// A `lejjebb` a panel saját soraira szól, az almenüikre nem.
-fn panelt_epit(
-    tetelek: &[Tetel],
-    allapot: &ProgramAllapot,
-    panelek: &mut Vec<MenuPanel>,
-    lejjebb: bool,
-) -> i32 {
-    let sorok: Vec<MenuTetel> = tetelek
-        .iter()
-        .filter(|tetel| lathato(tetel))
-        .map(|tetel| MenuTetel {
-            lejjebb,
-            ..menusor_eleme(tetel, allapot, panelek)
-        })
-        .collect();
-    panelek.push(MenuPanel {
-        tetelek: ModelRc::new(VecModel::from(sorok)),
-        meres_tetelek: ModelRc::default(),
-    });
-    // néhány tucat panel van, a sorszám elfér
-    i32::try_from(panelek.len() - 1).unwrap_or(-1)
-}
-
-fn menusor_eleme(
-    tetel: &Tetel,
-    allapot: &ProgramAllapot,
-    panelek: &mut Vec<MenuPanel>,
-) -> MenuTetel {
-    let almenu = match tetel.fajta {
-        Fajta::Almenu => panelt_epit(tetel.gyerekek, allapot, panelek, false),
-        _ => -1,
-    };
-    let elvalaszto = tetel.fajta == Fajta::Elvalaszto;
-    let mukodik =
-        tetel_parancsa(tetel.azonosito).is_some_and(|parancs| engedelyezett(&parancs, allapot));
-    MenuTetel {
-        azonosito: tetel.azonosito.into(),
-        felirat: mnemonik_nelkul(&crate::programnev::felirat(
-            if tetel.azonosito == "menuFileDelete" && allapot.album_nezet {
-                "Eltávolítás az albumból"
-            } else {
-                tetel.magyar
-            },
-        ))
-        .into(),
-        gyorsbillentyu: tetel.gyorsbillentyu.into(),
-        elvalaszto,
-        tiltott: !elvalaszto && almenu < 0 && !mukodik,
-        sajat: tetel.sajat,
-        sugo: menu_sugo(tetel.sajat).into(),
-        kapcsolhato: tetel.kapcsolhato,
-        pipalt: pipalt(tetel.azonosito, allapot),
-        felkover: false,
-        almenu,
-        lejjebb: false,
-    }
-}
-
-/// A PicasaPy saját menütételének súgója PicaRust névvel.
-pub(crate) fn menu_sugo(sajat: bool) -> String {
-    if sajat {
-        crate::programnev::felirat(
-            "Ez a PicasaPy kiegészítése - az eredeti Picasában nem volt ilyen.",
-        )
-    } else {
-        String::new()
-    }
-}
-
-/// A főmenük címei és az összes panel a program mostani állapota szerint.
-fn menuk(allapot: &ProgramAllapot) -> (Vec<MenuCim>, Vec<MenuPanel>) {
-    let mut panelek = Vec::new();
-    let cimek = menusor::fomenuk()
-        .iter()
-        .map(|menu| MenuCim {
-            azonosito: menu.azonosito.into(),
-            felirat: mnemonik_nelkul(&crate::programnev::felirat(menu.magyar)).into(),
-            panel: panelt_epit(
-                menu.gyerekek,
-                allapot,
-                &mut panelek,
-                menu.azonosito == "menuEdit",
-            ),
-        })
-        .collect();
-    (cimek, panelek)
-}
-
 /// A billentyű feloldásához a program mostani állapota. A keresőmező a saját billentyűit maga
 /// kapja, ezért ide szövegmező fókusza nélkül érkezik esemény (a `kereses_aktiv` csak a mező
 /// fókuszában számítana). Ami még nincs a programban (projektlap, képtálca), az nem aktív.
@@ -637,6 +548,9 @@ pub(crate) fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
             .global::<MenuAllapot>()
             .invoke_effektus_kerve(azonosito.into()),
         Parancs::SzovegMenu(parancs) => szovegmenu_felulet::vegrehajt(app, parancs),
+        Parancs::MappaRendezes(mod_ertek, helyi) => {
+            crate::felulet::mappa_rendezes_felulet::indit(app, mod_ertek, helyi);
+        }
         Parancs::Csoportos(parancs) | Parancs::KepJel(parancs) => app
             .global::<MenuAllapot>()
             .invoke_csoportos_kerve(parancs.azonosito().into()),
@@ -750,10 +664,10 @@ pub fn bekot_kilepessel(app: &AppWindow, kilep: impl Fn() + 'static) {
     let azonnal = Rc::clone(&kilep);
     app.global::<ImportalasAllapot>()
         .on_foablak_kilepes(move || azonnal());
-    // futó import alatt a Kilépés is a bezárási kérdést teszi fel, mint az ablak X gombja (#685)
+    // a Kilépés ugyanazt kérdezi, mint az ablak X gombja (#685 futó import, #955 A/A)
     let gyenge = app.as_weak();
     let kilep = Rc::new(move || {
-        if !bezarast_visszatart(&gyenge) {
+        if !kilepest_visszatart(&gyenge) {
             kilep();
         }
     });

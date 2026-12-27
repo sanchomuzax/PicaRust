@@ -582,15 +582,13 @@ fn gomb_merese(
 }
 
 #[test]
-fn a_lejatszas_es_a_letiltott_ab_aa_rajza_a_picasapy_kepehez_egyezik() -> Result<(), String> {
+fn a_lejatszas_gomb_rajza_a_picasapy_kepehez_egyezik() -> Result<(), String> {
     nagy_vermu_proba(|| {
         let mut pad = FelsosavProba::uj("718-gomb-rajzok")?;
         pad.proba
             .ablak
             .set_size(slint::PhysicalSize::new(1000, 680));
         const LEJATSZAS: (u32, u32, u32, u32) = (410, 37, 83, 29);
-        const AB: (u32, u32, u32, u32) = (831, 41, 38, 22);
-        const AA: (u32, u32, u32, u32) = (869, 41, 38, 22);
         let vagd = |kep: &RgbImage, (x, y, sz, m): (u32, u32, u32, u32)| {
             image::imageops::crop_imm(kep, x, y, sz, m).to_image()
         };
@@ -631,27 +629,6 @@ fn a_lejatszas_es_a_letiltott_ab_aa_rajza_a_picasapy_kepehez_egyezik() -> Result
         egeret_mozgat(&pad.proba, 10.0, 300.0);
         egeret_felenged(&pad.proba, 10.0, 300.0);
 
-        for (nev, hely, x) in [("nezet-ab", AB, 850.0), ("nezet-aa", AA, 888.0)] {
-            egeret_mozgat(&pad.proba, x, 52.0);
-            let ramutatas = pad.proba.rajzol();
-            gomb_merese(
-                &nyugalom,
-                &format!("{nev}-letiltva"),
-                hely,
-                &vagd(&ramutatas, hely),
-                8,
-                &mut hibak,
-            )?;
-            gomb_merese(
-                &ramutatas,
-                &format!("{nev}-letiltva-ramutatas"),
-                hely,
-                &vagd(&nyugalom, hely),
-                8,
-                &mut hibak,
-            )?;
-            egeret_mozgat(&pad.proba, 10.0, 300.0);
-        }
         if hibak.is_empty() {
             Ok(())
         } else {

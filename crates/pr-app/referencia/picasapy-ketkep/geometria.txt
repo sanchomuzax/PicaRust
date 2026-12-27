@@ -1,0 +1,112 @@
+[ab]
+viewerPhotoArea x=294 y=89 w=692 h=456 lathato=True
+viewerImageElotteKeret x=294 y=89 w=342 h=456 lathato=True
+viewerImageKeret x=644 y=89 w=342 h=456 lathato=True
+viewerImageElotte x=294 y=89 w=342 h=456 lathato=True
+viewerImage x=644 y=89 w=342 h=456 lathato=True
+viewerFocusBadge x=489 y=135.75 w=86 h=26 lathato=True
+viewerLayoutOnly1up x=793 y=41 w=38 h=22 lathato=True
+viewerLayoutAb x=831 y=41 w=38 h=22 lathato=True
+viewerLayoutAa x=869 y=41 w=38 h=22 lathato=True
+viewerSwapFocus x=917 y=41 w=34 h=22 lathato=True
+viewerSwapLayout x=956 y=41 w=34 h=22 lathato=True
+viewerFilmstrip x=533 y=38 w=214 h=28 lathato=True
+viewerNextButton x=752 y=36 w=30 h=31 lathato=True
+[ab-jobb]
+viewerPhotoArea x=294 y=89 w=692 h=456 lathato=True
+viewerImageElotteKeret x=294 y=89 w=342 h=456 lathato=True
+viewerImageKeret x=644 y=89 w=342 h=456 lathato=True
+viewerImageElotte x=294 y=89 w=342 h=456 lathato=True
+viewerImage x=644 y=89 w=342 h=456 lathato=True
+viewerFocusBadge x=705 y=135.75 w=86 h=26 lathato=True
+viewerLayoutOnly1up x=793 y=41 w=38 h=22 lathato=True
+viewerLayoutAb x=831 y=41 w=38 h=22 lathato=True
+viewerLayoutAa x=869 y=41 w=38 h=22 lathato=True
+viewerSwapFocus x=917 y=41 w=34 h=22 lathato=True
+viewerSwapLayout x=956 y=41 w=34 h=22 lathato=True
+viewerFilmstrip x=533 y=38 w=214 h=28 lathato=True
+viewerNextButton x=752 y=36 w=30 h=31 lathato=True
+[ab-nagyitva]
+viewerPhotoArea x=294 y=89 w=692 h=456 lathato=True
+viewerImageElotteKeret x=294 y=89 w=342 h=456 lathato=True
+viewerImageKeret x=644 y=89 w=342 h=456 lathato=True
+viewerImageElotte x=329.218 y=183 w=342 h=403 lathato=True
+viewerImage x=644 y=141.5 w=342 h=403 lathato=True
+viewerFocusBadge x=469.125 y=88.5 w=86 h=26 lathato=True
+viewerLayoutOnly1up x=793 y=41 w=38 h=22 lathato=True
+viewerLayoutAb x=831 y=41 w=38 h=22 lathato=True
+viewerLayoutAa x=869 y=41 w=38 h=22 lathato=True
+viewerSwapFocus x=917 y=41 w=34 h=22 lathato=True
+viewerSwapLayout x=956 y=41 w=34 h=22 lathato=True
+viewerFilmstrip x=533 y=38 w=214 h=28 lathato=True
+viewerNextButton x=752 y=36 w=30 h=31 lathato=True
+[ab-fuggoleges]
+viewerPhotoArea x=294 y=89 w=692 h=456 lathato=True
+viewerImageElotteKeret x=294 y=89 w=692 h=224 lathato=True
+viewerImageKeret x=294 y=321 w=692 h=224 lathato=True
+viewerImageElotte x=294 y=89 w=692 h=224 lathato=True
+viewerImage x=294 y=321 w=692 h=224 lathato=True
+viewerFocusBadge x=409 y=260 w=86 h=26 lathato=True
+viewerLayoutOnly1up x=793 y=41 w=38 h=22 lathato=True
+viewerLayoutAb x=831 y=41 w=38 h=22 lathato=True
+viewerLayoutAa x=869 y=41 w=38 h=22 lathato=True
+viewerSwapFocus x=917 y=41 w=34 h=22 lathato=True
+viewerSwapLayout x=956 y=41 w=34 h=22 lathato=True
+viewerFilmstrip x=533 y=38 w=214 h=28 lathato=True
+viewerNextButton x=752 y=36 w=30 h=31 lathato=True
+[aa]
+viewerPhotoArea x=294 y=89 w=692 h=456 lathato=True
+viewerImageElotteKeret x=294 y=89 w=342 h=456 lathato=True
+viewerImageKeret x=644 y=89 w=342 h=456 lathato=True
+viewerImageElotte x=294 y=141.5 w=342 h=403 lathato=True
+viewerImage x=644 y=141.5 w=342 h=403 lathato=True
+viewerFocusBadge x=469.125 y=88.5 w=86 h=26 lathato=True
+viewerLayoutOnly1up x=793 y=41 w=38 h=22 lathato=True
+viewerLayoutAb x=831 y=41 w=38 h=22 lathato=True
+viewerLayoutAa x=869 y=41 w=38 h=22 lathato=True
+viewerSwapFocus x=917 y=41 w=34 h=22 lathato=True
+viewerSwapLayout x=956 y=41 w=34 h=22 lathato=True
+viewerFilmstrip x=533 y=38 w=214 h=28 lathato=True
+viewerNextButton x=752 y=36 w=30 h=31 lathato=True
+[ablak-megse]
+endEditModalityDialog geometria nelkul
+endEditModalityApplyButton x=311.5 y=375 w=163 h=29 lathato=True
+endEditModalityDiscardButton x=482.5 y=375 w=141 h=29 lathato=True
+endEditModalityCancelButton x=631.5 y=375 w=57 h=29 lathato=True
+endEditModalityNeKerdezzenCheck x=311.5 y=334 w=337 h=29 lathato=True
+endEditModalityUzenet x=311.5 y=305 w=320 h=17 lathato=True
+aaUtkozesDialog geometria nelkul
+aaUtkozesElsoButton x=189 y=93 w=38 h=29 lathato=False
+aaUtkozesMasodikButton x=235 y=93 w=46 h=29 lathato=False
+aaUtkozesMegseButton x=289 y=93 w=57 h=29 lathato=False
+aaUtkozesNeKerdezzenCheck x=6 y=52 w=317 h=29 lathato=False
+aaUtkozesUzenet x=6 y=6 w=340 h=34 lathato=False
+parbeszed x=305.5 y=270.0 w=389.0 h=140.0
+[ablak-belepes]
+endEditModalityDialog geometria nelkul
+endEditModalityApplyButton x=356.5 y=375 w=163 h=29 lathato=True
+endEditModalityDiscardButton x=527.5 y=375 w=141 h=29 lathato=True
+endEditModalityCancelButton x=676.5 y=375 w=57 h=29 lathato=False
+endEditModalityNeKerdezzenCheck x=331.5 y=334 w=337 h=29 lathato=True
+endEditModalityUzenet x=331.5 y=305 w=320 h=17 lathato=True
+aaUtkozesDialog geometria nelkul
+aaUtkozesElsoButton x=189 y=93 w=38 h=29 lathato=False
+aaUtkozesMasodikButton x=235 y=93 w=46 h=29 lathato=False
+aaUtkozesMegseButton x=289 y=93 w=57 h=29 lathato=False
+aaUtkozesNeKerdezzenCheck x=6 y=52 w=317 h=29 lathato=False
+aaUtkozesUzenet x=6 y=6 w=340 h=34 lathato=False
+parbeszed x=325.5 y=270.0 w=349.0 h=140.0
+[ablak-aa]
+endEditModalityDialog geometria nelkul
+endEditModalityApplyButton x=356.5 y=346 w=163 h=29 lathato=False
+endEditModalityDiscardButton x=527.5 y=346 w=141 h=29 lathato=False
+endEditModalityCancelButton x=676.5 y=346 w=57 h=29 lathato=False
+endEditModalityNeKerdezzenCheck x=331.5 y=305 w=337 h=29 lathato=False
+endEditModalityUzenet x=331.5 y=276 w=320 h=17 lathato=False
+aaUtkozesDialog geometria nelkul
+aaUtkozesElsoButton x=513 y=383.5 w=38 h=29 lathato=True
+aaUtkozesMasodikButton x=559 y=383.5 w=46 h=29 lathato=True
+aaUtkozesMegseButton x=613 y=383.5 w=57 h=29 lathato=True
+aaUtkozesNeKerdezzenCheck x=330 y=342.5 w=317 h=29 lathato=True
+aaUtkozesUzenet x=330 y=296.5 w=340 h=34 lathato=True
+parbeszed x=324.0 y=261.5 w=352.0 h=157.0
