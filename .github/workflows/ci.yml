@@ -14,7 +14,9 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # A fő ágon a futó ellenőrzés végigmegy (#1053): két külön jó változás együttes hibája csak itt
+  # látszik. A várakozók közül a legfrissebb marad, az a közben beolvadtakat is tartalmazza.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   CARGO_TERM_COLOR: always

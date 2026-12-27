@@ -6,9 +6,11 @@
 //! fájlba, `.picasa.ini`-be vagy adatbázisba: a műveletek csak az engedélyezést és
 //! a kiadott parancsot adják vissza.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
+#[path = "keptalca_felulet.rs"]
+pub mod felulet;
 #[path = "keptalca_parancsok.rs"]
 mod parancsok;
 #[path = "keptalca_regi.rs"]
@@ -238,6 +240,24 @@ impl KepTalca {
         for elem in &mut self.tartalom.elemek {
             if jelolendo.contains(elem.ut.as_path()) {
                 elem.felhasznalt = felhasznalt;
+            }
+        }
+        self.elavult_kerdesek_elvetese();
+    }
+
+    /// Az átnevezett és elmozgatott képek a tálcán az új útvonalukon maradnak (#967).
+    pub fn utakat_atir(&mut self, parok: &[(PathBuf, PathBuf)]) {
+        if parok.is_empty() {
+            return;
+        }
+        let uj: HashMap<&Path, &Path> = parok
+            .iter()
+            .map(|(regi, uj)| (regi.as_path(), uj.as_path()))
+            .collect();
+        let tartalom = &mut self.tartalom;
+        for elem in tartalom.elemek.iter_mut().chain(&mut tartalom.eltunt) {
+            if let Some(ut) = uj.get(elem.ut.as_path()) {
+                elem.ut = ut.to_path_buf();
             }
         }
         self.elavult_kerdesek_elvetese();
