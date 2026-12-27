@@ -592,11 +592,11 @@ pub const KOTESEK: &[Kotes] = &[
     Kotes {
         billentyu: "Ctrl+H",
         parancsazonosito: ParancsAzonosito::KijelolesMegtartasa,
-        hatokor: Hatokor::Talka,
+        hatokor: Hatokor::RacsEsTalka,
         nezettipusok: MINDEN_NEZET,
-        tiltasi_feltetel: TiltoFeltetel::TalcaiKijeloles,
+        tiltasi_feltetel: TiltoFeltetel::KepCel,
         menutetelek: &[],
-        forras: "spec 4.1 0x00732ee0 és 5 Ctrl+H: üres tálcán tiltott",
+        forras: "spec 4.1 0x00732ee0 és 5 Ctrl+H: üres tálcán tiltott; rácsban PicasaPy TrayBar.qml trayKeepSelectionShortcut: kijelöléssel",
     },
     Kotes {
         billentyu: "Ctrl+R",

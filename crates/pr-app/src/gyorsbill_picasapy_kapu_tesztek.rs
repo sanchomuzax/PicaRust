@@ -314,7 +314,6 @@ fn a_qml_kapuk_ures_nezeten_es_kulonleges_forrasokon_elternek_a_spec_modelltol()
         ),
         ("Shift+Delete", 'R', Valtozat::Alap, racs()),
         ("Shift+Delete", 'N', Valtozat::Alap, nezo()),
-        ("Ctrl+H", 'R', Valtozat::Alap, racs()),
         ("Ctrl+H", 'P', Valtozat::Alap, projektlap()),
     ];
     for (billentyu, felulet, valtozat, allapot) in esetek {
@@ -368,10 +367,10 @@ fn a_modell_minden_picasapy_tol_valo_elterese_szerepel_az_elteresek_kozott() {
     assert!(hianyzo.is_empty(), "feljegyzetlen eltérés: {hianyzo:#?}");
 }
 
-/// A spec 4.1 és 5 a `Ctrl+H`-t kizárólag a képtálca helyi menüjéhez köti; a PicasaPy
-/// `TrayBar.qml` rácsbeli kötése nem kerül át a modellbe.
+/// A `Ctrl+H` a rácsban a kijelölést tartja meg (PicasaPy `TrayBar.qml`
+/// `trayKeepSelectionShortcut`: kijelöléssel, nézőn és szövegmezőn kívül).
 #[test]
-fn a_ctrl_h_a_racsban_nem_old_fel_talcai_parancsot() {
+fn a_ctrl_h_a_racsban_a_kijelolest_tartja_meg() {
     for nezettipus in [
         Nezettipus::Mappa,
         Nezettipus::Album,
@@ -383,8 +382,8 @@ fn a_ctrl_h_a_racsban_nem_old_fel_talcai_parancsot() {
         };
         assert_eq!(
             parancs("Ctrl+H", allapot),
-            None,
-            "spec 4.1 és 5: {allapot:?}"
+            Some(super::ParancsAzonosito::KijelolesMegtartasa),
+            "{allapot:?}"
         );
     }
     let kijeloles_nelkul = Allapot {

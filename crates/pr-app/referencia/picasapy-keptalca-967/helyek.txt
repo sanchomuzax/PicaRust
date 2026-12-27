@@ -1,0 +1,9 @@
+trayScratchBack=5,595,345x81
+trayHoldButton=309,600,34x22
+trayClearButton=309,622,34x20
+trayAddToButton=309,649,34x22
+menu_hatter=309,560,202x89
+menu_tartalom=310,561,200x87
+urites_hatter=308,296,385x87
+urites_igen=503,354,109x29
+urites_megse=620,354,57x29

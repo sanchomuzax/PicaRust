@@ -28,7 +28,11 @@ const SZOVEG_MENU_JEL: i32 = 1002;
 const GYUJTEMENY_MENU_JEL: i32 = 1003;
 const NEZO_MENU_JEL: i32 = 1004;
 /// A rács és a néző menüjének alapértelmezett, félkövér tétele.
-const FELKOVER_TETELEK: [&str; 2] = ["contextMenuOpen", "viewerMenuBackToLibrary"];
+const FELKOVER_TETELEK: [&str; 3] = [
+    "contextMenuOpen",
+    "viewerMenuBackToLibrary",
+    "trayMenuViewAndEdit",
+];
 /// A képnek megőrzött eredetijétől függő tételek.
 const VISSZAALLITAS_TETELEK: [&str; 2] = ["contextMenuRevert", "viewerMenuRevert"];
 
@@ -61,6 +65,8 @@ const PROGRAMOK_HELYE: &str = "contextMenuOpenWithInstantiator";
 const PROGRAM_TETEL: &str = "contextMenuOpenWithApp";
 /// Az „Áthelyezés gyűjteménybe” almenü saját gyűjteményeinek helye (#904).
 const GYUJTEMENYEK_HELYE: &str = "folderContextMenuMoveToCollectionRepeater";
+/// A tálca „Albumhoz adás” menüje saját albumainak helye (#967).
+const TALCA_ALBUMOK_HELYE: &str = "trayAddToAlbumItem-csoport";
 
 /// A programtétel azonosítójában a program; a tétel mintájánál (`contextMenuOpenWithApp`) üres.
 pub fn program_azonosito(tetel: &str) -> Option<&str> {
@@ -194,6 +200,8 @@ fn sorok(
         } else if tetel.azonosito == GYUJTEMENYEK_HELYE {
             let nevek = app.global::<GyujtemenyAllapot>().get_nevek();
             sorok.extend(nevek.iter().map(|nev| gyujtemeny_eleme(app, &nev)));
+        } else if tetel.azonosito == TALCA_ALBUMOK_HELYE {
+            sorok.extend(crate::keptalca::felulet::album_tetelek());
         } else if tetel.fajta != Fajta::Dinamikus {
             if lathato(tetel, k) {
                 sorok.push(menu_eleme(app, tetel, k, panelek));
@@ -379,6 +387,7 @@ fn nyisd(app: &AppWindow, menu: &str, kijelolt_db: i32, (x, y): (f32, f32), parb
     let helyi = app.global::<HelyiMenuAllapot>();
     helyi.set_parbeszed_menu(parbeszed);
     helyi.set_tarsitas_panel(-1);
+    helyi.set_felfele(false);
     let mut panelek = Vec::new();
     // a társított programok a háttérből, a megnyitás után érkeznek
     let k = korulmeny(app, kijelolt_db, &[]);
@@ -392,6 +401,13 @@ fn nyisd(app: &AppWindow, menu: &str, kijelolt_db: i32, (x, y): (f32, f32), parb
         app.global::<TarsitasAllapot>()
             .invoke_menu_nyilt(helyi.get_kattintott());
     }
+}
+
+/// A képtálca két menüje (#967): a helyi menü a mutatónál, az „Albumhoz adás” menü a gombja
+/// fölött.
+pub(crate) fn talca_menut_nyit(app: &AppWindow, menu: &str, pont: (f32, f32), felfele: bool) {
+    nyisd(app, menu, 1, pont, false);
+    app.global::<HelyiMenuAllapot>().set_felfele(felfele);
 }
 
 /// Bezárja a helyi menüt, ha nyitva van; a menüsor menüjéhez nem nyúl.
