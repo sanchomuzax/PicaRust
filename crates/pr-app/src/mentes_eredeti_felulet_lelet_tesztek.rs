@@ -304,30 +304,63 @@ fn menu_ellenproba(
                 .zip(vart_hely)
                 .all(|(sajat, vart)| sajat.abs_diff(vart) <= 2)
     };
-    // a kirajzolt sor a felirat nélkül: a sötét képpontok helyén a sor háttere áll
-    let hatter = *sajat_sor.get_pixel(sz - 2, ma / 2);
-    let mut felirat_nelkul = sajat_sor.clone();
-    for keppont in felirat_nelkul.pixels_mut() {
-        if keppont.0.iter().all(|c| *c < 90) {
-            *keppont = hatter;
-        }
-    }
-    let ures = sotet_tinta(&felirat_nelkul);
-    let ures_db = ures.0;
-    let sor = format!(
-        "ellenproba {nev} felirat nelkul tinta={ures_db} (felirattal {sajat_db}, vart {vart_db})\n"
-    );
-    jo(std::io::stdout().write_all(sor.as_bytes()))?;
     assert!(vart_db > 0, "{nev}: a mérés képén nincs felirat");
     assert!(
         egyezik((sajat_db, sajat_hely)),
         "{nev} felirata eltér: {sajat_db} {sajat_hely:?}, várt {vart_db} {vart_hely:?}"
     );
+    // a felirat szűk területe a mérce tintája körül
+    let [bal, fent, jobb, lent] = vart_hely;
+    let felirat = (
+        bal.saturating_sub(2),
+        fent.saturating_sub(2),
+        jobb - bal + 5,
+        lent - fent + 5,
+    );
+    let hatter = *sajat_sor.get_pixel(sz - 2, ma / 2);
+    let ures_sor = RgbImage::from_pixel(sz, ma, hatter);
+    let osszes = felirat.2 * felirat.3;
+    let feliratos = turt_elteres(&sajat_sor, &ref_sor, felirat);
+    let ures = turt_elteres(&ures_sor, &ref_sor, felirat);
+    let sor = format!(
+        "ellenproba {nev} turt=1px eltero={feliratos}/{osszes} felirat nelkul={ures}/{osszes}\n"
+    );
+    jo(std::io::stdout().write_all(sor.as_bytes()))?;
     assert!(
-        !egyezik(ures),
-        "{nev}: a mérés felirat nélkül is egyezést ad"
+        feliratos * 100 <= osszes * TURT_KUSZOB_SZAZALEK,
+        "{nev}: a felirat képe eltér: {feliratos}/{osszes}"
+    );
+    assert!(
+        ures * 100 > osszes * TURT_KUSZOB_SZAZALEK,
+        "{nev}: a képmérés felirat nélkül is átmegy: {ures}/{osszes}"
     );
     Ok(())
+}
+
+/// A menüfelirat képmérésének küszöbe: a mért eltérés 8%, felirat nélkül 27%.
+const TURT_KUSZOB_SZAZALEK: u32 = 15;
+
+/// Eltérő képpontok 1 képpont tűréssel: egyezik, ha a másik kép 3x3-as környezetében van
+/// 64-en belüli párja. Az Open Sans a Slintben 1 képponttal máshová raszterezhet, mint a Qt-ben
+/// (#419), a tűrés nélküli összevetés ezért a hiányzó feliratot sem venné észre.
+fn turt_elteres(a: &RgbImage, b: &RgbImage, (x, y, sz, ma): (u32, u32, u32, u32)) -> u32 {
+    let fedett = |egyik: &RgbImage, masik: &RgbImage, px: u32, py: u32| {
+        let szin = egyik.get_pixel(px, py).0;
+        (py.saturating_sub(1)..=py + 1).any(|ny| {
+            (px.saturating_sub(1)..=px + 1).any(|nx| {
+                masik.get_pixel_checked(nx, ny).is_some_and(|masik_szin| {
+                    szin.iter()
+                        .zip(masik_szin.0)
+                        .all(|(egy, ket)| egy.abs_diff(ket) <= 64)
+                })
+            })
+        })
+    };
+    let eltero = (y..y + ma)
+        .flat_map(|py| (x..x + sz).map(move |px| (px, py)))
+        .filter(|&(px, py)| !fedett(a, b, px, py) || !fedett(b, a, px, py))
+        .count();
+    u32::try_from(eltero).unwrap_or(u32::MAX)
 }
 
 fn sotet_tinta(kep: &RgbImage) -> (usize, [u32; 4]) {
@@ -487,6 +520,11 @@ fn haladas_felirat_tintaja(panel: &RgbImage) -> (usize, [u32; 4]) {
 
 #[test]
 fn a_visszaallitas_haladasjelzoje_latszik_a_muvelet_alatt() -> Eredmeny {
+    // a kép mérése a felirat pontos szövegét nem különbözteti meg, azt a forrás őrzi
+    assert!(
+        include_str!("../ui/hibasav.slint").contains("? \"Fájlok visszaállítása\""),
+        "a visszaállítási haladásjelző felirata eltér"
+    );
     let mut pad = Pad::mentett_kijelolve("vissza-haladas")?;
     let (odaert, elenged) = kapu::beallit(&pad.mappa.join("kep.jpg"));
     visszaallitas_kerdes_megnyitasa(&mut pad)?;
@@ -600,15 +638,15 @@ fn a_visszavonas_utan_a_gyorstar_nem_ad_regi_belyegkepet() -> Eredmeny {
 
     visszaallitas_kerdes_megnyitasa(&mut pad)?;
     pad.egerrel(pad.vissza_gomb_helye("undo"));
-    pad.var("a visszavonás befejeződött", |p| {
-        p.keszen() && p.ini().is_ok_and(|ini| ini.contains("filters=sepia=1;"))
+    // a visszavonásnak nincs haladásjelzője, és a gyorstár az ini után ürül: magára a törlésre
+    // várunk
+    pad.var("a régi bélyegkép eltűnt a gyorstárból", |p| {
+        p.keszen()
+            && p.ini().is_ok_and(|ini| ini.contains("filters=sepia=1;"))
+            && fs::read(&regi).ok().as_deref() != Some(b"regi".as_slice())
     })?;
 
     assert_eq!(meret_es_ido(&kep)?, elotte, "azonos méret és idő");
-    // a háttérszál az ini kiírása után, a haladásjelző megjelenése előtt is dolgozhat még
-    pad.var("a régi bélyegkép eltűnt a gyorstárból", |_| {
-        fs::read(&regi).ok().as_deref() != Some(b"regi".as_slice())
-    })?;
     Ok(())
 }
 

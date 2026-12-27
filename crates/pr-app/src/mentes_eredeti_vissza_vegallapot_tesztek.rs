@@ -122,6 +122,11 @@ impl Proba {
 
     /// A lemezállapot a PicasaPy `nev` forgatókönyvének végállapota.
     fn egyezik(&self, nev: &str, vart_kep: &[u8]) -> Eredmeny {
+        self.egyezik_tobblettel(nev, vart_kep, &[])
+    }
+
+    /// Mint az `egyezik`, de az eredetik ini-jében a `tobblet` sorai is ott vannak.
+    fn egyezik_tobblettel(&self, nev: &str, vart_kep: &[u8], tobblet: &[&str]) -> Eredmeny {
         let merce = |fajl: &str| -> Result<Vec<u8>, String> {
             let ut =
                 picasapy_referencia_fajl(&format!("picasapy-vissza-873/vegallapot/{nev}/{fajl}"))?;
@@ -132,9 +137,12 @@ impl Proba {
             sorok(&merce("mappa.ini")?),
             "{nev}: mappa ini"
         );
+        let mut vart_eredetik = sorok(&merce("eredetik.ini")?);
+        vart_eredetik.extend(tobblet.iter().map(|sor| format!("[kep.jpg]{sor}")));
+        vart_eredetik.sort();
         assert_eq!(
             sorok(&self.eredeti_ini()?),
-            sorok(&merce("eredetik.ini")?),
+            vart_eredetik,
             "{nev}: eredetik ini"
         );
         assert_eq!(self.bajtok()?, vart_kep, "{nev}: képbájtok");
@@ -216,7 +224,10 @@ fn a_feliratos_visszaallitas_a_picasapy_vegallapotat_adja() -> Eredmeny {
     proba.ini_modositas(FELIRAT_SOROK)?;
     jo(kep_mentese(&proba.kep))?;
     jo(eredeti_visszaallitasa(&proba.kep))?;
-    proba.egyezik("visszaallitas-feliratos", &proba.bemenet)
+    // a PicaRust a Picasa módján az eredetik ini-jébe teszi a ráégetett feliratot, a `revert`
+    // onnan csak a `filters`-t veszi ki; a mérce PicasaPy a feliratot oda nem írja
+    let tobblet: Vec<&str> = FELIRAT_SOROK.lines().collect();
+    proba.egyezik_tobblettel("visszaallitas-feliratos", &proba.bemenet, &tobblet)
 }
 
 #[test]

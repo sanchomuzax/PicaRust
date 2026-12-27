@@ -12,7 +12,7 @@ use image::RgbImage;
 use slint::platform::{PointerEventButton, WindowEvent};
 use slint::{ComponentHandle, LogicalPosition, Model, Rgb8Pixel};
 
-use super::{listakat_atir, KULCS_UTOLSO_CEL};
+use super::{listakat_atir, Szakasz, KULCS_UTOLSO_CEL};
 use crate::athelyezes::mappa::vedett::{self, Vedett};
 use crate::beallitas_tar::{self, BeallitasIro};
 use crate::felulet::racs_tesztek::Proba;
@@ -28,10 +28,10 @@ const INI: &[u8] = b"[a.jpg]\r\nstar=yes\r\ncaption=K\xc3\xa9p\r\n";
 /// A választó hívásai: kezdőhely, cím, szál.
 type Hivasok = Arc<Mutex<Vec<(String, String, ThreadId)>>>;
 
-struct Kornyezet {
-    p: Proba,
-    gyoker: PathBuf,
-    gyorstar: PathBuf,
+pub(super) struct Kornyezet {
+    pub(super) p: Proba,
+    pub(super) gyoker: PathBuf,
+    pub(super) gyorstar: PathBuf,
     hivasok: Hivasok,
     valasz: Arc<Mutex<Option<PathBuf>>>,
     /// A Mappa menü címének közepe: a menüsor címei csak az első rajzoláskor jelentik a helyüket.
@@ -39,7 +39,7 @@ struct Kornyezet {
     _alap: TesztMappa,
 }
 
-fn kep(ut: &Path) -> Eredmeny {
+pub(super) fn kep(ut: &Path) -> Eredmeny {
     fs::create_dir_all(ut.parent().ok_or("nincs szülő")?)?;
     RgbImage::from_pixel(64, 48, image::Rgb([40, 120, 200])).save(ut)?;
     Ok(())
@@ -51,7 +51,7 @@ fn megjegyzett_cel(k: &Kornyezet) -> Option<String> {
 }
 
 impl Kornyezet {
-    fn uj() -> Result<Self, Box<dyn std::error::Error>> {
+    pub(super) fn uj() -> Result<Self, Box<dyn std::error::Error>> {
         let alap = TesztMappa::uj("mappa-ui")?;
         let gyoker = alap.0.join("képek");
         let forras = gyoker.join("Nyári képek");
@@ -108,32 +108,32 @@ impl Kornyezet {
     }
 
     /// Valódi kattintás a menüsor Mappa címére.
-    fn mappa_menu(&mut self) {
+    pub(super) fn mappa_menu(&mut self) {
         self.p.menupontok.borrow_mut().clear();
         self.p.kattint(self.cim.0, self.cim.1, &[]);
         self.p.menut_rajzol();
     }
 
-    fn menusor_athelyezes(&mut self) -> Eredmeny {
+    pub(super) fn menusor_athelyezes(&mut self) -> Eredmeny {
         self.mappa_menu();
         self.nyitott_tetel("menuFolderMove")
     }
 
-    fn mappa(&self, nev: &str) -> PathBuf {
+    pub(super) fn mappa(&self, nev: &str) -> PathBuf {
         self.gyoker.join(nev)
     }
 
-    fn valaszt(&self, cel: &Path) -> Eredmeny {
+    pub(super) fn valaszt(&self, cel: &Path) -> Eredmeny {
         *self.valasz.lock().map_err(|_| "mérgezett zár")? = Some(cel.to_path_buf());
         Ok(())
     }
 
-    fn hivasok(&self) -> Vec<(String, String, ThreadId)> {
+    pub(super) fn hivasok(&self) -> Vec<(String, String, ThreadId)> {
         self.hivasok.lock().map(|h| h.clone()).unwrap_or_default()
     }
 
     /// Az ütemeket futtatja, amíg a feltétel teljesül (legfeljebb 5 mp).
-    fn var(&mut self, mit: &str, kesz: impl Fn(&Self) -> bool) -> Eredmeny {
+    pub(super) fn var(&mut self, mit: &str, kesz: impl Fn(&Self) -> bool) -> Eredmeny {
         for _ in 0..500 {
             self.p.kezelo.utem(&self.p.app);
             if kesz(self) {
@@ -144,11 +144,11 @@ impl Kornyezet {
         Err(format!("nem állt elő: {mit}").into())
     }
 
-    fn lap(&self) -> AthelyezesLap {
+    pub(super) fn lap(&self) -> AthelyezesLap {
         self.p.app.global::<AthelyezesAllapot>().get_lap()
     }
 
-    fn hibaszoveg(&self) -> String {
+    pub(super) fn hibaszoveg(&self) -> String {
         self.p
             .app
             .global::<AthelyezesAllapot>()
@@ -157,7 +157,7 @@ impl Kornyezet {
     }
 
     /// Az oldalsáv adott útvonalú sorának sorszáma.
-    fn sor(&self, ut: &Path) -> Result<usize, Box<dyn std::error::Error>> {
+    pub(super) fn sor(&self, ut: &Path) -> Result<usize, Box<dyn std::error::Error>> {
         let sorok = self.p.app.get_mappak();
         sorok
             .iter()
@@ -168,7 +168,7 @@ impl Kornyezet {
             })
     }
 
-    fn bal_kattintas_a_soron(&mut self, ut: &Path) -> Eredmeny {
+    pub(super) fn bal_kattintas_a_soron(&mut self, ut: &Path) -> Eredmeny {
         let y = self.sor_kozepe(ut)?;
         self.p.kattint(80.0, y, &[]);
         self.p.kezelo.utem(&self.p.app);
@@ -192,7 +192,7 @@ impl Kornyezet {
         Ok(self.p.app.get_mappafejlec_y() + 33.0 + 22.0 * sor as f32)
     }
 
-    fn jobb_kattintas_a_soron(&mut self, ut: &Path) -> Eredmeny {
+    pub(super) fn jobb_kattintas_a_soron(&mut self, ut: &Path) -> Eredmeny {
         let y = self.sor_kozepe(ut)?;
         self.p.menupontok.borrow_mut().clear();
         let hely = LogicalPosition::new(80.0, y);
@@ -225,7 +225,7 @@ impl Kornyezet {
     }
 
     /// Valódi kattintás a nyitott menü tételére.
-    fn nyitott_tetel(&mut self, azonosito: &str) -> Eredmeny {
+    pub(super) fn nyitott_tetel(&mut self, azonosito: &str) -> Eredmeny {
         let (panel, sor, tiltott) = self.tetel(azonosito)?;
         if tiltott {
             return Err(format!("a menü {azonosito} tétele szürke").into());
@@ -242,7 +242,7 @@ impl Kornyezet {
         Ok(())
     }
 
-    fn fotok(&self) -> Vec<PathBuf> {
+    pub(super) fn fotok(&self) -> Vec<PathBuf> {
         let allapot = self.p.kezelo.allapot.borrow();
         allapot.fotok.iter().map(|foto| foto.ut.clone()).collect()
     }
@@ -482,11 +482,10 @@ fn a_visszavont_valaszto_es_az_onmagara_valasztas_nem_mozgat() -> Eredmeny {
         let elotte = k.hivasok().len();
         k.menusor_athelyezes()?;
         k.var("a választó", |k| k.hivasok().len() > elotte)?;
-        // a háttérszál lezárulta: a következő kérés is elindulhat
-        for _ in 0..20 {
-            k.p.kezelo.utem(&k.p.app);
-            std::thread::sleep(Duration::from_millis(5));
-        }
+        // csak a háttérszál lezárulta után biztos, hogy nem jön hibaablak
+        k.var("a háttérszál vége", |k| {
+            matches!(k.p.kezelo.athelyezes.szakasz, Szakasz::Nyugalom)
+        })?;
         assert_eq!(k.lap(), AthelyezesLap::Nincs);
         assert!(forras.join("a.jpg").is_file());
     }
@@ -501,6 +500,9 @@ fn kozben_megnyitott_nezo(kep: &str) -> Result<bool, Box<dyn std::error::Error>>
     let cel = k.mappa("Cél mappa");
     k.bal_kattintas_a_soron(&forras)?;
     k.valaszt(&cel)?;
+    // a mappaválasztó erre a zárra vár, így a mozgatás biztosan a kép megnyitása után indul el
+    let valasz = Arc::clone(&k.valasz);
+    let zar = valasz.lock().map_err(|_| "mérgezett zár")?;
     k.menusor_athelyezes()?;
 
     let nezett = kep
@@ -510,6 +512,7 @@ fn kozben_megnyitott_nezo(kep: &str) -> Result<bool, Box<dyn std::error::Error>>
     let id = id.ok_or("nincs kép")?;
     k.p.app.invoke_kep_megnyitva(i32::try_from(id)?);
     assert!(k.p.app.get_nezo_nyitva());
+    drop(zar);
     let uj = cel.join("Nyári képek").join("a.jpg");
     k.var("az áthelyezett kép", |k| k.fotok().contains(&uj))?;
     Ok(k.p.app.get_nezo_nyitva())
@@ -654,10 +657,7 @@ fn a_menutetel_kepe_elo_es_szurke_allapotban_is_egyezik_a_picasapyval() -> Eredm
         "folderMenuMoveFolder",
         "helyi-menu-szurke",
     )?);
-    // Az élő helyi tétel (a második mérés) 5% fölött van, ezért azt itt csak kiírjuk: a színe
-    // egyezik, a Slint és a Qt betűrajzolása tér el (#419), eltolással nem javítható.
-    for sorszam in [0, 2, 3] {
-        let (eltero, osszes) = meresek[sorszam];
+    for (eltero, osszes) in &meresek {
         assert!(
             eltero * 100 <= osszes * 5,
             "5% fölötti eltérés: {meresek:?}"

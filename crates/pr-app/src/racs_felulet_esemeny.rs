@@ -45,6 +45,8 @@ pub(crate) enum FeluletiEsemeny {
     AthelyezesZeneTallozas,
     /// A Mentés után frissült bélyegképsorok azonnali újrarajzolása (#872).
     SorokValtoztak(Vec<usize>),
+    /// Effektus beillesztés vagy visszavonás után frissülő sorok és képek (#943).
+    EffektusSorokValtoztak(Vec<usize>, Vec<PathBuf>),
     RejtettKepekKapcsolo,
     RejtettJelszoKezelesKerve,
     RejtettJelszoImport,
