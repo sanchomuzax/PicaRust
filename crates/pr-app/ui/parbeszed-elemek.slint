@@ -1,5 +1,38 @@
 // Az áthelyezés párbeszédeinek közös elemei (#548).
 
+// A Qt `autoRepeat`-je (#932): az első ismétlés a késleltetés (300 ms) és egy ütem (100 ms)
+// után jön, utána 100 ms-onként. A tartás utáni felengedés nem lép még egyet. A hívó csak a
+// `lepes`-t kösse be.
+export component IsmetloTerulet inherits TouchArea {
+    in property <bool> auto-ismetles: false;
+    callback lepes();
+    property <bool> fut;
+    property <int> utemek;
+
+    // az első ismétlésig eltelő 100 ms-os ütemek száma
+    property <int> elso-utem: 4;
+
+    pointer-event(esemeny) => {
+        if (esemeny.kind == PointerEventKind.down && esemeny.button == PointerEventButton.left) {
+            self.utemek = 0;
+            self.fut = self.auto-ismetles;
+        } else if (esemeny.kind != PointerEventKind.move) {
+            self.fut = false;
+        }
+    }
+    clicked => {
+        if (self.utemek < self.elso-utem) { self.lepes(); }
+    }
+    Timer {
+        interval: 100ms;
+        running: root.fut && root.pressed;
+        triggered => {
+            root.utemek += 1;
+            if (root.utemek >= root.elso-utem) { root.lepes(); }
+        }
+    }
+}
+
 // A PicasaPy `PicasaButton`-ja (`PicasaButton.qml`): nyugalmi, rámutatott, lenyomott és letiltott.
 export component PicasaGomb inherits Rectangle {
     in property <string> felirat;
@@ -55,14 +88,10 @@ export component PicasaGomb inherits Rectangle {
         // a tinta 80%-os átlátszatlansággal
         color: root.halvany ? #bebebd : root.zold ? #ffffff : #1c1b19cc;
     }
-    terulet := TouchArea {
+    terulet := IsmetloTerulet {
         enabled: root.engedelyezett;
-        clicked => { root.kattintva(); }
-    }
-    Timer {
-        interval: 120ms;
-        running: root.auto-ismetles && terulet.pressed;
-        triggered => { root.kattintva(); }
+        auto-ismetles: root.auto-ismetles;
+        lepes => { root.kattintva(); }
     }
 }
 

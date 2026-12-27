@@ -54,6 +54,24 @@ fn mappat_olvas(ut: PathBuf) -> (Mappa, std::collections::HashSet<PathBuf>) {
     (mappa, csillagos)
 }
 
+/// A gyorsnéző csak a fotók között lapoz (PicasaPy `PHOTO_EXTENSIONS`); a könyvtárba a
+/// teljes mappa kerül.
+fn csak_fotok(mappa: &Mappa) -> Mappa {
+    Mappa {
+        ut: mappa.ut.clone(),
+        nev: mappa.nev.clone(),
+        fotok: mappa
+            .fotok
+            .iter()
+            .filter(|foto| {
+                pr_scan::fajltipusok::media_fajta(&foto.ut)
+                    == Some(pr_scan::fajltipusok::Fajta::Foto)
+            })
+            .cloned()
+            .collect(),
+    }
+}
+
 impl Kezelo {
     /// A képfájllal indított program: a kép mappáját háttérszál olvassa be.
     pub(crate) fn gyorsnezo_indit(
@@ -99,10 +117,11 @@ impl Kezelo {
         }
         match halasztott.mappa_be.try_recv() {
             Ok((mappa, csillagos)) => {
-                let db = mappa.fotok.len();
                 {
+                    let fotok = csak_fotok(&mappa);
+                    let db = fotok.fotok.len();
                     let mut allapot = self.allapot.borrow_mut();
-                    allapot.hozzaad(mappa.clone(), db);
+                    allapot.hozzaad(fotok, db);
                     allapot.csillagok_beallit(csillagos);
                 }
                 self.modell.ujraepit();

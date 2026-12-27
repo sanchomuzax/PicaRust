@@ -23,9 +23,9 @@ struct Hely {
 /// Egy figyelt mappa egy képpel és egy nem figyelt mappa két képpel.
 fn hely(nev: &str) -> Result<Hely, String> {
     let alap = TesztMappa::uj(nev)?;
-    let gyoker = alap.0.canonicalize().map_err(|h| h.to_string())?;
+    // nincs előre feloldva: a képet a program parancssor-értelmezője oldja fel
     let [gyorstar, figyelt, kepek, home] =
-        ["gyorstar", "figyelt", "kepek", "home"].map(|al| gyoker.join(al));
+        ["gyorstar", "figyelt", "kepek", "home"].map(|al| alap.0.join(al));
     for mappa in [&gyorstar, &figyelt, &kepek, &home] {
         std::fs::create_dir_all(mappa).map_err(|h| h.to_string())?;
     }
@@ -61,6 +61,10 @@ fn inditas(hely: &Hely, kep: PathBuf) -> Result<Proba, String> {
     proba.app.global::<GyorsNezoAllapot>().set_aktiv(true);
     proba.app.window().set_fullscreen(true);
     let home = hely.home.clone();
+    // ahogy a `main`; a hiányzó képet az értelmező elveti, azt nyersen adjuk tovább
+    let kep = crate::beallitas::inditasi_celok(std::slice::from_ref(&kep), &hely.kepek)
+        .0
+        .unwrap_or(kep);
     proba
         .kezelo
         .gyorsnezo_indit(kep, hely.gyorstar.clone(), None, move || {
@@ -187,6 +191,37 @@ fn a_szerkesztes_utan_a_konyvtarban_a_nezett_kep_van_kijelolve() -> Result<(), S
         lett, vart,
         "a figyelt mappa megmarad, a kép mappája bekerül"
     );
+    Ok(())
+}
+
+#[test]
+fn a_gyorsnezo_csak_fotok_kozott_lapoz_a_konyvtarba_a_teljes_mappa_kerul() -> Result<(), String> {
+    let hely = hely("932-halasztott-fotok")?;
+    // név szerint a két fotó közé esnek
+    for nev in ["a2.nef", "a3.mp4"] {
+        std::fs::write(hely.kepek.join(nev), b"tesztadat").map_err(|h| h.to_string())?;
+    }
+    let mut proba = gyorsnezoben(&hely, &hely.kepek.join("a.jpg"))?;
+    let kovetkezo = kozep(800, 523.0, 738.0, 28.0, 30.0);
+    proba.kattint(kovetkezo.0, kovetkezo.1, &[]);
+    let nezett = hely.kepek.join("b.jpg");
+    assert_eq!(nezett_ut(&proba), Some(nezett.clone()));
+    assert!(!proba.app.global::<GyorsNezoAllapot>().get_kovetkezo_van());
+
+    let szerkesztes = kozep(800, 351.0, 744.0, 119.0, 19.0);
+    proba.kattint(szerkesztes.0, szerkesztes.1, &[]);
+    utemben_varj(&mut proba, "a kép kijelölése a könyvtárban", |p| {
+        kijelolt_utak(p) == [nezett.clone()]
+    })?;
+    let a_mappaban = proba
+        .kezelo
+        .allapot
+        .borrow()
+        .fotok
+        .iter()
+        .filter(|foto| foto.ut.parent() == Some(hely.kepek.as_path()))
+        .count();
+    assert_eq!(a_mappaban, 4, "a könyvtárba a teljes mappa kerül");
     Ok(())
 }
 

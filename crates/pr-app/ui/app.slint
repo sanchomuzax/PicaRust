@@ -609,7 +609,7 @@ export component AppWindow inherits Window {
         }
 
         // A szerkesztőpanel és a nagy kép a menüsor alatt jelenik meg.
-        if root.nezo-nyitva && !ImportalasAllapot.nyitva: nezo-nezet := Rectangle {
+        if (root.nezo-nyitva || GyorsNezoAllapot.aktiv) && !ImportalasAllapot.nyitva: nezo-nezet := Rectangle {
             x: 0px; y: 0px; width: root.width; height: root.height;
             background: #00000000;
 
@@ -644,9 +644,9 @@ export component AppWindow inherits Window {
 
         if ImportalasAllapot.nyitva: ImportalasPanel { x: 0px; y: MenuAllapot.magassag + 35px; width: root.width; height: root.height - MenuAllapot.magassag - 140px; } // #629
         // a jobb fiók a menüsor lenyílói alatt van; a nézőben a réteg saját példánya rajzol
-        tfiok := TulajdonsagFiok { x: 0px; y: 0px; width: root.width; height: root.height; nezo-nyitva: root.nezo-nyitva; lathato: !root.nezo-nyitva && !ImportalasAllapot.nyitva; menu-magassag: MenuAllapot.magassag; }
+        tfiok := TulajdonsagFiok { x: 0px; y: 0px; width: root.width; height: root.height; nezo-nyitva: root.nezo-nyitva; lathato: !root.nezo-nyitva && !GyorsNezoAllapot.aktiv && !ImportalasAllapot.nyitva; menu-magassag: MenuAllapot.magassag; }
         // A gyökér menüsora a rácsban és az importálásnál van jelen; nézőben a réteg saját sora rajzol.
-        if !root.nezo-nyitva || ImportalasAllapot.nyitva: MenuSor {
+        if (!root.nezo-nyitva && !GyorsNezoAllapot.aktiv) || ImportalasAllapot.nyitva: MenuSor {
             x: 0px;
             y: 0px;
             width: root.width;

@@ -2,7 +2,43 @@
 
 use super::beallitas::{inditasi_celok, Beallitas};
 use crate::kepernyokep::racs_tesztek::TesztMappa;
+use crate::munkasok::figyelt_gyokerek::feloldott_utvonal;
 use std::path::PathBuf;
+
+/// A PicasaPy kiterjesztéslistáján nem szereplő fájl nem nyit gyorsnézőt.
+#[test]
+fn a_nyers_kep_es_a_video_nem_nyit_gyorsnezot() -> Result<(), String> {
+    let alap = TesztMappa::uj("932-inditas-nem-foto")?;
+    for nev in ["a.nef", "b.mp4", "c.txt"] {
+        std::fs::write(alap.0.join(nev), b"tesztadat").map_err(|hiba| hiba.to_string())?;
+        assert_eq!(
+            inditasi_celok(&[PathBuf::from(nev)], &alap.0),
+            (None, None),
+            "{nev}"
+        );
+    }
+    Ok(())
+}
+
+/// A feloldás Windowson `\\?\` előtagot ad, amellyel a program többi útja nem egyezik.
+#[cfg(windows)]
+#[test]
+fn az_inditasi_utrol_lekerul_a_windows_elotag() -> Result<(), String> {
+    let alap = TesztMappa::uj("932-inditas-elotag")?;
+    let kep = alap.0.join("a.jpg");
+    std::fs::write(&kep, b"tesztkep").map_err(|hiba| hiba.to_string())?;
+    let (fajl, _) = inditasi_celok(std::slice::from_ref(&kep), &alap.0);
+    let (_, mappa) = inditasi_celok(std::slice::from_ref(&alap.0), &alap.0);
+    for ut in [fajl, mappa] {
+        let ut = ut.ok_or("az indítási cél elveszett")?;
+        assert!(
+            !ut.to_string_lossy().starts_with(r"\\?\"),
+            "{}",
+            ut.display()
+        );
+    }
+    Ok(())
+}
 
 #[test]
 fn a_fajl_mappa_tobb_es_hianyzo_argumentum_picasapy_szerint_fut() -> Result<(), String> {
@@ -12,7 +48,8 @@ fn a_fajl_mappa_tobb_es_hianyzo_argumentum_picasapy_szerint_fut() -> Result<(), 
     for nev in ["a.jpg", "b.png"] {
         std::fs::write(mappa.join(nev), b"tesztkep").map_err(|hiba| hiba.to_string())?;
     }
-    let mappa = mappa.canonicalize().map_err(|hiba| hiba.to_string())?;
+    // a mintamappa nincs előre feloldva: a várt alakot a program segédje adja
+    let mappa = feloldott_utvonal(&mappa);
     let kep = mappa.join("a.jpg");
     let celszamitas = inditasi_celok(&[PathBuf::from("a.jpg")], &mappa);
     assert_eq!(celszamitas.0, Some(kep.clone()), "puszta fájlnév");

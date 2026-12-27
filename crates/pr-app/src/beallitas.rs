@@ -176,17 +176,15 @@ pub(crate) fn inditasi_celok(
         } else {
             alap.join(helyi)
         };
-        let Ok(ut) = ut.canonicalize() else { continue };
+        // a Windows `\\?\` előtagja nélkül, ahogy a program többi útja; a hiányzó kimarad
+        let ut = crate::munkasok::figyelt_gyokerek::feloldott_utvonal(&ut);
         if ut.is_dir() {
             if elso_mappa.is_none() {
                 elso_mappa = Some(ut);
             }
         } else if ut.is_file()
             && elso_kep.is_none()
-            && matches!(
-                pr_scan::fajltipusok::media_fajta(&ut),
-                Some(pr_scan::fajltipusok::Fajta::Foto | pr_scan::fajltipusok::Fajta::Nyers)
-            )
+            && pr_scan::fajltipusok::media_fajta(&ut) == Some(pr_scan::fajltipusok::Fajta::Foto)
         {
             elso_kep = Some(ut);
         }

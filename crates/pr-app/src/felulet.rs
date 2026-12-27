@@ -704,6 +704,9 @@ mod ures_racs_tesztek;
 #[path = "gyorsnezo_932_felulet_tesztek.rs"]
 mod gyorsnezo_932_felulet_tesztek;
 #[cfg(test)]
+#[path = "gyorsnezo_932_leleti_tesztek.rs"]
+mod gyorsnezo_932_leleti_tesztek;
+#[cfg(test)]
 #[path = "gyorsnezo_indulas_tesztek.rs"]
 mod gyorsnezo_indulas_tesztek;
 #[cfg(test)]

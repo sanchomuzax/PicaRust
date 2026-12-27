@@ -12,6 +12,9 @@ use slint::{ComponentHandle, Timer, TimerMode};
 use crate::racsmodell::{Allapot, RacsModell};
 use crate::{AppWindow, GyorsNezoAllapot, HibasavAllapot};
 
+#[path = "gyorsnezo_932_teljes_kep.rs"]
+mod teljes_kep;
+
 enum Mentendo {
     Csillag { kep: PathBuf, csillagos: bool },
     Forgatas { kep: PathBuf, irany: i32 },
@@ -57,7 +60,6 @@ pub(crate) fn kep_megnyitva(app: &AppWindow, allapot: &RefCell<Allapot>) {
     gyorskep.set_nagyitas(0.0);
     gyorskep.set_fajl_szel(0);
     gyorskep.set_fajl_mag(0);
-    gyorskep.set_egy_az_egy_kerve(false);
 }
 
 /// Beköti a csillagot és a forgatást; a `.picasa.ini`-t egyetlen háttéríró kezeli.
@@ -122,13 +124,15 @@ pub(crate) fn bekot(
     let allapot = Rc::clone(allapot);
     let gyenge = app.as_weak();
     let valaszok = Rc::new(RefCell::new(valasz_be));
+    let mut teljes = teljes_kep::TeljesKep::default();
     let idozito = Timer::default();
     idozito.start(TimerMode::Repeated, Duration::from_millis(20), move || {
+        let Some(app) = gyenge.upgrade() else { return };
+        teljes.utem(&app, &allapot);
         let Ok(valaszok) = valaszok.try_borrow() else {
             return;
         };
         while let Ok(valasz) = valaszok.try_recv() {
-            let Some(app) = gyenge.upgrade() else { return };
             valaszt_alkalmaz(&app, &allapot, &valasz_modell, valasz);
         }
     });

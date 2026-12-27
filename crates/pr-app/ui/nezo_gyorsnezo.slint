@@ -1,5 +1,5 @@
 // A fájlból indított néző eszköztára a PicasaPy PhotoViewerQuickToolbar méretei szerint.
-import { PicasaGomb } from "parbeszed-elemek.slint";
+import { PicasaGomb, IsmetloTerulet } from "parbeszed-elemek.slint";
 import { Eszkoztipp } from "eszkoztipp.slint";
 
 export global GyorsNezoAllapot {
@@ -13,13 +13,21 @@ export global GyorsNezoAllapot {
     in-out property <float> nagyitas: 0;
     in-out property <int> fajl-szel: 0;
     in-out property <int> fajl-mag: 0;
-    in-out property <bool> egy-az-egy-kerve: false;
+    // a nagyított nézet forrása: a teljes felbontású, forgatott kép, ha már megérkezett
+    in-out property <image> teljes-kep;
     // a rámutatott gomb buboréksúgója és helye (a próbák is olvassák)
     in-out property <string> sugo;
     in-out property <length> sugo-kozep;
     in-out property <length> sugo-teteje;
     callback forgatas(int);
     callback csillag-kattintas();
+
+    // a nagyítás léptetése; a 0.5-ös (1:1) rekeszen nem ugrik át (PicasaPy `lepjZoom`)
+    public function lepj(delta: float) {
+        let regi = self.nagyitas;
+        let uj = clamp(regi + delta, 0, 1);
+        self.nagyitas = regi != 0.5 && (regi - 0.5) * (uj - 0.5) < 0 ? 0.5 : uj;
+    }
 }
 
 // A PicasaPy 600 ms-os buboréksúgója: a rámutatott gomb adja a szöveget és a helyet.
@@ -89,14 +97,10 @@ component GyorsNyil inherits Rectangle {
     border-radius: 15px;
     background: terulet.pressed ? #b6b6b6 : transparent;
 
-    terulet := TouchArea {
+    terulet := IsmetloTerulet {
         enabled: root.engedelyezett;
-        clicked => { root.kattintas(); }
-    }
-    Timer {
-        interval: 120ms;
-        running: root.auto-ismetles && terulet.pressed;
-        triggered => { root.kattintas(); }
+        auto-ismetles: root.auto-ismetles;
+        lepes => { root.kattintas(); }
     }
     GyorsSugo {
         felette: root.engedelyezett && terulet.has-hover;
@@ -126,23 +130,13 @@ export component NezoGyorsEszkoztar inherits Rectangle {
         auto-ismetles: true;
         felirat: "+";
         sugo: "Nagyítás";
-        kattintas => {
-            let regi = GyorsNezoAllapot.nagyitas;
-            let uj = min(1, regi + 0.05);
-            GyorsNezoAllapot.nagyitas = regi != 0.5 && (regi - 0.5) * (uj - 0.5) < 0 ? 0.5 : uj;
-            GyorsNezoAllapot.egy-az-egy-kerve = GyorsNezoAllapot.nagyitas == 0.5;
-        }
+        kattintas => { GyorsNezoAllapot.lepj(0.05); }
     }
     GyorsGomb {
         x: root.bal + 283px; y: root.alap + 744px; width: 28px; height: 19px;
         auto-ismetles: true;
         sugo: "Kicsinyítés";
-        kattintas => {
-            let regi = GyorsNezoAllapot.nagyitas;
-            let uj = max(0, regi - 0.05);
-            GyorsNezoAllapot.nagyitas = regi != 0.5 && (regi - 0.5) * (uj - 0.5) < 0 ? 0.5 : uj;
-            GyorsNezoAllapot.egy-az-egy-kerve = GyorsNezoAllapot.nagyitas == 0.5;
-        }
+        kattintas => { GyorsNezoAllapot.lepj(-0.05); }
         // a PicasaPy kicsinyítő jele rajzolva: a felületi szövegben nincs unicode mínusz
         Rectangle { x: 11px; y: 9px; width: 6px; height: 1px; background: #1c1b19a2; }
     }
@@ -151,10 +145,7 @@ export component NezoGyorsEszkoztar inherits Rectangle {
         felirat: "1:1";
         felirat-eltolas: 1px; // a Qt törtszélességű szövege 1 képponttal jobbra ül
         sugo: "Nagyítás 1:1 méretre";
-        kattintas => {
-            GyorsNezoAllapot.egy-az-egy-kerve = true;
-            root.nagyitas-egy();
-        }
+        kattintas => { root.nagyitas-egy(); }
     }
     GyorsGomb {
         x: root.bal + 351px; y: root.alap + 744px; width: 119px; height: 19px;

@@ -8,10 +8,43 @@ use crate::elso_inditas::Kornyezet;
 use crate::feladat::Sorban;
 use crate::felulet::{self, FeluletiEsemeny, Kezelo};
 use crate::munkasok::{self, ArcSzamlalo};
+use crate::picasa_atvetel::{KeresesiKornyezet, UtvonalLekepzes};
 use crate::{beallitas::Beallitas, beallitas_tar::BeallitasIro, AppWindow};
+
+/// A gépből jövő bemenetek: a próba hamisítottat ad.
+pub(crate) struct Gep {
+    pub(crate) indulasi: Box<dyn FnOnce() -> Kornyezet + Send>,
+    pub(crate) picasa: (KeresesiKornyezet, UtvonalLekepzes),
+}
+
+impl Gep {
+    fn eles() -> Self {
+        Self {
+            indulasi: Box::new(Kornyezet::rendszer),
+            picasa: (
+                crate::picasa_atvetel_felulet::keresesi_kornyezet(),
+                UtvonalLekepzes::Alapertelmezett,
+            ),
+        }
+    }
+}
 
 pub(crate) fn futtat(beallitas: &Beallitas) -> Result<(), slint::PlatformError> {
     let app = AppWindow::new()?;
+    indulas(&app, beallitas, Gep::eles(), || {
+        app.run()
+            .inspect(|()| app.global::<crate::KepalairasAllapot>().invoke_lezaras())
+    })
+}
+
+/// Az ablak bekötése és az eseményhurok. A hurkot a hívó adja, így a próba is a valódi
+/// indulási úton jár.
+pub(crate) fn indulas(
+    app: &AppWindow,
+    beallitas: &Beallitas,
+    gep: Gep,
+    hurok: impl FnOnce() -> Result<(), slint::PlatformError>,
+) -> Result<(), slint::PlatformError> {
     if beallitas.gyorsnezo_kep.is_some() {
         app.window().set_fullscreen(true);
         app.global::<crate::GyorsNezoAllapot>().set_aktiv(true);
@@ -33,7 +66,7 @@ pub(crate) fn futtat(beallitas: &Beallitas) -> Result<(), slint::PlatformError> 
     );
 
     let mut kezelo = Kezelo::uj(
-        &app,
+        app,
         beallitas.gyoker.clone(),
         munkak,
         (eredmeny_ki.clone(), eredmeny_be),
@@ -48,7 +81,7 @@ pub(crate) fn futtat(beallitas: &Beallitas) -> Result<(), slint::PlatformError> 
     if let Some(munkas) = &kezelo.szerkeszto_munkas {
         munkas.program_beallitasa(beallitas.modell.clone(), &beallitas.gyorstar);
     }
-    kezelo.allapotsor(&app);
+    kezelo.allapotsor(app);
     let parancssori_gyoker = beallitas.gyoker_megadva.then(|| beallitas.gyoker.clone());
     match &beallitas.gyorsnezo_kep {
         // gyorsnézőben a képtár beolvasása a könyvtárba lépésig vár
@@ -56,18 +89,13 @@ pub(crate) fn futtat(beallitas: &Beallitas) -> Result<(), slint::PlatformError> 
             kep.clone(),
             beallitas.gyorstar.clone(),
             parancssori_gyoker,
-            Kornyezet::rendszer,
+            gep.indulasi,
         ),
-        None => kezelo.indulj(
-            &app,
-            &beallitas.gyorstar,
-            parancssori_gyoker,
-            Kornyezet::rendszer,
-        ),
+        None => kezelo.indulj(app, &beallitas.gyorstar, parancssori_gyoker, gep.indulasi),
     }
 
     let _mentes = felulet::visszahivasok(
-        &app,
+        app,
         &kezelo.allapot,
         &kezelo.oldalsav_kezelo,
         &eredmeny_ki,
@@ -75,20 +103,20 @@ pub(crate) fn futtat(beallitas: &Beallitas) -> Result<(), slint::PlatformError> 
         kezelo.sav.prioritas(),
         (&kezelo.szerkeszto, kezelo.szerkeszto_munkas.clone()),
     );
-    let _gyorsnezo = crate::gyorsnezo_932::bekot(&app, &kezelo.allapot, &kezelo.modell);
+    let _gyorsnezo = crate::gyorsnezo_932::bekot(app, &kezelo.allapot, &kezelo.modell);
     felulet::nezo_felulet::egyeni_aranyok_betoltese(
         beallitas.gyorstar.clone(),
         eredmeny_ki.clone(),
     );
-    kezelo.inditsd_a_keresot(&app, &beallitas.gyorstar);
-    crate::menusor_felulet::bekot(&app);
-    crate::figyelmezteto_felulet::bekot(&app, &kezelo.allapot, &beallitas.gyorstar);
-    let _beallitasok = crate::beallitasok_felulet::bekot_kezelo(&app, &kezelo);
-    let _poszter = crate::poszter_felulet::bekot_kezelo(&app, &kezelo);
+    kezelo.inditsd_a_keresot(app, &beallitas.gyorstar);
+    crate::menusor_felulet::bekot(app);
+    crate::figyelmezteto_felulet::bekot(app, &kezelo.allapot, &beallitas.gyorstar);
+    let _beallitasok = crate::beallitasok_felulet::bekot_kezelo(app, &kezelo);
+    let _poszter = crate::poszter_felulet::bekot_kezelo(app, &kezelo);
     let _picasa_atvetel = crate::picasa_atvetel_felulet::bekot(
-        &app,
-        beallitas.gyoker.clone(),
-        beallitas.gyorstar.clone(),
+        app,
+        (beallitas.gyoker.clone(), beallitas.gyorstar.clone()),
+        gep.picasa,
         kezelo.oldalsav_kezelo.borrow().iro.clone(),
         Rc::clone(&kezelo.rejtett_jelszo),
         {
@@ -99,21 +127,18 @@ pub(crate) fn futtat(beallitas: &Beallitas) -> Result<(), slint::PlatformError> 
     );
     let (ki, tar) = (kezelo.felulet_ki.clone(), beallitas.gyorstar.clone());
     let iro = kezelo.oldalsav_kezelo.borrow().iro.clone();
-    let _lemezen = crate::lemezen_megkeres_felulet::bekot(&app, &kezelo.allapot, ki, tar, iro);
+    let _lemezen = crate::lemezen_megkeres_felulet::bekot(app, &kezelo.allapot, ki, tar, iro);
     let _tarsitas =
-        crate::megnyitas_ezzel_felulet::bekot(&app, &kezelo.allapot, &beallitas.gyorstar);
+        crate::megnyitas_ezzel_felulet::bekot(app, &kezelo.allapot, &beallitas.gyorstar);
 
     let (kilepo_iro, kilepo_torles) = kezelo.oldalsav_kezelo.borrow().kilepo_varakozasok();
     let kilepo_szerkeszto_munkas = kezelo.szerkeszto_munkas.clone();
     let kilepo_import_varakozas = kezelo.importalas.kilepo_varakozas();
     let _datumiras = kezelo.idobelyeg.lezaro();
-    let _idozito = crate::mappakezelo_felulet::Kezelo::idozito(&app, beallitas, kezelo);
+    let _idozito = crate::mappakezelo_felulet::Kezelo::idozito(app, beallitas, kezelo);
     crate::naplo("ablak indul");
     felulet::importalas_felulet::kezelok::esemenyhurokkal_kilepes_importtal(
-        || {
-            app.run()
-                .inspect(|()| app.global::<crate::KepalairasAllapot>().invoke_lezaras())
-        },
+        hurok,
         kilepo_iro.as_deref(),
         kilepo_torles.as_ref(),
         kilepo_szerkeszto_munkas.as_ref(),
@@ -122,3 +147,7 @@ pub(crate) fn futtat(beallitas: &Beallitas) -> Result<(), slint::PlatformError> 
     crate::naplo("ablak bezarva");
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "gyorsnezo_indulasi_ut_tesztek.rs"]
+mod gyorsnezo_indulasi_ut_tesztek;

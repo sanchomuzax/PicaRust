@@ -17,6 +17,7 @@ import { KepForgatas } from "kep_forgatas.slint";
 import { SzovegAllapot, SzovegBlokkAdat, SzovegRenderEredmeny, SzovegPanel, SzovegSzinvalaszto } from "szoveg_panel.slint";
 import { SzovegReteg } from "szoveg_reteg.slint";
 import { GyorsNezoAllapot, NezoGyorsEszkoztar } from "nezo_gyorsnezo.slint";
+import { NagyithatoKep } from "nagyithato_kep.slint";
 
 export { SzovegAllapot, SzovegBlokkAdat, SzovegRenderEredmeny }
 export component NezoSzerkeszto inherits Rectangle {
@@ -215,6 +216,8 @@ export component NezoSzerkeszto inherits Rectangle {
                         self.dupla-kattintas-kilepes = false;
                         self.lenyomas-x = self.mouse-x;
                         self.lenyomas-y = self.mouse-y;
+                        self.elozo-x = self.mouse-x;
+                        self.elozo-y = self.mouse-y;
                         // videón a PicasaPy már a lenyomásra kilép (`VideoExitGestureArea`)
                         if (root.video && root.egy-kattintas-kilepes) { root.vissza(); }
                         if (egy-kattintas-idozito.running
@@ -236,11 +239,23 @@ export component NezoSzerkeszto inherits Rectangle {
                     self.dupla-kattintas-kilepes = false;
                 }
             }
+            property <length> elozo-x: 0px;
+            property <length> elozo-y: 0px;
             moved => {
                 if (self.pressed
                     && abs(self.mouse-x - self.lenyomas-x) + abs(self.mouse-y - self.lenyomas-y) > 4px) {
                     self.huzva = true;
                 }
+                if (self.pressed && GyorsNezoAllapot.aktiv) {
+                    nagyithato.huz(self.mouse-x - self.elozo-x, self.mouse-y - self.elozo-y);
+                    self.elozo-x = self.mouse-x;
+                    self.elozo-y = self.mouse-y;
+                }
+            }
+            scroll-event(esemeny) => {
+                if (!GyorsNezoAllapot.aktiv) { return reject; }
+                nagyithato.gorgess(esemeny.delta-y, esemeny.modifiers.control);
+                accept
             }
             clicked => {
                 if (self.dupla-kattintas-kilepes || self.huzva) {
@@ -272,16 +287,25 @@ export component NezoSzerkeszto inherits Rectangle {
             }
         }
         Image {
-            width: parent.width * (GyorsNezoAllapot.aktiv ? kep-terulet.nagyitas-skala : 1);
-            height: parent.height * (GyorsNezoAllapot.aktiv ? kep-terulet.nagyitas-skala : 1);
-            x: (parent.width - self.width) / 2 + kep-terulet.pan-x;
-            y: (parent.height - self.height) / 2 + kep-terulet.pan-y;
+            width: parent.width;
+            height: parent.height;
+            x: kep-terulet.pan-x;
+            y: kep-terulet.pan-y;
+            visible: !nagyithato.visible;
             // a kész képterület-méretű kép 1:1-ben rajzolódik; amíg nincs kész,
             // a forráskép látszik (#627)
-            source: GyorsNezoAllapot.aktiv && GyorsNezoAllapot.nagyitas >= 0.5
-                ? root.kep
-                : root.kijelzo.width > 0 ? root.kijelzo : root.kep;
+            source: root.kijelzo.width > 0 ? root.kijelzo : root.kep;
             image-fit: contain;
+        }
+        // a gyorsnéző nagyított nézete: a teljes felbontású képből, húzható (#932)
+        nagyithato := NagyithatoKep {
+            x: 0px; y: 0px; width: parent.width; height: parent.height;
+            visible: GyorsNezoAllapot.aktiv && GyorsNezoAllapot.nagyitas > 0;
+            forras: GyorsNezoAllapot.teljes-kep.width > 0 ? GyorsNezoAllapot.teljes-kep
+                : root.kijelzo.width > 0 ? root.kijelzo : root.kep;
+            skala: kep-terulet.nagyitas-skala;
+            lapozas(irany) => { root.lapozas(irany); }
+            gorgo-nagyitas(fogas) => { GyorsNezoAllapot.lepj(fogas * 0.05); }
         }
         if EffektAllapot.param-panel-nyitva && !EffektAllapot.param-panel-felfuggesztve
             && EffektAllapot.param-pipetta-cel < 0
