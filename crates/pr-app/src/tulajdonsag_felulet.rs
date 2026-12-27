@@ -228,21 +228,23 @@ fn kijeloles_kulcsszavai(allapot: &Allapot, kijelolt: &[usize]) -> String {
 }
 
 fn cel_foto<'a>(app: &AppWindow, allapot: &'a Allapot) -> Option<&'a crate::tipusok::Foto> {
+    cel_id(app, allapot).and_then(|id| allapot.fotok.get(id))
+}
+
+/// A panelen látott kép azonosítója.
+pub(crate) fn cel_id(app: &AppWindow, allapot: &Allapot) -> Option<usize> {
+    let letezik = |id: &usize| *id < allapot.fotok.len();
     if app.get_nezo_nyitva() {
-        return allapot.nezo_horgony().and_then(|id| allapot.fotok.get(id));
+        return allapot.nezo_horgony().filter(letezik);
     }
     // a PicasaPy a `selectedIndex` képét mutatja: Ctrl+kattintással leválasztva is az marad
-    let idx = app.get_fokuszalt_kep();
-    if idx >= 0 {
-        if let Some(f) = usize::try_from(idx).ok().and_then(|i| allapot.fotok.get(i)) {
-            return Some(f);
-        }
+    let fokusz = usize::try_from(app.get_fokuszalt_kep()).ok();
+    if let Some(id) = fokusz.filter(letezik) {
+        return Some(id);
     }
     if app.get_kijelolt_db() <= 0 {
         return None;
     }
     let elso = app.global::<crate::HelyiMenuAllapot>().get_elso_kijelolt();
-    usize::try_from(elso)
-        .ok()
-        .and_then(|i| allapot.fotok.get(i))
+    usize::try_from(elso).ok().filter(letezik)
 }

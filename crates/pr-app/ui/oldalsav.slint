@@ -335,9 +335,12 @@ export component Oldalsav inherits Rectangle {
 
             sor-area := TouchArea {
                 // az évszám soron is él a görgő léptetése, a kattintás ott nem választ (#972)
+                // a fa nézet a PicasaPy-ban sem léptet, ott a görgő a listát görgeti
                 scroll-event(esemeny) => {
-                    root.gorgo-leptet(esemeny.delta-y);
-                    accept
+                    if (!root.fa-nezet) {
+                        root.gorgo-leptet(esemeny.delta-y);
+                    }
+                    root.fa-nezet ? EventResult.reject : EventResult.accept
                 }
                 clicked => {
                     if (mappa.fajta != "year" && mappa.fajta != "hidden") {

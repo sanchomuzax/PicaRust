@@ -98,7 +98,8 @@ pub enum Parancs {
     /// A mappa törlése, eltávolítása, elrejtése és bélyegképfrissítése (#942), az azonosítóval.
     Mappa(String),
     /// Eszközök > Dátum és idő beállítása… (#912).
-    IdobelyegBeallitas,
+    /// Igaz értékkel csak a Tulajdonságok panel képe (#1019).
+    IdobelyegBeallitas(bool),
     /// Eszközök > Beállítások… (#874): a beállításablak az Általános füllel.
     Beallitasok,
     /// Kép > Csoportos szerkesztés tételei és a csoportos visszavonás (#944).
@@ -161,9 +162,8 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
         "menuEditPasteEffects" => Some(Parancs::Effektus("menuEditPasteEffects")),
         "menuEditUndoPasteAllEffects" => Some(Parancs::Effektus("menuEditUndoPasteAllEffects")),
         "menuFileExport" => Some(Parancs::Exportalas),
-        "menuToolsAdjustTimestamp" | "propertiesMenuAdjustTimestamp" => {
-            Some(Parancs::IdobelyegBeallitas)
-        }
+        "menuToolsAdjustTimestamp" => Some(Parancs::IdobelyegBeallitas(false)),
+        "propertiesMenuAdjustTimestamp" => Some(Parancs::IdobelyegBeallitas(true)),
         "contextMenuMove" => Some(Parancs::UjMappaba(true)),
         "menuToolsImportFromPicasa" => Some(Parancs::PicasaAdatImport),
         "menuViewHidden" => Some(Parancs::RejtettKepek),
@@ -287,7 +287,7 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
         }
         Parancs::Mappakezelo => !allapot.nezo_nyitva,
         Parancs::Tulajdonsagok(_)
-        | Parancs::IdobelyegBeallitas
+        | Parancs::IdobelyegBeallitas(_)
         | Parancs::DuplikatumKezeles
         | Parancs::Beallitasok
         | Parancs::PicasaAdatImport
@@ -466,9 +466,9 @@ pub(crate) fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
         Parancs::UgrasAzUtolsoMappahoz => app.invoke_konyvtar_szele(true),
         Parancs::Mappakezelo => app.invoke_mappakezelo_kerve(),
         Parancs::Tulajdonsagok(kapcsol) => crate::tulajdonsag_felulet::parancs(app, kapcsol),
-        Parancs::IdobelyegBeallitas => {
+        Parancs::IdobelyegBeallitas(panel_kepe) => {
             app.global::<crate::IdobelyegAllapot>()
-                .invoke_nyitas_kerve();
+                .invoke_nyitas_kerve(panel_kepe);
         }
         Parancs::DuplikatumKezeles => {
             app.global::<DuplikatumAllapot>().invoke_nyitas_kerve();

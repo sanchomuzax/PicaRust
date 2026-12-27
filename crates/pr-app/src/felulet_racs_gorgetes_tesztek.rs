@@ -75,7 +75,7 @@ fn a_tulgorgetett_racs_a_lista_vegere_all_vissza() -> Result<(), String> {
 }
 
 #[test]
-fn az_egerkerek_keppontra_pontosan_gorgeti_a_racsot() -> Result<(), String> {
+fn az_egerkerek_foka_egy_sort_lep_a_racsban_es_a_szelen_megall() -> Result<(), String> {
     let mut proba = Proba::hosszu_mappa()?;
     proba.kezelo.utem(&proba.app);
     let sor = proba.app.get_racs_sor_magassag();
@@ -88,6 +88,11 @@ fn az_egerkerek_keppontra_pontosan_gorgeti_a_racsot() -> Result<(), String> {
     // több egymás utáni fok együtt több sort lép
     gorget(&mut proba, RACS_BAL + 100.0, RACS_TETEJE + 200.0, -60.0);
     assert_eq!(proba.app.get_gorgetes(), -3.0 * sor);
+    // a tört fok arányos, felfelé a lista tetején megáll
+    gorget(&mut proba, RACS_BAL + 100.0, RACS_TETEJE + 200.0, 30.0);
+    assert!((proba.app.get_gorgetes() + 2.5 * sor).abs() < 0.01);
+    gorget(&mut proba, RACS_BAL + 100.0, RACS_TETEJE + 200.0, 600.0);
+    assert_eq!(proba.app.get_gorgetes(), 0.0);
     Ok(())
 }
 
@@ -159,6 +164,69 @@ fn a_mappalista_gorgetese_a_szomszed_mappahoz_lep() -> Result<(), String> {
     assert_eq!(proba.aktiv_mappa_ut().as_deref(), Some("harmadik"));
     gorget(&mut proba, 60.0, y, 60.0);
     assert_eq!(proba.aktiv_mappa_ut().as_deref(), Some("masodik"));
+    Ok(())
+}
+
+/// Negyven mappa egy év alatt: a lista jóval hosszabb az oldalsávnál.
+fn hosszu_mappalista() -> Result<Proba, String> {
+    let proba = Proba::ket_mappas()?;
+    let sorok: Vec<Mappa> = (0..40)
+        .map(|sorszam| {
+            let nev = if sorszam == 0 {
+                "album".to_owned()
+            } else {
+                format!("mappa-{sorszam:02}")
+            };
+            Mappa {
+                ut: PathBuf::from(&nev),
+                fotok: vec![Foto {
+                    ut: PathBuf::from(format!("{nev}/0.jpg")),
+                    meret: 1,
+                    mtime_ns: 1_704_067_200_000_000_000,
+                }],
+                nev,
+            }
+        })
+        .collect();
+    proba
+        .kezelo
+        .oldalsav_kezelo
+        .borrow_mut()
+        .alkalmaz_mappak(&proba.app, &sorok);
+    Ok(proba)
+}
+
+#[test]
+fn a_gorgovel_leptetett_mappa_sora_a_listan_latszik_marad() -> Result<(), String> {
+    const SOR: f32 = 22.0;
+    let mut proba = hosszu_mappalista()?;
+    let y = proba.app.get_mappafejlec_y() + 33.0;
+    for _ in 0..30 {
+        gorget(&mut proba, 60.0, y, -60.0);
+    }
+    let index = proba.app.get_aktiv_mappa() as f32;
+    let felso = -proba.app.get_oldalsav_gorgetes();
+    assert!(index > 25.0, "a léptetés nem jutott le: {index}");
+    assert!(felso > 0.0, "a lista nem gördült");
+    assert!(
+        index * SOR >= felso && (index + 1.0) * SOR <= felso + proba.app.get_oldalsav_magassag(),
+        "a kijelölt sor nem látszik: {index}. sor, görgetés {felso}"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_fa_nezetben_a_gorgo_gorget_es_nem_valt_mappat() -> Result<(), String> {
+    let mut proba = hosszu_mappalista()?;
+    let elotte = proba.app.get_aktiv_mappa();
+    proba.app.set_fa_nezet(true);
+    let y = proba.app.get_mappafejlec_y() + 33.0;
+    gorget(&mut proba, 60.0, y, -60.0);
+    assert_eq!(proba.app.get_aktiv_mappa(), elotte);
+    assert!(
+        proba.app.get_oldalsav_gorgetes() < 0.0,
+        "a lista nem gördült"
+    );
     Ok(())
 }
 
@@ -312,7 +380,10 @@ fn a_tulajdonsagok_panel_jobb_gombja_csak_a_datum_es_kulcsszavak_soron_nyit_menu
     assert!(panel_menut_keres(&mut proba, "propertiesMenuEditTags"));
     proba.app.global::<MenuAllapot>().invoke_zarj();
 
-    // a dátum tétele a meglévő párbeszédet nyitja valódi kattintással
+    // a dátum tétele a meglévő párbeszédet nyitja valódi kattintással, két kijelölt képnél is
+    // csak a panelen látott képre
+    proba.kep_kattintas(1, &[slint::platform::Key::Control])?;
+    assert_eq!(proba.app.get_kijelolt_db(), 2);
     panel_sorok(&mut proba, "Fényképezőgép dátuma")?;
     proba.menupontok.borrow_mut().retain(|m| m.0 == -1);
     assert!(panel_menut_keres(
@@ -345,6 +416,10 @@ fn a_tulajdonsagok_panel_jobb_gombja_csak_a_datum_es_kulcsszavak_soron_nyit_menu
     assert!(
         proba.app.global::<IdobelyegAllapot>().get_nyitva(),
         "a dátum tétele nem nyitotta meg a párbeszédet"
+    );
+    assert_eq!(
+        proba.app.global::<IdobelyegAllapot>().get_cim().as_str(),
+        "Fotó dátumának módosítása"
     );
     Ok(())
 }

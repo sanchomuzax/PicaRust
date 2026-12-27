@@ -109,18 +109,6 @@ export component Racs inherits Rectangle {
 
     // Rácssorok: a 135 px-es mappafejléc és a felirattól függő képsorok; a mappacsoport utolsó
     // sora alatt 14 px a térköz (az `elrendezes.rs` ugyanígy számol).
-    // a sorok alatti üres terület jobb gombja is a kiválasztott mappa menüje; a sorok és a
-    // fejlécek területe e fölött áll, ezért ott nem ez sül el
-    TouchArea {
-        pointer-event(event) => {
-            if (event.kind == PointerEventKind.up && event.button == PointerEventButton.right) {
-                HelyiMenuAllapot.mappa-ut = "";
-                HelyiMenuAllapot.racs-mappa-kerve(
-                    self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
-            }
-        }
-    }
-
     racs := Flickable {
         x: 0px;
         y: 0px;
@@ -132,12 +120,20 @@ export component Racs inherits Rectangle {
         interactive: false;
         flicked => { root.felhasznalo-gorgetett = true; }
 
-        // a sorok alatti és közötti üres területen is a görgő soronként léptet (#972)
+        // a sorok alatti és közötti üres terület: a görgő itt is soronként léptet, a jobb gomb a
+        // kiválasztott mappa menüjét nyitja (#972); a sorok és a fejlécek e fölött állnak
         TouchArea {
             x: 0px;
             y: 0px;
             width: racs.width;
-            height: racs.viewport-height;
+            height: max(racs.height, racs.viewport-height);
+            pointer-event(event) => {
+                if (event.kind == PointerEventKind.up && event.button == PointerEventButton.right) {
+                    HelyiMenuAllapot.mappa-ut = "";
+                    HelyiMenuAllapot.racs-mappa-kerve(self.absolute-position.x + self.mouse-x,
+                        self.absolute-position.y + self.mouse-y);
+                }
+            }
             scroll-event(esemeny) => {
                 root.gorgo-leptet(esemeny.delta-y);
                 accept

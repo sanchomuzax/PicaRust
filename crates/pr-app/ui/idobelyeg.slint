@@ -31,7 +31,8 @@ export global IdobelyegAllapot {
     // teszteléshez a fókusz látható sorrendje (0=OK, 1=Mégse, 2=Új dátum, 3=Új idő, 4=Eltolás, 5=Azonos)
     in-out property <int> teszt-fokusz: 0;
 
-    callback nyitas-kerve();
+    // igaz: csak a Tulajdonságok panelen látott kép, nem a teljes kijelölés (#1019)
+    callback nyitas-kerve(bool);
     callback ido-lepes(int);
     // a mező elhagyásakor és Enterre: érvényes szöveg rögzül, hibás helyére a korábbi érték
     callback ido-rogzit();

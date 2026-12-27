@@ -522,6 +522,7 @@ pub(super) fn bekot_visszahivasok(
         if let (Some(app), Some(cel)) = (gyenge.upgrade(), cel.and_then(|c| i32::try_from(c).ok()))
         {
             app.invoke_mappa_valasztva(cel);
+            aktiv::aktiv_sorhoz_gorget(&app);
         }
     });
 
