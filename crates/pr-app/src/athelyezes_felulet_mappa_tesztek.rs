@@ -500,6 +500,9 @@ fn kozben_megnyitott_nezo(kep: &str) -> Result<bool, Box<dyn std::error::Error>>
     let cel = k.mappa("Cél mappa");
     k.bal_kattintas_a_soron(&forras)?;
     k.valaszt(&cel)?;
+    // a mappaválasztó erre a zárra vár, így a mozgatás biztosan a kép megnyitása után indul el
+    let valasz = Arc::clone(&k.valasz);
+    let zar = valasz.lock().map_err(|_| "mérgezett zár")?;
     k.menusor_athelyezes()?;
 
     let nezett = kep
@@ -509,6 +512,7 @@ fn kozben_megnyitott_nezo(kep: &str) -> Result<bool, Box<dyn std::error::Error>>
     let id = id.ok_or("nincs kép")?;
     k.p.app.invoke_kep_megnyitva(i32::try_from(id)?);
     assert!(k.p.app.get_nezo_nyitva());
+    drop(zar);
     let uj = cel.join("Nyári képek").join("a.jpg");
     k.var("az áthelyezett kép", |k| k.fotok().contains(&uj))?;
     Ok(k.p.app.get_nezo_nyitva())

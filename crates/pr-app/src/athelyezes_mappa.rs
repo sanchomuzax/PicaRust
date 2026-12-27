@@ -9,7 +9,7 @@ use std::collections::HashSet;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 use super::fajl::{egyezest_koveteli, kizarolagos_masolat, mappa_lemezre};
 use crate::munkasok::figyelt_gyokerek::feloldott_utvonal;
@@ -32,6 +32,22 @@ pub(crate) struct MappaMuveletek<'a> {
 
 fn atnevez(forras: &Path, cel: &Path) -> io::Result<()> {
     fs::rename(forras, cel)
+}
+
+/// Ennyiszer várunk az átnevezés újabb kísérlete előtt.
+const ATNEVEZES_VARASOK: usize = 9;
+const ATNEVEZES_VARAS: Duration = Duration::from_millis(100);
+
+/// A Windows nem nevezi át a mappát, amíg bármelyik fájlja nyitva van. A program saját
+/// képbeolvasása és a víruskereső zárolása rövid, ezért legfeljebb egy másodpercig újra próbáljuk.
+fn turelmes_atnevezes(forras: &Path, cel: &Path, muveletek: &MappaMuveletek) -> io::Result<()> {
+    for _ in 0..ATNEVEZES_VARASOK {
+        match (muveletek.atnevez)(forras, cel) {
+            Err(hiba) if super::atmeneti_hiba(&hiba) => std::thread::sleep(ATNEVEZES_VARAS),
+            eredmeny => return eredmeny,
+        }
+    }
+    (muveletek.atnevez)(forras, cel)
 }
 
 /// Az írásvédett almappa tartalma csak írhatóvá tett mappából törölhető; ide csak a másolat
@@ -157,7 +173,7 @@ pub(crate) fn mappat_athelyez(
     if cel.symlink_metadata().is_ok() {
         return Err("Ilyen nevű mappa már létezik a célmappában.".into());
     }
-    match (muveletek.atnevez)(forras, &cel) {
+    match turelmes_atnevezes(forras, &cel, muveletek) {
         Ok(()) => Ok(Athelyezett {
             uj: cel,
             maradek: None,
@@ -248,7 +264,8 @@ fn masolassal(
     }
     // a félretett forrásba a régi úton át már senki nem ír: ami eddig változott, az itt kiderül
     let felretett = ideiglenes_nev(forras, "athelyezes-torles");
-    (muveletek.atnevez)(forras, &felretett).map_err(|hiba| elvetes(&cel, hiba, forras))?;
+    turelmes_atnevezes(forras, &felretett, muveletek)
+        .map_err(|hiba| elvetes(&cel, hiba, forras))?;
     if let Err(hiba) = valtozatlan(&felretett, &indulo) {
         if (muveletek.atnevez)(&felretett, forras).is_err() {
             return Err(format!(
