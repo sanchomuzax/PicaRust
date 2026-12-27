@@ -443,6 +443,8 @@ mod tesztek {
         index.mappa_datumot_frissit(&mappa)?;
         let szamolt = datum(&index)?;
 
+        // Windowson a nyitott adatbázisfájl nem törölhető
+        drop(index);
         std::fs::remove_dir_all(&gyoker)?;
         assert_eq!(kezi.as_deref(), Some("2024-07-15"));
         assert!(
