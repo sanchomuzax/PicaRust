@@ -8,7 +8,7 @@ use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
 use std::thread::JoinHandle;
 use std::time::Instant;
 
-use slint::{ComponentHandle, Model, SharedString};
+use slint::{ComponentHandle, SharedString};
 
 use crate::athelyezes::{self, Muveletek};
 use crate::fajlmuveletek::{
@@ -28,60 +28,18 @@ mod exportalt_mappak;
 #[path = "hatterkep_felulet.rs"]
 pub(super) mod hatterkep_felulet;
 use export_felulet::{ExportInditas, ExportUzenet};
+#[path = "athelyezes_felulet_cel.rs"]
+mod cel_sor;
 #[path = "athelyezes_felulet_mappa.rs"]
 pub(crate) mod mappa_felulet;
+#[path = "athelyezes_felulet_tulajdonsag.rs"]
+mod tulajdonsag_ablak;
 #[path = "athelyezes_felulet_uj_mappa.rs"]
 mod uj_mappa_ablak;
+use cel_sor::cel_a_pontban;
+#[cfg(test)]
+use cel_sor::{sor_a_pontban, Hasab};
 use exportalas_beallitas::ExportBeallitasok;
-
-/// A mappasor magassága a hasábon (`oldalsav.slint`).
-const SOR_MAGAS: f32 = 22.0;
-/// A hasáb legkisebb szélessége, és ennyi marad a rácsnak (`app.slint`).
-const HASAB_MIN: f32 = 240.0;
-
-/// A mappalista látható területe az ablak koordinátáiban.
-#[derive(Clone, Copy, Debug)]
-struct Hasab {
-    szelesseg: f32,
-    teteje: f32,
-    magassag: f32,
-    /// A `ListView` `viewport-y` értéke: görgetve negatív.
-    gorgetes: f32,
-}
-
-/// A pont alatti mappasor sorszáma.
-fn sor_a_pontban(x: f32, y: f32, hasab: Hasab, sor_db: usize) -> Option<usize> {
-    let belul =
-        x >= 0.0 && x < hasab.szelesseg && y >= hasab.teteje && y < hasab.teteje + hasab.magassag;
-    if !belul {
-        return None;
-    }
-    let sor = ((y - hasab.teteje - hasab.gorgetes) / SOR_MAGAS).floor();
-    // a `belul` és a nem pozitív görgetés miatt a hányados nem negatív
-    let sor = sor.max(0.0) as usize;
-    (sor < sor_db).then_some(sor)
-}
-
-/// A húzás célsora a pontban: csak valódi mappasor lehet.
-fn cel_a_pontban(app: &AppWindow, x: f32, y: f32) -> Option<(usize, PathBuf)> {
-    if app.get_mappak_csukva() {
-        return None;
-    }
-    let ablak = app.window().size().to_logical(app.window().scale_factor());
-    let hasab = Hasab {
-        szelesseg: app
-            .get_oldalsav_szelesseg()
-            .max(HASAB_MIN)
-            .min((ablak.width - HASAB_MIN).max(HASAB_MIN)),
-        teteje: app.get_mappafejlec_y() + SOR_MAGAS,
-        magassag: app.get_oldalsav_magassag(),
-        gorgetes: app.get_oldalsav_gorgetes(),
-    };
-    let mappak = app.get_mappak();
-    let sor = sor_a_pontban(x, y, hasab, mappak.row_count())?;
-    let elem = mappak.row_data(sor)?;
-    (elem.fajta == "folder").then(|| (sor, PathBuf::from(elem.ut.as_str())))
-}
 
 /// A húzás és a párbeszédek visszahívásai; a döntés az eseménysorban születik, hogy a húzás
 /// előtti kattintás biztosan megelőzze.
@@ -187,6 +145,8 @@ enum Szakasz {
     Lezaras,
     /// Egy mappa áthelyezése (#937); az üzenetei a `mappa_uzenetek` csatornán jönnek.
     MappaAthelyezes,
+    /// A Mappa tulajdonságai ablak (#968) a nyitástól a mentés végéig.
+    Tulajdonsag(Box<tulajdonsag_ablak::Lepes>),
 }
 
 /// Az áthelyezés folyamata; egyszerre egy kérés fut.
@@ -252,6 +212,8 @@ impl Drop for AthelyezesKezelo {
             // a nyitott célválasztóra a kilépés nem vár: a szál a csatorna nélkül nem mozgat
             return;
         }
+        // a tulajdonságok átnevezése (#968) a nyugtájára vár: az eldobott üzenet engedi tovább
+        self.szakasz = Szakasz::default();
         if let Some(szal) = self.szal.take() {
             let _ = szal.join();
         }
