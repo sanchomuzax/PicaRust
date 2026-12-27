@@ -40,13 +40,15 @@ mod szinindex_sav;
 #[path = "kereses_mentes_760_tesztek.rs"]
 mod maradek_760;
 
+/// A szűretlen rács a PicasaPy mappanézetének sorrendjében (#935): mappánként kisbetű-független
+/// névsor. A keresés és a gombszűrő találatai mappánként fájlnév (bájt) szerint állnak.
 const MIND: [&str; 6] = [
     "kutya.png",
     "tenger-este.png",
     "Árvíz.png",
-    "Tenger-reggel.png",
     "balaton.mp4",
     "hegy.png",
+    "Tenger-reggel.png",
 ];
 
 struct Proba {

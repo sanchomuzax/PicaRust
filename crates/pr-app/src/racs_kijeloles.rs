@@ -26,9 +26,16 @@ impl Allapot {
         erintett.into_iter().collect()
     }
 
-    /// A kijelölt képek útvonalai rácssorrendben.
+    /// A kijelölt képek útvonalai a rács látott sorrendjében; keresés közben ez nem az
+    /// azonosítók sorrendje (#935). A szűréssel elrejtett kijelölt kép a végére kerül.
     pub(crate) fn kijelolt_utak(&self) -> Vec<PathBuf> {
-        self.utak(self.kijelolt.iter().copied())
+        let mut idk: Vec<usize> = self.kijelolt.iter().copied().collect();
+        idk.sort_by_key(|&id| self.latott_kulcs(id));
+        self.utak(idk.into_iter())
+    }
+
+    fn latott_kulcs(&self, id: usize) -> (bool, usize) {
+        self.foto_helye(id).map_or((true, id), |hely| (false, hely))
     }
 
     /// A kijelölt képek útvonalai a kijelölés sorrendjében, a PicasaPy `photoActionPaths`
@@ -41,7 +48,10 @@ impl Allapot {
 
     /// A rács szerinti első kijelölt kép.
     pub(crate) fn kijelolt_elso(&self) -> Option<usize> {
-        self.kijelolt.iter().next().copied()
+        self.kijelolt
+            .iter()
+            .copied()
+            .min_by_key(|&id| self.latott_kulcs(id))
     }
 
     fn utak(&self, idk: impl Iterator<Item = usize>) -> Vec<PathBuf> {
@@ -132,5 +142,33 @@ mod tesztek {
         let mut allapot = hat_kepes_racs();
         allapot.kijeloles_frissit(&[9, 3]);
         assert_eq!(nevek(&allapot.kijelolt_utak_valasztas_szerint()), ["3.jpg"]);
+    }
+
+    #[test]
+    fn keresesben_a_kijeloles_sorrendje_a_latott_sorrend_935() {
+        let mut allapot = Allapot::uj(4, Arc::new(Sorban::uj()));
+        // a mappa kézi sorrendje c, a, b; a találatok fájlnév szerint állnak
+        let fotok: Vec<Foto> = ["c.jpg", "a.jpg", "b.jpg"]
+            .map(|nev| Foto {
+                ut: PathBuf::from("album").join(nev),
+                meret: 1,
+                mtime_ns: 0,
+            })
+            .into();
+        let utak: std::collections::HashSet<PathBuf> = fotok.iter().map(|f| f.ut.clone()).collect();
+        allapot.hozzaad(
+            Mappa {
+                ut: PathBuf::from("album"),
+                nev: "album".to_owned(),
+                fotok,
+            },
+            3,
+        );
+        allapot.kijeloles_frissit(&[0, 1, 2]);
+        assert_eq!(nevek(&allapot.kijelolt_utak()), ["c.jpg", "a.jpg", "b.jpg"]);
+        assert_eq!(allapot.kijelolt_elso(), Some(0));
+        allapot.szurd(Some(utak));
+        assert_eq!(nevek(&allapot.kijelolt_utak()), ["a.jpg", "b.jpg", "c.jpg"]);
+        assert_eq!(allapot.kijelolt_elso(), Some(1));
     }
 }
