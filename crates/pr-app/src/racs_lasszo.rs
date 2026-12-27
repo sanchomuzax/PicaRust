@@ -308,6 +308,41 @@ mod tesztek {
         Ok(())
     }
 
+    /// Húzás közben a kiinduló sor kigördül a látható sorok közül: a felengedés akkor is lezárja a keretet.
+    #[test]
+    fn gumikeret_a_kiindulo_sor_kigorgetese_utan_is_lezarul() -> Result<(), String> {
+        let mut p = Proba::ket_mappas()?;
+        let c0 = p.cella_kozepe(0)?;
+        // a sáv belseje a végső görgetésnél, keret nélkül, külön ablakban: szálanként egy nyílhat
+        let belso = ((c0.0 + 91.0) as usize, (c0.1 - 30.0) as usize);
+        let nyugalmi = std::thread::spawn(move || -> Result<[i32; 3], String> {
+            let mut q = Proba::ket_mappas()?;
+            q.app.set_gorgetes(-400.0);
+            Ok(keppont(&mut q, belso.0, belso.1))
+        })
+        .join()
+        .map_err(|_| "a nyugalmi kép szála elbukott")??;
+        nyom(&mut p, c0.0, c0.1);
+        mutato(&mut p, c0.0 + 182.0, c0.1);
+        assert_eq!(p.kijelolt(), [0, 1]);
+        for eltolas in [-200.0, -330.0, -400.0] {
+            p.app.set_gorgetes(eltolas);
+            mutato(&mut p, c0.0 + 183.0, c0.1);
+            let _ = keppont(&mut p, belso.0, belso.1);
+        }
+        enged(&mut p, c0.0 + 183.0, c0.1);
+        assert_eq!(
+            keppont(&mut p, belso.0, belso.1),
+            nyugalmi,
+            "a keret sávja beragadt"
+        );
+        // a következő kattintás a szokásos módon választ
+        let c6 = p.cella_kozepe(6)?;
+        p.kattint(c6.0, c6.1, &[]);
+        assert_eq!(p.kijelolt(), [6]);
+        Ok(())
+    }
+
     #[test]
     fn ures_huzas_kurzort_es_mappat_nem_bant_ures_kattintas_kurzort_torol() -> Result<(), String> {
         let mut p = Proba::ket_mappas()?;
@@ -449,7 +484,9 @@ mod tesztek {
         use crate::kepernyokep::{kepek_osszevetese, picasapy_referencia_fajl};
         use std::io::Write;
 
-        const KUSZOB: u8 = 64;
+        // a keret áttetsző kékje a fehértől legfeljebb 51-gyel tér el: a szokásos 64-es küszöbnél a
+        // hiányzó keret is egyezne
+        const KUSZOB: u8 = 24;
         let mut p = Proba::uj(680)?;
         // a mérce első bélyegképe 144x108-as, a kártya mérete ehhez igazodik
         let foto = p.kezelo.allapot.borrow().fotok[0].clone();
@@ -503,8 +540,17 @@ mod tesztek {
                 elteres.eltero_pixel,
                 elteres.osszes_pixel
             );
+            // ellenpróba: a keret nélküli rajz nem mehet át
+            let ures = image::imageops::crop_imm(&nyugalmi, x, y, szel, mag).to_image();
+            let hianyzo = kepek_osszevetese(&ures, &referencia, KUSZOB)?;
+            assert!(
+                hianyzo.eltero_arany() > 0.05,
+                "{nev}: a keret nélküli kép is átmenne: {}/{}",
+                hianyzo.eltero_pixel,
+                hianyzo.osszes_pixel
+            );
         }
-        // a nyugalmi keret szürkéje a 64-es küszöb alatt marad, ezért a szín külön próba
+        // a rámutatási keret pontos színe
         let keret = [168, 200, 222];
         assert_eq!(ramutatas.get_pixel(285, 300).0, keret, "rámutatva kék");
         assert_ne!(nyugalmi.get_pixel(285, 300).0, keret, "nyugalomban szürke");
