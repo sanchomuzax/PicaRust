@@ -20,6 +20,8 @@ mod iras;
 mod kep;
 #[path = "idobelyeg_felulet_tesztek_kiindulas.rs"]
 mod kiindulas;
+#[path = "idobelyeg_felulet_tesztek_kulso.rs"]
+mod kulso;
 #[path = "idobelyeg_felulet_tesztek_maradek.rs"]
 mod maradek;
 #[path = "idobelyeg_felulet_tesztek_mezo.rs"]
