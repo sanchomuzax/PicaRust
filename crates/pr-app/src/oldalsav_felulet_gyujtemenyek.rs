@@ -8,9 +8,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::mpsc::Sender;
 
-use pr_ini::folder_category::{
-    EXPORTED_PICTURES_CATEGORY, HIDDEN_FOLDERS_CATEGORY, OTHER_STUFF_CATEGORY, PROJECTS_CATEGORY,
-};
+use pr_ini::folder_category::{HIDDEN_FOLDERS_CATEGORY, OTHER_STUFF_CATEGORY, PROJECTS_CATEGORY};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 use super::super::racs_felulet::FeluletiEsemeny;
@@ -183,7 +181,18 @@ impl OldalsavKezelo {
                 .collect()
         };
         let allapot = app.global::<ProjektAllapot>();
-        let besorolt = elemek(self.modell.exportalt_sorok(), EXPORTED_PICTURES_CATEGORY);
+        // minden besorolt mappa: az Exportált képek sora a saját vagy beépített gyűjteményét is
+        // pipálja a menüben, és onnan vissza is tehető a Mappákba
+        let besorolt: Vec<ExportaltMappa> = self
+            .modell
+            .besorolt_sorok()
+            .into_iter()
+            .map(|(ut, kategoria)| ExportaltMappa {
+                ut: ut.into(),
+                kategoria: kategoria.into(),
+                ..ExportaltMappa::default()
+            })
+            .collect();
         if !allapot.get_besorolt().iter().eq(besorolt.iter().cloned()) {
             allapot.set_besorolt(ModelRc::new(VecModel::from(besorolt)));
             exportaltakat_egyesit(app);

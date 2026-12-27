@@ -209,10 +209,11 @@ fn modositva(
         .collect()
 }
 
+/// A fejléc becsukása a talált nevet nem teszi definícióvá: a PicasaPy ezt csak
+/// memóriában tartja, nevet nem ment hozzá.
 pub(crate) fn csukott_beallit(lista: &[Gyujtemeny], nev: &str, csukott: bool) -> Vec<Gyujtemeny> {
     modositva(lista, nev, |gy| Gyujtemeny {
         csukott,
-        talalt: false,
         ..gy.clone()
     })
 }

@@ -571,3 +571,126 @@ fn gyujtemeny_904m_a_mappasor_ikonja_olyan_magas_mint_a_picasapy_e() -> Eredmeny
     assert!(elteres.eltero_pixel <= 2, "{sor}");
     Ok(())
 }
+
+#[test]
+fn gyujtemeny_904m_a_talalt_nev_becsukasa_nem_ment_es_elrejtve_is_eltunik() -> Eredmeny904 {
+    let gyoker = keptar("904m-becsukas", [Some(UTAZAS), None])?;
+    let gyorstar = TesztGyorstar::uj("904m-becsukas-adat")?;
+    let mut proba = Proba::indit(&gyoker.0, &gyorstar.0)?;
+    let nyitott = ["#Utazás (1)", "  2025-tel"];
+    proba.var("a talált gyűjtemény", |p| p.gyujtemenyek() == nyitott)?;
+    lecsendesit(&mut proba);
+
+    // a fejléc becsukása a PicasaPy-ban nem ment nevet
+    let fejlec = proba.sor_kozepe("collection", "Utazás")?;
+    proba.kattint(fejlec, PointerEventButton::Left);
+    assert_eq!(proba.gyujtemenyek(), ["#Utazás (1)"]);
+    proba.mentes_bevarasa();
+    assert_eq!(tarolt_lista(&gyorstar.0), "");
+    // kinyitva a sor visszajön, újra becsukva megint eltűnik a mappasor; a kattintások
+    // között várunk, hogy ne dupla kattintás legyen belőlük
+    std::thread::sleep(Duration::from_millis(600));
+    proba.kattint(fejlec, PointerEventButton::Left);
+    assert_eq!(proba.gyujtemenyek(), nyitott);
+    std::thread::sleep(Duration::from_millis(600));
+    proba.kattint(fejlec, PointerEventButton::Left);
+    assert_eq!(proba.gyujtemenyek(), ["#Utazás (1)"]);
+
+    // az utolsó mappa kívül kivéve a név sem marad meg üres fejlécnek
+    ini_iras(&gyoker.0, "2025-tel", "[Picasa]\r\nname=Tél\r\n")?;
+    proba.var("a név is eltűnt", |p| {
+        !p.sorok().iter().any(|sor| sor.starts_with("#Utazás"))
+    })?;
+    assert_eq!(tarolt_lista(&gyorstar.0), "");
+
+    // a csukottság a pontos névhez tartozik: más írásmóddal a gyűjtemény nyitva jelenik meg
+    ini_iras(&gyoker.0, "2025-tel", &UTAZAS.replace("Utazás", "UTAZÁS"))?;
+    proba.var("a más írásmódú gyűjtemény nyitva", |p| {
+        p.gyujtemenyek() == ["#UTAZÁS (1)", "  2025-tel"]
+    })?;
+
+    // újra besorolva a gyűjtemény újra látszik, a mappája elrejtve megint eltűnik névvel együtt
+    ini_iras(&gyoker.0, "2025-tel", UTAZAS)?;
+    proba.var("a visszatett gyűjtemény", |p| {
+        p.sorok().iter().any(|sor| sor == "#Utazás (1)")
+    })?;
+    lecsendesit(&mut proba);
+    std::thread::sleep(Duration::from_millis(600));
+    // a PicasaPy a név csukottságát memóriában tartja (FolderPane collapsedCollections),
+    // ezért a visszatért gyűjtemény csukva jön vissza
+    assert_eq!(proba.gyujtemenyek(), ["#Utazás (1)"]);
+    let fejlec = proba.sor_kozepe("collection", "Utazás")?;
+    proba.kattint(fejlec, PointerEventButton::Left);
+    assert_eq!(proba.gyujtemenyek(), nyitott);
+    proba.menubol("folder", "2025-tel", &["Mappa elrejtése"])?;
+    proba.var("az elrejtett mappa gyűjteménye eltűnt", |p| {
+        p.gyujtemenyek().is_empty() && p.lista() == ["2026-nyar"]
+    })?;
+    proba.mentes_bevarasa();
+    assert_eq!(tarolt_lista(&gyorstar.0), "");
+    assert!(ini(&gyoker.0, "2025-tel").contains("P2category=Hidden Folders"));
+    Ok(())
+}
+
+#[test]
+fn gyujtemeny_904m_az_exportcel_sora_a_tenyleges_gyujtemenyt_pipalja() -> Eredmeny904 {
+    let gyoker = keptar(
+        "904m-exportcel",
+        [Some(UTAZAS), Some("[Picasa]\r\nP2category=Other Stuff\r\n")],
+    )?;
+    let gyorstar = TesztGyorstar::uj("904m-exportcel-adat")?;
+    // mindkét mappa nyilvántartott exportcél is
+    let lista = ["2025-tel", "2026-nyar"]
+        .iter()
+        .map(|mappa| {
+            gyoker
+                .0
+                .join(mappa)
+                .to_string_lossy()
+                .replace('%', "%25")
+                .replace('|', "%7C")
+                .replace(' ', "%20")
+        })
+        .collect::<Vec<_>>()
+        .join("|");
+    crate::beallitas_tar::kiir(
+        &gyorstar.0,
+        &[(
+            "export/exportedfolders",
+            crate::mappalista_nezet::TaroltErtek::Szoveg(lista),
+        )],
+    )?;
+    let mut proba = Proba::indit(&gyoker.0, &gyorstar.0)?;
+    proba.var("a két exportcél sora", |p| {
+        exportaltak(p) == ["2025-tel", "2026-nyar"]
+    })?;
+    lecsendesit(&mut proba);
+
+    // az Exportált képek sorai a Mappák fejléce fölött állnak, soronként 22 egység
+    for (sor, mappa, pipas) in [(0.0, "2025-tel", "Utazás"), (1.0, "2026-nyar", "Egyebek")] {
+        let y = proba.app.get_mappafejlec_y() - 11.0 - 22.0 * (1.0 - sor);
+        proba.menusorok.borrow_mut().clear();
+        proba.kattint((60.0, y), PointerEventButton::Right);
+        let tetel = proba.menusor(ATHELYEZES)?;
+        proba.kattint(tetel, PointerEventButton::Left);
+        lecsendesit(&mut proba);
+        let kep = proba.kep();
+        for felirat in ["Mappák", "Egyebek", "Utazás"] {
+            let db = pipa_kepppontok(&kep, proba.menusor(felirat)?);
+            assert_eq!(db >= 20, felirat == pipas, "{mappa}: {felirat}: {db}");
+            assert_eq!(db == 0, felirat != pipas, "{mappa}: {felirat}: {db}");
+        }
+        // a Mappák tétel él: a mappa onnan is a Mappákba tehető
+        let mappak = proba.menusor("Mappák")?;
+        proba.kattint(mappak, PointerEventButton::Left);
+        let ut = gyoker.0.clone();
+        proba.var("a besorolás törlése", move |_| {
+            !ini(&ut, mappa).contains("P2category")
+        })?;
+        lecsendesit(&mut proba);
+    }
+    assert_eq!(proba.lista(), ["2025-tel", "2026-nyar"]);
+    // a PicasaPy az áthelyezéskor az egész listát elmenti, ezért a név üresen is megmarad (mért)
+    assert_eq!(proba.gyujtemenyek(), ["#Utazás (0)"]);
+    Ok(())
+}

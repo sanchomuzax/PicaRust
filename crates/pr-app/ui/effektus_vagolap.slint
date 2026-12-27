@@ -1,0 +1,44 @@
+// Az összes effektus másolásának tájékoztató ablaka (#943): több kijelölt
+// képnél nyílik, a PicasaPy párbeszédének mért méretével és szövegével.
+
+export global EffektusVagolapAllapot {
+    in-out property <bool> nyitva: false;
+}
+
+export component EffektusVagolapInfo inherits Rectangle {
+    background: #00000012;
+    TouchArea { }
+    Rectangle {
+        x: (parent.width - 400px) / 2; y: (parent.height - 112px) / 2;
+        width: 400px; height: 112px;
+        background: #eaeaea; border-width: 1px; border-color: #cdcdcd; border-radius: 2px;
+        Text {
+            x: 6px; y: 6px; width: 388px; height: 17px;
+            text: "Információ"; font-size: 12px; font-weight: 700; color: #1c1b19;
+        }
+        Rectangle {
+            x: 6px; y: 36px; width: 32px; height: 32px; border-radius: 16px; background: #477cae;
+            Text {
+                width: parent.width; height: parent.height;
+                horizontal-alignment: center; vertical-alignment: center;
+                text: "i"; font-size: 20px; font-weight: 700; color: #ffffff;
+            }
+        }
+        Text {
+            x: 50px; y: 35px; width: 316px; height: 34px; wrap: word-wrap;
+            text: "Válasszon ki egy képet, amelyről az effektusokat másolni szeretné.";
+            font-size: 12px; color: #1c1b19;
+        }
+        Rectangle {
+            x: 314px; y: 81px; width: 80px; height: 25px;
+            background: @linear-gradient(180deg, #fdfdfd 0%, #e8e8e8 100%);
+            border-width: 1px; border-color: #a7a7a7; border-radius: 2px;
+            Text {
+                width: parent.width; height: parent.height;
+                horizontal-alignment: center; vertical-alignment: center;
+                text: "OK"; font-size: 12px; color: #1c1b19;
+            }
+            TouchArea { clicked => { EffektusVagolapAllapot.nyitva = false; } }
+        }
+    }
+}

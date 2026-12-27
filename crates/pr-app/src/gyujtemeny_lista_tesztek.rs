@@ -120,6 +120,10 @@ fn gyujtemeny_904_az_atnevezes_helyben_marad_a_torles_kiveszi() {
         ["Gamma", "Béta", "Delta"]
     );
     assert!(!csukott_beallit(&atnevezett, "Gamma", false)[0].csukott);
+    // a talált név becsukása nem teszi definícióvá
+    let talalt = egyesit(&[], ["Talált"].into_iter());
+    let becsukott = csukott_beallit(&talalt, "Talált", true);
+    assert!(becsukott[0].csukott && becsukott[0].talalt);
 }
 
 #[test]

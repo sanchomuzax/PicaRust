@@ -4,9 +4,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use pr_index::mappa_rendezes::MappaRendezesiSor;
-use pr_ini::folder_category::{
-    EXPORTED_PICTURES_CATEGORY, OTHER_STUFF_CATEGORY, PROJECTS_CATEGORY,
-};
+use pr_ini::folder_category::{OTHER_STUFF_CATEGORY, PROJECTS_CATEGORY};
 
 use super::elvalasztok::lapos_mappa_sor;
 use super::{Csoport, OldalsavSor};
@@ -85,11 +83,49 @@ impl super::OldalsavModell {
 
     /// A felhasználó változtatása; a betöltés előtt a tárolt listára is feljegyzi.
     pub(crate) fn gyujtemeny_valtas(&mut self, valtas: Valtas) {
+        if let Valtas::Csukott(nev, csukott) = &valtas {
+            let (nev, csukott) = (nev.clone(), *csukott);
+            // a talált név becsukása csak ebben a munkamenetben él, a tárolt listába nem kerül:
+            // ha az utolsó mappája eltűnik, a név is eltűnik; a kulcs a pontos név, mint a PicasaPy-ban
+            match csukott {
+                true => self.talalt_csukott.insert(nev.clone()),
+                false => self.talalt_csukott.remove(&nev),
+            };
+            if !self.gyujtemenyek_betoltve {
+                self.koztes_valtasok.push(valtas);
+            }
+            let definiciok = gyujtemeny_lista::csukott_beallit(&self.definiciok, &nev, csukott);
+            self.gyujtemenyek_beallit(definiciok);
+            return;
+        }
+        // a többi változtatás a talált neveket is definícióvá teszi, a becsukott állapottal együtt;
+        // az éppen nem látszó talált név csukottsága megmarad, mint a PicasaPy-ban
         let lista = alkalmaz(&self.gyujtemenyek, &valtas);
         if !self.gyujtemenyek_betoltve {
             self.koztes_valtasok.push(valtas);
         }
         self.gyujtemenyek_beallit(lista);
+    }
+
+    /// A látszó gyűjtemények újraszámolása, a talált fejlécek becsukott állapotával.
+    pub(super) fn gyujtemenyek_ujraszamol(&mut self) {
+        self.gyujtemenyek =
+            self.talalt_csukottakkal(talaltakkal(&self.definiciok, &self.lapos_sorok));
+    }
+
+    fn talalt_csukottakkal(&self, lista: Vec<Gyujtemeny>) -> Vec<Gyujtemeny> {
+        lista
+            .into_iter()
+            .map(
+                |gy| match gy.talalt && self.talalt_csukott.contains(&gy.nev) {
+                    true => Gyujtemeny {
+                        csukott: true,
+                        ..gy
+                    },
+                    false => gy,
+                },
+            )
+            .collect()
     }
 
     /// A gyűjtemények mostani listája, a fejlécek sorrendjében.
@@ -103,9 +139,18 @@ impl super::OldalsavModell {
     }
 
     fn gyujtemenyek_beallit(&mut self, lista: Vec<Gyujtemeny>) {
-        self.gyujtemenyek = talaltakkal(&lista, &self.lapos_sorok);
         self.definiciok = lista;
+        self.gyujtemenyek_ujraszamol();
         self.ujraepit();
+    }
+
+    /// Minden besorolt mappa útvonala és besorolása: az „Exportált képek” sora is a mappa
+    /// tényleges gyűjteményét pipálja a menüben.
+    pub(crate) fn besorolt_sorok(&self) -> Vec<(String, String)> {
+        self.lapos_sorok
+            .iter()
+            .filter_map(|sor| Some((sor.ut.clone(), sor.kategoria.clone()?)))
+            .collect()
     }
 
     /// A Projektek szakasz mappái név szerint; a rejtettek a rejtett csoportban állnak.
@@ -116,11 +161,6 @@ impl super::OldalsavModell {
     /// Az Egyebek szakasz mappái név szerint.
     pub(crate) fn egyeb_sorok(&self) -> Vec<BeepitettSor> {
         self.beepitett_sorok(OTHER_STUFF_CATEGORY)
-    }
-
-    /// Az „Exportált képek” közé besorolt mappák név szerint.
-    pub(crate) fn exportalt_sorok(&self) -> Vec<BeepitettSor> {
-        self.beepitett_sorok(EXPORTED_PICTURES_CATEGORY)
     }
 
     fn beepitett_sorok(&self, beepitett: &str) -> Vec<BeepitettSor> {
