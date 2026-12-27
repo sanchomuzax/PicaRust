@@ -540,6 +540,18 @@ fn a_lejatszas_nyilak_es_nezetgombok_feletti_sugo_megjelenik() -> Result<(), Str
                 ),
                 (767.0, menu_y + 22.0, 7.0, "Következő fotó"),
                 (812.0, menu_y + 23.0, 12.0, "Csak egy kép megjelenítése"),
+                (
+                    850.0,
+                    menu_y + 23.0,
+                    12.0,
+                    "Két különböző kép megjelenítése",
+                ),
+                (
+                    888.0,
+                    menu_y + 23.0,
+                    12.0,
+                    "Ugyanazon kép megjelenítése kétszer",
+                ),
             ] {
                 pad.proba
                     .app
@@ -573,9 +585,7 @@ fn a_lejatszas_nyilak_es_nezetgombok_feletti_sugo_megjelenik() -> Result<(), Str
                 );
             }
         }
-        for (x, y) in [(513.0, 52.0), (850.0, 60.0), (888.0, 60.0)] {
-            tiltott_sugo_nem_jelenik_meg(&mut pad.proba, x, y)?;
-        }
+        tiltott_sugo_nem_jelenik_meg(&mut pad.proba, 513.0, 52.0)?;
         // A második képen az Előző is engedélyezett, és a saját súgóját mutatja.
         pad.proba.ablak.set_size(PhysicalSize::new(1000, 680));
         let _ = pad.proba.rajzol();
