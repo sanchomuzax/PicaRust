@@ -366,6 +366,8 @@ impl Kezelo {
             self.talca_mappak_ujraolvasasa(&tagok);
             self.kijeloles_kozzetetele(app);
         }
+        let felbemaradt = std::mem::take(&mut self.athelyezes.felbemaradt_album);
+        self.talca_mappak_ujraolvasasa(&felbemaradt);
         self.racs_utem(app);
         self.gyorsnezo_utem(app);
         // a rácsütem után: az átméretezés igazítása ne írja felül a fejléchez görgetést (#735)

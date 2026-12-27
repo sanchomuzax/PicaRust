@@ -152,7 +152,9 @@ export component Keptalcadoboz inherits Rectangle {
                             AthelyezesAllapot.huzas = false;
                             KeptalcaAllapot.huzas-vege(self.absolute-position.x + self.mouse-x,
                                 self.absolute-position.y + self.mouse-y);
-                        } else {
+                        } else if (self.mouse-x >= 0px && self.mouse-x < self.width
+                                && self.mouse-y >= 0px && self.mouse-y < self.height) {
+                            // a képen kívüli felengedés nem kattintás (PicasaPy `ReleaseWithinBounds`)
                             KeptalcaAllapot.kattintas(i, esemeny.modifiers.control,
                                 esemeny.modifiers.shift);
                         }
@@ -339,13 +341,18 @@ export component Meretcsuszka inherits Rectangle {
 }
 
 // A teljes ürítés kérdése a teljes ablak fölött (PicasaPy `trayClearConfirmDialog`). Modális: a
-// kívül kattintás nem jut tovább.
+// kívül kattintás nem jut tovább, csak a kérdést zárja be, mint a Qt `Dialog` alapesete.
 export component KeptalcaReteg inherits Rectangle {
     if KeptalcaAllapot.urites-kerdes: Rectangle {
         x: 0px; y: 0px; width: parent.width; height: parent.height;
         background: #00000012;
         TouchArea {
             scroll-event(esemeny) => { accept }
+            pointer-event(esemeny) => {
+                if (esemeny.kind == PointerEventKind.down) {
+                    KeptalcaAllapot.urites-valasz(false);
+                }
+            }
         }
         // a méretek és a helyek a futtatott PicasaPy-ból mértek (referencia/picasapy-keptalca-967)
         lap := Rectangle {

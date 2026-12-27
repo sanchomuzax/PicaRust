@@ -410,7 +410,7 @@ fn a_leltar_minden_sora_a_sajat_feluleten_a_sajat_parancsara_oldodik_fel() {
         assert!(!sor.helyek.is_empty(), "{azonosito}");
         for hely in sor.helyek {
             let kapott = parancs(billentyu, allapot(*hely));
-            if let Some(elteres) = picasapy_elteres_helyen(azonosito, *hely, sor) {
+            if let Some(elteres) = sor.picasapy_elteres {
                 assert!(
                     rogzitett_elteres(elteres, billentyu),
                     "{azonosito}: {elteres}"
@@ -661,16 +661,6 @@ fn rogzitett_elteres(azonosito: &str, billentyu: &str) -> bool {
     })
 }
 
-fn picasapy_elteres_helyen(azonosito: &str, hely: H, sor: &LeltarElvaras) -> Option<&'static str> {
-    sor.picasapy_elteres.or_else(|| {
-        matches!(
-            (azonosito, hely),
-            ("TrayBar:trayKeepSelectionShortcut", H::Racs)
-        )
-        .then_some("talca-felulet")
-    })
-}
-
 #[test]
 fn a_leltar_sorai_a_sajat_qml_kapujuk_tiltasaban_nem_oldodnak_fel() {
     let kapukbol: BTreeSet<&str> = LELTAR_KAPUK.iter().map(|(a, _)| *a).collect();
@@ -687,7 +677,7 @@ fn a_leltar_sorai_a_sajat_qml_kapujuk_tiltasaban_nem_oldodnak_fel() {
             .flat_map(|(_, kapuk)| kapuk.iter().copied());
         for kapu in kapuk {
             for hely in sor.helyek {
-                if let Some(elteres) = picasapy_elteres_helyen(azonosito, *hely, sor) {
+                if let Some(elteres) = sor.picasapy_elteres {
                     assert!(
                         rogzitett_elteres(elteres, billentyu),
                         "{azonosito}: {elteres}"

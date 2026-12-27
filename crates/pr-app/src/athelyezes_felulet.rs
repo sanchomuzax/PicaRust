@@ -38,7 +38,7 @@ pub(crate) mod mappa_felulet;
 mod tulajdonsag_ablak;
 #[path = "athelyezes_felulet_uj_mappa.rs"]
 mod uj_mappa_ablak;
-pub(crate) use cel_sor::cel_a_pontban;
+pub(crate) use cel_sor::{album_a_pontban, cel_a_pontban};
 #[cfg(test)]
 use cel_sor::{sor_a_pontban, Hasab};
 use exportalas_beallitas::ExportBeallitasok;
@@ -144,6 +144,8 @@ pub(super) struct AthelyezesKezelo {
     zene: uj_mappa_ablak::ZeneValasztas,
     /// A tálca „Új album” pontjából nyitott ablak képei (#967); üres albumnál üres.
     uj_album_kepei: Vec<PathBuf>,
+    /// A hibával megállt új album képei: a mappáikat újra kell olvasni.
+    pub(super) felbemaradt_album: Vec<PathBuf>,
     /// Az átnevezés dátum- és képméret-jelölője, a tárolt állásukkal (#599).
     jelolok: (bool, bool),
     jelolo_mentett: Option<(bool, bool)>,
@@ -293,6 +295,8 @@ impl AthelyezesKezelo {
                 Ok(Ok(kesz)) => uj_album = Some(kesz),
                 Ok(Err(hiba)) => {
                     crate::naplo(&format!("uj album: {hiba}"));
+                    // a hiba előtt kiírt mappák tagsága már a lemezen van
+                    self.felbemaradt_album = std::mem::take(&mut self.uj_album_kepei);
                     app.global::<HibasavAllapot>().set_szoveg(hiba.into());
                 }
                 Err(TryRecvError::Empty) => self.szakasz = Szakasz::UjAlbum(be),

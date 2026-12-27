@@ -13,6 +13,9 @@ use crate::megnyitas_ezzel_felulet::probamappa::Probamappa;
 use crate::munkasok::{Eredmeny, Foto, Mappa};
 use crate::{AppWindow, AthelyezesAllapot, AthelyezesLap, HibasavAllapot, MenuAllapot};
 
+#[path = "keptalca_lelet_tesztek.rs"]
+mod lelet;
+
 // A doboz x = 5..350, y = 595..676 (`app_allapot_sav.slint`, `talca.slint`).
 const MEGTARTAS: (f32, f32) = (326.0, 611.0);
 const URITES: (f32, f32) = (326.0, 637.0);

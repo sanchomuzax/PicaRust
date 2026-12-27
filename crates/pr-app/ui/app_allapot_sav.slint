@@ -21,13 +21,13 @@ export component AppAllapotSav inherits Rectangle {
     // az osztópont: az ablakszélesség 0,365-szöröse, egész képpontra kerekítve
     property <length> osztopont: round(self.width / 1px * 0.365) * 1px;
 
-    // Jobb gomb a sáv bármely pontján: a képtálca helyi menüje (PicasaPy `trayMainBar`). Legalul
+    // Jobb gomb a kék infósáv alatt bárhol: a képtálca helyi menüje (PicasaPy `trayMainBar`). Legalul
     // áll; a fölötte lévő elemek a saját területükön adják tovább a jobb gombot.
     TouchArea {
         x: 0px;
-        y: 0px;
+        y: 14px;
         width: parent.width;
-        height: parent.height;
+        height: parent.height - 14px;
         pointer-event(esemeny) => {
             if (esemeny.button == PointerEventButton.right && esemeny.kind == PointerEventKind.up) {
                 KeptalcaAllapot.helyi-menu-kerve(self.absolute-position.x + self.mouse-x,

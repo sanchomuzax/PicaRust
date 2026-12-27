@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use slint::ComponentHandle;
 
 use super::{FeluletiEsemeny, Kezelo};
-use crate::keptalca::felulet::{album, talca_utak, TalcaEsemeny};
+use crate::keptalca::felulet::{album, TalcaEsemeny};
 use crate::{AppWindow, HibasavAllapot};
 
 impl Kezelo {
@@ -15,12 +15,14 @@ impl Kezelo {
         match esemeny {
             TalcaEsemeny::Megjelenites => self.talca_megjelenites(app),
             TalcaEsemeny::Csillag => self.talca_csillag(app),
-            TalcaEsemeny::AlbumhozAd(token) => self.talca_albumhoz(token),
+            TalcaEsemeny::AlbumhozAd(token, utak) => self.talca_albumhoz(token, utak),
             TalcaEsemeny::UjAlbum => self.talca_uj_album(app),
             TalcaEsemeny::Athelyezes(utak, cel) => self.athelyezes.kerelem(utak, cel),
             TalcaEsemeny::AlbumKesz(token, utak, eredmeny) => {
                 if let Err(hiba) = eredmeny {
                     talca_hiba(app, "Albumhoz adás sikertelen", &hiba);
+                    // a hiba előtt kiírt mappák tagsága már a lemezen van
+                    self.talca_mappak_ujraolvasasa(&utak);
                     return;
                 }
                 {
@@ -75,7 +77,8 @@ impl Kezelo {
         }
         let _ = self.felulet_ki.send(FeluletiEsemeny::SorokValtoztak(sorok));
         let ki = self.felulet_ki.clone();
-        std::thread::spawn(move || {
+        // két gyors váltás a kattintás sorrendjében íródik ki
+        self.athelyezes.irok.sorban(move || {
             let eredmeny = album::csillagot_ir(&valtozasok);
             let utak = valtozasok.into_iter().map(|(ut, _)| ut).collect();
             let _ = ki.send(FeluletiEsemeny::Talca(TalcaEsemeny::CsillagKesz(
@@ -84,9 +87,8 @@ impl Kezelo {
         });
     }
 
-    /// „Albumhoz adás”: a tálca tartalma a megadott albumba, háttérszálon.
-    fn talca_albumhoz(&mut self, token: String) {
-        let utak = talca_utak();
+    /// „Albumhoz adás” és az albumsorra ejtés: a képek a megadott albumba, háttérszálon.
+    fn talca_albumhoz(&mut self, token: String, utak: Vec<PathBuf>) {
         if utak.is_empty() {
             return;
         }
@@ -108,7 +110,7 @@ impl Kezelo {
             .into_iter()
             .collect();
         let ki = self.felulet_ki.clone();
-        std::thread::spawn(move || {
+        self.athelyezes.irok.sorban(move || {
             let eredmeny = album::albumhoz_ad(&utak, &token, index_ut.as_deref(), &tag_mappak);
             let _ = ki.send(FeluletiEsemeny::Talca(TalcaEsemeny::AlbumKesz(
                 token, utak, eredmeny,

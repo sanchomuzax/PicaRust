@@ -22,12 +22,12 @@ use super::{mappa_rendezes_felulet as rendezes, munkasok, Kezelo};
 mod csoport;
 #[path = "racs_felulet_esemeny.rs"]
 mod esemeny;
-#[path = "racs_felulet_talca.rs"]
-mod talca;
 #[path = "racs_felulet_kijeloles.rs"]
 mod kijeloles_parancs;
 #[path = "racs_lasszo.rs"]
 mod lasszo;
+#[path = "racs_felulet_talca.rs"]
+mod talca;
 #[cfg(test)]
 #[path = "racs_felulet_tulajdonsag_905.rs"]
 mod tulajdonsag_905;

@@ -7,10 +7,10 @@ use slint::ComponentHandle;
 use crate::{AppWindow, AthelyezesAllapot};
 
 use super::super::racs_felulet::FeluletiEsemeny;
-use super::cel_sor::cel_a_pontban;
+use super::cel_sor::{album_a_pontban, cel_a_pontban};
 
-/// A húzás célsorának jelölése és a felengedés: a tálcára ejtett képek megtartódnak, a
-/// mappasorra ejtettek áthelyezési kérést adnak.
+/// A húzás célsorának jelölése és a felengedés: a tálcára ejtett képek megtartódnak, az
+/// albumsorra ejtettek az albumba kerülnek, a mappasorra ejtettek áthelyezési kérést adnak.
 pub(super) fn bekot(app: &AppWindow, felulet_ki: &Sender<FeluletiEsemeny>) {
     let allapot = app.global::<AthelyezesAllapot>();
     let gyenge = app.as_weak();
@@ -29,6 +29,8 @@ pub(super) fn bekot(app: &AppWindow, felulet_ki: &Sender<FeluletiEsemeny>) {
         let Ok(id) = usize::try_from(id) else { return };
         if crate::keptalca::felulet::talca_pontban(&app, x, y) {
             crate::keptalca::felulet::ejtes_talcara(&app, id);
+        } else if let Some(token) = album_a_pontban(&app, x, y) {
+            crate::keptalca::felulet::ejtes_albumra(id, token);
         } else if let Some((_, cel)) = cel_a_pontban(&app, x, y) {
             let _ = ki.send(FeluletiEsemeny::AthelyezesKerelem(id, cel));
         }

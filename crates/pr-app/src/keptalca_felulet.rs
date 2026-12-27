@@ -16,6 +16,7 @@ use slint::{ComponentHandle, Image, Model, ModelRc, VecModel};
 
 use super::{KepTalca, TalcaFoto};
 use crate::albumlista::AlbumSorTipus;
+use crate::felulet::athelyezes_felulet::{album_a_pontban, cel_a_pontban};
 use crate::felulet::oldalsav_felulet::OldalsavKezelo;
 use crate::felulet::racs_felulet::FeluletiEsemeny;
 use crate::felulet_generalt::{KeptalcaAllapot, TalcaKep};
@@ -52,8 +53,8 @@ pub(crate) enum TalcaEsemeny {
     Megjelenites,
     /// A rács kijelölésének csillagai fordulnak (PicasaPy `toggleStarMany`).
     Csillag,
-    /// A tálca képei a megadott albumba.
-    AlbumhozAd(String),
+    /// A képek a megadott albumba.
+    AlbumhozAd(String, Vec<PathBuf>),
     /// Új album a rács kijelölt képeivel.
     UjAlbum,
     /// A tálcáról mappára húzott képek.
@@ -69,6 +70,9 @@ struct Tar {
     modell: Rc<VecModel<TalcaKep>>,
     /// A rács legutóbbi kijelölése, rács szerinti sorrendben.
     racs: Vec<TalcaFoto>,
+    /// A tálcára legutóbb átvezetett rácskijelölés: ugyanaz a kijelölés nem kerül át újra,
+    /// különben a levett vagy kiürített kép a könyvtár minden változásakor visszatérne.
+    tukrozott: Vec<TalcaFoto>,
     /// A látható elemek bélyegképe, mappaváltás után is.
     kepek: HashMap<PathBuf, Image>,
     /// Ettől a sorszámtól még nem követtük az átnevezéseket.
@@ -173,7 +177,10 @@ pub(crate) fn racs_kijeloles(
 ) {
     let uj = fotok(&allapot.borrow(), idk);
     tarban(|tar| {
-        tar.talca.kijeloles_valtozik(&uj);
+        if tar.tukrozott != uj {
+            tar.talca.kijeloles_valtozik(&uj);
+            tar.tukrozott.clone_from(&uj);
+        }
         tar.racs = uj;
     });
     frissit(app);
@@ -267,6 +274,21 @@ pub(crate) fn ejtes_talcara(app: &AppWindow, id: usize) {
     frissit(app);
 }
 
+/// A rácsból a saját album sorára ejtett kijelölés az albumba kerül (PicasaPy
+/// `photosDroppedOnAlbum`).
+pub(crate) fn ejtes_albumra(id: usize, token: String) {
+    let utak: Vec<PathBuf> = tarban(|tar| {
+        let huzott = fotok(&tar.allapot.borrow(), std::iter::once(id));
+        let kijelolt = huzott.iter().any(|foto| tar.racs.contains(foto));
+        let cel = if kijelolt { tar.racs.as_slice() } else { &[] };
+        cel.iter().map(|foto| foto.ut.clone()).collect()
+    })
+    .unwrap_or_default();
+    if !utak.is_empty() {
+        kuld(TalcaEsemeny::AlbumhozAd(token, utak));
+    }
+}
+
 fn kuld(esemeny: TalcaEsemeny) {
     tarban(|tar| {
         let _ = tar.ki.send(FeluletiEsemeny::Talca(esemeny));
@@ -305,7 +327,7 @@ pub(crate) fn album_tetelek() -> Vec<MenuTetel> {
 /// A menü a rács kijelölését nem írja át.
 pub(crate) fn menu_parancs(app: &AppWindow, azonosito: &str) {
     if let Some(token) = azonosito.strip_prefix(ALBUM_ELOTAG) {
-        kuld(TalcaEsemeny::AlbumhozAd(token.to_owned()));
+        kuld(TalcaEsemeny::AlbumhozAd(token.to_owned(), talca_utak()));
         return;
     }
     let menu = app.global::<crate::MenuAllapot>();
@@ -354,22 +376,42 @@ fn megtartas(app: &AppWindow) {
     frissit(app);
 }
 
-/// A tálcán kijelölt képek felengedése a mutatónál: mappasor fölött áthelyezés.
+/// A tálcán kijelölt képek felengedése a mutatónál: albumsor fölött az albumhoz adódnak,
+/// mappasor fölött áthelyezés. Csak a rácsban is meglévő kép megy (PicasaPy
+/// `TrayScratchPanel.qml` `photoRows`: `rowOfPath`, a `-1` kimarad).
 fn huzas_vege(app: &AppWindow, x: f32, y: f32) {
     app.global::<AthelyezesAllapot>().set_cel_sor(-1);
-    let Some((_, cel)) = crate::felulet::athelyezes_felulet::cel_a_pontban(app, x, y) else {
-        return;
-    };
     let utak: Vec<PathBuf> = tarban(|tar| {
-        tar.talca
+        let allapot = tar.allapot.borrow();
+        let kijelolt: Vec<&Path> = tar
+            .talca
             .talca_kijeloles()
             .iter()
             .filter_map(|&hely| tar.talca.elemek().get(hely))
-            .map(|elem| elem.ut.clone())
+            .map(|elem| elem.ut.as_path())
+            .collect();
+        let racsban: HashSet<&Path> = allapot
+            .fotok
+            .iter()
+            .enumerate()
+            .filter(|(id, foto)| {
+                kijelolt.contains(&foto.ut.as_path()) && allapot.foto_helye(*id).is_some()
+            })
+            .map(|(_, foto)| foto.ut.as_path())
+            .collect();
+        kijelolt
+            .into_iter()
+            .filter(|ut| racsban.contains(ut))
+            .map(Path::to_path_buf)
             .collect()
     })
     .unwrap_or_default();
-    if !utak.is_empty() {
+    if utak.is_empty() {
+        return;
+    }
+    if let Some(token) = album_a_pontban(app, x, y) {
+        kuld(TalcaEsemeny::AlbumhozAd(token, utak));
+    } else if let Some((_, cel)) = cel_a_pontban(app, x, y) {
         kuld(TalcaEsemeny::Athelyezes(utak, cel));
     }
 }
@@ -387,6 +429,7 @@ pub(crate) fn bekot(
             talca: KepTalca::uj(),
             modell: Rc::clone(&modell),
             racs: Vec::new(),
+            tukrozott: Vec::new(),
             kepek: HashMap::new(),
             atnevezes_jel: 0,
             allapot: Rc::clone(allapot),

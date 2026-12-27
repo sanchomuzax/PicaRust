@@ -19,12 +19,11 @@ use crate::menusor;
 use crate::szovegmenu_felulet::{self, SzovegParancs};
 use crate::{
     naplo, AppWindow, AthelyezesAllapot, DiavetitesAllapot, GyujtemenyAllapot, HelyiMenuAllapot,
-    IdorendAllapot, MentesAllapot, MenuAllapot, NezetMenuAllapot,
-    TarsitasAllapot,
+    IdorendAllapot, MentesAllapot, MenuAllapot, NezetMenuAllapot, TarsitasAllapot,
 };
+pub(crate) use panelek::menu_sugo;
 use panelek::menuk;
 pub use panelek::mnemonik_nelkul;
-pub(crate) use panelek::menu_sugo;
 
 #[path = "menusor_panelek.rs"]
 mod panelek;
@@ -253,6 +252,9 @@ pub fn billentyu_parancsa(kotes: &Kotes) -> Option<Parancs> {
     }
     match kotes.parancsazonosito {
         ParancsAzonosito::VisszateresAKonyvtarba => Some(Parancs::VisszaAKonyvtarba),
+        ParancsAzonosito::KijelolesMegtartasa => {
+            Some(Parancs::Talca("trayMenuKeepSelection".to_owned()))
+        }
         ParancsAzonosito::GorgetesAKonyvtarElejere => Some(Parancs::UgrasAKonyvtarElejere),
         ParancsAzonosito::GorgetesAzUtolsoMappahoz => Some(Parancs::UgrasAzUtolsoMappahoz),
         _ => None,

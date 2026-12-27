@@ -4,10 +4,12 @@ use std::path::PathBuf;
 
 use slint::{ComponentHandle, Model};
 
-use crate::AppWindow;
+use crate::{AppWindow, MenuAllapot};
 
 /// A mappasor magassága a hasábon (`oldalsav.slint`).
 const SOR_MAGAS: f32 = 22.0;
+/// A menüsor alatti eszköztár magassága (`app.slint`).
+const ESZKOZTAR: f32 = 35.0;
 /// A hasáb legkisebb szélessége, és ennyi marad a rácsnak (`app.slint`).
 const HASAB_MIN: f32 = 240.0;
 
@@ -32,6 +34,24 @@ pub(super) fn sor_a_pontban(x: f32, y: f32, hasab: Hasab, sor_db: usize) -> Opti
     // a `belul` és a nem pozitív görgetés miatt a hányados nem negatív
     let sor = sor.max(0.0) as usize;
     (sor < sor_db).then_some(sor)
+}
+
+/// A pont alatti saját album tokenje; a különleges album (Csillagozott) nem célpont.
+pub(crate) fn album_a_pontban(app: &AppWindow, x: f32, y: f32) -> Option<String> {
+    let ablak = app.window().size().to_logical(app.window().scale_factor());
+    let hasab = Hasab {
+        szelesseg: app
+            .get_oldalsav_szelesseg()
+            .max(HASAB_MIN)
+            .min((ablak.width - HASAB_MIN).max(HASAB_MIN)),
+        // az eszköztár alatt az Albumok fejléce áll
+        teteje: app.global::<MenuAllapot>().get_magassag() + ESZKOZTAR + SOR_MAGAS,
+        magassag: app.get_albumlista_magassag(),
+        gorgetes: app.get_albumlista_gorgetes(),
+    };
+    let albumok = app.get_albumok();
+    let elem = albumok.row_data(sor_a_pontban(x, y, hasab, albumok.row_count())?)?;
+    (!elem.kulonleges).then(|| elem.token.to_string())
 }
 
 /// A húzás célsora a pontban: csak valódi mappasor lehet.
