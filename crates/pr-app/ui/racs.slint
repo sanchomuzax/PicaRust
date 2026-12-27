@@ -36,6 +36,8 @@ export struct Sor {
 }
 
 export component Racs inherits Rectangle {
+    // a gumikeret nem rajzolódik az oldalsáv fölé és az alsó sávra
+    clip: true;
     in property <[Sor]> sorok;
     in property <bool> ures-racs-uzenet: false;
     in property <string> ures-racs-felirat;
@@ -52,7 +54,17 @@ export component Racs inherits Rectangle {
     in-out property <length> tartalom;
     out property <length> racs-szelesseg: racs.width;
     out property <length> racs-magassag: racs.height;
+    // görgetés közben a rámutatási keret nem marad a régi képen
+    changed gorgetes => { root.ramutatott-id = -1; }
     private property <int> fokuszolt-mappa: -1;
+    // a rámutatott bélyegkép azonosítója, -1 ha egyiken sincs az egér
+    private property <int> ramutatott-id: -1;
+    // a gumikeret két sarka rács koordinátában, húzás közben látszik
+    private property <bool> lasszo-aktiv;
+    private property <length> lasszo-x1;
+    private property <length> lasszo-y1;
+    private property <length> lasszo-x2;
+    private property <length> lasszo-y2;
     out property <bool> szovegmezo-fokuszban: root.fokuszolt-mappa >= 0;
     private property <float> cella-oszlopok: max(1, floor(root.racs-szelesseg
         / (root.cella-meret * 1px + 18px)));
@@ -61,6 +73,7 @@ export component Racs inherits Rectangle {
 
     callback kep-megnyitva(int);
     callback kep-kattintas(int, bool, bool);
+    callback lasszo(int, length, length, length, length, bool, bool, bool);
     callback cella-meret-valtozott(float);
     callback album-ugras(bool);
     callback leiras-szerkesztve(int, string);
@@ -167,7 +180,7 @@ export component Racs inherits Rectangle {
                     opacity: cella.rejtett ? 0.45 : 1;
                     background: #ffffff;
                     border-width: 1px;
-                    border-color: cella.kijelolt ? #ffffff : #d9d9d9;
+                    border-color: cella.kijelolt ? #ffffff : (root.ramutatott-id == cella.id ? #a8c8de : #d9d9d9);
                 }
                 if cella.van: Image {
                     x: (parent.width - root.cella-meret * 1px) / 2;
@@ -227,44 +240,114 @@ export component Racs inherits Rectangle {
             // érkezésekor újraépülnek, és magukkal vinnék a folyamatban lévő húzást (#548).
             if !sor.fejlec: TouchArea {
                 property <int> fogott-id: -1;
-                // már kijelölt képen nyomták le: húzható, a kattintás a felengedésre vár
-                // (PicasaPy ThumbDelegate.qml: csak a kijelölt kép húzható)
+                // a mappa lenyomáskor rögzül: görgetés vagy változó sorlista
+                // alatt a keret nem vált másik mappára
+                property <int> fogott-mappa: -1;
+                // már kijelölt képen nyomták le: módosítóval is kép mozgatása
+                // indul, a kattintás a felengedésre vár (PicasaPy
+                // ThumbDelegate.qml: csak a kijelölt kép húzható)
                 property <bool> huzhato;
                 property <bool> halasztott;
+                property <bool> lasszo-folyik;
+                property <length> kezdo-x;
+                property <length> kezdo-y;
+                property <length> kezdo-eger-x;
+                property <length> kezdo-eger-y;
+                property <length> kezdo-gorgetes;
+                // a keret másik sarka rács koordinátában: az egér útja és a
+                // húzás közbeni görgetés együtt adja
+                property <length> most-x: self.kezdo-x
+                    + self.absolute-position.x + self.mouse-x - self.kezdo-eger-x;
+                property <length> most-y: self.kezdo-y
+                    + self.absolute-position.y + self.mouse-y - self.kezdo-eger-y
+                    - (racs.viewport-y - self.kezdo-gorgetes);
+                property <bool> kuszob-felett:
+                    abs((self.absolute-position.x + self.mouse-x - self.kezdo-eger-x) / 1px)
+                    + abs((self.absolute-position.y + self.mouse-y - self.kezdo-eger-y) / 1px) > 8;
 
+                // a teljes cella a kattintás, a húzás és a rámutatás területe,
+                // a margó és a felirat is, ahogy a PicasaPy ThumbDelegate.qml
                 function oszlop-a-pontban() -> int {
                     let oszlop = floor(self.mouse-x / root.cella-szelesseg);
-                    let x = self.mouse-x - oszlop * root.cella-szelesseg
-                        - (root.cella-szelesseg - root.cella-meret * 1px) / 2;
-                    return oszlop >= 0 && oszlop < sor.cellak.length && x >= 0
-                        && x < root.cella-meret * 1px && self.mouse-y >= 8px
-                        && self.mouse-y < 8px + root.cella-meret * 1px ? oszlop : -1;
+                    return oszlop >= 0 && oszlop < sor.cellak.length
+                        && self.mouse-y >= 0 && self.mouse-y < root.racs-sor-magassag
+                        ? oszlop : -1;
                 }
 
                 pointer-event(event) => {
                     if (event.button == PointerEventButton.left && event.kind == PointerEventKind.down) {
+                        // a kattintás felengedéskor történik, így a keret nem írja át
+                        // a horgonyt és az aktív mappát lenyomáskor; a pillanatfelvétel
+                        // az első mozdulatnál készül, addig a kijelölés változatlan
+                        self.fogott-mappa = sor.mappa;
+                        self.kezdo-x = self.mouse-x;
+                        self.kezdo-y = sor.teteje + self.mouse-y;
+                        self.kezdo-eger-x = self.absolute-position.x + self.mouse-x;
+                        self.kezdo-eger-y = self.absolute-position.y + self.mouse-y;
+                        self.kezdo-gorgetes = racs.viewport-y;
+                        self.lasszo-folyik = false;
                         let oszlop = self.oszlop-a-pontban();
                         self.fogott-id = oszlop >= 0 ? sor.cellak[oszlop].id : -1;
-                        self.huzhato = oszlop >= 0 && sor.cellak[oszlop].kijelolt
-                            && !event.modifiers.control && !event.modifiers.shift;
-                        self.halasztott = self.huzhato;
-                        if (oszlop >= 0 && !self.halasztott) {
-                            root.kep-kattintas(self.fogott-id, event.modifiers.control, event.modifiers.shift);
+                        self.huzhato = oszlop >= 0 && sor.cellak[oszlop].kijelolt;
+                        self.halasztott = self.fogott-id >= 0;
+                    } else if (event.kind == PointerEventKind.move && self.pressed) {
+                        // a módosítók állapota minden mozdulatnál számít
+                        if (!self.huzhato && (self.lasszo-folyik || self.kuszob-felett)) {
+                            self.lasszo-folyik = true;
+                            root.lasszo-aktiv = true;
+                            root.lasszo-x1 = self.kezdo-x;
+                            root.lasszo-y1 = self.kezdo-y;
+                            root.lasszo-x2 = self.most-x;
+                            root.lasszo-y2 = self.most-y;
+                            root.lasszo(self.fogott-mappa, self.kezdo-x, self.kezdo-y,
+                                self.most-x, self.most-y,
+                                event.modifiers.control, event.modifiers.shift, false);
+                        }
+                        // a PicasaPy küszöbe: a vízszintes és függőleges út együtt több mint 8 px
+                        if (self.huzhato && (AthelyezesAllapot.huzas || self.kuszob-felett)) {
+                            self.halasztott = false;
+                            AthelyezesAllapot.huzas = true;
+                            AthelyezesAllapot.mozog(self.absolute-position.x + self.mouse-x,
+                                self.absolute-position.y + self.mouse-y);
                         }
                     } else if (event.button == PointerEventButton.left && event.kind == PointerEventKind.up) {
-                        if (AthelyezesAllapot.huzas) {
+                        if (self.lasszo-folyik) {
+                            // a módosítók állapota felengedéskor is számít
+                            root.lasszo(self.fogott-mappa, self.kezdo-x, self.kezdo-y,
+                                self.most-x, self.most-y,
+                                event.modifiers.control, event.modifiers.shift, true);
+                            root.lasszo-aktiv = false;
+                            self.lasszo-folyik = false;
+                        } else if (AthelyezesAllapot.huzas) {
                             AthelyezesAllapot.huzas = false;
                             AthelyezesAllapot.ejtes(self.fogott-id,
                                 self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
-                        } else if (self.halasztott) {
-                            root.kep-kattintas(self.fogott-id, false, false);
+                        } else if (self.halasztott && self.oszlop-a-pontban() >= 0
+                            && sor.cellak[self.oszlop-a-pontban()].id == self.fogott-id) {
+                            root.kep-kattintas(self.fogott-id,
+                                event.modifiers.control, event.modifiers.shift);
+                        } else if (self.fogott-id < 0 && self.oszlop-a-pontban() < 0) {
+                            // üres területre kattintva a kijelölés törlődik, ahogy a PicasaPy
+                            root.lasszo(self.fogott-mappa, -10000px, -10000px, -10000px, -10000px,
+                                false, false, true);
                         }
                         self.huzhato = false;
                         self.halasztott = false;
                     } else if (event.kind == PointerEventKind.cancel) {
+                        if (self.lasszo-folyik) {
+                            root.lasszo(self.fogott-mappa, -10000px, -10000px, -10000px, -10000px,
+                                false, true, true);
+                        }
+                        root.lasszo-aktiv = false;
+                        self.lasszo-folyik = false;
                         AthelyezesAllapot.huzas = false;
                         self.huzhato = false;
                         self.halasztott = false;
+                    }
+                    // a `moved` csak lenyomott gombbal szól, a rámutatást ez az esemény adja
+                    if (event.kind == PointerEventKind.move && !self.pressed) {
+                        let oszlop = self.oszlop-a-pontban();
+                        root.ramutatott-id = oszlop >= 0 ? sor.cellak[oszlop].id : -1;
                     }
                     // jobb gomb: a kép helyi menüje a mutatónál (#357)
                     if (event.kind == PointerEventKind.up && event.button == PointerEventButton.right) {
@@ -275,15 +358,9 @@ export component Racs inherits Rectangle {
                         }
                     }
                 }
-                moved => {
-                    // a PicasaPy küszöbe: a vízszintes és függőleges út együtt több mint 8 px
-                    if (self.huzhato && self.pressed && (AthelyezesAllapot.huzas
-                        || abs((self.mouse-x - self.pressed-x) / 1px)
-                            + abs((self.mouse-y - self.pressed-y) / 1px) > 8)) {
-                        self.halasztott = false;
-                        AthelyezesAllapot.huzas = true;
-                        AthelyezesAllapot.mozog(self.absolute-position.x + self.mouse-x,
-                            self.absolute-position.y + self.mouse-y);
+                changed has-hover => {
+                    if (!self.has-hover) {
+                        root.ramutatott-id = -1;
                     }
                 }
                 double-clicked => {
@@ -294,6 +371,17 @@ export component Racs inherits Rectangle {
                 }
             }
         }
+    }
+
+    // gumikeret: áttetsző kék sáv kék kerettel, ahogy a PicasaPy
+    if root.lasszo-aktiv: Rectangle {
+        x: min(root.lasszo-x1, root.lasszo-x2);
+        y: min(root.lasszo-y1, root.lasszo-y2) + racs.viewport-y;
+        width: abs(root.lasszo-x2 - root.lasszo-x1);
+        height: abs(root.lasszo-y2 - root.lasszo-y1);
+        background: #009eff33;
+        border-width: 1px;
+        border-color: #009eff;
     }
 
     // a PicasaPy 10 px-es sávja a rács fölött ül, nem vesz el a cellák szélességéből
