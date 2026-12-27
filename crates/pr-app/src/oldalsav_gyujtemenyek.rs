@@ -98,8 +98,8 @@ impl super::OldalsavModell {
             self.gyujtemenyek_beallit(definiciok);
             return;
         }
-        // a többi változtatás a talált neveket is definícióvá teszi, a becsukott állapottal együtt
-        self.talalt_csukott.clear();
+        // a többi változtatás a talált neveket is definícióvá teszi, a becsukott állapottal együtt;
+        // az éppen nem látszó talált név csukottsága megmarad, mint a PicasaPy-ban
         let lista = alkalmaz(&self.gyujtemenyek, &valtas);
         if !self.gyujtemenyek_betoltve {
             self.koztes_valtasok.push(valtas);
