@@ -285,8 +285,8 @@ fn a_nezo_bezarasa_utan_az_almenu_nem_marad_szurke() -> Eredmeny {
     Ok(())
 }
 
-/// A 6. nyitott kérdés: a PicasaPy a nézőbeli forgatás után is megtartja a visszavonást és az
-/// újrát is (`referencia/picasapy-csoportos/elozmeny.txt`).
+/// A PicasaPy a nézőbeli forgatás után is megtartja a visszavonás és az ismétlés lépéseit
+/// (`referencia/picasapy-csoportos/elozmeny.txt`).
 #[test]
 fn a_nezobeli_forgatas_utan_az_elozmeny_megmarad() -> Eredmeny {
     let minta = fs::read_to_string(picasapy_referencia_fajl("picasapy-csoportos/elozmeny.txt")?)
