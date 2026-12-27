@@ -682,9 +682,14 @@ impl Allapot {
                     .filter_map(|hely| self.foto_a_helyen(hely))
                     .collect();
                 let cellak: Vec<Cella> = azonositok.into_iter().map(|id| self.cella(id)).collect();
+                // a képsor a fölötte lévő fejléc mappájáé: a gumikeret ezen belül jelöl ki (#966)
+                let mappa = self.sorok[..i].iter().rev().find_map(|sor| match sor {
+                    SorTipus::Fejlec { mappa } => i32::try_from(*mappa).ok(),
+                    SorTipus::Kepek { .. } => None,
+                });
                 Sor {
                     fejlec: false,
-                    mappa: -1,
+                    mappa: mappa.unwrap_or(-1),
                     cim: SharedString::default(),
                     nev: SharedString::default(),
                     datum: SharedString::default(),
