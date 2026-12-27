@@ -356,13 +356,17 @@ mod tesztek {
         let mut p = Proba::uj(680)?;
         let c0 = p.cella_kozepe(0)?;
         let c3 = p.cella_kozepe(3)?;
-        // húzás a rács jobb és alsó határán túlra: minden kép kijelölt,
-        // csoporton kívüli kép nem kerül bele
+        let ures_cella = (c3.0, c0.1 + 162.0);
+        // húzás a rács jobb és alsó határán túlra: minden kép kijelölt
         huz(&mut p, c0, (c3.0 + 400.0, c0.1 + 500.0));
         assert_eq!(p.kijelolt(), [0, 1, 2, 3, 4, 5], "keret a határon túl");
+        // kijelölt képről mozgatás indulna, ezért minden keret előtt üres a kijelölés
+        p.kattint(ures_cella.0, ures_cella.1, &[]);
+        assert!(p.kijelolt().is_empty());
         // húzás balra és fel a határon túlra sem omlik össze
-        huz(&mut p, (c3.0, c0.1 + 162.0), (10.0, 10.0));
+        huz(&mut p, ures_cella, (10.0, 10.0));
         assert_eq!(p.kijelolt(), [0, 1, 2, 3, 4, 5], "keret visszafelé");
+        p.kattint(ures_cella.0, ures_cella.1, &[]);
         // pontosan a cella határára húzott függőleges vonal csak a
         // jobb oldali cellát jelöli ki
         huz(
@@ -371,6 +375,7 @@ mod tesztek {
             (c0.0 + 91.0, c0.1 + 40.0),
         );
         assert_eq!(p.kijelolt(), [1], "vonal a cella határán");
+        p.kattint(ures_cella.0, ures_cella.1, &[]);
         // pontosan a sor határára húzott vízszintes vonal csak az
         // alsó sort jelöli ki
         huz(
@@ -379,6 +384,20 @@ mod tesztek {
             (c0.0 + 40.0, c0.1 + 81.0),
         );
         assert_eq!(p.kijelolt(), [4], "vonal a sor határán");
+        Ok(())
+    }
+
+    #[test]
+    fn gumikeret_a_kezdo_mappan_belul_marad() -> Result<(), String> {
+        let mut p = Proba::ket_mappas()?;
+        // a cella keresése görget: a második mappa képének helye a rács tartalmában mérve
+        let c6 = p.cella_kozepe(6)?;
+        let c6_tartalom = c6.1 - p.app.get_gorgetes();
+        let c0 = p.cella_kozepe(0)?;
+        let c6_most = c6_tartalom + p.app.get_gorgetes();
+        assert!(c6_most > c0.1, "a második mappa lejjebb áll");
+        huz(&mut p, c0, (c6.0 + 182.0, c6_most));
+        assert_eq!(p.kijelolt(), [0, 1, 4, 5], "a második mappa képe kimarad");
         Ok(())
     }
 
