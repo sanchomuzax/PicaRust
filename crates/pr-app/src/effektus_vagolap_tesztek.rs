@@ -1,5 +1,5 @@
 use std::fs;
-use std::io::{Cursor, Write};
+use std::io::Cursor;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -435,6 +435,7 @@ fn ket_mappas_eset(eset: &PicasaPyKetmappas, akadaly: Akadaly) -> Result<bool, S
 #[cfg(unix)]
 #[test]
 fn ket_mappas_beillesztes_nem_irhato_mappaval_a_picasapy_szerint() -> Eredmeny {
+    use std::io::Write;
     for eset in PICASAPY_KETMAPPAS {
         let irasvedett = ket_mappas_eset(eset, Akadaly::Irasvedett)?;
         assert!(

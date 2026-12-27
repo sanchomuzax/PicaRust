@@ -367,17 +367,24 @@ def ini_mintak(picasapy: Path, munka: Path, ki_fajl: Path) -> None:
         "];",
         "",
         "/// Kétmappás beillesztés írásvédett mappával: a két ini tartalma utána.",
+        "#[cfg(unix)]",
         "struct PicasaPyKetmappas {",
         "    vedett: &'static str,",
         "    ket_a: &'static [u8],",
         "    ket_b: &'static [u8],",
         "}",
         "",
+        "#[cfg(unix)]",
         "const KETMAPPAS_ELOTTE: [(&str, &[u8]); 3] = [",
     ]
     for nev, ini in KETMAPPAS_INI.items():
         sorok.append(f'    ("{nev}", {bajt_literal(ini)}),')
-    sorok += ["];", "", "const PICASAPY_KETMAPPAS: &[PicasaPyKetmappas] = &["]
+    sorok += [
+        "];",
+        "",
+        "#[cfg(unix)]",
+        "const PICASAPY_KETMAPPAS: &[PicasaPyKetmappas] = &[",
+    ]
     for vedett, ket_a, ket_b in ketmappas:
         sorok += [
             "    PicasaPyKetmappas {",

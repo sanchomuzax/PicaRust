@@ -72,18 +72,21 @@ const PICASAPY_ESETEK: &[PicasaPyEset] = &[
 ];
 
 /// Kétmappás beillesztés írásvédett mappával: a két ini tartalma utána.
+#[cfg(unix)]
 struct PicasaPyKetmappas {
     vedett: &'static str,
     ket_a: &'static [u8],
     ket_b: &'static [u8],
 }
 
+#[cfg(unix)]
 const KETMAPPAS_ELOTTE: [(&str, &[u8]); 3] = [
     ("ket-forras", b"[forras.jpg]\r\nfilters=bw=1;crop64=1,40004000c000c000;\r\n"),
     ("ket-a", b"[cel-1.jpg]\r\nfilters=sepia=1;\r\ncrop=rect64(1111111122222222)\r\n"),
     ("ket-b", b"[cel-2.jpg]\r\nfilters=sepia=1;\r\n"),
 ];
 
+#[cfg(unix)]
 const PICASAPY_KETMAPPAS: &[PicasaPyKetmappas] = &[
     PicasaPyKetmappas {
         vedett: "ket-b",
