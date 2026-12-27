@@ -3,13 +3,19 @@
 Futtatás a PicaRust repó gyökeréből a PicasaPy virtuális környezetével:
 `QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software <PicasaPy>/.venv/bin/python
 crates/pr-app/tests/mappa_rendezes_picasapy_935.py --picasapy <PicasaPy>
---munka .tmp/935-picasapy`.
+--munka .tmp/935-picasapy`. Ha a mért PicasaPy-példányban nincs `tests/`
+könyvtár, a `--tesztek` adja a `support/jpeg_factory.py` helyét.
+
+A menüpontok sorrendje mellett méri az EXIF-dátum nélküli kép helyét, a
+keresési és az albumnézetből indított rendezést, valamint a rendezéskor nem
+olvasható, az eltűnt és a linkelt képet.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import shutil
 import sys
 import time
@@ -35,6 +41,14 @@ _KEPEK = (
     ("A2.jpg", "2024:01:01 10:00:00", 8192),
     ("ő1.jpg", "2023:01:01 10:00:00", 4096),
     ("b.jpg", "2023:01:01 10:00:00", 4096),
+)
+
+# (név, EXIF-dátum, fájlidő Unix-másodpercben): a dátum nélküli kép fájlideje a két
+# EXIF-dátum közé esik bármely időzónában, a többié szándékosan fordított.
+_DATUM_MINTA = (
+    ("a.jpg", "2024:01:01 10:00:00", 1_577_880_000),
+    ("b.jpg", "2023:01:01 10:00:00", 1_735_732_800),
+    ("c.jpg", None, 1_686_830_400),
 )
 
 _PRIORITAS = {
@@ -71,17 +85,122 @@ def _ini_sorrend(ut: Path) -> list[str]:
     return [nev for _, nev in sorted(helyek)]
 
 
+def _kiir(meres: str, **adat) -> None:
+    print(json.dumps({"meres": meres, **adat}, ensure_ascii=False))
+
+
+def _nevek(controller, mappa: Path | None = None) -> list[str]:
+    return [
+        photo.name
+        for photo in controller.photos.photos
+        if mappa is None or photo.folder_path == str(mappa)
+    ]
+
+
+def _nezet_mintak(gyoker: Path, make_jpeg) -> None:
+    for mappa, nevek in (
+        ("keres", ("kep1.jpg", "kep2.jpg", "masik.jpg", "kep3.jpg")),
+        ("album", ("p1.jpg", "p2.jpg", "p3.jpg", "p4.jpg")),
+        ("hibas", ("o1.jpg", "o2.jpg", "o3.jpg")),
+    ):
+        (gyoker / mappa).mkdir(parents=True)
+        for sorszam, nev in enumerate(nevek):
+            kep = make_jpeg(
+                gyoker / mappa / nev,
+                size=(320, 240),
+                taken_at=f"2024:01:0{sorszam + 1} 10:00:00",
+            )
+            os.utime(kep, ns=(1_700_000_000_000_000_000,) * 2)
+    cel = make_jpeg(gyoker.parent / "link-celja.jpg", size=(320, 240))
+    (gyoker / "hibas" / "o4.jpg").symlink_to(cel)
+
+
+def _datum_meres(controller, gyoker: Path) -> None:
+    mappa = gyoker / "datum"
+    controller.selectFolder(str(mappa))
+    controller.sortFolderBy(str(mappa), "date")
+    _kiir("exif_nelkuli_datum", ini=_ini_sorrend(mappa / ".picasa.ini"))
+
+
+def _kereses_meres(controller, gyoker: Path) -> None:
+    mappa = gyoker / "keres"
+    controller.selectFolder(str(mappa))
+    controller.search("kep")
+    elotte = _nevek(controller)
+    aktiv = Path(controller.currentFolder).name
+    eredmeny = controller.sortFolderBy(str(mappa), "reverse")
+    _kiir(
+        "keresesbol",
+        aktiv_mappa=aktiv,
+        ok=eredmeny,
+        racs_elotte=elotte,
+        racs_utana=_nevek(controller),
+        ini=_ini_sorrend(mappa / ".picasa.ini"),
+    )
+    controller.clearFilter()
+
+
+def _album_meres(controller, gyoker: Path) -> None:
+    mappa = gyoker / "album"
+    controller.selectFolder(str(mappa))
+    sorok = [
+        sor
+        for sor, photo in enumerate(controller.photos.photos)
+        if photo.folder_path == str(mappa) and photo.name != "p2.jpg"
+    ]
+    token = controller.createAlbum("proba", sorok)
+    controller.showAlbum(token)
+    elotte = _nevek(controller)
+    aktiv = Path(controller.currentFolder).name
+    eredmeny = controller.sortFolderBy(str(mappa), "reverse")
+    utana = _nevek(controller)
+    controller.showAlbum(token)
+    _kiir(
+        "albumnezetbol",
+        aktiv_mappa=aktiv,
+        ok=eredmeny,
+        racs_elotte=elotte,
+        racs_utana=utana,
+        ujranyitva=_nevek(controller),
+        ini=_ini_sorrend(mappa / ".picasa.ini"),
+    )
+    controller.clearFilter()
+
+
+def _hibas_kep_meres(controller, gyoker: Path) -> None:
+    mappa = gyoker / "hibas"
+    controller.selectFolder(str(mappa))
+    elotte = _nevek(controller, mappa)
+    zart, eltunt = mappa / "o2.jpg", mappa / "o3.jpg"
+    felre = gyoker.parent / "o3-felre.jpg"
+    zart.chmod(0o000)
+    eltunt.rename(felre)
+    try:
+        eredmeny = controller.sortFolderBy(str(mappa), "reverse")
+        _kiir(
+            "nem_olvashato_eltunt_es_linkelt",
+            ok=eredmeny,
+            racs_elotte=elotte,
+            racs_utana=_nevek(controller, mappa),
+            ini=_ini_sorrend(mappa / ".picasa.ini"),
+        )
+    finally:
+        zart.chmod(0o644)
+        felre.rename(eltunt)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--picasapy", type=Path, required=True)
     parser.add_argument("--munka", type=Path, required=True)
+    parser.add_argument("--tesztek", type=Path)
     args = parser.parse_args()
     picasapy = args.picasapy.expanduser().resolve()
     munka = args.munka.resolve()
     shutil.rmtree(munka, ignore_errors=True)
     munka.mkdir(parents=True)
-    sys.path.insert(0, str(picasapy / "tests"))
     sys.path.insert(0, str(picasapy / "src"))
+    sys.path.append(str((args.tesztek or picasapy / "tests").expanduser().resolve()))
 
     from PySide6.QtCore import QSettings
     from PySide6.QtWidgets import QApplication
@@ -108,8 +227,6 @@ def main() -> None:
             raise RuntimeError(f"a próbakép nagyobb a célméretnél: {nev}")
         kep.write_bytes(bajtok + bytes(meret - len(bajtok)))
         ido = 1_700_000_000 + index
-        import os
-
         os.utime(kep, ns=(ido * 1_000_000_000, ido * 1_000_000_000))
     for nev in ("a2.jpg", "a10.jpg"):
         kep = make_jpeg(
@@ -118,6 +235,11 @@ def main() -> None:
             taken_at="2024:01:01 10:00:00",
         )
         os.utime(kep, ns=(1_700_000_000_000_000_000,) * 2)
+    (gyoker / "datum").mkdir()
+    for nev, datum, ido in _DATUM_MINTA:
+        kep = make_jpeg(gyoker / "datum" / nev, size=(320, 240), taken_at=datum)
+        os.utime(kep, ns=(ido * 1_000_000_000,) * 2)
+    _nezet_mintak(gyoker, make_jpeg)
 
     adatbazis = munka / "index.db"
     with open_index(adatbazis) as conn:
@@ -214,6 +336,10 @@ def main() -> None:
             ensure_ascii=False,
         )
     )
+    _datum_meres(controller, gyoker)
+    _kereses_meres(controller, gyoker)
+    _album_meres(controller, gyoker)
+    _hibas_kep_meres(controller, gyoker)
 
 
 if __name__ == "__main__":

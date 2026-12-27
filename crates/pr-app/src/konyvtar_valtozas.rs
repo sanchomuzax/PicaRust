@@ -293,7 +293,7 @@ impl Kezelo {
     }
 
     /// A betöltés sorában álló mappadarabok nélkül a lista még nem a teljes képtár.
-    fn sorban_allokkal(&self, mut mappak: Vec<Mappa>) -> Vec<Mappa> {
+    pub(super) fn sorban_allokkal(&self, mut mappak: Vec<Mappa>) -> Vec<Mappa> {
         for utemezett in &self.mappa_sor {
             match mappak.last_mut() {
                 Some(utolso) if utolso.ut == utemezett.mappa.ut => {
@@ -333,7 +333,7 @@ impl Kezelo {
 
     /// Az új képtárat átadja az oldalsávnak, a rácsnak és a keresésnek. `betoltott` a rácsba már
     /// bekerült rész, ha a teljes lista a sorban álló mappákat is tartalmazza.
-    fn konyvtarat_cserel(
+    pub(super) fn konyvtarat_cserel(
         &mut self,
         app: &AppWindow,
         valtozasok: &Valtozasok,

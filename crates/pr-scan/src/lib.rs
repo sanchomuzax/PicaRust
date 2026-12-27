@@ -152,13 +152,29 @@ fn tartalom_friss(
 }
 
 /// A mappa kézi sorrendje (#935): ini `priority=` szerint, a hely nélküli
-/// képek a végén casefold névsorrendben; az ini csak változáskor olvasódik újra.
+/// képek a végén casefold névsorrendben. Kézi hely nélküli mappában a bejövő sorrend
+/// marad, mert a keresési találatok is ezt a sorrendet mutatják. Az ini csak
+/// változáskor olvasódik újra.
 pub fn kezi_sorrend(mappa: &Path, fotok: &mut [Foto]) {
     kezi_sorrend_belso(mappa, fotok, false);
 }
 
+/// [`kezi_sorrend`] a gyorsítótár megkerülésével, az imént írt ini után (#935).
+pub fn kezi_sorrend_ujraolvasva(mappa: &Path, fotok: &mut [Foto]) {
+    kezi_sorrend_belso(mappa, fotok, true);
+}
+
+/// A mappa `priority=` helyei fájlnév szerint, a lemezről frissen (#935). A rendező és a
+/// rács ugyanezt az olvasót használja.
+pub fn priority_helyek(mappa: &Path) -> std::collections::HashMap<String, f64> {
+    (*ini_helyek(mappa, true)).clone()
+}
+
 fn kezi_sorrend_belso(mappa: &Path, fotok: &mut [Foto], ini_ujraolvas: bool) {
     let helyek = ini_helyek(mappa, ini_ujraolvas);
+    if helyek.is_empty() {
+        return;
+    }
     let nev = |f: &Foto| {
         f.ut.file_name()
             .map(|n| n.to_string_lossy().into_owned())
@@ -229,17 +245,30 @@ fn ini_helyek_beolvas(ini: &Path) -> Option<Helyek> {
         Err(_) => bajtok.iter().map(|bajt| char::from(*bajt)).collect(),
     };
     let mut helyek = Helyek::new();
+    // a szóköz nélküli `priority=` kulcs első előfordulása erősebb a szóközösnél: a
+    // PicasaPy is ezt olvassa, és a pr-ini is ezt írja át
+    let mut pontos = std::collections::HashSet::new();
     let mut szakasz = String::new();
-    for sor in szoveg.lines().map(str::trim) {
+    for nyers in szoveg.lines() {
+        let sor = nyers.trim();
         if let Some(nev) = sor.strip_prefix('[').and_then(|s| s.strip_suffix(']')) {
             szakasz = nev.to_owned();
-        } else if let Some((kulcs, ertek)) = sor.split_once('=') {
-            if kulcs.trim().eq_ignore_ascii_case("priority") {
-                let hely = ertek.trim().parse::<f64>().ok().filter(|h| h.is_finite());
-                if let Some(hely) = hely {
-                    helyek.insert(szakasz.clone(), hely);
-                }
-            }
+            continue;
+        }
+        let Some((kulcs, ertek)) = nyers.split_once('=') else {
+            continue;
+        };
+        if !kulcs.trim().eq_ignore_ascii_case("priority") {
+            continue;
+        }
+        let hely = ertek.trim().parse::<f64>().ok().filter(|h| h.is_finite());
+        let Some(hely) = hely else {
+            continue;
+        };
+        if !kulcs.eq_ignore_ascii_case("priority") {
+            helyek.entry(szakasz.clone()).or_insert(hely);
+        } else if pontos.insert(szakasz.clone()) {
+            helyek.insert(szakasz.clone(), hely);
         }
     }
     Some(helyek)
@@ -459,13 +488,33 @@ mod kezi_sorrend_tesztek {
         let mut fotok: Vec<Foto> = ["é.jpg", "a.jpg"].iter().map(foto).collect();
         kezi_sorrend(&mappa, &mut fotok);
         assert_eq!(nevek(&fotok), ["a.jpg", "é.jpg"]);
-        std::fs::remove_file(mappa.join(".picasa.ini")).map_err(|h| h.to_string())?;
-        for nev in ["ϐ.jpg", "γ.jpg"] {
-            std::fs::write(mappa.join(nev), b"x").map_err(|h| h.to_string())?;
-        }
-        let mut fotok: Vec<Foto> = ["ϐ.jpg", "γ.jpg"].iter().map(foto).collect();
-        kezi_sorrend(&mappa, &mut fotok);
+        // a hely nélküliek casefold sorrendben jönnek (ϐ a β alakja, ezért γ előtti)
+        std::fs::write(mappa.join(".picasa.ini"), "[x.jpg]\npriority=1.0\n")
+            .map_err(|h| h.to_string())?;
+        let mut fotok: Vec<Foto> = ["γ.jpg", "ϐ.jpg"].iter().map(foto).collect();
+        kezi_sorrend_ujraolvasva(&mappa, &mut fotok);
         assert_eq!(nevek(&fotok), ["ϐ.jpg", "γ.jpg"]);
+        // kézi hely nélkül a bejövő sorrend marad
+        std::fs::remove_file(mappa.join(".picasa.ini")).map_err(|h| h.to_string())?;
+        let mut fotok: Vec<Foto> = ["γ.jpg", "ϐ.jpg"].iter().map(foto).collect();
+        kezi_sorrend(&mappa, &mut fotok);
+        assert_eq!(nevek(&fotok), ["γ.jpg", "ϐ.jpg"]);
+        Ok(())
+    }
+
+    #[test]
+    fn a_pontos_priority_kulcs_erosebb_a_szokozosnel() -> Result<(), String> {
+        // a régi, szóközös sor nem takarja el az imént írt kulcsot
+        let mappa = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../.tmp")
+            .join(format!("picarust-935-kulcs-{}", std::process::id()));
+        std::fs::create_dir_all(&mappa).map_err(|hiba| hiba.to_string())?;
+        let ini = "[a.jpg]\npriority = 1.0\npriority=5.0\npriority=7.0\n\
+                   [b.jpg]\n priority = 2.0 \n";
+        std::fs::write(mappa.join(".picasa.ini"), ini).map_err(|h| h.to_string())?;
+        let helyek = priority_helyek(&mappa);
+        assert_eq!(helyek.get("a.jpg"), Some(&5.0));
+        assert_eq!(helyek.get("b.jpg"), Some(&2.0));
         Ok(())
     }
 

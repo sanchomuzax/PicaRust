@@ -181,15 +181,106 @@ fn helyi_rendezes_almenu_kepe(
     Ok((proba.rajz(), elso))
 }
 
+/// A feliratok területe a menükivágáson belül (x, y, szélesség, magasság): a PicasaPy és
+/// a PicaRust szövegpontjainak befoglaló téglalapja. A teljes menükép a sima háttér miatt
+/// a hiányzó feliratot sem veszi észre.
+const FELIRAT_TERULET: [u32; 4] = [7, 10, 95, 156];
+
+fn kivagas(
+    puffer: &[slint::Rgb8Pixel],
+    ablakmagassag: u32,
+    [x, y, szelesseg, magassag]: [u32; 4],
+) -> Result<RgbImage, String> {
+    let nyers: Vec<u8> = puffer
+        .iter()
+        .flat_map(|pont| [pont.r, pont.g, pont.b])
+        .collect();
+    let kep = RgbImage::from_raw(1000, ablakmagassag, nyers)
+        .ok_or("a próbapad puffere nem az ablak mérete")?;
+    if x + szelesseg > kep.width() || y + magassag > kep.height() {
+        return Err(format!(
+            "a menükivágás kilóg az ablakból: {x},{y},{szelesseg}x{magassag}"
+        ));
+    }
+    Ok(imageops::crop_imm(&kep, x, y, szelesseg, magassag).to_image())
+}
+
+fn elteres(
+    kep: &RgbImage,
+    minta: &RgbImage,
+    munka: &Path,
+    nev: &str,
+) -> Result<crate::kepernyokep::KepElteres, String> {
+    let rust_ut = munka.join(format!("{nev}.png"));
+    let minta_ut = munka.join(format!("{nev}-minta.png"));
+    kep.save(&rust_ut).map_err(|hiba| hiba.to_string())?;
+    minta.save(&minta_ut).map_err(|hiba| hiba.to_string())?;
+    crate::kepernyokep::png_osszevetese(&rust_ut, &minta_ut, 64)
+}
+
+fn feliratok(menu: &RgbImage) -> RgbImage {
+    let [x, y, szelesseg, magassag] = FELIRAT_TERULET;
+    imageops::crop_imm(menu, x, y, szelesseg, magassag).to_image()
+}
+
+fn kiir(sor: String) -> Result<(), String> {
+    std::io::stdout()
+        .write_all(sor.as_bytes())
+        .map_err(|hiba| hiba.to_string())
+}
+
+/// Ellenpróba: hiányzó vagy felcserélt felirattal a feliratterület eltérése 5% fölött van.
+fn ellenproba(
+    proba: &Proba,
+    elso: &super::probapad::Rajzolt,
+    minta: &RgbImage,
+    teglalap: [u32; 4],
+    munka: &Path,
+) -> Result<(), String> {
+    let ablakmagassag = proba.ablak.size().height;
+    let panel = usize::try_from(elso.panel)
+        .ok()
+        .and_then(|i| proba.app.global::<MenuAllapot>().get_panelek().row_data(i))
+        .ok_or("nincs almenüpanel")?;
+    let eredeti: Vec<crate::MenuTetel> = panel.tetelek.iter().collect();
+    for (nev, eltolas) in [("hianyzo", None), ("felcserelt", Some(1))] {
+        for (sor, tetel) in eredeti.iter().enumerate() {
+            let felirat = eltolas
+                .map(|e| eredeti[(sor + e) % eredeti.len()].felirat.clone())
+                .unwrap_or_default();
+            panel.tetelek.set_row_data(
+                sor,
+                crate::MenuTetel {
+                    felirat,
+                    ..tetel.clone()
+                },
+            );
+        }
+        let menu = kivagas(&proba.rajz(), ablakmagassag, teglalap)?;
+        let e = elteres(&feliratok(&menu), &feliratok(minta), munka, nev)?;
+        kiir(format!(
+            "ELLENPROBA: mappa-rendezes-{nev}-felirat-{ablakmagassag} eltero={}/{}\n",
+            e.eltero_pixel, e.osszes_pixel
+        ))?;
+        assert!(
+            e.eltero_pixel * 100 > e.osszes_pixel * 5,
+            "a képösszevetés nem veszi észre a {nev} feliratot: {}/{}",
+            e.eltero_pixel,
+            e.osszes_pixel
+        );
+    }
+    Ok(())
+}
+
 #[test]
 fn a_nyitott_helyi_rendezes_almenu_ot_szazalek_alatt_egyezik_a_picasapyval() -> Result<(), String> {
     let referencia_ut = crate::kepernyokep::picasapy_referencia_fajl(
         "picasapy-mappa-rendezes/rendezes-almenu.png",
     )?;
-    let referencia = image::open(&referencia_ut)
+    let minta = image::open(&referencia_ut)
         .map_err(|hiba| format!("{} nem olvasható: {hiba}", referencia_ut.display()))?
         .into_rgb8();
-    let (szelesseg, magassag) = referencia.dimensions();
+    let (szelesseg, magassag) = minta.dimensions();
     let munka = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../.tmp/mappa-rendezes-935-kep");
     std::fs::create_dir_all(&munka).map_err(|hiba| hiba.to_string())?;
     let proba = Proba::uj_magassag(680)?;
@@ -205,39 +296,34 @@ fn a_nyitott_helyi_rendezes_almenu_ot_szazalek_alatt_egyezik_a_picasapyval() -> 
         let y = (elso.y.floor() as u32)
             .checked_sub(1)
             .ok_or("a menü teteje kilóg")?;
-        let kep_magassag = ablakmagassag;
-        let nyers: Vec<u8> = puffer
-            .iter()
-            .flat_map(|pont| [pont.r, pont.g, pont.b])
-            .collect();
-        let kep = RgbImage::from_raw(1000, kep_magassag, nyers)
-            .ok_or("a próbapad puffere nem az ablak mérete")?;
-        if x + szelesseg > kep.width() || y + magassag > kep.height() {
-            return Err(format!(
-                "a menükivágás kilóg az ablakból: {x},{y},{szelesseg}x{magassag}"
-            ));
+        let teglalap = [x, y, szelesseg, magassag];
+        let menu = kivagas(&puffer, ablakmagassag, teglalap)?;
+        let [fx, fy, fsz, fm] = FELIRAT_TERULET;
+        for (nev, terulet, e) in [
+            (
+                "almenu",
+                teglalap,
+                elteres(&menu, &minta, &munka, "almenu")?,
+            ),
+            (
+                "feliratok",
+                [x + fx, y + fy, fsz, fm],
+                elteres(&feliratok(&menu), &feliratok(&minta), &munka, "feliratok")?,
+            ),
+        ] {
+            let [tx, ty, tsz, tm] = terulet;
+            kiir(format!(
+                "FELULETHUSEG: mappa-rendezes-{nev}-{ablakmagassag} terulet={tx},{ty},{tsz}x{tm} kuszob=64 eltero={}/{}\n",
+                e.eltero_pixel, e.osszes_pixel
+            ))?;
+            assert!(
+                e.eltero_pixel * 100 <= e.osszes_pixel * 5,
+                "a helyi Rendezés almenü ({nev}) eltérése 5% fölött van: {}/{}",
+                e.eltero_pixel,
+                e.osszes_pixel
+            );
         }
-        let resz = imageops::crop_imm(&kep, x, y, szelesseg, magassag).to_image();
-        let rust_ut = munka.join(format!("almenu-{ablakmagassag}.png"));
-        resz.save(&rust_ut).map_err(|hiba| hiba.to_string())?;
-        let elteres = crate::kepernyokep::png_osszevetese(&rust_ut, &referencia_ut, 64)?;
-        let sor = format!(
-            "FELULETHUSEG: mappa-rendezes-almenu-{ablakmagassag} terulet={x},{y},{szelesseg}x{magassag} kuszob=64 eltero={}/{}\n",
-            elteres.eltero_pixel, elteres.osszes_pixel
-        );
-        std::io::stdout()
-            .write_all(sor.as_bytes())
-            .map_err(|hiba| hiba.to_string())?;
-        assert!(
-            szelesseg >= 4 && magassag >= 4,
-            "a mért terület nem fedi a menü tartalmát"
-        );
-        assert!(
-            elteres.eltero_pixel * 100 <= elteres.osszes_pixel * 5,
-            "a helyi Rendezés almenü eltérése meghaladja az 5%-ot: {}/{}",
-            elteres.eltero_pixel,
-            elteres.osszes_pixel
-        );
+        ellenproba(&proba, &elso, &minta, teglalap, &munka)?;
         proba.app.global::<MenuAllapot>().invoke_zarj();
         proba.rajz();
     }
@@ -267,15 +353,16 @@ fn a_mappa_rendezese_valodi_kattintassal_parancsot_ad() -> Result<(), String> {
         std::fs::create_dir_all(mappa).map_err(|hiba| hiba.to_string())?;
     }
     std::fs::create_dir(irhatatlan.join(".picasa.ini")).map_err(|hiba| hiba.to_string())?;
-    let keszit = |mappa: &Path, kepek: &[(&str, u64)]| -> Result<pr_scan::Mappa, String> {
+    // név, méret és a fájlidő napja: a négy rendezés mind más sorrendet ad
+    let keszit = |mappa: &Path, kepek: &[(&str, u64, i128)]| -> Result<pr_scan::Mappa, String> {
         let mut fotok = Vec::new();
-        for (nev, meret) in kepek {
+        for (nev, meret, nap) in kepek {
             std::fs::write(mappa.join(nev), vec![b'x'; *meret as usize])
                 .map_err(|hiba| hiba.to_string())?;
             fotok.push(pr_scan::Foto {
                 ut: mappa.join(nev),
                 meret: *meret,
-                mtime_ns: 1,
+                mtime_ns: 1_600_000_000_000_000_000 + nap * 86_400_000_000_000,
             });
         }
         let nev = mappa.file_name().map(|n| n.to_string_lossy().into_owned());
@@ -288,9 +375,20 @@ fn a_mappa_rendezese_valodi_kattintassal_parancsot_ad() -> Result<(), String> {
     let mut index = pr_index::Index::megnyit(&alap.join(crate::munkasok::INDEX_FAJL))
         .map_err(|hiba| hiba.to_string())?;
     let mappak = [
-        keszit(&mappa, &[("b2.jpg", 30), ("a10.jpg", 10), ("a2.jpg", 20)])?,
-        keszit(&masik, &[("d.jpg", 5), ("c.jpg", 50)])?,
-        keszit(&irhatatlan, &[("b.jpg", 30), ("a.jpg", 10)])?,
+        keszit(
+            &mappa,
+            &[("b2.jpg", 30, 0), ("a10.jpg", 10, 1), ("a2.jpg", 20, 2)],
+        )?,
+        keszit(
+            &masik,
+            &[
+                ("c.jpg", 10, 2),
+                ("d.jpg", 20, 0),
+                ("e.jpg", 5, 3),
+                ("f.jpg", 15, 1),
+            ],
+        )?,
+        keszit(&irhatatlan, &[("b.jpg", 30, 0), ("a.jpg", 10, 1)])?,
         keszit(&ures, &[])?,
     ];
     index.frissit(&mappak).map_err(|hiba| hiba.to_string())?;
@@ -315,10 +413,11 @@ fn a_mappa_rendezese_valodi_kattintassal_parancsot_ad() -> Result<(), String> {
                 .file_name()
                 .map(|n| n.to_string_lossy().into_owned())
                 .unwrap_or_default();
-            let szin: u32 = if nev == "c.jpg" {
-                0xff00_ff00
-            } else {
-                0xffff_0000
+            let szin: u32 = match nev.as_str() {
+                "c.jpg" => 0xff80_8080,
+                "d.jpg" => 0xff00_00ff,
+                "e.jpg" => 0xff00_ff00,
+                _ => 0xffff_0000,
             };
             (kep, i64::from(szin))
         })
@@ -332,7 +431,7 @@ fn a_mappa_rendezese_valodi_kattintassal_parancsot_ad() -> Result<(), String> {
     let masik_sorok = index
         .mappa_rendezesi_index(&masik)
         .map_err(|hiba| hiba.to_string())?;
-    if masik_sorok.len() != 2 {
+    if masik_sorok.len() != 4 {
         return Err(format!(
             "a helyi próba mappája nem került az indexbe: {masik_sorok:?}"
         ));
@@ -352,7 +451,7 @@ fn a_mappa_rendezese_valodi_kattintassal_parancsot_ad() -> Result<(), String> {
     let _orzo = crate::felulet::mappa_rendezes_felulet::bekot(ki, alap.clone(), None);
 
     for (index, (azonosito, vart)) in [
-        ("menuFolderSortByDate", ["a2.jpg", "a10.jpg", "b2.jpg"]),
+        ("menuFolderSortByDate", ["b2.jpg", "a10.jpg", "a2.jpg"]),
         ("menuFolderSortByName", ["a2.jpg", "a10.jpg", "b2.jpg"]),
         ("menuFolderSortBySize", ["a10.jpg", "a2.jpg", "b2.jpg"]),
     ]
@@ -372,26 +471,48 @@ fn a_mappa_rendezese_valodi_kattintassal_parancsot_ad() -> Result<(), String> {
     );
     kezisorrend_kiir(
         &mappa,
-        &[("b2.jpg", 1.0), ("a2.jpg", 2.0), ("a10.jpg", 3.0)],
+        &[("a2.jpg", 1.0), ("b2.jpg", 2.0), ("a10.jpg", 3.0)],
     )?;
     menupont_kattintas(&proba, "menuFolderSortReverse", false, None)?;
-    esemeny_var(&tar, &["a10.jpg", "a2.jpg", "b2.jpg"])?;
-    ini_var(&mappa, &["a10.jpg", "a2.jpg", "b2.jpg"])?;
+    esemeny_var(&tar, &["a10.jpg", "b2.jpg", "a2.jpg"])?;
+    ini_var(&mappa, &["a10.jpg", "b2.jpg", "a2.jpg"])?;
 
+    let kezi = [
+        ("d.jpg", 1.0),
+        ("c.jpg", 2.0),
+        ("f.jpg", 3.0),
+        ("e.jpg", 4.0),
+    ];
     for (azonosito, vart, prioritas) in [
-        ("folderMenuSortByName", ["c.jpg", "d.jpg"], None),
-        ("folderMenuSortByDate", ["c.jpg", "d.jpg"], None),
-        ("folderMenuSortBySize", ["d.jpg", "c.jpg"], None),
-        ("folderMenuSortByColor", ["d.jpg", "c.jpg"], None),
+        (
+            "folderMenuSortByName",
+            ["c.jpg", "d.jpg", "e.jpg", "f.jpg"],
+            None,
+        ),
+        (
+            "folderMenuSortByDate",
+            ["d.jpg", "f.jpg", "c.jpg", "e.jpg"],
+            None,
+        ),
+        (
+            "folderMenuSortBySize",
+            ["e.jpg", "c.jpg", "f.jpg", "d.jpg"],
+            None,
+        ),
+        (
+            "folderMenuSortByColor",
+            ["f.jpg", "e.jpg", "d.jpg", "c.jpg"],
+            None,
+        ),
         (
             "folderMenuSortByPriority",
-            ["c.jpg", "d.jpg"],
-            Some([("c.jpg", 1.0), ("d.jpg", 2.0)]),
+            ["d.jpg", "c.jpg", "f.jpg", "e.jpg"],
+            Some(kezi),
         ),
         (
             "folderMenuSortReverse",
-            ["d.jpg", "c.jpg"],
-            Some([("c.jpg", 1.0), ("d.jpg", 2.0)]),
+            ["e.jpg", "f.jpg", "c.jpg", "d.jpg"],
+            Some(kezi),
         ),
     ] {
         let ini = masik.join(".picasa.ini");

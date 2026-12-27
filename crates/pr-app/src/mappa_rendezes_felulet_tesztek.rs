@@ -131,6 +131,7 @@ fn a_picasapyval_mert_sorok_minden_modra() -> Result<(), String> {
 #[test]
 fn a_mappa_sorrend_ujrainditas_utan_is_visszaolvashato() -> Result<(), String> {
     const KULCS: &str = "PICARUST_935_FRISS_FOLYAMAT_MAPPA";
+    const JEL: &str = ".lefutott";
     if let Some(mappa) = std::env::var_os(KULCS) {
         let mappa = PathBuf::from(mappa);
         let nev = |foto: &pr_scan::Foto| {
@@ -146,6 +147,7 @@ fn a_mappa_sorrend_ujrainditas_utan_is_visszaolvashato() -> Result<(), String> {
             sor.fotok.iter().filter_map(nev).collect::<Vec<_>>(),
             ["b.jpg", "a.jpg"]
         );
+        std::fs::write(mappa.join(JEL), b"").map_err(|h| h.to_string())?;
         return Ok(());
     }
 
@@ -168,6 +170,10 @@ fn a_mappa_sorrend_ujrainditas_utan_is_visszaolvashato() -> Result<(), String> {
         return Err(format!(
             "az új folyamat nem olvasta vissza a sorrendet: {status}"
         ));
+    }
+    // a nulla próbát futtató folyamat is sikeres, ezért a jele is kell
+    if !mappa.join(JEL).is_file() {
+        return Err("az új folyamatban nem futott le a próba".to_owned());
     }
     Ok(())
 }
@@ -293,6 +299,73 @@ fn a_forditott_a_racsban_latott_sorrendet_forditja() -> Result<(), String> {
     Ok(())
 }
 
+#[test]
+fn a_szokozos_priority_a_rendezoben_is_hely() -> Result<(), String> {
+    let mappa = ideiglenes_mappa("szokoz")?;
+    for nev in ["a.jpg", "b.jpg", "c.jpg"] {
+        std::fs::write(mappa.join(nev), b"x").map_err(|h| h.to_string())?;
+    }
+    let sorok: Vec<_> = ["a.jpg", "b.jpg", "c.jpg"]
+        .iter()
+        .map(|nev| sor(&mappa, nev, 1, 1))
+        .collect();
+    // szóköz az érték előtt, a kulcs körül, illetve a sor végén
+    let ini = "[a.jpg]\npriority= 2.0\n[b.jpg]\npriority = 1.0\n[c.jpg]\npriority=3.0 \n";
+    for (mod_ertek, vart) in [
+        ("priority", ["b.jpg", "a.jpg", "c.jpg"]),
+        ("reverse", ["c.jpg", "a.jpg", "b.jpg"]),
+    ] {
+        std::fs::write(mappa.join(".picasa.ini"), ini).map_err(|h| h.to_string())?;
+        assert!(rendezes_es_iras(&mappa, mod_ertek, &sorok)?);
+        assert_eq!(ini_sorrend(&mappa), vart, "{mod_ertek}");
+        assert_eq!(ujraolvasott(&mappa), vart, "{mod_ertek} újraolvasva");
+    }
+    Ok(())
+}
+
+#[test]
+fn exif_nelkuli_kep_datum_szerint_a_fajlido_helyen_all() -> Result<(), String> {
+    // a várt sor a PicasaPy futtatásából való (tests/mappa_rendezes_picasapy_935.py)
+    let mappa = ideiglenes_mappa("vegyes-datum")?;
+    for nev in ["a.jpg", "b.jpg", "c.jpg"] {
+        std::fs::write(mappa.join(nev), b"x").map_err(|h| h.to_string())?;
+    }
+    let exif = |nev: &str, datum: &str, masodperc: i128| IndexeltAdat {
+        felveteli_datum: Some(datum.to_owned()),
+        ..sor(&mappa, nev, 1, masodperc * 1_000_000_000)
+    };
+    let sorok = [
+        exif("a.jpg", "2024-01-01T10:00:00", 1_577_880_000),
+        exif("b.jpg", "2023-01-01T10:00:00", 1_735_732_800),
+        sor(&mappa, "c.jpg", 1, 1_686_830_400 * 1_000_000_000),
+    ];
+    assert!(rendezes_es_iras(&mappa, "date", &sorok)?);
+    assert_eq!(ini_sorrend(&mappa), ["b.jpg", "c.jpg", "a.jpg"]);
+    Ok(())
+}
+
+#[test]
+fn a_hianyzo_kep_a_rendezett_listaban_is_a_helyen_marad() -> Result<(), String> {
+    // a pillanatnyilag nem olvasható vagy linkelt képet a PicasaPy a helyén tartja
+    let mappa = ideiglenes_mappa("hianyzo")?;
+    for nev in ["a.jpg", "c.jpg"] {
+        std::fs::write(mappa.join(nev), b"x").map_err(|h| h.to_string())?;
+    }
+    let sorok: Vec<_> = ["a.jpg", "b.jpg", "c.jpg"]
+        .iter()
+        .map(|nev| sor(&mappa, nev, 1, 1))
+        .collect();
+    assert!(rendezes_es_iras(&mappa, "reverse", &sorok)?);
+    let nevek: Vec<String> = ini_sorrendben(&mappa, &sorok)
+        .fotok
+        .iter()
+        .filter_map(|foto| foto.ut.file_name())
+        .map(|nev| nev.to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(nevek, ["c.jpg", "b.jpg", "a.jpg"]);
+    Ok(())
+}
+
 fn racs_nevek(proba: &crate::felulet::racs_tesztek::Proba) -> Vec<String> {
     let modell = &proba.kezelo.modell;
     let idk: Vec<usize> = (0..modell.row_count())
@@ -308,11 +381,15 @@ fn racs_nevek(proba: &crate::felulet::racs_tesztek::Proba) -> Vec<String> {
 }
 
 fn forditott_mappa() -> crate::munkasok::Mappa {
+    album_mappa((0..6).rev())
+}
+
+fn album_mappa(sorszamok: impl IntoIterator<Item = usize>) -> crate::munkasok::Mappa {
     crate::munkasok::Mappa {
         ut: PathBuf::from("album"),
         nev: "album".to_string(),
-        fotok: (0..6)
-            .rev()
+        fotok: sorszamok
+            .into_iter()
             .map(|index| crate::munkasok::Foto {
                 ut: PathBuf::from(format!("album/{index}.jpg")),
                 meret: 1,
@@ -320,6 +397,12 @@ fn forditott_mappa() -> crate::munkasok::Mappa {
             })
             .collect(),
     }
+}
+
+/// Olvasatlan volt-e a mappa; a lekérdezés a jelölést törli.
+fn olvasatlan(proba: &crate::felulet::racs_tesztek::Proba, mappa: &str) -> bool {
+    let mut oldalsav = proba.kezelo.oldalsav_kezelo.borrow_mut();
+    oldalsav.modell.megnyitva(mappa).is_some()
 }
 
 #[test]
@@ -409,7 +492,7 @@ fn a_rendezes_kesz_a_kirajzolt_racsot_es_a_szerkesztot_koveti() -> Result<(), St
 
 #[test]
 fn betoltes_kozben_a_sorban_allo_mappa_sem_marad_ki() -> Result<(), String> {
-    // a sorban álló mappa is bekerül a rácsba, nem dobja el a sor ürítése
+    // a sorban álló mappa a sorában marad, onnan kerül a rácsba, és nem lesz olvasatlan
     let mut proba = crate::felulet::racs_tesztek::Proba::uj(680)?;
     let foto = crate::munkasok::Foto {
         ut: PathBuf::from("sorban/9.jpg"),
@@ -426,11 +509,68 @@ fn betoltes_kozben_a_sorban_allo_mappa_sem_marad_ki() -> Result<(), String> {
         .mappa_sor
         .push_back(crate::felulet::felulet_indulo::UtemezettMappa::uj(sorban));
     rendezes_kesz(&mut proba.kezelo, &proba.app, forditott_mappa());
+    assert!(!olvasatlan(&proba, "sorban"), "a sorban álló mappa új lett");
+    proba.kezelo.kepernyokep_utem(&proba.app);
     let nevek = racs_nevek(&proba).join(",");
     assert!(
         nevek.contains("5.jpg") && nevek.contains("9.jpg"),
         "{nevek}"
     );
+    Ok(())
+}
+
+#[test]
+fn a_felig_betoltott_mappa_rendezese_nem_jelol_es_nem_kettoz() -> Result<(), String> {
+    // a mappa két utolsó képe még a betöltés sorában áll
+    let mut proba = crate::felulet::racs_tesztek::Proba::uj(680)?;
+    proba
+        .kezelo
+        .mappa_sor
+        .push_back(crate::felulet::felulet_indulo::UtemezettMappa {
+            mappa: album_mappa([6, 7]),
+            teljes_kep_db: 8,
+        });
+    rendezes_kesz(&mut proba.kezelo, &proba.app, album_mappa((0..8).rev()));
+    assert_eq!(
+        racs_nevek(&proba).join(","),
+        "7.jpg,6.jpg,5.jpg,4.jpg,3.jpg,2.jpg"
+    );
+    assert!(!olvasatlan(&proba, "album"), "a sorban álló kép új lett");
+    proba.kezelo.kepernyokep_utem(&proba.app);
+    assert_eq!(
+        racs_nevek(&proba).join(","),
+        "7.jpg,6.jpg,5.jpg,4.jpg,3.jpg,2.jpg,1.jpg,0.jpg"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_rendezesbol_kimaradt_kep_a_racsban_marad() -> Result<(), String> {
+    // az indexben még nem szereplő kép nem tűnik el, a mappa végére kerül
+    let mut proba = crate::felulet::racs_tesztek::Proba::uj(680)?;
+    rendezes_kesz(&mut proba.kezelo, &proba.app, album_mappa([5, 4, 2, 1, 0]));
+    assert_eq!(
+        racs_nevek(&proba).join(","),
+        "5.jpg,4.jpg,2.jpg,1.jpg,0.jpg,3.jpg"
+    );
+    Ok(())
+}
+
+#[test]
+fn keresesbol_rendezve_a_talalatok_maradnak() -> Result<(), String> {
+    // a sorrendjüket a próba nem rögzíti: a PicasaPy név szerint adja a találatokat
+    let mut proba = crate::felulet::racs_tesztek::Proba::uj(680)?;
+    let talalatok = [0, 2, 4]
+        .iter()
+        .map(|index| PathBuf::from(format!("album/{index}.jpg")))
+        .collect();
+    proba.kezelo.allapot.borrow_mut().szurd(Some(talalatok));
+    proba.kezelo.modell.ujraepit();
+    assert_eq!(racs_nevek(&proba), ["0.jpg", "2.jpg", "4.jpg"]);
+    rendezes_kesz(&mut proba.kezelo, &proba.app, forditott_mappa());
+    let mut nevek = racs_nevek(&proba);
+    nevek.sort();
+    assert_eq!(nevek, ["0.jpg", "2.jpg", "4.jpg"]);
     Ok(())
 }
 

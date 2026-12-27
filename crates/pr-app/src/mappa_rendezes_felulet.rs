@@ -2,17 +2,19 @@
 //! indexből rendeződik, a sorrend az ini `priority=` értékei között marad meg.
 
 use std::cell::RefCell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::rc::{Rc, Weak};
 use std::sync::mpsc::Sender;
 use std::thread::JoinHandle;
 
 use pr_index::kepsorrend::{sort_folder_blocks, sorted_album, szin_adat_hiany, KepSorrendRekord};
+use pr_scan::Valtozasok;
 use slint::{ComponentHandle, Model};
 
 use super::oldalsav_felulet::OldalsavKezelo;
 use super::racs_felulet::FeluletiEsemeny;
+use crate::munkasok::{Foto, Mappa};
 use crate::{naplo, AppWindow, HelyiMenuAllapot, HibasavAllapot};
 
 pub fn tetel_modja(azonosito: &str) -> Option<(&'static str, bool)> {
@@ -94,15 +96,16 @@ pub fn indit(app: &AppWindow, mod_ertek: &str, helyi: bool) {
                 let eredmeny = {
                     let index_ut = gyorstar.join(crate::munkasok::INDEX_FAJL);
                     let _sor = crate::index_sor::sorra_var(&index_ut);
-                    index_sorok(&gyorstar, &mappa)
-                        .and_then(|sorok| rendezes_es_iras(&mappa, &mod_ertek, &sorok))
+                    index_sorok(&gyorstar, &mappa).and_then(|sorok| {
+                        let irt = rendezes_es_iras(&mappa, &mod_ertek, &sorok)?;
+                        Ok(irt.then(|| ini_sorrendben(&mappa, &sorok)))
+                    })
                 };
                 match eredmeny {
-                    Ok(true) => {
-                        let olvasott = pr_scan::mappa_beolvas(&mappa);
-                        let _ = ki.send(FeluletiEsemeny::MappaRendezesKesz(olvasott));
+                    Ok(Some(rendezett)) => {
+                        let _ = ki.send(FeluletiEsemeny::MappaRendezesKesz(rendezett));
                     }
-                    Ok(false) => {}
+                    Ok(None) => {}
                     Err(hiba) => {
                         let uzenet = hiba_uzenet(&mappa, &hiba);
                         naplo(&uzenet);
@@ -128,48 +131,31 @@ pub(crate) fn hiba(app: &AppWindow, uzenet: String) {
     app.global::<HibasavAllapot>().set_szoveg(uzenet.into());
 }
 
-/// A rendezés kész (#935): albumban csak a félretett képtár frissül, egyébként
-/// a rendes változási út fut minden követő felülettel.
-pub fn rendezes_kesz(
-    kezelo: &mut super::Kezelo,
-    app: &AppWindow,
-    olvasott: crate::munkasok::Mappa,
-) {
+/// A rendezés kész (#935): a mappa meglévő rekordjai kapják az új sorrendet, így semmi
+/// nem számít újnak, és a betöltés sora is megmarad. Albumban csak a félretett képtár
+/// változik, a rács az albumé marad.
+pub fn rendezes_kesz(kezelo: &mut super::Kezelo, app: &AppWindow, rendezett: Mappa) {
     let album_nezet = kezelo
         .oldalsav_kezelo
         .borrow()
         .albumok
         .felretett()
         .is_some();
+    let mut betoltott = kezelo.teljes_konyvtar();
+    if !atrendez(&mut betoltott, &mut kezelo.mappa_sor, &rendezett) {
+        return;
+    }
+    let teljes = kezelo.sorban_allokkal(betoltott.clone());
     if album_nezet {
-        let mut oldalsav = kezelo.oldalsav_kezelo.borrow_mut();
-        if let Some(felretett) = oldalsav.albumok.felretett() {
-            let mut mappak = felretett.mappak_masolata();
-            if let Some(cel) = mappak.iter_mut().find(|m| m.ut == olvasott.ut) {
-                *cel = olvasott;
-                oldalsav.albumok.konyvtar_valtozott(&mappak);
-                drop(oldalsav);
-                kezelo.kuldd_borito_munkakat();
-                kezelo.kereses.borrow_mut().mappak_valtoztak(mappak);
-            }
-        }
+        kezelo
+            .oldalsav_kezelo
+            .borrow_mut()
+            .albumok
+            .konyvtar_valtozott(&betoltott);
+        kezelo.kuldd_borito_munkakat();
+        kezelo.kereses.borrow_mut().mappak_valtoztak(teljes);
         return;
     }
-    let regiek = kezelo.teljes_konyvtar();
-    let mut mappak = regiek.clone();
-    // a még sorban álló mappák is bekerülnek a cserébe (#935)
-    for utemezett in &kezelo.mappa_sor {
-        match mappak.last_mut() {
-            Some(utolso) if utolso.ut == utemezett.mappa.ut => {
-                utolso.fotok.extend_from_slice(&utemezett.mappa.fotok);
-            }
-            _ => mappak.push(utemezett.mappa.clone()),
-        }
-    }
-    let Some(cel) = mappak.iter_mut().find(|m| m.ut == olvasott.ut) else {
-        return;
-    };
-    *cel = olvasott;
     let szerkeszto_ut = kezelo.szerkeszto.borrow().kep_id().and_then(|id| {
         kezelo
             .allapot
@@ -178,9 +164,8 @@ pub fn rendezes_kesz(
             .get(id)
             .map(|foto| foto.ut.clone())
     });
-    let valtozasok = pr_scan::kulonbseg(&regiek, &mappak);
     // a kijelölést a változási út viszi át; lista nem írja felül a horgonyt
-    kezelo.valtozasok_erkeztek(app, valtozasok, mappak);
+    kezelo.konyvtarat_cserel(app, &Valtozasok::default(), teljes, Some(&betoltott));
     kezelo.kijeloles_frissites(app);
     let uj_hely = kezelo
         .allapot
@@ -193,6 +178,59 @@ pub fn rendezes_kesz(
             .szerkeszto
             .borrow_mut()
             .kep_id_frissitese(Some(uj_id));
+    }
+}
+
+/// A mappa rekordjait a rendezett sorrendbe teszi a betöltött részen és a sorban álló
+/// darabokon át. A darabok mérete marad, a sorrendből hiányzó kép a végére kerül.
+/// Hamis, ha a mappa egyik helyen sincs.
+fn atrendez(
+    betoltott: &mut [Mappa],
+    sor: &mut VecDeque<super::UtemezettMappa>,
+    rendezett: &Mappa,
+) -> bool {
+    let helyek: HashMap<&Path, usize> = rendezett
+        .fotok
+        .iter()
+        .enumerate()
+        .map(|(hely, foto)| (foto.ut.as_path(), hely))
+        .collect();
+    let mut darabok: Vec<&mut Vec<Foto>> = betoltott
+        .iter_mut()
+        .chain(sor.iter_mut().map(|utemezett| &mut utemezett.mappa))
+        .filter(|mappa| mappa.ut == rendezett.ut)
+        .map(|mappa| &mut mappa.fotok)
+        .collect();
+    let mut fotok: Vec<Foto> = darabok.iter().flat_map(|d| d.iter().cloned()).collect();
+    fotok.sort_by_key(|foto| helyek.get(foto.ut.as_path()).copied().unwrap_or(usize::MAX));
+    let mut fotok = fotok.into_iter();
+    for darab in &mut darabok {
+        let db = darab.len();
+        **darab = fotok.by_ref().take(db).collect();
+    }
+    !darabok.is_empty()
+}
+
+/// A mappa képei az imént írt ini sorrendjében (#935). A listát az index sorai adják,
+/// így a linkelt és a pillanatnyilag olvashatatlan kép is a helyén marad, ahogy a
+/// PicasaPy-ban.
+fn ini_sorrendben(mappa: &Path, sorok: &[IndexeltAdat]) -> Mappa {
+    let mut fotok: Vec<Foto> = sorok
+        .iter()
+        .map(|sor| Foto {
+            ut: sor.ut.clone(),
+            meret: sor.meret,
+            mtime_ns: sor.mtime_ns,
+        })
+        .collect();
+    pr_scan::kezi_sorrend_ujraolvasva(mappa, &mut fotok);
+    Mappa {
+        ut: mappa.to_path_buf(),
+        nev: mappa
+            .file_name()
+            .map(|nev| nev.to_string_lossy().into_owned())
+            .unwrap_or_default(),
+        fotok,
     }
 }
 
@@ -340,17 +378,10 @@ pub fn rendezes_es_iras(
 }
 
 fn ini_helyek(mappa: &Path) -> BTreeMap<(String, String), f64> {
-    let ini = mappa.join(".picasa.ini");
-    let Ok(dokumentum) = pr_ini::iras::betolt_vagy_ures(&ini) else {
-        return BTreeMap::new();
-    };
     let mappa_szoveg = mappa.to_string_lossy().into_owned();
-    dokumentum
-        .sections()
-        .filter_map(|szakasz| {
-            let ertek = szakasz.get("priority")?.parse::<f64>().ok()?;
-            Some(((mappa_szoveg.clone(), szakasz.name().to_owned()), ertek))
-        })
+    pr_scan::priority_helyek(mappa)
+        .into_iter()
+        .map(|(nev, hely)| ((mappa_szoveg.clone(), nev), hely))
         .collect()
 }
 

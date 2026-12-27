@@ -51,9 +51,9 @@ def main(picasapy: Path, munka: Path, kimenet: Path) -> None:
     munka = munka.resolve()
     kimenet = kimenet.resolve()
     shutil.rmtree(munka, ignore_errors=True)
-    shutil.rmtree(kimenet, ignore_errors=True)
     munka.mkdir(parents=True)
-    kimenet.mkdir(parents=True)
+    # a célmappa a követett referencia: nem törlődik, a kép felülíródik
+    kimenet.mkdir(parents=True, exist_ok=True)
     os.environ["PICASAPY_ROOT"] = str(gyoker)
     sys.path[:0] = [str(gyoker / "src"), str(gyoker / "tests" / "app" / "qml_functional")]
     sys.path.append(str(gyoker / "tests"))
@@ -128,7 +128,7 @@ def main(picasapy: Path, munka: Path, kimenet: Path) -> None:
 
 
 if __name__ == "__main__":
-    alap_ut = Path(__file__).resolve().parents[3]
+    alap_ut = Path(__file__).resolve().parents[1]  # crates/pr-app
     parser = argparse.ArgumentParser(description="A #935 Rendezés almenü PicasaPy-képe.")
     parser.add_argument("--picasapy", type=Path, required=True)
     parser.add_argument("--munka", type=Path, required=True)
