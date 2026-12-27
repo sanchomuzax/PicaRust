@@ -78,8 +78,8 @@ fn a_nezetvalto_kepe_megegyezik_a_picasapyval_mindket_nezetben() -> Result<(), S
     Ok(())
 }
 
-/// A mappafejléc működő Lejátszás gombja (#972) a PicasaPy képe szerint: a gomb teljes területe,
-/// mindkét mappacsoportból az elsőé. A `racs_fejlec_kep_picasapy.py` képe a mérce.
+/// A mappafejléc működő Lejátszás gombja (#972) a PicasaPy képe szerint: az első
+/// mappacsoport gombjának teljes területe. A `racs_fejlec_kep_picasapy.py` képe a mérce.
 #[test]
 fn a_mappafejlec_lejatszas_gombja_a_picasapy_szerint_972() -> Result<(), String> {
     const GOMB: [u32; 4] = [super::PY_RACS_X + 28, super::PY_RACS_Y + 80, 26, 22];

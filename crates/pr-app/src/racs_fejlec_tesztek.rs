@@ -783,7 +783,7 @@ fn minden_nem_mukodo_fejlecgomb_halvany_a_mukodo_csillag_gomb_pedig_sotet() -> R
             if gomb.0 == "play" || (csillagos && gomb.0 == "csillag") {
                 // a működő gomb: teljes erősségű keret (#bbbbbb, a Lejátszásé #cdcdcd) és sötét jel
                 assert!(
-                    keret <= 205 && belso <= 120,
+                    keret <= if gomb.0 == "play" { 205 } else { 200 } && belso <= 120,
                     "a működő gomb halvány: {gomb:?}, keret={keret}, belső={belso}"
                 );
             } else {

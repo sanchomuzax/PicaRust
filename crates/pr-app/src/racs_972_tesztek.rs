@@ -119,6 +119,37 @@ fn racs_972_fejlec_es_ures_terulet_jobb_gombja_mappa_menut_nyit() -> Eredmeny904
     Ok(())
 }
 
+/// A csukott Mappák szakasznak nincs sora a listán, a rács viszont mutatja a mappáit: a
+/// fejléc és az üres terület menüje ilyenkor is a saját mappájára nyílik.
+#[test]
+fn racs_972_csukott_mappalistanal_is_nyilik_a_mappa_menu() -> Eredmeny904 {
+    let gyoker = keptar("972-csukott", [None, None])?;
+    let gyorstar = TesztGyorstar::uj("972-csukott-adat")?;
+    let mut proba = Proba::indit(&gyoker.0, &gyorstar.0)?;
+    proba.var("a két kép", |p| p.lathato() == 2)?;
+    lecsendesit(&mut proba);
+    let aktiv = usize::try_from(proba.app.get_aktiv_mappa())
+        .ok()
+        .and_then(|index| proba.mappak().get(index).map(|sor| sor.ut.to_string()))
+        .ok_or("nincs kiválasztott mappa")?;
+    let fejlec_y = proba.app.get_mappafejlec_y() + 11.0;
+    proba.kattint((60.0, fejlec_y), PointerEventButton::Left);
+    lecsendesit(&mut proba);
+    assert!(proba.app.get_mappak_csukva());
+    assert!(proba.mappak().iter().all(|sor| sor.fajta != "folder"));
+
+    let masodik = gyoker.0.join("2026-nyar").to_string_lossy().into_owned();
+    for (hely, vart) in [((700.0, 430.0), masodik), ((872.0, 305.0), aktiv)] {
+        proba.menusorok.borrow_mut().clear();
+        proba.kattint(hely, PointerEventButton::Right);
+        assert!(menu_nyitva(&proba), "nem nyílt menü: {hely:?}");
+        assert_eq!(helyi(&proba).get_mappa_ut().as_str(), vart.as_str());
+        assert_eq!(kirajzolt_menusorok(&proba), MAPPA_MENU_972);
+        proba.billentyu(Key::Escape.into());
+    }
+    Ok(())
+}
+
 /// A fejléc Lejátszás gombja aktív: súgója van, és valódi kattintásra a mappa
 /// diavetítése indul az első képtől, játszó állapotban (PicasaPy
 /// `LightboxHeaderButtons.qml`, `LightboxFeedGroup.qml`).
@@ -146,8 +177,8 @@ fn racs_972_lejatszas_gomb_a_mappa_vetiteset_inditja() -> Eredmeny904 {
         .filter(|szin| *szin == [244, 241, 229])
         .count();
     assert!(krem > 500, "a Lejátszás gomb súgója nem jelent meg: {krem}");
-    // kattintás a második fejléc Lejátszás gombjára: csak annak a mappának a
-    // képe indul vetítésben, az első képtől, játszó állapotban
+    // kattintás a második fejléc Lejátszás gombjára: a rács mindkét képe vetíthető, és a
+    // második mappa első képétől indul, játszó állapotban
     proba.kattint((313.0, 492.0), PointerEventButton::Left);
     let dia = proba.app.global::<DiavetitesAllapot>();
     assert!(dia.get_nyitva(), "a Lejátszás gomb nem indított vetítést");
@@ -155,7 +186,7 @@ fn racs_972_lejatszas_gomb_a_mappa_vetiteset_inditja() -> Eredmeny904 {
         dia.get_lejatszik(),
         "a vetítés nem játszó állapotban indult"
     );
-    assert_eq!(dia.get_darab(), 1);
-    assert_eq!(dia.get_aktualis_index(), 0);
+    assert_eq!(dia.get_darab(), 2);
+    assert_eq!(dia.get_aktualis_index(), 1);
     Ok(())
 }

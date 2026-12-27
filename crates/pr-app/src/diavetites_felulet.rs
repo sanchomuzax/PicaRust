@@ -94,6 +94,28 @@ impl DiavetitesKezelo {
         if diak.is_empty() {
             return;
         }
+        self.indits_konyvtarbol(&app, diak, kezdo);
+    }
+
+    /// A mappafejléc Lejátszás gombja: a rács képei a mappa első látható képétől, játszó
+    /// állapotban, címkártya nélkül; a mappa után a következővel folytatódik (PicasaPy
+    /// `LightboxFeedGroup.qml` `onPlayRequested`, `MainSlideshow.qml` `photosModel`).
+    fn indits_mappabol(&mut self, mappa_ut: &str) {
+        let Some(app) = self.app.upgrade() else {
+            return;
+        };
+        if self.modell.nyitva() || mappa_ut.is_empty() {
+            return;
+        }
+        let (diak, _) = self.konyvtari_diak(&app);
+        let mappa = Path::new(mappa_ut);
+        let Some(kezdo) = diak.iter().position(|dia| dia.ut.parent() == Some(mappa)) else {
+            return;
+        };
+        self.indits_konyvtarbol(&app, diak, kezdo);
+    }
+
+    fn indits_konyvtarbol(&mut self, app: &AppWindow, diak: Vec<DiaElem>, kezdo: usize) {
         self.volt_teljes_kepernyo = app.window().is_fullscreen();
         app.window().set_fullscreen(true);
         if !self.modell.indit(diak, kezdo, false, false, String::new()) {
@@ -102,31 +124,7 @@ impl DiavetitesKezelo {
         }
         self.generacio = self.generacio.wrapping_add(1);
         (self.atmenet, self.elozo_mozgas) = (None, None);
-        self.felulet_szinkronizal(&app, true);
-    }
-
-    /// A mappafejléc Lejátszás gombja: a mappa képei az első képtől, játszó állapotban,
-    /// címkártya nélkül (PicasaPy `LightboxFeedGroup.qml` `onPlayRequested`).
-    fn indits_mappabol(&mut self, mappa_ut: &str) {
-        let Some(app) = self.app.upgrade() else {
-            return;
-        };
-        if self.modell.nyitva() || mappa_ut.is_empty() {
-            return;
-        }
-        let diak = self.gyujtemeny_diai(&format!("folder:{mappa_ut}"));
-        if diak.is_empty() {
-            return;
-        }
-        self.volt_teljes_kepernyo = app.window().is_fullscreen();
-        app.window().set_fullscreen(true);
-        if !self.modell.indit(diak, 0, false, false, String::new()) {
-            app.window().set_fullscreen(self.volt_teljes_kepernyo);
-            return;
-        }
-        self.generacio = self.generacio.wrapping_add(1);
-        (self.atmenet, self.elozo_mozgas) = (None, None);
-        self.felulet_szinkronizal(&app, true);
+        self.felulet_szinkronizal(app, true);
     }
 
     fn indits_idorendbol(&mut self, azonosito: &str, nev: &str, volt_teljes_kepernyo: bool) {
