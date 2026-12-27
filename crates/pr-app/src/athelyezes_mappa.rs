@@ -14,8 +14,11 @@ use std::time::SystemTime;
 use super::fajl::{egyezest_koveteli, kizarolagos_masolat, mappa_lemezre};
 use crate::munkasok::figyelt_gyokerek::feloldott_utvonal;
 use crate::munkasok::Mappa;
+use crate::naplo;
 use vedett::Vedett;
 
+#[path = "athelyezes_mappa_hiba.rs"]
+mod oka;
 #[path = "athelyezes_mappa_vedett.rs"]
 pub(crate) mod vedett;
 
@@ -190,18 +193,7 @@ fn rejtett(_mappa: &Path) -> bool {
 
 /// A PicasaPy szövege; az ok a Python `OSError` alakjában (`[Errno N] ok: 'útvonal'`).
 fn sikertelen(hiba: &io::Error, ut: &Path) -> String {
-    let ok = match hiba.kind() {
-        io::ErrorKind::PermissionDenied => "Engedély megtagadva".to_owned(),
-        io::ErrorKind::StorageFull => "Nincs elég hely az eszközön".to_owned(),
-        // a Rust a kódot a szöveg végére is odaírja
-        _ => {
-            let szoveg = hiba.to_string();
-            match szoveg.split_once(" (os error ") {
-                Some((ok, _)) => ok.to_owned(),
-                None => szoveg,
-            }
-        }
-    };
+    let ok = oka::ok_magyarul(hiba);
     let jel = if cfg!(windows) { "WinError" } else { "Errno" };
     let kod = hiba
         .raw_os_error()
@@ -316,11 +308,31 @@ fn mappak_jellemzoi(forras: &Path, cel: &Path) {
     let Ok(adat) = fs::metadata(forras) else {
         return;
     };
-    if let Ok(ido) = adat.modified() {
-        let idok = fs::FileTimes::new().set_modified(ido);
-        let _ = fs::File::open(cel).and_then(|mappa| mappa.set_times(idok));
+    if let Err(hiba) = adat.modified().and_then(|ido| mappa_idejet_allit(cel, ido)) {
+        naplo(&format!(
+            "a mappa ideje nem vihető át ({}): {hiba}",
+            cel.display()
+        ));
     }
     let _ = fs::set_permissions(cel, adat.permissions());
+}
+
+/// Windowson mappát csak a biztonsági mentés jelzőjével lehet megnyitni.
+#[cfg(windows)]
+fn mappa_idejet_allit(mappa: &Path, ido: SystemTime) -> io::Result<()> {
+    use std::os::windows::fs::OpenOptionsExt;
+    const FILE_WRITE_ATTRIBUTES: u32 = 0x0100;
+    const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+    fs::OpenOptions::new()
+        .access_mode(FILE_WRITE_ATTRIBUTES)
+        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
+        .open(mappa)?
+        .set_times(fs::FileTimes::new().set_modified(ido))
+}
+
+#[cfg(not(windows))]
+fn mappa_idejet_allit(mappa: &Path, ido: SystemTime) -> io::Result<()> {
+    fs::File::open(mappa)?.set_times(fs::FileTimes::new().set_modified(ido))
 }
 
 /// A könyvtárfa másolata a már létező, üres `cel` mappába; a jelképes linkek linkek maradnak.

@@ -1,6 +1,7 @@
 //! A rács bélyegképei a kép `.picasa.ini` szerkesztéseivel (#549). Minden itteni művelet lemezt
 //! olvas, ezért csak háttérszálról hívható.
 
+use crate::athelyezes::mappa::atirt_ut;
 use crate::belyeg_szoveg::Felirat;
 use crate::feladat::Sorban;
 use crate::munkasok::{Foto, Munka};
@@ -16,6 +17,9 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::{Duration, SystemTime};
+
+/// A futó bélyegkép-szálak nyilvántartásai: a mappaáthelyezés (#937) mindet átírja.
+static FUTOK: Mutex<Vec<Weak<Szerkesztesek>>> = Mutex::new(Vec::new());
 
 /// A `pr-index` sorrendje: a mappa első meglévő ini fájlja számít.
 const INI_NEVEK: [&str; 2] = [".picasa.ini", "Picasa.ini"];
@@ -192,6 +196,34 @@ pub(crate) struct Szerkesztesek {
 impl Szerkesztesek {
     pub(crate) fn uj() -> Self {
         Self::default()
+    }
+
+    /// Az áthelyezett mappa (#937) megjelenített képeit az új útvonalon figyeli tovább; az ini az
+    /// új helyéről olvasódik újra.
+    fn atir(&self, regi: &Path, uj: &Path) {
+        let atirva = |ut: PathBuf| atirt_ut(&ut, regi, uj).unwrap_or(ut);
+        let mut allapot = self.zar();
+        allapot.figyeltek = std::mem::take(&mut allapot.figyeltek)
+            .into_iter()
+            .map(|(mappa, kepek)| {
+                let kepek = kepek
+                    .into_iter()
+                    .map(|(ut, mut figyelt)| {
+                        let ut = atirva(ut);
+                        figyelt.foto.ut.clone_from(&ut);
+                        (ut, figyelt)
+                    })
+                    .collect();
+                (atirva(mappa), kepek)
+            })
+            .collect();
+        allapot.sorrend = std::mem::take(&mut allapot.sorrend)
+            .into_iter()
+            .map(atirva)
+            .collect();
+        allapot
+            .olvasatok
+            .retain(|mappa, _| !mappa.starts_with(regi));
     }
 
     /// A kép mostani szerkesztése; az olvashatatlan vagy sérült ini nem szerkeszt.
@@ -409,8 +441,21 @@ pub(crate) fn forgat_es_tukroz(kep: Pixelek, forgatas: u32, tukrozes: u8) -> Pix
     img.into()
 }
 
+/// Minden futó nyilvántartás átírja az áthelyezett mappa képeit.
+pub(crate) fn mappat_atir(regi: &Path, uj: &Path) {
+    let mut futok = FUTOK.lock().unwrap_or_else(PoisonError::into_inner);
+    futok.retain(|gyenge| gyenge.strong_count() > 0);
+    for szerkesztesek in futok.iter().filter_map(Weak::upgrade) {
+        szerkesztesek.atir(regi, uj);
+    }
+}
+
 /// Másodpercenként sorba teszi a megváltozott szerkesztésű képeket, amíg a szálak élnek.
 pub(crate) fn indit_figyelo(figyelt: Weak<Szerkesztesek>, munkak: Arc<Sorban<Munka>>) {
+    FUTOK
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .push(figyelt.clone());
     std::thread::spawn(move || {
         prioritas::sajat_szal(prioritas::HATTER);
         loop {
