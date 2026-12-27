@@ -49,6 +49,8 @@ pub(crate) mod importalas_felulet;
 use felulet_indulo::{kovetkezo_mappa_utem, InduloAllapot, UtemezettMappa};
 #[path = "belyegkep_felulet.rs"]
 mod belyegkep_felulet;
+#[path = "effektus_vagolap_felulet.rs"]
+pub(crate) mod effektus_vagolap_felulet;
 #[path = "felulet_ertesito.rs"]
 mod felulet_ertesito;
 #[path = "felulet_futtat.rs"]
@@ -639,9 +641,7 @@ pub(crate) fn picasa_ujratoltes_kerese(
     felulet_ki: Sender<FeluletiEsemeny>,
     gyorstar: PathBuf,
 ) -> impl Fn() + 'static {
-    move || {
-        let _ = felulet_ki.send(FeluletiEsemeny::PicasaMappakUjratoltese(gyorstar.clone()));
-    }
+    move || drop(felulet_ki.send(FeluletiEsemeny::PicasaMappakUjratoltese(gyorstar.clone())))
 }
 
 fn visszahivasok(

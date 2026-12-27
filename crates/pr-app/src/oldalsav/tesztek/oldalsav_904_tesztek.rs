@@ -344,3 +344,30 @@ fn gyujtemeny_904_betoltes_utan_a_valtas_nem_jatszodik_le_ujra() {
     modell.gyujtemenyek_betoltese("00A");
     assert_eq!(gyujtemeny_lista::kodol(modell.gyujtemenyek()), "00A");
 }
+
+/// A PicasaPy a csukottságot név szerint memóriában tartja (`FolderPane.qml` `collapsedCollections`),
+/// és semmilyen más gyűjteményművelet nem törli belőle.
+#[test]
+fn gyujtemeny_904m_a_talalt_nev_csukottsaga_mas_muveletet_is_tulel() {
+    let sima = || rendezesi_sor("sima", "/keptar/sima", None);
+    let utazas = |nev: &str| rendezesi_sor("nyar", "/keptar/nyar", Some(nev));
+    let mut modell = modell();
+    modell.gyujtemenyek_betoltese("");
+    modell.frissit_adatok(vec![sima(), utazas("Utazás")]);
+    modell.gyujtemeny_valtas(Valtas::Csukott("Utazás".to_owned(), true));
+    assert!(!alak(&modell).contains(&"  nyar".to_owned()));
+
+    // az utolsó mappája kikerül, közben más gyűjtemény készül
+    modell.frissit_adatok(vec![sima()]);
+    modell.gyujtemeny_valtas(Valtas::Uj("Friss".to_owned()));
+    modell.gyujtemeny_valtas(Valtas::Rogzites);
+    assert_eq!(gyujtemeny_lista::kodol(modell.gyujtemenyek()), "00Friss");
+
+    // más írásmóddal nyitva, a pontos névvel csukva jön vissza
+    modell.frissit_adatok(vec![sima(), utazas("UTAZÁS")]);
+    assert!(alak(&modell).contains(&"  nyar".to_owned()));
+    modell.frissit_adatok(vec![sima(), utazas("Utazás")]);
+    let sorok = alak(&modell);
+    assert!(sorok.contains(&"#Utazás (1)".to_owned()), "{sorok:?}");
+    assert!(!sorok.contains(&"  nyar".to_owned()), "{sorok:?}");
+}
