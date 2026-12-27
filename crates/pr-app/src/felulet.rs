@@ -696,7 +696,7 @@ pub fn futtat(beallitas: &Beallitas) -> Result<(), slint::PlatformError> {
     );
     let (ki, tar) = (kezelo.felulet_ki.clone(), beallitas.gyorstar.clone());
     let oldalsav = Rc::clone(&kezelo.oldalsav_kezelo);
-    mappa_rendezes_felulet::bekot(ki.clone(), tar.clone(), Some(oldalsav));
+    let _mappa_rendezes = mappa_rendezes_felulet::bekot(ki.clone(), tar.clone(), Some(oldalsav));
     let iro = kezelo.oldalsav_kezelo.borrow().iro.clone();
     let _lemezen = crate::lemezen_megkeres_felulet::bekot(&app, &kezelo.allapot, ki, tar, iro);
     let _tarsitas =

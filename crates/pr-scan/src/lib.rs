@@ -5,6 +5,7 @@
 #![forbid(unsafe_code)]
 
 pub mod bejaras_szabalyok;
+mod casefold;
 pub mod config_files;
 mod elerhetoseg;
 /// A PicasaPy első indítási mappalistájának és útvonalhibáinak felület nélküli modellje.
@@ -19,6 +20,7 @@ pub mod mappakezelo;
 pub mod scanlist;
 pub mod watched;
 pub use bejaras_szabalyok::{fa_beolvas_beallitasokkal, BejarasBeallitas, NevSzuro};
+pub use casefold::casefold;
 pub use elerhetoseg::levalasztottnak_latszik;
 use fajltipusok::{media_fajta, media_fajta_engedelyezessel, Csoport};
 pub use kulonbseg::{kulonbseg, Valtozasok};
@@ -84,6 +86,14 @@ pub fn kep_e(ut: &Path) -> bool {
 
 /// Egy mappa közvetlen képei és almappái, név szerint. A parancsikon-mappákat kihagyja.
 fn tartalom(ut: &Path, kikapcsolt: &[Csoport]) -> (Vec<Foto>, Vec<(PathBuf, bool)>, bool, bool) {
+    tartalom_friss(ut, kikapcsolt, false)
+}
+
+fn tartalom_friss(
+    ut: &Path,
+    kikapcsolt: &[Csoport],
+    ini_ujraolvas: bool,
+) -> (Vec<Foto>, Vec<(PathBuf, bool)>, bool, bool) {
     let mut fotok = Vec::new();
     let mut almappak = Vec::new();
     let mut van_engedelyezett_media = false;
@@ -126,7 +136,7 @@ fn tartalom(ut: &Path, kikapcsolt: &[Csoport]) -> (Vec<Foto>, Vec<(PathBuf, bool
         }
     }
     fotok.sort_by(|a, b| a.ut.cmp(&b.ut));
-    kezi_sorrend(ut, &mut fotok);
+    kezi_sorrend_belso(ut, &mut fotok, ini_ujraolvas);
     almappak.sort();
     (
         fotok,
@@ -139,7 +149,11 @@ fn tartalom(ut: &Path, kikapcsolt: &[Csoport]) -> (Vec<Foto>, Vec<(PathBuf, bool
 /// A mappa kézi sorrendje (#935): ini `priority=` szerint, a hely nélküli
 /// képek a végén casefold névsorrendben; az ini csak változáskor olvasódik újra.
 pub fn kezi_sorrend(mappa: &Path, fotok: &mut [Foto]) {
-    let helyek = ini_helyek(mappa);
+    kezi_sorrend_belso(mappa, fotok, false);
+}
+
+fn kezi_sorrend_belso(mappa: &Path, fotok: &mut [Foto], ini_ujraolvas: bool) {
+    let helyek = ini_helyek(mappa, ini_ujraolvas);
     let nev = |f: &Foto| {
         f.ut.file_name()
             .map(|n| n.to_string_lossy().into_owned())
@@ -156,34 +170,9 @@ pub fn kezi_sorrend(mappa: &Path, fotok: &mut [Foto]) {
                     .unwrap_or(0.0)
                     .total_cmp(&jobb_hely.copied().unwrap_or(0.0))
             })
-            .then_with(|| nev_kulcs(&nev(bal)).cmp(&nev_kulcs(&nev(jobb))))
+            .then_with(|| casefold(&nev(bal)).cmp(&casefold(&nev(jobb))))
             .then_with(|| bal.ut.cmp(&jobb.ut))
     });
-}
-
-/// A PicasaPy `str.casefold` név kulcsa a gyári alakokkal (#935).
-fn nev_kulcs(nev: &str) -> String {
-    const CSEREK: [(char, &str); 11] = [
-        ('\u{df}', "ss"),
-        ('\u{1e9e}', "ss"),
-        ('\u{17f}', "s"),
-        ('\u{3c2}', "\u{3c3}"),
-        ('\u{fb00}', "ff"),
-        ('\u{fb01}', "fi"),
-        ('\u{fb02}', "fl"),
-        ('\u{fb03}', "ffi"),
-        ('\u{fb04}', "ffl"),
-        ('\u{fb05}', "st"),
-        ('\u{fb06}', "st"),
-    ];
-    let mut ki = String::with_capacity(nev.len());
-    for jel in nev.chars() {
-        match CSEREK.iter().find(|(forras, _)| *forras == jel) {
-            Some((_, csere)) => ki.push_str(csere),
-            None => ki.extend(jel.to_lowercase()),
-        }
-    }
-    ki
 }
 
 type Helyek = std::collections::HashMap<String, f64>;
@@ -192,7 +181,7 @@ type IniTar =
 static INI_HELYEK: OnceLock<IniTar> = OnceLock::new();
 
 /// Az ini `priority=` helyei; változatlan módosítási időnél a gyorsítótárból.
-fn ini_helyek(mappa: &Path) -> std::sync::Arc<Helyek> {
+fn ini_helyek(mappa: &Path, ujraolvas: bool) -> std::sync::Arc<Helyek> {
     let Some((ini, adat)) = [".picasa.ini", "Picasa.ini"]
         .iter()
         .map(|nev| mappa.join(nev))
@@ -203,12 +192,19 @@ fn ini_helyek(mappa: &Path) -> std::sync::Arc<Helyek> {
     let kulcs = (modositasi_ido_ns(&adat), adat.len());
     let tar = INI_HELYEK.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()));
     let tarolt = tar.lock().ok().and_then(|t| t.get(&ini).cloned());
-    if let Some((ido, meret, helyek)) = tarolt {
-        if (ido, meret) == kulcs {
-            return helyek;
+    if !ujraolvas {
+        if let Some((ido, meret, helyek)) = &tarolt {
+            if (*ido, *meret) == kulcs {
+                return std::sync::Arc::clone(helyek);
+            }
         }
     }
-    let helyek = std::sync::Arc::new(ini_helyek_beolvas(&ini));
+    let Some(helyek) = ini_helyek_beolvas(&ini) else {
+        return tarolt
+            .map(|(_, _, helyek)| helyek)
+            .unwrap_or_else(|| std::sync::Arc::new(Helyek::new()));
+    };
+    let helyek = std::sync::Arc::new(helyek);
     if let Ok(mut tarolt) = tar.lock() {
         if tarolt.len() > 4096 {
             tarolt.clear();
@@ -218,9 +214,9 @@ fn ini_helyek(mappa: &Path) -> std::sync::Arc<Helyek> {
     helyek
 }
 
-fn ini_helyek_beolvas(ini: &Path) -> Helyek {
+fn ini_helyek_beolvas(ini: &Path) -> Option<Helyek> {
     let Ok(bajtok) = std::fs::read(ini) else {
-        return Helyek::new();
+        return None;
     };
     let bajtok = bajtok.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&bajtok);
     let szoveg = match std::str::from_utf8(bajtok) {
@@ -241,12 +237,12 @@ fn ini_helyek_beolvas(ini: &Path) -> Helyek {
             }
         }
     }
-    helyek
+    Some(helyek)
 }
 
 /// Egyetlen mappa közvetlen képei kézi sorrendben (#935), almappa bejárás nélkül.
 pub fn mappa_beolvas(ut: &Path) -> Mappa {
-    let (fotok, _, _, _) = tartalom(ut, &[]);
+    let (fotok, _, _, _) = tartalom_friss(ut, &[], true);
     let nev = ut
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
@@ -255,55 +251,6 @@ pub fn mappa_beolvas(ut: &Path) -> Mappa {
         ut: ut.to_path_buf(),
         nev,
         fotok,
-    }
-}
-
-#[cfg(test)]
-mod kezi_sorrend_tesztek {
-    use super::*;
-
-    fn nevek(fotok: &[Foto]) -> Vec<String> {
-        let nev = |f: &Foto| f.ut.file_name().map(|n| n.to_string_lossy().into_owned());
-        fotok.iter().filter_map(nev).collect()
-    }
-
-    #[test]
-    fn a_kezi_sorrend_ini_bol_jon_es_egy_mappa_nem_jarja_be_az_almappat() -> Result<(), String> {
-        let mappa = std::env::temp_dir().join(format!("picarust-935-scan-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&mappa);
-        std::fs::create_dir_all(mappa.join("al")).map_err(|hiba| hiba.to_string())?;
-        for ut in ["b.jpg", "a.jpg", "al/c.jpg"] {
-            std::fs::write(mappa.join(ut), b"x").map_err(|hiba| hiba.to_string())?;
-        }
-        let ini = b"[a.jpg]\nPriority=2.0\n[b.jpg]\nPRIORITY = 1.0\n";
-        std::fs::write(mappa.join(".picasa.ini"), ini).map_err(|h| h.to_string())?;
-        assert_eq!(nevek(&mappa_beolvas(&mappa).fotok), ["b.jpg", "a.jpg"]);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let ini = mappa.join(".picasa.ini");
-            std::fs::set_permissions(&ini, std::fs::Permissions::from_mode(0o000))
-                .map_err(|h| h.to_string())?;
-            let kapott = nevek(&mappa_beolvas(&mappa).fotok);
-            std::fs::set_permissions(&ini, std::fs::Permissions::from_mode(0o644))
-                .map_err(|h| h.to_string())?;
-            assert_eq!(kapott, ["b.jpg", "a.jpg"], "a gyorsítótár adja a helyeket");
-        }
-        let ini = b"[\xe9.jpg]\npriority=2.0\n[a.jpg]\npriority=1.0\n";
-        std::fs::write(mappa.join(".picasa.ini"), ini).map_err(|hiba| hiba.to_string())?;
-        let foto = |nev: &&str| Foto {
-            ut: mappa.join(nev),
-            meret: 1,
-            mtime_ns: 1,
-        };
-        let mut fotok: Vec<Foto> = ["é.jpg", "a.jpg"].iter().map(foto).collect();
-        kezi_sorrend(&mappa, &mut fotok);
-        assert_eq!(nevek(&fotok), ["a.jpg", "é.jpg"]);
-        std::fs::remove_file(mappa.join(".picasa.ini")).map_err(|h| h.to_string())?;
-        let mut fotok: Vec<Foto> = ["c.jpg", "B.jpg", "a.jpg"].iter().map(foto).collect();
-        kezi_sorrend(&mappa, &mut fotok);
-        assert_eq!(nevek(&fotok), ["a.jpg", "B.jpg", "c.jpg"]);
-        Ok(())
     }
 }
 
@@ -462,4 +409,104 @@ pub fn fa_beolvas_kikapcsolt_csoportokkal(ut: &Path, kikapcsolt: &[Csoport]) -> 
     let mut beallitas = BejarasBeallitas::alap();
     beallitas.kikapcsolt = kikapcsolt.to_vec();
     kezi_sorrenddel(fa_beolvas_beallitasokkal(ut, &beallitas))
+}
+
+#[cfg(test)]
+mod kezi_sorrend_tesztek {
+    use super::*;
+
+    fn nevek(fotok: &[Foto]) -> Vec<String> {
+        let nev = |f: &Foto| f.ut.file_name().map(|n| n.to_string_lossy().into_owned());
+        fotok.iter().filter_map(nev).collect()
+    }
+
+    #[test]
+    fn a_kezi_sorrend_ini_bol_jon_es_egy_mappa_nem_jarja_be_az_almappat() -> Result<(), String> {
+        let mappa = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../.tmp").join(format!("picarust-935-scan-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&mappa);
+        std::fs::create_dir_all(mappa.join("al")).map_err(|hiba| hiba.to_string())?;
+        for ut in ["b.jpg", "a.jpg", "al/c.jpg"] {
+            std::fs::write(mappa.join(ut), b"x").map_err(|hiba| hiba.to_string())?;
+        }
+        let ini = b"[a.jpg]\nPriority=2.0\n[b.jpg]\nPRIORITY = 1.0\n";
+        std::fs::write(mappa.join(".picasa.ini"), ini).map_err(|h| h.to_string())?;
+        assert_eq!(nevek(&mappa_beolvas(&mappa).fotok), ["b.jpg", "a.jpg"]);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let ini = mappa.join(".picasa.ini");
+            std::fs::set_permissions(&ini, std::fs::Permissions::from_mode(0o000))
+                .map_err(|h| h.to_string())?;
+            let kapott = nevek(&mappa_beolvas(&mappa).fotok);
+            std::fs::set_permissions(&ini, std::fs::Permissions::from_mode(0o644))
+                .map_err(|h| h.to_string())?;
+            assert_eq!(kapott, ["b.jpg", "a.jpg"], "a gyorsítótár adja a helyeket");
+        }
+        let ini = b"[\xe9.jpg]\npriority=2.0\n[a.jpg]\npriority=1.0\n";
+        std::fs::write(mappa.join(".picasa.ini"), ini).map_err(|hiba| hiba.to_string())?;
+        let foto = |nev: &&str| Foto {
+            ut: mappa.join(nev),
+            meret: 1,
+            mtime_ns: 1,
+        };
+        let mut fotok: Vec<Foto> = ["é.jpg", "a.jpg"].iter().map(foto).collect();
+        kezi_sorrend(&mappa, &mut fotok);
+        assert_eq!(nevek(&fotok), ["a.jpg", "é.jpg"]);
+        std::fs::remove_file(mappa.join(".picasa.ini")).map_err(|h| h.to_string())?;
+        for nev in ["ϐ.jpg", "γ.jpg"] {
+            std::fs::write(mappa.join(nev), b"x").map_err(|h| h.to_string())?;
+        }
+        let mut fotok: Vec<Foto> = ["ϐ.jpg", "γ.jpg"].iter().map(foto).collect();
+        kezi_sorrend(&mappa, &mut fotok);
+        assert_eq!(nevek(&fotok), ["ϐ.jpg", "γ.jpg"]);
+        Ok(())
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn a_beolvasasi_hiba_ures_sorrendje_nem_ragad_a_tarban() -> Result<(), String> {
+        use std::fs::File;
+
+        let mappa = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../.tmp").join(format!("picarust-935-cache-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&mappa);
+        std::fs::create_dir_all(&mappa).map_err(|hiba| hiba.to_string())?;
+        for nev in ["a.jpg", "b.jpg"] {
+            std::fs::write(mappa.join(nev), b"x").map_err(|hiba| hiba.to_string())?;
+        }
+        let ini = mappa.join(".picasa.ini");
+        std::fs::create_dir(&ini).map_err(|hiba| hiba.to_string())?;
+        for index in 0..64 {
+            std::fs::write(ini.join(format!("{index:02}.x")), b"x")
+                .map_err(|hiba| hiba.to_string())?;
+        }
+        let regi_adat = std::fs::metadata(&ini).map_err(|hiba| hiba.to_string())?;
+        let regi_ido = regi_adat.modified().map_err(|hiba| hiba.to_string())?;
+        let regi_meret = regi_adat.len() as usize;
+        assert_eq!(nevek(&mappa_beolvas(&mappa).fotok), ["a.jpg", "b.jpg"]);
+
+        std::fs::remove_dir_all(&ini).map_err(|hiba| hiba.to_string())?;
+        let tartalom = "[a.jpg]\npriority=2.0\n[b.jpg]\npriority=1.0\n";
+        if tartalom.len() > regi_meret {
+            return Err("a próbában a ini-könyvtár rövidebb a sorrendadatnál".to_owned());
+        }
+        let mut bajtok = tartalom.as_bytes().to_vec();
+        bajtok.resize(regi_meret, b' ');
+        std::fs::write(&ini, bajtok).map_err(|hiba| hiba.to_string())?;
+        File::options()
+            .write(true)
+            .open(&ini)
+            .and_then(|fajl| {
+                fajl.set_times(
+                    std::fs::FileTimes::new().set_modified(regi_ido),
+                )
+            })
+            .map_err(|hiba| hiba.to_string())?;
+        assert_eq!(nevek(&mappa_beolvas(&mappa).fotok), ["b.jpg", "a.jpg"]);
+        assert_eq!(
+            nevek(&fa_beolvas(&mappa)[0].fotok),
+            ["b.jpg", "a.jpg"],
+            "a közös tár is a lemezről olvasott sorrendet adja"
+        );
+        Ok(())
+    }
 }

@@ -14,9 +14,13 @@ use crate::elrendezes;
 use crate::kijeloles::CsoportTartomany;
 use crate::racsmodell::{Allapot, RacsModell};
 use crate::{beallitas_tar::tarolt_cella_meret, mappalista_nezet::TaroltErtek};
-use crate::{AppWindow, HelyiMenuAllapot};
+use crate::{AppWindow, HelyiMenuAllapot, HibasavAllapot};
 
 use super::{munkasok, Kezelo};
+
+pub(crate) fn mappa_rendezes_hiba(app: &AppWindow, uzenet: String) {
+    app.global::<HibasavAllapot>().set_szoveg(uzenet.into());
+}
 
 #[path = "racs_felulet_csoport.rs"]
 mod csoport;
@@ -418,6 +422,9 @@ impl Kezelo {
                 }
                 FeluletiEsemeny::MappaRendezesKesz(olvasott) => {
                     super::mappa_rendezes_felulet::rendezes_kesz(self, app, olvasott);
+                }
+                FeluletiEsemeny::MappaRendezesHiba(uzenet) => {
+                    mappa_rendezes_hiba(app, uzenet);
                 }
                 FeluletiEsemeny::ImportUtaniUjratoltes(gyorstar, importalt_gyokerek) => {
                     munkasok::picasa::indit_mappak_ujratoltes_gyokerekkel(
