@@ -523,3 +523,15 @@ fn a_talca_kijeloles_racsvaltozaskor_index_alapu_marad_shift_hosszal_egyutt() {
     talca.talca_kattintas(0, false, true);
     assert_eq!(talca.talca_kijeloles(), &[0, 1]);
 }
+
+#[test]
+fn az_elmozgatott_kep_az_uj_utvonalan_marad_a_talcan() {
+    let mut talca = KepTalca::uj();
+    let (a, b) = (foto("a.jpg", false), foto("b.jpg", false));
+    talca.megtart(&[a.clone(), b.clone()]);
+    talca.talca_kattintas(1, false, false);
+    talca.utakat_atir(&[(b.ut.clone(), "uj/b.jpg".into())]);
+    assert_eq!(talca.utak(), [a.ut, PathBuf::from("uj/b.jpg")]);
+    assert_eq!(talca.talca_kijeloles(), [1]);
+    assert!(talca.megtartott_e(Path::new("uj/b.jpg")));
+}

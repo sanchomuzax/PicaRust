@@ -154,6 +154,13 @@ pub const MUKODO_TETELEK: &[&str] = &[
     "collectionMenuRename",
     "collectionMenuRemove",
     "collectionMenuPassword",
+    "trayMenuViewAndEdit",
+    "trayMenuKeepSelection",
+    "trayMenuRemoveSelection",
+    "trayMenuRotateRight",
+    "trayMenuRotateLeft",
+    "trayMenuLocate",
+    "trayMenuProperties",
     "viewerMenuBackToLibrary",
     "viewerMenuRevert",
     "viewerMenuDelete",
@@ -168,6 +175,9 @@ pub const MUKODO_TETELEK: &[&str] = &[
     "hierMenuRemoveFromPicasa",
     "hierMenuMoveFolder",
     "propertiesMenuAdjustTimestamp",
+    "trayAddToStarredPhotosItem",
+    "trayAddToAlbumItem",
+    "trayAddToNewAlbumItem",
 ];
 
 /// Végrehajtja-e már a PicaRust ezt a tételt.

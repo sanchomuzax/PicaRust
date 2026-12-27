@@ -390,10 +390,10 @@ fn celpontok(app: &AppWindow, allapot: &Rc<RefCell<Allapot>>, cel: Cel) -> Vec<C
 /// A nézőben a parancsok célképe, különben a kijelöltek; mappánként az első.
 fn kepek(app: &AppWindow, allapot: &Allapot, kattintott: Option<usize>) -> Vec<Celpont> {
     let ut = |id: usize| allapot.fotok.get(id).map(|foto| foto.ut.clone());
-    let mut utak: Vec<PathBuf> = if app.get_nezo_nyitva() {
-        allapot.nezo_celkep_ut().into_iter().collect()
-    } else {
-        allapot.kijelolt_utak()
+    let mut utak: Vec<PathBuf> = match crate::keptalca::felulet::lemez_celok() {
+        Some(celok) => celok,
+        None if app.get_nezo_nyitva() => allapot.nezo_celkep_ut().into_iter().collect(),
+        None => allapot.kijelolt_utak(),
     };
     if utak.is_empty() {
         utak.extend(kattintott.and_then(ut));
