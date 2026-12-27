@@ -3,28 +3,35 @@
 import { NaptarNap, SugosTerulet } from "naptar.slint";
 
 // A SpinBox léptetőnyila: 300 ms lenyomva tartás után minden 100 ms után lép. Ha a várakozás letelt,
-// a felengedés már nem lép (mért: 0,35 mp-es tartásnál egy lépés sincs).
+// a felengedés már nem lép (mért: 0,35 mp-es tartásnál egy lépés sincs). Ha az egér lenyomva lement
+// a nyílról, az ismétlés visszahúzásra sem indul újra, de a nyílon felengedve még egyet lép.
 export component LeptetoTerulet inherits TouchArea {
     callback lep();
     property <bool> ismetel;
+    property <bool> elhagyta;
     pointer-event(event) => {
         if (event.kind == PointerEventKind.down) {
             self.ismetel = false;
+            self.elhagyta = false;
+        } else if (event.kind == PointerEventKind.move && self.pressed
+            && (self.mouse-x < 0px || self.mouse-x >= self.width
+                || self.mouse-y < 0px || self.mouse-y >= self.height)) {
+            self.elhagyta = true;
         }
     }
     clicked => {
-        if (!self.ismetel) {
+        if (!self.ismetel || self.elhagyta) {
             self.lep();
         }
     }
     Timer {
         interval: 300ms;
-        running: root.pressed && !root.ismetel;
+        running: root.pressed && !root.elhagyta && !root.ismetel;
         triggered => { root.ismetel = true; }
     }
     Timer {
         interval: 100ms;
-        running: root.pressed && root.ismetel;
+        running: root.pressed && !root.elhagyta && root.ismetel;
         triggered => { root.lep(); }
     }
 }
@@ -84,7 +91,8 @@ export component IdoNaptar inherits FocusScope {
             root.gomb = root.gomb == 1 ? 2 : root.gomb == 2 ? 1
                 : event.text == Key.Backtab || event.modifiers.shift ? 2 : 1;
             root.billentyus = true;
-        } else if (event.text == " " && root.gomb != 0) {
+        } else if (event.text == " " && !event.repeat && root.gomb != 0) {
+            // a megnyitó szóköz ismétlése sem lapozhat
             root.lapoz(root.gomb == 1 ? -1 : 1);
         }
         accept

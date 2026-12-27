@@ -19,7 +19,6 @@ mod allapotsor_kollazs_felulet;
 mod allapotsor_rovidites_felulet;
 #[path = "indexkep_meret_felulet_tesztek.rs"]
 mod indexkep_meret_felulet;
-#[cfg(test)]
 #[path = "keptalca_muveletsor_tesztek.rs"]
 mod keptalca_muveletsor_tesztek;
 #[path = "lemezen_megkeres_felulet_tesztek.rs"]
@@ -125,6 +124,7 @@ impl Proba {
             eredmeny_ki: eredmeny_ki.clone(),
             munkak,
             gyoker: PathBuf::from("album"),
+            gyorsinditas: Default::default(),
             gyorstar: None,
             elso_inditas: None,
             csak_gyoker: false,

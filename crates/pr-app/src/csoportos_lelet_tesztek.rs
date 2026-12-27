@@ -1,0 +1,322 @@
+//! A #944 független leletének viselkedései: futtatott PicasaPy-bájtok, kilépés közbeni írás,
+//! figyelmeztetések, a néző frissítése és az előzmény.
+
+use super::*;
+use crate::{EffektAllapot, HibasavAllapot};
+use std::collections::{HashMap, HashSet};
+use std::sync::mpsc;
+use std::thread::JoinHandle;
+
+const VIDEO: &str = "Néhány képet nem sikerült módosítani a fájltípusa miatt. \
+    Megjegyzendő, hogy mozgóképekre nem lehet effektusokat alkalmazni.";
+const FORGATAS: &str = "Egy vagy több képet nem lehetett elforgatni a fájltípus miatt.";
+
+fn dekod(sor: &str) -> Vec<u8> {
+    sor.replace("\\r", "\r").replace("\\n", "\n").into_bytes()
+}
+
+fn maszkolt(bajtok: &[u8]) -> String {
+    String::from_utf8_lossy(bajtok)
+        .split("\r\n")
+        .map(|sor| match sor.strip_prefix("backuphash=") {
+            Some(ertek) if ertek.parse::<u64>().is_ok_and(|szam| szam > 0) => "backuphash=X",
+            _ => sor,
+        })
+        .collect::<Vec<_>>()
+        .join("\r\n")
+}
+
+/// Az elvárt bájtokat a futtatott PicasaPy adta (`tests/csoportos_ini_picasapy.py`); minden
+/// pont valódi menükattintással fut, a kiinduló állapot: teljes, szakasz nélkül, ini nélkül,
+/// meglévő `rotate=` sorral, és a nulla blokkos `text=0;`.
+#[test]
+fn minden_pont_kattintassal_a_picasapy_bajtjait_irja() -> Eredmeny {
+    allapot_nullazasa();
+    let minta = fs::read_to_string(picasapy_referencia_fajl("picasapy-csoportos/ini.txt")?)
+        .map_err(|hiba| hiba.to_string())?;
+    let jpg = fs::read(picasapy_referencia_fajl(
+        "picasapy-idobelyeg/bemenet_1.jpg",
+    )?)
+    .map_err(|hiba| hiba.to_string())?;
+    let mut kiindulas = HashMap::new();
+    let mut esetek = Vec::new();
+    for sor in minta.lines() {
+        match sor.split('|').collect::<Vec<_>>()[..] {
+            ["kiindulas", allapot, tartalom] => {
+                kiindulas.insert(allapot, (tartalom != "-").then(|| dekod(tartalom)));
+            }
+            ["eredmeny", pont, allapot, tartalom] => esetek.push((pont, allapot, dekod(tartalom))),
+            _ => return Err(format!("ismeretlen mintasor: {sor}")),
+        }
+    }
+    assert_eq!(esetek.len(), 41, "a minta hiányos");
+    let tar = Tar::uj("csoportos-picasapy-bajt")?;
+    let (lib, gyorstar) = (tar.mappa("keptar")?, tar.mappa("gyorstar")?);
+    let mappa_neve = |pont: &str, allapot: &str| lib.join(format!("{pont}--{allapot}"));
+    for (pont, allapot, _) in &esetek {
+        let mappa = mappa_neve(pont, allapot);
+        ir(&mappa.join("kep-0.jpg"), &jpg)?;
+        if let Some(Some(tartalom)) = kiindulas.get(allapot) {
+            ir(&mappa.join(".picasa.ini"), tartalom)?;
+        }
+    }
+    let (mut proba, _orzo) = indit_proba(&gyorstar, &lib)?;
+    utemek(&mut proba, 4);
+    let mut eltero = Vec::new();
+    for (pont, allapot, vart) in &esetek {
+        let mappa = mappa_neve(pont, allapot);
+        let kep = mappa.join("kep-0.jpg");
+        let index = proba
+            .kezelo
+            .allapot
+            .borrow()
+            .fotok
+            .iter()
+            .position(|foto| foto.ut == kep)
+            .ok_or_else(|| format!("nincs a rácsban: {pont} {allapot}"))?;
+        let ini_ut = mappa.join(".picasa.ini");
+        let elotte = fs::read(&ini_ut).ok();
+        proba.kep_kattintas(index, &[])?;
+        assert_eq!(proba.kijelolt(), [index]);
+        proba.menupont_kattintas("menuPicture", pont)?;
+        let veg = Instant::now() + Duration::from_secs(5);
+        while fs::read(&ini_ut).ok() == elotte && Instant::now() < veg {
+            std::thread::sleep(Duration::from_millis(20));
+            utemek(&mut proba, 1);
+        }
+        let kapott = fs::read(&ini_ut).unwrap_or_default();
+        if maszkolt(&kapott) != String::from_utf8_lossy(vart) {
+            eltero.push(format!("{pont} {allapot}: {:?}", maszkolt(&kapott)));
+        }
+    }
+    assert!(eltero.is_empty(), "{}", eltero.join("\n"));
+    Ok(())
+}
+
+/// A mappa `.picasa.ini`-jének zárját tartja: az odaíró köteg addig áll, míg el nem engedik.
+fn zarol(ini: PathBuf) -> Result<(mpsc::Sender<()>, JoinHandle<()>), String> {
+    let (kesz_ki, kesz_be) = mpsc::channel();
+    let (elenged_ki, elenged_be) = mpsc::channel::<()>();
+    let szal = std::thread::spawn(move || {
+        let _ = pr_ini::iras::dokumentum_frissit(&ini, false, |regi| {
+            let _ = kesz_ki.send(());
+            let _ = elenged_be.recv_timeout(Duration::from_secs(20));
+            Ok(regi.clone())
+        });
+    });
+    kesz_be
+        .recv_timeout(Duration::from_secs(5))
+        .map_err(|hiba| hiba.to_string())?;
+    Ok((elenged_ki, szal))
+}
+
+/// Megvárja, hogy a köteg a zárolt mappánál álljon, majd úgy zárja be a programot, hogy az
+/// írás csak a bezárás közben folytatódhat.
+fn bezaras_irat_kozben(
+    proba: &mut Proba,
+    orzo: super::super::Orzo,
+    mappa: &Path,
+    zar: (mpsc::Sender<()>, JoinHandle<()>),
+) -> Eredmeny {
+    let mappak = HashSet::from([mappa.to_path_buf()]);
+    var(proba, "a köteg elindulása", |_| {
+        crate::sajat_iras::allas(&mappak).0 > 0
+    })?;
+    let (elenged, zarolo) = zar;
+    let kesobb = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(300));
+        let _ = elenged.send(());
+    });
+    drop(orzo);
+    kesobb.join().map_err(|_| "az elengedő szál elszállt")?;
+    zarolo.join().map_err(|_| "a zároló szál elszállt")?;
+    Ok(())
+}
+
+/// Kilépéskor a futó effekt épp írt mappája elkészül, a többi érintetlen; a mögötte várakozó
+/// forgatás viszont minden mappán végigmegy.
+#[test]
+fn kilepeskor_a_futo_effekt_mappaja_elkeszul_a_varakozo_forgatas_vegigmegy() -> Eredmeny {
+    let (mut proba, _tar, mappa, orzo) = felulettel("csoportos-kilepes-effekt")?;
+    let mappa2 = mappa.with_file_name("mappa2");
+    ket_mappas_kijeloles(&mut proba, 3);
+    let zar = zarol(mappa.join(".picasa.ini"))?;
+    proba.menupont_kattintas("menuPicture", "menuBatchSepia")?;
+    proba.menupont_kattintas("menuPicture", "menuBatchRotateRight")?;
+    bezaras_irat_kozben(&mut proba, orzo, &mappa, zar)?;
+    let (elso, masodik) = (ini(&mappa), ini(&mappa2));
+    assert!(elso.contains("sepia=1;sepia=1;"), "{elso}");
+    assert!(elso.contains("rotate=rotate(1)"), "{elso}");
+    assert!(masodik.contains("rotate=rotate(1)"), "{masodik}");
+    assert!(
+        !masodik.contains("sepia"),
+        "a második mappa effektet kapott: {masodik}"
+    );
+    Ok(())
+}
+
+#[test]
+fn kilepeskor_a_forgatas_es_a_varakozo_szoveg_minden_mappan_vegigmegy() -> Eredmeny {
+    let (mut proba, _tar, mappa, orzo) = felulettel("csoportos-kilepes-forgatas")?;
+    let mappa2 = mappa.with_file_name("mappa2");
+    ir(
+        &mappa2.join(".picasa.ini"),
+        format!("[d.jpg]\nfilters=warm=1;\n{SZOVEG}\n").as_bytes(),
+    )?;
+    ket_mappas_kijeloles(&mut proba, 3);
+    let zar = zarol(mappa.join(".picasa.ini"))?;
+    proba.menupont_kattintas("menuPicture", "menuBatchRotateRight")?;
+    proba.menupont_kattintas("menuPicture", "menuPictureHideText")?;
+    bezaras_irat_kozben(&mut proba, orzo, &mappa, zar)?;
+    for mappa in [&mappa, &mappa2] {
+        let tartalom = ini(mappa);
+        assert!(tartalom.contains("rotate=rotate(1)"), "{tartalom}");
+        assert!(tartalom.contains("textactive=0"), "{tartalom}");
+    }
+    Ok(())
+}
+
+#[test]
+fn kilepeskor_a_visszavonas_minden_mappan_vegigmegy() -> Eredmeny {
+    let (mut proba, _tar, mappa, orzo) = felulettel("csoportos-kilepes-visszavonas")?;
+    let mappa2 = mappa.with_file_name("mappa2");
+    ket_mappas_kijeloles(&mut proba, 3);
+    proba.menupont_kattintas("menuPicture", "menuBatchSepia")?;
+    var(&mut proba, "kétmappás effekt", |_| van_visszavonas())?;
+    assert!(ini(&mappa2).contains("sepia"));
+    let zar = zarol(mappa.join(".picasa.ini"))?;
+    proba.menupont_kattintas("menuEdit", "menuEditUndoBatchEdit")?;
+    bezaras_irat_kozben(&mut proba, orzo, &mappa, zar)?;
+    assert!(!ini(&mappa).contains("sepia=1;sepia"), "{}", ini(&mappa));
+    assert!(!ini(&mappa2).contains("sepia"), "{}", ini(&mappa2));
+    Ok(())
+}
+
+#[test]
+fn hibas_mappa_mellett_is_szol_a_kihagyott_videorol() -> Eredmeny {
+    let (mut proba, _tar, mappa, _orzo) = felulettel("csoportos-video-hiba")?;
+    // a biztonsági mentés helyén mappa áll: az első mappa írása nem sikerül
+    fs::create_dir_all(mappa.join(".picasa.ini.bak")).map_err(|hiba| hiba.to_string())?;
+    ket_mappas_kijeloles(&mut proba, 4);
+    proba.menupont_kattintas("menuPicture", "menuBatchBlackWhite")?;
+    var(&mut proba, "hibasáv és videós figyelmeztetés", |proba| {
+        let jelzes = proba.app.global::<TarsitasAllapot>().get_hiba();
+        let sav = proba.app.global::<HibasavAllapot>().get_szoveg();
+        jelzes.as_str() == VIDEO && !sav.is_empty()
+    })
+}
+
+#[test]
+fn a_forgatas_videos_figyelmeztetese_a_kattintaskor_latszik() -> Eredmeny {
+    let (mut proba, _tar, mappa, _orzo) = felulettel("csoportos-forgatas-video")?;
+    proba.kep_kattintas(3, &[])?;
+    proba.kep_kattintas(4, &[Key::Control])?;
+    proba.menupont_kattintas("menuPicture", "menuBatchRotateRight")?;
+    assert_eq!(
+        proba.app.global::<TarsitasAllapot>().get_hiba().as_str(),
+        FORGATAS
+    );
+    let mappa2 = mappa.with_file_name("mappa2");
+    var(&mut proba, "forgatás", |_| {
+        ini(&mappa2).contains("rotate=rotate(1)")
+    })?;
+    assert!(!ini(&mappa2).contains("film.mp4"));
+    Ok(())
+}
+
+fn kijelzo(proba: &Proba) -> Vec<u8> {
+    proba
+        .app
+        .get_nezo_kijelzo()
+        .to_rgb8()
+        .map_or_else(Vec::new, |kep| kep.as_bytes().to_vec())
+}
+
+/// Megnyitja a képet, és megvárja, hogy a néző képe és a felirata beálljon.
+fn nezot_nyit(proba: &mut Proba, index: usize) -> Eredmeny {
+    assert!(proba.kezelo.nyiss_nezot(&proba.app, index));
+    var(proba, "nézőkép", |proba| {
+        proba.app.get_nezo_kep().size().width > 0
+            && proba.app.get_szerkeszto_allapot().szerkesztheto
+    })?;
+    nyugalom(proba);
+    Ok(())
+}
+
+fn nyugalom(proba: &mut Proba) {
+    for _ in 0..40 {
+        std::thread::sleep(Duration::from_millis(20));
+        utemek(proba, 1);
+    }
+}
+
+#[test]
+fn a_nezoben_a_szoveg_elrejtese_es_a_forgatas_azonnal_latszik() -> Eredmeny {
+    let (mut proba, _tar, mappa, _orzo) = felulettel("csoportos-nezo-szoveg")?;
+    nezot_nyit(&mut proba, 0)?;
+    let elotte = kijelzo(&proba);
+    assert!(!elotte.is_empty(), "a néző nem rajzolt képet");
+    proba.menupont_kattintas("menuPicture", "menuPictureHideText")?;
+    var(&mut proba, "a felirat eltűnése a nézőben", |proba| {
+        ini(&mappa).matches("textactive=0").count() == 2 && kijelzo(proba) != elotte
+    })?;
+    assert_eq!(proba.app.get_nezo_forgatas(), 0);
+    proba.menupont_kattintas("menuPicture", "menuBatchRotateRight")?;
+    var(&mut proba, "a forgatás a nézőben", |proba| {
+        proba.app.get_nezo_forgatas() == 1
+    })
+}
+
+/// Az 5. nyitott kérdés: a nézőben nyitva hagyott paraméterpanel nem marad a könyvtárra.
+#[test]
+fn a_nezo_bezarasa_utan_az_almenu_nem_marad_szurke() -> Eredmeny {
+    let (mut proba, _tar, _mappa, _orzo) = felulettel("csoportos-parameterpanel")?;
+    nezot_nyit(&mut proba, 0)?;
+    proba.menupont_kattintas("menuPicture", "menuBatchSharpen")?;
+    assert!(proba.app.global::<EffektAllapot>().get_param_panel_nyitva());
+    proba.app.invoke_vissza();
+    utemek(&mut proba, 4);
+    assert!(!proba.app.get_nezo_nyitva());
+    assert!(
+        !proba.app.global::<EffektAllapot>().get_param_panel_nyitva(),
+        "a paraméterpanel beragadt"
+    );
+    assert!(elerheto(&proba, "menuBatchSepia"), "az almenü szürke");
+    Ok(())
+}
+
+/// A PicasaPy a nézőbeli forgatás után is megtartja a visszavonás és az ismétlés lépéseit
+/// (`referencia/picasapy-csoportos/elozmeny.txt`).
+#[test]
+fn a_nezobeli_forgatas_utan_az_elozmeny_megmarad() -> Eredmeny {
+    let minta = fs::read_to_string(picasapy_referencia_fajl("picasapy-csoportos/elozmeny.txt")?)
+        .map_err(|hiba| hiba.to_string())?;
+    assert!(
+        minta.contains("forgatas_utan canUndo=True canRedo=True"),
+        "{minta}"
+    );
+    let (mut proba, _tar, mappa, _orzo) = felulettel("csoportos-elozmeny")?;
+    nezot_nyit(&mut proba, 0)?;
+    proba.menupont_kattintas("menuPicture", "menuBatchBlackWhite")?;
+    var(&mut proba, "effekt a nézőben", |_| {
+        ini(&mappa).contains("bw=1;")
+    })?;
+    nyugalom(&mut proba);
+    proba.app.invoke_szerkeszto_esemeny("undo".into(), 0.0);
+    var(&mut proba, "visszavonás a nézőben", |_| {
+        !ini(&mappa).contains("bw=1;")
+    })?;
+    nyugalom(&mut proba);
+    let allas = |proba: &Proba| {
+        let a = proba.app.get_szerkeszto_allapot();
+        (a.visszavonhato, a.ujranezheto)
+    };
+    assert_eq!(allas(&proba), (true, true), "forgatás előtt");
+    proba.menupont_kattintas("menuPicture", "menuBatchRotateRight")?;
+    var(&mut proba, "forgatás", |_| {
+        ini(&mappa).contains("rotate=rotate(1)")
+    })?;
+    nyugalom(&mut proba);
+    assert_eq!(allas(&proba), (true, true), "forgatás után");
+    Ok(())
+}

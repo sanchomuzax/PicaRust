@@ -24,6 +24,8 @@ pub struct KepernyokepBeallitas {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Beallitas {
     pub gyoker: PathBuf,
+    /// A fájlkezelőtől kapott kép, amelyet indulás után közvetlenül meg kell nyitni.
+    pub(crate) gyorsnezo_kep: Option<PathBuf>,
     /// Igaz, ha a gyökeret parancssorban adták meg. Csak a kapcsoló jelenlétét jelzi: hogy a mappa
     /// létezik-e, és így elnyomja-e az első indítási kérdést, az indulás dönti el (lemezművelet).
     pub(crate) gyoker_megadva: bool,
@@ -45,6 +47,7 @@ impl Beallitas {
     pub fn ertelmez<I: IntoIterator<Item = String>>(argumentumok: I) -> Result<Self, String> {
         let mut gyoker = kornyezeti_mappa("USERPROFILE").join("Pictures");
         let mut gyoker_megadva = false;
+        let mut inditasi_utak = Vec::new();
         let mut gyorstar = None;
         let mut modell = std::env::current_exe()
             .ok()
@@ -65,6 +68,10 @@ impl Beallitas {
         let mut kepernyokep_mappakezelo = false;
         let mut sor = argumentumok.into_iter();
         while let Some(kapcsolo) = sor.next() {
+            if !kapcsolo.starts_with('-') {
+                inditasi_utak.push(PathBuf::from(kapcsolo));
+                continue;
+            }
             if kapcsolo == "--mappakezelo" {
                 kepernyokep_mappakezelo = true;
                 continue;
@@ -99,6 +106,15 @@ impl Beallitas {
                 _ => return Err(format!("ismeretlen kapcsolo: {kapcsolo}")),
             }
         }
+        let (inditott_kep, inditott_mappa) =
+            inditasi_celok(&inditasi_utak, &std::env::current_dir().unwrap_or_default());
+        let gyorsnezo_kep = inditott_kep;
+        if gyorsnezo_kep.is_none() {
+            if let Some(mappa) = inditott_mappa {
+                gyoker = mappa;
+                gyoker_megadva = true;
+            }
+        }
         let gyorstar = match gyorstar {
             Some(ut) => ut,
             None => alap_gyorstar()?,
@@ -120,6 +136,7 @@ impl Beallitas {
         });
         Ok(Self {
             gyoker,
+            gyorsnezo_kep,
             gyoker_megadva,
             modell,
             gyorstar,
@@ -131,6 +148,48 @@ impl Beallitas {
             kepernyokep_mappakezelo,
         })
     }
+}
+
+pub(crate) fn inditasi_celok(
+    utak: &[PathBuf],
+    alap: &std::path::Path,
+) -> (Option<PathBuf>, Option<PathBuf>) {
+    let mut elso_kep = None;
+    let mut elso_mappa = None;
+    for nyers in utak {
+        let szoveg = nyers.to_string_lossy();
+        let helyi = if let Some(maradek) = szoveg.strip_prefix("file:") {
+            crate::fajlmuveletek::url_helyi_utja(maradek)
+        } else {
+            szoveg.into_owned()
+        };
+        let helyi = if cfg!(windows)
+            && helyi.as_bytes().first() == Some(&b'/')
+            && helyi.as_bytes().get(2) == Some(&b':')
+        {
+            PathBuf::from(&helyi[1..])
+        } else {
+            PathBuf::from(helyi)
+        };
+        let ut = if helyi.is_absolute() {
+            helyi
+        } else {
+            alap.join(helyi)
+        };
+        // a Windows `\\?\` előtagja nélkül, ahogy a program többi útja; a hiányzó kimarad
+        let ut = crate::munkasok::figyelt_gyokerek::feloldott_utvonal(&ut);
+        if ut.is_dir() {
+            if elso_mappa.is_none() {
+                elso_mappa = Some(ut);
+            }
+        } else if ut.is_file()
+            && elso_kep.is_none()
+            && pr_scan::fajltipusok::media_fajta(&ut) == Some(pr_scan::fajltipusok::Fajta::Foto)
+        {
+            elso_kep = Some(ut);
+        }
+    }
+    (elso_kep, elso_mappa)
 }
 
 fn meretet_ertelmez(ertek: &str) -> Result<(u32, u32), String> {

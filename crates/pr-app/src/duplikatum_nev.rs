@@ -1,6 +1,7 @@
-//! A duplikátumok fájlnevének rövidítése a Qt `Text.ElideMiddle` szabálya szerint (#630,
+//! A nevek középen rövidítése a Qt `Text.ElideMiddle` szabálya szerint (#630,
 //! `DedupDialog.qml`): a név eleje és vége marad, mert másodpéldányoknál épp a vége
-//! különböztet (sorszám, "(1)", kiterjesztés).
+//! különböztet (sorszám, "(1)", kiterjesztés). A csoportos szerkesztés mappaneve is így
+//! rövidül (#944).
 
 use std::collections::HashMap;
 
@@ -17,7 +18,7 @@ const HAROMPONT: &str = "…";
 /// A névmező szélességébe férő alak; a mérőt a megjelenített betű adja. A Qt szabálya: a név
 /// két végéről ugyanannyi jel marad, amíg a kettő együtt a három pont melletti helynél
 /// keskenyebb.
-pub(super) fn nev_kozepen_roviditve(
+pub(crate) fn nev_kozepen_roviditve(
     nev: &str,
     hely: f32,
     mut szelesseg: impl FnMut(&str) -> f32,

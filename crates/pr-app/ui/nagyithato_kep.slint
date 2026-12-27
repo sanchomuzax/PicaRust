@@ -1,0 +1,93 @@
+// Nagyítható, húzható kép (#932): a nagyítást a hívó adja, a mozgatást és a görgőt ez intézi.
+// A rajzoló csak a látható kivágást kapja: a 4096 képpontnál nagyobb eltolást némán eldobná.
+// A normál néző (#965) is használhatja.
+export component NagyithatoKep inherits Rectangle {
+    in property <image> forras;
+    // 1 = a területre illesztett méret
+    in property <float> skala: 1;
+    // egy kerékfogásnyi görgő: 1 a következő, -1 az előző kép
+    callback lapozas(int);
+    // Ctrl+görgő kerékfogásban; felfelé pozitív
+    callback gorgo-nagyitas(float);
+
+    property <length> pan-x;
+    property <length> pan-y;
+    property <length> gorgo-gyujto;
+
+    property <float> kw: max(1, root.forras.width);
+    property <float> kh: max(1, root.forras.height);
+    property <float> illesztes: min(root.width / 1px / root.kw, root.height / 1px / root.kh);
+    property <length> rajz-szel: max(1, round(root.kw * root.illesztes * root.skala)) * 1px;
+    property <length> rajz-mag: max(1, round(root.kh * root.illesztes * root.skala)) * 1px;
+
+    // a mozgatás határa: a kép széle nem kerülhet a területen belülre
+    pure function hatar(terulet: length, rajz: length) -> length {
+        return max(0px, (rajz - terulet) / 2);
+    }
+    pure function hataron-belul(pan: length, terulet: length, rajz: length) -> length {
+        return clamp(pan, -root.hatar(terulet, rajz), root.hatar(terulet, rajz));
+    }
+
+    // a rajzolt kép bal felső sarka a területen, egész képpontra
+    property <length> kep-x: round(((root.width - root.rajz-szel) / 2
+        + root.hataron-belul(root.pan-x, root.width, root.rajz-szel)) / 1px) * 1px;
+    property <length> kep-y: round(((root.height - root.rajz-mag) / 2
+        + root.hataron-belul(root.pan-y, root.height, root.rajz-mag)) / 1px) * 1px;
+    // forrásképpont egy rajzolt képpontra
+    property <float> arany-x: root.kw / (root.rajz-szel / 1px);
+    property <float> arany-y: root.kh / (root.rajz-mag / 1px);
+    // a látható kivágás a forráson, egész forrásképpontokra bővítve
+    property <int> bal: floor(max(0px, -root.kep-x) / 1px * root.arany-x);
+    property <int> felso: floor(max(0px, -root.kep-y) / 1px * root.arany-y);
+    property <int> jobb:
+        ceil(min(root.rajz-szel, root.width - root.kep-x) / 1px * root.arany-x - 0.001);
+    property <int> also:
+        ceil(min(root.rajz-mag, root.height - root.kep-y) / 1px * root.arany-y - 0.001);
+
+    // az illesztett képet nincs mit mozgatni (PicasaPy: 1.01 fölött)
+    public function huz(dx: length, dy: length) {
+        if (root.skala > 1.01) {
+            root.pan-x = root.hataron-belul(
+                root.hataron-belul(root.pan-x, root.width, root.rajz-szel) + dx,
+                root.width, root.rajz-szel);
+            root.pan-y = root.hataron-belul(
+                root.hataron-belul(root.pan-y, root.height, root.rajz-mag) + dy,
+                root.height, root.rajz-mag);
+        }
+    }
+
+    // lefelé görgetve a következő kép, Ctrl lenyomásával nagyítás (PicasaPy `WheelHandler`)
+    public function gorgess(delta: length, ctrl: bool) {
+        if (ctrl) {
+            root.gorgo-nagyitas(delta / 60px);
+        } else {
+            root.gorgo-gyujto += delta;
+            if (abs(root.gorgo-gyujto / 1px) >= 60) {
+                root.lapozas(root.gorgo-gyujto > 0px ? -1 : 1);
+                root.gorgo-gyujto = 0px;
+            }
+        }
+    }
+
+    changed skala => {
+        if (self.skala <= 1.001) {
+            self.pan-x = 0px;
+            self.pan-y = 0px;
+        }
+    }
+
+    clip: true;
+
+    Image {
+        source: root.forras;
+        source-clip-x: root.bal;
+        source-clip-y: root.felso;
+        source-clip-width: max(1, root.jobb - root.bal);
+        source-clip-height: max(1, root.also - root.felso);
+        x: root.kep-x + root.bal / root.arany-x * 1px;
+        y: root.kep-y + root.felso / root.arany-y * 1px;
+        width: max(1, root.jobb - root.bal) / root.arany-x * 1px;
+        height: max(1, root.also - root.felso) / root.arany-y * 1px;
+        image-fit: fill;
+    }
+}

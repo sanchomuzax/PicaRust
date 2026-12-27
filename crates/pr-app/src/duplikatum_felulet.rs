@@ -26,7 +26,7 @@ use crate::AppWindow;
 #[path = "duplikatum_hatter.rs"]
 mod hatter;
 #[path = "duplikatum_nev.rs"]
-mod nev;
+pub(crate) mod nev;
 #[path = "duplikatum_sorok.rs"]
 mod sorok;
 #[path = "duplikatum_torles.rs"]
