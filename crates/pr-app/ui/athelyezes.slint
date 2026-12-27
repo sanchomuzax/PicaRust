@@ -21,6 +21,8 @@ export global AthelyezesAllapot {
     callback uj-mappa-kert(bool);
     // Fájl > Átnevezés (F2) és Kép menü Átnevezés (#599)
     callback mappa-athelyezes-kert(string);
+    // fut egy mappaáthelyezés (a nyitott mappaválasztót is beleértve)
+    in property <bool> mappa-mozog;
     callback atnevezes-kert(); pure callback atnevezes-szures(string, string) -> string;
     in-out property <string> atnevezes-nev; in property <string> atnevezes-nyitott-nev;
     in property <int> atnevezes-db; in property <bool> atnevezes-engedelyezett;

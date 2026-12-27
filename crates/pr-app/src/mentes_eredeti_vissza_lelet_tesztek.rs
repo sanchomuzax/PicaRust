@@ -51,37 +51,6 @@ fn a_felirat_nelkuli_masodik_mentes_visszavonasa_nem_adja_vissza_a_raegetett_fel
     Ok(())
 }
 
-// A #928 3. pontja szerint frissítve: a PicasaPy `revert` nem hozza vissza a ráégetett feliratot
-// a mappa ini-jébe, és az eredetik ini-jéből is csak a `filters` (meg a PicaRust `rotate`/`flipped`)
-// kerül ki; a `text` és `textactive` ott marad.
-#[test]
-fn a_visszaallitas_a_picasapy_szerint_nem_hozza_vissza_aktivnak_a_feliratot() -> Eredmeny {
-    let proba = Proba::uj("felirat-vissza")?;
-    proba.ini_modositas(FELIRAT_SOROK)?;
-    jo(kep_mentese(&proba.kep))?;
-    proba.ini_modositas("filters=bw=1;\r\n")?;
-    jo(kep_mentese(&proba.kep))?;
-
-    jo(eredeti_visszaallitasa(&proba.kep))?;
-
-    assert_eq!(proba.bajtok()?, proba.bemenet);
-    let ini = proba.ini()?;
-    assert_eq!(felirat_sorok(&ini), 0, "aktív felirat maradt: {ini}");
-    assert!(!ini.contains("textactive="), "{ini}");
-    let eredeti_ini = eredeti_ini_szovege(&proba)?;
-    assert_eq!(felirat_sorok(&eredeti_ini), 1, "{eredeti_ini}");
-    assert!(eredeti_ini.contains("textactive=1"), "{eredeti_ini}");
-    assert!(!eredeti_ini.contains("filters="), "{eredeti_ini}");
-
-    // új mentés és visszavonás: a korábbi felirat nem támad fel a mappa ini-jében
-    proba.ini_modositas("filters=bw=1;\r\n")?;
-    jo(kep_mentese(&proba.kep))?;
-    jo(utolso_mentes_visszavonasa(&proba.kep))?;
-    assert_eq!(proba.bajtok()?, proba.bemenet);
-    assert!(!proba.ini()?.contains("text="));
-    Ok(())
-}
-
 /// Ha a `text` sort a Picasa tette az eredetik ini-jébe (állapotfájl nélkül), a Visszaállítás
 /// nem másolja vissza a mappa ini-jébe, és egy újabb mentés visszavonása sem teszi láthatóvá.
 #[test]
@@ -661,3 +630,6 @@ fn a_visszavonas_uj_backuphash_erteket_ir() -> Eredmeny {
     );
     Ok(())
 }
+
+#[path = "mentes_eredeti_vissza_928_tesztek.rs"]
+mod javitas_928;

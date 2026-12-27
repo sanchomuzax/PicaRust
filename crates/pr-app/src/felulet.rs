@@ -35,7 +35,7 @@ use kereses_felulet::KeresesKezelo;
 #[path = "allapotsor.rs"]
 mod allapotsor;
 #[path = "athelyezes_felulet.rs"]
-mod athelyezes_felulet;
+pub(crate) mod athelyezes_felulet;
 #[path = "felulet_diavetites_varas.rs"]
 mod diavetites_varas;
 #[path = "felulet_indulo.rs"]

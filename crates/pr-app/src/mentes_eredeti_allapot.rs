@@ -3,7 +3,8 @@
 //! kiveszi, valamint a külső módosítás ujjlenyomatát (`edit/saved_fingerprint.py`).
 //!
 //! A pillanatkép nélkül maradt vagy más képhez tartozó állapotfájl érvénytelen: a mentés
-//! felülírja, a visszavonás csak a mentett kép egyező aláírásával veszi figyelembe.
+//! felülírja, a többi művelet csak a pillanatkép egyező méretével és tartalomkivonatával
+//! veszi figyelembe (`mentes_eredeti_meta.rs`).
 
 use std::ffi::OsString;
 use std::fmt::Write as _;
@@ -15,7 +16,11 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use super::super::{lecserel, uj_fajlba, Pont};
 
 const VEGE: &str = ".picarust-state";
-const KEZDET: &[u8] = b"PicaRust #873\0\x03";
+/// A kiadott alak: felirat-visszaállítási adat nélkül.
+const KEZDET_3: &[u8] = b"PicaRust #873\0\x03";
+/// Méret nélküli alak: rá a pillanatkép fájlidejének szabálya is él.
+const KEZDET_4: &[u8] = b"PicaRust #873\0\x04";
+const KEZDET: &[u8] = b"PicaRust #873\0\x05";
 const HIANYZO: u32 = u32::MAX;
 /// A fájlnevek hossza legfeljebb ennyi bájt a szokásos fájlrendszereken.
 const NEV_MAX: usize = 255;
@@ -34,12 +39,17 @@ pub(super) struct Allapot {
     pub(super) masolat_meret: u64,
     /// Visszaállítás vagy visszavonás után nincs figyelmeztetés (PicasaPy `forget`).
     pub(super) elfelejtve: bool,
-    /// A mentés előtti kép tartalom-aláírása: ez köti az állapotot a pillanatképhez.
+    /// A mentés előtti kép tartalom-aláírása: a mérettel együtt ez köti az állapotot a
+    /// pillanatképhez.
     pub(super) elozo: [u8; 32],
+    /// A mentés előtti kép mérete; a régi alakokban nincs.
+    pub(super) elozo_meret: Option<u64>,
     /// A mentés ráégette a feliratot a képre.
     pub(super) felirat_egett: bool,
     /// Az eredetik ini-jének `text` és `textactive` sora a mentés előtt.
     pub(super) elozo_felirat: [Option<String>; 2],
+    /// A mentett képre égetett `text` és `textactive` sor, amelyet a Visszaállítás visszaadhat.
+    pub(super) kep_felirata: [Option<String>; 2],
 }
 
 /// A pillanatképhez tartozó állapotfájl útja. Ha a név a végződéssel nem férne a 255 bájtba,
@@ -91,6 +101,10 @@ fn kodolt(allapot: &Allapot) -> io::Result<Vec<u8>> {
     for ertek in &allapot.elozo_felirat {
         szoveg_ir(&mut ki, ertek.as_deref())?;
     }
+    for ertek in &allapot.kep_felirata {
+        szoveg_ir(&mut ki, ertek.as_deref())?;
+    }
+    ki.extend_from_slice(&allapot.elozo_meret.ok_or_else(hibas)?.to_be_bytes());
     Ok(ki)
 }
 
@@ -126,31 +140,66 @@ fn szoveg_olvas(bajtok: &mut &[u8]) -> io::Result<Option<String>> {
     Ok(Some(szoveg.to_owned()))
 }
 
+/// Kétrészes, hiányozható sorpár (`text` és `textactive`, `rotate` és `flipped`).
+fn parost_olvas(bajtok: &mut &[u8]) -> io::Result<[Option<String>; 2]> {
+    Ok([szoveg_olvas(bajtok)?, szoveg_olvas(bajtok)?])
+}
+
+fn szam_olvas(bajtok: &mut &[u8]) -> io::Result<u64> {
+    let nyers = levag(bajtok, 8)?;
+    Ok(u64::from_be_bytes(
+        nyers.try_into().map_err(io::Error::other)?,
+    ))
+}
+
+fn alairas_olvas(bajtok: &mut &[u8]) -> io::Result<[u8; 32]> {
+    levag(bajtok, 32)?.try_into().map_err(io::Error::other)
+}
+
 fn dekodolt(teljes: &[u8]) -> io::Result<Allapot> {
-    let mut bajtok = teljes.strip_prefix(KEZDET).ok_or_else(hibas)?;
-    let allapot = Allapot {
-        fo_forgatas: [szoveg_olvas(&mut bajtok)?, szoveg_olvas(&mut bajtok)?],
-        eredeti_forgatas: [szoveg_olvas(&mut bajtok)?, szoveg_olvas(&mut bajtok)?],
-        mentett: levag(&mut bajtok, 32)?
-            .try_into()
-            .map_err(io::Error::other)?,
-        masolat_meret: u64::from_be_bytes(
-            levag(&mut bajtok, 8)?
-                .try_into()
-                .map_err(io::Error::other)?,
-        ),
-        elfelejtve: levag(&mut bajtok, 1)? != [0],
-        elozo: levag(&mut bajtok, 32)?
-            .try_into()
-            .map_err(io::Error::other)?,
-        felirat_egett: levag(&mut bajtok, 1)? != [0],
-        elozo_felirat: [szoveg_olvas(&mut bajtok)?, szoveg_olvas(&mut bajtok)?],
-    };
-    if bajtok.is_empty() {
-        Ok(allapot)
+    let (mut bajtok, alak) = [(KEZDET, 5), (KEZDET_4, 4), (KEZDET_3, 3)]
+        .into_iter()
+        .find_map(|(kezdet, alak)| Some((teljes.strip_prefix(kezdet)?, alak)))
+        .ok_or_else(hibas)?;
+    let fo_forgatas = parost_olvas(&mut bajtok)?;
+    let eredeti_forgatas = parost_olvas(&mut bajtok)?;
+    let mentett = alairas_olvas(&mut bajtok)?;
+    let masolat_meret = szam_olvas(&mut bajtok)?;
+    let elfelejtve = levag(&mut bajtok, 1)? != [0];
+    let elozo = alairas_olvas(&mut bajtok)?;
+    let felirat_egett = levag(&mut bajtok, 1)? != [0];
+    let elozo_felirat = parost_olvas(&mut bajtok)?;
+    let mentett_felirat = if alak == 3 {
+        [None, None]
     } else {
-        Err(hibas())
+        parost_olvas(&mut bajtok)?
+    };
+    // a 4-es alak a mappa ini-jének sorát tárolta, akkor is, ha nem égett rá
+    let kep_felirata = if alak == 4 && !felirat_egett {
+        [None, None]
+    } else {
+        mentett_felirat
+    };
+    let elozo_meret = if alak == 5 {
+        Some(szam_olvas(&mut bajtok)?)
+    } else {
+        None
+    };
+    if !bajtok.is_empty() {
+        return Err(hibas());
     }
+    Ok(Allapot {
+        fo_forgatas,
+        eredeti_forgatas,
+        mentett,
+        masolat_meret,
+        elfelejtve,
+        elozo,
+        elozo_meret,
+        felirat_egett,
+        elozo_felirat,
+        kep_felirata,
+    })
 }
 
 /// A pillanatkép állapota; a hiányzó, sérült vagy olvashatatlan állapotfájl `None`, ahogy a
