@@ -309,7 +309,7 @@ fn a_keresomezo_feliratban_talal_es_a_mentett_felirat_utan_frissul() -> Result<(
     p.var(&["hegy.png"])?;
 
     // a mentett új felirat a látszó keresést is újrafuttatja
-    let kep = p.keptar.join("nyaralas/hegy.png");
+    let kep = p.keptar.join("nyaralas").join("hegy.png");
     // a valódi úton: a feliratíró szál ment, a felület a mentés üzenetéből értesül
     let iro = crate::kepalairas_mentes::FeliratIro::indit(p.kezelo.eredmeny_kuldo().clone());
     assert!(iro.ment(crate::kepalairas_mentes::Keres {

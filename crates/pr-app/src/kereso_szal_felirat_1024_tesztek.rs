@@ -9,7 +9,7 @@ fn a_mentett_felirat_a_mappafigyelo_nelkul_is_keresheto() -> Result<(), String> 
     let kereses = SzuroAllapot::default().kereses("naplemente");
     assert_eq!(p.keres(kereses.clone())?, Some(BTreeSet::new()));
 
-    let foto = p.keptar.join("a/hegy.jpg");
+    let foto = p.keptar.join("a").join("hegy.jpg");
     crate::kepalairas_mentes::felirat_mentese(&foto, "Naplemente").map_err(|h| h.to_string())?;
     assert_eq!(p.keres(kereses.clone())?, Some(BTreeSet::new()));
     p.kuldo
