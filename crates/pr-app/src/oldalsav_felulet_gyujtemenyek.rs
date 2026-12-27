@@ -46,7 +46,9 @@ pub(crate) enum GyujtemenyEsemeny {
 #[derive(Default)]
 pub(super) struct GyujtemenyKezeles {
     felulet_ki: Option<Sender<FeluletiEsemeny>>,
-    /// Az első íráskor indul.
+    /// Az író innen tölti és próbálja újra az INI-írás miatt függő rejtéseket.
+    gyorstar: Option<PathBuf>,
+    /// A bekötéskor indul, hogy a függő rejtés már az induláskor újrapróbálható legyen.
     iro: Option<GyujtemenyIro>,
     /// A nyitott párbeszéd tárgya: új gyűjteménynél a mappa, különben a gyűjtemény neve.
     cel: String,
@@ -105,7 +107,14 @@ pub(super) fn bekot(
     felulet_ki: &Sender<FeluletiEsemeny>,
 ) {
     bekot_szakaszok(app, a, kezelo, felulet_ki);
-    kezelo.borrow_mut().gyujtemeny.felulet_ki = Some(felulet_ki.clone());
+    {
+        let mut kezelo = kezelo.borrow_mut();
+        kezelo.gyujtemeny.felulet_ki = Some(felulet_ki.clone());
+        kezelo.gyujtemeny.iro = Some(GyujtemenyIro::indit(
+            felulet_ki.clone(),
+            kezelo.gyujtemeny.gyorstar.clone(),
+        ));
+    }
     let allapot = app.global::<GyujtemenyAllapot>();
     allapot.on_ures(|nev| nev.trim().is_empty());
     let (gyenge, ok) = (app.as_weak(), Rc::clone(kezelo));
@@ -165,6 +174,10 @@ impl super::super::Kezelo {
 }
 
 impl OldalsavKezelo {
+    pub(crate) fn gyujtemeny_gyorstar_beallit(&mut self, gyorstar: Option<PathBuf>) {
+        self.gyujtemeny.gyorstar = gyorstar;
+    }
+
     /// A tárolt definíciók, az elhallgatott kérdések és az Egyebek állapota induláskor.
     pub(super) fn gyujtemenyeket_betolt(&mut self, app: &AppWindow, tarolt: &TaroltGyujtemenyek) {
         let definiciok = tarolt.sajat.as_deref().unwrap_or("");
@@ -282,27 +295,25 @@ impl OldalsavKezelo {
             false => MAPPAK_A_LEMEZEN,
         };
         app.global::<GyujtemenyAllapot>().set_hiba("".into());
-        for sor in &mut self.nezet_sorok {
-            if sor.ut == mappa {
-                sor.kategoria = Some(uj.to_owned());
-            }
-        }
-        let ut = std::path::PathBuf::from(&mappa);
-        let mut uj_rejtettek = self.rejtett_mappak.clone();
         if rejt {
+            for sor in &mut self.nezet_sorok {
+                if sor.ut == mappa {
+                    sor.kategoria = Some(uj.to_owned());
+                }
+            }
+            let ut = std::path::PathBuf::from(&mappa);
+            let mut uj_rejtettek = self.rejtett_mappak.clone();
             uj_rejtettek.insert(ut);
-        } else {
-            uj_rejtettek.remove(&ut);
-        }
-        self.aktiv_elrejtesnel(&uj_rejtettek);
-        self.rejtett_mappak = uj_rejtettek;
-        self.frissit_adatok();
-        self.szinkronizal(app);
-        if let Some(ki) = &self.gyujtemeny.felulet_ki {
-            let mappak = self.rejtett_mappak.iter().cloned().collect();
-            drop(ki.send(FeluletiEsemeny::Mappa(
-                crate::mappa_muveletek::MappaEsemeny::RejtettMappak(mappak),
-            )));
+            self.aktiv_elrejtesnel(&uj_rejtettek);
+            self.rejtett_mappak = uj_rejtettek;
+            self.frissit_adatok();
+            self.szinkronizal(app);
+            if let Some(ki) = &self.gyujtemeny.felulet_ki {
+                let mappak = self.rejtett_mappak.iter().cloned().collect();
+                drop(ki.send(FeluletiEsemeny::Mappa(
+                    crate::mappa_muveletek::MappaEsemeny::RejtettMappak(mappak),
+                )));
+            }
         }
         self.besorolast_kuld(vec![mappa], Some(uj.to_owned()), Utana::Semmi);
     }
@@ -582,14 +593,19 @@ impl OldalsavKezelo {
             return;
         };
         self.gyujtemeny.kovetes.iras_indul();
-        self.gyujtemeny
-            .iro
-            .get_or_insert_with(|| GyujtemenyIro::indit(felulet_ki.clone()))
-            .kuld(Besorolas {
+        if self.gyujtemeny.iro.is_none() {
+            self.gyujtemeny.iro = Some(GyujtemenyIro::indit(
+                felulet_ki.clone(),
+                self.gyujtemeny.gyorstar.clone(),
+            ));
+        }
+        if let Some(iro) = &self.gyujtemeny.iro {
+            iro.kuld(Besorolas {
                 mappak,
                 kategoria,
                 utana,
             });
+        }
     }
 
     /// A háttérszál végzett: csak a lemezre került mappák kapnak új besorolást. Igaz, ha a
@@ -610,6 +626,27 @@ impl OldalsavKezelo {
                 .set_szoveg(hiba.as_str().into());
         }
         if eredmeny.sikeres.is_empty() && eredmeny.rejtve_maradt.is_empty() {
+            if !eredmeny.sikertelen.is_empty()
+                && eredmeny
+                    .kategoria
+                    .as_deref()
+                    .is_some_and(|kategoria| {
+                        kategoria == HIDDEN_FOLDERS_CATEGORY || kategoria == MAPPAK_A_LEMEZEN
+                    })
+            {
+                self.rejtett_mappak.extend(
+                    eredmeny
+                        .sikertelen
+                        .iter()
+                        .map(|ut| PathBuf::from(ut)),
+                );
+                if let Some(ki) = &self.gyujtemeny.felulet_ki {
+                    let mappak = self.rejtett_mappak.iter().cloned().collect();
+                    drop(ki.send(FeluletiEsemeny::Mappa(
+                        crate::mappa_muveletek::MappaEsemeny::RejtettMappak(mappak),
+                    )));
+                }
+            }
             return false;
         }
         let rejtett_valtozik = !eredmeny.rejtve_maradt.is_empty()

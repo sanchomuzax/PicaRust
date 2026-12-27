@@ -142,12 +142,18 @@ pub(crate) enum MappaEsemeny {
     /// Az eltávolítás mentése véget ért.
     Eltavolitva(PathBuf, Result<Mentett, String>),
     BelyegFrissites(PathBuf),
-    /// A Mappa főmenü frissítési kérése; a kijelölt mappán hat (#942).
+    /// A Mappa főmenü frissítési kérése; a teljes képtárat olvassa újra (#942).
     TeljesFrissites,
+    /// Az aktív mappa bélyegképei törlődtek a teljes képtár frissítése előtt.
+    TeljesBelyegekTorolve(PathBuf),
     /// A mappa képeinek gyorstárazott bélyegképe törlődött.
     BelyegekTorolve(PathBuf),
     /// A mappa és az almappái friss tartalma a lemezről.
     Ujraolvasva(PathBuf, Valtozasok, Vec<Mappa>),
+    /// A mappa friss rácsa után következik a teljes képtár bejárása.
+    UjraolvasvaTeljes(PathBuf, Valtozasok, Vec<Mappa>),
+    /// Részleges törlés után a mappa teljes részfájának újraolvasása.
+    ReszfaUjraolvasas(PathBuf),
 }
 
 /// A rövid beállításíró szálak: eldobáskor (kilépéskor) befejezik az írást.

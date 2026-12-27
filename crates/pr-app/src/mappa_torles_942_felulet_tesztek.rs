@@ -564,8 +564,8 @@ fn mappa_torles_942_a_fomenubol_a_billentyuk_a_picasapy_szerint_hatnak() -> Ered
         .global::<crate::felulet_generalt::DuplikatumAllapot>()
         .set_keres_folyamatban(true);
     assert!(
-        proba.fomenu_tiltott("menuFolderDelete")?,
-        "duplikátumkeresés alatt tiltott a törlés"
+        !proba.fomenu_tiltott("menuFolderDelete")?,
+        "a háttérben futó duplikátum-keresés nem aktív keresési nézet"
     );
     proba
         .app
@@ -585,8 +585,8 @@ fn mappa_torles_942_a_fomenubol_a_billentyuk_a_picasapy_szerint_hatnak() -> Ered
         .global::<crate::felulet_generalt::HibasavAllapot>()
         .set_szinindex_aktiv(true);
     assert!(
-        proba.fomenu_tiltott("menuFolderDelete")?,
-        "a színindexelés alatti keresésben tiltott a törlés"
+        !proba.fomenu_tiltott("menuFolderDelete")?,
+        "a háttérben futó színindexelés nem aktív keresési nézet"
     );
     proba
         .app

@@ -576,6 +576,11 @@ pub(crate) fn rejtett_adatok_ujraolvasasa_mappakkal(
             }
         }
     }
+    let fuggo = crate::rejtett_mappak_pending::olvas_vagy_ures(gyorstar);
+    for mappa in konyvtar.iter().filter(|mappa| fuggo.contains(&mappa.ut.to_string_lossy().into_owned())) {
+        adatok.mappak.insert(mappa.ut.clone());
+        adatok.kepek.extend(mappa.fotok.iter().map(|foto| foto.ut.clone()));
+    }
     Ok(adatok)
 }
 

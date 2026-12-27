@@ -2,6 +2,10 @@
 //! lemezműveletek háttérszálon futnak, a felület csak az eredményüket alkalmazza.
 
 use std::path::{Path, PathBuf};
+#[cfg(test)]
+use std::collections::HashMap;
+#[cfg(test)]
+use std::sync::{Mutex, OnceLock};
 
 use pr_scan::Valtozasok;
 use slint::ComponentHandle;
@@ -27,7 +31,7 @@ impl Kezelo {
                     self.figyelo_olvasas.torolt_mappat_jegyez(ut.clone());
                     self.mappa_eltunt(app, &ut);
                 } else {
-                    self.belyegeket_torol(&ut);
+                    self.belyegeket_torol(&ut, true, false);
                 }
             }
             MappaEsemeny::Eltavolitva(_, Err(hiba)) => hibat_mutat(app, &hiba),
@@ -49,25 +53,33 @@ impl Kezelo {
                     .mappakezelo_beallitas_atvetele(figyelt, kizart, befoglalo);
                 self.mappa_eltunt(app, &ut);
             }
-            MappaEsemeny::BelyegFrissites(ut) => self.belyegeket_torol(&ut),
+            MappaEsemeny::BelyegFrissites(ut) => self.belyegeket_torol(&ut, false, false),
             MappaEsemeny::TeljesFrissites => {
-                if self.gyorstar.is_none() {
-                    hibat_mutat(app, "A képtár nem olvasható újra: nincs adatmappa.");
-                } else if let Some(aktiv) = self
+                let aktiv = self
                     .oldalsav_kezelo
                     .borrow()
                     .modell
                     .aktiv_ut()
-                    .map(PathBuf::from)
-                {
-                    self.mappa_ujraolvasas_indit(aktiv);
+                    .map(PathBuf::from);
+                if let Some(aktiv) = aktiv {
+                    self.belyegeket_torol(&aktiv, false, true);
+                } else {
+                    self.teljes_frissitest_indit(app);
                 }
+            }
+            MappaEsemeny::TeljesBelyegekTorolve(ut) => {
+                self.mappa_ujraolvasas_indit_teljes(ut);
             }
             // a frissítés nem törlés: a leválasztott meghajtó mappája a listán marad
             MappaEsemeny::BelyegekTorolve(ut) => self.mappa_ujraolvasas_indit(ut),
             MappaEsemeny::Ujraolvasva(ut, valtozasok, friss) => {
                 self.mappa_ujraolvasva(app, &ut, valtozasok, friss);
             }
+            MappaEsemeny::UjraolvasvaTeljes(ut, valtozasok, friss) => {
+                self.mappa_ujraolvasva(app, &ut, valtozasok, friss);
+                self.teljes_frissitest_indit(app);
+            }
+            MappaEsemeny::ReszfaUjraolvasas(ut) => self.mappa_reszfa_ujraolvasas_indit(ut),
         }
     }
 
@@ -125,6 +137,60 @@ impl Kezelo {
         );
     }
 
+    fn teljes_frissitest_indit(&self, app: &AppWindow) {
+        if let Some(gyorstar) = self.gyorstar.clone() {
+            drop(self.felulet_ki.send(FeluletiEsemeny::PicasaMappakUjratoltese(gyorstar)));
+        } else {
+            hibat_mutat(app, "A képtár nem olvasható újra: nincs adatmappa.");
+        }
+    }
+
+    fn mappa_ujraolvasas_indit_teljes(&self, ut: PathBuf) {
+        let Some(gyorstar) = self.gyorstar.clone() else {
+            return;
+        };
+        let elozo_resz = self
+            .sorban_allokkal(self.teljes_konyvtar())
+            .into_iter()
+            .filter(|mappa| mappa.ut.starts_with(&ut))
+            .collect();
+        let ki = self.felulet_ki.clone();
+        crate::munkasok::picasa::indit_mappa_ujraolvasas(
+            ut,
+            self.gyoker.clone(),
+            gyorstar,
+            elozo_resz,
+            move |ut, valtozasok, friss| {
+                drop(ki.send(FeluletiEsemeny::Mappa(
+                    MappaEsemeny::UjraolvasvaTeljes(ut, valtozasok, friss),
+                )));
+            },
+        );
+    }
+
+    fn mappa_reszfa_ujraolvasas_indit(&self, ut: PathBuf) {
+        let Some(gyorstar) = self.gyorstar.clone() else {
+            return;
+        };
+        let elozo_resz = self
+            .sorban_allokkal(self.teljes_konyvtar())
+            .into_iter()
+            .filter(|mappa| mappa.ut.starts_with(&ut))
+            .collect();
+        let ki = self.felulet_ki.clone();
+        crate::munkasok::picasa::indit_mappa_reszfa_ujraolvasas(
+            ut,
+            self.gyoker.clone(),
+            gyorstar,
+            elozo_resz,
+            move |ut, valtozasok, friss| {
+                drop(ki.send(FeluletiEsemeny::Mappa(MappaEsemeny::Ujraolvasva(
+                    ut, valtozasok, friss,
+                ))));
+            },
+        );
+    }
+
     /// Az újraolvasott mappa a mostani képtárba kerül, a betöltés sorában állók is megmaradnak.
     fn mappa_ujraolvasva(
         &mut self,
@@ -133,6 +199,8 @@ impl Kezelo {
         valtozasok: Valtozasok,
         friss: Vec<Mappa>,
     ) {
+        #[cfg(test)]
+        teszt_mappa_ujraolvasast_jegyez(ut);
         let Some((valtozasok, friss)) = self.kizaras_szuro().bejarasbol(valtozasok, friss) else {
             return;
         };
@@ -171,28 +239,76 @@ impl Kezelo {
     }
 
     /// A mappa képeinek gyorstárazott bélyegképei háttérszálon törlődnek, utána a rács újrakéri.
-    fn belyegeket_torol(&self, ut: &Path) {
+    fn belyegeket_torol(&self, ut: &Path, teljes_reszfa: bool, teljes_frissites: bool) {
         let Some(gyorstar) = self.gyorstar.clone() else {
             return;
         };
         let utak: Vec<PathBuf> = self
             .teljes_konyvtar()
             .into_iter()
-            .filter(|mappa| mappa.ut == ut)
+            .filter(|mappa| {
+                if teljes_reszfa {
+                    mappa.ut.starts_with(ut)
+                } else {
+                    mappa.ut == ut
+                }
+            })
             .flat_map(|mappa| mappa.fotok.into_iter().map(|foto| foto.ut))
             .collect();
         let ki = self.felulet_ki.clone();
         let mappa = ut.to_path_buf();
         std::thread::spawn(move || {
-            // az elérhetetlen mappa képeiről most nem készülhet új bélyegkép, a régi marad
-            if mappa.is_dir() {
+            // Olvashatatlan vagy leválasztott mappánál a régi bélyegkép marad.
+            let bejaras = (mappa.is_dir()
+                && !pr_scan::levalasztottnak_latszik(&mappa)
+                && std::fs::read_dir(&mappa).is_ok())
+            .then(|| pr_scan::fa_beolvas_hibaval(&mappa));
+            if let Some(bejaras) = bejaras {
                 for kep in &utak {
-                    crate::belyeg_szerkesztes::elavult_belyegek_torlese(kep, &gyorstar);
+                    let kep_mappaja_olvashatatlan = bejaras
+                        .olvashatatlan_mappak
+                        .iter()
+                        .any(|olvashatatlan| kep.starts_with(olvashatatlan));
+                    if !bejaras.olvashatatlan_kepek.contains(kep)
+                        && !kep_mappaja_olvashatatlan
+                    {
+                        crate::belyeg_szerkesztes::elavult_belyegek_torlese(kep, &gyorstar);
+                    }
                 }
             }
-            drop(ki.send(FeluletiEsemeny::Mappa(MappaEsemeny::BelyegekTorolve(mappa))));
+            let esemeny = if teljes_frissites {
+                MappaEsemeny::TeljesBelyegekTorolve(mappa)
+            } else if teljes_reszfa {
+                MappaEsemeny::ReszfaUjraolvasas(mappa)
+            } else {
+                MappaEsemeny::BelyegekTorolve(mappa)
+            };
+            drop(ki.send(FeluletiEsemeny::Mappa(esemeny)));
         });
     }
+}
+
+#[cfg(test)]
+static TESZT_MAPPA_UJRAOLVASASOK: OnceLock<Mutex<HashMap<PathBuf, usize>>> = OnceLock::new();
+
+#[cfg(test)]
+pub(crate) fn teszt_mappa_ujraolvasas_db(ut: &Path) -> usize {
+    TESZT_MAPPA_UJRAOLVASASOK
+        .get_or_init(Default::default)
+        .lock()
+        .expect("a teszt mappa-újraolvasási számlálója elérhető")
+        .get(ut)
+        .copied()
+        .unwrap_or_default()
+}
+
+#[cfg(test)]
+fn teszt_mappa_ujraolvasast_jegyez(ut: &Path) {
+    let mut szamlalo = TESZT_MAPPA_UJRAOLVASASOK
+        .get_or_init(Default::default)
+        .lock()
+        .expect("a teszt mappa-újraolvasási számlálója elérhető");
+    *szamlalo.entry(ut.to_path_buf()).or_default() += 1;
 }
 
 /// Az `ut` alatti mappák helyére a `friss` lista kerül. Az utolsó mappa az utolsó marad: a

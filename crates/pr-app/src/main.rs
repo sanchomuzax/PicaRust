@@ -67,6 +67,7 @@ mod album_nezet;
 pub mod albumlista;
 mod albumok_felulet;
 mod albumok_olvasas;
+mod rejtett_mappak_pending;
 mod index_sor;
 mod olvasatlan_torles;
 // A rács bélyegképfeliratának felülettől független modellje.

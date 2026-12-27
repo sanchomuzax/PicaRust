@@ -171,6 +171,9 @@ impl Kezelo {
             Vec::new(),
             iro,
         )));
+        oldalsav_kezelo
+            .borrow_mut()
+            .gyujtemeny_gyorstar_beallit(gyorstar.clone());
         oldalsav_kezelo.borrow().kot_app(app);
         oldalsav_kezelo
             .borrow_mut()
@@ -379,6 +382,11 @@ impl Kezelo {
         self.allapotsor_utem(app, Instant::now());
         nezo_felulet::meretfigyelo_utem(self, app);
         crate::szoveg_betuk::utem(app);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn teszt_feluleti_esemeny(&self) -> Option<FeluletiEsemeny> {
+        self.felulet_be.try_recv().ok()
     }
 
     fn eredmenyek(&mut self, app: &AppWindow) {

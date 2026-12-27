@@ -115,7 +115,7 @@ impl Allapot {
         rejtettek.extend(
             self.fotok
                 .iter()
-                .filter(|foto| mappak.iter().any(|mappa| foto.ut.starts_with(mappa)))
+                .filter(|foto| mappak.iter().any(|mappa| foto.ut.parent() == Some(mappa)))
                 .map(|foto| foto.ut.clone()),
         );
         (rejtettek, sajat)
@@ -437,6 +437,21 @@ mod tesztek {
 
     fn utak(utak: &[&str]) -> Option<HashSet<PathBuf>> {
         Some(utak.iter().map(PathBuf::from).collect())
+    }
+
+    #[test]
+    fn az_elrejtett_mappa_csak_a_kozvetlen_kepeit_rejti_el() {
+        let mut allapot = allapot();
+        allapot.hozzaad(mappa("a/b", &["gyerek.jpg"]), 1);
+        let mappak = [PathBuf::from("a")].into();
+
+        let (rejtettek, sajat) = allapot.rejtett_utakat_mappa_alapjan(&mappak);
+
+        assert_eq!(
+            rejtettek,
+            ["a/1", "a/2", "a/3"].into_iter().map(PathBuf::from).collect()
+        );
+        assert!(sajat.is_empty());
     }
 
     /// Három mappa, két oszlop: az azonosítók 0..=2, 3, 4..=5.

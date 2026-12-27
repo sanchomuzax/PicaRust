@@ -49,6 +49,23 @@ pub(crate) fn csak_a_gyokerekre(
     }
 }
 
+/// A teljes könyvtár újraolvasásához hozzáadja az importtal felvett gyökereket is.
+pub(crate) fn tovabbi_gyokerekkel(
+    mut beallitas: InduloBeallitas,
+    tovabbiak: &[PathBuf],
+) -> InduloBeallitas {
+    for ut in tovabbiak {
+        let szoveg = feloldott_utvonal(ut).to_string_lossy().into_owned();
+        if !beallitas.figyelt_gyokerek.contains(&szoveg) {
+            beallitas.figyelt_gyokerek.push(szoveg.clone());
+        }
+        if !beallitas.befoglalo_gyokerek.contains(&szoveg) {
+            beallitas.befoglalo_gyokerek.push(szoveg);
+        }
+    }
+    beallitas
+}
+
 /// A láthatóság befoglaló bejegyzései feloldva, ismétlés nélkül: a képtár gyökere, a figyelt
 /// mappák és a scanlist "Keresés mindig" és "Keresés egyszer" mappái (#662). Ugyanezek a bejárás
 /// gyökérjelöltjei is. Háttérszálon hívandó: a fájlrendszert olvassa.

@@ -19,27 +19,28 @@ fn belyeg_utja(gyorstar: &Path, kep: &Path) -> Result<std::path::PathBuf, String
 }
 
 #[test]
-fn a_helyi_es_fomenu_frissites_csak_a_cel_mappa_kepeit_olvassa_ujra() -> Eredmeny942 {
+fn a_helyi_frissites_a_cel_mappat_a_fomenu_a_teljes_konyvtarat_olvassa_ujra() -> Eredmeny942 {
     let gyoker = keptar("942-celzott-frissites", &["2025-tel", "2026-nyar"])?;
     let gyorstar = TesztGyorstar::uj("942-celzott-frissites-adat")?;
     let kuka = TesztGyorstar::uj("942-celzott-frissites-kuka")?;
     let tel = gyoker.0.join("2025-tel");
-    let al = tel.join("belso");
-    std::fs::create_dir_all(&al).map_err(hibaszoveg)?;
-    std::fs::copy(tel.join("kep.jpg"), al.join("kep.jpg")).map_err(hibaszoveg)?;
-    let mut proba = Proba::indit(&gyoker.0, &gyorstar.0, &kuka.0, 3)?;
-    proba.var("a három induló mappa", |p| p.lathato() == 3)?;
+    let mut proba = Proba::indit(&gyoker.0, &gyorstar.0, &kuka.0, 2)?;
+    proba.var("a két induló mappa", |p| p.lathato() == 2)?;
     proba.valaszd_a_mappat("2025-tel")?;
+    proba.kezelo.figyelo_olvasas.figyelo_leallit();
 
     let gyokeri = belyeg_utja(&gyorstar.0, &tel.join("kep.jpg"))?;
-    let belso = belyeg_utja(&gyorstar.0, &al.join("kep.jpg"))?;
     let masik = belyeg_utja(&gyorstar.0, &gyoker.0.join("2026-nyar").join("kep.jpg"))?;
-    proba.var("a három bélyeg elkészült", |_| {
-        gyokeri.is_file() && belso.is_file() && masik.is_file()
+    proba.var("a két bélyeg elkészült", |_| {
+        gyokeri.is_file() && masik.is_file()
     })?;
-    proba.kezelo.figyelo_olvasas.figyelo_leallit();
-    std::fs::write(&gyokeri, b"hibas").map_err(hibaszoveg)?;
+    let al = tel.join("belso");
+    std::fs::create_dir_all(&al).map_err(hibaszoveg)?;
+    let belso_kep = al.join("kep.jpg");
+    std::fs::copy(tel.join("kep.jpg"), &belso_kep).map_err(hibaszoveg)?;
+    let belso = belyeg_utja(&gyorstar.0, &belso_kep)?;
     std::fs::write(&belso, b"almappa-szemet").map_err(hibaszoveg)?;
+    std::fs::write(&gyokeri, b"hibas").map_err(hibaszoveg)?;
     proba.helyi_menubol("2025-tel", "folderMenuRefreshThumbnails")?;
     proba.var(
         "a helyi frissítés újrakészítette a célmappa bélyegét",
@@ -49,18 +50,86 @@ fn a_helyi_es_fomenu_frissites_csak_a_cel_mappa_kepeit_olvassa_ujra() -> Eredmen
         std::fs::read(&belso).is_ok_and(|adat| adat == b"almappa-szemet"),
         "a helyi frissítés nem törölte az almappa bélyegét"
     );
+    assert!(
+        !proba.foto_utak().contains(&belso_kep),
+        "a helyi menü nem olvassa újra az almappát"
+    );
 
+    let uj_mappa = gyoker.0.join("2027-osz");
+    std::fs::create_dir(&uj_mappa).map_err(hibaszoveg)?;
+    let uj = uj_mappa.join("uj.jpg");
+    std::fs::copy(tel.join("kep.jpg"), &uj).map_err(hibaszoveg)?;
     std::fs::write(&gyokeri, b"hibas").map_err(hibaszoveg)?;
     std::fs::write(&masik, b"masik-szemet").map_err(hibaszoveg)?;
     proba.fomenubol("refresh-thumbnails")?;
-    proba.var("a főmenü a megnyitott mappa bélyegét frissíti", |_| {
-        std::fs::read(&gyokeri).is_ok_and(|adat| image::load_from_memory(&adat).is_ok())
+    proba.var("a főmenü az új mappát is beolvassa", |p| {
+        p.foto_utak().contains(&belso_kep) && p.foto_utak().contains(&uj)
+            && std::fs::read(&gyokeri).is_ok_and(|adat| image::load_from_memory(&adat).is_ok())
     })?;
-    assert!(
-        std::fs::read(&belso).is_ok_and(|adat| adat == b"almappa-szemet"),
-        "a főmenü frissítése nem nyúlt az almappa bélyegéhez"
-    );
     assert_eq!(std::fs::read(&masik).map_err(hibaszoveg)?, b"masik-szemet");
+    Ok(())
+}
+
+#[test]
+fn a_nyitott_mappa_nelkul_a_fomenubeli_frissites_a_teljes_konyvtarat_olvassa_ujra() -> Eredmeny942 {
+    let gyoker = keptar("942-frissites-esemeny", &["2025-tel"])?;
+    let gyorstar = TesztGyorstar::uj("942-frissites-esemeny-adat")?;
+    let kuka = TesztGyorstar::uj("942-frissites-esemeny-kuka")?;
+    let mut proba = Proba::indit(&gyoker.0, &gyorstar.0, &kuka.0, 1)?;
+    while proba.kezelo.teszt_feluleti_esemeny().is_some() {}
+
+    proba
+        .kezelo
+        .oldalsav_kezelo
+        .borrow_mut()
+        .modell
+        .aktivat_elenged();
+    proba.kezelo.mappa_esemeny(
+        &proba.app,
+        crate::mappa_muveletek::MappaEsemeny::TeljesFrissites,
+    );
+
+    assert!(matches!(
+        proba.kezelo.teszt_feluleti_esemeny(),
+        Some(crate::felulet::racs_felulet::FeluletiEsemeny::PicasaMappakUjratoltese(ut))
+            if ut == gyorstar.0
+    ));
+    Ok(())
+}
+
+#[test]
+fn parancssori_mappabol_inditott_importalt_kulso_mappa_a_fomenu_frissiteseben_megmarad(
+) -> Eredmeny942 {
+    let gyoker = keptar("942-import-parancssor", &["2025-tel"])?;
+    let kulso = keptar("942-import-kulso", &["import"])?;
+    let gyorstar = TesztGyorstar::uj("942-import-parancssor-adat")?;
+    let kuka = TesztGyorstar::uj("942-import-parancssor-kuka")?;
+    let mut proba = Proba::indit_modban(&gyoker.0, &gyorstar.0, &kuka.0, 1, true)?;
+    proba.var("a parancssori mappa képe", |p| p.lathato() == 1)?;
+    proba.kezelo.figyelo_olvasas.figyelo_leallit();
+
+    let importalt = kulso.0.join("import");
+    let kep = importalt.join("kep.jpg");
+    proba
+        .kezelo
+        .felulet_ki
+        .send(crate::felulet::racs_felulet::FeluletiEsemeny::ImportUtaniUjratoltes(
+            gyorstar.0.clone(),
+            vec![importalt.clone()],
+        ))
+        .map_err(hibaszoveg)?;
+    proba.var("a külső import bekerül a képtárba", |p| {
+        p.foto_utak().contains(&kep)
+    })?;
+
+    let uj = importalt.join("uj.jpg");
+    std::fs::copy(&kep, &uj).map_err(hibaszoveg)?;
+    assert!(!proba.foto_utak().contains(&uj));
+    proba.valaszd_a_mappat("2025-tel")?;
+    proba.fomenubol("refresh-thumbnails")?;
+    proba.var("a külső import a teljes frissítés után is megmarad", |p| {
+        p.foto_utak().contains(&uj)
+    })?;
     Ok(())
 }
 
@@ -99,7 +168,7 @@ fn torles_es_eltavolitas_utan_az_aktiv_mappa_utja_megmarad() -> Eredmeny942 {
 }
 
 #[test]
-fn az_eltavolitas_kerdesen_a_szokoz_nem_erosit_meg() -> Eredmeny942 {
+fn az_eltavolitas_kerdesen_a_szokoz_elfogadja_a_megerositest() -> Eredmeny942 {
     let gyoker = keptar("942-eltavolitas-szokoz", &["2025-tel", "2026-nyar"])?;
     let gyorstar = TesztGyorstar::uj("942-eltavolitas-szokoz-adat")?;
     let kuka = TesztGyorstar::uj("942-eltavolitas-szokoz-kuka")?;
@@ -113,9 +182,11 @@ fn az_eltavolitas_kerdesen_a_szokoz_nem_erosit_meg() -> Eredmeny942 {
     assert_eq!(
         proba.parbeszed(),
         MappaParbeszedFajta::Nincs,
-        "a szóköz a PicasaPy szerint bezárja a kérdést"
+        "a fókuszban álló Igen gombot a szóköz aktiválja"
     );
-    assert_eq!(proba.mappak(), ["2025-tel", "2026-nyar"]);
+    proba.var("a szóköz megerősítette az eltávolítást", |p| {
+        !p.mappak().contains(&"2025-tel".to_owned())
+    })?;
     assert!(mappa.join("kep.jpg").is_file(), "a mappa a lemezen marad");
     Ok(())
 }
@@ -127,7 +198,11 @@ fn mappa_torles_942_reszleges_hiba_utan_a_megmaradt_mappa_ujraolvasodik() -> Ere
     let kuka = TesztGyorstar::uj("942-reszleges-kuka")?;
     let mappa = gyoker.0.join("2025-tel");
     let kep = mappa.join("kep.jpg");
-    let mut proba = Proba::indit(&gyoker.0, &gyorstar.0, &kuka.0, 2)?;
+    let almappa = mappa.join("belso");
+    let al_kep = almappa.join("al.jpg");
+    std::fs::create_dir(&almappa).map_err(hibaszoveg)?;
+    std::fs::copy(&kep, &al_kep).map_err(hibaszoveg)?;
+    let mut proba = Proba::indit(&gyoker.0, &gyorstar.0, &kuka.0, 3)?;
     let marad = mappa.join("marad.jpg");
     RgbImage::from_pixel(8, 8, Rgb([33, 44, 55]))
         .save(&marad)
@@ -136,6 +211,7 @@ fn mappa_torles_942_reszleges_hiba_utan_a_megmaradt_mappa_ujraolvasodik() -> Ere
     // a figyelő magától is észrevenné: az újraolvasást a hibaágnak kell indítania
     proba.kezelo.figyelo_olvasas.figyelo_leallit();
     std::fs::remove_file(&kep).map_err(hibaszoveg)?;
+    std::fs::remove_file(&al_kep).map_err(hibaszoveg)?;
 
     proba.kezelo.mappa_esemeny(
         &proba.app,
@@ -152,6 +228,7 @@ fn mappa_torles_942_reszleges_hiba_utan_a_megmaradt_mappa_ujraolvasodik() -> Ere
         p.mappak().contains(&"2025-tel".to_owned())
             && p.foto_utak().contains(&marad)
             && !p.foto_utak().contains(&kep)
+            && !p.foto_utak().contains(&al_kep)
     })?;
     assert!(mappa.is_dir());
     assert!(proba

@@ -51,13 +51,7 @@ pub(crate) fn menu_allapot(app: &AppWindow) -> MenuAllapot {
     MenuAllapot {
         mappa_nyitva: megnyitott.is_some(),
         album: !app.get_aktiv_album().is_empty(),
-        kereses: kereses_aktiv(app)
-            || app
-                .global::<crate::felulet_generalt::DuplikatumAllapot>()
-                .get_keres_folyamatban()
-            || app
-                .global::<crate::felulet_generalt::HibasavAllapot>()
-                .get_szinindex_aktiv(),
+        kereses: kereses_aktiv(app),
         rejtett: megnyitott
             .is_some_and(|elem| gyujtemeny_lista::rejtett_besorolas(&elem.kategoria)),
         helyi_mappa: !helyi.get_mappa_ut().is_empty() && !helyi.get_mappa_gyujtemeny_fejlec(),
