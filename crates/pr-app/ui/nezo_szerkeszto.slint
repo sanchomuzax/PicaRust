@@ -550,7 +550,10 @@ export component NezoSzerkeszto inherits Rectangle {
     }
     NezoGyorsEszkoztar {
         x: 0px; y: 0px; width: parent.width; height: parent.height;
-        szerkesztes => { root.vissza(); }
+        szerkesztes => {
+            GyorsNezoAllapot.szerkesztes-kerve = true;
+            root.vissza();
+        }
         lapozas(irany) => { root.lapozas(irany); }
         diavetites => { root.diavetites-indit(); }
         nagyitas-egy => { GyorsNezoAllapot.nagyitas = 0.5; }

@@ -631,6 +631,11 @@ fn rejtett_adatok_indexbol(index_ut: &Path) -> Result<(HashSet<PathBuf>, IndexMa
     Ok((rejtett_mappak, kepek_mappankent))
 }
 
+/// A mappák `.picasa.ini` csillagai index nélkül (a gyorsnéző indulása, #932).
+pub(crate) fn csillagok_az_inikbol(mappak: &[Mappa]) -> HashSet<PathBuf> {
+    index_nelkul(mappak).1
+}
+
 fn index_nelkul(mappak: &[Mappa]) -> (AlbumLista, HashSet<PathBuf>) {
     index_nelkul_mappakkal(mappak, rejtett_mappak_az_ini_bol(mappak))
 }

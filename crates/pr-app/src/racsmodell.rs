@@ -130,6 +130,18 @@ impl Allapot {
         }
     }
 
+    /// Üres könyvtárra áll vissza; a bélyegméret és a feliratmód marad (#932).
+    pub(crate) fn konyvtar_uritese(&mut self) {
+        let felirat = std::mem::replace(&mut self.felirat, BelyegfeliratAllapot::betolt(None));
+        *self = Self {
+            felirat,
+            cella_meret: self.cella_meret,
+            mentett_cella_meret: self.mentett_cella_meret,
+            valtozat: self.valtozat + 1,
+            ..Self::uj(self.oszlop, Arc::clone(&self.munkak))
+        };
+    }
+
     /// Új fejlécdátumok; visszaadja azokat a fejlécsorokat, amelyek felirata változott.
     pub(crate) fn datumok_beallit(&mut self, datumok: HashMap<PathBuf, String>) -> Vec<usize> {
         let valtozott = self

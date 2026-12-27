@@ -119,14 +119,6 @@ impl Beallitas {
             Some(ut) => ut,
             None => alap_gyorstar()?,
         };
-        if let Some(kep) = &gyorsnezo_kep {
-            gyoker = kep
-                .parent()
-                .filter(|mappa| !mappa.as_os_str().is_empty())
-                .unwrap_or_else(|| std::path::Path::new("."))
-                .to_path_buf();
-            gyoker_megadva = true;
-        }
         let kepernyokep = kepernyokep_ut.map(|kimenet| {
             let (szelesseg, magassag) = meret.unwrap_or((1000, 680));
             KepernyokepBeallitas {

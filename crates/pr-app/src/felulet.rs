@@ -53,6 +53,8 @@ mod belyegkep_felulet;
 mod felulet_ertesito;
 #[path = "felulet_futtat.rs"]
 mod futtatas;
+#[path = "gyorsnezo_indulas.rs"]
+mod gyorsnezo_indulas;
 #[path = "idobelyeg_felulet.rs"]
 pub(crate) mod idobelyeg_felulet;
 #[path = "nezo_felulet.rs"]
@@ -76,7 +78,7 @@ pub(crate) struct Kezelo {
     pub(crate) eredmeny_ki: Sender<Eredmeny>,
     pub(crate) munkak: Arc<Sorban<Munka>>,
     pub(crate) gyoker: PathBuf,
-    pub(crate) gyorsnezo_kep: Option<PathBuf>,
+    pub(crate) gyorsinditas: gyorsnezo_indulas::Gyorsinditas,
     pub(crate) gyorstar: Option<PathBuf>,
     /// Az induló kérdés, amíg a beolvasás el nem indult.
     elso_inditas: Option<elso_inditas_felulet::ElsoInditas>,
@@ -198,7 +200,7 @@ impl Kezelo {
             eredmeny_ki,
             munkak,
             gyoker,
-            gyorsnezo_kep: None,
+            gyorsinditas: Default::default(),
             gyorstar: gyorstar.clone(),
             elso_inditas: None,
             csak_gyoker: false,
@@ -364,7 +366,7 @@ impl Kezelo {
             self.kijeloles_kozzetetele(app);
         }
         self.racs_utem(app);
-        crate::gyorsnezo_932::nyitas_keres(self, app);
+        self.gyorsnezo_utem(app);
         // a rácsütem után: az átméretezés igazítása ne írja felül a fejléchez görgetést (#735)
         let (allapot, betoltes_kesz) = (Rc::clone(&self.allapot), self.kesz_az_indulas());
         self.oldalsav_kezelo
@@ -701,6 +703,9 @@ mod ures_racs_tesztek;
 #[cfg(test)]
 #[path = "gyorsnezo_932_felulet_tesztek.rs"]
 mod gyorsnezo_932_felulet_tesztek;
+#[cfg(test)]
+#[path = "gyorsnezo_indulas_tesztek.rs"]
+mod gyorsnezo_indulas_tesztek;
 #[cfg(test)]
 #[path = "menusor_oldalsav_tesztek.rs"]
 mod menusor_oldalsav_tesztek;

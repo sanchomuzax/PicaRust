@@ -9,13 +9,18 @@ use std::time::Duration;
 
 use slint::{ComponentHandle, Timer, TimerMode};
 
-use crate::felulet::Kezelo;
 use crate::racsmodell::{Allapot, RacsModell};
-use crate::{AppWindow, GyorsNezoAllapot};
+use crate::{AppWindow, GyorsNezoAllapot, HibasavAllapot};
 
 enum Mentendo {
     Csillag { kep: PathBuf, csillagos: bool },
     Forgatas { kep: PathBuf, irany: i32 },
+}
+
+/// A háttéríró válasza a felület szálára.
+enum Valasz {
+    Forgatva { kep: PathBuf, negyedes: u8 },
+    Sikertelen { muvelet: Mentendo, hiba: String },
 }
 
 pub(crate) struct Orzo {
@@ -32,29 +37,6 @@ impl Drop for Orzo {
                 crate::naplo("a gyorsnéző mentőszála hibával állt le");
             }
         }
-    }
-}
-
-/// A parancssori célképet megnyitja, amikor a háttérből bekerül az induló mappába.
-pub(crate) fn nyitas_keres(kezelo: &mut Kezelo, app: &AppWindow) {
-    let Some(cel) = kezelo.gyorsnezo_kep.as_ref() else {
-        return;
-    };
-    let id = {
-        kezelo
-            .allapot
-            .borrow()
-            .fotok
-            .iter()
-            .position(|foto| foto.ut == *cel)
-    };
-    if let Some(id) = id {
-        kezelo.gyorsnezo_kep = None;
-        kezelo.nyiss_nezot(app, id);
-    } else if kezelo.kesz_az_indulas() {
-        kezelo.gyorsnezo_kep = None;
-        app.global::<GyorsNezoAllapot>().set_aktiv(false);
-        app.window().set_fullscreen(false);
     }
 }
 
@@ -86,20 +68,24 @@ pub(crate) fn bekot(
 ) -> Orzo {
     let (ki, be) = mpsc::channel();
     let ki = Rc::new(RefCell::new(Some(ki)));
-    let (forgatas_ki, forgatas_be) = mpsc::channel();
+    let (valasz_ki, valasz_be) = mpsc::channel();
     let szal = std::thread::spawn(move || {
         for muvelet in be {
             match mentes(&muvelet) {
                 Ok(Some((kep, negyedes))) => {
-                    let _ = forgatas_ki.send((kep, negyedes));
+                    let _ = valasz_ki.send(Valasz::Forgatva { kep, negyedes });
                 }
                 Ok(None) => {}
-                Err(hiba) => crate::naplo(&format!("gyorsnéző mentési hiba: {hiba}")),
+                Err(hiba) => {
+                    crate::naplo(&format!("gyorsnéző mentési hiba: {hiba}"));
+                    let _ = valasz_ki.send(Valasz::Sikertelen { muvelet, hiba });
+                }
             }
         }
     });
 
     let csillag_allapot = Rc::clone(allapot);
+    let valasz_modell = Rc::clone(modell);
     let modell = Rc::clone(modell);
     let (csillag_ki, gyenge) = (Rc::clone(&ki), app.as_weak());
     app.global::<GyorsNezoAllapot>()
@@ -135,19 +121,15 @@ pub(crate) fn bekot(
 
     let allapot = Rc::clone(allapot);
     let gyenge = app.as_weak();
-    let valasz = Rc::new(RefCell::new(forgatas_be));
+    let valaszok = Rc::new(RefCell::new(valasz_be));
     let idozito = Timer::default();
     idozito.start(TimerMode::Repeated, Duration::from_millis(20), move || {
-        let Ok(valaszok) = valasz.try_borrow() else {
+        let Ok(valaszok) = valaszok.try_borrow() else {
             return;
         };
-        while let Ok((kep, negyedes)) = valaszok.try_recv() {
+        while let Ok(valasz) = valaszok.try_recv() {
             let Some(app) = gyenge.upgrade() else { return };
-            if app.global::<GyorsNezoAllapot>().get_aktiv()
-                && nezo_ut(&allapot).as_ref() == Some(&kep)
-            {
-                app.set_nezo_forgatas(i32::from(negyedes));
-            }
+            valaszt_alkalmaz(&app, &allapot, &valasz_modell, valasz);
         }
     });
     Orzo {
@@ -155,6 +137,40 @@ pub(crate) fn bekot(
         szal: Some(szal),
         _idozito: idozito,
     }
+}
+
+/// A felület a háttéríró válasza szerint: új forgatás, vagy hiba és a lemez szerinti állapot.
+fn valaszt_alkalmaz(
+    app: &AppWindow,
+    allapot: &RefCell<Allapot>,
+    modell: &RacsModell,
+    valasz: Valasz,
+) {
+    let gyorskep = app.global::<GyorsNezoAllapot>();
+    let (muvelet, hiba) = match valasz {
+        Valasz::Forgatva { kep, negyedes } => {
+            if gyorskep.get_aktiv() && nezo_ut(allapot).as_ref() == Some(&kep) {
+                app.set_nezo_forgatas(i32::from(negyedes));
+            }
+            return;
+        }
+        Valasz::Sikertelen { muvelet, hiba } => (muvelet, hiba),
+    };
+    let uzenet = match muvelet {
+        Mentendo::Forgatas { .. } => format!("A forgatás nem menthető: {hiba}"),
+        Mentendo::Csillag { kep, csillagos } => {
+            // a csillag visszaáll, ha azóta nem váltották újra
+            if allapot.borrow().csillag_e(&kep) == csillagos {
+                allapot.borrow_mut().csillag_kapcsol(&kep);
+                modell.ujraepit();
+                if nezo_ut(allapot).as_ref() == Some(&kep) {
+                    gyorskep.set_csillagos(!csillagos);
+                }
+            }
+            format!("A csillag nem menthető: {hiba}")
+        }
+    };
+    app.global::<HibasavAllapot>().set_szoveg(uzenet.into());
 }
 
 fn csillagot_valt(allapot: &RefCell<Allapot>) -> Option<(PathBuf, bool)> {

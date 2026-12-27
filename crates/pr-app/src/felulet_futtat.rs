@@ -45,17 +45,26 @@ pub(crate) fn futtat(beallitas: &Beallitas) -> Result<(), slint::PlatformError> 
         &beallitas.felirat_mod,
     );
     kezelo.arc_szamlalo = arc_szamlalo;
-    kezelo.gyorsnezo_kep = beallitas.gyorsnezo_kep.clone();
     if let Some(munkas) = &kezelo.szerkeszto_munkas {
         munkas.program_beallitasa(beallitas.modell.clone(), &beallitas.gyorstar);
     }
     kezelo.allapotsor(&app);
-    kezelo.indulj(
-        &app,
-        &beallitas.gyorstar,
-        beallitas.gyoker_megadva.then(|| beallitas.gyoker.clone()),
-        Kornyezet::rendszer,
-    );
+    let parancssori_gyoker = beallitas.gyoker_megadva.then(|| beallitas.gyoker.clone());
+    match &beallitas.gyorsnezo_kep {
+        // gyorsnézőben a képtár beolvasása a könyvtárba lépésig vár
+        Some(kep) => kezelo.gyorsnezo_indit(
+            kep.clone(),
+            beallitas.gyorstar.clone(),
+            parancssori_gyoker,
+            Kornyezet::rendszer,
+        ),
+        None => kezelo.indulj(
+            &app,
+            &beallitas.gyorstar,
+            parancssori_gyoker,
+            Kornyezet::rendszer,
+        ),
+    }
 
     let _mentes = felulet::visszahivasok(
         &app,
