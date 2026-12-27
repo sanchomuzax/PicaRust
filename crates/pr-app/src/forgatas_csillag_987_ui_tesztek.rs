@@ -193,7 +193,10 @@ fn menu_sor_kivagasa(
             }
         }
         let hiany = kepek_osszevetese(&hianyos, &picasapy, 64)?.eltero_pixel;
-        assert!(elteres.eltero_pixel * 2 < hiany, "{sor}, hiányzó sornál {hiany}");
+        assert!(
+            elteres.eltero_pixel * 2 < hiany,
+            "{sor}, hiányzó sornál {hiany}"
+        );
     }
     Ok(())
 }
