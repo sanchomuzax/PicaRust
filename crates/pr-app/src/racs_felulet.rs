@@ -446,9 +446,8 @@ impl Kezelo {
                     let utak = self.huzott_utak(id);
                     self.athelyezes.kerelem(utak, cel);
                 }
-                FeluletiEsemeny::AthelyezesValasz(kod) => {
-                    self.athelyezes.valasz(app, kod, self.gyorstar.as_deref())
-                }
+                FeluletiEsemeny::AthelyezesValasz(kod) => self.athelyezes_valasz(app, kod),
+                FeluletiEsemeny::MappaTulajdonsagKerelem(ut) => self.mappa_tulajdonsag_nyitas(ut),
                 FeluletiEsemeny::TorlesKesz(utak) => self.torles_kesz(app, &utak),
                 FeluletiEsemeny::AthelyezesUjMappaba(album) => self.uj_mappaba(app, album),
                 FeluletiEsemeny::AtnevezesKerelem => self.atnevezes_nyitas(app),

@@ -131,6 +131,7 @@ pub const MUKODO_TETELEK: &[&str] = &[
     "contextMenuLocate",
     "contextMenuDelete",
     "contextMenuProperties",
+    "folderMenuEditDescription",
     "folderMenuSelectAll",
     "folderMenuClearSelection",
     "folderMenuInvertSelection",

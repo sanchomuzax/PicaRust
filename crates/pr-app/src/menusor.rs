@@ -161,6 +161,7 @@ pub const MUKODO_TETELEK: &[&str] = &[
     "menuViewShortcutMyComputer",
     "menuViewAlbumThumbnails",
     "menuViewSimplifiedTreeView",
+    "menuFolderEditDescription",
     "menuFolderSlideshow",
     "refresh-thumbnails",
     "menuFolderHide",
