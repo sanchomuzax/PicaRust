@@ -140,6 +140,55 @@ def _kereses_meres(controller, gyoker: Path) -> None:
     controller.clearFilter()
 
 
+def _nezet_sorrend_mintak(gyoker: Path, make_jpeg) -> None:
+    """Kis- és nagybetűs, ékezetes és `priority=` helyes mappák a nézetsorrendhez."""
+    for mappa, nevek, helyek in (
+        ("betus", ("a_uj.jpg", "B_uj.jpg", "c_uj.jpg", "Z_uj.jpg", "á_uj.jpg"), {}),
+        (
+            "helyes",
+            ("a_uj.jpg", "B_uj.jpg", "c_uj.jpg"),
+            {"c_uj.jpg": 1.0, "a_uj.jpg": 2.0, "B_uj.jpg": 3.0},
+        ),
+        ("reszben", ("a_uj.jpg", "B_uj.jpg", "z_uj.jpg"), {"z_uj.jpg": 1.0}),
+    ):
+        (gyoker / mappa).mkdir(parents=True)
+        for nev in nevek:
+            make_jpeg(
+                gyoker / mappa / nev,
+                size=(320, 240),
+                taken_at="2024:01:01 10:00:00",
+            )
+        if helyek:
+            _prioritas_kiirasa(gyoker / mappa / ".picasa.ini", helyek)
+
+
+def _mappankent(controller) -> list[list[str]]:
+    """A rács képei mappafutamonként: [mappanév, képnevek...]."""
+    futamok: list[list[str]] = []
+    for photo in controller.photos.photos:
+        mappa = Path(photo.folder_path).name
+        if not futamok or futamok[-1][0] != mappa:
+            futamok.append([mappa])
+        futamok[-1].append(photo.name)
+    return futamok
+
+
+def _nezet_sorrend_meres(controller, gyoker: Path) -> None:
+    mappak = ("betus", "helyes", "reszben")
+    for mappa in mappak:
+        controller.selectFolder(str(gyoker / mappa))
+        _kiir("mappanezet", mappa=mappa, racs=_nevek(controller, gyoker / mappa))
+    controller.search("_uj")
+    _kiir("kereses_sorrend", racs=_mappankent(controller))
+    for mappa in mappak:
+        controller.sortFolderBy(str(gyoker / mappa), "reverse")
+    _kiir("kereses_rendezes_utan", racs=_mappankent(controller))
+    controller.clearFilter()
+    for mappa in mappak:
+        controller.selectFolder(str(gyoker / mappa))
+        _kiir("mappanezet_utana", mappa=mappa, racs=_nevek(controller, gyoker / mappa))
+
+
 def _album_meres(controller, gyoker: Path) -> None:
     mappa = gyoker / "album"
     controller.selectFolder(str(mappa))
@@ -240,6 +289,7 @@ def main() -> None:
         kep = make_jpeg(gyoker / "datum" / nev, size=(320, 240), taken_at=datum)
         os.utime(kep, ns=(ido * 1_000_000_000,) * 2)
     _nezet_mintak(gyoker, make_jpeg)
+    _nezet_sorrend_mintak(gyoker, make_jpeg)
 
     adatbazis = munka / "index.db"
     with open_index(adatbazis) as conn:
@@ -340,6 +390,7 @@ def main() -> None:
     _kereses_meres(controller, gyoker)
     _album_meres(controller, gyoker)
     _hibas_kep_meres(controller, gyoker)
+    _nezet_sorrend_meres(controller, gyoker)
 
 
 if __name__ == "__main__":

@@ -1,6 +1,9 @@
 use super::*;
 
-fn ideiglenes_mappa(nev: &str) -> Result<PathBuf, String> {
+#[path = "mappa_rendezes_nezet_tesztek.rs"]
+mod nezet;
+
+pub(super) fn ideiglenes_mappa(nev: &str) -> Result<PathBuf, String> {
     let mappa = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../../.tmp")
         .join(format!("picarust-935-{nev}-{}", std::process::id()));
@@ -117,14 +120,61 @@ fn a_picasapyval_mert_sorok_minden_modra() -> Result<(), String> {
     assert_eq!(ini_sorrend(&par_mappa), ["a2.jpg", "a10.jpg"]);
     // A PicasaPy az indexelt képeket rendezi; más lemezfájl nem akadály (#935).
     std::fs::write(mappa.join("uj.jpg"), b"x").map_err(|h| h.to_string())?;
-    #[cfg(unix)]
-    std::os::unix::fs::symlink(mappa.join("a10.jpg"), mappa.join("link.jpg"))
-        .map_err(|h| h.to_string())?;
     assert!(rendezes_es_iras(&mappa, "name", &sorok)?);
     assert_eq!(
         ini_sorrend(&mappa).join(","),
         "á2.jpg,ő1.jpg,A2.jpg,a10.jpg,b.jpg"
     );
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn irasvedett_mappaban_a_rendezes_hibat_ad() -> Result<(), String> {
+    // a rendszergazdát (a Colab-tesztsort) a jogosultság nem állítja meg, ezért a .bak helyén
+    // mappa is áll: arra fájl senkinek nem nevezhető
+
+    use std::os::unix::fs::PermissionsExt;
+    let mappa = ideiglenes_mappa("irasvedett")?;
+    for nev in ["a.jpg", "b.jpg"] {
+        std::fs::write(mappa.join(nev), b"x").map_err(|h| h.to_string())?;
+    }
+    let ini = "[b.jpg]\npriority=1.0\n";
+    std::fs::write(mappa.join(".picasa.ini"), ini).map_err(|h| h.to_string())?;
+    let sorok = [sor(&mappa, "a.jpg", 1, 0), sor(&mappa, "b.jpg", 1, 0)];
+    std::fs::create_dir(mappa.join(".picasa.ini.bak")).map_err(|h| h.to_string())?;
+    let ido = || std::fs::metadata(mappa.join("a.jpg")).and_then(|m| m.modified());
+    let elotte = e(ido())?;
+    let jog = |ertek| std::fs::set_permissions(&mappa, std::fs::Permissions::from_mode(ertek));
+    e(jog(0o555))?;
+    let eredmeny = rendezes_es_iras(&mappa, "name", &sorok);
+    e(jog(0o755))?;
+    assert!(eredmeny.is_err(), "{eredmeny:?}");
+    assert_eq!(e(std::fs::read_to_string(mappa.join(".picasa.ini")))?, ini);
+    assert_eq!(e(ido())?, elotte, "sikertelen írás után a kép ideje marad");
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn a_linkelt_kep_a_bejarassal_bekerul_a_rendezesbe() -> Result<(), String> {
+    // a PicasaPy a linkelt képet is rendezi; a valódi bejárás és index útja méri (#935)
+    let mappa = ideiglenes_mappa("linkelt")?;
+    let gyorstar = ideiglenes_mappa("linkelt-gyorstar")?;
+    let kinti = ideiglenes_mappa("linkelt-kinti")?;
+    std::fs::write(mappa.join("b.jpg"), b"x").map_err(|h| h.to_string())?;
+    std::fs::write(kinti.join("eredeti.jpg"), b"x").map_err(|h| h.to_string())?;
+    std::os::unix::fs::symlink(
+        e(kinti.join("eredeti.jpg").canonicalize())?,
+        mappa.join("a.jpg"),
+    )
+    .map_err(|h| h.to_string())?;
+    let index_ut = gyorstar.join(crate::munkasok::INDEX_FAJL);
+    e(pr_index::Index::megnyit(&index_ut)
+        .and_then(|mut index| index.frissit(&pr_scan::fa_beolvas(&mappa))))?;
+    let sorok = index_sorok(&gyorstar, &mappa)?;
+    assert!(rendezes_es_iras(&mappa, "reverse", &sorok)?);
+    assert_eq!(ini_sorrend(&mappa), ["b.jpg", "a.jpg"]);
     Ok(())
 }
 
@@ -283,17 +333,12 @@ fn a_cel_es_a_tetelek_modja() {
 
 #[test]
 fn a_forditott_a_racsban_latott_sorrendet_forditja() -> Result<(), String> {
-    // tárolt hely nélkül a rács casefold sorrendet mutat: a, B, c (#935)
-    let mappa = ideiglenes_mappa("forditott")?;
-    for nev in ["B.jpg", "a.jpg", "c.jpg"] {
-        std::fs::write(mappa.join(nev), b"x").map_err(|h| h.to_string())?;
-    }
-    let sorok = vec![
-        sor(&mappa, "a.jpg", 1, 1),
-        sor(&mappa, "c.jpg", 1, 1),
-        sor(&mappa, "B.jpg", 1, 1),
-    ];
-    assert!(rendezes_es_iras(&mappa, "reverse", &sorok)?);
+    // tárolt hely nélkül a rács a PicasaPy névsorát mutatja: a, B, c (#935)
+    let kepek = ["B.jpg", "a.jpg", "c.jpg"];
+    let (mut proba, mappa) = nezet::valodi_racs("forditott", &kepek, None)?;
+    assert_eq!(racs_nevek(&proba), ["a.jpg", "B.jpg", "c.jpg"]);
+    nezet::rendezz(&mut proba, &mappa, "reverse")?;
+    assert_eq!(racs_nevek(&proba), ["c.jpg", "B.jpg", "a.jpg"]);
     assert_eq!(ini_sorrend(&mappa), ["c.jpg", "B.jpg", "a.jpg"]);
     assert_eq!(ujraolvasott(&mappa), ["c.jpg", "B.jpg", "a.jpg"]);
     Ok(())
@@ -558,7 +603,7 @@ fn a_rendezesbol_kimaradt_kep_a_racsban_marad() -> Result<(), String> {
 
 #[test]
 fn keresesbol_rendezve_a_talalatok_maradnak() -> Result<(), String> {
-    // a sorrendjüket a próba nem rögzíti: a PicasaPy név szerint adja a találatokat
+    // a PicasaPy a találatokat név szerint adja, a mappa új sorrendje ezt nem érinti
     let mut proba = crate::felulet::racs_tesztek::Proba::uj(680)?;
     let talalatok = [0, 2, 4]
         .iter()
@@ -568,9 +613,7 @@ fn keresesbol_rendezve_a_talalatok_maradnak() -> Result<(), String> {
     proba.kezelo.modell.ujraepit();
     assert_eq!(racs_nevek(&proba), ["0.jpg", "2.jpg", "4.jpg"]);
     rendezes_kesz(&mut proba.kezelo, &proba.app, forditott_mappa());
-    let mut nevek = racs_nevek(&proba);
-    nevek.sort();
-    assert_eq!(nevek, ["0.jpg", "2.jpg", "4.jpg"]);
+    assert_eq!(racs_nevek(&proba), ["0.jpg", "2.jpg", "4.jpg"]);
     Ok(())
 }
 
@@ -624,5 +667,17 @@ fn album_nezetben_a_rendezes_kesz_nem_nyul_a_racshoz() -> Result<(), String> {
         |f: &crate::munkasok::Foto| f.ut.file_name().map(|n| n.to_string_lossy().into_owned());
     let nevek: Vec<String> = felretett[0].fotok.iter().filter_map(nev).collect();
     assert_eq!(nevek.join(","), "5.jpg,4.jpg,3.jpg,2.jpg,1.jpg,0.jpg");
+    // a mérés (`ujranyitva`) az albumot újra megnyitja: a sorrendje ekkor sem változik
+    {
+        let mut allapot = proba.kezelo.allapot.borrow_mut();
+        oldalsav.borrow_mut().albumok.album_valasztas(
+            &proba.app,
+            &mut allapot,
+            &mut proba.kezelo.kijeloles,
+            &modell,
+            "album-935",
+        );
+    }
+    assert_eq!(racs_nevek(&proba), ["0.jpg", "2.jpg", "4.jpg"]);
     Ok(())
 }

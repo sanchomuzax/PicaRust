@@ -365,14 +365,23 @@ pub fn rendezes_es_iras(
             .collect(),
     };
     let ini = mappa.join(".picasa.ini");
+    let mut valtozott = Vec::new();
     pr_ini::iras::dokumentum_frissit(&ini, true, |dokumentum| {
-        let mut dokumentum = dokumentum.clone();
+        // a módosítás ütközésnél újra lefut, a lista az utolsó futásé
+        valtozott.clear();
+        let mut uj = dokumentum.clone();
         for (hely, nev) in rendezett.iter().enumerate() {
-            dokumentum = dokumentum.ertek_beallitva(nev, "priority", &format!("{}.0", hely + 1))?;
+            let ertek = format!("{}.0", hely + 1);
+            let regi = dokumentum.section(nev).and_then(|s| s.get("priority"));
+            if regi != Some(ertek.as_str()) {
+                valtozott.push(nev.clone());
+            }
+            uj = uj.ertek_beallitva(nev, "priority", &ertek)?;
         }
-        Ok(dokumentum)
+        Ok(uj)
     })
     .map_err(|h| h.to_string())?;
+    erintes::erint(mappa, &valtozott);
     Ok(true)
 }
 
@@ -439,6 +448,9 @@ fn szinezet(atlagos_szin: i64) -> Option<u8> {
     let kor = if kor < 0 { kor + 1530 } else { kor };
     u8::try_from(kor / 6).ok()
 }
+
+#[path = "mappa_rendezes_erintes.rs"]
+mod erintes;
 
 #[cfg(test)]
 #[path = "mappa_rendezes_felulet_tesztek.rs"]

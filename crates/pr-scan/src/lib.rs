@@ -151,10 +151,9 @@ fn tartalom_friss(
     )
 }
 
-/// A mappa kézi sorrendje (#935): ini `priority=` szerint, a hely nélküli
-/// képek a végén casefold névsorrendben. Kézi hely nélküli mappában a bejövő sorrend
-/// marad, mert a keresési találatok is ezt a sorrendet mutatják. Az ini csak
-/// változáskor olvasódik újra.
+/// A mappanézet sorrendje (#935), ahogy a PicasaPy-ban: ini `priority=` szerint, a hely
+/// nélküli képek a végén casefold névsorrendben. A keresés a saját sorrendjét a rácsban
+/// kapja. Az ini csak változáskor olvasódik újra.
 pub fn kezi_sorrend(mappa: &Path, fotok: &mut [Foto]) {
     kezi_sorrend_belso(mappa, fotok, false);
 }
@@ -172,28 +171,29 @@ pub fn priority_helyek(mappa: &Path) -> std::collections::HashMap<String, f64> {
 
 fn kezi_sorrend_belso(mappa: &Path, fotok: &mut [Foto], ini_ujraolvas: bool) {
     let helyek = ini_helyek(mappa, ini_ujraolvas);
-    if helyek.is_empty() {
-        return;
-    }
-    let nev = |f: &Foto| {
-        f.ut.file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default()
-    };
-    fotok.sort_by(|bal, jobb| {
-        let (bal_hely, jobb_hely) = (helyek.get(&nev(bal)), helyek.get(&nev(jobb)));
-        bal_hely
+    // a kulcs képenként egyszer készül: ez minden mappa beolvasásakor fut
+    let mut kulcsolt: Vec<(Option<f64>, String, Foto)> = fotok
+        .iter()
+        .map(|foto| {
+            let nev = foto
+                .ut
+                .file_name()
+                .map(|nev| nev.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            (helyek.get(&nev).copied(), casefold(&nev), foto.clone())
+        })
+        .collect();
+    kulcsolt.sort_by(|bal, jobb| {
+        bal.0
             .is_none()
-            .cmp(&jobb_hely.is_none())
-            .then_with(|| {
-                bal_hely
-                    .copied()
-                    .unwrap_or(0.0)
-                    .total_cmp(&jobb_hely.copied().unwrap_or(0.0))
-            })
-            .then_with(|| casefold(&nev(bal)).cmp(&casefold(&nev(jobb))))
-            .then_with(|| bal.ut.cmp(&jobb.ut))
+            .cmp(&jobb.0.is_none())
+            .then_with(|| bal.0.unwrap_or(0.0).total_cmp(&jobb.0.unwrap_or(0.0)))
+            .then_with(|| bal.1.cmp(&jobb.1))
+            .then_with(|| bal.2.ut.cmp(&jobb.2.ut))
     });
+    for (hely, (_, _, foto)) in fotok.iter_mut().zip(kulcsolt) {
+        *hely = foto;
+    }
 }
 
 type Helyek = std::collections::HashMap<String, f64>;
@@ -494,11 +494,28 @@ mod kezi_sorrend_tesztek {
         let mut fotok: Vec<Foto> = ["γ.jpg", "ϐ.jpg"].iter().map(foto).collect();
         kezi_sorrend_ujraolvasva(&mappa, &mut fotok);
         assert_eq!(nevek(&fotok), ["ϐ.jpg", "γ.jpg"]);
-        // kézi hely nélkül a bejövő sorrend marad
+        // kézi hely nélkül is a casefold névsor a mappanézet sorrendje
         std::fs::remove_file(mappa.join(".picasa.ini")).map_err(|h| h.to_string())?;
         let mut fotok: Vec<Foto> = ["γ.jpg", "ϐ.jpg"].iter().map(foto).collect();
         kezi_sorrend(&mappa, &mut fotok);
-        assert_eq!(nevek(&fotok), ["γ.jpg", "ϐ.jpg"]);
+        assert_eq!(nevek(&fotok), ["ϐ.jpg", "γ.jpg"]);
+        Ok(())
+    }
+
+    #[test]
+    fn kezi_hely_nelkul_a_bejaras_a_picasapy_nevsorat_adja() -> Result<(), String> {
+        // a futtatott PicasaPy mappanézete: a, B, c, Z, á (#935)
+        let mappa = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../.tmp")
+            .join(format!("picarust-935-nevsor-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&mappa);
+        std::fs::create_dir_all(&mappa).map_err(|hiba| hiba.to_string())?;
+        for nev in ["á.jpg", "B.jpg", "Z.jpg", "a.jpg", "c.jpg"] {
+            std::fs::write(mappa.join(nev), b"x").map_err(|hiba| hiba.to_string())?;
+        }
+        let vart = ["a.jpg", "B.jpg", "c.jpg", "Z.jpg", "á.jpg"];
+        assert_eq!(nevek(&fa_beolvas(&mappa)[0].fotok), vart);
+        assert_eq!(nevek(&mappa_beolvas(&mappa).fotok), vart);
         Ok(())
     }
 

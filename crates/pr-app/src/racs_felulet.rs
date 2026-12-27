@@ -520,8 +520,9 @@ impl Kezelo {
         if !idk.contains(&lenyomott) {
             return Vec::new();
         }
-        idk.sort_unstable();
         let allapot = self.allapot.borrow();
+        // a látott sorrend: keresés közben ez eltér az azonosítókétól (#935)
+        idk.sort_unstable_by_key(|&id| allapot.foto_helye(id));
         idk.iter()
             .filter_map(|&id| allapot.fotok.get(id).map(|foto| foto.ut.clone()))
             .collect()
@@ -564,7 +565,7 @@ impl Kezelo {
         }
         // A PicasaPy LightboxFeedSelection.qml applyThumbClick (164-173) a levágott végpontra
         // állítja a kurzort, ezért mappahatáron a horgonymappa marad aktív.
-        self.kijeloles.kattintas(
+        self.kattintast_alkalmaz(
             id,
             ctrl,
             shift,
