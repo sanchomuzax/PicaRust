@@ -32,7 +32,8 @@ use kiindulas::KepForras;
 pub(crate) use kilepes::IdobelyegLezaro;
 
 enum Esemeny {
-    NyitasKerelem,
+    /// Igaz értékkel csak a Tulajdonságok panel képe.
+    NyitasKerelem(bool),
     Kiindulas {
         munkamenet: u64,
         kepek: Result<Vec<KepIdo>, String>,
@@ -48,9 +49,7 @@ enum Esemeny {
         rendezesi_sorok: Option<Vec<MappaRendezesiSor>>,
     },
     /// Az író szál eredmény nélkül ért véget (nem indult el, vagy pánikolt).
-    Megszakadt {
-        munkamenet: u64,
-    },
+    Megszakadt { munkamenet: u64 },
 }
 
 /// Az író szálé: ha eredményküldés nélkül dobódik el, jelez. Ez fedi a szál indítási hibáját
@@ -210,8 +209,8 @@ fn bekot_visszahivasok(app: &AppWindow, belso: &Rc<RefCell<Belso>>, utem_ki: &Se
     let f = app.global::<IdobelyegAllapot>();
 
     let ki = utem_ki.clone();
-    f.on_nyitas_kerve(move || {
-        let _ = ki.send(Esemeny::NyitasKerelem);
+    f.on_nyitas_kerve(move |panel_kepe| {
+        let _ = ki.send(Esemeny::NyitasKerelem(panel_kepe));
     });
 
     let gyenge = app.as_weak();
@@ -464,8 +463,9 @@ fn bekot_visszahivasok(app: &AppWindow, belso: &Rc<RefCell<Belso>>, utem_ki: &Se
 }
 
 impl Kezelo {
-    /// A „Dátum és idő beállítása…” menüpont feldolgozása.
-    pub(super) fn idobelyeg_nyitas(&mut self, app: &AppWindow) {
+    /// A „Dátum és idő beállítása…” menüpont feldolgozása. A Tulajdonságok panelről indítva
+    /// egyedül a panelen látott képre nyílik (PicasaPy `MainRightDrawer.qml`: `openTimestamp([row])`).
+    pub(super) fn idobelyeg_nyitas(&mut self, app: &AppWindow, panel_kepe: bool) {
         self.idobelyeg.gyorstar_beallit(self.gyorstar.clone());
         {
             let guard = self.idobelyeg.belso.borrow();
@@ -474,7 +474,11 @@ impl Kezelo {
             }
         }
         let allapot = self.allapot.borrow();
-        let mut sorok: Vec<usize> = if app.get_nezo_nyitva() {
+        let mut sorok: Vec<usize> = if panel_kepe {
+            crate::tulajdonsag_felulet::cel_id(app, &allapot)
+                .into_iter()
+                .collect()
+        } else if app.get_nezo_nyitva() {
             allapot.nezo_horgony().into_iter().collect()
         } else {
             let mut valasztott = self.kijeloles.kijelolt().to_vec();
@@ -636,7 +640,7 @@ impl Kezelo {
         }
         for esemeny in esemenyek {
             match esemeny {
-                Esemeny::NyitasKerelem => self.idobelyeg_nyitas(app),
+                Esemeny::NyitasKerelem(panel_kepe) => self.idobelyeg_nyitas(app, panel_kepe),
                 Esemeny::Kiindulas { munkamenet, kepek } => {
                     let aktualis = {
                         let guard = self.idobelyeg.belso.borrow();
