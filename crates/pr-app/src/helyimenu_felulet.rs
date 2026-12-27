@@ -416,6 +416,14 @@ pub fn zarj(app: &AppWindow) {
     }
 }
 
+/// A rács cseréjekor zárja be a helyi menüt, mert a megjelölt kép sorszáma elavulhatott. A mappa
+/// menüje útvonallal dolgozik, ezért nyitva marad, mint a PicasaPy-ban (#942).
+pub(crate) fn racscsere(app: &AppWindow) {
+    if app.global::<HelyiMenuAllapot>().get_jel() != MAPPA_MENU_JEL {
+        zarj(app);
+    }
+}
+
 /// A képernyőkép-mód `--menu` kapcsolója helyi menüre (`photoContextMenu`,
 /// `folderContextMenu`); hamis, ha a név nem ezek egyike.
 pub fn mintanyitas(app: &AppWindow, nev: &str) -> bool {

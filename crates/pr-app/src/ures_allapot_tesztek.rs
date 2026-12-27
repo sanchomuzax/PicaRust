@@ -54,6 +54,30 @@ fn a_figyelo_olvasasa_300_ms_tol_szamit() {
 }
 
 #[test]
+fn a_visszaallitott_mappa_kikerul_a_torolt_utak_kozul() -> Result<(), String> {
+    let munkafa = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .ancestors()
+        .nth(2)
+        .ok_or("nem található a munkafa gyökere")?;
+    let mappa = munkafa
+        .join(".tmp")
+        .join(format!("pr-942-visszaallitott-{}", std::process::id()));
+    let jelzo = OlvasasJelzo::default();
+    jelzo.torolt_mappat_jegyez(mappa.clone());
+    assert_eq!(
+        jelzo.torolt_mappak().as_slice(),
+        std::slice::from_ref(&mappa)
+    );
+
+    std::fs::create_dir_all(&mappa).map_err(|hiba| hiba.to_string())?;
+    let visszaallitott = jelzo.torolt_mappak();
+    let _ = std::fs::remove_dir_all(&mappa);
+
+    assert!(visszaallitott.is_empty(), "a visszaállított út nem törölt");
+    Ok(())
+}
+
+#[test]
 fn a_hosszu_olvasas_vege_utan_meg_egy_lekerdezesig_tart() {
     let jelzo = OlvasasJelzo::default();
     let kezdet = Instant::now();

@@ -1,0 +1,2 @@
+ramutatasi-keret 281 241 9 130
+gumikeret 660 420 280 100
