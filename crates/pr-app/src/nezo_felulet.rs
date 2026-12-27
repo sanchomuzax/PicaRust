@@ -373,10 +373,10 @@ pub(super) fn bekot_visszahivasok(
     );
     app.on_kep_megnyitva(move |id| {
         let Some(app) = gyenge.upgrade() else { return };
-        megnyitas_frissitessel(
+        ketkep_felulet::kep_megnyitva(
             &app,
             &a,
-            ketkep_felulet::megnyitas_celja(&app, &a, id as usize),
+            id as usize,
             &nyitas_ki,
             &nyitas_prioritas,
             &nyitas_szerkeszto,

@@ -176,10 +176,7 @@ pub(super) fn kapu(k: &Kornyezet, app: &AppWindow, folytatas: Folytatas) -> bool
             kiveszi();
             true
         }
-        AaDontes::Megtart(fel) => {
-            megtart(k, app, fel);
-            true
-        }
+        AaDontes::Megtart(fel) => megtart(k, app, fel),
         AaDontes::Kerdes => {
             ALLAS.with(|allas| allas.borrow_mut().folytatas = Some(folytatas));
             kerdest_nyit(app, 3);
@@ -188,55 +185,73 @@ pub(super) fn kapu(k: &Kornyezet, app: &AppWindow, folytatas: Folytatas) -> bool
     }
 }
 
-/// A választott felet tartja meg, és lezárja a munkamenetet.
-pub(super) fn megtart(k: &Kornyezet, app: &AppWindow, fel: Fel) {
-    let Some(menet) = kiveszi() else {
-        return;
+/// A választott felet tartja meg, és csak sikeres mentés után zárja le a munkamenetet.
+pub(super) fn megtart(k: &Kornyezet, app: &AppWindow, fel: Fel) -> bool {
+    let menet = ALLAS.with(|allas| allas.borrow().aa.clone());
+    let Some(menet) = menet else {
+        return true;
     };
-    if felet_beir(k.eszkozok(app), &menet, fel) {
+    let Some(ujranyitas) = felet_beir(k.eszkozok(app), &menet, fel) else {
+        return false;
+    };
+    kiveszi();
+    if ujranyitas {
         // a töltés alatt álló kép még a régi láncot hozná
         let id = k.allapot.borrow().nezett;
         if let Some(id) = id {
             fel_megnyitasa(k, app, id);
         }
     }
+    true
 }
 
 /// A PicasaPy `_aaLezaras`: kérdés nélkül zár, ütközésnél a kijelölt fél marad.
 pub(super) fn lezaras_kerdes_nelkul(e: Eszkozok) -> bool {
-    let Some(menet) = kiveszi() else {
+    let menet = ALLAS.with(|allas| allas.borrow().aa.clone());
+    let Some(menet) = menet else {
         return false;
     };
     match dontes(e, &menet, true) {
-        AaDontes::Megtart(fel) => felet_beir(e, &menet, fel),
-        AaDontes::Nincs | AaDontes::Kerdes => false,
+        AaDontes::Megtart(fel) => {
+            let Some(ujranyitas) = felet_beir(e, &menet, fel) else {
+                return false;
+            };
+            kiveszi();
+            ujranyitas
+        }
+        AaDontes::Nincs | AaDontes::Kerdes => {
+            kiveszi();
+            false
+        }
     }
 }
 
 /// Ha a megtartandó fél a memóriában áll, kiírja: a betöltött képnél a szerkesztőn át,
 /// különben közvetlenül. `true`, ha a nézett kép épp töltődik, ezért újra kell nyitni.
-fn felet_beir(e: Eszkozok, menet: &Menet, fel: Fel) -> bool {
+fn felet_beir(e: Eszkozok, menet: &Menet, fel: Fel) -> Option<bool> {
     let kijelolt = if jobb_fokusz(e.app) {
         Fel::Masodik
     } else {
         Fel::Elso
     };
     if fel == kijelolt {
-        return false;
+        return Some(false);
     }
     let ut = menet.mai_ut(&e.allapot.borrow());
     if betoltve(e, &ut) {
-        lancot_beir(e, &menet.masik);
-        return false;
+        return lancot_beir(e, &menet.masik).then_some(false);
     }
-    felet_kiir(e, &ut, &menet.masik);
-    nezett_ut(&e.allapot.borrow()) == Some(ut)
+    if !felet_kiir(e, &ut, &menet.masik) {
+        return None;
+    }
+    Some(nezett_ut(&e.allapot.borrow()) == Some(ut))
 }
 
 /// A láncot a szerkesztő megkerülésével menti a megadott kép szakaszába.
-fn felet_kiir(e: Eszkozok, ut: &Path, uj: &Lanc) {
+fn felet_kiir(e: Eszkozok, ut: &Path, uj: &Lanc) -> bool {
     let Some(munkas) = e.munkas else {
-        return;
+        mentesi_hiba(e.app, ut);
+        return false;
     };
     let talalat = {
         let allapot = e.allapot.borrow();
@@ -245,14 +260,28 @@ fn felet_kiir(e: Eszkozok, ut: &Path, uj: &Lanc) {
             .and_then(|id| allapot.fotok.get(id).map(|foto| (id, foto.clone())))
     };
     let Some((id, foto)) = talalat else {
-        return;
+        mentesi_hiba(e.app, ut);
+        return false;
     };
     let sorszam = e.allapot.borrow_mut().szerkesztes_mentese_kerve(
         &foto.ut,
         uj.lanc.clone(),
         uj.crop.clone(),
     );
-    munkas.mentes(id, &foto, sorszam, uj.lanc.clone(), uj.crop.clone());
+    if !munkas.mentes(id, &foto, sorszam, uj.lanc.clone(), uj.crop.clone()) {
+        mentesi_hiba(e.app, ut);
+        return false;
+    }
+    true
+}
+
+fn mentesi_hiba(app: &AppWindow, ut: &Path) {
+    crate::figyelmezteto_felulet::mentesi_hiba(
+        app,
+        crate::mentesi_ellenorzes::MentesHibaFaja::Egyeb,
+        ut,
+        "a kétképes szerkesztés mentése nem indítható el",
+    );
 }
 
 /// Csak betöltött szerkesztővel cserélhető: töltés közben az üres lánc kerülne a memóriába.
@@ -280,9 +309,12 @@ pub(super) fn csere(e: Eszkozok) {
 }
 
 /// A kijelölt kép láncát cseréli: ment, újratölti a szerkesztőt és újrarajzol.
-fn lancot_beir(e: Eszkozok, uj: &Lanc) {
+fn lancot_beir(e: Eszkozok, uj: &Lanc) -> bool {
     let Some(munkas) = e.munkas else {
-        return;
+        if let Some(ut) = nezett_ut(&e.allapot.borrow()) {
+            mentesi_hiba(e.app, &ut);
+        }
+        return false;
     };
     let talalat = {
         let allapot = e.allapot.borrow();
@@ -291,12 +323,16 @@ fn lancot_beir(e: Eszkozok, uj: &Lanc) {
             .and_then(|id| allapot.fotok.get(id).map(|foto| (id, foto.clone())))
     };
     let Some((id, foto)) = talalat else {
-        return;
+        if let Some(ut) = nezett_ut(&e.allapot.borrow()) {
+            mentesi_hiba(e.app, &ut);
+        }
+        return false;
     };
     let (verzio, eredeti) = {
         let mut sz = e.szerkeszto.borrow_mut();
         let Some(eredeti) = sz.elonezet() else {
-            return;
+            mentesi_hiba(e.app, &foto.ut);
+            return false;
         };
         sz.kep_betoltve_vagassal(
             id,
@@ -316,5 +352,25 @@ fn lancot_beir(e: Eszkozok, uj: &Lanc) {
         uj.crop.clone(),
     );
     munkas.render(id, verzio, eredeti, uj.lanc.clone(), uj.crop.clone());
-    munkas.mentes(id, &foto, sorszam, uj.lanc.clone(), uj.crop.clone());
+    if !munkas.mentes(id, &foto, sorszam, uj.lanc.clone(), uj.crop.clone()) {
+        mentesi_hiba(e.app, &foto.ut);
+        return false;
+    }
+    true
+}
+
+pub(super) fn fokusz_varakozik() -> Option<bool> {
+    ALLAS.with(|allas| allas.borrow().fokusz_var)
+}
+
+pub(super) fn fokuszt_varakoztat(aktualis: bool) {
+    ALLAS.with(|allas| {
+        let mut allas = allas.borrow_mut();
+        let alap = allas.fokusz_var.unwrap_or(aktualis);
+        allas.fokusz_var = Some(!alap);
+    });
+}
+
+pub(super) fn fokusz_varakozast_torol() {
+    ALLAS.with(|allas| allas.borrow_mut().fokusz_var = None);
 }

@@ -60,6 +60,7 @@ struct Allas {
     masik: Option<PathBuf>,
     aa: Option<aa::Menet>,
     folytatas: Option<Folytatas>,
+    fokusz_var: Option<bool>,
     rajz: masik_fel::Rajzolo,
     ne_kerdezzen_eszkoz: Arc<AtomicBool>,
     ne_kerdezzen_aa: Arc<AtomicBool>,
@@ -262,6 +263,22 @@ pub(super) fn megnyitas_celja(app: &AppWindow, allapot: &RefCell<Allapot>, id: u
         .unwrap_or_else(|| szomszed_kep(&allapot, id))
 }
 
+/// A külső képnyitás ugyanazon az A/A kapun megy át, mint a lapozás.
+pub(super) fn kep_megnyitva(
+    app: &AppWindow,
+    allapot: &RefCell<Allapot>,
+    id: usize,
+    ki: &Sender<Eredmeny>,
+    prioritas: &StatusPrioritas,
+    szerkeszto: &Rc<RefCell<Szerkeszto>>,
+) {
+    let cel = megnyitas_celja(app, allapot, id);
+    if kerdez(app, Some(cel)) {
+        return;
+    }
+    super::megnyitas_frissitessel(app, allapot, cel, ki, prioritas, szerkeszto);
+}
+
 fn mod_most(app: &AppWindow) -> Mod {
     Mod::sorszambol(app.global::<KetkepAllapot>().get_nezet())
 }
@@ -357,6 +374,9 @@ fn mod_alkalmaz(k: &Kornyezet, app: &AppWindow, uj: i32) {
         };
         (nezett, cel)
     };
+    if uj != 2 {
+        aa::fokusz_varakozast_torol();
+    }
     // a kérdés alatt indult A/A munkamenet nem élheti túl a módot
     let ujranyitas = uj != 2 && aa::lezaras_kerdes_nelkul(k.eszkozok(app));
     // az elhagyott nézet másik képe nem villanhat fel az újban
@@ -430,20 +450,26 @@ fn fokusz_csere(k: &Kornyezet, app: &AppWindow) {
             }
         }
         Mod::Aa => {
-            // töltés közben nincs mit cserélni
             if !aa::cserelheto(k.eszkozok(app)) {
+                aa::fokuszt_varakoztat(jobb_volt);
                 return;
             }
-            // az A/A fókuszcsere a Kiegyenesítést is lezárja (PicasaPy-mérés)
-            if k.szerkeszto.borrow().aktiv_eszkoz() == "tilt" {
-                app.invoke_szerkeszto_esemeny("tilt-cancel".into(), 0.0);
-            }
-            kep_at_a_masik_felre(app, eddigi);
-            global.set_jobb_fokusz(!jobb_volt);
-            aa::csere(k.eszkozok(app));
+            aa::fokusz_varakozast_torol();
+            aa_fokusz_csere(app, k.eszkozok(app));
         }
         Mod::Egy => {}
     }
+}
+
+fn aa_fokusz_csere(app: &AppWindow, eszkozok: aa::Eszkozok<'_>) {
+    if eszkozok.szerkeszto.borrow().aktiv_eszkoz() == "tilt" {
+        app.invoke_szerkeszto_esemeny("tilt-cancel".into(), 0.0);
+    }
+    let eddigi = app.get_nezo_kijelzo();
+    kep_at_a_masik_felre(app, eddigi);
+    let global = app.global::<KetkepAllapot>();
+    global.set_jobb_fokusz(!global.get_jobb_fokusz());
+    aa::csere(eszkozok);
 }
 
 /// Az eddig kijelölt kép azonnal a másik félre kerül; a háttérrajz majd felülírja.
@@ -477,7 +503,9 @@ fn valaszt(k: &Kornyezet, app: &AppWindow, gomb: i32) {
     }
     if kerdes == 3 {
         let fel = if gomb == 0 { Fel::Elso } else { Fel::Masodik };
-        aa::megtart(k, app, fel);
+        if !aa::megtart(k, app, fel) {
+            return;
+        }
     } else {
         eszkoz::lezar(k, app, gomb == 0);
     }
@@ -551,9 +579,19 @@ pub(super) fn utem(
         munkas,
     };
     if !app.get_nezo_nyitva() || mod_most(app) != Mod::Aa {
+        aa::fokusz_varakozast_torol();
         aa::lezaras_kerdes_nelkul(eszkozok);
     } else if app.global::<KetkepAllapot>().get_kerdes() == 0 {
         aa::inditas(eszkozok);
+        if let Some(cel) = aa::fokusz_varakozik() {
+            let most = app.global::<KetkepAllapot>().get_jobb_fokusz();
+            if cel == most {
+                aa::fokusz_varakozast_torol();
+            } else if aa::cserelheto(eszkozok) {
+                aa::fokusz_varakozast_torol();
+                aa_fokusz_csere(app, eszkozok);
+            }
+        }
     }
     if !app.get_nezo_nyitva() || mod_most(app) == Mod::Egy {
         ALLAS.with(|allas| allas.borrow_mut().rajz.felejt());

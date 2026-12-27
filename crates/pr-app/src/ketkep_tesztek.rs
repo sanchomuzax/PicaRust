@@ -44,7 +44,10 @@ impl Keptar {
     }
 
     /// Külön, nagy vermű szálon megnyitja a nézőt, és lefuttatja a próbát.
-    fn futtat(&self, proba: fn(Pad) -> Result<(), String>) -> Result<(), String> {
+    fn futtat(
+        &self,
+        proba: impl FnOnce(Pad) -> Result<(), String> + Send + 'static,
+    ) -> Result<(), String> {
         let (album, gyorstar) = (self.album.clone(), self.gyorstar.clone());
         nagy_vermu_proba(move || {
             proba(Pad {

@@ -83,6 +83,7 @@ pub(super) fn lezar(k: &Kornyezet, app: &AppWindow, alkalmaz: bool) {
             vagas.get_sel_felso() + vagas.get_sel_mag(),
             false,
         ),
+        "crop" if alkalmaz => esemeny("empty"),
         "crop" => esemeny("cancel"),
         "retouch" | "text" | "redeye" => {
             esemeny(if alkalmaz { "apply" } else { "cancel" });

@@ -274,6 +274,28 @@ def kepeket_keszit(picasapy: Path, munka: Path, kimenet: Path) -> None:
             _ment(alkalmazas, ablak, kimenet / f"picasapy-ketkep-kerdes-{cimke}.png")
             QMetaObject.invokeMethod(parbeszed, "close")
             _var(alkalmazas, 30)
+            if cimke == "aa":
+                nezo.setProperty("fuggolegesElrendezes", True)
+                fuggoleges_argumentumok = [
+                    Q_ARG("QVariant", bool(nezo.property("fuggolegesElrendezes"))),
+                    Q_ARG("QVariant", "masodik"),
+                ]
+                QMetaObject.invokeMethod(parbeszed, metodus, *fuggoleges_argumentumok)
+                parbeszed.setProperty(
+                    "fuggoleges", bool(nezo.property("fuggolegesElrendezes"))
+                )
+                _var(alkalmazas, 50)
+                QTest.mouseMove(ablak, felre)
+                _var(alkalmazas, 20)
+                geometria.append("[ablak-aa-fuggoleges]")
+                geometria += _geometria(ablak, ABLAKELEMEK)
+                _ment(
+                    alkalmazas,
+                    ablak,
+                    kimenet / "picasapy-ketkep-kerdes-aa-fuggoleges.png",
+                )
+                QMetaObject.invokeMethod(parbeszed, "close")
+                _var(alkalmazas, 30)
             viselkedes += _billentyuk(alkalmazas, ablak, parbeszed, metodus, ertekek, cimke)
     finally:
         (kimenet / "geometria.txt").write_text(

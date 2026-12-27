@@ -2,6 +2,7 @@
 //! valódi egér- és billentyűeseményekkel.
 
 use std::cell::Cell;
+use std::io::Write;
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -43,6 +44,222 @@ fn nezett_nev(proba: &Proba) -> String {
         .and_then(|foto| foto.ut.file_name())
         .map(|nev| nev.to_string_lossy().into_owned())
         .unwrap_or_default()
+}
+
+fn tdd955_aa_nem_lapozo_kepnyitasa_kerdez() -> Result<(), String> {
+    Keptar::uj("955l-aa-nem-lapozo")?.futtat(|mut pad| {
+        pad.aa_utkozes()?;
+        pad.proba.app.invoke_kep_megnyitva(1);
+        assert_eq!(pad.ketkep().get_kerdes(), 3, "A/A-ban a nyitás kérdez");
+        assert_eq!(pad.nezett(), Some(0), "a kért kép még nem nyílt meg");
+        pad.kattint(AA_MEGSE);
+        assert_eq!(pad.ketkep().get_nezet(), 2, "Mégse A/A-ban marad");
+        assert_eq!(pad.nezett(), Some(0), "Mégse a régi képet tartja");
+        Ok(())
+    })
+}
+
+fn tdd955_aa_mentesi_hibakor_megmarad_a_fel() -> Result<(), String> {
+    Keptar::uj("955l-aa-mentesi-hiba")?.futtat(|mut pad| {
+        pad.aa_utkozes()?;
+        pad.kattint(EGY);
+        assert_eq!(pad.ketkep().get_kerdes(), 3);
+        let foto = {
+            let mut allapot = pad.proba.kezelo.allapot.borrow_mut();
+            let foto = allapot.fotok[0].clone();
+            allapot.fotok[0].ut = pad.album.join("hianyzo.jpg");
+            foto
+        };
+        pad.kattint(AA_BAL);
+        assert_eq!(
+            pad.ketkep().get_nezet(),
+            2,
+            "hiba esetén nem lép ki A/A-ból"
+        );
+        assert!(
+            !pad.proba
+                .app
+                .global::<crate::HibasavAllapot>()
+                .get_szoveg()
+                .is_empty(),
+            "a sikertelen mentés látható hibát ad"
+        );
+        pad.proba.kezelo.allapot.borrow_mut().fotok[0] = foto;
+        pad.kattint(EGY);
+        assert_eq!(pad.ketkep().get_kerdes(), 3, "a fél a munkamenetben maradt");
+        Ok(())
+    })
+}
+
+fn tdd955_torolt_vagas_alkalmazasa_eltavolitja_a_regit() -> Result<(), String> {
+    Keptar::uj("955l-vagas-ures-alkalmaz")?.futtat(|mut pad| {
+        pad.vag(0.1, 0.6)?;
+        pad.varj_mentesre("kep-0.jpg", |sorok| {
+            sorok.iter().any(|sor| sor.starts_with("crop="))
+        })?;
+        pad.proba
+            .app
+            .invoke_szerkeszto_esemeny("crop-enter".into(), 0.0);
+        pad.proba
+            .app
+            .global::<VagasAllapot>()
+            .invoke_torol_kijelolest();
+        pad.kattint(AB);
+        assert_eq!(pad.ketkep().get_kerdes(), 1);
+        pad.kattint(ALKALMAZ);
+        pad.varj_allasra(1, false, 0)?;
+        pad.varj_mentesre("kep-0.jpg", |sorok| {
+            !sorok.iter().any(|sor| sor.starts_with("crop="))
+        })?;
+        assert_eq!(pad.eszkoz(), "", "az Alkalmaz lezárja a Vágást");
+        Ok(())
+    })
+}
+
+fn tdd955_aa_fokuszvaltas_toltes_utan_is_megtortenik() -> Result<(), String> {
+    Keptar::uj("955l-aa-fokusz-toltes")?.futtat(|mut pad| {
+        pad.kattint(AA);
+        pad.varj_allasra(2, false, 0)?;
+        {
+            let mut szerkeszto = pad.proba.kezelo.szerkeszto.borrow_mut();
+            szerkeszto.set_aktiv_eszkoz("text");
+            szerkeszto.betoltes_kezdese(0);
+        }
+        pad.proba.app.global::<SzovegAllapot>().set_van_hely(true);
+        pad.kattint(JOBB_KEP);
+        assert_eq!(pad.ketkep().get_kerdes(), 2, "a fókuszváltás kérdez");
+        pad.kattint(ELVET);
+        assert_eq!(pad.ketkep().get_kerdes(), 0);
+        assert!(
+            !pad.ketkep().get_jobb_fokusz(),
+            "még töltés közben nem vált"
+        );
+
+        pad.proba.app.invoke_kep_megnyitva(1);
+        pad.proba
+            .varj("a válasz után folytatott A/A fókuszváltás", |proba| {
+                proba.app.get_szerkeszto_allapot().szerkesztheto
+                    && proba.app.global::<KetkepAllapot>().get_jobb_fokusz()
+            })?;
+        Ok(())
+    })
+}
+
+fn tdd955_fuggoleges_aa_kerdes_szukuletben_egyezik(magassag: u32) -> Result<(), String> {
+    Keptar::uj(&format!("955l-aa-fuggoleges-kerdes-{magassag}"))?.futtat(move |mut pad| {
+        pad.proba
+            .ablak
+            .set_size(slint::PhysicalSize::new(1000, magassag));
+        pad.aa_utkozes()?;
+        pad.ketkep().set_fuggoleges(true);
+        pad.kattint(EGY);
+        assert_eq!(pad.ketkep().get_kerdes(), 3);
+        assert!(pad.ketkep().get_fuggoleges());
+        let felulet = include_str!("../ui/ketkep.slint");
+        assert!(felulet.contains("felirat: KetkepAllapot.fuggoleges ? \"Fent\" : \"Bal\";"));
+        assert!(felulet.contains("felirat: KetkepAllapot.fuggoleges ? \"Lent\" : \"Jobb\";"));
+        let referencia = |nev: &str| -> Result<image::RgbImage, String> {
+            let ut = crate::kepernyokep::picasapy_referencia_fajl(&format!(
+                "picasapy-ketkep/picasapy-ketkep-{nev}.png"
+            ))?;
+            image::open(ut)
+                .map_err(|hiba| hiba.to_string())
+                .map(|kep| kep.into_rgb8())
+        };
+        let teljes = pad.proba.rajzol();
+        let dialog_x = (teljes.width() - 352).div_ceil(2);
+        let dialog_y = (teljes.height() - 157).div_ceil(2);
+        let x = dialog_x + 231;
+        let y = dialog_y + 123;
+        const SZEL: u32 = 49;
+        const MAG: u32 = 29;
+        let aktualis = image::imageops::crop_imm(&teljes, x, y, SZEL, MAG).to_image();
+        let vart = image::imageops::crop_imm(
+            &referencia("kerdes-aa-fuggoleges")?,
+            x + 1,
+            (680_u32 - 157).div_ceil(2) + 123,
+            SZEL,
+            MAG,
+        )
+        .to_image();
+        let ideiglenes = pad
+            .album
+            .parent()
+            .ok_or_else(|| "a kétképes próbamappa szülője hiányzik".to_owned())?;
+        let aktualis_ut = ideiglenes.join(format!("955-aa-fuggoleges-aktualis-{magassag}.png"));
+        let referencia_ut =
+            ideiglenes.join(format!("955-aa-fuggoleges-referencia-{magassag}.png"));
+        aktualis
+            .save_with_format(&aktualis_ut, image::ImageFormat::Png)
+            .map_err(|hiba| hiba.to_string())?;
+        vart.save_with_format(&referencia_ut, image::ImageFormat::Png)
+            .map_err(|hiba| hiba.to_string())?;
+        let jo = crate::kepernyokep::png_osszevetese(&aktualis_ut, &referencia_ut, 64)?;
+        let rossz_ref = image::imageops::crop_imm(
+            &referencia("kerdes-aa")?,
+            x + 1,
+            (680_u32 - 157).div_ceil(2) + 123,
+            SZEL,
+            MAG,
+        )
+        .to_image();
+        rossz_ref
+            .save_with_format(&referencia_ut, image::ImageFormat::Png)
+            .map_err(|hiba| hiba.to_string())?;
+        let rossz = crate::kepernyokep::png_osszevetese(&aktualis_ut, &referencia_ut, 64)?;
+        let sor = format!(
+            "FELULETHUSEG: ketkep-kerdes-aa-fuggoleges-felirat-{magassag} terulet={x},{y},{SZEL}x{MAG} kuszob=64 eltero={}/{}\n",
+            jo.eltero_pixel, jo.osszes_pixel
+        );
+        std::io::stdout()
+            .write_all(sor.as_bytes())
+            .map_err(|hiba| hiba.to_string())?;
+        assert!(jo.eltero_arany() < 0.05, "a Lent gomb eltér: {jo:?}");
+        assert!(
+            rossz.eltero_arany() > 0.05,
+            "a próba a Jobb feliratot is elfogadja: {rossz:?}"
+        );
+        Ok(())
+    })
+}
+
+#[test]
+fn tdd955_a_folytatasi_lelet_viselkedesei_es_fuggoleges_felirata() -> Result<(), String> {
+    let hibak = [
+        (
+            "A/A nem lapozó képnyitása",
+            tdd955_aa_nem_lapozo_kepnyitasa_kerdez(),
+        ),
+        (
+            "A/A mentési hiba",
+            tdd955_aa_mentesi_hibakor_megmarad_a_fel(),
+        ),
+        (
+            "üres Vágás alkalmazása",
+            tdd955_torolt_vagas_alkalmazasa_eltavolitja_a_regit(),
+        ),
+        (
+            "A/A fókusz töltés után",
+            tdd955_aa_fokuszvaltas_toltes_utan_is_megtortenik(),
+        ),
+        (
+            "függőleges A/A kérdés 675 px",
+            tdd955_fuggoleges_aa_kerdes_szukuletben_egyezik(675),
+        ),
+        (
+            "függőleges A/A kérdés 680 px",
+            tdd955_fuggoleges_aa_kerdes_szukuletben_egyezik(680),
+        ),
+        (
+            "függőleges A/A kérdés 685 px",
+            tdd955_fuggoleges_aa_kerdes_szukuletben_egyezik(685),
+        ),
+    ]
+    .into_iter()
+    .filter_map(|(nev, eredmeny)| eredmeny.err().map(|hiba| format!("{nev}: {hiba}")))
+    .collect::<Vec<_>>();
+    assert!(hibak.is_empty(), "{}", hibak.join("\n"));
+    Ok(())
 }
 
 /// Sorokat fűz az ini egy kép-szakaszába (külső program módosítása).
