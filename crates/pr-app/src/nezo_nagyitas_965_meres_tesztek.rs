@@ -222,4 +222,3 @@ fn merosor_keppel(
     }
     Ok(())
 }
-
