@@ -6,7 +6,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-pub const SHEMA_VERZIO: i64 = 10;
+pub const SHEMA_VERZIO: i64 = 11;
 const ALBUMDATUM_TABLA: &str = "CREATE TABLE album_timeline_dates (
     token TEXT PRIMARY KEY NOT NULL,
     date TEXT NOT NULL
@@ -25,6 +25,10 @@ const SZIN_TABLA: &str = "CREATE TABLE IF NOT EXISTS kepek_szin_tokenek (
     ut BLOB PRIMARY KEY NOT NULL, meret INTEGER NOT NULL,
     mtime_ns INTEGER NOT NULL, tokenek TEXT NOT NULL, avgcolor INTEGER);
 CREATE INDEX IF NOT EXISTS kepek_szin_tokenek_tokenek ON kepek_szin_tokenek(tokenek);";
+const ALBUMKERESO_TABLAK: &str = "CREATE TABLE IF NOT EXISTS albumok_kereses (
+    token TEXT PRIMARY KEY NOT NULL, nev TEXT);
+CREATE TABLE IF NOT EXISTS kep_albumok (
+    ut BLOB NOT NULL, token TEXT NOT NULL, PRIMARY KEY (ut, token));";
 static KOVETKEZO_AZONOSITO: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -106,6 +110,24 @@ pub(super) fn schema_migral(kapcsolat: &mut Connection) -> Result<(), rusqlite::
                 tx.execute_batch("ALTER TABLE kepek_szin_tokenek ADD COLUMN avgcolor INTEGER;")?;
             }
             tx.pragma_update(None, "user_version", 10)?;
+        }
+        tx.commit()?;
+    }
+    if tarolt_verzio(kapcsolat)? == 10 {
+        // a kereső feliratot és címkét is talál (#1024): szélesebb FTS és album táblák
+        let tx = kapcsolat.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        if tarolt_verzio(&tx)? == 10 {
+            tx.execute_batch(
+                "DROP TABLE IF EXISTS kepek_keresesi_fts;
+                 CREATE VIRTUAL TABLE kepek_keresesi_fts USING fts5(
+                     nev, caption_ini, keywords_ini, caption_iptc, keywords_iptc);
+                 INSERT INTO kepek_keresesi_fts
+                     (rowid, nev, caption_ini, keywords_ini, caption_iptc, keywords_iptc)
+                     SELECT id, nev_keres, caption_ini, keywords_ini,
+                            caption_iptc, keywords_iptc FROM kepek;",
+            )?;
+            tx.execute_batch(ALBUMKERESO_TABLAK)?;
+            tx.pragma_update(None, "user_version", 11)?;
         }
         tx.commit()?;
     }
@@ -222,7 +244,16 @@ fn szerkezet_ervenyes(kapcsolat: &Connection) -> Result<bool, rusqlite::Error> {
         )
         .unwrap_or(false)
         && kapcsolat
-            .prepare("SELECT rowid, nev FROM kepek_keresesi_fts LIMIT 0")
+            .prepare(
+                "SELECT rowid, nev, caption_ini, keywords_ini, caption_iptc, \
+                 keywords_iptc FROM kepek_keresesi_fts LIMIT 0",
+            )
+            .is_ok()
+        && kapcsolat
+            .prepare("SELECT token, nev FROM albumok_kereses LIMIT 0")
+            .is_ok()
+        && kapcsolat
+            .prepare("SELECT ut, token FROM kep_albumok LIMIT 0")
             .is_ok();
     Ok(mappak_ervenyes
         && kepek_ervenyes
@@ -368,7 +399,9 @@ pub(super) fn schema_letrehoz(kapcsolat: &mut Connection) -> Result<(), crate::H
          {HELYI_URES_ALBUMOK_TABLA}
          {SZIN_TABLA}
          CREATE INDEX kepek_mappa ON kepek(mappa);
-         CREATE VIRTUAL TABLE kepek_keresesi_fts USING fts5(nev);
+         CREATE VIRTUAL TABLE kepek_keresesi_fts USING fts5(
+            nev, caption_ini, keywords_ini, caption_iptc, keywords_iptc);
+         {ALBUMKERESO_TABLAK}
          {ARC_TABLAK}
          PRAGMA user_version = {SHEMA_VERZIO};"
         ),

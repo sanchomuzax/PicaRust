@@ -21,6 +21,7 @@ const KEP_IDEJE: &str = "SELECT COALESCE(
 #[derive(Default)]
 pub(crate) struct AlbumDefiniciok {
     tokenek: BTreeSet<String>,
+    nevek: BTreeMap<String, String>,
     mappak: usize,
     olvashatatlan: usize,
 }
@@ -31,8 +32,16 @@ impl AlbumDefiniciok {
         self.mappak += 1;
         self.olvashatatlan += usize::from(!ut.is_dir() || !ini.olvashato());
         if let Some(dokumentum) = ini.dokumentum.as_ref() {
-            self.tokenek
-                .extend(albums(dokumentum).map(|album| album.token.to_owned()));
+            for album in albums(dokumentum) {
+                self.tokenek.insert(album.token.to_owned());
+                if let Some(nev) = album.name {
+                    // a PicasaPy tokenenként a legnagyobb nevet veszi
+                    let tarolt = self.nevek.entry(album.token.to_owned()).or_default();
+                    if nev > tarolt.as_str() {
+                        *tarolt = nev.to_owned();
+                    }
+                }
+            }
         }
     }
 
@@ -161,6 +170,29 @@ pub(crate) fn rogzit(
     definiciok: &AlbumDefiniciok,
     kepek: &BTreeMap<Vec<u8>, KepAdat>,
 ) -> Result<(), Hiba> {
+    // a kereső az album nevét is találja (#1024): nevek és tagságok frissítése
+    tx.execute("DELETE FROM kep_albumok", [])
+        .map_err(lekerdezesi_hiba)?;
+    tx.execute("DELETE FROM albumok_kereses", [])
+        .map_err(lekerdezesi_hiba)?;
+    for (token, nev) in &definiciok.nevek {
+        tx.execute(
+            "INSERT INTO albumok_kereses (token, nev) VALUES (?1, ?2)",
+            [token, nev],
+        )
+        .map_err(lekerdezesi_hiba)?;
+    }
+    for (ut, kep) in kepek {
+        for token in kep.album_tokenek() {
+            if definiciok.tokenek.contains(token) {
+                tx.execute(
+                    "INSERT OR IGNORE INTO kep_albumok (ut, token) VALUES (?1, ?2)",
+                    rusqlite::params![ut, token],
+                )
+                .map_err(lekerdezesi_hiba)?;
+            }
+        }
+    }
     let rogzitettek: BTreeSet<String> = olvas(tx)?.into_iter().map(|(token, _)| token).collect();
     if definiciok.torolheto() {
         for token in rogzitettek.difference(&definiciok.tokenek) {
