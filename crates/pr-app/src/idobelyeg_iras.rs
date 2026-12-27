@@ -522,54 +522,60 @@ fn kep_frissites(
     }
 }
 
-fn index_megnyitasa(index_ut: &Path) -> Result<pr_index::Index, String> {
-    pr_index::Index::megnyit(index_ut).map_err(|hiba| format!("Az index nem nyitható meg: {hiba}"))
+/// Az indexhiba a PicasaPy `str(error)` alakjában: a hibát adó réteg (többnyire az SQLite) saját
+/// szövege, előtag és az index útvonala nélkül. A teljes hiba a naplóba kerül.
+fn index_hibaszoveg(hiba: pr_index::Hiba, index_ut: &Path) -> String {
+    crate::naplo(&format!("dátumírás, {}: {hiba}", index_ut.display()));
+    let reszlet = match hiba {
+        pr_index::Hiba::Megnyitas(reszlet)
+        | pr_index::Hiba::Schema(reszlet)
+        | pr_index::Hiba::Lekerdezes(reszlet)
+        | pr_index::Hiba::Serult(reszlet) => reszlet,
+        egyeb => egyeb.to_string(),
+    };
+    // a megnyitási hibához a rusqlite az útvonalat is hozzáfűzi
+    let utotag = format!(": {}", index_ut.display());
+    reszlet
+        .strip_suffix(&utotag)
+        .map(str::to_owned)
+        .unwrap_or(reszlet)
 }
 
-/// Az azonos hiba csak egyszer kerül a listába.
-fn hiba_feljegyzese(hibak: &mut Vec<String>, hiba: String) {
-    if !hibak.contains(&hiba) {
-        hibak.push(hiba);
-    }
+/// A megnyitott index, amelyben a kép már elavultnak van jelölve.
+fn elojelolt_index(ut: &Path, index_ut: &Path) -> Result<pr_index::Index, String> {
+    let szoveg = |hiba| index_hibaszoveg(hiba, index_ut);
+    let mut index = pr_index::Index::megnyit(index_ut).map_err(szoveg)?;
+    index.idobelyeg_elojelol(ut).map_err(szoveg)?;
+    Ok(index)
 }
 
 /// Egy kép kiírása és indexelése. A régi sor olvasásától az új írásáig az index közös sorában
 /// fut, hogy a kereső közben ne írhassa felül. A fájl cseréje előtt a sor elavultnak jelölődik:
-/// hiba vagy leállás után a következő bejárás újraolvassa a képet.
+/// hiba vagy leállás után a következő bejárás újraolvassa a képet. Visszatérés: a kiírt kép és
+/// az indexhiba; indexhibánál a köteg megáll.
 fn egy_kep_irasa(
     ut: &Path,
     cel: Idopont,
     index_ut: Option<&Path>,
     hibak: &mut Vec<String>,
-) -> Option<pr_index::IdobelyegFrissites> {
+) -> (Option<pr_index::IdobelyegFrissites>, Option<String>) {
     let Some(index_ut) = index_ut else {
-        return kep_frissites(ut, cel, hibak);
+        return (kep_frissites(ut, cel, hibak), None);
     };
     let _sor = crate::index_sor::sorra_var(index_ut);
-    let elokeszitve = index_megnyitasa(index_ut).and_then(|mut index| {
-        index
-            .idobelyeg_elojelol(ut)
-            .map_err(|hiba| format!("Az index dátumfrissítése sikertelen: {hiba}"))?;
-        Ok(index)
-    });
     // jelölés nélkül a fájlhoz sem nyúlunk: az index csendben elmaradhatna tőle
-    let mut index = match elokeszitve {
+    let mut index = match elojelolt_index(ut, index_ut) {
         Ok(index) => index,
-        Err(hiba) => {
-            hiba_feljegyzese(hibak, hiba);
-            return None;
-        }
+        Err(hiba) => return (None, Some(hiba)),
     };
-    let frissites = kep_frissites(ut, cel, hibak)?;
-    if indexiras_tesztben() {
-        if let Err(hiba) = index.idobelyegeket_frissit(std::slice::from_ref(&frissites)) {
-            hiba_feljegyzese(
-                hibak,
-                format!("Az index dátumfrissítése sikertelen: {hiba}"),
-            );
-        }
-    }
-    Some(frissites)
+    let Some(frissites) = kep_frissites(ut, cel, hibak) else {
+        return (None, None);
+    };
+    let index_hiba = indexiras_tesztben()
+        .then(|| index.idobelyegeket_frissit(std::slice::from_ref(&frissites)))
+        .and_then(Result::err)
+        .map(|hiba| index_hibaszoveg(hiba, index_ut));
+    (Some(frissites), index_hiba)
 }
 
 /// Több kép soros feldolgozása háttérszálon. Az index képenként frissül (PicasaPy
@@ -586,8 +592,13 @@ pub fn koteg_iras(
         if !folytathato(i + 1, kepek.len()) {
             break;
         }
-        if let Some(frissites) = egy_kep_irasa(ut, *cel, index_ut.as_deref(), &mut eredmeny.hibak) {
-            eredmeny.frissitesek.push(frissites);
+        let (frissites, index_hiba) =
+            egy_kep_irasa(ut, *cel, index_ut.as_deref(), &mut eredmeny.hibak);
+        eredmeny.frissitesek.extend(frissites);
+        // indexhibánál a PicasaPy kötege is megáll, egyetlen üzenettel (`_run_photo_writes`)
+        if let Some(hiba) = index_hiba {
+            eredmeny.hibak.push(hiba);
+            break;
         }
     }
     eredmeny

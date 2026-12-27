@@ -615,26 +615,95 @@ fn a_datumiro_a_fajlcsere_es_az_indexiras_kozt_tartja_a_kozos_sort() -> Result<(
     Ok(())
 }
 
-/// Ha az index nem jelölhető, a fájl érintetlen marad, és a hiba látszik.
+/// A `maradek.txt` `index <nev>` sorának naplószövege: a PicasaPy `str(error)`-ja.
+fn mert_index_hiba(nev: &str) -> Result<String, String> {
+    let meres = String::from_utf8(minta("maradek.txt")?).map_err(|h| h.to_string())?;
+    let kezdet = format!("index {nev} ");
+    meres
+        .lines()
+        .find(|sor| sor.starts_with(&kezdet))
+        .and_then(|sor| sor.split_once("naplo='"))
+        .and_then(|(_, tobbi)| tobbi.split_once('\''))
+        .map(|(szoveg, _)| szoveg.to_owned())
+        .ok_or_else(|| format!("nincs mérés: {kezdet}"))
+}
+
+/// Nem nyitható indexnél, mint a PicasaPy-nál, egy kép sem íródik, és egyetlen üzenet jön:
+/// a SQLite saját szövege, előtag és fájlnév nélkül.
 #[test]
-fn hibas_indexnel_a_fajl_erintetlen_es_hiba_jon() -> Result<(), String> {
+fn a_jegy_912_nem_nyithato_indexnel_egy_uzenet_jon_es_egy_kep_sem_irodik() -> Result<(), String> {
     let gyoker = ideiglenes_mappa("hibas-index")?;
-    let kep = gyoker.join("a.jpg");
     let eredeti = minta("bemenet_1.jpg")?;
-    fs::write(&kep, &eredeti).map_err(|h| h.to_string())?;
+    let cel = idopont(2024, 1, 2, 3, 4, 5)?;
+    let koteg: Vec<_> = ["a.jpg", "b.jpg", "c.jpg"]
+        .iter()
+        .map(|nev| (gyoker.join(nev), cel))
+        .collect();
+    for (ut, _) in &koteg {
+        fs::write(ut, &eredeti).map_err(|h| h.to_string())?;
+    }
     let gyorstar = gyoker.join("gyorstar");
     fs::create_dir_all(gyorstar.join(crate::munkasok::INDEX_FAJL)).map_err(|h| h.to_string())?;
 
-    let eredmeny = koteg_iras(
-        &[(kep.clone(), idopont(2024, 1, 2, 3, 4, 5)?)],
-        Some(&gyorstar),
-        |_, _| true,
-    );
+    let eredmeny = koteg_iras(&koteg, Some(&gyorstar), |_, _| true);
 
-    assert_eq!(eredmeny.hibak.len(), 1, "{:?}", eredmeny.hibak);
+    assert_eq!(eredmeny.hibak, [mert_index_hiba("mappa")?]);
     assert!(eredmeny.frissitesek.is_empty());
-    assert_eq!(fs::read(&kep).map_err(|h| h.to_string())?, eredeti);
+    for (ut, _) in &koteg {
+        assert_eq!(fs::read(ut).map_err(|h| h.to_string())?, eredeti);
+    }
     let _ = fs::remove_dir_all(&gyoker);
+    Ok(())
+}
+
+/// A köteg közben elromló index megállítja a köteget: a hátralévő képek érintetlenek.
+#[test]
+fn a_jegy_912_a_koteg_kozben_elromlo_index_megallitja_a_koteget() -> Result<(), String> {
+    let eredeti = minta("bemenet_1.jpg")?;
+    let cel = idopont(2024, 1, 2, 3, 4, 5)?;
+    // az első kép írása után romlik el: egyszer az index írása, egyszer a következő megnyitása
+    for (mappa_neve, kepenkent) in [("romlik-iraskor", false), ("romlik-megnyitaskor", true)] {
+        let (gyoker, kepek, gyorstar, index_ut) = gyujtemeny(
+            mappa_neve,
+            &[
+                ("a.jpg", eredeti.as_slice()),
+                ("b.jpg", eredeti.as_slice()),
+                ("c.jpg", eredeti.as_slice()),
+            ],
+        )?;
+        bejarva(&index_ut, &kepek)?;
+        let romlo = index_ut.clone();
+        if !kepenkent {
+            teszt_indexiras_elott(move || {
+                fs::write(&romlo, b"ez nem adatbazis ".repeat(400)).is_ok()
+            });
+        }
+        let koteg: Vec<_> = ["a.jpg", "b.jpg", "c.jpg"]
+            .iter()
+            .map(|nev| (kepek.join(nev), cel))
+            .collect();
+
+        let eredmeny = koteg_iras(&koteg, Some(&gyorstar), |sorszam, _| {
+            if kepenkent && sorszam == 2 {
+                let _ = fs::remove_file(&index_ut);
+                let _ = fs::create_dir(&index_ut);
+            }
+            true
+        });
+
+        let vart = mert_index_hiba(if kepenkent { "mappa" } else { "szemet" })?;
+        assert_eq!(eredmeny.hibak, [vart], "{mappa_neve}");
+        assert_eq!(eredmeny.frissitesek.len(), 1, "{mappa_neve}");
+        assert_ne!(fs::read(&koteg[0].0).map_err(|h| h.to_string())?, eredeti);
+        for (ut, _) in &koteg[1..] {
+            assert_eq!(
+                fs::read(ut).map_err(|h| h.to_string())?,
+                eredeti,
+                "{mappa_neve}"
+            );
+        }
+        let _ = fs::remove_dir_all(&gyoker);
+    }
     Ok(())
 }
 

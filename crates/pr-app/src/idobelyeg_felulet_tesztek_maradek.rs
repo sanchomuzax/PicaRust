@@ -13,7 +13,7 @@ use crate::felulet_generalt::KeresoAllapot;
 use crate::ures_allapot::tesztek::{vagolap_ir, ProbaOra};
 use crate::{AthelyezesAllapot, IdorendAllapot};
 
-fn maradek_meres() -> Result<String, String> {
+pub(super) fn maradek_meres() -> Result<String, String> {
     fs::read_to_string(picasapy_referencia_fajl("picasapy-idobelyeg/maradek.txt")?)
         .map_err(|h| h.to_string())
 }
@@ -30,7 +30,7 @@ fn parancsszamlalo(proba: &Proba) -> Rc<std::cell::Cell<usize>> {
 }
 
 /// Egy háttéresemény (az export-ablak zárása) a főablakra teszi a fókuszt.
-fn hatteresemeny(proba: &mut Proba) {
+pub(super) fn hatteresemeny(proba: &mut Proba) {
     proba
         .app
         .global::<AthelyezesAllapot>()
@@ -148,7 +148,7 @@ fn a_nyitott_naptar_tab_lepese_es_szokoze_a_picasapy_szerinti() -> Eredmeny {
 }
 
 /// Az időszöveg percei a nap kezdetétől.
-fn percek(szoveg: &str) -> Result<i64, String> {
+pub(super) fn percek(szoveg: &str) -> Result<i64, String> {
     let mut reszek = szoveg.split(':').map(str::parse::<i64>);
     match (reszek.next(), reszek.next()) {
         (Some(Ok(ora)), Some(Ok(perc))) => Ok(ora * 60 + perc),
