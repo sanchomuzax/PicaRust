@@ -426,7 +426,7 @@ fn nyisd(
 /// A képtálca két menüje (#967): a helyi menü a mutatónál, az „Albumhoz adás” menü a gombja
 /// fölött.
 pub(crate) fn talca_menut_nyit(app: &AppWindow, menu: &str, pont: (f32, f32), felfele: bool) {
-    nyisd(app, menu, 1, pont, false);
+    nyisd(app, menu, 1, pont, false, "");
     app.global::<HelyiMenuAllapot>().set_felfele(felfele);
 }
 
