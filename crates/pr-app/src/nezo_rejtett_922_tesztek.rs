@@ -542,120 +542,142 @@ fn az_atnevezett_kep_es_video_adatai_az_uj_neven_megmaradnak() -> Result<(), Str
     })
 }
 
-macro_rules! kell_922 {
-    ($kifejezes:expr) => {
-        match $kifejezes {
-            Ok(ertek) => ertek,
-            Err(hiba) => panic!("{hiba}"),
-        }
-    };
+/// A nézett kép, az új neve és a mappa ini-je.
+fn atnevezesi_utak(pad: &FelsosavProba) -> (PathBuf, PathBuf, PathBuf) {
+    let regi = pad.fotok[0].ut.clone();
+    let uj = regi.with_file_name("kep-0a.jpg");
+    let ini = regi.with_file_name(".picasa.ini");
+    (regi, uj, ini)
 }
 
-fn nagy_vermu_922(proba: impl FnOnce() + Send + 'static) {
-    let szal = std::thread::Builder::new()
-        .stack_size(8 * 1024 * 1024)
-        .spawn(proba);
-    match szal {
-        Ok(szal) => match szal.join() {
-            Ok(()) => {}
-            Err(_) => panic!("a 922-es próba pánikolt"),
+/// A háttérszál eredménye a felületnek: a mentés a fájl átnevezése után ért a lemezre.
+fn keso_mentes_erkezik(
+    pad: &mut FelsosavProba,
+    regi: &Path,
+    ettol: usize,
+    szoveg: &str,
+) -> Result<(), String> {
+    let mentve = crate::kepalairas_mentes::Mentve {
+        keres: crate::kepalairas_mentes::Keres {
+            sorszam: 1,
+            ut: regi.to_path_buf(),
+            ettol,
+            szoveg: szoveg.to_owned(),
         },
-        Err(hiba) => panic!("a 922-es próba szála nem indult el: {hiba}"),
-    }
+        eredmeny: Ok(()),
+        eltunt: true,
+    };
+    pad.proba
+        .kezelo
+        .eredmeny_ki
+        .send(crate::munkasok::Eredmeny::FeliratMentes(mentve))
+        .map_err(|hiba| hiba.to_string())
+}
+
+/// A felirat, ahogy a program a lemezről visszaolvassa: az index a képbe írtat veszi előre.
+fn visszaolvasott_felirat(kep: &Path) -> Result<Option<String>, String> {
+    let tar = crate::kepernyokep::racs_tesztek::TesztMappa::uj("922-visszaolvasas")?;
+    let mappa = kep.parent().ok_or("a képnek nincs mappája")?;
+    let mut index = pr_index::Index::megnyit(&tar.0.join("index.db")).map_err(|h| h.to_string())?;
+    index
+        .frissit(&pr_scan::fa_beolvas(mappa))
+        .map_err(|hiba| hiba.to_string())?;
+    let adatok = index.allapot_adatok().map_err(|hiba| hiba.to_string())?;
+    let (_, adat) = adatok
+        .into_iter()
+        .find(|(ut, _)| ut == kep)
+        .ok_or("a kép nincs az indexben")?;
+    Ok(adat.felirat)
 }
 
 #[test]
-fn a_kulso_atnevezes_az_ini_szakaszt_a_regi_neven_hagyja() {
-    nagy_vermu_922(|| {
-        let mut pad = kell_922!(FelsosavProba::uj("922-kulso-atnevezes-ini"));
-        let regi = pad.fotok[0].ut.clone();
-        let uj = regi.with_file_name("kep-0a.jpg");
-        let mappa = match regi.parent() {
-            Some(mappa) => mappa.to_path_buf(),
-            None => panic!("nincs mappa"),
-        };
-        let ini = mappa.join(".picasa.ini");
-        kell_922!(std::fs::write(
-            &ini,
-            "[kep-0.jpg]\nstar=yes\ncaption=Külső felirat\n",
-        ));
-        kell_922!(adatok_beallitasa(&mut pad, 0, &regi, "Külső felirat"));
+fn a_kulso_atnevezes_az_ini_szakaszt_a_regi_neven_hagyja() -> Result<(), String> {
+    nagy_vermu_proba(|| {
+        let mut pad = FelsosavProba::uj("922-kulso-atnevezes-ini")?;
+        let (regi, uj, ini) = atnevezesi_utak(&pad);
+        std::fs::write(&ini, "[kep-0.jpg]\nstar=yes\n").map_err(|h| h.to_string())?;
+        adatok_beallitasa(&mut pad, 0, &regi, "Régi felirat")?;
+        let ettol = pad.proba.kezelo.allapot.borrow().atnevezesek_szama();
 
-        // más program nevezi át a nézett képet, a változás a háttérből érkezik; a PicasaPy
-        // szinkronja ilyenkor új képnek veszi, az ini-t nem írja át (futó programban mérve)
-        kell_922!(std::fs::rename(&regi, &uj));
-        kell_922!(atnevezes_erkezik(&mut pad, &regi, &uj));
+        // más program nevezi át a nézett képet, miközben a felirat mentése függőben van; a
+        // PicasaPy szinkronja ilyenkor új képnek veszi, az ini-t nem írja át (mérve)
+        std::fs::rename(&regi, &uj).map_err(|h| h.to_string())?;
+        crate::kepalairas_mentes::felirat_mentese(&regi, "Késő felirat")
+            .map_err(|h| h.to_string())?;
+        atnevezes_erkezik(&mut pad, &regi, &uj)?;
+        keso_mentes_erkezik(&mut pad, &regi, ettol, "Késő felirat")?;
+        let uj_ut = uj.clone();
+        pad.proba.varj("a mentés eredménye feldolgozva", |proba| {
+            proba.kezelo.allapot.borrow().felirat_utja(&uj_ut) == "Késő felirat"
+        })?;
         pad.idofuttatas(Duration::from_millis(300));
 
-        let dokumentum = kell_922!(pr_ini::iras::betolt_vagy_ures(&ini));
-        let szakasz = match dokumentum.section("kep-0.jpg") {
-            Some(szakasz) => szakasz,
-            None => panic!("a régi szakasz eltűnt az ini-ből"),
-        };
+        let dokumentum = pr_ini::iras::betolt_vagy_ures(&ini).map_err(|h| h.to_string())?;
+        let szakasz = dokumentum
+            .section("kep-0.jpg")
+            .ok_or("a régi szakasz eltűnt az ini-ből")?;
         assert_eq!(szakasz.get("star"), Some("yes"));
-        assert_eq!(szakasz.get("caption"), Some("Külső felirat"));
+        assert_eq!(szakasz.get("caption"), Some("Késő felirat"));
         assert!(
             dokumentum.section("kep-0a.jpg").is_none(),
             "külső átnevezésnél nem születik új nevű ini-szakasz"
         );
-    });
+        Ok(())
+    })
+}
+
+/// Saját átnevezés a párbeszédben, miközben a felirat mentése még a régi névre fut.
+/// `figyeles_elobb`: a mappafigyelés a mentés eredménye előtt vagy csak utána érkezik.
+fn kesve_irt_felirat_koveti_a_kepet(nev: &'static str, figyeles_elobb: bool) -> Result<(), String> {
+    nagy_vermu_proba(move || {
+        let mut pad = FelsosavProba::uj(nev)?;
+        let (regi, uj, ini) = atnevezesi_utak(&pad);
+        std::fs::write(&ini, "[kep-0.jpg]\nstar=yes\n").map_err(|h| h.to_string())?;
+        // a képben már van beágyazott felirat: ez előzi meg az ini-t
+        crate::kepalairas_mentes::felirat_mentese(&regi, "Régi felirat")
+            .map_err(|h| h.to_string())?;
+        adatok_beallitasa(&mut pad, 0, &regi, "Régi felirat")?;
+        let ettol = pad.proba.kezelo.allapot.borrow().atnevezesek_szama();
+
+        atnevezes_a_parbeszedben(&mut pad, "kep-0a", &uj)?;
+        // a fájl már nincs a régi néven, ezért a késő írás csak a régi ini-szakaszba jut
+        crate::kepalairas_mentes::felirat_mentese(&regi, "Új felirat")
+            .map_err(|h| h.to_string())?;
+        if figyeles_elobb {
+            atnevezes_erkezik(&mut pad, &regi, &uj)?;
+        }
+        keso_mentes_erkezik(&mut pad, &regi, ettol, "Új felirat")?;
+
+        let ini_varj = ini.clone();
+        pad.proba.varj("a régi nevű szakasz eltűnik", |_| {
+            pr_ini::iras::van_szakasz(&ini_varj, "kep-0.jpg").is_ok_and(|van| !van)
+        })?;
+        if !figyeles_elobb {
+            atnevezes_erkezik(&mut pad, &regi, &uj)?;
+        }
+
+        let dokumentum = pr_ini::iras::betolt_vagy_ures(&ini).map_err(|h| h.to_string())?;
+        let szakasz = dokumentum
+            .section("kep-0a.jpg")
+            .ok_or("nincs új nevű szakasz az ini-ben")?;
+        assert_eq!(szakasz.get("star"), Some("yes"));
+        // JPEG-nél a felirat a képbe kerül, mint a PicasaPy-ban
+        assert_eq!(szakasz.get("caption"), None);
+        assert_eq!(visszaolvasott_felirat(&uj)?.as_deref(), Some("Új felirat"));
+        assert_eq!(
+            pad.proba.kezelo.allapot.borrow().felirat_utja(&uj),
+            "Új felirat"
+        );
+        Ok(())
+    })
 }
 
 #[test]
-fn a_felirat_kiirasa_kozbeni_sajat_atnevezes_az_uj_szakaszba_viszi_a_feliratot() {
-    nagy_vermu_922(|| {
-        let mut pad = kell_922!(FelsosavProba::uj("922-felirat-atnevezes"));
-        let regi = pad.fotok[0].ut.clone();
-        let uj = regi.with_file_name("kep-0a.jpg");
-        let mappa = match regi.parent() {
-            Some(mappa) => mappa.to_path_buf(),
-            None => panic!("nincs mappa"),
-        };
-        let ini = mappa.join(".picasa.ini");
-        kell_922!(std::fs::write(&ini, "[kep-0.jpg]\nstar=yes\n"));
-        kell_922!(adatok_beallitasa(&mut pad, 0, &regi, "Régi felirat"));
-        let ettol = pad.proba.kezelo.allapot.borrow().atnevezesek_szama();
+fn a_mappafigyeles_utan_erkezo_mentes_az_uj_nevre_viszi_a_feliratot() -> Result<(), String> {
+    kesve_irt_felirat_koveti_a_kepet("922-figyeles-elobb", true)
+}
 
-        // a program saját átnevezése a párbeszédben: a fájl és a csillag szakasza átkerül
-        kell_922!(atnevezes_a_parbeszedben(&mut pad, "kep-0a", &uj));
-        // a felirat kiírása még a régi névre futott: régi nevű szakasz születik a felirattal,
-        // miközben az új néven már áll a csillag szakasza
-        kell_922!(crate::kepalairas_mentes::felirat_mentese(
-            &regi,
-            "Új felirat",
-        ));
-        kell_922!(atnevezes_erkezik(&mut pad, &regi, &uj));
-        let mentve = crate::kepalairas_mentes::Mentve {
-            keres: crate::kepalairas_mentes::Keres {
-                sorszam: 1,
-                ut: regi.clone(),
-                ettol,
-                szoveg: "Új felirat".to_owned(),
-            },
-            eredmeny: Ok(()),
-        };
-        kell_922!(pad
-            .proba
-            .kezelo
-            .eredmeny_ki
-            .send(crate::munkasok::Eredmeny::FeliratMentes(mentve)));
-
-        let ini_varj = ini.clone();
-        kell_922!(pad.proba.varj("a felirat az új név szakaszában", |_| {
-            pr_ini::iras::betolt_vagy_ures(&ini_varj).is_ok_and(|dokumentum| {
-                dokumentum.section("kep-0a.jpg").is_some_and(|szakasz| {
-                    szakasz.get("caption") == Some("Új felirat")
-                        && szakasz.get("star") == Some("yes")
-                }) && dokumentum.section("kep-0.jpg").is_none()
-            })
-        }));
-        // lemezről újraolvasva is az új név szakaszában áll a felirat és a csillag
-        let dokumentum = kell_922!(pr_ini::iras::betolt_vagy_ures(&ini));
-        let szakasz = match dokumentum.section("kep-0a.jpg") {
-            Some(szakasz) => szakasz,
-            None => panic!("nincs új nevű szakasz az ini-ben"),
-        };
-        assert_eq!(szakasz.get("caption"), Some("Új felirat"));
-        assert_eq!(szakasz.get("star"), Some("yes"));
-    });
+#[test]
+fn a_mappafigyeles_elott_erkezo_mentes_az_uj_nevre_viszi_a_feliratot() -> Result<(), String> {
+    kesve_irt_felirat_koveti_a_kepet("922-mentes-elobb", false)
 }

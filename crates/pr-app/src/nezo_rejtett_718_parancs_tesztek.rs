@@ -176,6 +176,7 @@ fn atnevezes_utan_regi_utra_erkezo_feliratmentes_az_uj_uthoz_ir() -> Result<(), 
             crate::kepalairas_mentes::Mentve {
                 keres,
                 eredmeny: Ok(()),
+                eltunt: true,
             },
         );
 

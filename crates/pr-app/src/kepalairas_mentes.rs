@@ -13,6 +13,9 @@ use std::time::Duration;
 use crate::athelyezes::atmeneti_hiba;
 use crate::munkasok::Eredmeny;
 
+#[path = "kepalairas_atvitel.rs"]
+pub(crate) mod atvitel;
+
 static ATMENETI_SZAMLALO: AtomicU64 = AtomicU64::new(0);
 
 const CSERE_UJRAPROBAK: u32 = 4;
@@ -131,25 +134,65 @@ pub struct Keres {
 pub struct Mentve {
     pub(crate) keres: Keres,
     pub(crate) eredmeny: Result<(), String>,
+    /// Az írás idején a fájl már nem állt a helyén: a felirat a régi néven köthetett ki.
+    pub(crate) eltunt: bool,
+}
+
+/// Az író szál teendője. Egy sorban futnak, ezért egy átvitel nem előz meg frissebb mentést.
+enum Teendo {
+    Mentes(Keres),
+    Atvitel {
+        regi: PathBuf,
+        uj: PathBuf,
+        szoveg: String,
+    },
+}
+
+/// A teendő elvégzése; a visszaadott eredmény a felület szálának szól.
+fn elvegez(teendo: Teendo) -> Option<Mentve> {
+    match teendo {
+        Teendo::Mentes(keres) => {
+            let eredmeny =
+                felirat_mentese(&keres.ut, &keres.szoveg).map_err(|hiba| hiba.to_string());
+            let eltunt = !keres.ut.exists();
+            Some(Mentve {
+                keres,
+                eredmeny,
+                eltunt,
+            })
+        }
+        // csak a hiba megy vissza, a hibasávba; a 0 sorszámhoz nem tartozik függő mentés
+        Teendo::Atvitel { regi, uj, szoveg } => {
+            let hiba = atvitel::felirat_atvitele(&regi, &uj, &szoveg).err()?;
+            Some(Mentve {
+                keres: Keres {
+                    sorszam: 0,
+                    ut: uj,
+                    ettol: 0,
+                    szoveg,
+                },
+                eredmeny: Err(hiba.to_string()),
+                eltunt: false,
+            })
+        }
+    }
 }
 
 /// A feliratokat a kérés sorrendjében író háttérszál. Eldobáskor megvárja a sorban álló
 /// írásokat, ezért a kilépéskor begépelt szöveg sem vész el.
 pub(crate) struct FeliratIro {
-    keresek: Option<Sender<Keres>>,
+    keresek: Option<Sender<Teendo>>,
     szal: Option<JoinHandle<()>>,
 }
 
 impl FeliratIro {
     pub(crate) fn indit(eredmeny_ki: Sender<Eredmeny>) -> Self {
-        let (keresek, be) = mpsc::channel::<Keres>();
+        let (keresek, be) = mpsc::channel::<Teendo>();
         let szal = std::thread::Builder::new()
             .name("felirat-iro".to_owned())
             .spawn(move || {
-                for keres in be {
-                    let eredmeny =
-                        felirat_mentese(&keres.ut, &keres.szoveg).map_err(|hiba| hiba.to_string());
-                    let _ = eredmeny_ki.send(Eredmeny::FeliratMentes(Mentve { keres, eredmeny }));
+                for mentve in be.into_iter().filter_map(elvegez) {
+                    let _ = eredmeny_ki.send(Eredmeny::FeliratMentes(mentve));
                 }
             });
         match szal {
@@ -169,9 +212,18 @@ impl FeliratIro {
 
     /// Hamis, ha az író nem fut, tehát a felirat nem kerül lemezre.
     pub(crate) fn ment(&self, keres: Keres) -> bool {
+        self.sorba(Teendo::Mentes(keres))
+    }
+
+    /// A saját átnevezés után a régi néven kikötött felirat átvitele; hamis, ha az író nem fut.
+    fn atvisz(&self, regi: PathBuf, uj: PathBuf, szoveg: String) -> bool {
+        self.sorba(Teendo::Atvitel { regi, uj, szoveg })
+    }
+
+    fn sorba(&self, teendo: Teendo) -> bool {
         self.keresek
             .as_ref()
-            .is_some_and(|keresek| keresek.send(keres).is_ok())
+            .is_some_and(|keresek| keresek.send(teendo).is_ok())
     }
 }
 
