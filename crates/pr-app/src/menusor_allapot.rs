@@ -39,6 +39,8 @@ pub(super) struct ProgramAllapot {
     pub(super) szoveg_visszavonhato: bool,
     /// Csak olvasható mező: a módosító parancsai tiltottak (#874).
     pub(super) szoveg_csak_olvashato: bool,
+    pub(super) van_masolat: bool,
+    pub(super) van_visszavonas: bool,
     /// A rács bélyegmérete a csúszka szerint.
     pub(super) cella_meret: f32,
     /// A nyitott mappa áthelyezhető-e (#937): a PicasaPy `folderMoveEnabled` szabálya.
@@ -89,6 +91,8 @@ impl ProgramAllapot {
             szoveg_beillesztheto: szoveg.get_beillesztheto(),
             szoveg_visszavonhato: szoveg.get_visszavonhato(),
             szoveg_csak_olvashato: szoveg.get_csak_olvashato(),
+            van_masolat: crate::felulet::effektus_vagolap_felulet::van_masolat(),
+            van_visszavonas: crate::felulet::effektus_vagolap_felulet::van_visszavonas(),
             cella_meret: app.get_cella_meret(),
             aktiv_mappa_athelyezheto: app.get_aktiv_album().is_empty()
                 && megnyitott_mappa(app).is_some_and(|ut| athelyezheto(&ut.to_string_lossy())),

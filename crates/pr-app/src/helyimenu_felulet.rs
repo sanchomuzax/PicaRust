@@ -253,6 +253,7 @@ fn menu_eleme(
         // a dupla kattintás alapértelmezett művelete (`ui-audit-context-menus.md` 2.)
         felkover: FELKOVER_TETELEK.contains(&tetel.azonosito),
         almenu,
+        lejjebb: false,
     }
 }
 
