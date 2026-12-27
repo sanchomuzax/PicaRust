@@ -1,5 +1,6 @@
 //! A felület szálának eseménysora: amit a rács, a menük és a párbeszédek a kezelőnek küldenek.
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 
 pub(crate) enum FeluletiEsemeny {
@@ -22,6 +23,8 @@ pub(crate) enum FeluletiEsemeny {
     ImportUtaniUjratoltes(PathBuf, Vec<PathBuf>),
     LeirasSzerkesztve(usize, String),
     CsillagozottakKijelolese,
+    /// Saját csillagírás után: a kép új állapota; a csillagra szűrt nézet ehhez igazodik (#987).
+    CsillagValtozott(HashMap<PathBuf, bool>),
     /// A rácsból mappára húzott kép (a lenyomott kép és a célmappa, #548).
     AthelyezesKerelem(usize, PathBuf),
     /// Válasz az áthelyezés párbeszédére (`AthelyezesAllapot.valasz`).

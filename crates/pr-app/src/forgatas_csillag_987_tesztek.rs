@@ -80,7 +80,28 @@ fn minta_uzenet(eset: &str, lepes: &str) -> Result<String, String> {
         .ok_or_else(|| format!("nincs ilyen üzenet a referenciában: {elotag}"))
 }
 
+/// A mért `engedely|<eset>|<tétel>|<True|False>` sorok.
+fn minta_engedely(eset: &str) -> Result<Vec<(String, bool)>, String> {
+    let fajl = picasapy_referencia_fajl("picasapy-forgatas-csillag/uzenetek.txt")?;
+    let szoveg = fs::read_to_string(fajl).map_err(|hiba| hiba.to_string())?;
+    let elotag = format!("engedely|{eset}|");
+    Ok(szoveg
+        .lines()
+        .filter_map(|sor| sor.strip_prefix(&elotag)?.split_once('|'))
+        .map(|(azonosito, ertek)| (azonosito.to_owned(), ertek == "True"))
+        .collect())
+}
+
 fn kornyezet(nev: &str, esetek: &[&str]) -> Result<Kornyezet, String> {
+    kornyezet_felkeszitve(nev, esetek, |_| Ok(()))
+}
+
+/// Mint a `kornyezet`, de az indulás előtt a `felkeszites` még átírhatja a képtárat.
+fn kornyezet_felkeszitve(
+    nev: &str,
+    esetek: &[&str],
+    felkeszites: impl FnOnce(&Path) -> Eredmeny,
+) -> Result<Kornyezet, String> {
     allapot_nullazasa();
     let fajl = picasapy_referencia_fajl("picasapy-idobelyeg/bemenet_1.jpg")?;
     let jpg = fs::read(fajl).map_err(|hiba| hiba.to_string())?;
@@ -98,6 +119,7 @@ fn kornyezet(nev: &str, esetek: &[&str]) -> Result<Kornyezet, String> {
             ir(&mappa.join(".picasa.ini"), kezdet.as_bytes())?;
         }
     }
+    felkeszites(&lib)?;
     let (mut proba, orzo) = indit_proba(&gyorstar, &lib)?;
     utemek(&mut proba, 4);
     Ok(Kornyezet {
@@ -243,8 +265,8 @@ fn sorra_kattint(proba: &mut Proba, panel: usize, sor: usize) -> Eredmeny {
     Ok(())
 }
 
-/// Jobb kattintás a ponton, majd a megnyílt helyi menü tétele egérrel, az almenüjén át is.
-fn helyi_valaszt(proba: &mut Proba, (x, y): (f32, f32), azonosito: &str) -> Eredmeny {
+/// Jobb kattintás a ponton: a helyi menü megnyílik és kirajzolódik.
+fn helyi_nyit(proba: &mut Proba, (x, y): (f32, f32)) {
     proba.menupontok.borrow_mut().retain(|m| m.0 == -1);
     let hely = LogicalPosition::new(x, y);
     let ablak = proba.app.window();
@@ -259,7 +281,11 @@ fn helyi_valaszt(proba: &mut Proba, (x, y): (f32, f32), azonosito: &str) -> Ered
     });
     utemek(proba, 2);
     proba.menut_rajzol();
-    let (panel, sor, tiltott) = proba
+}
+
+/// A megnyitott menü tételének panelje, sora és tiltottsága.
+fn menutetel(proba: &Proba, azonosito: &str) -> Result<(usize, usize, bool), String> {
+    proba
         .app
         .global::<MenuAllapot>()
         .get_panelek()
@@ -272,7 +298,13 @@ fn helyi_valaszt(proba: &mut Proba, (x, y): (f32, f32), azonosito: &str) -> Ered
                 .find(|(_, tetel)| tetel.azonosito == azonosito)
                 .map(|(sor, tetel)| (panel, sor, tetel.tiltott))
         })
-        .ok_or_else(|| format!("nincs {azonosito} a megnyitott helyi menüben"))?;
+        .ok_or_else(|| format!("nincs {azonosito} a megnyitott helyi menüben"))
+}
+
+/// Jobb kattintás a ponton, majd a megnyílt helyi menü tétele egérrel, az almenüjén át is.
+fn helyi_valaszt(proba: &mut Proba, pont: (f32, f32), azonosito: &str) -> Eredmeny {
+    helyi_nyit(proba, pont);
+    let (panel, sor, tiltott) = menutetel(proba, azonosito)?;
     if tiltott {
         return Err(format!("a helyi menü {azonosito} tétele szürke"));
     }
@@ -385,9 +417,13 @@ impl Kornyezet {
     }
 
     fn nezoben(&mut self, eset: &str) -> Eredmeny {
+        self.nezoben_kep(eset, "a.jpg")
+    }
+
+    fn nezoben_kep(&mut self, eset: &str, kep: &str) -> Eredmeny {
         let mappa = self.mappa(eset);
-        kijelol(&mut self.proba, &mappa, A)?;
-        let id = idk(&self.proba, &mappa, A)?[0];
+        kijelol(&mut self.proba, &mappa, &[kep])?;
+        let id = idk(&self.proba, &mappa, &[kep])?[0];
         self.proba.app.invoke_kep_megnyitva(id as i32);
         utemek(&mut self.proba, 3);
         assert!(self.proba.app.get_nezo_nyitva(), "{eset}");
@@ -486,15 +522,14 @@ fn a_kep_helyi_menujenek_forgatas_es_csillag_tetele_a_picasapy_szerint_ir() -> E
     // videón a PicasaPy egyik tételt sem szürkíti
     let mappa = k.mappa("video_csillag");
     kijelol(&mut k.proba, &mappa, VIDEO)?;
-    for azonosito in [
-        "contextMenuRotateRight",
-        "contextMenuRotateLeft",
-        "contextMenuAddToStarredPhotos",
-    ] {
-        assert!(
-            crate::menusor_felulet::elerheto(&k.proba.app, azonosito),
-            "{azonosito}"
-        );
+    let id = idk(&k.proba, &mappa, VIDEO)?[0];
+    let pont = k.proba.cella_kozepe(id)?;
+    helyi_nyit(&mut k.proba, pont);
+    let mert = minta_engedely("video_kijelolve")?;
+    assert_eq!(mert.len(), 3, "{mert:?}");
+    for (azonosito, engedelyezett) in mert {
+        let (.., tiltott) = menutetel(&k.proba, &azonosito)?;
+        assert_eq!(!tiltott, engedelyezett, "{azonosito}");
     }
     Ok(())
 }
@@ -670,25 +705,35 @@ fn a_csillagozottak_kijelolese_sora_a_picasapy_menujevel_egyezik() -> Eredmeny {
     let minta = image::open(minta_fajl)
         .map_err(|hiba| hiba.to_string())?
         .into_rgb8();
-    // a PicasaPy panelje 277 px széles, a feliratok azon belül vannak (#943 mérése)
-    let elteres = kepek_osszevetese(
-        &crop_imm(&sajat, x, y, 277, magas).to_image(),
-        &crop_imm(&minta, x, y, 277, magas).to_image(),
-        64,
-    )?;
+    assert!(magas >= 24, "{magas}");
+    let (bal, teto, szeles, mag) = (x, y, 277, magas);
+    let kivag = |kep: &RgbImage| crop_imm(kep, bal, teto, szeles, mag).to_image();
+    let elteres = kepek_osszevetese(&kivag(&sajat), &kivag(&minta), 64)?;
     let sor = format!(
-        "FELULETHUSEG: elo-select-starred terulet={x},{y},277x{magas} kuszob=64 eltero={}/{}\n",
+        "FELULETHUSEG: elo-select-starred terulet={bal},{teto},{szeles}x{mag} kuszob=64 eltero={}/{}\n",
         elteres.eltero_pixel, elteres.osszes_pixel
     );
     std::io::stdout()
         .write_all(sor.as_bytes())
         .map_err(|hiba| hiba.to_string())?;
     assert!(elteres.eltero_pixel * 20 <= elteres.osszes_pixel, "{sor}");
+    // ellenpróba: a felirat nélküli sor (a panel háttere) a küszöbön elbukik
+    let hatter = *minta.get_pixel(x + 270, y + magas / 2);
+    let felirat_nelkul = RgbImage::from_pixel(szeles, mag, hatter);
+    let elteres = kepek_osszevetese(&felirat_nelkul, &kivag(&minta), 64)?;
+    assert!(
+        elteres.eltero_pixel * 20 > elteres.osszes_pixel,
+        "a felirat nélküli sor is átmenne: {}/{}",
+        elteres.eltero_pixel,
+        elteres.osszes_pixel
+    );
     Ok(())
 }
 
+/// Szándékos eltérés (`referencia/README.md`): a PicasaPy írásvédett mappában a forgatásnál, a
+/// tükrözésnél és több kép F4-énél némán nem ír (`vedett|` sorok), a PicaRust mindig szól.
 #[test]
-fn sikertelen_irasnal_a_hibasav_szol() -> Eredmeny {
+fn irasi_hibanal_a_picasapytol_elteroen_mindig_szol_a_hibasav() -> Eredmeny {
     let mut k = kornyezet("987-hiba", &["forgatas_jobbra"])?;
     let mappa = k.mappa("forgatas_jobbra");
     // az ini helyén mappa áll: az írás rendszergazdaként sem sikerülhet
@@ -704,3 +749,6 @@ fn sikertelen_irasnal_a_hibasav_szol() -> Eredmeny {
     }
     Ok(())
 }
+
+#[path = "forgatas_csillag_987_lelet_tesztek.rs"]
+mod lelet;

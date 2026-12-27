@@ -1,0 +1,222 @@
+//! A #987 független leletének próbái: hozzáadó csillagozás, videón a nézőmenü, vetítés, csillagra
+//! szűrt nézet, csoport szerinti kijelölés és a rácsban látszó változás.
+use super::*;
+use crate::felulet::csoportos_szerkesztes_felulet::jelek::{
+    csillagoz_olvasoval, Csillagozas, IniOlvaso,
+};
+use crate::felulet_generalt::KeresoAllapot;
+use crate::DiavetitesAllapot;
+use std::sync::atomic::AtomicBool;
+use std::sync::Arc;
+
+const KOZEP: (f32, f32) = (500.0, 340.0);
+
+#[test]
+fn a_hozzaado_csillagozas_sosem_vesz_le_csillagot() -> Eredmeny {
+    const CSILLAGOS: &str = "[a.jpg]\r\nstar=yes\r\n";
+    let tar = Tar::uj("987-hozzaad")?;
+    let mappa = tar.mappa("mappa")?;
+    let ini_ut = mappa.join(".picasa.ini");
+    // az előszűrés olvasása hibázik
+    let hibas = |_: &Path| -> std::io::Result<pr_ini::IniDocument> {
+        Err(std::io::Error::other("átmeneti hiba"))
+    };
+    // az előszűrés még nem látja a csillagot, mire az írás jön, egy másik program felrakta
+    let kozben = |ut: &Path| {
+        let elotte = pr_ini::iras::betolt_vagy_ures(ut);
+        fs::write(ut, CSILLAGOS).and(elotte)
+    };
+    let esetek: [(&str, &str, IniOlvaso<'_>); 2] =
+        [("hiba", CSILLAGOS, &hibas), ("közben", "", &kozben)];
+    for (eset, kezdet, olvaso) in esetek {
+        fs::write(&ini_ut, kezdet).map_err(|hiba| hiba.to_string())?;
+        csillagoz_olvasoval(
+            &[mappa.join("a.jpg")],
+            Csillagozas::Hozzaad,
+            (&AtomicBool::new(false), &|_, _, _, _| {}),
+            olvaso,
+        );
+        let kapott = fs::read_to_string(&ini_ut).map_err(|hiba| hiba.to_string())?;
+        assert_eq!(kapott, CSILLAGOS, "{eset}");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_nezomenu_forgatasa_videon_nema_a_billentyue_uzen() -> Eredmeny {
+    let mut k = kornyezet("987-video-nezo", &["video_tukrozes"])?;
+    k.nezoben_kep("video_tukrozes", "v.mp4")?;
+    assert!(k.proba.app.get_nezo_aktualis_video());
+    for azonosito in ["viewerMenuRotateRight", "viewerMenuRotateLeft"] {
+        helyi_valaszt(&mut k.proba, KOZEP, azonosito)?;
+        utemek(&mut k.proba, 5);
+        assert_eq!(uzenet(&k.proba), "", "{azonosito}");
+    }
+    k.varj_mintara("video_tukrozes")?;
+    nyom(&mut k.proba, "ctrl+r");
+    let elvart = minta_uzenet("video_es_kep", "ctrl+r")?;
+    uzenetre_var(&mut k.proba, &elvart)
+}
+
+#[test]
+fn vetites_alatt_a_tukrozo_billentyuk_elnek_a_forgato_hallgat() -> Eredmeny {
+    let mut k = kornyezet("987-vetites", &["tukrozes_vizszintes"])?;
+    let mappa = k.mappa("tukrozes_vizszintes");
+    k.proba.kep_kattintas(0, &[])?;
+    kijelol(&mut k.proba, &mappa, AB)?;
+    k.proba.app.global::<DiavetitesAllapot>().invoke_indits();
+    utemek(&mut k.proba, 3);
+    assert!(k.proba.app.global::<DiavetitesAllapot>().get_nyitva());
+    nyom(&mut k.proba, "ctrl+shift+h");
+    k.varj_mintara("tukrozes_vizszintes")?;
+    // a forgató billentyű nem fut: az utána jövő tükrözés mutatja, hogy közben nem íródott más
+    nyom(&mut k.proba, "ctrl+r");
+    nyom(&mut k.proba, "ctrl+shift+v");
+    let elvart = "[a.jpg]\r\nflipped=flipped(3)\r\n[b.jpg]\r\nflipped=flipped(3)\r\n";
+    varj_inire(&mut k.proba, &mappa, Some(elvart))?;
+
+    // kijelölés nélkül a tükrözés üzen, a forgatás hallgat
+    kijelol(&mut k.proba, &mappa, &[])?;
+    nyom(&mut k.proba, "ctrl+r");
+    assert_eq!(uzenet(&k.proba), "");
+    nyom(&mut k.proba, "ctrl+shift+h");
+    let elvart = minta_uzenet("nincs_kijeloles", "ctrl+shift+h")?;
+    assert_eq!(uzenet(&k.proba), elvart);
+    Ok(())
+}
+
+/// A rácsban látszó (szűréssel nem rejtett) képek.
+fn latszok(proba: &Proba) -> Vec<PathBuf> {
+    let allapot = proba.kezelo.allapot.borrow();
+    allapot
+        .fotok
+        .iter()
+        .enumerate()
+        .filter(|(id, _)| allapot.foto_helye(*id).is_some())
+        .map(|(_, foto)| foto.ut.clone())
+        .collect()
+}
+
+#[test]
+fn a_csillag_levetele_utan_a_csillagra_szurt_nezet_azonnal_elejti_a_kepet() -> Eredmeny {
+    const KETTO: &str = "[a.jpg]\r\nstar=yes\r\n[b.jpg]\r\nstar=yes\r\n";
+    let mut k = kornyezet_felkeszitve("987-szurt", &["csillag_menu"], |lib| {
+        let mappa = lib.join("csillag_menu");
+        fs::copy(mappa.join("a.jpg"), mappa.join("c.jpg")).map_err(|hiba| hiba.to_string())?;
+        ir(&mappa.join(".picasa.ini"), KETTO.as_bytes())
+    })?;
+    let mappa = k.mappa("csillag_menu");
+    let [a, b, c] = ["a.jpg", "b.jpg", "c.jpg"].map(|nev| mappa.join(nev));
+    var(&mut k.proba, "a figyelő elindul", |p| {
+        p.kezelo.figyelot_indito_mappak.is_none()
+    })?;
+    // a figyelő nem léphet: a nézet csak az írás utáni frissítéstől változhat
+    let jelzo = Arc::clone(&k.proba.kezelo.figyelo_olvasas);
+    let _zar = jelzo.athelyezes_zar();
+    var(&mut k.proba, "a csillagok beolvasása", |p| {
+        let allapot = p.kezelo.allapot.borrow();
+        allapot.csillag_e(&a) && allapot.csillag_e(&b)
+    })?;
+
+    // a próbakörnyezet nem indít keresőt és nem épít indexet: mint induláskor, itt kell
+    let gyorstar = k.gyorstar.clone();
+    k.proba.kezelo.inditsd_a_keresot(&k.proba.app, &gyorstar);
+    let mappak = pr_scan::fa_beolvas_kizarasokkal(&k.lib, &[]);
+    k.proba.kezelo.kereses.borrow_mut().mappak_valtoztak(mappak);
+
+    // csillagkeresés
+    k.proba.app.global::<KeresoAllapot>().invoke_gomb_nyomva(0);
+    var(&mut k.proba, "a csillagos találatok", |p| {
+        latszok(p) == [a.clone(), b.clone()]
+    })?;
+    kijelol(&mut k.proba, &mappa, &["b.jpg"])?;
+    nyom(&mut k.proba, "f4");
+    var(&mut k.proba, "a csillagkeresésből kiesik", |p| {
+        latszok(p) == [a.clone()]
+    })?;
+    k.proba.app.global::<KeresoAllapot>().invoke_gomb_nyomva(0);
+    var(&mut k.proba, "a teljes rács", |p| {
+        latszok(p) == [a.clone(), b.clone(), c.clone()]
+    })?;
+
+    // a Csillagozott képek album
+    k.proba.app.invoke_album_valasztva("]star".into());
+    var(&mut k.proba, "az album a maradék képpel", |p| {
+        latszok(p) == [a.clone()]
+    })?;
+    kijelol(&mut k.proba, &mappa, A)?;
+    nyom(&mut k.proba, "f4");
+    var(&mut k.proba, "az albumból kiesik", |p| {
+        latszok(p).is_empty()
+    })?;
+    let elvart = "[a.jpg]\r\n[b.jpg]\r\n";
+    varj_inire(&mut k.proba, &mappa, Some(elvart))
+}
+
+#[test]
+fn a_csillagozottak_kijelolese_csak_a_sajat_csoportban_jelol() -> Eredmeny {
+    let esetek = ["csillag_menu", "csillag_menu_mar_csillagos"];
+    let mut k = kornyezet("987-ket-mappa", &esetek)?;
+    let mappak = esetek.map(|eset| k.mappa(eset));
+    var(&mut k.proba, "a csillagok beolvasása", |p| {
+        let allapot = p.kezelo.allapot.borrow();
+        mappak.iter().all(|m| allapot.csillag_e(&m.join("b.jpg")))
+    })?;
+    for mappa in &mappak {
+        kijelol(&mut k.proba, mappa, A)?;
+        let elvart = idk(&k.proba, mappa, &["b.jpg"])?;
+        k.proba.menupont_kattintas("menuEdit", "select-starred")?;
+        var(&mut k.proba, "a csoport csillagosai", |p| {
+            p.kijelolt() == elvart
+        })?;
+    }
+    Ok(())
+}
+
+/// A bélyegkép két felének színe: eredeti állásban (piros, kék), illetve tükrözve.
+fn allas(proba: &Proba, id: usize) -> Option<(bool, bool)> {
+    let kep = proba.kezelo.allapot.borrow_mut().cella(id).kep.to_rgb8()?;
+    let (szeles, magas) = (kep.width() as usize, kep.height() as usize);
+    let pixel = |x: usize| kep.as_slice()[magas / 2 * szeles + x];
+    let piros = |p: slint::Rgb8Pixel| p.r > 180 && p.b < 80;
+    let kek = |p: slint::Rgb8Pixel| p.b > 180 && p.r < 80;
+    let (bal, jobb) = (pixel(szeles / 4), pixel(3 * szeles / 4));
+    Some((piros(bal) && kek(jobb), kek(bal) && piros(jobb)))
+}
+
+#[test]
+fn a_tukrozott_belyegkep_es_a_levett_csillag_rogton_latszik() -> Eredmeny {
+    let mut k = kornyezet_felkeszitve("987-belyeg", &["tukrozes_vizszintes"], |lib| {
+        let kep = RgbImage::from_fn(320, 240, |x, _| {
+            image::Rgb(if x < 160 {
+                [230, 20, 20]
+            } else {
+                [20, 20, 230]
+            })
+        });
+        kep.save(lib.join("tukrozes_vizszintes").join("a.jpg"))
+            .map_err(|hiba| hiba.to_string())
+    })?;
+    belyegkepekkel(&k.proba, &k.gyorstar);
+    let mappa = k.mappa("tukrozes_vizszintes");
+    let id = idk(&k.proba, &mappa, A)?[0];
+    var(&mut k.proba, "az eredeti bélyegkép", |p| {
+        allas(p, id) == Some((true, false))
+    })?;
+    kijelol(&mut k.proba, &mappa, A)?;
+    nyom(&mut k.proba, "ctrl+shift+h");
+    var(&mut k.proba, "a tükrözött bélyegkép", |p| {
+        allas(p, id) == Some((false, true))
+    })?;
+
+    // a csillag levétele a cellán és a fejléc gombján is látszik
+    let tiltott = fejlec_csillaggombja(&k.proba)?;
+    nyom(&mut k.proba, "f4");
+    var(&mut k.proba, "a csillag a cellán", |p| cella(p, id).2)?;
+    nyom(&mut k.proba, "f4");
+    var(&mut k.proba, "a levett csillag a cellán", |p| {
+        !cella(p, id).2
+    })?;
+    assert_eq!(fejlec_csillaggombja(&k.proba)?, tiltott);
+    Ok(())
+}

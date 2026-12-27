@@ -6,10 +6,13 @@ use super::{csoportok, koteg, nev, tajekoztatas, CsoportosParancs, Haladas, Kesz
 use crate::elrendezes::SorTipus;
 use crate::gyorsbill::ParancsAzonosito;
 use crate::racsmodell::Allapot;
-use crate::AppWindow;
+use crate::{AppWindow, DiavetitesAllapot};
+use pr_ini::IniDocument;
+use slint::ComponentHandle;
 use std::cell::RefCell;
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::io;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
 /// Kijelölés nélkül a forgatás és a tükrözés billentyűje ezt írja ki.
@@ -50,14 +53,23 @@ pub(crate) fn billentyu_parancsa(parancs: ParancsAzonosito) -> Option<CsoportosP
     }
 }
 
-/// Célkép nélkül a forgatás és a tükrözés billentyűje üzen, a csillagé nem csinál semmit.
+/// Célkép nélkül a forgatás és a tükrözés billentyűje üzen, a csillagé nem csinál semmit. A
+/// forgatóé vetítés alatt nem fut (PicasaPy `shortcutRotateRight`), a tükrözőé igen.
 pub(crate) fn cel_nelkul(app: &AppWindow, billentyu: &str) {
-    if matches!(
-        billentyu,
-        "Ctrl+R" | "Ctrl+Shift+R" | "Ctrl+Shift+H" | "Ctrl+Shift+V"
-    ) {
+    let uzen = match billentyu {
+        "Ctrl+Shift+H" | "Ctrl+Shift+V" => true,
+        "Ctrl+R" | "Ctrl+Shift+R" => !app.global::<DiavetitesAllapot>().get_nyitva(),
+        _ => false,
+    };
+    if uzen {
         tajekoztatas(app, NINCS_KEP_SZOVEG);
     }
+}
+
+/// A PicasaPy nézőmenüjének forgatása videón némán visszatér (`rotateRight`); a billentyűé üzen.
+pub(crate) fn nema_videon(app: &AppWindow, azonosito: &str) -> bool {
+    matches!(azonosito, "viewerMenuRotateRight" | "viewerMenuRotateLeft")
+        && app.get_nezo_aktualis_video()
 }
 
 /// A `flipped=` jelzőbitjeinek váltása. A nullára váltott, meglévő sor üresen marad, időbélyeg
@@ -80,16 +92,19 @@ pub(super) fn tukroz(utak: &[PathBuf], bit: u8, jel: &AtomicBool, haladas: &Hala
     })
 }
 
+/// Az előszűrés ini-olvasója; a próba a hibáját és a közben érkező idegen írást játssza el vele.
+pub(super) type IniOlvaso<'a> = &'a dyn Fn(&Path) -> io::Result<IniDocument>;
+
 /// Azok a képek, amelyeken még nincs csillag; az olvashatatlan ini-jű mappa képei maradnak, hogy
 /// az írás a hibát jelezze.
-fn csillag_nelkuliek(utak: &[PathBuf]) -> Vec<PathBuf> {
+fn csillag_nelkuliek(utak: &[PathBuf], olvas: IniOlvaso<'_>) -> Vec<PathBuf> {
     let Ok(mappak) = csoportok(utak) else {
         return utak.to_vec();
     };
     mappak
         .into_iter()
         .flat_map(|(mappa, kepek)| {
-            let ini = pr_ini::iras::betolt_vagy_ures(&mappa.join(".picasa.ini")).ok();
+            let ini = olvas(&mappa.join(".picasa.ini")).ok();
             kepek.into_iter().filter(move |ut| {
                 !ini.as_ref()
                     .is_some_and(|ini| pr_ini::mezok::photo_fields(ini, &nev(ut)).star)
@@ -106,33 +121,46 @@ pub(super) fn csillagoz(
     jel: &AtomicBool,
     haladas: &Haladas<'_>,
 ) -> Kesz {
+    csillagoz_olvasoval(
+        utak,
+        mod_ertek,
+        (jel, haladas),
+        &pr_ini::iras::betolt_vagy_ures,
+    )
+}
+
+/// A `csillagoz` az előszűrés cserélhető olvasójával.
+pub(super) fn csillagoz_olvasoval(
+    utak: &[PathBuf],
+    mod_ertek: Csillagozas,
+    folyamat: (&AtomicBool, &Haladas<'_>),
+    olvas: IniOlvaso<'_>,
+) -> Kesz {
     let celok = match mod_ertek {
         Csillagozas::Valt => utak.to_vec(),
         // a már csillagos kép mappája nem is íródik
-        Csillagozas::Hozzaad => csillag_nelkuliek(utak),
+        Csillagozas::Hozzaad => csillag_nelkuliek(utak, olvas),
     };
     let egyetlen = utak.len() == 1;
     let allapotok: RefCell<HashMap<PathBuf, bool>> = RefCell::default();
-    let kesz = koteg(
-        &celok,
-        false,
-        None,
-        false,
-        (jel, haladas),
-        &|regi, uj, ut| {
-            let nev = nev(ut);
-            let csillagos = pr_ini::mezok::photo_fields(regi, &nev).star;
-            let uj = if !csillagos {
-                uj.ertek_beallitva(&nev, "star", "yes")?
-            } else if egyetlen {
-                uj.kulcs_torolve_fejlec_marad(&nev, "star")?
-            } else {
-                uj.kulcs_torolve(&nev, "star")?
-            };
-            allapotok.borrow_mut().insert(ut.to_path_buf(), !csillagos);
-            Ok((uj, true, None))
-        },
-    );
+    let kesz = koteg(&celok, false, None, false, folyamat, &|regi, uj, ut| {
+        let nev = nev(ut);
+        let csillagos = pr_ini::mezok::photo_fields(regi, &nev).star;
+        // a hozzáadás sosem vesz le: az előszűrés hibája vagy egy közben érkező idegen
+        // csillag után is megmarad a meglévő
+        if csillagos && mod_ertek == Csillagozas::Hozzaad {
+            return Ok((uj, false, None));
+        }
+        let uj = if !csillagos {
+            uj.ertek_beallitva(&nev, "star", "yes")?
+        } else if egyetlen {
+            uj.kulcs_torolve_fejlec_marad(&nev, "star")?
+        } else {
+            uj.kulcs_torolve(&nev, "star")?
+        };
+        allapotok.borrow_mut().insert(ut.to_path_buf(), !csillagos);
+        Ok((uj, true, None))
+    });
     // csak a ténylegesen kiírt képek új állapota megy tovább
     let mut csillagok = allapotok.into_inner();
     csillagok.retain(|ut, _| kesz.utak.contains(ut));

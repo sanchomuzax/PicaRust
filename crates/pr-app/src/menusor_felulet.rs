@@ -249,8 +249,9 @@ fn torles_engedelyezett(album: bool, nezo: bool, kijeloles: bool) -> bool {
 fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
     match parancs {
         Parancs::Kilepes | Parancs::Gyujtemeny(_) | Parancs::CsillagozottakKijelolese => true,
-        // a PicasaPy helyi menüje sosem szürkíti; a billentyű célképét a kötéstábla dönti el
-        Parancs::KepJel(_) => !allapot.diavetites_fut,
+        // a helyi menü sosem szürke, a billentyű célképét a kötéstábla dönti el; vetítés alatt
+        // a PicasaPy-ban csak a tükrözés billentyűje él
+        Parancs::KepJel(p) => !allapot.diavetites_fut || matches!(p, CsoportosParancs::Tukrozes(_)),
         // a jobb kattintás kijelölése a következő ütemben érvényesül, ezért ott nem feltétel
         Parancs::UjMappaba(helyi) => {
             if allapot.nezo_nyitva {
@@ -752,7 +753,8 @@ pub fn bekot_kilepessel(app: &AppWindow, kilep: impl Fn() + 'static) {
     let (gyenge, menubol) = (app.as_weak(), Rc::clone(&kilep));
     menu.on_valasztva(move |azonosito| {
         let Some(app) = gyenge.upgrade() else { return };
-        if let Some(parancs) = tetel_parancsa(&azonosito) {
+        let parancs = tetel_parancsa(&azonosito).filter(|_| !jelek::nema_videon(&app, &azonosito));
+        if let Some(parancs) = parancs {
             vegrehajt(&app, parancs, menubol.as_ref());
         }
     });
