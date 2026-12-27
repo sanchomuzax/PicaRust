@@ -19,9 +19,16 @@ fn kozepsoszinu(proba: &Proba) -> Result<[u8; 3], String> {
         .get_nezo_filmszalag()
         .row_data(3)
         .ok_or("hiányzik a filmszalag középső cellája")?;
-    let kep = cella.kep.to_rgb8().ok_or("a középső bélyegkép még nem kész")?;
+    let kep = cella
+        .kep
+        .to_rgb8()
+        .ok_or("a középső bélyegkép még nem kész")?;
     if kep.width() < 4 || kep.height() < 4 {
-        return Err(format!("túl kicsi középső bélyegkép: {}x{}", kep.width(), kep.height()));
+        return Err(format!(
+            "túl kicsi középső bélyegkép: {}x{}",
+            kep.width(),
+            kep.height()
+        ));
     }
     let x = kep.width() / 4;
     let y = kep.height() / 4;
@@ -31,11 +38,9 @@ fn kozepsoszinu(proba: &Proba) -> Result<[u8; 3], String> {
 }
 
 fn kurzort_kivezet(proba: &mut Proba) {
-    proba
-        .ablak
-        .dispatch_event(WindowEvent::PointerMoved {
-            position: LogicalPosition::new(950.0, 650.0),
-        });
+    proba.ablak.dispatch_event(WindowEvent::PointerMoved {
+        position: LogicalPosition::new(950.0, 650.0),
+    });
     utemek(proba, 2);
 }
 
@@ -61,9 +66,11 @@ fn a_nezoi_tukrozes_a_filmszalagot_frissiti_a_nagy_kepet_nem() -> Eredmeny {
         .to_vec();
     nyom(&mut k.proba, "ctrl+shift+h");
     k.varj_mintara("nezo_tukrozes")?;
-    var(&mut k.proba, "a filmszalag bélyegképének tükrözése", |p| {
-        kozepsoszinu(p).is_ok_and(|szin| u16::from(szin[1]) > u16::from(szin[0]) * 2)
-    })?;
+    var(
+        &mut k.proba,
+        "a filmszalag bélyegképének tükrözése",
+        |p| kozepsoszinu(p).is_ok_and(|szin| u16::from(szin[1]) > u16::from(szin[0]) * 2),
+    )?;
     assert_eq!(
         k.proba
             .app
@@ -106,16 +113,21 @@ fn menu_sor_kivagasa(
     let tetelek = &panel_adat.tetelek;
     let jobbra = tetelek
         .iter()
-        .position(|tetel| tetel.azonosito == "contextMenuRotateRight"
-            || tetel.azonosito == "viewerMenuRotateRight")
+        .position(|tetel| {
+            tetel.azonosito == "contextMenuRotateRight"
+                || tetel.azonosito == "viewerMenuRotateRight"
+        })
         .ok_or("a forgatás jobbra sora hiányzik")?;
     if jobbra != forgatas_sor {
-        return Err(format!("a mért {azonosito} sor indexe eltér: {forgatas_sor} != {jobbra}"));
+        return Err(format!(
+            "a mért {azonosito} sor indexe eltér: {forgatas_sor} != {jobbra}"
+        ));
     }
     let balra_forgat = tetelek
         .iter()
-        .position(|tetel| tetel.azonosito == "contextMenuRotateLeft"
-            || tetel.azonosito == "viewerMenuRotateLeft")
+        .position(|tetel| {
+            tetel.azonosito == "contextMenuRotateLeft" || tetel.azonosito == "viewerMenuRotateLeft"
+        })
         .ok_or("a forgatás balra sora hiányzik")?;
     let felso = (0..forgatas_sor)
         .rev()
@@ -149,10 +161,12 @@ fn menu_sor_kivagasa(
         let sav_y = (y.round() as i32 + eltol) as u32;
         let sajat = crop_imm(kep, sav_x, sav_y, sav_szel, mag).to_image();
         let elteres = kepek_osszevetese(&sajat, &picasapy, 64)?;
-        let jobb = legjobb.as_ref().is_none_or(|(_, legjobb_eltol, legjobb_elt)| {
-            (elteres.eltero_pixel, eltol.abs())
-                < (legjobb_elt.eltero_pixel, legjobb_eltol.abs())
-        });
+        let jobb = legjobb
+            .as_ref()
+            .is_none_or(|(_, legjobb_eltol, legjobb_elt)| {
+                (elteres.eltero_pixel, eltol.abs())
+                    < (legjobb_elt.eltero_pixel, legjobb_eltol.abs())
+            });
         if jobb {
             legjobb = Some((sav_y, eltol, elteres));
         }
@@ -160,10 +174,7 @@ fn menu_sor_kivagasa(
     let (sav_y, _, elteres) = legjobb.ok_or("nem készült menükép-összevetés")?;
     let sor = format!(
         "FELULETHUSEG: {nev} terulet={sav_x},{},{}x{mag} kuszob=64 eltero={}/{}",
-        sav_y,
-        elteres.szelesseg,
-        elteres.eltero_pixel,
-        elteres.osszes_pixel
+        sav_y, elteres.szelesseg, elteres.eltero_pixel, elteres.osszes_pixel
     );
     std::io::stdout()
         .write_all(format!("{sor}\n").as_bytes())
@@ -205,7 +216,9 @@ fn racs_menu_magassag_merese(k: &mut Kornyezet, magassag: u32) -> Eredmeny {
     kurzort_kivezet(&mut k.proba);
     let racs = ablakkep(&k.proba)?;
     let racs_ref = picasapy_referencia_fajl("picasapy-vissza-873/racs-menu.png")?;
-    let racs_ref = image::open(racs_ref).map_err(|hiba| hiba.to_string())?.into_rgb8();
+    let racs_ref = image::open(racs_ref)
+        .map_err(|hiba| hiba.to_string())?
+        .into_rgb8();
     menu_sor_kivagasa(
         &k.proba,
         "contextMenuRotateRight",
@@ -230,7 +243,9 @@ fn nezo_menu_magassag_merese(k: &mut Kornyezet, magassag: u32) -> Eredmeny {
     kurzort_kivezet(&mut k.proba);
     let nezo = ablakkep(&k.proba)?;
     let nezo_ref = picasapy_referencia_fajl("picasapy-vissza-873/nezo-menu.png")?;
-    let nezo_ref = image::open(nezo_ref).map_err(|hiba| hiba.to_string())?.into_rgb8();
+    let nezo_ref = image::open(nezo_ref)
+        .map_err(|hiba| hiba.to_string())?
+        .into_rgb8();
     menu_sor_kivagasa(
         &k.proba,
         "viewerMenuRotateRight",

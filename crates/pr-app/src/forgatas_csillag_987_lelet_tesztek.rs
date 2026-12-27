@@ -220,3 +220,65 @@ fn a_tukrozott_belyegkep_es_a_levett_csillag_rogton_latszik() -> Eredmeny {
     assert_eq!(fejlec_csillaggombja(&k.proba)?, tiltott);
     Ok(())
 }
+
+fn minta_hibasav(eset: &str, lepes: &str) -> Result<String, String> {
+    let fajl = picasapy_referencia_fajl("picasapy-forgatas-csillag/uzenetek.txt")?;
+    let szoveg = fs::read_to_string(fajl).map_err(|hiba| hiba.to_string())?;
+    let elotag = format!("hibasav_szoveg|{eset}|{lepes}|");
+    szoveg
+        .lines()
+        .find_map(|sor| sor.strip_prefix(&elotag))
+        .map(str::to_owned)
+        .ok_or_else(|| format!("nincs ilyen hibasáv-minta: {elotag}"))
+}
+
+fn hibasav_normalizalasa(szoveg: &str, mappa: &Path) -> String {
+    let mappa = mappa.to_string_lossy().replace('\\', "/");
+    szoveg.replace('\\', "/").replace(&mappa, "<MAPPA>")
+}
+
+/// A PicasaPy írási hibánál csak egy kép F4-es csillagozásakor mutat hibasávot.
+#[test]
+fn irasi_hibanal_a_hibasav_a_picasapy_szerint_latszik() -> Eredmeny {
+    let mut k = kornyezet("987-hiba", &["forgatas_jobbra"])?;
+    let mappa = k.mappa("forgatas_jobbra");
+    // az ini helyén mappa áll: az írás rendszergazdaként sem sikerülhet
+    fs::create_dir(mappa.join(".picasa.ini")).map_err(|hiba| hiba.to_string())?;
+    for (lepes, kepek, hibasav_latszik) in [
+        ("ctrl+r", A, false),
+        ("ctrl+shift+h", A, false),
+        ("f4", AB, false),
+        ("f4", A, true),
+    ] {
+        k.proba.app.global::<HibasavAllapot>().set_szoveg("".into());
+        kijelol(&mut k.proba, &mappa, kepek)?;
+        let kesz_elotte = crate::felulet::csoportos_szerkesztes_felulet::teszt_kesz_sorszam();
+        nyom(&mut k.proba, lepes);
+        var(&mut k.proba, "az írási hiba feldolgozása", |_| {
+            crate::felulet::csoportos_szerkesztes_felulet::teszt_kesz_sorszam() > kesz_elotte
+        })?;
+        let szoveg = k
+            .proba
+            .app
+            .global::<HibasavAllapot>()
+            .get_szoveg()
+            .to_string();
+        assert_eq!(
+            !szoveg.is_empty(),
+            hibasav_latszik,
+            "{lepes}, {} kijelölt kép: {szoveg:?}",
+            kepek.len()
+        );
+        if hibasav_latszik {
+            let minta = minta_hibasav("1_kep_ini_mappa", "f4")?;
+            let kapott = hibasav_normalizalasa(&szoveg, &mappa);
+            if cfg!(windows) {
+                // Windowson a rendszer szövege más, a hibás fájl útja ugyanaz
+                assert!(kapott.ends_with(": '<MAPPA>/.picasa.ini'"), "{kapott}");
+            } else {
+                assert_eq!(kapott, minta);
+            }
+        }
+    }
+    Ok(())
+}

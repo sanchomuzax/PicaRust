@@ -9,7 +9,7 @@ use crate::racsmodell::Allapot;
 use crate::{AppWindow, EffektAllapot, HibasavAllapot, MenuAllapot, TarsitasAllapot};
 use pr_ini::{IniDocument, IniError};
 use slint::{ComponentHandle, Timer, TimerMode};
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -27,11 +27,11 @@ const VIDEO_SZOVEG: &str = "Néhány képet nem sikerült módosítani a fájlt�
 const FORGATAS_SZOVEG: &str = "Egy vagy több képet nem lehetett elforgatni a fájltípus miatt.";
 #[cfg(test)]
 thread_local! {
-    static TESZT_KESZ_JELZES: Cell<u64> = const { Cell::new(0) };
+    static TESZT_KESZ_JELZES: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
 }
 #[cfg(test)]
 pub(super) fn teszt_kesz_sorszam() -> u64 {
-    TESZT_KESZ_JELZES.with(Cell::get)
+    TESZT_KESZ_JELZES.with(std::cell::Cell::get)
 }
 #[cfg(test)]
 fn teszt_kesz_jelzes_novelese() {

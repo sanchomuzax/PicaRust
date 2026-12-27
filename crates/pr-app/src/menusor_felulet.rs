@@ -19,12 +19,11 @@ use crate::menusor;
 use crate::szovegmenu_felulet::{self, SzovegParancs};
 use crate::{
     naplo, AppWindow, AthelyezesAllapot, DiavetitesAllapot, GyujtemenyAllapot, HelyiMenuAllapot,
-    IdorendAllapot, MentesAllapot, MenuAllapot, NezetMenuAllapot,
-    TarsitasAllapot,
+    IdorendAllapot, MentesAllapot, MenuAllapot, NezetMenuAllapot, TarsitasAllapot,
 };
+pub(crate) use panelek::menu_sugo;
 use panelek::menuk;
 pub use panelek::mnemonik_nelkul;
-pub(crate) use panelek::menu_sugo;
 
 #[path = "menusor_panelek.rs"]
 mod panelek;
