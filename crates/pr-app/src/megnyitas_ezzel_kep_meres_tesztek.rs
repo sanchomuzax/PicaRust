@@ -16,10 +16,10 @@
 //!    PicasaPy `PicasaMenu`-je a rejtett tételeket is beleméri (a legszélesebb rejtett tétel az
 //!    "Eltávolítás az Emberek albumból", 277,6 px). Most a PicaRust is beleméri őket, ezért az
 //!    almenü ugyanott nyílik, a gyorsbillentyűk és a nyilak is ugyanoda esnek.
-//! 2. (maszkolva) Tizenegy sor (Forgatás, Elrejtés, Áthelyezés, Mappa felosztása, Fájl
-//!    megnyitása, Keresés a lemezen, Törlés a lemezről, Teljes elérési út másolása, Arcok
-//!    alaphelyzetbe állítása, Tulajdonságok) szürkén, letiltva rajzolódik, mert a műveletük még
-//!    nincs bekötve; a PicasaPy-ban engedélyezettek. A bekötésük a saját funkciójegyeiké, ezért
+//! 2. (maszkolva) Kilenc sor (Elrejtés, Áthelyezés, Mappa felosztása, Fájl megnyitása, Keresés
+//!    a lemezen, Törlés a lemezről, Teljes elérési út másolása, Arcok alaphelyzetbe állítása,
+//!    Tulajdonságok) rajzolódhat szürkén, letiltva, mert a műveletük még nincs bekötve; a
+//!    PicasaPy-ban engedélyezettek. A két forgatás sor a #987 óta él, és a mérésben marad. A bekötésük a saját funkciójegyeiké, ezért
 //!    a mérés ezeket a sorokat mindkét képen kimaszkolja, és a nevezőből is kiveszi. A maszk
 //!    azokból a PicaRust-ban letiltott sorokból áll, amelyeknek a betűje a PicasaPy képén sötét
 //!    (engedélyezett), így a bekötésekkel magától szűkül. Öt sor (Összes szerkesztés
@@ -178,9 +178,7 @@ struct TiltottSor {
 
 /// Csak a bekötetlen, a PicasaPy-ban aktív műveletek maszkolhatók. A lista a funkciójegyekkel
 /// párhuzamosan szűkül, az ettől eltérő új tiltott sor viszont nem tűnhet el a mérésből.
-const MASZKOLHATO_AZONOSITOK: [&str; 9] = [
-    "contextMenuRotateRight",
-    "contextMenuRotateLeft",
+const MASZKOLHATO_AZONOSITOK: [&str; 7] = [
     "contextMenuHide",
     "contextMenuSplitFolder",
     "contextMenuOpenFile",
@@ -200,9 +198,7 @@ const PICASAPYBAN_IS_LETILTOTT: [&str; 5] = [
 ];
 
 /// A jelenleg PicaRustban szürkített képmenüsorok; a teszt az azonosítójukat is őrzi.
-const LEHETO_LETILTOTT_AZONOSITOK: [&str; 14] = [
-    "contextMenuRotateRight",
-    "contextMenuRotateLeft",
+const LEHETO_LETILTOTT_AZONOSITOK: [&str; 12] = [
     "contextMenuUndoAllEdits",
     "contextMenuHide",
     "contextMenuSplitFolder",

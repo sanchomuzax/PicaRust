@@ -195,6 +195,15 @@ impl AlbumLista {
         self
     }
 
+    /// Ugyanez a lista, a megadott képek nélkül a Csillagozott képek albumban.
+    pub(crate) fn csillag_nelkul(mut self, kepek: &HashSet<&Path>) -> Self {
+        let csillagozott = |sor: &&mut AlbumSor| sor.tipus == AlbumSorTipus::Csillagozott;
+        for sor in self.albumok.iter_mut().filter(csillagozott) {
+            sor.tagok.retain(|ut| !kepek.contains(ut.as_path()));
+        }
+        self
+    }
+
     /// Ugyanez a lista a rejtett képek útvonalaival.
     pub fn rejtettekkel(self, rejtettek: HashSet<PathBuf>) -> Self {
         Self {
