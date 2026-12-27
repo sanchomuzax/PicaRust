@@ -66,13 +66,7 @@ impl SzinFeltoltes {
 
     /// Hiányos gyorsítótár: a sáv megjelenik, és ha még nem fut, elindul a besorolás.
     pub(super) fn hiany(&mut self, app: &AppWindow, kesz: u64, osszes: u64) {
-        let kerheti = match self.oka {
-            KeresOka::Felhasznalo => true,
-            KeresOka::Valtozas => self.munkas.is_none(),
-            KeresOka::Frissites => false,
-        };
-        // a Leállítás után a még úton lévő válasz sem hozza vissza a sávot, csak új saját keresés
-        if self.leallitva || !kerheti {
+        if !self.kerheti() {
             return;
         }
         mutat(app, kesz, osszes);
@@ -81,6 +75,23 @@ impl SzinFeltoltes {
         }
         app.global::<HibasavAllapot>()
             .set_szinindex_aktiv(self.munkas.is_some());
+    }
+
+    /// Csak az átlagos színek hiányoznak: a keresés teljes, ezért a pótlás sáv nélkül fut (#935).
+    pub(super) fn potlas(&mut self) {
+        if self.kerheti() && self.munkas.is_none() {
+            self.indit();
+        }
+    }
+
+    /// A Leállítás után a még úton lévő válasz sem indít semmit, csak új saját keresés.
+    fn kerheti(&self) -> bool {
+        let oka_szerint = match self.oka {
+            KeresOka::Felhasznalo => true,
+            KeresOka::Valtozas => self.munkas.is_none(),
+            KeresOka::Frissites => false,
+        };
+        oka_szerint && !self.leallitva
     }
 
     fn indit(&mut self) {

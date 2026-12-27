@@ -43,6 +43,8 @@ export global HelyiMenuAllapot {
     // a kép sorszáma, kijelölt-e, és a mutató helye
     callback kep-kerve(int, bool, length, length);
     callback mappa-kerve(length, length);
+    // a rácsból: csak a `mappa-ut` ismert (üresen a kiválasztott mappa a cél), a többit a modell adja
+    callback racs-mappa-kerve(length, length);
     // a néző jobb kattintása: a mutató helye
     callback nezo-kerve(length, length);
 }
