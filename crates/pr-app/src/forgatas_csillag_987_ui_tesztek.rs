@@ -97,6 +97,23 @@ fn a_nezoi_csillagallapot_azonnal_frissul() -> Eredmeny {
     })
 }
 
+/// Egy menüsor szövegének bal és jobb széle és képpontjainak száma a sáv képén.
+fn szoveg_merete(sav: &RgbImage, teteje: u32) -> Option<(u32, u32, u32)> {
+    const SOR_MAG: u32 = 27;
+    let hatter = *sav.get_pixel(0, teteje + 3);
+    let mut szoveg: Option<(u32, u32, u32)> = None;
+    for y in teteje + 1..(teteje + 1 + SOR_MAG).min(sav.height()) {
+        for x in 0..sav.width() {
+            let pixel = sav.get_pixel(x, y);
+            if (0..3).any(|szin| pixel[szin].abs_diff(hatter[szin]) > 64) {
+                let (bal, jobb, darab) = szoveg.unwrap_or((x, x, 0));
+                szoveg = Some((bal.min(x), jobb.max(x), darab + 1));
+            }
+        }
+    }
+    szoveg
+}
+
 fn menu_sor_kivagasa(
     proba: &Proba,
     azonosito: &str,
@@ -145,10 +162,11 @@ fn menu_sor_kivagasa(
     let (x, y, szel, _) = geometria(felso).ok_or("a felső szomszédos sor nem rajzolódott ki")?;
     let (_, alja, _, mag) = geometria(also).ok_or("az alsó szomszédos sor nem rajzolódott ki")?;
     let mag = (alja + mag - y).round() as u32;
-    let (_, forgatas_y, _, forgatas_mag) =
-        geometria(forgatas_sor).ok_or("a forgatás sora nem rajzolódott ki")?;
-    let forgatas_teteje = (forgatas_y - y).round() as u32;
-    let forgatas_alja = forgatas_teteje + forgatas_mag.round() as u32;
+    let mut forgatas_tetejei = Vec::new();
+    for sor in [forgatas_sor, balra_forgat] {
+        let (_, sor_y, ..) = geometria(sor).ok_or("a forgatás sora nem rajzolódott ki")?;
+        forgatas_tetejei.push((sor_y - y).round() as u32);
+    }
     // a feliratok a menü bal, a billentyűnevek a jobb széléhez igazodnak; a két menü szélessége a
     // betűk kerekítése miatt 1 képponttal eltérhet, ezért a két oszlop a saját széléhez mérve
     let menu_x = x.round() as u32;
@@ -184,19 +202,22 @@ fn menu_sor_kivagasa(
             .write_all(format!("{sor}\n").as_bytes())
             .map_err(|hiba| hiba.to_string())?;
         assert!(elteres.eltero_pixel * 20 <= elteres.osszes_pixel, "{sor}");
-        // ellenpróba: a forgatás sorának hiányzó szövege ennél jóval nagyobb eltérést adna
-        let hatter = *picasapy.get_pixel(0, forgatas_teteje + 2);
-        let mut hianyos = picasapy.clone();
-        for (_, sor_y, pixel) in hianyos.enumerate_pixels_mut() {
-            if (forgatas_teteje..forgatas_alja).contains(&sor_y) {
-                *pixel = hatter;
-            }
+        // az élsimítás eltérése nagyobb egy hiányzó feliraténál, ezért a két forgatósor szövege
+        // külön is mérve: a két széle 1 képpontra, a mennyisége arányra egyezzen
+        let sajat = crop_imm(kep, sajat_x, sav_y, sav_szel, mag).to_image();
+        let arany = if oszlop == "felirat" { 10 } else { 25 };
+        for &teteje in &forgatas_tetejei {
+            let meretek = [&sajat, &picasapy].map(|sav| szoveg_merete(sav, teteje));
+            let [Some(mienk), Some(vart)] = meretek else {
+                return Err(format!("{sor}: nincs szöveg a {teteje}. képpontsornál"));
+            };
+            assert!(
+                mienk.0.abs_diff(vart.0) <= 1
+                    && mienk.1.abs_diff(vart.1) <= 1
+                    && mienk.2.abs_diff(vart.2) * 100 <= vart.2 * arany,
+                "{sor}, {teteje}: {mienk:?}, a PicasaPy: {vart:?}"
+            );
         }
-        let hiany = kepek_osszevetese(&hianyos, &picasapy, 64)?.eltero_pixel;
-        assert!(
-            elteres.eltero_pixel * 2 < hiany,
-            "{sor}, hiányzó sornál {hiany}"
-        );
     }
     Ok(())
 }
