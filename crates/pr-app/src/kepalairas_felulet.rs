@@ -193,8 +193,12 @@ pub(crate) fn mentes_kesz(
     let valtozott = match eredmeny {
         Ok(()) => {
             let mut allapot = allapot.borrow_mut();
-            // a közben átnevezett kép felirata az új néven él tovább
-            let ut = allapot.mai_ut(keres.ut, keres.ettol);
+            // a közben átnevezett kép felirata az új néven él tovább; a kiírás közben
+            // született régi nevű ini-szakasz is átkerül az új névre, az őrző szálán (#922)
+            let ut = allapot.mai_ut(keres.ut.clone(), keres.ettol);
+            if ut != keres.ut {
+                allapot.ini_szakasz_atnevezese(keres.ut.clone(), ut.clone());
+            }
             let mut adatok = allapot.felirat_adatok().clone();
             adatok.entry(ut.into_os_string()).or_default().felirat =
                 (!keres.szoveg.is_empty()).then_some(keres.szoveg);

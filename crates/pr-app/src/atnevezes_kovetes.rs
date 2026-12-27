@@ -3,14 +3,30 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::thread::JoinHandle;
 
 use super::Allapot;
 use crate::athelyezes::mappa::atirt_ut;
 use crate::munkasok::Foto;
 
 /// Az észlelt átnevezések (régi, új) sorban; a függő adatok ezeken követik az útvonalukat.
+/// A megkezdett ini-írás szálát is őrzi: eldobáskor megvárja őket, ahogy a csoportos
+/// szerkesztés őrzője, így a program bezárása írás közben nem vágja el a szálat (#922).
 #[derive(Default)]
-pub(super) struct Atnevezesek(Vec<(PathBuf, PathBuf)>);
+pub(super) struct Atnevezesek {
+    parok: Vec<(PathBuf, PathBuf)>,
+    ini_szalak: Vec<JoinHandle<()>>,
+}
+
+impl Drop for Atnevezesek {
+    fn drop(&mut self) {
+        for szal in self.ini_szalak.drain(..) {
+            if szal.join().is_err() {
+                crate::naplo("az ini-szakasz átvitelét végző szál hibával állt le");
+            }
+        }
+    }
+}
 
 /// Az átnevezett képek (régi, új) párjai: egy eltűnt kép utódja ugyanabban a mappában az egyetlen
 /// új, azonos méretű és idejű fájl. Több jelöltnél, vagy ha két eltűnt képnek ugyanaz volna az
@@ -101,8 +117,8 @@ impl Allapot {
     fn utat_atir(&mut self, regi: &Path, uj: &Path) {
         let par = (regi.to_path_buf(), uj.to_path_buf());
         // a nézett kép és a horgony lehet ugyanaz: egy átnevezés egyszer kerül a sorba
-        if self.atnevezesek.0.last() != Some(&par) {
-            self.atnevezesek.0.push(par);
+        if self.atnevezesek.parok.last() != Some(&par) {
+            self.atnevezesek.parok.push(par);
         }
         for halmaz in [&mut self.csillagos_kepek, &mut self.szerkesztett_kepek] {
             if halmaz.remove(regi) {
@@ -129,21 +145,126 @@ impl Allapot {
 
     /// Az eddig észlelt átnevezések száma; a függő adat ehhez viszonyítva kéri a mai útvonalát.
     pub(crate) fn atnevezesek_szama(&self) -> usize {
-        self.atnevezesek.0.len()
+        self.atnevezesek.parok.len()
     }
 
     /// Az `ettol` sorszám óta történt átnevezések után érvényes útvonal.
     pub(crate) fn mai_ut(&self, ut: PathBuf, ettol: usize) -> PathBuf {
-        self.atnevezesek.0.iter().skip(ettol).fold(
-            ut,
-            |ut, (regi, uj)| {
-                if *regi == ut {
-                    uj.clone()
+        self.atnevezesek
+            .parok
+            .iter()
+            .skip(ettol)
+            .fold(
+                ut,
+                |ut, (regi, uj)| {
+                    if *regi == ut {
+                        uj.clone()
+                    } else {
+                        ut
+                    }
+                },
+            )
+    }
+
+    /// A felirat kiírása közben a program által átnevezett kép régi nevű ini-szakaszát az új
+    /// névre viszi háttérszálon (#922). A felület szála lemezt nem érint, a szálat az őrző
+    /// tartja, így a bezárás megvárja az írást. Más program átnevezésekor ez nem fut: a
+    /// PicasaPy szinkronja az ilyen képet új képnek veszi, az ini-t nem írja át.
+    pub(crate) fn ini_szakasz_atnevezese(&mut self, regi: PathBuf, uj: PathBuf) {
+        let keszek: Vec<JoinHandle<()>> = {
+            let szalak = &mut self.atnevezesek.ini_szalak;
+            let mut keszek = Vec::new();
+            let mut i = 0;
+            while i < szalak.len() {
+                if szalak[i].is_finished() {
+                    keszek.push(szalak.swap_remove(i));
                 } else {
-                    ut
+                    i += 1;
                 }
-            },
-        )
+            }
+            keszek
+        };
+        for szal in keszek {
+            if szal.join().is_err() {
+                crate::naplo("az ini-szakasz átvitelét végző szál hibával állt le");
+            }
+        }
+        match std::thread::Builder::new()
+            .name("ini-szakasz-atnevezes".to_owned())
+            .spawn(move || ini_szakasz_atvitele(&regi, &uj))
+        {
+            Ok(szal) => self.atnevezesek.ini_szalak.push(szal),
+            Err(hiba) => {
+                crate::naplo(&format!(
+                    "az ini-szakasz átvitelét végző szál nem indult el: {hiba}"
+                ));
+            }
+        }
+    }
+}
+
+/// Egy régi nevű ini-szakasz átvitele az új névre, háttérszálon. Ha az új néven már áll
+/// szakasz, a PicasaPy átnevezése ütközést jelez és a beállítások a régi szakaszban
+/// maradnak; itt csak a közben kiírt felirat kerül át az új szakaszba, hogy ne vesszen el,
+/// a régi szakasz többi kulcsa a helyén marad (#922).
+fn ini_szakasz_atvitele(regi: &Path, uj: &Path) {
+    let (Some(mappa), Some(regi_nev), Some(uj_nev)) =
+        (regi.parent(), regi.file_name(), uj.file_name())
+    else {
+        return;
+    };
+    if uj.parent() != Some(mappa) {
+        return;
+    }
+    // a nem UTF-8 fájlnév szakasza nem alakítható át csendben: kimarad, és a naplóba kerül
+    let (Some(regi_nev), Some(uj_nev)) = (regi_nev.to_str(), uj_nev.to_str()) else {
+        crate::naplo("a nem UTF-8 nevű kép ini-szakasza nem került át");
+        return;
+    };
+    let ini = mappa.join(".picasa.ini");
+    let dokumentum = match pr_ini::iras::betolt_vagy_ures(&ini) {
+        Ok(dokumentum) => dokumentum,
+        Err(hiba) => {
+            crate::naplo(&format!(
+                "az átnevezett kép ini-szakasza nem került át: {hiba}"
+            ));
+            return;
+        }
+    };
+    let foglalt_cel = match (dokumentum.section(regi_nev), dokumentum.section(uj_nev)) {
+        (Some(regi_szakasz), Some(uj_szakasz)) => regi_szakasz.name() != uj_szakasz.name(),
+        _ => false,
+    };
+    let eredmeny = if foglalt_cel {
+        pr_ini::iras::dokumentum_frissit(&ini, true, |dokumentum| {
+            let Some(regi_szakasz) = dokumentum.section(regi_nev) else {
+                return Ok(dokumentum.clone());
+            };
+            let felirat = regi_szakasz.get("caption").map(str::to_owned);
+            let jel = regi_szakasz.get("backuphash").map(str::to_owned);
+            let mut uj_dokumentum = match felirat {
+                Some(felirat) => dokumentum.ertek_beallitva(uj_nev, "caption", &felirat)?,
+                // a felirat törlése is kiírás: az új szakasz régi felirata sem maradhat
+                None => dokumentum.kulcs_torolve(uj_nev, "caption")?,
+            };
+            uj_dokumentum = uj_dokumentum.kulcs_torolve(regi_nev, "caption")?;
+            if let Some(jel) = jel {
+                uj_dokumentum = uj_dokumentum.ertek_beallitva(uj_nev, "backuphash", &jel)?;
+                uj_dokumentum = uj_dokumentum.kulcs_torolve(regi_nev, "backuphash")?;
+            }
+            Ok(uj_dokumentum)
+        })
+        .map(|_| ())
+        .map_err(|hiba| hiba.to_string())
+    } else {
+        pr_ini::iras::szakasz_atvitel(&ini, &ini, regi_nev, uj_nev)
+            .map(|_| ())
+            .map_err(|hiba| hiba.to_string())
+    };
+    if let Err(hiba) = eredmeny {
+        crate::naplo(&format!(
+            "az átnevezett kép ini-szakasza nem került át: {hiba}"
+        ));
     }
 }
 
@@ -237,6 +358,90 @@ mod tesztek {
         };
         let parok = atnevezettek(&lista("regi"), &lista("uj"));
         assert_eq!(parok.len(), 20_000);
-        assert_eq!(parok[137], par("/a/regi137.jpg", "/a/uj137.jpg"));
+        for (i, kapott) in parok.iter().enumerate() {
+            assert_eq!(
+                *kapott,
+                par(&format!("/a/regi{i}.jpg"), &format!("/a/uj{i}.jpg")),
+                "a {i}. pár"
+            );
+        }
+    }
+
+    fn proba_mappa(nev: &str) -> PathBuf {
+        let mappa = std::env::temp_dir().join(format!("922-{nev}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&mappa);
+        match std::fs::create_dir_all(&mappa) {
+            Ok(()) => mappa,
+            Err(hiba) => panic!("a próbamappa nem készült el: {hiba}"),
+        }
+    }
+
+    fn ini_ir(mappa: &Path, szoveg: &str) {
+        match std::fs::write(mappa.join(".picasa.ini"), szoveg) {
+            Ok(()) => {}
+            Err(hiba) => panic!("az ini nem íródott ki: {hiba}"),
+        }
+    }
+
+    fn ini_olvas(mappa: &Path) -> String {
+        match std::fs::read_to_string(mappa.join(".picasa.ini")) {
+            Ok(szoveg) => szoveg,
+            Err(hiba) => panic!("az ini nem olvasható: {hiba}"),
+        }
+    }
+
+    #[test]
+    fn foglalt_celszakasznal_a_felirat_atkerul_a_tobbi_kulcs_marad() {
+        let mappa = proba_mappa("foglalt-cel");
+        ini_ir(
+            &mappa,
+            "[regi.jpg]\ncaption=Új felirat\nbackuphash=jel\nrotate=rotate(1)\n[uj.jpg]\nstar=yes\ncaption=Régi felirat\n",
+        );
+        ini_szakasz_atvitele(&mappa.join("regi.jpg"), &mappa.join("uj.jpg"));
+        let ini = ini_olvas(&mappa);
+        assert!(ini.contains("[uj.jpg]"), "új szakasz: {ini}");
+        assert!(ini.contains("star=yes"), "a csillag marad: {ini}");
+        assert!(
+            ini.contains("caption=Új felirat"),
+            "a felirat átkerül: {ini}"
+        );
+        assert!(
+            !ini.contains("Régi felirat"),
+            "a régi felirat nem marad: {ini}"
+        );
+        assert!(ini.contains("backuphash=jel"), "a jel is átkerül: {ini}");
+        assert!(
+            ini.contains("rotate=rotate(1)"),
+            "a többi kulcs a régi szakaszban marad: {ini}"
+        );
+    }
+
+    #[test]
+    fn az_orzo_eldobasa_megvarja_a_megkezdett_ini_irast() {
+        let mappa = proba_mappa("orzo");
+        let jel = mappa.join("kesz.txt");
+        let mut orzo = Atnevezesek::default();
+        let szal = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            let _ = std::fs::write(&jel, "kesz");
+        });
+        orzo.ini_szalak.push(szal);
+        drop(orzo);
+        assert!(
+            mappa.join("kesz.txt").exists(),
+            "a bezárás megvárta a megkezdett írást"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_nem_utf8_nevu_kep_szakasza_kimarad() {
+        use std::os::unix::ffi::OsStrExt;
+        let mappa = proba_mappa("nem-utf8");
+        let eredeti = "[regi.jpg]\ncaption=Felirat\n";
+        ini_ir(&mappa, eredeti);
+        let rossz_nev = std::ffi::OsStr::from_bytes(b"rossz-\xff.jpg");
+        ini_szakasz_atvitele(&mappa.join("regi.jpg"), &mappa.join(rossz_nev));
+        assert_eq!(ini_olvas(&mappa), eredeti, "az ini változatlan marad");
     }
 }
