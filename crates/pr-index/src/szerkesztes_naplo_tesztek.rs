@@ -82,6 +82,34 @@ fn a_naplo_a_picasapy_alakjaban_keszul_es_az_ures_lanc_torli_931() -> Result<(),
     Ok(())
 }
 
+/// Egy köteg két mappa képeivel: a lánc a lemezről jön, a lánc nélküli kép kikerül a naplóból.
+#[test]
+fn a_koteg_egyszerre_naplozhato_944() -> Result<(), String> {
+    let (alap, foto) = mappaban("944-koteg")?;
+    let naplo = alap.0.join("adat").join("edit-journal.json");
+    let masik = alap.0.join("masik").join("b.jpg");
+    std::fs::create_dir_all(alap.0.join("masik")).map_err(|h| h.to_string())?;
+    let ures = alap.0.join("ures.jpg");
+    rogzit(&naplo, &ures, "sepia=1;", IDO).map_err(|h| h.to_string())?;
+    std::fs::write(
+        alap.0.join(".picasa.ini"),
+        "[kep.jpg]\r\nfilters=bw=1;\r\n[ures.jpg]\r\nstar=yes\r\n",
+    )
+    .map_err(|h| h.to_string())?;
+    std::fs::write(
+        alap.0.join("masik").join(".picasa.ini"),
+        "[b.jpg]\r\nfilters=warm=1;\r\n",
+    )
+    .map_err(|h| h.to_string())?;
+    let fotok = [foto.clone(), ures.clone(), masik.clone()];
+    rogzit_sok_lemezrol(&naplo, &fotok, IDO).map_err(|h| h.to_string())?;
+    let lanc = |kep: &Path| bejegyzes(&naplo, kep).map(|b| b.lanc);
+    assert_eq!(lanc(&foto).as_deref(), Some("bw=1;"));
+    assert_eq!(lanc(&masik).as_deref(), Some("warm=1;"));
+    assert_eq!(lanc(&ures), None);
+    Ok(())
+}
+
 #[test]
 fn a_serult_naplo_uresnek_szamit_931() -> Result<(), String> {
     let (alap, foto) = mappaban("931-serult")?;

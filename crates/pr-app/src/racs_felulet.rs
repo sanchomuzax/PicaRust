@@ -466,6 +466,9 @@ impl Kezelo {
                         self.modell.sor_valtozott(sor);
                     }
                 }
+                FeluletiEsemeny::EffektusSorokValtoztak(sorok, utak) => {
+                    self.effektus_sorok_valtoztak(app, sorok, &utak);
+                }
                 FeluletiEsemeny::RejtettKepekKapcsolo => {
                     super::rejtett_kepek_felulet::kapcsolo(self, app);
                 }

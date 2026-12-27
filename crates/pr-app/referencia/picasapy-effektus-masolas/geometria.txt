@@ -1,0 +1,4 @@
+menuEditUndoPasteAllEffects 32 30 277 29
+menuEditCopyEffects 32 181 277 29
+menuEditPasteEffects 32 210 277 29
+info-ablak 300 284 400 112

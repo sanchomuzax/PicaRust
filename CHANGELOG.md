@@ -6,6 +6,17 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.119.0] - 2026-12-27
+
+- Az ezután mentett képeknél a Visszaállítás a mentéskor a képre égetett feliratot szerkeszthető feliratként adja vissza, akkor is, ha azóta feliratot nem érintő mentés is volt. A rejtett vagy törölt feliratot nem hozza vissza, a mentés óta beírtat nem írja felül. (#928)
+- A Visszaállítás utáni Mentés visszavonása nem teszi kétszer a képre a feliratot. (#928)
+- Ha a mentés mellé az állapotfájl nem írható ki, és van megőrzendő adat (forgatás, tükrözés, felirat vagy egy korábbi mentés ilyen adata), a mentés hibával megáll, a kép és a szerkesztés pedig a régi marad. (#928)
+- A mentés állapota a pillanatkép tartalmához kötött, nem a fájlidőhöz: rosszul beállított fényképezőgép-óra mellett sem vész el, más tartalommal újraírt pillanatképnél pedig a régi adat nem kerül elő. (#928)
+- Hiányzó vagy sérült állapotfájlnál a Mentés visszavonása a PicasaPy szerint csak a mentés könyvelését veszi ki az eredetik mappájának ini-jéből, a forgatás és a tükrözés sorai maradnak. (#928)
+- A sikertelen visszaállítás vagy visszavonás részletezése a ténylegesen hibázó fájl útját írja ki; a Windows hibakódját nem nevezi Errno-nak. (#928)
+- A mappa áthelyezése közben kért újabb fájlművelet üzenetet kap, a jelképes linken választott célmappa a valódi helyén jelenik meg, a rendszerhibák oka magyarul olvasható, az áthelyezett képek külső szerkesztése azonnal látszik, a helyi menü feliratai pedig a PicasaPy helyén állnak. (#937)
+- Ha a mappa egyik képét a program vagy a víruskereső éppen olvassa, az áthelyezés legfeljebb egy másodpercig vár, és csak utána jelez hibát. (#937)
+
 ## [0.118.0] - 2026-12-27
 
 - A Létrehozás menü Poszter készítése pontja a rácsban kijelölt képből lapokat vág a saját mappájába 200-1000% nagyítással, választható papírmérettel és átfedéssel, ahogy a PicasaPy; a készítés az alsó állapotsávban látszik, siker után az utolsó lap nyílik meg a nézőben, hiba után pedig nem marad félkész lap (#929). Ha a programot készítés közben zárják be, a lapok a háttérben még elkészülnek.

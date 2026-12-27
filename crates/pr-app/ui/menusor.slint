@@ -22,6 +22,8 @@ export struct MenuTetel {
     felkover: bool,
     // az almenü paneljának sorszáma, vagy -1
     almenu: int,
+    // a felirat a PicasaPy-n 1 px-szel lejjebb ül (a Szerkesztés menü, #943)
+    lejjebb: bool,
 }
 
 export struct MenuPanel {
@@ -71,6 +73,8 @@ export global MenuAllapot {
     // Keresés a lemezen: a célpont fajtája (`lemezen_megkeres_felulet.rs` `Cel`)
     callback lemezen-kerve(string);
     callback mentes-kerve(bool);
+    // az összes effektus másolása, beillesztése és visszavonása, a tétel azonosítójával
+    callback effektus-kerve(string);
     // billentyű: szöveg, Ctrl, Shift, Alt, Meta
     callback billentyu(string, bool, bool, bool, bool);
     // panel (a sávon -1), sorszám, felirat, billentyűfelirat, x, y, szélesség, magasság
@@ -132,11 +136,12 @@ component MenuElemSor inherits Rectangle {
     // a saját tétel felirata linkkék, kijelölve is; letiltva szürke
     property <color> szin: !root.tetel.tiltott && root.tetel.sajat ? #1a0dab : root.szovegszin;
     // A főpanel kapcsolható sorának szövege a PicasaPy-n 1 px-szel lejjebb és 2 px-szel jobbra
-    // ül (#528); az almenüket nem mértük, azok maradnak.
+    // ül (#528); az almenüket nem mértük, azok maradnak. Függőlegesen a Szerkesztés menü sorai
+    // is ennyivel lejjebb ülnek (#943).
     property <bool> mert-sor: root.szint == 1 && root.tetel.kapcsolhato;
     // A helyi menü sorának szövege is 1 px-szel lejjebb ül (#937, a mappa helyi menüjén mérve).
     property <bool> helyi-sor: root.szint == 1 && MenuAllapot.helyi-nyitva;
-    property <length> szoveg-magassag: root.mert-sor || root.helyi-sor ? 31px : 29px;
+    property <length> szoveg-magassag: root.mert-sor || root.tetel.lejjebb || root.helyi-sor ? 31px : 29px;
 
     height: root.tetel.elvalaszto ? 3px : 29px;
     // A PicasaPy-ban a helyi menü külön popup-ablak, ezért az almenü aktuális sora a Qt alap
