@@ -327,6 +327,9 @@ impl Kezelo {
             let kijeloles_elotte = self
                 .van_atnevezes_pillanatkep()
                 .then(|| self.kijeloles.clone());
+            if self.mappa_mozgas_elutasit(app, &esemeny) {
+                continue;
+            }
             match esemeny {
                 FeluletiEsemeny::MappaValasztva(mappa) => {
                     self.regi_kijeloles_elengedese(app, mappa);
@@ -452,7 +455,9 @@ impl Kezelo {
                 FeluletiEsemeny::TorlesKesz(utak) => self.torles_kesz(app, &utak),
                 FeluletiEsemeny::AthelyezesUjMappaba(album) => self.uj_mappaba(app, album),
                 FeluletiEsemeny::AtnevezesKerelem => self.atnevezes_nyitas(app),
-                FeluletiEsemeny::MappaAthelyezesKerelem(ut) => self.mappa_athelyezes_kerelem(ut),
+                FeluletiEsemeny::MappaAthelyezesKerelem(ut) => {
+                    self.mappa_athelyezes_kerelem(app, ut)
+                }
                 FeluletiEsemeny::ExportalasKerelem => self.exportalas_nyitas(app),
                 FeluletiEsemeny::HatterkepKerelem => self.hatterkep_keres(app),
                 FeluletiEsemeny::HatterkepValasz(elfogadva) => {
@@ -469,6 +474,9 @@ impl Kezelo {
                     for sor in sorok {
                         self.modell.sor_valtozott(sor);
                     }
+                }
+                FeluletiEsemeny::EffektusSorokValtoztak(sorok, utak) => {
+                    self.effektus_sorok_valtoztak(app, sorok, &utak);
                 }
                 FeluletiEsemeny::RejtettKepekKapcsolo => {
                     super::rejtett_kepek_felulet::kapcsolo(self, app);

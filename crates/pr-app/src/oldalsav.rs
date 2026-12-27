@@ -92,6 +92,9 @@ pub struct OldalsavModell {
     gyujtemenyek: Vec<Gyujtemeny>,
     /// A tárolandó lista; a talált nevek csak a felhasználó változtatásakor kerülnek bele.
     definiciok: Vec<Gyujtemeny>,
+    /// A talált gyűjtemények becsukott fejlécei ebben a munkamenetben, összehasonlító alakban.
+    /// A becsukás nevet nem ment, mint a PicasaPy-ban.
+    talalt_csukott: HashSet<String>,
     /// Igaz, ha a tárolt gyűjtemény-definíciók már megérkeztek.
     gyujtemenyek_betoltve: bool,
     /// A betöltés előtt végzett változtatások: a tárolt listára is érvényesek.
@@ -127,6 +130,7 @@ impl OldalsavModell {
             lapos_sorok: Vec::new(),
             gyujtemenyek: Vec::new(),
             definiciok: Vec::new(),
+            talalt_csukott: HashSet::new(),
             gyujtemenyek_betoltve: false,
             koztes_valtasok: Vec::new(),
             rejtett_lapos_utak: HashSet::new(),
@@ -208,7 +212,7 @@ impl OldalsavModell {
             })
             .collect();
         self.lapos_sorok = lapos_sorok;
-        self.gyujtemenyek = gyujtemenyek::talaltakkal(&self.definiciok, &self.lapos_sorok);
+        self.gyujtemenyek_ujraszamol();
         if self.nezet.fa_nezet() && !self.volt_ag_muvelet {
             self.kibontott.insert(mappafa::ROOT_PATH.to_owned());
             if let Some(ut) = self.alapertelmezett_kibontando_ut() {

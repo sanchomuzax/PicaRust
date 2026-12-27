@@ -3,7 +3,7 @@
 //! visszaállíthassuk. A fájl formátuma a PicasaPy-é; minden művelete lemezt ér, ezért a hívó
 //! háttérszálon futtatja. A `.picasa.ini`-t itt is csak a `pr-ini` írja.
 
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
@@ -98,6 +98,39 @@ pub fn rogzit(naplo_ut: &Path, foto: &Path, lanc: &str, mentve: &str) -> io::Res
         }
     } else {
         naplo.insert(kulcs, (lanc.to_owned(), mentve.to_owned()));
+    }
+    kiir(naplo_ut, &naplo)
+}
+
+/// Egy köteg képeinek felvétele a mappáik ini-jében álló lánccal: a napló egyszer íródik,
+/// ezért sok képnél sem lassítja a köteget.
+pub fn rogzit_sok_lemezrol(naplo_ut: &Path, fotok: &[PathBuf], mentve: &str) -> io::Result<()> {
+    let mut mappak: HashMap<PathBuf, pr_ini::IniDocument> = HashMap::new();
+    let mut lancok = Vec::with_capacity(fotok.len());
+    for foto in fotok {
+        let Some((ini, szakasz)) = ini_es_szakasz(foto) else {
+            continue;
+        };
+        if !mappak.contains_key(&ini) {
+            let dokumentum = pr_ini::iras::betolt_vagy_ures(&ini)?;
+            mappak.insert(ini.clone(), dokumentum);
+        }
+        let lanc = mappak
+            .get(&ini)
+            .and_then(|dokumentum| dokumentum.section(&szakasz))
+            .and_then(|szakasz| szakasz.get("filters"))
+            .unwrap_or_default()
+            .to_owned();
+        lancok.push((foto.to_string_lossy().into_owned(), lanc));
+    }
+    let _zar = ZAR.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut naplo = betolt(naplo_ut);
+    for (kulcs, lanc) in lancok {
+        if lanc.trim().is_empty() {
+            naplo.remove(&kulcs);
+        } else {
+            naplo.insert(kulcs, (lanc, mentve.to_owned()));
+        }
     }
     kiir(naplo_ut, &naplo)
 }

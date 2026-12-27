@@ -124,6 +124,22 @@ impl Allapot {
         crate::elrendezes::foto_sora(&self.sorok, hely)
     }
 
+    /// A kép gyorsítótárazott bélyegképét eldobja és sürgős újragyártást
+    /// kér, hogy a rács azonnal az új szerkesztést mutassa (#943).
+    pub(crate) fn belyeg_ujrakerese(&mut self, ut: &Path) -> Option<usize> {
+        let id = self.fotok.iter().position(|foto| foto.ut == ut)?;
+        self.kepek.remove(&id);
+        self.kep_sorrend.retain(|&eredeti| eredeti != id);
+        self.kert.insert(id);
+        self.munkak.surgos(crate::munkasok::Munka {
+            id,
+            foto: self.fotok[id].clone(),
+            mutat: true,
+        });
+        let hely = self.foto_helye(id)?;
+        crate::elrendezes::foto_sora(&self.sorok, hely)
+    }
+
     /// Van-e a csoportban szerkesztett jelű kép; a jelet a megérkezett bélyegképek hozzák.
     #[cfg(test)]
     pub(crate) fn csoportban_van_szerkesztett(&self, mappa: usize) -> bool {
