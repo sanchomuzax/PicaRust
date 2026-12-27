@@ -159,14 +159,15 @@ pub fn indit_mappak_osszevetese(
     }
 }
 
-/// A PicasaPy `resyncFolder` útja: csak a kért mappát olvassa újra, majd a teljes képtárba
-/// illeszti az eredményét és módosultnak jelöli a benne talált képeket.
+/// A PicasaPy `resyncFolder` útja: csak a kért mappát olvassa újra, és módosultnak jelöli a benne
+/// talált képeket. Az `elozo_resz` a mappa eddigi tartalma; a képtár többi részét a felület adja
+/// hozzá érkezéskor, így a közben betöltött vagy változott mappák nem vesznek el (#942).
 pub(crate) fn indit_mappa_ujraolvasas(
     ut: PathBuf,
     gyoker: PathBuf,
     gyorstar: PathBuf,
-    elozo: Vec<Mappa>,
-    ki: Sender<Eredmeny>,
+    elozo_resz: Vec<Mappa>,
+    kesz: impl FnOnce(PathBuf, pr_scan::Valtozasok, Vec<Mappa>) + Send + 'static,
 ) {
     let inditas = std::thread::Builder::new()
         .name("picarust-mappa-ujraolvasas".to_owned())
@@ -180,31 +181,19 @@ pub(crate) fn indit_mappa_ujraolvasas(
             .into_iter()
             .map(PathBuf::from)
             .collect::<Vec<_>>();
-            let elozo_resz = elozo
-                .iter()
-                .filter(|mappa| mappa.ut.starts_with(&ut))
-                .cloned()
-                .collect::<Vec<_>>();
             let bejaras = pr_scan::fa_beolvas_hibaval_kizarasokkal(&ut, &kizart);
-            let friss_resz = super::mappak_egyesitese(&elozo_resz, bejaras);
-            let mut mappak = elozo
-                .iter()
-                .filter(|mappa| !mappa.ut.starts_with(&ut))
-                .cloned()
-                .collect::<Vec<_>>();
-            mappak.extend(friss_resz);
-            mappak.sort_by(|bal, jobb| bal.ut.cmp(&jobb.ut));
+            let mut friss_resz = super::mappak_egyesitese(&elozo_resz, bejaras);
+            friss_resz.sort_by(|bal, jobb| bal.ut.cmp(&jobb.ut));
 
-            let mut valtozasok = kulonbseg(&elozo, &mappak).meglet_ellenorzessel();
+            let mut valtozasok = kulonbseg(&elozo_resz, &friss_resz).meglet_ellenorzessel();
             valtozasok.modosult_kepek.extend(
-                mappak
+                friss_resz
                     .iter()
-                    .filter(|mappa| mappa.ut.starts_with(&ut))
                     .flat_map(|mappa| mappa.fotok.iter().map(|foto| foto.ut.clone())),
             );
             valtozasok.modosult_kepek.sort();
             valtozasok.modosult_kepek.dedup();
-            let _ = ki.send(Eredmeny::Valtozasok { valtozasok, mappak });
+            kesz(ut, valtozasok, friss_resz);
         });
     if let Err(hiba) = inditas {
         crate::naplo(&format!("a mappa újraolvasása nem indult el: {hiba}"));

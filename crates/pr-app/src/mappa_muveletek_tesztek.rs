@@ -337,3 +337,21 @@ fn a_torolt_figyelt_gyoker_nem_ter_vissza_a_figyelo_emlekebol() -> Result<(), St
     }
     Ok(())
 }
+
+#[test]
+fn olvashatatlan_figyelt_listanal_az_eltavolitas_megall_es_semmit_nem_ir() -> Result<(), String> {
+    let p = Proba::uj("olvashatatlan-figyelt")?;
+    let gyoker = p.0.join("kepek");
+    let adat = p.0.join("adat");
+    kep(&gyoker.join("kep.jpg"))?;
+    // a mappa a fájl helyén: a lista létezik, de nem olvasható
+    let lista = adat.join("watchedfolders.txt");
+    fs::create_dir_all(&lista).map_err(|h| h.to_string())?;
+
+    let eredmeny = eltavolitas_mentese(&adat, &gyoker, &gyoker);
+
+    assert!(matches!(&eredmeny, Err(hiba) if hiba.contains("nem olvasható")));
+    assert!(lista.is_dir(), "a figyelt lista érintetlen");
+    assert!(!adat.join(SCANLIST_FAJL).exists(), "félig sem ment");
+    Ok(())
+}

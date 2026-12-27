@@ -105,7 +105,8 @@ fn lomtarba_eredmenyt_ellenoriz(
     }
 }
 
-/// A hosszú elem útja megállítja a törlést, mielőtt a Shell véglegesen törölhetné.
+/// A hosszú elem útja megállítja a törlést, mielőtt a Shell véglegesen törölhetné. A csatolt mappa
+/// és a szimbolikus link itt nem mappa; a OneDrive mappája az, ezért abba is belenéz.
 #[cfg(windows)]
 pub(crate) fn hosszu_utvonal_van(ut: &Path, kuszob: usize) -> io::Result<bool> {
     use std::os::windows::ffi::OsStrExt;
@@ -116,7 +117,7 @@ pub(crate) fn hosszu_utvonal_van(ut: &Path, kuszob: usize) -> io::Result<bool> {
             return Ok(true);
         }
         let adat = fs::symlink_metadata(&elem)?;
-        if adat.is_dir() && !windows_atjaro(&adat) {
+        if adat.is_dir() {
             sor.extend(
                 fs::read_dir(elem)?
                     .map(|bejegyzes| bejegyzes.map(|ertek| ertek.path()))
@@ -131,14 +132,14 @@ pub(crate) fn hosszu_utvonal_van(ut: &Path, kuszob: usize) -> io::Result<bool> {
 fn mappa_alatti_utak(ut: &Path) -> io::Result<Vec<PathBuf>> {
     let mut utak = Vec::new();
     let adat = fs::symlink_metadata(ut)?;
-    if adat.is_dir() && !windows_atjaro(&adat) {
+    if adat.is_dir() {
         let mut sor: Vec<PathBuf> = fs::read_dir(ut)?
             .map(|bejegyzes| bejegyzes.map(|ertek| ertek.path()))
             .collect::<io::Result<_>>()?;
         while let Some(elem) = sor.pop() {
             let adat = fs::symlink_metadata(&elem)?;
             utak.push(elem.clone());
-            if adat.is_dir() && !windows_atjaro(&adat) {
+            if adat.is_dir() {
                 sor.extend(
                     fs::read_dir(elem)?
                         .map(|bejegyzes| bejegyzes.map(|ertek| ertek.path()))
@@ -148,12 +149,6 @@ fn mappa_alatti_utak(ut: &Path) -> io::Result<Vec<PathBuf>> {
         }
     }
     Ok(utak)
-}
-
-#[cfg(windows)]
-fn windows_atjaro(adat: &fs::Metadata) -> bool {
-    use std::os::windows::fs::MetadataExt;
-    adat.file_attributes() & 0x400 != 0
 }
 
 #[cfg(unix)]

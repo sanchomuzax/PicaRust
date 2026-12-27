@@ -109,6 +109,21 @@ impl Kezelo {
         let Some((valtozasok, mappak)) = self.kizaras_szuro().bejarasbol(valtozasok, mappak) else {
             return;
         };
+        self.mappa_sor.clear();
+        if !mappak.is_empty() {
+            self.indulo.sikeres_mappabetoltes();
+        }
+        self.nezot_megtartva_cserel(app, &valtozasok, mappak, None);
+    }
+
+    /// A képtár cseréje; a nyitott néző megtartja a közben törölt nagy képet.
+    fn nezot_megtartva_cserel(
+        &mut self,
+        app: &AppWindow,
+        valtozasok: &Valtozasok,
+        teljes: Vec<Mappa>,
+        betoltott: Option<&[Mappa]>,
+    ) {
         let torolt_nezett = {
             let allapot = self.allapot.borrow();
             app.get_nezo_nyitva()
@@ -118,11 +133,7 @@ impl Kezelo {
                 .filter(|foto| valtozasok.megszunt_kepek.contains(&foto.ut))
                 .map(|_| (app.get_nezo_cim(), app.get_nezo_kep()))
         };
-        self.mappa_sor.clear();
-        if !mappak.is_empty() {
-            self.indulo.sikeres_mappabetoltes();
-        }
-        self.konyvtarat_cserel(app, &valtozasok, mappak, None);
+        self.konyvtarat_cserel(app, valtozasok, teljes, betoltott);
         if let Some((cim, kep)) = torolt_nezett {
             // a PicasaPy megtartja a törölt nagy képet, ha a sorszámán nem áll másik kép (#718)
             let van_masik = {

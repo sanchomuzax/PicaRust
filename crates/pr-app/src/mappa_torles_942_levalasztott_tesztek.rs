@@ -163,3 +163,50 @@ fn mappa_torles_942_a_bezaras_megvarja_az_eltavolitas_menteset() -> Eredmeny942 
     assert!(kesz.load(std::sync::atomic::Ordering::SeqCst));
     Ok(())
 }
+
+/// A bélyegképek frissítése közben betöltött és a még sorban álló mappa sem veszhet el.
+#[test]
+fn mappa_torles_942_a_frissites_a_kozben_erkezett_mappakat_megtartja() -> Eredmeny942 {
+    let gyoker = keptar("942-sorban", &["2025-tel", "2026-nyar"])?;
+    let gyorstar = TesztGyorstar::uj("942-sorban-adat")?;
+    let kuka = TesztGyorstar::uj("942-sorban-kuka")?;
+    let mut proba = Proba::indit(&gyoker.0, &gyorstar.0, &kuka.0, 2)?;
+    proba.var("a két induló kép", |p| p.lathato() == 2)?;
+    proba.kezelo.figyelo_olvasas.figyelo_leallit();
+    let osz = gyoker.0.join("2027-osz");
+    std::fs::create_dir(&osz).map_err(hibaszoveg)?;
+    std::fs::copy(
+        gyoker.0.join("2025-tel").join("kep.jpg"),
+        osz.join("kep.jpg"),
+    )
+    .map_err(hibaszoveg)?;
+    let sorban = pr_scan::fa_beolvas_kizarasokkal(&osz, &[]);
+    assert_eq!(sorban.len(), 1);
+    proba.kezelo.mappa_sor.extend(
+        sorban
+            .into_iter()
+            .map(crate::felulet::felulet_indulo::UtemezettMappa::uj),
+    );
+
+    // az újraolvasás eredménye csak a saját mappáját hozza
+    let tel = gyoker.0.join("2025-tel");
+    let friss = pr_scan::fa_beolvas_kizarasokkal(&tel, &[]);
+    proba.kezelo.mappa_esemeny(
+        &proba.app,
+        crate::mappa_muveletek::MappaEsemeny::Ujraolvasva(
+            tel,
+            pr_scan::Valtozasok::default(),
+            friss,
+        ),
+    );
+
+    assert_eq!(
+        proba.kezelo.mappa_sor.len(),
+        1,
+        "a sorban álló mappa maradt"
+    );
+    assert_eq!(proba.mappak(), ["2025-tel", "2026-nyar", "2027-osz"]);
+    proba.var("a sorban álló mappa képe is a rácsba kerül", |p| {
+        p.lathato() == 3
+    })
+}

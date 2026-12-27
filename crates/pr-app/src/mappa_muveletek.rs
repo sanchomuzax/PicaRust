@@ -9,11 +9,13 @@ use std::thread::JoinHandle;
 
 use pr_scan::mappakezelo::{set_scan_state, ScanAllapot};
 use pr_scan::scanlist::ScanList;
+use pr_scan::Valtozasok;
 
 use crate::beallitas_tar::{figyelt_gyokerek_beolvas, SCANLIST_FAJL};
 use crate::munkasok::figyelt_gyokerek::{
     befoglalo_gyokerek, feloldott_kizarasok, feloldott_utvonal,
 };
+use crate::munkasok::Mappa;
 
 /// Mit kér a menüpont.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -139,6 +141,8 @@ pub(crate) enum MappaEsemeny {
     TeljesFrissites,
     /// A mappa képeinek gyorstárazott bélyegképe törlődött.
     BelyegekTorolve(PathBuf),
+    /// A mappa és az almappái friss tartalma a lemezről.
+    Ujraolvasva(PathBuf, Valtozasok, Vec<Mappa>),
 }
 
 /// A rövid beállításíró szálak: eldobáskor (kilépéskor) befejezik az írást.
@@ -162,6 +166,19 @@ impl Drop for IroSzalak {
 
 /// Egyszerre egy eltávolítás olvassa és írja a két listát, különben az egyik kizárás elveszne.
 static ELTAVOLITAS_ZAR: Mutex<()> = Mutex::new(());
+
+/// A meglévő, de olvashatatlan figyelt lista megállítja az eltávolítást: az alapértékkel
+/// felülírva a többi figyelt mappa elveszne.
+fn figyelt_lista_olvashato(gyorstar: &Path) -> Result<(), String> {
+    let uzenet = |hiba: String| format!("a figyelt mappák listája nem olvasható: {hiba}");
+    match fs::read(gyorstar.join("watchedfolders.txt")) {
+        Ok(bajtok) => pr_scan::watched::read_watched_folders(&bajtok)
+            .map(drop)
+            .map_err(|hiba| uzenet(hiba.to_string())),
+        Err(hiba) if hiba.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(hiba) => Err(uzenet(hiba.to_string())),
+    }
+}
 
 /// A mappát kiveszi a programból: a lemezen a képek érintetlenek. A figyelt mappák közül
 /// kikerül, ami alatta van, a bejárási listán pedig kizárt lesz. Háttérszálon hívandó.
@@ -187,6 +204,7 @@ pub(crate) fn eltavolitas_mentese(
     scanlista.scanned.retain(|ut| !alatta(ut));
     let bajtok = set_scan_state(&mut scanlista, cel_szoveg, ScanAllapot::Kizar);
 
+    figyelt_lista_olvashato(gyorstar)?;
     let regi = figyelt_gyokerek_beolvas(gyorstar, gyoker);
     let figyelt: Vec<String> = regi.iter().filter(|ut| !alatta(ut)).cloned().collect();
 
