@@ -15,6 +15,7 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 - Hiányzó vagy sérült állapotfájlnál a Mentés visszavonása a PicasaPy szerint csak a mentés könyvelését veszi ki az eredetik mappájának ini-jéből, a forgatás és a tükrözés sorai maradnak. (#928)
 - A sikertelen visszaállítás vagy visszavonás részletezése a ténylegesen hibázó fájl útját írja ki; a Windows hibakódját nem nevezi Errno-nak. (#928)
 - A mappa áthelyezése közben kért újabb fájlművelet üzenetet kap, a jelképes linken választott célmappa a valódi helyén jelenik meg, a rendszerhibák oka magyarul olvasható, az áthelyezett képek külső szerkesztése azonnal látszik, a helyi menü feliratai pedig a PicasaPy helyén állnak. (#937)
+- Ha a mappa egyik képét a program vagy a víruskereső éppen olvassa, az áthelyezés legfeljebb egy másodpercig vár, és csak utána jelez hibát. (#937)
 
 ## [0.118.0] - 2026-12-27
 
