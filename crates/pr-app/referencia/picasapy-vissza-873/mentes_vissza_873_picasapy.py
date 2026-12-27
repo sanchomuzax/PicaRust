@@ -72,9 +72,10 @@ def vegallapot(munka: Path, kimenet: Path, bemenet: Path, nev: str) -> None:
     save_edited(foto, 255 - kep, EditSession.from_value("sepia=1;"))
     elvart = bemenet.read_bytes()
     eredeti_ini = mappa / ".picasaoriginals" / ".picasa.ini"
-    if nev in ("feliratos", "visszaallitas-feliratos"):
+    if nev == "feliratos":
         # a PicaRust (és az eredeti Picasa) mentése a ráégetett feliratot az eredetik
-        # ini-jébe teszi át; a `save_edited` ezt a hívójára hagyja
+        # ini-jébe teszi át; a `save_edited` ezt a hívójára hagyja. A Visszaállítás
+        # forgatókönyve ezt nem utánozza: a PicasaPy teljes mentési útját méri (#928)
         ini.write_bytes(ini.read_bytes().replace(FELIRAT_SOROK, b""))
         ini_modositas(eredeti_ini, FELIRAT_SOROK)
     if nev in ("visszaallitas", "visszaallitas-feliratos"):
