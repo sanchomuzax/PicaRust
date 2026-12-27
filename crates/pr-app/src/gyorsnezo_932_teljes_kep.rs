@@ -9,6 +9,7 @@ use pr_thumbs::belyegkep::Pixelek;
 use slint::{ComponentHandle, Image};
 
 use crate::racsmodell::{kep_slintbe, Allapot};
+use crate::felulet_generalt::NezoNagyitasAllapot;
 use crate::{AppWindow, GyorsNezoAllapot};
 
 /// A teljes kép, a forgatás előtti (vágott) mérettel.
@@ -29,8 +30,14 @@ impl TeljesKep {
     /// Ütemenként: az elavult kép eldobása, nagyításkor a kérés, a kész kép átvétele.
     pub(super) fn utem(&mut self, app: &AppWindow, allapot: &RefCell<Allapot>) {
         let gyorskep = app.global::<GyorsNezoAllapot>();
-        let nezett = gyorskep
-            .get_aktiv()
+        let normal_nezo_nagyitva = !gyorskep.get_aktiv()
+            && app.get_nezo_nyitva()
+            && app.get_szerkeszto_allapot().aktiv_eszkoz.is_empty()
+            && app.global::<NezoNagyitasAllapot>().get_ertek() > 0.0;
+        let normal_nezo = !gyorskep.get_aktiv()
+            && app.get_nezo_nyitva()
+            && app.get_szerkeszto_allapot().aktiv_eszkoz.is_empty();
+        let nezett = (gyorskep.get_aktiv() || normal_nezo)
             .then(|| super::nezo_adat(allapot))
             .flatten()
             .filter(|(_, video)| !video)
@@ -39,7 +46,7 @@ impl TeljesKep {
             (self.kert, self.varo, self.meret) = (None, None, None);
             gyorskep.set_teljes_kep(Image::default());
         }
-        if self.kert.is_none() && gyorskep.get_nagyitas() > 0.0 {
+        if self.kert.is_none() && (gyorskep.get_nagyitas() > 0.0 || normal_nezo_nagyitva) {
             if let Some((kep, forgatas)) = nezett {
                 self.kert = Some((kep.clone(), forgatas));
                 self.varo = Some(betoltes(kep, forgatas));

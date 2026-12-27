@@ -1,0 +1,53 @@
+// A néző és a gyorsnéző közös nagyítási képlete és léptetése.
+export global NagyitasMuveletek {
+    public pure function skala-ertekbol(ertek: float, tenyleges: float) -> float {
+        let t = clamp(ertek, 0, 1);
+        let r = max(0.01, tenyleges);
+        t < 0.5
+            ? 1 + (pow(2, 2 * t) - 1) * (r - 1)
+            : r * pow(2, 4 * (t - 0.5))
+    }
+
+    public pure function lepett-ertek(ertek: float, delta: float) -> float {
+        let regi = clamp(ertek, 0, 1);
+        let uj = clamp(regi + delta, 0, 1);
+        regi != 0.5 && (regi - 0.5) * (uj - 0.5) < 0 ? 0.5 : uj
+    }
+
+    public pure function csuszka-ertek(ertek: float) -> float {
+        round(clamp(ertek, 0, 1) * 20) / 20
+    }
+}
+
+// A rendes néző normalizált nagyítása és eltolása.
+export global NezoNagyitasAllapot {
+    in-out property <float> ertek: 0;
+    in-out property <length> pan-x: 0px;
+    in-out property <length> pan-y: 0px;
+
+    public function allit(ertek: float) {
+        let uj = NagyitasMuveletek.csuszka-ertek(ertek);
+        self.ertek = self.ertek != 0.5 && (self.ertek - 0.5) * (uj - 0.5) < 0
+            ? 0.5 : uj;
+        if (self.ertek == 0) {
+            self.pan-x = 0px;
+            self.pan-y = 0px;
+        }
+    }
+
+    public function lepj(delta: float) {
+        self.allit(NagyitasMuveletek.lepett-ertek(self.ertek, delta));
+    }
+
+    public function illeszt() {
+        self.ertek = 0;
+        self.pan-x = 0px;
+        self.pan-y = 0px;
+    }
+
+    public function tenyleges-meret() {
+        self.ertek = 0.5;
+        self.pan-x = 0px;
+        self.pan-y = 0px;
+    }
+}

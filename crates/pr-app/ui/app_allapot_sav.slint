@@ -1,6 +1,7 @@
 // Az alkalmazás alsó állapotsora és képtálcája, a rejtett szövegmérővel együtt.
 import { Keptalcadoboz, Meretcsuszka } from "talca.slint";
 import { KeptalcaMuveletsor, KeptalcaMenuReteg } from "talca_muveletsor.slint";
+import { NezoNagyitasVezerlo } from "nezo_nagyitas_vezerlo.slint";
 
 export component AppAllapotSav inherits Rectangle {
     in property <string> allapot;
@@ -8,10 +9,12 @@ export component AppAllapotSav inherits Rectangle {
     in property <float> max-belyegmeret;
     in-out property <float> cella-meret;
     in property <length> ablak-magassag;
+    in property <bool> nezo-nagyitas-lathato: false;
     out property <length> allapot-szoveg-szelesseg: allapot-szoveg-mertek.preferred-width / 16.0;
     // A Duplikátum-kereső 10 px-es névmezőjének mérője (#630), 16-szoros méretben, mint fent.
     in property <string> duplikatum-nev-minta;
     out property <length> duplikatum-nev-szelesseg: duplikatum-nev-mertek.preferred-width / 16.0;
+    out property <length> nezo-nagyitas-x: max(root.width - 402px, root.osztopont);
     in-out property <bool> tovabbi-nyitva <=> talcaMuv.tovabbi-nyitva;
     callback cella-meret-valtozott(float);
 
@@ -61,12 +64,22 @@ export component AppAllapotSav inherits Rectangle {
 
     // A foglalat 402 px-re van a jobb szélétől, de keskeny ablakban sem csúszik a doboz alá.
     Meretcsuszka {
-        x: max(parent.width - 402px, parent.osztopont);
+        x: parent.nezo-nagyitas-x;
         y: 20px;
+        visible: !root.nezo-nagyitas-lathato;
         minimum: root.min-belyegmeret;
         maximum: root.max-belyegmeret;
         value <=> root.cella-meret;
         changed(ertek) => { root.cella-meret-valtozott(ertek); }
+    }
+
+    NezoNagyitasVezerlo {
+        // A 127 px-es csúszka a korábbi bélyegméret-csúszka helyére kerül.
+        // A két 37 px-es gomb és a nagyító előtte foglal helyet.
+        x: parent.nezo-nagyitas-x - 110px;
+        y: 20px;
+        ablak-szel: root.width;
+        lathato: root.nezo-nagyitas-lathato;
     }
 
     talcaMuv := KeptalcaMuveletsor {

@@ -1,6 +1,7 @@
 // A fájlból indított néző eszköztára a PicasaPy PhotoViewerQuickToolbar méretei szerint.
 import { PicasaGomb, IsmetloTerulet } from "parbeszed-elemek.slint";
 import { Eszkoztipp } from "eszkoztipp.slint";
+import { NagyitasMuveletek } from "nezo_nagyitas.slint";
 
 export global GyorsNezoAllapot {
     in-out property <bool> aktiv: false;
@@ -24,9 +25,7 @@ export global GyorsNezoAllapot {
 
     // a nagyítás léptetése; a 0.5-ös (1:1) rekeszen nem ugrik át (PicasaPy `lepjZoom`)
     public function lepj(delta: float) {
-        let regi = self.nagyitas;
-        let uj = clamp(regi + delta, 0, 1);
-        self.nagyitas = regi != 0.5 && (regi - 0.5) * (uj - 0.5) < 0 ? 0.5 : uj;
+        self.nagyitas = NagyitasMuveletek.lepett-ertek(self.nagyitas, delta);
     }
 }
 

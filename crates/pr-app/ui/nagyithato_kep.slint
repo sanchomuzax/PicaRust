@@ -1,6 +1,7 @@
 // Nagyítható, húzható kép (#932): a nagyítást a hívó adja, a mozgatást és a görgőt ez intézi.
 // A rajzoló csak a látható kivágást kapja: a 4096 képpontnál nagyobb eltolást némán eldobná.
 // A normál néző (#965) is használhatja.
+import { NezoNagyitasAllapot } from "nezo_nagyitas.slint";
 export component NagyithatoKep inherits Rectangle {
     in property <image> forras;
     // 1 = a területre illesztett méret
@@ -10,8 +11,8 @@ export component NagyithatoKep inherits Rectangle {
     // Ctrl+görgő kerékfogásban; felfelé pozitív
     callback gorgo-nagyitas(float);
 
-    property <length> pan-x;
-    property <length> pan-y;
+    in-out property <length> pan-x <=> NezoNagyitasAllapot.pan-x;
+    in-out property <length> pan-y <=> NezoNagyitasAllapot.pan-y;
     property <length> gorgo-gyujto;
 
     property <float> kw: max(1, root.forras.width);
@@ -73,6 +74,9 @@ export component NagyithatoKep inherits Rectangle {
         if (self.skala <= 1.001) {
             self.pan-x = 0px;
             self.pan-y = 0px;
+        } else {
+            self.pan-x = self.hataron-belul(self.pan-x, self.width, self.rajz-szel);
+            self.pan-y = self.hataron-belul(self.pan-y, self.height, self.rajz-mag);
         }
     }
 

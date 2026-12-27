@@ -17,6 +17,7 @@ use crate::munkasok::Eredmeny;
 use crate::racsmodell::{kep_slintbe, Allapot};
 use crate::szerkeszto::Szerkeszto;
 use crate::szerkeszto_munkas::{MintaKeres, SzerkesztoMunkas};
+use crate::felulet_generalt::NezoNagyitasAllapot;
 use crate::{naplo, AppWindow, EffektAllapot, HibasavAllapot, KepalairasAllapot};
 
 #[path = "nezo_meret_figyelo.rs"]
@@ -330,6 +331,7 @@ fn megnyitas_frissitessel(
     ));
     let megnyitotta = racs_felulet::kep_megnyitasa(app, allapot, id, ki);
     if megnyitotta {
+        app.global::<NezoNagyitasAllapot>().invoke_illeszt();
         crate::gyorsnezo_932::kep_megnyitva(app, allapot);
         crate::hisztogram::doboz_uritese(app);
         filmszalag::filmszalag_frissites(app, allapot);
