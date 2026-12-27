@@ -4,6 +4,8 @@ use rusqlite::{params, params_from_iter, Connection};
 
 use crate::{kep_lista, lekerdezesi_hiba, szin_gyorsitar, ut_bajtok, ut_betoltes, Hiba, KepSor};
 
+mod kep_szovege;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct KeresesiSzo {
     pub(super) szoveg: String,

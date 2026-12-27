@@ -283,11 +283,11 @@ impl KeresesKezelo {
         self.kerest_kuld();
     }
 
-    /// A mappa szövege változott: az index frissül arra a mappára, és a látszó keresés
-    /// újrafut, hogy az új felirat, címke vagy az album neve azonnal találjon (#1024).
-    pub(super) fn mappa_frissites(&mut self, mappa: PathBuf) {
+    /// A kép felirata változott: az index frissül arra a képre, és a látszó keresés újrafut,
+    /// hogy az új felirat azonnal találjon (#1024).
+    pub(super) fn kep_szovege_valtozott(&mut self, foto: PathBuf) {
         if let Some(kereso) = &self.kereso {
-            if kereso.send(KeresoKeres::MappaFrissites(mappa)).is_err() {
+            if kereso.send(KeresoKeres::KepSzovege(foto)).is_err() {
                 self.hibat_jegyez("a keresés háttérszála leállt".to_string());
                 return;
             }

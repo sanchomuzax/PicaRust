@@ -299,7 +299,7 @@ fn gepeles_valodi_billentyuvel_szukit_a_kiurites_visszaallit() -> Result<(), Str
 }
 
 #[test]
-fn a_keresomezo_feliratban_talal_es_ini_modositas_utan_frissul() -> Result<(), String> {
+fn a_keresomezo_feliratban_talal_es_a_mentett_felirat_utan_frissul() -> Result<(), String> {
     let mut p = Proba::uj("feliratkereses")?;
     p.var(&MIND)?;
     p.kattint(MEZO);
@@ -308,16 +308,10 @@ fn a_keresomezo_feliratban_talal_es_ini_modositas_utan_frissul() -> Result<(), S
     assert_eq!(p.mezo(), "naplemente");
     p.var(&["hegy.png"])?;
 
-    // külső ini-módosítás után a mappa frissítése újra futtatja a keresést
-    std::fs::write(
-        p.keptar.join("nyaralas/.picasa.ini"),
-        "[Tenger-reggel.png]\r\nstar=yes\r\n[hegy.png]\r\nstar=yes\r\ncaption=holdfeny\r\n",
-    )
-    .map_err(|hiba| hiba.to_string())?;
-    p.kezelo
-        .kereses
-        .borrow_mut()
-        .mappa_frissites(p.keptar.join("nyaralas"));
+    // a mentett új felirat a látszó keresést is újrafuttatja
+    let kep = p.keptar.join("nyaralas/hegy.png");
+    crate::kepalairas_mentes::felirat_mentese(&kep, "holdfeny").map_err(|h| h.to_string())?;
+    p.kezelo.kereses.borrow_mut().kep_szovege_valtozott(kep);
     p.var(&[])?;
     for _ in 0.."naplemente".len() {
         p.billentyu(Key::Backspace.into());

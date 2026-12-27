@@ -512,19 +512,15 @@ impl Kezelo {
                 rejtett_kepek_felulet::csere_valasz(self, app, parbeszed);
             }
             Eredmeny::FeliratMentes(mentes) => {
-                let mappa = mentes
-                    .eredmeny
-                    .is_ok()
-                    .then(|| mentes.keres.ut.parent().map(Path::to_path_buf))
-                    .flatten();
+                let mentett = mentes.eredmeny.is_ok().then(|| mentes.keres.ut.clone());
                 erintett.extend(nezo_felulet::kepalairas::mentes_kesz(
                     app,
                     &self.allapot,
                     mentes,
                 ));
                 // a mentett felirat azonnal kereshető legyen, ini-ben és a kép fájljában is
-                if let Some(mappa) = mappa {
-                    self.kereses.borrow_mut().mappa_frissites(mappa);
+                if let Some(foto) = mentett {
+                    self.kereses.borrow_mut().kep_szovege_valtozott(foto);
                 }
             }
             Eredmeny::Nagy { .. }

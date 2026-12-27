@@ -354,7 +354,7 @@ fn a_keresoszal_a_korabban_kuldott_allapot_utan_irja_at_az_indexet() -> Eredmeny
     nyugta_be.recv_timeout(Duration::from_secs(10))?;
 
     // egy másik mappában mentett felirat frissítése sem hozhatja vissza a régi utakat (#1024)
-    kereso.send(KeresoKeres::MappaFrissites(masik.clone()))?;
+    kereso.send(KeresoKeres::KepSzovege(masik.join("b.jpg")))?;
     let nincs = keptar.join("nincs");
     kereso.send(KeresoKeres::Athelyezes {
         regi: nincs.clone(),
