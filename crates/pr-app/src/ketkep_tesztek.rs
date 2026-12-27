@@ -240,7 +240,7 @@ impl Pad {
         }
     }
 
-    /// Egy háttérképpont a PicasaPy képével azonos színű: a halvány rámutatás a 64-es
+    /// A háttér egy képpontja a PicasaPy képével azonos színű: a halvány rámutatás a 64-es
     /// küszöb alatt maradna, ezért a szín külön is mér.
     fn hatter_egyezik(&mut self, minta: &str, (x, y): (u32, u32)) -> Result<(), String> {
         let ut = picasapy_referencia_fajl(&format!("picasapy-ketkep/picasapy-ketkep-{minta}.png"))?;
