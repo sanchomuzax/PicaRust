@@ -155,6 +155,8 @@ pub(super) struct AthelyezesKezelo {
     kijeloles_hatarido: Option<Instant>,
     /// Az átnevezés során ténylegesen megváltozott (régi, új) útvonalpárok.
     atnevezes_parok: Vec<(PathBuf, PathBuf)>,
+    /// Ugyanezek a feliratkövetőnek, egyszeri átadásra (#922).
+    atadando_parok: Vec<(PathBuf, PathBuf)>,
     /// A modellcsere pillanatában kiolvasott kijelölés, kurzor és horgony.
     modellcsere_pillanatkep: Option<atnevezes::KijelolesPillanatkep>,
     atnevezendo_eredeti_utak: Vec<PathBuf>,
@@ -316,6 +318,7 @@ impl AthelyezesKezelo {
                         self.nezo_elhagyva = false;
                     }
                     self.kijeloles_celok = eredmeny.celok;
+                    self.atadando_parok.clone_from(&eredmeny.parok);
                     self.atnevezes_parok = eredmeny.parok;
                     self.kijeloles_hatarido =
                         Some(Instant::now() + std::time::Duration::from_secs(10));
