@@ -401,7 +401,7 @@ fn sorok_frissitese(
     if !sorok.is_empty() {
         let _ = ki.send(FeluletiEsemeny::SorokValtoztak(sorok));
     }
-    // a sorfrissítés után: a csillagra szűrt nézet újraépítése a régi sorszámokat elavítja
+    // a sorfrissítés után: a csillagra szűrt nézet újraépítése után a régi sorszámok már nem érvényesek
     if !kesz.csillagok.is_empty() {
         let _ = ki.send(FeluletiEsemeny::CsillagValtozott(kesz.csillagok.clone()));
     }
