@@ -2,6 +2,7 @@
 // a felirat-kapcsolója és a törlés megerősítése. A méretek és a színek a PicasaPy offscreen
 // képeiből valók (referencia/picasapy-kepalairas).
 import { Palette } from "std-widgets.slint";
+import { MenuAllapot } from "menusor.slint";
 import { PicasaGomb } from "parbeszed-elemek.slint";
 import { ZoldGomb } from "figyelmezteto.slint";
 
@@ -65,6 +66,8 @@ export component KepalairasSav inherits Rectangle {
                 KepalairasAllapot.fokusz-kerelem += 1;
                 return accept;
             }
+            // gépelés közben a forgatás és a tükrözés sem a néző parancsa (#987)
+            if (MenuAllapot.kep-jel(esemeny.text, esemeny.modifiers.control, esemeny.modifiers.shift, esemeny.modifiers.alt, esemeny.modifiers.meta)) { return accept; }
             if (esemeny.modifiers.control || esemeny.modifiers.alt || esemeny.modifiers.meta) {
                 return reject;
             }
