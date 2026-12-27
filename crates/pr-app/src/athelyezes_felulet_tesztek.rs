@@ -30,6 +30,11 @@ struct Kepernyo {
 /// Két mappa ékezetes, szóközös névvel, csillagos és feliratos képpel; a program saját
 /// beolvasásával betöltve.
 fn kepernyo(nev: &str) -> Result<Kepernyo, String> {
+    kepernyo_tovabbival(nev, &[])
+}
+
+/// Mint a `kepernyo`, a forrásmappában a `tovabbi` nevű fájlokkal is (#988).
+fn kepernyo_tovabbival(nev: &str, tovabbi: &[&str]) -> Result<Kepernyo, String> {
     let tar = Tar::uj(nev)?;
     let lib = tar.mappa("Képtár")?;
     let gyorstar = tar.mappa("gyorstar")?;
@@ -42,6 +47,9 @@ fn kepernyo(nev: &str) -> Result<Kepernyo, String> {
         (cel.join("d.jpg"), "négy"),
     ] {
         ir(&ut, tartalom.as_bytes())?;
+    }
+    for fajl in tovabbi {
+        ir(&forras.join(fajl), fajl.as_bytes())?;
     }
     ir(
         &forras.join(".picasa.ini"),
@@ -493,6 +501,8 @@ fn a_haladasablak_az_elso_jelentesre_nyilik_es_a_sebesseget_mutatja() -> Eredmen
     kezelo.szakasz = Szakasz::Vegrehajtas {
         jelentesek: be,
         cel: PathBuf::from("/kepek/Nyaralas"),
+        muvelet: MuveletFajta::Athelyezes,
+        vagolaprol: false,
     };
     let mut jelent = |jelentes| -> Eredmeny {
         ki.send(jelentes).map_err(|h| h.to_string())?;
@@ -647,7 +657,7 @@ fn a_parbeszedek_a_picasapy_kepeivel_egyeznek() -> Eredmeny {
 
     felulet.set_cim("Fájlok áthelyezése".into());
     felulet.set_cel_szoveg("Fájlok áthelyezése ide: file:///kepek/Nyaralas".into());
-    felulet.set_szamlalo(szamlalo(1, 3, 0.0));
+    felulet.set_szamlalo(szamlalo(MuveletFajta::Athelyezes, 1, 3, 0.0));
     felulet.set_arany(1.0 / 3.0);
     felulet.set_lap(AthelyezesLap::Halad);
     let kep = pillanatkep(&proba)?;

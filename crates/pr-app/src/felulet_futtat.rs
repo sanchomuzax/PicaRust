@@ -78,6 +78,7 @@ pub(crate) fn indulas(
         &beallitas.felirat_mod,
     );
     kezelo.arc_szamlalo = arc_szamlalo;
+    kezelo.athelyezes.rendszer_vagolap = crate::rendszer_vagolap::RendszerAllapot::valodi();
     if let Some(munkas) = &kezelo.szerkeszto_munkas {
         munkas.program_beallitasa(beallitas.modell.clone(), &beallitas.gyorstar);
     }

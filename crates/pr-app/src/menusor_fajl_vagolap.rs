@@ -21,8 +21,9 @@ pub(super) fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
 
 pub(super) fn engedelyezett(azonosito: &str, allapot: &ProgramAllapot) -> bool {
     match azonosito {
-        "menuEditCopy" => allapot.nezo_van_celkep || allapot.van_foto_kijeloles,
-        "menuEditCut" => !allapot.nezo_nyitva && allapot.van_foto_kijeloles,
+        // a videók fájljai is másolhatók és kivághatók
+        "menuEditCopy" => allapot.nezo_van_celkep || allapot.van_kijeloles,
+        "menuEditCut" => !allapot.nezo_nyitva && allapot.van_kijeloles,
         "menuEditPaste" => allapot.fajl_vagolap_beillesztheto,
         "menuEditCopyText" => {
             allapot.kijelolt_szoveg_van && (allapot.nezo_van_celkep || allapot.van_foto_kijeloles)
@@ -31,10 +32,15 @@ pub(super) fn engedelyezett(azonosito: &str, allapot: &ProgramAllapot) -> bool {
             (allapot.nezo_van_celkep || allapot.van_foto_kijeloles)
                 && (allapot.kijelolt_szoveg_van || allapot.szoveg_vagolap_van)
         }
-        "contextMenuCopyFullPath" => allapot.van_foto_kijeloles,
+        // a jobb kattintás kijelölése a menü építésekor még nem érvényes
+        "contextMenuCopyFullPath" => true,
         "viewerMenuCopyFullPath" => allapot.nezo_van_celkep,
         _ => false,
     }
+}
+
+pub(super) fn uzen_a_billentyu(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
+    matches!(parancs, Parancs::FajlVagolap("menuEditPaste")) && allapot.beillesztes_billentyu
 }
 
 fn ut(felso: &AthelyezesAllapot<'_>, id: i32) -> Option<SharedString> {
@@ -71,9 +77,8 @@ pub(crate) fn parancs(app: &AppWindow, azonosito: &str) {
             if !utak.is_empty() {
                 felso.set_fajl_vagolap_utak(slint::ModelRc::new(slint::VecModel::from(utak)));
                 felso.set_fajl_vagolap_vagas(azonosito == "menuEditCut");
-            }
-            if azonosito == "menuEditCopy" && app.get_nezo_nyitva() {
-                felso.invoke_fajlmuvelet_kert(4);
+                // a nézőben a Másolás a képet teszi fel, egyébként a fájlok mennek
+                felso.invoke_fajlmuvelet_kert(if app.get_nezo_nyitva() { 4 } else { 5 });
             }
         }
         "menuEditPaste" => felso.invoke_fajlmuvelet_kert(0),

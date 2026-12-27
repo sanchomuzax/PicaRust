@@ -32,8 +32,7 @@ pub use osszegzes_modul::{
     hiba_parbeszed, hibaok_szoveg, osszegzes, osszegzes_szamokbol, HibaParbeszed, KotegEredmeny,
     OsszegzoParbeszed,
 };
-use urlalak::file_url_szoveg;
-pub(crate) use urlalak::url_helyi_utja;
+pub(crate) use urlalak::{file_url_szoveg, url_helyi_utja};
 use ut::{fajlnev_kulcs, fajlnev_szoveg, helyi_celmappa, ut_szulo_szoveg};
 pub use ut::{utkulcs, UtSzabaly};
 

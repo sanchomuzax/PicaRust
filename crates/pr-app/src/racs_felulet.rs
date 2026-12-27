@@ -460,11 +460,7 @@ impl Kezelo {
                     vagolap::szoveg_vagolap_olvasva(app, &ut, szoveg, masolas)
                 }
                 FeluletiEsemeny::SzovegVagolapIrva(eredmeny) => {
-                    if let Err(hiba) = eredmeny {
-                        app.global::<crate::HibasavAllapot>().set_szoveg(
-                            format!("A szövegréteget nem sikerült beilleszteni: {hiba}").into(),
-                        );
-                    }
+                    vagolap::szoveg_vagolap_irva(app, eredmeny)
                 }
                 FeluletiEsemeny::TorlesKesz(utak) => self.torles_kesz(app, &utak),
                 FeluletiEsemeny::AthelyezesUjMappaba(album) => self.uj_mappaba(app, album),

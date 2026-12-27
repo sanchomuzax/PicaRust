@@ -108,6 +108,8 @@ pub struct HelyiMenu {
 ///   (`mentes_eredeti_felulet_vissza`, #873);
 /// - a kép és a néző menüjének Tulajdonságok tétele a jobb oldali panelt nyitja vagy zárja
 ///   (`tulajdonsag_felulet`, #905);
+/// - a kép és a néző menüjének Teljes elérési út másolása tétele a kép útját teszi a
+///   vágólapra (#988);
 /// - a kép, a mappa és a fanézet köztes mappájának Keresés a lemezen tétele a rendszer
 ///   fájlkezelőjét nyitja meg (`lemezen_megkeres_felulet`);
 /// - a nézőmenü Back to Library tétele a könyvtárba visz vissza, mint az Esc billentyű az
@@ -125,6 +127,7 @@ pub const MUKODO_TETELEK: &[&str] = &[
     "contextMenuRevert",
     "contextMenuLocate",
     "contextMenuDelete",
+    "contextMenuCopyFullPath",
     "contextMenuProperties",
     "folderMenuEditDescription",
     "folderMenuSelectAll",
@@ -155,6 +158,7 @@ pub const MUKODO_TETELEK: &[&str] = &[
     "viewerMenuBackToLibrary",
     "viewerMenuRevert",
     "viewerMenuDelete",
+    "viewerMenuCopyFullPath",
     "viewerMenuProperties",
     "textMenuUndo",
     "textMenuCut",

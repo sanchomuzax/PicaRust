@@ -3,7 +3,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use super::iras::{
-    dokumentum_frissit, mappa_leiras_ir, mappa_leiras_olvas, szovegreteg_ir, szovegreteg_olvas,
+    dokumentum_frissit, mappa_leiras_ir, mappa_leiras_olvas, szakasz_masol, szovegreteg_ir,
+    szovegreteg_olvas,
 };
 use super::{Encoding, IniDocument, LineEnding};
 
@@ -56,6 +57,33 @@ fn szovegreteg_olvasasa_es_masolasa_a_forras_megtartasaval() -> Result<(), Strin
         fs::read(&forras).map_err(|hiba| hiba.to_string())?,
         b"[a.jpg]\r\ntext=1;Nyar\r\ntextactive=0\r\n"
     );
+    Ok(())
+}
+
+#[test]
+fn a_szakaszmasolas_visszavonasa_a_parhuzamos_modositast_meghagyja() -> Result<(), String> {
+    let mappa = TesztMappa::uj("szakasz-visszavon")?;
+    let forras = mappa.0.join("forras.ini");
+    let cel = mappa.0.join("cel.ini");
+    fs::write(&forras, b"[a.jpg]\r\nstar=yes\r\n").map_err(|h| h.to_string())?;
+    fs::write(&cel, b"[b.jpg]\r\nstar=yes\r\n").map_err(|h| h.to_string())?;
+
+    let masolat = szakasz_masol(&forras, &cel, "a.jpg", "a.jpg")
+        .map_err(|h| h.to_string())?
+        .ok_or("nem készült másolat")?;
+    dokumentum_frissit(&cel, false, |doc| {
+        doc.ertek_beallitva("b.jpg", "caption", "közben")
+    })
+    .map_err(|h| h.to_string())?;
+    masolat.visszavon().map_err(|h| h.to_string())?;
+
+    assert_eq!(
+        fs::read(&cel).map_err(|h| h.to_string())?,
+        "[b.jpg]\r\nstar=yes\r\ncaption=közben\r\n".as_bytes()
+    );
+    assert!(szakasz_masol(&forras, &cel, "nincs.jpg", "a.jpg")
+        .map_err(|h| h.to_string())?
+        .is_none());
     Ok(())
 }
 

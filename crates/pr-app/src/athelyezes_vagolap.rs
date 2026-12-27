@@ -1,37 +1,118 @@
 //! A fájl-vágólap beillesztésének háttérszálas előkészítése.
 
 use std::path::PathBuf;
-use std::sync::mpsc;
+use std::sync::mpsc::{self, Receiver, TryRecvError};
 
-use slint::{ComponentHandle, Model};
+use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 use crate::athelyezes;
-use crate::fajlmuveletek::{InditasMod, MuveletFajta};
+use crate::fajlmuveletek::{InditasMod, KotegEredmeny, MuveletFajta};
+use crate::rendszer_vagolap::Fajlok;
 use crate::{AppWindow, AthelyezesAllapot, HibasavAllapot};
 
 use super::{AthelyezesKezelo, Szakasz};
 
+/// A program saját fájllistája: a menü engedélyezése ebből dolgozik, és ez él, ha a rendszer
+/// vágólapja nem olvasható.
+fn sajat_lista(app: &AppWindow) -> Fajlok {
+    let allapot = app.global::<AthelyezesAllapot>();
+    let utak = allapot
+        .get_fajl_vagolap_utak()
+        .iter()
+        .map(|ut| PathBuf::from(ut.as_str()))
+        .collect();
+    (utak, allapot.get_fajl_vagolap_vagas())
+}
+
+fn sajat_lista_beallit(app: &AppWindow, (utak, vagas): &Fajlok) {
+    let allapot = app.global::<AthelyezesAllapot>();
+    let utak: Vec<SharedString> = utak
+        .iter()
+        .map(|ut| ut.to_string_lossy().into_owned().into())
+        .collect();
+    allapot.set_fajl_vagolap_utak(ModelRc::new(VecModel::from(utak)));
+    allapot.set_fajl_vagolap_vagas(*vagas);
+}
+
 impl AthelyezesKezelo {
-    /// A vágólap tartalmát az aktív könyvtári mappába illeszti be.
+    /// A hibátlanul lefutott beillesztés után a fájl-vágólap kiürül (PicasaPy
+    /// `_urit_sikeres_beillesztes_utan`): a kivágott fájlok útja már nem létezik, a másoltakat
+    /// nem illesztik be kétszer véletlenül. Hiba vagy közben történt új másolás után a lista
+    /// marad.
+    pub(super) fn urites_sikeres_beillesztes_utan(
+        &mut self,
+        app: &AppWindow,
+        eredmeny: &KotegEredmeny,
+    ) {
+        if !eredmeny.hibas.is_empty() || !eredmeny.meg_sem_probalva.is_empty() {
+            return;
+        }
+        let (vagolap, _) = sajat_lista(app);
+        let beillesztett: Vec<PathBuf> = eredmeny
+            .kesz
+            .iter()
+            .map(|(forras, _)| forras)
+            .chain(&eredmeny.kihagyott)
+            .cloned()
+            .collect();
+        if beillesztett.is_empty() || !beillesztett.iter().all(|ut| vagolap.contains(ut)) {
+            return;
+        }
+        sajat_lista_beallit(app, &(Vec::new(), false));
+        self.rendszer_vagolap.urites_ha_sajat(&beillesztett);
+    }
+
+    /// Beillesztés a nyitott könyvtári mappába: a rendszer vágólapjáról, és ha az nem
+    /// olvasható, a program saját listájáról.
     pub(crate) fn vagolap_beillesztes(&mut self, app: &AppWindow) {
         if !matches!(self.szakasz, Szakasz::Nyugalom) {
             return;
         }
-        let allapot = app.global::<AthelyezesAllapot>();
-        let vagolap = allapot.get_fajl_vagolap_utak();
-        let utak: Vec<PathBuf> = (0..vagolap.row_count())
-            .filter_map(|index| vagolap.row_data(index))
-            .map(|ut| PathBuf::from(ut.as_str()))
-            .collect();
-        let Some(cel) = crate::lemezen_megkeres_felulet::megnyitott_mappa(app) else {
-            return;
-        };
+        let cel = crate::lemezen_megkeres_felulet::megnyitott_mappa(app);
+        match self.rendszer_vagolap.olvas() {
+            Some(be) => self.szakasz = Szakasz::VagolapOlvasas(be, cel),
+            None => self.beillesztes_inditasa(app, cel, sajat_lista(app)),
+        }
+    }
+
+    pub(super) fn vagolap_olvasas_utem(
+        &mut self,
+        app: &AppWindow,
+        be: Receiver<Option<Fajlok>>,
+        cel: Option<PathBuf>,
+    ) {
+        match be.try_recv() {
+            Ok(Some(olvasott)) => {
+                sajat_lista_beallit(app, &olvasott);
+                self.beillesztes_inditasa(app, cel, olvasott);
+            }
+            Ok(None) => self.beillesztes_inditasa(app, cel, sajat_lista(app)),
+            Err(TryRecvError::Empty) => self.szakasz = Szakasz::VagolapOlvasas(be, cel),
+            Err(TryRecvError::Disconnected) => {
+                self.hiba(app, "a vágólap olvasása megszakadt".to_owned());
+            }
+        }
+    }
+
+    /// PicasaPy `beillesztAVagolaprol`: üres vágólapnál és mappa nélküli nézetben üzen.
+    fn beillesztes_inditasa(
+        &mut self,
+        app: &AppWindow,
+        cel: Option<PathBuf>,
+        (utak, vagas): Fajlok,
+    ) {
+        let uzen = |szoveg: &str| app.global::<HibasavAllapot>().set_szoveg(szoveg.into());
         if utak.is_empty() {
-            app.global::<HibasavAllapot>()
-                .set_szoveg("Nincs fájl a vágólapon a beillesztéshez.".into());
+            uzen("Nincs beilleszthető fájl a vágólapon.");
             return;
         }
-        let muvelet = if allapot.get_fajl_vagolap_vagas() {
+        let Some(cel) = cel else {
+            uzen(
+                "Ennek a műveletnek az elvégzéséhez ki kell jelölnie egy mappát vagy egy albumot.",
+            );
+            return;
+        };
+        let muvelet = if vagas {
             MuveletFajta::Athelyezes
         } else {
             MuveletFajta::Masolas

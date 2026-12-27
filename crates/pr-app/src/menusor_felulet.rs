@@ -12,7 +12,7 @@ use crate::felulet::csoportos_szerkesztes_felulet::{self, CsoportosParancs};
 use crate::felulet::importalas_felulet::bezarast_visszatart;
 use crate::felulet_generalt::{BeallitasokAllapot, DuplikatumAllapot, ImportalasAllapot};
 use crate::felulet_generalt::{KeresoAllapot, RejtettJelszoAllapot};
-use crate::gyorsbill::{self, Felulet, Hatokor, Kotes, Nezettipus, ParancsAzonosito};
+use crate::gyorsbill::{self, Hatokor, Kotes, ParancsAzonosito};
 use crate::lemezen_megkeres_felulet::{megnyitott_mappa, Cel};
 use crate::mappalista_nezet::MenuTetel as MappanezetTetel;
 use crate::menusor::{self, Fajta, Tetel};
@@ -29,7 +29,7 @@ mod pipa;
 
 #[path = "menusor_allapot.rs"]
 mod allapot;
-use allapot::ProgramAllapot;
+use allapot::{billentyu_allapot, ProgramAllapot};
 #[path = "menusor_fajl_vagolap.rs"]
 mod fajl_vagolap;
 
@@ -504,42 +504,10 @@ fn menuk(allapot: &ProgramAllapot) -> (Vec<MenuCim>, Vec<MenuPanel>) {
     (cimek, panelek)
 }
 
-/// A billentyű feloldásához a program mostani állapota. A keresőmező a saját billentyűit maga
-/// kapja, ezért ide szövegmező fókusza nélkül érkezik esemény (a `kereses_aktiv` csak a mező
-/// fókuszában számítana). Ami még nincs a programban (projektlap, képtálca), az nem aktív.
-fn billentyu_allapot(allapot: &ProgramAllapot) -> gyorsbill::Allapot {
-    gyorsbill::Allapot {
-        felulet: if allapot.nezo_nyitva {
-            Felulet::Nezo
-        } else {
-            Felulet::Racs
-        },
-        nezettipus: if allapot.album_nezet {
-            Nezettipus::Album
-        } else {
-            Nezettipus::Mappa
-        },
-        szovegmezo_fokuszban: false,
-        keresomezo_fokuszban: false,
-        kereses_aktiv: false,
-        diavetites_fut: allapot.diavetites_fut,
-        aktiv_konyvtari_mappa: true,
-        van_nyitott_projektlap: false,
-        aktualis_mappa_utvonala_nem_ures: allapot.mappak > 0,
-        // a kötések csak azt nézik, van-e kijelölés
-        kijelolt_sorok: usize::from(allapot.van_kijeloles),
-        aktualis_nezet_ures: !allapot.aktiv_mappa_van_kep,
-        nezoben_aktualis_kep: allapot.nezo_nyitva,
-        megnyitott_sajat_album_ures: false,
-        mentetlen_szerkesztes_a_celban: allapot.van_mentendo,
-        beillesztes_engedelyezett: allapot.fajl_vagolap_beillesztheto,
-        talcaban_van_kijeloles: false,
-    }
-}
-
 pub(crate) fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
     let allapot = ProgramAllapot::olvas(app);
-    if !engedelyezett(&parancs, &allapot) {
+    // a Ctrl+V a szürke menüpontnál is üzen: üres vágólapnál ez mondja meg, miért nincs mit
+    if !engedelyezett(&parancs, &allapot) && !fajl_vagolap::uzen_a_billentyu(&parancs, &allapot) {
         return;
     }
     match parancs {

@@ -10,8 +10,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use pr_ini::iras::{
-    forras_utvonal, szakasz_atvitel, szakasz_atvitel_vagy_semmi, szakasz_masol, van_szakasz,
-    SzakaszHiba,
+    forras_utvonal, szakasz_atvitel, szakasz_atvitel_vagy_semmi, van_szakasz, SzakaszHiba,
 };
 
 use crate::fajlmuveletek::{
@@ -25,6 +24,8 @@ mod fajl;
 pub(crate) mod kisero;
 #[path = "athelyezes_mappa.rs"]
 pub(crate) mod mappa;
+#[path = "athelyezes_masolas.rs"]
+mod masolas;
 #[path = "athelyezes_naptar.rs"]
 pub mod naptar;
 #[path = "athelyezes_uj_mappa.rs"]
@@ -34,6 +35,7 @@ pub mod uj_mappa;
 pub(crate) use fajl::csak_betut_valt;
 pub use fajl::Muveletek;
 pub(crate) use fajl::{biztos_athelyezes, sajat_nev};
+use masolas::kep_masolasa;
 
 const INI: &str = ".picasa.ini";
 
@@ -377,70 +379,6 @@ fn kep_athelyezese(forras: &Path, cel: &Path, muveletek: &Muveletek) -> Result<(
     if van {
         szakaszt_visz(forras, cel, szakasz_atvitel)
             .map_err(|hiba| felbemaradt_uzenet(forras, cel, &hiba))?;
-    }
-    Ok(())
-}
-
-/// A kép, a megőrzött eredetijei és a Picasa-beállításai másolása; a forrás érintetlen marad.
-fn kep_masolasa(forras: &Path, cel: &Path, muveletek: &Muveletek) -> Result<(), String> {
-    if !forras.is_file() {
-        return Err("a fájl már nincs meg".to_owned());
-    }
-    if cel.symlink_metadata().is_ok() {
-        return Err("a célban már van ilyen nevű fájl".to_owned());
-    }
-    let kiserok = kisero::kiserok(forras)
-        .map_err(|hiba| format!("a megőrzött eredeti mappája nem olvasható: {hiba}"))?;
-    let kiserok: Vec<Mozgas> = kiserok
-        .into_iter()
-        .map(|(fajta, ut)| (ut, kisero::kisero_cel(cel, &fajta)))
-        .collect();
-    if let Some((_, foglalt)) = kiserok
-        .iter()
-        .find(|(_, cel)| cel.symlink_metadata().is_ok())
-    {
-        return Err(format!(
-            "a megőrzött eredeti helye foglalt: {}",
-            foglalt.display()
-        ));
-    }
-
-    let mut kesz: Vec<Mozgas> = Vec::new();
-    let mut fajlok: Vec<Mozgas> = vec![(forras.to_path_buf(), cel.to_path_buf())];
-    fajlok.extend(kiserok);
-    for (honnan, hova) in &fajlok {
-        let lepes = hova
-            .parent()
-            .map_or(Ok(()), std::fs::create_dir_all)
-            .and_then(|()| (muveletek.masol)(honnan, hova));
-        if let Err(hiba) = lepes {
-            for (_, kesz_cel) in kesz.iter().rev() {
-                let _ = (muveletek.torol)(kesz_cel);
-                ures_mappat_torol(kesz_cel.parent());
-            }
-            return Err(ok_szoveg(&hiba));
-        }
-        kesz.push((honnan.clone(), hova.clone()));
-    }
-
-    for (honnan, hova) in &fajlok {
-        let (Some(honnan_nev), Some(hova_nev)) = (honnan.file_name(), hova.file_name()) else {
-            continue;
-        };
-        if let Err(hiba) = szakasz_masol(
-            &honnan.with_file_name(INI),
-            &hova.with_file_name(INI),
-            &honnan_nev.to_string_lossy(),
-            &hova_nev.to_string_lossy(),
-        ) {
-            for (_, kesz_cel) in kesz.iter().rev() {
-                let _ = (muveletek.torol)(kesz_cel);
-                ures_mappat_torol(kesz_cel.parent());
-            }
-            return Err(format!(
-                "a .picasa.ini beállításokat nem sikerült másolni: {hiba}"
-            ));
-        }
     }
     Ok(())
 }

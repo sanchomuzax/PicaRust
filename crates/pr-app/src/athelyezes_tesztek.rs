@@ -647,3 +647,6 @@ fn olvashatatlan_kiseromappanal_a_kep_nem_kerul_at_a_kisero_nelkul() -> Eredmeny
     assert!(!cel.join("a.jpg").exists());
     Ok(())
 }
+
+#[path = "athelyezes_masolas_988_tesztek.rs"]
+mod masolas_988;

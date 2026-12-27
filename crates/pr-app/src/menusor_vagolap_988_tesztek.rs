@@ -1,6 +1,6 @@
 //! A fájl- és szövegvágólap parancsai a menüsor parancselosztójába jutnak (#988).
 
-use crate::menusor_felulet::tetel_parancsa;
+use crate::menusor_felulet::{tetel_parancsa, Parancs};
 use crate::{AthelyezesAllapot, HelyiMenuAllapot, MappaElem, NezoFilmszalagCella};
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
 use std::cell::RefCell;
@@ -17,9 +17,10 @@ fn a_988_fajl_es_szoveg_vagolap_azonositokhoz_van_parancs() {
         "contextMenuCopyFullPath",
         "viewerMenuCopyFullPath",
     ] {
-        assert!(
-            tetel_parancsa(azonosito).is_some(),
-            "a menüazonosítóhoz nincs végrehajtható parancs: {azonosito}"
+        assert_eq!(
+            tetel_parancsa(azonosito),
+            Some(Parancs::FajlVagolap(azonosito)),
+            "a menüazonosítóhoz nem a saját parancsa tartozik"
         );
     }
 }
@@ -59,12 +60,10 @@ fn kattint_helyi_menuparancs(
     Ok(())
 }
 
-#[test]
-fn az_eger_es_a_gyorsbillentyu_valodi_vagolap_kerelemmel_ter_vissza() -> Result<(), String> {
-    let proba = super::Proba::uj()?;
-    let app = &proba.app;
-    let felulet = app.global::<AthelyezesAllapot>();
-    let foto = "/forras/egy.jpg";
+const FOTO: &str = "/forras/egy.jpg";
+
+/// Két mappa, a forrásban egy kép; a kijelölést a próba állítja.
+fn felallit(app: &crate::AppWindow) {
     app.set_mappak(ModelRc::new(VecModel::from(vec![
         MappaElem {
             nev: "forrás".into(),
@@ -82,9 +81,38 @@ fn az_eger_es_a_gyorsbillentyu_valodi_vagolap_kerelemmel_ter_vissza() -> Result<
         },
     ])));
     app.set_aktiv_mappa(1);
+    app.global::<AthelyezesAllapot>()
+        .set_foto_utak(ModelRc::new(VecModel::from(vec![FOTO.into()])));
+}
+
+#[test]
+fn a_teljes_ut_helyi_pontja_nem_kijelolt_kepen_is_el() -> Result<(), String> {
+    let proba = super::Proba::uj()?;
+    // a jobb kattintás kijelölése csak a következő ütemben érvényesül, a menü azonnal épül
+    felallit(&proba.app);
+
+    kattint_helyi_menuparancs(&proba, "contextMenuCopyFullPath", false)?;
+
+    assert_eq!(
+        proba
+            .app
+            .global::<AthelyezesAllapot>()
+            .get_utvonal_vagolap_szoveg()
+            .as_str(),
+        FOTO
+    );
+    Ok(())
+}
+
+#[test]
+fn az_eger_es_a_gyorsbillentyu_valodi_vagolap_kerelemmel_ter_vissza() -> Result<(), String> {
+    let proba = super::Proba::uj()?;
+    let app = &proba.app;
+    let felulet = app.global::<AthelyezesAllapot>();
+    let foto = FOTO;
+    felallit(app);
     app.set_van_kijeloles(true);
     app.set_van_foto_kijeloles(true);
-    felulet.set_foto_utak(ModelRc::new(VecModel::from(vec![foto.into()])));
     felulet.set_kijelolt_utak(ModelRc::new(VecModel::from(vec![foto.into()])));
     felulet.set_kijelolt_szoveg_van(true);
     let kerelmek = Rc::new(RefCell::new(Vec::new()));
@@ -98,12 +126,24 @@ fn az_eger_es_a_gyorsbillentyu_valodi_vagolap_kerelemmel_ter_vissza() -> Result<
         .ok_or("a Másolás nem tett képet a vágólapra")?;
     assert_eq!(masolt.as_str(), foto);
     assert!(!felulet.get_fajl_vagolap_vagas());
+    // a billentyű hatása csak üres vágólapról indulva látszik
+    felulet.set_fajl_vagolap_utak(Default::default());
     proba.billentyuzik("Ctrl+C")?;
+    assert_eq!(
+        felulet.get_fajl_vagolap_utak().row_data(0),
+        Some(foto.into())
+    );
     assert!(!felulet.get_fajl_vagolap_vagas());
 
     kattint_menuparancs(&proba, "menuEditCut")?;
     assert!(felulet.get_fajl_vagolap_vagas());
+    felulet.set_fajl_vagolap_utak(Default::default());
+    felulet.set_fajl_vagolap_vagas(false);
     proba.billentyuzik("Ctrl+X")?;
+    assert_eq!(
+        felulet.get_fajl_vagolap_utak().row_data(0),
+        Some(foto.into())
+    );
     assert!(felulet.get_fajl_vagolap_vagas());
 
     proba.billentyuzik("Ctrl+V")?;
@@ -131,7 +171,7 @@ fn az_eger_es_a_gyorsbillentyu_valodi_vagolap_kerelemmel_ter_vissza() -> Result<
     assert_eq!(
         felulet.get_fajl_vagolap_utak().row_data(0),
         Some(foto.into()),
-        "a néző a fájlbeillesztéshez is megőrzi az aktuális kép útját"
+        "rendszer-vágólap nélkül a néző a fájlt tartja meg"
     );
     kattint_helyi_menuparancs(&proba, "viewerMenuCopyFullPath", true)?;
     assert_eq!(
@@ -139,6 +179,7 @@ fn az_eger_es_a_gyorsbillentyu_valodi_vagolap_kerelemmel_ter_vissza() -> Result<
         foto,
         "a néző a megjelenített kép útját adja át"
     );
-    assert_eq!(&*kerelmek.borrow(), &[0, 0, 1, 2, 3, 4, 3]);
+    // 5: a fájlok a rendszer vágólapjára (menü, Ctrl+C, menü, Ctrl+X); 4: a néző Másolása
+    assert_eq!(&*kerelmek.borrow(), &[5, 5, 5, 5, 0, 0, 1, 2, 3, 4, 3]);
     Ok(())
 }

@@ -451,6 +451,7 @@ fn elo_es_pipalt(helyi: &Helyi) -> (BTreeSet<String>, BTreeSet<String>) {
 /// A kép menüjének élő tételei, ha a képhez nincs társított program.
 fn tarsitassal_elo() -> BTreeSet<String> {
     let mut elo = BTreeSet::from([
+        "contextMenuCopyFullPath".to_string(),
         "contextMenuOpen".to_string(),
         "contextMenuMove".to_string(),
         "contextMenuOpenWithChoose".to_string(),
@@ -605,9 +606,10 @@ fn tiltottakra_kattint(helyi: &Helyi, sorok: &[Rajzolt]) -> Result<usize, String
 fn a_szurke_tetelre_kattintas_semmit_nem_valtoztat() -> Result<(), String> {
     let helyi = Helyi::uj()?;
     let kep = helyi.menut_nyit(kep_kozepe(0))?;
-    // a gyökérben a Megjelenítés, a két almenü és a Tulajdonságok (#905) él, 4 szürke az albumoknál
+    // a gyökérben a Megjelenítés, a két almenü, a Tulajdonságok (#905) és a Teljes elérési út
+    // másolása (#988) él, 4 szürke az albumoknál
     // a Társítás... él (#332), ezért az almenüjében nincs szürke sor
-    assert_eq!(tiltottakra_kattint(&helyi, &kep)?, 22 + 4);
+    assert_eq!(tiltottakra_kattint(&helyi, &kep)?, 21 + 4);
     helyi.proba.billentyuzik("Esc")?;
     let mappa = helyi.menut_nyit(helyi.mappasor_kozepe(0))?;
     // a mappa parancsai közül az Összes kijelölése, a Megfordítás és a Keresés a lemezen aktív,
