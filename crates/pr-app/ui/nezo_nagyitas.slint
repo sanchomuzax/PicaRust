@@ -1,5 +1,9 @@
 // A néző és a gyorsnéző közös nagyítási képlete és léptetése.
 export global NagyitasMuveletek {
+    public pure function vezerlo-lathato(nezo-nyitva: bool, aktualis-video: bool, eszkoz: string) -> bool {
+        nezo-nyitva && !aktualis-video && eszkoz != "crop"
+    }
+
     public pure function skala-ertekbol(ertek: float, tenyleges: float) -> float {
         let t = clamp(ertek, 0, 1);
         let r = max(0.01, tenyleges);

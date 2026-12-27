@@ -56,7 +56,9 @@ def _varj(app, leiras: str, feltetel) -> None:
     raise RuntimeError(f"idő alatt nem jelent meg: {leiras}")
 
 
-def _kepkockak(picasapy: Path, checkout: Path, munka: Path, kimenet: Path) -> None:
+def _kepkockak(
+    picasapy: Path, checkout: Path, munka: Path, kimenet: Path, reszletes: bool
+) -> None:
     os.environ["PICASAPY_ROOT"] = str(picasapy)
     os.environ["QT_QPA_PLATFORM"] = "offscreen"
     os.environ["QT_QUICK_BACKEND"] = "software"
@@ -75,8 +77,15 @@ def _kepkockak(picasapy: Path, checkout: Path, munka: Path, kimenet: Path) -> No
     conftest = _conftest(picasapy, checkout)
     fixture_munka = munka / "fixture"
     fixture_munka.mkdir(parents=True, exist_ok=True)
+    minta = (
+        REPO / "referencia" / "picasapy-nezo-nagyitas-965" / "minta-reszletes.jpg"
+        if reszletes
+        else None
+    )
     alkalmazas = conftest._build_qml_app(qt_app, fixture_munka)
     window, _controller, _library, _engine = next(alkalmazas)
+    if minta is not None:
+        shutil.copyfile(minta, fixture_munka / "kepek" / "a.jpg")
     geometria = []
     try:
         from picasapy.app import application as app_module
@@ -89,9 +98,21 @@ def _kepkockak(picasapy: Path, checkout: Path, munka: Path, kimenet: Path) -> No
             raise RuntimeError("a PicasaPy képnézője nem található")
         for magassag in MAGASSAGOK:
             window.resize(1000, magassag)
+            _varj(
+                qt_app,
+                f"az ablak {magassag} képpontos magassága",
+                lambda: window.width() == 1000 and window.height() == magassag,
+            )
             window.setProperty("viewerOpen", True)
             gyoker.setProperty("currentIndex", 0)
-            _varj(qt_app, "a kép betöltése", lambda: kep.property("paintedWidth") > 0)
+            gyoker.setProperty("zoomValue", 0.0)
+            _varj(
+                qt_app,
+                "a kép és a néző geometriája",
+                lambda: kep.property("paintedWidth") > 0
+                and kep.mapToScene(QPointF(0, 0)).x() > 0
+                and kep.mapToScene(QPointF(0, 0)).y() > 0,
+            )
 
             kep_pont = kep.mapToScene(QPointF(0, 0))
             kep_terulet = (
@@ -124,10 +145,14 @@ def _kepkockak(picasapy: Path, checkout: Path, munka: Path, kimenet: Path) -> No
                 kepkocka = window.grabWindow()
                 for suffix, terulet in (("kep", kep_terulet), ("vezerlok", vezerlo_terulet)):
                     x, y, szel, mag = terulet
+                    elo = "reszletes-" if reszletes else ""
                     kepkocka.copy(x, y, szel, mag).save(
-                        str(kimenet / f"{magassag}-{allapot}-{suffix}.png")
+                        str(kimenet / f"{magassag}-{elo}{allapot}-{suffix}.png")
                     )
-        (kimenet / "geometria.txt").write_text("\n".join(geometria) + "\n", encoding="utf-8")
+        geometria_nev = "geometria-reszletes.txt" if reszletes else "geometria.txt"
+        (kimenet / geometria_nev).write_text(
+            "\n".join(geometria) + "\n", encoding="utf-8"
+        )
     finally:
         try:
             next(alkalmazas)
@@ -147,6 +172,7 @@ def main() -> None:
     )
     parser.add_argument("--munka", type=Path, required=True)
     parser.add_argument("--kimenet", type=Path, default=REPO / "referencia" / "picasapy-nezo-nagyitas-965")
+    parser.add_argument("--reszletes", action="store_true", help="mintázatos képpel készít képkockákat")
     args = parser.parse_args()
     if not args.picasapy.is_dir():
         raise SystemExit(f"PicasaPy-forrás nem található: {args.picasapy}")
@@ -156,7 +182,7 @@ def main() -> None:
         shutil.rmtree(args.munka)
     args.munka.mkdir(parents=True)
     args.kimenet.mkdir(parents=True, exist_ok=True)
-    _kepkockak(args.picasapy, args.checkout, args.munka, args.kimenet)
+    _kepkockak(args.picasapy, args.checkout, args.munka, args.kimenet, args.reszletes)
 
 
 if __name__ == "__main__":

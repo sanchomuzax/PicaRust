@@ -12,18 +12,17 @@ export component NezoNagyitasVezerlo inherits Rectangle {
 
     fit := Rectangle {
         x: 0px;
-        y: 2px;
+        y: 0px;
         width: 37px;
         height: 22px;
         border-width: 1px;
         border-color: #a9a9a9;
         background: fit-ta.pressed ? #c7c7c7 : #eeeeee;
-        Rectangle {
-            x: 12px; y: 6px; width: 12px; height: 10px;
-            border-width: 1px; border-color: #555555; border-radius: 1px;
+        Image {
+            x: 12px; y: 5px; width: 14px; height: 12px;
+            source: @image-url("icons/nezo-illesztes.svg");
+            image-fit: contain;
         }
-        Rectangle { x: 10px; y: 4px; width: 3px; height: 1px; background: #555555; }
-        Rectangle { x: 23px; y: 17px; width: 3px; height: 1px; background: #555555; }
         fit-ta := TouchArea {
             width: parent.width;
             height: parent.height;
@@ -38,18 +37,16 @@ export component NezoNagyitasVezerlo inherits Rectangle {
 
     tenyleges := Rectangle {
         x: 37px;
-        y: 2px;
+        y: 0px;
         width: 37px;
         height: 22px;
         border-width: 1px;
         border-color: #a9a9a9;
         background: tenyleges-ta.pressed ? #c7c7c7 : #eeeeee;
-        Text {
-            text: "1:1";
-            font-size: 11px;
-            color: #333333;
-            horizontal-alignment: center;
-            vertical-alignment: center;
+        Image {
+            x: 10px; y: 5px; width: 17px; height: 12px;
+            source: @image-url("icons/nezo-tenyleges.svg");
+            image-fit: contain;
         }
         tenyleges-ta := TouchArea {
             width: parent.width;

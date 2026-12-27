@@ -3,14 +3,25 @@
 use super::{foto_iras, VagasProba};
 use crate::kepernyokep::racs_tesztek::TesztMappa;
 use crate::felulet_generalt::{MenuAllapot, NagyitasMuveletek, NezoNagyitasAllapot};
+use crate::GyorsNezoAllapot;
 use image::{ImageFormat, Rgb, RgbImage};
 use slint::platform::{Key, PointerEventButton, WindowEvent};
 use slint::{ComponentHandle, LogicalPosition, Model, SharedString};
+use std::time::{Duration, Instant};
 
 #[test]
+fn a_nezo_nagyitas_965_merese_es_mukodese_sorban() -> Result<(), String> {
+    a_nezo_nagyitasa_vezerlokkel_gorgovel_huzassal_es_visszaallitassal()?;
+    a_24_megapixeles_teljes_kep_hatterszal_kozben_a_nezo_reagal()?;
+    a_retusalas_nagyitott_pasznazott_keppontot_javit()?;
+    a_vorosszem_nagyitott_pasznazott_kepponton_jelol_regiot()?;
+    a_szoveg_nagyitott_pasznazott_felirata_kijelolheto()?;
+    meres::a_nezo_illesztett_tenyleges_es_400_szazalekos_kepe_picasapyhoz_merve()
+}
+
 fn a_nezo_nagyitasa_vezerlokkel_gorgovel_huzassal_es_visszaallitassal() -> Result<(), String> {
     for magassag in [675, 680, 685] {
-        nezo_nagyitas_proba(magassag)?;
+        kulon_slint_szal(move || nezo_nagyitas_proba(magassag))?;
     }
     Ok(())
 }
@@ -116,6 +127,82 @@ fn nezo_nagyitas_proba(magassag: u32) -> Result<(), String> {
     Ok(())
 }
 
+fn a_24_megapixeles_teljes_kep_hatterszal_kozben_a_nezo_reagal() -> Result<(), String> {
+    let alap = TesztMappa::uj("965-24-megapixel-hattermunka")?;
+    let mappa = alap.0.join("album");
+    std::fs::create_dir_all(&mappa).map_err(|hiba| hiba.to_string())?;
+    let kep = RgbImage::from_fn(6000, 4000, |x, y| {
+        let n = x
+            .wrapping_mul(0x9e37_79b9)
+            .wrapping_add(y.wrapping_mul(0x85eb_ca6b));
+        let m = n ^ n.rotate_left(13) ^ x.wrapping_mul(y);
+        let n_bajtok = n.to_le_bytes();
+        let m_bajtok = m.to_le_bytes();
+        Rgb([n_bajtok[0], m_bajtok[1], m_bajtok[2]])
+    });
+    let foto = foto_iras(&mappa.join("24mp.png"), &kep, ImageFormat::Png)?;
+    let mut proba = VagasProba::uj_merettel(&mappa, &[foto], 1000, 680)?;
+    if !proba.kezelo.nyiss_nezot(&proba.app, 0) {
+        return Err("a 24 megapixeles próbakép nem nyílt meg".to_owned());
+    }
+    proba.varj("a 24 megapixeles előnézet betöltése", |p| {
+        p.kezelo.szerkeszto.borrow().eredeti().is_some()
+    })?;
+
+    let _orzo = crate::gyorsnezo_932::bekot(
+        &proba.app,
+        &proba.kezelo.allapot,
+        &proba.kezelo.modell,
+    );
+    proba.app.global::<NezoNagyitasAllapot>().set_ertek(0.5);
+    let hatarido = Instant::now() + Duration::from_secs(3);
+    let inditas = Instant::now();
+    let mut dekodolas_folyamatban = false;
+    while Instant::now() < hatarido {
+        slint::platform::update_timers_and_animations();
+        proba.kezelo.utem(&proba.app);
+        let teljes = proba.app.global::<GyorsNezoAllapot>().get_teljes_kep();
+        if teljes.size().width > 0 {
+            break;
+        }
+        if inditas.elapsed() >= Duration::from_millis(50) {
+            dekodolas_folyamatban = true;
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(
+        dekodolas_folyamatban,
+        "a 24 megapixeles nagyításnak a felület válasza mellett, háttérben kell dekódolódnia"
+    );
+
+    let zoom_x = proba.app.get_nezo_nagyitas_x() - 110.0 + 18.5;
+    let zoom_y = proba.app.window().size().height as f32 - 74.0;
+    proba.kattint(zoom_x, zoom_y);
+    assert_eq!(
+        proba.app.global::<NezoNagyitasAllapot>().get_ertek(),
+        0.0,
+        "a felület a dekódolás közben is fogadja az Illesztés kattintását"
+    );
+
+    proba.varj("a teljes felbontású kép dekódolása", |p| {
+        let meret = p.app.global::<GyorsNezoAllapot>().get_teljes_kep().size();
+        meret.width == 6000 && meret.height == 4000
+    })?;
+    Ok(())
+}
+
+fn kulon_slint_szal(
+    proba: impl FnOnce() -> Result<(), String> + Send + 'static,
+) -> Result<(), String> {
+    std::thread::Builder::new()
+        .name("965-slint-proba".to_owned())
+        .spawn(proba)
+        .map_err(|hiba| hiba.to_string())?
+        .join()
+        .map_err(|_| "a Slint próbafonal hibával leállt".to_owned())?
+}
+
 fn huz(ablak: &slint::Window, from: (f32, f32), to: (f32, f32)) {
     let from = LogicalPosition::new(from.0, from.1);
     let to = LogicalPosition::new(to.0, to.1);
@@ -166,57 +253,60 @@ fn nyitott_pasznazott(nev: &str, magassag: u32) -> Result<PasznazottProba, Strin
     Ok((alap, proba, kozep, pan_x, pan_y))
 }
 
-#[test]
 fn a_retusalas_nagyitott_pasznazott_keppontot_javit() -> Result<(), String> {
     for magassag in [675, 680, 685] {
-        let (_alap, mut proba, kozep, pan_x, _pan_y) =
-            nyitott_pasznazott("965-retusalas-eltolas", magassag)?;
-        let _ = proba.kezelo.szerkeszto.borrow_mut().retouch_megnyitasa();
-        proba
-            .app
-            .set_szerkeszto_allapot(proba.kezelo.szerkeszto.borrow().feluleti_allapot());
-        proba.kattint(kozep.0, kozep.1);
-        let cel = proba.app.get_szerkeszto_allapot().retouch_cel_x;
-        let vart = 0.5 - f64::from(pan_x) / 2400.0;
-        assert!(
-            (f64::from(cel) - vart).abs() < 0.02,
-            "a retusálás célja a pásztázott képponton marad: mért={cel}, várt={vart}"
-        );
+        kulon_slint_szal(move || {
+            let (_alap, mut proba, kozep, pan_x, _pan_y) =
+                nyitott_pasznazott("965-retusalas-eltolas", magassag)?;
+            let _ = proba.kezelo.szerkeszto.borrow_mut().retouch_megnyitasa();
+            proba
+                .app
+                .set_szerkeszto_allapot(proba.kezelo.szerkeszto.borrow().feluleti_allapot());
+            proba.kattint(kozep.0, kozep.1);
+            let cel = proba.app.get_szerkeszto_allapot().retouch_cel_x;
+            let vart = 0.5 - f64::from(pan_x) / 2400.0;
+            assert!(
+                (f64::from(cel) - vart).abs() < 0.02,
+                "a retusálás célja a pásztázott képponton marad: mért={cel}, várt={vart}"
+            );
+            Ok(())
+        })?;
     }
     Ok(())
 }
 
-#[test]
 fn a_vorosszem_nagyitott_pasznazott_kepponton_jelol_regiot() -> Result<(), String> {
     for magassag in [675, 680, 685] {
-        let (_alap, mut proba, kozep, pan_x, pan_y) =
-            nyitott_pasznazott("965-vorosszem-eltolas", magassag)?;
-        proba.app.invoke_szerkeszto_esemeny("redeye-enter".into(), 0.0);
-        proba.varj("Vörösszem eszköz", |p| {
-            p.app.get_szerkeszto_allapot().aktiv_eszkoz == "redeye"
-                && p.app.global::<crate::VorosszemAllapot>().get_talalt() >= 0
+        kulon_slint_szal(move || {
+            let (_alap, mut proba, kozep, pan_x, pan_y) =
+                nyitott_pasznazott("965-vorosszem-eltolas", magassag)?;
+            proba.app.invoke_szerkeszto_esemeny("redeye-enter".into(), 0.0);
+            proba.varj("Vörösszem eszköz", |p| {
+                p.app.get_szerkeszto_allapot().aktiv_eszkoz == "redeye"
+                    && p.app.global::<crate::VorosszemAllapot>().get_talalt() >= 0
+            })?;
+            huz(
+                proba.app.window(),
+                kozep,
+                (kozep.0 + 60.0, kozep.1 + 40.0),
+            );
+            let regiok = proba.app.global::<crate::VorosszemAllapot>().get_regiok();
+            let regio = regiok.row_data(0).ok_or("a kézi régió nem jött létre")?;
+            let vart_x = 0.5 - f64::from(pan_x) / 2400.0;
+            let vart_y = 0.5 - f64::from(pan_y) / 1600.0;
+            assert!((f64::from(regio.x) - vart_x).abs() < 0.02);
+            assert!((f64::from(regio.y) - vart_y).abs() < 0.02);
+            assert!((f64::from(regio.szel) - 60.0 / 2400.0).abs() < 0.02);
+            assert!((f64::from(regio.mag) - 40.0 / 1600.0).abs() < 0.02);
+            Ok(())
         })?;
-        huz(
-            proba.app.window(),
-            kozep,
-            (kozep.0 + 60.0, kozep.1 + 40.0),
-        );
-        let regiok = proba.app.global::<crate::VorosszemAllapot>().get_regiok();
-        let regio = regiok.row_data(0).ok_or("a kézi régió nem jött létre")?;
-        let vart_x = 0.5 - f64::from(pan_x) / 2400.0;
-        let vart_y = 0.5 - f64::from(pan_y) / 1600.0;
-        assert!((f64::from(regio.x) - vart_x).abs() < 0.02);
-        assert!((f64::from(regio.y) - vart_y).abs() < 0.02);
-        assert!((f64::from(regio.szel) - 60.0 / 2400.0).abs() < 0.02);
-        assert!((f64::from(regio.mag) - 40.0 / 1600.0).abs() < 0.02);
     }
     Ok(())
 }
 
-#[test]
 fn a_szoveg_nagyitott_pasznazott_felirata_kijelolheto() -> Result<(), String> {
     for magassag in [675, 680, 685] {
-        szoveg_nagyitas_proba(magassag)?;
+        kulon_slint_szal(move || szoveg_nagyitas_proba(magassag))?;
     }
     Ok(())
 }

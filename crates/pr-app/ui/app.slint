@@ -72,8 +72,7 @@ export component AppWindow inherits Window {
     // a néző kirajzolt képe és képterülete (#627): a kép e terület fizikai méretére
     // készül, mert a szoftveres rajzoló simítás nélkül méretez
     out property <length> nezo-kepterulet-szel: root.width - (GyorsNezoAllapot.aktiv ? 28px : 308px + tfiok.lefoglalt);
-    out property <length> nezo-kepterulet-mag: root.height - (GyorsNezoAllapot.aktiv ? 112px : MenuAllapot.magassag + 195px);
-    out property <length> nezo-nagyitas-x: allapotsav.nezo-nagyitas-x;
+    out property <length> nezo-kepterulet-mag: root.height - (GyorsNezoAllapot.aktiv ? 112px : MenuAllapot.magassag + 195px); out property <length> nezo-nagyitas-x: allapotsav.nezo-nagyitas-x;
     // kötés, nem esemény: a rajzolás mindig az aktuális képből készült képet kapja;
     // másik kijelzőn csak a méretarány változik, a logikai méret nem
     in property <int> nezo-felirat-verzio: 0; // a beégetett feliratok változása (#815)
@@ -604,8 +603,7 @@ export component AppWindow inherits Window {
             min-belyegmeret: root.min-belyegmeret;
             max-belyegmeret: root.max-belyegmeret;
             cella-meret <=> root.cella-meret;
-            nezo-nagyitas-lathato: root.nezo-nyitva && !root.nezo-aktualis-video
-                && root.szerkeszto-allapot.aktiv_eszkoz != "crop";
+            nezo-nagyitas-lathato: NagyitasMuveletek.vezerlo-lathato(root.nezo-nyitva, root.nezo-aktualis-video, root.szerkeszto-allapot.aktiv_eszkoz) && !ImportalasAllapot.nyitva;
             ablak-magassag: root.height;
             cella-meret-valtozott(ertek) => { root.cella-meret-valtozott(ertek); }
         }
