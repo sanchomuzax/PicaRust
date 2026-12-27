@@ -396,8 +396,18 @@ fn talca_probak() -> Vec<Proba> {
     };
     talcai
         .chain([
-            proba("talca-felulet", "Ctrl+H", racs(), None),
-            proba("talca-felulet", "Ctrl+H", racs_lappal, None),
+            proba(
+                "talca-felulet",
+                "Ctrl+H",
+                racs(),
+                Some(P::KijelolesMegtartasa),
+            ),
+            proba(
+                "talca-felulet",
+                "Ctrl+H",
+                racs_lappal,
+                Some(P::KijelolesMegtartasa),
+            ),
             proba(
                 "talca-felulet",
                 "Ctrl+H",
@@ -405,7 +415,7 @@ fn talca_probak() -> Vec<Proba> {
                     diavetites_fut: true,
                     ..racs_lappal
                 },
-                None,
+                Some(P::KijelolesMegtartasa),
             ),
         ])
         .collect()

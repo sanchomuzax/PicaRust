@@ -595,7 +595,9 @@ pub(super) fn bekot_vagas_visszahivasok(
             munkas.mentes(id, &foto, sorszam, lanc.clone(), crop.clone());
         }
         if leptet {
+            // A/A nézetben a lapozás előtt az ütközés kérdése jön: akkor a kép helyben marad
             let kov = a.borrow().nezo_szomszed(1);
+            let kov = kov.filter(|&kov| !super::ketkep_felulet::kerdez(&app, Some(kov)));
             if let Some(kov) = kov {
                 app.global::<VagasAllapot>().invoke_torol_kijelolest();
                 super::megnyitas_frissitessel(&app, &a, kov, &ki_klon, &pr_klon, &sz);

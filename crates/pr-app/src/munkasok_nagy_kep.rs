@@ -99,7 +99,7 @@ fn nyitasi_gorbe(
 
 /// A kép mentett szövegblokkjai és képaláírása. Olvashatatlan ini-nél üres és hibás: az Alkalmaz
 /// ilyenkor tiltott.
-fn szoveg_betoltes(ut: &Path) -> SzovegBetoltes {
+pub(crate) fn szoveg_betoltes(ut: &Path) -> SzovegBetoltes {
     let ures = |hibas| SzovegBetoltes {
         blokkok: Vec::new(),
         aktiv: false,

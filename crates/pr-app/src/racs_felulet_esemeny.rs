@@ -22,6 +22,10 @@ pub(crate) enum FeluletiEsemeny {
     KijelolesTorlese,
     CellaMeret(f32),
     PicasaMappakUjratoltese(PathBuf),
+    /// Egy mappa rendezése kész (#935): csak ez a mappa olvasódott újra.
+    MappaRendezesKesz(crate::munkasok::Mappa),
+    /// Mappasorrend-írási hiba a munkás szálról (#935).
+    MappaRendezesHiba(String),
     /// Importálás utáni újraolvasás: parancssori gyökérnél az importált célmappát is tölti (#777).
     ImportUtaniUjratoltes(PathBuf, Vec<PathBuf>),
     LeirasSzerkesztve(usize, String),
@@ -63,6 +67,8 @@ pub(crate) enum FeluletiEsemeny {
     TulajdonsagokKapcsol,
     /// Egy mappába a program új képeket írt: a figyelő olvassa újra (poszter, #929).
     MappaUjraolvasas(PathBuf),
+    /// A képtálca kérése vagy háttérszálának válasza (#967).
+    Talca(crate::keptalca::felulet::TalcaEsemeny),
 }
 
 /// A gumikeret állása: mappa, két sarok (x1, y1, x2, y2) rácskoordinátában, Ctrl, Shift, felengedés.

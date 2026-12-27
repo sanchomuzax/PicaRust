@@ -6,6 +6,23 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.125.0] - 2026-12-27
+
+- A változatlan képaláírás mentése nem írja újra a képfájlt és a .picasa.ini fájlt. A csillag levétele után a kép szakasza üresen megmarad, ahogy az eredeti Picasa hagyja. Windowson a pillanatra zárolt .picasa.ini írása újrapróbálkozik. (#1026)
+
+## [0.124.0] - 2026-12-27
+
+- A Tulajdonságok panelen a fájl helye Hely, a kulcsszavak Címkék néven látszik, ahogy az eredeti Picasában. Kijelölt kép nélkül a panel szövege a PicasaPy szerinti magasságban áll. (#905)
+- A mappa képei a menüből választható rendezési szemponttal rendezhetők, és a sorrend újraindítás után is megmarad (#935).
+- A mappák képei kézi sorrend nélkül kis- és nagybetűtől független névsorban állnak, ahogy a PicasaPy-ban; a keresés találatait a rendezés nem keveri át (#935).
+- A mappa rendezése után a megváltozott helyű képfájlok módosítási ideje frissül, hogy a párhuzamosan futó Picasa észrevegye a változást (#935).
+- A képnéző A/B és A/A gombja két képet mutat egymás mellett. A félbehagyott szerkesztésnél és az eltérő A/A feleknél a program rákérdez, melyik maradjon, sikertelen mentésnél pedig egyik fél sem vész el. (#955)
+- A mappafejléc Lejátszás gombja a mappa első képétől vetíti a rács képeit, a fejléc és a rács üres területének jobb gombja pedig a mappa menüjét nyitja, csukott mappalistánál is. (#972)
+
+## [0.123.0] - 2026-12-27
+
+- A Mappa tulajdonságai ablak megnyílik a mappasorra dupla kattintva, a mappa helyi menüjéből és a Mappa menü Leírás szerkesztése pontjából; a név, a dátum, a zene, a helyszín és a leírás menthető, a mappafejléc és a mappalista azonnal az új adatokat mutatja. (#968)
+
 ## [0.122.0] - 2026-12-27
 
 - A mappa a Lomtárba helyezhető, eltávolítható a programból és újraolvasható; a Mappa menü elrejtése és megjelenítése is működik (#942).

@@ -24,7 +24,8 @@ pub struct TulajdonsagForras {
 /// Előállítja a Tulajdonságok panel `(címke, érték)` sorait a PicasaPy `properties.xml` sorrendjében.
 pub fn tulajdonsag_sorok(forras: &TulajdonsagForras) -> Vec<(String, String)> {
     let mut sorok = Vec::new();
-    sorok.push(("Fájl útvonala".to_owned(), forras.ut.clone()));
+    // az eredeti Picasa magyar feliratai: a fájl helye Hely, a kulcsszavak Címkék
+    sorok.push(("Hely".to_owned(), forras.ut.clone()));
     let fajlmeret = forras.allapot.as_ref().map_or(forras.meret, |a| a.meret);
     sorok.push(("Fájlméret".to_owned(), meretszoveg(fajlmeret)));
 
@@ -178,7 +179,7 @@ pub fn tulajdonsag_sorok(forras: &TulajdonsagForras) -> Vec<(String, String)> {
         sorok.push(("JPEG minőség".to_owned(), q.to_owned()));
     }
     if let Some(kw) = kulcsszavak_szoveg(forras.allapot.as_ref()) {
-        sorok.push(("Kulcsszavak".to_owned(), kw));
+        sorok.push(("Címkék".to_owned(), kw));
     }
     if let Some(szemelyek) = szemelycimkek_szoveg(forras, meta) {
         sorok.push(("Személycímkék".to_owned(), szemelyek));
@@ -688,10 +689,7 @@ mod tesztek {
 
         let sorok = tulajdonsag_sorok(&forras);
 
-        assert_eq!(
-            sorok[0],
-            ("Fájl útvonala".to_owned(), "album/kep.jpg".to_owned())
-        );
+        assert_eq!(sorok[0], ("Hely".to_owned(), "album/kep.jpg".to_owned()));
         assert_eq!(sorok[1], ("Fájlméret".to_owned(), "2 KB".to_owned()));
         assert_eq!(
             sorok[2],
@@ -699,7 +697,7 @@ mod tesztek {
         );
         assert_eq!(
             sorok.last(),
-            Some(&("Kulcsszavak".to_owned(), "cimke-a".to_owned()))
+            Some(&("Címkék".to_owned(), "cimke-a".to_owned()))
         );
     }
 

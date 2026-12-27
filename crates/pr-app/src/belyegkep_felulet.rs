@@ -41,6 +41,9 @@ pub(super) fn feldolgoz(
         kep,
     );
     erintett.extend(sor);
+    if let Some(aktualis_id) = aktualis_id {
+        crate::keptalca::felulet::belyegkep_erkezett(aktualis_id, &foto.ut);
+    }
     if filmszalagban {
         nezo_felulet::filmszalag_frissites(app, &kezelo.allapot);
     }

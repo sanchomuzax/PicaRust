@@ -108,12 +108,7 @@ impl Kereso {
                 .latszo_utak(&szuro, rejtettek_latszanak)
                 .map_err(|hiba| hiba.to_string());
             // a hiányos színgyorsítótárról a felület a találatok előtt értesül
-            if let Some((kesz, osszes)) = self.szin_hiany(&szuro) {
-                let jel = SzinindexJel::Hiany {
-                    sorszam,
-                    kesz,
-                    osszes,
-                };
+            if let Some(jel) = self.szin_hiany(sorszam, &szuro) {
                 if ki.send(Eredmeny::Szinindex(jel)).is_err() {
                     return;
                 }
@@ -172,15 +167,25 @@ impl Kereso {
             .is_ok()
     }
 
-    /// `(kész, összes)`, ha színkeresés fut hiányos gyorsítótárral (PicasaPy
-    /// `_note_color_search`). A besorolás nem itt, hanem a saját munkásán fut.
-    fn szin_hiany(&mut self, szuro: &SzuroAllapot) -> Option<(u64, u64)> {
-        if !pr_index::szintokenes_kereses(szuro.keresoszoveg()) {
+    /// A hiány jele, ha színkeresés fut hiányos gyorsítótárral (PicasaPy `_note_color_search`).
+    /// A besorolás nem itt, hanem a saját munkásán fut.
+    fn szin_hiany(&mut self, sorszam: u64, szuro: &SzuroAllapot) -> Option<SzinindexJel> {
+        let szoveg = szuro.keresoszoveg();
+        if !pr_index::szintokenes_kereses(szoveg) {
             return None;
         }
         let _sor = index_sor::sorra_var(&self.index_ut);
         self.index()
-            .and_then(|index| index.szinindex_hiany(szuro.keresoszoveg()))
+            .and_then(|index| match index.szinindex_hiany(szoveg)? {
+                Some((kesz, osszes)) => Ok(Some(SzinindexJel::Hiany {
+                    sorszam,
+                    kesz,
+                    osszes,
+                })),
+                None => Ok(index
+                    .atlagos_szin_hianyzik(szoveg)?
+                    .then_some(SzinindexJel::Potlas { sorszam })),
+            })
             .map_err(|hiba| naplo(&format!("a szinindex allapota nem olvashato: {hiba}")))
             .ok()
             .flatten()

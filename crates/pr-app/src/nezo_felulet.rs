@@ -44,6 +44,8 @@ pub(crate) use param_panel::{param_minta_erkezett, param_recent_szin_beallit};
 mod beallitas;
 #[path = "nezo_felulet_filmszalag.rs"]
 mod filmszalag;
+#[path = "ketkep_felulet.rs"]
+pub(super) mod ketkep_felulet;
 #[path = "nezo_felulet_param_puck.rs"]
 mod param_puck;
 #[path = "nezo_felulet_param_spektrum.rs"]
@@ -260,6 +262,7 @@ pub(super) fn feldolgoz_eredmenyt(
                 .borrow_mut()
                 .szerkesztes_mentese_befejezodott(mentes_sorszam, eredmeny.is_ok());
             nezo_vagas_felulet::szoveg::mentes_kesz(app, mentes_sorszam, eredmeny.is_ok());
+            ketkep_felulet::mentes_erkezett(app, mentes_sorszam, eredmeny.is_ok());
             if let Err(hiba) = eredmeny {
                 naplo(&format!(
                     "{id}. kép ({}) szerkesztési mentési hiba: {hiba}",
@@ -360,6 +363,8 @@ pub(super) fn bekot_visszahivasok(
 ) {
     let (szerkeszto, szerkeszto_munkas, iro) = szerkeszto;
     crate::nezo_kijelzo::bekot(app);
+    let ketkep = (ki, prioritas, iro.clone());
+    ketkep_felulet::bekot(app, allapot, szerkeszto, szerkeszto_munkas.clone(), ketkep);
     app.global::<EffektAllapot>()
         .set_param_szinpaletta(crate::effekt_szinpaletta::kep());
     let (gyenge, a, nyitas_ki, nyitas_prioritas, nyitas_szerkeszto) = (
@@ -371,7 +376,7 @@ pub(super) fn bekot_visszahivasok(
     );
     app.on_kep_megnyitva(move |id| {
         let Some(app) = gyenge.upgrade() else { return };
-        megnyitas_frissitessel(
+        ketkep_felulet::kep_megnyitva(
             &app,
             &a,
             id as usize,
@@ -403,6 +408,9 @@ pub(super) fn bekot_visszahivasok(
             return;
         }
         drop(allapot);
+        if ketkep_felulet::kerdez(&app, Some(id)) {
+            return;
+        }
         crate::nezo_eszkuz::eszkoz_lapozas_elott(&app);
         megnyitas_frissitessel(
             &app,
@@ -425,6 +433,9 @@ pub(super) fn bekot_visszahivasok(
         let Some(id) = a.borrow().nezo_szomszed(irany) else {
             return;
         };
+        if ketkep_felulet::kerdez(&app, Some(id)) {
+            return;
+        }
         crate::nezo_eszkuz::eszkoz_lapozas_elott(&app);
         megnyitas_frissitessel(
             &app,
@@ -460,8 +471,11 @@ pub(super) fn bekot_visszahivasok(
             app.global::<crate::GyorsNezoAllapot>().set_aktiv(false);
         }
         let nezo_nyitva = app.get_nezo_nyitva();
+        if nezo_nyitva && ketkep_felulet::kerdez(&app, None) {
+            return;
+        }
         // rejtett nézett képnél a sáv közepén álló kép lesz kijelölve, mint a PicasaPy-ban (#718)
-        let nezet_id = a.borrow().nezo_horgony();
+        let nezet_id = ketkep_felulet::bezarasi_kep(&app, &a.borrow());
         // nyitott néző nélkül ez az Esc a könyvtárban: a kijelölést törli
         if nezo_nyitva {
             if let Some(id) = nezet_id {
@@ -485,6 +499,7 @@ pub(super) fn bekot_visszahivasok(
         app.set_nezo_aktualis_video(false);
         app.set_nezo_kep(Image::default());
         crate::effekt_csempek::alaphelyzet(&app);
+        ketkep_felulet::nezo_bezarva(&app, &a, &esc_szerkeszto, esc_munkas.as_ref());
         esc_szerkeszto.borrow_mut().uresre();
         nezo_vagas_felulet::szoveg::kep_bezarva(&app);
         frissit_effekt_param_panel(&app, &esc_szerkeszto.borrow());

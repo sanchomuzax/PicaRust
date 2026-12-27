@@ -43,6 +43,8 @@ pub(crate) mod felulet_indulo;
 pub(crate) mod importalas_felulet;
 #[path = "konyvtar_valtozas.rs"]
 pub(crate) mod konyvtar_valtozas;
+#[path = "mappa_rendezes_felulet.rs"]
+pub(crate) mod mappa_rendezes_felulet;
 #[path = "rejtett_kepek_felulet.rs"]
 pub(crate) mod rejtett_kepek_felulet;
 use felulet_indulo::{kovetkezo_mappa_utem, InduloAllapot, UtemezettMappa};
@@ -228,23 +230,18 @@ impl Kezelo {
             idobelyeg: idobelyeg_felulet::IdobelyegKezelo::uj(app, gyorstar),
         }
     }
-
     pub(crate) fn eredmeny_kuldo(&self) -> &Sender<Eredmeny> {
         &self.eredmeny_ki
     }
-
     pub(crate) fn kesz_az_indulas(&self) -> bool {
         self.indulo.kesz && self.mappa_sor.is_empty()
     }
-
     pub(crate) fn mappak_szama(&self) -> usize {
         self.allapot.borrow().mappak.len()
     }
-
     pub(crate) fn fotok_szama(&self) -> usize {
         self.allapot.borrow().fotok.len()
     }
-
     pub(crate) fn kepernyokep_utem(&mut self, app: &AppWindow) {
         self.eredmenyek(app);
         let ut_mappak = kovetkezo_mappa_utem(&mut self.mappa_sor);
@@ -360,11 +357,17 @@ impl Kezelo {
             self.kereses_torlese(app);
             let (mut ok, mut a) = (self.oldalsav_kezelo.borrow_mut(), self.allapot.borrow_mut());
             ok.albumok.albumlista.uj_ures_album(az.clone(), nev);
+            // a tálcáról indított album a képeivel nyílik meg (#967)
+            let tagok = self.athelyezes.uj_album_tagjai();
+            ok.albumok.albumlista.tagokat_felvesz(&az, &tagok);
             ok.albumok
                 .album_valasztas(app, &mut a, &mut self.kijeloles, &self.modell, &az);
             drop((a, ok));
+            self.talca_mappak_ujraolvasasa(&tagok);
             self.kijeloles_kozzetetele(app);
         }
+        let felbemaradt = std::mem::take(&mut self.athelyezes.felbemaradt_album);
+        self.talca_mappak_ujraolvasasa(&felbemaradt);
         self.racs_utem(app);
         self.gyorsnezo_utem(app);
         // a rácsütem után: az átméretezés igazítása ne írja felül a fejléchez görgetést (#735)
@@ -662,6 +665,7 @@ fn visszahivasok(
         szerkeszto_munkas.clone(),
     );
     racs_felulet::bekot_visszahivasok(app, allapot, felulet_ki);
+    crate::keptalca::felulet::bekot(app, allapot, oldalsav_kezelo, felulet_ki);
     racs_felulet::bekot_nezet_menu(app, allapot, oldalsav_kezelo, felulet_ki);
     let iro = oldalsav_kezelo.borrow().iro.clone();
     nezo_felulet::bekot_visszahivasok(
@@ -678,6 +682,12 @@ fn visszahivasok(
 #[cfg(test)]
 #[path = "felulet_feliratmod_tesztek.rs"]
 mod feliratmod_tesztek;
+#[cfg(test)]
+#[path = "keptalca_kep_tesztek.rs"]
+mod keptalca_kep_tesztek;
+#[cfg(test)]
+#[path = "keptalca_felulet_tesztek.rs"]
+mod keptalca_tesztek;
 #[cfg(test)]
 #[path = "mappalista_felulet_tesztek.rs"]
 pub(crate) mod mappalista_felulet_tesztek;

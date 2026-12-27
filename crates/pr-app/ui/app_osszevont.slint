@@ -1,5 +1,5 @@
 // Az app.slint innen adja tovább a közös elemeket, hogy a gyökérfájl rövid maradjon.
-import { Keptalcadoboz, Meretcsuszka } from "talca.slint";
+import { Keptalcadoboz, Meretcsuszka, KeptalcaAllapot, TalcaKep } from "talca.slint";
 import { RejtettJelszoAllapot, RejtettJelszoReteg } from "rejtett_jelszo.slint";
 import { Racs, Cella, Sor } from "racs.slint";
 import { Keresosav, KeresesiOpciok, KeresoAllapot } from "keresosav.slint";
@@ -30,9 +30,10 @@ import { EffektusVagolapAllapot, EffektusVagolapInfo } from "effektus_vagolap.sl
 import { HatterkepKerdes, HatterkepAllapot } from "hatterkep.slint";
 import { PoszterAllapot, PoszterParbeszed } from "poszter.slint";
 import { FigyelmeztetoAllapot } from "figyelmezteto.slint";
+import { KetkepAllapot } from "ketkep.slint";
 
 export {
-    Keptalcadoboz, Meretcsuszka, RejtettJelszoAllapot, RejtettJelszoReteg,
+    Keptalcadoboz, Meretcsuszka, KeptalcaAllapot, TalcaKep, RejtettJelszoAllapot, RejtettJelszoReteg,
     Racs, Cella, Sor, Keresosav, KeresesiOpciok, KeresoAllapot,
     MenuSor, MenuAllapot, MenuTetel, MenuPanel, MenuCim,
     AlbumElem, MappaElem, NezetMenuAllapot, Oldalsav, NezetMenu, ProjektAllapot, ExportaltMappa,
@@ -48,7 +49,7 @@ export {
     VagasJavaslat, VorosszemAllapot, VorosszemRegio, KepalairasAllapot, SzovegAllapot, SzovegBlokkAdat, SzovegRenderEredmeny,
     ImportalasAllapot, ImportElonezetElem, ImportEszkoztarGomb, ImportalasPanel, ImportalasBezarasKerdes,
     DuplikatumAllapot, DuplikatumParbeszed, DuplikatumCsoport, DuplikatumKep, BeallitasokAllapot, BeallitasokParbeszed, PoszterAllapot, PoszterParbeszed,
-    FigyelmeztetoAllapot,
+    FigyelmeztetoAllapot, KetkepAllapot,
     TulajdonsagAllapot, TulajdonsagPanel, TulajdonsagFiok, TulajdonsagSor,
     CsoportosSzerkesztesAllapot, CsoportosSzerkesztesPanel,
     EffektusVagolapAllapot, EffektusVagolapInfo,
