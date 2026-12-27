@@ -14,6 +14,12 @@ nyil tartva 0.45: lepes=1
 nyil tartva 0.55: lepes=2
 nyil tartva 1.55: lepes=12
 nyil lehuzva tartva 1.55: lepes=1
+nyil visszahuzva tartva 1.55: lepes=2
+nyil koran_visszahuzva tartva 1.55: lepes=1
+szokoz tartva datumgomb csak_lenyomas: lenyomva[honap=- nyitva=False] ismetelve[honap=- nyitva=False] felengedve[honap=2022-5 nyitva=True]
+szokoz tartva kovetkezo csak_lenyomas: lenyomva[honap=2022-5 nyitva=True] ismetelve[honap=2022-5 nyitva=True] felengedve[honap=2022-6 nyitva=True]
+szokoz tartva datumgomb parokban: lenyomva[honap=- nyitva=False] ismetelve[honap=2022-12 nyitva=True] felengedve[honap=2023-1 nyitva=True]
+szokoz tartva kovetkezo parokban: lenyomva[honap=2022-5 nyitva=True] ismetelve[honap=2023-1 nyitva=True] felengedve[honap=2023-2 nyitva=True]
 beillesztes betu_kurzor2: szoveg='14:30:00' kurzor=2 kijelolt=''
 beillesztes betu_kurzor0: szoveg='14:30:00' kurzor=0 kijelolt=''
 beillesztes jegy_vegen: szoveg='14:30:00' kurzor=8 kijelolt=''
@@ -34,3 +40,5 @@ megnyitas ket_mappa_masik: nyitva=True cim=Fotó dátumának módosítása nezet
 megnyitas idorend: nyitva=True cim=Fotó dátumának módosítása - 2 elem. nezet=folder idorend=True
 megnyitas kereses_azonnal: nyitva=False cim=- nezet=search idorend=False
 megnyitas csillag_szuro: nyitva=False cim=- nezet=starred idorend=False
+index mappa kepek=2: feluleti_uzenet=[] naplo='unable to open database file' irt_fajl=0 befejezve=1
+index szemet kepek=2: feluleti_uzenet=[] naplo='file is not a database' irt_fajl=0 befejezve=1

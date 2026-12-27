@@ -3,30 +3,35 @@
 import { NaptarNap, SugosTerulet } from "naptar.slint";
 
 // A SpinBox léptetőnyila: 300 ms lenyomva tartás után minden 100 ms után lép. Ha a várakozás letelt,
-// a felengedés már nem lép (mért: 0,35 mp-es tartásnál egy lépés sincs).
+// a felengedés már nem lép (mért: 0,35 mp-es tartásnál egy lépés sincs). Ha az egér lenyomva lement
+// a nyílról, az ismétlés visszahúzásra sem indul újra, de a nyílon felengedve még egyet lép.
 export component LeptetoTerulet inherits TouchArea {
     callback lep();
     property <bool> ismetel;
-    property <bool> eger-felette: root.mouse-x >= 0px && root.mouse-x < root.width
-        && root.mouse-y >= 0px && root.mouse-y < root.height;
+    property <bool> elhagyta;
     pointer-event(event) => {
         if (event.kind == PointerEventKind.down) {
             self.ismetel = false;
+            self.elhagyta = false;
+        } else if (event.kind == PointerEventKind.move && self.pressed
+            && (self.mouse-x < 0px || self.mouse-x >= self.width
+                || self.mouse-y < 0px || self.mouse-y >= self.height)) {
+            self.elhagyta = true;
         }
     }
     clicked => {
-        if (!self.ismetel) {
+        if (!self.ismetel || self.elhagyta) {
             self.lep();
         }
     }
     Timer {
         interval: 300ms;
-        running: root.pressed && root.eger-felette && !root.ismetel;
+        running: root.pressed && !root.elhagyta && !root.ismetel;
         triggered => { root.ismetel = true; }
     }
     Timer {
         interval: 100ms;
-        running: root.pressed && root.eger-felette && root.ismetel;
+        running: root.pressed && !root.elhagyta && root.ismetel;
         triggered => { root.lep(); }
     }
 }
@@ -70,19 +75,14 @@ export component IdoNaptar inherits FocusScope {
     in-out property <int> gomb;
     // a fókuszkeret csak billentyűs fókusznál látszik
     in-out property <bool> billentyus;
-    // Egy lenyomásból a natív billentyűzet ismétlődő KeyPressed eseményeket küldhet.
-    property <bool> szokoz-lenyomva;
     callback lapoz(int);
     callback valaszt(string);
     callback bezar();
 
     width: 320px;
     height: 326px;
-    init => { self.focus(); self.szokoz-lenyomva = false; }
-    changed fokusz-kerelem => {
-        self.focus();
-        if (root.gomb != 0) { root.billentyus = true; }
-    }
+    init => { self.focus(); }
+    changed fokusz-kerelem => { self.focus(); }
     key-pressed(event) => {
         if (event.text == Key.Escape) {
             root.bezar();
@@ -91,17 +91,11 @@ export component IdoNaptar inherits FocusScope {
             root.gomb = root.gomb == 1 ? 2 : root.gomb == 2 ? 1
                 : event.text == Key.Backtab || event.modifiers.shift ? 2 : 1;
             root.billentyus = true;
-        } else if (event.text == " ") {
-            if (!root.szokoz-lenyomva && root.gomb != 0) {
-                root.lapoz(root.gomb == 1 ? -1 : 1);
-            }
-            root.szokoz-lenyomva = true;
+        } else if (event.text == " " && !event.repeat && root.gomb != 0) {
+            // a megnyitó szóköz ismétlése sem lapozhat
+            root.lapoz(root.gomb == 1 ? -1 : 1);
         }
         accept
-    }
-    key-released(event) => {
-        if (event.text == " ") { root.szokoz-lenyomva = false; }
-        reject
     }
 
     Rectangle {

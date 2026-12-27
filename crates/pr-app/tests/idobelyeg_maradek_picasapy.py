@@ -17,6 +17,7 @@ kimeneti fájlt.
 from __future__ import annotations
 
 import argparse
+import logging
 import shutil
 import sys
 import time
@@ -194,36 +195,89 @@ def _nyil_meres(a: _Ablak, sorok: list[str]) -> None:
 
 
 def _nyil_lehuzas_meres(a: _Ablak, sorok: list[str]) -> None:
-    """A nyílra kattintás utáni egérlehúzás ismétlését méri."""
+    """A lenyomva tartott nyíl, amelyről az egér lement (és esetleg visszajött)."""
     from PySide6.QtCore import QPoint, Qt
     from PySide6.QtTest import QTest
 
-    a.nyit()
-    _eval(a.ido, "value = 52200")
-    nyil = a.kozep(a.ido, "117", "6")
-    le = QPoint(5, 675)
-    kezdet = time.monotonic()
-    QTest.mousePress(
-        a.ablak,
-        Qt.MouseButton.LeftButton,
-        Qt.KeyboardModifier.NoModifier,
-        nyil,
-    )
-    while time.monotonic() - kezdet < 0.4:
-        a.qt_app.processEvents()
-        QTest.qWait(3)
-    QTest.mouseMove(a.ablak, le)
-    while time.monotonic() - kezdet < 1.55:
-        a.qt_app.processEvents()
-        QTest.qWait(3)
-    QTest.mouseRelease(
-        a.ablak,
-        Qt.MouseButton.LeftButton,
-        Qt.KeyboardModifier.NoModifier,
-        le,
-    )
-    _pump(a.qt_app, 30)
-    sorok.append(f"nyil lehuzva tartva 1.55: lepes={(a.ido.property('value') - 52200) // 60}")
+    gombok = (Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
+    kint = QPoint(5, 675)
+
+    def var(kezdet, mp):
+        while time.monotonic() - kezdet < mp:
+            a.qt_app.processEvents()
+            QTest.qWait(3)
+
+    # (név, lemenet ideje, visszajövet ideje vagy None); a felengedés 1,55 mp-nél
+    for nev, le, vissza in (
+        ("lehuzva", 0.45, None),
+        ("visszahuzva", 0.45, 0.65),
+        ("koran_visszahuzva", 0.10, 0.20),
+    ):
+        a.nyit()
+        _eval(a.ido, "value = 52200")
+        nyil = a.kozep(a.ido, "117", "6")
+        kezdet = time.monotonic()
+        QTest.mousePress(a.ablak, *gombok, nyil)
+        var(kezdet, le)
+        QTest.mouseMove(a.ablak, kint)
+        if vissza is not None:
+            var(kezdet, vissza)
+            QTest.mouseMove(a.ablak, nyil)
+        var(kezdet, 1.55)
+        QTest.mouseRelease(a.ablak, *gombok, kint if vissza is None else nyil)
+        _pump(a.qt_app, 30)
+        lepes = (a.ido.property("value") - 52200) // 60
+        sorok.append(f"nyil {nev} tartva 1.55: lepes={lepes}")
+
+
+def _szokoz_tartas_meres(a: _Ablak, sorok: list[str]) -> None:
+    """A nyomva tartott szóköz ismétlődő eseményekkel a dátumgombon és a lapozógombon."""
+    from PySide6.QtCore import QCoreApplication, QEvent, Qt
+    from PySide6.QtGui import QKeyEvent
+
+    def kuld(tipus, ismetlo):
+        esemeny = QKeyEvent(
+            tipus, Qt.Key.Key_Space, Qt.KeyboardModifier.NoModifier, " ", ismetlo
+        )
+        QCoreApplication.sendEvent(a.ablak, esemeny)
+        _pump(a.qt_app, 10)
+
+    def honap_nyitva():
+        naptar = a.elem("adjustTimestampCalendar")
+        nyitva = bool(naptar and naptar.property("visible"))
+        return f"honap={a.honap() if nyitva else '-'} nyitva={nyitva}"
+
+    def tart(mit, parokban):
+        kuld(QEvent.Type.KeyPress, False)
+        lenyomva = honap_nyitva()
+        for _ in range(8):
+            if parokban:
+                kuld(QEvent.Type.KeyRelease, True)
+            kuld(QEvent.Type.KeyPress, True)
+        ismetelve = honap_nyitva()
+        kuld(QEvent.Type.KeyRelease, False)
+        _pump(a.qt_app, 30)
+        sorok.append(
+            f"szokoz tartva {mit}: lenyomva[{lenyomva}] ismetelve[{ismetelve}] "
+            f"felengedve[{honap_nyitva()}]"
+        )
+
+    elore = Qt.Key.Key_Tab
+    # Windowson az ismétlés csak lenyomás, X11-en és Waylanden felengedés és lenyomás párja
+    for mod, parokban in (("csak_lenyomas", False), ("parokban", True)):
+        a.nyit()
+        for _ in range(6):
+            if a.fokusz() == "adjustTimestampNewDate":
+                break
+            a.gomb(elore)
+        tart(f"datumgomb {mod}", parokban)
+        a.nyit()
+        a.kattint(a.elem("adjustTimestampNewDate"))
+        for _ in range(2):
+            if a.fokusz().endswith("NextMonth"):
+                break
+            a.gomb(elore)
+        tart(f"kovetkezo {mod}", parokban)
 
 
 def _beillesztes_meres(a: _Ablak, sorok: list[str]) -> None:
@@ -390,6 +444,52 @@ def _iras_mintak(kimenet: Path, munka: Path) -> None:
     (kimenet / "xmp_kivuli_bajt_ki.xml").write_bytes(ki[4 + len(tm._XMP_ID) :])
 
 
+def _index_hiba_meres(a: _Ablak, mappa: Path, munka: Path, sorok: list[str]) -> None:
+    """Nem nyitható index: mit kap a felület, mi kerül a naplóba, és íródik-e fájl."""
+    vezerlo = a.state.controller
+    uzenetek: list[str] = []
+    naplo: list[str] = []
+    befejezve: list[int] = []
+
+    class _Fogo(logging.Handler):
+        def emit(self, record):
+            if record.exc_info:
+                naplo.append(str(record.exc_info[1]))
+
+    fogo = _Fogo(logging.DEBUG)
+    logging.getLogger().addHandler(fogo)
+    vezerlo.photoOpFailed.connect(uzenetek.append)
+    vezerlo.timestampAdjustmentFinished.connect(lambda: befejezve.append(1))
+    eredeti = vezerlo._db_path
+    mappa_index = munka / "mappa_index.db"
+    mappa_index.mkdir()
+    szemet = munka / "szemet_index.db"
+    szemet.write_bytes(b"ez nem adatbazis " * 400)
+    kepek = sorted(mappa.glob("*.jpg"))
+    try:
+        for nev, ut in (("mappa", mappa_index), ("szemet", szemet)):
+            a.zar()
+            uzenetek.clear()
+            naplo.clear()
+            befejezve.clear()
+            elotte = [kep.read_bytes() for kep in kepek]
+            vezerlo._db_path = ut
+            vezerlo.adjustPhotoDates(
+                [0, 1], "2022-05-10 14:30:00", "2023-07-15 09:45:30", True
+            )
+            for _ in range(30):
+                _pump(a.qt_app, 5)
+            irt = sum(kep.read_bytes() != e for kep, e in zip(kepek, elotte))
+            sorok.append(
+                f"index {nev} kepek={len(kepek)}: feluleti_uzenet={uzenetek} "
+                f"naplo='{naplo[0] if naplo else '-'}' irt_fajl={irt} "
+                f"befejezve={len(befejezve)}"
+            )
+    finally:
+        vezerlo._db_path = eredeti
+        logging.getLogger().removeHandler(fogo)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--picasapy", type=Path, required=True)
@@ -422,11 +522,13 @@ def main() -> int:
     _naptar_meres(a, sorok)
     _nyil_meres(a, sorok)
     _nyil_lehuzas_meres(a, sorok)
+    _szokoz_tartas_meres(a, sorok)
     _beillesztes_meres(a, sorok)
     _naptar_napok(a, sorok)
     _lapozott_naptar_kepe(a, kimenet, sorok)
     _iras_mintak(kimenet, munka)
     _kijeloletlen_meres(a, mappa, masik, sorok)
+    _index_hiba_meres(a, mappa, munka, sorok)
 
     (kimenet / "maradek.txt").write_text("\n".join(sorok) + "\n", encoding="utf-8")
     print("\n".join(sorok))

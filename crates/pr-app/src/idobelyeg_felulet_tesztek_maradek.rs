@@ -13,7 +13,7 @@ use crate::felulet_generalt::KeresoAllapot;
 use crate::ures_allapot::tesztek::{vagolap_ir, ProbaOra};
 use crate::{AthelyezesAllapot, IdorendAllapot};
 
-fn maradek_meres() -> Result<String, String> {
+pub(super) fn maradek_meres() -> Result<String, String> {
     fs::read_to_string(picasapy_referencia_fajl("picasapy-idobelyeg/maradek.txt")?)
         .map_err(|h| h.to_string())
 }
@@ -30,7 +30,7 @@ fn parancsszamlalo(proba: &Proba) -> Rc<std::cell::Cell<usize>> {
 }
 
 /// Egy háttéresemény (az export-ablak zárása) a főablakra teszi a fókuszt.
-fn hatteresemeny(proba: &mut Proba) {
+pub(super) fn hatteresemeny(proba: &mut Proba) {
     proba
         .app
         .global::<AthelyezesAllapot>()
@@ -69,119 +69,6 @@ fn hatteresemeny_utan_sem_jut_delete_a_konyvtarhoz() -> Eredmeny {
     billentyu(&mut proba, Key::Escape);
     assert!(!allapot(&proba).get_nyitva());
     assert_eq!(parancsok.get(), 1);
-    Ok(())
-}
-
-#[test]
-fn a_jegy_912_naptar_szokoze_ismetelt_billentyuesemenyre_is_egyet_lep() -> Eredmeny {
-    let (mut proba, _tar, _lib, _gy) = egy_kep("maradek-szokoz-ismetles")?;
-    kijelol(&mut proba, &[0]);
-    nyit(&mut proba);
-    let (dx, dy) = parbeszed_origo(680);
-    kattint_ponton(&mut proba, dx + 274.0, dy + 130.5);
-    shift_tab(&mut proba);
-    let honap = allapot(&proba).get_naptar_honap();
-    let text: SharedString = " ".into();
-    proba
-        .app
-        .window()
-        .dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
-    utemek(&mut proba, 1);
-    // Az operációs rendszer ismétlődő lenyomásai nem küldenek közéjük KeyReleased eseményt.
-    for _ in 0..8 {
-        proba
-            .app
-            .window()
-            .dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
-        utemek(&mut proba, 1);
-    }
-    proba
-        .app
-        .window()
-        .dispatch_event(WindowEvent::KeyReleased { text });
-    utemek(&mut proba, 1);
-    assert_eq!(allapot(&proba).get_naptar_honap() - honap, 1);
-    Ok(())
-}
-
-#[test]
-fn a_jegy_912_fokuszvesztes_utan_az_elso_tab_celba_er() -> Eredmeny {
-    let (mut proba, _tar, _lib, _gy) = egy_kep("maradek-elso-billentyu")?;
-    kijelol(&mut proba, &[0]);
-    nyit(&mut proba);
-    assert_eq!(allapot(&proba).get_teszt_fokusz(), 0);
-    hatteresemeny(&mut proba);
-    billentyu(&mut proba, Key::Tab);
-    assert_eq!(allapot(&proba).get_teszt_fokusz(), 1);
-    Ok(())
-}
-
-#[test]
-fn a_jegy_912_nyilrol_lehuzott_eger_a_picasapy_szerint_lep() -> Eredmeny {
-    let meres = maradek_meres()?;
-    let vart = meres
-        .lines()
-        .find(|sor| sor.starts_with("nyil lehuzva tartva 1.55: lepes="))
-        .and_then(|sor| sor.split_once("lepes="))
-        .and_then(|(_, lepes)| lepes.parse::<i64>().ok())
-        .ok_or("hiányzó nyíl-lehúzás mérés")?;
-    let (mut proba, _tar, _lib, _gy) = egy_kep("maradek-nyil-lehuzva")?;
-    kijelol(&mut proba, &[0]);
-    for magassag in [675, 680, 685] {
-        proba
-            .ablak
-            .set_size(slint::PhysicalSize::new(1000, magassag));
-        utemek(&mut proba, 1);
-        let _ = rajzol(&proba, magassag);
-        proba
-            .app
-            .global::<MenuAllapot>()
-            .invoke_valaszt("menuToolsAdjustTimestamp".into());
-        utemek(&mut proba, 2);
-        let _ = rajzol(&proba, magassag);
-        let (dx, dy) = parbeszed_origo(magassag);
-        let position = LogicalPosition::new(dx + 525.0, dy + 124.0);
-        let kint = LogicalPosition::new(5.0, 5.0);
-        let button = PointerEventButton::Left;
-        proba
-            .app
-            .window()
-            .dispatch_event(WindowEvent::PointerMoved { position });
-        proba
-            .app
-            .window()
-            .dispatch_event(WindowEvent::PointerPressed { position, button });
-        let kezdet = percek(&allapot(&proba).get_uj_ido_szoveg())?;
-        let ora = ProbaOra::megallit();
-        for _ in 0..40 {
-            ora.tovabb(Duration::from_millis(10));
-            utemek(&mut proba, 1);
-        }
-        proba
-            .app
-            .window()
-            .dispatch_event(WindowEvent::PointerMoved { position: kint });
-        for _ in 40..155 {
-            ora.tovabb(Duration::from_millis(10));
-            utemek(&mut proba, 1);
-        }
-        proba
-            .app
-            .window()
-            .dispatch_event(WindowEvent::PointerReleased {
-                position: kint,
-                button,
-            });
-        utemek(&mut proba, 2);
-        drop(ora);
-        assert_eq!(
-            percek(&allapot(&proba).get_uj_ido_szoveg())? - kezdet,
-            vart,
-            "{magassag} px ablakmagasságnál"
-        );
-        allapot(&proba).invoke_megse();
-        utemek(&mut proba, 1);
-    }
     Ok(())
 }
 
@@ -261,7 +148,7 @@ fn a_nyitott_naptar_tab_lepese_es_szokoze_a_picasapy_szerinti() -> Eredmeny {
 }
 
 /// Az időszöveg percei a nap kezdetétől.
-fn percek(szoveg: &str) -> Result<i64, String> {
+pub(super) fn percek(szoveg: &str) -> Result<i64, String> {
     let mut reszek = szoveg.split(':').map(str::parse::<i64>);
     match (reszek.next(), reszek.next()) {
         (Some(Ok(ora)), Some(Ok(perc))) => Ok(ora * 60 + perc),
