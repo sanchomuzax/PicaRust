@@ -1,6 +1,6 @@
-//! A kétképes néző (A/B és A/A, #955) bekötése: módváltás, fókusz, a félbehagyott
-//! szerkesztés kérdése és az A/A kilépés kapuja. A nézett kép (`nezett`) mindig a kijelölt
-//! fél, ezért a szerkesztő és a mentés útja változatlan: csak a kijelölt kép szakasza íródik.
+//! A kétképes néző (A/B és A/A, #955) bekötése: módváltás, fókusz, lapozás és a kérdések.
+//! A nézett kép (`nezett`) mindig a kijelölt fél, ezért a szerkesztő és a mentés útja
+//! változatlan: csak a kijelölt kép szakasza íródik.
 
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
@@ -12,60 +12,43 @@ use std::sync::Arc;
 use slint::{ComponentHandle, Weak};
 
 use super::super::allapotsor::StatusPrioritas;
+use super::super::importalas_felulet::bezarast_visszatart;
 use crate::beallitas_tar::{self, BeallitasIro};
-use crate::felulet_generalt::KetkepAllapot;
+use crate::felulet_generalt::{ImportalasAllapot, KetkepAllapot};
 use crate::mappalista_nezet::TaroltErtek;
 use crate::munkasok::Eredmeny;
 use crate::racsmodell::Allapot;
 use crate::szerkeszto::Szerkeszto;
 use crate::szerkeszto_munkas::SzerkesztoMunkas;
-use crate::{AppWindow, SzovegAllapot, VagasAllapot, VorosszemAllapot};
+use crate::{naplo, AppWindow, GyorsNezoAllapot};
 
+#[path = "ketkep_aa.rs"]
+mod aa;
+#[path = "ketkep_eszkoz.rs"]
+mod eszkoz;
 #[path = "ketkep.rs"]
 mod logika;
 #[path = "ketkep_masik_fel.rs"]
 mod masik_fel;
 
-use logika::{aa_dontes, kezdo_masik, AaDontes, Fel, Mod};
+use logika::{kezdo_masik, Fel, Mod};
 
 const KULCS_ESZKOZ_NE_KERDEZZEN: &str = "confirm/DoNotAskOnEndEditModality/remember";
 const KULCS_AA_NE_KERDEZZEN: &str = "confirm/DoNotAskOnEnd2Up/remember";
 
-/// Egy fél szerkesztése: a `filters=` lánc és a `crop=` érték.
-#[derive(Clone, Debug, PartialEq, Eq)]
-struct Lanc {
-    lanc: String,
-    crop: Option<String>,
-}
-
-impl Lanc {
-    fn a_szerkesztobol(szerkeszto: &Szerkeszto) -> Self {
-        Self {
-            lanc: szerkeszto.lanc().to_owned(),
-            crop: szerkeszto.crop().map(str::to_owned),
-        }
-    }
-
-    fn kulcs(&self) -> String {
-        format!("{}|{}", self.lanc, self.crop.as_deref().unwrap_or(""))
-    }
-}
-
-/// A futó A/A munkamenet: a belépéskori lánc és a nem kijelölt, csak memóriában álló fél.
-#[derive(Clone)]
-struct AaMenet {
-    ut: PathBuf,
-    kiindulas: Lanc,
-    masik: Lanc,
-}
+/// A `kerdez` visszahívás kódjai a képváltáson (a kép sorszáma) és a néző bezárásán (-1) kívül.
+pub(crate) const ABLAKZARAS: i32 = -2;
+pub(crate) const KILEPES: i32 = -3;
 
 /// Ami a kérdésre adott válasz után történik.
-#[derive(Clone, Copy)]
 enum Folytatas {
     Mod(i32),
     Fokusz,
-    Lapozas(usize),
+    /// A kért kép útvonala és az addig észlelt átnevezések száma: a sorszáma közben változhat.
+    Lapozas(PathBuf, usize),
     Bezaras,
+    Ablakzaras,
+    Kilepes,
 }
 
 /// A kétképes nézet állása a felület szálán: csak egyszerű adat.
@@ -75,7 +58,7 @@ struct Allas {
     elso: Option<PathBuf>,
     /// A jobb (alsó) kép, ha már elvált a bal szomszédjától (PicasaPy `masodikIndex`).
     masik: Option<PathBuf>,
-    aa: Option<AaMenet>,
+    aa: Option<aa::Menet>,
     folytatas: Option<Folytatas>,
     rajz: masik_fel::Rajzolo,
     ne_kerdezzen_eszkoz: Arc<AtomicBool>,
@@ -96,6 +79,17 @@ struct Kornyezet {
     ki: Sender<Eredmeny>,
     prioritas: StatusPrioritas,
     iro: Option<Rc<BeallitasIro>>,
+}
+
+impl Kornyezet {
+    fn eszkozok<'a>(&'a self, app: &'a AppWindow) -> aa::Eszkozok<'a> {
+        aa::Eszkozok {
+            app,
+            allapot: &self.allapot,
+            szerkeszto: &self.szerkeszto,
+            munkas: self.munkas.as_ref(),
+        }
+    }
 }
 
 /// A kétképes nézet visszahívásai; a tárolt "ne kérdezzen" jelölőket háttérszál olvassa.
@@ -142,13 +136,43 @@ pub(super) fn bekot(
         };
         valaszt(&valasz, &app, gomb);
     });
-    global.on_kerdez(move |id| {
-        let Some(app) = k.app.upgrade() else {
-            return false;
-        };
-        let folytatas = usize::try_from(id).map_or(Folytatas::Bezaras, Folytatas::Lapozas);
-        !aa_kapu(&k, &app, folytatas)
+    global.on_kerdez(move |kod| {
+        k.app
+            .upgrade()
+            .is_some_and(|app| kerdez_kerelem(&k, &app, kod))
     });
+}
+
+/// `true`, ha az A/A ablak kérdez, és a hívó várjon; a folytatás a válasszal jön.
+fn kerdez_kerelem(k: &Kornyezet, app: &AppWindow, kod: i32) -> bool {
+    let kep = usize::try_from(kod).ok();
+    let folytatas = match (kep, kod) {
+        (Some(id), _) => {
+            let allapot = k.allapot.borrow();
+            let Some(foto) = allapot.fotok.get(id) else {
+                return false;
+            };
+            Folytatas::Lapozas(foto.ut.clone(), allapot.atnevezesek_szama())
+        }
+        (None, ABLAKZARAS) => Folytatas::Ablakzaras,
+        (None, KILEPES) => Folytatas::Kilepes,
+        _ => Folytatas::Bezaras,
+    };
+    if !aa::kapu(k, app, folytatas) {
+        return true;
+    }
+    if let Some(id) = kep {
+        jobb_rogzitese(app, &k.allapot.borrow(), id);
+    }
+    false
+}
+
+/// A/B-ben a jobb oldali lapozás a jobb képet rögzíti (PicasaPy `masodikIndex`).
+fn jobb_rogzitese(app: &AppWindow, allapot: &Allapot, id: usize) {
+    if mod_most(app) == Mod::Ab && app.global::<KetkepAllapot>().get_jobb_fokusz() {
+        let ut = allapot.fotok.get(id).map(|foto| foto.ut.clone());
+        ALLAS.with(|allas| allas.borrow_mut().masik = ut);
+    }
 }
 
 fn jelolok_betoltese(gyorstar: PathBuf) {
@@ -180,20 +204,62 @@ pub(super) fn kerdez(app: &AppWindow, id: Option<usize>) -> bool {
     app.global::<KetkepAllapot>().invoke_kerdez(id)
 }
 
-/// A néző bezárása után: az elrendezés megmarad (mint a PicasaPy-ban), a képpár nem.
-pub(super) fn nezo_bezarva(app: &AppWindow) {
+/// A néző bezárása után: mint a PicasaPy-ban, az elrendezés, a kijelölt oldal és a rögzített
+/// jobb kép megmarad.
+pub(super) fn nezo_bezarva(
+    app: &AppWindow,
+    allapot: &RefCell<Allapot>,
+    szerkeszto: &RefCell<Szerkeszto>,
+    munkas: Option<&SzerkesztoMunkas>,
+) {
+    aa::lezaras_kerdes_nelkul(aa::Eszkozok {
+        app,
+        allapot,
+        szerkeszto,
+        munkas,
+    });
     ALLAS.with(|allas| {
         let mut allas = allas.borrow_mut();
         allas.elso = None;
-        allas.masik = None;
-        allas.aa = None;
         allas.folytatas = None;
         allas.rajz.felejt();
     });
     let global = app.global::<KetkepAllapot>();
-    global.set_jobb_fokusz(false);
     global.set_kerdes(0);
     global.set_masik_kep(slint::Image::default());
+}
+
+/// A bezáráskor a rácsban kijelölendő kép: A/B-ben mindig a bal (PicasaPy `onClosed`).
+pub(super) fn bezarasi_kep(app: &AppWindow, allapot: &Allapot) -> Option<usize> {
+    let bal = (mod_most(app) == Mod::Ab)
+        .then(|| ab_par(app, allapot))
+        .flatten()
+        .map(|(bal, _)| bal);
+    bal.or_else(|| allapot.nezo_horgony())
+}
+
+/// Zárt nézőből nyitva, jobb fókusznál a megnyitott kép a bal félre kerül, és a rögzített
+/// (ennek híján a szomszéd) jobb kép lesz a kijelölt (PicasaPy: az `aktivOldal` megmarad).
+pub(super) fn megnyitas_celja(app: &AppWindow, allapot: &RefCell<Allapot>, id: usize) -> usize {
+    let jobbra = app.global::<KetkepAllapot>().get_jobb_fokusz();
+    if app.get_nezo_nyitva()
+        || mod_most(app) != Mod::Ab
+        || !jobbra
+        || app.global::<GyorsNezoAllapot>().get_aktiv()
+    {
+        return id;
+    }
+    let allapot = allapot.borrow();
+    let Some(foto) = allapot.fotok.get(id) else {
+        return id;
+    };
+    ALLAS
+        .with(|allas| {
+            let mut allas = allas.borrow_mut();
+            allas.elso = Some(foto.ut.clone());
+            id_ut(&allapot, allas.masik.as_deref())
+        })
+        .unwrap_or_else(|| szomszed_kep(&allapot, id))
 }
 
 fn mod_most(app: &AppWindow) -> Mod {
@@ -255,14 +321,14 @@ fn mod_keres(k: &Kornyezet, app: &AppWindow, uj: i32) {
     if uj == global.get_nezet() || global.get_kerdes() != 0 || k.allapot.borrow().nezett.is_none() {
         return;
     }
-    if aa_kapu(k, app, Folytatas::Mod(uj)) {
+    if aa::kapu(k, app, Folytatas::Mod(uj)) {
         mod_tovabb(k, app, uj);
     }
 }
 
 /// Az A/A kapu utáni rész: kétképes nézetbe lépve a félbehagyott eszköz kérdése jön.
 fn mod_tovabb(k: &Kornyezet, app: &AppWindow, uj: i32) {
-    if uj == 0 || eszkoz_kapu(k, app, Folytatas::Mod(uj), false) {
+    if uj == 0 || eszkoz::kapu(k, app, Folytatas::Mod(uj), false) {
         mod_alkalmaz(k, app, uj);
     }
 }
@@ -291,19 +357,28 @@ fn mod_alkalmaz(k: &Kornyezet, app: &AppWindow, uj: i32) {
         };
         (nezett, cel)
     };
+    // a kérdés alatt indult A/A munkamenet nem élheti túl a módot
+    let ujranyitas = uj != 2 && aa::lezaras_kerdes_nelkul(k.eszkozok(app));
     // az elhagyott nézet másik képe nem villanhat fel az újban
     global.set_masik_kep(slint::Image::default());
     ALLAS.with(|allas| allas.borrow_mut().rajz.felejt());
     global.set_nezet(uj);
-    if cel == nezett {
+    if cel == nezett && !ujranyitas {
         super::filmszalag_frissites(app, &k.allapot);
     } else {
-        kepet_megnyit(k, app, cel);
+        fel_megnyitasa(k, app, cel);
     }
 }
 
+/// Lapozás a kérdés után: a nyitott eszközt a lapozás szerint kezeli.
 fn kepet_megnyit(k: &Kornyezet, app: &AppWindow, id: usize) {
     crate::nezo_eszkuz::eszkoz_lapozas_elott(app);
+    super::megnyitas_frissitessel(app, &k.allapot, id, &k.ki, &k.prioritas, &k.szerkeszto);
+}
+
+/// Mód- és fókuszváltáskor (és újratöltéskor) a Kiegyenesítés nyitva marad (PicasaPy-mérés).
+fn fel_megnyitasa(k: &Kornyezet, app: &AppWindow, id: usize) {
+    crate::nezo_eszkuz::eszkoz_hattervaltas_elott(app);
     super::megnyitas_frissitessel(app, &k.allapot, id, &k.ki, &k.prioritas, &k.szerkeszto);
 }
 
@@ -319,7 +394,7 @@ fn fokusz_keres(k: &Kornyezet, app: &AppWindow) {
     if global.get_nezet() == 0 || global.get_kerdes() != 0 {
         return;
     }
-    if eszkoz_kapu(k, app, Folytatas::Fokusz, true) {
+    if eszkoz::kapu(k, app, Folytatas::Fokusz, true) {
         fokusz_csere(k, app);
     }
 }
@@ -351,13 +426,21 @@ fn fokusz_csere(k: &Kornyezet, app: &AppWindow) {
             if k.allapot.borrow().nezett == Some(cel) {
                 super::filmszalag_frissites(app, &k.allapot);
             } else {
-                kepet_megnyit(k, app, cel);
+                fel_megnyitasa(k, app, cel);
             }
         }
         Mod::Aa => {
+            // töltés közben nincs mit cserélni
+            if !aa::cserelheto(k.eszkozok(app)) {
+                return;
+            }
+            // az A/A fókuszcsere a Kiegyenesítést is lezárja (PicasaPy-mérés)
+            if k.szerkeszto.borrow().aktiv_eszkoz() == "tilt" {
+                app.invoke_szerkeszto_esemeny("tilt-cancel".into(), 0.0);
+            }
             kep_at_a_masik_felre(app, eddigi);
             global.set_jobb_fokusz(!jobb_volt);
-            aa_csere(k, app);
+            aa::csere(k.eszkozok(app));
         }
         Mod::Egy => {}
     }
@@ -369,198 +452,11 @@ fn kep_at_a_masik_felre(app: &AppWindow, kep: slint::Image) {
     ALLAS.with(|allas| allas.borrow_mut().rajz.felejt());
 }
 
-/// Az A/A fókuszváltás a két láncot cseréli: a kijelölt kerül az ini-be és a panelre.
-fn aa_csere(k: &Kornyezet, app: &AppWindow) {
-    let eddigi = Lanc::a_szerkesztobol(&k.szerkeszto.borrow());
-    let uj = ALLAS.with(|allas| {
-        let mut allas = allas.borrow_mut();
-        let menet = allas.aa.as_mut()?;
-        (menet.masik != eddigi).then(|| std::mem::replace(&mut menet.masik, eddigi))
-    });
-    if let Some(uj) = uj {
-        lancot_beir(k, app, uj);
-    }
-}
-
-/// A kijelölt kép láncát cseréli: ment, újratölti a szerkesztőt és újrarajzol.
-fn lancot_beir(k: &Kornyezet, app: &AppWindow, uj: Lanc) {
-    let Some(munkas) = k.munkas.as_ref() else {
-        return;
-    };
-    let (Some(id), Some(foto)) = ({
-        let allapot = k.allapot.borrow();
-        let id = allapot.nezett;
-        (id, id.and_then(|id| allapot.fotok.get(id).cloned()))
-    }) else {
-        return;
-    };
-    let (verzio, eredeti) = {
-        let mut sz = k.szerkeszto.borrow_mut();
-        let Some(eredeti) = sz.elonezet() else { return };
-        sz.kep_betoltve_vagassal(
-            id,
-            uj.lanc.clone(),
-            uj.crop.clone(),
-            Some(foto.ut.clone()),
-            eredeti.clone(),
-        );
-        super::nezo_vagas_felulet::vagas_allapot_szinkron(app, &mut sz, Some(munkas));
-        super::frissit_effekt_param_panel(app, &sz);
-        app.set_szerkeszto_allapot(sz.feluleti_allapot());
-        (sz.verzio(), eredeti)
-    };
-    let sorszam = k.allapot.borrow_mut().szerkesztes_mentese_kerve(
-        &foto.ut,
-        uj.lanc.clone(),
-        uj.crop.clone(),
-    );
-    munkas.render(id, verzio, eredeti, uj.lanc.clone(), uj.crop.clone());
-    munkas.mentes(id, &foto, sorszam, uj.lanc, uj.crop);
-}
-
-/// `true`, ha a hívó most folytathat; különben az ütközés ablaka nyílt meg, és a
-/// folytatás a válaszra vár.
-fn aa_kapu(k: &Kornyezet, app: &AppWindow, folytatas: Folytatas) -> bool {
-    if mod_most(app) != Mod::Aa {
-        return true;
-    }
-    let global = app.global::<KetkepAllapot>();
-    if global.get_kerdes() != 0 {
-        return false;
-    }
-    let Some(menet) = ALLAS.with(|allas| allas.borrow().aa.clone()) else {
-        return true;
-    };
-    let szerkeszto = Lanc::a_szerkesztobol(&k.szerkeszto.borrow());
-    let (aktiv, elso, masodik) = if global.get_jobb_fokusz() {
-        (Fel::Masodik, &menet.masik, &szerkeszto)
-    } else {
-        (Fel::Elso, &szerkeszto, &menet.masik)
-    };
-    let ne = ALLAS.with(|allas| allas.borrow().ne_kerdezzen_aa.load(Ordering::Relaxed));
-    let dontes = aa_dontes(
-        &menet.kiindulas.kulcs(),
-        &elso.kulcs(),
-        &masodik.kulcs(),
-        aktiv,
-        ne,
-    );
-    match dontes {
-        AaDontes::Nincs => {
-            ALLAS.with(|allas| allas.borrow_mut().aa = None);
-            true
-        }
-        AaDontes::Megtart(fel) => {
-            aa_megtart(k, app, fel);
-            true
-        }
-        AaDontes::Kerdes => {
-            ALLAS.with(|allas| allas.borrow_mut().folytatas = Some(folytatas));
-            kerdest_nyit(app, 3);
-            false
-        }
-    }
-}
-
-/// A kijelölt fél lánca már az ini-ben áll; a memóriás felet ki kell írni.
-fn aa_megtart(k: &Kornyezet, app: &AppWindow, fel: Fel) {
-    let aktiv = if app.global::<KetkepAllapot>().get_jobb_fokusz() {
-        Fel::Masodik
-    } else {
-        Fel::Elso
-    };
-    let menet = ALLAS.with(|allas| allas.borrow_mut().aa.take());
-    if let Some(menet) = menet.filter(|_| fel != aktiv) {
-        lancot_beir(k, app, menet.masik);
-    }
-}
-
 fn kerdest_nyit(app: &AppWindow, kerdes: i32) {
     let global = app.global::<KetkepAllapot>();
     global.set_ne_kerdezzen(false);
     global.set_fokusz(-1);
     global.set_kerdes(kerdes);
-}
-
-/// Nyitott és módosult-e a modális eszköz (PicasaPy `_nyitottEszkozModosult`).
-fn eszkoz_modosult(app: &AppWindow, szerkeszto: &Szerkeszto) -> bool {
-    match szerkeszto.aktiv_eszkoz() {
-        "crop" => vagas_modosult(app, szerkeszto),
-        "retouch" => {
-            szerkeszto.retouch_alkalmazhato() || app.get_szerkeszto_allapot().retouch_cel_van
-        }
-        "text" => app.global::<SzovegAllapot>().get_van_hely(),
-        "redeye" => slint::Model::row_count(&app.global::<VorosszemAllapot>().get_regiok()) > 0,
-        _ => false,
-    }
-}
-
-/// A vágás akkor módosult, ha a kijelölés eltér a megnyitáskoritól (a mentett vágástól).
-fn vagas_modosult(app: &AppWindow, szerkeszto: &Szerkeszto) -> bool {
-    let vagas = app.global::<VagasAllapot>();
-    let most = vagas.get_sel_van().then(|| {
-        [
-            vagas.get_sel_bal(),
-            vagas.get_sel_felso(),
-            vagas.get_sel_szel(),
-            vagas.get_sel_mag(),
-        ]
-    });
-    let nyito = szerkeszto.hatalyos_keret().map(|keret| {
-        [
-            keret.bal as f32,
-            keret.felso as f32,
-            keret.szelesseg() as f32,
-            keret.magassag() as f32,
-        ]
-    });
-    match (most, nyito) {
-        (None, None) => false,
-        (Some(most), Some(nyito)) => most
-            .iter()
-            .zip(nyito)
-            .any(|(egy, masik)| (egy - masik).abs() > 0.001),
-        _ => true,
-    }
-}
-
-/// `true`, ha a hívó most folytathat. Módosítatlan eszköz csendben, elvetéssel zárul.
-fn eszkoz_kapu(k: &Kornyezet, app: &AppWindow, folytatas: Folytatas, megsevel: bool) -> bool {
-    let modosult = eszkoz_modosult(app, &k.szerkeszto.borrow());
-    if !modosult {
-        eszkoz_lezar(k, app, false);
-        return true;
-    }
-    if ALLAS.with(|allas| allas.borrow().ne_kerdezzen_eszkoz.load(Ordering::Relaxed)) {
-        eszkoz_lezar(k, app, true);
-        return true;
-    }
-    ALLAS.with(|allas| allas.borrow_mut().folytatas = Some(folytatas));
-    kerdest_nyit(app, if megsevel { 2 } else { 1 });
-    false
-}
-
-/// A nyitott eszközt a saját Alkalmaz vagy Mégse útján zárja le.
-fn eszkoz_lezar(k: &Kornyezet, app: &AppWindow, alkalmaz: bool) {
-    let eszkoz = k.szerkeszto.borrow().aktiv_eszkoz().to_owned();
-    let vagas = app.global::<VagasAllapot>();
-    match eszkoz.as_str() {
-        "crop" if alkalmaz && vagas.get_sel_van() => vagas.invoke_elfogad(
-            vagas.get_sel_bal(),
-            vagas.get_sel_felso(),
-            vagas.get_sel_bal() + vagas.get_sel_szel(),
-            vagas.get_sel_felso() + vagas.get_sel_mag(),
-            false,
-        ),
-        "crop" | "tilt" => {
-            app.invoke_szerkeszto_esemeny(format!("{eszkoz}-cancel").into(), 0.0);
-        }
-        "retouch" | "text" | "redeye" => {
-            let muvelet = if alkalmaz { "apply" } else { "cancel" };
-            app.invoke_szerkeszto_esemeny(format!("{eszkoz}-{muvelet}").into(), 0.0);
-        }
-        _ => {}
-    }
 }
 
 /// A kérdésablak gombja: 1-2 ablakon alkalmaz/elvet/mégse, a 3-ason bal/jobb/mégse.
@@ -581,17 +477,41 @@ fn valaszt(k: &Kornyezet, app: &AppWindow, gomb: i32) {
     }
     if kerdes == 3 {
         let fel = if gomb == 0 { Fel::Elso } else { Fel::Masodik };
-        aa_megtart(k, app, fel);
+        aa::megtart(k, app, fel);
     } else {
-        eszkoz_lezar(k, app, gomb == 0);
+        eszkoz::lezar(k, app, gomb == 0);
     }
     match folytatas {
         Some(Folytatas::Mod(uj)) if kerdes == 3 => mod_tovabb(k, app, uj),
         Some(Folytatas::Mod(uj)) => mod_alkalmaz(k, app, uj),
         Some(Folytatas::Fokusz) => fokusz_csere(k, app),
-        Some(Folytatas::Lapozas(id)) => kepet_megnyit(k, app, id),
+        Some(Folytatas::Lapozas(ut, atnevezesek)) => {
+            let id = {
+                let allapot = k.allapot.borrow();
+                allapot.foto_id_ut(&allapot.mai_ut(ut, atnevezesek))
+            };
+            // ha a kért kép közben eltűnt, a nézett marad
+            if let Some(id) = id {
+                kepet_megnyit(k, app, id);
+            }
+        }
         Some(Folytatas::Bezaras) => app.invoke_vissza(),
-        None => {}
+        Some(Folytatas::Ablakzaras) => ablakot_zar(app),
+        // futó import alatt a kilépés előbb annak a kérdését teszi fel
+        Some(Folytatas::Kilepes) if !bezarast_visszatart(&k.app) => {
+            app.global::<ImportalasAllapot>().invoke_foablak_kilepes();
+        }
+        Some(Folytatas::Kilepes) | None => {}
+    }
+}
+
+/// A feltartott ablakbezárás megismétlése: ugyanaz az út, mint az ablak X gombja.
+fn ablakot_zar(app: &AppWindow) {
+    let esemeny = slint::platform::WindowEvent::CloseRequested;
+    if let Err(hiba) = app.window().try_dispatch_event(esemeny) {
+        naplo(&format!(
+            "kétképes nézet: a bezárás nem folytatható: {hiba}"
+        ));
     }
 }
 
@@ -613,48 +533,36 @@ fn jelolot_ment(k: &Kornyezet, kerdes: i32) {
     }
 }
 
-/// A felület ütemében: az A/A munkamenet indítása és a nem kijelölt fél képe.
-pub(super) fn utem(app: &AppWindow, allapot: &RefCell<Allapot>, szerkeszto: &RefCell<Szerkeszto>) {
+/// A felület ütemében: az A/A munkamenet indítása vagy lezárása és a nem kijelölt fél képe.
+pub(super) fn utem(
+    app: &AppWindow,
+    allapot: &RefCell<Allapot>,
+    szerkeszto: &RefCell<Szerkeszto>,
+    munkas: Option<&SzerkesztoMunkas>,
+) {
     let kesz = ALLAS.with(|allas| allas.borrow_mut().rajz.kesz());
     if let Some(kep) = kesz {
         app.global::<KetkepAllapot>().set_masik_kep(kep);
+    }
+    let eszkozok = aa::Eszkozok {
+        app,
+        allapot,
+        szerkeszto,
+        munkas,
+    };
+    if !app.get_nezo_nyitva() || mod_most(app) != Mod::Aa {
+        aa::lezaras_kerdes_nelkul(eszkozok);
+    } else if app.global::<KetkepAllapot>().get_kerdes() == 0 {
+        aa::inditas(eszkozok);
     }
     if !app.get_nezo_nyitva() || mod_most(app) == Mod::Egy {
         ALLAS.with(|allas| allas.borrow_mut().rajz.felejt());
         return;
     }
-    if mod_most(app) == Mod::Aa {
-        aa_inditas(&allapot.borrow(), &szerkeszto.borrow());
-    }
     if let Some((ut, lanc)) = masik_tartalma(app, &allapot.borrow()) {
         let meret = masik_fel::Keret::a_felulettol(app);
         ALLAS.with(|allas| allas.borrow_mut().rajz.kerd(ut, lanc, meret));
     }
-}
-
-/// Az A/A munkamenet a betöltött kép láncával indul; mindkét fél ebből.
-fn aa_inditas(allapot: &Allapot, szerkeszto: &Szerkeszto) {
-    let Some(foto) = allapot.nezett.and_then(|id| allapot.fotok.get(id)) else {
-        return;
-    };
-    if szerkeszto.kep_id() != allapot.nezett
-        || szerkeszto.foto_ut() != Some(foto.ut.as_path())
-        || szerkeszto.elonezet().is_none()
-    {
-        return;
-    }
-    ALLAS.with(|allas| {
-        let mut allas = allas.borrow_mut();
-        if allas.aa.as_ref().is_some_and(|menet| menet.ut == foto.ut) {
-            return;
-        }
-        let lanc = Lanc::a_szerkesztobol(szerkeszto);
-        allas.aa = Some(AaMenet {
-            ut: foto.ut.clone(),
-            kiindulas: lanc.clone(),
-            masik: lanc,
-        });
-    });
 }
 
 /// A nem kijelölt fél képe és lánca; `None` láncnál a háttérszál az ini-ből olvassa.
@@ -673,9 +581,8 @@ fn masik_tartalma(app: &AppWindow, allapot: &Allapot) -> Option<(PathBuf, masik_
     };
     let ut = allapot.fotok.get(id)?.ut.clone();
     let memoria = (mod_most(app) == Mod::Aa)
-        .then(|| ALLAS.with(|allas| allas.borrow().aa.clone()))
-        .flatten()
-        .map(|menet| (menet.masik.lanc, menet.masik.crop));
+        .then(|| ALLAS.with(|allas| allas.borrow().aa.as_ref().map(aa::Menet::masik_lanca)))
+        .flatten();
     let lanc = memoria.or_else(|| allapot.fuggoben_levo_szerkesztes(&ut));
     Some((ut, lanc))
 }

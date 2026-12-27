@@ -221,7 +221,6 @@ def kepeket_keszit(picasapy: Path, munka: Path, kimenet: Path) -> None:
         viselkedes.append(f"ab-nagyitas-1-1: {_allas(nezo)}")
         geometria.append("[ab-nagyitva]")
         geometria += _geometria(ablak, ELEMEK)
-        _ment(alkalmazas, ablak, kimenet / "picasapy-ketkep-ab-nagyitva.png")
         nezo.setProperty("zoomValue", 0.0)
         _var(alkalmazas)
 

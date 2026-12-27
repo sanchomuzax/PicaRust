@@ -257,6 +257,33 @@ impl Pad {
             .ok_or_else(|| format!("{minta}: a háttér {mienk:?}, a PicasaPy-ban {vart:?}"))
     }
 
+    /// A nyitott szerkesztőeszköz neve, üres, ha nincs.
+    fn eszkoz(&self) -> String {
+        self.proba
+            .app
+            .get_szerkeszto_allapot()
+            .aktiv_eszkoz
+            .to_string()
+    }
+
+    /// A/A-ban mindkét fél más vágást kap, a fókusz a jobb félen marad: az ini a jobb
+    /// felet tartja, a bal csak a memóriában van. A visszaadott pár a bal és a jobb ini-sora.
+    fn aa_utkozes(&mut self) -> Result<(Vec<String>, Vec<String>), String> {
+        self.kattint(AA);
+        self.varj_allasra(2, false, 0)?;
+        let elotte = self.mentett("kep-0.jpg");
+        self.vag(0.1, 0.6)?;
+        let bal = self.varj_mentesre("kep-0.jpg", |sorok| sorok != elotte.as_slice())?;
+        self.kattint(JOBB_KEP);
+        self.varj_allasra(2, true, 0)?;
+        self.varj_mentesre("kep-0.jpg", |sorok| sorok != bal.as_slice())?;
+        self.vag(0.3, 0.9)?;
+        let jobb = self.varj_mentesre("kep-0.jpg", |sorok| {
+            sorok != bal.as_slice() && sorok.iter().any(|sor| sor.starts_with("crop="))
+        })?;
+        Ok((bal, jobb))
+    }
+
     /// A "Kijelölve" jelvény sötétszürke alapja a megadott bal felső sarok belsejében.
     fn jelveny_itt(&mut self, x: u32, y: u32) -> bool {
         let kep = self.proba.rajzol();
@@ -498,3 +525,8 @@ fn az_aa_felei_kulon_szerkeszthetok_es_utkozeskor_kerdez_955() -> Result<(), Str
         Ok(())
     })
 }
+
+#[path = "ketkep_lelet_tesztek.rs"]
+mod lelet;
+#[path = "ketkep_pont8_tesztek.rs"]
+mod pont8;

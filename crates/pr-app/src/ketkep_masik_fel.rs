@@ -1,16 +1,19 @@
-//! A kétképes nézet nem kijelölt felének képe (#955): dekódolás, a mentett lánc és a
-//! forgatás háttérszálon, a felület csak a kész képet veszi át.
+//! A kétképes nézet nem kijelölt felének képe (#955): dekódolás, a mentett lánc, a feliratok és
+//! a forgatás háttérszálon, a felület csak a kész képet veszi át. A szál a lemezt is figyeli,
+//! ezért a máshol módosított (forgatott, átírt) kép sem marad régi.
 
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::time::{Duration, SystemTime};
 
 use image::RgbImage;
+use pr_render::lanc::szoveg::SzovegBlokk;
 use pr_thumbs::belyegkep::Pixelek;
 use slint::{ComponentHandle, Image};
 
 use crate::belyeg_szerkesztes::{forgat_es_tukroz, Szerkesztesek};
 use crate::felulet_generalt::KetkepAllapot;
-use crate::munkasok::{dekodolt_forras, forras_doboz, kepterulet};
+use crate::munkasok::{dekodolt_forras, forras_doboz, kepterulet, szoveg_betoltes};
 use crate::nezo_kijelzo::{elkeszit, fizikai_doboz};
 use crate::racsmodell::kep_slintbe;
 use crate::{naplo, AppWindow};
@@ -22,6 +25,8 @@ pub(super) type Valtozat = Option<(String, Option<String>)>;
 const RES: f32 = 8.0;
 const JELVENY_HELY_FENT: f32 = 53.0;
 const JELVENY_HELY_BALRA: f32 = 147.0;
+/// Ennyi időnként nézi meg a háttérszál, hogy a lemezen változott-e a kirajzolt kép.
+const FIGYELES: Duration = Duration::from_millis(400);
 
 /// Egy fél kerete logikai képpontban, a méretaránnyal és az elrendezéssel.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -85,17 +90,31 @@ struct Kesz {
     pixelek: Option<Pixelek>,
 }
 
-/// A háttérrajzok kérője és fogadója: csak a legutóbbi kérés válasza számít.
+/// A háttérszál kérése: rajzolja és figyelje a kulcs képét, vagy hagyja abba.
+enum Keres {
+    Rajzold(Kulcs),
+    Allj,
+}
+
+struct Csatorna {
+    kerek: Sender<Keres>,
+    keszek: Receiver<Kesz>,
+}
+
+/// A háttérrajzok kérője és fogadója: csak a legutóbbi kérés válasza számít. A szál a kérő
+/// megszűnésével leáll.
 #[derive(Default)]
 pub(super) struct Rajzolo {
     kert: Option<Kulcs>,
-    csatorna: Option<(Sender<Kesz>, Receiver<Kesz>)>,
+    csatorna: Option<Csatorna>,
 }
 
 impl Rajzolo {
     /// A következő ütem akkor is újrarajzol, ha a kérés nem változott.
     pub(super) fn felejt(&mut self) {
-        self.kert = None;
+        if self.kert.take().is_some() {
+            self.kuld(Keres::Allj);
+        }
     }
 
     pub(super) fn kerd(&mut self, ut: PathBuf, lanc: Valtozat, keret: Keret) {
@@ -104,19 +123,31 @@ impl Rajzolo {
             return;
         }
         self.kert = Some(kulcs.clone());
-        let ki = self.csatorna.get_or_insert_with(mpsc::channel).0.clone();
-        std::thread::spawn(move || {
-            let pixelek = rajzol(&kulcs);
-            // ha a néző közben bezárult, nincs kinek küldeni
-            let _ = ki.send(Kesz { kulcs, pixelek });
+        self.kuld(Keres::Rajzold(kulcs));
+    }
+
+    fn kuld(&mut self, keres: Keres) {
+        let csatorna = self.csatorna.get_or_insert_with(|| {
+            let (kerek, be) = mpsc::channel();
+            let (ki, keszek) = mpsc::channel();
+            std::thread::spawn(move || figyel(&be, &ki));
+            Csatorna { kerek, keszek }
         });
+        if csatorna.kerek.send(keres).is_err() {
+            // a szál leállt: a következő kérés újat indít
+            naplo("kétképes nézet: a háttérrajz szála leállt");
+            self.csatorna = None;
+            self.kert = None;
+        }
     }
 
     /// A legutóbbi kérés elkészült képe; olvashatatlan fájlnál üres kép.
     pub(super) fn kesz(&mut self) -> Option<Image> {
-        let (_, be) = self.csatorna.as_ref()?;
+        let csatorna = self.csatorna.as_ref()?;
         let kert = self.kert.as_ref();
-        be.try_iter()
+        csatorna
+            .keszek
+            .try_iter()
             .filter(|kesz| Some(&kesz.kulcs) == kert)
             .last()
             .map(|kesz| {
@@ -124,6 +155,81 @@ impl Rajzolo {
                     .map(|pixelek| kep_slintbe(&pixelek))
                     .unwrap_or_default()
             })
+    }
+}
+
+/// A háttérszál: a legutóbbi kérést kirajzolja, majd a lemezen változott tartalomnál újra.
+fn figyel(be: &Receiver<Keres>, ki: &Sender<Kesz>) {
+    let mut kulcs: Option<Kulcs> = None;
+    let mut kirajzolt: Option<Tartalom> = None;
+    loop {
+        let uzenet = if kulcs.is_some() {
+            be.recv_timeout(FIGYELES)
+        } else {
+            be.recv().map_err(|_| RecvTimeoutError::Disconnected)
+        };
+        match uzenet {
+            Ok(keres) => {
+                for keres in std::iter::once(keres).chain(be.try_iter()) {
+                    kulcs = match keres {
+                        Keres::Rajzold(uj) => Some(uj),
+                        Keres::Allj => None,
+                    };
+                }
+                kirajzolt = None;
+            }
+            Err(RecvTimeoutError::Timeout) => {}
+            Err(RecvTimeoutError::Disconnected) => return,
+        }
+        let Some(kulcs) = &kulcs else {
+            continue;
+        };
+        let tartalom = Tartalom::olvas(kulcs);
+        if kirajzolt.as_ref() == Some(&tartalom) {
+            continue;
+        }
+        let pixelek = rajzol(kulcs, &tartalom);
+        let kesz = Kesz {
+            kulcs: kulcs.clone(),
+            pixelek,
+        };
+        // ha a néző közben bezárult, nincs kinek küldeni
+        if ki.send(kesz).is_err() {
+            return;
+        }
+        kirajzolt = Some(tartalom);
+    }
+}
+
+/// Minden, amitől a kirajzolt kép függ; változásakor a kép újra készül.
+#[derive(PartialEq)]
+struct Tartalom {
+    lanc: String,
+    crop: Option<String>,
+    forgatas: u8,
+    feliratok: Vec<SzovegBlokk>,
+    /// A képfájl hossza és módosítási ideje.
+    forras: Option<(u64, SystemTime)>,
+}
+
+impl Tartalom {
+    fn olvas(kulcs: &Kulcs) -> Self {
+        let ut = &kulcs.ut;
+        let (lanc, crop) = kulcs.lanc.clone().unwrap_or_else(|| ini_lanc(ut));
+        let szoveg = szoveg_betoltes(ut);
+        Self {
+            lanc,
+            crop,
+            forgatas: Szerkesztesek::uj().olvas(ut).forgatas(),
+            feliratok: if szoveg.aktiv && !szoveg.hibas {
+                szoveg.blokkok
+            } else {
+                Vec::new()
+            },
+            forras: std::fs::metadata(ut)
+                .ok()
+                .and_then(|adat| Some((adat.len(), adat.modified().ok()?))),
+        }
     }
 }
 
@@ -142,17 +248,33 @@ fn ini_lanc(ut: &Path) -> (String, Option<String>) {
     })
 }
 
-fn rajzol(kulcs: &Kulcs) -> Option<Pixelek> {
-    let Kulcs { ut, lanc, keret } = kulcs;
-    let (lanc, crop) = lanc.clone().unwrap_or_else(|| ini_lanc(ut));
-    let forgatas = Szerkesztesek::uj().olvas(ut).forgatas();
+fn rajzol(kulcs: &Kulcs, tartalom: &Tartalom) -> Option<Pixelek> {
+    let Kulcs { ut, keret, .. } = kulcs;
+    let Tartalom {
+        lanc,
+        crop,
+        forgatas,
+        feliratok,
+        ..
+    } = tartalom;
     let fizikai = fizikai_doboz(keret.szel, keret.mag, keret.skala);
-    let cel = kepterulet::vagott_doboz(forras_doboz(fizikai, forgatas), &lanc, crop.as_deref());
+    let cel = kepterulet::vagott_doboz(forras_doboz(fizikai, *forgatas), lanc, crop.as_deref());
     let elonezet = dekodolt_forras(ut, cel)
         .map_err(|hiba| naplo(&format!("kétképes nézet: képnyitási hiba: {hiba}")))
         .ok()?;
-    let (kep, _) = crate::szerkeszto_tar::megnyitott_kep(&elonezet, &lanc, crop.as_deref());
-    let allo = forgat_es_tukroz(Pixelek::from(kep), u32::from(forgatas), 0);
+    let (kep, _) = crate::szerkeszto_tar::megnyitott_kep(&elonezet, lanc, crop.as_deref());
+    // a mentett felirat a forgatás előtti képre kerül, mint a nagy képen
+    let kep = if feliratok.is_empty() {
+        kep
+    } else {
+        crate::nezo_felirat::felirattal_dekodolt_kepre(
+            kep,
+            feliratok,
+            elonezet.kep.dimensions(),
+            elonezet.forras_meret,
+        )
+    };
+    let allo = forgat_es_tukroz(Pixelek::from(kep), u32::from(*forgatas), 0);
     let forras = RgbImage::from_raw(allo.szel, allo.mag, allo.rgb)?;
     let arany = forras.width() as f32 / forras.height().max(1) as f32;
     let (szel, mag) = keret.doboz(arany);

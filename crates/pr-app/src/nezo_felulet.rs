@@ -376,7 +376,7 @@ pub(super) fn bekot_visszahivasok(
         megnyitas_frissitessel(
             &app,
             &a,
-            id as usize,
+            ketkep_felulet::megnyitas_celja(&app, &a, id as usize),
             &nyitas_ki,
             &nyitas_prioritas,
             &nyitas_szerkeszto,
@@ -472,7 +472,7 @@ pub(super) fn bekot_visszahivasok(
             return;
         }
         // rejtett nézett képnél a sáv közepén álló kép lesz kijelölve, mint a PicasaPy-ban (#718)
-        let nezet_id = a.borrow().nezo_horgony();
+        let nezet_id = ketkep_felulet::bezarasi_kep(&app, &a.borrow());
         // nyitott néző nélkül ez az Esc a könyvtárban: a kijelölést törli
         if nezo_nyitva {
             if let Some(id) = nezet_id {
@@ -496,7 +496,7 @@ pub(super) fn bekot_visszahivasok(
         app.set_nezo_aktualis_video(false);
         app.set_nezo_kep(Image::default());
         crate::effekt_csempek::alaphelyzet(&app);
-        ketkep_felulet::nezo_bezarva(&app);
+        ketkep_felulet::nezo_bezarva(&app, &a, &esc_szerkeszto, esc_munkas.as_ref());
         esc_szerkeszto.borrow_mut().uresre();
         nezo_vagas_felulet::szoveg::kep_bezarva(&app);
         frissit_effekt_param_panel(&app, &esc_szerkeszto.borrow());

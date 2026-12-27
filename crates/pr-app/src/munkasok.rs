@@ -40,7 +40,7 @@ pub(crate) use dia::teljes_mentett_kep;
 pub(crate) use kereso_szal::picasa_gyorskulcs;
 pub use kereso_szal::{indit_kereso, KeresoKeres};
 pub use nagy_kep_munkas::nagy_kep;
-pub(crate) use nagy_kep_munkas::{dekodolt_forras, forras_doboz, gorbe_doboz};
+pub(crate) use nagy_kep_munkas::{dekodolt_forras, forras_doboz, gorbe_doboz, szoveg_betoltes};
 pub use szinindex::{fajl_besorolo, indit_szinindex, Besorolo, SzinindexJel, SzinindexMunkas};
 #[path = "munkasok_allapot.rs"]
 mod allapot;

@@ -6,7 +6,8 @@ use std::sync::Arc;
 
 use slint::ComponentHandle;
 
-use crate::felulet_generalt::ImportalasAllapot;
+use crate::felulet::nezo_felulet::ketkep_felulet::{ABLAKZARAS, KILEPES};
+use crate::felulet_generalt::{ImportalasAllapot, KetkepAllapot};
 use crate::importalas::{Elnevezes, Forras, ImportMod, MasolasUtan};
 use crate::importalas_felulet_beallitas::{
     MediaSzuro, ATMERETEZES_OPCIOK, KULCS_ATMERETEZES_HATAR, KULCS_AUTO_KIZARAS,
@@ -40,12 +41,23 @@ pub(crate) fn bezarast_visszatart(app: &slint::Weak<AppWindow>) -> bool {
     }
 }
 
-/// Az ablak bezárási kérése: futó import alatt a kérdés jelenik meg, különben lefut a `kilepes`.
+/// A kétképes A/A nézet kérdése bezárás előtt: igaz, ha a két fél eltér, és a válaszra várni kell.
+fn aa_kerdez(app: &slint::Weak<AppWindow>, kod: i32) -> bool {
+    app.upgrade()
+        .is_some_and(|app| app.global::<KetkepAllapot>().invoke_kerdez(kod))
+}
+
+/// A menü Kilépés parancsa: előbb az A/A kérdése, utána a futó importé.
+pub(crate) fn kilepest_visszatart(app: &slint::Weak<AppWindow>) -> bool {
+    aa_kerdez(app, KILEPES) || bezarast_visszatart(app)
+}
+
+/// Az ablak bezárási kérése: az A/A kérdése vagy futó import tartja fel, különben lefut a `kilepes`.
 pub(crate) fn bezarasi_keres(
     app: &slint::Weak<AppWindow>,
     kilepes: impl FnOnce(),
 ) -> slint::CloseRequestResponse {
-    if bezarast_visszatart(app) {
+    if aa_kerdez(app, ABLAKZARAS) || bezarast_visszatart(app) {
         return slint::CloseRequestResponse::KeepWindowShown;
     }
     kilepes();

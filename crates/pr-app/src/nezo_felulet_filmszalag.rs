@@ -22,6 +22,12 @@ pub(crate) fn filmszalag_frissites(app: &AppWindow, allapot: &RefCell<Allapot>) 
             Some((bal, _)) => (allapot.foto_helye(bal), Some(bal)),
             None => (allapot.nezo_helye(), allapot.nezo_horgony()),
         };
+        if par.is_some() {
+            // a lapozó nyilak a kijelölt oldal képéből számolnak, nem a bal köré álló sávból
+            let ketkep = app.global::<crate::felulet_generalt::KetkepAllapot>();
+            ketkep.set_elozo_van(allapot.nezo_szomszed(-1).is_some());
+            ketkep.set_kovetkezo_van(allapot.nezo_szomszed(1).is_some());
+        }
         let mappa = aktualis.and_then(|id| mappa_index(&allapot, id));
         let szomszed = |irany: i32| match par {
             Some(_) => None,

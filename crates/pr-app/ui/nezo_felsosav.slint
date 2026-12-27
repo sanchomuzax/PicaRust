@@ -122,10 +122,13 @@ export component PhotoViewerTopBar inherits Rectangle {
 
     private property <length> navigacio-x:
         max(138px, min(root.ablak-szel / 2 - 90px, root.ablak-szel - 505px));
-    private property <bool> elozo-elerheto:
-        root.filmszalag.length >= 7 && root.filmszalag[2].id >= 0;
-    private property <bool> kovetkezo-elerheto:
-        root.filmszalag.length >= 7 && root.filmszalag[4].id >= 0;
+    // A/B-ben a sáv a bal kép köré áll, a nyilak a kijelölt oldalból számolnak
+    private property <bool> elozo-elerheto: KetkepAllapot.nezet == 1
+        ? KetkepAllapot.elozo-van
+        : root.filmszalag.length >= 7 && root.filmszalag[2].id >= 0;
+    private property <bool> kovetkezo-elerheto: KetkepAllapot.nezet == 1
+        ? KetkepAllapot.kovetkezo-van
+        : root.filmszalag.length >= 7 && root.filmszalag[4].id >= 0;
     height: 46px;
     background: #e2e2e2;
 

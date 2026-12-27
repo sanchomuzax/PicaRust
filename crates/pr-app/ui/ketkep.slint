@@ -11,6 +11,9 @@ export global KetkepAllapot {
     in-out property <bool> fuggoleges;
     // a nem kijelölt fél képe, a `rotate=` negyedfordulatokkal együtt
     in property <image> masik-kep;
+    // A/B-ben a kijelölt kép mappán belüli szomszédai: ettől élnek a lapozó nyilak
+    in property <bool> elozo-van;
+    in property <bool> kovetkezo-van;
 
     // 0 nincs, 1 kérdés belépéskor, 2 fókuszváltáskor (Mégsével), 3 A/A ütközés
     in-out property <int> kerdes;
@@ -156,8 +159,9 @@ export component KetkepJelveny inherits Rectangle {
     border-radius: 4px;
     background: #666666;
     Text {
-        x: ceil((parent.width - self.width) / 2px) * 1px;
-        y: (parent.height - self.height) / 2;
+        // a PicasaPy felirata egy képponttal jobbra és lejjebb áll (mért)
+        x: ceil((parent.width - self.width) / 2px) * 1px + 1px;
+        y: (parent.height - self.height) / 2 + 1px;
         text: "Kijelölve";
         color: #ffffff;
         font-size: 10px;
