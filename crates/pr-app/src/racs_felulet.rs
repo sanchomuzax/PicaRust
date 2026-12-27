@@ -22,6 +22,8 @@ use super::{munkasok, Kezelo};
 mod csoport;
 #[path = "racs_felulet_esemeny.rs"]
 mod esemeny;
+#[path = "racs_lasszo.rs"]
+mod lasszo;
 #[cfg(test)]
 #[path = "racs_felulet_tulajdonsag_905.rs"]
 mod tulajdonsag_905;
@@ -58,6 +60,7 @@ pub(super) fn bekot_visszahivasok(
     felulet_ki: &Sender<FeluletiEsemeny>,
 ) {
     super::athelyezes_felulet::bekot(app, felulet_ki);
+    lasszo::bekot(app, felulet_ki);
     let kep_ki = felulet_ki.clone();
     app.on_kep_kattintas(move |id, ctrl, shift| {
         let _ = kep_ki.send(FeluletiEsemeny::KepKattintas(id as usize, ctrl, shift));
@@ -367,6 +370,7 @@ impl Kezelo {
                 FeluletiEsemeny::KepKattintas(id, ctrl, shift) => {
                     self.kep_kattintasa(app, id, ctrl, shift);
                 }
+                FeluletiEsemeny::Lasszo(keret) => self.lasszo(app, keret),
                 FeluletiEsemeny::KepUtKijeloles(ut) => {
                     let cel = std::path::Path::new(&ut);
                     let id = self.allapot.borrow().fotok.iter().position(|f| f.ut == cel);
@@ -460,6 +464,7 @@ impl Kezelo {
                 FeluletiEsemeny::AthelyezesZeneTallozas => self.athelyezes.zene_tallozas(app),
                 FeluletiEsemeny::MappaUjraolvasas(ut) => self.figyelo_olvasas.ujraolvasast_ker(ut),
                 FeluletiEsemeny::Gyujtemeny(e) => self.gyujtemeny_esemeny(app, e),
+                FeluletiEsemeny::Mappa(e) => self.mappa_esemeny(app, e),
                 FeluletiEsemeny::SorokValtoztak(sorok) => {
                     for sor in sorok {
                         self.modell.sor_valtozott(sor);

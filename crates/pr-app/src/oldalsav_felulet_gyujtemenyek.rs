@@ -119,6 +119,11 @@ pub(super) fn bekot(
         ok.borrow_mut().gyujtemeny_elfogad(&app);
     });
     let (gyenge, ok) = (app.as_weak(), Rc::clone(kezelo));
+    allapot.on_rejtes(move |mappa, rejt| {
+        let Some(app) = gyenge.upgrade() else { return };
+        ok.borrow_mut().mappa_rejtese(&app, mappa.into(), rejt);
+    });
+    let (gyenge, ok) = (app.as_weak(), Rc::clone(kezelo));
     allapot.on_zaras(move |nev| {
         let Some(app) = gyenge.upgrade() else { return };
         ok.borrow_mut().gyujtemeny_zarasa(&app, nev.into());
@@ -249,6 +254,25 @@ impl OldalsavKezelo {
         if let Some(iro) = &self.iro {
             iro.ment(vec![(kulcs, TaroltErtek::Szoveg(ertek))]);
         }
+    }
+
+    /// A Mappa főmenü Elrejtés és Megjelenítés tétele (#942): csak a mostanitól eltérő
+    /// besorolást írja.
+    fn mappa_rejtese(&mut self, app: &AppWindow, mappa: String, rejt: bool) {
+        let rejtett = app
+            .get_mappak()
+            .iter()
+            .filter(|sor| sor.fajta == "folder" && sor.ut == mappa.as_str())
+            .any(|sor| gyujtemeny_lista::rejtett_besorolas(&sor.kategoria));
+        if rejtett == rejt {
+            return;
+        }
+        let uj = match rejt {
+            true => HIDDEN_FOLDERS_CATEGORY,
+            false => MAPPAK_A_LEMEZEN,
+        };
+        app.global::<GyujtemenyAllapot>().set_hiba("".into());
+        self.besorolast_kuld(vec![mappa], Some(uj.to_owned()), Utana::Semmi);
     }
 
     fn gyujtemeny_menu(&mut self, app: &AppWindow, azonosito: &str) {
