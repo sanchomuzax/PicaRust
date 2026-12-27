@@ -6,6 +6,10 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.123.0] - 2026-12-27
+
+- A Mappa tulajdonságai ablak megnyílik a mappasorra dupla kattintva, a mappa helyi menüjéből és a Mappa menü Leírás szerkesztése pontjából; a név, a dátum, a zene, a helyszín és a leírás menthető, a mappafejléc és a mappalista azonnal az új adatokat mutatja. (#968)
+
 ## [0.122.0] - 2026-12-27
 
 - A mappa a Lomtárba helyezhető, eltávolítható a programból és újraolvasható; a Mappa menü elrejtése és megjelenítése is működik (#942).

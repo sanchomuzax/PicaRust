@@ -114,6 +114,16 @@ pub(super) fn bekot(
         ok.borrow_mut().gyujtemeny_menu(&app, &azonosito);
     });
     let (gyenge, ok) = (app.as_weak(), Rc::clone(kezelo));
+    app.global::<HelyiMenuAllapot>()
+        .on_racs_mappa_kerve(move |x, y| {
+            let Some(app) = gyenge.upgrade() else { return };
+            // a kölcsönzés a menü nyitása előtt véget ér
+            let van_cel = ok.borrow().racs_menu_celja(&app);
+            if van_cel {
+                app.global::<HelyiMenuAllapot>().invoke_mappa_kerve(x, y);
+            }
+        });
+    let (gyenge, ok) = (app.as_weak(), Rc::clone(kezelo));
     allapot.on_elfogad(move || {
         let Some(app) = gyenge.upgrade() else { return };
         ok.borrow_mut().gyujtemeny_elfogad(&app);
@@ -273,6 +283,29 @@ impl OldalsavKezelo {
         };
         app.global::<GyujtemenyAllapot>().set_hiba("".into());
         self.besorolast_kuld(vec![mappa], Some(uj.to_owned()), Utana::Semmi);
+    }
+
+    /// A rácsból kért mappa-menü célja: a fejléc az útvonalát adja, az üres terület üreset, és
+    /// ott a kiválasztott mappa a cél (PicasaPy `openFolderContextMenu`). A besorolás a teljes
+    /// mappalistából jön, ezért a csukott szakasz mappájára is nyílik. Hamis, ha nincs célmappa.
+    fn racs_menu_celja(&self, app: &AppWindow) -> bool {
+        let helyi = app.global::<HelyiMenuAllapot>();
+        let kert = helyi.get_mappa_ut();
+        let cel = match kert.is_empty() {
+            true => self.modell.aktiv_ut(),
+            false => Some(kert.as_str()),
+        };
+        let Some(sor) = cel.and_then(|ut| self.modell.lapos_sorok().iter().find(|s| s.ut == ut))
+        else {
+            return false;
+        };
+        helyi.set_mappa_ut(sor.ut.as_str().into());
+        helyi.set_mappa_kategoria(sor.kategoria.as_deref().unwrap_or_default().into());
+        // a rácsban csak saját képet tartalmazó mappa áll, köztes mappa soha
+        helyi.set_mappa_koztes(false);
+        helyi.set_mappa_rejtett(false);
+        helyi.set_mappa_gyujtemeny_fejlec(false);
+        true
     }
 
     fn gyujtemeny_menu(&mut self, app: &AppWindow, azonosito: &str) {

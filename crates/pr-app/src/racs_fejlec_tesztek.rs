@@ -780,11 +780,11 @@ fn minden_nem_mukodo_fejlecgomb_halvany_a_mukodo_csillag_gomb_pedig_sotet() -> R
     for (fejlec, csillagos) in [(0.0, true), (masodik_teteje, false)] {
         for gomb in FEJLEC_GOMBOK {
             let (keret, belso) = gomb_merese(&puffer, fejlec, gomb);
-            if csillagos && gomb.0 == "csillag" {
-                // a működő gomb: teljes erősségű keret (#bbbbbb) és sötét csillag (#1c1b19)
+            if gomb.0 == "play" || (csillagos && gomb.0 == "csillag") {
+                // a működő gomb: teljes erősségű keret (#bbbbbb, a Lejátszásé #cdcdcd) és sötét jel
                 assert!(
-                    keret <= 200 && belso <= 120,
-                    "a működő ☆ gomb halvány: keret={keret}, belső={belso}"
+                    keret <= if gomb.0 == "play" { 205 } else { 200 } && belso <= 120,
+                    "a működő gomb halvány: {gomb:?}, keret={keret}, belső={belso}"
                 );
             } else {
                 // a tiltott gomb 25%-os átlátszóságú: halvány keret, halvány szöveg vagy ikon
