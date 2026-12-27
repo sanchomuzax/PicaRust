@@ -143,9 +143,19 @@ fn a_sorok_a_futo_picasapy_panel_soraival_egyeznek() -> Result<(), String> {
         .into_iter()
         .map(|(cimke, ertek)| (cimke, minta.semlegesit(&ertek)))
         .collect();
+        // az eredeti Picasa magyar szövegtárában `ytImageMetadata::FilePath` = Hely,
+        // `IPTC::Keywords` = Címkék; a futó magyar PicasaPy itt a nyers címkét mutatja
         let vart: Vec<(String, String)> = referencia_sorok(fajl)?
             .into_iter()
             .filter(|(cimke, _)| !cimke.starts_with('@'))
+            .map(|(cimke, ertek)| {
+                let cimke = match cimke.as_str() {
+                    "Fájl útvonala" => "Hely".to_owned(),
+                    "Kulcsszavak" => "Címkék".to_owned(),
+                    _ => cimke,
+                };
+                (cimke, ertek)
+            })
             .collect();
         assert!(!vart.is_empty(), "üres referencia: {fajl}");
         if kapott != vart {
@@ -180,7 +190,7 @@ fn serult_es_eltunt_fajlnal_is_megjelennek_az_alapsorok() -> Result<(), String> 
         fs::write(&ut, b"nem kep, nem video").map_err(hiba)?;
         helyi_ido_beallit(&ut, IDO_ALAP)?;
         let sorok = sorai(fajl);
-        assert!(van(&sorok, "Fájl útvonala"), "{fajl}: {sorok:?}");
+        assert!(van(&sorok, "Hely"), "{fajl}: {sorok:?}");
         assert!(van(&sorok, "Fájlméret"), "{fajl}: {sorok:?}");
         let datum = (
             "Fájl dátuma".to_owned(),
@@ -195,7 +205,7 @@ fn serult_es_eltunt_fajlnal_is_megjelennek_az_alapsorok() -> Result<(), String> 
     }
 
     let eltunt = sorai("eltunt.jpg");
-    assert!(van(&eltunt, "Fájl útvonala"), "{eltunt:?}");
+    assert!(van(&eltunt, "Hely"), "{eltunt:?}");
     assert!(!van(&eltunt, "Fájl dátuma"), "{eltunt:?}");
     Ok(())
 }

@@ -503,8 +503,8 @@ impl SzerkesztoMunkas {
         mentes_sorszam: u64,
         lanc: String,
         crop: Option<String>,
-    ) {
-        self.mentes_szoveggel(id, foto, mentes_sorszam, lanc, crop, None);
+    ) -> bool {
+        self.mentes_szoveggel(id, foto, mentes_sorszam, lanc, crop, None)
     }
 
     pub(crate) fn mentes_szoveggel(
@@ -515,13 +515,13 @@ impl SzerkesztoMunkas {
         lanc: String,
         crop: Option<String>,
         szoveg: Option<SzovegMunka>,
-    ) {
+    ) -> bool {
         if let Ok(mut darab) = self.mentes_fuggoben.darab.lock() {
             *darab += 1;
         } else {
-            return;
+            return false;
         }
-        if self
+        let elkuldve = self
             .mentes
             .send(MentesMunka {
                 id,
@@ -535,10 +535,11 @@ impl SzerkesztoMunkas {
                     .lock()
                     .is_ok_and(|zarolt| zarolt.contains(&foto.ut)),
             })
-            .is_err()
-        {
+            .is_ok();
+        if !elkuldve {
             self.mentes_fuggoben.befejez();
         }
+        elkuldve
     }
 
     /// A lemezre mentés idejére a képek írása tilos.

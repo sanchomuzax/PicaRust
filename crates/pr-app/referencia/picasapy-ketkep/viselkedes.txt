@@ -1,0 +1,21 @@
+indulas: mod=1up oldal=bal bal=0 masodik=0 zoom=1.000 fuggoleges=False
+ab-belepes: mod=ab oldal=bal bal=0 masodik=1 zoom=1.000 fuggoleges=False
+ab-jobb-kattintas: mod=ab oldal=jobb bal=0 masodik=1 zoom=1.000 fuggoleges=False
+ab-jobb-lapozas-elore: mod=ab oldal=jobb bal=0 masodik=2 zoom=1.000 fuggoleges=False
+ab-fokuszgomb: mod=ab oldal=bal bal=0 masodik=2 zoom=1.000 fuggoleges=False
+ab-bal-lapozas-elore: mod=ab oldal=bal bal=1 masodik=2 zoom=1.000 fuggoleges=False
+ab-bal-szalag-kovetkezo: mod=ab oldal=bal bal=2 masodik=2 zoom=1.000 fuggoleges=False
+ab-nagyitas-1-1: mod=ab oldal=bal bal=2 masodik=2 zoom=0.794 fuggoleges=False
+ab-elrendezes: mod=ab oldal=bal bal=2 masodik=2 zoom=1.000 fuggoleges=True
+vissza-egy-kepre: mod=1up oldal=bal bal=2 masodik=2 zoom=1.000 fuggoleges=False
+aa-belepes: mod=aa oldal=bal bal=2 masodik=2 zoom=1.000 fuggoleges=False
+aa-vissza-egy-kepre: mod=1up oldal=bal bal=2 masodik=2 zoom=1.000 fuggoleges=False
+billentyu megse tab-sorrend: EndEditModalityDialog > endEditModalityNeKerdezzenCheck > endEditModalityApplyButton > endEditModalityDiscardButton > endEditModalityCancelButton > endEditModalityNeKerdezzenCheck
+billentyu megse esc: nyitva=True fokusz=endEditModalityNeKerdezzenCheck valasz=
+billentyu megse enter: nyitva=True fokusz=endEditModalityNeKerdezzenCheck valasz=
+billentyu belepes tab-sorrend: endEditModalityNeKerdezzenCheck > endEditModalityApplyButton > endEditModalityDiscardButton > endEditModalityNeKerdezzenCheck > endEditModalityApplyButton > endEditModalityDiscardButton
+billentyu belepes esc: nyitva=True fokusz=endEditModalityDiscardButton valasz=
+billentyu belepes enter: nyitva=True fokusz=endEditModalityDiscardButton valasz=
+billentyu aa tab-sorrend: QQuickPopupItem > aaUtkozesNeKerdezzenCheck > aaUtkozesElsoButton > aaUtkozesMasodikButton > aaUtkozesMegseButton > aaUtkozesNeKerdezzenCheck
+billentyu aa esc: nyitva=False fokusz=photoViewer valasz=megse[]
+billentyu aa enter: nyitva=False fokusz=photoViewer valasz=valasztva['masodik']
