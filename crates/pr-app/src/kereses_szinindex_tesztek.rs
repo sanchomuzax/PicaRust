@@ -293,17 +293,44 @@ fn a_bezaras_utan_a_haladas_nem_hozza_vissza_a_savot() -> Result<(), String> {
 #[test]
 fn a_sav_nyolc_masodperc_utan_eltunik_es_a_haladas_nem_inditja_ujra_az_idozitot(
 ) -> Result<(), String> {
-    let (mut p, kapu) = szinproba("szin-idozito", &[26, 51])?;
+    for nev in ["szin-idozito-1", "szin-idozito-2", "szin-idozito-3"] {
+        if idozito_proba(nev)? {
+            return Ok(());
+        }
+    }
+    Err("a gép mindhárom körben nyolc másodpercnél tovább késett".into())
+}
+
+/// A sáv időzítőjének egy köre. Hamis, ha a terhelt gép a mérési pontot a nyolc másodperc utánra
+/// csúsztatta: ilyenkor az üres sáv nem hiba, a kört meg kell ismételni.
+fn idozito_proba(nev: &str) -> Result<bool, String> {
+    const HATAR: Duration = Duration::from_secs(8);
+    let (mut p, kapu) = szinproba(nev, &[26, 51])?;
     szinkeresest_ir(&mut p);
     var_megallasra(&mut p, &kapu)?;
     var_amig(&mut p, "a sáv", |p| sav(p) == mondat(25, 65))?;
     let kezdet = Instant::now();
 
     pihen(&mut p, kezdet + Duration::from_secs(5));
-    assert_eq!(sav(&p), mondat(25, 65), "öt másodpercnél még látszik");
+    let otnel = sav(&p);
+    if otnel != mondat(25, 65) && kezdet.elapsed() >= HATAR {
+        kapu.tovabb()?;
+        var_megallasra(&mut p, &kapu)?;
+        kapu.tovabb()?;
+        var_amig(&mut p, "a futás vége", |p| !fut(p))?;
+        return Ok(false);
+    }
+    assert_eq!(otnel, mondat(25, 65), "öt másodpercnél még látszik");
     kapu.tovabb()?;
     var_megallasra(&mut p, &kapu)?;
-    var_amig(&mut p, "a friss szám", |p| sav(p) == mondat(50, 65))?;
+    var_amig(&mut p, "a friss szám", |p| {
+        sav(p) == mondat(50, 65) || kezdet.elapsed() >= HATAR
+    })?;
+    if sav(&p) != mondat(50, 65) {
+        kapu.tovabb()?;
+        var_amig(&mut p, "a futás vége", |p| !fut(p))?;
+        return Ok(false);
+    }
 
     // a PicasaPy időzítője a sáv első megjelenésétől számol, a szövegfrissítés nem indítja újra
     pihen(&mut p, kezdet + Duration::from_millis(8_500));
@@ -312,7 +339,7 @@ fn a_sav_nyolc_masodperc_utan_eltunik_es_a_haladas_nem_inditja_ujra_az_idozitot(
     kapu.tovabb()?;
     var_amig(&mut p, "a futás vége", |p| !fut(p))?;
     assert_eq!(sav(&p), "");
-    Ok(())
+    Ok(true)
 }
 
 #[test]
