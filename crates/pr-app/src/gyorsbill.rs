@@ -70,6 +70,8 @@ pub enum Hatokor {
     Mindenhol,
     /// Csak a képtálcában.
     Talka,
+    /// A képtálcában és a könyvtári rácsban.
+    RacsEsTalka,
     /// Csak aktív, nem könyvtári projektlapon.
     ProjektlapSav,
 }
@@ -324,8 +326,6 @@ pub enum TiltoFeltetel {
     /// Nem könyvtári rács, szövegmező-fókusz, vagy a nézet és a vágólap mellett nem lehet
     /// beilleszteni.
     BeillesztesiKapu,
-    /// Nem a képtálca, szövegfókusz, vagy nincs kijelölés a képtálcán.
-    TalcaiKijeloles,
     /// Mint a `NemUresNezet`, és nyitott projektlapnál is tiltott.
     NemUresNezetProjektlapNelkul,
     /// Szövegmező-fókusz, vagy nincs nyitott projektlap.
@@ -358,6 +358,7 @@ fn hatokorben(hatokor: Hatokor, felulet: Felulet) -> bool {
         ),
         Hatokor::Mindenhol => felulet != Felulet::Talka,
         Hatokor::Talka => felulet == Felulet::Talka,
+        Hatokor::RacsEsTalka => matches!(felulet, Felulet::Racs | Felulet::Talka),
         Hatokor::ProjektlapSav => felulet == Felulet::ProjektlapSav,
     }
 }
@@ -415,9 +416,6 @@ fn feltetel_teljesul(feltetel: TiltoFeltetel, allapot: Allapot) -> bool {
         }
         TiltoFeltetel::BeillesztesiKapu => {
             konyvtari_engedelyezes(allapot) && allapot.beillesztes_engedelyezett
-        }
-        TiltoFeltetel::TalcaiKijeloles => {
-            allapot.felulet == Felulet::Talka && nincs_szovegmezo && allapot.talcaban_van_kijeloles
         }
         TiltoFeltetel::NemUresNezetProjektlapNelkul => {
             konyvtari_engedelyezes(allapot)

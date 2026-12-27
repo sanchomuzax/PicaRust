@@ -179,8 +179,8 @@ const HATOKOROK: &[(&str, &str, &str)] = &[
     ),
     (
         "Ctrl+H",
-        "T",
-        "spec 4.1 0x00732ee0 és 5; PicasaPy TrayBar.qml trayKeepSelectionShortcut",
+        "RT",
+        "spec 4.1 0x00732ee0 és 5; a rácsban is: PicasaPy TrayBar.qml:217-226",
     ),
     (
         "Ctrl+R",

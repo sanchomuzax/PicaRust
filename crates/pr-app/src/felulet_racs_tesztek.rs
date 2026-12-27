@@ -186,7 +186,7 @@ impl Proba {
         })
     }
 
-    pub(super) fn ket_mappas() -> Result<Self, String> {
+    pub(crate) fn ket_mappas() -> Result<Self, String> {
         let proba = Self::uj(680)?;
         let fotok = (0..2)
             .map(|index| Foto {

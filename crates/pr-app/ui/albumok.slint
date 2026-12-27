@@ -62,8 +62,10 @@ export component AlbumokSzakasz inherits Rectangle {
     in property <bool> csukva: false;
     // a sorok legfeljebb ennyi helyet foglalnak, a többi album görgethető
     in property <length> max-lista-magassag;
-    property <length> lista-magassag: root.csukva ? 0px
+    out property <length> lista-magassag: root.csukva ? 0px
         : min(root.albumok.length * 22px, root.max-lista-magassag);
+
+    in-out property <length> gorgetes;
 
     callback album-valasztva(string);
     callback fejlec-kapcsol();
@@ -112,6 +114,7 @@ export component AlbumokSzakasz inherits Rectangle {
         y: 22px;
         width: parent.width;
         height: root.lista-magassag;
+        viewport-y <=> root.gorgetes;
 
         for album in root.albumok: Rectangle {
             width: root.width;

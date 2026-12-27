@@ -149,6 +149,8 @@ export component Oldalsav inherits Rectangle {
     in property <bool> fa-nezet;
     in property <bool> mappak-csukva;
     in-out property <length> gorgetes <=> mappalista.viewport-y;
+    in-out property <length> albumlista-gorgetes <=> albumok-szakasz.gorgetes;
+    out property <length> albumlista-magassag: albumok-szakasz.lista-magassag;
     // a Mappák lista rendelkezésére álló hely (a görgetés ezzel számol)
     out property <length> lista-magassag: root.lista-hely;
     out property <length> mappak-teteje: albumok-szakasz.height + projektek.height;

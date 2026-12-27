@@ -20,4 +20,10 @@ impl Index {
     pub fn ures_albumok(&self) -> Result<Vec<IndexUresAlbum>, Hiba> {
         albumok::ures_albumok(&self.kapcsolat)
     }
+
+    /// A tagot kapott album üres rekordjának törlése (PicasaPy `_remove_empty_album`):
+    /// innentől a `.picasa.ini` az album forrása.
+    pub fn ures_albumot_torol(&mut self, token: &str) -> Result<(), Hiba> {
+        albumok::ures_albumot_torol(&self.kapcsolat, token)
+    }
 }
