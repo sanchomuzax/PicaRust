@@ -9,7 +9,7 @@ use slint::{ComponentHandle, ModelRc, VecModel};
 use std::rc::Rc;
 
 use crate::felulet::csoportos_szerkesztes_felulet::{self, CsoportosParancs};
-use crate::felulet::importalas_felulet::bezarast_visszatart;
+use crate::felulet::importalas_felulet::kilepest_visszatart;
 use crate::felulet_generalt::{BeallitasokAllapot, DuplikatumAllapot, ImportalasAllapot};
 use crate::felulet_generalt::{KeresoAllapot, RejtettJelszoAllapot};
 use crate::gyorsbill::{self, Felulet, Hatokor, Kotes, Nezettipus, ParancsAzonosito};
@@ -741,10 +741,10 @@ pub fn bekot_kilepessel(app: &AppWindow, kilep: impl Fn() + 'static) {
     let azonnal = Rc::clone(&kilep);
     app.global::<ImportalasAllapot>()
         .on_foablak_kilepes(move || azonnal());
-    // futó import alatt a Kilépés is a bezárási kérdést teszi fel, mint az ablak X gombja (#685)
+    // a Kilépés ugyanazt kérdezi, mint az ablak X gombja (#685 futó import, #955 A/A)
     let gyenge = app.as_weak();
     let kilep = Rc::new(move || {
-        if !bezarast_visszatart(&gyenge) {
+        if !kilepest_visszatart(&gyenge) {
             kilep();
         }
     });

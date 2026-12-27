@@ -1,6 +1,7 @@
 import { NezoFilmszalagCella } from "szerkeszto.slint";
 import { DiavetitesAllapot } from "diavetites.slint";
 import { NezoSugoAllapot } from "eszkoztipp.slint";
+import { KetkepAllapot } from "ketkep.slint";
 
 // A képnéző felső navigációs sávja.
 component PhotoViewerTopBarTool inherits Rectangle {
@@ -92,6 +93,8 @@ export component PhotoViewerTopBar inherits Rectangle {
         elozo.aktiv-sugo != "" ? elozo.aktiv-sugo :
         kovetkezo.aktiv-sugo != "" ? kovetkezo.aktiv-sugo :
         egykep.aktiv-sugo != "" ? egykep.aktiv-sugo :
+        fokusz-csere.aktiv-sugo != "" ? fokusz-csere.aktiv-sugo :
+        elrendezes-csere.aktiv-sugo != "" ? elrendezes-csere.aktiv-sugo :
         ketkulonbozo.aktiv-sugo != "" ? ketkulonbozo.aktiv-sugo : ketazonos.aktiv-sugo;
     init => { NezoSugoAllapot.szoveg = ""; }
     changed eszkoz-sugo-szoveg => { NezoSugoAllapot.szoveg = self.eszkoz-sugo-szoveg; }
@@ -100,12 +103,16 @@ export component PhotoViewerTopBar inherits Rectangle {
         elozo.aktiv-sugo != "" ? elozo.sugo-kozep :
         kovetkezo.aktiv-sugo != "" ? kovetkezo.sugo-kozep :
         egykep.aktiv-sugo != "" ? egykep.sugo-kozep :
+        fokusz-csere.aktiv-sugo != "" ? fokusz-csere.sugo-kozep :
+        elrendezes-csere.aktiv-sugo != "" ? elrendezes-csere.sugo-kozep :
         ketkulonbozo.aktiv-sugo != "" ? ketkulonbozo.sugo-kozep : ketazonos.sugo-kozep;
     out property <length> eszkoz-sugo-tete:
         lejatszas.aktiv-sugo != "" ? lejatszas.sugo-tete :
         elozo.aktiv-sugo != "" ? elozo.sugo-tete :
         kovetkezo.aktiv-sugo != "" ? kovetkezo.sugo-tete :
         egykep.aktiv-sugo != "" ? egykep.sugo-tete :
+        fokusz-csere.aktiv-sugo != "" ? fokusz-csere.sugo-tete :
+        elrendezes-csere.aktiv-sugo != "" ? elrendezes-csere.sugo-tete :
         ketkulonbozo.aktiv-sugo != "" ? ketkulonbozo.sugo-tete : ketazonos.sugo-tete;
     callback vissza();
     callback lapozas(int);
@@ -115,10 +122,13 @@ export component PhotoViewerTopBar inherits Rectangle {
 
     private property <length> navigacio-x:
         max(138px, min(root.ablak-szel / 2 - 90px, root.ablak-szel - 505px));
-    private property <bool> elozo-elerheto:
-        root.filmszalag.length >= 7 && root.filmszalag[2].id >= 0;
-    private property <bool> kovetkezo-elerheto:
-        root.filmszalag.length >= 7 && root.filmszalag[4].id >= 0;
+    // A/B-ben a sáv a bal kép köré áll, a nyilak a kijelölt oldalból számolnak
+    private property <bool> elozo-elerheto: KetkepAllapot.nezet == 1
+        ? KetkepAllapot.elozo-van
+        : root.filmszalag.length >= 7 && root.filmszalag[2].id >= 0;
+    private property <bool> kovetkezo-elerheto: KetkepAllapot.nezet == 1
+        ? KetkepAllapot.kovetkezo-van
+        : root.filmszalag.length >= 7 && root.filmszalag[4].id >= 0;
     height: 46px;
     background: #e2e2e2;
 
@@ -253,6 +263,9 @@ export component PhotoViewerTopBar inherits Rectangle {
             x: idx * 31px; y: 0px; width: 31px; height: 28px;
             background: #00000000;
 
+            if cell.masik: Rectangle {
+                background: #009eff;
+            }
             if cell.van: Image {
                 x: 0px; y: 0px; width: 28px; height: 28px;
                 source: cell.kep; image-fit: cover;
@@ -335,13 +348,17 @@ export component PhotoViewerTopBar inherits Rectangle {
         x: root.navigacio-x + 383px; y: 12px; width: 114px; height: 22px;
         Rectangle {
             x: 0px; y: 0px; width: 38px; height: 22px;
-            border-width: 1px; border-color: #c39b62; border-radius: 2px;
-            background: #e8e8e8;
+            property <bool> aktiv: KetkepAllapot.nezet == 0;
+            border-width: self.aktiv ? 1px : 0px;
+            border-color: #c39b62;
+            border-radius: 2px;
+            background: self.aktiv ? #e8e8e8 : (egykep.eger-felette ? #cdcdcd : #00000000);
             egykep := PhotoViewerTopBarTool {
                 width: parent.width; height: parent.height;
                 sugo-eltolas: root.navigacio-x + 383px; sugo-y-eltolas: 12px;
                 sugo: "Csak egy kép megjelenítése";
-                muvelet => { }
+                lenyomasra: true;
+                muvelet => { KetkepAllapot.kerve(0); }
             }
             Image {
                 x: 9px; y: 3px;
@@ -356,41 +373,99 @@ export component PhotoViewerTopBar inherits Rectangle {
         }
         Rectangle {
             x: 38px; y: 0px; width: 38px; height: 22px;
-            border-width: 0px;
-            background: ketkulonbozo.eger-felette ? #cdcdcd : #00000000;
-            opacity: 0.45;
+            property <bool> aktiv: KetkepAllapot.nezet == 1;
+            border-width: self.aktiv ? 1px : 0px;
+            border-color: #c39b62;
+            border-radius: 2px;
+            background: self.aktiv ? #e8e8e8 : (ketkulonbozo.eger-felette ? #cdcdcd : #00000000);
+            ketkulonbozo := PhotoViewerTopBarTool {
+                width: parent.width; height: parent.height;
+                sugo-eltolas: root.navigacio-x + 421px; sugo-y-eltolas: 12px;
+                sugo: "Két különböző kép megjelenítése";
+                lenyomasra: true;
+                muvelet => { KetkepAllapot.kerve(1); }
+            }
             Image {
                 x: 5px; y: 3px;
                 width: 27px; height: 15px;
                 source: @image-url("icons/nezo-nezet-ab.svg");
                 image-fit: contain;
             }
-            ketkulonbozo := PhotoViewerTopBarTool {
+            if ketkulonbozo.eger-lenyomva: Rectangle {
                 width: parent.width; height: parent.height;
-                sugo-eltolas: root.navigacio-x + 421px; sugo-y-eltolas: 12px;
-                sugo: "Két különböző kép megjelenítése";
-                engedelyezett: false;
-                muvelet => { }
+                background: #00000026;
             }
         }
         Rectangle {
             x: 76px; y: 0px; width: 38px; height: 22px;
-            border-width: 0px;
-            background: ketazonos.eger-felette ? #cdcdcd : #00000000;
-            opacity: 0.45;
+            property <bool> aktiv: KetkepAllapot.nezet == 2;
+            border-width: self.aktiv ? 1px : 0px;
+            border-color: #c39b62;
+            border-radius: 2px;
+            background: self.aktiv ? #e8e8e8 : (ketazonos.eger-felette ? #cdcdcd : #00000000);
+            ketazonos := PhotoViewerTopBarTool {
+                width: parent.width; height: parent.height;
+                sugo-eltolas: root.navigacio-x + 459px; sugo-y-eltolas: 12px;
+                sugo: "Ugyanazon kép megjelenítése kétszer";
+                lenyomasra: true;
+                muvelet => { KetkepAllapot.kerve(2); }
+            }
             Image {
                 x: 5px; y: 3px;
                 width: 27px; height: 15px;
                 source: @image-url("icons/nezo-nezet-aa.svg");
                 image-fit: contain;
             }
-            ketazonos := PhotoViewerTopBarTool {
+            if ketazonos.eger-lenyomva: Rectangle {
                 width: parent.width; height: parent.height;
-                sugo-eltolas: root.navigacio-x + 459px; sugo-y-eltolas: 12px;
-                sugo: "Ugyanazon kép megjelenítése kétszer";
-                engedelyezett: false;
-                muvelet => { }
+                background: #00000026;
             }
+        }
+    }
+
+    // csak kétképes nézetben látszik: egy képnél nulla széles
+    Rectangle {
+        x: root.navigacio-x + 507px; y: 12px; height: 22px;
+        width: KetkepAllapot.nezet != 0 ? 34px : 0px;
+        clip: true;
+        border-radius: 2px;
+        background: fokusz-csere.eger-felette ? #cdcdcd : #00000000;
+        fokusz-csere := PhotoViewerTopBarTool {
+            width: parent.width; height: parent.height;
+            sugo-eltolas: root.navigacio-x + 507px; sugo-y-eltolas: 12px;
+            sugo: "Fókusz váltása a képek között";
+            muvelet => { KetkepAllapot.kerve(3); }
+        }
+        Image {
+            x: 6px; y: 3px;
+            width: 21px; height: 15px;
+            source: @image-url("icons/nezo-fokusz-csere.svg");
+        }
+        if fokusz-csere.eger-lenyomva: Rectangle {
+            background: #00000026;
+        }
+    }
+
+    // csak kétképes nézetben látszik: egy képnél nulla széles
+    Rectangle {
+        x: root.navigacio-x + 546px; y: 12px; height: 22px;
+        width: KetkepAllapot.nezet != 0 ? 34px : 0px;
+        clip: true;
+        border-radius: 2px;
+        background: elrendezes-csere.eger-felette ? #cdcdcd : #00000000;
+        elrendezes-csere := PhotoViewerTopBarTool {
+            width: parent.width; height: parent.height;
+            sugo-eltolas: root.navigacio-x + 546px; sugo-y-eltolas: 12px;
+            sugo: "Váltás a vízszintes és a függőleges elrendezés között";
+            muvelet => { KetkepAllapot.kerve(4); }
+        }
+        Image {
+            x: 6px; y: 2px;
+            width: 22px; height: 17px;
+            source: @image-url("icons/nezo-elrendezes-csere.svg");
+        }
+        if elrendezes-csere.eger-lenyomva: Rectangle {
+            background: #00000026;
         }
     }
 }
