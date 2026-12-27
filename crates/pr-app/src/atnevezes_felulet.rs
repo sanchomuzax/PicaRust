@@ -568,6 +568,9 @@ impl Kezelo {
             self.visszaallitas_elvetese();
         }
         self.athelyezes.atnevezendo_eredeti_utak = kepek.iter().map(|kep| kep.ut.clone()).collect();
+        self.allapot
+            .borrow_mut()
+            .sajat_atnevezes_indul(&self.athelyezes.atnevezendo_eredeti_utak);
         self.athelyezes.atnevezes_parok.clear();
         self.athelyezes.modellcsere_pillanatkep = None;
         self.athelyezes.nezo_atnevezes = app.get_nezo_nyitva();
@@ -594,6 +597,11 @@ impl Kezelo {
 
     /// Az áthelyezés üteme, a jelölők mentésével és a kijelölés visszaállításával.
     pub(crate) fn atnevezes_utem(&mut self, app: &AppWindow) {
+        // a késve kiírt felirat csak a saját átnevezés párjai szerint követi a fájlt (#922)
+        let parok = std::mem::take(&mut self.athelyezes.atadando_parok);
+        if !parok.is_empty() {
+            self.allapot.borrow_mut().sajat_atnevezes_kesz(&parok);
+        }
         // az áthelyezés ütemét ütemenként egyszer a felület hívja, így az új album nem vész el
         // kapcsoláskor mentődik, háttérszálon, mint a PicasaPy QSettings-írása
         if self

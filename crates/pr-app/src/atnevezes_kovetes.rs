@@ -3,14 +3,21 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::rc::Weak;
 
 use super::Allapot;
 use crate::athelyezes::mappa::atirt_ut;
+use crate::kepalairas_mentes::atvitel::FeliratKoveto;
+use crate::kepalairas_mentes::{FeliratIro, Keres};
 use crate::munkasok::Foto;
 
 /// Az észlelt átnevezések (régi, új) sorban; a függő adatok ezeken követik az útvonalukat.
+/// Mellettük a saját átnevezés és a késve kiírt felirat párosítása (#922).
 #[derive(Default)]
-pub(super) struct Atnevezesek(Vec<(PathBuf, PathBuf)>);
+pub(super) struct Atnevezesek {
+    parok: Vec<(PathBuf, PathBuf)>,
+    felirat: FeliratKoveto,
+}
 
 /// Az átnevezett képek (régi, új) párjai: egy eltűnt kép utódja ugyanabban a mappában az egyetlen
 /// új, azonos méretű és idejű fájl. Több jelöltnél, vagy ha két eltűnt képnek ugyanaz volna az
@@ -101,8 +108,8 @@ impl Allapot {
     fn utat_atir(&mut self, regi: &Path, uj: &Path) {
         let par = (regi.to_path_buf(), uj.to_path_buf());
         // a nézett kép és a horgony lehet ugyanaz: egy átnevezés egyszer kerül a sorba
-        if self.atnevezesek.0.last() != Some(&par) {
-            self.atnevezesek.0.push(par);
+        if self.atnevezesek.parok.last() != Some(&par) {
+            self.atnevezesek.parok.push(par);
         }
         for halmaz in [&mut self.csillagos_kepek, &mut self.szerkesztett_kepek] {
             if halmaz.remove(regi) {
@@ -129,21 +136,47 @@ impl Allapot {
 
     /// Az eddig észlelt átnevezések száma; a függő adat ehhez viszonyítva kéri a mai útvonalát.
     pub(crate) fn atnevezesek_szama(&self) -> usize {
-        self.atnevezesek.0.len()
+        self.atnevezesek.parok.len()
     }
 
     /// Az `ettol` sorszám óta történt átnevezések után érvényes útvonal.
     pub(crate) fn mai_ut(&self, ut: PathBuf, ettol: usize) -> PathBuf {
-        self.atnevezesek.0.iter().skip(ettol).fold(
-            ut,
-            |ut, (regi, uj)| {
-                if *regi == ut {
-                    uj.clone()
-                } else {
-                    ut
-                }
-            },
-        )
+        self.atnevezesek
+            .parok
+            .iter()
+            .skip(ettol)
+            .fold(
+                ut,
+                |ut, (regi, uj)| {
+                    if *regi == ut {
+                        uj.clone()
+                    } else {
+                        ut
+                    }
+                },
+            )
+    }
+
+    pub(crate) fn felirat_iro_beallit(&mut self, iro: Weak<FeliratIro>) {
+        self.atnevezesek.felirat.iro_beallit(iro);
+    }
+
+    /// Az átnevező párbeszéd ezeket a képeket nevezi át.
+    pub(crate) fn sajat_atnevezes_indul(&mut self, utak: &[PathBuf]) {
+        self.atnevezesek.felirat.atnevezes_indul(utak);
+    }
+
+    /// Az átnevező párbeszéd ténylegesen átnevezett (régi, új) párjai.
+    pub(crate) fn sajat_atnevezes_kesz(&mut self, parok: &[(PathBuf, PathBuf)]) {
+        self.atnevezesek.felirat.atnevezes_kesz(parok);
+    }
+
+    /// Egy sikeres feliratmentés: ha a saját átnevezés miatt a régi néven kötött ki, az új
+    /// névre megy át. Más program átnevezése után az ini nem íródik át (PicasaPy, mérve).
+    pub(crate) fn felirat_kiirva(&mut self, keres: &Keres, eltunt: bool) {
+        let kereskor = keres.ettol.min(self.atnevezesek.parok.len());
+        let Atnevezesek { parok, felirat } = &mut self.atnevezesek;
+        felirat.mentes_lefutott(&keres.ut, &keres.szoveg, eltunt, &parok[..kereskor]);
     }
 }
 
@@ -237,6 +270,12 @@ mod tesztek {
         };
         let parok = atnevezettek(&lista("regi"), &lista("uj"));
         assert_eq!(parok.len(), 20_000);
-        assert_eq!(parok[137], par("/a/regi137.jpg", "/a/uj137.jpg"));
+        for (i, kapott) in parok.iter().enumerate() {
+            assert_eq!(
+                *kapott,
+                par(&format!("/a/regi{i}.jpg"), &format!("/a/uj{i}.jpg")),
+                "a {i}. pár"
+            );
+        }
     }
 }
