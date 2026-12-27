@@ -544,7 +544,7 @@ fn hibas_kepek_megtartasaval(
 /// A bejárásból kimaradt korábbi mappák közül az előző képtár-részlettel egészíti ki azokat,
 /// amelyek nem olvasható részfában vannak, vagy most leválasztottnak látszanak, mint a PicasaPy
 /// takarítása; a megtalált mappák hibás képeit a [`hibas_kepek_megtartasaval`] pótolja (#316).
-fn mappak_egyesitese(elozo: &[Mappa], bejaras: Bejaras) -> Vec<Mappa> {
+pub(super) fn mappak_egyesitese(elozo: &[Mappa], bejaras: Bejaras) -> Vec<Mappa> {
     let mut mappak = hibas_kepek_megtartasaval(bejaras.mappak, elozo, &bejaras.olvashatatlan_kepek);
     let megtartott = {
         let talalt: HashSet<&Path> = mappak.iter().map(|mappa| mappa.ut.as_path()).collect();
@@ -613,6 +613,7 @@ fn mappafigyelo_lepes_kizarasokkal(
         );
         mappak.sort_by(|bal, jobb| bal.ut.cmp(&jobb.ut));
         mappak.dedup_by(|bal, jobb| bal.ut == jobb.ut);
+        emlek.torolteket_elhagy(&mut mappak);
         (mappak, kihagyva)
     };
     let (mut mappak, kihagyva) = kor(false);
@@ -738,6 +739,7 @@ fn indit_mappafigyelot(
         let volt_aktiv = jelzo
             .aktiv_mappa()
             .is_some_and(|ut| elozo.iter().any(|m| m.ut.starts_with(&ut)));
+        emlek.torolt = jelzo.torolt_mappak();
         emlek.kert_atvetele(jelzo.ujraolvasando_elvesz());
         let valtozott = match gyorstar.as_deref() {
             Some(gyorstar) => {

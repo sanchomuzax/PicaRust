@@ -3,6 +3,8 @@
 use std::path::PathBuf;
 
 pub(crate) enum FeluletiEsemeny {
+    /// A mappa törlésének, eltávolításának és bélyegképfrissítésének lépései (#942).
+    Mappa(crate::mappa_muveletek::MappaEsemeny),
     MappaValasztva(usize),
     MappaUtValasztva(String),
     AlbumValasztva(String),

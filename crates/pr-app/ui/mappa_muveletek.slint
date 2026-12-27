@@ -1,0 +1,126 @@
+// A mappa törlésének és eltávolításának kérdése (#942): a PicasaPy `ConfirmDialog` két alakja.
+// A méretek a PicasaPy offscreen képeiről mértek (referencia/picasapy-mappa-torles).
+
+import { Bekezdes, GyujtemenyGomb } from "gyujtemeny.slint";
+
+export enum MappaParbeszedFajta { nincs, torles, eltavolitas }
+
+export global MappaMuveletAllapot {
+    in-out property <MappaParbeszedFajta> parbeszed;
+    // a kérdéses mappa teljes útja
+    in-out property <string> ut;
+    in property <string> kerdes;
+
+    // menüpont-azonosító a helyi menüből vagy a Mappa főmenüből
+    callback menu(string);
+    callback elfogad();
+
+    public function megse() {
+        self.parbeszed = MappaParbeszedFajta.nincs;
+    }
+}
+
+component MappaKerdes inherits Rectangle {
+    in property <bool> torles;
+    // az eltávolítás kérdése mellett ikon áll, a törzs legalább olyan magas, mint az ikon
+    property <length> torzs-magas: root.torles ? uzenet.sorok * 17px : max(uzenet.sorok * 17px, 32px);
+
+    width: 332px;
+    height: 82px + root.torzs-magas;
+    background: #eaeaea;
+    border-width: 1px;
+    border-color: #cdcdcd;
+    border-radius: 2px;
+
+    TouchArea { }
+    Text {
+        x: 6px;
+        y: 7px;
+        text: root.torles ? "Mappa törlése" : "Jóváhagyás";
+        font-weight: 700;
+        color: #1c1b19;
+    }
+    if !root.torles: Image {
+        x: 6px;
+        y: 35px + floor((root.torzs-magas - 32px) / 2 / 1px) * 1px;
+        width: 32px;
+        height: 32px;
+        source: @image-url("dialog-picasa-logo.svg");
+    }
+    uzenet := Bekezdes {
+        x: root.torles ? 6px : 50px;
+        y: 36px;
+        // a Slint a betűszélességet egész képpontra kerekíti (#419): ennyi ráhagyással törik
+        // ott a sor, ahol a PicasaPy-ban (320, illetve 276 képpontos hasáb)
+        szeles: root.torles ? 324px : 280px;
+        szoveg: MappaMuveletAllapot.kerdes;
+        elso: 0;
+    }
+    GyujtemenyGomb {
+        x: root.torles ? 170px : 135px;
+        y: root.height - 35px;
+        width: root.torles ? 101px : 126px;
+        height: 29px;
+        felirat: root.torles ? "Mappa törlése" : "Mappa eltávolítása";
+        hatter: @linear-gradient(180deg, #49b000 0%, #3c9000 100%);
+        keret: #2d6e00;
+        betu: #ffffff;
+        felirat-y: 7px;
+        felirat-x: root.torles ? 0px : 1px;
+        kattintva => { MappaMuveletAllapot.elfogad(); }
+    }
+    GyujtemenyGomb {
+        x: root.torles ? 279px : 269px;
+        y: root.height - 35px;
+        width: root.torles ? 47px : 57px;
+        height: 29px;
+        felirat: root.torles ? "Nem" : "Mégse";
+        hatter: @linear-gradient(180deg, #f9f9f9 0%, #d0d0d0 100%);
+        keret: #bbbbbb;
+        betu: #1c1b19cc;
+        felirat-y: 7px;
+        kattintva => { MappaMuveletAllapot.megse(); }
+    }
+}
+
+export component MappaMuveletParbeszed inherits Rectangle {
+    init => { billentyuk.focus(); }
+
+    // modális: a kattintás, a görgetés és a billentyű nem jut a háttérhez
+    TouchArea { scroll-event(esemeny) => { accept } }
+    billentyuk := FocusScope {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
+        // 1 az igen gomb, 2 a Nem, illetve a Mégse: nyitáskor törlésnél a Nem, eltávolításnál
+        // az igen gombon áll (PicasaPy `ConfirmDialog`)
+        property <int> fokusz: MappaMuveletAllapot.parbeszed == MappaParbeszedFajta.torles ? 2 : 1;
+        key-pressed(esemeny) => {
+            if (esemeny.text == Key.Escape) {
+                MappaMuveletAllapot.megse();
+            } else if (esemeny.text == Key.Tab || esemeny.text == Key.Backtab) {
+                self.fokusz = 3 - self.fokusz;
+            } else if (esemeny.text == Key.Return) {
+                if (self.fokusz == 1) {
+                    MappaMuveletAllapot.elfogad();
+                } else if (MappaMuveletAllapot.parbeszed == MappaParbeszedFajta.torles) {
+                    MappaMuveletAllapot.megse();
+                }
+            } else if (esemeny.text == " ") {
+                if (self.fokusz == 1) {
+                    MappaMuveletAllapot.elfogad();
+                } else {
+                    MappaMuveletAllapot.megse();
+                }
+            }
+            accept
+        }
+
+        MappaKerdes {
+            x: floor((root.width - self.width) / 2 / 1px) * 1px;
+            y: floor((root.height - self.height) / 2 / 1px) * 1px;
+            torles: MappaMuveletAllapot.parbeszed == MappaParbeszedFajta.torles;
+        }
+    }
+}
