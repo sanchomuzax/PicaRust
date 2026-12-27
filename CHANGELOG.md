@@ -6,6 +6,11 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.122.0] - 2026-12-27
+
+- A mappa a Lomtárba helyezhető, eltávolítható a programból és újraolvasható; a Mappa menü elrejtése és megjelenítése is működik (#942).
+- Az üres területről húzott gumikerettel több kép is kijelölhető, Shifttel és Ctrllal a meglévő kijelöléshez igazodva, a kép rámutatáskor keretet kap, és üres területre kattintva a kijelölés törlődik (#966).
+
 ## [0.121.0] - 2026-12-27
 
 - A dátummódosító párbeszéd billentyűkezelése és léptetőnyila a PicasaPy viselkedéséhez igazodik; ha az index nem nyitható meg, egyetlen hibaüzenet jön, és egy kép sem íródik át (#912).
