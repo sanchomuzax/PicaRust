@@ -206,7 +206,7 @@ fn a_hosszu_szokoz_nelkuli_utvonal_tobb_sorba_tordel() -> Result<(), String> {
         .downcast_ref::<slint::VecModel<crate::TulajdonsagSor>>()
         .ok_or("a panel sorai nem VecModelben állnak")?
         .set_vec(vec![
-            sor("Fájl útvonala", "W".repeat(200)),
+            sor("Hely", "W".repeat(200)),
             sor("Fájlméret", "1 KB".to_owned()),
         ]);
     let kep = {
@@ -308,6 +308,73 @@ fn a_fejlec_gombjai_fole_allva_megjelenik_a_sugo() -> Result<(), String> {
         slint::platform::update_timers_and_animations();
         assert!(krem(&rajzol(&mut proba)) > 500, "x={x}");
     }
+    Ok(())
+}
+
+// az eredeti Picasa a fájl helyét Hely, a kulcsszavakat Címkék néven mutatja,
+// a címke már az adatsor előállítása közben így készül
+#[test]
+fn a_panel_cimkei_az_eredeti_picasa_feliratai() -> Result<(), String> {
+    let mut proba = nyitott_panel()?;
+    // a sorokat háttérszál olvassa, a menükattintás után megérkeznek
+    for _ in 0..500 {
+        let _ = rajzol(&mut proba);
+        if proba
+            .app
+            .global::<TulajdonsagAllapot>()
+            .get_sorok()
+            .row_count()
+            > 0
+        {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    let cimkek: Vec<String> = proba
+        .app
+        .global::<TulajdonsagAllapot>()
+        .get_sorok()
+        .iter()
+        .map(|sor| sor.cimke.to_string())
+        .collect();
+    assert_eq!(
+        cimkek.first().map(String::as_str),
+        Some("Hely"),
+        "{cimkek:?}"
+    );
+    assert!(
+        !cimkek
+            .iter()
+            .any(|cimke| cimke == "Fájl útvonala" || cimke == "Kulcsszavak"),
+        "{cimkek:?}"
+    );
+    Ok(())
+}
+
+// kijelölés nélkül a szöveg felül áll, nem középen: a PicasaPy képén a
+// panel első sora y=103 körül áll (geometria.txt, propertiesFileTitle)
+#[test]
+fn kijeloles_nelkul_a_szoveg_a_panel_tetejen_all() -> Result<(), String> {
+    let mut proba = Proba::uj_gyorstarral(680, PathBuf::from(".tmp/905-fiok"))?;
+    // az Alt+Enter kijelölés nélkül nem nyit, a menüpont igen
+    proba.menupont_kattintas("menuView", "menuViewProperties")?;
+    proba.kezelo.utem(&proba.app);
+    let panel = proba.app.global::<TulajdonsagAllapot>();
+    assert!(panel.get_nyitva());
+    assert!(!panel.get_van_kijeloles());
+    let kep = rajzol(&mut proba);
+    let sotet = |y: usize| (728..990).any(|x| kep[y * 1000 + x].r < 150);
+    let elso_szoveg_sor = (94..140)
+        .find(|&y| sotet(y))
+        .ok_or("nincs szöveg a panelen")?;
+    assert!(
+        (100..116).contains(&elso_szoveg_sor),
+        "az első sor: y={elso_szoveg_sor}, a PicasaPy képen y=103 körül áll"
+    );
+    assert!(
+        !(124..200).any(sotet),
+        "a szöveg alatt, y=124 és 200 között nem állhat másik sor"
+    );
     Ok(())
 }
 

@@ -46,17 +46,16 @@ export component TulajdonsagPanel inherits Rectangle {
         height: max(0px, parent.height - 16px);
         background: transparent;
 
+        // kijelölés nélkül a szöveg felül áll, ahogy a PicasaPy paneljén
         if !root.van-kijeloles: Text {
             x: 0px;
-            y: 0px;
+            y: 1px;
             width: parent.width;
-            height: parent.height;
             text: "Jelölj ki egy képet a tulajdonságaihoz.";
             wrap: word-wrap;
             font-size: 11px;
             font-italic: true;
             color: #7a776f;
-            vertical-alignment: center;
             horizontal-alignment: left;
         }
 
