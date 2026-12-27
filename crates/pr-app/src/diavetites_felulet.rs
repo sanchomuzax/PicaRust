@@ -105,6 +105,30 @@ impl DiavetitesKezelo {
         self.felulet_szinkronizal(&app, true);
     }
 
+    /// A mappafejléc Lejátszás gombja: a mappa képei az első képtől, játszó állapotban,
+    /// címkártya nélkül (PicasaPy `LightboxFeedGroup.qml` `onPlayRequested`).
+    fn indits_mappabol(&mut self, mappa_ut: &str) {
+        let Some(app) = self.app.upgrade() else {
+            return;
+        };
+        if self.modell.nyitva() || mappa_ut.is_empty() {
+            return;
+        }
+        let diak = self.gyujtemeny_diai(&format!("folder:{mappa_ut}"));
+        if diak.is_empty() {
+            return;
+        }
+        self.volt_teljes_kepernyo = app.window().is_fullscreen();
+        app.window().set_fullscreen(true);
+        if !self.modell.indit(diak, 0, false, false, String::new()) {
+            app.window().set_fullscreen(self.volt_teljes_kepernyo);
+            return;
+        }
+        self.generacio = self.generacio.wrapping_add(1);
+        (self.atmenet, self.elozo_mozgas) = (None, None);
+        self.felulet_szinkronizal(&app, true);
+    }
+
     fn indits_idorendbol(&mut self, azonosito: &str, nev: &str, volt_teljes_kepernyo: bool) {
         let Some(app) = self.app.upgrade() else {
             return;
@@ -674,6 +698,9 @@ pub(crate) fn bekot(
 
     let k = Rc::clone(&kezelo);
     felulet.on_indits(move || k.borrow_mut().indits_normal());
+
+    let k = Rc::clone(&kezelo);
+    felulet.on_mappa_indits(move |mappa_ut| k.borrow_mut().indits_mappabol(&mappa_ut));
 
     let k = Rc::clone(&kezelo);
     felulet.on_idorend_indits(move |azonosito, nev, volt_teljes| {

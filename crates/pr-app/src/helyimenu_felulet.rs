@@ -461,6 +461,42 @@ pub fn bekot(app: &AppWindow) {
         };
         nyisd(&app, menu, 1, (x, y), false);
     });
+    let gyenge = app.as_weak();
+    helyi.on_racs_mappa_kerve(move |x, y| {
+        let Some(app) = gyenge.upgrade() else { return };
+        if mappa_cel_frissites(&app) {
+            app.global::<HelyiMenuAllapot>().invoke_mappa_kerve(x, y);
+        }
+    });
+}
+
+/// A rácsból kért mappa-menü célja az oldalsáv sorából: a rács fejléce csak az útvonalat
+/// adja, a rács üres területe üres útvonalat, és ott a kiválasztott mappa a cél (PicasaPy
+/// `openFolderContextMenu`). Hamis, ha nincs célmappa, ilyenkor menü sem nyílik.
+fn mappa_cel_frissites(app: &AppWindow) -> bool {
+    let helyi = app.global::<HelyiMenuAllapot>();
+    let mappak = app.get_mappak();
+    let ut = helyi.get_mappa_ut();
+    let sor = if ut.is_empty() {
+        usize::try_from(app.get_aktiv_mappa())
+            .ok()
+            .and_then(|index| mappak.row_data(index))
+            .filter(|sor| sor.fajta == "folder")
+    } else {
+        mappak
+            .iter()
+            .find(|sor| sor.fajta == "folder" && sor.ut == ut)
+    };
+    let Some(sor) = sor else {
+        // a fejléc útja nincs a modellben: a korábbi mappa állapotával nem nyílik menü
+        return false;
+    };
+    helyi.set_mappa_ut(sor.ut);
+    helyi.set_mappa_kategoria(sor.kategoria);
+    helyi.set_mappa_koztes(sor.koztes);
+    helyi.set_mappa_rejtett(false);
+    helyi.set_mappa_gyujtemeny_fejlec(false);
+    true
 }
 
 /// A jobb kattintás kijelölése a PicasaPy szerint (`openPhotoContextMenu`): a nem kijelölt kép

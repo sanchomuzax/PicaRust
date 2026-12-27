@@ -698,3 +698,6 @@ fn gyujtemeny_904m_az_exportcel_sora_a_tenyleges_gyujtemenyt_pipalja() -> Eredme
     assert_eq!(proba.gyujtemenyek(), ["#Utazás (0)"]);
     Ok(())
 }
+
+#[path = "racs_972_tesztek.rs"]
+mod racs_972;
