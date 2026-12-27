@@ -3,7 +3,7 @@
 use std::io;
 use std::path::Path;
 
-use crate::iras::dokumentum_frissit;
+use crate::iras::{betolt_vagy_ures, dokumentum_frissit};
 use crate::{IniDocument, IniError};
 
 /// A Mappa tulajdonságai ablak mezői; a `datum` ISO alakú (`ÉÉÉÉ-HH-NN`) vagy üres.
@@ -31,6 +31,47 @@ pub fn mappa_tulajdonsagok_ir(mappa: &Path, t: &MappaTulajdonsagok) -> io::Resul
         mezo(&uj, "description", &t.leiras)
     })
     .map(|_| ())
+}
+
+/// Egy meglévő mappa `[Picasa]/name` sora (#968). Egyező értéknél a fájlhoz nem nyúl.
+pub fn mappa_nevet_ir(mappa: &Path, nev: &str) -> io::Result<()> {
+    let cel = mappa.join(".picasa.ini");
+    let jelenlegi = betolt_vagy_ures(&cel)?;
+    if jelenlegi.section("Picasa").and_then(|sz| sz.get("name")) == Some(nev) {
+        return Ok(());
+    }
+    mappa_modosit(&cel, |dokumentum| mezo(dokumentum, "name", nev))
+}
+
+/// Egy meglévő mappa helyszíne (`location`); a csupa szóköz érték törli a kulcsot.
+pub fn mappa_helyszin_ir(mappa: &Path, helyszin: &str) -> io::Result<()> {
+    mappa_modosit(&mappa.join(".picasa.ini"), |dokumentum| {
+        mezo(dokumentum, "location", helyszin)
+    })
+}
+
+/// Egy meglévő mappa kézi dátuma ISO napként; üres (vagy hibás) érték törli a kulcsot, ekkor a
+/// dátum a képekből számolódik.
+pub fn mappa_datum_ir(mappa: &Path, iso: &str) -> io::Result<()> {
+    let ertek = variant_napok(iso).unwrap_or_default();
+    mappa_modosit(&mappa.join(".picasa.ini"), |dokumentum| {
+        mezo(dokumentum, "date", &ertek)
+    })
+}
+
+/// Egy meglévő mappa zenéje: a `usemusic` jelző és a `music` útvonal egy írásban.
+pub fn mappa_zene_ir(mappa: &Path, bekapcsolva: bool, zene: &str) -> io::Result<()> {
+    mappa_modosit(&mappa.join(".picasa.ini"), |dokumentum| {
+        let jelzo = mezo(dokumentum, "usemusic", if bekapcsolva { "1" } else { "" })?;
+        mezo(&jelzo, "music", zene)
+    })
+}
+
+fn mappa_modosit<F>(cel: &Path, modosit: F) -> io::Result<()>
+where
+    F: FnMut(&IniDocument) -> Result<IniDocument, IniError>,
+{
+    dokumentum_frissit(cel, true, modosit).map(|_| ())
 }
 
 /// Egy `[Picasa]` kulcs beállítása egy sorba húzott értékkel; a csupa szóköz érték törli.

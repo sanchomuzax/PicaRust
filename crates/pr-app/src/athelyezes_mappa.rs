@@ -195,6 +195,40 @@ pub(crate) fn mappat_athelyez(
     }
 }
 
+/// A mappa átnevezése a szülőjén belül (#968, PicasaPy `rename_folder`). A csak kis- és
+/// nagybetűben eltérő nevet két lépésben, egy köztes néven át adja, mert a Windows a kettőt
+/// ugyanannak látja; a második lépés hibájánál a régi név áll vissza.
+pub(crate) fn mappat_atnevez(
+    forras: &Path,
+    cel: &Path,
+    muveletek: &MappaMuveletek,
+) -> Result<(), String> {
+    let sikertelen = |hiba: &io::Error| format!("A mappa átnevezése nem sikerült: {hiba}");
+    let kisbetus = |ut: &Path| {
+        ut.file_name()
+            .map(|nev| nev.to_string_lossy().to_lowercase())
+    };
+    if kisbetus(forras) != kisbetus(cel) {
+        return turelmes_atnevezes(forras, cel, muveletek).map_err(|hiba| sikertelen(&hiba));
+    }
+    let koztes = ideiglenes_nev(forras, "atnevezes");
+    turelmes_atnevezes(forras, &koztes, muveletek).map_err(|hiba| sikertelen(&hiba))?;
+    let masodik = match cel.symlink_metadata() {
+        Ok(_) => Err("Ilyen nevű mappa már létezik.".to_owned()),
+        Err(_) => turelmes_atnevezes(&koztes, cel, muveletek).map_err(|hiba| sikertelen(&hiba)),
+    };
+    let Err(uzenet) = masodik else {
+        return Ok(());
+    };
+    match turelmes_atnevezes(&koztes, forras, muveletek) {
+        Ok(()) => Err(uzenet),
+        Err(hiba) => Err(format!(
+            "A mappa átnevezése nem sikerült, és az eredeti név visszaállítása is hibázott: \
+             {hiba}. Részlet: {uzenet}"
+        )),
+    }
+}
+
 /// A Windows rejtett mappája; máshol nincs ilyen attribútum.
 #[cfg(windows)]
 fn rejtett(mappa: &Path) -> bool {

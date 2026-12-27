@@ -1,0 +1,34 @@
+fokusz=folderPropertiesNameField
+kijelolt_szoveg=2024-nyar
+mezo folderPropertiesNameField='2024-nyar'
+mezo folderPropertiesDateField='2024. 07. 12.'
+mezo folderPropertiesMusicPath='/zene/dal.mp3'
+mezo folderPropertiesLocation='Balaton'
+mezo folderPropertiesDescription='Nyári képek'
+naptar_nyitva=True
+naptar_esc_utan=False ablak=True
+esc_utan_nyitva=False ini_valtozatlan=True
+megse_utan_nyitva=False ini_valtozatlan=True
+hibas_ok_engedett=False
+hibas_enter_nyitva=True ini_valtozatlan=True
+zene_ki_mezo_engedett=False gomb=False
+enter_nyitva=False
+ini_enter_utan='[Picasa]\nname=2024-nyar\ndate=45485.000000\nusemusic=1\nmusic=/zene/dal.mp3\nlocation=Balaton\ndescription=Nyári képek\n'
+ures_nyitva=False ini='[Picasa]\nname=2024-nyar\n'
+foglalt_nyitva=True mappa_megvan=True
+hiba_cim='A mappa nem nevezhető át' szoveg='Ilyen nevű mappa már létezik.'
+hiba_esc_utan_hiba=True ablak=True
+helyi_menu_tetel='&Mappaleírás szerkesztése...'
+helyi_menu_nyitotta=True
+mappa_menu_tetel='&Leírás szerkesztése…' engedett=True
+mappa_menu_nyitotta=True
+irasvedett_nyitva=False ini='[Picasa]\nname=2024-nyar\ndate=45485.000000\nusemusic=1\nmusic=/zene/dal.mp3\nlocation=Balaton\ndescription=Nyári képek\n'
+hibasav_lathato=True
+hibasav_szoveg="[Errno 13] Engedély megtagadva: '<munka>/keptar/2024-nyar/.picasapy-atomic-2758d9eddc95-491927-k2tsc05s.tmp'"
+hibasav_szoveg='Leállítás'
+hibasav_szoveg='Leállítás'
+hibasav_szoveg='Bezárás'
+hibasav_szoveg='Bezárás'
+atnevezes_nyitva=False uj_van=True
+atnevezes_ini='[Picasa]\nname=2024-osz\ndate=45485.000000\nusemusic=1\nmusic=/zene/dal.mp3\nlocation=Balaton\ndescription=Nyári képek\n'
+aktualis_mappa_vege=2024-osz
