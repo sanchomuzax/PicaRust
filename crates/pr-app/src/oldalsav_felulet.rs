@@ -515,6 +515,17 @@ pub(super) fn bekot_visszahivasok(
         }
     });
 
+    let gyenge = app.as_weak();
+    let ok = Rc::clone(oldalsav_kezelo);
+    app.on_mappa_leptetes(move |lepes| {
+        let cel = ok.borrow().modell.szomszed_mappa_sora(lepes);
+        if let (Some(app), Some(cel)) = (gyenge.upgrade(), cel.and_then(|c| i32::try_from(c).ok()))
+        {
+            app.invoke_mappa_valasztva(cel);
+            aktiv::aktiv_sorhoz_gorget(&app);
+        }
+    });
+
     let ok = Rc::clone(oldalsav_kezelo);
     app.on_oldalsav_szelesseg_mentese(move |szelesseg| {
         let iro = {

@@ -328,7 +328,7 @@ fn kijeloles_nelkul_a_picasapy_szerint_nyilik() -> Eredmeny {
         .app
         .global::<KeresoAllapot>()
         .invoke_szoveg_valtozott("nincs-ilyen".into());
-    proba.kezelo.idobelyeg_nyitas(&proba.app);
+    proba.kezelo.idobelyeg_nyitas(&proba.app, false);
     utemek(&mut proba, 2);
     assert!(!allapot(&proba).get_nyitva(), "függő keresésnél megnyílt");
 
@@ -338,7 +338,7 @@ fn kijeloles_nelkul_a_picasapy_szerint_nyilik() -> Eredmeny {
         .invoke_szoveg_valtozott("".into());
     utemek(&mut proba, 4);
     proba.app.global::<KeresoAllapot>().invoke_gomb_nyomva(0);
-    proba.kezelo.idobelyeg_nyitas(&proba.app);
+    proba.kezelo.idobelyeg_nyitas(&proba.app, false);
     utemek(&mut proba, 2);
     assert!(!allapot(&proba).get_nyitva(), "függő szűrőnél megnyílt");
     Ok(())

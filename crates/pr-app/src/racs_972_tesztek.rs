@@ -78,6 +78,11 @@ fn racs_972_fejlec_es_ures_terulet_jobb_gombja_mappa_menut_nyit() -> Eredmeny904
     proba.billentyu(Key::Escape.into());
     assert!(!menu_nyitva(&proba), "az Esc nem zárta a menüt");
 
+    // a fejléc és a képsor közti 4 képpontos sávban is nyílik menü (a fejlécsor 401-től 536-ig)
+    proba.kattint((700.0, 534.0), PointerEventButton::Right);
+    assert!(menu_nyitva(&proba), "a fejléc alatti sávban nincs menü");
+    proba.billentyu(Key::Escape.into());
+
     // üres terület az első képek sorában, a kép mellett: a kiválasztott mappa menüje
     let aktiv_ut = usize::try_from(proba.app.get_aktiv_mappa())
         .ok()
