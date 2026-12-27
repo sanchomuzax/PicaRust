@@ -21,6 +21,7 @@ const KEP_IDEJE: &str = "SELECT COALESCE(
 #[derive(Default)]
 pub(crate) struct AlbumDefiniciok {
     tokenek: BTreeSet<String>,
+    nevek: BTreeMap<String, String>,
     mappak: usize,
     olvashatatlan: usize,
 }
@@ -31,8 +32,16 @@ impl AlbumDefiniciok {
         self.mappak += 1;
         self.olvashatatlan += usize::from(!ut.is_dir() || !ini.olvashato());
         if let Some(dokumentum) = ini.dokumentum.as_ref() {
-            self.tokenek
-                .extend(albums(dokumentum).map(|album| album.token.to_owned()));
+            for album in albums(dokumentum) {
+                self.tokenek.insert(album.token.to_owned());
+                if let Some(nev) = album.name {
+                    // a PicasaPy tokenenként a legnagyobb nevet veszi
+                    let tarolt = self.nevek.entry(album.token.to_owned()).or_default();
+                    if nev > tarolt.as_str() {
+                        *tarolt = nev.to_owned();
+                    }
+                }
+            }
         }
     }
 
@@ -155,12 +164,117 @@ pub(crate) fn olvas(kapcsolat: &Connection) -> Result<Vec<(String, String)>, Hib
     sorok
 }
 
+/// Az albumok neve és a képek tagsága kerül be a keresőbe; a meglévő sorokat nem törli,
+/// ezért a dátum miatt beszúrt kép tagsága is bekerül (#1024).
+pub(crate) fn tagsagot_rogzit(
+    tx: &Transaction<'_>,
+    definiciok: &AlbumDefiniciok,
+    kepek: &BTreeMap<Vec<u8>, KepAdat>,
+) -> Result<(), Hiba> {
+    for (token, nev) in &definiciok.nevek {
+        tx.execute(
+            "INSERT INTO albumok_kereses (token, nev) VALUES (?1, ?2) \
+             ON CONFLICT(token) DO UPDATE SET nev = excluded.nev",
+            [token, nev],
+        )
+        .map_err(lekerdezesi_hiba)?;
+    }
+    for (ut, kep) in kepek {
+        for token in kep.album_tokenek() {
+            if definiciok.tokenek.contains(token) {
+                tx.execute(
+                    "INSERT OR IGNORE INTO kep_albumok (ut, token) VALUES (?1, ?2)",
+                    rusqlite::params![ut, token],
+                )
+                .map_err(lekerdezesi_hiba)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// A 10-es index album kereső adatai az ini-fájlokból, a migrációs tranzakció előtt olvasva:
+/// albumok neve és a képek tagsága, hogy az első indításkor se legyen üres az album keresése.
+type AlbumKeresoAdatok = (Vec<(String, String)>, Vec<(Vec<u8>, String)>);
+
+pub(crate) fn migracios_kereso_adatok(
+    kapcsolat: &Connection,
+) -> Result<AlbumKeresoAdatok, rusqlite::Error> {
+    let kep_sorok = {
+        let mut statement =
+            kapcsolat.prepare("SELECT ut, mappa, nev_keres FROM kepek ORDER BY ut")?;
+        let rows = statement
+            .query_map([], |sor| {
+                Ok((
+                    sor.get::<_, Vec<u8>>(0)?,
+                    sor.get::<_, Vec<u8>>(1)?,
+                    sor.get::<_, String>(2)?,
+                ))
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        rows
+    };
+    let mut mappank = BTreeMap::<Vec<u8>, Vec<(Vec<u8>, String)>>::new();
+    for (kep_ut, mappa_ut, nev) in kep_sorok {
+        mappank.entry(mappa_ut).or_default().push((kep_ut, nev));
+    }
+    let mut definiciok = AlbumDefiniciok::default();
+    let mut tagok = Vec::new();
+    for (mappa_bajtok, kepek) in mappank {
+        let Ok(mappa) = ut_betoltes(&mappa_bajtok) else {
+            continue;
+        };
+        let ini = mappa_lista::ini_beolvas(&mappa);
+        definiciok.mappa(&mappa, &ini);
+        let Some(dokumentum) = ini.dokumentum.as_ref() else {
+            continue;
+        };
+        for (kep_ut, nev) in kepek {
+            tagok.extend(
+                photo_fields(dokumentum, &nev)
+                    .album_refs
+                    .into_iter()
+                    .filter(|token| definiciok.tokenek.contains(*token))
+                    .map(|token| (kep_ut.clone(), token.to_owned())),
+            );
+        }
+    }
+    Ok((definiciok.nevek.into_iter().collect(), tagok))
+}
+
+/// A migráció előtt olvasott album kereső adatok beírása a sémamódosító tranzakcióba.
+pub(crate) fn migracios_kereso_rogzites(
+    tx: &Transaction<'_>,
+    nevek: &[(String, String)],
+    tagok: &[(Vec<u8>, String)],
+) -> Result<(), rusqlite::Error> {
+    for (token, nev) in nevek {
+        tx.execute(
+            "INSERT OR IGNORE INTO albumok_kereses (token, nev) VALUES (?1, ?2)",
+            [token, nev],
+        )?;
+    }
+    for (ut, token) in tagok {
+        tx.execute(
+            "INSERT OR IGNORE INTO kep_albumok (ut, token) VALUES (?1, ?2)",
+            rusqlite::params![ut, token],
+        )?;
+    }
+    Ok(())
+}
+
 /// A szinkron végén, a képsorok beírása után rögzíti az új albumok dátumát.
 pub(crate) fn rogzit(
     tx: &Transaction<'_>,
     definiciok: &AlbumDefiniciok,
     kepek: &BTreeMap<Vec<u8>, KepAdat>,
 ) -> Result<(), Hiba> {
+    // a kereső az album nevét is találja (#1024): nevek és tagságok frissítése
+    tx.execute("DELETE FROM kep_albumok", [])
+        .map_err(lekerdezesi_hiba)?;
+    tx.execute("DELETE FROM albumok_kereses", [])
+        .map_err(lekerdezesi_hiba)?;
+    tagsagot_rogzit(tx, definiciok, kepek)?;
     let rogzitettek: BTreeSet<String> = olvas(tx)?.into_iter().map(|(token, _)| token).collect();
     if definiciok.torolheto() {
         for token in rogzitettek.difference(&definiciok.tokenek) {

@@ -28,6 +28,9 @@ pub enum KeresoKeres {
         uj: PathBuf,
         nyugta: Sender<()>,
     },
+    /// Egy mappa szövege változott (felirat mentése, ini-módosítás): a mappa újraolvasódik,
+    /// és az index frissül, mielőtt a következő keresés lefut (#1024).
+    MappaFrissites(PathBuf),
     /// A keresősáv állapota; a válasz ugyanezzel a sorszámmal jön.
     Szures {
         sorszam: u64,
@@ -54,6 +57,8 @@ struct Konyvtar {
 struct Kereso {
     index_ut: PathBuf,
     index: Option<Index>,
+    /// A legutóbbi teljes mappaállapot, egy mappa célzott frissítéséhez.
+    utolso_mappak: Vec<Mappa>,
     konyvtar: Option<Konyvtar>,
     utolso_frissites_hibas: bool,
 }
@@ -63,6 +68,7 @@ impl Kereso {
         Self {
             index_ut,
             index: None,
+            utolso_mappak: Vec::new(),
             konyvtar: None,
             utolso_frissites_hibas: false,
         }
@@ -78,11 +84,20 @@ impl Kereso {
                 match keres {
                     KeresoKeres::Mappak(uj) => mappak = Some(uj),
                     KeresoKeres::AllapotAdatok => adatkeresek += 1,
+                    KeresoKeres::MappaFrissites(mappa) => {
+                        if let Some(korabbi) = mappak.take() {
+                            self.utolso_frissites_hibas = !self.frissit(&korabbi);
+                            self.utolso_mappak = korabbi;
+                        }
+                        self.mappa_frissites(&mappa);
+                    }
                     KeresoKeres::Athelyezes { regi, uj, nyugta } => {
                         // a korábban küldött, még a régi utakról szóló állapot előbb íródik be
                         if let Some(korabbi) = mappak.take() {
                             self.frissit(&korabbi);
                         }
+                        // a megjegyzett állapot a régi utakról szól: nem kerülhet vissza az indexbe
+                        self.utolso_mappak.clear();
                         self.athelyez(&regi, &uj);
                         let _ = nyugta.send(());
                     }
@@ -95,6 +110,7 @@ impl Kereso {
             }
             if let Some(mappak) = mappak {
                 self.utolso_frissites_hibas = !self.frissit(&mappak);
+                self.utolso_mappak = mappak;
             }
             if adatkeresek > 0
                 && !self.allapot_adatokat_kuld(ki, adatkeresek, self.utolso_frissites_hibas)
@@ -135,6 +151,17 @@ impl Kereso {
             return false;
         }
         true
+    }
+
+    /// A mappa friss tartalmával írja felül a tárolt állapotot, és frissíti az indexet:
+    /// így a csak ini-be írt felirat és a képfájlba írt felirat is azonnal kereshető.
+    fn mappa_frissites(&mut self, mappa: &Path) {
+        let Some(hely) = self.utolso_mappak.iter().position(|elem| elem.ut == mappa) else {
+            return;
+        };
+        self.utolso_mappak[hely] = pr_scan::mappa_beolvas(mappa);
+        let mappak = self.utolso_mappak.clone();
+        self.utolso_frissites_hibas = !self.frissit(&mappak);
     }
 
     fn athelyez(&mut self, regi: &Path, uj: &Path) {

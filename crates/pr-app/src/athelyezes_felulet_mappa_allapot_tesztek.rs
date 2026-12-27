@@ -328,6 +328,8 @@ fn a_keresoszal_a_korabban_kuldott_allapot_utan_irja_at_az_indexet() -> Eredmeny
     let regi = keptar.join("régi");
     let uj: PathBuf = keptar.join("új");
     kep(&regi.join("a.jpg"))?;
+    let masik = keptar.join("másik");
+    kep(&masik.join("b.jpg"))?;
     let index_ut = alap.0.join("index.db");
     let mappak = pr_scan::fa_beolvas(&keptar);
     let mut index = Index::megnyit(&index_ut)?;
@@ -346,9 +348,19 @@ fn a_keresoszal_a_korabban_kuldott_allapot_utan_irja_at_az_indexet() -> Eredmeny
     kereso.send(KeresoKeres::Athelyezes {
         regi: regi.clone(),
         uj: uj.clone(),
-        nyugta,
+        nyugta: nyugta.clone(),
     })?;
     drop(zar);
+    nyugta_be.recv_timeout(Duration::from_secs(10))?;
+
+    // egy másik mappában mentett felirat frissítése sem hozhatja vissza a régi utakat (#1024)
+    kereso.send(KeresoKeres::MappaFrissites(masik.clone()))?;
+    let nincs = keptar.join("nincs");
+    kereso.send(KeresoKeres::Athelyezes {
+        regi: nincs.clone(),
+        uj: nincs,
+        nyugta,
+    })?;
     nyugta_be.recv_timeout(Duration::from_secs(10))?;
 
     let index = Index::megnyit(&index_ut)?;
@@ -357,6 +369,7 @@ fn a_keresoszal_a_korabban_kuldott_allapot_utan_irja_at_az_indexet() -> Eredmeny
         "a régi utak nem jöhetnek vissza"
     );
     assert_eq!(index.kepek(&uj)?.len(), 1);
+    assert_eq!(index.kepek(&masik)?.len(), 1);
     assert!(index.olvasatlan_mappak()?.contains(&uj));
     Ok(())
 }

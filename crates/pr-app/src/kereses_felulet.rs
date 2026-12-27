@@ -283,6 +283,29 @@ impl KeresesKezelo {
         self.kerest_kuld();
     }
 
+    /// A mappa szövege változott: az index frissül arra a mappára, és a látszó keresés
+    /// újrafut, hogy az új felirat, címke vagy az album neve azonnal találjon (#1024).
+    pub(super) fn mappa_frissites(&mut self, mappa: PathBuf) {
+        if let Some(kereso) = &self.kereso {
+            if kereso.send(KeresoKeres::MappaFrissites(mappa)).is_err() {
+                self.hibat_jegyez("a keresés háttérszála leállt".to_string());
+                return;
+            }
+        }
+        self.ujrakeres();
+    }
+
+    /// A látszó keresés újrafuttatása indexfrissítés után, például külső ini-módosításkor,
+    /// amelynek indexét a figyelő már frissítette.
+    pub(super) fn ujrakeres(&mut self) {
+        if self.szuro.nezet() == Nezet::Konyvtar {
+            return;
+        }
+        self.sorszam += 1;
+        self.valaszra_var = false;
+        self.kerest_kuld();
+    }
+
     /// Dolgozik-e még a háttérszál a módosult mappákon.
     pub(super) fn adatkeres_fuggoben(&self) -> bool {
         self.fuggo_adatkeresek > 0
