@@ -199,6 +199,9 @@ pub(super) fn tarol(
                   AND kind IN ('photo', 'raw')
              )
              ON CONFLICT(ut) DO UPDATE SET
+                avgcolor = CASE
+                    WHEN meret = excluded.meret AND mtime_ns = excluded.mtime_ns THEN avgcolor
+                END,
                 meret = excluded.meret,
                 mtime_ns = excluded.mtime_ns,
                 tokenek = excluded.tokenek",
@@ -337,6 +340,19 @@ mod tesztek {
             sorok[1].atlagos_szin.is_none(),
             "a nyers nem kap átlagos színt"
         );
+        // a megváltozott kép új tokenjei mellett a régi átlagos szín nem maradhat meg (#935)
+        std::fs::write(keptar.join("piros.jpg"), b"masik tartalom").map_err(|h| h.to_string())?;
+        e(index.frissit(&pr_scan::fa_beolvas(&keptar)))?;
+        let valtozott = e(index.szinindex_jeloltek())?;
+        assert_eq!(valtozott.len(), 1);
+        let tokenek: Vec<_> = valtozott
+            .into_iter()
+            .map(|k| (k, vec!["blue".into()]))
+            .collect();
+        e(index.szintokeneket_tarol(&tokenek))?;
+        let potlando = e(index.atlagos_szin_jeloltek())?;
+        assert_eq!(potlando.len(), 1, "csak a megváltozott kép színe hiányzik");
+        assert!(potlando[0].ut.ends_with("piros.jpg"));
         // régi adatbázis, 9-es séma: a séma zár alatt bővül (#935)
         let regi = "ALTER TABLE kepek_szin_tokenek DROP COLUMN avgcolor; PRAGMA user_version = 9;";
         index

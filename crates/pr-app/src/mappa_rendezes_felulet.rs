@@ -92,15 +92,14 @@ pub fn indit(app: &AppWindow, mod_ertek: &str, helyi: bool) {
         let inditas = std::thread::Builder::new()
             .name("mappa-rendezes".to_owned())
             .spawn(move || {
-                // az index és a sorrend a közös sor zárja alatt készül (#935)
-                let eredmeny = {
-                    let index_ut = gyorstar.join(crate::munkasok::INDEX_FAJL);
-                    let _sor = crate::index_sor::sorra_var(&index_ut);
-                    index_sorok(&gyorstar, &mappa).and_then(|sorok| {
-                        let irt = rendezes_es_iras(&mappa, &mod_ertek, &sorok)?;
-                        Ok(irt.then(|| ini_sorrendben(&mappa, &sorok)))
-                    })
-                };
+                // az index, a sorrend és a felület értesítése is a közös sor zárja alatt készül:
+                // két gyors rendezésnél a rács így az utoljára kiírt sorrendet kapja (#935)
+                let index_ut = gyorstar.join(crate::munkasok::INDEX_FAJL);
+                let _sor = crate::index_sor::sorra_var(&index_ut);
+                let eredmeny = index_sorok(&gyorstar, &mappa).and_then(|sorok| {
+                    let irt = rendezes_es_iras(&mappa, &mod_ertek, &sorok)?;
+                    Ok(irt.then(|| ini_sorrendben(&mappa, &sorok)))
+                });
                 match eredmeny {
                     Ok(Some(rendezett)) => {
                         let _ = ki.send(FeluletiEsemeny::MappaRendezesKesz(rendezett));
