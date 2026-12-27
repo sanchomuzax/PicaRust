@@ -410,7 +410,11 @@ export component Racs inherits Rectangle {
                     }
                 }
                 scroll-event(esemeny) => {
-                    root.gorgo-leptet(esemeny.delta-y);
+                    // húzás és gumikeret közben nem görget: a fogott sor eltűnhetne az egér alól,
+                    // és a felengedés nem érne célba
+                    if (!self.pressed) {
+                        root.gorgo-leptet(esemeny.delta-y);
+                    }
                     accept
                 }
                 changed has-hover => {

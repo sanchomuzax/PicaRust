@@ -127,6 +127,28 @@ fn gorget(proba: &mut Proba, x: f32, y: f32, delta_y: f32) {
 }
 
 #[test]
+fn lenyomott_gombnal_a_gorgo_nem_mozditja_a_racsot() -> Result<(), String> {
+    let mut proba = Proba::hosszu_mappa()?;
+    let position = LogicalPosition::new(RACS_BAL + 100.0, RACS_TETEJE + 200.0);
+    let button = PointerEventButton::Left;
+    proba
+        .ablak
+        .dispatch_event(WindowEvent::PointerMoved { position });
+    proba
+        .ablak
+        .dispatch_event(WindowEvent::PointerPressed { position, button });
+    gorget(&mut proba, position.x, position.y, -60.0);
+    assert_eq!(proba.app.get_gorgetes(), 0.0);
+    proba
+        .ablak
+        .dispatch_event(WindowEvent::PointerReleased { position, button });
+    // felengedés után ugyanaz a fok már léptet
+    gorget(&mut proba, position.x, position.y, -60.0);
+    assert_eq!(proba.app.get_gorgetes(), -proba.app.get_racs_sor_magassag());
+    Ok(())
+}
+
+#[test]
 fn a_mappalista_gorgetese_a_szomszed_mappahoz_lep() -> Result<(), String> {
     let mut proba = Proba::ket_mappas()?;
     // harmadik mappa, évszám sorral a lista közepén: egy 2024-es mappa, évszám, két 2023-as mappa
