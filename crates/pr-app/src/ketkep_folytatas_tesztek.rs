@@ -6,6 +6,7 @@ use crate::felulet_generalt::{FigyelmeztetoAllapot, MenuAllapot};
 use crate::tipusok::Mappa;
 
 const AA_BAL: Pont = (532.0, 398.0);
+const ELVET: Pont = (553.0, 389.0);
 
 fn nezett_nev(proba: &Proba) -> String {
     let allapot = proba.kezelo.allapot.borrow();
@@ -224,6 +225,40 @@ fn irasi_hibanal_a_kerdes_nelkul_megtartott_memorias_fel_is_megmarad_955() -> Re
         pad.kattint(EGY);
         pad.varj_allasra(0, true, 0)?;
         pad.varj_mentesre("kep-0.jpg", |sorok| sorok == bal.as_slice())?;
+        Ok(())
+    })
+}
+
+#[test]
+fn a_nyitott_eszkoz_kerdese_megelozi_a_memorias_fel_kiirasat_955() -> Result<(), String> {
+    Keptar::uj("955f-eszkoz-elobb")?.futtat(|mut pad| {
+        pad.kattint(AA);
+        pad.varj_allasra(2, false, 0)?;
+        pad.vag(0.1, 0.6)?;
+        let bal = pad.varj_mentesre("kep-0.jpg", van_vagas)?;
+        pad.kattint(JOBB_KEP);
+        pad.varj_allasra(2, true, 0)?;
+        pad.varj_mentesre("kep-0.jpg", nincs_vagas)?;
+
+        // csak a memóriás bal fél módosult, a jobbon egy nem alkalmazott retusálás áll
+        pad.proba
+            .app
+            .invoke_szerkeszto_esemeny("retouch".into(), 0.0);
+        let _ = pad.proba.rajzol();
+        pad.kattint(JOBB_KEP);
+        assert!(pad.proba.app.get_szerkeszto_allapot().retouch_cel_van);
+        pad.kattint(EGY);
+        assert_eq!(pad.ketkep().get_kerdes(), 1, "előbb az eszközről kérdez");
+        nehany_utem(&mut pad)?;
+        assert_eq!(pad.ketkep().get_nezet(), 2);
+        assert!(pad.proba.app.get_szerkeszto_allapot().retouch_cel_van);
+        assert!(nincs_vagas(&pad.mentett("kep-0.jpg")), "még nem írt");
+
+        // az Elvetés zárja az eszközt, utána a memóriás fél kiíródik, és a nézet vált
+        pad.kattint(ELVET);
+        pad.varj_allasra(0, true, 0)?;
+        pad.varj_mentesre("kep-0.jpg", |sorok| sorok == bal.as_slice())?;
+        assert_eq!(pad.eszkoz(), "");
         Ok(())
     })
 }

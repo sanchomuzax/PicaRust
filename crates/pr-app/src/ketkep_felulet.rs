@@ -355,6 +355,12 @@ fn mod_keres(k: &Kornyezet, app: &AppWindow, uj: i32) {
     if uj == global.get_nezet() || global.get_kerdes() != 0 || k.allapot.borrow().nezett.is_none() {
         return;
     }
+    // a félbehagyott eszköz kérdése megelőzi a memóriás fél kiírását, mert az újratölti a képet
+    let eszkoz_elobb =
+        eszkoz::modosult(app, &k.szerkeszto.borrow()) && aa::memorias_felet_irhat(k, app);
+    if eszkoz_elobb && !eszkoz::kapu(k, app, Folytatas::Mod(uj), false) {
+        return;
+    }
     if aa::kapu(k, app, Folytatas::Mod(uj)) {
         mod_tovabb(k, app, uj);
     }
@@ -533,7 +539,12 @@ fn valaszt(k: &Kornyezet, app: &AppWindow, gomb: i32) {
 fn folytat(k: &Kornyezet, app: &AppWindow, folytatas: Option<Folytatas>, aa_utan: bool) {
     match folytatas {
         Some(Folytatas::Mod(uj)) if aa_utan => mod_tovabb(k, app, uj),
-        Some(Folytatas::Mod(uj)) => mod_alkalmaz(k, app, uj),
+        // az eszköz kérdése után az A/A memóriás feléről még dönteni kell
+        Some(Folytatas::Mod(uj)) => {
+            if aa::kapu(k, app, Folytatas::Mod(uj)) {
+                mod_alkalmaz(k, app, uj);
+            }
+        }
         Some(Folytatas::Fokusz) => fokusz_csere(k, app),
         Some(Folytatas::Lapozas(ut, atnevezesek)) => {
             let id = {

@@ -11,7 +11,7 @@ use crate::szerkeszto::Szerkeszto;
 use crate::{AppWindow, SzovegAllapot, VagasAllapot, VorosszemAllapot};
 
 /// Nyitott és módosult-e a modális eszköz (PicasaPy `_nyitottEszkozModosult`).
-fn modosult(app: &AppWindow, szerkeszto: &Szerkeszto) -> bool {
+pub(super) fn modosult(app: &AppWindow, szerkeszto: &Szerkeszto) -> bool {
     match szerkeszto.aktiv_eszkoz() {
         "crop" => vagas_modosult(app, szerkeszto),
         "retouch" => {

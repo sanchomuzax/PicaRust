@@ -216,6 +216,24 @@ pub(super) fn kapu(k: &Kornyezet, app: &AppWindow, folytatas: Folytatas) -> bool
     }
 }
 
+/// A kilépés kiírhatja-e a memóriás felet. Olyankor a szerkesztő a kiírt felet tölti be, és a
+/// nyitott eszköz még nem alkalmazott módosítása elveszne.
+pub(super) fn memorias_felet_irhat(k: &Kornyezet, app: &AppWindow) -> bool {
+    if mod_most(app) != Mod::Aa {
+        return false;
+    }
+    let (menet, ne) = ALLAS.with(|allas| {
+        let allas = allas.borrow();
+        let ne = allas.ne_kerdezzen_aa.load(Ordering::Relaxed);
+        (allas.aa.clone(), ne)
+    });
+    menet.is_some_and(|menet| match dontes(k.eszkozok(app), &menet, ne) {
+        AaDontes::Nincs => false,
+        AaDontes::Megtart(fel) => fel != kijelolt_fel(app),
+        AaDontes::Kerdes => true,
+    })
+}
+
 /// A választott felet tartja meg. A folytatást visszaadja, ha nincs mit kiírni. Különben a
 /// memóriás fél írása fut, és a folytatás az eredményre vár; ha el sem indul, minden marad.
 pub(super) fn megtart(
