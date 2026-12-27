@@ -514,7 +514,11 @@ fn gyujtemeny_904m_az_idorend_vetitese_a_zart_gyujtemeny_mappajat_is_lejatssza()
             false,
             false,
         );
-        lecsendesit(&mut proba);
+        // a lapozás valós idejű: gyors gépen kevés képkocka után még a régi kártya látszana
+        let vege = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        while std::time::Instant::now() < vege {
+            lecsendesit(&mut proba);
+        }
     }
     assert_eq!(proba.app.global::<IdorendAllapot>().get_nev(), "2025-tel");
 
