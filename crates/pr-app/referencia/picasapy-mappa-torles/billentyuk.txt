@@ -1,0 +1,8 @@
+[torles] billentyu Esc: parbeszed_nyitva=False lemezen=True indexben=True
+[torles] billentyu Enter: parbeszed_nyitva=False lemezen=True indexben=True
+[torles] billentyu Szokoz: parbeszed_nyitva=False lemezen=True indexben=True
+[torles] billentyu Tab,Enter: parbeszed_nyitva=False lemezen=False indexben=False
+[eltavolitas] billentyu Esc: parbeszed_nyitva=False lemezen=True indexben=True
+[eltavolitas] billentyu Enter: parbeszed_nyitva=False lemezen=True indexben=False
+[eltavolitas] billentyu Szokoz: parbeszed_nyitva=False lemezen=True indexben=False
+[eltavolitas] billentyu Tab,Enter: parbeszed_nyitva=True lemezen=True indexben=True

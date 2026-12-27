@@ -422,7 +422,7 @@ fn masodpeldany_szoveg(allapot: &Allapot) -> String {
 }
 
 /// Van-e élő keresés (a PicasaPy `searchText` vizsgálata): az elhagyott mezőszöveg nem számít.
-pub(super) fn kereses_aktiv(app: &AppWindow) -> bool {
+pub(crate) fn kereses_aktiv(app: &AppWindow) -> bool {
     let mezo = app.global::<KeresoAllapot>();
     !mezo.get_mezo_elhagyva() && !mezo.get_szoveg().trim().is_empty()
 }

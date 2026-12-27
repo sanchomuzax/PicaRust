@@ -13,6 +13,13 @@ use crate::fajlmuveletek::nev_bontas;
 use crate::mentes_masolat::eredeti::allapottal;
 use crate::oldalsav::iso_datum_ns;
 
+#[path = "lomtar_mappa.rs"]
+mod mappa;
+pub(crate) use mappa::mappa_kukaba;
+// a Windows-próbák a mappatörlés belső őrét és hibáját is hívják
+#[cfg(all(windows, test))]
+pub(crate) use mappa::{hosszu_utvonal_van, MappaHiba};
+
 fn visszaallithato_sorrend(teszt_kuka: bool, windows: bool) -> bool {
     teszt_kuka || !windows
 }
@@ -355,6 +362,14 @@ fn freedesktop_kuka_mappa() -> Result<PathBuf, String> {
 }
 
 fn freedesktop_kukaba(ut: &Path, kuka_mappa: &Path) -> io::Result<PathBuf> {
+    freedesktop_kukaba_mozgatassal(ut, kuka_mappa, fajl_athelyezes_kuka)
+}
+
+fn freedesktop_kukaba_mozgatassal(
+    ut: &Path,
+    kuka_mappa: &Path,
+    mozgat: impl FnOnce(&Path, &Path) -> io::Result<()>,
+) -> io::Result<PathBuf> {
     let files = kuka_mappa.join("files");
     let info = kuka_mappa.join("info");
     fs::create_dir_all(&files)?;
@@ -365,7 +380,9 @@ fn freedesktop_kukaba(ut: &Path, kuka_mappa: &Path) -> io::Result<PathBuf> {
         .map(|n| n.to_string_lossy().into_owned())
         .filter(|s| !s.is_empty())
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "hiányzó fájlnév"))?;
-    let teljes_ut = fs::canonicalize(ut).unwrap_or_else(|_| ut.to_path_buf());
+    // Szándékos eltérés: a PicasaPy a feloldott utat írja (`fileops/trash.py`), de a Lomtárba maga a
+    // hivatkozás kerül, ezért a visszaállításhoz a hivatkozás saját útja a helyes.
+    let teljes_ut = std::path::absolute(ut).unwrap_or_else(|_| ut.to_path_buf());
     let datum = aktualis_trash_datum();
     let trashinfo_tartalom = format!(
         "[Trash Info]\nPath={}\nDeletionDate={datum}\n",
@@ -373,7 +390,7 @@ fn freedesktop_kukaba(ut: &Path, kuka_mappa: &Path) -> io::Result<PathBuf> {
     );
 
     let (cel_fajl, info_fajl) = egyedi_kuka_hely(&files, &info, &eredeti_nev, &trashinfo_tartalom)?;
-    if let Err(hiba) = fajl_athelyezes_kuka(ut, &cel_fajl) {
+    if let Err(hiba) = mozgat(ut, &cel_fajl) {
         let _ = fs::remove_file(&info_fajl);
         return Err(hiba);
     }

@@ -17,8 +17,13 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::time::Instant;
 
+#[cfg(test)]
+#[path = "mappa_torles_942_felulet_tesztek.rs"]
+mod mappa_torles_942;
 #[path = "konyvtar_valtozas_mappakezelo.rs"]
 mod mappakezelo;
+#[path = "konyvtar_valtozas_mappa.rs"]
+mod mappamuvelet;
 #[path = "konyvtar_valtozas_nezo.rs"]
 mod nezo_atnevezes;
 /// A mentett kizárás szűrője: a közös láthatósági szabály (#662), és a háttérben (linken át)
@@ -27,13 +32,16 @@ mod nezo_atnevezes;
 pub(crate) struct KizarasSzuro {
     szabaly: Lathatosag,
     mappak: HashSet<PathBuf>,
+    /// A programból törölt mappák: a törlés előtt indult bejárás még hozhatja őket (#942).
+    torolt: Vec<PathBuf>,
 }
 
 impl KizarasSzuro {
-    /// Igaz, ha a mappa nem látszik: a legközelebbi bejegyzése kizárás, vagy a háttérben
+    /// Igaz, ha a mappa nem látszik: törölték, a legközelebbi bejegyzése kizárás, vagy a háttérben
     /// kizártnak talált ős alatt áll, és nincs annál mélyebb befoglaló bejegyzése.
     pub(crate) fn erinti(&self, ut: &Path) -> bool {
-        !self.szabaly.latszik(ut)
+        self.torolt.iter().any(|torolt| ut.starts_with(torolt))
+            || !self.szabaly.latszik(ut)
             || ut
                 .ancestors()
                 .find(|os| self.mappak.contains(*os))
@@ -101,6 +109,21 @@ impl Kezelo {
         let Some((valtozasok, mappak)) = self.kizaras_szuro().bejarasbol(valtozasok, mappak) else {
             return;
         };
+        self.mappa_sor.clear();
+        if !mappak.is_empty() {
+            self.indulo.sikeres_mappabetoltes();
+        }
+        self.nezot_megtartva_cserel(app, &valtozasok, mappak, None);
+    }
+
+    /// A képtár cseréje; a nyitott néző megtartja a közben törölt nagy képet.
+    fn nezot_megtartva_cserel(
+        &mut self,
+        app: &AppWindow,
+        valtozasok: &Valtozasok,
+        teljes: Vec<Mappa>,
+        betoltott: Option<&[Mappa]>,
+    ) {
         let torolt_nezett = {
             let allapot = self.allapot.borrow();
             app.get_nezo_nyitva()
@@ -110,11 +133,7 @@ impl Kezelo {
                 .filter(|foto| valtozasok.megszunt_kepek.contains(&foto.ut))
                 .map(|_| (app.get_nezo_cim(), app.get_nezo_kep()))
         };
-        self.mappa_sor.clear();
-        if !mappak.is_empty() {
-            self.indulo.sikeres_mappabetoltes();
-        }
-        self.konyvtarat_cserel(app, &valtozasok, mappak, None);
+        self.konyvtarat_cserel(app, valtozasok, teljes, betoltott);
         if let Some((cim, kep)) = torolt_nezett {
             // a PicasaPy megtartja a törölt nagy képet, ha a sorszámán nem áll másik kép (#718)
             let van_masik = {
@@ -319,6 +338,7 @@ impl Kezelo {
         KizarasSzuro {
             szabaly: oldalsav.lathatosag(),
             mappak,
+            torolt: self.figyelo_olvasas.torolt_jegyzek(),
         }
     }
 
@@ -545,7 +565,7 @@ impl Kezelo {
         self.kijeloles_kozzetetele(app);
         if alkalmazas.racs_frissult || mas_kepek {
             self.modell.ujraepit();
-            crate::helyimenu_felulet::zarj(app); // a megjelölt sorszám elavulhatott
+            crate::helyimenu_felulet::racscsere(app);
         } else {
             for sor in kijeloles_sorai {
                 self.modell.sor_valtozott(sor);
