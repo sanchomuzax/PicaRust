@@ -15,7 +15,7 @@ use crate::{AthelyezesLap, HibasavAllapot, UjMappaAllapot};
 
 type Eredmeny = Result<(), Box<dyn std::error::Error>>;
 
-// a párbeszéd vezérlőinek közepe 1000x680-as ablakban (referencia/picasapy-mappa-tulajdonsag)
+// a párbeszéd vezérlőinek közepe 1000x680-as ablakban (`referencia/picasapy-mappa-tulajdonsag/`)
 const NEV: (f32, f32) = (603.0, 231.0);
 const DATUM: (f32, f32) = (473.0, 265.0);
 const AUTOMATIKUS: (f32, f32) = (615.0, 265.0);
