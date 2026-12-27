@@ -32,6 +32,8 @@ pub struct OlvasasJelzo {
     allapot: Mutex<Olvasas>,
     figyelo_leallt: AtomicBool,
     aktiv_mappa: Mutex<Option<PathBuf>>,
+    /// A programból törölt mappák: a figyelő ezek eltűnt tartalmát nem tartja meg (#942).
+    torolt: Mutex<Vec<PathBuf>>,
     /// A program által írt mappák, amelyeket a figyelő a következő körben újraolvas (#929).
     ujraolvasando: Mutex<Vec<PathBuf>>,
     /// A mappaáthelyezések (#937): amíg a zár él, a figyelő nem lép; a benne álló (régi, új)
@@ -95,6 +97,29 @@ impl OlvasasJelzo {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone()
+    }
+
+    /// A felület a lomtárba helyezés után jelzi a törölt mappát.
+    pub(crate) fn torolt_mappat_jegyez(&self, ut: PathBuf) {
+        let mut torolt = self.torolt.lock().unwrap_or_else(PoisonError::into_inner);
+        if !torolt.contains(&ut) {
+            torolt.push(ut);
+        }
+    }
+
+    /// A jegyzék lemezművelet nélkül, a felület szálának; a visszaállított mappát a figyelő
+    /// következő köre veszi ki belőle.
+    pub(crate) fn torolt_jegyzek(&self) -> Vec<PathBuf> {
+        self.torolt
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    pub(crate) fn torolt_mappak(&self) -> Vec<PathBuf> {
+        let mut torolt = self.torolt.lock().unwrap_or_else(PoisonError::into_inner);
+        torolt.retain(|ut| std::fs::symlink_metadata(ut).is_err());
+        torolt.clone()
     }
 
     /// A figyelő a következő körben a mappát akkor is bejárja, ha csak egyszer olvasta be.

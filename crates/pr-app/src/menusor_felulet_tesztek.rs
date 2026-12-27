@@ -271,7 +271,7 @@ fn a_tiltas_es_a_pipa_a_program_allapotat_koveti() -> Result<(), String> {
         "menuViewThumbCaptionNone menuViewThumbCaptionFilename ",
         "menuViewThumbCaptionCaption menuViewThumbCaptionTags ",
         "menuViewThumbCaptionResolution menuViewSmallThumbnails menuViewNormalThumbnails ",
-        "menuFolderLocate"
+        "menuFolderLocate refresh-thumbnails"
     )));
     // A PicasaPy az Új album sort sehol nem szürkíti: mappa nélkül az OK ad hibát (#602).
     vart_elo.insert("menuFileNewAlbum".to_string());

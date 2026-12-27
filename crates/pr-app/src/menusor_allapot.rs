@@ -49,6 +49,7 @@ pub(super) struct ProgramAllapot {
     pub(super) van_visszavonas: bool,
     /// A rács bélyegmérete a csúszka szerint.
     pub(super) cella_meret: f32,
+    pub(super) mappa_menu: crate::mappa_muveletek::MenuAllapot,
     /// Nyitott effekt paraméterpanelnél a Kép menü tételei szürkék.
     pub(super) param_panel_nyitva: bool,
     /// A nyitott mappa áthelyezhető-e (#937): a PicasaPy `folderMoveEnabled` szabálya.
@@ -119,6 +120,7 @@ impl ProgramAllapot {
             van_masolat: crate::felulet::effektus_vagolap_felulet::van_masolat(),
             van_visszavonas: crate::felulet::effektus_vagolap_felulet::van_visszavonas(),
             cella_meret: app.get_cella_meret(),
+            mappa_menu: crate::mappa_muveletek_felulet::menu_allapot(app),
             param_panel_nyitva: app
                 .global::<crate::EffektAllapot>()
                 .get_param_panel_nyitva(),

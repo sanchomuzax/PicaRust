@@ -82,6 +82,9 @@ mod mappakezelo_felulet;
 mod menusor_felulet;
 // A Nézet menü Kis és Normál indexképek tétele (#528).
 mod indexkep_meret;
+// A mappa törlése, eltávolítása, elrejtése és bélyegképfrissítése (#942).
+mod mappa_muveletek;
+mod mappa_muveletek_felulet;
 mod picasa_atvetel_felulet;
 // A helyi menük felület nélküli adatmodellje.
 pub mod helyimenu;
