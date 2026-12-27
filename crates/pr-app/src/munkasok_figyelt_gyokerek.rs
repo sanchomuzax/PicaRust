@@ -256,6 +256,7 @@ pub(crate) fn indit_mappafigyelot_figyelt_gyokerekkel(
         let volt_aktiv = jelzo
             .aktiv_mappa()
             .is_some_and(|ut| elozo.iter().any(|m| m.ut.starts_with(&ut)));
+        emlek.torolt = jelzo.torolt_mappak();
         emlek.kert_atvetele(jelzo.ujraolvasando_elvesz());
         let valtozott = mappafigyelo_lepes(&gyoker, &gyorstar, &mut elozo, &mut emlek, &ki)?;
         picasa::ures_aktiv_ellenorzese(jelzo, volt_aktiv, &elozo, &ki)?;
@@ -413,6 +414,7 @@ fn bejart_allapot(
             .filter(|mappa| !talalt.contains(&mappa.ut)),
     );
     mappak.sort_by(|bal, jobb| bal.ut.cmp(&jobb.ut));
+    emlek.torolteket_elhagy(&mut mappak);
     let egyszeri_kihagyva = terv
         .kihagyott
         .iter()
