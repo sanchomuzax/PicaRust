@@ -239,7 +239,9 @@ mod atlag_tesztek {
     #[test]
     fn az_atlagos_szin_csatornai_nem_cserelodnek_fel() -> Result<(), String> {
         // eltérő csatornaértékek: csere esetén más szám jönne ki (#935)
-        let mappa = std::env::temp_dir().join(format!("picarust-935-atlag-{}", std::process::id()));
+        let mappa = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../.tmp")
+            .join(format!("picarust-935-atlag-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&mappa);
         std::fs::create_dir_all(&mappa).map_err(|h| h.to_string())?;
         let ut = mappa.join("kep.png");

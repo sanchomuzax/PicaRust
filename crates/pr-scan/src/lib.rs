@@ -422,7 +422,9 @@ mod kezi_sorrend_tesztek {
 
     #[test]
     fn a_kezi_sorrend_ini_bol_jon_es_egy_mappa_nem_jarja_be_az_almappat() -> Result<(), String> {
-        let mappa = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../.tmp").join(format!("picarust-935-scan-{}", std::process::id()));
+        let mappa = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../.tmp")
+            .join(format!("picarust-935-scan-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&mappa);
         std::fs::create_dir_all(mappa.join("al")).map_err(|hiba| hiba.to_string())?;
         for ut in ["b.jpg", "a.jpg", "al/c.jpg"] {
@@ -467,7 +469,9 @@ mod kezi_sorrend_tesztek {
     fn a_beolvasasi_hiba_ures_sorrendje_nem_ragad_a_tarban() -> Result<(), String> {
         use std::fs::File;
 
-        let mappa = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../.tmp").join(format!("picarust-935-cache-{}", std::process::id()));
+        let mappa = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../.tmp")
+            .join(format!("picarust-935-cache-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&mappa);
         std::fs::create_dir_all(&mappa).map_err(|hiba| hiba.to_string())?;
         for nev in ["a.jpg", "b.jpg"] {
@@ -495,11 +499,7 @@ mod kezi_sorrend_tesztek {
         File::options()
             .write(true)
             .open(&ini)
-            .and_then(|fajl| {
-                fajl.set_times(
-                    std::fs::FileTimes::new().set_modified(regi_ido),
-                )
-            })
+            .and_then(|fajl| fajl.set_times(std::fs::FileTimes::new().set_modified(regi_ido)))
             .map_err(|hiba| hiba.to_string())?;
         assert_eq!(nevek(&mappa_beolvas(&mappa).fotok), ["b.jpg", "a.jpg"]);
         assert_eq!(

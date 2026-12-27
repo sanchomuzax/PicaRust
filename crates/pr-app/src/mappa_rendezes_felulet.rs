@@ -301,16 +301,11 @@ pub fn rendezes_es_iras(
     let rendezett: Vec<String> = match mod_ertek {
         // a PicasaPy előbb kézi sorrendet készít, majd azt fordítja meg (#935)
         "reverse" => {
-            let tarolt: Vec<KepSorrendRekord> = sort_folder_blocks(
-                &rekordok,
-                Some("priority"),
-                false,
-                &szinek,
-                &helyek,
-            )
-            .into_iter()
-            .cloned()
-            .collect();
+            let tarolt: Vec<KepSorrendRekord> =
+                sort_folder_blocks(&rekordok, Some("priority"), false, &szinek, &helyek)
+                    .into_iter()
+                    .cloned()
+                    .collect();
             sorted_album(&tarolt, "reverse", false)
                 .map_err(|hiba| hiba.to_string())?
                 .iter()
@@ -355,7 +350,7 @@ fn ini_helyek(mappa: &Path) -> BTreeMap<(String, String), f64> {
 }
 
 /// A PicasaPy dátumkulcsa: EXIF dátum, híján a befagyasztott fájlidő helyi
-/// időben, mikro másodpercre kerekítve. Romlott időnél a lista vége a helye.
+/// időben, a másodperc tört részére kerekítve. Romlott időnél a lista vége a helye.
 fn datum_kulcs(sor: &IndexeltAdat) -> String {
     if let Some(datum) = &sor.felveteli_datum {
         return datum.clone();

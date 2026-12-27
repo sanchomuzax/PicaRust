@@ -291,11 +291,13 @@ mod tesztek {
     #[test]
     fn a_hianyzo_atlagos_szin_indit_es_a_nyers_nem_kap() -> Result<(), String> {
         static SORSZAM: AtomicUsize = AtomicUsize::new(0);
-        let gyoker = std::env::temp_dir().join(format!(
-            "picarust-935-szin-{}-{}",
-            std::process::id(),
-            SORSZAM.fetch_add(1, Ordering::SeqCst)
-        ));
+        let gyoker = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../.tmp")
+            .join(format!(
+                "picarust-935-szin-{}-{}",
+                std::process::id(),
+                SORSZAM.fetch_add(1, Ordering::SeqCst)
+            ));
         let keptar = gyoker.join("keptar");
         std::fs::create_dir_all(&keptar).map_err(|h| h.to_string())?;
         for nev in ["piros.jpg", "kek.jpg", "szurke.jpg", "nyers.cr2"] {
