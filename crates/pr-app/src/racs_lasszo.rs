@@ -348,6 +348,40 @@ mod tesztek {
         Ok(())
     }
 
+    /// A keret a rács határán túl is vág, a cella határán húzott vonal
+    /// csak a határ jobb, illetve alsó oldalán lévő cellát jelöli ki,
+    /// ahogy a PicasaPy szigorú metszése.
+    #[test]
+    fn gumikeret_racson_tul_vag_es_hataron_nem_terjed() -> Result<(), String> {
+        let mut p = Proba::uj(680)?;
+        let c0 = p.cella_kozepe(0)?;
+        let c3 = p.cella_kozepe(3)?;
+        // húzás a rács jobb és alsó határán túlra: minden kép kijelölt,
+        // csoporton kívüli kép nem kerül bele
+        huz(&mut p, c0, (c3.0 + 400.0, c0.1 + 500.0));
+        assert_eq!(p.kijelolt(), [0, 1, 2, 3, 4, 5], "keret a határon túl");
+        // húzás balra és fel a határon túlra sem omlik össze
+        huz(&mut p, (c3.0, c0.1 + 162.0), (10.0, 10.0));
+        assert_eq!(p.kijelolt(), [0, 1, 2, 3, 4, 5], "keret visszafelé");
+        // pontosan a cella határára húzott függőleges vonal csak a
+        // jobb oldali cellát jelöli ki
+        huz(
+            &mut p,
+            (c0.0 + 91.0, c0.1 - 40.0),
+            (c0.0 + 91.0, c0.1 + 40.0),
+        );
+        assert_eq!(p.kijelolt(), [1], "vonal a cella határán");
+        // pontosan a sor határára húzott vízszintes vonal csak az
+        // alsó sort jelöli ki
+        huz(
+            &mut p,
+            (c0.0 - 40.0, c0.1 + 81.0),
+            (c0.0 + 40.0, c0.1 + 81.0),
+        );
+        assert_eq!(p.kijelolt(), [4], "vonal a sor határán");
+        Ok(())
+    }
+
     #[test]
     fn gumikeret_szine_attetszo_es_nem_log_ki_a_racsbol() -> Result<(), String> {
         let mut p = Proba::uj(680)?;
