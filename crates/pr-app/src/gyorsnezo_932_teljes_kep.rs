@@ -8,8 +8,8 @@ use std::sync::mpsc::{self, Receiver, TryRecvError};
 use pr_thumbs::belyegkep::Pixelek;
 use slint::{ComponentHandle, Image};
 
-use crate::racsmodell::{kep_slintbe, Allapot};
 use crate::felulet_generalt::NezoNagyitasAllapot;
+use crate::racsmodell::{kep_slintbe, Allapot};
 use crate::{AppWindow, GyorsNezoAllapot};
 
 /// A teljes kép, a forgatás előtti (vágott) mérettel.

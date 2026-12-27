@@ -1,16 +1,17 @@
 //! A néző képe és tálcavezérlői PicasaPy képkockáihoz mérve (#965).
 
 use super::{foto_iras, VagasProba};
-use crate::munkasok::Foto;
 use crate::felulet_generalt::{MenuAllapot, NezoNagyitasAllapot};
-use crate::kepernyokep::{kepek_osszevetese, picasapy_referencia_fajl};
 use crate::kepernyokep::racs_tesztek::TesztMappa;
+use crate::kepernyokep::{kepek_osszevetese, picasapy_referencia_fajl};
+use crate::munkasok::Foto;
 use image::{ImageFormat, Rgb, RgbImage};
 use slint::ComponentHandle;
 use std::io::Write;
 use std::path::Path;
 
-pub(super) fn a_nezo_illesztett_tenyleges_es_400_szazalekos_kepe_picasapyhoz_merve() -> Result<(), String> {
+pub(super) fn a_nezo_illesztett_tenyleges_es_400_szazalekos_kepe_picasapyhoz_merve(
+) -> Result<(), String> {
     for minta in ["reszletes", "egyszinu"] {
         for magassag in [675, 680, 685] {
             let minta = minta.to_owned();
@@ -53,13 +54,23 @@ fn meres(magassag: u32, minta: &str) -> Result<(), String> {
     let kepterulet_y = proba.app.global::<MenuAllapot>().get_magassag().round() as u32 + 61;
     let vezerlok_x = proba.app.get_nezo_nagyitas_x().round() as u32 - 110;
     let vezerlok_y = ablakmeret.height - 85;
-    let kep_elo = if minta == "reszletes" { "reszletes-" } else { "" };
+    let kep_elo = if minta == "reszletes" {
+        "reszletes-"
+    } else {
+        ""
+    };
 
     for (allapot, ertek) in [("illesztett", 0.0), ("tenyleges", 0.5), ("400", 1.0)] {
         proba.app.global::<NezoNagyitasAllapot>().set_ertek(ertek);
         slint::platform::update_timers_and_animations();
         let kepernyo = proba.rajzol();
-        let kepterulet = kivagas(&kepernyo, kepterulet_x, kepterulet_y, kepterulet_szel, kepterulet_mag);
+        let kepterulet = kivagas(
+            &kepernyo,
+            kepterulet_x,
+            kepterulet_y,
+            kepterulet_szel,
+            kepterulet_mag,
+        );
         if allapot == "400" {
             merosor_maszkolt(
                 &format!("nezo-{allapot}-{magassag}"),
@@ -69,10 +80,10 @@ fn meres(magassag: u32, minta: &str) -> Result<(), String> {
             )?;
         } else {
             merosor(
-            &format!("nezo-{allapot}-{magassag}"),
-            (kepterulet_x, kepterulet_y, kepterulet_szel, kepterulet_mag),
-            &kepterulet,
-            &format!("picasapy-nezo-nagyitas-965/{magassag}-{kep_elo}{allapot}-kep.png"),
+                &format!("nezo-{allapot}-{magassag}"),
+                (kepterulet_x, kepterulet_y, kepterulet_szel, kepterulet_mag),
+                &kepterulet,
+                &format!("picasapy-nezo-nagyitas-965/{magassag}-{kep_elo}{allapot}-kep.png"),
             )?;
         }
 
@@ -106,14 +117,15 @@ fn meres(magassag: u32, minta: &str) -> Result<(), String> {
                 }
             }
         }
-
     }
     Ok(())
 }
 
 fn foto_bajtok_iras(ut: &Path, bajtok: &[u8]) -> Result<Foto, String> {
     std::fs::write(ut, bajtok).map_err(|hiba| hiba.to_string())?;
-    let meret = std::fs::metadata(ut).map_err(|hiba| hiba.to_string())?.len();
+    let meret = std::fs::metadata(ut)
+        .map_err(|hiba| hiba.to_string())?
+        .len();
     Ok(Foto {
         ut: ut.to_path_buf(),
         meret,
@@ -200,8 +212,7 @@ fn merosor_keppel(
     let elteres = kepek_osszevetese(&sajat, &minta, 64)?;
     let sor = format!(
         "FELULETHUSEG: {nev} terulet={x},{y},{kozos_szel}x{kozos_mag} kuszob=64 eltero={}/{}",
-        elteres.eltero_pixel,
-        elteres.osszes_pixel,
+        elteres.eltero_pixel, elteres.osszes_pixel,
     );
     std::io::stdout()
         .write_all(format!("{sor}\n").as_bytes())

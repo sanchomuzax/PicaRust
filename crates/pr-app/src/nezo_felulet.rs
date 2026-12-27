@@ -13,11 +13,11 @@ use super::{
     Kezelo,
 };
 use crate::beallitas_tar::BeallitasIro;
+use crate::felulet_generalt::NezoNagyitasAllapot;
 use crate::munkasok::Eredmeny;
 use crate::racsmodell::{kep_slintbe, Allapot};
 use crate::szerkeszto::Szerkeszto;
 use crate::szerkeszto_munkas::{MintaKeres, SzerkesztoMunkas};
-use crate::felulet_generalt::NezoNagyitasAllapot;
 use crate::{naplo, AppWindow, EffektAllapot, HibasavAllapot, KepalairasAllapot};
 
 #[path = "nezo_meret_figyelo.rs"]

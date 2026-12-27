@@ -1,8 +1,8 @@
 //! A néző nagyítása valódi egéreseményekkel (#965, első szelet).
 
 use super::{foto_iras, VagasProba};
-use crate::kepernyokep::racs_tesztek::TesztMappa;
 use crate::felulet_generalt::{MenuAllapot, NagyitasMuveletek, NezoNagyitasAllapot};
+use crate::kepernyokep::racs_tesztek::TesztMappa;
 use crate::GyorsNezoAllapot;
 use image::{ImageFormat, Rgb, RgbImage};
 use slint::platform::{Key, PointerEventButton, WindowEvent};
@@ -66,15 +66,27 @@ fn nezo_nagyitas_proba(magassag: u32) -> Result<(), String> {
         nagyitas.invoke_lepj(0.1);
         assert_eq!(nagyitas.get_ertek(), 0.5, "a lépés beakad 1:1-nél");
         nagyitas.invoke_lepj(0.05);
-        assert_eq!(nagyitas.get_ertek(), 0.55, "a következő lépés elhagyja 1:1-et");
+        assert_eq!(
+            nagyitas.get_ertek(),
+            0.55,
+            "a következő lépés elhagyja 1:1-et"
+        );
     }
 
     let bal = proba.app.get_nezo_nagyitas_x() - 110.0;
     let zoom_y = proba.app.window().size().height as f32 - 74.0;
     proba.kattint(bal + 18.5, zoom_y);
-    assert_eq!(proba.app.global::<NezoNagyitasAllapot>().get_ertek(), 0.0, "az Illesztés gomb visszaállít");
+    assert_eq!(
+        proba.app.global::<NezoNagyitasAllapot>().get_ertek(),
+        0.0,
+        "az Illesztés gomb visszaállít"
+    );
     proba.kattint(bal + 55.5, zoom_y);
-    assert_eq!(proba.app.global::<NezoNagyitasAllapot>().get_ertek(), 0.5, "a Tényleges méret gomb 1:1-re állít");
+    assert_eq!(
+        proba.app.global::<NezoNagyitasAllapot>().get_ertek(),
+        0.5,
+        "a Tényleges méret gomb 1:1-re állít"
+    );
 
     let csuszka = bal + 110.0;
     proba.kattint(csuszka + 0.75 * 111.0 + 8.0, zoom_y);
@@ -89,7 +101,10 @@ fn nezo_nagyitas_proba(magassag: u32) -> Result<(), String> {
         delta_y: 60.0,
     });
     ablak.dispatch_event(WindowEvent::KeyReleased { text: ctrl });
-    assert!((proba.app.global::<NezoNagyitasAllapot>().get_ertek() - 0.8).abs() < 0.011, "Ctrl+görgő +0,05-öt lép");
+    assert!(
+        (proba.app.global::<NezoNagyitasAllapot>().get_ertek() - 0.8).abs() < 0.011,
+        "Ctrl+görgő +0,05-öt lép"
+    );
 
     proba.app.global::<NezoNagyitasAllapot>().set_ertek(0.5);
     let kepterulet_szel = proba.app.get_nezo_kepterulet_szel();
@@ -99,31 +114,57 @@ fn nezo_nagyitas_proba(magassag: u32) -> Result<(), String> {
     let kozep_y = felso + kepterulet_mag / 2.0;
     let kozep_x = bal + kepterulet_szel / 2.0;
     for _ in 0..4 {
-        huz(ablak, (bal + 4.0, kozep_y), (bal + kepterulet_szel - 4.0, kozep_y));
-        huz(ablak, (kozep_x, felso + 4.0), (kozep_x, felso + kepterulet_mag - 4.0));
+        huz(
+            ablak,
+            (bal + 4.0, kozep_y),
+            (bal + kepterulet_szel - 4.0, kozep_y),
+        );
+        huz(
+            ablak,
+            (kozep_x, felso + 4.0),
+            (kozep_x, felso + kepterulet_mag - 4.0),
+        );
     }
     let max_x = (2400.0 - kepterulet_szel) / 2.0;
     let max_y = (1600.0 - kepterulet_mag) / 2.0;
     {
         let nagyitas = proba.app.global::<NezoNagyitasAllapot>();
-        assert!((nagyitas.get_pan_x() - max_x).abs() <= 2.0, "a húzás a jobb képszélig ér: {} / {max_x}", nagyitas.get_pan_x());
-        assert!((nagyitas.get_pan_y() - max_y).abs() <= 2.0, "a húzás az alsó képszélig ér: {} / {max_y}", nagyitas.get_pan_y());
+        assert!(
+            (nagyitas.get_pan_x() - max_x).abs() <= 2.0,
+            "a húzás a jobb képszélig ér: {} / {max_x}",
+            nagyitas.get_pan_x()
+        );
+        assert!(
+            (nagyitas.get_pan_y() - max_y).abs() <= 2.0,
+            "a húzás az alsó képszélig ér: {} / {max_y}",
+            nagyitas.get_pan_y()
+        );
     }
 
     proba.app.global::<NezoNagyitasAllapot>().set_ertek(0.75);
     proba.app.invoke_nezo_lapozas(1);
-    assert_eq!(proba.app.global::<NezoNagyitasAllapot>().get_ertek(), 0.0, "képváltáskor illesztésre áll");
+    assert_eq!(
+        proba.app.global::<NezoNagyitasAllapot>().get_ertek(),
+        0.0,
+        "képváltáskor illesztésre áll"
+    );
 
     let masodik_kep = mappa.join("b.jpg");
     proba.varj("a második kép megnyitása", |p| {
         p.kezelo.szerkeszto.borrow().foto_ut() == Some(masodik_kep.as_path())
     })?;
     proba.app.global::<NezoNagyitasAllapot>().set_ertek(0.75);
-    proba.app.invoke_szerkeszto_esemeny("crop-enter".into(), 0.0);
+    proba
+        .app
+        .invoke_szerkeszto_esemeny("crop-enter".into(), 0.0);
     proba.varj("a Vágás eszköz megnyitása", |p| {
         p.app.get_szerkeszto_allapot().aktiv_eszkoz == "crop"
     })?;
-    assert_eq!(proba.app.global::<NezoNagyitasAllapot>().get_ertek(), 0.0, "a vágás megnyitásakor illesztésre áll");
+    assert_eq!(
+        proba.app.global::<NezoNagyitasAllapot>().get_ertek(),
+        0.0,
+        "a vágás megnyitásakor illesztésre áll"
+    );
     Ok(())
 }
 
@@ -149,11 +190,8 @@ fn a_24_megapixeles_teljes_kep_hatterszal_kozben_a_nezo_reagal() -> Result<(), S
         p.kezelo.szerkeszto.borrow().eredeti().is_some()
     })?;
 
-    let _orzo = crate::gyorsnezo_932::bekot(
-        &proba.app,
-        &proba.kezelo.allapot,
-        &proba.kezelo.modell,
-    );
+    let _orzo =
+        crate::gyorsnezo_932::bekot(&proba.app, &proba.kezelo.allapot, &proba.kezelo.modell);
     proba.app.global::<NezoNagyitasAllapot>().set_ertek(0.5);
     let hatarido = Instant::now() + Duration::from_secs(3);
     let inditas = Instant::now();
@@ -240,11 +278,7 @@ fn nyitott_pasznazott(nev: &str, magassag: u32) -> Result<PasznazottProba, Strin
     let view_x = proba.app.window().size().width as f32 - view_w;
     let view_y = proba.app.global::<MenuAllapot>().get_magassag() + 60.0;
     let kozep = (view_x + view_w / 2.0, view_y + view_h / 2.0);
-    huz(
-        proba.app.window(),
-        kozep,
-        (kozep.0 + 80.0, kozep.1 + 40.0),
-    );
+    huz(proba.app.window(), kozep, (kozep.0 + 80.0, kozep.1 + 40.0));
     let nagyitas = proba.app.global::<NezoNagyitasAllapot>();
     let pan_x = nagyitas.get_pan_x();
     let pan_y = nagyitas.get_pan_y();
@@ -280,16 +314,14 @@ fn a_vorosszem_nagyitott_pasznazott_kepponton_jelol_regiot() -> Result<(), Strin
         kulon_slint_szal(move || {
             let (_alap, mut proba, kozep, pan_x, pan_y) =
                 nyitott_pasznazott("965-vorosszem-eltolas", magassag)?;
-            proba.app.invoke_szerkeszto_esemeny("redeye-enter".into(), 0.0);
+            proba
+                .app
+                .invoke_szerkeszto_esemeny("redeye-enter".into(), 0.0);
             proba.varj("Vörösszem eszköz", |p| {
                 p.app.get_szerkeszto_allapot().aktiv_eszkoz == "redeye"
                     && p.app.global::<crate::VorosszemAllapot>().get_talalt() >= 0
             })?;
-            huz(
-                proba.app.window(),
-                kozep,
-                (kozep.0 + 60.0, kozep.1 + 40.0),
-            );
+            huz(proba.app.window(), kozep, (kozep.0 + 60.0, kozep.1 + 40.0));
             let regiok = proba.app.global::<crate::VorosszemAllapot>().get_regiok();
             let regio = regiok.row_data(0).ok_or("a kézi régió nem jött létre")?;
             let vart_x = 0.5 - f64::from(pan_x) / 2400.0;
@@ -339,11 +371,7 @@ fn szoveg_nagyitas_proba(magassag: u32) -> Result<(), String> {
     let view_x = proba.app.window().size().width as f32 - view_w;
     let view_y = proba.app.global::<MenuAllapot>().get_magassag() + 60.0;
     let kozep = (view_x + view_w / 2.0, view_y + view_h / 2.0);
-    huz(
-        proba.app.window(),
-        kozep,
-        (kozep.0 + 80.0, kozep.1 + 40.0),
-    );
+    huz(proba.app.window(), kozep, (kozep.0 + 80.0, kozep.1 + 40.0));
     proba.app.invoke_szerkeszto_esemeny("text".into(), 0.0);
     proba.varj("Szöveg eszköz", |p| {
         p.app.get_szerkeszto_allapot().aktiv_eszkoz == "text"
@@ -355,7 +383,10 @@ fn szoveg_nagyitas_proba(magassag: u32) -> Result<(), String> {
     let image_y = kozep.1 - 800.0 + pan_y;
     proba.kattint(image_x + 980.0, image_y + 660.0);
     let szoveg = proba.app.global::<crate::SzovegAllapot>();
-    assert!(szoveg.get_kijelolt(), "a pásztázott felirat marad kijelölve");
+    assert!(
+        szoveg.get_kijelolt(),
+        "a pásztázott felirat marad kijelölve"
+    );
     assert!((szoveg.get_x() - 0.4).abs() < 0.02);
     assert!((szoveg.get_y() - 0.4).abs() < 0.02);
     Ok(())
