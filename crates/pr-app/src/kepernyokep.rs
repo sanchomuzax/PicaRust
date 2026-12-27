@@ -608,7 +608,7 @@ fn rajzol_pufferbe(ablak: &MinimalSoftwareWindow, szel: u32, mag: u32) -> Vec<Rg
     puffer
 }
 
-fn surgos_belyegkepeket_tolt(
+pub(crate) fn surgos_belyegkepeket_tolt(
     ablak: &MinimalSoftwareWindow,
     app: &AppWindow,
     kezelo: &mut Kezelo,

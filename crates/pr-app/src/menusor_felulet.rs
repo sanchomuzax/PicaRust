@@ -108,6 +108,8 @@ pub enum Parancs {
     Poszter,
     /// A mappa áthelyezése (#937); igaz, ha a mappasor vagy a mappafa helyi menüjéből.
     MappaAthelyezes(bool),
+    /// A Mappa tulajdonságai ablak (#968); igaz, ha a mappasor helyi menüjéből.
+    MappaTulajdonsag(bool),
     /// Létrehozás > Beállítás háttérképként… (#930).
     Hatterkep,
 }
@@ -174,6 +176,8 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
         "menuFileAddFolder" | "menuToolsFolderManager" => Some(Parancs::Mappakezelo),
         "menuFileImportFrom" => Some(Parancs::Importalas),
         "menuFolderMove" => Some(Parancs::MappaAthelyezes(false)),
+        "menuFolderEditDescription" => Some(Parancs::MappaTulajdonsag(false)),
+        "folderMenuEditDescription" => Some(Parancs::MappaTulajdonsag(true)),
         "folderMenuMoveFolder" | "hierMenuMoveFolder" => Some(Parancs::MappaAthelyezes(true)),
         "menuToolsDedupManager" => Some(Parancs::DuplikatumKezeles),
         "menuViewProperties"
@@ -287,6 +291,9 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
         Parancs::Hatterkep => !allapot.nezo_nyitva && allapot.van_kijeloles,
         Parancs::MappaAthelyezes(true) => allapot.helyi_mappa_athelyezheto,
         Parancs::MappaAthelyezes(false) => allapot.aktiv_mappa_athelyezheto,
+        // album-nézetben a PicasaPy az album leírását nyitja, az még nincs meg
+        Parancs::MappaTulajdonsag(false) => !allapot.album_nezet && allapot.mappak > 0,
+        Parancs::MappaTulajdonsag(true) => !allapot.nezo_nyitva,
         Parancs::VisszaAKonyvtarba => allapot.nezo_nyitva,
         Parancs::OsszesKijelolese | Parancs::KijelolesMegforditasa => {
             !allapot.nezo_nyitva && allapot.aktiv_mappa_van_kep
@@ -598,6 +605,17 @@ pub(crate) fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
             };
             app.global::<AthelyezesAllapot>()
                 .invoke_mappa_athelyezes_kert(ut);
+        }
+        Parancs::MappaTulajdonsag(helyi) => {
+            let ut = if helyi {
+                app.global::<HelyiMenuAllapot>().get_mappa_ut()
+            } else {
+                megnyitott_mappa(app)
+                    .map(|ut| ut.to_string_lossy().into_owned().into())
+                    .unwrap_or_default()
+            };
+            app.global::<AthelyezesAllapot>()
+                .invoke_mappa_tulajdonsag_kert(ut);
         }
         Parancs::IndexkepMeret(meret) => crate::indexkep_meret::valt(app, meret),
         Parancs::TarsitasValaszto => app.global::<TarsitasAllapot>().invoke_valaszto_kerve(),

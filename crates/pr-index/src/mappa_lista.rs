@@ -8,12 +8,12 @@ use std::fs;
 use std::path::Path;
 
 use pr_ini::IniDocument;
-use rusqlite::{params, Connection, Transaction};
+use rusqlite::{params, Connection, Transaction, TransactionBehavior};
 
 use crate::kepek::{KepAdat, RegiKep};
 use crate::{
     casefold::casefold, lekerdezesi_hiba, mappa_rendezes::MappaRendezesiSor,
-    olvasatlan::olvasatlan_utak, ut_betoltes, Hiba,
+    olvasatlan::olvasatlan_utak, ut_betoltes, Hiba, Index,
 };
 
 /// A mappa ini-fájljai elsőbbségi sorrendben: a régi nevű csak a modern hiányában forrás.
@@ -225,6 +225,33 @@ pub(crate) fn rejtett_besorolas(dokumentum: &IniDocument) -> bool {
         .is_some_and(|ertek| casefold(ertek) == REJTETT_BESOROLAS)
 }
 
+impl Index {
+    /// A `.picasa.ini` kézi mappadátuma ISO napként (a PicasaPy `read_folder_date_override`-ja).
+    pub fn ini_mappadatum(dokumentum: &IniDocument) -> Option<String> {
+        datum_feluliras(dokumentum)
+    }
+
+    /// Egy mappa dátumát a mentett `.picasa.ini` kézi dátumából, annak híján a képekből
+    /// számolja újra (#968). A bejárás nélkül is érvényes; az ismeretlen mappa nem hiba.
+    pub fn mappa_datumot_frissit(&mut self, mappa: &Path) -> Result<(), Hiba> {
+        let kezi = ini_beolvas(mappa)
+            .dokumentum
+            .as_ref()
+            .and_then(datum_feluliras);
+        let tx = self
+            .kapcsolat
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(lekerdezesi_hiba)?;
+        tx.execute(
+            "UPDATE mappak SET datum = ?1 WHERE ut = ?2",
+            params![kezi, crate::ut_bajtok(mappa)],
+        )
+        .map_err(lekerdezesi_hiba)?;
+        szamitott_datumok_kitoltese(&tx)?;
+        tx.commit().map_err(lekerdezesi_hiba)
+    }
+}
+
 pub(crate) fn datum_feluliras(dokumentum: &IniDocument) -> Option<String> {
     let ertek = dokumentum.section("Picasa")?.get("date")?.trim();
     if ervenyes_iso_datum(ertek) {
@@ -383,6 +410,48 @@ mod tesztek {
         for (ut, vart) in [("/a/b", "b"), ("a\\b", "b"), ("/", ""), ("/a/", "")] {
             assert_eq!(mappa_nev(Path::new(ut)), vart, "útvonal: {ut}");
         }
+    }
+
+    #[test]
+    fn a_mappa_datuma_a_mentett_ini_szerint_frissul() -> Result<(), Box<dyn std::error::Error>> {
+        let gyoker = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../.tmp")
+            .join(format!("pr-index-datum-{}", std::process::id()));
+        let mappa = gyoker.join("nyar");
+        std::fs::create_dir_all(&mappa)?;
+        let mut index = crate::Index::megnyit(&gyoker.join("index.sqlite"))?;
+        index.frissit(&[pr_scan::Mappa {
+            ut: mappa.clone(),
+            nev: "nyar".into(),
+            fotok: vec![pr_scan::Foto {
+                ut: mappa.join("a.jpg"),
+                meret: 12,
+                mtime_ns: 34,
+            }],
+        }])?;
+        let datum = |index: &crate::Index| -> Result<Option<String>, crate::Hiba> {
+            Ok(index
+                .mappa_rendezesi_sorok(false)?
+                .into_iter()
+                .find_map(|sor| sor.datum))
+        };
+
+        std::fs::write(mappa.join(".picasa.ini"), "[Picasa]\ndate=45488.000000\n")?;
+        index.mappa_datumot_frissit(&mappa)?;
+        let kezi = datum(&index)?;
+        std::fs::write(mappa.join(".picasa.ini"), "[Picasa]\n")?;
+        index.mappa_datumot_frissit(&mappa)?;
+        let szamolt = datum(&index)?;
+
+        // Windowson a nyitott adatbázisfájl nem törölhető
+        drop(index);
+        std::fs::remove_dir_all(&gyoker)?;
+        assert_eq!(kezi.as_deref(), Some("2024-07-15"));
+        assert!(
+            szamolt.is_some_and(|d| d.starts_with("1970-01-01")),
+            "a törölt kézi dátum helyén a képekből számolt áll"
+        );
+        Ok(())
     }
 
     #[test]
