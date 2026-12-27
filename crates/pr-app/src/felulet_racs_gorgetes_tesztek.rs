@@ -79,9 +79,15 @@ fn az_egerkerek_foka_egy_sort_lep_a_racsban_es_a_szelen_megall() -> Result<(), S
     let mut proba = Proba::hosszu_mappa()?;
     proba.kezelo.utem(&proba.app);
     let sor = proba.app.get_racs_sor_magassag();
+    // a lista tetején felfelé nem mozdul, és nem számít felhasználói görgetésnek
+    proba.app.set_racs_felhasznalo_gorgetett(false);
+    gorget(&mut proba, RACS_BAL + 100.0, RACS_TETEJE + 60.0, 60.0);
+    assert_eq!(proba.app.get_gorgetes(), 0.0);
+    assert!(!proba.app.get_racs_felhasznalo_gorgetett());
     // az üres terület kezelője: a fejlécsor fölött egy valódi fok (60 egység) egy rácssor
     gorget(&mut proba, RACS_BAL + 100.0, RACS_TETEJE + 60.0, -60.0);
     assert_eq!(proba.app.get_gorgetes(), -sor);
+    assert!(proba.app.get_racs_felhasznalo_gorgetett());
     // képen is pontosan egy sor, két átfedő kezelő sem léptet kétszer
     gorget(&mut proba, RACS_BAL + 100.0, RACS_TETEJE + 200.0, -60.0);
     assert_eq!(proba.app.get_gorgetes(), -2.0 * sor);
@@ -93,6 +99,10 @@ fn az_egerkerek_foka_egy_sort_lep_a_racsban_es_a_szelen_megall() -> Result<(), S
     assert!((proba.app.get_gorgetes() + 2.5 * sor).abs() < 0.01);
     gorget(&mut proba, RACS_BAL + 100.0, RACS_TETEJE + 200.0, 600.0);
     assert_eq!(proba.app.get_gorgetes(), 0.0);
+    // lefelé a lista alján áll meg
+    let vege = proba.app.get_racs_magassag() - proba.app.get_racs_tartalom();
+    gorget(&mut proba, RACS_BAL + 100.0, RACS_TETEJE + 200.0, -60_000.0);
+    assert_eq!(proba.app.get_gorgetes(), vege);
     Ok(())
 }
 
@@ -204,13 +214,27 @@ fn a_gorgovel_leptetett_mappa_sora_a_listan_latszik_marad() -> Result<(), String
     for _ in 0..30 {
         gorget(&mut proba, 60.0, y, -60.0);
     }
-    let index = proba.app.get_aktiv_mappa() as f32;
+    let magassag = proba.app.get_oldalsav_magassag();
+    let also = proba.app.get_aktiv_mappa() as f32;
     let felso = -proba.app.get_oldalsav_gorgetes();
-    assert!(index > 25.0, "a léptetés nem jutott le: {index}");
+    assert!(also > 25.0, "a léptetés nem jutott le: {also}");
     assert!(felso > 0.0, "a lista nem gördült");
+    // a lista csak a szélig mozdul (PicasaPy `ensurePaneRowVisible`): a sor alul áll meg
     assert!(
-        index * SOR >= felso && (index + 1.0) * SOR <= felso + proba.app.get_oldalsav_magassag(),
-        "a kijelölt sor nem látszik: {index}. sor, görgetés {felso}"
+        ((also + 1.0) * SOR - (felso + magassag)).abs() <= 0.5,
+        "a kijelölt sor nem az alsó szélen áll: {also}. sor, görgetés {felso}"
+    );
+
+    let lathato = (magassag / SOR) as i32;
+    for _ in 0..lathato + 3 {
+        gorget(&mut proba, 60.0, y, 60.0);
+    }
+    let index = proba.app.get_aktiv_mappa() as f32;
+    let felul = -proba.app.get_oldalsav_gorgetes();
+    assert!(felul < felso, "a lista felfelé nem gördült");
+    assert!(
+        (index * SOR - felul).abs() <= 0.5,
+        "a kijelölt sor nem a felső szélen áll: {index}. sor, görgetés {felul}"
     );
     Ok(())
 }

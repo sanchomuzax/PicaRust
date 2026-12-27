@@ -94,10 +94,13 @@ export component Racs inherits Rectangle {
 
     // PicasaPy `LightboxFeed.qml` (#972): a görgő egy foka egy rácssor, a kisebb érték arányos
     function gorgo-leptet(delta: length) {
-        root.felhasznalo-gorgetett = true;
-        racs.viewport-y = clamp(
-            racs.viewport-y + delta / GorgoAllando.egy-fok * root.racs-sor-magassag,
+        let uj = clamp(racs.viewport-y + delta / GorgoAllando.egy-fok * root.racs-sor-magassag,
             min(0px, racs.height - racs.viewport-height), 0px);
+        // a szélen vagy oldalra mozduló görgő nem görgetés, a program igazítása maradhat
+        if (uj != racs.viewport-y) {
+            root.felhasznalo-gorgetett = true;
+            racs.viewport-y = uj;
+        }
     }
 
     // Saját sorablak-kezelés: a Slint `ListView` eltérő sormagasságnál átlaggal becsli a görgetést,
