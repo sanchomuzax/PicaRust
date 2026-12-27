@@ -126,11 +126,32 @@ pub(crate) fn felirattal_teljes_meretben(kep: RgbImage, blokkok: &[SzovegBlokk])
 
 /// A blokkok a képre rajzolva, a kép és a PicasaPy előnézete arányában álló körvonallal.
 fn felirattal(kep: &RgbImage, blokkok: &[SzovegBlokk], leptek: f64) -> RgbImage {
+    felirattal_betukkel(kep, blokkok, leptek, &crate::szoveg_betuk::mentett_betu)
+}
+
+/// Ugyanaz háttérszálon, a kép saját blokkjaival (a kétképes nézet másik fele, #955): a
+/// betűfájlt megvárja, a `dekodolt` és az `eredeti` méret adja a körvonal arányát.
+pub(crate) fn felirattal_dekodolt_kepre(
+    kep: RgbImage,
+    blokkok: &[SzovegBlokk],
+    dekodolt: (u32, u32),
+    eredeti: (u32, u32),
+) -> RgbImage {
+    let feloldo = crate::szoveg_betuk::mentett_betu_betoltve;
+    felirattal_betukkel(&kep, blokkok, leptek(dekodolt, eredeti), &feloldo)
+}
+
+fn felirattal_betukkel(
+    kep: &RgbImage,
+    blokkok: &[SzovegBlokk],
+    leptek: f64,
+    feloldo: pr_render::szoveg_rajz::BetuFeloldo,
+) -> RgbImage {
     // a tárolt vastagság legfeljebb 1: az előnézetnél nagyobb képen a rajzoló nagyítja
     let kicsi = leptek.min(1.0);
     let nagyitas = leptek.max(1.0) as f32;
     let blokkok: Vec<SzovegBlokk> = blokkok.iter().map(|b| aranyos(b, kicsi)).collect();
-    felirat_egy_reteggel_betukkel(kep, &blokkok, nagyitas, &crate::szoveg_betuk::mentett_betu)
+    felirat_egy_reteggel_betukkel(kep, &blokkok, nagyitas, feloldo)
 }
 
 #[cfg(test)]
