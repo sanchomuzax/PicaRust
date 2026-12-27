@@ -1,0 +1,5 @@
+== foglalt ==
+sorrend: ['moveFolder visszatert', 'masodik keres']
+a masodik keres a mozgatas utan jutott szohoz: True
+a mozgatas a felulet szalat tartotta (ms >= 1000): True
+FolderDialog modality (0 nem modalis, 1 ablak, 2 alkalmazas): 1

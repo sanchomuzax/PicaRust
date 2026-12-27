@@ -649,6 +649,7 @@ pub(crate) fn kep_mentese_pontokkal(
         nyom.ini = Some((eredeti_ini.clone(), elotte));
         let pillanatkep = pillanatkepet_ir(mappa, nev, &eredeti, &adatok, &mut nyom)?;
         let adatai = vissza::MentesAdatai {
+            kep: ut,
             elotte: &eredeti,
             kiirt: &kodolt,
             feliratos,
@@ -663,7 +664,9 @@ pub(crate) fn kep_mentese_pontokkal(
             pont,
         )?;
         let felirat = FeliratSorsa::valaszt(feliratos, uj_masolat);
-        nyom.fajlok.push(allapot);
+        if let Some(allapot) = allapot {
+            nyom.fajlok.push(allapot);
+        }
         let atmeneti = atmeneti_ut(ut);
         nyom.atmeneti = Some(atmeneti.clone());
         uj_fajlba(&atmeneti, &kodolt, Some(adatok.permissions()), None)?;

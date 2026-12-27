@@ -19,7 +19,18 @@ fn kerdes_ujranyitasa(pad: &mut Pad) -> Eredmeny {
 
 #[test]
 fn reszleges_hiba_utan_is_frissul_a_belyegkep_es_urul_a_gyorstar() -> Eredmeny {
-    let mut pad = Pad::uj("vissza-elter", &["kep.jpg"], SZEPIA_FORGATVA)?;
+    reszleges_hiba_utani_frissules("undo", "A visszavonás meghiúsult")
+}
+
+#[test]
+fn a_visszaallitas_reszleges_hibaja_utan_is_frissul_a_belyegkep_es_urul_a_gyorstar() -> Eredmeny {
+    reszleges_hiba_utani_frissules("vissza", "A visszaállítás meghiúsult")
+}
+
+/// A `gomb` művelete az ini-nél elbukik, és a kép visszaírása is: a rács ilyenkor a lemezen
+/// maradt (már eredeti) képet mutatja.
+fn reszleges_hiba_utani_frissules(gomb: &str, mondat: &str) -> Eredmeny {
+    let mut pad = Pad::uj(&format!("elter-{gomb}"), &["kep.jpg"], SZEPIA_FORGATVA)?;
     let kep = pad.mappa.join("kep.jpg");
     let gyorstar = pad.mappa.join("gyorstar");
     let adat = jo(fs::metadata(&kep))?;
@@ -50,26 +61,31 @@ fn reszleges_hiba_utan_is_frissul_a_belyegkep_es_urul_a_gyorstar() -> Eredmeny {
     jo(RgbImage::from_pixel(64, 48, image::Rgb([255, 0, 0])).save(&elotte_gyorstar))?;
     let regi = jo(fs::read(&elotte_gyorstar))?;
 
-    // a visszavonás az ini-nél elbukik, és a kép visszaírása is
+    // a művelet az ini-nél elbukik, és a kép visszaírása is
     kapu::hibat_ker(&kep, Pont::Ini);
     kapu::hibat_ker_hanyadik(&kep, Pont::Atnevezes, 1);
 
     visszaallitas_kerdes_megnyitasa(&mut pad)?;
-    pad.egerrel(pad.vissza_gomb_helye("undo"));
+    pad.egerrel(pad.vissza_gomb_helye(gomb));
     pad.var("megjelent az eltérő állapot hibaablaka", |p| {
         p.lap() == 3
     })?;
     let ablak = pad.proba.app.global::<MentesAllapot>();
     assert_eq!(ablak.get_cim().as_str(), "A fájlművelet nem sikerült");
-    assert!(ablak.get_szoveg().contains("A visszavonás meghiúsult"));
+    let szoveg = ablak.get_szoveg();
+    assert!(szoveg.contains(mondat), "{szoveg}");
     pad.billentyu(Key::Return);
     assert_eq!(pad.lap(), 0);
 
-    assert_ne!(
-        fs::read(&elotte_gyorstar).ok().as_deref(),
-        Some(regi.as_slice()),
-        "a részleges hiba után a régi gyorstárbejegyzés megmaradt"
-    );
+    // a visszavonás a mentés előtti fájlidőt adja vissza, ott a régi kulcs törlendő; a
+    // Visszaállítás új fájlidővel ír, annak nincs elavult bejegyzése
+    if gomb == "undo" {
+        assert_ne!(
+            fs::read(&elotte_gyorstar).ok().as_deref(),
+            Some(regi.as_slice()),
+            "a részleges hiba után a régi gyorstárbejegyzés megmaradt"
+        );
+    }
     var_melegseg(
         &mut pad,
         cella,
@@ -94,6 +110,39 @@ fn a_visszavonas_lemezhibaja_a_picasapy_reszletszoveget_adja() -> Eredmeny {
     assert!(szoveg.starts_with("kep.jpg: "), "{szoveg}");
     assert!(!szoveg.contains("lemezhiba, hiba("), "{szoveg}");
     assert!(szoveg.contains("kért próbahiba"), "{szoveg}");
+    Ok(())
+}
+
+/// A valódi lemezhiba a PicasaPy `[Errno N] ...: 'útvonal'` alakjában, a ténylegesen hibázó
+/// fájl útjával jut a hibaablakba.
+#[test]
+fn a_valodi_lemezhiba_reszlete_errno_alakban_jelenik_meg() -> Eredmeny {
+    let mut pad = Pad::mentett_kijelolve("vissza-errno")?;
+    visszaallitas_kerdes_megnyitasa(&mut pad)?;
+    // az ini helyén mappa áll: a visszavonás valódi operációs rendszeri hibát kap
+    let ini = pad.mappa.join(".picasa.ini");
+    jo(fs::remove_file(&ini))?;
+    jo(fs::create_dir(&ini))?;
+
+    pad.egerrel(pad.vissza_gomb_helye("undo"));
+    pad.var("megjelent a hibaablak", |p| p.lap() == 3)?;
+
+    let ablak = pad.proba.app.global::<MentesAllapot>();
+    let szoveg = ablak.get_szoveg().to_string();
+    // a PicasaPy a ténylegesen hibázó fájl útját írja ki (mérve: ini helyén mappa)
+    if cfg!(windows) {
+        assert!(szoveg.starts_with("kep.jpg: "), "{szoveg}");
+        assert!(!szoveg.contains("Errno"), "{szoveg}");
+        assert!(
+            szoveg.ends_with(&format!("'{}'", ini.display())),
+            "{szoveg}"
+        );
+    } else {
+        assert_eq!(
+            szoveg,
+            format!("kep.jpg: [Errno 21] Is a directory: '{}'", ini.display())
+        );
+    }
     Ok(())
 }
 
