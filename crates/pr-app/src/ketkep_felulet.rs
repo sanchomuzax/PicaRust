@@ -137,6 +137,16 @@ pub(super) fn bekot(
         };
         valaszt(&valasz, &app, gomb);
     });
+    let kiirt = Rc::clone(&k);
+    global.on_mentes_kesz(move |sikeres| {
+        let Some(app) = kiirt.app.upgrade() else {
+            return;
+        };
+        if aa::mentes_eredmenye(&kiirt, &app, sikeres) {
+            let folytatas = ALLAS.with(|allas| allas.borrow_mut().folytatas.take());
+            folytat(&kiirt, &app, folytatas, true);
+        }
+    });
     global.on_kerdez(move |kod| {
         k.app
             .upgrade()
@@ -144,7 +154,14 @@ pub(super) fn bekot(
     });
 }
 
-/// `true`, ha az A/A ablak kérdez, és a hívó várjon; a folytatás a válasszal jön.
+/// Egy szerkesztés mentésének eredménye: ha a megtartott memóriás félé, a kapu folytatódik.
+pub(super) fn mentes_erkezett(app: &AppWindow, sorszam: u64, sikeres: bool) {
+    if aa::ra_var(sorszam) {
+        app.global::<KetkepAllapot>().invoke_mentes_kesz(sikeres);
+    }
+}
+
+/// `true`, ha az A/A kapu feltartja a hívót; a folytatás a válasszal vagy a kiírással jön.
 fn kerdez_kerelem(k: &Kornyezet, app: &AppWindow, kod: i32) -> bool {
     let kep = usize::try_from(kod).ok();
     let folytatas = match (kep, kod) {
@@ -501,16 +518,21 @@ fn valaszt(k: &Kornyezet, app: &AppWindow, gomb: i32) {
     if ne_kerdezzen {
         jelolot_ment(k, kerdes);
     }
-    if kerdes == 3 {
+    let folytatas = if kerdes == 3 {
         let fel = if gomb == 0 { Fel::Elso } else { Fel::Masodik };
-        if !aa::megtart(k, app, fel) {
-            return;
-        }
+        // a memóriás fél kiírása a folytatást az eredményig elteszi
+        folytatas.and_then(|folytatas| aa::megtart(k, app, fel, folytatas))
     } else {
         eszkoz::lezar(k, app, gomb == 0);
-    }
+        folytatas
+    };
+    folytat(k, app, folytatas, kerdes == 3);
+}
+
+/// A kérdés, illetve a megtartott fél kiírása után a félbehagyott lépés.
+fn folytat(k: &Kornyezet, app: &AppWindow, folytatas: Option<Folytatas>, aa_utan: bool) {
     match folytatas {
-        Some(Folytatas::Mod(uj)) if kerdes == 3 => mod_tovabb(k, app, uj),
+        Some(Folytatas::Mod(uj)) if aa_utan => mod_tovabb(k, app, uj),
         Some(Folytatas::Mod(uj)) => mod_alkalmaz(k, app, uj),
         Some(Folytatas::Fokusz) => fokusz_csere(k, app),
         Some(Folytatas::Lapozas(ut, atnevezesek)) => {

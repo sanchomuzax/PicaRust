@@ -529,6 +529,8 @@ fn az_aa_felei_kulon_szerkeszthetok_es_utkozeskor_kerdez_955() -> Result<(), Str
     })
 }
 
+#[path = "ketkep_folytatas_tesztek.rs"]
+mod folytatas;
 #[path = "ketkep_lelet_tesztek.rs"]
 mod lelet;
 #[path = "ketkep_pont8_tesztek.rs"]

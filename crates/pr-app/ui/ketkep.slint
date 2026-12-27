@@ -27,6 +27,8 @@ export global KetkepAllapot {
     callback valasz(int);
     // képváltás (a kép sorszáma) és bezárás (-1) előtt: igaz, ha az A/A ablak kérdez
     callback kerdez(int) -> bool;
+    // a megtartott memóriás fél kiírásának eredménye (igaz: sikerült)
+    callback mentes-kesz(bool);
 
     // a megtalált sorrend: jelölő, gombok, majd körbe (PicasaPy-mérés)
     function kovetkezo(irany: int) {

@@ -577,7 +577,10 @@ fn lelet_1_6_a_program_bezarasa_is_kerdez_955() -> Result<(), String> {
         pad.proba.ablak.dispatch_event(WindowEvent::CloseRequested);
         assert_eq!((pad.ketkep().get_kerdes(), zarasok.get()), (3, 0));
         pad.kattint(AA_BAL);
-        assert_eq!(zarasok.get(), 1, "a válasz után folytatódik a bezárás");
+        // a bezárás a memóriás fél sikeres kiírása után folytatódik
+        let szamlalo = Rc::clone(&zarasok);
+        pad.proba
+            .varj("a bezárás folytatása", move |_| szamlalo.get() == 1)?;
         pad.varj_mentesre("kep-0.jpg", |sorok| sorok == bal.as_slice())?;
 
         // a menü Kilépés tétele is kérdez, a válasz után lép ki
@@ -596,7 +599,9 @@ fn lelet_1_6_a_program_bezarasa_is_kerdez_955() -> Result<(), String> {
             .invoke_valaszt("menuFileExit".into());
         assert_eq!((pad.ketkep().get_kerdes(), zarasok.get()), (3, 1));
         pad.kattint(AA_JOBB);
-        assert_eq!(zarasok.get(), 2, "a válasz után folytatódik a kilépés");
+        let szamlalo = Rc::clone(&zarasok);
+        pad.proba
+            .varj("a kilépés folytatása", move |_| szamlalo.get() == 2)?;
         pad.varj_mentesre("kep-0.jpg", |sorok| sorok == jobb.as_slice())?;
 
         // eltérés nélkül az ablak bezárása nem kérdez
