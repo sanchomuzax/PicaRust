@@ -506,9 +506,13 @@ fn megse_gomb_megszakit_es_a_panel_huzhato() -> Eredmeny {
     );
     proba.kattint(926.0, 314.0, &[]); // a Mégse gomb közepe
     panel_vege(&mut proba)?;
+    // Terhelt gépen a kattintás a háttérszál indulását is megelőzheti: ilyenkor az első mappa
+    // érintetlen. Azt, hogy a megkezdett mappa végigíródik, a `megszakitas_a_meg_nem_kezdett_...`
+    // próba rögzíti.
+    let elso = ini(&mappa);
     assert!(
-        ini(&mappa).contains("sepia=1;sepia=1;"),
-        "az első mappa nem íródott"
+        elso == nagy || elso.contains("sepia=1;sepia=1;"),
+        "az első mappa félbemaradt"
     );
     assert!(
         !ini(&mappa2).contains("sepia"),
