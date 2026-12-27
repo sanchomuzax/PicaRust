@@ -28,16 +28,20 @@ mod exportalt_mappak;
 #[path = "hatterkep_felulet.rs"]
 pub(super) mod hatterkep_felulet;
 use export_felulet::{ExportInditas, ExportUzenet};
-#[path = "athelyezes_felulet_mappa.rs"]
-pub(crate) mod mappa_felulet;
-#[path = "athelyezes_felulet_uj_mappa.rs"]
-mod uj_mappa_ablak;
-use exportalas_beallitas::ExportBeallitasok;
+#[path = "athelyezes_felulet_cel.rs"]
+mod cel_sor;
 #[path = "athelyezes_felulet_ejtes.rs"]
 mod ejtes;
-pub(crate) use ejtes::cel_a_pontban;
+#[path = "athelyezes_felulet_mappa.rs"]
+pub(crate) mod mappa_felulet;
+#[path = "athelyezes_felulet_tulajdonsag.rs"]
+mod tulajdonsag_ablak;
+#[path = "athelyezes_felulet_uj_mappa.rs"]
+mod uj_mappa_ablak;
+pub(crate) use cel_sor::cel_a_pontban;
 #[cfg(test)]
-use ejtes::{sor_a_pontban, Hasab};
+use cel_sor::{sor_a_pontban, Hasab};
+use exportalas_beallitas::ExportBeallitasok;
 
 /// A húzás és a párbeszédek visszahívásai; a döntés az eseménysorban születik, hogy a húzás
 /// előtti kattintás biztosan megelőzze.
@@ -127,6 +131,8 @@ enum Szakasz {
     Lezaras,
     /// Egy mappa áthelyezése (#937); az üzenetei a `mappa_uzenetek` csatornán jönnek.
     MappaAthelyezes,
+    /// A Mappa tulajdonságai ablak (#968) a nyitástól a mentés végéig.
+    Tulajdonsag(Box<tulajdonsag_ablak::Lepes>),
 }
 
 /// Az áthelyezés folyamata; egyszerre egy kérés fut.
@@ -194,6 +200,8 @@ impl Drop for AthelyezesKezelo {
             // a nyitott célválasztóra a kilépés nem vár: a szál a csatorna nélkül nem mozgat
             return;
         }
+        // a tulajdonságok átnevezése (#968) a nyugtájára vár: az eldobott üzenet engedi tovább
+        self.szakasz = Szakasz::default();
         if let Some(szal) = self.szal.take() {
             let _ = szal.join();
         }

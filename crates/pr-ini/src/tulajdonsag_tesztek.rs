@@ -67,3 +67,75 @@ fn ures_mezoknel_nem_keletkezik_ini() -> std::io::Result<()> {
     assert!(!ut.join(".picasa.ini").exists());
     fs::remove_dir_all(&ut)
 }
+
+const MEGLEVO: &str = "[Picasa]\r\nname=x\r\ndate=45485.000000\r\nusemusic=1\r\n\
+                       music=/zene/regi.mp3\r\nlocation=Balaton\r\n";
+
+#[test]
+fn a_meglevo_mappa_mezoi_a_picasapy_alakjaban_irodnak() -> std::io::Result<()> {
+    let ut = mappa("meglevo")?;
+    fs::write(ut.join(".picasa.ini"), MEGLEVO)?;
+
+    mappa_helyszin_ir(&ut, "Tihany")?;
+    mappa_datum_ir(&ut, "2024-07-15")?;
+    mappa_zene_ir(&ut, true, "/zene/uj.mp3")?;
+
+    assert_eq!(
+        fs::read_to_string(ut.join(".picasa.ini"))?,
+        "[Picasa]\r\nname=x\r\ndate=45488.000000\r\nusemusic=1\r\n\
+         music=/zene/uj.mp3\r\nlocation=Tihany\r\n"
+    );
+    assert!(
+        ut.join(".picasa.ini.bak").is_file(),
+        "a PicasaPy menti a régit"
+    );
+    fs::remove_dir_all(&ut)
+}
+
+#[test]
+fn az_ures_ertek_es_a_kikapcsolt_zene_torli_a_kulcsot() -> std::io::Result<()> {
+    let ut = mappa("torles")?;
+    fs::write(ut.join(".picasa.ini"), MEGLEVO)?;
+
+    mappa_helyszin_ir(&ut, "")?;
+    mappa_datum_ir(&ut, "")?;
+    mappa_zene_ir(&ut, false, "")?;
+
+    assert_eq!(
+        fs::read_to_string(ut.join(".picasa.ini"))?,
+        "[Picasa]\r\nname=x\r\n"
+    );
+    fs::remove_dir_all(&ut)
+}
+
+#[test]
+fn a_nev_csak_elteresnel_irodik() -> std::io::Result<()> {
+    let ut = mappa("nev")?;
+    fs::write(ut.join(".picasa.ini"), MEGLEVO)?;
+
+    mappa_nevet_ir(&ut, "x")?;
+    assert!(
+        !ut.join(".picasa.ini.bak").exists(),
+        "egyező névnél nincs írás"
+    );
+
+    mappa_nevet_ir(&ut, "y")?;
+    let tartalom = fs::read_to_string(ut.join(".picasa.ini"))?;
+    assert!(
+        tartalom.starts_with("[Picasa]\r\nname=y\r\n"),
+        "{tartalom:?}"
+    );
+    fs::remove_dir_all(&ut)
+}
+
+#[test]
+fn ini_nelkul_a_torles_nem_hoz_letre_fajlt() -> std::io::Result<()> {
+    let ut = mappa("nincs-ini")?;
+
+    mappa_helyszin_ir(&ut, "")?;
+    mappa_datum_ir(&ut, "")?;
+    mappa_zene_ir(&ut, false, "")?;
+
+    assert!(!ut.join(".picasa.ini").exists());
+    fs::remove_dir_all(&ut)
+}

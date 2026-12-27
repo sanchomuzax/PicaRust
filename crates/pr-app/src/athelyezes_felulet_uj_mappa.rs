@@ -47,6 +47,12 @@ pub(super) fn bekot(app: &AppWindow, felulet_ki: &Sender<FeluletiEsemeny>) {
         let _ = ki.send(FeluletiEsemeny::AthelyezesZeneTallozas);
     });
     mezok.on_datum_jo(|szoveg| uj_mappa::datum_iso(&szoveg).is_some());
+    let ki = felulet_ki.clone();
+    app.global::<AthelyezesAllapot>()
+        .on_mappa_tulajdonsag_kert(move |ut| {
+            let ut = ut.as_str().into();
+            let _ = ki.send(FeluletiEsemeny::MappaTulajdonsagKerelem(ut));
+        });
     let gyenge = app.as_weak();
     mezok.on_naptar_nyit(move || {
         let Some(app) = gyenge.upgrade() else { return };
@@ -115,7 +121,7 @@ impl super::super::Kezelo {
 }
 
 /// A mai nap ISO alakban, a helyi idő UTC-eltérésével.
-fn mai_nap(eltolas_mp: i64) -> String {
+pub(super) fn mai_nap(eltolas_mp: i64) -> String {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .ok()
@@ -194,6 +200,8 @@ impl AthelyezesKezelo {
     fn ablakot_nyit(&mut self, app: &AppWindow, album: bool, datum: &str, ma: &str) {
         let mezok = app.global::<UjMappaAllapot>();
         mezok.set_album_mod(album);
+        mezok.set_meglevo_mappa(false);
+        mezok.set_hiba(Default::default());
         mezok.set_nev(NEVTELEN.into());
         mezok.set_datum(uj_mappa::datum_mezo(datum).into());
         mezok.set_zene_be(false);
@@ -212,7 +220,10 @@ impl AthelyezesKezelo {
     /// A `Tallózás…`: csak bejelölt zenénél, egyszerre egy választóval, külön szálon.
     pub(in super::super) fn zene_tallozas(&mut self, app: &AppWindow) {
         let mezok = app.global::<UjMappaAllapot>();
-        let nyitva = matches!(self.szakasz, Szakasz::UjMappa(_) | Szakasz::UjAlbumAblak(_));
+        let nyitva = matches!(
+            self.szakasz,
+            Szakasz::UjMappa(_) | Szakasz::UjAlbumAblak(_) | Szakasz::Tulajdonsag(_)
+        );
         if !nyitva || !mezok.get_zene_be() || self.zene.fut.is_some() {
             return;
         }
