@@ -332,7 +332,7 @@ pub(super) fn felderites(
     })
 }
 
-pub(super) fn keresesi_kornyezet() -> KeresesiKornyezet {
+pub(crate) fn keresesi_kornyezet() -> KeresesiKornyezet {
     keresesi_kornyezet_forrasbol(
         &|nev| env::var_os(nev).map(|ut| ut.to_string_lossy().into_owned()),
         cfg!(windows),

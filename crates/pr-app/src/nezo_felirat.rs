@@ -112,6 +112,18 @@ pub(crate) fn raeget(kep: RgbImage) -> RgbImage {
     })
 }
 
+/// A teljes méretű kép a megadott feliratokkal, háttérmunkára (a betűfájlt megvárja, #932).
+pub(crate) fn felirattal_teljes_meretben(kep: RgbImage, blokkok: &[SzovegBlokk]) -> RgbImage {
+    if blokkok.is_empty() {
+        return kep;
+    }
+    // a PicasaPy előnézeténél nagyobb képen a rajzoló nagyítja a körvonalat
+    let meret = kep.dimensions();
+    let nagyitas = leptek(meret, meret).max(1.0) as f32;
+    let feloldo = crate::szoveg_betuk::mentett_betu_betoltve;
+    felirat_egy_reteggel_betukkel(&kep, blokkok, nagyitas, &feloldo)
+}
+
 /// A blokkok a képre rajzolva, a kép és a PicasaPy előnézete arányában álló körvonallal.
 fn felirattal(kep: &RgbImage, blokkok: &[SzovegBlokk], leptek: f64) -> RgbImage {
     // a tárolt vastagság legfeljebb 1: az előnézetnél nagyobb képen a rajzoló nagyítja

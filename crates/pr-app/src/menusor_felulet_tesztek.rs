@@ -207,7 +207,7 @@ fn a_menu_legfeljebb_ket_szint_mely_almenut_tartalmaz() {
 
 #[test]
 fn a_fo_ag_bekoti_a_menusort() {
-    assert!(include_str!("felulet.rs").contains("menusor_felulet::bekot(&app)"));
+    assert!(include_str!("felulet_futtat.rs").contains("menusor_felulet::bekot(app)"));
 }
 
 /// A nyitott menüsor engedélyezett, nem almenü tételei és a pipáltak.

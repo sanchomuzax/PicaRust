@@ -11,13 +11,12 @@ use std::sync::{
 use std::time::{Duration, Instant};
 use std::{cell::RefCell, rc::Rc};
 
-use crate::elso_inditas::Kornyezet;
+use crate::beallitas_tar::BeallitasIro;
 use crate::feladat::Sorban;
 use crate::kijeloles::Kijeloles;
 use crate::mappalista_nezet::{RendszerMappak, TaroltBeallitas};
 use crate::munkasok::{self, ArcSzamlalo, Eredmeny, Foto, Mappa, Munka};
 use crate::racsmodell::{Allapot, RacsModell};
-use crate::{beallitas::Beallitas, beallitas_tar::BeallitasIro};
 use crate::{naplo, AppWindow, HibasavAllapot, MappaElem};
 
 #[path = "racs_felulet.rs"]
@@ -55,10 +54,16 @@ pub(crate) mod csoportos_szerkesztes_felulet;
 pub(crate) mod effektus_vagolap_felulet;
 #[path = "felulet_ertesito.rs"]
 mod felulet_ertesito;
+#[path = "felulet_futtat.rs"]
+mod futtatas;
+#[path = "gyorsnezo_indulas.rs"]
+mod gyorsnezo_indulas;
 #[path = "idobelyeg_felulet.rs"]
 pub(crate) mod idobelyeg_felulet;
 #[path = "nezo_felulet.rs"]
 mod nezo_felulet;
+pub(crate) use futtatas::futtat;
+
 /// Az indításkori 1000-230 képpontos rácshoz; az első ütem a valódi szélességre igazít.
 const KEZDO_OSZLOP: usize = 4;
 const MAX_MAPPANKENTI_UTEM: usize = 32;
@@ -76,6 +81,7 @@ pub(crate) struct Kezelo {
     pub(crate) eredmeny_ki: Sender<Eredmeny>,
     pub(crate) munkak: Arc<Sorban<Munka>>,
     pub(crate) gyoker: PathBuf,
+    pub(crate) gyorsinditas: gyorsnezo_indulas::Gyorsinditas,
     pub(crate) gyorstar: Option<PathBuf>,
     /// Az induló kérdés, amíg a beolvasás el nem indult.
     elso_inditas: Option<elso_inditas_felulet::ElsoInditas>,
@@ -194,6 +200,7 @@ impl Kezelo {
             eredmeny_ki,
             munkak,
             gyoker,
+            gyorsinditas: Default::default(),
             gyorstar: gyorstar.clone(),
             elso_inditas: None,
             csak_gyoker: false,
@@ -359,6 +366,7 @@ impl Kezelo {
             self.kijeloles_kozzetetele(app);
         }
         self.racs_utem(app);
+        self.gyorsnezo_utem(app);
         // a rácsütem után: az átméretezés igazítása ne írja felül a fejléchez görgetést (#735)
         let (allapot, betoltes_kesz) = (Rc::clone(&self.allapot), self.kesz_az_indulas());
         self.oldalsav_kezelo
@@ -626,104 +634,6 @@ impl Kezelo {
     }
 }
 
-pub fn futtat(beallitas: &Beallitas) -> Result<(), slint::PlatformError> {
-    let app = AppWindow::new()?;
-
-    let munkak = Arc::new(Sorban::uj());
-    let (eredmeny_ki, eredmeny_be) = mpsc::channel();
-    let magok = std::thread::available_parallelism()
-        .map(|n| n.get())
-        .unwrap_or(2);
-    naplo(&format!("belyegkep-szalak: {magok}"));
-    munkasok::indit_belyegkep_szalak(magok, &munkak, &eredmeny_ki, &beallitas.gyorstar);
-
-    let arc_szamlalo = Arc::new(ArcSzamlalo::default());
-    let arc_ki = munkasok::indit_arckereso(
-        beallitas.modell.clone(),
-        beallitas.gyorstar.join("arcok.tsv"),
-        Arc::clone(&arc_szamlalo),
-    );
-
-    let mut kezelo = Kezelo::uj(
-        &app,
-        beallitas.gyoker.clone(),
-        munkak,
-        (eredmeny_ki.clone(), eredmeny_be),
-        arc_ki,
-        (
-            Some(beallitas.gyorstar.clone()),
-            Some(BeallitasIro::indit(beallitas.gyorstar.clone())),
-        ),
-        &beallitas.felirat_mod,
-    );
-    kezelo.arc_szamlalo = arc_szamlalo;
-    if let Some(munkas) = &kezelo.szerkeszto_munkas {
-        munkas.program_beallitasa(beallitas.modell.clone(), &beallitas.gyorstar);
-    }
-    kezelo.allapotsor(&app);
-    // azonnali beolvasás csak létező parancssori gyökérrel, különben az első indítás kérdése után
-    kezelo.indulj(
-        &app,
-        &beallitas.gyorstar,
-        beallitas.gyoker_megadva.then(|| beallitas.gyoker.clone()),
-        Kornyezet::rendszer,
-    );
-
-    let _mentes = visszahivasok(
-        &app,
-        &kezelo.allapot,
-        &kezelo.oldalsav_kezelo,
-        &eredmeny_ki,
-        &kezelo.felulet_ki,
-        kezelo.sav.prioritas(),
-        (&kezelo.szerkeszto, kezelo.szerkeszto_munkas.clone()),
-    );
-    nezo_felulet::egyeni_aranyok_betoltese(beallitas.gyorstar.clone(), eredmeny_ki.clone());
-    kezelo.inditsd_a_keresot(&app, &beallitas.gyorstar);
-    crate::menusor_felulet::bekot(&app);
-    let _csoportos =
-        csoportos_szerkesztes_felulet::bekot_kezelo(&app, &kezelo, &beallitas.gyorstar);
-    let _effektus = effektus_vagolap_felulet::bekot(&app, &kezelo);
-    crate::figyelmezteto_felulet::bekot(&app, &kezelo.allapot, &beallitas.gyorstar);
-    let _beallitasok = crate::beallitasok_felulet::bekot_kezelo(&app, &kezelo);
-    let _poszter = crate::poszter_felulet::bekot_kezelo(&app, &kezelo);
-    let _picasa_atvetel = crate::picasa_atvetel_felulet::bekot(
-        &app,
-        beallitas.gyoker.clone(),
-        beallitas.gyorstar.clone(),
-        kezelo.oldalsav_kezelo.borrow().iro.clone(),
-        Rc::clone(&kezelo.rejtett_jelszo),
-        {
-            let ki = kezelo.felulet_ki.clone();
-            move || drop(ki.send(FeluletiEsemeny::RejtettJelszoImport))
-        },
-        picasa_ujratoltes_kerese(kezelo.felulet_ki.clone(), beallitas.gyorstar.clone()),
-    );
-    let (ki, tar) = (kezelo.felulet_ki.clone(), beallitas.gyorstar.clone());
-    let iro = kezelo.oldalsav_kezelo.borrow().iro.clone();
-    let _lemezen = crate::lemezen_megkeres_felulet::bekot(&app, &kezelo.allapot, ki, tar, iro);
-    let _tarsitas =
-        crate::megnyitas_ezzel_felulet::bekot(&app, &kezelo.allapot, &beallitas.gyorstar);
-    let (kilepo_iro, kilepo_torles) = kezelo.oldalsav_kezelo.borrow().kilepo_varakozasok();
-    let kilepo_szerkeszto_munkas = kezelo.szerkeszto_munkas.clone();
-    let kilepo_import_varakozas = kezelo.importalas.kilepo_varakozas();
-    let _datumiras = kezelo.idobelyeg.lezaro();
-    let _idozito = crate::mappakezelo_felulet::Kezelo::idozito(&app, beallitas, kezelo);
-    naplo("ablak indul");
-    importalas_felulet::kezelok::esemenyhurokkal_kilepes_importtal(
-        // a bezáráskor még a mezőben álló képaláírás is lemezre megy (#610)
-        || {
-            app.run()
-                .inspect(|()| app.global::<crate::KepalairasAllapot>().invoke_lezaras())
-        },
-        kilepo_iro.as_deref(),
-        kilepo_torles.as_ref(),
-        kilepo_szerkeszto_munkas.as_ref(),
-        Some(&kilepo_import_varakozas),
-    )?;
-    naplo("ablak bezarva");
-    Ok(())
-}
 /// A Picasa-átvétel mentése után a képtár újraolvasását kéri a felület eseménysorától.
 pub(crate) fn picasa_ujratoltes_kerese(
     felulet_ki: Sender<FeluletiEsemeny>,
@@ -787,6 +697,15 @@ mod talca_csuszka_tesztek;
 #[path = "felulet_ures_racs_tesztek.rs"]
 mod ures_racs_tesztek;
 
+#[cfg(test)]
+#[path = "gyorsnezo_932_felulet_tesztek.rs"]
+mod gyorsnezo_932_felulet_tesztek;
+#[cfg(test)]
+#[path = "gyorsnezo_932_leleti_tesztek.rs"]
+mod gyorsnezo_932_leleti_tesztek;
+#[cfg(test)]
+#[path = "gyorsnezo_indulas_tesztek.rs"]
+mod gyorsnezo_indulas_tesztek;
 #[cfg(test)]
 #[path = "menusor_oldalsav_tesztek.rs"]
 mod menusor_oldalsav_tesztek;
