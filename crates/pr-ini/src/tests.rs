@@ -213,7 +213,7 @@ fn a_fejlecet_megtarto_torles_a_kiurulo_szakaszt_nem_veszi_ki() -> Result<(), St
     let document = IniDocument::parse(bajtok).map_err(|hiba| hiba.to_string())?;
     let szoveg = |d: IniDocument| d.serialize().map_err(|hiba| hiba.to_string());
     let megtartva = document
-        .kulcs_torolve_fejlec_marad("a.jpg", "star")
+        .kulcs_torolve_szakaszt_megtartva("a.jpg", "star")
         .map_err(|hiba| hiba.to_string())?;
     assert_eq!(
         szoveg(megtartva)?,

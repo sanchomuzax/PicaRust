@@ -183,7 +183,7 @@ pub(super) fn csillagoz_olvasoval(
         let uj = if !csillagos {
             uj.ertek_beallitva(&nev, "star", "yes")?
         } else if egyetlen {
-            uj.kulcs_torolve_fejlec_marad(&nev, "star")?
+            uj.kulcs_torolve_szakaszt_megtartva(&nev, "star")?
         } else {
             uj.kulcs_torolve(&nev, "star")?
         };
