@@ -1,0 +1,12 @@
+albumkivetel 334 270 332 140
+albumkivetel:removeFromAlbumMessageLabel 340 305 320 17
+albumkivetel:removeFromAlbumRememberCheck 340 334 154 29
+albumkivetel:removeFromAlbumYesButton 432 375 108 29
+albumkivetel:removeFromAlbumNoButton 548 375 47 29
+albumkivetel:removeFromAlbumCancelButton 603 375 57 29
+albumkivetel-tobb 334 270 332 140
+albumkivetel-tobb:removeFromAlbumMessageLabel 340 305 320 17
+albumkivetel-tobb:removeFromAlbumRememberCheck 340 334 154 29
+albumkivetel-tobb:removeFromAlbumYesButton 419 375 121 29
+albumkivetel-tobb:removeFromAlbumNoButton 548 375 47 29
+albumkivetel-tobb:removeFromAlbumCancelButton 603 375 57 29

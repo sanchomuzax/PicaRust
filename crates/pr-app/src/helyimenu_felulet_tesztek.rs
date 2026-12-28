@@ -713,7 +713,7 @@ fn az_albumhoz_adas_es_kivetel_valodi_kattintassal_ini_t_ir() -> Result<(), Stri
             .proba
             .panel_sorai(helyi.proba.tetel(sor.panel, sor.sor)?.almenu))
     };
-    let (alap, ini) = proba_kornyezet(&helyi.proba.app)?;
+    proba_kornyezet(&helyi.proba.app)?;
     helyi
         .proba
         .app
@@ -747,11 +747,13 @@ fn az_albumhoz_adas_es_kivetel_valodi_kattintassal_ini_t_ir() -> Result<(), Stri
         ]
     );
     helyi.proba.billentyuzik("Esc")?;
+    helyi.proba.rajzoltak.borrow_mut().clear();
     helyi
         .proba
         .app
         .global::<HelyiMenuAllapot>()
         .invoke_nezo_kerve(400.0, 300.0);
+    helyi.proba.rajz();
     let panel = helyi.proba.app.global::<HelyiMenuAllapot>().get_panel();
     let sorok = helyi.proba.panel_sorai(panel);
     let almenu = almenut(&sorok, "viewerMenuAddToAlbum")?;
@@ -766,7 +768,7 @@ fn az_albumhoz_adas_es_kivetel_valodi_kattintassal_ini_t_ir() -> Result<(), Stri
         helyi_allapot.get_album_kivetel_kerdes(),
         "a kivétel nem kért megerősítést"
     );
-    helyi.bal_kattint((607.0, 379.0));
+    helyi.bal_kattint((631.0, 389.0));
     assert!(
         !helyi_allapot.get_album_kivetel_kerdes(),
         "a Mégse nem zárta az ablakot"
@@ -776,7 +778,7 @@ fn az_albumhoz_adas_es_kivetel_valodi_kattintassal_ini_t_ir() -> Result<(), Stri
         .contains("albums="));
     let sorok = helyi.menut_nyit(kep_kozepe(0))?;
     helyi.sorra_kattint(&sorok, "contextMenuRemoveFromAlbum")?;
-    helyi.bal_kattint((421.0, 379.0));
+    helyi.bal_kattint((486.0, 389.0));
     let szoveg = ini_var(&ini, &|s| !s.contains("albums="))?;
     assert!(
         !szoveg.contains("albums=") && szoveg.matches("star=yes").count() == 2,
@@ -785,7 +787,7 @@ fn az_albumhoz_adas_es_kivetel_valodi_kattintassal_ini_t_ir() -> Result<(), Stri
     helyi.proba.app.set_aktiv_album("]star".into());
     let sorok = helyi.menut_nyit(kep_kozepe(0))?;
     helyi.sorra_kattint(&sorok, "contextMenuRemoveFromAlbum")?;
-    helyi.bal_kattint((421.0, 379.0));
+    helyi.bal_kattint((486.0, 389.0));
     let szoveg = ini_var(&ini, &|s| !s.contains("star="))?;
     assert!(!szoveg.contains("star="), "{szoveg}");
     std::fs::remove_dir_all(&alap).map_err(|h| h.to_string())

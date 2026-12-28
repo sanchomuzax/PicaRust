@@ -122,12 +122,12 @@ pub struct HelyiMenu {
 ///   két mezőn nem látszik, ezért nincs parancsa.
 pub const MUKODO_TETELEK: &[&str] = &[
     "contextMenuOpen",
-    "contextMenuAddToStarredPhotos",
-    "contextMenuRotateRight",
-    "contextMenuRotateLeft",
     "contextMenuAddToAlbumItem",
+    "contextMenuAddToStarredPhotos",
     "contextMenuNewAlbum",
     "contextMenuRemoveFromAlbum",
+    "contextMenuRotateRight",
+    "contextMenuRotateLeft",
     "contextMenuMove",
     "contextMenuOpenWithApp",
     "contextMenuOpenWithChoose",

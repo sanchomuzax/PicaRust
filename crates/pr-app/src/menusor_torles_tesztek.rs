@@ -6,7 +6,8 @@ fn a_delete_nezetfuggo_es_a_menu_felirata_valt() -> Result<(), String> {
     use crate::gyorsbill::{Nezettipus, ParancsAzonosito};
     for (nezettipus, vart) in [
         (Nezettipus::Mappa, Some(Parancs::LemezrolTorles)),
-        (Nezettipus::Album, None),
+        // albumban a Delete kivesz az albumból, mint a PicasaPy-ban (#990)
+        (Nezettipus::Album, Some(Parancs::AlbumbolKivetel)),
         (Nezettipus::EmberekAlbum, None),
     ] {
         let kotes = KOTESEK
@@ -16,7 +17,7 @@ fn a_delete_nezetfuggo_es_a_menu_felirata_valt() -> Result<(), String> {
         assert_eq!(billentyu_parancsa(kotes), vart, "{nezettipus:?}");
         assert_eq!(
             kotes.parancsazonosito == ParancsAzonosito::LemezrolTorles,
-            vart.is_some(),
+            vart == Some(Parancs::LemezrolTorles),
             "{nezettipus:?}"
         );
     }

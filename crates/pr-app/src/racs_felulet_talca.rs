@@ -17,6 +17,7 @@ impl Kezelo {
             TalcaEsemeny::Csillag => self.talca_csillag(app),
             TalcaEsemeny::AlbumhozAd(token, utak) => self.talca_albumhoz(token, utak),
             TalcaEsemeny::UjAlbum => self.talca_uj_album(app),
+            TalcaEsemeny::KepmenuUjAlbum => self.kepmenu_uj_album(app),
             TalcaEsemeny::Athelyezes(utak, cel) => self.athelyezes.kerelem(utak, cel),
             TalcaEsemeny::AlbumKesz(token, utak, eredmeny) => {
                 if let Err(hiba) = eredmeny {
@@ -124,6 +125,23 @@ impl Kezelo {
         let kepek = self.talca_celkepek(app);
         self.uj_mappaba(app, true);
         self.athelyezes.uj_album_kepei(kepek);
+    }
+
+    /// A kép helyi menüjének „Új album…” sora (PicasaPy `openAddToNewAlbum`, #990): a kijelölt,
+    /// nézőben a látott képpel; a dátum az első kép ideje mínusz egy másodperc.
+    fn kepmenu_uj_album(&mut self, app: &AppWindow) {
+        let kepek = self.talca_celkepek(app);
+        let Some(elso) = kepek.first() else { return };
+        let felvetel = self
+            .allapot
+            .borrow()
+            .felirat_adatok()
+            .get(elso.as_os_str())
+            .and_then(|adat| adat.felveteli_ido.clone());
+        let datum = crate::athelyezes::uj_mappa::album_kezdo_datum(felvetel.as_deref());
+        self.uj_mappaba(app, true);
+        self.athelyezes.uj_album_kepei(kepek);
+        self.athelyezes.uj_album_datum(app, &datum);
     }
 
     /// A megírt mappák újraolvasása: az albumlista és a csillagok a lemez szerint frissülnek.

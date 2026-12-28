@@ -13,6 +13,8 @@ use crate::megnyitas_ezzel_felulet::probamappa::Probamappa;
 use crate::munkasok::{Eredmeny, Foto, Mappa};
 use crate::{AppWindow, AthelyezesAllapot, AthelyezesLap, HibasavAllapot, MenuAllapot};
 
+#[path = "albumtagsag_felulet_tesztek.rs"]
+mod albumtagsag; // a kép menüjének albumtételei (#990) ugyanezekkel a segédekkel
 #[path = "keptalca_lelet_tesztek.rs"]
 mod lelet;
 

@@ -142,6 +142,42 @@ pub fn kezdo_datum(felvetel: Option<&str>, ma: &str) -> String {
         .unwrap_or_else(|| ma.to_owned())
 }
 
+/// Az „Új album…” kezdő dátuma a kép menüjéből (PicasaPy `albumDatum`): a kép ideje mínusz egy
+/// másodperc napja; idő nélkül vagy érvénytelen időnél üres.
+pub fn album_kezdo_datum(felvetel: Option<&str>) -> String {
+    felvetel
+        .and_then(masodperccel_korabbi_nap)
+        .unwrap_or_default()
+}
+
+fn masodperccel_korabbi_nap(felvetel: &str) -> Option<String> {
+    let (datum, ido) = match felvetel.trim().split_once(['T', ' ']) {
+        Some((datum, ido)) => (datum, Some(ido)),
+        None => (felvetel.trim(), None),
+    };
+    if ido.is_some_and(|ido| !ervenyes_ido(ido)) {
+        return None;
+    }
+    let mut reszek = datum.split('-');
+    let (ev, ho, n) = nap(reszek.next()?, reszek.next()?, reszek.next()?)?;
+    // a PicasaPy csak a teljes `óó:pp:mm` alakot olvassa, minden más éjfélnek számít
+    let ejfel_utan = ido.is_some_and(|ido| {
+        ido.as_bytes().get(2) == Some(&b':')
+            && ido.as_bytes().get(5) == Some(&b':')
+            && !ido.starts_with("00:00:00")
+    });
+    if ejfel_utan {
+        return Some(iso((ev, ho, n)));
+    }
+    Some(iso(if n > 1 {
+        (ev, ho, n - 1)
+    } else if ho > 1 {
+        (ev, ho - 1, honap_hossza(ev, ho - 1)?)
+    } else {
+        (ev - 1, 12, 31)
+    }))
+}
+
 /// Hamis, ha az `óó:pp:mm` alakú idő nem létezik; ami nem ilyen alakú, azt a PicasaPy `_IDO`
 /// mintája sem olvassa, az nem hiba.
 fn ervenyes_ido(ido: &str) -> bool {

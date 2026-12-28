@@ -182,7 +182,8 @@ impl Kezelo {
             crate::diavetites_felulet::bekot(app, &allapot, Some(&oldalsav_kezelo), &eredmeny_ki);
         let kereses = KeresesKezelo::uj(app, Rc::clone(&allapot), Rc::clone(&modell));
         let leiras_iro = munkasok::LeirasIro::indit(eredmeny_ki.clone());
-        albumtagsag_felulet::bekot(app, Rc::clone(&allapot), felulet_ki.clone());
+        let iro = oldalsav_kezelo.borrow().iro.clone();
+        albumtagsag_felulet::bekot(app, Rc::clone(&allapot), felulet_ki.clone(), iro);
         let importalas = importalas_felulet::ImportalasKezelo::uj(
             app,
             gyoker.clone(),

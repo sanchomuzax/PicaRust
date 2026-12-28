@@ -57,6 +57,8 @@ pub(crate) enum TalcaEsemeny {
     AlbumhozAd(String, Vec<PathBuf>),
     /// Új album a rács kijelölt képeivel.
     UjAlbum,
+    /// Új album a kép helyi menüjéből, a kijelölt vagy a nézett képpel (#990).
+    KepmenuUjAlbum,
     /// A tálcáról mappára húzott képek.
     Athelyezes(Vec<PathBuf>, PathBuf),
     /// Az albumba írás vége: a token, a képek és a hiba.
@@ -359,6 +361,7 @@ pub(crate) fn menu_parancs(app: &AppWindow, azonosito: &str) {
         "trayMenuProperties" => crate::tulajdonsag_felulet::parancs(app, false),
         "trayAddToStarredPhotosItem" => kuld(TalcaEsemeny::Csillag),
         "trayAddToNewAlbumItem" => kuld(TalcaEsemeny::UjAlbum),
+        "contextMenuNewAlbum" | "viewerMenuNewAlbum" => kuld(TalcaEsemeny::KepmenuUjAlbum),
         _ => {}
     }
 }

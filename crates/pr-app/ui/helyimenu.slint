@@ -3,6 +3,7 @@
 // (MenuAllapot), ezért az Esc, a billentyűtiltás, az almenük és a választás ugyanúgy működik.
 
 import { MenuAllapot, MenuLenyilo, MenuAlmenuk } from "menusor.slint";
+import { MegerositoAblak } from "figyelmezteto.slint";
 
 export global HelyiMenuAllapot {
     // a `MenuAllapot.nyitott` értéke nyitott helyi menünél: a "van nyitott menü" szabályok (Esc,
@@ -51,7 +52,7 @@ export global HelyiMenuAllapot {
     in property <bool> album-kivetel-kerdes: false;
     in property <string> album-kivetel-szoveg;
     in property <string> album-kivetel-gomb;
-    callback album-kivetel-valasz(bool);
+    callback album-kivetel-valasz(bool, bool);
 }
 
 // A teljes ablakot lefedi; csak nyitott helyi menünél van benne bármi. A `parbeszed` rétege csak a
@@ -82,32 +83,24 @@ export component HelyiMenuReteg inherits Rectangle {
         }
         MenuAlmenuk { }
     }
+    // PicasaPy `removeFromAlbumDialog` (ConfirmDialog, #990): a rétege az egész ablakot takarja
     if HelyiMenuAllapot.album-kivetel-kerdes: Rectangle {
-        background: #00000040;
-        TouchArea { }
-        Rectangle {
-            x: (root.width - self.width) / 2; y: (root.height - self.height) / 2;
-            width: 332px; height: 132px; background: #eaeaea;
-            border-width: 1px; border-color: #cdcdcd; border-radius: 2px;
-            Text { x: 6px; y: 7px; height: 16px; vertical-alignment: center;
-                text: "Elemek eltávolítása"; font-weight: 700; color: #1c1b19; }
-            Text { x: 12px; y: 36px; width: 308px; wrap: word-wrap;
-                text: HelyiMenuAllapot.album-kivetel-szoveg; color: #1c1b19; }
-            Rectangle {
-                x: 12px; y: 92px; width: 150px; height: 26px; background: #f5f5f5;
-                border-width: 1px; border-color: #a7a7a7; border-radius: 2px;
-                Text { width: 100%; height: 100%; horizontal-alignment: center;
-                    vertical-alignment: center; color: #1c1b19;
-                    text: HelyiMenuAllapot.album-kivetel-gomb; }
-                TouchArea { clicked => { HelyiMenuAllapot.album-kivetel-valasz(true); } }
-            }
-            Rectangle {
-                x: 226px; y: 92px; width: 94px; height: 26px; background: #f5f5f5;
-                border-width: 1px; border-color: #a7a7a7; border-radius: 2px;
-                Text { width: 100%; height: 100%; horizontal-alignment: center;
-                    vertical-alignment: center; text: "Mégse"; color: #1c1b19; }
-                TouchArea { clicked => { HelyiMenuAllapot.album-kivetel-valasz(false); } }
-            }
+        background: #c8c8c87d;
+        TouchArea { scroll-event(esemeny) => { accept } }
+        // a gomb a felirat szélessége és 10-10 képpont
+        gomb-meret := Text { visible: false; text: HelyiMenuAllapot.album-kivetel-gomb; }
+        MegerositoAblak {
+            x: round((root.width - self.width) / 2 / 1px) * 1px;
+            y: round((root.height - self.height) / 2 / 1px) * 1px;
+            ablak-magassag: root.height;
+            cim: "Elemek eltávolítása";
+            sorok: [HelyiMenuAllapot.album-kivetel-szoveg];
+            balra: true;
+            igen-felirat: HelyiMenuAllapot.album-kivetel-gomb;
+            igen-szelesseg: round(gomb-meret.preferred-width / 1px) * 1px + 20px;
+            igen => { HelyiMenuAllapot.album-kivetel-valasz(true, self.kihagy); }
+            nem => { HelyiMenuAllapot.album-kivetel-valasz(false, false); }
+            megse => { HelyiMenuAllapot.album-kivetel-valasz(false, false); }
         }
     }
 }

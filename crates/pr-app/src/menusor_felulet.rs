@@ -175,7 +175,9 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
         }
         "menuFileExit" => Some(Parancs::Kilepes),
         "menuFileMoveToNewFolder" => Some(Parancs::UjMappaba(false)),
-        "menuFileNewAlbum" | "contextMenuNewAlbum" | "viewerMenuNewAlbum" => Some(Parancs::UjAlbum),
+        "menuFileNewAlbum" => Some(Parancs::UjAlbum),
+        // a kép menüjéből az album a kijelölt (nézőben a látott) képekkel jön létre (#990)
+        "contextMenuNewAlbum" | "viewerMenuNewAlbum" => Some(Parancs::Talca(azonosito.to_owned())),
         "menuFileSave" => Some(Parancs::Mentes),
         "menuFileRevert" | "contextMenuRevert" | "viewerMenuRevert" => Some(Parancs::Visszaallitas),
         "menuFileSaveAs" => Some(Parancs::MentesMasolat(true)),
@@ -189,6 +191,10 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
         "propertiesMenuAdjustTimestamp" => Some(Parancs::IdobelyegBeallitas(true)),
         "contextMenuMove" => Some(Parancs::UjMappaba(true)),
         "contextMenuRemoveFromAlbum" => Some(Parancs::AlbumbolKivetel),
+        // a menüfa mintatétele, amelyből albumonként épül sor: album nélkül nem tesz semmit
+        "contextMenuAddToAlbumItem" | "viewerMenuAddToAlbumItem" => {
+            Some(Parancs::AlbumHozzaadas(String::new()))
+        }
         "menuToolsImportFromPicasa" => Some(Parancs::PicasaAdatImport),
         "menuViewHidden" => Some(Parancs::RejtettKepek),
         "collectionMenuPassword" => Some(Parancs::RejtettJelszoKezeles),
@@ -300,7 +306,7 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
         // a PicasaPy-ban csak a tükrözés billentyűje él
         Parancs::KepJel(p) => !allapot.diavetites_fut || matches!(p, CsoportosParancs::Tukrozes(_)),
         // a jobb kattintás kijelölése a következő ütemben érvényesül, ezért nem feltétel
-        Parancs::AlbumHozzaadas(_) => !allapot.nezo_nyitva,
+        Parancs::AlbumHozzaadas(_) => !allapot.nezo_nyitva || allapot.nezo_van_celkep,
         Parancs::AlbumbolKivetel => allapot.album_nezet && !allapot.nezo_nyitva,
         Parancs::Mappa(azonosito) => crate::mappa_muveletek::menu_muvelet(azonosito)
             .is_some_and(|(muvelet, cel)| allapot.mappa_menu.engedelyezett(muvelet, cel)),

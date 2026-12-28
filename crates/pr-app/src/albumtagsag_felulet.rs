@@ -11,13 +11,16 @@ use std::sync::mpsc::Sender;
 use slint::{ComponentHandle, Model};
 
 use super::racs_felulet::FeluletiEsemeny;
+use crate::beallitas_tar::{BeallitasIro, KULCS_ALBUM_KIVETEL_KIHAGYASA};
 use crate::felulet_generalt::BeallitasokAllapot;
+use crate::mappalista_nezet::TaroltErtek;
 use crate::racsmodell::Allapot;
 use crate::{naplo, AppWindow, HelyiMenuAllapot};
 
 struct Bekotes {
     allapot: Rc<RefCell<Allapot>>,
     ki: Sender<FeluletiEsemeny>,
+    iro: Option<Rc<BeallitasIro>>,
     varo: RefCell<Option<(Vec<PathBuf>, String)>>,
 }
 
@@ -25,17 +28,23 @@ thread_local! {
     static BEKOTES: RefCell<Option<Bekotes>> = const { RefCell::new(None) };
 }
 
-pub(crate) fn bekot(app: &AppWindow, allapot: Rc<RefCell<Allapot>>, ki: Sender<FeluletiEsemeny>) {
+pub(crate) fn bekot(
+    app: &AppWindow,
+    allapot: Rc<RefCell<Allapot>>,
+    ki: Sender<FeluletiEsemeny>,
+    iro: Option<Rc<BeallitasIro>>,
+) {
     BEKOTES.with(|bekotes| {
         *bekotes.borrow_mut() = Some(Bekotes {
             allapot,
             ki,
+            iro,
             varo: RefCell::new(None),
         })
     });
     let gyenge = app.as_weak();
     app.global::<HelyiMenuAllapot>()
-        .on_album_kivetel_valasz(move |igen| {
+        .on_album_kivetel_valasz(move |igen, kihagy| {
             let Some(app) = gyenge.upgrade() else { return };
             app.global::<HelyiMenuAllapot>()
                 .set_album_kivetel_kerdes(false);
@@ -43,10 +52,29 @@ pub(crate) fn bekot(app: &AppWindow, allapot: Rc<RefCell<Allapot>>, ki: Sender<F
                 BEKOTES.with(|b| b.borrow().as_ref().and_then(|b| b.varo.borrow_mut().take()));
             if igen {
                 if let Some((utak, token)) = varo {
+                    if kihagy {
+                        ne_kerdezzen_tobbet(&app);
+                    }
                     indit(utak, token, Vec::new(), false);
                 }
             }
         });
+}
+
+/// A „Ne kérdezze meg újra” jelölő (PicasaPy `removeFromAlbum`): a beállítás azonnal él, és
+/// a háttérben a beállításfájlba is bekerül.
+fn ne_kerdezzen_tobbet(app: &AppWindow) {
+    let beallitasok = app.global::<BeallitasokAllapot>();
+    beallitasok.set_album_kivetel_kerdes_nelkul(true);
+    beallitasok.set_p_album_kivetel_kerdes_nelkul(true);
+    BEKOTES.with(|bekotes| {
+        if let Some(iro) = bekotes.borrow().as_ref().and_then(|b| b.iro.as_ref()) {
+            iro.ment(vec![(
+                KULCS_ALBUM_KIVETEL_KIHAGYASA,
+                TaroltErtek::Logikai(true),
+            )]);
+        }
+    });
 }
 
 fn kijelolt_utak() -> Vec<PathBuf> {
@@ -55,6 +83,21 @@ fn kijelolt_utak() -> Vec<PathBuf> {
             .as_ref()
             .and_then(|b| b.allapot.try_borrow().ok().map(|a| a.kijelolt_utak()))
             .unwrap_or_default()
+    })
+}
+
+/// A hozzáadás célképei: nézőben a látott kép, rácsban a kijelölés (PicasaPy `photoActionRows`).
+fn celkepek(app: &AppWindow) -> Vec<PathBuf> {
+    if !app.get_nezo_nyitva() {
+        return kijelolt_utak();
+    }
+    BEKOTES.with(|b| {
+        b.borrow()
+            .as_ref()
+            .and_then(|b| b.allapot.try_borrow().ok().map(|a| a.nezo_celkep_ut()))
+            .flatten()
+            .into_iter()
+            .collect()
     })
 }
 
@@ -69,7 +112,7 @@ pub(crate) fn hozzaad(app: &AppWindow, token: &str) {
         return;
     }
     indit(
-        kijelolt_utak(),
+        celkepek(app),
         token.to_owned(),
         vec![("name".into(), nev)],
         true,
@@ -91,13 +134,13 @@ pub(crate) fn kivesz(app: &AppWindow) {
     }
     let (szoveg, gomb) = if utak.len() == 1 {
         (
-            "Biztosan kiveszi a kijelölt képet a jelenlegi albumból?".to_owned(),
+            "Biztosan eltávolítja a kijelölt képet a jelenlegi albumból?".to_owned(),
             "Kép eltávolítása",
         )
     } else {
         (
             format!(
-                "Biztosan kiveszi a kijelölt {} képet a jelenlegi albumból?",
+                "Biztosan eltávolítja a kijelölt {} képet a jelenlegi albumból?",
                 utak.len()
             ),
             "Képek eltávolítása",
@@ -210,7 +253,7 @@ pub(crate) fn proba_kornyezet(app: &AppWindow) -> Result<(PathBuf, PathBuf), Str
         .collect();
     allapot.kijeloles_frissit(&[0, 1]);
     let (ki, _be) = std::sync::mpsc::channel();
-    bekot(app, Rc::new(RefCell::new(allapot)), ki);
+    bekot(app, Rc::new(RefCell::new(allapot)), ki, None);
     app.set_albumok(slint::ModelRc::new(slint::VecModel::from(vec![
         crate::AlbumElem {
             token: "alb-nyar".into(),
