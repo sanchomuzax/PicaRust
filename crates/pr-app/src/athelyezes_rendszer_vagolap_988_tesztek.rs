@@ -122,6 +122,40 @@ fn a_fajlkezelobol_masolt_fajl_beillesztheto_es_a_vagolapja_megmarad() -> Eredme
     Ok(())
 }
 
+/// Vegyes vágólapnál a célmappában már ott lévő fájl kimarad: nem készül róla másolat.
+#[test]
+fn vegyes_vagolapnal_a_celmappaban_levo_fajl_kimarad() -> Eredmeny {
+    let mut k = kepernyo("988-rendszer-vegyes")?;
+    let vagolap = hamisat_ad(&mut k);
+    let cel = k.cel.clone();
+    let [helyben, masik] = [cel.join("d.jpg"), k.forras.join("c.jpg")];
+    assert!(helyben.is_file(), "a célmappában ott a kép");
+    ir(
+        &vagolap,
+        format!("copy\n{}\n{}", url(&helyben), url(&masik)).as_bytes(),
+    )?;
+    mappaba(&mut k, &cel)?;
+    let darab = || std::fs::read_dir(&cel).map(|lista| lista.count());
+    let elotte = darab().map_err(|h| h.to_string())?;
+
+    ctrl_billentyu(&mut k, "v");
+    k.var("a beillesztés megerősítése megjelenik", |k| {
+        k.lap() == AthelyezesLap::Megerosites
+    })?;
+    k.valaszol(ATHELYEZES_GOMB);
+    k.var("a másik mappa képe megérkezik", |_| {
+        cel.join("c.jpg").is_file()
+    })?;
+    k.var("a saját lista kiürül", |k| vagolap_db(k) == 0)?;
+
+    assert_eq!(
+        darab().map_err(|h| h.to_string())?,
+        elotte + 1,
+        "csak a másik mappa képéről készülhet másolat"
+    );
+    Ok(())
+}
+
 #[test]
 fn a_sajat_kivagas_beillesztese_utan_a_rendszer_vagolapja_is_kiurul() -> Eredmeny {
     let mut k = kepernyo("988-rendszer-urit")?;

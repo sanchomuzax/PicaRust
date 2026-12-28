@@ -129,7 +129,8 @@ impl AthelyezesKezelo {
                 muvelet,
                 kozonseges_mappacel: true,
             },
-            false,
+            // a célmappában már ott lévő fájl kimarad (PicasaPy `_paste_sources_outside`)
+            true,
         );
     }
 
