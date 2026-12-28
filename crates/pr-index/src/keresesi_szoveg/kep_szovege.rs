@@ -32,13 +32,16 @@ impl Index {
             .kapcsolat
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(lekerdezesi_hiba)?;
-        let mezok = "caption_ini = ?2, keywords_ini = ?3, caption_iptc = ?4, keywords_iptc = ?5";
+        let mezok = "caption_ini = ?2, keywords_ini = ?3, caption_iptc = ?4, \
+                     keywords_iptc = ?5, artist_file = ?6, copyright_file = ?7";
         let ertekek = params![
             kulcs,
             szoveg.caption_ini,
             szoveg.keywords_ini,
             szoveg.caption_iptc,
             szoveg.keywords_iptc,
+            szoveg.artist_file,
+            szoveg.copyright_file,
         ];
         // a szöveges tábla előbb: a sorát a képek táblája azonosítja
         tx.execute(
@@ -50,7 +53,10 @@ impl Index {
         )
         .map_err(lekerdezesi_hiba)?;
         let modosult = tx
-            .execute(&format!("UPDATE kepek SET {mezok} WHERE ut = ?1"), ertekek)
+            .execute(
+                &format!("UPDATE kepek SET {mezok}, exif_words_pending = 0 WHERE ut = ?1"),
+                ertekek,
+            )
             .map_err(lekerdezesi_hiba)?;
         tx.commit().map_err(lekerdezesi_hiba)?;
         Ok(modosult > 0)
@@ -207,6 +213,187 @@ mod tesztek {
         fs::rename(&regi, &uj)?;
         p.index.mappat_athelyez(&regi, &uj)?;
         assert_eq!(p.talalat("nyaralás")?, ["c/masodik.png"]);
+        Ok(())
+    }
+
+    /// JPEG EXIF szerző, szerzői jog és felvételi dátum mezővel az IFD0-ban.
+    fn szerzos_jpeg(szerzo: &str, jog: &str, datum: &str) -> Vec<u8> {
+        let mezok: [(u16, Vec<u8>); 3] = [
+            (306, format!("{datum}\0").into_bytes()),
+            (315, format!("{szerzo}\0").into_bytes()),
+            (33_432, format!("{jog}\0").into_bytes()),
+        ];
+        let adat_kezdet = 8 + 2 + mezok.len() * 12 + 4;
+        let mut tiff = b"II*\0\x08\0\0\0".to_vec();
+        tiff.extend_from_slice(&(mezok.len() as u16).to_le_bytes());
+        let mut eltolas = adat_kezdet;
+        for (cimke, adat) in &mezok {
+            tiff.extend_from_slice(&cimke.to_le_bytes());
+            tiff.extend_from_slice(&2_u16.to_le_bytes());
+            tiff.extend_from_slice(&(adat.len() as u32).to_le_bytes());
+            tiff.extend_from_slice(&(eltolas as u32).to_le_bytes());
+            eltolas += adat.len();
+        }
+        tiff.extend_from_slice(&0_u32.to_le_bytes());
+        for (_, adat) in &mezok {
+            tiff.extend_from_slice(adat);
+        }
+        let mut jpeg = vec![0xff, 0xd8, 0xff, 0xe1];
+        jpeg.extend_from_slice(&((tiff.len() + 8) as u16).to_be_bytes());
+        jpeg.extend_from_slice(b"Exif\0\0");
+        jpeg.extend_from_slice(&tiff);
+        jpeg.extend_from_slice(&JPEG[2..]);
+        jpeg
+    }
+
+    #[test]
+    fn a_szerzo_a_jog_es_a_teljes_datum_keresheto_a_cimke_elotag_nem_szukit() -> Eredmeny {
+        let mut p = Proba::uj()?;
+        let kep = p.kep("a/szerzo.jpg");
+        fs::write(
+            &kep,
+            szerzos_jpeg("Diego Delso", "CC-BY-SA 4.0", "2019:03:01 09:15:00"),
+        )?;
+        p.index.frissit(&pr_scan::fa_beolvas(&p.keptar()))?;
+        for kereses in [
+            "delso",
+            "diego delso",
+            "cc",
+            "sa",
+            "2019:03:01",
+            "2019:03:0",
+            "címke:delso",
+            "címke:naplemente",
+        ] {
+            let vart = if kereses == "címke:naplemente" {
+                "a/elso.jpg"
+            } else {
+                "a/szerzo.jpg"
+            };
+            assert_eq!(p.talalat(kereses)?, [vart], "{kereses}");
+        }
+        // a tag: előtag továbbra is csak a címkéket nézi, az egy jegyű szám nem keresőszó
+        assert!(p.talalat("tag:delso")?.is_empty());
+        assert!(p.talalat("4")?.is_empty());
+
+        // egyetlen kép frissítése az új szerzőt is azonnal kereshető teszi
+        fs::write(
+            &kep,
+            szerzos_jpeg(
+                "Kovács Anna",
+                "Minden jog fenntartva",
+                "2020:01:02 03:04:05",
+            ),
+        )?;
+        assert!(p.index.kep_szoveget_frissit(&kep)?);
+        assert_eq!(p.talalat("kovács")?, ["a/szerzo.jpg"]);
+        assert!(p.talalat("delso")?.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn a_tizenegyes_index_potlasa_es_a_meglevo_oszlop_mellett_is_atall() -> Eredmeny {
+        let mut p = Proba::uj()?;
+        fs::write(
+            p.kep("a/szerzo.jpg"),
+            szerzos_jpeg("Diego Delso", "CC-BY-SA 4.0", "2019:03:01 09:15:00"),
+        )?;
+        p.index.frissit(&pr_scan::fa_beolvas(&p.keptar()))?;
+        // a meglévő 11-es index: nincs szerző oszlop, szűk a kereső tábla
+        p.index.kapcsolat.execute_batch(
+            "DROP TABLE kepek_keresesi_fts;
+             CREATE VIRTUAL TABLE kepek_keresesi_fts USING fts5(
+                 nev, caption_ini, keywords_ini, caption_iptc, keywords_iptc);
+             INSERT INTO kepek_keresesi_fts
+                 (rowid, nev, caption_ini, keywords_ini, caption_iptc, keywords_iptc)
+                 SELECT id, nev_keres, caption_ini, keywords_ini, caption_iptc, keywords_iptc
+                 FROM kepek;
+             ALTER TABLE kepek DROP COLUMN artist_file;
+             ALTER TABLE kepek DROP COLUMN copyright_file;
+             ALTER TABLE kepek DROP COLUMN exif_words_pending;
+             PRAGMA user_version = 11;",
+        )?;
+        p.index = Index::megnyit(&p.mappa.join("index.sqlite"))?;
+        assert!(p.talalat("delso")?.is_empty(), "pótlás előtt nincs találat");
+        p.index.frissit(&pr_scan::fa_beolvas(&p.keptar()))?;
+        assert_eq!(p.talalat("delso")?, ["a/szerzo.jpg"]);
+        assert_eq!(p.talalat("sa")?, ["a/szerzo.jpg"]);
+        let potlando: i64 = p.index.kapcsolat.query_row(
+            "SELECT COUNT(*) FROM kepek WHERE exif_words_pending != 0",
+            [],
+            |sor| sor.get(0),
+        )?;
+        assert_eq!(potlando, 0);
+        // a régi verzióra visszaállított friss index oszlopai már megvannak
+        p.index
+            .kapcsolat
+            .execute_batch("PRAGMA user_version = 11;")?;
+        p.index = Index::megnyit(&p.mappa.join("index.sqlite"))?;
+        p.index.frissit(&pr_scan::fa_beolvas(&p.keptar()))?;
+        assert_eq!(p.talalat("delso")?, ["a/szerzo.jpg"]);
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn olvashatatlan_kepfajlnal_a_potlas_megorzi_a_feliratot_es_a_cimket() -> Eredmeny {
+        use std::os::unix::fs::PermissionsExt;
+
+        let mut p = Proba::uj()?;
+        p.index.kapcsolat.execute(
+            "UPDATE kepek SET exif_words_pending = 1, keywords_iptc = ?1 \
+             WHERE nev_keres = 'elso.jpg'",
+            rusqlite::params![r#"["part"]"#],
+        )?;
+        let elso = p.kep("a/elso.jpg");
+        fs::set_permissions(&elso, fs::Permissions::from_mode(0o000))?;
+        let eredmeny = p.index.frissit(&pr_scan::fa_beolvas(&p.keptar()));
+        fs::set_permissions(&elso, fs::Permissions::from_mode(0o644))?;
+        eredmeny?;
+        // a meglévő felirat és címke nem törlődik, a sor pótlásra vár
+        assert_eq!(p.talalat("naplemente")?, ["a/elso.jpg"]);
+        assert_eq!(p.talalat("tag:part")?, ["a/elso.jpg"]);
+        let potlando: i64 = p.index.kapcsolat.query_row(
+            "SELECT exif_words_pending FROM kepek WHERE nev_keres = 'elso.jpg'",
+            [],
+            |sor| sor.get(0),
+        )?;
+        assert_eq!(potlando, 1);
+        Ok(())
+    }
+
+    #[test]
+    fn cimkemodositas_utan_a_friss_talalat_az_uj_cimket_adja() -> Eredmeny {
+        let mut p = Proba::uj()?;
+        assert_eq!(p.talalat("tag:balaton")?, ["a/masodik.png"]);
+        fs::write(
+            p.keptar().join("a/.picasa.ini"),
+            "[masodik.png]\r\ncaption=Csónakázás\r\nkeywords=tengerpart\r\n",
+        )?;
+        assert!(p.index.kep_szoveget_frissit(&p.kep("a/masodik.png"))?);
+        assert_eq!(p.talalat("tag:tengerpart")?, ["a/masodik.png"]);
+        assert!(p.talalat("tag:balaton")?.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn a_photo_kizaro_evvel_ugyanazt_adja_mint_a_picasapy_probaja() -> Eredmeny {
+        let mut p = Proba::uj()?;
+        let datumok = "2019:03:01 2019:03:02 2019:03:03 2019:03:04 2019:03:05 2019:03:06 \
+                       2019:03:07 2014:11:01 2014:11:02 2014:11:03 2009:05:08 2021:01:03 \
+                       2021:12:20";
+        for (szam, datum) in datumok.split_whitespace().enumerate() {
+            fs::write(
+                p.kep(&format!("a/photo_{:02}.jpg", szam + 1)),
+                szerzos_jpeg("Diego Delso", "CC-BY-SA 4.0", &format!("{datum} 09:15:00")),
+            )?;
+        }
+        p.index.frissit(&pr_scan::fa_beolvas(&p.keptar()))?;
+        assert_eq!(p.talalat("photo")?.len(), 13);
+        // pontosan a hét 2019-es kép esik ki
+        let maradt: Vec<String> = (8..=13).map(|n| format!("a/photo_{n:02}.jpg")).collect();
+        assert_eq!(p.talalat("photo -2019")?, maradt);
+        assert_eq!(p.talalat("2019:03:01")?, ["a/photo_01.jpg"]);
         Ok(())
     }
 }

@@ -6,7 +6,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-pub const SHEMA_VERZIO: i64 = 11;
+pub const SHEMA_VERZIO: i64 = 12;
 const ALBUMDATUM_TABLA: &str = "CREATE TABLE album_timeline_dates (
     token TEXT PRIMARY KEY NOT NULL,
     date TEXT NOT NULL
@@ -134,6 +134,50 @@ pub(super) fn schema_migral(kapcsolat: &mut Connection) -> Result<(), rusqlite::
         }
         tx.commit()?;
     }
+    if tarolt_verzio(kapcsolat)? == 11 {
+        // a kereső a szerzőt és a szerzői jogot is találja (#1061): új oszlopok,
+        // szélesebb FTS, a régi képsorok jelölve, hogy a következő bejárás pótolja
+        let tx = kapcsolat.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        if tarolt_verzio(&tx)? == 11 {
+            // az oszlopok meglétét is nézi, ahogy a 7-ről 8-ra lépés: a régi
+            // verziót a friss indexből gyártó próbák az új oszlopokat megtartják
+            let oszlopok = tabla_oszlopok(&tx, "kepek")?;
+            for (nev, sql) in [
+                (
+                    "artist_file",
+                    "ALTER TABLE kepek ADD COLUMN artist_file TEXT;",
+                ),
+                (
+                    "copyright_file",
+                    "ALTER TABLE kepek ADD COLUMN copyright_file TEXT;",
+                ),
+                (
+                    "exif_words_pending",
+                    "ALTER TABLE kepek ADD COLUMN exif_words_pending \
+                     INTEGER NOT NULL DEFAULT 0;",
+                ),
+            ] {
+                if !oszlopok.iter().any(|oszlop| oszlop.0 == nev) {
+                    tx.execute_batch(sql)?;
+                }
+            }
+            tx.execute_batch(
+                "UPDATE kepek SET exif_words_pending = 1 WHERE kind = 'photo';
+                 DROP TABLE IF EXISTS kepek_keresesi_fts;
+                 CREATE VIRTUAL TABLE kepek_keresesi_fts USING fts5(
+                     nev, caption_ini, keywords_ini, caption_iptc, keywords_iptc,
+                     artist_file, copyright_file);
+                 INSERT INTO kepek_keresesi_fts
+                     (rowid, nev, caption_ini, keywords_ini, caption_iptc, keywords_iptc,
+                      artist_file, copyright_file)
+                     SELECT id, nev_keres, caption_ini, keywords_ini,
+                            caption_iptc, keywords_iptc, artist_file, copyright_file
+                     FROM kepek;",
+            )?;
+            tx.pragma_update(None, "user_version", 12)?;
+        }
+        tx.commit()?;
+    }
     Ok(())
 }
 
@@ -224,6 +268,14 @@ fn szerkezet_ervenyes(kapcsolat: &Connection) -> Result<bool, rusqlite::Error> {
             ),
             ("caption_iptc".to_string(), "TEXT".to_string(), false, 0),
             ("keywords_iptc".to_string(), "TEXT".to_string(), false, 0),
+            ("artist_file".to_string(), "TEXT".to_string(), false, 0),
+            ("copyright_file".to_string(), "TEXT".to_string(), false, 0),
+            (
+                "exif_words_pending".to_string(),
+                "INTEGER".to_string(),
+                true,
+                0,
+            ),
         ];
     let helyi_ures_albumok_ervenyes = tabla_oszlopok(kapcsolat, "local_empty_albums")?
         == vec![
@@ -249,7 +301,8 @@ fn szerkezet_ervenyes(kapcsolat: &Connection) -> Result<bool, rusqlite::Error> {
         && kapcsolat
             .prepare(
                 "SELECT rowid, nev, caption_ini, keywords_ini, caption_iptc, \
-                 keywords_iptc FROM kepek_keresesi_fts LIMIT 0",
+                 keywords_iptc, artist_file, copyright_file \
+                 FROM kepek_keresesi_fts LIMIT 0",
             )
             .is_ok()
         && kapcsolat
@@ -397,13 +450,17 @@ pub(super) fn schema_letrehoz(kapcsolat: &mut Connection) -> Result<(), crate::H
             exif_lon REAL,
             first_seen_mtime_ns INTEGER,
             caption_iptc TEXT,
-            keywords_iptc TEXT
+            keywords_iptc TEXT,
+            artist_file TEXT,
+            copyright_file TEXT,
+            exif_words_pending INTEGER NOT NULL DEFAULT 0
          );
          {HELYI_URES_ALBUMOK_TABLA}
          {SZIN_TABLA}
          CREATE INDEX kepek_mappa ON kepek(mappa);
          CREATE VIRTUAL TABLE kepek_keresesi_fts USING fts5(
-            nev, caption_ini, keywords_ini, caption_iptc, keywords_iptc);
+            nev, caption_ini, keywords_ini, caption_iptc, keywords_iptc,
+            artist_file, copyright_file);
          {ALBUMKERESO_TABLAK}
          {ARC_TABLAK}
          PRAGMA user_version = {SHEMA_VERZIO};"
@@ -530,7 +587,7 @@ mod tesztek {
         let verzio: i64 = kapcsolat
             .query_row("PRAGMA user_version", [], |sor| sor.get(0))
             .map_err(|hiba| hiba.to_string())?;
-        assert_eq!(verzio, 11);
+        assert_eq!(verzio, 12);
         let nev: String = kapcsolat
             .query_row(
                 "SELECT nev FROM albumok_kereses WHERE token = 'nyar'",
