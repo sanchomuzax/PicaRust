@@ -85,6 +85,8 @@ pub(super) struct RetouchPiszkozat {
     elonezet_forras: Option<(f64, f64)>,
     /// A nézet nagyítása; a felület minden eseménynél frissíti.
     nagyitas: f64,
+    /// A felhasználói nagyítás; 0: még nem jött, az illesztett nézet.
+    nezet_nagyitas: f64,
 }
 
 impl Szerkeszto {
@@ -246,12 +248,18 @@ impl Szerkeszto {
         };
     }
 
+    /// A felhasználói nagyítás az illesztett nézethez képest (#965).
+    pub(crate) fn retouch_nezet_nagyitas(&mut self, szorzo: f64) {
+        self.retouch_piszkozat.nezet_nagyitas = szorzo;
+    }
+
     fn retouch_folt_keszitese(&self, cel: (f64, f64), forras: (f64, f64)) -> RetouchFolt {
         let rovidebb = f64::from(self.forras_meret.0.min(self.forras_meret.1).max(1));
         // A képernyő sugara max(3, 100 * ecset * nagyítás), a forrásképi
         // sugár ennek a nagyítással osztott értéke (#615).
-        let nagyitas = self.retouch_piszkozat.nagyitas;
-        let nagyitas = if nagyitas > 0.0 { nagyitas } else { 1.0 };
+        let pozitiv = |ertek: f64| if ertek > 0.0 { ertek } else { 1.0 };
+        let nagyitas = pozitiv(self.retouch_piszkozat.nagyitas)
+            * pozitiv(self.retouch_piszkozat.nezet_nagyitas);
         let kepernyo_sugar = (100.0 * self.retouch_ecset() * nagyitas).max(3.0);
         let sugar = (kepernyo_sugar / nagyitas / rovidebb).min(1.0);
         RetouchFolt { cel, forras, sugar }
@@ -546,6 +554,21 @@ mod tesztek {
         szerkeszto.retouch_megnyitasa();
         assert_eq!(szerkeszto.retouch_csuszka(), 0.0);
         assert_eq!(szerkeszto.retouch_ecset(), 0.0);
+        Ok(())
+    }
+
+    #[test]
+    fn tdd965_a_legkisebb_folt_sugara_a_latott_nagyitassal_szamol() -> Result<(), String> {
+        let mut szerkeszto = nyitott();
+        szerkeszto.retouch_csuszka_allitasa(0.0);
+        szerkeszto.retouch_ablak_merete(508.0, 424.0, 0);
+        // illesztve 0,5, kétszeres nagyítással 1:1: a 3 képpontos minimum 3 forrásképpont
+        szerkeszto.retouch_nezet_nagyitas(2.0);
+        assert_eq!(szerkeszto.retouch_kattintas(0.5, 0.5), None);
+        let elonezet = szerkeszto
+            .retouch_kattintas(0.25, 0.5)
+            .ok_or("folt nagyított nézetben")?;
+        assert!(elonezet.ends_with("03d7;"), "sugár 3 képpont: {elonezet}");
         Ok(())
     }
 

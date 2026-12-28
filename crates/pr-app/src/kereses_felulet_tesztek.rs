@@ -28,6 +28,9 @@ const VARAKOZAS: Duration = Duration::from_secs(15);
 #[path = "kereses_kijeloles_tesztek.rs"]
 mod kijelolessel;
 
+#[path = "racs_billentyu_kep_tesztek.rs"]
+mod racs_billentyu_kep;
+
 #[path = "kereses_picasa_tesztek.rs"]
 mod picasa;
 
@@ -588,6 +591,32 @@ fn szures_kozben_a_ctrl_end_az_utolso_talalatos_mappahoz_gorget() -> Result<(), 
     p.ctrl(Key::End);
     // a harmadik mappában nincs találat: az utolsó látszó mappa fejléce jön felülre
     assert_eq!(p.app.get_gorgetes(), p.utolso_mappa_gorgetese()?);
+    Ok(())
+}
+
+#[test]
+fn szures_kozben_a_shift_nyil_a_latott_sorrendben_bovit() -> Result<(), String> {
+    let mut p = Proba::uj("szurt-nyil")?;
+    p.kattint(CSILLAG);
+    p.var(&["Tenger-reggel.png", "hegy.png"])?;
+    rajz(&p.ablak);
+
+    p.billentyu(Key::RightArrow.into());
+    p.kezelo.utem(&p.app);
+    assert_eq!(p.kezelo.kijeloles.kijelolt(), [5]);
+    let ablak = p.app.window();
+    ablak.dispatch_event(WindowEvent::KeyPressed {
+        text: Key::Shift.into(),
+    });
+    ablak.dispatch_event(WindowEvent::KeyPressed {
+        text: Key::RightArrow.into(),
+    });
+    ablak.dispatch_event(WindowEvent::KeyReleased {
+        text: Key::Shift.into(),
+    });
+    p.kezelo.utem(&p.app);
+    // a hegy.png azonosítója kisebb, mégis a második: a találatok sorrendje számít
+    assert_eq!(p.kezelo.kijeloles.kijelolt(), [5, 4]);
     Ok(())
 }
 

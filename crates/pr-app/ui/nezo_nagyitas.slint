@@ -1,0 +1,67 @@
+// A néző és a gyorsnéző közös nagyítási képlete és léptetése.
+export global NagyitasMuveletek {
+    public pure function vezerlo-lathato(nezo-nyitva: bool, aktualis-video: bool, eszkoz: string) -> bool {
+        nezo-nyitva && !aktualis-video && eszkoz != "crop"
+    }
+
+    public pure function skala-ertekbol(ertek: float, tenyleges: float) -> float {
+        let t = clamp(ertek, 0, 1);
+        let r = max(0.01, tenyleges);
+        t < 0.5
+            ? 1 + (pow(2, 2 * t) - 1) * (r - 1)
+            : r * pow(2, 4 * (t - 0.5))
+    }
+
+    public pure function lepett-ertek(ertek: float, delta: float) -> float {
+        let regi = clamp(ertek, 0, 1);
+        let uj = clamp(regi + delta, 0, 1);
+        regi != 0.5 && (regi - 0.5) * (uj - 0.5) < 0 ? 0.5 : uj
+    }
+
+    // nincs rács: a finom görgetés összegyűlik; csak a lebegőpontos maradék tűnik el
+    public pure function vagott-ertek(ertek: float) -> float {
+        let t = clamp(ertek, 0, 1);
+        abs(t) < 0.0001 ? 0 : abs(t - 0.5) < 0.0001 ? 0.5 : abs(t - 1) < 0.0001 ? 1 : t
+    }
+
+    // ezek megnyitáskor illesztett nézetet kérnek (PicasaPy `forceFitFilters`)
+    public pure function illesztest-ker(kulcs: string) -> bool {
+        kulcs == "tilt" || kulcs == "radblur" || kulcs == "radsat" || kulcs == "linblur"
+            || kulcs == "dir_tint" || kulcs == "radtint" || kulcs == "dir_sat"
+            || kulcs == "dir_brite" || kulcs == "dir_sharp"
+    }
+}
+
+// A rendes néző normalizált nagyítása és eltolása.
+export global NezoNagyitasAllapot {
+    in-out property <float> ertek: 0;
+    in-out property <length> pan-x: 0px;
+    in-out property <length> pan-y: 0px;
+    // a `NagyithatoKep` kirajzolt mérete: ehhez készül a szűrt kicsinyítés
+    in-out property <length> rajz-szel: 0px;
+    in-out property <length> rajz-mag: 0px;
+
+    // a csúszka folytonos, a beakadás csak a léptetésé (PicasaPy `setZoomValue`)
+    public function allit(ertek: float) {
+        self.ertek = NagyitasMuveletek.vagott-ertek(ertek);
+        if (self.ertek == 0) {
+            self.pan-x = 0px;
+            self.pan-y = 0px;
+        }
+    }
+
+    public function lepj(delta: float) {
+        self.allit(NagyitasMuveletek.lepett-ertek(self.ertek, delta));
+    }
+
+    public function illeszt() {
+        self.ertek = 0;
+        self.pan-x = 0px;
+        self.pan-y = 0px;
+    }
+
+    // az eltolás megmarad, a kép szélére a NagyithatoKep vágja (PicasaPy `zoomActual`)
+    public function tenyleges-meret() {
+        self.ertek = 0.5;
+    }
+}
