@@ -474,7 +474,7 @@ pub(super) fn bekot_visszahivasok(
         }
         // rejtett nézett képnél a sáv közepén álló kép lesz kijelölve, mint a PicasaPy-ban (#718)
         let nezet_id = ketkep_felulet::bezarasi_kep(&app, &a.borrow());
-        // nyitott néző nélkül ez az Esc a könyvtárban: a kijelölést törli
+        // nyitott néző nélkül a kijelölést törli; a rács Escape-je nem jut ide (#1039)
         if nezo_nyitva {
             if let Some(id) = nezet_id {
                 let _ = esc_ki.send(FeluletiEsemeny::KepKattintas(id, false, false));

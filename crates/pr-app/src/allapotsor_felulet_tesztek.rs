@@ -159,8 +159,7 @@ fn egerkattintas_a_racsban_a_sav_koveti_a_kijelolest() -> Result<(), String> {
     assert_eq!(proba.kijelolt(), [0]);
     assert_eq!(sav(&proba), mert_egy("felulet_0")?);
     // kijelölés nélkül: a teljes nézet, nem a kattintott mappa
-    proba.kezelo.kijeloles = crate::kijeloles::Kijeloles::uj();
-    proba.kezelo.kijeloles_frissites(&proba.app);
+    proba.kijeloles_nelkul();
     assert_eq!(sav(&proba), mert("felulet_keptar")?);
     Ok(())
 }

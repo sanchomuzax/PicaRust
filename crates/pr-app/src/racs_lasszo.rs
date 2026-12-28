@@ -140,6 +140,15 @@ mod tesztek {
 
     use crate::felulet_generalt::KeresoAllapot;
 
+    impl Proba {
+        /// Elengedi a kijelölést; az Escape a rácson nem törli (PicasaPy, #1039).
+        pub(in crate::felulet) fn kijeloles_nelkul(&mut self) {
+            self.kezelo.kijeloles = crate::kijeloles::Kijeloles::uj();
+            self.kezelo.kijeloles_frissites(&self.app);
+            self.kezelo.utem(&self.app);
+        }
+    }
+
     fn mutato(p: &mut Proba, x: f32, y: f32) {
         p.app.window().dispatch_event(WindowEvent::PointerMoved {
             position: LogicalPosition::new(x, y),
@@ -499,6 +508,7 @@ mod tesztek {
     #[test]
     fn gumikeret_kozben_az_escape_a_keresesbol_kilep() -> Result<(), String> {
         let mut p = Proba::uj(680)?;
+        p.kep_kattintas(0, &[])?;
         let kereso = p.app.global::<KeresoAllapot>();
         kereso.set_csillag_aktiv(true);
         let kilepes = std::rc::Rc::new(std::cell::Cell::new(0));
@@ -513,6 +523,19 @@ mod tesztek {
         assert_eq!(kilepes.get(), 1, "az Escape nem lépett ki a keresésből");
         let utana = keppont(&mut p, 850, 320);
         assert!(utana[2] - utana[0] < 30, "a keret megmaradt: {utana:?}");
+        p.kezelo.utem(&p.app);
+        assert_eq!(p.kijelolt(), [0], "a húzás előtti kijelölés");
+        // a gomb még nyomva van: a mozgás és a felengedés sem éleszti újra a keretet
+        mutato(&mut p, 890.0, 440.0);
+        let utana = keppont(&mut p, 850, 320);
+        assert!(utana[2] - utana[0] < 30, "a keret újraéledt: {utana:?}");
+        enged(&mut p, 890.0, 440.0);
+        assert_eq!(p.kijelolt(), [0]);
+        // az új húzás a mostani kijelölésből indul
+        nyom(&mut p, 700.0, 300.0);
+        mutato(&mut p, 900.0, 450.0);
+        let uj = keppont(&mut p, 850, 320);
+        assert!(uj[2] - uj[0] > 35, "az új húzásnak van kerete: {uj:?}");
         enged(&mut p, 900.0, 450.0);
         Ok(())
     }
