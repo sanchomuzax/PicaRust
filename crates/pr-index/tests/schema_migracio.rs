@@ -48,7 +48,10 @@ fn elozo_verziot_keszit(fajl: &Path, verzio: i64, album_tabla_torles: bool) -> R
     kapcsolat
         .execute_batch(
             "ALTER TABLE kepek DROP COLUMN caption_iptc;
-             ALTER TABLE kepek DROP COLUMN keywords_iptc;",
+             ALTER TABLE kepek DROP COLUMN keywords_iptc;
+             ALTER TABLE kepek DROP COLUMN artist_file;
+             ALTER TABLE kepek DROP COLUMN copyright_file;
+             ALTER TABLE kepek DROP COLUMN exif_words_pending;",
         )
         .map_err(|hiba| hiba.to_string())?;
     if album_tabla_torles {
