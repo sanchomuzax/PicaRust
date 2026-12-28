@@ -101,6 +101,18 @@ pub(crate) fn betu_erkezett(app: &AppWindow) {
     }
 }
 
+/// A néző képébe most beégetett blokkok, a nagyított, teljes felbontású képhez (#965).
+pub(crate) fn beegetett_blokkok() -> Vec<SzovegBlokk> {
+    BEEGETES.with(|allapot| {
+        let a = allapot.borrow();
+        if a.elonezet {
+            Vec::new()
+        } else {
+            a.blokkok.clone()
+        }
+    })
+}
+
 /// A forgatás előtti kép a mentett feliratokkal.
 pub(crate) fn raeget(kep: RgbImage) -> RgbImage {
     BEEGETES.with(|allapot| {

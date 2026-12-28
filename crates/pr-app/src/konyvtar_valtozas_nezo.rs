@@ -24,6 +24,7 @@ impl Kezelo {
         }
         app.set_nezo_cim(foto.ut.display().to_string().into());
         self.szerkeszto.borrow_mut().atnevezve(*id, &foto.ut);
+        crate::nezo_megjelenitett::atnevez(*id, &foto.ut);
         super::super::nezo_felulet::szoveg_atnevezve(regi_ut, &foto.ut);
     }
 }
