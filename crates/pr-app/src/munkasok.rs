@@ -184,6 +184,10 @@ pub enum Eredmeny {
         generacio: u64,
         kep: Option<Pixelek>,
     },
+    /// A diavetítés alatt lemezre írt csillag vagy forgatás (#987).
+    DiavetitesModositva(PathBuf, Option<i32>, Option<bool>),
+    /// A sérült képek figyelmeztetésből elindított elrejtése (#987).
+    SerultElrejtve(Vec<PathBuf>, Option<String>),
     Indulo(Result<InduloAdat, String>),
     InduloBeallitas(InduloBeallitas),
     RejtettJelszo(crate::gyujtemeny_jelszo::Valasz),

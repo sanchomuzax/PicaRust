@@ -5,15 +5,19 @@ import { DuplikatumGorgetsav } from "duplikatum.slint";
 import { PicasaGomb } from "parbeszed-elemek.slint";
 
 export global FigyelmeztetoAllapot {
-    // 0 nincs, 1 írásvédett mappa, 2 lemezhiba, 3 a láncőr elutasítása, 4 külső felülírás
+    // 0 nincs, 1 írásvédett mappa, 2 lemezhiba, 3 a láncőr elutasítása, 4 külső felülírás, 5 sérült kép
     in-out property <int> ablak;
     in property <[string]> sorok;
     in property <[float]> szelessegek;
     // a felülírt képek sorai a 4. ablakban
     in property <[string]> nevek;
+    // a sérült képek nevei az 5. ablakban (PicasaPy brokenPhotoDialog)
+    in property <[string]> serult-nevek;
     // minden mentési hiba növeli: a még meglévő párbeszéd is elölről indul, fókusszal
     in property <int> nyitas;
     callback visszaallit();
+    callback serult-elrejt();
+    callback serult-elvet();
 }
 
 // A PicasaPy `PicasaButton` zöld (`accent`) változata; letiltva halvány.
@@ -343,12 +347,155 @@ component FelulirasAblak inherits FocusScope {
     }
 }
 
+// A sérült kép elrejtését felajánló párbeszéd (PicasaPy `brokenPhotoDialog`): a szöveg balra
+// igazított, a három gomb felirata és szélessége a futó PicasaPy-ról mért.
+component SerultKepAblak inherits FocusScope {
+    in property <[string]> nevek;
+    in property <length> ablak-magassag;
+    in-out property <bool> kihagy: false;
+    // 0 maga a párbeszéd, 1 a jelölő, 2 Fájlok elrejtése, 3 Ne rejtse el, 4 Mégse
+    in-out property <int> fokusz: 0;
+    callback elrejt();
+    callback elvet();
+
+    width: 332px;
+    height: uzenet.preferred-height + 94px;
+    property <bool> fel-keppont: mod(floor((root.ablak-magassag - self.height) / 1px), 2) == 1;
+    property <length> jelolo-y: uzenet.preferred-height + (root.fel-keppont ? 25px : 26px);
+
+    function nyom() {
+        if (self.fokusz == 1) {
+            self.kihagy = !self.kihagy;
+        } else if (self.fokusz == 2) {
+            self.elrejt();
+        } else if (self.fokusz == 3 || self.fokusz == 4) {
+            self.elvet();
+        }
+    }
+    key-pressed(esemeny) => {
+        if (esemeny.text == Key.Escape) {
+            self.elvet();
+        } else if (esemeny.text == Key.Tab || esemeny.text == Key.Backtab) {
+            let vissza = esemeny.text == Key.Backtab || esemeny.modifiers.shift;
+            let hely = self.fokusz == 0 ? (vissza ? 0 : 3) : self.fokusz - 1;
+            self.fokusz = mod(hely + (vissza ? 3 : 1), 4) + 1;
+        } else if (esemeny.text == Key.Space) {
+            self.nyom();
+        } else if (esemeny.text == Key.Return && self.fokusz >= 2) {
+            self.nyom();
+        }
+        accept
+    }
+    init => { self.focus(); }
+
+    Rectangle {
+        background: #eaeaea;
+        border-width: 1px;
+        border-color: #cdcdcd;
+        border-radius: 2px;
+    }
+    TouchArea { }
+    uzenet := VerticalLayout {
+        x: 6px;
+        y: root.fel-keppont ? 6px : 7px;
+        width: 320px;
+        height: self.preferred-height;
+        for sor in root.nevek: Text {
+            width: 320px;
+            height: 17px;
+            vertical-alignment: center;
+            text: sor;
+            color: #1c1b19;
+        }
+    }
+    Rectangle {
+        x: 12px;
+        y: root.jelolo-y;
+        width: 14px;
+        height: 14px;
+        border-width: 1px;
+        border-color: root.fokusz == 1 ? #698697 : #b8b8b8;
+        background: #ffffff;
+        Rectangle {
+            x: 1px;
+            y: 1px;
+            width: 12px;
+            height: 1px;
+            background: #ededed;
+        }
+        if root.kihagy: Rectangle {
+            x: 1px;
+            y: 1px;
+            width: 12px;
+            height: 12px;
+            for magassag[i] in [5, 6, 7, 6, 5, 4, 3, 2]: Rectangle {
+                x: (2 + i) * 1px;
+                y: magassag * 1px;
+                width: 1px;
+                height: 2px;
+                background: #83a7bd;
+            }
+        }
+    }
+    Text {
+        x: 32px;
+        y: root.jelolo-y - 1px;
+        height: 17px;
+        vertical-alignment: center;
+        text: "Ne kérdezze meg újra";
+        color: #1c1b19;
+    }
+    TouchArea {
+        x: 6px;
+        y: root.jelolo-y - 7px;
+        width: 154px;
+        height: 29px;
+        clicked => { root.kihagy = !root.kihagy; }
+    }
+    ZoldGomb {
+        x: 65px;
+        y: root.height - 35px;
+        width: 104px;
+        height: 29px;
+        felirat: "Fájlok elrejtése";
+        kattintva => { root.elrejt(); }
+    }
+    PicasaGomb {
+        x: 177px;
+        y: root.height - 35px;
+        width: 84px;
+        height: 29px;
+        felirat: "Ne rejtse el";
+        kattintva => { root.elvet(); }
+    }
+    PicasaGomb {
+        x: 269px;
+        y: root.height - 35px;
+        width: 57px;
+        height: 29px;
+        felirat: "Mégse";
+        kattintva => { root.elvet(); }
+    }
+    if root.fokusz >= 2: Fokuszkeret {
+        x: root.fokusz == 2 ? 65px : root.fokusz == 3 ? 177px : 269px;
+        y: root.height - 35px;
+        width: root.fokusz == 2 ? 104px : root.fokusz == 3 ? 84px : 57px;
+        height: 29px;
+    }
+}
+
 // A főablak fölé kerülő modális réteg; a párbeszéden kívüli kattintás bezár (Qt `closePolicy`).
 export component FigyelmeztetoReteg inherits Rectangle {
     background: #c8c8c87d;
 
     TouchArea {
-        clicked => { FigyelmeztetoAllapot.ablak = 0; }
+        clicked => {
+            if (FigyelmeztetoAllapot.ablak == 5) {
+                FigyelmeztetoAllapot.serult-elvet();
+            } else {
+                FigyelmeztetoAllapot.ablak = 0;
+            }
+        }
         // a görgő sem jut a mögöttes rácsra
         scroll-event(esemeny) => { accept }
     }
@@ -387,5 +534,19 @@ export component FigyelmeztetoReteg inherits Rectangle {
             FigyelmeztetoAllapot.ablak = 0;
         }
         bezar => { FigyelmeztetoAllapot.ablak = 0; }
+    }
+    if FigyelmeztetoAllapot.ablak == 5: SerultKepAblak {
+        x: round((root.width - self.width) / 2 / 1px) * 1px;
+        y: floor((root.height - self.height) / 2 / 1px) * 1px;
+        ablak-magassag: root.height;
+        nevek: FigyelmeztetoAllapot.serult-nevek;
+        property <int> nyitas: FigyelmeztetoAllapot.nyitas;
+        changed nyitas => {
+            self.focus();
+            self.fokusz = 0;
+            self.kihagy = false;
+        }
+        elrejt => { FigyelmeztetoAllapot.serult-elrejt(); }
+        elvet => { FigyelmeztetoAllapot.serult-elvet(); }
     }
 }

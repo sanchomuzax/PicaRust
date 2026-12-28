@@ -396,7 +396,7 @@ fn nyitott_eszkoz_mellett_is_hat_a_forgatas_a_tukrozes_es_a_csillag() -> Eredmen
             .lines()
             .filter_map(|sor| sor.strip_prefix(&elotag).map(str::to_owned))
             .collect();
-        assert_eq!(sorok.len(), 3, "{eszkoz}: hiányos a referencia");
+        assert_eq!(sorok.len(), 5, "{eszkoz}: hiányos a referencia");
         std::thread::spawn(move || eszkoz_mellett(eszkoz, esemeny, &sorok))
             .join()
             .map_err(|_| format!("{eszkoz}: a próba elszállt"))??;
@@ -542,11 +542,24 @@ fn a_serult_kep_is_forgathato_tukrozheto_es_csillagozhato() -> Eredmeny {
     Ok(())
 }
 
-/// A gyorsnézőben a billentyűk a gombokkal felváltva is a lemez állapotára építenek, és a
-/// látható Csillag gomb azonnal átszíneződik.
+/// A gyorsnézőben a billentyűk a valódi egérrel kattintott forgatógombokkal felváltva is a
+/// lemez állapotára építenek, és a látható Csillag gomb azonnal átszíneződik (három magasságon).
 #[test]
 fn a_gyorsnezoben_a_billentyuk_es_a_gombok_egyutt_is_jok() -> Eredmeny {
-    let mut k = kornyezet("987-gyorsnezo", &["forgatas_jobbra"])?;
+    for magassag in [675_u32, 680, 685] {
+        std::thread::spawn(move || gyorsnezo_egergombbal(magassag))
+            .join()
+            .map_err(|_| format!("a gyorsnéző próba elszállt ({magassag}px)"))??;
+    }
+    Ok(())
+}
+
+fn gyorsnezo_egergombbal(magassag: u32) -> Eredmeny {
+    let mut k = kornyezet(&format!("987-gyorsnezo-{magassag}"), &["forgatas_jobbra"])?;
+    k.proba
+        .ablak
+        .set_size(slint::PhysicalSize::new(1000, magassag));
+    utemek(&mut k.proba, 2);
     let _gyorsnezo = crate::gyorsnezo_932::bekot(
         &k.proba.app,
         &k.proba.kezelo.allapot,
@@ -555,6 +568,9 @@ fn a_gyorsnezoben_a_billentyuk_es_a_gombok_egyutt_is_jok() -> Eredmeny {
     let mappa = k.mappa("forgatas_jobbra");
     k.proba.app.global::<GyorsNezoAllapot>().set_aktiv(true);
     k.nezoben_kep("forgatas_jobbra", "a.jpg")?;
+    let meret = k.proba.ablak.size();
+    let bal = (meret.width as f32 - 1024.0) / 2.0;
+    let alap = meret.height as f32 - 800.0;
     let forgatas_utan = |k: &mut Kornyezet, negyedes: i32| {
         let vart = format!("[a.jpg]\r\nrotate=rotate({negyedes})\r\nbackuphash=X\r\n");
         varj_inire(&mut k.proba, &mappa, Some(&vart))?;
@@ -564,20 +580,183 @@ fn a_gyorsnezoben_a_billentyuk_es_a_gombok_egyutt_is_jok() -> Eredmeny {
     };
     nyom(&mut k.proba, "ctrl+r");
     forgatas_utan(&mut k, 1)?;
-    k.proba.app.global::<GyorsNezoAllapot>().invoke_forgatas(1);
+    k.proba.kattint(bal + 668.0 + 14.0, alap + 744.0 + 9.5, &[]);
     forgatas_utan(&mut k, 2)?;
     nyom(&mut k.proba, "ctrl+r");
     forgatas_utan(&mut k, 3)?;
+    k.proba.kattint(bal + 639.0 + 14.0, alap + 744.0 + 9.5, &[]);
+    forgatas_utan(&mut k, 2)?;
 
-    // a Csillag gomb az 1000x680-as ablakban (a gyorsnéző eszköztára a kerethez igazodik)
     let gomb = |k: &Kornyezet| -> Result<RgbImage, String> {
-        Ok(crop_imm(&ablakkep(&k.proba)?, 690, 624, 28, 19).to_image())
+        let x = (bal + 702.0).round() as u32;
+        let y = (alap + 744.0).round() as u32;
+        Ok(crop_imm(&ablakkep(&k.proba)?, x, y, 28, 19).to_image())
     };
     let ures = gomb(&k)?;
-    nyom(&mut k.proba, "f4");
+    k.proba.kattint(bal + 702.0 + 14.0, alap + 744.0 + 9.5, &[]);
     var(&mut k.proba, "a csillag a gombon", |p| {
         p.app.global::<GyorsNezoAllapot>().get_csillagos()
     })?;
-    assert_ne!(gomb(&k)?, ures, "a Csillag gomb rajza");
+    varj_inire(
+        &mut k.proba,
+        &mappa,
+        Some("[a.jpg]\r\nrotate=rotate(2)\r\nbackuphash=X\r\nstar=yes\r\n"),
+    )?;
+    assert_ne!(gomb(&k)?, ures, "a Csillag gomb rajza ({magassag}px)");
+    Ok(())
+}
+
+/// Diavetítés közben a Csillag és a Forgatás gombok valódi kattintása háttérszálon ír a
+/// `.picasa.ini`-be, bezárás után a rácsban is frissül, hiba esetén pedig hibasávval visszaáll.
+#[test]
+fn diavetites_alatt_a_csillag_es_a_forgatas_lemezre_irodik() -> Eredmeny {
+    let mut k = kornyezet("987-dia-iras", &["forgatas_jobbra"])?;
+    let mappa = k.mappa("forgatas_jobbra");
+    type HelyTerkep = std::rc::Rc<std::cell::RefCell<HashMap<String, [f32; 4]>>>;
+    let helyek: HelyTerkep = Default::default();
+    let h = std::rc::Rc::clone(&helyek);
+    k.proba
+        .app
+        .global::<DiavetitesAllapot>()
+        .on_megjelent(move |nev, _, x, y, szel, mag| {
+            h.borrow_mut().insert(nev.into(), [x, y, szel, mag]);
+        });
+    k.proba
+        .app
+        .global::<DiavetitesAllapot>()
+        .set_jelentsen(true);
+    kijelol(&mut k.proba, &mappa, A)?;
+    k.proba.app.global::<DiavetitesAllapot>().invoke_indits();
+    var(&mut k.proba, "diavetítés nyitva", |p| {
+        p.app.global::<DiavetitesAllapot>().get_nyitva()
+    })?;
+    nyom(&mut k.proba, " ");
+    let _ = ablakkep(&k.proba)?;
+    utemek(&mut k.proba, 2);
+    let gomb = |nev: &str| -> Result<(f32, f32), String> {
+        let [x, y, w, m] = *helyek
+            .borrow()
+            .get(nev)
+            .ok_or_else(|| format!("hiányzó vezérlő: {nev}"))?;
+        Ok((x + w / 2.0, y + m / 2.0))
+    };
+    let (jx, jy) = gomb("slideshowRotateRightButton")?;
+    let (bx, by) = gomb("slideshowRotateLeftButton")?;
+    let (cx, cy) = gomb("slideshowStarButton")?;
+
+    k.proba.kattint(jx, jy, &[]);
+    varj_inire(
+        &mut k.proba,
+        &mappa,
+        Some("[a.jpg]\r\nrotate=rotate(1)\r\nbackuphash=X\r\n"),
+    )?;
+    k.proba.kattint(cx, cy, &[]);
+    var(&mut k.proba, "dia csillag be", |p| {
+        p.app.global::<DiavetitesAllapot>().get_csillagos()
+    })?;
+    varj_inire(
+        &mut k.proba,
+        &mappa,
+        Some("[a.jpg]\r\nrotate=rotate(1)\r\nbackuphash=X\r\nstar=yes\r\n"),
+    )?;
+    k.proba.kattint(bx, by, &[]);
+    varj_inire(
+        &mut k.proba,
+        &mappa,
+        Some("[a.jpg]\r\nrotate=rotate(0)\r\nbackuphash=X\r\nstar=yes\r\n"),
+    )?;
+    k.proba.kattint(cx, cy, &[]);
+    varj_inire(
+        &mut k.proba,
+        &mappa,
+        Some("[a.jpg]\r\nrotate=rotate(0)\r\nbackuphash=X\r\n"),
+    )?;
+    k.proba.app.global::<DiavetitesAllapot>().invoke_kilepes();
+    utemek(&mut k.proba, 3);
+    assert!(!k.proba.app.global::<DiavetitesAllapot>().get_nyitva());
+
+    // írási hiba: ha a `.picasa.ini` helyén mappa áll, a hiba a hibasávra kerül és visszaáll
+    fs::remove_file(mappa.join(".picasa.ini")).map_err(|e| e.to_string())?;
+    fs::create_dir(mappa.join(".picasa.ini")).map_err(|e| e.to_string())?;
+    k.proba.app.global::<DiavetitesAllapot>().invoke_indits();
+    var(&mut k.proba, "diavetítés másodszor", |p| {
+        p.app.global::<DiavetitesAllapot>().get_nyitva()
+    })?;
+    nyom(&mut k.proba, " ");
+    let _ = ablakkep(&k.proba)?;
+    let elotte = k.proba.app.global::<DiavetitesAllapot>().get_csillagos();
+    let (cx, cy) = gomb("slideshowStarButton")?;
+    k.proba.kattint(cx, cy, &[]);
+    let katt_utan = k.proba.app.global::<DiavetitesAllapot>().get_csillagos();
+    var(&mut k.proba, "diavetítés írási hiba", |p| {
+        !p.app.global::<HibasavAllapot>().get_szoveg().is_empty()
+    })?;
+    let vegen = k.proba.app.global::<DiavetitesAllapot>().get_csillagos();
+    let sav = k
+        .proba
+        .app
+        .global::<HibasavAllapot>()
+        .get_szoveg()
+        .to_string();
+    assert!(
+        !vegen,
+        "elotte={elotte} katt_utan={katt_utan} vegen={vegen} sav={sav:?}"
+    );
+    let _ = fs::remove_dir(mappa.join(".picasa.ini"));
+    Ok(())
+}
+
+/// Írásvédett mappánál a forgatás, a tükrözés és a kétképes F4 néma marad, az egyképes F4
+/// és a nézőbeli helyi menüs forgatás viszont a PicasaPy `[Errno 13]` üzenetét hozza.
+#[cfg(unix)]
+#[test]
+fn irasvedett_mappanal_az_uzenet_a_picasapy_szerint_jon() -> Eredmeny {
+    use std::os::unix::fs::PermissionsExt;
+    struct JogOr(PathBuf);
+    impl Drop for JogOr {
+        fn drop(&mut self) {
+            let _ = fs::set_permissions(&self.0, fs::Permissions::from_mode(0o755));
+        }
+    }
+    let mut k = kornyezet("987-irasvedett", &["forgatas_jobbra"])?;
+    let mappa = k.mappa("forgatas_jobbra");
+    fs::set_permissions(&mappa, fs::Permissions::from_mode(0o555)).map_err(|e| e.to_string())?;
+    let _or = JogOr(mappa.clone());
+    if fs::File::create(mappa.join(".proba")).is_ok() {
+        let _ = fs::remove_file(mappa.join(".proba"));
+        return Ok(());
+    }
+
+    kijelol(&mut k.proba, &mappa, AB)?;
+    for lepes in ["ctrl+r", "ctrl+shift+h", "f4"] {
+        nyom(&mut k.proba, lepes);
+    }
+    let veg = std::time::Instant::now() + std::time::Duration::from_millis(500);
+    while std::time::Instant::now() < veg {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        utemek(&mut k.proba, 1);
+    }
+    assert_eq!(k.proba.app.global::<HibasavAllapot>().get_szoveg(), "");
+
+    kijelol(&mut k.proba, &mappa, A)?;
+    nyom(&mut k.proba, "f4");
+    var(&mut k.proba, "F4 írási hiba egy képre", |p| {
+        p.app
+            .global::<HibasavAllapot>()
+            .get_szoveg()
+            .starts_with("[Errno 13]")
+    })?;
+    k.proba
+        .app
+        .global::<HibasavAllapot>()
+        .set_szoveg(SharedString::default());
+    k.nezoben_kep("forgatas_jobbra", "a.jpg")?;
+    helyi_valaszt(&mut k.proba, KOZEP, "viewerMenuRotateRight")?;
+    var(&mut k.proba, "nézőmenü írási hiba", |p| {
+        p.app
+            .global::<HibasavAllapot>()
+            .get_szoveg()
+            .starts_with("[Errno 13]")
+    })?;
     Ok(())
 }

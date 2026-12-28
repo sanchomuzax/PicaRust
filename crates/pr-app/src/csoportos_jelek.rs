@@ -198,7 +198,7 @@ pub(super) fn csillagoz_olvasoval(
 
 /// A rács csillaghalmazának átvezetése; a változott sorokat adja, a mappafejlécet is (a
 /// csillaggombja a mappa csillagos képeinek számától függ).
-pub(super) fn csillagok_atvezetese(
+pub(crate) fn csillagok_atvezetese(
     allapot: &mut Allapot,
     csillagok: &HashMap<PathBuf, bool>,
 ) -> Vec<usize> {
@@ -217,4 +217,48 @@ pub(super) fn csillagok_atvezetese(
             .rposition(|s| matches!(s, SorTipus::Fejlec { .. }))
     });
     fejlecek.chain(kepsorok.iter().copied()).collect()
+}
+
+/// Egyetlen kép csillagállapotának váltása és lemezre írása (.picasa.ini, pl. diavetítésből).
+pub(crate) fn egy_kep_csillag_valtas(ut: &Path) -> Result<bool, String> {
+    let kesz = csillagoz(
+        &[ut.to_path_buf()],
+        Csillagozas::Valt,
+        &AtomicBool::new(false),
+        &|_, _, _, _| {},
+    );
+    if let Some(hiba) = kesz.hiba {
+        return Err(hiba);
+    }
+    Ok(kesz.csillagok.get(ut).copied().unwrap_or(false))
+}
+
+/// Egyetlen kép negyedfordulatos forgatása és lemezre írása (.picasa.ini, pl. diavetítésből).
+pub(crate) fn egy_kep_forgatasa(ut: &Path, delta: i32) -> Result<i32, String> {
+    let kesz = super::forgat(
+        &[ut.to_path_buf()],
+        delta,
+        &AtomicBool::new(false),
+        &|_, _, _, _| {},
+    );
+    if let Some(hiba) = kesz.hiba {
+        return Err(hiba);
+    }
+    Ok(kesz.forgatasok.get(ut).copied().unwrap_or(0))
+}
+
+/// Képek elrejtése a lemezen (`hidden=yes`, pl. a sérült képek figyelmeztetéséből).
+pub(crate) fn kepek_elrejtese(utak: &[PathBuf]) -> (Vec<PathBuf>, Option<String>) {
+    let kesz = koteg(
+        utak,
+        false,
+        None,
+        false,
+        (&AtomicBool::new(false), &|_, _, _, _| {}),
+        &|_, uj, ut| {
+            let uj = uj.ertek_beallitva(&nev(ut), "hidden", "yes")?;
+            Ok((uj, true, None))
+        },
+    );
+    (kesz.utak, kesz.hiba)
 }

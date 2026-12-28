@@ -29,6 +29,8 @@ use pr_thumbs::belyegkep::Pixelek;
 const EGER_KUSZOB_NEGYZET: f32 = 2500.0;
 const EGER_RESET_MP: f64 = 0.5;
 
+#[path = "diavetites_iras.rs"]
+mod iras;
 #[path = "diavetites_kepek.rs"]
 mod kepek;
 
@@ -38,6 +40,7 @@ pub(crate) struct DiavetitesKezelo {
     allapot: Rc<RefCell<Allapot>>,
     oldalsav: Option<Rc<RefCell<OldalsavKezelo>>>,
     eredmeny_ki: Sender<Eredmeny>,
+    iro: iras::HatterIro,
     modell: DiavetitesModell,
     volt_teljes_kepernyo: bool,
     kepek: HashMap<PathBuf, Pixelek>,
@@ -63,7 +66,8 @@ impl DiavetitesKezelo {
             app: app.as_weak(),
             allapot,
             oldalsav,
-            eredmeny_ki,
+            eredmeny_ki: eredmeny_ki.clone(),
+            iro: iras::HatterIro::uj(eredmeny_ki),
             modell: DiavetitesModell::uj(),
             volt_teljes_kepernyo: false,
             kepek: HashMap::new(),
@@ -563,6 +567,7 @@ impl DiavetitesKezelo {
             allapot.csillag_kapcsol(&ut);
         }
         self.felulet_szinkronizal(&app, false);
+        self.iro.kuld(iras::IrasKeres::Csillag { ut });
     }
 
     fn forgatas(&mut self, delta: i32) {
@@ -570,7 +575,11 @@ impl DiavetitesKezelo {
             return;
         };
         if self.modell.forgat_aktualis(delta).is_some() {
+            let ut = self.modell.aktualis_dia().map(|d| d.ut.clone());
             self.aktualis_kep_frissit(&app);
+            if let Some(ut) = ut {
+                self.iro.kuld(iras::IrasKeres::Forgatas { ut, delta });
+            }
         }
     }
 
@@ -693,6 +702,7 @@ pub(crate) fn bekot(
         oldalsav.map(Rc::clone),
         eredmeny_ki.clone(),
     )));
+    kezelo.borrow().iro.indit_idozitot(&kezelo);
 
     let k = Rc::clone(&kezelo);
     felulet.on_indits(move || k.borrow_mut().indits_normal());

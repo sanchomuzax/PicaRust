@@ -126,6 +126,14 @@ pub(super) fn bekot_visszahivasok(
     app.on_fejlec_csillagozottak(move || {
         let _ = csillag_ki.send(FeluletiEsemeny::CsillagozottakKijelolese);
     });
+    let figyelmezteto = app.global::<crate::FigyelmeztetoAllapot>();
+    let (elrejt_ki, elvet_ki) = (felulet_ki.clone(), felulet_ki.clone());
+    figyelmezteto.on_serult_elrejt(move || {
+        drop(elrejt_ki.send(FeluletiEsemeny::SerultKepekElrejtese));
+    });
+    figyelmezteto.on_serult_elvet(move || {
+        drop(elvet_ki.send(FeluletiEsemeny::SerultKepekElvetese));
+    });
 }
 
 /// Ctrl+Home és Ctrl+End: csak a rács görög, a kijelölés és az oldalsáv érintetlen
@@ -493,6 +501,11 @@ impl Kezelo {
                 }
                 FeluletiEsemeny::ExportalasKerelem => self.exportalas_nyitas(app),
                 FeluletiEsemeny::Talca(esemeny) => self.talca_esemeny(app, esemeny),
+                FeluletiEsemeny::SerultKepekElrejtese => {
+                    let ki = self.eredmeny_ki.clone();
+                    self.serult.elrejt(app, &ki);
+                }
+                FeluletiEsemeny::SerultKepekElvetese => self.serult.elvet(app),
                 FeluletiEsemeny::HatterkepKerelem => self.hatterkep_keres(app),
                 FeluletiEsemeny::HatterkepValasz(elfogadva) => {
                     self.hatterkep_valasz(app, elfogadva)
