@@ -1,0 +1,95 @@
+// A néző nagyítás-hármasa a tálca felső sorában.
+import { NezoNagyitasAllapot } from "nezo_nagyitas.slint";
+import { Meretcsuszka } from "talca.slint";
+import { Eszkoztipp } from "eszkoztipp.slint";
+
+export component NezoNagyitasVezerlo inherits Rectangle {
+    in property <length> ablak-szel;
+    in property <bool> lathato;
+    width: 237px;
+    height: 27px;
+    visible: root.lathato;
+
+    fit := Rectangle {
+        x: 0px;
+        y: 0px;
+        width: 37px;
+        height: 22px;
+        border-width: 1px;
+        border-color: #a9a9a9;
+        background: fit-ta.pressed ? #c7c7c7 : #eeeeee;
+        Image {
+            x: 12px; y: 5px; width: 14px; height: 12px;
+            source: @image-url("icons/nezo-illesztes.svg");
+            image-fit: contain;
+        }
+        fit-ta := TouchArea {
+            width: parent.width;
+            height: parent.height;
+            // lenyomásra hat, ahogy a PicasaPy gombja (`onPressed`)
+            pointer-event(esemeny) => {
+                if (esemeny.kind == PointerEventKind.down
+                    && esemeny.button == PointerEventButton.left) {
+                    NezoNagyitasAllapot.illeszt();
+                }
+            }
+        }
+        if fit-ta.has-hover: Eszkoztipp {
+            x: clamp(root.x + 18px - self.width / 2, 0px, root.ablak-szel - self.width) - root.x;
+            y: -self.height - 4px;
+            szoveg: "Beillesztheti a fotót a megjelenítési területbe";
+        }
+    }
+
+    tenyleges := Rectangle {
+        x: 37px;
+        y: 0px;
+        width: 37px;
+        height: 22px;
+        border-width: 1px;
+        border-color: #a9a9a9;
+        background: tenyleges-ta.pressed ? #c7c7c7 : #eeeeee;
+        Image {
+            x: 10px; y: 5px; width: 17px; height: 12px;
+            source: @image-url("icons/nezo-tenyleges.svg");
+            image-fit: contain;
+        }
+        tenyleges-ta := TouchArea {
+            width: parent.width;
+            height: parent.height;
+            // lenyomásra hat, ahogy a PicasaPy gombja (`onPressed`)
+            pointer-event(esemeny) => {
+                if (esemeny.kind == PointerEventKind.down
+                    && esemeny.button == PointerEventButton.left) {
+                    NezoNagyitasAllapot.tenyleges-meret();
+                }
+            }
+        }
+        if tenyleges-ta.has-hover: Eszkoztipp {
+            x: clamp(root.x + 55px - self.width / 2, 0px, root.ablak-szel - self.width) - root.x;
+            y: -self.height - 4px;
+            szoveg: "Fotó megjelenítése tényleges méretben";
+        }
+    }
+
+    Image {
+        x: 80px;
+        y: 5px;
+        width: 24px;
+        height: 16px;
+        source: @image-url("icons/nagyito.svg");
+        image-fit: contain;
+        opacity: 0.65;
+    }
+
+    Meretcsuszka {
+        x: 110px;
+        y: 0px;
+        minimum: 0;
+        maximum: 1;
+        folytonos: true;
+        // kétirányú kötés: a húzás belső értékadása az egyirányút megszüntetné
+        value <=> NezoNagyitasAllapot.ertek;
+        changed(ertek) => { NezoNagyitasAllapot.allit(ertek); }
+    }
+}

@@ -8,6 +8,8 @@
 // A képre kattintás pontja a RetouchAllapot visszahívásán megy a Rusthoz.
 
 export global RetouchAllapot {
+    // a nézet nagyítása az illesztetthez képest, a kattintás előtt beírva (#965)
+    in-out property <float> nezet-nagyitas: 1;
     // a kirajzolt képre normált pont (0..1): első kattintás cél, második forrás
     callback kattintas(float, float);
     // egérmozgatás a cél kijelölése után: a csereterület élő előnézete

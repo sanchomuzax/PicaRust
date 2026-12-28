@@ -632,6 +632,8 @@ impl Kezelo {
                         crate::nezo_eszkuz::eszkoz_hattervaltas_elott(app);
                         self.nyiss_nezot(app, *id);
                     } else {
+                        // ugyanaz az út, más tartalom: a belőle dekódolt teljes kép elavult
+                        crate::nezo_megjelenitett::fajl_valtozott();
                         let mut szerkeszto = self.szerkeszto.borrow_mut();
                         szerkeszto.betoltes_kezdese(*id);
                         app.set_szerkeszto_allapot(szerkeszto.feluleti_allapot());
