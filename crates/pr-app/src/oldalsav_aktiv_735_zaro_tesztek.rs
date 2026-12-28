@@ -208,7 +208,9 @@ fn ures_kijelolesnel_a_mappakezelo_ok_utan_visszaall_a_mentett_mappa_735() -> Re
     ];
     p.nezet(&mappak);
     p.ujratoltes(mappak)?;
-    mappakezelo(&mut p, &[&a, &b, &c], &[])?;
+    // a közös szülő a figyelt gyökér: magában figyelt, eltűnt mappa képei megmaradnak (#942)
+    let szulo = a.parent().ok_or("nincs szülőmappa")?.to_path_buf();
+    mappakezelo(&mut p, &[&szulo], &[])?;
 
     // Mentett: B, majd C-re fókuszálunk és C törlődik -> üres kijelölés
     for ut in [&a, &b, &c] {

@@ -65,7 +65,8 @@ fn mappa_torles_942_elrejtes_es_megjelenites_a_mappa_fomenubol() -> Eredmeny942 
 }
 
 #[test]
-fn mappa_torles_942_az_elrejtes_irasi_hibaja_uzenetet_ad_es_a_mappa_marad() -> Eredmeny942 {
+fn mappa_torles_942_az_elrejtes_irasi_hibaja_mellett_a_mappa_azonnal_elrejtve_marad() -> Eredmeny942
+{
     let gyoker = keptar("942-rejtes-hiba", &["2025-tel", "2026-nyar"])?;
     let gyorstar = TesztGyorstar::uj("942-rejtes-hiba-adat")?;
     let kuka = TesztGyorstar::uj("942-rejtes-hiba-kuka")?;
@@ -79,13 +80,127 @@ fn mappa_torles_942_az_elrejtes_irasi_hibaja_uzenetet_ad_es_a_mappa_marad() -> E
     proba.var("a hibaüzenet", |p| {
         !p.app.global::<HibasavAllapot>().get_szoveg().is_empty()
     })?;
-    assert_eq!(proba.mappak(), ["2025-tel", "2026-nyar"]);
-    assert_eq!(proba.lathato(), 2);
+    assert_eq!(proba.mappak(), ["2026-nyar"]);
+    assert_eq!(proba.lathato(), 1);
+    let pending = crate::rejtett_mappak_pending::olvas(&gyorstar.0).map_err(hibaszoveg)?;
+    assert_eq!(
+        pending,
+        [gyoker.0.join("2025-tel").to_string_lossy().into_owned()].into()
+    );
+
+    proba
+        .app
+        .invoke_nezet_menu_valasztva("menuViewHidden".into());
+    proba.valaszd_a_mappat("2026-nyar")?;
+    std::fs::create_dir(gyoker.0.join("2026-nyar").join(".picasa.ini")).map_err(hibaszoveg)?;
+    proba.app.global::<HibasavAllapot>().set_szoveg("".into());
+    proba.helyi_menubol("2026-nyar", "folderMenuHideFolder")?;
+    proba.var("a helyi menü hibája is megjelenik", |p| {
+        !p.app.global::<HibasavAllapot>().get_szoveg().is_empty()
+    })?;
+    let pending = crate::rejtett_mappak_pending::olvas(&gyorstar.0).map_err(hibaszoveg)?;
+    assert_eq!(
+        pending,
+        [
+            gyoker.0.join("2025-tel").to_string_lossy().into_owned(),
+            gyoker.0.join("2026-nyar").to_string_lossy().into_owned(),
+        ]
+        .into()
+    );
+
+    proba.valaszd_a_mappat("2025-tel")?;
+    proba.app.global::<HibasavAllapot>().set_szoveg("".into());
+    proba.fomenubol("menuFolderShow")?;
+    proba.var("a sikertelen megjelenítés hibaüzenete", |p| {
+        !p.app.global::<HibasavAllapot>().get_szoveg().is_empty()
+    })?;
+    assert!(proba
+        .kezelo
+        .allapot
+        .borrow()
+        .rejtett_e(&gyoker.0.join("2025-tel").join("kep.jpg")));
     Ok(())
 }
 
-/// A főmenü újraolvassa a teljes képtárat, de bélyegképet csak a megnyitott mappának készít
-/// újra: a PicasaPy sem dobja el a többi mappa gyorstárát.
+#[test]
+fn mappa_torles_942_a_mappa_elrejtesenel_az_almappa_kepei_lathatok_maradnak() -> Eredmeny942 {
+    let gyoker = keptar("942-pontos-rejtes", &["2025-tel", "2026-nyar"])?;
+    let gyorstar = TesztGyorstar::uj("942-pontos-rejtes-adat")?;
+    let kuka = TesztGyorstar::uj("942-pontos-rejtes-kuka")?;
+    let cel = gyoker.0.join("2025-tel");
+    let almappa = cel.join("belso");
+    std::fs::create_dir(&almappa).map_err(hibaszoveg)?;
+    let al_kep = almappa.join("al.jpg");
+    std::fs::copy(cel.join("kep.jpg"), &al_kep).map_err(hibaszoveg)?;
+    let masik_kep = gyoker.0.join("2026-nyar").join("kep.jpg");
+    let mut proba = Proba::indit(&gyoker.0, &gyorstar.0, &kuka.0, 3)?;
+    proba.var("a három kép", |p| p.lathato() == 3)?;
+    proba.kezelo.figyelo_olvasas.figyelo_leallit();
+    proba.valaszd_a_mappat("2025-tel")?;
+
+    proba.fomenubol("menuFolderHide")?;
+
+    proba.var("csak a kért mappa képe rejtett", |p| {
+        p.lathato() == 2 && p.foto_utak().contains(&al_kep) && p.foto_utak().contains(&masik_kep)
+    })?;
+    let allapot = proba.kezelo.allapot.borrow();
+    assert_eq!(
+        [
+            allapot.rejtett_e(&al_kep),
+            allapot.rejtett_e(&cel.join("kep.jpg")),
+            allapot.rejtett_e(&masik_kep),
+        ],
+        [false, true, false],
+        "az elrejtés csak a mappa közvetlen képeire hat"
+    );
+    Ok(())
+}
+
+#[test]
+#[cfg(unix)]
+fn mappa_torles_942_olvashatatlan_mappa_frissitese_megtartja_a_kepet_es_belyeget() -> Eredmeny942 {
+    let gyoker = keptar("942-olvashatatlan-frissites", &["2025-tel"])?;
+    let gyorstar = TesztGyorstar::uj("942-olvashatatlan-frissites-adat")?;
+    let kuka = TesztGyorstar::uj("942-olvashatatlan-frissites-kuka")?;
+    let mappa = gyoker.0.join("2025-tel");
+    let kep = mappa.join("kep.jpg");
+    let adat = std::fs::metadata(&kep).map_err(hibaszoveg)?;
+    let foto = crate::munkasok::Foto {
+        ut: kep.clone(),
+        meret: adat.len(),
+        mtime_ns: pr_scan::modositasi_ido_ns(&adat),
+    };
+    let belyeg = crate::belyeg_szerkesztes::gyorstar_ut(
+        &foto,
+        &gyorstar.0,
+        &crate::belyeg_szerkesztes::Szerkesztesek::uj().olvas(&kep),
+    );
+    let mut proba = Proba::indit(&gyoker.0, &gyorstar.0, &kuka.0, 1)?;
+    proba.var("a mappa képe betöltött", |p| p.lathato() == 1)?;
+    proba.var("a kép bélyege elkészült", |_| belyeg.is_file())?;
+    proba.kezelo.figyelo_olvasas.figyelo_leallit();
+    let masik = kuka.0.join("atmeneti");
+    std::fs::rename(&mappa, &masik).map_err(hibaszoveg)?;
+    std::os::unix::fs::symlink(&mappa, &mappa).map_err(hibaszoveg)?;
+    std::fs::write(&belyeg, b"olvasatlan-mappa-belyeg").map_err(hibaszoveg)?;
+    let ujraolvasas_elott = super::super::mappamuvelet::teszt_mappa_ujraolvasas_db(&mappa);
+
+    proba.helyi_menubol("2025-tel", "folderMenuRefreshThumbnails")?;
+
+    proba.var("az olvashatatlan mappa képe megmarad", |p| {
+        super::super::mappamuvelet::teszt_mappa_ujraolvasas_db(&mappa) > ujraolvasas_elott
+            && p.lathato() == 1
+            && p.foto_utak().contains(&kep)
+    })?;
+    assert_eq!(
+        std::fs::read(&belyeg).map_err(hibaszoveg)?,
+        b"olvasatlan-mappa-belyeg",
+        "olvashatatlan mappánál a bélyegkép megmarad"
+    );
+    Ok(())
+}
+
+/// A főmenü az egész könyvtárat olvassa újra, de másik mappa bélyegkép-gyorstárát megtartja.
 #[test]
 fn mappa_torles_942_a_fomenu_frissites_a_tobbi_mappa_belyegkepet_megtartja() -> Eredmeny942 {
     let gyoker = keptar("942-belyeg-mas", &["2025-tel", "2026-nyar"])?;

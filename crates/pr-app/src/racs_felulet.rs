@@ -431,11 +431,12 @@ impl Kezelo {
                     }
                 }
                 FeluletiEsemeny::PicasaMappakUjratoltese(gyorstar) => {
-                    munkasok::picasa::indit_mappak_ujratoltes(
+                    munkasok::picasa::indit_mappak_ujratoltes_gyokerekkel(
                         self.gyoker.clone(),
                         gyorstar,
                         self.eredmeny_ki.clone(),
                         false,
+                        self.importalas.importalt_gyokerek(None),
                     );
                 }
                 FeluletiEsemeny::MappaRendezesKesz(olvasott) => {
@@ -446,6 +447,8 @@ impl Kezelo {
                     rendezes::album_rendezes_kesz(self, app, &token, &sorrend, hiba);
                 }
                 FeluletiEsemeny::ImportUtaniUjratoltes(gyorstar, importalt_gyokerek) => {
+                    let importalt_gyokerek =
+                        self.importalas.importalt_gyokerek(Some(importalt_gyokerek));
                     munkasok::picasa::indit_mappak_ujratoltes_gyokerekkel(
                         self.gyoker.clone(),
                         gyorstar,

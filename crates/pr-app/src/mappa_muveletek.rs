@@ -123,7 +123,8 @@ impl TorlesiHiba {
     pub(crate) fn uj(ut: &Path, szoveg: String) -> Self {
         Self {
             szoveg,
-            eltunt: !ut.is_dir() && !pr_scan::levalasztottnak_latszik(ut),
+            eltunt: matches!(fs::symlink_metadata(ut), Err(hiba) if hiba.kind() == io::ErrorKind::NotFound)
+                && !pr_scan::levalasztottnak_latszik(ut),
         }
     }
 }
@@ -136,15 +137,23 @@ pub(crate) enum MappaEsemeny {
     Torolve(PathBuf, Result<(), TorlesiHiba>),
     /// A felhasználó jóváhagyta az eltávolítást.
     Eltavolitas(PathBuf),
+    /// A mappamenü rejtési kérése után a felületi rácsban is azonnal érvényesített rejtett lista.
+    RejtettMappak(Vec<PathBuf>),
     /// Az eltávolítás mentése véget ért.
     Eltavolitva(PathBuf, Result<Mentett, String>),
     BelyegFrissites(PathBuf),
-    /// A Mappa főmenü teljes újraolvasása.
+    /// A Mappa főmenü frissítési kérése; a teljes képtárat olvassa újra (#942).
     TeljesFrissites,
+    /// Az aktív mappa bélyegképei törlődtek a teljes képtár frissítése előtt.
+    TeljesBelyegekTorolve(PathBuf),
     /// A mappa képeinek gyorstárazott bélyegképe törlődött.
     BelyegekTorolve(PathBuf),
     /// A mappa és az almappái friss tartalma a lemezről.
     Ujraolvasva(PathBuf, Valtozasok, Vec<Mappa>),
+    /// A mappa friss rácsa után következik a teljes képtár bejárása.
+    UjraolvasvaTeljes(PathBuf, Valtozasok, Vec<Mappa>),
+    /// Részleges törlés után a mappa teljes részfájának újraolvasása.
+    ReszfaUjraolvasas(PathBuf),
 }
 
 /// A rövid beállításíró szálak: eldobáskor (kilépéskor) befejezik az írást.
@@ -219,7 +228,11 @@ pub(crate) fn eltavolitas_mentese(
 
     figyelt_lista_olvashato(gyorstar)?;
     let regi = figyelt_gyokerek_beolvas(gyorstar, gyoker);
-    let figyelt: Vec<String> = regi.iter().filter(|ut| !alatta(ut)).cloned().collect();
+    let figyelt: Vec<String> = regi
+        .iter()
+        .filter(|ut| feloldott_utvonal(Path::new(ut)) != cel)
+        .cloned()
+        .collect();
 
     let scan_cel = gyorstar.join(SCANLIST_FAJL);
     let regi_scan = fs::read(&scan_cel).ok();

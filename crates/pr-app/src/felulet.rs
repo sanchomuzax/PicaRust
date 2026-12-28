@@ -173,6 +173,9 @@ impl Kezelo {
             Vec::new(),
             iro,
         )));
+        oldalsav_kezelo
+            .borrow_mut()
+            .gyujtemeny_gyorstar_beallit(gyorstar.clone());
         oldalsav_kezelo.borrow().kot_app(app);
         oldalsav_kezelo
             .borrow_mut()
@@ -695,6 +698,13 @@ fn visszahivasok(
         (szerkeszto, szerkeszto_munkas.clone(), iro.clone()),
     );
     crate::mentes_eredeti_felulet::bekot(app, allapot, (iro, szerkeszto_munkas, felulet_ki.clone()))
+}
+
+#[cfg(test)]
+impl Kezelo {
+    pub(crate) fn teszt_feluleti_esemeny(&self) -> Option<FeluletiEsemeny> {
+        self.felulet_be.try_recv().ok()
+    }
 }
 
 #[cfg(test)]
