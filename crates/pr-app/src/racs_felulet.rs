@@ -69,6 +69,10 @@ pub(super) fn bekot_visszahivasok(
     app.on_kep_kattintas(move |id, ctrl, shift| {
         let _ = kep_ki.send(FeluletiEsemeny::KepKattintas(id as usize, ctrl, shift));
     });
+    let billentyu_ki = felulet_ki.clone();
+    app.on_racs_billentyu(move |billentyu, shift| {
+        let _ = billentyu_ki.send(FeluletiEsemeny::RacsBillentyu(billentyu.into(), shift));
+    });
     let minden_ki = felulet_ki.clone();
     app.on_minden_kijeloles(move || {
         let _ = minden_ki.send(FeluletiEsemeny::MindenKijeloles);
@@ -373,6 +377,9 @@ impl Kezelo {
                 }
                 FeluletiEsemeny::KepKattintas(id, ctrl, shift) => {
                     self.kep_kattintasa(app, id, ctrl, shift);
+                }
+                FeluletiEsemeny::RacsBillentyu(billentyu, shift) => {
+                    self.racs_billentyu(app, &billentyu, shift);
                 }
                 FeluletiEsemeny::Lasszo(keret) => self.lasszo(app, keret),
                 FeluletiEsemeny::KepUtKijeloles(ut) => {

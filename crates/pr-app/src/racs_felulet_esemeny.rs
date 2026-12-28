@@ -10,6 +10,8 @@ pub(crate) enum FeluletiEsemeny {
     MappaUtValasztva(String),
     AlbumValasztva(String),
     KepKattintas(usize, bool, bool),
+    /// A rács kijelölését mozgató billentyű szövege és a Shift állása (#1023).
+    RacsBillentyu(String, bool),
     /// Gumikeret a rácsban (#966).
     Lasszo(Keret),
     /// Egy kép kijelölése az útja alapján (kilépés az Időrendből, #380).

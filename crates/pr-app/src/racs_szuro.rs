@@ -380,7 +380,7 @@ impl Allapot {
     }
 
     /// Szűrés közben egy mappa látható képazonosítói.
-    pub(super) fn szurt_csoport_idk(&self, mappa: usize) -> &[usize] {
+    pub(crate) fn szurt_csoport_idk(&self, mappa: usize) -> &[usize] {
         let Some(t) = self.szures.mappankent.get(mappa) else {
             return &[];
         };
