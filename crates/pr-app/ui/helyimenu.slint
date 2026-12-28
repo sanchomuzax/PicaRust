@@ -3,6 +3,7 @@
 // (MenuAllapot), ezért az Esc, a billentyűtiltás, az almenük és a választás ugyanúgy működik.
 
 import { MenuAllapot, MenuLenyilo, MenuAlmenuk } from "menusor.slint";
+import { MegerositoAblak } from "figyelmezteto.slint";
 
 export global HelyiMenuAllapot {
     // a `MenuAllapot.nyitott` értéke nyitott helyi menünél: a "van nyitott menü" szabályok (Esc,
@@ -47,6 +48,11 @@ export global HelyiMenuAllapot {
     callback racs-mappa-kerve(length, length);
     // a néző jobb kattintása: a mutató helye
     callback nezo-kerve(length, length);
+    // az albumból kivétel megerősítése (#990): a PicasaPy ablaka szerint
+    in property <bool> album-kivetel-kerdes: false;
+    in property <string> album-kivetel-szoveg;
+    in property <string> album-kivetel-gomb;
+    callback album-kivetel-valasz(bool, bool);
 }
 
 // A teljes ablakot lefedi; csak nyitott helyi menünél van benne bármi. A `parbeszed` rétege csak a
@@ -76,5 +82,25 @@ export component HelyiMenuReteg inherits Rectangle {
             max-magassag: root.height;
         }
         MenuAlmenuk { }
+    }
+    // PicasaPy `removeFromAlbumDialog` (ConfirmDialog, #990): a rétege az egész ablakot takarja
+    if HelyiMenuAllapot.album-kivetel-kerdes && !root.parbeszed: Rectangle {
+        background: #c8c8c87d;
+        TouchArea { scroll-event(esemeny) => { accept } }
+        // a gomb a felirat szélessége és 10-10 képpont
+        gomb-meret := Text { visible: false; text: HelyiMenuAllapot.album-kivetel-gomb; }
+        MegerositoAblak {
+            x: round((root.width - self.width) / 2 / 1px) * 1px;
+            y: round((root.height - self.height) / 2 / 1px) * 1px;
+            ablak-magassag: root.height;
+            cim: "Elemek eltávolítása";
+            sorok: [HelyiMenuAllapot.album-kivetel-szoveg];
+            balra: true;
+            igen-felirat: HelyiMenuAllapot.album-kivetel-gomb;
+            igen-szelesseg: round(gomb-meret.preferred-width / 1px) * 1px + 20px;
+            igen => { HelyiMenuAllapot.album-kivetel-valasz(true, self.kihagy); }
+            nem => { HelyiMenuAllapot.album-kivetel-valasz(false, false); }
+            megse => { HelyiMenuAllapot.album-kivetel-valasz(false, false); }
+        }
     }
 }

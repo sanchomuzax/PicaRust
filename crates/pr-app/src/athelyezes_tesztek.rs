@@ -7,7 +7,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use super::*;
 use crate::fajlmuveletek::{
-    FajlmuveletFolyamat, InditasMod, ParbeszedAllapot, UtkozesHazirend, VegrehajtasiTerv,
+    FajlmuveletFolyamat, InditasMod, MuveletFajta, ParbeszedAllapot, UtkozesHazirend,
+    VegrehajtasiTerv,
 };
 
 type Eredmeny = Result<(), String>;
@@ -149,6 +150,43 @@ fn a_kep_a_szakaszaval_az_eredetijevel_es_a_pillanatkepevel_megy() -> Eredmeny {
     assert_eq!(
         olvas(&cel.join(".picasaoriginals/.picasa.ini"))?,
         "[Tó partja.jpg]\r\nfilters=autolight=1;\r\n".as_bytes()
+    );
+    Ok(())
+}
+
+#[test]
+fn masolasnal_a_forras_megmarad_es_a_kiserokkel_az_ini_szakasszal_masolodik() -> Eredmeny {
+    let tar = Tar::uj("masolas-kiserok")?;
+    let forras = tar.mappa("innen")?;
+    let cel = tar.mappa("ide")?;
+    let kep = forras.join("a.jpg");
+    ir(&kep, b"kep")?;
+    ir(&forras.join("Originals/a.jpg"), b"eredeti")?;
+    ir(&forras.join("Originals/a.1.jpg"), b"pillanatkep")?;
+    ir(
+        &forras.join(".picasa.ini"),
+        b"[a.jpg]\r\nstar=yes\r\ntext=felirat\r\n",
+    )?;
+    let bemenet = bemenet_beolvas(vec![kep.clone()], &cel).map_err(|e| e.to_string())?;
+    let terv =
+        match FajlmuveletFolyamat::indit(InditasMod::Kozvetlen(MuveletFajta::Masolas), bemenet)
+            .allapot()
+        {
+            ParbeszedAllapot::VegrehajtasraKesz(terv) => terv.clone(),
+            allapot => return Err(format!("nem végrehajtható állapot: {allapot:?}")),
+        };
+
+    let eredmeny = vegrehajt(&terv, &Muveletek::valodi(), &mut |_, _| {});
+
+    assert!(eredmeny.hibas.is_empty(), "{:?}", eredmeny.hibas);
+    assert!(kep.is_file(), "másoláskor a forrás maradjon meg");
+    assert_eq!(olvas(&kep)?, b"kep");
+    assert_eq!(olvas(&cel.join("a.jpg"))?, b"kep");
+    assert_eq!(olvas(&cel.join("Originals/a.jpg"))?, b"eredeti");
+    assert_eq!(olvas(&cel.join("Originals/a.1.jpg"))?, b"pillanatkep");
+    assert_eq!(
+        olvas(&cel.join(".picasa.ini"))?,
+        b"[a.jpg]\r\nstar=yes\r\ntext=felirat\r\n"
     );
     Ok(())
 }
@@ -424,6 +462,68 @@ fn eltunt_celmappanal_a_bemenet_hibat_ad() -> Eredmeny {
     Ok(())
 }
 
+#[test]
+fn eltunt_forrasnal_a_vagolapos_koteg_a_fajlhibaig_elokeszul_es_megall() -> Eredmeny {
+    let tar = Tar::uj("988-eltunt-forras")?;
+    let forras = tar.mappa("forras")?;
+    let cel = tar.mappa("cel")?;
+    let elso = forras.join("elso.jpg");
+    let utolso = forras.join("utolso.jpg");
+    ir(&elso, b"elso")?;
+    ir(&utolso, b"utolso")?;
+
+    let eltunt_mappa = tar.gyoker.join("eltunt-mappa").join("mappa-kep.jpg");
+    let bemenet = bemenet_beolvas(
+        vec![elso.clone(), eltunt_mappa.clone(), utolso.clone()],
+        &cel,
+    )
+    .map_err(|hiba| format!("a forrásmappa hibája leállította az előkészítést: {hiba}"))?;
+    assert_eq!(
+        bemenet.kijelolt_utak,
+        [elso.clone(), eltunt_mappa.clone(), utolso.clone()]
+    );
+
+    let terv = crate::fajlmuveletek::tervez_muveletet(
+        MuveletFajta::Masolas,
+        UtkozesHazirend::Atnevezes,
+        &bemenet,
+        true,
+    );
+    let eredmeny = vegrehajt(&terv, &Muveletek::valodi(), &mut |_, _| {});
+    assert_eq!(eredmeny.kesz, [(elso.clone(), cel.join("elso.jpg"))]);
+    assert_eq!(eredmeny.hibas[0].0, eltunt_mappa);
+    assert_eq!(eredmeny.meg_sem_probalva.len(), 1);
+    assert_eq!(eredmeny.meg_sem_probalva[0], utolso);
+    assert!(cel.join("elso.jpg").is_file());
+    assert!(!cel.join("utolso.jpg").exists());
+    let osszegzo = crate::fajlmuveletek::osszegzes(
+        MuveletFajta::Masolas,
+        &eredmeny,
+        crate::fajlmuveletek::UtSzabaly::futo(),
+    )
+    .ok_or_else(|| "hiányzó forráshoz nem készült összegző".to_owned())?;
+    assert!(
+        osszegzo.hibaok.contains("mappa-kep.jpg"),
+        "{}",
+        osszegzo.hibaok
+    );
+    assert!(!osszegzo.hibaok.contains("cel"), "{}", osszegzo.hibaok);
+
+    let hiaba_fajl = forras.join("eltunt-fajl.jpg");
+    let bemenet = bemenet_beolvas(vec![elso.clone(), hiaba_fajl.clone(), utolso.clone()], &cel)
+        .map_err(|hiba| hiba.to_string())?;
+    let terv = crate::fajlmuveletek::tervez_muveletet(
+        MuveletFajta::Masolas,
+        UtkozesHazirend::Atnevezes,
+        &bemenet,
+        true,
+    );
+    let eredmeny = vegrehajt(&terv, &Muveletek::valodi(), &mut |_, _| {});
+    assert_eq!(eredmeny.hibas[0].0, hiaba_fajl);
+    assert_eq!(eredmeny.meg_sem_probalva, [utolso]);
+    Ok(())
+}
+
 /// Kísérő eredetivel és annak ini-szakaszával; a forrás eredeti-mappájának ini-jét nem lehet
 /// átírni (a biztonsági mentés helyén mappa áll).
 fn felbe_marado_kisero(tar: &Tar) -> Result<(PathBuf, PathBuf), String> {
@@ -609,3 +709,6 @@ fn olvashatatlan_kiseromappanal_a_kep_nem_kerul_at_a_kisero_nelkul() -> Eredmeny
     assert!(!cel.join("a.jpg").exists());
     Ok(())
 }
+
+#[path = "athelyezes_masolas_988_tesztek.rs"]
+mod masolas_988;

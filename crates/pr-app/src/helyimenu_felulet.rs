@@ -73,6 +73,11 @@ const PROGRAM_TETEL: &str = "contextMenuOpenWithApp";
 const GYUJTEMENYEK_HELYE: &str = "folderContextMenuMoveToCollectionRepeater";
 /// A tálca „Albumhoz adás” menüje saját albumainak helye (#967).
 const TALCA_ALBUMOK_HELYE: &str = "trayAddToAlbumItem-csoport";
+const ALBUMOK_HELYE: &str = "contextMenuAddToAlbumRepeater";
+const NEZO_ALBUMOK_HELYE: &str = "viewerMenuAddToAlbumItem-csoport";
+pub(crate) const ALBUMOK_FELTETEL: &str = "menu.albums.length > 0";
+pub(crate) const ALBUM_TETEL: &str = "contextMenuAddToAlbumItem_";
+pub(crate) const NEZO_ALBUM_TETEL: &str = "viewerMenuAddToAlbumItem_";
 
 /// A programtétel azonosítójában a program; a tétel mintájánál (`contextMenuOpenWithApp`) üres.
 pub fn program_azonosito(tetel: &str) -> Option<&str> {
@@ -91,6 +96,7 @@ struct Korulmeny<'a> {
     album_nezet: bool,
     /// A Tulajdonságok panel jobb kattintott sorának fajtája: a kulcsszavak, a dátum vagy üres.
     panel_fajta: &'static str,
+    album_db: usize,
     /// A jobb kattintott képhez társított programok.
     programok: &'a [Program],
 }
@@ -123,8 +129,7 @@ fn mostani_felirat(app: &AppWindow, tetel: &Tetel) -> String {
     }
 }
 
-/// A futásidőben épülő csoportok közül az albumoknak ma nincs forrásuk; a társított programokat
-/// a `panelt_epit` rakja a helyükre.
+/// A futásidőben épülő csoportok a helyükre kerülnek.
 fn lathato(tetel: &Tetel, k: Korulmeny<'_>) -> bool {
     if tetel.fajta == Fajta::Dinamikus {
         return false;
@@ -137,6 +142,7 @@ fn lathato(tetel: &Tetel, k: Korulmeny<'_>) -> bool {
         NEM_NATIV => true,
         NATIV => false,
         VAN_PROGRAM => !k.programok.is_empty(),
+        ALBUMOK_FELTETEL => k.album_db > 0,
         feltetel => {
             IGAZ_FELTETELEK.contains(&feltetel)
                 || (!k.album_nezet && MAPPA_FELTETELEK.contains(&feltetel))
@@ -206,6 +212,18 @@ fn sorok(
                 k.programok
                     .iter()
                     .map(|program| program_eleme(app, program)),
+            );
+        } else if matches!(tetel.azonosito, ALBUMOK_HELYE | NEZO_ALBUMOK_HELYE) {
+            let elotag = if tetel.azonosito == ALBUMOK_HELYE {
+                ALBUM_TETEL
+            } else {
+                NEZO_ALBUM_TETEL
+            };
+            sorok.extend(
+                app.get_albumok()
+                    .iter()
+                    .filter(|a| !a.kulonleges)
+                    .map(|a| album_eleme(app, &a, elotag)),
             );
         } else if tetel.azonosito == GYUJTEMENYEK_HELYE {
             let nevek = app.global::<GyujtemenyAllapot>().get_nevek();
@@ -309,11 +327,28 @@ fn program_eleme(app: &AppWindow, program: &Program) -> MenuTetel {
     }
 }
 
+/// Egy meglévő album tétele a hozzáadás almenüjében; a neve adat, változatlanul jelenik meg.
+fn album_eleme(app: &AppWindow, album: &crate::AlbumElem, elotag: &str) -> MenuTetel {
+    let azonosito = format!("{elotag}{}", album.token);
+    MenuTetel {
+        tiltott: !elerheto(app, &azonosito),
+        azonosito: azonosito.into(),
+        felirat: album.nev.clone(),
+        almenu: -1,
+        ..MenuTetel::default()
+    }
+}
+
 fn korulmeny<'a>(app: &AppWindow, kijelolt_db: i32, programok: &'a [Program]) -> Korulmeny<'a> {
     Korulmeny {
         kijelolt_db,
         album_nezet: !app.get_aktiv_album().is_empty(),
         panel_fajta: "",
+        album_db: app
+            .get_albumok()
+            .iter()
+            .filter(|album| !album.kulonleges)
+            .count(),
         programok,
     }
 }

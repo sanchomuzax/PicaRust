@@ -6,7 +6,8 @@ fn a_delete_nezetfuggo_es_a_menu_felirata_valt() -> Result<(), String> {
     use crate::gyorsbill::{Nezettipus, ParancsAzonosito};
     for (nezettipus, vart) in [
         (Nezettipus::Mappa, Some(Parancs::LemezrolTorles)),
-        (Nezettipus::Album, None),
+        // albumban a Delete kivesz az albumból, mint a PicasaPy-ban (#990)
+        (Nezettipus::Album, Some(Parancs::AlbumbolKivetel)),
         (Nezettipus::EmberekAlbum, None),
     ] {
         let kotes = KOTESEK
@@ -16,7 +17,7 @@ fn a_delete_nezetfuggo_es_a_menu_felirata_valt() -> Result<(), String> {
         assert_eq!(billentyu_parancsa(kotes), vart, "{nezettipus:?}");
         assert_eq!(
             kotes.parancsazonosito == ParancsAzonosito::LemezrolTorles,
-            vart.is_some(),
+            vart == Some(Parancs::LemezrolTorles),
             "{nezettipus:?}"
         );
     }
@@ -40,7 +41,48 @@ fn a_delete_nezetfuggo_es_a_menu_felirata_valt() -> Result<(), String> {
     let sorok = proba.menut_nyit(0)?;
     let tetel = proba.keresd(&sorok, "menuFileDelete")?;
     assert_eq!(tetel.felirat, "Eltávolítás az albumból");
-    assert!(proba.tetel(tetel.panel, tetel.sor)?.tiltott);
+    assert!(!proba.tetel(tetel.panel, tetel.sor)?.tiltott);
+    proba.app.set_van_kijeloles(false);
+    let sorok = proba.menut_nyit(0)?;
+    let tetel = proba.keresd(&sorok, "menuFileDelete")?;
+    assert!(
+        proba.tetel(tetel.panel, tetel.sor)?.tiltott,
+        "kijelölés nélkül szürke"
+    );
+    Ok(())
+}
+/// Albumban a Fájl menü tétele, a `Delete` és a `Ctrl+Delete` ugyanazt kérdezi, és elfogadás
+/// után ugyanazt a kivételt kéri; lemezes törlés egyikből sem lesz (#990).
+#[test]
+fn albumban_a_menupont_es_a_delete_ugyanugy_kivesz() -> Result<(), String> {
+    use crate::felulet::racs_felulet::FeluletiEsemeny;
+    use crate::keptalca::felulet::TalcaEsemeny;
+    use crate::HelyiMenuAllapot;
+    let proba = Proba::uj()?;
+    let kerelmek = crate::felulet::albumtagsag_felulet::proba_kornyezet(&proba.app);
+    proba.app.set_van_kijeloles(true);
+    proba.app.set_aktiv_album("alb-nyar".into());
+    for ut in ["menu", "Delete", "Ctrl+Delete"] {
+        if ut == "menu" {
+            let sorok = proba.menut_nyit(0)?;
+            let tetel = proba.keresd(&sorok, "menuFileDelete")?;
+            proba.sorra_kattint(&tetel);
+        } else {
+            proba.billentyuzik(ut)?;
+        }
+        let helyi = proba.app.global::<HelyiMenuAllapot>();
+        assert!(helyi.get_album_kivetel_kerdes(), "{ut}: nincs megerősítés");
+        assert_eq!(helyi.get_album_kivetel_gomb(), "Képek eltávolítása", "{ut}");
+        helyi.invoke_album_kivetel_valasz(true, false);
+        assert!(!helyi.get_album_kivetel_kerdes(), "{ut}");
+        proba.rajz();
+        match kerelmek.try_recv() {
+            Ok(FeluletiEsemeny::Talca(TalcaEsemeny::AlbumbolKivesz(token, utak))) => {
+                assert_eq!((token.as_str(), utak.len()), ("alb-nyar", 2), "{ut}");
+            }
+            _ => return Err(format!("{ut}: nem jött kivételi kérés")),
+        }
+    }
     Ok(())
 }
 #[test]

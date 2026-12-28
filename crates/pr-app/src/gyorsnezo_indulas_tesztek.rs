@@ -8,7 +8,7 @@ use crate::kepernyokep::racs_tesztek::TesztMappa;
 use crate::munkasok::INDEX_FAJL;
 use crate::{DiavetitesAllapot, GyorsNezoAllapot, HibasavAllapot};
 use slint::platform::{Key, WindowEvent};
-use slint::{ComponentHandle, PhysicalSize};
+use slint::{ComponentHandle, Model, PhysicalSize};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -141,6 +141,32 @@ fn a_gyorsnezo_inditasa_csak_a_kep_mappajat_olvassa_es_nem_ir_indexet() -> Resul
     assert!(
         !hely.gyorstar.join(INDEX_FAJL).exists(),
         "a gyorsnéző nem írhatja át az indexet a kép mappájára"
+    );
+    Ok(())
+}
+
+#[test]
+fn gyorsnezo_vagolapja_a_latott_utjat_hasznalja_elavult_sorszamnal() -> Result<(), String> {
+    let hely = hely("932-gyorsnezo-vagolap-ut")?;
+    let latott = hely.kepek.join("a.jpg");
+    let masik = hely.kepek.join("b.jpg");
+    let proba = gyorsnezoben(&hely, &latott)?;
+    let felulet = proba.app.global::<crate::AthelyezesAllapot>();
+    felulet.set_foto_utak(slint::ModelRc::new(slint::VecModel::from(vec![masik
+        .to_string_lossy()
+        .into_owned()
+        .into()])));
+
+    crate::menusor_felulet::vegrehajt(
+        &proba.app,
+        crate::menusor_felulet::Parancs::FajlVagolap("menuEditCopy"),
+        &|| {},
+    );
+
+    assert_eq!(
+        felulet.get_fajl_vagolap_utak().row_data(0).as_deref(),
+        Some(latott.to_string_lossy().as_ref()),
+        "az operációs rendszerből nyitott gyorsnéző a ténylegesen látott fájlt másolja"
     );
     Ok(())
 }

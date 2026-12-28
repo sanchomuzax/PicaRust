@@ -187,3 +187,75 @@ fn music_is_enabled(value: &str) -> bool {
         .iter()
         .any(|expected| crate::python_casefold_eq(value, expected))
 }
+
+impl IniDocument {
+    /// A kép kivétele az albumból a PicasaPy szabályával.
+    pub fn albumbol_kiveve(&self, kep: &str, token: &str) -> Result<Self, crate::IniError> {
+        if token == "]star" {
+            return self.kulcs_torolve(kep, "star");
+        }
+        let tagok = photo_fields(self, kep).album_refs;
+        if !tagok.contains(&token) {
+            return Ok(self.clone());
+        }
+        let marad: Vec<&str> = tagok.into_iter().filter(|tag| *tag != token).collect();
+        let dokumentum = if marad.is_empty() {
+            self.kulcs_torolve(kep, "albums")?
+        } else {
+            self.ertek_beallitva(kep, "albums", &marad.join(","))?
+        };
+        dokumentum.album_hely_nelkul(kep, token)
+    }
+
+    fn album_hely_nelkul(&self, kep: &str, token: &str) -> Result<Self, crate::IniError> {
+        let Some(nyers) = self
+            .section(kep)
+            .and_then(|szakasz| szakasz.get("albumorder"))
+        else {
+            return Ok(self.clone());
+        };
+        let marad: Vec<&str> = nyers
+            .split(',')
+            .filter(|par| par.split(':').next() != Some(token))
+            .collect();
+        if marad.len() == nyers.split(',').count() {
+            Ok(self.clone())
+        } else if marad.is_empty() {
+            self.kulcs_torolve(kep, "albumorder")
+        } else {
+            self.ertek_beallitva(kep, "albumorder", &marad.join(","))
+        }
+    }
+}
+
+#[cfg(test)]
+mod albumtagsag_tesztek {
+    use super::*;
+
+    #[test]
+    fn a_kivetel_az_ini_t_a_picasapy_szerint_irja() -> Result<(), String> {
+        let hiba = |hiba: crate::IniError| hiba.to_string();
+        let szoveg = |dok: &IniDocument| {
+            String::from_utf8(dok.serialize().map_err(hiba)?).map_err(|hiba| hiba.to_string())
+        };
+        let dokumentum = IniDocument::parse(
+            b"[.album:uj]\r\ntoken=uj\r\n[a.jpg]\r\nalbums=regi,uj\r\nalbumorder=uj:1.0,regi:2.0\r\nstar=yes\r\n",
+        )
+        .map_err(hiba)?;
+        let kiveve = dokumentum.albumbol_kiveve("a.jpg", "uj").map_err(hiba)?;
+        let egy = szoveg(&kiveve)?;
+        assert!(egy.contains("albums=regi\r\n"), "{egy}");
+        assert!(egy.contains("albumorder=regi:2.0\r\n"), "{egy}");
+        assert!(egy.contains("star=yes"), "{egy}");
+        let nem_tag = kiveve.albumbol_kiveve("a.jpg", "uj").map_err(hiba)?;
+        assert_eq!(szoveg(&nem_tag)?, egy, "nem tagnál semmi nem változik");
+        let kiveve = kiveve.albumbol_kiveve("a.jpg", "]star").map_err(hiba)?;
+        let kiveve = kiveve.albumbol_kiveve("a.jpg", "regi").map_err(hiba)?;
+        let ures = szoveg(&kiveve)?;
+        assert!(ures.contains("[.album:uj]"), "{ures}");
+        for kulcs in ["star=", "albums=", "albumorder="] {
+            assert!(!ures.contains(kulcs), "{kulcs}: {ures}");
+        }
+        Ok(())
+    }
+}

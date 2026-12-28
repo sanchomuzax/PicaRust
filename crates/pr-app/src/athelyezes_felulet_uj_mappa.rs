@@ -191,6 +191,14 @@ impl AthelyezesKezelo {
         }
     }
 
+    /// A most nyitott „Album tulajdonságai” ablak dátummezője a képmenü PicasaPy-dátumával (#990).
+    pub(in super::super) fn uj_album_datum(&self, app: &AppWindow, datum: &str) {
+        if matches!(self.szakasz, Szakasz::UjAlbumAblak(_)) {
+            app.global::<UjMappaAllapot>()
+                .set_datum(uj_mappa::datum_mezo(datum).into());
+        }
+    }
+
     /// A létrejött album tagjai, egyszeri felhasználásra.
     pub(in super::super) fn uj_album_tagjai(&mut self) -> Vec<PathBuf> {
         std::mem::take(&mut self.uj_album_kepei)

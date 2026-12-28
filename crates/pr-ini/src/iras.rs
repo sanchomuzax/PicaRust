@@ -653,6 +653,76 @@ pub fn szakasz_atvitel(
     Ok(true)
 }
 
+/// Egy `szakasz_masol` visszavonásához szükséges állapot.
+pub struct SzakaszMasolat {
+    cel_ini: PathBuf,
+    cel_nev: String,
+    elotte: IniDocument,
+    volt: bool,
+}
+
+impl SzakaszMasolat {
+    /// Csak a beírt szakaszt veszi vissza, a párhuzamos író egyéb módosítása megmarad; a most
+    /// született ini eltűnik.
+    pub fn visszavon(&self) -> io::Result<()> {
+        celt_visszaallit(&self.cel_ini, &self.cel_nev, &self.elotte, self.volt)
+    }
+}
+
+/// A forrás `.picasa.ini`-szakaszát a célba másolja, a forrás megtartásával.
+///
+/// `None`, ha nincs forrásszakasz, vagy a célmappában már van azonos nevű (azt nem írja felül).
+pub fn szakasz_masol(
+    forras_ini: &Path,
+    cel_ini: &Path,
+    forras_nev: &str,
+    cel_nev: &str,
+) -> io::Result<Option<SzakaszMasolat>> {
+    let forras = betolt_vagy_ures(forras_ini)?;
+    let Some(szakasz) = forras.section(forras_nev) else {
+        return Ok(None);
+    };
+    let volt = cel_ini.is_file();
+    let elotte = betolt_vagy_ures(cel_ini)?;
+    if elotte.section(cel_nev).is_some() {
+        return Ok(None);
+    }
+    dokumentum_frissit(cel_ini, true, |cel| {
+        if cel.section(cel_nev).is_some() {
+            Ok(cel.clone())
+        } else {
+            cel.szakasz_beillesztve(szakasz, cel_nev)
+        }
+    })?;
+    Ok(Some(SzakaszMasolat {
+        cel_ini: cel_ini.to_path_buf(),
+        cel_nev: cel_nev.to_owned(),
+        elotte,
+        volt,
+    }))
+}
+
+/// A Picasa szövegréteg nyers értékét olvassa ki; üres vagy hiányzó értéknél `None`.
+pub fn szovegreteg_olvas(ini: &Path, fajlnev: &str) -> io::Result<Option<String>> {
+    Ok(betolt_vagy_ures(ini)?
+        .section(fajlnev)
+        .and_then(|szakasz| szakasz.get("text"))
+        .filter(|ertek| !ertek.is_empty())
+        .map(str::to_owned))
+}
+
+/// A szövegréteg egy mappa képeinek szakaszába, egyetlen írással: a mentés a köteg előtti állapot.
+pub fn szovegreteg_ir(ini: &Path, nevek: &[&str], ertek: &str, hash: &str) -> io::Result<()> {
+    dokumentum_frissit(ini, true, |dokumentum| {
+        nevek.iter().try_fold(dokumentum.clone(), |uj, nev| {
+            uj.ertek_beallitva(nev, "text", ertek)?
+                .ertek_beallitva(nev, "textactive", "1")?
+                .ertek_beallitva(nev, "backuphash", hash)
+        })
+    })
+    .map(drop)
+}
+
 /// Mint a `szakasz_atvitel`, de ha a forrásból nem törölhető, a célból is visszaveszi: a célnéven
 /// korábban álló szakasz visszakerül, a most született ini eltűnik (PicasaPy `original_ini.py`
 /// `_undo`). A megőrzött eredetik ini-jéhez, ahol az egész átvitel visszagörgethető.
