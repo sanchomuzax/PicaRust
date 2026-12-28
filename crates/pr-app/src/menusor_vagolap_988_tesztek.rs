@@ -85,6 +85,30 @@ fn felallit(app: &crate::AppWindow) {
         .set_foto_utak(ModelRc::new(VecModel::from(vec![FOTO.into()])));
 }
 
+/// A háttérben beolvasott vágólap a már kirajzolt, nyitott menü Beillesztés sorát engedélyezi.
+#[test]
+fn a_nyitott_menu_a_hatterben_olvasott_vagolap_utan_helyben_frissul() -> Result<(), String> {
+    let proba = super::Proba::uj()?;
+    felallit(&proba.app);
+    let sorok = proba.menut_nyit(1)?;
+    let sor = proba.keresd(&sorok, "menuEditPaste")?;
+    assert!(proba.tetel(sor.panel, sor.sor)?.tiltott);
+    let panelek = || proba.app.global::<crate::MenuAllapot>().get_panelek();
+    let elotte = panelek();
+
+    proba
+        .app
+        .global::<AthelyezesAllapot>()
+        .set_fajl_vagolap_utak(ModelRc::new(VecModel::from(vec![FOTO.into()])));
+    crate::menusor_felulet::frissits(&proba.app);
+    proba.rajz();
+
+    assert!(elotte == panelek(), "a nyitott menü modellje lecserélődött");
+    assert!(!proba.tetel(sor.panel, sor.sor)?.tiltott);
+    proba.sorra_kattint(&sor);
+    Ok(())
+}
+
 #[test]
 fn a_teljes_ut_helyi_pontja_nem_kijelolt_kepen_is_el() -> Result<(), String> {
     let proba = super::Proba::uj()?;

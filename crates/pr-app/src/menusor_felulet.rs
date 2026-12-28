@@ -5,7 +5,7 @@
 //! Ami mögött ma nincs funkció, az a menüben tiltott, a billentyűje pedig nem csinál semmit.
 //! A képtárat módosító tételek többnyire még tiltottak. A helyi menük (`helyimenu_felulet.rs`,
 //! #357) tételei ugyanezen a parancselosztón mennek.
-use slint::{ComponentHandle, ModelRc, VecModel};
+use slint::{ComponentHandle, Model, ModelRc, VecModel};
 use std::rc::Rc;
 
 use crate::felulet::csoportos_szerkesztes_felulet::{self, jelek, CsoportosParancs};
@@ -623,9 +623,23 @@ fn paneleket_frissit(app: &AppWindow) {
         .set_panelek(ModelRc::new(VecModel::from(panelek)));
 }
 
-/// A vágólap háttérszálas eredménye után újraépíti a nyitott menü engedélyeit.
+/// A vágólap háttérszálas eredménye után a nyitott menü engedélyeit frissíti. A sorok helyben
+/// változnak: a modell cseréje nyitott menü rajzolása közben leállítaná a programot (#988).
 pub(crate) fn frissits(app: &AppWindow) {
-    paneleket_frissit(app);
+    let (_, ujak) = menuk(&ProgramAllapot::olvas(app));
+    let regiek = app.global::<MenuAllapot>().get_panelek();
+    for (regi, uj) in regiek.iter().zip(ujak) {
+        sorokat_frissit(&regi.tetelek, &uj.tetelek);
+        sorokat_frissit(&regi.meres_tetelek, &uj.meres_tetelek);
+    }
+}
+
+fn sorokat_frissit(regiek: &ModelRc<crate::MenuTetel>, ujak: &ModelRc<crate::MenuTetel>) {
+    for (index, (regi, uj)) in regiek.iter().zip(ujak.iter()).enumerate() {
+        if regi.azonosito == uj.azonosito && regi != uj {
+            regiek.set_row_data(index, uj);
+        }
+    }
 }
 
 /// A menüsor bekötése a főablakba; a Kilépés az eseményhurkot állítja le.
