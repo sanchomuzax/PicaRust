@@ -1,6 +1,7 @@
 //! A képtálca hiányzó felső sora, infósávja és albumejtései (#967).
 
 use super::*;
+use crate::felulet::athelyezes_felulet::cel_a_pontban;
 use crate::felulet_generalt::KeresoAllapot;
 
 const CSILLAG_GOMB: (f32, f32) = (380.0, 607.0);
@@ -330,5 +331,60 @@ fn a_felso_csillag_a_nezoben_a_latott_kepet_mutatja_es_a_tobbi_utrol_is_frissul(
         .csillag_kapcsol(&PathBuf::from("album").join("1.jpg"));
     lep(&mut proba);
     assert!(proba.app.global::<KeptalcaAllapot>().get_csillagos());
+    Ok(())
+}
+
+#[test]
+fn a_talca_uj_album_pontja_racskijeloles_nelkul_is_megnyitja_az_ablakot() -> Result<(), String> {
+    let mut proba = Proba::uj(680)?;
+    proba.kep_kattintas(0, &[])?;
+    bal(&mut proba, MEGTARTAS);
+    proba.kijeloles_nelkul();
+    lep(&mut proba);
+    bal(&mut proba, HOZZAADAS);
+    tetelre(&mut proba, "trayAddToNewAlbumItem")?;
+    var(&mut proba, "az új album ablaka", |proba| {
+        proba.app.global::<AthelyezesAllapot>().get_lap() == AthelyezesLap::UjMappa
+    })
+}
+
+#[test]
+fn a_nezo_ala_takart_oldalsavra_ejtve_semmi_nem_tortenik() -> Result<(), String> {
+    let mut proba = Proba::uj(680)?;
+    proba.kep_kattintas(0, &[])?;
+    let (_, mappa_pont) = mappasor(&proba, "album")?;
+    assert!(cel_a_pontban(&proba.app, mappa_pont.0, mappa_pont.1).is_some());
+    proba.app.invoke_kep_megnyitva(0);
+    lep(&mut proba);
+    assert!(proba.app.get_nezo_nyitva());
+    for pont in [UJ_ALBUM_CEL, mappa_pont] {
+        huz(&mut proba, ELSO_BELYEG, pont, |app| {
+            assert!(!uj_album_cel(app), "a néző alatti albumlista célpont");
+        });
+        lep(&mut proba);
+        let lap = proba.app.global::<AthelyezesAllapot>().get_lap();
+        assert_eq!(lap, AthelyezesLap::Nincs, "{pont:?}");
+    }
+    assert!(cel_a_pontban(&proba.app, mappa_pont.0, mappa_pont.1).is_none());
+    Ok(())
+}
+
+#[test]
+fn az_infosav_az_atnevezett_de_mar_nem_listazott_kepet_is_szamolja() -> Result<(), String> {
+    let mut proba = Proba::uj(680)?;
+    proba.kep_kattintas(0, &[])?;
+    bal(&mut proba, MEGTARTAS);
+    proba.kijeloles_nelkul();
+    lep(&mut proba);
+    let elotte = info(&proba);
+    let fotok = {
+        let mut allapot = proba.kezelo.allapot.borrow_mut();
+        allapot.mappat_atir(Path::new("album"), Path::new("uj"));
+        std::mem::take(&mut allapot.fotok)
+    };
+    crate::keptalca::felulet::konyvtar_valtozott(&proba.app, &[], &[]);
+    assert_eq!(talca_utak(), utak(&["uj/0.jpg"]));
+    assert_eq!(info(&proba), elotte);
+    proba.kezelo.allapot.borrow_mut().fotok = fotok;
     Ok(())
 }

@@ -276,6 +276,17 @@ pub(crate) fn belyegkep_erkezett(id: usize, ut: &Path) {
     }
 }
 
+/// A tálca képei és az infósáv adatai az új útvonalukra kerülnek.
+fn kepeket_atir(tar: &mut Tar, parok: &[(PathBuf, PathBuf)]) {
+    tar.talca.utakat_atir(parok);
+    for (regi, uj) in parok {
+        if let Some((mut foto, adat)) = tar.info_fotok.remove(regi) {
+            foto.ut.clone_from(uj);
+            tar.info_fotok.insert(uj.clone(), (foto, adat));
+        }
+    }
+}
+
 /// A könyvtár változott: az átnevezett képek az új útvonalukon maradnak, a törölt vagy
 /// elmozgatott képek lekerülnek, a módosultak bélyegképe újra betöltődik.
 pub(crate) fn konyvtar_valtozott(app: &AppWindow, megszunt: &[PathBuf], modosult: &[PathBuf]) {
@@ -294,7 +305,7 @@ pub(crate) fn konyvtar_valtozott(app: &AppWindow, megszunt: &[PathBuf], modosult
             (atirt, allapot.atnevezesek_szama())
         };
         tar.atnevezes_jel = jel;
-        tar.talca.utakat_atir(&atirt);
+        kepeket_atir(tar, &atirt);
         for ut in megszunt {
             tar.talca.kep_torlese(ut);
         }
@@ -308,13 +319,7 @@ pub(crate) fn konyvtar_valtozott(app: &AppWindow, megszunt: &[PathBuf], modosult
 /// A program elmozgatta a képeket: a tálca az új helyükön tartja őket.
 pub(crate) fn athelyezve(app: &AppWindow, parok: &[(PathBuf, PathBuf)]) {
     tarban(|tar| {
-        tar.talca.utakat_atir(parok);
-        for (regi, uj) in parok {
-            if let Some((mut foto, adat)) = tar.info_fotok.remove(regi) {
-                foto.ut.clone_from(uj);
-                tar.info_fotok.insert(uj.clone(), (foto, adat));
-            }
-        }
+        kepeket_atir(tar, parok);
         tar.racs
             .retain(|foto| !parok.iter().any(|(regi, _)| *regi == foto.ut));
     });

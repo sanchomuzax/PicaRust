@@ -19,6 +19,8 @@ impl Kezelo {
             TalcaEsemeny::AlbumhozAd(token, utak) => self.talca_albumhoz(token, utak),
             TalcaEsemeny::AlbumbolKivesz(token, utak) => self.albumbol(token, utak),
             TalcaEsemeny::UjAlbum => self.talca_uj_album(app),
+            // az üres albumsorra ejtett képek (PicasaPy `createAlbumFromDrop`)
+            TalcaEsemeny::UjAlbumKepekkel(utak) if utak.is_empty() => {}
             TalcaEsemeny::UjAlbumKepekkel(utak) => self.talca_uj_album_kepekkel(app, utak),
             TalcaEsemeny::KepmenuUjAlbum => self.kepmenu_uj_album(app),
             TalcaEsemeny::Athelyezes(utak, cel) => self.athelyezes.kerelem(utak, cel),
@@ -185,11 +187,8 @@ impl Kezelo {
         self.talca_uj_album_kepekkel(app, kepek);
     }
 
-    /// A tálcáról az üres albumsorra húzott képekből új albumot kér.
+    /// PicasaPy `openNewAlbumProperties`: a menüből kijelölés nélkül is megnyílik, üres albumhoz.
     fn talca_uj_album_kepekkel(&mut self, app: &AppWindow, kepek: Vec<PathBuf>) {
-        if kepek.is_empty() {
-            return;
-        }
         self.uj_mappaba(app, true);
         self.athelyezes.uj_album_kepei(kepek);
     }
