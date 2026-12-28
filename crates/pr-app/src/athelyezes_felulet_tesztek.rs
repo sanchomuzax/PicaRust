@@ -212,7 +212,6 @@ impl Kepernyo {
         let szoveg = self.proba.app.global::<AthelyezesAllapot>().get_szoveg();
         szoveg.split('\n').map(String::from).collect()
     }
-
     fn mappa_db(&self, mappa: &Path) -> Option<i32> {
         let (sor, ..) = self.mappasor(mappa).ok()?;
         self.proba
@@ -221,7 +220,6 @@ impl Kepernyo {
             .row_data(sor)
             .map(|elem| elem.db)
     }
-
     /// A rácsban az adott mappában látott képek száma.
     fn racs_db(&self, mappa: &Path) -> usize {
         let allapot = self.proba.kezelo.allapot.borrow();
@@ -236,7 +234,6 @@ impl Kepernyo {
             })
             .map_or(0, |(_, adat)| adat.tartomany.db)
     }
-
     /// A húzás a célmappa soráig és elengedés.
     fn ejt(&mut self, kep: &str, cel: &Path) -> Eredmeny {
         let honnan = self.cella(&self.forras.join(kep))?;
@@ -245,20 +242,17 @@ impl Kepernyo {
         self.felenged((x, y));
         Ok(())
     }
-
     fn valaszol(&mut self, pont: (f32, f32)) {
         self.rajzol();
         self.kattint(pont, &[]);
     }
 }
-
 // a párbeszédgombok közepe 1000x680-as ablakban (referencia/picasapy-athelyezes)
 const ATHELYEZES_GOMB: (f32, f32) = (550.0, 357.0);
 const MEGSE_GOMB: (f32, f32) = (650.0, 357.0);
 const OK_GOMB: (f32, f32) = (650.0, 357.0);
 const ATNEVEZES_GOMB: (f32, f32) = (395.0, 366.0);
 const KIHAGYAS_GOMB: (f32, f32) = (566.0, 366.0);
-
 #[test]
 fn a_mappapanel_sora_a_pont_alatt_a_gorgetessel_egyutt() {
     let hasab = Hasab {
@@ -279,7 +273,6 @@ fn a_mappapanel_sora_a_pont_alatt_a_gorgetessel_egyutt() {
     };
     assert_eq!(sor_a_pontban(10.0, 100.0, gorgetve, 50), Some(2));
 }
-
 #[test]
 fn egy_kep_athuzasa_megerosites_utan_atviszi_a_kepet_es_frissul_a_racs() -> Eredmeny {
     let mut k = kepernyo("egy-kep")?;
@@ -288,14 +281,12 @@ fn egy_kep_athuzasa_megerosites_utan_atviszi_a_kepet_es_frissul_a_racs() -> Ered
     // a PicasaPy a már kijelölt képet húzza
     let pont = k.cella(&forras.join("a 1.jpg"))?;
     k.kattint(pont, &[]);
-
     let (sor, x, y) = k.mappasor(&cel)?;
     k.huz(pont, (x, y));
     let felulet = k.proba.app.global::<AthelyezesAllapot>();
     assert!(felulet.get_huzas(), "a húzás nem indult el");
     assert_eq!(felulet.get_cel_sor(), sor as i32, "nincs kiemelt célsor");
     k.felenged((x, y));
-
     k.var("megerősítés", |k| k.lap() == AthelyezesLap::Megerosites)?;
     assert!(!k.proba.app.global::<AthelyezesAllapot>().get_huzas());
     assert_eq!(k.sorok()[0], "Biztosan áthelyezi a fájl(oka)t ide:");
@@ -303,9 +294,7 @@ fn egy_kep_athuzasa_megerosites_utan_atviszi_a_kepet_es_frissul_a_racs() -> Ered
         forras.join("a 1.jpg").is_file(),
         "megerősítés előtt mozgott"
     );
-
     k.valaszol(ATHELYEZES_GOMB);
-
     k.var("a fájl átkerül", |_| cel.join("a 1.jpg").is_file())?;
     k.var("a rács és a képszám frissül", |k| {
         k.racs_db(&cel) == 2
@@ -329,7 +318,6 @@ fn egy_kep_athuzasa_megerosites_utan_atviszi_a_kepet_es_frissul_a_racs() -> Ered
     );
     Ok(())
 }
-
 #[test]
 fn a_nem_kijelolt_kep_huzasa_es_a_sajat_mappa_nem_mozgat_semmit() -> Eredmeny {
     let mut k = kepernyo("nincs-mozgas")?;
@@ -680,6 +668,9 @@ fn a_huzas_celsora_a_picasapy_kepevel_egyezik() -> Eredmeny {
         (0, 214, 228, 22),
     )
 }
+
+#[path = "athelyezes_kezi_sorrend_tesztek.rs"]
+mod kezi_sorrend;
 
 #[path = "athelyezes_uj_mappa_felulet_tesztek.rs"]
 mod uj_mappa;

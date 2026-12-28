@@ -27,6 +27,8 @@ pub(crate) enum FeluletiEsemeny {
     MappaRendezesKesz(crate::munkasok::Mappa),
     /// Mappasorrend-írási hiba a munkás szálról (#935).
     MappaRendezesHiba(String),
+    /// Album kézi sorrendje kész (#970): token, az új sorrend útjai és a kimaradtak üzenete.
+    AlbumRendezesKesz(String, Vec<PathBuf>, Option<String>),
     /// Importálás utáni újraolvasás: parancssori gyökérnél az importált célmappát is tölti (#777).
     ImportUtaniUjratoltes(PathBuf, Vec<PathBuf>),
     LeirasSzerkesztve(usize, String),
@@ -35,6 +37,8 @@ pub(crate) enum FeluletiEsemeny {
     CsillagValtozott(HashMap<PathBuf, bool>),
     /// A rácsból mappára húzott kép (a lenyomott kép és a célmappa, #548).
     AthelyezesKerelem(usize, PathBuf),
+    /// Kézi sorrend a rácson (#970): lenyomott kép és az ejtés pontja.
+    KeziSorrendKerelem(usize, f32, f32),
     /// Válasz az áthelyezés párbeszédére (`AthelyezesAllapot.valasz`).
     AthelyezesValasz(i32),
     TorlesKesz(Vec<PathBuf>),

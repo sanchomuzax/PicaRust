@@ -431,6 +431,9 @@ impl Kezelo {
                     rendezes::rendezes_kesz(self, app, olvasott);
                 }
                 FeluletiEsemeny::MappaRendezesHiba(uzenet) => rendezes::hiba(app, uzenet),
+                FeluletiEsemeny::AlbumRendezesKesz(token, sorrend, hiba) => {
+                    rendezes::album_rendezes_kesz(self, app, &token, &sorrend, hiba);
+                }
                 FeluletiEsemeny::ImportUtaniUjratoltes(gyorstar, importalt_gyokerek) => {
                     munkasok::picasa::indit_mappak_ujratoltes_gyokerekkel(
                         self.gyoker.clone(),
@@ -451,6 +454,9 @@ impl Kezelo {
                 FeluletiEsemeny::AthelyezesKerelem(id, cel) => {
                     let utak = self.huzott_utak(id);
                     self.athelyezes.kerelem(utak, cel);
+                }
+                FeluletiEsemeny::KeziSorrendKerelem(id, x, y) => {
+                    self.kezi_sorrend_keres(app, id, x, y);
                 }
                 FeluletiEsemeny::AthelyezesValasz(kod) => self.athelyezes_valasz(app, kod),
                 FeluletiEsemeny::MappaTulajdonsagKerelem(ut) => self.mappa_tulajdonsag_nyitas(ut),
@@ -530,6 +536,65 @@ impl Kezelo {
         idk.iter()
             .filter_map(|&id| allapot.fotok.get(id).map(|foto| foto.ut.clone()))
             .collect()
+    }
+
+    /// A húzott kijelölés kézi sorrendje (#970): `priority=` vagy `albumorder=`.
+    fn kezi_sorrend_keres(&self, app: &AppWindow, lenyomott: usize, x: f32, y: f32) {
+        let Some(cel) = rendezes::racs_cel(app, &self.allapot.borrow(), x, y) else {
+            return;
+        };
+        let utak = self.huzott_utak(lenyomott);
+        let lathato = {
+            let allapot = self.allapot.borrow();
+            let (lathato, helyek) = rendezes::huzott_helyek(&allapot, &utak);
+            if rendezes::sajat_helyere_ejtes(&helyek, cel.and_then(|id| allapot.foto_helye(id))) {
+                return;
+            }
+            lathato
+        };
+        if self.oldalsav_kezelo.borrow().albumok.felretett().is_some() {
+            let token = app.get_aktiv_album().to_string();
+            let (jelenlegi, cel_ut) = {
+                let oldalsav = self.oldalsav_kezelo.borrow();
+                let jelenlegi = oldalsav.albumok.albumlista.tagok(&token, true);
+                let cel_ut =
+                    cel.and_then(|id| self.allapot.borrow().fotok.get(id).map(|f| f.ut.clone()));
+                (jelenlegi, cel_ut)
+            };
+            if !token.starts_with(']') {
+                rendezes::album_kezi_indit(token, jelenlegi, utak, cel_ut);
+            }
+            return;
+        }
+        let Some(mappa) = utak.first().and_then(|ut| ut.parent()).map(PathBuf::from) else {
+            return;
+        };
+        if utak.iter().any(|ut| ut.parent() != Some(mappa.as_path())) {
+            return;
+        }
+        let cel_nev = cel.and_then(|id| {
+            let allapot = self.allapot.borrow();
+            let foto = allapot.fotok.get(id)?;
+            // másik mappa képére vagy vége fölött ejtve a blokk a forrásmappa
+            // végére kerül, ahogy a PicasaPy -1 célja
+            (foto.ut.parent() == Some(mappa.as_path()))
+                .then(|| {
+                    foto.ut
+                        .file_name()
+                        .map(|nev| nev.to_string_lossy().into_owned())
+                })
+                .flatten()
+        });
+        let mozgatott: Vec<String> = utak
+            .iter()
+            .filter_map(|ut| ut.file_name().map(|n| n.to_string_lossy().into_owned()))
+            .collect();
+        let lathato = lathato
+            .iter()
+            .filter(|ut| ut.parent() == Some(mappa.as_path()))
+            .filter_map(|ut| ut.file_name().map(|n| n.to_string_lossy().into_owned()))
+            .collect();
+        rendezes::kezi_indit(mappa, mozgatott, cel_nev, lathato);
     }
 
     fn kep_kattintasa(&mut self, app: &AppWindow, id: usize, ctrl: bool, shift: bool) {

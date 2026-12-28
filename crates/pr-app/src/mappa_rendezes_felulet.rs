@@ -2,7 +2,7 @@
 //! indexből rendeződik, a sorrend az ini `priority=` értékei között marad meg.
 
 use std::cell::RefCell;
-use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::rc::{Rc, Weak};
 use std::sync::mpsc::Sender;
@@ -15,7 +15,7 @@ use slint::{ComponentHandle, Model};
 use super::oldalsav_felulet::OldalsavKezelo;
 use super::racs_felulet::FeluletiEsemeny;
 use crate::munkasok::{Foto, Mappa};
-use crate::{naplo, AppWindow, HelyiMenuAllapot, HibasavAllapot};
+use crate::{elrendezes, naplo, AppWindow, HelyiMenuAllapot, HibasavAllapot, MenuAllapot};
 
 pub fn tetel_modja(azonosito: &str) -> Option<(&'static str, bool)> {
     Some(match azonosito {
@@ -81,6 +81,126 @@ pub fn indit(app: &AppWindow, mod_ertek: &str, helyi: bool) {
         return;
     };
     let mod_ertek = mod_ertek.to_owned();
+    szal_indit(mappa, move |m, s| rendezes_es_iras(m, &mod_ertek, s));
+}
+
+/// Az ejtés célja geometriából (#970): célkép, vagy `None` a vége, ahogy a
+/// PicasaPy -1 célja. A modell sorait nem kérjük el, az bélyegképet kérne.
+pub(crate) fn racs_cel(
+    app: &AppWindow,
+    allapot: &crate::racsmodell::Allapot,
+    x: f32,
+    y: f32,
+) -> Option<Option<usize>> {
+    let ablak = app.window().size().to_logical(app.window().scale_factor());
+    let hasab = app
+        .get_oldalsav_szelesseg()
+        .clamp(240.0, (ablak.width - 240.0).max(240.0));
+    let (bal, teto) = (
+        hasab + 32.0,
+        app.global::<MenuAllapot>().get_magassag() + 61.0,
+    );
+    let (szel, mag) = (app.get_racs_szelesseg(), app.get_racs_magassag());
+    if x < bal || x >= bal + szel || y < teto || y >= teto + mag {
+        return None;
+    }
+    let oszlopok = (szel / (app.get_cella_meret() + 18.0)).floor().max(1.0) as usize;
+    let cella_szel = (szel / oszlopok as f32).floor().max(1.0);
+    let oszlop = (((x - bal) / cella_szel).floor().max(0.0) as usize).min(oszlopok - 1);
+    let ty = y - teto - app.get_gorgetes();
+    let kepsor = app.get_racs_sor_magassag();
+    let mut teteje = 0.0;
+    for (index, sor) in allapot.sorok.iter().enumerate() {
+        let sor_mag = elrendezes::sor_magassag_tipus(sor, kepsor);
+        if ty < teteje {
+            // a csoportok közötti üres sáv: a PicasaPy ejtési területe csak a képfolyam
+            return None;
+        }
+        if ty < teteje + sor_mag {
+            return match sor {
+                elrendezes::SorTipus::Fejlec { .. } => None,
+                elrendezes::SorTipus::Kepek { elso, db } => {
+                    if oszlop >= *db {
+                        Some(None)
+                    } else {
+                        allapot.foto_a_helyen(elso + oszlop).map(Some)
+                    }
+                }
+            };
+        }
+        teteje += sor_mag;
+        if elrendezes::koz_utana(&allapot.sorok, index) {
+            teteje += elrendezes::CSOPORT_KOZ;
+        }
+    }
+    None
+}
+
+/// A látható képek útja sorrendben, és közülük a húzottak helye.
+pub(crate) fn huzott_helyek(
+    allapot: &crate::racsmodell::Allapot,
+    huzott: &[PathBuf],
+) -> (Vec<PathBuf>, Vec<usize>) {
+    let huzott: HashSet<&Path> = huzott.iter().map(PathBuf::as_path).collect();
+    let lathato: Vec<PathBuf> = (0..allapot.lathato_db())
+        .filter_map(|hely| allapot.foto_a_helyen(hely))
+        .filter_map(|id| allapot.fotok.get(id).map(|foto| foto.ut.clone()))
+        .collect();
+    let helyek = lathato
+        .iter()
+        .enumerate()
+        .filter(|(_, ut)| huzott.contains(ut.as_path()))
+        .map(|(hely, _)| hely)
+        .collect();
+    (lathato, helyek)
+}
+
+/// A húzott képre, vagy az összefüggő blokk mögé ejtve a sorrend nem változik, és nem is
+/// íródik semmi (PicasaPy `sajatHelyereEjtes`, #5105). A csoport vége (`None`) nem ilyen.
+pub(crate) fn sajat_helyere_ejtes(helyek: &[usize], cel: Option<usize>) -> bool {
+    let (Some(elso), Some(utolso), Some(cel)) = (helyek.first(), helyek.last(), cel) else {
+        return false;
+    };
+    helyek.contains(&cel) || (utolso - elso + 1 == helyek.len() && cel == utolso + 1)
+}
+
+/// Kézi sorrend húzással (#970): a kijelölt blokk a célkép elé, vagy a mappa végére.
+pub fn kezi_indit(
+    mappa: PathBuf,
+    mozgatott: Vec<String>,
+    cel: Option<String>,
+    lathato: Vec<String>,
+) {
+    szal_indit(mappa, move |m, s| {
+        atrendezes_es_iras(m, &mozgatott, cel.as_deref(), &lathato, s)
+    });
+}
+
+fn szal_indit(
+    mappa: PathBuf,
+    munka: impl FnOnce(&Path, &[IndexeltAdat]) -> Result<bool, String> + Send + 'static,
+) {
+    hatterben("mappa-rendezes", move |ki, gyorstar| {
+        // az index, a sorrend és a felület értesítése is a közös sor zárja alatt készül:
+        // két gyors rendezésnél a rács így az utoljára kiírt sorrendet kapja (#935)
+        let eredmeny = index_sorok(&gyorstar, &mappa).and_then(|sorok| {
+            let irt = munka(&mappa, &sorok)?;
+            Ok(irt.then(|| ini_sorrendben(&mappa, &sorok)))
+        });
+        match eredmeny {
+            Ok(Some(rendezett)) => drop(ki.send(FeluletiEsemeny::MappaRendezesKesz(rendezett))),
+            Ok(None) => {}
+            Err(hiba) => {
+                let uzenet = hiba_uzenet(&mappa, &hiba);
+                naplo(&uzenet);
+                let _ = ki.send(FeluletiEsemeny::MappaRendezesHiba(uzenet));
+            }
+        }
+    });
+}
+
+/// A rendezés háttérszála a közös indexsor zárja alatt, kilépéskor bevárva.
+fn hatterben(nev: &str, munka: impl FnOnce(Sender<FeluletiEsemeny>, PathBuf) + Send + 'static) {
     BEKOTES.with(|bekotes| {
         let bekotes = bekotes.borrow();
         let Some(bekotes) = &*bekotes else { return };
@@ -90,37 +210,21 @@ pub fn indit(app: &AppWindow, mod_ertek: &str, helyi: bool) {
             bekotes.szalak.clone(),
         );
         let inditas = std::thread::Builder::new()
-            .name("mappa-rendezes".to_owned())
+            .name(nev.to_owned())
             .spawn(move || {
-                // az index, a sorrend és a felület értesítése is a közös sor zárja alatt készül:
-                // két gyors rendezésnél a rács így az utoljára kiírt sorrendet kapja (#935)
                 let index_ut = gyorstar.join(crate::munkasok::INDEX_FAJL);
                 let _sor = crate::index_sor::sorra_var(&index_ut);
-                let eredmeny = index_sorok(&gyorstar, &mappa).and_then(|sorok| {
-                    let irt = rendezes_es_iras(&mappa, &mod_ertek, &sorok)?;
-                    Ok(irt.then(|| ini_sorrendben(&mappa, &sorok)))
-                });
-                match eredmeny {
-                    Ok(Some(rendezett)) => {
-                        let _ = ki.send(FeluletiEsemeny::MappaRendezesKesz(rendezett));
-                    }
-                    Ok(None) => {}
-                    Err(hiba) => {
-                        let uzenet = hiba_uzenet(&mappa, &hiba);
-                        naplo(&uzenet);
-                        let _ = ki.send(FeluletiEsemeny::MappaRendezesHiba(uzenet));
-                    }
-                }
+                munka(ki, gyorstar);
             });
         match inditas {
             Ok(szal) => {
                 if let Some(szalak) = szalak_tarolo.upgrade() {
                     szalak.borrow_mut().push(szal);
                 } else if szal.join().is_err() {
-                    naplo("a mappa rendező szála váratlanul leállt");
+                    naplo("a rendező szál váratlanul leállt");
                 }
             }
-            Err(hiba) => naplo(&format!("a mappa rendezése nem indult el: {hiba}")),
+            Err(hiba) => naplo(&format!("a rendezés nem indult el: {hiba}")),
         }
     });
 }
@@ -401,7 +505,183 @@ fn rendezes_es_iras_erintessel(
     Ok(true)
 }
 
-fn ini_helyek(mappa: &Path) -> BTreeMap<(String, String), f64> {
+/// A húzott kézi sorrend írása (#970), a PicasaPy `kezi_sorrend` szabályával. A rejtett vagy
+/// kiszűrt kép nem számít bele, a sorrend viszont a lemezen most álló, nem a húzáskori.
+pub fn atrendezes_es_iras(
+    mappa: &Path,
+    mozgatott: &[String],
+    cel: Option<&str>,
+    lathato: &[String],
+    sorok: &[IndexeltAdat],
+) -> Result<bool, String> {
+    let latszik: HashSet<&str> = lathato.iter().map(String::as_str).collect();
+    let mut jelenlegi: Vec<String> = ini_sorrendben(mappa, sorok)
+        .fotok
+        .iter()
+        .filter_map(|f| f.ut.file_name().map(|n| n.to_string_lossy().into_owned()))
+        .filter(|nev| latszik.contains(nev.as_str()))
+        .collect();
+    if jelenlegi.len() < latszik.len() {
+        // még nem indexelt képnél a rács sorrendje az irányadó
+        jelenlegi = lathato.to_vec();
+    }
+    let mozgatott: HashSet<&str> = mozgatott.iter().map(String::as_str).collect();
+    if mozgatott.is_empty()
+        || mozgatott
+            .iter()
+            .any(|nev| !jelenlegi.iter().any(|n| n == nev))
+    {
+        return Ok(false);
+    }
+    let helyek: Vec<usize> = jelenlegi
+        .iter()
+        .enumerate()
+        .filter(|(_, n)| mozgatott.contains(n.as_str()))
+        .map(|(h, _)| h)
+        .collect();
+    let cel_hely = cel.and_then(|cel| jelenlegi.iter().position(|nev| nev == cel));
+    if sajat_helyere_ejtes(&helyek, cel_hely) {
+        return Ok(false);
+    }
+    let (blokk, maradek): (Vec<_>, Vec<_>) = jelenlegi
+        .iter()
+        .cloned()
+        .partition(|nev| mozgatott.contains(nev.as_str()));
+    let beszuras = cel
+        .and_then(|nev| maradek.iter().position(|n| n == nev))
+        .unwrap_or(maradek.len());
+    let uj_sorrend: Vec<_> = maradek[..beszuras]
+        .iter()
+        .chain(&blokk)
+        .chain(&maradek[beszuras..])
+        .cloned()
+        .collect();
+    let meglevo: HashMap<String, f64> = pr_scan::priority_helyek(mappa);
+    let ertekek = kezi_ertekek(&uj_sorrend, &meglevo, &mozgatott);
+    let ini = mappa.join(".picasa.ini");
+    let mut valtozott = Vec::new();
+    pr_ini::iras::dokumentum_frissit(&ini, true, |dokumentum| {
+        valtozott.clear();
+        let mut uj = dokumentum.clone();
+        for (nev, ertek) in &ertekek {
+            let szoveg = prioritas_szoveg(*ertek);
+            if dokumentum.section(nev).and_then(|s| s.get("priority")) != Some(szoveg.as_str()) {
+                valtozott.push(nev.clone());
+            }
+            uj = uj.ertek_beallitva(nev, "priority", &szoveg)?;
+        }
+        Ok(uj)
+    })
+    .map_err(|h| h.to_string())?;
+    let kapcsolo = std::env::var("PICASAPY_TOUCH_PHOTO_MTIME").ok();
+    erintes::erint(mappa, &valtozott, erintes::bekapcsolva(kapcsolo.as_deref()));
+    Ok(true)
+}
+
+/// A kiírandó helyek a PicasaPy számításával.
+pub(crate) fn kezi_ertekek(
+    uj_sorrend: &[String],
+    meglevo: &HashMap<String, f64>,
+    mozgatott: &HashSet<&str>,
+) -> BTreeMap<String, f64> {
+    if meglevo.is_empty() {
+        return uj_sorrend
+            .iter()
+            .enumerate()
+            .map(|(h, n)| (n.clone(), h as f64))
+            .collect();
+    }
+    let mut ertekek = BTreeMap::new();
+    let mut i = 0;
+    while i < uj_sorrend.len() {
+        if !mozgatott.contains(uj_sorrend[i].as_str()) {
+            i += 1;
+            continue;
+        }
+        let mut j = i;
+        while j < uj_sorrend.len() && mozgatott.contains(uj_sorrend[j].as_str()) {
+            j += 1;
+        }
+        let horgony = |tartomany: &mut dyn Iterator<Item = usize>| {
+            tartomany.find_map(|k| {
+                ertekek
+                    .get(&uj_sorrend[k])
+                    .or_else(|| meglevo.get(&uj_sorrend[k]))
+                    .copied()
+            })
+        };
+        let elozo = horgony(&mut (0..i).rev());
+        let kovetkezo = horgony(&mut (j..uj_sorrend.len()));
+        let futam = &uj_sorrend[i..j];
+        if futam.len() == 1 {
+            let ertek = match (elozo, kovetkezo) {
+                (None, None) => 0.0,
+                (None, Some(kovetkezo)) => kovetkezo - 1.0,
+                (Some(elozo), None) => elozo + 1.0,
+                (Some(elozo), Some(kovetkezo)) => (elozo + kovetkezo) / 2.0,
+            };
+            ertekek.insert(futam[0].clone(), ertek);
+        } else {
+            let db = futam.len() as f64;
+            let also = elozo.unwrap_or_else(|| kovetkezo.map_or(0.0, |ertek| ertek - db - 1.0));
+            let felso = kovetkezo.unwrap_or(also + db + 1.0);
+            let lepes = (felso - also) / (db + 1.0);
+            for (eltolas, nev) in futam.iter().enumerate() {
+                ertekek.insert(nev.clone(), also + lepes * (eltolas + 1) as f64);
+            }
+        }
+        i = j;
+    }
+    ertekek
+}
+
+/// A `priority=` alakja a PicasaPy `prioritas_szoveg` szerint, hat jeggyel.
+pub(crate) fn prioritas_szoveg(ertek: f64) -> String {
+    let szoveg = hat_jegy(ertek);
+    if szoveg.contains('.') || szoveg.contains('e') {
+        szoveg
+    } else {
+        format!("{szoveg}.0")
+    }
+}
+
+/// Hat értékes jegy a Python `.6g` alakjában.
+fn hat_jegy(ertek: f64) -> String {
+    if ertek.is_nan() {
+        return "nan".to_owned();
+    }
+    if !ertek.is_finite() {
+        return if ertek > 0.0 { "inf" } else { "-inf" }.to_owned();
+    }
+    if ertek == 0.0 {
+        return format!("{ertek}");
+    }
+    let tudomanyos = format!("{ertek:.5e}");
+    let (mantissza, kitevo) = tudomanyos.split_once('e').unwrap_or((&tudomanyos, "0"));
+    let kitevo: i32 = kitevo.parse().unwrap_or(0);
+    if (-4..6).contains(&kitevo) {
+        let tizedes = (5 - kitevo).max(0) as usize;
+        let mut szoveg = format!("{ertek:.tizedes$}");
+        while szoveg.contains('.') && szoveg.ends_with('0') {
+            szoveg.pop();
+        }
+        if szoveg.ends_with('.') {
+            szoveg.pop();
+        }
+        szoveg
+    } else {
+        let mut mantissza = mantissza.to_owned();
+        while mantissza.contains('.') && mantissza.ends_with('0') {
+            mantissza.pop();
+        }
+        if mantissza.ends_with('.') {
+            mantissza.pop();
+        }
+        format!("{mantissza}e{kitevo:+03}")
+    }
+}
+
+pub(crate) fn ini_helyek(mappa: &Path) -> BTreeMap<(String, String), f64> {
     let mappa_szoveg = mappa.to_string_lossy().into_owned();
     pr_scan::priority_helyek(mappa)
         .into_iter()
@@ -464,6 +744,12 @@ fn szinezet(atlagos_szin: i64) -> Option<u8> {
     let kor = if kor < 0 { kor + 1530 } else { kor };
     u8::try_from(kor / 6).ok()
 }
+
+#[path = "mappa_rendezes_album.rs"]
+mod album;
+pub use album::{album_kezi_indit, album_rendezes_kesz};
+#[cfg(test)]
+pub use album::{album_atrendezes_es_iras, friss_sorrend};
 
 #[path = "mappa_rendezes_erintes.rs"]
 mod erintes;

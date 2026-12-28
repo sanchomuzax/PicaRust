@@ -158,6 +158,19 @@ impl AlbumLista {
         }
     }
 
+    /// Mentett kézi sorrend átvétele (#970), hogy a következő húzás abból induljon.
+    pub(crate) fn tag_sorrend_frissit(&mut self, token: &str, sorrend: &[PathBuf]) {
+        if let Some(sor) = self.albumok.iter_mut().find(|sor| sor.token == token) {
+            let helyek: HashMap<&Path, usize> = sorrend
+                .iter()
+                .enumerate()
+                .map(|(h, ut)| (ut.as_path(), h))
+                .collect();
+            sor.tagok
+                .sort_by_key(|ut| helyek.get(ut.as_path()).copied().unwrap_or(usize::MAX));
+        }
+    }
+
     /// Az új üres album sora a többi album közé kerül, a neve szerinti
     /// helyre (#602). A lista új olvasása is ezt a helyet adja.
     pub(crate) fn uj_ures_album(&mut self, azonosito: String, nev: Option<String>) {
