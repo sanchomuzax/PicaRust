@@ -1,5 +1,5 @@
 // Az alkalmazás alsó állapotsora és képtálcája, a rejtett szövegmérővel együtt.
-import { Keptalcadoboz, KeptalcaReteg, KeptalcaAllapot, Meretcsuszka } from "talca.slint";
+import { Keptalcadoboz, KeptalcaReteg, KeptalcaAllapot, Meretcsuszka, TalcaCsillagGomb } from "talca.slint";
 import { KeptalcaMuveletsor, KeptalcaMenuReteg } from "talca_muveletsor.slint";
 import { NezoNagyitasVezerlo } from "nezo_nagyitas_vezerlo.slint";
 
@@ -78,6 +78,11 @@ export component AppAllapotSav inherits Rectangle {
         y: 20px;
         width: max(0px, parent.osztopont - 20px);
         nezo-nyitva: root.nezo-nyitva;
+    }
+
+    TalcaCsillagGomb {
+        x: root.osztopont - 3px;
+        y: 20px;
     }
 
     // A foglalat 402 px-re van a jobb szélétől, de keskeny ablakban sem csúszik a doboz alá.

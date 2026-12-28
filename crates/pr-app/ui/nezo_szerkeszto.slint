@@ -47,7 +47,10 @@ export component NezoSzerkeszto inherits Rectangle {
     property <bool> egy-kattintas-allokep: root.egy-kattintas-kilepes && KetkepAllapot.nezet == 0;
     // a rendszer dupla kattintási ideje és távolsága: ennyit vár az egyetlen kattintás a kilépéssel (#874, #1098)
     in property <duration> dupla-kattintas-ido: 400ms;
+    // a rendszer dupla kattintási távolsága Rustból, alapértéke a Qt 5 képpontja (#1099)
     in property <length> dupla-kattintas-tavolsag: 5px;
+    // a nézett fájl azonosítója: átnevezéskor marad, lapozáskor változik (#1099)
+    in property <int> azonosito: -1;
     callback esemeny(string, float);
     callback vissza();
     // a Szöveg fókuszált mezője elrejtődött: a billentyűzet visszakerül az alkalmazáshoz (#715)
@@ -205,9 +208,6 @@ export component NezoSzerkeszto inherits Rectangle {
             running: false;
             triggered => { self.stop(); }
         }
-        // másik képre lapozva az előző fájl első kattintása nem számít bele
-        property <string> nyitott-cim: root.cim;
-        changed nyitott-cim => { video-dupla-idozito.stop(); }
         // a képre és a sávra adott kattintások közös első-kattintás pontja és kilépési állapota (#1098)
         property <length> fuggoben-x: 0px;
         property <length> fuggoben-y: 0px;
@@ -254,6 +254,10 @@ export component NezoSzerkeszto inherits Rectangle {
                 }
             }
         }
+
+        // másik fájlra lapozva törlődik, átnevezéskor marad a függő kattintás (#1099)
+        property <int> nyitott-azonosito: root.azonosito;
+        changed nyitott-azonosito => { video-dupla-idozito.stop(); }
         egy-kattintas-idozito := Timer {
             interval: root.dupla-kattintas-ido;
             running: false;
@@ -284,6 +288,10 @@ export component NezoSzerkeszto inherits Rectangle {
             x: 0px; y: 0px; width: parent.width; height: parent.height;
             property <length> lenyomas-x: 0px;
             property <length> lenyomas-y: 0px;
+            // a videó függő első kattintása: a helye és a fájl azonosítója (#1099)
+            property <length> video-fuggoben-x: 0px;
+            property <length> video-fuggoben-y: 0px;
+            property <int> video-fuggoben-azonosito: -1;
             property <bool> huzva: false;
             // a Slint a húzás utáni újabb lenyomást is dupla kattintásnak veszi, a Qt nem
             property <bool> elozo-huzas: false;
@@ -306,13 +314,18 @@ export component NezoSzerkeszto inherits Rectangle {
                             root.vissza();
                         } else if (root.video) {
                             kep-terulet.allokep-megszakitva();
-                            if (video-dupla-idozito.running && !self.elozo-huzas
-                                && kep-terulet.dupla-tavolsagon-belul(self.mouse-x, self.mouse-y)) {
+                            if (video-dupla-idozito.running
+                                && root.azonosito == self.video-fuggoben-azonosito
+                                && abs(self.mouse-x - self.video-fuggoben-x)
+                                    <= root.dupla-kattintas-tavolsag
+                                && abs(self.mouse-y - self.video-fuggoben-y)
+                                    <= root.dupla-kattintas-tavolsag) {
                                 video-dupla-idozito.stop();
                                 root.vissza();
                             } else {
-                                kep-terulet.fuggoben-x = self.mouse-x;
-                                kep-terulet.fuggoben-y = self.mouse-y;
+                                self.video-fuggoben-x = self.mouse-x;
+                                self.video-fuggoben-y = self.mouse-y;
+                                self.video-fuggoben-azonosito = root.azonosito;
                                 if (video-dupla-idozito.running) {
                                     video-dupla-idozito.restart();
                                 } else {
@@ -322,6 +335,16 @@ export component NezoSzerkeszto inherits Rectangle {
                         } else {
                             kep-terulet.allokep-lenyomas(self.mouse-x, self.mouse-y);
                         }
+                    }
+                } else if (esemeny.kind == PointerEventKind.move) {
+                    // a messzire vitt egér lenyomva és elengedve is törli a videó függő
+                    // kattintását; a `moved` csak lenyomott gombnál fut (#1099)
+                    if (video-dupla-idozito.running
+                        && (abs(self.mouse-x - self.video-fuggoben-x)
+                                > root.dupla-kattintas-tavolsag
+                            || abs(self.mouse-y - self.video-fuggoben-y)
+                                > root.dupla-kattintas-tavolsag)) {
+                        video-dupla-idozito.stop();
                     }
                 } else if (esemeny.kind == PointerEventKind.up
                     && esemeny.button == PointerEventButton.left) {
@@ -338,7 +361,8 @@ export component NezoSzerkeszto inherits Rectangle {
             mouse-cursor: self.pasztazhato ? MouseCursor.grab : MouseCursor.default;
             moved => {
                 if (self.pressed
-                    && abs(self.mouse-x - self.lenyomas-x) + abs(self.mouse-y - self.lenyomas-y) > 4px) {
+                    && abs(self.mouse-x - self.lenyomas-x)
+                        + abs(self.mouse-y - self.lenyomas-y) > 4px) {
                     self.huzva = true;
                 }
                 if (self.pressed && (GyorsNezoAllapot.aktiv || self.pasztazhato)) {

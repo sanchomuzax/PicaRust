@@ -5,6 +5,7 @@
 
 import { AthelyezesAllapot } from "athelyezes.slint";
 import { PicasaGomb } from "parbeszed-elemek.slint";
+import { Eszkoztipp } from "eszkoztipp.slint";
 
 export struct TalcaKep {
     kep: image,
@@ -21,7 +22,12 @@ export global KeptalcaAllapot {
     in property <int> darab: 0;
     // a rácsban van kijelölés (a „Kijelölés megtartása” gombhoz; nézőben a gomb tiltott)
     in property <bool> van-kijeloles: false;
+    in property <bool> van-csillag-cel: false;
+    in property <bool> csillagos: false;
+    in property <string> info;
+    in property <bool> van-sajat-album: false;
     in-out property <bool> urites-kerdes: false;
+    callback csillag-kapcsol();
     callback kattintas(int, bool, bool);
     callback megtartas();
     callback urites-valasz(bool);
@@ -82,6 +88,66 @@ component DobozGomb inherits Rectangle {
                     self.absolute-position.y + self.mouse-y);
             }
         }
+    }
+}
+
+export component TalcaCsillagGomb inherits Rectangle {
+    width: 36px;
+    height: 22px;
+    opacity: KeptalcaAllapot.van-csillag-cel ? 1 : 0.25;
+    border-width: 1px;
+    border-radius: 2.5px;
+    border-color: #bbbbbb;
+    background: KeptalcaAllapot.van-csillag-cel && terulet.pressed
+        ? @linear-gradient(180deg, #a4a19d 0%, #cbc6c2 100%)
+        : @linear-gradient(180deg, #f9f9f9 0%, #d0d0d0 100%);
+
+    if KeptalcaAllapot.van-csillag-cel && terulet.has-hover && !terulet.pressed: Rectangle {
+        x: 1px; y: 1px; width: parent.width - 2px; height: 2px; background: #d6d6d6;
+    }
+    if KeptalcaAllapot.van-csillag-cel && terulet.has-hover && !terulet.pressed: Rectangle {
+        x: 1px; y: 1px; width: 2px; height: parent.height - 2px; background: #d6d6d6;
+    }
+    // a Qt lefelé kerekíti a 9,5 és 2,5 képpontos középre igazítást, a Slint felfelé
+    Image {
+        x: 9px;
+        y: 2px;
+        width: 17px;
+        height: 17px;
+        source: KeptalcaAllapot.csillagos
+            ? @image-url("icons/tray-csillag.svg")
+            : @image-url("icons/tray-csillag-ures.svg");
+        image-fit: contain;
+        opacity: KeptalcaAllapot.van-csillag-cel ? 1 : 0.5;
+    }
+    property <bool> sugo-latszik: false;
+    terulet := TouchArea {
+        enabled: KeptalcaAllapot.van-csillag-cel;
+        changed has-hover => {
+            if (!self.has-hover) {
+                root.sugo-latszik = false;
+            }
+        }
+        // a PicasaPy `lenyomasra` gombja: lenyomásra sül el, nem felengedésre
+        pointer-event(esemeny) => {
+            if (esemeny.button == PointerEventButton.left && esemeny.kind == PointerEventKind.down) {
+                KeptalcaAllapot.csillag-kapcsol();
+            }
+            if (esemeny.button == PointerEventButton.right && esemeny.kind == PointerEventKind.up) {
+                KeptalcaAllapot.helyi-menu-kerve(self.absolute-position.x + self.mouse-x,
+                    self.absolute-position.y + self.mouse-y);
+            }
+        }
+    }
+    Timer {
+        interval: 600ms;
+        running: terulet.has-hover && !root.sugo-latszik;
+        triggered => { root.sugo-latszik = true; }
+    }
+    if root.sugo-latszik && terulet.has-hover: Eszkoztipp {
+        x: (root.width - self.width) / 2;
+        y: -self.height - 4px;
+        szoveg: "Csillag hozzáadása/eltávolítása";
     }
 }
 

@@ -5,20 +5,15 @@ use std::fs;
 use std::time::Duration;
 
 use slint::platform::{PointerEventButton, WindowEvent};
-use slint::{ComponentHandle, LogicalPosition, PhysicalSize};
+use slint::LogicalPosition;
 
-use super::beallitasok_874_kornyezet::{Kornyezet, SZELESSEG};
-use super::beallitasok_felulet_tesztek::{
-    kattint, ures_rendszer_mappak, varj_ini_feltetelre, DialogGeometria,
-};
-use super::bekot_kezelo;
-use crate::beallitas_tar;
-use crate::felulet::Kezelo;
-use crate::felulet_generalt::{
-    BeallitasokAllapot, KetkepAllapot, MenuAllapot, SzovegAllapot, VagasAllapot,
-};
-use crate::menusor_felulet::bekot as menu_bekot;
-use crate::ures_allapot::tesztek::{probaablak, ProbaOra};
+use super::beallitasok_874_kornyezet::Kornyezet;
+use super::beallitasok_felulet_tesztek::kattint;
+use crate::ures_allapot::tesztek::ProbaOra;
+
+/// A kép és a mellette lévő sáv közös dupla kattintása.
+#[path = "nezo_kilepes_1098_tesztek.rs"]
+mod kozos_1098;
 
 const ALLOKEP: usize = 0;
 const VIDEO: usize = 2;
@@ -70,6 +65,23 @@ fn felenged(p: &Kornyezet, (x, y): (f32, f32), button: PointerEventButton) {
         position: LogicalPosition::new(x, y),
         button,
     });
+}
+
+/// Videó nyitva, egykattintásos kilépés nélkül (#1099).
+fn video_kornyezet(nev: &str) -> Result<Kornyezet, String> {
+    let mut p = kornyezet(nev)?;
+    p.app.set_nezo_egy_kattintas_kilepes(false);
+    nezot_nyit(&mut p, VIDEO);
+    Ok(p)
+}
+
+/// Lenyom, feldolgoz, felenged: igaz, ha a lenyomás bezárta a nézőt (#1099).
+fn lenyomas_zar(p: &mut Kornyezet, pont: (f32, f32)) -> bool {
+    lenyom(p, pont, PointerEventButton::Left);
+    p.kezelo.utem(&p.app);
+    let zar = !p.app.get_nezo_nyitva();
+    felenged(p, pont, PointerEventButton::Left);
+    zar
 }
 
 /// Az időzítőket a megadott idővel előrébb viszi, majd a felület eseményeit feldolgozza.
@@ -292,6 +304,254 @@ fn a_video_dupla_kattintasa_a_rendszer_idejet_koveti_874() -> Result<(), String>
     Ok(())
 }
 
+#[test]
+fn az_allokep_huzaskuszobe_a_regi_osszeg_marad_1099() -> Result<(), String> {
+    let mut p = kornyezet("kilepes-allokep-huzas")?;
+    // az álló kép küszöbe marad: |dx| + |dy| > 4 (#1099)
+    p.app.set_nezo_dupla_kattintas_tavolsag(12.0);
+    for (eltolas, huzas) in [((4.0, 4.0), true), ((5.0, 0.0), true), ((2.0, 2.0), false)] {
+        nezot_nyit(&mut p, ALLOKEP);
+        let vegpont = (KOZEP.0 + eltolas.0, KOZEP.1 + eltolas.1);
+        lenyom(&p, KOZEP, PointerEventButton::Left);
+        mozdit(&p, vegpont);
+        felenged(&p, vegpont, PointerEventButton::Left);
+        telik(&mut p, 900);
+        assert_eq!(p.app.get_nezo_nyitva(), huzas, "{eltolas:?} eltolás");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_video_masodik_kattintasa_ot_kepponton_belul_zar_1099() -> Result<(), String> {
+    let mut p = video_kornyezet("kilepes-video-tavolsag-belul")?;
+    kattint(&p.ablak, KOZEP);
+    let masodik = (KOZEP.0 + 5.0, KOZEP.1 + 5.0);
+    assert!(
+        lenyomas_zar(&mut p, masodik),
+        "5 képponttal arrébb nem zárt"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_video_fuggo_kattintasat_a_tavoli_eger_torli_1099() -> Result<(), String> {
+    let mut p = video_kornyezet("kilepes-video-tavoli-eger")?;
+    kattint(&p.ablak, KOZEP);
+    // az egér messzire megy, majd visszatér: a függő kattintás törlődik (#1099)
+    mozdit(&p, MELLETTE);
+    assert!(!lenyomas_zar(&mut p, KOZEP), "visszatérés után is zárt");
+    assert!(
+        lenyomas_zar(&mut p, KOZEP),
+        "az új első kattintás után nem zárt"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_video_masodik_kattintasa_hat_kepponttal_arrebb_nem_zar_1099() -> Result<(), String> {
+    let mut p = video_kornyezet("kilepes-video-tavolsag-vizszint")?;
+    kattint(&p.ablak, KOZEP);
+    let masodik = (KOZEP.0 + 6.0, KOZEP.1);
+    assert!(!lenyomas_zar(&mut p, masodik), "6 képponttal arrébb zárt");
+    assert!(
+        lenyomas_zar(&mut p, (masodik.0 + 5.0, masodik.1)),
+        "közel nem zárt"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_video_masodik_kattintasa_hat_kepponttal_feljebb_nem_zar_1099() -> Result<(), String> {
+    let mut p = video_kornyezet("kilepes-video-tavolsag-fuggoleges")?;
+    kattint(&p.ablak, KOZEP);
+    let masodik = (KOZEP.0, KOZEP.1 - 6.0);
+    assert!(!lenyomas_zar(&mut p, masodik), "6 képponttal feljebb zárt");
+    assert!(
+        lenyomas_zar(&mut p, (masodik.0, masodik.1 - 5.0)),
+        "közel nem zárt"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_video_elso_kattintasa_a_fajlhoz_kotodik_1099() -> Result<(), String> {
+    let mut p = video_kornyezet("kilepes-video-fajl")?;
+    kattint(&p.ablak, KOZEP);
+    nezot_nyit(&mut p, ALLOKEP);
+    nezot_nyit(&mut p, VIDEO);
+    kattint(&p.ablak, KOZEP);
+    p.kezelo.utem(&p.app);
+    assert!(
+        p.app.get_nezo_nyitva(),
+        "a másik fájl előtti kattintás zárt"
+    );
+    assert!(
+        lenyomas_zar(&mut p, KOZEP),
+        "az új első kattintás után nem zárt"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_video_atnevezese_nem_torli_a_fuggo_kattintast_1099() -> Result<(), String> {
+    let mut p = video_kornyezet("kilepes-video-atnevezes")?;
+    kattint(&p.ablak, KOZEP);
+    // a valódi út: a modell már az új utat adja, az igazítás viszi át az azonosítót
+    let regi_ut = std::path::PathBuf::from(p.app.get_nezo_cim().as_str());
+    let uj_ut = regi_ut.with_file_name("c.mp4");
+    let azonosito = p.app.get_nezo_azonosito();
+    let mut foto = p.kezelo.allapot.borrow().fotok[VIDEO].clone();
+    foto.ut = uj_ut.clone();
+    p.kezelo.allapot.borrow_mut().fotok[VIDEO].ut = uj_ut.clone();
+    fs::rename(&regi_ut, &uj_ut).map_err(|h| h.to_string())?;
+    p.kezelo.atnevezett_nezot_igazit(
+        &p.app,
+        &crate::valtozas_alkalmaz::NezoEredmeny::Atnevezve {
+            id: VIDEO,
+            foto,
+            regi_ut,
+        },
+    );
+    assert_eq!(
+        p.app.get_nezo_azonosito(),
+        azonosito,
+        "az azonosító változott"
+    );
+    assert!(p.app.get_nezo_cim().ends_with("c.mp4"), "a cím nem követte");
+    p.rajzol();
+    assert!(
+        lenyomas_zar(&mut p, KOZEP),
+        "az átnevezés törölte a függő kattintást"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_video_dupla_kattintasa_a_beallitott_tavolsagot_koveti_1099() -> Result<(), String> {
+    let mut p = video_kornyezet("kilepes-video-rendszer-tavolsag")?;
+    p.app.set_nezo_dupla_kattintas_tavolsag(12.0);
+    kattint(&p.ablak, KOZEP);
+    assert!(
+        lenyomas_zar(&mut p, (KOZEP.0 + 10.0, KOZEP.1)),
+        "12 képpontnál nem zárt"
+    );
+
+    p.app.set_nezo_dupla_kattintas_tavolsag(2.0);
+    nezot_nyit(&mut p, VIDEO);
+    kattint(&p.ablak, KOZEP);
+    let tavoli = (KOZEP.0 + 5.0, KOZEP.1);
+    assert!(
+        !lenyomas_zar(&mut p, tavoli),
+        "2 képpontos határon kívül zárt"
+    );
+    assert!(
+        lenyomas_zar(&mut p, (tavoli.0 + 2.0, tavoli.1)),
+        "határon belül nem zárt"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_video_pontosan_egyenlo_szunete_mar_nem_dupla_kattintas_1099() -> Result<(), String> {
+    let mut p = kornyezet("kilepes-video-egyenlo-szunet")?;
+    p.app.set_nezo_egy_kattintas_kilepes(false);
+    p.app.set_nezo_dupla_kattintas_ido(900);
+    // a Qt feltétele szigorú: a szünet kisebb, mint az idő (#1099)
+    for (szunet_ms, zar) in [(899, true), (900, false)] {
+        nezot_nyit(&mut p, VIDEO);
+        {
+            let ora = ProbaOra::megallit();
+            kattint(&p.ablak, KOZEP);
+            ora.leptet(Duration::from_millis(szunet_ms));
+            lenyom(&p, KOZEP, PointerEventButton::Left);
+        }
+        p.kezelo.utem(&p.app);
+        assert_eq!(p.app.get_nezo_nyitva(), !zar, "{szunet_ms} ms szünet");
+        felenged(&p, KOZEP, PointerEventButton::Left);
+        if !zar {
+            assert!(
+                lenyomas_zar(&mut p, KOZEP),
+                "az új első kattintás után nem zárt"
+            );
+        }
+        telik(&mut p, 1500);
+    }
+    Ok(())
+}
+
+#[test]
+fn a_videon_a_huzas_utani_masodik_lenyomas_nem_zar_1099() -> Result<(), String> {
+    let mut p = video_kornyezet("kilepes-video-huzas")?;
+    lenyom(&p, KOZEP, PointerEventButton::Left);
+    mozdit(&p, MELLETTE);
+    felenged(&p, MELLETTE, PointerEventButton::Left);
+    assert!(!lenyomas_zar(&mut p, KOZEP), "a húzás utáni lenyomás zárt");
+    assert!(
+        lenyomas_zar(&mut p, KOZEP),
+        "az új első kattintás után nem zárt"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_video_elso_kattintasa_kozben_megremego_kez_nem_szamit_huzasnak_1099() -> Result<(), String> {
+    let mut p = video_kornyezet("kilepes-video-remeges")?;
+    // 3 + 2 képpont: az álló kép 4 képpontos húzásküszöbén túl, a dupla kattintás távolságán belül
+    let remeges = (KOZEP.0 + 3.0, KOZEP.1 + 2.0);
+    lenyom(&p, KOZEP, PointerEventButton::Left);
+    mozdit(&p, remeges);
+    felenged(&p, remeges, PointerEventButton::Left);
+    assert!(lenyomas_zar(&mut p, KOZEP), "a remegés után nem zárt");
+    Ok(())
+}
+
+#[test]
+fn a_bezaras_es_ujranyitas_torli_a_fuggo_kattintast_1099() -> Result<(), String> {
+    let mut p = video_kornyezet("kilepes-video-ujranyitas")?;
+    kattint(&p.ablak, KOZEP);
+    p.app.invoke_vissza();
+    p.kezelo.utem(&p.app);
+    assert!(!p.app.get_nezo_nyitva(), "a vissza nem zárt");
+    nezot_nyit(&mut p, VIDEO);
+    kattint(&p.ablak, KOZEP);
+    p.kezelo.utem(&p.app);
+    assert!(
+        p.app.get_nezo_nyitva(),
+        "az újranyitás előtti kattintás zárt"
+    );
+    assert!(
+        lenyomas_zar(&mut p, KOZEP),
+        "az új első kattintás után nem zárt"
+    );
+    Ok(())
+}
+
+#[test]
+fn az_azonos_nevu_masik_videora_lapozas_nem_viszi_at_a_kattintast_1099() -> Result<(), String> {
+    let mut p = Kornyezet::uj("kilepes-video-azonos-cim")?;
+    for mappa in ["Album", "Masik"] {
+        let album = p.keptar.join(mappa);
+        fs::create_dir_all(&album).map_err(|h| h.to_string())?;
+        fs::write(album.join("b.mp4"), b"mp4").map_err(|h| h.to_string())?;
+    }
+    let mappak = pr_scan::fa_beolvas(&p.keptar);
+    p.kezelo.teszt_betolt_figyelo_nelkul(&p.app, mappak)?;
+    p.app.set_nezo_egy_kattintas_kilepes(false);
+    nezot_nyit(&mut p, 0);
+    assert!(p.app.get_nezo_aktualis_video());
+    kattint(&p.ablak, KOZEP);
+    nezot_nyit(&mut p, 1);
+    assert!(p.app.get_nezo_aktualis_video());
+    kattint(&p.ablak, KOZEP);
+    p.kezelo.utem(&p.app);
+    assert!(p.app.get_nezo_nyitva(), "a másik videón zárt");
+    assert!(
+        lenyomas_zar(&mut p, KOZEP),
+        "az új első kattintás után nem zárt"
+    );
+    Ok(())
+}
+
 /// Az azonos helyen adott második kattintás azonnal zár, a távolabbi új várakozást indít.
 #[test]
 fn a_savon_a_tavoli_masodik_kattintas_ujrainditja_a_varakozast_874() -> Result<(), String> {
@@ -318,396 +578,6 @@ fn a_savon_a_tavoli_masodik_kattintas_ujrainditja_a_varakozast_874() -> Result<(
             !p.app.get_nezo_nyitva(),
             "{masodik:?}: a várakozás után sem zárt"
         );
-    }
-    Ok(())
-}
-
-/// A négyzetes állókép bal széle, közepe és a mellette lévő sáv közepe a jelenlegi ablakméretből.
-fn nezo_pontok(p: &Kornyezet) -> ((f32, f32), (f32, f32), f32) {
-    let ter_szel = p.app.get_nezo_kepterulet_szel();
-    let ter_mag = p.app.get_nezo_kepterulet_mag();
-    let menu_mag = p.app.global::<MenuAllapot>().get_magassag();
-    let bal_szel = 294.0 + (ter_szel - ter_mag) / 2.0;
-    let kozep_y = menu_mag + 60.0 + ter_mag / 2.0;
-    let sav_x = 294.0 + (bal_szel - 294.0) / 2.0;
-    (
-        (sav_x, kozep_y),
-        (294.0 + ter_szel / 2.0, kozep_y),
-        bal_szel,
-    )
-}
-
-fn szoveg_eszkoz_nyit(p: &mut Kornyezet) {
-    p.porget(Duration::from_millis(500));
-    p.app.invoke_szerkeszto_esemeny("text".into(), 0.0);
-    p.porget(Duration::from_millis(500));
-    p.rajzol();
-    assert_eq!(p.app.get_szerkeszto_allapot().aktiv_eszkoz, "text");
-}
-
-#[test]
-fn kep_es_sav_kozos_elso_kattintas_es_regi_savpont_nem_zar_1098() -> Result<(), String> {
-    let mut p = kornyezet("kozos-pont-1098")?;
-    let (sav, kozep, bal_szel) = nezo_pontok(&p);
-    let kep_szel = (bal_szel + 2.0, kozep.1);
-    let sav_szel = (bal_szel - 2.0, kozep.1);
-
-    // 1. Kép (Szöveg nélkül) -> közeli sáv (Szöveg nyitva): dupla kattintásként zár a felengedéskor
-    nezot_nyit(&mut p, ALLOKEP);
-    p.porget(Duration::from_millis(500));
-    {
-        let ora = ProbaOra::megallit();
-        kattint(&p.ablak, kep_szel);
-        ora.tovabb(Duration::from_millis(100));
-        p.app.invoke_szerkeszto_esemeny("text".into(), 0.0);
-        p.kezelo.utem(&p.app);
-        ora.tovabb(Duration::from_millis(100));
-        lenyom(&p, sav_szel, PointerEventButton::Left);
-        p.kezelo.utem(&p.app);
-        assert!(p.app.get_nezo_nyitva(), "kép->sáv: lenyomáskor már zárt");
-        felenged(&p, sav_szel, PointerEventButton::Left);
-    }
-    p.kezelo.utem(&p.app);
-    assert!(
-        !p.app.get_nezo_nyitva(),
-        "kép->sáv közeli kattintás nem zárt"
-    );
-
-    // 2. Sáv (Szöveg nyitva) -> közeli kép (Szöveg bezárva): dupla kattintásként zár
-    nezot_nyit(&mut p, ALLOKEP);
-    szoveg_eszkoz_nyit(&mut p);
-    {
-        let ora = ProbaOra::megallit();
-        kattint(&p.ablak, sav_szel);
-        ora.tovabb(Duration::from_millis(100));
-        p.app.invoke_szerkeszto_esemeny("text-cancel".into(), 0.0);
-        p.kezelo.utem(&p.app);
-        ora.tovabb(Duration::from_millis(100));
-        lenyom(&p, kep_szel, PointerEventButton::Left);
-        p.kezelo.utem(&p.app);
-        assert!(p.app.get_nezo_nyitva(), "sáv->kép: lenyomáskor már zárt");
-        felenged(&p, kep_szel, PointerEventButton::Left);
-    }
-    p.kezelo.utem(&p.app);
-    assert!(
-        !p.app.get_nezo_nyitva(),
-        "sáv->kép közeli kattintás nem zárt"
-    );
-
-    // 3. Régi sávkattintás pontja távoli képkattintás után nem ad azonnali zárást
-    nezot_nyit(&mut p, ALLOKEP);
-    szoveg_eszkoz_nyit(&mut p);
-    {
-        let ora = ProbaOra::megallit();
-        kattint(&p.ablak, sav);
-        ora.tovabb(Duration::from_millis(150));
-        p.app.invoke_szerkeszto_esemeny("text-cancel".into(), 0.0);
-        p.kezelo.utem(&p.app);
-        // távoli kattintás a képen: az új első-kattintás pont már a kép közepe
-        kattint(&p.ablak, kozep);
-        ora.tovabb(Duration::from_millis(150));
-        p.app.invoke_szerkeszto_esemeny("text".into(), 0.0);
-        p.kezelo.utem(&p.app);
-        kattint(&p.ablak, sav);
-        ora.leptet(Duration::from_millis(200));
-    }
-    p.kezelo.utem(&p.app);
-    assert!(
-        p.app.get_nezo_nyitva(),
-        "a régi sávkattintás pontja azonnali zárást adott"
-    );
-    telik(&mut p, 400);
-    assert!(!p.app.get_nezo_nyitva(), "a későbbi időzítő sem zárt be");
-    Ok(())
-}
-
-#[test]
-fn a_dupla_kattintas_tavolsagi_hataranak_mindket_oldala_1098() -> Result<(), String> {
-    let mut p = kornyezet("tavolsag-hatar-1098")?;
-    assert_eq!(
-        p.app.get_nezo_dupla_kattintas_tavolsag(),
-        5.0,
-        "a Qt alapértelmezett mouseDoubleClickDistance értéke 5 px"
-    );
-    let (sav, kozep, _) = nezo_pontok(&p);
-    for tavolsag in [5.0_f32, 7.0] {
-        p.app.set_nezo_dupla_kattintas_tavolsag(tavolsag);
-        for (nyit_szoveg, alap) in [(true, sav), (false, kozep)] {
-            for (eltolas, dupla) in [(tavolsag, true), (tavolsag + 1.0, false)] {
-                nezot_nyit(&mut p, ALLOKEP);
-                if nyit_szoveg {
-                    szoveg_eszkoz_nyit(&mut p);
-                } else {
-                    p.porget(Duration::from_millis(500));
-                }
-                let masodik = (alap.0 + eltolas, alap.1);
-                {
-                    let ora = ProbaOra::megallit();
-                    kattint(&p.ablak, alap);
-                    ora.tovabb(Duration::from_millis(150));
-                    lenyom(&p, masodik, PointerEventButton::Left);
-                    p.kezelo.utem(&p.app);
-                    assert!(p.app.get_nezo_nyitva(), "lenyomáskor nem zárhat");
-                    felenged(&p, masodik, PointerEventButton::Left);
-                    ora.leptet(Duration::from_millis(280));
-                }
-                p.kezelo.utem(&p.app);
-                assert_eq!(
-                    !p.app.get_nezo_nyitva(),
-                    dupla,
-                    "tavolsag={tavolsag}px, szoveg={nyit_szoveg}, eltolas={eltolas}px: határ rossz oldalon"
-                );
-                telik(&mut p, 400);
-                assert!(
-                    !p.app.get_nezo_nyitva(),
-                    "a második kattintás ideje után sem zárt"
-                );
-            }
-        }
-    }
-    Ok(())
-}
-
-#[test]
-fn a_beallitasablak_kapcsoloja_szovegnel_hat_es_ujrainditas_utan_is_megmarad_1098(
-) -> Result<(), String> {
-    let mut p = kornyezet("beallitas-kapcsolo-1098")?;
-    p.app.set_nezo_egy_kattintas_kilepes(false);
-    let gyorstar = p.gyorstar.clone();
-
-    p.nyit();
-    let geo = DialogGeometria::az_ablakban(&p.ablak);
-    assert!(!p.app.global::<BeallitasokAllapot>().get_p_egy_kattintas());
-    kattint(&p.ablak, geo.jelolo(54.0));
-    kattint(&p.ablak, geo.ok());
-    p.kezelo.utem(&p.app);
-    varj_ini_feltetelre(&gyorstar, "view/singleClickExit mentése", |ut| {
-        beallitas_tar::ertek(ut, beallitas_tar::KULCS_EGY_KATTINTAS_KILEPES).as_deref()
-            == Some("true")
-    })?;
-
-    for magassag in [675_u32, 680, 685] {
-        p.ablak.set_size(PhysicalSize::new(SZELESSEG, magassag));
-        nezot_nyit(&mut p, ALLOKEP);
-        szoveg_eszkoz_nyit(&mut p);
-        let (sav, _, _) = nezo_pontok(&p);
-        kattint(&p.ablak, sav);
-        telik(&mut p, 600);
-        assert!(
-            !p.app.get_nezo_nyitva(),
-            "magassag={magassag}: beállításablak után a sávkattintás nem zárt"
-        );
-    }
-
-    let Kornyezet {
-        munka,
-        keptar,
-        gyorstar,
-        ablak,
-        app,
-        kezelo,
-        orzo,
-    } = p;
-    drop((ablak, app, kezelo, orzo));
-    std::thread::spawn(move || -> Result<(), String> {
-        let (ablak, app) = probaablak()?;
-        ablak.set_size(PhysicalSize::new(SZELESSEG, 680));
-        let kezelo = Kezelo::teszt_uj(
-            &app,
-            keptar.clone(),
-            gyorstar.clone(),
-            ures_rendszer_mappak(),
-            Vec::new(),
-        );
-        menu_bekot(&app);
-        let orzo = bekot_kezelo(&app, &kezelo);
-        let mut p2 = Kornyezet {
-            munka,
-            keptar,
-            gyorstar,
-            ablak,
-            app,
-            kezelo,
-            orzo,
-        };
-        let mappak = pr_scan::fa_beolvas(&p2.keptar);
-        p2.kezelo.teszt_betolt_figyelo_nelkul(&p2.app, mappak)?;
-        assert!(
-            p2.app.get_nezo_egy_kattintas_kilepes(),
-            "újraindítás után az egykattintásos kilépés nem maradt bekapcsolva"
-        );
-        nezot_nyit(&mut p2, ALLOKEP);
-        szoveg_eszkoz_nyit(&mut p2);
-        let (sav, _, _) = nezo_pontok(&p2);
-        kattint(&p2.ablak, sav);
-        telik(&mut p2, 600);
-        assert!(
-            !p2.app.get_nezo_nyitva(),
-            "újraindítás után a sávkattintás nem lépett ki"
-        );
-
-        // Kikapcsolás a beállításablakon át
-        p2.nyit();
-        let geo2 = DialogGeometria::az_ablakban(&p2.ablak);
-        kattint(&p2.ablak, geo2.jelolo(54.0));
-        kattint(&p2.ablak, geo2.ok());
-        p2.kezelo.utem(&p2.app);
-        nezot_nyit(&mut p2, ALLOKEP);
-        szoveg_eszkoz_nyit(&mut p2);
-        let (sav, _, _) = nezo_pontok(&p2);
-        kattint(&p2.ablak, sav);
-        telik(&mut p2, 600);
-        assert!(
-            p2.app.get_nezo_nyitva(),
-            "kikapcsolás után a sávkattintás bezárta a nézőt"
-        );
-        Ok(())
-    })
-    .join()
-    .map_err(|_| "újraindítási próbaszál pánikolt".to_owned())?
-}
-
-#[test]
-fn kijelolt_felirat_mellett_a_savkattintas_kilep_1098() -> Result<(), String> {
-    let mut p = kornyezet("kijelolt-felirat-1098")?;
-    let (sav, kozep, _) = nezo_pontok(&p);
-    nezot_nyit(&mut p, ALLOKEP);
-    szoveg_eszkoz_nyit(&mut p);
-
-    // Felirat elhelyezése és begépelése a képen
-    kattint(&p.ablak, kozep);
-    p.kezelo.utem(&p.app);
-    p.rajzol();
-    for kar in ["A", "b", "c"] {
-        p.ablak
-            .dispatch_event(WindowEvent::KeyPressed { text: kar.into() });
-        p.ablak
-            .dispatch_event(WindowEvent::KeyReleased { text: kar.into() });
-    }
-    p.kezelo.utem(&p.app);
-    assert!(p.app.global::<SzovegAllapot>().get_van_hely());
-    assert_eq!(p.app.global::<SzovegAllapot>().get_tartalom(), "Abc");
-
-    // Alkalmazás után újra a Szöveg eszközben kijelöljük a mentett feliratot
-    p.app.invoke_szerkeszto_esemeny("text-apply".into(), 0.0);
-    p.porget(Duration::from_millis(400));
-    p.app.invoke_szerkeszto_esemeny("text".into(), 0.0);
-    p.porget(Duration::from_millis(400));
-    kattint(&p.ablak, kozep);
-    p.kezelo.utem(&p.app);
-    assert!(p.app.global::<SzovegAllapot>().get_kijelolt());
-
-    {
-        let ora = ProbaOra::megallit();
-        kattint(&p.ablak, sav);
-        ora.leptet(Duration::from_millis(200));
-    }
-    p.kezelo.utem(&p.app);
-    assert!(p.app.get_nezo_nyitva(), "idő előtt nem zárhat");
-    telik(&mut p, 400);
-    assert!(
-        !p.app.get_nezo_nyitva(),
-        "kijelölt felirat mellett a sávkattintás nem zárta be a nézőt"
-    );
-    Ok(())
-}
-
-#[test]
-fn vagas_kiegyenesites_es_ketkepes_nezet_kizarasa_1098() -> Result<(), String> {
-    let mut p = kornyezet("kizarasok-1098")?;
-    let (sav, kozep, _) = nezo_pontok(&p);
-
-    // 1. Vágás: sávkattintás és dupla kattintás sem lép ki, és a vágás állapota változatlan
-    nezot_nyit(&mut p, ALLOKEP);
-    p.porget(Duration::from_millis(500));
-    p.app.invoke_szerkeszto_esemeny("crop-enter".into(), 0.0);
-    p.porget(Duration::from_millis(500));
-    p.rajzol();
-    lenyom(
-        &p,
-        (kozep.0 - 40.0, kozep.1 - 40.0),
-        PointerEventButton::Left,
-    );
-    mozdit(&p, (kozep.0 + 40.0, kozep.1 + 40.0));
-    felenged(
-        &p,
-        (kozep.0 + 40.0, kozep.1 + 40.0),
-        PointerEventButton::Left,
-    );
-    p.kezelo.utem(&p.app);
-    let vagas_allapot = |p: &Kornyezet| {
-        let v = p.app.global::<VagasAllapot>();
-        (
-            v.get_sel_bal(),
-            v.get_sel_felso(),
-            v.get_sel_szel(),
-            v.get_sel_mag(),
-            v.get_sel_van(),
-        )
-    };
-    let elotte = vagas_allapot(&p);
-    assert!(elotte.4, "a vágókeret nem jött létre");
-    kattint(&p.ablak, sav);
-    telik(&mut p, 900);
-    kattint(&p.ablak, sav);
-    kattint(&p.ablak, sav);
-    telik(&mut p, 900);
-    assert!(p.app.get_nezo_nyitva(), "vágásnál a sávkattintás bezárt");
-    assert_eq!(p.app.get_szerkeszto_allapot().aktiv_eszkoz, "crop");
-    let utana = vagas_allapot(&p);
-    assert_eq!(
-        elotte, utana,
-        "vágásnál a sávkattintás megváltoztatta a vágást"
-    );
-    p.app.invoke_vissza();
-    p.kezelo.utem(&p.app);
-
-    // 2. Kiegyenesítés: sem egyes, sem dupla sávkattintás nem zár
-    nezot_nyit(&mut p, ALLOKEP);
-    p.porget(Duration::from_millis(500));
-    p.app.invoke_szerkeszto_esemeny("tilt-enter".into(), 0.0);
-    p.porget(Duration::from_millis(500));
-    p.rajzol();
-    kattint(&p.ablak, sav);
-    telik(&mut p, 900);
-    kattint(&p.ablak, sav);
-    kattint(&p.ablak, sav);
-    telik(&mut p, 900);
-    assert!(
-        p.app.get_nezo_nyitva(),
-        "kiegyenesítésnél a sávkattintás bezárt"
-    );
-    assert_eq!(p.app.get_szerkeszto_allapot().aktiv_eszkoz, "tilt");
-    p.app.invoke_vissza();
-    p.kezelo.utem(&p.app);
-
-    // 3. Kétképes nézet (AB és AA) nyitott Szöveg eszközzel sem zár sávkattintásra
-    let felso_sav = (
-        294.0 + 100.0,
-        p.app.global::<MenuAllapot>().get_magassag() + 60.0 + 15.0,
-    );
-    for mod_szam in [1, 2] {
-        nezot_nyit(&mut p, ALLOKEP);
-        p.porget(Duration::from_millis(500));
-        p.app.global::<KetkepAllapot>().invoke_kerve(mod_szam);
-        p.porget(Duration::from_millis(400));
-        assert_eq!(p.app.global::<KetkepAllapot>().get_nezet(), mod_szam);
-        p.app.invoke_szerkeszto_esemeny("text".into(), 0.0);
-        p.porget(Duration::from_millis(400));
-        p.rajzol();
-        kattint(&p.ablak, felso_sav);
-        telik(&mut p, 900);
-        kattint(&p.ablak, felso_sav);
-        kattint(&p.ablak, felso_sav);
-        telik(&mut p, 900);
-        assert!(
-            p.app.get_nezo_nyitva(),
-            "kétképes nézet ({mod_szam}) alatt a sávkattintás bezárt"
-        );
-        p.app.global::<KetkepAllapot>().invoke_kerve(0);
-        p.porget(Duration::from_millis(300));
-        p.app.invoke_vissza();
-        p.kezelo.utem(&p.app);
     }
     Ok(())
 }

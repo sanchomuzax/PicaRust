@@ -1,0 +1,2 @@
+trayStarButton=362,595,36x22
+albumDropHintText=16,86,216x40
