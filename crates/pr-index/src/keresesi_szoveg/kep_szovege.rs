@@ -334,11 +334,8 @@ mod tesztek {
         Ok(())
     }
 
-    #[cfg(unix)]
     #[test]
     fn olvashatatlan_kepfajlnal_a_potlas_megorzi_a_feliratot_es_a_cimket() -> Eredmeny {
-        use std::os::unix::fs::PermissionsExt;
-
         let mut p = Proba::uj()?;
         p.index.kapcsolat.execute(
             "UPDATE kepek SET exif_words_pending = 1, keywords_iptc = ?1 \
@@ -346,14 +343,10 @@ mod tesztek {
             rusqlite::params![r#"["part"]"#],
         )?;
         let elso = p.kep("a/elso.jpg");
-        fs::set_permissions(&elso, fs::Permissions::from_mode(0o000))?;
-        if fs::File::open(&elso).is_ok() {
-            // rootként a jogosultság elvétele nem okoz olvasási hibát, a CI rendes felhasználóval fut
-            return Ok(());
-        }
-        let eredmeny = p.index.frissit(&pr_scan::fa_beolvas(&p.keptar()));
-        fs::set_permissions(&elso, fs::Permissions::from_mode(0o644))?;
-        eredmeny?;
+        // a bejárás után eltűnő fájlt az index már nem tudja megnyitni, rootként sem
+        let bejaras = pr_scan::fa_beolvas(&p.keptar());
+        fs::remove_file(&elso)?;
+        p.index.frissit(&bejaras)?;
         // a meglévő felirat és címke nem törlődik, a sor pótlásra vár
         assert_eq!(p.talalat("naplemente")?, ["a/elso.jpg"]);
         assert_eq!(p.talalat("tag:part")?, ["a/elso.jpg"]);
