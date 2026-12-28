@@ -63,6 +63,7 @@ fn a_tarolt_beallitasok_betoltese_es_ervenytelen_ertekek_egyeznek_a_meressel() {
             gyoker: opt(minta.gyoker_nyers),
             rendezes: opt(minta.rendezes_nyers),
             forditott: opt(minta.forditott_nyers),
+            ..TaroltBeallitas::default()
         };
         let allapot = MappalistaNezetAllapot::betolt(&tarolt);
         assert_eq!(allapot.fa_nezet(), minta.vart_fa, "{}: fa", minta.eset);

@@ -9,7 +9,11 @@ a képüket és a geometriájukat:
 - `picasapy-figyelmeztetes-lanc-hosszu.png`: a láncőr teljes, sortöréses üzenete;
 - `picasapy-figyelmeztetes-felulirva.png`: egy másik program elhagyta a mentett láncot
   (és: a figyelő hány mappa képeit veti össze a naplóval);
-- az egyéni képarány törlésének kérdése: fókusz, Tab és Shift+Tab sorrend;
+- az egyéni képarány törlésének kérdése: fókusz, Tab és Shift+Tab sorrend, és a képe
+  (`picasapy-figyelmeztetes-torles.png`);
+- `picasapy-figyelmeztetes-eltunt.png`: a kép mappája közben eltűnt;
+- `picasapy-figyelmeztetes-irasi-hiba.png`: az ini írása egyéb rendszerhibával bukik (és a
+  valódi hiba szövegének alakja);
 - `geometria.txt`: az ablakok és elemeik jelenetbeli (x, y, szélesség, magasság) mérete;
 - `viselkedes.txt`: a mért nyitási feltételek, a billentyűk és a gombok hatása.
 
@@ -38,6 +42,8 @@ import szerkeszto_vagas_kiegyenesites_picasapy as vagas  # noqa: E402
 import talca_csuszka_picasapy as talca  # noqa: E402
 
 LEMEZHIBA = OSError(errno.ENOSPC, "No space left on device")
+# a valódi írási hibák alakja (`[Errno N] ok: 'út'`), a kép miatt állandó úttal
+IRASI_HIBA = IsADirectoryError(errno.EISDIR, "Is a directory", "/kepek/nyaralas/.picasa.ini")
 # a PicaRust láncőrének üzenete (`pr_render::lanc_or`) a `kep.jpg` szakaszra, ismeretlen névre
 HOSSZU_LANCHIBA = (
     "A szerkesztés nem menthető ([kep.jpg]): olyan lépés került a szerkesztési sorba, amelyet "
@@ -394,6 +400,8 @@ def _meres_torles_kerdes(m: Meres) -> None:
 
     _billentyu_proba(m, nev, nyit)
     nyit()
+    m.mentes_kep("torles")
+    m.parbeszed_geometria(nev)
     sorrend = []
     for _ in range(4):
         m.gomb(Qt.Key.Key_Backtab)
@@ -401,6 +409,76 @@ def _meres_torles_kerdes(m: Meres) -> None:
     m.rogzit(f"{nev} Shift+Tab sorrend={','.join(sorrend)}")
     m.keres(nev).close()
     m.var()
+    viewer.closed.emit()
+    m.var()
+
+
+def _nyitott_hiba(m: Meres, eset: str, kep: str) -> None:
+    """A megnyílt hibaablak neve, szövege, geometriája és képe."""
+    nevek = ("editReadOnlyDialog", "editSaveErrorDialog")
+    nyitott = [nev for nev in nevek if m.nyitva(nev)]
+    m.rogzit(f"{eset}: nyitva={','.join(nyitott) or '-'}")
+    if not nyitott:
+        return
+    elotag = nyitott[0].removesuffix("Dialog")
+    m.rogzit(f"{eset} szöveg={m.keres(elotag + 'MessageLabel').property('text')!r}")
+    m.mentes_kep(kep)
+    m.parbeszed_geometria(nyitott[0])
+    m.keres(nyitott[0]).close()
+    m.var()
+
+
+def _meres_eltunt_mappa(m: Meres) -> None:
+    viewer = _nezo_megnyitasa(m, 0)
+    mappa = Path(m.state.edit_controller._ini_path).parent
+    elrejtve = mappa.with_name(mappa.name + "-elrejtve")
+    mappa.rename(elrejtve)
+    try:
+        _egykattintasos_javitas(m)
+        _nyitott_hiba(m, "eltűnt mappa", "eltunt")
+        m.rogzit(f"eltűnt mappa: a mappát a program újra létrehozta={mappa.exists()}")
+    finally:
+        if not mappa.exists():
+            elrejtve.rename(mappa)
+    viewer.closed.emit()
+    m.var()
+
+
+def _meres_irasi_hiba(m: Meres) -> None:
+    from picasapy.app import edit_controller
+
+    viewer = _nezo_megnyitasa(m, 1)
+    ini = Path(m.state.edit_controller._ini_path)
+    eredeti = edit_controller.update_document
+
+    def irasi_hiba(*_args, **_kwargs):
+        raise IRASI_HIBA
+
+    try:
+        edit_controller.update_document = irasi_hiba
+        _egykattintasos_javitas(m)
+        _nyitott_hiba(m, "írási hiba", "irasi-hiba")
+    finally:
+        edit_controller.update_document = eredeti
+
+    # a valódi hiba szövege: az ini helyén mappa áll
+    mentett = ini.read_bytes() if ini.is_file() else None
+    if mentett is not None:
+        ini.unlink()
+    ini.mkdir()
+    try:
+        _egykattintasos_javitas(m)
+        nyitva = m.nyitva("editSaveErrorDialog")
+        szoveg = m.keres("editSaveErrorMessageLabel").property("text") if nyitva else "-"
+        szoveg = szoveg.replace(str(ini.parent), "<mappa>")
+        m.rogzit(f"ini helyén mappa: editSaveErrorDialog={nyitva} szöveg={szoveg!r}")
+        if nyitva:
+            m.keres("editSaveErrorDialog").close()
+            m.var()
+    finally:
+        ini.rmdir()
+        if mentett is not None:
+            ini.write_bytes(mentett)
     viewer.closed.emit()
     m.var()
 
@@ -440,6 +518,8 @@ def meres(picasapy: Path, munka: Path, kimenet: Path) -> None:
         _meres_felulirva(m)
         _meres_torles_kerdes(m)
         _meres_felbehagyott(m)
+        _meres_eltunt_mappa(m)
+        _meres_irasi_hiba(m)
         (kimenet / "geometria.txt").write_text("\n".join(m.geometria) + "\n", encoding="utf-8")
         (kimenet / "viselkedes.txt").write_text("\n".join(m.viselkedes) + "\n", encoding="utf-8")
     finally:
