@@ -116,8 +116,16 @@ fn a_retusalas_panel_foltot_javit_es_az_alkalmaz_az_inibe_ir() -> Result<(), Str
         p.ctrl_kattint(640.0, 317.0);
         assert!(!p.app.get_szerkeszto_allapot().retouch_cel_van);
 
-        // Ctrl-húzás a képet mozgatja: a fekete négyzet közepe 60 képponttal
+        // Illesztett nézetben nincs mit mozgatni (PicasaPy `clampPan`, #965).
+        p.ctrl_huz(640.0, 317.0, 700.0, 317.0);
+        assert_eq!(p.rajzol().get_pixel(640, 317).0, [0, 0, 0]);
+
+        // Nagyítva a Ctrl-húzás a képet mozgatja: a fekete négyzet 60 képponttal
         // jobbra kerül, visszafelé húzva az eredeti helyére áll.
+        p.app
+            .global::<crate::felulet_generalt::NezoNagyitasAllapot>()
+            .set_ertek(1.0);
+        slint::platform::update_timers_and_animations();
         p.ctrl_huz(640.0, 317.0, 700.0, 317.0);
         let kep = p.rajzol();
         assert!(kep.get_pixel(700, 317).0[0] < 50, "a kép elmozdult");
@@ -125,6 +133,10 @@ fn a_retusalas_panel_foltot_javit_es_az_alkalmaz_az_inibe_ir() -> Result<(), Str
         assert!(!p.app.get_szerkeszto_allapot().retouch_cel_van);
         p.ctrl_huz(700.0, 317.0, 640.0, 317.0);
         assert_eq!(p.rajzol().get_pixel(640, 317).0, [0, 0, 0]);
+        p.app
+            .global::<crate::felulet_generalt::NezoNagyitasAllapot>()
+            .invoke_illeszt();
+        slint::platform::update_timers_and_animations();
 
         // Első kattintás a folt közepére: függő kijelölés, Finomítás felirat.
         p.kattint(640.0, 317.0);

@@ -22,13 +22,13 @@ import { BeallitasokSugoSzoveg } from "beallitasok_sugo.slint";
 import { HisztogramAllapot, KameraInfoSor } from "hisztogram.slint";
 import { AppAllapotSav } from "app_allapot_sav.slint"; import { KeptalcaAllapot } from "talca.slint";
 import { MentesKerdes, MentesAllapot } from "mentes_kerdes.slint";
-import { KulonTorlesKerdes, KulonTorlesAllapot } from "torles_kulon_kerdes.slint"; import { MappaMuveletAllapot, MappaParbeszedFajta, MappaMuveletParbeszed } from "mappa_muveletek.slint"; import { GyujtemenyParbeszed, GyujtemenyAllapot, GyujtemenyParbeszedFajta } from "gyujtemeny.slint"; import { GyorsNezoAllapot } from "nezo_gyorsnezo.slint";
+import { KulonTorlesKerdes, KulonTorlesAllapot } from "torles_kulon_kerdes.slint"; import { MappaMuveletAllapot, MappaParbeszedFajta, MappaMuveletParbeszed } from "mappa_muveletek.slint"; import { GyujtemenyParbeszed, GyujtemenyAllapot, GyujtemenyParbeszedFajta } from "gyujtemeny.slint"; import { GyorsNezoAllapot } from "nezo_gyorsnezo.slint"; import { NagyitasMuveletek, NezoNagyitasAllapot } from "nezo_nagyitas.slint";
 // A PicasaPy Open Sans betűje (SIL OFL 1.1, licenc a fonts mappában) a programba ágyazva.
 import "fonts/OpenSans-Regular.ttf";
 import "fonts/OpenSans-Bold.ttf";
 // az eszköztipp betűje (#445): a PicasaPy Arialt kér, ez annak metrikus párja
 import "fonts/LiberationSans-Regular.ttf";
-export { AlbumElem, ProjektAllapot, ExportaltMappa, NezoFilmszalagCella, KeresoAllapot, MenuAllapot, MenuTetel, MenuPanel, MenuCim, Cella, Sor, MappaElem, NezetMenuAllapot, HelyiMenuAllapot, SzovegMenuAllapot, IdorendAllapot, IdorendPont, PicasaMappaAjanlat, TarsitasAllapot, ElsoInditasAllapot, MappakezeloSor, MappakezeloFigyelt, HibasavAllapot, MentesiCella, DiavetitesAllapot, SzerkesztoAllapot, EgyeniAranyTetel, VagasAllapot, VagasJavaslat, RejtettJelszoAllapot, AthelyezesAllapot, UjMappaAllapot, NaptarNap, EffektAllapot, EffektCsempeAdat, EffektParamAdat, FinomAllapot, HisztogramAllapot, KameraInfoSor, RetouchAllapot, VorosszemAllapot, KepalairasAllapot, ImportalasAllapot, ImportElonezetElem, DuplikatumAllapot, DuplikatumCsoport, DuplikatumKep, SzovegAllapot, SzovegBlokkAdat, SzovegRenderEredmeny, SzovegCsempe, NezoSugoAllapot, EszkoztippAllapot, BeallitasokAllapot, MentesAllapot, GyujtemenyAllapot, GyujtemenyParbeszedFajta, IdobelyegAllapot, BeallitasokSugoSzoveg, TulajdonsagAllapot, TulajdonsagSor, FigyelmeztetoAllapot, KetkepAllapot, CsoportosSzerkesztesAllapot, HatterkepAllapot, EffektusVagolapAllapot, PoszterAllapot, GyorsNezoAllapot, KeptalcaAllapot, MappaMuveletAllapot, MappaParbeszedFajta }
+export { AlbumElem, ProjektAllapot, ExportaltMappa, NezoFilmszalagCella, KeresoAllapot, MenuAllapot, MenuTetel, MenuPanel, MenuCim, Cella, Sor, MappaElem, NezetMenuAllapot, HelyiMenuAllapot, SzovegMenuAllapot, IdorendAllapot, IdorendPont, PicasaMappaAjanlat, TarsitasAllapot, ElsoInditasAllapot, MappakezeloSor, MappakezeloFigyelt, HibasavAllapot, MentesiCella, DiavetitesAllapot, SzerkesztoAllapot, EgyeniAranyTetel, VagasAllapot, VagasJavaslat, RejtettJelszoAllapot, AthelyezesAllapot, UjMappaAllapot, NaptarNap, EffektAllapot, EffektCsempeAdat, EffektParamAdat, FinomAllapot, HisztogramAllapot, KameraInfoSor, RetouchAllapot, VorosszemAllapot, KepalairasAllapot, ImportalasAllapot, ImportElonezetElem, DuplikatumAllapot, DuplikatumCsoport, DuplikatumKep, SzovegAllapot, SzovegBlokkAdat, SzovegRenderEredmeny, SzovegCsempe, NezoSugoAllapot, EszkoztippAllapot, BeallitasokAllapot, MentesAllapot, GyujtemenyAllapot, GyujtemenyParbeszedFajta, IdobelyegAllapot, BeallitasokSugoSzoveg, TulajdonsagAllapot, TulajdonsagSor, FigyelmeztetoAllapot, KetkepAllapot, CsoportosSzerkesztesAllapot, HatterkepAllapot, EffektusVagolapAllapot, PoszterAllapot, GyorsNezoAllapot, KeptalcaAllapot, MappaMuveletAllapot, MappaParbeszedFajta, NagyitasMuveletek, NezoNagyitasAllapot }
 
 export component AppWindow inherits Window {
     title: "PicaRust";
@@ -72,7 +72,7 @@ export component AppWindow inherits Window {
     // a néző kirajzolt képe és képterülete (#627): a kép e terület fizikai méretére
     // készül, mert a szoftveres rajzoló simítás nélkül méretez
     out property <length> nezo-kepterulet-szel: root.width - (GyorsNezoAllapot.aktiv ? 28px : 308px + tfiok.lefoglalt);
-    out property <length> nezo-kepterulet-mag: root.height - (GyorsNezoAllapot.aktiv ? 112px : MenuAllapot.magassag + 195px);
+    out property <length> nezo-kepterulet-mag: root.height - (GyorsNezoAllapot.aktiv ? 112px : MenuAllapot.magassag + 195px); out property <length> nezo-nagyitas-x: allapotsav.nezo-nagyitas-x;
     // kötés, nem esemény: a rajzolás mindig az aktuális képből készült képet kapja;
     // másik kijelzőn csak a méretarány változik, a logikai méret nem
     in property <int> nezo-felirat-verzio: 0; // a beégetett feliratok változása (#815)
@@ -602,6 +602,7 @@ export component AppWindow inherits Window {
             min-belyegmeret: root.min-belyegmeret;
             max-belyegmeret: root.max-belyegmeret;
             cella-meret <=> root.cella-meret;
+            nezo-nagyitas-lathato: NagyitasMuveletek.vezerlo-lathato(root.nezo-nyitva, root.nezo-aktualis-video, root.szerkeszto-allapot.aktiv_eszkoz) && !ImportalasAllapot.nyitva;
             ablak-magassag: root.height; nezo-nyitva: root.nezo-nyitva;
             cella-meret-valtozott(ertek) => { root.cella-meret-valtozott(ertek); }
         }
