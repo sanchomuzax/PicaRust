@@ -647,3 +647,52 @@ fn az_eszkoztipp_a_picasapy_kepevel_egyezik() -> Result<(), String> {
     assert!(hibak.is_empty(), "{}", hibak.join("; "));
     Ok(())
 }
+
+/// A főablak legkisebb szélessége (#1014) a PicasaPy-é: ekkora ablakban a tálca gombjai
+/// ugyanott vannak, mint a PicasaPyban, és egyik sem lóg ki.
+#[test]
+fn foablak_geometria_a_legkisebb_szelessegen_a_talca_egyezik() -> Result<(), String> {
+    let ut = crate::kepernyokep::picasapy_referencia_fajl(
+        "picasapy-foablak-1014/picasapy-1013x680.png",
+    )?;
+    let py = image::open(ut).map_err(|h| h.to_string())?.into_rgb8();
+    let proba = Proba::uj(MAGAS)?;
+    let meres = |allapot: &str, terulet: [u32; 4], kuszob: u8, kep: &RgbImage| {
+        let [x, y, szel, mag] = terulet;
+        let vag = |forras: &RgbImage| imageops::crop_imm(forras, x, y, szel, mag).to_image();
+        let e = crate::kepernyokep::kepek_osszevetese(&vag(&py), &vag(kep), kuszob)?;
+        writeln!(
+            std::io::stdout().lock(),
+            "FELULETHUSEG: {allapot} terulet={x},{y},{szel}x{mag} kuszob={kuszob} eltero={}/{}",
+            e.eltero_pixel,
+            e.osszes_pixel
+        )
+        .map_err(|h| h.to_string())?;
+        Ok::<_, String>(e)
+    };
+    // a gombsor, a tálca jobb oldala és a teljes tálca a képdobozzal
+    let gombsor = [509, 633, 390, 40];
+    let kep = rajz(&proba, 1013)?;
+    for (allapot, terulet) in [
+        ("talca_1013_gombsor", gombsor),
+        ("talca_1013_jobb_oldal", [366, 590, 647, 90]),
+        ("talca_1013_teljes", [0, 590, 1013, 90]),
+    ] {
+        let e = meres(allapot, terulet, 64, &kep)?;
+        assert!(
+            e.egyezik(0.05),
+            "{allapot}: {:.2}% eltérés",
+            e.eltero_arany() * 100.0
+        );
+    }
+    // a letiltott gombok halványak: a 12-es küszöb látja őket, és egy 13 képponttal
+    // keskenyebb ablak eltolt gombsora rosszabbul egyezik
+    let pontos = meres("talca_1013_gombsor", gombsor, 12, &kep)?;
+    let keskenyebb = rajz(&proba, 1000)?;
+    let ellenproba = meres("talca_1000_ellenproba", gombsor, 12, &keskenyebb)?;
+    assert!(
+        pontos.eltero_pixel < ellenproba.eltero_pixel,
+        "a mérés nem érzékeny a gombsor helyére"
+    );
+    Ok(())
+}
