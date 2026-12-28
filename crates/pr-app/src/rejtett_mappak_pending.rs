@@ -85,7 +85,10 @@ pub(crate) fn betolt(gyorstar: &Path, pending: &mut BTreeSet<String>, betoltve: 
 /// A mappát törölték: a szülője megvan, ő nincs. Ha a szülő sem érhető el, a meghajtó lehet
 /// lecsatolva, ezért a kérés függőben marad.
 fn torolt(mappa: &Path) -> bool {
-    !mappa.is_dir() && mappa.parent().is_some_and(Path::is_dir)
+    let nincs_meg = mappa
+        .metadata()
+        .is_err_and(|hiba| hiba.kind() == io::ErrorKind::NotFound);
+    nincs_meg && mappa.parent().is_some_and(Path::is_dir)
 }
 
 pub(crate) fn ujraprobal(gyorstar: &Path, pending: &mut BTreeSet<String>) -> io::Result<()> {
