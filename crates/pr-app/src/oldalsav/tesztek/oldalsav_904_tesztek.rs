@@ -122,6 +122,9 @@ fn gyujtemeny_1019_a_gorgo_a_mappalista_vegen_megall() {
         .iter()
         .any(|sor| sor.gyujtemenyben && sor.ut == "/keptar/utazas"));
     assert_eq!(modell.szomszed_mappa_sora(1), None);
+    let sima = sorok.iter().position(|sor| sor.ut == "/keptar/sima");
+    assert!(sima.is_some());
+    assert_eq!(modell.szomszed_mappa_sora(-1), sima);
 }
 
 #[test]
