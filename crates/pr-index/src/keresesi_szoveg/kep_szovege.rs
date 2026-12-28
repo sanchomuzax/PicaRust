@@ -251,14 +251,21 @@ mod tesztek {
         jpeg
     }
 
+    /// 8x8 képpontos PNG; a képadat utáni daraboknak nem kell ép ellenőrzőösszeg.
     fn szerzos_png(tiff: &[u8]) -> Vec<u8> {
-        let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
         let fejlec: &[u8] = &[0, 0, 0, 8, 0, 0, 0, 8, 8, 2, 0, 0, 0];
-        for (tipus, adat) in [(b"IHDR", fejlec), (b"eXIf", tiff), (b"IEND", &[])] {
+        let kepadat: &[u8] = &[0x78, 0x9c, 0x63, 0, 0, 0, 0, 1];
+        let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
+        for (tipus, adat, osszeg) in [
+            (b"IHDR", fejlec, [0x4b, 0x6d, 0x29, 0xdc]),
+            (b"IDAT", kepadat, [0; 4]),
+            (b"eXIf", tiff, [0; 4]),
+            (b"IEND", &[], [0; 4]),
+        ] {
             png.extend((adat.len() as u32).to_be_bytes());
             png.extend_from_slice(tipus);
             png.extend_from_slice(adat);
-            png.extend([0; 4]);
+            png.extend(osszeg);
         }
         png
     }
