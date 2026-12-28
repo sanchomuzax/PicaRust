@@ -288,9 +288,26 @@ fn album_nezetben_a_nezo_menuje_kivesz() -> Result<(), String> {
     nezo_albumbol_kivetel("viewerMenuDelete")
 }
 
+/// A PicasaPy nézőjében csak a `Ctrl+Delete` él, a sima `Delete` nem csinál semmit (#600).
 #[test]
-fn album_nezetben_a_nezo_delete_billentyuje_kivesz() -> Result<(), String> {
-    nezo_albumbol_kivetel("Delete")
+fn album_nezetben_a_nezoben_a_sima_delete_nem_vesz_ki_kepet() -> Result<(), String> {
+    let mut k = Kornyezet::uj(None)?;
+    k.ini_ir(&["a.jpg", "b.jpg"])?;
+    k.kijelol(&[6])?;
+    k.proba.app.set_aktiv_album(TOKEN.into());
+    k.proba.app.invoke_kep_megnyitva(7);
+    lep(&mut k.proba);
+    let elotte = ini(&k.fajlok[1]);
+    k.proba.billentyu(Key::Delete);
+    lep(&mut k.proba);
+    assert!(!k.kerdez(), "a sima Delete kivételt kért a nézőben");
+    assert!(k.proba.app.get_nezo_nyitva(), "a Delete bezárta a nézőt");
+    assert_eq!(ini(&k.fajlok[1]), elotte);
+    assert!(
+        k.fajlok.iter().all(|kep| kep.exists()),
+        "kép tűnt el a lemezről"
+    );
+    Ok(())
 }
 
 #[test]
@@ -313,7 +330,6 @@ fn nezo_albumbol_kivetel(ut: &str) -> Result<(), String> {
             jobb(&mut k.proba, NEZO_KOZEP);
             tetelre(&mut k.proba, ut)?;
         }
-        "Delete" => k.proba.billentyu(Key::Delete),
         "Ctrl+Delete" => modositott_billentyu(&mut k.proba, Key::Delete, Key::Control),
         _ => return Err(format!("ismeretlen kivételi út: {ut}")),
     }

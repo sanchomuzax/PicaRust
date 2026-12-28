@@ -250,7 +250,7 @@ pub const KOTESEK: &[Kotes] = &[
     Kotes {
         billentyu: "Delete",
         parancsazonosito: ParancsAzonosito::EltavolitasAlbumbol,
-        hatokor: Hatokor::RacsEsNezo,
+        hatokor: Hatokor::Racs,
         nezettipusok: CSAK_ALBUM,
         tiltasi_feltetel: TiltoFeltetel::KepCel,
         menutetelek: &["menuFileDelete"],
