@@ -324,20 +324,23 @@ impl OldalsavModell {
         }
     }
 
-    /// A kijelölt mappától `lepes` mappával lejjebb (negatívnál feljebb) álló mappa sora. Az évszám és a
-    /// gyűjtemény sora kimarad, a lista szélén megáll; kijelölés nélkül az első mappa a kiindulás (#972).
+    /// A kijelölt mappától `lepes` mappával lejjebb (negatívnál feljebb) álló fő mappasor.
+    /// A gyűjteménybeli másolatok kimaradnak, a lista szélén megáll (#1019).
     pub fn szomszed_mappa_sora(&self, lepes: i32) -> Option<usize> {
         let mappak: Vec<usize> = self
             .utolso_sorok
             .iter()
             .enumerate()
-            .filter(|(_, sor)| sor.fajta == "folder")
+            .filter(|(_, sor)| sor.fajta == "folder" && sor.csoport == Csoport::Lista)
             .map(|(index, _)| index)
             .collect();
         let utolso = mappak.len().checked_sub(1)?;
-        let mostani = usize::try_from(self.aktiv_sor_index())
-            .ok()
-            .and_then(|aktiv| mappak.iter().position(|&index| index == aktiv));
+        let mostani = self.aktiv_ut.as_deref().and_then(|aktiv| {
+            let aktiv = osszehasonlito_alak(aktiv);
+            mappak
+                .iter()
+                .position(|&index| osszehasonlito_alak(&self.utolso_sorok[index].ut) == aktiv)
+        });
         let tavolsag = usize::try_from(lepes.unsigned_abs()).ok()?;
         let cel = match mostani {
             None => 0,
