@@ -7,7 +7,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use pr_index::szerkesztes_naplo::{self as naplo_tar, Bejegyzes, NAPLO_FAJL};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
@@ -71,7 +71,11 @@ fn feltolt<T: Clone + 'static>(mostani: ModelRc<T>, sorok: Vec<T>) -> Option<Mod
 pub(crate) fn mentesi_hiba(app: &AppWindow, faja: MentesHibaFaja, ini: &Path, hiba: &str) {
     let (szam, sorok): (i32, Vec<SharedString>) = match faja {
         MentesHibaFaja::Irasvedett => (1, IRASVEDETT.iter().map(|&sor| sor.into()).collect()),
-        MentesHibaFaja::Lemez => (2, tordeles(&format!("{LEMEZHIBA}\n{hiba}"))),
+        // a PicasaPy üzenetében a hiba után idézőjelben áll a .picasa.ini teljes útja (#931)
+        MentesHibaFaja::Lemez => (
+            2,
+            tordeles(&format!("{LEMEZHIBA}\n{hiba}: '{}'", ini.display())),
+        ),
         MentesHibaFaja::Lanc => (3, tordeles(hiba)),
         MentesHibaFaja::Egyeb => {
             app.global::<HibasavAllapot>()
@@ -134,8 +138,23 @@ enum Valasz {
     Visszaallitva(Vec<PathBuf>),
 }
 
-/// Ennyi időnként nézi meg a naplószál, változott-e egy figyelt mappa ini-je.
-const FIGYELES: Duration = Duration::from_secs(2);
+/// Ennyi időnként nézi meg a naplószál, változott-e egy figyelt mappa ini-je. Gyors meghajtón
+/// a jelzés egy másodperc alatt marad (#931): két egyező nézés, a nyugalom, a saját írásra
+/// várás és a felület üteme együtt 2*200 + 250 + 100 + 200 = 950 ezredmásodperc.
+const FIGYELES: Duration = Duration::from_millis(200);
+/// Lassú (hálózati) meghajtón a figyelés ritkul, de ennél ritkább nem lesz.
+const FIGYELES_LASSU: Duration = Duration::from_secs(2);
+/// A veszteség észlelése után ennyit várunk a még futó írásra.
+const NYUGALOM: Duration = Duration::from_millis(250);
+/// A saját írás befejezésére legfeljebb ennyit várunk, hogy a jelzés időben szól.
+const NYUGALMI_KORLAT: Duration = Duration::from_millis(100);
+/// A felület ennyi időnként veszi át a naplószál válaszát.
+const FELULETI_UTEM: Duration = Duration::from_millis(200);
+
+/// A következő nézésig hátralévő idő: a figyelés az idő legfeljebb huszadát tölti a lemezzel.
+fn figyeles_uteme(nezes: Duration) -> Duration {
+    nezes.saturating_mul(20).clamp(FIGYELES, FIGYELES_LASSU)
+}
 
 /// Egy fájl állapota (módosítási idő, méret); hiányzó fájlnál `None`.
 type Belyeg = Option<(SystemTime, u64)>;
@@ -160,6 +179,9 @@ struct NaploSzal {
     /// Mappánként a legutóbb látott, illetve a már megvizsgált ini állapota.
     latott: HashMap<PathBuf, Belyeg>,
     vizsgalt: HashMap<PathBuf, Belyeg>,
+    /// Saját írás miatt elhalasztott vizsgálat mappái: a korlát lejárta után sem szólunk
+    /// hamisan, a következő ütemben újra nézzük (#931).
+    fuggoben: HashSet<PathBuf>,
 }
 
 impl NaploSzal {
@@ -173,6 +195,7 @@ impl NaploSzal {
             naplozott: (None, HashSet::new()),
             latott: HashMap::new(),
             vizsgalt: HashMap::new(),
+            fuggoben: HashSet::new(),
         }
     }
 
@@ -186,12 +209,21 @@ impl NaploSzal {
 
     fn vizsgal(&mut self, mappak: &HashSet<PathBuf>) {
         if self.uj_vesztesegek(mappak).is_empty() {
+            self.fuggoben.retain(|mappa| !mappak.contains(mappa));
             return;
         }
         // Egy szomszédos művelet (átnevezés, áthelyezés) vagy a másik program is lehet az írás
-        // közepén; a folyamatban lévő saját mentésnek pedig a naplózása van még hátra.
-        std::thread::sleep(Duration::from_millis(300));
-        let talalt = crate::sajat_iras::nyugalomban(mappak, || self.uj_vesztesegek(mappak));
+        // közepén; a folyamatban lévő saját mentésnek pedig a naplózása van még hátra. A
+        // várakozás korlátos, hogy a jelzés egy másodperc alatt szól (#931).
+        std::thread::sleep(NYUGALOM);
+        let Some(talalt) =
+            crate::sajat_iras::nyugalomban(mappak, NYUGALMI_KORLAT, || self.uj_vesztesegek(mappak))
+        else {
+            // a saját írás még fut: a következő ütemben újra nézzük
+            self.fuggoben.extend(mappak.iter().cloned());
+            return;
+        };
+        self.fuggoben.retain(|mappa| !mappak.contains(mappa));
         self.jelzett
             .extend(talalt.iter().map(|b| (b.foto.clone(), b.lanc.clone())));
         if !talalt.is_empty() && self.ki.send(Valasz::Elveszett(talalt)).is_err() {
@@ -244,8 +276,9 @@ impl NaploSzal {
 
     fn fut(mut self, be: Receiver<Keres>) {
         crate::prioritas::sajat_szal(crate::prioritas::HATTER);
+        let mut utem = FIGYELES;
         loop {
-            match be.recv_timeout(FIGYELES) {
+            match be.recv_timeout(utem) {
                 Ok(Keres::Vizsgalat(kepek)) => {
                     let mappak = kepek.iter().filter_map(|kep| kep.parent());
                     self.nezet = mappak.map(Path::to_path_buf).collect();
@@ -254,7 +287,10 @@ impl NaploSzal {
                 }
                 Ok(Keres::Visszaallitas(lista)) => self.visszaallit(lista),
                 Err(RecvTimeoutError::Timeout) => {
-                    let mappak = self.valtozott_mappak();
+                    let kezdes = Instant::now();
+                    let mut mappak = self.valtozott_mappak();
+                    utem = figyeles_uteme(kezdes.elapsed());
+                    mappak.extend(self.fuggoben.iter().cloned());
                     if !mappak.is_empty() {
                         self.vizsgal(&mappak);
                     }
@@ -379,15 +415,11 @@ pub(crate) fn bekot(app: &AppWindow, allapot: &Rc<RefCell<Allapot>>, gyorstar: &
     };
     let gyenge = app.as_weak();
     let idozito = slint::Timer::default();
-    idozito.start(
-        slint::TimerMode::Repeated,
-        Duration::from_millis(200),
-        move || {
-            if let Some(app) = gyenge.upgrade() {
-                figyelo.utem(&app);
-            }
-        },
-    );
+    idozito.start(slint::TimerMode::Repeated, FELULETI_UTEM, move || {
+        if let Some(app) = gyenge.upgrade() {
+            figyelo.utem(&app);
+        }
+    });
 
     let ablak = app.global::<FigyelmeztetoAllapot>();
     ablak.on_visszaallit(move || {

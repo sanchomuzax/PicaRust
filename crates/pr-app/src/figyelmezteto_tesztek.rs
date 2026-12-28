@@ -207,9 +207,10 @@ fn a_lemezhiba_es_a_lancor_ablaka_egyezik_a_picasapyvel_931() -> Result<(), Stri
     let foto = kep_iras(&album.join("kep.jpg"))?;
     kulon_szalon(move || {
         let mut p = nezo(&album, &foto)?;
-        let ini = album.join(".picasa.ini");
+        // a PicasaPy-mérés állandó útja: a képen az út tördelése is mért
+        let ini = Path::new("/kepek/nyaralas/2026-08-balaton/.picasa.ini");
         let hiba = |p: &Proba, faja, szoveg: &str| {
-            crate::figyelmezteto_felulet::mentesi_hiba(&p.app, faja, &ini, szoveg);
+            crate::figyelmezteto_felulet::mentesi_hiba(&p.app, faja, ini, szoveg);
         };
         hiba(
             &p,
@@ -217,8 +218,8 @@ fn a_lemezhiba_es_a_lancor_ablaka_egyezik_a_picasapyvel_931() -> Result<(), Stri
             "[Errno 28] No space left on device",
         );
         assert_eq!(ablak(&p), 2);
-        kep_egyezik(&mut p, "mentes", (341, 276, 332, 128))?;
-        // a lemezhiba ablaka: 341,276, 332x128; a lánc ablaka: 341,284, 332x111 (mérve)
+        kep_egyezik(&mut p, "mentes", (341, 268, 332, 145))?;
+        // a rövid hibaszöveg két sor: 341,276, 332x128; a lánc ablaka: 341,284, 332x111 (mérve)
         kattintasok(&mut p, &hiba, MentesHibaFaja::Lemez, 383.0, (356, 342));
         hiba(&p, MentesHibaFaja::Lanc, "A lánc visszautasítva.");
         assert_eq!(ablak(&p), 3);
@@ -742,10 +743,12 @@ fn az_ini_olvasasi_hiba_a_mentesi_hiba_ablakat_nyitja_931() -> Result<(), String
     let alap = crate::kepernyokep::racs_tesztek::TesztMappa::uj("931-ini")?;
     let album = alap.0.join("album");
     let foto = kep_iras(&album.join("kep.jpg"))?;
+    let kep2 = RgbImage::from_pixel(80, 48, Rgb([160, 120, 100]));
+    let foto2 = foto_iras(&album.join("kep2.jpg"), &kep2, ImageFormat::Jpeg)?;
     // az ini helyén mappa áll: az olvasás hibázik, mint a hálózati ini esetében
     std::fs::create_dir_all(album.join(".picasa.ini")).map_err(|h| h.to_string())?;
     kulon_szalon(move || {
-        let mut p = Proba::uj(&album, std::slice::from_ref(&foto))?;
+        let mut p = Proba::uj(&album, &[foto, foto2])?;
         p.ablak.set_size(PhysicalSize::new(SZELES, 680));
         p.kezelo.nyiss_nezot(&p.app, 0);
         p.varj("az ini olvasási hibájának ablaka", |p| ablak(p) == 2)?;
@@ -757,6 +760,9 @@ fn az_ini_olvasasi_hiba_a_mentesi_hiba_ablakat_nyitja_931() -> Result<(), String
         assert_eq!(p.app.global::<HibasavAllapot>().get_szoveg(), "");
         p.billentyu(Key::Escape);
         assert_eq!(ablak(&p), 0, "Esc");
+        p.kezelo.nyiss_nezot(&p.app, 1); // lapozás ugyanabban a mappában (#931)
+        p.kezelo.varj_nagy_kepre(&p.app, Duration::from_secs(30))?;
+        assert_eq!(ablak(&p), 0, "mappánként egyszer elég");
         Ok(())
     })
 }

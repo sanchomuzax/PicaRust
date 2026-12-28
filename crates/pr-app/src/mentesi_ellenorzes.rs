@@ -56,13 +56,24 @@ fn proba_hiba_faja(faja: std::io::ErrorKind) -> MentesHibaFaja {
 /// A mappába ténylegesen írható-e: egy próbafájl létrehozása és törlése (Windowson a
 /// jogosultságbit nem megbízható). A hiba fajtája dönti el, melyik ablak nyílik (#931).
 pub(crate) fn mappa_ellenorzese(mappa: &Path) -> Result<(), MentesHiba> {
+    mappa_ellenorzese_nyitoval(mappa, |proba| {
+        OpenOptions::new().write(true).create_new(true).open(proba)
+    })
+}
+
+/// Mint a `mappa_ellenorzese`, megadható próbafájl nyitás mellett: a megtelt lemez próbája
+/// így a teljes utat járja, nem csak a hiba besorolását (#931).
+fn mappa_ellenorzese_nyitoval(
+    mappa: &Path,
+    nyitas: impl Fn(&Path) -> std::io::Result<std::fs::File>,
+) -> Result<(), MentesHiba> {
     static SORSZAM: AtomicU64 = AtomicU64::new(0);
     let proba = mappa.join(format!(
         ".picarust-irasproba-{}-{}",
         std::process::id(),
         SORSZAM.fetch_add(1, Ordering::Relaxed)
     ));
-    match OpenOptions::new().write(true).create_new(true).open(&proba) {
+    match nyitas(&proba) {
         Ok(_) => {
             if std::fs::remove_file(&proba).is_err() {
                 crate::naplo(&format!("a próbafájl nem törölhető: {}", proba.display()));
@@ -132,6 +143,22 @@ mod tesztek {
                 "{faja:?}"
             );
         }
+    }
+
+    #[test]
+    fn a_megtelt_lemez_a_probafajltol_a_mentesi_hibaig_931() -> Result<(), String> {
+        // a próbafájl nyitása megtelt lemezzel bukik: a mentés lemezhiba jelzést kap, nem
+        // írásvédett mappát, és próbafájl sem marad a mappában (#931)
+        let alap = crate::kepernyokep::racs_tesztek::TesztMappa::uj("931-tele")?;
+        let hiba = mappa_ellenorzese_nyitoval(&alap.0, |_| {
+            Err(std::io::Error::from(std::io::ErrorKind::StorageFull))
+        });
+        assert_eq!(hiba.map_err(|hiba| hiba.faja), Err(MentesHibaFaja::Lemez));
+        let maradek = std::fs::read_dir(&alap.0)
+            .map_err(|h| h.to_string())?
+            .count();
+        assert_eq!(maradek, 0, "próbafájl maradt");
+        Ok(())
     }
 
     #[test]

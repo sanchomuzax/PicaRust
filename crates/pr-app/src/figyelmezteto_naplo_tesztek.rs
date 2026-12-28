@@ -146,3 +146,67 @@ fn a_visszaallitas_a_naplo_friss_lancat_irja_931() -> Result<(), String> {
     assert!(!visszavont.contains("filters="), "{visszavont}");
     Ok(())
 }
+
+#[test]
+fn a_nezes_kozben_erkezo_kulso_feluliras_jelzest_ad_931() -> Result<(), String> {
+    let hiba = |h: std::io::Error| h.to_string();
+    let hely = std::env::temp_dir().join(format!("pr-figyelmezteto-kulso-{}", std::process::id()));
+    let naplo_ut = hely.join(NAPLO_FAJL);
+    let album = hely.join("album");
+    std::fs::create_dir_all(&album).map_err(hiba)?;
+    let foto = album.join("a.jpg");
+    std::fs::write(&foto, b"kep").map_err(hiba)?;
+    let ini = album.join(".picasa.ini");
+    std::fs::write(&ini, "[a.jpg]\r\nfilters=bw=1;\r\n").map_err(hiba)?;
+    naplo_tar::rogzit(&naplo_ut, &foto, "bw=1;", &most()).map_err(hiba)?;
+    let (keres, keres_be) = mpsc::channel();
+    let (valasz_ki, valasz) = mpsc::channel();
+    let szal = NaploSzal::uj(naplo_ut, valasz_ki);
+    let futas = std::thread::spawn(move || szal.fut(keres_be));
+    keres
+        .send(Keres::Vizsgalat(HashSet::from([foto.clone()])))
+        .map_err(|h| h.to_string())?;
+    // ép láncnál több figyelési ütem alatt sincs jelzés
+    let ep = valasz.recv_timeout(FIGYELES * 5).is_err();
+    std::fs::write(&ini, "[a.jpg]\r\nstar=yes\r\n").map_err(hiba)?;
+    let erkezett = valasz.recv_timeout(Duration::from_secs(30));
+    drop(keres);
+    let _ = futas.join();
+    let _ = std::fs::remove_dir_all(&hely);
+    assert!(ep, "ép láncra érkezett jelzés");
+    match erkezett {
+        Ok(Valasz::Elveszett(lista)) => {
+            assert_eq!(lista.len(), 1, "egy veszteség jelzése");
+            assert_eq!(lista[0].foto, foto);
+            Ok(())
+        }
+        _ => Err("a felülírás jelzése nem érkezett meg".to_owned()),
+    }
+}
+
+#[test]
+fn a_figyeles_lassu_meghajton_ritkul_de_van_felso_hatara_931() {
+    let ms = Duration::from_millis;
+    assert_eq!(figyeles_uteme(ms(1)), FIGYELES);
+    assert_eq!(figyeles_uteme(ms(50)), ms(1000));
+    assert_eq!(figyeles_uteme(ms(5000)), FIGYELES_LASSU);
+    // gyors meghajtón a leghosszabb út is egy másodperc alatt marad
+    assert!(FIGYELES * 2 + NYUGALOM + NYUGALMI_KORLAT + FELULETI_UTEM < ms(1000));
+}
+
+#[test]
+fn a_sajat_irasra_varasnak_felso_korlatja_van_931() {
+    // futó saját írás mellett sem vár korlátlanul a vizsgálat (#931)
+    let mappa = std::env::temp_dir().join(format!("pr-nyugalmi-korlat-{}", std::process::id()));
+    let foto = mappa.join("a.jpg");
+    let _iras = crate::sajat_iras::SajatIras::kezd(&foto);
+    let kezdes = std::time::Instant::now();
+    let ertek =
+        crate::sajat_iras::nyugalomban(&HashSet::from([mappa]), Duration::from_millis(120), || 7);
+    assert_eq!(ertek, None, "írás közben olvasott érték");
+    assert!(
+        kezdes.elapsed() < Duration::from_secs(30),
+        "a várakozás ideje {:?}",
+        kezdes.elapsed()
+    );
+}
