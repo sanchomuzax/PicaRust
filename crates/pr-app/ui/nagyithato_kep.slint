@@ -1,8 +1,11 @@
 // Nagyítható, húzható kép (#932): a nagyítást a hívó adja, a mozgatást és a görgőt ez intézi.
 // A rajzoló csak a látható kivágást kapja: a 4096 képpontnál nagyobb eltolást némán eldobná.
 // A normál néző (#965) is használhatja.
+import { NezoNagyitasAllapot } from "nezo_nagyitas.slint";
 export component NagyithatoKep inherits Rectangle {
     in property <image> forras;
+    // a `forras` a kirajzolt méretre szűrve; csak kicsinyítéskor kerül ki (#965)
+    in property <image> kicsinyitett;
     // 1 = a területre illesztett méret
     in property <float> skala: 1;
     // egy kerékfogásnyi görgő: 1 a következő, -1 az előző kép
@@ -10,15 +13,15 @@ export component NagyithatoKep inherits Rectangle {
     // Ctrl+görgő kerékfogásban; felfelé pozitív
     callback gorgo-nagyitas(float);
 
-    property <length> pan-x;
-    property <length> pan-y;
+    in-out property <length> pan-x <=> NezoNagyitasAllapot.pan-x;
+    in-out property <length> pan-y <=> NezoNagyitasAllapot.pan-y;
     property <length> gorgo-gyujto;
 
     property <float> kw: max(1, root.forras.width);
     property <float> kh: max(1, root.forras.height);
     property <float> illesztes: min(root.width / 1px / root.kw, root.height / 1px / root.kh);
-    property <length> rajz-szel: max(1, round(root.kw * root.illesztes * root.skala)) * 1px;
-    property <length> rajz-mag: max(1, round(root.kh * root.illesztes * root.skala)) * 1px;
+    out property <length> rajz-szel: max(1, round(root.kw * root.illesztes * root.skala)) * 1px;
+    out property <length> rajz-mag: max(1, round(root.kh * root.illesztes * root.skala)) * 1px;
 
     // a mozgatás határa: a kép széle nem kerülhet a területen belülre
     pure function hatar(terulet: length, rajz: length) -> length {
@@ -29,13 +32,18 @@ export component NagyithatoKep inherits Rectangle {
     }
 
     // a rajzolt kép bal felső sarka a területen, egész képpontra
-    property <length> kep-x: round(((root.width - root.rajz-szel) / 2
+    out property <length> kep-x: round(((root.width - root.rajz-szel) / 2
         + root.hataron-belul(root.pan-x, root.width, root.rajz-szel)) / 1px) * 1px;
-    property <length> kep-y: round(((root.height - root.rajz-mag) / 2
+    out property <length> kep-y: round(((root.height - root.rajz-mag) / 2
         + root.hataron-belul(root.pan-y, root.height, root.rajz-mag)) / 1px) * 1px;
-    // forrásképpont egy rajzolt képpontra
-    property <float> arany-x: root.kw / (root.rajz-szel / 1px);
-    property <float> arany-y: root.kh / (root.rajz-mag / 1px);
+    // a rajzoló simítás nélkül kicsinyít, ezért kicsinyítéskor a szűrt kép a rajzolt, de csak
+    // amíg nem kell felnyújtani: nagyítás után a régi szűrt kép kisebb a kirajzoltnál
+    property <bool> szurt: root.kicsinyitett.width > 0 && root.rajz-szel / 1phx < root.kw
+        && root.rajz-szel / 1phx <= root.kicsinyitett.width + 1;
+    property <image> rajzolt: root.szurt ? root.kicsinyitett : root.forras;
+    // a rajzolt kép képpontja egy kirajzolt képpontra
+    property <float> arany-x: max(1, root.rajzolt.width) / (root.rajz-szel / 1px);
+    property <float> arany-y: max(1, root.rajzolt.height) / (root.rajz-mag / 1px);
     // a látható kivágás a forráson, egész forrásképpontokra bővítve
     property <int> bal: floor(max(0px, -root.kep-x) / 1px * root.arany-x);
     property <int> felso: floor(max(0px, -root.kep-y) / 1px * root.arany-y);
@@ -69,6 +77,22 @@ export component NagyithatoKep inherits Rectangle {
         }
     }
 
+    // átméretezéskor és képcserénél a tárolt eltolás is a határon belülre kerül
+    function ujravag() {
+        if (root.forras.width > 0) {
+            root.pan-x = root.hataron-belul(root.pan-x, root.width, root.rajz-szel);
+            root.pan-y = root.hataron-belul(root.pan-y, root.height, root.rajz-mag);
+        }
+    }
+    changed width => { self.ujravag(); }
+    changed height => { self.ujravag(); }
+    function jelent() {
+        NezoNagyitasAllapot.rajz-szel = self.rajz-szel;
+        NezoNagyitasAllapot.rajz-mag = self.rajz-mag;
+    }
+    init => { self.jelent(); }
+    changed rajz-szel => { self.ujravag(); self.jelent(); }
+    changed rajz-mag => { self.ujravag(); self.jelent(); }
     changed skala => {
         if (self.skala <= 1.001) {
             self.pan-x = 0px;
@@ -79,7 +103,7 @@ export component NagyithatoKep inherits Rectangle {
     clip: true;
 
     Image {
-        source: root.forras;
+        source: root.rajzolt;
         source-clip-x: root.bal;
         source-clip-y: root.felso;
         source-clip-width: max(1, root.jobb - root.bal);

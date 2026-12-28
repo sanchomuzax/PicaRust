@@ -142,6 +142,7 @@ mod nezo_felirat;
 #[path = "gyorsnezo_932_tesztek.rs"]
 mod gyorsnezo_932_tesztek;
 mod nezo_kijelzo;
+mod nezo_megjelenitett;
 pub mod picasa_atvetel;
 mod prioritas;
 mod racsmodell;
