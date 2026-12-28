@@ -88,13 +88,17 @@ impl Kezelo {
     /// A háttérből újratöltött képtár összevetése a jelenlegivel.
     pub(super) fn mappak_ujratoltese(&self, mappak: Vec<Mappa>) {
         let regiek = self.teljes_konyvtar();
-        let aktiv = self
-            .oldalsav_kezelo
-            .borrow()
-            .modell
-            .aktiv_ut()
-            .map(PathBuf::from);
-        munkasok::picasa::indit_mappak_osszevetese(regiek, mappak, aktiv, self.eredmeny_ki.clone());
+        let oldalsav = self.oldalsav_kezelo.borrow();
+        let aktiv = oldalsav.modell.aktiv_ut().map(PathBuf::from);
+        let figyelt_gyokerek = oldalsav.befoglalo_gyokerek.clone();
+        munkasok::picasa::indit_mappak_osszevetese_gyokerekkel(
+            regiek,
+            mappak,
+            aktiv,
+            self.gyoker.clone(),
+            figyelt_gyokerek,
+            self.eredmeny_ki.clone(),
+        );
     }
 
     /// A mappafigyelő változása. Album-nézetben a rács a nézetet kapja, az oldalsáv és a
@@ -446,6 +450,9 @@ impl Kezelo {
         let frissites_eredmeny = forras.is_none() && index_frissult;
         let rejtett_kepek = lista.rejtettek().clone();
         let rejtett_mappak = lista.rejtett_mappak().clone();
+        self.allapot
+            .borrow_mut()
+            .rejtett_mappak_beallit(rejtett_mappak.clone());
         self.racs_rejtett_adatai(app, rejtett_kepek.clone(), lista.sajat_rejtettek().clone());
         self.oldalsav_kezelo.borrow_mut().rejtett_adatok_beallit(
             app,

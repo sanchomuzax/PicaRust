@@ -35,38 +35,45 @@ pub(crate) fn olvas_vagy_ures(gyorstar: &Path) -> BTreeSet<String> {
     })
 }
 
-pub(crate) fn ment(gyorstar: &Path, utak: &BTreeSet<String>) -> io::Result<()> {
+pub(crate) fn ment(gyorstar: &Path, utak: &BTreeSet<String>) -> io::Result<bool> {
     let cel = fajl(gyorstar);
     if utak.is_empty() {
         return match std::fs::remove_file(cel) {
-            Ok(()) => Ok(()),
-            Err(hiba) if hiba.kind() == io::ErrorKind::NotFound => Ok(()),
+            Ok(()) => Ok(true),
+            Err(hiba) if hiba.kind() == io::ErrorKind::NotFound => Ok(false),
             Err(hiba) => Err(hiba),
         };
     }
+    let adat = pr_scan::watched::write_watched_folders(&utak.iter().cloned().collect::<Vec<_>>());
+    match std::fs::read(&cel) {
+        Ok(regi) if regi == adat => return Ok(false),
+        Ok(_) => {}
+        Err(hiba) if hiba.kind() == io::ErrorKind::NotFound => {}
+        Err(hiba) => return Err(hiba),
+    }
     std::fs::create_dir_all(gyorstar)?;
     let atmeneti = gyorstar.join(format!(".{FAJL}.tmp-{}", std::process::id()));
-    std::fs::write(
-        &atmeneti,
-        pr_scan::watched::write_watched_folders(&utak.iter().cloned().collect::<Vec<_>>()),
-    )?;
+    std::fs::write(&atmeneti, adat)?;
     if let Err(hiba) = std::fs::rename(&atmeneti, &cel) {
         let _ = std::fs::remove_file(atmeneti);
         return Err(hiba);
     }
-    Ok(())
+    Ok(true)
 }
 
 pub(crate) fn ujraprobal(gyorstar: &Path, pending: &mut BTreeSet<String>) -> io::Result<()> {
     let kesz = pending
         .iter()
-        .filter(|ut| set_folder_category(Path::new(ut), HIDDEN_FOLDERS_CATEGORY).is_ok())
+        .filter(|ut| {
+            let mappa = Path::new(ut);
+            !mappa.is_dir() || set_folder_category(mappa, HIDDEN_FOLDERS_CATEGORY).is_ok()
+        })
         .cloned()
         .collect::<Vec<_>>();
     for ut in kesz {
         pending.remove(&ut);
     }
-    ment(gyorstar, pending)
+    ment(gyorstar, pending).map(|_| ())
 }
 
 /// A könyvtár függő rejtésű mappái.
@@ -107,7 +114,7 @@ mod tesztek {
     use std::path::Path;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    use super::{ment, olvas};
+    use super::{ment, olvas, ujraprobal};
 
     #[test]
     fn a_fuggoben_levo_mappak_listaja_visszaolvashato() -> Result<(), String> {
@@ -133,6 +140,59 @@ mod tesztek {
 
         let _ = std::fs::remove_dir_all(&gyorstar);
         assert_eq!(vissza, utak);
+        Ok(())
+    }
+
+    #[test]
+    fn mappa_l3l4_azonos_fuggo_lista_nem_ir_lemezre() -> Result<(), String> {
+        static SORSZAM: AtomicUsize = AtomicUsize::new(0);
+        let sorszam = SORSZAM.fetch_add(1, Ordering::Relaxed);
+        let gyorstar = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .ancestors()
+            .nth(2)
+            .ok_or("nem található a munkafa gyökere")?
+            .join(".tmp")
+            .join(format!(
+                "picarust-hidden-pending-stabil-{}-{sorszam}",
+                std::process::id()
+            ));
+        let utak = [gyorstar.join("mappa").to_string_lossy().into_owned()]
+            .into_iter()
+            .collect::<BTreeSet<_>>();
+
+        assert!(ment(&gyorstar, &utak).map_err(|hiba| hiba.to_string())?);
+        assert!(!ment(&gyorstar, &utak).map_err(|hiba| hiba.to_string())?);
+
+        let _ = std::fs::remove_dir_all(&gyorstar);
+        Ok(())
+    }
+
+    #[test]
+    fn mappa_l3l4_torolt_mappa_kikerul_a_fuggo_listabol() -> Result<(), String> {
+        static SORSZAM: AtomicUsize = AtomicUsize::new(0);
+        let sorszam = SORSZAM.fetch_add(1, Ordering::Relaxed);
+        let gyorstar = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .ancestors()
+            .nth(2)
+            .ok_or("nem található a munkafa gyökere")?
+            .join(".tmp")
+            .join(format!(
+                "picarust-hidden-pending-eltunt-{}-{sorszam}",
+                std::process::id()
+            ));
+        let ut = gyorstar.join("mar-nincs").to_string_lossy().into_owned();
+        let mut pending = [ut].into_iter().collect::<BTreeSet<_>>();
+        ment(&gyorstar, &pending).map_err(|hiba| hiba.to_string())?;
+
+        ujraprobal(&gyorstar, &mut pending).map_err(|hiba| hiba.to_string())?;
+
+        let vissza = olvas(&gyorstar).map_err(|hiba| hiba.to_string())?;
+        let _ = std::fs::remove_dir_all(&gyorstar);
+        assert!(pending.is_empty(), "a törölt mappa függő rejtésben maradt");
+        assert!(
+            vissza.is_empty(),
+            "a törölt mappa lemezen maradt a függő listában"
+        );
         Ok(())
     }
 }

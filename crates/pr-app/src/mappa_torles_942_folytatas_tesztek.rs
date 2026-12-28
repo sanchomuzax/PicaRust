@@ -27,7 +27,20 @@ fn a_helyi_frissites_a_cel_mappat_a_fomenu_a_teljes_konyvtarat_olvassa_ujra() ->
     let mut proba = Proba::indit(&gyoker.0, &gyorstar.0, &kuka.0, 2)?;
     proba.var("a két induló mappa", |p| p.lathato() == 2)?;
     proba.valaszd_a_mappat("2025-tel")?;
-    proba.kezelo.figyelo_olvasas.figyelo_leallit();
+    let (_, levalasztott_be) = std::sync::mpsc::channel();
+    drop(std::mem::replace(&mut proba.kezelo.be, levalasztott_be));
+    let indito = gyoker.0.join("942-figyelo-leallitasa");
+    std::fs::create_dir(&indito).map_err(hibaszoveg)?;
+    std::fs::copy(tel.join("kep.jpg"), indito.join("kep.jpg")).map_err(hibaszoveg)?;
+    let hatarido = Instant::now() + Duration::from_secs(4);
+    while !proba.kezelo.figyelo_olvasas.figyelo_leallt() && Instant::now() < hatarido {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(
+        proba.kezelo.figyelo_olvasas.figyelo_leallt(),
+        "a mappafigyelő szála nem állt le ténylegesen"
+    );
+    std::fs::remove_dir_all(indito).map_err(hibaszoveg)?;
 
     let gyokeri = belyeg_utja(&gyorstar.0, &tel.join("kep.jpg"))?;
     let masik = belyeg_utja(&gyorstar.0, &gyoker.0.join("2026-nyar").join("kep.jpg"))?;
@@ -95,6 +108,24 @@ fn a_nyitott_mappa_nelkul_a_fomenubeli_frissites_a_teljes_konyvtarat_olvassa_ujr
         Some(crate::felulet::racs_felulet::FeluletiEsemeny::PicasaMappakUjratoltese(ut))
             if ut == gyorstar.0
     ));
+    Ok(())
+}
+
+#[test]
+fn mappa_l6_aktiv_mappa_mellett_is_uzenet_jon_ha_nincs_adatmappa() -> Eredmeny942 {
+    let gyoker = keptar("942-frissites-adatmappa-nelkul", &["2025-tel"])?;
+    let gyorstar = TesztGyorstar::uj("942-frissites-adatmappa-adat")?;
+    let kuka = TesztGyorstar::uj("942-frissites-adatmappa-kuka")?;
+    let mut proba = Proba::indit(&gyoker.0, &gyorstar.0, &kuka.0, 1)?;
+    proba.valaszd_a_mappat("2025-tel")?;
+    proba.kezelo.gyorstar = None;
+
+    proba.kezelo.mappa_esemeny(
+        &proba.app,
+        crate::mappa_muveletek::MappaEsemeny::TeljesFrissites,
+    );
+
+    assert!(proba.hiba().contains("nincs adatmappa"));
     Ok(())
 }
 

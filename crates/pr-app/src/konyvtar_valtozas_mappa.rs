@@ -38,8 +38,10 @@ impl Kezelo {
             MappaEsemeny::Eltavolitas(ut) => self.eltavolitast_indit(app, ut),
             MappaEsemeny::RejtettMappak(mappak) => {
                 let mappak: std::collections::HashSet<_> = mappak.into_iter().collect();
-                let (rejtettek, sajat) =
-                    self.allapot.borrow().rejtett_utakat_mappa_alapjan(&mappak);
+                let (rejtettek, sajat) = self
+                    .allapot
+                    .borrow_mut()
+                    .rejtett_utakat_mappa_alapjan(&mappak);
                 self.racs_rejtett_adatai(app, rejtettek, sajat);
             }
             MappaEsemeny::Eltavolitva(ut, Ok(mentett)) => {
@@ -55,13 +57,15 @@ impl Kezelo {
             }
             MappaEsemeny::BelyegFrissites(ut) => self.belyegeket_torol(&ut, false, false),
             MappaEsemeny::TeljesFrissites => {
-                let aktiv = self
+                if self.gyorstar.is_none() {
+                    self.teljes_frissitest_indit(app);
+                } else if let Some(aktiv) = self
                     .oldalsav_kezelo
                     .borrow()
                     .modell
                     .aktiv_ut()
-                    .map(PathBuf::from);
-                if let Some(aktiv) = aktiv {
+                    .map(PathBuf::from)
+                {
                     self.belyegeket_torol(&aktiv, false, true);
                 } else {
                     self.teljes_frissitest_indit(app);

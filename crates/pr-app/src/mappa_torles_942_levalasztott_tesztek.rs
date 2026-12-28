@@ -97,10 +97,10 @@ fn mappa_torles_942_az_ures_mappa_frissitese_eltavolitja_a_nullakepes_sort() -> 
     Ok(())
 }
 
-/// A nem listázható gyökér képei a főmenü frissítése után is megmaradnak.
+/// A nem listázható linkhurok gyökér képei főmenüs frissítés után is megmaradnak.
 #[cfg(unix)]
 #[test]
-fn mappa_torles_942_a_olvashatatlan_gyoker_a_fomenu_frissiteseben_megmarad() -> Eredmeny942 {
+fn mappa_torles_942_a_linkhurok_a_fomenu_frissiteseben_megmarad() -> Eredmeny942 {
     let gyoker = keptar("942-lecsatolt", &["2025-tel", "2026-nyar"])?;
     let gyorstar = TesztGyorstar::uj("942-lecsatolt-adat")?;
     let kuka = TesztGyorstar::uj("942-lecsatolt-kuka")?;
@@ -118,6 +118,35 @@ fn mappa_torles_942_a_olvashatatlan_gyoker_a_fomenu_frissiteseben_megmarad() -> 
     std::fs::rename(&felre, &gyoker.0).map_err(hibaszoveg)?;
 
     assert_eq!(latszik, ["2025-tel", "2026-nyar"]);
+    Ok(())
+}
+
+/// A ténylegesen eltűnt, korábban figyelt gyökér képei főmenüs frissítés után is megmaradnak.
+#[test]
+fn mappa_torles_942_a_lecsatolt_gyoker_a_fomenu_frissiteseben_megmarad() -> Eredmeny942 {
+    let gyoker = keptar("942-lecsatolt-hianyzo", &["2025-tel", "2026-nyar"])?;
+    let gyorstar = TesztGyorstar::uj("942-lecsatolt-hianyzo-adat")?;
+    let kuka = TesztGyorstar::uj("942-lecsatolt-hianyzo-kuka")?;
+    let mut proba = Proba::indit(&gyoker.0, &gyorstar.0, &kuka.0, 2)?;
+    proba.var("a két kép", |p| p.lathato() == 2)?;
+    proba.kezelo.figyelo_olvasas.figyelo_leallit();
+    let felre = kuka.0.join("lecsatolva");
+    std::fs::rename(&gyoker.0, &felre).map_err(hibaszoveg)?;
+
+    proba.fomenubol("refresh-thumbnails")?;
+    proba.figyelo_korok();
+    let hianyzo = proba.mappak();
+    std::fs::create_dir(&gyoker.0).map_err(hibaszoveg)?;
+
+    proba.fomenubol("refresh-thumbnails")?;
+    proba.figyelo_korok();
+    let ures = proba.mappak();
+    std::fs::remove_dir(&gyoker.0).map_err(hibaszoveg)?;
+    std::fs::rename(&felre, &gyoker.0).map_err(hibaszoveg)?;
+
+    assert_eq!(hianyzo, ["2025-tel", "2026-nyar"], "hiányzó gyökér");
+    assert_eq!(ures, ["2025-tel", "2026-nyar"], "üres gyökér");
+    assert_eq!(proba.lathato(), 2);
     Ok(())
 }
 

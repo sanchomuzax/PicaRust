@@ -18,6 +18,15 @@ use crate::gyujtemeny_lista::rejtett_besorolas;
 
 /// Kilépéskor ennyit vár a még függő írásokra.
 const LEZARASI_VARAKOZAS: Duration = Duration::from_millis(500);
+const FUGGO_REJTES_UJRA: Duration = Duration::from_secs(60);
+
+fn ujraprobalasi_varakozas(fuggoben: bool) -> Duration {
+    if fuggoben {
+        FUGGO_REJTES_UJRA
+    } else {
+        Duration::from_secs(30)
+    }
+}
 
 /// A sikeres írások után a gyűjtemények listáján végrehajtandó változás.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -120,11 +129,7 @@ impl GyujtemenyIro {
                 }
             }
             loop {
-                let uzenet = match be.recv_timeout(if fuggoben.is_empty() {
-                    Duration::from_secs(30)
-                } else {
-                    Duration::from_secs(1)
-                }) {
+                let uzenet = match be.recv_timeout(ujraprobalasi_varakozas(!fuggoben.is_empty())) {
                     Ok(uzenet) => uzenet,
                     Err(RecvTimeoutError::Timeout) => {
                         if let Some(gyorstar) = gyorstar.as_deref() {
@@ -205,6 +210,14 @@ mod tesztek {
     use std::time::{Duration, Instant};
 
     use super::GyujtemenyIro;
+
+    #[test]
+    fn mappa_l3l4_fuggo_rejtest_legfeljebb_percenkent_probalja_ujra() {
+        assert_eq!(
+            super::ujraprobalasi_varakozas(true),
+            Duration::from_secs(60)
+        );
+    }
 
     #[test]
     fn indulas_ujraprobalja_a_fuggo_rejtest() -> Result<(), String> {
