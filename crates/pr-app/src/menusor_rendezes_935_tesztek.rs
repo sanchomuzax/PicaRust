@@ -70,7 +70,7 @@ fn esemeny_var(tar: &Receiver<FeluletiEsemeny>, vart: &[&str]) -> Result<(), Str
     }
 }
 
-fn menupont_kattintas(
+pub(super) fn menupont_kattintas(
     proba: &Proba,
     azonosito: &str,
     helyi: bool,

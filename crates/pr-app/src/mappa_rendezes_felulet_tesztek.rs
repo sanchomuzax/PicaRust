@@ -47,6 +47,18 @@ fn e<T>(eredmeny: Result<T, impl std::fmt::Display>) -> Result<T, String> {
 }
 
 #[test]
+fn a_rendezesi_hiba_uzenete_a_picasapy_szovege_pontosan() {
+    let mappa = Path::new("képtár").join("utazás");
+    assert_eq!(
+        hiba_uzenet(&mappa, "mérési hiba"),
+        format!(
+            "A mappa sorrendje nem menthető ({}): mérési hiba",
+            mappa.display()
+        )
+    );
+}
+
+#[test]
 fn a_picasapyval_mert_sorok_minden_modra() -> Result<(), String> {
     let mappa = ideiglenes_mappa("mert")?;
     let mut sorok = vec![
@@ -181,9 +193,17 @@ fn a_linkelt_kep_a_bejarassal_bekerul_a_rendezesbe() -> Result<(), String> {
 #[test]
 fn a_mappa_sorrend_ujrainditas_utan_is_visszaolvashato() -> Result<(), String> {
     const KULCS: &str = "PICARUST_935_FRISS_FOLYAMAT_MAPPA";
+    const GYORSTAR_KULCS: &str = "PICARUST_935_FRISS_FOLYAMAT_GYORSTAR";
     const JEL: &str = ".lefutott";
     if let Some(mappa) = std::env::var_os(KULCS) {
         let mappa = PathBuf::from(mappa);
+        let gyorstar = std::env::var_os(GYORSTAR_KULCS)
+            .map(PathBuf::from)
+            .ok_or("az új folyamat nem kapta meg a gyorstár útját")?;
+        let index = e(pr_index::Index::megnyit(
+            &gyorstar.join(crate::munkasok::INDEX_FAJL),
+        ))?;
+        assert_eq!(e(index.mappa_rendezesi_index(&mappa))?.len(), 2);
         let nev = |foto: &pr_scan::Foto| {
             foto.ut
                 .file_name()
@@ -202,14 +222,27 @@ fn a_mappa_sorrend_ujrainditas_utan_is_visszaolvashato() -> Result<(), String> {
     }
 
     let mappa = ideiglenes_mappa("ujrainditas")?;
+    let gyorstar = mappa
+        .parent()
+        .ok_or("nincs a mappa szülője")?
+        .join("ujrainditas-gyorstar");
     for nev in ["a.jpg", "b.jpg"] {
         std::fs::write(mappa.join(nev), b"x").map_err(|h| h.to_string())?;
     }
+    std::fs::create_dir_all(&gyorstar).map_err(|h| h.to_string())?;
+    let mut index = e(pr_index::Index::megnyit(
+        &gyorstar.join(crate::munkasok::INDEX_FAJL),
+    ))?;
+    e(index.frissit(&[pr_scan::mappa_beolvas(&mappa)]))?;
+    drop(index);
     let sorok = vec![sor(&mappa, "a.jpg", 1, 0), sor(&mappa, "b.jpg", 1, 0)];
-    assert!(rendezes_es_iras(&mappa, "reverse", &sorok)?);
+    assert!(rendezes_es_iras_erintessel(
+        &mappa, "reverse", &sorok, false
+    )?);
     let program = std::env::current_exe().map_err(|h| h.to_string())?;
     let status = std::process::Command::new(program)
             .env(KULCS, &mappa)
+            .env(GYORSTAR_KULCS, &gyorstar)
             .args([
                 "--exact",
                 "felulet::mappa_rendezes_felulet::tesztek::a_mappa_sorrend_ujrainditas_utan_is_visszaolvashato",
@@ -451,7 +484,7 @@ fn olvasatlan(proba: &crate::felulet::racs_tesztek::Proba, mappa: &str) -> bool 
 }
 
 #[test]
-fn a_rendezes_kesz_a_filmszalag_vagolap_utjat_es_a_szerkesztot_koveti() -> Result<(), String> {
+fn a_rendezes_kesz_a_kirajzolt_racsot_es_a_szerkesztot_koveti() -> Result<(), String> {
     let mut proba = crate::felulet::racs_tesztek::Proba::uj(680)?;
     proba.kezelo.kijeloles.kattintas(1, false, false, None);
     proba.kezelo.kijeloles.kattintas(3, true, false, None);
@@ -681,3 +714,6 @@ fn album_nezetben_a_rendezes_kesz_nem_nyul_a_racshoz() -> Result<(), String> {
     assert_eq!(racs_nevek(&proba), ["0.jpg", "2.jpg", "4.jpg"]);
     Ok(())
 }
+
+#[path = "mappa_rendezes_szinmodosult_935_tesztek.rs"]
+mod szinmodosult;
