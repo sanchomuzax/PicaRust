@@ -6,6 +6,10 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.129.0] - 2026-12-28
+
+- A mapparendezés a `PICASAPY_TOUCH_PHOTO_MTIME=0` beállításnál nem frissíti a képfájlok módosítási idejét, ahogy a PicasaPy. (#935)
+
 ## [0.128.0] - 2026-12-28
 
 - A kereső a képfeliratban, a címkékben, az albumok nevében és a felvétel dátumában is talál, ahogy a PicasaPy. A `tag:` előtag csak a címkékre szűkít, a mentett felirat pedig azonnal kereshető. (#1024)
