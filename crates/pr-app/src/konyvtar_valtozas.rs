@@ -410,6 +410,21 @@ impl Kezelo {
         self.kereses.borrow_mut().mappak_valtoztak(teljes);
     }
 
+    /// A rács mappáinak új sorrendje. A mappalista a saját adataiból már rendezett: a rácsból nem
+    /// épülhet újra, mert ami ott nincs (például a még be nem töltött mappa), kiesne belőle.
+    pub(super) fn racsot_atrendez(&mut self, app: &AppWindow, mappak: Vec<Mappa>) {
+        let nezet = {
+            let mut oldalsav = self.oldalsav_kezelo.borrow_mut();
+            oldalsav.albumok.konyvtar_valtozott(&mappak);
+            oldalsav.albumok.nezet()
+        };
+        let racsba = nezet.as_deref().unwrap_or(&mappak);
+        let munkak = self.racsot_cserel(app, &Valtozasok::default(), racsba);
+        self.hatterbe_kuld(munkak);
+        self.mappakezelo_gorgetes_frissites(app);
+        self.kereses.borrow_mut().mappak_valtoztak(mappak);
+    }
+
     /// A rács csak akkor épül újra, ha a rejtett képek változtak: az újraépítés elveszi a fókuszt a
     /// szerkesztés alatt álló leírásmezőtől.
     pub(super) fn racs_rejtett_adatai(

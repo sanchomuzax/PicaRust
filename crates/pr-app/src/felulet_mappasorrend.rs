@@ -108,7 +108,7 @@ impl Kezelo {
             return;
         }
         self.mappak_racsrendben(&mut mappak);
-        self.konyvtarat_cserel(app, &pr_scan::Valtozasok::default(), mappak, None);
+        self.racsot_atrendez(app, mappak);
     }
 
     /// A betöltés közben választott rendezés a sor kiürülése után fut le.
