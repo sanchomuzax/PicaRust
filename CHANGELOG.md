@@ -6,6 +6,12 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.127.0] - 2026-12-28
+
+- Nyitott szerkesztőeszköz mellett is hat a forgatás, a tükrözés és a csillag billentyűje; képaláírás és felirat gépelése közben viszont egyik sem forgatja vagy tükrözi a képet. (#987)
+- A szerkesztőben a Régi effektek fülén zöld pont jelzi, ha a kép láncában régi effekt van. (#1008)
+- A görgő a rácsban soronként, a mappalistán mappánként lép, a Tulajdonságok panel dátumsora jobb kattintásra a dátum beállítását kínálja. (#972, #1019)
+
 ## [0.126.0] - 2026-12-27
 
 - A képaláírás mentése közben a programban átnevezett kép felirata az új néven marad meg újraolvasás után is: JPEG-nél a képben, egyébként az új név .picasa.ini szakaszában. Más program átnevezésekor az ini nem íródik át (#922).
