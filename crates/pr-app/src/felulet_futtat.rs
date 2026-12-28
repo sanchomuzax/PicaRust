@@ -48,6 +48,8 @@ pub(crate) fn indulas(
     if beallitas.gyorsnezo_kep.is_some() {
         app.window().set_fullscreen(true);
         app.global::<crate::GyorsNezoAllapot>().set_aktiv(true);
+    } else {
+        crate::foablak_geometria::visszaallit(app, &beallitas.gyorstar);
     }
 
     let munkak = Arc::new(Sorban::uj());
@@ -150,6 +152,9 @@ pub(crate) fn indulas(
         kilepo_szerkeszto_munkas.as_ref(),
         Some(&kilepo_import_varakozas),
     )?;
+    if beallitas.gyorsnezo_kep.is_none() {
+        crate::foablak_geometria::ment(app, kilepo_iro.as_deref());
+    }
     crate::naplo("ablak bezarva");
     Ok(())
 }
