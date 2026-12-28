@@ -430,11 +430,10 @@ export component AppWindow inherits Window {
             } else if (root.nezo-nyitva && MenuAllapot.nyitott < 0 && ((event.text == Key.Return && !event.modifiers.control && !event.modifiers.alt) || ((event.text == Key.LeftArrow || event.text == Key.RightArrow) && !event.modifiers.control && !event.modifiers.shift && !event.modifiers.alt && !event.modifiers.meta))) {
                 if (event.text == Key.Return) { root.nezo-enter(); } else { root.nezo-lapozas(event.text == Key.LeftArrow ? -1 : 1); }
             } else if (event.text == Key.Escape && MenuAllapot.nyitott < 0) {
-                // nyitott menünél az Esc a menüé; a könyvtárban kijelölés/szűrés törlése.
+                // nyitott menünél az Esc a menüé; a könyvtárban csak a keresésből lép ki, a kijelölés marad (PicasaPy, mérve)
                 if (EffektAllapot.esc-kezeles()) {
-                } else if (KeresoAllapot.aktiv && !root.van-kijeloles && !root.nezo-nyitva) {
-                    KeresoAllapot.torles();
-                } else { root.vissza(); }
+                } else if (root.nezo-nyitva) { root.vissza();
+                } else if (KeresoAllapot.aktiv) { racs.lasszo-elrejt(); KeresoAllapot.torles(); }
             } else if (!root.nezo-nyitva && MenuAllapot.nyitott < 0 && !root.masik-parbeszed-nyitva && !event.modifiers.alt && !event.modifiers.meta && (event.text == Key.LeftArrow || event.text == Key.RightArrow || event.text == Key.UpArrow || event.text == Key.DownArrow || event.text == Key.PageUp || event.text == Key.PageDown || (!event.modifiers.control && (event.text == Key.Home || event.text == Key.End)))) { root.racs-billentyu(event.text, event.modifiers.shift); // Ctrl mellett is léptet és lapoz (#1023)
             } else {
                 MenuAllapot.billentyu(event.text, event.modifiers.control, event.modifiers.shift, event.modifiers.alt, event.modifiers.meta); // a Ctrl+A-t is kezeli
