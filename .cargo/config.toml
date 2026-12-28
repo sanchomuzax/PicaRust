@@ -1,0 +1,5 @@
+# A főablakot építő próbák hibakereső buildje a próbaszál alap 2 MiB-os vermét Windowson
+# túllépte (STATUS_STACK_OVERFLOW, #1014). Csak a cargo által indított folyamatokra hat, a
+# kiadott programra nem.
+[env]
+RUST_MIN_STACK = "8388608"

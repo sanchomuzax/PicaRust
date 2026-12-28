@@ -33,6 +33,9 @@ pub(super) fn bekot(app: &AppWindow, felulet_ki: &Sender<FeluletiEsemeny>) {
             crate::keptalca::felulet::ejtes_albumra(id, token);
         } else if let Some((_, cel)) = cel_a_pontban(&app, x, y) {
             let _ = ki.send(FeluletiEsemeny::AthelyezesKerelem(id, cel));
+        } else {
+            // a rács célját a kezelő számolja geometriából, jelölés nélkül (#970)
+            let _ = ki.send(FeluletiEsemeny::KeziSorrendKerelem(id, x, y));
         }
     });
 }

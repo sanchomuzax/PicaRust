@@ -15,7 +15,7 @@ use crate::munkasok::Eredmeny;
 use crate::racsmodell::{kep_slintbe, Allapot};
 use crate::szerkeszto::Szerkeszto;
 use crate::szerkeszto_munkas::{MintaKeres, SzerkesztoMunkas};
-use crate::{naplo, AppWindow, EffektAllapot, HibasavAllapot, KepalairasAllapot};
+use crate::{naplo, AppWindow, EffektAllapot, KepalairasAllapot};
 
 #[path = "nezo_meret_figyelo.rs"]
 mod meret_figyelo;
@@ -100,11 +100,9 @@ pub(super) fn feldolgoz_eredmenyt(
                     gyorskep.set_fajl_mag(eredeti.forras_meret.1.min(i32::MAX as u32) as i32);
                 }
                 match filters_hiba {
-                    Some(hiba) => app
-                        .global::<HibasavAllapot>()
-                        .set_szoveg(format!("Szerkesztési lánc olvasási hiba: {hiba}").into()),
-                    // a képre nem került lépés nem olvasási hiba: előnézeti üzenet (#658)
-                    None => szerkeszto_mentes::elonezet_uzenet(app, figyelmeztetes),
+                    // az ini olvasási hibája a mentési hiba ablakát nyitja (#931)
+                    Some(hiba) => szerkeszto_mentes::hiba_ablak(app, Some(&foto.ut), &hiba),
+                    None => szerkeszto_mentes::megnyitasi_uzenet(app, &foto.ut, figyelmeztetes),
                 }
                 crate::nezo_felirat::forras_beallit(app, eredeti.as_ref());
                 // a videó képkockája csak látvány, mint az olvashatatlan képnél: nem szerkeszthető (#715)
@@ -174,7 +172,9 @@ pub(super) fn feldolgoz_eredmenyt(
                         }
                         szerkeszto_mentes::elonezet_uzenet(app, figyelmeztetes);
                     }
-                    Err(hiba) => szerkeszto_mentes::elonezet_uzenet(app, Some(hiba)),
+                    Err(hiba) => {
+                        szerkeszto_mentes::hiba_ablak(app, szerkeszto.borrow().foto_ut(), &hiba)
+                    }
                 }
             }
             None
