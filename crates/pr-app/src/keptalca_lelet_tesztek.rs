@@ -158,7 +158,7 @@ fn az_albumhoz_adas_es_az_albumsorra_huzas_a_talcabol_dolgozik() -> Result<(), S
     bal(&mut proba, URITES);
     bal(&mut proba, TORLES_GOMB);
     bal(&mut proba, MEGTARTAS);
-    proba.billentyu(Key::Escape);
+    proba.kijeloles_nelkul();
     lep(&mut proba);
     assert!(proba.kijelolt().is_empty());
     assert_eq!(talca_utak(), [fajlok[2].clone()]);

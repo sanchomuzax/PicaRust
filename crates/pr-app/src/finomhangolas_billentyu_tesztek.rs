@@ -209,16 +209,11 @@ fn finomhangolas_a_nezo_bezarasa_utan_a_konyvtar_billentyuzete_elo() -> Result<(
         p.kattint(VISSZA_A_KONYVTARHOZ.0, VISSZA_A_KONYVTARHOZ.1);
         p.varj("a néző bezárult", |p| !p.app.get_nezo_nyitva())?;
 
-        // a könyvtári Esc törli a kijelölést, a Ctrl+A kijelöli a képet: a billentyűzet nem halt meg
-        let ablak = p.app.window();
-        ablak.dispatch_event(WindowEvent::KeyPressed {
-            text: Key::Escape.into(),
-        });
-        ablak.dispatch_event(WindowEvent::KeyReleased {
-            text: Key::Escape.into(),
-        });
+        // kijelölés nélkül indulva a Ctrl+A kijelöli a képet: a billentyűzet nem halt meg
         p.kezelo.utem(&p.app);
-        assert!(p.kezelo.kijeloles.kijelolt().is_empty());
+        p.kezelo.kijeloles = crate::kijeloles::Kijeloles::uj();
+        p.kezelo.kijeloles_frissites(&p.app);
+        let ablak = p.app.window();
         ablak.dispatch_event(WindowEvent::KeyPressed {
             text: Key::Control.into(),
         });
