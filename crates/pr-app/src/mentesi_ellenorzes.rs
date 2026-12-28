@@ -43,8 +43,8 @@ impl MentesHiba {
     }
 }
 
-/// A próbafájl hibájának fajtája: a megtelt lemez és a kvóta lemezhiba (#931), minden más
-/// írásvédett mappa, ahogy a PicasaPy `is_folder_writable` ága.
+/// A próbafájl hibájának fajtája: a megtelt lemez és a kvóta lemezhiba, mert az írásvédett
+/// mappa üzenete ott félrevezetne (#931); minden más írásvédett mappa, ahogy a PicasaPy-ban.
 fn proba_hiba_faja(faja: std::io::ErrorKind) -> MentesHibaFaja {
     use std::io::ErrorKind;
     match faja {

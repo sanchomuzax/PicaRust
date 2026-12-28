@@ -30,8 +30,10 @@ pub(super) fn elonezet_uzenet(app: &AppWindow, uzenet: Option<String>) {
 }
 
 /// Az előnézet számolásának és az ini olvasásának hibája a mentési hiba ablakát nyitja,
-/// ahogy a PicasaPy `editSaveFailed` jele (#931); a hibasávra nem kerül.
+/// ahogy a PicasaPy `editSaveFailed` jele (#931); a hibasávra nem kerül, és az előző kép
+/// előnézeti üzenete sem marad ott.
 pub(super) fn hiba_ablak(app: &AppWindow, foto: Option<&Path>, hiba: &str) {
+    elonezet_uzenet(app, None);
     let ini = foto
         .and_then(Path::parent)
         .map_or_else(|| ".picasa.ini".into(), |mappa| mappa.join(".picasa.ini"));
