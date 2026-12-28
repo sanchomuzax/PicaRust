@@ -1,8 +1,9 @@
-//! #942: a két kérdés képe a PicasaPy offscreen képéhez mérve
-//! (referencia/picasapy-mappa-torles), ugyanazon a helyen, ugyanazzal a szöveggel.
+//! #942: a két kérdés és a helyi menü megjelenítő tételének képe a PicasaPy offscreen képéhez
+//! mérve (referencia/picasapy-mappa-torles és picasapy-mappa-megjelenites).
 
 use super::*;
 use crate::kepernyokep::{picasapy_referencia_fajl, png_osszevetese};
+use crate::HelyiMenuAllapot;
 
 /// A kérdés doboza az 1000x680-as ablakban; a PicasaPy képe pontosan ennyi.
 const DOBOZ: (u32, u32, u32, u32) = (334, 282, 332, 116);
@@ -88,4 +89,53 @@ fn mappa_torles_942_a_ket_kerdes_kepe_egyezik_a_picasapy_kepevel() -> Eredmeny94
         1300,
         &kimenet.0,
     )
+}
+
+/// A rács mappafejlécének helyi menüje a mappára.
+pub(super) fn fejlec_menu(proba: &Proba, mappa: &Path) {
+    let helyi = proba.app.global::<HelyiMenuAllapot>();
+    helyi.set_mappa_ut(mappa.to_string_lossy().as_ref().into());
+    proba.rajzoltak.borrow_mut().clear();
+    helyi.invoke_racs_mappa_kerve(500.0, 200.0);
+    proba.rajzol();
+}
+
+/// A fejlécmenü megjelenítő tétele a PicasaPy képéhez mérve. Az ellenpróba a nem rejtett mappa
+/// ugyanazon tétele (elrejtő felirattal): annak a keret fölött kell lennie.
+pub(super) fn megjelenito_tetel_merese(
+    proba: &Proba,
+    rejtett: &Path,
+    lathato: &Path,
+    kimenet: &Path,
+) -> Eredmeny942 {
+    let referencia =
+        picasapy_referencia_fajl("picasapy-mappa-megjelenites/helyi-menu-megjelenites.png")?;
+    let (szeles, magas) = image::image_dimensions(&referencia).map_err(hibaszoveg)?;
+    let merd = |mappa: &Path, nev: &str| {
+        fejlec_menu(proba, mappa);
+        let (tetel, _) = proba.tetel("folderMenuHideFolder")?;
+        let (x, y) = (tetel.x as u32, tetel.y as u32);
+        let kivagas = image::imageops::crop_imm(&ablakkep(proba), x, y, szeles, magas).to_image();
+        let ut = kimenet.join(nev);
+        kivagas.save(&ut).map_err(hibaszoveg)?;
+        let elteres = png_osszevetese(&ut, &referencia, 64)?;
+        proba.app.global::<MenuAllapot>().invoke_zarj();
+        proba.rajzol();
+        Ok::<_, String>((x, y, elteres))
+    };
+    let (x, y, elteres) = merd(rejtett, "megjelenites.png")?;
+    let (_, _, rontas) = merd(lathato, "elrejtes.png")?;
+    let keret = 300;
+    let sor = format!(
+        "FELULETHUSEG: mappa-megjelenites-helyimenu terulet={x},{y},{szeles}x{magas} kuszob=64 \
+         eltero={}/{}\n\
+         FELULETHUSEG-ELLENPROBA: mappa-megjelenites-helyimenu kuszob=64 eltero={} rontott={} \
+         keret={keret}\n",
+        elteres.eltero_pixel, elteres.osszes_pixel, elteres.eltero_pixel, rontas.eltero_pixel
+    );
+    std::io::Write::write_all(&mut std::io::stdout(), sor.as_bytes()).map_err(hibaszoveg)?;
+    match elteres.egyezik(0.05) && elteres.eltero_pixel <= keret && rontas.eltero_pixel > keret {
+        true => Ok(()),
+        false => Err(format!("kereten kívüli eltérés vagy vak keret: {sor}")),
+    }
 }
