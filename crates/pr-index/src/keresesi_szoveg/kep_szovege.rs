@@ -218,10 +218,12 @@ mod tesztek {
 
     /// JPEG EXIF szerző, szerzői jog és felvételi dátum mezővel az IFD0-ban.
     fn szerzos_tiff(szerzo: &str, jog: &str, datum: &str) -> Vec<u8> {
+        // a PicasaPy olvasója (Pillow) a szöveges EXIF mezőt Latin-1 bájtoknak veszi
+        let szoveg = |ertek: &str| ertek.chars().chain(['\0']).map(|jel| jel as u8).collect();
         let mezok: [(u16, Vec<u8>); 3] = [
-            (306, format!("{datum}\0").into_bytes()),
-            (315, format!("{szerzo}\0").into_bytes()),
-            (33_432, format!("{jog}\0").into_bytes()),
+            (306, szoveg(datum)),
+            (315, szoveg(szerzo)),
+            (33_432, szoveg(jog)),
         ];
         let adat_kezdet = 8 + 2 + mezok.len() * 12 + 4;
         let mut tiff = b"II*\0\x08\0\0\0".to_vec();
