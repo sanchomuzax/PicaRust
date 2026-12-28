@@ -439,7 +439,7 @@ fn az_exportalas_a_talca_tartalmat_viszi() -> Result<(), String> {
     proba.kep_kattintas(6, &[])?;
     bal(&mut proba, MEGTARTAS);
     // PicasaPy `TrayActionArea.qml`: rács-kijelölés nélkül a gomb tiltott, teli tálcánál is
-    proba.billentyu(Key::Escape);
+    proba.kijeloles_nelkul();
     lep(&mut proba);
     assert_eq!(talca_sorai(&proba).len(), 1);
     let allapot = proba.app.global::<AthelyezesAllapot>();
