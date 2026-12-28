@@ -9,10 +9,22 @@ use std::time::{Duration, SystemTime};
 
 /// Jövőbeli módosítási időből ennyit lépünk előre: visszafelé nem mehet.
 const ELORE_LEPES: Duration = Duration::from_secs(1);
+const KIKAPCSOLO_ERTEKEK: [&str; 6] = ["0", "false", "no", "off", "nem", "ki"];
+
+/// A PicasaPy kapcsolója hiányában engedélyez, csak ismert hamis értéknél tilt.
+pub(super) fn bekapcsolva(ertek: Option<&str>) -> bool {
+    match ertek {
+        None => true,
+        Some(nyers) => !KIKAPCSOLO_ERTEKEK.contains(&nyers.trim().to_ascii_lowercase().as_str()),
+    }
+}
 
 /// A felsorolt, létező képek módosítási idejét frissíti. Hibánál csak naplóz: a mentett
 /// sorrend attól érvényes.
-pub(super) fn erint(mappa: &Path, nevek: &[String]) {
+pub(super) fn erint(mappa: &Path, nevek: &[String], engedelyezett: bool) {
+    if !engedelyezett {
+        return;
+    }
     for nev in nevek {
         let ut = mappa.join(nev);
         if !ut.is_file() {
@@ -54,7 +66,7 @@ mod tesztek {
     use std::path::Path;
     use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-    use super::super::{rendezes_es_iras, IndexeltAdat};
+    use super::super::IndexeltAdat;
 
     fn masodperc(mp: u64) -> SystemTime {
         UNIX_EPOCH + Duration::from_secs(mp)
@@ -97,7 +109,9 @@ mod tesztek {
             })
             .collect();
         let elotte = SystemTime::now();
-        assert!(rendezes_es_iras(&mappa, "name", &sorok)?);
+        assert!(super::super::rendezes_es_iras_erintessel(
+            &mappa, "name", &sorok, true
+        )?);
         let (a, b, c) = (
             idok(&mappa, "a.jpg").map_err(h)?,
             idok(&mappa, "b.jpg").map_err(h)?,
@@ -113,8 +127,114 @@ mod tesztek {
         );
         assert_eq!(std::fs::read(mappa.join("b.jpg")).map_err(h)?, b"tartalom");
         // ugyanaz a rendezés másodszor semmit nem változtat, a képek ideje marad
-        assert!(rendezes_es_iras(&mappa, "name", &sorok)?);
+        assert!(super::super::rendezes_es_iras_erintessel(
+            &mappa, "name", &sorok, true
+        )?);
         assert_eq!(idok(&mappa, "b.jpg").map_err(h)?.0, b.0);
+        Ok(())
+    }
+
+    #[test]
+    fn a_picasapy_kapcsolo_erteke_parametertol_fugg_es_nem_irja_a_kornyezetet() -> Result<(), String>
+    {
+        assert!(super::bekapcsolva(None), "hiányzó kapcsoló: bekapcsolva");
+        for igaz in ["1", "", "ismeretlen", "be"] {
+            assert!(super::bekapcsolva(Some(igaz)), "{igaz:?}");
+        }
+        for hamis in ["0", "false", "no", " OFF ", "nem", "Ki"] {
+            assert!(!super::bekapcsolva(Some(hamis)), "{hamis:?}");
+        }
+
+        let h = |hiba: std::io::Error| hiba.to_string();
+        let regi = masodperc(1_000_000_000);
+        for erintse in [false, true] {
+            let mappa = super::super::tesztek::ideiglenes_mappa(if erintse {
+                "erintes-be"
+            } else {
+                "erintes-ki"
+            })?;
+            kep(&mappa, "a.jpg", regi).map_err(h)?;
+            kep(&mappa, "b.jpg", regi).map_err(h)?;
+            std::fs::write(
+                mappa.join(".picasa.ini"),
+                "[a.jpg]\npriority=2.0\n[b.jpg]\npriority=1.0\n",
+            )
+            .map_err(h)?;
+            let sorok: Vec<_> = ["a.jpg", "b.jpg"]
+                .iter()
+                .map(|nev| IndexeltAdat {
+                    ut: mappa.join(nev),
+                    felveteli_datum: None,
+                    befagyasztott_ido_ns: 0,
+                    atlagos_szin: None,
+                    meret: 8,
+                    mtime_ns: 0,
+                })
+                .collect();
+
+            assert!(super::super::rendezes_es_iras_erintessel(
+                &mappa, "name", &sorok, erintse
+            )?);
+            let (a, b) = (
+                idok(&mappa, "a.jpg").map_err(h)?.0,
+                idok(&mappa, "b.jpg").map_err(h)?.0,
+            );
+            if erintse {
+                assert!(
+                    a > regi && b > regi,
+                    "bekapcsolva mindkét változott kép frissül"
+                );
+            } else {
+                assert_eq!(
+                    (a, b),
+                    (regi, regi),
+                    "kikapcsolva egyik kép ideje sem változik"
+                );
+            }
+            let ini = std::fs::read_to_string(mappa.join(".picasa.ini")).map_err(h)?;
+            assert!(ini.contains("[a.jpg]\npriority=1.0"), "{ini:?}");
+            assert!(ini.contains("[b.jpg]\npriority=2.0"), "{ini:?}");
+        }
+        Ok(())
+    }
+
+    /// A kapcsolót a rendezés a folyamat környezetéből olvassa: a próba saját magát indítja újra vele.
+    #[test]
+    fn a_kornyezeti_valtozo_a_futo_programban_is_tilt() -> Result<(), String> {
+        const KULCS: &str = "PICARUST_935_KAPCSOLO_MAPPA";
+        const JEL: &str = ".lefutott";
+        let h = |hiba: std::io::Error| hiba.to_string();
+        let regi = masodperc(1_000_000_000);
+        if let Some(mappa) = std::env::var_os(KULCS).map(std::path::PathBuf::from) {
+            let sorok = [IndexeltAdat {
+                ut: mappa.join("a.jpg"),
+                felveteli_datum: None,
+                befagyasztott_ido_ns: 0,
+                atlagos_szin: None,
+                meret: 8,
+                mtime_ns: 0,
+            }];
+            assert!(super::super::rendezes_es_iras(&mappa, "name", &sorok)?);
+            return std::fs::write(mappa.join(JEL), b"").map_err(h);
+        }
+        for (ertek, valtozik) in [("0", false), ("1", true)] {
+            let mappa = super::super::tesztek::ideiglenes_mappa(&format!("kapcsolo-{ertek}"))?;
+            kep(&mappa, "a.jpg", regi).map_err(h)?;
+            let program = std::env::current_exe().map_err(h)?;
+            let allapot = std::process::Command::new(program)
+                .env(KULCS, &mappa)
+                .env("PICASAPY_TOUCH_PHOTO_MTIME", ertek)
+                .args([
+                    "--exact",
+                    "felulet::mappa_rendezes_felulet::erintes::tesztek::a_kornyezeti_valtozo_a_futo_programban_is_tilt",
+                ])
+                .status()
+                .map_err(h)?;
+            assert!(allapot.success(), "{ertek}: {allapot}");
+            assert!(mappa.join(JEL).is_file(), "{ertek}: a próba nem futott le");
+            let ido = idok(&mappa, "a.jpg").map_err(h)?.0;
+            assert_eq!(ido != regi, valtozik, "{ertek}");
+        }
         Ok(())
     }
 }
