@@ -34,6 +34,10 @@ fn ujraolvasott(mappa: &Path) -> Vec<String> {
 fn racs_nevek(k: &Kepernyo) -> Vec<String> {
     nevek(k.proba.kezelo.allapot.borrow().fotok.iter().map(|f| &f.ut))
 }
+/// A forrásmappa képei a rácson; a következő kattintás csak az átrendeződés után talál.
+fn forras_sorrend(k: &Kepernyo, vart: [&str; 3]) -> bool {
+    racs_nevek(k).iter().filter(|nev| *nev != "d.jpg").eq(vart)
+}
 fn ini_kepek(mappa: &Path, kepek: &str) -> bool {
     fs::read_to_string(mappa.join(".picasa.ini")).is_ok_and(|ini| {
         kepek.split(',').all(|kep| {
@@ -83,11 +87,7 @@ fn a_racson_belul_huzott_kep_kezi_sorrendje_megmarad() -> Eredmeny {
         &mut k,
         "a kézi sorrend kiíródik és a rács rendeződik",
         |k| {
-            racs_nevek(k)
-                .into_iter()
-                .filter(|nev| nev != "d.jpg")
-                .collect::<Vec<_>>()
-                == ["c.jpg", "a 1.jpg", "b.jpg"]
+            forras_sorrend(k, ["c.jpg", "a 1.jpg", "b.jpg"])
                 && ini_kepek(&forras, "c=priority=0.0,a 1=priority=1.0,b=priority=2.0")
         },
     )?;
@@ -103,7 +103,10 @@ fn a_racson_belul_huzott_kep_kezi_sorrendje_megmarad() -> Eredmeny {
     varj(
         &mut k,
         "a másik mappára ejtés a forrás végére tesz",
-        |_| ini_kepek(&forras, "a 1=priority=1.0,b=priority=2.0,c=priority=3.0"),
+        |k| {
+            forras_sorrend(k, ["a 1.jpg", "b.jpg", "c.jpg"])
+                && ini_kepek(&forras, "a 1=priority=1.0,b=priority=2.0,c=priority=3.0")
+        },
     )?;
     let elso = k.cella(&forras.join("a 1.jpg"))?;
     let harmadik = k.cella(&forras.join("c.jpg"))?;
@@ -112,8 +115,9 @@ fn a_racson_belul_huzott_kep_kezi_sorrendje_megmarad() -> Eredmeny {
     k.kattint(harmadik, &[Key::Control]);
     k.huz(harmadik, kozepso);
     k.felenged(kozepso);
-    varj(&mut k, "a blokk új helyei kiíródik", |_| {
-        ini_kepek(&forras, "a 1=priority=0.0,c=priority=1.0,b=priority=2.0")
+    varj(&mut k, "a blokk új helye kiíródik", |k| {
+        forras_sorrend(k, ["a 1.jpg", "c.jpg", "b.jpg"])
+            && ini_kepek(&forras, "a 1=priority=0.0,c=priority=1.0,b=priority=2.0")
     })?;
     k.proba.app.set_gorgetes(-150.0);
     k.rajzol();
@@ -133,6 +137,37 @@ fn a_racson_belul_huzott_kep_kezi_sorrendje_megmarad() -> Eredmeny {
         |_| ini_kepek(&forras, "c=priority=1.0,b=priority=2.0,a 1=priority=3.0"),
     )?;
     Ok(())
+}
+/// Húzás közben érkező képtárfrissítés (a figyelő olvasása) nem veszi el a húzott képet.
+#[test]
+fn a_huzas_kozben_frissulo_keptar_nem_szakitja_meg_a_huzast() -> Eredmeny {
+    let mut k = kepernyo("kezi-frissul")?;
+    let _orzo = rendezoszallal(&k)?;
+    let forras = k.forras.clone();
+    let cel = k.cella(&forras.join("a 1.jpg"))?;
+    let pont = k.cella(&forras.join("c.jpg"))?;
+    k.kattint(pont, &[]);
+    k.huz(pont, ((pont.0 + cel.0) / 2.0, pont.1));
+    let valtozasok = pr_scan::Valtozasok {
+        modosult_kepek: ["a 1.jpg", "b.jpg", "c.jpg"]
+            .map(|nev| forras.join(nev))
+            .to_vec(),
+        ..Default::default()
+    };
+    let teljes = k.proba.kezelo.teljes_konyvtar();
+    let app = k.proba.app.clone_strong();
+    k.proba
+        .kezelo
+        .konyvtarat_cserel(&app, &valtozasok, teljes, None);
+    k.rajzol();
+    k.mozgat(cel);
+    k.utemek(1);
+    k.felenged(cel);
+    varj(
+        &mut k,
+        "a frissülés közben húzott kép helye kiíródik",
+        |_| ini_kepek(&forras, "c=priority=0.0,a 1=priority=1.0,b=priority=2.0"),
+    )
 }
 #[test]
 fn a_huzott_blokk_kezi_sorrendje_megmarad_es_csak_a_mozgatott_irodik() -> Result<(), String> {
@@ -400,6 +435,8 @@ fn az_album_huzasa_valodi_egerrel_a_rejtett_tag_helyet_is_megtartja() -> Eredmen
         );
     }
     k.utemek(3);
+    // mindkét csoport képei a látható részen legyenek
+    k.proba.app.set_gorgetes(-150.0);
     k.rajzol();
     assert_eq!(racs_nevek(&k), ["a 1.jpg", "b.jpg", "d.jpg"]);
     let pont = k.cella(&cel.join("d.jpg"))?;
@@ -416,6 +453,8 @@ fn az_album_huzasa_valodi_egerrel_a_rejtett_tag_helyet_is_megtartja() -> Eredmen
                 && ini_kepek(&forras, "a 1=jegy970:2.0,b=jegy970:3.0,c=jegy970:4.0")
         },
     )?;
+    k.proba.app.set_gorgetes(-150.0);
+    k.rajzol();
     let pont = k.cella(&forras.join("b.jpg"))?;
     let celpont = k.cella(&cel.join("d.jpg"))?;
     k.kattint(pont, &[]);
