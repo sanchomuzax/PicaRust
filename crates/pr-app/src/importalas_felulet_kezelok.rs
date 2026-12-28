@@ -16,7 +16,12 @@ use crate::importalas_felulet_munkas::ImportMunkaEsemeny;
 use crate::mappalista_nezet::TaroltErtek;
 use crate::AppWindow;
 
-use super::ImportalasBelso;
+use super::{ImportalasBelso, ImportalasKezelo};
+impl ImportalasKezelo {
+    pub(crate) fn nyitas(&self, app: &AppWindow) {
+        self.belso.borrow_mut().nyitas(app);
+    }
+}
 
 /// A főablak bezárási kérése futó import alatt: igaz, ha az ablaknak nyitva kell maradnia, mert
 /// a kérdés megjelent. A "Kilépés most" egyszer átengedi a következő kérést.
@@ -93,6 +98,11 @@ pub(super) fn bekot_visszahivasokat(app: &AppWindow, belso: &Rc<RefCell<Importal
             let Some(app) = app_weak.upgrade() else {
                 return;
             };
+            if crate::felulet::athelyezes_felulet::mappa_felulet::mappa_mozog(&app) {
+                let ki = belso.borrow().felulet_ki.clone();
+                let _ = ki.send(crate::felulet::racs_felulet::FeluletiEsemeny::ImportalasKerelem);
+                return;
+            }
             belso.borrow_mut().nyitas(&app);
         });
     }

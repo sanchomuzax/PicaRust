@@ -452,10 +452,10 @@ pub(crate) fn mappat_atir(regi: &Path, uj: &Path) {
 
 /// Másodpercenként sorba teszi a megváltozott szerkesztésű képeket, amíg a szálak élnek.
 pub(crate) fn indit_figyelo(figyelt: Weak<Szerkesztesek>, munkak: Arc<Sorban<Munka>>) {
-    FUTOK
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .push(figyelt.clone());
+    let mut futok = FUTOK.lock().unwrap_or_else(PoisonError::into_inner);
+    futok.retain(|gyenge| gyenge.strong_count() > 0);
+    futok.push(figyelt.clone());
+    drop(futok);
     std::thread::spawn(move || {
         prioritas::sajat_szal(prioritas::HATTER);
         loop {
@@ -477,3 +477,30 @@ mod tesztek;
 #[cfg(test)]
 #[path = "belyeg_felirat_813_tesztek.rs"]
 mod felirat_813;
+#[cfg(test)]
+mod nyilvantartas_tesztek {
+    use super::*;
+    #[test]
+    fn a_megszunt_belyegkepszal_nyilvantartasa_regisztralasnal_urul() {
+        let munkak = Arc::new(Sorban::uj());
+        let halott = Arc::downgrade(&Arc::new(Szerkesztesek::uj()));
+        indit_figyelo(halott.clone(), Arc::clone(&munkak));
+        let elo = Arc::new(Szerkesztesek::uj());
+        let elo_gyenge = Arc::downgrade(&elo);
+        indit_figyelo(elo_gyenge.clone(), munkak);
+        {
+            let futok = FUTOK.lock().unwrap_or_else(PoisonError::into_inner);
+            assert!(!futok.iter().any(|gyenge| Weak::ptr_eq(gyenge, &halott)));
+            assert!(futok.iter().any(|gyenge| Weak::ptr_eq(gyenge, &elo_gyenge)));
+        }
+        let halott2 = Arc::downgrade(&Arc::new(Szerkesztesek::uj()));
+        FUTOK
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(halott2.clone());
+        mappat_atir(Path::new("regi"), Path::new("uj"));
+        let futok = FUTOK.lock().unwrap_or_else(PoisonError::into_inner);
+        assert!(!futok.iter().any(|gyenge| Weak::ptr_eq(gyenge, &halott2)));
+        assert!(futok.iter().any(|gyenge| Weak::ptr_eq(gyenge, &elo_gyenge)));
+    }
+}
