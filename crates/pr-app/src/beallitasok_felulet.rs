@@ -48,6 +48,9 @@ struct Munkamenet {
     tallozas: Option<Tallozas>,
     /// A megnyitás után, késve érkezett mappa: a megnyitás régi olvasása nem írhatja felül.
     kesoi_cel: Option<String>,
+    /// A legutóbb tallózott mappa és a feloldott útja: a mező a választottat mutatja, az OK a
+    /// feloldottat menti (PicasaPy `setDefaultDestination`).
+    feloldott_cel: Option<(String, String)>,
 }
 
 type MunkamenetRc = Rc<RefCell<Munkamenet>>;
@@ -59,7 +62,13 @@ struct Frissites {
     rendszer_utotag: String,
 }
 
-type TallozasValasz = Result<Option<PathBuf>, String>;
+/// A választott mappa és a linkek nélküli útja.
+struct TallozottMappa {
+    valasztott: PathBuf,
+    feloldott: PathBuf,
+}
+
+type TallozasValasz = Result<Option<TallozottMappa>, String>;
 
 /// A figyelt mappa felvételéhez szükséges adatok.
 #[derive(Clone)]
@@ -303,6 +312,7 @@ fn bekot_megnyitas(
             b.set_fuggoben_tallozas(m.tallozas.is_some());
             m.alap = Some(BeallitasErtekek::allapotbol(&b));
             m.kesoi_cel = None;
+            m.feloldott_cel = None;
             m.sorszam
         };
         let Some(ut) = gyorstar.clone() else {
@@ -357,7 +367,16 @@ fn bekot_tallozas(
             let valaszto = Arc::clone(&valaszto);
             let ki = ki.clone();
             std::thread::spawn(move || {
-                drop(ki.send(valaszto(&kiindulo)));
+                // a feloldás a lemezt olvassa, ezért itt, a háttérszálon fut
+                let valasz = valaszto(&kiindulo).map(|ut| {
+                    ut.map(|valasztott| TallozottMappa {
+                        feloldott: crate::munkasok::figyelt_gyokerek::feloldott_utvonal(
+                            &valasztott,
+                        ),
+                        valasztott,
+                    })
+                });
+                drop(ki.send(valasz));
             });
         });
 }
@@ -388,6 +407,12 @@ fn bekot_mentes(
         let Some(regi) = regi else {
             return;
         };
+        let feloldott_cel = munkamenet.borrow_mut().feloldott_cel.take();
+        if let Some((_, feloldott)) = feloldott_cel.filter(|(ut, _)| *ut == uj.import_cel) {
+            b.set_import_cel(feloldott.as_str().into());
+            b.set_p_import_cel(feloldott.as_str().into());
+            uj.import_cel = feloldott;
+        }
         if sortoreses_e(&uj.import_cel) {
             uj.import_cel.clone_from(&regi.import_cel);
             b.set_import_cel(regi.import_cel.as_str().into());
@@ -497,15 +522,19 @@ fn tallozas_valasza(
     if tallozas.elvetve {
         return;
     }
-    let cel = match valasz {
-        Ok(Some(ut)) => ut.to_string_lossy().into_owned(),
+    let (valasztott, cel) = match valasz {
+        Ok(Some(ut)) => (
+            ut.valasztott.to_string_lossy().into_owned(),
+            ut.feloldott.to_string_lossy().into_owned(),
+        ),
         Ok(None) => return,
         Err(hiba) => return tallozas_hibaja(app, &hiba),
     };
-    if sortoreses_e(&cel) {
+    if sortoreses_e(&valasztott) || sortoreses_e(&cel) {
         sortores_jelzese(app);
     } else if ugyanaz_az_ablak {
-        b.set_p_import_cel(cel.into());
+        b.set_p_import_cel(valasztott.as_str().into());
+        munkamenet.borrow_mut().feloldott_cel = Some((valasztott, cel));
     } else if let Some(mentett_uj) = tallozas.elfogadott {
         kesoi_tallozas_alkalmazasa(app, munkamenet, iro, hatasok, &mentett_uj, cel);
     }

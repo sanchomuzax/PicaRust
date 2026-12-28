@@ -198,6 +198,15 @@ export component NezoSzerkeszto inherits Rectangle {
         changed egy-kattintas-aktiv => {
             if (!self.egy-kattintas-aktiv) { egy-kattintas-idozito.stop(); }
         }
+        // videón a dupla kattintás a rendszer idejével: a Slint sajátja mindig 500 ms (#874)
+        video-dupla-idozito := Timer {
+            interval: root.dupla-kattintas-ido;
+            running: false;
+            triggered => { self.stop(); }
+        }
+        // másik képre lapozva az előző fájl első kattintása nem számít bele
+        property <string> nyitott-cim: root.cim;
+        changed nyitott-cim => { video-dupla-idozito.stop(); }
         egy-kattintas-idozito := Timer {
             interval: root.dupla-kattintas-ido;
             running: false;
@@ -252,7 +261,24 @@ export component NezoSzerkeszto inherits Rectangle {
                         self.elozo-x = self.mouse-x;
                         self.elozo-y = self.mouse-y;
                         // videón a PicasaPy már a lenyomásra kilép (`VideoExitGestureArea`)
-                        if (root.video && root.egy-kattintas-kilepes) { root.vissza(); }
+                        if (root.video && root.egy-kattintas-kilepes) {
+                            root.vissza();
+                        } else if (root.video) {
+                            if (video-dupla-idozito.running && !self.elozo-huzas
+                                && abs(self.mouse-x - self.fuggoben-x) <= 4px
+                                && abs(self.mouse-y - self.fuggoben-y) <= 4px) {
+                                video-dupla-idozito.stop();
+                                root.vissza();
+                            } else {
+                                self.fuggoben-x = self.mouse-x;
+                                self.fuggoben-y = self.mouse-y;
+                                if (video-dupla-idozito.running) {
+                                    video-dupla-idozito.restart();
+                                } else {
+                                    video-dupla-idozito.start();
+                                }
+                            }
+                        }
                         if (egy-kattintas-idozito.running
                             && abs(self.mouse-x - self.fuggoben-x) <= 4px
                             && abs(self.mouse-y - self.fuggoben-y) <= 4px
@@ -321,9 +347,7 @@ export component NezoSzerkeszto inherits Rectangle {
             }
             double-clicked => {
                 if (root.video) {
-                    if (!root.egy-kattintas-kilepes) {
-                        root.vissza();
-                    }
+                    // a videó dupla kattintását a lenyomás kezeli
                 } else if (root.egy-kattintas-allokep
                     && root.allapot.aktiv_eszkoz != "crop"
                     && root.allapot.aktiv_eszkoz != "tilt") {
@@ -556,6 +580,23 @@ export component NezoSzerkeszto inherits Rectangle {
             lepes: kep-terulet.lepes;
             esemeny(muvelet, ertek) => { root.esemeny(muvelet, ertek); }
             kivul-lenyomva() => { felirat-sav.elenged(); }
+            property <length> elozo-x: 0px;
+            property <length> elozo-y: 0px;
+            kivul-kattintva(x, y) => {
+                if (egy-kattintas-idozito.running && abs(x - self.elozo-x) <= 4px
+                    && abs(y - self.elozo-y) <= 4px) {
+                    // dupla kattintás a sávon: a második felengedés zár
+                    egy-kattintas-idozito.stop();
+                    root.vissza();
+                } else if (egy-kattintas-idozito.running) {
+                    // a távolabbi második kattintás új várakozást indít
+                    egy-kattintas-idozito.restart();
+                } else if (root.egy-kattintas-allokep) {
+                    egy-kattintas-idozito.start();
+                }
+                self.elozo-x = x;
+                self.elozo-y = y;
+            }
             mezo-elrejtve() => { root.mezo-elrejtve(); }
         }
 

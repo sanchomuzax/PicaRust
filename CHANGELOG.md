@@ -6,6 +6,10 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.134.0] - 2026-12-28
+
+- Bekapcsolt egykattintásos kilépésnél a Szöveg eszköz mellett a kép melletti sávra kattintás is bezárja a nézőt, a videó dupla kattintása a rendszer beállított idejét követi, és linkelt importcélnál a valódi mappa mentődik, ahogy a PicasaPy (#874).
+
 ## [0.133.0] - 2026-12-28
 
 - A más program által felülírt szerkesztés figyelmeztető ablaka gyorsabban megjelenik. (#931)
