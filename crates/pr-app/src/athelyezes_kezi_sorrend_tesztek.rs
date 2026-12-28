@@ -92,6 +92,9 @@ fn a_racson_belul_huzott_kep_kezi_sorrendje_megmarad() -> Eredmeny {
         },
     )?;
     assert!(forras.join("c.jpg").is_file(), "a fájl nem mozdulhat");
+    // a másik mappa képe is a látható részre kerül: a PicasaPy is csak ott fogad ejtést
+    k.proba.app.set_gorgetes(-150.0);
+    k.rajzol();
     let pont = k.cella(&forras.join("c.jpg"))?;
     let masik = k.cella(&k.cel.clone().join("d.jpg"))?;
     k.kattint(pont, &[]);
@@ -112,6 +115,8 @@ fn a_racson_belul_huzott_kep_kezi_sorrendje_megmarad() -> Eredmeny {
     varj(&mut k, "a blokk új helyei kiíródik", |_| {
         ini_kepek(&forras, "a 1=priority=0.0,c=priority=1.0,b=priority=2.0")
     })?;
+    k.proba.app.set_gorgetes(-150.0);
+    k.rajzol();
     let pont = k.cella(&forras.join("a 1.jpg"))?;
     let masik = k.cella(&k.cel.clone().join("d.jpg"))?;
     let szel = crate::elrendezes::cella_kiosztott_szelesseg(
@@ -364,40 +369,26 @@ fn az_irasi_hiba_uzenete_a_hibasavban_all_es_nem_ir() -> Eredmeny {
 }
 #[test]
 fn az_album_huzasa_valodi_egerrel_a_rejtett_tag_helyet_is_megtartja() -> Eredmeny {
-    let mut k = kepernyo("album-huzas-eger")?;
-    let _orzo = rendezoszallal(&k)?;
-    let (forras, cel) = (k.forras.clone(), k.cel.clone());
-    ir(&forras.join(".picasa.ini"), "[a 1.jpg]\r\nalbums=jegy970\r\nalbumorder=jegy970:1.0\r\n[b.jpg]\r\nalbums=jegy970\r\nalbumorder=jegy970:2.0\r\n[c.jpg]\r\nhidden=yes\r\nalbums=jegy970\r\nalbumorder=jegy970:3.0\r\n".as_bytes())?;
+    let tar = Tar::uj("album-huzas-eger")?;
+    let (lib, gyorstar) = (tar.mappa("Képtár")?, tar.mappa("gyorstar")?);
+    let (forras, cel) = (lib.join("Nyári képek"), lib.join("Őszi válogatás"));
+    for ut in ["a 1.jpg", "b.jpg", "c.jpg"].map(|nev| forras.join(nev)) {
+        ir(&ut, b"kep")?;
+    }
+    ir(&cel.join("d.jpg"), b"kep")?;
+    ir(&forras.join(".picasa.ini"), "[.album:jegy970]\r\nname=Próba\r\ntoken=jegy970\r\n[a 1.jpg]\r\nalbums=jegy970\r\nalbumorder=jegy970:1.0\r\n[b.jpg]\r\nalbums=jegy970\r\nalbumorder=jegy970:2.0\r\n[c.jpg]\r\nhidden=yes\r\nalbums=jegy970\r\nalbumorder=jegy970:3.0\r\n".as_bytes())?;
     ir(
         &cel.join(".picasa.ini"),
         "[d.jpg]\r\nalbums=jegy970\r\nalbumorder=jegy970:4.0\r\n".as_bytes(),
     )?;
-    let foto = |ut: PathBuf, hely: &str| crate::albumlista::AlbumFotoAdat {
-        ut,
-        modositva_ns: 0,
-        felvetel_mp: None,
-        kezi_datum_mp: None,
-        csillagos: false,
-        album_tokenek: vec!["jegy970".into()],
-        albumorder: Some(format!("jegy970:{hely}")),
-    };
-    let adatok = crate::albumlista::AlbumMappaAdat {
-        albumok: vec![crate::albumlista::AlbumDefinicio::uj(
-            "jegy970",
-            Some("Próba"),
-        )],
-        fotok: vec![
-            foto(forras.join("a 1.jpg"), "1.0"),
-            foto(forras.join("b.jpg"), "2.0"),
-            foto(forras.join("c.jpg"), "3.0"),
-            foto(cel.join("d.jpg"), "4.0"),
-        ],
-    };
-    let lista = crate::albumlista::osszeallit(&[adatok], 0)
-        .rejtettekkel(HashSet::from([forras.join("c.jpg")]));
+    let mut k = kepernyo_tarbol(tar, &gyorstar, lib, forras.clone(), cel.clone())?;
+    let _orzo = rendezoszallal(&k)?;
+    varj(&mut k, "az album beolvasódik", |k| {
+        let oldalsav = k.proba.kezelo.oldalsav_kezelo.borrow();
+        oldalsav.albumok.albumlista.tagok("jegy970", true).len() == 4
+    })?;
     let oldalsav = Rc::clone(&k.proba.kezelo.oldalsav_kezelo);
     let modell = Rc::clone(&k.proba.kezelo.modell);
-    oldalsav.borrow_mut().albumok.alkalmaz(&k.proba.app, lista);
     {
         let mut allapot = k.proba.kezelo.allapot.borrow_mut();
         oldalsav.borrow_mut().albumok.album_valasztas(
