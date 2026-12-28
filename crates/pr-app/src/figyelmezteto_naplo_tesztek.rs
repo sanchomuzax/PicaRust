@@ -91,6 +91,38 @@ fn mappavaltaskor_a_felkesz_iras_nem_nyit_ablakot_931() -> Result<(), String> {
 }
 
 #[test]
+fn a_surun_erkezo_nezetvaltasok_mellett_is_jelez_a_figyelo_931() -> Result<(), String> {
+    let hely = std::env::temp_dir().join(format!("pr-figyelmezteto-surgos-{}", std::process::id()));
+    let naplo_ut = hely.join(NAPLO_FAJL);
+    let foto = felulirt_kep(&hely.join("mappa"), &naplo_ut)?;
+    // a jövőbe állított ini sosem mozdulatlan: a nézetváltás nem vizsgálja, csak a figyelés
+    std::fs::File::options()
+        .write(true)
+        .open(foto.with_file_name(".picasa.ini"))
+        .and_then(|fajl| fajl.set_modified(SystemTime::now() + Duration::from_secs(3600)))
+        .map_err(|h| h.to_string())?;
+    let (valasz_ki, valasz) = mpsc::channel();
+    let (keres, be) = mpsc::channel();
+    let szal = NaploSzal::uj(naplo_ut, valasz_ki);
+    let futo = std::thread::spawn(move || szal.fut(be));
+    // 20 ezredmásodpercenként új kérés: két kérés között sosincs csend a figyelés üteméig
+    let vege = Instant::now() + Duration::from_secs(20);
+    let mut jelzett = false;
+    while !jelzett && Instant::now() < vege {
+        keres
+            .send(Keres::Vizsgalat(HashSet::from([foto.clone()])))
+            .map_err(|h| h.to_string())?;
+        std::thread::sleep(Duration::from_millis(20));
+        jelzett = valasz.try_iter().next().is_some();
+    }
+    drop(keres);
+    futo.join().map_err(|_| "a szál pánikolt".to_owned())?;
+    let _ = std::fs::remove_dir_all(&hely);
+    assert!(jelzett, "a felülírás jelzése elmaradt");
+    Ok(())
+}
+
+#[test]
 fn a_rendszerhiba_a_picasapy_alakjaban_latszik_931() {
     let cimke = if cfg!(windows) { "WinError" } else { "Errno" };
     let teljes = std::io::Error::from_raw_os_error(21).to_string();

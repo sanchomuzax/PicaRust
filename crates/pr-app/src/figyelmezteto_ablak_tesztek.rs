@@ -17,7 +17,16 @@ fn gepel(p: &mut Proba, szoveg: &str) {
 /// Aszinkron mentési hiba a mostani képernyő fölött.
 fn figyelmeztet(p: &mut Proba, album: &Path) {
     let ini = album.join(".picasa.ini");
+    let allapot = p.app.global::<FigyelmeztetoAllapot>();
+    allapot.set_fokusz(2);
+    allapot.set_kihagy(true);
     crate::figyelmezteto_felulet::mentesi_hiba(&p.app, MentesHibaFaja::Lemez, &ini, "tele");
+    let allapot = p.app.global::<FigyelmeztetoAllapot>();
+    assert_eq!(
+        (allapot.get_fokusz(), allapot.get_kihagy()),
+        (0, false),
+        "az új hiba elölről indul"
+    );
     slint::platform::update_timers_and_animations();
     let _ = p.rajzol();
     assert_eq!(ablak(p), 2);

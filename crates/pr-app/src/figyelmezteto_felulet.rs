@@ -337,21 +337,25 @@ impl NaploSzal {
 
     fn fut(mut self, be: Receiver<Keres>) {
         crate::prioritas::sajat_szal(crate::prioritas::HATTER);
-        let mut utem = FIGYELES;
+        // határidő, nem csend: a sűrűn érkező kérések sem halaszthatják el a figyelést
+        let mut kovetkezo = Instant::now() + FIGYELES;
         loop {
-            match be.recv_timeout(utem) {
+            match be.recv_timeout(kovetkezo.saturating_duration_since(Instant::now())) {
                 Ok(Keres::Vizsgalat(kepek)) => self.uj_nezet(kepek, SystemTime::now()),
                 Ok(Keres::Visszaallitas(lista)) => self.visszaallit(lista),
-                Err(RecvTimeoutError::Timeout) => {
-                    let kezdes = Instant::now();
-                    let mappak = self.valtozott_mappak(kezdes);
-                    utem = figyeles_uteme(kezdes.elapsed());
-                    if !mappak.is_empty() {
-                        self.vizsgal(&mappak);
-                    }
-                }
+                Err(RecvTimeoutError::Timeout) => {}
                 Err(RecvTimeoutError::Disconnected) => break,
             }
+            let kezdes = Instant::now();
+            if kezdes < kovetkezo {
+                continue;
+            }
+            let mappak = self.valtozott_mappak(kezdes);
+            let utem = figyeles_uteme(kezdes.elapsed());
+            if !mappak.is_empty() {
+                self.vizsgal(&mappak);
+            }
+            kovetkezo = Instant::now() + utem;
         }
     }
 }
