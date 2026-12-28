@@ -559,7 +559,7 @@ mod tesztek {
             .execute_batch(
                 "CREATE TABLE kepek (id INTEGER PRIMARY KEY, ut BLOB, mappa BLOB,
                      nev_keres TEXT, caption_ini TEXT, keywords_ini TEXT,
-                     caption_iptc TEXT, keywords_iptc TEXT);
+                     caption_iptc TEXT, keywords_iptc TEXT, kind TEXT);
                  CREATE VIRTUAL TABLE kepek_keresesi_fts USING fts5(nev);
                  PRAGMA user_version = 10;",
             )
@@ -570,7 +570,7 @@ mod tesztek {
         ] {
             kapcsolat
                 .execute(
-                    "INSERT INTO kepek VALUES (?1, ?2, ?3, ?4, ?5, NULL, NULL, NULL)",
+                    "INSERT INTO kepek VALUES (?1, ?2, ?3, ?4, ?5, NULL, NULL, NULL, 'photo')",
                     rusqlite::params![
                         id,
                         crate::ut_bajtok(&hova.join(nev)),
