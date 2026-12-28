@@ -13,8 +13,8 @@ use crate::beallitas::{MAX_BELYEGMERET, MIN_BELYEGMERET};
 use crate::elrendezes;
 use crate::kijeloles::CsoportTartomany;
 use crate::racsmodell::{Allapot, RacsModell};
+use crate::AppWindow;
 use crate::{beallitas_tar::tarolt_cella_meret, mappalista_nezet::TaroltErtek};
-use crate::{AppWindow, HelyiMenuAllapot};
 
 use super::{mappa_rendezes_felulet as rendezes, munkasok, Kezelo};
 
@@ -31,6 +31,8 @@ mod talca;
 #[cfg(test)]
 #[path = "racs_felulet_tulajdonsag_905.rs"]
 mod tulajdonsag_905;
+#[path = "racs_felulet_vagolap.rs"]
+mod vagolap;
 pub(super) use csoport::mappa_valasztasa;
 use csoport::{album_ugras, csoport_tartomany, mappa_a_kepnel};
 pub(crate) use esemeny::FeluletiEsemeny;
@@ -43,6 +45,8 @@ pub(super) fn modellt_beallit(
     modell: &Rc<RacsModell>,
 ) {
     app.set_sorok(ModelRc::from(Rc::clone(modell)));
+    app.global::<crate::AthelyezesAllapot>()
+        .set_foto_utak(ModelRc::new(vagolap::FotoUtak(Rc::clone(allapot))));
     // rajzolás közben senki nem írja az állapotot; ha mégis, a lista eleje látszik
     let a = Rc::clone(allapot);
     app.on_racs_elso_sor(move |gorgetes, kepsor, _sor_db| {
@@ -470,6 +474,20 @@ impl Kezelo {
                 }
                 FeluletiEsemeny::AthelyezesValasz(kod) => self.athelyezes_valasz(app, kod),
                 FeluletiEsemeny::MappaTulajdonsagKerelem(ut) => self.mappa_tulajdonsag_nyitas(ut),
+                FeluletiEsemeny::FajlmuveletKerelem(kod) => {
+                    vagolap::fajlmuvelet_keres(self, app, kod)
+                }
+                FeluletiEsemeny::RendszerVagolapKeres => {
+                    self.athelyezes.rendszer_vagolap.menu_olvasast_indit();
+                    vagolap::szovegjelzo_frissitese(app, &self.felulet_ki);
+                }
+                FeluletiEsemeny::SzovegVagolapOlvasva(ut, szoveg, masolas) => {
+                    vagolap::szoveg_vagolap_olvasva(app, &ut, szoveg, masolas)
+                }
+                FeluletiEsemeny::SzovegVagolapIrva(irt, eredmeny) => {
+                    vagolap::szoveg_vagolap_irva(self, app, &irt, eredmeny);
+                    vagolap::szovegjelzo_frissitese(app, &self.felulet_ki);
+                }
                 FeluletiEsemeny::TorlesKesz(utak) => self.torles_kesz(app, &utak),
                 FeluletiEsemeny::AthelyezesUjMappaba(album) => self.uj_mappaba(app, album),
                 FeluletiEsemeny::AtnevezesKerelem => self.atnevezes_nyitas(app),
@@ -728,28 +746,6 @@ impl Kezelo {
             self.modell.sor_valtozott(sor);
         }
         self.kijeloles_kozzetetele(app);
-    }
-
-    /// A kép helyi menüje innen tudja a kijelölés első képét és darabszámát.
-    pub(crate) fn kijeloles_kozzetetele(&self, app: &AppWindow) {
-        let kijelolt = self.kijeloles.kijelolt();
-        let kijelolt_db = i32::try_from(kijelolt.len()).unwrap_or(i32::MAX);
-        app.set_kijelolt_db(kijelolt_db);
-        let elso = kijelolt.iter().min().and_then(|&id| i32::try_from(id).ok());
-        let helyi = app.global::<HelyiMenuAllapot>();
-        helyi.set_kijelolt_db(kijelolt_db);
-        helyi.set_elso_kijelolt(elso.unwrap_or(-1));
-        app.set_fokuszalt_kep(
-            self.kijeloles
-                .kurzor()
-                .and_then(|id| i32::try_from(id).ok())
-                .unwrap_or(-1),
-        );
-        app.set_van_foto_kijeloles(crate::mentes_masolat::van_foto_kijeloles(
-            &self.allapot.borrow(),
-        ));
-        crate::keptalca::felulet::racs_kijeloles(app, &self.allapot, kijelolt.iter().copied());
-        self.allapotsor(app);
     }
 
     pub(super) fn atmeretezes(&mut self, app: &AppWindow) {

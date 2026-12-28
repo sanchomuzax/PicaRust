@@ -117,8 +117,11 @@ fn a_menuteteles_billentyu_ugyanazt_hivja_mint_a_menupont() {
     for kotes in KOTESEK {
         for azonosito in kotes.menutetelek {
             let vart = match kotes.parancsazonosito {
-                crate::gyorsbill::ParancsAzonosito::EltavolitasAlbumbol
-                | crate::gyorsbill::ParancsAzonosito::EltavolitasEmberekAlbumbol => None,
+                // albumban a „Törlés” pont billentyűje kivesz az albumból (#990)
+                crate::gyorsbill::ParancsAzonosito::EltavolitasAlbumbol => {
+                    Some(super::Parancs::AlbumbolKivetel)
+                }
+                crate::gyorsbill::ParancsAzonosito::EltavolitasEmberekAlbumbol => None,
                 // a PicasaPy menüpontja csak nyit, az Alt+Enter be is zár (#905)
                 crate::gyorsbill::ParancsAzonosito::Tulajdonsagok => {
                     Some(super::Parancs::Tulajdonsagok(true))
@@ -722,6 +725,9 @@ mod jegy_460;
 mod rendezes_935;
 #[path = "menusor_torles_tesztek.rs"]
 mod torles;
+
+#[path = "menusor_vagolap_988_tesztek.rs"]
+mod vagolap_988;
 
 /// A menüsorról indított mappa-rendezés tesztillesztője.
 pub(crate) fn mappa_rendezesi_menu_eredmeny(

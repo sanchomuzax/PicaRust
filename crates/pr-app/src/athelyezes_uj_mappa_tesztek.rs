@@ -163,3 +163,22 @@ fn nevek(mappa: &Path) -> Result<Vec<String>, String> {
     nevek.sort();
     Ok(nevek)
 }
+
+#[test]
+fn az_uj_album_datuma_a_kep_ideje_minusz_egy_masodperc_napja() {
+    // PicasaPy `ujmappa_datum.js` `albumDatum` (#990)
+    for (felvetel, vart) in [
+        (Some("2024-07-15T10:00:00"), "2024-07-15"),
+        (Some("2024-07-15T00:00:00"), "2024-07-14"),
+        (Some("2024-07-15"), "2024-07-14"),
+        (Some("2024-03-01 00:00:00"), "2024-02-29"),
+        (Some("2024-01-01T00:00:00"), "2023-12-31"),
+        (Some("2024-05-01T00:00:00"), "2024-04-30"),
+        (Some("2024-02-30T10:00:00"), ""),
+        (Some("2024-07-15T25:00:00"), ""),
+        (Some("nem dátum"), ""),
+        (None, ""),
+    ] {
+        assert_eq!(album_kezdo_datum(felvetel), vart, "{felvetel:?}");
+    }
+}

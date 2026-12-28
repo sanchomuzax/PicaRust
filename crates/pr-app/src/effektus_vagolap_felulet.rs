@@ -19,6 +19,20 @@ use crate::felulet_generalt::EffektusVagolapAllapot;
 use crate::racsmodell::Allapot;
 use crate::{AppWindow, HibasavAllapot, MenuAllapot};
 
+/// A több kijelölt képnél nyíló tájékoztató ablak szövege.
+const EGY_KEPET_KELL: [&str; 2] = [
+    "Válasszon ki egy képet, amelyről az effektusokat másolni",
+    "szeretné.",
+];
+
+/// A PicasaPy közös tájékoztató ablaka (`operationInfoDialog`); a sorok a Qt tördelése szerint.
+pub(crate) fn tajekoztato_nyitasa(app: &AppWindow, sorok: [&str; 2]) {
+    let ablak = app.global::<EffektusVagolapAllapot>();
+    let sorok = sorok.map(slint::SharedString::from).to_vec();
+    ablak.set_sorok(slint::ModelRc::new(slint::VecModel::from(sorok)));
+    ablak.set_nyitva(true);
+}
+
 /// Egy célkép beillesztés előtti állapota a visszavonáshoz.
 type Korabbi = (PathBuf, Option<String>, Option<String>);
 
@@ -156,7 +170,7 @@ fn kulcsok(
     }
 }
 
-fn csoportok(utak: &[PathBuf]) -> io::Result<Vec<(PathBuf, Vec<PathBuf>)>> {
+pub(super) fn csoportok(utak: &[PathBuf]) -> io::Result<Vec<(PathBuf, Vec<PathBuf>)>> {
     let mut csoportok: Vec<(PathBuf, Vec<PathBuf>)> = Vec::new();
     for ut in utak {
         let mappa = mappa(ut)?;
@@ -240,7 +254,7 @@ enum Eredmeny {
 
 /// Lefuttatja az írást, és összegyűjti a kiírt képeket. A szerkesztés-naplóba is bekerülnek:
 /// enélkül a saját írásunk külső felülírásnak látszana (#931).
-fn naplozva<T>(
+pub(super) fn naplozva<T>(
     gyorstar: Option<&Path>,
     munka: impl FnOnce(&dyn Fn(&[PathBuf])) -> io::Result<T>,
 ) -> (Vec<PathBuf>, Result<T, String>) {
@@ -295,7 +309,7 @@ fn celkepek(app: &AppWindow, allapot: &Rc<RefCell<Allapot>>) -> Vec<PathBuf> {
     }
 }
 
-fn sorok_frissitese(
+pub(super) fn sorok_frissitese(
     allapot: &Rc<RefCell<Allapot>>,
     ki: &Sender<FeluletiEsemeny>,
     utak: &[PathBuf],
@@ -362,7 +376,7 @@ pub(crate) fn bekot(app: &AppWindow, kezelo: &Kezelo) -> Orzo {
                 "menuEditCopyEffects" => {
                     let utak = celkepek(&app, &allapot_keres);
                     if utak.len() > 1 {
-                        app.global::<EffektusVagolapAllapot>().set_nyitva(true);
+                        tajekoztato_nyitasa(&app, EGY_KEPET_KELL);
                         return;
                     }
                     let Some(ut) = utak.into_iter().next() else {

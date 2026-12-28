@@ -56,11 +56,10 @@ pub(crate) fn filmszalag_frissites(app: &AppWindow, allapot: &RefCell<Allapot>) 
                     _ => None,
                 };
                 if let Some(id) = id {
-                    // a Debug alak a nem UTF-8 neveket is megkülönbözteti
                     let ut = allapot
                         .fotok
                         .get(id)
-                        .map(|foto| format!("{:?}", foto.ut))
+                        .map(|foto| foto.ut.to_string_lossy().into_owned())
                         .unwrap_or_default();
                     let cella = allapot.cella(id);
                     NezoFilmszalagCella {

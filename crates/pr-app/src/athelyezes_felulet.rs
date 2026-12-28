@@ -15,6 +15,7 @@ use crate::fajlmuveletek::{
     hiba_parbeszed, osszegzes, FajlmuveletBemenet, FajlmuveletFolyamat, InditasMod, KotegEredmeny,
     MuveletFajta, ParbeszedAllapot, UtSzabaly, UtkozesHazirend, VegrehajtasiTerv,
 };
+use crate::rendszer_vagolap::{Fajlok, RendszerAllapot};
 use crate::{AppWindow, AthelyezesAllapot, AthelyezesLap, HibasavAllapot, UjMappaAllapot};
 
 use super::racs_felulet::FeluletiEsemeny;
@@ -32,16 +33,21 @@ use export_felulet::{ExportInditas, ExportUzenet};
 mod cel_sor;
 #[path = "athelyezes_felulet_ejtes.rs"]
 mod ejtes;
+#[path = "athelyezes_felulet_feliratok.rs"]
+mod feliratok;
 #[path = "athelyezes_felulet_mappa.rs"]
 pub(crate) mod mappa_felulet;
 #[path = "athelyezes_felulet_tulajdonsag.rs"]
 mod tulajdonsag_ablak;
 #[path = "athelyezes_felulet_uj_mappa.rs"]
 mod uj_mappa_ablak;
+#[path = "athelyezes_vagolap.rs"]
+mod vagolap;
 pub(crate) use cel_sor::{album_a_pontban, cel_a_pontban};
 #[cfg(test)]
 use cel_sor::{sor_a_pontban, Hasab};
 use exportalas_beallitas::ExportBeallitasok;
+use feliratok::{halad_feliratok, megszakadt, szamlalo};
 
 /// A húzás és a párbeszédek visszahívásai; a döntés az eseménysorban születik, hogy a húzás
 /// előtti kattintás biztosan megelőzze.
@@ -88,6 +94,14 @@ pub(super) fn bekot(app: &AppWindow, felulet_ki: &Sender<FeluletiEsemeny>) {
     allapot.on_valasz(move |kod| {
         let _ = ki.send(FeluletiEsemeny::AthelyezesValasz(kod));
     });
+    let ki = felulet_ki.clone();
+    allapot.on_fajlmuvelet_kert(move |kod| {
+        let _ = ki.send(FeluletiEsemeny::FajlmuveletKerelem(kod));
+    });
+    let ki = felulet_ki.clone();
+    allapot.on_rendszer_vagolap_kerve(move || {
+        let _ = ki.send(FeluletiEsemeny::RendszerVagolapKeres);
+    });
 }
 
 /// A végrehajtó szál üzenetei.
@@ -101,7 +115,10 @@ enum Szakasz {
     #[default]
     Nyugalom,
     /// A háttérszál olvassa a mappákat.
-    Elokeszites(Receiver<Result<Option<FajlmuveletBemenet>, String>>),
+    Elokeszites(
+        Receiver<Result<Option<FajlmuveletBemenet>, String>>,
+        InditasMod,
+    ),
     /// Megerősítés vagy névütközés.
     Kerdes(Box<FajlmuveletFolyamat>),
     /// Az „Áthelyezés új mappába” ablak a kijelölt képekkel.
@@ -126,9 +143,14 @@ enum Szakasz {
     Vegrehajtas {
         jelentesek: Receiver<Jelentes>,
         cel: PathBuf,
+        muvelet: MuveletFajta,
+        /// A köteg a fájl-vágólapról indult; hibátlan lefutás után az kiürül.
+        vagolaprol: bool,
     },
     /// Összegzés vagy hiba, az OK-ra vár.
     Lezaras,
+    /// A rendszer vágólapjának olvasása a beillesztés előtt, a nyitott mappával (#988).
+    VagolapOlvasas(Receiver<Option<Fajlok>>, Option<PathBuf>),
     /// Egy mappa áthelyezése (#937); az üzenetei a `mappa_uzenetek` csatornán jönnek.
     MappaAthelyezes,
     /// A Mappa tulajdonságai ablak (#968) a nyitástól a mentés végéig.
@@ -173,6 +195,7 @@ pub(super) struct AthelyezesKezelo {
     export_tallozas_fut: Option<Receiver<Result<Option<PathBuf>, String>>>,
     /// A célmappa megnyitója: a program indításakor a valódi, a próbákban hamis (#738).
     export_mappa_nyito: Option<std::sync::Arc<dyn crate::lemezen_megkeres::Indito>>,
+    pub(super) rendszer_vagolap: RendszerAllapot,
     /// A megnyitás hibája a háttérszálról.
     export_nyitas_hiba: Option<Receiver<String>>,
     /// Az oldalsáv „Exportált képek” sorai (#738).
@@ -229,19 +252,7 @@ impl AthelyezesKezelo {
         if !matches!(self.szakasz, Szakasz::Nyugalom) || utak.is_empty() {
             return;
         }
-        let (ki, be) = mpsc::channel();
-        std::thread::spawn(move || {
-            let utak = athelyezes::mas_mappaban_levok(utak, &cel);
-            let bemenet = if utak.is_empty() {
-                Ok(None)
-            } else {
-                athelyezes::bemenet_beolvas(utak, &cel)
-                    .map(Some)
-                    .map_err(|hiba| format!("{}: {hiba}", cel.display()))
-            };
-            let _ = ki.send(bemenet);
-        });
-        self.szakasz = Szakasz::Elokeszites(be);
+        self.elokeszit(utak, cel, InditasMod::MappabaAthelyezes, true);
     }
 
     /// A külön szálak eredménye itt érkezik meg. Az új album azonosítóját
@@ -252,6 +263,20 @@ impl AthelyezesKezelo {
         self.export_tallozas_utem(app);
         self.hatterkep_utem(app);
         self.export_nyitas_utem(app);
+        self.rendszer_vagolap.kozzetesz(app);
+        if let Some(eredmeny) = self.rendszer_vagolap.menu_olvasast_felvesz() {
+            let olvasva = eredmeny.is_some();
+            let utak = eredmeny
+                .unwrap_or_default()
+                .0
+                .into_iter()
+                .map(|ut| ut.to_string_lossy().into_owned().into())
+                .collect::<Vec<slint::SharedString>>();
+            let allapot = app.global::<AthelyezesAllapot>();
+            allapot.set_rendszer_vagolap_olvasva(olvasva);
+            allapot.set_rendszer_vagolap_utak(slint::ModelRc::new(slint::VecModel::from(utak)));
+            crate::menusor_felulet::frissits(app);
+        }
         let mut uj_album = None;
         if let Some(be) = self.jelolo_betoltes.take() {
             match be.try_recv() {
@@ -265,15 +290,14 @@ impl AthelyezesKezelo {
             }
         }
         match std::mem::take(&mut self.szakasz) {
-            Szakasz::Elokeszites(be) => match be.try_recv() {
+            Szakasz::Elokeszites(be, inditas) => match be.try_recv() {
                 Ok(Ok(Some(bemenet))) => {
-                    let folyamat =
-                        FajlmuveletFolyamat::indit(InditasMod::MappabaAthelyezes, bemenet);
+                    let folyamat = FajlmuveletFolyamat::indit(inditas, bemenet);
                     self.kovetkezo_lepes(app, Box::new(folyamat));
                 }
                 Ok(Ok(None)) => {}
                 Ok(Err(hiba)) => self.hiba(app, hiba),
-                Err(TryRecvError::Empty) => self.szakasz = Szakasz::Elokeszites(be),
+                Err(TryRecvError::Empty) => self.szakasz = Szakasz::Elokeszites(be, inditas),
                 Err(TryRecvError::Disconnected) => {
                     self.hiba(app, "a mappák beolvasása megszakadt".to_owned());
                 }
@@ -307,7 +331,8 @@ impl AthelyezesKezelo {
                         .set_szoveg("Az albumot nem sikerült menteni.".into());
                 }
             },
-            Szakasz::Vegrehajtas { jelentesek, cel } => self.haladas(app, jelentesek, cel),
+            szakasz @ Szakasz::Vegrehajtas { .. } => self.haladas(app, szakasz),
+            Szakasz::VagolapOlvasas(be, cel) => self.vagolap_olvasas_utem(app, be, cel),
             Szakasz::AtnevezesVegrehajtas(be) => match be.try_recv() {
                 Ok(eredmeny) => {
                     if eredmeny.celok.is_empty() {
@@ -409,11 +434,17 @@ impl AthelyezesKezelo {
     fn indit(&mut self, app: &AppWindow, terv: VegrehajtasiTerv) {
         let felulet = app.global::<AthelyezesAllapot>();
         let osszes = terv.lepesek.len();
+        let muvelet = terv.muvelet;
+        // a hibánál megálló köteg a vágólapról beillesztett (PicasaPy `_stop_on_failure`)
+        let vagolaprol = terv.megall_hibanal;
+        if vagolaprol {
+            app.invoke_kijeloles_torles();
+        }
         // PicasaPy: a haladás ablaka az első jelentésre nyílik, itt csak a szövege készül el
-        felulet.set_cim("Fájlok áthelyezése".into());
-        felulet
-            .set_cel_szoveg(format!("Fájlok áthelyezése ide: {}", terv.celmappa.display()).into());
-        felulet.set_szamlalo(szamlalo(0, osszes, 0.0));
+        let (cim, cel_szoveg) = halad_feliratok(muvelet, &terv.celmappa);
+        felulet.set_cim(cim.into());
+        felulet.set_cel_szoveg(cel_szoveg.into());
+        felulet.set_szamlalo(szamlalo(muvelet, 0, osszes, 0.0));
         felulet.set_arany(0.0);
         felulet.set_torles_jelolo(false);
         felulet.set_lap(AthelyezesLap::Nincs);
@@ -446,15 +477,26 @@ impl AthelyezesKezelo {
         self.szakasz = Szakasz::Vegrehajtas {
             jelentesek: be,
             cel,
+            muvelet,
+            vagolaprol,
         };
     }
 
-    fn haladas(&mut self, app: &AppWindow, jelentesek: Receiver<Jelentes>, cel: PathBuf) {
+    fn haladas(&mut self, app: &AppWindow, szakasz: Szakasz) {
+        let Szakasz::Vegrehajtas {
+            jelentesek,
+            cel,
+            muvelet,
+            vagolaprol,
+        } = szakasz
+        else {
+            return;
+        };
         let felulet = app.global::<AthelyezesAllapot>();
         loop {
             match jelentesek.try_recv() {
                 Ok(Jelentes::Halad(kesz, osszes, sebesseg)) => {
-                    felulet.set_szamlalo(szamlalo(kesz, osszes, sebesseg));
+                    felulet.set_szamlalo(szamlalo(muvelet, kesz, osszes, sebesseg));
                     felulet.set_arany(kesz as f32 / osszes.max(1) as f32);
                     // egy fájlnál nincs mit nézni, az utolsónál bezár
                     felulet.set_torles_jelolo(false);
@@ -468,12 +510,15 @@ impl AthelyezesKezelo {
                     crate::keptalca::felulet::athelyezve(app, &eredmeny.kesz);
                     for (ut, hiba) in &eredmeny.hibas {
                         crate::naplo(&format!(
-                            "athelyezes: {} -> {}: {hiba}",
+                            "fajlmuvelet ({muvelet:?}): {} -> {}: {hiba}",
                             ut.display(),
                             cel.display()
                         ));
                     }
-                    let lap = osszegzes(MuveletFajta::Athelyezes, &eredmeny, UtSzabaly::futo());
+                    if vagolaprol {
+                        self.urites_sikeres_beillesztes_utan(app, &eredmeny);
+                    }
+                    let lap = osszegzes(muvelet, &eredmeny, UtSzabaly::futo());
                     match lap {
                         Some(lap) => {
                             felulet.set_cim(lap.cim_magyar.into());
@@ -488,12 +533,17 @@ impl AthelyezesKezelo {
                 }
                 Err(TryRecvError::Empty) => break,
                 Err(TryRecvError::Disconnected) => {
-                    self.hiba(app, "az áthelyezés váratlanul megszakadt".to_owned());
+                    self.hiba(app, megszakadt(muvelet).to_owned());
                     return;
                 }
             }
         }
-        self.szakasz = Szakasz::Vegrehajtas { jelentesek, cel };
+        self.szakasz = Szakasz::Vegrehajtas {
+            jelentesek,
+            cel,
+            muvelet,
+            vagolaprol,
+        };
     }
 
     fn hiba(&mut self, app: &AppWindow, uzenet: String) {
@@ -512,16 +562,6 @@ fn bezar(app: &AppWindow) {
     app.global::<AthelyezesAllapot>().set_export_eredmeny(false);
     app.global::<AthelyezesAllapot>()
         .set_lap(AthelyezesLap::Nincs);
-}
-
-/// A PicasaPy magyar fordítása: „%2 / %1 fájl áthelyezése”, utána a sebesség, ha ismert.
-fn szamlalo(kesz: usize, osszes: usize, bajt_per_mp: f64) -> SharedString {
-    let alap = format!("{osszes} / {kesz} fájl áthelyezése");
-    if bajt_per_mp > 0.0 {
-        format!("{alap}  ({:.1} MB/s)", bajt_per_mp / (1024.0 * 1024.0)).into()
-    } else {
-        alap.into()
-    }
 }
 
 impl super::Kezelo {

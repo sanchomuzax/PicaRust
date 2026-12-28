@@ -256,6 +256,20 @@ pub(crate) fn albumhoz_ad(
     Ok(())
 }
 
+/// „Eltávolítás az albumból” (#990): mappánként egy írás, a `]star` album a csillagot veszi le.
+pub(crate) fn albumbol_kivesz(utak: &[PathBuf], token: &str) -> Result<(), String> {
+    for (mappa, nevek) in mappankent(utak) {
+        mappaba_ir(mappa, |regi| {
+            let mut dok = regi.clone();
+            for nev in &nevek {
+                dok = dok.albumbol_kiveve(nev, token)?;
+            }
+            Ok(dok)
+        })?;
+    }
+    Ok(())
+}
+
 /// A csillagok írása mappánként egy írásban (PicasaPy `toggleStarMany`): a `true` érték
 /// `star=yes`, a `false` a kulcs törlése.
 pub(crate) fn csillagot_ir(valtozasok: &[(PathBuf, bool)]) -> Result<(), String> {

@@ -24,6 +24,8 @@ mod fajl;
 pub(crate) mod kisero;
 #[path = "athelyezes_mappa.rs"]
 pub(crate) mod mappa;
+#[path = "athelyezes_masolas.rs"]
+mod masolas;
 #[path = "athelyezes_naptar.rs"]
 pub mod naptar;
 #[path = "athelyezes_uj_mappa.rs"]
@@ -33,6 +35,7 @@ pub mod uj_mappa;
 pub(crate) use fajl::csak_betut_valt;
 pub use fajl::Muveletek;
 pub(crate) use fajl::{biztos_athelyezes, sajat_nev};
+use masolas::kep_masolasa;
 
 const INI: &str = ".picasa.ini";
 
@@ -47,10 +50,16 @@ pub fn bemenet_beolvas(utak: Vec<PathBuf>, cel: &Path) -> io::Result<Fajlmuvelet
     for ut in &utak {
         if let Some(szulo) = ut.parent() {
             if !forras_nevek.contains_key(szulo) {
-                let nevek = std::fs::read_dir(szulo)?
-                    .filter_map(Result::ok)
-                    .map(|elem| elem.file_name().to_string_lossy().into_owned())
-                    .collect();
+                let nevek = match std::fs::read_dir(szulo) {
+                    Ok(elemek) => elemek
+                        .filter_map(Result::ok)
+                        .map(|elem| elem.file_name().to_string_lossy().into_owned())
+                        .collect(),
+                    // A fájlonkénti végrehajtás nevezi meg a hiányzó forrást; a köteg többi
+                    // elemének előkészítését a mappa eltűnése nem szakítja meg.
+                    Err(hiba) if hiba.kind() == io::ErrorKind::NotFound => Vec::new(),
+                    Err(hiba) => return Err(hiba),
+                };
                 forras_nevek.insert(szulo.to_path_buf(), nevek);
                 // tervezéshez a nem olvasható mappa üres; a hibát a képenkénti lépés mondja ki
                 forras_eredetik.insert(
@@ -94,6 +103,12 @@ pub fn vegrehajt(
         match (&lepes.teendo, &lepes.cel_ut) {
             (FajlTeendo::Athelyezes, Some(cel)) if terv.muvelet == MuveletFajta::Athelyezes => {
                 match kep_athelyezese(&lepes.forras, cel, muveletek) {
+                    Ok(()) => eredmeny.kesz.push((lepes.forras.clone(), cel.clone())),
+                    Err(hiba) => eredmeny.hibas.push((lepes.forras.clone(), hiba)),
+                }
+            }
+            (FajlTeendo::Masolas, Some(cel)) if terv.muvelet == MuveletFajta::Masolas => {
+                match kep_masolasa(&lepes.forras, cel, muveletek) {
                     Ok(()) => eredmeny.kesz.push((lepes.forras.clone(), cel.clone())),
                     Err(hiba) => eredmeny.hibas.push((lepes.forras.clone(), hiba)),
                 }
