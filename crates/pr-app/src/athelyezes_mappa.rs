@@ -9,7 +9,7 @@ use std::collections::HashSet;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 use super::fajl::{egyezest_koveteli, kizarolagos_masolat, mappa_lemezre};
 use crate::munkasok::figyelt_gyokerek::feloldott_utvonal;
@@ -28,26 +28,64 @@ pub(crate) struct MappaMuveletek<'a> {
     /// Egy fájl másolata még nem létező célba.
     pub masol: &'a dyn Fn(&Path, &Path) -> io::Result<()>,
     pub torol_fa: &'a dyn Fn(&Path) -> io::Result<()>,
+    /// Várakozás két átnevezési kísérlet között; a próbák rögzítik, nem várnak.
+    pub varakozas: &'a dyn Fn(Duration),
+    /// A Windows-ág zárolási kódjai és üteme érvényes-e; a próbák Linuxon is mérik.
+    pub windows_ag: bool,
 }
 
 fn atnevez(forras: &Path, cel: &Path) -> io::Result<()> {
     fs::rename(forras, cel)
 }
 
-/// Ennyiszer várunk az átnevezés újabb kísérlete előtt.
-const ATNEVEZES_VARASOK: usize = 9;
-const ATNEVEZES_VARAS: Duration = Duration::from_millis(100);
+fn varakozas(ido: Duration) {
+    std::thread::sleep(ido);
+}
 
-/// A Windows nem nevezi át a mappát, amíg bármelyik fájlja nyitva van. A program saját
-/// képbeolvasása és a víruskereső zárolása rövid, ezért legfeljebb egy másodpercig újra próbáljuk.
+/// Zárolás-e a hiba, amelynél az átnevezés újrapróbálható. Windowson a hozzáférés megtagadása (5)
+/// nyitott képfájl esetén (a PicasaPy csak ezt nézi), a megosztási és a zárolási hiba (32 és 33).
+/// Linuxon csak a foglaltság kódjai azok: az írásvédett mappa hibája (13 és 30) nem zárolás, ott
+/// az első kísérlet hibája azonnal megjelenik. Kód nélküli hibát a fajtája szerint nézzük.
+fn zarolas(windows_ag: bool, hiba: &io::Error) -> bool {
+    match hiba.raw_os_error() {
+        Some(kod) if windows_ag => matches!(kod, 5 | 32 | 33),
+        Some(kod) => matches!(kod, 11 | 16 | 26),
+        None => matches!(
+            hiba.kind(),
+            io::ErrorKind::PermissionDenied | io::ErrorKind::WouldBlock
+        ),
+    }
+}
+
+/// A Windows nem nevezi át a mappát, amíg bármelyik fájlja nyitva van. Ott a PicasaPy
+/// `_rename_with_access_retry` rendje él: az első zárolási hiba után bármely hibánál fél
+/// másodpercenként újrapróbáljuk, legfeljebb öt másodpercig, és az utolsó hiba megy tovább.
+/// Máshol csak a rövid foglaltságot várjuk ki. A forrás eltűnésekor nincs újrapróba.
 fn turelmes_atnevezes(forras: &Path, cel: &Path, muveletek: &MappaMuveletek) -> io::Result<()> {
-    for _ in 0..ATNEVEZES_VARASOK {
-        match (muveletek.atnevez)(forras, cel) {
-            Err(hiba) if super::atmeneti_hiba(&hiba) => std::thread::sleep(ATNEVEZES_VARAS),
-            eredmeny => return eredmeny,
+    let (varas, ujraprobak) = if muveletek.windows_ag {
+        (Duration::from_millis(500), 10)
+    } else {
+        (Duration::from_millis(100), 9)
+    };
+    let mut eredmeny = (muveletek.atnevez)(forras, cel);
+    match &eredmeny {
+        Err(hiba) if zarolas(muveletek.windows_ag, hiba) && forras.exists() => {}
+        _ => return eredmeny,
+    }
+    let kezdet = Instant::now();
+    for _ in 0..ujraprobak {
+        // a lassú kísérletek ideje is az időkorlátba számít
+        if kezdet.elapsed() >= varas * ujraprobak {
+            break;
+        }
+        (muveletek.varakozas)(varas);
+        eredmeny = (muveletek.atnevez)(forras, cel);
+        match &eredmeny {
+            Err(hiba) if muveletek.windows_ag || zarolas(false, hiba) => {}
+            _ => break,
         }
     }
-    (muveletek.atnevez)(forras, cel)
+    eredmeny
 }
 
 /// Az írásvédett almappa tartalma csak írhatóvá tett mappából törölhető; ide csak a másolat
@@ -84,6 +122,8 @@ impl MappaMuveletek<'static> {
             atnevez: &atnevez,
             masol: &kizarolagos_masolat,
             torol_fa: &torol_fa,
+            varakozas: &varakozas,
+            windows_ag: cfg!(windows),
         }
     }
 }
@@ -292,7 +332,8 @@ fn masolassal(
     fat_masol(forras, &atmeneti, muveletek)
         .and_then(|()| fat_egyeztet(forras, &atmeneti))
         .map_err(|hiba| elvetes(&atmeneti, hiba, &atmeneti))?;
-    (muveletek.atnevez)(&atmeneti, &cel).map_err(|hiba| elvetes(&atmeneti, hiba, &cel))?;
+    turelmes_atnevezes(&atmeneti, &cel, muveletek)
+        .map_err(|hiba| elvetes(&atmeneti, hiba, &cel))?;
     if let Some(szulo) = cel.parent() {
         mappa_lemezre(szulo);
     }
@@ -301,7 +342,7 @@ fn masolassal(
     turelmes_atnevezes(forras, &felretett, muveletek)
         .map_err(|hiba| elvetes(&cel, hiba, forras))?;
     if let Err(hiba) = valtozatlan(&felretett, &indulo) {
-        if (muveletek.atnevez)(&felretett, forras).is_err() {
+        if turelmes_atnevezes(&felretett, forras, muveletek).is_err() {
             return Err(format!(
                 "A mappa áthelyezése egy hiba miatt nem sikerült ({hiba}). A tartalom itt van: {}",
                 felretett.display()
@@ -458,3 +499,7 @@ fn fat_egyeztet(forras: &Path, masolat: &Path) -> io::Result<()> {
 #[cfg(test)]
 #[path = "athelyezes_mappa_tesztek.rs"]
 mod tesztek;
+
+#[cfg(test)]
+#[path = "athelyezes_mappa_zarolas_tesztek.rs"]
+mod zarolas_tesztek;
