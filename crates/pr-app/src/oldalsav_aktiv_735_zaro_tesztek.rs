@@ -95,6 +95,41 @@ fn figyelt_eltavolitasa_utan_a_racs_es_az_oldalsav_gorget_735() -> Result<(), St
     Ok(())
 }
 
+/// Nagy ugrás az utolsó sorra olyan hasábmagassággal, amely nem a sormagasság többszöröse.
+#[test]
+fn az_utolso_mappasorra_ugrava_a_hasab_nem_gordul_tul_967() -> Result<(), String> {
+    let mut p = Inditas::uj("gorgetes-utolso", None)?;
+    p.ablak.set_size(PhysicalSize::new(1000, 507));
+    let utak: Vec<PathBuf> = (0..40).map(|i| p.gyok.join(format!("M{i:02}"))).collect();
+    let mappak: Vec<Mappa> = utak.iter().map(|ut| kepes_mappa(ut, 1)).collect();
+    p.nezet(&mappak);
+    p.indulo_erkezik(mappak);
+    p.vegig();
+    let _ = rajz(&p.ablak);
+    let sorok = p.app.get_mappak().row_count();
+    let magassag = p.app.get_oldalsav_magassag();
+    assert!(magassag % OLDALSAV_SOR > 1.0, "magasság: {magassag}");
+    p.app.set_oldalsav_gorgetes(0.0);
+    p.app
+        .set_aktiv_mappa(i32::try_from(sorok - 1).map_err(|hiba| hiba.to_string())?);
+    aktiv_sorhoz_gorget(&p.app);
+    let legalul = sorok as f32 * OLDALSAV_SOR - magassag;
+    assert!(
+        (-p.app.get_oldalsav_gorgetes() - legalul).abs() <= 0.5,
+        "görgetés {}, a lista vége {legalul}",
+        p.app.get_oldalsav_gorgetes()
+    );
+    let _ = rajz(&p.ablak);
+    let _ = rajz(&p.ablak);
+    let latszo_alja = magassag - p.app.get_oldalsav_gorgetes();
+    let vege = sorok as f32 * OLDALSAV_SOR;
+    assert!(
+        (latszo_alja - vege).abs() <= 0.5,
+        "az utolsó sor alja {vege}, a látszó rész alja {latszo_alja}"
+    );
+    Ok(())
+}
+
 #[test]
 fn albumnezetbol_mappanezetbe_vissza_735() -> Result<(), String> {
     let (mut p, [a, b, c]) = harom_mappa("albumbol-vissza")?;

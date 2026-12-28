@@ -55,6 +55,8 @@ export global AthelyezesAllapot {
     // egérhúzás a rácsból a mappapanel egy sorára
     in-out property <bool> huzas;
     in property <int> cel-sor: -1;
+    // a húzott kép az üres albumlista súgóján áll (#967)
+    in property <bool> uj-album-cel;
     callback mozog(length, length);
     callback ejtes(int, length, length);
 

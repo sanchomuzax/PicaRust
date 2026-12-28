@@ -14,10 +14,14 @@ impl Kezelo {
     pub(super) fn talca_esemeny(&mut self, app: &AppWindow, esemeny: TalcaEsemeny) {
         match esemeny {
             TalcaEsemeny::Megjelenites => self.talca_megjelenites(app),
-            TalcaEsemeny::Csillag => self.talca_csillag(app),
+            TalcaEsemeny::Csillag => self.talca_csillag(app, self.talca_celkepek(app)),
+            TalcaEsemeny::CsillagGomb => self.talca_csillag(app, self.csillaggomb_kepei(app)),
             TalcaEsemeny::AlbumhozAd(token, utak) => self.talca_albumhoz(token, utak),
             TalcaEsemeny::AlbumbolKivesz(token, utak) => self.albumbol(token, utak),
             TalcaEsemeny::UjAlbum => self.talca_uj_album(app),
+            // az üres albumsorra ejtett képek (PicasaPy `createAlbumFromDrop`)
+            TalcaEsemeny::UjAlbumKepekkel(utak) if utak.is_empty() => {}
+            TalcaEsemeny::UjAlbumKepekkel(utak) => self.talca_uj_album_kepekkel(app, utak),
             TalcaEsemeny::KepmenuUjAlbum => self.kepmenu_uj_album(app),
             TalcaEsemeny::Athelyezes(utak, cel) => self.athelyezes.kerelem(utak, cel),
             TalcaEsemeny::AlbumKesz(token, utak, eredmeny, vagolaprol) => {
@@ -78,10 +82,25 @@ impl Kezelo {
         app.invoke_kep_megnyitva(i32::try_from(id).unwrap_or(-1));
     }
 
-    fn talca_csillag(&mut self, app: &AppWindow) {
+    /// PicasaPy `trayStarButton`: a nézőben a látott, egynél több kijelöltnél a kijelölt képek,
+    /// különben a fókuszkép, akkor is, ha a kijelölését Ctrl-lel visszavonták.
+    fn csillaggomb_kepei(&self, app: &AppWindow) -> Vec<PathBuf> {
+        let kepek = self.talca_celkepek(app);
+        if app.get_nezo_nyitva() || kepek.len() > 1 {
+            return kepek;
+        }
+        let fokusz = usize::try_from(app.get_fokuszalt_kep()).ok();
+        let allapot = self.allapot.borrow();
+        fokusz
+            .and_then(|id| allapot.fotok.get(id))
+            .map(|foto| foto.ut.clone())
+            .into_iter()
+            .collect()
+    }
+
+    fn talca_csillag(&mut self, app: &AppWindow, utak: Vec<PathBuf>) {
         let mut sorok = Vec::new();
         let valtozasok: Vec<(PathBuf, bool)> = {
-            let utak = self.talca_celkepek(app);
             let mut allapot = self.allapot.borrow_mut();
             utak.into_iter()
                 .map(|ut| {
@@ -94,6 +113,7 @@ impl Kezelo {
         if valtozasok.is_empty() {
             return;
         }
+        crate::keptalca::felulet::adatok_frissultek(app);
         let _ = self.felulet_ki.send(FeluletiEsemeny::SorokValtoztak(sorok));
         let ki = self.felulet_ki.clone();
         // két gyors váltás a kattintás sorrendjében íródik ki
@@ -164,6 +184,17 @@ impl Kezelo {
     /// A kivett képek azonnal eltűnnek az album sorából és a nyitott album rácsából.
     fn albumbol_kiveve(&mut self, app: &AppWindow, token: &str, utak: &[PathBuf]) {
         if token == "]star" {
+            // a rács csillagjele is azonnal lekerül, nem csak a csillagozottak sora fogy
+            let mut sorok = Vec::new();
+            {
+                let mut allapot = self.allapot.borrow_mut();
+                for ut in utak {
+                    if allapot.csillag_e(ut) {
+                        sorok.extend(allapot.csillag_kapcsol(ut));
+                    }
+                }
+            }
+            let _ = self.felulet_ki.send(FeluletiEsemeny::SorokValtoztak(sorok));
             let levett = utak.iter().map(|ut| (ut.clone(), false)).collect();
             self.csillag_valtozott(app, &levett);
             return;
@@ -183,6 +214,11 @@ impl Kezelo {
     /// tulajdonságai” ablak a kijelölt képekkel.
     fn talca_uj_album(&mut self, app: &AppWindow) {
         let kepek = self.talca_celkepek(app);
+        self.talca_uj_album_kepekkel(app, kepek);
+    }
+
+    /// PicasaPy `openNewAlbumProperties`: a menüből kijelölés nélkül is megnyílik, üres albumhoz.
+    fn talca_uj_album_kepekkel(&mut self, app: &AppWindow, kepek: Vec<PathBuf>) {
         self.uj_mappaba(app, true);
         self.athelyezes.uj_album_kepei(kepek);
     }

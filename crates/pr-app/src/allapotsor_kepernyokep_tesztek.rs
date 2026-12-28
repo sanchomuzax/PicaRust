@@ -152,7 +152,7 @@ fn rontas_bukik(nev: &str, jo: &image::RgbImage, hibas: &image::RgbImage) -> Res
 }
 
 /// Koordinátánként keres egyező pixelt a másik kép ±1 pixeles környezetében.
-fn szomszedos_osszevetes(
+pub(crate) fn szomszedos_osszevetes(
     elso: &image::RgbImage,
     masodik: &image::RgbImage,
     csatorna_kuszob: u8,

@@ -4,6 +4,18 @@
 import { DuplikatumGorgetsav } from "duplikatum.slint";
 import { PicasaGomb } from "parbeszed-elemek.slint";
 
+export global MegerositoSorrend {
+    // a Tab köre: 0 maga a párbeszéd, 1 a jelölő, 2 Igen, 3 Nem, 4 Mégse; a letiltott Igen kimarad
+    public pure function kovetkezo(fokusz: int, vissza: bool, igen-el: bool) -> int {
+        let db = igen-el ? 4 : 3;
+        // hely a körben 0-tól; a letiltott Igen nélkül a Nem és a Mégse egy hellyel előbbre kerül
+        let hely = fokusz == 0 ? (vissza ? 0 : db - 1)
+            : igen-el || fokusz == 1 ? fokusz - 1 : fokusz - 2;
+        let uj = mod(hely + (vissza ? db - 1 : 1), db);
+        return igen-el || uj == 0 ? uj + 1 : uj + 2;
+    }
+}
+
 export global FigyelmeztetoAllapot {
     // 0 nincs, 1 írásvédett mappa, 2 lemezhiba, 3 a láncőr elutasítása, 4 külső felülírás, 5 sérült kép
     in-out property <int> ablak;
@@ -13,11 +25,51 @@ export global FigyelmeztetoAllapot {
     in property <[string]> nevek;
     // a sérült képek nevei az 5. ablakban (PicasaPy brokenPhotoDialog)
     in property <[string]> serult-nevek;
-    // minden mentési hiba növeli: a még meglévő párbeszéd is elölről indul, fókusszal
-    in property <int> nyitas;
+    // a kijelölt elem, a jelölő és a billentyűs léptetés itt él: az ablak nem kap fókuszt, az
+    // az alatta lévő elemen marad, és a bezárás után onnan folytatódik a gépelés
+    in-out property <int> fokusz;
+    in-out property <bool> kihagy;
+    in-out property <bool> billentyus;
     callback visszaallit();
     callback serult-elrejt();
     callback serult-elvet();
+
+    // a gyökér elfogott billentyűje
+    public function billentyu(szoveg: string, shift: bool) {
+        if (szoveg == Key.Escape) {
+            self.ablak = 0;
+        } else if (szoveg == Key.Tab || szoveg == Key.Backtab) {
+            // a felülírás ablakának két gombja: 0 Visszaállítás, 1 Bezárás
+            self.fokusz = self.ablak == 4 ? 1 - self.fokusz
+                : MegerositoSorrend.kovetkezo(self.fokusz, szoveg == Key.Backtab || shift, self.ablak == 5);
+            self.billentyus = true;
+        } else if (self.ablak == 4) {
+            if (szoveg == Key.Space) {
+                if (self.fokusz == 0) {
+                    self.visszaallit();
+                }
+                self.ablak = 0;
+            }
+        } else if (szoveg == Key.Space && self.fokusz == 1) {
+            self.kihagy = !self.kihagy;
+        } else if (self.ablak == 5) {
+            // 2 Fájlok elrejtése, 3 Ne rejtse el, 4 Mégse
+            // az Enter a Mégsén itt sem tesz semmit (PicasaPy `focusCancelOnOpen` nélkül)
+            if ((szoveg == Key.Space && self.fokusz >= 2)
+                || (szoveg == Key.Return && (self.fokusz == 2 || self.fokusz == 3))) {
+                if (self.fokusz == 2) {
+                    self.serult-elrejt();
+                } else if (self.fokusz == 3) {
+                    self.serult-elvet();
+                }
+                self.ablak = 0;
+            }
+        } else if ((szoveg == Key.Space && self.fokusz >= 3)
+            || (szoveg == Key.Return && self.fokusz == 3)) {
+            // a tiltott Igenre nem léphet; az Enter a Mégsén nem tesz semmit
+            self.ablak = 0;
+        }
+    }
 }
 
 // A PicasaPy `PicasaButton` zöld (`accent`) változata; letiltva halvány.
@@ -56,12 +108,15 @@ component Fokuszkeret inherits Rectangle {
 
 // A PicasaPy `ConfirmDialog`: üzenet, „Ne kérdezze meg újra" jelölő, Igen, Nem és Mégse. A
 // billentyűk az ablakéi: Tab és Shift+Tab körbejár (a letiltott Igent kihagyja), a szóköz a
-// kijelölt elemet nyomja meg, az Enter csak a kijelölt Igent vagy Nemet, az Esc bezár.
+// kijelölt elemet nyomja meg, az Enter csak a kijelölt Igent vagy Nemet, az Esc bezár. Fókusz
+// nélkül (`fokuszt-ker: false`) a billentyűket a gyökér adja a `FigyelmeztetoAllapot`-nak.
 export component MegerositoAblak inherits FocusScope {
     in property <[string]> sorok;
     // a sorok tört szélessége képpontban; ha nincs megadva, a Slint felfelé kerekítettje marad
     in property <[float]> szelessegek;
     in property <bool> igen-engedelyezett: true;
+    in property <bool> fokuszt-ker: true;
+    focus-on-click: root.fokuszt-ker;
     in property <length> ablak-magassag;
     // a PicasaPy `Dialog` címsora (#990); üres: nincs
     in property <string> cim;
@@ -85,14 +140,6 @@ export component MegerositoAblak inherits FocusScope {
     property <length> jelolo-y: uzenet.preferred-height + root.cim-eltolas
         + (root.fel-keppont ? 25px : 26px);
 
-    function leptet(vissza: bool) {
-        let db = self.igen-engedelyezett ? 4 : 3;
-        // hely a körben 0-tól; a letiltott Igen nélkül a Nem és a Mégse egy hellyel előbbre kerül
-        let hely = self.fokusz == 0 ? (vissza ? 0 : db - 1)
-            : self.igen-engedelyezett || self.fokusz == 1 ? self.fokusz - 1 : self.fokusz - 2;
-        let uj = mod(hely + (vissza ? db - 1 : 1), db);
-        self.fokusz = self.igen-engedelyezett || uj == 0 ? uj + 1 : uj + 2;
-    }
     function nyom() {
         if (self.fokusz == 1) {
             self.kihagy = !self.kihagy;
@@ -108,7 +155,8 @@ export component MegerositoAblak inherits FocusScope {
         if (esemeny.text == Key.Escape) {
             self.megse();
         } else if (esemeny.text == Key.Tab || esemeny.text == Key.Backtab) {
-            self.leptet(esemeny.text == Key.Backtab || esemeny.modifiers.shift);
+            self.fokusz = MegerositoSorrend.kovetkezo(self.fokusz,
+                esemeny.text == Key.Backtab || esemeny.modifiers.shift, self.igen-engedelyezett);
         } else if (esemeny.text == Key.Space) {
             self.nyom();
         } else if (esemeny.text == Key.Return && (self.fokusz == 2 || self.fokusz == 3)) {
@@ -116,7 +164,11 @@ export component MegerositoAblak inherits FocusScope {
         }
         accept
     }
-    init => { self.focus(); }
+    init => {
+        if (root.fokuszt-ker) {
+            self.focus();
+        }
+    }
 
     Rectangle {
         background: #eaeaea;
@@ -257,13 +309,13 @@ component SzurkeGomb inherits Rectangle {
     }
 }
 
-// „A szerkesztéseket egy másik program felülírta": a PicasaPy `EditOverwriteDialog`. A fókusz a
-// Visszaállításon indul, az Enter nem tesz semmit, a szóköz a kijelölt gombot nyomja meg.
-component FelulirasAblak inherits FocusScope {
+// „A szerkesztéseket egy másik program felülírta": a PicasaPy `EditOverwriteDialog`. A kijelölés
+// a Visszaállításon indul, az Enter nem tesz semmit, a szóköz a kijelölt gombot nyomja meg.
+component FelulirasAblak inherits Rectangle {
     in property <[string]> nevek;
     // 0 Visszaállítás, 1 Bezárás; a keret csak billentyűs léptetés után látszik (mérve)
-    in-out property <int> fokusz: 0;
-    property <bool> billentyus: false;
+    in property <int> fokusz;
+    in property <bool> billentyus;
     callback visszaallit();
     callback bezar();
 
@@ -271,23 +323,6 @@ component FelulirasAblak inherits FocusScope {
     property <length> jegyzet-y: 89px + root.lista-magassag;
     width: 520px;
     height: root.jegyzet-y + 77px;
-
-    key-pressed(esemeny) => {
-        if (esemeny.text == Key.Escape) {
-            self.bezar();
-        } else if (esemeny.text == Key.Tab || esemeny.text == Key.Backtab) {
-            self.fokusz = 1 - self.fokusz;
-            self.billentyus = true;
-        } else if (esemeny.text == Key.Space) {
-            if (self.fokusz == 0) {
-                self.visszaallit();
-            } else {
-                self.bezar();
-            }
-        }
-        accept
-    }
-    init => { self.focus(); }
 
     Rectangle {
         background: #eaeaea;
@@ -367,12 +402,13 @@ component FelulirasAblak inherits FocusScope {
 
 // A sérült kép elrejtését felajánló párbeszéd (PicasaPy `brokenPhotoDialog`): a szöveg balra
 // igazított, a három gomb felirata és szélessége a futó PicasaPy-ról mért.
-component SerultKepAblak inherits FocusScope {
+// A billentyűit a gyökér adja a `FigyelmeztetoAllapot`-nak.
+component SerultKepAblak inherits Rectangle {
     in property <[string]> nevek;
     in property <length> ablak-magassag;
-    in-out property <bool> kihagy: false;
+    in-out property <bool> kihagy;
     // 0 maga a párbeszéd, 1 a jelölő, 2 Fájlok elrejtése, 3 Ne rejtse el, 4 Mégse
-    in-out property <int> fokusz: 0;
+    in property <int> fokusz;
     callback elrejt();
     // „Ne rejtse el”; a Mégse és az Esc a neveket megtartja
     callback elvet();
@@ -386,33 +422,6 @@ component SerultKepAblak inherits FocusScope {
     height: uzenet.preferred-height + 94px;
     property <bool> fel-keppont: mod(floor((root.ablak-magassag - self.height) / 1px), 2) == 1;
     property <length> jelolo-y: uzenet.preferred-height + (root.fel-keppont ? 25px : 26px);
-
-    function nyom() {
-        if (self.fokusz == 1) {
-            self.kihagy = !self.kihagy;
-        } else if (self.fokusz == 2) {
-            self.elrejt();
-        } else if (self.fokusz == 3) {
-            self.elvet();
-        } else if (self.fokusz == 4) {
-            self.megse();
-        }
-    }
-    key-pressed(esemeny) => {
-        if (esemeny.text == Key.Escape) {
-            self.megse();
-        } else if (esemeny.text == Key.Tab || esemeny.text == Key.Backtab) {
-            let vissza = esemeny.text == Key.Backtab || esemeny.modifiers.shift;
-            let hely = self.fokusz == 0 ? (vissza ? 0 : 3) : self.fokusz - 1;
-            self.fokusz = mod(hely + (vissza ? 3 : 1), 4) + 1;
-        } else if (esemeny.text == Key.Space) {
-            self.nyom();
-        } else if (esemeny.text == Key.Return && self.fokusz >= 2) {
-            self.nyom();
-        }
-        accept
-    }
-    init => { self.focus(); }
 
     Rectangle {
         background: #eaeaea;
@@ -521,21 +530,15 @@ export component FigyelmeztetoReteg inherits Rectangle {
     }
     if FigyelmeztetoAllapot.ablak >= 1 && FigyelmeztetoAllapot.ablak <= 3: MegerositoAblak {
         x: round((root.width - self.width) / 2 / 1px) * 1px;
-        // a futó PicasaPy a mentési hiba egysoros ablakát a fél képpontnál lefelé kerekíti
-        // (mérve: 284); a többsorosat és a törlés kérdését felfelé
-        y: (self.sorok.length == 1
-            ? floor((root.height - self.height) / 2 / 1px)
-            : round((root.height - self.height) / 2 / 1px)) * 1px;
+        // a PicasaPy képén a fél képpontra eső ablak is felfelé kerekítve áll (mérve: 285)
+        y: round((root.height - self.height) / 2 / 1px) * 1px;
         ablak-magassag: root.height;
         sorok: FigyelmeztetoAllapot.sorok;
         szelessegek: FigyelmeztetoAllapot.szelessegek;
         igen-engedelyezett: false;
-        property <int> nyitas: FigyelmeztetoAllapot.nyitas;
-        changed nyitas => {
-            self.focus();
-            self.fokusz = 0;
-            self.kihagy = false;
-        }
+        fokuszt-ker: false;
+        fokusz <=> FigyelmeztetoAllapot.fokusz;
+        kihagy <=> FigyelmeztetoAllapot.kihagy;
         // az Igen tiltott; ha mégis élne, a próba ezen veszi észre
         igen => { FigyelmeztetoAllapot.ablak = 0; }
         nem => { FigyelmeztetoAllapot.ablak = 0; }
@@ -546,9 +549,8 @@ export component FigyelmeztetoReteg inherits Rectangle {
         // a PicasaPy a tartalomterület közepére teszi, az alsó 40 képpont nélkül
         y: round((root.height - 40px - self.height) / 2 / 1px) * 1px;
         nevek: FigyelmeztetoAllapot.nevek;
-        // háttéresemény elvitte a fókuszt: a gyökér a `nyitas` növelésével adja vissza
-        property <int> nyitas: FigyelmeztetoAllapot.nyitas;
-        changed nyitas => { self.focus(); }
+        fokusz: FigyelmeztetoAllapot.fokusz;
+        billentyus: FigyelmeztetoAllapot.billentyus;
         visszaallit => {
             FigyelmeztetoAllapot.visszaallit();
             FigyelmeztetoAllapot.ablak = 0;
@@ -560,12 +562,8 @@ export component FigyelmeztetoReteg inherits Rectangle {
         y: floor((root.height - self.height) / 2 / 1px) * 1px;
         ablak-magassag: root.height;
         nevek: FigyelmeztetoAllapot.serult-nevek;
-        property <int> nyitas: FigyelmeztetoAllapot.nyitas;
-        changed nyitas => {
-            self.focus();
-            self.fokusz = 0;
-            self.kihagy = false;
-        }
+        fokusz: FigyelmeztetoAllapot.fokusz;
+        kihagy <=> FigyelmeztetoAllapot.kihagy;
         elrejt => { FigyelmeztetoAllapot.serult-elrejt(); }
         elvet => { FigyelmeztetoAllapot.serult-elvet(); }
         megse => { FigyelmeztetoAllapot.ablak = 0; }

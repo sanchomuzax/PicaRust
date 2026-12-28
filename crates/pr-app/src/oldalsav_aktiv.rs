@@ -432,7 +432,13 @@ fn aktiv_sorhoz_gorget_ellenorizve(app: &AppWindow) -> bool {
         } else {
             teteje + OLDALSAV_SOR - magassag
         };
-        let cel = -szelig.clamp(0.0, legalul);
+        let mut hely = szelig.clamp(0.0, legalul);
+        // a Slint ListView a felépített sorokon túlra ugrásnál sorhatárra kerekít lefelé, és a
+        // célsor alja kilógna: nagy ugrásnál ezért a következő sorhatárra megyünk (#967)
+        if hely - most > magassag {
+            hely = ((hely / OLDALSAV_SOR).ceil() * OLDALSAV_SOR).min(legalul);
+        }
+        let cel = -hely;
         app.set_oldalsav_gorgetes(cel);
         return (app.get_oldalsav_gorgetes() - cel).abs() <= 0.5;
     }

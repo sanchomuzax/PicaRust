@@ -1,7 +1,12 @@
 //! A felület szálának eseménysora: amit a rács, a menük és a párbeszédek a kezelőnek küldenek.
 
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::PathBuf;
+
+use crate::elrendezes;
+use crate::racsmodell::Allapot;
+use crate::AppWindow;
 
 pub(crate) enum FeluletiEsemeny {
     /// A mappa törlésének, eltávolításának és bélyegképfrissítésének lépései (#942).
@@ -58,6 +63,19 @@ pub(crate) enum FeluletiEsemeny {
     AtnevezesKerelem,
     /// Mappa > Áthelyezés és a mappa helyi menüinek ugyanilyen pontja (#937).
     MappaAthelyezesKerelem(PathBuf),
+    AthelyezesKerelemUtak(Vec<PathBuf>, PathBuf),
+    TorlesKerelem(Vec<PathBuf>),
+    AtnevezesKerelemUtak(Vec<PathBuf>),
+    ExportalasKerelemUtak(Vec<PathBuf>),
+    UjMappabaUtak(bool, Vec<PathBuf>, Option<String>, Option<PathBuf>),
+    ImportalasKerelem,
+    TalcaUjAlbumUtak(Vec<PathBuf>, Option<PathBuf>),
+    /// A sorból indított képtörlés vége; idegen törlés vége nem ez.
+    SorbanAlltTorlesKesz,
+    /// A sorból vett törlés futó idegen törlésnek ütközött, a sor elejére kerül vissza.
+    SorbanAlltTorlesVissza(Vec<PathBuf>),
+    /// A sorban álló mappatörlés vagy eltávolítás mappája már nincs a régi helyén.
+    SorbanAlltMappaElmaradt,
     MappaTulajdonsagKerelem(PathBuf),
     /// Fájl > Kép exportálása mappába, Ctrl+Shift+S vagy a tálca gombja (#738).
     ExportalasKerelem,
@@ -93,3 +111,17 @@ pub(crate) enum FeluletiEsemeny {
 
 /// A gumikeret állása: mappa, két sarok (x1, y1, x2, y2) rácskoordinátában, Ctrl, Shift, felengedés.
 pub(crate) type Keret = (usize, f32, f32, f32, f32, bool, bool, bool);
+
+/// Ctrl+Home és Ctrl+End: csak a rács görög, a kijelölés és az oldalsáv érintetlen
+/// (PicasaPy `LightboxFeed.qml`, `scrollToFeedEdge`).
+pub(crate) fn konyvtar_szelere(app: &AppWindow, allapot: &RefCell<Allapot>, vegere: bool) {
+    if !vegere {
+        app.set_gorgetes(0.0);
+        return;
+    }
+    // szűrés közben az utolsó látszó mappa számít
+    let utolso = elrendezes::utolso_mappa(&allapot.borrow().sorok);
+    if let Some(mappa) = utolso {
+        super::mappa_valasztasa(app, allapot, mappa);
+    }
+}

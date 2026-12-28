@@ -42,7 +42,6 @@ impl Kezelo {
     pub(crate) fn kijeloles_kozzetetele(&self, app: &AppWindow) {
         let kijelolt = self.kijeloles.kijelolt();
         kijelolt_utak_beallit(app, &self.allapot.borrow(), kijelolt, &self.felulet_ki);
-        crate::keptalca::felulet::racs_kijeloles(app, &self.allapot, kijelolt.iter().copied());
         let kijelolt_db = i32::try_from(kijelolt.len()).unwrap_or(i32::MAX);
         app.set_kijelolt_db(kijelolt_db);
         let elso = kijelolt.iter().min().and_then(|&id| i32::try_from(id).ok());
@@ -58,6 +57,8 @@ impl Kezelo {
         app.set_van_foto_kijeloles(crate::mentes_masolat::van_foto_kijeloles(
             &self.allapot.borrow(),
         ));
+        // a fókuszkép beállítása után: a tálca csillaggombja abból olvas
+        crate::keptalca::felulet::racs_kijeloles(app, &self.allapot, kijelolt.iter().copied());
         self.allapotsor(app);
     }
 }
