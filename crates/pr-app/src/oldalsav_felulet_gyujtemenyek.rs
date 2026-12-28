@@ -282,12 +282,8 @@ impl OldalsavKezelo {
     /// A Mappa főmenü Elrejtés és Megjelenítés tétele (#942): csak a mostanitól eltérő
     /// besorolást írja.
     fn mappa_rejtese(&mut self, app: &AppWindow, mappa: String, rejt: bool) {
-        let rejtett = app
-            .get_mappak()
-            .iter()
-            .filter(|sor| sor.fajta == "folder" && sor.ut == mappa.as_str())
-            .any(|sor| gyujtemeny_lista::rejtett_besorolas(&sor.kategoria));
-        if rejtett == rejt {
+        // a jelző dönt: a függő rejtés besorolása még nincs a mappa ini-jében
+        if self.rejtett_mappa(&mappa) == rejt {
             return;
         }
         let uj = match rejt {
@@ -341,7 +337,12 @@ impl OldalsavKezelo {
             return false;
         };
         helyi.set_mappa_ut(sor.ut.as_str().into());
-        helyi.set_mappa_kategoria(sor.kategoria.as_deref().unwrap_or_default().into());
+        // a lapos sor besorolása az indexé; a függő rejtést csak a jelző mutatja
+        let kategoria = match self.rejtett_mappa(&sor.ut) {
+            true => Some(HIDDEN_FOLDERS_CATEGORY),
+            false => sor.kategoria.as_deref(),
+        };
+        helyi.set_mappa_kategoria(kategoria.unwrap_or_default().into());
         // a rácsban csak saját képet tartalmazó mappa áll, köztes mappa soha
         helyi.set_mappa_koztes(false);
         helyi.set_mappa_rejtett(false);
@@ -378,7 +379,7 @@ impl OldalsavKezelo {
             }
             MenuMuvelet::Torles => self.torlest_kerdez(app, nev),
             MenuMuvelet::Elrejtes => {
-                let uj = match gyujtemeny_lista::rejtett_besorolas(&nev) {
+                let uj = match self.rejtett_mappa(&mappa) {
                     true => MAPPAK_A_LEMEZEN,
                     false => HIDDEN_FOLDERS_CATEGORY,
                 };
@@ -688,6 +689,16 @@ impl OldalsavKezelo {
                 }
             })
             .collect();
+        // a megjelenítés jelzője azonnal törlődik, nem várja meg az ini-k újraolvasását
+        if !eredmeny
+            .kategoria
+            .as_deref()
+            .is_some_and(gyujtemeny_lista::rejtett_besorolas)
+        {
+            for ut in &eredmeny.sikeres {
+                self.rejtett_mappak.remove(std::path::Path::new(ut));
+            }
+        }
         // előbb a lista, a régi sorokkal: az átnevezendő gyűjtemény még megvan. A frissítés a
         // sikertelenül maradt mappák gyűjteményét a sorokból visszateszi
         match eredmeny.utana {
