@@ -247,7 +247,51 @@ fn a_nezo_varakozo_masolasa_hibas_kepnel_a_fajlt_teszi_fel() -> Eredmeny {
     k.utemek(3);
     crate::nezo_felirat::nagy_kep_elmaradt(&k.proba.app);
     let elvart = format!("copy\n{}", url(&k.forras.join("b.jpg")));
-    k.var("a fájl kerül fel", |_| tartalom(&vagolap) == elvart)
+    k.var("a fájl kerül fel", |_| tartalom(&vagolap) == elvart)?;
+
+    // a hiba után kért Másolásnak már nincs mire várnia
+    fs::remove_file(&vagolap).map_err(|hiba| hiba.to_string())?;
+    ctrl_billentyu(&mut k, "c");
+    k.var("a hiba után is a fájl kerül fel", |_| {
+        tartalom(&vagolap) == elvart
+    })
+}
+
+/// Ha a képre várva bezárják a nézőt, a későn érkező kép nem indít másolást.
+#[test]
+fn bezart_nezonel_a_varakozo_masolas_elmarad() -> Eredmeny {
+    let mut k = kepernyo("988-nezo-bezarva")?;
+    let vagolap = hamisat_ad(&mut k);
+    elonezetes_nezo(&k);
+    ctrl_billentyu(&mut k, "c");
+    k.utemek(3);
+    k.proba.app.invoke_vissza();
+    crate::nezo_felirat::elonezet_latszik(&k.proba.app, false);
+    k.utemek(3);
+    if let Some(olvasas) = k.proba.kezelo.athelyezes.rendszer_vagolap.olvas() {
+        let _ = olvasas.recv_timeout(std::time::Duration::from_secs(3));
+    }
+    assert_eq!(tartalom(&vagolap), "", "semmi nem kerülhet a vágólapra");
+    Ok(())
+}
+
+/// Ha a kép sem és a fájl sem írható fel, a programon belüli Beillesztés akkor is működik.
+#[test]
+fn sikertelen_kepirasnal_a_fajl_a_program_listajaban_marad() -> Eredmeny {
+    let mut k = kepernyo("988-nezo-bukott-iras")?;
+    k.proba.kezelo.athelyezes.rendszer_vagolap.program = Some(Arc::default());
+    let ut = k.forras.join("b.jpg");
+    elonezetes_nezo(&k);
+    crate::nezo_felirat::elonezet_latszik(&k.proba.app, false);
+    ctrl_billentyu(&mut k, "c");
+    k.utemek(3);
+    let olvasas = k.proba.kezelo.athelyezes.rendszer_vagolap.olvas();
+    let olvasott = olvasas
+        .ok_or("nincs olvasó")?
+        .recv_timeout(std::time::Duration::from_secs(3))
+        .map_err(|hiba| hiba.to_string())?;
+    assert_eq!(olvasott, Some((vec![ut], false)));
+    Ok(())
 }
 
 /// Nyitott szerkesztőeszköz mellett is másol a Ctrl+C (PicasaPy: csak a szövegmező fogja el).

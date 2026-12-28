@@ -25,6 +25,8 @@ struct Beegetes {
     elonezet: bool,
     /// A Másolás a nagy kép megérkezésekor indulhat.
     masolas_fuggoben: bool,
+    /// A nagy kép nem készült el: nincs mire várni, a Másolás a fájlt teszi fel.
+    kep_elmaradt: bool,
 }
 
 #[derive(Clone)]
@@ -36,7 +38,7 @@ pub(crate) struct MasolasiFelirat {
 
 thread_local! {
     static BEEGETES: RefCell<Beegetes> =
-        const { RefCell::new(Beegetes { blokkok: Vec::new(), leptek: 1.0, elonezet: false, masolas_fuggoben: false }) };
+        const { RefCell::new(Beegetes { blokkok: Vec::new(), leptek: 1.0, elonezet: false, masolas_fuggoben: false, kep_elmaradt: false }) };
 }
 
 /// A kirajzolandó kép újrakészítése: a felület kötése a verzióra figyel.
@@ -63,6 +65,7 @@ pub(crate) fn elonezet_latszik(app: &AppWindow, elonezet: bool) {
     let (valtozott, masolas) = BEEGETES.with(|allapot| {
         let mut a = allapot.borrow_mut();
         let valtozott = std::mem::replace(&mut a.elonezet, elonezet) != elonezet;
+        a.kep_elmaradt = false;
         if elonezet {
             a.masolas_fuggoben = false;
         }
@@ -80,12 +83,24 @@ pub(crate) fn elonezet_latszik(app: &AppWindow, elonezet: bool) {
 
 /// A nagy kép nem készült el: a várakozó Másolás a fájlt teszi fel (PicasaPy).
 pub(crate) fn nagy_kep_elmaradt(app: &AppWindow) {
-    let masolas =
-        BEEGETES.with(|allapot| std::mem::take(&mut allapot.borrow_mut().masolas_fuggoben));
+    let masolas = BEEGETES.with(|allapot| {
+        let mut a = allapot.borrow_mut();
+        a.kep_elmaradt = true;
+        std::mem::take(&mut a.masolas_fuggoben)
+    });
     if masolas {
         app.global::<crate::AthelyezesAllapot>()
-            .invoke_fajlmuvelet_kert(5);
+            .invoke_fajlmuvelet_kert(4);
     }
+}
+
+/// Bezárt nézőnél a képre váró Másolás elmarad: a könyvtár kijelölését nem érintheti.
+pub(crate) fn nezo_bezarva() {
+    BEEGETES.with(|allapot| allapot.borrow_mut().masolas_fuggoben = false);
+}
+
+pub(crate) fn nagy_kep_elmaradt_e() -> bool {
+    BEEGETES.with(|allapot| allapot.borrow().kep_elmaradt)
 }
 
 /// A néző még bélyegképet mutat-e.

@@ -154,7 +154,7 @@ fn nezo_masolasa(kezelo: &mut Kezelo, app: &AppWindow) {
     }
     let utak = celutak(app);
     let video = utak.first().is_some_and(|ut| video_e(ut));
-    if video {
+    if video || crate::nezo_felirat::nagy_kep_elmaradt_e() {
         vagolap.fajlok_vagolapra(utak, false);
         return;
     }
@@ -168,10 +168,8 @@ fn nezo_masolasa(kezelo: &mut Kezelo, app: &AppWindow) {
         .map(|kep| (kep.width(), kep.height(), kep.as_bytes().to_vec()));
     let forgatas = app.get_nezo_forgatas();
     let felirat = crate::nezo_felirat::masolasi_felirat();
-    // a vágólapon kép lesz, ezért a fájllista nem maradhat élő
-    app.global::<AthelyezesAllapot>()
-        .set_fajl_vagolap_utak(Default::default());
-    vagolap.irj("a megjelenített kép", move |vagolap| {
+    // a program listájában a fájl marad: csak akkor számít, ha a rendszer vágólapja nem olvasható
+    vagolap.kepet_vagolapra(utak.clone(), move |vagolap| {
         let kep = pixelek.and_then(|(szel, mag, rgb)| {
             let pixelek =
                 slint::SharedPixelBuffer::<slint::Rgb8Pixel>::clone_from_slice(&rgb, szel, mag);

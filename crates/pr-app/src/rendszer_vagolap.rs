@@ -234,7 +234,10 @@ fn olvas(olvaso: &Olvaso) -> std::io::Result<Fajlok> {
 
 fn ures_vagolap_hiba(hiba: &Error) -> bool {
     let szoveg = hiba.to_string();
-    szoveg.contains("Nothing is copied") || szoveg.contains("target TARGETS not available")
+    // a wl-clipboard 1-es kiadása "No selection" szöveget ír
+    szoveg.contains("Nothing is copied")
+        || szoveg.contains("No selection")
+        || szoveg.contains("target TARGETS not available")
 }
 
 /// Soronként egy `file:` URL vagy teljes út; a jelzés, a megjegyzés és minden más kimarad.
@@ -407,6 +410,16 @@ impl RendszerAllapot {
         self.sajat = self.program.is_some().then_some(sajat);
     }
 
+    /// A megjelenített kép; ha sem ez, sem a fájl nem írható fel, a fájl a program listájában marad.
+    pub(crate) fn kepet_vagolapra(
+        &mut self,
+        utak: Vec<PathBuf>,
+        muvelet: impl FnOnce(&RendszerVagolap) -> std::io::Result<()> + Send + 'static,
+    ) {
+        self.irj("a megjelenített kép", muvelet);
+        self.sajat = Some((utak, false));
+    }
+
     /// Háttérszálas olvasás; `None`, ha nincs rendszer-vágólap.
     pub(crate) fn olvas(&mut self) -> Option<Receiver<Option<Fajlok>>> {
         if self.menu_olvasas.is_some() {
@@ -421,7 +434,7 @@ impl RendszerAllapot {
             let olvasott = program.fajlok_olvas();
             let olvasott = match olvasott {
                 Some((utak, vagas)) if !utak.is_empty() => Some((utak, vagas)),
-                Some(_) if sajat_feliras_sikerult == Some(false) => sajat,
+                _ if sajat_feliras_sikerult == Some(false) => sajat,
                 egyeb => egyeb,
             };
             let _ = ki.send(olvasott);
@@ -532,7 +545,7 @@ pub(crate) mod tesztek {
 
     #[test]
     fn az_ures_vagolap_hibakodos_olvasasa_ures_listat_ad() {
-        for hibaszoveg in ["Nothing is copied", "Error: target TARGETS not available"] {
+        for hibaszoveg in ["Nothing is copied", "No selection", "Error: target TARGETS not available"] {
             let vagolap = RendszerVagolap {
                 fajl_olvasas: vec![Olvaso {
                     tipusok: Some(sh(format!("printf '%s\\n' '{hibaszoveg}' >&2; exit 1"))),
