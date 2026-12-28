@@ -250,7 +250,7 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
 /// A menüsor tételének parancsa a mostani nézetben: albumban a törlés tétele kivesz az
 /// albumból, ahogy a `Delete` billentyű is (PicasaPy `activateDeleteCommand`, #990).
 fn menusor_parancsa(azonosito: &str, album: bool) -> Option<Parancs> {
-    if album && azonosito == "menuFileDelete" {
+    if album && matches!(azonosito, "menuFileDelete" | "viewerMenuDelete") {
         return Some(Parancs::AlbumbolKivetel);
     }
     tetel_parancsa(azonosito)
@@ -322,7 +322,9 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
         Parancs::KepJel(p) => !allapot.diavetites_fut || matches!(p, CsoportosParancs::Tukrozes(_)),
         // a jobb kattintás kijelölése a következő ütemben érvényesül, ezért nem feltétel
         Parancs::AlbumHozzaadas(_) => !allapot.nezo_nyitva || allapot.nezo_van_celkep,
-        Parancs::AlbumbolKivetel => allapot.album_nezet && !allapot.nezo_nyitva,
+        Parancs::AlbumbolKivetel => {
+            allapot.album_nezet && (!allapot.nezo_nyitva || allapot.nezo_van_celkep)
+        }
         Parancs::FajlVagolap(azonosito) => fajl_vagolap::engedelyezett(azonosito, allapot),
         Parancs::Mappa(azonosito) => crate::mappa_muveletek::menu_muvelet(azonosito)
             .is_some_and(|(muvelet, cel)| allapot.mappa_menu.engedelyezett(muvelet, cel)),
@@ -436,9 +438,12 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
 
 /// Végrehajtható-e most a menüpont (a helyi menü szürkítéséhez).
 pub fn elerheto(app: &AppWindow, azonosito: &str) -> bool {
-    if matches!(azonosito, "contextMenuDelete" | "viewerMenuDelete") {
+    if azonosito == "viewerMenuDelete" {
         let allapot = ProgramAllapot::olvas(app);
-        return torles_engedelyezett(allapot.album_nezet, true, true);
+        return allapot.album_nezet || torles_engedelyezett(false, true, true);
+    }
+    if azonosito == "contextMenuDelete" {
+        return torles_engedelyezett(ProgramAllapot::olvas(app).album_nezet, true, true);
     }
     // saját gyűjteménynél a jelszó gyűjteményenkénti, ez még nincs meg: a Rejtett mappák
     // ablakát megnyitni félrevezető volna
