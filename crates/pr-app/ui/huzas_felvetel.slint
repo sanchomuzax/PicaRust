@@ -1,0 +1,50 @@
+// Az ablakra húzott mappa és kép felvétele (#1020), a PicasaPy
+// `ImportDropArea.qml` rétege szerint: húzás közben keret mutatja, hogy az
+// ablak fogadja az elemet, a nem támogatott elem üzenete buborékban szól, és a réteg
+// kattintást nem fog el a felület elől. A rendszer húzás az ablak eseményei
+// adják át, nem ez a réteg fogadja.
+import { Palette } from "std-widgets.slint";
+
+export global HuzasAllapot {
+    // A buborék szövege, üresen nem látszik.
+    in-out property <string> uzenet;
+    // Igaz, amíg a rendszer húzása az ablak felett van.
+    in-out property <bool> huzas-felett;
+    // Új üzenetnél a léptetése indítja újra a buborék idejét.
+    in-out property <int> uzenet-sorszam;
+}
+
+export component HuzasReteg {
+    if HuzasAllapot.huzas-felett: Rectangle {
+        width: parent.width;
+        height: parent.height;
+        background: transparent;
+        border-color: Palette.color-scheme == ColorScheme.dark ? #4d6b80 : #83a7bd;
+        border-width: 3px;
+    }
+    if HuzasAllapot.uzenet != "": Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: parent.height - self.height - 40px;
+        width: min(parent.width - 40px, szoveg.preferred-width + 24px);
+        height: szoveg.preferred-height + 14px;
+        border-radius: 4px;
+        background: #000000b3;
+        szoveg := Text {
+            x: 12px;
+            y: 7px;
+            width: parent.width - 24px;
+            text: HuzasAllapot.uzenet;
+            font-size: 12px;
+            color: #ffffff;
+            wrap: word-wrap;
+            horizontal-alignment: center;
+        }
+        property <int> sorszam: HuzasAllapot.uzenet-sorszam;
+        changed sorszam => { idozito.restart(); }
+        idozito := Timer {
+            interval: 4s;
+            running: true;
+            triggered => { HuzasAllapot.uzenet = ""; }
+        }
+    }
+}
