@@ -107,15 +107,21 @@ fn a_regi_picasa_ini_valtozasa_is_feltunik_931() -> Result<(), String> {
     let (valasz_ki, _valasz) = mpsc::channel();
     let mut szal = NaploSzal::uj(naplo_ut, valasz_ki);
     szal.nezet = HashSet::from([mappa.clone()]);
-    // két egyező nézés után számít nyugalomban lévőnek
-    let _ = szal.valtozott_mappak();
-    let _ = szal.valtozott_mappak();
+    let kezdes = Instant::now();
+    let mut nez = |ms: u64| szal.valtozott_mappak(kezdes + Duration::from_millis(ms));
+    let _ = nez(0);
+    let _ = nez(1000);
 
+    // a másik program két részletben ír: a szünetben látott félkész fájl még nem számít
+    std::fs::write(&ini, "[a.jpg]\r\n").map_err(hiba)?;
+    let felkesz = [nez(1200), nez(1400), nez(2100)];
     std::fs::write(&ini, "[a.jpg]\r\nstar=yes\r\n").map_err(hiba)?;
-    let _ = szal.valtozott_mappak();
-    let valtozott = szal.valtozott_mappak();
+    let kesz = [nez(2300), nez(3200), nez(3300), nez(3500)];
     let _ = std::fs::remove_dir_all(&hely);
-    assert_eq!(valtozott, HashSet::from([mappa]));
+    let semmi = HashSet::new;
+    assert_eq!(felkesz, [semmi(), semmi(), semmi()], "félkész írás");
+    let jelzes = HashSet::from([mappa]);
+    assert_eq!(kesz, [semmi(), semmi(), jelzes, semmi()], "egy jelzés");
     Ok(())
 }
 
@@ -171,8 +177,8 @@ fn a_nezes_kozben_erkezo_kulso_feluliras_jelzest_ad_931() -> Result<(), String> 
     keres
         .send(Keres::Vizsgalat(HashSet::from([foto.clone()])))
         .map_err(|h| h.to_string())?;
-    // ép láncnál több figyelési ütem alatt sincs jelzés
-    let ep = valasz.recv_timeout(FIGYELES * 5).is_err();
+    // ép láncnál a mozdulatlanság letelte után sincs jelzés
+    let ep = valasz.recv_timeout(MOZDULATLAN * 2).is_err();
     std::fs::write(&ini, "[a.jpg]\r\nstar=yes\r\n").map_err(hiba)?;
     let erkezett = valasz.recv_timeout(Duration::from_secs(30));
     drop(keres);
@@ -195,8 +201,9 @@ fn a_figyeles_lassu_meghajton_ritkul_de_van_felso_hatara_931() {
     assert_eq!(figyeles_uteme(ms(1)), FIGYELES);
     assert_eq!(figyeles_uteme(ms(50)), ms(1000));
     assert_eq!(figyeles_uteme(ms(5000)), FIGYELES_LASSU);
-    // gyors meghajtón a leghosszabb út is egy másodperc alatt marad
-    assert!(FIGYELES * 2 + NYUGALOM + NYUGALMI_KORLAT + FELULETI_UTEM < ms(1000));
+    // a várakozások összege a lemez ideje nélkül két másodperc alatt marad
+    let osszesen = MOZDULATLAN + FIGYELES + NYUGALOM + NYUGALMI_KORLAT + FELULETI_UTEM;
+    assert!(osszesen < ms(2000), "{osszesen:?}");
 }
 
 #[test]
@@ -261,4 +268,21 @@ fn a_korlaton_belul_befejezodo_iras_utan_van_eredmeny_931() -> Result<(), String
     befejezo.join().map_err(|_| "a szál pánikolt".to_owned())?;
     assert_eq!(ertek, Some(7));
     Ok(())
+}
+
+#[test]
+fn az_olvasas_kozben_indult_iras_utan_ujraolvas_931() {
+    let mappa = std::env::temp_dir().join(format!("pr-nyugalmi-kozben-{}", std::process::id()));
+    let kep = mappa.join("a.jpg");
+    let mappak = HashSet::from([mappa]);
+    let olvasas = std::cell::Cell::new(0);
+    let ertek = crate::sajat_iras::nyugalomban(&mappak, Duration::from_secs(30), || {
+        olvasas.set(olvasas.get() + 1);
+        if olvasas.get() == 1 {
+            // az első olvasás alatt egy saját írás indul és be is fejeződik
+            drop(crate::sajat_iras::SajatIras::kezd(&kep));
+        }
+        olvasas.get()
+    });
+    assert_eq!(ertek, Some(2), "az írás közben olvasott érték nem számít");
 }

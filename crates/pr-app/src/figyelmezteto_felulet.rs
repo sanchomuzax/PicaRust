@@ -134,15 +134,16 @@ enum Valasz {
     Visszaallitva(Vec<PathBuf>),
 }
 
-/// Ennyi időnként nézi meg a naplószál, változott-e egy figyelt mappa ini-je. A várakozások
-/// együtt egy másodperc alatt maradnak (#931): két egyező nézés, a nyugalom, a saját írásra
-/// várás és a felület üteme 2*200 + 250 + 100 + 200 = 950 ezredmásodperc, a lemez ideje nélkül.
+/// Ennyi időnként nézi meg a naplószál, változott-e egy figyelt mappa ini-je (#931).
 const FIGYELES: Duration = Duration::from_millis(200);
+/// A megváltozott ini-t csak ennyi mozdulatlanság után vizsgáljuk, hogy a másik program félkész
+/// írása ne látsszék veszteségnek (PicasaPy `watcher.py`, `debounce_seconds`).
+const MOZDULATLAN: Duration = Duration::from_secs(1);
 /// Lassú (hálózati) meghajtón a figyelés ritkul, de ennél ritkább nem lesz.
 const FIGYELES_LASSU: Duration = Duration::from_secs(2);
 /// A veszteség észlelése után ennyit várunk a még futó írásra.
 const NYUGALOM: Duration = Duration::from_millis(250);
-/// A saját írás befejezésére legfeljebb ennyit várunk, hogy a jelzés időben szól.
+/// A saját írás befejezésére legfeljebb ennyit várunk egy ütemben.
 const NYUGALMI_KORLAT: Duration = Duration::from_millis(100);
 /// A felület ennyi időnként veszi át a naplószál válaszát.
 const FELULETI_UTEM: Duration = Duration::from_millis(200);
@@ -173,8 +174,8 @@ struct NaploSzal {
     nezet: HashSet<PathBuf>,
     /// A naplózott mappák a naplófájl adott állapotában.
     naplozott: (Belyeg, HashSet<PathBuf>),
-    /// Mappánként a legutóbb látott, illetve a már megvizsgált ini állapota.
-    latott: HashMap<PathBuf, Belyeg>,
+    /// Mappánként a legutóbb látott (és mióta változatlan), illetve a már megvizsgált ini állapota.
+    latott: HashMap<PathBuf, (Belyeg, Instant)>,
     vizsgalt: HashMap<PathBuf, Belyeg>,
     /// Saját írás miatt elhalasztott vizsgálat mappái: a korlát lejárta után sem szólunk
     /// hamisan, a következő ütemben újra nézzük (#931).
@@ -211,7 +212,7 @@ impl NaploSzal {
         }
         // Egy szomszédos művelet (átnevezés, áthelyezés) vagy a másik program is lehet az írás
         // közepén; a folyamatban lévő saját mentésnek pedig a naplózása van még hátra. A
-        // várakozás korlátos, hogy a jelzés egy másodperc alatt szól (#931).
+        // várakozás korlátos, hogy a jelzés ne késsen (#931).
         std::thread::sleep(NYUGALOM);
         let Some(talalt) =
             crate::sajat_iras::nyugalomban(mappak, NYUGALMI_KORLAT, || self.uj_vesztesegek(mappak))
@@ -228,9 +229,9 @@ impl NaploSzal {
         }
     }
 
-    /// Azok a naplózott mappák, amelyeknek az ini-je megváltozott, és két nézés óta nyugalomban
-    /// van (a félig kész írást nem vizsgáljuk).
-    fn valtozott_mappak(&mut self) -> HashSet<PathBuf> {
+    /// Azok a naplózott mappák, amelyeknek az ini-je megváltozott, és a `most` időpontban már
+    /// `MOZDULATLAN` ideje nem módosult (a félig kész írást nem vizsgáljuk).
+    fn valtozott_mappak(&mut self, most: Instant) -> HashSet<PathBuf> {
         let naplo_belyeg = belyeg(&self.ut);
         if self.naplozott.0 != naplo_belyeg {
             self.naplozott = (naplo_belyeg, naplo_tar::naplozott_mappak(&self.ut));
@@ -243,9 +244,16 @@ impl NaploSzal {
             if self.vizsgalt.get(mappa) == Some(&mostani) {
                 continue;
             }
-            if self.latott.insert(mappa.clone(), mostani) == Some(mostani) {
-                self.vizsgalt.insert(mappa.clone(), mostani);
-                valtozott.insert(mappa.clone());
+            match self.latott.get(mappa) {
+                Some((ismert, ota)) if *ismert == mostani => {
+                    if most.saturating_duration_since(*ota) >= MOZDULATLAN {
+                        self.vizsgalt.insert(mappa.clone(), mostani);
+                        valtozott.insert(mappa.clone());
+                    }
+                }
+                _ => {
+                    self.latott.insert(mappa.clone(), (mostani, most));
+                }
             }
         }
         valtozott
@@ -285,7 +293,7 @@ impl NaploSzal {
                 Ok(Keres::Visszaallitas(lista)) => self.visszaallit(lista),
                 Err(RecvTimeoutError::Timeout) => {
                     let kezdes = Instant::now();
-                    let mut mappak = self.valtozott_mappak();
+                    let mut mappak = self.valtozott_mappak(kezdes);
                     utem = figyeles_uteme(kezdes.elapsed());
                     mappak.extend(self.fuggoben.iter().cloned());
                     if !mappak.is_empty() {
