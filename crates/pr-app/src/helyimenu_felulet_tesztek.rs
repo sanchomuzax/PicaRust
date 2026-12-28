@@ -640,7 +640,7 @@ fn a_kepernyokep_a_helyi_menut_nyitva_rajzolja() -> Result<(), String> {
     // a második mappasor magasságában
     let keret = image::Rgb([0xa7, 0xa7, 0xa7]);
     assert_eq!(*kepek[0].get_pixel(310, 300), keret);
-    assert_eq!(*kepek[1].get_pixel(60, 200), keret);
+    assert_eq!(*kepek[1].get_pixel(60, 240), keret);
     // a mappamenü nem az Albumok szakaszon nyílik, hanem lejjebb, a mappasorok között
     assert_ne!(*kepek[1].get_pixel(60, 100), keret);
     assert_ne!(*kepek[1].get_pixel(310, 300), keret);

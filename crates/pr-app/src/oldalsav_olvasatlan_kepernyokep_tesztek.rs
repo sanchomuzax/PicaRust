@@ -8,12 +8,13 @@ use super::{KepElteres, KepernyokepCel};
 use crate::albumok_olvasas::AlbumForras;
 use crate::munkasok::INDEX_FAJL;
 
-const PICARUST_MERES_Y: u32 = 155;
+// az üres albumlista 40 képpontos súgósora alatt, mint a PicasaPy-ban (#967)
+const PICARUST_MERES_Y: u32 = 195;
 const PICASAPY_MERES_Y: u32 = 217;
 const TERULET_SZELESSEG: u32 = 230;
 const MERES_MAGASSAG: u32 = 44;
 const FELIRAT_X: u32 = 25;
-const PICARUST_FELIRAT_Y: u32 = 178;
+const PICARUST_FELIRAT_Y: u32 = 218;
 const PICASAPY_FELIRAT_Y: u32 = 240;
 const FELIRAT_SZELESSEG: u32 = 120;
 const FELIRAT_MAGASSAG: u32 = 14;

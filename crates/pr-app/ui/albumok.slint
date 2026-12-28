@@ -1,6 +1,7 @@
 // A bal oldalsáv Albumok szakasza (a PicasaPy AlbumsSection.qml és CollectionHeader.qml szerint).
 import { ListView } from "std-widgets.slint";
 import { KeresoAllapot } from "keresosav.slint";
+import { AthelyezesAllapot } from "athelyezes.slint";
 
 export struct AlbumElem {
     token: string,
@@ -60,10 +61,24 @@ export component AlbumokSzakasz inherits Rectangle {
     in property <[AlbumElem]> albumok;
     in property <string> aktiv-album: "";
     in property <bool> csukva: false;
+    in property <bool> van-sajat-album: false;
     // a sorok legfeljebb ennyi helyet foglalnak, a többi album görgethető
     in property <length> max-lista-magassag;
+    // az üres lista súgója: a széles hasábon egy, különben két sor (4 és 6 képpont ráhagyással)
+    out property <length> uj-album-magassag: !root.csukva && !KeresoAllapot.aktiv
+        && !root.van-sajat-album ? min(sugo-meret.preferred-width > root.width - 25px
+            ? 40px : 25px, root.max-lista-magassag) : 0px;
+    property <string> sugo: "Képeket idehúzva új albumot hozhat létre.";
+    property <bool> sugo-cel: AthelyezesAllapot.huzas && AthelyezesAllapot.uj-album-cel;
+    sugo-meret := Text {
+        visible: false;
+        text: root.sugo;
+        font-size: 11px;
+        font-italic: true;
+    }
     out property <length> lista-magassag: root.csukva ? 0px
-        : min(root.albumok.length * 22px, root.max-lista-magassag);
+        : min(root.uj-album-magassag + root.albumok.length * 22px,
+            root.max-lista-magassag);
 
     in-out property <length> gorgetes;
 
@@ -109,11 +124,33 @@ export component AlbumokSzakasz inherits Rectangle {
         }
     }
 
-    if !root.csukva: ListView {
-        x: 0px;
+    if root.uj-album-magassag > 0px: Rectangle {
+        x: 16px;
         y: 22px;
+        width: parent.width - 24px;
+        height: root.uj-album-magassag;
+        background: root.sugo-cel ? #82a6bd : transparent;
+
+        // 1 px-szel jobbra és lejjebb a QML 16 px-es margójától: a PicasaPy dőlt Qt-betűje
+        // és a Slint álló betűje így esik egybe (dőlt változat nincs beágyazva)
+        Text {
+            x: 1px;
+            y: 5px;
+            width: parent.width - 1px;
+            height: max(0px, parent.height - 10px);
+            text: root.sugo;
+            font-size: 11px;
+            font-italic: true;
+            color: root.sugo-cel ? #ffffff : #7a776f;
+            wrap: word-wrap;
+        }
+    }
+
+    if !root.csukva && root.albumok.length > 0: ListView {
+        x: 0px;
+        y: 22px + root.uj-album-magassag;
         width: parent.width;
-        height: root.lista-magassag;
+        height: max(0px, root.lista-magassag - root.uj-album-magassag);
         viewport-y <=> root.gorgetes;
 
         for album in root.albumok: Rectangle {

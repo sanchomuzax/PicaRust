@@ -35,6 +35,7 @@ use kereses_felulet::KeresesKezelo;
 pub(crate) mod albumtagsag_felulet;
 #[path = "allapotsor.rs"]
 mod allapotsor;
+pub(crate) use allapotsor::talca_info;
 #[path = "athelyezes_felulet.rs"]
 pub(crate) mod athelyezes_felulet;
 #[path = "felulet_diavetites_varas.rs"]
@@ -379,6 +380,7 @@ impl Kezelo {
         self.talca_mappak_ujraolvasasa(&felbemaradt);
         self.racs_utem(app);
         self.gyorsnezo_utem(app);
+        crate::keptalca::felulet::csillag_allapot(app);
         self.serult.utem(app);
         // a rácsütem után: az átméretezés igazítása ne írja felül a fejléchez görgetést (#735)
         let (allapot, betoltes_kesz) = (Rc::clone(&self.allapot), self.kesz_az_indulas());
@@ -479,7 +481,10 @@ impl Kezelo {
                 self.allapot_adatok_erkeztek(app, adatok, kerelmek);
             }
             eredmeny @ Eredmeny::Tulajdonsagok { .. } => self.tulajdonsag.eredmeny(app, eredmeny),
-            Eredmeny::Csillagok { kepek } => self.csillagok_beallit(kepek),
+            Eredmeny::Csillagok { kepek } => {
+                self.csillagok_beallit(kepek);
+                crate::keptalca::felulet::adatok_frissultek(app);
+            }
             Eredmeny::MappaLeirasok {
                 leirasok,
                 kategoriak,
