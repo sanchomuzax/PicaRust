@@ -149,6 +149,7 @@ pub mod picasa_atvetel;
 mod prioritas;
 mod racsmodell;
 mod sajat_iras;
+mod serult_kep;
 mod szerkeszto;
 mod szerkeszto_munkas;
 mod szerkeszto_tar;

@@ -374,7 +374,13 @@ component SerultKepAblak inherits FocusScope {
     // 0 maga a párbeszéd, 1 a jelölő, 2 Fájlok elrejtése, 3 Ne rejtse el, 4 Mégse
     in-out property <int> fokusz: 0;
     callback elrejt();
+    // „Ne rejtse el”; a Mégse és az Esc a neveket megtartja
     callback elvet();
+    callback megse();
+    // a nyitott ablakba érkező új név a jelölőt is visszaveszi (PicasaPy `ask`); a modell
+    // megmarad, ezért a sorok száma jelzi a változást
+    property <int> sorszam: self.nevek.length;
+    changed sorszam => { self.kihagy = false; }
 
     width: 332px;
     height: uzenet.preferred-height + 94px;
@@ -386,13 +392,15 @@ component SerultKepAblak inherits FocusScope {
             self.kihagy = !self.kihagy;
         } else if (self.fokusz == 2) {
             self.elrejt();
-        } else if (self.fokusz == 3 || self.fokusz == 4) {
+        } else if (self.fokusz == 3) {
             self.elvet();
+        } else if (self.fokusz == 4) {
+            self.megse();
         }
     }
     key-pressed(esemeny) => {
         if (esemeny.text == Key.Escape) {
-            self.elvet();
+            self.megse();
         } else if (esemeny.text == Key.Tab || esemeny.text == Key.Backtab) {
             let vissza = esemeny.text == Key.Backtab || esemeny.modifiers.shift;
             let hely = self.fokusz == 0 ? (vissza ? 0 : 3) : self.fokusz - 1;
@@ -492,7 +500,7 @@ component SerultKepAblak inherits FocusScope {
         width: 57px;
         height: 29px;
         felirat: "Mégse";
-        kattintva => { root.elvet(); }
+        kattintva => { root.megse(); }
     }
     if root.fokusz >= 2: Fokuszkeret {
         x: root.fokusz == 2 ? 65px : root.fokusz == 3 ? 177px : 269px;
@@ -507,13 +515,7 @@ export component FigyelmeztetoReteg inherits Rectangle {
     background: #c8c8c87d;
 
     TouchArea {
-        clicked => {
-            if (FigyelmeztetoAllapot.ablak == 5) {
-                FigyelmeztetoAllapot.serult-elvet();
-            } else {
-                FigyelmeztetoAllapot.ablak = 0;
-            }
-        }
+        clicked => { FigyelmeztetoAllapot.ablak = 0; }
         // a görgő sem jut a mögöttes rácsra
         scroll-event(esemeny) => { accept }
     }
@@ -566,5 +568,6 @@ export component FigyelmeztetoReteg inherits Rectangle {
         }
         elrejt => { FigyelmeztetoAllapot.serult-elrejt(); }
         elvet => { FigyelmeztetoAllapot.serult-elvet(); }
+        megse => { FigyelmeztetoAllapot.ablak = 0; }
     }
 }

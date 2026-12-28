@@ -348,7 +348,7 @@ export component AppWindow inherits Window {
             reject
         }
         key-pressed(event) => {
-            if (KetkepAllapot.kerdes != 0) { KetkepAllapot.billentyu(event.text, event.modifiers.shift); return accept; }  if (FigyelmeztetoAllapot.ablak != 0) { if (event.text == Key.Escape) { if (FigyelmeztetoAllapot.ablak == 5) { FigyelmeztetoAllapot.serult-elvet(); } else { FigyelmeztetoAllapot.ablak = 0; } } else { FigyelmeztetoAllapot.nyitas += 1; } return accept; } // a háttéresemény elvitte a fókuszt (#931)
+            if (KetkepAllapot.kerdes != 0) { KetkepAllapot.billentyu(event.text, event.modifiers.shift); return accept; }  if (FigyelmeztetoAllapot.ablak != 0) { if (event.text == Key.Escape) { FigyelmeztetoAllapot.ablak = 0; } else { FigyelmeztetoAllapot.nyitas += 1; } return accept; } // a háttéresemény elvitte a fókuszt (#931)
             if (AthelyezesAllapot.torles-azonnali && !RejtettJelszoAllapot.nyitva) { KulonTorlesAllapot.billentyu(event.text); return accept; } // minden takart ablak előtt (#722)
             if (KeptalcaAllapot.urites-kerdes) { if (event.text == Key.Escape) { KeptalcaAllapot.urites-valasz(false); } return accept; } if (HelyiMenuAllapot.album-kivetel-kerdes) { if (event.text == Key.Escape) { HelyiMenuAllapot.album-kivetel-valasz(false, false); } return accept; } if (VagasAllapot.parbeszed != 0 || SzovegAllapot.felirat-kerdes-nyitva || IdobelyegAllapot.halad) { return accept; }
             EffektAllapot.shift-billentyu(event.text, true);

@@ -590,14 +590,11 @@ impl Kezelo {
                     .borrow_mut()
                     .kep_erkezett(app, &ut, generacio, kep);
             }
-            Eredmeny::DiavetitesModositva(ut, forgatas, csillag) => {
-                belyegkep_felulet::diavetites_modositva(
-                    self, app, &ut, forgatas, csillag, erintett,
-                );
+            Eredmeny::DiavetitesIras(valasz) => {
+                belyegkep_felulet::diavetites_modositva(self, app, &valasz, erintett);
+                self.diavetites.borrow_mut().iras_megjott(app, &valasz);
             }
-            Eredmeny::SerultElrejtve(utak, hiba) => {
-                belyegkep_felulet::serult_elrejtve(self, app, utak, hiba);
-            }
+            Eredmeny::Serult(uzenet) => belyegkep_felulet::serult_uzenet(self, app, uzenet),
             Eredmeny::Indulo(eredmeny) => {
                 let teendok = self.indulo.kezeld(&self.gyoker, eredmeny);
                 if teendok.figyelot_indit {

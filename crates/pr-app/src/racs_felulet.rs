@@ -505,8 +505,8 @@ impl Kezelo {
                 FeluletiEsemeny::ExportalasKerelem => self.exportalas_nyitas(app),
                 FeluletiEsemeny::Talca(esemeny) => self.talca_esemeny(app, esemeny),
                 FeluletiEsemeny::SerultKepekElrejtese => {
-                    let ki = self.eredmeny_ki.clone();
-                    self.serult.elrejt(app, &ki);
+                    let irok = &mut self.athelyezes.irok;
+                    self.serult.elrejt(app, &self.eredmeny_ki, irok);
                 }
                 FeluletiEsemeny::SerultKepekElvetese => self.serult.elvet(app),
                 FeluletiEsemeny::HatterkepKerelem => self.hatterkep_keres(app),

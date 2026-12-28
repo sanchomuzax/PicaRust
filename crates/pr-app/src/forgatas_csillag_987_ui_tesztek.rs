@@ -550,15 +550,15 @@ fn a_serult_kep_betoltesi_hibaablaka_megjelenik_es_elrejt() -> Eredmeny {
             p.app.global::<crate::FigyelmeztetoAllapot>().get_ablak() == 0
         })?;
         varj_inire(&mut k2.proba, &mappa2, Some("[s.jpg]\r\nhidden=yes\r\n"))?;
-        let megvan = {
-            let a = k2.proba.kezelo.allapot.borrow();
-            let s = mappa2.join("s.jpg");
-            a.fotok
+        // az írás után a felület üzenete még úton lehet
+        let s = mappa2.join("s.jpg");
+        var(&mut k2.proba, "a rejtett kép eltűnik a rácsból", |p| {
+            let a = p.kezelo.allapot.borrow();
+            !a.fotok
                 .iter()
                 .enumerate()
                 .any(|(id, f)| f.ut == s && a.foto_helye(id).is_some())
-        };
-        assert!(!megvan, "a rejtett kép még látszik a rácsban");
+        })?;
         Ok(())
     })
     .join()

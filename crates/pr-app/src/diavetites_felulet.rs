@@ -34,6 +34,8 @@ mod iras;
 #[path = "diavetites_kepek.rs"]
 mod kepek;
 
+pub(crate) use iras::IrasEredmeny;
+
 /// A diavetítés Slint-vezérlője.
 pub(crate) struct DiavetitesKezelo {
     app: slint::Weak<AppWindow>,
@@ -46,7 +48,8 @@ pub(crate) struct DiavetitesKezelo {
     kepek: HashMap<PathBuf, Pixelek>,
     kep_sorrend: VecDeque<PathBuf>,
     kiadott: KiadottKep,
-    kert: HashSet<PathBuf>,
+    /// A folyamatban lévő dekódolások, a kéréskori forgatáskorszakkal.
+    kert: HashMap<PathBuf, u64>,
     /// A vetítés sorszáma: a korábbi vetítés későn érkező képe eldobható (#724).
     generacio: u64,
     /// Nem dekódolható képek: amíg a dia az aktuális vagy a következő, nem kérjük újra (#441).
@@ -73,7 +76,7 @@ impl DiavetitesKezelo {
             kepek: HashMap::new(),
             kep_sorrend: VecDeque::new(),
             kiadott: KiadottKep::default(),
-            kert: HashSet::new(),
+            kert: HashMap::new(),
             generacio: 0,
             hibas: HashSet::new(),
             atmenet: None,
@@ -563,24 +566,41 @@ impl DiavetitesKezelo {
         let Some(ut) = self.modell.aktualis_dia().map(|d| d.ut.clone()) else {
             return;
         };
-        if let Ok(mut allapot) = self.allapot.try_borrow_mut() {
-            allapot.csillag_kapcsol(&ut);
+        let lemez = self.csillag_most(&ut);
+        self.csillag_atvaltas(&ut);
+        match self.iro.kuld(iras::IrasKeres::Csillag { ut: ut.clone() }) {
+            Ok(()) => self.iro.csillag_indul(&ut, lemez),
+            Err(hiba) => {
+                app.global::<crate::HibasavAllapot>()
+                    .set_szoveg(hiba.into());
+                self.csillag_atvaltas(&ut);
+            }
         }
         self.felulet_szinkronizal(&app, false);
-        self.iro.kuld(iras::IrasKeres::Csillag { ut });
     }
 
     fn forgatas(&mut self, delta: i32) {
         let Some(app) = self.app.upgrade() else {
             return;
         };
-        if self.modell.forgat_aktualis(delta).is_some() {
-            let ut = self.modell.aktualis_dia().map(|d| d.ut.clone());
-            self.aktualis_kep_frissit(&app);
-            if let Some(ut) = ut {
-                self.iro.kuld(iras::IrasKeres::Forgatas { ut, delta });
-            }
+        if self.modell.forgat_aktualis(delta).is_none() {
+            return;
         }
+        let Some(ut) = self.modell.aktualis_dia().map(|d| d.ut.clone()) else {
+            return;
+        };
+        let generacio = self.generacio;
+        let keres = iras::IrasKeres::Forgatas {
+            ut: ut.clone(),
+            delta,
+            generacio,
+        };
+        if let Err(hiba) = self.iro.kuld(keres) {
+            app.global::<crate::HibasavAllapot>()
+                .set_szoveg(hiba.into());
+            self.modell.forgat_ut(&ut, -delta);
+        }
+        self.aktualis_kep_frissit(&app);
     }
 
     fn eger_mozdult(&mut self, x: f32, y: f32) {
@@ -702,7 +722,6 @@ pub(crate) fn bekot(
         oldalsav.map(Rc::clone),
         eredmeny_ki.clone(),
     )));
-    kezelo.borrow().iro.indit_idozitot(&kezelo);
 
     let k = Rc::clone(&kezelo);
     felulet.on_indits(move || k.borrow_mut().indits_normal());

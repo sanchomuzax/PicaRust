@@ -607,7 +607,7 @@ fn gyorsnezo_egergombbal(magassag: u32) -> Eredmeny {
 }
 
 /// Diavetítés közben a Csillag és a Forgatás gombok valódi kattintása háttérszálon ír a
-/// `.picasa.ini`-be, bezárás után a rácsban is frissül, hiba esetén pedig hibasávval visszaáll.
+/// `.picasa.ini`-be, hiba esetén pedig hibasávval visszaáll.
 #[test]
 fn diavetites_alatt_a_csillag_es_a_forgatas_lemezre_irodik() -> Eredmeny {
     let mut k = kornyezet("987-dia-iras", &["forgatas_jobbra"])?;
