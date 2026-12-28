@@ -300,6 +300,10 @@ fn megnyitas_frissitessel(
     ));
     let megnyitotta = racs_felulet::kep_megnyitasa(app, allapot, id, ki);
     if megnyitotta {
+        // a függő kattintás azonosítója az úthoz kötött, átnevezéskor marad (#1099)
+        if let Some(foto) = allapot.borrow().fotok.get(id) {
+            app.set_nezo_azonosito(crate::nezo_dupla_ido::fajl_azonosito(&foto.ut));
+        }
         crate::nezo_megjelenitett::torol();
         app.global::<NezoNagyitasAllapot>().invoke_illeszt();
         crate::gyorsnezo_932::kep_megnyitva(app, allapot);
