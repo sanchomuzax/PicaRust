@@ -1,0 +1,1 @@
+ablak=680; kep=(294, 90, 692, 455); illesztes=37.0x22.0; tenyleges=37.0,0.0,37.0x22.0; csuszka=598,595,127x22

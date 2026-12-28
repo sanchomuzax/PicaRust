@@ -722,3 +722,30 @@ mod jegy_460;
 mod rendezes_935;
 #[path = "menusor_torles_tesztek.rs"]
 mod torles;
+
+/// A menüsorról indított mappa-rendezés tesztillesztője.
+pub(crate) fn mappa_rendezesi_menu_eredmeny(
+    mappa: &std::path::Path,
+    gyorstar: std::path::PathBuf,
+    azonosito: &str,
+) -> Result<crate::munkasok::Mappa, String> {
+    use std::sync::mpsc;
+    use std::time::Duration;
+
+    let proba = probapad::Proba::uj()?;
+    let mut mappak: Vec<crate::MappaElem> = proba.app.get_mappak().iter().collect();
+    mappak[0].ut = mappa.to_string_lossy().into_owned().into();
+    proba
+        .app
+        .set_mappak(slint::ModelRc::new(slint::VecModel::from(mappak)));
+    proba.app.set_aktiv_mappa(0);
+    let (ki, tar) = mpsc::channel();
+    let _orzo = crate::felulet::mappa_rendezes_felulet::bekot(ki, gyorstar, None);
+    rendezes_935::menupont_kattintas(&proba, azonosito, false, None)?;
+    match tar.recv_timeout(Duration::from_secs(5)) {
+        Ok(crate::felulet::racs_felulet::FeluletiEsemeny::MappaRendezesKesz(mappa)) => Ok(mappa),
+        Ok(crate::felulet::racs_felulet::FeluletiEsemeny::MappaRendezesHiba(hiba)) => Err(hiba),
+        Ok(_) => Err("nem rendezési esemény érkezett a menükattintás után".to_owned()),
+        Err(hiba) => Err(format!("a menükattintás után nem készült rendezés: {hiba}")),
+    }
+}
