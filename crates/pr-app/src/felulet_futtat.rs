@@ -45,16 +45,12 @@ pub(crate) fn indulas(
     gep: Gep,
     hurok: impl FnOnce() -> Result<(), slint::PlatformError>,
 ) -> Result<(), slint::PlatformError> {
-    let _geometria_idozito = if beallitas.gyorsnezo_kep.is_some() {
+    // a mentett méret háttérszálon olvasódik, és a megjelenés előtt áll be (#1014)
+    let geometria = crate::foablak_geometria::olvasas_indit(&beallitas.gyorstar);
+    if beallitas.gyorsnezo_kep.is_some() {
         app.window().set_fullscreen(true);
         app.global::<crate::GyorsNezoAllapot>().set_aktiv(true);
-        None
-    } else {
-        Some(crate::foablak_geometria::visszaallit(
-            app,
-            &beallitas.gyorstar,
-        ))
-    };
+    }
 
     let munkak = Arc::new(Sorban::uj());
     let (eredmeny_ki, eredmeny_be) = mpsc::channel();
@@ -148,6 +144,7 @@ pub(crate) fn indulas(
     let kilepo_import_varakozas = kezelo.importalas.kilepo_varakozas();
     let _datumiras = kezelo.idobelyeg.lezaro();
     let _idozito = crate::mappakezelo_felulet::Kezelo::idozito(app, beallitas, kezelo);
+    let _geometria_idozito = crate::foablak_geometria::visszaallit(app, geometria);
     crate::naplo("ablak indul");
     felulet::importalas_felulet::kezelok::esemenyhurokkal_kilepes_importtal(
         hurok,
@@ -156,9 +153,7 @@ pub(crate) fn indulas(
         kilepo_szerkeszto_munkas.as_ref(),
         Some(&kilepo_import_varakozas),
     )?;
-    if beallitas.gyorsnezo_kep.is_none() {
-        crate::foablak_geometria::ment(app, kilepo_iro.as_deref());
-    }
+    crate::foablak_geometria::ment(app.window(), kilepo_iro.as_deref());
     crate::naplo("ablak bezarva");
     Ok(())
 }
@@ -166,3 +161,7 @@ pub(crate) fn indulas(
 #[cfg(test)]
 #[path = "gyorsnezo_indulasi_ut_tesztek.rs"]
 mod gyorsnezo_indulasi_ut_tesztek;
+
+#[cfg(test)]
+#[path = "foablak_geometria_indulasi_ut_tesztek.rs"]
+mod foablak_geometria_indulasi_ut_tesztek;

@@ -34,7 +34,7 @@ export component AppWindow inherits Window {
     title: "PicaRust";
     preferred-width: 1000px;
     preferred-height: 680px;
-    min-width: 400px;
+    min-width: root.ablak-min-szelesseg;
     min-height: root.ablak-min-magassag;
     background: #ffffff;
     default-font-family: "Open Sans";
@@ -56,8 +56,8 @@ export component AppWindow inherits Window {
     in-out property <float> cella-meret: 144;
     in property <length> racs-sor-magassag: 162px;
     in property <bool> nezo-nyitva;
-    // Nyitott nézőnél a minimum a szerkesztőpanel igénye: 400 px plusz a menüsor (`Main.qml`).
-    out property <length> ablak-min-magassag: root.nezo-nyitva ? 400px + MenuAllapot.magassag : 300px;
+    // A PicasaPy mért minimuma (#1014): szélességben az alsó sáv igénye; magasságban a menüsor, a néző megnyitása után a 400 px-es panellel.
+    out property <length> ablak-min-magassag: (root.nezo-nyitva || root.nezo-volt-nyitva ? 400px : 0px) + MenuAllapot.magassag; out property <length> ablak-min-szelesseg: 1013px; property <bool> nezo-volt-nyitva;
     in property <bool> nezo-egy-kattintas-kilepes: false; in property <duration> nezo-dupla-kattintas-ido: 400ms;
     in property <bool> nezo-aktualis-video: false;
     in property <bool> nezo-rovid-allapot: false;
@@ -312,7 +312,7 @@ export component AppWindow inherits Window {
     property <bool> fomenu-nyitva: MenuAllapot.nyitott >= 0 && !HelyiMenuAllapot.szoveg-menu;
     changed fomenu-nyitva => { if (self.fomenu-nyitva) { allapotsav.tovabbi-nyitva = false; KeresoAllapot.opciok-nyitva = false; billentyuk.focus(); } }
     changed nezet-menu-nyitva => { if (self.nezet-menu-nyitva) { billentyuk.focus(); } }
-    changed nezo-nyitva => { if (self.nezo-nyitva) { allapotsav.tovabbi-nyitva = false; } billentyuk.focus(); }
+    changed nezo-nyitva => { if (self.nezo-nyitva) { self.nezo-volt-nyitva = true; allapotsav.tovabbi-nyitva = false; } billentyuk.focus(); }
     property <bool> idorend-nyitva: IdorendAllapot.nyitva;
     changed idorend-nyitva => { if (self.idorend-nyitva) { billentyuk.focus(); } }
     property <bool> diavetites-nyitva: DiavetitesAllapot.nyitva; changed diavetites-nyitva => { if (self.diavetites-nyitva) { billentyuk.focus(); } }
