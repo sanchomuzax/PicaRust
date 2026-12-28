@@ -6,6 +6,10 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.128.0] - 2026-12-28
+
+- A kereső a képfeliratban, a címkékben, az albumok nevében és a felvétel dátumában is talál, ahogy a PicasaPy. A `tag:` előtag csak a címkékre szűkít, a mentett felirat pedig azonnal kereshető. (#1024)
+
 ## [0.127.0] - 2026-12-28
 
 - Nyitott szerkesztőeszköz mellett is hat a forgatás, a tükrözés és a csillag billentyűje; képaláírás és felirat gépelése közben viszont egyik sem forgatja vagy tükrözi a képet. (#987)
