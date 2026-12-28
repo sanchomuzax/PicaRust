@@ -2,13 +2,16 @@
 //! vágása. A nagyított nézet teljes felbontású képe és az 1:1 arány ebből készül, ezért a még
 //! ki nem írt módosítás is látszik. A felület szálán él, mint a beégetett felirat állapota.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
+use std::path::{Path, PathBuf};
 
 use crate::szerkeszto_vagas::rect64_dekodol;
 
 #[derive(Clone, PartialEq)]
 pub(crate) struct Megjelenitett {
     pub(crate) id: usize,
+    /// A forrásfájl: a sorszám a mappa változásakor eltolódik, az út nem.
+    pub(crate) ut: Option<PathBuf>,
     pub(crate) lanc: String,
     pub(crate) crop: Option<String>,
     /// A fájl teljes mérete, vágás előtt.
@@ -28,9 +31,40 @@ pub(crate) fn torol() {
     UTOLSO.with(|utolso| *utolso.borrow_mut() = None);
 }
 
-/// A megadott kép legutóbb kért tartalma.
-pub(crate) fn utolso(id: usize) -> Option<Megjelenitett> {
-    UTOLSO.with(|utolso| utolso.borrow().clone().filter(|m| m.id == id))
+/// A megadott kép legutóbb kért tartalma. Megnyitáskor a tár ürül, ezért a sorszám vagy az
+/// út egyezése elég.
+pub(crate) fn utolso(id: usize, ut: &Path) -> Option<Megjelenitett> {
+    UTOLSO.with(|utolso| {
+        utolso
+            .borrow()
+            .clone()
+            .filter(|m| m.id == id || m.ut.as_deref() == Some(ut))
+    })
+}
+
+/// A nézett képet átnevezték: ugyanaz a tartalom, más sorszámmal és úton.
+pub(crate) fn atnevez(id: usize, ut: &Path) {
+    UTOLSO.with(|utolso| {
+        let uj = utolso.borrow().clone().map(|m| Megjelenitett {
+            id,
+            ut: Some(ut.to_path_buf()),
+            ..m
+        });
+        *utolso.borrow_mut() = uj;
+    });
+}
+
+thread_local! {
+    static FAJL_VALTOZAT: Cell<u64> = const { Cell::new(0) };
+}
+
+/// A nézett kép fájlja megváltozott a lemezen: a belőle dekódolt kép elavult.
+pub(crate) fn fajl_valtozott() {
+    FAJL_VALTOZAT.with(|valtozat| valtozat.set(valtozat.get().wrapping_add(1)));
+}
+
+pub(crate) fn fajl_valtozat() -> u64 {
+    FAJL_VALTOZAT.with(Cell::get)
 }
 
 impl Megjelenitett {

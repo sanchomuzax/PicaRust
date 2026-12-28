@@ -14,7 +14,7 @@ use slint::{ComponentHandle, Weak};
 use super::super::allapotsor::StatusPrioritas;
 use super::super::importalas_felulet::bezarast_visszatart;
 use crate::beallitas_tar::{self, BeallitasIro};
-use crate::felulet_generalt::{ImportalasAllapot, KetkepAllapot};
+use crate::felulet_generalt::{ImportalasAllapot, KetkepAllapot, NezoNagyitasAllapot};
 use crate::mappalista_nezet::TaroltErtek;
 use crate::munkasok::Eredmeny;
 use crate::racsmodell::Allapot;
@@ -419,6 +419,13 @@ fn kepet_megnyit(k: &Kornyezet, app: &AppWindow, id: usize) {
     super::megnyitas_frissitessel(app, &k.allapot, id, &k.ki, &k.prioritas, &k.szerkeszto);
 }
 
+/// Fókuszváltáskor a PicasaPy megtartja a nagyítást, az eltolás nullázódik (futtatva mérve).
+fn fokusz_megnyitasa(k: &Kornyezet, app: &AppWindow, id: usize) {
+    let ertek = app.global::<NezoNagyitasAllapot>().get_ertek();
+    fel_megnyitasa(k, app, id);
+    app.global::<NezoNagyitasAllapot>().set_ertek(ertek);
+}
+
 /// Mód- és fókuszváltáskor (és újratöltéskor) a Kiegyenesítés nyitva marad (PicasaPy-mérés).
 fn fel_megnyitasa(k: &Kornyezet, app: &AppWindow, id: usize) {
     crate::nezo_eszkuz::eszkoz_hattervaltas_elott(app);
@@ -469,7 +476,7 @@ fn fokusz_csere(k: &Kornyezet, app: &AppWindow) {
             if k.allapot.borrow().nezett == Some(cel) {
                 super::filmszalag_frissites(app, &k.allapot);
             } else {
-                fel_megnyitasa(k, app, cel);
+                fokusz_megnyitasa(k, app, cel);
             }
         }
         Mod::Aa => {

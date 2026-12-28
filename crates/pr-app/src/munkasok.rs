@@ -36,7 +36,7 @@ pub mod picasa;
 pub(crate) mod szinindex;
 pub use crate::tipusok::{Foto, Mappa};
 pub use dia::diavetites_kep;
-pub(crate) use dia::{teljes_kep_tartalommal, teljes_mentett_kep};
+pub(crate) use dia::{teljes_forras, teljes_kep_tartalommal, teljes_mentett_kep};
 pub(crate) use kereso_szal::picasa_gyorskulcs;
 pub use kereso_szal::{indit_kereso, KeresoKeres};
 pub use nagy_kep_munkas::nagy_kep;

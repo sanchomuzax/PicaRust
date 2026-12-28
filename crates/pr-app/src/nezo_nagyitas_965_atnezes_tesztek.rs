@@ -16,12 +16,12 @@ const KEP_SZEL: f32 = 2400.0;
 const KEP_MAG: f32 = 1600.0;
 
 /// Egy megnyitott `a.png`; az első mező a próbamappát tartja életben.
-struct Nyitott {
+pub(super) struct Nyitott {
     _alap: TesztMappa,
-    proba: VagasProba,
+    pub(super) proba: VagasProba,
 }
 
-fn nyit(nev: &str, kep: &RgbImage, ini: Option<&str>) -> Result<Nyitott, String> {
+pub(super) fn nyit(nev: &str, kep: &RgbImage, ini: Option<&str>) -> Result<Nyitott, String> {
     let alap = TesztMappa::uj(nev)?;
     let mappa = alap.0.join("album");
     std::fs::create_dir_all(&mappa).map_err(|hiba| hiba.to_string())?;
@@ -40,25 +40,25 @@ fn nyit(nev: &str, kep: &RgbImage, ini: Option<&str>) -> Result<Nyitott, String>
     Ok(Nyitott { _alap: alap, proba })
 }
 
-fn egyszinu(ertek: u8) -> RgbImage {
+pub(super) fn egyszinu(ertek: u8) -> RgbImage {
     RgbImage::from_pixel(2400, 1600, Rgb([ertek, ertek, ertek]))
 }
 
 /// A képterület közepe ablakkoordinátában.
-fn kozep(p: &VagasProba) -> (f32, f32) {
+pub(super) fn kozep(p: &VagasProba) -> (f32, f32) {
     (
         294.0 + p.app.get_nezo_kepterulet_szel() / 2.0,
         p.app.global::<MenuAllapot>().get_magassag() + 60.0 + p.app.get_nezo_kepterulet_mag() / 2.0,
     )
 }
 
-fn allit(p: &mut VagasProba, ertek: f32) {
+pub(super) fn allit(p: &mut VagasProba, ertek: f32) {
     p.app.global::<NezoNagyitasAllapot>().set_ertek(ertek);
     frissit(p);
 }
 
 /// A késleltetett `changed` kezelők lefuttatása és egy rajzolás.
-fn frissit(p: &mut VagasProba) {
+pub(super) fn frissit(p: &mut VagasProba) {
     for _ in 0..3 {
         slint::platform::update_timers_and_animations();
         p.kezelo.utem(&p.app);
@@ -66,7 +66,7 @@ fn frissit(p: &mut VagasProba) {
     }
 }
 
-fn ertek(p: &VagasProba) -> f32 {
+pub(super) fn ertek(p: &VagasProba) -> f32 {
     p.app.global::<NezoNagyitasAllapot>().get_ertek()
 }
 
@@ -122,7 +122,7 @@ fn ctrl_huz(p: &mut VagasProba, honnan: (f32, f32), at: (f32, f32), hova: (f32, 
     let _ = p.rajzol();
 }
 
-fn eszkozt_nyit(p: &mut VagasProba, esemeny: &str, eszkoz: &str) -> Result<(), String> {
+pub(super) fn eszkozt_nyit(p: &mut VagasProba, esemeny: &str, eszkoz: &str) -> Result<(), String> {
     p.app.invoke_szerkeszto_esemeny(esemeny.into(), 0.0);
     let eszkoz = eszkoz.to_owned();
     p.varj("az eszköz megnyitása", move |p| {

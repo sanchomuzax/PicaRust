@@ -1,22 +1,42 @@
-//! A nagyított nézet teljes felbontású képe (#932, #965): háttérszál dekódolja, a
-//! megjelenítésig a képterülethez méretezett kép látszik. A gyorsnéző a mentett képet, a
-//! rendes néző a szerkesztő legutóbbi tartalmát mutatja.
+//! A nagyított nézet teljes felbontású képe (#932, #965): háttérszál dekódolja, és a nézet
+//! méretére szűrve kicsinyíti. Egyszerre legfeljebb egy ilyen munka fut, a közben érkező
+//! kérések közül csak a legutóbbi indul utána; amíg az új készül, az előző éles kép marad
+//! kint. A gyorsnéző a mentett képet, a rendes néző a szerkesztő legutóbbi tartalmát mutatja.
 
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 
+use image::RgbImage;
 use pr_render::lanc::szoveg::SzovegBlokk;
 use pr_thumbs::belyegkep::Pixelek;
-use slint::{ComponentHandle, Image};
+use slint::{ComponentHandle, Image, Rgb8Pixel, SharedPixelBuffer};
 
 use crate::felulet_generalt::NezoNagyitasAllapot;
 use crate::nezo_megjelenitett::{self, Megjelenitett};
 use crate::racsmodell::{kep_slintbe, Allapot};
+use crate::szerkeszto::Elonezet;
 use crate::{AppWindow, GyorsNezoAllapot};
 
-/// A teljes kép, a forgatás előtti (vágott) mérettel.
-type Eredmeny = Result<(Pixelek, (u32, u32)), String>;
+/// A nézet méretére kicsinyítés célja fizikai képpontban.
+type Cel = (u32, u32);
+
+/// A kész háttérmunka.
+enum Keszult {
+    /// A teljes kép a forgatás előtti (vágott) méretével, és ha kell, kicsinyítve is.
+    Teljes {
+        kep: Pixelek,
+        meret: (u32, u32),
+        kicsi: Option<(Cel, Pixelek)>,
+        forras: Elonezet,
+    },
+    Kicsi {
+        cel: Cel,
+        kep: Pixelek,
+    },
+}
+
+type Eredmeny = Result<Keszult, String>;
 
 /// A szerkesztett tartalom; változásakor a teljes kép elavul.
 #[derive(Clone, PartialEq)]
@@ -32,65 +52,75 @@ struct Tartalom {
 struct Kulcs {
     kep: PathBuf,
     forgatas: u8,
+    /// A fájl változata: a lemezen megváltozott kép újra dekódolódik.
+    valtozat: u64,
     tartalom: Option<Tartalom>,
+}
+
+impl Kulcs {
+    fn ugyanaz_a_fajl(&self, masik: &Self) -> bool {
+        self.kep == masik.kep && self.valtozat == masik.valtozat
+    }
+
+    /// Ugyanaz a fájl ugyanúgy forgatva: a régi tartalmú éles kép a következőig kint maradhat.
+    fn ugyanaz_a_kep(&self, masik: &Self) -> bool {
+        self.ugyanaz_a_fajl(masik)
+            && self.forgatas == masik.forgatas
+            && self.tartalom.is_some() == masik.tartalom.is_some()
+    }
+
+    /// A `self` kulcsú kép mutatható-e a `kert` kérés helyett. Illesztett nézetben a teljes
+    /// kép nem látszik, ezért ott csak a pontos egyezés marad meg.
+    fn illik(&self, kert: Option<&Self>, nagyitva: bool) -> bool {
+        kert.is_some_and(|kert| kert == self || (nagyitva && self.ugyanaz_a_kep(kert)))
+    }
+}
+
+/// A kint lévő teljes kép.
+struct Kesz {
+    kulcs: Kulcs,
+    /// Forgatás előtti (vágott) méret.
+    meret: (i32, i32),
+    /// A kitett kicsinyített kép célja.
+    kicsi: Option<Cel>,
 }
 
 #[derive(Default)]
 pub(super) struct TeljesKep {
-    /// A kint lévő teljes kép kulcsa és forgatás előtti mérete.
-    kesz: Option<(Kulcs, (i32, i32))>,
-    /// Legfeljebb egy dekódolás képenként: a csúszka húzása nem indít újabb szálakat.
+    kesz: Option<Kesz>,
+    /// Legfeljebb egy háttérmunka: a fogadóját nem dobjuk el, így nem halmozódnak a szálak.
     varo: Option<(Kulcs, Receiver<Eredmeny>)>,
     /// Az olvashatatlannak bizonyult kérés nem indul újra.
     hibas: Option<Kulcs>,
+    /// A dekódolt forrás: a csúszka és a retusálás nem olvassa újra a fájlt.
+    forras: Option<(Kulcs, Elonezet)>,
 }
 
 impl TeljesKep {
-    /// Ütemenként: az elavult kép eldobása, nagyításkor a kérés, a kész kép átvétele.
+    /// Ütemenként: az elavult kép eldobása, a kész munka átvétele, nagyításkor a következő.
     pub(super) fn utem(&mut self, app: &AppWindow, allapot: &RefCell<Allapot>) {
         let gyorskep = app.global::<GyorsNezoAllapot>();
         let gyors = gyorskep.get_aktiv();
         let megjelenitett = (!gyors && app.get_nezo_nyitva())
-            .then(|| allapot.borrow().nezo_horgony())
-            .flatten()
-            .and_then(nezo_megjelenitett::utolso);
+            .then(|| latott(allapot))
+            .flatten();
         let kert = kert_kulcs(app, allapot, gyors, megjelenitett.as_ref());
-        if self
-            .kesz
-            .as_ref()
-            .is_some_and(|(kulcs, _)| Some(kulcs) != kert.as_ref())
-        {
-            self.kesz = None;
-            gyorskep.set_teljes_kep(Image::default());
-        }
-        // más képnél a futó dekódolás eldobható, ugyanannál kivárjuk
-        if self
-            .varo
-            .as_ref()
-            .is_some_and(|(kulcs, _)| kert.as_ref().is_none_or(|uj| uj.kep != kulcs.kep))
-        {
-            self.varo = None;
-        }
-        self.atvesz(&gyorskep, kert.as_ref());
         let nagyitva = if gyors {
             gyorskep.get_nagyitas() > 0.0
         } else {
             app.global::<NezoNagyitasAllapot>().get_ertek() > 0.0
         };
-        if nagyitva && self.varo.is_none() {
-            let kesz = self.kesz.as_ref().map(|(kulcs, _)| kulcs);
-            if let Some(kulcs) =
-                kert.filter(|kulcs| kesz != Some(kulcs) && self.hibas.as_ref() != Some(kulcs))
-            {
-                self.varo = Some((kulcs.clone(), betoltes(kulcs)));
-            }
+        self.elavultat_eldob(&gyorskep, kert.as_ref(), nagyitva);
+        self.atvesz(&gyorskep, kert.as_ref(), nagyitva);
+        if let Some(kulcs) = kert.filter(|_| nagyitva) {
+            self.kovetkezot_indit(app, &gyorskep, kulcs);
         }
         // Az 1:1 mércéje a vágás utáni méret. Ütemenként írjuk, mert az átméretezés utáni
         // újradekódolás a vágatlan fájlméretet teszi vissza.
         let meret = self
             .kesz
             .as_ref()
-            .map(|(_, meret)| *meret)
+            .map(|kesz| kesz.meret)
             .or_else(|| megjelenitett.map(|m| egesz_meret(m.vagott_meret())));
         if let Some((szel, mag)) = meret {
             gyorskep.set_fajl_szel(szel);
@@ -98,33 +128,127 @@ impl TeljesKep {
         }
     }
 
-    /// A megérkezett kép átvétele; az időközben elavultat eldobja.
-    fn atvesz(&mut self, gyorskep: &GyorsNezoAllapot<'_>, kert: Option<&Kulcs>) {
-        let Some((kulcs, valasz)) = self.varo.as_ref() else {
+    fn elavultat_eldob(
+        &mut self,
+        gyorskep: &GyorsNezoAllapot<'_>,
+        kert: Option<&Kulcs>,
+        nagyitva: bool,
+    ) {
+        if self
+            .kesz
+            .as_ref()
+            .is_some_and(|kesz| !kesz.kulcs.illik(kert, nagyitva))
+        {
+            self.kesz = None;
+            gyorskep.set_teljes_kep(Image::default());
+            gyorskep.set_kicsinyitett_kep(Image::default());
+        }
+        // a dekódolt forrás csak nagyítva, ugyanahhoz a fájlhoz foglal memóriát
+        self.forras = self
+            .forras
+            .take()
+            .filter(|(regi, _)| nagyitva && kert.is_some_and(|kert| regi.ugyanaz_a_fajl(kert)));
+    }
+
+    /// A megérkezett kép átvétele; az időközben elavultat eldobja. A közbenső tartalom képe
+    /// is kikerül, ha ugyanaz a kép: a következő munka hozza a legutóbbit.
+    fn atvesz(&mut self, gyorskep: &GyorsNezoAllapot<'_>, kert: Option<&Kulcs>, nagyitva: bool) {
+        let Some((kulcs, valasz)) = self.varo.take() else {
             return;
         };
         match valasz.try_recv() {
-            Ok(Ok((pixelek, meret))) => {
-                if Some(kulcs) == kert {
-                    self.kesz = Some((kulcs.clone(), egesz_meret(meret)));
-                    gyorskep.set_teljes_kep(kep_slintbe(&pixelek));
+            Err(TryRecvError::Empty) => self.varo = Some((kulcs, valasz)),
+            Ok(Ok(Keszult::Teljes {
+                kep,
+                meret,
+                kicsi,
+                forras,
+            })) => {
+                self.forras = Some((kulcs.clone(), forras));
+                if kulcs.illik(kert, nagyitva) {
+                    gyorskep.set_teljes_kep(kep_slintbe(&kep));
+                    let cel = kicsi.as_ref().map(|(cel, _)| *cel);
+                    gyorskep.set_kicsinyitett_kep(
+                        kicsi.map_or_else(Image::default, |(_, kicsi)| kep_slintbe(&kicsi)),
+                    );
+                    self.kesz = Some(Kesz {
+                        kulcs,
+                        meret: egesz_meret(meret),
+                        kicsi: cel,
+                    });
                 }
-                self.varo = None;
+            }
+            Ok(Ok(Keszult::Kicsi { cel, kep })) => {
+                if let Some(kesz) = self.kesz.as_mut().filter(|kesz| kesz.kulcs == kulcs) {
+                    kesz.kicsi = Some(cel);
+                    gyorskep.set_kicsinyitett_kep(kep_slintbe(&kep));
+                }
             }
             Ok(Err(hiba)) => {
                 crate::naplo(&format!(
                     "nagyított nézet: a teljes kép nem olvasható: {hiba}"
                 ));
-                self.hibas = Some(kulcs.clone());
-                self.varo = None;
+                self.hibas = Some(kulcs);
             }
-            Err(TryRecvError::Disconnected) => self.varo = None,
-            Err(TryRecvError::Empty) => {}
+            Err(TryRecvError::Disconnected) => self.hibas = Some(kulcs),
+        }
+    }
+
+    /// A legutóbbi kéréshez hiányzó munka indítása: a teljes kép, vagy csak a nézet méretére
+    /// kicsinyítése.
+    fn kovetkezot_indit(&mut self, app: &AppWindow, gyorskep: &GyorsNezoAllapot<'_>, kulcs: Kulcs) {
+        let cel = kirajzolt_meret(app);
+        let Some(kesz) = self.kesz.as_mut().filter(|kesz| kesz.kulcs == kulcs) else {
+            if self.varo.is_none() && self.hibas.as_ref() != Some(&kulcs) {
+                let forras = self
+                    .forras
+                    .as_ref()
+                    .filter(|(regi, _)| regi.ugyanaz_a_fajl(&kulcs))
+                    .map(|(_, forras)| forras.clone());
+                self.varo = Some((kulcs.clone(), teljes_kep(kulcs, forras, cel)));
+            }
+            return;
+        };
+        let teljes = gyorskep.get_teljes_kep();
+        let meret = teljes.size();
+        match cel.filter(|cel| cel.0 < meret.width && cel.1 < meret.height) {
+            // nagyításkor a teljes kép képpontjai kellenek
+            None => {
+                if kesz.kicsi.take().is_some() {
+                    gyorskep.set_kicsinyitett_kep(Image::default());
+                }
+            }
+            Some(cel) if kesz.kicsi != Some(cel) && self.varo.is_none() => {
+                if let Some(puffer) = teljes.to_rgb8() {
+                    self.varo = Some((kulcs, kicsinyites(puffer, cel)));
+                }
+            }
+            Some(_) => {}
         }
     }
 }
 
-/// A most látszó kép kulcsa; videón, szerkesztőeszköz mellett és betöltés előtt nincs.
+/// A nagyított kép kirajzolt mérete fizikai képpontban.
+fn kirajzolt_meret(app: &AppWindow) -> Option<Cel> {
+    let nagyitas = app.global::<NezoNagyitasAllapot>();
+    let arany = app.window().scale_factor();
+    let oldal = |hossz: f32| (hossz * arany).round().max(0.0) as u32;
+    let cel = (
+        oldal(nagyitas.get_rajz_szel()),
+        oldal(nagyitas.get_rajz_mag()),
+    );
+    (cel.0 > 0 && cel.1 > 0).then_some(cel)
+}
+
+/// A rendes néző képén a szerkesztő legutóbb kért tartalma.
+fn latott(allapot: &RefCell<Allapot>) -> Option<Megjelenitett> {
+    let id = allapot.borrow().nezo_horgony()?;
+    let (ut, _) = super::nezo_adat(allapot)?;
+    nezo_megjelenitett::utolso(id, &ut)
+}
+
+/// A most látszó kép kulcsa; videón és betöltés előtt nincs. Nyitott szerkesztőeszköznél is
+/// a teljes kép látszik, a függőben lévő folttal és a felirattal együtt.
 fn kert_kulcs(
     app: &AppWindow,
     allapot: &RefCell<Allapot>,
@@ -141,9 +265,6 @@ fn kert_kulcs(
     let tartalom = if gyors {
         None
     } else {
-        if !app.get_szerkeszto_allapot().aktiv_eszkoz.is_empty() {
-            return None;
-        }
         let m = megjelenitett?;
         Some(Tartalom {
             lanc: m.lanc.clone(),
@@ -154,6 +275,7 @@ fn kert_kulcs(
     Some(Kulcs {
         kep,
         forgatas: app.get_nezo_forgatas().rem_euclid(4) as u8,
+        valtozat: nezo_megjelenitett::fajl_valtozat(),
         tartalom,
     })
 }
@@ -163,25 +285,137 @@ fn egesz_meret((szel, mag): (u32, u32)) -> (i32, i32) {
     (egesz(szel), egesz(mag))
 }
 
-fn betoltes(kulcs: Kulcs) -> Receiver<Eredmeny> {
+fn hatterben(munka: impl FnOnce() -> Eredmeny + Send + 'static) -> Receiver<Eredmeny> {
     let (ki, be) = mpsc::channel();
-    std::thread::spawn(move || {
-        let Kulcs {
-            kep,
-            forgatas,
-            tartalom,
-        } = kulcs;
-        let eredmeny = match tartalom {
+    std::thread::spawn(move || drop(ki.send(munka())));
+    be
+}
+
+/// A kép teljes felbontásban, a nézet méretére szűrt változatával együtt: a kettő egyszerre
+/// kerül ki, így nem villan fel a recés kicsinyítés.
+fn teljes_kep(kulcs: Kulcs, forras: Option<Elonezet>, cel: Option<Cel>) -> Receiver<Eredmeny> {
+    hatterben(move || {
+        #[cfg(test)]
+        let _meres = horog::indul(&kulcs.kep);
+        let forras = match forras {
+            Some(forras) => forras,
+            None => crate::munkasok::teljes_forras(&kulcs.kep)?,
+        };
+        let (kep, meret) = match &kulcs.tartalom {
             Some(t) => crate::munkasok::teljes_kep_tartalommal(
-                &kep,
-                forgatas,
+                &forras,
+                kulcs.forgatas,
                 &t.lanc,
                 t.crop.as_deref(),
                 &t.blokkok,
             ),
-            None => crate::munkasok::teljes_mentett_kep(&kep, forgatas),
+            None => crate::munkasok::teljes_mentett_kep(&forras, &kulcs.kep, kulcs.forgatas),
         };
-        drop(ki.send(eredmeny));
-    });
-    be
+        let (kep, kicsi) = match cel {
+            Some(cel) => {
+                let (kep, kicsi) = kicsinyit(kep, cel)?;
+                (kep, kicsi.map(|kicsi| (cel, kicsi)))
+            }
+            None => (kep, None),
+        };
+        Ok(Keszult::Teljes {
+            kep,
+            meret,
+            kicsi,
+            forras,
+        })
+    })
+}
+
+/// A már kint lévő teljes kép újra kicsinyítése, például a csúszka mozgatásakor.
+fn kicsinyites(puffer: SharedPixelBuffer<Rgb8Pixel>, cel: Cel) -> Receiver<Eredmeny> {
+    hatterben(move || {
+        let kep = Pixelek {
+            szel: puffer.width(),
+            mag: puffer.height(),
+            rgb: puffer.as_bytes().to_vec(),
+        };
+        match kicsinyit(kep, cel)?.1 {
+            Some(kep) => Ok(Keszult::Kicsi { cel, kep }),
+            None => Err("a kicsinyítés célja nem kisebb a képnél".to_owned()),
+        }
+    })
+}
+
+/// Visszaadja a képet, és ha a cél kisebb nála, háromszögszűrővel kicsinyített változatát,
+/// ahogy a `nezo_kijelzo` (a rajzoló simítás nélkül méretez).
+fn kicsinyit(kep: Pixelek, (szel, mag): Cel) -> Result<(Pixelek, Option<Pixelek>), String> {
+    if szel >= kep.szel || mag >= kep.mag {
+        return Ok((kep, None));
+    }
+    let forras = RgbImage::from_raw(kep.szel, kep.mag, kep.rgb)
+        .ok_or_else(|| "a kép puffere hiányos".to_owned())?;
+    let kicsi = pr_render::kepernyo_meret::kicsinyit_triangle(&forras, szel, mag);
+    Ok((Pixelek::from(forras), Some(Pixelek::from(kicsi))))
+}
+
+/// A próbák ezzel számolják és tartják fel a dekódolásokat (képenként, hogy a párhuzamos
+/// próbák ne zavarják egymást).
+#[cfg(test)]
+pub(crate) mod horog {
+    use std::collections::BTreeMap;
+    use std::path::{Path, PathBuf};
+    use std::sync::Mutex;
+    use std::time::{Duration, Instant};
+
+    #[derive(Default, Clone, Copy)]
+    pub(crate) struct Allas {
+        pub(crate) indult: usize,
+        pub(crate) csucs: usize,
+        futo: usize,
+        zarva: bool,
+    }
+
+    static ALLASOK: Mutex<BTreeMap<PathBuf, Allas>> = Mutex::new(BTreeMap::new());
+
+    fn modosit<T>(ut: &Path, mit: impl FnOnce(&mut Allas) -> T) -> Option<T> {
+        ALLASOK
+            .lock()
+            .ok()
+            .map(|mut allasok| mit(allasok.entry(ut.to_path_buf()).or_default()))
+    }
+
+    pub(crate) fn allas(ut: &Path) -> Allas {
+        modosit(ut, |allas| *allas).unwrap_or_default()
+    }
+
+    /// A számlálók nullázása; `zarva` esetén a dekódolások a `nyit` hívásig állnak.
+    pub(crate) fn ujra(ut: &Path, zarva: bool) {
+        modosit(ut, |allas| {
+            allas.indult = 0;
+            allas.csucs = allas.futo;
+            allas.zarva = zarva;
+        });
+    }
+
+    pub(crate) fn nyit(ut: &Path) {
+        modosit(ut, |allas| allas.zarva = false);
+    }
+
+    pub(super) struct Meres(PathBuf);
+
+    pub(super) fn indul(ut: &Path) -> Meres {
+        modosit(ut, |allas| {
+            allas.indult += 1;
+            allas.futo += 1;
+            allas.csucs = allas.csucs.max(allas.futo);
+        });
+        // egy elfelejtett zár sem akaszthatja meg a próbasort
+        let hatarido = Instant::now() + Duration::from_secs(60);
+        while allas(ut).zarva && Instant::now() < hatarido {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        Meres(ut.to_path_buf())
+    }
+
+    impl Drop for Meres {
+        fn drop(&mut self) {
+            modosit(&self.0, |allas| allas.futo -= 1);
+        }
+    }
 }

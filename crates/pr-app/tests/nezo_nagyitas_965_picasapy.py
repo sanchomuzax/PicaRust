@@ -15,6 +15,49 @@ sys.dont_write_bytecode = True
 REPO = Path(__file__).resolve().parents[1]
 MAGASSAGOK = (675, 680, 685)
 ALLAPOTOK = (("illesztett", 0.0), ("tenyleges", 0.5), ("400", 1.0))
+# a képterületnél nagyobb minta: illesztés és 100% között kicsinyítve látszik
+NAGY_ALLAPOTOK = (("koztes", 0.25), ("tenyleges", 0.5))
+
+
+def _nagy_minta(ut: Path) -> None:
+    """1800x1200-as, lágy átmenetes, alakzatos minta; a Rust-próba is ezt olvassa."""
+    if ut.is_file():
+        return
+    from PIL import Image, ImageDraw
+
+    szel, mag = 1800, 1200
+    atmenet = Image.linear_gradient("L").resize((szel, mag))
+    kep = Image.merge(
+        "RGB",
+        (atmenet, atmenet.transpose(Image.Transpose.FLIP_TOP_BOTTOM), Image.new("L", (szel, mag), 120)),
+    )
+    rajz = ImageDraw.Draw(kep)
+    for i in range(12):
+        x, y = 90 + i * 140, 160 + (i % 4) * 230
+        rajz.ellipse((x, y, x + 170, y + 170), fill=(230, 60 + i * 15, 40), outline=(20, 20, 20), width=8)
+        rajz.rectangle((x + 40, y + 200, x + 150, y + 260), fill=(30, 120 + i * 10, 220))
+    for x in range(0, szel, 120):
+        rajz.line((x, 0, x + 300, mag), fill=(245, 245, 245), width=6)
+    kep.save(ut, quality=92)
+
+
+def _minta_az_index_ele(minta: Path) -> None:
+    """A fixture az indexet a saját 320x160-as a.jpg-jéből építi.
+
+    A nagy mintának már az indexelés előtt a helyén kell lennie, különben a
+    PicasaPy a régi méretből számolja a 100%-ot, és a képkocka hamis.
+    """
+    from support import jpeg_factory  # type: ignore[import-not-found]
+
+    eredeti = jpeg_factory.make_jpeg
+
+    def keszit(ut, *args, **kwargs):
+        if Path(ut).name == "a.jpg":
+            shutil.copyfile(minta, ut)
+            return ut
+        return eredeti(ut, *args, **kwargs)
+
+    jpeg_factory.make_jpeg = keszit
 
 
 def _conftest(picasapy: Path, checkout: Path):
@@ -57,7 +100,7 @@ def _varj(app, leiras: str, feltetel) -> None:
 
 
 def _kepkockak(
-    picasapy: Path, checkout: Path, munka: Path, kimenet: Path, reszletes: bool
+    picasapy: Path, checkout: Path, munka: Path, kimenet: Path, reszletes: bool, nagy: bool
 ) -> None:
     os.environ["PICASAPY_ROOT"] = str(picasapy)
     os.environ["QT_QPA_PLATFORM"] = "offscreen"
@@ -77,14 +120,18 @@ def _kepkockak(
     conftest = _conftest(picasapy, checkout)
     fixture_munka = munka / "fixture"
     fixture_munka.mkdir(parents=True, exist_ok=True)
-    minta = (
-        REPO / "referencia" / "picasapy-nezo-nagyitas-965" / "minta-reszletes.jpg"
-        if reszletes
-        else None
-    )
+    mintak = REPO / "referencia" / "picasapy-nezo-nagyitas-965"
+    minta = mintak / "minta-reszletes.jpg" if reszletes else None
+    if nagy:
+        minta = mintak / "minta-nagy.jpg"
+        _nagy_minta(minta)
+    magassagok = (680,) if nagy else MAGASSAGOK
+    allapotok = NAGY_ALLAPOTOK if nagy else ALLAPOTOK
+    if nagy:
+        _minta_az_index_ele(minta)
     alkalmazas = conftest._build_qml_app(qt_app, fixture_munka)
     window, _controller, _library, _engine = next(alkalmazas)
-    if minta is not None:
+    if minta is not None and not nagy:
         shutil.copyfile(minta, fixture_munka / "kepek" / "a.jpg")
     geometria = []
     try:
@@ -96,7 +143,7 @@ def _kepkockak(
         kep = window.findChild(QObject, "viewerImage")
         if gyoker is None or kep is None:
             raise RuntimeError("a PicasaPy képnézője nem található")
-        for magassag in MAGASSAGOK:
+        for magassag in magassagok:
             window.resize(1000, magassag)
             _varj(
                 qt_app,
@@ -139,17 +186,24 @@ def _kepkockak(
                 f"tenyleges={tenyleges.x()},{tenyleges.y()},{tenyleges.width()}x{tenyleges.height()}; "
                 f"csuszka={csuszka_pont.x():.0f},{csuszka_pont.y():.0f},{csuszka.width():.0f}x{csuszka.height():.0f}"
             )
-            for allapot, ertek in ALLAPOTOK:
+            for allapot, ertek in allapotok:
                 gyoker.setProperty("zoomValue", ertek)
                 _varj(qt_app, f"{allapot} zoom", lambda: gyoker.property("zoomValue") == ertek)
+                if nagy and gyoker.property("valodiSzelesseg") != 1800:
+                    raise RuntimeError("a PicasaPy indexe nem a nagy minta méretét ismeri")
                 kepkocka = window.grabWindow()
-                for suffix, terulet in (("kep", kep_terulet), ("vezerlok", vezerlo_terulet)):
+                reszek = [("kep", kep_terulet)]
+                if not nagy:
+                    reszek.append(("vezerlok", vezerlo_terulet))
+                for suffix, terulet in reszek:
                     x, y, szel, mag = terulet
-                    elo = "reszletes-" if reszletes else ""
+                    elo = "nagy-" if nagy else "reszletes-" if reszletes else ""
                     kepkocka.copy(x, y, szel, mag).save(
                         str(kimenet / f"{magassag}-{elo}{allapot}-{suffix}.png")
                     )
         geometria_nev = "geometria-reszletes.txt" if reszletes else "geometria.txt"
+        if nagy:
+            geometria_nev = "geometria-nagy.txt"
         (kimenet / geometria_nev).write_text(
             "\n".join(geometria) + "\n", encoding="utf-8"
         )
@@ -173,6 +227,7 @@ def main() -> None:
     parser.add_argument("--munka", type=Path, required=True)
     parser.add_argument("--kimenet", type=Path, default=REPO / "referencia" / "picasapy-nezo-nagyitas-965")
     parser.add_argument("--reszletes", action="store_true", help="mintázatos képpel készít képkockákat")
+    parser.add_argument("--nagy", action="store_true", help="a képterületnél nagyobb képpel mér")
     args = parser.parse_args()
     if not args.picasapy.is_dir():
         raise SystemExit(f"PicasaPy-forrás nem található: {args.picasapy}")
@@ -182,7 +237,7 @@ def main() -> None:
         shutil.rmtree(args.munka)
     args.munka.mkdir(parents=True)
     args.kimenet.mkdir(parents=True, exist_ok=True)
-    _kepkockak(args.picasapy, args.checkout, args.munka, args.kimenet, args.reszletes)
+    _kepkockak(args.picasapy, args.checkout, args.munka, args.kimenet, args.reszletes, args.nagy)
 
 
 if __name__ == "__main__":

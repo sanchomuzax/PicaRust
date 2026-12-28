@@ -26,7 +26,13 @@ export component NezoNagyitasVezerlo inherits Rectangle {
         fit-ta := TouchArea {
             width: parent.width;
             height: parent.height;
-            clicked => { NezoNagyitasAllapot.illeszt(); }
+            // lenyomásra hat, ahogy a PicasaPy gombja (`onPressed`)
+            pointer-event(esemeny) => {
+                if (esemeny.kind == PointerEventKind.down
+                    && esemeny.button == PointerEventButton.left) {
+                    NezoNagyitasAllapot.illeszt();
+                }
+            }
         }
         if fit-ta.has-hover: Eszkoztipp {
             x: clamp(root.x + 18px - self.width / 2, 0px, root.ablak-szel - self.width) - root.x;
@@ -51,7 +57,13 @@ export component NezoNagyitasVezerlo inherits Rectangle {
         tenyleges-ta := TouchArea {
             width: parent.width;
             height: parent.height;
-            clicked => { NezoNagyitasAllapot.tenyleges-meret(); }
+            // lenyomásra hat, ahogy a PicasaPy gombja (`onPressed`)
+            pointer-event(esemeny) => {
+                if (esemeny.kind == PointerEventKind.down
+                    && esemeny.button == PointerEventButton.left) {
+                    NezoNagyitasAllapot.tenyleges-meret();
+                }
+            }
         }
         if tenyleges-ta.has-hover: Eszkoztipp {
             x: clamp(root.x + 55px - self.width / 2, 0px, root.ablak-szel - self.width) - root.x;

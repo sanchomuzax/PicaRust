@@ -409,3 +409,6 @@ mod meres;
 
 #[path = "nezo_nagyitas_965_atnezes_tesztek.rs"]
 mod atnezes;
+
+#[path = "nezo_nagyitas_965_lelet_tesztek.rs"]
+mod lelet;

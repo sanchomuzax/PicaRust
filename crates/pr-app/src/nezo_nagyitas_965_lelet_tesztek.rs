@@ -1,0 +1,446 @@
+//! A #965 utolsó független leletének pontjai (1.1-1.3, 1.5-1.7, 3.1, 3.3), valódi
+//! eseményekkel és a kirajzolt képpontokkal.
+
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use image::{ImageFormat, Rgb, RgbImage};
+use slint::platform::{PointerEventButton, WindowEvent};
+use slint::{ComponentHandle, Image, LogicalPosition, Rgb8Pixel, SharedPixelBuffer};
+
+use super::atnezes::{allit, egyszinu, ertek, eszkozt_nyit, frissit, kozep, nyit};
+use super::{foto_iras, kulon_slint_szal, VagasProba};
+use crate::felulet_generalt::{MenuAllapot, NezoNagyitasAllapot};
+use crate::gyorsnezo_932::horog;
+use crate::kepernyokep::racs_tesztek::TesztMappa;
+use crate::GyorsNezoAllapot;
+
+/// 1 képpont széles fekete-fehér csíkok: a kicsinyítés és a méretezés minden hibája látszik.
+fn csikos() -> RgbImage {
+    RgbImage::from_fn(2400, 1600, |x, _| {
+        let ertek = if x % 2 == 0 { 0 } else { 255 };
+        Rgb([ertek, ertek, ertek])
+    })
+}
+
+/// Minden képpont a helyét kódolja: a rajzolt képpont egyetlen forráspont lehet.
+fn egyedi() -> RgbImage {
+    RgbImage::from_fn(2400, 1600, |x, y| {
+        Rgb([
+            (x % 256) as u8,
+            (y % 256) as u8,
+            (((x / 256) << 4) | (y / 256)) as u8,
+        ])
+    })
+}
+
+/// A képterület bal felső sarka és mérete ablakkoordinátában.
+fn terulet(p: &VagasProba) -> (f32, f32, f32, f32) {
+    (
+        294.0,
+        p.app.global::<MenuAllapot>().get_magassag() + 60.0,
+        p.app.get_nezo_kepterulet_szel(),
+        p.app.get_nezo_kepterulet_mag(),
+    )
+}
+
+/// Megvárja, hogy a 20 ms-os ütemek és a háttérszálak lefussanak.
+fn telik(p: &mut VagasProba, ms: u64) {
+    for _ in 0..ms / 10 {
+        std::thread::sleep(Duration::from_millis(10));
+        slint::platform::update_timers_and_animations();
+        p.kezelo.utem(&p.app);
+    }
+    frissit(p);
+}
+
+/// A képterület közepe fölötti sor 40 képpontja.
+fn sor_minta(p: &mut VagasProba) -> Vec<u8> {
+    let (x, y) = kozep(p);
+    let kep = p.rajzol();
+    (0..40)
+        .map(|i| kep.get_pixel(x as u32 - 20 + i, y as u32 - 60).0[0])
+        .collect()
+}
+
+/// Az 1 képpontos csíkok a rajzolt képen is 1 képpontosak.
+fn eles(p: &mut VagasProba) -> bool {
+    sor_minta(p)
+        .windows(2)
+        .all(|par| par[0].abs_diff(par[1]) > 200)
+}
+
+/// A kicsinyített csíkok szürkék: nincs tiszta fekete és fehér képpont (recésedés).
+fn szurt(p: &mut VagasProba) -> bool {
+    sor_minta(p).iter().all(|v| (40..=215).contains(v))
+}
+
+fn teljes_szel(p: &VagasProba) -> u32 {
+    p.app
+        .global::<GyorsNezoAllapot>()
+        .get_teljes_kep()
+        .size()
+        .width
+}
+
+/// A legvilágosabb és a legsötétebb érték különbsége.
+fn szoras(minta: &[u8]) -> u8 {
+    let (also, felso) = minta
+        .iter()
+        .fold((u8::MAX, u8::MIN), |(a, f), &v| (a.min(v), f.max(v)));
+    felso.saturating_sub(also)
+}
+
+/// A teljes kép egy képpontjának vörös értéke.
+fn teljes_keppont(p: &VagasProba, x: u32, y: u32) -> Option<u8> {
+    let kep = p.app.global::<GyorsNezoAllapot>().get_teljes_kep();
+    let puffer = kep.to_rgb8()?;
+    let hely = (y as usize) * (puffer.width() as usize) + (x as usize);
+    puffer.as_slice().get(hely).map(|keppont| keppont.r)
+}
+
+fn nezett_ut(p: &VagasProba) -> Result<PathBuf, String> {
+    let allapot = p.kezelo.allapot.borrow();
+    allapot
+        .nezett
+        .and_then(|id| allapot.fotok.get(id).map(|foto| foto.ut.clone()))
+        .ok_or_else(|| "nincs nézett kép".to_owned())
+}
+
+/// A nézőt a megadott képpel, a teljes kép kezelőjével együtt nyitja meg.
+fn nyit_mappat(mappa: &Path, nev: &str, kep: &RgbImage) -> Result<VagasProba, String> {
+    let foto = foto_iras(&mappa.join(nev), kep, ImageFormat::Png)?;
+    let mut proba = VagasProba::uj_merettel(mappa, &[foto], 1000, 680)?;
+    crate::nezo_kijelzo::bekot(&proba.app);
+    if !proba.kezelo.nyiss_nezot(&proba.app, 0) {
+        return Err("a próbakép nem nyílt meg".to_owned());
+    }
+    proba.varj("a kép megnyitása", |p| {
+        p.kezelo.szerkeszto.borrow().eredeti().is_some()
+    })?;
+    Ok(proba)
+}
+
+#[test]
+fn tdd965_nyitott_eszkoznel_a_nagyitott_kep_eles() -> Result<(), String> {
+    for (esemeny, eszkoz) in [
+        ("retouch", "retouch"),
+        ("redeye-enter", "redeye"),
+        ("text", "text"),
+    ] {
+        kulon_slint_szal(move || {
+            let mut n = nyit(&format!("965-lelet-eles-{eszkoz}"), &csikos(), None)?;
+            let p = &mut n.proba;
+            let _orzo = crate::gyorsnezo_932::bekot(&p.app, &p.kezelo.allapot, &p.kezelo.modell);
+            eszkozt_nyit(p, esemeny, eszkoz)?;
+            allit(p, 0.5);
+            p.varj(&format!("{eszkoz}: a teljes kép"), |p| {
+                teljes_szel(p) == 2400
+            })?;
+            telik(p, 100);
+            assert!(
+                eles(p),
+                "{eszkoz}: a nagyított kép éles: {:?}",
+                sor_minta(p)
+            );
+            Ok(())
+        })?;
+    }
+    Ok(())
+}
+
+#[test]
+fn tdd965_nyitott_eszkoznel_a_fuggoben_levo_folt_az_eles_kepen_latszik() -> Result<(), String> {
+    // bal fele sima, jobb fele 4 képpontos csíkos: a folt (Poisson-keverés) a mintázatot viszi át
+    let kep = RgbImage::from_fn(2400, 1600, |x, _| {
+        let ertek = match x {
+            0..1200 => 120,
+            _ if (x / 4) % 2 == 0 => 60,
+            _ => 180,
+        };
+        Rgb([ertek, ertek, ertek])
+    });
+    let mut n = nyit("965-lelet-folt", &kep, None)?;
+    let p = &mut n.proba;
+    let _orzo = crate::gyorsnezo_932::bekot(&p.app, &p.kezelo.allapot, &p.kezelo.modell);
+    eszkozt_nyit(p, "retouch", "retouch")?;
+    allit(p, 0.5);
+    p.varj("a teljes kép", |p| teljes_szel(p) == 2400)?;
+    let (x0, y0, szel, mag) = terulet(p);
+    let (cx, cy) = kozep(p);
+    // a kép oszlopa és sora a (cx - 100, cy) ablakpontban
+    let oszlop = (cx - 100.0 - x0 - ((szel - 2400.0) / 2.0).round()) as u32;
+    let sor = (cy - y0 - ((mag - 1600.0) / 2.0).round()) as u32;
+    let teljes_szoras = move |p: &VagasProba| {
+        let minta: Option<Vec<u8>> = (0..16)
+            .map(|i| teljes_keppont(p, oszlop - 8 + i, sor))
+            .collect();
+        minta.map(|minta| szoras(&minta))
+    };
+    assert_eq!(teljes_szoras(p), Some(0), "a cél a folt előtt sima");
+
+    p.kattint(cx - 100.0, cy);
+    frissit(p);
+    assert!(
+        p.app.get_szerkeszto_allapot().retouch_cel_van,
+        "cél kijelölve"
+    );
+    p.kattint(cx + 100.0, cy);
+    p.varj("a folt mintázata az éles képen", move |p| {
+        teljes_szoras(p).is_some_and(|szoras| szoras > 50)
+    })?;
+    telik(p, 100);
+    let rajz = p.rajzol();
+    let latott: Vec<u8> = (0..16)
+        .map(|i| rajz.get_pixel(cx as u32 - 108 + i, cy as u32).0[0])
+        .collect();
+    assert!(szoras(&latott) > 50, "a folt a kirajzolt képen: {latott:?}");
+    Ok(())
+}
+
+#[test]
+fn tdd965_egyszerre_egy_dekodolas_es_a_regi_eles_kep_marad() -> Result<(), String> {
+    let mut n = nyit("965-lelet-egy-dekodolas", &egyszinu(40), None)?;
+    let p = &mut n.proba;
+    let ut = nezett_ut(p)?;
+    let _orzo = crate::gyorsnezo_932::bekot(&p.app, &p.kezelo.allapot, &p.kezelo.modell);
+    let vilagos = |p: &VagasProba| teljes_keppont(p, 0, 0);
+    allit(p, 1.0);
+    p.varj("a teljes kép", move |p| vilagos(p).is_some_and(|v| v < 60))?;
+
+    horog::ujra(&ut, true);
+    for ertek in [0.4, 0.7, 1.0] {
+        p.app
+            .invoke_szerkeszto_esemeny("fill-preview".into(), ertek);
+        telik(p, 100);
+    }
+    eszkozt_nyit(p, "retouch", "retouch")?;
+    telik(p, 100);
+    eszkozt_nyit(p, "retouch-cancel", "")?;
+    telik(p, 100);
+    // az utolsó kérés tartalma: ennek kell a végén látszania
+    p.app.invoke_szerkeszto_esemeny("fill-commit".into(), 1.0);
+    telik(p, 100);
+    let futas = horog::allas(&ut);
+    assert_eq!(
+        (teljes_szel(p), vilagos(p).is_some_and(|v| v < 60)),
+        (2400, true),
+        "amíg az új kép készül, az előző éles kép marad kint"
+    );
+    assert_eq!(
+        (futas.indult, futas.csucs),
+        (1, 1),
+        "egyszerre egy dekódolás"
+    );
+
+    horog::nyit(&ut);
+    p.varj("a legutóbbi tartalom", move |p| {
+        vilagos(p).is_some_and(|v| v > 80)
+    })?;
+    telik(p, 300);
+    let futas = horog::allas(&ut);
+    assert!(
+        futas.indult <= 2 && futas.csucs == 1,
+        "a közbenső kérések kimaradnak: {} indult, csúcs {}",
+        futas.indult,
+        futas.csucs
+    );
+    Ok(())
+}
+
+#[test]
+fn tdd965_illesztes_es_100_kozott_a_kicsinyitett_kep_szurt() -> Result<(), String> {
+    let mut n = nyit("965-lelet-szurt", &csikos(), None)?;
+    let p = &mut n.proba;
+    let _orzo = crate::gyorsnezo_932::bekot(&p.app, &p.kezelo.allapot, &p.kezelo.modell);
+    for ertek in [0.25, 0.4] {
+        allit(p, ertek);
+        p.varj(&format!("{ertek}: a szűrt kicsinyítés"), |p| {
+            teljes_szel(p) == 2400 && szurt(p)
+        })?;
+    }
+    // 1:1-nél és fölötte a fájl képpontjai maradnak
+    allit(p, 0.5);
+    p.varj("1:1-ben éles", eles)?;
+    Ok(())
+}
+
+/// Nagyításkor a régi, kisebb szűrt kép nem nyúlhat fel: az új elkészültéig a teljes kép látszik.
+#[test]
+fn tdd965_a_kinott_szurt_kep_nem_nyulik_fel() -> Result<(), String> {
+    let mut n = nyit("965-lelet-kinott", &csikos(), None)?;
+    let p = &mut n.proba;
+    let _orzo = crate::gyorsnezo_932::bekot(&p.app, &p.kezelo.allapot, &p.kezelo.modell);
+    allit(p, 0.25);
+    p.varj("a szűrt kicsinyítés", |p| {
+        teljes_szel(p) == 2400 && szurt(p)
+    })?;
+    // a kirajzoltnál kisebb szűrt kép, ahogy közvetlenül egy nagyítás után marad
+    let mut kicsi = SharedPixelBuffer::<Rgb8Pixel>::new(400, 266);
+    kicsi
+        .make_mut_slice()
+        .fill(Rgb8Pixel { r: 255, g: 0, b: 0 });
+    p.app
+        .global::<GyorsNezoAllapot>()
+        .set_kicsinyitett_kep(Image::from_rgb8(kicsi));
+    let (x, y) = kozep(p);
+    let keppont = *p.rajzol().get_pixel(x as u32, y as u32 - 60);
+    assert_eq!(
+        keppont.0[0], keppont.0[1],
+        "a teljes kép látszik: {keppont:?}"
+    );
+    Ok(())
+}
+
+#[test]
+fn tdd965_a_kep_sorszamanak_eltolodasakor_a_nagyitott_kep_eles_marad() -> Result<(), String> {
+    let alap = TesztMappa::uj("965-lelet-sorszam")?;
+    let mappa = alap.0.join("album");
+    let mut proba = nyit_mappat(&mappa, "b.png", &csikos())?;
+    let p = &mut proba;
+    let _orzo = crate::gyorsnezo_932::bekot(&p.app, &p.kezelo.allapot, &p.kezelo.modell);
+    allit(p, 0.5);
+    p.varj("az éles kép", |p| teljes_szel(p) == 2400 && eles(p))?;
+
+    let elso = foto_iras(&mappa.join("a.png"), &egyszinu(90), ImageFormat::Png)?;
+    let uj_ut = elso.ut.clone();
+    let mut mappak = p.kezelo.allapot.borrow().konyvtar_pillanatkep();
+    mappak[0].fotok.insert(0, elso);
+    p.kezelo.valtozasok_erkeztek(
+        &p.app,
+        pr_scan::Valtozasok {
+            uj_kepek: vec![uj_ut],
+            ..Default::default()
+        },
+        mappak,
+    );
+    assert_eq!(p.kezelo.allapot.borrow().nezett, Some(1), "eltolódott");
+    telik(p, 300);
+    assert_eq!(teljes_szel(p), 2400, "a teljes kép megmarad");
+    assert!(eles(p), "a nagyított kép éles marad: {:?}", sor_minta(p));
+    Ok(())
+}
+
+#[test]
+fn tdd965_a_lemezen_megvaltozott_fajl_uj_tartalma_latszik() -> Result<(), String> {
+    let mut n = nyit("965-lelet-fajlcsere", &egyszinu(40), None)?;
+    let p = &mut n.proba;
+    let ut = nezett_ut(p)?;
+    let _orzo = crate::gyorsnezo_932::bekot(&p.app, &p.kezelo.allapot, &p.kezelo.modell);
+    allit(p, 1.0);
+    p.varj("a teljes kép", |p| {
+        teljes_keppont(p, 0, 0).is_some_and(|v| v < 60)
+    })?;
+
+    let cserelt = foto_iras(&ut, &egyszinu(200), ImageFormat::Png)?;
+    let mut mappak = p.kezelo.allapot.borrow().konyvtar_pillanatkep();
+    mappak[0].fotok[0].meret = cserelt.meret;
+    mappak[0].fotok[0].mtime_ns = 2;
+    p.kezelo.valtozasok_erkeztek(
+        &p.app,
+        pr_scan::Valtozasok {
+            modosult_kepek: vec![ut],
+            ..Default::default()
+        },
+        mappak,
+    );
+    p.varj("az új tartalom a teljes képen", |p| {
+        teljes_keppont(p, 0, 0).is_some_and(|v| v > 150)
+    })?;
+    telik(p, 100);
+    let (x, y) = kozep(p);
+    let latott = p.rajzol().get_pixel(x as u32, y as u32).0[0];
+    assert!(latott > 150, "az új tartalom látszik: {latott}");
+    assert_eq!(ertek(p), 1.0);
+    Ok(())
+}
+
+#[test]
+fn tdd965_a_talca_nagyito_gombjai_lenyomasra_hatnak() -> Result<(), String> {
+    let mut n = nyit("965-lelet-gombok", &egyszinu(90), None)?;
+    let p = &mut n.proba;
+    let y = p.app.window().size().height as f32 - 74.0;
+    let bal = p.app.get_nezo_nagyitas_x() - 110.0;
+    for (x, vart, mit) in [(bal + 18.5, 0.0_f32, "Illesztés"), (bal + 55.5, 0.5, "1:1")] {
+        allit(p, 0.25);
+        let pont = LogicalPosition::new(x, y);
+        p.app
+            .window()
+            .dispatch_event(WindowEvent::PointerMoved { position: pont });
+        p.app.window().dispatch_event(WindowEvent::PointerPressed {
+            position: pont,
+            button: PointerEventButton::Left,
+        });
+        frissit(p);
+        let lenyomva = p.app.global::<NezoNagyitasAllapot>().get_ertek();
+        p.app.window().dispatch_event(WindowEvent::PointerReleased {
+            position: pont,
+            button: PointerEventButton::Left,
+        });
+        assert_eq!(lenyomva, vart, "{mit}: lenyomásra hat");
+    }
+    Ok(())
+}
+
+/// A képterület középső környékén a rajzolt képpontok a `vart` kép saját képpontjai.
+fn fajl_keppontjai(p: &mut VagasProba, vart: &RgbImage, nagyitas: u32) -> Result<(), String> {
+    let (x0, y0, szel, mag) = terulet(p);
+    let k = i64::from(nagyitas);
+    let kezdo =
+        |terulet: f32, oldal: u32| ((terulet - (oldal * nagyitas) as f32) / 2.0).round() as i64;
+    let (kep_x, kep_y) = (kezdo(szel, vart.width()), kezdo(mag, vart.height()));
+    let (cx, cy) = kozep(p);
+    let kozepso =
+        |ablak: f32, eredet: f32, kep_eleje: i64| ((ablak - eredet) as i64 - kep_eleje) / k;
+    let (ko, ks) = (kozepso(cx, x0, kep_x), kozepso(cy, y0, kep_y));
+    let rajz = p.rajzol();
+    for (di, dj) in [(-37, -23), (0, 0), (51, 40), (-60, 33), (13, -38)] {
+        let (i, j) = (ko + di, ks + dj);
+        let sx = x0 as i64 + kep_x + k * i + k / 2;
+        let sy = y0 as i64 + kep_y + k * j + k / 2;
+        let rajzolt = *rajz.get_pixel(sx as u32, sy as u32);
+        let fajl = *vart.get_pixel(i as u32, j as u32);
+        if rajzolt != fajl {
+            return Err(format!(
+                "{nagyitas}x, ({i}, {j}): rajzolt {rajzolt:?}, a fájlban {fajl:?}"
+            ));
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn tdd965_a_rendes_nezo_a_fajl_valodi_keppontjait_rajzolja() -> Result<(), String> {
+    let forras = egyedi();
+    let vagott = image::imageops::crop_imm(&forras, 600, 400, 1200, 800).to_image();
+    let forgatott = image::imageops::rotate90(&vagott);
+    let ini = "[a.png]\nfilters=crop64=1,40004000c000c000;\n\
+               crop=rect64(40004000c000c000)\nrotate=rotate(1)\n";
+    let esetek = [
+        ("sima", None, &forras, None),
+        ("forgatott-vagott", Some(ini), &forgatott, None),
+        ("eszkozzel", Some(ini), &forgatott, Some("retouch")),
+    ];
+    for (nev, ini, vart, eszkoz) in esetek {
+        let (forras, vart) = (forras.clone(), vart.clone());
+        kulon_slint_szal(move || {
+            let mut n = nyit(&format!("965-lelet-keppont-{nev}"), &forras, ini)?;
+            let p = &mut n.proba;
+            let _orzo = crate::gyorsnezo_932::bekot(&p.app, &p.kezelo.allapot, &p.kezelo.modell);
+            if let Some(eszkoz) = eszkoz {
+                eszkozt_nyit(p, eszkoz, eszkoz)?;
+            }
+            for (ertek, nagyitas) in [(0.5, 1), (1.0, 4)] {
+                allit(p, ertek);
+                let szel = vart.width();
+                p.varj(&format!("{nev}: a teljes kép"), move |p| {
+                    teljes_szel(p) == szel
+                })?;
+                telik(p, 100);
+                fajl_keppontjai(p, &vart, nagyitas).map_err(|hiba| format!("{nev}: {hiba}"))?;
+            }
+            Ok(())
+        })?;
+    }
+    Ok(())
+}

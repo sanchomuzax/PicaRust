@@ -1,0 +1,24 @@
+//! A nagyítás a kétképes nézet fókuszváltásakor (#965), valódi kattintással.
+
+use super::*;
+use crate::felulet_generalt::NezoNagyitasAllapot;
+
+#[test]
+fn tdd965_ketkepes_nezetben_a_fokuszvaltas_megtartja_a_nagyitast() -> Result<(), String> {
+    // a PicasaPy futtatva: a nagyítás marad, az eltolás nullázódik (A/B és A/A)
+    for (gomb, nezet, utana) in [(AB, 1, 1), (AA, 2, 0)] {
+        Keptar::uj(&format!("965-fokusz-{nezet}"))?.futtat(move |mut pad| {
+            pad.kattint(gomb);
+            pad.varj_allasra(nezet, false, 0)?;
+            pad.proba.app.global::<NezoNagyitasAllapot>().set_ertek(0.5);
+            pad.proba.varj("egy ütem", |_| true)?;
+            pad.kattint(FOKUSZ_GOMB);
+            pad.varj_allasra(nezet, true, utana)?;
+            let nagyitas = pad.proba.app.global::<NezoNagyitasAllapot>();
+            assert_eq!(nagyitas.get_ertek(), 0.5, "mód {nezet}: a nagyítás marad");
+            assert_eq!((nagyitas.get_pan_x(), nagyitas.get_pan_y()), (0.0, 0.0));
+            Ok(())
+        })?;
+    }
+    Ok(())
+}

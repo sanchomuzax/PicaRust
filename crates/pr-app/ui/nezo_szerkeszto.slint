@@ -158,6 +158,10 @@ export component NezoSzerkeszto inherits Rectangle {
         property <float> ch: max(1px, self.height) / 1px;
         property <float> illesztes: min(cw / kw, ch / kh);
         property <float> actual-zoom-factor: {
+            // betöltés közben nincs méret: illesztett nézet (PicasaPy `actualZoomFactor`)
+            if (GyorsNezoAllapot.fajl-szel <= 0 || GyorsNezoAllapot.fajl-mag <= 0) {
+                return 1;
+            }
             let fajl-szel = max(1, GyorsNezoAllapot.fajl-szel);
             let fajl-mag = max(1, GyorsNezoAllapot.fajl-mag);
             let forgatott-szel = mod(root.forgatas, 2) == 1 ? fajl-mag : fajl-szel;
@@ -342,9 +346,9 @@ export component NezoSzerkeszto inherits Rectangle {
             x: 0px; y: 0px; width: parent.width; height: parent.height;
             visible: GyorsNezoAllapot.aktiv ? GyorsNezoAllapot.nagyitas > 0
                 : NezoNagyitasAllapot.ertek > 0;
-            forras: root.allapot.aktiv_eszkoz == ""
-                && GyorsNezoAllapot.teljes-kep.width > 0 ? GyorsNezoAllapot.teljes-kep
+            forras: GyorsNezoAllapot.teljes-kep.width > 0 ? GyorsNezoAllapot.teljes-kep
                 : root.kijelzo.width > 0 ? root.kijelzo : root.kep;
+            kicsinyitett: GyorsNezoAllapot.kicsinyitett-kep;
             skala: kep-terulet.nagyitas-skala;
             lapozas(irany) => { root.lapozas(irany); }
             gorgo-nagyitas(fogas) => {

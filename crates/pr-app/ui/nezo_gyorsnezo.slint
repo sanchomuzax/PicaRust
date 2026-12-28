@@ -16,6 +16,8 @@ export global GyorsNezoAllapot {
     in-out property <int> fajl-mag: 0;
     // a nagyított nézet forrása: a teljes felbontású, forgatott kép, ha már megérkezett
     in-out property <image> teljes-kep;
+    // a teljes kép a nézet méretére szűrve, illesztés és 1:1 között (#965)
+    in-out property <image> kicsinyitett-kep;
     // a rámutatott gomb buboréksúgója és helye (a próbák is olvassák)
     in-out property <string> sugo;
     in-out property <length> sugo-kozep;

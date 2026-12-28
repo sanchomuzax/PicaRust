@@ -121,6 +121,7 @@ pub(super) fn feldolgoz_eredmenyt(
                     crate::nezo_megjelenitett::feljegyez(
                         crate::nezo_megjelenitett::Megjelenitett {
                             id: aktualis_id,
+                            ut: Some(foto.ut.clone()),
                             lanc: sz.lanc().to_owned(),
                             crop: sz.crop().map(str::to_owned),
                             forras_meret: sz.forras_meret(),
