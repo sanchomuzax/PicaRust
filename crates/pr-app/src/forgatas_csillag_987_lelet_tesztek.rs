@@ -5,7 +5,7 @@ use crate::felulet::csoportos_szerkesztes_felulet::jelek::{
     csillagoz_olvasoval, Csillagozas, IniOlvaso,
 };
 use crate::felulet_generalt::KeresoAllapot;
-use crate::DiavetitesAllapot;
+use crate::{DiavetitesAllapot, KepalairasAllapot, SzovegAllapot};
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 
@@ -223,7 +223,28 @@ fn a_tukrozott_belyegkep_es_a_levett_csillag_rogton_latszik() -> Eredmeny {
         !cella(p, id).2
     })?;
     assert_eq!(fejlec_csillaggombja(&k.proba)?, tiltott);
-    Ok(())
+
+    // a tükrözés az új indítás bélyegképén is látszik; az új ablak külön szálat kér
+    let (lib, gyorstar, kep) = (k.lib.clone(), k.gyorstar.clone(), mappa.join("a.jpg"));
+    std::thread::spawn(move || -> Eredmeny {
+        let (mut proba, _orzo) = indit_proba(&gyorstar, &lib)?;
+        belyegkepekkel(&proba, &gyorstar);
+        let id = proba
+            .kezelo
+            .allapot
+            .borrow()
+            .fotok
+            .iter()
+            .position(|foto| foto.ut == kep)
+            .ok_or("az új indítás nem látja a képet")?;
+        var(
+            &mut proba,
+            "tükrözött bélyegkép újraindítás után",
+            |p| allas(p, id) == Some((false, true)),
+        )
+    })
+    .join()
+    .map_err(|_| "az újraindítás próbája elszállt".to_string())?
 }
 
 fn minta_hibasav(eset: &str, lepes: &str) -> Result<String, String> {
@@ -345,5 +366,210 @@ fn irasi_hibanal_a_hibasav_a_picasapy_szerint_latszik() -> Eredmeny {
             }
         }
     }
+    Ok(())
+}
+
+/// Nyitott szerkesztőeszköz mellett is hat a forgatás, a tükrözés és a csillag billentyűje, és az
+/// eszköz nyitva marad (`referencia/picasapy-forgatas-csillag/eszkoz.txt`). Egy szálon a felület
+/// csak egyszer indulhat, ezért minden eszköz saját szálat kap.
+#[test]
+fn nyitott_eszkoz_mellett_is_hat_a_forgatas_a_tukrozes_es_a_csillag() -> Eredmeny {
+    let fajl = picasapy_referencia_fajl("picasapy-forgatas-csillag/eszkoz.txt")?;
+    let minta = fs::read_to_string(fajl).map_err(|hiba| hiba.to_string())?;
+    for (eszkoz, esemeny) in [
+        ("crop", None),
+        ("tilt", Some("tilt-enter")),
+        ("redeye", Some("redeye-enter")),
+        ("retouch", Some("retouch")),
+        ("text", Some("text")),
+    ] {
+        let elotag = format!("eszkoz|{eszkoz}|");
+        let sorok: Vec<String> = minta
+            .lines()
+            .filter_map(|sor| sor.strip_prefix(&elotag).map(str::to_owned))
+            .collect();
+        assert_eq!(sorok.len(), 3, "{eszkoz}: hiányos a referencia");
+        std::thread::spawn(move || eszkoz_mellett(eszkoz, esemeny, &sorok))
+            .join()
+            .map_err(|_| format!("{eszkoz}: a próba elszállt"))??;
+    }
+    Ok(())
+}
+
+fn eszkoz_mellett(eszkoz: &str, esemeny: Option<&str>, sorok: &[String]) -> Eredmeny {
+    let mut k = kornyezet(&format!("987-eszkoz-{eszkoz}"), &["forgatas_jobbra"])?;
+    let mappa = k.mappa("forgatas_jobbra");
+    k.nezoben_kep("forgatas_jobbra", "a.jpg")?;
+    var(&mut k.proba, "a nézett kép betöltése", |p| {
+        p.app.get_nezo_kep().size().width > 0
+    })?;
+    match esemeny {
+        // a Vágás gombja valódi kattintással: a billentyűzet a gombnyomás után is a nézőé
+        None => k.proba.kattint(59.0, 152.0, &[]),
+        Some(esemeny) => k.proba.app.invoke_szerkeszto_esemeny(esemeny.into(), 0.0),
+    }
+    utemek(&mut k.proba, 3);
+    let aktiv = |k: &Kornyezet| k.proba.app.get_szerkeszto_allapot().aktiv_eszkoz;
+    assert_eq!(aktiv(&k), eszkoz);
+    for sor in sorok {
+        let mut mezok = sor.splitn(3, '|');
+        let (Some(billentyu), Some(_), Some(vart)) = (mezok.next(), mezok.next(), mezok.next())
+        else {
+            return Err(format!("hibás referenciasor: {sor}"));
+        };
+        let vart = vart.replace("\\r", "\r").replace("\\n", "\n");
+        nyom(&mut k.proba, billentyu);
+        varj_inire(&mut k.proba, &mappa, Some(&vart))?;
+        assert_eq!(aktiv(&k), eszkoz, "{billentyu}");
+    }
+    Ok(())
+}
+
+/// Szövegmezőben gépelés közben a forgatás, a tükrözés és a csillag billentyűje hallgat, mint a
+/// PicasaPy-ban (`_szovegmezoneVanFokusz`): a képaláírás és a felirat mezője is ilyen.
+#[test]
+fn szovegmezoben_a_forgato_es_tukrozo_billentyuk_hallgatnak() -> Eredmeny {
+    for mezo in ["kepalairas", "felirat"] {
+        std::thread::spawn(move || szovegmezoben(mezo))
+            .join()
+            .map_err(|_| format!("{mezo}: a próba elszállt"))??;
+    }
+    Ok(())
+}
+
+fn szovegmezoben(mezo: &str) -> Eredmeny {
+    let mut k = kornyezet(&format!("987-mezo-{mezo}"), &["forgatas_jobbra"])?;
+    let mappa = k.mappa("forgatas_jobbra");
+    k.nezoben_kep("forgatas_jobbra", "a.jpg")?;
+    var(&mut k.proba, "a nézett kép betöltése", |p| {
+        p.app.get_nezo_kep().size().width > 0
+    })?;
+    if mezo == "kepalairas" {
+        k.proba.kattint(500.0, 564.0, &[]);
+    } else {
+        k.proba.app.invoke_szerkeszto_esemeny("text".into(), 0.0);
+        utemek(&mut k.proba, 3);
+        k.proba.kattint(560.0, 300.0, &[]);
+    }
+    utemek(&mut k.proba, 3);
+    nyom(&mut k.proba, "x");
+    let tartalom = if mezo == "kepalairas" {
+        k.proba.app.global::<KepalairasAllapot>().get_szoveg()
+    } else {
+        k.proba.app.global::<SzovegAllapot>().get_tartalom()
+    };
+    assert!(
+        tartalom.contains('x'),
+        "{mezo}: a mező nem kapta meg a gépelést"
+    );
+    for lepes in [
+        "ctrl+r",
+        "ctrl+shift+r",
+        "ctrl+shift+h",
+        "ctrl+shift+v",
+        "f4",
+    ] {
+        nyom(&mut k.proba, lepes);
+    }
+    // az írás háttérszálon fut, az ütem magában nem vár rá
+    let veg = std::time::Instant::now() + std::time::Duration::from_millis(800);
+    while std::time::Instant::now() < veg {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        utemek(&mut k.proba, 1);
+    }
+    assert_eq!(ini(&mappa), None, "{mezo}");
+    Ok(())
+}
+
+/// Egy billentyűparancs két mappa kijelölt képeire is hat (mappánként egy írás).
+#[test]
+fn egy_parancs_ket_mappa_kepeire_ir() -> Eredmeny {
+    let mut k = kornyezet("987-ket-mappa", &["forgatas_jobbra", "forgatas_balra"])?;
+    let mappak = [k.mappa("forgatas_jobbra"), k.mappa("forgatas_balra")];
+    for (sorszam, mappa) in mappak.iter().enumerate() {
+        let id = idk(&k.proba, mappa, A)?[0];
+        k.proba
+            .kezelo
+            .kijeloles
+            .kattintas(id, sorszam > 0, false, None);
+    }
+    k.proba.kezelo.kijeloles_frissites(&k.proba.app);
+    utemek(&mut k.proba, 2);
+    nyom(&mut k.proba, "ctrl+r");
+    for mappa in &mappak {
+        varj_inire(
+            &mut k.proba,
+            mappa,
+            Some("[a.jpg]\r\nrotate=rotate(1)\r\nbackuphash=X\r\n"),
+        )?;
+    }
+    Ok(())
+}
+
+/// Sérült képfájlra is ugyanazt írja, mint a PicasaPy (`serult.txt`), hibasáv és üzenet nélkül.
+#[test]
+fn a_serult_kep_is_forgathato_tukrozheto_es_csillagozhato() -> Eredmeny {
+    let fajl = picasapy_referencia_fajl("picasapy-forgatas-csillag/serult.txt")?;
+    let minta = fs::read_to_string(fajl).map_err(|hiba| hiba.to_string())?;
+    let vart = minta
+        .lines()
+        .find_map(|sor| sor.strip_prefix("ini|serult_nezo|"))
+        .ok_or("nincs sérült képes sor a referenciában")?
+        .replace("\\r", "\r")
+        .replace("\\n", "\n");
+    let mut k = kornyezet_felkeszitve("987-serult", &["forgatas_jobbra"], |lib| {
+        ir(&lib.join("forgatas_jobbra").join("s.jpg"), b"ez nem kep")
+    })?;
+    let mappa = k.mappa("forgatas_jobbra");
+    kijelol(&mut k.proba, &mappa, &["s.jpg"])?;
+    for lepes in ["ctrl+r", "ctrl+shift+h", "f4"] {
+        nyom(&mut k.proba, lepes);
+    }
+    varj_inire(&mut k.proba, &mappa, Some(&vart))?;
+    assert_eq!(uzenet(&k.proba), "");
+    assert_eq!(
+        k.proba.app.global::<HibasavAllapot>().get_szoveg().as_str(),
+        ""
+    );
+    Ok(())
+}
+
+/// A gyorsnézőben a billentyűk a gombokkal felváltva is a lemez állapotára építenek, és a
+/// látható Csillag gomb azonnal átszíneződik.
+#[test]
+fn a_gyorsnezoben_a_billentyuk_es_a_gombok_egyutt_is_jok() -> Eredmeny {
+    let mut k = kornyezet("987-gyorsnezo", &["forgatas_jobbra"])?;
+    let _gyorsnezo = crate::gyorsnezo_932::bekot(
+        &k.proba.app,
+        &k.proba.kezelo.allapot,
+        &k.proba.kezelo.modell,
+    );
+    let mappa = k.mappa("forgatas_jobbra");
+    k.proba.app.global::<GyorsNezoAllapot>().set_aktiv(true);
+    k.nezoben_kep("forgatas_jobbra", "a.jpg")?;
+    let forgatas_utan = |k: &mut Kornyezet, negyedes: i32| {
+        let vart = format!("[a.jpg]\r\nrotate=rotate({negyedes})\r\nbackuphash=X\r\n");
+        varj_inire(&mut k.proba, &mappa, Some(&vart))?;
+        var(&mut k.proba, "a nagy kép forgatása", |p| {
+            p.app.get_nezo_forgatas() == negyedes
+        })
+    };
+    nyom(&mut k.proba, "ctrl+r");
+    forgatas_utan(&mut k, 1)?;
+    k.proba.app.global::<GyorsNezoAllapot>().invoke_forgatas(1);
+    forgatas_utan(&mut k, 2)?;
+    nyom(&mut k.proba, "ctrl+r");
+    forgatas_utan(&mut k, 3)?;
+
+    // a Csillag gomb az 1000x680-as ablakban (a gyorsnéző eszköztára a kerethez igazodik)
+    let gomb = |k: &Kornyezet| -> Result<RgbImage, String> {
+        Ok(crop_imm(&ablakkep(&k.proba)?, 690, 624, 28, 19).to_image())
+    };
+    let ures = gomb(&k)?;
+    nyom(&mut k.proba, "f4");
+    var(&mut k.proba, "a csillag a gombon", |p| {
+        p.app.global::<GyorsNezoAllapot>().get_csillagos()
+    })?;
+    assert_ne!(gomb(&k)?, ures, "a Csillag gomb rajza");
     Ok(())
 }

@@ -4,6 +4,7 @@
 // forrásképbeli koordinátáit a látott képre váltja, mint a PicasaPy forgatott átfedői.
 import { SzovegAllapot, SzovegRenderEredmeny } from "szoveg_panel.slint";
 import { KepForgatas } from "kep_forgatas.slint";
+import { MenuAllapot } from "menusor.slint";
 
 export component SzovegReteg inherits Rectangle {
     // nyitva van-e a Szöveg eszköz; a mentett feliratok enélkül is látszanak
@@ -225,6 +226,8 @@ export component SzovegReteg inherits Rectangle {
                         && SzovegAllapot.szinvalaszto-nyitva == 0) {
                     return accept;
                 }
+                // gépelés közben a forgatás, a tükrözés és a csillag nem hat (#987)
+                if (MenuAllapot.kep-jel(esemeny.text, esemeny.modifiers.control, esemeny.modifiers.shift, esemeny.modifiers.alt, esemeny.modifiers.meta)) { return accept; }
                 reject
             }
             changed text => {

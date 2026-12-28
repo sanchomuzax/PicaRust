@@ -494,7 +494,12 @@ impl Kezelo {
                 erintett.extend(sorok);
             }
             Eredmeny::AlbumAdat(lista, forras) => {
-                self.album_adat_erkezett(app, lista, forras, true)
+                // a figyelő frissítése külső ini-módosítást is hozhat: a keresés fusson újra
+                let frissites = forras.is_none();
+                self.album_adat_erkezett(app, lista, forras, true);
+                if frissites {
+                    self.kereses.borrow_mut().ujrakeres();
+                }
             }
             Eredmeny::AlbumAdatIndexNelkul(lista) => {
                 self.album_adat_erkezett(app, lista, None, false)
@@ -512,9 +517,18 @@ impl Kezelo {
             Eredmeny::RejtettJelszoCsere(parbeszed) => {
                 rejtett_kepek_felulet::csere_valasz(self, app, parbeszed);
             }
-            Eredmeny::FeliratMentes(mentes) => erintett.extend(
-                nezo_felulet::kepalairas::mentes_kesz(app, &self.allapot, mentes),
-            ),
+            Eredmeny::FeliratMentes(mentes) => {
+                let mentett = mentes.eredmeny.is_ok().then(|| mentes.keres.ut.clone());
+                erintett.extend(nezo_felulet::kepalairas::mentes_kesz(
+                    app,
+                    &self.allapot,
+                    mentes,
+                ));
+                // a mentett felirat azonnal kereshető legyen, ini-ben és a kép fájljában is
+                if let Some(foto) = mentett {
+                    self.kereses.borrow_mut().kep_szovege_valtozott(foto);
+                }
+            }
             Eredmeny::Nagy { .. }
             | Eredmeny::NagyHisztogram { .. }
             | Eredmeny::SzerkesztoKep { .. }
