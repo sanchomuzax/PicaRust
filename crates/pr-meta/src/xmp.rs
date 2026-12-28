@@ -61,6 +61,11 @@ pub fn csomag(kep: &[u8]) -> Option<Cow<'_, [u8]>> {
     csomag::kepbol(kep)
 }
 
+/// A PNG `Raw profile type exif` szövegéből olvasott EXIF bájtok.
+pub(crate) fn png_nyers_profil_exif(kep: &[u8]) -> Option<Vec<u8>> {
+    png_szoveg::nyers_profil_exif(kep)
+}
+
 /// A személynevek a kép XMP-régióiból, dokumentum-sorrendben.
 pub fn szemelynevek(kep: &[u8]) -> Vec<String> {
     csomag(kep).map_or_else(Vec::new, |xmp| csomag_szemelynevek(&xmp))
