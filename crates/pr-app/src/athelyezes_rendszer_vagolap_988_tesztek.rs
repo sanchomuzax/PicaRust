@@ -135,8 +135,6 @@ fn vegyes_vagolapnal_a_celmappaban_levo_fajl_kimarad() -> Eredmeny {
         format!("copy\n{}\n{}", url(&helyben), url(&masik)).as_bytes(),
     )?;
     mappaba(&mut k, &cel)?;
-    let darab = || std::fs::read_dir(&cel).map(|lista| lista.count());
-    let elotte = darab().map_err(|h| h.to_string())?;
 
     ctrl_billentyu(&mut k, "v");
     k.var("a beillesztés megerősítése megjelenik", |k| {
@@ -148,9 +146,15 @@ fn vegyes_vagolapnal_a_celmappaban_levo_fajl_kimarad() -> Eredmeny {
     })?;
     k.var("a saját lista kiürül", |k| vagolap_db(k) == 0)?;
 
+    let mut kepek: Vec<String> = std::fs::read_dir(&cel)
+        .map_err(|h| h.to_string())?
+        .filter_map(|elem| elem.ok()?.file_name().into_string().ok())
+        .filter(|nev| nev.ends_with(".jpg"))
+        .collect();
+    kepek.sort();
     assert_eq!(
-        darab().map_err(|h| h.to_string())?,
-        elotte + 1,
+        kepek,
+        ["c.jpg", "d.jpg"],
         "csak a másik mappa képéről készülhet másolat"
     );
     Ok(())
