@@ -204,7 +204,7 @@ fn a_talcadoboz_es_az_albummenu_a_picasapy_kepevel_egyezik() -> Result<(), Strin
     tartott.kattint(648.0, 368.0, &[]); // Mégse
     tartott.kep_kattintas(0, &[])?;
     tartott.kattint(MEGTARTAS.0, MEGTARTAS.1, &[]);
-    tartott.billentyu(Key::Escape);
+    tartott.kijeloles_nelkul();
     let kep = rajz(&mut tartott)?;
     let ref_tartott = minta("tartott")?;
     osszevet("megtartott", &kep, &ref_tartott, DOBOZ, &mut tullepes)?;
