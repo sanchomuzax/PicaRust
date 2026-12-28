@@ -216,8 +216,8 @@ mod tesztek {
         Ok(())
     }
 
-    /// JPEG EXIF szerző, szerzői jog és felvételi dátum mezővel az IFD0-ban.
-    fn szerzos_tiff(szerzo: &str, jog: &str, datum: &str) -> Vec<u8> {
+    /// EXIF szerző, szerzői jog és felvételi dátum az IFD0-ban, előtte a megadott SHORT mezők.
+    fn tiff(szamok: &[(u16, u16)], szerzo: &str, jog: &str, datum: &str) -> Vec<u8> {
         // a PicasaPy olvasója (Pillow) a szöveges EXIF mezőt Latin-1 bájtoknak veszi
         let szoveg = |ertek: &str| ertek.chars().chain(['\0']).map(|jel| jel as u8).collect();
         let mezok: [(u16, Vec<u8>); 3] = [
@@ -225,10 +225,15 @@ mod tesztek {
             (315, szoveg(szerzo)),
             (33_432, szoveg(jog)),
         ];
-        let adat_kezdet = 8 + 2 + mezok.len() * 12 + 4;
+        let db = szamok.len() + mezok.len();
         let mut tiff = b"II*\0\x08\0\0\0".to_vec();
-        tiff.extend_from_slice(&(mezok.len() as u16).to_le_bytes());
-        let mut eltolas = adat_kezdet;
+        tiff.extend_from_slice(&(db as u16).to_le_bytes());
+        for (cimke, ertek) in szamok {
+            tiff.extend_from_slice(&cimke.to_le_bytes());
+            tiff.extend_from_slice(&[3, 0, 1, 0, 0, 0]);
+            tiff.extend_from_slice(&u32::from(*ertek).to_le_bytes());
+        }
+        let mut eltolas = 8 + 2 + db * 12 + 4;
         for (cimke, adat) in &mezok {
             tiff.extend_from_slice(&cimke.to_le_bytes());
             tiff.extend_from_slice(&2_u16.to_le_bytes());
@@ -242,6 +247,22 @@ mod tesztek {
         }
         tiff
     }
+
+    fn szerzos_tiff(szerzo: &str, jog: &str, datum: &str) -> Vec<u8> {
+        tiff(&[], szerzo, jog, datum)
+    }
+
+    /// Önálló, 8x8 képpontos szürke TIFF kép mezői (méret, bitmélység, tömörítés, képsáv).
+    const TIFF_KEP: [(u16, u16); 8] = [
+        (256, 8),
+        (257, 8),
+        (258, 8),
+        (259, 1),
+        (262, 1),
+        (273, 8),
+        (278, 8),
+        (279, 64),
+    ];
 
     fn szerzos_jpeg(szerzo: &str, jog: &str, datum: &str) -> Vec<u8> {
         let tiff = szerzos_tiff(szerzo, jog, datum);
@@ -292,9 +313,11 @@ mod tesztek {
     #[test]
     fn a_szerzo_tiff_png_es_webp_fajlbol_is_keresheto_nagy_webp_bol_is() -> Eredmeny {
         let mut p = Proba::uj()?;
-        let tiff = szerzos_tiff("Fuß Anna", "CC-BY-SA 4.0", "2019:03:01 09:15:00");
+        let mezok = ("Fuß Anna", "CC-BY-SA 4.0", "2019:03:01 09:15:00");
+        let tiff_kep = tiff(&TIFF_KEP, mezok.0, mezok.1, mezok.2);
+        let tiff = szerzos_tiff(mezok.0, mezok.1, mezok.2);
         let kepek = [
-            ("a/k1.tif", tiff.clone()),
+            ("a/k1.tif", tiff_kep),
             ("a/k2.png", szerzos_png(&tiff)),
             ("a/k3.webp", szerzos_webp(&tiff, 0)),
             ("a/k4.webp", szerzos_webp(&tiff, 17 * 1024 * 1024)),
