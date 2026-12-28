@@ -33,7 +33,7 @@ mod talca;
 #[path = "racs_felulet_tulajdonsag_905.rs"]
 mod tulajdonsag_905;
 #[path = "racs_felulet_vagolap.rs"]
-mod vagolap;
+pub(super) mod vagolap;
 pub(super) use csoport::mappa_valasztasa;
 use csoport::{album_ugras, csoport_tartomany, mappa_a_kepnel};
 pub(crate) use esemeny::{konyvtar_szelere, FeluletiEsemeny};

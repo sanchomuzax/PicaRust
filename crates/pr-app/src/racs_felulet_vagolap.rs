@@ -111,7 +111,7 @@ pub(super) fn menu_olvasas_inditasa(kezelo: &mut Kezelo, app: &AppWindow) {
         .menu_olvasast_indit(cel, sajat);
 }
 
-pub(super) fn fajlmuvelet_keres(kezelo: &mut Kezelo, app: &AppWindow, kod: i32) {
+pub(in crate::felulet) fn fajlmuvelet_keres(kezelo: &mut Kezelo, app: &AppWindow, kod: i32) {
     match kod {
         0 => {
             let album = app.get_aktiv_album();
