@@ -93,6 +93,7 @@ fn mappa_torles_942_az_elrejtes_irasi_hibaja_mellett_a_mappa_azonnal_elrejtve_ma
         .invoke_nezet_menu_valasztva("menuViewHidden".into());
     proba.valaszd_a_mappat("2026-nyar")?;
     std::fs::create_dir(gyoker.0.join("2026-nyar").join(".picasa.ini")).map_err(hibaszoveg)?;
+    proba.app.global::<HibasavAllapot>().set_szoveg("".into());
     proba.helyi_menubol("2026-nyar", "folderMenuHideFolder")?;
     proba.var("a helyi menü hibája is megjelenik", |p| {
         !p.app.global::<HibasavAllapot>().get_szoveg().is_empty()
@@ -108,6 +109,7 @@ fn mappa_torles_942_az_elrejtes_irasi_hibaja_mellett_a_mappa_azonnal_elrejtve_ma
     );
 
     proba.valaszd_a_mappat("2025-tel")?;
+    proba.app.global::<HibasavAllapot>().set_szoveg("".into());
     proba.fomenubol("menuFolderShow")?;
     proba.var("a sikertelen megjelenítés hibaüzenete", |p| {
         !p.app.global::<HibasavAllapot>().get_szoveg().is_empty()

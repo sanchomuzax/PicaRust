@@ -637,10 +637,23 @@ impl OldalsavKezelo {
             match eredmeny.kategoria.as_deref() {
                 // a PicasaPy `ini_pending` útja: a rejtés a felületen azonnali
                 Some(HIDDEN_FOLDERS_CATEGORY) => self.azonnal_elrejt(app, &eredmeny.sikertelen),
-                // a sikertelen megjelenítés után a mappa rejtett marad
+                // a sikertelen megjelenítés után a rejtett mappa rejtett marad; a látható mappa
+                // (gyűjtemény törlése, áthelyezés) az írási hibától nem tűnhet el
                 Some(MAPPAK_A_LEMEZEN) => {
-                    self.rejtett_mappak
-                        .extend(eredmeny.sikertelen.iter().map(PathBuf::from));
+                    let rejtett = |ut: &&String| {
+                        self.nezet_sorok.iter().any(|sor| {
+                            let kategoria = sor.kategoria.as_deref();
+                            sor.ut == **ut
+                                && kategoria.is_some_and(gyujtemeny_lista::rejtett_besorolas)
+                        })
+                    };
+                    let maradnak: Vec<PathBuf> = eredmeny
+                        .sikertelen
+                        .iter()
+                        .filter(rejtett)
+                        .map(PathBuf::from)
+                        .collect();
+                    self.rejtett_mappak.extend(maradnak);
                     self.rejtetteket_kuld();
                 }
                 _ => {}

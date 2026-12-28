@@ -284,6 +284,9 @@ fn gyujtemeny_904_reszben_sikertelen_torles_es_sikertelen_atnevezes() -> Eredmen
     );
     proba.var("a részleges törlés", |p| p.gyujtemenyek() == maradt)?;
     assert!(hibasav(&proba).contains("2026-nyar"));
+    // az írási hibától a látható mappa nem lesz rejtett
+    let rejtettek = proba.kezelo.oldalsav_kezelo.borrow().rejtett_mappak.clone();
+    assert!(rejtettek.is_empty(), "{rejtettek:?}");
     assert!(ini(&gyoker.0, "2025-tel").contains("P2category=Folders on Disk"));
 
     proba.app.global::<HibasavAllapot>().set_szoveg("".into());

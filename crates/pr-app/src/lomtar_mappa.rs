@@ -102,9 +102,10 @@ fn lomtarba_eredmenyt_ellenoriz(
     let mappa_adat = match fs::symlink_metadata(ut) {
         Ok(adat) => adat,
         Err(hiba) => {
+            // a Shell saját hibája az ok, az eltűnt mappa olvasási hibája csak a következménye
             return match utolagos_olvasasi_hiba(hiba, eredmeny.is_ok()) {
                 None => Ok(None),
-                Some(hiba) => Err(hiba),
+                Some(olvasasi) => Err(eredmeny.err().map_or(olvasasi, MappaHiba::Nem)),
             };
         }
     };
