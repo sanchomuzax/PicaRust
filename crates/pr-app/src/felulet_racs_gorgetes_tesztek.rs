@@ -264,14 +264,79 @@ fn a_gorgovel_leptetett_mappa_sora_a_listan_latszik_marad() -> Result<(), String
 #[test]
 fn a_fa_nezetben_a_gorgo_gorget_es_nem_valt_mappat() -> Result<(), String> {
     let mut proba = hosszu_mappalista()?;
+    proba.menupont_kattintas("menuView", "menuViewTreeView")?;
+    assert!(proba.app.get_fa_nezet(), "a valódi fanézet nem nyílt meg");
+    let mappak = proba.app.get_mappak();
+    let sorok = (0..mappak.row_count())
+        .filter_map(|index| mappak.row_data(index))
+        .collect::<Vec<_>>();
+    assert!(sorok.iter().any(|sor| sor.fajta == "root"));
+    assert!(sorok.iter().filter(|sor| sor.fajta == "folder").count() >= 40);
+    let mappa_sor = sorok
+        .iter()
+        .position(|sor| sor.fajta == "folder")
+        .ok_or_else(|| "a fanézetben nincs mappasor".to_owned())?;
     let elotte = proba.app.get_aktiv_mappa();
-    proba.app.set_fa_nezet(true);
-    let y = proba.app.get_mappafejlec_y() + 33.0;
+    let y = proba.app.get_mappafejlec_y() + 33.0 + mappa_sor as f32 * 22.0;
     gorget(&mut proba, 60.0, y, -60.0);
     assert_eq!(proba.app.get_aktiv_mappa(), elotte);
     assert!(
         proba.app.get_oldalsav_gorgetes() < 0.0,
         "a lista nem gördült"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_gorgo_a_gyujtemeny_soran_nem_leptet_a_fo_soron_igen() -> Result<(), String> {
+    let mut proba = Proba::ket_mappas()?;
+    {
+        let mut oldalsav = proba.kezelo.oldalsav_kezelo.borrow_mut();
+        let mut sorok = oldalsav.modell.lapos_sorok().to_vec();
+        sorok
+            .last_mut()
+            .ok_or_else(|| "nincs próbamappa".to_owned())?
+            .kategoria = Some("Utazás".to_owned());
+        oldalsav.modell.gyujtemenyek_betoltese("00Utazás");
+        oldalsav.modell.frissit_adatok(sorok);
+        let fo_sor = oldalsav
+            .modell
+            .slint_elemek(&std::collections::HashMap::new())
+            .iter()
+            .rposition(|sor| sor.fajta == "folder" && !sor.gyujtemenyben)
+            .ok_or_else(|| "nincs fő mappasor".to_owned())?;
+        oldalsav.modell.sor_kattintas(fo_sor);
+        oldalsav.szinkronizal(&proba.app);
+    }
+    let mappak = proba.app.get_mappak();
+    let sorok = (0..mappak.row_count())
+        .filter_map(|index| mappak.row_data(index))
+        .collect::<Vec<_>>();
+    let fo_sor = sorok
+        .iter()
+        .rposition(|sor| sor.fajta == "folder" && !sor.gyujtemenyben)
+        .ok_or_else(|| "nincs fő mappasor".to_owned())?;
+    let masolat = sorok
+        .iter()
+        .position(|sor| sor.fajta == "folder" && sor.gyujtemenyben)
+        .ok_or_else(|| "nincs gyűjteménybeli másolat".to_owned())?;
+    assert_eq!(fo_sor, proba.app.get_aktiv_mappa() as usize);
+
+    let y = proba.app.get_mappafejlec_y() + 33.0 + masolat as f32 * 22.0;
+    for delta in [-60.0, 60.0] {
+        gorget(&mut proba, 60.0, y, delta);
+        assert_eq!(
+            proba.app.get_aktiv_mappa(),
+            fo_sor as i32,
+            "a görgő a gyűjtemény sora fölött mappát váltott"
+        );
+    }
+    // ellenpróba: ugyanaz a felfelé görgetés a fő mappasor fölött vált
+    let y = proba.app.get_mappafejlec_y() + 33.0 + fo_sor as f32 * 22.0;
+    gorget(&mut proba, 60.0, y, 60.0);
+    assert!(
+        proba.app.get_aktiv_mappa() < fo_sor as i32,
+        "a fő mappasoron a görgő nem léptetett"
     );
     Ok(())
 }
@@ -355,7 +420,8 @@ fn panel_sorok(proba: &mut Proba, cimke: &str) -> Result<(), String> {
 /// A dátum tételének rajza a futó PicasaPy `propertiesMenuAdjustTimestamp` tételéhez mérve; a
 /// felirat nélküli sáv ellenpróbája mutatja, hogy az 5%-os határ fogja a hiányzó szöveget.
 fn datum_tetel_kepe(proba: &Proba, x: u32, y: u32) -> Result<(), String> {
-    let mut puffer = vec![slint::Rgb8Pixel::default(); 1000 * 680];
+    let magassag = proba.ablak.size().height as usize;
+    let mut puffer = vec![slint::Rgb8Pixel::default(); 1000 * magassag];
     proba.ablak.request_redraw();
     proba.ablak.draw_if_needed(|rajzolo| {
         rajzolo.render(&mut puffer, 1000);
@@ -430,42 +496,91 @@ fn a_tulajdonsagok_panel_jobb_gombja_csak_a_datum_es_kulcsszavak_soron_nyit_menu
     // csak a panelen látott képre
     proba.kep_kattintas(1, &[slint::platform::Key::Control])?;
     assert_eq!(proba.app.get_kijelolt_db(), 2);
-    panel_sorok(&mut proba, "Fényképezőgép dátuma")?;
-    proba.menupontok.borrow_mut().retain(|m| m.0 == -1);
-    assert!(panel_menut_keres(
-        &mut proba,
-        "propertiesMenuAdjustTimestamp"
-    ));
-    proba.menut_rajzol();
-    let (panel, sor) = proba
-        .app
-        .global::<MenuAllapot>()
-        .get_panelek()
-        .iter()
-        .enumerate()
-        .find_map(|(panel, adat)| {
-            adat.tetelek
-                .iter()
-                .position(|tetel| tetel.azonosito == "propertiesMenuAdjustTimestamp")
-                .map(|sor| (panel, sor))
-        })
-        .ok_or_else(|| "nincs dátum tétel".to_string())?;
-    let (_, _, x, y, szelesseg, magassag) = proba
-        .menupontok
-        .borrow()
-        .iter()
-        .find(|(p, s, ..)| *p == panel as i32 && *s == sor as i32)
-        .copied()
-        .ok_or_else(|| "nem rajzolódott ki a dátum tétel".to_string())?;
-    datum_tetel_kepe(&proba, x as u32, y as u32)?;
-    proba.kattint(x + szelesseg / 2.0, y + magassag / 2.0, &[]);
-    assert!(
-        proba.app.global::<IdobelyegAllapot>().get_nyitva(),
-        "a dátum tétele nem nyitotta meg a párbeszédet"
-    );
-    assert_eq!(
-        proba.app.global::<IdobelyegAllapot>().get_cim().as_str(),
-        "Fotó dátumának módosítása"
-    );
+    let adatok = std::collections::HashMap::from([
+        (
+            std::ffi::OsString::from("album/0.jpg"),
+            pr_index::AllapotAdat {
+                felveteli_ido: Some("2022-05-10T14:30:00".to_owned()),
+                fajl_ido: Some("2022-05-10T00:00:00".to_owned()),
+                ..Default::default()
+            },
+        ),
+        (
+            std::ffi::OsString::from("album/1.jpg"),
+            pr_index::AllapotAdat {
+                felveteli_ido: Some("2022-06-01T08:15:00".to_owned()),
+                fajl_ido: Some("2022-06-01T00:00:00".to_owned()),
+                ..Default::default()
+            },
+        ),
+    ]);
+    proba
+        .kezelo
+        .allapot
+        .borrow_mut()
+        .felirat_adatok_beallit(adatok);
+    for magassag in [675, 680, 685] {
+        proba.ablak.set_size(PhysicalSize::new(1000, magassag));
+        panel_sorok(&mut proba, "Fényképezőgép dátuma")?;
+        proba.menupontok.borrow_mut().retain(|m| m.0 == -1);
+        assert!(panel_menut_keres(
+            &mut proba,
+            "propertiesMenuAdjustTimestamp"
+        ));
+        proba.menut_rajzol();
+        let (panel, sor) = proba
+            .app
+            .global::<MenuAllapot>()
+            .get_panelek()
+            .iter()
+            .enumerate()
+            .find_map(|(panel, adat)| {
+                adat.tetelek
+                    .iter()
+                    .position(|tetel| tetel.azonosito == "propertiesMenuAdjustTimestamp")
+                    .map(|sor| (panel, sor))
+            })
+            .ok_or_else(|| "nincs dátum tétel".to_string())?;
+        let (_, _, x, y, szelesseg, menumagassag) = proba
+            .menupontok
+            .borrow()
+            .iter()
+            .find(|(p, s, ..)| *p == panel as i32 && *s == sor as i32)
+            .copied()
+            .ok_or_else(|| "nem rajzolódott ki a dátum tétel".to_string())?;
+        datum_tetel_kepe(&proba, x as u32, y as u32)?;
+        proba.kattint(x + szelesseg / 2.0, y + menumagassag / 2.0, &[]);
+        assert!(
+            proba.app.global::<IdobelyegAllapot>().get_nyitva(),
+            "a dátum tétele nem nyitotta meg a párbeszédet"
+        );
+        assert_eq!(
+            proba.app.global::<IdobelyegAllapot>().get_cim().as_str(),
+            "Fotó dátumának módosítása"
+        );
+        let hatarido = std::time::Instant::now() + std::time::Duration::from_secs(3);
+        while proba
+            .app
+            .global::<IdobelyegAllapot>()
+            .get_jelenlegi_datum()
+            .as_str()
+            != "2022-06-01"
+            && std::time::Instant::now() < hatarido
+        {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            proba.kezelo.utem(&proba.app);
+        }
+        assert_eq!(
+            proba
+                .app
+                .global::<IdobelyegAllapot>()
+                .get_jelenlegi_datum()
+                .as_str(),
+            "2022-06-01",
+            "több kijelölt kép mellett a panelen látható kép dátuma nyílik meg"
+        );
+        proba.app.global::<IdobelyegAllapot>().invoke_megse();
+        proba.kezelo.utem(&proba.app);
+    }
     Ok(())
 }
