@@ -170,7 +170,7 @@ fn kulcsok(
     }
 }
 
-fn csoportok(utak: &[PathBuf]) -> io::Result<Vec<(PathBuf, Vec<PathBuf>)>> {
+pub(super) fn csoportok(utak: &[PathBuf]) -> io::Result<Vec<(PathBuf, Vec<PathBuf>)>> {
     let mut csoportok: Vec<(PathBuf, Vec<PathBuf>)> = Vec::new();
     for ut in utak {
         let mappa = mappa(ut)?;
@@ -254,7 +254,7 @@ enum Eredmeny {
 
 /// Lefuttatja az írást, és összegyűjti a kiírt képeket. A szerkesztés-naplóba is bekerülnek:
 /// enélkül a saját írásunk külső felülírásnak látszana (#931).
-fn naplozva<T>(
+pub(super) fn naplozva<T>(
     gyorstar: Option<&Path>,
     munka: impl FnOnce(&dyn Fn(&[PathBuf])) -> io::Result<T>,
 ) -> (Vec<PathBuf>, Result<T, String>) {
@@ -309,7 +309,7 @@ fn celkepek(app: &AppWindow, allapot: &Rc<RefCell<Allapot>>) -> Vec<PathBuf> {
     }
 }
 
-fn sorok_frissitese(
+pub(super) fn sorok_frissitese(
     allapot: &Rc<RefCell<Allapot>>,
     ki: &Sender<FeluletiEsemeny>,
     utak: &[PathBuf],

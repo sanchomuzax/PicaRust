@@ -96,6 +96,7 @@ fn puffer_nelkul_az_elso_kijelolt_retege_megy_a_tobbire() -> Eredmeny {
     let mut k = kepernyo("988-reteg-puffer-nelkul")?;
     retegek_megirasa(&k)?;
     let forras = k.forras.clone();
+    let indulo = fs::read(forras.join(".picasa.ini")).map_err(|e| e.to_string())?;
     mappaba(&mut k, &forras)?;
     kijelol(&mut k, &["a 1.jpg", "b.jpg", "c.jpg"])?;
 
@@ -107,6 +108,9 @@ fn puffer_nelkul_az_elso_kijelolt_retege_megy_a_tobbire() -> Eredmeny {
     for kep in ["a 1.jpg", "b.jpg", "c.jpg"] {
         assert_eq!(reteg(&forras, kep).as_deref(), Some("A-reteg"), "{kep}");
     }
+    // a köteg egyetlen írás: a mentés a beillesztés előtti állapot, nem egy köztes
+    let mentes = fs::read(forras.join(".picasa.ini.bak")).map_err(|e| e.to_string())?;
+    assert_eq!(mentes, indulo);
     k.var("az átvett réteg a vágólapra is kerül", |k| {
         szoveg_vagolap(k) == "A-reteg"
     })

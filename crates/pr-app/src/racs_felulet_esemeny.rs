@@ -44,7 +44,7 @@ pub(crate) enum FeluletiEsemeny {
     /// Háttérszálas szövegréteg-beolvasás eredménye.
     SzovegVagolapOlvasva(PathBuf, Option<String>, bool),
     /// Háttérszálas szövegréteg-beillesztés eredménye; a képről átvett réteg a vágólapra kerül.
-    SzovegVagolapIrva(Result<Option<String>, String>),
+    SzovegVagolapIrva(Vec<PathBuf>, Result<Option<String>, String>),
     TorlesKesz(Vec<PathBuf>),
     /// Fájl > Áthelyezés új mappába, vagy ugyanez a kép helyi menüjéből; igaz értékkel
     /// Fájl > Új album (#602).

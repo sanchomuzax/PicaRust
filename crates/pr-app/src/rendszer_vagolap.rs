@@ -187,17 +187,20 @@ impl RendszerVagolap {
         sorban(&self.fajl_iras, sorok.join("\n").as_bytes())
     }
 
-    /// A vágólap fájljai. `None`: a vágólap nem olvasható; üres lista: olvasható, fájl nélkül.
+    /// A vágólap fájljai. `None`: a vágólap nem olvasható, ilyenkor a program saját listája
+    /// marad érvényben; üres lista: olvasható, fájl nélkül.
     pub(crate) fn fajlok_olvas(&self) -> Option<Fajlok> {
-        let mut olvasasi_hiba = false;
-        for olvaso in &self.fajl_olvasas {
-            match olvas(olvaso) {
-                Ok(fajlok) => return Some(fajlok),
-                Err(hiba) if hiba.kind() == ErrorKind::NotFound => {}
-                Err(_) => olvasasi_hiba = true,
-            }
-        }
-        olvasasi_hiba.then_some((Vec::new(), false))
+        self.fajl_olvasas
+            .iter()
+            .find_map(|olvaso| match olvas(olvaso) {
+                Ok(fajlok) => Some(fajlok),
+                Err(hiba) => {
+                    if hiba.kind() != ErrorKind::NotFound {
+                        crate::naplo(&format!("a vágólap olvasása nem sikerült: {hiba}"));
+                    }
+                    None
+                }
+            })
     }
 
     pub(crate) fn urit(&self) -> std::io::Result<()> {
@@ -540,6 +543,31 @@ pub(crate) mod tesztek {
 
             assert_eq!(vagolap.fajlok_olvas(), Some((Vec::new(), false)));
         }
+    }
+
+    /// Hibás olvasás után a másolt lista nem veszhet el: a hiba nem üres vágólap.
+    #[test]
+    fn a_hibas_olvasas_nem_ures_vagolap_es_a_kovetkezo_olvaso_jon() {
+        let hibas = || Olvaso {
+            tipusok: Some(sh("echo 'nincs kijelző' >&2; exit 1".to_owned())),
+            tartalom: sh("exit 9".to_owned()),
+        };
+        let jo = Olvaso {
+            tipusok: None,
+            tartalom: sh("printf 'copy\nfile:///a.jpg'".to_owned()),
+        };
+        let olvasott = |fajl_olvasas| {
+            RendszerVagolap {
+                fajl_olvasas,
+                ..RendszerVagolap::default()
+            }
+            .fajlok_olvas()
+        };
+        assert_eq!(olvasott(vec![hibas()]), None);
+        assert_eq!(
+            olvasott(vec![hibas(), jo]),
+            Some((vec![PathBuf::from("/a.jpg")], false))
+        );
     }
 
     #[test]

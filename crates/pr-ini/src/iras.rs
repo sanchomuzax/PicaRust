@@ -711,15 +711,16 @@ pub fn szovegreteg_olvas(ini: &Path, fajlnev: &str) -> io::Result<Option<String>
         .map(str::to_owned))
 }
 
-/// A szövegréteg beillesztése a kép szakaszába, a Picasa-aktív jelzővel és új backuphash-sel.
-pub fn szovegreteg_ir(ini: &Path, fajlnev: &str, ertek: &str, backuphash: &str) -> io::Result<()> {
+/// A szövegréteg egy mappa képeinek szakaszába, egyetlen írással: a mentés a köteg előtti állapot.
+pub fn szovegreteg_ir(ini: &Path, nevek: &[&str], ertek: &str, hash: &str) -> io::Result<()> {
     dokumentum_frissit(ini, true, |dokumentum| {
-        dokumentum
-            .ertek_beallitva(fajlnev, "text", ertek)?
-            .ertek_beallitva(fajlnev, "textactive", "1")?
-            .ertek_beallitva(fajlnev, "backuphash", backuphash)
-    })?;
-    Ok(())
+        nevek.iter().try_fold(dokumentum.clone(), |uj, nev| {
+            uj.ertek_beallitva(nev, "text", ertek)?
+                .ertek_beallitva(nev, "textactive", "1")?
+                .ertek_beallitva(nev, "backuphash", hash)
+        })
+    })
+    .map(drop)
 }
 
 /// Mint a `szakasz_atvitel`, de ha a forrásból nem törölhető, a célból is visszaveszi: a célnéven

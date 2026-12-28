@@ -48,7 +48,7 @@ fn szovegreteg_olvasasa_es_masolasa_a_forras_megtartasaval() -> Result<(), Strin
         szovegreteg_olvas(&forras, "a.jpg").map_err(|h| h.to_string())?,
         Some("1;Nyar".into())
     );
-    szovegreteg_ir(&cel, "b.jpg", "1;Nyar", "7").map_err(|hiba| hiba.to_string())?;
+    szovegreteg_ir(&cel, &["b.jpg"], "1;Nyar", "7").map_err(|hiba| hiba.to_string())?;
 
     assert_eq!(
         fs::read(&cel).map_err(|hiba| hiba.to_string())?,

@@ -213,29 +213,64 @@ fn a_nezo_masolasa_a_kepet_teszi_fel_videonal_a_fajlt() -> Eredmeny {
     })
 }
 
+/// Nyitott néző a `b.jpg` képpel, amely még csak a bélyegképet mutatja.
+fn elonezetes_nezo(k: &Kepernyo) {
+    let ut = k.forras.join("b.jpg");
+    let app = &k.proba.app;
+    app.set_nezo_filmszalag(slint::ModelRc::new(slint::VecModel::from(vec![
+        crate::NezoFilmszalagCella {
+            id: 1,
+            ut: ut.to_string_lossy().into_owned().into(),
+            van: true,
+            aktualis: true,
+            ..Default::default()
+        },
+    ])));
+    app.set_nezo_kep(slint::Image::from_rgb8(
+        slint::SharedPixelBuffer::clone_from_slice(&[255, 0, 0, 255, 0, 0], 2, 1),
+    ));
+    app.set_nezo_forgatas(0);
+    app.set_nezo_nyitva(true);
+    crate::nezo_felirat::elonezet_latszik(app, true);
+}
+
+/// Ha a nagy kép nem készül el, a várakozó Másolás a fájlt teszi fel, nem vész el némán.
+#[test]
+fn a_nezo_varakozo_masolasa_hibas_kepnel_a_fajlt_teszi_fel() -> Eredmeny {
+    let mut k = kepernyo("988-nezo-hibas-kep")?;
+    let vagolap = hamisat_ad(&mut k);
+    elonezetes_nezo(&k);
+    k.proba
+        .app
+        .global::<crate::MenuAllapot>()
+        .invoke_valasztva("menuEditCopy".into());
+    k.utemek(3);
+    crate::nezo_felirat::nagy_kep_elmaradt(&k.proba.app);
+    let elvart = format!("copy\n{}", url(&k.forras.join("b.jpg")));
+    k.var("a fájl kerül fel", |_| tartalom(&vagolap) == elvart)
+}
+
+/// Nyitott szerkesztőeszköz mellett is másol a Ctrl+C (PicasaPy: csak a szövegmező fogja el).
+#[test]
+fn nyitott_szerkesztoeszkoz_mellett_is_masol_a_ctrl_c() -> Eredmeny {
+    let mut k = kepernyo("988-nezo-eszkoz")?;
+    let vagolap = hamisat_ad(&mut k);
+    elonezetes_nezo(&k);
+    crate::nezo_felirat::elonezet_latszik(&k.proba.app, false);
+    let mut allapot = k.proba.app.get_szerkeszto_allapot();
+    allapot.aktiv_eszkoz = "tilt".into();
+    k.proba.app.set_szerkeszto_allapot(allapot);
+    ctrl_billentyu(&mut k, "c");
+    k.var("a látott kép a vágólapon", |_| {
+        fs::read(&vagolap).is_ok_and(|adat| image::load_from_memory(&adat).is_ok())
+    })
+}
+
 #[test]
 fn a_nezo_masolasa_megvarja_a_teljes_kepet_es_a_kepmunkat_hatterszalra_teszi() -> Eredmeny {
     let mut k = kepernyo("988-nezo-teljes-kep")?;
     let vagolap = hamisat_ad(&mut k);
-    let ut = k.forras.join("b.jpg");
-    {
-        let app = &k.proba.app;
-        app.set_nezo_filmszalag(slint::ModelRc::new(slint::VecModel::from(vec![
-            crate::NezoFilmszalagCella {
-                id: 1,
-                ut: ut.to_string_lossy().into_owned().into(),
-                van: true,
-                aktualis: true,
-                ..Default::default()
-            },
-        ])));
-        app.set_nezo_kep(slint::Image::from_rgb8(
-            slint::SharedPixelBuffer::clone_from_slice(&[255, 0, 0, 255, 0, 0], 2, 1),
-        ));
-        app.set_nezo_forgatas(0);
-        app.set_nezo_nyitva(true);
-        crate::nezo_felirat::elonezet_latszik(app, true);
-    }
+    elonezetes_nezo(&k);
 
     vagolap_parancs(&mut k, 4);
     let olvasas = k

@@ -78,6 +78,16 @@ pub(crate) fn elonezet_latszik(app: &AppWindow, elonezet: bool) {
     }
 }
 
+/// A nagy kép nem készült el: a várakozó Másolás a fájlt teszi fel (PicasaPy).
+pub(crate) fn nagy_kep_elmaradt(app: &AppWindow) {
+    let masolas =
+        BEEGETES.with(|allapot| std::mem::take(&mut allapot.borrow_mut().masolas_fuggoben));
+    if masolas {
+        app.global::<crate::AthelyezesAllapot>()
+            .invoke_fajlmuvelet_kert(5);
+    }
+}
+
 /// A néző még bélyegképet mutat-e.
 pub(crate) fn elonezet_e() -> bool {
     BEEGETES.with(|allapot| allapot.borrow().elonezet)

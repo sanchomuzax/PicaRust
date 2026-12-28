@@ -4,7 +4,6 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::mpsc::Sender;
 use std::time::{Duration, Instant};
-
 use slint::{ComponentHandle, Image, ModelRc};
 
 use super::{
@@ -181,6 +180,8 @@ pub(super) fn feldolgoz_eredmenyt(
                     meret_figyelo::video_latvany(foto_video_e(&foto).then(|| foto.ut.clone()));
                     crate::nezo_felirat::elonezet_latszik(app, false);
                     app.set_nezo_kep(kep_slintbe(&kep));
+                } else {
+                    crate::nezo_felirat::nagy_kep_elmaradt(app);
                 }
             }
             None

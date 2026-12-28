@@ -86,14 +86,14 @@ pub(crate) fn parancs(app: &AppWindow, azonosito: &str) {
         "contextMenuCopyFullPath" => {
             let id = app.global::<HelyiMenuAllapot>().get_kep();
             if let Some(ut) = ut(&felso, id) {
-                felso.invoke_fajlmuvelet_kert(3);
                 felso.set_utvonal_vagolap_szoveg(ut);
+                felso.invoke_fajlmuvelet_kert(3);
             }
         }
         "viewerMenuCopyFullPath" => {
             if let Some(ut) = nezo_ut(app) {
-                felso.invoke_fajlmuvelet_kert(3);
                 felso.set_utvonal_vagolap_szoveg(ut);
+                felso.invoke_fajlmuvelet_kert(3);
             }
         }
         _ => {}

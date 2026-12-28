@@ -45,6 +45,8 @@ pub(super) fn modellt_beallit(
     modell: &Rc<RacsModell>,
 ) {
     app.set_sorok(ModelRc::from(Rc::clone(modell)));
+    app.global::<crate::AthelyezesAllapot>()
+        .set_foto_utak(ModelRc::new(vagolap::FotoUtak(Rc::clone(allapot))));
     // rajzolás közben senki nem írja az állapotot; ha mégis, a lista eleje látszik
     let a = Rc::clone(allapot);
     app.on_racs_elso_sor(move |gorgetes, kepsor, _sor_db| {
@@ -466,8 +468,8 @@ impl Kezelo {
                 FeluletiEsemeny::SzovegVagolapOlvasva(ut, szoveg, masolas) => {
                     vagolap::szoveg_vagolap_olvasva(app, &ut, szoveg, masolas)
                 }
-                FeluletiEsemeny::SzovegVagolapIrva(eredmeny) => {
-                    vagolap::szoveg_vagolap_irva(app, eredmeny);
+                FeluletiEsemeny::SzovegVagolapIrva(irt, eredmeny) => {
+                    vagolap::szoveg_vagolap_irva(self, app, &irt, eredmeny);
                     vagolap::szovegjelzo_frissitese(app, &self.felulet_ki);
                 }
                 FeluletiEsemeny::TorlesKesz(utak) => self.torles_kesz(app, &utak),

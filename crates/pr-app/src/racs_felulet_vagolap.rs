@@ -1,17 +1,41 @@
 //! A fájl-vágólap menükéréseinek felületkezelőbe irányítása.
 
-use std::io::Cursor;
+use std::cell::RefCell;
+use std::io::{Cursor, Error};
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::sync::mpsc::Sender;
 
 use pr_thumbs::belyegkep::Pixelek;
-use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle, Model, ModelRc, ModelTracker, SharedString, VecModel};
 
 use crate::belyeg_szerkesztes::forgat_es_tukroz;
 use crate::racsmodell::Allapot;
 use crate::{AppWindow, AthelyezesAllapot};
 
-use super::{super::Kezelo, FeluletiEsemeny};
+use super::{super::effektus_vagolap_felulet as effektus, super::Kezelo, FeluletiEsemeny};
+
+/// A képek útja a rács mostani állapotából, kérésre: kijelöléskor nem készül másolat a teljes
+/// képtárról, és átrendezés után sem mutat régi képre.
+pub(super) struct FotoUtak(pub(super) Rc<RefCell<Allapot>>);
+
+impl Model for FotoUtak {
+    type Data = SharedString;
+
+    fn row_count(&self) -> usize {
+        self.0.try_borrow().map_or(0, |a| a.fotok.len())
+    }
+
+    fn row_data(&self, id: usize) -> Option<SharedString> {
+        let allapot = self.0.try_borrow().ok()?;
+        let foto = allapot.fotok.get(id)?;
+        Some(foto.ut.to_string_lossy().into_owned().into())
+    }
+
+    fn model_tracker(&self) -> &dyn ModelTracker {
+        &()
+    }
+}
 
 impl Kezelo {
     /// A kép helyi menüje innen tudja a kijelölés első képét és darabszámát.
@@ -44,11 +68,6 @@ pub(super) fn kijelolt_utak_beallit(
     kijelolt: &[usize],
     felulet_ki: &Sender<FeluletiEsemeny>,
 ) {
-    let foto_utak: Vec<SharedString> = allapot
-        .fotok
-        .iter()
-        .map(|foto| foto.ut.to_string_lossy().into_owned().into())
-        .collect();
     let mut idk = kijelolt.to_vec();
     idk.sort_unstable();
     let kijelolt_utak: Vec<SharedString> = idk
@@ -57,7 +76,6 @@ pub(super) fn kijelolt_utak_beallit(
         .map(|foto| foto.ut.to_string_lossy().into_owned().into())
         .collect();
     let felulet = app.global::<AthelyezesAllapot>();
-    felulet.set_foto_utak(ModelRc::new(VecModel::from(foto_utak)));
     felulet.set_kijelolt_utak(ModelRc::new(VecModel::from(kijelolt_utak)));
     // a PicasaPy a kijelölés első elemét nézi: ha az videó, nincs másolható réteg
     let szoveg_ut = felulet
@@ -65,7 +83,14 @@ pub(super) fn kijelolt_utak_beallit(
         .row_data(0)
         .map(|ut| PathBuf::from(ut.as_str()))
         .filter(|ut| !video_e(ut));
-    felulet.set_kijelolt_szoveg_van(false);
+    // húzott kijelölésnél az első kép ritkán változik: csak akkor kell újra olvasni
+    let valtozatlan = szoveg_ut
+        .as_ref()
+        .is_some_and(|ut| ut.to_string_lossy() == felulet.get_kijelolt_szoveg_ut().as_str());
+    if valtozatlan {
+        return;
+    }
+    jelzot_beallit(app, szoveg_ut.as_deref(), false);
     if let Some(ut) = szoveg_ut {
         szovegreteg_elerheto(&ut, felulet_ki.clone());
     }
@@ -215,7 +240,16 @@ pub(super) fn szovegjelzo_frissitese(app: &AppWindow, felulet_ki: &Sender<Felule
 }
 
 /// A beillesztés vége: a képről átvett réteg lesz a szövegvágólap, hiba a hibasávon.
-pub(super) fn szoveg_vagolap_irva(app: &AppWindow, eredmeny: Result<Option<String>, String>) {
+/// A kiírt képek sora és a nézett kép azonnal frissül, részleges hibánál is.
+pub(super) fn szoveg_vagolap_irva(
+    kezelo: &Kezelo,
+    app: &AppWindow,
+    irt: &[PathBuf],
+    eredmeny: Result<Option<String>, String>,
+) {
+    if !irt.is_empty() {
+        effektus::sorok_frissitese(&kezelo.allapot, &kezelo.felulet_ki, irt);
+    }
     match eredmeny {
         Ok(Some(szoveg)) => {
             let felulet = app.global::<AthelyezesAllapot>();
@@ -284,7 +318,7 @@ fn szovegreteg_olvasasa(ut: PathBuf, kuldo: Sender<FeluletiEsemeny>) {
     });
 }
 
-fn szovegreteg_beillesztese(kezelo: &Kezelo, app: &AppWindow) {
+fn szovegreteg_beillesztese(kezelo: &mut Kezelo, app: &AppWindow) {
     let felulet = app.global::<AthelyezesAllapot>();
     let mut utak = celutak(app);
     utak.retain(|ut| !video_e(ut));
@@ -295,32 +329,42 @@ fn szovegreteg_beillesztese(kezelo: &Kezelo, app: &AppWindow) {
         .get_szoveg_vagolap_van()
         .then(|| felulet.get_szoveg_vagolap().to_string());
     let kuldo = kezelo.felulet_ki.clone();
-    std::thread::spawn(move || {
-        let eredmeny = szovegreteg_beirasa(&utak, puffer);
-        let _ = kuldo.send(FeluletiEsemeny::SzovegVagolapIrva(eredmeny));
+    let gyorstar = kezelo.gyorstar.clone();
+    // a kilépés megvárja, különben a köteg félbemaradna
+    kezelo.athelyezes.irok.sorban(move || {
+        let (irt, eredmeny) = effektus::naplozva(gyorstar.as_deref(), |irva| {
+            szovegreteg_beirasa(&utak, puffer, irva)
+        });
+        let _ = kuldo.send(FeluletiEsemeny::SzovegVagolapIrva(irt, eredmeny));
     });
 }
 
 /// A `Paste Text` lemezoldala (PicasaPy `pasteTextLayer`): a szövegvágólap rétege megy a
 /// képekre; vágólap nélkül az első kép saját rétege a többire. Az eredmény a képről átvett
-/// réteg, amely innentől a vágólap tartalma. Réteg nélkül semmi nem íródik.
-fn szovegreteg_beirasa(utak: &[PathBuf], puffer: Option<String>) -> Result<Option<String>, String> {
+/// réteg, amely innentől a vágólap tartalma. Réteg nélkül semmi nem íródik. Mappánként egy írás.
+fn szovegreteg_beirasa(
+    utak: &[PathBuf],
+    puffer: Option<String>,
+    irva: &dyn Fn(&[PathBuf]),
+) -> std::io::Result<Option<String>> {
     let atvett = match (&puffer, utak.first()) {
         (None, Some(elso)) => pr_ini::iras::szovegreteg_olvas(
             &elso.with_file_name(".picasa.ini"),
-            fajlnev(elso).ok_or_else(|| "hibás képfájlnév".to_owned())?,
-        )
-        .map_err(|hiba| hiba.to_string())?,
+            fajlnev(elso).ok_or_else(|| Error::other("hibás képfájlnév"))?,
+        )?,
         _ => None,
     };
     let Some(szoveg) = puffer.as_ref().or(atvett.as_ref()) else {
         return Ok(None);
     };
-    let backuphash = crate::szerkeszto::aktualis_backuphash().map_err(|hiba| hiba.to_string())?;
-    for ut in utak {
-        let Some(nev) = fajlnev(ut) else { continue };
-        pr_ini::iras::szovegreteg_ir(&ut.with_file_name(".picasa.ini"), nev, szoveg, &backuphash)
-            .map_err(|hiba| format!("{}: {hiba}", ut.display()))?;
+    let backuphash = crate::szerkeszto::aktualis_backuphash()?;
+    for (mappa, kepek) in effektus::csoportok(utak)? {
+        let nevek: Vec<&str> = kepek.iter().filter_map(|ut| fajlnev(ut)).collect();
+        let ini = mappa.join(".picasa.ini");
+        let _sajat = crate::sajat_iras::SajatIras::kezd(&ini);
+        pr_ini::iras::szovegreteg_ir(&ini, &nevek, szoveg, &backuphash)
+            .map_err(|hiba| Error::new(hiba.kind(), format!("{}: {hiba}", mappa.display())))?;
+        irva(&kepek);
     }
     Ok(atvett)
 }
