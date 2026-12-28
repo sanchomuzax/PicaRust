@@ -14,6 +14,8 @@ use crate::{AppWindow, GyorsNezoAllapot, HibasavAllapot};
 
 #[path = "gyorsnezo_932_teljes_kep.rs"]
 mod teljes_kep;
+#[cfg(test)]
+pub(crate) use teljes_kep::horog;
 
 enum Mentendo {
     Csillag { kep: PathBuf, csillagos: bool },
