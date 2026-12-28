@@ -3,16 +3,15 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::mpsc::Sender;
-use std::time::{Duration, Instant};
 
 use slint::{ComponentHandle, Image, ModelRc};
 
 use super::{
     allapotsor::{self, StatusPrioritas},
     racs_felulet::{self, FeluletiEsemeny},
-    Kezelo,
 };
 use crate::beallitas_tar::BeallitasIro;
+use crate::felulet_generalt::NezoNagyitasAllapot;
 use crate::munkasok::Eredmeny;
 use crate::racsmodell::{kep_slintbe, Allapot};
 use crate::szerkeszto::Szerkeszto;
@@ -45,6 +44,8 @@ mod beallitas;
 mod filmszalag;
 #[path = "ketkep_felulet.rs"]
 pub(super) mod ketkep_felulet;
+#[path = "nezo_felulet_kezelo.rs"]
+mod kezelo;
 #[path = "nezo_felulet_param_puck.rs"]
 mod param_puck;
 #[path = "nezo_felulet_param_spektrum.rs"]
@@ -60,50 +61,6 @@ pub(super) use nezo_vagas_felulet::szoveg::lathatosag_valtozott as szoveg_lathat
 pub(super) use nezo_vagas_felulet::vorosszem_szinkron;
 #[path = "nezo_szerkeszto_mentes.rs"]
 mod szerkeszto_mentes;
-impl Kezelo {
-    pub(crate) fn nyiss_nezot(&self, app: &AppWindow, id: usize) -> bool {
-        megnyitas_frissitessel(
-            app,
-            &self.allapot,
-            id,
-            &self.eredmeny_ki,
-            &self.sav.prioritas(),
-            &self.szerkeszto,
-        )
-    }
-
-    /// A képernyőkép útja nem köti be a néző visszahívásait, a képaláírás sávja e nélkül üres
-    /// maradna (#610).
-    pub(crate) fn bekot_kepalairast(&self, app: &AppWindow) {
-        kepalairas::bekot(app, &self.allapot, &self.eredmeny_ki, None);
-    }
-
-    pub(crate) fn varj_nagy_kepre(
-        &mut self,
-        app: &AppWindow,
-        hatarido: Duration,
-    ) -> Result<(), String> {
-        let veg = Instant::now() + hatarido;
-        loop {
-            let maradek = veg.saturating_duration_since(Instant::now());
-            if maradek.is_zero() {
-                return Err("a megnyitott nagy kép betöltése időtúllépéssel leállt".to_string());
-            }
-            let eredmeny = self
-                .be
-                .recv_timeout(maradek)
-                .map_err(|h| format!("a megnyitott nagy kép nem érkezett meg: {h}"))?;
-            let nagy_erkezett = matches!(eredmeny, Eredmeny::Nagy { .. });
-            self.egy_eredmeny(app, eredmeny);
-            if nagy_erkezett {
-                // az ütem a teljes sort kiüríti: előbb hívva a várt képet is elvinné
-                self.kepernyokep_utem(app);
-                return Ok(());
-            }
-        }
-    }
-}
-
 /// Előkészíti a szerkesztő állapotát és háttérmunkását az ablak indulásakor.
 pub(super) fn indit_szerkesztot(
     app: &AppWindow,
@@ -159,6 +116,15 @@ pub(super) fn feldolgoz_eredmenyt(
                         eredeti.clone(),
                     );
                     let mut sz = szerkeszto.borrow_mut();
+                    crate::nezo_megjelenitett::feljegyez(
+                        crate::nezo_megjelenitett::Megjelenitett {
+                            id: aktualis_id,
+                            ut: Some(foto.ut.clone()),
+                            lanc: sz.lanc().to_owned(),
+                            crop: sz.crop().map(str::to_owned),
+                            forras_meret: sz.forras_meret(),
+                        },
+                    );
                     nezo_vagas_felulet::vagas_allapot_szinkron(app, &mut sz, munkas);
                     crate::nezo_eszkuz::retouch_ablak_merete(app, &mut sz, forgatas.into());
                     app.set_szerkeszto_allapot(sz.feluleti_allapot());
@@ -333,6 +299,8 @@ fn megnyitas_frissitessel(
     ));
     let megnyitotta = racs_felulet::kep_megnyitasa(app, allapot, id, ki);
     if megnyitotta {
+        crate::nezo_megjelenitett::torol();
+        app.global::<NezoNagyitasAllapot>().invoke_illeszt();
         crate::gyorsnezo_932::kep_megnyitva(app, allapot);
         crate::hisztogram::doboz_uritese(app);
         filmszalag::filmszalag_frissites(app, allapot);

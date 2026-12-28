@@ -216,6 +216,8 @@ export component Meretcsuszka inherits Rectangle {
     in property <float> minimum: 72;
     in property <float> maximum: 256;
     in-out property <float> value: 144;
+    /// Törtértéket is ad (a néző nagyítása), egész lépés helyett.
+    in property <bool> folytonos: false;
     /// Az érték felhasználói mozdulatra változott (a PicasaPy `moved` jelzése).
     callback changed(float);
 
@@ -237,8 +239,9 @@ export component Meretcsuszka inherits Rectangle {
     property <color> jobb-lent: root.nyomva ? #bfbfbf : #d3d3d3;
 
     function ertek-helyen(x: length) -> float {
-        floor(root.minimum + clamp((x - root.fogantyu-szel / 2) / root.ut, 0, 1)
-            * (root.maximum - root.minimum))
+        let pontos = root.minimum + clamp((x - root.fogantyu-szel / 2) / root.ut, 0, 1)
+            * (root.maximum - root.minimum);
+        root.folytonos ? pontos : floor(pontos)
     }
 
     function allit(x: length) {

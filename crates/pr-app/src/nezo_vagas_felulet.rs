@@ -515,6 +515,9 @@ pub(super) fn bekot_vagas_visszahivasok(
                 f64::from(ablak.height),
                 forgatas,
             );
+            // a folt sugara a látott nagyításhoz tartozik (#965)
+            let nezet = app.global::<RetouchAllapot>().get_nezet_nagyitas();
+            szerkeszto.retouch_nezet_nagyitas(f64::from(nezet));
             let elonezet = if mozgatas {
                 szerkeszto.retouch_elonezet_mozgatas(f64::from(nx), f64::from(ny))
             } else {

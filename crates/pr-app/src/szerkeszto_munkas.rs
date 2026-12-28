@@ -412,6 +412,13 @@ impl SzerkesztoMunkas {
         }
         self.utolso_elonezet
             .feljegyez(&eredeti, &lanc, crop.as_deref(), kepernyo_meret.is_some());
+        crate::nezo_megjelenitett::feljegyez(crate::nezo_megjelenitett::Megjelenitett {
+            id,
+            ut: eredeti.foto.clone(),
+            lanc: lanc.clone(),
+            crop: crop.clone(),
+            forras_meret: eredeti.forras_meret,
+        });
         self.render.0.kuld(RenderMunka {
             id,
             verzio,

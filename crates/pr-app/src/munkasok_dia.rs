@@ -4,6 +4,7 @@
 use super::{dekodolt_forras, forras_doboz, kepterulet, Eredmeny};
 use crate::belyeg_szerkesztes::{self, Szerkesztesek};
 use crate::naplo;
+use crate::szerkeszto::Elonezet;
 use pr_render::lanc::szoveg::{aktiv_ertelmezese, SzovegBlokk, SzovegErtek};
 use pr_render::szoveg_egy_reteg::felirat_egy_reteggel_betukkel;
 use pr_thumbs::belyegkep::Pixelek;
@@ -60,22 +61,43 @@ fn mentett(ut: &Path) -> Mentett {
     }
 }
 
-/// A kép teljes felbontásban, a mentett lánccal, vágással és felirattal, a `forgatas` szerint
-/// állítva; a méret a forgatás előtti, vágott képé. A gyorsnéző nagyított nézetéhez (#932).
-pub(crate) fn teljes_mentett_kep(ut: &Path, forgatas: u8) -> Result<(Pixelek, (u32, u32)), String> {
+/// A teljes felbontású, a tájolás szerint beforgatott forrás; a lánc és a vágás még nincs rajta.
+/// A nagyított nézet egy képnél egyszer dekódolja (#965).
+pub(crate) fn teljes_forras(ut: &Path) -> Result<Elonezet, String> {
+    dekodolt_forras(ut, (u32::MAX, u32::MAX))
+}
+
+/// A kép a mentett lánccal, vágással és felirattal, a `forgatas` szerint állítva; a méret a
+/// forgatás előtti, vágott képé. A gyorsnéző nagyított nézetéhez (#932).
+pub(crate) fn teljes_mentett_kep(
+    forras: &Elonezet,
+    ut: &Path,
+    forgatas: u8,
+) -> (Pixelek, (u32, u32)) {
     let Mentett {
         lanc,
         crop,
         blokkok,
     } = mentett(ut);
-    let forras = dekodolt_forras(ut, (u32::MAX, u32::MAX))?;
-    let (kep, _) = crate::szerkeszto_tar::megnyitott_kep(&forras, &lanc, crop.as_deref());
+    teljes_kep_tartalommal(forras, forgatas, &lanc, crop.as_deref(), &blokkok)
+}
+
+/// Mint a [`teljes_mentett_kep`], de a megadott tartalommal: a nézőben a még ki nem írt
+/// módosítás is látszik (#965).
+pub(crate) fn teljes_kep_tartalommal(
+    forras: &Elonezet,
+    forgatas: u8,
+    lanc: &str,
+    crop: Option<&str>,
+    blokkok: &[SzovegBlokk],
+) -> (Pixelek, (u32, u32)) {
+    let (kep, _) = crate::szerkeszto_tar::megnyitott_kep(forras, lanc, crop);
     let meret = kep.dimensions();
-    let kep = crate::nezo_felirat::felirattal_teljes_meretben(kep, &blokkok).into();
-    Ok((
+    let kep = crate::nezo_felirat::felirattal_teljes_meretben(kep, blokkok).into();
+    (
         belyeg_szerkesztes::forgat_es_tukroz(kep, forgatas.into(), 0),
         meret,
-    ))
+    )
 }
 
 /// A felirat a lánc után, a `rotate=` előtt kerül a képbe.
