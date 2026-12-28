@@ -169,32 +169,37 @@ fn az_egyeb_irasi_hiba_ablaka_egyezik_a_picasapyvel_931() -> Result<(), String> 
 
 #[test]
 fn a_serult_kep_ablakanak_billentyui_a_gombokat_jarjak_be_931() -> Result<(), String> {
-    let mut p = Proba::uj(680)?;
-    let f = p.app.global::<FigyelmeztetoAllapot>();
-    let hivasok = Rc::new(RefCell::new(Vec::new()));
-    let (elrejt, elvet) = (Rc::clone(&hivasok), Rc::clone(&hivasok));
-    f.on_serult_elrejt(move || elrejt.borrow_mut().push("elrejt"));
-    f.on_serult_elvet(move || elvet.borrow_mut().push("elvet"));
-    // hány Tab, aztán melyik billentyű: 1 a jelölő, 2 elrejtés, 3 ne rejtse el, 4 Mégse
-    for (tabok, gomb, zar) in [
-        (1, Key::Space, false),
-        (2, Key::Return, true),
-        (3, Key::Space, true),
-        (4, Key::Return, true),
-    ] {
+    let alap = crate::kepernyokep::racs_tesztek::TesztMappa::uj("931-serult")?;
+    let album = alap.0.join("album");
+    let foto = kep_iras(&album.join("kep.jpg"))?;
+    kulon_szalon(move || {
+        let mut p = nezo(&album, &foto)?;
         let f = p.app.global::<FigyelmeztetoAllapot>();
-        f.set_fokusz(0);
-        f.set_kihagy(false);
-        f.set_ablak(5);
-        leptet(&mut p);
-        for _ in 0..tabok {
-            p.billentyu(Key::Tab);
+        let hivasok = Rc::new(RefCell::new(Vec::new()));
+        let (elrejt, elvet) = (Rc::clone(&hivasok), Rc::clone(&hivasok));
+        f.on_serult_elrejt(move || elrejt.borrow_mut().push("elrejt"));
+        f.on_serult_elvet(move || elvet.borrow_mut().push("elvet"));
+        // hány Tab, aztán melyik billentyű: 1 a jelölő, 2 elrejtés, 3 ne rejtse el, 4 Mégse
+        for (tabok, gomb, zar) in [
+            (1, Key::Space, false),
+            (2, Key::Return, true),
+            (3, Key::Space, true),
+            (4, Key::Return, true),
+        ] {
+            let f = p.app.global::<FigyelmeztetoAllapot>();
+            f.set_fokusz(0);
+            f.set_kihagy(false);
+            f.set_ablak(5);
+            leptet(&mut p);
+            for _ in 0..tabok {
+                p.billentyu(Key::Tab);
+            }
+            p.billentyu(gomb);
+            assert_eq!(ablak(&p) == 0, zar, "{tabok}");
+            let kihagy = p.app.global::<FigyelmeztetoAllapot>().get_kihagy();
+            assert_eq!(kihagy, tabok == 1, "{tabok}");
         }
-        p.billentyu(gomb);
-        assert_eq!(ablak(&p) == 0, zar, "{tabok}");
-        let kihagy = p.app.global::<FigyelmeztetoAllapot>().get_kihagy();
-        assert_eq!(kihagy, tabok == 1, "{tabok}");
-    }
-    assert_eq!(*hivasok.borrow(), ["elrejt", "elvet"]);
-    Ok(())
+        assert_eq!(*hivasok.borrow(), ["elrejt", "elvet"]);
+        Ok(())
+    })
 }
