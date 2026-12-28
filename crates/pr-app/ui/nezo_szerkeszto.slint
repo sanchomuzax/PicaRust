@@ -214,6 +214,9 @@ export component NezoSzerkeszto inherits Rectangle {
             ? nagyithato.kep-x : (self.width - festett-szel) / 2;
         property <length> festett-y: self.nagyitott
             ? nagyithato.kep-y : (self.height - festett-mag) / 2;
+        // a nagyítás nélküli kép: a PicasaPy "Kijelölve" jelvénye nagyítva is ehhez igazodik
+        property <length> alap-szel: round(kw * illesztes) * 1px;
+        property <length> alap-mag: round(kh * illesztes) * 1px;
         property <length> sav-x: round((festett-x + (festett-szel - 447px) / 2) / 1px) * 1px;
         // az ecsetkör képernyősugara: 100 * ecset * nagyítás, legalább 3
         // képpont (#596); a nagyítás állapotmező, vágott képen is a festett
@@ -272,10 +275,8 @@ export component NezoSzerkeszto inherits Rectangle {
             property <length> elozo-x: 0px;
             property <length> elozo-y: 0px;
             // a PicasaPy vágás közben és videón nem pásztáz, egyébként nyitott kezet mutat
-            property <bool> pasztazhato: GyorsNezoAllapot.aktiv
-                ? GyorsNezoAllapot.nagyitas > 0
-                : NezoNagyitasAllapot.ertek > 0 && !root.video
-                    && root.allapot.aktiv_eszkoz != "crop";
+            property <bool> pasztazhato: kep-terulet.nagyitas-skala > 1.01
+                && (GyorsNezoAllapot.aktiv || (!root.video && root.allapot.aktiv_eszkoz != "crop"));
             mouse-cursor: self.pasztazhato ? MouseCursor.grab : MouseCursor.default;
             moved => {
                 if (self.pressed
@@ -577,10 +578,10 @@ export component NezoSzerkeszto inherits Rectangle {
     }
 
     if KetkepAllapot.nezet != 0: KetkepJelveny {
-        kep-bal: kep-terulet.x + kep-terulet.festett-x;
-        kep-fent: kep-terulet.y + kep-terulet.festett-y;
-        kep-szel: kep-terulet.festett-szel;
-        kep-mag: kep-terulet.festett-mag;
+        kep-bal: kep-terulet.x + (kep-terulet.width - kep-terulet.alap-szel) / 2;
+        kep-fent: kep-terulet.y + (kep-terulet.height - kep-terulet.alap-mag) / 2;
+        kep-szel: kep-terulet.alap-szel;
+        kep-mag: kep-terulet.alap-mag;
     }
 
     // a képaláírás sávja a fotóterület alján (#610), a képterület alsó 30 képpontos margójában

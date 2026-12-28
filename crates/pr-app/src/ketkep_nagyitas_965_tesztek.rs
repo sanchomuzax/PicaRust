@@ -12,6 +12,9 @@ fn tdd965_ketkepes_nezetben_a_fokuszvaltas_megtartja_a_nagyitast() -> Result<(),
             pad.varj_allasra(nezet, false, 0)?;
             pad.proba.app.global::<NezoNagyitasAllapot>().set_ertek(0.5);
             pad.proba.varj("egy ütem", |_| true)?;
+            if nezet == 1 {
+                assert!(pad.jelveny_itt(489, 136), "nagyítva is a helyén a jelvény");
+            }
             let nagyitas = pad.proba.app.global::<NezoNagyitasAllapot>();
             nagyitas.set_pan_x(-7.0);
             nagyitas.set_pan_y(5.0);
