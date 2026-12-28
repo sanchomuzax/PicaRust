@@ -34,6 +34,7 @@ mod duplikatum_felulet;
 mod elso_inditas;
 mod feladat;
 mod felulet;
+mod foablak_geometria;
 mod gyorsnezo_932;
 mod hisztogram;
 mod kepalairas_mentes;

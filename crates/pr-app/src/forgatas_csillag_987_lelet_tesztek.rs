@@ -5,7 +5,7 @@ use crate::felulet::csoportos_szerkesztes_felulet::jelek::{
     csillagoz_olvasoval, Csillagozas, IniOlvaso,
 };
 use crate::felulet_generalt::KeresoAllapot;
-use crate::{DiavetitesAllapot, KepalairasAllapot, SzovegAllapot};
+use crate::{DiavetitesAllapot, FigyelmeztetoAllapot, KepalairasAllapot, SzovegAllapot};
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 
@@ -302,6 +302,14 @@ fn a_hibasavrol_az_egykepes_vagy_kotegelt_ut_dont() -> Eredmeny {
 
     // a nézőben a menük forgatása egyképes, a billentyűé és a hozzáadó csillagozás kötegelt
     k.nezoben_kep("video_es_kep", "a.jpg")?;
+    // az olvashatatlan ini miatt a megnyitás a mentési hiba ablakát hozza (#931)
+    var(&mut k.proba, "a mentési hiba ablaka", |proba| {
+        proba.app.global::<FigyelmeztetoAllapot>().get_ablak() == 2
+    })?;
+    k.proba.billentyu(Key::Escape);
+    utemek(&mut k.proba, 1);
+    let ablak = k.proba.app.global::<FigyelmeztetoAllapot>().get_ablak();
+    assert_eq!(ablak, 0, "az Escape bezárja az ablakot");
     for (azonosito, jelez) in [
         ("viewerMenuRotateRight", true),
         ("viewerMenuRotateLeft", true),

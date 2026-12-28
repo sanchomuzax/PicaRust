@@ -1,10 +1,14 @@
 use std::collections::{BTreeMap, HashMap};
 use std::fs::File;
-use std::io::{self, Read, Seek, SeekFrom};
+use std::io::{self, Read, Seek};
 use std::path::{Path, PathBuf};
 
+mod olvaso_segedek;
 mod tiff_olvasas;
+mod webp_olvasas;
+use olvaso_segedek::{append_read, append_slice, read_exact_or_end, skip_bytes};
 use tiff_olvasas::tiff_metaadat_elotag;
+use webp_olvasas::webp_metaadat_elotag;
 
 use pr_ini::{mezok::photo_fields, IniDocument};
 use pr_meta::{gps::gps_from_exif, olvas as metaadat_olvas};
@@ -30,6 +34,8 @@ struct FajlMetaadat {
     height: Option<i64>,
     caption_iptc: Option<String>,
     keywords_iptc: Option<String>,
+    artist_file: Option<String>,
+    copyright_file: Option<String>,
     exif_lat: Option<f64>,
     exif_lon: Option<f64>,
 }
@@ -57,6 +63,7 @@ pub(crate) struct KepAdat {
     pub(crate) first_seen_mtime_ns: i64,
     fajl: FajlMetaadat,
     ini: IniMezok,
+    exif_words_pending: bool,
 }
 
 impl KepAdat {
@@ -72,6 +79,7 @@ pub(crate) struct RegiKep {
     pub(crate) mtime_ns: i64,
     pub(crate) taken_at_override: Option<String>,
     pub(crate) first_seen_mtime_ns: Option<i64>,
+    exif_words_pending: bool,
     fajl: FajlMetaadat,
 }
 
@@ -138,18 +146,17 @@ pub(crate) fn cel_adatok(
                 continue;
             };
             let korabbi = regi.get(&kulcs);
-            let fajl = match korabbi {
+            let (fajl, exif_words_pending) = match korabbi {
                 Some(regi) if regi.meret == meret && regi.mtime_ns == mtime_ns => {
-                    if kind == "photo"
-                        && regi.fajl.caption_iptc.is_none()
-                        && regi.fajl.keywords_iptc.is_none()
-                    {
+                    let potlando = regi.exif_words_pending
+                        || (regi.fajl.caption_iptc.is_none() && regi.fajl.keywords_iptc.is_none());
+                    if kind == "photo" && potlando {
                         iptc_kiegeszit(&foto.ut, regi.fajl.clone())
                     } else {
-                        regi.fajl.clone()
+                        (regi.fajl.clone(), regi.exif_words_pending)
                     }
                 }
-                _ => fajl_metaadat(&foto.ut, kind),
+                _ => (fajl_metaadat(&foto.ut, kind), false),
             };
             // a félbemaradt dátumírás jelölése (#912): ha a fájl dátuma azóta megváltozott,
             // az érvényes, nem a kézi
@@ -180,6 +187,7 @@ pub(crate) fn cel_adatok(
                     first_seen_mtime_ns,
                     fajl,
                     ini,
+                    exif_words_pending,
                 },
             );
         }
@@ -198,6 +206,7 @@ pub(crate) fn regi_kepek(kapcsolat: &Connection) -> Result<HashMap<Vec<u8>, Regi
         .prepare(
             "SELECT ut, mappa, meret, mtime_ns, taken_at_override, first_seen_mtime_ns,
                     kind, taken_at, orientation, width, height, caption_iptc, keywords_iptc,
+                    artist_file, copyright_file, exif_words_pending,
                     exif_lat, exif_lon FROM kepek",
         )
         .map_err(lekerdezesi_hiba)?;
@@ -210,6 +219,7 @@ pub(crate) fn regi_kepek(kapcsolat: &Connection) -> Result<HashMap<Vec<u8>, Regi
                 sor.get::<_, i64>(3)?,
                 sor.get::<_, Option<String>>(4)?,
                 sor.get::<_, Option<i64>>(5)?,
+                sor.get::<_, i64>(15)? != 0,
                 FajlMetaadat {
                     kind: sor.get(6)?,
                     taken_at: sor.get(7)?,
@@ -218,15 +228,17 @@ pub(crate) fn regi_kepek(kapcsolat: &Connection) -> Result<HashMap<Vec<u8>, Regi
                     height: sor.get(10)?,
                     caption_iptc: sor.get(11)?,
                     keywords_iptc: sor.get(12)?,
-                    exif_lat: sor.get(13)?,
-                    exif_lon: sor.get(14)?,
+                    artist_file: sor.get(13)?,
+                    copyright_file: sor.get(14)?,
+                    exif_lat: sor.get(16)?,
+                    exif_lon: sor.get(17)?,
                 },
             ))
         })
         .map_err(lekerdezesi_hiba)?;
     let mut kepek = HashMap::new();
     for sor in sorok {
-        let (ut, mappa, meret, mtime_ns, taken_at_override, first_seen_mtime_ns, fajl) =
+        let (ut, mappa, meret, mtime_ns, taken_at_override, first_seen_mtime_ns, pending, fajl) =
             sor.map_err(lekerdezesi_hiba)?;
         kepek.insert(
             ut,
@@ -236,6 +248,7 @@ pub(crate) fn regi_kepek(kapcsolat: &Connection) -> Result<HashMap<Vec<u8>, Regi
                 mtime_ns,
                 taken_at_override,
                 first_seen_mtime_ns,
+                exif_words_pending: pending,
                 fajl,
             },
         );
@@ -243,21 +256,37 @@ pub(crate) fn regi_kepek(kapcsolat: &Connection) -> Result<HashMap<Vec<u8>, Regi
     Ok(kepek)
 }
 
-fn iptc_mezok(bajtok: &[u8]) -> (Option<String>, Option<String>) {
+type IptcMezok = [Option<String>; 4];
+
+fn iptc_mezok(bajtok: &[u8]) -> IptcMezok {
     let iptc = pr_meta::iptc::olvas(bajtok);
     let keywords_iptc = serde_json::to_string(&iptc.kulcsszavak).ok();
-    (iptc.felirat, keywords_iptc)
+    [
+        iptc.felirat,
+        keywords_iptc,
+        crate::keresesi_szoveg::keresesi_szavak(iptc.szerzo.as_deref()),
+        crate::keresesi_szoveg::keresesi_szavak(iptc.szerzoi_jog.as_deref()),
+    ]
 }
 
-/// A v4/v5-ről migrált sorok hiányzó IPTC-adatait a következő beolvasáskor pótolja.
-fn iptc_kiegeszit(fajl_ut: &Path, mut fajl: FajlMetaadat) -> FajlMetaadat {
-    let bajtok = File::open(fajl_ut)
-        .and_then(olvas_metaadat_elotagot)
-        .unwrap_or_default();
-    let (caption_iptc, keywords_iptc) = iptc_mezok(&bajtok);
+/// A migrált sorok hiányzó szövegeit a következő beolvasáskor pótolja, a méret nélküli kép (a
+/// korábban nem olvasott WebP) minden adatát. Olvashatatlan képfájlnál a sor pótlásra vár.
+fn iptc_kiegeszit(fajl_ut: &Path, mut fajl: FajlMetaadat) -> (FajlMetaadat, bool) {
+    let Ok(bajtok) = File::open(fajl_ut).and_then(olvas_metaadat_elotagot) else {
+        return (fajl, true);
+    };
+    if fajl.width.is_none() {
+        let friss = bajtok_metaadata(&fajl.kind, &bajtok);
+        if friss.width.is_some() {
+            return (friss, false);
+        }
+    }
+    let [caption_iptc, keywords_iptc, artist_file, copyright_file] = iptc_mezok(&bajtok);
     fajl.caption_iptc = caption_iptc;
     fajl.keywords_iptc = keywords_iptc;
-    fajl
+    fajl.artist_file = artist_file;
+    fajl.copyright_file = copyright_file;
+    (fajl, false)
 }
 
 /// A kép felvételi ideje a fájlból, ugyanazzal a kiolvasással, amellyel az index a `taken_at`
@@ -279,6 +308,8 @@ fn fajl_metaadat(fajl: &Path, kind: &str) -> FajlMetaadat {
         height: None,
         caption_iptc: None,
         keywords_iptc: None,
+        artist_file: None,
+        copyright_file: None,
         exif_lat: None,
         exif_lon: None,
     };
@@ -288,10 +319,14 @@ fn fajl_metaadat(fajl: &Path, kind: &str) -> FajlMetaadat {
     let bajtok = File::open(fajl)
         .and_then(olvas_metaadat_elotagot)
         .unwrap_or_default();
-    let metaadat = metaadat_olvas(&bajtok);
-    let (caption_iptc, keywords_iptc) = iptc_mezok(&bajtok);
+    bajtok_metaadata(kind, &bajtok)
+}
+
+fn bajtok_metaadata(kind: &str, bajtok: &[u8]) -> FajlMetaadat {
+    let metaadat = metaadat_olvas(bajtok);
+    let [caption_iptc, keywords_iptc, artist_file, copyright_file] = iptc_mezok(bajtok);
     let gps = if metaadat.szelesseg.is_some() && metaadat.magassag.is_some() {
-        gps_from_exif(&bajtok)
+        gps_from_exif(bajtok)
     } else {
         None
     };
@@ -303,6 +338,8 @@ fn fajl_metaadat(fajl: &Path, kind: &str) -> FajlMetaadat {
         height: metaadat.magassag.map(i64::from),
         caption_iptc,
         keywords_iptc,
+        artist_file,
+        copyright_file,
         exif_lat: gps.map(|pont| pont.latitude),
         exif_lon: gps.map(|pont| pont.longitude),
     }
@@ -332,6 +369,9 @@ fn olvas_metaadat_elotagot<R: Read + Seek>(mut olvaso: R) -> io::Result<Vec<u8>>
         || elotag.starts_with(b"MM\0+")
     {
         return tiff_metaadat_elotag(&mut olvaso, elotag);
+    }
+    if elotag.starts_with(b"RIFF") {
+        return webp_metaadat_elotag(&mut olvaso, elotag);
     }
     if elotag.as_slice() != b"\x89PNG\r\n\x1a\n" {
         return Ok(Vec::new());
@@ -483,51 +523,6 @@ fn append_png_chunk(elotag: &mut Vec<u8>, tipus: &[u8; 4], adat: &[u8]) -> bool 
         && append_slice(elotag, &[0; 4])
 }
 
-fn append_slice(elotag: &mut Vec<u8>, adat: &[u8]) -> bool {
-    let Some(uj_hossz) = elotag.len().checked_add(adat.len()) else {
-        elotag.clear();
-        return false;
-    };
-    if uj_hossz as u64 > MAX_METAADAT_BAJT {
-        elotag.clear();
-        return false;
-    }
-    elotag.extend_from_slice(adat);
-    true
-}
-
-fn append_read<R: Read>(olvaso: &mut R, elotag: &mut Vec<u8>, hossz: usize) -> io::Result<bool> {
-    let Some(uj_hossz) = elotag.len().checked_add(hossz) else {
-        elotag.clear();
-        return Ok(false);
-    };
-    if uj_hossz as u64 > MAX_METAADAT_BAJT {
-        elotag.clear();
-        return Ok(false);
-    }
-    let regi_hossz = elotag.len();
-    elotag.resize(uj_hossz, 0);
-    if !read_exact_or_end(olvaso, &mut elotag[regi_hossz..])? {
-        elotag.truncate(regi_hossz);
-        return Ok(false);
-    }
-    Ok(true)
-}
-
-fn read_exact_or_end<R: Read>(olvaso: &mut R, cel: &mut [u8]) -> io::Result<bool> {
-    match olvaso.read_exact(cel) {
-        Ok(()) => Ok(true),
-        Err(hiba) if hiba.kind() == io::ErrorKind::UnexpectedEof => Ok(false),
-        Err(hiba) => Err(hiba),
-    }
-}
-
-fn skip_bytes<R: Seek>(olvaso: &mut R, hossz: u64) -> io::Result<bool> {
-    let hely = i64::try_from(hossz).map_err(io::Error::other)?;
-    olvaso.seek(SeekFrom::Current(hely))?;
-    Ok(true)
-}
-
 fn ini_mezok(dokumentum: Option<&IniDocument>, nev: &str) -> IniMezok {
     let Some(dokumentum) = dokumentum else {
         return IniMezok::default();
@@ -558,6 +553,8 @@ pub(crate) struct KepSzoveg {
     pub(crate) keywords_ini: Option<String>,
     pub(crate) caption_iptc: Option<String>,
     pub(crate) keywords_iptc: Option<String>,
+    pub(crate) artist_file: Option<String>,
+    pub(crate) copyright_file: Option<String>,
 }
 
 /// A teljes frissítéssel azonos kiolvasás egyetlen képre; a fájlból csak fotónál olvas.
@@ -567,16 +564,18 @@ pub(crate) fn kep_szovege(foto: &Path, kind: &str) -> io::Result<KepSzoveg> {
     };
     let mappa_ini = mappa_lista::ini_beolvas(mappa);
     let ini = ini_mezok(mappa_ini.dokumentum.as_ref(), &nev.to_string_lossy());
-    let (caption_iptc, keywords_iptc) = if kind == "photo" {
+    let [caption_iptc, keywords_iptc, artist_file, copyright_file] = if kind == "photo" {
         iptc_mezok(&File::open(foto).and_then(olvas_metaadat_elotagot)?)
     } else {
-        (None, None)
+        [None, None, None, None]
     };
     Ok(KepSzoveg {
         caption_ini: ini.caption_ini,
         keywords_ini: ini.keywords_ini,
         caption_iptc,
         keywords_iptc,
+        artist_file,
+        copyright_file,
     })
 }
 
@@ -589,12 +588,13 @@ pub(crate) fn kepek_beszur(
             "INSERT INTO kepek (
                 ut, mappa, nev_keres, kind, meret, mtime_ns, star, hidden,
                 caption_ini, keywords_ini, caption_iptc, keywords_iptc,
+                artist_file, copyright_file,
                 rotate_steps, flip_flags, filters,
                 taken_at, taken_at_override, orientation, width, height,
-                geotag_ini, exif_lat, exif_lon, first_seen_mtime_ns
+                geotag_ini, exif_lat, exif_lon, first_seen_mtime_ns, exif_words_pending
              ) VALUES (
                 ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15,
-                ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24
+                ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27
              )",
         )
         .map_err(lekerdezesi_hiba)?;
@@ -613,6 +613,8 @@ pub(crate) fn kepek_beszur(
                 adat.ini.keywords_ini,
                 adat.fajl.caption_iptc,
                 adat.fajl.keywords_iptc,
+                adat.fajl.artist_file,
+                adat.fajl.copyright_file,
                 i64::from(adat.ini.rotate_steps),
                 i64::from(adat.ini.flip_flags),
                 adat.ini.filters,
@@ -625,6 +627,7 @@ pub(crate) fn kepek_beszur(
                 adat.fajl.exif_lat,
                 adat.fajl.exif_lon,
                 adat.first_seen_mtime_ns,
+                bool_i64(adat.exif_words_pending),
             ])
             .map_err(lekerdezesi_hiba)?;
     }

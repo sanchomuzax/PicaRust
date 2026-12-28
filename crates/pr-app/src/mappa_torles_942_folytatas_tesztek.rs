@@ -293,7 +293,10 @@ fn mappa_torles_942_sikertelen_torlesnel_hibauzenet_jon_es_minden_fajl_marad() -
     proba.app.global::<TarsitasAllapot>().set_hiba("".into());
     proba.fomenubol("menuFolderDelete")?;
     let felreteve = akadaly.0.join("felreteve");
-    std::fs::rename(gyoker.0.join("2025-tel"), &felreteve).map_err(hibaszoveg)?;
+    // Windowson a képet épp olvasó háttérszál rövid ideig fogja a mappát
+    proba.var("a mappa félretehető", |_| {
+        std::fs::rename(gyoker.0.join("2025-tel"), &felreteve).is_ok()
+    })?;
     proba.billentyu(Key::Tab);
     proba.billentyu(Key::Return);
     proba.var("az eltűnt mappa üzenete", |p| {

@@ -30,7 +30,7 @@ fn varj(mit: &str, mut feltetel: impl FnMut() -> bool) -> Result<(), String> {
 }
 
 /// A hamisított gép: a Picasa adatmappája megvan, az átvételt még nem ajánlottuk fel.
-fn gep(picasa: &TesztPicasa) -> Gep {
+pub(super) fn gep(picasa: &TesztPicasa) -> Gep {
     let home = picasa.gyoker.join("home");
     Gep {
         indulasi: Box::new(move || Kornyezet::proba(&home)),
@@ -39,7 +39,7 @@ fn gep(picasa: &TesztPicasa) -> Gep {
 }
 
 /// Egy figyelt mappa és egy nem figyelt képmappa; a beállítás a valódi parancssor-értelmezőn át.
-fn beallitas(picasa: &TesztPicasa) -> Result<Beallitas, String> {
+pub(super) fn beallitas(picasa: &TesztPicasa) -> Result<Beallitas, String> {
     let [figyelt, kepek, home] = ["figyelt", "kepek", "home"].map(|al| picasa.gyoker.join(al));
     for mappa in [&figyelt, &kepek, &home] {
         std::fs::create_dir_all(mappa).map_err(|h| h.to_string())?;

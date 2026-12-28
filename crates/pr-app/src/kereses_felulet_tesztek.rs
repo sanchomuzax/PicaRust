@@ -125,6 +125,14 @@ impl Proba {
     /// Az ablak indításának útja: keresősáv, menüsor, induló beolvasás indexfrissítéssel.
     /// A `tovabbi` képek a próbaképtár mellé kerülnek (`mappa/név.png`).
     fn uj_tovabbi(nev: &str, tovabbi: &[&str]) -> Result<Self, String> {
+        Self::uj_belso(nev, tovabbi, false)
+    }
+
+    fn uj_szerzovel(nev: &str) -> Result<Self, String> {
+        Self::uj_belso(nev, &[], true)
+    }
+
+    fn uj_belso(nev: &str, tovabbi: &[&str], szerzo: bool) -> Result<Self, String> {
         let mappa = TesztGyorstar::uj(nev)?;
         let keptar = mappa.0.join("keptar");
         let gyorstar = mappa.0.join("gyorstar");
@@ -135,6 +143,10 @@ impl Proba {
                 std::fs::create_dir_all(szulo).map_err(|hiba| hiba.to_string())?;
             }
             kepet_ir(&ut, [40, 90, 160])?;
+        }
+        if szerzo {
+            std::fs::write(keptar.join("nyaralas").join("szerzo.jpg"), szerzos_jpeg()?)
+                .map_err(|hiba| hiba.to_string())?;
         }
         let (ablak, app) = probaablak()?;
         let mut kezelo = Kezelo::teszt_uj(
@@ -276,6 +288,71 @@ impl Proba {
             allapot.get_video_aktiv(),
         )
     }
+}
+
+/// JPEG EXIF szerző, szerzői jog és felvételi dátum mezővel (#1061).
+fn szerzos_jpeg() -> Result<Vec<u8>, String> {
+    let mut kep = Vec::new();
+    image::RgbImage::from_pixel(48, 36, image::Rgb([40, 90, 160]))
+        .write_to(
+            &mut std::io::Cursor::new(&mut kep),
+            image::ImageFormat::Jpeg,
+        )
+        .map_err(|hiba| hiba.to_string())?;
+    let mezok: [(u16, &[u8]); 3] = [
+        (306, b"2019:03:01 09:15:00\0"),
+        (315, b"Diego Delso\0"),
+        (33_432, b"CC-BY-SA 4.0\0"),
+    ];
+    let mut tiff = b"II*\0\x08\0\0\0".to_vec();
+    tiff.extend_from_slice(&(mezok.len() as u16).to_le_bytes());
+    let mut eltolas = 8 + 2 + mezok.len() * 12 + 4;
+    for (cimke, adat) in &mezok {
+        tiff.extend_from_slice(&cimke.to_le_bytes());
+        tiff.extend_from_slice(&2_u16.to_le_bytes());
+        tiff.extend_from_slice(&(adat.len() as u32).to_le_bytes());
+        tiff.extend_from_slice(&(eltolas as u32).to_le_bytes());
+        eltolas += adat.len();
+    }
+    tiff.extend_from_slice(&0_u32.to_le_bytes());
+    for (_, adat) in &mezok {
+        tiff.extend_from_slice(adat);
+    }
+    let mut jpeg = vec![0xff, 0xd8, 0xff, 0xe1];
+    jpeg.extend_from_slice(&((tiff.len() + 8) as u16).to_be_bytes());
+    jpeg.extend_from_slice(b"Exif\0\0");
+    jpeg.extend_from_slice(&tiff);
+    jpeg.extend_from_slice(&kep[2..]);
+    Ok(jpeg)
+}
+
+#[test]
+fn a_keresomezo_szerzore_jogra_es_teljes_datumra_talal() -> Result<(), String> {
+    let mut p = Proba::uj_szerzovel("szerzokereses")?;
+    p.kattint(MEZO);
+    // a szerző neve csak az EXIF-ben áll, a fájlnévben és a feliratban nem
+    p.gepel("delso");
+    p.var(&["szerzo.jpg"])?;
+    p.esc();
+    p.kattint(MEZO);
+    p.gepel("2019:03:01");
+    p.var(&["szerzo.jpg"])?;
+    p.esc();
+    p.kattint(MEZO);
+    // a szerzői jog szava is talál a keresőmezőben
+    p.gepel("sa");
+    p.var(&["szerzo.jpg"])?;
+    p.esc();
+    p.kattint(MEZO);
+    // a teljes dátum kizáró esete: más napra nincs találat
+    p.gepel("2019:03:02");
+    p.var(&[])?;
+    p.esc();
+    p.kattint(MEZO);
+    // a címke: előtag nem szűkít a címkékre, a feliratot is találja
+    p.gepel("címke:naplemente");
+    p.var(&["hegy.png"])?;
+    Ok(())
 }
 
 #[test]
