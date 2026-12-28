@@ -302,6 +302,22 @@ pub fn rendezes_es_iras(
     mod_ertek: &str,
     index_sorok: &[IndexeltAdat],
 ) -> Result<bool, String> {
+    let kapcsolo = std::env::var("PICASAPY_TOUCH_PHOTO_MTIME").ok();
+    rendezes_es_iras_erintessel(
+        mappa,
+        mod_ertek,
+        index_sorok,
+        erintes::bekapcsolva(kapcsolo.as_deref()),
+    )
+}
+
+/// A rendezés paraméterezett belső útja: a próba kapcsolóértéket ad, folyamatkörnyezetet nem ír.
+fn rendezes_es_iras_erintessel(
+    mappa: &Path,
+    mod_ertek: &str,
+    index_sorok: &[IndexeltAdat],
+    erintse_a_kepeket: bool,
+) -> Result<bool, String> {
     if index_sorok.is_empty() {
         return Ok(false);
     }
@@ -381,7 +397,7 @@ pub fn rendezes_es_iras(
         Ok(uj)
     })
     .map_err(|h| h.to_string())?;
-    erintes::erint(mappa, &valtozott);
+    erintes::erint(mappa, &valtozott, erintse_a_kepeket);
     Ok(true)
 }
 
@@ -455,3 +471,7 @@ mod erintes;
 #[cfg(test)]
 #[path = "mappa_rendezes_felulet_tesztek.rs"]
 mod tesztek;
+
+#[cfg(test)]
+#[path = "mappa_rendezes_menu_vegig_935_tesztek.rs"]
+mod vegig;

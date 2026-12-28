@@ -308,16 +308,25 @@ fn a_sav_nyolc_masodperc_utan_eltunik_es_a_haladas_nem_inditja_ujra_az_idozitot(
 fn idozito_proba(nev: &str) -> Result<bool, String> {
     const HATAR: Duration = Duration::from_secs(8);
     let (mut p, kapu) = szinproba(nev, &[26, 51])?;
-    // a sáv időzítője ennél később, de a próba észlelésénél (`kezdet`) korábban indul
-    let sav_elott = Instant::now();
+    let legkorabban = Instant::now();
     szinkeresest_ir(&mut p);
     var_megallasra(&mut p, &kapu)?;
-    var_amig(&mut p, "a sáv", |p| sav(p) == mondat(25, 65))?;
-    let kezdet = Instant::now();
+    var_amig(&mut p, "a sáv", |p| {
+        sav(p) == mondat(25, 65) || legkorabban.elapsed() >= HATAR
+    })?;
+    if sav(&p) != mondat(25, 65) {
+        kapu.tovabb()?;
+        var_megallasra(&mut p, &kapu)?;
+        kapu.tovabb()?;
+        var_amig(&mut p, "a futás vége", |p| !fut(p))?;
+        return Ok(false);
+    }
 
-    pihen(&mut p, kezdet + Duration::from_secs(5));
+    // az időzítő a két mérés között indult: a „még látszik” a korábbitól, az „eltűnt” a későbbitől számol
+    let legkesobb = Instant::now();
+    pihen(&mut p, legkorabban + Duration::from_secs(5));
     let otnel = sav(&p);
-    if otnel != mondat(25, 65) && sav_elott.elapsed() >= HATAR {
+    if otnel != mondat(25, 65) && legkorabban.elapsed() >= HATAR {
         kapu.tovabb()?;
         var_megallasra(&mut p, &kapu)?;
         kapu.tovabb()?;
@@ -328,7 +337,7 @@ fn idozito_proba(nev: &str) -> Result<bool, String> {
     kapu.tovabb()?;
     var_megallasra(&mut p, &kapu)?;
     var_amig(&mut p, "a friss szám", |p| {
-        sav(p) == mondat(50, 65) || (sav(p).is_empty() && sav_elott.elapsed() >= HATAR)
+        sav(p) == mondat(50, 65) || (sav(p).is_empty() && legkorabban.elapsed() >= HATAR)
     })?;
     if sav(&p) != mondat(50, 65) {
         kapu.tovabb()?;
@@ -337,7 +346,7 @@ fn idozito_proba(nev: &str) -> Result<bool, String> {
     }
 
     // a PicasaPy időzítője a sáv első megjelenésétől számol, a szövegfrissítés nem indítja újra
-    pihen(&mut p, kezdet + Duration::from_millis(8_500));
+    pihen(&mut p, legkesobb + Duration::from_millis(8_500));
     assert_eq!(sav(&p), "");
     assert!(fut(&p));
     kapu.tovabb()?;
