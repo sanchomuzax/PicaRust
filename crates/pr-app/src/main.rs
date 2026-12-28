@@ -37,6 +37,7 @@ mod felulet;
 mod foablak_geometria;
 mod gyorsnezo_932;
 mod hisztogram;
+mod huzas_felvetel;
 mod kepalairas_mentes;
 mod lomtar;
 mod mentesi_ellenorzes;
@@ -220,7 +221,7 @@ use felulet_generalt::{
     AlbumElem, AppWindow, AthelyezesAllapot, AthelyezesLap, Cella, DiavetitesAllapot,
     EffektAllapot, EffektCsempeAdat, EffektParamAdat, ElsoInditasAllapot, FigyelmeztetoAllapot,
     FinomAllapot, GyorsNezoAllapot, GyujtemenyAllapot, GyujtemenyParbeszedFajta, HelyiMenuAllapot,
-    HibasavAllapot, HisztogramAllapot, IdobelyegAllapot, IdorendAllapot, IdorendPont,
+    HibasavAllapot, HisztogramAllapot, HuzasAllapot, IdobelyegAllapot, IdorendAllapot, IdorendPont,
     KameraInfoSor, KepalairasAllapot, MappaElem, MappakezeloFigyelt, MappakezeloSor, MentesAllapot,
     MentesiCella, MenuAllapot, MenuCim, MenuPanel, MenuTetel, NaptarNap, NezetMenuAllapot,
     NezoFilmszalagCella, PicasaMappaAjanlat, PoszterAllapot, RetouchAllapot, Sor,

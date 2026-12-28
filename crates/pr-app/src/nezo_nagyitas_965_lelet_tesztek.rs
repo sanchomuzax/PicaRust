@@ -455,3 +455,51 @@ fn tdd965_a_rendes_nezo_a_fajl_valodi_keppontjait_rajzolja() -> Result<(), Strin
     }
     Ok(())
 }
+
+/// Dekódolási hiba után a régi tartalmú éles kép nem marad kint, és a közben újra olvasható
+/// fájl illesztés és újra nagyítás után újra dekódolódik (#1070).
+#[test]
+fn tdd1070_dekodolasi_hiba_utan_a_mostani_tartalom_latszik() -> Result<(), String> {
+    let mut n = nyit("1070-dekodolasi-hiba", &egyszinu(40), None)?;
+    let p = &mut n.proba;
+    let ut = nezett_ut(p)?;
+    let _orzo = crate::gyorsnezo_932::bekot(&p.app, &p.kezelo.allapot, &p.kezelo.modell);
+    allit(p, 1.0);
+    p.varj("a teljes kép", |p| {
+        teljes_keppont(p, 0, 0).is_some_and(|v| v < 60)
+    })?;
+
+    std::fs::write(&ut, b"nem kep").map_err(|hiba| hiba.to_string())?;
+    let mut mappak = p.kezelo.allapot.borrow().konyvtar_pillanatkep();
+    mappak[0].fotok[0].meret = 7;
+    mappak[0].fotok[0].mtime_ns = 2;
+    p.kezelo.valtozasok_erkeztek(
+        &p.app,
+        pr_scan::Valtozasok {
+            modosult_kepek: vec![ut.clone()],
+            ..Default::default()
+        },
+        mappak,
+    );
+    p.varj("a régi éles kép lekerül", |p| teljes_szel(p) == 0)?;
+    telik(p, 200);
+    assert_eq!(teljes_szel(p), 0, "a régi tartalom nem tér vissza");
+
+    // a fájl újra olvasható, de erről nem érkezik változás: az Illesztés és a Tényleges
+    // méret gomb kattintása indítja újra a dekódolást
+    let _ = foto_iras(&ut, &egyszinu(200), ImageFormat::Png)?;
+    let y = p.app.window().size().height as f32 - 74.0;
+    let bal = p.app.get_nezo_nagyitas_x() - 110.0;
+    p.kattint(bal + 18.5, y);
+    telik(p, 100);
+    assert_eq!(ertek(p), 0.0, "az Illesztés gomb visszaállít");
+    p.kattint(bal + 55.5, y);
+    p.varj("az újra olvasható fájl teljes képe", |p| {
+        teljes_keppont(p, 0, 0).is_some_and(|v| v > 150)
+    })?;
+    telik(p, 100);
+    let (x, y) = kozep(p);
+    let latott = p.rajzol().get_pixel(x as u32, y as u32).0[0];
+    assert!(latott > 150, "a mostani tartalom látszik: {latott}");
+    Ok(())
+}

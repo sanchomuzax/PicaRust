@@ -1,0 +1,6 @@
+keret 0 300 12 100
+reteg 0 64 1000 511
+keret-sarok 0 563 12 12
+buborek 352 504 296 31
+szoveg Nem került be (nem kép vagy mappa): jegyzet.txt
+hatter #000000b3
