@@ -22,7 +22,12 @@ impl DiavetitesKezelo {
         if !self.modell.nyitva() || generacio != self.generacio {
             return;
         }
-        self.kert.remove(ut);
+        let korszak = self.iro.korszak(ut);
+        if self.kert.remove(ut).is_some_and(|kert| kert != korszak) {
+            // a kérés óta forgatás indult: ami látszik és kérhető, újra kérjük (#987)
+            self.aktualis_kep_frissit(app);
+            return;
+        }
         if let Some(pixelek) = kep {
             self.kiadott.elavult(ut);
             if !self.kepek.contains_key(ut) {
@@ -42,11 +47,14 @@ impl DiavetitesKezelo {
         }
     }
 
-    /// Egy képet egyszerre egyszer kérünk, a sikertelent pedig nem kérjük újra.
+    /// Egy képet egyszerre egyszer kérünk, a sikertelent pedig nem kérjük újra. Függő
+    /// forgatásírás alatt a kép nem kérhető: a lemez állapota még nem végleges (#987).
     pub(super) fn kepet_ker(&mut self, ut: &Path) {
-        if !self.hibas.contains(ut) && self.kert.insert(ut.to_path_buf()) {
-            munkasok::diavetites_kep(ut.to_path_buf(), self.generacio, self.eredmeny_ki.clone());
+        if self.hibas.contains(ut) || self.kert.contains_key(ut) || self.iro.forgatas_fuggoben(ut) {
+            return;
         }
+        self.kert.insert(ut.to_path_buf(), self.iro.korszak(ut));
+        munkasok::diavetites_kep(ut.to_path_buf(), self.generacio, self.eredmeny_ki.clone());
     }
 
     pub(super) fn kovetkezo_ut(&self) -> Option<PathBuf> {
