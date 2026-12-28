@@ -20,6 +20,14 @@ fn varj(mut feltetel: impl FnMut() -> bool) -> bool {
     }
     feltetel()
 }
+/// Rövid várakozás annak kimondására, hogy a feltétel nem teljesül.
+fn varj_rovid(mut feltetel: impl FnMut() -> bool) -> bool {
+    (0..30).any(|_| {
+        std::thread::sleep(Duration::from_millis(10));
+        slint::platform::update_timers_and_animations();
+        feltetel()
+    })
+}
 /// Az újraolvasási esemény mappái, a többi eseményt kihagyva.
 fn ujratoltes_mappai(
     be: &mpsc::Receiver<FeluletiEsemeny>,
@@ -148,8 +156,8 @@ fn a_figyelt_os_alatti_mappa_nem_kerul_be_kulon_1020() -> Eredmeny {
     let mappak = ujratoltes_mappai(&be)?;
     assert_eq!(
         mappak,
-        vec![almappa.clone()],
-        "újraolvasás az almappával indul"
+        Vec::<std::path::PathBuf>::new(),
+        "újraolvasás indul, de az almappa nem lesz külön gyökér"
     );
     let figyelt = fs::read(gyorstar.join("watchedfolders.txt")).map_err(|hiba| hiba.to_string())?;
     let figyelt =
@@ -561,7 +569,11 @@ fn kizart_mappa_rahuzasakor_a_kizaras_feloldodik_1020() -> Eredmeny {
     rendszer_ki
         .send(RendszerHuzas::Ejtett(almappa.clone()))
         .map_err(|h| h.to_string())?;
-    ujratoltes_mappai(&be)?;
+    assert_eq!(
+        ujratoltes_mappai(&be)?,
+        Vec::<std::path::PathBuf>::new(),
+        "az ismert mappa nem lesz külön gyökér, az megkerülné a kizárást"
+    );
     let lista = crate::beallitas_tar::scanlista_beolvas(&gyorstar);
     assert_eq!(
         lista.excluded,
@@ -592,6 +604,20 @@ fn almappas_mappanal_az_ugras_az_elso_kepes_almappat_varja_1020() -> Eredmeny {
         .send(RendszerHuzas::Ejtett(mappa.clone()))
         .map_err(|h| h.to_string())?;
     assert_eq!(ujratoltes_mappai(&be)?, vec![mappa]);
+    // a keresésből kilépés más sorokat hoz: a cél ettől nem veszhet el
+    app.global::<HibasavAllapot>()
+        .set_megnyitando_mappa(Default::default());
+    fejlecsorok(
+        &app,
+        &[std::path::Path::new("mas"), std::path::Path::new("mappa")],
+    );
+    assert!(
+        !varj_rovid(|| !app
+            .global::<HibasavAllapot>()
+            .get_megnyitando_mappa()
+            .is_empty()),
+        "idegen sorokra nincs ugrás"
+    );
     // a fejlécsor késve érkezik új sorokkal: az ugrás akkor néz újra
     let cel = crate::munkasok::figyelt_gyokerek::feloldott_utvonal(&almappa);
     fejlecsorok(&app, &[&cel]);
@@ -686,6 +712,21 @@ fn a_keret_es_a_buborek_helye_a_picasapyval_egyezik_1020() -> Eredmeny {
     assert!(
         fuggoleges.0.abs_diff(504) <= 1 && fuggoleges.1.abs_diff(535) <= 1,
         "a buborék függőleges helye: {fuggoleges:?}"
+    );
+    // a hosszú szöveg több sorba törik, a doboz vele nő
+    p.app
+        .global::<HuzasAllapot>()
+        .set_uzenet("egy hosszú fájlnév ".repeat(20).into());
+    let hosszu = ablak_kep(&mut p)?;
+    let felso = hosszu
+        .enumerate_pixels()
+        .filter(|(x, y, k)| *k != nyugalmi.get_pixel(*x, *y))
+        .map(|(_, y, _)| y)
+        .min()
+        .ok_or("nincs hosszú buborék")?;
+    assert!(
+        felso + 12 <= fuggoleges.0,
+        "a hosszú buborék teteje: {felso}"
     );
     Ok(())
 }

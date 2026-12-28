@@ -37,8 +37,14 @@ enum Uzenet {
         mappak: Vec<PathBuf>,
     },
 }
-/// A várt ugrás céljai, a sorok változata és száma a kéréskor.
-type VartUgras = (Vec<PathBuf>, u64, usize);
+/// A várt ugrás céljai, a sorok változata és száma az utolsó nézéskor. A cél addig vár, amíg
+/// képe meg nem jelenik (PicasaPy `_DropFolderSelection`).
+#[derive(Default)]
+struct VartUgras {
+    celok: Vec<PathBuf>,
+    valtozat: u64,
+    sorok: usize,
+}
 /// Az ablak eseménye alapján a húzás eseménye, ha az.
 fn rendszer_esemeny(ki: &Sender<RendszerHuzas>, esemeny: &winit::event::WindowEvent) {
     let huzas = match esemeny {
@@ -140,9 +146,12 @@ fn ejtest_feldolgoz(
         }
         let (mappak, elutasitott) = ejtett_mappak(&utak);
         if !mappak.is_empty() {
+            // két gyors ejtés szálai ne írják felül egymás listáját
+            let _zar = MENTES.lock().unwrap_or_else(PoisonError::into_inner);
             // a figyelt ős alatti almappa nem kerül be külön
             let figyelt = crate::beallitas_tar::figyelt_gyokerek_beolvas(&gyorstar, &gyoker);
             let mut ujak: Vec<String> = Vec::new();
+            let mut uj_gyokerek: Vec<PathBuf> = Vec::new();
             for mappa in &mappak {
                 // a hálózati mappa ellenőrzése itt, háttérszálon történik
                 let uj = if pr_index::halozati_utvonal_e(mappa) {
@@ -160,13 +169,12 @@ fn ejtest_feldolgoz(
                     )
                 };
                 if let Some(uj) = uj {
+                    uj_gyokerek.push(mappa.clone());
                     if !ujak.contains(&uj) {
                         ujak.push(uj);
                     }
                 }
             }
-            // két gyors ejtés szálai ne írják felül egymás listáját
-            let _zar = MENTES.lock().unwrap_or_else(PoisonError::into_inner);
             // a kizárás csak új felvételnél oldódik fel
             let uj_utak: Vec<PathBuf> = ujak.iter().map(PathBuf::from).collect();
             let mentett = kizaras_feloldasa(&gyorstar, &uj_utak).and_then(|()| {
@@ -186,7 +194,8 @@ fn ejtest_feldolgoz(
                         .collect();
                     drop(uzenet_ki.send(Uzenet::Kesz {
                         celok,
-                        mappak: mappak.clone(),
+                        // az ismert mappa nem lesz külön gyökér: az megkerülné az ős kizárását
+                        mappak: uj_gyokerek,
                     }));
                 }
                 Err(ok) => {
@@ -257,7 +266,7 @@ fn bekot_bekotessel(
     // az ejtett elemek kötege és a csendes ütemek száma az utolsó ejtés óta
     let varo: Rc<RefCell<(Vec<PathBuf>, u32)>> = Rc::new(RefCell::new((Vec::new(), 0)));
     // a várt ugrás céljai a sorok változása és sorszáma
-    let vart_ugras: Rc<RefCell<Option<VartUgras>>> = Rc::new(RefCell::new(None));
+    let vart_ugras: Rc<RefCell<VartUgras>> = Rc::default();
     let valtozat = move || allapot.as_ref().map_or(0, |a| a.borrow().valtozat());
     let gyenge = app.as_weak();
     let idozito = Timer::default();
@@ -326,42 +335,33 @@ fn bekot_bekotessel(
                         mappak,
                     )));
                     // az ugrás kilép az albumból és a keresésből, mint a PicasaPy
-                    let utolso = celok.last().cloned();
-                    let kesz_cel = utolso
-                        .as_ref()
-                        .and_then(|cel| ugras_celja(&app, std::slice::from_ref(cel)));
-                    match kesz_cel {
-                        Some(cel) => {
-                            *vart_ugras.borrow_mut() = None;
-                            app.global::<HibasavAllapot>()
-                                .set_megnyitando_mappa(cel.into());
-                        }
-                        None => {
-                            if let Some(utolso) = utolso {
-                                app.global::<HibasavAllapot>().set_megnyitando_mappa(
-                                    utolso.to_string_lossy().into_owned().into(),
-                                );
-                            }
-                            *vart_ugras.borrow_mut() =
-                                Some((celok, valtozat(), app.get_sorok().row_count()));
-                        }
+                    if let Some(utolso) = celok.last() {
+                        let cel = ugras_celja(&app, std::slice::from_ref(utolso))
+                            .unwrap_or_else(|| utolso.to_string_lossy().into_owned());
+                        app.global::<HibasavAllapot>()
+                            .set_megnyitando_mappa(cel.into());
                     }
+                    let mut vart = vart_ugras.borrow_mut();
+                    let varok: Vec<PathBuf> = celok
+                        .into_iter()
+                        .filter(|cel| ugras_celja(&app, std::slice::from_ref(cel)).is_none())
+                        .collect();
+                    vart.celok = gyokerek_hozzaad(std::mem::take(&mut vart.celok), &varok);
+                    vart.valtozat = valtozat();
+                    vart.sorok = app.get_sorok().row_count();
                 }
             }
         }
-        // csak új soroknál nézzük újra, utána a cél elengedett
-        let uj_sorok = vart_ugras
-            .borrow()
-            .as_ref()
-            .is_some_and(|(_, regi_valtozat, regi_db)| {
-                valtozat() != *regi_valtozat || app.get_sorok().row_count() != *regi_db
-            });
-        if uj_sorok {
-            if let Some((celok, _, _)) = vart_ugras.borrow_mut().take() {
-                if let Some(cel) = ugras_celja(&app, &celok) {
-                    app.global::<HibasavAllapot>()
-                        .set_megnyitando_mappa(cel.into());
-                }
+        // csak új soroknál nézzük újra; ami még nem látszik, az tovább vár
+        let mut vart = vart_ugras.borrow_mut();
+        let most = (valtozat(), app.get_sorok().row_count());
+        if !vart.celok.is_empty() && most != (vart.valtozat, vart.sorok) {
+            (vart.valtozat, vart.sorok) = most;
+            if let Some(cel) = ugras_celja(&app, &vart.celok) {
+                vart.celok
+                    .retain(|cel| ugras_celja(&app, std::slice::from_ref(cel)).is_none());
+                app.global::<HibasavAllapot>()
+                    .set_megnyitando_mappa(cel.into());
             }
         }
     });
