@@ -19,7 +19,7 @@ pub(crate) const KILEPESI_VARAKOZASI_KERET: Duration =
 use crate::belyegfelirat::BEALLITAS_KULCS as KULCS_BELYEGFELIRAT;
 use crate::mappalista_nezet::{
     RendszerMappak, TaroltBeallitas, TaroltErtek, KULCS_BELYEGKEPEK, KULCS_EGYSZERUSITETT,
-    KULCS_FA_NEZET, KULCS_FORDITOTT, KULCS_GYOKER, KULCS_RENDEZES,
+    KULCS_FA_NEZET, KULCS_FORDITOTT, KULCS_GYOKER, KULCS_MAPPA_RENDEZES, KULCS_RENDEZES,
 };
 use crate::naplo;
 use crate::rendszermappak_windows::ValodiMappak;
@@ -74,6 +74,7 @@ pub struct TaroltMappalistaAdat {
     pub gyoker: Option<String>,
     pub rendezes: Option<String>,
     pub forditott: Option<String>,
+    pub mappa_rendezes: Option<String>,
     pub(crate) rejtettek_latszanak: Option<String>,
     pub(crate) rejtett_jelszo_lenyomat: Option<String>,
     pub(crate) cella_meret: Option<String>,
@@ -93,6 +94,7 @@ impl TaroltMappalistaAdat {
             gyoker: self.gyoker.as_deref(),
             rendezes: self.rendezes.as_deref(),
             forditott: self.forditott.as_deref(),
+            mappa_rendezes: self.mappa_rendezes.as_deref(),
         }
     }
 }
@@ -134,11 +136,8 @@ pub(crate) fn tarolt_cella_meret(ertek: Option<&str>) -> u16 {
 
 /// A csúszkáról vagy menüből érkező méret kerekítve, a tartomány határai közé vágva.
 pub(crate) fn kerekitett_cella_meret(meret: f32) -> u16 {
-    let (min, max) = (
-        crate::beallitas::MIN_BELYEGMERET,
-        crate::beallitas::MAX_BELYEGMERET,
-    );
-    meret.round().clamp(f32::from(min), f32::from(max)) as u16
+    use crate::beallitas::{MAX_BELYEGMERET as MAX, MIN_BELYEGMERET as MIN};
+    meret.round().clamp(f32::from(MIN), f32::from(MAX)) as u16
 }
 
 pub(crate) fn utvonal_dekodol(ertek: &str) -> String {
@@ -159,10 +158,7 @@ fn ertelmez(tartalom: &str) -> TaroltMappalistaAdat {
         };
         let kulcs = kulcs.trim();
         let ertek = ertek.trim().to_owned();
-        if let Some(index) = KULCS_SZIN_MRU
-            .iter()
-            .position(|kulcs_mru| *kulcs_mru == kulcs)
-        {
+        if let Some(index) = KULCS_SZIN_MRU.iter().position(|mru| *mru == kulcs) {
             adat.szin_mru[index] = Some(ertek);
             continue;
         }
@@ -177,6 +173,7 @@ fn ertelmez(tartalom: &str) -> TaroltMappalistaAdat {
             KULCS_GYOKER => adat.gyoker = Some(ertek),
             KULCS_RENDEZES => adat.rendezes = Some(ertek),
             KULCS_FORDITOTT => adat.forditott = Some(ertek),
+            KULCS_MAPPA_RENDEZES => adat.mappa_rendezes = Some(ertek),
             KULCS_REJTETT_KEPEK => adat.rejtettek_latszanak = Some(ertek),
             KULCS_REJTETT_JELSZO => adat.rejtett_jelszo_lenyomat = Some(ertek),
             KULCS_CELLA_MERET => adat.cella_meret = Some(ertek),

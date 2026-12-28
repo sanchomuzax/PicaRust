@@ -128,7 +128,7 @@ pub(super) fn menupont_kattintas(
     Ok(())
 }
 
-fn almenut_var(
+pub(super) fn almenut_var(
     proba: &Proba,
     rendezes: &super::probapad::Rajzolt,
     hiba: &str,

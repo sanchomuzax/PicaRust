@@ -229,7 +229,11 @@ impl Kezelo {
         };
         self.mappa_sor
             .retain(|utemezett| !utemezett.mappa.ut.starts_with(ut));
-        let betoltott = mappat_illeszt(self.teljes_konyvtar(), ut, friss);
+        let mut betoltott = mappat_illeszt(self.teljes_konyvtar(), ut, friss);
+        // betöltés közben a sor darabjai még hátravannak, ott a sorrend nem mozdul (#1066)
+        if self.mappa_sor.is_empty() {
+            self.mappak_racsrendben(&mut betoltott);
+        }
         let teljes = self.sorban_allokkal(betoltott.clone());
         self.nezot_megtartva_cserel(app, &valtozasok, teljes, Some(&betoltott));
     }

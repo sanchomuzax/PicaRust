@@ -110,13 +110,16 @@ impl Kezelo {
         mappak: Vec<Mappa>,
     ) {
         // a kizárás mentése előtt indult bejárás még hozhatja a kizárt mappát (#535)
-        let Some((valtozasok, mappak)) = self.kizaras_szuro().bejarasbol(valtozasok, mappak) else {
+        let Some((valtozasok, mut mappak)) = self.kizaras_szuro().bejarasbol(valtozasok, mappak)
+        else {
             return;
         };
         self.mappa_sor.clear();
         if !mappak.is_empty() {
             self.indulo.sikeres_mappabetoltes();
         }
+        // a bejárás útvonal szerint adja a listát: a rendezett rács a sorrendjét tartja (#1066)
+        self.mappak_racsrendben(&mut mappak);
         self.nezot_megtartva_cserel(app, &valtozasok, mappak, None);
     }
 
@@ -405,6 +408,21 @@ impl Kezelo {
         self.kuldd_borito_munkakat();
         self.mappakezelo_gorgetes_frissites(app);
         self.kereses.borrow_mut().mappak_valtoztak(teljes);
+    }
+
+    /// A rács mappáinak új sorrendje. A mappalista a saját adataiból már rendezett: a rácsból nem
+    /// épülhet újra, mert ami ott nincs (például a még be nem töltött mappa), kiesne belőle.
+    pub(super) fn racsot_atrendez(&mut self, app: &AppWindow, mappak: Vec<Mappa>) {
+        let nezet = {
+            let mut oldalsav = self.oldalsav_kezelo.borrow_mut();
+            oldalsav.albumok.konyvtar_valtozott(&mappak);
+            oldalsav.albumok.nezet()
+        };
+        let racsba = nezet.as_deref().unwrap_or(&mappak);
+        let munkak = self.racsot_cserel(app, &Valtozasok::default(), racsba);
+        self.hatterbe_kuld(munkak);
+        self.mappakezelo_gorgetes_frissites(app);
+        self.kereses.borrow_mut().mappak_valtoztak(mappak);
     }
 
     /// A rács csak akkor épül újra, ha a rejtett képek változtak: az újraépítés elveszi a fókuszt a
