@@ -225,6 +225,8 @@ fn kijelol(k: &mut Kepernyo, kepek: &[&str]) -> Eredmeny {
     Ok(())
 }
 
+/// Csak a hamis segédprogramos (unixos) próbák hívják.
+#[cfg(unix)]
 fn vagolap_parancs(k: &mut Kepernyo, kod: i32) {
     k.proba
         .app
