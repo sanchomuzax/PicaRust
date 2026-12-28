@@ -195,8 +195,9 @@ fn a_kepernyokep_allapottal_aktiv_mappaval_es_nezovel_is_mukodik() -> Result<(),
         .map_err(|h| h.to_string())?
         .into_rgb8();
     assert_eq!(mappas.dimensions(), (1000, 680));
-    // A mappasor az eszköztár, az Albumok szakasz, a Projektek és a Mappák fejléc alatt kezdődik.
-    assert_eq!(*mappas.get_pixel(5, 184), Rgb([37, 100, 139]));
+    // A mappasor az eszköztár, az Albumok szakasz (benne az üres albumlista 40 képpontos
+    // súgósorával, #967), a Projektek és a Mappák fejléc alatt kezdődik.
+    assert_eq!(*mappas.get_pixel(5, 224), Rgb([37, 100, 139]));
 
     keszit_kulon_szalon(KepernyokepCel {
         gyoker: keptar,
@@ -453,9 +454,9 @@ fn kozel(kep: &RgbImage, x: u32, y: u32, szin: Rgb<u8>) -> bool {
 }
 
 /// A fa első sorának teteje: a 29 képpontos menüsor, a 35 képpontos eszköztár, az Albumok szakasz
-/// (fejléc és a friss mintán a "Legutóbb frissítve" meg a "Csillagozott képek" sor), a Projektek
-/// (#738) és a Mappák fejléce (#362).
-const FA_TETEJE: u32 = 29 + 35 + 4 * 22 + 22;
+/// (fejléc, az üres albumlista 40 képpontos súgósora (#967), és a friss mintán a "Legutóbb
+/// frissítve" meg a "Csillagozott képek" sor), a Projektek (#738) és a Mappák fejléce (#362).
+const FA_TETEJE: u32 = 29 + 35 + 4 * 22 + 22 + 40;
 
 /// Van-e az oldalsáv `sor`-adik sorában, az `x0` oszloptól, a háttértől eltérő képpont.
 fn sorban_van_rajz(kep: &RgbImage, sor: u32, x0: u32) -> bool {

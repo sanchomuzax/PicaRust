@@ -43,7 +43,7 @@ mod tulajdonsag_ablak;
 mod uj_mappa_ablak;
 #[path = "athelyezes_vagolap.rs"]
 mod vagolap;
-pub(crate) use cel_sor::{album_a_pontban, cel_a_pontban};
+pub(crate) use cel_sor::{album_a_pontban, cel_a_pontban, uj_album_a_pontban};
 #[cfg(test)]
 use cel_sor::{sor_a_pontban, Hasab};
 use exportalas_beallitas::ExportBeallitasok;

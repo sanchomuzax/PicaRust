@@ -4,6 +4,7 @@ use std::sync::mpsc::Sender;
 
 use slint::ComponentHandle;
 
+use crate::felulet_generalt::KeptalcaAllapot;
 use crate::{AppWindow, AthelyezesAllapot};
 
 use super::super::racs_felulet::FeluletiEsemeny;
@@ -20,17 +21,34 @@ pub(super) fn bekot(app: &AppWindow, felulet_ki: &Sender<FeluletiEsemeny>) {
             .and_then(|(sor, _)| i32::try_from(sor).ok())
             .unwrap_or(-1);
         app.global::<AthelyezesAllapot>().set_cel_sor(sor);
+        let album_cel = crate::felulet::athelyezes_felulet::album_a_pontban(&app, x, y)
+            .or_else(|| {
+                crate::felulet::athelyezes_felulet::uj_album_a_pontban(&app, x, y)
+                    .then(|| "__uj_album__".to_owned())
+            })
+            .unwrap_or_default();
+        app.global::<KeptalcaAllapot>()
+            .set_album_cel_token(album_cel.into());
     });
     let gyenge = app.as_weak();
     let ki = felulet_ki.clone();
     allapot.on_ejtes(move |id, x, y| {
         let Some(app) = gyenge.upgrade() else { return };
         app.global::<AthelyezesAllapot>().set_cel_sor(-1);
+        app.global::<KeptalcaAllapot>()
+            .set_album_cel_token("".into());
         let Ok(id) = usize::try_from(id) else { return };
         if crate::keptalca::felulet::talca_pontban(&app, x, y) {
             crate::keptalca::felulet::ejtes_talcara(&app, id);
         } else if let Some(token) = album_a_pontban(&app, x, y) {
             crate::keptalca::felulet::ejtes_albumra(id, token);
+        } else if crate::felulet::athelyezes_felulet::uj_album_a_pontban(&app, x, y) {
+            let utak = crate::keptalca::felulet::racsbol_huzas_utak(id);
+            if !utak.is_empty() {
+                let _ = ki.send(FeluletiEsemeny::Talca(
+                    crate::keptalca::felulet::TalcaEsemeny::UjAlbumKepekkel(utak),
+                ));
+            }
         } else if let Some((_, cel)) = cel_a_pontban(&app, x, y) {
             let _ = ki.send(FeluletiEsemeny::AthelyezesKerelem(id, cel));
         } else {

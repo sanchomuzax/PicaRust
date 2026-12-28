@@ -19,6 +19,9 @@ const URITES: (f32, f32) = (326.0, 637.0);
 /// A minta első három képének színe (`racs_kep_picasapy.py` `KEPEK`).
 const SZINEK: [[u8; 3]; 3] = [[70, 110, 160], [170, 60, 50], [60, 140, 90]];
 
+#[path = "keptalca_celok_kep_tesztek.rs"]
+mod celok;
+
 /// Próbapad az első három kép egyszínű bélyegképével.
 fn proba() -> Result<Proba, String> {
     let mut proba = Proba::uj(680)?;

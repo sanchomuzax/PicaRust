@@ -18,6 +18,7 @@ impl Kezelo {
             TalcaEsemeny::AlbumhozAd(token, utak) => self.talca_albumhoz(token, utak),
             TalcaEsemeny::AlbumbolKivesz(token, utak) => self.albumbol(token, utak),
             TalcaEsemeny::UjAlbum => self.talca_uj_album(app),
+            TalcaEsemeny::UjAlbumKepekkel(utak) => self.talca_uj_album_kepekkel(app, utak),
             TalcaEsemeny::KepmenuUjAlbum => self.kepmenu_uj_album(app),
             TalcaEsemeny::Athelyezes(utak, cel) => self.athelyezes.kerelem(utak, cel),
             TalcaEsemeny::AlbumKesz(token, utak, eredmeny) => {
@@ -84,6 +85,7 @@ impl Kezelo {
         if valtozasok.is_empty() {
             return;
         }
+        crate::keptalca::felulet::adatok_frissultek(app);
         let _ = self.felulet_ki.send(FeluletiEsemeny::SorokValtoztak(sorok));
         let ki = self.felulet_ki.clone();
         // két gyors váltás a kattintás sorrendjében íródik ki
@@ -164,6 +166,14 @@ impl Kezelo {
     /// tulajdonságai” ablak a kijelölt képekkel.
     fn talca_uj_album(&mut self, app: &AppWindow) {
         let kepek = self.talca_celkepek(app);
+        self.talca_uj_album_kepekkel(app, kepek);
+    }
+
+    /// A tálcáról az üres albumsorra húzott képekből új albumot kér.
+    fn talca_uj_album_kepekkel(&mut self, app: &AppWindow, kepek: Vec<PathBuf>) {
+        if kepek.is_empty() {
+            return;
+        }
         self.uj_mappaba(app, true);
         self.athelyezes.uj_album_kepei(kepek);
     }

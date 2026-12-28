@@ -17,6 +17,8 @@ use crate::{AppWindow, AthelyezesAllapot, AthelyezesLap, HibasavAllapot, MenuAll
 mod albumtagsag; // a kép menüjének albumtételei (#990) ugyanezekkel a segédekkel
 #[path = "keptalca_lelet_tesztek.rs"]
 mod lelet;
+#[path = "keptalca_felulet_967_tesztek.rs"]
+mod maradek_967;
 
 // A doboz x = 5..350, y = 595..676 (`app_allapot_sav.slint`, `talca.slint`).
 const MEGTARTAS: (f32, f32) = (326.0, 611.0);
@@ -472,6 +474,13 @@ fn a_hozzaadas_menu_a_gomb_folott_nyilik_es_a_csillag_kapcsol() -> Result<(), St
             "trayAddToStarredPhotosItem",
             "trayAddToNewAlbumItem"
         ]
+    );
+    assert!(
+        menutetelek(&proba)
+            .iter()
+            .find(|tetel| tetel.2 == "trayAddToScreensaverItem")
+            .is_some_and(|tetel| tetel.3),
+        "a meg nem írt képernyővédő-tétel aktív"
     );
     let (x, y, _, magassag) = tetel_hely(&proba, "trayAddToNewAlbumItem")?;
     assert!(
