@@ -54,7 +54,9 @@ export global FigyelmeztetoAllapot {
             self.kihagy = !self.kihagy;
         } else if (self.ablak == 5) {
             // 2 Fájlok elrejtése, 3 Ne rejtse el, 4 Mégse
-            if ((szoveg == Key.Space || szoveg == Key.Return) && self.fokusz >= 2) {
+            // az Enter a Mégsén itt sem tesz semmit (PicasaPy `focusCancelOnOpen` nélkül)
+            if ((szoveg == Key.Space && self.fokusz >= 2)
+                || (szoveg == Key.Return && (self.fokusz == 2 || self.fokusz == 3))) {
                 if (self.fokusz == 2) {
                     self.serult-elrejt();
                 } else if (self.fokusz == 3) {

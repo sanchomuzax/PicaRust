@@ -2,7 +2,7 @@
 //! az írási hiba ablaka a PicasaPy képe szerint (#931).
 
 use super::*;
-use crate::felulet_generalt::{MappaMuveletAllapot, MappaParbeszedFajta};
+use crate::felulet_generalt::{KetkepAllapot, MappaMuveletAllapot, MappaParbeszedFajta};
 use crate::EffektAllapot;
 
 /// Billentyűzeten beírt szöveg.
@@ -145,6 +145,55 @@ fn a_figyelmeztetes_utan_a_csuszka_kapja_a_billentyut_931() -> Result<(), String
 }
 
 #[test]
+fn a_felirat_atvetelenek_kerdese_utan_a_figyelmeztetes_billentyui_elnek_931() -> Result<(), String>
+{
+    let alap = crate::kepernyokep::racs_tesztek::TesztMappa::uj("931-feliratkerdes")?;
+    let album = alap.0.join("album");
+    let foto = kep_iras(&album.join("kep.jpg"))?;
+    kulon_szalon(move || {
+        let mut p = nezo(&album, &foto)?;
+        p.app.global::<crate::SzovegCsempe>().set_elerheto(true);
+        p.kattint(140.0, 263.0);
+        p.varj("a szöveg panelje", |p| {
+            p.app.get_szerkeszto_allapot().aktiv_eszkoz == "text"
+        })?;
+        let kerdes = |p: &Proba| {
+            p.app
+                .global::<crate::SzovegAllapot>()
+                .get_felirat_kerdes_nyitva()
+        };
+        p.app
+            .global::<crate::SzovegAllapot>()
+            .set_felirat_kerdes_nyitva(true);
+        leptet(&mut p);
+        p.billentyu(Key::Escape);
+        assert!(!kerdes(&p), "az Esc a kérdést zárja");
+        leptet(&mut p);
+        figyelmeztet(&mut p, &album);
+        p.billentyu(Key::Escape);
+        assert_eq!(ablak(&p), 0, "Esc a kérdés bezárása után");
+        Ok(())
+    })
+}
+
+#[test]
+fn a_ketkepes_kerdes_fole_nyilo_figyelmeztetes_kapja_a_billentyut_931() -> Result<(), String> {
+    let alap = crate::kepernyokep::racs_tesztek::TesztMappa::uj("931-ketkepkerdes")?;
+    let album = alap.0.join("album");
+    let foto = kep_iras(&album.join("kep.jpg"))?;
+    kulon_szalon(move || {
+        let mut p = nezo(&album, &foto)?;
+        let kerdes = |p: &Proba| p.app.global::<KetkepAllapot>().get_kerdes();
+        p.app.global::<KetkepAllapot>().set_kerdes(1);
+        leptet(&mut p);
+        figyelmeztet(&mut p, &album);
+        p.billentyu(Key::Escape);
+        assert_eq!((ablak(&p), kerdes(&p)), (0, 1), "a felső ablak záródik");
+        Ok(())
+    })
+}
+
+#[test]
 fn a_keparany_torlesenek_kerdese_egyezik_a_picasapyvel_931() -> Result<(), String> {
     let alap = crate::kepernyokep::racs_tesztek::TesztMappa::uj("931-torleskep")?;
     let album = alap.0.join("album");
@@ -193,7 +242,8 @@ fn a_serult_kep_ablakanak_billentyui_a_gombokat_jarjak_be_931() -> Result<(), St
             (1, Key::Space, false),
             (2, Key::Return, true),
             (3, Key::Space, true),
-            (4, Key::Return, true),
+            (4, Key::Return, false),
+            (4, Key::Space, true),
         ] {
             let f = p.app.global::<FigyelmeztetoAllapot>();
             f.set_fokusz(0);
