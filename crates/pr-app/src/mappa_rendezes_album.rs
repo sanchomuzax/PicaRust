@@ -31,8 +31,31 @@ pub fn album_kezi_indit(
 /// A lemezen most álló sorrend: egy előző húzás írása közben befejeződhetett. Ha nem minden
 /// tagnak van helye, a húzáskori sorrend marad.
 pub fn friss_sorrend(token: &str, sorrend: Vec<PathBuf>) -> Vec<PathBuf> {
+    let Some(helyek) = lemezi_helyek(token, &sorrend)
+        .into_iter()
+        .collect::<Option<Vec<f64>>>()
+    else {
+        return sorrend;
+    };
+    let mut parok: Vec<_> = sorrend.into_iter().zip(helyek).collect();
+    parok.sort_by(|a, b| a.1.total_cmp(&b.1));
+    parok.into_iter().map(|(ut, _)| ut).collect()
+}
+
+/// A tagok kiírt sorrendje, ahogy újraolvasáskor is áll: a hely nélküli tag a végére kerül.
+fn lemezi_sorrend(token: &str, sorrend: &[PathBuf]) -> Vec<PathBuf> {
+    let mut parok: Vec<(Option<f64>, &Path)> = lemezi_helyek(token, sorrend)
+        .into_iter()
+        .zip(sorrend.iter().map(PathBuf::as_path))
+        .collect();
+    parok.sort_by(crate::albumlista::albumtag_sorrend);
+    parok.into_iter().map(|(_, ut)| ut.to_path_buf()).collect()
+}
+
+/// A tagok lemezen álló helye az albumban, a megadott sorrendben.
+fn lemezi_helyek(token: &str, sorrend: &[PathBuf]) -> Vec<Option<f64>> {
     let mut inik = BTreeMap::new();
-    let helyek: Option<Vec<f64>> = sorrend
+    sorrend
         .iter()
         .map(|ut| {
             let mappa = ut.parent()?;
@@ -43,14 +66,7 @@ pub fn friss_sorrend(token: &str, sorrend: Vec<PathBuf>) -> Vec<PathBuf> {
             let ertek = ini.as_ref().ok()?.section(&nev)?.get("albumorder")?;
             ertek.split(',').find_map(|par| ervenyes_par(par, token))
         })
-        .collect();
-    drop(inik);
-    let Some(helyek) = helyek else {
-        return sorrend;
-    };
-    let mut parok: Vec<_> = sorrend.into_iter().zip(helyek).collect();
-    parok.sort_by(|a, b| a.1.total_cmp(&b.1));
-    parok.into_iter().map(|(ut, _)| ut).collect()
+        .collect()
 }
 
 /// A `token:hely` pár helye, ha ennek az albumnak az érvényes párja.
@@ -60,7 +76,8 @@ fn ervenyes_par(par: &str, token: &str) -> Option<f64> {
     (nev.trim() == token && hely.is_finite()).then_some(hely)
 }
 
-/// Az új sorrend és a kimaradtak; `None`, ha nincs teendő.
+/// Az új sorrend és a kimaradtak; `None`, ha nincs teendő. Kimaradt mappánál a sorrend az,
+/// ami a lemezre került, ahogy a PicasaPy is a kiírt állapotot mutatja.
 pub fn album_atrendezes_es_iras(
     token: &str,
     sorrend: &[PathBuf],
@@ -81,7 +98,7 @@ pub fn album_atrendezes_es_iras(
     let beszuras = cel
         .and_then(|ut| maradek.iter().position(|n| n == ut))
         .unwrap_or(maradek.len());
-    let uj: Vec<_> = maradek[..beszuras]
+    let mut uj: Vec<_> = maradek[..beszuras]
         .iter()
         .chain(&blokk)
         .chain(&maradek[beszuras..])
@@ -101,7 +118,10 @@ pub fn album_atrendezes_es_iras(
     let mut kimaradt = Vec::new();
     for (mappa, helyek) in &mappak {
         let ini = mappa.join(".picasa.ini");
+        let mut valtozott = Vec::new();
         let iras = pr_ini::iras::dokumentum_frissit(&ini, true, |dok| {
+            // a módosítás ütközésnél újra lefut, a lista az utolsó futásé
+            valtozott.clear();
             let mut uj = dok.clone();
             for (nev, hely) in helyek {
                 let szakasz = dok.section(nev);
@@ -113,22 +133,25 @@ pub fn album_atrendezes_es_iras(
                     continue;
                 }
                 let regi = szakasz.and_then(|s| s.get("albumorder")).unwrap_or("");
-                uj =
-                    uj.ertek_beallitva(nev, "albumorder", &albumorder_parral(regi, token, *hely))?;
+                let ertek = albumorder_parral(regi, token, *hely);
+                if regi != ertek {
+                    valtozott.push(nev.clone());
+                }
+                uj = uj.ertek_beallitva(nev, "albumorder", &ertek)?;
             }
             Ok(uj)
         });
         match iras {
-            Ok(_) => {
-                let nevek: Vec<String> = helyek.iter().map(|(nev, _)| nev.clone()).collect();
-                super::erintes::erint(
-                    mappa,
-                    &nevek,
-                    super::erintes::bekapcsolva(kapcsolo.as_deref()),
-                );
-            }
+            Ok(_) => super::erintes::erint(
+                mappa,
+                &valtozott,
+                super::erintes::bekapcsolva(kapcsolo.as_deref()),
+            ),
             Err(hiba) => kimaradt.push(format!("{}: {hiba}", mappa.display())),
         }
+    }
+    if !kimaradt.is_empty() {
+        uj = lemezi_sorrend(token, &uj);
     }
     Some((uj, kimaradt))
 }

@@ -579,7 +579,7 @@ fn album_hely(foto: &AlbumFotoAdat, token: &str) -> Option<f64> {
     None
 }
 
-fn albumtag_sorrend(
+pub(crate) fn albumtag_sorrend(
     (bal_hely, bal): &(Option<f64>, &Path),
     (jobb_hely, jobb): &(Option<f64>, &Path),
 ) -> Ordering {

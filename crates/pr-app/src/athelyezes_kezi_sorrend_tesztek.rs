@@ -64,12 +64,16 @@ fn varj(k: &mut Kepernyo, mit: &str, feltetel: impl Fn(&Kepernyo) -> bool) -> Er
 }
 /// Az éles indulás index- és rendező-bekötése: a kézi sorrend írása az indexből dolgozik.
 fn rendezoszallal(k: &Kepernyo) -> Result<rendezes::Orzo, String> {
-    let gyorstar = k.tar.mappa("gyorstar")?;
-    let mut index = pr_index::Index::megnyit(&gyorstar.join(crate::munkasok::INDEX_FAJL))
-        .map_err(|h| h.to_string())?;
+    let index_ut = k.tar.mappa("gyorstar")?.join(crate::munkasok::INDEX_FAJL);
+    let mut index = pr_index::Index::megnyit(&index_ut).map_err(|h| h.to_string())?;
     index
         .frissit(&pr_scan::fa_beolvas(&k.tar.mappa("Képtár")?))
         .map_err(|h| h.to_string())?;
+    index_nelkul(k)
+}
+/// A rendező-bekötés frissítetlen indexszel: a képek még nem kerültek bele.
+fn index_nelkul(k: &Kepernyo) -> Result<rendezes::Orzo, String> {
+    let gyorstar = k.tar.mappa("gyorstar")?;
     let ki = k.proba.kezelo.felulet_ki.clone();
     Ok(rendezes::bekot(ki, gyorstar, None))
 }
@@ -137,6 +141,22 @@ fn a_racson_belul_huzott_kep_kezi_sorrendje_megmarad() -> Eredmeny {
         |_| ini_kepek(&forras, "c=priority=1.0,b=priority=2.0,a 1=priority=3.0"),
     )?;
     Ok(())
+}
+/// A még nem indexelt kép is az új helyére kerül a rácson, nem csak a fájlban.
+#[test]
+fn a_meg_nem_indexelt_kepek_huzasa_is_latszik_a_racson() -> Eredmeny {
+    let mut k = kepernyo("kezi-index-nelkul")?;
+    let _orzo = index_nelkul(&k)?;
+    let forras = k.forras.clone();
+    let cel = k.cella(&forras.join("a 1.jpg"))?;
+    let pont = k.cella(&forras.join("c.jpg"))?;
+    k.kattint(pont, &[]);
+    k.huz(pont, cel);
+    k.felenged(cel);
+    varj(&mut k, "a rács az index nélkül is rendeződik", |k| {
+        forras_sorrend(k, ["c.jpg", "a 1.jpg", "b.jpg"])
+            && ini_kepek(&forras, "c=priority=0.0,a 1=priority=1.0,b=priority=2.0")
+    })
 }
 /// Húzás közben érkező képtárfrissítés (a figyelő olvasása) nem veszi el a húzott képet.
 #[test]
@@ -319,6 +339,13 @@ fn album_huzas_ellenorzes() -> Result<(), String> {
         m.join("d.jpg"),
         e.join("c.jpg"),
     ];
+    let regen = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_600_000_000);
+    for ut in &jelenlegi {
+        let fajl = fs::File::options().write(true).open(ut);
+        fajl.and_then(|fajl| fajl.set_modified(regen))
+            .map_err(|h| h.to_string())?;
+    }
+    let ideje = |ut: &Path| fs::metadata(ut).and_then(|m| m.modified()).ok();
     let (uj, kimaradt) = album_atrendezes_es_iras(
         "jegy",
         &jelenlegi,
@@ -340,6 +367,9 @@ fn album_huzas_ellenorzes() -> Result<(), String> {
     assert!(ini.contains("albumorder=masik:9.0,jegy:1.0"), "{ini}");
     assert!(ini.contains("albumorder=masik:9.0,jegy:2.0"), "{ini}");
     assert!(ini_kepek(&m, "b=jegy:3.0,d=jegy:4.0"));
+    // az a.jpg helye nem változott, ezért a fájl ideje sem (PicasaPy `changed_photo_sections`)
+    assert_eq!(ideje(&e.join("a.jpg")), Some(regen));
+    assert_ne!(ideje(&e.join("c.jpg")), Some(regen));
     // egy másik húzás régi pillanatképe a lemezen álló sorrendre frissül
     assert_eq!(friss_sorrend("jegy", jelenlegi.clone()), uj);
     assert_eq!(friss_sorrend("nincs", jelenlegi.clone()), jelenlegi);
@@ -356,6 +386,17 @@ fn album_huzas_ellenorzes() -> Result<(), String> {
     assert!(ini_kepek(&e, "a=jegy:1.0,c=jegy:2.0"));
     assert_eq!(kimaradt.len(), 1, "{kimaradt:?}");
     assert!(kimaradt[0].contains("masodik"), "{kimaradt:?}");
+    // a kiírhatatlan mappa képe a lemezen álló helyén marad
+    let (mutatott, kimaradt) =
+        album_atrendezes_es_iras("jegy", &uj, &[m.join("d.jpg")], Some(&e.join("a.jpg")))
+            .ok_or("nincs új sorrend")?;
+    assert_eq!(kimaradt.len(), 1, "{kimaradt:?}");
+    assert!(ini_kepek(&e, "a=jegy:2.0,c=jegy:3.0"));
+    assert_eq!(
+        nevek(mutatott.iter()),
+        ["a.jpg", "c.jpg", "b.jpg", "d.jpg"],
+        "a d.jpg áthelyezése nem íródott ki"
+    );
     Ok(())
 }
 #[test]

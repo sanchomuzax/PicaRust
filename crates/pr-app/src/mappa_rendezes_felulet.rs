@@ -81,7 +81,9 @@ pub fn indit(app: &AppWindow, mod_ertek: &str, helyi: bool) {
         return;
     };
     let mod_ertek = mod_ertek.to_owned();
-    szal_indit(mappa, move |m, s| rendezes_es_iras(m, &mod_ertek, s));
+    szal_indit(mappa, Vec::new(), move |m, s| {
+        rendezes_es_iras(m, &mod_ertek, s)
+    });
 }
 
 /// Az ejtés célja geometriából (#970): célkép, vagy `None` a vége, ahogy a
@@ -171,13 +173,15 @@ pub fn kezi_indit(
     cel: Option<String>,
     lathato: Vec<String>,
 ) {
-    szal_indit(mappa, move |m, s| {
+    szal_indit(mappa, lathato.clone(), move |m, s| {
         atrendezes_es_iras(m, &mozgatott, cel.as_deref(), &lathato, s)
     });
 }
 
+/// A `racs` a rácson látszó képek neve: a még nem indexelt kép is az új helyére kerül.
 fn szal_indit(
     mappa: PathBuf,
+    racs: Vec<String>,
     munka: impl FnOnce(&Path, &[IndexeltAdat]) -> Result<bool, String> + Send + 'static,
 ) {
     hatterben("mappa-rendezes", move |ki, gyorstar| {
@@ -185,7 +189,7 @@ fn szal_indit(
         // két gyors rendezésnél a rács így az utoljára kiírt sorrendet kapja (#935)
         let eredmeny = index_sorok(&gyorstar, &mappa).and_then(|sorok| {
             let irt = munka(&mappa, &sorok)?;
-            Ok(irt.then(|| ini_sorrendben(&mappa, &sorok)))
+            Ok(irt.then(|| ini_sorrendben(&mappa, &racsbeliekkel(&mappa, sorok, &racs))))
         });
         match eredmeny {
             Ok(Some(rendezett)) => drop(ki.send(FeluletiEsemeny::MappaRendezesKesz(rendezett))),
@@ -197,6 +201,25 @@ fn szal_indit(
             }
         }
     });
+}
+
+/// Az index sorai és a rácson látszó, még nem indexelt képek. Az utóbbinak csak a neve kell:
+/// a rács a saját rekordját teszi az új helyre.
+fn racsbeliekkel(mappa: &Path, sorok: Vec<IndexeltAdat>, racs: &[String]) -> Vec<IndexeltAdat> {
+    let ismert: HashSet<PathBuf> = sorok.iter().map(|sor| sor.ut.clone()).collect();
+    let hianyzok = racs
+        .iter()
+        .map(|nev| mappa.join(nev))
+        .filter(|ut| !ismert.contains(ut))
+        .map(|ut| IndexeltAdat {
+            ut,
+            felveteli_datum: None,
+            befagyasztott_ido_ns: 0,
+            atlagos_szin: None,
+            meret: 0,
+            mtime_ns: 0,
+        });
+    sorok.into_iter().chain(hianyzok).collect()
 }
 
 /// A rendezés háttérszála a közös indexsor zárja alatt, kilépéskor bevárva.
