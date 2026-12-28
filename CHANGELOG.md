@@ -6,6 +6,11 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.133.0] - 2026-12-28
+
+- A más program által felülírt szerkesztés figyelmeztető ablaka gyorsabban megjelenik. (#931)
+- A mappa frissítése megőrzi a lecsatolt könyvtár képeit és tiszteletben tartja a kizárásokat; a mappa elrejtése írási hibánál is azonnal hat, és újraindítás után is megmarad (#942).
+
 ## [0.132.0] - 2026-12-28
 
 - A képek és videók másolása, kivágása és beillesztése, valamint a képen tárolt szöveg másolása és beillesztése a PicaRustban a menüből és billentyűvel is működik; a néző Másolása a megjelenített képet teszi a vágólapra, videónál a fájlt (#988).
