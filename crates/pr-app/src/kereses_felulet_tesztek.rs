@@ -85,7 +85,7 @@ fn keptarat_ir(keptar: &Path) -> Result<(), String> {
         .map_err(|hiba| hiba.to_string())?;
     std::fs::write(
         nyaralas.join(".picasa.ini"),
-        "[Tenger-reggel.png]\r\nstar=yes\r\n[hegy.png]\r\nstar=yes\r\n",
+        "[Tenger-reggel.png]\r\nstar=yes\r\n[hegy.png]\r\nstar=yes\r\ncaption=naplemente\r\n",
     )
     .map_err(|hiba| hiba.to_string())
 }
@@ -295,6 +295,36 @@ fn gepeles_valodi_billentyuvel_szukit_a_kiurites_visszaallit() -> Result<(), Str
     p.var(&MIND)?;
     assert_eq!(p.fejlecek(), ["csalad (3)", "nyaralas (3)"]);
     assert_eq!(p.app.global::<KeresoAllapot>().get_jelzes(), 0);
+    Ok(())
+}
+
+#[test]
+fn a_keresomezo_feliratban_talal_es_a_mentett_felirat_utan_frissul() -> Result<(), String> {
+    let mut p = Proba::uj("feliratkereses")?;
+    p.var(&MIND)?;
+    p.kattint(MEZO);
+    // a felirat csak az ini-ben áll, a fájlnévben nem szerepel
+    p.gepel("naplemente");
+    assert_eq!(p.mezo(), "naplemente");
+    p.var(&["hegy.png"])?;
+
+    // a mentett új felirat a látszó keresést is újrafuttatja
+    let kep = p.keptar.join("nyaralas").join("hegy.png");
+    // a valódi úton: a feliratíró szál ment, a felület a mentés üzenetéből értesül
+    let iro = crate::kepalairas_mentes::FeliratIro::indit(p.kezelo.eredmeny_kuldo().clone());
+    assert!(iro.ment(crate::kepalairas_mentes::Keres {
+        sorszam: 1,
+        ut: kep,
+        ettol: 0,
+        szoveg: "holdfeny".to_owned(),
+    }));
+    drop(iro);
+    p.var(&[])?;
+    for _ in 0.."naplemente".len() {
+        p.billentyu(Key::Backspace.into());
+    }
+    p.gepel("holdfeny");
+    p.var(&["hegy.png"])?;
     Ok(())
 }
 

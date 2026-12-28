@@ -84,6 +84,7 @@ fn hianyzo_adatok<'a>(
 /// jelöl olvasatlannak (a kép nem most került a gyűjteménybe).
 fn hianyzok_beszurasa(tx: &Transaction<'_>, adatok: Vec<kepek::CelAdatok>) -> Result<(), Hiba> {
     for adat in adatok {
+        let albumok = adat.albumok;
         let mut uj_mappak = BTreeMap::new();
         for (ut, mappa) in adat.cel_mappak {
             if !letezik(tx, "SELECT EXISTS(SELECT 1 FROM mappak WHERE ut = ?1)", &ut)? {
@@ -102,12 +103,16 @@ fn hianyzok_beszurasa(tx: &Transaction<'_>, adatok: Vec<kepek::CelAdatok>) -> Re
         kepek::kepek_beszur(tx, &uj_kepek)?;
         for ut in uj_kepek.keys() {
             tx.execute(
-                "INSERT INTO kepek_keresesi_fts (rowid, nev) \
-                 SELECT id, nev_keres FROM kepek WHERE ut = ?1",
+                "INSERT INTO kepek_keresesi_fts \
+                 (rowid, nev, caption_ini, keywords_ini, caption_iptc, keywords_iptc) \
+                 SELECT id, nev_keres, caption_ini, keywords_ini, \
+                        caption_iptc, keywords_iptc FROM kepek WHERE ut = ?1",
                 params![ut],
             )
             .map_err(lekerdezesi_hiba)?;
         }
+        // a dátum miatt most beszúrt kép albumtagsága is kerüljön az indexbe
+        crate::albumdatum::tagsagot_rogzit(tx, &albumok, &uj_kepek)?;
     }
     Ok(())
 }

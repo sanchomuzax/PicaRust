@@ -78,7 +78,7 @@ jobs:
           echo "ORT_DYLIB_PATH=$RUNNER_TEMP/${nev}/lib/libonnxruntime.so" >> "$GITHUB_ENV"
 
       - name: Tesztek
-        run: cargo test --workspace --locked
+        run: cargo test --workspace --locked --no-fail-fast
 
       - name: A felület nélküli csomagok nem függnek a felülettől
         run: |
@@ -164,7 +164,7 @@ jobs:
         shell: bash
         run: |
           start=$(date +%s)
-          cargo test --workspace --locked
+          cargo test --workspace --locked --no-fail-fast
           echo "TESZT_MP=$(( $(date +%s) - start ))" >> "$GITHUB_ENV"
 
       - name: Release build (idő mérve)
