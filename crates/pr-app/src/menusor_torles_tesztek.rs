@@ -219,7 +219,12 @@ fn a_torles_valodi_uton_menubol_es_delete_billentyuvel() -> Result<(), String> {
         let mut kesz = None;
         for _ in 0..100 {
             slint::platform::update_timers_and_animations();
-            if let Ok(FeluletiEsemeny::TorlesKesz(utak)) = felulet_be.try_recv() {
+            // az üres lista csak a törlés végét jelzi a várakozó sornak (#1056)
+            let torolt = felulet_be.try_iter().find_map(|jel| match jel {
+                FeluletiEsemeny::TorlesKesz(utak) if !utak.is_empty() => Some(utak),
+                _ => None,
+            });
+            if let Some(utak) = torolt {
                 kesz = Some(utak);
                 break;
             }
@@ -279,7 +284,12 @@ fn a_torles_valodi_uton_menubol_es_delete_billentyuvel() -> Result<(), String> {
     let mut kesz = None;
     for _ in 0..100 {
         slint::platform::update_timers_and_animations();
-        if let Ok(FeluletiEsemeny::TorlesKesz(utak)) = felulet_be.try_recv() {
+        // az üres lista csak a törlés végét jelzi a várakozó sornak (#1056)
+        let torolt = felulet_be.try_iter().find_map(|jel| match jel {
+            FeluletiEsemeny::TorlesKesz(utak) if !utak.is_empty() => Some(utak),
+            _ => None,
+        });
+        if let Some(utak) = torolt {
             kesz = Some(utak);
             break;
         }
