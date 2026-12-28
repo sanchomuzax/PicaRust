@@ -19,6 +19,7 @@ pub(crate) fn indulo_beallitas(gyorstar: &Path, gyoker: &Path) -> InduloBeallita
         figyelt_gyokerek,
         kizart_gyokerek: feloldott_kizarasok(&scanlista.excluded),
         dupla_kattintas_ms: crate::nezo_dupla_ido::rendszer_ido_hataridovel(),
+        dupla_kattintas_tavolsag_px: crate::nezo_dupla_ido::rendszer_tavolsag_hataridovel(),
     }
 }
 

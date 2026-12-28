@@ -27,6 +27,9 @@ pub(crate) fn enter_beallitas_alkalmazasa(app: &AppWindow, indulo: &InduloBealli
     if let Some(ms) = indulo.dupla_kattintas_ms {
         app.set_nezo_dupla_kattintas_ido(ms);
     }
+    if let Some(px) = indulo.dupla_kattintas_tavolsag_px {
+        app.set_nezo_dupla_kattintas_tavolsag(px as f32);
+    }
     let sav_rejtve = indulo
         .tarolt
         .caption_visible
@@ -44,17 +47,29 @@ mod tesztek {
     fn indulaskor_a_nezo_a_rendszer_dupla_kattintasi_idejet_kapja_874() -> Result<(), String> {
         let (_ablak, app) = crate::ures_allapot::tesztek::probaablak()?;
         assert_eq!(app.get_nezo_dupla_kattintas_ido(), 400, "alapérték");
+        assert_eq!(
+            app.get_nezo_dupla_kattintas_tavolsag(),
+            5.0,
+            "távolság alapérték"
+        );
         let indulo = InduloBeallitas {
             dupla_kattintas_ms: Some(830),
+            dupla_kattintas_tavolsag_px: Some(9),
             ..InduloBeallitas::default()
         };
         enter_beallitas_alkalmazasa(&app, &indulo);
         assert_eq!(app.get_nezo_dupla_kattintas_ido(), 830);
+        assert_eq!(app.get_nezo_dupla_kattintas_tavolsag(), 9.0);
         enter_beallitas_alkalmazasa(&app, &InduloBeallitas::default());
         assert_eq!(
             app.get_nezo_dupla_kattintas_ido(),
             830,
             "ismeretlen rendszerérték nem írhat felül"
+        );
+        assert_eq!(
+            app.get_nezo_dupla_kattintas_tavolsag(),
+            9.0,
+            "ismeretlen távolság nem írhat felül"
         );
         Ok(())
     }

@@ -45,8 +45,9 @@ export component NezoSzerkeszto inherits Rectangle {
     in property <bool> egy-kattintas-kilepes: false;
     // a kétképes nézetben az állóképen az egy kattintás nem lép ki (PicasaPy `layoutMode`)
     property <bool> egy-kattintas-allokep: root.egy-kattintas-kilepes && KetkepAllapot.nezet == 0;
-    // a rendszer dupla kattintási ideje: ennyit vár az egyetlen kattintás a kilépéssel (#874)
+    // a rendszer dupla kattintási ideje és távolsága: ennyit vár az egyetlen kattintás a kilépéssel (#874, #1098)
     in property <duration> dupla-kattintas-ido: 400ms;
+    in property <length> dupla-kattintas-tavolsag: 5px;
     callback esemeny(string, float);
     callback vissza();
     // a Szöveg fókuszált mezője elrejtődött: a billentyűzet visszakerül az alkalmazáshoz (#715)
@@ -207,14 +208,58 @@ export component NezoSzerkeszto inherits Rectangle {
         // másik képre lapozva az előző fájl első kattintása nem számít bele
         property <string> nyitott-cim: root.cim;
         changed nyitott-cim => { video-dupla-idozito.stop(); }
+        // a képre és a sávra adott kattintások közös első-kattintás pontja és kilépési állapota (#1098)
+        property <length> fuggoben-x: 0px;
+        property <length> fuggoben-y: 0px;
+        property <bool> dupla-kattintas-kilepes: false;
+
+        pure function egy-kattintas-engedelyezett() -> bool {
+            return root.egy-kattintas-allokep && !root.video
+                && root.allapot.aktiv_eszkoz != "crop"
+                && root.allapot.aktiv_eszkoz != "tilt";
+        }
+        pure function dupla-tavolsagon-belul(x: length, y: length) -> bool {
+            return abs(x - self.fuggoben-x) <= root.dupla-kattintas-tavolsag
+                && abs(y - self.fuggoben-y) <= root.dupla-kattintas-tavolsag;
+        }
+        function allokep-lenyomas(x: length, y: length) {
+            self.dupla-kattintas-kilepes = false;
+            if (egy-kattintas-idozito.running
+                && self.dupla-tavolsagon-belul(x, y)
+                && self.egy-kattintas-engedelyezett()) {
+                egy-kattintas-idozito.stop();
+                self.dupla-kattintas-kilepes = true;
+            }
+        }
+        function allokep-felengedes() {
+            if (self.dupla-kattintas-kilepes) {
+                self.dupla-kattintas-kilepes = false;
+                root.vissza();
+            }
+        }
+        function allokep-megszakitva() {
+            self.dupla-kattintas-kilepes = false;
+        }
+        function allokep-kattintas(x: length, y: length) {
+            if (self.dupla-kattintas-kilepes) {
+                return;
+            }
+            if (self.egy-kattintas-engedelyezett()) {
+                self.fuggoben-x = x;
+                self.fuggoben-y = y;
+                if (egy-kattintas-idozito.running) {
+                    egy-kattintas-idozito.restart();
+                } else {
+                    egy-kattintas-idozito.start();
+                }
+            }
+        }
         egy-kattintas-idozito := Timer {
             interval: root.dupla-kattintas-ido;
             running: false;
             triggered => {
                 self.stop();
-                if (root.egy-kattintas-allokep && !root.video
-                    && root.allapot.aktiv_eszkoz != "crop"
-                    && root.allapot.aktiv_eszkoz != "tilt") {
+                if (kep-terulet.egy-kattintas-engedelyezett()) {
                     root.vissza();
                 }
             }
@@ -239,12 +284,9 @@ export component NezoSzerkeszto inherits Rectangle {
             x: 0px; y: 0px; width: parent.width; height: parent.height;
             property <length> lenyomas-x: 0px;
             property <length> lenyomas-y: 0px;
-            property <length> fuggoben-x: 0px;
-            property <length> fuggoben-y: 0px;
             property <bool> huzva: false;
             // a Slint a húzás utáni újabb lenyomást is dupla kattintásnak veszi, a Qt nem
             property <bool> elozo-huzas: false;
-            property <bool> dupla-kattintas-kilepes: false;
 
             pointer-event(esemeny) => {
                 root.helyi-menu(esemeny, self.absolute-position.x + self.mouse-x,
@@ -254,48 +296,38 @@ export component NezoSzerkeszto inherits Rectangle {
                     if (esemeny.button == PointerEventButton.left) {
                         self.elozo-huzas = self.huzva;
                         self.huzva = false;
-                        // egy elmaradt felengedés jelzője ne érjen át a következő lenyomásra
-                        self.dupla-kattintas-kilepes = false;
                         self.lenyomas-x = self.mouse-x;
                         self.lenyomas-y = self.mouse-y;
                         self.elozo-x = self.mouse-x;
                         self.elozo-y = self.mouse-y;
                         // videón a PicasaPy már a lenyomásra kilép (`VideoExitGestureArea`)
                         if (root.video && root.egy-kattintas-kilepes) {
+                            kep-terulet.allokep-megszakitva();
                             root.vissza();
                         } else if (root.video) {
+                            kep-terulet.allokep-megszakitva();
                             if (video-dupla-idozito.running && !self.elozo-huzas
-                                && abs(self.mouse-x - self.fuggoben-x) <= 4px
-                                && abs(self.mouse-y - self.fuggoben-y) <= 4px) {
+                                && kep-terulet.dupla-tavolsagon-belul(self.mouse-x, self.mouse-y)) {
                                 video-dupla-idozito.stop();
                                 root.vissza();
                             } else {
-                                self.fuggoben-x = self.mouse-x;
-                                self.fuggoben-y = self.mouse-y;
+                                kep-terulet.fuggoben-x = self.mouse-x;
+                                kep-terulet.fuggoben-y = self.mouse-y;
                                 if (video-dupla-idozito.running) {
                                     video-dupla-idozito.restart();
                                 } else {
                                     video-dupla-idozito.start();
                                 }
                             }
-                        }
-                        if (egy-kattintas-idozito.running
-                            && abs(self.mouse-x - self.fuggoben-x) <= 4px
-                            && abs(self.mouse-y - self.fuggoben-y) <= 4px
-                            && root.egy-kattintas-allokep && !root.video
-                            && root.allapot.aktiv_eszkoz != "crop"
-                            && root.allapot.aktiv_eszkoz != "tilt") {
-                            egy-kattintas-idozito.stop();
-                            self.dupla-kattintas-kilepes = true;
+                        } else {
+                            kep-terulet.allokep-lenyomas(self.mouse-x, self.mouse-y);
                         }
                     }
                 } else if (esemeny.kind == PointerEventKind.up
-                    && esemeny.button == PointerEventButton.left
-                    && self.dupla-kattintas-kilepes) {
-                    self.dupla-kattintas-kilepes = false;
-                    root.vissza();
+                    && esemeny.button == PointerEventButton.left) {
+                    kep-terulet.allokep-felengedes();
                 } else if (esemeny.kind == PointerEventKind.cancel) {
-                    self.dupla-kattintas-kilepes = false;
+                    kep-terulet.allokep-megszakitva();
                 }
             }
             property <length> elozo-x: 0px;
@@ -330,29 +362,14 @@ export component NezoSzerkeszto inherits Rectangle {
                 accept
             }
             clicked => {
-                if (self.dupla-kattintas-kilepes || self.huzva) {
+                if (kep-terulet.dupla-kattintas-kilepes || self.huzva) {
                     return;
                 }
-                if (root.egy-kattintas-allokep && !root.video
-                    && root.allapot.aktiv_eszkoz != "crop"
-                    && root.allapot.aktiv_eszkoz != "tilt") {
-                    self.fuggoben-x = self.mouse-x;
-                    self.fuggoben-y = self.mouse-y;
-                    if (egy-kattintas-idozito.running) {
-                        egy-kattintas-idozito.restart();
-                    } else {
-                        egy-kattintas-idozito.start();
-                    }
-                }
+                kep-terulet.allokep-kattintas(self.mouse-x, self.mouse-y);
             }
             double-clicked => {
-                if (root.video) {
-                    // a videó dupla kattintását a lenyomás kezeli
-                } else if (root.egy-kattintas-allokep
-                    && root.allapot.aktiv_eszkoz != "crop"
-                    && root.allapot.aktiv_eszkoz != "tilt") {
-                    egy-kattintas-idozito.stop();
-                    self.dupla-kattintas-kilepes = true;
+                if (root.video || kep-terulet.egy-kattintas-engedelyezett()) {
+                    // a videó és az egykattintásos állókép dupla kattintását a lenyomás kezeli
                 } else if (self.huzva || self.elozo-huzas) {
                     // két gyors húzás nem kér illesztett nézetet
                 } else if (GyorsNezoAllapot.aktiv) {
@@ -580,23 +597,10 @@ export component NezoSzerkeszto inherits Rectangle {
             lepes: kep-terulet.lepes;
             esemeny(muvelet, ertek) => { root.esemeny(muvelet, ertek); }
             kivul-lenyomva() => { felirat-sav.elenged(); }
-            property <length> elozo-x: 0px;
-            property <length> elozo-y: 0px;
-            kivul-kattintva(x, y) => {
-                if (egy-kattintas-idozito.running && abs(x - self.elozo-x) <= 4px
-                    && abs(y - self.elozo-y) <= 4px) {
-                    // dupla kattintás a sávon: a második felengedés zár
-                    egy-kattintas-idozito.stop();
-                    root.vissza();
-                } else if (egy-kattintas-idozito.running) {
-                    // a távolabbi második kattintás új várakozást indít
-                    egy-kattintas-idozito.restart();
-                } else if (root.egy-kattintas-allokep) {
-                    egy-kattintas-idozito.start();
-                }
-                self.elozo-x = x;
-                self.elozo-y = y;
-            }
+            kivul-lenyomva-pont(x, y) => { kep-terulet.allokep-lenyomas(x, y); }
+            kivul-felengedve() => { kep-terulet.allokep-felengedes(); }
+            kivul-megszakitva() => { kep-terulet.allokep-megszakitva(); }
+            kivul-kattintva(x, y) => { kep-terulet.allokep-kattintas(x, y); }
             mezo-elrejtve() => { root.mezo-elrejtve(); }
         }
 
