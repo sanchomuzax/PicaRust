@@ -404,6 +404,11 @@ impl OldalsavModell {
         self.nezet.fa_nezet()
     }
 
+    /// Igaz, ha a Legutóbbi változtatások kapcsolója be van pipálva (#1066).
+    pub fn legutobbi_valtoztatasok(&self) -> bool {
+        self.nezet.legutobbi_valtoztatasok()
+    }
+
     /// A rács mappablokkjainak rendezése: mód és irány (#1066).
     pub fn racs_rendezes(&self) -> (&str, bool) {
         self.nezet.racs_rendezes()

@@ -110,13 +110,16 @@ impl Kezelo {
         mappak: Vec<Mappa>,
     ) {
         // a kizárás mentése előtt indult bejárás még hozhatja a kizárt mappát (#535)
-        let Some((valtozasok, mappak)) = self.kizaras_szuro().bejarasbol(valtozasok, mappak) else {
+        let Some((valtozasok, mut mappak)) = self.kizaras_szuro().bejarasbol(valtozasok, mappak)
+        else {
             return;
         };
         self.mappa_sor.clear();
         if !mappak.is_empty() {
             self.indulo.sikeres_mappabetoltes();
         }
+        // a bejárás útvonal szerint adja a listát: a rendezett rács a sorrendjét tartja (#1066)
+        self.mappak_racsrendben(&mut mappak);
         self.nezot_megtartva_cserel(app, &valtozasok, mappak, None);
     }
 

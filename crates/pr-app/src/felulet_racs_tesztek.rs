@@ -5,8 +5,7 @@ use super::*;
 use crate::feladat::Sorban;
 use crate::munkasok::{Foto, Mappa};
 use crate::racsmodell::Allapot;
-use crate::ures_allapot::tesztek::probaablak;
-use crate::MenuAllapot;
+use crate::{ures_allapot::tesztek::probaablak, MenuAllapot};
 use slint::platform::{Key, PointerEventButton, WindowEvent};
 use slint::{ComponentHandle, LogicalPosition, Model, ModelRc, PhysicalSize, SharedString};
 use std::cell::Cell;
@@ -133,6 +132,7 @@ impl Proba {
                 ..InduloAllapot::default()
             },
             mappa_sor: VecDeque::new(),
+            racs_sorrend: Default::default(),
             arc_ki,
             arc_szamlalo: Arc::default(),
             sav: Default::default(),

@@ -96,6 +96,7 @@ impl Proba {
             csak_gyoker: false,
             indulo: InduloAllapot::default(),
             mappa_sor: VecDeque::new(),
+            racs_sorrend: Default::default(),
             arc_ki,
             arc_szamlalo: Arc::default(),
             sav: Default::default(),

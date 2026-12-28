@@ -9,6 +9,7 @@ use pr_index::mappa_rendezes::MappaRendezesiSor;
 
 use super::OldalsavKezelo;
 use crate::athelyezes::mappa::atirt_ut;
+use crate::munkasok::Mappa;
 
 /// Az `elozo` sorokban is szereplő mappák dátumát átviszi a bejárásból épült `sorok`-ra.
 pub(super) fn index_datumokkal(
@@ -32,6 +33,16 @@ pub(super) fn index_datumokkal(
 }
 
 impl OldalsavKezelo {
+    /// A rács mappasorrendjének sorai (#1066): ugyanazzal a dátummal, amivel a hasáb rendez.
+    pub(crate) fn racs_sorok(&self, mappak: &[Mappa]) -> Vec<MappaRendezesiSor> {
+        let sorok = crate::oldalsav::rendezesi_sorok_mappakbol(mappak);
+        if self.volt_nezet_adat {
+            index_datumokkal(sorok, &self.nezet_sorok)
+        } else {
+            sorok
+        }
+    }
+
     /// Az áthelyezett mappa (#937) sorai az új útra állnak, így a dátumuk, a besorolásuk és a
     /// kijelölésük is velük megy.
     pub(crate) fn mappat_atir(&mut self, regi: &Path, uj: &Path) {
