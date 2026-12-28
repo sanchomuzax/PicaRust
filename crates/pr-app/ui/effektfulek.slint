@@ -31,6 +31,8 @@ export struct EffektParamAdat {
 export global EffektAllapot {
     // 0: Gyakori javítások, 2-5: a négy effektfül (a fülsáv sorszáma)
     in-out property <int> ful: 0;
+    // a hatodik fül zöld pontja, ha a láncban régi effekt van
+    in-out property <bool> regi-jelzes;
     in-out property <bool> shift;
     in property <[EffektCsempeAdat]> csempek;
     // a csempe buboréksúgója: a szövege és a gazdacsempéje sorszáma

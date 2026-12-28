@@ -294,7 +294,9 @@ fn a_bezaras_utan_a_haladas_nem_hozza_vissza_a_savot() -> Result<(), String> {
 fn a_sav_nyolc_masodperc_utan_eltunik_es_a_haladas_nem_inditja_ujra_az_idozitot(
 ) -> Result<(), String> {
     for nev in ["szin-idozito-1", "szin-idozito-2", "szin-idozito-3"] {
-        if idozito_proba(nev)? {
+        // egy szálon a Slint felülete csak egyszer indítható, ezért minden kör saját szálon fut
+        let kor = std::thread::spawn(move || idozito_proba(nev));
+        if kor.join().map_err(|_| format!("a kör elbukott: {nev}"))?? {
             return Ok(());
         }
     }
