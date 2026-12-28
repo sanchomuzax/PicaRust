@@ -6,6 +6,12 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.130.0] - 2026-12-28
+
+- A mappa áthelyezése és átnevezése Windowson kivárja a nyitott képfájl zárolását, fél másodpercenként újrapróbálja, legfeljebb öt másodpercig, másik meghajtóra áthelyezéskor a kész másolat végleges nevének adása közben és a visszagörgetés közben is. Írásvédett mappánál Linuxon a hiba azonnal megjelenik. (#937)
+- A képnézőben és a szerkesztőben a kép gombokkal, csúszkával és Ctrl+görgővel nagyítható, nagyítva az egérrel húzható. (#965)
+- A rácsban a nyilak, a Home és az End mozgatják a kijelölést a mappán belül, Shift mellett bővítik, a lapozó billentyűk pedig görgetik a rácsot, ahogy a PicasaPy. (#1023)
+
 ## [0.129.0] - 2026-12-28
 
 - A mapparendezés a `PICASAPY_TOUCH_PHOTO_MTIME=0` beállításnál nem frissíti a képfájlok módosítási idejét, ahogy a PicasaPy. (#935)
