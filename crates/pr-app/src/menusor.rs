@@ -172,6 +172,7 @@ pub const MUKODO_TETELEK: &[&str] = &[
     "menuFolderSortByDate",
     "menuFolderSortByName",
     "menuFolderSortBySize",
+    "menuFolderSortByChanged",
     "menuFolderSortReverse",
     "menuFolderHide",
     "menuFolderShow",
@@ -274,3 +275,273 @@ pub fn keres(azonosito: &str) -> Option<&'static Tetel> {
 #[cfg(test)]
 #[path = "menusor_tesztek.rs"]
 mod tesztek;
+
+#[cfg(test)]
+mod legutobbi_tesztek {
+    //! A Mappa ▸ Rendezés ▸ Legutóbbi változtatások kapcsolója valódi menükattintással
+    //! (#1066): be- és kikapcsolás, a hasáb rendezésének hatása és az újraindítás.
+
+    use std::cell::RefCell;
+    use std::path::{Path, PathBuf};
+    use std::rc::Rc;
+    use std::time::{Duration, Instant};
+
+    use slint::platform::software_renderer::MinimalSoftwareWindow;
+    use slint::platform::{PointerEventButton, WindowEvent};
+    use slint::{ComponentHandle, LogicalPosition, Rgb8Pixel, SharedString};
+
+    use crate::felulet::Kezelo;
+    use crate::mappalista_nezet::RendszerMappak;
+    use crate::munkasok::{Foto, Mappa};
+    use crate::ures_allapot::tesztek::probaablak;
+    use crate::{AppWindow, MenuAllapot};
+
+    type Sorok = Rc<RefCell<Vec<(String, f32, f32)>>>;
+
+    struct Proba {
+        ablak: Rc<MinimalSoftwareWindow>,
+        app: AppWindow,
+        kezelo: Kezelo,
+        sorok: Sorok,
+    }
+
+    fn mappa(nev: &str, regi_ns: i128, uj_ns: i128) -> Mappa {
+        let ut = PathBuf::from("/teszt/keptar").join(nev);
+        Mappa {
+            nev: nev.to_owned(),
+            fotok: [regi_ns, uj_ns]
+                .into_iter()
+                .enumerate()
+                .map(|(i, mtime_ns)| Foto {
+                    ut: ut.join(format!("kep-{i}.jpg")),
+                    meret: 100,
+                    mtime_ns,
+                })
+                .collect(),
+            ut,
+        }
+    }
+
+    /// Három mappa: a dátum (régi kép), a név és a változtatás (legújabb kép)
+    /// sorrendje mind különbözik, ahogy a PicasaPy próbájában.
+    fn mappak() -> Vec<Mappa> {
+        vec![
+            mappa("alma", 1_577_836_800_000_000_000, 1_583_020_800_000_000_000),
+            mappa(
+                "mokus",
+                1_704_067_200_000_000_000,
+                1_730_419_200_000_000_000,
+            ),
+            mappa(
+                "zebra",
+                1_646_092_800_000_000_000,
+                1_746_057_600_000_000_000,
+            ),
+        ]
+    }
+
+    impl Proba {
+        fn indit(gyorstar: &Path) -> Result<Self, String> {
+            let (ablak, app) = probaablak()?;
+            let mut kezelo = Kezelo::teszt_uj(
+                &app,
+                PathBuf::from("/teszt"),
+                gyorstar.to_path_buf(),
+                RendszerMappak::default(),
+                Vec::new(),
+            );
+            crate::menusor_felulet::bekot_kilepessel(&app, || {});
+            let sorok = Sorok::default();
+            let jegyzet = Rc::clone(&sorok);
+            app.global::<MenuAllapot>().on_megjelent(
+                move |_, _, felirat: SharedString, _, x, y, _, magassag| {
+                    jegyzet
+                        .borrow_mut()
+                        .push((felirat.into(), x + 12.0, y + magassag / 2.0));
+                },
+            );
+            app.global::<MenuAllapot>().set_jelentsen(true);
+            kezelo.teszt_betolt_figyelo_nelkul(&app, mappak())?;
+            let mut proba = Self {
+                ablak,
+                app,
+                kezelo,
+                sorok,
+            };
+            proba.utem();
+            Ok(proba)
+        }
+
+        fn rajzol(&self) {
+            slint::platform::update_timers_and_animations();
+            let meret = self.ablak.size();
+            let (szeles, magas) = (meret.width as usize, meret.height as usize);
+            let mut puffer = vec![Rgb8Pixel::default(); szeles * magas];
+            self.ablak.request_redraw();
+            self.ablak
+                .draw_if_needed(|rajzolo| {
+                    rajzolo.render(&mut puffer, szeles);
+                });
+            std::thread::sleep(Duration::from_millis(3));
+            slint::platform::update_timers_and_animations();
+        }
+
+        fn utem(&mut self) {
+            for _ in 0..4 {
+                self.kezelo.utem(&self.app);
+                self.rajzol();
+            }
+        }
+
+        fn sor(&self, felirat: &str) -> Option<(f32, f32)> {
+            self.sorok
+                .borrow()
+                .iter()
+                .rev()
+                .find(|(nev, _, _)| nev == felirat)
+                .map(|(_, x, y)| (*x, *y))
+        }
+
+        fn mutat(&self, pont: (f32, f32)) {
+            self.app.window().dispatch_event(WindowEvent::PointerMoved {
+                position: LogicalPosition::new(pont.0, pont.1),
+            });
+        }
+
+        fn kattint(&mut self, pont: (f32, f32)) {
+            self.mutat(pont);
+            let position = LogicalPosition::new(pont.0, pont.1);
+            for esemeny in [
+                WindowEvent::PointerPressed {
+                    position,
+                    button: PointerEventButton::Left,
+                },
+                WindowEvent::PointerReleased {
+                    position,
+                    button: PointerEventButton::Left,
+                },
+            ] {
+                self.app.window().dispatch_event(esemeny);
+            }
+            self.utem();
+        }
+
+        /// Menü, almenü és tétel valódi egérrel: címre kattint, almenü fölé mutat, tételre kattint.
+        fn menupont(&mut self, fomenu: &str, almenu: &str, tetel: &str) -> Result<(), String> {
+            self.sorok.borrow_mut().clear();
+            self.rajzol();
+            let cim = self
+                .sor(fomenu)
+                .ok_or_else(|| format!("nincs {fomenu} főmenü"))?;
+            self.kattint(cim);
+            let hatarido = Instant::now() + Duration::from_secs(10);
+            loop {
+                if let Some(pont) = self.sor(almenu) {
+                    self.mutat(pont);
+                }
+                self.rajzol();
+                if self.sor(tetel).is_some() {
+                    break;
+                }
+                if Instant::now() >= hatarido {
+                    return Err(format!("nem nyílt meg az almenü: {almenu} -> {tetel}"));
+                }
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            let pont = self
+                .sor(tetel)
+                .ok_or_else(|| format!("nincs menütétel: {tetel}"))?;
+            self.kattint(pont);
+            Ok(())
+        }
+
+        fn racs_sorrend(&self) -> Vec<String> {
+            self.kezelo
+                .allapot
+                .borrow()
+                .mappak
+                .iter()
+                .map(|mappa| mappa.nev.clone())
+                .collect()
+        }
+
+        fn legutobbi_kattintas(&mut self) -> Result<(), String> {
+            self.menupont("Mappa", "Rendezés", "Legutóbbi változtatások")
+        }
+    }
+
+    fn beallitas_var(gyorstar: &Path, vart: &str) -> Result<(), String> {
+        let hatarido = Instant::now() + Duration::from_secs(10);
+        loop {
+            let tartalom =
+                std::fs::read_to_string(gyorstar.join("beallitasok.ini")).unwrap_or_default();
+            if tartalom.contains(vart) {
+                return Ok(());
+            }
+            if Instant::now() >= hatarido {
+                return Err(format!(
+                    "a beállítás nem mentődött: {vart}, tartalom: {tartalom}"
+                ));
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    fn szakasz(gyorstar: PathBuf, elso: bool) -> Result<(), String> {
+        let mut proba = Proba::indit(&gyorstar)?;
+        if elso {
+            // betöltési sorrend, pipa nélkül
+            assert_eq!(proba.racs_sorrend(), ["alma", "mokus", "zebra"]);
+            assert!(!proba.app.get_nezet_menu().legutobbi_pipa);
+            proba.legutobbi_kattintas()?;
+            // a legutóbb módosított mappa elöl, pipa és mentett beállítás
+            assert_eq!(proba.racs_sorrend(), ["zebra", "mokus", "alma"]);
+            assert!(proba.app.get_nezet_menu().legutobbi_pipa);
+            beallitas_var(&gyorstar, "view/folderSort=changed")?;
+            proba.legutobbi_kattintas()?;
+            // kikapcsolva a dátum szerinti sorrend áll vissza
+            assert_eq!(proba.racs_sorrend(), ["mokus", "zebra", "alma"]);
+            assert!(!proba.app.get_nezet_menu().legutobbi_pipa);
+            beallitas_var(&gyorstar, "view/folderSort=date")?;
+            proba.legutobbi_kattintas()?;
+            assert!(proba.app.get_nezet_menu().legutobbi_pipa);
+            // a hasáb rendezésének választása kikapcsolja, a rács a név szerinti sorrendet követi
+            proba.menupont("Nézet", "Mappanézet", "Rendezés név alapján")?;
+            assert_eq!(proba.racs_sorrend(), ["alma", "mokus", "zebra"]);
+            assert!(!proba.app.get_nezet_menu().legutobbi_pipa);
+            proba.legutobbi_kattintas()?;
+            assert_eq!(proba.racs_sorrend(), ["zebra", "mokus", "alma"]);
+            beallitas_var(&gyorstar, "view/folderSort=changed")?;
+        } else {
+            // újraindítás után a tárolt mód rendez, a pipa áll
+            assert_eq!(proba.racs_sorrend(), ["zebra", "mokus", "alma"]);
+            assert!(proba.app.get_nezet_menu().legutobbi_pipa);
+            proba.legutobbi_kattintas()?;
+            // kikapcsolva a hasáb név szerinti sorrendje érvényes a rácson is
+            assert_eq!(proba.racs_sorrend(), ["alma", "mokus", "zebra"]);
+            assert!(!proba.app.get_nezet_menu().legutobbi_pipa);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn a_legutobbi_valtoztatasok_menupont_kattintassal_kapcsol_es_megmarad() -> Result<(), String> {
+        let gyorstar = std::env::temp_dir().join(format!(
+            "picarust-1066-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_err(|hiba| hiba.to_string())?
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&gyorstar).map_err(|hiba| hiba.to_string())?;
+        for elso in [true, false] {
+            let ut = gyorstar.clone();
+            std::thread::spawn(move || szakasz(ut, elso))
+                .join()
+                .map_err(|_| "a próba elszállt".to_string())??;
+        }
+        let _ = std::fs::remove_dir_all(&gyorstar);
+        Ok(())
+    }
+}

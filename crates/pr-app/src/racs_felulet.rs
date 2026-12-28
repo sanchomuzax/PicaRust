@@ -142,6 +142,10 @@ pub(super) fn konyvtar_szelere(app: &AppWindow, allapot: &RefCell<Allapot>, vege
     }
 }
 
+/// A rács mappa-blokkjait is rendező menütételek (#1066).
+const RENDEZES_TETELEK: &str = "menuFolderSortByChanged menuViewSortByDate menuViewSortByRecent \
+    menuViewSortBySize menuViewSortByName menuViewSortReverse";
+
 /// A Nézet menü feliratmód-parancsait a rács eseménysorába teszi, a többit a mappanézet kezeli.
 pub(super) fn bekot_nezet_menu(
     app: &AppWindow,
@@ -162,6 +166,8 @@ pub(super) fn bekot_nezet_menu(
         if crate::belyegfelirat::MODOK.contains(&mod_ertek) {
             oldalsav.borrow_mut().felirat_mod_felhasznaloi_valtas = true;
             let _ = felirat_ki.send(FeluletiEsemeny::BelyegfeliratMod(mod_ertek.to_owned()));
+        } else if RENDEZES_TETELEK.split_whitespace().any(|t| t == azonosito) {
+            let _ = felirat_ki.send(FeluletiEsemeny::BelyegfeliratMod(azonosito.into()));
         } else if azonosito == "menuViewHidden" {
             let _ = felirat_ki.send(FeluletiEsemeny::RejtettKepekKapcsolo);
         } else {
@@ -409,7 +415,14 @@ impl Kezelo {
                     }
                 }
                 FeluletiEsemeny::BelyegfeliratMod(mod_ertek) => {
-                    self.belyegfelirat_mod_beallit(app, &mod_ertek, true);
+                    // a rendezési menütételek is ezen az úton érkeznek (#1066)
+                    if RENDEZES_TETELEK.split_whitespace().any(|t| t == mod_ertek) {
+                        let (a, o) = (&self.allapot, &self.oldalsav_kezelo);
+                        super::oldalsav_felulet::nezet_menu_valasztas(app, a, o, &mod_ertek);
+                        self.racs_rendezese(app);
+                    } else {
+                        self.belyegfelirat_mod_beallit(app, &mod_ertek, true);
+                    }
                 }
                 FeluletiEsemeny::MindenKijeloles => self.minden_kijeloles(app),
                 FeluletiEsemeny::KijelolesMegforditasa => self.kijeloles_megforditasa(app),

@@ -302,6 +302,27 @@ impl Kezelo {
         Ok(())
     }
 
+    /// A rács mappa-blokkjait a mostani rendezési mód szerint teszi sorba (#1066): a
+    /// legutóbbi változtatások módja, különben a hasáb rendezése érvényes a rácson is.
+    pub(super) fn racs_rendezese(&mut self, app: &AppWindow) {
+        let (mod_nev, forditva) = {
+            let oldalsav = self.oldalsav_kezelo.borrow();
+            let (mod_nev, forditva) = oldalsav.modell.racs_rendezes();
+            (mod_nev.to_owned(), forditva)
+        };
+        let betoltott = self.teljes_konyvtar();
+        let mut teljes = self.sorban_allokkal(betoltott.clone());
+        mappak_rendezese(&mut teljes, &mod_nev, forditva);
+        let mut rendezett_betoltott = betoltott;
+        mappak_rendezese(&mut rendezett_betoltott, &mod_nev, forditva);
+        self.konyvtarat_cserel(
+            app,
+            &pr_scan::Valtozasok::default(),
+            teljes,
+            Some(&rendezett_betoltott),
+        );
+    }
+
     /// Felveszi a mappákat, és sorba teszi a bélyegkép- és arckereső munkát.
     fn felvesz(&mut self, app: &AppWindow, mappak: Vec<UtemezettMappa>) {
         let mappak = self.kizartak_nelkul(mappak);
@@ -596,7 +617,12 @@ impl Kezelo {
                 self.oldalsav_kezelo
                     .borrow_mut()
                     .indulo_mappak_ha_nincs_adat(app, &teendok.mappak);
-                uj_mappak.extend(teendok.mappak);
+                // a tárolt legutóbbi változtatások módja induláskor is rendez (#1066)
+                let mut indulo_mappak = teendok.mappak;
+                if self.oldalsav_kezelo.borrow().modell.racs_rendezes().0 == "changed" {
+                    mappak_rendezese(&mut indulo_mappak, "changed", false);
+                }
+                uj_mappak.extend(indulo_mappak);
             }
             Eredmeny::Valtozasok { valtozasok, mappak } => {
                 self.valtozasok_erkeztek(app, valtozasok, mappak);
@@ -753,3 +779,20 @@ mod nezetmenu_felulet_tesztek;
 #[cfg(test)]
 #[path = "felulet_tesztek.rs"]
 mod tesztek;
+
+/// A mappákat a rendezési sorok kulcsai szerint teszi sorba (#1066).
+fn mappak_rendezese(mappak: &mut [Mappa], mod_nev: &str, forditva: bool) {
+    let sorok = crate::oldalsav::rendezesi_sorok_mappakbol(mappak);
+    let rendezett = pr_index::mappa_rendezes::rendezett_mappa_sorok(&sorok, mod_nev, forditva);
+    let helyek: std::collections::HashMap<&str, usize> = rendezett
+        .iter()
+        .enumerate()
+        .map(|(hely, sor)| (sor.ut.as_str(), hely))
+        .collect();
+    mappak.sort_by_key(|mappa| {
+        helyek
+            .get(mappa.ut.to_string_lossy().as_ref())
+            .copied()
+            .unwrap_or(usize::MAX)
+    });
+}
