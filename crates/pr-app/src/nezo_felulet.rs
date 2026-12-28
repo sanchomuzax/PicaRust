@@ -467,6 +467,7 @@ pub(super) fn bekot_visszahivasok(
         }
         app.set_nezo_filmszalag(ModelRc::default());
         app.set_nezo_nyitva(false);
+        crate::nezo_dupla_ido::nezo_bezarva();
         crate::nezo_felirat::nezo_bezarva();
         app.set_nezo_aktualis_video(false);
         app.set_nezo_kep(Image::default());

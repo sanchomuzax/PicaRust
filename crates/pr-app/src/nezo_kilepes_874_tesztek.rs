@@ -69,7 +69,7 @@ fn video_kornyezet(nev: &str) -> Result<Kornyezet, String> {
 }
 
 /// Lenyom, feldolgoz, felenged: igaz, ha a lenyomás bezárta a nézőt (#1099).
-fn lenyomas_zar(p: &Kornyezet, pont: (f32, f32)) -> bool {
+fn lenyomas_zar(p: &mut Kornyezet, pont: (f32, f32)) -> bool {
     lenyom(p, pont, PointerEventButton::Left);
     p.kezelo.utem(&p.app);
     let zar = !p.app.get_nezo_nyitva();
@@ -306,7 +306,10 @@ fn a_video_masodik_kattintasa_ot_kepponton_belul_zar_1099() -> Result<(), String
     let mut p = video_kornyezet("kilepes-video-tavolsag-belul")?;
     kattint(&p.ablak, KOZEP);
     let masodik = (KOZEP.0 + 5.0, KOZEP.1 + 5.0);
-    assert!(lenyomas_zar(&p, masodik), "5 képponttal arrébb nem zárt");
+    assert!(
+        lenyomas_zar(&mut p, masodik),
+        "5 képponttal arrébb nem zárt"
+    );
     Ok(())
 }
 
@@ -316,9 +319,9 @@ fn a_video_fuggo_kattintasat_a_tavoli_eger_torli_1099() -> Result<(), String> {
     kattint(&p.ablak, KOZEP);
     // az egér messzire megy, majd visszatér: a függő kattintás törlődik (#1099)
     mozdit(&p, MELLETTE);
-    assert!(!lenyomas_zar(&p, KOZEP), "visszatérés után is zárt");
+    assert!(!lenyomas_zar(&mut p, KOZEP), "visszatérés után is zárt");
     assert!(
-        lenyomas_zar(&p, KOZEP),
+        lenyomas_zar(&mut p, KOZEP),
         "az új első kattintás után nem zárt"
     );
     Ok(())
@@ -329,9 +332,9 @@ fn a_video_masodik_kattintasa_hat_kepponttal_arrebb_nem_zar_1099() -> Result<(),
     let mut p = video_kornyezet("kilepes-video-tavolsag-vizszint")?;
     kattint(&p.ablak, KOZEP);
     let masodik = (KOZEP.0 + 6.0, KOZEP.1);
-    assert!(!lenyomas_zar(&p, masodik), "6 képponttal arrébb zárt");
+    assert!(!lenyomas_zar(&mut p, masodik), "6 képponttal arrébb zárt");
     assert!(
-        lenyomas_zar(&p, (masodik.0 + 5.0, masodik.1)),
+        lenyomas_zar(&mut p, (masodik.0 + 5.0, masodik.1)),
         "közel nem zárt"
     );
     Ok(())
@@ -342,9 +345,9 @@ fn a_video_masodik_kattintasa_hat_kepponttal_feljebb_nem_zar_1099() -> Result<()
     let mut p = video_kornyezet("kilepes-video-tavolsag-fuggoleges")?;
     kattint(&p.ablak, KOZEP);
     let masodik = (KOZEP.0, KOZEP.1 - 6.0);
-    assert!(!lenyomas_zar(&p, masodik), "6 képponttal feljebb zárt");
+    assert!(!lenyomas_zar(&mut p, masodik), "6 képponttal feljebb zárt");
     assert!(
-        lenyomas_zar(&p, (masodik.0, masodik.1 - 5.0)),
+        lenyomas_zar(&mut p, (masodik.0, masodik.1 - 5.0)),
         "közel nem zárt"
     );
     Ok(())
@@ -363,7 +366,7 @@ fn a_video_elso_kattintasa_a_fajlhoz_kotodik_1099() -> Result<(), String> {
         "a másik fájl előtti kattintás zárt"
     );
     assert!(
-        lenyomas_zar(&p, KOZEP),
+        lenyomas_zar(&mut p, KOZEP),
         "az új első kattintás után nem zárt"
     );
     Ok(())
@@ -397,7 +400,7 @@ fn a_video_atnevezese_nem_torli_a_fuggo_kattintast_1099() -> Result<(), String> 
     assert!(p.app.get_nezo_cim().ends_with("c.mp4"), "a cím nem követte");
     p.rajzol();
     assert!(
-        lenyomas_zar(&p, KOZEP),
+        lenyomas_zar(&mut p, KOZEP),
         "az átnevezés törölte a függő kattintást"
     );
     Ok(())
@@ -409,7 +412,7 @@ fn a_video_dupla_kattintasa_a_beallitott_tavolsagot_koveti_1099() -> Result<(), 
     p.app.set_nezo_dupla_kattintas_tavolsag(12.0);
     kattint(&p.ablak, KOZEP);
     assert!(
-        lenyomas_zar(&p, (KOZEP.0 + 10.0, KOZEP.1)),
+        lenyomas_zar(&mut p, (KOZEP.0 + 10.0, KOZEP.1)),
         "12 képpontnál nem zárt"
     );
 
@@ -417,9 +420,12 @@ fn a_video_dupla_kattintasa_a_beallitott_tavolsagot_koveti_1099() -> Result<(), 
     nezot_nyit(&mut p, VIDEO);
     kattint(&p.ablak, KOZEP);
     let tavoli = (KOZEP.0 + 5.0, KOZEP.1);
-    assert!(!lenyomas_zar(&p, tavoli), "2 képpontos határon kívül zárt");
     assert!(
-        lenyomas_zar(&p, (tavoli.0 + 2.0, tavoli.1)),
+        !lenyomas_zar(&mut p, tavoli),
+        "2 képpontos határon kívül zárt"
+    );
+    assert!(
+        lenyomas_zar(&mut p, (tavoli.0 + 2.0, tavoli.1)),
         "határon belül nem zárt"
     );
     Ok(())
@@ -444,7 +450,7 @@ fn a_video_pontosan_egyenlo_szunete_mar_nem_dupla_kattintas_1099() -> Result<(),
         felenged(&p, KOZEP, PointerEventButton::Left);
         if !zar {
             assert!(
-                lenyomas_zar(&p, KOZEP),
+                lenyomas_zar(&mut p, KOZEP),
                 "az új első kattintás után nem zárt"
             );
         }
@@ -459,11 +465,23 @@ fn a_videon_a_huzas_utani_masodik_lenyomas_nem_zar_1099() -> Result<(), String> 
     lenyom(&p, KOZEP, PointerEventButton::Left);
     mozdit(&p, MELLETTE);
     felenged(&p, MELLETTE, PointerEventButton::Left);
-    assert!(!lenyomas_zar(&p, KOZEP), "a húzás utáni lenyomás zárt");
+    assert!(!lenyomas_zar(&mut p, KOZEP), "a húzás utáni lenyomás zárt");
     assert!(
-        lenyomas_zar(&p, KOZEP),
+        lenyomas_zar(&mut p, KOZEP),
         "az új első kattintás után nem zárt"
     );
+    Ok(())
+}
+
+#[test]
+fn a_video_elso_kattintasa_kozben_megremego_kez_nem_szamit_huzasnak_1099() -> Result<(), String> {
+    let mut p = video_kornyezet("kilepes-video-remeges")?;
+    // 3 + 2 képpont: az álló kép 4 képpontos húzásküszöbén túl, a dupla kattintás távolságán belül
+    let remeges = (KOZEP.0 + 3.0, KOZEP.1 + 2.0);
+    lenyom(&p, KOZEP, PointerEventButton::Left);
+    mozdit(&p, remeges);
+    felenged(&p, remeges, PointerEventButton::Left);
+    assert!(lenyomas_zar(&mut p, KOZEP), "a remegés után nem zárt");
     Ok(())
 }
 
@@ -482,14 +500,14 @@ fn a_bezaras_es_ujranyitas_torli_a_fuggo_kattintast_1099() -> Result<(), String>
         "az újranyitás előtti kattintás zárt"
     );
     assert!(
-        lenyomas_zar(&p, KOZEP),
+        lenyomas_zar(&mut p, KOZEP),
         "az új első kattintás után nem zárt"
     );
     Ok(())
 }
 
 #[test]
-fn az_azonos_cimu_masik_videora_lapozas_nem_viszi_at_a_kattintast_1099() -> Result<(), String> {
+fn az_azonos_nevu_masik_videora_lapozas_nem_viszi_at_a_kattintast_1099() -> Result<(), String> {
     let mut p = Kornyezet::uj("kilepes-video-azonos-cim")?;
     for mappa in ["Album", "Masik"] {
         let album = p.keptar.join(mappa);
@@ -508,7 +526,7 @@ fn az_azonos_cimu_masik_videora_lapozas_nem_viszi_at_a_kattintast_1099() -> Resu
     p.kezelo.utem(&p.app);
     assert!(p.app.get_nezo_nyitva(), "a másik videón zárt");
     assert!(
-        lenyomas_zar(&p, KOZEP),
+        lenyomas_zar(&mut p, KOZEP),
         "az új első kattintás után nem zárt"
     );
     Ok(())

@@ -109,11 +109,8 @@ pub(crate) fn rendszer_tavolsag() -> Option<i64> {
     ]);
     // CREATE_NO_WINDOW: ne villanjon fel konzolablak
     parancs.creation_flags(0x0800_0000);
-    // olvasás nélkül a gyári 4 képpont marad, ahogy a Qt adja (#1099)
-    let kimenet = parancs.output().ok().filter(|k| k.status.success());
-    kimenet
-        .and_then(|k| tavolsag_regiszterbol(&String::from_utf8_lossy(&k.stdout)))
-        .or(Some(4))
+    let kimenet = parancs.output().ok().filter(|k| k.status.success())?;
+    tavolsag_regiszterbol(&String::from_utf8_lossy(&kimenet.stdout))
 }
 
 #[cfg(all(unix, not(target_os = "macos")))]
@@ -132,7 +129,14 @@ const HATARIDO: std::time::Duration = std::time::Duration::from_secs(1);
 
 /// Az idő és a távolság közös határidővel, párhuzamosan olvasva (#1099).
 pub(crate) fn rendszer_par_hataridovel() -> (Option<i64>, Option<i64>) {
-    par_hataridovel(HATARIDO, rendszer_ido_ms, rendszer_tavolsag)
+    let (ido, tavolsag) = par_hataridovel(HATARIDO, rendszer_ido_ms, rendszer_tavolsag);
+    (ido, tavolsag_vagy_gyari(tavolsag, cfg!(windows)))
+}
+
+/// Windowson olvasási hibánál és időtúllépésnél is a rendszer gyári 4 képpontja érvényes,
+/// máshol a felület alapértéke marad (#1099).
+fn tavolsag_vagy_gyari(olvasott: Option<i64>, windows: bool) -> Option<i64> {
+    olvasott.or(windows.then_some(4))
 }
 
 fn par_hataridovel(
@@ -170,6 +174,12 @@ pub(crate) fn fajl_azonosito(ut: &std::path::Path) -> i32 {
         }
         nezett.1
     })
+}
+
+/// A néző bezárult: ugyanaz a fájl újranyitva új azonosítót kap, így a bezárás előtti
+/// kattintás nem számít bele a dupla kattintásba (#1099).
+pub(crate) fn nezo_bezarva() {
+    NEZETT_FAJL.with(|nezett| nezett.borrow_mut().0 = None);
 }
 
 /// A nézett fájlt átnevezték: az azonosítója marad, csak az útja változik (#1099).
@@ -265,6 +275,9 @@ mod tesztek {
         assert_eq!(fajl_azonosito(atnevezett), elso, "átnevezéskor marad");
         assert_ne!(fajl_azonosito(masik), elso, "másik fájl újat kap");
         assert_ne!(fajl_azonosito(atnevezett), elso, "visszalapozva sem a régi");
+        let nyitott = fajl_azonosito(atnevezett);
+        nezo_bezarva();
+        assert_ne!(fajl_azonosito(atnevezett), nyitott, "újranyitva új");
     }
 
     #[test]
@@ -272,16 +285,23 @@ mod tesztek {
         // mindkét olvasás lassú: a közös határidő egyszer jár le, nem kétszer (#1099)
         let kezdet = Instant::now();
         let lassu_ido = || {
-            std::thread::sleep(Duration::from_millis(500));
+            std::thread::sleep(Duration::from_secs(3));
             Some(400)
         };
         let lassu_tavolsag = || {
-            std::thread::sleep(Duration::from_millis(500));
+            std::thread::sleep(Duration::from_secs(3));
             Some(5)
         };
-        let par = par_hataridovel(Duration::from_millis(100), lassu_ido, lassu_tavolsag);
+        let par = par_hataridovel(Duration::from_millis(800), lassu_ido, lassu_tavolsag);
         assert_eq!(par, (None, None));
-        assert!(kezdet.elapsed() < Duration::from_millis(450), "nem közös");
+        assert!(kezdet.elapsed() < Duration::from_millis(1500), "nem közös");
+    }
+
+    #[test]
+    fn olvasas_nelkul_windowson_a_gyari_tavolsag_ervenyes_1099() {
+        assert_eq!(tavolsag_vagy_gyari(None, true), Some(4));
+        assert_eq!(tavolsag_vagy_gyari(None, false), None);
+        assert_eq!(tavolsag_vagy_gyari(Some(12), true), Some(12));
     }
 
     #[test]
