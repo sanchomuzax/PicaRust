@@ -749,3 +749,6 @@ mod ui;
 
 #[path = "forgatas_csillag_987_lelet_tesztek.rs"]
 mod lelet;
+
+#[path = "forgatas_csillag_987_javitas_tesztek.rs"]
+mod javitas;

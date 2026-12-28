@@ -6,6 +6,17 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.135.0] - 2026-12-28
+
+- A ki nem írt `.picasa.ini` miatt függőben rejtett mappa újraindítás után a rács mappafejlécének menüjében is megjeleníthető (#942)
+- Több figyelt mappánál a lecsatolt meghajtó mappáinak képei megmaradnak a listán az újraolvasáskor, és egy üres fő mappa nem akadályozza a többi mappa újraolvasását (#942)
+- Sikertelen törlés után a kizárt almappa alatt külön felvett mappa nem tűnik el a listáról (#942)
+- A teljes frissítés csak a hiányzó, olvashatatlan vagy üres figyelt mappa régi képeit tartja meg; a képek nélkül maradt mappa eltűnt almappái lekerülnek a listáról (#942)
+- A programból törölt mappa a listán kijelölve marad akkor is, ha a mappafigyelő a törlés vége előtt észreveszi az eltűnését (#942)
+- A diavetítés csillag- és forgatásgombjai lemezre írnak, és a változás a rácsban is látszik; ha egy kép sérült, a program ablakban ajánlja fel az elrejtését. (#987)
+- Ha mappát vagy képet húzol az ablakra, a mappa bekerül a képtárba, a program pedig odaugrik; a nem támogatott fájlról rövid üzenet szól. Waylanden a húzás még nem működik. (#1020)
+- A nagyított néző a sorszám eltolódása és dekódolási hiba után is a kép mostani tartalmát mutatja. (#1070)
+
 ## [0.134.0] - 2026-12-28
 
 - Bekapcsolt egykattintásos kilépésnél a Szöveg eszköz mellett a kép melletti sávra kattintás is bezárja a nézőt, a videó dupla kattintása a rendszer beállított idejét követi, és linkelt importcélnál a valódi mappa mentődik, ahogy a PicasaPy (#874).

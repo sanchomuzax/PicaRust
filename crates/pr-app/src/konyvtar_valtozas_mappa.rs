@@ -31,6 +31,9 @@ impl Kezelo {
                     self.figyelo_olvasas.torolt_mappat_jegyez(ut.clone());
                     self.mappa_eltunt(app, &ut);
                 } else {
+                    self.oldalsav_kezelo
+                        .borrow_mut()
+                        .sajat_torles_meghiusult(&ut);
                     self.belyegeket_torol(&ut, true, false);
                 }
             }
@@ -237,6 +240,7 @@ impl Kezelo {
 
     /// A kilépés megvárja: félbeszakadt lomtárba helyezés nem maradhat (#942).
     fn mappatorlest_indit(&mut self, ut: PathBuf, kuka: Option<PathBuf>) {
+        self.oldalsav_kezelo.borrow_mut().sajat_torles_indul(&ut);
         let ki = self.felulet_ki.clone();
         self.athelyezes.irok.felvesz(std::thread::spawn(move || {
             let eredmeny = crate::lomtar::mappa_kukaba(&ut, kuka.as_deref())

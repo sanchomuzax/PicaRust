@@ -184,6 +184,10 @@ pub enum Eredmeny {
         generacio: u64,
         kep: Option<Pixelek>,
     },
+    /// A diavetítés alatti csillag és forgatás eseményei (#987).
+    DiavetitesIras(crate::diavetites_felulet::IrasEredmeny),
+    /// A sérült kép észlelése és elrejtésének eredménye (#987).
+    Serult(crate::serult_kep::SerultUzenet),
     Indulo(Result<InduloAdat, String>),
     InduloBeallitas(InduloBeallitas),
     RejtettJelszo(crate::gyujtemeny_jelszo::Valasz),
@@ -430,6 +434,7 @@ pub fn indit_belyegkep_szalak(
                 }
                 let ut = foto.ut.clone();
                 let szerkesztett = szerkesztes.van_szerkesztese();
+                let serult = kep.is_none() && crate::serult_kep::forras_serult(&ut);
                 let elkuldve =
                     szerkesztesek.ha_ervenyes(&ut, szerkesztes.kulcs(), szerkesztett, || {
                         ki.send(Eredmeny::Belyegkep {
@@ -440,6 +445,7 @@ pub fn indit_belyegkep_szalak(
                         })
                         .is_ok()
                     });
+                crate::serult_kep::jelent(&ki, serult && elkuldve == Some(true), ut);
                 // a felület bezárult
                 if elkuldve == Some(false) {
                     break;

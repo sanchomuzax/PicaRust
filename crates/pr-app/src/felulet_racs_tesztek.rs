@@ -153,6 +153,7 @@ impl Proba {
             athelyezes: Default::default(),
             duplikatum: crate::duplikatum_felulet::DuplikatumKezelo::uj(&app),
             idobelyeg: crate::felulet::idobelyeg_felulet::IdobelyegKezelo::uj(&app, None),
+            serult: Default::default(),
         };
         let mentes = visszahivasok(
             &app,
@@ -776,11 +777,7 @@ fn az_idorendbol_kilepve_az_oldalsav_es_a_racs_a_valasztott_mappat_mutatja() -> 
     assert_eq!(idorend.get_nev(), "masodik");
     assert_eq!(proba.app.get_gorgetes(), 0.0);
     idorend.invoke_kilepes();
-    assert_ne!(
-        proba.app.get_gorgetes(),
-        0.0,
-        "a rács nem görgött a mappához"
-    );
+    assert_ne!(proba.app.get_gorgetes(), 0.0, "hiányzik a görgetés");
     proba.kezelo.utem(&proba.app);
     assert_eq!(proba.aktiv_mappa_ut().as_deref(), Some("masodik"));
     assert_eq!(proba.kijelolt(), [6]);
