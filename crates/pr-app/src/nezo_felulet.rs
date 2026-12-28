@@ -1,10 +1,10 @@
 //! A néző eseménykezelőinek bekötése: megnyitás, lapozás, bezárás (#391); az állapotsor azonnal frissül.
 
+use slint::{ComponentHandle, Image, ModelRc};
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::mpsc::Sender;
 use std::time::{Duration, Instant};
-use slint::{ComponentHandle, Image, ModelRc};
 
 use super::{
     allapotsor::{self, StatusPrioritas},
