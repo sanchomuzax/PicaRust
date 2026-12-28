@@ -515,6 +515,32 @@ fn szures_kozben_a_ctrl_end_az_utolso_talalatos_mappahoz_gorget() -> Result<(), 
 }
 
 #[test]
+fn szures_kozben_a_shift_nyil_a_latott_sorrendben_bovit() -> Result<(), String> {
+    let mut p = Proba::uj("szurt-nyil")?;
+    p.kattint(CSILLAG);
+    p.var(&["Tenger-reggel.png", "hegy.png"])?;
+    rajz(&p.ablak);
+
+    p.billentyu(Key::RightArrow.into());
+    p.kezelo.utem(&p.app);
+    assert_eq!(p.kezelo.kijeloles.kijelolt(), [5]);
+    let ablak = p.app.window();
+    ablak.dispatch_event(WindowEvent::KeyPressed {
+        text: Key::Shift.into(),
+    });
+    ablak.dispatch_event(WindowEvent::KeyPressed {
+        text: Key::RightArrow.into(),
+    });
+    ablak.dispatch_event(WindowEvent::KeyReleased {
+        text: Key::Shift.into(),
+    });
+    p.kezelo.utem(&p.app);
+    // a hegy.png azonosítója kisebb, mégis a második: a találatok sorrendje számít
+    assert_eq!(p.kezelo.kijeloles.kijelolt(), [5, 4]);
+    Ok(())
+}
+
+#[test]
 fn a_billentyu_kezeloje_nem_var_az_indexre_a_valasz_uzenetben_erkezik() -> Result<(), String> {
     let mut p = Proba::uj("hatter")?;
     p.var(&MIND)?;

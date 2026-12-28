@@ -226,7 +226,7 @@ export component AppWindow inherits Window {
     callback kep-megnyitva(int); callback nezo-filmszalag-kep-megnyitva(int);
     callback szerkeszto-esemeny(string, float); callback nezo-lapozas(int);
     callback nezo-nyil-tartott(int);
-    callback kep-kattintas(int, bool, bool);
+    callback kep-kattintas(int, bool, bool); callback racs-billentyu(string, bool);
     callback lasszo(int, length, length, length, length, bool, bool, bool);
     callback minden-kijeloles();
     callback kijeloles-torles();
@@ -435,6 +435,7 @@ export component AppWindow inherits Window {
                 } else if (KeresoAllapot.aktiv && !root.van-kijeloles && !root.nezo-nyitva) {
                     KeresoAllapot.torles();
                 } else { root.vissza(); }
+            } else if (!root.nezo-nyitva && MenuAllapot.nyitott < 0 && !root.masik-parbeszed-nyitva && !event.modifiers.alt && !event.modifiers.meta && (event.text == Key.LeftArrow || event.text == Key.RightArrow || event.text == Key.UpArrow || event.text == Key.DownArrow || (!event.modifiers.control && (event.text == Key.Home || event.text == Key.End || event.text == Key.PageUp || event.text == Key.PageDown)))) { root.racs-billentyu(event.text, event.modifiers.shift); // Ctrl mellett is a nyíl léptet (#1023)
             } else {
                 MenuAllapot.billentyu(event.text, event.modifiers.control, event.modifiers.shift, event.modifiers.alt, event.modifiers.meta); // a Ctrl+A-t is kezeli
             }
