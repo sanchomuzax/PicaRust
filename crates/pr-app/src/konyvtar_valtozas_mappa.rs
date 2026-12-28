@@ -309,7 +309,8 @@ impl Kezelo {
 #[cfg(test)]
 static TESZT_MAPPA_UJRAOLVASASOK: OnceLock<Mutex<HashMap<PathBuf, usize>>> = OnceLock::new();
 
-#[cfg(test)]
+/// Az írásvédett mappás próbák számlálója; azok csak Unixon futnak.
+#[cfg(all(test, unix))]
 pub(crate) fn teszt_mappa_ujraolvasas_db(ut: &Path) -> usize {
     TESZT_MAPPA_UJRAOLVASASOK
         .get_or_init(Default::default)

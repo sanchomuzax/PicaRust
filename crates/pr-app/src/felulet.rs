@@ -390,11 +390,6 @@ impl Kezelo {
         crate::szoveg_betuk::utem(app);
     }
 
-    #[cfg(test)]
-    pub(crate) fn teszt_feluleti_esemeny(&self) -> Option<FeluletiEsemeny> {
-        self.felulet_be.try_recv().ok()
-    }
-
     fn eredmenyek(&mut self, app: &AppWindow) {
         let mut erintett = BTreeSet::new();
         let mut uj_mappak = Vec::new();
@@ -699,6 +694,13 @@ fn visszahivasok(
         (szerkeszto, szerkeszto_munkas.clone(), iro.clone()),
     );
     crate::mentes_eredeti_felulet::bekot(app, allapot, (iro, szerkeszto_munkas, felulet_ki.clone()))
+}
+
+#[cfg(test)]
+impl Kezelo {
+    pub(crate) fn teszt_feluleti_esemeny(&self) -> Option<FeluletiEsemeny> {
+        self.felulet_be.try_recv().ok()
+    }
 }
 
 #[cfg(test)]
