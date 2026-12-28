@@ -121,28 +121,45 @@ fn windowson_ot_masodperc_utan_megall_a_kiserletezes() -> Eredmeny {
     Ok(())
 }
 
+/// A PicasaPy `test_rename_folder_ujraprobalas_7153.py` esete: az első zárolás után más hibánál is
+/// tart a kísérletezés, és az utolsó hiba látszik.
 #[test]
-fn ismeretlen_kodnal_az_eredeti_zarolas_az_ok() -> Eredmeny {
+fn windowson_zarolas_utan_mas_hibanal_is_probalkozik_es_az_utolso_hibat_adja() -> Eredmeny {
     let minta = minta()?;
     let cel = minta.forras.with_file_name("Új név");
     let hivasok = Cell::new(0);
     let atnevez = |_: &Path, _: &Path| -> io::Result<()> {
         hivasok.set(hivasok.get() + 1);
-        let kod = if hivasok.get() == 1 { 32 } else { 9999 };
+        let kod = if hivasok.get() == 1 { 5 } else { 9999 };
         Err(io::Error::from_raw_os_error(kod))
     };
     let varasok = RefCell::new(Vec::new());
     let varakozas = |ido: Duration| varasok.borrow_mut().push(ido);
     let muveletek = muveletek(&atnevez, &varakozas, true);
     let hiba = hiba_szovege(mappat_atnevez(&minta.forras, &cel, &muveletek))?;
-    assert_eq!(hivasok.get(), 2);
-    assert_eq!(*varasok.borrow(), [Duration::from_millis(500)]);
-    assert!(hiba.contains("32"), "az eredeti kód marad: {hiba}");
-    assert!(
-        !hiba.contains("9999"),
-        "az ismeretlen kód nem lép a helyébe: {hiba}"
-    );
+    assert_eq!(hivasok.get(), 11);
+    assert_eq!(*varasok.borrow(), [Duration::from_millis(500); 10]);
+    assert!(hiba.contains("9999"), "az utolsó hiba látszik: {hiba}");
     assert!(minta.forras.is_dir());
+    Ok(())
+}
+
+#[test]
+fn windowson_mas_elso_hibanal_egyetlen_kiserlet_van() -> Eredmeny {
+    let minta = minta()?;
+    let cel = minta.forras.with_file_name("Új név");
+    let hivasok = Cell::new(0);
+    let atnevez = |_: &Path, _: &Path| -> io::Result<()> {
+        hivasok.set(hivasok.get() + 1);
+        Err(io::Error::from_raw_os_error(9999))
+    };
+    let varasok = RefCell::new(Vec::new());
+    let varakozas = |ido: Duration| varasok.borrow_mut().push(ido);
+    let muveletek = muveletek(&atnevez, &varakozas, true);
+    let hiba = hiba_szovege(mappat_atnevez(&minta.forras, &cel, &muveletek))?;
+    assert_eq!(hivasok.get(), 1);
+    assert!(varasok.borrow().is_empty());
+    assert!(hiba.contains("9999"), "{hiba}");
     Ok(())
 }
 

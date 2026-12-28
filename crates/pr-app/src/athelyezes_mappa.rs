@@ -9,7 +9,7 @@ use std::collections::HashSet;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 use super::fajl::{egyezest_koveteli, kizarolagos_masolat, mappa_lemezre};
 use crate::munkasok::figyelt_gyokerek::feloldott_utvonal;
@@ -43,7 +43,7 @@ fn varakozas(ido: Duration) {
 }
 
 /// Zárolás-e a hiba, amelynél az átnevezés újrapróbálható. Windowson a hozzáférés megtagadása (5)
-/// nyitott képfájl esetén, a megosztási és a zárolási hiba (32 és 33) a PicasaPy szerint átmeneti.
+/// nyitott képfájl esetén (a PicasaPy csak ezt nézi), a megosztási és a zárolási hiba (32 és 33).
 /// Linuxon csak a foglaltság kódjai azok: az írásvédett mappa hibája (13 és 30) nem zárolás, ott
 /// az első kísérlet hibája azonnal megjelenik. Kód nélküli hibát a fajtája szerint nézzük.
 fn zarolas(windows_ag: bool, hiba: &io::Error) -> bool {
@@ -57,35 +57,35 @@ fn zarolas(windows_ag: bool, hiba: &io::Error) -> bool {
     }
 }
 
-/// A Windows nem nevezi át a mappát, amíg bármelyik fájlja nyitva van. A PicasaPy szerint fél
-/// másodpercenként, legfeljebb öt másodpercig próbáljuk újra (az első kísérlet és tíz újrapróba);
-/// máshol a rövid foglaltságot várjuk ki. A forrás eltűnésekor nincs újrapróba, ismeretlen kódnál
-/// pedig az eredeti zárolás marad a megállás oka, nem az ismeretlen hiba.
+/// A Windows nem nevezi át a mappát, amíg bármelyik fájlja nyitva van. Ott a PicasaPy
+/// `_rename_with_access_retry` rendje él: az első zárolási hiba után bármely hibánál fél
+/// másodpercenként újrapróbáljuk, legfeljebb öt másodpercig, és az utolsó hiba megy tovább.
+/// Máshol csak a rövid foglaltságot várjuk ki. A forrás eltűnésekor nincs újrapróba.
 fn turelmes_atnevezes(forras: &Path, cel: &Path, muveletek: &MappaMuveletek) -> io::Result<()> {
     let (varas, ujraprobak) = if muveletek.windows_ag {
         (Duration::from_millis(500), 10)
     } else {
         (Duration::from_millis(100), 9)
     };
-    let mut eredeti: Option<io::Error> = None;
-    let mut kiserlet = 0;
-    loop {
-        match (muveletek.atnevez)(forras, cel) {
-            Ok(()) => return Ok(()),
-            Err(hiba) => {
-                if !zarolas(muveletek.windows_ag, &hiba) {
-                    // ismeretlen kód: az eredeti zárolás az ok, azt adjuk vissza
-                    return Err(eredeti.unwrap_or(hiba));
-                }
-                if kiserlet == ujraprobak || (eredeti.is_none() && !forras.exists()) {
-                    return Err(hiba);
-                }
-                eredeti.get_or_insert(hiba);
-                kiserlet += 1;
-                (muveletek.varakozas)(varas);
-            }
+    let mut eredmeny = (muveletek.atnevez)(forras, cel);
+    match &eredmeny {
+        Err(hiba) if zarolas(muveletek.windows_ag, hiba) && forras.exists() => {}
+        _ => return eredmeny,
+    }
+    let kezdet = Instant::now();
+    for _ in 0..ujraprobak {
+        // a lassú kísérletek ideje is az időkorlátba számít
+        if kezdet.elapsed() >= varas * ujraprobak {
+            break;
+        }
+        (muveletek.varakozas)(varas);
+        eredmeny = (muveletek.atnevez)(forras, cel);
+        match &eredmeny {
+            Err(hiba) if muveletek.windows_ag || zarolas(false, hiba) => {}
+            _ => break,
         }
     }
+    eredmeny
 }
 
 /// Az írásvédett almappa tartalma csak írhatóvá tett mappából törölhető; ide csak a másolat
