@@ -723,6 +723,9 @@ mod rendezes_935;
 #[path = "menusor_torles_tesztek.rs"]
 mod torles;
 
+#[path = "menusor_vagolap_988_tesztek.rs"]
+mod vagolap_988;
+
 /// A menüsorról indított mappa-rendezés tesztillesztője.
 pub(crate) fn mappa_rendezesi_menu_eredmeny(
     mappa: &std::path::Path,

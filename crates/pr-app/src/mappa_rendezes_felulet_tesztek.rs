@@ -518,7 +518,7 @@ fn a_rendezes_kesz_a_kirajzolt_racsot_es_a_szerkesztot_koveti() -> Result<(), St
         filmszalag_uts,
         (0..=5)
             .rev()
-            .map(|index| format!("{:?}", PathBuf::from(format!("album/{index}.jpg"))))
+            .map(|index| format!("album/{index}.jpg"))
             .collect::<Vec<_>>()
     );
     let kozep = (0..filmszalag.row_count())

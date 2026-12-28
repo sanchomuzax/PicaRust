@@ -5,14 +5,14 @@
 //! Ami mögött ma nincs funkció, az a menüben tiltott, a billentyűje pedig nem csinál semmit.
 //! A képtárat módosító tételek többnyire még tiltottak. A helyi menük (`helyimenu_felulet.rs`,
 //! #357) tételei ugyanezen a parancselosztón mennek.
-use slint::{ComponentHandle, ModelRc, VecModel};
+use slint::{ComponentHandle, Model, ModelRc, VecModel};
 use std::rc::Rc;
 
 use crate::felulet::csoportos_szerkesztes_felulet::{self, jelek, CsoportosParancs};
 use crate::felulet::importalas_felulet::kilepest_visszatart;
 use crate::felulet_generalt::{BeallitasokAllapot, DuplikatumAllapot, ImportalasAllapot};
 use crate::felulet_generalt::{KeresoAllapot, RejtettJelszoAllapot};
-use crate::gyorsbill::{self, Felulet, Hatokor, Kotes, Nezettipus, ParancsAzonosito};
+use crate::gyorsbill::{self, Hatokor, Kotes, ParancsAzonosito};
 use crate::lemezen_megkeres_felulet::{megnyitott_mappa, Cel};
 use crate::mappalista_nezet::MenuTetel as MappanezetTetel;
 use crate::menusor;
@@ -33,7 +33,9 @@ mod pipa;
 
 #[path = "menusor_allapot.rs"]
 mod allapot;
-use allapot::ProgramAllapot;
+use allapot::{billentyu_allapot, ProgramAllapot};
+#[path = "menusor_fajl_vagolap.rs"]
+mod fajl_vagolap;
 
 /// A menüpontok és gyorsbillentyűk mögött ma végrehajtható műveletek.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -68,6 +70,7 @@ pub enum Parancs {
     TarsitasValaszto,
     /// A helyi menü Társítás almenüjének egy programja, az azonosítójával.
     TarsitasProgram(String),
+    FajlVagolap(&'static str), // fájl-vágólap, szövegréteg vagy teljes útvonal
     /// A Picasa keresőszín-menüpontjának szűrője.
     SzinKereses(&'static str),
     /// Keresés a lemezen (Ctrl+Enter): a kijelölt képek vagy egy mappa a fájlkezelőben.
@@ -152,6 +155,9 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
     }
     if let Some(meret) = crate::indexkep_meret::menu_meret(azonosito) {
         return Some(Parancs::IndexkepMeret(meret));
+    }
+    if let Some(parancs) = fajl_vagolap::tetel_parancsa(azonosito) {
+        return Some(parancs);
     }
     if crate::keptalca::felulet::menu_tetel(azonosito) {
         return Some(Parancs::Talca(azonosito.to_owned()));
@@ -289,6 +295,7 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
         // a helyi menü sosem szürke, a billentyű célképét a kötéstábla dönti el; vetítés alatt
         // a PicasaPy-ban csak a tükrözés billentyűje él
         Parancs::KepJel(p) => !allapot.diavetites_fut || matches!(p, CsoportosParancs::Tukrozes(_)),
+        Parancs::FajlVagolap(azonosito) => fajl_vagolap::engedelyezett(azonosito, allapot),
         Parancs::Mappa(azonosito) => crate::mappa_muveletek::menu_muvelet(azonosito)
             .is_some_and(|(muvelet, cel)| allapot.mappa_menu.engedelyezett(muvelet, cel)),
         // a jobb kattintás kijelölése a következő ütemben érvényesül, ezért ott nem feltétel
@@ -426,47 +433,16 @@ pub fn elerheto(app: &AppWindow, azonosito: &str) -> bool {
         .is_some_and(|parancs| engedelyezett(&parancs, &ProgramAllapot::olvas(app)))
 }
 
-/// A billentyű feloldásához a program mostani állapota. A keresőmező a saját billentyűit maga
-/// kapja, ezért ide szövegmező fókusza nélkül érkezik esemény (a `kereses_aktiv` csak a mező
-/// fókuszában számítana). Ami még nincs a programban (projektlap, képtálca), az nem aktív.
-fn billentyu_allapot(allapot: &ProgramAllapot) -> gyorsbill::Allapot {
-    gyorsbill::Allapot {
-        felulet: if allapot.nezo_nyitva {
-            Felulet::Nezo
-        } else {
-            Felulet::Racs
-        },
-        nezettipus: if allapot.album_nezet {
-            Nezettipus::Album
-        } else {
-            Nezettipus::Mappa
-        },
-        szovegmezo_fokuszban: false,
-        keresomezo_fokuszban: false,
-        kereses_aktiv: false,
-        diavetites_fut: allapot.diavetites_fut,
-        aktiv_konyvtari_mappa: true,
-        van_nyitott_projektlap: false,
-        aktualis_mappa_utvonala_nem_ures: allapot.mappak > 0,
-        // a kötések csak azt nézik, van-e kijelölés
-        kijelolt_sorok: usize::from(allapot.van_kijeloles),
-        aktualis_nezet_ures: !allapot.aktiv_mappa_van_kep,
-        nezoben_aktualis_kep: allapot.nezo_nyitva,
-        megnyitott_sajat_album_ures: false,
-        mentetlen_szerkesztes_a_celban: allapot.van_mentendo,
-        beillesztes_engedelyezett: false,
-        talcaban_van_kijeloles: false,
-    }
-}
-
 pub(crate) fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
     let allapot = ProgramAllapot::olvas(app);
-    if !engedelyezett(&parancs, &allapot) {
+    // a Ctrl+V a szürke menüpontnál is üzen: üres vágólapnál ez mondja meg, miért nincs mit
+    if !engedelyezett(&parancs, &allapot) && !fajl_vagolap::uzen_a_billentyu(&parancs, &allapot) {
         return;
     }
     match parancs {
         Parancs::Kilepes => kilep(),
         Parancs::Talca(azonosito) => crate::keptalca::felulet::menu_parancs(app, &azonosito),
+        Parancs::FajlVagolap(azonosito) => fajl_vagolap::parancs(app, azonosito),
         // az ablak módját a megnyitás állítja be: nyitott párbeszédnél a kérés hatástalan
         Parancs::UjMappaba(_) => app
             .global::<AthelyezesAllapot>()
@@ -647,6 +623,25 @@ fn paneleket_frissit(app: &AppWindow) {
         .set_panelek(ModelRc::new(VecModel::from(panelek)));
 }
 
+/// A vágólap háttérszálas eredménye után a nyitott menü engedélyeit frissíti. A sorok helyben
+/// változnak: a modell cseréje nyitott menü rajzolása közben leállítaná a programot (#988).
+pub(crate) fn frissits(app: &AppWindow) {
+    let (_, ujak) = menuk(&ProgramAllapot::olvas(app));
+    let regiek = app.global::<MenuAllapot>().get_panelek();
+    for (regi, uj) in regiek.iter().zip(ujak) {
+        sorokat_frissit(&regi.tetelek, &uj.tetelek);
+        sorokat_frissit(&regi.meres_tetelek, &uj.meres_tetelek);
+    }
+}
+
+fn sorokat_frissit(regiek: &ModelRc<crate::MenuTetel>, ujak: &ModelRc<crate::MenuTetel>) {
+    for (index, (regi, uj)) in regiek.iter().zip(ujak.iter()).enumerate() {
+        if regi.azonosito == uj.azonosito && regi != uj {
+            regiek.set_row_data(index, uj);
+        }
+    }
+}
+
 /// A menüsor bekötése a főablakba; a Kilépés az eseményhurkot állítja le.
 pub fn bekot(app: &AppWindow) {
     bekot_kilepessel(app, || {
@@ -668,6 +663,13 @@ pub fn bekot_kilepessel(app: &AppWindow, kilep: impl Fn() + 'static) {
     menu.on_frissites(move || {
         if let Some(app) = gyenge.upgrade() {
             paneleket_frissit(&app);
+        }
+    });
+    let gyenge = app.as_weak();
+    menu.on_rendszer_vagolap_kerve(move || {
+        if let Some(app) = gyenge.upgrade() {
+            app.global::<AthelyezesAllapot>()
+                .invoke_rendszer_vagolap_kerve();
         }
     });
 
