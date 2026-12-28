@@ -68,26 +68,19 @@ fn turelmes_atnevezes(forras: &Path, cel: &Path, muveletek: &MappaMuveletek) -> 
         (Duration::from_millis(100), 9)
     };
     let mut eredeti: Option<io::Error> = None;
-    let mut utolso: Option<io::Error> = None;
     let mut kiserlet = 0;
     loop {
         match (muveletek.atnevez)(forras, cel) {
             Ok(()) => return Ok(()),
             Err(hiba) => {
-                if eredeti.is_none() {
-                    if !zarolas(muveletek.windows_ag, &hiba) || !forras.exists() {
-                        return Err(hiba);
-                    }
-                    eredeti = Some(hiba);
-                } else if zarolas(muveletek.windows_ag, &hiba) {
-                    utolso = Some(hiba);
-                } else {
+                if !zarolas(muveletek.windows_ag, &hiba) {
                     // ismeretlen kód: az eredeti zárolás az ok, azt adjuk vissza
-                    return Err(eredeti.take().unwrap_or(hiba));
+                    return Err(eredeti.unwrap_or(hiba));
                 }
-                if kiserlet == ujraprobak {
-                    return Err(utolso.or(eredeti).unwrap_or(hiba));
+                if kiserlet == ujraprobak || (eredeti.is_none() && !forras.exists()) {
+                    return Err(hiba);
                 }
+                eredeti.get_or_insert(hiba);
                 kiserlet += 1;
                 (muveletek.varakozas)(varas);
             }

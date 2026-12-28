@@ -27,18 +27,26 @@ fn minta() -> Result<Minta, Box<dyn std::error::Error>> {
     fs::write(forras.join("c.jpg"), b"harmadik")?;
     let cel = alap.0.join("Cél mappa");
     fs::create_dir(&cel)?;
-    Ok(Minta { _alap: alap, forras, cel })
+    Ok(Minta {
+        _alap: alap,
+        forras,
+        cel,
+    })
 }
 
 fn nevek(mappa: &Path) -> io::Result<Vec<String>> {
     let mut nevek = fs::read_dir(mappa)?
         .map(|elem| elem.map(|elem| elem.file_name().to_string_lossy().into_owned()))
         .collect::<io::Result<Vec<_>>>()?;
-    nevek.sort(); Ok(nevek)
+    nevek.sort();
+    Ok(nevek)
 }
 
 fn hiba_szovege<T: std::fmt::Debug>(eredmeny: Result<T, String>) -> Result<String, String> {
-    match eredmeny { Ok(k) => Err(format!("hibát vártunk: {k:?}")), Err(h) => Ok(h) }
+    match eredmeny {
+        Ok(k) => Err(format!("hibát vártunk: {k:?}")),
+        Err(h) => Ok(h),
+    }
 }
 
 /// Más fájlrendszert játszik: a forrásról a célba az átnevezés nem megy.
@@ -58,7 +66,12 @@ fn muveletek<'a>(
     varakozas: &'a dyn Fn(Duration),
     windows_ag: bool,
 ) -> MappaMuveletek<'a> {
-    MappaMuveletek { atnevez, varakozas, windows_ag, ..MappaMuveletek::valodi() }
+    MappaMuveletek {
+        atnevez,
+        varakozas,
+        windows_ag,
+        ..MappaMuveletek::valodi()
+    }
 }
 
 #[test]
@@ -125,7 +138,10 @@ fn ismeretlen_kodnal_az_eredeti_zarolas_az_ok() -> Eredmeny {
     assert_eq!(hivasok.get(), 2);
     assert_eq!(*varasok.borrow(), [Duration::from_millis(500)]);
     assert!(hiba.contains("32"), "az eredeti kód marad: {hiba}");
-    assert!(!hiba.contains("9999"), "az ismeretlen kód nem lép a helyébe: {hiba}");
+    assert!(
+        !hiba.contains("9999"),
+        "az ismeretlen kód nem lép a helyébe: {hiba}"
+    );
     assert!(minta.forras.is_dir());
     Ok(())
 }
@@ -259,20 +275,15 @@ fn a_sikertelen_athelyezes_visszagorgetese_zarolas_utan_is_meglesz() -> Eredmeny
                 return Err(io::Error::from_raw_os_error(32));
             }
         }
-        masik(honnan, hova)
-    };
-    // a másolás közben új kép érkezik a forrásba, ezért az áthelyezés visszagördül
-    let forras = minta.forras.clone();
-    let masol = |honnan: &Path, hova: &Path| -> io::Result<()> {
-        if honnan.ends_with("c.jpg") {
-            fs::write(forras.join("uj.jpg"), b"kozben erkezett")?;
+        // az egyeztetés után új kép érkezik a forrásba, ezért az áthelyezés visszagördül
+        if !felretett && honnan != minta.forras {
+            fs::write(minta.forras.join("uj.jpg"), b"kozben erkezett")?;
         }
-        fs::copy(honnan, hova).map(|_| ())
+        masik(honnan, hova)
     };
     let varasok = RefCell::new(Vec::new());
     let varakozas = |ido: Duration| varasok.borrow_mut().push(ido);
-    let mut muveletek = muveletek(&atnevez, &varakozas, true);
-    muveletek.masol = &masol;
+    let muveletek = muveletek(&atnevez, &varakozas, true);
     let hiba = hiba_szovege(mappat_athelyez(
         &minta.forras,
         &minta.cel,
