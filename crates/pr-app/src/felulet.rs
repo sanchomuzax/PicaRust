@@ -116,6 +116,7 @@ pub(crate) struct Kezelo {
     pub(crate) duplikatum: crate::duplikatum_felulet::DuplikatumKezelo,
     tulajdonsag: crate::tulajdonsag_felulet::TulajdonsagFelulet,
     pub(crate) idobelyeg: idobelyeg_felulet::IdobelyegKezelo,
+    serult: belyegkep_felulet::SerultFigyelo,
 }
 impl Kezelo {
     pub(crate) fn uj_kepernyokephez(
@@ -236,6 +237,7 @@ impl Kezelo {
             importalas,
             duplikatum: crate::duplikatum_felulet::DuplikatumKezelo::uj(app),
             idobelyeg: idobelyeg_felulet::IdobelyegKezelo::uj(app, gyorstar),
+            serult: belyegkep_felulet::SerultFigyelo::default(),
         }
     }
     pub(crate) fn eredmeny_kuldo(&self) -> &Sender<Eredmeny> {
@@ -379,6 +381,7 @@ impl Kezelo {
         self.racs_utem(app);
         self.gyorsnezo_utem(app);
         crate::keptalca::felulet::csillag_allapot(app);
+        self.serult.utem(app);
         // a rácsütem után: az átméretezés igazítása ne írja felül a fejléchez görgetést (#735)
         let (allapot, betoltes_kesz) = (Rc::clone(&self.allapot), self.kesz_az_indulas());
         self.oldalsav_kezelo
@@ -592,6 +595,11 @@ impl Kezelo {
                     .borrow_mut()
                     .kep_erkezett(app, &ut, generacio, kep);
             }
+            Eredmeny::DiavetitesIras(valasz) => {
+                belyegkep_felulet::diavetites_modositva(self, app, &valasz, erintett);
+                self.diavetites.borrow_mut().iras_megjott(app, &valasz);
+            }
+            Eredmeny::Serult(uzenet) => belyegkep_felulet::serult_uzenet(self, app, uzenet),
             Eredmeny::Indulo(eredmeny) => {
                 let teendok = self.indulo.kezeld(&self.gyoker, eredmeny);
                 if teendok.figyelot_indit {

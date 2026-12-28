@@ -37,6 +37,40 @@ fn kozepsoszinu(proba: &Proba) -> Result<[u8; 3], String> {
     Ok([b[offset], b[offset + 1], b[offset + 2]])
 }
 
+fn negyedes_600x400() -> RgbImage {
+    RgbImage::from_fn(600, 400, |x, y| match (x < 300, y < 200) {
+        (true, true) => image::Rgb([230, 20, 20]),
+        (false, true) => image::Rgb([20, 200, 20]),
+        (true, false) => image::Rgb([20, 20, 230]),
+        (false, false) => image::Rgb([230, 220, 20]),
+    })
+}
+
+fn huz(proba: &mut Proba, x1: f32, y1: f32, x2: f32, y2: f32) {
+    proba
+        .app
+        .window()
+        .dispatch_event(WindowEvent::PointerPressed {
+            position: LogicalPosition::new(x1, y1),
+            button: PointerEventButton::Left,
+        });
+    proba
+        .app
+        .window()
+        .dispatch_event(WindowEvent::PointerMoved {
+            position: LogicalPosition::new(x2, y2),
+        });
+    utemek(proba, 1);
+    proba
+        .app
+        .window()
+        .dispatch_event(WindowEvent::PointerReleased {
+            position: LogicalPosition::new(x2, y2),
+            button: PointerEventButton::Left,
+        });
+    utemek(proba, 2);
+}
+
 fn kurzort_kivezet(proba: &mut Proba) {
     proba.ablak.dispatch_event(WindowEvent::PointerMoved {
         position: LogicalPosition::new(950.0, 650.0),
@@ -344,5 +378,190 @@ fn nyitott_vagasnal_a_forgatas_a_nagy_kepen_is_latszik() -> Eredmeny {
         .write_all(format!("{sor}\n").as_bytes())
         .map_err(|hiba| hiba.to_string())?;
     assert!(elteres.eltero_pixel * 20 <= elteres.osszes_pixel, "{sor}");
+    Ok(())
+}
+
+/// A nézőben a nagy kép Ctrl+Shift+H után is ugyanúgy áll, mint a futó PicasaPy-ban (`nezo_tukrozes.png`).
+#[test]
+fn a_nezo_nagy_kep_tukrozes_utan_picasapyval_egyezik() -> Eredmeny {
+    let mut k = kornyezet_felkeszitve("987-nezo-tukrozes-kep", &["nezo_tukrozes"], |lib| {
+        let kep = image::DynamicImage::ImageRgb8(negyedes_600x400());
+        for nev in AB {
+            kep.save(lib.join("nezo_tukrozes").join(nev))
+                .map_err(|h| h.to_string())?;
+        }
+        Ok(())
+    })?;
+    k.nezoben_kep("nezo_tukrozes", "b.jpg")?;
+    var(&mut k.proba, "a nagy kép betöltése", |p| {
+        p.app.get_nezo_kep().size().width > 0
+    })?;
+    nyom(&mut k.proba, "ctrl+shift+h");
+    let mappa = k.mappa("nezo_tukrozes");
+    varj_inire(
+        &mut k.proba,
+        &mappa,
+        Some("[b.jpg]\r\nflipped=flipped(1)\r\n"),
+    )?;
+    utemek(&mut k.proba, 3);
+    let fajl = picasapy_referencia_fajl("picasapy-forgatas-csillag/nezo_tukrozes.png")?;
+    let picasapy = image::open(fajl).map_err(|h| h.to_string())?.to_rgb8();
+    let (x, y, szel, mag) = (294, 89, 692, 456);
+    let sajat = crop_imm(&ablakkep(&k.proba)?, x, y, szel, mag).to_image();
+    let minta = crop_imm(&picasapy, x, y, szel, mag).to_image();
+    let elteres = kepek_osszevetese(&sajat, &minta, 64)?;
+    let sor = format!(
+        "FELULETHUSEG: nezo-tukrozes-nagykep terulet={x},{y},{szel}x{mag} kuszob=64 eltero={}/{}",
+        elteres.eltero_pixel, elteres.osszes_pixel
+    );
+    std::io::stdout()
+        .write_all(format!("{sor}\n").as_bytes())
+        .map_err(|h| h.to_string())?;
+    assert!(elteres.eltero_pixel * 20 <= elteres.osszes_pixel, "{sor}");
+    Ok(())
+}
+
+/// Nyitott vágásnál megrajzolt kijelöléssel, Ctrl+R után a kijelölés és a kép ugyanúgy
+/// áll, mint a PicasaPy-ban (`vagas_kijeloles_forgatva.png`).
+#[test]
+fn nyitott_vagasnal_a_megrajzolt_kijeloles_forgatas_utan_picasapyval_egyezik() -> Eredmeny {
+    let mut k = kornyezet_felkeszitve("987-vagas-kijeloles", &["forgatas_jobbra"], |lib| {
+        image::DynamicImage::ImageRgb8(negyedes_600x400())
+            .save(lib.join("forgatas_jobbra").join("a.jpg"))
+            .map_err(|h| h.to_string())
+    })?;
+    k.proba.ablak.set_size(slint::PhysicalSize::new(1013, 680));
+    utemek(&mut k.proba, 2);
+    k.nezoben_kep("forgatas_jobbra", "a.jpg")?;
+    var(&mut k.proba, "a nézett kép betöltése", |p| {
+        p.app.get_nezo_kep().size().width > 0
+    })?;
+    k.proba.kattint(59.0, 152.0, &[]);
+    var(&mut k.proba, "a nyitott vágás", |p| {
+        p.app.get_szerkeszto_allapot().aktiv_eszkoz == "crop"
+    })?;
+    let cw = 1013.0_f32 - 280.0 - 28.0;
+    let ch = 680.0_f32 - 29.0 - 105.0 - 46.0 - 44.0;
+    let skala = (cw / 600.0).min(ch / 400.0);
+    let fw = (600.0 * skala).round();
+    let fh = (400.0 * skala).round();
+    let fx = 294.0 + (cw - fw) / 2.0;
+    let fy = 89.0 + (ch - fh) / 2.0;
+    huz(
+        &mut k.proba,
+        fx + fw * 0.1,
+        fy + fh * 0.1,
+        fx + fw * 0.5,
+        fy + fh * 0.6,
+    );
+    let vagas = k.proba.app.global::<crate::VagasAllapot>();
+    assert!(vagas.get_sel_van(), "a vágási kijelölés nem rajzolódott ki");
+    let (bal0, felso0) = (vagas.get_sel_bal(), vagas.get_sel_felso());
+    nyom(&mut k.proba, "ctrl+r");
+    var(&mut k.proba, "a forgatott nagy kép", |p| {
+        p.app.get_nezo_forgatas() == 1
+    })?;
+    let vagas = k.proba.app.global::<crate::VagasAllapot>();
+    assert!(vagas.get_sel_van(), "a kijelölés eltűnt forgatás után");
+    assert!((vagas.get_sel_bal() - bal0).abs() < 0.01);
+    assert!((vagas.get_sel_felso() - felso0).abs() < 0.01);
+
+    let fajl = picasapy_referencia_fajl("picasapy-forgatas-csillag/vagas_kijeloles_forgatva.png")?;
+    let picasapy = image::open(fajl).map_err(|h| h.to_string())?.to_rgb8();
+    let (x, y, szel, mag) = (282, 76, 730, 477);
+    let sajat = crop_imm(&ablakkep(&k.proba)?, x, y, szel, mag).to_image();
+    let minta = crop_imm(&picasapy, x, y, szel, mag).to_image();
+    let elteres = kepek_osszevetese(&sajat, &minta, 64)?;
+    let sor = format!(
+        "FELULETHUSEG: nezo-vagas-kijeloles-forgatva terulet={x},{y},{szel}x{mag} kuszob=64 eltero={}/{}",
+        elteres.eltero_pixel, elteres.osszes_pixel
+    );
+    std::io::stdout()
+        .write_all(format!("{sor}\n").as_bytes())
+        .map_err(|h| h.to_string())?;
+    assert!(elteres.eltero_pixel * 20 <= elteres.osszes_pixel, "{sor}");
+    Ok(())
+}
+
+/// Sérült kép betöltésekor megjelenik a PicasaPy `brokenPhotoDialog`-ja, összemérve a
+/// referenciával; elrejtésnél `.picasa.ini`-be ír és eltűnik a rácsból.
+#[test]
+fn a_serult_kep_betoltesi_hibaablaka_megjelenik_es_elrejt() -> Eredmeny {
+    let mut k = kornyezet_felkeszitve("987-broken-elvet", &["forgatas_jobbra"], |lib| {
+        let m = lib.join("forgatas_jobbra");
+        fs::remove_file(m.join("b.jpg")).map_err(|e| e.to_string())?;
+        ir(&m.join("s.jpg"), b"ez nem kep")
+    })?;
+    let mappa = k.mappa("forgatas_jobbra");
+    belyegkepekkel(&k.proba, &k.gyorstar);
+    kijelol(&mut k.proba, &mappa, &["s.jpg"])?;
+    nyom(&mut k.proba, "ctrl+r");
+    var(&mut k.proba, "sérült kép ablak megjelenik", |p| {
+        p.app.global::<crate::FigyelmeztetoAllapot>().get_ablak() == 5
+    })?;
+    let fajl = picasapy_referencia_fajl("picasapy-forgatas-csillag/broken_photo_dialog.png")?;
+    let picasapy = image::open(fajl).map_err(|h| h.to_string())?.to_rgb8();
+    let (x, y, szel, mag) = (334, 259, 332, 162);
+    let sajat = crop_imm(&ablakkep(&k.proba)?, x, y, szel, mag).to_image();
+    let minta = crop_imm(&picasapy, x, y, szel, mag).to_image();
+    let elteres = kepek_osszevetese(&sajat, &minta, 64)?;
+    let sor = format!(
+        "FELULETHUSEG: racs-serult-kep-ablak terulet={x},{y},{szel}x{mag} kuszob=64 eltero={}/{}",
+        elteres.eltero_pixel, elteres.osszes_pixel
+    );
+    std::io::stdout()
+        .write_all(format!("{sor}\n").as_bytes())
+        .map_err(|h| h.to_string())?;
+    assert!(elteres.eltero_pixel * 20 <= elteres.osszes_pixel, "{sor}");
+
+    let meret = k.proba.ablak.size();
+    k.proba.kattint(
+        meret.width as f32 / 2.0 + 53.0,
+        meret.height as f32 / 2.0 + 60.5,
+        &[],
+    );
+    var(&mut k.proba, "elvetés bezárja az ablakot", |p| {
+        p.app.global::<crate::FigyelmeztetoAllapot>().get_ablak() == 0
+    })?;
+    varj_inire(
+        &mut k.proba,
+        &mappa,
+        Some("[s.jpg]\r\nrotate=rotate(1)\r\nbackuphash=X\r\n"),
+    )?;
+
+    drop(k);
+    std::thread::spawn(move || -> Eredmeny {
+        let mut k2 = kornyezet_felkeszitve("987-broken-elrejt", &["forgatas_jobbra"], |lib| {
+            ir(&lib.join("forgatas_jobbra").join("s.jpg"), b"ez nem kep")
+        })?;
+        let mappa2 = k2.mappa("forgatas_jobbra");
+        belyegkepekkel(&k2.proba, &k2.gyorstar);
+        let _ = ablakkep(&k2.proba)?;
+        var(&mut k2.proba, "sérült kép ablak másodszor", |p| {
+            p.app.global::<crate::FigyelmeztetoAllapot>().get_ablak() == 5
+        })?;
+        let meret2 = k2.proba.ablak.size();
+        k2.proba.kattint(
+            meret2.width as f32 / 2.0 - 49.0,
+            meret2.height as f32 / 2.0 + 60.5,
+            &[],
+        );
+        var(&mut k2.proba, "elrejtés bezárja az ablakot", |p| {
+            p.app.global::<crate::FigyelmeztetoAllapot>().get_ablak() == 0
+        })?;
+        varj_inire(&mut k2.proba, &mappa2, Some("[s.jpg]\r\nhidden=yes\r\n"))?;
+        // az írás után a felület üzenete még úton lehet
+        let s = mappa2.join("s.jpg");
+        var(&mut k2.proba, "a rejtett kép eltűnik a rácsból", |p| {
+            let a = p.kezelo.allapot.borrow();
+            !a.fotok
+                .iter()
+                .enumerate()
+                .any(|(id, f)| f.ut == s && a.foto_helye(id).is_some())
+        })?;
+        Ok(())
+    })
+    .join()
+    .map_err(|_| "a sérült kép elrejtése szálon elszállt".to_owned())??;
     Ok(())
 }
