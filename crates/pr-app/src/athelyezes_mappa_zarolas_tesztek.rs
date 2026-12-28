@@ -166,7 +166,10 @@ fn linuxon_irasvedett_mappanal_nincs_ujraproba() -> Eredmeny {
     assert_eq!(hivasok.get(), 1, "az első hiba azonnal megjelenik");
     assert!(varasok.borrow().is_empty());
     assert!(hiba.contains("13"), "{hiba}");
-    assert!(hiba.contains("Engedély megtagadva"), "{hiba}");
+    // a 13-as kód szövege csak Linuxon ez, a Windows más táblázatból írja ki
+    if cfg!(unix) {
+        assert!(hiba.contains("Engedély megtagadva"), "{hiba}");
+    }
     assert_eq!(fs::read(minta.forras.join("a.jpg"))?, b"elso kep");
     assert_eq!(nevek(&minta.cel)?, Vec::<String>::new());
     Ok(())
