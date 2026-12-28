@@ -216,7 +216,7 @@ impl IniDocument {
         };
         let marad: Vec<&str> = nyers
             .split(',')
-            .filter(|par| par.split(':').next() != Some(token))
+            .filter(|par| !albumorder_par_ervenyes(par, token))
             .collect();
         if marad.len() == nyers.split(',').count() {
             Ok(self.clone())
@@ -226,6 +226,14 @@ impl IniDocument {
             self.ertek_beallitva(kep, "albumorder", &marad.join(","))
         }
     }
+}
+
+/// Csak a PicasaPy által értelmezhető `token:hely` pár tűnik el; a hibás nyers elemek maradnak.
+fn albumorder_par_ervenyes(par: &str, token: &str) -> bool {
+    let Some((album, hely)) = par.split_once(':') else {
+        return false;
+    };
+    album.trim() == token && hely.trim().parse::<f64>().is_ok_and(f64::is_finite)
 }
 
 #[cfg(test)]
@@ -256,6 +264,25 @@ mod albumtagsag_tesztek {
         for kulcs in ["star=", "albums=", "albumorder="] {
             assert!(!ures.contains(kulcs), "{kulcs}: {ures}");
         }
+        Ok(())
+    }
+
+    #[test]
+    fn a_kivetel_a_sorszamparbol_csak_ervenyes_es_szokozos_albumtokent_torol() -> Result<(), String>
+    {
+        let dokumentum = IniDocument::parse(
+            b"[a.jpg]\r\nalbums=uj,regi\r\nalbumorder=uj:hibas, regi:2.0, uj:1.0,masik:3.0\r\n",
+        )
+        .map_err(|hiba| hiba.to_string())?;
+        let kiveve = dokumentum
+            .albumbol_kiveve("a.jpg", "uj")
+            .map_err(|hiba| hiba.to_string())?;
+        let szoveg = String::from_utf8(kiveve.serialize().map_err(|hiba| hiba.to_string())?)
+            .map_err(|hiba| hiba.to_string())?;
+        assert!(
+            szoveg.contains("albumorder=uj:hibas, regi:2.0,masik:3.0\r\n"),
+            "{szoveg}"
+        );
         Ok(())
     }
 }
