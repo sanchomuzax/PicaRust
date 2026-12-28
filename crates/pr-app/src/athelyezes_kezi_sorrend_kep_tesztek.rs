@@ -61,7 +61,10 @@ fn a_huzassal_atrendezett_racs_kepe_a_picasapyval_egyezik() -> Eredmeny {
         k.proba.kezelo.eredmeny_kuldo(),
         &gyorstar,
     );
-    let (huzott, cel) = (k.cella(&mappa.join("c.png"))?, k.cella(&mappa.join("a.png"))?);
+    let (huzott, cel) = (
+        k.cella(&mappa.join("c.png"))?,
+        k.cella(&mappa.join("a.png"))?,
+    );
     k.kattint(huzott, &[]);
     k.mozgat(SEMLEGES_HELY);
     let elotte = allo_kep(&mut k)?;

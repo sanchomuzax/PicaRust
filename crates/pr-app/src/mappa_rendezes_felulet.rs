@@ -747,9 +747,9 @@ fn szinezet(atlagos_szin: i64) -> Option<u8> {
 
 #[path = "mappa_rendezes_album.rs"]
 mod album;
-pub use album::{album_kezi_indit, album_rendezes_kesz};
 #[cfg(test)]
 pub use album::{album_atrendezes_es_iras, friss_sorrend};
+pub use album::{album_kezi_indit, album_rendezes_kesz};
 
 #[path = "mappa_rendezes_erintes.rs"]
 mod erintes;
