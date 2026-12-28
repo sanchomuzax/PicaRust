@@ -6,7 +6,7 @@
 use std::io::{Error, ErrorKind, Read, Write};
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
-use std::sync::mpsc::{self, Receiver};
+use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -50,6 +50,7 @@ impl Program {
                     .iter()
                     .map(|a| a.replace(TIPUS_JEL, tipus)),
             )
+            .env("LC_ALL", "C")
             .stderr(Stdio::null());
         // az ablakos program indításakor ne villanjon konzolablak
         #[cfg(target_os = "windows")]
@@ -188,7 +189,15 @@ impl RendszerVagolap {
 
     /// A vágólap fájljai. `None`: a vágólap nem olvasható; üres lista: olvasható, fájl nélkül.
     pub(crate) fn fajlok_olvas(&self) -> Option<Fajlok> {
-        self.fajl_olvasas.iter().find_map(olvas)
+        let mut olvasasi_hiba = false;
+        for olvaso in &self.fajl_olvasas {
+            match olvas(olvaso) {
+                Ok(fajlok) => return Some(fajlok),
+                Err(hiba) if hiba.kind() == ErrorKind::NotFound => {}
+                Err(_) => olvasasi_hiba = true,
+            }
+        }
+        olvasasi_hiba.then_some((Vec::new(), false))
     }
 
     pub(crate) fn urit(&self) -> std::io::Result<()> {
@@ -196,11 +205,15 @@ impl RendszerVagolap {
     }
 }
 
-fn olvas(olvaso: &Olvaso) -> Option<Fajlok> {
+fn olvas(olvaso: &Olvaso) -> std::io::Result<Fajlok> {
     let tipus = match &olvaso.tipusok {
         None => FAJL_TIPUS,
         Some(program) => {
-            let lista = kimenet(program, "").ok()?;
+            let lista = match kimenet(program, "") {
+                Ok(lista) => lista,
+                Err(hiba) if ures_vagolap_hiba(&hiba) => return Ok((Vec::new(), false)),
+                Err(hiba) => return Err(hiba),
+            };
             let lista = String::from_utf8_lossy(&lista);
             let kinalja = |tipus: &str| lista.lines().any(|sor| sor.trim() == tipus);
             if kinalja(FAJL_TIPUS) {
@@ -208,12 +221,17 @@ fn olvas(olvaso: &Olvaso) -> Option<Fajlok> {
             } else if kinalja(URL_TIPUS) {
                 URL_TIPUS
             } else {
-                return Some((Vec::new(), false));
+                return Ok((Vec::new(), false));
             }
         }
     };
-    let tartalom = kimenet(&olvaso.tartalom, tipus).ok()?;
-    Some(fajllista(&String::from_utf8_lossy(&tartalom)))
+    let tartalom = kimenet(&olvaso.tartalom, tipus)?;
+    Ok(fajllista(&String::from_utf8_lossy(&tartalom)))
+}
+
+fn ures_vagolap_hiba(hiba: &Error) -> bool {
+    let szoveg = hiba.to_string();
+    szoveg.contains("Nothing is copied") || szoveg.contains("target TARGETS not available")
 }
 
 /// Soronként egy `file:` URL vagy teljes út; a jelzés, a megjegyzés és minden más kimarad.
@@ -269,18 +287,38 @@ fn kimenet(program: &Program, tipus: &str) -> std::io::Result<Vec<u8>> {
         .parancs(tipus)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
         .spawn()?;
     let cso = gyerek.stdout.take();
+    let hibacso = gyerek.stderr.take();
     // külön szál olvas, különben egy hosszú lista megtöltené a csövet
     let olvaso = std::thread::spawn(move || {
         let mut adat = Vec::new();
         cso.map_or(Ok(0), |mut cso| cso.read_to_end(&mut adat))
             .map(|_| adat)
     });
-    bevar(&mut gyerek, program.nev)?;
-    olvaso
+    let hibakimenet = std::thread::spawn(move || {
+        let mut adat = Vec::new();
+        hibacso
+            .map_or(Ok(0), |mut cso| cso.read_to_end(&mut adat))
+            .map(|_| adat)
+    });
+    let allapot = bevar(&mut gyerek, program.nev);
+    let kimenet = olvaso
         .join()
-        .map_err(|_| Error::other("a vágólap olvasója leállt"))?
+        .map_err(|_| Error::other("a vágólap olvasója leállt"))??;
+    let hibaszoveg = hibakimenet
+        .join()
+        .map_err(|_| Error::other("a vágólap hibakimenetének olvasója leállt"))??;
+    allapot.map_err(|hiba| {
+        let hibaszoveg = String::from_utf8_lossy(&hibaszoveg);
+        if hibaszoveg.trim().is_empty() {
+            hiba
+        } else {
+            Error::new(hiba.kind(), format!("{hiba}: {}", hibaszoveg.trim()))
+        }
+    })?;
+    Ok(kimenet)
 }
 
 /// Bevárja a programot; a hibakód és az időtúllépés is hiba.
@@ -314,7 +352,9 @@ pub(crate) struct RendszerAllapot {
     /// Amit a program utoljára fájllistaként feltett (PicasaPy `ownsClipboard`).
     sajat: Option<Fajlok>,
     /// A futó írás; a következő írás és az olvasás bevárja.
-    iras: Option<JoinHandle<()>>,
+    iras: Option<JoinHandle<bool>>,
+    /// A menü megnyitásakor induló háttérszálas állapotlekérdezés.
+    menu_olvasas: Option<Receiver<Option<Fajlok>>>,
 }
 
 impl RendszerAllapot {
@@ -347,8 +387,12 @@ impl RendszerAllapot {
             if let Some(elozo) = elozo {
                 let _ = elozo.join();
             }
-            if let Err(hiba) = muvelet(&program) {
-                crate::naplo(&format!("{mit} vágólapra másolása nem sikerült: {hiba}"));
+            match muvelet(&program) {
+                Ok(()) => true,
+                Err(hiba) => {
+                    crate::naplo(&format!("{mit} vágólapra másolása nem sikerült: {hiba}"));
+                    false
+                }
             }
         }));
     }
@@ -362,16 +406,44 @@ impl RendszerAllapot {
 
     /// Háttérszálas olvasás; `None`, ha nincs rendszer-vágólap.
     pub(crate) fn olvas(&mut self) -> Option<Receiver<Option<Fajlok>>> {
+        if self.menu_olvasas.is_some() {
+            return self.menu_olvasas.take();
+        }
         let program = self.program.clone()?;
         let elozo = self.iras.take();
+        let sajat = self.sajat.clone();
         let (ki, be) = mpsc::channel();
         std::thread::spawn(move || {
-            if let Some(elozo) = elozo {
-                let _ = elozo.join();
-            }
-            let _ = ki.send(program.fajlok_olvas());
+            let sajat_feliras_sikerult = elozo.map(|elozo| elozo.join().unwrap_or(false));
+            let olvasott = program.fajlok_olvas();
+            let olvasott = match olvasott {
+                Some((utak, vagas)) if !utak.is_empty() => Some((utak, vagas)),
+                Some(_) if sajat_feliras_sikerult == Some(false) => sajat,
+                egyeb => egyeb,
+            };
+            let _ = ki.send(olvasott);
         });
         Some(be)
+    }
+
+    /// A menünyitás lekérdezését indítja, ha nincs már folyamatban.
+    pub(crate) fn menu_olvasast_indit(&mut self) {
+        if self.menu_olvasas.is_none() {
+            self.menu_olvasas = self.olvas();
+        }
+    }
+
+    /// A menünyitás vágólap-eredménye, ha már megérkezett.
+    pub(crate) fn menu_olvasast_felvesz(&mut self) -> Option<Option<Fajlok>> {
+        let be = self.menu_olvasas.take()?;
+        match be.try_recv() {
+            Ok(eredmeny) => Some(eredmeny),
+            Err(TryRecvError::Empty) => {
+                self.menu_olvasas = Some(be);
+                None
+            }
+            Err(TryRecvError::Disconnected) => Some(None),
+        }
     }
 
     /// A sikeres beillesztés után a rendszer vágólapját is üríti, de csak ha még az a lista van
@@ -414,7 +486,7 @@ pub(crate) mod tesztek {
             fajl_iras: vec![sh(format!("cat > '{fajl}'"))],
             fajl_olvasas: vec![Olvaso {
                 tipusok: Some(sh(format!(
-                    "test -s '{fajl}' && echo {FAJL_TIPUS} || echo text/plain"
+                    "test -s '{fajl}' && echo {FAJL_TIPUS} || {{ printf 'Nothing is copied\\n' >&2; exit 1; }}"
                 ))),
                 tartalom: sh(format!("cat '{fajl}'")),
             }],
@@ -456,6 +528,30 @@ pub(crate) mod tesztek {
     }
 
     #[test]
+    fn az_ures_vagolap_hibakodos_olvasasa_ures_listat_ad() {
+        for hibaszoveg in ["Nothing is copied", "Error: target TARGETS not available"] {
+            let vagolap = RendszerVagolap {
+                fajl_olvasas: vec![Olvaso {
+                    tipusok: Some(sh(format!("printf '%s\\n' '{hibaszoveg}' >&2; exit 1"))),
+                    tartalom: sh("exit 9".to_owned()),
+                }],
+                ..RendszerVagolap::default()
+            };
+
+            assert_eq!(vagolap.fajlok_olvas(), Some((Vec::new(), false)));
+        }
+    }
+
+    #[test]
+    fn az_olvaso_segedprogram_c_teruleti_beallitast_kap() -> Result<(), String> {
+        let program = sh("printf '%s' \"$LC_ALL\"".to_owned());
+        let kapott = kimenet(&program, "").map_err(|hiba| hiba.to_string())?;
+
+        assert_eq!(String::from_utf8_lossy(&kapott), "C");
+        Ok(())
+    }
+
+    #[test]
     fn a_fajllista_ekezetes_uttal_is_oda_vissza_ugyanaz() -> Result<(), String> {
         let mappa = probamappa("vagolap-lista")?;
         let kep = mappa.join("Nyári kép #1.jpg");
@@ -483,5 +579,18 @@ pub(crate) mod tesztek {
         let (utak, vagas) = fajllista("# megjegyzés\r\nfile:///k%C3%A9p.jpg\r\nhttp://x/y\r\n");
         assert_eq!(utak, [PathBuf::from("/kép.jpg")]);
         assert!(!vagas);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn linuxon_a_fajlvagolap_segedek_egy_tipust_kinalnak() {
+        let rendszer = rendszer_programjai();
+        assert_eq!(rendszer.fajl_iras.len(), 2);
+        assert!(rendszer.fajl_iras.iter().all(|program| {
+            program
+                .argumentumok
+                .iter()
+                .any(|argumentum| argumentum == "x-special/gnome-copied-files")
+        }));
     }
 }

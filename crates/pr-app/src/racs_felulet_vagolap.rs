@@ -115,24 +115,36 @@ fn nezo_masolasa(kezelo: &mut Kezelo, app: &AppWindow) {
     }
     let utak = celutak(app);
     let video = utak.first().is_some_and(|ut| video_e(ut));
-    let pixelek = app.get_nezo_kep().to_rgb8().filter(|_| !video);
-    let Some(kep) = pixelek.and_then(|p| latott_kep(&p, app.get_nezo_forgatas())) else {
+    if video {
         vagolap.fajlok_vagolapra(utak, false);
         return;
-    };
+    }
+    if crate::nezo_felirat::elonezet_e() {
+        crate::nezo_felirat::masolast_var();
+        return;
+    }
+    let pixelek = app
+        .get_nezo_kep()
+        .to_rgb8()
+        .map(|kep| (kep.width(), kep.height(), kep.as_bytes().to_vec()));
+    let forgatas = app.get_nezo_forgatas();
+    let felirat = crate::nezo_felirat::masolasi_felirat();
     // a vágólapon kép lesz, ezért a fájllista nem maradhat élő
     app.global::<AthelyezesAllapot>()
         .set_fajl_vagolap_utak(Default::default());
     vagolap.irj("a megjelenített kép", move |vagolap| {
-        kep_png(kep)
-            .map_err(std::io::Error::other)
-            .and_then(|png| vagolap.kep_ir(&png))
-            .or_else(|hiba| {
-                crate::naplo(&format!(
-                    "a kép vágólapra másolása nem sikerült, a fájl megy: {hiba}"
-                ));
-                vagolap.fajlok_ir(&utak, false)
-            })
+        let kep = pixelek.and_then(|(szel, mag, rgb)| {
+            let pixelek =
+                slint::SharedPixelBuffer::<slint::Rgb8Pixel>::clone_from_slice(&rgb, szel, mag);
+            latott_kep(&pixelek, forgatas, &felirat)
+        });
+        let png = kep.and_then(|kep| kep_png(kep).ok());
+        if let Some(png) = png {
+            vagolap.kep_ir(&png)
+        } else {
+            crate::naplo("a kép vágólapra másolása nem sikerült, a fájl megy");
+            vagolap.fajlok_ir(&utak, false)
+        }
     });
 }
 
@@ -194,11 +206,8 @@ fn celutak(app: &AppWindow) -> Vec<PathBuf> {
         return (0..filmszalag.row_count())
             .filter_map(|index| filmszalag.row_data(index))
             .find(|cella| cella.aktualis)
-            .and_then(|cella| {
-                felulet
-                    .get_foto_utak()
-                    .row_data(usize::try_from(cella.id).ok()?)
-            })
+            .map(|cella| cella.ut)
+            .filter(|ut| !ut.is_empty())
             .map(|ut| vec![PathBuf::from(ut.as_str())])
             .unwrap_or_default();
     }
@@ -282,14 +291,16 @@ fn fajlnev(ut: &Path) -> Option<&str> {
 fn latott_kep(
     pixelek: &slint::SharedPixelBuffer<slint::Rgb8Pixel>,
     forgatas: i32,
+    felirat: &crate::nezo_felirat::MasolasiFelirat,
 ) -> Option<image::RgbImage> {
     let nyers = image::RgbImage::from_raw(
         pixelek.width(),
         pixelek.height(),
         pixelek.as_bytes().to_vec(),
     )?;
+    let feliratos = crate::nezo_felirat::raeget_masolashoz(nyers, felirat);
     let allo = forgat_es_tukroz(
-        Pixelek::from(crate::nezo_felirat::raeget(nyers)),
+        Pixelek::from(feliratos),
         forgatas.rem_euclid(4).unsigned_abs(),
         0,
     );
@@ -317,7 +328,8 @@ mod tesztek {
             2,
             1,
         );
-        let kep = latott_kep(&pixelek, 0).ok_or("nincs kép")?;
+        let felirat = crate::nezo_felirat::masolasi_felirat();
+        let kep = latott_kep(&pixelek, 0, &felirat).ok_or("nincs kép")?;
         let png = kep_png(kep)?;
         let dekodolt = image::load_from_memory(&png)
             .map_err(|hiba| hiba.to_string())?

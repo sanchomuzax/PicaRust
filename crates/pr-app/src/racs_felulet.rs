@@ -459,6 +459,9 @@ impl Kezelo {
                 FeluletiEsemeny::FajlmuveletKerelem(kod) => {
                     vagolap::fajlmuvelet_keres(self, app, kod)
                 }
+                FeluletiEsemeny::RendszerVagolapKeres => {
+                    self.athelyezes.rendszer_vagolap.menu_olvasast_indit();
+                }
                 FeluletiEsemeny::SzovegVagolapOlvasva(ut, szoveg, masolas) => {
                     vagolap::szoveg_vagolap_olvasva(app, &ut, szoveg, masolas)
                 }

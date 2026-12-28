@@ -105,6 +105,44 @@ fn a_teljes_ut_helyi_pontja_nem_kijelolt_kepen_is_el() -> Result<(), String> {
 }
 
 #[test]
+fn a_nezo_muveletei_a_filmszalag_utjat_hasznaljak_elavult_sorszamnal() -> Result<(), String> {
+    let proba = super::Proba::uj()?;
+    let app = &proba.app;
+    let felulet = app.global::<AthelyezesAllapot>();
+    let latott = "/forras/latott.jpg";
+    // A látott kép korábbi sorszáma egy törlés után már a másik képre mutat.
+    felallit(app);
+    felulet.set_foto_utak(ModelRc::new(VecModel::from(vec![
+        "/forras/utani.jpg".into(),
+        "/forras/rossz.jpg".into(),
+    ])));
+    app.set_nezo_filmszalag(ModelRc::new(VecModel::from(vec![NezoFilmszalagCella {
+        id: 1,
+        ut: latott.into(),
+        van: true,
+        aktualis: true,
+        ..NezoFilmszalagCella::default()
+    }])));
+    app.set_nezo_nyitva(true);
+
+    kattint_menuparancs(&proba, "menuEditCopy")?;
+    let masolt = felulet.get_fajl_vagolap_utak().row_data(0);
+
+    kattint_helyi_menuparancs(&proba, "viewerMenuCopyFullPath", true)?;
+    let utvonal = felulet.get_utvonal_vagolap_szoveg().to_string();
+    assert_eq!(
+        masolt.as_deref(),
+        Some(latott),
+        "a Másolás a látott képet teszi a fájl-vágólapra"
+    );
+    assert_eq!(
+        utvonal, latott,
+        "a Teljes elérési út a látott kép útját adja"
+    );
+    Ok(())
+}
+
+#[test]
 fn az_eger_es_a_gyorsbillentyu_valodi_vagolap_kerelemmel_ter_vissza() -> Result<(), String> {
     let proba = super::Proba::uj()?;
     let app = &proba.app;

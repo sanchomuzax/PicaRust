@@ -39,6 +39,8 @@ pub(crate) enum FeluletiEsemeny {
     AthelyezesValasz(i32),
     /// A vágólap beillesztése vagy a szövegréteg művelete.
     FajlmuveletKerelem(i32),
+    /// A főmenü megnyitásakor frissítendő rendszer-vágólap állapota.
+    RendszerVagolapKeres,
     /// Háttérszálas szövegréteg-beolvasás eredménye.
     SzovegVagolapOlvasva(PathBuf, Option<String>, bool),
     /// Háttérszálas szövegréteg-beillesztés eredménye; a képről átvett réteg a vágólapra kerül.

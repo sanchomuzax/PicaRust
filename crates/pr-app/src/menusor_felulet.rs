@@ -623,6 +623,11 @@ fn paneleket_frissit(app: &AppWindow) {
         .set_panelek(ModelRc::new(VecModel::from(panelek)));
 }
 
+/// A vágólap háttérszálas eredménye után újraépíti a nyitott menü engedélyeit.
+pub(crate) fn frissits(app: &AppWindow) {
+    paneleket_frissit(app);
+}
+
 /// A menüsor bekötése a főablakba; a Kilépés az eseményhurkot állítja le.
 pub fn bekot(app: &AppWindow) {
     bekot_kilepessel(app, || {
@@ -644,6 +649,13 @@ pub fn bekot_kilepessel(app: &AppWindow, kilep: impl Fn() + 'static) {
     menu.on_frissites(move || {
         if let Some(app) = gyenge.upgrade() {
             paneleket_frissit(&app);
+        }
+    });
+    let gyenge = app.as_weak();
+    menu.on_rendszer_vagolap_kerve(move || {
+        if let Some(app) = gyenge.upgrade() {
+            app.global::<AthelyezesAllapot>()
+                .invoke_rendszer_vagolap_kerve();
         }
     });
 

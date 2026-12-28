@@ -69,6 +69,7 @@ export global MenuAllapot {
     in property <bool> jelentsen;
 
     callback frissites();
+    callback rendszer-vagolap-kerve();
     callback valasztva(string);
     // Keresés a lemezen: a célpont fajtája (`lemezen_megkeres_felulet.rs` `Cel`)
     callback lemezen-kerve(string);
@@ -87,6 +88,7 @@ export global MenuAllapot {
         self.al1 = -1;
         self.al2 = -1;
         self.nyitott = sorszam;
+        self.rendszer-vagolap-kerve();
     }
     public function zarj() {
         self.sajat-sugo-lathato = false;

@@ -82,16 +82,21 @@ impl ProgramAllapot {
         let celmappa = megnyitott_mappa(app);
         let vagolap = fajl_vagolap.get_fajl_vagolap_utak();
         let konyvtari = !nezo_nyitva && app.get_aktiv_album().is_empty();
-        // a rendszer vágólapjának tartalmát csak beillesztéskor olvassuk ki
+        // A billentyűs parancs a beillesztéskor olvas, a menünyitás háttérszála tölti a menüállapotot.
         let rendszer = fajl_vagolap.get_rendszer_vagolap_van();
-        let mind_helyben = vagolap.row_count() > 0
+        let rendszer_olvasva = fajl_vagolap.get_rendszer_vagolap_olvasva();
+        let rendszer_utak = fajl_vagolap.get_rendszer_vagolap_utak();
+        let utak: Vec<String> = if rendszer_olvasva {
+            rendszer_utak.iter().map(|ut| ut.to_string()).collect()
+        } else {
+            vagolap.iter().map(|ut| ut.to_string()).collect()
+        };
+        let mind_helyben = !utak.is_empty()
             && celmappa.as_ref().is_some_and(|cel| {
-                vagolap
-                    .iter()
-                    .all(|ut| std::path::Path::new(ut.as_str()).parent() == Some(cel.as_path()))
+                utak.iter()
+                    .all(|ut| std::path::Path::new(ut).parent() == Some(cel.as_path()))
             });
-        let fajl_vagolap_beillesztheto =
-            konyvtari && (rendszer || (vagolap.row_count() > 0 && !mind_helyben));
+        let fajl_vagolap_beillesztheto = konyvtari && !utak.is_empty() && !mind_helyben;
         let beillesztes_billentyu = konyvtari && (rendszer || !mind_helyben);
         Self {
             nezo_nyitva,

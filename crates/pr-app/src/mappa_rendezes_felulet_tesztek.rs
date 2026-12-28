@@ -451,7 +451,7 @@ fn olvasatlan(proba: &crate::felulet::racs_tesztek::Proba, mappa: &str) -> bool 
 }
 
 #[test]
-fn a_rendezes_kesz_a_kirajzolt_racsot_es_a_szerkesztot_koveti() -> Result<(), String> {
+fn a_rendezes_kesz_a_filmszalag_vagolap_utjat_es_a_szerkesztot_koveti() -> Result<(), String> {
     let mut proba = crate::felulet::racs_tesztek::Proba::uj(680)?;
     proba.kezelo.kijeloles.kattintas(1, false, false, None);
     proba.kezelo.kijeloles.kattintas(3, true, false, None);
@@ -485,7 +485,7 @@ fn a_rendezes_kesz_a_kirajzolt_racsot_es_a_szerkesztot_koveti() -> Result<(), St
         filmszalag_uts,
         (0..=5)
             .rev()
-            .map(|index| format!("{:?}", PathBuf::from(format!("album/{index}.jpg"))))
+            .map(|index| format!("album/{index}.jpg"))
             .collect::<Vec<_>>()
     );
     let kozep = (0..filmszalag.row_count())

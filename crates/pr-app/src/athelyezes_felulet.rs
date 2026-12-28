@@ -98,6 +98,10 @@ pub(super) fn bekot(app: &AppWindow, felulet_ki: &Sender<FeluletiEsemeny>) {
     allapot.on_fajlmuvelet_kert(move |kod| {
         let _ = ki.send(FeluletiEsemeny::FajlmuveletKerelem(kod));
     });
+    let ki = felulet_ki.clone();
+    allapot.on_rendszer_vagolap_kerve(move || {
+        let _ = ki.send(FeluletiEsemeny::RendszerVagolapKeres);
+    });
 }
 
 /// A végrehajtó szál üzenetei.
@@ -260,6 +264,19 @@ impl AthelyezesKezelo {
         self.hatterkep_utem(app);
         self.export_nyitas_utem(app);
         self.rendszer_vagolap.kozzetesz(app);
+        if let Some(eredmeny) = self.rendszer_vagolap.menu_olvasast_felvesz() {
+            let olvasva = eredmeny.is_some();
+            let utak = eredmeny
+                .unwrap_or_default()
+                .0
+                .into_iter()
+                .map(|ut| ut.to_string_lossy().into_owned().into())
+                .collect::<Vec<slint::SharedString>>();
+            let allapot = app.global::<AthelyezesAllapot>();
+            allapot.set_rendszer_vagolap_olvasva(olvasva);
+            allapot.set_rendszer_vagolap_utak(slint::ModelRc::new(slint::VecModel::from(utak)));
+            crate::menusor_felulet::frissits(app);
+        }
         let mut uj_album = None;
         if let Some(be) = self.jelolo_betoltes.take() {
             match be.try_recv() {

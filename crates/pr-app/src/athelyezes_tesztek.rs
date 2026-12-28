@@ -462,6 +462,68 @@ fn eltunt_celmappanal_a_bemenet_hibat_ad() -> Eredmeny {
     Ok(())
 }
 
+#[test]
+fn eltunt_forrasnal_a_vagolapos_koteg_a_fajlhibaig_elokeszul_es_megall() -> Eredmeny {
+    let tar = Tar::uj("988-eltunt-forras")?;
+    let forras = tar.mappa("forras")?;
+    let cel = tar.mappa("cel")?;
+    let elso = forras.join("elso.jpg");
+    let utolso = forras.join("utolso.jpg");
+    ir(&elso, b"elso")?;
+    ir(&utolso, b"utolso")?;
+
+    let eltunt_mappa = tar.gyoker.join("eltunt-mappa").join("mappa-kep.jpg");
+    let bemenet = bemenet_beolvas(
+        vec![elso.clone(), eltunt_mappa.clone(), utolso.clone()],
+        &cel,
+    )
+    .map_err(|hiba| format!("a forrásmappa hibája leállította az előkészítést: {hiba}"))?;
+    assert_eq!(
+        bemenet.kijelolt_utak,
+        [elso.clone(), eltunt_mappa.clone(), utolso.clone()]
+    );
+
+    let terv = crate::fajlmuveletek::tervez_muveletet(
+        MuveletFajta::Masolas,
+        UtkozesHazirend::Atnevezes,
+        &bemenet,
+        true,
+    );
+    let eredmeny = vegrehajt(&terv, &Muveletek::valodi(), &mut |_, _| {});
+    assert_eq!(eredmeny.kesz, [(elso.clone(), cel.join("elso.jpg"))]);
+    assert_eq!(eredmeny.hibas[0].0, eltunt_mappa);
+    assert_eq!(eredmeny.meg_sem_probalva.len(), 1);
+    assert_eq!(eredmeny.meg_sem_probalva[0], utolso);
+    assert!(cel.join("elso.jpg").is_file());
+    assert!(!cel.join("utolso.jpg").exists());
+    let osszegzo = crate::fajlmuveletek::osszegzes(
+        MuveletFajta::Masolas,
+        &eredmeny,
+        crate::fajlmuveletek::UtSzabaly::futo(),
+    )
+    .ok_or_else(|| "hiányzó forráshoz nem készült összegző".to_owned())?;
+    assert!(
+        osszegzo.hibaok.contains("mappa-kep.jpg"),
+        "{}",
+        osszegzo.hibaok
+    );
+    assert!(!osszegzo.hibaok.contains("cel"), "{}", osszegzo.hibaok);
+
+    let hiaba_fajl = forras.join("eltunt-fajl.jpg");
+    let bemenet = bemenet_beolvas(vec![elso.clone(), hiaba_fajl.clone(), utolso.clone()], &cel)
+        .map_err(|hiba| hiba.to_string())?;
+    let terv = crate::fajlmuveletek::tervez_muveletet(
+        MuveletFajta::Masolas,
+        UtkozesHazirend::Atnevezes,
+        &bemenet,
+        true,
+    );
+    let eredmeny = vegrehajt(&terv, &Muveletek::valodi(), &mut |_, _| {});
+    assert_eq!(eredmeny.hibas[0].0, hiaba_fajl);
+    assert_eq!(eredmeny.meg_sem_probalva, [utolso]);
+    Ok(())
+}
+
 /// Kísérő eredetivel és annak ini-szakaszával; a forrás eredeti-mappájának ini-jét nem lehet
 /// átírni (a biztonsági mentés helyén mappa áll).
 fn felbe_marado_kisero(tar: &Tar) -> Result<(PathBuf, PathBuf), String> {

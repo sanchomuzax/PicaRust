@@ -50,10 +50,16 @@ pub fn bemenet_beolvas(utak: Vec<PathBuf>, cel: &Path) -> io::Result<Fajlmuvelet
     for ut in &utak {
         if let Some(szulo) = ut.parent() {
             if !forras_nevek.contains_key(szulo) {
-                let nevek = std::fs::read_dir(szulo)?
-                    .filter_map(Result::ok)
-                    .map(|elem| elem.file_name().to_string_lossy().into_owned())
-                    .collect();
+                let nevek = match std::fs::read_dir(szulo) {
+                    Ok(elemek) => elemek
+                        .filter_map(Result::ok)
+                        .map(|elem| elem.file_name().to_string_lossy().into_owned())
+                        .collect(),
+                    // A fájlonkénti végrehajtás nevezi meg a hiányzó forrást; a köteg többi
+                    // elemének előkészítését a mappa eltűnése nem szakítja meg.
+                    Err(hiba) if hiba.kind() == io::ErrorKind::NotFound => Vec::new(),
+                    Err(hiba) => return Err(hiba),
+                };
                 forras_nevek.insert(szulo.to_path_buf(), nevek);
                 // tervezéshez a nem olvasható mappa üres; a hibát a képenkénti lépés mondja ki
                 forras_eredetik.insert(

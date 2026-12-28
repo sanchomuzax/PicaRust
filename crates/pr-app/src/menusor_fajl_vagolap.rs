@@ -50,12 +50,11 @@ fn ut(felso: &AthelyezesAllapot<'_>, id: i32) -> Option<SharedString> {
 }
 
 fn nezo_ut(app: &AppWindow) -> Option<SharedString> {
-    let felso = app.global::<AthelyezesAllapot>();
     let filmszalag = app.get_nezo_filmszalag();
     (0..filmszalag.row_count())
         .filter_map(|index| filmszalag.row_data(index))
         .find(|cella| cella.aktualis)
-        .and_then(|cella| ut(&felso, cella.id))
+        .and_then(|cella| (!cella.ut.is_empty()).then_some(cella.ut))
 }
 
 fn kijeloltek(felso: &AthelyezesAllapot<'_>) -> Vec<SharedString> {
