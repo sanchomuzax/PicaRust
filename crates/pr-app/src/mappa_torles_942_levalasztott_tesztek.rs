@@ -162,9 +162,9 @@ fn mappa_torles_942_a_keson_beero_bejaras_nem_hozza_vissza_a_torolt_mappat() -> 
     Ok(())
 }
 
-/// A mappával indított program főmenüs frissítése a mentett figyelt mappákat is újraolvassa.
+/// A mappával indított program főmenüs frissítése nem hozza be a többi mentett figyelt mappát.
 #[test]
-fn mappa_torles_942_a_parancssori_mappa_frissitese_a_mentett_mappakat_is_olvassa_ujra() -> Eredmeny942 {
+fn mappa_torles_942_a_parancssori_mappa_frissitese_a_mappan_belul_marad() -> Eredmeny942 {
     let gyoker = keptar("942-gyoker", &["2025-tel", "2026-nyar"])?;
     let masik = keptar("942-gyoker-masik", &["2020-osz"])?;
     let gyorstar = TesztGyorstar::uj("942-gyoker-adat")?;
@@ -176,17 +176,20 @@ fn mappa_torles_942_a_parancssori_mappa_frissitese_a_mentett_mappakat_is_olvassa
         pr_scan::watched::write_watched_folders(&[masik.0.to_string_lossy().into_owned()]),
     )
     .map_err(hibaszoveg)?;
-    let uj = gyoker.0.join("2026-nyar").join("uj.jpg");
-    std::fs::copy(gyoker.0.join("2026-nyar").join("kep.jpg"), &uj).map_err(hibaszoveg)?;
+    // figyelő nélkül az új képeket csak a menüpont bejárása hozhatja
+    proba.kezelo.figyelo_olvasas.figyelo_leallit();
+    let ujak = ["2025-tel", "2026-nyar"].map(|mappa| gyoker.0.join(mappa).join("uj.jpg"));
+    for uj in &ujak {
+        std::fs::copy(gyoker.0.join("2026-nyar").join("kep.jpg"), uj).map_err(hibaszoveg)?;
+    }
 
     proba.fomenubol("refresh-thumbnails")?;
-    proba.var("az új kép", |p| p.foto_utak().contains(&uj))?;
-
-    let masik_kep = masik.0.join("2020-osz").join("kep.jpg");
-    proba.var("a mentett külső mappa is újraolvasódik", |p| {
-        p.foto_utak().contains(&masik_kep)
+    // mindkét mappa új képe a teljes bejárással jön, a mentett mappa is azzal érkezne
+    proba.var("a két új kép", |p| {
+        ujak.iter().all(|uj| p.foto_utak().contains(uj))
     })?;
-    assert_eq!(proba.mappak(), ["2020-osz", "2025-tel", "2026-nyar"]);
+
+    assert_eq!(proba.mappak(), ["2025-tel", "2026-nyar"]);
     Ok(())
 }
 

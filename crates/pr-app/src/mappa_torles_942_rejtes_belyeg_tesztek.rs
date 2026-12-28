@@ -92,8 +92,7 @@ fn mappa_torles_942_az_elrejtes_irasi_hibaja_mellett_a_mappa_azonnal_elrejtve_ma
         .app
         .invoke_nezet_menu_valasztva("menuViewHidden".into());
     proba.valaszd_a_mappat("2026-nyar")?;
-    std::fs::create_dir(gyoker.0.join("2026-nyar").join(".picasa.ini"))
-        .map_err(hibaszoveg)?;
+    std::fs::create_dir(gyoker.0.join("2026-nyar").join(".picasa.ini")).map_err(hibaszoveg)?;
     proba.helyi_menubol("2026-nyar", "folderMenuHideFolder")?;
     proba.var("a helyi menü hibája is megjelenik", |p| {
         !p.app.global::<HibasavAllapot>().get_szoveg().is_empty()
@@ -157,8 +156,7 @@ fn mappa_torles_942_a_mappa_elrejtesenel_az_almappa_kepei_lathatok_maradnak() ->
 
 #[test]
 #[cfg(unix)]
-fn mappa_torles_942_olvashatatlan_mappa_frissitese_megtartja_a_kepet_es_belyeget(
-) -> Eredmeny942 {
+fn mappa_torles_942_olvashatatlan_mappa_frissitese_megtartja_a_kepet_es_belyeget() -> Eredmeny942 {
     let gyoker = keptar("942-olvashatatlan-frissites", &["2025-tel"])?;
     let gyorstar = TesztGyorstar::uj("942-olvashatatlan-frissites-adat")?;
     let kuka = TesztGyorstar::uj("942-olvashatatlan-frissites-kuka")?;
@@ -183,8 +181,7 @@ fn mappa_torles_942_olvashatatlan_mappa_frissitese_megtartja_a_kepet_es_belyeget
     std::fs::rename(&mappa, &masik).map_err(hibaszoveg)?;
     std::os::unix::fs::symlink(&mappa, &mappa).map_err(hibaszoveg)?;
     std::fs::write(&belyeg, b"olvasatlan-mappa-belyeg").map_err(hibaszoveg)?;
-    let ujraolvasas_elott =
-        super::super::mappamuvelet::teszt_mappa_ujraolvasas_db(&mappa);
+    let ujraolvasas_elott = super::super::mappamuvelet::teszt_mappa_ujraolvasas_db(&mappa);
 
     proba.helyi_menubol("2025-tel", "folderMenuRefreshThumbnails")?;
 

@@ -9,6 +9,7 @@ use pr_scan::kulonbseg;
 
 /// A mentés után frissíti a bal oldalsáv gyökereit és a teljes képtárat. `csak_gyoker` esetén
 /// (parancssori gyökér) csak a megadott mappát (és az importálással felvett célokat) olvassa.
+#[cfg(test)]
 pub fn indit_mappak_ujratoltes(
     gyoker: PathBuf,
     gyorstar: PathBuf,
@@ -18,7 +19,8 @@ pub fn indit_mappak_ujratoltes(
     indit_mappak_ujratoltes_gyokerekkel(gyoker, gyorstar, ki, csak_gyoker, Vec::new());
 }
 
-/// Ugyanaz, mint [`indit_mappak_ujratoltes`], az importálással felvett további gyökerekkel (#777).
+/// A mentés után frissíti az oldalsáv gyökereit és a képtárat, az importálással felvett
+/// további gyökerekkel együtt (#777).
 pub fn indit_mappak_ujratoltes_gyokerekkel(
     gyoker: PathBuf,
     gyorstar: PathBuf,
@@ -88,7 +90,9 @@ fn elerhetetlen_mappakat_megtartja(regiek: &[Mappa], mut friss: Vec<Mappa>) -> V
     friss.extend(
         regiek
             .iter()
-            .filter(|mappa| !jelen.contains(&mappa.ut) && pr_scan::levalasztottnak_latszik(&mappa.ut))
+            .filter(|mappa| {
+                !jelen.contains(&mappa.ut) && pr_scan::levalasztottnak_latszik(&mappa.ut)
+            })
             .cloned(),
     );
     friss.sort_by(|bal, jobb| bal.ut.cmp(&jobb.ut));
@@ -175,7 +179,9 @@ fn helyi_mappa_ujraolvasas(ut: &Path, elozo: Vec<Mappa>) -> Vec<Mappa> {
         .iter()
         .any(|kep| kep.parent() == Some(ut));
     let cel = talalt.or_else(|| {
-        van_olvashatatlan_kozvetlen_kep.then(|| regi_cel.clone()).flatten()
+        van_olvashatatlan_kozvetlen_kep
+            .then(|| regi_cel.clone())
+            .flatten()
     });
     let cel = cel.and_then(|mappa| {
         super::hibas_kepek_megtartasaval(vec![mappa], &elozo, &bejaras.olvashatatlan_kepek)

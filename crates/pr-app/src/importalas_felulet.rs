@@ -5,7 +5,7 @@
 
 use std::cell::RefCell;
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::atomic::AtomicBool;
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -44,6 +44,8 @@ use super::oldalsav_felulet::OldalsavKezelo;
 mod tukrozes;
 use super::racs_felulet::FeluletiEsemeny;
 
+#[path = "importalas_felulet_gyokerek.rs"]
+mod gyokerek;
 #[path = "importalas_felulet_kezelok.rs"]
 pub(super) mod kezelok;
 #[path = "importalas_felulet_munkasor.rs"]
@@ -228,17 +230,6 @@ impl ImportalasKezelo {
             masolas_resz_horog: None,
         }))
     }
-
-    /// Az induló beolvasás főgyökere: a célmappa figyelése ehhez a képtárhoz íródik.
-    pub(crate) fn gyokeret_beallit(&self, gyoker: &Path) { self.belso.borrow_mut().gyoker = gyoker.to_path_buf(); }
-    pub(crate) fn importalt_gyokerek(&self, uj: Option<Vec<PathBuf>>) -> Vec<PathBuf> {
-        let mut belso = self.belso.borrow_mut();
-        if let Some(uj) = uj {
-            belso.importalt_gyokerek = uj;
-        }
-        belso.importalt_gyokerek.clone()
-    }
-    pub(crate) fn kilepo_varakozas(&self) -> ImportVarakozas { self.belso.borrow().import_varakozas.clone() }
 
     pub(crate) fn utem(&self, app: &AppWindow) {
         let mut valtozott = false;

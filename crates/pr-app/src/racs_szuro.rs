@@ -449,7 +449,10 @@ mod tesztek {
 
         assert_eq!(
             rejtettek,
-            ["a/1", "a/2", "a/3"].into_iter().map(PathBuf::from).collect()
+            ["a/1", "a/2", "a/3"]
+                .into_iter()
+                .map(PathBuf::from)
+                .collect()
         );
         assert!(sajat.is_empty());
     }

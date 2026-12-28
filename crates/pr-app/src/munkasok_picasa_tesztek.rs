@@ -157,7 +157,10 @@ fn a_reszfa_ujraolvasas_eltavolitja_a_torolt_almappa_kepeit() -> Result<(), Stri
         .recv_timeout(Duration::from_secs(3))
         .map_err(|hiba| hiba.to_string())?;
     assert!(friss.iter().all(|mappa| mappa.ut != almappa));
-    assert!(friss.iter().flat_map(|mappa| &mappa.fotok).all(|foto| foto.ut != torolt));
+    assert!(friss
+        .iter()
+        .flat_map(|mappa| &mappa.fotok)
+        .all(|foto| foto.ut != torolt));
     assert!(valtozasok.megszunt_mappak.contains(&almappa));
     assert!(valtozasok.megszunt_kepek.contains(&torolt));
     Ok(())
@@ -191,7 +194,9 @@ fn az_olvashatatlan_mappa_ujraolvasasa_megtartja_a_korabbi_kepeket() -> Result<(
         .recv_timeout(Duration::from_secs(3))
         .map_err(|hiba| hiba.to_string())?;
     assert_eq!(friss, elozo);
-    assert!(friss.iter().any(|mappa| mappa.fotok.iter().any(|foto| foto.ut == kep)));
+    assert!(friss
+        .iter()
+        .any(|mappa| mappa.fotok.iter().any(|foto| foto.ut == kep)));
     Ok(())
 }
 

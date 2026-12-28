@@ -185,6 +185,7 @@ impl AlbumForras {
             self.utolso_idok = lista.kepidok();
         }
         self.csillagos = csillagos.clone();
+        let lista = crate::rejtett_mappak_pending::listaba(&self.index_ut, lista, mappak);
         self.rejtett_mappak = lista.rejtett_mappak().clone();
         self.indulo_olvasatlan = olvasatlan;
         (sorok, lista, csillagos)
@@ -274,6 +275,7 @@ impl AlbumForras {
             self.kovetkezo_indexproba = Some(Instant::now() + self.indexhiba_varakozas);
         }
         self.csillagos = csillagos;
+        let lista = crate::rejtett_mappak_pending::listaba(&self.index_ut, lista, mappak);
         self.rejtett_mappak = lista.rejtett_mappak().clone();
         Some(lista)
     }
@@ -576,11 +578,7 @@ pub(crate) fn rejtett_adatok_ujraolvasasa_mappakkal(
             }
         }
     }
-    let fuggo = crate::rejtett_mappak_pending::olvas_vagy_ures(gyorstar);
-    for mappa in konyvtar.iter().filter(|mappa| fuggo.contains(&mappa.ut.to_string_lossy().into_owned())) {
-        adatok.mappak.insert(mappa.ut.clone());
-        adatok.kepek.extend(mappa.fotok.iter().map(|foto| foto.ut.clone()));
-    }
+    crate::rejtett_mappak_pending::hozzaad(gyorstar, konyvtar, &mut adatok);
     Ok(adatok)
 }
 

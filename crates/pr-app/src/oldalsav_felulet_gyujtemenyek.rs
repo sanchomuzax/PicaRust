@@ -296,26 +296,34 @@ impl OldalsavKezelo {
         };
         app.global::<GyujtemenyAllapot>().set_hiba("".into());
         if rejt {
-            for sor in &mut self.nezet_sorok {
-                if sor.ut == mappa {
-                    sor.kategoria = Some(uj.to_owned());
-                }
-            }
-            let ut = std::path::PathBuf::from(&mappa);
-            let mut uj_rejtettek = self.rejtett_mappak.clone();
-            uj_rejtettek.insert(ut);
-            self.aktiv_elrejtesnel(&uj_rejtettek);
-            self.rejtett_mappak = uj_rejtettek;
-            self.frissit_adatok();
-            self.szinkronizal(app);
-            if let Some(ki) = &self.gyujtemeny.felulet_ki {
-                let mappak = self.rejtett_mappak.iter().cloned().collect();
-                drop(ki.send(FeluletiEsemeny::Mappa(
-                    crate::mappa_muveletek::MappaEsemeny::RejtettMappak(mappak),
-                )));
-            }
+            self.azonnal_elrejt(app, std::slice::from_ref(&mappa));
         }
         self.besorolast_kuld(vec![mappa], Some(uj.to_owned()), Utana::Semmi);
+    }
+
+    /// A mappák a lemezre írás eredményétől függetlenül elrejtve látszanak (#942).
+    fn azonnal_elrejt(&mut self, app: &AppWindow, mappak: &[String]) {
+        for sor in &mut self.nezet_sorok {
+            if mappak.contains(&sor.ut) {
+                sor.kategoria = Some(HIDDEN_FOLDERS_CATEGORY.to_owned());
+            }
+        }
+        let mut uj_rejtettek = self.rejtett_mappak.clone();
+        uj_rejtettek.extend(mappak.iter().map(PathBuf::from));
+        self.aktiv_elrejtesnel(&uj_rejtettek);
+        self.rejtett_mappak = uj_rejtettek;
+        self.frissit_adatok();
+        self.szinkronizal(app);
+        self.rejtetteket_kuld();
+    }
+
+    fn rejtetteket_kuld(&self) {
+        if let Some(ki) = &self.gyujtemeny.felulet_ki {
+            let mappak = self.rejtett_mappak.iter().cloned().collect();
+            drop(ki.send(FeluletiEsemeny::Mappa(
+                crate::mappa_muveletek::MappaEsemeny::RejtettMappak(mappak),
+            )));
+        }
     }
 
     /// A rácsból kért mappa-menü célja: a fejléc az útvonalát adja, az üres terület üreset, és
@@ -625,28 +633,20 @@ impl OldalsavKezelo {
             app.global::<HibasavAllapot>()
                 .set_szoveg(hiba.as_str().into());
         }
-        if eredmeny.sikeres.is_empty() && eredmeny.rejtve_maradt.is_empty() {
-            if !eredmeny.sikertelen.is_empty()
-                && eredmeny
-                    .kategoria
-                    .as_deref()
-                    .is_some_and(|kategoria| {
-                        kategoria == HIDDEN_FOLDERS_CATEGORY || kategoria == MAPPAK_A_LEMEZEN
-                    })
-            {
-                self.rejtett_mappak.extend(
-                    eredmeny
-                        .sikertelen
-                        .iter()
-                        .map(|ut| PathBuf::from(ut)),
-                );
-                if let Some(ki) = &self.gyujtemeny.felulet_ki {
-                    let mappak = self.rejtett_mappak.iter().cloned().collect();
-                    drop(ki.send(FeluletiEsemeny::Mappa(
-                        crate::mappa_muveletek::MappaEsemeny::RejtettMappak(mappak),
-                    )));
+        if !eredmeny.sikertelen.is_empty() {
+            match eredmeny.kategoria.as_deref() {
+                // a PicasaPy `ini_pending` útja: a rejtés a felületen azonnali
+                Some(HIDDEN_FOLDERS_CATEGORY) => self.azonnal_elrejt(app, &eredmeny.sikertelen),
+                // a sikertelen megjelenítés után a mappa rejtett marad
+                Some(MAPPAK_A_LEMEZEN) => {
+                    self.rejtett_mappak
+                        .extend(eredmeny.sikertelen.iter().map(PathBuf::from));
+                    self.rejtetteket_kuld();
                 }
+                _ => {}
             }
+        }
+        if eredmeny.sikeres.is_empty() && eredmeny.rejtve_maradt.is_empty() {
             return false;
         }
         let rejtett_valtozik = !eredmeny.rejtve_maradt.is_empty()

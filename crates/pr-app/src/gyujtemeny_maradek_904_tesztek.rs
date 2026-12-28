@@ -53,22 +53,11 @@ fn gyujtemeny_904m_irhatatlan_mappa_elrejtese_azonnal_rejti_a_mappat() -> Eredme
     let mut proba = Proba::indit(&gyoker.0, &gyorstar.0)?;
     proba.var("a két kép", |p| p.lathato() == 2)?;
     for (mappa, utvonal, lista, kepek) in [
-        (
-            "2026-nyar",
-            &["Mappa elrejtése"][..],
-            vec!["2025-tel"],
-            1,
-        ),
-        (
-            "2025-tel",
-            &[ATHELYEZES, "Rejtett mappák"][..],
-            vec![],
-            0,
-        ),
+        ("2026-nyar", &["Mappa elrejtése"][..], vec!["2025-tel"], 1),
+        ("2025-tel", &[ATHELYEZES, "Rejtett mappák"][..], vec![], 0),
     ] {
         // a `.picasa.ini` helyén mappa áll: a lemezre írás hibázik
-        std::fs::create_dir(gyoker.0.join(mappa).join(".picasa.ini"))
-            .map_err(|h| h.to_string())?;
+        std::fs::create_dir(gyoker.0.join(mappa).join(".picasa.ini")).map_err(|h| h.to_string())?;
         proba.app.global::<HibasavAllapot>().set_szoveg("".into());
         proba.menubol("folder", mappa, utvonal)?;
         proba.var("a hibaüzenet", |p| hibasav(p).contains(mappa))?;

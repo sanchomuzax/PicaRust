@@ -1,11 +1,11 @@
 //! A mappa törlése, eltávolítása és bélyegképfrissítése utáni képtár, rács és oldalsáv (#942). A
 //! lemezműveletek háttérszálon futnak, a felület csak az eredményüket alkalmazza.
 
-use std::path::{Path, PathBuf};
 #[cfg(test)]
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 #[cfg(test)]
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Mutex, OnceLock, PoisonError};
 
 use pr_scan::Valtozasok;
 use slint::ComponentHandle;
@@ -137,12 +137,26 @@ impl Kezelo {
         );
     }
 
+    /// Parancssori gyökérnél csak az olvasódik újra, a PicasaPy `rescan` (`_roots`) szerint.
     fn teljes_frissitest_indit(&self, app: &AppWindow) {
-        if let Some(gyorstar) = self.gyorstar.clone() {
-            drop(self.felulet_ki.send(FeluletiEsemeny::PicasaMappakUjratoltese(gyorstar)));
-        } else {
+        let Some(gyorstar) = self.gyorstar.clone() else {
             hibat_mutat(app, "A képtár nem olvasható újra: nincs adatmappa.");
+            return;
+        };
+        if !self.csak_gyoker {
+            drop(
+                self.felulet_ki
+                    .send(FeluletiEsemeny::PicasaMappakUjratoltese(gyorstar)),
+            );
+            return;
         }
+        crate::munkasok::picasa::indit_mappak_ujratoltes_gyokerekkel(
+            self.gyoker.clone(),
+            gyorstar,
+            self.eredmeny_ki.clone(),
+            true,
+            self.importalas.importalt_gyokerek(None),
+        );
     }
 
     fn mappa_ujraolvasas_indit_teljes(&self, ut: PathBuf) {
@@ -161,9 +175,11 @@ impl Kezelo {
             gyorstar,
             elozo_resz,
             move |ut, valtozasok, friss| {
-                drop(ki.send(FeluletiEsemeny::Mappa(
-                    MappaEsemeny::UjraolvasvaTeljes(ut, valtozasok, friss),
-                )));
+                drop(
+                    ki.send(FeluletiEsemeny::Mappa(MappaEsemeny::UjraolvasvaTeljes(
+                        ut, valtozasok, friss,
+                    ))),
+                );
             },
         );
     }
@@ -269,9 +285,7 @@ impl Kezelo {
                         .olvashatatlan_mappak
                         .iter()
                         .any(|olvashatatlan| kep.starts_with(olvashatatlan));
-                    if !bejaras.olvashatatlan_kepek.contains(kep)
-                        && !kep_mappaja_olvashatatlan
-                    {
+                    if !bejaras.olvashatatlan_kepek.contains(kep) && !kep_mappaja_olvashatatlan {
                         crate::belyeg_szerkesztes::elavult_belyegek_torlese(kep, &gyorstar);
                     }
                 }
@@ -296,7 +310,7 @@ pub(crate) fn teszt_mappa_ujraolvasas_db(ut: &Path) -> usize {
     TESZT_MAPPA_UJRAOLVASASOK
         .get_or_init(Default::default)
         .lock()
-        .expect("a teszt mappa-újraolvasási számlálója elérhető")
+        .unwrap_or_else(PoisonError::into_inner)
         .get(ut)
         .copied()
         .unwrap_or_default()
@@ -307,7 +321,7 @@ fn teszt_mappa_ujraolvasast_jegyez(ut: &Path) {
     let mut szamlalo = TESZT_MAPPA_UJRAOLVASASOK
         .get_or_init(Default::default)
         .lock()
-        .expect("a teszt mappa-újraolvasási számlálója elérhető");
+        .unwrap_or_else(PoisonError::into_inner);
     *szamlalo.entry(ut.to_path_buf()).or_default() += 1;
 }
 

@@ -2,8 +2,8 @@
 //! lemezhez, a `.picasa.ini`-t csak a `pr-ini` írja; a kérések sorban futnak, ezért két
 //! művelet nem előzi meg egymást.
 
-use std::path::Path;
 use std::collections::BTreeSet;
+use std::path::Path;
 use std::path::PathBuf;
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant};
@@ -105,15 +105,18 @@ impl GyujtemenyIro {
                 match crate::rejtett_mappak_pending::olvas(gyorstar) {
                     Ok(fuggoben) => fuggoben,
                     Err(hiba) => {
-                        crate::naplo(&format!("a függő rejtettmappa-lista nem olvasható: {hiba}"));
+                        crate::naplo(&format!("a függő elrejtések listája nem olvasható: {hiba}"));
                         BTreeSet::new()
                     }
                 }
             });
             if let Some(gyorstar) = gyorstar.as_deref() {
-                if let Err(hiba) = crate::rejtett_mappak_pending::ujraprobal(gyorstar, &mut fuggoben)
+                if let Err(hiba) =
+                    crate::rejtett_mappak_pending::ujraprobal(gyorstar, &mut fuggoben)
                 {
-                    crate::naplo(&format!("a függő rejtettmappák újrapróbálása sikertelen: {hiba}"));
+                    crate::naplo(&format!(
+                        "a függő elrejtések újrapróbálása sikertelen: {hiba}"
+                    ));
                 }
             }
             loop {
@@ -125,12 +128,11 @@ impl GyujtemenyIro {
                     Ok(uzenet) => uzenet,
                     Err(RecvTimeoutError::Timeout) => {
                         if let Some(gyorstar) = gyorstar.as_deref() {
-                            if let Err(hiba) = crate::rejtett_mappak_pending::ujraprobal(
-                                gyorstar,
-                                &mut fuggoben,
-                            ) {
+                            if let Err(hiba) =
+                                crate::rejtett_mappak_pending::ujraprobal(gyorstar, &mut fuggoben)
+                            {
                                 crate::naplo(&format!(
-                                    "a függő rejtettmappák újrapróbálása sikertelen: {hiba}"
+                                    "a függő elrejtések újrapróbálása sikertelen: {hiba}"
                                 ));
                             }
                         }
@@ -158,9 +160,12 @@ impl GyujtemenyIro {
                                     fuggoben.remove(ut);
                                 }
                             }
-                            if let Err(hiba) = crate::rejtett_mappak_pending::ment(gyorstar, &fuggoben)
+                            if let Err(hiba) =
+                                crate::rejtett_mappak_pending::ment(gyorstar, &fuggoben)
                             {
-                                crate::naplo(&format!("a függő rejtettmappa-lista nem menthető: {hiba}"));
+                                crate::naplo(&format!(
+                                    "a függő elrejtések listája nem menthető: {hiba}"
+                                ));
                             }
                         }
                         let esemeny = GyujtemenyEsemeny::Besorolva(eredmeny);
@@ -210,14 +215,16 @@ mod tesztek {
             .nth(2)
             .ok_or("nem található a munkafa gyökere")?
             .join(".tmp")
-            .join(format!("picarust-hidden-retry-{}-{sorszam}", std::process::id()));
+            .join(format!(
+                "picarust-hidden-retry-{}-{sorszam}",
+                std::process::id()
+            ));
         let mappa = gyorstar.join("keptar").join("mappa");
         std::fs::create_dir_all(&mappa).map_err(|hiba| hiba.to_string())?;
         let utak = [mappa.to_string_lossy().into_owned()]
             .into_iter()
             .collect::<BTreeSet<_>>();
-        crate::rejtett_mappak_pending::ment(&gyorstar, &utak)
-            .map_err(|hiba| hiba.to_string())?;
+        crate::rejtett_mappak_pending::ment(&gyorstar, &utak).map_err(|hiba| hiba.to_string())?;
         let (ki, _be) = mpsc::channel();
 
         let iro = GyujtemenyIro::indit(ki, Some(gyorstar.clone()));

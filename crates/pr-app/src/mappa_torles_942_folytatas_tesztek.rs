@@ -63,7 +63,8 @@ fn a_helyi_frissites_a_cel_mappat_a_fomenu_a_teljes_konyvtarat_olvassa_ujra() ->
     std::fs::write(&masik, b"masik-szemet").map_err(hibaszoveg)?;
     proba.fomenubol("refresh-thumbnails")?;
     proba.var("a főmenü az új mappát is beolvassa", |p| {
-        p.foto_utak().contains(&belso_kep) && p.foto_utak().contains(&uj)
+        p.foto_utak().contains(&belso_kep)
+            && p.foto_utak().contains(&uj)
             && std::fs::read(&gyokeri).is_ok_and(|adat| image::load_from_memory(&adat).is_ok())
     })?;
     assert_eq!(std::fs::read(&masik).map_err(hibaszoveg)?, b"masik-szemet");
@@ -113,10 +114,12 @@ fn parancssori_mappabol_inditott_importalt_kulso_mappa_a_fomenu_frissiteseben_me
     proba
         .kezelo
         .felulet_ki
-        .send(crate::felulet::racs_felulet::FeluletiEsemeny::ImportUtaniUjratoltes(
-            gyorstar.0.clone(),
-            vec![importalt.clone()],
-        ))
+        .send(
+            crate::felulet::racs_felulet::FeluletiEsemeny::ImportUtaniUjratoltes(
+                gyorstar.0.clone(),
+                vec![importalt.clone()],
+            ),
+        )
         .map_err(hibaszoveg)?;
     proba.var("a külső import bekerül a képtárba", |p| {
         p.foto_utak().contains(&kep)
@@ -127,9 +130,10 @@ fn parancssori_mappabol_inditott_importalt_kulso_mappa_a_fomenu_frissiteseben_me
     assert!(!proba.foto_utak().contains(&uj));
     proba.valaszd_a_mappat("2025-tel")?;
     proba.fomenubol("refresh-thumbnails")?;
-    proba.var("a külső import a teljes frissítés után is megmarad", |p| {
-        p.foto_utak().contains(&uj)
-    })?;
+    proba.var(
+        "a külső import a teljes frissítés után is megmarad",
+        |p| p.foto_utak().contains(&uj),
+    )?;
     Ok(())
 }
 
