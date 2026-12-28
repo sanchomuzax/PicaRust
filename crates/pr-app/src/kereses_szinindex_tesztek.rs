@@ -294,7 +294,9 @@ fn a_bezaras_utan_a_haladas_nem_hozza_vissza_a_savot() -> Result<(), String> {
 fn a_sav_nyolc_masodperc_utan_eltunik_es_a_haladas_nem_inditja_ujra_az_idozitot(
 ) -> Result<(), String> {
     for nev in ["szin-idozito-1", "szin-idozito-2", "szin-idozito-3"] {
-        if idozito_proba(nev)? {
+        // egy szálon a Slint felülete csak egyszer indítható, ezért minden kör saját szálon fut
+        let kor = std::thread::spawn(move || idozito_proba(nev));
+        if kor.join().map_err(|_| format!("a kör elbukott: {nev}"))?? {
             return Ok(());
         }
     }
@@ -306,6 +308,8 @@ fn a_sav_nyolc_masodperc_utan_eltunik_es_a_haladas_nem_inditja_ujra_az_idozitot(
 fn idozito_proba(nev: &str) -> Result<bool, String> {
     const HATAR: Duration = Duration::from_secs(8);
     let (mut p, kapu) = szinproba(nev, &[26, 51])?;
+    // a sáv időzítője ennél később, de a próba észlelésénél (`kezdet`) korábban indul
+    let sav_elott = Instant::now();
     szinkeresest_ir(&mut p);
     var_megallasra(&mut p, &kapu)?;
     var_amig(&mut p, "a sáv", |p| sav(p) == mondat(25, 65))?;
@@ -313,7 +317,7 @@ fn idozito_proba(nev: &str) -> Result<bool, String> {
 
     pihen(&mut p, kezdet + Duration::from_secs(5));
     let otnel = sav(&p);
-    if otnel != mondat(25, 65) && kezdet.elapsed() >= HATAR {
+    if otnel != mondat(25, 65) && sav_elott.elapsed() >= HATAR {
         kapu.tovabb()?;
         var_megallasra(&mut p, &kapu)?;
         kapu.tovabb()?;
@@ -324,7 +328,7 @@ fn idozito_proba(nev: &str) -> Result<bool, String> {
     kapu.tovabb()?;
     var_megallasra(&mut p, &kapu)?;
     var_amig(&mut p, "a friss szám", |p| {
-        sav(p) == mondat(50, 65) || kezdet.elapsed() >= HATAR
+        sav(p) == mondat(50, 65) || (sav(p).is_empty() && sav_elott.elapsed() >= HATAR)
     })?;
     if sav(&p) != mondat(50, 65) {
         kapu.tovabb()?;

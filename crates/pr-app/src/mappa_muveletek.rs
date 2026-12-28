@@ -165,6 +165,17 @@ impl IroSzalak {
         self.0.retain(|iro| !iro.is_finished());
         self.0.push(szal);
     }
+
+    /// Az írás a korábban indítottak befejezése után, a kérések sorrendjében fut.
+    pub(crate) fn sorban(&mut self, iras: impl FnOnce() + Send + 'static) {
+        let korabbiak = std::mem::take(&mut self.0);
+        self.0.push(std::thread::spawn(move || {
+            for szal in korabbiak {
+                let _ = szal.join();
+            }
+            iras();
+        }));
+    }
 }
 
 impl Drop for IroSzalak {

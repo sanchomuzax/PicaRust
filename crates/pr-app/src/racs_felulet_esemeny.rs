@@ -1,5 +1,6 @@
 //! A felület szálának eseménysora: amit a rács, a menük és a párbeszédek a kezelőnek küldenek.
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 
 pub(crate) enum FeluletiEsemeny {
@@ -30,6 +31,8 @@ pub(crate) enum FeluletiEsemeny {
     ImportUtaniUjratoltes(PathBuf, Vec<PathBuf>),
     LeirasSzerkesztve(usize, String),
     CsillagozottakKijelolese,
+    /// Saját csillagírás után: a kép új állapota; a csillagra szűrt nézet ehhez igazodik (#987).
+    CsillagValtozott(HashMap<PathBuf, bool>),
     /// A rácsból mappára húzott kép (a lenyomott kép és a célmappa, #548).
     AthelyezesKerelem(usize, PathBuf),
     /// Válasz az áthelyezés párbeszédére (`AthelyezesAllapot.valasz`).
@@ -67,6 +70,8 @@ pub(crate) enum FeluletiEsemeny {
     TulajdonsagokKapcsol,
     /// Egy mappába a program új képeket írt: a figyelő olvassa újra (poszter, #929).
     MappaUjraolvasas(PathBuf),
+    /// A képtálca kérése vagy háttérszálának válasza (#967).
+    Talca(crate::keptalca::felulet::TalcaEsemeny),
 }
 
 /// A gumikeret állása: mappa, két sarok (x1, y1, x2, y2) rácskoordinátában, Ctrl, Shift, felengedés.

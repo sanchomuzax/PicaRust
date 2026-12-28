@@ -699,3 +699,77 @@ fn effekt_felulethuseg_a_negy_fulon() -> Result<(), String> {
     .join()
     .map_err(|_| "a tesztszál pánikolt".to_owned())?
 }
+
+/// A fülsáv jobb vége a PicasaPy képével; a pont szűk környezetét külön is méri, mert a
+/// hiányzó pont a teljes kivágásnak csak 1%-a.
+fn ful_jelolese_picasapy_szerint(p: &mut Proba, nev: &str) -> Result<(), String> {
+    // az első fülön nincs effektcsempe, ezért elég a kattintás
+    let (x, y) = ful_kozep(0);
+    p.kattint(x, y);
+    p.kezelo.utem(&p.app);
+    egeret_ravisz(p, 600.0, 500.0);
+    let ut = picasapy_referencia_fajl(&format!("picasapy-effektfulek/picasapy-ful-{nev}.png"))?;
+    let picasapy = image::open(ut).map_err(|h| h.to_string())?.into_rgb8();
+    let kep = p.rajzol();
+    for (resz, (x, y, szel, mag), hatar) in
+        [("sav", (0, 0, 102, 33), 168), ("pont", (82, 4, 12, 12), 8)]
+    {
+        let vag = |k: &RgbImage, dx: u32, dy: u32| {
+            image::imageops::crop_imm(k, dx + x, dy + y, szel, mag).to_image()
+        };
+        let elteres = kepek_osszevetese(&vag(&kep, 185, 81), &vag(&picasapy, 0, 0), 64)?;
+        let sor = format!(
+            "FELULETHUSEG: regi-effektek-ful-{nev}-{resz} terulet={},{},{szel}x{mag} kuszob=64 eltero={}/{}\n",
+            185 + x,
+            81 + y,
+            elteres.eltero_pixel,
+            elteres.osszes_pixel
+        );
+        std::io::stdout()
+            .write_all(sor.as_bytes())
+            .map_err(|h| h.to_string())?;
+        assert!(elteres.eltero_pixel <= hatar, "{sor}");
+    }
+    Ok(())
+}
+
+#[test]
+fn regi_effekt_zold_pontja_a_hatodik_fulon() -> Result<(), String> {
+    let (alap, foto) = egy_kepes_album("1008-regi-jelzes")?;
+    let album = alap.0.join("album");
+    let kepek = vec![foto];
+    std::thread::spawn(move || -> Result<(), String> {
+        let mut p = Proba::uj(&album, &kepek)?;
+        megnyit(&mut p)?;
+        p.ablak.set_size(PhysicalSize::new(1000, 680));
+        // a zöld pont közepe a hatodik fül jobb felső sarkában
+        let pont = |p: &mut Proba| {
+            p.kezelo.utem(&p.app);
+            p.rajzol().get_pixel(273, 91).0
+        };
+        assert!(!p.app.global::<EffektAllapot>().get_regi_jelzes());
+        assert_ne!(pont(&mut p), [0x3b, 0x8f, 0x00], "üres láncnál nincs pont");
+        ful_jelolese_picasapy_szerint(&mut p, "jeloletlen")?;
+
+        // a hatodik fül régi csempéje valódi kattintással a láncba kerül
+        fulre(&mut p, 5)?;
+        assert_eq!(csempek(&p).len(), 25);
+        kattint_csempe(&mut p, 6);
+        assert_eq!(lanc(&p), "autobacklight=1;");
+        assert_eq!(pont(&mut p), [0x3b, 0x8f, 0x00], "a zöld pont látszik");
+        assert!(p.app.global::<EffektAllapot>().get_regi_jelzes());
+        ful_jelolese_picasapy_szerint(&mut p, "jelolt")?;
+
+        // a mérés az első fülre váltott, a Visszavonás gomb helye fülenként más
+        fulre(&mut p, 5)?;
+        // visszavonás után a pont eltűnik
+        let undo_y = undo_sor_kozep(&p);
+        p.kattint(73.0, undo_y);
+        assert_eq!(lanc(&p), "");
+        assert_ne!(pont(&mut p), [0x3b, 0x8f, 0x00], "visszavonva nincs pont");
+        assert!(!p.app.global::<EffektAllapot>().get_regi_jelzes());
+        Ok(())
+    })
+    .join()
+    .map_err(|_| "a tesztszál pánikolt".to_owned())?
+}

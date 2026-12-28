@@ -22,12 +22,17 @@ pub enum KeresoKeres {
     Mappak(Vec<Mappa>),
     /// Az állapotsor adatainak kérése az addig átadott mappaállapot indexéből.
     AllapotAdatok,
+    /// A program saját csillagírása: a gyűjtött jellemzők az index frissülése előtt is követik.
+    Csillagok(HashMap<PathBuf, bool>),
     /// Egy mappa áthelyezése (#937): az index útvonalai átíródnak, majd a `nyugta` jelez.
     Athelyezes {
         regi: PathBuf,
         uj: PathBuf,
         nyugta: Sender<()>,
     },
+    /// Egy kép felirata változott: a kereshető szövege frissül, mielőtt a következő keresés
+    /// lefut (#1024).
+    KepSzovege(PathBuf),
     /// A keresősáv állapota; a válasz ugyanezzel a sorszámmal jön.
     Szures {
         sorszam: u64,
@@ -49,6 +54,23 @@ struct Konyvtar {
     kepek: Vec<SzurhetoKep>,
     jellemzok: HashMap<PathBuf, KepJellemzok>,
     masodpeldanyok_gyujtve: bool,
+}
+
+impl Konyvtar {
+    fn csillagok_beallit(&mut self, uj: &HashMap<PathBuf, bool>) {
+        let mut kulcsok = HashMap::new();
+        for (ut, &csillag) in uj {
+            if let Some(jellemzok) = self.jellemzok.get_mut(ut) {
+                jellemzok.csillag = csillag;
+                kulcsok.insert(kulcs(ut), csillag);
+            }
+        }
+        for kep in &mut self.kepek {
+            if let Some(&csillag) = kulcsok.get(&(kep.mappa.clone(), kep.nev.clone())) {
+                kep.jellemzok.csillag = csillag;
+            }
+        }
+    }
 }
 
 struct Kereso {
@@ -78,6 +100,18 @@ impl Kereso {
                 match keres {
                     KeresoKeres::Mappak(uj) => mappak = Some(uj),
                     KeresoKeres::AllapotAdatok => adatkeresek += 1,
+                    KeresoKeres::KepSzovege(foto) => {
+                        // a korábban küldött állapot új képet is hozhat: előbb az íródik be
+                        if let Some(korabbi) = mappak.take() {
+                            self.utolso_frissites_hibas = !self.frissit(&korabbi);
+                        }
+                        self.kep_szovege(&foto);
+                    }
+                    KeresoKeres::Csillagok(uj) => {
+                        if let Some(konyvtar) = &mut self.konyvtar {
+                            konyvtar.csillagok_beallit(&uj);
+                        }
+                    }
                     KeresoKeres::Athelyezes { regi, uj, nyugta } => {
                         // a korábban küldött, még a régi utakról szóló állapot előbb íródik be
                         if let Some(korabbi) = mappak.take() {
@@ -135,6 +169,16 @@ impl Kereso {
             return false;
         }
         true
+    }
+
+    fn kep_szovege(&mut self, foto: &Path) {
+        let _sor = index_sor::sorra_var(&self.index_ut);
+        if let Err(hiba) = self
+            .index()
+            .and_then(|index| index.kep_szoveget_frissit(foto))
+        {
+            naplo(&format!("a felirat nem kerult az indexbe: {hiba}"));
+        }
     }
 
     fn athelyez(&mut self, regi: &Path, uj: &Path) {

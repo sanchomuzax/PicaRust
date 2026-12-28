@@ -612,6 +612,7 @@ fn a_kilepes_a_konyvtarba_visszalepes_es_a_mappanezet_tetelei_tartoznak_mukodo_k
         "menuEditCopyEffects",
         "menuEditPasteEffects",
         "select-all",
+        "select-starred",
         "menuEditInvertSelection",
         "c-lear-selection",
         "menuViewLibraryView",

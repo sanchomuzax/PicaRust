@@ -22,13 +22,17 @@ mod lelet;
 #[path = "csoportos_panel_tesztek.rs"]
 mod panel_kep;
 const SZOVEG: &str = "text=1;139;9;Nyaralás;Liberation Sans;0.300000,0.600000,0.033333,0.000000;v1,4294967295,4278190080,128.000000,1.000000,0.000000,1.000000,400,0,49152;;";
-fn utemek(proba: &mut Proba, db: usize) {
+pub(super) fn utemek(proba: &mut Proba, db: usize) {
     for _ in 0..db {
         slint::platform::update_timers_and_animations();
         proba.kezelo.utem(&proba.app);
     }
 }
-fn var(proba: &mut Proba, mit: &str, mut feltetel: impl FnMut(&Proba) -> bool) -> Eredmeny {
+pub(super) fn var(
+    proba: &mut Proba,
+    mit: &str,
+    mut feltetel: impl FnMut(&Proba) -> bool,
+) -> Eredmeny {
     let veg = Instant::now() + Duration::from_secs(20);
     while !feltetel(proba) {
         if Instant::now() > veg {
@@ -74,7 +78,7 @@ fn felulettel(nev: &str) -> Result<(Proba, Tar, PathBuf, super::Orzo), String> {
     Ok((proba, tar, mappa, orzo))
 }
 /// Szerkesztővel és a csoportos műveletekkel bekötött felület a megadott könyvtáron.
-fn indit_proba(gyorstar: &Path, lib: &Path) -> Result<(Proba, super::Orzo), String> {
+pub(super) fn indit_proba(gyorstar: &Path, lib: &Path) -> Result<(Proba, super::Orzo), String> {
     let mut proba = Proba::uj_szerkesztovel(680, None)?;
     let munkak = Arc::clone(&proba.kezelo.munkak);
     *proba.kezelo.allapot.borrow_mut() = Allapot::uj(4, munkak);

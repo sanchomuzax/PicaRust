@@ -29,7 +29,8 @@ Használat:
         --munka .tmp/picasapy-effektfulek \
         --kimenet crates/pr-app/referencia/picasapy-effektfulek
 
-Csak a 6. fül alsó állapotának méréséhez add meg a `--csak-hatodik-alul` kapcsolót.
+Csak a 6. fül alsó állapotának méréséhez add meg a `--csak-hatodik-alul` kapcsolót,
+a 6. fül zöld pontjához (#1008) a `--csak-jelolt` kapcsolót.
 """
 
 from __future__ import annotations
@@ -295,6 +296,24 @@ def _hatodik_ful_alja(qt_app, ablak, panel, cel: Path) -> None:
     qt_app.processEvents()
 
 
+def _jelolt_ful(qt_app, ablak, edit, kimenet: Path) -> None:
+    """A fülsáv jobb vége a 6. fül zöld pontjával és nélküle (#1008)."""
+    ful = _elem(ablak, "editTabEffects4")
+    x, y, szel, mag = _geometria(ful)
+    resz = (x - 48, y - 4, szel + 56, mag + 8)
+    racs._var_allando_kepre(qt_app, ablak).copy(*resz).save(
+        str(kimenet / "picasapy-ful-jeloletlen.png")
+    )
+    edit.applyEffect("autobacklight")
+    _varj(qt_app, lambda: bool(ful.property("marked")))
+    racs._var_allando_kepre(qt_app, ablak).copy(*resz).save(
+        str(kimenet / "picasapy-ful-jelolt.png")
+    )
+    (kimenet / "jelolt.txt").write_text(
+        f"kivagas {' '.join(map(str, resz))}\nlanc {edit.effectChain}\n", encoding="utf-8"
+    )
+
+
 def nevtar_kiir(cel: Path) -> None:
     """A Visszavonás felirat teljes névtára a futó (magyar) felület fordítójával."""
     from picasapy.app.edit_action_names import ACTION_LABELS, action_label
@@ -343,7 +362,11 @@ def minta_keszit(cel: Path) -> None:
 
 
 def kepeket_keszit(
-    picasapy: Path, munka: Path, kimenet: Path, csak_hatos_alul: bool = False
+    picasapy: Path,
+    munka: Path,
+    kimenet: Path,
+    csak_hatos_alul: bool = False,
+    csak_jelolt: bool = False,
 ) -> None:
     kimenet.mkdir(parents=True, exist_ok=True)
     minta = kimenet / "minta.jpg"
@@ -381,6 +404,9 @@ def kepeket_keszit(
             edit.beginEdit(modell.idAt(0), modell.filePathAt(0))
         _varj(qt_app, lambda: bool(edit._photo_id))
         panel = ablak.findChild(QObject, "viewerEditorPanel")
+        if csak_jelolt:
+            _jelolt_ful(qt_app, ablak, edit, kimenet)
+            return
         if csak_hatos_alul:
             _hatodik_ful_alja(
                 qt_app, ablak, panel, kimenet / "picasapy-effektful-6-alul.png"
@@ -536,6 +562,7 @@ def main() -> int:
     )
     parser.add_argument("--munka", required=True, type=Path)
     parser.add_argument("--csak-hatodik-alul", action="store_true")
+    parser.add_argument("--csak-jelolt", action="store_true")
     parser.add_argument(
         "--kimenet",
         type=Path,
@@ -549,6 +576,7 @@ def main() -> int:
         args.munka.resolve(),
         args.kimenet.resolve(),
         args.csak_hatodik_alul,
+        args.csak_jelolt,
     )
     return 0
 

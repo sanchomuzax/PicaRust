@@ -31,6 +31,7 @@ use crate::{AppWindow, HibasavAllapot, MentesAllapot};
 
 #[path = "mentes_eredeti_felulet_vissza.rs"]
 mod vissza;
+pub(crate) use vissza::os_reszlet;
 use vissza::VisszaMuvelet;
 
 /// A PicasaPy `confirm/DoNotAskFileSave/remember` kulcsa.

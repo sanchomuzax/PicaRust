@@ -12,6 +12,8 @@ export global HelyiMenuAllapot {
     in property <int> panel: -1;
     in property <length> x;
     in property <length> y;
+    // a tálca „Albumhoz adás” menüje a gombja fölé nyílik (#967)
+    in property <bool> felfele: false;
     // a Megjelenítés és szerkesztés célképének sorszáma, a menü megnyitásakor dől el
     in-out property <int> kep: -1;
     // a jobb kattintott kép sorszáma (a Társítás célja)
@@ -67,7 +69,8 @@ export component HelyiMenuReteg inherits Rectangle {
         // a mutatótól jobbra le; ha nem fér ki, balra, illetve feljebb
         MenuLenyilo {
             x: HelyiMenuAllapot.x + self.width <= root.width ? HelyiMenuAllapot.x : max(0px, HelyiMenuAllapot.x - self.width);
-            y: max(0px, min(HelyiMenuAllapot.y, root.height - self.height));
+            y: HelyiMenuAllapot.felfele ? max(0px, HelyiMenuAllapot.y - self.height)
+                : max(0px, min(HelyiMenuAllapot.y, root.height - self.height));
             panel: HelyiMenuAllapot.panel;
             szint: 1;
             max-magassag: root.height;

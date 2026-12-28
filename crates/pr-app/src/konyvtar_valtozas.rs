@@ -12,7 +12,7 @@ use crate::valtozas_alkalmaz::{self, NezoEredmeny, NezoTeendo};
 use crate::AppWindow;
 use pr_scan::{Lathatosag, Valtozasok};
 use slint::{ComponentHandle, Image};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::time::Instant;
@@ -511,6 +511,29 @@ impl Kezelo {
         self.kuldd_borito_munkakat();
     }
 
+    /// A csillagra szűrt nézet a saját írás után azonnal követi a csillagot (PicasaPy
+    /// `_refresh_view`): a keresés újraszűr, a Csillagozott képek albumból a levett csillagú kép
+    /// kiesik. A teljes albumlistát a figyelő következő olvasása hozza.
+    pub(super) fn csillag_valtozott(&mut self, app: &AppWindow, uj: &HashMap<PathBuf, bool>) {
+        self.kereses.borrow_mut().csillagok_valtoztak(uj);
+        let levett: HashSet<&Path> = uj
+            .iter()
+            .filter(|(_, csillag)| !**csillag)
+            .map(|(ut, _)| ut.as_path())
+            .collect();
+        if levett.is_empty() {
+            return;
+        }
+        let nezet = {
+            let mut oldalsav = self.oldalsav_kezelo.borrow_mut();
+            oldalsav.albumok.csillag_levetele(app, &levett);
+            oldalsav.albumok.nezet()
+        };
+        if let Some(nezet) = nezet {
+            self.album_nezetet_frissit(app, &nezet);
+        }
+    }
+
     /// Csak akkor cseréli az album-rácsot, ha a képei megváltoztak.
     pub(super) fn album_nezetet_frissit(&mut self, app: &AppWindow, nezet: &[Mappa]) {
         if !self.ugyanazok_a_kepek(nezet) {
@@ -553,6 +576,8 @@ impl Kezelo {
             .allapot
             .borrow_mut()
             .kijeloles_frissit(self.kijeloles.kijelolt());
+        let (megszunt, modosult) = (&valtozasok.megszunt_kepek, &valtozasok.modosult_kepek);
+        crate::keptalca::felulet::konyvtar_valtozott(app, megszunt, modosult);
         // a kép helyi menüje a megmaradt kijelöléssel számoljon (#357)
         self.kijeloles_kozzetetele(app);
         if alkalmazas.racs_frissult || mas_kepek {

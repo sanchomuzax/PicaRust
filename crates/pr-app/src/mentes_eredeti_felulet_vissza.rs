@@ -72,7 +72,7 @@ fn reszlet(ut: &Path, hiba: &VisszaHiba) -> String {
 
 /// A PicasaPy `OSError` alakja: `[Errno N] szöveg: 'út'`. Windowson a kód Win32-kód, nem errno,
 /// ezért ott a rendszer szövege elég.
-fn os_reszlet(kod: i32, szoveg: &str, ut: &Path, windows: bool) -> String {
+pub(crate) fn os_reszlet(kod: i32, szoveg: &str, ut: &Path, windows: bool) -> String {
     let vege = format!(" (os error {kod})");
     let szoveg = szoveg.strip_suffix(&vege).unwrap_or(szoveg);
     let errno = if windows {

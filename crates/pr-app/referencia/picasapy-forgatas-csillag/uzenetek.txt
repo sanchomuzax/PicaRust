@@ -1,0 +1,16 @@
+uzenet|video_es_kep|ctrl+r|Egy vagy több képet nem lehetett elforgatni a fájltípus miatt.
+uzenet|video_tukrozes|ctrl+shift+h|Egy vagy több képet nem lehetett elforgatni a fájltípus miatt.
+uzenet|nincs_kijeloles|ctrl+r|Ki kell jelölnie képeket a forgatáshoz.
+uzenet|nincs_kijeloles|ctrl+shift+h|Ki kell jelölnie képeket a forgatáshoz.
+engedely|video_kijelolve|contextMenuRotateRight|True
+engedely|video_kijelolve|contextMenuRotateLeft|True
+engedely|video_kijelolve|contextMenuAddToStarredPhotos|True
+vedett|1_kep|ctrl+r|hibasav=False
+vedett|1_kep|ctrl+shift+h|hibasav=False
+vedett|1_kep|f4|hibasav=True
+vedett|2_kep|ctrl+r|hibasav=False
+vedett|2_kep|ctrl+shift+h|hibasav=False
+vedett|2_kep|f4|hibasav=False
+hibasav_szoveg|1_kep|f4|[Errno 13] Permission denied: '<MAPPA>/<TEMP>'
+hiba_ini_mappa|True
+hibasav_szoveg|1_kep_ini_mappa|f4|[Errno 21] Is a directory: '<MAPPA>/.picasa.ini'

@@ -14,7 +14,9 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # A fő ágon a futó ellenőrzés végigmegy (#1053): két külön jó változás együttes hibája csak itt
+  # látszik. A várakozók közül a legfrissebb marad, az a közben beolvadtakat is tartalmazza.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   CARGO_TERM_COLOR: always
@@ -76,7 +78,7 @@ jobs:
           echo "ORT_DYLIB_PATH=$RUNNER_TEMP/${nev}/lib/libonnxruntime.so" >> "$GITHUB_ENV"
 
       - name: Tesztek
-        run: cargo test --workspace --locked
+        run: cargo test --workspace --locked --no-fail-fast
 
       - name: A felület nélküli csomagok nem függnek a felülettől
         run: |
@@ -162,7 +164,7 @@ jobs:
         shell: bash
         run: |
           start=$(date +%s)
-          cargo test --workspace --locked
+          cargo test --workspace --locked --no-fail-fast
           echo "TESZT_MP=$(( $(date +%s) - start ))" >> "$GITHUB_ENV"
 
       - name: Release build (idő mérve)

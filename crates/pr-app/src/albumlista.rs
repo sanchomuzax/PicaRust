@@ -149,6 +149,15 @@ impl AlbumLista {
         &self.albumok
     }
 
+    /// A tálcából felvett tagok az újraolvasásig is beleszámítanak a listába (#967).
+    pub(crate) fn tagokat_felvesz(&mut self, azonosito: &str, utak: &[PathBuf]) {
+        if let Some(sor) = self.albumok.iter_mut().find(|sor| sor.token == azonosito) {
+            let mut megvan: HashSet<PathBuf> = sor.tagok.iter().cloned().collect();
+            let ujak = utak.iter().filter(|ut| megvan.insert((*ut).clone()));
+            sor.tagok.extend(ujak.cloned().collect::<Vec<_>>());
+        }
+    }
+
     /// Az új üres album sora a többi album közé kerül, a neve szerinti
     /// helyre (#602). A lista új olvasása is ezt a helyet adja.
     pub(crate) fn uj_ures_album(&mut self, azonosito: String, nev: Option<String>) {
@@ -182,6 +191,15 @@ impl AlbumLista {
             if !self.albumok.iter().any(|sor| &sor.token == azonosito) {
                 self.uj_ures_album(azonosito.clone(), nev.clone());
             }
+        }
+        self
+    }
+
+    /// Ugyanez a lista, a megadott képek nélkül a Csillagozott képek albumban.
+    pub(crate) fn csillag_nelkul(mut self, kepek: &HashSet<&Path>) -> Self {
+        let csillagozott = |sor: &&mut AlbumSor| sor.tipus == AlbumSorTipus::Csillagozott;
+        for sor in self.albumok.iter_mut().filter(csillagozott) {
+            sor.tagok.retain(|ut| !kepek.contains(ut.as_path()));
         }
         self
     }

@@ -1,8 +1,10 @@
 use std::collections::HashSet;
 
-use rusqlite::{params, Connection};
+use rusqlite::{params, params_from_iter, Connection};
 
 use crate::{kep_lista, lekerdezesi_hiba, szin_gyorsitar, ut_bajtok, ut_betoltes, Hiba, KepSor};
+
+mod kep_szovege;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct KeresesiSzo {
@@ -149,7 +151,12 @@ pub(super) fn keres(kapcsolat: &Connection, kereses: &str) -> Result<Vec<KepSor>
         )?
         .into_iter()
         .for_each(|kep| kep_egyedive_fuz(&mut kepek, &mut szerepelt, kep));
-    } else if !csak_cimke {
+    } else if csak_cimke {
+        // a tag: előtag csak a címke mezőkre szűkít, ahogy a PicasaPy
+        fts_kep_lista(kapcsolat, &kulcsszo_fts_kereses(&pozitiv))?
+            .into_iter()
+            .for_each(|kep| kep_egyedive_fuz(&mut kepek, &mut szerepelt, kep));
+    } else {
         let fts_kereses = fts_prefix_kereses(&pozitiv);
         fts_kep_lista(kapcsolat, &fts_kereses)?
             .into_iter()
@@ -165,14 +172,34 @@ pub(super) fn keres(kapcsolat: &Connection, kereses: &str) -> Result<Vec<KepSor>
             .into_iter()
             .for_each(|kep| kep_egyedive_fuz(&mut kepek, &mut szerepelt, kep));
         }
+
+        let albumok = albumok_keresese(kapcsolat, &pozitiv, true)?;
+        album_kepek(kapcsolat, &albumok)?
+            .into_iter()
+            .for_each(|kep| kep_egyedive_fuz(&mut kepek, &mut szerepelt, kep));
+
+        datum_kepek(kapcsolat, &pozitiv)?
+            .into_iter()
+            .for_each(|kep| kep_egyedive_fuz(&mut kepek, &mut szerepelt, kep));
     }
 
-    if !csak_cimke && !kizart.is_empty() {
-        let kizart_mappak = mappak_keresese(kapcsolat, &kizart, false)?;
+    if !kizart.is_empty() {
         let mut kizart_kepek = HashSet::new();
         for szo in &kizart {
-            let fts_kereses = fts_prefix_kereses(std::slice::from_ref(szo));
+            let egy = std::slice::from_ref(szo);
+            let fts_kereses = if csak_cimke {
+                kulcsszo_fts_kereses(egy)
+            } else {
+                fts_prefix_kereses(egy)
+            };
             kizart_kepek.extend(fts_kep_utak(kapcsolat, &fts_kereses)?);
+        }
+        let mut kizart_mappak = HashSet::new();
+        if !csak_cimke {
+            kizart_mappak = mappak_keresese(kapcsolat, &kizart, false)?;
+            let albumok = albumok_keresese(kapcsolat, &kizart, false)?;
+            kizart_kepek.extend(album_kep_utak(kapcsolat, &albumok)?);
+            kizart_kepek.extend(datum_kep_utak(kapcsolat, &kizart)?);
         }
         kepek.retain(|kep| {
             !kizart_kepek.contains(&ut_bajtok(&kep.ut))
@@ -247,6 +274,147 @@ fn fts_kep_utak(kapcsolat: &Connection, kereses: &str) -> Result<HashSet<Vec<u8>
         .collect::<Result<HashSet<_>, _>>()
         .map_err(lekerdezesi_hiba)?;
     Ok(utak)
+}
+
+fn kulcsszo_fts_kereses(szavak: &[KeresesiSzo]) -> String {
+    szavak
+        .iter()
+        .map(|szo| {
+            let elotag = format!("\"{}\"*", szo.szoveg.replace('"', "\"\""));
+            format!("(keywords_ini : {elotag} OR keywords_iptc : {elotag})")
+        })
+        .collect::<Vec<_>>()
+        .join(" AND ")
+}
+
+/// A felvételi dátum előtagja: év, év:hónap vagy év:hónap:nap alak, ahogy a PicasaPy.
+fn datum_szo(szo: &str) -> bool {
+    let reszek = szo.split(':').collect::<Vec<_>>();
+    (1..=3).contains(&reszek.len())
+        && reszek.iter().enumerate().all(|(index, resz)| {
+            let hatar = if index == 0 { 4 } else { 2 };
+            !resz.is_empty()
+                && resz.len() <= hatar
+                && resz.bytes().all(|bajt| bajt.is_ascii_digit())
+        })
+}
+
+fn datum_kepek(kapcsolat: &Connection, pozitiv: &[KeresesiSzo]) -> Result<Vec<KepSor>, Hiba> {
+    let mut kepek = Vec::new();
+    for (index, szo) in pozitiv.iter().enumerate() {
+        if !datum_szo(&szo.szoveg) {
+            continue;
+        }
+        let tobbi = pozitiv
+            .iter()
+            .enumerate()
+            .filter(|(masik, _)| *masik != index)
+            .map(|(_, szo)| szo.clone())
+            .collect::<Vec<_>>();
+        let minta = format!("{}%", szo.szoveg);
+        let alap = "SELECT ut, mappa, meret, mtime_ns FROM kepek \
+                    WHERE replace(substr(taken_at, 1, 10), '-', ':') LIKE ?1";
+        let talalatok = if tobbi.is_empty() {
+            kep_lista(kapcsolat, alap, params![minta])?
+        } else {
+            kep_lista(
+                kapcsolat,
+                &format!(
+                    "{alap} AND id IN (SELECT rowid FROM kepek_keresesi_fts \
+                     WHERE kepek_keresesi_fts MATCH ?2)"
+                ),
+                params![minta, fts_prefix_kereses(&tobbi)],
+            )?
+        };
+        kepek.extend(talalatok);
+    }
+    Ok(kepek)
+}
+
+fn datum_kep_utak(
+    kapcsolat: &Connection,
+    kizart: &[KeresesiSzo],
+) -> Result<HashSet<Vec<u8>>, Hiba> {
+    let mut utak = HashSet::new();
+    for szo in kizart.iter().filter(|szo| datum_szo(&szo.szoveg)) {
+        let mut statement = kapcsolat
+            .prepare(
+                "SELECT ut FROM kepek \
+                 WHERE replace(substr(taken_at, 1, 10), '-', ':') LIKE ?1",
+            )
+            .map_err(lekerdezesi_hiba)?;
+        let sorok = statement
+            .query_map(params![format!("{}%", szo.szoveg)], |sor| {
+                sor.get::<_, Vec<u8>>(0)
+            })
+            .map_err(lekerdezesi_hiba)?;
+        for sor in sorok {
+            utak.insert(sor.map_err(lekerdezesi_hiba)?);
+        }
+    }
+    Ok(utak)
+}
+
+fn albumok_keresese(
+    kapcsolat: &Connection,
+    keresesi_szavak: &[KeresesiSzo],
+    minden_szo_egyezzen: bool,
+) -> Result<HashSet<String>, Hiba> {
+    let mut statement = kapcsolat
+        .prepare("SELECT token, nev FROM albumok_kereses WHERE nev IS NOT NULL")
+        .map_err(lekerdezesi_hiba)?;
+    let sorok = statement
+        .query_map([], |sor| {
+            Ok((sor.get::<_, String>(0)?, sor.get::<_, String>(1)?))
+        })
+        .map_err(lekerdezesi_hiba)?;
+    let mut talalatok = HashSet::new();
+    for sor in sorok {
+        let (token, nev) = sor.map_err(lekerdezesi_hiba)?;
+        let szavak = normalizal_keresest(&nev)
+            .into_iter()
+            .map(|szo| szo.szoveg)
+            .collect::<Vec<_>>();
+        let illeszkedik = |keresesi_szo: &KeresesiSzo| {
+            szavak
+                .iter()
+                .any(|szo| szo.starts_with(&keresesi_szo.szoveg))
+        };
+        let talalat = if minden_szo_egyezzen {
+            !keresesi_szavak.is_empty() && keresesi_szavak.iter().all(illeszkedik)
+        } else {
+            keresesi_szavak.iter().any(illeszkedik)
+        };
+        if talalat {
+            talalatok.insert(token);
+        }
+    }
+    Ok(talalatok)
+}
+
+fn album_kepek(kapcsolat: &Connection, tokenek: &HashSet<String>) -> Result<Vec<KepSor>, Hiba> {
+    if tokenek.is_empty() {
+        return Ok(Vec::new());
+    }
+    let helyek = vec!["?"; tokenek.len()].join(",");
+    kep_lista(
+        kapcsolat,
+        &format!(
+            "SELECT ut, mappa, meret, mtime_ns FROM kepek \
+             WHERE ut IN (SELECT ut FROM kep_albumok WHERE token IN ({helyek}))"
+        ),
+        params_from_iter(tokenek.iter()),
+    )
+}
+
+fn album_kep_utak(
+    kapcsolat: &Connection,
+    tokenek: &HashSet<String>,
+) -> Result<HashSet<Vec<u8>>, Hiba> {
+    Ok(album_kepek(kapcsolat, tokenek)?
+        .into_iter()
+        .map(|kep| ut_bajtok(&kep.ut))
+        .collect())
 }
 
 fn mappak_keresese(
@@ -404,5 +572,146 @@ mod tesztek {
     fn cimke_csak_a_tag_elotagot_allitja_be() {
         assert!(cimke_csak("  TAG:ávíz"));
         assert!(!cimke_csak("címke:ávíz"));
+    }
+
+    #[test]
+    fn datum_szo_alakot_ellenoriz() {
+        assert!(super::datum_szo("2024"));
+        assert!(super::datum_szo("2024:7"));
+        assert!(super::datum_szo("2024:07:15"));
+        assert!(!super::datum_szo("20245"));
+        assert!(!super::datum_szo("2024:123"));
+        assert!(!super::datum_szo("river"));
+        assert!(!super::datum_szo("2024:"));
+    }
+
+    fn proba_adatbazis() -> Result<rusqlite::Connection, crate::Hiba> {
+        let kapcsolat = rusqlite::Connection::open_in_memory().map_err(crate::lekerdezesi_hiba)?;
+        kapcsolat
+            .execute_batch(
+                "CREATE TABLE mappak (ut BLOB PRIMARY KEY);
+                 CREATE TABLE kepek (id INTEGER PRIMARY KEY, ut BLOB, mappa BLOB,
+                     meret INTEGER, mtime_ns INTEGER, taken_at TEXT);
+                 CREATE VIRTUAL TABLE kepek_keresesi_fts USING fts5(
+                     nev, caption_ini, keywords_ini, caption_iptc, keywords_iptc);
+                 CREATE TABLE albumok_kereses (token TEXT PRIMARY KEY, nev TEXT);
+                 CREATE TABLE kep_albumok (ut BLOB, token TEXT,
+                     PRIMARY KEY (ut, token));",
+            )
+            .map_err(crate::lekerdezesi_hiba)?;
+        // a próbakép sorai: azonosító, út, felirat és címke ini-ből, felirat és címke
+        // a képfájlból, felvételi idő
+        type ProbaKep = (
+            i64,
+            &'static str,
+            Option<&'static str>,
+            Option<&'static str>,
+            Option<&'static str>,
+            Option<&'static str>,
+            &'static str,
+        );
+        let kepek: [ProbaKep; 3] = [
+            (
+                1,
+                "/m/a.jpg",
+                Some("Balatoni naplemente"),
+                Some("víz,part"),
+                None,
+                None,
+                "2024-07-15T10:00:00",
+            ),
+            (
+                2,
+                "/m/b.jpg",
+                None,
+                None,
+                Some("Hegyi túra"),
+                Some("[\"csúcs\"]"),
+                "2023-01-02T10:00:00",
+            ),
+            (
+                3,
+                "/m/c.jpg",
+                Some("Balatoni emlék"),
+                None,
+                None,
+                None,
+                "2022-05-01T10:00:00",
+            ),
+        ];
+        for (id, ut, caption_ini, keywords_ini, caption_iptc, keywords_iptc, taken_at) in kepek {
+            kapcsolat
+                .execute(
+                    "INSERT INTO kepek VALUES (?1, ?2, ?3, 1, 1, ?4)",
+                    rusqlite::params![
+                        id,
+                        crate::ut_bajtok(std::path::Path::new(ut)),
+                        crate::ut_bajtok(std::path::Path::new("/m")),
+                        taken_at
+                    ],
+                )
+                .map_err(crate::lekerdezesi_hiba)?;
+            kapcsolat
+                .execute(
+                    "INSERT INTO kepek_keresesi_fts (rowid, nev, caption_ini, keywords_ini, caption_iptc, keywords_iptc) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                    rusqlite::params![
+                        id,
+                        ut,
+                        caption_ini,
+                        keywords_ini,
+                        caption_iptc,
+                        keywords_iptc
+                    ],
+                )
+                .map_err(crate::lekerdezesi_hiba)?;
+        }
+        kapcsolat
+            .execute(
+                "INSERT INTO mappak VALUES (?1)",
+                [crate::ut_bajtok(std::path::Path::new("/m"))],
+            )
+            .map_err(crate::lekerdezesi_hiba)?;
+        kapcsolat
+            .execute_batch("INSERT INTO albumok_kereses VALUES ('t1', 'Családi nyaralás')")
+            .map_err(crate::lekerdezesi_hiba)?;
+        kapcsolat
+            .execute(
+                "INSERT INTO kep_albumok VALUES (?1, 't1')",
+                [crate::ut_bajtok(std::path::Path::new("/m/c.jpg"))],
+            )
+            .map_err(crate::lekerdezesi_hiba)?;
+        Ok(kapcsolat)
+    }
+
+    fn talalat_nevek(kereses: &str) -> Result<Vec<String>, crate::Hiba> {
+        let kapcsolat = proba_adatbazis()?;
+        Ok(super::keres(&kapcsolat, kereses)?
+            .into_iter()
+            .map(|kep| kep.ut.to_string_lossy().into_owned())
+            .collect())
+    }
+
+    #[test]
+    fn keres_feliratban_cimkeben_albumban_es_datumban() -> Result<(), crate::Hiba> {
+        assert_eq!(talalat_nevek("naplemente")?, ["/m/a.jpg"]);
+        assert_eq!(talalat_nevek("túra")?, ["/m/b.jpg"]);
+        assert_eq!(talalat_nevek("csúcs")?, ["/m/b.jpg"]);
+        assert_eq!(talalat_nevek("tag:part")?, ["/m/a.jpg"]);
+        assert!(talalat_nevek("tag:naplemente")?.is_empty());
+        assert_eq!(talalat_nevek("2024")?, ["/m/a.jpg"]);
+        assert_eq!(talalat_nevek("2024:07")?, ["/m/a.jpg"]);
+        assert_eq!(talalat_nevek("2024 naplemente")?, ["/m/a.jpg"]);
+        assert_eq!(talalat_nevek("nyaralás")?, ["/m/c.jpg"]);
+        assert!(talalat_nevek("víz -naplemente")?.is_empty());
+        assert!(talalat_nevek("víz -2024")?.is_empty());
+        // a kizárt albumban a szóra illő kép is kiesik, a másik illő kép marad
+        assert_eq!(talalat_nevek("balatoni")?, ["/m/a.jpg", "/m/c.jpg"]);
+        assert_eq!(talalat_nevek("balatoni -nyaralás")?, ["/m/a.jpg"]);
+        // a dátum és a másik év felirat szava együtt üres eredményt ad
+        assert!(talalat_nevek("2024 túra")?.is_empty());
+        // a tag: a képfájl címkéjét is nézi, és a kizárás is csak címkét néz
+        assert_eq!(talalat_nevek("tag:csúcs")?, ["/m/b.jpg"]);
+        assert!(talalat_nevek("tag:part -víz")?.is_empty());
+        Ok(())
     }
 }

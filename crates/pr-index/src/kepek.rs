@@ -551,6 +551,35 @@ fn ini_mezok(dokumentum: Option<&IniDocument>, nev: &str) -> IniMezok {
     }
 }
 
+/// Egy kép kereshető szövege a lemezről: az ini és a képfájl felirata, címkéi.
+#[derive(Default)]
+pub(crate) struct KepSzoveg {
+    pub(crate) caption_ini: Option<String>,
+    pub(crate) keywords_ini: Option<String>,
+    pub(crate) caption_iptc: Option<String>,
+    pub(crate) keywords_iptc: Option<String>,
+}
+
+/// A teljes frissítéssel azonos kiolvasás egyetlen képre; a fájlból csak fotónál olvas.
+pub(crate) fn kep_szovege(foto: &Path, kind: &str) -> io::Result<KepSzoveg> {
+    let (Some(mappa), Some(nev)) = (foto.parent(), foto.file_name()) else {
+        return Ok(KepSzoveg::default());
+    };
+    let mappa_ini = mappa_lista::ini_beolvas(mappa);
+    let ini = ini_mezok(mappa_ini.dokumentum.as_ref(), &nev.to_string_lossy());
+    let (caption_iptc, keywords_iptc) = if kind == "photo" {
+        iptc_mezok(&File::open(foto).and_then(olvas_metaadat_elotagot)?)
+    } else {
+        (None, None)
+    };
+    Ok(KepSzoveg {
+        caption_ini: ini.caption_ini,
+        keywords_ini: ini.keywords_ini,
+        caption_iptc,
+        keywords_iptc,
+    })
+}
+
 pub(crate) fn kepek_beszur(
     tx: &Transaction<'_>,
     kepek: &BTreeMap<Vec<u8>, KepAdat>,
