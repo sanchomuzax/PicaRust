@@ -431,7 +431,9 @@ export component AppWindow inherits Window {
                 if (event.text == Key.Return) { root.nezo-enter(); } else { root.nezo-lapozas(event.text == Key.LeftArrow ? -1 : 1); }
             } else if (event.text == Key.Escape && MenuAllapot.nyitott < 0) {
                 // nyitott menünél az Esc a menüé; a könyvtárban kijelölés/szűrés törlése.
-                if (EffektAllapot.esc-kezeles()) {
+                // gumikeret húzása közben az Esc nem tesz semmit, a keret megmarad (PicasaPy, mérve)
+                if (racs.lasszo-aktiv) {
+                } else if (EffektAllapot.esc-kezeles()) {
                 } else if (KeresoAllapot.aktiv && !root.van-kijeloles && !root.nezo-nyitva) {
                     KeresoAllapot.torles();
                 } else { root.vissza(); }

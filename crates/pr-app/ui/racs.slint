@@ -68,7 +68,7 @@ export component Racs inherits Rectangle {
     // a rámutatott bélyegkép azonosítója, -1 ha egyiken sincs az egér
     private property <int> ramutatott-id: -1;
     // a gumikeret két sarka rács koordinátában, húzás közben látszik
-    private property <bool> lasszo-aktiv;
+    out property <bool> lasszo-aktiv;
     private property <length> lasszo-x1;
     private property <length> lasszo-y1;
     private property <length> lasszo-x2;

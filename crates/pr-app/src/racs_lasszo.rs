@@ -436,6 +436,56 @@ mod tesztek {
         Ok(())
     }
 
+    /// A futó PicasaPy a rács szélén nem görget gumikeret közben
+    /// (`tests/gumikeret_szel_picasapy.py`): a rács a helyén marad.
+    #[test]
+    fn gumikeret_a_szelen_nem_gorget() -> Result<(), String> {
+        use crate::ures_allapot::tesztek::ProbaOra;
+        use std::time::Duration;
+
+        let ora = ProbaOra::megallit();
+        let mut p = Proba::hosszu_mappa()?;
+        let c0 = p.cella_kozepe(0)?;
+        let also = 90.0 + p.app.get_racs_magassag();
+        let elotte = p.app.get_gorgetes();
+        nyom(&mut p, c0.0, c0.1);
+        for y in [also - 10.0, also + 10.0, 100.0] {
+            mutato(&mut p, c0.0, y);
+            ora.leptet(Duration::from_secs(2));
+            p.kezelo.utem(&p.app);
+            let most = p.app.get_gorgetes();
+            assert!((most - elotte).abs() < 0.01, "a szélen elgörgetett: {most}");
+            assert!(!p.kijelolt().is_empty(), "a keret nem jelöl ki");
+        }
+        enged(&mut p, c0.0, 100.0);
+        Ok(())
+    }
+
+    /// A futó PicasaPy-ban az Escape húzás közben nem tesz semmit: a
+    /// keret és a kijelölés marad, a további mozgást is követi.
+    #[test]
+    fn gumikeretet_az_escape_nem_szakitja_meg() -> Result<(), String> {
+        let mut p = Proba::uj(680)?;
+        let c0 = p.cella_kozepe(0)?;
+        let c1 = p.cella_kozepe(1)?;
+        let c2 = p.cella_kozepe(2)?;
+        let c3 = p.cella_kozepe(3)?;
+        p.kattint(c0.0, c0.1, &[]);
+        assert_eq!(p.kijelolt(), [0]);
+        nyom(&mut p, c2.0, c2.1);
+        mutato(&mut p, c3.0, c3.1);
+        assert_eq!(p.kijelolt(), [2, 3], "a keret kijelöl húzás közben");
+        billentyu(&mut p, Key::Escape, true);
+        billentyu(&mut p, Key::Escape, false);
+        p.kezelo.utem(&p.app);
+        assert_eq!(p.kijelolt(), [2, 3], "az Escape elvette a kijelölést");
+        mutato(&mut p, c1.0, c1.1);
+        assert_eq!(p.kijelolt(), [1, 2], "a keret Escape után is követ");
+        enged(&mut p, c1.0, c1.1);
+        assert_eq!(p.kijelolt(), [1, 2], "a felengedés megtartja");
+        Ok(())
+    }
+
     #[test]
     fn gumikeret_szine_attetszo_es_nem_log_ki_a_racsbol() -> Result<(), String> {
         let mut p = Proba::uj(680)?;
