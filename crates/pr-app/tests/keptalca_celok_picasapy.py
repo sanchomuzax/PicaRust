@@ -84,28 +84,6 @@ def _huzas_kepe(qt_app, ablak, honnan, hova, cel: Path) -> None:
     doboz._var(qt_app)
 
 
-def _elemek(gyoker):
-    """A látható elemfa bejárása (a Repeater sorait a `findChild` nem adja)."""
-    yield gyoker
-    for gyerek in gyoker.childItems():
-        yield from _elemek(gyerek)
-
-
-def _celszinre_fest(qt_app, ablak, nev: str, felirat: str) -> None:
-    """A sort a PicasaPy húzáscél-színével festi (`Theme.listDragTarget`, mint a mappasoré és
-    az üres albumlista súgójáé), fehér felirattal."""
-    from PySide6.QtGui import QColor
-
-    sor = next((e for e in _elemek(ablak.contentItem()) if e.objectName() == nev), None)
-    if sor is None:
-        raise RuntimeError(f"a {nev} sor nem talalhato")
-    sor.setProperty("color", QColor("#82a6bd"))
-    for elem in _elemek(sor):
-        if elem.property("text") == felirat:
-            elem.setProperty("color", QColor("#ffffff"))
-    doboz._var(qt_app)
-
-
 def _leallit(app_mod, state) -> None:
     state.controller.shutdown()
     state.screen_capture_controller.shutdown()
@@ -159,8 +137,6 @@ def meres_album(picasapy: Path, munka: Path, kimenet: Path) -> None:
         _huzas_kepe(
             qt_app, ablak, KEP_KOZEP[0], (120, teteje + 33), kimenet / "huzas-album.png"
         )
-        _celszinre_fest(qt_app, ablak, f"albumItem_{ALBUM_TOKEN}", f"{ALBUM_NEV} (2)")
-        racs._var_allando_kepre(qt_app, ablak).save(str(kimenet / "huzas-album-cel.png"))
     finally:
         _leallit(app_mod, state)
 

@@ -58,6 +58,8 @@ pub(crate) enum TalcaEsemeny {
     AlbumhozAd(String, Vec<PathBuf>),
     /// A képek kikerülnek a megadott albumból (#990).
     AlbumbolKivesz(String, Vec<PathBuf>),
+    /// A felső sor csillaggombja: több kijelöltnél mind, különben a fókuszkép (#967).
+    CsillagGomb,
     /// Új album a rács kijelölt képeivel.
     UjAlbum,
     /// Új album a célra ejtett képekkel.
@@ -463,6 +465,7 @@ fn megtartas(app: &AppWindow) {
 /// `TrayScratchPanel.qml` `photoRows`: `rowOfPath`, a `-1` kimarad).
 fn huzas_vege(app: &AppWindow, x: f32, y: f32) {
     app.global::<AthelyezesAllapot>().set_cel_sor(-1);
+    app.global::<AthelyezesAllapot>().set_uj_album_cel(false);
     let utak: Vec<PathBuf> = tarban(|tar| {
         let allapot = tar.allapot.borrow();
         let kijelolt: Vec<&Path> = tar
@@ -528,7 +531,7 @@ pub(crate) fn bekot(
 
     let ki = ki.clone();
     global.on_csillag_kapcsol(move || {
-        let _ = ki.send(FeluletiEsemeny::Talca(TalcaEsemeny::Csillag));
+        let _ = ki.send(FeluletiEsemeny::Talca(TalcaEsemeny::CsillagGomb));
     });
     let gyenge = app.as_weak();
     global.on_kattintas(move |hely, ctrl, shift| {

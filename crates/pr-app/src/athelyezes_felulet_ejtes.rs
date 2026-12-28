@@ -4,7 +4,6 @@ use std::sync::mpsc::Sender;
 
 use slint::ComponentHandle;
 
-use crate::felulet_generalt::KeptalcaAllapot;
 use crate::{AppWindow, AthelyezesAllapot};
 
 use super::super::racs_felulet::FeluletiEsemeny;
@@ -20,23 +19,19 @@ pub(super) fn bekot(app: &AppWindow, felulet_ki: &Sender<FeluletiEsemeny>) {
         let sor = cel_a_pontban(&app, x, y)
             .and_then(|(sor, _)| i32::try_from(sor).ok())
             .unwrap_or(-1);
-        app.global::<AthelyezesAllapot>().set_cel_sor(sor);
-        let album_cel = crate::felulet::athelyezes_felulet::album_a_pontban(&app, x, y)
-            .or_else(|| {
-                crate::felulet::athelyezes_felulet::uj_album_a_pontban(&app, x, y)
-                    .then(|| "__uj_album__".to_owned())
-            })
-            .unwrap_or_default();
-        app.global::<KeptalcaAllapot>()
-            .set_album_cel_token(album_cel.into());
+        let allapot = app.global::<AthelyezesAllapot>();
+        allapot.set_cel_sor(sor);
+        // a meglévő album sora a PicasaPy-ban sem kap célszínt, csak az üres lista súgója
+        allapot.set_uj_album_cel(crate::felulet::athelyezes_felulet::uj_album_a_pontban(
+            &app, x, y,
+        ));
     });
     let gyenge = app.as_weak();
     let ki = felulet_ki.clone();
     allapot.on_ejtes(move |id, x, y| {
         let Some(app) = gyenge.upgrade() else { return };
         app.global::<AthelyezesAllapot>().set_cel_sor(-1);
-        app.global::<KeptalcaAllapot>()
-            .set_album_cel_token("".into());
+        app.global::<AthelyezesAllapot>().set_uj_album_cel(false);
         let Ok(id) = usize::try_from(id) else { return };
         if crate::keptalca::felulet::talca_pontban(&app, x, y) {
             crate::keptalca::felulet::ejtes_talcara(&app, id);

@@ -1,5 +1,5 @@
 //! A #967 maradékának képe a PicasaPy offscreen képeivel összevetve: a felső csillaggomb, a kék
-//! infósáv, az üresalbum-súgó és az albumsor célkiemelése. A referenciákat a
+//! infósáv, az üresalbum-súgó húzás közben is, és az albumsor, amelyet a PicasaPy sem emel ki. A referenciákat a
 //! `tests/keptalca_celok_picasapy.py` készíti (1000x680, magyar felület).
 
 use std::collections::HashSet;
@@ -21,8 +21,8 @@ const CSILLAG: (u32, u32, u32, u32) = (362, 595, 36, 22);
 const IKON: (u32, u32, u32, u32) = (371, 598, 17, 17);
 /// A kék infósáv szövege (a sáv két üres széle nélkül).
 const INFOSAV: (u32, u32, u32, u32) = (200, 575, 600, 14);
-/// Az üres albumlista súgója és az első saját album sora.
-const SUGO: (u32, u32, u32, u32) = (16, 86, 216, 40);
+/// Az üres albumlista súgója a két szélső margó egy részével, és az első saját album sora.
+const SUGO: (u32, u32, u32, u32) = (8, 86, 228, 40);
 const ALBUMSOR: (u32, u32, u32, u32) = (0, 108, 230, 22);
 /// A húzás célpontjai (ugyanazok, mint a PicasaPy-mérőben).
 const SUGO_PONT: (f32, f32) = (120.0, 106.0);
@@ -270,20 +270,12 @@ fn a_csillaggomb_az_infosav_es_a_huzasi_celok_a_picasapy_kepevel_egyeznek() -> R
     albumlista(&mut proba, 2);
     proba.kep_kattintas(0, &[])?;
     let huzas = huzas_kepe(&mut proba, ALBUM_PONT)?;
-    let album_cel = minta("huzas-album-cel")?;
     osszevet(
         "albumsor-huzas",
         &huzas,
-        &album_cel,
-        ALBUMSOR,
-        &mut tullepes,
-    )?;
-    // a PicasaPy valódi húzás közben nem emeli ki az albumsort: ez a kiemeletlen állapot
-    elkulonul(
-        "kiemeletlen-albumsor",
-        &huzas,
         &minta("huzas-album")?,
         ALBUMSOR,
+        &mut tullepes,
     )?;
 
     assert!(tullepes.is_empty(), "5% fölött:\n{}", tullepes.join("\n"));

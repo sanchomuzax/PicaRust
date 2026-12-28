@@ -4,7 +4,6 @@ use std::path::PathBuf;
 
 use slint::{ComponentHandle, Model};
 
-use crate::felulet_generalt::{KeptalcaAllapot, KeresoAllapot};
 use crate::{AppWindow, MenuAllapot};
 
 /// A mappasor magassága a hasábon (`oldalsav.slint`).
@@ -13,29 +12,18 @@ const SOR_MAGAS: f32 = 22.0;
 const ESZKOZTAR: f32 = 35.0;
 /// A hasáb legkisebb szélessége, és ennyi marad a rácsnak (`app.slint`).
 const HASAB_MIN: f32 = 240.0;
-/// A PicasaPy üresalbum-súgójának mért magassága.
-const UJ_ALBUM_SAV_MAGAS: f32 = 40.0;
-
-/// Az üres albumlista húzásra új albumot kér, ha nincs aktív keresés és nincs összecsukva.
-fn uj_album_cel_engedelyezett(app: &AppWindow) -> bool {
-    let talca = app.global::<KeptalcaAllapot>();
-    !app.get_albumok_csukva()
-        && !app.global::<KeresoAllapot>().get_aktiv()
-        && !talca.get_van_sajat_album()
-}
 
 /// A mutató az üresalbum-súgón áll-e.
 pub(crate) fn uj_album_a_pontban(app: &AppWindow, x: f32, y: f32) -> bool {
-    if !uj_album_cel_engedelyezett(app) {
-        return false;
-    }
+    // nulla, ha a súgó nem látszik: csukott csoport, keresés vagy meglévő saját album
+    let magassag = app.get_uj_album_magassag();
     let ablak = app.window().size().to_logical(app.window().scale_factor());
     let szelesseg = app
         .get_oldalsav_szelesseg()
         .max(HASAB_MIN)
         .min((ablak.width - HASAB_MIN).max(HASAB_MIN));
     let teteje = app.global::<MenuAllapot>().get_magassag() + ESZKOZTAR + SOR_MAGAS;
-    x >= 16.0 && x < szelesseg - 8.0 && y >= teteje && y < teteje + UJ_ALBUM_SAV_MAGAS
+    x >= 16.0 && x < szelesseg - 8.0 && y >= teteje && y < teteje + magassag
 }
 
 /// A mappalista látható területe az ablak koordinátáiban.
@@ -64,11 +52,7 @@ pub(super) fn sor_a_pontban(x: f32, y: f32, hasab: Hasab, sor_db: usize) -> Opti
 /// A pont alatti saját album tokenje; a különleges album (Csillagozott) nem célpont.
 pub(crate) fn album_a_pontban(app: &AppWindow, x: f32, y: f32) -> Option<String> {
     let ablak = app.window().size().to_logical(app.window().scale_factor());
-    let uj_album_sav = if uj_album_cel_engedelyezett(app) {
-        UJ_ALBUM_SAV_MAGAS
-    } else {
-        0.0
-    };
+    let uj_album_sav = app.get_uj_album_magassag();
     let hasab = Hasab {
         szelesseg: app
             .get_oldalsav_szelesseg()

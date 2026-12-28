@@ -14,7 +14,8 @@ impl Kezelo {
     pub(super) fn talca_esemeny(&mut self, app: &AppWindow, esemeny: TalcaEsemeny) {
         match esemeny {
             TalcaEsemeny::Megjelenites => self.talca_megjelenites(app),
-            TalcaEsemeny::Csillag => self.talca_csillag(app),
+            TalcaEsemeny::Csillag => self.talca_csillag(app, self.talca_celkepek(app)),
+            TalcaEsemeny::CsillagGomb => self.talca_csillag(app, self.csillaggomb_kepei(app)),
             TalcaEsemeny::AlbumhozAd(token, utak) => self.talca_albumhoz(token, utak),
             TalcaEsemeny::AlbumbolKivesz(token, utak) => self.albumbol(token, utak),
             TalcaEsemeny::UjAlbum => self.talca_uj_album(app),
@@ -69,10 +70,25 @@ impl Kezelo {
         app.invoke_kep_megnyitva(i32::try_from(id).unwrap_or(-1));
     }
 
-    fn talca_csillag(&mut self, app: &AppWindow) {
+    /// PicasaPy `trayStarButton`: a nézőben a látott, egynél több kijelöltnél a kijelölt képek,
+    /// különben a fókuszkép, akkor is, ha a kijelölését Ctrl-lel visszavonták.
+    fn csillaggomb_kepei(&self, app: &AppWindow) -> Vec<PathBuf> {
+        let kepek = self.talca_celkepek(app);
+        if app.get_nezo_nyitva() || kepek.len() > 1 {
+            return kepek;
+        }
+        let fokusz = usize::try_from(app.get_fokuszalt_kep()).ok();
+        let allapot = self.allapot.borrow();
+        fokusz
+            .and_then(|id| allapot.fotok.get(id))
+            .map(|foto| foto.ut.clone())
+            .into_iter()
+            .collect()
+    }
+
+    fn talca_csillag(&mut self, app: &AppWindow, utak: Vec<PathBuf>) {
         let mut sorok = Vec::new();
         let valtozasok: Vec<(PathBuf, bool)> = {
-            let utak = self.talca_celkepek(app);
             let mut allapot = self.allapot.borrow_mut();
             utak.into_iter()
                 .map(|ut| {

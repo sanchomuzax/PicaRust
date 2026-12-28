@@ -1,7 +1,7 @@
 // A bal oldalsáv Albumok szakasza (a PicasaPy AlbumsSection.qml és CollectionHeader.qml szerint).
 import { ListView } from "std-widgets.slint";
 import { KeresoAllapot } from "keresosav.slint";
-import { KeptalcaAllapot } from "talca.slint";
+import { AthelyezesAllapot } from "athelyezes.slint";
 
 export struct AlbumElem {
     token: string,
@@ -64,8 +64,18 @@ export component AlbumokSzakasz inherits Rectangle {
     in property <bool> van-sajat-album: false;
     // a sorok legfeljebb ennyi helyet foglalnak, a többi album görgethető
     in property <length> max-lista-magassag;
-    property <length> uj-album-magassag: !root.csukva && !KeresoAllapot.aktiv
-        && !root.van-sajat-album ? min(40px, root.max-lista-magassag) : 0px;
+    // az üres lista súgója: a széles hasábon egy, különben két sor (4 és 6 képpont ráhagyással)
+    out property <length> uj-album-magassag: !root.csukva && !KeresoAllapot.aktiv
+        && !root.van-sajat-album ? min(sugo-meret.preferred-width > root.width - 25px
+            ? 40px : 25px, root.max-lista-magassag) : 0px;
+    property <string> sugo: "Képeket idehúzva új albumot hozhat létre.";
+    property <bool> sugo-cel: AthelyezesAllapot.huzas && AthelyezesAllapot.uj-album-cel;
+    sugo-meret := Text {
+        visible: false;
+        text: root.sugo;
+        font-size: 11px;
+        font-italic: true;
+    }
     out property <length> lista-magassag: root.csukva ? 0px
         : min(root.uj-album-magassag + root.albumok.length * 22px,
             root.max-lista-magassag);
@@ -115,25 +125,23 @@ export component AlbumokSzakasz inherits Rectangle {
     }
 
     if root.uj-album-magassag > 0px: Rectangle {
-        x: 0px;
+        x: 16px;
         y: 22px;
-        width: parent.width;
+        width: parent.width - 24px;
         height: root.uj-album-magassag;
-        background: KeptalcaAllapot.album-cel-token == "__uj_album__"
-            ? #82a6bd : transparent;
+        background: root.sugo-cel ? #82a6bd : transparent;
 
         // 1 px-szel jobbra és lejjebb a QML 16 px-es margójától: a PicasaPy dőlt Qt-betűje
         // és a Slint álló betűje így esik egybe (dőlt változat nincs beágyazva)
         Text {
-            x: 17px;
+            x: 1px;
             y: 5px;
-            width: parent.width - 25px;
+            width: parent.width - 1px;
             height: max(0px, parent.height - 10px);
-            text: "Képeket idehúzva új albumot hozhat létre.";
+            text: root.sugo;
             font-size: 11px;
             font-italic: true;
-            color: KeptalcaAllapot.album-cel-token == "__uj_album__"
-                ? #ffffff : #7a776f;
+            color: root.sugo-cel ? #ffffff : #7a776f;
             wrap: word-wrap;
         }
     }
@@ -149,9 +157,7 @@ export component AlbumokSzakasz inherits Rectangle {
             width: root.width;
             height: 22px;
             property <bool> kivalasztott: root.aktiv-album != "" && album.token == root.aktiv-album;
-            property <bool> ejtes-cel: KeptalcaAllapot.album-cel-token == album.token;
             background: kivalasztott ? #25648b
-                      : ejtes-cel ? #82a6bd
                       : sor-area.has-hover ? #83a7bd
                       : transparent;
 
@@ -192,8 +198,7 @@ export component AlbumokSzakasz inherits Rectangle {
                         height: parent.height;
                         vertical-alignment: center;
                         text: album.mutat-darab ? (album.nev + " (" + album.db + ")") : album.nev;
-                        color: (kivalasztott || ejtes-cel || sor-area.has-hover)
-                            ? #ffffff : #1c1b19;
+                        color: (kivalasztott || sor-area.has-hover) ? #ffffff : #1c1b19;
                         overflow: elide;
                     }
                 }

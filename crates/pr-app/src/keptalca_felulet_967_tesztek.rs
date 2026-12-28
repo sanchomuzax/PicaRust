@@ -1,6 +1,7 @@
 //! A képtálca hiányzó felső sora, infósávja és albumejtései (#967).
 
 use super::*;
+use crate::felulet_generalt::KeresoAllapot;
 
 const CSILLAG_GOMB: (f32, f32) = (380.0, 607.0);
 const UJ_ALBUM_CEL: (f32, f32) = (120.0, 106.0);
@@ -153,50 +154,148 @@ fn az_album_sor_es_az_ures_lista_huzasi_cel_a_picasapy_szerint() -> Result<(), S
     let cel = album_pont(&proba, &token)?;
     let kezdo = proba.cella_kozepe(8)?;
     huz(&mut proba, kezdo, cel, |app| {
-        assert_eq!(
-            app.global::<KeptalcaAllapot>().get_album_cel_token(),
-            token,
-            "a mutató alatti albumsor nem kapta meg a célkiemelést"
-        );
+        // a PicasaPy albumsora húzás közben nem színeződik, csak ejteni lehet rá
+        assert!(!app.global::<AthelyezesAllapot>().get_uj_album_cel());
+        assert_eq!(app.get_uj_album_magassag(), 0.0, "van saját album");
     });
     var(&mut proba, "a húzott kép bekerül az albumba", |_| {
         ini(&fajlok[2]).contains(&format!("albums={token}"))
     })
 }
 
-#[test]
-fn az_ures_albumlista_es_az_osszecsukott_csoport_celviselkedese() -> Result<(), String> {
-    let mut ures = Proba::uj(680)?;
-    ures.kep_kattintas(0, &[])?;
-    let kezdo = ures.cella_kozepe(0)?;
-    huz(&mut ures, kezdo, UJ_ALBUM_CEL, |app| {
-        assert_eq!(
-            app.global::<KeptalcaAllapot>().get_album_cel_token(),
-            "__uj_album__",
-            "az üres albumlista nem lett újalbum-cél"
-        );
-    });
-    var(&mut ures, "az album létrehozása megnyílik", |ures| {
-        ures.app.global::<AthelyezesAllapot>().get_lap() == AthelyezesLap::UjMappa
-    })?;
-    ures.billentyu(Key::Escape);
-    lep(&mut ures);
+fn uj_album_cel(app: &AppWindow) -> bool {
+    app.global::<AthelyezesAllapot>().get_uj_album_cel()
+}
 
-    bal(&mut ures, (60.0, 75.0));
+/// Az új album ablakát Enterrel elfogadja, és megvárja, hogy pontosan `darab` kép tagja legyen.
+fn uj_album_tagjai(proba: &mut Proba, kep: &Path, darab: usize) -> Result<(), String> {
+    var(proba, "az album létrehozása megnyílik", |proba| {
+        proba.app.global::<AthelyezesAllapot>().get_lap() == AthelyezesLap::UjMappa
+    })?;
+    proba.billentyu(Key::Return);
+    var(proba, "az új album megnyílik", |proba| {
+        !proba.app.get_aktiv_album().is_empty()
+    })?;
+    let token = proba.app.get_aktiv_album().to_string();
+    let szoveg = ini(kep);
+    assert_eq!(
+        szoveg.matches(&format!("albums={token}")).count(),
+        darab,
+        "{szoveg}"
+    );
+    Ok(())
+}
+
+#[test]
+fn az_ures_albumlistara_ejtett_kijeloles_uj_album_lesz_es_a_kiemeles_eltunik() -> Result<(), String>
+{
+    let mut proba = Proba::uj(680)?;
+    let (_tar, fajlok) = lemezes_mappa(&mut proba)?;
+    proba.kep_kattintas(6, &[])?;
+    proba.kep_kattintas(7, &[Key::Control])?;
+    let kezdo = proba.cella_kozepe(6)?;
+    huz(&mut proba, kezdo, UJ_ALBUM_CEL, |app| {
+        assert!(uj_album_cel(app), "az üres albumlista nem lett újalbum-cél");
+    });
+    assert!(!uj_album_cel(&proba.app), "a kiemelés ejtés után megmaradt");
+    uj_album_tagjai(&mut proba, &fajlok[0], 2)
+}
+
+#[test]
+fn a_talcarol_az_ures_albumlistara_huzott_kep_uj_album_lesz_es_a_kiemeles_eltunik(
+) -> Result<(), String> {
+    let mut proba = Proba::uj(680)?;
+    let (_tar, fajlok) = lemezes_mappa(&mut proba)?;
+    proba.kep_kattintas(6, &[])?;
+    bal(&mut proba, ELSO_BELYEG);
+    huz(&mut proba, ELSO_BELYEG, UJ_ALBUM_CEL, |app| {
+        assert!(uj_album_cel(app), "a tálcáról húzva nincs célkiemelés");
+    });
+    assert!(!uj_album_cel(&proba.app), "a kiemelés ejtés után megmaradt");
+    uj_album_tagjai(&mut proba, &fajlok[0], 1)
+}
+
+#[test]
+fn az_osszecsukott_csoport_es_a_kereses_alatt_nincs_uj_album_cel() -> Result<(), String> {
+    let mut proba = Proba::uj(680)?;
+    proba.kep_kattintas(0, &[])?;
+    proba.app.global::<KeresoAllapot>().set_szoveg("a".into());
+    assert_eq!(proba.app.get_uj_album_magassag(), 0.0, "keresés közben");
+    proba.app.global::<KeresoAllapot>().set_szoveg("".into());
+    assert_eq!(proba.app.get_uj_album_magassag(), 40.0, "két sorba törik");
+
+    bal(&mut proba, (60.0, 75.0));
     assert!(
-        ures.app.get_albumok_csukva(),
+        proba.app.get_albumok_csukva(),
         "az Albumok csoport nem csukódott össze"
     );
-    ures.kep_kattintas(0, &[])?;
-    let kezdo = ures.cella_kozepe(0)?;
-    huz(&mut ures, kezdo, UJ_ALBUM_CEL, |app| {
+    proba.kep_kattintas(0, &[])?;
+    let kezdo = proba.cella_kozepe(0)?;
+    huz(&mut proba, kezdo, UJ_ALBUM_CEL, |app| {
         assert!(
-            app.global::<KeptalcaAllapot>()
-                .get_album_cel_token()
-                .is_empty(),
+            !uj_album_cel(app),
             "az összecsukott albumcsoport még mindig célpont"
         );
     });
+    Ok(())
+}
+
+#[test]
+fn az_ures_albumlista_sugoja_szeles_hasabon_egysoros() -> Result<(), String> {
+    let mut proba = Proba::uj(680)?;
+    proba.app.set_oldalsav_szelesseg(400.0);
+    lep(&mut proba);
+    // 4 képpont fölötte, 6 alatta, közte egy 15 képpontos sor, ahogy a PicasaPy-ban
+    assert_eq!(proba.app.get_uj_album_magassag(), 25.0);
+    Ok(())
+}
+
+#[test]
+fn a_felso_csillag_a_ctrllal_visszavont_fokuszkepre_hat() -> Result<(), String> {
+    let mut proba = Proba::uj(680)?;
+    let csillagos = |proba: &Proba, nev: &str| {
+        let ut = PathBuf::from("album").join(nev);
+        proba.kezelo.allapot.borrow().csillag_e(&ut)
+    };
+    // 0 és 1 kijelölt, majd az 1 visszavonva: a fókusz az 1-en marad
+    proba.kep_kattintas(0, &[])?;
+    proba.kep_kattintas(1, &[Key::Control])?;
+    proba.kep_kattintas(1, &[Key::Control])?;
+    assert_eq!(proba.kijelolt(), [0]);
+    bal(&mut proba, CSILLAG_GOMB);
+    assert!(csillagos(&proba, "1.jpg"), "a fókuszkép kap csillagot");
+    assert!(!csillagos(&proba, "0.jpg"), "a kijelölt kép nem változik");
+    assert!(proba.app.global::<KeptalcaAllapot>().get_csillagos());
+    Ok(())
+}
+
+#[test]
+fn a_felso_csillag_kijeloles_nelkul_is_a_fokuszkepre_hat() -> Result<(), String> {
+    let mut proba = Proba::uj(680)?;
+    proba.kep_kattintas(0, &[])?;
+    proba.kep_kattintas(0, &[Key::Control])?;
+    assert!(proba.kijelolt().is_empty());
+    assert!(proba.app.global::<KeptalcaAllapot>().get_van_csillag_cel());
+    bal(&mut proba, CSILLAG_GOMB);
+    let ut = PathBuf::from("album").join("0.jpg");
+    assert!(proba.kezelo.allapot.borrow().csillag_e(&ut));
+    Ok(())
+}
+
+#[test]
+fn az_infosav_a_mar_nem_latott_mappa_megtartott_kepet_is_szamolja() -> Result<(), String> {
+    let mut proba = Proba::uj(680)?;
+    proba.kep_kattintas(0, &[])?;
+    bal(&mut proba, MEGTARTAS);
+    proba.kijeloles_nelkul();
+    lep(&mut proba);
+    let elotte = info(&proba);
+    assert!(elotte.starts_with("0.jpg"), "{elotte}");
+    // a rács másik nézetre vált, a tálca képe már nincs a listájában
+    let fotok = std::mem::take(&mut proba.kezelo.allapot.borrow_mut().fotok);
+    crate::keptalca::felulet::adatok_frissultek(&proba.app);
+    assert_eq!(info(&proba), elotte);
+    proba.kezelo.allapot.borrow_mut().fotok = fotok;
     Ok(())
 }
 
