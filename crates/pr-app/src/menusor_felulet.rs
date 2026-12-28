@@ -122,6 +122,10 @@ pub enum Parancs {
     Hatterkep,
     /// A képtálca két menüjének tételei (#967).
     Talca(String),
+    /// A kép helyi menüje: felvétel a megnevezett albumba (#990).
+    AlbumHozzaadas(String),
+    /// A kép helyi menüje album-nézetben: kivétel a nyitott albumból (#990).
+    AlbumbolKivetel,
 }
 
 /// A menüpont parancsa; amelyik mögött nincs funkció, annak nincs.
@@ -140,6 +144,12 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
     }
     if let Some(mod_ertek) = crate::belyegfelirat::menu_mod(azonosito) {
         return Some(Parancs::Belyegfelirat(mod_ertek));
+    }
+    if let Some(token) = azonosito
+        .strip_prefix(crate::helyimenu_felulet::ALBUM_TETEL)
+        .or_else(|| azonosito.strip_prefix(crate::helyimenu_felulet::NEZO_ALBUM_TETEL))
+    {
+        return (!token.is_empty()).then(|| Parancs::AlbumHozzaadas(token.to_owned()));
     }
     if let Some(program) = crate::helyimenu_felulet::program_azonosito(azonosito) {
         return Some(Parancs::TarsitasProgram(program.to_owned()));
@@ -165,7 +175,7 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
         }
         "menuFileExit" => Some(Parancs::Kilepes),
         "menuFileMoveToNewFolder" => Some(Parancs::UjMappaba(false)),
-        "menuFileNewAlbum" => Some(Parancs::UjAlbum),
+        "menuFileNewAlbum" | "contextMenuNewAlbum" | "viewerMenuNewAlbum" => Some(Parancs::UjAlbum),
         "menuFileSave" => Some(Parancs::Mentes),
         "menuFileRevert" | "contextMenuRevert" | "viewerMenuRevert" => Some(Parancs::Visszaallitas),
         "menuFileSaveAs" => Some(Parancs::MentesMasolat(true)),
@@ -178,6 +188,7 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
         "menuToolsAdjustTimestamp" => Some(Parancs::IdobelyegBeallitas(false)),
         "propertiesMenuAdjustTimestamp" => Some(Parancs::IdobelyegBeallitas(true)),
         "contextMenuMove" => Some(Parancs::UjMappaba(true)),
+        "contextMenuRemoveFromAlbum" => Some(Parancs::AlbumbolKivetel),
         "menuToolsImportFromPicasa" => Some(Parancs::PicasaAdatImport),
         "menuViewHidden" => Some(Parancs::RejtettKepek),
         "collectionMenuPassword" => Some(Parancs::RejtettJelszoKezeles),
@@ -249,9 +260,8 @@ fn mappanezet_allapota(azonosito: &str, nezet: &NezetMenuAllapot) -> Option<(boo
 pub fn billentyu_parancsa(kotes: &Kotes) -> Option<Parancs> {
     match kotes.parancsazonosito {
         ParancsAzonosito::LemezrolTorles => return Some(Parancs::LemezrolTorles),
-        ParancsAzonosito::EltavolitasAlbumbol | ParancsAzonosito::EltavolitasEmberekAlbumbol => {
-            return None
-        }
+        ParancsAzonosito::EltavolitasAlbumbol => return Some(Parancs::AlbumbolKivetel),
+        ParancsAzonosito::EltavolitasEmberekAlbumbol => return None,
         ParancsAzonosito::Tulajdonsagok if kotes.hatokor == Hatokor::RacsEsNezo => {
             return Some(Parancs::Tulajdonsagok(true))
         }
@@ -289,6 +299,9 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
         // a helyi menü sosem szürke, a billentyű célképét a kötéstábla dönti el; vetítés alatt
         // a PicasaPy-ban csak a tükrözés billentyűje él
         Parancs::KepJel(p) => !allapot.diavetites_fut || matches!(p, CsoportosParancs::Tukrozes(_)),
+        // a jobb kattintás kijelölése a következő ütemben érvényesül, ezért nem feltétel
+        Parancs::AlbumHozzaadas(_) => !allapot.nezo_nyitva,
+        Parancs::AlbumbolKivetel => allapot.album_nezet && !allapot.nezo_nyitva,
         Parancs::Mappa(azonosito) => crate::mappa_muveletek::menu_muvelet(azonosito)
             .is_some_and(|(muvelet, cel)| allapot.mappa_menu.engedelyezett(muvelet, cel)),
         // a jobb kattintás kijelölése a következő ütemben érvényesül, ezért ott nem feltétel
@@ -566,6 +579,8 @@ pub(crate) fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
             .global::<MenuAllapot>()
             .invoke_csoportos_kerve(parancs.azonosito().into()),
         Parancs::CsillagozottakKijelolese => app.invoke_fejlec_csillagozottak(),
+        Parancs::AlbumHozzaadas(token) => crate::felulet::albumtagsag_felulet::hozzaad(app, &token),
+        Parancs::AlbumbolKivetel => crate::felulet::albumtagsag_felulet::kivesz(app),
         Parancs::SzinKereses(szin) => {
             let keresosav = app.global::<KeresoAllapot>();
             let kereses = format!("color:{szin}");

@@ -31,6 +31,8 @@ pub(crate) mod elso_inditas_felulet;
 #[path = "kereses_felulet.rs"]
 pub(crate) mod kereses_felulet;
 use kereses_felulet::KeresesKezelo;
+#[path = "albumtagsag_felulet.rs"]
+pub(crate) mod albumtagsag_felulet;
 #[path = "allapotsor.rs"]
 mod allapotsor;
 #[path = "athelyezes_felulet.rs"]
@@ -180,6 +182,7 @@ impl Kezelo {
             crate::diavetites_felulet::bekot(app, &allapot, Some(&oldalsav_kezelo), &eredmeny_ki);
         let kereses = KeresesKezelo::uj(app, Rc::clone(&allapot), Rc::clone(&modell));
         let leiras_iro = munkasok::LeirasIro::indit(eredmeny_ki.clone());
+        albumtagsag_felulet::bekot(app, Rc::clone(&allapot), felulet_ki.clone());
         let importalas = importalas_felulet::ImportalasKezelo::uj(
             app,
             gyoker.clone(),
