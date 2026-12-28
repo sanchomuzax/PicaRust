@@ -113,6 +113,14 @@ pub(crate) fn indulas(
     );
     kezelo.inditsd_a_keresot(app, &beallitas.gyorstar);
     crate::menusor_felulet::bekot(app);
+    let (_huzas, _huzas_ki) = crate::huzas_felvetel::bekot(
+        app,
+        beallitas.gyoker.clone(),
+        beallitas.gyorstar.clone(),
+        kezelo.felulet_ki.clone(),
+        kezelo.oldalsav_kezelo.borrow().iro.clone(),
+        Some(kezelo.allapot.clone()),
+    );
     let _csoportos =
         felulet::csoportos_szerkesztes_felulet::bekot_kezelo(app, &kezelo, &beallitas.gyorstar);
     let _effektus = felulet::effektus_vagolap_felulet::bekot(app, &kezelo);

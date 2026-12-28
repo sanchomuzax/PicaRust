@@ -446,9 +446,13 @@ impl Kezelo {
                 FeluletiEsemeny::AlbumRendezesKesz(token, sorrend, hiba) => {
                     rendezes::album_rendezes_kesz(self, app, &token, &sorrend, hiba);
                 }
-                FeluletiEsemeny::ImportUtaniUjratoltes(gyorstar, importalt_gyokerek) => {
-                    let importalt_gyokerek =
-                        self.importalas.importalt_gyokerek(Some(importalt_gyokerek));
+                FeluletiEsemeny::ImportUtaniUjratoltes(gyorstar, uj_gyokerek) => {
+                    // a húzás hozzáad a felvett gyökerekhez, nem cseréli őket (#1020)
+                    let gyokerek = crate::huzas_felvetel::gyokerek_hozzaad(
+                        self.importalas.importalt_gyokerek(None),
+                        &uj_gyokerek,
+                    );
+                    let importalt_gyokerek = self.importalas.importalt_gyokerek(Some(gyokerek));
                     munkasok::picasa::indit_mappak_ujratoltes_gyokerekkel(
                         self.gyoker.clone(),
                         gyorstar,

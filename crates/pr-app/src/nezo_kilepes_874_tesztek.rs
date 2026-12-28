@@ -16,6 +16,8 @@ const VIDEO: usize = 1;
 /// A képterület közepe 1000x680-as ablakban (`nezo_szerkeszto.slint` elrendezése).
 const KOZEP: (f32, f32) = (640.0, 317.0);
 const MELLETTE: (f32, f32) = (680.0, 317.0);
+/// A négyzetes kép (412..868) melletti sáv.
+const SAV: (f32, f32) = (330.0, 317.0);
 
 /// Egy álló- és egy videófájl, bekapcsolt egykattintásos kilépéssel.
 fn kornyezet(nev: &str) -> Result<Kornyezet, String> {
@@ -197,6 +199,100 @@ fn a_szerkesztoeszkozok_alatt_a_kepre_kattintas_nem_lep_ki_874() -> Result<(), S
             telik(&mut p, 900);
             assert!(p.app.get_nezo_nyitva(), "{eszkoz}: a dupla kattintás zárt");
         }
+    }
+    Ok(())
+}
+
+/// A mért PicasaPy-eredmény: `referencia/picasapy-eszkoz-mellekattintas-874/meres.txt`.
+#[test]
+fn a_kep_melletti_sav_a_szoveg_eszkozbol_kilep_a_vagasbol_nem_874() -> Result<(), String> {
+    let mut p = kornyezet("kilepes-sav")?;
+    for (eszkoz, muvelet, bekapcsolva, nyitva_marad) in [
+        ("text", "text", true, false),
+        ("crop", "crop-enter", true, true),
+        ("text", "text", false, true),
+        ("crop", "crop-enter", false, true),
+    ] {
+        p.app.set_nezo_egy_kattintas_kilepes(bekapcsolva);
+        nezot_nyit(&mut p, ALLOKEP);
+        p.porget(Duration::from_millis(500));
+        p.app.invoke_szerkeszto_esemeny(muvelet.into(), 0.0);
+        p.porget(Duration::from_millis(500));
+        p.rajzol();
+        assert_eq!(p.app.get_szerkeszto_allapot().aktiv_eszkoz, eszkoz);
+        {
+            let ora = ProbaOra::megallit();
+            kattint(&p.ablak, SAV);
+            ora.leptet(Duration::from_millis(200));
+        }
+        p.kezelo.utem(&p.app);
+        assert!(
+            p.app.get_nezo_nyitva(),
+            "{eszkoz}: a dupla kattintási idő előtt zárt"
+        );
+        telik(&mut p, 900);
+        assert_eq!(
+            p.app.get_nezo_nyitva(),
+            nyitva_marad,
+            "{eszkoz}, egykattintásos kilépés: {bekapcsolva}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn a_video_dupla_kattintasa_a_rendszer_idejet_koveti_874() -> Result<(), String> {
+    let mut p = kornyezet("kilepes-video-dupla")?;
+    p.app.set_nezo_egy_kattintas_kilepes(false);
+    // a rendszer ideje, a két lenyomás közti szünet, és hogy ez dupla kattintás-e
+    for (rendszer_ms, szunet_ms, dupla) in [(900, 700, true), (900, 1000, false), (200, 300, false)]
+    {
+        p.app.set_nezo_dupla_kattintas_ido(rendszer_ms);
+        nezot_nyit(&mut p, VIDEO);
+        {
+            let ora = ProbaOra::megallit();
+            kattint(&p.ablak, KOZEP);
+            ora.leptet(Duration::from_millis(szunet_ms));
+            lenyom(&p, KOZEP, PointerEventButton::Left);
+        }
+        p.kezelo.utem(&p.app);
+        assert_eq!(
+            p.app.get_nezo_nyitva(),
+            !dupla,
+            "{rendszer_ms} ms-os rendszeridő, {szunet_ms} ms szünet"
+        );
+        felenged(&p, KOZEP, PointerEventButton::Left);
+        telik(&mut p, 1500);
+    }
+    Ok(())
+}
+
+/// Az azonos helyen adott második kattintás azonnal zár, a távolabbi új várakozást indít.
+#[test]
+fn a_savon_a_tavoli_masodik_kattintas_ujrainditja_a_varakozast_874() -> Result<(), String> {
+    let mut p = kornyezet("kilepes-sav-dupla")?;
+    for (masodik, azonnal) in [(SAV, true), ((SAV.0, SAV.1 + 60.0), false)] {
+        nezot_nyit(&mut p, ALLOKEP);
+        p.porget(Duration::from_millis(500));
+        p.app.invoke_szerkeszto_esemeny("text".into(), 0.0);
+        p.porget(Duration::from_millis(500));
+        p.rajzol();
+        assert_eq!(p.app.get_szerkeszto_allapot().aktiv_eszkoz, "text");
+        {
+            let ora = ProbaOra::megallit();
+            kattint(&p.ablak, SAV);
+            ora.tovabb(Duration::from_millis(300));
+            kattint(&p.ablak, masodik);
+            // az első kattintástól 600, a másodiktól 300 ezredmásodperc
+            ora.leptet(Duration::from_millis(300));
+        }
+        p.kezelo.utem(&p.app);
+        assert_eq!(!p.app.get_nezo_nyitva(), azonnal, "{masodik:?}");
+        telik(&mut p, 900);
+        assert!(
+            !p.app.get_nezo_nyitva(),
+            "{masodik:?}: a várakozás után sem zárt"
+        );
     }
     Ok(())
 }
