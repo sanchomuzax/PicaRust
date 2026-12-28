@@ -241,6 +241,179 @@ fn a_hianyzo_vagy_ures_gyoker_helyi_ujraolvasasa_megtartja_a_korabbi_kepeket_942
     Ok(())
 }
 
+/// Egy mappát ment a fájlba (a figyelt mappák vagy a scanlist), a `Minta` alá.
+fn mentett_lista(gyorstar: &Path, nev: &str, bajtok: Vec<u8>) -> Result<(), String> {
+    std::fs::create_dir_all(gyorstar).map_err(|hiba| hiba.to_string())?;
+    std::fs::write(gyorstar.join(nev), bajtok).map_err(|hiba| hiba.to_string())
+}
+
+fn kep_ide(ut: &Path) -> Result<(), String> {
+    if let Some(szulo) = ut.parent() {
+        std::fs::create_dir_all(szulo).map_err(|hiba| hiba.to_string())?;
+    }
+    RgbImage::from_pixel(8, 8, Rgb([33, 44, 55]))
+        .save(ut)
+        .map_err(|hiba| hiba.to_string())
+}
+
+/// A helyi vagy a részfa-újraolvasás eredménye.
+fn ujraolvas(
+    reszfa: bool,
+    ut: &Path,
+    gyoker: &Path,
+    gyorstar: &Path,
+    elozo: Vec<Mappa>,
+) -> Result<Vec<Mappa>, String> {
+    let (ki, be) = mpsc::channel();
+    let kesz = move |_, _, friss| drop(ki.send(friss));
+    let (ut, gyoker, gyorstar) = (
+        ut.to_path_buf(),
+        gyoker.to_path_buf(),
+        gyorstar.to_path_buf(),
+    );
+    if reszfa {
+        super::indit_mappa_reszfa_ujraolvasas(ut, gyoker, gyorstar, elozo, kesz);
+    } else {
+        super::indit_mappa_ujraolvasas(ut, gyoker, gyorstar, elozo, kesz);
+    }
+    be.recv_timeout(Duration::from_secs(10))
+        .map_err(|hiba| hiba.to_string())
+}
+
+fn kepek(mappak: &[Mappa]) -> Vec<PathBuf> {
+    let mut utak: Vec<PathBuf> = mappak
+        .iter()
+        .flat_map(|mappa| mappa.fotok.iter().map(|foto| foto.ut.clone()))
+        .collect();
+    utak.sort();
+    utak
+}
+
+/// Az újraolvasás a mappát tartalmazó figyelt gyökér elérhetőségét vizsgálja, nem a fő gyökérét
+/// (PicasaPy `_root_for_folder` + `sync_folder`).
+#[test]
+fn utoatvetel_942_a_mappat_tartalmazo_gyoker_donti_el_az_ujraolvasast() -> Result<(), String> {
+    let minta = Minta::uj()?;
+    // feloldott alap, mert a figyelt gyökér útja feloldva kerül a képtárba
+    let alap = crate::munkasok::figyelt_gyokerek::feloldott_utvonal(&minta.gyoker);
+    let (fo, masik, gyorstar) = (alap.join("fo"), alap.join("masik"), alap.join("adat"));
+    let cel = masik.join("mappa");
+    let fo_kep = fo.join("egy").join("a.png");
+    let cel_kep = cel.join("b.png");
+    kep_ide(&fo_kep)?;
+    kep_ide(&cel_kep)?;
+    mentett_lista(
+        &gyorstar,
+        "watchedfolders.txt",
+        pr_scan::watched::write_watched_folders(&[masik.to_string_lossy().into_owned()]),
+    )?;
+    let elozo = vec![mappa_egy_keppel(&cel, "b.png")];
+
+    // a második gyökér lecsatolva: a csatolási pontja üres mappa
+    let lecsatolva = alap.join("lecsatolva");
+    std::fs::rename(&masik, &lecsatolva).map_err(|hiba| hiba.to_string())?;
+    std::fs::create_dir(&masik).map_err(|hiba| hiba.to_string())?;
+    for reszfa in [false, true] {
+        let friss = ujraolvas(reszfa, &cel, &fo, &gyorstar, elozo.clone())?;
+        assert_eq!(friss, elozo, "lecsatolt gyökér, részfa: {reszfa}");
+    }
+
+    // visszacsatolva, de a fő gyökér üres: a másik gyökér mappája ettől még olvasható
+    std::fs::remove_dir(&masik).map_err(|hiba| hiba.to_string())?;
+    std::fs::rename(&lecsatolva, &masik).map_err(|hiba| hiba.to_string())?;
+    std::fs::remove_dir_all(fo.join("egy")).map_err(|hiba| hiba.to_string())?;
+    let uj_kep = cel.join("c.png");
+    kep_ide(&uj_kep)?;
+    for reszfa in [false, true] {
+        let friss = ujraolvas(reszfa, &cel, &fo, &gyorstar, elozo.clone())?;
+        assert_eq!(
+            kepek(&friss),
+            [cel_kep.clone(), uj_kep.clone()],
+            "üres fő gyökér, részfa: {reszfa}"
+        );
+    }
+    Ok(())
+}
+
+/// A kizárt almappa alatti, külön felvett mappát a bejárás nem éri el: a részben meghiúsult törlés
+/// utáni részfa-újraolvasásban is megmarad, amíg a lemezen megvan.
+#[test]
+fn utoatvetel_942_a_kizart_almappa_alatti_figyelt_mappa_megmarad() -> Result<(), String> {
+    let minta = Minta::uj()?;
+    let alap = crate::munkasok::figyelt_gyokerek::feloldott_utvonal(&minta.gyoker);
+    let (gyoker, gyorstar) = (alap.join("fo"), alap.join("adat"));
+    let cel = gyoker.join("cel");
+    let titkos = cel.join("titkos");
+    let kulon = titkos.join("kulon");
+    let (maradt, torolt) = (cel.join("b.png"), cel.join("a.png"));
+    let kulon_kep = kulon.join("k.png");
+    for kep in [&maradt, &torolt, &kulon_kep] {
+        kep_ide(kep)?;
+    }
+    let szoveg = |ut: &Path| ut.to_string_lossy().into_owned();
+    mentett_lista(
+        &gyorstar,
+        "watchedfolders.txt",
+        pr_scan::watched::write_watched_folders(&[szoveg(&gyoker), szoveg(&kulon)]),
+    )?;
+    mentett_lista(
+        &gyorstar,
+        "scanlist.txt",
+        pr_scan::scanlist::write_scan_list(&[], &[szoveg(&titkos)], &[]),
+    )?;
+    let mut elozo = vec![mappa_egy_keppel(&cel, "a.png")];
+    elozo[0].fotok.push(foto(&maradt));
+    elozo.push(mappa_egy_keppel(&kulon, "k.png"));
+
+    std::fs::remove_file(&torolt).map_err(|hiba| hiba.to_string())?;
+    let friss = ujraolvas(true, &cel, &gyoker, &gyorstar, elozo.clone())?;
+    assert_eq!(kepek(&friss), [maradt.clone(), kulon_kep.clone()]);
+
+    // ha a törlés a külön mappát elvitte, nem marad a listán
+    std::fs::remove_dir_all(&kulon).map_err(|hiba| hiba.to_string())?;
+    let friss = ujraolvas(true, &cel, &gyoker, &gyorstar, elozo)?;
+    assert_eq!(kepek(&friss), [maradt]);
+    Ok(())
+}
+
+/// A teljes frissítés csak hiányzó, olvashatatlan vagy üres gyökérnél tartja meg a régi sorokat;
+/// a nem üres, de kép nélküli gyökér mappái eltűnnek.
+#[test]
+fn utoatvetel_942_teljes_frissites_csak_hianyzo_vagy_ures_gyokernel_tart_meg() -> Result<(), String>
+{
+    let minta = Minta::uj()?;
+    let alap = crate::munkasok::figyelt_gyokerek::feloldott_utvonal(&minta.gyoker);
+    let (nem_ures, ures, hianyzo) = (alap.join("szoveg"), alap.join("ures"), alap.join("nincs"));
+    std::fs::create_dir_all(&nem_ures).map_err(|hiba| hiba.to_string())?;
+    std::fs::create_dir_all(&ures).map_err(|hiba| hiba.to_string())?;
+    std::fs::write(nem_ures.join("jegyzet.txt"), b"nem kep").map_err(|hiba| hiba.to_string())?;
+    let regiek: Vec<Mappa> = [&nem_ures, &ures, &hianyzo]
+        .into_iter()
+        .map(|gyoker| mappa_egy_keppel(&gyoker.join("2025"), "a.png"))
+        .collect();
+
+    let (ki, be) = mpsc::channel();
+    super::indit_mappak_osszevetese_gyokerekkel(
+        regiek.clone(),
+        Vec::new(),
+        None,
+        nem_ures.clone(),
+        [&ures, &hianyzo]
+            .map(|ut| ut.to_string_lossy().into_owned())
+            .to_vec(),
+        ki,
+    );
+    let Eredmeny::Valtozasok { mappak, .. } = be
+        .recv_timeout(Duration::from_secs(10))
+        .map_err(|hiba| hiba.to_string())?
+    else {
+        return Err("nem a változás érkezett".to_owned());
+    };
+    let utak: std::collections::HashSet<_> = mappak.into_iter().map(|mappa| mappa.ut).collect();
+    assert_eq!(utak, [ures.join("2025"), hianyzo.join("2025")].into());
+    Ok(())
+}
+
 /// A helyi és részfa újraolvasásból is kimarad a scanlist kizárása és a saját adatmappa (#942).
 #[test]
 fn mappa_l2_helyi_es_reszfa_ujraolvasas_kizarja_a_scanlistet_es_adatmappat_942(
