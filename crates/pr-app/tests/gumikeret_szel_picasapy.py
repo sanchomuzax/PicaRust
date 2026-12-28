@@ -76,7 +76,8 @@ def meres(picasapy: Path, munka: Path) -> list[str]:
             ertek = ablak.property("selectedIndexes")
             ertek = ertek.toVariant() if hasattr(ertek, "toVariant") else ertek
             kijelolt = -1 if ertek is None else len(ertek)
-            sorok.append(f"{nev}: gorgetes={helyek} kijelolt={kijelolt}")
+            kereses = state.controller.property("searchQuery")
+            sorok.append(f"{nev}: gorgetes={helyek} kijelolt={kijelolt} kereses={kereses!r}")
             ablak.grabWindow().save(str(munka / f"{nev}.png"))
 
         bal, nincs = Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier
@@ -120,6 +121,33 @@ def meres(picasapy: Path, munka: Path) -> list[str]:
         QTest.mouseRelease(ablak, bal, nincs, QPoint(KOZEPEN[0] + 20, KOZEPEN[1] + 10))
         jar(0.3)
         allapot("fokusz-felengedes")
+        QTest.keyClick(ablak, Qt.Key.Key_Escape)
+        jar(0.3)
+        allapot("felengedes-utani-escape")
+        # aktív keresés mellett: a keresőmezőbe írt szó után húzás és Escape
+        QTest.mouseClick(ablak, bal, nincs, QPoint(780, 48))
+        for betu in "kep":
+            QTest.keyClick(ablak, betu)
+        jar(2.0)
+        QTest.keyClick(ablak, Qt.Key.Key_Escape)  # a nyitott javaslatlistát zárja, a keresés él
+        jar(0.3)
+        QTest.mouseClick(ablak, bal, nincs, QPoint(900, 380))
+        jar(0.6)
+        allapot("kereses")
+        QTest.mousePress(ablak, bal, nincs, QPoint(*KEZDO))
+        for hely in ((300, 320), (500, 380), KOZEPEN):
+            QTest.mouseMove(ablak, QPoint(*hely))
+            jar(0.05)
+        allapot("kereses-huzas")
+        QTest.keyClick(ablak, Qt.Key.Key_Escape)
+        jar(0.5)
+        allapot("kereses-escape")
+        QTest.mouseMove(ablak, QPoint(KOZEPEN[0] + 20, KOZEPEN[1] + 10))
+        jar(0.3)
+        allapot("kereses-escape-utani-mozgas")
+        QTest.mouseRelease(ablak, bal, nincs, QPoint(KOZEPEN[0] + 20, KOZEPEN[1] + 10))
+        jar(0.3)
+        allapot("kereses-felengedes")
         return sorok
     finally:
         state.controller.shutdown()

@@ -430,13 +430,10 @@ export component AppWindow inherits Window {
             } else if (root.nezo-nyitva && MenuAllapot.nyitott < 0 && ((event.text == Key.Return && !event.modifiers.control && !event.modifiers.alt) || ((event.text == Key.LeftArrow || event.text == Key.RightArrow) && !event.modifiers.control && !event.modifiers.shift && !event.modifiers.alt && !event.modifiers.meta))) {
                 if (event.text == Key.Return) { root.nezo-enter(); } else { root.nezo-lapozas(event.text == Key.LeftArrow ? -1 : 1); }
             } else if (event.text == Key.Escape && MenuAllapot.nyitott < 0) {
-                // nyitott menünél az Esc a menüé; a könyvtárban kijelölés/szűrés törlése.
-                // gumikeret húzása közben az Esc nem tesz semmit, a keret megmarad (PicasaPy, mérve)
-                if (racs.lasszo-aktiv) {
-                } else if (EffektAllapot.esc-kezeles()) {
-                } else if (KeresoAllapot.aktiv && !root.van-kijeloles && !root.nezo-nyitva) {
-                    KeresoAllapot.torles();
-                } else { root.vissza(); }
+                // nyitott menünél az Esc a menüé; a könyvtárban csak a keresésből lép ki, a kijelölés marad (PicasaPy, mérve)
+                if (EffektAllapot.esc-kezeles()) {
+                } else if (root.nezo-nyitva) { root.vissza();
+                } else if (KeresoAllapot.aktiv) { racs.lasszo-elrejt(); KeresoAllapot.torles(); }
             } else {
                 MenuAllapot.billentyu(event.text, event.modifiers.control, event.modifiers.shift, event.modifiers.alt, event.modifiers.meta); // a Ctrl+A-t is kezeli
             }

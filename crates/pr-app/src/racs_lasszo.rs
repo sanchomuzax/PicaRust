@@ -138,6 +138,8 @@ mod tesztek {
     use slint::platform::{Key, PointerEventButton, WindowEvent};
     use slint::{ComponentHandle, LogicalPosition};
 
+    use crate::felulet_generalt::KeresoAllapot;
+
     fn mutato(p: &mut Proba, x: f32, y: f32) {
         p.app.window().dispatch_event(WindowEvent::PointerMoved {
             position: LogicalPosition::new(x, y),
@@ -447,10 +449,13 @@ mod tesztek {
         let mut p = Proba::hosszu_mappa()?;
         let c0 = p.cella_kozepe(0)?;
         let also = 90.0 + p.app.get_racs_magassag();
-        let elotte = p.app.get_gorgetes();
         nyom(&mut p, c0.0, c0.1);
-        for y in [also - 10.0, also + 10.0, 100.0] {
+        // a felső széli méréskor a rács már legörgetve áll, különben nem lenne hova görgetnie
+        for (y, kezdo) in [(also - 10.0, 0.0), (also + 10.0, 0.0), (100.0, -324.0)] {
+            p.app.set_gorgetes(kezdo);
             mutato(&mut p, c0.0, y);
+            let elotte = p.app.get_gorgetes();
+            assert!((elotte - kezdo).abs() < 0.01, "a kezdő hely: {elotte}");
             ora.tovabb(Duration::from_secs(2));
             p.kezelo.utem(&p.app);
             let most = p.app.get_gorgetes();
@@ -483,6 +488,32 @@ mod tesztek {
         assert_eq!(p.kijelolt(), [1, 2], "a keret Escape után is követ");
         enged(&mut p, c1.0, c1.1);
         assert_eq!(p.kijelolt(), [1, 2], "a felengedés megtartja");
+        billentyu(&mut p, Key::Escape, true);
+        billentyu(&mut p, Key::Escape, false);
+        p.kezelo.utem(&p.app);
+        assert_eq!(p.kijelolt(), [1, 2], "keresés nélkül az Escape nem töröl");
+        Ok(())
+    }
+
+    /// Keresés közben az Escape húzás alatt is kilép a keresésből, és a keret eltűnik.
+    #[test]
+    fn gumikeret_kozben_az_escape_a_keresesbol_kilep() -> Result<(), String> {
+        let mut p = Proba::uj(680)?;
+        let kereso = p.app.global::<KeresoAllapot>();
+        kereso.set_csillag_aktiv(true);
+        let kilepes = std::rc::Rc::new(std::cell::Cell::new(0));
+        let szamlalo = kilepes.clone();
+        kereso.on_torles(move || szamlalo.set(szamlalo.get() + 1));
+        nyom(&mut p, 700.0, 300.0);
+        mutato(&mut p, 900.0, 450.0);
+        let keret = keppont(&mut p, 850, 320);
+        assert!(keret[2] - keret[0] > 35, "látszó keret: {keret:?}");
+        billentyu(&mut p, Key::Escape, true);
+        billentyu(&mut p, Key::Escape, false);
+        assert_eq!(kilepes.get(), 1, "az Escape nem lépett ki a keresésből");
+        let utana = keppont(&mut p, 850, 320);
+        assert!(utana[2] - utana[0] < 30, "a keret megmaradt: {utana:?}");
+        enged(&mut p, 900.0, 450.0);
         Ok(())
     }
 
@@ -502,12 +533,21 @@ mod tesztek {
             oldalsav[2] - oldalsav[0] < 30,
             "a keret nem rajzolódik az oldalsáv fölé: {oldalsav:?}"
         );
+        // a rács 272;90 és 994;548 között áll: a fehér margó keret nélkül marad minden oldalon
+        for ((hova_x, hova_y), (x, y)) in [
+            ((900.0, 670.0), (850, 555)),
+            ((900.0, 670.0), (850, 665)),
+            ((900.0, 78.0), (850, 84)),
+            ((999.0, 450.0), (997, 380)),
+        ] {
+            mutato(&mut p, hova_x, hova_y);
+            let kint = keppont(&mut p, x, y);
+            assert!(
+                kint[2] - kint[0] < 30,
+                "a keret kilóg a rácsból ({x};{y}): {kint:?}"
+            );
+        }
         mutato(&mut p, 900.0, 670.0);
-        let also = keppont(&mut p, 850, 665);
-        assert!(
-            also[2] - also[0] < 30,
-            "a keret nem rajzolódik az alsó sávra: {also:?}"
-        );
         enged(&mut p, 900.0, 670.0);
         Ok(())
     }

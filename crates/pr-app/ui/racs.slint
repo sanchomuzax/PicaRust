@@ -68,7 +68,7 @@ export component Racs inherits Rectangle {
     // a rámutatott bélyegkép azonosítója, -1 ha egyiken sincs az egér
     private property <int> ramutatott-id: -1;
     // a gumikeret két sarka rács koordinátában, húzás közben látszik
-    out property <bool> lasszo-aktiv;
+    private property <bool> lasszo-aktiv;
     private property <length> lasszo-x1;
     private property <length> lasszo-y1;
     private property <length> lasszo-x2;
@@ -102,6 +102,9 @@ export component Racs inherits Rectangle {
             racs.viewport-y = uj;
         }
     }
+
+    // a kereső elhagyása új sorokat ad: a húzott keret velük együtt eltűnik
+    public function lasszo-elrejt() { root.lasszo-aktiv = false; }
 
     // Saját sorablak-kezelés: a Slint `ListView` eltérő sormagasságnál átlaggal becsli a görgetést,
     // ezért itt a `viewport-y` valódi képpont, és csak a látható sorok épülnek fel.
