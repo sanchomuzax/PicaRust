@@ -104,9 +104,10 @@ fn hianyzok_beszurasa(tx: &Transaction<'_>, adatok: Vec<kepek::CelAdatok>) -> Re
         for ut in uj_kepek.keys() {
             tx.execute(
                 "INSERT INTO kepek_keresesi_fts \
-                 (rowid, nev, caption_ini, keywords_ini, caption_iptc, keywords_iptc) \
+                 (rowid, nev, caption_ini, keywords_ini, caption_iptc, keywords_iptc, artist_file, copyright_file) \
                  SELECT id, nev_keres, caption_ini, keywords_ini, \
-                        caption_iptc, keywords_iptc FROM kepek WHERE ut = ?1",
+                        caption_iptc, keywords_iptc, artist_file, copyright_file \
+                        FROM kepek WHERE ut = ?1",
                 params![ut],
             )
             .map_err(lekerdezesi_hiba)?;

@@ -5,7 +5,8 @@ pub use iras::{app13_idobelyeggel, felirat_beirva};
 #[path = "iras_tesztek.rs"]
 mod iras_tesztek;
 
-/// A PicasaPy által JPEG-ből olvasott IPTC- és EXIF-mezők, valamint TIFF IPTC-mezők.
+/// A PicasaPy által olvasott IPTC- és EXIF-mezők: JPEG-ből és TIFF-ből IPTC is,
+/// a szerző és a szerzői jog TIFF, PNG és WebP képből is.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct IptcAdatok {
     /// A JPEG vagy TIFF IPTC képaláírása.
@@ -29,8 +30,8 @@ struct JpegMeta<'a> {
     exif: Vec<u8>,
 }
 
-/// Kép-bájtokból kiolvassa az IPTC képaláírást és kulcsszavakat, valamint JPEG-nél
-/// az EXIF szerzőt és szerzői jogot. Az EXIF ASCII típus Latin-1, a BYTE és
+/// Kép-bájtokból kiolvassa az IPTC képaláírást és kulcsszavakat, valamint az
+/// EXIF szerzőt és szerzői jogot. Az EXIF ASCII típus Latin-1, a BYTE és
 /// UNDEFINED típus UTF-8, CP1250, majd Latin-1 szerint dekódol. Fájlt nem nyit.
 pub fn olvas(bajtok: &[u8]) -> IptcAdatok {
     if bajtok.starts_with(b"\xff\xd8") {
@@ -43,7 +44,17 @@ pub fn olvas(bajtok: &[u8]) -> IptcAdatok {
     if tiff_fejlec_elfogadott(bajtok) {
         let iptc = crate::formatumok::tiff_ifd0_mezo(bajtok, 0x83bb)
             .and_then(|(tipus, adat)| matches!(tipus, 1 | 7).then_some(adat));
-        return iptc_adatok(iptc, None);
+        return iptc_adatok(iptc, Some(bajtok));
+    }
+
+    if bajtok.starts_with(b"\x89PNG\r\n\x1a\n") {
+        let exif = crate::png_exif(bajtok).ok().flatten();
+        return iptc_adatok(None, exif.as_deref());
+    }
+
+    if bajtok.get(..4) == Some(b"RIFF") && bajtok.get(8..12) == Some(b"WEBP") {
+        let exif = crate::formatumok::webp_exif_szelet(bajtok);
+        return iptc_adatok(None, exif);
     }
 
     IptcAdatok::default()
@@ -572,4 +583,107 @@ fn tiff_u32(bajtok: &[u8], hely: usize, little: bool) -> Option<u32> {
     } else {
         u32::from_be_bytes(ertek)
     })
+}
+
+#[cfg(test)]
+mod tesztek {
+    use super::olvas;
+
+    /// Kis endián TIFF a megadott szöveges mezőkkel.
+    fn tiff(mezok: &[(u16, &[u8])]) -> Vec<u8> {
+        let mut adat = b"II*\0\x08\0\0\0".to_vec();
+        adat.extend_from_slice(&(mezok.len() as u16).to_le_bytes());
+        let mut eltolas = 8 + 2 + mezok.len() * 12 + 4;
+        for (cimke, ertek) in mezok {
+            adat.extend_from_slice(&cimke.to_le_bytes());
+            adat.extend_from_slice(&2_u16.to_le_bytes());
+            adat.extend_from_slice(&(ertek.len() as u32).to_le_bytes());
+            adat.extend_from_slice(&(eltolas as u32).to_le_bytes());
+            eltolas += ertek.len();
+        }
+        adat.extend_from_slice(&0_u32.to_le_bytes());
+        for (_, ertek) in mezok {
+            adat.extend_from_slice(ertek);
+        }
+        adat
+    }
+
+    fn szerzos_tiff() -> Vec<u8> {
+        tiff(&[(315, b"Diego Delso\0"), (33_432, b"CC-BY-SA 4.0\0")])
+    }
+
+    fn png_darab(tipus: &[u8; 4], adat: &[u8]) -> Vec<u8> {
+        let mut darab = (adat.len() as u32).to_be_bytes().to_vec();
+        darab.extend_from_slice(tipus);
+        darab.extend_from_slice(adat);
+        darab.extend_from_slice(&crate::png_crc32(&darab[4..]).to_be_bytes());
+        darab
+    }
+
+    fn riff_darab(tipus: &[u8; 4], adat: &[u8]) -> Vec<u8> {
+        let mut darab = tipus.to_vec();
+        darab.extend_from_slice(&(adat.len() as u32).to_le_bytes());
+        darab.extend_from_slice(adat);
+        if adat.len() % 2 == 1 {
+            darab.push(0);
+        }
+        darab
+    }
+
+    #[test]
+    fn a_szerzo_es_a_jog_tiff_png_es_webp_kepbol_is_jo() {
+        let tiff = olvas(&szerzos_tiff());
+        assert_eq!(tiff.szerzo.as_deref(), Some("Diego Delso"));
+        assert_eq!(tiff.szerzoi_jog.as_deref(), Some("CC-BY-SA 4.0"));
+
+        let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
+        png.extend(png_darab(b"IHDR", &[0, 0, 0, 8, 0, 0, 0, 8, 8, 2, 0, 0, 0]));
+        png.extend(png_darab(b"IDAT", &[0x78, 0x9c, 0x63, 0, 0, 0, 0, 1]));
+        png.extend(png_darab(b"eXIf", &szerzos_tiff()));
+        png.extend(png_darab(b"IEND", b""));
+        let png = olvas(&png);
+        assert_eq!(png.szerzo.as_deref(), Some("Diego Delso"));
+        assert_eq!(png.szerzoi_jog.as_deref(), Some("CC-BY-SA 4.0"));
+
+        // a VP8X jelzője EXIF darabot ígér, a VP8 fejléce 8x8 képpontot mond
+        let vp8x = vec![0x08, 0, 0, 0, 7, 0, 0, 7, 0, 0];
+        let vp8 = vec![0x10, 0, 0, 0x9d, 0x01, 0x2a, 8, 0, 8, 0];
+        let mut webp = b"RIFF\0\0\0\0WEBP".to_vec();
+        webp.extend(riff_darab(b"VP8X", &vp8x));
+        webp.extend(riff_darab(b"VP8 ", &vp8));
+        webp.extend(riff_darab(b"EXIF", &szerzos_tiff()));
+        let meret = (webp.len() - 8) as u32;
+        webp[4..8].copy_from_slice(&meret.to_le_bytes());
+        let webp = olvas(&webp);
+        assert_eq!(webp.szerzo.as_deref(), Some("Diego Delso"));
+        assert_eq!(webp.szerzoi_jog.as_deref(), Some("CC-BY-SA 4.0"));
+    }
+
+    #[test]
+    fn hibas_iptc_blokk_mellett_a_szerzo_ugy_marad_meg_ahogy_a_picasapyban() {
+        // ép JPEG EXIF szerző mezővel, elé tett APP13 darabbal
+        let jpeg = |app13: &[u8]| {
+            let exif = szerzos_tiff();
+            let mut kep = vec![0xff, 0xd8, 0xff, 0xed];
+            kep.extend_from_slice(&((app13.len() + 2) as u16).to_be_bytes());
+            kep.extend_from_slice(app13);
+            kep.extend_from_slice(&[0xff, 0xe1]);
+            kep.extend_from_slice(&((exif.len() + 8) as u16).to_be_bytes());
+            kep.extend_from_slice(b"Exif\0\0");
+            kep.extend_from_slice(&exif);
+            kep.extend_from_slice(&[
+                0xff, 0xc0, 0, 11, 8, 0, 8, 0, 8, 1, 1, 0x11, 0, 0xff, 0xda, 0, 2, b'k', 0xff, 0xd9,
+            ]);
+            kep
+        };
+        // csonka Photoshop blokk: a PicasaPy megtartja a szerzőt
+        let csonka = olvas(&jpeg(b"Photoshop 3.0\0\x38\x42\x49\x4d\x04\x04\x05ab"));
+        assert_eq!(csonka.szerzo.as_deref(), Some("Diego Delso"));
+        // szemét IPTC adatsor: a PicasaPy az egész metaadatot eldobja
+        let mut szemet = b"Photoshop 3.0\0".to_vec();
+        szemet.extend_from_slice(b"8BIM\x04\x04\0");
+        szemet.extend_from_slice(&10_u32.to_be_bytes());
+        szemet.extend_from_slice(b"\x00\x01garbage!");
+        assert_eq!(olvas(&jpeg(&szemet)).szerzo, None);
+    }
 }

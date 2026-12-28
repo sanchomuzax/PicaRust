@@ -320,8 +320,8 @@ impl Index {
             mappa_lista::szamitott_datumok_kitoltese(&tx)?;
             albumdatum::rogzit(&tx, &albumok, &cel_kepek)?;
             tx.execute(
-                "INSERT INTO kepek_keresesi_fts (rowid, nev, caption_ini, keywords_ini, caption_iptc, keywords_iptc) \
-                 SELECT id, nev_keres, caption_ini, keywords_ini, caption_iptc, keywords_iptc FROM kepek",
+                "INSERT INTO kepek_keresesi_fts (rowid, nev, caption_ini, keywords_ini, caption_iptc, keywords_iptc, artist_file, copyright_file) \
+                 SELECT id, nev_keres, caption_ini, keywords_ini, caption_iptc, keywords_iptc, artist_file, copyright_file FROM kepek",
                 [],
             )
             .map_err(lekerdezesi_hiba)?;
