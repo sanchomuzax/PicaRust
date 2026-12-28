@@ -320,8 +320,8 @@ impl Index {
             mappa_lista::szamitott_datumok_kitoltese(&tx)?;
             albumdatum::rogzit(&tx, &albumok, &cel_kepek)?;
             tx.execute(
-                "INSERT INTO kepek_keresesi_fts (rowid, nev) \
-                 SELECT id, nev_keres FROM kepek",
+                "INSERT INTO kepek_keresesi_fts (rowid, nev, caption_ini, keywords_ini, caption_iptc, keywords_iptc) \
+                 SELECT id, nev_keres, caption_ini, keywords_ini, caption_iptc, keywords_iptc FROM kepek",
                 [],
             )
             .map_err(lekerdezesi_hiba)?;
@@ -432,7 +432,7 @@ impl Index {
         albumok::album_mappa_adatok_es_index_sorrend(&self.kapcsolat, mappak)
     }
 
-    /// Szavanként keres a fájlnévben és a mappa nevében, előtaggal és kizárással.
+    /// Szavanként keres fájlnévben, feliratban, címkében, albumban és a mappa nevében, dátumban.
     pub fn keres(&self, kereses: &str) -> Result<Vec<KepSor>, Hiba> {
         keresesi_szoveg::keres(&self.kapcsolat, kereses)
     }

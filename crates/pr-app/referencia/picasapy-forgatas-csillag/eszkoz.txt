@@ -1,0 +1,15 @@
+eszkoz|crop|ctrl+r|aktiv=True|[a.jpg]\r\nrotate=rotate(1)\r\nbackuphash=X\r\n
+eszkoz|crop|ctrl+shift+h|aktiv=True|[a.jpg]\r\nrotate=rotate(1)\r\nbackuphash=X\r\nflipped=flipped(1)\r\n
+eszkoz|crop|f4|aktiv=True|[a.jpg]\r\nrotate=rotate(1)\r\nbackuphash=X\r\nflipped=flipped(1)\r\nstar=yes\r\n
+eszkoz|tilt|ctrl+r|aktiv=True|[a.jpg]\r\nrotate=rotate(1)\r\nbackuphash=X\r\n
+eszkoz|tilt|ctrl+shift+h|aktiv=True|[a.jpg]\r\nrotate=rotate(1)\r\nbackuphash=X\r\nflipped=flipped(1)\r\n
+eszkoz|tilt|f4|aktiv=True|[a.jpg]\r\nrotate=rotate(1)\r\nbackuphash=X\r\nflipped=flipped(1)\r\nstar=yes\r\n
+eszkoz|redeye|ctrl+r|aktiv=True|[a.jpg]\r\nrotate=rotate(1)\r\nbackuphash=X\r\n
+eszkoz|redeye|ctrl+shift+h|aktiv=True|[a.jpg]\r\nrotate=rotate(1)\r\nbackuphash=X\r\nflipped=flipped(1)\r\n
+eszkoz|redeye|f4|aktiv=True|[a.jpg]\r\nrotate=rotate(1)\r\nbackuphash=X\r\nflipped=flipped(1)\r\nstar=yes\r\n
+eszkoz|retouch|ctrl+r|aktiv=True|[a.jpg]\r\nrotate=rotate(1)\r\nbackuphash=X\r\n
+eszkoz|retouch|ctrl+shift+h|aktiv=True|[a.jpg]\r\nrotate=rotate(1)\r\nbackuphash=X\r\nflipped=flipped(1)\r\n
+eszkoz|retouch|f4|aktiv=True|[a.jpg]\r\nrotate=rotate(1)\r\nbackuphash=X\r\nflipped=flipped(1)\r\nstar=yes\r\n
+eszkoz|text|ctrl+r|aktiv=True|[a.jpg]\r\nrotate=rotate(1)\r\nbackuphash=X\r\n
+eszkoz|text|ctrl+shift+h|aktiv=True|[a.jpg]\r\nrotate=rotate(1)\r\nbackuphash=X\r\nflipped=flipped(1)\r\n
+eszkoz|text|f4|aktiv=True|[a.jpg]\r\nrotate=rotate(1)\r\nbackuphash=X\r\nflipped=flipped(1)\r\nstar=yes\r\n

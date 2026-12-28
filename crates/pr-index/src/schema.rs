@@ -6,7 +6,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-pub const SHEMA_VERZIO: i64 = 10;
+pub const SHEMA_VERZIO: i64 = 11;
 const ALBUMDATUM_TABLA: &str = "CREATE TABLE album_timeline_dates (
     token TEXT PRIMARY KEY NOT NULL,
     date TEXT NOT NULL
@@ -25,6 +25,10 @@ const SZIN_TABLA: &str = "CREATE TABLE IF NOT EXISTS kepek_szin_tokenek (
     ut BLOB PRIMARY KEY NOT NULL, meret INTEGER NOT NULL,
     mtime_ns INTEGER NOT NULL, tokenek TEXT NOT NULL, avgcolor INTEGER);
 CREATE INDEX IF NOT EXISTS kepek_szin_tokenek_tokenek ON kepek_szin_tokenek(tokenek);";
+const ALBUMKERESO_TABLAK: &str = "CREATE TABLE IF NOT EXISTS albumok_kereses (
+    token TEXT PRIMARY KEY NOT NULL, nev TEXT);
+CREATE TABLE IF NOT EXISTS kep_albumok (
+    ut BLOB NOT NULL, token TEXT NOT NULL, PRIMARY KEY (ut, token));";
 static KOVETKEZO_AZONOSITO: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -106,6 +110,27 @@ pub(super) fn schema_migral(kapcsolat: &mut Connection) -> Result<(), rusqlite::
                 tx.execute_batch("ALTER TABLE kepek_szin_tokenek ADD COLUMN avgcolor INTEGER;")?;
             }
             tx.pragma_update(None, "user_version", 10)?;
+        }
+        tx.commit()?;
+    }
+    if tarolt_verzio(kapcsolat)? == 10 {
+        // a kereső feliratot és címkét is talál (#1024): szélesebb FTS és album táblák,
+        // az album kereső táblái kitöltve az ini-fájlokból, hogy ne maradjon üres
+        let (album_nevek, album_tagok) = crate::albumdatum::migracios_kereso_adatok(kapcsolat)?;
+        let tx = kapcsolat.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        if tarolt_verzio(&tx)? == 10 {
+            tx.execute_batch(
+                "DROP TABLE IF EXISTS kepek_keresesi_fts;
+                 CREATE VIRTUAL TABLE kepek_keresesi_fts USING fts5(
+                     nev, caption_ini, keywords_ini, caption_iptc, keywords_iptc);
+                 INSERT INTO kepek_keresesi_fts
+                     (rowid, nev, caption_ini, keywords_ini, caption_iptc, keywords_iptc)
+                     SELECT id, nev_keres, caption_ini, keywords_ini,
+                            caption_iptc, keywords_iptc FROM kepek;",
+            )?;
+            tx.execute_batch(ALBUMKERESO_TABLAK)?;
+            crate::albumdatum::migracios_kereso_rogzites(&tx, &album_nevek, &album_tagok)?;
+            tx.pragma_update(None, "user_version", 11)?;
         }
         tx.commit()?;
     }
@@ -222,7 +247,16 @@ fn szerkezet_ervenyes(kapcsolat: &Connection) -> Result<bool, rusqlite::Error> {
         )
         .unwrap_or(false)
         && kapcsolat
-            .prepare("SELECT rowid, nev FROM kepek_keresesi_fts LIMIT 0")
+            .prepare(
+                "SELECT rowid, nev, caption_ini, keywords_ini, caption_iptc, \
+                 keywords_iptc FROM kepek_keresesi_fts LIMIT 0",
+            )
+            .is_ok()
+        && kapcsolat
+            .prepare("SELECT token, nev FROM albumok_kereses LIMIT 0")
+            .is_ok()
+        && kapcsolat
+            .prepare("SELECT ut, token FROM kep_albumok LIMIT 0")
             .is_ok();
     Ok(mappak_ervenyes
         && kepek_ervenyes
@@ -368,7 +402,9 @@ pub(super) fn schema_letrehoz(kapcsolat: &mut Connection) -> Result<(), crate::H
          {HELYI_URES_ALBUMOK_TABLA}
          {SZIN_TABLA}
          CREATE INDEX kepek_mappa ON kepek(mappa);
-         CREATE VIRTUAL TABLE kepek_keresesi_fts USING fts5(nev);
+         CREATE VIRTUAL TABLE kepek_keresesi_fts USING fts5(
+            nev, caption_ini, keywords_ini, caption_iptc, keywords_iptc);
+         {ALBUMKERESO_TABLAK}
          {ARC_TABLAK}
          PRAGMA user_version = {SHEMA_VERZIO};"
         ),
@@ -430,7 +466,7 @@ pub(super) fn sqlite_fejlece_ervenyes(fajl: &Path) -> Result<bool, Hiba> {
 
 #[cfg(test)]
 mod tesztek {
-    use super::schema_letrehoz_belso;
+    use super::{schema_letrehoz_belso, schema_migral};
 
     #[test]
     fn az_uj_schema_hibauzenete_tartalmazza_az_sqlite_okat() -> Result<(), String> {
@@ -444,6 +480,79 @@ mod tesztek {
 
         assert!(szoveg.contains("az új index sémája nem hozható létre"));
         assert!(szoveg.contains("syntax error"));
+        Ok(())
+    }
+
+    #[test]
+    fn a_tizes_index_migracioja_feltolti_az_albumkeresest() -> Result<(), String> {
+        let mappa =
+            std::env::temp_dir().join(format!("picarust-1024-migracio-{}", std::process::id()));
+        // az albumot a később olvasott mappa definiálja, a "nincs" albumot egyik sem
+        let (elso, masodik) = (mappa.join("1"), mappa.join("2"));
+        for (hova, szoveg) in [
+            (&elso, "[a.jpg]\ncaption=Parti séta\nalbums=nyar,nincs\n"),
+            (&masodik, "[.album:nyar]\nname=Nyári emlék\ntoken=nyar\n"),
+        ] {
+            std::fs::create_dir_all(hova).map_err(|hiba| hiba.to_string())?;
+            std::fs::write(hova.join(".picasa.ini"), szoveg).map_err(|hiba| hiba.to_string())?;
+        }
+        let mut kapcsolat =
+            rusqlite::Connection::open_in_memory().map_err(|hiba| hiba.to_string())?;
+        kapcsolat
+            .execute_batch(
+                "CREATE TABLE kepek (id INTEGER PRIMARY KEY, ut BLOB, mappa BLOB,
+                     nev_keres TEXT, caption_ini TEXT, keywords_ini TEXT,
+                     caption_iptc TEXT, keywords_iptc TEXT);
+                 CREATE VIRTUAL TABLE kepek_keresesi_fts USING fts5(nev);
+                 PRAGMA user_version = 10;",
+            )
+            .map_err(|hiba| hiba.to_string())?;
+        for (id, hova, nev, felirat) in [
+            (1, &elso, "a.jpg", Some("Parti séta")),
+            (2, &masodik, "b.jpg", None),
+        ] {
+            kapcsolat
+                .execute(
+                    "INSERT INTO kepek VALUES (?1, ?2, ?3, ?4, ?5, NULL, NULL, NULL)",
+                    rusqlite::params![
+                        id,
+                        crate::ut_bajtok(&hova.join(nev)),
+                        crate::ut_bajtok(hova),
+                        nev,
+                        felirat
+                    ],
+                )
+                .map_err(|hiba| hiba.to_string())?;
+        }
+
+        schema_migral(&mut kapcsolat).map_err(|hiba| hiba.to_string())?;
+
+        let verzio: i64 = kapcsolat
+            .query_row("PRAGMA user_version", [], |sor| sor.get(0))
+            .map_err(|hiba| hiba.to_string())?;
+        assert_eq!(verzio, 11);
+        let nev: String = kapcsolat
+            .query_row(
+                "SELECT nev FROM albumok_kereses WHERE token = 'nyar'",
+                [],
+                |sor| sor.get(0),
+            )
+            .map_err(|hiba| hiba.to_string())?;
+        assert_eq!(nev, "Nyári emlék");
+        let tagok: i64 = kapcsolat
+            .query_row("SELECT COUNT(*) FROM kep_albumok", [], |sor| sor.get(0))
+            .map_err(|hiba| hiba.to_string())?;
+        assert_eq!(tagok, 1);
+        // a felirat is kereshető az első teljes frissítés előtt
+        let talalat: i64 = kapcsolat
+            .query_row(
+                "SELECT rowid FROM kepek_keresesi_fts WHERE kepek_keresesi_fts MATCH 'caption_ini:parti'",
+                [],
+                |sor| sor.get(0),
+            )
+            .map_err(|hiba| hiba.to_string())?;
+        assert_eq!(talalat, 1);
+        let _ = std::fs::remove_dir_all(&mappa);
         Ok(())
     }
 }

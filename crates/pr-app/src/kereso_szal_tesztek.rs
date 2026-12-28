@@ -10,6 +10,9 @@ use super::*;
 use crate::munkasok::{fajl_besorolo, indit_szinindex};
 use crate::szurogombok::Gomb;
 
+#[path = "kereso_szal_felirat_1024_tesztek.rs"]
+mod felirat;
+
 static SORSZAM: AtomicUsize = AtomicUsize::new(0);
 
 struct TesztMappa(PathBuf);

@@ -46,6 +46,13 @@ export struct MenuHely {
 
 export global MenuAllapot {
     in property <[MenuCim]> cimek;
+    // a forgatás, a tükrözés és a csillag billentyűje (#987): nyitott szerkesztőeszköz mellett is
+    // hat, szövegmezőben viszont nem (PicasaPy `_szovegmezoneVanFokusz`)
+    public pure function kep-jel(text: string, control: bool, shift: bool, alt: bool, meta: bool) -> bool {
+        if (alt || meta) { return false; }
+        if (text == Key.F4) { return !control && !shift; }
+        return control && (text == "r" || text == "R" || (shift && (text == "h" || text == "H" || text == "v" || text == "V")));
+    }
     in property <[MenuPanel]> panelek;
     out property <length> magassag: 29px;
     // a nyitott főmenü sorszáma, vagy -1; nyitott helyi menünél a `helyi-jel`
