@@ -305,3 +305,34 @@ fn mappa_torles_942_sikertelen_torlesnel_hibauzenet_jon_es_minden_fajl_marad() -
     assert!(felreteve.join("kep.jpg").is_file());
     Ok(())
 }
+
+/// A mappafigyelő a törlés válasza előtt is jelezheti az eltűnést: a mappa ekkor is aktív marad.
+/// A meghiúsult törlés után a külső eltűnés viszont elengedi.
+#[test]
+fn a_figyelo_korabbi_jelzese_sem_engedi_el_a_torolt_aktiv_mappat_942() -> Eredmeny942 {
+    let gyoker = keptar("942-figyelo-elobb", &["2025-tel", "2026-nyar"])?;
+    let gyorstar = TesztGyorstar::uj("942-figyelo-elobb-adat")?;
+    let kuka = TesztGyorstar::uj("942-figyelo-elobb-kuka")?;
+    let mut proba = Proba::indit(&gyoker.0, &gyorstar.0, &kuka.0, 2)?;
+    proba.valaszd_a_mappat("2026-nyar")?;
+    let aktiv = gyoker.0.join("2026-nyar");
+    let regi = proba.kezelo.teljes_konyvtar();
+    let uj: Vec<_> = regi
+        .iter()
+        .filter(|mappa| mappa.ut != aktiv)
+        .cloned()
+        .collect();
+    let valtozasok = pr_scan::Valtozasok {
+        megszunt_mappak: vec![aktiv.clone()],
+        ..Default::default()
+    };
+    let mut oldalsav = proba.kezelo.oldalsav_kezelo.borrow_mut();
+    oldalsav.sajat_torles_indul(&aktiv);
+    oldalsav.aktiv_a_valtozas_utan(&valtozasok, &regi, &uj);
+    assert_eq!(oldalsav.modell.aktiv_ut(), aktiv.to_str());
+
+    oldalsav.sajat_torles_meghiusult(&aktiv);
+    oldalsav.aktiv_a_valtozas_utan(&valtozasok, &regi, &uj);
+    assert_eq!(oldalsav.modell.aktiv_ut(), None);
+    Ok(())
+}

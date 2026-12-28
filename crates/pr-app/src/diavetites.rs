@@ -93,6 +93,10 @@ pub fn cimkartya_szurkitve(kep: &Pixelek) -> Pixelek {
     }
 }
 
+fn elforgatva(forgatas: u8, delta: i32) -> u8 {
+    (i32::from(forgatas) + delta).rem_euclid(4) as u8
+}
+
 /// Kép forgatása az óramutató járásával megegyező `lepes * 90` fokkal.
 pub fn forgatott_pixelek(kep: &Pixelek, lepes: u8) -> Pixelek {
     let lepes = lepes % 4;
@@ -346,8 +350,15 @@ impl DiavetitesModell {
     pub fn forgat_aktualis(&mut self, delta: i32) -> Option<usize> {
         let idx = self.aktualis?;
         let dia = self.diak.get_mut(idx)?;
-        dia.forgatas = (i32::from(dia.forgatas) + delta).rem_euclid(4) as u8;
+        dia.forgatas = elforgatva(dia.forgatas, delta);
         Some(idx)
+    }
+
+    /// A megadott kép diájának forgatása, akkor is, ha már nem az az aktuális (#987).
+    pub fn forgat_ut(&mut self, ut: &std::path::Path, delta: i32) {
+        for dia in self.diak.iter_mut().filter(|dia| dia.ut == ut) {
+            dia.forgatas = elforgatva(dia.forgatas, delta);
+        }
     }
 
     pub fn loop_mod(&self) -> bool {

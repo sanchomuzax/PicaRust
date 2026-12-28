@@ -86,6 +86,9 @@ pub(crate) enum FeluletiEsemeny {
     MappaUjraolvasas(PathBuf),
     /// A képtálca kérése vagy háttérszálának válasza (#967).
     Talca(crate::keptalca::felulet::TalcaEsemeny),
+    /// A sérült kép elrejtésének elfogadása vagy elvetése a párbeszédben (#987).
+    SerultKepekElrejtese,
+    SerultKepekElvetese,
 }
 
 /// A gumikeret állása: mappa, két sarok (x1, y1, x2, y2) rácskoordinátában, Ctrl, Shift, felengedés.
