@@ -217,7 +217,7 @@ mod tesztek {
     }
 
     /// JPEG EXIF szerző, szerzői jog és felvételi dátum mezővel az IFD0-ban.
-    fn szerzos_jpeg(szerzo: &str, jog: &str, datum: &str) -> Vec<u8> {
+    fn szerzos_tiff(szerzo: &str, jog: &str, datum: &str) -> Vec<u8> {
         let mezok: [(u16, Vec<u8>); 3] = [
             (306, format!("{datum}\0").into_bytes()),
             (315, format!("{szerzo}\0").into_bytes()),
@@ -238,12 +238,79 @@ mod tesztek {
         for (_, adat) in &mezok {
             tiff.extend_from_slice(adat);
         }
+        tiff
+    }
+
+    fn szerzos_jpeg(szerzo: &str, jog: &str, datum: &str) -> Vec<u8> {
+        let tiff = szerzos_tiff(szerzo, jog, datum);
         let mut jpeg = vec![0xff, 0xd8, 0xff, 0xe1];
         jpeg.extend_from_slice(&((tiff.len() + 8) as u16).to_be_bytes());
         jpeg.extend_from_slice(b"Exif\0\0");
         jpeg.extend_from_slice(&tiff);
         jpeg.extend_from_slice(&JPEG[2..]);
         jpeg
+    }
+
+    fn szerzos_png(tiff: &[u8]) -> Vec<u8> {
+        let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
+        let fejlec: &[u8] = &[0, 0, 0, 8, 0, 0, 0, 8, 8, 2, 0, 0, 0];
+        for (tipus, adat) in [(b"IHDR", fejlec), (b"eXIf", tiff), (b"IEND", &[])] {
+            png.extend((adat.len() as u32).to_be_bytes());
+            png.extend_from_slice(tipus);
+            png.extend_from_slice(adat);
+            png.extend([0; 4]);
+        }
+        png
+    }
+
+    /// 8x8 képpontos WebP, a fájl végén álló EXIF darabbal; a kitöltés a fájlt nagyítja.
+    fn szerzos_webp(tiff: &[u8], kitoltes: usize) -> Vec<u8> {
+        let vp8x: &[u8] = &[0x08, 0, 0, 0, 7, 0, 0, 7, 0, 0];
+        let mut vp8 = vec![0x10, 0, 0, 0x9d, 0x01, 0x2a, 8, 0, 8, 0];
+        vp8.resize(10 + kitoltes, 0);
+        let mut webp = b"RIFF\0\0\0\0WEBP".to_vec();
+        for (tipus, adat) in [(b"VP8X", vp8x), (b"VP8 ", &vp8), (b"EXIF", tiff)] {
+            webp.extend_from_slice(tipus);
+            webp.extend((adat.len() as u32).to_le_bytes());
+            webp.extend_from_slice(adat);
+            webp.resize(webp.len().next_multiple_of(2), 0);
+        }
+        let meret = (webp.len() - 8) as u32;
+        webp[4..8].copy_from_slice(&meret.to_le_bytes());
+        webp
+    }
+
+    #[test]
+    fn a_szerzo_tiff_png_es_webp_fajlbol_is_keresheto_nagy_webp_bol_is() -> Eredmeny {
+        let mut p = Proba::uj()?;
+        let tiff = szerzos_tiff("Fuß Anna", "CC-BY-SA 4.0", "2019:03:01 09:15:00");
+        let kepek = [
+            ("a/k1.tif", tiff.clone()),
+            ("a/k2.png", szerzos_png(&tiff)),
+            ("a/k3.webp", szerzos_webp(&tiff, 0)),
+            ("a/k4.webp", szerzos_webp(&tiff, 17 * 1024 * 1024)),
+        ];
+        for (nev, bajtok) in &kepek {
+            fs::write(p.kep(nev), bajtok)?;
+        }
+        p.index.frissit(&pr_scan::fa_beolvas(&p.keptar()))?;
+        let vart: Vec<&str> = kepek.iter().map(|(nev, _)| *nev).collect();
+        // az index a PicasaPy `casefold` alakját tárolja
+        for kereses in ["anna", "fuss", "sa"] {
+            assert_eq!(p.talalat(kereses)?, vart, "{kereses}");
+        }
+        assert_eq!(p.talalat("2019:03:01")?, vart);
+
+        // a korábban nem olvasott WebP a pótláskor a dátumát is megkapja
+        p.index.kapcsolat.execute(
+            "UPDATE kepek SET exif_words_pending = 1, taken_at = NULL, width = NULL, \
+             height = NULL, artist_file = NULL WHERE nev_keres = 'k3.webp'",
+            [],
+        )?;
+        assert_eq!(p.talalat("2019:03:01")?.len(), 3);
+        p.index.frissit(&pr_scan::fa_beolvas(&p.keptar()))?;
+        assert_eq!(p.talalat("2019:03:01")?, vart);
+        Ok(())
     }
 
     #[test]
@@ -315,6 +382,9 @@ mod tesztek {
         )?;
         p.index = Index::megnyit(&p.mappa.join("index.sqlite"))?;
         assert!(p.talalat("delso")?.is_empty(), "pótlás előtt nincs találat");
+        // a régi adat a pótlás előtt is kereshető marad
+        assert_eq!(p.talalat("naplemente")?, ["a/elso.jpg"]);
+        assert_eq!(p.talalat("szerzo")?, ["a/szerzo.jpg"]);
         p.index.frissit(&pr_scan::fa_beolvas(&p.keptar()))?;
         assert_eq!(p.talalat("delso")?, ["a/szerzo.jpg"]);
         assert_eq!(p.talalat("sa")?, ["a/szerzo.jpg"]);
@@ -386,7 +456,19 @@ mod tesztek {
             )?;
         }
         p.index.frissit(&pr_scan::fa_beolvas(&p.keptar()))?;
-        assert_eq!(p.talalat("photo")?.len(), 13);
+        // a mérce próbájának darabszámai (`test_search_taken_at_7241.py`)
+        for (kereses, db) in [
+            ("photo", 13),
+            ("2019:03", 7),
+            ("2019", 7),
+            ("2019:03:0", 7),
+            ("2019:03 photo", 7),
+            ("2014:11", 3),
+            ("2009:05", 1),
+            ("2021", 2),
+        ] {
+            assert_eq!(p.talalat(kereses)?.len(), db, "{kereses}");
+        }
         // pontosan a hét 2019-es kép esik ki
         let maradt: Vec<String> = (8..=13).map(|n| format!("a/photo_{n:02}.jpg")).collect();
         assert_eq!(p.talalat("photo -2019")?, maradt);

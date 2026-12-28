@@ -3,8 +3,10 @@ use std::fs::File;
 use std::io::{self, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
+mod olvaso_segedek;
 mod tiff_olvasas;
 mod webp_olvasas;
+use olvaso_segedek::{append_read, append_slice, read_exact_or_end, skip_bytes};
 use tiff_olvasas::tiff_metaadat_elotag;
 use webp_olvasas::webp_metaadat_elotag;
 
@@ -267,12 +269,18 @@ fn iptc_mezok(bajtok: &[u8]) -> IptcMezok {
     ]
 }
 
-/// A migrált sorok hiányzó IPTC-adatait a következő beolvasáskor pótolja. Olvashatatlan
-/// képfájl esetén a meglévő felirat és címkék maradnak, és a sor pótlásra vár.
+/// A migrált sorok hiányzó szövegeit a következő beolvasáskor pótolja, a méret nélküli kép (a
+/// korábban nem olvasott WebP) minden adatát. Olvashatatlan képfájlnál a sor pótlásra vár.
 fn iptc_kiegeszit(fajl_ut: &Path, mut fajl: FajlMetaadat) -> (FajlMetaadat, bool) {
     let Ok(bajtok) = File::open(fajl_ut).and_then(olvas_metaadat_elotagot) else {
         return (fajl, true);
     };
+    if fajl.width.is_none() {
+        let friss = bajtok_metaadata(&fajl.kind, &bajtok);
+        if friss.width.is_some() {
+            return (friss, false);
+        }
+    }
     let [caption_iptc, keywords_iptc, artist_file, copyright_file] = iptc_mezok(&bajtok);
     fajl.caption_iptc = caption_iptc;
     fajl.keywords_iptc = keywords_iptc;
@@ -311,10 +319,14 @@ fn fajl_metaadat(fajl: &Path, kind: &str) -> FajlMetaadat {
     let bajtok = File::open(fajl)
         .and_then(olvas_metaadat_elotagot)
         .unwrap_or_default();
-    let metaadat = metaadat_olvas(&bajtok);
-    let [caption_iptc, keywords_iptc, artist_file, copyright_file] = iptc_mezok(&bajtok);
+    bajtok_metaadata(kind, &bajtok)
+}
+
+fn bajtok_metaadata(kind: &str, bajtok: &[u8]) -> FajlMetaadat {
+    let metaadat = metaadat_olvas(bajtok);
+    let [caption_iptc, keywords_iptc, artist_file, copyright_file] = iptc_mezok(bajtok);
     let gps = if metaadat.szelesseg.is_some() && metaadat.magassag.is_some() {
-        gps_from_exif(&bajtok)
+        gps_from_exif(bajtok)
     } else {
         None
     };
@@ -509,51 +521,6 @@ fn append_png_chunk(elotag: &mut Vec<u8>, tipus: &[u8; 4], adat: &[u8]) -> bool 
         && append_slice(elotag, tipus)
         && append_slice(elotag, adat)
         && append_slice(elotag, &[0; 4])
-}
-
-fn append_slice(elotag: &mut Vec<u8>, adat: &[u8]) -> bool {
-    let Some(uj_hossz) = elotag.len().checked_add(adat.len()) else {
-        elotag.clear();
-        return false;
-    };
-    if uj_hossz as u64 > MAX_METAADAT_BAJT {
-        elotag.clear();
-        return false;
-    }
-    elotag.extend_from_slice(adat);
-    true
-}
-
-fn append_read<R: Read>(olvaso: &mut R, elotag: &mut Vec<u8>, hossz: usize) -> io::Result<bool> {
-    let Some(uj_hossz) = elotag.len().checked_add(hossz) else {
-        elotag.clear();
-        return Ok(false);
-    };
-    if uj_hossz as u64 > MAX_METAADAT_BAJT {
-        elotag.clear();
-        return Ok(false);
-    }
-    let regi_hossz = elotag.len();
-    elotag.resize(uj_hossz, 0);
-    if !read_exact_or_end(olvaso, &mut elotag[regi_hossz..])? {
-        elotag.truncate(regi_hossz);
-        return Ok(false);
-    }
-    Ok(true)
-}
-
-fn read_exact_or_end<R: Read>(olvaso: &mut R, cel: &mut [u8]) -> io::Result<bool> {
-    match olvaso.read_exact(cel) {
-        Ok(()) => Ok(true),
-        Err(hiba) if hiba.kind() == io::ErrorKind::UnexpectedEof => Ok(false),
-        Err(hiba) => Err(hiba),
-    }
-}
-
-fn skip_bytes<R: Seek>(olvaso: &mut R, hossz: u64) -> io::Result<bool> {
-    let hely = i64::try_from(hossz).map_err(io::Error::other)?;
-    olvaso.seek(SeekFrom::Current(hely))?;
-    Ok(true)
 }
 
 fn ini_mezok(dokumentum: Option<&IniDocument>, nev: &str) -> IniMezok {

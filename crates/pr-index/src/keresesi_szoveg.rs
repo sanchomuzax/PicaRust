@@ -125,7 +125,7 @@ pub(crate) fn keresesi_szavak(ertek: Option<&str>) -> Option<String> {
         .split(|jel: char| !jel.is_alphanumeric())
         .filter(|szo| !szo.is_empty())
         .filter(|szo| !(szo.chars().count() == 1 && szo.chars().all(|jel| jel.is_numeric())))
-        .map(str::to_lowercase)
+        .map(pr_scan::casefold)
         .collect::<Vec<_>>()
         .join(" ");
     (!szavak.is_empty()).then_some(szavak)
