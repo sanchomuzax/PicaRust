@@ -15,6 +15,7 @@ use pr_ini::folder_category::{
 
 use super::{FeluletiEsemeny, GyujtemenyEsemeny};
 use crate::gyujtemeny_lista::rejtett_besorolas;
+use crate::rejtett_mappak_pending;
 
 /// Kilépéskor ennyit vár a még függő írásokra.
 const LEZARASI_VARAKOZAS: Duration = Duration::from_millis(500);
@@ -105,41 +106,34 @@ pub(super) fn ir(keres: Besorolas) -> Besorolva {
     }
 }
 
+/// A függő elrejtések újabb próbája; az olvashatatlan lista érintetlen marad.
+fn ujraprobal(gyorstar: &Path, fuggoben: &mut BTreeSet<String>, betoltve: &mut bool) {
+    if !rejtett_mappak_pending::betolt(gyorstar, fuggoben, betoltve) {
+        return;
+    }
+    if let Err(hiba) = rejtett_mappak_pending::ujraprobal(gyorstar, fuggoben) {
+        crate::naplo(&format!(
+            "a függő elrejtések újrapróbálása sikertelen: {hiba}"
+        ));
+    }
+}
+
 impl GyujtemenyIro {
     pub(crate) fn indit(eredmeny_ki: Sender<FeluletiEsemeny>, gyorstar: Option<PathBuf>) -> Self {
         let (ki, be) = mpsc::channel::<Uzenet>();
         std::thread::spawn(move || {
             crate::prioritas::sajat_szal(crate::prioritas::HATTER);
-            let mut fuggoben = gyorstar.as_deref().map_or_else(BTreeSet::new, |gyorstar| {
-                match crate::rejtett_mappak_pending::olvas(gyorstar) {
-                    Ok(fuggoben) => fuggoben,
-                    Err(hiba) => {
-                        crate::naplo(&format!("a függő elrejtések listája nem olvasható: {hiba}"));
-                        BTreeSet::new()
-                    }
-                }
-            });
+            let mut fuggoben = BTreeSet::new();
+            let mut betoltve = false;
             if let Some(gyorstar) = gyorstar.as_deref() {
-                if let Err(hiba) =
-                    crate::rejtett_mappak_pending::ujraprobal(gyorstar, &mut fuggoben)
-                {
-                    crate::naplo(&format!(
-                        "a függő elrejtések újrapróbálása sikertelen: {hiba}"
-                    ));
-                }
+                ujraprobal(gyorstar, &mut fuggoben, &mut betoltve);
             }
             loop {
                 let uzenet = match be.recv_timeout(ujraprobalasi_varakozas(!fuggoben.is_empty())) {
                     Ok(uzenet) => uzenet,
                     Err(RecvTimeoutError::Timeout) => {
                         if let Some(gyorstar) = gyorstar.as_deref() {
-                            if let Err(hiba) =
-                                crate::rejtett_mappak_pending::ujraprobal(gyorstar, &mut fuggoben)
-                            {
-                                crate::naplo(&format!(
-                                    "a függő elrejtések újrapróbálása sikertelen: {hiba}"
-                                ));
-                            }
+                            ujraprobal(gyorstar, &mut fuggoben, &mut betoltve);
                         }
                         continue;
                     }
@@ -149,6 +143,11 @@ impl GyujtemenyIro {
                     Uzenet::Ir(keres) => {
                         let eredmeny = ir(keres);
                         if let Some(gyorstar) = gyorstar.as_deref() {
+                            let mentheto = rejtett_mappak_pending::betolt(
+                                gyorstar,
+                                &mut fuggoben,
+                                &mut betoltve,
+                            );
                             if eredmeny
                                 .kategoria
                                 .as_deref()
@@ -165,12 +164,13 @@ impl GyujtemenyIro {
                                     fuggoben.remove(ut);
                                 }
                             }
-                            if let Err(hiba) =
-                                crate::rejtett_mappak_pending::ment(gyorstar, &fuggoben)
-                            {
-                                crate::naplo(&format!(
-                                    "a függő elrejtések listája nem menthető: {hiba}"
-                                ));
+                            if mentheto {
+                                if let Err(hiba) = rejtett_mappak_pending::ment(gyorstar, &fuggoben)
+                                {
+                                    crate::naplo(&format!(
+                                        "a függő elrejtések listája nem menthető: {hiba}"
+                                    ));
+                                }
                             }
                         }
                         let esemeny = GyujtemenyEsemeny::Besorolva(eredmeny);

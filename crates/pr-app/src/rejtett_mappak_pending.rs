@@ -61,12 +61,40 @@ pub(crate) fn ment(gyorstar: &Path, utak: &BTreeSet<String>) -> io::Result<bool>
     Ok(true)
 }
 
+/// A lemezen lévő listát egyszer a memóriabeli mellé veszi. Hamis, ha most nem olvasható:
+/// ilyenkor menteni sem szabad, mert a korábbi kérések elvesznének. A sérült lista félrekerül.
+pub(crate) fn betolt(gyorstar: &Path, pending: &mut BTreeSet<String>, betoltve: &mut bool) -> bool {
+    if *betoltve {
+        return true;
+    }
+    match olvas(gyorstar) {
+        Ok(utak) => {
+            pending.extend(utak);
+            *betoltve = true;
+        }
+        Err(hiba) => {
+            crate::naplo(&format!("a függő elrejtések listája nem olvasható: {hiba}"));
+            let ut = fajl(gyorstar);
+            *betoltve = hiba.kind() == io::ErrorKind::InvalidData
+                && std::fs::rename(&ut, ut.with_extension("hibas")).is_ok();
+        }
+    }
+    *betoltve
+}
+
+/// A mappát törölték: a szülője megvan, ő nincs. Ha a szülő sem érhető el, a meghajtó lehet
+/// lecsatolva, ezért a kérés függőben marad.
+fn torolt(mappa: &Path) -> bool {
+    !mappa.is_dir() && mappa.parent().is_some_and(Path::is_dir)
+}
+
 pub(crate) fn ujraprobal(gyorstar: &Path, pending: &mut BTreeSet<String>) -> io::Result<()> {
     let kesz = pending
         .iter()
         .filter(|ut| {
             let mappa = Path::new(ut);
-            !mappa.is_dir() || set_folder_category(mappa, HIDDEN_FOLDERS_CATEGORY).is_ok()
+            torolt(mappa)
+                || (mappa.is_dir() && set_folder_category(mappa, HIDDEN_FOLDERS_CATEGORY).is_ok())
         })
         .cloned()
         .collect::<Vec<_>>();
@@ -114,7 +142,52 @@ mod tesztek {
     use std::path::Path;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    use super::{ment, olvas, ujraprobal};
+    use super::{betolt, fajl, ment, olvas, ujraprobal};
+
+    fn hely(nev: &str) -> Result<std::path::PathBuf, String> {
+        static SORSZAM: AtomicUsize = AtomicUsize::new(0);
+        let gyorstar = std::env::temp_dir().join(format!(
+            "picarust-fuggo-{nev}-{}-{}",
+            std::process::id(),
+            SORSZAM.fetch_add(1, Ordering::Relaxed)
+        ));
+        std::fs::create_dir_all(&gyorstar).map_err(|hiba| hiba.to_string())?;
+        Ok(gyorstar)
+    }
+
+    #[test]
+    fn mappa_942_a_lecsatolt_meghajto_mappaja_fuggoben_marad() -> Result<(), String> {
+        let gyorstar = hely("lecsatolt")?;
+        let ut = gyorstar.join("meghajto").join("mappa");
+        let mut pending = BTreeSet::from([ut.to_string_lossy().into_owned()]);
+        ujraprobal(&gyorstar, &mut pending).map_err(|hiba| hiba.to_string())?;
+        let vissza = olvas(&gyorstar).map_err(|hiba| hiba.to_string())?;
+
+        let _ = std::fs::remove_dir_all(&gyorstar);
+        assert_eq!(pending.len(), 1);
+        assert_eq!(vissza, pending);
+        Ok(())
+    }
+
+    #[test]
+    fn mappa_942_az_olvashatatlan_fuggo_lista_nem_vesz_el() -> Result<(), String> {
+        let gyorstar = hely("olvashatatlan")?;
+        let (mut pending, mut betoltve) = (BTreeSet::new(), false);
+        // a lista helyén mappa áll: az olvasás átmeneti hibát ad, nem sérült tartalmat
+        std::fs::create_dir(fajl(&gyorstar)).map_err(|hiba| hiba.to_string())?;
+        assert!(!betolt(&gyorstar, &mut pending, &mut betoltve));
+        std::fs::remove_dir(fajl(&gyorstar)).map_err(|hiba| hiba.to_string())?;
+
+        // közben új kérés jött; amint a lista olvasható, a kettő együtt él tovább
+        pending.insert("/keptar/uj".to_owned());
+        let regi = BTreeSet::from(["/keptar/regi".to_owned()]);
+        ment(&gyorstar, &regi).map_err(|hiba| hiba.to_string())?;
+        assert!(betolt(&gyorstar, &mut pending, &mut betoltve));
+
+        let _ = std::fs::remove_dir_all(&gyorstar);
+        assert_eq!(pending.len(), 2, "{pending:?}");
+        Ok(())
+    }
 
     #[test]
     fn a_fuggoben_levo_mappak_listaja_visszaolvashato() -> Result<(), String> {
