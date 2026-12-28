@@ -157,7 +157,13 @@ impl Kezelo {
             .kurzor()
             .filter(|&id| self.allapot.borrow().foto_helye(id).is_some());
         if kurzor.is_none() && !szelre {
-            let elso = self.allapot.borrow().foto_a_helyen(0);
+            // üres képtárban, vagy amíg a beolvasás tart, nincs mit kijelölni
+            let elso = {
+                let allapot = self.allapot.borrow();
+                allapot
+                    .foto_a_helyen(0)
+                    .filter(|&id| id < allapot.fotok.len())
+            };
             if let Some(elso) = elso {
                 self.kijeloles.kijelol_listat(vec![elso]);
                 self.billentyu_utan(app, elso);
@@ -203,8 +209,12 @@ impl Kezelo {
         if shift && szelre {
             let horgony = helye(self.kijeloles.horgony().or(kurzor));
             let (tol, ig) = horgony.map_or((0, utolso), |h| (h.min(cel), h.max(cel)));
-            self.kijeloles
-                .tartomanyt_jelol(idk[tol..=ig].to_vec(), idk[cel]);
+            // a horgony a helyén marad: ha nem volt, ez a művelet sem tesz le (PicasaPy)
+            self.kijeloles.kijelol_allapotot(
+                idk[tol..=ig].to_vec(),
+                Some(idk[cel]),
+                self.kijeloles.horgony(),
+            );
         } else if shift {
             // a kijelölés a látott sorrendben marad, keresés közben is (#935)
             let mut sorok = self.kijeloles.kijelolt().to_vec();
@@ -283,7 +293,9 @@ mod billentyu_tesztek {
     use slint::ComponentHandle;
 
     use crate::felulet::racs_tesztek::Proba;
-    use crate::felulet_generalt::{BeallitasokAllapot, MappaMuveletAllapot, MappaParbeszedFajta};
+    use crate::felulet_generalt::{
+        BeallitasokAllapot, MappaMuveletAllapot, MappaParbeszedFajta, MenuAllapot,
+    };
 
     fn shift_billentyu(proba: &mut Proba, billentyu: Key) {
         modositott(proba, Key::Shift, billentyu);
@@ -365,6 +377,88 @@ mod billentyu_tesztek {
         }
         proba.billentyu(Key::RightArrow);
         assert_eq!(proba.kijelolt(), [2]);
+        // ellenpróba: a párbeszéd bezárása után ugyanez a nyíl már léptet
+        proba
+            .app
+            .global::<MappaMuveletAllapot>()
+            .set_parbeszed(MappaParbeszedFajta::Nincs);
+        proba.billentyu(Key::RightArrow);
+        assert_eq!(proba.kijelolt(), [3]);
+        Ok(())
+    }
+
+    /// Igaz, ha a kép teljes sora a rács látható részében áll.
+    fn latszik(proba: &Proba, id: usize) -> bool {
+        let allapot = proba.kezelo.allapot.borrow();
+        let Some(sor) = allapot
+            .foto_helye(id)
+            .and_then(|hely| crate::elrendezes::foto_sora(&allapot.sorok, hely))
+        else {
+            return false;
+        };
+        let magas = allapot.sor_magassag();
+        let teteje = crate::elrendezes::sor_teteje(&allapot.sorok, sor, magas);
+        let felso = -proba.app.get_gorgetes();
+        teteje >= felso - 0.5 && teteje + magas <= felso + proba.app.get_racs_magassag() + 0.5
+    }
+
+    #[test]
+    fn ures_keptarban_a_nyil_nem_jelol_ki_semmit() -> Result<(), String> {
+        let mut proba = Proba::ket_mappas()?;
+        {
+            let mut allapot = proba.kezelo.allapot.borrow_mut();
+            allapot.fotok.clear();
+            allapot.mappak.clear();
+            allapot.sorok.clear();
+        }
+        proba.app.set_racs_felhasznalo_gorgetett(false);
+        for billentyu in [Key::RightArrow, Key::DownArrow, Key::Home, Key::PageDown] {
+            proba.billentyu(billentyu);
+            assert_eq!(proba.kijelolt(), Vec::<usize>::new());
+            assert_eq!(proba.app.get_kijelolt_db(), 0);
+        }
+        assert!(!proba.app.get_racs_felhasznalo_gorgetett());
+        Ok(())
+    }
+
+    #[test]
+    fn mezoben_menuben_es_nezoben_a_nyil_nem_a_racsot_mozgatja() -> Result<(), String> {
+        let mut proba = Proba::ket_mappas()?;
+        proba.kep_kattintas(1, &[])?;
+        proba.app.global::<MenuAllapot>().set_nyitott(0);
+        proba.billentyu(Key::DownArrow);
+        assert_eq!(proba.kijelolt(), [1], "nyitott menü");
+        proba.app.global::<MenuAllapot>().set_nyitott(-1);
+        proba.app.set_nezo_nyitva(true);
+        proba.billentyu(Key::DownArrow);
+        assert_eq!(proba.kijelolt(), [1], "nyitott néző");
+        proba.app.set_nezo_nyitva(false);
+        proba.billentyu(Key::DownArrow);
+        assert_eq!(proba.kijelolt(), [5], "ellenpróba: a rács lép");
+        // a keresőmezőben a nyíl a szövegkurzoré
+        proba.kattint(780.0, 48.0, &[]);
+        proba.billentyu(Key::LeftArrow);
+        proba.billentyu(Key::Home);
+        assert_eq!(proba.kijelolt(), [5], "keresőmező");
+        Ok(())
+    }
+
+    #[test]
+    fn soronkent_lepve_a_kurzor_sora_mindig_latszik() -> Result<(), String> {
+        let mut proba = Proba::hosszu_mappa()?;
+        proba.kep_kattintas(0, &[])?;
+        for (billentyu, shift) in [(Key::DownArrow, false), (Key::UpArrow, true)] {
+            for _ in 0..12 {
+                if shift {
+                    shift_billentyu(&mut proba, billentyu);
+                } else {
+                    proba.billentyu(billentyu);
+                }
+                let kurzor = proba.kezelo.kijeloles.kurzor().ok_or("nincs kurzor")?;
+                assert!(latszik(&proba, kurzor), "a(z) {kurzor}. kép nem látszik");
+            }
+        }
+        assert_eq!(proba.kezelo.kijeloles.kurzor(), Some(proba.kijelolt()[0]));
         Ok(())
     }
 
@@ -454,7 +548,18 @@ mod billentyu_tesztek {
         proba.billentyu(Key::PageDown);
         assert_eq!(proba.app.get_gorgetes(), (-lepes).max(vege));
         assert_eq!(proba.kijelolt(), [0]);
+        // a rács alján a további lapozás nem mozdít
+        for _ in 0..20 {
+            proba.billentyu(Key::PageDown);
+        }
+        assert_eq!(proba.app.get_gorgetes(), vege);
+        proba.app.set_gorgetes((-lepes).max(vege));
         proba.billentyu(Key::PageUp);
+        assert_eq!(proba.app.get_gorgetes(), 0.0);
+        // a Ctrl a lapozást nem tiltja (PicasaPy)
+        modositott(&mut proba, Key::Control, Key::PageDown);
+        assert_eq!(proba.app.get_gorgetes(), (-lepes).max(vege));
+        modositott(&mut proba, Key::Control, Key::PageUp);
         assert_eq!(proba.app.get_gorgetes(), 0.0);
         assert_eq!(proba.kijelolt(), [0]);
         Ok(())
@@ -470,7 +575,7 @@ mod billentyu_tesztek {
         assert_eq!(proba.app.get_gorgetes(), vege);
         proba.billentyu(Key::Home);
         assert_eq!(proba.kijelolt(), [0]);
-        assert!(proba.app.get_gorgetes() > vege);
+        assert!(latszik(&proba, 0), "a Home után az első kép nem látszik");
         Ok(())
     }
 }

@@ -435,7 +435,7 @@ export component AppWindow inherits Window {
                 } else if (KeresoAllapot.aktiv && !root.van-kijeloles && !root.nezo-nyitva) {
                     KeresoAllapot.torles();
                 } else { root.vissza(); }
-            } else if (!root.nezo-nyitva && MenuAllapot.nyitott < 0 && !root.masik-parbeszed-nyitva && !event.modifiers.alt && !event.modifiers.meta && (event.text == Key.LeftArrow || event.text == Key.RightArrow || event.text == Key.UpArrow || event.text == Key.DownArrow || (!event.modifiers.control && (event.text == Key.Home || event.text == Key.End || event.text == Key.PageUp || event.text == Key.PageDown)))) { root.racs-billentyu(event.text, event.modifiers.shift); // Ctrl mellett is a nyíl léptet (#1023)
+            } else if (!root.nezo-nyitva && MenuAllapot.nyitott < 0 && !root.masik-parbeszed-nyitva && !event.modifiers.alt && !event.modifiers.meta && (event.text == Key.LeftArrow || event.text == Key.RightArrow || event.text == Key.UpArrow || event.text == Key.DownArrow || event.text == Key.PageUp || event.text == Key.PageDown || (!event.modifiers.control && (event.text == Key.Home || event.text == Key.End)))) { root.racs-billentyu(event.text, event.modifiers.shift); // Ctrl mellett is léptet és lapoz (#1023)
             } else {
                 MenuAllapot.billentyu(event.text, event.modifiers.control, event.modifiers.shift, event.modifiers.alt, event.modifiers.meta); // a Ctrl+A-t is kezeli
             }
