@@ -84,7 +84,7 @@ export component HelyiMenuReteg inherits Rectangle {
         MenuAlmenuk { }
     }
     // PicasaPy `removeFromAlbumDialog` (ConfirmDialog, #990): a rétege az egész ablakot takarja
-    if HelyiMenuAllapot.album-kivetel-kerdes: Rectangle {
+    if HelyiMenuAllapot.album-kivetel-kerdes && !root.parbeszed: Rectangle {
         background: #c8c8c87d;
         TouchArea { scroll-event(esemeny) => { accept } }
         // a gomb a felirat szélessége és 10-10 képpont

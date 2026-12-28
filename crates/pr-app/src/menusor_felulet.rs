@@ -241,6 +241,15 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
     }
 }
 
+/// A menüsor tételének parancsa a mostani nézetben: albumban a törlés tétele kivesz az
+/// albumból, ahogy a `Delete` billentyű is (PicasaPy `activateDeleteCommand`, #990).
+fn menusor_parancsa(azonosito: &str, album: bool) -> Option<Parancs> {
+    if album && azonosito == "menuFileDelete" {
+        return Some(Parancs::AlbumbolKivetel);
+    }
+    tetel_parancsa(azonosito)
+}
+
 /// A Nézet ▸ Mappanézet tételének pipája és engedélye, ugyanabból az állapotból, amelyből a
 /// bal oldalsáv nézetmenüje rajzol; más tételnél nincs.
 fn mappanezet_allapota(azonosito: &str, nezet: &NezetMenuAllapot) -> Option<(bool, bool)> {
@@ -706,7 +715,9 @@ pub fn bekot_kilepessel(app: &AppWindow, kilep: impl Fn() + 'static) {
     let (gyenge, menubol) = (app.as_weak(), Rc::clone(&kilep));
     menu.on_valasztva(move |azonosito| {
         let Some(app) = gyenge.upgrade() else { return };
-        let parancs = tetel_parancsa(&azonosito).filter(|_| !jelek::nema_videon(&app, &azonosito));
+        let album = !app.get_aktiv_album().is_empty();
+        let parancs =
+            menusor_parancsa(&azonosito, album).filter(|_| !jelek::nema_videon(&app, &azonosito));
         let Some(parancs) = parancs else { return };
         match jelek::nezo_forgatasa(&app, &azonosito) {
             Some(forgatas) if engedelyezett(&parancs, &ProgramAllapot::olvas(&app)) => app
