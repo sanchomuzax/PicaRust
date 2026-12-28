@@ -154,9 +154,13 @@ fn egerkattintas_a_racsban_a_sav_koveti_a_kijelolest() -> Result<(), String> {
     proba.kep_kattintas(0, &[])?;
     assert_eq!(sav(&proba), mert_egy("felulet_0")?);
 
-    // Esc után nincs kijelölés: a teljes nézet, nem a kattintott mappa
+    // az Esc a kijelölést nem törli (PicasaPy), a sáv sem változik
     esc(&mut proba);
-    assert_eq!(proba.kijelolt(), Vec::<usize>::new());
+    assert_eq!(proba.kijelolt(), [0]);
+    assert_eq!(sav(&proba), mert_egy("felulet_0")?);
+    // kijelölés nélkül: a teljes nézet, nem a kattintott mappa
+    proba.kezelo.kijeloles = crate::kijeloles::Kijeloles::uj();
+    proba.kezelo.kijeloles_frissites(&proba.app);
     assert_eq!(sav(&proba), mert("felulet_keptar")?);
     Ok(())
 }

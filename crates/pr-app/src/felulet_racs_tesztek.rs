@@ -671,11 +671,12 @@ fn ctrl_a_aktiv_mappa_nelkul_a_picasapy_elso_mappajat_jeloli() -> Result<(), Str
 #[test]
 fn csuszka_utan_a_ctrl_a_es_az_esc_is_elerheto() -> Result<(), String> {
     let mut proba = Proba::uj(680)?;
-    let vissza_db = Rc::new(Cell::new(0));
-    let vissza_db_klon = Rc::clone(&vissza_db);
-    proba.app.on_vissza(move || {
-        vissza_db_klon.set(vissza_db_klon.get() + 1);
-    });
+    // a könyvtárban az Esc a keresésből lép ki, a kijelölés marad (PicasaPy, #1039)
+    let torles_db = Rc::new(Cell::new(0));
+    let torles_db_klon = Rc::clone(&torles_db);
+    let kereso = proba.app.global::<crate::felulet_generalt::KeresoAllapot>();
+    kereso.set_csillag_aktiv(true);
+    kereso.on_torles(move || torles_db_klon.set(torles_db_klon.get() + 1));
 
     for (index, magassag) in [675, 680, 685].into_iter().enumerate() {
         proba.ablak.set_size(PhysicalSize::new(1000, magassag));
@@ -703,7 +704,8 @@ fn csuszka_utan_a_ctrl_a_es_az_esc_is_elerheto() -> Result<(), String> {
         proba.app.window().dispatch_event(WindowEvent::KeyPressed {
             text: Key::Escape.into(),
         });
-        assert_eq!(vissza_db.get(), index + 1);
+        assert_eq!(torles_db.get(), index + 1);
+        assert_eq!(proba.kijelolt(), [0, 1, 2, 3, 4, 5]);
     }
     Ok(())
 }
