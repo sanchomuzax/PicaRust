@@ -16,7 +16,8 @@ use crate::racsmodell::{Allapot, RacsModell};
 use crate::AppWindow;
 use crate::{beallitas_tar::tarolt_cella_meret, mappalista_nezet::TaroltErtek};
 
-use super::{mappa_rendezes_felulet as rendezes, munkasok, Kezelo};
+use super::{mappa_rendezes_felulet as rendezes, rejtett_kepek_felulet as rejtett};
+use super::{munkasok, Kezelo};
 
 #[path = "racs_felulet_csoport.rs"]
 mod csoport;
@@ -225,7 +226,7 @@ pub(super) fn alkalmaz_indulo_beallitas(
         app.set_cella_meret(f32::from(cella_meret));
         kezelo.atmeretezes(app);
     }
-    super::rejtett_kepek_felulet::indulo_beallitas(kezelo, app, rejtett_beallitas);
+    rejtett::indulo_beallitas(kezelo, app, rejtett_beallitas);
 }
 
 /// A rácsban megnyitott kép előnézetét azonnal, a teljes képet háttérben kéri.
@@ -534,27 +535,19 @@ impl Kezelo {
                 FeluletiEsemeny::EffektusSorokValtoztak(sorok, utak) => {
                     self.effektus_sorok_valtoztak(app, sorok, &utak);
                 }
-                FeluletiEsemeny::RejtettKepekKapcsolo => {
-                    super::rejtett_kepek_felulet::kapcsolo(self, app);
-                }
+                FeluletiEsemeny::RejtettKepekKapcsolo => rejtett::kapcsolo(self, app),
                 FeluletiEsemeny::RejtettJelszoKezelesKerve => {
-                    super::rejtett_kepek_felulet::jelszo_kezeles_kerese(self, app);
+                    rejtett::jelszo_kezeles_kerese(self, app);
                 }
                 FeluletiEsemeny::RejtettJelszoImport => {
-                    super::rejtett_kepek_felulet::zarj_importalt_jelszoval(self, app);
+                    rejtett::zarj_importalt_jelszoval(self, app);
                 }
                 FeluletiEsemeny::RejtettJelszoBekuldes(jelszo) => {
-                    super::rejtett_kepek_felulet::jelszo_bekuldese(self, app, &jelszo);
+                    rejtett::jelszo_bekuldese(self, app, &jelszo);
                 }
-                FeluletiEsemeny::RejtettJelszoCsereKerve => {
-                    super::rejtett_kepek_felulet::csere_kerese(self, app);
-                }
-                FeluletiEsemeny::RejtettJelszoTorlesKerve => {
-                    super::rejtett_kepek_felulet::torles_kerese(self, app);
-                }
-                FeluletiEsemeny::RejtettJelszoMegse => {
-                    super::rejtett_kepek_felulet::megse(self, app);
-                }
+                FeluletiEsemeny::RejtettJelszoCsereKerve => rejtett::csere_kerese(self, app),
+                FeluletiEsemeny::RejtettJelszoTorlesKerve => rejtett::torles_kerese(self, app),
+                FeluletiEsemeny::RejtettJelszoMegse => rejtett::megse(self, app),
                 FeluletiEsemeny::TulajdonsagokKapcsol => {
                     let Some(gyorstar) = self.gyorstar.as_deref() else {
                         continue;
