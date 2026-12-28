@@ -138,9 +138,12 @@ mod tesztek {
     fn a_picasapy_kapcsolo_erteke_parametertol_fugg_es_nem_irja_a_kornyezetet() -> Result<(), String>
     {
         assert!(super::bekapcsolva(None), "hiányzó kapcsoló: bekapcsolva");
-        assert!(super::bekapcsolva(Some("1")));
-        assert!(!super::bekapcsolva(Some("0")));
-        assert!(!super::bekapcsolva(Some(" OFF ")));
+        for igaz in ["1", "", "ismeretlen", "be"] {
+            assert!(super::bekapcsolva(Some(igaz)), "{igaz:?}");
+        }
+        for hamis in ["0", "false", "no", " OFF ", "nem", "Ki"] {
+            assert!(!super::bekapcsolva(Some(hamis)), "{hamis:?}");
+        }
 
         let h = |hiba: std::io::Error| hiba.to_string();
         let regi = masodperc(1_000_000_000);
@@ -191,6 +194,46 @@ mod tesztek {
             let ini = std::fs::read_to_string(mappa.join(".picasa.ini")).map_err(h)?;
             assert!(ini.contains("[a.jpg]\npriority=1.0"), "{ini:?}");
             assert!(ini.contains("[b.jpg]\npriority=2.0"), "{ini:?}");
+        }
+        Ok(())
+    }
+
+    /// A kapcsolót a rendezés a folyamat környezetéből olvassa: a próba saját magát indítja újra vele.
+    #[test]
+    fn a_kornyezeti_valtozo_a_futo_programban_is_tilt() -> Result<(), String> {
+        const KULCS: &str = "PICARUST_935_KAPCSOLO_MAPPA";
+        const JEL: &str = ".lefutott";
+        let h = |hiba: std::io::Error| hiba.to_string();
+        let regi = masodperc(1_000_000_000);
+        if let Some(mappa) = std::env::var_os(KULCS).map(std::path::PathBuf::from) {
+            let sorok = [IndexeltAdat {
+                ut: mappa.join("a.jpg"),
+                felveteli_datum: None,
+                befagyasztott_ido_ns: 0,
+                atlagos_szin: None,
+                meret: 8,
+                mtime_ns: 0,
+            }];
+            assert!(super::super::rendezes_es_iras(&mappa, "name", &sorok)?);
+            return std::fs::write(mappa.join(JEL), b"").map_err(h);
+        }
+        for (ertek, valtozik) in [("0", false), ("1", true)] {
+            let mappa = super::super::tesztek::ideiglenes_mappa(&format!("kapcsolo-{ertek}"))?;
+            kep(&mappa, "a.jpg", regi).map_err(h)?;
+            let program = std::env::current_exe().map_err(h)?;
+            let allapot = std::process::Command::new(program)
+                .env(KULCS, &mappa)
+                .env("PICASAPY_TOUCH_PHOTO_MTIME", ertek)
+                .args([
+                    "--exact",
+                    "felulet::mappa_rendezes_felulet::erintes::tesztek::a_kornyezeti_valtozo_a_futo_programban_is_tilt",
+                ])
+                .status()
+                .map_err(h)?;
+            assert!(allapot.success(), "{ertek}: {allapot}");
+            assert!(mappa.join(JEL).is_file(), "{ertek}: a próba nem futott le");
+            let ido = idok(&mappa, "a.jpg").map_err(h)?.0;
+            assert_eq!(ido != regi, valtozik, "{ertek}");
         }
         Ok(())
     }

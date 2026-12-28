@@ -322,6 +322,8 @@ fn idozito_proba(nev: &str) -> Result<bool, String> {
         return Ok(false);
     }
 
+    // az időzítő a két mérés között indult: a „még látszik” a korábbitól, az „eltűnt” a későbbitől számol
+    let legkesobb = Instant::now();
     pihen(&mut p, legkorabban + Duration::from_secs(5));
     let otnel = sav(&p);
     if otnel != mondat(25, 65) && legkorabban.elapsed() >= HATAR {
@@ -344,7 +346,7 @@ fn idozito_proba(nev: &str) -> Result<bool, String> {
     }
 
     // a PicasaPy időzítője a sáv első megjelenésétől számol, a szövegfrissítés nem indítja újra
-    pihen(&mut p, legkorabban + Duration::from_millis(8_500));
+    pihen(&mut p, legkesobb + Duration::from_millis(8_500));
     assert_eq!(sav(&p), "");
     assert!(fut(&p));
     kapu.tovabb()?;

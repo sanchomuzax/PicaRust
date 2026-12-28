@@ -16,7 +16,7 @@ fn a_menukattintas_az_inibe_es_a_racsba_is_az_uj_sorrendet_viszi() -> Result<(),
     }
     std::fs::write(
         mappa.join(".picasa.ini"),
-        "[c.jpg]\npriority=1.0\n[b.jpg]\npriority=2.0\n[a.jpg]\npriority=3.0\n",
+        "[b.jpg]\npriority=1.0\n[a.jpg]\npriority=2.0\n[c.jpg]\npriority=3.0\n",
     )
     .map_err(|h| h.to_string())?;
     let beolvasott = pr_scan::mappa_beolvas(&mappa);
@@ -48,7 +48,8 @@ fn a_menukattintas_az_inibe_es_a_racsba_is_az_uj_sorrendet_viszi() -> Result<(),
             })
             .collect::<Vec<_>>()
     };
-    assert_eq!(racs_nevek(&racs), ["c.jpg", "b.jpg", "a.jpg"]);
+    assert_eq!(racs_nevek(&racs), ["b.jpg", "a.jpg", "c.jpg"]);
+    // a név, a dátum és a méret szerinti rend itt mind a, b, c: a fordított sorrend egyikkel sem téveszthető össze
 
     let menumappa = mappa.clone();
     let menugyorstar = gyorstar.clone();
@@ -56,18 +57,18 @@ fn a_menukattintas_az_inibe_es_a_racsba_is_az_uj_sorrendet_viszi() -> Result<(),
         crate::menusor_felulet::tesztek::mappa_rendezesi_menu_eredmeny(
             &menumappa,
             menugyorstar,
-            "menuFolderSortByName",
+            "menuFolderSortReverse",
         )
     })
     .join()
     .map_err(|_| "a menükattintás próbája váratlanul leállt".to_owned())??;
     rendezes_kesz(&mut racs.kezelo, &racs.app, rendezett);
-    assert_eq!(racs_nevek(&racs), ["a.jpg", "b.jpg", "c.jpg"]);
+    assert_eq!(racs_nevek(&racs), ["c.jpg", "a.jpg", "b.jpg"]);
     let ini = std::fs::read_to_string(mappa.join(".picasa.ini")).map_err(|h| h.to_string())?;
     for vart in [
-        "[a.jpg]\npriority=1.0",
-        "[b.jpg]\npriority=2.0",
-        "[c.jpg]\npriority=3.0",
+        "[c.jpg]\npriority=1.0",
+        "[a.jpg]\npriority=2.0",
+        "[b.jpg]\npriority=3.0",
     ] {
         assert!(ini.contains(vart), "hiányzik {vart:?} az ini-ből: {ini:?}");
     }
