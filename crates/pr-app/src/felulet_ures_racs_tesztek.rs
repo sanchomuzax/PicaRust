@@ -115,6 +115,7 @@ impl Proba {
             athelyezes: Default::default(),
             duplikatum: crate::duplikatum_felulet::DuplikatumKezelo::uj(&app),
             idobelyeg: crate::felulet::idobelyeg_felulet::IdobelyegKezelo::uj(&app, None),
+            serult: Default::default(),
         };
         Ok(Self {
             kezelo,
