@@ -221,7 +221,8 @@ fn a_sajat_iras_alatt_eszlelt_valodi_veszteseg_utolag_jelzest_ad_931() -> Result
     keres
         .send(Keres::Vizsgalat(HashSet::from([foto.clone()])))
         .map_err(|h| h.to_string())?;
-    let kozben = valasz.recv_timeout(Duration::from_millis(1500)).is_err();
+    // jóval a mozdulatlanság letelte után is tart az írás: csak az elhalasztás őrzi meg
+    let kozben = valasz.recv_timeout(MOZDULATLAN * 4).is_err();
     drop(iras);
     let utana = valasz.recv_timeout(Duration::from_secs(30));
     drop(keres);

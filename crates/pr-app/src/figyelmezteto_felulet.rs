@@ -148,8 +148,7 @@ const NYUGALMI_KORLAT: Duration = Duration::from_millis(100);
 /// A felület ennyi időnként veszi át a naplószál válaszát.
 const FELULETI_UTEM: Duration = Duration::from_millis(200);
 
-/// A következő nézésig hátralévő idő: a változás keresése az idő legfeljebb huszadát tölti a
-/// lemezzel.
+/// A következő nézésig hátralévő idő: a nézés idejének hússzorosa, a két határ között.
 fn figyeles_uteme(nezes: Duration) -> Duration {
     nezes.saturating_mul(20).clamp(FIGYELES, FIGYELES_LASSU)
 }
@@ -241,7 +240,8 @@ impl NaploSzal {
             // a régi mappában a `Picasa.ini` a figyelt fájl
             let ini = mappa.join(".picasa.ini");
             let mostani = pr_ini::iras::forras_utvonal(&ini).and_then(|ut| belyeg(&ut));
-            if self.vizsgalt.get(mappa) == Some(&mostani) {
+            // az elhalasztott mappa is csak mozdulatlanul kerül újra sorra
+            if self.vizsgalt.get(mappa) == Some(&mostani) && !self.fuggoben.contains(mappa) {
                 continue;
             }
             match self.latott.get(mappa) {
@@ -293,9 +293,8 @@ impl NaploSzal {
                 Ok(Keres::Visszaallitas(lista)) => self.visszaallit(lista),
                 Err(RecvTimeoutError::Timeout) => {
                     let kezdes = Instant::now();
-                    let mut mappak = self.valtozott_mappak(kezdes);
+                    let mappak = self.valtozott_mappak(kezdes);
                     utem = figyeles_uteme(kezdes.elapsed());
-                    mappak.extend(self.fuggoben.iter().cloned());
                     if !mappak.is_empty() {
                         self.vizsgal(&mappak);
                     }
