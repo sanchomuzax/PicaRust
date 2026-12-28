@@ -16,7 +16,9 @@ impl Kezelo {
             TalcaEsemeny::Megjelenites => self.talca_megjelenites(app),
             TalcaEsemeny::Csillag => self.talca_csillag(app),
             TalcaEsemeny::AlbumhozAd(token, utak) => self.talca_albumhoz(token, utak),
+            TalcaEsemeny::AlbumbolKivesz(token, utak) => self.albumbol(token, utak),
             TalcaEsemeny::UjAlbum => self.talca_uj_album(app),
+            TalcaEsemeny::KepmenuUjAlbum => self.kepmenu_uj_album(app),
             TalcaEsemeny::Athelyezes(utak, cel) => self.athelyezes.kerelem(utak, cel),
             TalcaEsemeny::AlbumKesz(token, utak, eredmeny) => {
                 if let Err(hiba) = eredmeny {
@@ -30,6 +32,13 @@ impl Kezelo {
                     oldalsav.albumok.albumlista.tagokat_felvesz(&token, &utak);
                 }
                 self.oldalsav_kezelo.borrow().szinkronizal(app);
+                self.talca_mappak_ujraolvasasa(&utak);
+            }
+            TalcaEsemeny::AlbumbolKiveve(token, utak, eredmeny) => {
+                match eredmeny {
+                    Ok(()) => self.albumbol_kiveve(app, &token, &utak),
+                    Err(hiba) => talca_hiba(app, "Az eltávolítás az albumból sikertelen", &hiba),
+                }
                 self.talca_mappak_ujraolvasasa(&utak);
             }
             TalcaEsemeny::CsillagKesz(utak, eredmeny) => {
@@ -118,12 +127,67 @@ impl Kezelo {
         });
     }
 
+    /// „Eltávolítás az albumból” (#990): a hozzáadással közös sorban, így két gyors művelet a
+    /// kérés sorrendjében íródik ki.
+    fn albumbol(&mut self, token: String, utak: Vec<PathBuf>) {
+        if utak.is_empty() || token.is_empty() {
+            return;
+        }
+        let ki = self.felulet_ki.clone();
+        self.athelyezes.irok.sorban(move || {
+            let eredmeny = album::albumbol_kivesz(&utak, &token);
+            let _ = ki.send(FeluletiEsemeny::Talca(TalcaEsemeny::AlbumbolKiveve(
+                token, utak, eredmeny,
+            )));
+        });
+    }
+
+    /// A kivett képek azonnal eltűnnek az album sorából és a nyitott album rácsából.
+    fn albumbol_kiveve(&mut self, app: &AppWindow, token: &str, utak: &[PathBuf]) {
+        if token == "]star" {
+            let levett = utak.iter().map(|ut| (ut.clone(), false)).collect();
+            self.csillag_valtozott(app, &levett);
+            return;
+        }
+        let nezet = {
+            let mut oldalsav = self.oldalsav_kezelo.borrow_mut();
+            oldalsav.albumok.albumlista.tagokat_levesz(token, utak);
+            oldalsav.szinkronizal(app);
+            oldalsav.albumok.nezet()
+        };
+        if let Some(nezet) = nezet {
+            self.album_nezetet_frissit(app, &nezet);
+        }
+    }
+
     /// PicasaPy `openNewAlbumProperties(currentFolder, photoActionRows(), ...)`: az „Album
     /// tulajdonságai” ablak a kijelölt képekkel.
     fn talca_uj_album(&mut self, app: &AppWindow) {
         let kepek = self.talca_celkepek(app);
         self.uj_mappaba(app, true);
         self.athelyezes.uj_album_kepei(kepek);
+    }
+
+    /// A kép helyi menüjének „Új album…” sora (PicasaPy `openAddToNewAlbum`, #990): a kijelölt,
+    /// nézőben a látott képpel; a dátum az elsőként kijelölt kép ideje mínusz egy másodperc
+    /// (PicasaPy `rows[0]`: a kijelölés, nem a rács sorrendje).
+    fn kepmenu_uj_album(&mut self, app: &AppWindow) {
+        let kepek = if app.get_nezo_nyitva() {
+            self.talca_celkepek(app)
+        } else {
+            self.allapot.borrow().kijelolt_utak_valasztas_szerint()
+        };
+        let Some(elso) = kepek.first() else { return };
+        let felvetel = self
+            .allapot
+            .borrow()
+            .felirat_adatok()
+            .get(elso.as_os_str())
+            .and_then(|adat| adat.felveteli_ido.clone());
+        let datum = crate::athelyezes::uj_mappa::album_kezdo_datum(felvetel.as_deref());
+        self.uj_mappaba(app, true);
+        self.athelyezes.uj_album_kepei(kepek);
+        self.athelyezes.uj_album_datum(app, &datum);
     }
 
     /// A megírt mappák újraolvasása: az albumlista és a csillagok a lemez szerint frissülnek.

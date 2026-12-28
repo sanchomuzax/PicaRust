@@ -4,7 +4,7 @@ use slint::{ModelRc, VecModel};
 
 use super::allapot::ProgramAllapot;
 use super::pipa::pipalt;
-use super::{engedelyezett, tetel_parancsa};
+use super::{engedelyezett, menusor_parancsa, Parancs};
 use crate::menusor::{self, Fajta, Tetel};
 use crate::{MenuCim, MenuPanel, MenuTetel};
 
@@ -56,8 +56,10 @@ fn menusor_eleme(
         _ => -1,
     };
     let elvalaszto = tetel.fajta == Fajta::Elvalaszto;
-    let mukodik =
-        tetel_parancsa(tetel.azonosito).is_some_and(|parancs| engedelyezett(&parancs, allapot));
+    let mukodik = menusor_parancsa(tetel.azonosito, allapot.album_nezet).is_some_and(|parancs| {
+        engedelyezett(&parancs, allapot)
+            && (parancs != Parancs::AlbumbolKivetel || allapot.van_kijeloles)
+    });
     MenuTetel {
         azonosito: tetel.azonosito.into(),
         felirat: mnemonik_nelkul(&crate::programnev::felirat(

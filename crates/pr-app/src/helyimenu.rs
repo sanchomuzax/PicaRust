@@ -124,7 +124,10 @@ pub struct HelyiMenu {
 ///   két mezőn nem látszik, ezért nincs parancsa.
 pub const MUKODO_TETELEK: &[&str] = &[
     "contextMenuOpen",
+    "contextMenuAddToAlbumItem",
     "contextMenuAddToStarredPhotos",
+    "contextMenuNewAlbum",
+    "contextMenuRemoveFromAlbum",
     "contextMenuRotateRight",
     "contextMenuRotateLeft",
     "contextMenuMove",
@@ -170,7 +173,9 @@ pub const MUKODO_TETELEK: &[&str] = &[
     "trayMenuLocate",
     "trayMenuProperties",
     "viewerMenuBackToLibrary",
+    "viewerMenuAddToAlbumItem",
     "viewerMenuAddToStarredPhotos",
+    "viewerMenuNewAlbum",
     "viewerMenuRotateRight",
     "viewerMenuRotateLeft",
     "viewerMenuRevert",

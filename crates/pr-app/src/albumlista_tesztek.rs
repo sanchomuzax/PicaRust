@@ -257,6 +257,21 @@ fn a_friss_album_legfeljebb_250_kepet_ad_a_picasapy_meres_szerint() -> Result<()
     Ok(())
 }
 
+/// A „Legutóbb frissítve” képei az idejük miatt tagok: a kivétel nem tünteti el őket (#990).
+#[test]
+fn a_friss_albumbol_a_kivetel_nem_vesz_ki_kepet() -> Result<(), String> {
+    let mappa = AlbumMappaAdat {
+        albumok: Vec::new(),
+        fotok: vec![puszta_foto("keptar/p/1.jpg", MERES_MOST_NS - NAP_NS)],
+    };
+    let mut lista = albumlista::osszeallit(&[mappa], MERES_MOST_NS);
+    let utak: Vec<_> = album(&lista, "]updated")?.tagok().to_vec();
+    assert_eq!(utak.len(), 1);
+    lista.tagokat_levesz("]updated", &utak);
+    assert_eq!(album(&lista, "]updated")?.tagok(), utak);
+    Ok(())
+}
+
 #[test]
 fn a_friss_album_ket_mappa_kepeit_a_katalogus_sorrendje_szerint_forditja() -> Result<(), String> {
     // A katalógus felvételi sorrendje: A1, B2, B3, A4. A mappákon belüli
