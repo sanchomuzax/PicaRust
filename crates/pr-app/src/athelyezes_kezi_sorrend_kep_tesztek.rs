@@ -55,6 +55,7 @@ fn a_huzassal_atrendezett_racs_kepe_a_picasapyval_egyezik() -> Eredmeny {
             .map_err(|h| h.to_string())?;
     }
     let mut k = kepernyo_tarbol(tar, &gyorstar, lib, mappa.clone(), mappa.clone())?;
+    let _orzo = rendezoszallal(&k)?;
     crate::munkasok::indit_belyegkep_szalak(
         1,
         &k.proba.kezelo.munkak,

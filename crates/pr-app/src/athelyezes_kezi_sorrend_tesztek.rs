@@ -2,8 +2,8 @@
 use super::*;
 use crate::athelyezes::tesztek::{ir, Tar};
 use crate::felulet::mappa_rendezes_felulet::{
-    album_atrendezes_es_iras, atrendezes_es_iras, friss_sorrend, ini_helyek, kezi_ertekek,
-    prioritas_szoveg, sajat_helyere_ejtes, IndexeltAdat,
+    self as rendezes, album_atrendezes_es_iras, atrendezes_es_iras, friss_sorrend, ini_helyek,
+    kezi_ertekek, prioritas_szoveg, sajat_helyere_ejtes, IndexeltAdat,
 };
 use crate::HibasavAllapot;
 use slint::platform::Key;
@@ -43,9 +43,21 @@ fn ini_kepek(mappa: &Path, kepek: &str) -> bool {
         })
     })
 }
+/// Az éles indulás index- és rendező-bekötése: a kézi sorrend írása az indexből dolgozik.
+fn rendezoszallal(k: &Kepernyo) -> Result<rendezes::Orzo, String> {
+    let gyorstar = k.tar.mappa("gyorstar")?;
+    let mut index = pr_index::Index::megnyit(&gyorstar.join(crate::munkasok::INDEX_FAJL))
+        .map_err(|h| h.to_string())?;
+    index
+        .frissit(&pr_scan::fa_beolvas(&k.tar.mappa("Képtár")?))
+        .map_err(|h| h.to_string())?;
+    let ki = k.proba.kezelo.felulet_ki.clone();
+    Ok(rendezes::bekot(ki, gyorstar, None))
+}
 #[test]
 fn a_racson_belul_huzott_kep_kezi_sorrendje_megmarad() -> Eredmeny {
     let mut k = kepernyo("kezi-sorrend")?;
+    let _orzo = rendezoszallal(&k)?;
     let forras = k.forras.clone();
     let cel = k.cella(&forras.join("a 1.jpg"))?;
     let pont = k.cella(&forras.join("c.jpg"))?;
@@ -175,6 +187,7 @@ fn a_sajat_helyere_ejtes_a_blokkot_es_a_kozvetlen_utodjat_jelenti() {
 #[test]
 fn az_ures_teruletre_es_a_sajat_helyere_ejtes_nem_ir() -> Eredmeny {
     let mut k = kepernyo("kezi-elvetett")?;
+    let _orzo = rendezoszallal(&k)?;
     let (forras, cel) = (k.forras.clone(), k.cel.clone());
     let elotte = fs::read(forras.join(".picasa.ini")).ok();
     let pont = k.cella(&forras.join("a 1.jpg"))?;
@@ -267,7 +280,12 @@ fn album_huzas_ellenorzes() -> Result<(), String> {
     // egy másik húzás régi pillanatképe a lemezen álló sorrendre frissül
     assert_eq!(friss_sorrend("jegy", jelenlegi.clone()), uj);
     assert_eq!(friss_sorrend("nincs", jelenlegi.clone()), jelenlegi);
-    fs::create_dir(m.join(".picasa.ini.bak")).map_err(|h| h.to_string())?;
+    // a mentés helyén álló mappa miatt az írás hibázik
+    let mentes = m.join(".picasa.ini.bak");
+    if mentes.is_file() {
+        fs::remove_file(&mentes).map_err(|h| h.to_string())?;
+    }
+    fs::create_dir(&mentes).map_err(|h| h.to_string())?;
     let (uj, kimaradt) =
         album_atrendezes_es_iras("jegy", &uj, &[e.join("a.jpg")], Some(&e.join("c.jpg")))
             .ok_or("nincs új sorrend")?;
@@ -280,6 +298,7 @@ fn album_huzas_ellenorzes() -> Result<(), String> {
 #[test]
 fn a_mappa_vegere_huzas_sorrendje_ujraolvasva_megmarad() -> Eredmeny {
     let mut k = kepernyo("veg-jeloles")?;
+    let _orzo = rendezoszallal(&k)?;
     let forras = k.forras.clone();
     let pont = k.cella(&forras.join("a 1.jpg"))?;
     let utolso = k.cella(&forras.join("c.jpg"))?;
@@ -301,6 +320,7 @@ fn a_mappa_vegere_huzas_sorrendje_ujraolvasva_megmarad() -> Eredmeny {
 #[test]
 fn az_irasi_hiba_uzenete_a_hibasavban_all_es_nem_ir() -> Eredmeny {
     let mut k = kepernyo("irasi-hiba")?;
+    let _orzo = rendezoszallal(&k)?;
     let forras = k.forras.clone();
     fs::create_dir(forras.join(".picasa.ini.bak")).map_err(|h| h.to_string())?;
     let cel = k.cella(&forras.join("a 1.jpg"))?;
@@ -322,6 +342,7 @@ fn az_irasi_hiba_uzenete_a_hibasavban_all_es_nem_ir() -> Eredmeny {
 #[test]
 fn az_album_huzasa_valodi_egerrel_a_rejtett_tag_helyet_is_megtartja() -> Eredmeny {
     let mut k = kepernyo("album-huzas-eger")?;
+    let _orzo = rendezoszallal(&k)?;
     let (forras, cel) = (k.forras.clone(), k.cel.clone());
     ir(&forras.join(".picasa.ini"), "[a 1.jpg]\r\nalbums=jegy970\r\nalbumorder=jegy970:1.0\r\n[b.jpg]\r\nalbums=jegy970\r\nalbumorder=jegy970:2.0\r\n[c.jpg]\r\nhidden=yes\r\nalbums=jegy970\r\nalbumorder=jegy970:3.0\r\n".as_bytes())?;
     ir(
