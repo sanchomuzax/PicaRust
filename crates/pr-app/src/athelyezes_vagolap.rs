@@ -7,10 +7,17 @@ use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 use crate::athelyezes;
 use crate::fajlmuveletek::{InditasMod, KotegEredmeny, MuveletFajta};
+use crate::felulet::effektus_vagolap_felulet::tajekoztato_nyitasa;
 use crate::rendszer_vagolap::Fajlok;
 use crate::{AppWindow, AthelyezesAllapot, HibasavAllapot};
 
 use super::{AthelyezesKezelo, Szakasz};
+
+/// PicasaPy `beillesztAVagolaprol`: fájl van a vágólapon, de nincs célmappa.
+const MAPPA_KELL: [&str; 2] = [
+    "Ennek a műveletnek az elvégzéséhez ki kell jelölnie egy",
+    "mappát vagy egy albumot.",
+];
 
 /// A program saját fájllistája: a menü engedélyezése ebből dolgozik, és ez él, ha a rendszer
 /// vágólapja nem olvasható.
@@ -62,13 +69,12 @@ impl AthelyezesKezelo {
         self.rendszer_vagolap.urites_ha_sajat(&beillesztett);
     }
 
-    /// Beillesztés a nyitott könyvtári mappába: a rendszer vágólapjáról, és ha az nem
-    /// olvasható, a program saját listájáról.
-    pub(crate) fn vagolap_beillesztes(&mut self, app: &AppWindow) {
+    /// Beillesztés a célmappába: a rendszer vágólapjáról, és ha az nem olvasható, a program
+    /// saját listájáról.
+    pub(crate) fn vagolap_beillesztes(&mut self, app: &AppWindow, cel: Option<PathBuf>) {
         if !matches!(self.szakasz, Szakasz::Nyugalom) {
             return;
         }
-        let cel = crate::lemezen_megkeres_felulet::megnyitott_mappa(app);
         match self.rendszer_vagolap.olvas() {
             Some(be) => self.szakasz = Szakasz::VagolapOlvasas(be, cel),
             None => self.beillesztes_inditasa(app, cel, sajat_lista(app)),
@@ -94,22 +100,21 @@ impl AthelyezesKezelo {
         }
     }
 
-    /// PicasaPy `beillesztAVagolaprol`: üres vágólapnál és mappa nélküli nézetben üzen.
+    /// PicasaPy `beillesztAVagolaprol`: üres vágólapnál a sávon, célmappa nélkül ablakban
+    /// üzen.
     fn beillesztes_inditasa(
         &mut self,
         app: &AppWindow,
         cel: Option<PathBuf>,
         (utak, vagas): Fajlok,
     ) {
-        let uzen = |szoveg: &str| app.global::<HibasavAllapot>().set_szoveg(szoveg.into());
         if utak.is_empty() {
-            uzen("Nincs beilleszthető fájl a vágólapon.");
+            app.global::<HibasavAllapot>()
+                .set_szoveg("Nincs beilleszthető fájl a vágólapon.".into());
             return;
         }
         let Some(cel) = cel else {
-            uzen(
-                "Ennek a műveletnek az elvégzéséhez ki kell jelölnie egy mappát vagy egy albumot.",
-            );
+            tajekoztato_nyitasa(app, MAPPA_KELL);
             return;
         };
         let muvelet = if vagas {

@@ -461,12 +461,14 @@ impl Kezelo {
                 }
                 FeluletiEsemeny::RendszerVagolapKeres => {
                     self.athelyezes.rendszer_vagolap.menu_olvasast_indit();
+                    vagolap::szovegjelzo_frissitese(app, &self.felulet_ki);
                 }
                 FeluletiEsemeny::SzovegVagolapOlvasva(ut, szoveg, masolas) => {
                     vagolap::szoveg_vagolap_olvasva(app, &ut, szoveg, masolas)
                 }
                 FeluletiEsemeny::SzovegVagolapIrva(eredmeny) => {
-                    vagolap::szoveg_vagolap_irva(app, eredmeny)
+                    vagolap::szoveg_vagolap_irva(app, eredmeny);
+                    vagolap::szovegjelzo_frissitese(app, &self.felulet_ki);
                 }
                 FeluletiEsemeny::TorlesKesz(utak) => self.torles_kesz(app, &utak),
                 FeluletiEsemeny::AthelyezesUjMappaba(album) => self.uj_mappaba(app, album),

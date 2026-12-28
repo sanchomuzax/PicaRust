@@ -32,6 +32,8 @@ export global AthelyezesAllapot {
     in-out property <bool> szoveg-vagolap-van: false;
     in-out property <string> utvonal-vagolap-szoveg;
     in property <bool> kijelolt-szoveg-van: false;
+    // melyik képé a fenti jelző: más képre nem élhet tovább
+    in property <string> kijelolt-szoveg-ut;
     callback fajlmuvelet-kert(int);
     // hamis: Fájl > Áthelyezés új mappába, és ugyanez a kép helyi menüjéből; igaz: Fájl > Új album
     callback uj-mappa-kert(bool);

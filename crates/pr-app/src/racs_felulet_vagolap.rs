@@ -59,12 +59,12 @@ pub(super) fn kijelolt_utak_beallit(
     let felulet = app.global::<AthelyezesAllapot>();
     felulet.set_foto_utak(ModelRc::new(VecModel::from(foto_utak)));
     felulet.set_kijelolt_utak(ModelRc::new(VecModel::from(kijelolt_utak)));
-    // vegyes kijelölésnél a réteg az első képé, a videón nincs
+    // a PicasaPy a kijelölés első elemét nézi: ha az videó, nincs másolható réteg
     let szoveg_ut = felulet
         .get_kijelolt_utak()
-        .iter()
+        .row_data(0)
         .map(|ut| PathBuf::from(ut.as_str()))
-        .find(|ut| !video_e(ut));
+        .filter(|ut| !video_e(ut));
     felulet.set_kijelolt_szoveg_van(false);
     if let Some(ut) = szoveg_ut {
         szovegreteg_elerheto(&ut, felulet_ki.clone());
@@ -73,7 +73,10 @@ pub(super) fn kijelolt_utak_beallit(
 
 pub(super) fn fajlmuvelet_keres(kezelo: &mut Kezelo, app: &AppWindow, kod: i32) {
     match kod {
-        0 => kezelo.athelyezes.vagolap_beillesztes(app),
+        0 => {
+            let cel = beillesztes_celmappaja(app, &kezelo.allapot.borrow());
+            kezelo.athelyezes.vagolap_beillesztes(app, cel);
+        }
         1 => szovegreteg_masolasa(kezelo, app),
         2 => szovegreteg_beillesztese(kezelo, app),
         3 => {
@@ -103,6 +106,17 @@ pub(super) fn fajlmuvelet_keres(kezelo: &mut Kezelo, app: &AppWindow, kod: i32) 
         }
         _ => {}
     }
+}
+
+/// A Beillesztés célmappája (#988): keresésben és szűrőnézetben a megnyitott mappa csak
+/// akkor cél, ha a rácsban látszik; nem látszó mappába nem kerül fájl.
+fn beillesztes_celmappaja(app: &AppWindow, allapot: &Allapot) -> Option<PathBuf> {
+    let mappa = crate::lemezen_megkeres_felulet::megnyitott_mappa(app)?;
+    let latszik = !allapot.szurt()
+        || allapot
+            .mappa_index_ut(&mappa.to_string_lossy())
+            .is_some_and(|index| allapot.fejlec_db(index) > 0);
+    latszik.then_some(mappa)
 }
 
 /// Nézőbeli Másolás (PicasaPy `copyActionToClipboard`): a megjelenített kép kerül a rendszer
@@ -162,12 +176,41 @@ pub(super) fn szoveg_vagolap_olvasva(
     if elso_kep(app).as_deref() != Some(ut) {
         return;
     }
-    felulet.set_kijelolt_szoveg_van(szoveg.is_some());
+    jelzot_beallit(app, Some(ut), szoveg.is_some());
     if masolas {
         if let Some(szoveg) = szoveg {
             felulet.set_szoveg_vagolap(szoveg.into());
             felulet.set_szoveg_vagolap_van(true);
         }
+    }
+}
+
+/// A menü szövegtételeinek jelzője a megnevezett képé; a nyitott menü azonnal követi.
+fn jelzot_beallit(app: &AppWindow, ut: Option<&Path>, van: bool) {
+    let felulet = app.global::<AthelyezesAllapot>();
+    let ut = ut.map(|ut| ut.to_string_lossy().into_owned());
+    felulet.set_kijelolt_szoveg_ut(ut.unwrap_or_default().into());
+    if felulet.get_kijelolt_szoveg_van() != van {
+        felulet.set_kijelolt_szoveg_van(van);
+        if app.global::<crate::MenuAllapot>().get_nyitott() >= 0 {
+            crate::menusor_felulet::frissits(app);
+        }
+    }
+}
+
+/// A menü nyitásakor és beillesztés után (#988): a jelző a mostani célképé, akkor is, ha a
+/// réteg azóta keletkezett vagy tűnt el, vagy a néző lapozott.
+pub(super) fn szovegjelzo_frissitese(app: &AppWindow, felulet_ki: &Sender<FeluletiEsemeny>) {
+    let ut = elso_kep(app);
+    let elozo = app.global::<AthelyezesAllapot>().get_kijelolt_szoveg_ut();
+    if !ut
+        .as_ref()
+        .is_some_and(|ut| ut.to_string_lossy() == elozo.as_str())
+    {
+        jelzot_beallit(app, None, false);
+    }
+    if let Some(ut) = ut {
+        szovegreteg_elerheto(&ut, felulet_ki.clone());
     }
 }
 
@@ -218,9 +261,9 @@ fn celutak(app: &AppWindow) -> Vec<PathBuf> {
         .collect()
 }
 
-/// A célutak első képe (videó nem hordoz szövegréteget).
+/// A célutak első eleme, ha kép: videón nincs szövegréteg.
 fn elso_kep(app: &AppWindow) -> Option<PathBuf> {
-    celutak(app).into_iter().find(|ut| !video_e(ut))
+    celutak(app).into_iter().next().filter(|ut| !video_e(ut))
 }
 
 fn szovegreteg_masolasa(kezelo: &Kezelo, app: &AppWindow) {

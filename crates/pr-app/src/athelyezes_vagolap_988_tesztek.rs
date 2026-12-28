@@ -1,6 +1,7 @@
 //! A fájl-vágólap teljes felületi útja (#988).
 
 use super::*;
+use crate::MenuAllapot;
 
 fn ctrl_billentyu(k: &mut Kepernyo, billentyu: &str) {
     let ablak = k.proba.app.window();
@@ -109,6 +110,95 @@ fn a_vagolap_masol_vag_es_megszakit_valodi_esemenyekkel() -> Eredmeny {
     Ok(())
 }
 
+/// A tájékoztató ablak sorai egyben.
+fn tajekoztato_szovege(k: &Kepernyo) -> String {
+    let ablak = k
+        .proba
+        .app
+        .global::<crate::felulet_generalt::EffektusVagolapAllapot>();
+    let sorok: Vec<String> = ablak
+        .get_sorok()
+        .iter()
+        .map(|sor| sor.to_string())
+        .collect();
+    sorok.join(" ")
+}
+
+/// A Szerkesztés menü megnyitása valódi kattintással a főmenü címén.
+fn menu_nyit(k: &mut Kepernyo) -> Eredmeny {
+    let app = &k.proba.app;
+    let menu = app.global::<MenuAllapot>();
+    if menu.get_nyitott() >= 0 {
+        menu.invoke_zarj();
+    }
+    k.proba.menupontok.borrow_mut().retain(|m| m.0 == -1);
+    k.proba.menut_rajzol();
+    let cim_sor = menu
+        .get_cimek()
+        .iter()
+        .position(|cim| cim.azonosito == "menuEdit")
+        .ok_or_else(|| "nincs Szerkesztés főmenü".to_owned())? as i32;
+    let (_, _, x, y, sz, m) = k
+        .proba
+        .menupontok
+        .borrow()
+        .iter()
+        .find(|(panel, sor, ..)| *panel == -1 && *sor == cim_sor)
+        .copied()
+        .ok_or_else(|| "a Szerkesztés menücím nem rajzolódott ki".to_owned())?;
+    k.proba.kattint(x + sz / 2.0, y + m / 2.0, &[]);
+    if k.proba.app.global::<MenuAllapot>().get_nyitott() != cim_sor {
+        return Err("a Szerkesztés menü nem nyílt meg valódi kattintásra".to_owned());
+    }
+    Ok(())
+}
+
+/// A menümodell tétele: panel, sor, tiltott.
+fn menu_tetel(k: &Kepernyo, azonosito: &str) -> Result<(i32, i32, bool), String> {
+    let panelek = k.proba.app.global::<MenuAllapot>().get_panelek();
+    for (panel, adatok) in (0..).zip(panelek.iter()) {
+        for (sor, tetel) in (0..).zip(adatok.tetelek.iter()) {
+            if tetel.azonosito == azonosito {
+                return Ok((panel, sor, tetel.tiltott));
+            }
+        }
+    }
+    Err(format!("nincs {azonosito} a menümodellben"))
+}
+
+fn menu_allapotra_var(k: &mut Kepernyo, azonosito: &str, tiltott: bool) -> Eredmeny {
+    k.var(&format!("{azonosito} tiltottsága: {tiltott}"), |k| {
+        menu_tetel(k, azonosito).is_ok_and(|tetel| tetel.2 == tiltott)
+    })
+}
+
+/// Valódi kattintás a nyitott menü élő tételére.
+fn tetelre_kattint(k: &mut Kepernyo, azonosito: &str) -> Eredmeny {
+    let (panel, sor, tiltott) = menu_tetel(k, azonosito)?;
+    if tiltott {
+        return Err(format!("{azonosito} tiltott"));
+    }
+    k.proba.menut_rajzol();
+    let (_, _, x, y, sz, m) = k
+        .proba
+        .menupontok
+        .borrow()
+        .iter()
+        .rfind(|(p, s, ..)| *p == panel && *s == sor)
+        .copied()
+        .ok_or_else(|| format!("nem rajzolódott ki: {azonosito}"))?;
+    k.proba.kattint(x + sz / 2.0, y + m / 2.0, &[]);
+    k.utemek(2);
+    Ok(())
+}
+
+/// Megnyitja a Szerkesztés menüt, megvárja, hogy a tétel éljen, és rákattint.
+fn menubol(k: &mut Kepernyo, azonosito: &str) -> Eredmeny {
+    menu_nyit(k)?;
+    menu_allapotra_var(k, azonosito, false)?;
+    tetelre_kattint(k, azonosito)
+}
+
 /// A kép ini-szakaszának `text=` sora.
 fn reteg(mappa: &Path, kep: &str) -> Option<String> {
     pr_ini::iras::szovegreteg_olvas(&mappa.join(".picasa.ini"), kep)
@@ -141,83 +231,6 @@ fn vagolap_parancs(k: &mut Kepernyo, kod: i32) {
         .global::<AthelyezesAllapot>()
         .invoke_fajlmuvelet_kert(kod);
     k.utemek(2);
-}
-
-#[test]
-fn a_masolt_szovegreteg_a_masik_kepre_kerul() -> Eredmeny {
-    let mut k = kepernyo("988-reteg-masik")?;
-    retegek_megirasa(&k)?;
-    let forras = k.forras.clone();
-    mappaba(&mut k, &forras)?;
-    kijelol(&mut k, &["a 1.jpg"])?;
-    vagolap_parancs(&mut k, 1);
-    k.var("a réteg a szövegvágólapra kerül", |k| {
-        k.proba
-            .app
-            .global::<AthelyezesAllapot>()
-            .get_szoveg_vagolap_van()
-    })?;
-
-    kijelol(&mut k, &["b.jpg"])?;
-    vagolap_parancs(&mut k, 2);
-
-    k.var("az A kép rétege a B képre kerül", |_| {
-        reteg(&forras, "b.jpg").as_deref() == Some("A-reteg")
-    })?;
-    assert_eq!(reteg(&forras, "a 1.jpg").as_deref(), Some("A-reteg"));
-    Ok(())
-}
-
-#[test]
-fn puffer_nelkul_az_elso_kijelolt_retege_megy_a_tobbire() -> Eredmeny {
-    let mut k = kepernyo("988-reteg-puffer-nelkul")?;
-    retegek_megirasa(&k)?;
-    let forras = k.forras.clone();
-    mappaba(&mut k, &forras)?;
-    kijelol(&mut k, &["a 1.jpg", "b.jpg", "c.jpg"])?;
-
-    vagolap_parancs(&mut k, 2);
-
-    k.var("a harmadik kép is megkapja", |_| {
-        reteg(&forras, "c.jpg").is_some()
-    })?;
-    for kep in ["a 1.jpg", "b.jpg", "c.jpg"] {
-        assert_eq!(reteg(&forras, kep).as_deref(), Some("A-reteg"), "{kep}");
-    }
-    k.var("az átvett réteg a vágólapra is kerül", |k| {
-        k.proba
-            .app
-            .global::<AthelyezesAllapot>()
-            .get_szoveg_vagolap()
-            .as_str()
-            == "A-reteg"
-    })?;
-    Ok(())
-}
-
-#[test]
-fn reteg_nelkuli_elso_kepnel_egy_reteg_sem_urul_ki() -> Eredmeny {
-    let mut k = kepernyo("988-reteg-ures-elso")?;
-    ir(
-        &k.forras.join(".picasa.ini"),
-        b"[b.jpg]\r\ntext=B-reteg\r\ntextactive=1\r\n",
-    )?;
-    let forras = k.forras.clone();
-    mappaba(&mut k, &forras)?;
-    // az első kijelölt (a rács sorrendjében) az „a 1.jpg”, amelyen nincs réteg
-    kijelol(&mut k, &["a 1.jpg", "b.jpg"])?;
-
-    vagolap_parancs(&mut k, 2);
-    // nincs mire várni: a háttérszálnak ennyi idő bőven elég egy íráshoz
-    for _ in 0..25 {
-        std::thread::sleep(Duration::from_millis(20));
-        k.utemek(1);
-    }
-
-    assert_eq!(reteg(&forras, "b.jpg").as_deref(), Some("B-reteg"));
-    let ini = fs::read_to_string(forras.join(".picasa.ini")).map_err(|e| e.to_string())?;
-    assert!(!ini.contains("[a 1.jpg]"), "réteg nélkül nincs írás: {ini}");
-    Ok(())
 }
 
 fn vagolap_db(k: &Kepernyo) -> usize {
@@ -396,34 +409,27 @@ fn mappa_nelkuli_nezetben_a_beillesztes_mappat_ker() -> Eredmeny {
     vagolapra(&mut k, "b.jpg", false)?;
     k.proba.app.set_aktiv_mappa(-1);
     ctrl_billentyu(&mut k, "v");
-    assert_eq!(
-        hibasav(&k),
-        "Ennek a műveletnek az elvégzéséhez ki kell jelölnie egy mappát vagy egy albumot."
-    );
-    assert_eq!(k.lap(), AthelyezesLap::Nincs);
-    Ok(())
-}
-
-#[test]
-fn vegyes_kijelolesnel_a_szoveg_az_elso_keprol_jon_nem_a_videorol() -> Eredmeny {
-    let mut k = kepernyo_tovabbival("988-reteg-video", &["0.mp4"])?;
-    retegek_megirasa(&k)?;
-    let forras = k.forras.clone();
-    mappaba(&mut k, &forras)?;
-    kijelol(&mut k, &["0.mp4", "a 1.jpg"])?;
-
-    vagolap_parancs(&mut k, 1);
-
-    k.var("a kép rétege a szövegvágólapra kerül", |k| {
+    k.var("a tájékoztató ablak megnyílik", |k| {
         k.proba
             .app
-            .global::<AthelyezesAllapot>()
-            .get_szoveg_vagolap()
-            .as_str()
-            == "A-reteg"
-    })
+            .global::<crate::felulet_generalt::EffektusVagolapAllapot>()
+            .get_nyitva()
+    })?;
+    assert_eq!(
+        tajekoztato_szovege(&k),
+        "Ennek a műveletnek az elvégzéséhez ki kell jelölnie egy mappát vagy egy albumot."
+    );
+    assert_eq!(hibasav(&k), "");
+    assert_eq!(k.lap(), AthelyezesLap::Nincs);
+    Ok(())
 }
 
 #[cfg(unix)]
 #[path = "athelyezes_rendszer_vagolap_988_tesztek.rs"]
 mod rendszer;
+
+#[path = "athelyezes_szoveg_988_tesztek.rs"]
+mod szoveg;
+
+#[path = "athelyezes_celmappa_988_tesztek.rs"]
+mod celmappa;

@@ -6,51 +6,6 @@ use std::sync::Arc;
 
 use super::*;
 use crate::rendszer_vagolap::tesztek::hamis_vagolap;
-use crate::MenuAllapot;
-
-fn szerkesztes_menu_nyit(k: &mut Kepernyo) -> Eredmeny {
-    let app = &k.proba.app;
-    let menu = app.global::<MenuAllapot>();
-    if menu.get_nyitott() >= 0 {
-        menu.invoke_zarj();
-    }
-    k.proba.menupontok.borrow_mut().retain(|m| m.0 == -1);
-    k.proba.menut_rajzol();
-    let cim_sor = menu
-        .get_cimek()
-        .iter()
-        .position(|cim| cim.azonosito == "menuEdit")
-        .ok_or_else(|| "nincs Szerkesztés főmenü".to_owned())? as i32;
-    let (_, _, x, y, sz, m) = k
-        .proba
-        .menupontok
-        .borrow()
-        .iter()
-        .find(|(panel, sor, ..)| *panel == -1 && *sor == cim_sor)
-        .copied()
-        .ok_or_else(|| "a Szerkesztés menücím nem rajzolódott ki".to_owned())?;
-    k.proba.kattint(x + sz / 2.0, y + m / 2.0, &[]);
-    if k.proba.app.global::<MenuAllapot>().get_nyitott() != cim_sor {
-        return Err("a Szerkesztés menü nem nyílt meg valódi kattintásra".to_owned());
-    }
-    Ok(())
-}
-
-fn beillesztes_szurke(k: &Kepernyo) -> Result<bool, String> {
-    let panelek = k.proba.app.global::<MenuAllapot>().get_panelek();
-    for index in 0..panelek.row_count() {
-        if let Some(panel) = panelek.row_data(index) {
-            if let Some(tetel) = panel
-                .tetelek
-                .iter()
-                .find(|tetel| tetel.azonosito == "menuEditPaste")
-            {
-                return Ok(tetel.tiltott);
-            }
-        }
-    }
-    Err("nincs Beillesztés a menümodellben".to_owned())
-}
 
 fn megvar_beillesztes_allapotot(k: &mut Kepernyo, vart: bool, vart_utak: &[PathBuf]) -> Eredmeny {
     let hatarido = std::time::Instant::now() + std::time::Duration::from_secs(3);
@@ -64,7 +19,7 @@ fn megvar_beillesztes_allapotot(k: &mut Kepernyo, vart: bool, vart_utak: &[PathB
             .collect::<Vec<_>>();
         if allapot.get_rendszer_vagolap_olvasva()
             && utak == vart_utak
-            && beillesztes_szurke(k)? == vart
+            && menu_tetel(k, "menuEditPaste")?.2 == vart
         {
             return Ok(());
         }
@@ -123,7 +78,7 @@ fn a_beillesztes_menuallapota_kattintas_utan_a_rendszer_vagolaphoz_igazodik() ->
     let cel = k.cel.clone();
     mappaba(&mut k, &cel)?;
 
-    szerkesztes_menu_nyit(&mut k)?;
+    menu_nyit(&mut k)?;
     megvar_beillesztes_allapotot(&mut k, true, &[])?;
 
     let masik_mappa = k.forras.join("b.jpg");
@@ -131,7 +86,7 @@ fn a_beillesztes_menuallapota_kattintas_utan_a_rendszer_vagolaphoz_igazodik() ->
         &vagolap,
         format!("copy\n{}\n", url(&masik_mappa)).as_bytes(),
     )?;
-    szerkesztes_menu_nyit(&mut k)?;
+    menu_nyit(&mut k)?;
     megvar_beillesztes_allapotot(&mut k, false, &[masik_mappa])?;
 
     let azonos_mappa = k.cel.join("d.jpg");
@@ -139,7 +94,7 @@ fn a_beillesztes_menuallapota_kattintas_utan_a_rendszer_vagolaphoz_igazodik() ->
         &vagolap,
         format!("copy\n{}\n", url(&azonos_mappa)).as_bytes(),
     )?;
-    szerkesztes_menu_nyit(&mut k)?;
+    menu_nyit(&mut k)?;
     megvar_beillesztes_allapotot(&mut k, true, &[azonos_mappa])
 }
 
@@ -385,22 +340,15 @@ fn a_nezo_szovegmasolasa_a_filmszalag_utjarol_olvas() -> Eredmeny {
     nezo_retegek(&k)?;
     nezo_eltolt_filmszalag(&k);
 
-    vagolap_parancs(&mut k, 1);
-    k.var("a néző szövegrétege betöltődik", |k| {
-        k.proba
-            .app
-            .global::<AthelyezesAllapot>()
-            .get_kijelolt_szoveg_van()
-    })?;
-    assert_eq!(
+    menubol(&mut k, "menuEditCopyText")?;
+    k.var("a látott kép rétege a szövegvágólapra kerül", |k| {
         k.proba
             .app
             .global::<AthelyezesAllapot>()
             .get_szoveg_vagolap()
-            .as_str(),
-        "B-reteg"
-    );
-    Ok(())
+            .as_str()
+            == "B-reteg"
+    })
 }
 
 #[test]
@@ -417,7 +365,7 @@ fn a_nezo_szovegbeillesztese_a_filmszalag_utjanak_ini_jebe_ir() -> Eredmeny {
         .global::<AthelyezesAllapot>()
         .set_szoveg_vagolap_van(true);
 
-    vagolap_parancs(&mut k, 2);
+    menubol(&mut k, "menuEditPasteText")?;
     let forras = k.forras.clone();
     k.var("a szövegréteg a látott kép ini-jébe kerül", |_| {
         reteg(&forras, "b.jpg").as_deref() == Some("új réteg")
