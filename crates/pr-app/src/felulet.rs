@@ -375,6 +375,21 @@ impl Kezelo {
             self.talca_mappak_ujraolvasasa(&tagok);
             self.kijeloles_kozzetetele(app);
         }
+        if let Some((token, utak)) = self.athelyezes.album_beillesztes_kivesz() {
+            let talalatok = self
+                .oldalsav_kezelo
+                .borrow()
+                .albumok
+                .felretett()
+                .map(|konyvtar| konyvtar.konyvtari_kepek(&utak))
+                .unwrap_or_default();
+            if talalatok.is_empty() {
+                app.global::<HibasavAllapot>()
+                    .set_szoveg("Nincs beilleszthető fájl a vágólapon.".into());
+            } else {
+                self.talca_albumhoz_vagolapbol(token, talalatok);
+            }
+        }
         let felbemaradt = std::mem::take(&mut self.athelyezes.felbemaradt_album);
         self.talca_mappak_ujraolvasasa(&felbemaradt);
         self.racs_utem(app);

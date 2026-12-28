@@ -33,6 +33,7 @@ pub use osszegzes_modul::{
     OsszegzoParbeszed,
 };
 pub(crate) use urlalak::{file_url_szoveg, url_helyi_utja};
+pub(crate) use ut::ut_szulo_kulcs;
 use ut::{fajlnev_kulcs, fajlnev_szoveg, helyi_celmappa, ut_szulo_szoveg};
 pub use ut::{utkulcs, UtSzabaly};
 
