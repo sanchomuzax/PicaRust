@@ -171,14 +171,13 @@ impl HatterIro {
         allas.fuggoben += 1;
     }
 
-    /// Egy csillagírás lezárása; `kiirt` hibánál üres. A visszaállítandó állapotot adja, ha
-    /// az utolsó függő írás bukott el.
+    /// Egy csillagírás lezárása; `kiirt` hibánál üres. Az utolsó függő írás után az ismert
+    /// lemezállapotot adja: hibánál erre áll vissza a kép, sikernél ehhez igazodik.
     fn csillag_lezar(&mut self, ut: &Path, kiirt: Option<bool>) -> Option<bool> {
         let allas = self.csillagok.get_mut(ut)?;
         allas.fuggoben = allas.fuggoben.saturating_sub(1);
         if let Some(csillag) = kiirt {
             allas.lemez = csillag;
-            return None;
         }
         (allas.fuggoben == 0).then_some(allas.lemez)
     }
@@ -256,10 +255,17 @@ impl DiavetitesKezelo {
         match valasz {
             IrasEredmeny::RacsCsillag { .. } => return,
             IrasEredmeny::CsillagKesz { ut, eredmeny } => {
-                let vissza = self.iro.csillag_lezar(ut, eredmeny.as_ref().ok().copied());
-                if let Err(hiba) = eredmeny {
-                    hiba.jelez(app);
-                    if let Some(csillag) = vissza.filter(|_| hiba.mappa_letezik) {
+                let lemez = self.iro.csillag_lezar(ut, eredmeny.as_ref().ok().copied());
+                let kovetendo = match eredmeny {
+                    Ok(_) => true,
+                    Err(hiba) => {
+                        hiba.jelez(app);
+                        hiba.mappa_letezik
+                    }
+                };
+                // egy késve érkező régi beolvasás közben elállíthatta a látott csillagot
+                if let Some(csillag) = lemez.filter(|_| kovetendo) {
+                    if self.csillag_most(ut) != csillag {
                         self.csillag_beallit(ut, csillag);
                     }
                 }

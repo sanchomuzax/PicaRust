@@ -671,6 +671,9 @@ fn diavetites_alatt_a_csillag_es_a_forgatas_lemezre_irodik() -> Eredmeny {
         &mappa,
         Some("[a.jpg]\r\nrotate=rotate(0)\r\nbackuphash=X\r\n"),
     )?;
+    var(&mut k.proba, "dia csillag ki", |p| {
+        !p.app.global::<DiavetitesAllapot>().get_csillagos()
+    })?;
     k.proba.app.global::<DiavetitesAllapot>().invoke_kilepes();
     utemek(&mut k.proba, 3);
     assert!(!k.proba.app.global::<DiavetitesAllapot>().get_nyitva());
@@ -687,7 +690,6 @@ fn diavetites_alatt_a_csillag_es_a_forgatas_lemezre_irodik() -> Eredmeny {
     let elotte = k.proba.app.global::<DiavetitesAllapot>().get_csillagos();
     let (cx, cy) = gomb("slideshowStarButton")?;
     k.proba.kattint(cx, cy, &[]);
-    let katt_utan = k.proba.app.global::<DiavetitesAllapot>().get_csillagos();
     var(&mut k.proba, "diavetítés írási hiba", |p| {
         !p.app.global::<HibasavAllapot>().get_szoveg().is_empty()
     })?;
@@ -698,9 +700,11 @@ fn diavetites_alatt_a_csillag_es_a_forgatas_lemezre_irodik() -> Eredmeny {
         .global::<HibasavAllapot>()
         .get_szoveg()
         .to_string();
-    assert!(
-        !vegen,
-        "elotte={elotte} katt_utan={katt_utan} vegen={vegen} sav={sav:?}"
+    // a kattintás előtti állapot tér vissza; a mappafigyelő késve érkező régi beolvasása
+    // lassú gépen a kiinduló értéket is elállíthatja, ezért nem rögzített értéket várunk
+    assert_eq!(
+        vegen, elotte,
+        "a hiba visszaállítja a csillagot, sáv: {sav:?}"
     );
     let _ = fs::remove_dir(mappa.join(".picasa.ini"));
     Ok(())
