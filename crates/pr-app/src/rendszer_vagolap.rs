@@ -545,7 +545,11 @@ pub(crate) mod tesztek {
 
     #[test]
     fn az_ures_vagolap_hibakodos_olvasasa_ures_listat_ad() {
-        for hibaszoveg in ["Nothing is copied", "No selection", "Error: target TARGETS not available"] {
+        for hibaszoveg in [
+            "Nothing is copied",
+            "No selection",
+            "Error: target TARGETS not available",
+        ] {
             let vagolap = RendszerVagolap {
                 fajl_olvasas: vec![Olvaso {
                     tipusok: Some(sh(format!("printf '%s\\n' '{hibaszoveg}' >&2; exit 1"))),
