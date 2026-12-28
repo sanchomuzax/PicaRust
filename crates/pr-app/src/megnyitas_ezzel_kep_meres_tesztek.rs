@@ -178,12 +178,11 @@ struct TiltottSor {
 
 /// Csak a bekötetlen, a PicasaPy-ban aktív műveletek maszkolhatók. A lista a funkciójegyekkel
 /// párhuzamosan szűkül, az ettől eltérő új tiltott sor viszont nem tűnhet el a mérésből.
-const MASZKOLHATO_AZONOSITOK: [&str; 7] = [
+const MASZKOLHATO_AZONOSITOK: [&str; 6] = [
     "contextMenuHide",
     "contextMenuSplitFolder",
     "contextMenuOpenFile",
     "contextMenuDelete",
-    "contextMenuCopyFullPath",
     "contextMenuResetFaces",
     "contextMenuProperties",
 ];
@@ -198,7 +197,7 @@ const PICASAPYBAN_IS_LETILTOTT: [&str; 5] = [
 ];
 
 /// A jelenleg PicaRustban szürkített képmenüsorok; a teszt az azonosítójukat is őrzi.
-const LEHETO_LETILTOTT_AZONOSITOK: [&str; 12] = [
+const LEHETO_LETILTOTT_AZONOSITOK: [&str; 11] = [
     "contextMenuUndoAllEdits",
     "contextMenuHide",
     "contextMenuSplitFolder",
@@ -206,7 +205,6 @@ const LEHETO_LETILTOTT_AZONOSITOK: [&str; 12] = [
     "contextMenuSave",
     "contextMenuRevert",
     "contextMenuDelete",
-    "contextMenuCopyFullPath",
     "contextMenuUploadToWebAlbums",
     "contextMenuBlockUpload",
     "contextMenuResetFaces",

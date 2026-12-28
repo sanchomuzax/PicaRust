@@ -18,6 +18,23 @@ export { TarsitasAllapot, UjMappaAllapot, NaptarNap, IdobelyegAllapot }
 export enum AthelyezesLap { nincs, megerosites, utkozes, halad, osszegzes, hiba, uj-mappa, atnevezes }
 
 export global AthelyezesAllapot {
+    // A kijelölés és a fájl-vágólap útjai; a lemezműveletet a felületkezelő háttérszála végzi.
+    in property <[string]> foto-utak;
+    in property <[string]> kijelolt-utak;
+    in-out property <[string]> fajl-vagolap-utak;
+    in-out property <bool> fajl-vagolap-vagas: false;
+    in property <bool> rendszer-vagolap-van: false;
+    // a legutóbbi háttérszálas rendszer-vágólap-lekérdezés eredménye
+    in property <bool> rendszer-vagolap-olvasva: false;
+    in property <[string]> rendszer-vagolap-utak;
+    callback rendszer-vagolap-kerve();
+    in-out property <string> szoveg-vagolap;
+    in-out property <bool> szoveg-vagolap-van: false;
+    in-out property <string> utvonal-vagolap-szoveg;
+    in property <bool> kijelolt-szoveg-van: false;
+    // melyik képé a fenti jelző: más képre nem élhet tovább
+    in property <string> kijelolt-szoveg-ut;
+    callback fajlmuvelet-kert(int);
     // hamis: Fájl > Áthelyezés új mappába, és ugyanez a kép helyi menüjéből; igaz: Fájl > Új album
     callback uj-mappa-kert(bool);
     // Fájl > Átnevezés (F2) és Kép menü Átnevezés (#599)

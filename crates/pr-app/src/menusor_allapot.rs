@@ -3,10 +3,11 @@
 use slint::{ComponentHandle, Model};
 
 use crate::athelyezes::mappa::vedett::athelyezheto;
+use crate::gyorsbill::{self, Felulet, Nezettipus};
 use crate::lemezen_megkeres_felulet::megnyitott_mappa;
 use crate::{
-    AppWindow, DiavetitesAllapot, HelyiMenuAllapot, MentesAllapot, NezetMenuAllapot,
-    SzovegMenuAllapot,
+    AppWindow, AthelyezesAllapot, DiavetitesAllapot, HelyiMenuAllapot, MentesAllapot,
+    NezetMenuAllapot, SzovegMenuAllapot,
 };
 
 /// A program állapotának az a része, amelytől a menü függ.
@@ -19,6 +20,14 @@ pub(super) struct ProgramAllapot {
     pub(super) van_kep: bool,
     pub(super) van_kijeloles: bool,
     pub(super) van_foto_kijeloles: bool,
+    /// Élő-e a Beillesztés pont (PicasaPy `clipboardHasFiles && clipboardPasteAllowed`).
+    pub(super) fajl_vagolap_beillesztheto: bool,
+    /// Kezeli-e a Ctrl+V a fájlbeillesztést; üres vágólapnál is, mert akkor üzen.
+    pub(super) beillesztes_billentyu: bool,
+    /// Az első kijelölt képen van másolható szövegréteg.
+    pub(super) kijelolt_szoveg_van: bool,
+    /// A belső szövegréteg-vágólap nem üres.
+    pub(super) szoveg_vagolap_van: bool,
     /// Van-e a Mentés céljai között el nem mentett szerkesztés (#872).
     pub(super) van_mentendo: bool,
     /// Van-e a kijelölésben visszaállítható eredeti kép (#873).
@@ -69,6 +78,26 @@ impl ProgramAllapot {
         let van_mappakep = (0..mappalista.row_count())
             .any(|index| mappalista.row_data(index).is_some_and(|mappa| mappa.db > 0));
         let szoveg = app.global::<SzovegMenuAllapot>();
+        let fajl_vagolap = app.global::<AthelyezesAllapot>();
+        let celmappa = megnyitott_mappa(app);
+        let vagolap = fajl_vagolap.get_fajl_vagolap_utak();
+        let konyvtari = !nezo_nyitva && app.get_aktiv_album().is_empty();
+        // A billentyűs parancs a beillesztéskor olvas, a menünyitás háttérszála tölti a menüállapotot.
+        let rendszer = fajl_vagolap.get_rendszer_vagolap_van();
+        let rendszer_olvasva = fajl_vagolap.get_rendszer_vagolap_olvasva();
+        let rendszer_utak = fajl_vagolap.get_rendszer_vagolap_utak();
+        let utak: Vec<String> = if rendszer_olvasva {
+            rendszer_utak.iter().map(|ut| ut.to_string()).collect()
+        } else {
+            vagolap.iter().map(|ut| ut.to_string()).collect()
+        };
+        let mind_helyben = !utak.is_empty()
+            && celmappa.as_ref().is_some_and(|cel| {
+                utak.iter()
+                    .all(|ut| std::path::Path::new(ut).parent() == Some(cel.as_path()))
+            });
+        let fajl_vagolap_beillesztheto = konyvtari && !utak.is_empty() && !mind_helyben;
+        let beillesztes_billentyu = konyvtari && (rendszer || !mind_helyben);
         Self {
             nezo_nyitva,
             nezo_van_celkep,
@@ -78,6 +107,10 @@ impl ProgramAllapot {
             van_kijeloles: app.get_van_kijeloles(),
             // a rács üteme a fotójelző frissítése nélkül is törölheti a kijelölést
             van_foto_kijeloles: app.get_van_kijeloles() && app.get_van_foto_kijeloles(),
+            fajl_vagolap_beillesztheto,
+            beillesztes_billentyu,
+            kijelolt_szoveg_van: fajl_vagolap.get_kijelolt_szoveg_van(),
+            szoveg_vagolap_van: fajl_vagolap.get_szoveg_vagolap_van(),
             nezo_video: app.get_nezo_aktualis_video(),
             tulajdonsag_nyitva: app.global::<crate::TulajdonsagAllapot>().get_nyitva(),
             van_mentendo: app.global::<MentesAllapot>().get_van_menu_mentendo(),
@@ -107,5 +140,38 @@ impl ProgramAllapot {
                 &app.global::<HelyiMenuAllapot>().get_mappa_ut(),
             ),
         }
+    }
+}
+
+/// A billentyű feloldásához a program mostani állapota. A keresőmező a saját billentyűit maga
+/// kapja, ezért ide szövegmező fókusza nélkül érkezik esemény (a `kereses_aktiv` csak a mező
+/// fókuszában számítana). Ami még nincs a programban (projektlap, képtálca), az nem aktív.
+pub(super) fn billentyu_allapot(allapot: &ProgramAllapot) -> gyorsbill::Allapot {
+    gyorsbill::Allapot {
+        felulet: if allapot.nezo_nyitva {
+            Felulet::Nezo
+        } else {
+            Felulet::Racs
+        },
+        nezettipus: if allapot.album_nezet {
+            Nezettipus::Album
+        } else {
+            Nezettipus::Mappa
+        },
+        szovegmezo_fokuszban: false,
+        keresomezo_fokuszban: false,
+        kereses_aktiv: false,
+        diavetites_fut: allapot.diavetites_fut,
+        aktiv_konyvtari_mappa: true,
+        van_nyitott_projektlap: false,
+        aktualis_mappa_utvonala_nem_ures: allapot.mappak > 0,
+        // a kötések csak azt nézik, van-e kijelölés
+        kijelolt_sorok: usize::from(allapot.van_kijeloles),
+        aktualis_nezet_ures: !allapot.aktiv_mappa_van_kep,
+        nezoben_aktualis_kep: allapot.nezo_nyitva,
+        megnyitott_sajat_album_ures: false,
+        mentetlen_szerkesztes_a_celban: allapot.van_mentendo,
+        beillesztes_engedelyezett: allapot.beillesztes_billentyu,
+        talcaban_van_kijeloles: false,
     }
 }

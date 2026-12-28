@@ -1,10 +1,9 @@
 //! A néző eseménykezelőinek bekötése: megnyitás, lapozás, bezárás (#391); az állapotsor azonnal frissül.
 
+use slint::{ComponentHandle, Image, ModelRc};
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::mpsc::Sender;
-
-use slint::{ComponentHandle, Image, ModelRc};
 
 use super::{
     allapotsor::{self, StatusPrioritas},
@@ -145,6 +144,8 @@ pub(super) fn feldolgoz_eredmenyt(
                     meret_figyelo::video_latvany(foto_video_e(&foto).then(|| foto.ut.clone()));
                     crate::nezo_felirat::elonezet_latszik(app, false);
                     app.set_nezo_kep(kep_slintbe(&kep));
+                } else {
+                    crate::nezo_felirat::nagy_kep_elmaradt(app);
                 }
             }
             None
@@ -462,6 +463,7 @@ pub(super) fn bekot_visszahivasok(
         }
         app.set_nezo_filmszalag(ModelRc::default());
         app.set_nezo_nyitva(false);
+        crate::nezo_felirat::nezo_bezarva();
         app.set_nezo_aktualis_video(false);
         app.set_nezo_kep(Image::default());
         crate::effekt_csempek::alaphelyzet(&app);

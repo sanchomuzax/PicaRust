@@ -6,6 +6,7 @@
 use image::RgbImage;
 use pr_render::lanc::szoveg::SzovegBlokk;
 use pr_render::szoveg_egy_reteg::felirat_egy_reteggel_betukkel;
+use slint::ComponentHandle;
 use std::cell::RefCell;
 
 use crate::szerkeszto::Elonezet;
@@ -22,11 +23,22 @@ struct Beegetes {
     leptek: f64,
     /// Még a rács bélyegképe látszik: abban már benne van a kép saját felirata.
     elonezet: bool,
+    /// A Másolás a nagy kép megérkezésekor indulhat.
+    masolas_fuggoben: bool,
+    /// A nagy kép nem készült el: nincs mire várni, a Másolás a fájlt teszi fel.
+    kep_elmaradt: bool,
+}
+
+#[derive(Clone)]
+pub(crate) struct MasolasiFelirat {
+    blokkok: Vec<SzovegBlokk>,
+    leptek: f64,
+    elonezet: bool,
 }
 
 thread_local! {
     static BEEGETES: RefCell<Beegetes> =
-        const { RefCell::new(Beegetes { blokkok: Vec::new(), leptek: 1.0, elonezet: false }) };
+        const { RefCell::new(Beegetes { blokkok: Vec::new(), leptek: 1.0, elonezet: false, masolas_fuggoben: false, kep_elmaradt: false }) };
 }
 
 /// A kirajzolandó kép újrakészítése: a felület kötése a verzióra figyel.
@@ -50,13 +62,80 @@ pub(crate) fn blokkok_beallit(app: &AppWindow, blokkok: Vec<SzovegBlokk>) {
 /// Képváltáskor a nagy kép megérkezéséig a rács bélyegképe áll kint: arra nem kerül felirat,
 /// sem az előző képé, sem a sajátja másodszor.
 pub(crate) fn elonezet_latszik(app: &AppWindow, elonezet: bool) {
-    let valtozott = BEEGETES.with(|allapot| {
+    let (valtozott, masolas) = BEEGETES.with(|allapot| {
         let mut a = allapot.borrow_mut();
-        std::mem::replace(&mut a.elonezet, elonezet) != elonezet && !a.blokkok.is_empty()
+        let valtozott = std::mem::replace(&mut a.elonezet, elonezet) != elonezet;
+        a.kep_elmaradt = false;
+        if elonezet {
+            a.masolas_fuggoben = false;
+        }
+        let masolas = !elonezet && valtozott && std::mem::take(&mut a.masolas_fuggoben);
+        (valtozott && !a.blokkok.is_empty(), masolas)
     });
     if valtozott {
         verzio_leptetese(app);
     }
+    if masolas {
+        app.global::<crate::AthelyezesAllapot>()
+            .invoke_fajlmuvelet_kert(4);
+    }
+}
+
+/// A nagy kép nem készült el: a várakozó Másolás a fájlt teszi fel (PicasaPy).
+pub(crate) fn nagy_kep_elmaradt(app: &AppWindow) {
+    let masolas = BEEGETES.with(|allapot| {
+        let mut a = allapot.borrow_mut();
+        a.kep_elmaradt = true;
+        std::mem::take(&mut a.masolas_fuggoben)
+    });
+    if masolas {
+        app.global::<crate::AthelyezesAllapot>()
+            .invoke_fajlmuvelet_kert(4);
+    }
+}
+
+/// Bezárt nézőnél a képre váró Másolás elmarad: a könyvtár kijelölését nem érintheti.
+pub(crate) fn nezo_bezarva() {
+    BEEGETES.with(|allapot| allapot.borrow_mut().masolas_fuggoben = false);
+}
+
+pub(crate) fn nagy_kep_elmaradt_e() -> bool {
+    BEEGETES.with(|allapot| allapot.borrow().kep_elmaradt)
+}
+
+/// A néző még bélyegképet mutat-e.
+pub(crate) fn elonezet_e() -> bool {
+    BEEGETES.with(|allapot| allapot.borrow().elonezet)
+}
+
+/// A Másolás kérése a nagy kép megérkezéséig vár.
+pub(crate) fn masolast_var() {
+    BEEGETES.with(|allapot| allapot.borrow_mut().masolas_fuggoben = true);
+}
+
+/// A felirat adatait a felület száláról másolja, hogy a képrajzolás háttérszálon futhasson.
+pub(crate) fn masolasi_felirat() -> MasolasiFelirat {
+    BEEGETES.with(|allapot| {
+        let a = allapot.borrow();
+        MasolasiFelirat {
+            blokkok: a.blokkok.clone(),
+            leptek: a.leptek,
+            elonezet: a.elonezet,
+        }
+    })
+}
+
+/// A megjelenített kép mentett feliratát a vágólap háttérszálán égeti rá.
+pub(crate) fn raeget_masolashoz(kep: RgbImage, adat: &MasolasiFelirat) -> RgbImage {
+    if adat.elonezet || adat.blokkok.is_empty() {
+        return kep;
+    }
+    felirattal_betukkel(
+        &kep,
+        &adat.blokkok,
+        adat.leptek,
+        &crate::szoveg_betuk::mentett_betu_betoltve,
+    )
 }
 
 /// A dekódolt (`dekodolt`) és az eredeti (`eredeti`) kép méretéből adódó arány.

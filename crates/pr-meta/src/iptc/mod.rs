@@ -48,7 +48,10 @@ pub fn olvas(bajtok: &[u8]) -> IptcAdatok {
     }
 
     if bajtok.starts_with(b"\x89PNG\r\n\x1a\n") {
-        let exif = crate::png_exif(bajtok).ok().flatten();
+        let exif = crate::png_exif(bajtok)
+            .ok()
+            .flatten()
+            .or_else(|| crate::xmp::png_nyers_profil_exif(bajtok));
         return iptc_adatok(None, exif.as_deref());
     }
 
@@ -640,6 +643,18 @@ mod tesztek {
         png.extend(png_darab(b"IHDR", &[0, 0, 0, 8, 0, 0, 0, 8, 8, 2, 0, 0, 0]));
         png.extend(png_darab(b"IDAT", &[0x78, 0x9c, 0x63, 0, 0, 0, 0, 1]));
         png.extend(png_darab(b"eXIf", &szerzos_tiff()));
+        png.extend(png_darab(b"IEND", b""));
+        let png = olvas(&png);
+        assert_eq!(png.szerzo.as_deref(), Some("Diego Delso"));
+        assert_eq!(png.szerzoi_jog.as_deref(), Some("CC-BY-SA 4.0"));
+
+        // eXIf darab nélkül a régi szöveges profil is adja a szerző és a jog
+        let hex: String = szerzos_tiff().iter().map(|b| format!("{b:02x}")).collect();
+        let profil = format!("Raw profile type exif\0\n{}\n\n{hex}", szerzos_tiff().len());
+        let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
+        png.extend(png_darab(b"IHDR", &[0, 0, 0, 8, 0, 0, 0, 8, 8, 2, 0, 0, 0]));
+        png.extend(png_darab(b"tEXt", profil.as_bytes()));
+        png.extend(png_darab(b"IDAT", &[0x78, 0x9c, 0x63, 0, 0, 0, 0, 1]));
         png.extend(png_darab(b"IEND", b""));
         let png = olvas(&png);
         assert_eq!(png.szerzo.as_deref(), Some("Diego Delso"));

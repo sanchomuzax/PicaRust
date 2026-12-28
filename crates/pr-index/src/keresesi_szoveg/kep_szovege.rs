@@ -221,11 +221,14 @@ mod tesztek {
         Ok(())
     }
 
-    /// EXIF szerző, szerzői jog és felvételi dátum az IFD0-ban, előtte a megadott SHORT mezők.
+    /// EXIF gyártó, modell, szerző, szerzői jog és felvételi dátum az IFD0-ban,
+    /// előtte a megadott SHORT mezők.
     fn tiff(szamok: &[(u16, u16)], szerzo: &str, jog: &str, datum: &str) -> Vec<u8> {
         // a PicasaPy olvasója (Pillow) a szöveges EXIF mezőt Latin-1 bájtoknak veszi
         let szoveg = |ertek: &str| ertek.chars().chain(['\0']).map(|jel| jel as u8).collect();
-        let mezok: [(u16, Vec<u8>); 3] = [
+        let mezok: [(u16, Vec<u8>); 5] = [
+            (271, szoveg("Canon")),
+            (272, szoveg("EOS R5")),
             (306, szoveg(datum)),
             (315, szoveg(szerzo)),
             (33_432, szoveg(jog)),
@@ -379,9 +382,12 @@ mod tesztek {
             };
             assert_eq!(p.talalat(kereses)?, [vart], "{kereses}");
         }
-        // a tag: előtag továbbra is csak a címkéket nézi, az egy jegyű szám nem keresőszó
+        // a tag: előtag továbbra is csak a címkéket nézi, az egy jegyű szám nem keresőszó,
+        // a gyártó és a modell sem kereshető, ahogy a PicasaPyban
         assert!(p.talalat("tag:delso")?.is_empty());
-        assert!(p.talalat("4")?.is_empty());
+        for kereses in ["4", "canon", "eos"] {
+            assert!(p.talalat(kereses)?.is_empty(), "{kereses}");
+        }
 
         // egyetlen kép frissítése az új szerzőt is azonnal kereshető teszi
         fs::write(
@@ -395,6 +401,15 @@ mod tesztek {
         assert!(p.index.kep_szoveget_frissit(&kep)?);
         assert_eq!(p.talalat("kovacs")?, ["a/szerzo.jpg"]);
         assert!(p.talalat("delso")?.is_empty());
+
+        // a csupa nagybetűs szerző neve előtaggal is talál
+        fs::write(
+            &kep,
+            szerzos_jpeg("SLUSARCZYK Jan", "CC-BY-SA 4.0", "2019:03:01 09:15:00"),
+        )?;
+        assert!(p.index.kep_szoveget_frissit(&kep)?);
+        assert_eq!(p.talalat("slusar")?, ["a/szerzo.jpg"]);
+        assert!(p.talalat("kovacs")?.is_empty());
         Ok(())
     }
 
@@ -434,11 +449,14 @@ mod tesztek {
             |sor| sor.get(0),
         )?;
         assert_eq!(potlando, 0);
-        // a régi verzióra visszaállított friss index oszlopai már megvannak
-        p.index
-            .kapcsolat
-            .execute_batch("PRAGMA user_version = 11;")?;
+        // a régi verzióra visszaállított friss index oszlopai már megvannak, de üresek:
+        // a találat csak a pótlás után jöhet vissza, a megmaradt oszlop nem adja
+        p.index.kapcsolat.execute_batch(
+            "UPDATE kepek SET artist_file = NULL, copyright_file = NULL;
+             PRAGMA user_version = 11;",
+        )?;
         p.index = Index::megnyit(&p.mappa.join("index.sqlite"))?;
+        assert!(p.talalat("delso")?.is_empty(), "pótlás előtt nincs találat");
         p.index.frissit(&pr_scan::fa_beolvas(&p.keptar()))?;
         assert_eq!(p.talalat("delso")?, ["a/szerzo.jpg"]);
         Ok(())

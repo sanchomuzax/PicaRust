@@ -25,6 +25,28 @@ const ADOBE_XMP_KULCS: &[u8] = b"XML:com.adobe.xmp";
 /// A kép XMP-csomagja; `None`, ha nincs, a Pillow nem tudná megnyitni a képet, vagy a PicasaPy a
 /// `getexif()` hívásán elbukna.
 pub(super) fn csomag(kep: &[u8]) -> Option<Cow<'_, [u8]>> {
+    let (allapot, megnyitaskor) = allapot(kep)?;
+    let xmp_nem_ures = allapot.xmp.as_deref().is_some_and(|xmp| !xmp.is_empty());
+    if allapot.getexif.elbukik(xmp_nem_ures) {
+        return None;
+    }
+    megnyitaskor
+}
+
+/// A régi szöveges profil alapján olvasott EXIF bájtok, `eXIf` darab nélkül.
+pub(super) fn nyers_profil_exif(kep: &[u8]) -> Option<Vec<u8>> {
+    let profil = allapot(kep)?.0.profil?;
+    let mut jelek = profil.split(|bajt| *bajt == b'\n').skip(3).flatten();
+    let mut bajtok = Vec::new();
+    while let Some(elso) = jelek.find(|bajt| !matches!(bajt, b' ' | b'\t'..=b'\r')) {
+        let masodik = jelek.next()?;
+        let jegy = |jel: u8| char::from(jel).to_digit(16).map(|n| n as u8);
+        bajtok.push(jegy(*elso)? * 16 + jegy(*masodik)?);
+    }
+    Some(bajtok)
+}
+
+fn allapot(kep: &[u8]) -> Option<(Allapot<'_>, Option<Cow<'_, [u8]>>)> {
     let mut allapot = Allapot::default();
     let mut hely = 8usize;
     while hely < kep.len() {
@@ -41,11 +63,7 @@ pub(super) fn csomag(kep: &[u8]) -> Option<Cow<'_, [u8]>> {
     if !allapot.getexif.van_exif() {
         allapot.kepadat_utan(kep, hely, animalt)?;
     }
-    let xmp_nem_ures = allapot.xmp.as_deref().is_some_and(|xmp| !xmp.is_empty());
-    if allapot.getexif.elbukik(xmp_nem_ures) {
-        return None;
-    }
-    megnyitaskor
+    Some((allapot, megnyitaskor))
 }
 
 #[derive(Default)]
@@ -54,6 +72,7 @@ struct Allapot<'a> {
     szoveg_memoria: usize,
     kibontott: usize,
     getexif: getexif::Info,
+    profil: Option<Vec<u8>>,
     /// Az `acTL` darab érvényes képkockaszáma.
     kockak: Option<u32>,
     volt_fctl: bool,
@@ -162,6 +181,9 @@ impl<'a> Allapot<'a> {
         if kulcs == XMP_KULCS {
             self.xmp = Some(Cow::Owned(latin1_utf8(ertek)));
         }
+        if kulcs == b"Raw profile type exif" {
+            self.profil = Some(ertek.to_vec());
+        }
         self.getexif.szoveg(kulcs, ertek, true);
         self.memoria(ertek.len())
     }
@@ -179,6 +201,9 @@ impl<'a> Allapot<'a> {
         }
         if kulcs == XMP_KULCS {
             self.xmp = Some(Cow::Owned(latin1_utf8(&ertek)));
+        }
+        if kulcs == b"Raw profile type exif" {
+            self.profil = Some(ertek.clone());
         }
         self.getexif.szoveg(kulcs, &ertek, false);
         self.memoria(ertek.len())
@@ -226,6 +251,9 @@ impl<'a> Allapot<'a> {
         };
         if kulcs == XMP_KULCS {
             self.xmp = Some(ertek.clone());
+        }
+        if kulcs == b"Raw profile type exif" {
+            self.profil = Some(ertek.to_vec());
         }
         self.getexif.szoveg(kulcs, &ertek, false);
         self.memoria(szoveg.chars().count())

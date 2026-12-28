@@ -1,8 +1,10 @@
-// Az összes effektus másolásának tájékoztató ablaka (#943): több kijelölt
-// képnél nyílik, a PicasaPy párbeszédének mért méretével és szövegével.
+// A PicasaPy közös tájékoztató ablaka (`operationInfoDialog`), mért mérettel: az összes
+// effektus másolása több kijelölt képnél (#943) és a célmappa nélküli Beillesztés (#988).
+// A sorokat a nyitó adja, a PicasaPy (Qt) tördelése szerint.
 
 export global EffektusVagolapAllapot {
     in-out property <bool> nyitva: false;
+    in-out property <[string]> sorok;
 }
 
 export component EffektusVagolapInfo inherits Rectangle {
@@ -13,7 +15,7 @@ export component EffektusVagolapInfo inherits Rectangle {
         width: 400px; height: 112px;
         background: #eaeaea; border-width: 1px; border-color: #cdcdcd; border-radius: 2px;
         Text {
-            x: 6px; y: 6px; width: 388px; height: 17px;
+            x: 6px; y: 7px; width: 388px; height: 17px;
             text: "Információ"; font-size: 12px; font-weight: 700; color: #1c1b19;
         }
         Rectangle {
@@ -24,9 +26,10 @@ export component EffektusVagolapInfo inherits Rectangle {
                 text: "i"; font-size: 20px; font-weight: 700; color: #ffffff;
             }
         }
-        Text {
-            x: 50px; y: 35px; width: 316px; height: 34px; wrap: word-wrap;
-            text: "Válasszon ki egy képet, amelyről az effektusokat másolni szeretné.";
+        // a Slint sorköze 16 képpont, a Qt-é 17: soronként külön elem
+        for sor[i] in EffektusVagolapAllapot.sorok: Text {
+            x: 50px; y: 36px + i * 17px; width: 316px; height: 17px;
+            text: sor;
             font-size: 12px; color: #1c1b19;
         }
         Rectangle {
