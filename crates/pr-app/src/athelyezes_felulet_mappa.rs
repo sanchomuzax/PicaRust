@@ -152,11 +152,13 @@ pub(super) fn kiserok_atirasa(
     maradek: Option<PathBuf>,
 ) -> (Box<Kesz>, Atvetel) {
     belyeg_szerkesztes::mappat_atir(&regi, &uj);
-    let mut kivul = !uj.starts_with(feloldott_gyoker(gyoker));
-    if let Some(gyorstar) = gyorstar {
-        belyegeket_athelyez(gyorstar, &regi, &uj);
-        kivul = listakat_atir(gyorstar, gyoker, &regi, &uj);
-    }
+    let kivul = match gyorstar {
+        Some(g) => {
+            belyegeket_athelyez(g, &regi, &uj);
+            listakat_atir(g, gyoker, &regi, &uj)
+        }
+        None => !feloldott_utvonal(&uj).starts_with(feloldott_utvonal(gyoker)),
+    };
     athelyezesek.push((regi.clone(), uj.clone()));
     let (nyugta, nyugta_be) = mpsc::channel();
     let atvetel = Atvetel {
@@ -197,17 +199,13 @@ fn bejarasi_alak(cel: &Path, gyoker: &Path) -> PathBuf {
     atirt_ut(&cel, &feloldott_utvonal(&gyoker), &gyoker).unwrap_or(cel)
 }
 
-fn jelzi(app: &AppWindow, uzenet: &str) {
+pub(super) fn jelzi(app: &AppWindow, uzenet: &str) {
     app.global::<HibasavAllapot>().set_szoveg(uzenet.into());
 }
 
 /// Igaz, ha a törlés egy futó mappaáthelyezés miatt nem indulhat; ilyenkor a hibasáv szól.
-pub(crate) fn torlest_elutasit(app: &AppWindow) -> bool {
-    let foglalt = app.global::<AthelyezesAllapot>().get_mappa_mozog();
-    if foglalt {
-        jelzi(app, UZENET_FOGLALT);
-    }
-    foglalt
+pub(crate) fn mappa_mozog(app: &AppWindow) -> bool {
+    app.global::<AthelyezesAllapot>().get_mappa_mozog()
 }
 
 fn indexet_atir(index_ut: &Path, regi: &Path, uj: &Path) {
@@ -355,29 +353,126 @@ impl AthelyezesKezelo {
         }
         self.vedett_betoltes = None;
     }
+    pub(super) fn varakozokat_atir(&mut self, regi: &Path, uj: &Path) {
+        use crate::mappa_muveletek::MappaEsemeny as M;
+        use FeluletiEsemeny as E;
+        for esemeny in &mut self.varakozo {
+            // a sorban álló mappatörlés és eltávolítás a régi útra szól, nem követi a mappát; a
+            // megerősítés az áthelyezett mappa nélküli tartalomra szólt, azt a törlés nem viheti el
+            if let E::Mappa(M::Torles(ut, _) | M::Eltavolitas(ut)) = esemeny {
+                if atirt_ut(ut, regi, uj).is_some() || uj.starts_with(&*ut) {
+                    *esemeny = E::SorbanAlltMappaElmaradt;
+                }
+                continue;
+            }
+            let mut utak: Vec<&mut PathBuf> = match esemeny {
+                E::MappaAthelyezesKerelem(ut) | E::MappaTulajdonsagKerelem(ut) => vec![ut],
+                E::AthelyezesKerelemUtak(utak, cel) => {
+                    utak.iter_mut().chain(std::iter::once(cel)).collect()
+                }
+                E::UjMappabaUtak(_, utak, _, cel) | E::TalcaUjAlbumUtak(utak, cel) => {
+                    utak.iter_mut().chain(cel).collect()
+                }
+                E::TorlesKerelem(utak)
+                | E::AtnevezesKerelemUtak(utak)
+                | E::ExportalasKerelemUtak(utak) => utak.iter_mut().collect(),
+                _ => Vec::new(),
+            };
+            for ut in &mut utak {
+                if let Some(cel) = atirt_ut(ut, regi, uj) {
+                    **ut = cel;
+                }
+            }
+        }
+    }
 }
 
 impl Kezelo {
     /// Igaz, ha a fájlművelet egy futó mappaáthelyezés (a nyitott választót is beleértve) miatt
     /// nem indulhat; ilyenkor a hibasáv szól.
     pub(in crate::felulet) fn mappa_mozgas_elutasit(
-        &self,
+        &mut self,
         app: &AppWindow,
         esemeny: &FeluletiEsemeny,
     ) -> bool {
+        use crate::mappa_muveletek::MappaEsemeny as M;
         use FeluletiEsemeny as E;
-        let fajlmuvelet = matches!(
-            esemeny,
-            E::AthelyezesKerelem(..)
-                | E::AthelyezesUjMappaba(_)
-                | E::AtnevezesKerelem
-                | E::ExportalasKerelem
-        );
-        let foglalt = fajlmuvelet && matches!(self.athelyezes.szakasz, Szakasz::MappaAthelyezes);
-        if foglalt {
-            jelzi(app, UZENET_FOGLALT);
+        let mozog = matches!(self.athelyezes.szakasz, Szakasz::MappaAthelyezes);
+        if !mozog && self.athelyezes.varakozo.is_empty() {
+            return false;
         }
-        foglalt
+        let rogzites = |kezelo: &Self| -> Vec<PathBuf> {
+            let allapot = kezelo.allapot.borrow();
+            match app.get_nezo_nyitva() {
+                true => allapot.nezo_celkep_ut().into_iter().collect(),
+                false => allapot.kijelolt_utak(),
+            }
+        };
+        let sorba = match esemeny {
+            E::AthelyezesKerelem(id, cel) => {
+                Some(E::AthelyezesKerelemUtak(self.huzott_utak(*id), cel.clone()))
+            }
+            E::AthelyezesUjMappaba(album) => {
+                let (utak, felvetel, celmappa) = self.uj_mappaba_rogzites(app);
+                Some(E::UjMappabaUtak(*album, utak, felvetel, celmappa))
+            }
+            E::ImportalasKerelem => Some(E::ImportalasKerelem),
+            E::FajlmuveletKerelem(0) => Some(E::FajlmuveletKerelem(0)),
+            E::Talca(crate::keptalca::felulet::TalcaEsemeny::Athelyezes(utak, cel)) => {
+                Some(E::AthelyezesKerelemUtak(utak.clone(), cel.clone()))
+            }
+            E::Talca(crate::keptalca::felulet::TalcaEsemeny::UjAlbum) => {
+                let (_, _, cel) = self.uj_mappaba_rogzites(app);
+                Some(E::TalcaUjAlbumUtak(rogzites(self), cel))
+            }
+            E::Mappa(M::Torles(ut, kuka)) => Some(E::Mappa(M::Torles(ut.clone(), kuka.clone()))),
+            E::Mappa(M::Eltavolitas(ut)) => Some(E::Mappa(M::Eltavolitas(ut.clone()))),
+            E::AtnevezesKerelem => Some(E::AtnevezesKerelemUtak(rogzites(self))),
+            E::ExportalasKerelem => {
+                let talca = crate::keptalca::felulet::talca_utak();
+                let utak = if talca.is_empty() || app.get_nezo_nyitva() {
+                    if app.get_nezo_nyitva() {
+                        rogzites(self)
+                    } else {
+                        self.allapot.borrow().kijelolt_utak()
+                    }
+                } else {
+                    talca
+                };
+                Some(E::ExportalasKerelemUtak(utak))
+            }
+            E::TorlesKerelem(utak) => Some(E::TorlesKerelem(utak.clone())),
+            E::MappaTulajdonsagKerelem(ut) => Some(E::MappaTulajdonsagKerelem(ut.clone())),
+            _ => None,
+        };
+        let Some(sorba) = sorba else { return false };
+        if matches!(sorba, E::TorlesKerelem(_))
+            && (self.athelyezes.varakozo_torles_fut || self.athelyezes.varakozo_torles_var)
+        {
+            return true;
+        }
+        if mozog
+            && !self.athelyezes.mappa_mozgat.load(Ordering::SeqCst)
+            && self.athelyezes.varakozo.is_empty()
+        {
+            jelzi(app, UZENET_FOGLALT);
+            return true;
+        }
+        let ures = match &sorba {
+            E::UjMappabaUtak(true, ..) => false,
+            E::AthelyezesKerelemUtak(utak, _)
+            | E::UjMappabaUtak(false, utak, ..)
+            | E::AtnevezesKerelemUtak(utak)
+            | E::ExportalasKerelemUtak(utak)
+            | E::TorlesKerelem(utak)
+            | E::TalcaUjAlbumUtak(utak, _) => utak.is_empty(),
+            _ => false,
+        };
+        if !ures {
+            self.athelyezes.varakozo.push_back(sorba);
+            self.sor_jelzes(app);
+        }
+        true
     }
 
     /// A menüpont választása: egyszerre egy fájlművelet fut.
@@ -385,9 +480,24 @@ impl Kezelo {
         &mut self,
         app: &AppWindow,
         forras: PathBuf,
+        sorbol: bool,
     ) {
         if !self.kesz_az_indulas() {
             jelzi(app, UZENET_BEOLVASAS);
+            return;
+        }
+        if matches!(self.athelyezes.szakasz, Szakasz::MappaAthelyezes)
+            || (!sorbol && !self.athelyezes.varakozo.is_empty())
+        {
+            if self.athelyezes.mappa_mozgat.load(Ordering::SeqCst)
+                || !self.athelyezes.varakozo.is_empty()
+            {
+                self.athelyezes
+                    .varakozo
+                    .push_back(FeluletiEsemeny::MappaAthelyezesKerelem(forras));
+            } else {
+                jelzi(app, UZENET_FOGLALT);
+            }
             return;
         }
         if !matches!(self.athelyezes.szakasz, Szakasz::Nyugalom) {
@@ -426,12 +536,12 @@ impl Kezelo {
             match be.try_recv() {
                 Ok(Uzenet::Valasztott(cel)) => self.utolso_celt_ment(&cel),
                 Ok(Uzenet::Kesz(kesz)) => {
-                    self.mappa_vege(app);
                     self.mappa_athelyezve(app, *kesz);
+                    self.mappa_vege(app);
                 }
                 Ok(Uzenet::Hiba(hiba)) => {
-                    self.mappa_vege(app);
                     self.athelyezes.hiba(app, hiba);
+                    self.mappa_vege(app);
                 }
                 Ok(Uzenet::Semmi) | Err(TryRecvError::Disconnected) => self.mappa_vege(app),
                 Err(TryRecvError::Empty) => break,
@@ -442,9 +552,11 @@ impl Kezelo {
     fn mappa_vege(&mut self, app: &AppWindow) {
         app.global::<AthelyezesAllapot>().set_mappa_mozog(false);
         self.athelyezes.mappa_uzenetek = None;
-        self.athelyezes.szakasz = Szakasz::Nyugalom;
+        if matches!(self.athelyezes.szakasz, Szakasz::MappaAthelyezes) {
+            self.athelyezes.szakasz = Szakasz::Nyugalom;
+        }
+        self.varakozok_uteme(app);
     }
-
     fn utolso_celt_ment(&self, cel: &Path) {
         if let Some(iro) = &self.oldalsav_kezelo.borrow().iro {
             iro.ment(vec![(
@@ -530,6 +642,7 @@ impl Kezelo {
             app.invoke_vissza();
         }
         self.valtozasok_erkeztek(app, valtozasok, megmarado);
+        self.athelyezes.varakozokat_atir(&regi, &uj);
         self.athelyezett_mappa_latszik(app, &uj);
         if let Some(maradek) = maradek {
             self.athelyezes.hiba(

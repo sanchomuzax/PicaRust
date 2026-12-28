@@ -35,7 +35,7 @@ mod tulajdonsag_905;
 mod vagolap;
 pub(super) use csoport::mappa_valasztasa;
 use csoport::{album_ugras, csoport_tartomany, mappa_a_kepnel};
-pub(crate) use esemeny::FeluletiEsemeny;
+pub(crate) use esemeny::{konyvtar_szelere, FeluletiEsemeny};
 
 /// A rácsot a modellhez köti a látható sorablak két kérdésével együtt: melyik az első látható sor,
 /// és milyen magas a lista. A képernyőkép-mód a többi eseményt nem köti be, ezt igen.
@@ -126,20 +126,6 @@ pub(super) fn bekot_visszahivasok(
     app.on_fejlec_csillagozottak(move || {
         let _ = csillag_ki.send(FeluletiEsemeny::CsillagozottakKijelolese);
     });
-}
-
-/// Ctrl+Home és Ctrl+End: csak a rács görög, a kijelölés és az oldalsáv érintetlen
-/// (PicasaPy `LightboxFeed.qml`, `scrollToFeedEdge`).
-pub(super) fn konyvtar_szelere(app: &AppWindow, allapot: &RefCell<Allapot>, vegere: bool) {
-    if !vegere {
-        app.set_gorgetes(0.0);
-        return;
-    }
-    // szűrés közben az utolsó látszó mappa számít
-    let utolso = elrendezes::utolso_mappa(&allapot.borrow().sorok);
-    if let Some(mappa) = utolso {
-        mappa_valasztasa(app, allapot, mappa);
-    }
 }
 
 /// A Nézet menü feliratmód-parancsait a rács eseménysorába teszi, a többit a mappanézet kezeli.
@@ -333,6 +319,7 @@ impl Kezelo {
     }
 
     pub(super) fn feluleti_esemenyek(&mut self, app: &AppWindow) {
+        self.varakozok_uteme(app);
         while let Ok(esemeny) = self.felulet_be.try_recv() {
             self.sav.bevitel(Instant::now());
             let kijeloles_elotte = self
@@ -492,12 +479,25 @@ impl Kezelo {
                     vagolap::szoveg_vagolap_irva(self, app, &irt, eredmeny);
                     vagolap::szovegjelzo_frissitese(app, &self.felulet_ki);
                 }
-                FeluletiEsemeny::TorlesKesz(utak) => self.torles_kesz(app, &utak),
+                FeluletiEsemeny::TorlesKesz(utak) => self.torles_kesz_es_sor(app, utak),
                 FeluletiEsemeny::AthelyezesUjMappaba(album) => self.uj_mappaba(app, album),
                 FeluletiEsemeny::AtnevezesKerelem => self.atnevezes_nyitas(app),
                 FeluletiEsemeny::MappaAthelyezesKerelem(ut) => {
-                    self.mappa_athelyezes_kerelem(app, ut)
+                    self.mappa_athelyezes_kerelem(app, ut, false)
                 }
+                esemeny @ (FeluletiEsemeny::TorlesKerelem(_)
+                | FeluletiEsemeny::AthelyezesKerelemUtak(..)
+                | FeluletiEsemeny::AtnevezesKerelemUtak(_)
+                | FeluletiEsemeny::ExportalasKerelemUtak(_)
+                | FeluletiEsemeny::UjMappabaUtak(..)
+                | FeluletiEsemeny::TalcaUjAlbumUtak(..)) => {
+                    self.varakozo_indit(app, esemeny);
+                }
+                FeluletiEsemeny::SorbanAlltTorlesKesz => self.varakozo_torles_kesz(),
+                FeluletiEsemeny::SorbanAlltTorlesVissza(utak) => {
+                    self.sorban_allt_torles_vissza(app, utak)
+                }
+                FeluletiEsemeny::SorbanAlltMappaElmaradt => {}
                 FeluletiEsemeny::ExportalasKerelem => self.exportalas_nyitas(app),
                 FeluletiEsemeny::Talca(esemeny) => self.talca_esemeny(app, esemeny),
                 FeluletiEsemeny::HatterkepKerelem => self.hatterkep_keres(app),
@@ -511,7 +511,8 @@ impl Kezelo {
                 FeluletiEsemeny::AthelyezesZeneTallozas => self.athelyezes.zene_tallozas(app),
                 FeluletiEsemeny::MappaUjraolvasas(ut) => self.figyelo_olvasas.ujraolvasast_ker(ut),
                 FeluletiEsemeny::Gyujtemeny(e) => self.gyujtemeny_esemeny(app, e),
-                FeluletiEsemeny::Mappa(e) => self.mappa_esemeny(app, e),
+                FeluletiEsemeny::ImportalasKerelem => self.importalas.nyitas(app),
+                FeluletiEsemeny::Mappa(e) => self.mappa_esemeny_es_sor(app, e),
                 FeluletiEsemeny::SorokValtoztak(sorok) => {
                     for sor in sorok {
                         self.modell.sor_valtozott(sor);
@@ -607,8 +608,7 @@ impl Kezelo {
         let cel_nev = cel.and_then(|id| {
             let allapot = self.allapot.borrow();
             let foto = allapot.fotok.get(id)?;
-            // másik mappa képére vagy vége fölött ejtve a blokk a forrásmappa
-            // végére kerül, ahogy a PicasaPy -1 célja
+            // másik mappa képére vagy vége fölött ejtve a blokk a forrásmappa végére kerül, ahogy a PicasaPy -1 célja
             (foto.ut.parent() == Some(mappa.as_path()))
                 .then(|| {
                     foto.ut
