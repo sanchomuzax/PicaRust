@@ -296,3 +296,53 @@ fn nezo_menu_magassag_merese(k: &mut Kornyezet, magassag: u32) -> Eredmeny {
     utemek(&mut k.proba, 2);
     Ok(())
 }
+
+/// Nyitott vágás mellett a billentyűs forgatás után a nagy kép ugyanúgy áll, mint a PicasaPy-ban
+/// (`vagas_forgatas.png`, 1013x680: a PicasaPy főablakának legkisebb szélessége).
+#[test]
+fn nyitott_vagasnal_a_forgatas_a_nagy_kepen_is_latszik() -> Eredmeny {
+    let mut k = kornyezet_felkeszitve("987-vagas-kep", &["forgatas_jobbra"], |lib| {
+        let kep = RgbImage::from_fn(320, 240, |x, _| {
+            image::Rgb(if x < 160 {
+                [230, 20, 20]
+            } else {
+                [20, 20, 230]
+            })
+        });
+        kep.save(lib.join("forgatas_jobbra").join("a.jpg"))
+            .map_err(|hiba| hiba.to_string())
+    })?;
+    k.proba.ablak.set_size(slint::PhysicalSize::new(1013, 680));
+    utemek(&mut k.proba, 2);
+    k.nezoben_kep("forgatas_jobbra", "a.jpg")?;
+    var(&mut k.proba, "a nézett kép betöltése", |p| {
+        p.app.get_nezo_kep().size().width > 0
+    })?;
+    k.proba.kattint(59.0, 152.0, &[]);
+    var(&mut k.proba, "a nyitott vágás", |p| {
+        p.app.get_szerkeszto_allapot().aktiv_eszkoz == "crop"
+    })?;
+    nyom(&mut k.proba, "ctrl+r");
+    var(&mut k.proba, "a forgatott nagy kép", |p| {
+        p.app.get_nezo_forgatas() == 1
+    })?;
+
+    let fajl = picasapy_referencia_fajl("picasapy-forgatas-csillag/vagas_forgatas.png")?;
+    let picasapy = image::open(fajl)
+        .map_err(|hiba| hiba.to_string())?
+        .to_rgb8();
+    // a fotóterület: a panel mellett, a felső sáv alatt, a képaláírás sávja fölött
+    let (x, y, szel, mag) = (282, 76, 730, 477);
+    let sajat = crop_imm(&ablakkep(&k.proba)?, x, y, szel, mag).to_image();
+    let minta = crop_imm(&picasapy, x, y, szel, mag).to_image();
+    let elteres = kepek_osszevetese(&sajat, &minta, 64)?;
+    let sor = format!(
+        "FELULETHUSEG: nezo-vagas-forgatas-billentyuvel terulet={x},{y},{szel}x{mag} kuszob=64 eltero={}/{}",
+        elteres.eltero_pixel, elteres.osszes_pixel
+    );
+    std::io::stdout()
+        .write_all(format!("{sor}\n").as_bytes())
+        .map_err(|hiba| hiba.to_string())?;
+    assert!(elteres.eltero_pixel * 20 <= elteres.osszes_pixel, "{sor}");
+    Ok(())
+}
