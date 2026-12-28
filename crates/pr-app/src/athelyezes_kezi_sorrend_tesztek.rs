@@ -43,6 +43,21 @@ fn ini_kepek(mappa: &Path, kepek: &str) -> bool {
         })
     })
 }
+/// Várakozás; elmaradásnál a rács, a kijelölés, a hibasáv és az ini állapotával jelez.
+fn varj(k: &mut Kepernyo, mit: &str, feltetel: impl Fn(&Kepernyo) -> bool) -> Eredmeny {
+    k.var(mit, feltetel).map_err(|hiba| {
+        let ini = |mappa: &Path| fs::read_to_string(mappa.join(".picasa.ini")).unwrap_or_default();
+        format!(
+            "{hiba}; rács: {:?}, kijelölés: {:?}, album: {:?}, hibasáv: {:?}, forrás: {:?}, cél: {:?}",
+            racs_nevek(k),
+            k.proba.kezelo.kijeloles.kijelolt(),
+            k.proba.app.get_aktiv_album(),
+            k.proba.app.global::<HibasavAllapot>().get_szoveg(),
+            ini(&k.forras),
+            ini(&k.cel),
+        )
+    })
+}
 /// Az éles indulás index- és rendező-bekötése: a kézi sorrend írása az indexből dolgozik.
 fn rendezoszallal(k: &Kepernyo) -> Result<rendezes::Orzo, String> {
     let gyorstar = k.tar.mappa("gyorstar")?;
@@ -64,23 +79,29 @@ fn a_racson_belul_huzott_kep_kezi_sorrendje_megmarad() -> Eredmeny {
     k.kattint(pont, &[]);
     k.huz(pont, cel);
     k.felenged(cel);
-    k.var("a kézi sorrend kiíródik és a rács rendeződik", |k| {
-        racs_nevek(k)
-            .into_iter()
-            .filter(|nev| nev != "d.jpg")
-            .collect::<Vec<_>>()
-            == ["c.jpg", "a 1.jpg", "b.jpg"]
-            && ini_kepek(&forras, "c=priority=0.0,a 1=priority=1.0,b=priority=2.0")
-    })?;
+    varj(
+        &mut k,
+        "a kézi sorrend kiíródik és a rács rendeződik",
+        |k| {
+            racs_nevek(k)
+                .into_iter()
+                .filter(|nev| nev != "d.jpg")
+                .collect::<Vec<_>>()
+                == ["c.jpg", "a 1.jpg", "b.jpg"]
+                && ini_kepek(&forras, "c=priority=0.0,a 1=priority=1.0,b=priority=2.0")
+        },
+    )?;
     assert!(forras.join("c.jpg").is_file(), "a fájl nem mozdulhat");
     let pont = k.cella(&forras.join("c.jpg"))?;
     let masik = k.cella(&k.cel.clone().join("d.jpg"))?;
     k.kattint(pont, &[]);
     k.huz(pont, masik);
     k.felenged(masik);
-    k.var("a másik mappára ejtés a forrás végére tesz", |_| {
-        ini_kepek(&forras, "a 1=priority=1.0,b=priority=2.0,c=priority=3.0")
-    })?;
+    varj(
+        &mut k,
+        "a másik mappára ejtés a forrás végére tesz",
+        |_| ini_kepek(&forras, "a 1=priority=1.0,b=priority=2.0,c=priority=3.0"),
+    )?;
     let elso = k.cella(&forras.join("a 1.jpg"))?;
     let harmadik = k.cella(&forras.join("c.jpg"))?;
     let kozepso = k.cella(&forras.join("b.jpg"))?;
@@ -88,7 +109,7 @@ fn a_racson_belul_huzott_kep_kezi_sorrendje_megmarad() -> Eredmeny {
     k.kattint(harmadik, &[Key::Control]);
     k.huz(harmadik, kozepso);
     k.felenged(kozepso);
-    k.var("a blokk új helyei kiíródik", |_| {
+    varj(&mut k, "a blokk új helyei kiíródik", |_| {
         ini_kepek(&forras, "a 1=priority=0.0,c=priority=1.0,b=priority=2.0")
     })?;
     let pont = k.cella(&forras.join("a 1.jpg"))?;
@@ -101,9 +122,11 @@ fn a_racson_belul_huzott_kep_kezi_sorrendje_megmarad() -> Eredmeny {
     k.kattint(pont, &[]);
     k.huz(pont, veg);
     k.felenged(veg);
-    k.var("a másik mappa vége a forrás végére tesz", |_| {
-        ini_kepek(&forras, "c=priority=1.0,b=priority=2.0,a 1=priority=3.0")
-    })?;
+    varj(
+        &mut k,
+        "a másik mappa vége a forrás végére tesz",
+        |_| ini_kepek(&forras, "c=priority=1.0,b=priority=2.0,a 1=priority=3.0"),
+    )?;
     Ok(())
 }
 #[test]
@@ -311,7 +334,7 @@ fn a_mappa_vegere_huzas_sorrendje_ujraolvasva_megmarad() -> Eredmeny {
     k.kattint(pont, &[]);
     k.huz(pont, veg);
     k.felenged(veg);
-    k.var("a végére ejtés kiíródik", |_| {
+    varj(&mut k, "a végére ejtés kiíródik", |_| {
         ini_kepek(&forras, "b=priority=0.0,c=priority=1.0,a 1=priority=2.0")
     })?;
     assert_eq!(ujraolvasott(&forras), ["b.jpg", "c.jpg", "a 1.jpg"]);
@@ -328,7 +351,7 @@ fn az_irasi_hiba_uzenete_a_hibasavban_all_es_nem_ir() -> Eredmeny {
     k.kattint(pont, &[]);
     k.huz(pont, cel);
     k.felenged(cel);
-    k.var("az írási hiba üzenete megjelenik", |k| {
+    varj(&mut k, "az írási hiba üzenete megjelenik", |k| {
         k.proba
             .app
             .global::<HibasavAllapot>()
@@ -393,7 +416,8 @@ fn az_album_huzasa_valodi_egerrel_a_rejtett_tag_helyet_is_megtartja() -> Eredmen
     k.kattint(pont, &[]);
     k.huz(pont, celpont);
     k.felenged(celpont);
-    k.var(
+    varj(
+        &mut k,
         "az album új sorrendje kiíródik és a rács rendeződik",
         |k| {
             racs_nevek(k) == ["d.jpg", "a 1.jpg", "b.jpg"]
@@ -406,7 +430,7 @@ fn az_album_huzasa_valodi_egerrel_a_rejtett_tag_helyet_is_megtartja() -> Eredmen
     k.kattint(pont, &[]);
     k.huz(pont, celpont);
     k.felenged(celpont);
-    k.var("a második húzás az albumban is megmarad", |k| {
+    varj(&mut k, "a második húzás az albumban is megmarad", |k| {
         racs_nevek(k) == ["b.jpg", "d.jpg", "a 1.jpg"]
             && ini_kepek(&forras, "b=jegy970:1.0,a 1=jegy970:3.0,c=jegy970:4.0")
             && ini_kepek(&cel, "d=jegy970:2.0")
