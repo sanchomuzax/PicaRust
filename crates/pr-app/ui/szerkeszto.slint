@@ -7,6 +7,7 @@ import { RetouchKeret, RetouchAllapot } from "retouch_panel.slint";
 import { FinomhangolasFul, FinomAllapot } from "finomhangolas.slint";
 import { HistogramBox, KameraInfoSor } from "hisztogram.slint";
 import { VorosszemKeret } from "vorosszem_panel.slint";
+import { SzovegAllapot } from "szoveg_panel.slint";
 export { EffektAllapot, EffektCsempeAdat, EffektParamAdat, FinomAllapot, KameraInfoSor, RetouchAllapot }
 
 // A Szöveg csempe egyetlen kapcsolója: az export már ráírja a feliratot (#814),
@@ -574,6 +575,13 @@ export component PhotoViewerEditorPanel inherits Rectangle {
     changed parbeszed-allapot => { if (self.parbeszed-allapot == 0) { fokusz-horgony.focus(); } }
     property <string> aktiv-eszkoz: root.allapot.aktiv_eszkoz; // bezáráskor fókusz vissza
     changed aktiv-eszkoz => { if (self.aktiv-eszkoz == "") { fokusz-horgony.focus(); } }
+
+    // a felirat átvételének kérdése saját fókuszt visz magával; hely híján a szövegmező nem
+    // veszi vissza, és a mentési hiba ablaka az Esc-et sem kapná meg (#931)
+    property <bool> felirat-kerdes: SzovegAllapot.felirat-kerdes-nyitva;
+    changed felirat-kerdes => {
+        if (!self.felirat-kerdes && !SzovegAllapot.van-hely) { fokusz-horgony.focus(); }
+    }
 
     fulsav := EditorTabBar {
         x: 3px;

@@ -7,6 +7,9 @@ use super::*;
 use crate::mentesi_ellenorzes::MentesHibaFaja;
 use crate::FigyelmeztetoAllapot;
 
+#[path = "figyelmezteto_ablak_tesztek.rs"]
+mod ablakok;
+
 /// A PicasaPy-mérés ablakmérete.
 const SZELES: u32 = 1013;
 
@@ -106,6 +109,8 @@ fn irasvedett_mappanal_az_irasvedett_ablak_nyilik_931() -> Result<(), String> {
             "A fájl írásvédett; szerkesztéséhez a PicaRust-nak"
         );
         kep_egyezik(&mut p, "irasvedett", (341, 234, 332, 213))?;
+        // a mappa eltűnt: a PicasaPy ugyanígy az írásvédett ablakot nyitja
+        kep_egyezik(&mut p, "eltunt", (341, 234, 332, 213))?;
         let igen = *p.rajzol().get_pixel(506, 416);
         assert!(
             igen[1] > igen[0].saturating_add(8),
@@ -218,20 +223,20 @@ fn a_lemezhiba_es_a_lancor_ablaka_egyezik_a_picasapyvel_931() -> Result<(), Stri
         );
         assert_eq!(ablak(&p), 2);
         kep_egyezik(&mut p, "mentes", (341, 276, 332, 128))?;
-        // a lemezhiba ablaka: 341,276, 332x128; a lánc ablaka: 341,284, 332x111 (mérve)
+        // a lemezhiba ablaka: 341,276, 332x128; a lánc ablaka: 341,285, 332x111 (mérve)
         kattintasok(&mut p, &hiba, MentesHibaFaja::Lemez, 383.0, (356, 342));
         hiba(&p, MentesHibaFaja::Lanc, "A lánc visszautasítva.");
         assert_eq!(ablak(&p), 3);
-        kep_egyezik(&mut p, "lanc", (341, 284, 332, 111))?;
+        kep_egyezik(&mut p, "lanc", (341, 285, 332, 111))?;
         let kep = p.rajzol();
         assert_eq!(
-            *kep.get_pixel(500, 284),
+            *kep.get_pixel(500, 285),
             Rgb([205, 205, 205]),
             "felső keret"
         );
-        assert_ne!(*kep.get_pixel(500, 283), Rgb([205, 205, 205]));
+        assert_ne!(*kep.get_pixel(500, 284), Rgb([205, 205, 205]));
         p.billentyu(Key::Escape);
-        kattintasok(&mut p, &hiba, MentesHibaFaja::Lanc, 374.0, (356, 332));
+        kattintasok(&mut p, &hiba, MentesHibaFaja::Lanc, 375.0, (356, 333));
         // minden más hiba a hibasávon marad
         hiba(&p, MentesHibaFaja::Egyeb, "valami más");
         assert_eq!(ablak(&p), 0);
@@ -480,7 +485,12 @@ fn a_tenyleges_irasi_hiba_a_lemezhiba_ablakat_nyitja_931() -> Result<(), String>
             sorok[0],
             "Lemezhiba történt. A lemez megtelt, vagy csak olvasható."
         );
-        assert!(sorok[1..].join(" ").contains("os error"), "{sorok:?}");
+        // a PicasaPy `str(OSError)` alakja: `[Errno N] ok: 'út'`
+        let rendszer = sorok[1..].concat();
+        assert!(
+            rendszer.starts_with('[') && !rendszer.contains("os error"),
+            "{sorok:?}"
+        );
         assert_eq!(p.app.global::<HibasavAllapot>().get_szoveg(), "");
         let utana = std::fs::read_to_string(&ini).map_err(|h| h.to_string())?;
         assert_eq!(utana, tartalom, "az ini nem változott");
@@ -565,8 +575,6 @@ fn a_felulirasi_ablak_gombjai_fokusza_es_a_tobbi_parbeszed_931() -> Result<(), S
         nyilik(&mut p)?;
         let kepalairas = p.app.global::<crate::KepalairasAllapot>();
         kepalairas.set_fokusz_kerelem(kepalairas.get_fokusz_kerelem() + 1);
-        slint::platform::update_timers_and_animations();
-        p.billentyu(Key::Tab); // ezt még a háttér kapja
         slint::platform::update_timers_and_animations();
         p.billentyu(Key::Tab);
         p.billentyu(Key::Space);
