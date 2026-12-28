@@ -75,10 +75,15 @@ fn a_meg_naplozas_alatt_allo_sajat_mentes_nem_veszteseg_931() -> Result<(), Stri
         naplozas(&gyorstar, &kep, Some(""));
         drop(iras);
     });
-    szal.vizsgal(&HashSet::from([hely.join("mappa")]));
+    let mappak = HashSet::from([hely.join("mappa")]);
+    szal.vizsgal(&mappak);
+    assert_eq!(szal.fuggoben, mappak, "írás közben a vizsgálat elhalasztva");
     mento
         .join()
         .map_err(|_| "a mentőszál pánikolt".to_owned())?;
+    // a mentés és a naplózás után az elhalasztott vizsgálat sem talál veszteséget
+    szal.vizsgal(&mappak);
+    assert_eq!(szal.fuggoben, HashSet::new());
     drop(szal);
     let _ = std::fs::remove_dir_all(&hely);
     assert_eq!(
@@ -195,6 +200,38 @@ fn a_figyeles_lassu_meghajton_ritkul_de_van_felso_hatara_931() {
 }
 
 #[test]
+fn a_sajat_iras_alatt_eszlelt_valodi_veszteseg_utolag_jelzest_ad_931() -> Result<(), String> {
+    let hely = std::env::temp_dir().join(format!("pr-figyelmezteto-fuggo-{}", std::process::id()));
+    let naplo_ut = hely.join(NAPLO_FAJL);
+    let mappa = hely.join("mappa");
+    let foto = felulirt_kep(&mappa, &naplo_ut)?;
+    let (keres, keres_be) = mpsc::channel();
+    let (valasz_ki, valasz) = mpsc::channel();
+    let szal = NaploSzal::uj(naplo_ut, valasz_ki);
+    // egy másik kép saját írása fut ugyanabban a mappában
+    let iras = crate::sajat_iras::SajatIras::kezd(&mappa.join("masik.jpg"));
+    let futas = std::thread::spawn(move || szal.fut(keres_be));
+    keres
+        .send(Keres::Vizsgalat(HashSet::from([foto.clone()])))
+        .map_err(|h| h.to_string())?;
+    let kozben = valasz.recv_timeout(Duration::from_millis(1500)).is_err();
+    drop(iras);
+    let utana = valasz.recv_timeout(Duration::from_secs(30));
+    drop(keres);
+    let _ = futas.join();
+    let _ = std::fs::remove_dir_all(&hely);
+    assert!(kozben, "írás közben érkezett jelzés");
+    match utana {
+        Ok(Valasz::Elveszett(lista)) => {
+            assert_eq!(lista.len(), 1);
+            assert_eq!(lista[0].foto, foto);
+            Ok(())
+        }
+        _ => Err("az elhalasztott veszteség jelzése elveszett".to_owned()),
+    }
+}
+
+#[test]
 fn a_sajat_irasra_varasnak_felso_korlatja_van_931() {
     // futó saját írás mellett sem vár korlátlanul a vizsgálat (#931)
     let mappa = std::env::temp_dir().join(format!("pr-nyugalmi-korlat-{}", std::process::id()));
@@ -209,4 +246,19 @@ fn a_sajat_irasra_varasnak_felso_korlatja_van_931() {
         "a várakozás ideje {:?}",
         kezdes.elapsed()
     );
+}
+
+#[test]
+fn a_korlaton_belul_befejezodo_iras_utan_van_eredmeny_931() -> Result<(), String> {
+    let mappa = std::env::temp_dir().join(format!("pr-nyugalmi-vege-{}", std::process::id()));
+    let iras = crate::sajat_iras::SajatIras::kezd(&mappa.join("a.jpg"));
+    let befejezo = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(200));
+        drop(iras);
+    });
+    let mappak = HashSet::from([mappa]);
+    let ertek = crate::sajat_iras::nyugalomban(&mappak, Duration::from_secs(30), || 7);
+    befejezo.join().map_err(|_| "a szál pánikolt".to_owned())?;
+    assert_eq!(ertek, Some(7));
+    Ok(())
 }

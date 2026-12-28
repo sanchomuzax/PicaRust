@@ -23,8 +23,7 @@ fn szelesseg(betu: &FontRef<'_>, gpos: Option<&GposKern<'_>>, px: f32, sor: &str
         .sum()
 }
 
-/// A törhető darabok: szóköz-sorozat, szavon belüli kötőjel és elérési út perjele után
-/// lehet sort törni, hogy a teljes út kiférjen az ablakba (#931).
+/// A törhető darabok: szóköz-sorozat és szavon belüli kötőjel után lehet sort törni.
 fn darabok(bekezdes: &str) -> Vec<&str> {
     let jelek: Vec<(usize, char)> = bekezdes.char_indices().collect();
     let mut kezdet = 0;
@@ -36,8 +35,7 @@ fn darabok(bekezdes: &str) -> Vec<&str> {
         let kotojel = c == '-'
             && elozo.is_some_and(|c| c != ' ')
             && kovetkezo.is_some_and(char::is_alphabetic);
-        let perjel = (c == '/' || c == '\\') && kovetkezo.is_some();
-        if szokoz_vege || kotojel || perjel {
+        if szokoz_vege || kotojel {
             let vege = hely + c.len_utf8();
             darabok.push(&bekezdes[kezdet..vege]);
             kezdet = vege;

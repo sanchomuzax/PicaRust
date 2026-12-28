@@ -71,11 +71,7 @@ fn feltolt<T: Clone + 'static>(mostani: ModelRc<T>, sorok: Vec<T>) -> Option<Mod
 pub(crate) fn mentesi_hiba(app: &AppWindow, faja: MentesHibaFaja, ini: &Path, hiba: &str) {
     let (szam, sorok): (i32, Vec<SharedString>) = match faja {
         MentesHibaFaja::Irasvedett => (1, IRASVEDETT.iter().map(|&sor| sor.into()).collect()),
-        // a PicasaPy üzenetében a hiba után idézőjelben áll a .picasa.ini teljes útja (#931)
-        MentesHibaFaja::Lemez => (
-            2,
-            tordeles(&format!("{LEMEZHIBA}\n{hiba}: '{}'", ini.display())),
-        ),
+        MentesHibaFaja::Lemez => (2, tordeles(&format!("{LEMEZHIBA}\n{hiba}"))),
         MentesHibaFaja::Lanc => (3, tordeles(hiba)),
         MentesHibaFaja::Egyeb => {
             app.global::<HibasavAllapot>()
@@ -138,9 +134,9 @@ enum Valasz {
     Visszaallitva(Vec<PathBuf>),
 }
 
-/// Ennyi időnként nézi meg a naplószál, változott-e egy figyelt mappa ini-je. Gyors meghajtón
-/// a jelzés egy másodperc alatt marad (#931): két egyező nézés, a nyugalom, a saját írásra
-/// várás és a felület üteme együtt 2*200 + 250 + 100 + 200 = 950 ezredmásodperc.
+/// Ennyi időnként nézi meg a naplószál, változott-e egy figyelt mappa ini-je. A várakozások
+/// együtt egy másodperc alatt maradnak (#931): két egyező nézés, a nyugalom, a saját írásra
+/// várás és a felület üteme 2*200 + 250 + 100 + 200 = 950 ezredmásodperc, a lemez ideje nélkül.
 const FIGYELES: Duration = Duration::from_millis(200);
 /// Lassú (hálózati) meghajtón a figyelés ritkul, de ennél ritkább nem lesz.
 const FIGYELES_LASSU: Duration = Duration::from_secs(2);
@@ -151,7 +147,8 @@ const NYUGALMI_KORLAT: Duration = Duration::from_millis(100);
 /// A felület ennyi időnként veszi át a naplószál válaszát.
 const FELULETI_UTEM: Duration = Duration::from_millis(200);
 
-/// A következő nézésig hátralévő idő: a figyelés az idő legfeljebb huszadát tölti a lemezzel.
+/// A következő nézésig hátralévő idő: a változás keresése az idő legfeljebb huszadát tölti a
+/// lemezzel.
 fn figyeles_uteme(nezes: Duration) -> Duration {
     nezes.saturating_mul(20).clamp(FIGYELES, FIGYELES_LASSU)
 }

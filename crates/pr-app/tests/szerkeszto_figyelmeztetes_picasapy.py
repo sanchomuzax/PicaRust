@@ -37,10 +37,7 @@ import szerkeszto_kep_picasapy as szerk  # noqa: E402
 import szerkeszto_vagas_kiegyenesites_picasapy as vagas  # noqa: E402
 import talca_csuszka_picasapy as talca  # noqa: E402
 
-# a Python fájlhibája az utat is hordozza; állandó út, hogy a kép megismételhető legyen
-LEMEZHIBA = OSError(
-    errno.ENOSPC, "No space left on device", "/kepek/nyaralas/2026-08-balaton/.picasa.ini"
-)
+LEMEZHIBA = OSError(errno.ENOSPC, "No space left on device")
 # a PicaRust láncőrének üzenete (`pr_render::lanc_or`) a `kep.jpg` szakaszra, ismeretlen névre
 HOSSZU_LANCHIBA = (
     "A szerkesztés nem menthető ([kep.jpg]): olyan lépés került a szerkesztési sorba, amelyet "

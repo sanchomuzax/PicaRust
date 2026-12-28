@@ -100,12 +100,9 @@ pub(super) fn feldolgoz_eredmenyt(
                     gyorskep.set_fajl_mag(eredeti.forras_meret.1.min(i32::MAX as u32) as i32);
                 }
                 match filters_hiba {
-                    // az ini olvasási hibája mappánként egyszer nyit ablakot (#931)
-                    Some(hiba) => szerkeszto_mentes::ini_olvasasi_hiba_ablak(app, &foto.ut, &hiba),
-                    None => {
-                        szerkeszto_mentes::ini_olvashato(&foto.ut);
-                        szerkeszto_mentes::megnyitasi_uzenet(app, &foto.ut, figyelmeztetes);
-                    }
+                    // az ini olvasási hibája a mentési hiba ablakát nyitja (#931)
+                    Some(hiba) => szerkeszto_mentes::hiba_ablak(app, Some(&foto.ut), &hiba),
+                    None => szerkeszto_mentes::megnyitasi_uzenet(app, &foto.ut, figyelmeztetes),
                 }
                 crate::nezo_felirat::forras_beallit(app, eredeti.as_ref());
                 // a videó képkockája csak látvány, mint az olvashatatlan képnél: nem szerkeszthető (#715)

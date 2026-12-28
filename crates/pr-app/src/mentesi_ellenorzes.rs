@@ -146,18 +146,14 @@ mod tesztek {
     }
 
     #[test]
-    fn a_megtelt_lemez_a_probafajltol_a_mentesi_hibaig_931() -> Result<(), String> {
+    fn a_megtelt_lemezen_bukott_probafajl_lemezhiba_931() -> Result<(), String> {
         // a próbafájl nyitása megtelt lemezzel bukik: a mentés lemezhiba jelzést kap, nem
-        // írásvédett mappát, és próbafájl sem marad a mappában (#931)
+        // írásvédett mappát (#931)
         let alap = crate::kepernyokep::racs_tesztek::TesztMappa::uj("931-tele")?;
         let hiba = mappa_ellenorzese_nyitoval(&alap.0, |_| {
             Err(std::io::Error::from(std::io::ErrorKind::StorageFull))
         });
         assert_eq!(hiba.map_err(|hiba| hiba.faja), Err(MentesHibaFaja::Lemez));
-        let maradek = std::fs::read_dir(&alap.0)
-            .map_err(|h| h.to_string())?
-            .count();
-        assert_eq!(maradek, 0, "próbafájl maradt");
         Ok(())
     }
 

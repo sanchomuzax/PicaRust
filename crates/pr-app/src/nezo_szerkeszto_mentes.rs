@@ -1,8 +1,7 @@
 //! A képnéző szerkesztési láncának renderelése és mentése.
 
 use std::cell::RefCell;
-use std::collections::HashSet;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use slint::ComponentHandle;
 
@@ -44,35 +43,6 @@ pub(super) fn hiba_ablak(app: &AppWindow, foto: Option<&Path>, hiba: &str) {
         &ini,
         hiba,
     );
-}
-
-thread_local! {
-    /// Azok a mappák, amelyek olvashatatlan ini-je miatt már jelzés ment (#931): lapozáskor
-    /// képenként nem nyílik újra az ablak, mappánként egyszer elég.
-    static INI_HIBA_JELZETT: RefCell<HashSet<PathBuf>> = RefCell::new(HashSet::new());
-}
-
-/// Igaz, ha a mappa ini hibája miatt most szólunk először; a jelzést fel is jegyzi.
-fn ini_hiba_elso_jelzese(mappa: &Path) -> bool {
-    INI_HIBA_JELZETT.with(|jelzett| jelzett.borrow_mut().insert(mappa.to_path_buf()))
-}
-
-/// Az ini olvasási hibája mappánként egyszer nyit ablakot (#931).
-pub(super) fn ini_olvasasi_hiba_ablak(app: &AppWindow, foto: &Path, hiba: &str) {
-    if foto.parent().is_some_and(ini_hiba_elso_jelzese) {
-        hiba_ablak(app, Some(foto), hiba);
-    } else {
-        elonezet_uzenet(app, None);
-    }
-}
-
-/// A mappa ini-je újra olvasható: a következő hiba újra ablakot nyit.
-pub(super) fn ini_olvashato(foto: &Path) {
-    if let Some(mappa) = foto.parent() {
-        INI_HIBA_JELZETT.with(|jelzett| {
-            jelzett.borrow_mut().remove(mappa);
-        });
-    }
 }
 
 /// A megnyitás üzenete: a leállt előnézeti számolás ablakot nyit, a képre nem került lépés
