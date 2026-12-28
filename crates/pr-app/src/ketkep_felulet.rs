@@ -495,6 +495,10 @@ fn aa_fokusz_csere(app: &AppWindow, eszkozok: aa::Eszkozok<'_>) {
     if eszkozok.szerkeszto.borrow().aktiv_eszkoz() == "tilt" {
         app.invoke_szerkeszto_esemeny("tilt-cancel".into(), 0.0);
     }
+    // itt nincs új megnyitás, az eltolást külön kell nullázni
+    let nagyitas = app.global::<NezoNagyitasAllapot>();
+    nagyitas.set_pan_x(0.0);
+    nagyitas.set_pan_y(0.0);
     let eddigi = app.get_nezo_kijelzo();
     kep_at_a_masik_felre(app, eddigi);
     let global = app.global::<KetkepAllapot>();

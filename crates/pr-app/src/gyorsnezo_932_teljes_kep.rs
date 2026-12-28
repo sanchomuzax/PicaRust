@@ -1,11 +1,12 @@
 //! A nagyított nézet teljes felbontású képe (#932, #965): háttérszál dekódolja, és a nézet
 //! méretére szűrve kicsinyíti. Egyszerre legfeljebb egy ilyen munka fut, a közben érkező
-//! kérések közül csak a legutóbbi indul utána; amíg az új készül, az előző éles kép marad
-//! kint. A gyorsnéző a mentett képet, a rendes néző a szerkesztő legutóbbi tartalmát mutatja.
+//! kérések közül csak a legutóbbi indul utána. Szerkesztéskor az előző éles kép rövid ideig
+//! marad kint, utána a szerkesztő gyors előnézete látszik, amíg az új éles kép elkészül. A gyorsnéző a mentett képet, a rendes néző a szerkesztő legutóbbi tartalmát mutatja.
 
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
+use std::time::{Duration, Instant};
 
 use image::RgbImage;
 use pr_render::lanc::szoveg::SzovegBlokk;
@@ -17,6 +18,10 @@ use crate::nezo_megjelenitett::{self, Megjelenitett};
 use crate::racsmodell::{kep_slintbe, Allapot};
 use crate::szerkeszto::Elonezet;
 use crate::{AppWindow, GyorsNezoAllapot};
+
+/// Ennyi ideig marad kint a régi tartalmú éles kép: a gyorsan elkészülő új kép így villanás
+/// nélkül váltja, a lassúnál a szerkesztő élő előnézete látszik.
+const REGI_KEP_TURES: Duration = Duration::from_millis(300);
 
 /// A nézet méretére kicsinyítés célja fizikai képpontban.
 type Cel = (u32, u32);
@@ -69,10 +74,10 @@ impl Kulcs {
             && self.tartalom.is_some() == masik.tartalom.is_some()
     }
 
-    /// A `self` kulcsú kép mutatható-e a `kert` kérés helyett. Illesztett nézetben a teljes
-    /// kép nem látszik, ezért ott csak a pontos egyezés marad meg.
-    fn illik(&self, kert: Option<&Self>, nagyitva: bool) -> bool {
-        kert.is_some_and(|kert| kert == self || (nagyitva && self.ugyanaz_a_kep(kert)))
+    /// A `self` kulcsú kép rövid ideig mutatható-e a `kert` kérés helyett. Illesztett nézetben
+    /// a teljes kép nem látszik, ezért ott csak a pontos egyezés marad meg.
+    fn atmenetileg_illik(&self, kert: Option<&Self>, nagyitva: bool) -> bool {
+        nagyitva && kert.is_some_and(|kert| self.ugyanaz_a_kep(kert))
     }
 }
 
@@ -83,6 +88,8 @@ struct Kesz {
     meret: (i32, i32),
     /// A kitett kicsinyített kép célja.
     kicsi: Option<Cel>,
+    /// Mióta kér a szerkesztő ettől eltérő tartalmat.
+    elavult: Option<Instant>,
 }
 
 #[derive(Default)]
@@ -134,11 +141,15 @@ impl TeljesKep {
         kert: Option<&Kulcs>,
         nagyitva: bool,
     ) {
-        if self
-            .kesz
-            .as_ref()
-            .is_some_and(|kesz| !kesz.kulcs.illik(kert, nagyitva))
-        {
+        let eldobando = self.kesz.as_mut().is_some_and(|kesz| {
+            if kert == Some(&kesz.kulcs) {
+                kesz.elavult = None;
+                return false;
+            }
+            !kesz.kulcs.atmenetileg_illik(kert, nagyitva)
+                || kesz.elavult.get_or_insert_with(Instant::now).elapsed() >= REGI_KEP_TURES
+        });
+        if eldobando {
             self.kesz = None;
             gyorskep.set_teljes_kep(Image::default());
             gyorskep.set_kicsinyitett_kep(Image::default());
@@ -151,7 +162,7 @@ impl TeljesKep {
     }
 
     /// A megérkezett kép átvétele; az időközben elavultat eldobja. A közbenső tartalom képe
-    /// is kikerül, ha ugyanaz a kép: a következő munka hozza a legutóbbit.
+    /// csak akkor kerül ki, ha még éles kép van kint: az élő előnézetet régebbi nem válthatja.
     fn atvesz(&mut self, gyorskep: &GyorsNezoAllapot<'_>, kert: Option<&Kulcs>, nagyitva: bool) {
         let Some((kulcs, valasz)) = self.varo.take() else {
             return;
@@ -165,7 +176,8 @@ impl TeljesKep {
                 forras,
             })) => {
                 self.forras = Some((kulcs.clone(), forras));
-                if kulcs.illik(kert, nagyitva) {
+                let pontos = kert == Some(&kulcs);
+                if pontos || (self.kesz.is_some() && kulcs.atmenetileg_illik(kert, nagyitva)) {
                     gyorskep.set_teljes_kep(kep_slintbe(&kep));
                     let cel = kicsi.as_ref().map(|(cel, _)| *cel);
                     gyorskep.set_kicsinyitett_kep(
@@ -175,6 +187,7 @@ impl TeljesKep {
                         kulcs,
                         meret: egesz_meret(meret),
                         kicsi: cel,
+                        elavult: None,
                     });
                 }
             }

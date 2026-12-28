@@ -12,6 +12,10 @@ fn tdd965_ketkepes_nezetben_a_fokuszvaltas_megtartja_a_nagyitast() -> Result<(),
             pad.varj_allasra(nezet, false, 0)?;
             pad.proba.app.global::<NezoNagyitasAllapot>().set_ertek(0.5);
             pad.proba.varj("egy ütem", |_| true)?;
+            let nagyitas = pad.proba.app.global::<NezoNagyitasAllapot>();
+            nagyitas.set_pan_x(-7.0);
+            nagyitas.set_pan_y(5.0);
+            assert_eq!(nagyitas.get_pan_x(), -7.0, "van mit nullázni");
             pad.kattint(FOKUSZ_GOMB);
             pad.varj_allasra(nezet, true, utana)?;
             let nagyitas = pad.proba.app.global::<NezoNagyitasAllapot>();

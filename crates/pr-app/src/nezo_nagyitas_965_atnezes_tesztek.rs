@@ -380,7 +380,16 @@ fn tdd965_iranyitott_effekt_dupla_kattintas_es_video() -> Result<(), String> {
     let mut n = nyit("965-atnezes-visszaallas", &egyszinu(120), None)?;
     let p = &mut n.proba;
 
-    for kulcs in ["radblur", "radsat", "linblur", "dir_tint", "radtint"] {
+    for kulcs in [
+        "radblur",
+        "radsat",
+        "linblur",
+        "dir_tint",
+        "radtint",
+        "dir_sat",
+        "dir_brite",
+        "dir_sharp",
+    ] {
         allit(p, 0.75);
         let effekt = p.app.global::<EffektAllapot>();
         effekt.set_param_panel_kulcs(kulcs.into());

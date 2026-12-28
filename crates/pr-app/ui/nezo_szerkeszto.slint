@@ -271,13 +271,18 @@ export component NezoSzerkeszto inherits Rectangle {
             }
             property <length> elozo-x: 0px;
             property <length> elozo-y: 0px;
+            // a PicasaPy vágás közben és videón nem pásztáz, egyébként nyitott kezet mutat
+            property <bool> pasztazhato: GyorsNezoAllapot.aktiv
+                ? GyorsNezoAllapot.nagyitas > 0
+                : NezoNagyitasAllapot.ertek > 0 && !root.video
+                    && root.allapot.aktiv_eszkoz != "crop";
+            mouse-cursor: self.pasztazhato ? MouseCursor.grab : MouseCursor.default;
             moved => {
                 if (self.pressed
                     && abs(self.mouse-x - self.lenyomas-x) + abs(self.mouse-y - self.lenyomas-y) > 4px) {
                     self.huzva = true;
                 }
-                if (self.pressed && (GyorsNezoAllapot.aktiv
-                    || NezoNagyitasAllapot.ertek > 0)) {
+                if (self.pressed && (GyorsNezoAllapot.aktiv || self.pasztazhato)) {
                     nagyithato.huz(self.mouse-x - self.elozo-x, self.mouse-y - self.elozo-y);
                     self.elozo-x = self.mouse-x;
                     self.elozo-y = self.mouse-y;

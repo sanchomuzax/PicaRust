@@ -199,7 +199,7 @@ fn tdd965_nyitott_eszkoznel_a_fuggoben_levo_folt_az_eles_kepen_latszik() -> Resu
 }
 
 #[test]
-fn tdd965_egyszerre_egy_dekodolas_es_a_regi_eles_kep_marad() -> Result<(), String> {
+fn tdd965_egyszerre_egy_dekodolas_es_kozben_az_elo_elonezet_latszik() -> Result<(), String> {
     let mut n = nyit("965-lelet-egy-dekodolas", &egyszinu(40), None)?;
     let p = &mut n.proba;
     let ut = nezett_ut(p)?;
@@ -208,12 +208,28 @@ fn tdd965_egyszerre_egy_dekodolas_es_a_regi_eles_kep_marad() -> Result<(), Strin
     allit(p, 1.0);
     p.varj("a teljes kép", move |p| vilagos(p).is_some_and(|v| v < 60))?;
 
+    let latott = |p: &mut VagasProba| {
+        let (x, y) = kozep(p);
+        p.rajzol().get_pixel(x as u32, y as u32).0[0]
+    };
+    assert!(latott(p) < 60, "a kiinduló kép sötét");
+
     horog::ujra(&ut, true);
+    p.app.invoke_szerkeszto_esemeny("fill-preview".into(), 0.3);
+    p.kezelo.utem(&p.app);
+    assert_eq!(teljes_szel(p), 2400, "az éles kép nem tűnik el azonnal");
     for ertek in [0.4, 0.7, 1.0] {
         p.app
             .invoke_szerkeszto_esemeny("fill-preview".into(), ertek);
         telik(p, 100);
     }
+    p.varj("nagyítva az élő előnézet", |p| teljes_szel(p) == 0)?;
+    telik(p, 300);
+    let elo = latott(p);
+    assert!(
+        elo > 80,
+        "a csúszka hatása nagyítva is azonnal látszik: {elo}"
+    );
     eszkozt_nyit(p, "retouch", "retouch")?;
     telik(p, 100);
     eszkozt_nyit(p, "retouch-cancel", "")?;
@@ -222,11 +238,6 @@ fn tdd965_egyszerre_egy_dekodolas_es_a_regi_eles_kep_marad() -> Result<(), Strin
     p.app.invoke_szerkeszto_esemeny("fill-commit".into(), 1.0);
     telik(p, 100);
     let futas = horog::allas(&ut);
-    assert_eq!(
-        (teljes_szel(p), vilagos(p).is_some_and(|v| v < 60)),
-        (2400, true),
-        "amíg az új kép készül, az előző éles kép marad kint"
-    );
     assert_eq!(
         (futas.indult, futas.csucs),
         (1, 1),
