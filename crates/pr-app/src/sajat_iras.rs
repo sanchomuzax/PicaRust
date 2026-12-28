@@ -4,7 +4,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// Mappánként a folyamatban lévő írások száma és az eddig befejezetteké.
 type Irasok = HashMap<PathBuf, (usize, u64)>;
@@ -44,15 +44,24 @@ pub(crate) fn allas(mappak: &HashSet<PathBuf>) -> (usize, u64) {
 }
 
 /// Olyan pillanatban futtatja az `olvas` lépést, amikor a mappákba a program maga nem ír; ha
-/// közben mégis elkezdett, újra olvas. Háttérszálról hívandó.
-pub(crate) fn nyugalomban<T>(mappak: &HashSet<PathBuf>, olvas: impl Fn() -> T) -> T {
+/// közben mégis elkezdett, újra olvas. Ha a `korlat` lejártáig nem volt ilyen pillanat, `None`:
+/// írás közben olvasott eredményt nem ad vissza (#931). Háttérszálról hívandó.
+pub(crate) fn nyugalomban<T>(
+    mappak: &HashSet<PathBuf>,
+    korlat: Duration,
+    olvas: impl Fn() -> T,
+) -> Option<T> {
+    let vege = Instant::now() + korlat;
     loop {
         let elotte = allas(mappak);
         if elotte.0 == 0 {
             let eredmeny = olvas();
             if allas(mappak) == elotte {
-                return eredmeny;
+                return Some(eredmeny);
             }
+        }
+        if Instant::now() >= vege {
+            return None;
         }
         std::thread::sleep(Duration::from_millis(50));
     }
