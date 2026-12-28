@@ -547,6 +547,13 @@ impl Kezelo {
         self.allapot.borrow().fotok.iter().eq(uj)
     }
 
+    /// A rács sorai és a képek útja a látott sorrendben.
+    fn racs_rendje(&self) -> (Vec<crate::elrendezes::SorTipus>, Vec<PathBuf>) {
+        let allapot = self.allapot.borrow();
+        let utak = allapot.fotok.iter().map(|foto| foto.ut.clone());
+        (allapot.sorok.clone(), utak.collect())
+    }
+
     /// Lecseréli a rács tartalmát, igazítja a kijelölést és a nézőt, és visszaadja az új és a
     /// módosult képek munkáit.
     fn racsot_cserel(
@@ -557,6 +564,7 @@ impl Kezelo {
     ) -> Vec<Munka> {
         self.atnevezes_modellcsere_elott(mappak);
         let mas_kepek = !self.ugyanazok_a_kepek(mappak);
+        let regi_rend = self.racs_rendje();
         // a képaláírás a sáv középső képéé
         let (megszunt_cel, atnevezesek) = {
             let allapot = self.allapot.borrow();
@@ -581,7 +589,13 @@ impl Kezelo {
         // a kép helyi menüje a megmaradt kijelöléssel számoljon (#357)
         self.kijeloles_kozzetetele(app);
         if alkalmazas.racs_frissult || mas_kepek {
-            self.modell.ujraepit();
+            if self.racs_rendje() == regi_rend {
+                // helyben frissül: az újraépítés a folyamatban lévő húzást is elvinné (#970)
+                let sorok = self.allapot.borrow().sorok.len();
+                (0..sorok).for_each(|sor| self.modell.sor_valtozott(sor));
+            } else {
+                self.modell.ujraepit();
+            }
             crate::helyimenu_felulet::racscsere(app);
         } else {
             for sor in kijeloles_sorai {

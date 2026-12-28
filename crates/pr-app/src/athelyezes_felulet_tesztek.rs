@@ -48,12 +48,23 @@ fn kepernyo(nev: &str) -> Result<Kepernyo, String> {
         "[a 1.jpg]\r\nstar=yes\r\ncaption=Tópart\r\n[c.jpg]\r\nstar=yes\r\n".as_bytes(),
     )?;
 
+    kepernyo_tarbol(tar, &gyorstar, lib, forras, cel)
+}
+
+/// A kész képtárat a program saját beolvasásával tölti be.
+fn kepernyo_tarbol(
+    tar: Tar,
+    gyorstar: &Path,
+    lib: PathBuf,
+    forras: PathBuf,
+    cel: PathBuf,
+) -> Result<Kepernyo, String> {
     let mut proba = Proba::uj(680)?;
     let munkak = Arc::clone(&proba.kezelo.munkak);
     *proba.kezelo.allapot.borrow_mut() = Allapot::uj(4, munkak);
     proba.kezelo.modell.ujraepit();
     proba.kezelo.indulo = InduloAllapot::default();
-    proba.kezelo.olvasd_be(&gyorstar, &[lib], true);
+    proba.kezelo.olvasd_be(gyorstar, &[lib], true);
     proba
         .kezelo
         .varj_indulora(&proba.app, Duration::from_secs(20))?;
@@ -680,6 +691,9 @@ fn a_huzas_celsora_a_picasapy_kepevel_egyezik() -> Eredmeny {
         (0, 214, 228, 22),
     )
 }
+
+#[path = "athelyezes_kezi_sorrend_tesztek.rs"]
+mod kezi_sorrend;
 
 #[path = "athelyezes_uj_mappa_felulet_tesztek.rs"]
 mod uj_mappa;
