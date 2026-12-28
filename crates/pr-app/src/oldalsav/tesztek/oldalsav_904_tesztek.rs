@@ -108,6 +108,26 @@ fn gyujtemeny_904_fejlecek_darabszammal_es_nev_szerinti_sorokkal() {
 }
 
 #[test]
+fn gyujtemeny_1019_a_gorgo_a_mappalista_vegen_megall() {
+    let mut modell = modell();
+    modell.gyujtemenyek_betoltese("00Utazás");
+    modell.frissit_adatok(vec![
+        rendezesi_sor("sima", "/keptar/sima", None),
+        rendezesi_sor("utazas", "/keptar/utazas", Some("Utazás")),
+    ]);
+    modell.kijelol_utat("/keptar/utazas");
+
+    let sorok = modell.slint_elemek(&HashMap::new());
+    assert!(sorok
+        .iter()
+        .any(|sor| sor.gyujtemenyben && sor.ut == "/keptar/utazas"));
+    assert_eq!(modell.szomszed_mappa_sora(1), None);
+    let sima = sorok.iter().position(|sor| sor.ut == "/keptar/sima");
+    assert!(sima.is_some());
+    assert_eq!(modell.szomszed_mappa_sora(-1), sima);
+}
+
+#[test]
 fn gyujtemeny_904_a_sorrend_mappak_rejtett_csoport_sajat_gyujtemeny() {
     let mut modell = modell();
     vegyes_keptar(&mut modell);
