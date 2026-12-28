@@ -43,24 +43,42 @@ impl MentesHiba {
     }
 }
 
+/// A próbafájl hibájának fajtája: a megtelt lemez és a kvóta lemezhiba (#931), minden más
+/// írásvédett mappa, ahogy a PicasaPy `is_folder_writable` ága.
+fn proba_hiba_faja(faja: std::io::ErrorKind) -> MentesHibaFaja {
+    use std::io::ErrorKind;
+    match faja {
+        ErrorKind::StorageFull | ErrorKind::QuotaExceeded => MentesHibaFaja::Lemez,
+        _ => MentesHibaFaja::Irasvedett,
+    }
+}
+
 /// A mappába ténylegesen írható-e: egy próbafájl létrehozása és törlése (Windowson a
-/// jogosultságbit nem megbízható). Nem létező mappánál hamis.
-pub(crate) fn mappa_irhato(mappa: &Path) -> bool {
+/// jogosultságbit nem megbízható). A hiba fajtája dönti el, melyik ablak nyílik (#931).
+pub(crate) fn mappa_ellenorzese(mappa: &Path) -> Result<(), MentesHiba> {
     static SORSZAM: AtomicU64 = AtomicU64::new(0);
     let proba = mappa.join(format!(
         ".picarust-irasproba-{}-{}",
         std::process::id(),
         SORSZAM.fetch_add(1, Ordering::Relaxed)
     ));
-    let letrejott = OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&proba)
-        .is_ok();
-    if letrejott && std::fs::remove_file(&proba).is_err() {
-        crate::naplo(&format!("a próbafájl nem törölhető: {}", proba.display()));
+    match OpenOptions::new().write(true).create_new(true).open(&proba) {
+        Ok(_) => {
+            if std::fs::remove_file(&proba).is_err() {
+                crate::naplo(&format!("a próbafájl nem törölhető: {}", proba.display()));
+            }
+            Ok(())
+        }
+        Err(hiba) => {
+            let faja = proba_hiba_faja(hiba.kind());
+            let szoveg = if faja == MentesHibaFaja::Irasvedett {
+                "a mappa írásvédett".to_owned()
+            } else {
+                hiba.to_string()
+            };
+            Err(MentesHiba::uj(faja, szoveg))
+        }
     }
-    letrejott
 }
 
 /// A láncőr: a `szakasz` eddigi láncához képest új hibás tagot nem írunk ki.
@@ -79,16 +97,41 @@ mod tesztek {
     #[test]
     fn az_irhato_mappaban_nem_marad_probafajl_931() -> Result<(), String> {
         let alap = crate::kepernyokep::racs_tesztek::TesztMappa::uj("931-irhato")?;
-        assert!(mappa_irhato(&alap.0));
+        assert!(mappa_ellenorzese(&alap.0).is_ok());
         let maradek = std::fs::read_dir(&alap.0)
             .map_err(|h| h.to_string())?
             .count();
         assert_eq!(maradek, 0);
-        assert!(!mappa_irhato(&alap.0.join("nincs")));
+        let hianyzo = mappa_ellenorzese(&alap.0.join("nincs"));
+        assert_eq!(
+            hianyzo.map_err(|hiba| hiba.faja),
+            Err(MentesHibaFaja::Irasvedett)
+        );
         // létező mappa, amelybe a rendszergazda sem írhat
         #[cfg(target_os = "linux")]
-        assert!(!mappa_irhato(Path::new("/proc")));
+        assert!(mappa_ellenorzese(Path::new("/proc")).is_err());
         Ok(())
+    }
+
+    #[test]
+    fn a_probafajl_lemezhibaja_nem_irasvedett_931() {
+        use std::io::ErrorKind;
+        // a megtelt lemez a lemezhiba ablakát nyitja
+        for faja in [ErrorKind::StorageFull, ErrorKind::QuotaExceeded] {
+            assert_eq!(proba_hiba_faja(faja), MentesHibaFaja::Lemez, "{faja:?}");
+        }
+        // a nem írható mappa minden más oka az írásvédett ablakot
+        for faja in [
+            ErrorKind::PermissionDenied,
+            ErrorKind::NotFound,
+            ErrorKind::ReadOnlyFilesystem,
+        ] {
+            assert_eq!(
+                proba_hiba_faja(faja),
+                MentesHibaFaja::Irasvedett,
+                "{faja:?}"
+            );
+        }
     }
 
     #[test]

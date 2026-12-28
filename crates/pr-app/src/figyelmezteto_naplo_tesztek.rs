@@ -146,3 +146,14 @@ fn a_visszaallitas_a_naplo_friss_lancat_irja_931() -> Result<(), String> {
     assert!(!visszavont.contains("filters="), "{visszavont}");
     Ok(())
 }
+
+#[test]
+fn a_feluliras_jelzese_egy_masodperc_alatt_erkezik_931() {
+    // két egyező nézés, a nyugalom és a felület üteme: a legrosszabb eset is egy
+    // másodperc alatt marad, ahogy a PicasaPy figyelője szól
+    let legrosszabb = FIGYELES * 2 + NYUGALOM + FELULETI_UTEM;
+    assert!(
+        legrosszabb < Duration::from_secs(1),
+        "a jelzés legrosszabb ideje {legrosszabb:?}"
+    );
+}

@@ -658,12 +658,8 @@ fn mentes_vegrehajtasa(munka: &MentesMunka, szoveg: Option<SzovegMunka>) -> Resu
         ));
     };
     let ini = mappa.join(".picasa.ini");
-    if !mentesi_ellenorzes::mappa_irhato(mappa) {
-        return Err(MentesHiba::uj(
-            MentesHibaFaja::Irasvedett,
-            "a mappa írásvédett",
-        ));
-    }
+    // csak a mappa számít: írható mappában a csak olvasható kép szerkesztése is menthető (#931)
+    mentesi_ellenorzes::mappa_ellenorzese(mappa)?;
     // A Szöveg Alkalmaz csak a text és textactive kulcshoz nyúl.
     match szoveg {
         Some(f) => f(&ini, &szakasz),

@@ -683,3 +683,105 @@ fn a_gorgo_a_parbeszed_mogott_nem_gorgeti_a_racsot_931() -> Result<(), String> {
         Ok(())
     })
 }
+
+#[test]
+fn az_elonezeti_hiba_a_mentesi_hiba_ablakat_nyitja_931() -> Result<(), String> {
+    let alap = crate::kepernyokep::racs_tesztek::TesztMappa::uj("931-elonezet")?;
+    let album = alap.0.join("album");
+    let foto = kep_iras(&album.join("kep.jpg"))?;
+    // a mentett lánc számolása a megnyitáskor összeomlik, ahogy a PicasaPy előnézete
+    std::fs::write(
+        album.join(".picasa.ini"),
+        "[kep.jpg]\r\nfilters=teszt-osszeomlas=1;\r\n",
+    )
+    .map_err(|h| h.to_string())?;
+    kulon_szalon(move || {
+        let mut p = Proba::uj(&album, std::slice::from_ref(&foto))?;
+        p.ablak.set_size(PhysicalSize::new(SZELES, 680));
+        p.kezelo.nyiss_nezot(&p.app, 0);
+        p.varj("az előnézeti hiba ablaka", |p| ablak(p) == 2)?;
+        let sorok = szovegek(p.app.global::<FigyelmeztetoAllapot>().get_sorok());
+        assert_eq!(
+            sorok[0], "Lemezhiba történt. A lemez megtelt, vagy csak olvasható.",
+            "{sorok:?}"
+        );
+        assert!(
+            sorok[1..].join(" ").contains("váratlanul leállt"),
+            "{sorok:?}"
+        );
+        assert_eq!(p.app.global::<HibasavAllapot>().get_szoveg(), "");
+        p.billentyu(Key::Escape);
+        assert_eq!(ablak(&p), 0, "Esc");
+
+        // a szerkesztés közben leállt előnézet is ablakot nyit, nem hibasávot
+        let verzio = p.kezelo.szerkeszto.borrow_mut().render_verzio_novelese();
+        let eredmeny = Eredmeny::SzerkesztoKep {
+            id: 0,
+            verzio,
+            kep: Err(crate::szerkeszto_tar::OSSZEOMLOTT.to_owned()),
+            figyelmeztetes: None,
+            hisztogram: None,
+        };
+        let _ = crate::felulet::nezo_felulet::feldolgoz_eredmenyt(
+            &p.app,
+            &p.kezelo.allapot,
+            &p.kezelo.szerkeszto,
+            None,
+            eredmeny,
+        );
+        assert_eq!(ablak(&p), 2, "a leállt előnézet ablaka");
+        assert_eq!(p.app.global::<HibasavAllapot>().get_szoveg(), "");
+        p.kattint(100.0, 100.0);
+        assert_eq!(ablak(&p), 0, "kattintás a párbeszéden kívül");
+        Ok(())
+    })
+}
+
+#[test]
+fn az_ini_olvasasi_hiba_a_mentesi_hiba_ablakat_nyitja_931() -> Result<(), String> {
+    let alap = crate::kepernyokep::racs_tesztek::TesztMappa::uj("931-ini")?;
+    let album = alap.0.join("album");
+    let foto = kep_iras(&album.join("kep.jpg"))?;
+    // az ini helyén mappa áll: az olvasás hibázik, mint a hálózati ini esetében
+    std::fs::create_dir_all(album.join(".picasa.ini")).map_err(|h| h.to_string())?;
+    kulon_szalon(move || {
+        let mut p = Proba::uj(&album, std::slice::from_ref(&foto))?;
+        p.ablak.set_size(PhysicalSize::new(SZELES, 680));
+        p.kezelo.nyiss_nezot(&p.app, 0);
+        p.varj("az ini olvasási hibájának ablaka", |p| ablak(p) == 2)?;
+        let sorok = szovegek(p.app.global::<FigyelmeztetoAllapot>().get_sorok());
+        assert_eq!(
+            sorok[0], "Lemezhiba történt. A lemez megtelt, vagy csak olvasható.",
+            "{sorok:?}"
+        );
+        assert_eq!(p.app.global::<HibasavAllapot>().get_szoveg(), "");
+        p.billentyu(Key::Escape);
+        assert_eq!(ablak(&p), 0, "Esc");
+        Ok(())
+    })
+}
+
+/// Írható mappában a csak olvasható kép szerkesztése figyelmeztetés nélkül mentődik, ahogy
+/// az eredeti Picasa és a PicasaPy menti.
+#[test]
+fn az_irasvedett_kepfajl_szerkesztese_irhato_mappaban_mentodik_931() -> Result<(), String> {
+    let alap = crate::kepernyokep::racs_tesztek::TesztMappa::uj("931-kepfajl")?;
+    let album = alap.0.join("album");
+    let foto = kep_iras(&album.join("kep.jpg"))?;
+    kulon_szalon(move || {
+        let mut p = nezo(&album, &foto)?;
+        let mut jogok = std::fs::metadata(&foto.ut)
+            .map_err(|h| h.to_string())?
+            .permissions();
+        jogok.set_readonly(true);
+        std::fs::set_permissions(&foto.ut, jogok).map_err(|h| h.to_string())?;
+        p.kattint(221.0, 216.0); // Automatikus szín
+        p.varj("a szerkesztés mentődik", |_| {
+            std::fs::read_to_string(album.join(".picasa.ini"))
+                .is_ok_and(|ini| ini.contains("filters="))
+        })?;
+        assert_eq!(ablak(&p), 0, "nincs figyelmeztetés");
+        assert_eq!(p.app.global::<HibasavAllapot>().get_szoveg(), "");
+        Ok(())
+    })
+}
