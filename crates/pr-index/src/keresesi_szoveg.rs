@@ -119,16 +119,24 @@ fn szeli_elvalaszto(karakter: char) -> bool {
 }
 
 /// A szerző és a szerzői jog kereső szavai, ahogy a PicasaPy: elválasztó jelek mentén
-/// szavakra bontva, kisbetűsen, az egy jegyű számot elhagyva.
+/// szavakra bontva, kisbetűsen, az egy jegyű tizedes számot elhagyva.
 pub(crate) fn keresesi_szavak(ertek: Option<&str>) -> Option<String> {
     let szavak = ertek?
         .split(|jel: char| !jel.is_alphanumeric())
         .filter(|szo| !szo.is_empty())
-        .filter(|szo| !(szo.chars().count() == 1 && szo.chars().all(|jel| jel.is_numeric())))
+        .filter(|szo| !(szo.chars().count() == 1 && szo.chars().all(tizedes_jegy)))
         .map(pr_scan::casefold)
         .collect::<Vec<_>>()
         .join(" ");
     (!szavak.is_empty()).then_some(szavak)
+}
+
+/// A tizedes számjegyek blokkjai alsó és felső határral, ahogy a PicasaPy számjegyei:
+/// a ² és a ½ nem tizedes számjegy, ezért keresőszó marad.
+fn tizedes_jegy(jel: char) -> bool {
+    const BLOKKOK: &str = "09\u{660}\u{669}\u{6f0}\u{6f9}\u{7c0}\u{7c9}\u{966}\u{96f}\u{9e6}\u{9ef}\u{a66}\u{a6f}\u{ae6}\u{aef}\u{b66}\u{b6f}\u{be6}\u{bef}\u{c66}\u{c6f}\u{ce6}\u{cef}\u{d66}\u{d6f}\u{de6}\u{def}\u{e50}\u{e59}\u{ed0}\u{ed9}\u{f20}\u{f29}\u{1040}\u{1049}\u{1090}\u{1099}\u{17e0}\u{17e9}\u{1810}\u{1819}\u{1946}\u{194f}\u{19d0}\u{19d9}\u{1a80}\u{1a89}\u{1a90}\u{1a99}\u{1b50}\u{1b59}\u{1bb0}\u{1bb9}\u{1c40}\u{1c49}\u{1c50}\u{1c59}\u{a620}\u{a629}\u{a8d0}\u{a8d9}\u{a900}\u{a909}\u{a9d0}\u{a9d9}\u{a9f0}\u{a9f9}\u{aa50}\u{aa59}\u{abf0}\u{abf9}\u{ff10}\u{ff19}";
+    let jelek: Vec<char> = BLOKKOK.chars().collect();
+    jelek.chunks(2).any(|par| (par[0]..=par[1]).contains(&jel))
 }
 
 pub(super) fn keres(kapcsolat: &Connection, kereses: &str) -> Result<Vec<KepSor>, Hiba> {
@@ -499,6 +507,12 @@ mod tesztek {
                 },
             ]
         );
+    }
+
+    #[test]
+    fn a_szerzo_szavai_hajtogatva_az_egy_jegyu_szam_nelkul() {
+        let kapott = super::keresesi_szavak(Some("Weiß SLUSARCZYK ² ½ 4"));
+        assert_eq!(kapott.as_deref(), Some("weiss slusarczyk ² ½"));
     }
 
     #[test]
