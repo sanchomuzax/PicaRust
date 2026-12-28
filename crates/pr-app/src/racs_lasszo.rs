@@ -451,7 +451,7 @@ mod tesztek {
         nyom(&mut p, c0.0, c0.1);
         for y in [also - 10.0, also + 10.0, 100.0] {
             mutato(&mut p, c0.0, y);
-            ora.leptet(Duration::from_secs(2));
+            ora.tovabb(Duration::from_secs(2));
             p.kezelo.utem(&p.app);
             let most = p.app.get_gorgetes();
             assert!((most - elotte).abs() < 0.01, "a szélen elgörgetett: {most}");
