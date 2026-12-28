@@ -362,7 +362,7 @@ fn a_beallitasok_ok_ment_megse_es_esc_nem_ir_ujrainditaskor_visszatolt() -> Resu
         assert!(!b.get_nyitva(), "az OK nem zárta be");
 
         varj_ini_feltetelre(&gyorstar, "OK mentés", |ut| {
-            beallitas_tar::ertek(ut, "view/uiTransitions").is_some()
+            beallitas_tar::ertek(ut, "import/defaultdestination").is_some()
         })?;
         assert_eq!(
             beallitas_tar::ertek(&gyorstar, "custom/ismeretlenKulcs").as_deref(),
