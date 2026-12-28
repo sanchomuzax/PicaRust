@@ -267,6 +267,49 @@ fn a_shift_f1_sugo_a_picasapy_lapjanak_tartalmat_adja_874() -> Result<(), String
     Ok(())
 }
 
+/// A mező a választott linket mutatja, az OK a feloldott utat menti és adja tovább.
+#[cfg(unix)]
+#[test]
+fn a_linkelt_celmappa_feloldott_uton_mentodik_874() -> Result<(), String> {
+    let mut p = Kornyezet::uj("linkelt-cel")?;
+    let valodi = mappa(&p, "Valodi")?;
+    let link = p.munka.0.join("Link");
+    std::os::unix::fs::symlink(&valodi, &link).map_err(|h| h.to_string())?;
+    let (kuld, _) = kapuzott_valaszto(&mut p);
+    p.nyit();
+    let geo = DialogGeometria::az_ablakban(&p.ablak);
+    kattint(&p.ablak, geo.tallozas());
+    kuld.send(link.clone()).map_err(|h| h.to_string())?;
+    p.porget(Duration::from_millis(400));
+    let mezo = |p: &Kornyezet| p.app.global::<BeallitasokAllapot>().get_p_import_cel();
+    assert_eq!(mezo(&p), szoveg(&link), "a mező a választottat mutatja");
+
+    kattint(&p.ablak, geo.ok());
+    p.porget(Duration::from_millis(400));
+    assert_eq!(
+        p.app.global::<ImportalasAllapot>().get_cel_utvonal(),
+        szoveg(&valodi)
+    );
+    let mentve = |p: &Kornyezet, cel: &Path| {
+        varj_ini_feltetelre(&p.gyorstar, "a feloldott út mentése", |ut| {
+            beallitas_tar::ertek(ut, KULCS_CEL).as_deref() == cel.to_str()
+        })
+    };
+    mentve(&p, &valodi)?;
+    p.nyit();
+    assert_eq!(mezo(&p), szoveg(&valodi), "újranyitva a feloldott út áll");
+
+    // az OK után érkező válasz is feloldva mentődik
+    let masik = mappa(&p, "Masik")?;
+    let masik_link = p.munka.0.join("MasikLink");
+    std::os::unix::fs::symlink(&masik, &masik_link).map_err(|h| h.to_string())?;
+    kattint(&p.ablak, geo.tallozas());
+    kattint(&p.ablak, geo.ok());
+    kuld.send(masik_link).map_err(|h| h.to_string())?;
+    p.porget(Duration::from_millis(600));
+    mentve(&p, &masik)
+}
+
 #[test]
 fn a_sortoreses_celmappa_sehova_nem_jut_el_874() -> Result<(), String> {
     let mut p = Kornyezet::uj("sortores")?;

@@ -36,7 +36,10 @@ impl MunkaMappa {
             fs::remove_dir_all(&ut).map_err(|h| h.to_string())?;
         }
         fs::create_dir_all(&ut).map_err(|h| h.to_string())?;
-        Ok(Self(ut))
+        // a program a célmappát feloldva menti: a várt utak is feloldottak legyenek
+        Ok(Self(crate::munkasok::figyelt_gyokerek::feloldott_utvonal(
+            &ut,
+        )))
     }
 }
 
