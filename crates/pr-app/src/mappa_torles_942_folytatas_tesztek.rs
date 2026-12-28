@@ -27,20 +27,19 @@ fn a_helyi_frissites_a_cel_mappat_a_fomenu_a_teljes_konyvtarat_olvassa_ujra() ->
     let mut proba = Proba::indit(&gyoker.0, &gyorstar.0, &kuka.0, 2)?;
     proba.var("a két induló mappa", |p| p.lathato() == 2)?;
     proba.valaszd_a_mappat("2025-tel")?;
-    let (_, levalasztott_be) = std::sync::mpsc::channel();
-    drop(std::mem::replace(&mut proba.kezelo.be, levalasztott_be));
-    let indito = gyoker.0.join("942-figyelo-leallitasa");
-    std::fs::create_dir(&indito).map_err(hibaszoveg)?;
-    std::fs::copy(tel.join("kep.jpg"), indito.join("kep.jpg")).map_err(hibaszoveg)?;
-    let hatarido = Instant::now() + Duration::from_secs(4);
-    while !proba.kezelo.figyelo_olvasas.figyelo_leallt() && Instant::now() < hatarido {
-        std::thread::sleep(Duration::from_millis(5));
-    }
-    assert!(
-        proba.kezelo.figyelo_olvasas.figyelo_leallt(),
-        "a mappafigyelő szála nem állt le ténylegesen"
-    );
-    std::fs::remove_dir_all(indito).map_err(hibaszoveg)?;
+    // a figyelő változásjelzése nem ér célba, így csak a menü frissítése olvashat újra; a
+    // bélyegképszálak eredménye, amely ugyanezen a csatornán jön, továbbjut
+    let (uj_ki, uj_be) = std::sync::mpsc::channel();
+    let regi_be = std::mem::replace(&mut proba.kezelo.be, uj_be);
+    proba.kezelo.eredmeny_ki = uj_ki.clone();
+    std::thread::spawn(move || {
+        for eredmeny in regi_be {
+            let figyeloe = matches!(eredmeny, crate::munkasok::Eredmeny::Valtozasok { .. });
+            if !figyeloe && uj_ki.send(eredmeny).is_err() {
+                break;
+            }
+        }
+    });
 
     let gyokeri = belyeg_utja(&gyorstar.0, &tel.join("kep.jpg"))?;
     let masik = belyeg_utja(&gyorstar.0, &gyoker.0.join("2026-nyar").join("kep.jpg"))?;
