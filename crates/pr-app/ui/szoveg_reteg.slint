@@ -19,6 +19,8 @@ export component SzovegReteg inherits Rectangle {
     callback esemeny(string, float);
     // a képen kívüli lenyomás: a gazda ilyenkor elengedi a képaláírás mezőjét
     callback kivul-lenyomva();
+    // kattintás a kép melletti sávon: a gazda egykattintásos kilépése (#874, PicasaPy `viewerPanArea`)
+    callback kivul-kattintva(length, length);
     // a fókuszált beviteli mező elrejtődött: a billentyűzet a gazdáé
     callback mezo-elrejtve();
 
@@ -307,6 +309,8 @@ export component SzovegReteg inherits Rectangle {
             }
         }
         clicked => {
+            // a PicasaPy-ban csak a kép fölött él a szövegmező, mellette a néző kapja a kattintást
+            if (!self.huzott && self.talalt == -1 && !self.kepen) { root.kivul-kattintva(self.mouse-x, self.mouse-y); }
             // a húzás nem kattintás, de üres helyen vagy másik feliraton
             // megcsúszva is az, ahogy a PicasaPy-ban
             if (!self.huzott || self.talalt >= -1) {
