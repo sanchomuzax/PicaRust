@@ -96,8 +96,10 @@ struct Kesz {
 pub(super) struct TeljesKep {
     kesz: Option<Kesz>,
     /// Legfeljebb egy háttérmunka: a fogadóját nem dobjuk el, így nem halmozódnak a szálak.
-    varo: Option<(Kulcs, Receiver<Eredmeny>)>,
-    /// Az olvashatatlannak bizonyult kérés nem indul újra.
+    /// A célméret csak a kicsinyítő munkánál van meg, a teljes kép dekódolásánál nincs.
+    varo: Option<(Kulcs, Option<Cel>, Receiver<Eredmeny>)>,
+    /// Az olvashatatlannak bizonyult kérés ugyanabban a folyamatos kérésben nem indul
+    /// újra: illesztés vagy másik tartalom kérése után újra indulhat.
     hibas: Option<Kulcs>,
     /// A dekódolt forrás: a csúszka és a retusálás nem olvassa újra a fájlt.
     forras: Option<(Kulcs, Elonezet)>,
@@ -119,6 +121,12 @@ impl TeljesKep {
         };
         self.elavultat_eldob(&gyorskep, kert.as_ref(), nagyitva);
         self.atvesz(&gyorskep, kert.as_ref(), nagyitva);
+        // a dekódolási hiba tiltása csak ugyanarra a folyamatos, nagyított kérésre él:
+        // illesztés után vagy másik tartalom kérésekor a kép újra indulhat, így a
+        // közben újra olvasható fájl tartalma is megjelenik
+        if !nagyitva || self.hibas.as_ref() != kert.as_ref() {
+            self.hibas = None;
+        }
         if let Some(kulcs) = kert.filter(|_| nagyitva) {
             self.kovetkezot_indit(app, &gyorskep, kulcs);
         }
@@ -164,11 +172,11 @@ impl TeljesKep {
     /// A megérkezett kép átvétele; az időközben elavultat eldobja. A közbenső tartalom képe
     /// csak akkor kerül ki, ha még éles kép van kint: az élő előnézetet régebbi nem válthatja.
     fn atvesz(&mut self, gyorskep: &GyorsNezoAllapot<'_>, kert: Option<&Kulcs>, nagyitva: bool) {
-        let Some((kulcs, valasz)) = self.varo.take() else {
+        let Some((kulcs, kicsi_cel, valasz)) = self.varo.take() else {
             return;
         };
         match valasz.try_recv() {
-            Err(TryRecvError::Empty) => self.varo = Some((kulcs, valasz)),
+            Err(TryRecvError::Empty) => self.varo = Some((kulcs, kicsi_cel, valasz)),
             Ok(Ok(Keszult::Teljes {
                 kep,
                 meret,
@@ -201,10 +209,37 @@ impl TeljesKep {
                 crate::naplo(&format!(
                     "nagyított nézet: a teljes kép nem olvasható: {hiba}"
                 ));
-                self.hibas = Some(kulcs);
+                self.hiba_kezel(gyorskep, kert, kulcs, kicsi_cel);
             }
-            Err(TryRecvError::Disconnected) => self.hibas = Some(kulcs),
+            Err(TryRecvError::Disconnected) => {
+                self.hiba_kezel(gyorskep, kert, kulcs, kicsi_cel);
+            }
         }
+    }
+
+    /// Háttérmunka hibája. Kicsinyítés hibájánál a teljes kép kint marad, és ugyanaz a
+    /// célméret nem indul újra, de a teljes kép dekódolása nem tiltódik le. Dekódolási
+    /// hibánál a régi tartalmú éles kép azonnal lekerül, hogy a kép mostani tartalmának
+    /// előnézete látszódjon, ne az előző tartalom.
+    fn hiba_kezel(
+        &mut self,
+        gyorskep: &GyorsNezoAllapot<'_>,
+        kert: Option<&Kulcs>,
+        kulcs: Kulcs,
+        kicsi_cel: Option<Cel>,
+    ) {
+        if let Some(cel) = kicsi_cel {
+            if let Some(kesz) = self.kesz.as_mut().filter(|kesz| kesz.kulcs == kulcs) {
+                kesz.kicsi = Some(cel);
+            }
+            return;
+        }
+        if kert == Some(&kulcs) && self.kesz.as_ref().is_some_and(|kesz| kesz.kulcs != kulcs) {
+            self.kesz = None;
+            gyorskep.set_teljes_kep(Image::default());
+            gyorskep.set_kicsinyitett_kep(Image::default());
+        }
+        self.hibas = Some(kulcs);
     }
 
     /// A legutóbbi kéréshez hiányzó munka indítása: a teljes kép, vagy csak a nézet méretére
@@ -218,7 +253,7 @@ impl TeljesKep {
                     .as_ref()
                     .filter(|(regi, _)| regi.ugyanaz_a_fajl(&kulcs))
                     .map(|(_, forras)| forras.clone());
-                self.varo = Some((kulcs.clone(), teljes_kep(kulcs, forras, cel)));
+                self.varo = Some((kulcs.clone(), None, teljes_kep(kulcs, forras, cel)));
             }
             return;
         };
@@ -233,7 +268,7 @@ impl TeljesKep {
             }
             Some(cel) if kesz.kicsi != Some(cel) && self.varo.is_none() => {
                 if let Some(puffer) = teljes.to_rgb8() {
-                    self.varo = Some((kulcs, kicsinyites(puffer, cel)));
+                    self.varo = Some((kulcs, Some(cel), kicsinyites(puffer, cel)));
                 }
             }
             Some(_) => {}
