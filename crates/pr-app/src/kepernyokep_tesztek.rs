@@ -509,7 +509,8 @@ fn a_teljes_fa_kepernyokep_megjeleniti_a_fat_es_a_boritokat() -> Result<(), Stri
         gyorstar,
         kimenet: kimenet.clone(),
         szelesseg: 1000,
-        magassag: 680,
+        // a gép legfeljebb öt rendszermappájával együtt is a képtálca fölött érjen véget a fa
+        magassag: 720,
         aktiv_mappa: None,
         allapot: None,
         nezo_id: None,
