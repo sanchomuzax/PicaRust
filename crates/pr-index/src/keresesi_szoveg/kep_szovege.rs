@@ -116,6 +116,11 @@ mod tesztek {
             self.mappa.join("k")
         }
 
+        /// A kép útja elemenként fűzve: Windowson csak így egyezik az index útjával.
+        fn kep(&self, nev: &str) -> PathBuf {
+            nev.split('/').fold(self.keptar(), |ut, resz| ut.join(resz))
+        }
+
         fn ini(&self, mappa: &str, album: &str, felirat: &str) -> std::io::Result<()> {
             fs::write(
                 self.keptar().join(mappa).join(".picasa.ini"),
@@ -154,17 +159,17 @@ mod tesztek {
         let mut p = Proba::uj()?;
         let (elso, masodik) = ("a/elso.jpg", "a/masodik.png");
         let uj = iptc::felirat_beirva(JPEG, "Holdfény").ok_or("nem ép JPEG")?;
-        fs::write(p.keptar().join(elso), uj)?;
+        fs::write(p.kep(elso), uj)?;
         p.ini("a", "Kirándulás", "Vitorlás")?;
         // egy másik mappa közben változott szövege nem ennek a hívásnak a dolga
         p.ini("b", "Kirándulás", "Vitorlás")?;
 
-        assert!(p.index.kep_szoveget_frissit(&p.keptar().join(elso))?);
+        assert!(p.index.kep_szoveget_frissit(&p.kep(elso))?);
         assert_eq!(p.talalat("holdfény")?, [elso]);
         assert!(p.talalat("naplemente")?.is_empty());
         assert!(p.talalat("vitorlás")?.is_empty(), "a másik kép még a régi");
 
-        assert!(p.index.kep_szoveget_frissit(&p.keptar().join(masodik))?);
+        assert!(p.index.kep_szoveget_frissit(&p.kep(masodik))?);
         assert_eq!(p.talalat("vitorlás")?, [masodik]);
         assert!(p.talalat("csónakázás")?.is_empty());
 
@@ -178,12 +183,12 @@ mod tesztek {
     #[test]
     fn az_indexben_nem_levo_kep_nem_kerul_be_es_az_olvashatatlan_szovege_megmarad() -> Eredmeny {
         let mut p = Proba::uj()?;
-        let uj = p.keptar().join("a/uj.png");
+        let uj = p.kep("a/uj.png");
         fs::write(&uj, b"png")?;
         assert!(!p.index.kep_szoveget_frissit(&uj)?);
         assert!(p.talalat("uj")?.is_empty());
 
-        let elso = p.keptar().join("a/elso.jpg");
+        let elso = p.kep("a/elso.jpg");
         fs::remove_file(&elso)?;
         assert!(p.index.kep_szoveget_frissit(&elso).is_err());
         assert_eq!(p.talalat("naplemente")?, ["a/elso.jpg"]);
