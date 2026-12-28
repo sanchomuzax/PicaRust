@@ -11,7 +11,8 @@ path = "src/main.rs"
 
 [dependencies]
 image.workspace = true
-slint.workspace = true
+# a rendszer húzásának ablak eseménye miatt (#1020)
+slint = { workspace = true, features = ["unstable-winit-030"] }
 thread-priority.workspace = true
 pr-faces = { path = "../pr-faces" }
 pr-index = { path = "../pr-index" }

@@ -31,14 +31,15 @@ pub(crate) fn torol() {
     UTOLSO.with(|utolso| *utolso.borrow_mut() = None);
 }
 
-/// A megadott kép legutóbb kért tartalma. Megnyitáskor a tár ürül, ezért a sorszám vagy az
-/// út egyezése elég.
+/// A megadott kép legutóbb kért tartalma. A sorszám a mappa változásakor másik képre
+/// kerülhet, ezért ismert útnál csak az út egyezése számít: a sorszámra lépő kép nem
+/// kaphatja meg az előző kép láncát, vágását és méretét. Sorszám csak út nélkül dönt.
 pub(crate) fn utolso(id: usize, ut: &Path) -> Option<Megjelenitett> {
     UTOLSO.with(|utolso| {
-        utolso
-            .borrow()
-            .clone()
-            .filter(|m| m.id == id || m.ut.as_deref() == Some(ut))
+        utolso.borrow().clone().filter(|m| match &m.ut {
+            Some(m_ut) => m_ut == ut,
+            None => m.id == id,
+        })
     })
 }
 
@@ -83,5 +84,49 @@ impl Megjelenitett {
         keret.map_or((szel, mag), |keret| {
             (oldal(szel, keret.szelesseg()), oldal(mag, keret.magassag()))
         })
+    }
+}
+
+#[cfg(test)]
+mod tesztek {
+    use std::path::Path;
+
+    use super::{feljegyez, torol, utolso, Megjelenitett};
+
+    fn tartalom(id: usize, ut: Option<&str>) -> Megjelenitett {
+        Megjelenitett {
+            id,
+            ut: ut.map(Into::into),
+            lanc: "fill=1".to_owned(),
+            crop: None,
+            forras_meret: (2400, 1600),
+        }
+    }
+
+    #[test]
+    fn sorszamvaltas_utan_masik_kep_nem_kapja_meg_a_tartalmat() -> Result<(), String> {
+        torol();
+        feljegyez(tartalom(0, Some("album/a.png")));
+        // a kép sorszáma eltolódott, az útja ugyanaz: a tartalom az övé marad
+        let eltolt = utolso(1, Path::new("album/a.png"))
+            .ok_or_else(|| "eltolt sorszámmal is megvan a tartalom".to_owned())?;
+        assert_eq!(eltolt.lanc, "fill=1");
+        // a régi sorszámra másik kép lépett: az előző kép tartalma nem az övé
+        assert!(
+            utolso(0, Path::new("album/b.png")).is_none(),
+            "a sorszámra lépő kép nem kapja meg az előző tartalmát"
+        );
+        torol();
+        Ok(())
+    }
+
+    #[test]
+    fn ut_nelkul_a_sorszam_dont() -> Result<(), String> {
+        torol();
+        feljegyez(tartalom(2, None));
+        assert!(utolso(2, Path::new("album/a.png")).is_some());
+        assert!(utolso(3, Path::new("album/a.png")).is_none());
+        torol();
+        Ok(())
     }
 }
