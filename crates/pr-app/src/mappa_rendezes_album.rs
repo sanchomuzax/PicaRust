@@ -2,7 +2,6 @@
 use super::super::racs_felulet::FeluletiEsemeny;
 use crate::felulet::Kezelo;
 use crate::{naplo, AppWindow};
-use slint::ComponentHandle;
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 /// Minden tag új `albumorder=` helyet kap, mappánként egy ini-írással. Egy hibás

@@ -603,12 +603,13 @@ pub(crate) fn kezi_ertekek(
             j += 1;
         }
         let horgony = |tartomany: &mut dyn Iterator<Item = usize>| {
-            tartomany.find_map(|k| {
-                ertekek
-                    .get(&uj_sorrend[k])
-                    .or_else(|| meglevo.get(&uj_sorrend[k]))
-                    .copied()
-            })
+            for k in tartomany {
+                let ertek = ertekek.get(&uj_sorrend[k]);
+                if let Some(ertek) = ertek.or_else(|| meglevo.get(&uj_sorrend[k])) {
+                    return Some(*ertek);
+                }
+            }
+            None
         };
         let elozo = horgony(&mut (0..i).rev());
         let kovetkezo = horgony(&mut (j..uj_sorrend.len()));
