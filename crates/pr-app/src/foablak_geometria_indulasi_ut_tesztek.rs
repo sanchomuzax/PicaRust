@@ -1,0 +1,92 @@
+//! A főablak mérete a program valódi indulási útján (#1014): a `felulet_futtat` hívásai
+//! nélkül ezek elbuknak.
+
+use super::gyorsnezo_indulasi_ut_tesztek::{beallitas, gep};
+use super::indulas;
+use crate::beallitas_tar::BEALLITAS_FAJL;
+use crate::picasa_atvetel_felulet::segedek::TesztPicasa;
+use crate::ures_allapot::tesztek::probaablak;
+use crate::AppWindow;
+use slint::{ComponentHandle, PhysicalSize};
+
+const MENTETT: &str = "discovery/startupOfferDone=true\nwindow/width=1100\nwindow/height=760\n";
+
+/// Lefuttatja a programot a mentett beállítással; a `menet` az eseményhurok helyén, a
+/// megjelenés pillanatában fut. A zárás utáni beállításfájlt adja vissza.
+fn a_programban(
+    gyorsnezo: bool,
+    menet: impl FnOnce(&AppWindow) -> Result<(), String>,
+) -> Result<String, String> {
+    let picasa = TesztPicasa::uj(true)?;
+    let mut beallitas = beallitas(&picasa)?;
+    if !gyorsnezo {
+        beallitas.gyorsnezo_kep = None;
+    }
+    let beallitas_fajl = picasa.gyorstar.join(BEALLITAS_FAJL);
+    std::fs::write(&beallitas_fajl, MENTETT).map_err(|hiba| hiba.to_string())?;
+    let (_ablak, app) = probaablak()?;
+    let mut eredmeny = Err("az eseményhurok nem indult el".to_owned());
+    indulas(&app, &beallitas, gep(&picasa), || {
+        eredmeny = menet(&app);
+        Ok(())
+    })
+    .map_err(|hiba| hiba.to_string())?;
+    eredmeny?;
+    std::fs::read_to_string(beallitas_fajl).map_err(|hiba| hiba.to_string())
+}
+
+fn sor(fajl: &str, kulcs: &str) -> String {
+    fajl.lines()
+        .find_map(|sor| sor.strip_prefix(kulcs)?.strip_prefix('='))
+        .unwrap_or_default()
+        .to_owned()
+}
+
+fn ellenoriz(fajl: &str, maximalizalt: &str, szelesseg: &str, magassag: &str) {
+    assert_eq!(
+        (
+            sor(fajl, "window/maximized").as_str(),
+            sor(fajl, "window/width").as_str(),
+            sor(fajl, "window/height").as_str()
+        ),
+        (maximalizalt, szelesseg, magassag),
+        "{fajl}"
+    );
+}
+
+#[test]
+fn a_mentett_meret_a_megjelenes_elott_all_vissza_es_zaraskor_mentodik() -> Result<(), String> {
+    let fajl = a_programban(false, |app| {
+        // időzítő még nem futott: a méret a megjelenéskor már a mentett
+        assert_eq!(app.window().size(), PhysicalSize::new(1100, 760));
+        app.window().set_size(PhysicalSize::new(1150, 700));
+        Ok(())
+    })?;
+    ellenoriz(&fajl, "false", "1150", "700");
+    Ok(())
+}
+
+#[test]
+fn maximalizalt_zaraskor_a_lemezen_a_normal_meret_marad() -> Result<(), String> {
+    let fajl = a_programban(false, |app| {
+        app.window().set_maximized(true);
+        app.window().set_size(PhysicalSize::new(1920, 1080));
+        Ok(())
+    })?;
+    ellenoriz(&fajl, "true", "1100", "760");
+    Ok(())
+}
+
+#[test]
+fn gyorsnezobol_indulva_is_visszaall_es_mentodik() -> Result<(), String> {
+    let fajl = a_programban(true, |app| {
+        assert!(app.window().is_fullscreen());
+        assert_eq!(app.window().size(), PhysicalSize::new(1100, 760));
+        // a könyvtárba lépés után átméretezve zárul
+        app.window().set_fullscreen(false);
+        app.window().set_size(PhysicalSize::new(1150, 700));
+        Ok(())
+    })?;
+    ellenoriz(&fajl, "false", "1150", "700");
+    Ok(())
+}

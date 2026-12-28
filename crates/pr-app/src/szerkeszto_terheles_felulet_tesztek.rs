@@ -233,9 +233,18 @@ fn a_kimaradt_lepes_elonezeti_uzenet_es_a_hibatlan_kep_eltunteti_658() -> Result
         elonezet_erkezik(&p, Ok(kep.clone()), None);
         assert_eq!(hibasav(&p), "");
 
-        // a leállt számolás üzenete is előnézeti üzenet
+        // a leállt számolás a mentési hiba ablakát nyitja, és az előző üzenet sem marad a
+        // hibasávon (#931)
+        elonezet_erkezik(&p, Ok(kep.clone()), Some(vagas));
         elonezet_erkezik(&p, Err("a számolás váratlanul leállt".to_owned()), None);
-        assert_eq!(hibasav(&p), format!("{ELOTAG}a számolás váratlanul leállt"));
+        assert_eq!(hibasav(&p), "");
+        assert_eq!(
+            p.app.global::<crate::FigyelmeztetoAllapot>().get_ablak(),
+            2,
+            "a mentési hiba ablaka"
+        );
+        p.billentyu(Key::Escape);
+        assert_eq!(p.app.global::<crate::FigyelmeztetoAllapot>().get_ablak(), 0);
         elonezet_erkezik(&p, Ok(kep.clone()), None);
         assert_eq!(hibasav(&p), "");
 

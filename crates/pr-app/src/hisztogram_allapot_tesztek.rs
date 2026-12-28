@@ -351,8 +351,11 @@ fn nyitott_nezonel_az_ablak_minimalis_magassaga_a_picasapybol_mert() -> Result<(
         let foto = foto_iras(&album.join("minta.png"), &meresi_minta(), ImageFormat::Png)?;
         let mut proba = Proba::uj(&album, &[foto])?;
         let _ = proba.rajzol();
-        // a rácsban a PicaRust saját, 300 képpontos alsó határa él (a PicasaPyé ott csak a menüsor)
-        assert_eq!(proba.app.get_ablak_min_magassag(), 300.0);
+        // a rácsban a néző megnyitása előtt a PicasaPy minimuma csak a menüsor (#1014)
+        assert_eq!(
+            proba.app.get_ablak_min_magassag(),
+            picasapy_ablak_minimum("racs")?
+        );
 
         kepernyo_megnyitasa(&mut proba)?;
         let vart = picasapy_ablak_minimum("nezo")?;

@@ -1,6 +1,7 @@
 //! A képnéző szerkesztési láncának renderelése és mentése.
 
 use std::cell::RefCell;
+use std::path::Path;
 
 use slint::ComponentHandle;
 
@@ -25,6 +26,32 @@ pub(super) fn elonezet_uzenet(app: &AppWindow, uzenet: Option<String>) {
             hibasav.set_szoveg("".into());
         }
         None => {}
+    }
+}
+
+/// Az előnézet számolásának és az ini olvasásának hibája a mentési hiba ablakát nyitja,
+/// ahogy a PicasaPy `editSaveFailed` jele (#931); a hibasávra nem kerül, és az előző kép
+/// előnézeti üzenete sem marad ott.
+pub(super) fn hiba_ablak(app: &AppWindow, foto: Option<&Path>, hiba: &str) {
+    elonezet_uzenet(app, None);
+    let ini = foto
+        .and_then(Path::parent)
+        .map_or_else(|| ".picasa.ini".into(), |mappa| mappa.join(".picasa.ini"));
+    crate::figyelmezteto_felulet::mentesi_hiba(
+        app,
+        crate::mentesi_ellenorzes::MentesHibaFaja::Lemez,
+        &ini,
+        hiba,
+    );
+}
+
+/// A megnyitás üzenete: a leállt előnézeti számolás ablakot nyit, a képre nem került lépés
+/// a hibasávon marad (#658, #931).
+pub(super) fn megnyitasi_uzenet(app: &AppWindow, foto: &Path, uzenet: Option<String>) {
+    if uzenet.as_deref() == Some(crate::szerkeszto_tar::OSSZEOMLOTT) {
+        hiba_ablak(app, Some(foto), crate::szerkeszto_tar::OSSZEOMLOTT);
+    } else {
+        elonezet_uzenet(app, uzenet);
     }
 }
 

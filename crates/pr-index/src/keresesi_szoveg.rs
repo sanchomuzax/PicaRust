@@ -118,6 +118,19 @@ fn szeli_elvalaszto(karakter: char) -> bool {
     matches!(karakter, ' ' | ',' | '.' | '/' | '\\')
 }
 
+/// A szerző és a szerzői jog kereső szavai, ahogy a PicasaPy: elválasztó jelek mentén
+/// szavakra bontva, kisbetűsen, az egy jegyű számot elhagyva.
+pub(crate) fn keresesi_szavak(ertek: Option<&str>) -> Option<String> {
+    let szavak = ertek?
+        .split(|jel: char| !jel.is_alphanumeric())
+        .filter(|szo| !szo.is_empty())
+        .filter(|szo| !(szo.chars().count() == 1 && szo.chars().all(|jel| jel.is_numeric())))
+        .map(pr_scan::casefold)
+        .collect::<Vec<_>>()
+        .join(" ");
+    (!szavak.is_empty()).then_some(szavak)
+}
+
 pub(super) fn keres(kapcsolat: &Connection, kereses: &str) -> Result<Vec<KepSor>, Hiba> {
     let szavak = normalizal_keresest(kereses);
     if szavak.is_empty() {
@@ -593,7 +606,8 @@ mod tesztek {
                  CREATE TABLE kepek (id INTEGER PRIMARY KEY, ut BLOB, mappa BLOB,
                      meret INTEGER, mtime_ns INTEGER, taken_at TEXT);
                  CREATE VIRTUAL TABLE kepek_keresesi_fts USING fts5(
-                     nev, caption_ini, keywords_ini, caption_iptc, keywords_iptc);
+                     nev, caption_ini, keywords_ini, caption_iptc, keywords_iptc,
+                     artist_file, copyright_file);
                  CREATE TABLE albumok_kereses (token TEXT PRIMARY KEY, nev TEXT);
                  CREATE TABLE kep_albumok (ut BLOB, token TEXT,
                      PRIMARY KEY (ut, token));",
@@ -608,6 +622,8 @@ mod tesztek {
             Option<&'static str>,
             Option<&'static str>,
             Option<&'static str>,
+            Option<&'static str>,
+            Option<&'static str>,
             &'static str,
         );
         let kepek: [ProbaKep; 3] = [
@@ -618,6 +634,8 @@ mod tesztek {
                 Some("víz,part"),
                 None,
                 None,
+                Some("diego delso"),
+                Some("cc by sa"),
                 "2024-07-15T10:00:00",
             ),
             (
@@ -627,6 +645,8 @@ mod tesztek {
                 None,
                 Some("Hegyi túra"),
                 Some("[\"csúcs\"]"),
+                None,
+                None,
                 "2023-01-02T10:00:00",
             ),
             (
@@ -636,10 +656,23 @@ mod tesztek {
                 None,
                 None,
                 None,
+                None,
+                None,
                 "2022-05-01T10:00:00",
             ),
         ];
-        for (id, ut, caption_ini, keywords_ini, caption_iptc, keywords_iptc, taken_at) in kepek {
+        for (
+            id,
+            ut,
+            caption_ini,
+            keywords_ini,
+            caption_iptc,
+            keywords_iptc,
+            artist_file,
+            copyright_file,
+            taken_at,
+        ) in kepek
+        {
             kapcsolat
                 .execute(
                     "INSERT INTO kepek VALUES (?1, ?2, ?3, 1, 1, ?4)",
@@ -653,14 +686,16 @@ mod tesztek {
                 .map_err(crate::lekerdezesi_hiba)?;
             kapcsolat
                 .execute(
-                    "INSERT INTO kepek_keresesi_fts (rowid, nev, caption_ini, keywords_ini, caption_iptc, keywords_iptc) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                    "INSERT INTO kepek_keresesi_fts (rowid, nev, caption_ini, keywords_ini, caption_iptc, keywords_iptc, artist_file, copyright_file) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
                     rusqlite::params![
                         id,
                         ut,
                         caption_ini,
                         keywords_ini,
                         caption_iptc,
-                        keywords_iptc
+                        keywords_iptc,
+                        artist_file,
+                        copyright_file
                     ],
                 )
                 .map_err(crate::lekerdezesi_hiba)?;
@@ -700,6 +735,13 @@ mod tesztek {
         assert!(talalat_nevek("tag:naplemente")?.is_empty());
         assert_eq!(talalat_nevek("2024")?, ["/m/a.jpg"]);
         assert_eq!(talalat_nevek("2024:07")?, ["/m/a.jpg"]);
+        assert_eq!(talalat_nevek("2024:07:15")?, ["/m/a.jpg"]);
+        assert_eq!(talalat_nevek("2024:07:1")?, ["/m/a.jpg"]);
+        assert_eq!(talalat_nevek("delso")?, ["/m/a.jpg"]);
+        assert_eq!(talalat_nevek("sa")?, ["/m/a.jpg"]);
+        // a címke: előtag nem szűkít a címkékre, a tag: továbbra is szűkít
+        assert_eq!(talalat_nevek("címke:naplemente")?, ["/m/a.jpg"]);
+        assert_eq!(talalat_nevek("címke:delso")?, ["/m/a.jpg"]);
         assert_eq!(talalat_nevek("2024 naplemente")?, ["/m/a.jpg"]);
         assert_eq!(talalat_nevek("nyaralás")?, ["/m/c.jpg"]);
         assert!(talalat_nevek("víz -naplemente")?.is_empty());
