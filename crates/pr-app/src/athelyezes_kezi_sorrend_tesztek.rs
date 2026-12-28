@@ -10,6 +10,10 @@ use slint::platform::Key;
 use slint::ComponentHandle;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
+
+#[path = "athelyezes_kezi_sorrend_kep_tesztek.rs"]
+mod kep;
+
 fn sor(mappa: &Path, nev: &str) -> IndexeltAdat {
     IndexeltAdat {
         ut: mappa.join(nev),
