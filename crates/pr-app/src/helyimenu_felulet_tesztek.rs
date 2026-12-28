@@ -5,6 +5,7 @@
 
 use std::cell::RefCell;
 use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use slint::platform::{PointerEventButton, WindowEvent};
@@ -703,8 +704,10 @@ fn album_nezetben_a_kep_menuje_az_album_teteleit_mutatja_a_modell_szerint() -> R
 mod mappa_szin;
 
 #[test]
-fn az_albumhoz_adas_es_kivetel_valodi_kattintassal_ini_t_ir() -> Result<(), String> {
-    use crate::felulet::albumtagsag_felulet::{ini_var, proba_kornyezet};
+fn az_albumhoz_adas_es_kivetel_valodi_kattintassal_kerest_kuld() -> Result<(), String> {
+    use crate::felulet::albumtagsag_felulet::proba_kornyezet;
+    use crate::felulet::racs_felulet::FeluletiEsemeny;
+    use crate::keptalca::felulet::TalcaEsemeny;
     let helyi = Helyi::uj()?;
     let almenut = |sorok: &[Rajzolt], azon: &str| -> Result<Vec<Rajzolt>, String> {
         helyi.sorra_kattint(sorok, azon)?;
@@ -713,7 +716,7 @@ fn az_albumhoz_adas_es_kivetel_valodi_kattintassal_ini_t_ir() -> Result<(), Stri
             .proba
             .panel_sorai(helyi.proba.tetel(sor.panel, sor.sor)?.almenu))
     };
-    proba_kornyezet(&helyi.proba.app)?;
+    drop(proba_kornyezet(&helyi.proba.app));
     helyi
         .proba
         .app
@@ -731,7 +734,10 @@ fn az_albumhoz_adas_es_kivetel_valodi_kattintassal_ini_t_ir() -> Result<(), Stri
         "az Új album szürke"
     );
     helyi.proba.billentyuzik("Esc")?;
-    let (alap, ini) = proba_kornyezet(&helyi.proba.app)?;
+    let be = proba_kornyezet(&helyi.proba.app);
+    let kepek: Vec<PathBuf> = ["a.jpg", "b.jpg"]
+        .map(|nev| Path::new("proba").join(nev))
+        .to_vec();
     let sorok = helyi.menut_nyit(kep_kozepe(0))?;
     let almenu = almenut(&sorok, "contextMenuAddToAlbum")?;
     let feliratok: Vec<&str> = almenu.iter().map(|r| r.felirat.as_str()).collect();
@@ -746,20 +752,13 @@ fn az_albumhoz_adas_es_kivetel_valodi_kattintassal_ini_t_ir() -> Result<(), Stri
             "Új album…"
         ]
     );
-    helyi.proba.billentyuzik("Esc")?;
-    helyi.proba.rajzoltak.borrow_mut().clear();
-    helyi
-        .proba
-        .app
-        .global::<HelyiMenuAllapot>()
-        .invoke_nezo_kerve(400.0, 300.0);
-    helyi.proba.rajz();
-    let panel = helyi.proba.app.global::<HelyiMenuAllapot>().get_panel();
-    let sorok = helyi.proba.panel_sorai(panel);
-    let almenu = almenut(&sorok, "viewerMenuAddToAlbum")?;
-    helyi.sorra_kattint(&almenu, "viewerMenuAddToAlbumItem_alb-nyar")?;
-    let szoveg = ini_var(&ini, &|s| s.matches("albums=alb-nyar").count() == 2)?;
-    assert_eq!(szoveg.matches("albums=alb-nyar").count(), 2, "{szoveg}");
+    helyi.sorra_kattint(&almenu, "contextMenuAddToAlbumItem_alb-nyar")?;
+    match be.try_recv() {
+        Ok(FeluletiEsemeny::Talca(TalcaEsemeny::AlbumhozAd(token, utak))) => {
+            assert_eq!((token.as_str(), &utak), ("alb-nyar", &kepek));
+        }
+        _ => return Err("nem ment ki a hozzáadás kérése".to_owned()),
+    }
     helyi.proba.app.set_aktiv_album("alb-nyar".into());
     let sorok = helyi.menut_nyit(kep_kozepe(0))?;
     helyi.sorra_kattint(&sorok, "contextMenuRemoveFromAlbum")?;
@@ -773,22 +772,18 @@ fn az_albumhoz_adas_es_kivetel_valodi_kattintassal_ini_t_ir() -> Result<(), Stri
         !helyi_allapot.get_album_kivetel_kerdes(),
         "a Mégse nem zárta az ablakot"
     );
-    assert!(std::fs::read_to_string(&ini)
-        .map_err(|h| h.to_string())?
-        .contains("albums="));
-    let sorok = helyi.menut_nyit(kep_kozepe(0))?;
-    helyi.sorra_kattint(&sorok, "contextMenuRemoveFromAlbum")?;
-    helyi.bal_kattint((486.0, 389.0));
-    let szoveg = ini_var(&ini, &|s| !s.contains("albums="))?;
-    assert!(
-        !szoveg.contains("albums=") && szoveg.matches("star=yes").count() == 2,
-        "{szoveg}"
-    );
-    helyi.proba.app.set_aktiv_album("]star".into());
-    let sorok = helyi.menut_nyit(kep_kozepe(0))?;
-    helyi.sorra_kattint(&sorok, "contextMenuRemoveFromAlbum")?;
-    helyi.bal_kattint((486.0, 389.0));
-    let szoveg = ini_var(&ini, &|s| !s.contains("star="))?;
-    assert!(!szoveg.contains("star="), "{szoveg}");
-    std::fs::remove_dir_all(&alap).map_err(|h| h.to_string())
+    assert!(be.try_recv().is_err(), "a Mégse is kivételt kért");
+    for token in ["alb-nyar", "]star"] {
+        helyi.proba.app.set_aktiv_album(token.into());
+        let sorok = helyi.menut_nyit(kep_kozepe(0))?;
+        helyi.sorra_kattint(&sorok, "contextMenuRemoveFromAlbum")?;
+        helyi.bal_kattint((486.0, 389.0));
+        match be.try_recv() {
+            Ok(FeluletiEsemeny::Talca(TalcaEsemeny::AlbumbolKivesz(kert, utak))) => {
+                assert_eq!((kert.as_str(), &utak), (token, &kepek));
+            }
+            _ => return Err(format!("{token}: nem ment ki a kivétel kérése")),
+        }
+    }
+    Ok(())
 }

@@ -55,6 +55,8 @@ pub(crate) enum TalcaEsemeny {
     Csillag,
     /// A képek a megadott albumba.
     AlbumhozAd(String, Vec<PathBuf>),
+    /// A képek kikerülnek a megadott albumból (#990).
+    AlbumbolKivesz(String, Vec<PathBuf>),
     /// Új album a rács kijelölt képeivel.
     UjAlbum,
     /// Új album a kép helyi menüjéből, a kijelölt vagy a nézett képpel (#990).
@@ -63,6 +65,8 @@ pub(crate) enum TalcaEsemeny {
     Athelyezes(Vec<PathBuf>, PathBuf),
     /// Az albumba írás vége: a token, a képek és a hiba.
     AlbumKesz(String, Vec<PathBuf>, Result<(), String>),
+    /// A kivétel vége: a token, a képek és a hiba.
+    AlbumbolKiveve(String, Vec<PathBuf>, Result<(), String>),
     /// A csillagok írása elkészült: az érintett mappák és a hiba.
     CsillagKesz(Vec<PathBuf>, Result<(), String>),
 }

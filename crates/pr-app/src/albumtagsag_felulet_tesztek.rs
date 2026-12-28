@@ -177,17 +177,53 @@ fn az_uj_album_a_racs_menujebol_a_kijelolt_kepekkel_jon_letre() -> Result<(), St
         );
     }
     assert!(!szoveg.contains("[c.jpg]"), "{szoveg}");
+    let tagok = |proba: &Proba| {
+        let oldalsav = proba.kezelo.oldalsav_kezelo.borrow();
+        let albumok = oldalsav.albumok.albumlista.albumok();
+        let sor = albumok.iter().find(|sor| sor.token() == token);
+        sor.map_or(0, |sor| sor.tagok().len())
+    };
     var(&mut k.proba, "az album két képpel", |proba| {
-        proba
-            .kezelo
-            .oldalsav_kezelo
-            .borrow()
-            .albumok
-            .albumlista
-            .albumok()
-            .iter()
-            .any(|sor| sor.token() == token && sor.tagok().len() == 2)
+        tagok(proba) == 2
+    })?;
+
+    // a nyitott albumból kivett kép a rácsból és az album sorából is azonnal eltűnik
+    lep(&mut k.proba);
+    k.kijelol(&[0])?;
+    assert_eq!(k.proba.app.get_aktiv_album().as_str(), token);
+    k.kep_menuje(0)?;
+    tetelre(&mut k.proba, "contextMenuRemoveFromAlbum")?;
+    bal(&mut k.proba, KIVETEL_GOMB);
+    let b = k.fajlok[1].clone();
+    var(&mut k.proba, "a kivett kép eltűnik", |proba| {
+        let allapot = proba.kezelo.allapot.borrow();
+        tagok(proba) == 1 && allapot.fotok.iter().map(|foto| &foto.ut).eq([&b])
     })
+}
+
+/// A PicasaPy az elsőként kijelölt kép dátumából indul (`rows[0]`), nem a rács első képéből.
+#[test]
+fn az_uj_album_datuma_az_elsokent_kijelolt_kepe() -> Result<(), String> {
+    let mut k = Kornyezet::uj(None)?;
+    let adatok = [(0, "2024-07-15T12:00:00"), (1, "2021-03-09T12:00:00")].map(|(hely, ido)| {
+        let adat = AllapotAdat {
+            felveteli_ido: Some(ido.to_owned()),
+            ..AllapotAdat::default()
+        };
+        (k.fajlok[hely].clone().into_os_string(), adat)
+    });
+    k.proba
+        .kezelo
+        .allapot
+        .borrow_mut()
+        .felirat_adatok_beallit(adatok.into());
+    k.kijelol(&[7, 6])?;
+    k.kep_menuje(6)?;
+    albumtetelre(&mut k.proba, "contextMenu", "NewAlbum")?;
+    album_ablakra_var(&mut k.proba)?;
+    let datum = k.proba.app.global::<UjMappaAllapot>().get_datum();
+    assert_eq!(datum.as_str(), "2021. 03. 09.");
+    Ok(())
 }
 
 #[test]
@@ -214,7 +250,6 @@ fn az_uj_album_a_nezobol_a_nezett_keppel_jon_letre() -> Result<(), String> {
 #[test]
 fn meglevo_albumhoz_a_racsbol_a_kijeloles_a_nezobol_a_nezett_kep_kerul() -> Result<(), String> {
     let mut k = Kornyezet::uj(None)?;
-    k.ini_ir(&[])?;
     let tetel = format!("AddToAlbumItem_{TOKEN}");
     let sor = format!("albums={TOKEN}");
     k.kijelol(&[6, 7])?;
@@ -227,6 +262,9 @@ fn meglevo_albumhoz_a_racsbol_a_kijeloles_a_nezobol_a_nezett_kep_kerul() -> Resu
     let szoveg = k.ini();
     assert!(szakasz(&szoveg, "a.jpg").contains(&sor), "{szoveg}");
     assert!(szakasz(&szoveg, "b.jpg").contains(&sor), "{szoveg}");
+
+    // az album listabeli neve nem kerül a definíció nélküli mappába (PicasaPy)
+    assert!(!szoveg.contains("name="), "{szoveg}");
 
     // a nézőben a látott kép a cél, nem a rács kijelölése
     k.nezo_menuje(8);
@@ -248,7 +286,7 @@ fn a_ne_kerdezze_meg_ujra_elmenti_a_beallitast_es_tobbet_nem_kerdez() -> Result<
     let sor = format!("albums={TOKEN}");
 
     // „Nem”: nem vesz ki, a bejelölt jelölő sem mentődik
-    k.kivetelt_ker(&[6])?;
+    k.kivetelt_ker(&[7])?;
     assert!(k.kerdez(), "a kivétel nem kért megerősítést");
     bal(&mut k.proba, JELOLO);
     bal(&mut k.proba, NEM_GOMB);
@@ -266,6 +304,8 @@ fn a_ne_kerdezze_meg_ujra_elmenti_a_beallitast_es_tobbet_nem_kerdez() -> Result<
     })?;
     iro.kivar();
     assert_eq!(mentett().as_deref(), Some("true"));
+    // az írások sorban mennek: egy tévesen elindult kivétel a „Nem” után már kiíródott volna
+    assert!(szakasz(&k.ini(), "b.jpg").contains(&sor));
 
     // a következő kivétel már nem kérdez
     k.kivetelt_ker(&[7])?;
@@ -317,7 +357,7 @@ fn az_irasi_hiba_a_hibasavon_latszik() -> Result<(), String> {
                 .app
                 .global::<HibasavAllapot>()
                 .get_szoveg()
-                .starts_with("Az albumtagság írása nem sikerült: ")
+                .starts_with("Albumhoz adás sikertelen: ")
         })
     });
     #[cfg(unix)]

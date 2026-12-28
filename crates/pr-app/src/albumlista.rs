@@ -158,6 +158,14 @@ impl AlbumLista {
         }
     }
 
+    /// Az albumból kivett képek az újraolvasásig sem látszanak a listában (#990).
+    pub(crate) fn tagokat_levesz(&mut self, azonosito: &str, utak: &[PathBuf]) {
+        if let Some(sor) = self.albumok.iter_mut().find(|sor| sor.token == azonosito) {
+            let kivett: HashSet<&PathBuf> = utak.iter().collect();
+            sor.tagok.retain(|ut| !kivett.contains(ut));
+        }
+    }
+
     /// Az új üres album sora a többi album közé kerül, a neve szerinti
     /// helyre (#602). A lista új olvasása is ezt a helyet adja.
     pub(crate) fn uj_ures_album(&mut self, azonosito: String, nev: Option<String>) {

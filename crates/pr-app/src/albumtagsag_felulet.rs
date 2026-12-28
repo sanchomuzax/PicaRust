@@ -1,9 +1,8 @@
 //! A kép helyi menüjének albumtagsága (#990): felvétel meglévő albumba és kivétel a
-//! nyitott albumból, a PicasaPy útja szerint. Az írás háttérszálon,
-//! mappánként egy ini fájl frissítésével történik.
+//! nyitott albumból, a PicasaPy útja szerint. Az írást a képtálca közös, sorrendtartó írója
+//! végzi (`racs_felulet_talca`).
 
 use std::cell::RefCell;
-use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::mpsc::Sender;
@@ -13,9 +12,10 @@ use slint::{ComponentHandle, Model};
 use super::racs_felulet::FeluletiEsemeny;
 use crate::beallitas_tar::{BeallitasIro, KULCS_ALBUM_KIVETEL_KIHAGYASA};
 use crate::felulet_generalt::BeallitasokAllapot;
+use crate::keptalca::felulet::TalcaEsemeny;
 use crate::mappalista_nezet::TaroltErtek;
 use crate::racsmodell::Allapot;
-use crate::{naplo, AppWindow, HelyiMenuAllapot};
+use crate::{AppWindow, HelyiMenuAllapot};
 
 struct Bekotes {
     allapot: Rc<RefCell<Allapot>>,
@@ -55,7 +55,7 @@ pub(crate) fn bekot(
                     if kihagy {
                         ne_kerdezzen_tobbet(&app);
                     }
-                    indit(utak, token, Vec::new(), false);
+                    kuld(TalcaEsemeny::AlbumbolKivesz(token, utak));
                 }
             }
         });
@@ -101,22 +101,20 @@ fn celkepek(app: &AppWindow) -> Vec<PathBuf> {
     })
 }
 
+/// Felvétel meglévő albumba a tálca „Albumhoz adás” útján: az index függő rekordja, a más
+/// mappákban ismert mezők és a kilépéskor bevárt írás ott már megvan.
 pub(crate) fn hozzaad(app: &AppWindow, token: &str) {
-    let nev = app
-        .get_albumok()
-        .iter()
-        .find(|album| album.token == token)
-        .map(|album| album.nev.to_string())
-        .unwrap_or_default();
-    if nev.is_empty() {
-        return;
+    if app.get_albumok().iter().any(|album| album.token == token) {
+        kuld(TalcaEsemeny::AlbumhozAd(token.to_owned(), celkepek(app)));
     }
-    indit(
-        celkepek(app),
-        token.to_owned(),
-        vec![("name".into(), nev)],
-        true,
-    );
+}
+
+fn kuld(esemeny: TalcaEsemeny) {
+    BEKOTES.with(|b| {
+        if let Some(bekotes) = &*b.borrow() {
+            let _ = bekotes.ki.send(FeluletiEsemeny::Talca(esemeny));
+        }
+    });
 }
 
 pub(crate) fn kivesz(app: &AppWindow) {
@@ -129,7 +127,7 @@ pub(crate) fn kivesz(app: &AppWindow) {
         .global::<BeallitasokAllapot>()
         .get_album_kivetel_kerdes_nelkul()
     {
-        indit(utak, token, Vec::new(), false);
+        kuld(TalcaEsemeny::AlbumbolKivesz(token, utak));
         return;
     }
     let (szoveg, gomb) = if utak.len() == 1 {
@@ -157,102 +155,21 @@ pub(crate) fn kivesz(app: &AppWindow) {
     helyi.set_album_kivetel_kerdes(true);
 }
 
-fn indit(utak: Vec<PathBuf>, token: String, mut adatok: Vec<(String, String)>, hozzaadas: bool) {
-    if utak.is_empty() || token.is_empty() {
-        return;
-    }
-    let mut mappak: BTreeMap<PathBuf, Vec<String>> = BTreeMap::new();
-    for ut in &utak {
-        if let (Some(mappa), Some(kep)) = (ut.parent(), ut.file_name().and_then(|n| n.to_str())) {
-            mappak
-                .entry(mappa.to_path_buf())
-                .or_default()
-                .push(kep.to_owned());
-        }
-    }
-    BEKOTES.with(|bekotes| {
-        let bekotes = bekotes.borrow();
-        let Some(bekotes) = &*bekotes else { return };
-        let ki = bekotes.ki.clone();
-        std::thread::spawn(move || {
-            if hozzaadas {
-                for mappa in mappak.keys() {
-                    let Ok(nyers) = std::fs::read(mappa.join(".picasa.ini")) else {
-                        continue;
-                    };
-                    let Ok(dokumentum) = pr_ini::IniDocument::parse(&nyers) else {
-                        continue;
-                    };
-                    for album in pr_ini::mezok::albums(&dokumentum).filter(|a| a.token == token) {
-                        for (kulcs, ertek) in [
-                            ("name", album.name),
-                            ("date", album.date),
-                            ("location", album.location),
-                            ("description", album.description),
-                        ] {
-                            if let Some(ertek) = ertek.filter(|v| !v.trim().is_empty()) {
-                                if !adatok.iter().any(|(k, _)| k == kulcs) {
-                                    adatok.push((kulcs.into(), ertek.into()));
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            let adatok: Vec<(&str, &str)> = adatok
-                .iter()
-                .map(|(k, v)| (k.as_str(), v.as_str()))
-                .collect();
-            for (mappa, kepek) in mappak {
-                let ini = mappa.join(".picasa.ini");
-                let eredmeny = pr_ini::iras::dokumentum_frissit(&ini, true, |dokumentum| {
-                    let mut uj = dokumentum.clone();
-                    for kep in &kepek {
-                        uj = if hozzaadas {
-                            uj.albumhoz_adva(kep, &token, &adatok)?
-                        } else {
-                            uj.albumbol_kiveve(kep, &token)?
-                        };
-                    }
-                    Ok(uj)
-                });
-                match eredmeny {
-                    Ok(_) => {
-                        let _ = ki.send(FeluletiEsemeny::MappaUjraolvasas(mappa));
-                    }
-                    Err(hiba) => {
-                        let uzenet = format!("Az albumtagság írása nem sikerült: {hiba}");
-                        naplo(&uzenet);
-                        let _ = ki.send(FeluletiEsemeny::MappaRendezesHiba(uzenet));
-                    }
-                }
-            }
-        });
-    });
-}
-
-/// A kattintásos próba környezete: egy kép a mappában, egy meglévő album, bekötött kezelő.
+/// A kattintásos próba környezete: két kijelölt kép, egy meglévő album, bekötött kezelő; a
+/// kérések a visszaadott csatornára érkeznek.
 #[cfg(test)]
-pub(crate) fn proba_kornyezet(app: &AppWindow) -> Result<(PathBuf, PathBuf), String> {
-    let alap = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../.tmp")
-        .join(format!("pr-990-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&alap);
-    std::fs::create_dir_all(&alap).map_err(|h| h.to_string())?;
-    let ini = alap.join(".picasa.ini");
-    std::fs::write(&ini, "[.album:alb-nyar]\nname=Nyár\ntoken=alb-nyar\ndate=2026\n[a.jpg]\nstar=yes\n[b.jpg]\nstar=yes\n")
-        .map_err(|h| h.to_string())?;
+pub(crate) fn proba_kornyezet(app: &AppWindow) -> std::sync::mpsc::Receiver<FeluletiEsemeny> {
     let mut allapot = Allapot::uj(4, std::sync::Arc::new(crate::feladat::Sorban::uj()));
     allapot.fotok = ["a.jpg", "b.jpg"]
         .into_iter()
         .map(|nev| crate::tipusok::Foto {
-            ut: alap.join(nev),
+            ut: PathBuf::from("proba").join(nev),
             meret: 1,
             mtime_ns: 0,
         })
         .collect();
     allapot.kijeloles_frissit(&[0, 1]);
-    let (ki, _be) = std::sync::mpsc::channel();
+    let (ki, be) = std::sync::mpsc::channel();
     bekot(app, Rc::new(RefCell::new(allapot)), ki, None);
     app.set_albumok(slint::ModelRc::new(slint::VecModel::from(vec![
         crate::AlbumElem {
@@ -263,21 +180,5 @@ pub(crate) fn proba_kornyezet(app: &AppWindow) -> Result<(PathBuf, PathBuf), Str
             mutat_darab: true,
         },
     ])));
-    Ok((alap, ini))
-}
-
-/// Vár, amíg az ini szövege a feltételt teljesíti, legfeljebb öt másodpercig.
-#[cfg(test)]
-pub(crate) fn ini_var(
-    ini: &std::path::Path,
-    feltetel: &dyn Fn(&str) -> bool,
-) -> Result<String, String> {
-    for _ in 0..100 {
-        let szoveg = std::fs::read_to_string(ini).map_err(|h| h.to_string())?;
-        if feltetel(&szoveg) {
-            return Ok(szoveg);
-        }
-        std::thread::sleep(std::time::Duration::from_millis(50));
-    }
-    std::fs::read_to_string(ini).map_err(|h| h.to_string())
+    be
 }
