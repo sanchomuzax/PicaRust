@@ -13,7 +13,7 @@ use crate::beallitas_tar::{self, BeallitasIro};
 use crate::kepernyokep::{kepek_osszevetese, picasapy_referencia_fajl};
 use crate::{AlbumElem, HelyiMenuAllapot, UjMappaAllapot};
 
-/// Az album a próbaképtár inijében és az albumlistában.
+/// Az album a próbaképtár ini-fájljában és az albumlistában.
 const TOKEN: &str = "alb-proba";
 /// A megerősítő ablak (PicasaPy `removeFromAlbumDialog`, 332x140 az 1000x680-as ablak közepén).
 const JELOLO: (f32, f32) = (350.0, 348.0);
