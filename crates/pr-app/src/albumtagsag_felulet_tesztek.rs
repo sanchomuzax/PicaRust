@@ -328,6 +328,7 @@ fn nezo_albumbol_kivetel(ut: &str) -> Result<(), String> {
     match ut {
         "viewerMenuDelete" => {
             jobb(&mut k.proba, NEZO_KOZEP);
+            assert_eq!(nezo_torles_felirata(&k)?, "Eltávolítás az albumból");
             tetelre(&mut k.proba, ut)?;
         }
         "Ctrl+Delete" => modositott_billentyu(&mut k.proba, Key::Delete, Key::Control),
@@ -352,6 +353,27 @@ fn nezo_albumbol_kivetel(ut: &str) -> Result<(), String> {
         k.fajlok[0].exists(),
         "{ut}: a művelet lemezről törölte a képet"
     );
+    Ok(())
+}
+
+/// A néző menüjének törlő tétele a mostani felirattal.
+fn nezo_torles_felirata(k: &Kornyezet) -> Result<String, String> {
+    let panelek = k.proba.app.global::<crate::MenuAllapot>().get_panelek();
+    let felirat = panelek.iter().find_map(|panel| {
+        panel
+            .tetelek
+            .iter()
+            .find(|tetel| tetel.azonosito == "viewerMenuDelete")
+            .map(|tetel| tetel.felirat.to_string())
+    });
+    felirat.ok_or_else(|| "nincs törlő tétel a néző menüjében".to_owned())
+}
+
+#[test]
+fn mappa_nezetben_a_nezo_torlo_tetele_lemezrol_torlest_ir() -> Result<(), String> {
+    let mut k = Kornyezet::uj(None)?;
+    k.nezo_menuje(6);
+    assert_eq!(nezo_torles_felirata(&k)?, "Törlés lemezről");
     Ok(())
 }
 
@@ -417,8 +439,15 @@ fn csillagozott_albumbol_kivetel_a_feluleten_azonnal_leveszi_a_csillagot() -> Re
     std::fs::write(k.mappa()?.join(".picasa.ini"), "[a.jpg]\r\nstar=yes\r\n")
         .map_err(|hiba| hiba.to_string())?;
     k.kijelol(&[6])?;
+    if !k.proba.kezelo.allapot.borrow().csillag_e(&ut) {
+        k.proba.kezelo.allapot.borrow_mut().csillag_kapcsol(&ut);
+    }
     k.proba.app.set_aktiv_album("]star".into());
     k.kep_menuje(6)?;
+    assert!(
+        k.proba.kezelo.allapot.borrow().csillag_e(&ut),
+        "a kivétel előtt a rács csillagosnak mutatja a képet"
+    );
     tetelre(&mut k.proba, "contextMenuRemoveFromAlbum")?;
     bal(&mut k.proba, KIVETEL_GOMB);
     var(&mut k.proba, "a csillagkulcs törlődik", |_| {
