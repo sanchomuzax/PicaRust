@@ -290,11 +290,11 @@ fn leiras_kattintassal_gepelessel_es_enterrel_elmentodik_esc_elveti() -> Result<
         let nyers_esc = fs::read_to_string(&ini_ut).map_err(|h| h.to_string())?;
         assert!(!nyers_esc.contains("description="));
 
-        // Esc után a könyvtári Ctrl+A ismét működik, majd Esc-kel törölve kattintás + Enter ment.
+        // Esc után a könyvtári Ctrl+A ismét működik, a kijelölést az Esc nem törli (PicasaPy).
         ctrl_a(&mut proba);
-        assert_eq!(proba.kijelolt(), vec![0]);
         billentyu(&mut proba, Key::Escape);
-        assert!(proba.kijelolt().is_empty());
+        assert_eq!(proba.kijelolt(), vec![0]);
+        proba.kijeloles_nelkul();
 
         proba.kattint(leiras_x, leiras_y, &[]);
         let szoveg = format!("Mentett {magassag}");
@@ -755,7 +755,7 @@ fn a_csillag_gomb_a_kijelolesi_csoport_csillagosait_jeloli_ki_nem_a_megnyomott_f
     assert_eq!(kijelolt_utak(&proba), vec![b1.clone()]);
 
     // 3) a kijelölés törlése után a mostani mappa még a 2.: az 1. fejléc gombja ugyanazt adja
-    billentyu(&mut proba, Key::Escape);
+    proba.kijeloles_nelkul();
     assert!(proba.kijelolt().is_empty());
     csillag_nyomas(&mut proba, 0);
     assert_eq!(kijelolt_utak(&proba), vec![b1]);
