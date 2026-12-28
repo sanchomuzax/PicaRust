@@ -31,6 +31,8 @@ pub(crate) mod elso_inditas_felulet;
 #[path = "kereses_felulet.rs"]
 pub(crate) mod kereses_felulet;
 use kereses_felulet::KeresesKezelo;
+#[path = "albumtagsag_felulet.rs"]
+pub(crate) mod albumtagsag_felulet;
 #[path = "allapotsor.rs"]
 mod allapotsor;
 #[path = "athelyezes_felulet.rs"]
@@ -172,6 +174,9 @@ impl Kezelo {
             Vec::new(),
             iro,
         )));
+        oldalsav_kezelo
+            .borrow_mut()
+            .gyujtemeny_gyorstar_beallit(gyorstar.clone());
         oldalsav_kezelo.borrow().kot_app(app);
         oldalsav_kezelo
             .borrow_mut()
@@ -181,6 +186,8 @@ impl Kezelo {
             crate::diavetites_felulet::bekot(app, &allapot, Some(&oldalsav_kezelo), &eredmeny_ki);
         let kereses = KeresesKezelo::uj(app, Rc::clone(&allapot), Rc::clone(&modell));
         let leiras_iro = munkasok::LeirasIro::indit(eredmeny_ki.clone());
+        let iro = oldalsav_kezelo.borrow().iro.clone();
+        albumtagsag_felulet::bekot(app, Rc::clone(&allapot), felulet_ki.clone(), iro);
         let importalas = importalas_felulet::ImportalasKezelo::uj(
             app,
             gyoker.clone(),
@@ -702,6 +709,13 @@ fn visszahivasok(
         (szerkeszto, szerkeszto_munkas.clone(), iro.clone()),
     );
     crate::mentes_eredeti_felulet::bekot(app, allapot, (iro, szerkeszto_munkas, felulet_ki.clone()))
+}
+
+#[cfg(test)]
+impl Kezelo {
+    pub(crate) fn teszt_feluleti_esemeny(&self) -> Option<FeluletiEsemeny> {
+        self.felulet_be.try_recv().ok()
+    }
 }
 
 #[cfg(test)]

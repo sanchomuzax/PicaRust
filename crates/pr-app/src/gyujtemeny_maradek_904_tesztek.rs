@@ -47,25 +47,24 @@ fn lecsendesit(p: &mut Proba) {
 }
 
 #[test]
-fn gyujtemeny_904m_irhatatlan_mappa_elrejtese_nem_tunteti_el() -> Eredmeny904 {
+fn gyujtemeny_904m_irhatatlan_mappa_elrejtese_azonnal_rejti_a_mappat() -> Eredmeny904 {
     let gyoker = keptar("904m-irhatatlan", [None, None])?;
     let gyorstar = TesztGyorstar::uj("904m-irhatatlan-adat")?;
     let mut proba = Proba::indit(&gyoker.0, &gyorstar.0)?;
     proba.var("a két kép", |p| p.lathato() == 2)?;
-    // a `.picasa.ini` helyén mappa áll: a rejtés nem írható le
-    std::fs::create_dir(gyoker.0.join("2026-nyar").join(".picasa.ini"))
-        .map_err(|h| h.to_string())?;
-
-    for utvonal in [
-        &["Mappa elrejtése"][..],
-        &[ATHELYEZES, "Rejtett mappák"][..],
+    for (mappa, utvonal, lista, kepek) in [
+        ("2026-nyar", &["Mappa elrejtése"][..], vec!["2025-tel"], 1),
+        ("2025-tel", &[ATHELYEZES, "Rejtett mappák"][..], vec![], 0),
     ] {
+        // a `.picasa.ini` helyén mappa áll: a lemezre írás hibázik
+        std::fs::create_dir(gyoker.0.join(mappa).join(".picasa.ini")).map_err(|h| h.to_string())?;
         proba.app.global::<HibasavAllapot>().set_szoveg("".into());
-        proba.menubol("folder", "2026-nyar", utvonal)?;
-        proba.var("a hibaüzenet", |p| hibasav(p).contains("2026-nyar"))?;
+        proba.menubol("folder", mappa, utvonal)?;
+        proba.var("a hibaüzenet", |p| hibasav(p).contains(mappa))?;
         lecsendesit(&mut proba);
-        assert_eq!(proba.lista(), ["2025-tel", "2026-nyar"], "{utvonal:?}");
-        assert_eq!(proba.lathato(), 2, "{utvonal:?}");
+        assert_eq!(proba.lista(), lista, "{utvonal:?}");
+        assert_eq!(proba.lathato(), kepek, "{utvonal:?}");
+        assert!(gyoker.0.join(mappa).join("kep.jpg").is_file());
     }
     Ok(())
 }

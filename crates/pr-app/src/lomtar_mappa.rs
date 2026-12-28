@@ -60,6 +60,15 @@ fn ellenoriz(ut: &Path) -> Result<(), MappaHiba> {
     }
 }
 
+#[cfg(any(windows, test))]
+fn utolagos_olvasasi_hiba(hiba: io::Error, shell_sikeres: bool) -> Option<MappaHiba> {
+    if hiba.kind() == io::ErrorKind::NotFound && shell_sikeres {
+        None
+    } else {
+        Some(MappaHiba::Nem(hiba.to_string()))
+    }
+}
+
 fn mappa_kukaba_mozgatassal(
     ut: &Path,
     kuka: &Path,
@@ -90,8 +99,23 @@ fn lomtarba_eredmenyt_ellenoriz(
     elemek_elotte: &[PathBuf],
     eredmeny: Result<(), String>,
 ) -> Result<Option<PathBuf>, MappaHiba> {
-    if fs::symlink_metadata(ut).is_err() {
-        return Ok(None);
+    let mappa_adat = match fs::symlink_metadata(ut) {
+        Ok(adat) => adat,
+        Err(hiba) => {
+            // a Shell saját hibája az ok, az eltűnt mappa olvasási hibája csak a következménye
+            return match utolagos_olvasasi_hiba(hiba, eredmeny.is_ok()) {
+                None => Ok(None),
+                Some(olvasasi) => Err(eredmeny.err().map_or(olvasasi, MappaHiba::Nem)),
+            };
+        }
+    };
+    if !mappa_adat.is_dir() {
+        return match eredmeny {
+            Err(hiba) => Err(MappaHiba::Nem(hiba)),
+            Ok(()) => Err(MappaHiba::Nem(
+                "a Windows Shell sikeres választ adott, de a mappa nem maradt mappa".to_owned(),
+            )),
+        };
     }
     let reszben_eltunt = elemek_elotte.iter().any(|elem| {
         fs::symlink_metadata(elem).is_err_and(|hiba| hiba.kind() == io::ErrorKind::NotFound)

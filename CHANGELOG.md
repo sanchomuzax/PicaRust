@@ -6,6 +6,11 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.132.0] - 2026-12-28
+
+- A képek és videók másolása, kivágása és beillesztése, valamint a képen tárolt szöveg másolása és beillesztése a PicaRustban a menüből és billentyűvel is működik; a néző Másolása a megjelenített képet teszi a vágólapra, videónál a fájlt (#988).
+- A kép a helyi menüből, a rácsban és a nézőben is, albumhoz adható vagy új albumba tehető, album-nézetben pedig kivehető belőle; a kivétel előtti kérdés kikapcsolható. (#990)
+
 ## [0.131.0] - 2026-12-28
 
 - A képszerkesztő előnézetének hibája és a szerkesztések olvasási hibája ablakban szól, a megtelt lemez nem írásvédett mappaként jelenik meg. (#931)

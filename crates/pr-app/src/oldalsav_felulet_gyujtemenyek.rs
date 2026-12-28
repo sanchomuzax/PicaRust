@@ -46,7 +46,9 @@ pub(crate) enum GyujtemenyEsemeny {
 #[derive(Default)]
 pub(super) struct GyujtemenyKezeles {
     felulet_ki: Option<Sender<FeluletiEsemeny>>,
-    /// Az első íráskor indul.
+    /// Az író innen tölti és próbálja újra az INI-írás miatt függő rejtéseket.
+    gyorstar: Option<PathBuf>,
+    /// A bekötéskor indul, hogy a függő rejtés már az induláskor újrapróbálható legyen.
     iro: Option<GyujtemenyIro>,
     /// A nyitott párbeszéd tárgya: új gyűjteménynél a mappa, különben a gyűjtemény neve.
     cel: String,
@@ -105,7 +107,14 @@ pub(super) fn bekot(
     felulet_ki: &Sender<FeluletiEsemeny>,
 ) {
     bekot_szakaszok(app, a, kezelo, felulet_ki);
-    kezelo.borrow_mut().gyujtemeny.felulet_ki = Some(felulet_ki.clone());
+    {
+        let mut kezelo = kezelo.borrow_mut();
+        kezelo.gyujtemeny.felulet_ki = Some(felulet_ki.clone());
+        kezelo.gyujtemeny.iro = Some(GyujtemenyIro::indit(
+            felulet_ki.clone(),
+            kezelo.gyujtemeny.gyorstar.clone(),
+        ));
+    }
     let allapot = app.global::<GyujtemenyAllapot>();
     allapot.on_ures(|nev| nev.trim().is_empty());
     let (gyenge, ok) = (app.as_weak(), Rc::clone(kezelo));
@@ -165,6 +174,10 @@ impl super::super::Kezelo {
 }
 
 impl OldalsavKezelo {
+    pub(crate) fn gyujtemeny_gyorstar_beallit(&mut self, gyorstar: Option<PathBuf>) {
+        self.gyujtemeny.gyorstar = gyorstar;
+    }
+
     /// A tárolt definíciók, az elhallgatott kérdések és az Egyebek állapota induláskor.
     pub(super) fn gyujtemenyeket_betolt(&mut self, app: &AppWindow, tarolt: &TaroltGyujtemenyek) {
         let definiciok = tarolt.sajat.as_deref().unwrap_or("");
@@ -282,7 +295,35 @@ impl OldalsavKezelo {
             false => MAPPAK_A_LEMEZEN,
         };
         app.global::<GyujtemenyAllapot>().set_hiba("".into());
+        if rejt {
+            self.azonnal_elrejt(app, std::slice::from_ref(&mappa));
+        }
         self.besorolast_kuld(vec![mappa], Some(uj.to_owned()), Utana::Semmi);
+    }
+
+    /// A mappák a lemezre írás eredményétől függetlenül elrejtve látszanak (#942).
+    fn azonnal_elrejt(&mut self, app: &AppWindow, mappak: &[String]) {
+        for sor in &mut self.nezet_sorok {
+            if mappak.contains(&sor.ut) {
+                sor.kategoria = Some(HIDDEN_FOLDERS_CATEGORY.to_owned());
+            }
+        }
+        let mut uj_rejtettek = self.rejtett_mappak.clone();
+        uj_rejtettek.extend(mappak.iter().map(PathBuf::from));
+        self.aktiv_elrejtesnel(&uj_rejtettek);
+        self.rejtett_mappak = uj_rejtettek;
+        self.frissit_adatok();
+        self.szinkronizal(app);
+        self.rejtetteket_kuld();
+    }
+
+    fn rejtetteket_kuld(&self) {
+        if let Some(ki) = &self.gyujtemeny.felulet_ki {
+            let mappak = self.rejtett_mappak.iter().cloned().collect();
+            drop(ki.send(FeluletiEsemeny::Mappa(
+                crate::mappa_muveletek::MappaEsemeny::RejtettMappak(mappak),
+            )));
+        }
     }
 
     /// A rácsból kért mappa-menü célja: a fejléc az útvonalát adja, az üres terület üreset, és
@@ -560,14 +601,19 @@ impl OldalsavKezelo {
             return;
         };
         self.gyujtemeny.kovetes.iras_indul();
-        self.gyujtemeny
-            .iro
-            .get_or_insert_with(|| GyujtemenyIro::indit(felulet_ki.clone()))
-            .kuld(Besorolas {
+        if self.gyujtemeny.iro.is_none() {
+            self.gyujtemeny.iro = Some(GyujtemenyIro::indit(
+                felulet_ki.clone(),
+                self.gyujtemeny.gyorstar.clone(),
+            ));
+        }
+        if let Some(iro) = &self.gyujtemeny.iro {
+            iro.kuld(Besorolas {
                 mappak,
                 kategoria,
                 utana,
             });
+        }
     }
 
     /// A háttérszál végzett: csak a lemezre került mappák kapnak új besorolást. Igaz, ha a
@@ -586,6 +632,32 @@ impl OldalsavKezelo {
             crate::naplo(&format!("gyujtemeny-besorolasi hiba: {hiba}"));
             app.global::<HibasavAllapot>()
                 .set_szoveg(hiba.as_str().into());
+        }
+        if !eredmeny.sikertelen.is_empty() {
+            match eredmeny.kategoria.as_deref() {
+                // a PicasaPy `ini_pending` útja: a rejtés a felületen azonnali
+                Some(HIDDEN_FOLDERS_CATEGORY) => self.azonnal_elrejt(app, &eredmeny.sikertelen),
+                // a sikertelen megjelenítés után a rejtett mappa rejtett marad; a látható mappa
+                // (gyűjtemény törlése, áthelyezés) az írási hibától nem tűnhet el
+                Some(MAPPAK_A_LEMEZEN) => {
+                    let rejtett = |ut: &&String| {
+                        self.nezet_sorok.iter().any(|sor| {
+                            let kategoria = sor.kategoria.as_deref();
+                            sor.ut == **ut
+                                && kategoria.is_some_and(gyujtemeny_lista::rejtett_besorolas)
+                        })
+                    };
+                    let maradnak: Vec<PathBuf> = eredmeny
+                        .sikertelen
+                        .iter()
+                        .filter(rejtett)
+                        .map(PathBuf::from)
+                        .collect();
+                    self.rejtett_mappak.extend(maradnak);
+                    self.rejtetteket_kuld();
+                }
+                _ => {}
+            }
         }
         if eredmeny.sikeres.is_empty() && eredmeny.rejtve_maradt.is_empty() {
             return false;

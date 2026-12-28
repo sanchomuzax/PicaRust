@@ -65,9 +65,42 @@ fn mappa_torles_942_az_elerhetetlen_mappa_frissitese_nem_torol_a_programbol() ->
     Ok(())
 }
 
-/// A lecsatolt meghajtón ülő, nem létező gyökér képei a főmenü frissítése után is megmaradnak.
+/// A valóban kiürült, elérhető mappa nem maradhat nulla képes sorral az oldalsávon.
 #[test]
-fn mappa_torles_942_a_lecsatolt_gyoker_a_fomenu_frissiteseben_megmarad() -> Eredmeny942 {
+fn mappa_torles_942_az_ures_mappa_frissitese_eltavolitja_a_nullakepes_sort() -> Eredmeny942 {
+    let gyoker = keptar("942-ures-mappa", &["2025-tel", "2026-nyar"])?;
+    let gyorstar = TesztGyorstar::uj("942-ures-mappa-adat")?;
+    let kuka = TesztGyorstar::uj("942-ures-mappa-kuka")?;
+    let mappa = gyoker.0.join("2025-tel");
+    let kep = mappa.join("kep.jpg");
+    let mut proba = Proba::indit(&gyoker.0, &gyorstar.0, &kuka.0, 2)?;
+    proba.var("a két kép", |p| p.lathato() == 2)?;
+    proba.kezelo.figyelo_olvasas.figyelo_leallit();
+    proba.valaszd_a_mappat("2025-tel")?;
+    std::fs::remove_file(&kep).map_err(hibaszoveg)?;
+
+    proba.helyi_menubol("2025-tel", "folderMenuRefreshThumbnails")?;
+
+    proba.var("a kiürült mappa és képe eltűnt", |p| {
+        !p.mappak().contains(&"2025-tel".to_owned())
+            && p.lathato() == 1
+            && !p.foto_utak().contains(&kep)
+    })?;
+    assert!(
+        !proba
+            .kezelo
+            .teljes_konyvtar()
+            .iter()
+            .any(|rekord| rekord.ut == mappa),
+        "a képtárban sem maradhat nulla képes mapparekord"
+    );
+    Ok(())
+}
+
+/// A nem listázható linkhurok gyökér képei főmenüs frissítés után is megmaradnak.
+#[cfg(unix)]
+#[test]
+fn mappa_torles_942_a_linkhurok_a_fomenu_frissiteseben_megmarad() -> Eredmeny942 {
     let gyoker = keptar("942-lecsatolt", &["2025-tel", "2026-nyar"])?;
     let gyorstar = TesztGyorstar::uj("942-lecsatolt-adat")?;
     let kuka = TesztGyorstar::uj("942-lecsatolt-kuka")?;
@@ -76,13 +109,44 @@ fn mappa_torles_942_a_lecsatolt_gyoker_a_fomenu_frissiteseben_megmarad() -> Ered
     proba.kezelo.figyelo_olvasas.figyelo_leallit();
     let felre = kuka.0.join("lecsatolva");
     std::fs::rename(&gyoker.0, &felre).map_err(hibaszoveg)?;
+    std::os::unix::fs::symlink(&gyoker.0, &gyoker.0).map_err(hibaszoveg)?;
 
     proba.fomenubol("refresh-thumbnails")?;
     proba.figyelo_korok();
     let latszik = proba.mappak();
+    std::fs::remove_file(&gyoker.0).map_err(hibaszoveg)?;
     std::fs::rename(&felre, &gyoker.0).map_err(hibaszoveg)?;
 
     assert_eq!(latszik, ["2025-tel", "2026-nyar"]);
+    Ok(())
+}
+
+/// A ténylegesen eltűnt, korábban figyelt gyökér képei főmenüs frissítés után is megmaradnak.
+#[test]
+fn mappa_torles_942_a_lecsatolt_gyoker_a_fomenu_frissiteseben_megmarad() -> Eredmeny942 {
+    let gyoker = keptar("942-lecsatolt-hianyzo", &["2025-tel", "2026-nyar"])?;
+    let gyorstar = TesztGyorstar::uj("942-lecsatolt-hianyzo-adat")?;
+    let kuka = TesztGyorstar::uj("942-lecsatolt-hianyzo-kuka")?;
+    let mut proba = Proba::indit(&gyoker.0, &gyorstar.0, &kuka.0, 2)?;
+    proba.var("a két kép", |p| p.lathato() == 2)?;
+    proba.kezelo.figyelo_olvasas.figyelo_leallit();
+    let felre = kuka.0.join("lecsatolva");
+    std::fs::rename(&gyoker.0, &felre).map_err(hibaszoveg)?;
+
+    proba.fomenubol("refresh-thumbnails")?;
+    proba.figyelo_korok();
+    let hianyzo = proba.mappak();
+    std::fs::create_dir(&gyoker.0).map_err(hibaszoveg)?;
+
+    proba.fomenubol("refresh-thumbnails")?;
+    proba.figyelo_korok();
+    let ures = proba.mappak();
+    std::fs::remove_dir(&gyoker.0).map_err(hibaszoveg)?;
+    std::fs::rename(&felre, &gyoker.0).map_err(hibaszoveg)?;
+
+    assert_eq!(hianyzo, ["2025-tel", "2026-nyar"], "hiányzó gyökér");
+    assert_eq!(ures, ["2025-tel", "2026-nyar"], "üres gyökér");
+    assert_eq!(proba.lathato(), 2);
     Ok(())
 }
 
@@ -141,11 +205,18 @@ fn mappa_torles_942_a_parancssori_mappa_frissitese_a_mappan_belul_marad() -> Ere
         pr_scan::watched::write_watched_folders(&[masik.0.to_string_lossy().into_owned()]),
     )
     .map_err(hibaszoveg)?;
-    let uj = gyoker.0.join("2026-nyar").join("uj.jpg");
-    std::fs::copy(gyoker.0.join("2026-nyar").join("kep.jpg"), &uj).map_err(hibaszoveg)?;
+    // figyelő nélkül az új képeket csak a menüpont bejárása hozhatja
+    proba.kezelo.figyelo_olvasas.figyelo_leallit();
+    let ujak = ["2025-tel", "2026-nyar"].map(|mappa| gyoker.0.join(mappa).join("uj.jpg"));
+    for uj in &ujak {
+        std::fs::copy(gyoker.0.join("2026-nyar").join("kep.jpg"), uj).map_err(hibaszoveg)?;
+    }
 
     proba.fomenubol("refresh-thumbnails")?;
-    proba.var("az új kép", |p| p.foto_utak().contains(&uj))?;
+    // mindkét mappa új képe a teljes bejárással jön, a mentett mappa is azzal érkezne
+    proba.var("a két új kép", |p| {
+        ujak.iter().all(|uj| p.foto_utak().contains(uj))
+    })?;
 
     assert_eq!(proba.mappak(), ["2025-tel", "2026-nyar"]);
     Ok(())

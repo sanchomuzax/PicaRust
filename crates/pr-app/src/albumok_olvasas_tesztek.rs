@@ -55,6 +55,36 @@ fn tokenek(lista: &crate::albumlista::AlbumLista) -> Vec<&str> {
     lista.albumok().iter().map(|s| s.token()).collect()
 }
 
+#[test]
+fn az_ini_irasi_hiba_fuggo_rejtese_ujrainditas_utan_is_latszik() -> Result<(), String> {
+    let gyoker = Gyoker::uj("942-fuggo-rejtes")?;
+    let mappa_ut = gyoker.0.join("kepek");
+    std::fs::create_dir_all(&mappa_ut).map_err(|hiba| hiba.to_string())?;
+    let kep = mappa_ut.join("a.jpg");
+    std::fs::write(&kep, b"kep").map_err(|hiba| hiba.to_string())?;
+    let mappa = Mappa {
+        ut: mappa_ut.clone(),
+        nev: "kepek".to_owned(),
+        fotok: vec![Foto {
+            ut: kep.clone(),
+            meret: 3,
+            mtime_ns: 1,
+        }],
+    };
+    crate::rejtett_mappak_pending::ment(
+        &gyoker.0,
+        &[mappa_ut.to_string_lossy().into_owned()].into(),
+    )
+    .map_err(|hiba| hiba.to_string())?;
+
+    let adatok = super::rejtett_adatok_ujraolvasasa_mappakkal(&gyoker.0, &[mappa])?;
+
+    assert!(adatok.mappak.contains(&mappa_ut));
+    assert!(adatok.kepek.contains(&kep));
+    assert!(adatok.sajat.is_empty());
+    Ok(())
+}
+
 fn index_elakadas(gyorstar: &Path) -> Result<(), String> {
     std::fs::create_dir_all(gyorstar.join(INDEX_FAJL).join("foglalt"))
         .map_err(|hiba| hiba.to_string())

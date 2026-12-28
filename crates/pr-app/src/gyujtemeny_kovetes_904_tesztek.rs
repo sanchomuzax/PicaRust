@@ -134,6 +134,7 @@ fn gyujtemeny_904_a_keson_erkezo_regi_olvasas_nem_allitja_vissza_a_besorolast() 
     let irva = Besorolva {
         sikeres: vec![tel.to_string_lossy().into_owned()],
         rejtve_maradt: Vec::new(),
+        sikertelen: Vec::new(),
         kategoria: Some("Utak".to_owned()),
         utana: Utana::Atnevezes {
             regi: "Utazás".to_owned(),

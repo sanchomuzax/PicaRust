@@ -158,6 +158,18 @@ impl AlbumLista {
         }
     }
 
+    /// Az albumból kivett képek az újraolvasásig sem látszanak a listában (#990).
+    /// A `]updated` tagsága a képek idejéből jön, abból kivenni nem lehet.
+    pub(crate) fn tagokat_levesz(&mut self, azonosito: &str, utak: &[PathBuf]) {
+        if azonosito == "]updated" {
+            return;
+        }
+        if let Some(sor) = self.albumok.iter_mut().find(|sor| sor.token == azonosito) {
+            let kivett: HashSet<&PathBuf> = utak.iter().collect();
+            sor.tagok.retain(|ut| !kivett.contains(ut));
+        }
+    }
+
     /// Mentett kézi sorrend átvétele (#970), hogy a következő húzás abból induljon.
     pub(crate) fn tag_sorrend_frissit(&mut self, token: &str, sorrend: &[PathBuf]) {
         if let Some(sor) = self.albumok.iter_mut().find(|sor| sor.token == token) {

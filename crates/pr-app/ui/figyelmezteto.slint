@@ -63,6 +63,14 @@ export component MegerositoAblak inherits FocusScope {
     in property <[float]> szelessegek;
     in property <bool> igen-engedelyezett: true;
     in property <length> ablak-magassag;
+    // a PicasaPy `Dialog` címsora (#990); üres: nincs
+    in property <string> cim;
+    in property <string> igen-felirat: "Igen";
+    in property <length> igen-szelesseg: 44px;
+    // hosszú üzenet: 320 képpontos, tördelt, balra zárt oszlop (PicasaPy `Text.WordWrap`)
+    in property <bool> balra;
+    // a címsoros ablakban a tartalom a PicasaPy képéhez mérve egy képponttal lejjebb áll (#990)
+    property <length> cim-eltolas: root.cim == "" ? 0px : 29px;
     in-out property <bool> kihagy: false;
     // 0 maga a párbeszéd, 1 a jelölő, 2 Igen, 3 Nem, 4 Mégse
     in-out property <int> fokusz: 0;
@@ -71,10 +79,11 @@ export component MegerositoAblak inherits FocusScope {
     callback megse();
 
     width: 332px;
-    height: uzenet.preferred-height + 94px;
+    height: uzenet.preferred-height + (root.cim == "" ? 94px : 123px);
     // a Qt a fél képpontra eső párbeszédben az üzenetet és a jelölőt egy képponttal feljebb rajzolja
     property <bool> fel-keppont: mod(floor((root.ablak-magassag - self.height) / 1px), 2) == 1;
-    property <length> jelolo-y: uzenet.preferred-height + (root.fel-keppont ? 25px : 26px);
+    property <length> jelolo-y: uzenet.preferred-height + root.cim-eltolas
+        + (root.fel-keppont ? 25px : 26px);
 
     function leptet(vissza: bool) {
         let db = self.igen-engedelyezett ? 4 : 3;
@@ -117,9 +126,18 @@ export component MegerositoAblak inherits FocusScope {
     }
     // a párbeszéd üres részére kattintás nem jut a háttérhez
     TouchArea { }
+    if root.cim != "": Text {
+        x: 6px;
+        y: 7px;
+        height: 17px;
+        vertical-alignment: center;
+        text: root.cim;
+        font-weight: 700;
+        color: #1c1b19;
+    }
     uzenet := VerticalLayout {
         x: 6px;
-        y: root.fel-keppont ? 6px : 7px;
+        y: (root.fel-keppont ? 6px : 7px) + root.cim-eltolas;
         width: 325px;
         height: self.preferred-height;
         // soronként külön: a Qt 17 képpontos sorközét a Slint tördelése nem adja
@@ -127,10 +145,10 @@ export component MegerositoAblak inherits FocusScope {
             // a Slint a betű x helyét lefelé vágja, a Qt kerekít: a tört sorszélességnél fél
             // képponttal szélesebb dobozban középre igazítva a sor negyed-fél képpontot tolódik;
             // a PicasaPy képéhez mérve ez a sáv adja a legkisebb eltérést
-            width: i < root.szelessegek.length
+            width: root.balra ? 320px : i < root.szelessegek.length
                 ? (root.szelessegek[i] + 0.5) * 1px
                 : self.preferred-width;
-            horizontal-alignment: center;
+            horizontal-alignment: root.balra ? left : center;
             height: max(17px, self.preferred-height);
             vertical-alignment: center;
             wrap: word-wrap;
@@ -183,11 +201,11 @@ export component MegerositoAblak inherits FocusScope {
         clicked => { root.kihagy = !root.kihagy; }
     }
     ZoldGomb {
-        x: 162px;
+        x: 206px - root.igen-szelesseg;
         y: root.height - 35px;
-        width: 44px;
+        width: root.igen-szelesseg;
         height: 29px;
-        felirat: "Igen";
+        felirat: root.igen-felirat;
         engedelyezett: root.igen-engedelyezett;
         kattintva => { root.igen(); }
     }
@@ -208,9 +226,9 @@ export component MegerositoAblak inherits FocusScope {
         kattintva => { root.megse(); }
     }
     if root.fokusz >= 2: Fokuszkeret {
-        x: root.fokusz == 2 ? 162px : root.fokusz == 3 ? 214px : 269px;
+        x: root.fokusz == 2 ? 206px - root.igen-szelesseg : root.fokusz == 3 ? 214px : 269px;
         y: root.height - 35px;
-        width: root.fokusz == 2 ? 44px : root.fokusz == 3 ? 47px : 57px;
+        width: root.fokusz == 2 ? root.igen-szelesseg : root.fokusz == 3 ? 47px : 57px;
         height: 29px;
     }
 }

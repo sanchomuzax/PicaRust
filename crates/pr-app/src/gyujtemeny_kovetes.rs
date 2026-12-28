@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use pr_index::mappa_rendezes::MappaRendezesiSor;
+use pr_ini::folder_category::HIDDEN_FOLDERS_CATEGORY;
 
 use super::iro::Besorolva;
 use super::OldalsavKezelo;
@@ -37,7 +38,15 @@ impl Kovetes {
     /// Egy írás feldolgozása; az utolsó után visszaadja a közben érkezett olvasást.
     pub(super) fn iras_kesz(&mut self, eredmeny: &Besorolva) -> Option<MappaKategoriak> {
         self.fuggoben = self.fuggoben.saturating_sub(1);
-        for ut in eredmeny.sikeres.iter().chain(&eredmeny.rejtve_maradt) {
+        // az írási hibás rejtés is a mi besorolásunk: korábbi olvasás nem írhatja felül (#942)
+        let rejtes = eredmeny.kategoria.as_deref() == Some(HIDDEN_FOLDERS_CATEGORY);
+        let sikertelen_rejtes = eredmeny.sikertelen.iter().filter(|_| rejtes);
+        for ut in eredmeny
+            .sikeres
+            .iter()
+            .chain(&eredmeny.rejtve_maradt)
+            .chain(sikertelen_rejtes)
+        {
             self.irva.insert(PathBuf::from(ut), eredmeny.kesz);
         }
         match self.fuggoben {

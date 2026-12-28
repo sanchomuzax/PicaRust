@@ -125,6 +125,10 @@ pub enum Parancs {
     Hatterkep,
     /// A képtálca két menüjének tételei (#967).
     Talca(String),
+    /// A kép helyi menüje: felvétel a megnevezett albumba (#990).
+    AlbumHozzaadas(String),
+    /// A kép helyi menüje album-nézetben: kivétel a nyitott albumból (#990).
+    AlbumbolKivetel,
 }
 
 /// A menüpont parancsa; amelyik mögött nincs funkció, annak nincs.
@@ -143,6 +147,12 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
     }
     if let Some(mod_ertek) = crate::belyegfelirat::menu_mod(azonosito) {
         return Some(Parancs::Belyegfelirat(mod_ertek));
+    }
+    if let Some(token) = azonosito
+        .strip_prefix(crate::helyimenu_felulet::ALBUM_TETEL)
+        .or_else(|| azonosito.strip_prefix(crate::helyimenu_felulet::NEZO_ALBUM_TETEL))
+    {
+        return (!token.is_empty()).then(|| Parancs::AlbumHozzaadas(token.to_owned()));
     }
     if let Some(program) = crate::helyimenu_felulet::program_azonosito(azonosito) {
         return Some(Parancs::TarsitasProgram(program.to_owned()));
@@ -172,6 +182,8 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
         "menuFileExit" => Some(Parancs::Kilepes),
         "menuFileMoveToNewFolder" => Some(Parancs::UjMappaba(false)),
         "menuFileNewAlbum" => Some(Parancs::UjAlbum),
+        // a kép menüjéből az album a kijelölt (nézőben a látott) képekkel jön létre (#990)
+        "contextMenuNewAlbum" | "viewerMenuNewAlbum" => Some(Parancs::Talca(azonosito.to_owned())),
         "menuFileSave" => Some(Parancs::Mentes),
         "menuFileRevert" | "contextMenuRevert" | "viewerMenuRevert" => Some(Parancs::Visszaallitas),
         "menuFileSaveAs" => Some(Parancs::MentesMasolat(true)),
@@ -184,6 +196,11 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
         "menuToolsAdjustTimestamp" => Some(Parancs::IdobelyegBeallitas(false)),
         "propertiesMenuAdjustTimestamp" => Some(Parancs::IdobelyegBeallitas(true)),
         "contextMenuMove" => Some(Parancs::UjMappaba(true)),
+        "contextMenuRemoveFromAlbum" => Some(Parancs::AlbumbolKivetel),
+        // a menüfa mintatétele, amelyből albumonként épül sor: album nélkül nem tesz semmit
+        "contextMenuAddToAlbumItem" | "viewerMenuAddToAlbumItem" => {
+            Some(Parancs::AlbumHozzaadas(String::new()))
+        }
         "menuToolsImportFromPicasa" => Some(Parancs::PicasaAdatImport),
         "menuViewHidden" => Some(Parancs::RejtettKepek),
         "collectionMenuPassword" => Some(Parancs::RejtettJelszoKezeles),
@@ -230,6 +247,15 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
     }
 }
 
+/// A menüsor tételének parancsa a mostani nézetben: albumban a törlés tétele kivesz az
+/// albumból, ahogy a `Delete` billentyű is (PicasaPy `activateDeleteCommand`, #990).
+fn menusor_parancsa(azonosito: &str, album: bool) -> Option<Parancs> {
+    if album && azonosito == "menuFileDelete" {
+        return Some(Parancs::AlbumbolKivetel);
+    }
+    tetel_parancsa(azonosito)
+}
+
 /// A Nézet ▸ Mappanézet tételének pipája és engedélye, ugyanabból az állapotból, amelyből a
 /// bal oldalsáv nézetmenüje rajzol; más tételnél nincs.
 fn mappanezet_allapota(azonosito: &str, nezet: &NezetMenuAllapot) -> Option<(bool, bool)> {
@@ -255,9 +281,8 @@ fn mappanezet_allapota(azonosito: &str, nezet: &NezetMenuAllapot) -> Option<(boo
 pub fn billentyu_parancsa(kotes: &Kotes) -> Option<Parancs> {
     match kotes.parancsazonosito {
         ParancsAzonosito::LemezrolTorles => return Some(Parancs::LemezrolTorles),
-        ParancsAzonosito::EltavolitasAlbumbol | ParancsAzonosito::EltavolitasEmberekAlbumbol => {
-            return None
-        }
+        ParancsAzonosito::EltavolitasAlbumbol => return Some(Parancs::AlbumbolKivetel),
+        ParancsAzonosito::EltavolitasEmberekAlbumbol => return None,
         ParancsAzonosito::Tulajdonsagok if kotes.hatokor == Hatokor::RacsEsNezo => {
             return Some(Parancs::Tulajdonsagok(true))
         }
@@ -295,6 +320,9 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
         // a helyi menü sosem szürke, a billentyű célképét a kötéstábla dönti el; vetítés alatt
         // a PicasaPy-ban csak a tükrözés billentyűje él
         Parancs::KepJel(p) => !allapot.diavetites_fut || matches!(p, CsoportosParancs::Tukrozes(_)),
+        // a jobb kattintás kijelölése a következő ütemben érvényesül, ezért nem feltétel
+        Parancs::AlbumHozzaadas(_) => !allapot.nezo_nyitva || allapot.nezo_van_celkep,
+        Parancs::AlbumbolKivetel => allapot.album_nezet && !allapot.nezo_nyitva,
         Parancs::FajlVagolap(azonosito) => fajl_vagolap::engedelyezett(azonosito, allapot),
         Parancs::Mappa(azonosito) => crate::mappa_muveletek::menu_muvelet(azonosito)
             .is_some_and(|(muvelet, cel)| allapot.mappa_menu.engedelyezett(muvelet, cel)),
@@ -542,6 +570,8 @@ pub(crate) fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
             .global::<MenuAllapot>()
             .invoke_csoportos_kerve(parancs.azonosito().into()),
         Parancs::CsillagozottakKijelolese => app.invoke_fejlec_csillagozottak(),
+        Parancs::AlbumHozzaadas(token) => crate::felulet::albumtagsag_felulet::hozzaad(app, &token),
+        Parancs::AlbumbolKivetel => crate::felulet::albumtagsag_felulet::kivesz(app),
         Parancs::SzinKereses(szin) => {
             let keresosav = app.global::<KeresoAllapot>();
             let kereses = format!("color:{szin}");
@@ -687,7 +717,9 @@ pub fn bekot_kilepessel(app: &AppWindow, kilep: impl Fn() + 'static) {
     let (gyenge, menubol) = (app.as_weak(), Rc::clone(&kilep));
     menu.on_valasztva(move |azonosito| {
         let Some(app) = gyenge.upgrade() else { return };
-        let parancs = tetel_parancsa(&azonosito).filter(|_| !jelek::nema_videon(&app, &azonosito));
+        let album = !app.get_aktiv_album().is_empty();
+        let parancs =
+            menusor_parancsa(&azonosito, album).filter(|_| !jelek::nema_videon(&app, &azonosito));
         let Some(parancs) = parancs else { return };
         match jelek::nezo_forgatasa(&app, &azonosito) {
             Some(forgatas) if engedelyezett(&parancs, &ProgramAllapot::olvas(&app)) => app

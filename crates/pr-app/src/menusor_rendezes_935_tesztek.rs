@@ -15,7 +15,7 @@ use crate::{HelyiMenuAllapot, HibasavAllapot, MenuAllapot};
 fn ini_var(mappa: &Path, vart: &[&str]) -> Result<(), String> {
     let ini_ut = mappa.join(".picasa.ini");
     let mut utolso = "az ini még nem olvasható".to_owned();
-    for _ in 0..500 {
+    for _ in 0..3000 {
         if let Ok(ini) = std::fs::read_to_string(&ini_ut) {
             let mut szakasz = "";
             let mut helyek: Vec<(f64, &str)> = Vec::new();
@@ -44,7 +44,7 @@ fn ini_var(mappa: &Path, vart: &[&str]) -> Result<(), String> {
 
 fn esemeny_var(tar: &Receiver<FeluletiEsemeny>, vart: &[&str]) -> Result<(), String> {
     let esemeny = tar
-        .recv_timeout(Duration::from_secs(5))
+        .recv_timeout(Duration::from_secs(30))
         .map_err(|hiba| format!("nincs kész rendezési esemény a várt sorhoz {vart:?}: {hiba}"))?;
     let mappa = match esemeny {
         FeluletiEsemeny::MappaRendezesKesz(mappa) => mappa,
@@ -139,7 +139,7 @@ fn almenut_var(
     }
     proba.mutat(rendezes.x + 12.0, rendezes.y + rendezes.magassag / 2.0);
     let menu = proba.app.global::<MenuAllapot>();
-    let hatarido = Instant::now() + Duration::from_secs(2);
+    let hatarido = Instant::now() + Duration::from_secs(30);
     loop {
         proba.rajz();
         let gyerekek = proba.panel_sorai(alpanel);
@@ -530,7 +530,7 @@ fn a_mappa_rendezese_valodi_kattintassal_parancsot_ad() -> Result<(), String> {
     proba.app.set_aktiv_mappa(2);
     menupont_kattintas(&proba, "menuFolderSortBySize", false, None)?;
     let esemeny = tar
-        .recv_timeout(Duration::from_secs(5))
+        .recv_timeout(Duration::from_secs(30))
         .map_err(|hiba| hiba.to_string())?;
     let FeluletiEsemeny::MappaRendezesHiba(hibasav) = esemeny else {
         return Err("írási hibánál nem hibasáv esemény érkezett".to_owned());

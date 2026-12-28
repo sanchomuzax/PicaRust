@@ -117,8 +117,11 @@ fn a_menuteteles_billentyu_ugyanazt_hivja_mint_a_menupont() {
     for kotes in KOTESEK {
         for azonosito in kotes.menutetelek {
             let vart = match kotes.parancsazonosito {
-                crate::gyorsbill::ParancsAzonosito::EltavolitasAlbumbol
-                | crate::gyorsbill::ParancsAzonosito::EltavolitasEmberekAlbumbol => None,
+                // albumban a „Törlés” pont billentyűje kivesz az albumból (#990)
+                crate::gyorsbill::ParancsAzonosito::EltavolitasAlbumbol => {
+                    Some(super::Parancs::AlbumbolKivetel)
+                }
+                crate::gyorsbill::ParancsAzonosito::EltavolitasEmberekAlbumbol => None,
                 // a PicasaPy menüpontja csak nyit, az Alt+Enter be is zár (#905)
                 crate::gyorsbill::ParancsAzonosito::Tulajdonsagok => {
                     Some(super::Parancs::Tulajdonsagok(true))

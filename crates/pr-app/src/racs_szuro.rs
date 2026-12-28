@@ -15,6 +15,8 @@ pub(super) struct Szures {
     rejtettek: HashSet<PathBuf>,
     /// Azok a rejtettek, amelyeket a kép saját `hidden` jelzője rejt, nem a mappájuk.
     sajat_rejtettek: HashSet<PathBuf>,
+    /// Az előző teljes rejtettmappa-lista, amiből az azonnali rácsváltozás különbsége számolható.
+    rejtett_mappak: HashSet<PathBuf>,
     rejtettek_latszanak: bool,
     /// A bezárt gyűjtemények mappái: a képeik egyik nézetben sem látszanak.
     zart: HashSet<PathBuf>,
@@ -117,6 +119,39 @@ impl Allapot {
             self.elrendez();
         }
         valtozott
+    }
+
+    pub(crate) fn rejtett_mappak_beallit(&mut self, mappak: HashSet<PathBuf>) {
+        self.szures.rejtett_mappak = mappak;
+    }
+
+    /// A rejtett mappák azonnali felületi hatása; a mappák `.picasa.ini`-je ettől még külön íródik.
+    pub(crate) fn rejtett_utakat_mappa_alapjan(
+        &mut self,
+        mappak: &HashSet<PathBuf>,
+    ) -> (HashSet<PathBuf>, HashSet<PathBuf>) {
+        let sajat = self.szures.sajat_rejtettek.clone();
+        let korabbi = std::mem::replace(&mut self.szures.rejtett_mappak, mappak.clone());
+        let elrejtett = mappak.difference(&korabbi).collect::<HashSet<_>>();
+        let megjelenitett = korabbi.difference(mappak).collect::<HashSet<_>>();
+        let mut rejtettek = self.szures.rejtettek.clone();
+        rejtettek.retain(|ut| {
+            sajat.contains(ut)
+                || !megjelenitett
+                    .iter()
+                    .any(|mappa| ut.parent() == Some(mappa.as_path()))
+        });
+        rejtettek.extend(
+            self.fotok
+                .iter()
+                .filter(|foto| {
+                    elrejtett
+                        .iter()
+                        .any(|mappa| foto.ut.parent() == Some(mappa.as_path()))
+                })
+                .map(|foto| foto.ut.clone()),
+        );
+        (rejtettek, sajat)
     }
 
     #[cfg(test)]
@@ -435,6 +470,41 @@ mod tesztek {
 
     fn utak(utak: &[&str]) -> Option<HashSet<PathBuf>> {
         Some(utak.iter().map(PathBuf::from).collect())
+    }
+
+    #[test]
+    fn az_elrejtett_mappa_csak_a_kozvetlen_kepeit_rejti_el() {
+        let mut allapot = allapot();
+        allapot.hozzaad(mappa("a/b", &["gyerek.jpg"]), 1);
+        let mappak = [PathBuf::from("a")].into();
+
+        let (rejtettek, sajat) = allapot.rejtett_utakat_mappa_alapjan(&mappak);
+
+        assert_eq!(
+            rejtettek,
+            ["a/1", "a/2", "a/3"]
+                .into_iter()
+                .map(PathBuf::from)
+                .collect()
+        );
+        assert!(sajat.is_empty());
+    }
+
+    #[test]
+    fn mappa_l3l4_album_nezetbol_az_elotte_rejtett_mappa_is_megmarad() {
+        let mut allapot = Allapot::uj(1, Arc::new(Sorban::uj()));
+        allapot.hozzaad(mappa("rejtett", &["korabbi.jpg"]), 1);
+        allapot.hozzaad(mappa("album", &["album.jpg"]), 1);
+        let regi = PathBuf::from("rejtett/korabbi.jpg");
+        allapot.rejtett_adatok_beallit([regi.clone()].into(), HashSet::new());
+        allapot.rejtett_mappak_beallit([PathBuf::from("rejtett")].into());
+        allapot.alkalmaz_valtozasok(&[mappa("album", &["album.jpg"])], &Valtozasok::default());
+
+        let uj_mappak = [PathBuf::from("rejtett"), PathBuf::from("album")].into();
+        let (rejtettek, sajat) = allapot.rejtett_utakat_mappa_alapjan(&uj_mappak);
+
+        assert_eq!(rejtettek, [regi, PathBuf::from("album/album.jpg")].into());
+        assert!(sajat.is_empty());
     }
 
     /// Három mappa, két oszlop: az azonosítók 0..=2, 3, 4..=5.

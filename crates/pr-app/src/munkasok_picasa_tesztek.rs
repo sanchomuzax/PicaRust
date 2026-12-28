@@ -128,6 +128,193 @@ fn ujratoltes_a_mentett_watchedfolders_gyokereit_olvassa() -> Result<(), String>
     Ok(())
 }
 
+#[test]
+fn a_reszfa_ujraolvasas_eltavolitja_a_torolt_almappa_kepeit() -> Result<(), String> {
+    let minta = Minta::uj()?;
+    let gyoker = minta.gyoker.join("keptar");
+    let almappa = gyoker.join("belso");
+    std::fs::create_dir_all(&almappa).map_err(|hiba| hiba.to_string())?;
+    RgbImage::from_pixel(8, 8, Rgb([33, 44, 55]))
+        .save(gyoker.join("marad.png"))
+        .map_err(|hiba| hiba.to_string())?;
+    let torolt = almappa.join("torolt.png");
+    RgbImage::from_pixel(8, 8, Rgb([90, 50, 20]))
+        .save(&torolt)
+        .map_err(|hiba| hiba.to_string())?;
+    let elozo = pr_scan::fa_beolvas(&gyoker);
+    std::fs::remove_file(&torolt).map_err(|hiba| hiba.to_string())?;
+    let (ki, be) = mpsc::channel();
+
+    super::indit_mappa_reszfa_ujraolvasas(
+        gyoker.clone(),
+        gyoker.clone(),
+        minta.gyoker.join("adat"),
+        elozo,
+        move |_, valtozasok, friss| drop(ki.send((valtozasok, friss))),
+    );
+
+    let (valtozasok, friss) = be
+        .recv_timeout(Duration::from_secs(3))
+        .map_err(|hiba| hiba.to_string())?;
+    assert!(friss.iter().all(|mappa| mappa.ut != almappa));
+    assert!(friss
+        .iter()
+        .flat_map(|mappa| &mappa.fotok)
+        .all(|foto| foto.ut != torolt));
+    assert!(valtozasok.megszunt_mappak.contains(&almappa));
+    assert!(valtozasok.megszunt_kepek.contains(&torolt));
+    Ok(())
+}
+
+#[test]
+#[cfg(unix)]
+fn az_olvashatatlan_mappa_ujraolvasasa_megtartja_a_korabbi_kepeket() -> Result<(), String> {
+    let minta = Minta::uj()?;
+    let gyoker = minta.gyoker.join("keptar");
+    std::fs::create_dir_all(&gyoker).map_err(|hiba| hiba.to_string())?;
+    let kep = gyoker.join("kep.png");
+    RgbImage::from_pixel(8, 8, Rgb([33, 44, 55]))
+        .save(&kep)
+        .map_err(|hiba| hiba.to_string())?;
+    let elozo = pr_scan::fa_beolvas(&gyoker);
+    let masik = minta.gyoker.join("atmeneti");
+    std::fs::rename(&gyoker, &masik).map_err(|hiba| hiba.to_string())?;
+    std::os::unix::fs::symlink(&gyoker, &gyoker).map_err(|hiba| hiba.to_string())?;
+    let (ki, be) = mpsc::channel();
+
+    super::indit_mappa_ujraolvasas(
+        gyoker.clone(),
+        minta.gyoker.clone(),
+        minta.gyoker.join("adat"),
+        elozo.clone(),
+        move |_, _, friss| drop(ki.send(friss)),
+    );
+
+    let friss = be
+        .recv_timeout(Duration::from_secs(3))
+        .map_err(|hiba| hiba.to_string())?;
+    assert_eq!(friss, elozo);
+    assert!(friss
+        .iter()
+        .any(|mappa| mappa.fotok.iter().any(|foto| foto.ut == kep)));
+    Ok(())
+}
+
+/// A helyi újraolvasás sem ürítheti ki a képtárat, ha a figyelt gyökér hiányzik vagy üres.
+#[test]
+fn a_hianyzo_vagy_ures_gyoker_helyi_ujraolvasasa_megtartja_a_korabbi_kepeket_942(
+) -> Result<(), String> {
+    let minta = Minta::uj()?;
+    let mut eredmenyek = Vec::new();
+    for (sorszam, ures) in [false, true].into_iter().enumerate() {
+        let gyoker = minta.gyoker.join(format!("keptar-{sorszam}"));
+        let cel = gyoker.join("2025-tel");
+        std::fs::create_dir_all(&cel).map_err(|hiba| hiba.to_string())?;
+        RgbImage::from_pixel(8, 8, Rgb([33, 44, 55]))
+            .save(cel.join("kep.png"))
+            .map_err(|hiba| hiba.to_string())?;
+        let elozo = pr_scan::fa_beolvas(&gyoker);
+        let lecsatolt = minta.gyoker.join(format!("lecsatolt-{sorszam}"));
+        std::fs::rename(&gyoker, &lecsatolt).map_err(|hiba| hiba.to_string())?;
+        if ures {
+            std::fs::create_dir(&gyoker).map_err(|hiba| hiba.to_string())?;
+        }
+
+        let (ki, be) = mpsc::channel();
+        super::indit_mappa_ujraolvasas(
+            cel,
+            gyoker,
+            minta.gyoker.join("adat"),
+            elozo,
+            move |_, _, friss| drop(ki.send(friss)),
+        );
+        eredmenyek.push(
+            be.recv_timeout(Duration::from_secs(3))
+                .map_err(|hiba| hiba.to_string())?,
+        );
+    }
+
+    assert_eq!(eredmenyek[0].len(), 1, "hiányzó figyelt gyökér");
+    assert_eq!(eredmenyek[1].len(), 1, "üres figyelt gyökér");
+    assert_eq!(eredmenyek[0][0].fotok.len(), 1);
+    assert_eq!(eredmenyek[1][0].fotok.len(), 1);
+    Ok(())
+}
+
+/// A helyi és részfa újraolvasásból is kimarad a scanlist kizárása és a saját adatmappa (#942).
+#[test]
+fn mappa_l2_helyi_es_reszfa_ujraolvasas_kizarja_a_scanlistet_es_adatmappat_942(
+) -> Result<(), String> {
+    let minta = Minta::uj()?;
+    let gyoker = minta.gyoker.join("library");
+    let normal = gyoker.join("normal");
+    let kizart = gyoker.join("excluded");
+    let gyorstar = gyoker.join("own-data");
+    for mappa in [&normal, &kizart, &gyorstar] {
+        std::fs::create_dir_all(mappa).map_err(|hiba| hiba.to_string())?;
+        RgbImage::from_pixel(8, 8, Rgb([33, 44, 55]))
+            .save(mappa.join("kep.png"))
+            .map_err(|hiba| hiba.to_string())?;
+    }
+    let kizart_szoveg = kizart.to_string_lossy().into_owned();
+    std::fs::write(
+        gyorstar.join("scanlist.txt"),
+        pr_scan::scanlist::write_scan_list(&[], &[kizart_szoveg], &[]),
+    )
+    .map_err(|hiba| hiba.to_string())?;
+    let elvart = [normal]
+        .into_iter()
+        .collect::<std::collections::HashSet<_>>();
+    let elozo = pr_scan::fa_beolvas_kizarasokkal(&gyoker, &[kizart.clone(), gyorstar.clone()]);
+
+    let mut helyi = Vec::new();
+    for cel in [&kizart, &gyorstar] {
+        let (helyi_ki, helyi_be) = mpsc::channel();
+        super::indit_mappa_ujraolvasas(
+            cel.to_path_buf(),
+            gyoker.clone(),
+            gyorstar.clone(),
+            Vec::new(),
+            move |_, _, friss| drop(helyi_ki.send(friss)),
+        );
+        helyi.push(
+            helyi_be
+                .recv_timeout(Duration::from_secs(3))
+                .map_err(|hiba| hiba.to_string())?,
+        );
+    }
+
+    let (reszfa_ki, reszfa_be) = mpsc::channel();
+    super::indit_mappa_reszfa_ujraolvasas(
+        gyoker.clone(),
+        gyoker,
+        gyorstar,
+        elozo,
+        move |_, _, friss| drop(reszfa_ki.send(friss)),
+    );
+    let reszfa = reszfa_be
+        .recv_timeout(Duration::from_secs(3))
+        .map_err(|hiba| hiba.to_string())?;
+
+    let utak = |mappak: &[Mappa]| {
+        mappak
+            .iter()
+            .map(|mappa| mappa.ut.clone())
+            .collect::<std::collections::HashSet<_>>()
+    };
+    let helyi_utak: Vec<_> = helyi.iter().map(|mappak| utak(mappak)).collect();
+    assert_eq!(
+        helyi_utak,
+        vec![
+            std::collections::HashSet::new(),
+            std::collections::HashSet::new()
+        ],
+        "helyi újraolvasás"
+    );
+    assert_eq!(utak(&reszfa), elvart, "részfa újraolvasás");
+    Ok(())
+}
+
 /// A közös szabály a mentés utáni frissítésben (#662): a kizárt ős alatti figyelt mappa és az
 /// alfája nem kerül a kiveendők közé, a figyelt mappán belül újra kizárt almappa igen.
 #[test]
