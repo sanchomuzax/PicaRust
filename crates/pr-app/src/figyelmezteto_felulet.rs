@@ -57,7 +57,10 @@ fn szelessegek(sorok: &[SharedString]) -> Vec<f32> {
 
 /// A lista tartalmát a megmaradó modellben cseréli (rajzolás közbeni modellcsere pánikol);
 /// új modellt csak az első feltöltéskor ad vissza.
-fn feltolt<T: Clone + 'static>(mostani: ModelRc<T>, sorok: Vec<T>) -> Option<ModelRc<T>> {
+pub(crate) fn feltolt<T: Clone + 'static>(
+    mostani: ModelRc<T>,
+    sorok: Vec<T>,
+) -> Option<ModelRc<T>> {
     match mostani.as_any().downcast_ref::<VecModel<T>>() {
         Some(modell) => {
             modell.set_vec(sorok);
