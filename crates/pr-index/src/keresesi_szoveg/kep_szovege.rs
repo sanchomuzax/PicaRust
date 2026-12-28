@@ -52,9 +52,14 @@ impl Index {
             ertekek,
         )
         .map_err(lekerdezesi_hiba)?;
+        // a méret nélküli sor (régi index WebP képe) a dátum pótlására vár, ez a hívás csak a
+        // szöveget olvassa
         let modosult = tx
             .execute(
-                &format!("UPDATE kepek SET {mezok}, exif_words_pending = 0 WHERE ut = ?1"),
+                &format!(
+                    "UPDATE kepek SET {mezok}, exif_words_pending = \
+                     CASE WHEN width IS NULL THEN exif_words_pending ELSE 0 END WHERE ut = ?1"
+                ),
                 ertekek,
             )
             .map_err(lekerdezesi_hiba)?;
@@ -340,6 +345,9 @@ mod tesztek {
             [],
         )?;
         assert_eq!(p.talalat("2019:03:01")?.len(), 3);
+        // a pótlás előtt mentett felirat nem veszi el a pótlást
+        let k3 = p.kep("a/k3.webp");
+        assert!(p.index.kep_szoveget_frissit(&k3)?);
         p.index.frissit(&pr_scan::fa_beolvas(&p.keptar()))?;
         assert_eq!(p.talalat("2019:03:01")?, vart);
         Ok(())
