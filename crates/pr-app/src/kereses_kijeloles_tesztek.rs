@@ -131,18 +131,13 @@ fn a_szures_elengedi_az_elrejtett_kep_kijeloleset() -> Result<(), String> {
 }
 
 #[test]
-fn a_racson_az_esc_elobb_a_kijelolest_masodszorra_a_szurest_torli() -> Result<(), String> {
+fn a_racson_az_esc_kijelolt_kepnel_is_rogton_a_szurest_torli() -> Result<(), String> {
     let mut p = Proba::uj("esc-sorrend")?;
     p.kattint(MEZO);
     p.gepel("tenger");
     p.var(&["tenger-este.png", "Tenger-reggel.png"])?;
     p.valaszt(p.belyegkep_kattintasi_pont(0));
     assert_eq!(p.kijelolt_nevek(), ["tenger-este.png"]);
-
-    p.esc_utem();
-    assert!(p.kijelolt_nevek().is_empty(), "az Esc a kijelölést törli");
-    assert_eq!(p.kijelolt_cellak(), 0);
-    assert_eq!(p.mezo(), "tenger");
 
     p.esc_utem();
     assert_eq!(p.mezo(), "");
@@ -166,7 +161,7 @@ fn a_keresomezoben_az_esc_a_keresest_torli_a_kijeloles_marad() -> Result<(), Str
 }
 
 #[test]
-fn kereses_nelkul_az_esc_a_kijelolest_torli_a_nezoben_viszont_megtartja() -> Result<(), String> {
+fn kereses_nelkul_az_esc_a_kijelolest_a_racson_es_a_nezoben_is_megtartja() -> Result<(), String> {
     let mut p = Proba::uj("esc-nezo")?;
     p.var(&MIND)?;
     p.valaszt(p.belyegkep_kattintasi_pont(0));
@@ -178,7 +173,7 @@ fn kereses_nelkul_az_esc_a_kijelolest_torli_a_nezoben_viszont_megtartja() -> Res
     assert_eq!(p.kijelolt_nevek(), ["kutya.png"]);
 
     p.esc_utem();
-    assert!(p.kijelolt_nevek().is_empty());
+    assert_eq!(p.kijelolt_nevek(), ["kutya.png"], "PicasaPy, mérve (#1039)");
     Ok(())
 }
 
