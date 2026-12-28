@@ -6,6 +6,15 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.131.0] - 2026-12-28
+
+- A képszerkesztő előnézetének hibája és a szerkesztések olvasási hibája ablakban szól, a megtelt lemez nem írásvédett mappaként jelenik meg. (#931)
+- A rács képei húzással kézi sorrendbe rakhatók, mappában és albumban is, és a sorrend újraindítás után is megmarad. (#970)
+- A főablak mérete és nagyra nyitott állapota újraindítás után is megmarad, az ablak helyét az ablakkezelő adja. Az ablak legkisebb mérete a PicasaPyé. (#1014)
+- A mappalistán a görgő csak a fő mappák között lépked, a saját gyűjtemények sorai fölött a listát görgeti. (#1019)
+- A könyvtárban az Escape már nem törli a kijelölést, a keretes kijelölés közben sem; keresés közben a keresésből lép ki, ahogy a PicasaPy. (#1039)
+- A kereső a kép szerzőjének nevét, a szerzői jogát és a teljes felvételi dátumát is megtalálja; a WebP képek felvételi dátuma és mérete is bekerül az indexbe. (#1061)
+
 ## [0.130.0] - 2026-12-28
 
 - A mappa áthelyezése és átnevezése Windowson kivárja a nyitott képfájl zárolását, fél másodpercenként újrapróbálja, legfeljebb öt másodpercig, másik meghajtóra áthelyezéskor a kész másolat végleges nevének adása közben és a visszagörgetés közben is. Írásvédett mappánál Linuxon a hiba azonnal megjelenik. (#937)
