@@ -1,9 +1,9 @@
 //! A nézetbeállítások, rendszermappák és figyelt gyökerek lemezkezelése (háttérszálon hívandó).
 
-use std::cell::Cell;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::{mpsc, mpsc::Sender, Mutex, PoisonError};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{mpsc, mpsc::Sender, Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use pr_scan::scanlist::ScanList;
@@ -266,8 +266,8 @@ enum MentesUzenet {
 pub struct BeallitasIro {
     ki: Sender<MentesUzenet>,
     mappa: PathBuf,
-    /// Igaz, amíg van olyan sorba tett mentés, amelyre kilépéskor még nem vártunk.
-    varando: Cell<bool>,
+    /// Sorba tett, kilépéskor még meg nem várt mentés; a másolat is ugyanezt a jelzőt kapja (#1105).
+    varando: Arc<AtomicBool>,
 }
 
 impl BeallitasIro {
@@ -304,7 +304,7 @@ impl BeallitasIro {
         Self {
             ki,
             mappa,
-            varando: Cell::new(false),
+            varando: Arc::new(AtomicBool::new(false)),
         }
     }
 
@@ -313,7 +313,7 @@ impl BeallitasIro {
         Self {
             ki: self.ki.clone(),
             mappa: self.mappa.clone(),
-            varando: Cell::new(false),
+            varando: Arc::clone(&self.varando),
         }
     }
 
@@ -355,7 +355,7 @@ impl BeallitasIro {
             naplo("a beallitasmento szal leallt");
             return;
         }
-        self.varando.set(true);
+        self.varando.store(true, Ordering::SeqCst);
     }
 
     /// Kilépéskor megvárja a sorban álló mentéseket, legfeljebb a megadott ideig.
@@ -364,7 +364,7 @@ impl BeallitasIro {
     /// mentésre csak az első vár, így a kilépés együtt sem tart tovább a határidőnél.
     /// `None`: nem volt mire várni; `Some(false)`: a határidő lejárt.
     pub fn varj_kilepeskor(&self, hatarido: Duration) -> Option<bool> {
-        if !self.varando.replace(false) {
+        if !self.varando.swap(false, Ordering::SeqCst) {
             return None;
         }
         let kesz = self.varj_hataridovel(hatarido);
