@@ -11,13 +11,18 @@ use pr_scan::Lathatosag;
 pub(crate) fn indulo_beallitas(gyorstar: &Path, gyoker: &Path) -> InduloBeallitas {
     let scanlista = beallitas_tar::scanlista_beolvas(gyorstar);
     let figyelt_gyokerek = beallitas_tar::figyelt_gyokerek_beolvas(gyorstar, gyoker);
+    let sirkovek = sirkovek(gyorstar);
+    let mut befoglalo = befoglalo_gyokerek(gyoker, &figyelt_gyokerek, &scanlista);
+    befoglalo.retain(|ut| !sirko_alatt(Path::new(ut), &sirkovek));
+    let mut kizart = scanlista.excluded.clone();
+    kizart.extend(sirkovek);
     InduloBeallitas {
         tarolt: beallitas_tar::beolvas(gyorstar),
         rendszer_mappak: beallitas_tar::rendszermappak_feloldasa(),
         fa_rendszermappak: beallitas_tar::fa_rendszermappak(),
-        befoglalo_gyokerek: befoglalo_gyokerek(gyoker, &figyelt_gyokerek, &scanlista),
+        befoglalo_gyokerek: befoglalo,
         figyelt_gyokerek,
-        kizart_gyokerek: feloldott_kizarasok(&scanlista.excluded),
+        kizart_gyokerek: feloldott_kizarasok(&kizart),
         dupla_kattintas_ms: crate::nezo_dupla_ido::rendszer_ido_hataridovel(),
     }
 }
@@ -98,6 +103,23 @@ pub(crate) fn befoglalo_gyokerek(
 /// háttérfigyelő pedig meghagyja az előző képtár-részletüket (#662).
 pub(crate) fn gyokerjeloltek(figyelt: &[String], scanlista: &ScanList) -> Vec<String> {
     figyelt.iter().chain(&scanlista.included).cloned().collect()
+}
+
+/// Az eltávolított mappák sírkövei: a részfájuk akkor sem tér vissza, ha egy almappájuk
+/// külön figyelt bejegyzésként megmaradt (PicasaPy `removed_folder_paths`).
+pub(crate) fn sirkovek(gyorstar: &Path) -> Vec<String> {
+    std::fs::read(gyorstar.join("mappakezelo_sirkovek.txt"))
+        .ok()
+        .and_then(|bajtok| pr_scan::watched::read_watched_folders(&bajtok).ok())
+        .unwrap_or_default()
+}
+
+/// Igaz, ha az útvonal sírkő vagy sírkő alatti részfa.
+pub(crate) fn sirko_alatt(ut: &Path, sirkovek: &[String]) -> bool {
+    let ut = feloldott_utvonal(ut);
+    sirkovek
+        .iter()
+        .any(|sirko| ut.starts_with(feloldott_utvonal(Path::new(sirko))))
 }
 
 /// A közös láthatósági szabály a feloldott bejegyzésekből (#662).
@@ -382,7 +404,10 @@ fn bejart_allapot(
 ) -> BejartAllapot {
     // a Mappakezelő mentése a következő lépésben már érvényesül
     let scanlista = beallitas_tar::scanlista_beolvas(gyorstar);
-    let kizart = kizart_utak(&kizart_a_sajat_adatmappaval(&scanlista.excluded, gyorstar))
+    let sirkovek = sirkovek(gyorstar);
+    let mut kizart_szoveg = scanlista.excluded.clone();
+    kizart_szoveg.extend(sirkovek.iter().cloned());
+    let kizart = kizart_utak(&kizart_a_sajat_adatmappaval(&kizart_szoveg, gyorstar))
         .iter()
         .map(|ut| feloldott_utvonal(ut))
         .collect::<Vec<_>>();
@@ -390,7 +415,9 @@ fn bejart_allapot(
         &beallitas_tar::figyelt_gyokerek_beolvas(gyorstar, gyoker),
         &scanlista,
     );
-    let egyszeri = kulso_egyszeriek(gyoker, &jeloltek, &scanlista.scanned, &kizart);
+    jeloltek.retain(|ut| !sirko_alatt(Path::new(ut), &sirkovek));
+    let mut egyszeri = kulso_egyszeriek(gyoker, &jeloltek, &scanlista.scanned, &kizart);
+    egyszeri.retain(|ut| !sirko_alatt(ut, &sirkovek));
     let bejarasi_kizarasok = kizart
         .iter()
         .cloned()

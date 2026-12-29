@@ -674,7 +674,9 @@ pub(crate) fn mappafigyelo_lepes_gyorstarral(
     ki: &Sender<Eredmeny>,
 ) -> Option<bool> {
     let scanlista = beallitas_tar::scanlista_beolvas(gyorstar);
-    let kizart = figyelt_gyokerek::kizart_a_sajat_adatmappaval(&scanlista.excluded, gyorstar);
+    let mut kizart_szoveg = scanlista.excluded.clone();
+    kizart_szoveg.extend(figyelt_gyokerek::sirkovek(gyorstar));
+    let kizart = figyelt_gyokerek::kizart_a_sajat_adatmappaval(&kizart_szoveg, gyorstar);
     let kizart = kizart.into_iter().map(PathBuf::from).collect::<Vec<_>>();
     let egyszeriek = figyelt_gyokerek::kulso_egyszeriek(
         &figyelt_gyokerek::feloldott_gyoker(gyoker),
