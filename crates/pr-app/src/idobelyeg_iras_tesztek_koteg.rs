@@ -113,7 +113,7 @@ fn a_hianyzo_kep_megallitja_a_koteget_es_egy_uzenet_jon() -> Result<(), String> 
         assert_eq!(eredmeny.frissitesek.len(), irtak, "{nev}");
         assert_eq!(eredmeny.hibak.len(), 1, "{nev}: {:?}", eredmeny.hibak);
         let jel = if cfg!(windows) { "WinError" } else { "Errno" };
-        let vart_ut = format!("'{}'", kepek.join("nincs.jpg").display());
+        let vart_ut = python_ut_repr(&kepek.join("nincs.jpg"));
         assert!(eredmeny.hibak[0].starts_with(&format!("[{jel} 2] ")), "{nev}: {}", eredmeny.hibak[0]);
         assert!(eredmeny.hibak[0].ends_with(&vart_ut), "{nev}: {}", eredmeny.hibak[0]);
         #[cfg(not(windows))]
