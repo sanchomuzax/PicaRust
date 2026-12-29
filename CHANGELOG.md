@@ -6,6 +6,12 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.143.0] - 2026-12-29
+
+- Beállítás háttérképként: futás közben a menüpont szürke, a szerkesztett kép BMP-másolata pedig a PicasaPy kimenetével egyezik (#930).
+- A megerősítő ablak (benne a „Nem” gomb helye), a siker üzenetsávja és a Létrehozás menü feliratai a PicasaPy képéhez igazodnak; mért képösszevetés őrzi őket (#930).
+- Az Album menü az album tulajdonságait kezeli, a mezőit az érintett mappák `.picasa.ini` fájljaiba menti (a többsoros leírás egy sorba kerül), az írási hibát a hibasáv mutatja; mappa nélkül és a Csillagozott albumnál a tétel szürke, ahogy a PicasaPyban (#1038).
+
 ## [0.142.0] - 2026-12-29
 
 - Ha a nézőben nyitott utolsó képet törlik, a kép és a nyitott Retusálás, döntés vagy Szöveg eszköz látszik tovább, ahogy a PicasaPy; a félbehagyott művelet elvész. A törölt kép félbehagyott felirata nem kerül másik képre. (#922)

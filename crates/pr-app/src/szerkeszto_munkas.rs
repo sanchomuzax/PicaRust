@@ -608,6 +608,11 @@ impl SzerkesztoMunkas {
     }
 
     #[cfg(test)]
+    pub(crate) fn teszt_render_osszeomlast_ker(&self) {
+        self.render.0.teszt_render_osszeomlast_ker();
+    }
+
+    #[cfg(test)]
     pub(crate) fn teszt_gorbe_kaput_beallit(&self, feloldas: Receiver<()>, elert: Sender<()>) {
         self.render.0.teszt_gorbe_kaput_beallit(feloldas, elert);
     }
