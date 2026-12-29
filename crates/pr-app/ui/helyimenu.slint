@@ -31,6 +31,8 @@ export global HelyiMenuAllapot {
     in-out property <bool> mappa-rejtett;
     in-out property <string> mappa-kategoria;
     in-out property <bool> mappa-gyujtemeny-fejlec: false;
+    // a jobb kattintott albumsor tokenje (az oldalsáv írja a menükérés előtt, #971)
+    in-out property <string> album-token;
     // a szövegmező-menü jele a `MenuAllapot.nyitott` értékében (#516)
     out property <int> szoveg-jel: 1002;
     // igaz, ha a nyitott menü egy szövegmezőé (#516): ilyenkor a mező megtartja a fókuszt és a
@@ -44,6 +46,8 @@ export global HelyiMenuAllapot {
     // a kép sorszáma, kijelölt-e, és a mutató helye
     callback kep-kerve(int, bool, length, length);
     callback mappa-kerve(length, length);
+    // az albumsor jobb kattintása: az album tokenje és a mutató helye (#971)
+    callback album-kerve(string, length, length);
     // a rácsból: csak a `mappa-ut` ismert (üresen a kiválasztott mappa a cél), a többit a modell adja
     callback racs-mappa-kerve(length, length);
     // a néző jobb kattintása: a mutató helye
