@@ -39,6 +39,8 @@ mod gyorsnezo_932;
 mod hisztogram;
 mod huzas_felvetel;
 mod kepalairas_mentes;
+// A Print Screen képernyőfelvétele (#1017).
+mod kepernyofelvetel;
 mod lomtar;
 mod mentesi_ellenorzes;
 // Az induló beolvasás és a mappafigyelő gyökerei (#410).
