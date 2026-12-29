@@ -561,6 +561,46 @@ fn tdd1070_torles_utan_a_sorszamra_lepo_kep_sajat_tartalma_latszik() -> Result<(
     Ok(())
 }
 
+/// Kívülről átnevezett kép nagyítva szerkesztve is látszik, egy második átnevezés után is (#1070).
+#[test]
+fn tdd1070_atnevezes_utan_szerkesztve_is_latszik_a_nagyitott_kep() -> Result<(), String> {
+    let mut n = nyit("1070-atnevezes", &egyszinu(40), None)?;
+    let p = &mut n.proba;
+    let _orzo = crate::gyorsnezo_932::bekot(&p.app, &p.kezelo.allapot, &p.kezelo.modell);
+    allit(p, 1.0);
+    p.varj("a teljes kép", |p| {
+        teljes_szel(p) == 2400 && teljes_keppont(p, 0, 0).is_some_and(|v| v < 60)
+    })?;
+    for (nev, ertek) in [("b.png", 1.0), ("c.png", 0.0)] {
+        let regi = nezett_ut(p)?;
+        let uj = regi.with_file_name(nev);
+        std::fs::rename(&regi, &uj).map_err(|hiba| hiba.to_string())?;
+        let mut mappak = p.kezelo.allapot.borrow().konyvtar_pillanatkep();
+        for foto in mappak.iter_mut().flat_map(|mappa| &mut mappa.fotok) {
+            if foto.ut == regi {
+                foto.ut.clone_from(&uj);
+            }
+        }
+        let valtozasok = pr_scan::Valtozasok {
+            uj_kepek: vec![uj.clone()],
+            megszunt_kepek: vec![regi],
+            ..Default::default()
+        };
+        p.kezelo.valtozasok_erkeztek(&p.app, valtozasok, mappak);
+        assert_eq!(nezett_ut(p)?, uj, "a néző az átnevezett képen marad");
+        p.app
+            .invoke_szerkeszto_esemeny("fill-preview".into(), ertek);
+        // a derítés a teljes képen is látszik, tehát a szerkesztés utáni kép készült el
+        p.varj("a szerkesztett teljes kép", move |p| {
+            teljes_szel(p) == 2400
+                && teljes_keppont(p, 0, 0).is_some_and(|v| (v > 80) == (ertek > 0.5))
+        })?;
+        telik(p, 100);
+        assert_eq!(teljes_szel(p), 2400, "{nev}: a nagyított kép kint marad");
+    }
+    Ok(())
+}
+
 /// A kívülről javított fájl új megnyitáskor nagyítva is a friss képet mutatja,
 /// a korábbi dekódolási hiba nem tiltja le végleg (#1070).
 #[test]
