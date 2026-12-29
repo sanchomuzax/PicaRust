@@ -125,9 +125,25 @@ impl Proba {
     }
 
     fn ok(&mut self) -> Result<(), String> {
+        let piszkozat = self.b().get_p_import_cel().to_string();
+        let cel_valtozott = piszkozat != self.b().get_import_cel().as_str();
         self.b().invoke_ok_kerve();
         self.pumpal(50);
         self.iro()?.kivar();
+        if cel_valtozott {
+            // a cél kulcsára várunk, nem másik kulcs megjelenésére (#1100)
+            let hatarido = Instant::now() + Duration::from_secs(30);
+            while self.ertek("import/defaultdestination").as_deref() != Some(piszkozat.as_str())
+                && self.b().get_import_cel().as_str() == piszkozat
+            {
+                assert!(
+                    Instant::now() < hatarido,
+                    "a célmappa mentése nem érkezett meg"
+                );
+                self.pumpal(20);
+            }
+            self.iro()?.kivar();
+        }
         Ok(())
     }
 

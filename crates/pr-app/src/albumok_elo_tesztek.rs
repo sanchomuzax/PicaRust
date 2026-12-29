@@ -76,6 +76,29 @@ fn album_uzenet(lista: AlbumLista) -> Eredmeny {
     Eredmeny::AlbumAdat(lista, None)
 }
 
+/// A kitalált mappák dátuma a lista sorrendjében csökken: a PicasaPy dátum szerinti rendezése
+/// is ebben a sorrendben mutatja őket, egyforma dátumnál viszont útvonal szerint visszafelé (#1112).
+fn lista_sorrendu_datummal(mappak: Vec<Mappa>) -> Vec<Mappa> {
+    const NAP_NS: i128 = 86_400 * 1_000_000_000;
+    // a lista hosszától független, hogy egy bővebb lista régi mappái változatlanok maradjanak
+    let napok = (1..=100_i128).rev();
+    mappak
+        .into_iter()
+        .zip(napok)
+        .map(|(mappa, nap)| Mappa {
+            fotok: mappa
+                .fotok
+                .into_iter()
+                .map(|foto| Foto {
+                    mtime_ns: nap * NAP_NS,
+                    ..foto
+                })
+                .collect(),
+            ..mappa
+        })
+        .collect()
+}
+
 /// Lemez nélküli próba: a háttér üzeneteit a teszt küldi, és csak egy ütem fut le.
 fn kitalalt_proba(
     nev: &str,
@@ -83,6 +106,7 @@ fn kitalalt_proba(
     mappak: Vec<Mappa>,
     albumok: AlbumLista,
 ) -> Result<Proba, String> {
+    let mappak = lista_sorrendu_datummal(mappak);
     let alap = TesztMappa::uj(nev)?;
     let gyorstar = alap.join("gyorstar");
     std::fs::create_dir_all(&gyorstar).map_err(|h| h.to_string())?;

@@ -689,15 +689,29 @@ impl OldalsavKezelo {
                 }
             })
             .collect();
-        // a megjelenítés jelzője azonnal törlődik, nem várja meg az ini-k újraolvasását
-        if !eredmeny
-            .kategoria
-            .as_deref()
-            .is_some_and(gyujtemeny_lista::rejtett_besorolas)
-        {
-            for ut in &eredmeny.sikeres {
-                self.rejtett_mappak.remove(std::path::Path::new(ut));
+        // a jelzőt az elrejtés sikere azonnal állítja, a megjelenítés sikere azonnal törli,
+        // egyik sem várja meg az ini-k újraolvasását; más besorolás, a kategória nélküli is,
+        // a függő rejtést nem törli (#1105)
+        match eredmeny.kategoria.as_deref() {
+            Some(kategoria) if gyujtemeny_lista::rejtett_besorolas(kategoria) => {
+                let mut uj_rejtettek = self.rejtett_mappak.clone();
+                uj_rejtettek.extend(
+                    eredmeny
+                        .sikeres
+                        .iter()
+                        .chain(&eredmeny.rejtve_maradt)
+                        .map(PathBuf::from),
+                );
+                self.aktiv_elrejtesnel(&uj_rejtettek);
+                self.rejtett_mappak = uj_rejtettek;
+                self.rejtetteket_kuld();
             }
+            Some(MAPPAK_A_LEMEZEN) => {
+                for ut in &eredmeny.sikeres {
+                    self.rejtett_mappak.remove(std::path::Path::new(ut));
+                }
+            }
+            _ => {}
         }
         // előbb a lista, a régi sorokkal: az átnevezendő gyűjtemény még megvan. A frissítés a
         // sikertelenül maradt mappák gyűjteményét a sorokból visszateszi

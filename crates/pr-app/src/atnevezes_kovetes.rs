@@ -95,6 +95,27 @@ impl Allapot {
             let korabbi = std::mem::replace(&mut foto.ut, cel.clone());
             self.utat_atir(&korabbi, &cel);
         }
+        // a szűrt vagy másik nézet miatt láthatatlan képek útvonalai is kövessék a mappát
+        self.csillagos_kepek = std::mem::take(&mut self.csillagos_kepek)
+            .into_iter()
+            .map(|ut| atirt_ut(&ut, regi, uj).unwrap_or(ut))
+            .collect();
+        self.szerkesztett_kepek = std::mem::take(&mut self.szerkesztett_kepek)
+            .into_iter()
+            .map(|ut| atirt_ut(&ut, regi, uj).unwrap_or(ut))
+            .collect();
+        self.felirat_adatok = std::mem::take(&mut self.felirat_adatok)
+            .into_iter()
+            .map(|(kulcs, adat)| {
+                let uj_kulcs =
+                    atirt_ut(Path::new(&kulcs), regi, uj).map_or(kulcs, PathBuf::into_os_string);
+                (uj_kulcs, adat)
+            })
+            .collect();
+        self.fuggoben_szerkesztesek = std::mem::take(&mut self.fuggoben_szerkesztesek)
+            .into_iter()
+            .map(|(ut, ertek)| (atirt_ut(&ut, regi, uj).unwrap_or(ut), ertek))
+            .collect();
         // a mappafejlécek dátuma és leírása mappaútvonal szerint áll
         for terkep in [&mut self.datumok, &mut self.leirasok] {
             *terkep = std::mem::take(terkep)

@@ -18,6 +18,59 @@ fn figyelt_mappak_egyesitese_windows_utvonalbetut_ignorala() {
     assert_eq!(mappak, vec!["C:\\Photos"]);
 }
 
+/// Két egymás után elfogadott importálási cél figyelése egyszerre menthet (#1100).
+#[test]
+fn a_parhuzamos_figyelt_mappa_mentesek_egyike_sem_vesz_el_1100() -> Result<(), String> {
+    let gyoker = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .ancestors()
+        .nth(2)
+        .ok_or("nem található a munkafa gyökere")?
+        .join(".tmp")
+        .join(format!(
+            "picarust-watched-parhuzamos-{}",
+            std::process::id()
+        ));
+    let _ = std::fs::remove_dir_all(&gyoker);
+    let fo_gyoker = gyoker.join("keptar");
+    let gyorstar = gyoker.join("gyorstar");
+    let ujak: Vec<_> = (0..8).map(|i| gyoker.join(format!("uj{i}"))).collect();
+    for mappa in ujak.iter().chain([&fo_gyoker, &gyorstar]) {
+        std::fs::create_dir_all(mappa).map_err(|hiba| hiba.to_string())?;
+    }
+    let fajl = gyorstar.join("watchedfolders.txt");
+    for kor in 0..20 {
+        let _ = std::fs::remove_file(&fajl);
+        let rajt = std::sync::Barrier::new(ujak.len());
+        std::thread::scope(|hatokor| {
+            let szalak: Vec<_> = ujak
+                .iter()
+                .map(|uj| {
+                    let (rajt, fo_gyoker, gyorstar) = (&rajt, &fo_gyoker, &gyorstar);
+                    hatokor.spawn(move || {
+                        rajt.wait();
+                        let cel = [uj.to_string_lossy().into_owned()];
+                        figyelt_mappak_mentese(fo_gyoker, gyorstar, &cel).map(|_| ())
+                    })
+                })
+                .collect();
+            szalak.into_iter().try_for_each(|szal| {
+                szal.join()
+                    .map_err(|_| "a mentő szál elszállt".to_owned())?
+            })
+        })?;
+        let mentett = std::fs::read(&fajl).map_err(|hiba| hiba.to_string())?;
+        let mentett =
+            pr_scan::watched::read_watched_folders(&mentett).map_err(|hiba| hiba.to_string())?;
+        let megvan = ujak
+            .iter()
+            .filter(|uj| mentett.contains(&uj.to_string_lossy().into_owned()))
+            .count();
+        assert_eq!(megvan, ujak.len(), "a(z) {kor}. körben elveszett mappa");
+    }
+    let _ = std::fs::remove_dir_all(&gyoker);
+    Ok(())
+}
+
 #[test]
 fn figyelt_mappak_mentese_atmeneti_fajlon_keresztul_cserel() -> Result<(), String> {
     let gyoker = Path::new(env!("CARGO_MANIFEST_DIR"))

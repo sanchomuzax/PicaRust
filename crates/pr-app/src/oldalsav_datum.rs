@@ -10,6 +10,7 @@ use pr_index::mappa_rendezes::MappaRendezesiSor;
 use super::OldalsavKezelo;
 use crate::athelyezes::mappa::atirt_ut;
 use crate::munkasok::Mappa;
+use crate::AppWindow;
 
 /// Az `elozo` sorokban is szereplő mappák dátumát átviszi a bejárásból épült `sorok`-ra.
 pub(super) fn index_datumokkal(
@@ -43,6 +44,22 @@ impl OldalsavKezelo {
         }
     }
 
+    /// A friss index dátumait veszi át a már látott mappákra (#1112); a többi adat a
+    /// bejárásé. Igaz, ha egy dátum változott.
+    pub(crate) fn datumokat_atvesz(&mut self, app: &AppWindow, uj: &[MappaRendezesiSor]) -> bool {
+        if !self.volt_nezet_adat {
+            return false;
+        }
+        let sorok = index_datumokkal(self.nezet_sorok.clone(), uj);
+        if sorok == self.nezet_sorok {
+            return false;
+        }
+        self.nezet_sorok = sorok;
+        self.frissit_adatok();
+        self.szinkronizal(app);
+        true
+    }
+
     /// Az áthelyezett mappa (#937) sorai az új útra állnak, így a dátumuk, a besorolásuk és a
     /// kijelölésük is velük megy.
     pub(crate) fn mappat_atir(&mut self, regi: &Path, uj: &Path) {
@@ -58,6 +75,7 @@ impl OldalsavKezelo {
             }
         }
         self.modell.mappat_atir(regi, uj);
+        self.albumok.albumlista.mappat_atir(regi, uj);
     }
 }
 
