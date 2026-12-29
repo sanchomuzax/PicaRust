@@ -519,10 +519,13 @@ pub(crate) fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
         Parancs::DuplikatumKezeles => {
             app.global::<DuplikatumAllapot>().invoke_nyitas_kerve();
         }
-        // ugyanaz a kapcsoló, mint a keresési beállítások másodpéldány-tétele (1):
-        // a PicasaPy-ban a menütétel és a Ctrl+F6 is a keresési módot kapcsolja
+        // a PicasaPy-ban a menütétel és a Ctrl+F6 csak belép a másodpéldány-módba (1),
+        // ismételve sem lép ki belőle: a kilépés a keresősáv dolga
         Parancs::MasodpeldanyKereses => {
-            app.global::<KeresoAllapot>().invoke_opcio_nyomva(1);
+            let kereso = app.global::<KeresoAllapot>();
+            if !kereso.get_dupe_aktiv() {
+                kereso.invoke_opcio_nyomva(1);
+            }
         }
         Parancs::Beallitasok => {
             // a tárolt érték nyitáskor töltődik be, az elfogadás nem írja felül (#874)
