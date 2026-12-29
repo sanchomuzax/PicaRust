@@ -23,13 +23,14 @@ impl Kezelo {
             MappaEsemeny::Torolve(ut, Ok(())) => {
                 // a figyelő a törölt figyelt gyökeret olvashatatlanként megtartaná
                 self.figyelo_olvasas.torolt_mappat_jegyez(ut.clone());
-                self.oldalsav_kezelo.borrow_mut().sajat_torles_vege(&ut);
+                self.oldalsav_kezelo.borrow_mut().sajat_torles_kesz(&ut);
                 self.mappa_eltunt(app, &ut);
             }
             MappaEsemeny::Torolve(ut, Err(hiba)) => {
                 hibat_mutat(app, &hiba.szoveg);
                 self.oldalsav_kezelo.borrow_mut().sajat_torles_vege(&ut);
                 if hiba.eltunt {
+                    self.oldalsav_kezelo.borrow_mut().sajat_torles_kesz(&ut);
                     self.figyelo_olvasas.torolt_mappat_jegyez(ut.clone());
                     self.mappa_eltunt(app, &ut);
                 } else {

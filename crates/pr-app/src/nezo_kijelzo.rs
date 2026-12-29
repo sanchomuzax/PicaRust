@@ -9,9 +9,10 @@
 
 use image::RgbImage;
 use pr_thumbs::belyegkep::Pixelek;
-use slint::Image;
+use slint::{ComponentHandle, Image};
 
 use crate::belyeg_szerkesztes::forgat_es_tukroz;
+use crate::felulet_generalt::NezoNagyitasAllapot;
 use crate::racsmodell::kep_slintbe;
 use crate::AppWindow;
 
@@ -53,6 +54,22 @@ pub(crate) fn bekot(app: &AppWindow) {
         let doboz = fizikai_doboz(szel, mag, scale_factor);
         kijelzo_kep(&kep, doboz, forgatas.rem_euclid(4).unsigned_abs()).unwrap_or_default()
     });
+    app.global::<NezoNagyitasAllapot>()
+        .on_navigator_kep_keszit(|kep, szel, mag, scale_factor| {
+            navigator_kep(&kep, szel, mag, scale_factor).unwrap_or_default()
+        });
+}
+
+fn navigator_kep(kep: &Image, szel: f32, mag: f32, scale_factor: f32) -> Option<Image> {
+    let meret = kep.size();
+    if [meret.width, meret.height].contains(&0) || szel <= 0.0 || mag <= 0.0 {
+        return None;
+    }
+    let doboz = fizikai_doboz(szel, mag, scale_factor);
+    let kep = kep.to_rgb8()?;
+    let forras = RgbImage::from_raw(kep.width(), kep.height(), kep.as_bytes().to_vec())?;
+    let kicsi = pr_render::kepernyo_meret::kicsinyit_triangle(&forras, doboz.0, doboz.1);
+    Some(kep_slintbe(&Pixelek::from(kicsi)))
 }
 
 /// A kirajzolt kép, vagy semmi, ha nincs kép vagy nincs hely neki.

@@ -1,0 +1,171 @@
+// A nagyított kép áttekintő navigátora a PicasaPy `ZoomNavigator.qml` szerint (#1071).
+import { Palette } from "std-widgets.slint";
+import { NezoNagyitasAllapot } from "nezo_nagyitas.slint";
+
+export component ZoomNavigator inherits Rectangle {
+    in property <image> forras;
+    in property <length> terulet-szel;
+    in property <length> terulet-mag;
+    in property <float> latott-arany: 1.0;
+    in property <float> nagyitas-szazalek: 100.0;
+    in property <float> nezet-x: 0.0;
+    in property <float> nezet-y: 0.0;
+    in property <float> nezet-szel: 1.0;
+    in property <float> nezet-mag: 1.0;
+    callback pan-requested(length, length);
+    callback close-requested();
+
+    property <bool> sotet: Palette.color-scheme == ColorScheme.dark;
+    property <float> arany: max(0.01, root.latott-arany);
+    property <length> max-szel: max(80px, min(224px, root.terulet-szel * 0.28) - 12px);
+    property <length> max-mag: min(140px, max(64px, root.terulet-mag * 0.24));
+    out property <length> preview-szel: min(root.max-szel, root.max-mag * root.arany);
+    out property <length> preview-mag: root.preview-szel / root.arany;
+    property <image> simitott: NezoNagyitasAllapot.navigator-kep-keszit(
+        root.forras, root.preview-szel, root.preview-mag, 1px / 1phx);
+
+    width: root.preview-szel + 12px;
+    height: root.preview-mag + 38px;
+    border-radius: 3px;
+    border-width: 1px;
+    border-color: root.sotet ? #4a4a4a : #cdcdcd;
+    background: root.sotet ? #282828 : #f3f3f3;
+
+    // A nézetkereten és a bezáró gombon kívül a húzás, a görgő pedig mindenhol az alatta lévő
+    // képterülethez jut (a PicasaPy navigátorának sincs más egérterülete).
+
+    preview := Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: 6px;
+        width: root.preview-szel;
+        height: root.preview-mag;
+        clip: true;
+
+        property <length> vp-x: clamp(root.nezet-x, 0, 1) * self.width;
+        property <length> vp-y: clamp(root.nezet-y, 0, 1) * self.height;
+        property <length> vp-szel: max(1px, clamp(root.nezet-szel, 0, 1) * self.width);
+        property <length> vp-mag: max(1px, clamp(root.nezet-mag, 0, 1) * self.height);
+
+        Image {
+            x: 0px;
+            y: 0px;
+            width: parent.width;
+            height: parent.height;
+            source: root.simitott.width > 0 ? root.simitott : root.forras;
+            image-fit: root.simitott.width > 0 ? ImageFit.fill : ImageFit.contain;
+        }
+
+        // A látható nézetkereten kívüli terület sötét fátyla (#8f2f2f2f Qt -> #2f2f2f8f Slint).
+        Rectangle {
+            x: 0px; y: 0px; width: parent.width; height: preview.vp-y;
+            background: #2f2f2f8f;
+        }
+        Rectangle {
+            x: 0px; y: preview.vp-y + preview.vp-mag; width: parent.width;
+            height: max(0px, parent.height - self.y);
+            background: #2f2f2f8f;
+        }
+        Rectangle {
+            x: 0px; y: preview.vp-y; width: preview.vp-x; height: preview.vp-mag;
+            background: #2f2f2f8f;
+        }
+        Rectangle {
+            x: preview.vp-x + preview.vp-szel; y: preview.vp-y;
+            width: max(0px, parent.width - self.x); height: preview.vp-mag;
+            background: #2f2f2f8f;
+        }
+
+        // A látható nézet kék kerete (Theme.brandBlue #448afd, 2 px).
+        Rectangle {
+            x: preview.vp-x;
+            y: preview.vp-y;
+            width: preview.vp-szel;
+            height: preview.vp-mag;
+            background: transparent;
+            border-width: 2px;
+            border-color: #448afd;
+        }
+
+        // A nézetkeret húzása pásztázza a képet.
+        TouchArea {
+            x: preview.vp-x;
+            y: preview.vp-y;
+            width: preview.vp-szel;
+            height: preview.vp-mag;
+            mouse-cursor: MouseCursor.move;
+            property <length> elozo-x: 0px;
+            property <length> elozo-y: 0px;
+
+            pointer-event(esemeny) => {
+                if (esemeny.kind == PointerEventKind.down
+                    && esemeny.button == PointerEventButton.left) {
+                    self.elozo-x = self.absolute-position.x + self.mouse-x;
+                    self.elozo-y = self.absolute-position.y + self.mouse-y;
+                }
+            }
+            moved => {
+                if (self.pressed && preview.width > 0px && preview.height > 0px) {
+                    let px = self.absolute-position.x + self.mouse-x;
+                    let py = self.absolute-position.y + self.mouse-y;
+                    let dx = px - self.elozo-x;
+                    let dy = py - self.elozo-y;
+                    self.elozo-x = px;
+                    self.elozo-y = py;
+                    root.pan-requested(dx, dy);
+                }
+            }
+        }
+
+        // Az előnézeti doboz 1 px-es kerete a képen és a fátylon felül.
+        Rectangle {
+            x: 0px;
+            y: 0px;
+            width: parent.width;
+            height: parent.height;
+            background: transparent;
+            border-width: 1px;
+            border-color: root.sotet ? #4a4a4a : #cdcdcd;
+        }
+
+        // A bezáró gomb az előnézet jobb felső sarkában (19x19 px).
+        bezar := Rectangle {
+            x: parent.width - self.width;
+            y: 0px;
+            width: 19px;
+            height: 19px;
+            border-radius: 2px;
+            border-width: 1px;
+            border-color: root.sotet ? #4a4a4a : #cdcdcd;
+            background: root.sotet ? #282828 : #f3f3f3;
+
+            Image {
+                x: 0px;
+                y: 0px;
+                width: parent.width;
+                height: parent.height;
+                source: @image-url("icons/navigator-bezaras.svg");
+                colorize: root.sotet ? #ececea : #1c1b19;
+            }
+            if bezar-ta.pressed: Rectangle {
+                border-radius: 2px;
+                background: #00000018;
+            }
+            bezar-ta := TouchArea {
+                mouse-cursor: MouseCursor.pointer;
+                clicked => { root.close-requested(); }
+            }
+        }
+    }
+
+    Text {
+        x: 0px;
+        y: parent.height - 25px;
+        width: parent.width;
+        height: 20px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        color: root.sotet ? #ececea : #1c1b19;
+        font-size: 14px;
+        text: "Nagyítás: " + round(root.nagyitas-szazalek) + "%";
+    }
+}
