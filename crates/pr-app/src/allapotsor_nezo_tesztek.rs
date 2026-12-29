@@ -6,8 +6,8 @@ use slint::platform::{Key, PointerEventButton, WindowEvent};
 use slint::{ComponentHandle, LogicalPosition};
 use std::path::PathBuf;
 
-/// Az "album" az újabb mappa, így a rács frissítés után is a mért (album, masodik) sorrendben
-/// áll: azonos dátumnál a PicasaPy útvonal szerint csökkenően rendez.
+/// Az "album" az újabb mappa, így a rács frissítés után is a mért sorrendben áll (előbb az
+/// album, utána a második mappa): azonos dátumnál a PicasaPy útvonal szerint csökkenően rendez.
 fn ujabb_album(mappak: &mut [crate::munkasok::Mappa]) {
     for foto in &mut mappak[0].fotok {
         foto.mtime_ns = 3_600_000_000_000;

@@ -107,8 +107,7 @@ pub enum Eredmeny {
         /// próbák töltik ki.
         hisztogram: Option<Pixelek>,
     },
-    /// A szerkesztett kép görbéje külön eredményben, a kép után (#716): a felület
-    /// akkor fogadja el, ha az azonosító egyezik, és a verzió a kirajzolt képé.
+    /// A szerkesztett kép görbéje a kép után (#716); az azonosító és a kirajzolt verzió dönt.
     SzerkesztettGorbe {
         id: usize,
         verzio: u64,
