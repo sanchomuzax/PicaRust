@@ -49,7 +49,9 @@ fn felulettel(nev: &str) -> Result<(Proba, Tar, PathBuf, super::Orzo), String> {
     let jpg = fs::read(fajl).map_err(|hiba| hiba.to_string())?;
     let tar = Tar::uj(nev)?;
     let (lib, gyorstar) = (tar.mappa("keptar")?, tar.mappa("gyorstar")?);
-    let mappa = lib.join("mappa");
+    // a két mappa dátuma egyforma (a mintakép EXIF-dátuma), ezért a PicasaPy és mi is útvonal
+    // szerint visszafelé rendezzük őket: a nagyobb nevű az első (#1112)
+    let mappa = lib.join("mappa3");
     for fajl in ["a.jpg", "b.jpg", "c.jpg"] {
         ir(&mappa.join(fajl), &jpg)?;
     }

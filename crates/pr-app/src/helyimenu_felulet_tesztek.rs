@@ -703,6 +703,8 @@ fn album_nezetben_a_kep_menuje_az_album_teteleit_mutatja_a_modell_szerint() -> R
 
 #[path = "helyimenu_mappa_szin_tesztek.rs"]
 mod mappa_szin;
+#[path = "helyimenu_szoveg_1086_tesztek.rs"]
+mod szoveg_1086;
 
 #[test]
 fn az_albumhoz_adas_es_kivetel_valodi_kattintassal_kerest_kuld() -> Result<(), String> {

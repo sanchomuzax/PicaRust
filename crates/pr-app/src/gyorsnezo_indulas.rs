@@ -9,7 +9,7 @@ use std::sync::mpsc::{self, Receiver, TryRecvError};
 
 use slint::ComponentHandle;
 
-use super::{Kezelo, UtemezettMappa};
+use super::Kezelo;
 use crate::elso_inditas::Kornyezet;
 use crate::munkasok::Mappa;
 use crate::{AppWindow, GyorsNezoAllapot};
@@ -194,7 +194,7 @@ impl Kezelo {
         };
         if self.allapot.borrow().foto_id_ut(&varo.kep).is_none() {
             if let Some(mappa) = varo.mappa {
-                self.mappa_sor.push_back(UtemezettMappa::uj(mappa));
+                self.mappakat_racsba_vesz(app, vec![mappa]);
                 self.gyorsinditas.kijelolendo = Some(Kijelolendo {
                     kep: varo.kep,
                     mappa: None,

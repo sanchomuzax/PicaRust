@@ -22,8 +22,19 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 
-import szoveg_esc_715_picasapy as szoveg  # noqa: E402
-import vorosszem_esc_715_picasapy as kozos  # noqa: E402
+import szoveg_esc_715_picasapy as szoveg
+import vorosszem_esc_715_picasapy as kozos
+
+ELVART = [
+    "eset=szoveg-egykattintas-1-elotte nezo_nyitva=1 szoveg=1 vagas=0",
+    "eset=szoveg-egykattintas-1-utana nezo_nyitva=0 szoveg=0 vagas=0",
+    "eset=vagas-egykattintas-1-elotte nezo_nyitva=1 szoveg=0 vagas=1",
+    "eset=vagas-egykattintas-1-utana nezo_nyitva=1 szoveg=0 vagas=1",
+    "eset=szoveg-egykattintas-0-elotte nezo_nyitva=1 szoveg=1 vagas=0",
+    "eset=szoveg-egykattintas-0-utana nezo_nyitva=1 szoveg=1 vagas=0",
+    "eset=vagas-egykattintas-0-elotte nezo_nyitva=1 szoveg=0 vagas=1",
+    "eset=vagas-egykattintas-0-utana nezo_nyitva=1 szoveg=0 vagas=1",
+]
 
 
 def sav_pontja(ablak):
@@ -33,8 +44,20 @@ def sav_pontja(ablak):
     kep = kozos.elem(ablak, "viewerImage")
     szel, mag = kep.width(), kep.height()
     fest_szel, fest_mag = kep.property("paintedWidth"), kep.property("paintedHeight")
+    assert szel > 0 and mag > 0, f"üres képterület: {szel}x{mag}"
+    assert fest_szel > 0 and fest_mag > 0, f"nincs kirajzolt kép: {fest_szel}x{fest_mag}"
     oldalt, fent = (szel - fest_szel) / 2, (mag - fest_mag) / 2
+    assert oldalt > 2 or fent > 2, f"nincs sáv a kép mellett: oldalt={oldalt}, fent={fent}"
     pont = QPointF(oldalt / 2, mag / 2) if oldalt > fent else QPointF(szel / 2, fent / 2)
+    assert 0 <= pont.x() < szel and 0 <= pont.y() < mag, f"a pont a nézőn kívül esik: {pont}"
+    kepen_belul = oldalt <= pont.x() <= szel - oldalt and fent <= pont.y() <= mag - fent
+    assert not kepen_belul, f"a pont nem a sávra, hanem a képre esik: {pont}"
+    szoveg_terulet = kozos.elem(ablak, "textClickArea")
+    if szoveg_terulet is not None and szoveg_terulet.isVisible():
+        hely = szoveg_terulet.mapFromItem(kep, pont)
+        assert not (
+            0 <= hely.x() < szoveg_terulet.width() and 0 <= hely.y() < szoveg_terulet.height()
+        ), f"a pont a szövegterületre esik: {hely}"
     print(f"kep={szel}x{mag} festett={fest_szel}x{fest_mag}")
     return kep.mapToScene(pont).toPoint()
 
@@ -65,6 +88,8 @@ def meres(picasapy: Path, munka: Path, kimenet: Path) -> None:
     munka.mkdir(parents=True)
     kimenet.mkdir(parents=True, exist_ok=True)
     app, ablak, program, _ = kozos.program_indul(picasapy, munka)
+    ablak.requestActivate()
+    kozos.porgess(app, 0.2)
     sorok: list[str] = []
     for be in (True, False):
         program.controller.setSingleClickExitEnabled(be)
@@ -74,6 +99,7 @@ def meres(picasapy: Path, munka: Path, kimenet: Path) -> None:
         ):
             kozos.bezar(app, ablak)
             kozos.porgess(app, 1.0)
+            ablak.requestActivate()
             kozos.nezo_nyitas(app, ablak, 0)
             kozos.porgess(app, 3.0)
             szoveg.eszkoz_nyit(app, ablak, gomb, jelzo)
@@ -87,6 +113,7 @@ def meres(picasapy: Path, munka: Path, kimenet: Path) -> None:
             kozos.porgess(app, 1.5)
             sorok.append(allapot(ablak, f"{nev}-egykattintas-{int(be)}-utana"))
 
+    assert sorok == ELVART, f"eltérés a várt eredménytől:\nvart={ELVART}\nkapott={sorok}"
     kiirt = "\n".join(sorok) + "\n"
     (kimenet / "meres.txt").write_text(kiirt, encoding="utf-8")
     print(kiirt, end="")

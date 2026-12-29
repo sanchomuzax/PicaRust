@@ -2,6 +2,7 @@ use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::{Mutex, PoisonError};
 
 use crate::picasa_atvetel::{KonyvtarBejegyzes, KonyvtarForras};
 
@@ -17,6 +18,10 @@ pub(crate) struct MentesEredmeny {
     pub(super) elutasitott: Vec<(String, &'static str)>,
 }
 
+/// Több háttérszál is vehet fel mappát (#1100): zár nélkül az egyik a másik közben felvett
+/// mappáját írná felül.
+static FIGYELT_MENTES_ZAR: Mutex<()> = Mutex::new(());
+
 /// Felveszi az új figyelt mappákat. Ha egyik sem érvényes, a fájlhoz nem nyúl: a PicasaPy
 /// `addWatchedFolder` is csak az elfogadott mappát perzisztálja.
 pub(crate) fn figyelt_mappak_mentese(
@@ -24,6 +29,9 @@ pub(crate) fn figyelt_mappak_mentese(
     gyorstar: &Path,
     ujak: &[String],
 ) -> Result<MentesEredmeny, String> {
+    let _zar = FIGYELT_MENTES_ZAR
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
     let fajl = gyorstar.join("watchedfolders.txt");
     let (mut meglevok, fajl_letezik) = match fs::read(&fajl) {
         Ok(bajtok) => (
