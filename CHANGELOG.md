@@ -6,6 +6,12 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.142.0] - 2026-12-29
+
+- Ha a nézőben nyitott utolsó képet törlik, a kép és a nyitott Retusálás, döntés vagy Szöveg eszköz látszik tovább, ahogy a PicasaPy; a félbehagyott művelet elvész. A törölt kép félbehagyott felirata nem kerül másik képre. (#922)
+- Mappa áthelyezése közben a több képre kért forgatás, tükrözés és effekt is sorba áll, és nem vész el. Amíg egy megerősítő ablak nyitva van, a sor nem indul el, és a program közben is használható marad. (#1104)
+- Ha egy törölt mappa újra létrejön, majd más program törli, a listáról is eltűnik. Az elrejtett mappa rögtön utána is megjeleníthető, ahogy a PicasaPy-ban. (#1105)
+
 ## [0.141.0] - 2026-12-29
 
 - Mappaáthelyezés közben a kép helyi menüjének új album, csillag és album művelete, valamint a háttérkép beállítása is sorba áll, ahogy a PicasaPy (#1090).
