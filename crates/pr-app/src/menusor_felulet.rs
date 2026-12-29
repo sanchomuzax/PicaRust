@@ -360,7 +360,9 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
         | Parancs::PicasaAdatImport
         | Parancs::Importalas => true,
         // nézőben szürke, rácsban kijelölés kell, ahogy a PicasaPyban
-        Parancs::Hatterkep => !allapot.nezo_nyitva && allapot.van_kijeloles,
+        Parancs::Hatterkep => {
+            !allapot.nezo_nyitva && allapot.van_kijeloles && !allapot.hatterkep_fut
+        }
         Parancs::MappaAthelyezes(true) => allapot.helyi_mappa_athelyezheto,
         Parancs::MappaAthelyezes(false) => allapot.aktiv_mappa_athelyezheto,
         Parancs::MappaTulajdonsag(false) => allapot.tulajdonsag_nyithato,

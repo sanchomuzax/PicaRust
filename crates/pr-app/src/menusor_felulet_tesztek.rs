@@ -719,6 +719,8 @@ fn a_nyitott_menu_a_sav_alatt_rajzol_a_zart_nem() -> Result<(), String> {
     assert_eq!(nyitott[pont], feher);
     Ok(())
 }
+#[path = "menusor_hatterkep_930_tesztek.rs"]
+mod hatterkep_930;
 #[path = "menusor_460_tesztek.rs"]
 mod jegy_460;
 
