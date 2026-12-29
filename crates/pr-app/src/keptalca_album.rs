@@ -45,8 +45,8 @@ fn albumot_biztosit(dok: &IniDocument, token: &str, def: &AlbumDef, teljes: bool
         return Ok(dok.clone());
     }
     let mut uj = dok.clone();
-    if !def.nev.is_empty() {
-        uj = uj.ertek_beallitva(&szakasz, "name", &def.nev)?;
+    if !def.nev.trim().is_empty() {
+        uj = uj.ertek_beallitva(&szakasz, "name", def.nev.trim())?;
     }
     uj = uj.ertek_beallitva(&szakasz, "token", token)?;
     if teljes {
@@ -56,16 +56,21 @@ fn albumot_biztosit(dok: &IniDocument, token: &str, def: &AlbumDef, teljes: bool
             ("date", &def.datum),
         ] {
             if !ertek.trim().is_empty() {
-                uj = uj.ertek_beallitva(&szakasz, kulcs, ertek)?;
+                uj = uj.ertek_beallitva(&szakasz, kulcs, ertek.trim())?;
             }
         }
     }
     Ok(uj)
 }
 
-/// `with_album_fields`: az üres mező törli a kulcsot, a nevet nem.
+/// `with_album_fields`: az üres mező törli a kulcsot, a nevet nem; a
+/// PicasaPy módjára a szakasz megléte dönt, nem az album láthatósága,
+/// különben a névtelen függő album mezői elvesznének (#1038).
 fn album_mezok(dok: &IniDocument, token: &str, def: &AlbumDef) -> Ini {
     let szakasz = szakasz_nev(token);
+    if dok.section(&szakasz).is_none() {
+        return Ok(dok.clone());
+    }
     let mut uj = dok.clone();
     for (kulcs, ertek) in [
         ("name", &def.nev),
@@ -73,7 +78,9 @@ fn album_mezok(dok: &IniDocument, token: &str, def: &AlbumDef) -> Ini {
         ("location", &def.hely),
         ("description", &def.leiras),
     ] {
-        let ertek = ertek.trim();
+        // a sortörés nem kerülhet nyersen az ini-be: külön sort nyitna (#1038)
+        let egy_soros = ertek.replace(['\r', '\n'], " ");
+        let ertek = egy_soros.trim();
         if !ertek.is_empty() {
             uj = uj.ertek_beallitva(&szakasz, kulcs, ertek)?;
         } else if kulcs != "name" {
@@ -89,7 +96,7 @@ fn album_mezok(dok: &IniDocument, token: &str, def: &AlbumDef) -> Ini {
         uj = if fajl.trim().is_empty() {
             uj.kulcs_torolve(&szakasz, "music")?
         } else {
-            uj.ertek_beallitva(&szakasz, "music", fajl)?
+            uj.ertek_beallitva(&szakasz, "music", fajl.trim().replace(['\r', '\n'], " ").trim())?
         };
     }
     Ok(uj)
@@ -185,6 +192,15 @@ pub(crate) fn tagokat_ir(
             }
             Ok(dok)
         })?;
+    }
+    Ok(())
+}
+
+/// Az album mezői a szakaszt hordozó mappákba, a tagság érintése nélkül (#1038).
+pub(crate) fn mezoket_ir(mappak: &[PathBuf], token: &str, def: &AlbumDef) -> Result<(), String> {
+    for mappa in mappak {
+        mappaba_ir(mappa, |regi| album_mezok(regi, token, def))
+            .map_err(|hiba| format!("Az album mentése nem sikerült: {hiba}"))?;
     }
     Ok(())
 }

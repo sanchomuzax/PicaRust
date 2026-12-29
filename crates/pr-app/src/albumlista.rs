@@ -220,6 +220,28 @@ impl AlbumLista {
         self
     }
 
+    /// Az átnevezett album neve azonnal látszik az oldalsávon (#1038).
+    pub(crate) fn nevet_frissit(&mut self, token: &str, nev: &str, ures: bool) {
+        // a törölt név nem marad a régi néven az oldalsávon (#1038)
+        let nev = (!nev.trim().is_empty()).then(|| nev.to_owned());
+        if let Some(sor) = self.albumok.iter_mut().find(|sor| sor.token == token) {
+            sor.nev = nev.clone();
+        }
+        match self.helyi_uresek.iter_mut().find(|(a, _)| a == token) {
+            Some((_, regi)) => *regi = nev.clone(),
+            None if ures => self.helyi_uresek.push((token.into(), nev)),
+            None => {}
+        }
+        // átnevezés után a felhasználói albumok újra név szerint állnak,
+        // a beépített sorok elöl maradnak (#1038)
+        let elso = self
+            .albumok
+            .iter()
+            .position(|sor| sor.tipus == AlbumSorTipus::Felhasznaloi)
+            .unwrap_or(self.albumok.len());
+        self.albumok[elso..].sort_by(album_sorrend);
+    }
+
     /// Ugyanez a lista, a megadott képek nélkül a Csillagozott képek albumban.
     pub(crate) fn csillag_nelkul(mut self, kepek: &HashSet<&Path>) -> Self {
         let csillagozott = |sor: &&mut AlbumSor| sor.tipus == AlbumSorTipus::Csillagozott;

@@ -27,6 +27,9 @@ use crate::munkasok::INDEX_FAJL;
 use crate::ures_allapot::OlvasasJelzo;
 use crate::{naplo, AppWindow, AthelyezesAllapot, AthelyezesLap, HibasavAllapot, UjMappaAllapot};
 
+#[path = "athelyezes_felulet_album_tulajdonsag.rs"]
+pub(super) mod album;
+
 /// A dátummező alakja (PicasaPy magyar beállítás).
 const DATUM_ALAK: &str = "yyyy. MM. dd.";
 
@@ -41,6 +44,10 @@ pub(super) enum Lepes {
         adat: MappaAdat,
         uzenetek: Receiver<Uzenet>,
     },
+    /// Az „Album tulajdonságai” ablak lépései (#1038).
+    AlbumBetoltes(Receiver<album::AlbumAdat>),
+    AlbumAblak(album::AlbumAdat),
+    AlbumMentes(Receiver<album::MentesVege>),
 }
 
 /// A mentő szál üzenetei.
@@ -322,6 +329,31 @@ impl Kezelo {
         if !matches!(self.athelyezes.szakasz, Szakasz::Nyugalom) || mappa.as_os_str().is_empty() {
             return;
         }
+        // albumnézetben a menüsor az album azonosítóját adja át, nem mappa útvonalát;
+        // a jelzés maga a lista, a felület szála nem nyúl a lemezhez (#1038)
+        let token = mappa.to_string_lossy().into_owned();
+        let album = {
+            let oldalsav = self.oldalsav_kezelo.borrow();
+            let lista = &oldalsav.albumok.albumlista;
+            lista
+                .albumok()
+                .iter()
+                .find(|sor| sor.token() == token)
+                .map(|_sor| lista.tagok(&token, true))
+        };
+        if let Some(tagok) = album {
+            let (ki, be) = mpsc::channel();
+            let gyorstar = self.gyorstar.clone();
+            std::thread::spawn(move || {
+                let _ = ki.send(album::olvas(token, tagok, gyorstar));
+            });
+            self.athelyezes.szakasz = Szakasz::Tulajdonsag(Box::new(Lepes::AlbumBetoltes(be)));
+            return;
+        }
+        // a közben eltűnt album azonosítója nem mehet tovább (#1038)
+        if !mappa.is_absolute() {
+            return;
+        }
         // Windowson a mappafa köztes sora `/` jellel tagolt
         let mappa: PathBuf = mappa.components().collect();
         let (ki, be) = mpsc::channel();
@@ -343,6 +375,12 @@ impl Kezelo {
     }
 
     fn mappa_tulajdonsag_valasz(&mut self, app: &AppWindow, lepes: Lepes, kod: i32) {
+        if matches!(
+            lepes,
+            Lepes::AlbumAblak(_) | Lepes::AlbumBetoltes(_) | Lepes::AlbumMentes(_)
+        ) {
+            return self.album_tulajdonsag_valasz(app, lepes, kod);
+        }
         let adat = match lepes {
             Lepes::Ablak(adat) if kod != 0 => adat,
             Lepes::Ablak(_) | Lepes::Betoltes(_) => {
@@ -350,6 +388,8 @@ impl Kezelo {
             }
             // mentés közben nincs mit dönteni
             lepes @ Lepes::Mentes { .. } => return self.tulajdonsag_all(lepes),
+            // az album lépései fent már elmentek
+            lepes => return self.tulajdonsag_all(lepes),
         };
         // hibás dátummal az ablak nyitva marad, a beírt mezők nem vesznek el
         let Some(piszkozat) = piszkozat_a_mezokbol(app, &adat) else {
@@ -430,7 +470,30 @@ impl Kezelo {
                         ablakot_zar(&mut self.athelyezes, app);
                     }
                 },
-                lepes @ Lepes::Ablak(_) => return self.tulajdonsag_all(lepes),
+                Lepes::AlbumBetoltes(be) => match be.try_recv() {
+                    Ok(adat) => {
+                        album::ablakot_mutat(app, &adat, &self.mai_nap_iso());
+                        self.tulajdonsag_all(Lepes::AlbumAblak(adat));
+                    }
+                    Err(TryRecvError::Empty) => {
+                        return self.tulajdonsag_all(Lepes::AlbumBetoltes(be))
+                    }
+                    Err(TryRecvError::Disconnected) => return,
+                },
+                Lepes::AlbumMentes(uzenetek) => match uzenetek.try_recv() {
+                    Ok(vege) => self.album_mentes_vege(app, vege),
+                    Err(TryRecvError::Empty) => {
+                        return self.tulajdonsag_all(Lepes::AlbumMentes(uzenetek))
+                    }
+                    Err(TryRecvError::Disconnected) => {
+                        let hiba = "Az albumot nem sikerült menteni.";
+                        app.global::<HibasavAllapot>().set_szoveg(hiba.into());
+                        ablakot_zar(&mut self.athelyezes, app);
+                    }
+                },
+                lepes @ (Lepes::Ablak(_) | Lepes::AlbumAblak(_)) => {
+                    return self.tulajdonsag_all(lepes);
+                }
             }
         }
     }
