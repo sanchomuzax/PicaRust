@@ -754,5 +754,35 @@ fn a_kep_elobb_sorrend_a_hibas_kepet_is_megnevezi() -> Result<(), String> {
     Ok(())
 }
 
+/// Törlés után az azonos nevű új kép nem örökli az idegen eredetit, és a számozott
+/// nevű másik kép eredetijét sem viszi el a törlés.
+#[test]
+fn az_uj_azonos_nevu_kep_nem_orokol_idegen_eredetit() -> Result<(), String> {
+    let alap = TesztMappa::uj("orokles")?;
+    let mappa = alap.join("kepek");
+    let eredetik = mappa.join("Originals");
+    fs::create_dir_all(&eredetik).map_err(|h| h.to_string())?;
+    let kep = mappa.join("a.jpg");
+    let masik = mappa.join("a.2.jpg");
+    fs::write(&kep, b"szerkesztett").map_err(|h| h.to_string())?;
+    fs::write(&masik, b"masik-kep").map_err(|h| h.to_string())?;
+    fs::write(eredetik.join("a.jpg"), b"regi-eredeti").map_err(|h| h.to_string())?;
+    fs::write(eredetik.join("a.2.jpg"), b"masik-eredetije").map_err(|h| h.to_string())?;
+
+    kep_kukaba(&kep, Some(&alap.join("kuka")))?;
+
+    assert!(!eredetik.join("a.jpg").exists(), "az eredeti ott maradt");
+    assert_eq!(
+        fs::read(eredetik.join("a.2.jpg")).map_err(|h| h.to_string())?,
+        b"masik-eredetije"
+    );
+    fs::write(&kep, b"vadonatuj").map_err(|h| h.to_string())?;
+    assert!(
+        !eredetik.join("a.jpg").exists(),
+        "az új kép idegen eredetit örökölt"
+    );
+    Ok(())
+}
+
 #[path = "lomtar_torles_megerosites_tesztek.rs"]
 mod torles_megerosites;
