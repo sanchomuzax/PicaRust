@@ -176,6 +176,9 @@ pub(super) struct RenderSor {
     /// Próbához: a következő görbeszámolás összeomlik (#716).
     #[cfg(test)]
     gorbe_osszeomlas: AtomicBool,
+    /// Próbához: a következő előnézet számolása összeomlik (#951).
+    #[cfg(test)]
+    render_osszeomlas: AtomicBool,
     #[cfg(test)]
     elkeszult: Mutex<Vec<RenderBefejezve>>,
 }
@@ -214,6 +217,8 @@ impl RenderSor {
             gorbe_kapuk: Mutex::new(VecDeque::new()),
             #[cfg(test)]
             gorbe_osszeomlas: AtomicBool::new(false),
+            #[cfg(test)]
+            render_osszeomlas: AtomicBool::new(false),
             #[cfg(test)]
             elkeszult: Mutex::new(Vec::new()),
         })
@@ -302,6 +307,11 @@ impl RenderSor {
         } = munka;
         let megszakit = || self.legfrissebb.load(Ordering::SeqCst) != sorszam;
         let szamolas = catch_unwind(AssertUnwindSafe(|| {
+            #[cfg(test)]
+            assert!(
+                !self.render_osszeomlas.swap(false, Ordering::SeqCst),
+                "próbához kért összeomlás"
+            );
             let forras = kepernyo_meret.map_or_else(
                 || eredeti.clone(),
                 |meret| self.kepernyo_meret_cache.kicsinyitett(&eredeti, meret),
@@ -549,6 +559,11 @@ impl RenderSor {
         if let Ok(mut kapuk) = self.gorbe_kapuk.lock() {
             kapuk.push_back((feloldas, elert));
         }
+    }
+
+    #[cfg(test)]
+    pub(super) fn teszt_render_osszeomlast_ker(&self) {
+        self.render_osszeomlas.store(true, Ordering::SeqCst);
     }
 
     #[cfg(test)]

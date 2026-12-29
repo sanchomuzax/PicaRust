@@ -2,7 +2,7 @@
 //! csoportos szerkesztés kötegén megy (mappánként egy írás háttérszálon, kilépéskor bevárva); itt a
 //! tükrözés és a csillag ini-módosítása és a parancsok hozzárendelése van. A viselkedés a
 //! PicasaPy-ból mért (`referencia/picasapy-forgatas-csillag`).
-use super::{csoportok, koteg, nev, tajekoztatas, CsoportosParancs, Haladas, Kesz};
+use super::{csoportok, koteg, nev, tajekoztatas, video_e, CsoportosParancs, Haladas, Kesz};
 use crate::effekt_katalogus::{ful_csempei, ELSO_FUL};
 use crate::elrendezes::SorTipus;
 use crate::gyorsbill::ParancsAzonosito;
@@ -89,14 +89,35 @@ pub(crate) fn nema_videon(app: &AppWindow, azonosito: &str) -> bool {
     app.get_nezo_aktualis_video() && nezo_forgatasa(app, azonosito).is_some()
 }
 
+/// A PicasaPy `rotateRight` és `rotateLeft` egyetlen képre szóló hívása.
+pub(super) fn egykepes_forgatas(azonosito: &str) -> bool {
+    matches!(azonosito, NEZO_FORGATAS_JOBBRA | NEZO_FORGATAS_BALRA)
+}
+
+/// A képtálca forgatógombjának parancsa: több képre a menü néma kötege, egy képre az egyképes.
+pub(crate) fn talca_forgatas_azonosito(tobb: bool, jobbra: bool) -> &'static str {
+    match (tobb, jobbra) {
+        (true, true) => "menuBatchRotateRight",
+        (true, false) => "menuBatchRotateLeft",
+        (false, true) => NEZO_FORGATAS_JOBBRA,
+        (false, false) => NEZO_FORGATAS_BALRA,
+    }
+}
+
+/// A rács fókuszképe. A videót az egyképes forgatás szó nélkül kihagyja (PicasaPy
+/// `_apply_rotate`).
+pub(super) fn fokuszkep(app: &AppWindow, allapot: &Allapot) -> Option<PathBuf> {
+    let id = usize::try_from(app.get_fokuszalt_kep()).ok()?;
+    let ut = &allapot.fotok.get(id)?.ut;
+    (!video_e(ut)).then(|| ut.clone())
+}
+
 /// Az írási hiba csak a PicasaPy egyképes hívásainál (`rotateRight`, `toggleStar`) kerül a
 /// hibasávba, a kötegeltek (`rotateRightMany`, `toggleStarMany`, `addStarMany`) némák. A csillag
 /// váltásánál a kijelölés mérete dönt, a videó is számít.
 pub(super) fn hibasav_latszik(parancs: CsoportosParancs, azonosito: &str, kepek: usize) -> bool {
     match parancs {
-        CsoportosParancs::Forgatas(_) => {
-            matches!(azonosito, NEZO_FORGATAS_JOBBRA | NEZO_FORGATAS_BALRA)
-        }
+        CsoportosParancs::Forgatas(_) => egykepes_forgatas(azonosito),
         CsoportosParancs::Tukrozes(_) | CsoportosParancs::Csillag(Csillagozas::Hozzaad) => false,
         CsoportosParancs::Csillag(Csillagozas::Valt) => kepek == 1,
         _ => true,

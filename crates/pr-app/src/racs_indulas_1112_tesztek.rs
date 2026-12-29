@@ -327,3 +327,81 @@ fn a_friss_datumok_erkezesekor_a_latott_mappa_marad_felul() -> Result<(), String
     assert_eq!(proba.app.get_gorgetes(), fejlec_gorgetese(&proba, zebra)?);
     Ok(())
 }
+
+/// A kattintás arra a mappára és képre szól, amelyet a felhasználó látott: az ugyanabban az
+/// ütemben érkező új mappadátumok csak utána rendezik át a listát (#1105).
+#[test]
+fn a_kattintas_az_egyszerre_erkezo_atrendezes_elotti_mappara_szol_1105() -> Result<(), String> {
+    let gyorstar = Ideiglenes::uj()?;
+    let mut proba = Proba::ures(&gyorstar.0)?;
+    let mappak = vec![
+        mappa("1", "alma", &[Y2024; 2]),
+        mappa("2", "mokus", &[Y2024; 2]),
+        mappa("3", "zebra", &[Y2024; 2]),
+    ];
+    induloan_kuld(&proba, mappak.clone())?;
+    betolt_utemenkent(&mut proba, |_| Ok(()))?;
+    let atrendez = |proba: &Proba, elore: &str, datum: &str| {
+        let sorok = felveteli_sorok(&mappak)
+            .into_iter()
+            .map(|sor| match sor.nev == elore {
+                true => MappaRendezesiSor {
+                    datum: Some(datum.to_owned()),
+                    ..sor
+                },
+                false => sor,
+            })
+            .collect();
+        proba
+            .kezelo
+            .eredmeny_ki
+            .send(Eredmeny::MappaDatumok(sorok))
+            .map_err(|hiba| hiba.to_string())
+    };
+    let zebra = &mappak[2];
+    assert_eq!(proba.racs_sorrend(), ["mokus", "zebra", "alma"]);
+    let sor = proba
+        .app
+        .get_mappak()
+        .iter()
+        .position(|sor| sor.nev == "zebra")
+        .and_then(|sor| i32::try_from(sor).ok())
+        .ok_or("nincs zebra sor")?;
+    proba.app.invoke_mappa_valasztva(sor);
+    atrendez(&proba, "alma", "2025-01-01T10:00:00")?;
+    proba.utem();
+    assert_eq!(proba.racs_sorrend(), ["alma", "mokus", "zebra"]);
+    let aktiv = |proba: &Proba| {
+        proba
+            .kezelo
+            .oldalsav_kezelo
+            .borrow()
+            .modell
+            .aktiv_ut()
+            .map(PathBuf::from)
+    };
+    assert_eq!(aktiv(&proba).as_ref(), Some(&zebra.ut));
+
+    let kep = &zebra.fotok[0].ut;
+    let id = proba
+        .kezelo
+        .allapot
+        .borrow()
+        .fotok
+        .iter()
+        .position(|foto| foto.ut == *kep)
+        .ok_or("nincs a rácsban a zebra képe")?;
+    proba
+        .kezelo
+        .felulet_ki
+        .send(FeluletiEsemeny::KepKattintas(id, false, false))
+        .map_err(|hiba| hiba.to_string())?;
+    atrendez(&proba, "zebra", "2026-01-01T10:00:00")?;
+    proba.utem();
+    assert_eq!(proba.racs_sorrend()[0], "zebra");
+    assert_eq!(
+        proba.kezelo.allapot.borrow().kijelolt_utak(),
+        std::slice::from_ref(kep)
+    );
+    Ok(())
+}

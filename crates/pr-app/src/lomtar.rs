@@ -542,3 +542,7 @@ fn percent_kodol_utvonal(ut: &Path) -> String {
 #[cfg(test)]
 #[path = "lomtar_tesztek.rs"]
 mod tesztek;
+
+#[cfg(test)]
+#[path = "lomtar_vegleges_tesztek.rs"]
+mod vegleges_tesztek;

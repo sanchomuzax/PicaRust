@@ -34,7 +34,7 @@ pub(in crate::felulet) struct Kornyezet {
     pub(in crate::felulet) gyorstar: PathBuf,
     hivasok: Hivasok,
     valasz: Arc<Mutex<Option<PathBuf>>>,
-    /// A Mappa menü címének közepe: a menüsor címei csak az első rajzoláskor jelentik a helyüket.
+    /// A Mappa menü címének közepe, tartalékértékként az újrarajzolásig.
     cim: (f32, f32),
     _alap: TesztMappa,
 }
@@ -121,8 +121,37 @@ impl Kornyezet {
 
     /// Valódi kattintás a menüsor Mappa címére.
     pub(in crate::felulet) fn mappa_menu(&mut self) {
-        // a főmenü címei egyszer jelentenek, a helyük marad
-        self.p.menupontok.borrow_mut().retain(|m| m.0 == -1);
+        crate::menusor_felulet::frissits(&self.p.app);
+        let panel = self
+            .p
+            .app
+            .global::<MenuAllapot>()
+            .get_cimek()
+            .iter()
+            .find(|cim| cim.azonosito == "menuFolder")
+            .map(|cim| cim.panel);
+        self.p
+            .menupontok
+            .borrow_mut()
+            .retain(|m| m.0 == -1 || Some(m.0) == panel);
+        self.p.menut_rajzol();
+        let sorszam = self
+            .p
+            .app
+            .global::<MenuAllapot>()
+            .get_cimek()
+            .iter()
+            .position(|cim| cim.azonosito == "menuFolder");
+        if let Some(hely) = sorszam.and_then(|sor| {
+            self.p
+                .menupontok
+                .borrow()
+                .iter()
+                .find(|(panel, sor_index, ..)| *panel == -1 && *sor_index == sor as i32)
+                .map(|(_, _, x, y, sz, m)| (x + sz / 2.0, y + m / 2.0))
+        }) {
+            self.cim = hely;
+        }
         self.p.kattint(self.cim.0, self.cim.1, &[]);
         self.p.menut_rajzol();
     }
@@ -585,6 +614,8 @@ fn a_figyelt_es_a_kizart_mappak_listaja_koveti_az_athelyezest() -> Eredmeny {
         pr_scan::scanlist::write_scan_list(&[], &[szoveg(&regi.join("titkos"))], &[]),
     )?;
 
+    crate::munkasok::figyelt_gyokerek::sirko_felvetele(&gyorstar, &szoveg(&regi.join("kivett")))?;
+
     // a figyelt mappa maga mozdul: a listában követi, tehát a képtáron belül marad
     assert!(!listakat_atir(&gyorstar, &gyoker, &regi, &belul));
     let figyelt =
@@ -592,6 +623,11 @@ fn a_figyelt_es_a_kizart_mappak_listaja_koveti_az_athelyezest() -> Eredmeny {
     assert_eq!(figyelt, [szoveg(&gyoker), szoveg(&belul)]);
     let lista = beallitas_tar::scanlista_beolvas(&gyorstar);
     assert_eq!(lista.excluded, [szoveg(&belul.join("titkos"))]);
+    assert_eq!(
+        crate::munkasok::figyelt_gyokerek::sirkovek(&gyorstar),
+        [szoveg(&belul.join("kivett"))],
+        "a kivett almappa az új helyén sem tér vissza (#1083)"
+    );
     // nem figyelt mappa a képtáron kívülre
     let albumom = gyoker.join("album");
     assert!(listakat_atir(&gyorstar, &gyoker, &albumom, &kivul));

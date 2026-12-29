@@ -462,6 +462,7 @@ pub(super) fn bekot_visszahivasok(
         app.global::<KepalairasAllapot>().invoke_lezaras();
         a.borrow_mut().nezett = None;
         if nezo_nyitva {
+            app.global::<NezoNagyitasAllapot>().invoke_illeszt();
             crate::hisztogram::doboz_uritese(&app);
             // a görbe teljes felbontású forrása bezárás után nem marad a memóriában (#716)
             if let Some(munkas) = &esc_munkas {

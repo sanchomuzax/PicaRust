@@ -322,3 +322,153 @@ fn a_kerdes_billentyui_a_picasapy_billentyuk_txt_meresevel_egyeznek() -> Eredmen
     assert_eq!(sor_db, 26);
     Ok(())
 }
+
+#[test]
+fn a_nem_felejtheto_regi_adat_hibaablakot_ad() -> Eredmeny {
+    let mut pad = Pad::mentett_kijelolve("vissza-felejtes")?;
+    let kep = pad.mappa.join("kep.jpg");
+    let mentett = pad.bajtok("kep.jpg")?;
+    visszaallitas_kerdes_megnyitasa(&mut pad)?;
+    // a mentés forgatását őrző állapot sem át nem írható, sem nem törölhető
+    kapu::hibat_ker(&kep, Pont::AllapotAtnevezes);
+    kapu::hibat_ker(&kep, Pont::AllapotTorles);
+
+    pad.egerrel(pad.vissza_gomb_helye("vissza"));
+    pad.var("megjelent a hibaablak", |p| p.lap() == 3)?;
+
+    let ablak = pad.proba.app.global::<MentesAllapot>();
+    assert_eq!(ablak.get_cim().as_str(), "Visszaállítás");
+    let szoveg = ablak.get_szoveg();
+    assert!(szoveg.starts_with("Lemezhiba miatt"), "{szoveg}");
+    assert_eq!(pad.bajtok("kep.jpg")?, mentett);
+    Ok(())
+}
+
+/// Ha a mentés nem tudta az állapotfájlt megírni, a külső módosításra akkor is rákérdez.
+#[test]
+fn allapotfajl_nelkuli_mentes_utan_is_figyelmeztet_a_kulso_modositasra() -> Eredmeny {
+    let ini = "[kep.jpg]\nfilters=sepia=1;\n";
+    let mut pad = Pad::uj("vissza-allapot-nelkul", &["kep.jpg"], ini)?;
+    let kep = pad.mappa.join("kep.jpg");
+    let eredeti = pad.bajtok("kep.jpg")?;
+    let allapot = crate::mentes_masolat::eredeti::allapotfajl(
+        &pad.mappa
+            .join(".picasaoriginals")
+            .join(".picasapy-snapshots")
+            .join("kep.1.jpg"),
+    );
+    // az állapotfájl helyén mappa áll: nem írható
+    jo(fs::create_dir_all(&allapot))?;
+    pad.belyegkep(0, false)?;
+    pad.proba.kep_kattintas(0, &[])?;
+    pad.var("aktív a mappa Mentés gombja", Pad::fejlec_mentheto)?;
+    mentes_a_fajlmenubol(&mut pad)?;
+    pad.var("mentés után visszaállítható", Pad::visszaallithato)?;
+    assert!(allapot.is_dir());
+    let mentett = pad.bajtok("kep.jpg")?;
+
+    jo(fs::write(&kep, IDEGEN))?;
+    kerdes_ujranyitasa(&mut pad)?;
+    pad.egerrel(pad.vissza_gomb_helye("vissza"));
+    pad.var("megnyílt a külső kérdés", |p| p.lap() == 5)?;
+    let elteres = terulet_elteres(
+        &pad.kepernyo(),
+        "picasapy-vissza-873/kulso-kerdes.png",
+        (304, 252, 392, 135),
+    )?;
+    let sor = format!(
+        "FELULETHUSEG: vissza-kulso-kerdes-allapot-nelkul terulet=304,252,392x135 kuszob=64 \
+         eltero={}/{}\n",
+        elteres.0, elteres.1
+    );
+    jo(std::io::stdout().write_all(sor.as_bytes()))?;
+    assert!(elteres.0 * 20 <= elteres.1, "{elteres:?}");
+    pad.billentyu(Key::Escape);
+    pad.var("bezárult a kérdés", |p| p.lap() == 0)?;
+
+    // változatlan képnél nincs második kérdés
+    jo(fs::write(&kep, &mentett))?;
+    kerdes_ujranyitasa(&mut pad)?;
+    pad.egerrel(pad.vissza_gomb_helye("vissza"));
+    pad.var("kérdés nélkül visszaállt", |p| {
+        p.lap() == 0 && p.bajtok("kep.jpg").as_ref() == Ok(&eredeti)
+    })
+}
+
+#[test]
+fn a_visszaallitas_uriti_a_lemezes_gyorstarat() -> Eredmeny {
+    let mut pad = Pad::mentett_kijelolve("vissza-gyorstar")?;
+    let kep = pad.mappa.join("kep.jpg");
+    let gyorstar = pad.mappa.join("gyorstar");
+    visszaallitas_kerdes_megnyitasa(&mut pad)?;
+    // a kapu a képcsere után állítja meg: a kép már az eredeti, új fájlidővel
+    let (odaert, elenged) = kapu::beallit(&kep);
+    pad.egerrel(pad.vissza_gomb_helye("vissza"));
+    pad.var("a visszaállítás a képcsere után áll", |_| {
+        odaert.try_recv().is_ok()
+    })?;
+    let adat = jo(fs::metadata(&kep))?;
+    let bejegyzes = pr_thumbs::belyegkep::gyorstar_ut(
+        &gyorstar,
+        &kep,
+        adat.len(),
+        pr_scan::modositasi_ido_ns(&adat),
+    );
+    jo(fs::create_dir_all(
+        bejegyzes.parent().ok_or("nincs gyorstármappa")?,
+    ))?;
+    jo(fs::write(&bejegyzes, b"elavult bejegyzes"))?;
+
+    jo(elenged.send(()))?;
+
+    pad.var("a gyorstár elavult bejegyzése törlődött", |_| {
+        !bejegyzes.exists()
+    })
+}
+
+/// A sáv képernyőn látott színe: a kitöltött rész zöld, a hátralévő szürke.
+#[test]
+fn a_visszaallitas_haladassavja_latszik_halad_es_eltunik() -> Eredmeny {
+    const ZOLD: [u8; 3] = [0x3b, 0x8f, 0x00];
+    const SZURKE: [u8; 3] = [0xdd, 0xdd, 0xdd];
+    // az 1000 széles ablakban a 230 képpontos sáv a 736. oszlopnál kezdődik
+    const BAL: (u32, u32) = (786, 386);
+    const JOBB: (u32, u32) = (916, 386);
+    let ini = "[kep.jpg]\nfilters=sepia=1;\n[b.jpg]\nfilters=sepia=1;\n";
+    let mut pad = Pad::uj("vissza-haladas-sav", &["kep.jpg", "b.jpg"], ini)?;
+    for nev in ["kep.jpg", "b.jpg"] {
+        mentve(&pad, nev)?;
+    }
+    for id in 0..2 {
+        pad.belyegkep(id, false)?;
+    }
+    pad.proba.kep_kattintas(0, &[])?;
+    pad.proba.kep_kattintas(1, &[Key::Shift])?;
+    pad.var("a két kép visszaállítható", Pad::visszaallithato)?;
+    let (odaert, elenged) = kapu::beallit(&pad.mappa.join("b.jpg"));
+    visszaallitas_kerdes_megnyitasa(&mut pad)?;
+    pad.egerrel(pad.vissza_gomb_helye("vissza"));
+    pad.var("a második kép a kapunál áll", |_| {
+        odaert.try_recv().is_ok()
+    })?;
+
+    pad.var("a sáv a felénél tart", |p| {
+        p.proba.app.global::<HibasavAllapot>().get_mentes_szazalek() >= 50.0
+    })?;
+    let kozben = pad.kepernyo();
+    assert_eq!(kozben.get_pixel(BAL.0, BAL.1).0, ZOLD, "a kész fél zöld");
+    assert_eq!(
+        kozben.get_pixel(JOBB.0, JOBB.1).0,
+        SZURKE,
+        "a hátralévő fél"
+    );
+
+    jo(elenged.send(()))?;
+    pad.var("a haladásjelző eltűnt", |p| {
+        p.proba.app.global::<HibasavAllapot>().get_mentes_db() == 0
+    })?;
+    let utana = pad.kepernyo();
+    assert_ne!(utana.get_pixel(BAL.0, BAL.1).0, ZOLD);
+    assert_ne!(utana.get_pixel(JOBB.0, JOBB.1).0, SZURKE);
+    Ok(())
+}

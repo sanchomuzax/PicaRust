@@ -59,6 +59,8 @@ impl super::super::Kezelo {
         if !elfogadva {
             return;
         }
+        app.global::<HatterkepAllapot>().set_fut(true);
+        crate::menusor_felulet::frissits(app);
         let kepek = self.athelyezes.hatterkep_kepek.clone();
         let beallito = self.athelyezes.hatterkep_beallito;
         let gyorstar = self.gyorstar.clone();
@@ -111,20 +113,25 @@ impl AthelyezesKezelo {
         let Some(be) = self.hatterkep_fut.take() else {
             return;
         };
-        match be.try_recv() {
-            Ok(Ok(eszkoz)) => {
+        let eredmeny = match be.try_recv() {
+            Ok(eredmeny) => eredmeny,
+            Err(TryRecvError::Empty) => {
+                self.hatterkep_fut = Some(be);
+                return;
+            }
+            Err(TryRecvError::Disconnected) => Err("A háttérkép beállítása megszakadt.".into()),
+        };
+        app.global::<HatterkepAllapot>().set_fut(false);
+        crate::menusor_felulet::frissits(app);
+        match eredmeny {
+            Ok(eszkoz) => {
                 let sav = app.global::<HibasavAllapot>();
                 let uzenet = format!("Az asztali háttérkép beállítva ({eszkoz}).");
                 sav.set_ertesites_szoveg(uzenet.clone().into());
                 sav.set_szoveg(uzenet.into());
             }
-            Ok(Err(hiba)) => {
+            Err(hiba) => {
                 app.global::<HibasavAllapot>().set_szoveg(hiba.into());
-            }
-            Err(TryRecvError::Empty) => self.hatterkep_fut = Some(be),
-            Err(TryRecvError::Disconnected) => {
-                app.global::<HibasavAllapot>()
-                    .set_szoveg("A háttérkép beállítása megszakadt.".into());
             }
         }
     }
@@ -142,6 +149,9 @@ pub(super) fn bekot(
 }
 pub(super) type HatterFutas = Receiver<HatterEredmeny>;
 #[cfg(test)]
+#[path = "hatterkep_930_kep_tesztek.rs"]
+mod kep_tesztek;
+#[cfg(test)]
 mod tesztek {
     use crate::felulet::racs_tesztek::Proba;
     use crate::felulet_generalt::HatterkepAllapot;
@@ -153,8 +163,8 @@ mod tesztek {
     fn hiba(e: impl std::fmt::Display) -> String {
         e.to_string()
     }
-    struct Kornyezet {
-        p: Proba,
+    pub(super) struct Kornyezet {
+        pub(super) p: Proba,
         gyoker: PathBuf,
         kepek: PathBuf,
     }
@@ -164,7 +174,10 @@ mod tesztek {
         }
     }
     impl Kornyezet {
-        fn uj(nev: &str, beallito: fn(&Path) -> Option<&'static str>) -> Result<Self, String> {
+        pub(super) fn uj(
+            nev: &str,
+            beallito: fn(&Path) -> Option<&'static str>,
+        ) -> Result<Self, String> {
             let gyoker = std::env::temp_dir()
                 .join(format!("pr-hatterkep-felulet-{nev}-{}", std::process::id()));
             let _ = std::fs::remove_dir_all(&gyoker);
@@ -188,9 +201,13 @@ mod tesztek {
                 .join("Hátterek")
                 .join("picasabackground.bmp")
         }
-        fn nyit(&mut self) -> Eredmeny {
+        pub(super) fn nyit(&mut self) -> Eredmeny {
             self.p.kep_kattintas(0, &[])?;
             self.p.kezelo.utem(&self.p.app);
+            assert!(
+                crate::menusor_felulet::elerheto(&self.p.app, "menuCreateWallpaper"),
+                "szürke a háttérkép menüpontja"
+            );
             self.p
                 .menupont_kattintas("menuCreateRoot", "menuCreateWallpaper")?;
             self.p.kezelo.utem(&self.p.app);
@@ -200,7 +217,7 @@ mod tesztek {
             );
             Ok(())
         }
-        fn var_uzenetre(&mut self) -> Eredmeny {
+        pub(super) fn var_uzenetre(&mut self) -> Eredmeny {
             for _ in 0..500 {
                 self.p.kezelo.utem(&self.p.app);
                 if !self
@@ -278,7 +295,7 @@ mod tesztek {
         );
         assert!(!kor.bmp().exists(), "Esc után BMP készült");
         kor.nyit()?;
-        kor.p.kattint(636.0, 358.0, &[]);
+        kor.p.kattint(636.0, 377.0, &[]);
         kor.p.kezelo.utem(&kor.p.app);
         assert!(!kor.p.app.global::<HatterkepAllapot>().get_nyitva());
         assert!(
@@ -364,7 +381,7 @@ mod tesztek {
             .menupont_kattintas("menuCreateRoot", "menuCreateWallpaper")?;
         kor.p.kezelo.utem(&kor.p.app);
         assert!(kor.p.app.global::<HatterkepAllapot>().get_nyitva());
-        kor.p.kattint(538.0, 358.0, &[]);
+        kor.p.kattint(538.0, 377.0, &[]);
         kor.var_uzenetre()?;
         let bajtok = std::fs::read(kor.bmp()).map_err(hiba)?;
         let szel = i32::from_le_bytes(bajtok[18..22].try_into().map_err(hiba)?);
@@ -377,6 +394,7 @@ mod tesztek {
         let film = kor.gyoker.join("album/film.mp4");
         std::fs::write(&film, b"nem video").map_err(hiba)?;
         kor.p.kezelo.allapot.borrow_mut().fotok[0].ut = film;
+        // a PicasaPy tétele videónál is élő (a `nyit` ezt is nézi), a hiba a megerősítés után jön
         kor.nyit()?;
         kor.p.billentyu(Key::Return);
         kor.var_uzenetre()?;
@@ -386,6 +404,26 @@ mod tesztek {
             "videóra üzenet: {uzenet}"
         );
         assert!(!kor.bmp().exists(), "videóra BMP készült");
+        Ok(())
+    }
+    fn lassu_beallito(_: &Path) -> Option<&'static str> {
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        Some("gsettings")
+    }
+    #[test]
+    fn a_hatterkep_futas_kozben_a_menu_szurke() -> Eredmeny {
+        let mut kor = Kornyezet::uj("futas-szurke", lassu_beallito)?;
+        kor.nyit()?;
+        kor.p.billentyu(Key::Return);
+        assert!(
+            !crate::menusor_felulet::elerheto(&kor.p.app, "menuCreateWallpaper"),
+            "futó háttérkép-beállítás közben elérhető maradt a menüpont"
+        );
+        kor.var_uzenetre()?;
+        assert!(crate::menusor_felulet::elerheto(
+            &kor.p.app,
+            "menuCreateWallpaper"
+        ));
         Ok(())
     }
 }
