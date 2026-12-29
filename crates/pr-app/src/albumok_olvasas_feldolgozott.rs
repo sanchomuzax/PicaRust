@@ -39,9 +39,11 @@ impl<'a> SzabalyKontextus<'a> {
         // többi figyelt mappa sorait, ezért a szabály mindig az összes mentett mappát ismeri.
         let gyoker = gyoker.unwrap_or_else(|| Path::new(""));
         let figyelt = crate::beallitas_tar::figyelt_gyokerek_beolvas(gyorstar, gyoker);
-        let befoglalo_szoveg = figyelt_gyokerek::befoglalo_gyokerek(gyoker, &figyelt, &scanlista);
+        let sirkovek = figyelt_gyokerek::sirkovek(gyorstar);
+        let (befoglalo_szoveg, kizart_szoveg) =
+            figyelt_gyokerek::lathatosagi_listak(gyoker, &figyelt, &scanlista, &sirkovek);
         let kizart_szoveg = figyelt_gyokerek::feloldott_kizarasok(
-            &figyelt_gyokerek::kizart_a_sajat_adatmappaval(&scanlista.excluded, gyorstar),
+            &figyelt_gyokerek::kizart_a_sajat_adatmappaval(&kizart_szoveg, gyorstar),
         );
         let lathatosag = figyelt_gyokerek::lathatosag(&befoglalo_szoveg, &kizart_szoveg);
         let befoglalo_gyokerek = befoglalo_szoveg

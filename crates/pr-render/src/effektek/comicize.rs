@@ -318,7 +318,7 @@ fn feltonusz(
     eredmeny
 }
 
-fn native_dot_mask(magassag: usize, szelesseg: usize, pont: u32, eltol: f64) -> Vec<u8> {
+fn pont_sugar_q(pont: u32) -> Vec<i32> {
     let pont_usize = pont as usize;
     let pont_f = pont as f32;
     let meretezett = pont_f * 0.8_f32;
@@ -329,35 +329,58 @@ fn native_dot_mask(magassag: usize, szelesseg: usize, pont: u32, eltol: f64) -> 
     let lepes = (f64::from(inverz) * 79.6875) as f32;
     let eltolasi_alap = -kozep / skala;
     let eltolasi_minta = (f64::from(eltolasi_alap) * 79.6875) as f32;
-    let tile_mask: Vec<u8> = (0..pont_usize * pont_usize)
+    (0..pont_usize * pont_usize)
         .map(|index| {
             let x = index % pont_usize;
             let y = index / pont_usize;
             let tx = x as f32 * lepes + eltolasi_minta;
             let ty = y as f32 * lepes + eltolasi_minta;
-            let q = (tx * tx + ty * ty).sqrt().round_ties_even() as i32;
-            native_dot_alpha(q)
+            (tx * tx + ty * ty).sqrt().round_ties_even() as i32
         })
-        .collect();
-    let (orig_x, orig_y) = (
-        native_racs_eredet(szelesseg, pont_usize, eltol),
-        native_racs_eredet(magassag, pont_usize, eltol),
-    );
+        .collect()
+}
+
+fn csempe_racs(
+    csempe: &[u8],
+    csempe_szelesseg: usize,
+    csempe_magassag: usize,
+    magassag: usize,
+    szelesseg: usize,
+    eredet_x: i32,
+    eredet_y: i32,
+) -> Vec<u8> {
     (0..magassag * szelesseg)
         .map(|index| {
             let x = index % szelesseg;
             let y = index / szelesseg;
-            let dx = x as i64 - i64::from(orig_x);
-            let dy = y as i64 - i64::from(orig_y);
+            let dx = x as i64 - i64::from(eredet_x);
+            let dy = y as i64 - i64::from(eredet_y);
             if dx < 0 || dy < 0 {
                 0
             } else {
-                let tile_x = dx.rem_euclid(i64::from(pont)) as usize;
-                let tile_y = dy.rem_euclid(i64::from(pont)) as usize;
-                tile_mask[tile_y * pont_usize + tile_x]
+                let csempe_x = dx.rem_euclid(csempe_szelesseg as i64) as usize;
+                let csempe_y = dy.rem_euclid(csempe_magassag as i64) as usize;
+                csempe[csempe_y * csempe_szelesseg + csempe_x]
             }
         })
         .collect()
+}
+
+fn native_dot_mask(magassag: usize, szelesseg: usize, pont: u32, eltol: f64) -> Vec<u8> {
+    let pont_usize = pont as usize;
+    let tile_mask: Vec<u8> = pont_sugar_q(pont)
+        .into_iter()
+        .map(native_dot_alpha)
+        .collect();
+    csempe_racs(
+        &tile_mask,
+        pont_usize,
+        pont_usize,
+        magassag,
+        szelesseg,
+        native_racs_eredet(szelesseg, pont_usize, eltol),
+        native_racs_eredet(magassag, pont_usize, eltol),
+    )
 }
 
 fn native_racs_eredet(meret: usize, pont: usize, eltol: f64) -> i32 {
@@ -380,7 +403,10 @@ fn native_dot_alpha(q_nyers: i32) -> u8 {
 
 #[cfg(test)]
 mod tesztek {
-    use super::{alkalmaz as comicize, PICASAPY_ELVARASOK};
+    use super::{
+        alkalmaz as comicize, csempe_racs, native_dot_alpha, native_dot_mask, native_racs_eredet,
+        pont_sugar_q, pontmeret, PICASAPY_ELVARASOK,
+    };
     use crate::{alkalmaz as lanc_alkalmaz, Hiba};
     use image::{Rgb, RgbImage};
 
@@ -517,5 +543,196 @@ mod tesztek {
             assert_eq!(lanc_alkalmaz(lanc, &kep), Ok(kep.clone()), "{lanc}");
         }
     }
-}
 
+    #[test]
+    fn pontmaszk_es_alfa_a_picasapy_mert_ertekekkel_egyezik() {
+        assert_eq!(
+            native_dot_mask(7, 7, 7, 0.0),
+            vec![
+                0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 21, 21, 0, 0, 0, 0, 60, 110, 110, 60, 0, 0, 21,
+                110, 189, 189, 110, 21, 0, 21, 110, 189, 189, 110, 21, 0, 0, 60, 110, 110, 60,
+                0, 0, 0, 0, 21, 21, 0, 0,
+            ]
+        );
+        assert_eq!(
+            pont_sugar_q(7),
+            vec![
+                115400, 100279, 88778, 82428, 82428, 88778, 100279, 100279, 82428, 67972,
+                59440, 59440, 67972, 82428, 88778, 67972, 49457, 36863, 36863, 49457, 67972,
+                82428, 59440, 36863, 16486, 16486, 36863, 59440, 82428, 59440, 36863, 16486,
+                16486, 36863, 59440, 88778, 67972, 49457, 36863, 36863, 49457, 67972, 100279,
+                82428, 67972, 59440, 59440, 67972, 82428,
+            ]
+        );
+        let alfa: Vec<u8> = (0..256).map(|index| native_dot_alpha(index << 8)).collect();
+        assert_eq!(
+            alfa,
+            hex_bajtok(
+                "fffdfcfbfaf9f8f7f6f5f4f3f2f1f0efeeedecebeae9e8e7e6e5e4e3e2e1e0\
+                 dfdedddcdbdad9d8d7d6d5d4d3d2d1d0cfcecdcccbcac9c8c7c6c5c4c3c2c1c0\
+                 bfbebdbcbbbab9b8b7b6b5b4b3b2b1b0afaeadacabaaa9a8a7a6a5a4a3a2a1a0\
+                 9f9e9d9c9b9a999897969594939291908f8e8d8c8b8a89888786858483828180\
+                 7f7e7d7c7b7a797877767574737271706f6e6d6c6b6a69686766656463626160\
+                 5f5e5d5c5b5a595857565554535251504f4e4d4c4b4a49484746454443424140\
+                 3f3e3d3c3b3a393837363534333231302f2e2d2c2b2a29282726252423222120\
+                 1f1e1d1c1b1a191817161514131211100f0e0d0c0b0a0908070605040302010000"
+            )
+        );
+    }
+
+    #[test]
+    fn csemperacs_a_picasapy_mert_23x17_racsaval_egyezik() {
+        let csempe = [
+            0, 0, 0, 0, 0, 0, 5, 82, 82, 5, 0, 62, 190, 190, 62, 0, 5, 82, 82, 5,
+        ];
+        let racs = csempe_racs(
+            &csempe,
+            5,
+            4,
+            17,
+            23,
+            native_racs_eredet(23, 5, 0.0),
+            native_racs_eredet(17, 4, 0.0),
+        );
+        assert_eq!(racs.len(), 17 * 23);
+        assert_eq!(
+            racs,
+            hex_bajtok(
+                "0552520500055252050005525205000552520500055252\
+                 3ebebe3e003ebebe3e003ebebe3e003ebebe3e003ebebe\
+                 0552520500055252050005525205000552520500055252\
+                 0000000000000000000000000000000000000000000000\
+                 0552520500055252050005525205000552520500055252\
+                 3ebebe3e003ebebe3e003ebebe3e003ebebe3e003ebebe\
+                 0552520500055252050005525205000552520500055252\
+                 0000000000000000000000000000000000000000000000\
+                 0552520500055252050005525205000552520500055252\
+                 3ebebe3e003ebebe3e003ebebe3e003ebebe3e003ebebe\
+                 0552520500055252050005525205000552520500055252\
+                 0000000000000000000000000000000000000000000000\
+                 0552520500055252050005525205000552520500055252\
+                 3ebebe3e003ebebe3e003ebebe3e003ebebe3e003ebebe\
+                 0552520500055252050005525205000552520500055252\
+                 0000000000000000000000000000000000000000000000\
+                 0552520500055252050005525205000552520500055252"
+            )
+        );
+    }
+
+    #[test]
+    fn pontmeret_es_racs_a_picasapy_eseteivel_egyezik() {
+        for (szelesseg, vart) in [(70, 2), (140, 3), (213, 4), (700, 11), (1, 1)] {
+            assert_eq!(pontmeret(szelesseg), vart, "szélesség: {szelesseg}");
+        }
+        let kep = RgbImage::from_fn(213, 120, |x, _y| {
+            let ertek = ((f64::from(x) / 213.0) * 255.0) as u8;
+            Rgb([ertek, ertek, ertek])
+        });
+        let elotte = kep.clone();
+        let kimenet = hibas_adat(
+            comicize(&kep, &["20".into(), "50".into(), "50".into()]),
+            "rács",
+        );
+        assert_eq!(kimenet.dimensions(), (213, 120));
+        assert_ne!(kimenet, kep);
+        assert_eq!(kep, elotte);
+        let magas = RgbImage::from_fn(213, 97, |x, _y| {
+            let ertek = ((f64::from(x) / 213.0) * 255.0) as u8;
+            Rgb([ertek, ertek, ertek])
+        });
+        let kimenet = hibas_adat(
+            comicize(&magas, &["20".into(), "50".into(), "50".into()]),
+            "részleges csempe",
+        );
+        assert_eq!(kimenet.dimensions(), (213, 97));
+    }
+
+    // Elvárt érték forrása: a PicasaPy test_comicize_maradek_3878.py és
+    // test_comicize_maszk_kuszob_2476.py próbája, plusz PicasaPy futtatás:
+    // PYTHONPATH=src .venv/bin/python, benne native_dot_mask,
+    // pixelate_centered, alpha_blend és apply_comicize hívás.
+    #[test]
+    fn comicize_maradek_racs_pixelate_es_zaro_keveres_a_picasapy_eseteivel_egyezik() {
+        assert_eq!(super::pontmeret(960), 15);
+        assert_eq!(super::native_racs_eredet(960, 15, 0.0), 0);
+        assert_eq!(super::native_racs_eredet(640, 15, 0.0), -2);
+        assert_eq!(super::native_racs_eredet(960, 15, 7.5), 7);
+        assert_eq!(super::native_racs_eredet(640, 15, 7.5), 5);
+        assert_eq!(super::native_racs_eredet(655, 15, 0.0), -2);
+        assert_eq!(super::native_racs_eredet(960, 15, -7.5), -7);
+        assert_eq!(super::native_racs_eredet(960, 15, 0.9), 0);
+        let maszk = super::native_dot_mask(640, 960, 15, 0.0);
+        assert_eq!(maszk[5 * 960 + 7], 223);
+        assert_eq!(maszk[5 * 960 + 8], 223);
+        assert_eq!(maszk[20 * 960 + 7], 223);
+        assert_eq!(maszk[21 * 960 + 8], 223);
+        assert_eq!(maszk[0], 0);
+        let kep = RgbImage::from_fn(960, 640, |x, y| {
+            Rgb([(x / 4) as u8, (y / 4) as u8, ((x + y) / 8) as u8])
+        });
+        let pixeles = super::pixelesit_kozepre(&kep, 15);
+        let sor = |y: usize| &pixeles[y * 960..(y + 1) * 960];
+        let mut hatarok = vec![0_usize];
+        for y in 1..640 {
+            if sor(y) != sor(y - 1) {
+                hatarok.push(y);
+            }
+        }
+        hatarok.push(640);
+        let hosszak: Vec<usize> = hatarok.windows(2).map(|par| par[1] - par[0]).collect();
+        assert_eq!(hosszak.len(), 43);
+        assert_eq!(hosszak.first(), Some(&12));
+        assert_eq!(hosszak.last(), Some(&13));
+        assert!(hosszak[1..hosszak.len() - 1].iter().all(|hossz| *hossz == 15));
+        let oszlop_valtas: Vec<usize> = (1..960)
+            .filter(|x| (0..640).any(|y| pixeles[y * 960 + x] != pixeles[y * 960 + x - 1]))
+            .collect();
+        assert_eq!(oszlop_valtas, (15..960).step_by(15).collect::<Vec<_>>());
+        let hash = pixeles.iter().flatten().fold(0xcbf2_9ce4_8422_2325_u64, |hash, bajt| {
+            (hash ^ u64::from(*bajt)).wrapping_mul(0x100_0000_01b3)
+        });
+        assert_eq!(hash, 0x468a_8ae4_5115_38a5);
+        let also = RgbImage::from_pixel(5, 1, Rgb([255, 200, 0]));
+        let felso = RgbImage::from_pixel(5, 1, Rgb([255, 100, 255]));
+        for (alfa, vart) in [
+            (0.0, [255, 200, 0]),
+            (0.25, [254, 174, 62]),
+            (0.3, [254, 169, 74]),
+            (0.5, [254, 149, 126]),
+            (1.0, [255, 100, 255]),
+        ] {
+            let kevert = super::super::_effekt_soften::alfa_keveres(&also, &felso, alfa);
+            assert_eq!(kevert.get_pixel(0, 0).0, vart, "alfa: {alfa}");
+        }
+        let kevert = super::super::_effekt_soften::alfa_keveres(&also, &felso, 0.5);
+        assert_eq!(kevert.get_pixel(4, 0).0, [255, 149, 128]);
+        let gorbe = super::mestergorbe(50.0);
+        for (index, vart) in [(0, 0), (10, 10), (24, 24), (48, 48), (90, 120), (128, 197), (165, 254), (255, 255)] {
+            assert_eq!(gorbe[index], vart, "mestergörbe: {index}");
+        }
+        let feher = RgbImage::from_pixel(700, 200, Rgb([255, 255, 255]));
+        let parameterek = ["20".to_owned(), "50".to_owned(), "50".to_owned()];
+        let eredmeny = comicize(&feher, &parameterek);
+        assert_eq!(
+            eredmeny.map(|kep| kep.get_pixel(350, 100).0),
+            Ok([254, 254, 254])
+        );
+    }
+
+    #[test]
+    fn comicize_pontmaszk_alakja_a_picasapy_mert_ertekekkel_egyezik() {
+        let maszk = super::native_dot_mask(24, 24, 24, 0.0);
+        assert_eq!(maszk[12 * 24 + 12], 255);
+        assert_eq!(maszk[0], 0);
+        assert_eq!(maszk.iter().max(), Some(&255));
+        assert_eq!(maszk.iter().min(), Some(&0));
+        assert_eq!(
+            &maszk[12 * 24..13 * 24],
+            &[0, 0, 0, 14, 41, 68, 94, 121, 147, 174, 200, 227, 255, 227, 200, 174, 147, 121, 94, 68, 41, 14, 0, 0]
+        );
+        let hash = maszk.iter().fold(0xcbf2_9ce4_8422_2325_u64, |hash, bajt| {
+            (hash ^ u64::from(*bajt)).wrapping_mul(0x100_0000_01b3)
+        });
+        assert_eq!(hash, 0x9d1f_c887_cce4_69be);
+    }
+}

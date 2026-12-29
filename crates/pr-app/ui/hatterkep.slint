@@ -1,5 +1,6 @@
 export global HatterkepAllapot {
     in-out property <bool> nyitva;
+    in-out property <bool> fut;
     in-out property <int> fokusz;
     callback valasz(bool);
     callback kerve();
@@ -13,8 +14,16 @@ export global HatterkepAllapot {
         }
     }
 }
+// A PicasaPy Qt-je a 12 px-es betűt függőlegesen megnyújtva rajzolja, a Slint nem nyújtja meg: a
+// feliratok ezért 13 px-esek, a mért sorszélességre húzó negatív betűközzel (#930).
+component HatterSzoveg inherits Text {
+    width: self.preferred-width + 2px;
+    font-size: 13px;
+    color: #1c1b19;
+}
 component HatterGomb inherits Rectangle {
     in property <string> felirat; in property <length> szelesseg; in property <int> hely; in property <bool> zold;
+    in property <length> betukoz;
     callback kattintva();
     width: szelesseg;
     height: 29px;
@@ -28,10 +37,10 @@ component HatterGomb inherits Rectangle {
         : (erint.pressed
             ? @linear-gradient(180deg, #d4d4d4 0%, #e8e8e8 100%)
             : @linear-gradient(180deg, #f7f7f7 0%, #d4d4d4 100%));
-    Text {
-        x: (root.width - self.width) / 2;
-        y: (root.height - self.height) / 2 + 1px;
+    HatterSzoveg {
+        x: 10px; y: 6px;
         text: root.felirat;
+        letter-spacing: root.betukoz;
         color: root.zold ? #ffffff : #1c1b19;
     }
     erint := TouchArea {
@@ -47,33 +56,37 @@ export component HatterkepKerdes inherits Rectangle {
     }
     lap := Rectangle {
         x: floor((root.width - self.width) / 2 / 1px) * 1px;
-        y: floor((root.height - self.height) / 2 / 1px) * 1px - 19px;
+        y: floor((root.height - self.height) / 2 / 1px) * 1px;
         width: 332px;
         height: 116px;
-        background: #efefef;
+        background: #eaeaea;
         border-width: 1px;
-        border-color: #b8b8b8;
+        border-color: #cdcdcd;
         border-radius: 2px;
         TouchArea { }
-        Text {
-            x: 5px; y: 8px; height: 16px;
-            vertical-alignment: center;
+        HatterSzoveg {
+            x: 6px; y: 6px;
             text: "Jóváhagyás";
             font-weight: 700;
-            color: #1c1b19;
+            letter-spacing: -0.562px;
         }
-        Text {
-            x: 6px; y: 36px; width: 320px;
-            height: self.preferred-height;
-            wrap: word-wrap;
-            text: "Ezzel a művelettel lecseréli az asztal jelenlegi hátterét az aktuális képre. Biztosan folytatja?";
-            color: #1c1b19;
+        // a PicasaPy a 320 px széles szöveget itt töri két sorba
+        HatterSzoveg {
+            x: 6px; y: 35px;
+            text: "Ezzel a művelettel lecseréli az asztal jelenlegi hátterét az";
+            letter-spacing: -0.434px;
+        }
+        HatterSzoveg {
+            x: 6px; y: 52px;
+            text: "aktuális képre. Biztosan folytatja?";
+            letter-spacing: -0.442px;
         }
         HatterGomb {
             x: 138px;
             y: lap.height - 35px;
             felirat: "Háttérkép beállítása";
             szelesseg: 133px;
+            betukoz: -0.448px;
             hely: 0;
             zold: true;
             kattintva => { HatterkepAllapot.valasz(true); }
@@ -83,6 +96,7 @@ export component HatterkepKerdes inherits Rectangle {
             y: lap.height - 35px;
             felirat: "Nem";
             szelesseg: 47px;
+            betukoz: -0.747px;
             hely: 1;
             kattintva => { HatterkepAllapot.valasz(false); }
         }

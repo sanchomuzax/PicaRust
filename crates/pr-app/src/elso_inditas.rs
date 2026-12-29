@@ -314,6 +314,8 @@ pub(crate) fn alkalmaz(gyorstar: &Path, mappak: &[String]) -> Result<Vec<PathBuf
     });
     let felvett: Vec<String> = felvett.map(|(_, mappa)| mappa.clone()).collect();
     if !felvett.is_empty() {
+        // a korábban eltávolított mappa is látszik, ha most újra kiválasztották (#1083)
+        crate::munkasok::figyelt_gyokerek::sirkovek_torlese(gyorstar, &felvett)?;
         let cel = gyorstar.join(FIGYELT_FAJL);
         let ideiglenes = gyorstar.join(format!("{FIGYELT_FAJL}.tmp.{}", std::process::id()));
         std::fs::create_dir_all(gyorstar)

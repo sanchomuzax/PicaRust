@@ -69,6 +69,8 @@ struct Keres {
     valaszto: MappaValaszto,
     /// A választó után áll igazra: a kilépés ettől kezdve megvárja az áthelyezést.
     mozgat: Arc<AtomicBool>,
+    irok: crate::mappa_muveletek::IroSzalak,
+    csoportos_kesz: mpsc::Receiver<()>,
 }
 
 /// A rendszer mappaválasztója; a záró elválasztó nélkül a `zenity` a szülőben nyílna.
@@ -108,6 +110,8 @@ fn szal(keres: Keres, ki: &Sender<Uzenet>) -> Uzenet {
     if cel == keres.forras {
         return Uzenet::Semmi;
     }
+    keres.irok.bevar();
+    let _ = keres.csoportos_kesz.recv();
     let cel_szulo = bejarasi_alak(&cel, &keres.gyoker);
     let vedettek = Vedett::rendszer();
     let mut athelyezesek = keres.figyelo.athelyezes_zar();
@@ -311,6 +315,8 @@ fn listakat_atir(gyorstar: &Path, gyoker: &Path, regi: &Path, uj: &Path) -> bool
             valtozott = true;
         }
     }
+    // a sírkő is átíródik az új útra, különben a kivett almappa visszajönne (#1083)
+    crate::munkasok::figyelt_gyokerek::sirkovek_atirasa(gyorstar, regi, uj);
     if valtozott {
         listat_ir(
             &gyorstar.join(SCANLIST_FAJL),
@@ -366,16 +372,24 @@ impl AthelyezesKezelo {
                 continue;
             }
             let mut utak: Vec<&mut PathBuf> = match esemeny {
-                E::MappaAthelyezesKerelem(ut) | E::MappaTulajdonsagKerelem(ut) => vec![ut],
+                E::MappaAthelyezesKerelem(ut)
+                | E::MappaTulajdonsagKerelem(ut)
+                | E::HatterkepKerelemUt(ut) => vec![ut],
                 E::AthelyezesKerelemUtak(utak, cel) => {
                     utak.iter_mut().chain(std::iter::once(cel)).collect()
                 }
-                E::UjMappabaUtak(_, utak, _, cel) | E::TalcaUjAlbumUtak(utak, cel) => {
-                    utak.iter_mut().chain(cel).collect()
-                }
+                E::UjMappabaUtak(_, utak, _, cel)
+                | E::TalcaUjAlbumUtak(utak, cel)
+                | E::KepmenuUjAlbumUtak(utak, _, cel) => utak.iter_mut().chain(cel).collect(),
                 E::TorlesKerelem(utak)
                 | E::AtnevezesKerelemUtak(utak)
-                | E::ExportalasKerelemUtak(utak) => utak.iter_mut().collect(),
+                | E::ExportalasKerelemUtak(utak)
+                | E::CsillagozasKerelem(_, utak)
+                | E::CsoportosKerelem(_, utak, _)
+                | E::TalcaCsillagUtak(utak)
+                | E::AlbumhozAdUtak(_, utak)
+                | E::AlbumbolKivetelKerelem(_, utak)
+                | E::AlbumbolKivetelUtak(_, utak) => utak.iter_mut().collect(),
                 _ => Vec::new(),
             };
             for ut in &mut utak {
@@ -425,6 +439,34 @@ impl Kezelo {
                 let (_, _, cel) = self.uj_mappaba_rogzites(app);
                 Some(E::TalcaUjAlbumUtak(rogzites(self), cel))
             }
+            E::Talca(crate::keptalca::felulet::TalcaEsemeny::KepmenuUjAlbum) => {
+                let (kepek, datum, cel) = self.kepmenu_uj_album_rogzites(app);
+                Some(E::KepmenuUjAlbumUtak(kepek, datum, cel))
+            }
+            E::Talca(crate::keptalca::felulet::TalcaEsemeny::Csillag) => {
+                Some(E::TalcaCsillagUtak(self.talca_celkepek(app)))
+            }
+            E::Talca(crate::keptalca::felulet::TalcaEsemeny::CsillagGomb) => {
+                Some(E::TalcaCsillagUtak(self.csillaggomb_kepei(app)))
+            }
+            E::Talca(crate::keptalca::felulet::TalcaEsemeny::AlbumhozAd(token, utak)) => {
+                Some(E::AlbumhozAdUtak(token.clone(), utak.clone()))
+            }
+            E::Talca(crate::keptalca::felulet::TalcaEsemeny::AlbumbolKivesz(token, utak)) => {
+                Some(E::AlbumbolKivetelUtak(token.clone(), utak.clone()))
+            }
+            E::AlbumbolKivetelKerelem(token, utak) => {
+                Some(E::AlbumbolKivetelKerelem(token.clone(), utak.clone()))
+            }
+            E::CsillagozasKerelem(mod_ertek, utak) => {
+                Some(E::CsillagozasKerelem(*mod_ertek, utak.clone()))
+            }
+            E::CsoportosKerelem(parancs, utak, hibasav) => {
+                Some(E::CsoportosKerelem(*parancs, utak.clone(), *hibasav))
+            }
+            E::HatterkepKerelem => Some(E::HatterkepKerelemUt(
+                self.hatterkep_rogzites(app).unwrap_or_default(),
+            )),
             E::Mappa(M::Torles(ut, kuka)) => Some(E::Mappa(M::Torles(ut.clone(), kuka.clone()))),
             E::Mappa(M::Eltavolitas(ut)) => Some(E::Mappa(M::Eltavolitas(ut.clone()))),
             E::AtnevezesKerelem => Some(E::AtnevezesKerelemUtak(rogzites(self))),
@@ -465,7 +507,20 @@ impl Kezelo {
             | E::AtnevezesKerelemUtak(utak)
             | E::ExportalasKerelemUtak(utak)
             | E::TorlesKerelem(utak)
-            | E::TalcaUjAlbumUtak(utak, _) => utak.is_empty(),
+            | E::TalcaUjAlbumUtak(utak, _)
+            | E::KepmenuUjAlbumUtak(utak, ..)
+            | E::CsillagozasKerelem(_, utak)
+            | E::TalcaCsillagUtak(utak) => utak.is_empty(),
+            E::CsoportosKerelem(parancs, utak, _) => {
+                !matches!(
+                    parancs,
+                    crate::felulet::csoportos_szerkesztes_felulet::CsoportosParancs::Visszavonas
+                ) && utak.is_empty()
+            }
+            E::AlbumhozAdUtak(token, utak)
+            | E::AlbumbolKivetelKerelem(token, utak)
+            | E::AlbumbolKivetelUtak(token, utak) => token.is_empty() || utak.is_empty(),
+            E::HatterkepKerelemUt(ut) => ut.as_os_str().is_empty(),
             _ => false,
         };
         if !ures {
@@ -507,6 +562,8 @@ impl Kezelo {
         // Windowson a mappafa köztes sora `/` jellel tagolt, a bélyegképek kulcsa viszont a
         // rendszer elválasztójával készül
         let forras = forras.components().collect();
+        let (csoportos_ki, csoportos_kesz) = mpsc::channel();
+        crate::felulet::csoportos_szerkesztes_felulet::jelzes_ha_kesz(csoportos_ki);
         let keres = Keres {
             forras,
             gyorstar: self.gyorstar.clone(),
@@ -518,6 +575,8 @@ impl Kezelo {
                 .get_or_insert_with(rendszer_valaszto)
                 .clone(),
             mozgat: Arc::default(),
+            irok: self.athelyezes.irok.clone(),
+            csoportos_kesz,
         };
         self.athelyezes.mappa_mozgat = Arc::clone(&keres.mozgat);
         let (ki, be) = mpsc::channel();
@@ -643,6 +702,7 @@ impl Kezelo {
         }
         self.valtozasok_erkeztek(app, valtozasok, megmarado);
         self.athelyezes.varakozokat_atir(&regi, &uj);
+        crate::felulet::csoportos_szerkesztes_felulet::mappat_atir(&regi, &uj);
         self.athelyezett_mappa_latszik(app, &uj);
         if let Some(maradek) = maradek {
             self.athelyezes.hiba(
@@ -664,3 +724,7 @@ pub(super) mod tesztek;
 #[cfg(test)]
 #[path = "athelyezes_felulet_mappa_allapot_tesztek.rs"]
 mod allapot_tesztek;
+
+#[cfg(test)]
+#[path = "athelyezes_felulet_mappa_1104_tesztek.rs"]
+mod proba_1104_tesztek;

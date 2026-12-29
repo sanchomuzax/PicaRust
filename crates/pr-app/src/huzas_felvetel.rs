@@ -111,8 +111,13 @@ fn elutasitas_uzenete(nevek: &[String]) -> String {
     }
     format!("Nem került be (nem kép vagy mappa): {lista}")
 }
-/// A kizárás feloldása a bejárási listában, háttérszálon.
+/// A kizárás és a sírkövek feloldása a húzott mappára, háttérszálon (#1083).
 fn kizaras_feloldasa(gyorstar: &Path, mappak: &[PathBuf]) -> Result<(), String> {
+    let felvett: Vec<String> = mappak
+        .iter()
+        .map(|m| m.to_string_lossy().into_owned())
+        .collect();
+    crate::munkasok::figyelt_gyokerek::sirkovek_torlese(gyorstar, &felvett)?;
     let mut lista = crate::beallitas_tar::scanlista_beolvas(gyorstar);
     let elotte = lista.excluded.len();
     lista.excluded.retain(|kizart| {

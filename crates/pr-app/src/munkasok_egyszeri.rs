@@ -23,6 +23,8 @@ pub(crate) struct FigyeloEmlek {
     /// Ebben a körben a program által kért mappák: az őket tartalmazó "egyszer" mappa
     /// újraolvasódik (#929).
     pub(crate) kert: Vec<PathBuf>,
+    /// A parancssori kör sírkövei: az alattuk álló mappák eltűnése végleges (#1083).
+    pub(crate) sirkovek: Vec<String>,
 }
 
 /// Egy beolvasott "egyszer" mappa emléke.

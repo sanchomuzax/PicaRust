@@ -551,4 +551,185 @@ large_offset|16|16|DropShadow=1,1e30,90,10,000000,ffffff,30;|DropShadow
         let Ok(megengedo) = megengedo else { return };
         assert_eq!(egyben, megengedo);
     }
+    fn regi_kerekites(tavolsag: f64, szog: f64) -> (i64, i64) {
+        let kerekit = |ertek: f64| {
+            if ertek >= 0.0 {
+                (ertek + 0.5).floor() as i64
+            } else {
+                -((-ertek + 0.5).floor() as i64)
+            }
+        };
+        let radian = szog.to_radians();
+        (
+            kerekit((radian.cos() + 6.7e-6) * tavolsag + 0.001825),
+            kerekit((radian.sin() + 6.7e-6) * tavolsag + 0.001825),
+        )
+    }
+
+    fn regio_digest(
+        kep: &RgbImage,
+        x0: u32,
+        y0: u32,
+        szelesseg: u32,
+        magassag: u32,
+    ) -> (String, String) {
+        let mut fnv = 0xcbf29ce484222325_u64;
+        let mut sulyozott = 0_u64;
+        let mut index = 0_u64;
+        for y in y0..y0 + magassag {
+            for x in x0..x0 + szelesseg {
+                for bajt in kep.get_pixel(x, y).0 {
+                    fnv = (fnv ^ u64::from(bajt)).wrapping_mul(0x100000001b3);
+                    sulyozott = sulyozott.wrapping_add((index + 1) * u64::from(bajt));
+                    index += 1;
+                }
+            }
+        }
+        (format!("{fnv:016x}"), format!("{sulyozott:016x}"))
+    }
+
+    #[test]
+    fn arnyek_eltolas_a_picasapy_tablajaval_egyezik() {
+        for (tavolsag, szog, vart) in [
+            (3.0, 85.0, (0, 2)),
+            (3.0, 100.0, (-1, 2)),
+            (4.0, 45.0, (2, 2)),
+            (3.0, 90.0, (0, 3)),
+            (3.0, 80.0, (0, 2)),
+            (1.0, 30.0, (0, 0)),
+            (1.0, 60.0, (0, 0)),
+            (1.0, 120.0, (-1, 0)),
+            (3.0, 30.0, (2, 1)),
+            (1.0, 90.0, (0, 1)),
+            (5.0, 180.0, (-5, 0)),
+            (5.0, 270.0, (0, -5)),
+            (30.0, 0.0, (30, 0)),
+            (30.0, 360.0, (30, 0)),
+            (0.0, 45.0, (0, 0)),
+        ] {
+            assert_eq!(
+                super::arnyek_eltolas(tavolsag, szog),
+                Ok(vart),
+                "távolság: {tavolsag}, szög: {szog}"
+            );
+        }
+        for (tavolsag, szog, vart) in [
+            (1.0, 30.0, (0, 0)),
+            (1.0, 60.0, (0, 0)),
+            (1.0, 120.0, (-1, 0)),
+            (3.0, 30.0, (2, 1)),
+            (3.0, 85.0, (0, 2)),
+        ] {
+            assert_ne!(regi_kerekites(tavolsag, szog), vart);
+        }
+        let mut eltero = 0;
+        for tavolsag in 0..31 {
+            for szog in 0..360 {
+                let tavolsag = f64::from(tavolsag);
+                let szog = f64::from(szog);
+                if super::arnyek_eltolas(tavolsag, szog) != Ok(regi_kerekites(tavolsag, szog)) {
+                    eltero += 1;
+                }
+            }
+        }
+        assert_eq!(eltero, 7980);
+        for tavolsag in [1_i64, 2, 3, 5, 8, 12, 40] {
+            for szog in 0..360 {
+                let eltolas = super::arnyek_eltolas(tavolsag as f64, f64::from(szog));
+                assert!(eltolas.is_ok(), "eltolás hibázott: {eltolas:?}");
+                let Ok((dx, dy)) = eltolas else { return };
+                assert!(dx.abs() <= tavolsag && dy.abs() <= tavolsag);
+            }
+        }
+    }
+
+    #[test]
+    fn fade_alfa_a_picasapy_csonkolt_ertekekkel_egyezik() {
+        for (fade, vart) in [
+            (2.0, 249),
+            (50.0, 127),
+            (99.0, 2),
+            (0.0, 255),
+            (30.0, 178),
+            (100.0, 0),
+            (60.0, 102),
+            (150.0, 0),
+            (-50.0, 255),
+        ] {
+            assert_eq!(super::fade_alfa(fade), vart, "fade: {fade}");
+        }
+        let kep = RgbImage::from_pixel(80, 80, Rgb([128, 128, 128]));
+        let futas = super::alkalmaz(
+            &kep,
+            &parameterek(&["60", "0", "1", "000000", "ffffff", "50"]),
+        );
+        assert!(futas.is_ok(), "a kész kép hibázott: {futas:?}");
+        let Ok(kimenet) = futas else { return };
+        let legnagyobb = kimenet
+            .pixels()
+            .map(|pixel| 255 - i32::from(pixel[0]))
+            .fold(0, i32::max);
+        assert_eq!(legnagyobb, 127);
+        assert_eq!(kimenet.get_pixel(100, 40).0, [128, 128, 128]);
+    }
+
+    #[test]
+    fn tavoli_arnyek_es_elmosas_a_picasapy_futtatasaval_egyezik() {
+        let kep = RgbImage::from_pixel(60, 40, Rgb([128, 128, 128]));
+        for (fade, vart) in [
+            ("0", [10, 20, 30]),
+            ("30", [82, 86, 90]),
+            ("50", [130, 130, 130]),
+            ("100", [250, 240, 230]),
+        ] {
+            let futas = super::alkalmaz(
+                &kep,
+                &parameterek(&["30", "0", "2", "000a141e", "00faf0e6", fade]),
+            );
+            assert!(futas.is_ok(), "a távoli árnyék hibázott: {futas:?}");
+            let Ok(kimenet) = futas else { return };
+            assert_eq!(kimenet.get_pixel(80, 23).0, vart, "fade: {fade}");
+        }
+        let futas = super::alkalmaz(
+            &kep,
+            &parameterek(&["6", "45", "5", "000a141e", "00faf0e6", "30"]),
+        );
+        assert!(futas.is_ok(), "az elmosás hibázott: {futas:?}");
+        let Ok(kimenet) = futas else { return };
+        assert_eq!(
+            regio_digest(&kimenet, 51, 21, 20, 30),
+            (
+                "6c039a49e2cb8cdb".to_owned(),
+                "000000000f923254".to_owned()
+            )
+        );
+        let futas = super::alkalmaz(
+            &kep,
+            &parameterek(&["4", "90", "10", "000a141e", "00faf0e6", "30"]),
+        );
+        assert!(futas.is_ok(), "a vászon hibázott: {futas:?}");
+        let Ok(kimenet) = futas else { return };
+        assert_eq!(kimenet.dimensions(), (88, 68));
+    }
+
+    #[test]
+    fn tort_tavolsagnal_a_kep_helye_a_picasapy_esetevel_egyezik() {
+        let kep = RgbImage::from_pixel(1280, 807, Rgb([255, 255, 255]));
+        let lanc = "DropShadow=1,5.692017,241.473639,41.331983,00c9dd31,005df725,98.258864;";
+        let futas = crate::alkalmaz_szigoruan(lanc, &kep);
+        assert!(futas.is_ok(), "a lánc hibázott: {futas:?}");
+        let Ok(kimenet) = futas else { return };
+        assert_eq!(kimenet.dimensions(), (1392, 919));
+        let mut doboz = (u32::MAX, u32::MAX, 0_u32, 0_u32);
+        for (x, y, pixel) in kimenet.enumerate_pixels() {
+            if pixel.0 == [255, 255, 255] {
+                doboz.0 = doboz.0.min(x);
+                doboz.1 = doboz.1.min(y);
+                doboz.2 = doboz.2.max(x + 1);
+                doboz.3 = doboz.3.max(y + 1);
+            }
+        }
+        assert_eq!(doboz, (59, 61, 1339, 868));
+    }
+
 }

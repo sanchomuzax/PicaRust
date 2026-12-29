@@ -14,10 +14,20 @@ impl Kezelo {
     pub(super) fn talca_esemeny(&mut self, app: &AppWindow, esemeny: TalcaEsemeny) {
         match esemeny {
             TalcaEsemeny::Megjelenites => self.talca_megjelenites(app),
-            TalcaEsemeny::Csillag => self.talca_csillag(app, self.talca_celkepek(app)),
-            TalcaEsemeny::CsillagGomb => self.talca_csillag(app, self.csillaggomb_kepei(app)),
-            TalcaEsemeny::AlbumhozAd(token, utak) => self.talca_albumhoz(token, utak),
-            TalcaEsemeny::AlbumbolKivesz(token, utak) => self.albumbol(token, utak),
+            TalcaEsemeny::Csillag => {
+                let utak = self.talca_celkepek(app);
+                self.talca_csillag(app, utak);
+            }
+            TalcaEsemeny::CsillagGomb => {
+                let utak = self.csillaggomb_kepei(app);
+                self.talca_csillag(app, utak);
+            }
+            TalcaEsemeny::AlbumhozAd(token, utak) => {
+                self.talca_albumhoz(token, utak);
+            }
+            TalcaEsemeny::AlbumbolKivesz(token, utak) => {
+                self.albumbol(token, utak);
+            }
             TalcaEsemeny::UjAlbum => self.talca_uj_album(app),
             // az üres albumsorra ejtett képek (PicasaPy `createAlbumFromDrop`)
             TalcaEsemeny::UjAlbumKepekkel(utak) if utak.is_empty() => {}
@@ -25,6 +35,7 @@ impl Kezelo {
             TalcaEsemeny::KepmenuUjAlbum => self.kepmenu_uj_album(app),
             TalcaEsemeny::Athelyezes(utak, cel) => self.athelyezes.kerelem(utak, cel),
             TalcaEsemeny::AlbumKesz(token, utak, eredmeny, vagolaprol) => {
+                self.varakozo_iras_kesz();
                 if let Err(hiba) = eredmeny {
                     talca_hiba(app, "Albumhoz adás sikertelen", &hiba);
                     // a hiba előtt kiírt mappák tagsága már a lemezen van
@@ -49,13 +60,35 @@ impl Kezelo {
                 self.talca_mappak_ujraolvasasa(&utak);
             }
             TalcaEsemeny::AlbumbolKiveve(token, utak, eredmeny) => {
+                self.varakozo_iras_kesz();
                 match eredmeny {
                     Ok(()) => self.albumbol_kiveve(app, &token, &utak),
                     Err(hiba) => talca_hiba(app, "Az eltávolítás az albumból sikertelen", &hiba),
                 }
                 self.talca_mappak_ujraolvasasa(&utak);
             }
-            TalcaEsemeny::CsillagKesz(utak, eredmeny) => {
+            TalcaEsemeny::CsillagKesz(utak, kiirt, eredmeny) => {
+                self.varakozo_iras_kesz();
+                let mut sorok = Vec::new();
+                let mut valtozas = std::collections::HashMap::new();
+                {
+                    let mut allapot = self.allapot.borrow_mut();
+                    for (ut, csillag) in &kiirt {
+                        if allapot.csillag_e(ut) != *csillag {
+                            sorok.extend(allapot.csillag_kapcsol(ut));
+                            valtozas.insert(ut.clone(), *csillag);
+                        }
+                    }
+                }
+                if !sorok.is_empty() {
+                    let _ = self.felulet_ki.send(FeluletiEsemeny::SorokValtoztak(sorok));
+                }
+                if !valtozas.is_empty() {
+                    self.csillag_valtozott(app, &valtozas);
+                }
+                if !kiirt.is_empty() {
+                    crate::keptalca::felulet::adatok_frissultek(app);
+                }
                 if let Err(hiba) = eredmeny {
                     talca_hiba(app, "A csillagozás nem menthető", &hiba);
                 }
@@ -65,7 +98,7 @@ impl Kezelo {
     }
 
     /// A nézőben a látott kép, rácsban a kijelölt képek (PicasaPy `photoActionRows`).
-    fn talca_celkepek(&self, app: &AppWindow) -> Vec<PathBuf> {
+    pub(in crate::felulet) fn talca_celkepek(&self, app: &AppWindow) -> Vec<PathBuf> {
         if app.get_nezo_nyitva() {
             self.allapot.borrow().nezo_celkep_ut().into_iter().collect()
         } else {
@@ -84,7 +117,7 @@ impl Kezelo {
 
     /// PicasaPy `trayStarButton`: a nézőben a látott, egynél több kijelöltnél a kijelölt képek,
     /// különben a fókuszkép, akkor is, ha a kijelölését Ctrl-lel visszavonták.
-    fn csillaggomb_kepei(&self, app: &AppWindow) -> Vec<PathBuf> {
+    pub(in crate::felulet) fn csillaggomb_kepei(&self, app: &AppWindow) -> Vec<PathBuf> {
         let kepek = self.talca_celkepek(app);
         if app.get_nezo_nyitva() || kepek.len() > 1 {
             return kepek;
@@ -98,37 +131,49 @@ impl Kezelo {
             .collect()
     }
 
-    fn talca_csillag(&mut self, app: &AppWindow, utak: Vec<PathBuf>) {
+    pub(in crate::felulet) fn talca_csillag(
+        &mut self,
+        app: &AppWindow,
+        utak: Vec<PathBuf>,
+    ) -> bool {
         let mut sorok = Vec::new();
-        let valtozasok: Vec<(PathBuf, bool)> = {
+        let celok: Vec<(PathBuf, Option<bool>)> = {
             let mut allapot = self.allapot.borrow_mut();
             utak.into_iter()
                 .map(|ut| {
-                    sorok.extend(allapot.csillag_kapcsol(&ut));
-                    let csillag = allapot.csillag_e(&ut);
-                    (ut, csillag)
+                    let nezetben = allapot.foto_id_ut(&ut).is_some();
+                    if nezetben || allapot.csillag_e(&ut) {
+                        sorok.extend(allapot.csillag_kapcsol(&ut));
+                        let csillag = allapot.csillag_e(&ut);
+                        (ut, Some(csillag))
+                    } else {
+                        (ut, None)
+                    }
                 })
                 .collect()
         };
-        if valtozasok.is_empty() {
-            return;
+        if celok.is_empty() {
+            return false;
         }
         crate::keptalca::felulet::adatok_frissultek(app);
-        let _ = self.felulet_ki.send(FeluletiEsemeny::SorokValtoztak(sorok));
+        if !sorok.is_empty() {
+            let _ = self.felulet_ki.send(FeluletiEsemeny::SorokValtoztak(sorok));
+        }
         let ki = self.felulet_ki.clone();
         // két gyors váltás a kattintás sorrendjében íródik ki
         self.athelyezes.irok.sorban(move || {
-            let eredmeny = album::csillagot_ir(&valtozasok);
-            let utak = valtozasok.into_iter().map(|(ut, _)| ut).collect();
+            let (kiirt, eredmeny) = album::csillagot_valt_vagy_ir(&celok);
+            let utak = celok.into_iter().map(|(ut, _)| ut).collect();
             let _ = ki.send(FeluletiEsemeny::Talca(TalcaEsemeny::CsillagKesz(
-                utak, eredmeny,
+                utak, kiirt, eredmeny,
             )));
         });
+        true
     }
 
     /// „Albumhoz adás” és az albumsorra ejtés: a képek a megadott albumba, háttérszálon.
-    fn talca_albumhoz(&mut self, token: String, utak: Vec<PathBuf>) {
-        self.talca_albumhoz_belso(token, utak, false);
+    pub(in crate::felulet) fn talca_albumhoz(&mut self, token: String, utak: Vec<PathBuf>) -> bool {
+        self.talca_albumhoz_belso(token, utak, false)
     }
 
     /// Beillesztés saját albumba a vágólapról (#988).
@@ -136,9 +181,15 @@ impl Kezelo {
         self.talca_albumhoz_belso(token, utak, true);
     }
 
-    fn talca_albumhoz_belso(&mut self, token: String, utak: Vec<PathBuf>, vagolaprol: bool) {
+    /// Igaz, ha az írás elindult.
+    fn talca_albumhoz_belso(
+        &mut self,
+        token: String,
+        utak: Vec<PathBuf>,
+        vagolaprol: bool,
+    ) -> bool {
         if utak.is_empty() {
-            return;
+            return false;
         }
         let index_ut = self
             .gyorstar
@@ -164,13 +215,14 @@ impl Kezelo {
                 token, utak, eredmeny, vagolaprol,
             )));
         });
+        true
     }
 
     /// „Eltávolítás az albumból” (#990): a hozzáadással közös sorban, így két gyors művelet a
     /// kérés sorrendjében íródik ki.
-    fn albumbol(&mut self, token: String, utak: Vec<PathBuf>) {
+    pub(in crate::felulet) fn albumbol(&mut self, token: String, utak: Vec<PathBuf>) -> bool {
         if utak.is_empty() || token.is_empty() {
-            return;
+            return false;
         }
         let ki = self.felulet_ki.clone();
         self.athelyezes.irok.sorban(move || {
@@ -179,6 +231,7 @@ impl Kezelo {
                 token, utak, eredmeny,
             )));
         });
+        true
     }
 
     /// A kivett képek azonnal eltűnnek az album sorából és a nyitott album rácsából.
@@ -226,21 +279,33 @@ impl Kezelo {
     /// A kép helyi menüjének „Új album…” sora (PicasaPy `openAddToNewAlbum`, #990): a kijelölt,
     /// nézőben a látott képpel; a dátum az elsőként kijelölt kép ideje mínusz egy másodperc
     /// (PicasaPy `rows[0]`: a kijelölés, nem a rács sorrendje).
-    fn kepmenu_uj_album(&mut self, app: &AppWindow) {
+    pub(in crate::felulet) fn kepmenu_uj_album_rogzites(
+        &self,
+        app: &AppWindow,
+    ) -> (Vec<PathBuf>, String, Option<PathBuf>) {
         let kepek = if app.get_nezo_nyitva() {
             self.talca_celkepek(app)
         } else {
             self.allapot.borrow().kijelolt_utak_valasztas_szerint()
         };
-        let Some(elso) = kepek.first() else { return };
-        let felvetel = self
-            .allapot
-            .borrow()
-            .felirat_adatok()
-            .get(elso.as_os_str())
-            .and_then(|adat| adat.felveteli_ido.clone());
+        let felvetel = kepek.first().and_then(|elso| {
+            self.allapot
+                .borrow()
+                .felirat_adatok()
+                .get(elso.as_os_str())
+                .and_then(|adat| adat.felveteli_ido.clone())
+        });
         let datum = crate::athelyezes::uj_mappa::album_kezdo_datum(felvetel.as_deref());
-        self.uj_mappaba(app, true);
+        let (_, _, cel) = self.uj_mappaba_rogzites(app);
+        (kepek, datum, cel)
+    }
+
+    fn kepmenu_uj_album(&mut self, app: &AppWindow) {
+        let (kepek, datum, cel) = self.kepmenu_uj_album_rogzites(app);
+        if kepek.is_empty() {
+            return;
+        }
+        self.uj_mappaba_utak(app, true, Vec::new(), None, cel);
         self.athelyezes.uj_album_kepei(kepek);
         self.athelyezes.uj_album_datum(app, &datum);
     }

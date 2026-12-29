@@ -331,7 +331,12 @@ fn a_sortoreses_celmappa_sehova_nem_jut_el_874() -> Result<(), String> {
     mezobe(&p, szoveg(&elso));
     kattint(&p.ablak, geo.ok());
     let vart = szoveg(&elso);
-    assert_eq!(cel_utvonal(&p), vart);
+    // az importáló a feloldás válasza után kapja a célt (#1100)
+    varj_feltetelre(
+        "az első cél az importálóban",
+        || p.kezelo.utem(&p.app),
+        || p.app.global::<ImportalasAllapot>().get_cel_utvonal() == vart,
+    )?;
 
     // 1. a mappaválasztó válasza a nyitott ablakba érkezik
     p.nyit();
