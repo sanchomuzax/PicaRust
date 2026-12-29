@@ -140,13 +140,19 @@ fn kizaras_feloldasa(gyorstar: &Path, mappak: &[PathBuf]) -> Result<(), String> 
 /// megadott képtárnál az újraolvasás csak a képtárat és a vele átadott gyökereket
 /// olvassa, ezért az ismert külső mappa őse is átmegy, különben az
 /// újra húzás nem frissíti a mappát a lemez szerint. Az ős maga megy át, nem az
-/// ejtett almappa, így az ős alatti kizárás továbbra is érvényes marad.
+/// ejtett almappa, így az ős alatti kizárás továbbra is érvényes marad. A magában
+/// kizárt ős nem megy át: külön gyökérként megkerülné a saját kizárását.
 fn keptaron_kivuli_figyelt_osok(
     mappak: &[PathBuf],
     figyelt: &[String],
+    kizart: &[String],
     gyoker: &Path,
 ) -> Vec<PathBuf> {
     let gyoker = crate::munkasok::figyelt_gyokerek::feloldott_utvonal(gyoker);
+    let kizart: Vec<PathBuf> = kizart
+        .iter()
+        .map(|ut| crate::munkasok::figyelt_gyokerek::feloldott_utvonal(Path::new(ut)))
+        .collect();
     let mut osok: Vec<PathBuf> = Vec::new();
     for mappa in mappak {
         let mappa = crate::munkasok::figyelt_gyokerek::feloldott_utvonal(mappa);
@@ -154,6 +160,7 @@ fn keptaron_kivuli_figyelt_osok(
             let os_ut = crate::munkasok::figyelt_gyokerek::feloldott_utvonal(Path::new(os));
             if alatta_van(&mappa, &os_ut)
                 && !alatta_van(&os_ut, &gyoker)
+                && !kizart.contains(&os_ut)
                 && !osok.iter().any(|meglevo| {
                     crate::munkasok::figyelt_gyokerek::feloldott_utvonal(meglevo) == os_ut
                 })
@@ -229,9 +236,10 @@ fn ejtest_feldolgoz(
                     // kizárását. A képtáron kívüli figyelt ős viszont átmegy az
                     // újraolvasásba, hogy parancssori képtárnál is frissüljön
                     // a mappa a lemez szerint.
+                    let kizart = crate::beallitas_tar::scanlista_beolvas(&gyorstar).excluded;
                     let mappak = gyokerek_hozzaad(
                         uj_gyokerek,
-                        &keptaron_kivuli_figyelt_osok(&mappak, &figyelt, &gyoker),
+                        &keptaron_kivuli_figyelt_osok(&mappak, &figyelt, &kizart, &gyoker),
                     );
                     drop(uzenet_ki.send(Uzenet::Kesz { celok, mappak }));
                 }
