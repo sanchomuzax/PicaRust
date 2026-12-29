@@ -101,3 +101,29 @@ fn a_tiltott_pont_billentyuje_semmit_nem_valtoztat() -> Result<(), String> {
     }
     Ok(())
 }
+
+/// #1001: a keresőbe ugrás, a teljes képernyő és a jobb fiók billentyűi valódi
+/// billentyűeseménnyel, a PicasaPy kötései szerint.
+#[test]
+fn a_kereso_a_teljes_kepernyo_es_a_jobb_fiok_billentyuje_el() -> Result<(), String> {
+    let proba = Proba::uj()?;
+    let kereso = proba.app.global::<crate::KeresoAllapot>();
+    proba.billentyuzik("Ctrl+F")?;
+    assert_eq!(kereso.get_fokusz_keres(), 1, "a Ctrl+F nem ugrott a keresőbe");
+    proba.billentyuzik("F3")?;
+    assert_eq!(kereso.get_fokusz_keres(), 2, "az F3 nem ugrott a keresőbe");
+    assert!(!proba.app.window().is_fullscreen());
+    proba.billentyuzik("F11")?;
+    assert!(proba.app.window().is_fullscreen(), "az F11 nem kapcsolt");
+    proba.billentyuzik("F11")?;
+    assert!(!proba.app.window().is_fullscreen(), "az F11 nem kapcsolt vissza");
+    let kapcsolasok = Rc::new(Cell::new(0));
+    let szamlalo = kapcsolasok.clone();
+    proba
+        .app
+        .global::<crate::TulajdonsagAllapot>()
+        .on_kapcsol(move || szamlalo.set(szamlalo.get() + 1));
+    proba.billentyuzik("Ctrl+0")?;
+    assert_eq!(kapcsolasok.get(), 1, "a Ctrl+0 nem kapcsolta a jobb fiókot");
+    Ok(())
+}

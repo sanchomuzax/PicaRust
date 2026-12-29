@@ -131,6 +131,9 @@ pub enum Parancs {
     AlbumHozzaadas(String),
     /// A kép helyi menüje album-nézetben: kivétel a nyitott albumból (#990).
     AlbumbolKivetel,
+    KeresobeUgras, // Ctrl+F és F3 (#1001)
+    TeljesKepernyo, // F11 (#1001)
+    JobbFiok, // Ctrl+0 (#1001)
 }
 
 /// A menüpont parancsa; amelyik mögött nincs funkció, annak nincs.
@@ -305,6 +308,9 @@ pub fn billentyu_parancsa(kotes: &Kotes) -> Option<Parancs> {
         }
         ParancsAzonosito::GorgetesAKonyvtarElejere => Some(Parancs::UgrasAKonyvtarElejere),
         ParancsAzonosito::GorgetesAzUtolsoMappahoz => Some(Parancs::UgrasAzUtolsoMappahoz),
+        ParancsAzonosito::Keresogomb => Some(Parancs::KeresobeUgras),
+        ParancsAzonosito::TeljesKepernyoValtas => Some(Parancs::TeljesKepernyo),
+        ParancsAzonosito::JobbFiokValtas => Some(Parancs::JobbFiok),
         _ => None,
     }
 }
@@ -321,6 +327,9 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
         | Parancs::Talca(_)
         | Parancs::MappaRendezes(..)
         | Parancs::LegutobbiValtoztatasok
+        | Parancs::KeresobeUgras
+        | Parancs::TeljesKepernyo
+        | Parancs::JobbFiok
         | Parancs::CsillagozottakKijelolese => true,
         // a helyi menü sosem szürke, a billentyű célképét a kötéstábla dönti el; vetítés alatt
         // a PicasaPy-ban csak a tükrözés billentyűje él
@@ -585,6 +594,12 @@ pub(crate) fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
         Parancs::CsillagozottakKijelolese => app.invoke_fejlec_csillagozottak(),
         Parancs::AlbumHozzaadas(token) => crate::felulet::albumtagsag_felulet::hozzaad(app, &token),
         Parancs::AlbumbolKivetel => crate::felulet::albumtagsag_felulet::kivesz(app),
+        Parancs::KeresobeUgras => {
+            let k = app.global::<KeresoAllapot>();
+            k.set_fokusz_keres(k.get_fokusz_keres() + 1);
+        }
+        Parancs::TeljesKepernyo => app.window().set_fullscreen(!app.window().is_fullscreen()),
+        Parancs::JobbFiok => crate::tulajdonsag_felulet::parancs(app, true),
         Parancs::SzinKereses(szin) => {
             let keresosav = app.global::<KeresoAllapot>();
             let kereses = format!("color:{szin}");

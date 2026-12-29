@@ -37,6 +37,8 @@ export global KeresoAllapot {
     callback opciok-gomb();
     callback opciok-kulso-kattintas();
     callback torles();
+    // minden növekedése a mezőbe viszi a fókuszt (Ctrl+F és F3, #1001)
+    in-out property <int> fokusz-keres: 0;
 }
 
 component SzuroGomb inherits Rectangle {
@@ -169,6 +171,8 @@ export component Keresosav inherits Rectangle {
     private property <bool> visszavonhato: false;
     private property <string> utolso-szoveg: "";
     private property <string> figyelt-szoveg: KeresoAllapot.szoveg;
+    private property <int> figyelt-fokusz: KeresoAllapot.fokusz-keres;
+    changed figyelt-fokusz => { mezo.focus(); }
     changed figyelt-szoveg => {
         if (self.figyelt-szoveg != root.utolso-szoveg) {
             root.utolso-szoveg = self.figyelt-szoveg;
