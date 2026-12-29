@@ -243,23 +243,38 @@ component HibaPanel inherits Rectangle {
         width: parent.width - 16px;
         height: parent.height - 12px;
         spacing: 12px;
-        Text {
+        // a sáv méretét adó, láthatatlan példány; a látható szöveg lentebb, 1 px-lel lejjebb
+        meret := Text {
             max-width: 480px;
             wrap: word-wrap;
             vertical-alignment: center;
             text: HibasavAllapot.szoveg;
-            color: #ffffff;
+            color: transparent;
             font-size: 12px;
         }
         FejlecGomb {
             width: 65px;
             height: 29px;
             felirat: "Bezárás";
+            felirat-eltolas: 1px;
             interaktiv: true;
             lenyomva => {
                 HibasavAllapot.szoveg = "";
             }
         }
+    }
+
+    // a Slint a sorközepre igazított szöveget 1 px-lel feljebb rajzolja, mint a Qt (#930)
+    Text {
+        x: sor.x + meret.x;
+        y: sor.y + meret.y + 1px;
+        width: meret.width;
+        height: meret.height;
+        wrap: word-wrap;
+        vertical-alignment: center;
+        text: HibasavAllapot.szoveg;
+        color: #ffffff;
+        font-size: 12px;
     }
 
     Timer {

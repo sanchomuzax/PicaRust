@@ -601,7 +601,8 @@ impl OldalsavKezelo {
         let Some(felulet_ki) = &self.gyujtemeny.felulet_ki else {
             return;
         };
-        self.gyujtemeny.kovetes.iras_indul();
+        let kovetes = &mut self.gyujtemeny.kovetes;
+        kovetes.iras_indul(&mappak, kategoria.as_deref());
         if self.gyujtemeny.iro.is_none() {
             self.gyujtemeny.iro = Some(GyujtemenyIro::indit(
                 felulet_ki.clone(),
