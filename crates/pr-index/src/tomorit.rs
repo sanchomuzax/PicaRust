@@ -97,8 +97,7 @@ pub fn tomorit(
     if megszakitva.load(Ordering::Relaxed) {
         return Err(TomoritesHiba::Megszakitva);
     }
-    let kapcsolat = Connection::open(ut)
-        .map_err(|hiba| TomoritesHiba::Hiba(hiba.to_string()))?;
+    let kapcsolat = Connection::open(ut).map_err(|hiba| TomoritesHiba::Hiba(hiba.to_string()))?;
     if let Some(jelzo) = &haladas {
         jelzo(1);
     }
@@ -129,7 +128,9 @@ pub fn tomorit(
     let _ = figyelo.join();
     match eredmeny {
         Ok(()) => {
-            let utana_bajt = std::fs::metadata(ut).map(|adat| adat.len()).unwrap_or(elotte_bajt);
+            let utana_bajt = std::fs::metadata(ut)
+                .map(|adat| adat.len())
+                .unwrap_or(elotte_bajt);
             Ok(TomoritesMerleg {
                 elotte_bajt,
                 utana_bajt,
@@ -179,7 +180,10 @@ mod tesztek {
             pazarlas_szazalek(&ut) >= TOMORITES_KUSZOB_SZAZALEK,
             "a törölt sorok lapjai a szabad listán vannak"
         );
-        assert!(erdemes_tomoriteni(&ut), "a küszöb fölött érdemes a tömörítés");
+        assert!(
+            erdemes_tomoriteni(&ut),
+            "a küszöb fölött érdemes a tömörítés"
+        );
         let merleg = tomorit(&ut, Arc::new(AtomicBool::new(false)), None)
             .map_err(|hiba| format!("{hiba:?}"))?;
         assert!(
@@ -202,7 +206,9 @@ mod tesztek {
     fn a_megszakitott_tomorites_erintetlenul_hagyja_az_adatbazist() -> Result<(), String> {
         let ut = proba_ut("megszakitas");
         pazarlo_adatbazis(&ut)?;
-        let elotte = std::fs::metadata(&ut).map_err(|hiba| hiba.to_string())?.len();
+        let elotte = std::fs::metadata(&ut)
+            .map_err(|hiba| hiba.to_string())?
+            .len();
         let eredmeny = tomorit(&ut, Arc::new(AtomicBool::new(true)), None);
         assert_eq!(eredmeny, Err(TomoritesHiba::Megszakitva));
         let kapcsolat = Connection::open(&ut).map_err(|hiba| hiba.to_string())?;
@@ -211,7 +217,9 @@ mod tesztek {
             .map_err(|hiba| hiba.to_string())?;
         assert_eq!(sorok, 10, "az adatbázis olvasható maradt");
         assert_eq!(
-            std::fs::metadata(&ut).map_err(|hiba| hiba.to_string())?.len(),
+            std::fs::metadata(&ut)
+                .map_err(|hiba| hiba.to_string())?
+                .len(),
             elotte,
             "a fájl mérete nem változott"
         );
@@ -235,7 +243,10 @@ mod tesztek {
             .execute_batch("CREATE TABLE proba (adat BLOB)")
             .map_err(|hiba| hiba.to_string())?;
         drop(kapcsolat);
-        assert!(!erdemes_tomoriteni(&ut), "az új adatbázisban nincs szabad hely");
+        assert!(
+            !erdemes_tomoriteni(&ut),
+            "az új adatbázisban nincs szabad hely"
+        );
         let _ = std::fs::remove_file(&ut);
         Ok(())
     }
@@ -245,8 +256,7 @@ mod tesztek {
         let ut = proba_ut("adatok");
         pazarlo_adatbazis(&ut)?;
         let elotte = sorok_szama(&ut)?;
-        tomorit(&ut, Arc::new(AtomicBool::new(false)), None)
-            .map_err(|hiba| format!("{hiba:?}"))?;
+        tomorit(&ut, Arc::new(AtomicBool::new(false)), None).map_err(|hiba| format!("{hiba:?}"))?;
         assert_eq!(sorok_szama(&ut)?, elotte, "a sorok száma nem változott");
         assert_eq!(elotte, 10);
         let _ = std::fs::remove_file(&ut);
