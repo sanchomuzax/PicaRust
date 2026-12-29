@@ -149,6 +149,9 @@ pub(super) fn bekot(
 }
 pub(super) type HatterFutas = Receiver<HatterEredmeny>;
 #[cfg(test)]
+#[path = "hatterkep_930_kep_tesztek.rs"]
+mod kep_tesztek;
+#[cfg(test)]
 mod tesztek {
     use crate::felulet::racs_tesztek::Proba;
     use crate::felulet_generalt::HatterkepAllapot;
@@ -160,8 +163,8 @@ mod tesztek {
     fn hiba(e: impl std::fmt::Display) -> String {
         e.to_string()
     }
-    struct Kornyezet {
-        p: Proba,
+    pub(super) struct Kornyezet {
+        pub(super) p: Proba,
         gyoker: PathBuf,
         kepek: PathBuf,
     }
@@ -171,7 +174,10 @@ mod tesztek {
         }
     }
     impl Kornyezet {
-        fn uj(nev: &str, beallito: fn(&Path) -> Option<&'static str>) -> Result<Self, String> {
+        pub(super) fn uj(
+            nev: &str,
+            beallito: fn(&Path) -> Option<&'static str>,
+        ) -> Result<Self, String> {
             let gyoker = std::env::temp_dir()
                 .join(format!("pr-hatterkep-felulet-{nev}-{}", std::process::id()));
             let _ = std::fs::remove_dir_all(&gyoker);
@@ -195,9 +201,13 @@ mod tesztek {
                 .join("Hátterek")
                 .join("picasabackground.bmp")
         }
-        fn nyit(&mut self) -> Eredmeny {
+        pub(super) fn nyit(&mut self) -> Eredmeny {
             self.p.kep_kattintas(0, &[])?;
             self.p.kezelo.utem(&self.p.app);
+            assert!(
+                crate::menusor_felulet::elerheto(&self.p.app, "menuCreateWallpaper"),
+                "szürke a háttérkép menüpontja"
+            );
             self.p
                 .menupont_kattintas("menuCreateRoot", "menuCreateWallpaper")?;
             self.p.kezelo.utem(&self.p.app);
@@ -207,7 +217,7 @@ mod tesztek {
             );
             Ok(())
         }
-        fn var_uzenetre(&mut self) -> Eredmeny {
+        pub(super) fn var_uzenetre(&mut self) -> Eredmeny {
             for _ in 0..500 {
                 self.p.kezelo.utem(&self.p.app);
                 if !self
@@ -285,7 +295,7 @@ mod tesztek {
         );
         assert!(!kor.bmp().exists(), "Esc után BMP készült");
         kor.nyit()?;
-        kor.p.kattint(636.0, 358.0, &[]);
+        kor.p.kattint(636.0, 377.0, &[]);
         kor.p.kezelo.utem(&kor.p.app);
         assert!(!kor.p.app.global::<HatterkepAllapot>().get_nyitva());
         assert!(
@@ -371,7 +381,7 @@ mod tesztek {
             .menupont_kattintas("menuCreateRoot", "menuCreateWallpaper")?;
         kor.p.kezelo.utem(&kor.p.app);
         assert!(kor.p.app.global::<HatterkepAllapot>().get_nyitva());
-        kor.p.kattint(538.0, 358.0, &[]);
+        kor.p.kattint(538.0, 377.0, &[]);
         kor.var_uzenetre()?;
         let bajtok = std::fs::read(kor.bmp()).map_err(hiba)?;
         let szel = i32::from_le_bytes(bajtok[18..22].try_into().map_err(hiba)?);
@@ -384,6 +394,7 @@ mod tesztek {
         let film = kor.gyoker.join("album/film.mp4");
         std::fs::write(&film, b"nem video").map_err(hiba)?;
         kor.p.kezelo.allapot.borrow_mut().fotok[0].ut = film;
+        // a PicasaPy tétele videónál is élő (a `nyit` ezt is nézi), a hiba a megerősítés után jön
         kor.nyit()?;
         kor.p.billentyu(Key::Return);
         kor.var_uzenetre()?;
