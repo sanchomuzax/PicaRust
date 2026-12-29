@@ -251,6 +251,71 @@ fn a_nezo_masolasa_a_kepet_teszi_fel_videonal_a_fajlt() -> Eredmeny {
     })
 }
 
+/// A nézőben valódi Szerkesztés > Másolás menükattintással is a látott kép (videónál a fájl)
+/// kerül a rendszer vágólapjára (#988).
+#[test]
+fn a_nezo_masolasa_menukattintassal_is_mukodik() -> Eredmeny {
+    let mut k = kepernyo_tovabbival("988-rendszer-nezo-menu", &["v.mp4"])?;
+    let vagolap = hamisat_ad(&mut k);
+    let forras = k.forras.clone();
+    mappaba(&mut k, &forras)?;
+
+    let kep = forras.join("b.jpg");
+    let id = i32::try_from(k.id(&kep)?).map_err(|e| e.to_string())?;
+    {
+        let app = &k.proba.app;
+        app.set_nezo_filmszalag(slint::ModelRc::new(slint::VecModel::from(vec![
+            crate::NezoFilmszalagCella {
+                id,
+                ut: kep.to_string_lossy().into_owned().into(),
+                van: true,
+                aktualis: true,
+                ..Default::default()
+            },
+        ])));
+        app.set_nezo_kep(slint::Image::from_rgb8(slint::SharedPixelBuffer::<
+            slint::Rgb8Pixel,
+        >::new(4, 2)));
+        app.set_nezo_forgatas(1);
+        app.set_nezo_aktualis_video(false);
+        app.set_nezo_nyitva(true);
+        crate::nezo_felirat::elonezet_latszik(app, false);
+    }
+
+    menubol(&mut k, "menuEditCopy")?;
+    k.var(
+        "menükattintásra a látott kép kerül a vágólapra",
+        |_| {
+            fs::read(&vagolap).is_ok_and(|adat| {
+                image::load_from_memory(&adat)
+                    .is_ok_and(|kep| (kep.width(), kep.height()) == (2, 4))
+            })
+        },
+    )?;
+
+    fs::remove_file(&vagolap).map_err(|e| e.to_string())?;
+    let video = forras.join("v.mp4");
+    let vid_id = i32::try_from(k.id(&video)?).map_err(|e| e.to_string())?;
+    {
+        let app = &k.proba.app;
+        app.set_nezo_filmszalag(slint::ModelRc::new(slint::VecModel::from(vec![
+            crate::NezoFilmszalagCella {
+                id: vid_id,
+                ut: video.to_string_lossy().into_owned().into(),
+                van: true,
+                aktualis: true,
+                ..Default::default()
+            },
+        ])));
+        app.set_nezo_aktualis_video(true);
+    }
+    menubol(&mut k, "menuEditCopy")?;
+    let elvart = format!("copy\n{}", url(&video));
+    k.var("menükattintásra videónál a fájl kerül fel", |_| {
+        tartalom(&vagolap) == elvart
+    })
+}
+
 /// Nyitott néző a `b.jpg` képpel, amely még csak a bélyegképet mutatja.
 fn elonezetes_nezo(k: &Kepernyo) {
     let ut = k.forras.join("b.jpg");
