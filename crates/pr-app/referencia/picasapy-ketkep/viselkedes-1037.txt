@@ -1,0 +1,20 @@
+margo-kattintas illesztve jobb (815, 95): mod=ab oldal=jobb bal=0 masodik=1 zoom=1.000 fuggoleges=False pan=0,0
+margo-kattintas illesztve bal (465, 95): mod=ab oldal=bal bal=0 masodik=1 zoom=1.000 fuggoleges=False pan=0,0
+tenyleges: mod=ab oldal=bal bal=0 masodik=1 zoom=0.936 fuggoleges=False pan=0,0
+viewerImageElotteKeret x=294 y=89 w=342 h=456 lathato=True
+viewerImageKeret x=644 y=89 w=342 h=456 lathato=True
+viewerImageElotte x=305 y=103.667 w=342 h=456 lathato=True
+viewerImage x=644 y=89 w=342 h=456 lathato=True
+viewerFocusBadge x=489 y=135.75 w=86 h=26 lathato=True
+nagyitva: mod=ab oldal=bal bal=0 masodik=1 zoom=1.871 fuggoleges=False pan=0,0
+viewerImageElotteKeret x=294 y=89 w=342 h=456 lathato=True
+viewerImageKeret x=644 y=89 w=342 h=456 lathato=True
+viewerImageElotte x=145 y=-109.667 w=342 h=456 lathato=True
+viewerImage x=644 y=89 w=342 h=456 lathato=True
+viewerFocusBadge x=489 y=135.75 w=86 h=26 lathato=True
+margo-kattintas nagyitva jobb (815, 95): mod=ab oldal=jobb bal=0 masodik=1 zoom=1.871 fuggoleges=False pan=0,0
+margo-kattintas nagyitva bal (465, 95): mod=ab oldal=bal bal=0 masodik=1 zoom=1.871 fuggoleges=False pan=0,0
+huzas jobb-kep (815, 317) +60,+30: mod=ab oldal=bal bal=0 masodik=1 zoom=1.871 fuggoleges=False pan=60,12
+huzas res (639, 317) +20,+0: mod=ab oldal=bal bal=0 masodik=1 zoom=1.871 fuggoleges=False pan=80,12
+huzas felso-margo (465, 95) +10,+0: mod=ab oldal=bal bal=0 masodik=1 zoom=1.871 fuggoleges=False pan=90,12
+huzas a hataron tul: mod=ab oldal=bal bal=0 masodik=1 zoom=1.871 fuggoleges=False pan=149,12
