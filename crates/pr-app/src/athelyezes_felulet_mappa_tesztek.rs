@@ -58,7 +58,10 @@ impl Kornyezet {
             fs::write(forras.join(".picasa.ini"), INI)?;
             kep(&forras.join("Al").join("c.jpg"))?;
             kep(&gyoker.join("Cél mappa").join("z.jpg"))?;
-            kep(&gyoker.join("Évek").join("2024").join("x.jpg"))
+            kep(&gyoker.join("Évek").join("2024").join("x.jpg"))?;
+            Ok(crate::athelyezes::tesztek::datumozas_utvonal_szerint(
+                gyoker,
+            )?)
         })
     }
 

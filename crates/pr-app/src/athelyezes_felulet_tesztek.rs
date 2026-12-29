@@ -55,6 +55,7 @@ fn kepernyo_tovabbival(nev: &str, tovabbi: &[&str]) -> Result<Kepernyo, String> 
         &forras.join(".picasa.ini"),
         "[a 1.jpg]\r\nstar=yes\r\ncaption=Tópart\r\n[c.jpg]\r\nstar=yes\r\n".as_bytes(),
     )?;
+    crate::athelyezes::tesztek::datumozas_utvonal_szerint(&lib)?;
 
     kepernyo_tarbol(tar, &gyorstar, lib, forras, cel)
 }

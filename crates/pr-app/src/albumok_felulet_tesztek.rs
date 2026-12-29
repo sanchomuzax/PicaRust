@@ -75,12 +75,12 @@ fn teszt_kepet_ir(ut: &Path, szel: u32, mag: u32, szin: Rgb<u8>) -> Result<(), S
         .map_err(|h| h.to_string())
 }
 
-fn regi_ido_beallitas(ut: &Path) -> Result<(), String> {
+fn regi_ido_beallitas(ut: &Path, mp: u64) -> Result<(), String> {
     let fajl = std::fs::File::options()
         .write(true)
         .open(ut)
         .map_err(|h| h.to_string())?;
-    let regi = UNIX_EPOCH + Duration::from_secs(1_600_000_000);
+    let regi = UNIX_EPOCH + Duration::from_secs(mp);
     fajl.set_modified(regi).map_err(|h| h.to_string())
 }
 
@@ -102,11 +102,16 @@ fn minta_keptar(gyoker: &Path) -> Result<(), String> {
     teszt_kepet_ir(&r1, 120, 90, Rgb([200, 200, 40]))?;
 
     // Csak az a1.png maradjon 7 napon belüli; a többi régi legyen, hogy a Recently Updated
-    // pontosan 1 képet tartalmazzon.
-    regi_ido_beallitas(&a2)?;
-    regi_ido_beallitas(&a3_rejtett)?;
-    regi_ido_beallitas(&b1)?;
-    regi_ido_beallitas(&r1)?;
+    // pontosan 1 képet tartalmazzon. A mappák dátuma Alfa, Beta, Rejtett sorrendben csökken,
+    // így a PicasaPy dátum szerinti rendezése is ezt a sorrendet adja (#1112).
+    for (ut, mp) in [
+        (&a2, 1_600_200_000),
+        (&a3_rejtett, 1_600_200_000),
+        (&b1, 1_600_100_000),
+        (&r1, 1_600_000_000),
+    ] {
+        regi_ido_beallitas(ut, mp)?;
+    }
 
     std::fs::write(
         alfa.join(".picasa.ini"),
