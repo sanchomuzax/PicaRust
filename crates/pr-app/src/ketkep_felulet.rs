@@ -419,7 +419,7 @@ fn kepet_megnyit(k: &Kornyezet, app: &AppWindow, id: usize) {
     super::megnyitas_frissitessel(app, &k.allapot, id, &k.ki, &k.prioritas, &k.szerkeszto);
 }
 
-/// Fókuszváltáskor a PicasaPy megtartja a nagyítást, az eltolás nullázódik (futtatva mérve).
+/// Fókuszváltáskor a PicasaPy a nagyítást és az eltolást is megtartja (futtatva mérve).
 fn fokusz_megnyitasa(k: &Kornyezet, app: &AppWindow, id: usize) {
     let nagyitas = app.global::<NezoNagyitasAllapot>();
     let (ertek, x, y) = (
@@ -435,7 +435,7 @@ fn fokusz_megnyitasa(k: &Kornyezet, app: &AppWindow, id: usize) {
 }
 
 /// Fókuszváltáskor a nagyítás és az eltolás is marad, az eltolás csak az új kijelölt kép
-/// határáig (PicasaPy `clampPan`, mérve: `viselkedes-1037-allo.txt`).
+/// határáig (PicasaPy `clampPan`, mérve: `viselkedes-1037-nagy.txt`).
 fn eltolas_vagasa(app: &AppWindow) {
     let nagyitas = app.global::<NezoNagyitasAllapot>();
     nagyitas.set_vagas_keres(nagyitas.get_vagas_keres().wrapping_add(1));

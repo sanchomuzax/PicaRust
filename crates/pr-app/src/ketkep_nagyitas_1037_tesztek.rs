@@ -114,7 +114,7 @@ fn a_kijelolt_fel_az_egesz_kepteruletrol_nagyithato_es_huzhato_1037() -> Result<
                 );
             }
 
-            // 1,01-szeres nagyítás alatt nincs mit húzni
+            // illesztett képnél a másik félről indított húzás nem mozdít és nem vált félt
             pad.nagyitas().set_ertek(0.0);
             pad.huz_es_mer(JOBB_KEP, (60.0, 0.0), (0.0, 0.0), "illesztve");
 
@@ -340,4 +340,55 @@ fn a_forgatott_kepek_tenyleges_merete_mindket_felen_a_fajle_1037() -> Result<(),
         })?;
     }
     Ok(())
+}
+
+#[test]
+fn eltero_meretu_nagy_kepnel_a_valtas_az_eltolast_a_hatarra_vagja_1037() -> Result<(), String> {
+    // a várt értékek: `viselkedes-1037-nagy.txt`
+    let keptar = Keptar::uj("1037-nagy")?;
+    for (nev, szel, mag) in [("kep-0.jpg", 1600, 1200), ("kep-1.jpg", 1000, 1400)] {
+        image::RgbImage::from_pixel(szel, mag, image::Rgb([70, 110, 160]))
+            .save(keptar.album.join(nev))
+            .map_err(|hiba| hiba.to_string())?;
+    }
+    keptar.futtat(|mut pad| {
+        let _nagyito = pad.nagyito();
+        pad.kattint(AB);
+        pad.varj_allasra(1, false, 0)?;
+        pad.nagyit(0.5, (1600.0, 1200.0))?;
+        for lepes in 1..=3_u8 {
+            let lepes = f32::from(lepes);
+            let vart = (160.0 * lepes, 100.0 * lepes);
+            pad.huz_es_mer(JOBB_KEP, (160.0, 100.0), vart, "nagy kép");
+        }
+        for (pont, jobb, nezett, rajz) in [
+            (JOBB_KEP, true, 1, (1000.0, 1400.0)),
+            (BAL_KEP, false, 0, (1600.0, 1200.0)),
+        ] {
+            pad.kattint(pont);
+            pad.varj_allasra(1, jobb, nezett)?;
+            pad.nagyit(0.5, rajz)?;
+            pad.proba.varj("egy ütem", |_| true)?;
+            assert_eq!(pad.eltolas(), (329.0, 300.0), "váltás, jobb fél: {jobb}");
+        }
+
+        // egymás alatt a két fél: a jelvény sávja balra van, a határ itt is a teljes fél
+        pad.kattint(ELRENDEZES_GOMB);
+        pad.nagyit(0.5, (1600.0, 1200.0))?;
+        let also: Pont = (700.0, 440.0);
+        for _ in 0..6 {
+            pad.proba.huz(also.0, also.1, also.0 + 160.0, also.1 + 90.0);
+        }
+        assert_eq!(
+            pad.eltolas(),
+            (454.0, 488.0),
+            "függőleges elrendezés határa"
+        );
+        pad.kattint(also);
+        pad.varj_allasra(1, true, 1)?;
+        pad.nagyit(0.5, (1000.0, 1400.0))?;
+        pad.proba.varj("egy ütem", |_| true)?;
+        assert_eq!(pad.eltolas(), (154.0, 488.0), "függőleges váltás");
+        Ok(())
+    })
 }

@@ -23,13 +23,15 @@ import talca_csuszka_picasapy as talca  # noqa: E402
 
 MINTAKEP = "minta-1037.jpg"
 ALLO_MINTAKEP = "minta-1037-allo.jpg"
+NAGY_FEKVO = (1600, 1200)
+NAGY_ALLO = (1000, 1400)
 JOBB_KEP = (815, 317)
 RES = (639, 317)
 FELSO_MARGO = (465, 95)
 JOBB_MARGO = (815, 95)
 
 
-def _mintakep(ut: Path, allo: bool = False) -> None:
+def _mintakep(ut: Path, allo: bool = False, meret: tuple[int, int] | None = None) -> None:
     """40 képpontos, egyenként más színű kockák: rajtuk az elmozdulás képpontra látszik."""
     from PIL import Image
 
@@ -40,6 +42,8 @@ def _mintakep(ut: Path, allo: bool = False) -> None:
             kep.paste(szin, (40 * x, 40 * y, 40 * x + 40, 40 * y + 40))
     if allo:
         kep = kep.transpose(Image.Transpose.ROTATE_90)
+    if meret:
+        kep = kep.resize(meret, Image.Resampling.NEAREST)
     kep.save(ut, "JPEG", quality=95, subsampling=0)
 
 
@@ -229,14 +233,65 @@ def allo_merest_keszit(picasapy: Path, munka: Path, kimenet: Path) -> None:
         ablak.close()
 
 
+def nagy_merest_keszit(picasapy: Path, munka: Path, kimenet: Path) -> None:
+    """Két eltérő méretű, a félnél nagyobb kép: az eltolás félváltáskor a határra vágódik."""
+    kimenet.mkdir(parents=True, exist_ok=True)
+    fekvo, allo = munka.parent / "nagy-fekvo.jpg", munka.parent / "nagy-allo.jpg"
+    _mintakep(fekvo, meret=NAGY_FEKVO)
+    _mintakep(allo, meret=NAGY_ALLO)
+    eredeti = racs.keptar_keszit
+    racs.keptar_keszit = _mintas_keptar(fekvo, ("kep-0.jpg",))
+    racs.keptar_keszit = _mintas_keptar(allo, ("kep-1.jpg",))
+    _mod, allapot, alkalmazas, ablak = talca._alkalmazas_felepit(picasapy, munka)
+    racs.keptar_keszit = eredeti
+    sorok: list[str] = []
+    try:
+        sav._nyit_racs_dupla_kattintassal(alkalmazas, ablak, allapot.controller, allapot)
+        ablak.resize(ketkep.SZELES, ketkep.MAGAS)
+        ketkep._var(alkalmazas, 40)
+        nezo = sav._elem(ablak, "photoViewer")
+        ketkep._kattint(alkalmazas, ablak, sav._elem(ablak, "viewerLayoutAb"))
+        for ertek in (0.5, 0.6):
+            _nagyit(alkalmazas, ablak, nezo, ertek)
+            for _ in range(3):
+                _huz(alkalmazas, ablak, JOBB_KEP, 160, 100)
+            sorok.append(f"{ertek} huzas 3x +160,+100: {_allas(nezo)}")
+            for nev, pont in (("jobb", JOBB_KEP), ("bal", (465, 317))):
+                _kattint_ide(alkalmazas, ablak, pont)
+                ketkep._var(alkalmazas, 60)
+                sorok.append(f"{ertek} valtas {nev}: {_allas(nezo)}")
+        ketkep._kattint(alkalmazas, ablak, sav._elem(ablak, "viewerSwapLayout"))
+        ketkep._var(alkalmazas, 40)
+        _nagyit(alkalmazas, ablak, nezo, 0.5)
+        sorok.append(f"fuggoleges: {_allas(nezo)}")
+        sorok += ketkep._geometria(ablak, ketkep.ELEMEK[1:6])
+        for _ in range(6):
+            _huz(alkalmazas, ablak, (700, 440), 160, 90)
+        sorok.append(f"fuggoleges huzas a hatarig: {_allas(nezo)}")
+        _kattint_ide(alkalmazas, ablak, (700, 440))
+        ketkep._var(alkalmazas, 60)
+        sorok.append(f"fuggoleges valtas: {_allas(nezo)}")
+    finally:
+        (kimenet / "viselkedes-1037-nagy.txt").write_text(
+            "\n".join(sorok) + "\n", encoding="utf-8"
+        )
+        ablak.close()
+
+
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--picasapy", type=Path, required=True)
     p.add_argument("--munka", type=Path, required=True)
     p.add_argument("--kimenet", type=Path, required=True)
     p.add_argument("--allo", action="store_true", help="két álló képpel mér")
+    p.add_argument("--nagy", action="store_true", help="két nagy, eltérő méretű képpel mér")
     a = p.parse_args()
-    (allo_merest_keszit if a.allo else merest_keszit)(a.picasapy, a.munka, a.kimenet)
+    meres = merest_keszit
+    if a.allo:
+        meres = allo_merest_keszit
+    elif a.nagy:
+        meres = nagy_merest_keszit
+    meres(a.picasapy, a.munka, a.kimenet)
     return 0
 
 

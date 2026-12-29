@@ -177,7 +177,10 @@ export component NezoSzerkeszto inherits Rectangle {
         huzas(dx, dy) => { nagyithato.huz(dx, dy); }
         video: root.video;
         eger(esemeny, x, y) => {
-            if (esemeny.kind == PointerEventKind.down) { felirat-sav.elenged(); }
+            if (esemeny.kind == PointerEventKind.down) {
+                felirat-sav.elenged();
+                VagasAllapot.lista-nyitva = false;
+            }
             root.helyi-menu(esemeny, x, y);
         }
         masodik-kattintas(x, y) => { masik-par.kattintas(x, y) }
@@ -476,6 +479,7 @@ export component NezoSzerkeszto inherits Rectangle {
                 : root.kijelzo.width > 0 ? root.kijelzo : root.kep;
             kicsinyitett: GyorsNezoAllapot.kicsinyitett-kep;
             skala: kep-terulet.nagyitas-skala;
+            meret-ismert: GyorsNezoAllapot.fajl-szel > 0 && GyorsNezoAllapot.fajl-mag > 0;
             sav-balra: kep-terulet.balra;
             sav-felul: kep-terulet.felul;
             lapozas(irany) => { root.lapozas(irany); }
