@@ -20,8 +20,8 @@ use rusqlite::{Connection, OpenFlags};
 /// alatta a tömörítés perceit nem éri meg a visszanyert hely.
 pub const TOMORITES_KUSZOB_SZAZALEK: f64 = 20.0;
 
-/// Ilyen sűrűn nézi a figyelő szál a megszakítás jelzőt. A Mégse gomb
-/// lenyomása után ennyi időn belül megáll a munka, a figyelő maga olcsó.
+/// Ilyen sűrűn nézi a figyelő szál a megszakítás jelzőt, és kéri újra a megszakítást, amíg a
+/// `VACUUM` le nem áll: az SQLite a még el nem indult utasításra adott kérést elfelejti.
 const FIGYELES_KOZ: std::time::Duration = std::time::Duration::from_millis(20);
 
 /// A tömörítés eredménye: a fájl mérete előtte és utána, bájtban.
@@ -101,6 +101,9 @@ pub fn tomorit(
     if let Some(jelzo) = &haladas {
         jelzo(1);
     }
+    if megszakitva.load(Ordering::Relaxed) {
+        return Err(TomoritesHiba::Megszakitva);
+    }
     let kesz = Arc::new(AtomicBool::new(false));
     let figyelo = {
         let jelzo = Arc::clone(&megszakitva);
@@ -109,12 +112,12 @@ pub fn tomorit(
         std::thread::spawn(move || {
             let mut jelzesek = 1u64;
             while !kesz.load(Ordering::Relaxed) {
-                if jelzo.load(Ordering::Relaxed) {
+                let leall = jelzo.load(Ordering::Relaxed);
+                if leall {
                     megszakito.interrupt();
-                    break;
                 }
                 std::thread::sleep(FIGYELES_KOZ);
-                if !kesz.load(Ordering::Relaxed) {
+                if !leall && !kesz.load(Ordering::Relaxed) {
                     jelzesek += 1;
                     if let Some(haladas) = &haladas {
                         haladas(jelzesek);
@@ -283,6 +286,43 @@ mod tesztek {
             "a jelzések száma nő: {lista:?}"
         );
         let _ = std::fs::remove_file(&ut);
+        Ok(())
+    }
+
+    /// Futás közbeni Mégse: a jelzőt maga a haladásjelzés állítja, amikor a `VACUUM` már dolgozik.
+    #[test]
+    fn a_futas_kozben_kert_megszakitas_megallitja_a_tomoritest() -> Result<(), String> {
+        const SOROK: i64 = 1000;
+        let ut = proba_ut("futas-kozben");
+        let _ = std::fs::remove_file(&ut);
+        {
+            let kapcsolat = Connection::open(&ut).map_err(|hiba| hiba.to_string())?;
+            kapcsolat
+                .execute_batch(&format!(
+                    "CREATE TABLE proba (adat BLOB);
+                     WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < {SOROK})
+                     INSERT INTO proba SELECT randomblob(16384) FROM n;"
+                ))
+                .map_err(|hiba| hiba.to_string())?;
+        }
+        let elotte = std::fs::metadata(&ut)
+            .map_err(|hiba| hiba.to_string())?
+            .len();
+        let megszakitva = Arc::new(AtomicBool::new(false));
+        let gomb = Arc::clone(&megszakitva);
+        let jelzo: HaladasJelzo = Arc::new(move |szam| {
+            if szam >= 2 {
+                gomb.store(true, Ordering::Relaxed);
+            }
+        });
+        let eredmeny = tomorit(&ut, megszakitva, Some(jelzo));
+        let utana = std::fs::metadata(&ut)
+            .map_err(|hiba| hiba.to_string())?
+            .len();
+        let sorok = sorok_szama(&ut)?;
+        let _ = std::fs::remove_file(&ut);
+        assert_eq!(eredmeny, Err(TomoritesHiba::Megszakitva));
+        assert_eq!((utana, sorok), (elotte, SOROK), "az eredeti érintetlen");
         Ok(())
     }
 
