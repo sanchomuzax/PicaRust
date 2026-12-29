@@ -773,7 +773,7 @@ fn az_uj_azonos_nevu_kep_nem_orokol_idegen_eredetit() -> Result<(), String> {
     kep_kukaba(&kep, Some(&alap.join("kuka")))?;
 
     assert!(!eredetik.join("a.jpg").exists(), "az eredeti ott maradt");
-    assert!(!eredetik.join("a.1.jpg").exists(), "a pillanatkép ott maradt");
+    assert!(!eredetik.join("a.1.jpg").exists(), "a pillanatkép maradt");
     assert_eq!(
         fs::read(eredetik.join("a.2.jpg")).map_err(|h| h.to_string())?,
         b"masik-eredetije"
