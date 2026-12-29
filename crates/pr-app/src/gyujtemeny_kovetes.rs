@@ -27,13 +27,18 @@ pub(super) struct Kovetes {
     fuggoben: usize,
     /// A mi legutóbbi írásunk ideje, mappánként.
     irva: HashMap<PathBuf, Instant>,
+    /// A most íródó elrejtések: az írásuk hibája mellett is rejtve maradnak (#1105).
+    rejtes_alatt: HashSet<PathBuf>,
     /// Az írás alatt érkezett olvasás: az írás feldolgozása után érvényes.
     varakozo: Option<MappaKategoriak>,
 }
 
 impl Kovetes {
-    pub(super) fn iras_indul(&mut self) {
+    pub(super) fn iras_indul(&mut self, mappak: &[String], kategoria: Option<&str>) {
         self.fuggoben += 1;
+        if kategoria.is_some_and(rejtett_besorolas) {
+            self.rejtes_alatt.extend(mappak.iter().map(PathBuf::from));
+        }
     }
 
     /// Egy írás feldolgozása; az utolsó után visszaadja a közben érkezett olvasást.
@@ -41,6 +46,10 @@ impl Kovetes {
         self.fuggoben = self.fuggoben.saturating_sub(1);
         // az írási hibás rejtés is a mi besorolásunk: korábbi olvasás nem írhatja felül (#942)
         let rejtes = eredmeny.kategoria.as_deref() == Some(HIDDEN_FOLDERS_CATEGORY);
+        let kesz = eredmeny.sikeres.iter().chain(&eredmeny.rejtve_maradt);
+        for ut in kesz.chain(&eredmeny.sikertelen) {
+            self.rejtes_alatt.remove(Path::new(ut));
+        }
         let sikertelen_rejtes = eredmeny.sikertelen.iter().filter(|_| rejtes);
         for ut in eredmeny
             .sikeres
@@ -97,6 +106,7 @@ impl Kovetes {
                 mappak.remove(ut);
             }
         }
+        mappak.extend(self.rejtes_alatt.iter().cloned());
         mappak
     }
 
