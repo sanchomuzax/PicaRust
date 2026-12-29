@@ -90,3 +90,60 @@ fn gyorsnezobol_indulva_is_visszaall_es_mentodik() -> Result<(), String> {
     ellenoriz(&fajl, "false", "1150", "700");
     Ok(())
 }
+
+#[test]
+fn bezarasi_esemenynel_a_rejtett_allapot_elotti_geometria_mentodik() -> Result<(), String> {
+    let fajl = a_programban(false, |app| {
+        app.window().set_maximized(true);
+        app.window()
+            .dispatch_event(slint::platform::WindowEvent::CloseRequested);
+        // szimulálja, hogy a HideWindow a hurok vége előtt elrejti / törli a nagyra nyitott jelzőt
+        app.window().set_maximized(false);
+        app.window().set_size(PhysicalSize::new(1000, 680));
+        Ok(())
+    })?;
+    ellenoriz(&fajl, "true", "1100", "760");
+    Ok(())
+}
+
+#[test]
+fn elso_zaraskor_maximalizalt_ablak_ujraindulaskor_is_maximalizalt() -> Result<(), String> {
+    let picasa = TesztPicasa::uj(true)?;
+    let mut b = beallitas(&picasa)?;
+    b.gyorsnezo_kep = None;
+    let beallitas_fajl = picasa.gyorstar.join(BEALLITAS_FAJL);
+    std::fs::write(&beallitas_fajl, "discovery/startupOfferDone=true\n")
+        .map_err(|hiba| hiba.to_string())?;
+    let (_ablak, app) = probaablak()?;
+    indulas(&app, &b, gep(&picasa), || {
+        app.window().set_maximized(true);
+        app.window()
+            .dispatch_event(slint::platform::WindowEvent::CloseRequested);
+        app.window().set_maximized(false);
+        Ok(())
+    })
+    .map_err(|hiba| hiba.to_string())?;
+    drop(app);
+    let fajl = std::fs::read_to_string(&beallitas_fajl).map_err(|hiba| hiba.to_string())?;
+    ellenoriz(&fajl, "true", "", "");
+
+    let picasa2 = TesztPicasa::uj(true)?;
+    let mut b2 = beallitas(&picasa2)?;
+    b2.gyorsnezo_kep = None;
+    std::fs::write(picasa2.gyorstar.join(BEALLITAS_FAJL), &fajl)
+        .map_err(|hiba| hiba.to_string())?;
+    let app2 = AppWindow::new().map_err(|hiba| hiba.to_string())?;
+    app2.show().map_err(|hiba| hiba.to_string())?;
+    app2.window().set_maximized(false);
+    let mut maximalizalt = false;
+    indulas(&app2, &b2, gep(&picasa2), || {
+        maximalizalt = app2.window().is_maximized();
+        Ok(())
+    })
+    .map_err(|hiba| hiba.to_string())?;
+    assert!(
+        maximalizalt,
+        "a második indulásnak maximalizáltnak kell lennie"
+    );
+    Ok(())
+}
