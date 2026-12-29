@@ -71,6 +71,16 @@ fn ini_olvas(mappa: &Path) -> String {
     fs::read_to_string(mappa.join(".picasa.ini")).unwrap_or_default()
 }
 
+/// Egy kép saját szakasza: a többi kép és az album sorai nem számítanak bele.
+fn kep_szakasza(ini: &str, nev: &str) -> String {
+    ini.lines()
+        .skip_while(|sor| *sor != format!("[{nev}]"))
+        .skip(1)
+        .take_while(|sor| !sor.starts_with('['))
+        .map(|sor| format!("{sor}\n"))
+        .collect()
+}
+
 fn hatterkep_beallit(k: &mut Kornyezet) -> PathBuf {
     let kepek = k.gyoker.parent().unwrap_or(&k.gyoker).join("Kepek");
     let _ = fs::create_dir_all(&kepek);
@@ -253,7 +263,7 @@ fn ket_ablakmagassagos_proba(magas: u32) -> Eredmeny {
     })?;
 
     // Addigra a csillag és az albumhoz adás már lefutott az új helyen
-    let ini_kozben = ini_olvas(&uj);
+    let ini_kozben = kep_szakasza(&ini_olvas(&uj), "a.jpg");
     assert!(
         ini_kozben.contains("star=yes"),
         "csillag lefutott: {ini_kozben}"
@@ -282,6 +292,11 @@ fn ket_ablakmagassagos_proba(magas: u32) -> Eredmeny {
     })?;
 
     let vegso_ini = ini_olvas(&uj);
+    assert!(
+        kep_szakasza(&vegso_ini, "b.jpg").is_empty(),
+        "a másik kép nem kaphatott jelet: {vegso_ini}"
+    );
+    let vegso_ini = kep_szakasza(&vegso_ini, "a.jpg");
     assert!(vegso_ini.contains("star=yes"), "{vegso_ini}");
     assert!(
         vegso_ini.contains("albums=alb1,"),
