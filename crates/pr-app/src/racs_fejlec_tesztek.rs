@@ -174,11 +174,11 @@ fn varj_feltetelre(
     }
     Err(format!("időtúllépés: {mire}"))
 }
-
 fn valos_konyvtar_proba(gyoker: &Path, magassag: u32) -> Result<Proba, String> {
     let mut proba = Proba::uj(magassag)?;
     let (eredmeny_ki, be) = mpsc::channel();
     let (arc_ki, _arc_be) = mpsc::channel();
+    crate::athelyezes::tesztek::datumozas_utvonal_szerint(gyoker)?;
     let gyorstar = gyoker.join(".gyorstar");
     fs::create_dir_all(&gyorstar).map_err(|h| h.to_string())?;
     let mut kezelo = Kezelo::uj_kepernyokephez(

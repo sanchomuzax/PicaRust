@@ -229,6 +229,7 @@ pub enum Eredmeny {
     },
     AktivMappaEltunt(PathBuf),
     MappakUjratoltes(Vec<Mappa>),
+    MappaDatumok(Vec<MappaRendezesiSor>), // a figyelő friss indexének mappadátumai (#1112)
     /// A Mappakezelőben mentett kizárás feloldott mappái (#535).
     Kizaras(picasa::KizartMappak),
     /// Az olvasatlan jelölés háttérbeli törlésének eredménye az indexben (#502).

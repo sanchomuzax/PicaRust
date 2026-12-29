@@ -9,8 +9,8 @@ use pr_thumbs::belyegkep::Pixelek;
 use slint::Model;
 
 use super::{
-    albumtagok, betoltendo_mappak, betoltes_vegeig, egy_album, foto_adat, kitalalt_proba, mappa,
-    Proba,
+    albumtagok, betoltendo_mappak, betoltes_vegeig, egy_album, foto_adat, kitalalt_proba,
+    lista_sorrendu_datummal, mappa, Proba,
 };
 use crate::munkasok::{Eredmeny, Foto};
 
@@ -92,7 +92,8 @@ fn album_nezetben_az_elo_valtozas_a_mappak_sajat_elso_kepet_keri() -> Result<(),
     kert_boritok(&p);
 
     // az `ma` változatlan, az `mb` első képe módosult, az `mc` új mappa
-    let mut mappak = vec![mappa("ma", 3), mappa("mb", 2), mappa("mc", 1)];
+    let uj = vec![mappa("ma", 3), mappa("mb", 2), mappa("mc", 1)];
+    let mut mappak = lista_sorrendu_datummal(uj);
     mappak[1].fotok[0].meret = 2;
     let valtozasok = Valtozasok {
         uj_mappak: vec![mappak[2].ut.clone()],
@@ -130,7 +131,7 @@ fn van_borito(p: &Proba, nev: &str) -> bool {
 fn album_nezetben_az_erkezo_belyegkep_csak_a_mappa_elso_kepebol_lesz_borito() -> Result<(), String>
 {
     let mut p = ket_mappa_albummal("borito-erkezes")?;
-    let ma = mappa("ma", 3);
+    let ma = lista_sorrendu_datummal(vec![mappa("ma", 3)]).remove(0);
 
     // az album szakaszának első képe nem a mappa első képe
     kuld(&mut p, belyegkep(&ma.fotok[1]))?;

@@ -108,7 +108,7 @@ impl Inditas {
 
     /// Az index mappaadata, a képek előtt.
     pub(super) fn nezet(&mut self, mappak: &[Mappa]) {
-        let rendezesi_sorok = crate::oldalsav::rendezesi_sorok_mappakbol(mappak);
+        let rendezesi_sorok = crate::athelyezes::tesztek::datumozott_sorok(mappak);
         self.k
             .egy_eredmeny(&self.app, Eredmeny::NezetAdat { rendezesi_sorok });
     }

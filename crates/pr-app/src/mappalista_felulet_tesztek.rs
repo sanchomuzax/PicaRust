@@ -536,7 +536,7 @@ fn inditaskor_a_borito_munkak_a_hatter_elejere_kerulnek() -> Result<(), String> 
     );
     let mappak = vec![
         teszt_mappa("/teszt/a", vec![(10, 1), (20, 2), (30, 3), (40, 4)]),
-        teszt_mappa("/teszt/b", vec![(50, 5)]),
+        teszt_mappa("/teszt/b", vec![(50, 0)]),
     ];
     kezelo.teszt_betolt(&app, mappak)?;
 
@@ -592,9 +592,12 @@ fn fanezetes_ket_mappa(nev: &str) -> Result<(TesztGyorstar, AppWindow, Kezelo), 
     Ok((gyorstar, app, kezelo))
 }
 
+/// Egy nap ns-ban. A 0 fájlidejű mappának nincs dátuma: a PicasaPy szerint is a lista végén áll.
+const NAP: i128 = 86_400_000_000_000;
+
 fn ket_mappa() -> Vec<Mappa> {
     vec![
-        teszt_mappa("/teszt/a", vec![(10, 1), (20, 2)]),
+        teszt_mappa("/teszt/a", vec![(10, NAP), (20, NAP)]),
         teszt_mappa("/teszt/b", vec![(50, 5)]),
     ]
 }
@@ -612,9 +615,9 @@ fn valtozaskor_csak_a_meg_nem_kert_boritok_mennek_ujra() -> Result<(), String> {
 
     // az `a` változatlan, a `b` első képe módosult, a `c` új mappa
     let mappak = vec![
-        teszt_mappa("/teszt/a", vec![(10, 1), (20, 2)]),
+        teszt_mappa("/teszt/a", vec![(10, NAP), (20, NAP)]),
         teszt_mappa("/teszt/b", vec![(51, 6)]),
-        teszt_mappa("/teszt/c", vec![(70, 7)]),
+        teszt_mappa("/teszt/c", vec![(70, 0)]),
     ];
     let valtozasok = pr_scan::Valtozasok {
         uj_mappak: vec![PathBuf::from("/teszt/c")],

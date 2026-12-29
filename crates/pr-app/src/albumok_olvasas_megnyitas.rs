@@ -1,9 +1,25 @@
-//! Az index megnyitása az albumlista háttérolvasásához (#772). Csak háttérszálról hívható.
+//! Az index megnyitása az albumlista háttérolvasásához (#772), és a friss index mappasorai.
+//! Csak háttérszálról hívható.
 
 use std::path::Path;
 use std::time::{Duration, Instant};
 
+use pr_index::mappa_rendezes::MappaRendezesiSor;
 use pr_index::{Hiba, Index};
+
+use crate::{index_sor, naplo};
+
+impl super::AlbumForras {
+    /// A mappák sorai a friss indexből, a dátumukkal (#1112); `None`, ha az index nem
+    /// olvasható.
+    pub(crate) fn mappa_rendezesi_sorok(&self) -> Option<Vec<MappaRendezesiSor>> {
+        let _sor = index_sor::sorra_var(&self.index_ut);
+        megnyit(&self.index_ut)
+            .and_then(|index| index.mappa_rendezesi_sorok(true))
+            .map_err(|hiba| naplo(&format!("a mappadatumok nem olvashatok: {hiba}")))
+            .ok()
+    }
+}
 
 /// A próbák közti várakozások: a gyorsan jövő, átmeneti hiba (például egy `disk I/O error`)
 /// ennyi idő alatt elmúlik.

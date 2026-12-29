@@ -615,7 +615,7 @@ impl Kezelo {
                 self.oldalsav_kezelo
                     .borrow_mut()
                     .indulo_mappak_ha_nincs_adat(app, &teendok.mappak);
-                // a tárolt legutóbbi változtatások módja induláskor is rendez (#1066)
+                // a rács induláskor is a mappalista rendezését követi (#1112)
                 let mut indulo_mappak = teendok.mappak;
                 self.mappak_racsrendben(&mut indulo_mappak);
                 uj_mappak.extend(indulo_mappak);
@@ -623,6 +623,7 @@ impl Kezelo {
             Eredmeny::Valtozasok { valtozasok, mappak } => {
                 self.valtozasok_erkeztek(app, valtozasok, mappak);
             }
+            Eredmeny::MappaDatumok(sorok) => self.mappadatumok_erkeztek(app, &sorok),
             Eredmeny::AktivMappaEltunt(ut) => {
                 self.oldalsav_kezelo
                     .borrow_mut()
