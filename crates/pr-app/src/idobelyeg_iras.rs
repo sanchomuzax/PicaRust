@@ -459,6 +459,105 @@ fn exif_csere(
     u64::try_from(uj_bajtok.len()).map_err(|h| h.to_string())
 }
 
+/// Az útvonal jelsora: a nem UTF-8 bájt a Python alakjában, külön jelként áll (#1018).
+#[cfg(unix)]
+fn ut_jelsor(ut: &Path) -> Vec<u32> {
+    use std::os::unix::ffi::OsStrExt;
+    let bajtok = ut.as_os_str().as_bytes();
+    let mut jelek = Vec::new();
+    let mut i = 0;
+    while i < bajtok.len() {
+        let jel = (1..=4)
+            .filter_map(|hossz| bajtok.get(i..i + hossz))
+            .find_map(|resz| {
+                std::str::from_utf8(resz)
+                    .ok()?
+                    .chars()
+                    .next()
+                    .map(|c| (c, resz.len()))
+            });
+        match jel {
+            Some((jel, hossz)) => {
+                jelek.push(jel as u32);
+                i += hossz;
+            }
+            None => {
+                jelek.push(0xdc00 + u32::from(bajtok[i]));
+                i += 1;
+            }
+        }
+    }
+    jelek
+}
+
+#[cfg(not(unix))]
+fn ut_jelsor(ut: &Path) -> Vec<u32> {
+    ut.display()
+        .to_string()
+        .chars()
+        .map(|jel| jel as u32)
+        .collect()
+}
+
+/// Az útvonal a Python `repr` alakjában (#1018): aposztrófos névnél dupla idézőjel,
+/// a nem nyomtatható jelek kilépő alakban.
+fn python_ut_repr(ut: &Path) -> String {
+    let jelek = ut_jelsor(ut);
+    let idezo = if jelek.contains(&0x27) && !jelek.contains(&0x22) {
+        '"'
+    } else {
+        '\''
+    };
+    let mut alak = String::from(idezo);
+    for jel in jelek {
+        match jel {
+            0x5c => alak.push_str("\\\\"),
+            0x0a => alak.push_str("\\n"),
+            0x0d => alak.push_str("\\r"),
+            0x09 => alak.push_str("\\t"),
+            _ if jel < 0x20
+                || matches!(jel, 0x7f..=0x9f | 0xa0 | 0xad | 0x2000..=0x200f | 0x2028 | 0x2029 | 0x3000 | 0xfeff | 0xdc80..=0xdcff) =>
+            {
+                if jel <= 0xff {
+                    alak.push_str(&format!("\\x{jel:02x}"));
+                } else if jel <= 0xffff {
+                    alak.push_str(&format!("\\u{jel:04x}"));
+                } else {
+                    alak.push_str(&format!("\\U{jel:08x}"));
+                }
+            }
+            _ if jel == u32::from(idezo as u8) => {
+                alak.push('\\');
+                alak.push(idezo);
+            }
+            _ => alak.extend(char::from_u32(jel)),
+        }
+    }
+    alak.push(idezo);
+    alak
+}
+
+/// A hiányzó fájl üzenete a PicasaPy `str(OSError)` alakjában (#1018).
+fn python_os_hiba(hiba: &std::io::Error, ut: &Path) -> String {
+    let jel = if cfg!(windows) { "WinError" } else { "Errno" };
+    let szoveg = hiba.to_string();
+    match hiba.raw_os_error() {
+        Some(kod) => {
+            let ok = szoveg
+                .strip_suffix(&format!(" (os error {kod})"))
+                .unwrap_or(&szoveg);
+            // a Python a Windows-hibaszöveg záró pontját levágja (#1018)
+            let ok = if cfg!(windows) {
+                ok.trim_end().strip_suffix('.').unwrap_or(ok)
+            } else {
+                ok
+            };
+            format!("[{jel} {kod}] {ok}: {}", python_ut_repr(ut))
+        }
+        None => format!("{szoveg}: {}", python_ut_repr(ut)),
+    }
+}
+
 /// Egy kép dátumának kiírása. Hiba csak akkor, ha a fájl nem is látszik (a PicasaPy is ekkor
 /// jelez); minden írási hiba `IndexFeluliras`.
 pub fn kep_idobelyeg_iras(
@@ -466,7 +565,7 @@ pub fn kep_idobelyeg_iras(
     cel: Idopont,
     helyi: HelyiIdo,
 ) -> Result<IrasEredmeny, String> {
-    let meta = fs::metadata(ut).map_err(|h| format!("{}: {h}", ut.display()))?;
+    let meta = fs::metadata(ut).map_err(|h| python_os_hiba(&h, ut))?;
     let taken_at = iso_alak(cel);
     match exif_csere(ut, &meta, cel, helyi) {
         Ok(uj_meret) => Ok(IrasEredmeny::ExifFrissitve {
@@ -490,6 +589,7 @@ fn kep_frissites(
     ut: &Path,
     cel: Idopont,
     hibak: &mut Vec<String>,
+    megall: &mut bool,
 ) -> Option<pr_index::IdobelyegFrissites> {
     let Some(helyi) = helyi_ido(cel, helyi_eltolas) else {
         hibak.push(format!(
@@ -516,66 +616,64 @@ fn kep_frissites(
             taken_at,
         }),
         Err(hiba) => {
+            // hiányzó fájlnál a PicasaPy kötege megáll, egyetlen üzenettel (#1018)
             hibak.push(hiba);
+            *megall = true;
             None
         }
     }
 }
 
-/// Az indexhiba a PicasaPy `str(error)` alakjában: a hibát adó réteg (többnyire az SQLite) saját
-/// szövege, előtag és az index útvonala nélkül. A teljes hiba a naplóba kerül.
-fn index_hibaszoveg(hiba: pr_index::Hiba, index_ut: &Path) -> String {
-    crate::naplo(&format!("dátumírás, {}: {hiba}", index_ut.display()));
-    let reszlet = match hiba {
-        pr_index::Hiba::Megnyitas(reszlet)
-        | pr_index::Hiba::Schema(reszlet)
-        | pr_index::Hiba::Lekerdezes(reszlet)
-        | pr_index::Hiba::Serult(reszlet) => reszlet,
-        egyeb => egyeb.to_string(),
-    };
-    // a megnyitási hibához a rusqlite az útvonalat is hozzáfűzi
-    let utotag = format!(": {}", index_ut.display());
-    reszlet
-        .strip_suffix(&utotag)
-        .map(str::to_owned)
-        .unwrap_or(reszlet)
+/// Az indexhiba csak naplóba kerül, felületi üzenet nem jön belőle (#1018).
+fn index_naplo(hiba: pr_index::Hiba, index_ut: &Path) {
+    let szoveg = format!("dátumírás, {}: {hiba}", index_ut.display());
+    #[cfg(test)]
+    TESZT_NAPLO.with(|naplo| naplo.borrow_mut().push(szoveg.clone()));
+    crate::naplo(&szoveg);
+}
+
+#[cfg(test)]
+thread_local! {
+    static TESZT_NAPLO: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
 /// A megnyitott index, amelyben a kép már elavultnak van jelölve.
-fn elojelolt_index(ut: &Path, index_ut: &Path) -> Result<pr_index::Index, String> {
-    let szoveg = |hiba| index_hibaszoveg(hiba, index_ut);
-    let mut index = pr_index::Index::megnyit(index_ut).map_err(szoveg)?;
-    index.idobelyeg_elojelol(ut).map_err(szoveg)?;
+fn elojelolt_index(ut: &Path, index_ut: &Path) -> Result<pr_index::Index, ()> {
+    let naploz = |hiba| index_naplo(hiba, index_ut);
+    let mut index = pr_index::Index::megnyit(index_ut).map_err(naploz)?;
+    index.idobelyeg_elojelol(ut).map_err(naploz)?;
     Ok(index)
 }
 
 /// Egy kép kiírása és indexelése. A régi sor olvasásától az új írásáig az index közös sorában
 /// fut, hogy a kereső közben ne írhassa felül. A fájl cseréje előtt a sor elavultnak jelölődik:
 /// hiba vagy leállás után a következő bejárás újraolvassa a képet. Visszatérés: a kiírt kép és
-/// az indexhiba; indexhibánál a köteg megáll.
+/// hogy a köteg megáll-e; indexhibánál megáll, de csak napló jön (#1018).
 fn egy_kep_irasa(
     ut: &Path,
     cel: Idopont,
     index_ut: Option<&Path>,
     hibak: &mut Vec<String>,
-) -> (Option<pr_index::IdobelyegFrissites>, Option<String>) {
+) -> (Option<pr_index::IdobelyegFrissites>, bool) {
+    let mut megall = false;
     let Some(index_ut) = index_ut else {
-        return (kep_frissites(ut, cel, hibak), None);
+        let frissites = kep_frissites(ut, cel, hibak, &mut megall);
+        return (frissites, megall);
     };
     let _sor = crate::index_sor::sorra_var(index_ut);
     // jelölés nélkül a fájlhoz sem nyúlunk: az index csendben elmaradhatna tőle
     let mut index = match elojelolt_index(ut, index_ut) {
         Ok(index) => index,
-        Err(hiba) => return (None, Some(hiba)),
+        Err(()) => return (None, true),
     };
-    let Some(frissites) = kep_frissites(ut, cel, hibak) else {
-        return (None, None);
+    let Some(frissites) = kep_frissites(ut, cel, hibak, &mut megall) else {
+        return (None, megall);
     };
     let index_hiba = indexiras_tesztben()
         .then(|| index.idobelyegeket_frissit(std::slice::from_ref(&frissites)))
         .and_then(Result::err)
-        .map(|hiba| index_hibaszoveg(hiba, index_ut));
-    (Some(frissites), index_hiba)
+        .map(|hiba| index_naplo(hiba, index_ut));
+    (Some(frissites), index_hiba.is_some())
 }
 
 /// Több kép soros feldolgozása háttérszálon. Az index képenként frissül (PicasaPy
@@ -592,12 +690,10 @@ pub fn koteg_iras(
         if !folytathato(i + 1, kepek.len()) {
             break;
         }
-        let (frissites, index_hiba) =
-            egy_kep_irasa(ut, *cel, index_ut.as_deref(), &mut eredmeny.hibak);
+        let (frissites, megall) = egy_kep_irasa(ut, *cel, index_ut.as_deref(), &mut eredmeny.hibak);
         eredmeny.frissitesek.extend(frissites);
-        // indexhibánál a PicasaPy kötege is megáll, egyetlen üzenettel (`_run_photo_writes`)
-        if let Some(hiba) = index_hiba {
-            eredmeny.hibak.push(hiba);
+        // hiányzó fájlnál és indexhibánál a PicasaPy kötege megáll (`_run_photo_writes`)
+        if megall {
             break;
         }
     }
