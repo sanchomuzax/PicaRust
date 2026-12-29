@@ -491,11 +491,11 @@ impl Kezelo {
             E::MappaTulajdonsagKerelem(ut) => Some(E::MappaTulajdonsagKerelem(ut.clone())),
             E::MentesKerelemUtak(utak, vissza) => Some(E::MentesKerelemUtak(utak.clone(), *vissza)),
             // az üres albumsorra ejtett képek új albuma is sorba áll (#1093)
-            E::Talca(crate::keptalca::felulet::TalcaEsemeny::UjAlbumKepekkel(utak)) => Some(
-                E::Talca(crate::keptalca::felulet::TalcaEsemeny::UjAlbumKepekkel(
-                    utak.clone(),
-                )),
-            ),
+            E::Talca(crate::keptalca::felulet::TalcaEsemeny::UjAlbumKepekkel(utak)) => {
+                Some(E::Talca(
+                    crate::keptalca::felulet::TalcaEsemeny::UjAlbumKepekkel(utak.clone()),
+                ))
+            }
             _ => None,
         };
         let Some(sorba) = sorba else { return false };
