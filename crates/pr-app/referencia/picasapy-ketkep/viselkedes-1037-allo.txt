@@ -1,0 +1,36 @@
+[viewerLayoutAb]
+viewerImageElotteKeret x=294 y=89 w=342 h=456 lathato=True
+viewerImageKeret x=644 y=89 w=342 h=456 lathato=True
+viewerImageElotte x=294 y=141.5 w=342 h=403 lathato=True
+viewerImage x=644 y=141.5 w=342 h=403 lathato=True
+viewerFocusBadge x=469.125 y=88.5 w=86 h=26 lathato=True
+kattintas 0.0 jobb sav (815, 95): mod=ab oldal=bal bal=0 masodik=1 zoom=1.000 fuggoleges=False pan=0,0
+kattintas 0.0 jobb kep (815, 317): mod=ab oldal=jobb bal=0 masodik=1 zoom=1.000 fuggoleges=False pan=0,0
+vissza 0.0: mod=ab oldal=bal bal=0 masodik=1 zoom=1.000 fuggoleges=False pan=0,0
+kattintas 0.75 jobb sav (815, 95): mod=ab oldal=bal bal=0 masodik=1 zoom=1.588 fuggoleges=False pan=0,0
+kattintas 0.75 jobb kep (815, 317): mod=ab oldal=jobb bal=0 masodik=1 zoom=1.588 fuggoleges=False pan=0,0
+vissza 0.75: mod=ab oldal=bal bal=0 masodik=1 zoom=1.588 fuggoleges=False pan=0,0
+huzas +40,+30: mod=ab oldal=bal bal=0 masodik=1 zoom=1.588 fuggoleges=False pan=40,30
+valtas eltolva: mod=ab oldal=jobb bal=0 masodik=1 zoom=1.588 fuggoleges=False pan=40,30
+valtas vissza: mod=ab oldal=bal bal=0 masodik=1 zoom=1.588 fuggoleges=False pan=40,30
+huzas +170,150: mod=ab oldal=bal bal=0 masodik=1 zoom=1.588 fuggoleges=False pan=69,92
+huzas +170,-150: mod=ab oldal=bal bal=0 masodik=1 zoom=1.588 fuggoleges=False pan=69,-58
+huzas +170,-150: mod=ab oldal=bal bal=0 masodik=1 zoom=1.588 fuggoleges=False pan=69,-92
+[viewerLayoutAa]
+viewerImageElotteKeret x=294 y=89 w=342 h=456 lathato=True
+viewerImageKeret x=644 y=89 w=342 h=456 lathato=True
+viewerImageElotte x=363 y=49.5 w=342 h=403 lathato=True
+viewerImage x=644 y=141.5 w=342 h=403 lathato=True
+viewerFocusBadge x=538.125 y=-3.5 w=86 h=26 lathato=True
+kattintas 0.0 jobb sav (815, 95): mod=aa oldal=bal bal=0 masodik=0 zoom=1.000 fuggoleges=False pan=69,-92
+kattintas 0.0 jobb kep (815, 317): mod=aa oldal=jobb bal=0 masodik=0 zoom=1.000 fuggoleges=False pan=0,-0
+vissza 0.0: mod=aa oldal=bal bal=0 masodik=0 zoom=1.000 fuggoleges=False pan=0,-0
+kattintas 0.75 jobb sav (815, 95): mod=aa oldal=bal bal=0 masodik=0 zoom=1.588 fuggoleges=False pan=0,-0
+kattintas 0.75 jobb kep (815, 317): mod=aa oldal=jobb bal=0 masodik=0 zoom=1.588 fuggoleges=False pan=0,-0
+vissza 0.75: mod=aa oldal=bal bal=0 masodik=0 zoom=1.588 fuggoleges=False pan=0,-0
+huzas +40,+30: mod=aa oldal=bal bal=0 masodik=0 zoom=1.588 fuggoleges=False pan=40,30
+valtas eltolva: mod=aa oldal=jobb bal=0 masodik=0 zoom=1.588 fuggoleges=False pan=40,30
+valtas vissza: mod=aa oldal=bal bal=0 masodik=0 zoom=1.588 fuggoleges=False pan=40,30
+huzas +170,150: mod=aa oldal=bal bal=0 masodik=0 zoom=1.588 fuggoleges=False pan=69,92
+huzas +170,-150: mod=aa oldal=bal bal=0 masodik=0 zoom=1.588 fuggoleges=False pan=69,-58
+huzas +170,-150: mod=aa oldal=bal bal=0 masodik=0 zoom=1.588 fuggoleges=False pan=69,-92
