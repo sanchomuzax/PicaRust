@@ -157,6 +157,15 @@ fn nagy_kijelolesnel_a_talcakattintas_nem_jarja_be_ujra_a_keptarat() -> Result<(
             .is_some_and(|kep| kep.kijelolt),
         "a valós tálcakattintás után látszik a kijelölés"
     );
+    assert!(
+        proba
+            .app
+            .global::<KeptalcaAllapot>()
+            .get_kepek()
+            .row_data(1)
+            .is_some_and(|kep| !kep.kijelolt),
+        "a sima kattintás a tálca többi képének kijelölését elengedi"
+    );
     Ok(())
 }
 

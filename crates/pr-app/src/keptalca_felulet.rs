@@ -12,28 +12,28 @@ use std::collections::{HashMap, HashSet};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-#[cfg(test)]
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::Sender;
 
 #[cfg(test)]
-static TELJES_FOTOLISTA_BEJARASOK: AtomicUsize = AtomicUsize::new(0);
-#[cfg(test)]
-static NAGY_TALCA_MERES: AtomicBool = AtomicBool::new(false);
+thread_local! {
+    // szálanként számol, így a párhuzamosan futó próbák nem zavarják egymást
+    static TELJES_FOTOLISTA_BEJARASOK: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    static NAGY_TALCA_MERES: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
 
 #[cfg(test)]
 pub(crate) fn teszt_teljes_fotolista_bejarasok() -> usize {
-    TELJES_FOTOLISTA_BEJARASOK.load(Ordering::Relaxed)
+    TELJES_FOTOLISTA_BEJARASOK.get()
 }
 
 #[cfg(test)]
 pub(crate) fn teszt_teljes_fotolista_bejarasok_nullazasa() {
-    TELJES_FOTOLISTA_BEJARASOK.store(0, Ordering::Relaxed);
+    TELJES_FOTOLISTA_BEJARASOK.set(0);
 }
 
 #[cfg(test)]
 pub(crate) fn teszt_nagy_talca_meres(engedelyezett: bool) {
-    NAGY_TALCA_MERES.store(engedelyezett, Ordering::Relaxed);
+    NAGY_TALCA_MERES.set(engedelyezett);
 }
 
 use pr_index::AllapotAdat;
@@ -42,6 +42,7 @@ use slint::{ComponentHandle, Image, Model, ModelRc, VecModel};
 use super::{KepTalca, TalcaFoto};
 use crate::albumlista::AlbumSorTipus;
 use crate::felulet::athelyezes_felulet::{album_a_pontban, cel_a_pontban};
+use crate::felulet::csoportos_szerkesztes_felulet::jelek::talca_forgatas_azonosito;
 use crate::felulet::oldalsav_felulet::OldalsavKezelo;
 use crate::felulet::racs_felulet::FeluletiEsemeny;
 use crate::felulet_generalt::{KeptalcaAllapot, TalcaKep};
@@ -153,7 +154,7 @@ fn foto_idk_frissit(foto_idk: &mut HashMap<PathBuf, usize>, valtozat: &mut u64, 
         return;
     }
     #[cfg(test)]
-    TELJES_FOTOLISTA_BEJARASOK.fetch_add(1, Ordering::Relaxed);
+    TELJES_FOTOLISTA_BEJARASOK.set(TELJES_FOTOLISTA_BEJARASOK.get() + 1);
     *foto_idk = allapot
         .fotok
         .iter()
@@ -163,9 +164,8 @@ fn foto_idk_frissit(foto_idk: &mut HashMap<PathBuf, usize>, valtozat: &mut u64, 
     *valtozat = uj_valtozat;
 }
 
-/// A modell sorai a tálca tartalmából. A hiányzó bélyegképeket a képlista egyetlen
-/// bejárásával keresi meg.
-fn lathato_korlát(app: &AppWindow, db: usize) -> usize {
+/// Ennyi elem fér ki a tálca dobozába a mostani ablakszélességnél; a többihez nem készül sor.
+fn lathato_korlat(app: &AppWindow, db: usize) -> usize {
     let ablak_szel = app
         .window()
         .size()
@@ -188,9 +188,11 @@ fn lathato_korlát(app: &AppWindow, db: usize) -> usize {
     db.min((oszlop * 5).min(MAX_LATHATO))
 }
 
+/// A modell sorai a tálca tartalmából. A hiányzó bélyegképeket a képlista egyetlen
+/// bejárásával keresi meg.
 fn sorok(tar: &mut Tar, app: &AppWindow) -> Vec<TalcaKep> {
     let latszo: &[super::TalcaElem] = tar.talca.elemek();
-    let latszo = &latszo[..lathato_korlát(app, latszo.len())];
+    let latszo = &latszo[..lathato_korlat(app, latszo.len())];
     let keresett: HashSet<&Path> = latszo
         .iter()
         .map(|elem| elem.ut.as_path())
@@ -201,7 +203,9 @@ fn sorok(tar: &mut Tar, app: &AppWindow) -> Vec<TalcaKep> {
         foto_idk_frissit(&mut tar.foto_idk, &mut tar.foto_valtozat, &allapot);
         let idk: Vec<usize> = keresett
             .iter()
-            .filter_map(|ut| tar.foto_idk.get(*ut).copied())
+            .filter_map(|ut| Some((*ut, *tar.foto_idk.get(*ut)?)))
+            .filter(|(ut, id)| allapot.fotok.get(*id).is_some_and(|foto| foto.ut == *ut))
+            .map(|(_, id)| id)
             .collect();
         for id in idk {
             // a még be nem töltött kép kérése is itt indul
@@ -303,7 +307,7 @@ fn frissit(app: &AppWindow, info_frissit: bool) {
     global.set_info(info.into());
     csillag_allapot(app);
     #[cfg(test)]
-    if NAGY_TALCA_MERES.load(Ordering::Relaxed) {
+    if NAGY_TALCA_MERES.get() {
         let meres = format!(
             "TALCA_NAGY_SZAKASZ: tar={adatok_us}us modell={modell_us}us global={}us\n",
             allapot_kezdete.elapsed().as_micros()
@@ -325,7 +329,8 @@ pub(crate) fn csillag_allapot(app: &AppWindow) {
         let cel = id
             .and_then(|id| allapot.fotok.get(id))
             .map(|foto| allapot.csillag_e(&foto.ut));
-        let forgatas_engedelyezett = if app.get_nezo_nyitva() {
+        // kijelölés nélkül a fókuszkép a cél, ahogy a PicasaPy `effectiveRows` útján
+        let forgatas_engedelyezett = if app.get_nezo_nyitva() || tar.racs.is_empty() {
             id.and_then(|id| allapot.fotok.get(id))
                 .is_some_and(|foto| !video(foto))
         } else {
@@ -339,6 +344,14 @@ pub(crate) fn csillag_allapot(app: &AppWindow) {
     global.set_van_csillag_cel(cel.is_some());
     global.set_csillagos(cel == Some(true));
     global.set_forgatas_engedelyezett(forgatas_engedelyezett);
+}
+
+/// PicasaPy `trayRotateLeft` és `trayRotateRight`: egynél több kijelölt képnél mind fordul,
+/// különben a nézett vagy a fókuszban lévő kép, akkor is, ha a kijelölését visszavonták.
+fn forgatas(app: &AppWindow, jobbra: bool) {
+    let tobb = !app.get_nezo_nyitva() && tarban(|tar| tar.racs.len() > 1) == Some(true);
+    app.global::<crate::MenuAllapot>()
+        .invoke_csoportos_kerve(talca_forgatas_azonosito(tobb, jobbra).into());
 }
 
 /// A rács kijelölése megváltozott (PicasaPy `syncSelection`).
@@ -661,15 +674,13 @@ pub(crate) fn bekot(
     let gyenge = app.as_weak();
     global.on_forgatas_balra(move || {
         if let Some(app) = gyenge.upgrade() {
-            app.global::<crate::MenuAllapot>()
-                .invoke_csoportos_kerve("menuBatchRotateLeft".into());
+            forgatas(&app, false);
         }
     });
     let gyenge = app.as_weak();
     global.on_forgatas_jobbra(move || {
         if let Some(app) = gyenge.upgrade() {
-            app.global::<crate::MenuAllapot>()
-                .invoke_csoportos_kerve("menuBatchRotateRight".into());
+            forgatas(&app, true);
         }
     });
     let gyenge = app.as_weak();

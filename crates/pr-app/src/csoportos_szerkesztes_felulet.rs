@@ -377,9 +377,12 @@ enum Uzenet {
     /// Az eredmény, a parancsa (új visszavonási lépést csak az effekt ad), és a sorból jött-e.
     Kesz(Kesz, CsoportosParancs, bool, bool),
 }
-fn celkepek(app: &AppWindow, allapot: &Rc<RefCell<Allapot>>) -> Vec<PathBuf> {
+fn celkepek(app: &AppWindow, allapot: &Rc<RefCell<Allapot>>, azonosito: &str) -> Vec<PathBuf> {
     match allapot.try_borrow() {
         Ok(allapot) if app.get_nezo_nyitva() => allapot.nezo_celkep_ut().into_iter().collect(),
+        Ok(allapot) if jelek::egykepes_forgatas(azonosito) => {
+            jelek::fokuszkep(app, &allapot).into_iter().collect()
+        }
         Ok(allapot) => allapot.kijelolt_utak(),
         Err(_) => Vec::new(),
     }
@@ -682,7 +685,7 @@ pub(crate) fn bekot(
                     korabbi = VISSZAVONAS.with(|t| t.borrow_mut().take().unwrap_or_default());
                 }
                 Effekt(effekt) if app.get_nezo_nyitva() => return jelek::nezoben(&app, effekt),
-                _ => utak = celkepek(&app, &allapot_keres),
+                _ => utak = celkepek(&app, &allapot_keres, &azonosito),
             }
             if !utak.is_empty() || !korabbi.is_empty() {
                 if let Csillag(mod_ertek) = parancs {
