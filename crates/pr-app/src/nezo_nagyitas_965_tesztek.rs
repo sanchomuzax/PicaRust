@@ -412,3 +412,6 @@ mod atnezes;
 
 #[path = "nezo_nagyitas_965_lelet_tesztek.rs"]
 mod lelet;
+
+#[path = "nezo_navigator_1071_tesztek.rs"]
+mod navigator_1071;
