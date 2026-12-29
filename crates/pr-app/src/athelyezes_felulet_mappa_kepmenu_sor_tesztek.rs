@@ -552,7 +552,7 @@ fn athelyezes_nelkul_azonnal_futnak_a_kepmenu_muveletei() -> Eredmeny {
     )?;
     assert!(sor_ures(&k));
     k.var("albumhoz adás azonnal megvan", |_| {
-        ini_olvas(&forras).contains("[a.jpg]") && ini_olvas(&forras).contains("albums=alb1")
+        kep_szakasza(&ini_olvas(&forras), "a.jpg").contains("albums=alb1")
     })?;
 
     hatterkep_menu_kattintas(&mut k)?;

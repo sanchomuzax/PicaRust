@@ -236,7 +236,6 @@ fn blokkolo_athelyezes(
     nyitva.recv_timeout(Duration::from_secs(5))?;
     Ok(valasz_ki)
 }
-#[cfg(unix)]
 /// Egy próba egy szálon csak egy környezetet nyithat: a továbbiak külön szálon futnak.
 fn kulon_szalon(proba: impl FnOnce() -> Eredmeny + Send + 'static) -> Eredmeny {
     let szal = std::thread::spawn(move || proba().map_err(|hiba| hiba.to_string()));
