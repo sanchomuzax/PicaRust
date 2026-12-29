@@ -37,6 +37,9 @@ pub(super) struct UtolsoMappa {
     /// A programból indított mappatörlések: az aktív mappa ezektől kijelölt marad, akkor is, ha
     /// a mappafigyelő a törlés válasza előtt jelzi az eltűnést (#942).
     pub(super) sajat_torlesek: HashSet<PathBuf>,
+    /// A sikeresen törölt mappák, amelyek azóta nem kerültek vissza a képtárba: a mappafigyelő a
+    /// törlés válasza után is jelezheti ugyanazt az eltűnést (#1105).
+    pub(super) sajat_toroltek: HashSet<PathBuf>,
 }
 impl UtolsoMappa {
     /// A tárolt mappa és a figyelt gyökerek az induló beállításból.
@@ -169,6 +172,11 @@ impl OldalsavKezelo {
     pub(crate) fn sajat_torles_vege(&mut self, ut: &Path) {
         self.utolso.sajat_torlesek.remove(ut);
     }
+    /// A törlés sikerült: a figyelő késve érkező jelzése még ugyanerről a törlésről szól.
+    pub(crate) fn sajat_torles_sikerult(&mut self, ut: &Path) {
+        self.sajat_torles_vege(ut);
+        self.utolso.sajat_toroltek.insert(ut.to_path_buf());
+    }
     /// A mappafigyelő változása után: ha az új képtárban az aktív mappa alatt nincs semmi, az
     /// átnevezett helyére áll (PicasaPy `renameFolder`), különben elenged.
     pub(crate) fn aktiv_a_valtozas_utan(
@@ -185,6 +193,14 @@ impl OldalsavKezelo {
         }
         let sajat = &self.utolso.sajat_torlesek;
         if sajat.iter().any(|torolt| aktiv.starts_with(torolt)) {
+            return;
+        }
+        // ami a képtárba azóta visszakerült, annak az eltűnése már új, külső változás
+        self.utolso
+            .sajat_toroltek
+            .retain(|torolt| !regi.iter().any(|mappa| mappa.ut.starts_with(torolt)));
+        let toroltek = &self.utolso.sajat_toroltek;
+        if toroltek.iter().any(|torolt| aktiv.starts_with(torolt)) {
             return;
         }
         // a kiürült, de meglevő aktív mappa kijelölt marad (#735); a háttérszál jelzi,
