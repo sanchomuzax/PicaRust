@@ -217,3 +217,13 @@ pub(crate) fn ut_szulo_szoveg(ut: &Path, szabaly: UtSzabaly) -> Option<String> {
 pub(crate) fn fajlnev_szoveg(ut: &Path, szabaly: UtSzabaly) -> String {
     utnev(&ut.to_string_lossy(), szabaly)
 }
+
+/// A fájl szülőmappájának lexikálisan normalizált útvonalkulcsa (`.` és `..` nélkül).
+#[must_use]
+pub(crate) fn ut_szulo_kulcs(ut: &Path, szabaly: UtSzabaly) -> Option<String> {
+    let kulcs = utkulcs(ut, szabaly);
+    if kulcs.is_empty() {
+        return None;
+    }
+    ut_szulo_szoveg(Path::new(&kulcs), szabaly).filter(|sz| !sz.is_empty())
+}

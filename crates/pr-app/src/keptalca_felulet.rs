@@ -68,8 +68,8 @@ pub(crate) enum TalcaEsemeny {
     KepmenuUjAlbum,
     /// A tálcáról mappára húzott képek.
     Athelyezes(Vec<PathBuf>, PathBuf),
-    /// Az albumba írás vége: a token, a képek és a hiba.
-    AlbumKesz(String, Vec<PathBuf>, Result<(), String>),
+    /// Az albumba írás vége: a token, a képek, a hiba és hogy vágólapról érkezett-e.
+    AlbumKesz(String, Vec<PathBuf>, Result<(), String>, bool),
     /// A kivétel vége: a token, a képek és a hiba.
     AlbumbolKiveve(String, Vec<PathBuf>, Result<(), String>),
     /// A csillagok írása elkészült: az érintett mappák és a hiba.
@@ -402,6 +402,7 @@ pub(crate) fn album_tetelek() -> Vec<MenuTetel> {
                 azonosito: format!("{ALBUM_ELOTAG}{}", sor.token()).into(),
                 felirat: sor.nev().unwrap_or_default().into(),
                 almenu: -1,
+                lejjebb: true,
                 ..MenuTetel::default()
             })
             .collect()

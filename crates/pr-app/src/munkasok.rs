@@ -264,6 +264,8 @@ pub struct InduloBeallitas {
     pub befoglalo_gyokerek: Vec<String>,
     /// A rendszer dupla kattintási ideje a néző egykattintásos kilépéséhez (#874).
     pub dupla_kattintas_ms: Option<i64>,
+    /// A rendszer dupla kattintási távolsága képpontban a videó kilépéséhez (#1099).
+    pub dupla_kattintas_tavolsag: Option<i64>,
 }
 
 pub struct InduloAdat {
