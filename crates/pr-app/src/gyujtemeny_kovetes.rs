@@ -2,7 +2,7 @@
 //! programmal módosított mappa is a mostani gyűjteménye alatt áll. A figyelő és a saját írásunk
 //! külön szálon fut, ezért az írás előtti olvasás nem hozhatja vissza a régi besorolást.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
@@ -11,6 +11,7 @@ use pr_ini::folder_category::HIDDEN_FOLDERS_CATEGORY;
 
 use super::iro::Besorolva;
 use super::OldalsavKezelo;
+use crate::gyujtemeny_lista::rejtett_besorolas;
 use crate::AppWindow;
 
 /// A figyelő egy olvasása. A be nem olvasható mappának nincs bejegyzése.
@@ -78,6 +79,27 @@ impl Kovetes {
             .collect()
     }
 
+    /// A rejtett mappák köre a saját írásaink szerint kiigazítva: az albumlista olvasása az
+    /// elrejtés vagy a megjelenítés előtt is kezdődhetett (#1105).
+    fn rejtettek(
+        &self,
+        sorok: &[MappaRendezesiSor],
+        mut mappak: HashSet<PathBuf>,
+    ) -> HashSet<PathBuf> {
+        for sor in sorok {
+            let ut = Path::new(&sor.ut);
+            if !self.irva.contains_key(ut) {
+                continue;
+            }
+            if sor.kategoria.as_deref().is_some_and(rejtett_besorolas) {
+                mappak.insert(ut.to_path_buf());
+            } else {
+                mappak.remove(ut);
+            }
+        }
+        mappak
+    }
+
     /// Az olvasás szerinti sorok; a saját írásunk előtt olvasott mappáé nem változik, azt a
     /// figyelő a megváltozott fájl miatt újra elolvassa.
     fn alkalmaz(
@@ -111,6 +133,11 @@ impl OldalsavKezelo {
             .sajat_megtartasa(&self.nezet_sorok, uj)
     }
 
+    /// A háttérben olvasott rejtett mappák a saját elrejtéseinkkel és megjelenítéseinkkel.
+    pub(crate) fn sajat_rejtesekkel(&self, mappak: HashSet<PathBuf>) -> HashSet<PathBuf> {
+        self.gyujtemeny.kovetes.rejtettek(&self.nezet_sorok, mappak)
+    }
+
     /// A figyelő által újraolvasott besorolások. Induláskor az index sorai adják.
     pub(crate) fn kategoriakat_frissit(&mut self, app: &AppWindow, kategoriak: MappaKategoriak) {
         if !self.volt_nezet_adat {
@@ -128,6 +155,13 @@ impl OldalsavKezelo {
             return;
         }
         self.nezet_sorok = uj;
+        // a más programmal megváltoztatott rejtés a mi korábbi írásunkat is felülírja
+        let rejtettek = self.sajat_rejtesekkel(self.rejtett_mappak.clone());
+        if rejtettek != self.rejtett_mappak {
+            self.aktiv_elrejtesnel(&rejtettek);
+            self.rejtett_mappak = rejtettek;
+            self.rejtetteket_kuld();
+        }
         self.frissit_adatok();
         self.szinkronizal(app);
     }

@@ -581,3 +581,36 @@ fn a_kategoria_nelkuli_besorolas_a_fuggo_rejtest_nem_torli_1105() {
         "a megjelenítés a függő rejtést is törli"
     );
 }
+
+/// Az elrejtés vagy a megjelenítés előtt kezdett háttérolvasás eredménye később érkezik: a saját
+/// műveletet nem írhatja felül (#1105).
+#[test]
+fn a_korabban_kezdett_olvasas_nem_irja_felul_a_sajat_rejtest_1105() -> Eredmeny942 {
+    let gyoker = keptar("1105-regi-olvasas", &["2025-tel", "2026-nyar"])?;
+    let gyorstar = TesztGyorstar::uj("1105-regi-olvasas-adat")?;
+    let kuka = TesztGyorstar::uj("1105-regi-olvasas-kuka")?;
+    let mut proba = Proba::indit(&gyoker.0, &gyorstar.0, &kuka.0, 2)?;
+    proba.var("a két kép", |p| p.lathato() == 2)?;
+    let regi = |proba: &Proba, rejtett: &[&str]| {
+        let mappak = rejtett.iter().map(|nev| gyoker.0.join(nev));
+        let kepek = rejtett.iter().map(|nev| gyoker.0.join(nev).join("kep.jpg"));
+        let lista = crate::albumlista::osszeallit(&[], 0)
+            .rejtett_mappakkal(mappak.collect(), kepek.collect());
+        proba
+            .kezelo
+            .eredmeny_ki
+            .send(crate::munkasok::Eredmeny::AlbumAdatIndexNelkul(lista))
+            .map_err(hibaszoveg)
+    };
+    proba.valaszd_a_mappat("2025-tel")?;
+    proba.fomenubol("menuFolderHide")?;
+    proba.var("a mappa eltűnt", |p| {
+        p.mappak() == ["2026-nyar"] && p.lathato() == 1
+    })?;
+    regi(&proba, &[])?;
+    proba.kezelo.utem(&proba.app);
+    assert_eq!(proba.mappak(), ["2026-nyar"], "a régi olvasás visszahozta");
+    proba.kezelo.utem(&proba.app);
+    assert_eq!(proba.lathato(), 1, "a kép visszajött a rácsba");
+    Ok(())
+}
