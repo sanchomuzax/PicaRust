@@ -388,7 +388,6 @@ pub(super) fn jelszo_ellenorzes_megvarasa(proba: &mut Proba) -> Result<(), Strin
     let felulet = proba.app.global::<RejtettJelszoAllapot>();
     let mut elindult = felulet.get_folyamatban();
     loop {
-        // a kattintás és a gyors válasz egy ütembe is eshet: az indulást külön lépés mutatja
         proba.kezelo.feluleti_esemenyek(&proba.app);
         elindult |= felulet.get_folyamatban();
         proba.kezelo.utem(&proba.app);

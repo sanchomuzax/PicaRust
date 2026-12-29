@@ -582,8 +582,8 @@ fn a_kategoria_nelkuli_besorolas_a_fuggo_rejtest_nem_torli_1105() {
     );
 }
 
-/// Az elrejtés vagy a megjelenítés előtt kezdett háttérolvasás eredménye később érkezik: a saját
-/// műveletet nem írhatja felül (#1105).
+/// Az elrejtés előtt kezdett háttérolvasás eredménye később érkezik: a saját elrejtést egyik
+/// úton sem írhatja felül (#1105).
 #[test]
 fn a_korabban_kezdett_olvasas_nem_irja_felul_a_sajat_rejtest_1105() -> Eredmeny942 {
     let gyoker = keptar("1105-regi-olvasas", &["2025-tel", "2026-nyar"])?;
@@ -591,26 +591,31 @@ fn a_korabban_kezdett_olvasas_nem_irja_felul_a_sajat_rejtest_1105() -> Eredmeny9
     let kuka = TesztGyorstar::uj("1105-regi-olvasas-kuka")?;
     let mut proba = Proba::indit(&gyoker.0, &gyorstar.0, &kuka.0, 2)?;
     proba.var("a két kép", |p| p.lathato() == 2)?;
-    let regi = |proba: &Proba, rejtett: &[&str]| {
-        let mappak = rejtett.iter().map(|nev| gyoker.0.join(nev));
-        let kepek = rejtett.iter().map(|nev| gyoker.0.join(nev).join("kep.jpg"));
-        let lista = crate::albumlista::osszeallit(&[], 0)
-            .rejtett_mappakkal(mappak.collect(), kepek.collect());
-        proba
-            .kezelo
-            .eredmeny_ki
-            .send(crate::munkasok::Eredmeny::AlbumAdatIndexNelkul(lista))
-            .map_err(hibaszoveg)
+    let tel = gyoker.0.join("2025-tel");
+    let regi_olvasas = |proba: &mut Proba| {
+        let lista = crate::albumlista::osszeallit(&[], 0);
+        let adatok = crate::albumok_olvasas::RejtettAdatok::default();
+        for eredmeny in [
+            crate::munkasok::Eredmeny::AlbumAdatIndexNelkul(lista),
+            crate::munkasok::Eredmeny::RejtettMappak(Ok(adatok)),
+        ] {
+            let ki = &proba.kezelo.eredmeny_ki;
+            ki.send(eredmeny).map_err(hibaszoveg)?;
+            proba.kezelo.utem(&proba.app);
+        }
+        Ok::<_, String>((proba.mappak(), proba.lathato()))
     };
+    let csak_nyar = || (vec!["2026-nyar".to_owned()], 1);
+
     proba.valaszd_a_mappat("2025-tel")?;
     proba.fomenubol("menuFolderHide")?;
-    proba.var("a mappa eltűnt", |p| {
-        p.mappak() == ["2026-nyar"] && p.lathato() == 1
+    // az írás alatt, majd az átvétele után is
+    assert_eq!(regi_olvasas(&mut proba)?, csak_nyar());
+    proba.var("az elrejtés a lemezen", |_| {
+        std::fs::read_to_string(tel.join(".picasa.ini"))
+            .is_ok_and(|ini| ini.contains("Hidden Folders"))
     })?;
-    regi(&proba, &[])?;
-    proba.kezelo.utem(&proba.app);
-    assert_eq!(proba.mappak(), ["2026-nyar"], "a régi olvasás visszahozta");
-    proba.kezelo.utem(&proba.app);
-    assert_eq!(proba.lathato(), 1, "a kép visszajött a rácsba");
+    proba.figyelo_korok();
+    assert_eq!(regi_olvasas(&mut proba)?, csak_nyar());
     Ok(())
 }

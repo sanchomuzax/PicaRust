@@ -465,33 +465,18 @@ impl Kezelo {
         index_frissult: bool,
     ) {
         let frissites_eredmeny = forras.is_none() && index_frissult;
+        // az elrejtés előtt kezdett olvasás nem hozhatja vissza az elrejtett mappát (#1105)
+        let lista = self.sajat_rejtesek_listaja(lista);
+        let rejtett_kepek = lista.rejtettek().clone();
+        let rejtett_mappak = lista.rejtett_mappak().clone();
         self.allapot
             .borrow_mut()
-            .rejtett_mappak_beallit(lista.rejtett_mappak().clone());
-        self.racs_rejtett_adatai(
-            app,
-            lista.rejtettek().clone(),
-            lista.sajat_rejtettek().clone(),
-        );
-        // az elrejtés előtt kezdett olvasás nem hozhatja vissza az elrejtett mappát (#1105)
-        let rejtett_mappak = self
-            .oldalsav_kezelo
-            .borrow()
-            .sajat_rejtesekkel(lista.rejtett_mappak().clone());
-        let lista = if rejtett_mappak == *lista.rejtett_mappak() {
-            lista
-        } else {
-            let (kepek, sajat) = self
-                .allapot
-                .borrow_mut()
-                .rejtett_utakat_mappa_alapjan(&rejtett_mappak);
-            self.racs_rejtett_adatai(app, kepek.clone(), sajat.clone());
-            lista.rejtett_adatokkal(rejtett_mappak, kepek, sajat)
-        };
+            .rejtett_mappak_beallit(rejtett_mappak.clone());
+        self.racs_rejtett_adatai(app, rejtett_kepek.clone(), lista.sajat_rejtettek().clone());
         self.oldalsav_kezelo.borrow_mut().rejtett_adatok_beallit(
             app,
-            lista.rejtett_mappak().clone(),
-            lista.rejtettek().clone(),
+            rejtett_mappak,
+            rejtett_kepek,
         );
         let indulo_olvasatlan = forras
             .as_ref()
