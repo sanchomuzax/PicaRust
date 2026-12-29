@@ -5,8 +5,9 @@
 //! nem elérhetőnek látszik. Az elvárt eredményeket a `pr-app/tests/valtozas_meres.py` futtatott
 //! PicasaPy-mintái adják.
 //!
-//! Ismert korlát, mint a PicasaPy-ban: a teljesen lecsatolt, beágyazott megosztás helyén maradó
-//! mappa a szülőjével azonos eszközön ül, ezért egyszerűen üresnek számít.
+//! A teljesen lecsatolt, beágyazott megosztás helyén maradó mappa a szülőjével azonos
+//! eszközön ül, ezért mappaszinten egyszerűen üresnek számít; figyelt gyökérként az
+//! [`ures_vagy_olvashatatlan`] gyökérre vonatkozó próbája tartja vissza (#1021).
 //!
 //! Az eszközt unixon a `st_dev` azonosítja. Máshol a stabil `std` ezt nem adja, ott a feloldott
 //! útvonal kötetgyökere a kulcs; hogy ez miben tér el a `st_dev`-től, a `kotetkulcs` modul írja le.
@@ -29,6 +30,41 @@ pub fn levalasztottnak_latszik(mappa: &Path) -> bool {
         Ok(Some(Ok(_))) => false,
         Ok(Some(Err(hiba))) | Err(hiba) => !megszunt_ut(&hiba),
     }
+}
+
+/// Igaz, ha a figyelt gyökér üres vagy olvashatatlan, ezért a tároló jelenléte nem
+/// bizonyított (#1021): a lecsatolt csatolási pont üres könyvtárként marad ott, a
+/// szülőjével azonos eszközön is. Ez a gyökérre vonatkozó próba tágabb, mint a mappára vonatkozó próba,
+/// ahogy a PicasaPy `_gyoker_ures_vagy_olvashatatlan` függvénye. Hiányzó gyökérre hamis.
+#[must_use]
+pub fn ures_vagy_olvashatatlan(mappa: &Path) -> bool {
+    match std::fs::read_dir(mappa).map(|mut bejegyzesek| bejegyzesek.next()) {
+        Ok(bejegyzes) => bejegyzes.is_none(),
+        Err(hiba) => !megszunt_ut(&hiba),
+    }
+}
+
+/// Igaz, ha a mappa szülője megvan, olvasható és nem üres, tehát a tároló jelen van:
+/// a hiányzó figyelt mappát ilyenkor törölték vagy átnevezték, nem a meghajtó vált le
+/// (#1021, a PicasaPy `szulo_jelen_van` próbája). Az üres szülő gyanús, eltűnt
+/// csatolási pont lehet, olvashatatlan szülővel szintén hamis.
+#[must_use]
+pub fn szulo_elerheto(mappa: &Path) -> bool {
+    mappa.parent().is_some_and(|szulo| {
+        szulo != mappa
+            && std::fs::read_dir(szulo)
+                .is_ok_and(|mut bejegyzesek| bejegyzesek.next().is_some())
+    })
+}
+
+/// Igaz, ha a mappa üresen maradt csatolási pont: olvasható, üres, és más eszközön
+/// ül, mint a szülője (#1021). Ős esetén csak ez jelöli és tartja meg a részfát: a nem
+/// listázható ős önmagában nem, ahogy a PicasaPy `folder_looks_offline` próbája is
+/// csak magát a mappát vizsgálja.
+#[must_use]
+pub fn ures_csatolasi_pont(mappa: &Path) -> bool {
+    std::fs::read_dir(mappa).is_ok_and(|mut bejegyzesek| bejegyzesek.next().is_none())
+        && csatolasi_hataron_ul(mappa)
 }
 
 fn csatolasi_hataron_ul(mappa: &Path) -> bool {
@@ -64,7 +100,7 @@ fn eszkoz(ut: &Path) -> std::io::Result<String> {
 mod tesztek {
     use std::path::Path;
 
-    use super::levalasztottnak_latszik;
+    use super::{levalasztottnak_latszik, szulo_elerheto};
 
     /// Minden rendszeren fut: Windowson ez a kötetkulcsos ág valódi útvonalakkal.
     #[test]
@@ -79,6 +115,28 @@ mod tesztek {
         let levalasztott = levalasztottnak_latszik(&ut.join("ures"));
         std::fs::remove_dir_all(&ut).map_err(|hiba| hiba.to_string())?;
         assert!(!levalasztott);
+        Ok(())
+    }
+
+    /// Az üres szülő gyanús, nem törlés bizonyítéka (#1021).
+    #[test]
+    fn az_ures_szulo_nem_elerheto_a_nem_ures_igen() -> Result<(), String> {
+        let ut = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .ancestors()
+            .nth(2)
+            .ok_or_else(|| "nem található a munkafa gyökere".to_string())?
+            .join(".tmp")
+            .join(format!("picarust-ures-szulo-{}", std::process::id()));
+        let szulo = ut.join("media");
+        std::fs::create_dir_all(&szulo).map_err(|hiba| hiba.to_string())?;
+        let ures = szulo_elerheto(&szulo.join("meghajto"));
+        std::fs::write(szulo.join("masik"), b"x").map_err(|hiba| hiba.to_string())?;
+        let nem_ures = szulo_elerheto(&szulo.join("meghajto"));
+        let hianyzo = szulo_elerheto(&ut.join("nincs").join("meghajto"));
+        std::fs::remove_dir_all(&ut).map_err(|hiba| hiba.to_string())?;
+        assert!(!ures, "az üres szülő elérhetőnek számított");
+        assert!(nem_ures, "a nem üres olvasható szülő nem számított elérhetőnek");
+        assert!(!hianyzo, "a hiányzó szülő elérhetőnek számított");
         Ok(())
     }
 }

@@ -37,12 +37,51 @@ impl AlbumDefiniciok {
                 if let Some(nev) = album.name {
                     // a PicasaPy tokenenként a legnagyobb nevet veszi
                     let tarolt = self.nevek.entry(album.token.to_owned()).or_default();
-                    if nev > tarolt.as_str() {
+                    if nev > &**tarolt {
                         *tarolt = nev.to_owned();
                     }
                 }
             }
         }
+    }
+
+    /// Elérhetetlen mappa korábbi albumtagsága és albumnevei élnek tovább, és a
+    /// hiányzó definíció ilyenkor nem jelent törlést (#1021).
+    pub(crate) fn megtartott(&mut self, albumok: &[(String, Option<String>)]) {
+        self.olvashatatlan += 1;
+        for (token, nev) in albumok {
+            self.tokenek.insert(token.clone());
+            if let Some(nev) = nev {
+                let tarolt = self.nevek.entry(token.clone()).or_default();
+                if nev.as_str() > tarolt.as_str() {
+                    *tarolt = nev.clone();
+                }
+            }
+        }
+    }
+
+    /// A tárolt albumtagság és albumnevek képenként, elérhetetlen mappához (#1021).
+    /// Olvasási hiba nem nyelődik el: üres listával a következő rögzítés csendben
+    /// törölné a tagságot, ezért a hiba a hívóhoz megy vissza.
+    pub(crate) fn tarolt_tagsag(
+        kapcsolat: &Connection,
+    ) -> Result<Vec<(Vec<u8>, String, Option<String>)>, Hiba> {
+        let mut statement = kapcsolat
+            .prepare(
+                "SELECT ka.ut, ka.token, ak.nev FROM kep_albumok AS ka
+         LEFT JOIN albumok_kereses AS ak ON ak.token = ka.token",
+            )
+            .map_err(lekerdezesi_hiba)?;
+        let sorok = statement
+            .query_map([], |sor| {
+                Ok((
+                    sor.get::<_, Vec<u8>>(0)?,
+                    sor.get::<_, String>(1)?,
+                    sor.get::<_, Option<String>>(2)?,
+                ))
+            })
+            .map_err(lekerdezesi_hiba)?;
+        sorok.map(|sor| sor.map_err(lekerdezesi_hiba)).collect()
     }
 
     /// Hiányzó definíció csak teljes bejárásnál jelent törlést.

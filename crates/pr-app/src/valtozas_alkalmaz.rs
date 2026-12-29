@@ -112,6 +112,7 @@ pub(crate) fn oldalsav_adatok(mappak: &[Mappa]) -> Vec<MappaElem> {
             gyujtemenyben: false,
             bezart: false,
             olvasatlan: false,
+            elerhetetlen: false,
             ut: mappa.ut.to_string_lossy().into_owned().into(),
             melyseg: 0,
             van_gyerek: false,

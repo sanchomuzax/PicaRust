@@ -3,14 +3,15 @@ use std::fs::File;
 use std::io::{self, Read, Seek};
 use std::path::{Path, PathBuf};
 
+mod ini_mezok;
 mod olvaso_segedek;
 mod tiff_olvasas;
 mod webp_olvasas;
+use ini_mezok::{ini_mezok, IniMezok};
 use olvaso_segedek::{append_read, append_slice, read_exact_or_end, skip_bytes};
 use tiff_olvasas::tiff_metaadat_elotag;
 use webp_olvasas::webp_metaadat_elotag;
 
-use pr_ini::{mezok::photo_fields, IniDocument};
 use pr_meta::{gps::gps_from_exif, olvas as metaadat_olvas};
 use pr_scan::{fajltipusok::Fajta, Mappa};
 use rusqlite::{params, Connection, Transaction};
@@ -40,20 +41,6 @@ struct FajlMetaadat {
     exif_lon: Option<f64>,
 }
 
-#[derive(Clone, Default)]
-struct IniMezok {
-    star: bool,
-    hidden: bool,
-    caption_ini: Option<String>,
-    keywords_ini: Option<String>,
-    rotate_steps: u32,
-    flip_flags: u8,
-    filters: Option<String>,
-    geotag_ini: Option<String>,
-    /// Az `albums=` kulcs tokenjei.
-    albumok: Vec<String>,
-}
-
 pub(crate) struct KepAdat {
     pub(crate) mappa: PathBuf,
     nev_keres: String,
@@ -81,6 +68,9 @@ pub(crate) struct RegiKep {
     pub(crate) first_seen_mtime_ns: Option<i64>,
     exif_words_pending: bool,
     fajl: FajlMetaadat,
+    /// Korábbi ini-mezők és albumtagság, elérhetetlen mappánál tovább élnek (#1021).
+    ini: IniMezok,
+    album_nevek: HashMap<String, Option<String>>,
 }
 
 pub(crate) struct CelAdatok {
@@ -124,7 +114,27 @@ pub(crate) fn cel_adatok(
     for mappa in mappak {
         let mappa_ini = mappa_lista::ini_beolvas(&mappa.ut);
         albumok.mappa(&mappa.ut, &mappa_ini);
-        cel_mappak.insert(ut_bajtok(&mappa.ut), MappaAdat::uj(&mappa.nev, &mappa_ini));
+        // elérhetetlen mappa ini-je nem olvasható, a korábbi adatok nem tűnnek el
+        let ini_elerhetetlen = mappa_ini.dokumentum.is_none()
+            && (!mappa.ut.is_dir() || pr_scan::ures_vagy_olvashatatlan(&mappa.ut));
+        if ini_elerhetetlen {
+            let megtartott: Vec<(String, Option<String>)> = mappa
+                .fotok
+                .iter()
+                .filter_map(|foto| regi.get(&ut_bajtok(&foto.ut)))
+                .flat_map(|regi| {
+                    regi.ini
+                        .albumok
+                        .iter()
+                        .map(|t| (t.clone(), regi.album_nevek.get(t).cloned().flatten()))
+                })
+                .collect();
+            albumok.megtartott(&megtartott);
+        }
+        cel_mappak.insert(
+            ut_bajtok(&mappa.ut),
+            MappaAdat::uj(&mappa.nev, &mappa_ini, ini_elerhetetlen),
+        );
 
         for foto in &mappa.fotok {
             let Some(fajta) = foto.fajta() else {
@@ -175,7 +185,11 @@ pub(crate) fn cel_adatok(
                 .unwrap_or(foto.ut.as_os_str())
                 .to_string_lossy()
                 .into_owned();
-            let ini = ini_mezok(mappa_ini.dokumentum.as_ref(), &nev_keres);
+            let ini = if ini_elerhetetlen {
+                korabbi.map_or_else(IniMezok::default, |regi| regi.ini.clone())
+            } else {
+                ini_mezok(mappa_ini.dokumentum.as_ref(), &nev_keres)
+            };
             cel_kepek.insert(
                 kulcs,
                 KepAdat {
@@ -207,7 +221,8 @@ pub(crate) fn regi_kepek(kapcsolat: &Connection) -> Result<HashMap<Vec<u8>, Regi
             "SELECT ut, mappa, meret, mtime_ns, taken_at_override, first_seen_mtime_ns,
                     kind, taken_at, orientation, width, height, caption_iptc, keywords_iptc,
                     artist_file, copyright_file, exif_words_pending,
-                    exif_lat, exif_lon FROM kepek",
+                    exif_lat, exif_lon, star, hidden, caption_ini, keywords_ini,
+                    rotate_steps, flip_flags, filters, geotag_ini, albumorder_ini FROM kepek",
         )
         .map_err(lekerdezesi_hiba)?;
     let sorok = statement
@@ -233,13 +248,34 @@ pub(crate) fn regi_kepek(kapcsolat: &Connection) -> Result<HashMap<Vec<u8>, Regi
                     exif_lat: sor.get(16)?,
                     exif_lon: sor.get(17)?,
                 },
+                IniMezok {
+                    star: sor.get::<_, i64>(18)? != 0,
+                    hidden: sor.get::<_, i64>(19)? != 0,
+                    caption_ini: sor.get(20)?,
+                    keywords_ini: sor.get(21)?,
+                    rotate_steps: u32::try_from(sor.get::<_, i64>(22)?).unwrap_or(0),
+                    flip_flags: u8::try_from(sor.get::<_, i64>(23)?).unwrap_or(0),
+                    filters: sor.get(24)?,
+                    geotag_ini: sor.get(25)?,
+                    albumok: Vec::new(),
+                    albumorder: sor.get(26)?,
+                },
             ))
         })
         .map_err(lekerdezesi_hiba)?;
     let mut kepek = HashMap::new();
     for sor in sorok {
-        let (ut, mappa, meret, mtime_ns, taken_at_override, first_seen_mtime_ns, pending, fajl) =
-            sor.map_err(lekerdezesi_hiba)?;
+        let (
+            ut,
+            mappa,
+            meret,
+            mtime_ns,
+            taken_at_override,
+            first_seen_mtime_ns,
+            pending,
+            fajl,
+            ini,
+        ) = sor.map_err(lekerdezesi_hiba)?;
         kepek.insert(
             ut,
             RegiKep {
@@ -250,8 +286,17 @@ pub(crate) fn regi_kepek(kapcsolat: &Connection) -> Result<HashMap<Vec<u8>, Regi
                 first_seen_mtime_ns,
                 exif_words_pending: pending,
                 fajl,
+                ini,
+                album_nevek: HashMap::new(),
             },
         );
+    }
+    // a korábbi albumtagság és albumnevek, hogy elérhetetlen mappánál megmaradjanak
+    for (ut, token, nev) in AlbumDefiniciok::tarolt_tagsag(kapcsolat)? {
+        if let Some(kep) = kepek.get_mut(&ut) {
+            kep.ini.albumok.push(token.clone());
+            kep.album_nevek.insert(token, nev);
+        }
     }
     Ok(kepek)
 }
@@ -523,29 +568,6 @@ fn append_png_chunk(elotag: &mut Vec<u8>, tipus: &[u8; 4], adat: &[u8]) -> bool 
         && append_slice(elotag, &[0; 4])
 }
 
-fn ini_mezok(dokumentum: Option<&IniDocument>, nev: &str) -> IniMezok {
-    let Some(dokumentum) = dokumentum else {
-        return IniMezok::default();
-    };
-    let mezok = photo_fields(dokumentum, nev);
-    let szakasz = dokumentum.section(nev);
-    IniMezok {
-        star: mezok.star,
-        hidden: mezok.hidden,
-        caption_ini: mezok.caption.map(str::to_owned),
-        keywords_ini: szakasz
-            .and_then(|szakasz| szakasz.get("keywords"))
-            .map(str::to_owned),
-        rotate_steps: mezok.rotate_steps,
-        flip_flags: mezok.flip_flags,
-        filters: mezok.filters.map(str::to_owned),
-        geotag_ini: szakasz
-            .and_then(|szakasz| szakasz.get("geotag"))
-            .map(str::to_owned),
-        albumok: mezok.album_refs.into_iter().map(str::to_owned).collect(),
-    }
-}
-
 /// Egy kép kereshető szövege a lemezről: az ini és a képfájl felirata, címkéi.
 #[derive(Default)]
 pub(crate) struct KepSzoveg {
@@ -591,10 +613,11 @@ pub(crate) fn kepek_beszur(
                 artist_file, copyright_file,
                 rotate_steps, flip_flags, filters,
                 taken_at, taken_at_override, orientation, width, height,
-                geotag_ini, exif_lat, exif_lon, first_seen_mtime_ns, exif_words_pending
+                geotag_ini, exif_lat, exif_lon, first_seen_mtime_ns, exif_words_pending,
+                albumorder_ini
              ) VALUES (
                 ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15,
-                ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27
+                ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28
              )",
         )
         .map_err(lekerdezesi_hiba)?;
@@ -628,6 +651,7 @@ pub(crate) fn kepek_beszur(
                 adat.fajl.exif_lon,
                 adat.first_seen_mtime_ns,
                 bool_i64(adat.exif_words_pending),
+                adat.ini.albumorder,
             ])
             .map_err(lekerdezesi_hiba)?;
     }

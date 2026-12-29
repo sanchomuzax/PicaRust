@@ -211,7 +211,14 @@ fn kulso_gyokerek(gyoker: &Path, jeloltek: &[String], kizart: &[PathBuf]) -> Vec
         let fo_gyoker_eleri = fo_gyoker_alatt
             && (!gyoker_alatt(&normal, &gyoker_feloldva)
                 || szabaly.bejaras_eleri(&gyoker_feloldva, &normal));
-        if fo_gyoker_eleri || !normal.is_dir() || kulon.contains(&normal) {
+        // a lecsatolt figyelt gyökér külön gyökér marad (#1021): a bejárása olvashatatlan
+        // részfa jelzéssel jelzi, így a korábbi mappái megmaradnak és jelölve látszanak.
+        // Az üresen maradt csatolási pont is ilyen, azonos eszközön is. A hiányzó
+        // gyökér is visszatart akkor is, ha a szülője nem üres, ahogy a PicasaPy
+        // gyökér szabálya: a levált meghajtó szülője nem üres. Csak az egyértelmű
+        // testvér-egyezés bizonyítja az átnevezést, azt az egyesítés vizsgálja.
+        let levalasztott = pr_scan::ures_vagy_olvashatatlan(&normal) || !normal.is_dir();
+        if (fo_gyoker_eleri && !levalasztott) || kulon.contains(&normal) {
             continue;
         }
         kulon.push(normal);
@@ -223,7 +230,7 @@ fn kulso_gyokerek(gyoker: &Path, jeloltek: &[String], kizart: &[PathBuf]) -> Vec
     };
     kulon
         .iter()
-        .filter(|ut| !masik_eleri(ut))
+        .filter(|ut| !masik_eleri(ut) || pr_scan::ures_vagy_olvashatatlan(ut) || !ut.is_dir())
         .cloned()
         .collect()
 }
@@ -261,6 +268,7 @@ pub(crate) fn indit_mappafigyelot_figyelt_gyokerekkel(
     mut albumok: Option<AlbumForras>,
 ) -> Arc<OlvasasJelzo> {
     let mut emlek = FigyeloEmlek::uj(ismert);
+    let mut elerhetetlen = ElerhetetlenFigyelo::uj();
     indit_figyeloszalat_jelzovel(move |jelzo| {
         // a zár a lépés végéig él: mappaáthelyezés közben a figyelő nem lép (#937)
         let mut athelyezesek = jelzo.athelyezes_zar();
@@ -277,7 +285,7 @@ pub(crate) fn indit_mappafigyelot_figyelt_gyokerekkel(
         emlek.kert_atvetele(jelzo.ujraolvasando_elvesz());
         let valtozott = mappafigyelo_lepes(&gyoker, &gyorstar, &mut elozo, &mut emlek, &ki)?;
         picasa::ures_aktiv_ellenorzese(jelzo, volt_aktiv, &elozo, &ki)?;
-        albumfrissites_kuldese(albumok.as_mut(), &elozo, valtozott, &ki)?;
+        albumfrissites_kuldese(albumok.as_mut(), &mut elerhetetlen, &elozo, valtozott, &ki)?;
         Some(valtozott)
     })
 }

@@ -6,7 +6,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-pub const SHEMA_VERZIO: i64 = 12;
+pub const SHEMA_VERZIO: i64 = 13;
 const ALBUMDATUM_TABLA: &str = "CREATE TABLE album_timeline_dates (
     token TEXT PRIMARY KEY NOT NULL,
     date TEXT NOT NULL
@@ -175,6 +175,36 @@ pub(super) fn schema_migral(kapcsolat: &mut Connection) -> Result<(), rusqlite::
                      FROM kepek;",
             )?;
             tx.pragma_update(None, "user_version", 12)?;
+        }
+        tx.commit()?;
+    }
+    if tarolt_verzio(kapcsolat)? == 12 {
+        // a lecsatolt mappa leírása, besorolása és albumsorrendje az indexből él
+        // tovább, amíg az ini újra olvasható nem lesz (#1021)
+        let tx = kapcsolat.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        if tarolt_verzio(&tx)? == 12 {
+            for (tabla, oszlop, sql) in [
+                (
+                    "mappak",
+                    "leiras",
+                    "ALTER TABLE mappak ADD COLUMN leiras TEXT;",
+                ),
+                (
+                    "mappak",
+                    "kategoria",
+                    "ALTER TABLE mappak ADD COLUMN kategoria TEXT;",
+                ),
+                (
+                    "kepek",
+                    "albumorder_ini",
+                    "ALTER TABLE kepek ADD COLUMN albumorder_ini TEXT;",
+                ),
+            ] {
+                if !tabla_oszlopok(&tx, tabla)?.iter().any(|o| o.0 == oszlop) {
+                    tx.execute_batch(sql)?;
+                }
+            }
+            tx.pragma_update(None, "user_version", 13)?;
         }
         tx.commit()?;
     }
@@ -423,7 +453,9 @@ pub(super) fn schema_letrehoz(kapcsolat: &mut Connection) -> Result<(), crate::H
             datum TEXT,
             has_ini INTEGER NOT NULL DEFAULT 0,
             hidden INTEGER NOT NULL DEFAULT 0,
-            unread INTEGER NOT NULL DEFAULT 0
+            unread INTEGER NOT NULL DEFAULT 0,
+            leiras TEXT,
+            kategoria TEXT
          );
          CREATE TABLE kepek (
             id INTEGER PRIMARY KEY NOT NULL,
@@ -453,7 +485,8 @@ pub(super) fn schema_letrehoz(kapcsolat: &mut Connection) -> Result<(), crate::H
             keywords_iptc TEXT,
             artist_file TEXT,
             copyright_file TEXT,
-            exif_words_pending INTEGER NOT NULL DEFAULT 0
+            exif_words_pending INTEGER NOT NULL DEFAULT 0,
+            albumorder_ini TEXT
          );
          {HELYI_URES_ALBUMOK_TABLA}
          {SZIN_TABLA}
@@ -587,7 +620,7 @@ mod tesztek {
         let verzio: i64 = kapcsolat
             .query_row("PRAGMA user_version", [], |sor| sor.get(0))
             .map_err(|hiba| hiba.to_string())?;
-        assert_eq!(verzio, 12);
+        assert_eq!(verzio, 13);
         let nev: String = kapcsolat
             .query_row(
                 "SELECT nev FROM albumok_kereses WHERE token = 'nyar'",

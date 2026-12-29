@@ -330,6 +330,7 @@ impl OldalsavKezelo {
     /// A kattintott mappa megjegyzése; keresés közben az olvasatlan jelölés marad (a PicasaPy
     /// `selectFolderKeepSearch`-t hív, az nem töröl).
     fn valasztas_feljegyzese(&mut self, app: &AppWindow, ut: &str) {
+        self.elerhetetlen_tajekoztatas(app, ut);
         self.utolso_mappat_ment(ut);
         if !kereses_aktiv(app) {
             self.olvasatlan_torlese(ut);
@@ -403,6 +404,7 @@ impl OldalsavKezelo {
         if self.fokusz_tiltott(app) {
             return;
         }
+        // rácsbeli kijelölés csak fókuszál, tájékoztató sávot nem ad (#1021)
         self.modell.kijelol_utat(ut);
         self.szinkronizal(app);
     }
@@ -468,6 +470,7 @@ impl crate::idorend_felulet::Mappaforras for OldalsavKezelo {
     }
 
     fn mappa_megnyitva(&mut self, app: &AppWindow, ut: &str) {
+        self.elerhetetlen_tajekoztatas(app, ut);
         self.olvasatlan_torlese(ut);
         self.szinkronizal(app);
     }

@@ -59,6 +59,7 @@ struct IndexKepSor {
     kezi_datum_mp: Option<i64>,
     csillagos: bool,
     rejtett: bool,
+    albumorder: Option<String>,
 }
 
 type MappankentOlvasottKepek = HashMap<PathBuf, Vec<IndexKepSor>>;
@@ -249,7 +250,8 @@ fn mappak_kepei(kapcsolat: &Connection) -> Result<IndexKepekSorrendben, Hiba> {
                     CAST(strftime('%s', k.taken_at, 'utc') AS INTEGER),
                     CAST(strftime('%s', k.taken_at_override, 'utc') AS INTEGER),
                     k.star,
-                    k.hidden
+                    k.hidden,
+                    k.albumorder_ini
              FROM kepek AS k
              ORDER BY k.id",
         )
@@ -264,13 +266,14 @@ fn mappak_kepei(kapcsolat: &Connection) -> Result<IndexKepekSorrendben, Hiba> {
                 sor.get::<_, Option<i64>>(4)?,
                 sor.get::<_, i64>(5)?,
                 sor.get::<_, i64>(6)?,
+                sor.get::<_, Option<String>>(7)?,
             ))
         })
         .map_err(lekerdezesi_hiba)?;
     let mut mappankent: HashMap<PathBuf, Vec<IndexKepSor>> = HashMap::new();
     let mut index_sorrend = Vec::new();
     for sor in sorok {
-        let (ut_b, mappa_b, mtime_ns, felvetel_mp, kezi_datum_mp, star, hidden) =
+        let (ut_b, mappa_b, mtime_ns, felvetel_mp, kezi_datum_mp, star, hidden, albumorder) =
             sor.map_err(lekerdezesi_hiba)?;
         let mappa = ut_betoltes(&mappa_b)?;
         let ut = ut_betoltes(&ut_b)?;
@@ -282,6 +285,7 @@ fn mappak_kepei(kapcsolat: &Connection) -> Result<IndexKepekSorrendben, Hiba> {
             kezi_datum_mp,
             csillagos: star != 0,
             rejtett: hidden != 0,
+            albumorder,
         });
     }
     Ok((mappankent, index_sorrend))
@@ -300,11 +304,39 @@ pub(crate) fn album_mappa_adatok_es_index_sorrend(
 ) -> Result<(Vec<IndexAlbumMappaAdat>, Vec<PathBuf>), Hiba> {
     let (mut kepek, index_sorrend) = mappak_kepei(kapcsolat)?;
     let mut helyi_albumok = helyi_ures_album_definiciok(kapcsolat)?;
+    // a korábbi albumtagság és albumnevek az indexből, elérhetetlen mappához (#1021)
+    let mut tarolt_tokenek: HashMap<PathBuf, Vec<String>> = HashMap::new();
+    let mut tarolt_nevek: HashMap<String, Option<String>> = HashMap::new();
+    for (ut_bajtok, token, nev) in crate::albumdatum::AlbumDefiniciok::tarolt_tagsag(kapcsolat)? {
+        if let Ok(ut) = ut_betoltes(&ut_bajtok) {
+            tarolt_tokenek.entry(ut).or_default().push(token.clone());
+            tarolt_nevek.insert(token, nev);
+        }
+    }
     let mut eredmeny = Vec::new();
     for mappa in mappak {
         let ini = ini_beolvas(&mappa.ut);
         let doc = ini.dokumentum.as_ref();
+        // elérhetetlen mappa albumai nem lesznek üresek: a definíció és a tagság az
+        // indexből jön, amíg az ini újra olvasható nem lesz (#1021)
+        let ini_elerhetetlen =
+            doc.is_none() && (!mappa.ut.is_dir() || pr_scan::ures_vagy_olvashatatlan(&mappa.ut));
         let mut albumok = ini_album_definiciok(doc);
+        if ini_elerhetetlen {
+            let mut tokenek: Vec<String> = mappa
+                .fotok
+                .iter()
+                .filter_map(|foto| tarolt_tokenek.get(&foto.ut))
+                .flatten()
+                .cloned()
+                .collect();
+            tokenek.sort();
+            tokenek.dedup();
+            albumok.extend(tokenek.into_iter().map(|token| IndexAlbumDefinicio {
+                nev: tarolt_nevek.get(&token).cloned().flatten(),
+                token,
+            }));
+        }
         albumok.extend(
             helyi_albumok
                 .remove(mappa.ut.to_string_lossy().as_ref())
@@ -315,7 +347,18 @@ pub(crate) fn album_mappa_adatok_es_index_sorrend(
             .unwrap_or_default()
             .into_iter()
             .map(|kep| {
-                let (_, _, album_tokenek, albumorder) = ini_kep_albumok(doc, &kep.ut);
+                let (_, _, ini_tokenek, ini_albumorder) = ini_kep_albumok(doc, &kep.ut);
+                let album_tokenek = if ini_elerhetetlen {
+                    tarolt_tokenek.get(&kep.ut).cloned().unwrap_or_default()
+                } else {
+                    ini_tokenek
+                };
+                // a kézi albumsorrend is az indexből él tovább elérhetetlen ini esetén
+                let albumorder = if ini_elerhetetlen {
+                    kep.albumorder.clone()
+                } else {
+                    ini_albumorder
+                };
                 IndexAlbumFotoAdat {
                     ut: kep.ut,
                     modositva_ns: u128::try_from(kep.mtime_ns).unwrap_or(0),
@@ -679,6 +722,66 @@ mod tesztek {
         // a dátum, a hely, a leírás és a zene is megmarad (#687)
         let albumok = index.ures_albumok().map_err(|h| h.to_string())?;
         assert_eq!(albumok, [ures_album("ures1", mappa)]);
+        Ok(())
+    }
+
+    /// Lecsatolt mappa ini-adatai és albumtagsága nem nullázódik (#1021).
+    #[test]
+    fn a_lecsatolt_mappa_ini_adatai_es_albumtagsaga_megmarad() -> Result<(), String> {
+        let gyoker = TesztGyoker::uj()?;
+        let mappa = gyoker.0.join("kulso");
+        fs::create_dir_all(&mappa).map_err(|h| h.to_string())?;
+        let kep = mappa.join("a1.jpg");
+        fs::write(&kep, b"ures-kep").map_err(|h| h.to_string())?;
+        fs::write(
+            mappa.join(".picasa.ini"),
+            "[.album:nyar]\nname=Nyár\n[a1.jpg]\nstar=yes\nhidden=yes\nalbums=nyar\nalbumorder=nyar:1.5\n",
+        )
+        .map_err(|h| h.to_string())?;
+        let mappak = vec![Mappa {
+            ut: mappa.clone(),
+            nev: "kulso".to_string(),
+            fotok: vec![Foto {
+                ut: kep.clone(),
+                meret: 8,
+                mtime_ns: 1_700_000_000_000_000_000,
+            }],
+        }];
+        let mut index =
+            Index::megnyit(&gyoker.0.join("index.sqlite")).map_err(|h| h.to_string())?;
+        index.frissit(&mappak).map_err(|h| h.to_string())?;
+        // lecsatolás: üres csatolási pont marad, a megtartott lista frissül újra
+        fs::rename(&mappa, gyoker.0.join("kulso-el")).map_err(|h| h.to_string())?;
+        fs::create_dir(&mappa).map_err(|h| h.to_string())?;
+        index.frissit(&mappak).map_err(|h| h.to_string())?;
+        assert_eq!(
+            index.csillagos_kepek().map_err(|h| h.to_string())?,
+            [kep],
+            "a csillag elveszett"
+        );
+        let adatok = index
+            .album_mappa_adatok(&mappak)
+            .map_err(|h| h.to_string())?;
+        assert_eq!(
+            adatok[0].albumok,
+            vec![IndexAlbumDefinicio {
+                token: "nyar".to_string(),
+                nev: Some("Nyár".to_string()),
+            }],
+            "az albumdefiníció elveszett"
+        );
+        assert!(adatok[0].fotok[0].csillagos, "a csillag jelölése elveszett");
+        assert!(adatok[0].fotok[0].rejtett, "a rejtettség elveszett");
+        assert_eq!(
+            adatok[0].fotok[0].album_tokenek,
+            ["nyar".to_string()],
+            "az albumtagság elveszett"
+        );
+        assert_eq!(
+            adatok[0].fotok[0].albumorder.as_deref(),
+            Some("nyar:1.5"),
+            "a kézi albumsorrend elveszett"
+        );
         Ok(())
     }
 }

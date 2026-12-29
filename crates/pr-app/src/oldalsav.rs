@@ -87,6 +87,7 @@ pub struct OldalsavModell {
     aktiv_sor: Option<usize>,
     /// Az olvasatlan mappák a megnyitásukig: az összehasonlító alak az eredeti útvonalhoz.
     olvasatlan_mappak: HashMap<String, PathBuf>,
+    elerhetetlen_mappak: HashSet<String>,
     lapos_sorok: Vec<MappaRendezesiSor>,
     /// A látszó gyűjtemények: a definíciók és a mappákban találtak.
     gyujtemenyek: Vec<Gyujtemeny>,
@@ -127,6 +128,7 @@ impl OldalsavModell {
             aktiv_ut: None,
             aktiv_sor: None,
             olvasatlan_mappak: HashMap::new(),
+            elerhetetlen_mappak: HashSet::new(),
             lapos_sorok: Vec::new(),
             gyujtemenyek: Vec::new(),
             definiciok: Vec::new(),
@@ -241,6 +243,19 @@ impl OldalsavModell {
     /// közös törlés: a sorkattintás, az Időrend és a Mappanézet menü is ezt hívja.
     pub fn megnyitva(&mut self, ut: &str) -> Option<PathBuf> {
         self.olvasatlan_mappak.remove(&osszehasonlito_alak(ut))
+    }
+
+    pub fn elerhetetlen_betoltese(&mut self, mappak: &HashSet<PathBuf>) -> bool {
+        let uj = mappak
+            .iter()
+            .map(|mappa| osszehasonlito_alak(&mappa.to_string_lossy()))
+            .collect();
+        let regi = std::mem::replace(&mut self.elerhetetlen_mappak, uj);
+        regi != self.elerhetetlen_mappak
+    }
+
+    pub fn elerhetetlen_e(&self, ut: &str) -> bool {
+        self.elerhetetlen_mappak.contains(&osszehasonlito_alak(ut))
     }
 
     fn olvasatlanra_jelol(&mut self, mappa: &Path) {
@@ -537,6 +552,7 @@ impl OldalsavModell {
                         && self
                             .olvasatlan_mappak
                             .contains_key(&osszehasonlito_alak(&sor.ut)),
+                    elerhetetlen: sor.fajta == "folder" && self.elerhetetlen_e(&sor.ut),
                     ut: SharedString::from(sor.ut.as_str()),
                     melyseg: sor.melyseg,
                     van_gyerek: sor.van_gyerek,
