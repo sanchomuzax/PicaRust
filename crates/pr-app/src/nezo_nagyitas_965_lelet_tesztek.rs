@@ -503,3 +503,109 @@ fn tdd1070_dekodolasi_hiba_utan_a_mostani_tartalom_latszik() -> Result<(), Strin
     assert!(latott > 150, "a mostani tartalom látszik: {latott}");
     Ok(())
 }
+
+/// Törlés után másik kép kerül ugyanarra a sorszámra: a nagyított nézet annak a saját
+/// tartalmát és méretét mutatja, nem a törölt képét (#1070).
+#[test]
+fn tdd1070_torles_utan_a_sorszamra_lepo_kep_sajat_tartalma_latszik() -> Result<(), String> {
+    let alap = TesztMappa::uj("1070-torles-sorszam")?;
+    let mappa = alap.0.join("album");
+    let torolt = foto_iras(&mappa.join("a.png"), &egyszinu(40), ImageFormat::Png)?;
+    let lepo_kep = RgbImage::from_pixel(1200, 800, Rgb([200, 200, 200]));
+    let lepo = foto_iras(&mappa.join("b.png"), &lepo_kep, ImageFormat::Png)?;
+    let lepo_ut = lepo.ut.clone();
+    let mut proba = VagasProba::uj_merettel(&mappa, &[torolt.clone(), lepo], 1000, 680)?;
+    crate::nezo_kijelzo::bekot(&proba.app);
+    if !proba.kezelo.nyiss_nezot(&proba.app, 0) {
+        return Err("a próbakép nem nyílt meg".to_owned());
+    }
+    proba.varj("a kép megnyitása", |p| {
+        p.kezelo.szerkeszto.borrow().eredeti().is_some()
+    })?;
+    let p = &mut proba;
+    let _orzo = crate::gyorsnezo_932::bekot(&p.app, &p.kezelo.allapot, &p.kezelo.modell);
+    allit(p, 1.0);
+    p.varj("a törlendő kép teljes képe", |p| {
+        teljes_szel(p) == 2400 && teljes_keppont(p, 0, 0).is_some_and(|v| v < 60)
+    })?;
+
+    std::fs::remove_file(&torolt.ut).map_err(|hiba| hiba.to_string())?;
+    let mut mappak = p.kezelo.allapot.borrow().konyvtar_pillanatkep();
+    mappak[0].fotok.remove(0);
+    p.kezelo.valtozasok_erkeztek(
+        &p.app,
+        pr_scan::Valtozasok {
+            megszunt_kepek: vec![torolt.ut.clone()],
+            ..Default::default()
+        },
+        mappak,
+    );
+    let vart_ut = lepo_ut.clone();
+    p.varj("a sorszámra lépő kép a nézőben", move |p| {
+        let allapot = p.kezelo.allapot.borrow();
+        allapot.nezett == Some(0) && allapot.fotok.first().is_some_and(|foto| foto.ut == vart_ut)
+    })?;
+    assert_eq!(nezett_ut(p)?, lepo_ut, "a másik kép áll a sorszámon");
+    // valódi kattintás a Tényleges méret gombra: a nagyított kép a lépő képé
+    let y = p.app.window().size().height as f32 - 74.0;
+    let bal = p.app.get_nezo_nagyitas_x() - 110.0;
+    p.kattint(bal + 55.5, y);
+    p.varj("a lépő kép teljes képe", |p| {
+        teljes_szel(p) == 1200 && teljes_keppont(p, 0, 0).is_some_and(|v| v > 150)
+    })?;
+    telik(p, 100);
+    assert_eq!(teljes_szel(p), 1200, "a méret sem a törölt képé");
+    let (x, y) = kozep(p);
+    let latott = p.rajzol().get_pixel(x as u32, y as u32).0[0];
+    assert!(latott > 150, "a lépő kép tartalma látszik: {latott}");
+    Ok(())
+}
+
+/// A kívülről javított fájl új megnyitáskor nagyítva is a friss képet mutatja,
+/// a korábbi dekódolási hiba nem tiltja le végleg (#1070).
+#[test]
+fn tdd1070_kivulrol_javitott_fajl_uj_megnyitaskor_friss_kepet_mutat() -> Result<(), String> {
+    let mut n = nyit("1070-ujramegnyitas", &egyszinu(40), None)?;
+    let p = &mut n.proba;
+    let ut = nezett_ut(p)?;
+    let _orzo = crate::gyorsnezo_932::bekot(&p.app, &p.kezelo.allapot, &p.kezelo.modell);
+    allit(p, 1.0);
+    p.varj("a teljes kép", |p| {
+        teljes_keppont(p, 0, 0).is_some_and(|v| v < 60)
+    })?;
+
+    std::fs::write(&ut, b"nem kep").map_err(|hiba| hiba.to_string())?;
+    let mut mappak = p.kezelo.allapot.borrow().konyvtar_pillanatkep();
+    mappak[0].fotok[0].meret = 7;
+    mappak[0].fotok[0].mtime_ns = 2;
+    p.kezelo.valtozasok_erkeztek(
+        &p.app,
+        pr_scan::Valtozasok {
+            modosult_kepek: vec![ut.clone()],
+            ..Default::default()
+        },
+        mappak,
+    );
+    p.varj("a régi éles kép lekerül", |p| teljes_szel(p) == 0)?;
+    telik(p, 200);
+    assert_eq!(teljes_szel(p), 0, "a hibás fájl nem ad éles képet");
+
+    // a fájl kívülről megjavul, változás nem érkezik róla: az új megnyitás a belépési pont
+    let _ = foto_iras(&ut, &egyszinu(200), ImageFormat::Png)?;
+    if !p.kezelo.nyiss_nezot(&p.app, 0) {
+        return Err("az új megnyitás nem sikerült".to_owned());
+    }
+    telik(p, 100);
+    // valódi kattintás a Tényleges méret gombra
+    let y = p.app.window().size().height as f32 - 74.0;
+    let bal = p.app.get_nezo_nagyitas_x() - 110.0;
+    p.kattint(bal + 55.5, y);
+    p.varj("a javított fájl teljes képe", |p| {
+        teljes_keppont(p, 0, 0).is_some_and(|v| v > 150)
+    })?;
+    telik(p, 100);
+    let (x, y) = kozep(p);
+    let latott = p.rajzol().get_pixel(x as u32, y as u32).0[0];
+    assert!(latott > 150, "nagyítva is a friss kép látszik: {latott}");
+    Ok(())
+}
