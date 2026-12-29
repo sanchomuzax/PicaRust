@@ -141,39 +141,13 @@ fn az_url_lista_jelzes_nelkul_masolas() {
 
 #[cfg(target_os = "linux")]
 #[test]
-fn linuxon_a_fajlvagolap_segedek_mindket_tipust_kinalnak() {
+fn linuxon_a_fajlvagolap_segedek_egy_tipust_kinalnak() {
     let rendszer = rendszer_programjai();
-    assert!(rendszer.fajl_iras.len() >= 3);
-    let elso = &rendszer.fajl_iras[0];
-    assert!(elso
-        .argumentumok
-        .iter()
-        .any(|a| a.contains("x-special/gnome-copied-files") && a.contains("text/uri-list")));
-}
-
-#[cfg(target_os = "linux")]
-#[test]
-fn linuxon_kijelzo_nelkul_a_ket_tipusu_seged_atadja_a_sort() -> Result<(), String> {
-    let mappa = probamappa("vagolap-fallback")?;
-    let cel = mappa.join("kapott");
-    let programok = [
-        Program::uj(
-            "env",
-            &[
-                "-u",
-                "DISPLAY",
-                "-u",
-                "WAYLAND_DISPLAY",
-                "python3",
-                "-c",
-                LINUX_VAGOLAP_SZKRIPT,
-            ],
-        ),
-        sh(format!("cat > '{}'", cel.display())),
-    ];
-    sorban(&programok, b"copy\nfile:///a.jpg").map_err(|hiba| hiba.to_string())?;
-    let kapott = std::fs::read_to_string(&cel).map_err(|hiba| hiba.to_string())?;
-    std::fs::remove_dir_all(&mappa).map_err(|hiba| hiba.to_string())?;
-    assert_eq!(kapott, "copy\nfile:///a.jpg");
-    Ok(())
+    assert_eq!(rendszer.fajl_iras.len(), 2);
+    assert!(rendszer.fajl_iras.iter().all(|program| {
+        program
+            .argumentumok
+            .iter()
+            .any(|argumentum| argumentum == "x-special/gnome-copied-files")
+    }));
 }

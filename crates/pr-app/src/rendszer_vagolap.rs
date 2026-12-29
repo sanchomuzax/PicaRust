@@ -78,66 +78,6 @@ pub(crate) struct RendszerVagolap {
 }
 
 #[cfg(target_os = "linux")]
-const LINUX_VAGOLAP_SZKRIPT: &str = r#"import os, sys
-nyers = sys.stdin.buffer.read().decode('utf-8', 'surrogateescape')
-sorok = [s for s in nyers.splitlines() if s]
-if len(sorok) < 2:
-    sys.exit(0)
-try:
-    import gi
-    gi.require_version('Gtk', '3.0')
-    from gi.repository import Gdk, Gtk
-except Exception:
-    sys.exit(1)
-r, w = os.pipe()
-pid = os.fork()
-if pid > 0:
-    os.close(w)
-    adat = os.read(r, 1)
-    os.close(r)
-    os._exit(0 if adat == b'1' else 1)
-os.close(r)
-try:
-    os.setsid()
-    if not Gtk.init_check([])[0]:
-        os.write(w, b'0')
-        os.close(w)
-        os._exit(1)
-    devnull = os.open(os.devnull, os.O_RDWR)
-    for fd in (0, 1, 2):
-        os.dup2(devnull, fd)
-    os.close(devnull)
-    gnome_adat = '\n'.join(sorok).encode('utf-8', 'surrogateescape')
-    uri_adat = ('\r\n'.join(sorok[1:]) + '\r\n').encode('utf-8', 'surrogateescape')
-    celok = [
-        Gtk.TargetEntry.new('x-special/gnome-copied-files', 0, 0),
-        Gtk.TargetEntry.new('text/uri-list', 0, 1),
-    ]
-    def ad(vagolap, kijeloles, info, *_):
-        tipus = 'x-special/gnome-copied-files' if info == 0 else 'text/uri-list'
-        kijeloles.set(Gdk.Atom.intern(tipus, False), 8, gnome_adat if info == 0 else uri_adat)
-    def torol(*_):
-        Gtk.main_quit()
-    vagolap = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
-    try:
-        ok = vagolap.set_with_data(celok, ad, torol, None)
-    except TypeError:
-        ok = vagolap.set_with_data(celok, ad, torol)
-    os.write(w, b'1' if ok else b'0')
-    os.close(w)
-    if not ok:
-        os._exit(1)
-    Gtk.main()
-except Exception:
-    try:
-        os.write(w, b'0')
-        os.close(w)
-    except Exception:
-        pass
-    os._exit(1)
-"#;
-
-#[cfg(target_os = "linux")]
 fn rendszer_programjai() -> RendszerVagolap {
     let wl = |argumentumok: &[&str]| Program::uj("wl-copy", argumentumok);
     let xclip =
@@ -150,7 +90,6 @@ fn rendszer_programjai() -> RendszerVagolap {
             xclip(&["-t", "image/png", "-i"]),
         ],
         fajl_iras: vec![
-            Program::uj("python3", &["-c", LINUX_VAGOLAP_SZKRIPT]),
             wl(&["--type", FAJL_TIPUS]),
             xclip(&["-t", FAJL_TIPUS, "-i"]),
         ],
