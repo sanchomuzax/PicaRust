@@ -22,6 +22,10 @@ fn tdd965_ketkepes_nezetben_a_fokuszvaltas_megtartja_a_nagyitast() -> Result<(),
             assert_eq!(nagyitas.get_pan_x(), -7.0, "van mit vágni");
             pad.kattint(FOKUSZ_GOMB);
             pad.varj_allasra(nezet, true, utana)?;
+            // a vágás a kép fájlméretének megérkezése utáni ütemben fut
+            pad.proba.varj("az eltolás a kép határán", |proba| {
+                proba.app.global::<NezoNagyitasAllapot>().get_pan_x() == 0.0
+            })?;
             let nagyitas = pad.proba.app.global::<NezoNagyitasAllapot>();
             assert_eq!(nagyitas.get_ertek(), 0.5, "mód {nezet}: a nagyítás marad");
             assert_eq!((nagyitas.get_pan_x(), nagyitas.get_pan_y()), (0.0, 0.0));
