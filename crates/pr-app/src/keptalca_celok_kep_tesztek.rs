@@ -237,6 +237,13 @@ fn a_csillaggomb_az_infosav_es_a_huzasi_celok_a_picasapy_kepevel_egyeznek() -> R
     ] {
         osszevet(nev, &ures_csillag, &fokusz, hely, &mut tullepes)?;
     }
+    osszevet(
+        "felso-forgato-sor",
+        &ures_csillag,
+        &fokusz,
+        (362, 595, 115, 22),
+        &mut tullepes,
+    )?;
     infosav_osszevet(&ures_csillag, &fokusz, &mut tullepes)?;
 
     proba.kep_kattintas(0, &[])?;

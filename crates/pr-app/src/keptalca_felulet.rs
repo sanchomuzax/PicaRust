@@ -8,9 +8,33 @@
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
+#[cfg(test)]
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+#[cfg(test)]
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::Sender;
+
+#[cfg(test)]
+static TELJES_FOTOLISTA_BEJARASOK: AtomicUsize = AtomicUsize::new(0);
+#[cfg(test)]
+static NAGY_TALCA_MERES: AtomicBool = AtomicBool::new(false);
+
+#[cfg(test)]
+pub(crate) fn teszt_teljes_fotolista_bejarasok() -> usize {
+    TELJES_FOTOLISTA_BEJARASOK.load(Ordering::Relaxed)
+}
+
+#[cfg(test)]
+pub(crate) fn teszt_teljes_fotolista_bejarasok_nullazasa() {
+    TELJES_FOTOLISTA_BEJARASOK.store(0, Ordering::Relaxed);
+}
+
+#[cfg(test)]
+pub(crate) fn teszt_nagy_talca_meres(engedelyezett: bool) {
+    NAGY_TALCA_MERES.store(engedelyezett, Ordering::Relaxed);
+}
 
 use pr_index::AllapotAdat;
 use slint::{ComponentHandle, Image, Model, ModelRc, VecModel};
@@ -86,8 +110,13 @@ struct Tar {
     tukrozott: Vec<TalcaFoto>,
     /// A látható elemek bélyegképe, mappaváltás után is.
     kepek: HashMap<PathBuf, Image>,
+    /// A képtár útvonal-indexe; csak a képlista változásakor épül újra.
+    foto_idk: HashMap<PathBuf, usize>,
+    foto_valtozat: u64,
+    racs_forgathato: bool,
     /// A tálca infósávjához kellő leírók a korábbi mappákból is megmaradnak.
     info_fotok: HashMap<PathBuf, (crate::munkasok::Foto, Option<AllapotAdat>)>,
+    info: String,
     /// Ettől a sorszámtól még nem követtük az átnevezéseket.
     atnevezes_jel: usize,
     allapot: Rc<RefCell<Allapot>>,
@@ -117,11 +146,51 @@ fn fotok(allapot: &Allapot, idk: impl Iterator<Item = usize>) -> Vec<TalcaFoto> 
         .collect()
 }
 
+/// A tálcán látható útvonalakhoz később közvetlenül keressük ki a képtár sorszámát.
+fn foto_idk_frissit(foto_idk: &mut HashMap<PathBuf, usize>, valtozat: &mut u64, allapot: &Allapot) {
+    let uj_valtozat = allapot.valtozat();
+    if *valtozat == uj_valtozat {
+        return;
+    }
+    #[cfg(test)]
+    TELJES_FOTOLISTA_BEJARASOK.fetch_add(1, Ordering::Relaxed);
+    *foto_idk = allapot
+        .fotok
+        .iter()
+        .enumerate()
+        .map(|(id, foto)| (foto.ut.clone(), id))
+        .collect();
+    *valtozat = uj_valtozat;
+}
+
 /// A modell sorai a tálca tartalmából. A hiányzó bélyegképeket a képlista egyetlen
 /// bejárásával keresi meg.
-fn sorok(tar: &mut Tar) -> Vec<TalcaKep> {
+fn lathato_korlát(app: &AppWindow, db: usize) -> usize {
+    let ablak_szel = app
+        .window()
+        .size()
+        .to_logical(app.window().scale_factor())
+        .width;
+    let osztopont = (ablak_szel * 0.365).round();
+    let hely = (osztopont - 75.0).max(0.0);
+    for sorok in 1..=5 {
+        let meret = ((71.0 - (sorok - 1) as f32 * 2.0) / sorok as f32)
+            .floor()
+            .min(54.0);
+        let oszlop = (((hely + 2.0) / (meret + 2.0)).floor() as usize).max(1);
+        let befogadott = oszlop * sorok;
+        if db <= befogadott {
+            return db;
+        }
+    }
+    let meret = ((71.0 - 8.0) / 5.0_f32).floor().min(54.0);
+    let oszlop = (((hely + 2.0) / (meret + 2.0)).floor() as usize).max(1);
+    db.min((oszlop * 5).min(MAX_LATHATO))
+}
+
+fn sorok(tar: &mut Tar, app: &AppWindow) -> Vec<TalcaKep> {
     let latszo: &[super::TalcaElem] = tar.talca.elemek();
-    let latszo = &latszo[..latszo.len().min(MAX_LATHATO)];
+    let latszo = &latszo[..lathato_korlát(app, latszo.len())];
     let keresett: HashSet<&Path> = latszo
         .iter()
         .map(|elem| elem.ut.as_path())
@@ -129,12 +198,10 @@ fn sorok(tar: &mut Tar) -> Vec<TalcaKep> {
         .collect();
     if !keresett.is_empty() {
         let mut allapot = tar.allapot.borrow_mut();
-        let idk: Vec<usize> = allapot
-            .fotok
+        foto_idk_frissit(&mut tar.foto_idk, &mut tar.foto_valtozat, &allapot);
+        let idk: Vec<usize> = keresett
             .iter()
-            .enumerate()
-            .filter(|(_, foto)| keresett.contains(foto.ut.as_path()))
-            .map(|(id, _)| id)
+            .filter_map(|ut| tar.foto_idk.get(*ut).copied())
             .collect();
         for id in idk {
             // a még be nem töltött kép kérése is itt indul
@@ -160,29 +227,49 @@ fn sorok(tar: &mut Tar) -> Vec<TalcaKep> {
 }
 
 /// A modell és a gombok állapotának frissítése.
-fn frissit(app: &AppWindow) {
+fn frissit(app: &AppWindow, info_frissit: bool) {
+    #[cfg(test)]
+    let meres_kezdete = std::time::Instant::now();
     let Some((uj, modell, darab, van_kijeloles, info)) = tarban(|tar| {
-        let uj = sorok(tar);
+        let uj = sorok(tar, app);
         let darab = i32::try_from(tar.talca.darab()).unwrap_or(i32::MAX);
-        let allapot = tar.allapot.borrow();
-        let utak: HashSet<PathBuf> = tar
-            .talca
-            .elemek()
-            .iter()
-            .map(|elem| elem.ut.clone())
-            .collect();
-        for foto in allapot.fotok.iter().filter(|foto| utak.contains(&foto.ut)) {
-            let adat = allapot.felirat_adatok().get(foto.ut.as_os_str()).cloned();
-            tar.info_fotok.insert(foto.ut.clone(), (foto.clone(), adat));
-        }
-        tar.info_fotok.retain(|ut, _| utak.contains(ut));
-        let info_fotok: Vec<_> = tar
-            .talca
-            .elemek()
-            .iter()
-            .filter_map(|elem| tar.info_fotok.get(&elem.ut).cloned())
-            .collect();
-        let info = crate::felulet::talca_info(&info_fotok);
+        let info = if info_frissit {
+            let allapot = tar.allapot.borrow();
+            let utak: HashSet<PathBuf> = tar
+                .talca
+                .elemek()
+                .iter()
+                .map(|elem| elem.ut.clone())
+                .collect();
+            foto_idk_frissit(&mut tar.foto_idk, &mut tar.foto_valtozat, &allapot);
+            tar.info_fotok.retain(|ut, _| utak.contains(ut));
+            for elem in tar.talca.elemek() {
+                let adat = allapot.felirat_adatok().get(elem.ut.as_os_str()).cloned();
+                if let Some(info) = tar.info_fotok.get_mut(&elem.ut) {
+                    info.1 = adat;
+                    continue;
+                }
+                let Some(foto) = tar
+                    .foto_idk
+                    .get(&elem.ut)
+                    .and_then(|id| allapot.fotok.get(*id))
+                    .cloned()
+                else {
+                    continue;
+                };
+                tar.info_fotok.insert(elem.ut.clone(), (foto, adat));
+            }
+            let info_fotok: Vec<_> = tar
+                .talca
+                .elemek()
+                .iter()
+                .filter_map(|elem| tar.info_fotok.get(&elem.ut).cloned())
+                .collect();
+            tar.info = crate::felulet::talca_info(&info_fotok);
+            tar.info.clone()
+        } else {
+            tar.info.clone()
+        };
         (
             uj,
             Rc::clone(&tar.modell),
@@ -193,6 +280,10 @@ fn frissit(app: &AppWindow) {
     }) else {
         return;
     };
+    #[cfg(test)]
+    let adatok_us = meres_kezdete.elapsed().as_micros();
+    #[cfg(test)]
+    let modell_kezdete = std::time::Instant::now();
     if modell.row_count() == uj.len() {
         for (hely, sor) in uj.into_iter().enumerate() {
             if modell.row_data(hely).as_ref() != Some(&sor) {
@@ -202,33 +293,52 @@ fn frissit(app: &AppWindow) {
     } else {
         modell.set_vec(uj);
     }
+    #[cfg(test)]
+    let modell_us = modell_kezdete.elapsed().as_micros();
+    #[cfg(test)]
+    let allapot_kezdete = std::time::Instant::now();
     let global = app.global::<KeptalcaAllapot>();
     global.set_darab(darab);
     global.set_van_kijeloles(van_kijeloles);
     global.set_info(info.into());
     csillag_allapot(app);
+    #[cfg(test)]
+    if NAGY_TALCA_MERES.load(Ordering::Relaxed) {
+        let meres = format!(
+            "TALCA_NAGY_SZAKASZ: tar={adatok_us}us modell={modell_us}us global={}us\n",
+            allapot_kezdete.elapsed().as_micros()
+        );
+        let _ = std::io::stdout().write_all(meres.as_bytes());
+    }
 }
 
 /// A felső csillaggomb célja és állapota: a nézőben a látott, rácsban a fókuszkép (PicasaPy
 /// `targetRow`). Az időzítőütem is hívja, mert a csillag több útról is váltható.
 pub(crate) fn csillag_allapot(app: &AppWindow) {
-    let Some(Some(cel)) = tarban(|tar| {
+    let Some(Some((cel, forgatas_engedelyezett))) = tarban(|tar| {
         let allapot = tar.allapot.try_borrow().ok()?;
         let id = if app.get_nezo_nyitva() {
             allapot.nezo_horgony()
         } else {
             usize::try_from(app.get_fokuszalt_kep()).ok()
         };
-        Some(
+        let cel = id
+            .and_then(|id| allapot.fotok.get(id))
+            .map(|foto| allapot.csillag_e(&foto.ut));
+        let forgatas_engedelyezett = if app.get_nezo_nyitva() {
             id.and_then(|id| allapot.fotok.get(id))
-                .map(|foto| allapot.csillag_e(&foto.ut)),
-        )
+                .is_some_and(|foto| !video(foto))
+        } else {
+            tar.racs_forgathato
+        };
+        Some((cel, forgatas_engedelyezett))
     }) else {
         return;
     };
     let global = app.global::<KeptalcaAllapot>();
     global.set_van_csillag_cel(cel.is_some());
     global.set_csillagos(cel == Some(true));
+    global.set_forgatas_engedelyezett(forgatas_engedelyezett);
 }
 
 /// A rács kijelölése megváltozott (PicasaPy `syncSelection`).
@@ -238,19 +348,23 @@ pub(crate) fn racs_kijeloles(
     idk: impl Iterator<Item = usize>,
 ) {
     let uj = fotok(&allapot.borrow(), idk);
+    let racs_forgathato = uj.iter().any(|foto| !foto.video);
+    let mut tartalom_valtozott = false;
     tarban(|tar| {
         if tar.tukrozott != uj {
             tar.talca.kijeloles_valtozik(&uj);
             tar.tukrozott.clone_from(&uj);
+            tartalom_valtozott = true;
         }
         tar.racs = uj;
+        tar.racs_forgathato = racs_forgathato;
     });
-    frissit(app);
+    frissit(app, tartalom_valtozott);
 }
 
 /// A csillagok vagy a képadatok háttérből érkeztek, a tálca összesítőjét újra kell számolni.
 pub(crate) fn adatok_frissultek(app: &AppWindow) {
-    frissit(app);
+    frissit(app, true);
 }
 
 /// Megérkezett a `id` sorszámú kép bélyegképe: a tálcán látszó sor azonnal megkapja.
@@ -313,7 +427,7 @@ pub(crate) fn konyvtar_valtozott(app: &AppWindow, megszunt: &[PathBuf], modosult
             tar.kepek.remove(ut);
         }
     });
-    frissit(app);
+    frissit(app, true);
 }
 
 /// A program elmozgatta a képeket: a tálca az új helyükön tartja őket.
@@ -322,8 +436,9 @@ pub(crate) fn athelyezve(app: &AppWindow, parok: &[(PathBuf, PathBuf)]) {
         kepeket_atir(tar, parok);
         tar.racs
             .retain(|foto| !parok.iter().any(|(regi, _)| *regi == foto.ut));
+        tar.racs_forgathato = tar.racs.iter().any(|foto| !foto.video);
     });
-    frissit(app);
+    frissit(app, true);
 }
 
 /// A tálca képeinek útvonalai (az exportálás tartalma).
@@ -349,7 +464,7 @@ pub(crate) fn ejtes_talcara(app: &AppWindow, id: usize) {
         let cel = if kijelolt { tar.racs.clone() } else { huzott };
         tar.talca.megtart(&cel);
     });
-    frissit(app);
+    frissit(app, true);
 }
 
 /// A rácsból a saját album sorára ejtett kijelölés az albumba kerül (PicasaPy
@@ -428,7 +543,7 @@ pub(crate) fn menu_parancs(app: &AppWindow, azonosito: &str) {
                 let racs = tar.racs.clone();
                 tar.talca.kijeloles_eltavolitasa(&racs);
             });
-            frissit(app);
+            frissit(app, true);
         }
         "trayMenuRotateRight" => menu.invoke_csoportos_kerve("menuBatchRotateRight".into()),
         "trayMenuRotateLeft" => menu.invoke_csoportos_kerve("menuBatchRotateLeft".into()),
@@ -463,7 +578,7 @@ fn megtartas(app: &AppWindow) {
         let racs = tar.racs.clone();
         tar.talca.megtart(&racs);
     });
-    frissit(app);
+    frissit(app, true);
 }
 
 /// A tálcán kijelölt képek felengedése a mutatónál: albumsor fölött az albumhoz adódnak,
@@ -524,12 +639,16 @@ pub(crate) fn bekot(
             racs: Vec::new(),
             tukrozott: Vec::new(),
             kepek: HashMap::new(),
+            foto_idk: HashMap::new(),
+            foto_valtozat: u64::MAX,
+            racs_forgathato: false,
             atnevezes_jel: 0,
             allapot: Rc::clone(allapot),
             oldalsav: Rc::clone(oldalsav),
             ki: ki.clone(),
             lemez_celok: None,
             info_fotok: HashMap::new(),
+            info: String::new(),
         });
     });
     let global = app.global::<KeptalcaAllapot>();
@@ -540,12 +659,26 @@ pub(crate) fn bekot(
         let _ = ki.send(FeluletiEsemeny::Talca(TalcaEsemeny::CsillagGomb));
     });
     let gyenge = app.as_weak();
+    global.on_forgatas_balra(move || {
+        if let Some(app) = gyenge.upgrade() {
+            app.global::<crate::MenuAllapot>()
+                .invoke_csoportos_kerve("menuBatchRotateLeft".into());
+        }
+    });
+    let gyenge = app.as_weak();
+    global.on_forgatas_jobbra(move || {
+        if let Some(app) = gyenge.upgrade() {
+            app.global::<crate::MenuAllapot>()
+                .invoke_csoportos_kerve("menuBatchRotateRight".into());
+        }
+    });
+    let gyenge = app.as_weak();
     global.on_kattintas(move |hely, ctrl, shift| {
         let Some(app) = gyenge.upgrade() else { return };
         if let Ok(hely) = usize::try_from(hely) {
             tarban(|tar| tar.talca.talca_kattintas(hely, ctrl, shift));
         }
-        frissit(&app);
+        frissit(&app, false);
     });
     let gyenge = app.as_weak();
     global.on_megtartas(move || {
@@ -559,7 +692,7 @@ pub(crate) fn bekot(
         app.global::<KeptalcaAllapot>().set_urites_kerdes(false);
         if igen {
             tarban(|tar| tar.talca.urites());
-            frissit(&app);
+            frissit(&app, true);
         }
     });
     let gyenge = app.as_weak();
