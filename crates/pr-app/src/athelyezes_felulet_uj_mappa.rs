@@ -11,14 +11,12 @@ use pr_ini::tulajdonsag::MappaTulajdonsagok;
 use slint::{ComponentHandle, ModelRc, VecModel};
 
 use super::super::racs_felulet::FeluletiEsemeny;
-use super::mappa_felulet::jelzi;
 use super::{AthelyezesKezelo, Szakasz};
 use crate::athelyezes::{self, naptar, uj_mappa};
 use crate::fajlvalaszto::{self, FajlValaszto};
 use crate::keptalca::felulet::album::{tagokat_ir, AlbumDef, Definicio};
 use crate::{
-    AppWindow, AthelyezesAllapot, AthelyezesLap, HibasavAllapot, NaptarNap, TarsitasAllapot,
-    UjMappaAllapot,
+    AppWindow, AthelyezesAllapot, AthelyezesLap, HibasavAllapot, NaptarNap, UjMappaAllapot,
 };
 
 /// A PicasaPy `untitledFolderName`.
@@ -205,182 +203,6 @@ impl super::super::Kezelo {
         let mozog = matches!(self.athelyezes.szakasz, Szakasz::MappaAthelyezes)
             || !self.athelyezes.varakozo.is_empty();
         app.global::<AthelyezesAllapot>().set_mappa_mozog(mozog);
-    }
-    pub(in crate::felulet) fn varakozok_uteme(&mut self, app: &AppWindow) {
-        self.sor_jelzes(app);
-        loop {
-            if self.athelyezes.varakozo.is_empty() {
-                if self.athelyezes.varakozo_latott {
-                    self.athelyezes.varakozo_fut = false;
-                    self.athelyezes.varakozo_latott = false;
-                }
-                return;
-            }
-            if self.varakozo_foglalt(app) {
-                self.athelyezes.varakozo_latott |= self.athelyezes.varakozo_fut;
-                return;
-            }
-            if self.athelyezes.varakozo_fut && !self.athelyezes.varakozo_latott {
-                return;
-            }
-            self.athelyezes.varakozo_fut = false;
-            self.athelyezes.varakozo_latott = false;
-            let Some(esemeny) = self.athelyezes.varakozo.pop_front() else {
-                return;
-            };
-            self.sor_jelzes(app);
-            use crate::mappa_muveletek::MappaEsemeny as M;
-            use FeluletiEsemeny as E;
-            let torles = matches!(
-                esemeny,
-                E::TorlesKerelem(_) | E::Mappa(M::Torles(..) | M::Eltavolitas(_))
-            );
-            let indult = self.varakozo_indit(app, esemeny);
-            self.athelyezes.varakozo_latott = self.varakozo_foglalt(app);
-            self.athelyezes.varakozo_fut = true;
-            if !indult || (!torles && !self.athelyezes.varakozo_latott) {
-                self.athelyezes.varakozo_fut = false;
-                continue;
-            }
-            return;
-        }
-    }
-    fn varakozo_foglalt(&self, app: &AppWindow) -> bool {
-        // a rács frissítésére várakozás a gyökéren kívüli, másik figyelt mappába húzott képekre
-        // is szól (#1093), különben a következő kérés a rács frissülése előtt elmaradna
-        let racs = self.athelyezes.varakozo_racs.as_ref();
-        let racs_var = racs.is_some_and(|(utak, hatar)| {
-            let fotok = &self.allapot.borrow().fotok;
-            std::time::Instant::now() < *hatar
-                && utak.iter().any(|ut| !fotok.iter().any(|f| &f.ut == ut))
-        });
-        use crate::mappa_muveletek::MappaEsemeny as M;
-        let elso_idegen = match self.athelyezes.varakozo.front() {
-            Some(FeluletiEsemeny::Mappa(M::Torles(ut, _) | M::Eltavolitas(ut))) => {
-                self.athelyezes.futo_mappa_torlesek.contains(ut)
-            }
-            _ => false,
-        };
-        // a sor nem indul a futó Mentés vagy Visszaállítás, a nyitott mentési párbeszéd és
-        // az albumba írás háttérszála mellett (#1093), különben a második mentési kérés
-        // a foglalt jelző miatt elveszne
-        crate::mentes_eredeti_felulet::foglalt()
-            || app.global::<crate::MentesAllapot>().get_parbeszed() != 0
-            || self.athelyezes.irok.foglalt_e()
-            || self.athelyezes.varakozo_torles_fut
-            || self.athelyezes.varakozo_torles_var
-            || elso_idegen
-            || racs_var
-            || !self.athelyezes.kijeloles_celok.is_empty()
-            || !matches!(self.athelyezes.szakasz, Szakasz::Nyugalom)
-            || app.global::<AthelyezesAllapot>().get_lap() != crate::AthelyezesLap::Nincs
-            || !app.global::<TarsitasAllapot>().get_hiba().is_empty()
-            || app
-                .global::<crate::felulet_generalt::ImportalasAllapot>()
-                .get_nyitva()
-    }
-    pub(in crate::felulet) fn varakozo_indit(
-        &mut self,
-        app: &AppWindow,
-        esemeny: FeluletiEsemeny,
-    ) -> bool {
-        use FeluletiEsemeny as E;
-        let rogzitett = match &esemeny {
-            E::AthelyezesKerelemUtak(u, _)
-            | E::ExportalasKerelemUtak(u)
-            | E::AtnevezesKerelemUtak(u)
-            | E::TorlesKerelem(u)
-            | E::MentesKerelemUtak(u, _)
-            | E::Talca(
-                crate::keptalca::felulet::TalcaEsemeny::AlbumhozAd(_, u)
-                | crate::keptalca::felulet::TalcaEsemeny::AlbumbolKivesz(_, u)
-                | crate::keptalca::felulet::TalcaEsemeny::UjAlbumKepekkel(u),
-            )
-            | E::UjMappabaUtak(false, u, ..) => Some(u),
-            _ => None,
-        };
-        if let Some(utak) = rogzitett {
-            let allapot = self.allapot.borrow();
-            let van = utak
-                .iter()
-                .any(|ut| allapot.fotok.iter().any(|f| &f.ut == ut));
-            if !utak.is_empty() && !van {
-                jelzi(app, "A sorban álló kérés képei már nincsenek a képtárban.");
-                return false;
-            }
-        }
-        match esemeny {
-            E::SorbanAlltMappaElmaradt => {
-                jelzi(
-                    app,
-                    "A sorban álló kérés elmaradt, mert a mappa közben megváltozott.",
-                );
-                return false;
-            }
-            E::MappaAthelyezesKerelem(ut) => self.mappa_athelyezes_kerelem(app, ut, true),
-            E::Talca(
-                talca @ (crate::keptalca::felulet::TalcaEsemeny::AlbumhozAd(..)
-                | crate::keptalca::felulet::TalcaEsemeny::AlbumbolKivesz(..)
-                | crate::keptalca::felulet::TalcaEsemeny::UjAlbumKepekkel(..)),
-            ) => self.talca_esemeny(app, talca),
-            E::MentesKerelemUtak(utak, vissza) => {
-                crate::mentes_eredeti_felulet::sorbol_indit(app, utak, vissza);
-            }
-            E::MappaTulajdonsagKerelem(ut) => self.mappa_tulajdonsag_nyitas(ut),
-            E::AthelyezesKerelemUtak(utak, cel) => self.athelyezes.kerelem(utak, cel),
-            E::ExportalasKerelemUtak(utak) => self.exportalas_nyitas_utak(app, utak),
-            E::AtnevezesKerelemUtak(utak) => self.atnevezes_nyitas_utak(app, utak),
-            E::UjMappabaUtak(album, utak, felvetel, celmappa) => {
-                self.uj_mappaba_utak(app, album, utak, felvetel, celmappa)
-            }
-            E::ImportalasKerelem => self.importalas.nyitas(app),
-            E::FajlmuveletKerelem(_) => {
-                let cel = crate::lemezen_megkeres_felulet::megnyitott_mappa(app).filter(|m| {
-                    let a = self.allapot.borrow();
-                    !a.szurt()
-                        || a.mappa_index_ut(&m.to_string_lossy())
-                            .is_some_and(|i| a.fejlec_db(i) > 0)
-                });
-                self.athelyezes.vagolap_beillesztes(app, cel);
-            }
-            E::TalcaUjAlbumUtak(kepek, cel) => {
-                self.uj_mappaba_utak(app, true, Vec::new(), None, cel);
-                self.athelyezes.uj_album_kepei(kepek);
-            }
-            E::Mappa(e) => {
-                use crate::mappa_muveletek::MappaEsemeny as M;
-                let ut = match &e {
-                    M::Torles(ut, _) => Some(ut.clone()),
-                    M::Eltavolitas(ut) if self.gyorstar.is_some() => Some(ut.clone()),
-                    _ => None,
-                };
-                self.athelyezes.varakozo_torles_fut = ut.is_some();
-                self.athelyezes.varakozo_mappa_torles = ut;
-                self.mappa_esemeny(app, e);
-            }
-            E::TorlesKerelem(utak) => {
-                if self.athelyezes.varakozo_torles_fut {
-                    self.athelyezes.varakozo_torles_fut = false;
-                    self.athelyezes.varakozo_torles_var = true;
-                    self.athelyezes.varakozo.push_front(E::TorlesKerelem(utak));
-                    self.sor_jelzes(app);
-                    return true;
-                }
-                self.athelyezes.varakozo_torles_fut = true;
-                crate::lemezen_megkeres_felulet::rogzitett_torles(utak);
-                app.global::<AthelyezesAllapot>().invoke_torles_kert();
-                crate::lemezen_megkeres_felulet::rogzitett_torles(Vec::new());
-            }
-            _ => return false,
-        }
-        true
-    }
-    pub(in crate::felulet) fn varakozo_torles_kesz(&mut self) {
-        self.athelyezes.varakozo_torles_fut = false;
-        self.athelyezes.varakozo_mappa_torles = None;
-        if self.athelyezes.varakozo_fut {
-            self.athelyezes.varakozo_latott = true;
-        }
     }
 }
 impl AthelyezesKezelo {

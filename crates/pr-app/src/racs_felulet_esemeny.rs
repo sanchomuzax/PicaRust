@@ -73,6 +73,27 @@ pub(crate) enum FeluletiEsemeny {
     /// Sorba állított Mentés vagy Visszaállítás a rögzített képekkel (#1093); igaz értékkel
     /// Visszaállítás.
     MentesKerelemUtak(Vec<PathBuf>, bool),
+    /// A kép helyi menüjének sorba állított „Új album…” kérése: képek, dátum, célmappa (#1090).
+    KepmenuUjAlbumUtak(Vec<PathBuf>, String, Option<PathBuf>),
+    /// Sorba állított csillagozás: a mód és a rögzített képek (#1090).
+    CsillagozasKerelem(
+        crate::felulet::csoportos_szerkesztes_felulet::jelek::Csillagozas,
+        Vec<PathBuf>,
+    ),
+    /// A képtálca sorba állított csillagozása (#1090).
+    TalcaCsillagUtak(Vec<PathBuf>),
+    /// Sorba állított albumhoz adás (#1090).
+    AlbumhozAdUtak(String, Vec<PathBuf>),
+    /// Sorba állított albumból kivétel megerősítéssel (#1090).
+    AlbumbolKivetelKerelem(String, Vec<PathBuf>),
+    /// Sorba állított albumból kivétel megerősítés nélkül (#1090).
+    AlbumbolKivetelUtak(String, Vec<PathBuf>),
+    /// A sorból indított megerősítő ablak elfogadása utáni kivétel (#1090).
+    SorbanAlltAlbumbolKivesz(String, Vec<PathBuf>),
+    /// A sorból indított csillag- vagy albumírás befejeződött vagy elvetődött (#1090).
+    SorbanAlltIrasKesz,
+    /// Sorba állított háttérkép-kérés a rögzített képpel (#1090).
+    HatterkepKerelemUt(PathBuf),
     /// A sorból indított képtörlés vége; idegen törlés vége nem ez.
     SorbanAlltTorlesKesz,
     /// A sorból vett törlés futó idegen törlésnek ütközött, a sor elejére kerül vissza.

@@ -236,7 +236,6 @@ fn blokkolo_athelyezes(
     nyitva.recv_timeout(Duration::from_secs(5))?;
     Ok(valasz_ki)
 }
-#[cfg(unix)]
 /// Egy próba egy szálon csak egy környezetet nyithat: a továbbiak külön szálon futnak.
 fn kulon_szalon(proba: impl FnOnce() -> Eredmeny + Send + 'static) -> Eredmeny {
     let szal = std::thread::spawn(move || proba().map_err(|hiba| hiba.to_string()));
@@ -795,3 +794,6 @@ fn a_futo_torles_alatti_masodik_delete_hatastalan() -> Eredmeny {
 
 #[path = "athelyezes_felulet_mappa_sor_tesztek.rs"]
 mod sor_tesztek;
+
+#[path = "athelyezes_felulet_mappa_kepmenu_sor_tesztek.rs"]
+mod kepmenu_sor_tesztek;

@@ -148,6 +148,7 @@ impl Proba {
             std::fs::write(keptar.join("nyaralas").join("szerzo.jpg"), szerzos_jpeg()?)
                 .map_err(|hiba| hiba.to_string())?;
         }
+        crate::athelyezes::tesztek::datumozas_utvonal_szerint(&keptar)?;
         let (ablak, app) = probaablak()?;
         let mut kezelo = Kezelo::teszt_uj(
             &app,

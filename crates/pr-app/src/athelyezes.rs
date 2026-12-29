@@ -83,10 +83,21 @@ pub fn bemenet_beolvas(utak: Vec<PathBuf>, cel: &Path) -> io::Result<Fajlmuvelet
 
 /// A saját mappájára ejtett kép nem mozog (különben a köteg `név-1` néven átnevezné).
 pub fn mas_mappaban_levok(utak: Vec<PathBuf>, cel: &Path) -> Vec<PathBuf> {
-    let feloldott = |ut: &Path| ut.canonicalize().unwrap_or_else(|_| ut.to_path_buf());
-    let cel = feloldott(cel);
+    let szabaly = crate::fajlmuveletek::UtSzabaly::futo();
+    let feloldott_kulcs = |ut: &Path| {
+        let feloldott = ut.canonicalize().unwrap_or_else(|_| ut.to_path_buf());
+        crate::fajlmuveletek::utkulcs(&feloldott, szabaly)
+    };
+    let cel_kulcs = feloldott_kulcs(cel);
     utak.into_iter()
-        .filter(|ut| ut.parent().map(feloldott).as_ref() != Some(&cel))
+        .filter(|ut| {
+            let szulo_kulcs = ut
+                .parent()
+                .filter(|sz| !sz.as_os_str().is_empty())
+                .map(feloldott_kulcs)
+                .or_else(|| crate::fajlmuveletek::ut_szulo_kulcs(ut, szabaly));
+            szulo_kulcs.as_ref() != Some(&cel_kulcs)
+        })
         .collect()
 }
 
