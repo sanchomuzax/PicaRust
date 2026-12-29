@@ -22,16 +22,18 @@ mod allapot;
 mod ininyom;
 #[path = "mentes_eredeti_meta.rs"]
 mod meta;
+#[path = "mentes_eredeti_tartalek.rs"]
+mod tartalek;
 #[path = "mentes_eredeti_ujjlenyomat.rs"]
 mod ujjlenyomat;
 
 pub(crate) use allapot::{allapotfajl, allapottal};
 use ininyom::{szakasz_ertek, IniNyom};
-use meta::{
-    ervenyes_allapot, mentesek_forgatasanak_es_feliratanak_elfelejtese, pillanatkep_allapota,
-    ujjlenyomat_elfelejtese,
-};
 pub(super) use meta::{mentes_meta_mentese, MentesAdatai};
+use meta::{
+    mentesek_elfelejtese, pillanatkep_allapota, ujjlenyomat_elfelejtese, visszaadando_felirat,
+};
+pub(crate) use tartalek::{kulso_valtozas_tartalekkal, tartalek_elfelejtese, tartalek_rogzitese};
 use ujjlenyomat::tartalom_alairas;
 
 /// Az eredeti-mappák a PicasaPy `ORIGINALS_DIR_NAMES` sorrendjében.
@@ -41,9 +43,9 @@ const FORGATAS: [&str; 2] = ["rotate", "flipped"];
 /// A Visszaállítás által a mappa ini-jéből törölt kulcsok (PicasaPy `_EDIT_BOOKKEEPING_KEYS`);
 /// a `crop`, a `text`, a `moddate` és a `backuphash` megmarad.
 const VISSZA_KULCSOK: [&str; 5] = ["filters", "redo", "rotate", "flipped", "textactive"];
-/// A Visszaállítás által az eredetik ini-jéből törölt kulcsok: a PicasaPy csak a `filters`-t
-/// veszi ki, a PicaRust pedig a saját összesített forgatását és tükrözését is (#928). A
-/// `text`, `textactive` és `moddate` sorok a PicasaPy szerint megmaradnak.
+/// A Visszaállítás által az eredetik ini-jéből törölt kulcsok: a PicasaPy a `filters`-t veszi
+/// ki, a PicaRust a saját összesített forgatását és tükrözését is (#928). A visszaadott, ráégetett
+/// feliratnál a `FELIRAT` sorai is kimennek: a PicasaPy mért végállapotában csak a `moddate` marad.
 const EREDETI_TORLENDO: [&str; 3] = ["filters", "rotate", "flipped"];
 /// A mentés könyvelése az eredetik ini-jében, amit a visszavonás elhasznál.
 const MENTES_KONYVELES: [&str; 4] = ["filters", "moddate", "text", "textactive"];
@@ -391,13 +393,18 @@ fn visszaallitas_reszlettel(
     let eredeti = itt(fs::read(&masolat), &masolat)?;
     // csak a legutóbbi mentés szerint ráégetett felirat jön vissza: a rejtett a mappa ini-jében
     // maradt, a törölt pedig nem tér vissza
-    let elvitt_felirat = itt(pillanatkepek(ut), &mappa.join(EREDETIK))?
-        .pop()
-        .and_then(|(_, pillanatkep)| ervenyes_allapot(&pillanatkep))
-        .and_then(|mentes| {
-            let [szoveg, _] = mentes.kep_felirata;
-            szoveg
-        });
+    let utolso = itt(pillanatkepek(ut), &mappa.join(EREDETIK))?.pop();
+    let felirat = visszaadando_felirat(
+        utolso
+            .as_ref()
+            .map(|(_, pillanatkep)| pillanatkep.as_path()),
+        &FELIRAT.map(|kulcs| eredetik.ertek(kulcs)),
+    );
+    let torlendo: Vec<&str> = EREDETI_TORLENDO
+        .iter()
+        .chain(FELIRAT.iter().filter(|_| felirat.torlendo))
+        .copied()
+        .collect();
     let jogok = match &elotte {
         Some(kep) => kep.adatok.permissions(),
         None => itt(fs::metadata(&masolat), &masolat)?.permissions(),
@@ -409,21 +416,19 @@ fn visszaallitas_reszlettel(
         let irva = fo.frissit(|dok| {
             let mut uj = torolve(dok, nev, &VISSZA_KULCSOK)?;
             // a mentés óta beírt felirat megmarad
-            if let (Some(text), None) = (&elvitt_felirat, szakasz_ertek(dok, nev, "text")) {
+            if let (Some(text), None) = (&felirat.szoveg, szakasz_ertek(dok, nev, "text")) {
                 uj = uj.ertek_beallitva(nev, "text", text)?;
             }
             Ok(uj)
         });
         itt(irva, &fo_ini)?;
         itt(pont(Pont::Ini), &eredeti_ini)?;
-        if EREDETI_TORLENDO
-            .iter()
-            .any(|kulcs| eredetik.ertek(kulcs).is_some())
-        {
-            let irva = eredetik.frissit(|dok| torolve(dok, nev, &EREDETI_TORLENDO));
+        if torlendo.iter().any(|kulcs| eredetik.ertek(kulcs).is_some()) {
+            let irva = eredetik.frissit(|dok| torolve(dok, nev, &torlendo));
             itt(irva, &eredeti_ini)?;
         }
-        Ok(())
+        // utoljára, hogy hibánál a képpel és az ini-kkel együtt visszaállhasson
+        mentesek_elfelejtese(ut, pont).map_err(|(fajl, hiba)| VisszaHiba::helyen(hiba, &fajl))
     })();
     if let Err(hiba) = inik {
         let hatter = Hatter {
@@ -434,11 +439,6 @@ fn visszaallitas_reszlettel(
         };
         return Err(visszagorget(hiba, &hatter, elotte.as_ref(), pont));
     }
-    if let Err(hiba) = mentesek_forgatasanak_es_feliratanak_elfelejtese(ut, pont) {
-        crate::naplo(&format!("a mentések állapotfájlja nem frissült: {hiba}"));
-    }
-    // ha nem sikerül, a következő Visszaállítás legfeljebb fölöslegesen kérdez rá
-    drop(ujjlenyomat_elfelejtese(ut));
     Ok(())
 }
 

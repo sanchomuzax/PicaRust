@@ -641,6 +641,47 @@ fn azonos_mappa_linken_es_eltero_irasmonddal_szurke_a_beillesztes() -> Eredmeny 
 #[path = "athelyezes_vagolap_halad_988_tesztek.rs"]
 mod halad;
 
+#[test]
+fn azonos_mappaban_a_ctrl_v_nem_vegez_fajlmuveletet() -> Eredmeny {
+    let mut k = kepernyo("988-azonos-mappa-ctrl-v")?;
+    vagolapra(&mut k, "b.jpg", false)?;
+    let forras = k.forras.clone();
+    mappaba(&mut k, &forras)?;
+    let elotte = fs::read_dir(&forras)
+        .map_err(|hiba| hiba.to_string())?
+        .count();
+
+    ctrl_billentyu(&mut k, "v");
+    let hatarido = Instant::now() + Duration::from_secs(3);
+    loop {
+        k.utemek(1);
+        if matches!(
+            k.proba.kezelo.athelyezes.szakasz,
+            super::super::Szakasz::Nyugalom
+        ) && k.lap() == AthelyezesLap::Nincs
+        {
+            break;
+        }
+        if Instant::now() >= hatarido {
+            return Err("az azonos mappás Ctrl+V nem zárult le".to_owned());
+        }
+    }
+
+    let utana = fs::read_dir(&forras)
+        .map_err(|hiba| hiba.to_string())?
+        .count();
+    assert_eq!(utana, elotte, "azonos mappában nem készül másolat");
+    assert!(forras.join("b.jpg").is_file(), "az eredeti megmarad");
+    assert_eq!(
+        vagolap_db(&k),
+        1,
+        "a hatástalan beillesztés megtartja a listát"
+    );
+    assert_eq!(hibasav(&k), "");
+    // ellenpróba: ugyanez a billentyű másik mappában megnyitja a megerősítést
+    illeszd_be(&mut k, false)
+}
+
 #[cfg(unix)]
 #[path = "athelyezes_rendszer_vagolap_988_tesztek.rs"]
 mod rendszer;

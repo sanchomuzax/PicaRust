@@ -144,38 +144,45 @@ fn rendszer_programjai() -> RendszerVagolap {
     }
 }
 
-#[cfg(target_os = "macos")]
+/// A fájllista soronként kódolt `file:` URL, ezért a szóköz és a sortörés is megmarad. A teljes
+/// lista azon a néven is felkerül, amelyen a Qt az `x-special/gnome-copied-files` típust olvassa.
+#[cfg(any(all(test, unix), target_os = "macos"))]
 const MACOS_FAJL_IRAS: &str = r#"ObjC.import('AppKit');
 ObjC.import('Foundation');
 function run() {
   var data = $.NSFileHandle.fileHandleWithStandardInput.readDataToEndOfFile;
   var text = ObjC.unwrap($.NSString.alloc.initWithDataEncoding(data, $.NSUTF8StringEncoding)) || '';
-  var lines = text.split(/\r?\n/);
-  var op = (lines[0] || 'copy').trim();
+  var lines = text.split('\n');
   var pb = $.NSPasteboard.generalPasteboard;
   pb.clearContents;
   var objs = $.NSMutableArray.alloc.init;
   for (var i = 1; i < lines.length; i++) {
-    var p = lines[i].trim();
-    if (p.length > 0) objs.addObject($.NSURL.fileURLWithPath($(p)));
+    if (lines[i].indexOf('file:///') !== 0) continue;
+    objs.addObject($.NSURL.fileURLWithPath($(decodeURIComponent(lines[i].slice(7)))));
   }
   if (objs.count === 0) return;
   pb.writeObjects(objs);
-  pb.setStringForType($(op), $('org.picasapy.file-op'));
+  pb.setStringForType($(lines[0]), $('org.picasapy.file-op'));
+  pb.setStringForType($(text), $('com.trolltech.anymime.x-special--gnome-copied-files'));
 }"#;
 
-#[cfg(target_os = "macos")]
+#[cfg(any(all(test, unix), target_os = "macos"))]
 const MACOS_FAJL_OLVASAS: &str = r#"ObjC.import('AppKit');
 ObjC.import('Foundation');
 function run() {
   var pb = $.NSPasteboard.generalPasteboard;
   var urls = pb.readObjectsForClassesOptions($([$.NSURL]), $());
   if (!urls || urls.count === 0) return;
-  var op = pb.stringForType($('org.picasapy.file-op'));
-  var out = [op && ObjC.unwrap(op) === 'cut' ? 'cut' : 'copy'];
+  var jelzes = function (tipus) {
+    var ertek = pb.stringForType($(tipus));
+    return String((ertek && ObjC.unwrap(ertek)) || '').split('\n')[0].trim();
+  };
+  var vagas = jelzes('org.picasapy.file-op') === 'cut' ||
+    jelzes('com.trolltech.anymime.x-special--gnome-copied-files') === 'cut';
+  var out = [vagas ? 'cut' : 'copy'];
   for (var i = 0; i < urls.count; i++) {
     var u = urls.objectAtIndex(i);
-    if (u.isFileURL) out.push(ObjC.unwrap(u.path));
+    if (u.isFileURL) out.push('file://' + ObjC.unwrap(u.path).split('/').map(encodeURIComponent).join('/'));
   }
   if (out.length > 1) {
     var ns = $(out.join('\n')).dataUsingEncoding($.NSUTF8StringEncoding);
@@ -209,7 +216,7 @@ fn rendszer_programjai() -> RendszerVagolap {
                 "ObjC.import('AppKit'); function run() { $.NSPasteboard.generalPasteboard.clearContents; }",
             ],
         )],
-        url_lista: false,
+        url_lista: true,
     }
 }
 
@@ -438,6 +445,8 @@ pub(crate) struct RendszerAllapot {
     iras: Option<JoinHandle<bool>>,
     /// A menü megnyitásakor induló háttérszálas állapotlekérdezés.
     menu_olvasas: Option<Receiver<MenuVagolapEredmeny>>,
+    /// A futó lekérdezés alatt kért újabb: célmappa és saját lista; az előző után indul.
+    menu_kovetkezo: Option<(Option<PathBuf>, Vec<PathBuf>)>,
 }
 
 impl RendszerAllapot {
@@ -466,6 +475,7 @@ impl RendszerAllapot {
         };
         self.sajat = None;
         self.menu_olvasas = None;
+        self.menu_kovetkezo = None;
         let elozo = self.iras.take();
         self.iras = Some(std::thread::spawn(move || {
             if let Some(elozo) = elozo {
@@ -501,6 +511,7 @@ impl RendszerAllapot {
     /// Háttérszálas olvasás; `None`, ha nincs rendszer-vágólap.
     pub(crate) fn olvas(&mut self) -> Option<Receiver<Option<Fajlok>>> {
         let menu_be = self.menu_olvasas.take();
+        self.menu_kovetkezo = None;
         let program = self.program.clone()?;
         if let Some(menu_be) = menu_be {
             let (ki, be) = mpsc::channel();
@@ -528,6 +539,8 @@ impl RendszerAllapot {
     /// A menünyitás lekérdezését és útvonal-feloldását indítja háttérszálon.
     pub(crate) fn menu_olvasast_indit(&mut self, cel: Option<PathBuf>, sajat_utak: Vec<PathBuf>) {
         if self.menu_olvasas.is_some() {
+            // közben más mappa vagy más fájl jöhetett: a futó válasza erre már nem érvényes
+            self.menu_kovetkezo = Some((cel, sajat_utak));
             return;
         }
         let program = self.program.clone();
@@ -567,14 +580,18 @@ impl RendszerAllapot {
     /// A menünyitás vágólap-eredménye, ha már megérkezett.
     pub(crate) fn menu_olvasast_felvesz(&mut self) -> Option<MenuVagolapEredmeny> {
         let be = self.menu_olvasas.take()?;
-        match be.try_recv() {
+        let eredmeny = match be.try_recv() {
             Ok(eredmeny) => Some(eredmeny),
             Err(TryRecvError::Empty) => {
                 self.menu_olvasas = Some(be);
-                None
+                return None;
             }
             Err(TryRecvError::Disconnected) => None,
+        };
+        if let Some((cel, sajat_utak)) = self.menu_kovetkezo.take() {
+            self.menu_olvasast_indit(cel, sajat_utak);
         }
+        eredmeny
     }
 
     /// A sikeres beillesztés után a rendszer vágólapját is üríti, de csak ha még az a lista van
