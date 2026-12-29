@@ -151,3 +151,57 @@ fn linuxon_a_fajlvagolap_segedek_egy_tipust_kinalnak() {
             .any(|argumentum| argumentum == "x-special/gnome-copied-files")
     }));
 }
+
+/// A macOS-út is ezt a kódolt listát adja és olvassa: a név szélén álló szóköz, a sortörés és a
+/// százalékjel sem veszhet el.
+#[test]
+fn a_szokozos_es_sortoreses_nevek_oda_vissza_ugyanazok() -> Result<(), String> {
+    let mappa = probamappa("vagolap-nevek")?;
+    let kepek = [" elol.jpg", "hatul ", "sor\ntores.jpg", "100%25?.jpg"].map(|nev| mappa.join(nev));
+    for kep in &kepek {
+        std::fs::write(kep, b"kep").map_err(|hiba| hiba.to_string())?;
+    }
+    let vagolap = hamis_vagolap(&mappa.join("vagolap"));
+    let irt = vagolap.fajlok_ir(&kepek, true);
+    let olvasott = vagolap.fajlok_olvas();
+    std::fs::remove_dir_all(&mappa).map_err(|hiba| hiba.to_string())?;
+    irt.map_err(|hiba| hiba.to_string())?;
+    assert_eq!(olvasott, Some((kepek.to_vec(), true)));
+    Ok(())
+}
+
+/// A két program közös jele: a Qt macOS-en ezen a néven teszi fel az `x-special/gnome-copied-files`
+/// típust (`QMacMimeAny::utiForMime`). A szkript futását ez a próba nem méri.
+#[test]
+fn macos_en_a_kivagas_jele_a_qt_neven_megy_es_jon() {
+    let qt_nev = format!("com.trolltech.anymime.{}", FAJL_TIPUS.replace('/', "--"));
+    for szkript in [MACOS_FAJL_IRAS, MACOS_FAJL_OLVASAS] {
+        assert!(szkript.contains(&format!("'{qt_nev}'")), "{szkript}");
+        assert!(szkript.contains("'org.picasapy.file-op'"), "{szkript}");
+    }
+}
+
+/// A menü gyors újranyitása: a futó lekérdezés alatt kért újabb nem veszhet el, különben a
+/// Beillesztés a régi mappa szerint maradna szürke vagy élő.
+#[test]
+fn a_futo_menulekerdezes_alatt_kert_ujabb_is_lefut() {
+    let mut allapot = RendszerAllapot::default();
+    let (elso, masodik) = (PathBuf::from("/egy/a.jpg"), PathBuf::from("/ketto/b.jpg"));
+    allapot.menu_olvasast_indit(Some(PathBuf::from("/egy")), vec![elso.clone()]);
+    allapot.menu_olvasast_indit(Some(PathBuf::from("/ketto")), vec![masodik.clone()]);
+    let hatarido = Instant::now() + Duration::from_secs(10);
+    let mut kapott = Vec::new();
+    while kapott.len() < 2 && Instant::now() < hatarido {
+        match allapot.menu_olvasast_felvesz() {
+            Some(eredmeny) => kapott.push((eredmeny.cel_ut, eredmeny.vizsgalt_utak)),
+            None => std::thread::sleep(Duration::from_millis(5)),
+        }
+    }
+    assert_eq!(
+        kapott,
+        [
+            (Some(PathBuf::from("/egy")), vec![elso]),
+            (Some(PathBuf::from("/ketto")), vec![masodik]),
+        ]
+    );
+}
