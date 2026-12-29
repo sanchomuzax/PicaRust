@@ -111,6 +111,14 @@ export component NagyithatoKep inherits Rectangle {
         }
     }
 
+    // illesztett nézetben a bezárt áttekintő ablak a következő nagyításnál újra megjelenhet (#1071)
+    property <float> kovetett-nagyitas: NezoNagyitasAllapot.ertek;
+    changed kovetett-nagyitas => {
+        if (self.kovetett-nagyitas <= 0.0001) {
+            NezoNagyitasAllapot.navigator-bezarva = false;
+        }
+    }
+
     clip: true;
 
     Image {

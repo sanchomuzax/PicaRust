@@ -7,9 +7,9 @@ use std::io;
 use std::path::PathBuf;
 use std::time::{Duration, UNIX_EPOCH};
 
-use super::super::super::super::{kep_mentese_pontokkal, Pont};
+use super::super::super::super::{kep_mentese_pontokkal, Hiba, Pont};
 use super::super::super::{
-    eredeti_visszaallitasa, utolso_mentes_visszavonasa, visszaallitas_pontokkal,
+    eredeti_visszaallitasa, kulso_valtozas, utolso_mentes_visszavonasa, visszaallitas_pontokkal,
 };
 use super::super::{jo, Eredmeny, Proba, FELIRAT_SOROK};
 use super::{eredeti_ini_szovege, felirat_sorok};
@@ -32,8 +32,8 @@ fn ket_mentes_utan_is_visszajon_a_felirat_a_visszaallitaskor() -> Eredmeny {
     assert_eq!(felirat_sorok(&ini), 1, "a felirat nem jött vissza: {ini}");
     assert!(!ini.contains("textactive="), "{ini}");
     let eredeti_ini = eredeti_ini_szovege(&proba)?;
-    assert_eq!(felirat_sorok(&eredeti_ini), 1, "{eredeti_ini}");
-    assert!(eredeti_ini.contains("textactive=1"), "{eredeti_ini}");
+    assert_eq!(felirat_sorok(&eredeti_ini), 0, "{eredeti_ini}");
+    assert!(!eredeti_ini.contains("textactive="), "{eredeti_ini}");
     assert!(!eredeti_ini.contains("filters="), "{eredeti_ini}");
 
     // új mentés és visszavonás: a felirat a mentés előtti helyén marad
@@ -491,5 +491,254 @@ fn a_torolt_felirat_egy_kesobbi_visszaallitasnal_nem_ter_vissza() -> Eredmeny {
 
     let ini = proba.ini()?;
     assert_eq!(felirat_sorok(&ini), 0, "a törölt felirat visszajött: {ini}");
+    Ok(())
+}
+
+/// A mappa ini-jében a lemezen lévő képszakasz `text` sora egyszer van meg, `textactive` nélkül
+/// (a PicasaPy-nak ez az aktív felirat), az eredetik ini-je pedig nem őriz feliratsort.
+fn aktiv_felirat_a_mappa_inijeben(proba: &Proba) -> Eredmeny {
+    let ini = proba.ini()?;
+    assert_eq!(felirat_sorok(&ini), 1, "a felirat elveszett: {ini}");
+    assert!(!ini.contains("textactive="), "{ini}");
+    let eredeti_ini = eredeti_ini_szovege(proba)?;
+    assert_eq!(felirat_sorok(&eredeti_ini), 0, "{eredeti_ini}");
+    Ok(())
+}
+
+/// A tulajdonosi döntés (a futó PicasaPy mérése a mérce): a mentés után beírt rejtett
+/// (`textactive=0`) feliratot a Visszaállítás aktívvá teszi.
+#[test]
+fn a_mentes_utan_beirt_rejtett_felirat_a_visszaallitaskor_aktiv_lesz() -> Eredmeny {
+    let proba = Proba::uj("felirat-mentes-utan-rejtett")?;
+    jo(kep_mentese(&proba.kep))?;
+    proba.ini_modositas(&FELIRAT_SOROK.replace("textactive=1", "textactive=0"))?;
+    assert!(proba.ini()?.contains("textactive=0"));
+
+    jo(eredeti_visszaallitasa(&proba.kep))?;
+
+    aktiv_felirat_a_mappa_inijeben(&proba)
+}
+
+/// Ha a feliratsorokat a Picasa tette az eredetik ini-jébe, a mellé készült, felirat nélküli
+/// PicaRust-mentések érvényes állapotfájlja sem teszi őket a mappa ini-jébe, és a Visszaállítás
+/// a PicasaPy szerint az eredetik ini-jében hagyja őket.
+#[test]
+fn a_picasa_felirata_ervenyes_allapotfajl_mellett_sem_valik_lathatova() -> Eredmeny {
+    for mentesek in [1, 2] {
+        let proba = Proba::uj(&format!("felirat-picasa-allapottal-{mentesek}"))?;
+        let eredetik = proba.mappa.join(".picasaoriginals");
+        jo(fs::create_dir_all(&eredetik))?;
+        jo(fs::write(eredetik.join("kep.jpg"), &proba.bemenet))?;
+        jo(fs::write(
+            eredetik.join(".picasa.ini"),
+            format!("[kep.jpg]\r\n{FELIRAT_SOROK}"),
+        ))?;
+        for _ in 0..mentesek {
+            proba.ini_modositas("filters=bw=1;\r\n")?;
+            jo(kep_mentese(&proba.kep))?;
+        }
+        assert!(proba.allapotfajl(mentesek).is_file());
+
+        jo(eredeti_visszaallitasa(&proba.kep))?;
+
+        assert_eq!(proba.bajtok()?, proba.bemenet);
+        let ini = proba.ini()?;
+        assert_eq!(felirat_sorok(&ini), 0, "{mentesek} mentés: {ini}");
+        let eredeti_ini = eredeti_ini_szovege(&proba)?;
+        assert_eq!(
+            felirat_sorok(&eredeti_ini),
+            1,
+            "{mentesek} mentés: {eredeti_ini}"
+        );
+        assert!(eredeti_ini.contains("textactive=1"), "{eredeti_ini}");
+    }
+    Ok(())
+}
+
+/// Sérült állapotfájlnál sem tűnik el a ráégetett felirat: a PicasaPy-ban a Visszaállítás után
+/// is a mappa ini-jében van.
+#[test]
+fn serult_allapotfajl_mellett_a_visszaallitas_visszaadja_a_feliratot() -> Eredmeny {
+    let proba = Proba::uj("felirat-serult-allapot")?;
+    proba.ini_modositas(FELIRAT_SOROK)?;
+    jo(kep_mentese(&proba.kep))?;
+    jo(fs::write(proba.allapotfajl(1), b"serult allapot"))?;
+
+    jo(eredeti_visszaallitasa(&proba.kep))?;
+
+    aktiv_felirat_a_mappa_inijeben(&proba)
+}
+
+/// Visszaállítás, visszavonás, új mentés, Visszaállítás: a felirat közben egyszer sem vész el.
+#[test]
+fn a_visszaallitas_utani_lanc_vegen_sem_vesz_el_a_felirat() -> Eredmeny {
+    let proba = Proba::uj("felirat-hosszu-lanc")?;
+    proba.ini_modositas(FELIRAT_SOROK)?;
+    jo(kep_mentese(&proba.kep))?;
+    proba.ini_modositas("filters=bw=1;\r\n")?;
+    jo(kep_mentese(&proba.kep))?;
+    jo(eredeti_visszaallitasa(&proba.kep))?;
+    jo(utolso_mentes_visszavonasa(&proba.kep))?;
+    proba.ini_modositas("filters=sepia=1;\r\n")?;
+    jo(kep_mentese(&proba.kep))?;
+
+    jo(eredeti_visszaallitasa(&proba.kep))?;
+
+    aktiv_felirat_a_mappa_inijeben(&proba)
+}
+
+/// A Visszaállítás után törölt feliratot egy azonnali második Visszaállítás sem hozza vissza.
+#[test]
+fn a_visszaallitas_utan_torolt_felirat_a_masodik_visszaallitasnal_sem_ter_vissza() -> Eredmeny {
+    let proba = Proba::uj("felirat-masodik-vissza")?;
+    proba.ini_modositas(FELIRAT_SOROK)?;
+    jo(kep_mentese(&proba.kep))?;
+    jo(eredeti_visszaallitasa(&proba.kep))?;
+    felirat_torlese(&proba)?;
+
+    jo(eredeti_visszaallitasa(&proba.kep))?;
+
+    let ini = proba.ini()?;
+    assert_eq!(felirat_sorok(&ini), 0, "a törölt felirat visszajött: {ini}");
+    Ok(())
+}
+
+fn tiltott() -> io::Error {
+    io::Error::from(io::ErrorKind::PermissionDenied)
+}
+
+/// Ha a régi adat (a mentés forgatása) sem át nem írható, sem nem törölhető, a Visszaállítás
+/// hibát ad és mindent visszaad: a PicasaPy írásvédett mappában `PermissionError`-t jelez.
+/// A `sikeres` darab korábban átírt és a `torolt` darab törölt állapot is visszaáll.
+#[test]
+fn a_nem_felejtheto_regi_adat_miatt_a_visszaallitas_hibat_ad_es_mindent_visszaad() -> Eredmeny {
+    for (nev, sikeres, torolt) in [("elso", 0, 0), ("masodik", 1, 0), ("torolt", 0, 1)] {
+        let proba = Proba::uj(&format!("felejtes-{nev}"))?;
+        proba.ini_modositas(&format!("rotate=rotate(1)\r\n{FELIRAT_SOROK}"))?;
+        jo(kep_mentese(&proba.kep))?;
+        proba.ini_modositas("filters=bw=1;\r\nrotate=rotate(1)\r\n")?;
+        jo(kep_mentese(&proba.kep))?;
+        let elotte = (proba.bajtok()?, proba.ini()?, proba.eredeti_ini()?);
+        let allapotok = |proba: &Proba| -> Result<Vec<Vec<u8>>, String> {
+            [1, 2]
+                .into_iter()
+                .map(|n| jo(fs::read(proba.allapotfajl(n))))
+                .collect()
+        };
+        let allapot_elotte = allapotok(&proba)?;
+        let atirt = Cell::new(0);
+        let torolve = Cell::new(0);
+
+        let eredmeny = visszaallitas_pontokkal(&proba.kep, &|pont| match pont {
+            Pont::AllapotAtnevezes if atirt.get() < sikeres => {
+                atirt.set(atirt.get() + 1);
+                Ok(())
+            }
+            Pont::AllapotTorles if torolve.get() < torolt => {
+                torolve.set(torolve.get() + 1);
+                Ok(())
+            }
+            Pont::AllapotAtnevezes | Pont::AllapotTorles => Err(tiltott()),
+            _ => Ok(()),
+        });
+
+        assert_eq!(eredmeny, Err(Hiba::Lemez(11)), "{nev}");
+        assert_eq!(atirt.get(), sikeres, "{nev}");
+        assert_eq!(torolve.get(), torolt, "{nev}");
+        assert_eq!(proba.bajtok()?, elotte.0, "{nev}: kép");
+        assert_eq!(proba.ini()?, elotte.1, "{nev}: mappa ini");
+        assert_eq!(proba.eredeti_ini()?, elotte.2, "{nev}: eredetik ini");
+        assert_eq!(allapotok(&proba)?, allapot_elotte, "{nev}: állapotfájlok");
+    }
+    Ok(())
+}
+
+/// Valódi írásvédett pillanatkép-mappa; root alatt a tiltás nem hat, ott a művelet sikerül.
+#[cfg(unix)]
+#[test]
+fn irasvedett_pillanatkep_mappaban_a_visszaallitas_nem_hallgat() -> Eredmeny {
+    use std::os::unix::fs::PermissionsExt;
+
+    let proba = Proba::uj("felejtes-irasvedett")?;
+    proba.ini_modositas("rotate=rotate(1)\r\n")?;
+    jo(kep_mentese(&proba.kep))?;
+    let mentett = proba.bajtok()?;
+    let pillanatok = proba
+        .mappa
+        .join(".picasaoriginals")
+        .join(".picasapy-snapshots");
+    jo(fs::set_permissions(
+        &pillanatok,
+        fs::Permissions::from_mode(0o555),
+    ))?;
+    let proba_iras = pillanatok.join("irhato-e");
+    let irhato = fs::write(&proba_iras, b"").is_ok();
+    drop(fs::remove_file(&proba_iras));
+
+    let eredmeny = eredeti_visszaallitasa(&proba.kep);
+
+    jo(fs::set_permissions(
+        &pillanatok,
+        fs::Permissions::from_mode(0o755),
+    ))?;
+    if irhato {
+        jo(eredmeny)?;
+    } else {
+        assert_eq!(eredmeny, Err(Hiba::Lemez(11)));
+        assert_eq!(proba.bajtok()?, mentett);
+    }
+    Ok(())
+}
+
+/// A v0.109.0 kiadás (`aab73080`) `kiir` függvénye által írt állapotfájl, a referencia bemenet
+/// `rotate(1)` forgatású, feliratos első mentéséhez. Ez az alak a feliratot nem tárolta.
+const ALLAPOT_V0109: &str = concat!(
+    "50696361527573742023383733000300000009726f74617465283129ffffffff",
+    "ffffffffffffffff8b814e3f183e110c9d917dbf84d39557cbb6b9b44f0fcece",
+    "cb68791a7356c7d2000000000000290f00d7f77e57c650c17dcbb792538575f0",
+    "b811848974c6b183564435a94f5d404b5501ffffffffffffffff",
+);
+
+fn hexabol(hexa: &str) -> Result<Vec<u8>, String> {
+    hexa.as_bytes()
+        .chunks(2)
+        .map(|par| jo(u8::from_str_radix(jo(std::str::from_utf8(par))?, 16)))
+        .collect()
+}
+
+/// A mai mentés lemezképe a v0.109.0 állapotfájljával.
+fn v0109_mentese(nev: &str) -> Result<Proba, String> {
+    let proba = Proba::uj(nev)?;
+    proba.ini_modositas(&format!("rotate=rotate(1)\r\n{FELIRAT_SOROK}"))?;
+    jo(kep_mentese(&proba.kep))?;
+    jo(fs::write(proba.allapotfajl(1), hexabol(ALLAPOT_V0109)?))?;
+    Ok(proba)
+}
+
+#[test]
+fn a_v0109_allapotfajlja_mellett_a_visszaallitas_visszaadja_a_feliratot() -> Eredmeny {
+    let proba = v0109_mentese("v0109-vissza")?;
+    // az ujjlenyomat a mentő kódoló bájtjaihoz kötött, a rögzítés Linuxon készült
+    if cfg!(target_os = "linux") {
+        assert!(!kulso_valtozas(&proba.kep));
+    }
+
+    jo(eredeti_visszaallitasa(&proba.kep))?;
+
+    assert_eq!(proba.bajtok()?, proba.bemenet);
+    aktiv_felirat_a_mappa_inijeben(&proba)
+}
+
+#[test]
+fn a_v0109_allapotfajlja_mellett_a_visszavonas_visszaadja_a_forgatast() -> Eredmeny {
+    let proba = v0109_mentese("v0109-undo")?;
+
+    jo(utolso_mentes_visszavonasa(&proba.kep))?;
+
+    assert_eq!(proba.bajtok()?, proba.bemenet);
+    let ini = proba.ini()?;
+    assert!(ini.contains("rotate=rotate(1)"), "{ini}");
+    assert_eq!(felirat_sorok(&ini), 1, "{ini}");
+    assert!(ini.contains("textactive=1"), "{ini}");
     Ok(())
 }

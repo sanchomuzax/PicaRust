@@ -427,8 +427,10 @@ fn fokusz_megnyitasa(k: &Kornyezet, app: &AppWindow, id: usize) {
         nagyitas.get_pan_x(),
         nagyitas.get_pan_y(),
     );
+    let bezarva = nagyitas.get_navigator_bezarva();
     fel_megnyitasa(k, app, id);
     nagyitas.set_ertek(ertek);
+    nagyitas.set_navigator_bezarva(bezarva && ertek > 0.0);
     nagyitas.set_pan_x(x);
     nagyitas.set_pan_y(y);
     eltolas_vagasa(app);

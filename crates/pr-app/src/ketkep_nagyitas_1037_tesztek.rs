@@ -71,6 +71,8 @@ impl Pad {
     /// A megadott értékre nagyít, és megvárja a teljes felbontású kép kirajzolását.
     fn nagyit(&mut self, ertek: f32, (szel, mag): Pont) -> Result<(), String> {
         self.nagyitas().set_ertek(ertek);
+        // a mérő is bezárt áttekintő ablakkal mér: az a másik fél fölé lóg (#1071)
+        self.nagyitas().set_navigator_bezarva(true);
         self.proba.varj("a nagyított kép kirajzolva", |proba| {
             let nagyitas = proba.app.global::<NezoNagyitasAllapot>();
             let teljes = proba.app.global::<GyorsNezoAllapot>().get_teljes_kep();

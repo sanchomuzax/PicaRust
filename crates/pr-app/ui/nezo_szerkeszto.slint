@@ -12,13 +12,14 @@ import { Eszkoztipp } from "eszkoztipp.slint";
 import { FinomAllapot } from "finomhangolas.slint";
 import { VorosszemAllapot, VorosszemRegey, VorosszemFigyelmeztetes } from "vorosszem_panel.slint";
 import { Palette } from "std-widgets.slint";
-import { KepalairasSav } from "kepalairas.slint";
+import { KepalairasAllapot, KepalairasSav } from "kepalairas.slint";
 import { HistogramBox } from "hisztogram.slint";
 import { KepForgatas } from "kep_forgatas.slint";
 import { SzovegAllapot, SzovegBlokkAdat, SzovegRenderEredmeny, SzovegPanel, SzovegSzinvalaszto } from "szoveg_panel.slint";
 import { SzovegReteg } from "szoveg_reteg.slint";
 import { GyorsNezoAllapot, NezoGyorsEszkoztar } from "nezo_gyorsnezo.slint";
 import { NagyitasMuveletek, NezoNagyitasAllapot } from "nezo_nagyitas.slint";
+import { ZoomNavigator } from "nezo_navigator.slint";
 import { NagyithatoKep } from "nagyithato_kep.slint";
 
 export { SzovegAllapot, SzovegBlokkAdat, SzovegRenderEredmeny }
@@ -209,17 +210,8 @@ export component NezoSzerkeszto inherits Rectangle {
         property <float> cw: max(1px, self.doboz-szel) / 1px;
         property <float> ch: max(1px, self.doboz-mag) / 1px;
         property <float> illesztes: min(cw / kw, ch / kh);
-        property <float> actual-zoom-factor: {
-            // betöltés közben nincs méret: illesztett nézet (PicasaPy `actualZoomFactor`)
-            if (GyorsNezoAllapot.fajl-szel <= 0 || GyorsNezoAllapot.fajl-mag <= 0) {
-                return 1;
-            }
-            let fajl-szel = max(1, GyorsNezoAllapot.fajl-szel);
-            let fajl-mag = max(1, GyorsNezoAllapot.fajl-mag);
-            let forgatott-szel = mod(root.forgatas, 2) == 1 ? fajl-mag : fajl-szel;
-            let forgatott-mag = mod(root.forgatas, 2) == 1 ? fajl-szel : fajl-mag;
-            max(0.01, max(forgatott-szel / self.cw, forgatott-mag / self.ch))
-        }
+        property <float> actual-zoom-factor: NagyitasMuveletek.tenyleges-skala(
+            GyorsNezoAllapot.fajl-szel, GyorsNezoAllapot.fajl-mag, root.forgatas, self.cw, self.ch);
         property <float> nagyitas-ertek: GyorsNezoAllapot.aktiv
             ? GyorsNezoAllapot.nagyitas : NezoNagyitasAllapot.ertek;
         property <float> nagyitas-skala: {
@@ -323,14 +315,15 @@ export component NezoSzerkeszto inherits Rectangle {
         // a nagyítás nélküli kép: a PicasaPy "Kijelölve" jelvénye nagyítva is ehhez igazodik
         property <length> alap-szel: round(kw * illesztes) * 1px;
         property <length> alap-mag: round(kh * illesztes) * 1px;
-        property <length> sav-x: round((festett-x + (festett-szel - 447px) / 2) / 1px) * 1px;
+        property <float> tilt-skala: self.nagyitas-skala;
+        property <length> sav-x: round((festett-x + (festett-szel - 447px * self.tilt-skala) / 2) / 1px) * 1px;
         // az ecsetkör képernyősugara: 100 * ecset * nagyítás, legalább 3
         // képpont (#596); a nagyítás állapotmező, vágott képen is a festett
         // kép méretéhez tartozik, nem a teljes forráshoz (#615)
         property <length> retouch-sugar: max(3px,
             100 * root.allapot.retouch_ecset * root.allapot.retouch_nagyitas
                 * self.nagyitas-skala * 1px);
-        property <length> sav-y: festett-y + festett-mag - 38px;
+        property <length> sav-y: round((festett-y + festett-mag - 38px * self.tilt-skala) / 1px) * 1px;
 
         TouchArea {
             x: 0px; y: 0px; width: parent.width; height: parent.height;
@@ -557,15 +550,16 @@ export component NezoSzerkeszto inherits Rectangle {
             height: kep-terulet.festett-mag;
             racs-kezdo-x: floor((kep-terulet.balra + kep-terulet.doboz-szel / 2 - 249px) / 1px) * 1px - kep-terulet.festett-x;
             racs-kezdo-y: floor((kep-terulet.felul + kep-terulet.doboz-mag / 2 - 153px) / 1px) * 1px - kep-terulet.festett-y;
-            gombpar-bal: (kep-terulet.sav-x + 278px) - kep-terulet.festett-x;
+            gombpar-bal: (kep-terulet.sav-x + 278px * kep-terulet.tilt-skala) - kep-terulet.festett-x;
             gombpar-felso: kep-terulet.sav-y - kep-terulet.festett-y;
-            gombpar-jobb: (kep-terulet.sav-x + 447px) - kep-terulet.festett-x;
-            gombpar-also: (kep-terulet.sav-y + 28px) - kep-terulet.festett-y;
+            gombpar-jobb: (kep-terulet.sav-x + 447px * kep-terulet.tilt-skala) - kep-terulet.festett-x;
+            gombpar-also: (kep-terulet.sav-y + 28px * kep-terulet.tilt-skala) - kep-terulet.festett-y;
         }
 
         if root.allapot.aktiv_eszkoz == "tilt" && !root.video: EditorTiltToolBar {
             x: kep-terulet.sav-x;
             y: kep-terulet.sav-y;
+            skala: kep-terulet.tilt-skala;
             ertek <=> VagasAllapot.tilt-ertek;
             elonezet(ertek) => { root.esemeny("tilt-preview", ertek); }
             alkalmaz(ertek) => { root.esemeny("tilt-apply", ertek); }
@@ -722,6 +716,28 @@ export component NezoSzerkeszto inherits Rectangle {
         visible: !GyorsNezoAllapot.aktiv; // a gyorsnézőben nincs sáv és kapcsoló (#932)
         x: 280px; y: parent.height - 21px; width: max(0px, root.kepterulet-szel + 28px);
         gomb-lathato: !root.video && root.allapot.aktiv_eszkoz != "crop";
+    }
+
+    property <length> overlay-szel: max(0px, root.kepterulet-szel + 28px);
+    property <length> overlay-mag: max(0px, root.height - 46px);
+    if !GyorsNezoAllapot.aktiv && kep-terulet.nagyitas-skala > 1.01
+        && !root.video && !NezoNagyitasAllapot.navigator-bezarva
+        && root.allapot.aktiv_eszkoz != "crop": ZoomNavigator {
+        terulet-szel: root.overlay-szel;
+        terulet-mag: root.overlay-mag;
+        x: 280px + root.overlay-szel - 8px - self.width;
+        y: root.height - (KepalairasAllapot.sav-latszik ? 29px : 8px) - self.height;
+        forras: root.kijelzo.width > 0 ? root.kijelzo : root.kep;
+        latott-arany: kep-terulet.kw / kep-terulet.kh;
+        nagyitas-szazalek: kep-terulet.nagyitas-skala / max(0.01, kep-terulet.actual-zoom-factor) * 100;
+        keret-szel: kep-terulet.width;
+        keret-mag: kep-terulet.height;
+        kep-x: nagyithato.kep-x;
+        kep-y: nagyithato.kep-y;
+        rajz-szel: nagyithato.rajz-szel;
+        rajz-mag: nagyithato.rajz-mag;
+        pan-requested(dx, dy) => { nagyithato.huz(dx, dy); }
+        close-requested => { NezoNagyitasAllapot.navigator-bezarva = true; }
     }
 
     if root.allapot.aktiv_eszkoz == "text" && SzovegAllapot.szinvalaszto-nyitva != 0 && !root.video: SzovegSzinvalaszto {

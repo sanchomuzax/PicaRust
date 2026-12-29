@@ -8,8 +8,8 @@ use slint::ComponentHandle;
 
 use super::{haladas_mutatasa, Felulet, Keres, UZENET_FORMATUM};
 use crate::mentes_masolat::eredeti::{
-    eredeti_visszaallitasa_reszlettel, kulso_valtozas, utolso_mentes_visszavonasa_reszlettel, Hiba,
-    VisszaHiba,
+    eredeti_visszaallitasa_reszlettel, kulso_valtozas_tartalekkal,
+    utolso_mentes_visszavonasa_reszlettel, Hiba, VisszaHiba,
 };
 use crate::{AppWindow, HibasavAllapot, MentesAllapot};
 
@@ -118,8 +118,10 @@ impl VisszaMuvelet {
 }
 
 /// A háttérszálon fut: hány kép módosult a mentés óta a programon kívül.
-pub(super) fn kulso_db(utak: &[PathBuf]) -> usize {
-    utak.iter().filter(|ut| kulso_valtozas(ut)).count()
+pub(super) fn kulso_db(utak: &[PathBuf], gyorstar: Option<&Path>) -> usize {
+    utak.iter()
+        .filter(|ut| kulso_valtozas_tartalekkal(ut, gyorstar))
+        .count()
 }
 
 impl Felulet {

@@ -4,6 +4,15 @@ export global NagyitasMuveletek {
         nezo-nyitva && !aktualis-video && eszkoz != "crop"
     }
 
+    // a tényleges méret skálája az illesztetthez képest (PicasaPy `actualZoomFactor`); betöltés
+    // közben nincs fájlméret: illesztett nézet
+    public pure function tenyleges-skala(
+        szel: int, mag: int, forgatas: int, terulet-szel: float, terulet-mag: float) -> float {
+        let all = mod(forgatas, 2) == 1;
+        szel <= 0 || mag <= 0 ? 1 : max(0.01,
+            max((all ? mag : szel) / terulet-szel, (all ? szel : mag) / terulet-mag))
+    }
+
     public pure function skala-ertekbol(ertek: float, tenyleges: float) -> float {
         let t = clamp(ertek, 0, 1);
         let r = max(0.01, tenyleges);
@@ -36,18 +45,25 @@ export global NagyitasMuveletek {
 export global NezoNagyitasAllapot {
     // a sima görgő elmozdulása a fotóterületen; a gyűjtés és a lapozás a Rust oldalon (#964)
     callback gorgo-lapozas(float);
+    // a navigátor előnézeti képének simított kicsinyítése a meglévő kijelzőképből
+    pure callback navigator-kep-keszit(image, length, length, float) -> image;
     in-out property <float> ertek: 0;
     in-out property <length> pan-x: 0px;
     in-out property <length> pan-y: 0px;
     // növelve az eltolás a látott kép határára vágódik (PicasaPy `clampPan`)
     in-out property <int> vagas-keres: 0;
+    in-out property <bool> navigator-bezarva: false;
     // a `NagyithatoKep` kirajzolt mérete: ehhez készül a szűrt kicsinyítés
     in-out property <length> rajz-szel: 0px;
     in-out property <length> rajz-mag: 0px;
 
     // a csúszka folytonos, a beakadás csak a léptetésé (PicasaPy `setZoomValue`)
     public function allit(ertek: float) {
-        self.ertek = NagyitasMuveletek.vagott-ertek(ertek);
+        let uj = NagyitasMuveletek.vagott-ertek(ertek);
+        if (uj == 0 || self.ertek == 0) {
+            self.navigator-bezarva = false;
+        }
+        self.ertek = uj;
         if (self.ertek == 0) {
             self.pan-x = 0px;
             self.pan-y = 0px;
@@ -59,6 +75,7 @@ export global NezoNagyitasAllapot {
     }
 
     public function illeszt() {
+        self.navigator-bezarva = false;
         self.ertek = 0;
         self.pan-x = 0px;
         self.pan-y = 0px;
@@ -66,6 +83,9 @@ export global NezoNagyitasAllapot {
 
     // az eltolás megmarad, a kép szélére a NagyithatoKep vágja (PicasaPy `zoomActual`)
     public function tenyleges-meret() {
+        if (self.ertek == 0) {
+            self.navigator-bezarva = false;
+        }
         self.ertek = 0.5;
     }
 }
