@@ -11,7 +11,7 @@ use crate::keptalca::felulet::{album, TalcaEsemeny};
 use crate::{AppWindow, HibasavAllapot};
 
 impl Kezelo {
-    pub(super) fn talca_esemeny(&mut self, app: &AppWindow, esemeny: TalcaEsemeny) {
+    pub(in crate::felulet) fn talca_esemeny(&mut self, app: &AppWindow, esemeny: TalcaEsemeny) {
         match esemeny {
             TalcaEsemeny::Megjelenites => self.talca_megjelenites(app),
             TalcaEsemeny::Csillag => {
