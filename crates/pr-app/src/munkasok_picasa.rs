@@ -120,7 +120,9 @@ fn indit_mappak_osszevetese_belso(
             }) {
                 valtozasok.megszunt_mappak.push(aktiv);
             }
+            let leirasok = super::leiras::mappa_leirasok_olvas(&mappak);
             let _ = ki.send(Eredmeny::Valtozasok { valtozasok, mappak });
+            let _ = ki.send(leirasok);
         });
     if let Err(hiba) = inditas {
         crate::naplo(&format!("a mappafa összevetése nem indult el: {hiba}"));

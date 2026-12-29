@@ -126,7 +126,8 @@ pub(crate) fn indulas(
     let _effektus = felulet::effektus_vagolap_felulet::bekot(app, &kezelo);
     crate::figyelmezteto_felulet::bekot(app, &kezelo.allapot, &beallitas.gyorstar);
     let _beallitasok = crate::beallitasok_felulet::bekot_kezelo(app, &kezelo);
-    let _kepernyofelvetel = crate::kepernyofelvetel::bekot(app, &beallitas.gyorstar);
+    let _kepernyofelvetel =
+        crate::kepernyofelvetel::bekot(app, &beallitas.gyorstar, kezelo.felulet_ki.clone());
     let _poszter = crate::poszter_felulet::bekot_kezelo(app, &kezelo);
     let _picasa_atvetel = crate::picasa_atvetel_felulet::bekot(
         app,

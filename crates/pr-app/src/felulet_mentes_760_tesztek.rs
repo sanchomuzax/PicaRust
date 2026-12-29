@@ -61,7 +61,10 @@ fn album_mappa(db: usize) -> Mappa {
 /// Valódi képek ideiglenes mappában az `album_db` képes `album` mappa után, a program teljes
 /// bekötésével. A `tovabbi` nem `.jpg` fájlja videónak számít.
 fn pad(nev: &str, album_db: usize, tovabbi: &[&str]) -> Result<Pad, String> {
-    let tmp = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.tmp");
+    let tmp = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("..")
+        .join("..")
+        .join(".tmp");
     let mappa = tmp.join(format!("picarust-760-{nev}-{}", std::process::id()));
     drop(std::fs::remove_dir_all(&mappa));
     jo(std::fs::create_dir_all(&mappa))?;
