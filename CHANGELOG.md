@@ -6,6 +6,11 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.140.0] - 2026-12-29
+
+- Bekapcsolt egykattintásos kilépésnél a Szöveg eszköz melletti sáv és a kép kattintása közös első-kattintás pontot és a rendszer dupla kattintási távolságát követi, ahogy a PicasaPy (#1098).
+- A képrács már induláskor is a mappalista rendezése szerint mutatja a mappákat, és ezt törlés, új mappa felvétele vagy betöltés közben is tartja. (#1112)
+
 ## [0.139.0] - 2026-12-29
 
 - A képnézőben az egérgörgő lapoz: lefelé a következő, felfelé az előző képre, nyitott eszköznél és nagyított képnél is, mint a PicasaPy-ban; a Ctrl+görgő továbbra is nagyít (#964).
