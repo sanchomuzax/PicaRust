@@ -174,8 +174,9 @@ impl ProgramAllapot {
 }
 
 /// A billentyű feloldásához a program mostani állapota. A keresőmező a saját billentyűit maga
-/// kapja, ezért ide szövegmező fókusza nélkül érkezik esemény (a `kereses_aktiv` csak a mező
-/// fókuszában számítana). Ami még nincs a programban (projektlap, képtálca), az nem aktív.
+/// kapja, ezért ide szövegmező fókusza nélkül érkezik esemény; a mezőből jövő Ctrl+F-hez a
+/// kereső mezőit a `ablak::feloldasi_allapot` tölti ki. Ami még nincs a programban (projektlap,
+/// képtálca), az nem aktív.
 pub(super) fn billentyu_allapot(allapot: &ProgramAllapot) -> gyorsbill::Allapot {
     gyorsbill::Allapot {
         felulet: if allapot.nezo_nyitva {

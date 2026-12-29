@@ -25,6 +25,9 @@ const FOMENU: (f32, f32) = (12.0, 14.0);
 const NEZETMENU_GOMB_X: f32 = 218.0;
 const VARAKOZAS: Duration = Duration::from_secs(15);
 
+#[path = "billentyu_1001_tesztek.rs"]
+mod billentyu_1001; // a kereső, a teljes képernyő, a jobb fiók és az F5 (#1001)
+
 #[path = "kereses_kijeloles_tesztek.rs"]
 mod kijelolessel;
 

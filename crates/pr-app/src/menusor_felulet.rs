@@ -25,6 +25,9 @@ pub(crate) use panelek::menu_sugo;
 use panelek::menuk;
 pub use panelek::mnemonik_nelkul;
 
+#[path = "menusor_ablak.rs"]
+mod ablak;
+
 #[path = "menusor_panelek.rs"]
 mod panelek;
 
@@ -131,9 +134,8 @@ pub enum Parancs {
     AlbumHozzaadas(String),
     /// A kép helyi menüje album-nézetben: kivétel a nyitott albumból (#990).
     AlbumbolKivetel,
-    KeresobeUgras, // Ctrl+F és F3 (#1001)
-    TeljesKepernyo, // F11 (#1001)
-    JobbFiok, // Ctrl+0 (#1001)
+    /// Menütétel nélküli ablakszintű billentyű: kereső, teljes képernyő, jobb fiók, F5 (#1001).
+    Ablak(ablak::AblakParancs),
 }
 
 /// A menüpont parancsa; amelyik mögött nincs funkció, annak nincs.
@@ -308,10 +310,7 @@ pub fn billentyu_parancsa(kotes: &Kotes) -> Option<Parancs> {
         }
         ParancsAzonosito::GorgetesAKonyvtarElejere => Some(Parancs::UgrasAKonyvtarElejere),
         ParancsAzonosito::GorgetesAzUtolsoMappahoz => Some(Parancs::UgrasAzUtolsoMappahoz),
-        ParancsAzonosito::Keresogomb => Some(Parancs::KeresobeUgras),
-        ParancsAzonosito::TeljesKepernyoValtas => Some(Parancs::TeljesKepernyo),
-        ParancsAzonosito::JobbFiokValtas => Some(Parancs::JobbFiok),
-        _ => None,
+        _ => ablak::parancs(kotes.parancsazonosito).map(Parancs::Ablak),
     }
 }
 
@@ -327,9 +326,7 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
         | Parancs::Talca(_)
         | Parancs::MappaRendezes(..)
         | Parancs::LegutobbiValtoztatasok
-        | Parancs::KeresobeUgras
-        | Parancs::TeljesKepernyo
-        | Parancs::JobbFiok
+        | Parancs::Ablak(_)
         | Parancs::CsillagozottakKijelolese => true,
         // a helyi menü sosem szürke, a billentyű célképét a kötéstábla dönti el; vetítés alatt
         // a PicasaPy-ban csak a tükrözés billentyűje él
@@ -594,12 +591,7 @@ pub(crate) fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
         Parancs::CsillagozottakKijelolese => app.invoke_fejlec_csillagozottak(),
         Parancs::AlbumHozzaadas(token) => crate::felulet::albumtagsag_felulet::hozzaad(app, &token),
         Parancs::AlbumbolKivetel => crate::felulet::albumtagsag_felulet::kivesz(app),
-        Parancs::KeresobeUgras => {
-            let k = app.global::<KeresoAllapot>();
-            k.set_fokusz_keres(k.get_fokusz_keres() + 1);
-        }
-        Parancs::TeljesKepernyo => app.window().set_fullscreen(!app.window().is_fullscreen()),
-        Parancs::JobbFiok => crate::tulajdonsag_felulet::parancs(app, true),
+        Parancs::Ablak(parancs) => ablak::vegrehajt(app, parancs),
         Parancs::SzinKereses(szin) => {
             let keresosav = app.global::<KeresoAllapot>();
             let kereses = format!("color:{szin}");
@@ -650,7 +642,7 @@ fn billentyu_erkezett(app: &AppWindow, billentyu: &str, kilep: &dyn Fn()) {
         return;
     }
     let program = ProgramAllapot::olvas(app);
-    let allapot = billentyu_allapot(&program);
+    let allapot = ablak::feloldasi_allapot(app, billentyu_allapot(&program));
     match gyorsbill::felold(billentyu, allapot).and_then(billentyu_parancsa) {
         Some(parancs) => vegrehajt(app, parancs, kilep),
         None if !program.nezo_nyitva && !program.van_kijeloles => jelek::cel_nelkul(app, billentyu),

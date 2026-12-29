@@ -1,0 +1,25 @@
+indulas: popup=False mezo_fokusz=False fokusz='Main' szoveg='' kijelolt='' kereses=False javaslat=False fiok='' lathatosag=2
+Ctrl+F inaktiv keresesnel: popup=True mezo_fokusz=True fokusz='searchField' szoveg='' kijelolt='' kereses=False javaslat=False fiok='' lathatosag=2
+masodik Ctrl+F ures mezobol: popup=True mezo_fokusz=True fokusz='searchField' szoveg='' kijelolt='' kereses=False javaslat=False fiok='' lathatosag=2
+F3 a mezobol: popup=True mezo_fokusz=True fokusz='searchField' szoveg='' kijelolt='' kereses=False javaslat=False fiok='' lathatosag=2
+Esc ures mezobol nyitott beallitasoknal: popup=True mezo_fokusz=True fokusz='searchField' szoveg='' kijelolt='' kereses=False javaslat=False fiok='' lathatosag=2
+tenger beirva: popup=True mezo_fokusz=True fokusz='searchField' szoveg='tenger' kijelolt='' kereses=True javaslat=False fiok='' lathatosag=2
+Ctrl+F a mezobol, nyitott beallitasoknal: popup=True mezo_fokusz=True fokusz='searchField' szoveg='tenger' kijelolt='' kereses=True javaslat=False fiok='' lathatosag=2
+F3 a mezobol aktiv keresesnel, zart beallitasoknal: popup=False mezo_fokusz=True fokusz='searchField' szoveg='tenger' kijelolt='' kereses=True javaslat=False fiok='' lathatosag=2
+Ctrl+F a mezobol aktiv keresesnel, zart beallitasoknal: popup=False mezo_fokusz=True fokusz='searchField' szoveg='' kijelolt='' kereses=False javaslat=False fiok='' lathatosag=2
+aktiv kereses, a fokusz a racson: popup=False mezo_fokusz=False fokusz='' szoveg='tenger' kijelolt='' kereses=True javaslat=False fiok='' lathatosag=2
+F3 a racsrol aktiv keresesnel: popup=False mezo_fokusz=False fokusz='' szoveg='' kijelolt='' kereses=False javaslat=False fiok='' lathatosag=2
+F3 a racsrol inaktiv keresesnel: popup=True mezo_fokusz=True fokusz='searchField' szoveg='' kijelolt='' kereses=False javaslat=False fiok='' lathatosag=2
+elso Ctrl+0: popup=False mezo_fokusz=False fokusz='' szoveg='' kijelolt='' kereses=False javaslat=False fiok='tags' lathatosag=2
+masodik Ctrl+0: popup=False mezo_fokusz=False fokusz='' szoveg='' kijelolt='' kereses=False javaslat=False fiok='' lathatosag=2
+Alt+Enter: popup=False mezo_fokusz=False fokusz='' szoveg='' kijelolt='' kereses=False javaslat=False fiok='properties' lathatosag=2
+Ctrl+0 a Tulajdonsagok mellett: popup=False mezo_fokusz=False fokusz='' szoveg='' kijelolt='' kereses=False javaslat=False fiok='' lathatosag=2
+Ctrl+0 ujra: popup=False mezo_fokusz=False fokusz='' szoveg='' kijelolt='' kereses=False javaslat=False fiok='properties' lathatosag=2
+nagyra nyitott ablak: popup=False mezo_fokusz=False fokusz='' szoveg='' kijelolt='' kereses=False javaslat=False fiok='' lathatosag=4
+F11: popup=False mezo_fokusz=False fokusz='' szoveg='' kijelolt='' kereses=False javaslat=False fiok='' lathatosag=5
+F11 vissza: popup=False mezo_fokusz=False fokusz='' szoveg='' kijelolt='' kereses=False javaslat=False fiok='' lathatosag=4
+viewerFullscreenShortcut enabled=True
+refreshCurrentFolderShortcut enabled=True
+toggleRightDrawerShortcut enabled=True
+searchShortcut enabled=True
+searchF3Shortcut enabled=True

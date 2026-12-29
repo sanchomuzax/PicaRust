@@ -37,8 +37,12 @@ export global KeresoAllapot {
     callback opciok-gomb();
     callback opciok-kulso-kattintas();
     callback torles();
-    // minden növekedése a mezőbe viszi a fókuszt (Ctrl+F és F3, #1001)
+    // minden növekedése a mezőbe viszi a fókuszt és kijelöli a szöveget (Ctrl+F és F3, #1001)
     in-out property <int> fokusz-keres: 0;
+    // a Ctrl+F-fel nyíló legördülő nem kéri el a fókuszt a mezőtől (#1001)
+    in-out property <bool> mezo-tartja-a-fokuszt;
+    // igaz, amíg a mező a saját Ctrl+F-jét a parancsoknak adja (#1001)
+    in-out property <bool> billentyu-a-mezobol;
 }
 
 component SzuroGomb inherits Rectangle {
@@ -172,7 +176,10 @@ export component Keresosav inherits Rectangle {
     private property <string> utolso-szoveg: "";
     private property <string> figyelt-szoveg: KeresoAllapot.szoveg;
     private property <int> figyelt-fokusz: KeresoAllapot.fokusz-keres;
-    changed figyelt-fokusz => { mezo.focus(); }
+    changed figyelt-fokusz => {
+        mezo.focus();
+        mezo.select-all();
+    }
     changed figyelt-szoveg => {
         if (self.figyelt-szoveg != root.utolso-szoveg) {
             root.utolso-szoveg = self.figyelt-szoveg;
@@ -276,6 +283,16 @@ export component Keresosav inherits Rectangle {
                         esemeny.modifiers.shift, esemeny.modifiers.alt, esemeny.modifiers.meta);
                     return accept;
                 }
+                // a mező fókuszából csak a Ctrl+F jut a parancsokhoz; hogy hat-e, azt a
+                // kötéstábla dönti el: aktív keresésnél kilép (#1001)
+                if ((esemeny.text == "f" || esemeny.text == "F") && esemeny.modifiers.control
+                        && !esemeny.modifiers.shift && !esemeny.modifiers.alt
+                        && !esemeny.modifiers.meta) {
+                    KeresoAllapot.billentyu-a-mezobol = true;
+                    MenuAllapot.billentyu(esemeny.text, true, false, false, false);
+                    KeresoAllapot.billentyu-a-mezobol = false;
+                    return accept;
+                }
                 SzovegMenuAllapot.mezo-kurzor(root.mezo-id, self.text,
                     self.cursor-position-byte-offset);
                 // üres veremnél is elnyeljük: a Slint saját listája nem léphet
@@ -370,7 +387,16 @@ export component KeresesiOpciok inherits Rectangle {
     // nyitáskor és a kapcsoló megnyomása után az Esc a legördülőé
     callback fokusz-kerve();
     private property <bool> nyitva: KeresoAllapot.opciok-nyitva;
-    changed nyitva => { if (self.nyitva) { root.fokusz-kerve(); } }
+    changed nyitva => {
+        if (self.nyitva) {
+            // a Ctrl+F-fel nyitott legördülő mellett a fókusz a mezőben marad (PicasaPy, #1001)
+            if (KeresoAllapot.mezo-tartja-a-fokuszt) {
+                KeresoAllapot.mezo-tartja-a-fokuszt = false;
+            } else {
+                root.fokusz-kerve();
+            }
+        }
+    }
 
     // a 280 px-es legördülő jobb széle a keresőmező jobb széléhez igazodik
     private property <length> bal: max(8px, root.width - 327px);

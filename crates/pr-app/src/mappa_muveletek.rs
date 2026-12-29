@@ -137,6 +137,8 @@ pub(crate) enum MappaEsemeny {
     Torolve(PathBuf, Result<(), TorlesiHiba>),
     /// A felhasználó jóváhagyta az eltávolítást.
     Eltavolitas(PathBuf),
+    /// F5: a megnyitott mappa újraolvasása (PicasaPy `resyncFolder`, #1001).
+    Ujraolvasas(PathBuf),
     /// A mappamenü rejtési kérése után a felületi rácsban is azonnal érvényesített rejtett lista.
     RejtettMappak(Vec<PathBuf>),
     /// Az eltávolítás mentése véget ért.

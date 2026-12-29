@@ -77,7 +77,9 @@ impl Kezelo {
                 self.mappa_ujraolvasas_indit_teljes(ut);
             }
             // a frissítés nem törlés: a leválasztott meghajtó mappája a listán marad
-            MappaEsemeny::BelyegekTorolve(ut) => self.mappa_ujraolvasas_indit(ut),
+            MappaEsemeny::BelyegekTorolve(ut) | MappaEsemeny::Ujraolvasas(ut) => {
+                self.mappa_ujraolvasas_indit(ut);
+            }
             MappaEsemeny::Ujraolvasva(ut, valtozasok, friss) => {
                 self.mappa_ujraolvasva(app, &ut, valtozasok, friss);
             }
