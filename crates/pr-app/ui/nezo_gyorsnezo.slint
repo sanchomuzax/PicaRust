@@ -27,7 +27,8 @@ export global GyorsNezoAllapot {
 
     // a nagyítás léptetése; a 0.5-ös (1:1) rekeszen nem ugrik át (PicasaPy `lepjZoom`)
     public function lepj(delta: float) {
-        self.nagyitas = NagyitasMuveletek.lepett-ertek(self.nagyitas, delta);
+        self.nagyitas = NagyitasMuveletek.vagott-ertek(
+            NagyitasMuveletek.lepett-ertek(self.nagyitas, delta));
     }
 }
 

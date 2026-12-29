@@ -405,7 +405,7 @@ fn fajl_keppontjai(p: &mut VagasProba, vart: &RgbImage, nagyitas: u32) -> Result
         |ablak: f32, eredet: f32, kep_eleje: i64| ((ablak - eredet) as i64 - kep_eleje) / k;
     let (ko, ks) = (kozepso(cx, x0, kep_x), kozepso(cy, y0, kep_y));
     let rajz = p.rajzol();
-    for (di, dj) in [(-37, -23), (0, 0), (51, 40), (-60, 33), (13, -38)] {
+    for (di, dj) in [(-37, -23), (0, 0), (-51, 40), (-60, 33), (13, -38)] {
         let (i, j) = (ko + di, ks + dj);
         let sx = x0 as i64 + kep_x + k * i + k / 2;
         let sy = y0 as i64 + kep_y + k * j + k / 2;
