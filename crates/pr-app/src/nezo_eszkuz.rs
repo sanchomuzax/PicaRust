@@ -3,7 +3,8 @@
 use crate::munkasok::Foto;
 use crate::szerkeszto::Szerkeszto;
 use crate::{AppWindow, VagasAllapot};
-use slint::ComponentHandle;
+use slint::{ComponentHandle, Image, SharedString};
+use std::cell::RefCell;
 
 /// A későn érkező bélyegkép sorszámát az aktuális könyvtárban keresi meg.
 pub(crate) fn aktualis_foto_id(fotok: &[Foto], id: usize, foto: &Foto) -> Option<usize> {
@@ -52,6 +53,44 @@ fn eszkoz_kepvaltas_elott(app: &AppWindow, hatter: bool) {
         "redeye" => {}
         "text" => app.invoke_szerkeszto_esemeny("text-lapozas".into(), 0.0),
         _ => {}
+    }
+}
+
+/// A törölt utolsó kép: a sorszámán nem áll másik, ezért a nagy kép és a nyitott Retusálás,
+/// döntés vagy Szöveg is marad, ahogy a futó PicasaPy-ban (#718, #922). A félbehagyott művelet
+/// elvész, és kép híján az eszköz nem is ír ki semmit.
+pub(crate) struct MegtartottNezo {
+    cim: SharedString,
+    kep: Image,
+    eszkoz: String,
+}
+
+impl MegtartottNezo {
+    pub(crate) fn uj(app: &AppWindow) -> Self {
+        let eszkoz = app.get_szerkeszto_allapot().aktiv_eszkoz;
+        Self {
+            cim: app.get_nezo_cim(),
+            kep: app.get_nezo_kep(),
+            eszkoz: match eszkoz.as_str() {
+                "retouch" | "tilt" | "text" => eszkoz.into(),
+                _ => String::new(),
+            },
+        }
+    }
+
+    pub(crate) fn visszaallit(self, app: &AppWindow, szerkeszto: &RefCell<Szerkeszto>) {
+        app.set_nezo_cim(self.cim);
+        app.set_nezo_kep(self.kep);
+        if self.eszkoz.is_empty() {
+            return;
+        }
+        let allapot = {
+            let mut szerkeszto = szerkeszto.borrow_mut();
+            szerkeszto.set_aktiv_eszkoz(&self.eszkoz);
+            szerkeszto.feluleti_allapot()
+        };
+        app.set_szerkeszto_allapot(allapot);
+        eszkoz_hattervaltas_elott(app);
     }
 }
 

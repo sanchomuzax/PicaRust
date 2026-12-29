@@ -8,6 +8,7 @@ use crate::duplikatum_felulet::DuplikatumEsemeny;
 use crate::duplikatum_felulet::FrissMappa;
 use crate::munkasok::picasa::KizartMappak;
 use crate::munkasok::{self, Mappa, Munka};
+use crate::nezo_eszkuz::MegtartottNezo;
 use crate::valtozas_alkalmaz::{self, NezoEredmeny, NezoTeendo};
 use crate::AppWindow;
 use pr_scan::{Lathatosag, Valtozasok};
@@ -138,10 +139,10 @@ impl Kezelo {
                 .flatten()
                 .and_then(|id| allapot.fotok.get(id))
                 .filter(|foto| valtozasok.megszunt_kepek.contains(&foto.ut))
-                .map(|_| (app.get_nezo_cim(), app.get_nezo_kep()))
+                .map(|_| MegtartottNezo::uj(app))
         };
         self.konyvtarat_cserel(app, valtozasok, teljes, betoltott);
-        if let Some((cim, kep)) = torolt_nezett {
+        if let Some(torolt) = torolt_nezett {
             // a PicasaPy megtartja a törölt nagy képet, ha a sorszámán nem áll másik kép (#718)
             let van_masik = {
                 let allapot = self.allapot.borrow();
@@ -150,8 +151,7 @@ impl Kezelo {
                     .is_some_and(|id| allapot.fotok.get(id).is_some())
             };
             if !van_masik {
-                app.set_nezo_cim(cim);
-                app.set_nezo_kep(kep);
+                torolt.visszaallit(app, &self.szerkeszto);
             }
         }
     }
@@ -267,7 +267,7 @@ impl Kezelo {
                             .get(id)
                             .is_some_and(|f| torolt.contains(f.ut.as_path()))
                 });
-            utolso.then(|| (app.get_nezo_cim(), app.get_nezo_kep()))
+            utolso.then(|| MegtartottNezo::uj(app))
         };
         let mut mappak = self.allapot.borrow().konyvtar_pillanatkep();
         for mappa in &mut mappak {
@@ -279,9 +279,8 @@ impl Kezelo {
         };
         let munkak = self.racsot_cserel(app, &valtozasok, &mappak);
         self.hatterbe_kuld(munkak);
-        if let Some((cim, kep)) = beragadt_nezo {
-            app.set_nezo_cim(cim);
-            app.set_nezo_kep(kep);
+        if let Some(torolt) = beragadt_nezo {
+            torolt.visszaallit(app, &self.szerkeszto);
         }
         let allapot = self.allapot.borrow();
         let db = allapot.fotok.len();
