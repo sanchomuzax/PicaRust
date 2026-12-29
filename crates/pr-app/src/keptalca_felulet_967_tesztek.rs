@@ -502,3 +502,65 @@ fn az_infosav_az_atnevezett_de_mar_nem_listazott_kepet_is_szamolja() -> Result<(
     proba.kezelo.allapot.borrow_mut().fotok = fotok;
     Ok(())
 }
+
+/// PicasaPy `trayMainBar`: a jobb gomb a forgatógombok fölött is a tálca menüjét nyitja.
+#[test]
+fn a_forgatogombokon_a_jobb_gomb_a_talca_menujet_nyitja() -> Result<(), String> {
+    let mut proba = Proba::uj(680)?;
+    proba.kep_kattintas(0, &[])?;
+    for pont in [FORGATAS_BALRA_GOMB, FORGATAS_JOBBRA_GOMB] {
+        jobb(&mut proba, pont);
+        assert!(
+            menutetelek(&proba)
+                .iter()
+                .any(|tetel| tetel.2 == "trayMenuRotateRight"),
+            "{pont:?}: {:?}",
+            menutetelek(&proba)
+        );
+        assert_eq!(proba.kijelolt(), [0], "a jobb gomb nem jelöl");
+        proba.app.global::<MenuAllapot>().invoke_zarj();
+        lep(&mut proba);
+        assert!(!proba.app.global::<MenuAllapot>().get_helyi_nyitva());
+    }
+    Ok(())
+}
+
+/// Az ablak szélesítése után a tálca a frissen elférő képeket is mutatja, kattintás nélkül.
+#[test]
+fn ablakszelesites_utan_a_talca_tobb_kepet_mutat() -> Result<(), String> {
+    const DB: usize = 200;
+    let mut proba = Proba::uj(680)?;
+    let fotok: Vec<Foto> = (0..DB)
+        .map(|index| Foto {
+            ut: PathBuf::from("szeles").join(format!("{index}.jpg")),
+            meret: 1,
+            mtime_ns: 0,
+        })
+        .collect();
+    let _ = proba.kezelo.allapot.borrow_mut().hozzaad(
+        Mappa {
+            ut: PathBuf::from("szeles"),
+            nev: "szeles".to_owned(),
+            fotok,
+        },
+        DB,
+    );
+    proba.kezelo.modell.ujraepit();
+    crate::keptalca::felulet::racs_kijeloles(&proba.app, &proba.kezelo.allapot, 6..6 + DB);
+    let latszik = |proba: &Proba| {
+        proba
+            .app
+            .global::<KeptalcaAllapot>()
+            .get_kepek()
+            .row_count()
+    };
+    // a doboz 700 képpont széles ablakban 13, 1000-esben 20 oszlopos, öt sorral
+    proba.ablak.set_size(PhysicalSize::new(700, 680));
+    lep(&mut proba);
+    assert_eq!(latszik(&proba), 65, "keskeny ablakban");
+
+    proba.ablak.set_size(PhysicalSize::new(1000, 680));
+    lep(&mut proba);
+    assert_eq!(latszik(&proba), 100, "szélesítés után");
+    Ok(())
+}

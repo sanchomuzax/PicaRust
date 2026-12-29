@@ -249,19 +249,20 @@ fn frissit(app: &AppWindow, info_frissit: bool) {
             tar.info_fotok.retain(|ut, _| utak.contains(ut));
             for elem in tar.talca.elemek() {
                 let adat = allapot.felirat_adatok().get(elem.ut.as_os_str()).cloned();
-                if let Some(info) = tar.info_fotok.get_mut(&elem.ut) {
-                    info.1 = adat;
-                    continue;
-                }
-                let Some(foto) = tar
+                // a lemezen módosult kép új méretével és idejével; a már nem listázott kép
+                // korábbi leírója marad
+                let foto = tar
                     .foto_idk
                     .get(&elem.ut)
                     .and_then(|id| allapot.fotok.get(*id))
-                    .cloned()
-                else {
-                    continue;
-                };
-                tar.info_fotok.insert(elem.ut.clone(), (foto, adat));
+                    .filter(|foto| foto.ut == elem.ut);
+                match (foto, tar.info_fotok.get_mut(&elem.ut)) {
+                    (Some(foto), _) => {
+                        tar.info_fotok.insert(elem.ut.clone(), (foto.clone(), adat));
+                    }
+                    (None, Some(info)) => info.1 = adat,
+                    (None, None) => {}
+                }
             }
             let info_fotok: Vec<_> = tar
                 .talca
@@ -316,6 +317,16 @@ fn frissit(app: &AppWindow, info_frissit: bool) {
     }
 }
 
+/// Az időzítőütem: a felső gombok állapota, és átméretezés után a tálcán elférő képek sora.
+pub(crate) fn utem(app: &AppWindow) {
+    csillag_allapot(app);
+    let hianyos =
+        tarban(|tar| lathato_korlat(app, tar.talca.elemek().len()) != tar.modell.row_count());
+    if hianyos == Some(true) {
+        frissit(app, false);
+    }
+}
+
 /// A felső csillaggomb célja és állapota: a nézőben a látott, rácsban a fókuszkép (PicasaPy
 /// `targetRow`). Az időzítőütem is hívja, mert a csillag több útról is váltható.
 pub(crate) fn csillag_allapot(app: &AppWindow) {
@@ -334,7 +345,8 @@ pub(crate) fn csillag_allapot(app: &AppWindow) {
             id.and_then(|id| allapot.fotok.get(id))
                 .is_some_and(|foto| !video(foto))
         } else {
-            tar.racs_forgathato
+            // egy kijelölt képnél a gomb a fókuszképre hat, fókusz nélkül nincs célja
+            tar.racs_forgathato && (tar.racs.len() > 1 || cel.is_some())
         };
         Some((cel, forgatas_engedelyezett))
     }) else {

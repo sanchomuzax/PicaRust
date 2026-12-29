@@ -185,6 +185,13 @@ export component TalcaForgatasGomb inherits Rectangle {
     terulet := TouchArea {
         enabled: KeptalcaAllapot.forgatas-engedelyezett;
         clicked => { root.kattintva(); }
+        // a jobb gomb a tálca helyi menüjét nyitja, mint a csillaggombon
+        pointer-event(esemeny) => {
+            if (esemeny.button == PointerEventButton.right && esemeny.kind == PointerEventKind.up) {
+                KeptalcaAllapot.helyi-menu-kerve(self.absolute-position.x + self.mouse-x,
+                    self.absolute-position.y + self.mouse-y);
+            }
+        }
         changed has-hover => {
             if (!self.has-hover) { root.sugo-latszik = false; }
         }

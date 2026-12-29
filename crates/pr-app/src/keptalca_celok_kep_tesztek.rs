@@ -237,6 +237,10 @@ fn a_csillaggomb_az_infosav_es_a_huzasi_celok_a_picasapy_kepevel_egyeznek() -> R
     ] {
         osszevet(nev, &ures_csillag, &fokusz, hely, &mut tullepes)?;
     }
+    // az ikonok szűk kivágása a hiányzó vagy elcsúszott gombot is megfogja
+    for (nev, x) in [("forgatas-balra-ikon", 415), ("forgatas-jobbra-ikon", 453)] {
+        osszevet(nev, &ures_csillag, &fokusz, (x, 598, 11, 15), &mut tullepes)?;
+    }
     osszevet(
         "felso-forgato-sor",
         &ures_csillag,
