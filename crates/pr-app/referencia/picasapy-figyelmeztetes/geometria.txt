@@ -18,3 +18,6 @@ editOverwriteDialog 247 159 520 194
 editOverwriteMessage 253 258 508 34
 editOverwriteRestoreButton 514 386 161 25
 editOverwriteCloseButton 681 386 80 25
+deleteCustomAspectConfirmDialog 341 284 332 111
+editReadOnlyDialog 341 234 332 213
+editSaveErrorDialog 341 276 332 128

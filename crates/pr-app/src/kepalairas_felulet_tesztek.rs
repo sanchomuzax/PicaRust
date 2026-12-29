@@ -315,6 +315,7 @@ fn kepalairas_torlese_megerositest_ker_a_kapcsolo_elrejti_a_savot() -> Result<()
             kizart_gyokerek: Vec::new(),
             befoglalo_gyokerek: Vec::new(),
             dupla_kattintas_ms: None,
+            dupla_kattintas_tavolsag: None,
         },
     );
     assert!(!sav(p), "induláskor a tárolt érték érvényes");

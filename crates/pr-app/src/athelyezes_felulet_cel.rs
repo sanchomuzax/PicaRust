@@ -13,6 +13,22 @@ const ESZKOZTAR: f32 = 35.0;
 /// A hasáb legkisebb szélessége, és ennyi marad a rácsnak (`app.slint`).
 const HASAB_MIN: f32 = 240.0;
 
+/// A mutató az üresalbum-súgón áll-e.
+pub(crate) fn uj_album_a_pontban(app: &AppWindow, x: f32, y: f32) -> bool {
+    if app.get_nezo_nyitva() {
+        return false;
+    }
+    // nulla, ha a súgó nem látszik: csukott csoport, keresés vagy meglévő saját album
+    let magassag = app.get_uj_album_magassag();
+    let ablak = app.window().size().to_logical(app.window().scale_factor());
+    let szelesseg = app
+        .get_oldalsav_szelesseg()
+        .max(HASAB_MIN)
+        .min((ablak.width - HASAB_MIN).max(HASAB_MIN));
+    let teteje = app.global::<MenuAllapot>().get_magassag() + ESZKOZTAR + SOR_MAGAS;
+    x >= 16.0 && x < szelesseg - 8.0 && y >= teteje && y < teteje + magassag
+}
+
 /// A mappalista látható területe az ablak koordinátáiban.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Hasab {
@@ -38,15 +54,19 @@ pub(super) fn sor_a_pontban(x: f32, y: f32, hasab: Hasab, sor_db: usize) -> Opti
 
 /// A pont alatti saját album tokenje; a különleges album (Csillagozott) nem célpont.
 pub(crate) fn album_a_pontban(app: &AppWindow, x: f32, y: f32) -> Option<String> {
+    if app.get_nezo_nyitva() {
+        return None;
+    }
     let ablak = app.window().size().to_logical(app.window().scale_factor());
+    let uj_album_sav = app.get_uj_album_magassag();
     let hasab = Hasab {
         szelesseg: app
             .get_oldalsav_szelesseg()
             .max(HASAB_MIN)
             .min((ablak.width - HASAB_MIN).max(HASAB_MIN)),
         // az eszköztár alatt az Albumok fejléce áll
-        teteje: app.global::<MenuAllapot>().get_magassag() + ESZKOZTAR + SOR_MAGAS,
-        magassag: app.get_albumlista_magassag(),
+        teteje: app.global::<MenuAllapot>().get_magassag() + ESZKOZTAR + SOR_MAGAS + uj_album_sav,
+        magassag: (app.get_albumlista_magassag() - uj_album_sav).max(0.0),
         gorgetes: app.get_albumlista_gorgetes(),
     };
     let albumok = app.get_albumok();
@@ -56,7 +76,8 @@ pub(crate) fn album_a_pontban(app: &AppWindow, x: f32, y: f32) -> Option<String>
 
 /// A húzás célsora a pontban: csak valódi mappasor lehet.
 pub(crate) fn cel_a_pontban(app: &AppWindow, x: f32, y: f32) -> Option<(usize, PathBuf)> {
-    if app.get_mappak_csukva() {
+    // a néző eltakarja a hasábot: a nem látható sor nem célpont
+    if app.get_mappak_csukva() || app.get_nezo_nyitva() {
         return None;
     }
     let ablak = app.window().size().to_logical(app.window().scale_factor());

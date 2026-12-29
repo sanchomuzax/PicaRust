@@ -119,7 +119,7 @@ fn kuld(esemeny: TalcaEsemeny) {
 
 pub(crate) fn kivesz(app: &AppWindow) {
     let token = app.get_aktiv_album().to_string();
-    let utak = kijelolt_utak();
+    let utak = celkepek(app);
     if token.is_empty() || utak.is_empty() {
         return;
     }

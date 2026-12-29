@@ -109,6 +109,7 @@ fn a_kepernyokep_nem_ures_a_mappalista_es_a_racs_terulete_rajzolt() -> Result<()
         150,
         Rgb([30, 120, 220]),
     )?;
+    crate::athelyezes::tesztek::datumozas_utvonal_szerint(&keptar)?;
 
     keszit_kulon_szalon(KepernyokepCel {
         gyoker: keptar,
@@ -195,8 +196,9 @@ fn a_kepernyokep_allapottal_aktiv_mappaval_es_nezovel_is_mukodik() -> Result<(),
         .map_err(|h| h.to_string())?
         .into_rgb8();
     assert_eq!(mappas.dimensions(), (1000, 680));
-    // A mappasor az eszköztár, az Albumok szakasz, a Projektek és a Mappák fejléc alatt kezdődik.
-    assert_eq!(*mappas.get_pixel(5, 184), Rgb([37, 100, 139]));
+    // A mappasor az eszköztár, az Albumok szakasz (benne az üres albumlista 40 képpontos
+    // súgósorával, #967), a Projektek és a Mappák fejléc alatt kezdődik.
+    assert_eq!(*mappas.get_pixel(5, 224), Rgb([37, 100, 139]));
 
     keszit_kulon_szalon(KepernyokepCel {
         gyoker: keptar,
@@ -453,9 +455,9 @@ fn kozel(kep: &RgbImage, x: u32, y: u32, szin: Rgb<u8>) -> bool {
 }
 
 /// A fa első sorának teteje: a 29 képpontos menüsor, a 35 képpontos eszköztár, az Albumok szakasz
-/// (fejléc és a friss mintán a "Legutóbb frissítve" meg a "Csillagozott képek" sor), a Projektek
-/// (#738) és a Mappák fejléce (#362).
-const FA_TETEJE: u32 = 29 + 35 + 4 * 22 + 22;
+/// (fejléc, az üres albumlista 40 képpontos súgósora (#967), és a friss mintán a "Legutóbb
+/// frissítve" meg a "Csillagozott képek" sor), a Projektek (#738) és a Mappák fejléce (#362).
+const FA_TETEJE: u32 = 29 + 35 + 4 * 22 + 22 + 40;
 
 /// Van-e az oldalsáv `sor`-adik sorában, az `x0` oszloptól, a háttértől eltérő képpont.
 fn sorban_van_rajz(kep: &RgbImage, sor: u32, x0: u32) -> bool {
@@ -508,7 +510,8 @@ fn a_teljes_fa_kepernyokep_megjeleniti_a_fat_es_a_boritokat() -> Result<(), Stri
         gyorstar,
         kimenet: kimenet.clone(),
         szelesseg: 1000,
-        magassag: 680,
+        // a gép legfeljebb öt rendszermappájával együtt is a képtálca fölött érjen véget a fa
+        magassag: 720,
         aktiv_mappa: None,
         allapot: None,
         nezo_id: None,

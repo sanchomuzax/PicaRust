@@ -58,7 +58,10 @@ impl Kornyezet {
             fs::write(forras.join(".picasa.ini"), INI)?;
             kep(&forras.join("Al").join("c.jpg"))?;
             kep(&gyoker.join("Cél mappa").join("z.jpg"))?;
-            kep(&gyoker.join("Évek").join("2024").join("x.jpg"))
+            kep(&gyoker.join("Évek").join("2024").join("x.jpg"))?;
+            Ok(crate::athelyezes::tesztek::datumozas_utvonal_szerint(
+                gyoker,
+            )?)
         })
     }
 
@@ -118,7 +121,8 @@ impl Kornyezet {
 
     /// Valódi kattintás a menüsor Mappa címére.
     pub(in crate::felulet) fn mappa_menu(&mut self) {
-        self.p.menupontok.borrow_mut().clear();
+        // a főmenü címei egyszer jelentenek, a helyük marad
+        self.p.menupontok.borrow_mut().retain(|m| m.0 == -1);
         self.p.kattint(self.cim.0, self.cim.1, &[]);
         self.p.menut_rajzol();
     }
@@ -144,6 +148,8 @@ impl Kornyezet {
     /// Az ütemeket futtatja, amíg a feltétel teljesül (legfeljebb 5 mp).
     pub(in crate::felulet) fn var(&mut self, mit: &str, kesz: impl Fn(&Self) -> bool) -> Eredmeny {
         for _ in 0..500 {
+            // a törlés a Slint időzítőjén át jelez
+            slint::platform::update_timers_and_animations();
             self.p.kezelo.utem(&self.p.app);
             if kesz(self) {
                 return Ok(());
@@ -203,7 +209,7 @@ impl Kornyezet {
 
     pub(in crate::felulet) fn jobb_kattintas_a_soron(&mut self, ut: &Path) -> Eredmeny {
         let y = self.sor_kozepe(ut)?;
-        self.p.menupontok.borrow_mut().clear();
+        self.p.menupontok.borrow_mut().retain(|m| m.0 == -1);
         let hely = LogicalPosition::new(80.0, y);
         let ablak = self.p.app.window();
         ablak.dispatch_event(WindowEvent::PointerMoved { position: hely });

@@ -4,7 +4,7 @@ hibasav|serult_megnyitas|False
 modalis|serult_megnyitas|
 ini|serult_megnyitas|-
 listaban|serult_forgatas|a.jpg,b.jpg,c.jpg,s.jpg
-betoltes_utan|serult_forgatas|brokenPhotoDialog
+betoltes_utan|serult_forgatas|
 hibasav|serult_forgatas|False
 modalis|serult_forgatas|
 ini|serult_forgatas|[s.jpg]\r\nrotate=rotate(1)\r\nbackuphash=X\r\n
@@ -14,7 +14,7 @@ hibasav|serult_tukrozes|False
 modalis|serult_tukrozes|
 ini|serult_tukrozes|[s.jpg]\r\nflipped=flipped(1)\r\n
 listaban|serult_csillag|a.jpg,b.jpg,c.jpg,s.jpg
-betoltes_utan|serult_csillag|brokenPhotoDialog
+betoltes_utan|serult_csillag|
 hibasav|serult_csillag|False
 modalis|serult_csillag|
 ini|serult_csillag|[s.jpg]\r\nstar=yes\r\n

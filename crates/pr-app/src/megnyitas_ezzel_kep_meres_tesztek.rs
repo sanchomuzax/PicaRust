@@ -401,11 +401,28 @@ fn a_megnyitas_ezzel_almenu_kepe_a_mert_hataron_belul_marad() -> Result<(), Stri
         almenu.elteres.eltero_pixel,
         almenu.elteres.osszes_pixel
     ))?;
+    let almenu_szoveg_rust =
+        imageops::crop_imm(&rust, almenu_hely.0 + 7, almenu_hely.1 + 10, 75, 72).to_image();
+    let almenu_szoveg_py = imageops::crop_imm(&py_almenu, 7, 10, 75, 72).to_image();
+    let almenu_szoveg = kepek_osszevetese(&almenu_szoveg_rust, &almenu_szoveg_py, KUSZOB)?;
+    kiir(&format!(
+        "FELULETHUSEG: tarsitas-almenu-szoveg terulet={},{},75x72 kuszob={KUSZOB} eltero={}/{}",
+        almenu_hely.0 + 7,
+        almenu_hely.1 + 10,
+        almenu_szoveg.eltero_pixel,
+        almenu_szoveg.osszes_pixel
+    ))?;
     kiir(&format!(
         "FELULETHUSEG: tarsitas-almenu kuszob={KUSZOB} eltero={eltero}/{osszes} {maszkolt_jelzes}"
     ))?;
 
     assert!(osszes > 0, "üres összevetés");
+    assert!(
+        almenu_szoveg.eltero_pixel * 100 <= almenu_szoveg.osszes_pixel * HATAR_SZAZALEK,
+        "a Társítás almenü szövegterülete az {HATAR_SZAZALEK}% fölé nőtt: {}/{}",
+        almenu_szoveg.eltero_pixel,
+        almenu_szoveg.osszes_pixel
+    );
     assert!(
         menu.maszkolt_pixel * 100 <= menu_nyers.elteres.osszes_pixel * MASZK_LEGFELJEBB_SZAZALEK,
         "a maszk a menü {MASZK_LEGFELJEBB_SZAZALEK}%-ánál többet takar: {}/{}",

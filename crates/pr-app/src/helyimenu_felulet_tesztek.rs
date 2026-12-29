@@ -640,7 +640,7 @@ fn a_kepernyokep_a_helyi_menut_nyitva_rajzolja() -> Result<(), String> {
     // a második mappasor magasságában
     let keret = image::Rgb([0xa7, 0xa7, 0xa7]);
     assert_eq!(*kepek[0].get_pixel(310, 300), keret);
-    assert_eq!(*kepek[1].get_pixel(60, 200), keret);
+    assert_eq!(*kepek[1].get_pixel(60, 240), keret);
     // a mappamenü nem az Albumok szakaszon nyílik, hanem lejjebb, a mappasorok között
     assert_ne!(*kepek[1].get_pixel(60, 100), keret);
     assert_ne!(*kepek[1].get_pixel(310, 300), keret);
@@ -703,6 +703,8 @@ fn album_nezetben_a_kep_menuje_az_album_teteleit_mutatja_a_modell_szerint() -> R
 
 #[path = "helyimenu_mappa_szin_tesztek.rs"]
 mod mappa_szin;
+#[path = "helyimenu_szoveg_1086_tesztek.rs"]
+mod szoveg_1086;
 
 #[test]
 fn az_albumhoz_adas_es_kivetel_valodi_kattintassal_kerest_kuld() -> Result<(), String> {

@@ -107,6 +107,20 @@ impl Allapot {
         true
     }
 
+    /// Saját elrejtés (pl. sérült kép) azonnali átvezetése a rácsszűrőn (#987).
+    pub(crate) fn sajat_rejtett_hozzaad(&mut self, utak: &[PathBuf]) -> bool {
+        let mut valtozott = false;
+        for ut in utak {
+            valtozott |= self.szures.rejtettek.insert(ut.clone());
+            valtozott |= self.szures.sajat_rejtettek.insert(ut.clone());
+        }
+        if valtozott {
+            self.valtozat += 1;
+            self.elrendez();
+        }
+        valtozott
+    }
+
     pub(crate) fn rejtett_mappak_beallit(&mut self, mappak: HashSet<PathBuf>) {
         self.szures.rejtett_mappak = mappak;
     }

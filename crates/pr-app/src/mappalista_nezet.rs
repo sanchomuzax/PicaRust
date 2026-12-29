@@ -29,6 +29,8 @@ pub const KULCS_GYOKER: &str = "view/folderViewRoot";
 pub const KULCS_RENDEZES: &str = "view/paneSort";
 /// A fordított rendezési sorrend beállításkulcsa (`albumlistflip` megfelelője).
 pub const KULCS_FORDITOTT: &str = "view/paneSortReverse";
+/// A Mappa menü legutóbbi változtatások szerinti rendezésének beállításkulcsa (#1066).
+pub const KULCS_MAPPA_RENDEZES: &str = "view/folderSort";
 
 /// A rendezés alapértelmezett szempontja (`datesort = 0`, dátum).
 pub const ALAP_RENDEZES: &str = "date";
@@ -161,6 +163,8 @@ pub enum MenuTetel {
     SortBySize,
     SortByName,
     SortReverse,
+    /// A Mappa ▸ Rendezés ▸ Legutóbbi változtatások kapcsolója (#1066).
+    SortByChanged,
     ShortcutDesktop,
     ShortcutMyDocuments,
     ShortcutMyPictures,
@@ -169,7 +173,7 @@ pub enum MenuTetel {
     SimplifiedTreeView,
 }
 
-const MENU_AZONOSITOK: [(MenuTetel, &str, Option<&str>); 13] = [
+const MENU_AZONOSITOK: [(MenuTetel, &str, Option<&str>); 14] = [
     (MenuTetel::FlatFolderView, "menuViewFlatFolderView", None),
     (MenuTetel::TreeView, "menuViewTreeView", None),
     (
@@ -197,6 +201,7 @@ const MENU_AZONOSITOK: [(MenuTetel, &str, Option<&str>); 13] = [
         "menuViewSortReverse",
         Some("re-verse-sort"),
     ),
+    (MenuTetel::SortByChanged, "menuFolderSortByChanged", None),
     (
         MenuTetel::ShortcutDesktop,
         "menuViewShortcutDesktop",
@@ -294,6 +299,7 @@ pub struct TaroltBeallitas<'a> {
     pub gyoker: Option<&'a str>,
     pub rendezes: Option<&'a str>,
     pub forditott: Option<&'a str>,
+    pub mappa_rendezes: Option<&'a str>,
 }
 
 /// A tárolóba kiírandó érték (`QSettings.setValue` típusai).
@@ -335,6 +341,7 @@ pub struct MappalistaNezetAllapot {
     rendszer_gyoker: Option<RendszerGyoker>,
     nyers_rendezes: String,
     forditott: bool,
+    nyers_mappa_rendezes: String,
 }
 
 impl MappalistaNezetAllapot {
@@ -352,6 +359,7 @@ impl MappalistaNezetAllapot {
             rendszer_gyoker,
             nyers_rendezes: tarolt.rendezes.unwrap_or(ALAP_RENDEZES).to_owned(),
             forditott: tarolt.forditott.is_some_and(olvas_rendezes_forditott),
+            nyers_mappa_rendezes: tarolt.mappa_rendezes.unwrap_or(ALAP_RENDEZES).to_owned(),
         }
     }
 
@@ -417,6 +425,21 @@ impl MappalistaNezetAllapot {
         self.forditott
     }
 
+    /// Igaz, ha a rács mappái a legutóbbi változtatás szerint állnak (#1066).
+    pub fn legutobbi_valtoztatasok(&self) -> bool {
+        self.nyers_mappa_rendezes == "changed"
+    }
+
+    /// A rács mappablokkjainak rendezési módja és iránya (#1066): a legutóbbi
+    /// változtatások módja a hasáb rendezésétől eltér, különben az érvényes.
+    pub fn racs_rendezes(&self) -> (&str, bool) {
+        if self.legutobbi_valtoztatasok() {
+            ("changed", false)
+        } else {
+            (&self.nyers_rendezes, self.forditott)
+        }
+    }
+
     /// A hasáb fejlécfelirata (`Default View`, `My Computer`, vagy a feloldott mappa alapneve).
     pub fn fejlec_felirat(&self, mappak: &RendszerMappak) -> String {
         match self.gyoker_token() {
@@ -461,6 +484,7 @@ impl MappalistaNezetAllapot {
             MenuTetel::SortBySize => self.nyers_rendezes == "size",
             MenuTetel::SortByName => self.nyers_rendezes == "name",
             MenuTetel::SortReverse => self.forditott,
+            MenuTetel::SortByChanged => self.legutobbi_valtoztatasok(),
             MenuTetel::ShortcutDesktop => gyoker == GyokerToken::Desktop,
             MenuTetel::ShortcutMyDocuments => gyoker == GyokerToken::MyDocs,
             MenuTetel::ShortcutMyPictures => gyoker == GyokerToken::MyPics,
@@ -485,25 +509,21 @@ impl MappalistaNezetAllapot {
         }
     }
 
-    /// A hat beállításkulcs aktuális tárolandó értéke.
-    pub fn tarolt_kulcs_ertekek(&self) -> [(&'static str, TaroltErtek); 6] {
-        let gyoker_szoveg = self
-            .rendszer_gyoker
-            .map_or("", RendszerGyoker::as_str)
-            .to_owned();
+    /// A hét beállításkulcs aktuális tárolandó értéke.
+    pub fn tarolt_kulcs_ertekek(&self) -> [(&'static str, TaroltErtek); 7] {
+        use TaroltErtek::{Logikai, Szoveg};
+        let gyoker = self.rendszer_gyoker.map_or("", RendszerGyoker::as_str);
         [
-            (KULCS_FA_NEZET, TaroltErtek::Logikai(self.fa_nezet)),
+            (KULCS_FA_NEZET, Logikai(self.fa_nezet)),
+            (KULCS_EGYSZERUSITETT, Logikai(self.egyszerusitett)),
+            (KULCS_BELYEGKEPEK, Logikai(self.belyegkepek)),
+            (KULCS_GYOKER, Szoveg(gyoker.to_owned())),
+            (KULCS_RENDEZES, Szoveg(self.nyers_rendezes.clone())),
+            (KULCS_FORDITOTT, Logikai(self.forditott)),
             (
-                KULCS_EGYSZERUSITETT,
-                TaroltErtek::Logikai(self.egyszerusitett),
+                KULCS_MAPPA_RENDEZES,
+                Szoveg(self.nyers_mappa_rendezes.clone()),
             ),
-            (KULCS_BELYEGKEPEK, TaroltErtek::Logikai(self.belyegkepek)),
-            (KULCS_GYOKER, TaroltErtek::Szoveg(gyoker_szoveg)),
-            (
-                KULCS_RENDEZES,
-                TaroltErtek::Szoveg(self.nyers_rendezes.clone()),
-            ),
-            (KULCS_FORDITOTT, TaroltErtek::Logikai(self.forditott)),
         ]
     }
 
@@ -561,10 +581,29 @@ impl MappalistaNezetAllapot {
             return (false, Vec::new());
         }
         self.nyers_rendezes = mod_nev.to_owned();
-        (
-            true,
-            vec![(KULCS_RENDEZES, TaroltErtek::Szoveg(mod_nev.to_owned()))],
-        )
+        let mut valtozasok = vec![(KULCS_RENDEZES, TaroltErtek::Szoveg(mod_nev.to_owned()))];
+        // a hasáb rendezésének választása kikapcsolja a legutóbbi változtatásokat (#1066)
+        if self.legutobbi_valtoztatasok() {
+            self.nyers_mappa_rendezes = ALAP_RENDEZES.to_owned();
+            valtozasok.push((
+                KULCS_MAPPA_RENDEZES,
+                TaroltErtek::Szoveg(ALAP_RENDEZES.to_owned()),
+            ));
+        }
+        (true, valtozasok)
+    }
+
+    /// Átbillenti a legutóbbi változtatások szerinti rendezést (#1066).
+    pub fn kapcsol_legutobbi_valtoztatasokat(&mut self) -> Vec<(&'static str, TaroltErtek)> {
+        self.nyers_mappa_rendezes = if self.legutobbi_valtoztatasok() {
+            ALAP_RENDEZES.to_owned()
+        } else {
+            "changed".to_owned()
+        };
+        vec![(
+            KULCS_MAPPA_RENDEZES,
+            TaroltErtek::Szoveg(self.nyers_mappa_rendezes.clone()),
+        )]
     }
 
     /// Átbillenti a fordított sorrendet (`togglePaneSortReverse`).
@@ -603,26 +642,12 @@ impl MappalistaNezetAllapot {
                 }
                 (Some(ut), valtozasok)
             }
-            GyokerToken::Flat => {
+            GyokerToken::Flat | GyokerToken::All | GyokerToken::Watched => {
                 if let Some(torles) = self.rendszer_gyokeret_allit(None) {
                     valtozasok.push(torles);
                 }
-                valtozasok.extend(self.allit_fa_nezet(false));
-                (None, valtozasok)
-            }
-            GyokerToken::All => {
-                if let Some(torles) = self.rendszer_gyokeret_allit(None) {
-                    valtozasok.push(torles);
-                }
-                valtozasok.extend(self.allit_fa_nezet(true));
-                (None, valtozasok)
-            }
-            GyokerToken::Watched => {
-                if let Some(torles) = self.rendszer_gyokeret_allit(None) {
-                    valtozasok.push(torles);
-                }
-                valtozasok.extend(self.allit_fa_nezet(true));
-                if !self.egyszerusitett {
+                valtozasok.extend(self.allit_fa_nezet(gyoker != GyokerToken::Flat));
+                if gyoker == GyokerToken::Watched && !self.egyszerusitett {
                     valtozasok.extend(self.allit_egyszerusitett(true));
                 }
                 (None, valtozasok)
@@ -636,35 +661,17 @@ impl MappalistaNezetAllapot {
         tetel: MenuTetel,
         mappak: &RendszerMappak,
     ) -> ValasztasEredmeny {
-        match tetel {
-            MenuTetel::FlatFolderView => ValasztasEredmeny {
-                felfedendo_ut: None,
-                tarolt_valtozasok: self.allit_fa_nezet(false),
-            },
-            MenuTetel::TreeView => ValasztasEredmeny {
-                felfedendo_ut: None,
-                tarolt_valtozasok: self.allit_fa_nezet(true),
-            },
-            MenuTetel::SortByDate => ValasztasEredmeny {
-                felfedendo_ut: None,
-                tarolt_valtozasok: self.valaszt_rendezest("date").1,
-            },
-            MenuTetel::SortByRecent => ValasztasEredmeny {
-                felfedendo_ut: None,
-                tarolt_valtozasok: self.valaszt_rendezest("changed").1,
-            },
-            MenuTetel::SortBySize => ValasztasEredmeny {
-                felfedendo_ut: None,
-                tarolt_valtozasok: self.valaszt_rendezest("size").1,
-            },
-            MenuTetel::SortByName => ValasztasEredmeny {
-                felfedendo_ut: None,
-                tarolt_valtozasok: self.valaszt_rendezest("name").1,
-            },
-            MenuTetel::SortReverse => ValasztasEredmeny {
-                felfedendo_ut: None,
-                tarolt_valtozasok: self.kapcsol_forditottat(),
-            },
+        let tarolt = match tetel {
+            MenuTetel::FlatFolderView => self.allit_fa_nezet(false),
+            MenuTetel::TreeView => self.allit_fa_nezet(true),
+            MenuTetel::SortByDate => self.valaszt_rendezest("date").1,
+            MenuTetel::SortByRecent => self.valaszt_rendezest("changed").1,
+            MenuTetel::SortBySize => self.valaszt_rendezest("size").1,
+            MenuTetel::SortByName => self.valaszt_rendezest("name").1,
+            MenuTetel::SortReverse => self.kapcsol_forditottat(),
+            MenuTetel::SortByChanged => self.kapcsol_legutobbi_valtoztatasokat(),
+            MenuTetel::AlbumThumbnails => self.kapcsol_belyegkepeket(),
+            MenuTetel::SimplifiedTreeView => self.kapcsol_egyszerusitettet(),
             MenuTetel::ShortcutDesktop
             | MenuTetel::ShortcutMyDocuments
             | MenuTetel::ShortcutMyPictures
@@ -676,19 +683,15 @@ impl MappalistaNezetAllapot {
                     _ => "all",
                 };
                 let (felfedendo_ut, tarolt_valtozasok) = self.valaszt_gyokeret(token, mappak);
-                ValasztasEredmeny {
+                return ValasztasEredmeny {
                     felfedendo_ut,
                     tarolt_valtozasok,
-                }
+                };
             }
-            MenuTetel::AlbumThumbnails => ValasztasEredmeny {
-                felfedendo_ut: None,
-                tarolt_valtozasok: self.kapcsol_belyegkepeket(),
-            },
-            MenuTetel::SimplifiedTreeView => ValasztasEredmeny {
-                felfedendo_ut: None,
-                tarolt_valtozasok: self.kapcsol_egyszerusitettet(),
-            },
+        };
+        ValasztasEredmeny {
+            felfedendo_ut: None,
+            tarolt_valtozasok: tarolt,
         }
     }
 

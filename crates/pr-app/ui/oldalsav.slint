@@ -7,6 +7,7 @@ import { GyujtemenyAllapot } from "gyujtemeny.slint";
 import { AthelyezesAllapot } from "athelyezes.slint";
 import { ProjektekSzakasz, EgyebekSzakasz, ProjektAllapot, ExportaltMappa } from "projektek.slint";
 import { GorgoAllando } from "racs.slint";
+import { KeptalcaAllapot } from "talca.slint";
 
 export { AlbumElem, ProjektAllapot, ExportaltMappa }
 
@@ -42,6 +43,7 @@ export struct NezetMenuAllapot {
     sort_size_pipa: bool,
     sort_name_pipa: bool,
     sort_reverse_pipa: bool,
+    legutobbi_pipa: bool,
     shortcut_desktop_pipa: bool,
     shortcut_desktop_aktiv: bool,
     shortcut_mydocs_pipa: bool,
@@ -154,6 +156,7 @@ export component Oldalsav inherits Rectangle {
     in-out property <length> gorgetes <=> mappalista.viewport-y;
     in-out property <length> albumlista-gorgetes <=> albumok-szakasz.gorgetes;
     out property <length> albumlista-magassag: albumok-szakasz.lista-magassag;
+    out property <length> uj-album-magassag: albumok-szakasz.uj-album-magassag;
     // a Mappák lista rendelkezésére álló hely (a görgetés ezzel számol)
     out property <length> lista-magassag: root.lista-hely;
     out property <length> mappak-teteje: albumok-szakasz.height + projektek.height;
@@ -192,6 +195,7 @@ export component Oldalsav inherits Rectangle {
         albumok: root.albumok;
         aktiv-album: root.aktiv-album;
         csukva: root.albumok-csukva;
+        van-sajat-album: KeptalcaAllapot.van-sajat-album;
         // nyitott Mappák mellett a két lista felezi a helyet, csukottnál az albumoké mind
         max-lista-magassag: max(0px, root.mappak-csukva && root.mappak.length == 0
             ? root.height - 66px - root.projekt-fejlec

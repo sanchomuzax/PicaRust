@@ -11,6 +11,7 @@ use pr_scan::Lathatosag;
 pub(crate) fn indulo_beallitas(gyorstar: &Path, gyoker: &Path) -> InduloBeallitas {
     let scanlista = beallitas_tar::scanlista_beolvas(gyorstar);
     let figyelt_gyokerek = beallitas_tar::figyelt_gyokerek_beolvas(gyorstar, gyoker);
+    let (ido, tavolsag) = crate::nezo_dupla_ido::rendszer_par_hataridovel();
     InduloBeallitas {
         tarolt: beallitas_tar::beolvas(gyorstar),
         rendszer_mappak: beallitas_tar::rendszermappak_feloldasa(),
@@ -18,7 +19,8 @@ pub(crate) fn indulo_beallitas(gyorstar: &Path, gyoker: &Path) -> InduloBeallita
         befoglalo_gyokerek: befoglalo_gyokerek(gyoker, &figyelt_gyokerek, &scanlista),
         figyelt_gyokerek,
         kizart_gyokerek: feloldott_kizarasok(&scanlista.excluded),
-        dupla_kattintas_ms: crate::nezo_dupla_ido::rendszer_ido_hataridovel(),
+        dupla_kattintas_ms: ido,
+        dupla_kattintas_tavolsag: tavolsag,
     }
 }
 

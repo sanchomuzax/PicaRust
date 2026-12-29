@@ -346,6 +346,13 @@ fn kattintas_es_billentyuk_magassagon(magassag: u32) -> Eredmeny {
             &format!("vezerles-{magassag}"),
             magassag,
             &[
+                // a mappa dátuma újabb a c.jpg felvételénél (2022.06.01.), így a PicasaPy
+                // dátum szerinti rendezésében is ez a mappa az első (#1112)
+                (
+                    "2022-elso",
+                    ".picasa.ini",
+                    b"[Picasa]\r\ndate=44757.000000\r\n",
+                ),
                 ("2022-elso", "a.jpg", &jpg1),
                 ("2022-elso", "b.png", &png),
                 ("2023-masodik", "c.jpg", &jpg2),
