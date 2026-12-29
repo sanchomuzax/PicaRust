@@ -67,9 +67,9 @@ mod pmp_wordhash;
 mod schema;
 pub mod szerkesztes_naplo;
 mod szin_gyorsitar;
+pub mod tomorit;
 #[cfg(test)]
 mod szintokenek_tesztek;
-
 pub use albumok::{
     album_mappa_adatok_mappakbol, IndexAlbumDefinicio, IndexAlbumFotoAdat, IndexAlbumMappaAdat,
     IndexUresAlbum,
