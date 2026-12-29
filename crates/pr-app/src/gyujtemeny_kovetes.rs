@@ -7,7 +7,6 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use pr_index::mappa_rendezes::MappaRendezesiSor;
-use pr_ini::folder_category::HIDDEN_FOLDERS_CATEGORY;
 
 use super::iro::Besorolva;
 use super::OldalsavKezelo;
@@ -46,9 +45,10 @@ impl Kovetes {
     pub(super) fn iras_kesz(&mut self, eredmeny: &Besorolva) -> Option<MappaKategoriak> {
         self.fuggoben = self.fuggoben.saturating_sub(1);
         // az írási hibás rejtés is a mi besorolásunk: korábbi olvasás nem írhatja felül (#942)
-        let rejtes = eredmeny.kategoria.as_deref() == Some(HIDDEN_FOLDERS_CATEGORY);
+        let rejtes = (eredmeny.kategoria.as_deref()).is_some_and(rejtett_besorolas);
+        // más besorolás vége a közben kért elrejtés jelét nem veheti le
         let kesz = eredmeny.sikeres.iter().chain(&eredmeny.rejtve_maradt);
-        for ut in kesz.chain(&eredmeny.sikertelen) {
+        for ut in kesz.chain(&eredmeny.sikertelen).filter(|_| rejtes) {
             self.rejtes_alatt.remove(Path::new(ut));
         }
         let sikertelen_rejtes = eredmeny.sikertelen.iter().filter(|_| rejtes);
@@ -229,6 +229,8 @@ impl super::super::super::Kezelo {
 
 #[cfg(test)]
 mod tesztek {
+    use pr_ini::folder_category::HIDDEN_FOLDERS_CATEGORY;
+
     use super::*;
 
     fn sor(ut: &str, kategoria: Option<&str>) -> MappaRendezesiSor {
