@@ -16,7 +16,7 @@ use slint::{ComponentHandle, SharedString};
 
 use self::hattermunka::{Hatterjelzo, MunkaHelyzet};
 use super::Kezelo;
-use crate::felulet_generalt::KeresoAllapot;
+use crate::felulet_generalt::{KeptalcaAllapot, KeresoAllapot};
 use crate::idobelyeg::NaptariNap;
 use crate::munkasok::{AllapotAdatok, Foto};
 use crate::racsmodell::Allapot;
@@ -315,6 +315,24 @@ pub(super) fn kepek_szovege<'a>(
     )
 }
 
+/// A PicasaPy `trayInfo()` szövege a képtálca tartalmából, a rács kijelölésétől függetlenül.
+pub(crate) fn talca_info(fotok: &[(Foto, Option<AllapotAdat>)]) -> String {
+    match fotok {
+        [] => String::new(),
+        [(foto, adat)] => egy_kep_szovege(adat.as_ref(), foto),
+        _ => {
+            let adatok: AllapotAdatok = fotok
+                .iter()
+                .filter_map(|(foto, adat)| {
+                    adat.clone()
+                        .map(|adat| (foto.ut.as_os_str().to_os_string(), adat))
+                })
+                .collect();
+            kepek_szovege(&adatok, fotok.iter().map(|(foto, _)| foto))
+        }
+    }
+}
+
 /// Egyetlen kijelölt kép sora, a PicasaPy `app/formatting_info.py` `photo_info_text`
 /// függvénye szerint (hívója a `controller_content_info_mixin.photoInfo`; a `TrayInfoBar.qml`
 /// pontosan egy kijelölt képnél ezt írja a `status_text` helyett): név, dátum, tárolt
@@ -512,6 +530,11 @@ fn allapotsor_szovege(
     if app.get_nezo_nyitva() && app.get_nezo_rovid_allapot() {
         return nezo_rovid_szoveg(allapot);
     }
+    // a nézőn kívül a tálca az elsődleges forrás (PicasaPy `trayInfoText`); üres tálcánál marad a mai
+    let talca = app.global::<KeptalcaAllapot>().get_info();
+    if !app.get_nezo_nyitva() && !talca.is_empty() {
+        return talca.into();
+    }
     kepadatok()
 }
 
@@ -555,7 +578,7 @@ const FRISSITES: Duration = Duration::from_millis(500);
 type Nyom = (f32, f32, SharedString);
 
 /// Az állapotsor gyors reagálású állapotjelzői: kollázs, néző, rövid alak, nézett kép.
-type AllapotJelzo = (bool, bool, bool, Option<usize>);
+type AllapotJelzo = (bool, bool, bool, Option<usize>, SharedString);
 
 /// Az állapotsor saját állapota a kezelőben.
 #[derive(Default)]
@@ -616,6 +639,7 @@ impl Kezelo {
             app.get_nezo_nyitva(),
             app.get_nezo_rovid_allapot(),
             self.allapot.borrow().nezo_horgony(),
+            app.global::<KeptalcaAllapot>().get_info(),
         );
         let hely = allapotsor_hely(app);
         let meret_valtozott = self
@@ -679,6 +703,7 @@ impl Kezelo {
                 self.modell.sor_valtozott(sor);
             }
             self.sav.tartalom.take();
+            crate::keptalca::felulet::adatok_frissultek(app);
         }
         self.allapotsor(app);
     }

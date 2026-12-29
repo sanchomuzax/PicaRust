@@ -6,6 +6,11 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.136.0] - 2026-12-28
+
+- A képtálca felső csillaggombja a fókuszban lévő, a nézőben a látott kép csillagát mutatja és váltja, a kék infósáv a tálca képeiről ír, és az üres albumlista súgójára ejtett képekből új album készül (#967).
+- A mappa áthelyezése közben kért mappaáthelyezés, átnevezés, export, új mappa, törlés, import, mappatörlés, eltávolítás, beillesztés, tálcás húzás és tálcás új album sorba áll, és az áthelyezés után indul, ahogy a PicasaPy. (#1056)
+
 ## [0.135.0] - 2026-12-28
 
 - A ki nem írt `.picasa.ini` miatt függőben rejtett mappa újraindítás után a rács mappafejlécének menüjében is megjeleníthető (#942)

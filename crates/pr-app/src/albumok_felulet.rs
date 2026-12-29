@@ -16,6 +16,7 @@ use crate::album_nezet::FelretettKonyvtar;
 use crate::albumlista::{self, AlbumLista, AlbumSor, AlbumSorTipus};
 use crate::albumok_olvasas::AlbumForras;
 use crate::felulet::{oldalsav_felulet::OldalsavKezelo, racs_felulet::FeluletiEsemeny};
+use crate::felulet_generalt::KeptalcaAllapot;
 use crate::kijeloles::Kijeloles;
 use crate::munkasok::Mappa;
 use crate::racsmodell::{Allapot, RacsModell};
@@ -59,6 +60,12 @@ impl AlbumokKezelo {
             self.aktiv_token.as_deref().unwrap_or(""),
         ));
         app.set_albumok_csukva(self.csukva);
+        app.global::<KeptalcaAllapot>().set_van_sajat_album(
+            self.albumlista
+                .albumok()
+                .iter()
+                .any(|sor| sor.tipus() == AlbumSorTipus::Felhasznaloi),
+        );
     }
 
     fn slint_elemek(&self) -> Vec<AlbumElem> {

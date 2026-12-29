@@ -10,7 +10,130 @@ fn felulirt_kep(mappa: &Path, naplo_ut: &Path) -> Result<PathBuf, String> {
     std::fs::write(&foto, b"kep").map_err(hiba)?;
     naplo_tar::rogzit(naplo_ut, &foto, "bw=1;", &most()).map_err(hiba)?;
     std::fs::write(&ini, "[a.jpg]\r\nstar=yes\r\n").map_err(hiba)?;
+    // régóta mozdulatlan fájl: a nézetváltás azonnal vizsgálja
+    let regen = SystemTime::now() - Duration::from_secs(5);
+    let fajl = std::fs::File::options().write(true).open(&ini);
+    fajl.and_then(|f| f.set_modified(regen)).map_err(hiba)?;
     Ok(foto)
+}
+
+#[test]
+fn a_folyamatosan_irt_ini_30_masodperc_utan_vizsgalatra_kerul_931() -> Result<(), String> {
+    let hiba = |h: std::io::Error| h.to_string();
+    let hely = std::env::temp_dir().join(format!("pr-figyelmezteto-surun-{}", std::process::id()));
+    let naplo_ut = hely.join(NAPLO_FAJL);
+    let mappa = hely.join("mappa");
+    std::fs::create_dir_all(&mappa).map_err(hiba)?;
+    naplo_tar::rogzit(&naplo_ut, &mappa.join("a.jpg"), "bw=1;", &most()).map_err(hiba)?;
+    let (valasz_ki, _valasz) = mpsc::channel();
+    let mut szal = NaploSzal::uj(naplo_ut, valasz_ki);
+    szal.nezet = HashSet::from([mappa.clone()]);
+    let kezdes = Instant::now();
+    let mut jelzesek = Vec::new();
+    // fél másodpercenként új tartalom: a fájl sosem mozdulatlan
+    for lepes in 0..=122_u64 {
+        let tartalom = "x".repeat(usize::try_from(lepes).unwrap_or_default() + 1);
+        std::fs::write(mappa.join(".picasa.ini"), tartalom).map_err(hiba)?;
+        let ido = lepes * 500;
+        if !szal
+            .valtozott_mappak(kezdes + Duration::from_millis(ido))
+            .is_empty()
+        {
+            jelzesek.push(ido);
+        }
+    }
+    let _ = std::fs::remove_dir_all(&hely);
+    assert_eq!(jelzesek, [30_000, 60_500]);
+    Ok(())
+}
+
+#[test]
+fn mappavaltaskor_a_felkesz_iras_nem_nyit_ablakot_931() -> Result<(), String> {
+    let hiba = |h: std::io::Error| h.to_string();
+    let hely =
+        std::env::temp_dir().join(format!("pr-figyelmezteto-felkesz-{}", std::process::id()));
+    let naplo_ut = hely.join(NAPLO_FAJL);
+    let mappa = hely.join("mappa");
+    std::fs::create_dir_all(&mappa).map_err(hiba)?;
+    let (foto, ini) = (mappa.join("a.jpg"), mappa.join(".picasa.ini"));
+    std::fs::write(&foto, b"kep").map_err(hiba)?;
+    naplo_tar::rogzit(&naplo_ut, &foto, "bw=1;", &most()).map_err(hiba)?;
+    // a másik program még írja: a `filters=` sor hiányzik
+    std::fs::write(&ini, "[a.jpg]\r\n").map_err(hiba)?;
+    let irva = std::fs::metadata(&ini)
+        .and_then(|adat| adat.modified())
+        .map_err(hiba)?;
+    let (valasz_ki, valasz) = mpsc::channel();
+    let mut szal = NaploSzal::uj(naplo_ut, valasz_ki);
+    let kepek = HashSet::from([foto]);
+
+    szal.uj_nezet(kepek.clone(), irva + Duration::from_millis(200));
+    let azonnal = valasz.try_iter().count();
+    std::fs::write(&ini, "[a.jpg]\r\nfilters=bw=1;\r\n").map_err(hiba)?;
+    let kezdes = Instant::now();
+    let _ = szal.valtozott_mappak(kezdes);
+    let keszen = szal.valtozott_mappak(kezdes + MOZDULATLAN);
+    szal.vizsgal(&keszen);
+    let a_vegen = valasz.try_iter().count();
+
+    // a régóta mozdulatlan, valóban felülírt ini a mappaváltáskor azonnal szól
+    std::fs::write(&ini, "[a.jpg]\r\nstar=yes\r\n").map_err(hiba)?;
+    szal.uj_nezet(kepek, SystemTime::now() + Duration::from_secs(5));
+    let regi = valasz.try_iter().count();
+    let _ = std::fs::remove_dir_all(&hely);
+    assert_eq!((azonnal, a_vegen, regi), (0, 0, 1));
+    assert_eq!(
+        keszen,
+        HashSet::from([mappa]),
+        "a halasztott mappa sorra kerül"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_surun_erkezo_nezetvaltasok_mellett_is_jelez_a_figyelo_931() -> Result<(), String> {
+    let hely = std::env::temp_dir().join(format!("pr-figyelmezteto-surgos-{}", std::process::id()));
+    let naplo_ut = hely.join(NAPLO_FAJL);
+    let foto = felulirt_kep(&hely.join("mappa"), &naplo_ut)?;
+    // a jövőbe állított ini sosem mozdulatlan: a nézetváltás nem vizsgálja, csak a figyelés
+    std::fs::File::options()
+        .write(true)
+        .open(foto.with_file_name(".picasa.ini"))
+        .and_then(|fajl| fajl.set_modified(SystemTime::now() + Duration::from_secs(3600)))
+        .map_err(|h| h.to_string())?;
+    let (valasz_ki, valasz) = mpsc::channel();
+    let (keres, be) = mpsc::channel();
+    let szal = NaploSzal::uj(naplo_ut, valasz_ki);
+    let futo = std::thread::spawn(move || szal.fut(be));
+    // 20 ezredmásodpercenként új kérés: két kérés között sosincs csend a figyelés üteméig
+    let vege = Instant::now() + Duration::from_secs(20);
+    let mut jelzett = false;
+    while !jelzett && Instant::now() < vege {
+        keres
+            .send(Keres::Vizsgalat(HashSet::from([foto.clone()])))
+            .map_err(|h| h.to_string())?;
+        std::thread::sleep(Duration::from_millis(20));
+        jelzett = valasz.try_iter().next().is_some();
+    }
+    drop(keres);
+    futo.join().map_err(|_| "a szál pánikolt".to_owned())?;
+    let _ = std::fs::remove_dir_all(&hely);
+    assert!(jelzett, "a felülírás jelzése elmaradt");
+    Ok(())
+}
+
+#[test]
+fn a_rendszerhiba_a_picasapy_alakjaban_latszik_931() {
+    let cimke = if cfg!(windows) { "WinError" } else { "Errno" };
+    let teljes = std::io::Error::from_raw_os_error(21).to_string();
+    let ok = teljes.trim_end_matches(" (os error 21)");
+    let ut = Path::new("kepek").join(".picasa.ini");
+    assert_eq!(
+        rendszerhiba_alakja(&teljes, &ut),
+        format!("[{cimke} 21] {ok}: '{}'", ut.display())
+    );
+    let sajat = "a .picasa.ini fájl megváltozott (os error nincs)";
+    assert_eq!(rendszerhiba_alakja(sajat, &ut), sajat);
 }
 
 #[test]

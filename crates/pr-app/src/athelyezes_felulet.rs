@@ -12,14 +12,13 @@ use slint::{ComponentHandle, SharedString};
 
 use crate::athelyezes::{self, Muveletek};
 use crate::fajlmuveletek::{
-    hiba_parbeszed, osszegzes, FajlmuveletBemenet, FajlmuveletFolyamat, InditasMod, KotegEredmeny,
-    MuveletFajta, ParbeszedAllapot, UtSzabaly, UtkozesHazirend, VegrehajtasiTerv,
+    osszegzes, FajlmuveletBemenet, FajlmuveletFolyamat, InditasMod, KotegEredmeny, MuveletFajta,
+    ParbeszedAllapot, UtSzabaly, UtkozesHazirend, VegrehajtasiTerv,
 };
 use crate::rendszer_vagolap::{Fajlok, RendszerAllapot};
 use crate::{AppWindow, AthelyezesAllapot, AthelyezesLap, HibasavAllapot, UjMappaAllapot};
 
 use super::racs_felulet::FeluletiEsemeny;
-
 #[path = "exportalas_felulet.rs"]
 mod export_felulet;
 #[path = "exportalas_beallitas.rs"]
@@ -41,14 +40,14 @@ pub(crate) mod mappa_felulet;
 mod tulajdonsag_ablak;
 #[path = "athelyezes_felulet_uj_mappa.rs"]
 mod uj_mappa_ablak;
+use uj_mappa_ablak::bezar;
 #[path = "athelyezes_vagolap.rs"]
 mod vagolap;
-pub(crate) use cel_sor::{album_a_pontban, cel_a_pontban};
+pub(crate) use cel_sor::{album_a_pontban, cel_a_pontban, uj_album_a_pontban};
 #[cfg(test)]
 use cel_sor::{sor_a_pontban, Hasab};
 use exportalas_beallitas::ExportBeallitasok;
 use feliratok::{halad_feliratok, megszakadt, szamlalo};
-
 /// A húzás és a párbeszédek visszahívásai; a döntés az eseménysorban születik, hogy a húzás
 /// előtti kattintás biztosan megelőzze.
 pub(super) fn bekot(app: &AppWindow, felulet_ki: &Sender<FeluletiEsemeny>) {
@@ -103,13 +102,11 @@ pub(super) fn bekot(app: &AppWindow, felulet_ki: &Sender<FeluletiEsemeny>) {
         let _ = ki.send(FeluletiEsemeny::RendszerVagolapKeres);
     });
 }
-
 /// A végrehajtó szál üzenetei.
 enum Jelentes {
     Halad(usize, usize, f64),
     Kesz(KotegEredmeny),
 }
-
 #[derive(Default)]
 enum Szakasz {
     #[default]
@@ -156,7 +153,6 @@ enum Szakasz {
     /// A Mappa tulajdonságai ablak (#968) a nyitástól a mentés végéig.
     Tulajdonsag(Box<tulajdonsag_ablak::Lepes>),
 }
-
 /// Az áthelyezés folyamata; egyszerre egy kérés fut.
 #[derive(Default)]
 pub(super) struct AthelyezesKezelo {
@@ -208,12 +204,19 @@ pub(super) struct AthelyezesKezelo {
     /// A mappaáthelyezés (#937) célválasztója; a próbák cserélik.
     mappa_valaszto: Option<crate::picasa_atvetel_felulet::MappaValaszto>,
     mappa_uzenetek: Option<Receiver<mappa_felulet::Uzenet>>,
+    varakozo: std::collections::VecDeque<FeluletiEsemeny>,
+    varakozo_fut: bool,
+    varakozo_latott: bool,
+    varakozo_torles_fut: bool,
+    varakozo_torles_var: bool,
+    varakozo_mappa_torles: Option<PathBuf>,
+    futo_mappa_torlesek: Vec<PathBuf>,
+    varakozo_racs: Option<(Vec<PathBuf>, Instant)>,
     mappa_mozgat: std::sync::Arc<std::sync::atomic::AtomicBool>, // túl van a célválasztón
     /// Az áthelyezés ellen védett mappák lekérdezése.
     vedett_betoltes: Option<Receiver<crate::athelyezes::mappa::vedett::Vedett>>,
     pub(super) irok: crate::mappa_muveletek::IroSzalak, // a kilépés megvárja (#942)
 }
-
 impl Drop for AthelyezesKezelo {
     /// Kilépéskor a folyamatban lévő áthelyezés és háttérkép befejeződik, nem szakad félbe.
     fn drop(&mut self) {
@@ -234,7 +237,6 @@ impl Drop for AthelyezesKezelo {
         }
     }
 }
-
 impl AthelyezesKezelo {
     /// A program kezelője: a célmappát a rendszer fájlkezelője nyitja meg.
     pub(super) fn valodi() -> Self {
@@ -246,7 +248,6 @@ impl AthelyezesKezelo {
         kezelo.vedettek_betoltese();
         kezelo
     }
-
     /// Új kérés a húzásból; a saját mappájára ejtett képekkel nincs teendő.
     pub(super) fn kerelem(&mut self, utak: Vec<PathBuf>, cel: PathBuf) {
         if !matches!(self.szakasz, Szakasz::Nyugalom) || utak.is_empty() {
@@ -254,7 +255,6 @@ impl AthelyezesKezelo {
         }
         self.elokeszit(utak, cel, InditasMod::MappabaAthelyezes, true);
     }
-
     /// A külön szálak eredménye itt érkezik meg. Az új album azonosítóját
     /// és nevét visszaadja, hogy a hívó megnyissa (#602). Ha az írás nem
     /// sikerül, hiba jelenik meg, és a nézet marad.
@@ -342,6 +342,9 @@ impl AthelyezesKezelo {
                         self.nezo_atnevezes = false;
                         self.nezo_elhagyva = false;
                     }
+                    for (regi, uj) in &eredmeny.parok {
+                        self.varakozokat_atir(regi, uj);
+                    }
                     self.kijeloles_celok = eredmeny.celok;
                     self.atadando_parok.clone_from(&eredmeny.parok);
                     self.atnevezes_parok = eredmeny.parok;
@@ -372,7 +375,6 @@ impl AthelyezesKezelo {
         }
         uj_album
     }
-
     /// Válasz a látszó párbeszédre.
     pub(super) fn valasz(&mut self, app: &AppWindow, kod: i32, gyorstar: Option<&Path>) {
         // hibás dátummal a tulajdonságok ablaka nyitva marad, a beírt mezők nem vesznek el
@@ -406,7 +408,6 @@ impl AthelyezesKezelo {
             egyeb => self.szakasz = egyeb,
         }
     }
-
     /// A modell állapotához tartozó párbeszéd, vagy a végrehajtás indítása.
     fn kovetkezo_lepes(&mut self, app: &AppWindow, folyamat: Box<FajlmuveletFolyamat>) {
         let felulet = app.global::<AthelyezesAllapot>();
@@ -430,7 +431,6 @@ impl AthelyezesKezelo {
             ParbeszedAllapot::Megszakitva => bezar(app),
         }
     }
-
     fn indit(&mut self, app: &AppWindow, terv: VegrehajtasiTerv) {
         let felulet = app.global::<AthelyezesAllapot>();
         let osszes = terv.lepesek.len();
@@ -481,7 +481,6 @@ impl AthelyezesKezelo {
             vagolaprol,
         };
     }
-
     fn haladas(&mut self, app: &AppWindow, szakasz: Szakasz) {
         let Szakasz::Vegrehajtas {
             jelentesek,
@@ -508,6 +507,14 @@ impl AthelyezesKezelo {
                 }
                 Ok(Jelentes::Kesz(eredmeny)) => {
                     crate::keptalca::felulet::athelyezve(app, &eredmeny.kesz);
+                    if muvelet == MuveletFajta::Athelyezes {
+                        for (regi, uj) in &eredmeny.kesz {
+                            self.varakozokat_atir(regi, uj);
+                        }
+                        let celok = eredmeny.kesz.iter().map(|(_, uj)| uj.clone()).collect();
+                        self.varakozo_racs =
+                            Some((celok, Instant::now() + std::time::Duration::from_secs(10)));
+                    }
                     for (ut, hiba) in &eredmeny.hibas {
                         crate::naplo(&format!(
                             "fajlmuvelet ({muvelet:?}): {} -> {}: {hiba}",
@@ -545,25 +552,7 @@ impl AthelyezesKezelo {
             vagolaprol,
         };
     }
-
-    fn hiba(&mut self, app: &AppWindow, uzenet: String) {
-        let lap = hiba_parbeszed("move", uzenet);
-        let felulet = app.global::<AthelyezesAllapot>();
-        felulet.set_cim(lap.cim_magyar.into());
-        felulet.set_szoveg(SharedString::from(lap.uzenet.as_str()));
-        felulet.set_torles_jelolo(false);
-        felulet.set_lap(AthelyezesLap::Hiba);
-        self.szakasz = Szakasz::Lezaras;
-    }
 }
-
-fn bezar(app: &AppWindow) {
-    app.global::<AthelyezesAllapot>().set_torles_jelolo(false);
-    app.global::<AthelyezesAllapot>().set_export_eredmeny(false);
-    app.global::<AthelyezesAllapot>()
-        .set_lap(AthelyezesLap::Nincs);
-}
-
 impl super::Kezelo {
     /// Az Exportálás párbeszéd nyitása a megőrzött beállításokkal (#738).
     pub(super) fn exportalas_nyitas(&mut self, app: &AppWindow) {
@@ -578,7 +567,10 @@ impl super::Kezelo {
                 .filter(|utak| !utak.is_empty())
                 .unwrap_or_else(|| self.allapot.borrow().kijelolt_utak())
         };
-        if utak.is_empty() {
+        self.exportalas_nyitas_utak(app, utak);
+    }
+    pub(super) fn exportalas_nyitas_utak(&mut self, app: &AppWindow, utak: Vec<PathBuf>) {
+        if !matches!(self.athelyezes.szakasz, Szakasz::Nyugalom) || utak.is_empty() {
             return;
         }
         self.athelyezes.export_gyorstar = self.gyorstar.clone();
@@ -597,7 +589,6 @@ impl super::Kezelo {
         }
     }
 }
-
 impl AthelyezesKezelo {
     /// A párbeszéd nyitása a megőrzött beállításokkal (#738).
     fn export_parbeszed_nyit(&mut self, app: &AppWindow, utak: Vec<PathBuf>, b: ExportBeallitasok) {
@@ -640,7 +631,6 @@ impl AthelyezesKezelo {
         self.szakasz = Szakasz::Exportalas(utak);
     }
 }
-
 impl AthelyezesKezelo {
     /// Válasz az export párbeszédére: 0 Mégse, 1 Exportálás, 2 Tallózás.
     pub(super) fn export_valasz(&mut self, app: &AppWindow, kod: i32, gyorstar: Option<&Path>) {
@@ -727,21 +717,17 @@ impl AthelyezesKezelo {
         });
     }
 }
-
 #[path = "atnevezes_felulet.rs"]
 mod atnevezes;
-
 #[cfg(test)]
 #[path = "athelyezes_felulet_tesztek.rs"]
 mod tesztek;
-
 #[cfg(test)]
 mod export_tesztek {
     use crate::felulet::racs_tesztek::Proba;
     use crate::{AthelyezesAllapot, AthelyezesLap};
     use slint::platform::{Key, WindowEvent};
     use slint::ComponentHandle;
-
     fn f(p: &Proba) -> AthelyezesAllapot<'_> {
         p.app.global()
     }
