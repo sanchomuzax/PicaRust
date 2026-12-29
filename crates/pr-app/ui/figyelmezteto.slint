@@ -17,7 +17,7 @@ export global MegerositoSorrend {
 }
 
 export global FigyelmeztetoAllapot {
-    // 0 nincs, 1 írásvédett mappa, 2 lemezhiba, 3 a láncőr elutasítása, 4 külső felülírás, 5 sérült kép
+    // 0 nincs, 1 írásvédett mappa, 2 lemezhiba, 3 a láncőr elutasítása, 4 külső felülírás, 5 sérült kép, 6 névjegy
     in-out property <int> ablak;
     in property <[string]> sorok;
     in property <[float]> szelessegek;
@@ -38,6 +38,11 @@ export global FigyelmeztetoAllapot {
     public function billentyu(szoveg: string, shift: bool) {
         if (szoveg == Key.Escape) {
             self.ablak = 0;
+        } else if (self.ablak == 6) {
+            // a névjegy egyetlen gombja a Rendben: az Enter és a szóköz is bezár
+            if (szoveg == Key.Return || szoveg == Key.Space) {
+                self.ablak = 0;
+            }
         } else if (szoveg == Key.Tab || szoveg == Key.Backtab) {
             // a felülírás ablakának két gombja: 0 Visszaállítás, 1 Bezárás
             self.fokusz = self.ablak == 4 ? 1 - self.fokusz
@@ -519,6 +524,60 @@ component SerultKepAblak inherits Rectangle {
     }
 }
 
+// A Súgó menü névjegye (#997): a PicasaPy névjegye, cím, jelkép, a verzió és az engedély
+// sora, egyetlen Rendben gomb. A billentyűit a gyökér adja.
+component NevjegyAblak inherits Rectangle {
+    in property <[string]> sorok;
+    callback bezar();
+
+    width: 512px;
+    height: 238px;
+
+    Rectangle {
+        background: #eaeaea;
+        border-width: 1px;
+        border-color: #cdcdcd;
+        border-radius: 2px;
+    }
+    TouchArea { }
+    Text {
+        x: 6px;
+        y: 7px;
+        height: 17px;
+        vertical-alignment: center;
+        text: "A PicaRust névjegye";
+        font-weight: 700;
+        color: #1c1b19;
+    }
+    Image {
+        x: (root.width - 320px) / 2;
+        y: 39px;
+        width: 320px;
+        height: 80px;
+        source: @image-url("dialog-picasa-logo.svg");
+        image-fit: contain;
+    }
+    for sor[i] in root.sorok: Text {
+        x: 16px;
+        y: 129px + i * 17px;
+        width: 480px;
+        height: 17px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        wrap: word-wrap;
+        text: sor;
+        color: #1c1b19;
+    }
+    PicasaGomb {
+        x: root.width - 86px;
+        y: root.height - 35px;
+        width: 80px;
+        height: 29px;
+        felirat: "Rendben";
+        kattintva => { root.bezar(); }
+    }
+}
+
 // A főablak fölé kerülő modális réteg; a párbeszéden kívüli kattintás bezár (Qt `closePolicy`).
 export component FigyelmeztetoReteg inherits Rectangle {
     background: #c8c8c87d;
@@ -555,6 +614,12 @@ export component FigyelmeztetoReteg inherits Rectangle {
             FigyelmeztetoAllapot.visszaallit();
             FigyelmeztetoAllapot.ablak = 0;
         }
+        bezar => { FigyelmeztetoAllapot.ablak = 0; }
+    }
+    if FigyelmeztetoAllapot.ablak == 6: NevjegyAblak {
+        x: round((root.width - self.width) / 2 / 1px) * 1px;
+        y: round((root.height - self.height) / 2 / 1px) * 1px;
+        sorok: FigyelmeztetoAllapot.sorok;
         bezar => { FigyelmeztetoAllapot.ablak = 0; }
     }
     if FigyelmeztetoAllapot.ablak == 5: SerultKepAblak {
