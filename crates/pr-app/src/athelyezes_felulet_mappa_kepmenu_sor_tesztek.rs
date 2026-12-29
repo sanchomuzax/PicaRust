@@ -159,7 +159,7 @@ fn kivetel_igen_pont(magas: u32) -> (f32, f32) {
 /// A `hatterkep.slint` megerősítő ablak "Háttérkép beállítása" gombjának közepe.
 fn hatterkep_igen_pont(magas: u32) -> (f32, f32) {
     let lap_x = ((1000.0_f32 - 332.0) / 2.0).floor();
-    let lap_y = ((magas as f32 - 116.0) / 2.0).floor() - 19.0;
+    let lap_y = ((magas as f32 - 116.0) / 2.0).floor();
     (
         lap_x + 138.0 + 133.0 / 2.0,
         lap_y + 116.0 - 35.0 + 29.0 / 2.0,
