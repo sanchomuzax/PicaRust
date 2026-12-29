@@ -276,3 +276,224 @@ fn kezi_datumok_visszaadja_a_beallitott_felulirasokat() -> Result<(), String> {
     let _ = std::fs::remove_dir_all(&mappa_ut);
     Ok(())
 }
+
+/// EXIF-felvételi időt és tájolást, IPTC-feliratot és kulcsszavakat hordozó
+/// JPEG a metaadat-szinkron próbái.
+fn meta_jpeg(szel: u16, mag: u16, felirat: &str, kulcsszavak: &[&str]) -> Vec<u8> {
+    let mut jpeg = vec![0xff, 0xd8];
+    // APP1 Exif: IFD0 tájolással és ExifIFD mutató, benne a felvételi idő.
+    let mut tiff = b"II*\0\x08\0\0\0".to_vec();
+    tiff.extend_from_slice(&2_u16.to_le_bytes());
+    tiff.extend_from_slice(b"\x12\x01\x03\0\x01\0\0\0\x06\0\0\0");
+    tiff.extend_from_slice(b"\x69\x87\x04\0\x01\0\0\0\x26\0\0\0");
+    tiff.extend_from_slice(&0_u32.to_le_bytes());
+    tiff.extend_from_slice(&1_u16.to_le_bytes());
+    tiff.extend_from_slice(b"\x03\x90\x02\0\x14\0\0\0\x38\0\0\0");
+    tiff.extend_from_slice(&0_u32.to_le_bytes());
+    tiff.extend_from_slice(b"2025:05:01 07:23:10\0");
+    let mut app1 = b"Exif\0\0".to_vec();
+    app1.extend_from_slice(&tiff);
+    jpeg.extend_from_slice(&[0xff, 0xe1]);
+    jpeg.extend_from_slice(
+        &u16::try_from(app1.len() + 2)
+            .unwrap_or_default()
+            .to_be_bytes(),
+    );
+    jpeg.extend_from_slice(&app1);
+    if !felirat.is_empty() || !kulcsszavak.is_empty() {
+        // APP13 Photoshop IRB, benne az IPTC felirat és kulcsszavak.
+        let mut iptc = vec![0x1c, 0x01, 0x5a, 0x00, 0x03, 0x1b, 0x25, 0x47];
+        let adat = |cimke: u8, ertek: &str, iptc: &mut Vec<u8>| {
+            iptc.extend_from_slice(&[0x1c, 0x02, cimke]);
+            iptc.extend_from_slice(&u16::try_from(ertek.len()).unwrap_or_default().to_be_bytes());
+            iptc.extend_from_slice(ertek.as_bytes());
+        };
+        if !felirat.is_empty() {
+            adat(120, felirat, &mut iptc);
+        }
+        for kulcsszo in kulcsszavak {
+            adat(25, kulcsszo, &mut iptc);
+        }
+        let mut app13 = b"Photoshop 3.0\0".to_vec();
+        app13.extend_from_slice(b"8BIM\x04\x04\0\0");
+        app13.extend_from_slice(&u32::try_from(iptc.len()).unwrap_or_default().to_be_bytes());
+        app13.extend_from_slice(&iptc);
+        if iptc.len() % 2 == 1 {
+            app13.push(0);
+        }
+        jpeg.extend_from_slice(&[0xff, 0xed]);
+        jpeg.extend_from_slice(
+            &u16::try_from(app13.len() + 2)
+                .unwrap_or_default()
+                .to_be_bytes(),
+        );
+        jpeg.extend_from_slice(&app13);
+    }
+    // SOF0 a mérettel, majd SOS és EOI.
+    jpeg.extend_from_slice(&[0xff, 0xc0, 0x00, 0x0b, 0x08]);
+    jpeg.extend_from_slice(&mag.to_be_bytes());
+    jpeg.extend_from_slice(&szel.to_be_bytes());
+    jpeg.extend_from_slice(&[0x01, 0x01, 0x11, 0x00]);
+    jpeg.extend_from_slice(b"\xff\xda\x00\x08\x01\x01\x00\x00\x3f\x00\xff\xd9");
+    jpeg
+}
+
+fn teszt_mappa(nev: &str) -> Result<PathBuf, String> {
+    let ut = std::env::temp_dir().join(format!("pr-idx-{nev}-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&ut);
+    fs::create_dir_all(&ut).map_err(|hiba| hiba.to_string())?;
+    Ok(ut)
+}
+
+fn foto(ut: PathBuf, meret: usize, mtime_ns: i128) -> pr_scan::Foto {
+    pr_scan::Foto {
+        ut,
+        meret: meret as u64,
+        mtime_ns,
+    }
+}
+
+#[test]
+fn a_fajl_metaadat_beolvasodik_es_az_iptc_felirat_gyoz() -> Result<(), String> {
+    let gyoker = teszt_mappa("meta-szinkron")?;
+    let kepek = gyoker.join("kepek");
+    fs::create_dir_all(&kepek).map_err(|hiba| hiba.to_string())?;
+    let elso = meta_jpeg(32, 16, "balatoni naplemente", &["balaton", "nyár"]);
+    let masodik = meta_jpeg(8, 6, "", &[]);
+    fs::write(kepek.join("IMG_0001.jpg"), &elso).map_err(|hiba| hiba.to_string())?;
+    fs::write(kepek.join("IMG_0002.jpg"), &masodik).map_err(|hiba| hiba.to_string())?;
+    fs::write(
+        kepek.join(".picasa.ini"),
+        "[IMG_0001.jpg]\ncaption=ini felirat\n[IMG_0002.jpg]\ncaption=ini felirat\n",
+    )
+    .map_err(|hiba| hiba.to_string())?;
+    let mut index =
+        crate::Index::megnyit(&gyoker.join("index.sqlite")).map_err(|e| e.to_string())?;
+    let fotok = vec![
+        foto(kepek.join("IMG_0001.jpg"), elso.len(), 1_000),
+        foto(kepek.join("IMG_0002.jpg"), masodik.len(), 2_000),
+    ];
+    let frissit = |index: &mut crate::Index, fotok: Vec<pr_scan::Foto>| {
+        index
+            .frissit(&[crate::Mappa {
+                ut: kepek.clone(),
+                nev: "kepek".to_owned(),
+                fotok,
+            }])
+            .map_err(|hiba| hiba.to_string())
+    };
+    frissit(&mut index, fotok.clone())?;
+
+    let sorok = index
+        .kepek_bongeszeshez(&kepek)
+        .map_err(|e| e.to_string())?;
+    assert_eq!(sorok.len(), 2);
+    assert_eq!(sorok[0].taken_at.as_deref(), Some("2025-05-01T07:23:10"));
+    assert_eq!(sorok[0].orientation, 6);
+    assert_eq!((sorok[0].width, sorok[0].height), (Some(32), Some(16)));
+    let allapot = index.allapot_adatok().map_err(|e| e.to_string())?;
+    let adat = |nev: &str| {
+        allapot
+            .iter()
+            .find(|(ut, _)| ut.ends_with(nev))
+            .map(|(_, adat)| adat.clone())
+    };
+    let elso_adat = adat("IMG_0001.jpg").ok_or_else(|| "az első kép adata hiányzik".to_owned())?;
+    assert_eq!(elso_adat.felirat.as_deref(), Some("balatoni naplemente"));
+    assert_eq!(elso_adat.kulcsszavak.as_deref(), Some("balaton,nyár"));
+    let masodik_adat =
+        adat("IMG_0002.jpg").ok_or_else(|| "a második kép adata hiányzik".to_owned())?;
+    assert_eq!(masodik_adat.felirat.as_deref(), Some("ini felirat"));
+    for keresett in ["naplemente", "balaton"] {
+        let talalat = index.keres(keresett).map_err(|e| e.to_string())?;
+        assert_eq!(talalat.len(), 1, "a keresés nem talál: {keresett}");
+        assert!(talalat[0].ut.ends_with("IMG_0001.jpg"));
+    }
+
+    // Változatlan méret és idő mellett a fájlt nem olvassa újra: a tartalom
+    // cseréje sem írja át a metaadatot, az ini-frissítés viszont átmegy.
+    fs::write(kepek.join("IMG_0001.jpg"), vec![0_u8; elso.len()]).map_err(|e| e.to_string())?;
+    fs::write(
+        kepek.join(".picasa.ini"),
+        "[IMG_0001.jpg]\ncaption=ini felirat\n[IMG_0002.jpg]\ncaption=ini felirat\nstar=yes\n",
+    )
+    .map_err(|hiba| hiba.to_string())?;
+    frissit(&mut index, fotok)?;
+    let sorok = index
+        .kepek_bongeszeshez(&kepek)
+        .map_err(|e| e.to_string())?;
+    assert_eq!(sorok[0].taken_at.as_deref(), Some("2025-05-01T07:23:10"));
+    assert_eq!((sorok[0].width, sorok[0].height), (Some(32), Some(16)));
+    assert!(sorok[1].csillag, "az ini csillaga nem ment át");
+    assert_eq!((sorok[1].width, sorok[1].height), (Some(8), Some(6)));
+
+    // Megváltozott fájl újraolvasódik és frissül.
+    let uj_masodik = meta_jpeg(64, 8, "új felirat", &[]);
+    fs::write(kepek.join("IMG_0002.jpg"), &uj_masodik).map_err(|e| e.to_string())?;
+    frissit(
+        &mut index,
+        vec![
+            foto(kepek.join("IMG_0001.jpg"), elso.len(), 1_000),
+            foto(kepek.join("IMG_0002.jpg"), uj_masodik.len(), 3_000),
+        ],
+    )?;
+    let sorok = index
+        .kepek_bongeszeshez(&kepek)
+        .map_err(|e| e.to_string())?;
+    assert_eq!((sorok[1].width, sorok[1].height), (Some(64), Some(8)));
+    let allapot = index.allapot_adatok().map_err(|e| e.to_string())?;
+    let masodik_adat = allapot
+        .iter()
+        .find(|(ut, _)| ut.ends_with("IMG_0002.jpg"))
+        .map(|(_, adat)| adat.clone())
+        .ok_or_else(|| "a második kép adata hiányzik".to_owned())?;
+    assert_eq!(masodik_adat.felirat.as_deref(), Some("új felirat"));
+    let _ = fs::remove_dir_all(&gyoker);
+    Ok(())
+}
+
+#[test]
+fn ket_azonos_nevu_mappa_ket_sor_ugyanaz_az_ut_egy_sor() -> Result<(), String> {
+    let gyoker = teszt_mappa("azonos-nevu-mappak")?;
+    let nyar = gyoker.join("nyar").join("Duplikátumok");
+    let tel = gyoker.join("tel").join("Duplikátumok");
+    for mappa in [&nyar, &tel] {
+        fs::create_dir_all(mappa).map_err(|hiba| hiba.to_string())?;
+        fs::write(mappa.join("a.jpg"), meta_jpeg(8, 6, "", &[])).map_err(|e| e.to_string())?;
+    }
+    let fajl = gyoker.join("index.sqlite");
+    let mut index = crate::Index::megnyit(&fajl).map_err(|e| e.to_string())?;
+    let mappa = |ut: &PathBuf| crate::Mappa {
+        ut: ut.clone(),
+        nev: "Duplikátumok".to_owned(),
+        fotok: vec![foto(ut.join("a.jpg"), 100, 1_000)],
+    };
+    // Ugyanaz a mappa kétszer is szerepel a beolvasásban: egy sor marad.
+    index
+        .frissit(&[mappa(&nyar), mappa(&tel), mappa(&nyar)])
+        .map_err(|hiba| hiba.to_string())?;
+
+    let sorok = index.mappak().map_err(|e| e.to_string())?;
+    assert_eq!(sorok.len(), 2, "mappánként pontosan egy sor jár: {sorok:?}");
+    assert!(sorok.iter().all(|sor| sor.nev == "Duplikátumok"));
+    assert_ne!(sorok[0].ut, sorok[1].ut, "a két sor útja nem különbözik");
+
+    // Ugyanarra az útra második sor az adatbázisba sem kerülhet be, az
+    // olvasatlan jelölés viszont soronként külön él.
+    let db = rusqlite::Connection::open(&fajl).map_err(|e| e.to_string())?;
+    let beszuras = db.execute(
+        "INSERT INTO mappak (ut, nev) VALUES (?1, 'Duplikátumok')",
+        rusqlite::params![crate::ut_bajtok(&nyar)],
+    );
+    assert!(beszuras.is_err(), "ugyanarra az útra két sor került be");
+    db.execute(
+        "UPDATE mappak SET unread = (ut = ?1)",
+        rusqlite::params![crate::ut_bajtok(&tel)],
+    )
+    .map_err(|e| e.to_string())?;
+    let sorok = index.mappak().map_err(|e| e.to_string())?;
+    let olvasatlan: Vec<bool> = sorok.iter().map(|sor| sor.olvasatlan).collect();
+    assert_eq!(olvasatlan.iter().filter(|jel| **jel).count(), 1);
+    let _ = fs::remove_dir_all(&gyoker);
+    Ok(())
+}

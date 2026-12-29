@@ -133,6 +133,10 @@ fn video_kocka(ut: &Path, legalabb: u16) -> Result<(RgbImage, Orientation), Stri
     }
 }
 
+/// Beragadt videó dekódoló nem állíthatja meg a rácsot.
+/// A PicasaPy határa öt másodperc, az `ffmpeg` ága is annyi.
+const VIDEO_IDOHATAR: std::time::Duration = std::time::Duration::from_secs(5);
+
 fn varj_folyamat(
     gyerek: &mut std::process::Child,
     hatarido: std::time::Duration,
@@ -184,8 +188,7 @@ fn ffmpeg_video_kocka(ut: &Path) -> Result<(RgbImage, Orientation), String> {
         let _ = csatorna.read_to_end(&mut buf);
         buf
     });
-    let statusz = match varj_folyamat(&mut gyerek, std::time::Duration::from_secs(5), ut, "ffmpeg")
-    {
+    let statusz = match varj_folyamat(&mut gyerek, VIDEO_IDOHATAR, ut, "ffmpeg") {
         Ok(s) => s,
         Err(hiba) => {
             let _ = olvaso.join();
@@ -732,6 +735,34 @@ mod tesztek {
         assert!(windows_video_kocka(&hibas, 144).is_err());
 
         let _ = std::fs::remove_dir_all(&gy);
+        Ok(())
+    }
+
+    /// A beragadt videó dekódoló az határnál megáll, és nem tartja fel a
+    /// következő bélyegképet sem.
+    #[cfg(unix)]
+    #[test]
+    fn a_beragadt_video_dekodolo_az_idohatarnal_megall() -> Result<(), String> {
+        assert!(VIDEO_IDOHATAR > std::time::Duration::ZERO);
+        assert!(VIDEO_IDOHATAR <= std::time::Duration::from_secs(5));
+
+        let mut gyerek = std::process::Command::new("sleep")
+            .arg("3")
+            .spawn()
+            .map_err(|hiba| hiba.to_string())?;
+        let kezdete = std::time::Instant::now();
+        let eredmeny = varj_folyamat(
+            &mut gyerek,
+            std::time::Duration::from_millis(150),
+            Path::new("beragadt.mp4"),
+            "ffmpeg",
+        );
+
+        assert!(eredmeny.is_err(), "a beragadt dekódoló nem állt meg");
+        assert!(
+            kezdete.elapsed() < std::time::Duration::from_secs(2),
+            "a határ után is tovább várt"
+        );
         Ok(())
     }
 }
