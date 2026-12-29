@@ -590,6 +590,31 @@ fn kizart_mappa_rahuzasakor_a_kizaras_feloldodik_1020() -> Eredmeny {
 }
 
 #[test]
+fn eltavolitott_mappa_rahuzasakor_a_sirko_torlodik_1083() -> Eredmeny {
+    use crate::munkasok::figyelt_gyokerek::{sirko_felvetele, sirkovek};
+    let tar = Tar::uj("huzas-sirko")?;
+    let gyoker = tar.mappa("keptar")?;
+    let gyorstar = tar.mappa("gyorstar")?;
+    let mappa = tar.mappa("eltavolitott")?;
+    ir(&mappa.join("kep.jpg"), b"kep")?;
+    sirko_felvetele(&gyorstar, &mappa.to_string_lossy())?;
+    let (_ablak, app) = probaablak()?;
+    let (ki, be) = mpsc::channel();
+    let (_idozito, rendszer_ki) = bekot(&app, gyoker.clone(), gyorstar.clone(), ki, None, None);
+    rendszer_ki
+        .send(RendszerHuzas::Ejtett(mappa.clone()))
+        .map_err(|h| h.to_string())?;
+    let mappak = ujratoltes_mappai(&be)?;
+    assert!(
+        sirkovek(&gyorstar).is_empty(),
+        "a húzás feloldja a sírkövet"
+    );
+    let olvasott = ujraolvasott_mappak(gyoker, gyorstar, false, mappak)?;
+    assert!(olvasott.iter().any(|sor| sor.ut == mappa));
+    Ok(())
+}
+
+#[test]
 fn almappas_mappanal_az_ugras_az_elso_kepes_almappat_varja_1020() -> Eredmeny {
     let tar = Tar::uj("huzas-almappas")?;
     let gyoker = tar.mappa("keptar")?;

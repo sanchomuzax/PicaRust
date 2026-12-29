@@ -401,7 +401,7 @@ impl Kezelo {
         self.talca_mappak_ujraolvasasa(&felbemaradt);
         self.racs_utem(app);
         self.gyorsnezo_utem(app);
-        crate::keptalca::felulet::csillag_allapot(app);
+        crate::keptalca::felulet::utem(app);
         self.serult.utem(app);
         // a rácsütem után: az átméretezés igazítása ne írja felül a fejléchez görgetést (#735)
         let (allapot, betoltes_kesz) = (Rc::clone(&self.allapot), self.kesz_az_indulas());
