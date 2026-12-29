@@ -502,6 +502,7 @@ impl Kezelo {
                 | FeluletiEsemeny::TalcaUjAlbumUtak(..)
                 | FeluletiEsemeny::KepmenuUjAlbumUtak(..)
                 | FeluletiEsemeny::CsillagozasKerelem(..)
+                | FeluletiEsemeny::CsoportosKerelem(..)
                 | FeluletiEsemeny::TalcaCsillagUtak(_)
                 | FeluletiEsemeny::AlbumhozAdUtak(..)
                 | FeluletiEsemeny::AlbumbolKivetelKerelem(..)

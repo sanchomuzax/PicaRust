@@ -4,7 +4,7 @@
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
 
 use pr_scan::mappakezelo::{set_scan_state, ScanAllapot};
@@ -157,19 +157,21 @@ pub(crate) enum MappaEsemeny {
 }
 
 /// A rövid beállításíró szálak: eldobáskor (kilépéskor) befejezik az írást.
-#[derive(Default)]
-pub(crate) struct IroSzalak(Vec<JoinHandle<()>>);
+#[derive(Clone, Default)]
+pub(crate) struct IroSzalak(Arc<Mutex<Vec<JoinHandle<()>>>>);
 
 impl IroSzalak {
     pub(crate) fn felvesz(&mut self, szal: JoinHandle<()>) {
-        self.0.retain(|iro| !iro.is_finished());
-        self.0.push(szal);
+        let mut g = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        g.retain(|iro| !iro.is_finished());
+        g.push(szal);
     }
 
     /// Az írás a korábban indítottak befejezése után, a kérések sorrendjében fut.
     pub(crate) fn sorban(&mut self, iras: impl FnOnce() + Send + 'static) {
-        let korabbiak = std::mem::take(&mut self.0);
-        self.0.push(std::thread::spawn(move || {
+        let mut g = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let korabbiak = std::mem::take(&mut *g);
+        g.push(std::thread::spawn(move || {
             for szal in korabbiak {
                 let _ = szal.join();
             }
@@ -177,10 +179,19 @@ impl IroSzalak {
         }));
     }
 
-    /// Megvárja a már elindított írószálak végét.
-    pub(crate) fn bevar(&mut self) {
-        for szal in self.0.drain(..) {
-            let _ = szal.join();
+    /// Megvárja a már elindított írószálak végét (a hívó szálon fut, zárat nem tartva).
+    pub(crate) fn bevar(&self) {
+        loop {
+            let szalak = {
+                let mut g = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+                std::mem::take(&mut *g)
+            };
+            if szalak.is_empty() {
+                return;
+            }
+            for szal in szalak {
+                let _ = szal.join();
+            }
         }
     }
 }

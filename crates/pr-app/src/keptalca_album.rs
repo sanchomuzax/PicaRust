@@ -272,30 +272,56 @@ pub(crate) fn albumbol_kivesz(utak: &[PathBuf], token: &str) -> Result<(), Strin
 
 /// A csillagok írása mappánként egy írásban (PicasaPy `toggleStarMany`): a `true` érték
 /// `star=yes`, a `false` a kulcs törlése.
+#[cfg(test)]
 pub(crate) fn csillagot_ir(valtozasok: &[(PathBuf, bool)]) -> Result<(), String> {
-    let mut mappak: BTreeMap<&Path, Vec<(String, bool)>> = BTreeMap::new();
-    for (ut, csillag) in valtozasok {
+    let celok: Vec<(PathBuf, Option<bool>)> = valtozasok
+        .iter()
+        .map(|(ut, csillag)| (ut.clone(), Some(*csillag)))
+        .collect();
+    csillagot_valt_vagy_ir(&celok).1
+}
+
+type CsillagCsoport = (String, Option<bool>, PathBuf);
+
+/// Nézeten kívüli, memóriában csillag nélküli képeknél (`None`) a lemezen lévő `.picasa.ini`-ből
+/// olvassa ki az előző állást, így a levétel sosem ad hozzá csillagot (#1104).
+pub(crate) fn csillagot_valt_vagy_ir(
+    celok: &[(PathBuf, Option<bool>)],
+) -> (Vec<(PathBuf, bool)>, Result<(), String>) {
+    let mut mappak: BTreeMap<&Path, Vec<CsillagCsoport>> = BTreeMap::new();
+    for (ut, cel) in celok {
         if let (Some(mappa), Some(nev)) = (ut.parent(), ut.file_name()) {
-            mappak
-                .entry(mappa)
-                .or_default()
-                .push((nev.to_string_lossy().into_owned(), *csillag));
+            mappak.entry(mappa).or_default().push((
+                nev.to_string_lossy().into_owned(),
+                *cel,
+                ut.clone(),
+            ));
         }
     }
+    let mut kiirt = Vec::new();
     for (mappa, kepek) in mappak {
-        mappaba_ir(mappa, |regi| {
+        let mappa_kiirt = std::cell::RefCell::new(Vec::new());
+        let eredmeny = mappaba_ir(mappa, |regi| {
+            let mut aktualis = Vec::new();
             let mut dok = regi.clone();
-            for (nev, csillag) in &kepek {
-                dok = if *csillag {
+            for (nev, cel, ut) in &kepek {
+                let csillag = cel.unwrap_or_else(|| !pr_ini::mezok::photo_fields(regi, nev).star);
+                dok = if csillag {
                     dok.ertek_beallitva(nev, "star", "yes")?
                 } else {
                     dok.kulcs_torolve(nev, "star")?
                 };
+                aktualis.push((ut.clone(), csillag));
             }
+            *mappa_kiirt.borrow_mut() = aktualis;
             Ok(dok)
-        })?;
+        });
+        match eredmeny {
+            Ok(()) => kiirt.extend(mappa_kiirt.into_inner()),
+            Err(hiba) => return (kiirt, Err(hiba)),
+        }
     }
-    Ok(())
+    (kiirt, Ok(()))
 }
 
 #[cfg(test)]
