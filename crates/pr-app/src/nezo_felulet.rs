@@ -175,6 +175,12 @@ pub(super) fn feldolgoz_eredmenyt(
                         szerkeszto_mentes::elonezet_uzenet(app, figyelmeztetes);
                     }
                     Err(hiba) => {
+                        // a már látható előnézet mellett a hibás új render nem marad
+                        // függőben: a következő csúszka vagy átméretezés újra próbálja,
+                        // a nyitási kép görbéje viszont nem vész el az első hibánál (#951)
+                        if szerkeszto.borrow().szerkesztett_kep_latszik() {
+                            szerkeszto.borrow_mut().kep_kirajzolva(verzio);
+                        }
                         szerkeszto_mentes::hiba_ablak(app, szerkeszto.borrow().foto_ut(), &hiba)
                     }
                 }
