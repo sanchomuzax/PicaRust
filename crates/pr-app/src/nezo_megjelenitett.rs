@@ -43,13 +43,21 @@ pub(crate) fn utolso(id: usize, ut: &Path) -> Option<Megjelenitett> {
     })
 }
 
-/// A nézett képet átnevezték: ugyanaz a tartalom, más sorszámmal és úton.
-pub(crate) fn atnevez(id: usize, ut: &Path) {
+/// A nézett képet átnevezték: ugyanaz a tartalom, más sorszámmal és úton. Csak akkor
+/// ír át, ha a tárolt tétel útja a régi név: másik kép tartalma nem kaphatja meg az
+/// új nevet, és út nélküli tétel sem írható át bizonyíték nélkül.
+pub(crate) fn atnevez(id: usize, regi_ut: &Path, uj_ut: &Path) {
     UTOLSO.with(|utolso| {
-        let uj = utolso.borrow().clone().map(|m| Megjelenitett {
-            id,
-            ut: Some(ut.to_path_buf()),
-            ..m
+        let uj = utolso.borrow().clone().map(|m| {
+            if m.ut.as_deref() == Some(regi_ut) {
+                Megjelenitett {
+                    id,
+                    ut: Some(uj_ut.to_path_buf()),
+                    ..m
+                }
+            } else {
+                m
+            }
         });
         *utolso.borrow_mut() = uj;
     });
@@ -91,7 +99,7 @@ impl Megjelenitett {
 mod tesztek {
     use std::path::Path;
 
-    use super::{feljegyez, torol, utolso, Megjelenitett};
+    use super::{atnevez, feljegyez, torol, utolso, Megjelenitett};
 
     fn tartalom(id: usize, ut: Option<&str>) -> Megjelenitett {
         Megjelenitett {
@@ -115,6 +123,37 @@ mod tesztek {
         assert!(
             utolso(0, Path::new("album/b.png")).is_none(),
             "a sorszámra lépő kép nem kapja meg az előző tartalmát"
+        );
+        torol();
+        Ok(())
+    }
+
+    #[test]
+    fn atnevezes_csak_a_regi_utnal_ir_at() -> Result<(), String> {
+        torol();
+        feljegyez(tartalom(0, Some("album/a.png")));
+        // másik kép átnevezése nem írja át a tárolt tételt
+        atnevez(0, Path::new("album/b.png"), Path::new("album/c.png"));
+        assert!(
+            utolso(0, Path::new("album/a.png")).is_some(),
+            "a tárolt tétel a régi útján marad"
+        );
+        assert!(
+            utolso(0, Path::new("album/c.png")).is_none(),
+            "másik kép tartalma nem kapja meg az új nevet"
+        );
+        // a saját régi útnál átír, az új sorszámmal és úttal
+        atnevez(2, Path::new("album/a.png"), Path::new("album/c.png"));
+        let atirt = utolso(2, Path::new("album/c.png"))
+            .ok_or_else(|| "átnevezés után az új úton megvan a tartalom".to_owned())?;
+        assert_eq!(atirt.id, 2);
+        assert_eq!(atirt.lanc, "fill=1");
+        // út nélküli tételt az átnevezés nem ír át
+        feljegyez(tartalom(1, None));
+        atnevez(1, Path::new("album/a.png"), Path::new("album/d.png"));
+        assert!(
+            utolso(9, Path::new("album/d.png")).is_none(),
+            "az út nélküli tétel nem kapja meg az új nevet"
         );
         torol();
         Ok(())
