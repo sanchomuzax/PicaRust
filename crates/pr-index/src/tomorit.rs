@@ -91,6 +91,16 @@ pub fn tomorit(
     megszakitva: Arc<AtomicBool>,
     haladas: Option<HaladasJelzo>,
 ) -> Result<TomoritesMerleg, TomoritesHiba> {
+    tomorit_kozzel(ut, megszakitva, haladas, FIGYELES_KOZ)
+}
+
+/// A tömörítés a figyelő szál megadott ütemével.
+fn tomorit_kozzel(
+    ut: &Path,
+    megszakitva: Arc<AtomicBool>,
+    haladas: Option<HaladasJelzo>,
+    figyeles_koz: std::time::Duration,
+) -> Result<TomoritesMerleg, TomoritesHiba> {
     let elotte_bajt = std::fs::metadata(ut)
         .map_err(|_| TomoritesHiba::Hiba("Az adatbázis nem található.".to_owned()))?
         .len();
@@ -116,7 +126,7 @@ pub fn tomorit(
                 if leall {
                     megszakito.interrupt();
                 }
-                std::thread::sleep(FIGYELES_KOZ);
+                std::thread::sleep(figyeles_koz);
                 if !leall && !kesz.load(Ordering::Relaxed) {
                     jelzesek += 1;
                     if let Some(haladas) = &haladas {
@@ -292,7 +302,7 @@ mod tesztek {
     /// Futás közbeni Mégse: a jelzőt maga a haladásjelzés állítja, amikor a `VACUUM` már dolgozik.
     #[test]
     fn a_futas_kozben_kert_megszakitas_megallitja_a_tomoritest() -> Result<(), String> {
-        const SOROK: i64 = 1000;
+        const SOROK: i64 = 2000;
         let ut = proba_ut("futas-kozben");
         let _ = std::fs::remove_file(&ut);
         {
@@ -315,7 +325,9 @@ mod tesztek {
                 gomb.store(true, Ordering::Relaxed);
             }
         });
-        let eredmeny = tomorit(&ut, megszakitva, Some(jelzo));
+        // sűrű figyelés: gyors gépen a tömörítés a 20 ezredmásodperces ütem előtt végezne
+        let koz = std::time::Duration::from_micros(100);
+        let eredmeny = tomorit_kozzel(&ut, megszakitva, Some(jelzo), koz);
         let utana = std::fs::metadata(&ut)
             .map_err(|hiba| hiba.to_string())?
             .len();
