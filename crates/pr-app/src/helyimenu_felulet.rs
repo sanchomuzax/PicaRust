@@ -197,6 +197,7 @@ fn gyujtemeny_eleme(app: &AppWindow, nev: &SharedString) -> MenuTetel {
         felirat: nev.clone(),
         kapcsolhato: true,
         almenu: -1,
+        lejjebb: true,
         ..MenuTetel::default()
     }
 }
@@ -293,9 +294,8 @@ fn menu_eleme(
         // a dupla kattintás alapértelmezett művelete (`ui-audit-context-menus.md` 2.)
         felkover: FELKOVER_TETELEK.contains(&tetel.azonosito),
         almenu,
-        // a Mappa rendezése almenü feliratai a PicasaPy-ban 1 képponttal lejjebb vannak (#935)
-        lejjebb: crate::felulet::mappa_rendezes_felulet::tetel_modja(tetel.azonosito)
-            .is_some_and(|(_, helyi)| helyi),
+        // a helyi menük és almenüik feliratai a PicasaPy-ban 1 képponttal lejjebb vannak (#935, #1086)
+        lejjebb: true,
     }
 }
 
@@ -327,6 +327,7 @@ fn program_eleme(app: &AppWindow, program: &Program) -> MenuTetel {
         azonosito: azonosito.into(),
         felirat: program.nev.as_str().into(),
         almenu: -1,
+        lejjebb: true,
         ..MenuTetel::default()
     }
 }
@@ -339,6 +340,7 @@ fn album_eleme(app: &AppWindow, album: &crate::AlbumElem, elotag: &str) -> MenuT
         azonosito: azonosito.into(),
         felirat: album.nev.clone(),
         almenu: -1,
+        lejjebb: true,
         ..MenuTetel::default()
     }
 }
