@@ -20,8 +20,8 @@ use crate::beallitas_tar::{ertek, BeallitasIro};
 use crate::felulet::racs_felulet::FeluletiEsemeny;
 use crate::mappalista_nezet::TaroltErtek;
 use crate::mentes_masolat::eredeti::{
-    kep_mentese, kirajzolhatatlanok, mentendok, menu_mentendok, van_mentett_masolat, Hiba,
-    VisszaHiba,
+    kep_mentese, kirajzolhatatlanok, mentendok, menu_mentendok, tartalek_elfelejtese,
+    tartalek_rogzitese, van_mentett_masolat, Hiba, VisszaHiba,
 };
 use crate::mentes_masolat::MentesOrzo;
 use crate::racsmodell::Allapot;
@@ -200,7 +200,7 @@ fn munkas_szal(
             }
             Keres::KulsoVizsgalat(utak) => {
                 bevarva();
-                Valasz::KulsoVizsgalva(vissza::kulso_db(&utak))
+                Valasz::KulsoVizsgalva(vissza::kulso_db(&utak, gyorstar.as_deref()))
             }
             Keres::Mentes(utak) => {
                 let friss_ini = bevarva();
@@ -210,6 +210,7 @@ fn munkas_szal(
                     let eredmeny = kep_mentese(ut);
                     if let (Ok(()), Some(gyorstar)) = (&eredmeny, gyorstar.as_deref()) {
                         crate::figyelmezteto_felulet::naplozas(gyorstar, ut, None);
+                        tartalek_rogzitese(gyorstar, ut);
                     }
                     eredmeny
                 };
@@ -240,6 +241,7 @@ fn munkas_szal(
                     if let (true, Some(gyorstar)) = (frissit, gyorstar.as_deref()) {
                         crate::belyeg_szerkesztes::elavult_belyegek_torlese(ut, gyorstar);
                         crate::figyelmezteto_felulet::naplozas(gyorstar, ut, None);
+                        tartalek_elfelejtese(gyorstar, ut);
                     }
                     eredmeny
                 };

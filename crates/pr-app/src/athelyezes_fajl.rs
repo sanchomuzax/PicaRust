@@ -32,7 +32,9 @@ impl Muveletek {
 
 /// Igaz, ha a két út között csak kis- és nagybetűs változás van.
 pub(crate) fn csak_betut_valt(forras: &Path, cel: &Path) -> bool {
-    forras != cel && forras.to_string_lossy().to_lowercase() == cel.to_string_lossy().to_lowercase()
+    forras != cel
+        && pr_index::casefold(&forras.to_string_lossy())
+            == pr_index::casefold(&cel.to_string_lossy())
 }
 
 /// Windowson a csak betűt váltó cél maga a forrás, nem foglalt hely. A

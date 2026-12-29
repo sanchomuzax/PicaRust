@@ -297,6 +297,37 @@ fn ertesitot_ker(proba: &Proba, db: usize) -> Result<(), String> {
     Ok(())
 }
 
+/// A legutóbb megjelent, még élő cella azonosítója.
+fn legfrissebb_cella(proba: &Proba) -> Option<i32> {
+    let cellak = proba.1.global::<HibasavAllapot>().get_mentesi_cellak();
+    cellak.iter().map(|cella| cella.azonosito).max()
+}
+
+/// Két mentés, amelynek a cellái együtt látszanak. Egy cella 6 másodpercig él: ha a terhelt gépen
+/// a két mentés ennél tovább tart, az első már kicsúszott, és új pár kell. Másfél másodperc marad
+/// a mérésre.
+fn ket_elo_ertesitot_ker(proba: &Proba) -> Result<(), String> {
+    for _ in 0..5 {
+        let kezdet = Instant::now();
+        for _ in 0..2 {
+            let elozo = legfrissebb_cella(proba);
+            menupont(proba, "menuFileSaveCopy")?;
+            // a cella elmaradása hiba, csak a lejárt első cella miatt ismétel
+            if !var_amig(|| legfrissebb_cella(proba) > elozo) {
+                return Err("a kész értesítés nem jutott ki a felületre".into());
+            }
+        }
+        var_rajzolva(proba, Duration::from_millis(700));
+        if cellak(proba) == 2 && kezdet.elapsed() < Duration::from_millis(4500) {
+            return Ok(());
+        }
+        if !var_amig(|| cellak(proba) == 0) {
+            return Err("a lejárt értesítők nem tűntek el".into());
+        }
+    }
+    Err("a két mentés öt próbából egyszer sem fért bele egy cella idejébe".into())
+}
+
 /// Kattintás az 1000x680-as ablak jobb alsó értesítőjének megadott pontjára.
 fn kattint_a_cellan(proba: &Proba, x: f32, y: f32) {
     let pont = (0, 0, 753.0 + x - 0.5, 536.0 + y - 0.5, 1.0, 1.0);
@@ -360,17 +391,24 @@ fn sikeres_mentesnel_megjelenik_a_kesz_ertesites() -> Result<(), String> {
 fn ket_ertesito_egymas_alatt_a_picasapy_kepe_szerint() -> Result<(), String> {
     let valaszto: Valaszto = Arc::new(|_| Err("választó nyílt".into()));
     let (proba, _) = proba("ketto", valaszto)?;
-    ertesitot_ker(&proba, 1)?;
-    ertesitot_ker(&proba, 2)?;
+    ket_elo_ertesitot_ker(&proba)?;
 
     let referencia =
         crate::kepernyokep::picasapy_referencia_fajl("picasapy-ertesito-760/ketto_cella.png")?;
     let referencia = jo(image::open(&referencia))?.into_rgb8();
     assert_eq!(referencia.dimensions(), (247, 90));
-    let teljes = kepernyokep(&proba);
-    let (x, y) = (teljes.width() - 247, teljes.height() - 144);
-    let sajat = image::imageops::crop_imm(&teljes, x, y, 247, 90).to_image();
-    let elteres = crate::kepernyokep::kepek_osszevetese(&sajat, &referencia, 64)?;
+    // lassú gépen a becsúszás a rögzített várakozás után is tarthat: a nyugvó kép a mérvadó
+    let hatarido = Instant::now() + Duration::from_secs(3);
+    let (teljes, (x, y), elteres) = loop {
+        let teljes = kepernyokep(&proba);
+        let (x, y) = (teljes.width() - 247, teljes.height() - 144);
+        let sajat = image::imageops::crop_imm(&teljes, x, y, 247, 90).to_image();
+        let elteres = crate::kepernyokep::kepek_osszevetese(&sajat, &referencia, 64)?;
+        if elteres.eltero_arany() <= 0.05 || Instant::now() >= hatarido {
+            break (teljes, (x, y), elteres);
+        }
+        rajzol(&proba);
+    };
     kiir(&format!(
         "FELULETHUSEG: mentes-ertesito-ket-cella terulet={x},{y},247x90 kuszob=64 eltero={}/{}\n",
         elteres.eltero_pixel, elteres.osszes_pixel

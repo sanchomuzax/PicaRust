@@ -262,6 +262,16 @@ fn a_nezo_masolasa_menukattintassal_is_mukodik() -> Eredmeny {
 
     let kep = forras.join("b.jpg");
     let id = i32::try_from(k.id(&kep)?).map_err(|e| e.to_string())?;
+    let forras_kep = image::RgbImage::from_raw(
+        4,
+        2,
+        vec![
+            255, 0, 0, 0, 255, 0, 0, 0, 255, 255, 255, 0, 255, 0, 255, 0, 255, 255, 32, 64, 128,
+            128, 64, 32,
+        ],
+    )
+    .ok_or("hibás tesztkép")?;
+    let vart_kep = image::imageops::rotate90(&forras_kep);
     {
         let app = &k.proba.app;
         app.set_nezo_filmszalag(slint::ModelRc::new(slint::VecModel::from(vec![
@@ -273,9 +283,9 @@ fn a_nezo_masolasa_menukattintassal_is_mukodik() -> Eredmeny {
                 ..Default::default()
             },
         ])));
-        app.set_nezo_kep(slint::Image::from_rgb8(slint::SharedPixelBuffer::<
-            slint::Rgb8Pixel,
-        >::new(4, 2)));
+        app.set_nezo_kep(slint::Image::from_rgb8(
+            slint::SharedPixelBuffer::clone_from_slice(forras_kep.as_raw(), 4, 2),
+        ));
         app.set_nezo_forgatas(1);
         app.set_nezo_aktualis_video(false);
         app.set_nezo_nyitva(true);
@@ -288,7 +298,7 @@ fn a_nezo_masolasa_menukattintassal_is_mukodik() -> Eredmeny {
         |_| {
             fs::read(&vagolap).is_ok_and(|adat| {
                 image::load_from_memory(&adat)
-                    .is_ok_and(|kep| (kep.width(), kep.height()) == (2, 4))
+                    .is_ok_and(|kep| kep.dimensions() == (2, 4) && kep.to_rgb8() == vart_kep)
             })
         },
     )?;
@@ -435,18 +445,26 @@ fn a_nezo_masolasa_megvarja_a_teljes_kepet_es_a_kepmunkat_hatterszalra_teszi() -
         "a bélyegkép még a nagy kép megérkezése előtt nem kerülhet a vágólapra"
     );
 
+    let vart = image::RgbImage::from_raw(
+        4,
+        2,
+        vec![
+            0, 0, 255, 255, 0, 0, 0, 255, 0, 255, 255, 0, 255, 0, 255, 255, 255, 255, 128, 64, 32,
+            64, 128, 192,
+        ],
+    )
+    .ok_or("hibás tesztkép")?;
     {
         let app = &k.proba.app;
         app.set_nezo_kep(slint::Image::from_rgb8(
-            slint::SharedPixelBuffer::clone_from_slice(&[0u8, 0, 255].repeat(8), 4, 2),
+            slint::SharedPixelBuffer::clone_from_slice(vart.as_raw(), 4, 2),
         ));
         crate::nezo_felirat::elonezet_latszik(app, false);
     }
     k.var("a nagy kép kerül a vágólapra", |_| {
         fs::read(&vagolap).is_ok_and(|adat| {
-            image::load_from_memory(&adat).is_ok_and(|kep| {
-                kep.dimensions() == (4, 2) && kep.to_rgb8().get_pixel(0, 0).0 == [0, 0, 255]
-            })
+            image::load_from_memory(&adat)
+                .is_ok_and(|kep| kep.dimensions() == (4, 2) && kep.to_rgb8() == vart)
         })
     })
 }

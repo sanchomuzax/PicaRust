@@ -21,23 +21,23 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-type Eredmeny = Result<(), Box<dyn std::error::Error>>;
-const FOGLALT: &str = "Egy másik fájlművelet még tart. Próbáld újra, ha befejeződött.";
-const ELMARADT: &str = "A sorban álló kérés képei már nincsenek a képtárban.";
+pub(super) type Eredmeny = Result<(), Box<dyn std::error::Error>>;
+pub(super) const FOGLALT: &str = "Egy másik fájlművelet még tart. Próbáld újra, ha befejeződött.";
+pub(super) const ELMARADT: &str = "A sorban álló kérés képei már nincsenek a képtárban.";
 const BEOLVASAS: &str = "A képtár beolvasása még tart. Próbáld újra, ha befejeződött.";
 /// Csillag, felirat, szerkesztés és albumtagság egy képen.
 const SZERKESZTETT_INI: &str = "[Picasa]\r\n[.album:alb937]\r\nname=Kirándulás\r\n\
      token=alb937\r\n[a.jpg]\r\nstar=yes\r\ncaption=Kép\r\nfilters=bw=1;\r\nalbums=alb937\r\n";
 /// Az áthelyezés lezárult, a program az új útvonalat mutatja.
-fn lezarult(k: &Kornyezet, uj_kep: &Path) -> bool {
+pub(super) fn lezarult(k: &Kornyezet, uj_kep: &Path) -> bool {
     matches!(k.p.kezelo.athelyezes.szakasz, Szakasz::Nyugalom)
         && k.fotok().iter().any(|ut| ut == uj_kep)
 }
-fn id(k: &Kornyezet, ut: &Path) -> Result<usize, Box<dyn std::error::Error>> {
+pub(super) fn id(k: &Kornyezet, ut: &Path) -> Result<usize, Box<dyn std::error::Error>> {
     let hely = k.fotok().iter().position(|foto| foto == ut);
     hely.ok_or_else(|| format!("nincs {} a képek között", ut.display()).into())
 }
-fn helyi_athelyezes(k: &mut Kornyezet, forras: &Path) -> Eredmeny {
+pub(super) fn helyi_athelyezes(k: &mut Kornyezet, forras: &Path) -> Eredmeny {
     k.jobb_kattintas_a_soron(forras)?;
     k.nyitott_tetel("folderMenuMoveFolder")
 }
@@ -178,7 +178,7 @@ fn athelyezes_utan_a_kulso_ini_valtozas_frissiti_a_belyegkepet() -> Eredmeny {
     })
 }
 /// A felbukkanó hibasáv szövege; a következő próbához törli.
-fn hibasav(k: &mut Kornyezet) -> String {
+pub(super) fn hibasav(k: &mut Kornyezet) -> String {
     utem(k);
     let sav = k.p.app.global::<HibasavAllapot>();
     let szoveg = sav.get_szoveg().to_string();
@@ -186,21 +186,21 @@ fn hibasav(k: &mut Kornyezet) -> String {
     szoveg
 }
 use slint::platform::Key;
-fn billentyu(k: &Kornyezet, gomb: slint::platform::Key) {
+pub(super) fn billentyu(k: &Kornyezet, gomb: slint::platform::Key) {
     let (ablak, szoveg): (_, slint::SharedString) = (k.p.app.window(), gomb.into());
     ablak.dispatch_event(slint::platform::WindowEvent::KeyPressed {
         text: szoveg.clone(),
     });
     ablak.dispatch_event(slint::platform::WindowEvent::KeyReleased { text: szoveg });
 }
-fn kijelolt(k: &mut Kornyezet, ut: &Path) -> Eredmeny {
+pub(super) fn kijelolt(k: &mut Kornyezet, ut: &Path) -> Eredmeny {
     k.p.kezelo
         .kijeloles
         .kattintas(id(k, ut)?, false, false, None);
     k.p.kezelo.kijeloles_frissites(&k.p.app);
     Ok(())
 }
-fn torlest_bekot(k: &Kornyezet, lomtar: Option<LomtarFuggveny>) -> Orzo {
+pub(super) fn torlest_bekot(k: &Kornyezet, lomtar: Option<LomtarFuggveny>) -> Orzo {
     let (app, allapot, ki) = (&k.p.app, &k.p.kezelo.allapot, k.p.kezelo.felulet_ki.clone());
     let (indito, mero) = (Arc::new(ValodiIndito), Some(k.gyoker.join("lomtar-proba")));
     let platform = Platform::futo();
@@ -209,7 +209,7 @@ fn torlest_bekot(k: &Kornyezet, lomtar: Option<LomtarFuggveny>) -> Orzo {
         None => bekot_inditoval(app, allapot, platform, indito, ki, mero, (None, None)),
     }
 }
-fn blokkolo_athelyezes(
+pub(super) fn blokkolo_athelyezes(
     k: &mut Kornyezet,
     forras: &Path,
     elso: Option<PathBuf>,
@@ -237,28 +237,28 @@ fn blokkolo_athelyezes(
     Ok(valasz_ki)
 }
 /// Egy próba egy szálon csak egy környezetet nyithat: a továbbiak külön szálon futnak.
-fn kulon_szalon(proba: impl FnOnce() -> Eredmeny + Send + 'static) -> Eredmeny {
+pub(super) fn kulon_szalon(proba: impl FnOnce() -> Eredmeny + Send + 'static) -> Eredmeny {
     let szal = std::thread::spawn(move || proba().map_err(|hiba| hiba.to_string()));
     match szal.join() {
         Ok(eredmeny) => eredmeny.map_err(Into::into),
         Err(panik) => std::panic::resume_unwind(panik),
     }
 }
-fn utem(k: &mut Kornyezet) {
+pub(super) fn utem(k: &mut Kornyezet) {
     slint::platform::update_timers_and_animations();
     k.p.kezelo.utem(&k.p.app);
 }
-fn sor_ures(k: &Kornyezet) -> bool {
+pub(super) fn sor_ures(k: &Kornyezet) -> bool {
     k.p.kezelo.athelyezes.varakozo.is_empty()
 }
-fn sor_hossz(k: &Kornyezet) -> usize {
+pub(super) fn sor_hossz(k: &Kornyezet) -> usize {
     k.p.kezelo.athelyezes.varakozo.len()
 }
-fn lap_var(k: &mut Kornyezet, lap: AthelyezesLap) -> Eredmeny {
+pub(super) fn lap_var(k: &mut Kornyezet, lap: AthelyezesLap) -> Eredmeny {
     let eredmeny = k.var("a várt lap", |k| k.lap() == lap);
     eredmeny.map_err(|h| format!("{h}: {:?}, sor: {}", k.lap(), sor_hossz(k)).into())
 }
-fn mozgatas_szakasz(k: &Kornyezet) {
+pub(super) fn mozgatas_szakasz(k: &Kornyezet) {
     use std::sync::atomic::Ordering::SeqCst;
     k.p.kezelo.athelyezes.mappa_mozgat.store(true, SeqCst);
 }
@@ -297,7 +297,7 @@ fn billentyuk(k: &Kornyezet, gombok: &[Key]) {
         billentyu(k, *g);
     }
 }
-fn kuld(k: &Kornyezet, esemeny: FeluletiEsemeny) -> Eredmeny {
+pub(super) fn kuld(k: &Kornyezet, esemeny: FeluletiEsemeny) -> Eredmeny {
     Ok(k.p.kezelo.felulet_ki.send(esemeny)?)
 }
 fn torles_indul(k: &mut Kornyezet, valasz: &mpsc::Sender<()>, ertek: i32) -> Eredmeny {
@@ -796,4 +796,4 @@ fn a_futo_torles_alatti_masodik_delete_hatastalan() -> Eredmeny {
 mod sor_tesztek;
 
 #[path = "athelyezes_felulet_mappa_kepmenu_sor_tesztek.rs"]
-mod kepmenu_sor_tesztek;
+pub(super) mod kepmenu_sor_tesztek;

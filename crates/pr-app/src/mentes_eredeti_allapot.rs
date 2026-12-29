@@ -52,6 +52,18 @@ pub(super) struct Allapot {
     pub(super) kep_felirata: [Option<String>; 2],
 }
 
+impl Allapot {
+    /// A képre égetett felirat. Ha a mentés ráégette, de az állapot nem őrzi (a 3-as alak), az
+    /// eredetik ini-jének sorai azok.
+    pub(super) fn raegetett(&self, eredetik: &[Option<String>; 2]) -> [Option<String>; 2] {
+        if self.felirat_egett && self.kep_felirata[0].is_none() {
+            eredetik.clone()
+        } else {
+            self.kep_felirata.clone()
+        }
+    }
+}
+
 /// A pillanatképhez tartozó állapotfájl útja. Ha a név a végződéssel nem férne a 255 bájtba,
 /// a név eleje és a teljes név lenyomata azonosítja.
 pub(crate) fn allapotfajl(pillanatkep: &Path) -> PathBuf {
@@ -174,9 +186,10 @@ fn dekodolt(teljes: &[u8]) -> io::Result<Allapot> {
     } else {
         parost_olvas(&mut bajtok)?
     };
-    // a 4-es alak a mappa ini-jének sorát tárolta, akkor is, ha nem égett rá
-    let kep_felirata = if alak == 4 && !felirat_egett {
-        [None, None]
+    // a régi alakok a rá nem égető mentésnél nem a képen lévő feliratot tárolták: az az
+    // eredetik ini-jének akkori sora
+    let kep_felirata = if alak < 5 && !felirat_egett {
+        elozo_felirat.clone()
     } else {
         mentett_felirat
     };
