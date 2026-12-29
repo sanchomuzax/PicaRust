@@ -2,7 +2,7 @@
 //!
 //! A gyorstár kulcsa a fájl útvonalából, méretéből és módosítási idejéből
 //! áll, ezért minden változás új fájlt szül, a régi maguktól nem tűnnek el.
-//! A takarítás a legrégebben használt fájlokat törli, amíg az össz méret a
+//! A takarítás a legrégebben használt fájlokat törli, amíg a teljes méret a
 //! korlát alá nem esik. A használat ideje a hozzáférési és a módosítási idő
 //! közül a későbbi. Minden fájlhiba némán kimarad: a gyorstár tartalma
 //! újra készíthető.
@@ -15,7 +15,7 @@ pub const KORLAT: u64 = 512 * 1024 * 1024;
 /// A takarítás legfeljebb naponta fut, ha a méret a korlát alatt van.
 const SZUNET_MASODPERC: u64 = 86_400;
 /// A legutóbbi takarítás idejét és méretét őrző fájl neve.
-const BEGYEG_FAJL: &str = ".prune_stamp";
+const BEJEGYZES_FAJL: &str = ".prune_stamp";
 
 /// A takarítás indítása háttérszálon, az indulást nem lassítja.
 /// A gyorstár gyökere alatt csak a bélyegkép almappa a cél, más fájl nem
@@ -35,14 +35,14 @@ fn most_masodperc() -> u64 {
 }
 
 fn bejegyzes_olvas(gyoker: &Path) -> Option<(u64, u64)> {
-    let szoveg = std::fs::read_to_string(gyoker.join(BEGYEG_FAJL)).ok()?;
+    let szoveg = std::fs::read_to_string(gyoker.join(BEJEGYZES_FAJL)).ok()?;
     let (ido, meret) = szoveg.split_once(':')?;
     Some((ido.trim().parse().ok()?, meret.trim().parse().ok()?))
 }
 
 fn bejegyzes_ir(gyoker: &Path, ossz: u64) {
     let _ = std::fs::write(
-        gyoker.join(BEGYEG_FAJL),
+        gyoker.join(BEJEGYZES_FAJL),
         format!("{}:{ossz}", most_masodperc()),
     );
 }
@@ -166,17 +166,18 @@ mod tesztek {
         let gyoker = std::env::temp_dir().join(format!("pr-gyorstar-1027-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&gyoker);
         std::fs::create_dir_all(gyoker.join("ab")).map_err(hiba)?;
-        fajl_ir(&gyoker.join("regi.jpg"), 100)?;
+        // a betűrend a korral ellentétes, így csak a kor szerinti sorrend jó
+        fajl_ir(&gyoker.join("z-regi.jpg"), 100)?;
         fajl_ir(&gyoker.join("ab/kozep.jpg"), 100)?;
-        fajl_ir(&gyoker.join("uj.jpg"), 100)?;
+        fajl_ir(&gyoker.join("a-uj.jpg"), 100)?;
         fajl_ir(&gyoker.join("jegyzet.txt"), 500)?;
         assert_eq!(takarit(&gyoker, 150), 200);
-        assert!(!gyoker.join("regi.jpg").exists());
+        assert!(!gyoker.join("z-regi.jpg").exists());
         assert!(!gyoker.join("ab/kozep.jpg").exists());
         assert!(!gyoker.join("ab").exists(), "az üres almappa marad");
-        assert!(gyoker.join("uj.jpg").is_file());
+        assert!(gyoker.join("a-uj.jpg").is_file());
         assert!(gyoker.join("jegyzet.txt").is_file(), "más fájl törlődött");
-        assert!(gyoker.join(BEGYEG_FAJL).is_file());
+        assert!(gyoker.join(BEJEGYZES_FAJL).is_file());
         let _ = std::fs::remove_dir_all(&gyoker);
         Ok(())
     }
@@ -193,6 +194,35 @@ mod tesztek {
         assert_eq!(szukseg_eseten(&gyoker, 100), 0);
         assert_eq!(takarit(&gyoker.join("nincs"), 100), 0);
         assert_eq!(szukseg_eseten(&gyoker.join("nincs"), 100), 0);
+        let _ = std::fs::remove_dir_all(&gyoker);
+        Ok(())
+    }
+
+    /// A friss bejegyzés melletti kihagyás és a korlát feletti azonnali futás: a mappában
+    /// mindkétszer a korlátnál több adat van, csak a bejegyzés tartalma más.
+    #[test]
+    fn friss_bejegyzesnel_kimarad_korlat_felett_azonnal_fut() -> Result<(), String> {
+        let gyoker =
+            std::env::temp_dir().join(format!("pr-gyorstar-friss-1027-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&gyoker);
+        std::fs::create_dir_all(&gyoker).map_err(hiba)?;
+        fajl_ir(&gyoker.join("kep.jpg"), 300)?;
+        let kesobb = most_masodperc() + 60;
+        let bejegyzes = gyoker.join(BEJEGYZES_FAJL);
+        std::fs::write(&bejegyzes, format!("{kesobb}:50")).map_err(hiba)?;
+        assert_eq!(
+            szukseg_eseten(&gyoker, 100),
+            0,
+            "friss bejegyzésnél is futott"
+        );
+        assert!(gyoker.join("kep.jpg").is_file());
+        std::fs::write(&bejegyzes, format!("{kesobb}:300")).map_err(hiba)?;
+        assert_eq!(
+            szukseg_eseten(&gyoker, 100),
+            300,
+            "a korlát felett kimaradt"
+        );
+        assert!(!gyoker.join("kep.jpg").exists());
         let _ = std::fs::remove_dir_all(&gyoker);
         Ok(())
     }
