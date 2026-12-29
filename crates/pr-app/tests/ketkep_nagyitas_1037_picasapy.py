@@ -22,13 +22,14 @@ import racs_kep_picasapy as racs  # noqa: E402
 import talca_csuszka_picasapy as talca  # noqa: E402
 
 MINTAKEP = "minta-1037.jpg"
+ALLO_MINTAKEP = "minta-1037-allo.jpg"
 JOBB_KEP = (815, 317)
 RES = (639, 317)
 FELSO_MARGO = (465, 95)
 JOBB_MARGO = (815, 95)
 
 
-def _mintakep(ut: Path) -> None:
+def _mintakep(ut: Path, allo: bool = False) -> None:
     """40 képpontos, egyenként más színű kockák: rajtuk az elmozdulás képpontra látszik."""
     from PIL import Image
 
@@ -37,19 +38,22 @@ def _mintakep(ut: Path) -> None:
         for x in range(8):
             szin = (40 + 25 * x, 40 + 30 * y, 220 if (x + y) % 2 else 40)
             kep.paste(szin, (40 * x, 40 * y, 40 * x + 40, 40 * y + 40))
+    if allo:
+        kep = kep.transpose(Image.Transpose.ROTATE_90)
     kep.save(ut, "JPEG", quality=95, subsampling=0)
 
 
-def _mintas_keptar(kimenet: Path):
-    """A próbák közös képtára, amelyben az első kép a kockás minta."""
+def _mintas_keptar(minta: Path, nevek: tuple[str, ...]):
+    """A próbák közös képtára, amelyben a megnevezett képek a kockás minta."""
     eredeti = racs.keptar_keszit
 
     def keszit(gyoker, picasapy, *tovabbi):
         eredmeny = eredeti(gyoker, picasapy, *tovabbi)
-        ut = gyoker / "2024-nyar" / "kep-0.jpg"
-        ido = ut.stat().st_mtime
-        ut.write_bytes((kimenet / MINTAKEP).read_bytes())
-        os.utime(ut, (ido, ido))
+        for nev in nevek:
+            ut = gyoker / "2024-nyar" / nev
+            ido = ut.stat().st_mtime
+            ut.write_bytes(minta.read_bytes())
+            os.utime(ut, (ido, ido))
         return eredmeny
 
     return keszit
@@ -79,19 +83,40 @@ def _allas(nezo) -> str:
     )
 
 
-def _margo_kattintasok(alkalmazas, ablak, nezo, nev: str) -> list[str]:
+def _kattint_ide(alkalmazas, ablak, pont, dupla: bool = False) -> None:
     from PySide6.QtCore import QPoint, Qt
     from PySide6.QtTest import QTest
 
-    sorok = []
-    for cel, pont in (("jobb", JOBB_MARGO), ("bal", FELSO_MARGO)):
+    muvelet = QTest.mouseDClick if dupla else QTest.mouseClick
+    if dupla:
+        # valódi dupla kattintás: a második lenyomás előtt egy teljes kattintás áll
         QTest.mouseClick(
             ablak,
             Qt.MouseButton.LeftButton,
             Qt.KeyboardModifier.NoModifier,
             QPoint(*pont),
         )
-        ketkep._var(alkalmazas, 40)
+    muvelet(
+        ablak,
+        Qt.MouseButton.LeftButton,
+        Qt.KeyboardModifier.NoModifier,
+        QPoint(*pont),
+    )
+    ketkep._var(alkalmazas, 40)
+
+
+def _nagyit(alkalmazas, ablak, nezo, ertek: float) -> None:
+    nezo.setProperty("zoomValue", ertek)
+    ketkep._var(alkalmazas)
+    # az áttekintő ablak külön jegy (#1071): a saját gombjával bezárva mérünk
+    if sav._elem(ablak, "zoomNavigator").property("visible"):
+        ketkep._kattint(alkalmazas, ablak, sav._elem(ablak, "zoomNavigatorCloseButton"))
+
+
+def _margo_kattintasok(alkalmazas, ablak, nezo, nev: str) -> list[str]:
+    sorok = []
+    for cel, pont in (("jobb", JOBB_MARGO), ("bal", FELSO_MARGO)):
+        _kattint_ide(alkalmazas, ablak, pont)
         sorok.append(f"margo-kattintas {nev} {cel} {pont}: {_allas(nezo)}")
     return sorok
 
@@ -102,7 +127,7 @@ def merest_keszit(picasapy: Path, munka: Path, kimenet: Path) -> None:
 
     kimenet.mkdir(parents=True, exist_ok=True)
     _mintakep(kimenet / MINTAKEP)
-    racs.keptar_keszit = _mintas_keptar(kimenet)
+    racs.keptar_keszit = _mintas_keptar(kimenet / MINTAKEP, ("kep-0.jpg",))
     _mod, allapot, alkalmazas, ablak = talca._alkalmazas_felepit(picasapy, munka)
     sorok: list[str] = []
     try:
@@ -118,11 +143,7 @@ def merest_keszit(picasapy: Path, munka: Path, kimenet: Path) -> None:
         # 0,5: tényleges méret; a mintakép ennél kisebb a félnél, ezért a húzás méréséhez
         # ennél nagyobb nagyítás kell
         for nev, ertek in (("tenyleges", 0.5), ("nagyitva", 0.75)):
-            nezo.setProperty("zoomValue", ertek)
-            ketkep._var(alkalmazas)
-            # az áttekintő ablak külön jegy (#1071): a saját gombjával bezárva mérünk
-            if sav._elem(ablak, "zoomNavigator").property("visible"):
-                ketkep._kattint(alkalmazas, ablak, sav._elem(ablak, "zoomNavigatorCloseButton"))
+            _nagyit(alkalmazas, ablak, nezo, ertek)
             QTest.mouseMove(ablak, felre)
             ketkep._var(alkalmazas, 60)
             sorok.append(f"{nev}: {_allas(nezo)}")
@@ -145,8 +166,64 @@ def merest_keszit(picasapy: Path, munka: Path, kimenet: Path) -> None:
                 )
         _huz(alkalmazas, ablak, JOBB_KEP, 150, 300)
         sorok.append(f"huzas a hataron tul: {_allas(nezo)}")
+        _kattint_ide(alkalmazas, ablak, RES)
+        sorok.append(f"kattintas a resre: {_allas(nezo)}")
+        for nev, pont in (("res", RES), ("jobb-kep", JOBB_KEP)):
+            _kattint_ide(alkalmazas, ablak, pont, dupla=True)
+            sorok.append(f"dupla kattintas {nev}: {_allas(nezo)}")
+            _nagyit(alkalmazas, ablak, nezo, 0.75)
     finally:
         (kimenet / "viselkedes-1037.txt").write_text(
+            "\n".join(sorok) + "\n", encoding="utf-8"
+        )
+        ablak.close()
+
+
+def allo_merest_keszit(picasapy: Path, munka: Path, kimenet: Path) -> None:
+    """Két egyforma álló kép: a jelvény fölöttük fenntartott sávot kap."""
+    from PySide6.QtCore import QPoint
+    from PySide6.QtTest import QTest
+
+    kimenet.mkdir(parents=True, exist_ok=True)
+    minta = kimenet / ALLO_MINTAKEP
+    _mintakep(minta, allo=True)
+    racs.keptar_keszit = _mintas_keptar(minta, ("kep-0.jpg", "kep-1.jpg"))
+    _mod, allapot, alkalmazas, ablak = talca._alkalmazas_felepit(picasapy, munka)
+    sorok: list[str] = []
+    try:
+        sav._nyit_racs_dupla_kattintassal(alkalmazas, ablak, allapot.controller, allapot)
+        ablak.resize(ketkep.SZELES, ketkep.MAGAS)
+        ketkep._var(alkalmazas, 40)
+        nezo = sav._elem(ablak, "photoViewer")
+        for mod in ("viewerLayoutAb", "viewerLayoutAa"):
+            sorok.append(f"[{mod}]")
+            ketkep._kattint(alkalmazas, ablak, sav._elem(ablak, mod))
+            ketkep._var(alkalmazas, 40)
+            sorok += ketkep._geometria(ablak, ketkep.ELEMEK[1:6])
+            for ertek in (0.0, 0.75):
+                _nagyit(alkalmazas, ablak, nezo, ertek)
+                # a jelvény sávja a másik fél fölött, aztán a másik képre
+                for nev, pont in (("sav", JOBB_MARGO), ("kep", JOBB_KEP)):
+                    _kattint_ide(alkalmazas, ablak, pont)
+                    sorok.append(f"kattintas {ertek} jobb {nev} {pont}: {_allas(nezo)}")
+                _kattint_ide(alkalmazas, ablak, (465, 317))
+                sorok.append(f"vissza {ertek}: {_allas(nezo)}")
+            _huz(alkalmazas, ablak, JOBB_KEP, 40, 30)
+            sorok.append(f"huzas +40,+30: {_allas(nezo)}")
+            if mod == "viewerLayoutAb":
+                QTest.mouseMove(ablak, QPoint(10, ketkep.MAGAS - 5))
+                ketkep._ment(alkalmazas, ablak, kimenet / "picasapy-ketkep-allo-huzva.png")
+            _kattint_ide(alkalmazas, ablak, JOBB_KEP)
+            sorok.append(f"valtas eltolva: {_allas(nezo)}")
+            _kattint_ide(alkalmazas, ablak, (465, 317))
+            sorok.append(f"valtas vissza: {_allas(nezo)}")
+            for dy in (300, -300, -300):
+                _huz(alkalmazas, ablak, (815, 317), 170, dy // 2)
+                sorok.append(f"huzas +170,{dy // 2}: {_allas(nezo)}")
+            _nagyit(alkalmazas, ablak, nezo, 0.0)
+            ketkep._kattint(alkalmazas, ablak, sav._elem(ablak, "viewerLayoutOnly1up"))
+    finally:
+        (kimenet / "viselkedes-1037-allo.txt").write_text(
             "\n".join(sorok) + "\n", encoding="utf-8"
         )
         ablak.close()
@@ -157,8 +234,9 @@ def main() -> int:
     p.add_argument("--picasapy", type=Path, required=True)
     p.add_argument("--munka", type=Path, required=True)
     p.add_argument("--kimenet", type=Path, required=True)
+    p.add_argument("--allo", action="store_true", help="két álló képpel mér")
     a = p.parse_args()
-    merest_keszit(a.picasapy, a.munka, a.kimenet)
+    (allo_merest_keszit if a.allo else merest_keszit)(a.picasapy, a.munka, a.kimenet)
     return 0
 
 

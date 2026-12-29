@@ -421,9 +421,24 @@ fn kepet_megnyit(k: &Kornyezet, app: &AppWindow, id: usize) {
 
 /// Fókuszváltáskor a PicasaPy megtartja a nagyítást, az eltolás nullázódik (futtatva mérve).
 fn fokusz_megnyitasa(k: &Kornyezet, app: &AppWindow, id: usize) {
-    let ertek = app.global::<NezoNagyitasAllapot>().get_ertek();
+    let nagyitas = app.global::<NezoNagyitasAllapot>();
+    let (ertek, x, y) = (
+        nagyitas.get_ertek(),
+        nagyitas.get_pan_x(),
+        nagyitas.get_pan_y(),
+    );
     fel_megnyitasa(k, app, id);
-    app.global::<NezoNagyitasAllapot>().set_ertek(ertek);
+    nagyitas.set_ertek(ertek);
+    nagyitas.set_pan_x(x);
+    nagyitas.set_pan_y(y);
+    eltolas_vagasa(app);
+}
+
+/// Fókuszváltáskor a nagyítás és az eltolás is marad, az eltolás csak az új kijelölt kép
+/// határáig (PicasaPy `clampPan`, mérve: `viselkedes-1037-allo.txt`).
+fn eltolas_vagasa(app: &AppWindow) {
+    let nagyitas = app.global::<NezoNagyitasAllapot>();
+    nagyitas.set_vagas_keres(nagyitas.get_vagas_keres().wrapping_add(1));
 }
 
 /// Mód- és fókuszváltáskor (és újratöltéskor) a Kiegyenesítés nyitva marad (PicasaPy-mérés).
@@ -495,15 +510,12 @@ fn aa_fokusz_csere(app: &AppWindow, eszkozok: aa::Eszkozok<'_>) {
     if eszkozok.szerkeszto.borrow().aktiv_eszkoz() == "tilt" {
         app.invoke_szerkeszto_esemeny("tilt-cancel".into(), 0.0);
     }
-    // itt nincs új megnyitás, az eltolást külön kell nullázni
-    let nagyitas = app.global::<NezoNagyitasAllapot>();
-    nagyitas.set_pan_x(0.0);
-    nagyitas.set_pan_y(0.0);
     let eddigi = app.get_nezo_kijelzo();
     kep_at_a_masik_felre(app, eddigi);
     let global = app.global::<KetkepAllapot>();
     global.set_jobb_fokusz(!global.get_jobb_fokusz());
     aa::csere(eszkozok);
+    eltolas_vagasa(app);
 }
 
 /// Az eddig kijelölt kép azonnal a másik félre kerül; a háttérrajz majd felülírja.

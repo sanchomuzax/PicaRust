@@ -18,3 +18,6 @@ huzas jobb-kep (815, 317) +60,+30: mod=ab oldal=bal bal=0 masodik=1 zoom=1.871 f
 huzas res (639, 317) +20,+0: mod=ab oldal=bal bal=0 masodik=1 zoom=1.871 fuggoleges=False pan=80,12
 huzas felso-margo (465, 95) +10,+0: mod=ab oldal=bal bal=0 masodik=1 zoom=1.871 fuggoleges=False pan=90,12
 huzas a hataron tul: mod=ab oldal=bal bal=0 masodik=1 zoom=1.871 fuggoleges=False pan=149,12
+kattintas a resre: mod=ab oldal=bal bal=0 masodik=1 zoom=1.871 fuggoleges=False pan=149,12
+dupla kattintas res: mod=ab oldal=bal bal=0 masodik=1 zoom=1.000 fuggoleges=False pan=0,0
+dupla kattintas jobb-kep: mod=ab oldal=jobb bal=0 masodik=1 zoom=1.000 fuggoleges=False pan=0,0

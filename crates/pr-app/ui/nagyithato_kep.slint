@@ -8,6 +8,10 @@ export component NagyithatoKep inherits Rectangle {
     in property <image> kicsinyitett;
     // 1 = a területre illesztett méret
     in property <float> skala: 1;
+    // a kétképes nézetben a "Kijelölve" jelvénynek fenntartott sáv: a kép ezen kívülre
+    // illeszkedik, nagyítva viszont alá is belóghat, és a húzás határa a teljes terület (#1037)
+    in property <length> sav-balra: 0px;
+    in property <length> sav-felul: 0px;
     // egy kerékfogásnyi görgő: 1 a következő, -1 az előző kép
     callback lapozas(int);
     // Ctrl+görgő kerékfogásban; felfelé pozitív
@@ -19,7 +23,8 @@ export component NagyithatoKep inherits Rectangle {
 
     property <float> kw: max(1, root.forras.width);
     property <float> kh: max(1, root.forras.height);
-    property <float> illesztes: min(root.width / 1px / root.kw, root.height / 1px / root.kh);
+    property <float> illesztes: min((root.width - root.sav-balra) / 1px / root.kw,
+        (root.height - root.sav-felul) / 1px / root.kh);
     out property <length> rajz-szel: max(1, round(root.kw * root.illesztes * root.skala)) * 1px;
     out property <length> rajz-mag: max(1, round(root.kh * root.illesztes * root.skala)) * 1px;
 
@@ -32,9 +37,9 @@ export component NagyithatoKep inherits Rectangle {
     }
 
     // a rajzolt kép bal felső sarka a területen, egész képpontra
-    out property <length> kep-x: round(((root.width - root.rajz-szel) / 2
+    out property <length> kep-x: round(((root.width + root.sav-balra - root.rajz-szel) / 2
         + root.hataron-belul(root.pan-x, root.width, root.rajz-szel)) / 1px) * 1px;
-    out property <length> kep-y: round(((root.height - root.rajz-mag) / 2
+    out property <length> kep-y: round(((root.height + root.sav-felul - root.rajz-mag) / 2
         + root.hataron-belul(root.pan-y, root.height, root.rajz-mag)) / 1px) * 1px;
     // a rajzoló simítás nélkül kicsinyít, ezért kicsinyítéskor a szűrt kép a rajzolt, de csak
     // amíg nem kell felnyújtani: nagyítás után a régi szűrt kép kisebb a kirajzoltnál
@@ -84,6 +89,8 @@ export component NagyithatoKep inherits Rectangle {
             root.pan-y = root.hataron-belul(root.pan-y, root.height, root.rajz-mag);
         }
     }
+    property <int> vagas-keres <=> NezoNagyitasAllapot.vagas-keres;
+    changed vagas-keres => { self.ujravag(); }
     changed width => { self.ujravag(); }
     changed height => { self.ujravag(); }
     function jelent() {

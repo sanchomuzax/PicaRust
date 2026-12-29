@@ -39,6 +39,8 @@ export global NezoNagyitasAllapot {
     in-out property <float> ertek: 0;
     in-out property <length> pan-x: 0px;
     in-out property <length> pan-y: 0px;
+    // növelve az eltolás a látott kép határára vágódik (PicasaPy `clampPan`)
+    in-out property <int> vagas-keres: 0;
     // a `NagyithatoKep` kirajzolt mérete: ehhez készül a szűrt kicsinyítés
     in-out property <length> rajz-szel: 0px;
     in-out property <length> rajz-mag: 0px;

@@ -19,15 +19,36 @@ const BAL_FEL: Terulet = (294, 89, 342, 456);
 
 /// A próbák közös képtára, amelyben az első kép a mérő kockás mintája.
 fn mintas_keptar(nev: &str) -> Result<Keptar, String> {
+    keptar_mintaval(nev, "minta-1037.jpg", &["kep-0.jpg"])
+}
+
+fn keptar_mintaval(nev: &str, minta: &str, kepek: &[&str]) -> Result<Keptar, String> {
     let keptar = Keptar::uj(nev)?;
-    let minta = picasapy_referencia_fajl("picasapy-ketkep/minta-1037.jpg")?;
-    std::fs::copy(minta, keptar.album.join("kep-0.jpg")).map_err(|hiba| hiba.to_string())?;
+    let minta = picasapy_referencia_fajl(&format!("picasapy-ketkep/{minta}"))?;
+    for kep in kepek {
+        std::fs::copy(&minta, keptar.album.join(kep)).map_err(|hiba| hiba.to_string())?;
+    }
     Ok(keptar)
 }
 
 impl Pad {
     fn nagyitas(&self) -> NezoNagyitasAllapot<'_> {
         self.proba.app.global::<NezoNagyitasAllapot>()
+    }
+
+    /// A teljes felbontású kép betöltése, ahogy a program indulásakor bekötődik.
+    fn nagyito(&self) -> impl Sized {
+        crate::gyorsnezo_932::bekot(
+            &self.proba.app,
+            &self.proba.kezelo.allapot,
+            &self.proba.kezelo.modell,
+        )
+    }
+
+    /// Két kattintás ütem nélkül egymás után; az első után a félváltás is lefut.
+    fn dupla_kattint(&mut self, pont: Pont) {
+        self.kattint(pont);
+        self.kattint(pont);
     }
 
     fn eltolas(&self) -> (f32, f32) {
@@ -53,7 +74,7 @@ impl Pad {
         self.proba.varj("a nagyított kép kirajzolva", |proba| {
             let nagyitas = proba.app.global::<NezoNagyitasAllapot>();
             let teljes = proba.app.global::<GyorsNezoAllapot>().get_teljes_kep();
-            teljes.size().width == 320
+            teljes.size().width > 0
                 && (nagyitas.get_rajz_szel() - szel).abs() < 0.1
                 && (nagyitas.get_rajz_mag() - mag).abs() < 0.1
         })
@@ -80,11 +101,7 @@ impl Pad {
 fn a_kijelolt_fel_az_egesz_kepteruletrol_nagyithato_es_huzhato_1037() -> Result<(), String> {
     for (gomb, nezet, utana) in [(AB, 1, 1), (AA, 2, 0)] {
         mintas_keptar(&format!("1037-nagyitas-{nezet}"))?.futtat(move |mut pad| {
-            let _nagyito = crate::gyorsnezo_932::bekot(
-                &pad.proba.app,
-                &pad.proba.kezelo.allapot,
-                &pad.proba.kezelo.modell,
-            );
+            let _nagyito = pad.nagyito();
             pad.kattint(gomb);
             pad.varj_allasra(nezet, false, 0)?;
 
@@ -134,14 +151,15 @@ fn a_kijelolt_fel_az_egesz_kepteruletrol_nagyithato_es_huzhato_1037() -> Result<
             pad.proba.varj("egy ütem", |_| true)?;
             assert!(!pad.ketkep().get_jobb_fokusz(), "a húzás nem vált félt");
 
-            // a résre kattintás nem vált, a másik fél üres sávjára kattintás igen
+            // a résre kattintás nem vált, a másik kép üres sávjára kattintás igen; két egyforma
+            // méretű képnél az eltolás is marad
             pad.kattint(RES);
             pad.proba.varj("egy ütem", |_| true)?;
             assert!(!pad.ketkep().get_jobb_fokusz(), "a rés nem vált félt");
             pad.kattint(JOBB_MARGO);
             pad.varj_allasra(nezet, true, utana)?;
             assert_eq!(pad.nagyitas().get_ertek(), 0.75, "a nagyítás marad");
-            assert_eq!(pad.eltolas(), (0.0, 0.0), "az eltolás nullázódik");
+            assert_eq!(pad.eltolas(), (139.0, 12.0), "az eltolás marad");
             Ok(())
         })?;
     }
@@ -151,11 +169,7 @@ fn a_kijelolt_fel_az_egesz_kepteruletrol_nagyithato_es_huzhato_1037() -> Result<
 #[test]
 fn a_tenyleges_meretu_es_a_huzott_ketkepes_nezet_a_picasapye_1037() -> Result<(), String> {
     mintas_keptar("1037-kep")?.futtat(|mut pad| {
-        let _nagyito = crate::gyorsnezo_932::bekot(
-            &pad.proba.app,
-            &pad.proba.kezelo.allapot,
-            &pad.proba.kezelo.modell,
-        );
+        let _nagyito = pad.nagyito();
         pad.kattint(AB);
         pad.varj_allasra(1, false, 0)?;
         pad.nagyit(0.5, (320.0, 240.0))?;
@@ -194,4 +208,136 @@ fn a_masik_felen_a_jobb_gomb_a_nezo_helyi_menujet_nyitja_1037() -> Result<(), St
         assert!(!pad.ketkep().get_jobb_fokusz(), "a jobb gomb nem vált félt");
         Ok(())
     })
+}
+
+#[test]
+fn allo_kepnel_a_jelveny_savja_nem_valt_es_a_huzas_hatara_a_teljes_fel_1037() -> Result<(), String>
+{
+    let kepek = ["kep-0.jpg", "kep-1.jpg"];
+    for (gomb, nezet, utana) in [(AB, 1, 1), (AA, 2, 0)] {
+        keptar_mintaval(&format!("1037-allo-{nezet}"), "minta-1037-allo.jpg", &kepek)?.futtat(
+            move |mut pad| {
+                let _nagyito = pad.nagyito();
+                pad.kattint(gomb);
+                pad.varj_allasra(nezet, false, 0)?;
+                pad.nagyit(0.75, (480.0, 640.0))?;
+                // a másik fél fölött a jelvénynek fenntartott sáv nem vált félt
+                pad.kattint(JOBB_MARGO);
+                pad.proba.varj("egy ütem", |_| true)?;
+                assert!(!pad.ketkep().get_jobb_fokusz(), "a sáv nem vált félt");
+
+                pad.huz_es_mer(JOBB_KEP, (40.0, 30.0), (40.0, 30.0), "álló kép");
+                if nezet == 1 {
+                    pad.hasonlit("allo-huzva", BAL_FEL)?;
+                }
+                // egyforma méretű képnél a váltás az eltolást is megtartja
+                pad.kattint(JOBB_KEP);
+                pad.varj_allasra(nezet, true, utana)?;
+                assert_eq!(pad.eltolas(), (40.0, 30.0), "az eltolás marad");
+                pad.kattint(BAL_KEP);
+                pad.varj_allasra(nezet, false, 0)?;
+                pad.huz_es_mer(JOBB_KEP, (170.0, 150.0), (69.0, 92.0), "a jobb alsó határ");
+                pad.huz_es_mer(JOBB_KEP, (170.0, -150.0), (69.0, -58.0), "fölfelé");
+                pad.huz_es_mer(JOBB_KEP, (170.0, -150.0), (69.0, -92.0), "a felső határ");
+                Ok(())
+            },
+        )?;
+    }
+    Ok(())
+}
+
+#[test]
+fn dupla_kattintas_a_resen_es_a_masik_kepen_is_illeszt_1037() -> Result<(), String> {
+    mintas_keptar("1037-dupla")?.futtat(|mut pad| {
+        let _nagyito = pad.nagyito();
+        pad.kattint(AB);
+        pad.varj_allasra(1, false, 0)?;
+        pad.nagyit(0.75, (640.0, 480.0))?;
+        pad.huz_es_mer(JOBB_KEP, (60.0, 30.0), (60.0, 12.0), "a másik képről");
+        pad.dupla_kattint(RES);
+        assert_eq!(
+            pad.nagyitas().get_ertek(),
+            0.0,
+            "a rés dupla kattintása illeszt"
+        );
+        assert_eq!(pad.eltolas(), (0.0, 0.0));
+        pad.varj_allasra(1, false, 0)?;
+
+        pad.nagyit(0.75, (640.0, 480.0))?;
+        pad.dupla_kattint(JOBB_KEP);
+        pad.varj_allasra(1, true, 1)?;
+        assert_eq!(
+            pad.nagyitas().get_ertek(),
+            0.0,
+            "a másik kép dupla kattintása is"
+        );
+        Ok(())
+    })
+}
+
+#[test]
+fn a_masik_fel_folott_a_gorgo_lapoz_es_vagas_kozben_nincs_huzas_1037() -> Result<(), String> {
+    mintas_keptar("1037-lapoz")?.futtat(|mut pad| {
+        let _nagyito = pad.nagyito();
+        pad.kattint(AB);
+        pad.varj_allasra(1, false, 0)?;
+        // a Vágás csempéje
+        let menu = pad.proba.app.global::<crate::MenuAllapot>().get_magassag();
+        pad.kattint((59.0, menu + 123.0));
+        pad.proba.varj("a vágás eszköze", |proba| {
+            proba.app.get_szerkeszto_allapot().aktiv_eszkoz == "crop"
+        })?;
+        pad.nagyitas().set_ertek(0.75);
+        pad.huz_es_mer(JOBB_KEP, (60.0, 30.0), (0.0, 0.0), "vágás közben");
+        pad.proba
+            .app
+            .invoke_szerkeszto_esemeny("crop-cancel".into(), 0.0);
+        pad.proba.varj("a vágás vége", |proba| {
+            proba.app.get_szerkeszto_allapot().aktiv_eszkoz.is_empty()
+        })?;
+        let (x, y) = JOBB_KEP;
+        pad.proba
+            .app
+            .window()
+            .dispatch_event(WindowEvent::PointerScrolled {
+                position: LogicalPosition::new(x, y),
+                delta_x: 0.0,
+                delta_y: -60.0,
+            });
+        pad.proba.varj("a kijelölt fél lapoz", |proba| {
+            proba.kezelo.allapot.borrow().nezett != Some(0)
+        })
+    })
+}
+
+#[test]
+fn a_forgatott_kepek_tenyleges_merete_mindket_felen_a_fajle_1037() -> Result<(), String> {
+    // a PicasaPy `test_1_az_1_forgatott_kepnel_3760.py` kettős nézetű esetei
+    for (nev, elso, masodik) in [("a90-b270", 1, 3), ("a270-b90", 3, 1)] {
+        let kepek = ["kep-0.jpg", "kep-1.jpg"];
+        let keptar = keptar_mintaval(&format!("1037-{nev}"), "minta-1037.jpg", &kepek)?;
+        let ini =
+            format!("[kep-0.jpg]\nrotate=rotate({elso})\n[kep-1.jpg]\nrotate=rotate({masodik})\n");
+        std::fs::write(keptar.album.join(".picasa.ini"), ini).map_err(|hiba| hiba.to_string())?;
+        keptar.futtat(move |mut pad| {
+            let _nagyito = pad.nagyito();
+            pad.kattint(AB);
+            pad.varj_allasra(1, false, 0)?;
+            assert_eq!(
+                pad.proba.app.get_nezo_forgatas(),
+                elso,
+                "a bal kép forgatása"
+            );
+            pad.nagyit(0.5, (240.0, 320.0))?;
+            pad.kattint(FOKUSZ_GOMB);
+            pad.varj_allasra(1, true, 1)?;
+            assert_eq!(
+                pad.proba.app.get_nezo_forgatas(),
+                masodik,
+                "a jobb kép forgatása"
+            );
+            pad.nagyit(0.5, (240.0, 320.0))
+        })?;
+    }
+    Ok(())
 }
