@@ -297,15 +297,25 @@ fn ertesitot_ker(proba: &Proba, db: usize) -> Result<(), String> {
     Ok(())
 }
 
+/// A legutóbb megjelent, még élő cella azonosítója.
+fn legfrissebb_cella(proba: &Proba) -> Option<i32> {
+    let cellak = proba.1.global::<HibasavAllapot>().get_mentesi_cellak();
+    cellak.iter().map(|cella| cella.azonosito).max()
+}
+
 /// Két mentés képe, amelyen mindkét cella látszik. Egy cella 6 másodpercig él: ha a terhelt gépen
 /// a két mentés ennél tovább tart, az első már kicsúszott, és a mérést új párral ismétli.
 fn ket_elo_cella_kepe(proba: &Proba) -> Result<RgbImage, String> {
     let elettartam = Duration::from_secs(6);
     for _ in 0..5 {
         let kezdet = Instant::now();
-        for db in 1..=2 {
+        for _ in 0..2 {
+            let elozo = legfrissebb_cella(proba);
             menupont(proba, "menuFileSaveCopy")?;
-            var_amig(|| cellak(proba) == db || kezdet.elapsed() >= elettartam);
+            // a cella elmaradása hiba, csak a lejárt első cella miatt ismétel
+            if !var_amig(|| legfrissebb_cella(proba) > elozo) {
+                return Err("a kész értesítés nem jutott ki a felületre".into());
+            }
         }
         var_rajzolva(proba, Duration::from_millis(700));
         let kep = kepernyokep(proba);

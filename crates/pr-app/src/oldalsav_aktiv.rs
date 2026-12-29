@@ -177,6 +177,13 @@ impl OldalsavKezelo {
         self.sajat_torles_vege(ut);
         self.utolso.sajat_toroltek.insert(ut.to_path_buf());
     }
+    /// A képtár minden cseréjekor: ami a sikeres törlés óta visszakerült, annak a következő
+    /// eltűnése már új, külső változás (#1105).
+    pub(crate) fn visszakerult_toroltek(&mut self, uj: &[Mappa]) {
+        self.utolso
+            .sajat_toroltek
+            .retain(|torolt| !uj.iter().any(|mappa| mappa.ut.starts_with(torolt)));
+    }
     /// A mappafigyelő változása után: ha az új képtárban az aktív mappa alatt nincs semmi, az
     /// átnevezett helyére áll (PicasaPy `renameFolder`), különben elenged.
     pub(crate) fn aktiv_a_valtozas_utan(
@@ -195,10 +202,6 @@ impl OldalsavKezelo {
         if sajat.iter().any(|torolt| aktiv.starts_with(torolt)) {
             return;
         }
-        // ami a képtárba azóta visszakerült, annak az eltűnése már új, külső változás
-        self.utolso
-            .sajat_toroltek
-            .retain(|torolt| !regi.iter().any(|mappa| mappa.ut.starts_with(torolt)));
         let toroltek = &self.utolso.sajat_toroltek;
         if toroltek.iter().any(|torolt| aktiv.starts_with(torolt)) {
             return;

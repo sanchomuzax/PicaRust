@@ -28,11 +28,12 @@ impl Kezelo {
             }
             MappaEsemeny::Torolve(ut, Err(hiba)) => {
                 hibat_mutat(app, &hiba.szoveg);
-                self.oldalsav_kezelo.borrow_mut().sajat_torles_vege(&ut);
                 if hiba.eltunt {
+                    self.oldalsav_kezelo.borrow_mut().sajat_torles_sikerult(&ut);
                     self.figyelo_olvasas.torolt_mappat_jegyez(ut.clone());
                     self.mappa_eltunt(app, &ut);
                 } else {
+                    self.oldalsav_kezelo.borrow_mut().sajat_torles_vege(&ut);
                     self.belyegeket_torol(&ut, true, false);
                 }
             }

@@ -337,33 +337,49 @@ fn a_figyelo_korabbi_jelzese_sem_engedi_el_a_torolt_aktiv_mappat_942() -> Eredme
     Ok(())
 }
 
-/// A figyelő a sikeres törlés válasza után is jelezheti ugyanazt az eltűnést: a törölt mappa
-/// ekkor is aktív marad. Ha közben visszakerült a képtárba, az eltűnése már külső (#1105).
+/// A figyelő a sikeres törlés válasza után is jelezheti ugyanazt az eltűnést: a menüből törölt
+/// mappa ekkor is aktív marad. Ha közben visszakerült a képtárba, az eltűnése már külső (#1105).
 #[test]
 fn a_figyelo_kesoi_jelzese_sem_engedi_el_a_torolt_aktiv_mappat_1105() -> Eredmeny942 {
     let gyoker = keptar("1105-figyelo-kesobb", &["2025-tel", "2026-nyar"])?;
     let gyorstar = TesztGyorstar::uj("1105-figyelo-kesobb-adat")?;
     let kuka = TesztGyorstar::uj("1105-figyelo-kesobb-kuka")?;
     let mut proba = Proba::indit(&gyoker.0, &gyorstar.0, &kuka.0, 2)?;
+    proba.kezelo.figyelo_olvasas.figyelo_leallit();
+    let torolt = gyoker.0.join("2026-nyar");
+    let teljes = proba.kezelo.teljes_konyvtar();
     proba.valaszd_a_mappat("2026-nyar")?;
-    let aktiv = gyoker.0.join("2026-nyar");
-    let visszakerult = proba.kezelo.teljes_konyvtar();
-    let nelkule: Vec<_> = visszakerult
-        .iter()
-        .filter(|mappa| mappa.ut != aktiv)
-        .cloned()
-        .collect();
+    proba.fomenubol("menuFolderDelete")?;
+    proba.billentyu(Key::Tab);
+    proba.billentyu(Key::Return);
+    proba.var("a mappa törlése", |p| p.mappak() == ["2025-tel"])?;
+
+    // a leállított figyelő helyett a próba küldi a késői jelzést, többször is
+    let nelkule = proba.kezelo.teljes_konyvtar();
     let valtozasok = pr_scan::Valtozasok {
-        megszunt_mappak: vec![aktiv.clone()],
+        megszunt_mappak: vec![torolt.clone()],
         ..Default::default()
     };
-    let mut oldalsav = proba.kezelo.oldalsav_kezelo.borrow_mut();
-    oldalsav.sajat_torles_indul(&aktiv);
-    oldalsav.sajat_torles_sikerult(&aktiv);
-    oldalsav.aktiv_a_valtozas_utan(&valtozasok, &nelkule, &nelkule);
-    assert_eq!(oldalsav.modell.aktiv_ut(), aktiv.to_str());
+    for _ in 0..2 {
+        proba
+            .kezelo
+            .konyvtarat_cserel(&proba.app, &valtozasok, nelkule.clone(), None);
+        let oldalsav = proba.kezelo.oldalsav_kezelo.borrow();
+        assert_eq!(oldalsav.modell.aktiv_ut(), torolt.to_str());
+    }
 
-    oldalsav.aktiv_a_valtozas_utan(&valtozasok, &visszakerult, &nelkule);
+    // ugyanott új mappa keletkezik, és azt más program törli
+    let vissza = pr_scan::Valtozasok {
+        uj_mappak: vec![torolt.clone()],
+        ..Default::default()
+    };
+    proba
+        .kezelo
+        .konyvtarat_cserel(&proba.app, &vissza, teljes, None);
+    proba
+        .kezelo
+        .konyvtarat_cserel(&proba.app, &valtozasok, nelkule, None);
+    let oldalsav = proba.kezelo.oldalsav_kezelo.borrow();
     assert_eq!(oldalsav.modell.aktiv_ut(), None);
     Ok(())
 }

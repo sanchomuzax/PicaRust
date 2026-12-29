@@ -390,6 +390,7 @@ impl Kezelo {
             .then(|| self.teljes_konyvtar());
         let nezet = {
             let mut oldalsav = self.oldalsav_kezelo.borrow_mut();
+            oldalsav.visszakerult_toroltek(&teljes);
             if let Some(regi) = &regi {
                 oldalsav.aktiv_a_valtozas_utan(valtozasok, regi, &teljes);
             }
