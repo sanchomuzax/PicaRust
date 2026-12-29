@@ -97,8 +97,8 @@ pub(crate) enum TalcaEsemeny {
     AlbumKesz(String, Vec<PathBuf>, Result<(), String>, bool),
     /// A kivétel vége: a token, a képek és a hiba.
     AlbumbolKiveve(String, Vec<PathBuf>, Result<(), String>),
-    /// A csillagok írása elkészült: az érintett mappák és a hiba.
-    CsillagKesz(Vec<PathBuf>, Result<(), String>),
+    /// A csillagok írása elkészült: a megkért utak, a kiírt új állapotok és a hiba.
+    CsillagKesz(Vec<PathBuf>, Vec<(PathBuf, bool)>, Result<(), String>),
 }
 
 struct Tar {

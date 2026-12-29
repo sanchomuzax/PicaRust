@@ -12,7 +12,55 @@ use super::super::racs_felulet::vagolap::fajlmuvelet_keres;
 use super::super::racs_felulet::FeluletiEsemeny;
 use super::mappa_felulet::jelzi;
 use super::Szakasz;
-use crate::{AppWindow, AthelyezesAllapot, TarsitasAllapot};
+use crate::felulet_generalt::{
+    BeallitasokAllapot, DuplikatumAllapot, EffektusVagolapAllapot, HatterkepAllapot,
+    ImportalasAllapot, KeptalcaAllapot, KetkepAllapot, MappaMuveletAllapot, MappaParbeszedFajta,
+    RejtettJelszoAllapot,
+};
+use crate::{
+    AppWindow, AthelyezesAllapot, AthelyezesLap, ElsoInditasAllapot, FigyelmeztetoAllapot,
+    GyujtemenyAllapot, GyujtemenyParbeszedFajta, HelyiMenuAllapot, IdobelyegAllapot,
+    KepalairasAllapot, MentesAllapot, PoszterAllapot, SzovegAllapot, TarsitasAllapot, VagasAllapot,
+    VorosszemAllapot,
+};
+
+fn megerosito_ablak_nyitva(app: &AppWindow) -> bool {
+    app.global::<AthelyezesAllapot>().get_lap() != AthelyezesLap::Nincs
+        || app.global::<AthelyezesAllapot>().get_nyitva()
+        || app.global::<AthelyezesAllapot>().get_torles_azonnali()
+        || app.global::<MappaMuveletAllapot>().get_parbeszed() != MappaParbeszedFajta::Nincs
+        || app.global::<GyujtemenyAllapot>().get_parbeszed() != GyujtemenyParbeszedFajta::Nincs
+        || app.global::<MentesAllapot>().get_parbeszed() != 0
+        || app.global::<KeptalcaAllapot>().get_urites_kerdes()
+        || app.global::<FigyelmeztetoAllapot>().get_ablak() != 0
+        || app.global::<KetkepAllapot>().get_kerdes() != 0
+        || app.global::<SzovegAllapot>().get_felirat_kerdes_nyitva()
+        || app.global::<KepalairasAllapot>().get_kerdes_nyitva()
+        || app.global::<EffektusVagolapAllapot>().get_nyitva()
+        || app.global::<HatterkepAllapot>().get_nyitva()
+        || app.global::<HelyiMenuAllapot>().get_album_kivetel_kerdes()
+        || app.global::<TarsitasAllapot>().get_nyitva()
+        || !app.global::<TarsitasAllapot>().get_hiba().is_empty()
+        || app.global::<ImportalasAllapot>().get_nyitva()
+        || app
+            .global::<ImportalasAllapot>()
+            .get_foablak_bezaras_kerdes()
+        || app
+            .global::<ImportalasAllapot>()
+            .get_bezaras_elotti_kerdes()
+        || app.global::<VagasAllapot>().get_parbeszed() != 0
+        || app.global::<IdobelyegAllapot>().get_nyitva()
+        || app.global::<IdobelyegAllapot>().get_halad()
+        || app.global::<VorosszemAllapot>().get_figyelmeztetes()
+        || app.global::<BeallitasokAllapot>().get_nyitva()
+        || app.global::<DuplikatumAllapot>().get_nyitva()
+        || app.global::<ElsoInditasAllapot>().get_nyitva()
+        || app.global::<RejtettJelszoAllapot>().get_nyitva()
+        || app.global::<PoszterAllapot>().get_nyitva()
+        || app.global::<PoszterAllapot>().get_eredmeny_nyitva()
+        || app.get_picasa_dialog_open()
+        || app.get_mappakezelo_nyitva()
+}
 
 impl super::super::Kezelo {
     pub(in crate::felulet) fn varakozok_uteme(&mut self, app: &AppWindow) {
@@ -79,17 +127,7 @@ impl super::super::Kezelo {
             || racs_var
             || !self.athelyezes.kijeloles_celok.is_empty()
             || !matches!(self.athelyezes.szakasz, Szakasz::Nyugalom)
-            || app.global::<AthelyezesAllapot>().get_lap() != crate::AthelyezesLap::Nincs
-            || app
-                .global::<crate::felulet_generalt::HatterkepAllapot>()
-                .get_nyitva()
-            || app
-                .global::<crate::HelyiMenuAllapot>()
-                .get_album_kivetel_kerdes()
-            || !app.global::<TarsitasAllapot>().get_hiba().is_empty()
-            || app
-                .global::<crate::felulet_generalt::ImportalasAllapot>()
-                .get_nyitva()
+            || megerosito_ablak_nyitva(app)
     }
 
     pub(in crate::felulet) fn varakozo_indit(
@@ -106,6 +144,7 @@ impl super::super::Kezelo {
             | E::UjMappabaUtak(false, u, ..)
             | E::KepmenuUjAlbumUtak(u, ..)
             | E::CsillagozasKerelem(_, u)
+            | E::CsoportosKerelem(_, u, _)
             | E::TalcaCsillagUtak(u)
             | E::AlbumhozAdUtak(_, u)
             | E::AlbumbolKivetelKerelem(_, u)
@@ -154,6 +193,13 @@ impl super::super::Kezelo {
             E::CsillagozasKerelem(mod_ertek, utak) => {
                 if crate::felulet::csoportos_szerkesztes_felulet::csillagozas_sorbol(
                     mod_ertek, utak,
+                ) {
+                    self.athelyezes.varakozo_iras_fut = true;
+                }
+            }
+            E::CsoportosKerelem(parancs, utak, hibasav) => {
+                if crate::felulet::csoportos_szerkesztes_felulet::csoportos_sorbol(
+                    parancs, utak, hibasav,
                 ) {
                     self.athelyezes.varakozo_iras_fut = true;
                 }
