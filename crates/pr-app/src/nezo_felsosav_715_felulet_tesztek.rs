@@ -21,14 +21,7 @@ fn terulet_eltero(
         .into_rgb8();
     let kivagas = image::imageops::crop_imm(kep, x0, y0, szel, mag).to_image();
     let minta_kivagas = image::imageops::crop_imm(&minta, x0, y0, szel, mag).to_image();
-    let alap = std::env::temp_dir().join(format!("902-meres-{x0}-{y0}-{szel}x{mag}"));
-    let pr_ut = alap.with_extension("pr.png");
-    let py_ut = alap.with_extension("py.png");
-    kivagas.save(&pr_ut).map_err(|hiba| hiba.to_string())?;
-    minta_kivagas
-        .save(&py_ut)
-        .map_err(|hiba| hiba.to_string())?;
-    let elteres = crate::kepernyokep::png_osszevetese(&pr_ut, &py_ut, 64)?;
+    let elteres = crate::kepernyokep::kepek_osszevetese(&kivagas, &minta_kivagas, 64)?;
     assert_eq!(elteres.osszes_pixel, (szel * mag) as usize);
     Ok(elteres.eltero_pixel)
 }
