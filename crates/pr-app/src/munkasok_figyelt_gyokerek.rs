@@ -16,6 +16,7 @@ pub(crate) fn indulo_beallitas(gyorstar: &Path, gyoker: &Path) -> InduloBeallita
     befoglalo.retain(|ut| !sirko_alatt(Path::new(ut), &sirkovek));
     let mut kizart = scanlista.excluded.clone();
     kizart.extend(sirkovek);
+    let (ido, tavolsag) = crate::nezo_dupla_ido::rendszer_par_hataridovel();
     InduloBeallitas {
         tarolt: beallitas_tar::beolvas(gyorstar),
         rendszer_mappak: beallitas_tar::rendszermappak_feloldasa(),
@@ -23,7 +24,8 @@ pub(crate) fn indulo_beallitas(gyorstar: &Path, gyoker: &Path) -> InduloBeallita
         befoglalo_gyokerek: befoglalo,
         figyelt_gyokerek,
         kizart_gyokerek: feloldott_kizarasok(&kizart),
-        dupla_kattintas_ms: crate::nezo_dupla_ido::rendszer_ido_hataridovel(),
+        dupla_kattintas_ms: ido,
+        dupla_kattintas_tavolsag: tavolsag,
     }
 }
 
@@ -154,6 +156,13 @@ fn gyoker_alatt(ut: &Path, gyoker: &Path) -> bool {
 pub(crate) fn kizart_a_sajat_adatmappaval(kizart: &[String], gyorstar: &Path) -> Vec<String> {
     let mut tel = kizart.to_vec();
     tel.push(gyorstar.to_string_lossy().into_owned());
+    tel
+}
+
+/// A kizárások a sírkövekkel és a program saját adatmappájával kiegészítve. Háttérszálon hívandó.
+pub(crate) fn kizart_a_sirkovekkel(kizart: &[String], gyorstar: &Path) -> Vec<String> {
+    let mut tel = kizart_a_sajat_adatmappaval(kizart, gyorstar);
+    tel.extend(sirkovek(gyorstar));
     tel
 }
 

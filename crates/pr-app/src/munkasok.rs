@@ -263,6 +263,8 @@ pub struct InduloBeallitas {
     pub befoglalo_gyokerek: Vec<String>,
     /// A rendszer dupla kattintási ideje a néző egykattintásos kilépéséhez (#874).
     pub dupla_kattintas_ms: Option<i64>,
+    /// A rendszer dupla kattintási távolsága képpontban a videó kilépéséhez (#1099).
+    pub dupla_kattintas_tavolsag: Option<i64>,
 }
 
 pub struct InduloAdat {
@@ -674,9 +676,7 @@ pub(crate) fn mappafigyelo_lepes_gyorstarral(
     ki: &Sender<Eredmeny>,
 ) -> Option<bool> {
     let scanlista = beallitas_tar::scanlista_beolvas(gyorstar);
-    let mut kizart_szoveg = scanlista.excluded.clone();
-    kizart_szoveg.extend(figyelt_gyokerek::sirkovek(gyorstar));
-    let kizart = figyelt_gyokerek::kizart_a_sajat_adatmappaval(&kizart_szoveg, gyorstar);
+    let kizart = figyelt_gyokerek::kizart_a_sirkovekkel(&scanlista.excluded, gyorstar);
     let kizart = kizart.into_iter().map(PathBuf::from).collect::<Vec<_>>();
     let egyszeriek = figyelt_gyokerek::kulso_egyszeriek(
         &figyelt_gyokerek::feloldott_gyoker(gyoker),
