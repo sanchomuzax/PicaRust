@@ -53,19 +53,21 @@ pub(super) fn vegrehajt(app: &AppWindow, parancs: AblakParancs) {
 
 /// Ctrl+F és F3 (PicasaPy `SearchGridKeys.fokusz`): aktív keresésnél törli a mezőt és kilép a
 /// keresésből, különben a mezőbe ugrik, kijelöli a szövegét és megnyitja a keresési
-/// beállításokat. Javaslatlista még nincs, ezért a PicasaPy arra vonatkozó kivétele sincs.
+/// beállításokat. Nyitott beállítások mellett egyik sem történik meg: a PicasaPy a billentyűt a
+/// mezőből és a rácsról is elnyeli (`referencia/picasapy-kereso-billentyu/meres.txt`).
+/// Javaslatlista még nincs, ezért a PicasaPy arra vonatkozó kivétele sincs.
 fn keresobe_ugras(app: &AppWindow) {
     let kereso = app.global::<KeresoAllapot>();
+    if kereso.get_opciok_nyitva() {
+        return;
+    }
     if kereses_aktiv(app) {
-        kereso.set_opciok_nyitva(false);
         kereso.invoke_torles();
         return;
     }
-    if !kereso.get_opciok_nyitva() {
-        // a nyíló legördülő ne vegye el a fókuszt a mezőtől
-        kereso.set_mezo_tartja_a_fokuszt(true);
-        kereso.set_opciok_nyitva(true);
-    }
+    // a nyíló legördülő ne vegye el a fókuszt a mezőtől
+    kereso.set_mezo_tartja_a_fokuszt(true);
+    kereso.set_opciok_nyitva(true);
     kereso.set_fokusz_keres(kereso.get_fokusz_keres().wrapping_add(1));
 }
 

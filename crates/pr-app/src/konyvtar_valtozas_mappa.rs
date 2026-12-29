@@ -12,6 +12,7 @@ use slint::ComponentHandle;
 
 use super::super::racs_felulet::FeluletiEsemeny;
 use super::Kezelo;
+use crate::mappa_f5::F5Or;
 use crate::mappa_muveletek::{eltavolitas_mentese, MappaEsemeny, Mentett, TorlesiHiba};
 use crate::munkasok::Mappa;
 use crate::{AppWindow, TarsitasAllapot};
@@ -78,8 +79,14 @@ impl Kezelo {
                 self.mappa_ujraolvasas_indit_teljes(ut);
             }
             // a frissítés nem törlés: a leválasztott meghajtó mappája a listán marad
-            MappaEsemeny::BelyegekTorolve(ut) | MappaEsemeny::Ujraolvasas(ut) => {
-                self.mappa_ujraolvasas_indit(ut);
+            MappaEsemeny::BelyegekTorolve(ut) => self.mappa_ujraolvasas_indit(ut, None),
+            MappaEsemeny::Ujraolvasas(ut) => {
+                let indulhat = self.athelyezes.f5.kerd(ut);
+                self.f5_olvasast_indit(indulhat);
+            }
+            MappaEsemeny::UjraolvasasVege => {
+                let indulhat = self.athelyezes.f5.kesz();
+                self.f5_olvasast_indit(indulhat);
             }
             MappaEsemeny::Ujraolvasva(ut, valtozasok, friss) => {
                 self.mappa_ujraolvasva(app, &ut, valtozasok, friss);
@@ -122,7 +129,14 @@ impl Kezelo {
         }
     }
 
-    fn mappa_ujraolvasas_indit(&self, ut: PathBuf) {
+    fn f5_olvasast_indit(&self, indulhat: Option<PathBuf>) {
+        if let Some(ut) = indulhat {
+            self.mappa_ujraolvasas_indit(ut, Some(F5Or(self.felulet_ki.clone())));
+        }
+    }
+
+    /// Az `or` az olvasás végéig él: az eredmény elküldése után dobódik el.
+    fn mappa_ujraolvasas_indit(&self, ut: PathBuf, or: Option<F5Or>) {
         let Some(gyorstar) = self.gyorstar.clone() else {
             return;
         };
@@ -142,6 +156,7 @@ impl Kezelo {
                 drop(ki.send(FeluletiEsemeny::Mappa(MappaEsemeny::Ujraolvasva(
                     ut, valtozasok, friss,
                 ))));
+                drop(or);
             },
         );
     }
@@ -321,8 +336,8 @@ impl Kezelo {
 #[cfg(test)]
 static TESZT_MAPPA_UJRAOLVASASOK: OnceLock<Mutex<HashMap<PathBuf, usize>>> = OnceLock::new();
 
-/// Az írásvédett mappás próbák számlálója; azok csak Unixon futnak.
-#[cfg(all(test, unix))]
+/// Az alkalmazott újraolvasások száma mappánként, a próbáknak.
+#[cfg(test)]
 pub(crate) fn teszt_mappa_ujraolvasas_db(ut: &Path) -> usize {
     TESZT_MAPPA_UJRAOLVASASOK
         .get_or_init(Default::default)

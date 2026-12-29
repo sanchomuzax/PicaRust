@@ -205,7 +205,8 @@ pub(super) fn billentyu_allapot(allapot: &ProgramAllapot) -> gyorsbill::Allapot 
         keresomezo_fokuszban: false,
         kereses_aktiv: false,
         diavetites_fut: allapot.diavetites_fut,
-        aktiv_konyvtari_mappa: true,
+        // albumban nincs megnyitott mappa: az F5 ott tiltott (#1001)
+        aktiv_konyvtari_mappa: !allapot.album_nezet,
         van_nyitott_projektlap: false,
         aktualis_mappa_utvonala_nem_ures: allapot.mappak > 0,
         // a kötések csak azt nézik, van-e kijelölés

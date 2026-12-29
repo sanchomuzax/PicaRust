@@ -57,7 +57,11 @@ export global MenuAllapot {
     // F11: a teljes képernyő előtt nagyra nyitott volt-e az ablak (#1001)
     in-out property <bool> teljes-elott-nagyra;
     in property <[MenuPanel]> panelek;
-    out property <length> magassag: 29px;
+    // teljes képernyőn a könyvtárnézetben nincs menüsor, a nézőben marad (PicasaPy
+    // `MainMenuBar.qml`, #1001); a két jelet az ablak adja
+    in-out property <bool> teljes-kepernyo;
+    in property <bool> nezo-nyitva;
+    out property <length> magassag: self.teljes-kepernyo && !self.nezo-nyitva ? 0px : 29px;
     // a nyitott főmenü sorszáma, vagy -1; nyitott helyi menünél a `helyi-jel`
     in-out property <int> nyitott: -1;
     // a helyi (jobb gombos) menü jele a `nyitott` értékében (a `HelyiMenuAllapot.jel` ezt veszi át)
@@ -546,6 +550,7 @@ export component MenuSor inherits Rectangle {
         y: 0px;
         width: root.width;
         height: MenuAllapot.magassag;
+        visible: MenuAllapot.magassag > 0px;
         background: #eaeaea;
         Rectangle {
             x: 0px;

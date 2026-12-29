@@ -89,6 +89,8 @@ mod indexkep_meret;
 // A mappa törlése, eltávolítása, elrejtése és bélyegképfrissítése (#942).
 mod mappa_muveletek;
 mod mappa_muveletek_felulet;
+// Az F5 újraolvasásainak sora (#1001).
+mod mappa_f5;
 mod picasa_atvetel_felulet;
 // A helyi menük felület nélküli adatmodellje.
 pub mod helyimenu;

@@ -15,6 +15,7 @@ Használat:
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import signal
 import sys
@@ -32,8 +33,36 @@ import talca_csuszka_picasapy as talca  # noqa: E402
 SZELES, MAGAS = 1000, 680
 
 
+def _alkalmazas_ablakmeretu_kepernyon(munka: Path):
+    """Az offscreen képernyő ablakméretű, különben a teljes képernyős kép 800x800 lenne.
+
+    A közös felépítő a már létező `QGuiApplication`-t használja. A leíró a `munka` mellé kerül,
+    mert a felépítő a `munka` mappát törli.
+    """
+    from PySide6.QtGui import QGuiApplication
+
+    beallitas = munka.parent / f"{munka.name}-kepernyo.json"
+    beallitas.parent.mkdir(parents=True, exist_ok=True)
+    kepernyo = {
+        "name": "merce",
+        "x": 0,
+        "y": 0,
+        "width": SZELES,
+        "height": MAGAS,
+        "logicalDpi": 96,
+        "logicalBaseDpi": 96,
+        "dpr": 1,
+    }
+    beallitas.write_text(json.dumps({"screens": [kepernyo]}), encoding="utf-8")
+    os.environ["QT_QUICK_BACKEND"] = "software"
+    os.environ["QT_QPA_PLATFORMTHEME"] = ""
+    return QGuiApplication(["picasapy", "-platform", f"offscreen:configfile={beallitas}"])
+
+
 def meres(picasapy: Path, munka: Path, kimenet: Path) -> None:
     (kimenet / str(SZELES)).mkdir(parents=True, exist_ok=True)
+    # a hivatkozás tartja életben az alkalmazást
+    qt_alkalmazas = _alkalmazas_ablakmeretu_kepernyon(munka)  # noqa: F841
     racs.keptar_keszit = opciok._keptar
     _app_mod, state, qt_app, ablak = talca._alkalmazas_felepit(picasapy, munka)
     from PySide6.QtCore import QMetaObject, QObject, QPoint, Qt
@@ -161,6 +190,50 @@ def meres(picasapy: Path, munka: Path, kimenet: Path) -> None:
         rovid = elem(nev)
         sorok.append(f"{nev} enabled={rovid.property('enabled') if rovid else 'nincs'}")
         print(sorok[-1], flush=True)
+
+    # nyitott beállítások mellett a rácsról leütött Ctrl+F és F3, inaktív és aktív keresésnél
+    ablak.showNormal()
+    ablak.resize(SZELES, MAGAS)
+    porget(1.0)
+    nincs = Qt.KeyboardModifier.NoModifier
+
+    def tiszta_kereso() -> None:
+        zard_a_beallitasokat()
+        QMetaObject.invokeMethod(elem("searchField"), "forceActiveFocus")
+        porget()
+        leut(Qt.Key.Key_Escape)
+        zard_a_beallitasokat()
+        racsra_fokusz()
+
+    for aktiv, billentyu, modosito, nev in (
+        (False, Qt.Key.Key_F, ctrl, "Ctrl+F"),
+        (False, Qt.Key.Key_F3, nincs, "F3"),
+        (True, Qt.Key.Key_F, ctrl, "Ctrl+F"),
+        (True, Qt.Key.Key_F3, nincs, "F3"),
+    ):
+        tiszta_kereso()
+        leut(Qt.Key.Key_F3)
+        if aktiv:
+            for jel in "tenger":
+                QTest.keyClick(ablak, jel)
+            porget(1.0)
+        racsra_fokusz()
+        fajta = "aktiv" if aktiv else "inaktiv"
+        allapot(f"{fajta} kereses, nyitott beallitasok, fokusz a racson")
+        leut(billentyu, modosito)
+        allapot(f"{nev} a racsrol nyitott beallitasoknal, {fajta}")
+
+    # a könyvtárnézet képe teljes képernyőben (a menüsor rejtve)
+    tiszta_kereso()
+    leut(Qt.Key.Key_F11)
+    porget(1.0)
+    allapot("konyvtari F11")
+    menusav = ablak.property("menuBar")
+    sorok.append(f"menusav lathato={menusav.property('visible')} meret={ablak.width()}x{ablak.height()}")
+    print(sorok[-1], flush=True)
+    QTest.mouseMove(ablak, QPoint(5, 400))
+    porget(0.9)
+    racs._var_allando_kepre(qt_app, ablak).save(str(kimenet / str(SZELES) / "picasapy-f11.png"))
 
     (kimenet / "meres.txt").write_text("\n".join(sorok) + "\n", encoding="utf-8")
 

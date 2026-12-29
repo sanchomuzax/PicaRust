@@ -23,3 +23,13 @@ refreshCurrentFolderShortcut enabled=True
 toggleRightDrawerShortcut enabled=True
 searchShortcut enabled=True
 searchF3Shortcut enabled=True
+inaktiv kereses, nyitott beallitasok, fokusz a racson: popup=True mezo_fokusz=False fokusz='' szoveg='' kijelolt='' kereses=False javaslat=False fiok='' lathatosag=2
+Ctrl+F a racsrol nyitott beallitasoknal, inaktiv: popup=True mezo_fokusz=False fokusz='' szoveg='' kijelolt='' kereses=False javaslat=False fiok='' lathatosag=2
+inaktiv kereses, nyitott beallitasok, fokusz a racson: popup=True mezo_fokusz=False fokusz='' szoveg='' kijelolt='' kereses=False javaslat=False fiok='' lathatosag=2
+F3 a racsrol nyitott beallitasoknal, inaktiv: popup=True mezo_fokusz=False fokusz='' szoveg='' kijelolt='' kereses=False javaslat=False fiok='' lathatosag=2
+aktiv kereses, nyitott beallitasok, fokusz a racson: popup=True mezo_fokusz=False fokusz='' szoveg='tenger' kijelolt='' kereses=True javaslat=False fiok='' lathatosag=2
+Ctrl+F a racsrol nyitott beallitasoknal, aktiv: popup=True mezo_fokusz=False fokusz='' szoveg='tenger' kijelolt='' kereses=True javaslat=False fiok='' lathatosag=2
+aktiv kereses, nyitott beallitasok, fokusz a racson: popup=True mezo_fokusz=False fokusz='' szoveg='tenger' kijelolt='' kereses=True javaslat=False fiok='' lathatosag=2
+F3 a racsrol nyitott beallitasoknal, aktiv: popup=True mezo_fokusz=False fokusz='' szoveg='tenger' kijelolt='' kereses=True javaslat=False fiok='' lathatosag=2
+konyvtari F11: popup=False mezo_fokusz=False fokusz='' szoveg='' kijelolt='' kereses=False javaslat=False fiok='' lathatosag=5
+menusav lathato=False meret=1000x680

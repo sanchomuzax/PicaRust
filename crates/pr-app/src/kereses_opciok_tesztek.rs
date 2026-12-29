@@ -18,7 +18,7 @@ const DUPE_JELZO: (f32, f32) = (484.0, 46.5);
 // a mező jobb széle az 1000 px-es ablakban
 const MEZO_JOBB: f32 = 953.0;
 
-fn opciok_gomb(p: &Proba) -> (f32, f32) {
+pub(super) fn opciok_gomb(p: &Proba) -> (f32, f32) {
     (
         p.app.get_keresesi_opcio_gomb_x(),
         p.app.get_keresesi_opcio_gomb_y(),

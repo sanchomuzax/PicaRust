@@ -2,8 +2,12 @@
 //! (keresés, jobb fiók, mappaműveletek, menüsor bekötve). A viselkedés mércéje a futtatott
 //! PicasaPy (`tests/kereso_billentyu_picasapy.py`, a mért állapotok a `meres.txt`-ben).
 
-use super::opciok::{kepernyo, merj, Elem};
+use image::RgbImage;
+
+use super::opciok::{kepernyo, merj, opciok_gomb, Elem};
 use super::*;
+use crate::felulet::konyvtar_valtozas::mappamuvelet::teszt_mappa_ujraolvasas_db;
+use crate::lemezen_megkeres_felulet::megnyitott_mappa;
 use crate::{DiavetitesAllapot, IdorendAllapot, SzerkesztoAllapot, TulajdonsagAllapot};
 
 const UJ_KEP: &str = "zz-uj.png";
@@ -37,6 +41,29 @@ fn belyegkepre_kattint(p: &mut Proba, oszlop: usize) {
 
 fn opciok_nyitva(p: &Proba) -> bool {
     p.app.global::<KeresoAllapot>().get_opciok_nyitva()
+}
+
+fn opciok_gombra_kattint(p: &mut Proba) {
+    rajz(&p.ablak);
+    let gomb = opciok_gomb(p);
+    p.kattint(gomb);
+    rajz(&p.ablak);
+}
+
+/// Ctrl+F vagy F3, a név szerint.
+fn kereso_billentyu(p: &mut Proba, billentyu: &str) {
+    if billentyu == "F3" {
+        p.billentyu(Key::F3.into());
+    } else {
+        ctrl_betu(p, "f");
+    }
+}
+
+/// A kirajzolt kép vízszintes sávja az `y` sortól, `magas` képpont magasan.
+fn sav(kep: &RgbImage, y: u32, magas: u32) -> Vec<u8> {
+    image::imageops::crop_imm(kep, 0, y, kep.width(), magas)
+        .to_image()
+        .into_raw()
 }
 
 /// A felület eseményeinek feldolgozása és egy rajzolás.
@@ -98,7 +125,7 @@ fn a_masodik_ctrl_f_ures_mezoben_nem_zar_es_a_fokusz_marad() -> Result<(), Strin
 }
 
 #[test]
-fn aktiv_keresesbol_a_ctrl_f_a_mezobol_es_az_f3_a_racsrol_kilep() -> Result<(), String> {
+fn aktiv_keresesbol_a_ctrl_f_es_az_f3_csak_zart_legordulonel_lep_ki() -> Result<(), String> {
     let mut p = Proba::uj("1001-kilep")?;
     p.var(&MIND)?;
     racsra_kattint(&mut p);
@@ -106,15 +133,24 @@ fn aktiv_keresesbol_a_ctrl_f_a_mezobol_es_az_f3_a_racsrol_kilep() -> Result<(), 
     p.gepel("hegy");
     p.var(&["hegy.png"])?;
 
-    // a mezőből az F3 nem hat (PicasaPy), a Ctrl+F kilép, a fókusz a mezőben marad
+    // nyitott beállítások mellett a mezőből egyik sem hat (PicasaPy, `meres.txt`)
+    for billentyu in ["F3", "Ctrl+F"] {
+        kereso_billentyu(&mut p, billentyu);
+        assert_eq!(
+            p.mezo(),
+            "hegy",
+            "nyitott legördülőnél a {billentyu} kilépett"
+        );
+        assert!(opciok_nyitva(&p), "a {billentyu} bezárta a beállításokat");
+    }
+    // zárt beállításoknál az F3 a mezőből nem hat, a Ctrl+F kilép, a fókusz a mezőben marad
+    opciok_gombra_kattint(&mut p);
+    assert!(!opciok_nyitva(&p), "a gomb nem zárta be a beállításokat");
     p.billentyu(Key::F3.into());
     assert_eq!(p.mezo(), "hegy", "a mezőből az F3 kilépett");
     ctrl_betu(&mut p, "f");
     assert_eq!(p.mezo(), "", "a mező fókuszából a Ctrl+F nem lépett ki");
-    assert!(
-        !opciok_nyitva(&p),
-        "a kilépés nyitva hagyta a beállításokat"
-    );
+    assert!(!opciok_nyitva(&p), "a kilépés kinyitotta a beállításokat");
     p.var(&MIND)?;
     p.gepel("hegy");
     p.var(&["hegy.png"])?;
@@ -126,14 +162,10 @@ fn aktiv_keresesbol_a_ctrl_f_a_mezobol_es_az_f3_a_racsrol_kilep() -> Result<(), 
     p.gepel("hegy");
     p.var(&["hegy.png"])?;
 
-    // a rácsról indítva a fókusz a rácson marad: a gépelés nem a mezőbe megy
+    // a rácsról, zárt beállításoknál: a fókusz a rácson marad, a gépelés nem a mezőbe megy
     for billentyu in ["F3", "Ctrl+F"] {
         racsra_kattint(&mut p);
-        if billentyu == "F3" {
-            p.billentyu(Key::F3.into());
-        } else {
-            ctrl_betu(&mut p, "f");
-        }
+        kereso_billentyu(&mut p, billentyu);
         assert_eq!(p.mezo(), "", "{billentyu} a rácsról nem lépett ki");
         p.var(&MIND)?;
         p.gepel("x");
@@ -142,6 +174,69 @@ fn aktiv_keresesbol_a_ctrl_f_a_mezobol_es_az_f3_a_racsrol_kilep() -> Result<(), 
         p.gepel("hegy");
         p.var(&["hegy.png"])?;
     }
+
+    // a rácsról, nyitott beállításoknál egyik sem hat, aktív és inaktív keresésnél sem
+    racsra_kattint(&mut p);
+    opciok_gombra_kattint(&mut p);
+    assert!(opciok_nyitva(&p), "a gomb nem nyitotta ki a beállításokat");
+    for billentyu in ["F3", "Ctrl+F"] {
+        kereso_billentyu(&mut p, billentyu);
+        assert_eq!(
+            p.mezo(),
+            "hegy",
+            "nyitott legördülőnél a {billentyu} kilépett"
+        );
+        assert!(opciok_nyitva(&p), "a {billentyu} bezárta a beállításokat");
+    }
+    p.app.global::<KeresoAllapot>().invoke_torles();
+    p.var(&MIND)?;
+    racsra_kattint(&mut p);
+    p.app.global::<KeresoAllapot>().set_opciok_nyitva(true);
+    rajz(&p.ablak);
+    for billentyu in ["F3", "Ctrl+F"] {
+        kereso_billentyu(&mut p, billentyu);
+        p.gepel("x");
+        assert_eq!(p.mezo(), "", "a {billentyu} a mezőbe vitte a fókuszt");
+        assert!(opciok_nyitva(&p), "a {billentyu} bezárta a beállításokat");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_konyvtari_f11_elrejti_a_menusort_a_nezoben_megmarad() -> Result<(), String> {
+    let mut p = Proba::uj("1001-menusor")?;
+    p.var(&MIND)?;
+    racsra_kattint(&mut p);
+    utem(&mut p);
+    let ablakos = kepernyo(&mut p)?;
+    p.billentyu(Key::F11.into());
+    utem(&mut p);
+    assert!(p.app.window().is_fullscreen(), "az F11 nem hatott");
+    let teljes = kepernyo(&mut p)?;
+    assert!(
+        sav(&teljes, 0, 35) == sav(&ablakos, 29, 35),
+        "teljes képernyőn a menüsor helyén nem az eszköztár áll"
+    );
+
+    p.billentyu(Key::F11.into());
+    utem(&mut p);
+    assert!(!p.app.window().is_fullscreen(), "nem váltott vissza");
+    let vissza = kepernyo(&mut p)?;
+    assert!(
+        sav(&vissza, 0, 64) == sav(&ablakos, 0, 64),
+        "a menüsor nem jött vissza"
+    );
+
+    p.app.set_nezo_nyitva(true);
+    rajz(&p.ablak);
+    let nezo = kepernyo(&mut p)?;
+    p.billentyu(Key::F11.into());
+    assert!(p.app.window().is_fullscreen(), "a nézőben nem hatott");
+    let nezo_teljes = kepernyo(&mut p)?;
+    assert!(
+        sav(&nezo_teljes, 0, 29) == sav(&nezo, 0, 29),
+        "a nézőben teljes képernyőn eltűnt a menüsor"
+    );
     Ok(())
 }
 
@@ -173,7 +268,9 @@ fn az_f11_nezoben_eszkozzel_is_hat_es_a_nagyra_nyitott_ablak_ugy_jon_vissza() ->
     }
     p.app.window().set_maximized(false);
     p.billentyu(Key::F11.into());
+    assert!(p.app.window().is_fullscreen(), "a kis ablak nem váltott");
     p.billentyu(Key::F11.into());
+    assert!(!p.app.window().is_fullscreen(), "nem váltott vissza");
     assert!(!p.app.window().is_maximized(), "a kis ablak nagyra nyílt");
     Ok(())
 }
@@ -248,8 +345,7 @@ fn az_f5_a_megnyitott_mappat_olvassa_ujra() -> Result<(), String> {
     let mut p = Proba::uj("1001-f5")?;
     p.var(&MIND)?;
     racsra_kattint(&mut p);
-    let mappa = crate::lemezen_megkeres_felulet::megnyitott_mappa(&p.app)
-        .ok_or("nincs megnyitott mappa")?;
+    let mappa = megnyitott_mappa(&p.app).ok_or("nincs megnyitott mappa")?;
     // a másodpercenkénti mappafigyelő áll, hogy csak az F5 olvashassa be az új képet
     let jelzo = std::sync::Arc::clone(&p.kezelo.figyelo_olvasas);
     let _figyelo_all = jelzo.athelyezes_zar();
@@ -273,6 +369,84 @@ fn az_f5_a_megnyitott_mappat_olvassa_ujra() -> Result<(), String> {
     Ok(())
 }
 
+/// A felület ütemei addig, amíg az újraolvasások be nem futnak, és még egy kicsit utána.
+fn olvasasok_utan(p: &mut Proba, mappa: &Path, legalabb: usize) -> Result<usize, String> {
+    let veg = Instant::now() + VARAKOZAS;
+    while teszt_mappa_ujraolvasas_db(mappa) < legalabb {
+        if Instant::now() > veg {
+            return Err(format!("nem futott be {legalabb} újraolvasás"));
+        }
+        p.kezelo.utem(&p.app);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    for _ in 0..100 {
+        p.kezelo.utem(&p.app);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    Ok(teszt_mappa_ujraolvasas_db(mappa))
+}
+
+#[test]
+fn a_lenyomva_tartott_f5_egy_futo_es_egy_varakozo_olvasast_indit() -> Result<(), String> {
+    let mut p = Proba::uj("1001-f5-sor")?;
+    p.var(&MIND)?;
+    racsra_kattint(&mut p);
+    let mappa = megnyitott_mappa(&p.app).ok_or("nincs megnyitott mappa")?;
+    let jelzo = std::sync::Arc::clone(&p.kezelo.figyelo_olvasas);
+    let _figyelo_all = jelzo.athelyezes_zar();
+    let elotte = teszt_mappa_ujraolvasas_db(&mappa);
+
+    // a billentyű ismétlései a felület egyetlen üteme előtt érkeznek
+    let f5 = SharedString::from(Key::F5);
+    let ablak = p.app.window();
+    ablak.dispatch_event(WindowEvent::KeyPressed { text: f5.clone() });
+    for _ in 0..4 {
+        ablak.dispatch_event(WindowEvent::KeyPressRepeated { text: f5.clone() });
+    }
+    ablak.dispatch_event(WindowEvent::KeyReleased { text: f5 });
+    let db = olvasasok_utan(&mut p, &mappa, elotte + 2)? - elotte;
+    assert_eq!(db, 2, "öt leütésből egy futó és egy várakozó olvasás kell");
+
+    // a sor kiürülése után az új leütés új olvasást indít, a friss tartalommal
+    kepet_ir(&mappa.join(UJ_KEP), [200, 40, 40])?;
+    p.billentyu(Key::F5.into());
+    olvasasok_utan(&mut p, &mappa, elotte + 3)?;
+    assert!(p.lathato().iter().any(|nev| nev == UJ_KEP), "nincs új kép");
+    Ok(())
+}
+
+#[test]
+fn az_f5_nezoben_albumban_es_mappa_nelkul_tiltott() -> Result<(), String> {
+    let mut p = Proba::uj("1001-f5-tiltott")?;
+    p.var(&MIND)?;
+    racsra_kattint(&mut p);
+    let mappa = megnyitott_mappa(&p.app).ok_or("nincs megnyitott mappa")?;
+    let elotte = teszt_mappa_ujraolvasas_db(&mappa);
+
+    p.app.set_nezo_nyitva(true);
+    rajz(&p.ablak);
+    p.billentyu(Key::F5.into());
+    utem(&mut p);
+    p.app.set_nezo_nyitva(false);
+    p.app.set_aktiv_album("]star".into());
+    rajz(&p.ablak);
+    p.billentyu(Key::F5.into());
+    utem(&mut p);
+    p.app.set_aktiv_album("".into());
+    let mappak = p.app.get_mappak();
+    p.app.set_mappak(slint::ModelRc::default());
+    p.billentyu(Key::F5.into());
+    utem(&mut p);
+    p.app.set_mappak(mappak);
+    let db = olvasasok_utan(&mut p, &mappa, elotte)? - elotte;
+    assert_eq!(db, 0, "a tiltott helyzetek egyikében az F5 újraolvasott");
+
+    // ellenpróba: rendes könyvtári nézetben hat
+    p.billentyu(Key::F5.into());
+    olvasasok_utan(&mut p, &mappa, elotte + 1)?;
+    Ok(())
+}
+
 #[test]
 fn a_ctrl_f_utani_mezo_es_szomszedai_a_picasapy_kepevel_egyeznek() -> Result<(), String> {
     const KESZLET: &str = "picasapy-kereso-billentyu";
@@ -285,6 +459,11 @@ fn a_ctrl_f_utani_mezo_es_szomszedai_a_picasapy_kepevel_egyeznek() -> Result<(),
     racsra_kattint(&mut p);
     ctrl_betu(&mut p, "f");
     let kep = kepernyo(&mut p)?;
+    p.app.global::<KeresoAllapot>().set_opciok_nyitva(false);
+    racsra_kattint(&mut p);
+    p.billentyu(Key::F11.into());
+    utem(&mut p);
+    let teljes = kepernyo(&mut p)?;
 
     let mut hibak = Vec::new();
     for (allapot, hely, meret) in [
@@ -300,6 +479,20 @@ fn a_ctrl_f_utani_mezo_es_szomszedai_a_picasapy_kepevel_egyeznek() -> Result<(),
             meret,
         };
         hibak.extend(merj(&mappa, &kep, &elem)?);
+    }
+    // a menüsor helyére csúszott tartalom: az eszköztár bal oldala és az oldalsáv teteje
+    for (allapot, hely, meret) in [
+        ("kereso-f11-eszkoztar-bal", (0, 0), (390, 35)),
+        ("kereso-f11-oldalsav-teteje", (0, 35), (240, 100)),
+    ] {
+        let elem = Elem {
+            allapot,
+            py_kep: "1000/picasapy-f11.png",
+            py_hely: hely,
+            hely,
+            meret,
+        };
+        hibak.extend(merj(&mappa, &teljes, &elem)?);
     }
     assert!(hibak.is_empty(), "{hibak:?}");
     Ok(())

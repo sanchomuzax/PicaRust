@@ -139,6 +139,8 @@ pub(crate) enum MappaEsemeny {
     Eltavolitas(PathBuf),
     /// F5: a megnyitott mappa újraolvasása (PicasaPy `resyncFolder`, #1001).
     Ujraolvasas(PathBuf),
+    /// Az F5 olvasása véget ért: a várakozó kérés indulhat.
+    UjraolvasasVege,
     /// A mappamenü rejtési kérése után a felületi rácsban is azonnal érvényesített rejtett lista.
     RejtettMappak(Vec<PathBuf>),
     /// Az eltávolítás mentése véget ért.
