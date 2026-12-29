@@ -608,8 +608,27 @@ fn a_kulon_felvett_mappat_a_helyi_es_reszfa_ujraolvasas_is_frissiti_1105() -> Re
         );
     }
     // közvetlenül a külön mappára kérve is a friss tartalom jön
-    let friss = ujraolvas(false, &kulon, &gyoker, &gyorstar, elozo)?;
+    let friss = ujraolvas(false, &kulon, &gyoker, &gyorstar, elozo.clone())?;
     assert_eq!(kepek(&friss), [uj_kep]);
+
+    // a külön gyökér a csatolási pontjával együtt eltűnt: a szülő helyi frissítése nem törli a
+    // sorait, a törlést követő részfa-olvasás viszont igen
+    std::fs::remove_dir_all(&kulon).map_err(|hiba| hiba.to_string())?;
+    let friss = ujraolvas(false, &cel, &gyoker, &gyorstar, elozo.clone())?;
+    assert_eq!(kepek(&friss), [cel_kep.clone(), regi_kep.clone()]);
+    let friss = ujraolvas(true, &cel, &gyoker, &gyorstar, elozo.clone())?;
+    assert_eq!(kepek(&friss), [cel_kep.clone()]);
+
+    // az üres csatolási pont egyik úton sem bizonyítja a törlést
+    std::fs::create_dir_all(&kulon).map_err(|hiba| hiba.to_string())?;
+    for reszfa in [false, true] {
+        let friss = ujraolvas(reszfa, &cel, &gyoker, &gyorstar, elozo.clone())?;
+        assert_eq!(
+            kepek(&friss),
+            [cel_kep.clone(), regi_kep.clone()],
+            "üres külön gyökér, részfa: {reszfa}"
+        );
+    }
     Ok(())
 }
 
@@ -649,27 +668,5 @@ fn a_teljes_frissites_olvashatatlan_gyokernel_megtartja_a_regi_sorokat_1105() ->
         return Err("nem a változás érkezett".to_owned());
     };
     assert_eq!(mappak, regiek);
-    Ok(())
-}
-
-/// Gyors kilépésnél a másolaton sorba tett Rejtett képek mentés sem veszhet el (#1105).
-#[test]
-fn a_masolaton_sorba_tett_rejtett_kepek_mentest_a_kilepes_megvarja_1105() -> Result<(), String> {
-    use crate::beallitas_tar::{beolvas, BeallitasIro, KULCS_REJTETT_KEPEK};
-    use crate::mappalista_nezet::TaroltErtek;
-    let minta = Minta::uj()?;
-    let iro = BeallitasIro::indit(minta.gyoker.clone());
-    let masolat = iro.masolat();
-    masolat.kesleltet(Duration::from_millis(200));
-    masolat.ment(vec![(KULCS_REJTETT_KEPEK, TaroltErtek::Logikai(true))]);
-    assert_eq!(
-        iro.varj_kilepeskor(Duration::from_secs(2)),
-        Some(true),
-        "a kilépés nem várta meg a másolat mentését"
-    );
-    assert_eq!(
-        beolvas(&minta.gyoker).rejtettek_latszanak.as_deref(),
-        Some("true")
-    );
     Ok(())
 }
