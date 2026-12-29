@@ -5,16 +5,19 @@
 //! felnagyítania a képterületre. A PicasaPy a kért (fizikai) méretre
 //! skálázza a mutatott képet, ez a számítás ugyanazt adja.
 
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::cell::Cell;
 
 /// Az oldalpanel logikai szélessége, a képterület ennyivel keskenyebb az ablaknál.
 const OLDALPANEL: f32 = 280.0;
 /// A felső sáv logikai magassága, a képterület ennyivel alacsonyabb az ablaknál.
 const FELSO_SAV: f32 = 46.0;
 
-/// Az utoljára ismert fizikai képterület, egy u64-be csomagolva.
-/// Amíg a felület nem jelentett méretet, a régi alapméret érvényes.
-static UTOLSO: AtomicU64 = AtomicU64::new((1024 << 32) | 768);
+std::thread_local! {
+    /// Az utoljára ismert fizikai képterület. Amíg a felület nem jelentett méretet, a régi
+    /// alapméret érvényes. A felület szála írja, és ugyanott olvassa ki a nagy kép kérése.
+    /// Szálanként külön érték: a próbák párhuzamos felületi szálai nem írják át egymást (#951).
+    static UTOLSO: Cell<(u32, u32)> = const { Cell::new((1024, 768)) };
+}
 
 /// A képterület fizikai mérete a logikai ablakméretből és a méretarányból:
 /// a panel és a felső sáv levonása után a `scale_factor` szoroz.
@@ -33,16 +36,13 @@ pub(crate) fn fizikai(ablak_szel: f32, ablak_mag: f32, scale_factor: f32) -> (u3
 /// így átméretezés vagy másik kijelzőre húzás után a következő kép már az
 /// új méretben dekódolódik.
 pub(crate) fn beallit(meret: (u32, u32)) {
-    UTOLSO.store(
-        (u64::from(meret.0) << 32) | u64::from(meret.1),
-        Ordering::Relaxed,
-    );
+    UTOLSO.set(meret);
 }
 
-/// Az utoljára jelentett fizikai képterület a háttérszál dekódolásához.
+/// Az utoljára jelentett fizikai képterület a háttérszál dekódolásához. A felület szálán kell
+/// kiolvasni, még a dekódoló szál indítása előtt: más szál az alapméretet látná.
 pub(crate) fn utolso() -> (u32, u32) {
-    let csomagolt = UTOLSO.load(Ordering::Relaxed);
-    ((csomagolt >> 32) as u32, csomagolt as u32)
+    UTOLSO.get()
 }
 
 /// A dekódolás célmérete: a JPEG gyors dekódolása legalább a képterület
@@ -133,6 +133,14 @@ mod tesztek {
     fn hibas_scale_factor_es_kis_ablak_sem_ad_nullat() {
         assert_eq!(fizikai(1920.0, 1080.0, 0.0), (1640, 1034));
         assert_eq!(fizikai(200.0, 30.0, 2.0), (2, 2));
+    }
+
+    /// A cél a felület száláé: egy másik szál (másik próba) írása nem látszik (#951).
+    #[test]
+    fn masik_szal_irasa_nem_latszik() {
+        beallit((1640, 1034));
+        assert!(std::thread::spawn(|| beallit((3280, 2068))).join().is_ok());
+        assert_eq!(utolso(), (1640, 1034));
     }
 
     #[test]

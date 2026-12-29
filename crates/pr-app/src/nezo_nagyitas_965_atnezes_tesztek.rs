@@ -464,17 +464,18 @@ fn felirat_eltalalva(eltolva: bool) -> Result<bool, String> {
     let (x, y) = kozep(p);
     if eltolva {
         for _ in 0..2 {
-            huz(p.app.window(), (x, y), (x + 200.0, y + 165.0));
+            huz(p.app.window(), (x, y), (x - 50.0, y - 35.0));
         }
     }
     eszkozt_nyit(p, "text", "text")?;
     p.varj("a Szöveg eszköz", |p| {
         p.app.global::<SzovegAllapot>().get_van_hely()
     })?;
-    // a felirat (960, 640) képpontja 400x330 képpontnyi eltolásnál
+    // a felirat (960, 640) képpontja (-100, -70) eltolásnál (300..900, 86.5..300) lesz;
+    // eltolás nélkül (400..1000, 156.5..370), így (320, 106.5) eltolva eltalálja, egyébként nem.
     p.kattint(
-        x - KEP_SZEL / 2.0 + 400.0 + 980.0,
-        y - KEP_MAG / 2.0 + 330.0 + 660.0,
+        x - KEP_SZEL / 2.0 - 100.0 + 980.0,
+        y - KEP_MAG / 2.0 - 70.0 + 660.0,
     );
     let szoveg = p.app.global::<SzovegAllapot>();
     Ok(szoveg.get_kijelolt() && (szoveg.get_x() - 0.4).abs() < 0.02)
