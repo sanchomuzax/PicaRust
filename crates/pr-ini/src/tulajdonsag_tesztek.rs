@@ -139,3 +139,46 @@ fn ini_nelkul_a_torles_nem_hoz_letre_fajlt() -> std::io::Result<()> {
     assert!(!ut.join(".picasa.ini").exists());
     fs::remove_dir_all(&ut)
 }
+
+/// A PicasaPy mappazene-próbái (#4448) valós fájlon: a zene
+/// írása minden más ini-adatot megőriz, kikapcsoláskor a fájlnév marad,
+/// a csupa szóköz fájlnév törli a régi zenét.
+#[test]
+fn a_mappa_zene_kikapcsolaskor_megmarad_ures_fajlnevnel_torlodik() -> std::io::Result<()> {
+    let ut = mappa("zene")?;
+    fs::write(
+        ut.join(".picasa.ini"),
+        "[Picasa]\r\ndescription=Nyári képek\r\n\r\n[kep.jpg]\r\ncaption=Naplemente\r\n",
+    )?;
+
+    mappa_zene_ir(&ut, true, "/zenek/tavasz.mp3")?;
+    let tartalom = fs::read_to_string(ut.join(".picasa.ini"))?;
+    assert!(tartalom.contains("usemusic=1\r\n"), "{tartalom:?}");
+    assert!(
+        tartalom.contains("music=/zenek/tavasz.mp3\r\n"),
+        "{tartalom:?}"
+    );
+    assert!(tartalom.contains("description=Nyári képek"), "{tartalom:?}");
+    assert!(tartalom.contains("caption=Naplemente"), "{tartalom:?}");
+
+    mappa_zene_ir(&ut, false, "/zenek/tavasz.mp3")?;
+    let tartalom = fs::read_to_string(ut.join(".picasa.ini"))?;
+    assert!(!tartalom.contains("usemusic="), "{tartalom:?}");
+    assert!(
+        tartalom.contains("music=/zenek/tavasz.mp3\r\n"),
+        "{tartalom:?}"
+    );
+    assert!(tartalom.contains("description=Nyári képek"), "{tartalom:?}");
+    assert!(tartalom.contains("caption=Naplemente"), "{tartalom:?}");
+
+    mappa_zene_ir(&ut, true, "  ")?;
+    let tartalom = fs::read_to_string(ut.join(".picasa.ini"))?;
+    assert!(tartalom.contains("usemusic=1\r\n"), "{tartalom:?}");
+    assert!(
+        !tartalom.lines().any(|sor| sor.starts_with("music=")),
+        "{tartalom:?}"
+    );
+    assert!(tartalom.contains("description=Nyári képek"), "{tartalom:?}");
+    assert!(tartalom.contains("caption=Naplemente"), "{tartalom:?}");
+    fs::remove_dir_all(&ut)
+}
