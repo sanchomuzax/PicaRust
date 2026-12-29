@@ -3,8 +3,13 @@
 use super::*;
 use crate::felulet::athelyezes_felulet::cel_a_pontban;
 use crate::felulet_generalt::KeresoAllapot;
+use slint::PhysicalSize;
+use std::io::Write;
+use std::time::{Duration, Instant};
 
 const CSILLAG_GOMB: (f32, f32) = (380.0, 607.0);
+const FORGATAS_BALRA_GOMB: (f32, f32) = (421.0, 607.0);
+const FORGATAS_JOBBRA_GOMB: (f32, f32) = (459.0, 607.0);
 const UJ_ALBUM_CEL: (f32, f32) = (120.0, 106.0);
 
 fn album_pont(proba: &Proba, token: &str) -> Result<(f32, f32), String> {
@@ -51,6 +56,115 @@ fn a_felso_csillag_a_fokuszkepe_vegyes_kijelolesnel_es_kattintasra_valt() -> Res
     assert!(
         proba.app.global::<KeptalcaAllapot>().get_csillagos(),
         "a kijelölés többi csillaga nem írja felül a fókuszképet"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_felso_forgatogombok_valodi_kattintasa_a_kijelolesre_kuldi_a_parancsot() -> Result<(), String> {
+    let mut proba = Proba::uj(680)?;
+    for magassag in [675, 680, 685] {
+        proba.ablak.set_size(PhysicalSize::new(1000, magassag));
+        proba.kezelo.atmeretezes(&proba.app);
+        let kert = std::rc::Rc::new(std::cell::RefCell::new(Vec::<String>::new()));
+        let celt = std::rc::Rc::clone(&kert);
+        proba
+            .app
+            .global::<MenuAllapot>()
+            .on_csoportos_kerve(move |azonosito| celt.borrow_mut().push(azonosito.to_string()));
+        proba.kep_kattintas(0, &[])?;
+        proba.kep_kattintas(1, &[Key::Control])?;
+
+        bal(&mut proba, (FORGATAS_BALRA_GOMB.0, magassag as f32 - 74.0));
+        bal(&mut proba, (FORGATAS_JOBBRA_GOMB.0, magassag as f32 - 74.0));
+
+        assert_eq!(
+            *kert.borrow(),
+            ["menuBatchRotateLeft", "menuBatchRotateRight"],
+            "{} px magas ablakban mindkét valós kattintás a kijelölt képekre küldte az irányt",
+            magassag
+        );
+        assert_eq!(
+            proba.kijelolt(),
+            [0, 1],
+            "a forgatás nem írta át a kijelölést"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn nagy_kijelolesnel_a_talcakattintas_nem_jarja_be_ujra_a_keptarat() -> Result<(), String> {
+    const DB: usize = 20_000;
+    let mut proba = Proba::uj(680)?;
+    let fotok: Vec<Foto> = (0..DB)
+        .map(|index| Foto {
+            ut: PathBuf::from("meres").join(format!("{index}.jpg")),
+            meret: 1,
+            mtime_ns: 0,
+        })
+        .collect();
+    let _ = proba.kezelo.allapot.borrow_mut().hozzaad(
+        Mappa {
+            ut: PathBuf::from("meres"),
+            nev: "meres".to_owned(),
+            fotok,
+        },
+        DB,
+    );
+    proba.kezelo.modell.ujraepit();
+    crate::keptalca::felulet::racs_kijeloles(&proba.app, &proba.kezelo.allapot, 6..6 + DB);
+    assert_eq!(proba.app.global::<KeptalcaAllapot>().get_darab(), DB as i32);
+
+    crate::keptalca::felulet::teszt_teljes_fotolista_bejarasok_nullazasa();
+    let kezdet = Instant::now();
+    // 20 000 elemnél a rács 12 px-es bélyegképekre törik; az első cella közepe 16,606.
+    proba.menupontok.borrow_mut().retain(|m| m.0 == -1);
+    proba.menut_rajzol();
+    crate::keptalca::felulet::teszt_nagy_talca_meres(true);
+    let kattintas_kezdete = Instant::now();
+    proba.kattint(16.0, 606.0, &[]);
+    let kattintas = kattintas_kezdete.elapsed();
+    let frissites_kezdete = Instant::now();
+    lep(&mut proba);
+    let frissites_us = frissites_kezdete.elapsed().as_micros();
+    crate::keptalca::felulet::teszt_nagy_talca_meres(false);
+    let eltelt = kezdet.elapsed();
+    let bejarasok = crate::keptalca::felulet::teszt_teljes_fotolista_bejarasok();
+    let meres = format!(
+        "TALCA_NAGY_KIJELOLES: kijelolt={DB} kattintas_us={} utani_fixture_us={frissites_us} teljes_ms={} teljes_keptar_bejaras={bejarasok}\n",
+        kattintas.as_micros(),
+        eltelt.as_millis(),
+    );
+    std::io::stdout()
+        .write_all(meres.as_bytes())
+        .map_err(|hiba| hiba.to_string())?;
+    assert_eq!(
+        bejarasok, 0,
+        "a kattintás nem járhatja be újra mind a {DB} képet"
+    );
+    assert!(
+        kattintas <= Duration::from_millis(250),
+        "20 000 kijelölt képnél a kattintás nem akadhat: {} ms",
+        kattintas.as_millis()
+    );
+    assert!(
+        proba
+            .app
+            .global::<KeptalcaAllapot>()
+            .get_kepek()
+            .row_data(0)
+            .is_some_and(|kep| kep.kijelolt),
+        "a valós tálcakattintás után látszik a kijelölés"
+    );
+    assert!(
+        proba
+            .app
+            .global::<KeptalcaAllapot>()
+            .get_kepek()
+            .row_data(1)
+            .is_some_and(|kep| !kep.kijelolt),
+        "a sima kattintás a tálca többi képének kijelölését elengedi"
     );
     Ok(())
 }
@@ -386,5 +500,67 @@ fn az_infosav_az_atnevezett_de_mar_nem_listazott_kepet_is_szamolja() -> Result<(
     assert_eq!(talca_utak(), utak(&["uj/0.jpg"]));
     assert_eq!(info(&proba), elotte);
     proba.kezelo.allapot.borrow_mut().fotok = fotok;
+    Ok(())
+}
+
+/// PicasaPy `trayMainBar`: a jobb gomb a forgatógombok fölött is a tálca menüjét nyitja.
+#[test]
+fn a_forgatogombokon_a_jobb_gomb_a_talca_menujet_nyitja() -> Result<(), String> {
+    let mut proba = Proba::uj(680)?;
+    proba.kep_kattintas(0, &[])?;
+    for pont in [FORGATAS_BALRA_GOMB, FORGATAS_JOBBRA_GOMB] {
+        jobb(&mut proba, pont);
+        assert!(
+            menutetelek(&proba)
+                .iter()
+                .any(|tetel| tetel.2 == "trayMenuRotateRight"),
+            "{pont:?}: {:?}",
+            menutetelek(&proba)
+        );
+        assert_eq!(proba.kijelolt(), [0], "a jobb gomb nem jelöl");
+        proba.app.global::<MenuAllapot>().invoke_zarj();
+        lep(&mut proba);
+        assert!(!proba.app.global::<MenuAllapot>().get_helyi_nyitva());
+    }
+    Ok(())
+}
+
+/// Az ablak szélesítése után a tálca a frissen elférő képeket is mutatja, kattintás nélkül.
+#[test]
+fn ablakszelesites_utan_a_talca_tobb_kepet_mutat() -> Result<(), String> {
+    const DB: usize = 200;
+    let mut proba = Proba::uj(680)?;
+    let fotok: Vec<Foto> = (0..DB)
+        .map(|index| Foto {
+            ut: PathBuf::from("szeles").join(format!("{index}.jpg")),
+            meret: 1,
+            mtime_ns: 0,
+        })
+        .collect();
+    let _ = proba.kezelo.allapot.borrow_mut().hozzaad(
+        Mappa {
+            ut: PathBuf::from("szeles"),
+            nev: "szeles".to_owned(),
+            fotok,
+        },
+        DB,
+    );
+    proba.kezelo.modell.ujraepit();
+    crate::keptalca::felulet::racs_kijeloles(&proba.app, &proba.kezelo.allapot, 6..6 + DB);
+    let latszik = |proba: &Proba| {
+        proba
+            .app
+            .global::<KeptalcaAllapot>()
+            .get_kepek()
+            .row_count()
+    };
+    // a doboz 700 képpont széles ablakban 13, 1000-esben 20 oszlopos, öt sorral
+    proba.ablak.set_size(PhysicalSize::new(700, 680));
+    lep(&mut proba);
+    assert_eq!(latszik(&proba), 65, "keskeny ablakban");
+
+    proba.ablak.set_size(PhysicalSize::new(1000, 680));
+    lep(&mut proba);
+    assert_eq!(latszik(&proba), 100, "szélesítés után");
     Ok(())
 }

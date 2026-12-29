@@ -21,7 +21,7 @@ struct Bekotes {
     allapot: Rc<RefCell<Allapot>>,
     ki: Sender<FeluletiEsemeny>,
     iro: Option<Rc<BeallitasIro>>,
-    varo: RefCell<Option<(Vec<PathBuf>, String)>>,
+    varo: RefCell<Option<(Vec<PathBuf>, String, bool)>>,
 }
 
 thread_local! {
@@ -50,12 +50,18 @@ pub(crate) fn bekot(
                 .set_album_kivetel_kerdes(false);
             let varo =
                 BEKOTES.with(|b| b.borrow().as_ref().and_then(|b| b.varo.borrow_mut().take()));
-            if igen {
-                if let Some((utak, token)) = varo {
+            if let Some((utak, token, sorbol)) = varo {
+                if igen {
                     if kihagy {
                         ne_kerdezzen_tobbet(&app);
                     }
-                    kuld(TalcaEsemeny::AlbumbolKivesz(token, utak));
+                    if sorbol {
+                        kuld_esemenyt(FeluletiEsemeny::SorbanAlltAlbumbolKivesz(token, utak));
+                    } else {
+                        kuld(TalcaEsemeny::AlbumbolKivesz(token, utak));
+                    }
+                } else if sorbol {
+                    kuld_esemenyt(FeluletiEsemeny::SorbanAlltIrasKesz);
                 }
             }
         });
@@ -109,12 +115,16 @@ pub(crate) fn hozzaad(app: &AppWindow, token: &str) {
     }
 }
 
-fn kuld(esemeny: TalcaEsemeny) {
+fn kuld_esemenyt(esemeny: FeluletiEsemeny) {
     BEKOTES.with(|b| {
         if let Some(bekotes) = &*b.borrow() {
-            let _ = bekotes.ki.send(FeluletiEsemeny::Talca(esemeny));
+            let _ = bekotes.ki.send(esemeny);
         }
     });
+}
+
+fn kuld(esemeny: TalcaEsemeny) {
+    kuld_esemenyt(FeluletiEsemeny::Talca(esemeny));
 }
 
 pub(crate) fn kivesz(app: &AppWindow) {
@@ -130,6 +140,34 @@ pub(crate) fn kivesz(app: &AppWindow) {
         kuld(TalcaEsemeny::AlbumbolKivesz(token, utak));
         return;
     }
+    if app.global::<crate::AthelyezesAllapot>().get_mappa_mozog() {
+        kuld_esemenyt(FeluletiEsemeny::AlbumbolKivetelKerelem(token, utak));
+        return;
+    }
+    kivetel_kerdes_megnyit(app, token, utak, false);
+}
+
+/// A sorból indított albumból kivétel: kérdés nélkül azonnal visszaadja a kérést, különben
+/// megnyitja a megerősítő ablakot a sorbeli jelzéssel (#1090).
+pub(in crate::felulet) fn kivesz_sorbol(
+    app: &AppWindow,
+    token: String,
+    utak: Vec<PathBuf>,
+) -> Option<(String, Vec<PathBuf>)> {
+    if token.is_empty() || utak.is_empty() {
+        return None;
+    }
+    if app
+        .global::<BeallitasokAllapot>()
+        .get_album_kivetel_kerdes_nelkul()
+    {
+        return Some((token, utak));
+    }
+    kivetel_kerdes_megnyit(app, token, utak, true);
+    None
+}
+
+fn kivetel_kerdes_megnyit(app: &AppWindow, token: String, utak: Vec<PathBuf>, sorbol: bool) {
     let (szoveg, gomb) = if utak.len() == 1 {
         (
             "Biztosan eltávolítja a kijelölt képet a jelenlegi albumból?".to_owned(),
@@ -146,7 +184,7 @@ pub(crate) fn kivesz(app: &AppWindow) {
     };
     BEKOTES.with(|bekotes| {
         if let Some(bekotes) = &*bekotes.borrow() {
-            *bekotes.varo.borrow_mut() = Some((utak, token));
+            *bekotes.varo.borrow_mut() = Some((utak, token, sorbol));
         }
     });
     let helyi = app.global::<HelyiMenuAllapot>();

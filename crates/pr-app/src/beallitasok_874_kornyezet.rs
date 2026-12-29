@@ -90,8 +90,10 @@ impl Kornyezet {
     }
 
     pub(super) fn rajzol(&self) -> Vec<Rgb8Pixel> {
-        let szel = SZELESSEG as usize;
-        let mut kep = vec![Rgb8Pixel::default(); szel * MAGASSAG as usize];
+        let meret = self.ablak.size();
+        let szel = (meret.width as usize).max(1);
+        let mag = (meret.height as usize).max(1);
+        let mut kep = vec![Rgb8Pixel::default(); szel * mag];
         self.ablak.request_redraw();
         self.ablak.draw_if_needed(|rajzolo| {
             rajzolo.render(&mut kep, szel);
@@ -100,7 +102,8 @@ impl Kornyezet {
     }
 
     pub(super) fn keppont(&self, x: usize, y: usize) -> (u8, u8, u8) {
-        let px = self.rajzol()[y * SZELESSEG as usize + x];
+        let szel = (self.ablak.size().width as usize).max(1);
+        let px = self.rajzol()[y * szel + x];
         (px.r, px.g, px.b)
     }
 }

@@ -83,7 +83,9 @@ impl ProgramAllapot {
         let fajl_vagolap = app.global::<AthelyezesAllapot>();
         let celmappa = megnyitott_mappa(app);
         let vagolap = fajl_vagolap.get_fajl_vagolap_utak();
-        let konyvtari = !nezo_nyitva && app.get_aktiv_album().is_empty();
+        let aktiv_album = app.get_aktiv_album();
+        let sajat_album = !nezo_nyitva && !aktiv_album.is_empty() && !aktiv_album.starts_with(']');
+        let nem_nezo = !nezo_nyitva;
         // A billentyűs parancs a beillesztéskor olvas, a menünyitás háttérszála tölti a menüállapotot.
         let rendszer = fajl_vagolap.get_rendszer_vagolap_van();
         let rendszer_olvasva = fajl_vagolap.get_rendszer_vagolap_olvasva();
@@ -93,13 +95,41 @@ impl ProgramAllapot {
         } else {
             vagolap.iter().map(|ut| ut.to_string()).collect()
         };
-        let mind_helyben = !utak.is_empty()
-            && celmappa.as_ref().is_some_and(|cel| {
-                utak.iter()
-                    .all(|ut| std::path::Path::new(ut).parent() == Some(cel.as_path()))
+        let szabaly = crate::fajlmuveletek::UtSzabaly::futo();
+        let feloldott_cel = celmappa.as_ref().and_then(|cel| {
+            let egyezik =
+                std::path::Path::new(fajl_vagolap.get_vagolap_cel_ut().as_str()) == cel.as_path();
+            let kulcs = fajl_vagolap.get_vagolap_cel_kulcs();
+            (egyezik && !kulcs.is_empty()).then(|| kulcs.to_string())
+        });
+        let cel_kulcs = feloldott_cel.or_else(|| {
+            celmappa
+                .as_ref()
+                .map(|cel| crate::fajlmuveletek::utkulcs(cel, szabaly))
+        });
+        let vizsgalt = fajl_vagolap.get_vagolap_vizsgalt_utak();
+        let kulcsok = fajl_vagolap.get_vagolap_szulo_kulcsok();
+        let kulcsok_ervenyesek = vizsgalt.row_count() == utak.len()
+            && kulcsok.row_count() == utak.len()
+            && utak.iter().enumerate().all(|(i, ut)| {
+                vizsgalt
+                    .row_data(i)
+                    .is_some_and(|v| v.as_str() == ut.as_str())
             });
-        let fajl_vagolap_beillesztheto = konyvtari && !utak.is_empty() && !mind_helyben;
-        let beillesztes_billentyu = konyvtari && (rendszer || !mind_helyben);
+        let mind_helyben = !utak.is_empty()
+            && cel_kulcs.as_ref().is_some_and(|cel_kulcs| {
+                utak.iter().enumerate().all(|(i, ut)| {
+                    let szulo = if kulcsok_ervenyesek {
+                        kulcsok.row_data(i).map(|k| k.to_string())
+                    } else {
+                        crate::fajlmuveletek::ut_szulo_kulcs(std::path::Path::new(ut), szabaly)
+                    };
+                    szulo.as_ref() == Some(cel_kulcs)
+                })
+            });
+        let fajl_vagolap_beillesztheto =
+            nem_nezo && !utak.is_empty() && (sajat_album || !mind_helyben);
+        let beillesztes_billentyu = nem_nezo && (sajat_album || rendszer || !mind_helyben);
         Self {
             nezo_nyitva,
             nezo_van_celkep,

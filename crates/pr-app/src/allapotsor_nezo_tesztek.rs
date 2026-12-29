@@ -6,6 +6,14 @@ use slint::platform::{Key, PointerEventButton, WindowEvent};
 use slint::{ComponentHandle, LogicalPosition};
 use std::path::PathBuf;
 
+/// Az "album" az újabb mappa, így a rács frissítés után is a mért sorrendben áll (előbb az
+/// album, utána a második mappa): azonos dátumnál a PicasaPy útvonal szerint csökkenően rendez.
+fn ujabb_album(mappak: &mut [crate::munkasok::Mappa]) {
+    for foto in &mut mappak[0].fotok {
+        foto.mtime_ns = 3_600_000_000_000;
+    }
+}
+
 fn egerrel_megnyit(proba: &mut Proba, id: usize) -> Result<(), String> {
     let (sor, oszlop, sor_magassag, sorok) = {
         let allapot = proba.kezelo.allapot.borrow();
@@ -238,6 +246,7 @@ fn a_torolt_sor_helyen_a_nezo_a_picasapy_kovetkezo_kepet_mutatja() -> Result<(),
 
     let mut mappak = proba.kezelo.allapot.borrow().konyvtar_pillanatkep();
     mappak[0].fotok.remove(4);
+    ujabb_album(&mut mappak);
     proba
         .kezelo
         .valtozasok_erkeztek(&proba.app, pr_scan::Valtozasok::default(), mappak);
@@ -274,6 +283,7 @@ fn beszuras_utan_a_nezo_azonosito_szerint_a_foton_marad() -> Result<(), String> 
             mtime_ns: 0,
         },
     );
+    ujabb_album(&mut mappak);
     proba
         .kezelo
         .valtozasok_erkeztek(&proba.app, pr_scan::Valtozasok::default(), mappak);

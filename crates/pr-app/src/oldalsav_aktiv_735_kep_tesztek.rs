@@ -1,6 +1,7 @@
 //! A #735 valódi indulása (háttérszálas beolvasás, valódi bélyegképek) a rácsmérés
 //! mintaképtárán; az oldalsáv mappasorai a PicasaPy indulási és gyökéreltávolítás utáni képéhez
-//! mérve.
+//! mérve. A régi referenciák név szerinti rendezéssel készültek; az alapértelmezett (dátum)
+//! rendezés indulási képe a #1112 próbájában van.
 
 use crate::elrendezes;
 use crate::felulet::mappalista_felulet_tesztek::rajz;
@@ -12,7 +13,7 @@ use crate::AppWindow;
 use image::RgbImage;
 use slint::platform::software_renderer::MinimalSoftwareWindow;
 use std::io::Write as _;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
@@ -25,6 +26,9 @@ const SZELESSEG: u32 = 230;
 const PICARUST_UTANA_Y: u32 = 192;
 const PICASAPY_UTANA_Y: u32 = 214;
 const PICASAPY_ELTAVOLITAS: &str = "oldalsav-gyoker-eltavolitas-picasapy.png";
+const PICASAPY_DATUM: &str = "picasapy-racs-indulas-1112/indulas.png";
+// a dátum szerinti indulás két mappablokkja: a fejlécek és a köztük lévő bélyegképek
+const BLOKKOK: (u32, u32, u32, u32) = (276, 92, 700, 440);
 const MAGASSAG: u32 = 44;
 // a rács képei a mappafejléc alatt: x, y, szélesség, magasság (mindkét képen ugyanott)
 const RACS: (u32, u32, u32, u32) = (276, 225, 700, 310);
@@ -50,9 +54,24 @@ impl Indulas {
         mentett: Option<&str>,
         masolat: Option<(&str, &str)>,
     ) -> Result<Self, String> {
+        Self::epit(nev, mentett, masolat, false)
+    }
+
+    /// A mintaképtár név szerinti rendezést tárol (a referenciái azzal készültek); a
+    /// `datum_szerint` indulás ezt törli, így az alapértelmezett rendezés él.
+    fn epit(
+        nev: &str,
+        mentett: Option<&str>,
+        masolat: Option<(&str, &str)>,
+        datum_szerint: bool,
+    ) -> Result<Self, String> {
         let munka = TesztMappa::uj(nev)?;
         let (keptar, gyorstar) = (munka.0.join("keptar"), munka.0.join("gyorstar"));
         keptar_ir(&keptar, &gyorstar)?;
+        if datum_szerint {
+            let kulcs = crate::mappalista_nezet::KULCS_RENDEZES;
+            crate::beallitas_tar::kiir_es_torol(&gyorstar, &[], &[kulcs])?;
+        }
         if let Some((forras, cel)) = masolat {
             let cel = keptar.join(cel);
             let mappa = cel.parent().ok_or("nincs szülőmappa")?;
@@ -125,11 +144,15 @@ impl Indulas {
     }
 }
 
-fn picasapy_indulaskor() -> Result<RgbImage, String> {
-    let ut = crate::kepernyokep::picasapy_referencia_fajl("picasapy-racs/picasapy-none.png")?;
+fn referencia(nev: &str) -> Result<RgbImage, String> {
+    let ut = crate::kepernyokep::picasapy_referencia_fajl(nev)?;
     Ok(image::open(ut)
         .map_err(|hiba| hiba.to_string())?
         .into_rgb8())
+}
+
+fn picasapy_indulaskor() -> Result<RgbImage, String> {
+    referencia("picasapy-racs/picasapy-none.png")
 }
 
 fn vag(kep: &RgbImage, (x, y, szel, mag): (u32, u32, u32, u32)) -> RgbImage {
@@ -177,17 +200,7 @@ fn az_indulas_utani_racs_es_mappasorok_a_picasapyhez_merhetok_735() -> Result<()
     let terulet = format!("0,{PICARUST_Y},{SZELESSEG}x{MAGASSAG}");
     let nyers = (nyers.eltero_pixel, nyers.osszes_pixel);
     meresi_sor("FELULETHUSEG-NYERS", "indulas-mappasorok", &terulet, nyers);
-    // a hasáb szövege 1 képponttal máshová raszterizálódik (#419), ezért ±1 képpontos az összevetés
-    let (egyik, masik) = (
-        indulas.munka.0.join("rust.png"),
-        indulas.munka.0.join("py.png"),
-    );
-    rust_sorok.save(&egyik).map_err(|hiba| hiba.to_string())?;
-    picasapy_sorok
-        .save(&masik)
-        .map_err(|hiba| hiba.to_string())?;
-    let sor_elteres =
-        crate::kepernyokep::oldalsav_olvasatlan_tesztek::elteres_ketiranyu(&egyik, &masik)?;
+    let sor_elteres = sorok_elterese(&indulas.munka.0, &rust_sorok, &picasapy_sorok)?;
     meresi_sor("FELULETHUSEG", "indulas-mappasorok", &terulet, sor_elteres);
     for (nev, (eltero, osszes)) in [("rács", racs), ("mappasorok", sor_elteres)] {
         assert!(eltero * 100 <= osszes * 5, "{nev}: {eltero}/{osszes}");
@@ -225,6 +238,64 @@ fn a_mentett_mappa_valodi_indulaskor_visszaall_735() -> Result<(), String> {
     Ok(())
 }
 
+/// A mappasorok sávja ±1 képpontos tűréssel: a hasáb szövege 1 képponttal máshová
+/// raszterizálódik (#419).
+fn sorok_elterese(
+    munka: &Path,
+    rust_sorok: &RgbImage,
+    picasapy_sorok: &RgbImage,
+) -> Result<(usize, usize), String> {
+    let (egyik, masik) = (munka.join("rust.png"), munka.join("py.png"));
+    rust_sorok.save(&egyik).map_err(|hiba| hiba.to_string())?;
+    picasapy_sorok
+        .save(&masik)
+        .map_err(|hiba| hiba.to_string())?;
+    crate::kepernyokep::oldalsav_olvasatlan_tesztek::elteres_ketiranyu(&egyik, &masik)
+}
+
+/// Indulás tárolt rendezés nélkül: a rács és a mappalista is dátum szerint áll (2025-tel elöl),
+/// ahogy a PicasaPy-ban; a lista első mappája van megnyitva.
+#[test]
+fn az_indulas_datum_szerinti_racsa_a_picasapyhez_merheto_1112() -> Result<(), String> {
+    let indulas = Indulas::epit("datum-1112", Some("2025-tel"), None, true)?;
+    assert_eq!(indulas.aktiv(), Some(indulas.keptar.join("2025-tel")));
+    let rust = indulas.kep()?;
+    let picasapy = referencia(PICASAPY_DATUM)?;
+    let blokkok = crate::kepernyokep::kepek_osszevetese(
+        &vag(&rust, BLOKKOK),
+        &vag(&picasapy, BLOKKOK),
+        KUSZOB,
+    )?;
+    let blokkok = (blokkok.eltero_pixel, blokkok.osszes_pixel);
+    let (x, y, szel, mag) = BLOKKOK;
+    let terulet = format!("{x},{y},{szel}x{mag}");
+    meresi_sor("FELULETHUSEG", "datum-indulas-racs", &terulet, blokkok);
+
+    let sorok = sorok_elterese(
+        &indulas.munka.0,
+        &vag(&rust, (0, PICARUST_Y, SZELESSEG, MAGASSAG)),
+        &vag(&picasapy, (0, PICASAPY_Y, SZELESSEG, MAGASSAG)),
+    )?;
+    let terulet = format!("0,{PICARUST_Y},{SZELESSEG}x{MAGASSAG}");
+    meresi_sor("FELULETHUSEG", "datum-indulas-mappasorok", &terulet, sorok);
+
+    // ellenpróba: a név szerinti (útvonal szerinti) sorrend képétől a rács eltér
+    let (eltero, osszes) = racs_elteres(&rust)?;
+    let (x, y, szel, mag) = RACS;
+    let terulet = format!("{x},{y},{szel}x{mag}");
+    meresi_sor(
+        "FELULETHUSEG-ELLENPROBA",
+        "datum-indulas-nevsorrend",
+        &terulet,
+        (eltero, osszes),
+    );
+    assert!(eltero * 100 > osszes * 5, "{eltero}/{osszes}");
+    for (nev, (eltero, osszes)) in [("rács", blokkok), ("mappasorok", sorok)] {
+        assert!(eltero * 100 <= osszes * 5, "{nev}: {eltero}/{osszes}");
+    }
+    Ok(())
+}
+
 /// Figyelt gyökér eltávolítása: a PicasaPy a mentett mappát állítja vissza, nem a névsor elsőjét.
 #[test]
 fn gyoker_eltavolitasa_utan_a_mappasorok_a_picasapyhez_merhetok_735() -> Result<(), String> {
@@ -255,22 +326,12 @@ fn gyoker_eltavolitasa_utan_a_mappasorok_a_picasapyhez_merhetok_735() -> Result<
     indulas.megvar()?;
     assert_eq!(indulas.aktiv(), Some(PathBuf::from(tel)));
 
-    let ut = crate::kepernyokep::picasapy_referencia_fajl(PICASAPY_ELTAVOLITAS)?;
-    let picasapy = image::open(ut)
-        .map_err(|hiba| hiba.to_string())?
-        .into_rgb8();
-    let (egyik, masik) = (
-        indulas.munka.0.join("rust.png"),
-        indulas.munka.0.join("py.png"),
-    );
-    vag(&indulas.kep()?, (0, PICARUST_UTANA_Y, SZELESSEG, MAGASSAG))
-        .save(&egyik)
-        .map_err(|hiba| hiba.to_string())?;
-    vag(&picasapy, (0, PICASAPY_UTANA_Y, SZELESSEG, MAGASSAG))
-        .save(&masik)
-        .map_err(|hiba| hiba.to_string())?;
-    let (eltero, osszes) =
-        crate::kepernyokep::oldalsav_olvasatlan_tesztek::elteres_ketiranyu(&egyik, &masik)?;
+    let picasapy = referencia(PICASAPY_ELTAVOLITAS)?;
+    let (eltero, osszes) = sorok_elterese(
+        &indulas.munka.0,
+        &vag(&indulas.kep()?, (0, PICARUST_UTANA_Y, SZELESSEG, MAGASSAG)),
+        &vag(&picasapy, (0, PICASAPY_UTANA_Y, SZELESSEG, MAGASSAG)),
+    )?;
     let terulet = format!("0,{PICARUST_UTANA_Y},{SZELESSEG}x{MAGASSAG}");
     meresi_sor(
         "FELULETHUSEG",

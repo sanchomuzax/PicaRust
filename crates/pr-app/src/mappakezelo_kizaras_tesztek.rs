@@ -480,12 +480,12 @@ fn a_symlink_gyokeru_mappakezelo_kanonikus_kizarast_ment() -> Result<(), String>
     .map_err(|_| "a szimbolikus gyökerű Mappakezelő-próbaszála pánikolt".to_owned())?
 }
 
-/// A PicasaPy az üres bejárás után megtartja a korábbi indexet (védelem a leválasztott meghajtó
-/// ellen). Ha a kizárt ág a képtár egyetlen képes része, a rács és az index megmarad. A tiltás
-/// negatív állítás, ezért a teszt több figyelőkörön át vár.
+/// Futtatva mérve: a PicasaPy `removeFolder` a képtár egyetlen képes mappáját is kiveszi az
+/// indexből és a listából, és az a frissítés után sem tér vissza (#1083). A leválasztott meghajtó
+/// védelme a kifejezett eltávolításra nem érvényes.
 #[cfg(unix)]
 #[test]
-fn uresre_kizaro_symlink_gyoker_eseten_megmarad_a_regi_rac_es_index() -> Result<(), String> {
+fn uresre_kizaro_symlink_gyoker_eseten_a_racs_es_az_index_is_kiurul_1083() -> Result<(), String> {
     thread::spawn(|| {
         let mut proba = Proba::uj_indexelt_symlinkes_gyokerrel()?;
         std::fs::remove_dir_all(&proba.megse_mappa).map_err(|hiba| hiba.to_string())?;
@@ -502,13 +502,13 @@ fn uresre_kizaro_symlink_gyoker_eseten_megmarad_a_regi_rac_es_index() -> Result<
 
         figyelokorok_alatt(&mut proba, Duration::from_secs(4));
         kell(
-            racsban_van(&proba, &kep) && racsban_van(&proba, &kizarando.join("alfa")),
-            "az üresre kizáró beállítás kiürítette a rácsot",
+            !racsban_van(&proba, &kep) && !racsban_van(&proba, &kizarando.join("alfa")),
+            "az eltávolított egyetlen képes mappa a rácsban maradt",
         )?;
         keres_es_var(&mut proba, "kizarando")?;
         kell(
-            index_utak(&proba.adatmappa, "kizarando")?.contains(&kep),
-            "az üresre bejárt symlink-gyökér kizárása törölte a korábbi indexet",
+            index_utak(&proba.adatmappa, "kizarando")?.is_empty(),
+            "az eltávolított mappa az indexben maradt",
         )
     })
     .join()
