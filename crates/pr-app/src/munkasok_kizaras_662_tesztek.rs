@@ -505,3 +505,57 @@ fn a_kulso_egyszeri_mappaba_mentett_kep_a_kovetkezo_valtozasnal_megmarad_662() -
     assert_eq!(meret, Some(17), "a felülírt kép adatai elavultak");
     Ok(())
 }
+
+/// Az eltávolított mappa sírköve az egész részfát kizárja, akkor is, ha egy almappája
+/// külön figyelt bejegyzésként megmaradt (#1083).
+#[test]
+fn az_eltavolitott_mappa_figyelt_almappaja_nem_ter_vissza_1083() -> Result<(), String> {
+    let temp = TesztMappa::uj()?;
+    let e = elrendezes(&temp)?;
+    let almappa = e.kulso.join("marad");
+    let figyelt = vec![szoveg(&almappa)];
+    iras(
+        &e.gyorstar.join("watchedfolders.txt"),
+        &pr_scan::watched::write_watched_folders(&figyelt),
+    )?;
+    iras(
+        &e.gyorstar.join("mappakezelo_sirkovek.txt"),
+        &pr_scan::watched::write_watched_folders(&[szoveg(&e.kulso)]),
+    )?;
+    scanlista_allapot(&e, &[], &[], &[])?;
+
+    let beallitas = crate::munkasok::figyelt_gyokerek::indulo_beallitas(&e.gyorstar, &e.gyoker);
+    let indulo = fa_beolvas_figyelt_gyokerekkel(
+        &e.gyoker,
+        &beallitas.befoglalo_gyokerek,
+        &beallitas.kizart_gyokerek,
+    );
+    assert!(
+        indulo.iter().all(|mappa| !mappa.ut.starts_with(&e.kulso)),
+        "az induló bejárás visszahozta a sírkő részfáját"
+    );
+
+    let mut elozo = fa_beolvas_figyelt_gyokerekkel(&e.gyoker, &figyelt, &[]);
+    assert!(
+        elozo.iter().any(|mappa| mappa.ut == almappa),
+        "a próba előfeltétele hiányzik: az almappa nincs a régi állapotban"
+    );
+    let (ki, be) = mpsc::channel();
+    let mut emlek = FigyeloEmlek::default();
+    assert_eq!(
+        mappafigyelo_lepes(&e.gyoker, &e.gyorstar, &mut elozo, &mut emlek, &ki),
+        Some(true),
+        "a figyelőkör nem vette észre a sírkő részfájának eltűnését"
+    );
+    let Eredmeny::Valtozasok { mappak, .. } = be
+        .try_recv()
+        .map_err(|hiba| format!("nem érkezett figyelőváltozás: {hiba}"))?
+    else {
+        return Err("a figyelő nem mappaváltozást küldött".to_owned());
+    };
+    assert!(
+        mappak.iter().all(|mappa| !mappa.ut.starts_with(&e.kulso)),
+        "a teljes frissítés visszahozta a sírkő részfáját"
+    );
+    Ok(())
+}

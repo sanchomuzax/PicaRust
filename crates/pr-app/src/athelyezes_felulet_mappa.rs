@@ -315,6 +315,8 @@ fn listakat_atir(gyorstar: &Path, gyoker: &Path, regi: &Path, uj: &Path) -> bool
             valtozott = true;
         }
     }
+    // a sírkő is átíródik az új útra, különben a kivett almappa visszajönne (#1083)
+    crate::munkasok::figyelt_gyokerek::sirkovek_atirasa(gyorstar, regi, uj);
     if valtozott {
         listat_ir(
             &gyorstar.join(SCANLIST_FAJL),
