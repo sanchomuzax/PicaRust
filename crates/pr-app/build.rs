@@ -1,6 +1,6 @@
 mod ikon_eroforras;
 
-/// A program ikonja; a rajz és a méretek szabályai az `assets/logo/README.md`-ben.
+/// A program ikonja; a rajz és a méretek szabályai a mappa leírásában.
 const IKON: &str = "../../assets/logo/picarust.ico";
 
 /// A Slint-fordító mélyen rekurzív: a Windows 1 MiB-os főszál-verme az `app.slint` méreténél már

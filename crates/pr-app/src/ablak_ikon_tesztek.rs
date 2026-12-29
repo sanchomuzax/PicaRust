@@ -89,7 +89,7 @@ fn a_linuxos_ablak_kepe_a_logo_1147() -> Result<(), String> {
         .filter(|keppont| keppont[3] == 255)
         .map(|keppont| [keppont[0], keppont[1], keppont[2]])
         .collect();
-    // az öt zárlapát színe az assets/logo/README.md szerint
+    // az öt zárlapát színe a rajz leírása szerint
     for szin in [
         [0xEF, 0x3E, 0x3A],
         [0xF8, 0xB8, 0x13],
