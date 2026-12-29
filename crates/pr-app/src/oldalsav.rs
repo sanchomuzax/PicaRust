@@ -404,6 +404,16 @@ impl OldalsavModell {
         self.nezet.fa_nezet()
     }
 
+    /// Igaz, ha a Legutóbbi változtatások kapcsolója be van pipálva (#1066).
+    pub fn legutobbi_valtoztatasok(&self) -> bool {
+        self.nezet.legutobbi_valtoztatasok()
+    }
+
+    /// A rács mappablokkjainak rendezése: mód és irány (#1066).
+    pub fn racs_rendezes(&self) -> (&str, bool) {
+        self.nezet.racs_rendezes()
+    }
+
     /// Igaz, ha az "Indexképek megjelenítése a könyvtárban" aktív (lapos módban használható).
     pub fn belyegkepek_latszanak(&self) -> bool {
         self.nezet.fa_nezet() || self.nezet.belyegkepek()
@@ -441,6 +451,7 @@ impl OldalsavModell {
             sort_size_pipa: self.nezet.menu_pipa(MenuTetel::SortBySize),
             sort_name_pipa: self.nezet.menu_pipa(MenuTetel::SortByName),
             sort_reverse_pipa: self.nezet.menu_pipa(MenuTetel::SortReverse),
+            legutobbi_pipa: self.nezet.menu_pipa(MenuTetel::SortByChanged),
             shortcut_desktop_pipa: self.nezet.menu_pipa(MenuTetel::ShortcutDesktop),
             shortcut_desktop_aktiv: self.nezet.menu_engedelyezve(
                 MenuTetel::ShortcutDesktop,
