@@ -109,6 +109,7 @@ fn a_kepernyokep_nem_ures_a_mappalista_es_a_racs_terulete_rajzolt() -> Result<()
         150,
         Rgb([30, 120, 220]),
     )?;
+    crate::athelyezes::tesztek::datumozas_utvonal_szerint(&keptar)?;
 
     keszit_kulon_szalon(KepernyokepCel {
         gyoker: keptar,

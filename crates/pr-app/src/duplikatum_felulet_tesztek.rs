@@ -196,6 +196,7 @@ fn betolt(
     let lib = alap.mappa("Képtár")?;
     let gyorstar = alap.mappa("gyorstar")?;
     keszit(&lib)?;
+    crate::athelyezes::tesztek::datumozas_utvonal_szerint(&lib)?;
 
     let mappak = pr_scan::fa_beolvas(&lib);
     let mut index = Index::megnyit(&gyorstar.join(INDEX_FAJL)).map_err(|h| h.to_string())?;
