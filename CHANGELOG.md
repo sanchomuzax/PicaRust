@@ -6,6 +6,27 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.143.0] - 2026-12-29
+
+- Beállítás háttérképként: futás közben a menüpont szürke, a szerkesztett kép BMP-másolata pedig a PicasaPy kimenetével egyezik (#930).
+- A megerősítő ablak (benne a „Nem” gomb helye), a siker üzenetsávja és a Létrehozás menü feliratai a PicasaPy képéhez igazodnak; mért képösszevetés őrzi őket (#930).
+- Az Album menü az album tulajdonságait kezeli, a mezőit az érintett mappák `.picasa.ini` fájljaiba menti (a többsoros leírás egy sorba kerül), az írási hibát a hibasáv mutatja; mappa nélkül és a Csillagozott albumnál a tétel szürke, ahogy a PicasaPyban (#1038).
+
+## [0.142.0] - 2026-12-29
+
+- Ha a nézőben nyitott utolsó képet törlik, a kép és a nyitott Retusálás, döntés vagy Szöveg eszköz látszik tovább, ahogy a PicasaPy; a félbehagyott művelet elvész. A törölt kép félbehagyott felirata nem kerül másik képre. (#922)
+- Mappa áthelyezése közben a több képre kért forgatás, tükrözés és effekt is sorba áll, és nem vész el. Amíg egy megerősítő ablak nyitva van, a sor nem indul el, és a program közben is használható marad. (#1104)
+- Ha egy törölt mappa újra létrejön, majd más program törli, a listáról is eltűnik. Az elrejtett mappa rögtön utána is megjeleníthető, ahogy a PicasaPy-ban. (#1105)
+- Ha a mappára vagy képre kattintás pillanatában a háttérben átrendeződik a lista, a program a kattintott mappát és képet választja, nem azt, amelyik a helyére került. (#1105)
+- Az elrejtett mappa akkor sem jelenik meg újra egy pillanatra, ha az elrejtés közben a háttérben éppen a képtár olvasása fut. (#1105)
+- A képtálcán két új gomb forgatja balra vagy jobbra a kijelölt képeket, kijelölés nélkül a fókuszban lévőt, ahogy a PicasaPy; nagy kijelölésnél a tálca gyorsabban frissül (#967).
+- A Mappakezelőből, a helyi menüből és a menüsorból eltávolított mappa a külön figyelt almappáival együtt eltűnik, és frissítés vagy újraindítás után sem jön vissza; újra felvéve vagy behúzva ismét látszik, ahogy a PicasaPy (#1083).
+- A lecsatolt meghajtó mappájának elrejtése hibaüzenet nélkül működik, és a mappa visszatértekor íródik be, ahogy a PicasaPy (#1083).
+- A bélyegképek gyorstára induláskor háttérszálon takarítódik az 512 MiB-os korlátig, a legrégebben használt fájlok törlésével, ahogy a PicasaPy. (#1027)
+- A végleges törlés, a metaadat-szinkron, a backuphash képlete, a videó bélyegkép határa és az azonos nevű mappasorok próbái a PicasaPy szélső eseteire. (#1116)
+- Az effektek további próbái a PicasaPy eseteit is ellenőrzik. (#1114)
+- A fájlok másodpéldányainak megjelenítése az Eszközök, Kísérleti almenüből és a Ctrl+F6 billentyűvel is elérhető, ugyanaz a keresési mód, mint a keresési beállításoknál. (#995)
+
 ## [0.141.0] - 2026-12-29
 
 - Mappaáthelyezés közben a kép helyi menüjének új album, csillag és album művelete, valamint a háttérkép beállítása is sorba áll, ahogy a PicasaPy (#1090).

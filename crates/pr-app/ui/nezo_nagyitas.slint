@@ -36,16 +36,23 @@ export global NagyitasMuveletek {
 export global NezoNagyitasAllapot {
     // a sima görgő elmozdulása a fotóterületen; a gyűjtés és a lapozás a Rust oldalon (#964)
     callback gorgo-lapozas(float);
+    // a navigátor előnézeti képének simított kicsinyítése a meglévő kijelzőképből
+    pure callback navigator-kep-keszit(image, length, length, float) -> image;
     in-out property <float> ertek: 0;
     in-out property <length> pan-x: 0px;
     in-out property <length> pan-y: 0px;
+    in-out property <bool> navigator-bezarva: false;
     // a `NagyithatoKep` kirajzolt mérete: ehhez készül a szűrt kicsinyítés
     in-out property <length> rajz-szel: 0px;
     in-out property <length> rajz-mag: 0px;
 
     // a csúszka folytonos, a beakadás csak a léptetésé (PicasaPy `setZoomValue`)
     public function allit(ertek: float) {
-        self.ertek = NagyitasMuveletek.vagott-ertek(ertek);
+        let uj = NagyitasMuveletek.vagott-ertek(ertek);
+        if (uj == 0 || self.ertek == 0) {
+            self.navigator-bezarva = false;
+        }
+        self.ertek = uj;
         if (self.ertek == 0) {
             self.pan-x = 0px;
             self.pan-y = 0px;
@@ -57,6 +64,7 @@ export global NezoNagyitasAllapot {
     }
 
     public function illeszt() {
+        self.navigator-bezarva = false;
         self.ertek = 0;
         self.pan-x = 0px;
         self.pan-y = 0px;
@@ -64,6 +72,9 @@ export global NezoNagyitasAllapot {
 
     // az eltolás megmarad, a kép szélére a NagyithatoKep vágja (PicasaPy `zoomActual`)
     public function tenyleges-meret() {
+        if (self.ertek == 0) {
+            self.navigator-bezarva = false;
+        }
         self.ertek = 0.5;
     }
 }

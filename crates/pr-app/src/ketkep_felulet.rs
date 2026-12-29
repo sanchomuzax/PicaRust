@@ -421,9 +421,13 @@ fn kepet_megnyit(k: &Kornyezet, app: &AppWindow, id: usize) {
 
 /// Fókuszváltáskor a PicasaPy megtartja a nagyítást, az eltolás nullázódik (futtatva mérve).
 fn fokusz_megnyitasa(k: &Kornyezet, app: &AppWindow, id: usize) {
-    let ertek = app.global::<NezoNagyitasAllapot>().get_ertek();
+    let nagyitas = app.global::<NezoNagyitasAllapot>();
+    let ertek = nagyitas.get_ertek();
+    let bezarva = nagyitas.get_navigator_bezarva();
     fel_megnyitasa(k, app, id);
-    app.global::<NezoNagyitasAllapot>().set_ertek(ertek);
+    let nagyitas = app.global::<NezoNagyitasAllapot>();
+    nagyitas.set_ertek(ertek);
+    nagyitas.set_navigator_bezarva(bezarva && ertek > 0.0);
 }
 
 /// Mód- és fókuszváltáskor (és újratöltéskor) a Kiegyenesítés nyitva marad (PicasaPy-mérés).

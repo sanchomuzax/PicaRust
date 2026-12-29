@@ -6,11 +6,12 @@ use slint::platform::{PointerEventButton, WindowEvent};
 use slint::{ComponentHandle, LogicalPosition, Model};
 
 use super::jelszo_felulet_tesztek::{
-    jelszo_csere_gombra_kattint, jelszo_torles_gombra_kattint, modvaltas_megvarasa,
+    jelszo_csere_gombra_kattint, jelszo_ellenorzes_megvarasa, jelszo_torles_gombra_kattint,
+    modvaltas_megvarasa,
 };
 use super::{
-    jelszo_ellenorzes_megvarasa, jelszo_gombra_kattint, mentes_megvarasa, proba_magassag,
-    rejtett_menupont_kattintasa, Proba, Torles,
+    jelszo_gombra_kattint, mentes_megvarasa, proba_magassag, rejtett_menupont_kattintasa, Proba,
+    Torles,
 };
 use crate::beallitas_tar;
 use crate::felulet_generalt::RejtettJelszoAllapot;

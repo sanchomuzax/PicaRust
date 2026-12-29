@@ -465,6 +465,8 @@ impl Kezelo {
         index_frissult: bool,
     ) {
         let frissites_eredmeny = forras.is_none() && index_frissult;
+        // az elrejtés előtt kezdett olvasás nem hozhatja vissza az elrejtett mappát (#1105)
+        let lista = self.sajat_rejtesek_listaja(lista);
         let rejtett_kepek = lista.rejtettek().clone();
         let rejtett_mappak = lista.rejtett_mappak().clone();
         self.allapot
