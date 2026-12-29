@@ -193,7 +193,7 @@ fn a_beallitasablak_kapcsoloja_szovegnel_hat_es_ujrainditas_utan_is_megmarad_109
         telik(&mut p, 600);
         assert!(
             !p.app.get_nezo_nyitva(),
-            "magassag={magassag}: beállításablak után a sávkattintás nem zárt"
+            "{magassag} képpont magas ablak: beállításablak után a sávkattintás nem zárt"
         );
     }
 
