@@ -6,6 +6,15 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.137.0] - 2026-12-29
+
+- A szerkesztő figyelmeztető ablakának bezárása után a billentyűzet oda tér vissza, ahol előtte volt: a gépelés ugyanabban a mezőben folytatódik, a csúszka továbbra is a + és a - billentyűre mozdul. (#931)
+- A folyamatosan írt `.picasa.ini` mellett is legkésőbb 30 másodperc után kiderül, ha egy másik program felülírta a szerkesztést; mappaváltáskor a még íródó fájl nem nyit téves figyelmeztetést. (#931)
+- A lemezhiba ablaka a rendszer hibáját a PicasaPy-hoz hasonlóan írja ki (hibaszám, ok és a `.picasa.ini` útja), az egysoros mentési hibaablak pedig a PicasaPy helyén, egy képponttal lejjebb áll. (#931)
+- Albumot nézve a nézőben megnyitott kép a helyi menü Eltávolítás az albumból pontjával és a Ctrl+Delete billentyűvel is kikerül az albumból, a fájl a helyén marad; a megerősítő kérdés kívülre kattintva is bezárul. (#990)
+- A Mappa menü Rendezés almenüjének Legutóbbi változtatások pontja működik: a legutóbb módosított mappák kerülnek előre, a pipa mutatja az állapotot, és újraindítás után is megmarad. (#1066)
+- A mappalista rendezése (név, dátum, méret, legutóbbi, fordított) a képrács mappáit is átrendezi. (#1066)
+
 ## [0.136.0] - 2026-12-28
 
 - A képtálca felső csillaggombja a fókuszban lévő, a nézőben a látott kép csillagát mutatja és váltja, a kék infósáv a tálca képeiről ír, és az üres albumlista súgójára ejtett képekből új album készül (#967).
