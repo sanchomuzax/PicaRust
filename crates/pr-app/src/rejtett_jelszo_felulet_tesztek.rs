@@ -6,28 +6,61 @@ use std::time::{Duration, Instant};
 use slint::ComponentHandle;
 
 use super::{
-    jelszo_ellenorzes_megvarasa, jelszo_gombra_kattint, mentes_megvarasa, proba,
-    rejtett_menupont_kattintasa, touch_terulet_merettel, Torles,
+    jelszo_gombra_kattint, mentes_megvarasa, proba, rejtett_menupont_kattintasa,
+    touch_terulet_merettel, Proba, Torles,
 };
 use crate::beallitas_tar;
 use crate::felulet_generalt::RejtettJelszoAllapot;
 use crate::gyujtemeny_jelszo::{GyujtemenyAllapot, Jelszo, Lenyomat};
 
-pub(super) fn jelszo_csere_gombra_kattint(proba: &mut super::super::Proba) -> Result<(), String> {
+/// Valódi kattintás, amelynek el kell indítania a jelszó háttérellenőrzését. Csak a felületi
+/// eseményt hajtja végre: a teljes ütem a gyors választ is feldolgozhatná, és akkor az indulás
+/// már nem látszana (#1105).
+pub(super) fn ellenorzest_indit_kattintassal(
+    proba: &mut Proba,
+    x: f32,
+    y: f32,
+) -> Result<(), String> {
+    let ablak = proba.app.window();
+    let position = slint::LogicalPosition::new(x, y);
+    let button = slint::platform::PointerEventButton::Left;
+    ablak.dispatch_event(slint::platform::WindowEvent::PointerMoved { position });
+    ablak.dispatch_event(slint::platform::WindowEvent::PointerPressed { position, button });
+    ablak.dispatch_event(slint::platform::WindowEvent::PointerReleased { position, button });
+    proba.kezelo.feluleti_esemenyek(&proba.app);
+    if proba.app.global::<RejtettJelszoAllapot>().get_folyamatban() {
+        return Ok(());
+    }
+    Err("a valódi kattintás nem indította el a jelszó ellenőrzését".to_owned())
+}
+
+pub(super) fn jelszo_ellenorzes_megvarasa(proba: &mut Proba) -> Result<(), String> {
+    let hatarido = Instant::now() + Duration::from_secs(20);
+    let felulet = proba.app.global::<RejtettJelszoAllapot>();
+    while felulet.get_folyamatban() {
+        if Instant::now() >= hatarido {
+            return Err("a jelszó ellenőrzése nem fejeződött be".to_owned());
+        }
+        std::thread::sleep(Duration::from_millis(20));
+        proba.kezelo.utem(&proba.app);
+    }
+    Ok(())
+}
+
+pub(super) fn jelszo_csere_gombra_kattint(proba: &mut Proba) -> Result<(), String> {
     let (x, y, szel, mag) = touch_terulet_merettel(proba, 191.0, 29.0)
         .ok_or("hiányzik a Jelszó megadása/módosítása gomb")?;
     proba.kattint(x + szel / 2.0, y + mag / 2.0, &[]);
     Ok(())
 }
 
-pub(super) fn jelszo_torles_gombra_kattint(proba: &mut super::super::Proba) -> Result<(), String> {
+pub(super) fn jelszo_torles_gombra_kattint(proba: &mut Proba) -> Result<(), String> {
     let (x, y, szel, mag) =
         touch_terulet_merettel(proba, 104.0, 29.0).ok_or("hiányzik a A jelszó törlése gomb")?;
-    proba.kattint(x + szel / 2.0, y + mag / 2.0, &[]);
-    Ok(())
+    ellenorzest_indit_kattintassal(proba, x + szel / 2.0, y + mag / 2.0)
 }
 
-fn gepel_szoveget(proba: &mut super::super::Proba, szoveg: &str) {
+fn gepel_szoveget(proba: &mut Proba, szoveg: &str) {
     for ch in szoveg.chars() {
         let jel = ch.to_string();
         proba
@@ -43,10 +76,7 @@ fn gepel_szoveget(proba: &mut super::super::Proba, szoveg: &str) {
     }
 }
 
-pub(super) fn modvaltas_megvarasa(
-    proba: &mut super::super::Proba,
-    vart_mod: &str,
-) -> Result<(), String> {
+pub(super) fn modvaltas_megvarasa(proba: &mut Proba, vart_mod: &str) -> Result<(), String> {
     let hatarido = Instant::now() + Duration::from_secs(3);
     loop {
         proba.kezelo.utem(&proba.app);
