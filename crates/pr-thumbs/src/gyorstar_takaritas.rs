@@ -301,11 +301,12 @@ mod tesztek {
         let _ = std::fs::remove_dir_all(&gyoker);
         std::fs::create_dir_all(&gyoker).map_err(hiba)?;
         fajl_ir(&gyoker.join("0123456789abcdef.jpg"), 300)?;
-        // rövid név, nem hexadecimális jegy, nagybetűs kulcs és hosszú kulcs
+        // rövid név, nem hexadecimális jegy, nagybetűs kulcs és hosszú kulcs; a nagybetűs név
+        // más jegyekből áll, mert Windowson a csak betűméretben eltérő név ugyanaz a fájl
         for nev in [
             "rovid.jpg",
             "gggggggggggggggg.jpg",
-            "0123456789ABCDEF.jpg",
+            "FEDCBA9876543210.jpg",
             "0123456789abcdef0.jpg",
         ] {
             fajl_ir(&gyoker.join(nev), 300)?;
@@ -315,7 +316,7 @@ mod tesztek {
         for nev in [
             "rovid.jpg",
             "gggggggggggggggg.jpg",
-            "0123456789ABCDEF.jpg",
+            "FEDCBA9876543210.jpg",
             "0123456789abcdef0.jpg",
         ] {
             assert!(gyoker.join(nev).is_file(), "idegen fájl törlődött: {nev}");
