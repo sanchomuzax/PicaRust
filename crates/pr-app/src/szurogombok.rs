@@ -21,6 +21,8 @@ pub enum Gomb {
     Arc,
     /// Videók (`searchcontainer/moviesearch`).
     Video,
+    /// Helyadattal rendelkező képek (`searchcontainer/geotagsearch`).
+    Helyadat,
     /// Olyan képek, amelyeknek a Picasa-gyorskulcsa többször szerepel.
     Masodpeldany,
 }
@@ -56,6 +58,8 @@ pub struct KepJellemzok {
     pub fajta: Fajta,
     /// Van-e legalább egy másik kép azonos Picasa-gyorskulccsal.
     pub masodpeldany: bool,
+    /// Van-e érvényes helyadata a képnek, az ini vagy az EXIF alapján.
+    pub helyadat: bool,
 }
 
 impl Gomb {
@@ -65,6 +69,7 @@ impl Gomb {
             Self::Csillag => kep.csillag,
             Self::Arc => kep.arcok.latott() > 0,
             Self::Video => kep.fajta == Fajta::Video,
+            Self::Helyadat => kep.helyadat,
             Self::Masodpeldany => kep.masodpeldany,
         }
     }

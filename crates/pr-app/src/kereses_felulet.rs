@@ -49,6 +49,8 @@ pub(super) struct KeresesKezelo {
     visszaallitando: Option<f32>,
     /// A még meg nem válaszolt állapotsori adatkérések száma.
     fuggo_adatkeresek: usize,
+    /// A helyadatos képek útvonalai (#974).
+    helyadatos: HashSet<PathBuf>,
     hiba: Option<String>,
     /// A színkeresés gyorsítótárának háttérbeli feltöltése.
     szin: SzinFeltoltes,
@@ -78,6 +80,7 @@ impl KeresesKezelo {
             elotti_gorgetes: 0.0,
             visszaallitando: None,
             fuggo_adatkeresek: 0,
+            helyadatos: HashSet::new(),
             hiba: None,
             szin: SzinFeltoltes::uj(),
         }
@@ -138,7 +141,9 @@ impl KeresesKezelo {
         felulet.set_csillag_aktiv(gomb == Some(Gomb::Csillag));
         felulet.set_arc_aktiv(gomb == Some(Gomb::Arc));
         felulet.set_video_aktiv(gomb == Some(Gomb::Video));
+        felulet.set_helyadat_aktiv(gomb == Some(Gomb::Helyadat));
         felulet.set_dupe_aktiv(gomb == Some(Gomb::Masodpeldany));
+        self.helyadat_gombot_frissit(app);
         self.sorszam += 1;
         self.valaszra_var = false;
         self.hiba = None;
@@ -325,6 +330,24 @@ impl KeresesKezelo {
         self.fuggo_adatkeresek > 0
     }
 
+    /// A helyadatos képek halmaza; a gomb állása követi (#974).
+    pub(super) fn helyadatos_kepek(&mut self, app: &AppWindow, kepek: HashSet<PathBuf>) {
+        self.helyadatos = kepek;
+        self.helyadat_gombot_frissit(app);
+    }
+
+    /// PicasaPy `geoFilter`: a gomb csak akkor él, ha a látszó képek közt van helyadatos,
+    /// vagy már él szűrő. A jel halványabb, ha nincs látszó helyadatos kép.
+    fn helyadat_gombot_frissit(&self, app: &AppWindow) {
+        let allapot = self.allapot.borrow();
+        let van = allapot.fotok.iter().enumerate().any(|(id, foto)| {
+            allapot.foto_helye(id).is_some() && self.helyadatos.contains(&foto.ut)
+        });
+        let felulet = app.global::<KeresoAllapot>();
+        felulet.set_helyadat_van(van);
+        felulet.set_helyadat_engedelyezett(van || self.szuro.nezet() != Nezet::Konyvtar);
+    }
+
     pub(super) fn adatok_megjottek(&mut self, kerelmek: usize) {
         self.fuggo_adatkeresek = self.fuggo_adatkeresek.saturating_sub(kerelmek);
     }
@@ -390,6 +413,7 @@ impl KeresesKezelo {
             NINCS_TALALAT
         };
         app.global::<KeresoAllapot>().set_jelzes(jelzes);
+        self.helyadat_gombot_frissit(app);
         self.opciok_szoveget_frissit(app);
         uj_nezet
     }
@@ -413,6 +437,7 @@ impl KeresesKezelo {
                 Some(Gomb::Csillag) => format!("{darab} találat: csillagozott"),
                 Some(Gomb::Arc) => format!("{darab} találat: arc"),
                 Some(Gomb::Video) => format!("{darab} találat: mozgófilm"),
+                Some(Gomb::Helyadat) => format!("{darab} találat: geocímkével ellátva"),
                 Some(Gomb::Masodpeldany) => masodpeldany_szoveg(&allapot),
                 None => String::new(),
             }
@@ -481,6 +506,7 @@ fn visszahivasokat_bekot(app: &AppWindow, kereses: &Rc<RefCell<KeresesKezelo>>) 
             0 => Gomb::Csillag,
             1 => Gomb::Arc,
             2 => Gomb::Video,
+            3 => Gomb::Helyadat,
             _ => return,
         };
         k.borrow_mut().gombnyomas(&app, gomb);
@@ -609,3 +635,146 @@ impl Kezelo {
 #[cfg(test)]
 #[path = "kereses_felulet_tesztek.rs"]
 mod tesztek;
+
+/// A helyadat-szűrő gombjának valódi egéreseménnyel hajtott próbája (#974).
+#[cfg(test)]
+mod helyadat_tesztek {
+    use std::time::Instant;
+
+    use slint::platform::{PointerEventButton, WindowEvent};
+    use slint::{ComponentHandle, LogicalPosition, Model};
+
+    use super::super::mappalista_felulet_tesztek::{rajz, TesztGyorstar};
+    use super::*;
+    use crate::mappalista_nezet::RendszerMappak;
+    use crate::ures_allapot::tesztek::probaablak;
+
+    // Az 1000 képpontos próbaablakban a helyadat-gomb közepe, a csillag gombja után
+    // három gombhellyel jobbra.
+    const HELYADAT: (f32, f32) = (484.0, 46.5);
+
+    fn lathato(app: &AppWindow, kezelo: &Kezelo) -> Vec<String> {
+        let sorok = app.get_sorok();
+        let allapot = kezelo.allapot.borrow();
+        (0..sorok.row_count())
+            .filter_map(|sor| sorok.row_data(sor))
+            .flat_map(|sor| {
+                (0..sor.cellak.row_count())
+                    .filter_map(move |cella| sor.cellak.row_data(cella))
+                    .map(|cella| cella.id)
+                    .collect::<Vec<_>>()
+            })
+            .filter_map(|id| allapot.fotok.get(usize::try_from(id).ok()?))
+            .filter_map(|foto| foto.ut.file_name())
+            .map(|nev| nev.to_string_lossy().into_owned())
+            .collect()
+    }
+
+    fn var(app: &AppWindow, kezelo: &mut Kezelo, vart: &[&str]) -> Result<(), String> {
+        let veg = Instant::now() + Duration::from_secs(15);
+        loop {
+            kezelo.utem(app);
+            if lathato(app, kezelo) == vart {
+                return Ok(());
+            }
+            if Instant::now() > veg {
+                return Err(format!(
+                    "a rács nem ezt mutatja: {vart:?}, hanem ezt: {:?}",
+                    lathato(app, kezelo)
+                ));
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    #[test]
+    fn a_helyadat_gomb_csak_az_ervenyes_hellyel_rendelkezo_kepet_mutatja() -> Result<(), String> {
+        let mappa = TesztGyorstar::uj("helyadat-974")?;
+        let keptar = mappa.0.join("keptar");
+        let gyorstar = mappa.0.join("gyorstar");
+        let nyaralas = keptar.join("nyaralas");
+        std::fs::create_dir_all(&nyaralas).map_err(|hiba| hiba.to_string())?;
+        for nev in ["hegy.png", "kutya.png", "tenger.png"] {
+            image::RgbImage::from_pixel(48, 36, image::Rgb([40, 90, 160]))
+                .save_with_format(nyaralas.join(nev), image::ImageFormat::Png)
+                .map_err(|hiba| hiba.to_string())?;
+        }
+        // Csak a hegy képe kap érvényes helyet, a kutya helye érvénytelen.
+        std::fs::write(
+            nyaralas.join(".picasa.ini"),
+            "[hegy.png]\r\ngeotag=47.497912,19.040235\r\n[kutya.png]\r\ngeotag=rossz\r\n",
+        )
+        .map_err(|hiba| hiba.to_string())?;
+
+        let (ablak, app) = probaablak()?;
+        let mut kezelo = Kezelo::teszt_uj(
+            &app,
+            keptar.clone(),
+            gyorstar.clone(),
+            RendszerMappak::default(),
+            Vec::new(),
+        );
+        kezelo.inditsd_a_keresot(&app, &gyorstar);
+        munkasok::indit_indulo_beolvasas_nezetre(
+            keptar,
+            gyorstar.clone(),
+            gyorstar.join("arcok.tsv"),
+            kezelo.eredmeny_kuldo().clone(),
+        );
+        kezelo.varj_indulora(&app, Duration::from_secs(15))?;
+        kezelo.utem(&app);
+        rajz(&ablak);
+        var(&app, &mut kezelo, &["hegy.png", "kutya.png", "tenger.png"])?;
+
+        let kattint = |app: &AppWindow| {
+            let position = LogicalPosition::new(HELYADAT.0, HELYADAT.1);
+            let button = PointerEventButton::Left;
+            let ablak = app.window();
+            ablak.dispatch_event(WindowEvent::PointerMoved { position });
+            ablak.dispatch_event(WindowEvent::PointerPressed { position, button });
+            ablak.dispatch_event(WindowEvent::PointerReleased { position, button });
+            slint::platform::update_timers_and_animations();
+        };
+
+        // a gomb csak a helyadatos képek megérkezése után él (#974)
+        let veg = Instant::now() + Duration::from_secs(15);
+        while !app.global::<KeresoAllapot>().get_helyadat_engedelyezett() {
+            kezelo.utem(&app);
+            assert!(Instant::now() <= veg, "a helyadat-gomb nem engedélyezett");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        kattint(&app);
+        var(&app, &mut kezelo, &["hegy.png"])?;
+        let felulet = app.global::<KeresoAllapot>();
+        assert!(felulet.get_helyadat_aktiv(), "a gomb bekapcsolva látszik");
+        assert!(
+            kezelo.oldalsav_kezelo.borrow().fokusz_tiltott(&app),
+            "bekapcsolt helyadat-szűrőnél a rács fókusza nem mozgatja a mappalistát"
+        );
+        assert_eq!(
+            felulet.get_opciok_szoveg().as_str(),
+            "1 találat: geocímkével ellátva"
+        );
+
+        kattint(&app);
+        var(&app, &mut kezelo, &["hegy.png", "kutya.png", "tenger.png"])?;
+        assert!(
+            !app.global::<KeresoAllapot>().get_helyadat_aktiv(),
+            "a második lenyomás kikapcsolja a szűrőt"
+        );
+        // látszó helyadatos kép és élő szűrő nélkül a gomb nem kattintható (#974)
+        kezelo
+            .kereses
+            .borrow_mut()
+            .helyadatos_kepek(&app, HashSet::new());
+        assert!(!app.global::<KeresoAllapot>().get_helyadat_engedelyezett());
+        kattint(&app);
+        kezelo.utem(&app);
+        assert!(!app.global::<KeresoAllapot>().get_helyadat_aktiv());
+        assert_eq!(
+            lathato(&app, &kezelo),
+            ["hegy.png", "kutya.png", "tenger.png"]
+        );
+        Ok(())
+    }
+}

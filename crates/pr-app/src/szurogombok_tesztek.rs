@@ -95,7 +95,7 @@ keresben_gomb_ki_utan_torles|folder|||nevtelen/m.jpg,nevtelen/n.jpg,nevtelen/o.j
 /// A mérő megjegyzése azon a soron, ahol a várt kimenet az eredeti szerint való, nem a PicasaPy.
 const ELTERES: &str = "eltér a PicasaPy-tól, az eredeti szerint";
 
-const GOMBOK: [Gomb; 3] = [Gomb::Csillag, Gomb::Arc, Gomb::Video];
+const GOMBOK: [Gomb; 4] = [Gomb::Csillag, Gomb::Arc, Gomb::Video, Gomb::Helyadat];
 
 fn kep(ut: &str, csillag: bool, fajta: Fajta, arcok: ArcAdat) -> SzurhetoKep {
     let (mappa, nev) = ut.rsplit_once('/').unwrap_or(("", ut));
@@ -107,6 +107,7 @@ fn kep(ut: &str, csillag: bool, fajta: Fajta, arcok: ArcAdat) -> SzurhetoKep {
             arcok,
             fajta,
             masodpeldany: false,
+            helyadat: false,
         },
     }
 }
@@ -191,6 +192,7 @@ fn gomb_neve(gomb: Option<Gomb>) -> &'static str {
         Some(Gomb::Arc) => "faces",
         Some(Gomb::Video) => "videos",
         Some(Gomb::Masodpeldany) => "dupes",
+        Some(Gomb::Helyadat) => "geo",
         None => "",
     }
 }
@@ -534,4 +536,94 @@ fn az_atmenet_nem_irja_at_a_regi_allapotot() {
     assert_eq!(regi.gomb(), None);
     assert_eq!(uj.gomb(), Some(Gomb::Arc));
     assert_eq!(uj.keresoszoveg(), regi.keresoszoveg());
+}
+
+#[test]
+fn a_helyadat_gombot_csak_az_ervenyes_helyadat_jeloli() {
+    let hellyel = KepJellemzok {
+        helyadat: true,
+        ..kep("m/a.jpg", false, Fajta::Foto, ArcAdat::default()).jellemzok
+    };
+    let hely_nelkul = kep("m/b.jpg", true, Fajta::Video, ArcAdat::default()).jellemzok;
+
+    assert!(Gomb::Helyadat.illeszkedik(&hellyel));
+    assert!(!Gomb::Helyadat.illeszkedik(&hely_nelkul));
+}
+
+/// Az érvényesség a valódi szabályt hívja (#974): EXIF-helyadat, hibás ini és
+/// érvényes EXIF, tartományon kívüli EXIF.
+#[test]
+fn a_helyadat_ervenyeseg_a_valodi_szabalyt_koveti() {
+    use crate::munkasok::kereso_szal::helyadat_ervenyes;
+    assert!(helyadat_ervenyes(None, Some((47.497912, 19.040235))));
+    assert!(helyadat_ervenyes(
+        Some("rossz"),
+        Some((47.497912, 19.040235))
+    ));
+    assert!(helyadat_ervenyes(Some("47.497912,19.040235"), None));
+    assert!(!helyadat_ervenyes(None, Some((91.0, 19.040235))));
+    assert!(!helyadat_ervenyes(None, Some((47.497912, 181.0))));
+    assert!(!helyadat_ervenyes(Some("rossz"), None));
+    assert!(!helyadat_ervenyes(None, None));
+}
+
+/// A helyadat-gomb kereséssel vett metszete és törlése (#974).
+#[test]
+fn a_helyadat_gomb_keresessel_metszetet_ad_es_torolheto() {
+    let mut konyvtar = vec![
+        kep("m/hegy.jpg", false, Fajta::Foto, ArcAdat::default()),
+        kep("m/kutya.jpg", false, Fajta::Foto, ArcAdat::default()),
+        kep("m/tenger.jpg", false, Fajta::Foto, ArcAdat::default()),
+    ];
+    konyvtar[0].jellemzok.helyadat = true;
+    konyvtar[2].jellemzok.helyadat = true;
+    let talalatok = vec![konyvtar[2].clone(), konyvtar[1].clone()];
+    let allapot = SzuroAllapot::default()
+        .kereses("tenger")
+        .gombnyomas(Gomb::Helyadat);
+    assert_eq!(utak(&allapot.lathato(&konyvtar, &talalatok)), "m/tenger.jpg");
+    let torolt = allapot.mindent_torol();
+    assert_eq!(torolt.gomb(), None);
+    assert_eq!(torolt.nezet(), Nezet::Konyvtar);
+    assert_eq!(
+        utak(&torolt.lathato(&konyvtar, &talalatok)),
+        "m/hegy.jpg,m/kutya.jpg,m/tenger.jpg"
+    );
+}
+
+/// A helyadat-gomb képének mérése (#974): kikapcsolt, bekapcsolt és letiltott gomb képe
+/// a PicasaPy képéhez mérve. A képeket a másik oldal adja, integrátor jelzéssel.
+#[test]
+fn a_helyadat_gomb_felulethusege() -> Result<(), String> {
+    use slint::ComponentHandle;
+    use crate::felulet_generalt::KeresoAllapot;
+    use crate::felulet::mappalista_felulet_tesztek::rajz;
+    use crate::ures_allapot::tesztek::probaablak;
+    let (ablak, app) = probaablak()?;
+    let felulet = app.global::<KeresoAllapot>();
+    for (nev, aktiv, van) in [("ki", false, true), ("be", true, true), ("tiltott", false, false)] {
+        felulet.set_helyadat_aktiv(aktiv);
+        felulet.set_helyadat_van(van);
+        felulet.set_helyadat_engedelyezett(van);
+        let pixelek = rajz(&ablak);
+        let szeles = ablak.size().width as usize;
+        let kivagas = image::RgbImage::from_fn(22, 20, |x, y| {
+            let pont = pixelek[(37 + y) as usize * szeles + (473 + x) as usize];
+            image::Rgb([pont.r, pont.g, pont.b])
+        });
+        let kimenet = std::env::temp_dir().join(format!("helyadat-gomb-{nev}.png"));
+        kivagas.save(&kimenet).map_err(|hiba| hiba.to_string())?;
+        let referencia = crate::kepernyokep::picasapy_referencia_fajl(&format!(
+            "picasapy-helyadat-gomb/{nev}.png"
+        ))?;
+        let elteres = crate::kepernyokep::png_osszevetese(&kimenet, &referencia, 64)?;
+        println!(
+            "FELULETHUSEG: helyadat-gomb-{nev} terulet=22x20=440 kuszob=64 eltero={}/{} arany={:.4}",
+            elteres.eltero_pixel,
+            elteres.osszes_pixel,
+            elteres.eltero_arany()
+        );
+        assert!(elteres.eltero_arany() <= 0.05, "helyadat-gomb-{nev}");
+    }
+    Ok(())
 }

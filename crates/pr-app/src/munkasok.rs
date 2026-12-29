@@ -205,6 +205,8 @@ pub enum Eredmeny {
     Csillagok {
         kepek: HashSet<PathBuf>,
     },
+    /// A helyadatos képek útvonalai (#974).
+    HelyadatosKepek(HashSet<PathBuf>),
     /// A mappák `[Picasa]/description` leírásai és gyűjtemény-besorolásai, mappaútvonal szerint.
     MappaLeirasok {
         leirasok: HashMap<PathBuf, String>,

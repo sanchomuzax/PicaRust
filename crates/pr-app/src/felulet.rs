@@ -487,6 +487,9 @@ impl Kezelo {
                 self.allapot_adatok_erkeztek(app, adatok, kerelmek);
             }
             eredmeny @ Eredmeny::Tulajdonsagok { .. } => self.tulajdonsag.eredmeny(app, eredmeny),
+            Eredmeny::HelyadatosKepek(kepek) => {
+                self.kereses.borrow_mut().helyadatos_kepek(app, kepek);
+            }
             Eredmeny::Csillagok { kepek } => {
                 self.csillagok_beallit(kepek);
                 crate::keptalca::felulet::adatok_frissultek(app);

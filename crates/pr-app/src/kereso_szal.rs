@@ -207,6 +207,23 @@ impl Kereso {
                 .map_err(|hiba| naplo(&format!("az allapotsor adatai nem olvashatok: {hiba}")))
                 .ok()
         };
+        // a helyadat-gomb engedélyezéséhez a helyadatos képek halmaza is megy (#974)
+        if !frissites_hiba && self.konyvtar.is_none() {
+            if let Ok(konyvtar) = self.index().and_then(|index| konyvtarat_gyujt(index, false)) {
+                self.konyvtar = Some(konyvtar);
+            }
+        }
+        if let Some(konyvtar) = &self.konyvtar {
+            let kepek: HashSet<PathBuf> = konyvtar
+                .jellemzok
+                .iter()
+                .filter(|(_, jellemzok)| jellemzok.helyadat)
+                .map(|(ut, _)| ut.clone())
+                .collect();
+            if ki.send(Eredmeny::HelyadatosKepek(kepek)).is_err() {
+                return false;
+            }
+        }
         ki.send(Eredmeny::AllapotAdatok { adatok, kerelmek })
             .is_ok()
     }
@@ -457,11 +474,20 @@ fn arc_adat(ertek: &str, nevek: &HashSet<String>) -> ArcAdat {
     arcok
 }
 
+/// Érvényes-e a kép helyadata: az ini geocímkéje vagy az EXIF pár, tartományon belül (#974).
+pub(crate) fn helyadat_ervenyes(geotag_ini: Option<&str>, exif: Option<(f64, f64)>) -> bool {
+    pr_meta::gps::parse_geotag(geotag_ini).is_some()
+        || exif.is_some_and(|(szelesseg, hosszusag)| {
+            pr_meta::gps::GeoPoint::new(szelesseg, hosszusag).is_some()
+        })
+}
+
 fn jellemzok(sor: &KepBongeszesiSor, masodpeldany: bool, arcok: ArcAdat) -> KepJellemzok {
     KepJellemzok {
         csillag: sor.csillag,
         arcok,
         masodpeldany,
+        helyadat: helyadat_ervenyes(sor.geotag_ini.as_deref(), sor.exif_lat.zip(sor.exif_lon)),
         fajta: match sor.kind.as_str() {
             "video" => Fajta::Video,
             "raw" => Fajta::Nyers,
@@ -502,6 +528,7 @@ fn modell_szerint(
         arcok: ArcAdat::default(),
         fajta: Fajta::Foto,
         masodpeldany: false,
+        helyadat: false,
     };
     let talalatok: Vec<SzurhetoKep> = talalat_utak
         .iter()

@@ -18,6 +18,10 @@ export global KeresoAllapot {
     in property <bool> csillag-aktiv;
     in property <bool> arc-aktiv;
     in property <bool> video-aktiv;
+    in property <bool> helyadat-aktiv;
+    // van látszó helyadatos kép, és kattintható-e a gomb (PicasaPy `geoFilter`)
+    in property <bool> helyadat-van;
+    in property <bool> helyadat-engedelyezett;
     in property <bool> dupe-aktiv;
     // a mező háttere: 0 nincs keresés, 1 van találat, 2 nincs találat
     in property <int> jelzes;
@@ -27,10 +31,10 @@ export global KeresoAllapot {
     in property <image> nagyito-ikon;
     // van mit törölni: az Esc ilyenkor a teljes rácsot adja vissza
     out property <bool> aktiv: self.szoveg != "" || self.csillag-aktiv || self.arc-aktiv
-        || self.video-aktiv || self.dupe-aktiv;
+        || self.video-aktiv || self.helyadat-aktiv || self.dupe-aktiv;
 
     callback szoveg-valtozott(string);
-    // 0 csillag, 1 arc, 2 videó
+    // 0 csillag, 1 arc, 2 videó, 3 helyadat
     callback gomb-nyomva(int);
     // a legördülő kapcsolói: 0 arc, 1 másodpéldány
     callback opcio-nyomva(int);
@@ -108,6 +112,60 @@ component MasodpeldanyGomb inherits Rectangle {
     }
 }
 
+// A helyadat-szűrő jele: saját rajzolású piros tű, ahogy a PicasaPy `geoFilter` gombja.
+// Kikapcsolva 0,85, bekapcsolva és rámutatáskor 1,0, látszó helyadatos kép nélkül 0,35
+// átlátszóságú, és csak engedélyezve kattintható.
+component HelyadatGomb inherits Rectangle {
+    in property <bool> aktiv;
+    in property <bool> van;
+    in property <bool> engedelyezett;
+    callback lenyomva();
+
+    width: 22px;
+    height: 20px;
+    border-radius: 2px;
+    background: root.aktiv ? #4e9258
+        : root.engedelyezett && terulet.has-hover ? #bbd9bf : transparent;
+
+    Rectangle {
+        width: parent.width;
+        height: parent.height;
+        opacity: root.aktiv ? 1.0
+            : root.van ? (terulet.has-hover ? 1.0 : 0.85) : 0.35;
+        Path {
+            x: 3px;
+            y: 2px;
+            width: 16px;
+            height: 16px;
+            viewbox-x: 0;
+            viewbox-y: 0;
+            viewbox-width: 16;
+            viewbox-height: 16;
+            fill: #c0392b;
+            commands: "M 8 15.5 L 3.2 8.2 A 5.4 5.4 0 1 1 12.8 8.2 Z";
+        }
+        Rectangle {
+            x: 9px;
+            y: 4px;
+            width: 4px;
+            height: 4px;
+            border-radius: 2px;
+            background: #ffffff;
+        }
+    }
+
+    // a szűrők lenyomásra váltanak, mint az eredetiben (PicasaPy #885)
+    terulet := TouchArea {
+        enabled: root.engedelyezett;
+        pointer-event(esemeny) => {
+            if (esemeny.kind == PointerEventKind.down
+                && esemeny.button == PointerEventButton.left) {
+                root.lenyomva();
+            }
+        }
+    }
+}
+
 // A PicasaPy `PicasaButton`: átmenetes kitöltés, lenyomva melegebb, rámutatva belső árnyék.
 component NyomoGomb inherits Rectangle {
     in property <string> felirat;
@@ -160,9 +218,9 @@ export component Keresosav inherits Rectangle {
     private property <length> gomb-bal: max(root.width * 0.4 - 2px, 345px);
     // a mező jobb széle a PicasaPy mérése szerint 47 px-re van az ablak szélétől
     private property <length> mezo-jobb: root.width - 47px;
-    private property <bool> gombok-latszanak: root.mezo-jobb - root.gomb-bal >= 160px;
+    private property <bool> gombok-latszanak: root.mezo-jobb - root.gomb-bal >= 185px;
     private property <length> mezo-bal: root.gombok-latszanak
-        ? max(root.gomb-bal + (KeresoAllapot.dupe-aktiv ? 105px : 80px),
+        ? max(root.gomb-bal + (KeresoAllapot.dupe-aktiv ? 130px : 105px),
             min(root.width * 0.4 + 238px, root.mezo-jobb - 120px))
         : 345px;
     private property <int> mezo-id: 0;
@@ -212,6 +270,14 @@ export component Keresosav inherits Rectangle {
         x: root.gomb-bal + 75px;
         y: (root.height - 20px) / 2;
         lenyomva => { KeresoAllapot.opcio-nyomva(1); }
+    }
+    if root.gombok-latszanak: HelyadatGomb {
+        x: root.gomb-bal + (KeresoAllapot.dupe-aktiv ? 100px : 75px);
+        y: (root.height - 20px) / 2;
+        aktiv: KeresoAllapot.helyadat-aktiv;
+        van: KeresoAllapot.helyadat-van;
+        engedelyezett: KeresoAllapot.helyadat-engedelyezett;
+        lenyomva => { KeresoAllapot.gomb-nyomva(3); }
     }
 
     Rectangle {

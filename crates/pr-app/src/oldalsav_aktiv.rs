@@ -225,13 +225,14 @@ impl OldalsavKezelo {
         }
     }
     /// PicasaPy `focusFolder`: csak sima mappanézetben követi a rács fókuszát.
-    pub(super) fn fokusz_tiltott(&self, app: &AppWindow) -> bool {
+    pub(crate) fn fokusz_tiltott(&self, app: &AppWindow) -> bool {
         let k = app.global::<crate::felulet_generalt::KeresoAllapot>();
         self.albumok.aktiv_e()
             || super::kereses_aktiv(app)
             || k.get_csillag_aktiv()
             || k.get_arc_aktiv()
             || k.get_video_aktiv()
+            || k.get_helyadat_aktiv()
             || k.get_dupe_aktiv()
     }
     /// Mappa megnyitása (PicasaPy `selectFolder`): a mappa kijelölt lesz és mentődik, bekapcsolt
