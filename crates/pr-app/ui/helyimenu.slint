@@ -4,6 +4,7 @@
 
 import { MenuAllapot, MenuLenyilo, MenuAlmenuk } from "menusor.slint";
 import { MegerositoAblak } from "figyelmezteto.slint";
+import { AlbumTorlesParbeszed } from "album_torles.slint";
 
 export global HelyiMenuAllapot {
     // a `MenuAllapot.nyitott` értéke nyitott helyi menünél: a "van nyitott menü" szabályok (Esc,
@@ -57,6 +58,11 @@ export global HelyiMenuAllapot {
     in property <string> album-kivetel-szoveg;
     in property <string> album-kivetel-gomb;
     callback album-kivetel-valasz(bool, bool);
+    // az album törlésének megerősítése (#971): a PicasaPy `deleteAlbumConfirm` ablaka
+    in property <bool> album-torles-kerdes: false;
+    in property <string> album-torles-szoveg;
+    in-out property <string> album-torles-token;
+    callback album-torles-valasz(bool);
 }
 
 // A teljes ablakot lefedi; csak nyitott helyi menünél van benne bármi. A `parbeszed` rétege csak a
@@ -109,5 +115,9 @@ export component HelyiMenuReteg inherits Rectangle {
             nem => { HelyiMenuAllapot.album-kivetel-valasz(false, false); }
             megse => { HelyiMenuAllapot.album-kivetel-valasz(false, false); }
         }
+    }
+    if HelyiMenuAllapot.album-torles-kerdes && !root.parbeszed: AlbumTorlesParbeszed {
+        kerdes: HelyiMenuAllapot.album-torles-szoveg;
+        valasz(igen) => { HelyiMenuAllapot.album-torles-valasz(igen); }
     }
 }
