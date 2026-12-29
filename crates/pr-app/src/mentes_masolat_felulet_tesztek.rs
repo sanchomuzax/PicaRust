@@ -367,10 +367,18 @@ fn ket_ertesito_egymas_alatt_a_picasapy_kepe_szerint() -> Result<(), String> {
         crate::kepernyokep::picasapy_referencia_fajl("picasapy-ertesito-760/ketto_cella.png")?;
     let referencia = jo(image::open(&referencia))?.into_rgb8();
     assert_eq!(referencia.dimensions(), (247, 90));
-    let teljes = kepernyokep(&proba);
-    let (x, y) = (teljes.width() - 247, teljes.height() - 144);
-    let sajat = image::imageops::crop_imm(&teljes, x, y, 247, 90).to_image();
-    let elteres = crate::kepernyokep::kepek_osszevetese(&sajat, &referencia, 64)?;
+    // lassú gépen a becsúszás a rögzített várakozás után is tarthat: a nyugvó kép a mérvadó
+    let hatarido = Instant::now() + Duration::from_secs(3);
+    let (teljes, (x, y), elteres) = loop {
+        let teljes = kepernyokep(&proba);
+        let (x, y) = (teljes.width() - 247, teljes.height() - 144);
+        let sajat = image::imageops::crop_imm(&teljes, x, y, 247, 90).to_image();
+        let elteres = crate::kepernyokep::kepek_osszevetese(&sajat, &referencia, 64)?;
+        if elteres.eltero_arany() <= 0.05 || Instant::now() >= hatarido {
+            break (teljes, (x, y), elteres);
+        }
+        rajzol(&proba);
+    };
     kiir(&format!(
         "FELULETHUSEG: mentes-ertesito-ket-cella terulet={x},{y},247x90 kuszob=64 eltero={}/{}\n",
         elteres.eltero_pixel, elteres.osszes_pixel
