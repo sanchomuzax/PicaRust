@@ -335,6 +335,9 @@ export component NezoSzerkeszto inherits Rectangle {
                         } else {
                             kep-terulet.allokep-lenyomas(self.mouse-x, self.mouse-y);
                         }
+                    } else {
+                        // a Qt a dupla kattintást az utoljára lenyomott gombhoz köti (#1098)
+                        video-dupla-idozito.stop();
                     }
                 } else if (esemeny.kind == PointerEventKind.move) {
                     // a messzire vitt egér lenyomva és elengedve is törli a videó függő

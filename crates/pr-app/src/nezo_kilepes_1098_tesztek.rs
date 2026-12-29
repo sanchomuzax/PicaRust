@@ -4,14 +4,17 @@
 use std::time::Duration;
 
 use slint::platform::{PointerEventButton, WindowEvent};
-use slint::{ComponentHandle, PhysicalSize};
+use slint::{ComponentHandle, LogicalPosition, PhysicalSize};
 
 use super::super::beallitasok_874_kornyezet::{Kornyezet, SZELESSEG};
 use super::super::beallitasok_felulet_tesztek::{
     kattint, ures_rendszer_mappak, varj_ini_feltetelre, DialogGeometria,
 };
 use super::super::bekot_kezelo;
-use super::{felenged, kornyezet, lenyom, mozdit, nezot_nyit, telik, ALLOKEP};
+use super::{
+    felenged, kornyezet, lenyom, lenyomas_zar, mozdit, nezot_nyit, telik, video_kornyezet, ALLOKEP,
+    KOZEP, MELLETTE,
+};
 use crate::beallitas_tar;
 use crate::felulet::Kezelo;
 use crate::felulet_generalt::{
@@ -407,5 +410,41 @@ fn vagas_kiegyenesites_es_ketkepes_nezet_kizarasa_1098() -> Result<(), String> {
         p.app.invoke_vissza();
         p.kezelo.utem(&p.app);
     }
+    Ok(())
+}
+
+/// Érintésnél vagy ugró mutatónál a lenyomás előtt nincs mozgás: a távolságot a lenyomás is nézi.
+#[test]
+fn a_video_tavoli_lenyomasa_mozgas_nelkul_sem_zar_1098() -> Result<(), String> {
+    let mut p = video_kornyezet("video-ugro-mutato-1098")?;
+    kattint(&p.ablak, KOZEP);
+    p.ablak.dispatch_event(WindowEvent::PointerPressed {
+        position: LogicalPosition::new(MELLETTE.0, MELLETTE.1),
+        button: PointerEventButton::Left,
+    });
+    p.kezelo.utem(&p.app);
+    assert!(p.app.get_nezo_nyitva(), "a távoli lenyomás zárt");
+    felenged(&p, MELLETTE, PointerEventButton::Left);
+    assert!(
+        lenyomas_zar(&mut p, MELLETTE),
+        "az új első kattintás után nem zárt"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_kozbeeso_masik_gomb_torli_a_video_fuggo_kattintasat_1098() -> Result<(), String> {
+    let mut p = video_kornyezet("video-masik-gomb-1098")?;
+    kattint(&p.ablak, KOZEP);
+    lenyom(&p, KOZEP, PointerEventButton::Middle);
+    felenged(&p, KOZEP, PointerEventButton::Middle);
+    assert!(
+        !lenyomas_zar(&mut p, KOZEP),
+        "a középső gomb után a bal lenyomás zárt"
+    );
+    assert!(
+        lenyomas_zar(&mut p, KOZEP),
+        "az új első kattintás után nem zárt"
+    );
     Ok(())
 }
