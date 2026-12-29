@@ -570,20 +570,6 @@ fn a_kizart_gyoker_alatti_befoglalt_mappakat_az_indulas_es_a_figyelo_kore_is_hoz
     Ok(())
 }
 
-/// Az elérhetetlen megosztás gyökere lemezművelet nélkül marad az eredeti alakjában:
-/// a feloldás nem várhat sokáig, a védelem így is érvényes rá.
-#[test]
-fn az_elerhetetlen_megosztas_gyokere_nem_oldodik_fel() {
-    use crate::munkasok::figyelt_gyokerek::{feloldott_gyoker, feloldott_kizarasok};
-
-    let megosztas = r"\\192.0.2.1\picasa\export\album";
-    assert_eq!(feloldott_gyoker(Path::new(megosztas)), Path::new(megosztas));
-    assert_eq!(
-        feloldott_kizarasok(&[megosztas.to_owned()]),
-        vec![megosztas.to_owned()]
-    );
-}
-
 #[path = "munkasok_kizaras_662_tesztek.rs"]
 mod uj_662;
 

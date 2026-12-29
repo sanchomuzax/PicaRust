@@ -138,12 +138,7 @@ pub(crate) fn kizart_a_sajat_adatmappaval(kizart: &[String], gyorstar: &Path) ->
 }
 
 /// Az útvonal feloldott alakja; a fájlrendszert olvassa, ezért háttérszálon hívandó.
-/// A hálózati útvonal feloldásához nem nyúl a lemezhez: az elérhetetlen megosztás
-/// feloldása sokáig várna, a védelemhez az eredeti alak is elég.
 pub(crate) fn feloldott_utvonal(ut: &Path) -> PathBuf {
-    if pr_index::halozati_utvonal_e(ut) {
-        return ut.to_path_buf();
-    }
     std::fs::canonicalize(ut)
         .map(elotag_nelkul)
         .unwrap_or_else(|_| ut.to_path_buf())

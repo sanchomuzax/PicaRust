@@ -767,20 +767,20 @@ fn az_uj_azonos_nevu_kep_nem_orokol_idegen_eredetit() -> Result<(), String> {
     fs::write(&kep, b"szerkesztett").map_err(|h| h.to_string())?;
     fs::write(&masik, b"masik-kep").map_err(|h| h.to_string())?;
     fs::write(eredetik.join("a.jpg"), b"regi-eredeti").map_err(|h| h.to_string())?;
+    fs::write(eredetik.join("a.1.jpg"), b"pillanatkep").map_err(|h| h.to_string())?;
     fs::write(eredetik.join("a.2.jpg"), b"masik-eredetije").map_err(|h| h.to_string())?;
 
     kep_kukaba(&kep, Some(&alap.join("kuka")))?;
 
     assert!(!eredetik.join("a.jpg").exists(), "az eredeti ott maradt");
+    assert!(!eredetik.join("a.1.jpg").exists(), "a pillanatkép ott maradt");
     assert_eq!(
         fs::read(eredetik.join("a.2.jpg")).map_err(|h| h.to_string())?,
         b"masik-eredetije"
     );
     fs::write(&kep, b"vadonatuj").map_err(|h| h.to_string())?;
-    assert!(
-        !eredetik.join("a.jpg").exists(),
-        "az új kép idegen eredetit örökölt"
-    );
+    let orokolt = crate::athelyezes::kisero::kiserok(&kep).map_err(|h| h.to_string())?;
+    assert!(orokolt.is_empty(), "az új kép idegen eredetit örökölt");
     Ok(())
 }
 
