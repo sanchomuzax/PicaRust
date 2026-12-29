@@ -350,8 +350,10 @@ impl Kezelo {
             self.athelyezes.szakasz = Szakasz::Tulajdonsag(Box::new(Lepes::AlbumBetoltes(be)));
             return;
         }
-        // a közben eltűnt album azonosítója nem mehet tovább (#1038)
-        if !mappa.is_absolute() {
+        // a közben eltűnt album azonosítója nem mehet tovább (#1038); relatív útja csak a
+        // relatív gyökérrel indított képtár mappájának lehet
+        let gyoker = &self.gyoker;
+        if !mappa.is_absolute() && (gyoker.as_os_str().is_empty() || !mappa.starts_with(gyoker)) {
             return;
         }
         // Windowson a mappafa köztes sora `/` jellel tagolt

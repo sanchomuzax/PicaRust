@@ -38,6 +38,17 @@ fn szakasz_nev(token: &str) -> String {
     format!(".album:{token}")
 }
 
+/// Az ini-be írható, egysoros érték. A PicasaPy a belső sortörést nyersen írja ki, ettől a második
+/// sor szakaszfejléccé válhat, és az album utána álló kulcsai (a zene is) elvesznek. Itt az adat
+/// épsége fontosabb, ezért a sortörésből szóköz lesz, ahogy a mappa leírásánál (#1038).
+fn egy_sorba(ertek: &str) -> String {
+    ertek
+        .replace("\r\n", " ")
+        .replace(['\r', '\n'], " ")
+        .trim()
+        .to_owned()
+}
+
 /// `ensure_album`: hiányzó definíciónál `name`, `token`, majd a nem üres opcionális mezők.
 fn albumot_biztosit(dok: &IniDocument, token: &str, def: &AlbumDef, teljes: bool) -> Ini {
     let szakasz = szakasz_nev(token);
@@ -55,8 +66,9 @@ fn albumot_biztosit(dok: &IniDocument, token: &str, def: &AlbumDef, teljes: bool
             ("location", &def.hely),
             ("date", &def.datum),
         ] {
-            if !ertek.trim().is_empty() {
-                uj = uj.ertek_beallitva(&szakasz, kulcs, ertek.trim())?;
+            let ertek = egy_sorba(ertek);
+            if !ertek.is_empty() {
+                uj = uj.ertek_beallitva(&szakasz, kulcs, &ertek)?;
             }
         }
     }
@@ -78,11 +90,9 @@ fn album_mezok(dok: &IniDocument, token: &str, def: &AlbumDef) -> Ini {
         ("location", &def.hely),
         ("description", &def.leiras),
     ] {
-        // a sortörés nem kerülhet nyersen az ini-be: külön sort nyitna (#1038)
-        let egy_soros = ertek.replace(['\r', '\n'], " ");
-        let ertek = egy_soros.trim();
+        let ertek = egy_sorba(ertek);
         if !ertek.is_empty() {
-            uj = uj.ertek_beallitva(&szakasz, kulcs, ertek)?;
+            uj = uj.ertek_beallitva(&szakasz, kulcs, &ertek)?;
         } else if kulcs != "name" {
             uj = uj.kulcs_torolve(&szakasz, kulcs)?;
         }
@@ -93,10 +103,11 @@ fn album_mezok(dok: &IniDocument, token: &str, def: &AlbumDef) -> Ini {
         } else {
             uj.kulcs_torolve(&szakasz, "usemusic")?
         };
-        uj = if fajl.trim().is_empty() {
+        let fajl = egy_sorba(fajl);
+        uj = if fajl.is_empty() {
             uj.kulcs_torolve(&szakasz, "music")?
         } else {
-            uj.ertek_beallitva(&szakasz, "music", fajl.trim().replace(['\r', '\n'], " ").trim())?
+            uj.ertek_beallitva(&szakasz, "music", &fajl)?
         };
     }
     Ok(uj)
