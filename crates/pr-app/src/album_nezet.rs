@@ -97,6 +97,36 @@ impl FelretettKonyvtar {
         (mappa.fotok.first() == Some(foto)).then_some(mappa.ut.as_path())
     }
 
+    /// A vágólapról beilleszteni kívánt utak közül a képtárban létező képek, a lista
+    /// sorrendjében és ismétlődés nélkül (PicasaPy `_photos_for_paths`).
+    pub(crate) fn konyvtari_kepek(&self, utak: &[PathBuf]) -> Vec<PathBuf> {
+        let szabaly = crate::fajlmuveletek::UtSzabaly::futo();
+        let mut kulcs_hely: HashMap<String, PathBuf> = HashMap::with_capacity(self.helyek.len());
+        for (ut, &(m, f)) in &self.helyek {
+            if let Some(foto) = self.mappak.get(m).and_then(|mappa| mappa.fotok.get(f)) {
+                kulcs_hely.insert(crate::fajlmuveletek::utkulcs(ut, szabaly), foto.ut.clone());
+            }
+        }
+        let mut latott = std::collections::HashSet::new();
+        let mut eredmeny = Vec::new();
+        for ut in utak {
+            let talalt = self
+                .helyek
+                .get(ut)
+                .and_then(|&(m, f)| self.mappak.get(m)?.fotok.get(f).map(|foto| foto.ut.clone()))
+                .or_else(|| {
+                    let kulcs = crate::fajlmuveletek::utkulcs(ut, szabaly);
+                    kulcs_hely.get(&kulcs).cloned()
+                });
+            if let Some(foto_ut) = talalt {
+                if latott.insert(foto_ut.clone()) {
+                    eredmeny.push(foto_ut);
+                }
+            }
+        }
+        eredmeny
+    }
+
     pub(crate) fn kivesz(self) -> Vec<Mappa> {
         self.mappak
     }

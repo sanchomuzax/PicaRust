@@ -33,7 +33,7 @@ mod talca;
 #[path = "racs_felulet_tulajdonsag_905.rs"]
 mod tulajdonsag_905;
 #[path = "racs_felulet_vagolap.rs"]
-mod vagolap;
+pub(super) mod vagolap;
 pub(super) use csoport::mappa_valasztasa;
 use csoport::{album_ugras, csoport_tartomany, mappa_a_kepnel};
 pub(crate) use esemeny::{konyvtar_szelere, FeluletiEsemeny};
@@ -478,7 +478,7 @@ impl Kezelo {
                     vagolap::fajlmuvelet_keres(self, app, kod)
                 }
                 FeluletiEsemeny::RendszerVagolapKeres => {
-                    self.athelyezes.rendszer_vagolap.menu_olvasast_indit();
+                    vagolap::menu_olvasas_inditasa(self, app);
                     vagolap::szovegjelzo_frissitese(app, &self.felulet_ki);
                 }
                 FeluletiEsemeny::SzovegVagolapOlvasva(ut, szoveg, masolas) => {
@@ -499,9 +499,23 @@ impl Kezelo {
                 | FeluletiEsemeny::AtnevezesKerelemUtak(_)
                 | FeluletiEsemeny::ExportalasKerelemUtak(_)
                 | FeluletiEsemeny::UjMappabaUtak(..)
-                | FeluletiEsemeny::TalcaUjAlbumUtak(..)) => {
+                | FeluletiEsemeny::TalcaUjAlbumUtak(..)
+                | FeluletiEsemeny::KepmenuUjAlbumUtak(..)
+                | FeluletiEsemeny::CsillagozasKerelem(..)
+                | FeluletiEsemeny::CsoportosKerelem(..)
+                | FeluletiEsemeny::TalcaCsillagUtak(_)
+                | FeluletiEsemeny::AlbumhozAdUtak(..)
+                | FeluletiEsemeny::AlbumbolKivetelKerelem(..)
+                | FeluletiEsemeny::AlbumbolKivetelUtak(..)
+                | FeluletiEsemeny::HatterkepKerelemUt(_)) => {
                     self.varakozo_indit(app, esemeny);
                 }
+                FeluletiEsemeny::SorbanAlltAlbumbolKivesz(token, utak) => {
+                    if !self.albumbol(token, utak) {
+                        self.varakozo_iras_kesz();
+                    }
+                }
+                FeluletiEsemeny::SorbanAlltIrasKesz => self.varakozo_iras_kesz(),
                 FeluletiEsemeny::SorbanAlltTorlesKesz => self.varakozo_torles_kesz(),
                 FeluletiEsemeny::SorbanAlltTorlesVissza(utak) => {
                     self.sorban_allt_torles_vissza(app, utak)

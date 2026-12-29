@@ -74,6 +74,51 @@ fn lapozas_utan_a_szoveg_panel_a_picasapy_kepehez_hasonlit() -> Result<(), Strin
     })
 }
 
+/// Egy görgőfogás a képterület közepén (negatív `delta`: lefelé, a következő kép), majd a
+/// `vart` sorszámú kép megvárása (#964).
+fn gorgovel_lep(pad: &mut FelsosavProba, delta: f32, vart: usize) -> Result<(), String> {
+    let app = &pad.proba.app;
+    let menu = app.global::<crate::MenuAllapot>().get_magassag();
+    let hely = slint::LogicalPosition::new(
+        294.0 + app.get_nezo_kepterulet_szel() / 2.0,
+        menu + 60.0 + app.get_nezo_kepterulet_mag() / 2.0,
+    );
+    let ablak = app.window();
+    ablak.dispatch_event(slint::platform::WindowEvent::PointerMoved { position: hely });
+    ablak.dispatch_event(slint::platform::WindowEvent::PointerScrolled {
+        position: hely,
+        delta_x: 0.0,
+        delta_y: delta,
+    });
+    pad.proba
+        .varj("a görgővel lapozott kép megnyitása", |proba| {
+            proba.kezelo.allapot.borrow().nezett == Some(vart)
+        })
+}
+
+#[test]
+fn gorgovel_lapozas_utan_a_szoveg_panel_a_picasapy_kepehez_hasonlit() -> Result<(), String> {
+    nagy_vermu_proba(|| {
+        let mut pad = FelsosavProba::uj("964-meres-gorgo")?;
+        let ini_fajl = picasapy_referencia_fajl("picasapy-szoveg-esc-715/lapozas-ini.txt")?;
+        let ini_sorok = std::fs::read_to_string(ini_fajl).map_err(|hiba| hiba.to_string())?;
+        std::fs::write(
+            pad.fotok[1].ut.with_file_name(".picasa.ini"),
+            format!("[kep-1.jpg]\n{ini_sorok}"),
+        )
+        .map_err(|hiba| hiba.to_string())?;
+        eszkoz_csempe_kattint(&mut pad, "text")?;
+        gorgovel_lep(&mut pad, -60.0, 1)?;
+        pad.proba.varj("a mentett felirat az új képen", |proba| {
+            proba.app.global::<crate::SzovegAllapot>().get_tartalom() == "Abc"
+        })?;
+        pad.idofuttatas(std::time::Duration::from_millis(100));
+        let kep = pad.proba.rajzol();
+        let eltero = terulet_eltero(&kep, "picasapy-szoveg-esc-715/lapozas.png", LAPOZAS_TERULET)?;
+        merosor("szoveg-panel-gorgos-lapozas-utan", LAPOZAS_TERULET, eltero)
+    })
+}
+
 #[test]
 fn videon_a_szoveg_panel_helye_a_picasapyhoz_hasonlit() -> Result<(), String> {
     nagy_vermu_proba(|| {

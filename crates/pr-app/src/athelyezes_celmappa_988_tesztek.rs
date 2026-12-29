@@ -60,26 +60,33 @@ fn bezarja_a_tajekoztatot(k: &mut Kepernyo) -> Eredmeny {
 }
 
 #[test]
-fn keresesben_a_nem_latszo_mappaba_nem_illeszt_be() -> Eredmeny {
+fn keresesben_a_kivalasztott_celmappaba_megerosites_nelkul_illeszt_be() -> Eredmeny {
     let mut k = kepernyo("988-celmappa-kereses")?;
     kereso_indul(&mut k)?;
     vagolapra(&mut k, "b.jpg", false)?;
     let cel = k.cel.clone();
     mappaba(&mut k, &cel)?;
-    // a „Tópart” felirat csak a forrásmappa „a 1.jpg” képén van: a célmappa nem látszik
+    // a „Tópart” felirat csak a forrásmappa „a 1.jpg” képén van: a célmappa nem látszik a
+    // találatok között, de a PicasaPy-ban `currentFolder` megmarad, és kérdés nélkül beilleszt
     k.proba.kezelo.keress(&k.proba.app, "Tópart");
     szurt_racs(&mut k, 1)?;
 
     ctrl_billentyu(&mut k, "v");
-    a_tajekoztato_ablak_szol_es_nem_kerul_fajl_a_mappaba(&mut k)?;
-
-    bezarja_a_tajekoztatot(&mut k)?;
-    menubol(&mut k, "menuEditPaste")?;
-    a_tajekoztato_ablak_szol_es_nem_kerul_fajl_a_mappaba(&mut k)
+    k.var(
+        "a másolt kép kérdés nélkül a célmappába kerül",
+        |_| cel.join("b.jpg").is_file(),
+    )?;
+    assert_eq!(
+        k.lap(),
+        AthelyezesLap::Nincs,
+        "keresésben nincs megerősítő ablak"
+    );
+    assert!(!info_nyitva(&k));
+    k.var("a vágólap kiürül", |k| vagolap_db(k) == 0)
 }
 
 #[test]
-fn szurogombos_nezetben_a_nem_latszo_mappaba_nem_illeszt_be() -> Eredmeny {
+fn szurogombos_nezetben_a_kivalasztott_celmappaba_megerosites_nelkul_illeszt_be() -> Eredmeny {
     let mut k = kepernyo("988-celmappa-szuro")?;
     kereso_indul(&mut k)?;
     vagolapra(&mut k, "b.jpg", false)?;
@@ -89,29 +96,34 @@ fn szurogombos_nezetben_a_nem_latszo_mappaba_nem_illeszt_be() -> Eredmeny {
     k.proba.app.global::<KeresoAllapot>().invoke_gomb_nyomva(0);
     szurt_racs(&mut k, 2)?;
 
-    ctrl_billentyu(&mut k, "v");
-    a_tajekoztato_ablak_szol_es_nem_kerul_fajl_a_mappaba(&mut k)
+    menubol(&mut k, "menuEditPaste")?;
+    k.var(
+        "a másolt kép kérdés nélkül a célmappába kerül",
+        |_| cel.join("b.jpg").is_file(),
+    )?;
+    assert_eq!(
+        k.lap(),
+        AthelyezesLap::Nincs,
+        "szűrőben nincs megerősítő ablak"
+    );
+    assert!(!info_nyitva(&k));
+    k.var("a vágólap kiürül", |k| vagolap_db(k) == 0)
 }
 
 #[test]
-fn szurt_nezetben_a_latszo_celmappaba_tovabbra_is_beilleszt() -> Eredmeny {
-    let mut k = kepernyo("988-celmappa-latszik")?;
-    ir(&k.cel.join(".picasa.ini"), b"[d.jpg]\r\nstar=yes\r\n")?;
+fn keresesben_mappa_nelkul_a_tajekoztato_ablak_nyilik() -> Eredmeny {
+    let mut k = kepernyo("988-celmappa-nincs")?;
     kereso_indul(&mut k)?;
     vagolapra(&mut k, "b.jpg", false)?;
-    let cel = k.cel.clone();
-    mappaba(&mut k, &cel)?;
-    k.proba.app.global::<KeresoAllapot>().invoke_gomb_nyomva(0);
-    szurt_racs(&mut k, 3)?;
+    k.proba.app.set_aktiv_mappa(-1);
+    k.proba.kezelo.keress(&k.proba.app, "Tópart");
+    szurt_racs(&mut k, 1)?;
 
     ctrl_billentyu(&mut k, "v");
-
-    k.var("a beillesztés megerősítése megjelenik", |k| {
-        k.lap() == AthelyezesLap::Megerosites
-    })?;
-    assert!(!info_nyitva(&k));
-    k.valaszol(MEGSE_GOMB);
-    Ok(())
+    a_tajekoztato_ablak_szol_es_nem_kerul_fajl_a_mappaba(&mut k)?;
+    bezarja_a_tajekoztatot(&mut k)?;
+    menubol(&mut k, "menuEditPaste")?;
+    a_tajekoztato_ablak_szol_es_nem_kerul_fajl_a_mappaba(&mut k)
 }
 
 /// A célmappa-üzenet ablaka a PicasaPy `operationInfoDialog` képével egyezik
@@ -136,21 +148,49 @@ fn a_celmappa_tajekoztato_ablaka_a_picasapy_kepe() -> Eredmeny {
     a_szovegterulet_is_egyezik(&kep)
 }
 
-/// A teljes ablakra mért 5% a hiányzó szöveget sem venné észre (az 3%), ezért az üzenet
-/// területe külön is mérve: rossz hellyel vagy szöveg nélkül 13% fölött van, a Slint és a Qt
-/// eltérő betűköze magában 8% alatt.
+/// A teljes ablakra mért 5% a hiányzó szöveget sem venné észre, ezért az üzenet területe
+/// külön is mérve a betűszélek maszkolásával (legfeljebb 5% eltérés) és tömör tintapontokkal.
 #[cfg(unix)]
 fn a_szovegterulet_is_egyezik(kep: &image::RgbImage) -> Eredmeny {
     let ut = crate::kepernyokep::picasapy_referencia_fajl("picasapy-athelyezes/celmappa-info.png")?;
     let minta = image::open(ut).map_err(|h| h.to_string())?.into_rgb8();
-    let uzenet =
-        |kep: &image::RgbImage| image::imageops::crop_imm(kep, 350, 319, 316, 34).to_image();
-    let elteres = crate::kepernyokep::kepek_osszevetese(&uzenet(kep), &uzenet(&minta), 64)?;
+    let mut sajat = image::imageops::crop_imm(kep, 350, 319, 316, 34).to_image();
+    let ref_sav = image::imageops::crop_imm(&minta, 350, 319, 316, 34).to_image();
+    let tinta = sajat
+        .pixels()
+        .filter(|p| {
+            p.0.iter()
+                .zip([0x1c, 0x1b, 0x19])
+                .all(|(a, b)| a.abs_diff(b) <= 24)
+        })
+        .count();
+    assert!(tinta >= 15, "hiányzik a szöveg a tájékoztató ablakból");
+    let mut maszkolt = 0usize;
+    for (x, y, p) in sajat.enumerate_pixels_mut() {
+        let m = *ref_sav.get_pixel(x, y);
+        let pont = slint::Rgb8Pixel::new(p.0[0], p.0[1], p.0[2]);
+        let mpont = slint::Rgb8Pixel::new(m.0[0], m.0[1], m.0[2]);
+        let betuszel = crate::menusor_felulet::tesztek::sajat::elsimitott_betuszel(
+            pont,
+            mpont,
+            [0xea, 0xea, 0xea],
+            [0x1c, 0x1b, 0x19],
+        );
+        if !p.0.iter().zip(m.0).all(|(a, b)| a.abs_diff(b) <= 64) && betuszel {
+            *p = m;
+            maszkolt += 1;
+        }
+    }
+    let elteres = crate::kepernyokep::kepek_osszevetese(&sajat, &ref_sav, 64)?;
+    let osszes = elteres.osszes_pixel - maszkolt;
+    let sor = format!(
+        "FELULETHUSEG: celmappa-info-szoveg terulet=350,319,316x34 kuszob=64 eltero={}/{osszes} maszkolt_pixel={maszkolt}\n",
+        elteres.eltero_pixel
+    );
+    std::io::Write::write_all(&mut std::io::stdout(), sor.as_bytes()).map_err(|h| h.to_string())?;
     assert!(
-        elteres.eltero_pixel * 12 <= elteres.osszes_pixel,
-        "az üzenet területe: {}/{}",
-        elteres.eltero_pixel,
-        elteres.osszes_pixel
+        elteres.eltero_pixel * 20 <= osszes,
+        "az üzenet területe 5% fölött: {sor}"
     );
     Ok(())
 }

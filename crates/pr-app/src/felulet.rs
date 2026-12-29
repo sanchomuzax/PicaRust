@@ -382,6 +382,21 @@ impl Kezelo {
             self.talca_mappak_ujraolvasasa(&tagok);
             self.kijeloles_kozzetetele(app);
         }
+        if let Some((token, utak)) = self.athelyezes.album_beillesztes_kivesz() {
+            let talalatok = self
+                .oldalsav_kezelo
+                .borrow()
+                .albumok
+                .felretett()
+                .map(|konyvtar| konyvtar.konyvtari_kepek(&utak))
+                .unwrap_or_default();
+            if talalatok.is_empty() {
+                app.global::<HibasavAllapot>()
+                    .set_szoveg("Nincs beilleszthető fájl a vágólapon.".into());
+            } else {
+                self.talca_albumhoz_vagolapbol(token, talalatok);
+            }
+        }
         let felbemaradt = std::mem::take(&mut self.athelyezes.felbemaradt_album);
         self.talca_mappak_ujraolvasasa(&felbemaradt);
         self.racs_utem(app);
@@ -618,7 +633,7 @@ impl Kezelo {
                 self.oldalsav_kezelo
                     .borrow_mut()
                     .indulo_mappak_ha_nincs_adat(app, &teendok.mappak);
-                // a tárolt legutóbbi változtatások módja induláskor is rendez (#1066)
+                // a rács induláskor is a mappalista rendezését követi (#1112)
                 let mut indulo_mappak = teendok.mappak;
                 self.mappak_racsrendben(&mut indulo_mappak);
                 uj_mappak.extend(indulo_mappak);
@@ -626,6 +641,7 @@ impl Kezelo {
             Eredmeny::Valtozasok { valtozasok, mappak } => {
                 self.valtozasok_erkeztek(app, valtozasok, mappak);
             }
+            Eredmeny::MappaDatumok(sorok) => self.mappadatumok_erkeztek(app, &sorok),
             Eredmeny::AktivMappaEltunt(ut) => {
                 self.oldalsav_kezelo
                     .borrow_mut()

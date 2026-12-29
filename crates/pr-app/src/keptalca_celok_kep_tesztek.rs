@@ -268,6 +268,9 @@ fn a_csillaggomb_az_infosav_es_a_huzasi_celok_a_picasapy_kepevel_egyeznek() -> R
     elkulonul("kiemeletlen-sugo", &ures_csillag, &huzas_ures, SUGO)?;
 
     albumlista(&mut proba, 2);
+    // gyors gépen a húzás lenyomása és az ugyanoda adott kattintás együtt dupla kattintásnak
+    // számítana, és megnyitná a nézőt: a másik kép közben megszakítja a sorozatot
+    proba.kep_kattintas(1, &[])?;
     proba.kep_kattintas(0, &[])?;
     let huzas = huzas_kepe(&mut proba, ALBUM_PONT)?;
     osszevet(

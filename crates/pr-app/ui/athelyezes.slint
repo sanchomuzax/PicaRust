@@ -27,6 +27,10 @@ export global AthelyezesAllapot {
     // a legutóbbi háttérszálas rendszer-vágólap-lekérdezés eredménye
     in property <bool> rendszer-vagolap-olvasva: false;
     in property <[string]> rendszer-vagolap-utak;
+    in property <string> vagolap-cel-ut: "";
+    in property <string> vagolap-cel-kulcs: "";
+    in property <[string]> vagolap-vizsgalt-utak;
+    in property <[string]> vagolap-szulo-kulcsok;
     callback rendszer-vagolap-kerve();
     in-out property <string> szoveg-vagolap;
     in-out property <bool> szoveg-vagolap-van: false;
