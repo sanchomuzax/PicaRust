@@ -484,7 +484,7 @@ fn a_sorban_torles_utan_elmarado_es_kerdes_nelkuli_es_megse_esetek() -> Eredmeny
         k.p.app
             .global::<BeallitasokAllapot>()
             .set_album_kivetel_kerdes_nelkul(true);
-        // a tálca/albumbol közvetlen kérés is sorba áll (hiszen kérdés nélkül ez megy ki)
+        // a tálca kérése és a kérdés nélküli kivétel az albumból is sorba áll
         kep_helyi_tetel(&mut k, &b, None, "contextMenuRemoveFromAlbum")?;
         k.p.app
             .global::<BeallitasokAllapot>()
