@@ -300,6 +300,10 @@ fn megnyitas_frissitessel(
     ));
     let megnyitotta = racs_felulet::kep_megnyitasa(app, allapot, id, ki);
     if megnyitotta {
+        // a függő kattintás azonosítója az úthoz kötött, átnevezéskor marad (#1099)
+        if let Some(foto) = allapot.borrow().fotok.get(id) {
+            app.set_nezo_azonosito(crate::nezo_dupla_ido::fajl_azonosito(&foto.ut));
+        }
         crate::nezo_megjelenitett::torol();
         app.global::<NezoNagyitasAllapot>().invoke_illeszt();
         crate::gyorsnezo_932::kep_megnyitva(app, allapot);
@@ -463,6 +467,7 @@ pub(super) fn bekot_visszahivasok(
         }
         app.set_nezo_filmszalag(ModelRc::default());
         app.set_nezo_nyitva(false);
+        crate::nezo_dupla_ido::nezo_bezarva();
         crate::nezo_felirat::nezo_bezarva();
         app.set_nezo_aktualis_video(false);
         app.set_nezo_kep(Image::default());
