@@ -136,6 +136,34 @@ fn kizaras_feloldasa(gyorstar: &Path, mappak: &[PathBuf]) -> Result<(), String> 
     std::fs::write(gyorstar.join(crate::beallitas_tar::SCANLIST_FAJL), szoveg)
         .map_err(|hiba| hiba.to_string())
 }
+/// A már figyelt, de a képtáron kívül álló ősök az ejtett mappákhoz. Parancssorban
+/// megadott képtárnál az újraolvasás csak a képtárat és a vele átadott gyökereket
+/// olvassa, ezért az ismert külső mappa őse is átmegy, különben az
+/// újra húzás nem frissíti a mappát a lemez szerint. Az ős maga megy át, nem az
+/// ejtett almappa, így az ős alatti kizárás továbbra is érvényes marad.
+fn keptaron_kivuli_figyelt_osok(
+    mappak: &[PathBuf],
+    figyelt: &[String],
+    gyoker: &Path,
+) -> Vec<PathBuf> {
+    let gyoker = crate::munkasok::figyelt_gyokerek::feloldott_utvonal(gyoker);
+    let mut osok: Vec<PathBuf> = Vec::new();
+    for mappa in mappak {
+        let mappa = crate::munkasok::figyelt_gyokerek::feloldott_utvonal(mappa);
+        for os in figyelt {
+            let os_ut = crate::munkasok::figyelt_gyokerek::feloldott_utvonal(Path::new(os));
+            if alatta_van(&mappa, &os_ut)
+                && !alatta_van(&os_ut, &gyoker)
+                && !osok.iter().any(|meglevo| {
+                    crate::munkasok::figyelt_gyokerek::feloldott_utvonal(meglevo) == os_ut
+                })
+            {
+                osok.push(PathBuf::from(os));
+            }
+        }
+    }
+    osok
+}
 /// Az ejtett köteg feldolgozása háttérszálon.
 fn ejtest_feldolgoz(
     utak: Vec<PathBuf>,
@@ -197,11 +225,15 @@ fn ejtest_feldolgoz(
                         .iter()
                         .map(|mappa| crate::munkasok::figyelt_gyokerek::feloldott_utvonal(mappa))
                         .collect();
-                    drop(uzenet_ki.send(Uzenet::Kesz {
-                        celok,
-                        // az ismert mappa nem lesz külön gyökér: az megkerülné az ős kizárását
-                        mappak: uj_gyokerek,
-                    }));
+                    // az ismert mappa nem lesz külön gyökér: az megkerülné az ős
+                    // kizárását. A képtáron kívüli figyelt ős viszont átmegy az
+                    // újraolvasásba, hogy parancssori képtárnál is frissüljön
+                    // a mappa a lemez szerint.
+                    let mappak = gyokerek_hozzaad(
+                        uj_gyokerek,
+                        &keptaron_kivuli_figyelt_osok(&mappak, &figyelt, &gyoker),
+                    );
+                    drop(uzenet_ki.send(Uzenet::Kesz { celok, mappak }));
                 }
                 Err(ok) => {
                     naplo(&format!("a húzott mappa felvétele nem menthető: {ok}"));
@@ -372,6 +404,9 @@ fn bekot_bekotessel(
     });
     (idozito, rendszer_ki)
 }
+#[cfg(test)]
+#[path = "huzas_felvetel_keptaron_kivul_tesztek.rs"]
+mod keptaron_kivul_tesztek;
 #[cfg(test)]
 #[path = "huzas_felvetel_tesztek.rs"]
 mod tesztek;
