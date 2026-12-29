@@ -73,6 +73,22 @@ export component NezoSzerkeszto inherits Rectangle {
         }
     }
 
+    // A fotóterület szürke margóján és a képaláírás sávján is lapoz a görgő, ahogy a PicasaPy
+    // `PhotoViewerLayout.qml` `WheelHandler`-e (#964); a kattintás itt ugyanazt teszi, mint fent.
+    if !GyorsNezoAllapot.aktiv: TouchArea {
+        x: 280px; y: 46px; width: parent.width - 280px; height: parent.height - 46px;
+        pointer-event(esemeny) => {
+            if (esemeny.kind == PointerEventKind.down) { felirat-sav.elenged(); }
+            root.helyi-menu(esemeny, self.absolute-position.x + self.mouse-x,
+                self.absolute-position.y + self.mouse-y);
+        }
+        scroll-event(esemeny) => {
+            if (esemeny.modifiers.control) { return reject; }
+            NezoNagyitasAllapot.gorgo-lapozas(esemeny.delta-y / 1px);
+            accept
+        }
+    }
+
     // jobb gomb: a néző helyi menüje a mutatónál (PicasaPy `ViewerContextMenu`)
     function helyi-menu(esemeny: PointerEvent, x: length, y: length) {
         if (esemeny.kind == PointerEventKind.up && esemeny.button == PointerEventButton.right) {
@@ -322,7 +338,10 @@ export component NezoSzerkeszto inherits Rectangle {
                     }
                     return accept;
                 }
-                if (!esemeny.modifiers.control) { return reject; }
+                if (!esemeny.modifiers.control) {
+                    NezoNagyitasAllapot.gorgo-lapozas(esemeny.delta-y / 1px);
+                    return accept;
+                }
                 // egy görgőfok itt 60 egység, a PicasaPy-ban 120: mindkettő 0,05
                 if (!root.video) {
                     NezoNagyitasAllapot.lepj(esemeny.delta-y / 60px * 0.05);

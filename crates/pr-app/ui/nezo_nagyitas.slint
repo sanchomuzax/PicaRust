@@ -34,6 +34,8 @@ export global NagyitasMuveletek {
 
 // A rendes néző normalizált nagyítása és eltolása.
 export global NezoNagyitasAllapot {
+    // a sima görgő elmozdulása a fotóterületen; a gyűjtés és a lapozás a Rust oldalon (#964)
+    callback gorgo-lapozas(float);
     in-out property <float> ertek: 0;
     in-out property <length> pan-x: 0px;
     in-out property <length> pan-y: 0px;

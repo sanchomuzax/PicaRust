@@ -26,6 +26,8 @@ mod finomhangolas;
 #[path = "kepalairas_felulet.rs"]
 pub(super) mod kepalairas;
 pub(super) use finomhangolas::{minta_erkezett, MintaValasz};
+#[path = "nezo_gorgo.rs"]
+mod gorgo;
 #[path = "nezo_vagas_felulet.rs"]
 mod nezo_vagas_felulet;
 #[path = "nezo_felulet_param_elonezet.rs"]
@@ -413,6 +415,7 @@ pub(super) fn bekot_visszahivasok(
             &lapozas_szerkeszto,
         );
     });
+    gorgo::bekot(app, allapot);
     // A nyomva tartott nyíl ismétlő üteme; hogy a gomb még le van-e nyomva, a Slint-oldali
     // ütemező nézi (#718).
     let (ism_app, ism_allapot) = (app.as_weak(), Rc::clone(allapot));
