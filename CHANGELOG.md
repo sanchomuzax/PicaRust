@@ -8,6 +8,7 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [0.145.0] - 2026-12-29
 
+- A program, a parancsikonjai, az ablak, a tálca és a telepítő a PicaRust saját logóját mutatja. (#1147)
 - A kétképes nézetben a kijelölt kép az egész képterületről nagyítható Ctrl+görgővel és húzással mozgatható, a másik kép közben a helyén marad, a másik félre váltva pedig a nagyítás és az eltolás is megmarad, ahogy a PicasaPy-ban. (#1037)
 
 ## [0.144.0] - 2026-12-29
