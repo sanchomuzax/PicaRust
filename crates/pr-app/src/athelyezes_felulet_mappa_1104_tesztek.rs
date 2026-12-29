@@ -196,10 +196,10 @@ fn a_rovid_irok_bevarasa_nem_blokkolja_a_felulet_szalat() -> Eredmeny {
     });
     indult_be.recv_timeout(Duration::from_secs(5))?;
 
-    let kezdet = Instant::now();
+    // az író az engedélyig áll: ha az indítás bevárná, a hívás nem térne vissza
     let valasz = blokkolo_athelyezes(&mut k, &forras, Some(masik.clone()), None)?;
     assert!(
-        kezdet.elapsed() < Duration::from_millis(500),
+        !cel_fajl.exists(),
         "a mappaáthelyezés indítása nem blokkolhatja a felület szálát az irok.bevar() miatt"
     );
     valasz.send(())?;
