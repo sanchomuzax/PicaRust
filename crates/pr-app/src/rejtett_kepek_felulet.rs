@@ -111,6 +111,8 @@ pub(super) fn adatok_erkeztek(
         kepek,
         sajat,
     } = adatok;
+    // ez az olvasás is kezdődhetett a saját elrejtésünk előtt (#1105)
+    let (mappak, kepek) = kezelo.sajat_rejtesek_szerint(mappak, kepek, &sajat);
     kezelo.racs_rejtett_adatai(app, kepek.clone(), sajat.clone());
     let album_nezet = {
         let mut oldalsav = kezelo.oldalsav_kezelo.borrow_mut();
