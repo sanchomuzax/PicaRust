@@ -166,6 +166,11 @@ impl IroSzalak {
         self.0.push(szal);
     }
 
+    /// Igaz, ha valamelyik írás háttérszála még fut (#1093).
+    pub(crate) fn foglalt_e(&self) -> bool {
+        self.0.iter().any(|iro| !iro.is_finished())
+    }
+
     /// Az írás a korábban indítottak befejezése után, a kérések sorrendjében fut.
     pub(crate) fn sorban(&mut self, iras: impl FnOnce() + Send + 'static) {
         let korabbiak = std::mem::take(&mut self.0);

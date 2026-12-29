@@ -499,6 +499,7 @@ impl Kezelo {
                 | FeluletiEsemeny::AtnevezesKerelemUtak(_)
                 | FeluletiEsemeny::ExportalasKerelemUtak(_)
                 | FeluletiEsemeny::UjMappabaUtak(..)
+                | FeluletiEsemeny::MentesKerelemUtak(..)
                 | FeluletiEsemeny::TalcaUjAlbumUtak(..)) => {
                     self.varakozo_indit(app, esemeny);
                 }

@@ -70,6 +70,9 @@ pub(crate) enum FeluletiEsemeny {
     UjMappabaUtak(bool, Vec<PathBuf>, Option<String>, Option<PathBuf>),
     ImportalasKerelem,
     TalcaUjAlbumUtak(Vec<PathBuf>, Option<PathBuf>),
+    /// Sorba állított Mentés vagy Visszaállítás a rögzített képekkel (#1093); igaz értékkel
+    /// Visszaállítás.
+    MentesKerelemUtak(Vec<PathBuf>, bool),
     /// A sorból indított képtörlés vége; idegen törlés vége nem ez.
     SorbanAlltTorlesKesz,
     /// A sorból vett törlés futó idegen törlésnek ütközött, a sor elejére kerül vissza.

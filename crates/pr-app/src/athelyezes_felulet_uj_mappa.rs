@@ -246,13 +246,13 @@ impl super::super::Kezelo {
         }
     }
     fn varakozo_foglalt(&self, app: &AppWindow) -> bool {
+        // a rács frissítésére várakozás a gyökéren kívüli, másik figyelt mappába húzott képekre
+        // is szól (#1093), különben a következő kérés a rács frissülése előtt elmaradna
         let racs = self.athelyezes.varakozo_racs.as_ref();
         let racs_var = racs.is_some_and(|(utak, hatar)| {
             let fotok = &self.allapot.borrow().fotok;
             std::time::Instant::now() < *hatar
-                && utak
-                    .iter()
-                    .any(|ut| ut.starts_with(&self.gyoker) && !fotok.iter().any(|f| &f.ut == ut))
+                && utak.iter().any(|ut| !fotok.iter().any(|f| &f.ut == ut))
         });
         use crate::mappa_muveletek::MappaEsemeny as M;
         let elso_idegen = match self.athelyezes.varakozo.front() {
@@ -261,7 +261,13 @@ impl super::super::Kezelo {
             }
             _ => false,
         };
-        self.athelyezes.varakozo_torles_fut
+        // a sor nem indul a futó Mentés vagy Visszaállítás, a nyitott mentési párbeszéd és
+        // az albumba írás háttérszála mellett (#1093), különben a második mentési kérés
+        // a foglalt jelző miatt elveszne
+        crate::mentes_eredeti_felulet::foglalt()
+            || app.global::<crate::MentesAllapot>().get_parbeszed() != 0
+            || self.athelyezes.irok.foglalt_e()
+            || self.athelyezes.varakozo_torles_fut
             || self.athelyezes.varakozo_torles_var
             || elso_idegen
             || racs_var
@@ -284,6 +290,12 @@ impl super::super::Kezelo {
             | E::ExportalasKerelemUtak(u)
             | E::AtnevezesKerelemUtak(u)
             | E::TorlesKerelem(u)
+            | E::MentesKerelemUtak(u, _)
+            | E::Talca(
+                crate::keptalca::felulet::TalcaEsemeny::AlbumhozAd(_, u)
+                | crate::keptalca::felulet::TalcaEsemeny::AlbumbolKivesz(_, u)
+                | crate::keptalca::felulet::TalcaEsemeny::UjAlbumKepekkel(u),
+            )
             | E::UjMappabaUtak(false, u, ..) => Some(u),
             _ => None,
         };
@@ -306,6 +318,14 @@ impl super::super::Kezelo {
                 return false;
             }
             E::MappaAthelyezesKerelem(ut) => self.mappa_athelyezes_kerelem(app, ut, true),
+            E::Talca(
+                talca @ (crate::keptalca::felulet::TalcaEsemeny::AlbumhozAd(..)
+                | crate::keptalca::felulet::TalcaEsemeny::AlbumbolKivesz(..)
+                | crate::keptalca::felulet::TalcaEsemeny::UjAlbumKepekkel(..)),
+            ) => self.talca_esemeny(app, talca),
+            E::MentesKerelemUtak(utak, vissza) => {
+                crate::mentes_eredeti_felulet::sorbol_indit(app, utak, vissza);
+            }
             E::MappaTulajdonsagKerelem(ut) => self.mappa_tulajdonsag_nyitas(ut),
             E::AthelyezesKerelemUtak(utak, cel) => self.athelyezes.kerelem(utak, cel),
             E::ExportalasKerelemUtak(utak) => self.exportalas_nyitas_utak(app, utak),

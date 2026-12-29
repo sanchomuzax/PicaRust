@@ -375,7 +375,13 @@ impl AthelyezesKezelo {
                 }
                 E::TorlesKerelem(utak)
                 | E::AtnevezesKerelemUtak(utak)
+                | E::MentesKerelemUtak(utak, _)
                 | E::ExportalasKerelemUtak(utak) => utak.iter_mut().collect(),
+                E::Talca(
+                    crate::keptalca::felulet::TalcaEsemeny::AlbumhozAd(_, utak)
+                    | crate::keptalca::felulet::TalcaEsemeny::AlbumbolKivesz(_, utak)
+                    | crate::keptalca::felulet::TalcaEsemeny::UjAlbumKepekkel(utak),
+                ) => utak.iter_mut().collect(),
                 _ => Vec::new(),
             };
             for ut in &mut utak {
@@ -398,7 +404,12 @@ impl Kezelo {
         use crate::mappa_muveletek::MappaEsemeny as M;
         use FeluletiEsemeny as E;
         let mozog = matches!(self.athelyezes.szakasz, Szakasz::MappaAthelyezes);
-        if !mozog && self.athelyezes.varakozo.is_empty() {
+        // a futó Mentés vagy nyitott mentési párbeszéd mellett érkező második mentési
+        // kérés is sorba áll (#1093), nem vész el a foglalt jelzőn
+        let mentes_var = matches!(esemeny, E::MentesKerelemUtak(..))
+            && (crate::mentes_eredeti_felulet::foglalt()
+                || app.global::<crate::MentesAllapot>().get_parbeszed() != 0);
+        if !mozog && self.athelyezes.varakozo.is_empty() && !mentes_var {
             return false;
         }
         let rogzites = |kezelo: &Self| -> Vec<PathBuf> {
@@ -443,6 +454,28 @@ impl Kezelo {
             }
             E::TorlesKerelem(utak) => Some(E::TorlesKerelem(utak.clone())),
             E::MappaTulajdonsagKerelem(ut) => Some(E::MappaTulajdonsagKerelem(ut.clone())),
+            // a tálca albumhoz adása és albumból kivétele is .picasa.ini-t ír (#1093)
+            E::Talca(crate::keptalca::felulet::TalcaEsemeny::AlbumhozAd(azonosito, utak)) => Some(
+                E::Talca(crate::keptalca::felulet::TalcaEsemeny::AlbumhozAd(
+                    azonosito.clone(),
+                    utak.clone(),
+                )),
+            ),
+            E::Talca(crate::keptalca::felulet::TalcaEsemeny::AlbumbolKivesz(azonosito, utak)) => {
+                Some(E::Talca(
+                    crate::keptalca::felulet::TalcaEsemeny::AlbumbolKivesz(
+                        azonosito.clone(),
+                        utak.clone(),
+                    ),
+                ))
+            }
+            E::MentesKerelemUtak(utak, vissza) => Some(E::MentesKerelemUtak(utak.clone(), *vissza)),
+            // az üres albumsorra ejtett képek új albuma is sorba áll (#1093)
+            E::Talca(crate::keptalca::felulet::TalcaEsemeny::UjAlbumKepekkel(utak)) => Some(
+                E::Talca(crate::keptalca::felulet::TalcaEsemeny::UjAlbumKepekkel(
+                    utak.clone(),
+                )),
+            ),
             _ => None,
         };
         let Some(sorba) = sorba else { return false };
@@ -465,7 +498,13 @@ impl Kezelo {
             | E::AtnevezesKerelemUtak(utak)
             | E::ExportalasKerelemUtak(utak)
             | E::TorlesKerelem(utak)
+            | E::MentesKerelemUtak(utak, _)
             | E::TalcaUjAlbumUtak(utak, _) => utak.is_empty(),
+            E::Talca(
+                crate::keptalca::felulet::TalcaEsemeny::AlbumhozAd(_, utak)
+                | crate::keptalca::felulet::TalcaEsemeny::AlbumbolKivesz(_, utak)
+                | crate::keptalca::felulet::TalcaEsemeny::UjAlbumKepekkel(utak),
+            ) => utak.is_empty(),
             _ => false,
         };
         if !ures {

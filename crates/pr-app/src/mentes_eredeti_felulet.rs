@@ -27,7 +27,7 @@ use crate::mentes_masolat::MentesOrzo;
 use crate::racsmodell::Allapot;
 use crate::sajat_iras::SajatIras;
 use crate::szerkeszto_munkas::SzerkesztoMunkas;
-use crate::{AppWindow, HibasavAllapot, MentesAllapot};
+use crate::{AppWindow, AthelyezesAllapot, HibasavAllapot, MentesAllapot};
 
 #[path = "mentes_eredeti_felulet_vissza.rs"]
 mod vissza;
@@ -315,6 +315,23 @@ struct Sor {
     jel: ((u64, u64, usize), i32),
 }
 
+thread_local! {
+    /// A Mentés és a Visszaállítás foglalt jelzője a sor indításához (#1093).
+    static FOGLALT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Igaz, ha vizsgálat, kérdés vagy mentés fut (#1093): a sor ilyenkor nem indul.
+pub(crate) fn foglalt() -> bool {
+    FOGLALT.with(std::cell::Cell::get)
+}
+
+impl Sor {
+    fn foglalt_beallit(&mut self, ertek: bool) {
+        self.foglalt = ertek;
+        FOGLALT.with(|foglalt| foglalt.set(ertek));
+    }
+}
+
 /// A mappafejlécek gombjainak engedélye: a kért mappák és a háttérszál válaszai.
 #[derive(Default)]
 struct Fejlecek {
@@ -374,7 +391,7 @@ impl Felulet {
     fn vizsgal(&self, utak: Vec<PathBuf>) {
         let mut sor = self.sor.borrow_mut();
         if !sor.foglalt && !utak.is_empty() {
-            sor.foglalt = self.keres.send(Keres::Vizsgalat(utak)).is_ok();
+            sor.foglalt_beallit(self.keres.send(Keres::Vizsgalat(utak)).is_ok());
         }
     }
 
@@ -402,7 +419,7 @@ impl Felulet {
         if self.keres.send(Keres::Mentes(utak)).is_ok() {
             haladas_mutatasa(app, sor.haladas);
         } else {
-            sor.foglalt = false;
+            sor.foglalt_beallit(false);
             self.mindet_feloldja();
         }
     }
@@ -433,7 +450,7 @@ impl Felulet {
             }
             _ => {
                 sor.varakozo.clear();
-                sor.foglalt = false;
+                sor.foglalt_beallit(false);
             }
         }
     }
@@ -450,7 +467,7 @@ impl Felulet {
         let tobb = utak.len() > 1;
         sor.varakozo = utak;
         if sor.varakozo.is_empty() {
-            sor.foglalt = false;
+            sor.foglalt_beallit(false);
         } else if !ismeretlen.is_empty() {
             // ezt a kérdést a jelölő sem némítja el: itt vész el beállítás
             ablak.set_cim("Mentés".into());
@@ -597,7 +614,7 @@ impl Felulet {
 
 fn kovetkezo_hiba(app: &AppWindow, sor: &mut Sor) {
     if sor.hibak.is_empty() {
-        sor.foglalt = false;
+        sor.foglalt_beallit(false);
         return;
     }
     let ablak = app.global::<MentesAllapot>();
@@ -617,20 +634,72 @@ fn celpontok(app: &AppWindow, allapot: &RefCell<Allapot>) -> Option<Vec<PathBuf>
     })
 }
 
+thread_local! {
+    /// A sorból indított Mentés vagy Visszaállítás rögzített képei (#1093).
+    static SORBOL: RefCell<Option<Vec<PathBuf>>> = const { RefCell::new(None) };
+}
+
+/// A sorból vett Mentés vagy Visszaállítás indítása a rögzített, már átírt utakkal (#1093).
+pub(crate) fn sorbol_indit(app: &AppWindow, utak: Vec<PathBuf>, vissza: bool) {
+    SORBOL.with(|sorbol| *sorbol.borrow_mut() = Some(utak));
+    let ablak = app.global::<MentesAllapot>();
+    if vissza {
+        ablak.invoke_vissza_kerve();
+    } else {
+        ablak.invoke_kerve();
+    }
+}
+
+impl Felulet {
+    /// Mappa áthelyezése alatt a Mentés és a Visszaállítás is sorba áll (#1093), a rögzített
+    /// képekkel; a sorból indított kérés már a sorból jön, azt nem állítjuk újra sorba.
+    fn sorba_vagy(
+        &self,
+        app: &AppWindow,
+        utak: Vec<PathBuf>,
+        vissza: bool,
+    ) -> Option<Vec<PathBuf>> {
+        if let Some(rogzitett) = SORBOL.with(|sorbol| sorbol.borrow_mut().take()) {
+            return Some(rogzitett);
+        }
+        let varni_kell = app.global::<AthelyezesAllapot>().get_mappa_mozog()
+            || foglalt()
+            || app.global::<MentesAllapot>().get_parbeszed() != 0;
+        if varni_kell && !utak.is_empty() {
+            let _ = self
+                .felulet_ki
+                .send(FeluletiEsemeny::MentesKerelemUtak(utak, vissza));
+            return None;
+        }
+        Some(utak)
+    }
+}
+
 fn visszahivasok_bekotese(app: &AppWindow, felulet: &Rc<Felulet>) {
     let ablak = app.global::<MentesAllapot>();
     let (gyenge, f) = (app.as_weak(), Rc::clone(felulet));
     ablak.on_kerve(move || {
         let Some(app) = gyenge.upgrade() else { return };
-        f.vizsgal(celpontok(&app, &f.allapot).unwrap_or_default());
+        let celok = celpontok(&app, &f.allapot).unwrap_or_default();
+        if let Some(utak) = f.sorba_vagy(&app, celok, false) {
+            f.vizsgal(utak);
+        }
     });
     let (gyenge, f) = (app.as_weak(), Rc::clone(felulet));
     ablak.on_vissza_kerve(move || {
         let Some(app) = gyenge.upgrade() else { return };
-        f.vissza_kerdes(&app, celpontok(&app, &f.allapot).unwrap_or_default());
+        let celok = celpontok(&app, &f.allapot).unwrap_or_default();
+        if let Some(utak) = f.sorba_vagy(&app, celok, true) {
+            f.vissza_kerdes(&app, utak);
+        }
     });
-    let f = Rc::clone(felulet);
-    ablak.on_mappa_mentese_kerve(move |mappa| f.vizsgal(f.fejlec_celjai(mappa)));
+    let (gyenge, f) = (app.as_weak(), Rc::clone(felulet));
+    ablak.on_mappa_mentese_kerve(move |mappa| {
+        let Some(app) = gyenge.upgrade() else { return };
+        if let Some(utak) = f.sorba_vagy(&app, f.fejlec_celjai(mappa), false) {
+            f.vizsgal(utak);
+        }
+    });
     let f = Rc::clone(felulet);
     ablak.on_mappa_mentendo(move |mappa, _valtozat| {
         usize::try_from(mappa).is_ok_and(|mappa| {

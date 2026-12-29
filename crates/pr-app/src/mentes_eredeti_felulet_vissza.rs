@@ -129,7 +129,7 @@ impl Felulet {
         if sor.foglalt || utak.is_empty() {
             return;
         }
-        sor.foglalt = true;
+        sor.foglalt_beallit(true);
         let ablak = app.global::<MentesAllapot>();
         ablak.set_cim(CIM.into());
         ablak.set_szoveg(
@@ -154,7 +154,7 @@ impl Felulet {
         app.global::<MentesAllapot>().set_parbeszed(0);
         let mut sor = self.sor.borrow_mut();
         let utak = std::mem::take(&mut sor.vissza_celok);
-        sor.foglalt = !utak.is_empty();
+        sor.foglalt_beallit(!utak.is_empty());
         if utak.is_empty() {
             return;
         }
@@ -169,7 +169,7 @@ impl Felulet {
         if self.keres.send(Keres::Vissza(muvelet, utak)).is_ok() {
             haladas_mutatasa(app, sor.haladas);
         } else {
-            sor.foglalt = false;
+            sor.foglalt_beallit(false);
             self.mindet_feloldja();
         }
     }
@@ -182,7 +182,7 @@ impl Felulet {
                 app.global::<MentesAllapot>().set_parbeszed(0);
                 let mut sor = self.sor.borrow_mut();
                 let utak = sor.vissza_celok.clone();
-                sor.foglalt = self.keres.send(Keres::KulsoVizsgalat(utak)).is_ok();
+                sor.foglalt_beallit(self.keres.send(Keres::KulsoVizsgalat(utak)).is_ok());
             }
             2 => self.vissza_inditasa(app, VisszaMuvelet::UtolsoMentes),
             3 => self.vissza_inditasa(app, VisszaMuvelet::Eredeti),
@@ -190,7 +190,7 @@ impl Felulet {
                 app.global::<MentesAllapot>().set_parbeszed(0);
                 let mut sor = self.sor.borrow_mut();
                 sor.vissza_celok.clear();
-                sor.foglalt = false;
+                sor.foglalt_beallit(false);
             }
         }
     }
