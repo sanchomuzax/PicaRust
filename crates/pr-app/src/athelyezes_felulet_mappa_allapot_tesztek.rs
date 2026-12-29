@@ -795,3 +795,6 @@ fn a_futo_torles_alatti_masodik_delete_hatastalan() -> Eredmeny {
 
 #[path = "athelyezes_felulet_mappa_sor_tesztek.rs"]
 mod sor_tesztek;
+
+#[path = "athelyezes_felulet_mappa_kepmenu_sor_tesztek.rs"]
+mod kepmenu_sor_tesztek;
