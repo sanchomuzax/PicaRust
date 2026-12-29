@@ -402,6 +402,7 @@ pub(crate) fn album_tetelek() -> Vec<MenuTetel> {
                 azonosito: format!("{ALBUM_ELOTAG}{}", sor.token()).into(),
                 felirat: sor.nev().unwrap_or_default().into(),
                 almenu: -1,
+                lejjebb: true,
                 ..MenuTetel::default()
             })
             .collect()
