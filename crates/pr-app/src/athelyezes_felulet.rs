@@ -36,6 +36,8 @@ mod ejtes;
 mod feliratok;
 #[path = "athelyezes_felulet_mappa.rs"]
 pub(crate) mod mappa_felulet;
+#[path = "athelyezes_felulet_sor.rs"]
+mod sor;
 #[path = "athelyezes_felulet_tulajdonsag.rs"]
 mod tulajdonsag_ablak;
 #[path = "athelyezes_felulet_uj_mappa.rs"]
@@ -209,6 +211,7 @@ pub(super) struct AthelyezesKezelo {
     varakozo_latott: bool,
     varakozo_torles_fut: bool,
     varakozo_torles_var: bool,
+    pub(super) varakozo_iras_fut: bool,
     varakozo_mappa_torles: Option<PathBuf>,
     futo_mappa_torlesek: Vec<PathBuf>,
     varakozo_racs: Option<(Vec<PathBuf>, Instant)>,

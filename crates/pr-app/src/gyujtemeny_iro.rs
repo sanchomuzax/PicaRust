@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use pr_ini::folder_category::{
     clear_folder_category, set_folder_category, set_folder_category_keeping_hidden,
-    HIDDEN_FOLDERS_CATEGORY,
+    FOLDERS_ON_DISK_CATEGORY, HIDDEN_FOLDERS_CATEGORY,
 };
 
 use super::{FeluletiEsemeny, GyujtemenyEsemeny};
@@ -159,7 +159,11 @@ impl GyujtemenyIro {
                                 for ut in eredmeny.sikeres.iter().chain(&eredmeny.rejtve_maradt) {
                                     fuggoben.remove(ut);
                                 }
-                            } else {
+                            } else if eredmeny.kategoria.as_deref()
+                                == Some(FOLDERS_ON_DISK_CATEGORY)
+                            {
+                                // csak a megjelenítés törli a függő rejtést, a kategória
+                                // nélküli besorolás sem (#1105)
                                 for ut in &eredmeny.sikeres {
                                     fuggoben.remove(ut);
                                 }
