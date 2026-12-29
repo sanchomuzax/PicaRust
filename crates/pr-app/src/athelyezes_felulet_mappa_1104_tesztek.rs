@@ -191,15 +191,15 @@ fn a_rovid_irok_bevarasa_nem_blokkolja_a_felulet_szalat() -> Eredmeny {
     let cel_klon = cel_fajl.clone();
     k.p.kezelo.athelyezes.irok.sorban(move || {
         let _ = indult_ki.send(());
-        let _ = enged_be.recv();
+        // engedély nélkül is véget ér, így a bevárás elbukik, nem örökre áll
+        let _ = enged_be.recv_timeout(Duration::from_secs(20));
         let _ = fs::write(&cel_klon, b"kesz");
     });
     indult_be.recv_timeout(Duration::from_secs(5))?;
 
-    let kezdet = Instant::now();
     let valasz = blokkolo_athelyezes(&mut k, &forras, Some(masik.clone()), None)?;
     assert!(
-        kezdet.elapsed() < Duration::from_millis(500),
+        !cel_fajl.exists(),
         "a mappaáthelyezés indítása nem blokkolhatja a felület szálát az irok.bevar() miatt"
     );
     valasz.send(())?;
