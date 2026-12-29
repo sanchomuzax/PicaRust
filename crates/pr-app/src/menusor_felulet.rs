@@ -87,6 +87,8 @@ pub enum Parancs {
     Importalas,
     /// Eszközök > Kísérleti > Másodpéldányok kezelése… (#630).
     DuplikatumKezeles,
+    /// Eszközök > Kísérleti > Fájlok másodpéldányainak megjelenítése, Ctrl+F6 (#995).
+    MasodpeldanyKereses,
     LemezrolTorles,
     MentesMasolat(bool),
     /// Fájl > Mentés (#872): a szerkesztés az eredeti fájlba.
@@ -224,6 +226,7 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
         "folderMenuEditDescription" => Some(Parancs::MappaTulajdonsag(true)),
         "folderMenuMoveFolder" | "hierMenuMoveFolder" => Some(Parancs::MappaAthelyezes(true)),
         "menuToolsDedupManager" => Some(Parancs::DuplikatumKezeles),
+        "menuToolsDedup" => Some(Parancs::MasodpeldanyKereses),
         "menuViewProperties"
         | "menuPictureProperties"
         | "contextMenuProperties"
@@ -305,6 +308,7 @@ pub fn billentyu_parancsa(kotes: &Kotes) -> Option<Parancs> {
         }
         ParancsAzonosito::GorgetesAKonyvtarElejere => Some(Parancs::UgrasAKonyvtarElejere),
         ParancsAzonosito::GorgetesAzUtolsoMappahoz => Some(Parancs::UgrasAzUtolsoMappahoz),
+        ParancsAzonosito::MasodpeldanyKereses => Some(Parancs::MasodpeldanyKereses),
         _ => None,
     }
 }
@@ -357,6 +361,7 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
         Parancs::Tulajdonsagok(_)
         | Parancs::IdobelyegBeallitas(_)
         | Parancs::DuplikatumKezeles
+        | Parancs::MasodpeldanyKereses
         | Parancs::Beallitasok
         | Parancs::PicasaAdatImport
         | Parancs::Importalas => true,
@@ -513,6 +518,11 @@ pub(crate) fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
         }
         Parancs::DuplikatumKezeles => {
             app.global::<DuplikatumAllapot>().invoke_nyitas_kerve();
+        }
+        // ugyanaz a kapcsoló, mint a keresési beállítások másodpéldány-tétele (1):
+        // a PicasaPy-ban a menütétel és a Ctrl+F6 is a keresési módot kapcsolja
+        Parancs::MasodpeldanyKereses => {
+            app.global::<KeresoAllapot>().invoke_opcio_nyomva(1);
         }
         Parancs::Beallitasok => {
             // a tárolt érték nyitáskor töltődik be, az elfogadás nem írja felül (#874)
