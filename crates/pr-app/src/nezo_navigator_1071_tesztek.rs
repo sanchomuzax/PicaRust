@@ -491,7 +491,10 @@ fn tdd1071_a_gyorssav_harom_gombja_es_ctrl_gorgovel_is_jo() -> Result<(), String
         let mut allapot = proba.kezelo.allapot.borrow_mut();
         for (i, foto) in allapot.fotok.iter_mut().enumerate() {
             foto.ut = mappa.join(format!("{i}.png"));
-            std::fs::copy(&minta, &foto.ut).map_err(|h| h.to_string())?;
+            // az első kép maga a minta: Windowson a fájl önmagára másolása hiba
+            if foto.ut != minta {
+                std::fs::copy(&minta, &foto.ut).map_err(|h| h.to_string())?;
+            }
         }
     }
     crate::nezo_kijelzo::bekot(&proba.app);
