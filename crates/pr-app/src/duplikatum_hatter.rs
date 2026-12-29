@@ -671,10 +671,7 @@ pub(super) fn muvelet_hatterszalon(munka: MuveletMunka) {
         .as_deref()
         .map(|g| {
             let kizart = crate::beallitas_tar::scanlista_beolvas(g).excluded;
-            figyelt_gyokerek::kizart_a_sajat_adatmappaval(&kizart, g)
-                .into_iter()
-                .map(PathBuf::from)
-                .collect()
+            figyelt_gyokerek::kizart_sirkovekkel(&kizart, g)
         })
         .unwrap_or_default();
     let frissek = mappak_ujraolvasasa(&erintett, &kizart);

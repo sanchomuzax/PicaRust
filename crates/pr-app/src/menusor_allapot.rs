@@ -206,3 +206,8 @@ pub(super) fn billentyu_allapot(allapot: &ProgramAllapot) -> gyorsbill::Allapot 
         talcaban_van_kijeloles: false,
     }
 }
+
+/// Élő-e a lemezről törlés: albumban nem, különben nézőben vagy kijelölésnél.
+pub(super) fn torles_engedelyezett(album: bool, nezo: bool, kijeloles: bool) -> bool {
+    !album && (nezo || kijeloles)
+}

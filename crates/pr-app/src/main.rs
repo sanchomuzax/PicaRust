@@ -259,6 +259,8 @@ fn main() -> ExitCode {
             }
         };
     }
+    // a bélyegképek gyorstára a beállított méret alatt marad (#1027)
+    pr_thumbs::gyorstar_takaritas::indits_hatterben(&beallitas.gyorstar);
     match felulet::futtat(&beallitas) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {

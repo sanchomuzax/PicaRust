@@ -543,6 +543,7 @@ mod tesztek {
             assert_eq!(lanc_alkalmaz(lanc, &kep), Ok(kep.clone()), "{lanc}");
         }
     }
+
     #[test]
     fn pontmaszk_es_alfa_a_picasapy_mert_ertekekkel_egyezik() {
         assert_eq!(
@@ -646,5 +647,92 @@ mod tesztek {
         assert_eq!(kimenet.dimensions(), (213, 97));
     }
 
-}
+    // Elvárt érték forrása: a PicasaPy test_comicize_maradek_3878.py és
+    // test_comicize_maszk_kuszob_2476.py próbája, plusz PicasaPy futtatás:
+    // PYTHONPATH=src .venv/bin/python, benne native_dot_mask,
+    // pixelate_centered, alpha_blend és apply_comicize hívás.
+    #[test]
+    fn comicize_maradek_racs_pixelate_es_zaro_keveres_a_picasapy_eseteivel_egyezik() {
+        assert_eq!(super::pontmeret(960), 15);
+        assert_eq!(super::native_racs_eredet(960, 15, 0.0), 0);
+        assert_eq!(super::native_racs_eredet(640, 15, 0.0), -2);
+        assert_eq!(super::native_racs_eredet(960, 15, 7.5), 7);
+        assert_eq!(super::native_racs_eredet(640, 15, 7.5), 5);
+        assert_eq!(super::native_racs_eredet(655, 15, 0.0), -2);
+        assert_eq!(super::native_racs_eredet(960, 15, -7.5), -7);
+        assert_eq!(super::native_racs_eredet(960, 15, 0.9), 0);
+        let maszk = super::native_dot_mask(640, 960, 15, 0.0);
+        assert_eq!(maszk[5 * 960 + 7], 223);
+        assert_eq!(maszk[5 * 960 + 8], 223);
+        assert_eq!(maszk[20 * 960 + 7], 223);
+        assert_eq!(maszk[21 * 960 + 8], 223);
+        assert_eq!(maszk[0], 0);
+        let kep = RgbImage::from_fn(960, 640, |x, y| {
+            Rgb([(x / 4) as u8, (y / 4) as u8, ((x + y) / 8) as u8])
+        });
+        let pixeles = super::pixelesit_kozepre(&kep, 15);
+        let sor = |y: usize| &pixeles[y * 960..(y + 1) * 960];
+        let mut hatarok = vec![0_usize];
+        for y in 1..640 {
+            if sor(y) != sor(y - 1) {
+                hatarok.push(y);
+            }
+        }
+        hatarok.push(640);
+        let hosszak: Vec<usize> = hatarok.windows(2).map(|par| par[1] - par[0]).collect();
+        assert_eq!(hosszak.len(), 43);
+        assert_eq!(hosszak.first(), Some(&12));
+        assert_eq!(hosszak.last(), Some(&13));
+        assert!(hosszak[1..hosszak.len() - 1].iter().all(|hossz| *hossz == 15));
+        let oszlop_valtas: Vec<usize> = (1..960)
+            .filter(|x| (0..640).any(|y| pixeles[y * 960 + x] != pixeles[y * 960 + x - 1]))
+            .collect();
+        assert_eq!(oszlop_valtas, (15..960).step_by(15).collect::<Vec<_>>());
+        let hash = pixeles.iter().flatten().fold(0xcbf2_9ce4_8422_2325_u64, |hash, bajt| {
+            (hash ^ u64::from(*bajt)).wrapping_mul(0x100_0000_01b3)
+        });
+        assert_eq!(hash, 0x468a_8ae4_5115_38a5);
+        let also = RgbImage::from_pixel(5, 1, Rgb([255, 200, 0]));
+        let felso = RgbImage::from_pixel(5, 1, Rgb([255, 100, 255]));
+        for (alfa, vart) in [
+            (0.0, [255, 200, 0]),
+            (0.25, [254, 174, 62]),
+            (0.3, [254, 169, 74]),
+            (0.5, [254, 149, 126]),
+            (1.0, [255, 100, 255]),
+        ] {
+            let kevert = super::super::_effekt_soften::alfa_keveres(&also, &felso, alfa);
+            assert_eq!(kevert.get_pixel(0, 0).0, vart, "alfa: {alfa}");
+        }
+        let kevert = super::super::_effekt_soften::alfa_keveres(&also, &felso, 0.5);
+        assert_eq!(kevert.get_pixel(4, 0).0, [255, 149, 128]);
+        let gorbe = super::mestergorbe(50.0);
+        for (index, vart) in [(0, 0), (10, 10), (24, 24), (48, 48), (90, 120), (128, 197), (165, 254), (255, 255)] {
+            assert_eq!(gorbe[index], vart, "mestergörbe: {index}");
+        }
+        let feher = RgbImage::from_pixel(700, 200, Rgb([255, 255, 255]));
+        let parameterek = ["20".to_owned(), "50".to_owned(), "50".to_owned()];
+        let eredmeny = comicize(&feher, &parameterek);
+        assert_eq!(
+            eredmeny.map(|kep| kep.get_pixel(350, 100).0),
+            Ok([254, 254, 254])
+        );
+    }
 
+    #[test]
+    fn comicize_pontmaszk_alakja_a_picasapy_mert_ertekekkel_egyezik() {
+        let maszk = super::native_dot_mask(24, 24, 24, 0.0);
+        assert_eq!(maszk[12 * 24 + 12], 255);
+        assert_eq!(maszk[0], 0);
+        assert_eq!(maszk.iter().max(), Some(&255));
+        assert_eq!(maszk.iter().min(), Some(&0));
+        assert_eq!(
+            &maszk[12 * 24..13 * 24],
+            &[0, 0, 0, 14, 41, 68, 94, 121, 147, 174, 200, 227, 255, 227, 200, 174, 147, 121, 94, 68, 41, 14, 0, 0]
+        );
+        let hash = maszk.iter().fold(0xcbf2_9ce4_8422_2325_u64, |hash, bajt| {
+            (hash ^ u64::from(*bajt)).wrapping_mul(0x100_0000_01b3)
+        });
+        assert_eq!(hash, 0x9d1f_c887_cce4_69be);
+    }
+}

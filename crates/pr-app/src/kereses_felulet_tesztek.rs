@@ -40,6 +40,9 @@ mod picasa;
 #[path = "kereses_opciok_tesztek.rs"]
 mod opciok;
 
+#[path = "kereses_masodpeldany_menu_tesztek.rs"]
+mod masodpeldany_menu;
+
 #[path = "kereses_szinindex_tesztek.rs"]
 mod szinindex_sav;
 
@@ -55,6 +58,15 @@ const MIND: [&str; 6] = [
     "balaton.mp4",
     "hegy.png",
     "Tenger-reggel.png",
+];
+
+/// A próbaképtár öt azonos képe: a másodpéldány-nézet ezeket mutatja (a videó nem az).
+const MASODPELDANYOK: [&str; 5] = [
+    "kutya.png",
+    "tenger-este.png",
+    "Árvíz.png",
+    "Tenger-reggel.png",
+    "hegy.png",
 ];
 
 struct Proba {

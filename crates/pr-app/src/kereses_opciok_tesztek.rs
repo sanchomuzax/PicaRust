@@ -18,14 +18,6 @@ const DUPE_JELZO: (f32, f32) = (484.0, 46.5);
 // a mező jobb széle az 1000 px-es ablakban
 const MEZO_JOBB: f32 = 953.0;
 
-const MASODPELDANYOK: [&str; 5] = [
-    "kutya.png",
-    "tenger-este.png",
-    "Árvíz.png",
-    "Tenger-reggel.png",
-    "hegy.png",
-];
-
 fn opciok_gomb(p: &Proba) -> (f32, f32) {
     (
         p.app.get_keresesi_opcio_gomb_x(),

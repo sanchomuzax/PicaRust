@@ -13,7 +13,7 @@ use pr_scan::Valtozasok;
 
 use crate::beallitas_tar::{figyelt_gyokerek_beolvas, SCANLIST_FAJL};
 use crate::munkasok::figyelt_gyokerek::{
-    befoglalo_gyokerek, feloldott_kizarasok, feloldott_utvonal,
+    feloldott_utvonal, lathatosagi_listak, sirko_felvetele, sirkovek, sirkovek_visszaallitasa,
 };
 use crate::munkasok::Mappa;
 
@@ -221,7 +221,8 @@ fn figyelt_lista_olvashato(gyorstar: &Path) -> Result<(), String> {
 }
 
 /// A mappát kiveszi a programból: a lemezen a képek érintetlenek. A figyelt mappák közül
-/// kikerül, ami alatta van, a bejárási listán pedig kizárt lesz. Háttérszálon hívandó.
+/// kikerül, a bejárási listán kizárt lesz, és sírkövet kap, így a külön figyelt almappája sem
+/// tér vissza a következő frissítéskor (PicasaPy `removeFolder`, #1083). Háttérszálon hívandó.
 pub(crate) fn eltavolitas_mentese(
     gyorstar: &Path,
     gyoker: &Path,
@@ -252,14 +253,33 @@ pub(crate) fn eltavolitas_mentese(
         .cloned()
         .collect();
 
+    let regi_sirkovek = sirko_felvetele(gyorstar, cel_szoveg)?;
+    let uj_figyelt = (figyelt != regi).then_some(figyelt.as_slice());
+    listak_irasa(gyorstar, &bajtok, uj_figyelt).map_err(|hiba| {
+        match sirkovek_visszaallitasa(gyorstar, &regi_sirkovek) {
+            Ok(()) => hiba,
+            Err(vissza) => format!("{hiba}; {vissza}"),
+        }
+    })?;
+    let (befoglalo, kizart) = lathatosagi_listak(gyoker, &figyelt, &scanlista, &sirkovek(gyorstar));
+    Ok(Mentett {
+        kizart,
+        befoglalo,
+        figyelt,
+    })
+}
+
+/// A bejárási lista és a változott figyelt lista írása; ha a második nem sikerül, az első a
+/// korábbi tartalmára áll vissza.
+fn listak_irasa(gyorstar: &Path, bajtok: &[u8], figyelt: Option<&[String]>) -> Result<(), String> {
     let scan_cel = gyorstar.join(SCANLIST_FAJL);
     let regi_scan = fs::read(&scan_cel).ok();
-    atomikusan_ir(&scan_cel, &bajtok)?;
-    if figyelt != regi {
+    atomikusan_ir(&scan_cel, bajtok)?;
+    if let Some(figyelt) = figyelt {
         let figyelt_cel = gyorstar.join("watchedfolders.txt");
         if let Err(hiba) = atomikusan_ir(
             &figyelt_cel,
-            &pr_scan::watched::write_watched_folders(&figyelt),
+            &pr_scan::watched::write_watched_folders(figyelt),
         ) {
             let vissza = regi_scan.map_or_else(
                 || match fs::remove_file(&scan_cel) {
@@ -277,11 +297,7 @@ pub(crate) fn eltavolitas_mentese(
             });
         }
     }
-    Ok(Mentett {
-        kizart: feloldott_kizarasok(&scanlista.excluded),
-        befoglalo: befoglalo_gyokerek(gyoker, &figyelt, &scanlista),
-        figyelt,
-    })
+    Ok(())
 }
 
 /// A mentett bejárási lista. Az olvashatatlan fájl hiba: az üres listával felülírva a korábbi
