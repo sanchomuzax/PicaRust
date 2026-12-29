@@ -483,4 +483,36 @@ mod tesztek {
     }
 
 
+    // Elvárt érték forrása: a PicasaPy test_blur_image_operation_3084.py
+    // próbája és PicasaPy futtatás: PYTHONPATH=src .venv/bin/python, benne
+    // sugar_kvantal és blur_image_operation hívás.
+    #[test]
+    fn blur_sugar_kvantalasa_es_felso_korlata_a_picasapy_eseteivel_egyezik() {
+        for (be, ki) in [
+            (0.5_f32, 0.0_f32),
+            (0.999, 0.0),
+            (1.0, 1.0),
+            (2.0, 2.0),
+            (2.03, 2.065),
+            (2.065, 2.065),
+            (2.1, 2.1),
+            (3.0, 3.0625),
+            (3.05, 3.0625),
+            (3.07, 3.07),
+            (4.0, 4.0),
+            (4.1, 4.13),
+            (5.0, 5.0),
+            (5.1, 5.13),
+            (10.1, 10.1),
+        ] {
+            assert_eq!(super::sugar_kvant(be), ki, "sugár: {be}");
+        }
+        let kep = mintakep(30, 20);
+        let eredeti = kep.clone();
+        assert_eq!(
+            super::blur_muvelet(&kep, 400.0, super::sugar_kvant),
+            super::blur_muvelet(&kep, 255.0, super::sugar_kvant)
+        );
+        assert_eq!(kep, eredeti, "a bemenet nem változik");
+    }
 }

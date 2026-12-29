@@ -267,7 +267,7 @@ fn a_tiltas_es_a_pipa_a_program_allapotat_koveti() -> Result<(), String> {
     vart_elo.extend(szavak_halmaza(concat!(
         "select-all select-starred menuEditInvertSelection menuFileExit menuFileImportFrom menuViewSlideshow ",
         "menuViewTimeline menuFolderSlideshow menuFileAddFolder menuFolderEditDescription ",
-        "menuToolsFolderManager menuToolsAdjustTimestamp menuToolsDedupManager menuToolsSearchRed menuToolsSearchOrange ",
+        "menuToolsFolderManager menuToolsAdjustTimestamp menuToolsDedup menuToolsDedupManager menuToolsSearchRed menuToolsSearchOrange ",
         "menuToolsSearchYellow menuToolsSearchGreen menuToolsSearchBlue ",
         "menuToolsSearchPurple menuToolsSearchBlack menuToolsOptions menuToolsImportFromPicasa ",
         "menuViewHidden menuViewProperties menuPictureProperties ",
