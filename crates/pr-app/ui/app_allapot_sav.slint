@@ -1,5 +1,5 @@
 // Az alkalmazás alsó állapotsora és képtálcája, a rejtett szövegmérővel együtt.
-import { Keptalcadoboz, KeptalcaReteg, KeptalcaAllapot, Meretcsuszka, TalcaCsillagGomb } from "talca.slint";
+import { Keptalcadoboz, KeptalcaReteg, KeptalcaAllapot, Meretcsuszka, TalcaCsillagGomb, TalcaForgatasGomb } from "talca.slint";
 import { KeptalcaMuveletsor, KeptalcaMenuReteg } from "talca_muveletsor.slint";
 import { NezoNagyitasVezerlo } from "nezo_nagyitas_vezerlo.slint";
 
@@ -83,6 +83,21 @@ export component AppAllapotSav inherits Rectangle {
     TalcaCsillagGomb {
         x: root.osztopont - 3px;
         y: 20px;
+    }
+
+    TalcaForgatasGomb {
+        x: root.osztopont + 38px;
+        y: 20px;
+        ikon: @image-url("icons/gyorsnezo-forgat-balra.svg");
+        sugo: "Forgatás balra";
+        kattintva => { KeptalcaAllapot.forgatas-balra(); }
+    }
+    TalcaForgatasGomb {
+        x: root.osztopont + 76px;
+        y: 20px;
+        ikon: @image-url("icons/gyorsnezo-forgat-jobbra.svg");
+        sugo: "Forgatás jobbra";
+        kattintva => { KeptalcaAllapot.forgatas-jobbra(); }
     }
 
     // A foglalat 402 px-re van a jobb szélétől, de keskeny ablakban sem csúszik a doboz alá.
