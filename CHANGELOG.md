@@ -6,10 +6,13 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
-## [0.145.0] - 2026-12-29
+## [0.145.0] - 2026-12-30
 
 - A program, a parancsikonjai, az ablak, a tálca és a telepítő a PicaRust saját logóját mutatja. (#1147)
 - A kétképes nézetben a kijelölt kép az egész képterületről nagyítható Ctrl+görgővel és húzással mozgatható, a másik kép közben a helyén marad, a másik félre váltva pedig a nagyítás és az eltolás is megmarad, ahogy a PicasaPy-ban. (#1037)
+- A dátum és idő beállítása hiányzó képfájlnál megáll, és egyetlen üzenetben megnevezi a fájlt; a program saját indexének hibája csak a naplóba kerül, ahogy a PicasaPy-ban. (#1018)
+- Kívülről átnevezett kép a nézőben nagyítva akkor is látszik tovább, ha az átnevezés után szerkesztik. (#1070)
+- Biztonsági frissítés: a Linuxon a világos és sötét mód figyeléséhez használt rendszerbusz-könyvtár javított kiadása (RUSTSEC-2026-0740, RUSTSEC-2026-0741). (#1041)
 
 ## [0.144.0] - 2026-12-29
 
