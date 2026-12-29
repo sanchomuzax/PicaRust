@@ -353,6 +353,9 @@ impl Kezelo {
 
     pub(crate) fn utem(&mut self, app: &AppWindow) {
         self.elso_inditas_utem(app);
+        // a kattintás sorszáma a látott listára szól: előbb hajtódik végre, mint hogy a háttér
+        // eredménye átrendezné a mappákat és a képeket (#1105)
+        self.feluleti_esemenyek(app);
         self.eredmenyek(app);
         self.importalas.utem(app);
         self.feluleti_esemenyek(app);
