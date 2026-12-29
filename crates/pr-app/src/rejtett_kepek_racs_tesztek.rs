@@ -25,6 +25,8 @@ mod mappalista_tesztek;
 #[path = "rejtett_kepek_539_tesztek.rs"]
 mod rejtett_539_tesztek;
 
+use jelszo_felulet_tesztek::ellenorzest_indit_kattintassal;
+
 pub(super) fn proba() -> Result<(Proba, PathBuf), String> {
     proba_magassag(680)
 }
@@ -193,8 +195,7 @@ pub(super) fn jelszo_gomb_helye(proba: &Proba) -> Result<(f32, f32, f32, f32), S
 
 pub(super) fn jelszo_gombra_kattint(proba: &mut Proba) -> Result<(), String> {
     let (x, y, szelesseg, magassag) = jelszo_gomb_helye(proba)?;
-    proba.kattint(x + szelesseg / 2.0, y + magassag / 2.0, &[]);
-    Ok(())
+    ellenorzest_indit_kattintassal(proba, x + szelesseg / 2.0, y + magassag / 2.0)
 }
 
 fn racsban_latszo_nevek(proba: &Proba) -> Vec<String> {
@@ -381,28 +382,6 @@ fn a_rejtett_mappa_sajat_jelzos_kepe_halvany_es_index_nelkul_nincs_ures_valasz(
     assert_eq!(adatok.sajat, sajat);
     assert_eq!(adatok.kepek.len(), 2);
     Ok(())
-}
-
-pub(super) fn jelszo_ellenorzes_megvarasa(proba: &mut Proba) -> Result<(), String> {
-    let hatarido = Instant::now() + Duration::from_secs(3);
-    let felulet = proba.app.global::<RejtettJelszoAllapot>();
-    let mut elindult = felulet.get_folyamatban();
-    loop {
-        elindult |= felulet.get_folyamatban();
-        proba.kezelo.utem(&proba.app);
-        elindult |= felulet.get_folyamatban();
-        if elindult && !felulet.get_folyamatban() {
-            return Ok(());
-        }
-        if Instant::now() >= hatarido {
-            return Err(if elindult {
-                "a jelszó ellenőrzése nem fejeződött be".to_owned()
-            } else {
-                "a valódi kattintás nem indította el a jelszó ellenőrzését".to_owned()
-            });
-        }
-        std::thread::sleep(Duration::from_millis(50));
-    }
 }
 
 #[test]

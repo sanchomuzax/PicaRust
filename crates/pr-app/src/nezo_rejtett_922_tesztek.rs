@@ -14,6 +14,10 @@ use super::parancs_718::{atnevezes_a_parbeszedben, atnevezes_erkezik, gepel};
 use super::*;
 use crate::{KepalairasAllapot, SzovegAllapot, VagasAllapot};
 
+/// Az utolsó látható kép törlése és a törölt kép félbehagyott felirata.
+#[path = "nezo_rejtett_922_utolso_tesztek.rs"]
+mod utolso;
+
 fn csempe_kattint(pad: &mut FelsosavProba, eszkoz: &str) -> Result<(), String> {
     let menumagassag = pad.proba.app.global::<crate::MenuAllapot>().get_magassag();
     let (x, y) = match eszkoz {

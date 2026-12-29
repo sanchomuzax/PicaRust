@@ -443,4 +443,15 @@ mod tesztek {
             })
         );
     }
+    // Elvárt érték forrása: a PicasaPy test_pixelate_kerekites_4912.py
+    // próbája és PicasaPy futtatás: PYTHONPATH=src .venv/bin/python, benne
+    // apply_pixelate hívás a kicsinyítő Resize célméret mérésével.
+    #[test]
+    fn pixelate_celmerete_fel_erteknel_felfele_kerekit_a_picasapy_szerint() {
+        assert_eq!(super::kicsi_meret((105, 105), 10.0), (11, 11));
+        assert_eq!(super::kicsi_meret((5, 5), 2.0), (3, 3));
+        let kep = tesztkep("periodic", 105, 105);
+        let eredmeny = alkalmaz(&kep, &parameterek(&["10", "9", "0"]));
+        assert_eq!(eredmeny.map(|kep| kep.dimensions()), Ok((105, 105)));
+    }
 }

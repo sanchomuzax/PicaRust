@@ -1,0 +1,14 @@
+0.5 huzas 3x +160,+100: mod=ab oldal=bal bal=0 masodik=1 zoom=4.678 fuggoleges=False pan=480,300
+0.5 valtas jobb: mod=ab oldal=jobb bal=0 masodik=1 zoom=3.474 fuggoleges=False pan=329,300
+0.5 valtas bal: mod=ab oldal=bal bal=0 masodik=1 zoom=4.678 fuggoleges=False pan=329,300
+0.6 huzas 3x +160,+100: mod=ab oldal=bal bal=0 masodik=1 zoom=6.173 fuggoleges=False pan=809,563.705
+0.6 valtas jobb: mod=ab oldal=jobb bal=0 masodik=1 zoom=4.584 fuggoleges=False pan=488.754,563.705
+0.6 valtas bal: mod=ab oldal=bal bal=0 masodik=1 zoom=6.173 fuggoleges=False pan=488.754,563.705
+fuggoleges: mod=ab oldal=bal bal=0 masodik=1 zoom=5.357 fuggoleges=True pan=488.754,563.705
+viewerImageElotteKeret x=294 y=89 w=692 h=224 lathato=True
+viewerImageKeret x=294 y=321 w=692 h=224 lathato=True
+viewerImageElotte x=-724.817 y=164.705 w=692 h=224 lathato=True
+viewerImage x=294 y=321 w=692 h=224 lathato=True
+viewerFocusBadge x=832.421 y=823.705 w=86 h=26 lathato=True
+fuggoleges huzas a hatarig: mod=ab oldal=bal bal=0 masodik=1 zoom=5.357 fuggoleges=True pan=454,488
+fuggoleges valtas: mod=ab oldal=jobb bal=0 masodik=1 zoom=6.250 fuggoleges=True pan=154,488

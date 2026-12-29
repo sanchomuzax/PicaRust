@@ -63,31 +63,95 @@ pub(super) fn ujjlenyomat_elfelejtese(ut: &Path) -> io::Result<()> {
     allapot::kiir(&pillanatkep, &elfelejtett, &|_| Ok(())).map(drop)
 }
 
-/// A Visszaállítás a mentések láncával együtt a forgatásukat is eldobja: a későbbi Mentés
-/// visszavonása a PicasaPy szerint egyiket sem hozza vissza. A feliratot sem őrzik tovább: a
-/// sort a Visszaállítás visszatette, a törlése utána végleges. Az első hiba után is minden
-/// mentés sorra kerül, a hiba a végén jön vissza.
-pub(super) fn mentesek_forgatasanak_es_feliratanak_elfelejtese(
+/// Mi legyen a Visszaállításkor a ráégetett felirattal (#928).
+pub(super) struct FeliratVisszaadas {
+    /// A mappa ini-jébe visszaadandó `text`, ha ott nincs.
+    pub(super) szoveg: Option<String>,
+    /// Az eredetik ini-jének feliratsorai a PicaRust mentéséé, törlődhetnek.
+    pub(super) torlendo: bool,
+}
+
+/// A legutóbbi mentés szerinti felirat. `eredetik` az eredetik ini-jének `text` és `textactive`
+/// sora: a mentés oda tette a ráégetett feliratot, a Visszaállítás pedig kiveszi onnan, ezért
+/// sor nélkül a képen nincs mit visszaadni. PicaRust-állapot nélkül (a Picasa vagy a PicasaPy
+/// mentése) a sorok maradnak. Sérült állapotfájlnál a felirat a képpel marad, ahogy a PicasaPy
+/// mappa ini-jében is végig ott van.
+pub(super) fn visszaadando_felirat(
+    pillanatkep: Option<&Path>,
+    eredetik: &[Option<String>; 2],
+) -> FeliratVisszaadas {
+    let maradnak = FeliratVisszaadas {
+        szoveg: None,
+        torlendo: false,
+    };
+    let Some(pillanatkep) = pillanatkep.filter(|kep| allapotfajl(kep).is_file()) else {
+        return maradnak;
+    };
+    if allapot::betolt(pillanatkep).is_none() {
+        return FeliratVisszaadas {
+            szoveg: eredetik[0].clone(),
+            torlendo: true,
+        };
+    }
+    // a pillanatképpel nem egyező állapot egy másik program mentése előttről maradt
+    let Some(mentes) = ervenyes_allapot(pillanatkep) else {
+        return maradnak;
+    };
+    // ha a mentés nem tud ráégetett feliratról, az eredetik sorai egy másik programéi
+    let [szoveg, _] = mentes.raegetett(eredetik);
+    FeliratVisszaadas {
+        torlendo: szoveg.is_some(),
+        szoveg: szoveg.filter(|_| eredetik[0].is_some()),
+    }
+}
+
+/// A Visszaállítás a mentések láncával együtt a forgatásukat is eldobja (a későbbi Mentés
+/// visszavonása a PicasaPy szerint sem hozza vissza), a legutóbbi mentés ujjlenyomatával együtt.
+/// Az az állapotfájl, amelyik nem írható át, törlődik. Ha az sem megy (írásvédett mappa), a már
+/// átírtak és töröltek visszaállnak, és a hibázó fájl útja a hibával jön: a PicasaPy is `PermissionError`-t
+/// ad.
+pub(super) fn mentesek_elfelejtese(
     ut: &Path,
     pont: &dyn Fn(Pont) -> io::Result<()>,
-) -> io::Result<()> {
-    let mut eredmeny = Ok(());
-    for (_, pillanatkep) in pillanatkepek(ut)? {
-        let Some(mentes) = ervenyes_allapot(&pillanatkep) else {
+) -> Result<(), (PathBuf, io::Error)> {
+    let kepek = pillanatkepek(ut).map_err(|hiba| (ut.to_path_buf(), hiba))?;
+    let utolso = kepek.len().checked_sub(1);
+    let mut atirtak = Vec::new();
+    for (sorszam, (_, pillanatkep)) in kepek.iter().enumerate() {
+        let Some(mentes) = ervenyes_allapot(pillanatkep) else {
             continue;
         };
-        let elfelejtve = Allapot {
+        let elfelejtett = Allapot {
             fo_forgatas: [None, None],
-            kep_felirata: [None, None],
-            ..mentes
+            elfelejtve: mentes.elfelejtve || Some(sorszam) == utolso,
+            ..mentes.clone()
         };
-        if let Err(hiba) = allapot::kiir(&pillanatkep, &elfelejtve, pont) {
-            // a megmaradt fájl a régi forgatást és feliratot visszahozná
-            drop(fs::remove_file(allapotfajl(&pillanatkep)));
-            eredmeny = eredmeny.and(Err(hiba));
+        if elfelejtett == mentes {
+            continue;
         }
+        let Err(hiba) = allapot::kiir(pillanatkep, &elfelejtett, pont) else {
+            atirtak.push((pillanatkep, mentes));
+            continue;
+        };
+        let fajl = allapotfajl(pillanatkep);
+        if pont(Pont::AllapotTorles)
+            .and_then(|()| fs::remove_file(&fajl))
+            .is_ok()
+        {
+            crate::naplo(&format!(
+                "a mentés nem átírható állapotfájlja törölve: {hiba}"
+            ));
+            atirtak.push((pillanatkep, mentes));
+            continue;
+        }
+        for (pillanatkep, mentes) in atirtak {
+            if let Err(vissza) = allapot::kiir(pillanatkep, &mentes, &|_| Ok(())) {
+                crate::naplo(&format!("a mentés állapotfájlja nem állt vissza: {vissza}"));
+            }
+        }
+        return Err((fajl, hiba));
     }
-    eredmeny
+    Ok(())
 }
 
 /// Ami egy mentésről az állapotfájlba kerül.
@@ -100,26 +164,34 @@ pub(crate) struct MentesAdatai<'a> {
 }
 
 /// A mentett képre égetett, Visszaállításkor visszaadható felirat. Ha ez a mentés nem égetett,
-/// és a mappa ini-jében sincs felirat, a legutóbbi pillanatkép felirata maradt a képen; a
-/// mappa ini-jében lévő (rejtett) felirat ott marad, azt nem kell eltárolni.
+/// és a mappa ini-jében sincs felirat, a korábban ráégetett maradt a képen: ilyen csak akkor van,
+/// ha az eredetik ini-je (`eredetik`) őriz feliratsort, és azt a PicaRust tette oda. A mappa
+/// ini-jében lévő (rejtett) felirat ott marad, azt nem kell eltárolni.
 fn kep_felirata(
     pillanatkep: &Path,
     fo_felirat: &[Option<String>; 2],
+    eredetik: &[Option<String>; 2],
     adatai: &MentesAdatai,
 ) -> io::Result<[Option<String>; 2]> {
     if adatai.feliratos {
         return Ok(fo_felirat.clone());
     }
-    if adatai.uj_masolat || fo_felirat[0].is_some() {
+    if adatai.uj_masolat || fo_felirat[0].is_some() || eredetik[0].is_none() {
         return Ok([None, None]);
     }
     let elozo = pillanatkepek(adatai.kep)?
         .into_iter()
         .rev()
         .find(|(_, masik)| masik != pillanatkep);
-    Ok(elozo
-        .and_then(|(_, elozo)| ervenyes_allapot(&elozo))
-        .map_or([None, None], |mentes| mentes.kep_felirata))
+    // állapotfájl nélkül a sorokat a Picasa vagy a PicasaPy írta: azok nem a mieink (#928)
+    let Some((_, elozo)) = elozo.filter(|(_, elozo)| allapotfajl(elozo).is_file()) else {
+        return Ok([None, None]);
+    };
+    // sérült állapotfájlnál az eredetik sorai mondják meg a ráégetett feliratot
+    if allapot::betolt(&elozo).is_none() {
+        return Ok(eredetik.clone());
+    }
+    Ok(ervenyes_allapot(&elozo).map_or([None, None], |mentes| mentes.raegetett(eredetik)))
 }
 
 /// Van-e a mentésnek olyan adata, amelyet csak az állapotfájl tud visszaadni.
@@ -152,6 +224,7 @@ pub(crate) fn mentes_meta_mentese(
     let regi =
         |kulcs: &str| szakasz_ertek(&regi_dok, foto_nev, kulcs).filter(|_| !adatai.uj_masolat);
     let fo_felirat = FELIRAT.map(|kulcs| szakasz_ertek(fo_dok, foto_nev, kulcs));
+    let elozo_felirat = FELIRAT.map(regi);
     let mentes = Allapot {
         fo_forgatas: FORGATAS.map(|kulcs| szakasz_ertek(fo_dok, foto_nev, kulcs)),
         eredeti_forgatas: FORGATAS.map(regi),
@@ -161,8 +234,8 @@ pub(crate) fn mentes_meta_mentese(
         elozo: tartalom_alairas(adatai.elotte),
         elozo_meret: u64::try_from(adatai.elotte.len()).ok(),
         felirat_egett: adatai.feliratos,
-        elozo_felirat: FELIRAT.map(regi),
-        kep_felirata: kep_felirata(pillanatkep, &fo_felirat, adatai)?,
+        kep_felirata: kep_felirata(pillanatkep, &fo_felirat, &elozo_felirat, adatai)?,
+        elozo_felirat,
     };
     match allapot::kiir(pillanatkep, &mentes, pont) {
         Ok(allapot) => Ok(Some(allapot)),

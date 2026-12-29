@@ -4,6 +4,7 @@
 //! `picarust --modell <onnx> --onteszt <kép>`: a modell betöltődik és talál-e arcot.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod ablak_ikon;
 mod beallitas;
 mod beallitas_ertekek;
 mod beallitas_nyelv;
@@ -259,6 +260,8 @@ fn main() -> ExitCode {
             }
         };
     }
+    // a bélyegképek gyorstára a beállított méret alatt marad (#1027)
+    pr_thumbs::gyorstar_takaritas::indits_hatterben(&beallitas.gyorstar);
     match felulet::futtat(&beallitas) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {

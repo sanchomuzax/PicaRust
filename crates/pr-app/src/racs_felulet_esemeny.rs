@@ -77,6 +77,12 @@ pub(crate) enum FeluletiEsemeny {
         crate::felulet::csoportos_szerkesztes_felulet::jelek::Csillagozas,
         Vec<PathBuf>,
     ),
+    /// Sorba állított csoportos szerkesztés (forgatás, tükrözés, effekt, szöveg, visszavonás) (#1104).
+    CsoportosKerelem(
+        crate::felulet::csoportos_szerkesztes_felulet::CsoportosParancs,
+        Vec<PathBuf>,
+        bool,
+    ),
     /// A képtálca sorba állított csillagozása (#1090).
     TalcaCsillagUtak(Vec<PathBuf>),
     /// Sorba állított albumhoz adás (#1090).

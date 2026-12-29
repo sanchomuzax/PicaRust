@@ -10,7 +10,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-fn album_ini_ir(forras: &Path, b_is: bool) -> Result<(), Box<dyn std::error::Error>> {
+pub(in crate::felulet::athelyezes_felulet::mappa_felulet) fn album_ini_ir(
+    forras: &Path,
+    b_is: bool,
+) -> Result<(), Box<dyn std::error::Error>> {
     let mut tartalom = String::from(
         "[.album:alb1]\r\nname=Nyári album\r\ntoken=alb1\r\n[c.jpg]\r\nalbums=alb1\r\n",
     );
@@ -22,7 +25,7 @@ fn album_ini_ir(forras: &Path, b_is: bool) -> Result<(), Box<dyn std::error::Err
     Ok(())
 }
 
-fn albumokkal_feltolt(k: &mut Kornyezet) {
+pub(in crate::felulet::athelyezes_felulet::mappa_felulet) fn albumokkal_feltolt(k: &mut Kornyezet) {
     let iro = k.p.kezelo.oldalsav_kezelo.borrow().iro.clone();
     crate::felulet::albumtagsag_felulet::bekot(
         &k.p.app,
@@ -67,7 +70,7 @@ fn jobb_blokkolo_athelyezes(
     Ok(valasz_ki)
 }
 
-fn ini_olvas(mappa: &Path) -> String {
+pub(in crate::felulet::athelyezes_felulet::mappa_felulet) fn ini_olvas(mappa: &Path) -> String {
     fs::read_to_string(mappa.join(".picasa.ini")).unwrap_or_default()
 }
 
@@ -115,7 +118,12 @@ fn kep_helyi_nyit(k: &mut Kornyezet, ut: &Path) -> Eredmeny {
 }
 
 /// A megnyitott helyi menü egyik tételének valódi kattintása (almenün keresztül is).
-fn kep_helyi_tetel(k: &mut Kornyezet, ut: &Path, almenu: Option<&str>, tetel: &str) -> Eredmeny {
+pub(in crate::felulet::athelyezes_felulet::mappa_felulet) fn kep_helyi_tetel(
+    k: &mut Kornyezet,
+    ut: &Path,
+    almenu: Option<&str>,
+    tetel: &str,
+) -> Eredmeny {
     kep_helyi_nyit(k, ut)?;
     if let Some(szulo) = almenu {
         k.nyitott_tetel(szulo)?;
@@ -151,7 +159,7 @@ fn kivetel_igen_pont(magas: u32) -> (f32, f32) {
 /// A `hatterkep.slint` megerősítő ablak "Háttérkép beállítása" gombjának közepe.
 fn hatterkep_igen_pont(magas: u32) -> (f32, f32) {
     let lap_x = ((1000.0_f32 - 332.0) / 2.0).floor();
-    let lap_y = ((magas as f32 - 116.0) / 2.0).floor() - 19.0;
+    let lap_y = ((magas as f32 - 116.0) / 2.0).floor();
     (
         lap_x + 138.0 + 133.0 / 2.0,
         lap_y + 116.0 - 35.0 + 29.0 / 2.0,

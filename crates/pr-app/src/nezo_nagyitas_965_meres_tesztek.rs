@@ -40,6 +40,7 @@ fn meres(magassag: u32, minta: &str) -> Result<(), String> {
         foto_iras(&mappa.join("kep.jpg"), &kep, ImageFormat::Jpeg)?
     };
     let mut proba = VagasProba::uj_merettel(&mappa, &[foto], 1000, magassag)?;
+    crate::nezo_kijelzo::bekot(&proba.app);
     if !proba.kezelo.nyiss_nezot(&proba.app, 0) {
         return Err("a próbakép nem nyílt meg".to_owned());
     }
@@ -71,19 +72,28 @@ fn meres(magassag: u32, minta: &str) -> Result<(), String> {
             kepterulet_szel,
             kepterulet_mag,
         );
+        merosor(
+            &format!("nezo-{allapot}-{magassag}"),
+            (kepterulet_x, kepterulet_y, kepterulet_szel, kepterulet_mag),
+            &kepterulet,
+            &format!("picasapy-nezo-nagyitas-965/{magassag}-{kep_elo}{allapot}-kep.png"),
+        )?;
         if allapot == "400" {
-            merosor_maszkolt(
-                &format!("nezo-{allapot}-{magassag}"),
-                (kepterulet_x, kepterulet_y, kepterulet_szel, kepterulet_mag),
-                &kepterulet,
-                &format!("picasapy-nezo-nagyitas-965/{magassag}-{kep_elo}{allapot}-kep.png"),
-            )?;
-        } else {
-            merosor(
-                &format!("nezo-{allapot}-{magassag}"),
-                (kepterulet_x, kepterulet_y, kepterulet_szel, kepterulet_mag),
-                &kepterulet,
-                &format!("picasapy-nezo-nagyitas-965/{magassag}-{kep_elo}{allapot}-kep.png"),
+            let (nw, nh) = (196_u32.min(kepterulet_szel), 132_u32.min(kepterulet_mag));
+            let (nx, ny) = (kepterulet_szel - nw, kepterulet_mag - nh);
+            let nav_kivagas = kivagas(&kepterulet, nx, ny, nw, nh);
+            let ref_ut = picasapy_referencia_fajl(&format!(
+                "picasapy-nezo-nagyitas-965/{magassag}-{kep_elo}{allapot}-kep.png"
+            ))?;
+            let ref_teljes = image::open(&ref_ut)
+                .map_err(|hiba| format!("{}: {hiba}", ref_ut.display()))?
+                .into_rgb8();
+            let ref_nav = kivagas(&ref_teljes, nx, ny, nw, nh);
+            merosor_navigator(
+                &format!("zoom-navigator-{kep_elo}{allapot}-{magassag}"),
+                (kepterulet_x + nx, kepterulet_y + ny, nw, nh),
+                &nav_kivagas,
+                &ref_nav,
             )?;
         }
 
@@ -160,8 +170,26 @@ fn tdd965_a_nagy_kep_kicsinyitve_es_egy_az_egyben_picasapyhoz_merve() -> Result<
         let kepterulet = kivagas(&kepernyo, x, y, szel, mag);
         let nev = format!("nezo-nagy-{allapot}-680");
         let referencia = format!("picasapy-nezo-nagyitas-965/680-nagy-{allapot}-kep.png");
-        // mindkét állás nagyobb az illesztettnél, ezért a PicasaPy navigátora kint van
-        merosor_maszkolt(&nev, (x, y, szel, mag), &kepterulet, &referencia)?;
+        if allapot == "koztes" {
+            // a koztes referencia-képben a PicasaPy belső előnézeti képe még töltődik
+            merosor_maszkolt(&nev, (x, y, szel, mag), &kepterulet, &referencia)?;
+        } else {
+            merosor(&nev, (x, y, szel, mag), &kepterulet, &referencia)?;
+            let (nw, nh) = (186_u32.min(szel), 157_u32.min(mag));
+            let (nx, ny) = (szel - nw, mag - nh);
+            let nav_kivagas = kivagas(&kepterulet, nx, ny, nw, nh);
+            let ref_ut = picasapy_referencia_fajl(&referencia)?;
+            let ref_teljes = image::open(&ref_ut)
+                .map_err(|hiba| format!("{}: {hiba}", ref_ut.display()))?
+                .into_rgb8();
+            let ref_nav = kivagas(&ref_teljes, nx, ny, nw, nh);
+            merosor_navigator(
+                "zoom-navigator-nagy-tenyleges-680",
+                (x + nx, y + ny, nw, nh),
+                &nav_kivagas,
+                &ref_nav,
+            )?;
+        }
     }
     Ok(())
 }
@@ -263,6 +291,75 @@ fn merosor_keppel(
         .write_all(format!("{sor}\n").as_bytes())
         .map_err(|hiba| hiba.to_string())?;
     if elteres.eltero_pixel * 100 > elteres.osszes_pixel * 5 {
+        return Err(format!("{sor}: az eltérés több mint 5%"));
+    }
+    Ok(())
+}
+
+/// A PicaPy `ZoomNavigator.qml`-ben az `anchors.right` és az `x`/`width` kötési kör
+/// miatt a kék kerettől jobbra eső sötétítő fátyol hiányzik; a PicaRust mind a négy
+/// oldalt árnyalja, ezért a hiányzó jobb sávot külön maszkolva mérjük az elem hűségét.
+fn merosor_navigator(
+    nev: &str,
+    (x, y, _szel, _mag): (u32, u32, u32, u32),
+    sajat: &RgbImage,
+    minta: &RgbImage,
+) -> Result<(), String> {
+    let kozos_szel = sajat.width().min(minta.width());
+    let kozos_mag = sajat.height().min(minta.height());
+    let mut vp_min_x = u32::MAX;
+    let mut vp_max_x = 0u32;
+    let mut vp_min_y = u32::MAX;
+    let mut vp_max_y = 0u32;
+    for py in 0..kozos_mag {
+        for px in 0..kozos_szel {
+            let p = minta.get_pixel(px, py).0;
+            if p[0] < 95 && (120..=160).contains(&p[1]) && p[2] > 220 {
+                vp_min_x = vp_min_x.min(px);
+                vp_max_x = vp_max_x.max(px);
+                vp_min_y = vp_min_y.min(py);
+                vp_max_y = vp_max_y.max(py);
+            }
+        }
+    }
+    let mask_bal = vp_max_x.saturating_add(1);
+    let mask_felso = vp_min_y;
+    let mask_also = vp_max_y.saturating_add(1);
+    let mask_van = vp_max_x > vp_min_x && vp_max_y > vp_min_y && mask_bal < kozos_szel;
+    let mut eltero = 0usize;
+    let mut osszes = 0usize;
+    let mut maszkolt = 0usize;
+    for py in 0..kozos_mag {
+        for px in 0..kozos_szel {
+            if mask_van && px >= mask_bal && py >= mask_felso && py < mask_also {
+                maszkolt += 1;
+                continue;
+            }
+            osszes += 1;
+            let a = sajat.get_pixel(px, py).0;
+            let b = minta.get_pixel(px, py).0;
+            let d = a[0]
+                .abs_diff(b[0])
+                .max(a[1].abs_diff(b[1]))
+                .max(a[2].abs_diff(b[2]));
+            if d > 64 {
+                eltero += 1;
+            }
+        }
+    }
+    let sor = if maszkolt > 0 {
+        format!(
+            "FELULETHUSEG: {nev} terulet={x},{y},{kozos_szel}x{kozos_mag} kuszob=64 eltero={eltero}/{osszes} maszkolt_pixel={maszkolt}",
+        )
+    } else {
+        format!(
+            "FELULETHUSEG: {nev} terulet={x},{y},{kozos_szel}x{kozos_mag} kuszob=64 eltero={eltero}/{osszes}",
+        )
+    };
+    std::io::stdout()
+        .write_all(format!("{sor}\n").as_bytes())
+        .map_err(|hiba| hiba.to_string())?;
+    if eltero * 100 > osszes.max(1) * 5 {
         return Err(format!("{sor}: az eltérés több mint 5%"));
     }
     Ok(())

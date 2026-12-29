@@ -416,3 +416,206 @@ fn mappa_torles_942_az_indexkepek_frissitese_ujrakesziti_a_mappa_belyegkepet() -
     }
     Ok(())
 }
+
+/// A helyi menüvel elrejtett mappa rögtön megjeleníthető: az elrejtés sikere a jelzőt azonnal
+/// állítja, a megjelenítés kérése nem vész el (#1105).
+#[test]
+fn az_elrejtes_sikere_utan_a_megjelenites_rogton_hat_1105() {
+    let gyoker = match keptar("1105-rejtes", &["2025-tel", "2026-nyar"]) {
+        Ok(gyoker) => gyoker,
+        Err(hiba) => {
+            assert!(hiba.is_empty(), "a képtár nem készült el: {hiba}");
+            return;
+        }
+    };
+    let gyorstar = match TesztGyorstar::uj("1105-rejtes-adat") {
+        Ok(gyorstar) => gyorstar,
+        Err(hiba) => {
+            assert!(hiba.is_empty(), "az adatmappa nem készült el: {hiba}");
+            return;
+        }
+    };
+    let kuka = match TesztGyorstar::uj("1105-rejtes-kuka") {
+        Ok(kuka) => kuka,
+        Err(hiba) => {
+            assert!(hiba.is_empty(), "a Lomtár nem készült el: {hiba}");
+            return;
+        }
+    };
+    let ini = gyoker.0.join("2025-tel").join(".picasa.ini");
+    let mut proba = match Proba::indit(&gyoker.0, &gyorstar.0, &kuka.0, 2) {
+        Ok(proba) => proba,
+        Err(hiba) => {
+            assert!(hiba.is_empty(), "a program nem indult el: {hiba}");
+            return;
+        }
+    };
+    assert!(proba.var("a két kép", |p| p.lathato() == 2).is_ok());
+    assert!(
+        proba
+            .helyi_menubol("2025-tel", "folderMenuHideFolder")
+            .is_ok(),
+        "a helyi menü elrejtése kattintható"
+    );
+    let fajl = ini.clone();
+    assert!(
+        proba
+            .var("a mappa elrejtve", move |p| {
+                p.mappak() == ["2026-nyar"]
+                    && std::fs::read_to_string(&fajl)
+                        .is_ok_and(|szoveg| szoveg.contains("P2category=Hidden Folders"))
+            })
+            .is_ok(),
+        "az elrejtés sikere a listán és az ini-ben is látszik"
+    );
+    proba
+        .app
+        .invoke_nezet_menu_valasztva("menuViewHidden".into());
+    assert!(
+        proba
+            .var("a rejtett mappa a listán", |p| {
+                p.mappak() == ["2025-tel", "2026-nyar"]
+            })
+            .is_ok(),
+        "a rejtettek kapcsolója a mappát mutatja"
+    );
+    assert!(proba.valaszd_a_mappat("2025-tel").is_ok());
+    assert!(
+        proba.fomenubol("menuFolderShow").is_ok(),
+        "a főmenü megjelenítése kattintható"
+    );
+    assert!(
+        proba
+            .var("a mappa megjelenítve", move |_| {
+                std::fs::read_to_string(&ini)
+                    .is_ok_and(|szoveg| szoveg.contains("P2category=Folders on Disk"))
+            })
+            .is_ok(),
+        "a rögtön kért megjelenítés az ini-be is bekerül"
+    );
+}
+
+/// A kategória nélküli sikeres besorolás a függő rejtést nem törli: a mappa rejtett marad, és
+/// a megjelenítés utána is hat (#1105).
+#[test]
+fn a_kategoria_nelkuli_besorolas_a_fuggo_rejtest_nem_torli_1105() {
+    let gyoker = match keptar("1105-fuggo", &["2025-tel", "2026-nyar"]) {
+        Ok(gyoker) => gyoker,
+        Err(hiba) => {
+            assert!(hiba.is_empty(), "a képtár nem készült el: {hiba}");
+            return;
+        }
+    };
+    let gyorstar = match TesztGyorstar::uj("1105-fuggo-adat") {
+        Ok(gyorstar) => gyorstar,
+        Err(hiba) => {
+            assert!(hiba.is_empty(), "az adatmappa nem készült el: {hiba}");
+            return;
+        }
+    };
+    let kuka = match TesztGyorstar::uj("1105-fuggo-kuka") {
+        Ok(kuka) => kuka,
+        Err(hiba) => {
+            assert!(hiba.is_empty(), "a Lomtár nem készült el: {hiba}");
+            return;
+        }
+    };
+    let cel = gyoker.0.join("2025-tel");
+    let ini = cel.join(".picasa.ini");
+    let mut proba = match Proba::indit(&gyoker.0, &gyorstar.0, &kuka.0, 2) {
+        Ok(proba) => proba,
+        Err(hiba) => {
+            assert!(hiba.is_empty(), "a program nem indult el: {hiba}");
+            return;
+        }
+    };
+    assert!(proba.var("a két kép", |p| p.lathato() == 2).is_ok());
+    assert!(proba.valaszd_a_mappat("2025-tel").is_ok());
+    assert!(
+        std::fs::create_dir(&ini).is_ok(),
+        "az ini helyén mappa áll, a rejtés függőben marad"
+    );
+    assert!(proba.fomenubol("menuFolderHide").is_ok());
+    assert!(
+        proba
+            .var("a hibaüzenet", |p| {
+                !p.app.global::<HibasavAllapot>().get_szoveg().is_empty()
+            })
+            .is_ok(),
+        "a függő rejtés hibája megjelenik"
+    );
+    assert_eq!(proba.mappak(), ["2026-nyar"], "a mappa rejtve látszik");
+    let kategoria_nelkul = Besorolva {
+        sikeres: vec![cel.to_string_lossy().into_owned()],
+        rejtve_maradt: Vec::new(),
+        sikertelen: Vec::new(),
+        kategoria: None,
+        utana: Utana::Semmi,
+        kesz: Instant::now(),
+        hiba: None,
+    };
+    proba
+        .kezelo
+        .gyujtemeny_esemeny(&proba.app, GyujtemenyEsemeny::Besorolva(kategoria_nelkul));
+    proba.rajzol();
+    assert_eq!(
+        proba.mappak(),
+        ["2026-nyar"],
+        "a kategória nélküli besorolás után is rejtett marad"
+    );
+    assert!(std::fs::remove_dir(&ini).is_ok(), "az ini újra írható lesz");
+    proba
+        .app
+        .global::<GyujtemenyAllapot>()
+        .invoke_rejtes(cel.to_string_lossy().into_owned().into(), false);
+    let adatok = gyorstar.0.clone();
+    assert!(
+        proba
+            .var("a mappa megjelenítve", move |_| {
+                std::fs::read_to_string(&ini)
+                    .is_ok_and(|szoveg| szoveg.contains("P2category=Folders on Disk"))
+                    && crate::rejtett_mappak_pending::olvas(&adatok)
+                        .is_ok_and(|fuggo| fuggo.is_empty())
+            })
+            .is_ok(),
+        "a megjelenítés a függő rejtést is törli"
+    );
+}
+
+/// Az elrejtés előtt kezdett háttérolvasás eredménye később érkezik: a saját elrejtést egyik
+/// úton sem írhatja felül (#1105).
+#[test]
+fn a_korabban_kezdett_olvasas_nem_irja_felul_a_sajat_rejtest_1105() -> Eredmeny942 {
+    let gyoker = keptar("1105-regi-olvasas", &["2025-tel", "2026-nyar"])?;
+    let gyorstar = TesztGyorstar::uj("1105-regi-olvasas-adat")?;
+    let kuka = TesztGyorstar::uj("1105-regi-olvasas-kuka")?;
+    let mut proba = Proba::indit(&gyoker.0, &gyorstar.0, &kuka.0, 2)?;
+    proba.var("a két kép", |p| p.lathato() == 2)?;
+    let tel = gyoker.0.join("2025-tel");
+    let regi_olvasas = |proba: &mut Proba| {
+        let lista = crate::albumlista::osszeallit(&[], 0);
+        let adatok = crate::albumok_olvasas::RejtettAdatok::default();
+        for eredmeny in [
+            crate::munkasok::Eredmeny::AlbumAdatIndexNelkul(lista),
+            crate::munkasok::Eredmeny::RejtettMappak(Ok(adatok)),
+        ] {
+            let ki = &proba.kezelo.eredmeny_ki;
+            ki.send(eredmeny).map_err(hibaszoveg)?;
+            proba.kezelo.utem(&proba.app);
+        }
+        Ok::<_, String>((proba.mappak(), proba.lathato()))
+    };
+    let csak_nyar = || (vec!["2026-nyar".to_owned()], 1);
+
+    proba.valaszd_a_mappat("2025-tel")?;
+    proba.fomenubol("menuFolderHide")?;
+    // az írás alatt, majd az átvétele után is
+    assert_eq!(regi_olvasas(&mut proba)?, csak_nyar());
+    proba.var("az elrejtés a lemezen", |_| {
+        std::fs::read_to_string(tel.join(".picasa.ini"))
+            .is_ok_and(|ini| ini.contains("Hidden Folders"))
+    })?;
+    proba.figyelo_korok();
+    assert_eq!(regi_olvasas(&mut proba)?, csak_nyar());
+    Ok(())
+}

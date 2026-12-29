@@ -56,9 +56,12 @@ impl AlbumokKezelo {
 
     pub(crate) fn szinkronizal(&self, app: &AppWindow) {
         self.lista_frissit(self.slint_elemek());
-        app.set_aktiv_album(SharedString::from(
-            self.aktiv_token.as_deref().unwrap_or(""),
-        ));
+        let aktiv = SharedString::from(self.aktiv_token.as_deref().unwrap_or(""));
+        if app.get_aktiv_album() != aktiv {
+            app.set_aktiv_album(aktiv);
+            // a főmenü címe és a leírás tétele az albumé vagy a mappáé (#1038)
+            crate::menusor_felulet::frissits(app);
+        }
         app.set_albumok_csukva(self.csukva);
         app.global::<KeptalcaAllapot>().set_van_sajat_album(
             self.albumlista

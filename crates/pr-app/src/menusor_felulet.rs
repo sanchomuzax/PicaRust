@@ -1,11 +1,5 @@
-//! A menüsor bekötése a főablakba (#350): a `menusor.rs` modellből felépíti a felület
-//! (`ui/menusor.slint`) paneljait, és a menüpontokat meg a `gyorsbill.rs` billentyűit ugyanarra
-//! a parancsra vezeti.
-//!
-//! Ami mögött ma nincs funkció, az a menüben tiltott, a billentyűje pedig nem csinál semmit.
-//! A képtárat módosító tételek többnyire még tiltottak. A helyi menük (`helyimenu_felulet.rs`,
-//! #357) tételei ugyanezen a parancselosztón mennek.
-use slint::{ComponentHandle, Model, ModelRc, VecModel};
+//! A menüsor a `menusor.rs` modellből épül, a menük és gyorsbillentyűk közös parancselosztójával (#350, #357).
+use slint::{ComponentHandle, ModelRc, VecModel};
 use std::rc::Rc;
 
 use crate::felulet::csoportos_szerkesztes_felulet::{self, jelek, CsoportosParancs};
@@ -23,6 +17,7 @@ use crate::{
     IdorendAllapot, MentesAllapot, MenuAllapot, NezetMenuAllapot, TarsitasAllapot,
 };
 pub(crate) use panelek::menu_sugo;
+#[cfg(test)]
 use panelek::menuk;
 pub use panelek::mnemonik_nelkul;
 
@@ -35,8 +30,12 @@ mod pipa;
 #[path = "menusor_allapot.rs"]
 mod allapot;
 use allapot::{billentyu_allapot, ProgramAllapot};
+#[path = "menusor_felulet_album.rs"]
+mod album;
 #[path = "menusor_fajl_vagolap.rs"]
 mod fajl_vagolap;
+pub(crate) use album::frissits;
+use album::{lenyitas_elott, menuk_frissen};
 
 /// A menüpontok és gyorsbillentyűk mögött ma végrehajtható műveletek.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -88,6 +87,8 @@ pub enum Parancs {
     Importalas,
     /// Eszközök > Kísérleti > Másodpéldányok kezelése… (#630).
     DuplikatumKezeles,
+    /// Eszközök > Kísérleti > Fájlok másodpéldányainak megjelenítése, Ctrl+F6 (#995).
+    MasodpeldanyKereses,
     LemezrolTorles,
     MentesMasolat(bool),
     /// Fájl > Mentés (#872): a szerkesztés az eredeti fájlba.
@@ -227,6 +228,7 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
         "folderMenuEditDescription" => Some(Parancs::MappaTulajdonsag(true)),
         "folderMenuMoveFolder" | "hierMenuMoveFolder" => Some(Parancs::MappaAthelyezes(true)),
         "menuToolsDedupManager" => Some(Parancs::DuplikatumKezeles),
+        "menuToolsDedup" => Some(Parancs::MasodpeldanyKereses),
         "menuViewProperties"
         | "menuPictureProperties"
         | "contextMenuProperties"
@@ -254,8 +256,7 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
     }
 }
 
-/// A menüsor tételének parancsa a mostani nézetben: albumban a törlés tétele kivesz az
-/// albumból, ahogy a `Delete` billentyű is (PicasaPy `activateDeleteCommand`, #990).
+/// A menüsor tételének parancsa. Albumban a törlés a `Delete` billentyű szerint vesz ki (#990).
 fn menusor_parancsa(azonosito: &str, album: bool) -> Option<Parancs> {
     if album && matches!(azonosito, "menuFileDelete" | "viewerMenuDelete") {
         return Some(Parancs::AlbumbolKivetel);
@@ -263,8 +264,7 @@ fn menusor_parancsa(azonosito: &str, album: bool) -> Option<Parancs> {
     tetel_parancsa(azonosito)
 }
 
-/// A Nézet ▸ Mappanézet tételének pipája és engedélye, ugyanabból az állapotból, amelyből a
-/// bal oldalsáv nézetmenüje rajzol; más tételnél nincs.
+/// A Nézet ▸ Mappanézet pipája és engedélye a bal oldalsáv nézetmenüjének állapotából.
 fn mappanezet_allapota(azonosito: &str, nezet: &NezetMenuAllapot) -> Option<(bool, bool)> {
     Some(match azonosito {
         "menuViewFlatFolderView" => (nezet.flat_pipa, true),
@@ -309,6 +309,7 @@ pub fn billentyu_parancsa(kotes: &Kotes) -> Option<Parancs> {
         }
         ParancsAzonosito::GorgetesAKonyvtarElejere => Some(Parancs::UgrasAKonyvtarElejere),
         ParancsAzonosito::GorgetesAzUtolsoMappahoz => Some(Parancs::UgrasAzUtolsoMappahoz),
+        ParancsAzonosito::MasodpeldanyKereses => Some(Parancs::MasodpeldanyKereses),
         _ => None,
     }
 }
@@ -340,11 +341,8 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
             .is_some_and(|(muvelet, cel)| allapot.mappa_menu.engedelyezett(muvelet, cel)),
         // a jobb kattintás kijelölése a következő ütemben érvényesül, ezért ott nem feltétel
         Parancs::UjMappaba(helyi) => {
-            if allapot.nezo_nyitva {
-                allapot.nezo_van_celkep
-            } else {
-                *helyi || allapot.van_kijeloles
-            }
+            allapot.nezo_van_celkep && allapot.nezo_nyitva
+                || (*helyi || allapot.van_kijeloles) && !allapot.nezo_nyitva
         }
         // A PicasaPy mappa nélkül is megnyitja a párbeszédet, majd mentéskor jelez hibát.
         Parancs::UjAlbum => true,
@@ -362,15 +360,17 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
         Parancs::Tulajdonsagok(_)
         | Parancs::IdobelyegBeallitas(_)
         | Parancs::DuplikatumKezeles
+        | Parancs::MasodpeldanyKereses
         | Parancs::Beallitasok
         | Parancs::PicasaAdatImport
         | Parancs::Importalas => true,
         // nézőben szürke, rácsban kijelölés kell, ahogy a PicasaPyban
-        Parancs::Hatterkep => !allapot.nezo_nyitva && allapot.van_kijeloles,
+        Parancs::Hatterkep => {
+            !allapot.nezo_nyitva && allapot.van_kijeloles && !allapot.hatterkep_fut
+        }
         Parancs::MappaAthelyezes(true) => allapot.helyi_mappa_athelyezheto,
         Parancs::MappaAthelyezes(false) => allapot.aktiv_mappa_athelyezheto,
-        // album-nézetben a PicasaPy az album leírását nyitja, az még nincs meg
-        Parancs::MappaTulajdonsag(false) => !allapot.album_nezet && allapot.mappak > 0,
+        Parancs::MappaTulajdonsag(false) => allapot.tulajdonsag_nyithato,
         Parancs::MappaTulajdonsag(true) => !allapot.nezo_nyitva,
         Parancs::VisszaAKonyvtarba => allapot.nezo_nyitva,
         Parancs::OsszesKijelolese | Parancs::KijelolesMegforditasa => {
@@ -479,6 +479,8 @@ pub fn elerheto(app: &AppWindow, azonosito: &str) -> bool {
 pub(crate) fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
     let allapot = ProgramAllapot::olvas(app);
     // a Ctrl+V a szürke menüpontnál is üzen: üres vágólapnál ez mondja meg, miért nincs mit
+    let athelyezes = app.global::<AthelyezesAllapot>();
+    let menu = app.global::<MenuAllapot>();
     if !engedelyezett(&parancs, &allapot) && !fajl_vagolap::uzen_a_billentyu(&parancs, &allapot) {
         return;
     }
@@ -487,16 +489,14 @@ pub(crate) fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
         Parancs::Talca(azonosito) => crate::keptalca::felulet::menu_parancs(app, &azonosito),
         Parancs::FajlVagolap(azonosito) => fajl_vagolap::parancs(app, azonosito),
         // az ablak módját a megnyitás állítja be: nyitott párbeszédnél a kérés hatástalan
-        Parancs::UjMappaba(_) => app
-            .global::<AthelyezesAllapot>()
-            .invoke_uj_mappa_kert(false),
-        Parancs::UjAlbum => app.global::<AthelyezesAllapot>().invoke_uj_mappa_kert(true),
-        Parancs::LemezrolTorles => app.global::<AthelyezesAllapot>().invoke_torles_kert(),
-        Parancs::MentesMasolat(m) => app.global::<MenuAllapot>().invoke_mentes_kerve(m),
+        Parancs::UjMappaba(_) => athelyezes.invoke_uj_mappa_kert(false),
+        Parancs::UjAlbum => athelyezes.invoke_uj_mappa_kert(true),
+        Parancs::LemezrolTorles => athelyezes.invoke_torles_kert(),
+        Parancs::MentesMasolat(m) => menu.invoke_mentes_kerve(m),
         Parancs::Mentes => app.global::<MentesAllapot>().invoke_kerve(),
         Parancs::Visszaallitas => app.global::<MentesAllapot>().invoke_vissza_kerve(),
-        Parancs::Atnevezes => app.global::<AthelyezesAllapot>().invoke_atnevezes_kert(),
-        Parancs::Exportalas => app.global::<AthelyezesAllapot>().invoke_export_kert(),
+        Parancs::Atnevezes => athelyezes.invoke_atnevezes_kert(),
+        Parancs::Exportalas => athelyezes.invoke_export_kert(),
         Parancs::VisszaAKonyvtarba => app.invoke_vissza(),
         Parancs::Gyujtemeny(azonosito) => app
             .global::<GyujtemenyAllapot>()
@@ -518,6 +518,14 @@ pub(crate) fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
         }
         Parancs::DuplikatumKezeles => {
             app.global::<DuplikatumAllapot>().invoke_nyitas_kerve();
+        }
+        // a PicasaPy-ban a menütétel és a Ctrl+F6 csak belép a másodpéldány-módba (1),
+        // ismételve sem lép ki belőle: a kilépés a keresősáv dolga
+        Parancs::MasodpeldanyKereses => {
+            let kereso = app.global::<KeresoAllapot>();
+            if !kereso.get_dupe_aktiv() {
+                kereso.invoke_opcio_nyomva(1);
+            }
         }
         Parancs::Beallitasok => {
             // a tárolt érték nyitáskor töltődik be, az elfogadás nem írja felül (#874)
@@ -553,19 +561,20 @@ pub(crate) fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
                     .map(|ut| ut.to_string_lossy().into_owned().into())
                     .unwrap_or_default()
             };
-            app.global::<AthelyezesAllapot>()
-                .invoke_mappa_athelyezes_kert(ut);
+            athelyezes.invoke_mappa_athelyezes_kert(ut);
         }
         Parancs::MappaTulajdonsag(helyi) => {
+            // albumnézetben a menüsor tétele az album azonosítóját adja át (#1038)
             let ut = if helyi {
                 app.global::<HelyiMenuAllapot>().get_mappa_ut()
+            } else if !app.get_aktiv_album().is_empty() {
+                app.get_aktiv_album()
             } else {
                 megnyitott_mappa(app)
                     .map(|ut| ut.to_string_lossy().into_owned().into())
                     .unwrap_or_default()
             };
-            app.global::<AthelyezesAllapot>()
-                .invoke_mappa_tulajdonsag_kert(ut);
+            athelyezes.invoke_mappa_tulajdonsag_kert(ut);
         }
         Parancs::IndexkepMeret(meret) => crate::indexkep_meret::valt(app, meret),
         Parancs::TarsitasValaszto => app.global::<TarsitasAllapot>().invoke_valaszto_kerve(),
@@ -573,13 +582,8 @@ pub(crate) fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
             app.global::<TarsitasAllapot>()
                 .invoke_program_kerve(program.into());
         }
-        Parancs::LemezenKereses(cel) => {
-            app.global::<MenuAllapot>()
-                .invoke_lemezen_kerve(cel.azonosito().into());
-        }
-        Parancs::Effektus(azonosito) => app
-            .global::<MenuAllapot>()
-            .invoke_effektus_kerve(azonosito.into()),
+        Parancs::LemezenKereses(cel) => menu.invoke_lemezen_kerve(cel.azonosito().into()),
+        Parancs::Effektus(azonosito) => menu.invoke_effektus_kerve(azonosito.into()),
         Parancs::SzovegMenu(parancs) => szovegmenu_felulet::vegrehajt(app, parancs),
         Parancs::MappaRendezes(mod_ertek, helyi) => {
             crate::felulet::mappa_rendezes_felulet::indit(app, mod_ertek, helyi);
@@ -613,11 +617,16 @@ fn billentyu_erkezett(app: &AppWindow, billentyu: &str, kilep: &dyn Fn()) {
         // A PicasaPy főmenüsorában az Alt+betű a gyorsbetűs főmenüt nyitja, nyitott menünél
         // átvált rá; tételt nem vált ki (azt a sima betű teszi, lent).
         let betu = betu.to_lowercase();
-        if let Some((index, _)) = menusor::fomenuk()
-            .iter()
-            .enumerate()
-            .find(|(_, tetel)| gyorsbetu(tetel.magyar).is_some_and(|gyors| gyors == betu))
-        {
+        let album = !app.get_aktiv_album().is_empty();
+        if let Some((index, _)) = menusor::fomenuk().iter().enumerate().find(|(_, tetel)| {
+            // albumnézetben a főmenü címe Album, gyorsbetűje a (#1038)
+            let felirat = if album && tetel.azonosito == "menuFolder" {
+                "&Album"
+            } else {
+                tetel.magyar
+            };
+            gyorsbetu(felirat).is_some_and(|gyors| gyors == betu)
+        }) {
             if let Ok(index) = i32::try_from(index) {
                 menu.invoke_nyisd(index);
             }
@@ -630,11 +639,16 @@ fn billentyu_erkezett(app: &AppWindow, billentyu: &str, kilep: &dyn Fn()) {
         } else if billentyu.chars().count() == 1 {
             let betu = billentyu.to_lowercase();
             if let Ok(index) = usize::try_from(menu.get_nyitott()) {
+                let album = !app.get_aktiv_album().is_empty();
                 if let Some(tetel) = menusor::fomenuk().get(index).and_then(|fomenu| {
-                    fomenu
-                        .gyerekek
-                        .iter()
-                        .find(|tetel| gyorsbetu(tetel.magyar).as_deref() == Some(&betu))
+                    fomenu.gyerekek.iter().find(|tetel| {
+                        let felirat = if album && tetel.azonosito == "menuFolderEditDescription" {
+                            "&Albumleírás szerkesztése..."
+                        } else {
+                            tetel.magyar
+                        };
+                        gyorsbetu(felirat).as_deref() == Some(&betu)
+                    })
                 }) {
                     if let Some(parancs) = tetel_parancsa(tetel.azonosito) {
                         let allapot = ProgramAllapot::olvas(app);
@@ -673,31 +687,6 @@ fn gyorsbetu(felirat: &str) -> Option<String> {
     None
 }
 
-fn paneleket_frissit(app: &AppWindow) {
-    let (_, panelek) = menuk(&ProgramAllapot::olvas(app));
-    app.global::<MenuAllapot>()
-        .set_panelek(ModelRc::new(VecModel::from(panelek)));
-}
-
-/// A vágólap háttérszálas eredménye után a nyitott menü engedélyeit frissíti. A sorok helyben
-/// változnak: a modell cseréje nyitott menü rajzolása közben leállítaná a programot (#988).
-pub(crate) fn frissits(app: &AppWindow) {
-    let (_, ujak) = menuk(&ProgramAllapot::olvas(app));
-    let regiek = app.global::<MenuAllapot>().get_panelek();
-    for (regi, uj) in regiek.iter().zip(ujak) {
-        sorokat_frissit(&regi.tetelek, &uj.tetelek);
-        sorokat_frissit(&regi.meres_tetelek, &uj.meres_tetelek);
-    }
-}
-
-fn sorokat_frissit(regiek: &ModelRc<crate::MenuTetel>, ujak: &ModelRc<crate::MenuTetel>) {
-    for (index, (regi, uj)) in regiek.iter().zip(ujak.iter()).enumerate() {
-        if regi.azonosito == uj.azonosito && regi != uj {
-            regiek.set_row_data(index, uj);
-        }
-    }
-}
-
 /// A menüsor bekötése a főablakba; a Kilépés az eseményhurkot állítja le.
 pub fn bekot(app: &AppWindow) {
     bekot_kilepessel(app, || {
@@ -710,16 +699,14 @@ pub fn bekot(app: &AppWindow) {
 /// A `bekot` a Kilépés műveletével együtt (a teszt ide a saját számlálóját adja).
 pub fn bekot_kilepessel(app: &AppWindow, kilep: impl Fn() + 'static) {
     let menu = app.global::<MenuAllapot>();
-    let (cimek, panelek) = menuk(&ProgramAllapot::olvas(app));
+    let (cimek, panelek) = menuk_frissen(app);
     menu.set_cimek(ModelRc::new(VecModel::from(cimek)));
     menu.set_panelek(ModelRc::new(VecModel::from(panelek)));
 
     // lenyitás előtt a tiltás és a pipa a mostani állapothoz igazodik
     let gyenge = app.as_weak();
     menu.on_frissites(move || {
-        if let Some(app) = gyenge.upgrade() {
-            paneleket_frissit(&app);
-        }
+        let _ = gyenge.upgrade().map(|app| lenyitas_elott(&app));
     });
     let gyenge = app.as_weak();
     menu.on_rendszer_vagolap_kerve(move || {
@@ -771,8 +758,7 @@ pub fn bekot_kilepessel(app: &AppWindow, kilep: impl Fn() + 'static) {
     szovegmenu_felulet::bekot(app);
 }
 
-/// A megnevezett főmenü lenyitása (a képernyőkép-mód `--menu` kapcsolója): azonosítóval
-/// (`menuView`) vagy a magyar feliratával (`Nézet`), a kis- és nagybetű nem számít.
+/// Főmenüt nyit azonosító (`menuView`) vagy magyar felirat (`Nézet`) alapján, kis- és nagybetűtől függetlenül.
 pub fn nyisd(app: &AppWindow, nev: &str) -> Result<(), String> {
     let keresett = nev.to_lowercase();
     let sorszam = menusor::fomenuk()
