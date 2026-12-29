@@ -585,6 +585,8 @@ fn a_figyelt_es_a_kizart_mappak_listaja_koveti_az_athelyezest() -> Eredmeny {
         pr_scan::scanlist::write_scan_list(&[], &[szoveg(&regi.join("titkos"))], &[]),
     )?;
 
+    crate::munkasok::figyelt_gyokerek::sirko_felvetele(&gyorstar, &szoveg(&regi.join("kivett")))?;
+
     // a figyelt mappa maga mozdul: a listában követi, tehát a képtáron belül marad
     assert!(!listakat_atir(&gyorstar, &gyoker, &regi, &belul));
     let figyelt =
@@ -592,6 +594,11 @@ fn a_figyelt_es_a_kizart_mappak_listaja_koveti_az_athelyezest() -> Eredmeny {
     assert_eq!(figyelt, [szoveg(&gyoker), szoveg(&belul)]);
     let lista = beallitas_tar::scanlista_beolvas(&gyorstar);
     assert_eq!(lista.excluded, [szoveg(&belul.join("titkos"))]);
+    assert_eq!(
+        crate::munkasok::figyelt_gyokerek::sirkovek(&gyorstar),
+        [szoveg(&belul.join("kivett"))],
+        "a kivett almappa az új helyén sem tér vissza (#1083)"
+    );
     // nem figyelt mappa a képtáron kívülre
     let albumom = gyoker.join("album");
     assert!(listakat_atir(&gyorstar, &gyoker, &albumom, &kivul));

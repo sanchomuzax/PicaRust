@@ -75,6 +75,14 @@ pub(super) fn ir(keres: Besorolas) -> Besorolva {
     let mut hiba = None;
     for mappa in keres.mappak {
         let ut = Path::new(&mappa);
+        let elrejt = keres.utana == Utana::Semmi
+            && keres.kategoria.as_deref() == Some(HIDDEN_FOLDERS_CATEGORY);
+        if elrejt && !ut.is_dir() {
+            // PicasaPy: a lecsatolt mappa szó nélkül elrejtve látszik, az ini a visszatértekor
+            // íródik (`set_folder_hidden(..., ini_pending=True)`)
+            sikertelen.push(mappa);
+            continue;
+        }
         // a leválasztott mappát nem hozzuk létre újra
         let eredmeny = match (ut.is_dir(), keres.kategoria.as_deref()) {
             (false, _) => Err(std::io::Error::from(std::io::ErrorKind::NotFound)),
@@ -221,6 +229,28 @@ mod tesztek {
             super::ujraprobalasi_varakozas(true),
             Duration::from_secs(60)
         );
+    }
+
+    /// PicasaPy: a lecsatolt mappa elrejtése szó nélkül függőben marad, más besorolása hibát ad.
+    #[test]
+    fn a_lecsatolt_mappa_elrejtese_csendben_fuggoben_marad_1083() {
+        let hianyzo = Path::new(env!("CARGO_MANIFEST_DIR")).join("nincs-ilyen-mappa-1083");
+        let mappak = vec![hianyzo.to_string_lossy().into_owned()];
+        let kerem = |kategoria: &str| {
+            super::ir(super::Besorolas {
+                mappak: mappak.clone(),
+                kategoria: Some(kategoria.to_owned()),
+                utana: super::Utana::Semmi,
+            })
+        };
+
+        let elrejtes = kerem(super::HIDDEN_FOLDERS_CATEGORY);
+        assert_eq!(elrejtes.sikertelen, mappak);
+        assert_eq!(elrejtes.hiba, None);
+        let gyujtemeny = kerem("Utazás");
+        assert_eq!(gyujtemeny.sikertelen, mappak);
+        assert!(gyujtemeny.hiba.is_some());
+        assert!(!hianyzo.exists());
     }
 
     #[test]
