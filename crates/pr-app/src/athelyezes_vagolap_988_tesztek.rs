@@ -283,6 +283,40 @@ fn a_reszben_bukott_beillesztes_megtartja_a_vagolapot() -> Eredmeny {
     Ok(())
 }
 
+/// PicasaPy `runPasteBatch` + `_urit_sikeres_beillesztes_utan`: névütközésnél kihagyott fájl
+/// után a köteg hiba nélkül zárul, ezért a saját vágólap kiürül.
+#[test]
+fn nevutkozesnel_kihagyas_utan_kiurul_a_vagolap() -> Eredmeny {
+    let mut k = kepernyo("988-kihagyas-urit")?;
+    ir(&k.cel.join("b.jpg"), b"cel-b")?;
+    k.proba
+        .kezelo
+        .talca_mappak_ujraolvasasa(std::slice::from_ref(&k.cel));
+    vagolapra(&mut k, "b.jpg", false)?;
+    let cel = k.cel.clone();
+    mappaba(&mut k, &cel)?;
+    ctrl_billentyu(&mut k, "v");
+    k.var("a beillesztés megerősítése megjelenik", |k| {
+        k.lap() == AthelyezesLap::Megerosites
+    })?;
+    k.valaszol(ATHELYEZES_GOMB);
+    k.var("a névütközésről kérdez", |k| {
+        k.lap() == AthelyezesLap::Utkozes
+    })?;
+    k.valaszol(KIHAGYAS_GOMB);
+    k.var("az összegzés megjelenik", |k| {
+        k.lap() == AthelyezesLap::Osszegzes
+    })?;
+    assert_eq!(
+        fs::read(cel.join("b.jpg")).map_err(|e| e.to_string())?,
+        b"cel-b",
+        "a kihagyott fájl érintetlen"
+    );
+    k.var("kihagyás után is kiürül a vágólap", |k| {
+        vagolap_db(k) == 0
+    })
+}
+
 #[test]
 fn masolasnal_a_halad_szovegei_masolasrol_szolnak() -> Eredmeny {
     let mut k = kepernyo("988-feliratok")?;
@@ -425,6 +459,185 @@ fn mappa_nelkuli_nezetben_a_beillesztes_mappat_ker() -> Eredmeny {
     assert_eq!(k.lap(), AthelyezesLap::Nincs);
     Ok(())
 }
+
+/// Albumnézetben a Beillesztés (menüből és Ctrl+V-vel is) fájlmásolás és megerősítő kérdés
+/// nélkül az album tagjává teszi a vágólapon lévő képeket (PicasaPy `pasteFilesFromClipboard`).
+#[test]
+fn beillesztes_albumba_tagga_teszi_a_kepet_masolas_es_kerdes_nelkul() -> Eredmeny {
+    let mut k = kepernyo("988-album-beillesztes")?;
+    let token = "alb988beillesztes0000000000000001";
+    let b = k.forras.join("b.jpg");
+    let c = k.forras.join("c.jpg");
+    let d = k.cel.join("d.jpg");
+    let cel_elotte = fs::read_dir(&k.cel)
+        .map_err(|e| e.to_string())?
+        .filter_map(Result::ok)
+        .map(|e| e.file_name())
+        .collect::<Vec<_>>();
+    // meglévő album, egyetlen tagja az `a 1.jpg`
+    ir(
+        &k.forras.join(".picasa.ini"),
+        format!(
+            "[.album:{token}]\r\nname=Nyaralás\r\ntoken={token}\r\n\
+             [a 1.jpg]\r\nstar=yes\r\ncaption=Tópart\r\nalbums={token}\r\n\
+             [c.jpg]\r\nstar=yes\r\n"
+        )
+        .as_bytes(),
+    )?;
+    {
+        let mut oldalsav = k.proba.kezelo.oldalsav_kezelo.borrow_mut();
+        k.proba
+            .app
+            .set_albumok(ModelRc::from(std::rc::Rc::clone(&oldalsav.albumok.lista)));
+        oldalsav
+            .albumok
+            .albumlista
+            .uj_ures_album(token.to_owned(), Some("Nyaralás".to_owned()));
+        oldalsav
+            .albumok
+            .albumlista
+            .tagokat_felvesz(token, &[k.forras.join("a 1.jpg")]);
+        oldalsav.szinkronizal(&k.proba.app);
+    }
+    k.utemek(2);
+    k.var("az album megjelenik az oldalsávon", |k| {
+        k.proba.app.get_albumok().iter().any(|a| a.token == token)
+    })?;
+
+    // Másolással felteszünk egy képet a forrásmappából
+    vagolapra(&mut k, "b.jpg", false)?;
+    // Megnyitjuk az albumot
+    k.proba.app.invoke_album_valasztva(token.into());
+    k.var("az album nézete megnyílt", |k| {
+        k.proba.app.get_aktiv_album() == token
+    })?;
+
+    // A Szerkesztés menüben a Beillesztés él
+    menubol(&mut k, "menuEditPaste")?;
+    k.var("a beillesztett kép az album tagja lesz", |k| {
+        k.proba
+            .kezelo
+            .allapot
+            .borrow()
+            .fotok
+            .iter()
+            .any(|f| f.ut == b)
+            && fs::read_to_string(k.forras.join(".picasa.ini"))
+                .is_ok_and(|ini| ini.contains("[b.jpg]") && ini.contains(token))
+    })?;
+    assert_eq!(k.lap(), AthelyezesLap::Nincs, "nincs megerősítő ablak");
+    k.var(
+        "a sikeres album-beillesztés kiüríti a vágólapot",
+        |k| vagolap_db(k) == 0,
+    )?;
+
+    // Kivágásnál (Ctrl+X) a célmappából származó kép az album tagja lesz, de a forrás megmarad!
+    k.proba
+        .app
+        .invoke_mappa_valasztva(k.mappasor(&k.cel)?.0 as i32);
+    k.utemek(2);
+    let d_pont = k.cella(&d)?;
+    k.kattint(d_pont, &[]);
+    ctrl_billentyu(&mut k, "x");
+    assert!(k
+        .proba
+        .app
+        .global::<AthelyezesAllapot>()
+        .get_fajl_vagolap_vagas());
+
+    k.proba.app.invoke_album_valasztva(token.into());
+    k.var("az album újra megnyílt", |k| {
+        k.proba.app.get_aktiv_album() == token
+    })?;
+    ctrl_billentyu(&mut k, "v");
+    k.var("a kivágott kép is az album tagja lesz", |k| {
+        k.proba
+            .kezelo
+            .allapot
+            .borrow()
+            .fotok
+            .iter()
+            .any(|f| f.ut == d)
+            && fs::read_to_string(k.cel.join(".picasa.ini")).is_ok_and(|ini| ini.contains(token))
+    })?;
+    assert!(d.is_file(), "albumban a Kivágás sem törli a forrásfájlt");
+    let cel_utana = fs::read_dir(&k.cel)
+        .map_err(|e| e.to_string())?
+        .filter_map(Result::ok)
+        .map(|e| e.file_name())
+        .collect::<Vec<_>>();
+    assert!(
+        cel_elotte.iter().all(|nev| cel_utana.contains(nev)),
+        "nem törlődött fájl a forrásból"
+    );
+
+    // Könyvtáron kívüli fájlnál üzen és nem ürít
+    let kivuli = k.tar.gyoker.join("kivuli.jpg");
+    ir(&kivuli, b"kivuli")?;
+    {
+        let felulet = k.proba.app.global::<AthelyezesAllapot>();
+        felulet.set_fajl_vagolap_utak(ModelRc::new(VecModel::from(vec![kivuli
+            .to_string_lossy()
+            .into_owned()
+            .into()])));
+        felulet.set_fajl_vagolap_vagas(false);
+    }
+    ctrl_billentyu(&mut k, "v");
+    k.var("könyvtáron kívüli fájlnál a hibasáv szól", |k| {
+        hibasav(k) == "Nincs beilleszthető fájl a vágólapon."
+    })?;
+    assert_eq!(
+        vagolap_db(&k),
+        1,
+        "sikertelen album-beillesztésnél a vágólap marad"
+    );
+    assert!(c.is_file());
+    Ok(())
+}
+
+/// Más írásmódú (pl. `.`/`..` vagy szimbolikus linken át adott), de azonos mappánál a
+/// Beillesztés menütétel szürke marad, ahogy a beillesztés sem csinál semmit.
+#[cfg(unix)]
+#[test]
+fn azonos_mappa_linken_es_eltero_irasmonddal_szurke_a_beillesztes() -> Eredmeny {
+    let mut k = kepernyo("988-szurke-link")?;
+    let cel = k.cel.clone();
+    mappaba(&mut k, &cel)?;
+    let link_mappa = k.tar.gyoker.join("cel-link");
+    std::os::unix::fs::symlink(&cel, &link_mappa).map_err(|e| e.to_string())?;
+
+    // 1. Lexikálisan eltérő írásmód (`./` és `..`), rendszer-vágólap nélkül
+    let eltero = cel.join(".").join("d.jpg");
+    {
+        let felulet = k.proba.app.global::<AthelyezesAllapot>();
+        felulet.set_fajl_vagolap_utak(ModelRc::new(VecModel::from(vec![eltero
+            .to_string_lossy()
+            .into_owned()
+            .into()])));
+        felulet.set_fajl_vagolap_vagas(false);
+    }
+    menu_nyit(&mut k)?;
+    menu_allapotra_var(&mut k, "menuEditPaste", true)?;
+    k.proba.app.global::<crate::MenuAllapot>().invoke_zarj();
+    k.utemek(2);
+
+    // 2. Szimbolikus linken át adott útvonal, a háttérben feloldva
+    let linken_at = link_mappa.join("d.jpg");
+    {
+        let felulet = k.proba.app.global::<AthelyezesAllapot>();
+        felulet.set_fajl_vagolap_utak(ModelRc::new(VecModel::from(vec![linken_at
+            .to_string_lossy()
+            .into_owned()
+            .into()])));
+    }
+    menu_nyit(&mut k)?;
+    menu_allapotra_var(&mut k, "menuEditPaste", true)?;
+    Ok(())
+}
+
+#[cfg(unix)]
+#[path = "athelyezes_vagolap_halad_988_tesztek.rs"]
+mod halad;
 
 #[cfg(unix)]
 #[path = "athelyezes_rendszer_vagolap_988_tesztek.rs"]

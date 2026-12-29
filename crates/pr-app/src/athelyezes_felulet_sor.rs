@@ -8,6 +8,7 @@ use std::path::PathBuf;
 
 use slint::ComponentHandle;
 
+use super::super::racs_felulet::vagolap::fajlmuvelet_keres;
 use super::super::racs_felulet::FeluletiEsemeny;
 use super::mappa_felulet::jelzi;
 use super::Szakasz;
@@ -139,15 +140,8 @@ impl super::super::Kezelo {
                 self.uj_mappaba_utak(app, album, utak, felvetel, celmappa)
             }
             E::ImportalasKerelem => self.importalas.nyitas(app),
-            E::FajlmuveletKerelem(_) => {
-                let cel = crate::lemezen_megkeres_felulet::megnyitott_mappa(app).filter(|m| {
-                    let a = self.allapot.borrow();
-                    !a.szurt()
-                        || a.mappa_index_ut(&m.to_string_lossy())
-                            .is_some_and(|i| a.fejlec_db(i) > 0)
-                });
-                self.athelyezes.vagolap_beillesztes(app, cel);
-            }
+            // a sorból induló beillesztés ugyanazt az utat járja, mint a közvetlen (#988)
+            E::FajlmuveletKerelem(kod) => fajlmuvelet_keres(self, app, kod),
             E::TalcaUjAlbumUtak(kepek, cel) => {
                 self.uj_mappaba_utak(app, true, Vec::new(), None, cel);
                 self.athelyezes.uj_album_kepei(kepek);

@@ -10,7 +10,7 @@ use std::time::Instant;
 
 use slint::{ComponentHandle, SharedString};
 
-use crate::athelyezes::{self, Muveletek};
+use crate::athelyezes;
 use crate::fajlmuveletek::{
     osszegzes, FajlmuveletBemenet, FajlmuveletFolyamat, InditasMod, KotegEredmeny, MuveletFajta,
     ParbeszedAllapot, UtSzabaly, UtkozesHazirend, VegrehajtasiTerv,
@@ -148,8 +148,8 @@ enum Szakasz {
     },
     /// Összegzés vagy hiba, az OK-ra vár.
     Lezaras,
-    /// A rendszer vágólapjának olvasása a beillesztés előtt, a nyitott mappával (#988).
-    VagolapOlvasas(Receiver<Option<Fajlok>>, Option<PathBuf>),
+    /// A rendszer vágólapjának olvasása a beillesztés előtt, a célponttal (#988).
+    VagolapOlvasas(Receiver<Option<Fajlok>>, vagolap::BeillesztesCel),
     /// Egy mappa áthelyezése (#937); az üzenetei a `mappa_uzenetek` csatornán jönnek.
     MappaAthelyezes,
     /// A Mappa tulajdonságai ablak (#968) a nyitástól a mentés végéig.
@@ -219,6 +219,9 @@ pub(super) struct AthelyezesKezelo {
     /// Az áthelyezés ellen védett mappák lekérdezése.
     vedett_betoltes: Option<Receiver<crate::athelyezes::mappa::vedett::Vedett>>,
     pub(super) irok: crate::mappa_muveletek::IroSzalak, // a kilépés megvárja (#942)
+    album_beillesztes_keres: Option<(String, Vec<PathBuf>)>,
+    #[cfg(test)]
+    pub(super) masolas_teszt_muveletek: Option<athelyezes::Muveletek>,
 }
 impl Drop for AthelyezesKezelo {
     /// Kilépéskor a folyamatban lévő áthelyezés és háttérkép befejeződik, nem szakad félbe.
@@ -268,16 +271,7 @@ impl AthelyezesKezelo {
         self.export_nyitas_utem(app);
         self.rendszer_vagolap.kozzetesz(app);
         if let Some(eredmeny) = self.rendszer_vagolap.menu_olvasast_felvesz() {
-            let olvasva = eredmeny.is_some();
-            let utak = eredmeny
-                .unwrap_or_default()
-                .0
-                .into_iter()
-                .map(|ut| ut.to_string_lossy().into_owned().into())
-                .collect::<Vec<slint::SharedString>>();
-            let allapot = app.global::<AthelyezesAllapot>();
-            allapot.set_rendszer_vagolap_olvasva(olvasva);
-            allapot.set_rendszer_vagolap_utak(slint::ModelRc::new(slint::VecModel::from(utak)));
+            vagolap::menu_vagolap_alkalmaz(app, eredmeny);
             crate::menusor_felulet::frissits(app);
         }
         let mut uj_album = None;
@@ -455,6 +449,7 @@ impl AthelyezesKezelo {
             let _ = szal.join();
         }
         let cel = terv.celmappa.clone();
+        let muveletek = vagolap::futo_muveletek(self);
         let (ki, be) = mpsc::channel();
         self.szal = Some(std::thread::spawn(move || {
             // a méreteket mozgatás előtt kell megmérni (a PicasaPy utána méri, ezért nem ír sebességet)
@@ -465,7 +460,7 @@ impl AthelyezesKezelo {
                 .collect();
             let kezdet = Instant::now();
             let mut bajt = 0_u64;
-            let eredmeny = athelyezes::vegrehajt(&terv, &Muveletek::valodi(), &mut |kesz, ossz| {
+            let eredmeny = athelyezes::vegrehajt(&terv, &muveletek, &mut |kesz, ossz| {
                 bajt += meretek.get(kesz.saturating_sub(1)).copied().unwrap_or(0);
                 let eltelt = kezdet.elapsed().as_secs_f64();
                 let sebesseg = if eltelt > 0.0 {

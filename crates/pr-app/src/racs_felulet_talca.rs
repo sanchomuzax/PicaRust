@@ -34,7 +34,7 @@ impl Kezelo {
             TalcaEsemeny::UjAlbumKepekkel(utak) => self.talca_uj_album_kepekkel(app, utak),
             TalcaEsemeny::KepmenuUjAlbum => self.kepmenu_uj_album(app),
             TalcaEsemeny::Athelyezes(utak, cel) => self.athelyezes.kerelem(utak, cel),
-            TalcaEsemeny::AlbumKesz(token, utak, eredmeny) => {
+            TalcaEsemeny::AlbumKesz(token, utak, eredmeny, vagolaprol) => {
                 self.varakozo_iras_kesz();
                 if let Err(hiba) = eredmeny {
                     talca_hiba(app, "Albumhoz adás sikertelen", &hiba);
@@ -42,11 +42,21 @@ impl Kezelo {
                     self.talca_mappak_ujraolvasasa(&utak);
                     return;
                 }
-                {
+                let nezet = {
                     let mut oldalsav = self.oldalsav_kezelo.borrow_mut();
                     oldalsav.albumok.albumlista.tagokat_felvesz(&token, &utak);
+                    oldalsav.szinkronizal(app);
+                    oldalsav.albumok.nezet()
+                };
+                if let Some(nezet) = nezet {
+                    if app.get_aktiv_album().as_str() == token {
+                        self.album_nezetet_frissit(app, &nezet);
+                    }
                 }
-                self.oldalsav_kezelo.borrow().szinkronizal(app);
+                if vagolaprol {
+                    self.athelyezes
+                        .urites_sikeres_album_beillesztes_utan(app, &utak);
+                }
                 self.talca_mappak_ujraolvasasa(&utak);
             }
             TalcaEsemeny::AlbumbolKiveve(token, utak, eredmeny) => {
@@ -136,6 +146,21 @@ impl Kezelo {
 
     /// „Albumhoz adás” és az albumsorra ejtés: a képek a megadott albumba, háttérszálon.
     pub(in crate::felulet) fn talca_albumhoz(&mut self, token: String, utak: Vec<PathBuf>) -> bool {
+        self.talca_albumhoz_belso(token, utak, false)
+    }
+
+    /// Beillesztés saját albumba a vágólapról (#988).
+    pub(crate) fn talca_albumhoz_vagolapbol(&mut self, token: String, utak: Vec<PathBuf>) {
+        self.talca_albumhoz_belso(token, utak, true);
+    }
+
+    /// Igaz, ha az írás elindult.
+    fn talca_albumhoz_belso(
+        &mut self,
+        token: String,
+        utak: Vec<PathBuf>,
+        vagolaprol: bool,
+    ) -> bool {
         if utak.is_empty() {
             return false;
         }
@@ -160,7 +185,7 @@ impl Kezelo {
         self.athelyezes.irok.sorban(move || {
             let eredmeny = album::albumhoz_ad(&utak, &token, index_ut.as_deref(), &tag_mappak);
             let _ = ki.send(FeluletiEsemeny::Talca(TalcaEsemeny::AlbumKesz(
-                token, utak, eredmeny,
+                token, utak, eredmeny, vagolaprol,
             )));
         });
         true
