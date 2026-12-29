@@ -63,7 +63,8 @@ impl SerultFigyelo {
             ablak.set_serult_nevek(modell);
         }
         if nyitva == 0 {
-            ablak.set_nyitas(ablak.get_nyitas().wrapping_add(1));
+            ablak.set_fokusz(0);
+            ablak.set_kihagy(false);
             ablak.set_ablak(SERULT_ABLAK);
         }
     }

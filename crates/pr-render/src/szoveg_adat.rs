@@ -4,6 +4,36 @@
 pub const VALASZTHATO_BETUTIPUSOK: &[&str] =
     &["Arial", "Liberation Sans", "DejaVu Sans", "Open Sans"];
 
+/// A betűméret-választó 16 értéke a PicasaPy szerint (#2287). Az ini-be írt
+/// szám a választott érték 360-ad része, százalék nincs.
+pub const VALASZTHATO_BETUMERETEK: [u32; 16] = [
+    8, 10, 12, 14, 16, 18, 20, 22, 26, 30, 36, 48, 60, 72, 84, 96,
+];
+
+/// Az alapérték a listából: 12.
+pub const ALAP_BETUMERET: u32 = 12;
+
+/// A lista értékéből az ini-be írandó szám.
+#[must_use]
+pub fn tarolt_betumeret(ertek: u32) -> f64 {
+    f64::from(ertek) / 360.0
+}
+
+/// A tárolt számból a legközelebbi listaérték. A kézzel méretezett felirat
+/// nem listaértéket ad, a választó akkor is a legközelebbi értéket mutatja.
+#[must_use]
+pub fn betumeret_taroltbol(tarolt: f64) -> u32 {
+    let nyers = tarolt * 360.0;
+    VALASZTHATO_BETUMERETEK
+        .into_iter()
+        .min_by(|a, b| {
+            (f64::from(*a) - nyers)
+                .abs()
+                .total_cmp(&(f64::from(*b) - nyers).abs())
+        })
+        .unwrap_or(ALAP_BETUMERET)
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct SzovegBlokk {
     pub tartalom: String,
@@ -32,7 +62,7 @@ impl SzovegBlokk {
             betutipus: VALASZTHATO_BETUTIPUSOK[0].to_owned(),
             x,
             y,
-            meret: 12.0 / 360.0,
+            meret: tarolt_betumeret(ALAP_BETUMERET),
             forgatas: 0.0,
             kitolto_argb: 0xffff_ffff,
             korvonal_argb: 0xff00_0000,
@@ -303,7 +333,8 @@ pub fn sorosit(blokkok: &[SzovegBlokk]) -> String {
 #[cfg(test)]
 mod tesztek {
     use super::{
-        aktiv_ertelmezese, ertelmez, sorosit, SzovegBlokk, SzovegErtek, SzovegPiszkozat,
+        aktiv_ertelmezese, betumeret_taroltbol, ertelmez, sorosit, tarolt_betumeret, SzovegBlokk,
+        SzovegErtek, SzovegPiszkozat, ALAP_BETUMERET, VALASZTHATO_BETUMERETEK,
         VALASZTHATO_BETUTIPUSOK,
     };
 
@@ -407,5 +438,81 @@ mod tesztek {
         assert_eq!(blokk.igazitas(), 2);
         assert_eq!(blokk.jelzok & 0x4000, 0x4000);
         assert_eq!(blokk.elrendezes & 0xffff_0000, 0x1234_0000);
+    }
+
+    /// A PicasaPy betűméret-próbái (#2287) szerint: a 16 érték, az
+    /// alapérték a listában, a tárolt szám az érték 360-ad része, és az
+    /// oda-vissza átváltás a lista minden értékére.
+    #[test]
+    fn a_betumeret_lista_es_az_atvaltas_a_picasapy_szerint() {
+        assert_eq!(
+            VALASZTHATO_BETUMERETEK,
+            [8, 10, 12, 14, 16, 18, 20, 22, 26, 30, 36, 48, 60, 72, 84, 96]
+        );
+        assert!(VALASZTHATO_BETUMERETEK.contains(&ALAP_BETUMERET));
+        assert_eq!(ALAP_BETUMERET, 12);
+        for (ertek, tarolt) in [
+            (8, 0.022222),
+            (12, 0.033333),
+            (22, 0.061111),
+            (26, 0.072222),
+            (36, 0.1),
+            (96, 0.266667),
+        ] {
+            assert!(
+                (tarolt_betumeret(ertek) - tarolt).abs() < 0.0000005,
+                "{ertek}: {}",
+                tarolt_betumeret(ertek)
+            );
+        }
+        for ertek in VALASZTHATO_BETUMERETEK {
+            assert_eq!(betumeret_taroltbol(tarolt_betumeret(ertek)), ertek);
+        }
+        // a három valódi export tárolt értéke listaértéket ad vissza
+        for (tarolt, vart) in [(0.033333, 12), (0.061111, 22), (0.072222, 26)] {
+            assert_eq!(betumeret_taroltbol(tarolt), vart);
+        }
+        // a kézzel méretezett érték a legközelebbi listaértéket adja
+        assert_eq!(betumeret_taroltbol(0.051884), 18);
+        assert_eq!(betumeret_taroltbol(0.112358), 36);
+        assert_eq!(
+            SzovegBlokk::uj("A".to_owned(), 0.0, 0.0).meret,
+            tarolt_betumeret(ALAP_BETUMERET)
+        );
+    }
+
+    /// A PicasaPy szövegstílus-próbái (#2271) szerint az alap súly 400,
+    /// nem félkövér, a félkövér 700, és a megadott körvonalvastagság a
+    /// kiírt sorban marad, a nulla nulla marad.
+    #[test]
+    fn az_alap_suly_nem_felkover_es_a_korvonalvastagsag_megmarad() {
+        let mut blokk = SzovegBlokk::uj("proba".to_owned(), 0.5, 0.5);
+        assert_eq!(blokk.suly, 400);
+        assert!(!blokk.felkover());
+        assert_eq!(blokk.korvonal_vastagsag, 0.0);
+        blokk.stilus_beallitasa(true, false, false, 0, false);
+        assert_eq!(blokk.suly, 700);
+        assert!(blokk.felkover());
+        let vissza = ertelmez(&sorosit(std::slice::from_ref(&blokk))).unwrap_or_default();
+        assert_eq!(vissza.len(), 1);
+        assert_eq!(vissza[0].suly, 700);
+        blokk.stilus_beallitasa(false, false, false, 0, false);
+        assert_eq!(blokk.suly, 400);
+
+        let sor = |vastagsag: f64| {
+            let mut blokk = SzovegBlokk::uj("proba".to_owned(), 0.5, 0.5);
+            blokk.korvonal_vastagsag = vastagsag;
+            sorosit(std::slice::from_ref(&blokk))
+        };
+        assert!(sor(0.25).contains(",0.250000,"), "{}", sor(0.25));
+        assert!(sor(0.5).contains(",0.500000,"), "{}", sor(0.5));
+        assert!(sor(0.0).contains(",0.000000,"), "{}", sor(0.0));
+        assert_ne!(sor(0.25), sor(0.5));
+        for vastagsag in [0.0, 0.25, 0.5, 1.0] {
+            let vissza = ertelmez(&sor(vastagsag)).unwrap_or_default();
+            assert_eq!(vissza.len(), 1);
+            assert_eq!(vissza[0].korvonal_vastagsag, vastagsag);
+            assert_eq!(vissza[0].suly, 400);
+        }
     }
 }

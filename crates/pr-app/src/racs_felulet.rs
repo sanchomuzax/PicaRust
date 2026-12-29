@@ -10,11 +10,11 @@ use std::time::Instant;
 use slint::{ComponentHandle, Model, ModelRc};
 
 use crate::beallitas::{MAX_BELYEGMERET, MIN_BELYEGMERET};
+use crate::beallitas_tar::tarolt_cella_meret;
 use crate::elrendezes;
 use crate::kijeloles::CsoportTartomany;
 use crate::racsmodell::{Allapot, RacsModell};
 use crate::AppWindow;
-use crate::{beallitas_tar::tarolt_cella_meret, mappalista_nezet::TaroltErtek};
 
 use super::{mappa_rendezes_felulet as rendezes, rejtett_kepek_felulet as rejtett};
 use super::{munkasok, Kezelo};
@@ -157,6 +157,8 @@ pub(super) fn bekot_nezet_menu(
         if crate::belyegfelirat::MODOK.contains(&mod_ertek) {
             oldalsav.borrow_mut().felirat_mod_felhasznaloi_valtas = true;
             let _ = felirat_ki.send(FeluletiEsemeny::BelyegfeliratMod(mod_ertek.to_owned()));
+        } else if super::mappasorrend::rendezo_tetel(azonosito) {
+            let _ = felirat_ki.send(FeluletiEsemeny::BelyegfeliratMod(azonosito.into()));
         } else if azonosito == "menuViewHidden" {
             let _ = felirat_ki.send(FeluletiEsemeny::RejtettKepekKapcsolo);
         } else {
@@ -404,9 +406,7 @@ impl Kezelo {
                         self.kep_kattintasa(app, id, false, false);
                     }
                 }
-                FeluletiEsemeny::BelyegfeliratMod(mod_ertek) => {
-                    self.belyegfelirat_mod_beallit(app, &mod_ertek, true);
-                }
+                FeluletiEsemeny::BelyegfeliratMod(ertek) => self.felirat_vagy_rendezes(app, &ertek),
                 FeluletiEsemeny::MindenKijeloles => self.minden_kijeloles(app),
                 FeluletiEsemeny::KijelolesMegforditasa => self.kijeloles_megforditasa(app),
                 FeluletiEsemeny::KijelolesTorlese => {
@@ -687,23 +687,6 @@ impl Kezelo {
             self.valassz_mappat_gorgetes_nelkul(app, mappa);
         }
         self.kijeloles_frissites(app);
-    }
-
-    fn belyegfelirat_mod_beallit(&mut self, app: &AppWindow, mod_ertek: &str, mentes: bool) {
-        if !self.allapot.borrow_mut().felirat_mod_beallit(mod_ertek) {
-            return;
-        }
-        app.set_belyegfelirat_mod(mod_ertek.into());
-        app.set_racs_sor_magassag(self.allapot.borrow().sor_magassag());
-        self.modell.ujraepit();
-        if mentes {
-            if let Some(iro) = &self.oldalsav_kezelo.borrow().iro {
-                iro.ment(vec![(
-                    crate::belyegfelirat::BEALLITAS_KULCS,
-                    TaroltErtek::Szoveg(mod_ertek.to_owned()),
-                )]);
-            }
-        }
     }
 
     fn aktiv_mappa_index(&self, app: &AppWindow) -> Option<usize> {

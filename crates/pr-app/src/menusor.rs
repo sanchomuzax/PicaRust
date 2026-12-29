@@ -172,6 +172,7 @@ pub const MUKODO_TETELEK: &[&str] = &[
     "menuFolderSortByDate",
     "menuFolderSortByName",
     "menuFolderSortBySize",
+    "menuFolderSortByChanged",
     "menuFolderSortReverse",
     "menuFolderHide",
     "menuFolderShow",

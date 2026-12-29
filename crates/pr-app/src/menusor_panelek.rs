@@ -58,7 +58,7 @@ fn menusor_eleme(
     let elvalaszto = tetel.fajta == Fajta::Elvalaszto;
     let mukodik = menusor_parancsa(tetel.azonosito, allapot.album_nezet).is_some_and(|parancs| {
         engedelyezett(&parancs, allapot)
-            && (parancs != Parancs::AlbumbolKivetel || allapot.van_kijeloles)
+            && (parancs != Parancs::AlbumbolKivetel || allapot.nezo_nyitva || allapot.van_kijeloles)
     });
     MenuTetel {
         azonosito: tetel.azonosito.into(),

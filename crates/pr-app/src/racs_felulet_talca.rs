@@ -165,6 +165,17 @@ impl Kezelo {
     /// A kivett képek azonnal eltűnnek az album sorából és a nyitott album rácsából.
     fn albumbol_kiveve(&mut self, app: &AppWindow, token: &str, utak: &[PathBuf]) {
         if token == "]star" {
+            // a rács csillagjele is azonnal lekerül, nem csak a csillagozottak sora fogy
+            let mut sorok = Vec::new();
+            {
+                let mut allapot = self.allapot.borrow_mut();
+                for ut in utak {
+                    if allapot.csillag_e(ut) {
+                        sorok.extend(allapot.csillag_kapcsol(ut));
+                    }
+                }
+            }
+            let _ = self.felulet_ki.send(FeluletiEsemeny::SorokValtoztak(sorok));
             let levett = utak.iter().map(|ut| (ut.clone(), false)).collect();
             self.csillag_valtozott(app, &levett);
             return;

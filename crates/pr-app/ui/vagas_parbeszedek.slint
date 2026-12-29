@@ -3,7 +3,7 @@
 // offscreen képeiből valók (referencia/picasapy-szerkeszto, vagas-egyeni-*).
 import { VagasAllapot } from "vagas.slint";
 import { Gomb } from "parbeszed-elemek.slint";
-import { MegerositoAblak, FigyelmeztetoAllapot } from "figyelmezteto.slint";
+import { MegerositoAblak } from "figyelmezteto.slint";
 
 // Egysoros mező a Fusion-stílus keretével (a Társítás és az Új mappa mezőjével azonos színek).
 component Mezo inherits Rectangle {
@@ -71,8 +71,6 @@ component Felvetel inherits Rectangle {
         }
     }
     init => { szelesseg.fokusz(); }
-    property <bool> takarva: FigyelmeztetoAllapot.ablak != 0;
-    changed takarva => { if (!self.takarva) { szelesseg.fokusz(); } }
 
     // a párbeszéd üres részére kattintás nem jut a háttérhez
     TouchArea { }
@@ -181,10 +179,6 @@ export component VagasParbeszedReteg inherits Rectangle {
     if VagasAllapot.parbeszed == 2: MegerositoAblak {
         x: round((root.width - self.width) / 2 / 1px) * 1px;
         y: round((root.height - self.height) / 2 / 1px) * 1px;
-        // a fölé nyílt figyelmeztetés bezárása után a billentyűk visszajönnek. Csak itt: a
-        // bezáródó figyelmeztetés maga nem veheti vissza a fókuszt
-        property <bool> takarva: FigyelmeztetoAllapot.ablak != 0;
-        changed takarva => { if (!self.takarva) { self.focus(); } }
         ablak-magassag: root.height;
         sorok: ["Törli ezt az egyéni méretarányt?"];
         igen => { VagasAllapot.egyeni-torol(VagasAllapot.arany-index, self.kihagy); }
