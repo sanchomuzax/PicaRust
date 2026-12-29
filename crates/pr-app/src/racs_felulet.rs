@@ -499,9 +499,23 @@ impl Kezelo {
                 | FeluletiEsemeny::AtnevezesKerelemUtak(_)
                 | FeluletiEsemeny::ExportalasKerelemUtak(_)
                 | FeluletiEsemeny::UjMappabaUtak(..)
-                | FeluletiEsemeny::TalcaUjAlbumUtak(..)) => {
+                | FeluletiEsemeny::TalcaUjAlbumUtak(..)
+                | FeluletiEsemeny::KepmenuUjAlbumUtak(..)
+                | FeluletiEsemeny::CsillagozasKerelem(..)
+                | FeluletiEsemeny::CsoportosKerelem(..)
+                | FeluletiEsemeny::TalcaCsillagUtak(_)
+                | FeluletiEsemeny::AlbumhozAdUtak(..)
+                | FeluletiEsemeny::AlbumbolKivetelKerelem(..)
+                | FeluletiEsemeny::AlbumbolKivetelUtak(..)
+                | FeluletiEsemeny::HatterkepKerelemUt(_)) => {
                     self.varakozo_indit(app, esemeny);
                 }
+                FeluletiEsemeny::SorbanAlltAlbumbolKivesz(token, utak) => {
+                    if !self.albumbol(token, utak) {
+                        self.varakozo_iras_kesz();
+                    }
+                }
+                FeluletiEsemeny::SorbanAlltIrasKesz => self.varakozo_iras_kesz(),
                 FeluletiEsemeny::SorbanAlltTorlesKesz => self.varakozo_torles_kesz(),
                 FeluletiEsemeny::SorbanAlltTorlesVissza(utak) => {
                     self.sorban_allt_torles_vissza(app, utak)

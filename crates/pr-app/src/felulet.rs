@@ -353,6 +353,9 @@ impl Kezelo {
 
     pub(crate) fn utem(&mut self, app: &AppWindow) {
         self.elso_inditas_utem(app);
+        // a kattintás sorszáma a látott listára szól: előbb hajtódik végre, mint hogy a háttér
+        // eredménye átrendezné a mappákat és a képeket (#1105)
+        self.feluleti_esemenyek(app);
         self.eredmenyek(app);
         self.importalas.utem(app);
         self.feluleti_esemenyek(app);
@@ -401,7 +404,7 @@ impl Kezelo {
         self.talca_mappak_ujraolvasasa(&felbemaradt);
         self.racs_utem(app);
         self.gyorsnezo_utem(app);
-        crate::keptalca::felulet::csillag_allapot(app);
+        crate::keptalca::felulet::utem(app);
         self.serult.utem(app);
         // a rácsütem után: az átméretezés igazítása ne írja felül a fejléchez görgetést (#735)
         let (allapot, betoltes_kesz) = (Rc::clone(&self.allapot), self.kesz_az_indulas());
@@ -630,7 +633,7 @@ impl Kezelo {
                 self.oldalsav_kezelo
                     .borrow_mut()
                     .indulo_mappak_ha_nincs_adat(app, &teendok.mappak);
-                // a tárolt legutóbbi változtatások módja induláskor is rendez (#1066)
+                // a rács induláskor is a mappalista rendezését követi (#1112)
                 let mut indulo_mappak = teendok.mappak;
                 self.mappak_racsrendben(&mut indulo_mappak);
                 uj_mappak.extend(indulo_mappak);
@@ -638,6 +641,7 @@ impl Kezelo {
             Eredmeny::Valtozasok { valtozasok, mappak } => {
                 self.valtozasok_erkeztek(app, valtozasok, mappak);
             }
+            Eredmeny::MappaDatumok(sorok) => self.mappadatumok_erkeztek(app, &sorok),
             Eredmeny::AktivMappaEltunt(ut) => {
                 self.oldalsav_kezelo
                     .borrow_mut()

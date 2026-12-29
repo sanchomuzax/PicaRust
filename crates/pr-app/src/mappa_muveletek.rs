@@ -4,7 +4,7 @@
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
 
 use pr_scan::mappakezelo::{set_scan_state, ScanAllapot};
@@ -13,7 +13,7 @@ use pr_scan::Valtozasok;
 
 use crate::beallitas_tar::{figyelt_gyokerek_beolvas, SCANLIST_FAJL};
 use crate::munkasok::figyelt_gyokerek::{
-    befoglalo_gyokerek, feloldott_kizarasok, feloldott_utvonal,
+    feloldott_utvonal, lathatosagi_listak, sirko_felvetele, sirkovek, sirkovek_visszaallitasa,
 };
 use crate::munkasok::Mappa;
 
@@ -157,32 +157,48 @@ pub(crate) enum MappaEsemeny {
 }
 
 /// A rövid beállításíró szálak: eldobáskor (kilépéskor) befejezik az írást.
-#[derive(Default)]
-pub(crate) struct IroSzalak(Vec<JoinHandle<()>>);
+#[derive(Clone, Default)]
+pub(crate) struct IroSzalak(Arc<Mutex<Vec<JoinHandle<()>>>>);
 
 impl IroSzalak {
     pub(crate) fn felvesz(&mut self, szal: JoinHandle<()>) {
-        self.0.retain(|iro| !iro.is_finished());
-        self.0.push(szal);
+        let mut g = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        g.retain(|iro| !iro.is_finished());
+        g.push(szal);
     }
 
     /// Az írás a korábban indítottak befejezése után, a kérések sorrendjében fut.
     pub(crate) fn sorban(&mut self, iras: impl FnOnce() + Send + 'static) {
-        let korabbiak = std::mem::take(&mut self.0);
-        self.0.push(std::thread::spawn(move || {
+        let mut g = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let korabbiak = std::mem::take(&mut *g);
+        g.push(std::thread::spawn(move || {
             for szal in korabbiak {
                 let _ = szal.join();
             }
             iras();
         }));
     }
+
+    /// Megvárja a már elindított írószálak végét (a hívó szálon fut, zárat nem tartva).
+    pub(crate) fn bevar(&self) {
+        loop {
+            let szalak = {
+                let mut g = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+                std::mem::take(&mut *g)
+            };
+            if szalak.is_empty() {
+                return;
+            }
+            for szal in szalak {
+                let _ = szal.join();
+            }
+        }
+    }
 }
 
 impl Drop for IroSzalak {
     fn drop(&mut self) {
-        for szal in self.0.drain(..) {
-            let _ = szal.join();
-        }
+        self.bevar();
     }
 }
 
@@ -203,7 +219,8 @@ fn figyelt_lista_olvashato(gyorstar: &Path) -> Result<(), String> {
 }
 
 /// A mappát kiveszi a programból: a lemezen a képek érintetlenek. A figyelt mappák közül
-/// kikerül, ami alatta van, a bejárási listán pedig kizárt lesz. Háttérszálon hívandó.
+/// kikerül, a bejárási listán kizárt lesz, és sírkövet kap, így a külön figyelt almappája sem
+/// tér vissza a következő frissítéskor (PicasaPy `removeFolder`, #1083). Háttérszálon hívandó.
 pub(crate) fn eltavolitas_mentese(
     gyorstar: &Path,
     gyoker: &Path,
@@ -234,14 +251,33 @@ pub(crate) fn eltavolitas_mentese(
         .cloned()
         .collect();
 
+    let regi_sirkovek = sirko_felvetele(gyorstar, cel_szoveg)?;
+    let uj_figyelt = (figyelt != regi).then_some(figyelt.as_slice());
+    listak_irasa(gyorstar, &bajtok, uj_figyelt).map_err(|hiba| {
+        match sirkovek_visszaallitasa(gyorstar, &regi_sirkovek) {
+            Ok(()) => hiba,
+            Err(vissza) => format!("{hiba}; {vissza}"),
+        }
+    })?;
+    let (befoglalo, kizart) = lathatosagi_listak(gyoker, &figyelt, &scanlista, &sirkovek(gyorstar));
+    Ok(Mentett {
+        kizart,
+        befoglalo,
+        figyelt,
+    })
+}
+
+/// A bejárási lista és a változott figyelt lista írása; ha a második nem sikerül, az első a
+/// korábbi tartalmára áll vissza.
+fn listak_irasa(gyorstar: &Path, bajtok: &[u8], figyelt: Option<&[String]>) -> Result<(), String> {
     let scan_cel = gyorstar.join(SCANLIST_FAJL);
     let regi_scan = fs::read(&scan_cel).ok();
-    atomikusan_ir(&scan_cel, &bajtok)?;
-    if figyelt != regi {
+    atomikusan_ir(&scan_cel, bajtok)?;
+    if let Some(figyelt) = figyelt {
         let figyelt_cel = gyorstar.join("watchedfolders.txt");
         if let Err(hiba) = atomikusan_ir(
             &figyelt_cel,
-            &pr_scan::watched::write_watched_folders(&figyelt),
+            &pr_scan::watched::write_watched_folders(figyelt),
         ) {
             let vissza = regi_scan.map_or_else(
                 || match fs::remove_file(&scan_cel) {
@@ -259,11 +295,7 @@ pub(crate) fn eltavolitas_mentese(
             });
         }
     }
-    Ok(Mentett {
-        kizart: feloldott_kizarasok(&scanlista.excluded),
-        befoglalo: befoglalo_gyokerek(gyoker, &figyelt, &scanlista),
-        figyelt,
-    })
+    Ok(())
 }
 
 /// A mentett bejárási lista. Az olvashatatlan fájl hiba: az üres listával felülírva a korábbi

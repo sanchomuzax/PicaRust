@@ -437,3 +437,18 @@ fn a_szuk_kereses_a_rendszer_valodi_mappait_kinalja_662() -> Result<(), String> 
     assert_eq!(valtozoval, [None, Some("mashol".to_owned()), None]);
     Ok(())
 }
+
+#[test]
+fn az_ujra_kivalasztott_mappa_sirkove_torlodik_1083() -> Result<(), String> {
+    use crate::munkasok::figyelt_gyokerek::{sirko_felvetele, sirkovek};
+    let hely = Probahely::uj("sirko")?;
+    let gyorstar = hely.mappa("gyorstar")?;
+    let (kepek, masik) = (hely.mappa("kepek")?, hely.mappa("masik")?);
+    sirko_felvetele(&gyorstar, &szoveg(&kepek.join("belso")))?;
+    sirko_felvetele(&gyorstar, &szoveg(&masik))?;
+
+    alkalmaz(&gyorstar, &[szoveg(&kepek)])?;
+
+    assert_eq!(sirkovek(&gyorstar), [szoveg(&masik)]);
+    Ok(())
+}

@@ -20,6 +20,9 @@ use crate::oldalsav::rendezesi_sorok_mappakbol;
 use crate::ures_allapot::tesztek::probaablak;
 use crate::MenuAllapot;
 
+#[path = "racs_indulas_1112_tesztek.rs"]
+mod indulas_1112;
+
 type Sorok = Rc<RefCell<Vec<(String, f32, f32)>>>;
 
 // Unix-idők nanomásodpercben

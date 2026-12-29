@@ -10,6 +10,9 @@ use slint::Model;
 use super::*;
 use crate::ures_allapot::tesztek::ProbaOra;
 
+#[path = "menusor_masodpeldany_kep_tesztek.rs"]
+mod masodpeldany_kep;
+
 /// A PicasaPy `Theme.linkBlue` értéke: a saját tétel felirata.
 const KEK: [u8; 3] = [0x1a, 0x0d, 0xab];
 const SZOVEG: [u8; 3] = [0x1c, 0x1b, 0x19];
@@ -424,13 +427,20 @@ pub(crate) fn elsimitott_betuszel(
         && (reszleges(a) || reszleges(b))
 }
 
-/// Összeveti a területet, kiírja a `FELULETHUSEG:` sort, és betartatja a két felső korlátot.
-fn kivagast_vet_ossze(
+/// Egy terület összevetésének eredménye a PicasaPy-képpel.
+struct Merleg {
+    eltero: usize,
+    osszes: usize,
+    maszkolt: usize,
+}
+
+/// Az eltérő képpontok száma a területen; az élsimított betűszélek kimaradnak.
+fn kivagas_merlege(
     kivagas: &Kivagas,
     kep: &[Rgb8Pixel],
     referencia: &image::RgbImage,
-    ablak_magassag: u32,
-) -> Result<(), String> {
+    szinek: impl Fn(u32, u32) -> ([u8; 3], [u8; 3]),
+) -> Result<Merleg, String> {
     let mut picarust = image::RgbImage::new(kivagas.szelesseg, kivagas.magassag);
     let mut picasapy = image::RgbImage::new(kivagas.szelesseg, kivagas.magassag);
     let mut maszkolt = 0usize;
@@ -441,7 +451,7 @@ fn kivagast_vet_ossze(
             .get(y as usize * SZELES + x as usize)
             .ok_or("a terület kilóg a rajzpufferből")?;
         let minta_pont = Rgb8Pixel::new(minta.0[0], minta.0[1], minta.0[2]);
-        let (hatter, festek) = szinpar(x, y);
+        let (hatter, festek) = szinek(x, y);
         picasapy.put_pixel(px, py, minta);
         *cel = image::Rgb([rajzolt.r, rajzolt.g, rajzolt.b]);
         if !kozel(rajzolt, [minta.0[0], minta.0[1], minta.0[2]], 64)
@@ -452,15 +462,29 @@ fn kivagast_vet_ossze(
         }
     }
     let elteres = crate::kepernyokep::kepek_osszevetese(&picarust, &picasapy, 64)?;
-    let osszes = elteres.osszes_pixel - maszkolt;
+    Ok(Merleg {
+        eltero: elteres.eltero_pixel,
+        osszes: elteres.osszes_pixel - maszkolt,
+        maszkolt,
+    })
+}
+
+/// Összeveti a területet, kiírja a `FELULETHUSEG:` sort, és betartatja a két felső korlátot.
+fn kivagast_vet_ossze(
+    kivagas: &Kivagas,
+    kep: &[Rgb8Pixel],
+    referencia: &image::RgbImage,
+    ablak_magassag: u32,
+    szinek: impl Fn(u32, u32) -> ([u8; 3], [u8; 3]),
+) -> Result<(), String> {
+    let Merleg {
+        eltero,
+        osszes,
+        maszkolt,
+    } = kivagas_merlege(kivagas, kep, referencia, szinek)?;
     let sor = format!(
-        "\nFELULETHUSEG: eszkozok-kiserleti-{}-{ablak_magassag} terulet={},{},{}x{} kuszob=64 eltero={}/{osszes} maszkolt_pixel={maszkolt}\n",
-        kivagas.nev,
-        kivagas.x,
-        kivagas.y,
-        kivagas.szelesseg,
-        kivagas.magassag,
-        elteres.eltero_pixel,
+        "\nFELULETHUSEG: eszkozok-kiserleti-{}-{ablak_magassag} terulet={},{},{}x{} kuszob=64 eltero={eltero}/{osszes} maszkolt_pixel={maszkolt}\n",
+        kivagas.nev, kivagas.x, kivagas.y, kivagas.szelesseg, kivagas.magassag,
     );
     std::io::stdout()
         .write_all(sor.as_bytes())
@@ -472,11 +496,10 @@ fn kivagast_vet_ossze(
         kivagas.maszk_felso
     );
     assert!(
-        elteres.eltero_pixel * 100 <= osszes * kivagas.elteres_felso,
-        "{}: az eltérés {}% fölötti ({}/{osszes})",
+        eltero * 100 <= osszes * kivagas.elteres_felso,
+        "{}: az eltérés {}% fölötti ({eltero}/{osszes})",
         kivagas.nev,
         kivagas.elteres_felso,
-        elteres.eltero_pixel
     );
     Ok(())
 }
@@ -500,7 +523,7 @@ fn a_sajat_menu_kepe_egyezik_a_picasapyval() -> Result<(), String> {
         ora.leptet(610);
         let kep = proba.rajz();
         for kivagas in [&ALMENU, &BUBOREK, &SAJAT_SOR] {
-            kivagast_vet_ossze(kivagas, &kep, &referencia, magassag)?;
+            kivagast_vet_ossze(kivagas, &kep, &referencia, magassag, szinpar)?;
         }
     }
     Ok(())

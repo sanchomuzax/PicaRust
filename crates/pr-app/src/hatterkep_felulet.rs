@@ -22,16 +22,30 @@ fn kepek_mappa() -> PathBuf {
         })
 }
 impl super::super::Kezelo {
-    /// Az elsőnek kijelölt (kattintott) kép a cél; nézőben a pont szürke, ahogy a PicasaPyban.
-    pub(in crate::felulet) fn hatterkep_keres(&mut self, app: &AppWindow) {
+    /// A háttérkép célképe a kérés pillanatában; nézőben és futó művelet mellett nincs.
+    pub(in crate::felulet) fn hatterkep_rogzites(&self, app: &AppWindow) -> Option<PathBuf> {
         if self.athelyezes.hatterkep_fut.is_some() || app.get_nezo_nyitva() {
-            return;
+            return None;
         }
-        let cel = self.kijeloles.kijelolt().first().and_then(|&id| {
+        self.kijeloles.kijelolt().first().and_then(|&id| {
             let allapot = self.allapot.borrow();
             allapot.fotok.get(id).map(|foto| foto.ut.clone())
-        });
-        let Some(cel) = cel else { return };
+        })
+    }
+
+    /// Az elsőnek kijelölt (kattintott) kép a cél; nézőben a pont szürke, ahogy a PicasaPyban.
+    pub(in crate::felulet) fn hatterkep_keres(&mut self, app: &AppWindow) {
+        let Some(cel) = self.hatterkep_rogzites(app) else {
+            return;
+        };
+        self.hatterkep_keres_ut(app, cel);
+    }
+
+    /// A megerősítő ablak megnyitása adott képúttal (sorból indításhoz is).
+    pub(in crate::felulet) fn hatterkep_keres_ut(&mut self, app: &AppWindow, cel: PathBuf) {
+        if self.athelyezes.hatterkep_fut.is_some() || cel.as_os_str().is_empty() {
+            return;
+        }
         self.athelyezes.hatterkep_cel = Some(cel);
         let allapot = app.global::<HatterkepAllapot>();
         allapot.set_fokusz(0);

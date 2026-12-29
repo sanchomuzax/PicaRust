@@ -365,4 +365,68 @@ mod tesztek {
             Ok(vart)
         );
     }
+    // Elvárt érték forrása: a PicasaPy test_nativ_dither_3092.py próbája és
+    // PicasaPy futtatás: PYTHONPATH=src .venv/bin/python, benne
+    // apply_native_lut16 és native_contrast_lut hívás a szürke képen.
+    #[test]
+    fn dither_magja_szurke_zaja_es_savosodasa_a_picasapy_eseteivel_egyezik() {
+        assert_eq!(super::DIHTER_MAG, 0x2D82_28BE);
+        let kep = RgbImage::from_fn(256, 64, |x, _| {
+            let szint = x as u8;
+            Rgb([szint, szint, szint])
+        });
+        let elso = super::alkalmaz(&kep, &parameter("0.35"));
+        let masodik = super::alkalmaz(&kep, &parameter("0.35"));
+        assert_eq!(elso, masodik, "a dither kétszer futtatva ugyanaz");
+        let Ok(eredmeny) = elso else {
+            assert!(elso.is_ok(), "a kontraszt próba hibázott");
+            return;
+        };
+        assert!(
+            eredmeny.pixels().all(|pixel| pixel[0] == pixel[1] && pixel[1] == pixel[2]),
+            "a három csatorna eltolása azonos, a zaj szürke"
+        );
+        let mut szintek = [false; 256];
+        let mut osszeg = 0_u64;
+        for pixel in eredmeny.pixels() {
+            szintek[usize::from(pixel[0])] = true;
+            osszeg += u64::from(pixel[0]);
+        }
+        assert_eq!(szintek.iter().filter(|van| **van).count(), 256);
+        let atlag = osszeg as f64 / f64::from(eredmeny.width() * eredmeny.height());
+        assert!((atlag - 127.003_906).abs() < 1.0, "középérték: {atlag}");
+        let hash = eredmeny.as_raw().iter().fold(0xcbf2_9ce4_8422_2325_u64, |hash, bajt| {
+            (hash ^ u64::from(*bajt)).wrapping_mul(0x100_0000_01b3)
+        });
+        assert_eq!(hash, 0x3c03_ce6e_a9a7_2a90);
+    }
+
+    #[test]
+    fn dither_lapos_tablanal_es_szelso_szinteken_nem_ad_zajt() {
+        let kep = RgbImage::from_fn(256, 32, |x, _| {
+            let szint = x as u8;
+            Rgb([szint, szint, szint])
+        });
+        let lapos = [0x8000_i64; 257];
+        let eredmeny = super::alkalmaz_lutot(&kep, &lapos);
+        assert!(eredmeny.pixels().all(|pixel| pixel.0 == [128, 128, 128]));
+        let mut meredek = [0_i64; 257];
+        for (index, ertek) in meredek.iter_mut().enumerate() {
+            *ertek = (index as i64 * 512).min(65_280);
+        }
+        let magas = RgbImage::from_fn(256, 64, |x, _| {
+            let szint = x as u8;
+            Rgb([szint, szint, szint])
+        });
+        let eredmeny = super::alkalmaz_lutot(&magas, &meredek);
+        let hash = eredmeny.as_raw().iter().fold(0xcbf2_9ce4_8422_2325_u64, |hash, bajt| {
+            (hash ^ u64::from(*bajt)).wrapping_mul(0x100_0000_01b3)
+        });
+        assert_eq!(hash, 0x21b4_b6ac_68b6_32ac);
+        for szint in [0_u8, 255] {
+            let kep = RgbImage::from_pixel(8, 8, Rgb([szint, szint, szint]));
+            let eredmeny = super::alkalmaz(&kep, &parameter("0"));
+            assert_eq!(eredmeny, Ok(kep), "szélső szint: {szint}");
+        }
+    }
 }
