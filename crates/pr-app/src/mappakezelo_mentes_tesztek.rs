@@ -49,7 +49,7 @@ impl Adatmappa {
             excluded: vec!["/uj/kizart".to_owned()],
             ..ScanList::default()
         };
-        mentes_vegrehajtasa(&self.0, terv, &[], scanlista, Vec::new(), Vec::new()).map(|_| ())
+        mentes_vegrehajtasa(&self.0, &self.0, terv, &[], scanlista, Vec::new()).map(|_| ())
     }
 }
 
@@ -199,4 +199,189 @@ fn a_keptar_utvonala_windows_alakban_is_azonos_662() {
         Path::new(r"C:\Users\user\OneDrive\Képek2\Nyaralás"),
         gyoker
     ));
+}
+
+fn sirko_elrendezes(nev: &str) -> Result<(Adatmappa, PathBuf, PathBuf), String> {
+    let adat = Adatmappa::uj(nev)?;
+    let keptar = adat.0.join("keptar");
+    let kulso = adat.0.join("kulso");
+    for kep in [keptar.join("marad/a.jpg"), kulso.join("marad/f.jpg")] {
+        if let Some(szulo) = kep.parent() {
+            fs::create_dir_all(szulo).map_err(|hiba| hiba.to_string())?;
+        }
+        fs::write(&kep, b"kep").map_err(|hiba| hiba.to_string())?;
+    }
+    fs::write(
+        adat.0.join(FIGYELT_FAJL),
+        pr_scan::watched::write_watched_folders(&[kulso.to_string_lossy().into_owned()]),
+    )
+    .map_err(|hiba| hiba.to_string())?;
+    Ok((adat, keptar, kulso))
+}
+fn latszik_a_kulso(gyorstar: &Path, keptar: &Path, kulso: &Path) -> bool {
+    let beallitas = crate::munkasok::figyelt_gyokerek::indulo_beallitas(gyorstar, keptar);
+    crate::munkasok::figyelt_gyokerek::fa_beolvas_figyelt_gyokerekkel(
+        keptar,
+        &beallitas.befoglalo_gyokerek,
+        &beallitas.kizart_gyokerek,
+    )
+    .iter()
+    .any(|mappa| {
+        mappa.ut == kulso.join("marad") && mappa.fotok.iter().any(|foto| foto.ut.ends_with("f.jpg"))
+    })
+}
+/// Eltávolítás, frissítés, újra felvétel: a mappa képeivel újra látszik (#1083).
+#[test]
+fn az_ujra_felvett_mappa_sirkove_torlodik_1083() -> Result<(), String> {
+    use crate::mappakezelo_megerosites::Kerelem;
+    use crate::munkasok::figyelt_gyokerek::{fa_beolvas_figyelt_gyokerekkel, mappafigyelo_lepes};
+    let (adat, keptar, kulso) = sirko_elrendezes("sirko-ujrafelvetel")?;
+    let kulso_szoveg = kulso.to_string_lossy().into_owned();
+    let mut elozo =
+        fa_beolvas_figyelt_gyokerekkel(&keptar, std::slice::from_ref(&kulso_szoveg), &[]);
+    assert!(elozo.iter().any(|mappa| mappa.ut == kulso.join("marad")));
+    let terv = MappakezeloMentesiTerv {
+        watched: Vec::new(),
+        tombstones: vec![kulso_szoveg.clone()],
+        ..MappakezeloMentesiTerv::default()
+    };
+    mentes_vegrehajtasa(&keptar, &adat.0, terv, &[], ScanList::default(), Vec::new())?;
+    let (ki, be) = std::sync::mpsc::channel();
+    let mut emlek = crate::munkasok::egyszeri::FigyeloEmlek::default();
+    assert_eq!(
+        mappafigyelo_lepes(&keptar, &adat.0, &mut elozo, &mut emlek, &ki),
+        Some(true),
+        "a frissítés nem vette észre az eltávolítást"
+    );
+    let crate::munkasok::Eredmeny::Valtozasok { mappak, .. } = be
+        .try_recv()
+        .map_err(|hiba| format!("nem érkezett figyelőváltozás: {hiba}"))?
+    else {
+        return Err("a figyelő nem mappaváltozást küldött".to_owned());
+    };
+    assert!(mappak.iter().all(|mappa| !mappa.ut.starts_with(&kulso)));
+    assert!(!latszik_a_kulso(&adat.0, &keptar, &kulso));
+    let terv = MappakezeloMentesiTerv {
+        watched: vec![kulso_szoveg.clone()],
+        ..MappakezeloMentesiTerv::default()
+    };
+    mentes_vegrehajtasa(
+        &keptar,
+        &adat.0,
+        terv,
+        &[(Kerelem::Figyeles, kulso_szoveg)],
+        ScanList::default(),
+        Vec::new(),
+    )?;
+    assert!(crate::munkasok::figyelt_gyokerek::sirkovek(&adat.0).is_empty());
+    assert!(
+        latszik_a_kulso(&adat.0, &keptar, &kulso),
+        "az újra felvett mappa nem látszik"
+    );
+    Ok(())
+}
+/// Csak a valóban új felvétel oldja fel a sírkövet: a más írásmóddal mentett, már figyelt mappa
+/// és a hiányzó lista tartalék gyökere nem az (#1083).
+#[cfg(unix)]
+#[test]
+fn a_fuggetlen_mentes_nem_torli_a_sirkovet_1083() -> Result<(), String> {
+    use crate::munkasok::figyelt_gyokerek::{sirko_felvetele, sirkovek};
+    let (adat, keptar, kulso) = sirko_elrendezes("sirko-fuggetlen")?;
+    let link = adat.0.join("link");
+    std::os::unix::fs::symlink(&kulso, &link).map_err(|hiba| hiba.to_string())?;
+    let rejtett = kulso.join("marad").to_string_lossy().into_owned();
+    let ment = |watched: Vec<String>, scanlista: ScanList| {
+        let terv = MappakezeloMentesiTerv {
+            watched,
+            ..MappakezeloMentesiTerv::default()
+        };
+        mentes_vegrehajtasa(&keptar, &adat.0, terv, &[], scanlista, Vec::new()).map(|_| ())
+    };
+    let listat_ir = |ut: &Path| {
+        fs::write(
+            adat.0.join(FIGYELT_FAJL),
+            pr_scan::watched::write_watched_folders(&[ut.to_string_lossy().into_owned()]),
+        )
+        .map_err(|hiba| hiba.to_string())
+    };
+    let kulso_szoveg = kulso.to_string_lossy().into_owned();
+
+    // a lista linkes alakot tárol, a Mappakezelő a feloldottat adja vissza
+    listat_ir(&link)?;
+    sirko_felvetele(&adat.0, &rejtett)?;
+    ment(vec![kulso_szoveg.clone()], ScanList::default())?;
+    assert_eq!(sirkovek(&adat.0), std::slice::from_ref(&rejtett));
+
+    // figyelt lista nélkül a képtár gyökere a tartalék, az sem új felvétel
+    fs::remove_file(adat.0.join(FIGYELT_FAJL)).map_err(|hiba| hiba.to_string())?;
+    let belso = keptar.join("marad").to_string_lossy().into_owned();
+    sirko_felvetele(&adat.0, &belso)?;
+    ment(
+        vec![keptar.to_string_lossy().into_owned()],
+        ScanList::default(),
+    )?;
+    assert_eq!(sirkovek(&adat.0), [rejtett.clone(), belso]);
+
+    // a figyelt, a "mindig" és az "egyszer" lista új bejegyzése külön-külön is felold
+    let ujak = [
+        (vec![kulso_szoveg.clone()], ScanList::default()),
+        (
+            Vec::new(),
+            ScanList {
+                included: vec![kulso_szoveg.clone()],
+                ..ScanList::default()
+            },
+        ),
+        (
+            Vec::new(),
+            ScanList {
+                scanned: vec![kulso_szoveg],
+                ..ScanList::default()
+            },
+        ),
+    ];
+    for (sorszam, (watched, scanlista)) in ujak.into_iter().enumerate() {
+        listat_ir(&keptar)?;
+        fs::write(
+            adat.0.join(SCANLIST_FAJL),
+            pr_scan::scanlist::write_scan_list(&[], &[], &[]),
+        )
+        .map_err(|hiba| hiba.to_string())?;
+        sirko_felvetele(&adat.0, &rejtett)?;
+        ment(watched, scanlista)?;
+        assert!(
+            !sirkovek(&adat.0).contains(&rejtett),
+            "{sorszam}. új bejegyzés"
+        );
+    }
+    Ok(())
+}
+/// Olvashatatlan sírkőfájl és áthelyezési átírás (#1083).
+#[test]
+fn olvashatatlan_sirko_es_athelyezes_1083() -> Result<(), String> {
+    let (adat, _keptar, kulso) = sirko_elrendezes("sirko-olvashatatlan")?;
+    let kulso_szoveg = kulso.to_string_lossy().into_owned();
+    fs::write(
+        adat.0.join(SIRKOVEK_FAJL),
+        pr_scan::watched::write_watched_folders(std::slice::from_ref(&kulso_szoveg)),
+    )
+    .map_err(|hiba| hiba.to_string())?;
+    let ismert = crate::munkasok::figyelt_gyokerek::sirkovek(&adat.0);
+    assert_eq!(ismert, vec![kulso_szoveg.clone()]);
+    fs::remove_file(adat.0.join(SIRKOVEK_FAJL)).map_err(|hiba| hiba.to_string())?;
+    fs::create_dir(adat.0.join(SIRKOVEK_FAJL)).map_err(|hiba| hiba.to_string())?;
+    assert_eq!(crate::munkasok::figyelt_gyokerek::sirkovek(&adat.0), ismert);
+    fs::remove_dir(adat.0.join(SIRKOVEK_FAJL)).map_err(|hiba| hiba.to_string())?;
+    fs::write(
+        adat.0.join(SIRKOVEK_FAJL),
+        pr_scan::watched::write_watched_folders(std::slice::from_ref(&kulso_szoveg)),
+    )
+    .map_err(|hiba| hiba.to_string())?;
+    let uj = adat.0.join("athelyezett");
+    crate::munkasok::figyelt_gyokerek::sirkovek_atirasa(&adat.0, &kulso, &uj);
+    assert_eq!(
+        crate::munkasok::figyelt_gyokerek::sirkovek(&adat.0),
+        vec![uj.to_string_lossy().into_owned()]
+    );
+    Ok(())
 }

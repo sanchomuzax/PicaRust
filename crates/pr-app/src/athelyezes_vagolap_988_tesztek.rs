@@ -18,10 +18,12 @@ fn ctrl_billentyu(k: &mut Kepernyo, billentyu: &str) {
 }
 
 fn mappaba(k: &mut Kepernyo, ut: &Path) -> Eredmeny {
-    let (sor, x, y) = k.mappasor(ut)?;
+    let (_, x, y) = k.mappasor(ut)?;
     k.kattint((x, y), &[]);
+    // a sor száma nem jó mérce: az új mappadátumok közben átrendezhetik a listát (#1105)
     k.var("a kattintott célmappa aktív", |k| {
-        usize::try_from(k.proba.app.get_aktiv_mappa()).ok() == Some(sor)
+        let oldalsav = k.proba.kezelo.oldalsav_kezelo.borrow();
+        oldalsav.modell.aktiv_ut().map(Path::new) == Some(ut)
     })
 }
 
