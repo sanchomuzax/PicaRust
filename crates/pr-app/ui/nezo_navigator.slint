@@ -8,15 +8,26 @@ export component ZoomNavigator inherits Rectangle {
     in property <length> terulet-mag;
     in property <float> latott-arany: 1.0;
     in property <float> nagyitas-szazalek: 100.0;
-    in property <float> nezet-x: 0.0;
-    in property <float> nezet-y: 0.0;
-    in property <float> nezet-szel: 1.0;
-    in property <float> nezet-mag: 1.0;
+    // a kép kerete (a kétképes nézetben a kijelölt fél) és a kirajzolt kép ezen belül
+    in property <length> keret-szel;
+    in property <length> keret-mag;
+    in property <length> kep-x;
+    in property <length> kep-y;
+    in property <length> rajz-szel;
+    in property <length> rajz-mag;
+    // a kép kért elmozdulása a kirajzolt kép képpontjaiban
     callback pan-requested(length, length);
     callback close-requested();
 
     property <bool> sotet: Palette.color-scheme == ColorScheme.dark;
     property <float> arany: max(0.01, root.latott-arany);
+    // a látott rész a képhez képest
+    property <float> nezet-x: root.rajz-szel > 0px ? clamp(-root.kep-x / root.rajz-szel, 0, 1) : 0;
+    property <float> nezet-y: root.rajz-mag > 0px ? clamp(-root.kep-y / root.rajz-mag, 0, 1) : 0;
+    property <float> nezet-szel: root.rajz-szel > 0px
+        ? max(0, clamp((root.keret-szel - root.kep-x) / root.rajz-szel, 0, 1) - root.nezet-x) : 1;
+    property <float> nezet-mag: root.rajz-mag > 0px
+        ? max(0, clamp((root.keret-mag - root.kep-y) / root.rajz-mag, 0, 1) - root.nezet-y) : 1;
     property <length> max-szel: max(80px, min(224px, root.terulet-szel * 0.28) - 12px);
     property <length> max-mag: min(140px, max(64px, root.terulet-mag * 0.24));
     out property <length> preview-szel: min(root.max-szel, root.max-mag * root.arany);
@@ -111,7 +122,8 @@ export component ZoomNavigator inherits Rectangle {
                     let dy = py - self.elozo-y;
                     self.elozo-x = px;
                     self.elozo-y = py;
-                    root.pan-requested(dx, dy);
+                    root.pan-requested(-(dx / preview.width) * root.rajz-szel,
+                        -(dy / preview.height) * root.rajz-mag);
                 }
             }
         }

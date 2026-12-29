@@ -4,6 +4,15 @@ export global NagyitasMuveletek {
         nezo-nyitva && !aktualis-video && eszkoz != "crop"
     }
 
+    // a tényleges méret skálája az illesztetthez képest (PicasaPy `actualZoomFactor`); betöltés
+    // közben nincs fájlméret: illesztett nézet
+    public pure function tenyleges-skala(
+        szel: int, mag: int, forgatas: int, terulet-szel: float, terulet-mag: float) -> float {
+        let all = mod(forgatas, 2) == 1;
+        szel <= 0 || mag <= 0 ? 1 : max(0.01,
+            max((all ? mag : szel) / terulet-szel, (all ? szel : mag) / terulet-mag))
+    }
+
     public pure function skala-ertekbol(ertek: float, tenyleges: float) -> float {
         let t = clamp(ertek, 0, 1);
         let r = max(0.01, tenyleges);
@@ -41,6 +50,8 @@ export global NezoNagyitasAllapot {
     in-out property <float> ertek: 0;
     in-out property <length> pan-x: 0px;
     in-out property <length> pan-y: 0px;
+    // növelve az eltolás a látott kép határára vágódik (PicasaPy `clampPan`)
+    in-out property <int> vagas-keres: 0;
     in-out property <bool> navigator-bezarva: false;
     // a `NagyithatoKep` kirajzolt mérete: ehhez készül a szűrt kicsinyítés
     in-out property <length> rajz-szel: 0px;
