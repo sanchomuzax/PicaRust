@@ -63,6 +63,10 @@ pub(crate) fn figyelt_mappak_mentese(
         let _ = fs::remove_file(&ideiglenes);
         return Err(hiba.to_string());
     }
+    // az újra felvett mappa sírköve törlődik, különben láthatatlan maradna (#1083)
+    if let Err(hiba) = crate::munkasok::figyelt_gyokerek::sirkovek_torlese(gyorstar, &felvett) {
+        crate::naplo(&format!("a felvett mappa sírköve nem törölhető: {hiba}"));
+    }
     Ok(MentesEredmeny {
         felvett,
         elutasitott,
