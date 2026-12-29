@@ -367,6 +367,7 @@ fn keptar(nev: &str, ini: [Option<&str>; 2]) -> Result<TesztGyorstar, String> {
             std::fs::write(ut.join(".picasa.ini"), tartalom).map_err(|h| h.to_string())?;
         }
     }
+    crate::athelyezes::tesztek::datumozas_utvonal_szerint(&gyoker.0)?;
     Ok(gyoker)
 }
 

@@ -19,7 +19,10 @@ export component SzovegReteg inherits Rectangle {
     callback esemeny(string, float);
     // a képen kívüli lenyomás: a gazda ilyenkor elengedi a képaláírás mezőjét
     callback kivul-lenyomva();
-    // kattintás a kép melletti sávon: a gazda egykattintásos kilépése (#874, PicasaPy `viewerPanArea`)
+    // kattintás és lenyomás/felengedés a kép melletti sávon: a gazda közös első-kattintás ponttal (#874, #1098)
+    callback kivul-lenyomva-pont(length, length);
+    callback kivul-felengedve();
+    callback kivul-megszakitva();
     callback kivul-kattintva(length, length);
     // a fókuszált beviteli mező elrejtődött: a billentyűzet a gazdáé
     callback mezo-elrejtve();
@@ -287,10 +290,23 @@ export component SzovegReteg inherits Rectangle {
                 self.talalt = root.talalat-itt(self.mouse-x, self.mouse-y);
                 root.esemeny("text-huzas-kezdet", 0);
                 self.huzott = false;
-                if (!self.kepen) { root.kivul-lenyomva(); }
+                if (!self.kepen) {
+                    root.kivul-lenyomva();
+                    if (self.talalt == -1) {
+                        root.kivul-lenyomva-pont(self.mouse-x, self.mouse-y);
+                    } else {
+                        root.kivul-megszakitva();
+                    }
+                } else {
+                    root.kivul-megszakitva();
+                }
                 self.kezdo-x = SzovegAllapot.x; self.kezdo-y = SzovegAllapot.y;
                 self.kezdo-eger-x = self.mouse-x; self.kezdo-eger-y = self.mouse-y;
                 self.kezdo-u = self.eger-u(); self.kezdo-v = self.eger-v();
+            } else if (event.kind == PointerEventKind.up && event.button == PointerEventButton.left) {
+                root.kivul-felengedve();
+            } else if (event.kind == PointerEventKind.cancel) {
+                root.kivul-megszakitva();
             }
         }
         // néhány képpontnyi elmozdulás még kattintás, azon túl húzás

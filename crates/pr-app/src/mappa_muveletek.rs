@@ -176,13 +176,18 @@ impl IroSzalak {
             iras();
         }));
     }
+
+    /// Megvárja a már elindított írószálak végét.
+    pub(crate) fn bevar(&mut self) {
+        for szal in self.0.drain(..) {
+            let _ = szal.join();
+        }
+    }
 }
 
 impl Drop for IroSzalak {
     fn drop(&mut self) {
-        for szal in self.0.drain(..) {
-            let _ = szal.join();
-        }
+        self.bevar();
     }
 }
 

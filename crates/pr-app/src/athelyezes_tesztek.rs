@@ -69,6 +69,55 @@ fn fajlok(mappa: &Path) -> Result<Vec<String>, String> {
     Ok(nevek)
 }
 
+/// A képtár mappáinak fájlideje útvonal szerint csökken (perces lépésekkel): a PicasaPy dátum
+/// szerinti rendezése is ezt a sorrendet adja, egyforma dátumnál viszont útvonal szerint
+/// visszafelé állítaná (#1112). A képek a hét napnál frissebbek maradnak.
+pub(crate) fn datumozas_utvonal_szerint(gyoker: &Path) -> Eredmeny {
+    let mut mappak = vec![gyoker.to_path_buf()];
+    let mut kovetkezo = 0;
+    while kovetkezo < mappak.len() {
+        for elem in fs::read_dir(&mappak[kovetkezo]).map_err(|e| e.to_string())? {
+            let ut = elem.map_err(|e| e.to_string())?.path();
+            if ut.is_dir() {
+                mappak.push(ut);
+            }
+        }
+        kovetkezo += 1;
+    }
+    mappak.sort_by(|a, b| a.to_string_lossy().cmp(&b.to_string_lossy()));
+    let most = std::time::SystemTime::now();
+    let mut orak = 0;
+    for mappa in mappak {
+        let nevek = fajlok(&mappa)?;
+        orak += u64::from(!nevek.is_empty());
+        let ido = most - std::time::Duration::from_secs(60 * orak);
+        for nev in nevek {
+            fs::File::options()
+                .write(true)
+                .open(mappa.join(nev))
+                .and_then(|fajl| fajl.set_modified(ido))
+                .map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(())
+}
+
+/// Rendezési sorok útvonal szerint csökkenő, kitalált dátumokkal: a lemez nélküli próbákban a
+/// PicasaPy dátum szerinti rendezése is ezt a sorrendet adja (#1112).
+pub(crate) fn datumozott_sorok(
+    mappak: &[crate::munkasok::Mappa],
+) -> Vec<pr_index::mappa_rendezes::MappaRendezesiSor> {
+    crate::oldalsav::rendezesi_sorok_mappakbol(mappak)
+        .into_iter()
+        .zip((1..3000_u32).rev())
+        .map(|(sor, mp)| pr_index::mappa_rendezes::MappaRendezesiSor {
+            // egy éven belül, hogy a hasábban ne keletkezzen mappánként évszámsor
+            datum: Some(format!("2000-01-01T00:{:02}:{:02}", mp / 60, mp % 60)),
+            ..sor
+        })
+        .collect()
+}
+
 /// A modell terve a megadott házirenddel, a megerősítés elfogadása után.
 fn terv(
     utak: Vec<PathBuf>,

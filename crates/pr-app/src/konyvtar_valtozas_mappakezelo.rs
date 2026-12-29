@@ -1,6 +1,6 @@
 //! A Mappakezelő mentése és megnyitása utáni nézet-, kijelölés- és görgetésfrissítés (#735).
 
-use super::super::{Kezelo, UtemezettMappa};
+use super::super::Kezelo;
 use crate::felulet::oldalsav_felulet::gorgetes_mappara;
 use crate::mappakezelo_felulet::Valtozas;
 use crate::munkasok;
@@ -25,13 +25,16 @@ impl Kezelo {
             }
             Valtozas::BeolvasottMappak(mut mappak) => {
                 // a visszavett szülő beolvasása a már látható almappáit is hozza (#662)
-                let ismert: HashSet<PathBuf> =
-                    self.teljes_konyvtar().into_iter().map(|m| m.ut).collect();
+                let ismert: HashSet<PathBuf> = self
+                    .sorban_allokkal(self.teljes_konyvtar())
+                    .into_iter()
+                    .map(|m| m.ut)
+                    .collect();
                 mappak.retain(|mappa| !ismert.contains(&mappa.ut));
                 self.oldalsav_kezelo
                     .borrow_mut()
                     .hozzaad_mappak(app, &mappak);
-                self.felvesz(app, mappak.into_iter().map(UtemezettMappa::uj).collect());
+                self.mappakat_racsba_vesz(app, mappak);
                 self.mappakezelo_gorgetes_frissites(app);
             }
         }
