@@ -6,6 +6,10 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.145.0] - 2026-12-29
+
+- A kétképes nézetben a kijelölt kép az egész képterületről nagyítható Ctrl+görgővel és húzással mozgatható, a másik kép közben a helyén marad, a másik félre váltva pedig a nagyítás és az eltolás is megmarad, ahogy a PicasaPy-ban. (#1037)
+
 ## [0.144.0] - 2026-12-29
 
 - Ha a mentés állapotfájlja sérült vagy régi alakú, a Visszaállítás akkor is visszaadja a ráégetett feliratot. (#928)
