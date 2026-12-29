@@ -17,7 +17,7 @@ const JOBB_MARGO: Pont = (815.0, 95.0);
 /// A kijelölt, bal fél kerete.
 const BAL_FEL: Terulet = (294, 89, 342, 456);
 
-/// A közös mintakeptár, amelyben az első kép a mérő kockás mintája.
+/// A próbák közös képtára, amelyben az első kép a mérő kockás mintája.
 fn mintas_keptar(nev: &str) -> Result<Keptar, String> {
     let keptar = Keptar::uj(nev)?;
     let minta = picasapy_referencia_fajl("picasapy-ketkep/minta-1037.jpg")?;

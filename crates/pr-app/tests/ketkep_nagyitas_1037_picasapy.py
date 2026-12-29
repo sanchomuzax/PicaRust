@@ -41,7 +41,7 @@ def _mintakep(ut: Path) -> None:
 
 
 def _mintas_keptar(kimenet: Path):
-    """A közös mintakeptár, amelyben az első kép a kockás minta."""
+    """A próbák közös képtára, amelyben az első kép a kockás minta."""
     eredeti = racs.keptar_keszit
 
     def keszit(gyoker, picasapy, *tovabbi):
