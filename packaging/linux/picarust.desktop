@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=PicaRust
+GenericName=Photo Manager
+GenericName[hu]=Fotókezelő
+Exec=picarust
+Icon=picarust
+Terminal=false
+Categories=Graphics;Photography;Viewer;
+StartupWMClass=picarust
