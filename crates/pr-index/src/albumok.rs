@@ -251,8 +251,9 @@ fn mappak_kepei(kapcsolat: &Connection) -> Result<IndexKepekSorrendben, Hiba> {
                     CAST(strftime('%s', k.taken_at_override, 'utc') AS INTEGER),
                     k.star,
                     k.hidden,
-                    k.albumorder_ini
+                    s.albumorder
              FROM kepek AS k
+             LEFT JOIN kep_albumsorrend AS s ON s.ut = k.ut
              ORDER BY k.id",
         )
         .map_err(lekerdezesi_hiba)?;

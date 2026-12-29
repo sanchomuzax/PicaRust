@@ -222,7 +222,7 @@ pub(crate) fn regi_kepek(kapcsolat: &Connection) -> Result<HashMap<Vec<u8>, Regi
                     kind, taken_at, orientation, width, height, caption_iptc, keywords_iptc,
                     artist_file, copyright_file, exif_words_pending,
                     exif_lat, exif_lon, star, hidden, caption_ini, keywords_ini,
-                    rotate_steps, flip_flags, filters, geotag_ini, albumorder_ini FROM kepek",
+                    rotate_steps, flip_flags, filters, geotag_ini FROM kepek",
         )
         .map_err(lekerdezesi_hiba)?;
     let sorok = statement
@@ -258,7 +258,7 @@ pub(crate) fn regi_kepek(kapcsolat: &Connection) -> Result<HashMap<Vec<u8>, Regi
                     filters: sor.get(24)?,
                     geotag_ini: sor.get(25)?,
                     albumok: Vec::new(),
-                    albumorder: sor.get(26)?,
+                    albumorder: None,
                 },
             ))
         })
@@ -296,6 +296,11 @@ pub(crate) fn regi_kepek(kapcsolat: &Connection) -> Result<HashMap<Vec<u8>, Regi
         if let Some(kep) = kepek.get_mut(&ut) {
             kep.ini.albumok.push(token.clone());
             kep.album_nevek.insert(token, nev);
+        }
+    }
+    for (ut, sorrend) in ini_mezok::tarolt_albumsorrend(kapcsolat)? {
+        if let Some(kep) = kepek.get_mut(&ut) {
+            kep.ini.albumorder = Some(sorrend);
         }
     }
     Ok(kepek)
@@ -613,11 +618,10 @@ pub(crate) fn kepek_beszur(
                 artist_file, copyright_file,
                 rotate_steps, flip_flags, filters,
                 taken_at, taken_at_override, orientation, width, height,
-                geotag_ini, exif_lat, exif_lon, first_seen_mtime_ns, exif_words_pending,
-                albumorder_ini
+                geotag_ini, exif_lat, exif_lon, first_seen_mtime_ns, exif_words_pending
              ) VALUES (
                 ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15,
-                ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28
+                ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27
              )",
         )
         .map_err(lekerdezesi_hiba)?;
@@ -651,9 +655,11 @@ pub(crate) fn kepek_beszur(
                 adat.fajl.exif_lon,
                 adat.first_seen_mtime_ns,
                 bool_i64(adat.exif_words_pending),
-                adat.ini.albumorder,
             ])
             .map_err(lekerdezesi_hiba)?;
+        if let Some(sorrend) = &adat.ini.albumorder {
+            ini_mezok::albumsorrendet_ir(tx, ut, sorrend)?;
+        }
     }
     Ok(())
 }

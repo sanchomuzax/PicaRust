@@ -232,7 +232,7 @@ fn kulso_gyokerek(gyoker: &Path, jeloltek: &[String], kizart: &[PathBuf]) -> Vec
     };
     kulon
         .iter()
-        .filter(|ut| !masik_eleri(ut) || pr_scan::ures_vagy_olvashatatlan(ut) || !ut.is_dir())
+        .filter(|ut| !masik_eleri(ut))
         .cloned()
         .collect()
 }
@@ -422,9 +422,23 @@ fn bejart_allapot(
     );
     let mut gyokerek = vec![gyoker.to_path_buf()];
     gyokerek.retain(|ut| !ut.as_os_str().is_empty());
-    gyokerek.extend(kulso_gyokerek(gyoker, &jeloltek, &bejarasi_kizarasok));
+    let mut kulso = kulso_gyokerek(gyoker, &jeloltek, &bejarasi_kizarasok);
+    // olvasható "egyszer" mappa alatt a hiányzó figyelt mappa törlés, nem leválasztás (#662)
+    kulso.retain(|gyoker| {
+        gyoker.is_dir()
+            || !egyszeri
+                .iter()
+                .any(|e| gyoker.starts_with(e) && std::fs::read_dir(e).is_ok())
+    });
+    gyokerek.extend(kulso.iter().cloned());
     let bejaras = gyokerek_bejarasa(&gyokerek, &bejarasi_kizarasok, &egyszeri);
     let mut mappak = mappak_egyesitese(elozo, bejaras);
+    // az átnevezett külső figyelt mappa régi neve nem ragad bent (PicasaPy testvér vizsgálata);
+    // a fő gyökérre nem fut, ott a hiányzó gyökér képrácsa megmarad
+    mappak.retain(|mappa| {
+        !kulso.iter().any(|gyoker| mappa.ut.starts_with(gyoker))
+            || !leiras::atnevezett_testver_miatt_kikerul(mappa)
+    });
     mappak.dedup_by(|bal, jobb| bal.ut == jobb.ut);
     let szabaly = Lathatosag::uj(
         gyokerek

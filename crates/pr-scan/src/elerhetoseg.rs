@@ -12,9 +12,39 @@
 //! Az eszközt unixon a `st_dev` azonosítja. Máshol a stabil `std` ezt nem adja, ott a feloldott
 //! útvonal kötetgyökere a kulcs; hogy ez miben tér el a `st_dev`-től, a `kotetkulcs` modul írja le.
 
+use std::io;
 use std::path::Path;
 
 use crate::bejaras_szabalyok::megszunt_ut;
+
+/// Egy mappa olvasata: a `read_dir` hibája kívül, az első bejegyzés hibája belül. A próbák hibát
+/// adó olvasót adnak be, mert az iterátor hibáját valódi lemezen nem lehet előidézni.
+pub type ElsoBejegyzes = io::Result<Option<io::Result<()>>>;
+
+/// A valódi olvasó: megnyitja a mappát, és csak az első bejegyzést kéri.
+pub fn elso_bejegyzes(mappa: &Path) -> ElsoBejegyzes {
+    std::fs::read_dir(mappa)
+        .map(|mut bejegyzesek| bejegyzesek.next().map(|bejegyzes| bejegyzes.map(drop)))
+}
+
+/// Mit mond az olvasat a mappáról.
+#[derive(PartialEq, Eq)]
+enum Tartalom {
+    Ures,
+    VanBenne,
+    Megszunt,
+    Olvashatatlan,
+}
+
+fn tartalom(olvasat: ElsoBejegyzes) -> Tartalom {
+    match olvasat {
+        Ok(None) => Tartalom::Ures,
+        Ok(Some(Ok(()))) => Tartalom::VanBenne,
+        // a megnyitás után, az iterálás közben jelentkező hiba is olvashatatlanság
+        Ok(Some(Err(hiba))) | Err(hiba) if megszunt_ut(&hiba) => Tartalom::Megszunt,
+        Ok(Some(Err(_))) | Err(_) => Tartalom::Olvashatatlan,
+    }
+}
 
 /// Igaz, ha a mappa most nem elérhetőnek látszik, ezért a képeit nem szabad eltűntnek venni.
 ///
@@ -25,10 +55,10 @@ use crate::bejaras_szabalyok::megszunt_ut;
 ///   megosztáson) ül, mint a szülője, vagy ez nem deríthető ki.
 #[must_use]
 pub fn levalasztottnak_latszik(mappa: &Path) -> bool {
-    match std::fs::read_dir(mappa).map(|mut bejegyzesek| bejegyzesek.next()) {
-        Ok(None) => csatolasi_hataron_ul(mappa),
-        Ok(Some(Ok(_))) => false,
-        Ok(Some(Err(hiba))) | Err(hiba) => !megszunt_ut(&hiba),
+    match tartalom(elso_bejegyzes(mappa)) {
+        Tartalom::Ures => csatolasi_hataron_ul(mappa),
+        Tartalom::VanBenne | Tartalom::Megszunt => false,
+        Tartalom::Olvashatatlan => true,
     }
 }
 
@@ -38,10 +68,19 @@ pub fn levalasztottnak_latszik(mappa: &Path) -> bool {
 /// ahogy a PicasaPy `_gyoker_ures_vagy_olvashatatlan` függvénye. Hiányzó gyökérre hamis.
 #[must_use]
 pub fn ures_vagy_olvashatatlan(mappa: &Path) -> bool {
-    match std::fs::read_dir(mappa).map(|mut bejegyzesek| bejegyzesek.next()) {
-        Ok(bejegyzes) => bejegyzes.is_none(),
-        Err(hiba) => !megszunt_ut(&hiba),
-    }
+    ures_vagy_olvashatatlan_olvasoval(mappa, &elso_bejegyzes)
+}
+
+/// Az [`ures_vagy_olvashatatlan`] cserélhető olvasóval.
+#[must_use]
+pub fn ures_vagy_olvashatatlan_olvasoval(
+    mappa: &Path,
+    olvaso: &dyn Fn(&Path) -> ElsoBejegyzes,
+) -> bool {
+    matches!(
+        tartalom(olvaso(mappa)),
+        Tartalom::Ures | Tartalom::Olvashatatlan
+    )
 }
 
 /// Igaz, ha a mappa szülője megvan, olvasható és nem üres, tehát a tároló jelen van:
@@ -50,21 +89,24 @@ pub fn ures_vagy_olvashatatlan(mappa: &Path) -> bool {
 /// csatolási pont lehet, olvashatatlan szülővel szintén hamis.
 #[must_use]
 pub fn szulo_elerheto(mappa: &Path) -> bool {
-    mappa.parent().is_some_and(|szulo| {
-        szulo != mappa
-            && std::fs::read_dir(szulo)
-                .is_ok_and(|mut bejegyzesek| bejegyzesek.next().is_some())
-    })
+    szulo_elerheto_olvasoval(mappa, &elso_bejegyzes)
+}
+
+fn szulo_elerheto_olvasoval(mappa: &Path, olvaso: &dyn Fn(&Path) -> ElsoBejegyzes) -> bool {
+    mappa
+        .parent()
+        .is_some_and(|szulo| szulo != mappa && tartalom(olvaso(szulo)) == Tartalom::VanBenne)
 }
 
 /// Igaz, ha a mappa üresen maradt csatolási pont: olvasható, üres, és más eszközön
-/// ül, mint a szülője (#1021). Ős esetén csak ez jelöli és tartja meg a részfát: a nem
-/// listázható ős önmagában nem, ahogy a PicasaPy `folder_looks_offline` próbája is
-/// csak magát a mappát vizsgálja.
+/// ül, mint a szülője (#1021). Ős esetén csak ez jelöli a részfát: a nem listázható ős
+/// önmagában nem. A mappa olvasója cserélhető.
 #[must_use]
-pub fn ures_csatolasi_pont(mappa: &Path) -> bool {
-    std::fs::read_dir(mappa).is_ok_and(|mut bejegyzesek| bejegyzesek.next().is_none())
-        && csatolasi_hataron_ul(mappa)
+pub fn ures_csatolasi_pont_olvasoval(
+    mappa: &Path,
+    olvaso: &dyn Fn(&Path) -> ElsoBejegyzes,
+) -> bool {
+    tartalom(olvaso(mappa)) == Tartalom::Ures && csatolasi_hataron_ul(mappa)
 }
 
 fn csatolasi_hataron_ul(mappa: &Path) -> bool {
@@ -98,9 +140,40 @@ fn eszkoz(ut: &Path) -> std::io::Result<String> {
 
 #[cfg(test)]
 mod tesztek {
+    use std::io::ErrorKind;
     use std::path::Path;
 
-    use super::{levalasztottnak_latszik, szulo_elerheto};
+    use super::{
+        levalasztottnak_latszik, szulo_elerheto, szulo_elerheto_olvasoval,
+        ures_csatolasi_pont_olvasoval, ures_vagy_olvashatatlan_olvasoval, ElsoBejegyzes,
+    };
+
+    fn iterator_hiba(fajta: ErrorKind) -> impl Fn(&Path) -> ElsoBejegyzes {
+        move |_| Ok(Some(Err(fajta.into())))
+    }
+
+    /// Az iterátor első elemének hibája olvashatatlanság mindhárom segédfüggvényben (PicasaPy
+    /// `_gyoker_ures_vagy_olvashatatlan`, `szulo_jelen_van`), a megszűnt útvonal viszont nem az.
+    /// Nem létező útvonalon a csatolási határ minden rendszeren igaz, ezért a csatolási pont
+    /// próbája is megkülönbözteti a hibát az üres mappától.
+    #[test]
+    fn az_iterator_elso_hibaja_olvashatatlan() {
+        let ut = Path::new("nincs-ilyen-mappa").join("alatta");
+        let felbeszakad = iterator_hiba(ErrorKind::PermissionDenied);
+        let eltunt = iterator_hiba(ErrorKind::NotFound);
+        let ures = |_: &Path| -> ElsoBejegyzes { Ok(None) };
+        let van_benne = |_: &Path| -> ElsoBejegyzes { Ok(Some(Ok(()))) };
+
+        assert!(ures_vagy_olvashatatlan_olvasoval(&ut, &felbeszakad));
+        assert!(!szulo_elerheto_olvasoval(&ut, &felbeszakad));
+        assert!(!ures_csatolasi_pont_olvasoval(&ut, &felbeszakad));
+
+        assert!(!ures_vagy_olvashatatlan_olvasoval(&ut, &eltunt));
+        assert!(ures_vagy_olvashatatlan_olvasoval(&ut, &ures));
+        assert!(!ures_vagy_olvashatatlan_olvasoval(&ut, &van_benne));
+        assert!(szulo_elerheto_olvasoval(&ut, &van_benne));
+        assert!(ures_csatolasi_pont_olvasoval(&ut, &ures));
+    }
 
     /// Minden rendszeren fut: Windowson ez a kötetkulcsos ág valódi útvonalakkal.
     #[test]
@@ -135,7 +208,10 @@ mod tesztek {
         let hianyzo = szulo_elerheto(&ut.join("nincs").join("meghajto"));
         std::fs::remove_dir_all(&ut).map_err(|hiba| hiba.to_string())?;
         assert!(!ures, "az üres szülő elérhetőnek számított");
-        assert!(nem_ures, "a nem üres olvasható szülő nem számított elérhetőnek");
+        assert!(
+            nem_ures,
+            "a nem üres olvasható szülő nem számított elérhetőnek"
+        );
         assert!(!hianyzo, "a hiányzó szülő elérhetőnek számított");
         Ok(())
     }

@@ -1,6 +1,9 @@
 //! Egy kép `.picasa.ini`-ből származó mezői (#1021).
 
 use pr_ini::{mezok::photo_fields, IniDocument};
+use rusqlite::{params, Connection, Transaction};
+
+use crate::{lekerdezesi_hiba, Hiba};
 
 #[derive(Clone, Default, PartialEq)]
 pub(super) struct IniMezok {
@@ -42,4 +45,30 @@ pub(super) fn ini_mezok(dokumentum: Option<&IniDocument>, nev: &str) -> IniMezok
             .and_then(|szakasz| szakasz.get("albumorder"))
             .map(str::to_owned),
     }
+}
+
+/// A tárolt kézi albumsorrendek képútvonal szerint, elérhetetlen mappához (#1021). Az olvasási
+/// hiba nem nyelődik el, különben a következő frissítés csendben törölné a sorrendet.
+pub(super) fn tarolt_albumsorrend(kapcsolat: &Connection) -> Result<Vec<(Vec<u8>, String)>, Hiba> {
+    let mut statement = kapcsolat
+        .prepare("SELECT ut, albumorder FROM kep_albumsorrend")
+        .map_err(lekerdezesi_hiba)?;
+    let sorok = statement
+        .query_map([], |sor| Ok((sor.get(0)?, sor.get(1)?)))
+        .map_err(lekerdezesi_hiba)?;
+    sorok.map(|sor| sor.map_err(lekerdezesi_hiba)).collect()
+}
+
+/// Egy kép kézi albumsorrendjét írja.
+pub(super) fn albumsorrendet_ir(
+    tx: &Transaction<'_>,
+    ut: &[u8],
+    sorrend: &str,
+) -> Result<(), Hiba> {
+    tx.execute(
+        "INSERT OR REPLACE INTO kep_albumsorrend (ut, albumorder) VALUES (?1, ?2)",
+        params![ut, sorrend],
+    )
+    .map_err(lekerdezesi_hiba)?;
+    Ok(())
 }

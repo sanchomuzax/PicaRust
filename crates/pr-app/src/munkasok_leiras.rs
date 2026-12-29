@@ -90,6 +90,14 @@ pub(super) fn mappa_leirasok_olvas(mappak: &[Mappa], index_ut: Option<&Path>) ->
 /// közönséges, olvasható üres mappa kép nélkül nem kerül a listára, ezért nem jelölt.
 /// A PicasaPy `offline` jelölése.
 pub(crate) fn elerhetetlen_mappak(mappak: &[Mappa]) -> HashSet<PathBuf> {
+    elerhetetlen_mappak_olvasoval(mappak, &pr_scan::elso_bejegyzes)
+}
+
+/// Az [`elerhetetlen_mappak`] cserélhető mappaolvasóval.
+fn elerhetetlen_mappak_olvasoval(
+    mappak: &[Mappa],
+    olvaso: &dyn Fn(&Path) -> pr_scan::ElsoBejegyzes,
+) -> HashSet<PathBuf> {
     // az ősök vizsgálata gyorsítótárazott: közös ős vizsgálata körönként egyszer fut
     let mut os_gyorsitar: HashMap<PathBuf, bool> = HashMap::new();
     mappak
@@ -97,11 +105,11 @@ pub(crate) fn elerhetetlen_mappak(mappak: &[Mappa]) -> HashSet<PathBuf> {
         .filter(|mappa| !mappa.fotok.is_empty())
         .filter(|mappa| {
             !mappa.ut.is_dir()
-                || pr_scan::ures_vagy_olvashatatlan(&mappa.ut)
+                || pr_scan::ures_vagy_olvashatatlan_olvasoval(&mappa.ut, olvaso)
                 || mappa.ut.ancestors().skip(1).any(|os| {
                     *os_gyorsitar
                         .entry(os.to_path_buf())
-                        .or_insert_with(|| pr_scan::ures_csatolasi_pont(os))
+                        .or_insert_with(|| pr_scan::ures_csatolasi_pont_olvasoval(os, olvaso))
                 })
         })
         .map(|mappa| mappa.ut.clone())
@@ -159,6 +167,21 @@ pub(super) fn atnevezett_testver_miatt_kikerul(regi: &Mappa) -> bool {
         })
         .count();
     talalatok == 1
+}
+
+/// Az induló listát az indexből visszavett lecsatolt mappákkal egészíti ki, útvonal szerint
+/// rendezve (#1021).
+pub(super) fn indexbol_kiegeszitve(
+    mappak: Vec<Mappa>,
+    gyorstar: &Path,
+    jeloltek: &[String],
+    kizart: &[String],
+) -> Vec<Mappa> {
+    let megtartott = indexbol_megtartott_mappak(gyorstar, jeloltek, kizart, &mappak);
+    let mut egyutt = mappak;
+    egyutt.extend(megtartott);
+    egyutt.sort_by(|bal, jobb| bal.ut.cmp(&jobb.ut));
+    egyutt
 }
 
 /// Induláskor az indexből visszavett mappák (#1021): a bejárás nem találta őket, de a
@@ -223,18 +246,16 @@ pub(crate) fn indexbol_megtartott_mappak(
     megtartott
 }
 
-/// Igaz, ha a mappa egy lecsatolt figyelt gyökér alatt áll, maga nem elérhető, vagy
-/// egy őse üres csatolási pont (#1021). A nem listázható ős önmagában nem tart meg. A gyökér üresen maradt csatolási
-/// pontként is visszatart, a szülőjével azonos eszközön is. A hiányzó gyökér is
-/// visszatart akkor is, ha a szülője nem üres, ahogy a PicasaPy gyökér szabálya:
-/// a levált meghajtó szülője nem üres. Az átnevezést a testvér vizsgálat dönti el.
+/// Igaz, ha a mappa egy lecsatolt figyelt gyökér alatt áll, vagy maga nem elérhető
+/// (#1021). Az ős csatolási pontja nem tart meg: a PicasaPy a mappát magát vizsgálja. A
+/// gyökér üresen maradt csatolási pontként is visszatart, a szülőjével azonos eszközön is.
+/// A hiányzó gyökér akkor is visszatart, ha a szülője nem üres, ahogy a PicasaPy gyökér
+/// szabálya: a levált meghajtó szülője nem üres. Az átnevezést a testvér vizsgálat dönti el.
 fn levalasztott_os(ut: &Path, gyokerek: &[PathBuf]) -> bool {
     ut.ancestors().any(|os| {
         let gyoker_baja = gyokerek.iter().any(|gyoker| gyoker == os)
             && (pr_scan::ures_vagy_olvashatatlan(os) || !os.is_dir());
-        gyoker_baja
-            || (os == ut && pr_scan::levalasztottnak_latszik(os))
-            || (os != ut && pr_scan::ures_csatolasi_pont(os))
+        gyoker_baja || (os == ut && pr_scan::levalasztottnak_latszik(os))
     })
 }
 
@@ -387,407 +408,5 @@ impl Drop for LeirasIro {
 }
 
 #[cfg(test)]
-mod elerhetetlen_tesztek {
-    use std::collections::HashSet;
-    use std::path::{Path, PathBuf};
-    use std::sync::mpsc;
-    use std::time::{Duration, Instant};
-
-    use super::super::figyelt_gyokerek::{
-        fa_beolvas_figyelt_gyokerekkel, feloldott_utvonal, indit_mappafigyelot_figyelt_gyokerekkel,
-    };
-    use super::*;
-
-    struct Probamappa(PathBuf);
-
-    impl Probamappa {
-        fn uj(nev: &str) -> Result<Self, String> {
-            let munkafa = Path::new(env!("CARGO_MANIFEST_DIR"))
-                .ancestors()
-                .nth(2)
-                .ok_or_else(|| "nem található a munkafa gyökere".to_string())?;
-            let ut = munkafa
-                .join(".tmp")
-                .join(format!("pr-1021-{nev}-{}", std::process::id()));
-            if ut.exists() {
-                std::fs::remove_dir_all(&ut).map_err(|hiba| hiba.to_string())?;
-            }
-            std::fs::create_dir_all(&ut).map_err(|hiba| hiba.to_string())?;
-            Ok(Self(ut))
-        }
-    }
-
-    impl Drop for Probamappa {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.0);
-        }
-    }
-
-    fn kepes_mappa(ut: &Path) -> Result<(), String> {
-        std::fs::create_dir_all(ut).map_err(|hiba| hiba.to_string())?;
-        std::fs::write(ut.join("kep-0.jpg"), b"ke").map_err(|hiba| hiba.to_string())
-    }
-
-    /// Futás közben a nem fő figyelt gyökér üres csatolási pontként marad ott, a
-    /// mappái és a gyökér közvetlen képei mégis megmaradnak, jelöléssel (#1021).
-    #[test]
-    fn a_nem_fo_figyelt_gyoker_levalasakor_a_mappak_megmaradnak() -> Result<(), String> {
-        let proba = Probamappa::uj("figyelo")?;
-        let adatok = proba.0.join("adatok");
-        let helyi = proba.0.join("helyi");
-        let kulso = proba.0.join("kulso");
-        let kulso_el = proba.0.join("kulso-el");
-        let almappa = kulso.join("almappa");
-        std::fs::create_dir_all(&adatok).map_err(|hiba| hiba.to_string())?;
-        kepes_mappa(&helyi)?;
-        kepes_mappa(&almappa)?;
-        std::fs::write(kulso.join("kep-0.jpg"), b"ke").map_err(|hiba| hiba.to_string())?;
-        let almappa_ut = feloldott_utvonal(&almappa);
-        let kulso_ut = feloldott_utvonal(&kulso);
-        let figyelt = vec![feloldott_utvonal(&kulso).to_string_lossy().into_owned()];
-        let bajtok = pr_scan::watched::write_watched_folders(&figyelt);
-        std::fs::write(adatok.join("watchedfolders.txt"), bajtok)
-            .map_err(|hiba| hiba.to_string())?;
-        let elozo = fa_beolvas_figyelt_gyokerekkel(&helyi, &figyelt, &[]);
-        assert!(
-            elozo.iter().any(|mappa| mappa.ut == almappa_ut),
-            "az induló bejárás nem találta a külső mappát"
-        );
-
-        std::fs::rename(&kulso, &kulso_el).map_err(|hiba| hiba.to_string())?;
-        std::fs::create_dir(&kulso).map_err(|hiba| hiba.to_string())?;
-        let (ki, be) = mpsc::channel();
-        let _jelzo =
-            indit_mappafigyelot_figyelt_gyokerekkel(helyi, adatok, HashSet::new(), elozo, ki, None);
-        let hatarido = Instant::now() + Duration::from_secs(15);
-        while Instant::now() < hatarido {
-            let Ok(eredmeny) = be.recv_timeout(Duration::from_millis(250)) else {
-                continue;
-            };
-            match eredmeny {
-                Eredmeny::Valtozasok { valtozasok, .. } => {
-                    assert!(
-                        !valtozasok.megszunt_mappak.contains(&almappa_ut),
-                        "a levált gyökér mappája eltűnt a listáról"
-                    );
-                }
-                Eredmeny::ElerhetetlenMappak(lista)
-                    if lista.contains(&almappa_ut) && lista.contains(&kulso_ut) =>
-                {
-                    return Ok(());
-                }
-                _ => {}
-            }
-        }
-        Err("a figyelő nem küldött jelölést a levált gyökér mappájáról".to_owned())
-    }
-
-    fn mappa(ut: &Path, kep: bool) -> Mappa {
-        Mappa {
-            nev: ut
-                .file_name()
-                .map_or_else(String::new, |nev| nev.to_string_lossy().into_owned()),
-            fotok: if kep {
-                vec![Foto {
-                    ut: ut.join("kep-0.jpg"),
-                    meret: 2,
-                    mtime_ns: 0,
-                }]
-            } else {
-                Vec::new()
-            },
-            ut: ut.to_path_buf(),
-        }
-    }
-
-    #[test]
-    fn az_elerhetetlen_meres_a_hianyzo_es_nem_listazhato_mappat_jeloli() -> Result<(), String> {
-        let proba = Probamappa::uj("meres")?;
-        let helyi = proba.0.join("helyi");
-        let ures = proba.0.join("ures");
-        let nem_listazhato = proba.0.join("nem-listazhato");
-        for ut in [&helyi, &ures, &nem_listazhato] {
-            std::fs::create_dir_all(ut).map_err(|hiba| hiba.to_string())?;
-        }
-        std::fs::write(helyi.join("kep-0.jpg"), b"ke").map_err(|hiba| hiba.to_string())?;
-        std::fs::write(nem_listazhato.join("kep-0.jpg"), b"ke").map_err(|hiba| hiba.to_string())?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(&nem_listazhato, std::fs::Permissions::from_mode(0o000))
-                .map_err(|hiba| hiba.to_string())?;
-        }
-        let hianyzo = proba.0.join("lecsatolt");
-        let kep_nelkuli = proba.0.join("ures-kepek-nelkul");
-        let mappak = vec![
-            mappa(&helyi, true),
-            mappa(&ures, true),
-            mappa(&nem_listazhato, true),
-            mappa(&hianyzo, true),
-            mappa(&kep_nelkuli, false),
-        ];
-        let jelolt = elerhetetlen_mappak(&mappak);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(&nem_listazhato, std::fs::Permissions::from_mode(0o755))
-                .map_err(|hiba| hiba.to_string())?;
-        }
-        assert!(jelolt.contains(&hianyzo), "a hiányzó mappa nem jelölt");
-        assert!(
-            jelolt.contains(&ures),
-            "az üres csatolási pont közvetlen képei nem jelöltek"
-        );
-        assert!(!jelolt.contains(&helyi), "az elérhető mappa jelölt lett");
-        assert!(
-            !jelolt.contains(&kep_nelkuli),
-            "a kép nélküli mappa jelölt lett"
-        );
-        if std::fs::read_dir(&nem_listazhato).is_err() {
-            assert!(
-                jelolt.contains(&nem_listazhato),
-                "a nem listázható mappa nem jelölt"
-            );
-        }
-        Ok(())
-    }
-
-    /// Átnevezett figyelt mappa elérhető szülő mellett nem ragad bent (#1021).
-    #[test]
-    fn az_atnevezett_figyelt_mappa_regi_neve_kikerul() -> Result<(), String> {
-        let proba = Probamappa::uj("atnevezett")?;
-        let adatok = proba.0.join("adatok");
-        let helyi = proba.0.join("helyi");
-        let kulso = proba.0.join("kulso");
-        let almappa = kulso.join("almappa");
-        std::fs::create_dir_all(&adatok).map_err(|hiba| hiba.to_string())?;
-        kepes_mappa(&helyi)?;
-        kepes_mappa(&almappa)?;
-        let almappa_ut = feloldott_utvonal(&almappa);
-        let figyelt = vec![feloldott_utvonal(&kulso).to_string_lossy().into_owned()];
-        let bajtok = pr_scan::watched::write_watched_folders(&figyelt);
-        std::fs::write(adatok.join("watchedfolders.txt"), bajtok)
-            .map_err(|hiba| hiba.to_string())?;
-        let elozo = fa_beolvas_figyelt_gyokerekkel(&helyi, &figyelt, &[]);
-        std::fs::rename(&kulso, proba.0.join("kulso-uj")).map_err(|hiba| hiba.to_string())?;
-        let (ki, be) = mpsc::channel();
-        let _jelzo =
-            indit_mappafigyelot_figyelt_gyokerekkel(helyi, adatok, HashSet::new(), elozo, ki, None);
-        let hatarido = Instant::now() + Duration::from_secs(15);
-        while Instant::now() < hatarido {
-            let Ok(eredmeny) = be.recv_timeout(Duration::from_millis(250)) else {
-                continue;
-            };
-            if let Eredmeny::Valtozasok { valtozasok, mappak } = eredmeny {
-                if valtozasok.megszunt_mappak.contains(&almappa_ut) {
-                    assert!(
-                        !mappak.iter().any(|mappa| mappa.ut == almappa_ut),
-                        "az átnevezett mappa régi neve bent maradt"
-                    );
-                    return Ok(());
-                }
-            }
-        }
-        Err("az átnevezett figyelt mappa régi neve nem került ki".to_owned())
-    }
-
-    /// Beágyazott, más eszközön ülő üres csatolási pont alatt a mappa megmarad és
-    /// jelölt a figyelőkörben is (#1021). A csatolást link mutatja egy meglévő, üres,
-    /// másik eszközön álló mappára: a próba a munkafán kívülre nem ír, és ilyen
-    /// mappa híján nem ad állítás nélküli rendben eredményt.
-    #[cfg(unix)]
-    #[test]
-    fn a_beagyazott_csatolas_alatti_mappa_megmarad() -> Result<(), String> {
-        use std::os::unix::fs::MetadataExt;
-        let proba = Probamappa::uj("beagyazott")?;
-        let sajat = std::fs::metadata(&proba.0).map_err(|hiba| hiba.to_string())?.dev();
-        let cel = ["/dev/mqueue", "/dev/hugepages", "/dev/shm", "/run/lock", "/run"]
-            .iter()
-            .map(Path::new)
-            .find(|jelolt| {
-                std::fs::metadata(jelolt).is_ok_and(|adat| adat.dev() != sajat)
-                    && std::fs::read_dir(jelolt)
-                        .is_ok_and(|mut tartalom| tartalom.next().is_none())
-            })
-            .ok_or_else(|| "nincs üres mappa másik eszközön".to_owned())?;
-        let os = proba.0.join("csatolas");
-        std::os::unix::fs::symlink(cel, &os).map_err(|hiba| hiba.to_string())?;
-        assert!(
-            pr_scan::ures_csatolasi_pont(&os),
-            "az üres csatolási pont nem annak látszik"
-        );
-        let almappa = os.join("almappa");
-        let mappak = super::super::mappak_egyesitese(
-            &[mappa(&almappa, true)],
-            pr_scan::Bejaras::default(),
-        );
-        assert_eq!(mappak.len(), 1, "a beágyazott csatolás mappája elveszett");
-        assert!(
-            elerhetetlen_mappak(&mappak).contains(&almappa),
-            "a beágyazott csatolás mappája nem jelölt"
-        );
-        Ok(())
-    }
-
-    /// A nem listázható ős nem jelöli a részfát és nem tartja meg a törölt mappát:
-    /// csak maga a mappa számít (#1021). Az ős mappán átjárás marad, listázás nem.
-    #[cfg(unix)]
-    #[test]
-    fn a_nem_listazhato_os_nem_jelol_es_nem_tart_meg() -> Result<(), String> {
-        use std::os::unix::fs::PermissionsExt;
-        let proba = Probamappa::uj("nem-listazhato-os")?;
-        let os = proba.0.join("os");
-        let elo = os.join("elo");
-        kepes_mappa(&elo)?;
-        let torolt = os.join("torolt");
-        std::fs::set_permissions(&os, std::fs::Permissions::from_mode(0o111))
-            .map_err(|hiba| hiba.to_string())?;
-        let nem_listazhato = std::fs::read_dir(&os).is_err();
-        let jelolt = elerhetetlen_mappak(&[mappa(&elo, true)]);
-        let megtartott = super::super::mappak_egyesitese(
-            &[mappa(&torolt, true)],
-            pr_scan::Bejaras::default(),
-        );
-        std::fs::set_permissions(&os, std::fs::Permissions::from_mode(0o755))
-            .map_err(|hiba| hiba.to_string())?;
-        assert!(nem_listazhato, "az ős mégis listázható maradt");
-        assert!(!jelolt.contains(&elo), "a nem listázható ős jelölte a részfát");
-        assert!(megtartott.is_empty(), "a törölt mappa bent maradt az ős miatt");
-        Ok(())
-    }
-
-    /// Üres szülő mellett a hiányzó figyelt gyökér mappája az indexből visszatér:
-    /// az üres szülő eltűnt csatolási pont lehet, nem törlés (#1021).
-    #[test]
-    fn ures_szulo_mellett_a_hianyzo_gyoker_mappaja_visszater() -> Result<(), String> {
-        let proba = Probamappa::uj("ures-szulo")?;
-        let adatok = proba.0.join("adatok");
-        let media = proba.0.join("media");
-        let kulso = media.join("meghajto");
-        let almappa = kulso.join("almappa");
-        std::fs::create_dir_all(&adatok).map_err(|hiba| hiba.to_string())?;
-        kepes_mappa(&almappa)?;
-        let almappa_ut = feloldott_utvonal(&almappa);
-        AlbumForras::uj(&adatok).olvas(&[mappa(&almappa_ut, true)]);
-        std::fs::rename(&kulso, proba.0.join("meghajto-el"))
-            .map_err(|hiba| hiba.to_string())?;
-        assert!(
-            std::fs::read_dir(&media)
-                .map_err(|hiba| hiba.to_string())?
-                .next()
-                .is_none(),
-            "a szülő nem maradt üresen"
-        );
-        let jeloltek = vec![feloldott_utvonal(&kulso).to_string_lossy().into_owned()];
-        let megtartott = indexbol_megtartott_mappak(&adatok, &jeloltek, &[], &[]);
-        assert_eq!(megtartott.len(), 1, "üres szülő mellett nem tért vissza a mappa");
-        assert_eq!(megtartott[0].ut, almappa_ut);
-        Ok(())
-    }
-
-    /// Hiányzó figyelt gyökér nem üres szülő mellett is megmarad: két meghajtó
-    /// közül az egyik leválik, a másik ott marad a szülőben (#1021). A
-    /// figyelő első köre üres csatolási ponttal sem dobja ki a mappát.
-    #[test]
-    fn a_hianyzo_gyoker_nem_ures_szulo_mellett_is_megmarad() -> Result<(), String> {
-        let proba = Probamappa::uj("hianyzo-gyoker")?;
-        let adatok = proba.0.join("adatok");
-        let media = proba.0.join("media");
-        let kulso = media.join("meghajto");
-        let almappa = kulso.join("almappa");
-        std::fs::create_dir_all(&adatok).map_err(|hiba| hiba.to_string())?;
-        kepes_mappa(&almappa)?;
-        kepes_mappa(&media.join("masik"))?;
-        let almappa_ut = feloldott_utvonal(&almappa);
-        let kulso_ut = feloldott_utvonal(&kulso);
-        AlbumForras::uj(&adatok).olvas(&[mappa(&almappa_ut, true)]);
-        std::fs::rename(&kulso, proba.0.join("meghajto-el"))
-            .map_err(|hiba| hiba.to_string())?;
-        assert!(
-            pr_scan::szulo_elerheto(&kulso_ut),
-            "a szülő nem maradt nem üresen"
-        );
-        let jeloltek = vec![kulso_ut.to_string_lossy().into_owned()];
-        let megtartott = indexbol_megtartott_mappak(&adatok, &jeloltek, &[], &[]);
-        assert_eq!(megtartott.len(), 1, "a hiányzó gyökér mappája nem tért vissza");
-        assert_eq!(megtartott[0].ut, almappa_ut);
-        // a figyelő első köre: a bejárás a gyökeret ismeretlen részfaként jelzi
-        let egyesitett = super::super::mappak_egyesitese(
-            &[mappa(&almappa_ut, true)],
-            pr_scan::Bejaras {
-                olvashatatlan_mappak: vec![kulso_ut.clone()],
-                ..pr_scan::Bejaras::default()
-            },
-        );
-        assert_eq!(egyesitett.len(), 1, "a figyelő első köre kidobta a mappát");
-        // üresen maradt csatolási ponttal ugyanez, jelöléssel
-        std::fs::create_dir(&kulso).map_err(|hiba| hiba.to_string())?;
-        let egyesitett = super::super::mappak_egyesitese(
-            &[mappa(&almappa_ut, true)],
-            pr_scan::Bejaras {
-                olvashatatlan_mappak: vec![kulso_ut],
-                ..pr_scan::Bejaras::default()
-            },
-        );
-        assert_eq!(egyesitett.len(), 1, "az üres gyökér mappája kiesett");
-        assert!(
-            elerhetetlen_mappak(&egyesitett).contains(&almappa_ut),
-            "az üres gyökér mappája nem jelölt"
-        );
-        Ok(())
-    }
-
-    /// A valódi induló beolvasásban az indexből visszavétel fut: lecsatolás után a
-    /// mappa az induló listán és a jelölésben is ott van (#1021).
-    #[test]
-    fn az_indulo_beolvasas_az_indexbol_veszi_vissza_a_lecsatolt_mappat() -> Result<(), String> {
-        let proba = Probamappa::uj("indulo-visszavetel")?;
-        let adatok = proba.0.join("adatok");
-        let helyi = proba.0.join("helyi");
-        let kulso = proba.0.join("kulso");
-        let almappa = kulso.join("almappa");
-        std::fs::create_dir_all(&adatok).map_err(|hiba| hiba.to_string())?;
-        kepes_mappa(&helyi)?;
-        kepes_mappa(&almappa)?;
-        let almappa_ut = feloldott_utvonal(&almappa);
-        let figyelt = vec![feloldott_utvonal(&kulso).to_string_lossy().into_owned()];
-        std::fs::write(
-            adatok.join("watchedfolders.txt"),
-            pr_scan::watched::write_watched_folders(&figyelt),
-        )
-        .map_err(|hiba| hiba.to_string())?;
-        let indulas = |helyi: &Path, adatok: &Path| -> Result<(bool, bool), String> {
-            let (ki, be) = mpsc::channel();
-            super::super::indit_indulo_beolvasas_nezetre(
-                helyi.to_path_buf(),
-                adatok.to_path_buf(),
-                adatok.join("arcok.tsv"),
-                ki,
-            );
-            let hatarido = Instant::now() + Duration::from_secs(15);
-            let (mut listan, mut jelolt) = (None, None);
-            while (listan.is_none() || jelolt.is_none()) && Instant::now() < hatarido {
-                let maradek = hatarido.saturating_duration_since(Instant::now());
-                match be.recv_timeout(maradek) {
-                    Ok(Eredmeny::Indulo(Ok(adat))) => {
-                        listan = Some(adat.mappak.iter().any(|m| m.ut == almappa_ut));
-                    }
-                    Ok(Eredmeny::ElerhetetlenMappak(lista)) => {
-                        jelolt = Some(lista.contains(&almappa_ut));
-                    }
-                    Ok(_) => {}
-                    Err(hiba) => return Err(format!("induló üzenet nem érkezett: {hiba}")),
-                }
-            }
-            match (listan, jelolt) {
-                (Some(listan), Some(jelolt)) => Ok((listan, jelolt)),
-                _ => Err("az induló lista vagy a jelölés nem érkezett meg".to_owned()),
-            }
-        };
-        assert_eq!(indulas(&helyi, &adatok)?, (true, false), "első indulás");
-        std::fs::rename(&kulso, proba.0.join("kulso-el")).map_err(|hiba| hiba.to_string())?;
-        std::fs::create_dir(&kulso).map_err(|hiba| hiba.to_string())?;
-        assert_eq!(indulas(&helyi, &adatok)?, (true, true), "lecsatolt indulás");
-        Ok(())
-    }
-}
+#[path = "munkasok_leiras_elerhetetlen_tesztek.rs"]
+mod elerhetetlen_tesztek;

@@ -245,19 +245,6 @@ impl OldalsavModell {
         self.olvasatlan_mappak.remove(&osszehasonlito_alak(ut))
     }
 
-    pub fn elerhetetlen_betoltese(&mut self, mappak: &HashSet<PathBuf>) -> bool {
-        let uj = mappak
-            .iter()
-            .map(|mappa| osszehasonlito_alak(&mappa.to_string_lossy()))
-            .collect();
-        let regi = std::mem::replace(&mut self.elerhetetlen_mappak, uj);
-        regi != self.elerhetetlen_mappak
-    }
-
-    pub fn elerhetetlen_e(&self, ut: &str) -> bool {
-        self.elerhetetlen_mappak.contains(&osszehasonlito_alak(ut))
-    }
-
     fn olvasatlanra_jelol(&mut self, mappa: &Path) {
         self.olvasatlan_mappak.insert(
             osszehasonlito_alak(&mappa.to_string_lossy()),

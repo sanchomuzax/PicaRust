@@ -113,7 +113,10 @@ pub(crate) fn korabbi_jelzok(
         }
     }
     let mut statement = kapcsolat
-        .prepare("SELECT ut, datum, has_ini, leiras, kategoria FROM mappak")
+        .prepare(
+            "SELECT m.ut, m.datum, m.has_ini, f.leiras, f.kategoria \
+             FROM mappak AS m LEFT JOIN mappa_fejlecek AS f ON f.ut = m.ut",
+        )
         .map_err(lekerdezesi_hiba)?;
     let sorok = statement
         .query_map([], |sor| {
@@ -148,6 +151,14 @@ fn rejtett_mappak(kapcsolat: &Connection) -> Result<HashSet<Vec<u8>>, Hiba> {
     sorok.map(|sor| sor.map_err(lekerdezesi_hiba)).collect()
 }
 
+/// A teljes frissítés előtt kiüríti a mappasorokat és a mellettük tárolt mezőket.
+pub(crate) fn sorokat_torol(tx: &Transaction<'_>) -> Result<(), Hiba> {
+    tx.execute_batch(
+        "DELETE FROM mappak; DELETE FROM mappa_fejlecek; DELETE FROM kep_albumsorrend;",
+    )
+    .map_err(lekerdezesi_hiba)
+}
+
 pub(crate) fn mappak_beszur(
     tx: &Transaction<'_>,
     mappak: &BTreeMap<Vec<u8>, MappaAdat>,
@@ -155,8 +166,13 @@ pub(crate) fn mappak_beszur(
 ) -> Result<(), Hiba> {
     let mut statement = tx
         .prepare(
-            "INSERT INTO mappak (ut, nev, datum, has_ini, hidden, unread, leiras, kategoria) \
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            "INSERT INTO mappak (ut, nev, datum, has_ini, hidden, unread) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        )
+        .map_err(lekerdezesi_hiba)?;
+    let mut fejlec = tx
+        .prepare(
+            "INSERT OR REPLACE INTO mappa_fejlecek (ut, leiras, kategoria) VALUES (?1, ?2, ?3)",
         )
         .map_err(lekerdezesi_hiba)?;
     for (ut, adat) in mappak {
@@ -175,15 +191,22 @@ pub(crate) fn mappak_beszur(
                     .or(korabbi.and_then(|k| k.datum.as_ref())),
                 korabbi.map_or(adat.has_ini, |k| k.has_ini),
                 rejtett,
-                olvasatlan,
-                adat.leiras
-                    .as_ref()
-                    .or(korabbi.and_then(|k| k.leiras.as_ref())),
-                adat.kategoria
-                    .as_ref()
-                    .or(korabbi.and_then(|k| k.kategoria.as_ref())),
+                olvasatlan
             ])
             .map_err(lekerdezesi_hiba)?;
+        let leiras = adat
+            .leiras
+            .as_ref()
+            .or(korabbi.and_then(|k| k.leiras.as_ref()));
+        let kategoria = adat
+            .kategoria
+            .as_ref()
+            .or(korabbi.and_then(|k| k.kategoria.as_ref()));
+        if leiras.is_some() || kategoria.is_some() {
+            fejlec
+                .execute(params![ut, leiras, kategoria])
+                .map_err(lekerdezesi_hiba)?;
+        }
     }
     Ok(())
 }
@@ -279,15 +302,19 @@ pub(crate) fn rejtett_besorolas(dokumentum: &IniDocument) -> bool {
         .is_some_and(|ertek| casefold(ertek) == REJTETT_BESOROLAS)
 }
 
+/// Egy mappa tárolt fejléce: a leírás és a besorolás.
+type MappaFejlec = (Option<String>, Option<String>);
+
 impl Index {
     /// A mappák indexben megőrzött leírása és besorolása útvonal szerint (#1021):
     /// elérhetetlen mappa induláskor ebből kapja vissza a fejlécét.
-    pub fn mappa_leirasok(
-        &self,
-    ) -> Result<HashMap<PathBuf, (Option<String>, Option<String>)>, Hiba> {
+    pub fn mappa_leirasok(&self) -> Result<HashMap<PathBuf, MappaFejlec>, Hiba> {
         let mut statement = self
             .kapcsolat
-            .prepare("SELECT ut, leiras, kategoria FROM mappak")
+            .prepare(
+                "SELECT m.ut, f.leiras, f.kategoria \
+                 FROM mappak AS m LEFT JOIN mappa_fejlecek AS f ON f.ut = m.ut",
+            )
             .map_err(lekerdezesi_hiba)?;
         let sorok = statement
             .query_map([], |sor| {
@@ -568,7 +595,8 @@ mod tesztek {
         index.frissit(&mappak)?;
         let mappasor: (Option<String>, i64, Option<String>, Option<String>) =
             index.kapcsolat.query_row(
-                "SELECT datum, has_ini, leiras, kategoria FROM mappak",
+                "SELECT m.datum, m.has_ini, f.leiras, f.kategoria \
+                 FROM mappak AS m LEFT JOIN mappa_fejlecek AS f ON f.ut = m.ut",
                 [],
                 |sor| Ok((sor.get(0)?, sor.get(1)?, sor.get(2)?, sor.get(3)?)),
             )?;

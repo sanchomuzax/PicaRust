@@ -17,6 +17,9 @@ const KEP_IDEJE: &str = "SELECT COALESCE(
                  'unixepoch', 'localtime'))
      FROM kepek WHERE ut = ?1";
 
+/// Egy tárolt albumtagság: a kép útvonalának bájtjai, a token és az album neve.
+type TagsagSor = (Vec<u8>, String, Option<String>);
+
 /// A bejárt mappák albumdefiníciói.
 #[derive(Default)]
 pub(crate) struct AlbumDefiniciok {
@@ -63,9 +66,7 @@ impl AlbumDefiniciok {
     /// A tárolt albumtagság és albumnevek képenként, elérhetetlen mappához (#1021).
     /// Olvasási hiba nem nyelődik el: üres listával a következő rögzítés csendben
     /// törölné a tagságot, ezért a hiba a hívóhoz megy vissza.
-    pub(crate) fn tarolt_tagsag(
-        kapcsolat: &Connection,
-    ) -> Result<Vec<(Vec<u8>, String, Option<String>)>, Hiba> {
+    pub(crate) fn tarolt_tagsag(kapcsolat: &Connection) -> Result<Vec<TagsagSor>, Hiba> {
         let mut statement = kapcsolat
             .prepare(
                 "SELECT ka.ut, ka.token, ak.nev FROM kep_albumok AS ka

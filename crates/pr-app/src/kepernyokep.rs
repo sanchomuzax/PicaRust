@@ -719,6 +719,9 @@ mod duplikatum_tesztek;
 #[path = "importalas_kepernyokep_tesztek.rs"]
 mod importalas_meres_tesztek;
 #[cfg(test)]
+#[path = "oldalsav_elerhetetlen_kepernyokep_tesztek.rs"]
+mod oldalsav_elerhetetlen_kep_tesztek;
+#[cfg(test)]
 #[path = "oldalsav_olvasatlan_kepernyokep_tesztek.rs"]
 pub(crate) mod oldalsav_olvasatlan_tesztek;
 #[cfg(test)]
