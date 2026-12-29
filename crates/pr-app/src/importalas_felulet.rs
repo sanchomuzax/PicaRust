@@ -342,19 +342,20 @@ impl ImportalasKezelo {
         (b.elnevezes, b.masolas_utan)
     }
 
-    /// A Beállítások ablakból érkező új alapértelmezett célmappa és másodpéldány-szűrés alkalmazása (#874).
-    pub(crate) fn beallitasok_frissitese(
-        &self,
-        app: &AppWindow,
-        alap_cel: &str,
-        auto_kizaras: bool,
-    ) {
+    /// A Beállításokban mentett, feloldott alapértelmezett célmappa alkalmazása (#874, #1100).
+    pub(crate) fn alap_cel_frissitese(&self, app: &AppWindow, alap_cel: &str) {
         let mut b = self.belso.borrow_mut();
         b.beallitas.alap_cel = alap_cel.to_owned();
-        b.beallitas.auto_kizaras = auto_kizaras;
         if !b.erintett.cel {
             b.cel_beallit(alap_cel);
         }
+        b.tukroz(app);
+    }
+
+    /// A Beállításokban átállított másodpéldány-szűrés alkalmazása (#874).
+    pub(crate) fn masodpeldany_frissitese(&self, app: &AppWindow, auto_kizaras: bool) {
+        let mut b = self.belso.borrow_mut();
+        b.beallitas.auto_kizaras = auto_kizaras;
         let uj_elonezet = b.panel.elonezet().with_auto_kizaras(auto_kizaras);
         let cel = b.cel.clone();
         b.panel = if matches!(b.panel.forras(), Forras::Nincs) {

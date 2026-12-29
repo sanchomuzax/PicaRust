@@ -586,11 +586,15 @@ fn a_kapcsolok_a_valodi_funkciokat_vezerlik() -> Result<(), String> {
     assert!(!app
         .global::<EszkoztippAllapot>()
         .get_effektusok_engedelyezve());
-    assert_eq!(
-        app.global::<ImportalasAllapot>().get_cel_utvonal().as_str(),
-        uj_cel.to_string_lossy().as_ref(),
-        "az Importálás célmappája nem frissült"
-    );
+    // az importáló a feloldás válasza után kapja a célt (#1100)
+    varj_feltetelre(
+        "az Importálás célmappája nem frissült",
+        || kezelo.utem(&app),
+        || {
+            app.global::<ImportalasAllapot>().get_cel_utvonal().as_str()
+                == uj_cel.to_string_lossy().as_ref()
+        },
+    )?;
     assert!(
         !app.global::<ImportalasAllapot>().get_masodpeldany_kizarva(),
         "az Importálás másodpéldány-szűrése nem frissült"
