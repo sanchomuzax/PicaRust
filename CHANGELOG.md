@@ -6,6 +6,11 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.138.0] - 2026-12-29
+
+- A videó dupla kattintása kilép a nézőből, ha a második kattintás nem messzebb esik, mint a rendszer távolsága, ahogy a PicasaPy (#1099).
+- A mappa zenéjének, a felirat betűméretének és stílusának mentett értékeit a PicasaPy próbáival egyező próbák védik. (#1116)
+
 ## [0.137.0] - 2026-12-29
 
 - A szerkesztő figyelmeztető ablakának bezárása után a billentyűzet oda tér vissza, ahol előtte volt: a gépelés ugyanabban a mezőben folytatódik, a csúszka továbbra is a + és a - billentyűre mozdul. (#931)
