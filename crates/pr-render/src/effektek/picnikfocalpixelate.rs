@@ -548,4 +548,28 @@ mod tesztek {
             );
         }
     }
+    // Elvárt érték forrása: a PicasaPy
+    // test_focal_pixelate_ervenytelen_4941.py próbája és PicasaPy futtatás:
+    // PYTHONPATH=src .venv/bin/python, benne parse_filters és
+    // apply_filters hívás a rövid láncra és a bw folytatásra.
+    #[test]
+    fn picnikfocalpixelate_ketparameteres_lanca_a_picasapy_szerint_valtozatlan() {
+        let kep = RgbImage::from_fn(96, 64, |x, y| {
+            Rgb([(x * 255 / 96) as u8, (y * 255 / 64) as u8, 120])
+        });
+        assert_eq!(
+            crate::alkalmaz("PicnikFocalPixelate=1,20.000000;", &kep),
+            Ok(kep.clone())
+        );
+        let folytatott = crate::alkalmaz("PicnikFocalPixelate=1,20.000000;bw=1;", &kep);
+        assert_eq!(folytatott, crate::alkalmaz("bw=1;", &kep));
+        let hash = folytatott
+            .map(|kep| {
+                kep.as_raw().iter().fold(0xcbf2_9ce4_8422_2325_u64, |hash, bajt| {
+                    (hash ^ u64::from(*bajt)).wrapping_mul(0x100_0000_01b3)
+                })
+            })
+            .unwrap_or_default();
+        assert_eq!(hash, 0x746a_c723_e680_0a0c);
+    }
 }
