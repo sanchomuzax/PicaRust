@@ -35,6 +35,8 @@ pub(super) struct ProgramAllapot {
     pub(super) nezo_video: bool,
     pub(super) tulajdonsag_nyitva: bool,
     pub(super) diavetites_fut: bool,
+    /// Fut-e háttérkép-beállítás; ilyenkor a Create menüpont tiltott (#930).
+    pub(super) hatterkep_fut: bool,
     /// Saját album (vagy belső gyűjtemény) látszik a rácsban.
     pub(super) album_nezet: bool,
     /// A bal oldalsáv nézetmenüjének pipái és engedélyei.
@@ -116,6 +118,9 @@ impl ProgramAllapot {
             van_mentendo: app.global::<MentesAllapot>().get_van_menu_mentendo(),
             van_visszaallithato: app.global::<MentesAllapot>().get_van_visszaallithato(),
             diavetites_fut: app.global::<DiavetitesAllapot>().get_nyitva(),
+            hatterkep_fut: app
+                .global::<crate::felulet_generalt::HatterkepAllapot>()
+                .get_fut(),
             album_nezet: !app.get_aktiv_album().is_empty(),
             nezet: app.get_nezet_menu(),
             belyegfelirat_mod: app.get_belyegfelirat_mod().to_string(),

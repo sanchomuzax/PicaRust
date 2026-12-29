@@ -427,6 +427,78 @@ mod tesztek {
         Ok(())
     }
     #[test]
+    fn a_szerkesztett_exif_kep_es_az_atlatszo_png_pixelei_picasapy_szerintiek() -> Eredmeny {
+        let gyoker = ideiglenes_mappa("picasapy-pixelek")?;
+        let exif = gyoker.join("szerkesztett.tif");
+        std::fs::write(
+            &exif,
+            include_bytes!("../referencia/picasapy-hatterkep-930/szerkesztett-exif.tif"),
+        )
+        .map_err(hiba)?;
+        std::fs::write(
+            gyoker.join(".picasa.ini"),
+            "[szerkesztett.tif]\nfilters=Invert=1;crop64=1,40004000c000c000;\n\
+             crop=rect64(40004000c000c000)\nflipped=1\nrotate=rotate(1)\n",
+        )
+        .map_err(hiba)?;
+        let exif_bmp = hatterkep_irasa(&exif, &gyoker.join("hatterek"))?;
+        let exif_bajtok = std::fs::read(exif_bmp).map_err(hiba)?;
+        let exif_vart = [
+            [130, 150, 119],
+            [155, 150, 136],
+            [180, 150, 153],
+            [205, 150, 170],
+            [130, 185, 136],
+            [155, 185, 153],
+            [180, 185, 170],
+            [205, 185, 187],
+        ];
+        assert_eq!(szam(&exif_bajtok, 18)?, 4);
+        assert_eq!(szam(&exif_bajtok, 22)?, 2);
+        for (index, vart) in exif_vart.iter().enumerate() {
+            assert_eq!(
+                keppont(&exif_bajtok, index % 4, index / 4)?,
+                *vart,
+                "EXIF-szerkesztett képpont {index}"
+            );
+        }
+
+        let atlatszo = gyoker.join("atlatszo.png");
+        let pixelek = [
+            [230, 10, 20, 0],
+            [20, 220, 30, 96],
+            [40, 50, 210, 255],
+            [3, 80, 190, 32],
+            [200, 150, 2, 128],
+            [70, 90, 110, 0],
+        ];
+        let png =
+            image::RgbaImage::from_fn(3, 2, |x, y| image::Rgba(pixelek[(y * 3 + x) as usize]));
+        png.save(&atlatszo).map_err(hiba)?;
+        std::fs::write(gyoker.join(".picasa.ini"), "[atlatszo.png]\n").map_err(hiba)?;
+        let png_bmp = hatterkep_irasa(&atlatszo, &gyoker.join("hatterek-png"))?;
+        let png_bajtok = std::fs::read(png_bmp).map_err(hiba)?;
+        let png_vart = [
+            [230, 10, 20],
+            [20, 220, 30],
+            [40, 50, 210],
+            [3, 80, 190],
+            [200, 150, 2],
+            [70, 90, 110],
+        ];
+        assert_eq!(szam(&png_bajtok, 18)?, 3);
+        assert_eq!(szam(&png_bajtok, 22)?, 2);
+        for (index, vart) in png_vart.iter().enumerate() {
+            assert_eq!(
+                keppont(&png_bajtok, index % 3, index / 3)?,
+                *vart,
+                "átlátszó PNG képpont {index}"
+            );
+        }
+        let _ = std::fs::remove_dir_all(&gyoker);
+        Ok(())
+    }
+    #[test]
     fn az_olvashatatlan_forras_es_a_video_hibat_ad_a_serult_ini_nem() -> Eredmeny {
         let gyoker = ideiglenes_mappa("hiba")?;
         let mappa = gyoker.join("Hátterek");
