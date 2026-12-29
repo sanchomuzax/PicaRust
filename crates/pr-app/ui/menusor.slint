@@ -156,6 +156,17 @@ component MenuElemSor inherits Rectangle {
     property <bool> al-sajat-sor: root.szint == 2 && root.tetel.kapcsolhato && root.tetel.sajat;
     property <length> szoveg-magassag:
         root.mert-sor || root.al-sajat-sor || root.tetel.lejjebb || root.helyi-sor ? 31px : 29px;
+    // A Létrehozás menü sorai a Qt függőleges betűillesztését utánozzák (#930): a Qt a kisbetűket
+    // egész (7) képpontra igazítja, ehhez a 13 px-es, szűkített közű betű áll a legközelebb.
+    // A sor méretét továbbra is a 12 px-es (ilyenkor átlátszó) példány adja.
+    property <bool> qt-betu: root.szint == 1 && !root.helyi-sor
+        && (root.tetel.azonosito == "menuCreateWallpaper"
+            || root.tetel.azonosito == "menuCreatePoster"
+            || root.tetel.azonosito == "menuCreateCollage"
+            || root.tetel.azonosito == "menuCreateAddScreensaver"
+            || root.tetel.azonosito == "menuCreateGiftCd"
+            || root.tetel.azonosito == "menuCreateMovieMenu"
+            || root.tetel.azonosito == "publish-to-blogger");
 
     height: root.tetel.elvalaszto ? 3px : 29px;
     // A PicasaPy-ban a helyi menü külön popup-ablak, ezért az almenü aktuális sora a Qt alap
@@ -207,7 +218,7 @@ component MenuElemSor inherits Rectangle {
         felirat-szoveg := Text {
             height: root.szoveg-magassag;
             text: root.tetel.felirat;
-            color: root.szin;
+            color: root.qt-betu ? transparent : root.szin;
             font-weight: root.tetel.felkover ? 700 : 400;
             vertical-alignment: center;
         }
@@ -226,6 +237,19 @@ component MenuElemSor inherits Rectangle {
             // csak az almenüt nyitó sor tart fenn helyet a nyílnak
             width: root.tetel.almenu >= 0 ? 16px : 0px;
         }
+    }
+
+    if root.qt-betu: Text {
+        // y nélkül a Slint középre tenné, és a 31 px-es doboz 1 px-lel feljebb ülne
+        x: felirat-szoveg.x;
+        y: 0px;
+        width: self.preferred-width + 2px;
+        height: root.szoveg-magassag;
+        text: root.tetel.felirat;
+        color: root.szin;
+        font-size: 13px;
+        letter-spacing: -0.44px;
+        vertical-alignment: center;
     }
 
     // pipa és almenünyíl apró téglalapokból, hogy ne függjön a betűkészlettől; a pipa vonásai
