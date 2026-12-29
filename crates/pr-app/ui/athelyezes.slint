@@ -27,6 +27,10 @@ export global AthelyezesAllapot {
     // a legutóbbi háttérszálas rendszer-vágólap-lekérdezés eredménye
     in property <bool> rendszer-vagolap-olvasva: false;
     in property <[string]> rendszer-vagolap-utak;
+    in property <string> vagolap-cel-ut: "";
+    in property <string> vagolap-cel-kulcs: "";
+    in property <[string]> vagolap-vizsgalt-utak;
+    in property <[string]> vagolap-szulo-kulcsok;
     callback rendszer-vagolap-kerve();
     in-out property <string> szoveg-vagolap;
     in-out property <bool> szoveg-vagolap-van: false;
@@ -51,6 +55,8 @@ export global AthelyezesAllapot {
     // egérhúzás a rácsból a mappapanel egy sorára
     in-out property <bool> huzas;
     in property <int> cel-sor: -1;
+    // a húzott kép az üres albumlista súgóján áll (#967)
+    in property <bool> uj-album-cel;
     callback mozog(length, length);
     callback ejtes(int, length, length);
 

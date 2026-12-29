@@ -170,6 +170,19 @@ impl AlbumLista {
         }
     }
 
+    /// Az áthelyezett mappa tagútvonalai azonnal az új helyre állnak (#1090).
+    pub(crate) fn mappat_atir(&mut self, regi: &Path, uj: &Path) {
+        for sor in &mut self.albumok {
+            for lista in [&mut sor.tagok, &mut sor.tartalek] {
+                for tag in lista {
+                    if let Some(cel) = crate::athelyezes::mappa::atirt_ut(tag, regi, uj) {
+                        *tag = cel;
+                    }
+                }
+            }
+        }
+    }
+
     /// Mentett kézi sorrend átvétele (#970), hogy a következő húzás abból induljon.
     pub(crate) fn tag_sorrend_frissit(&mut self, token: &str, sorrend: &[PathBuf]) {
         if let Some(sor) = self.albumok.iter_mut().find(|sor| sor.token == token) {

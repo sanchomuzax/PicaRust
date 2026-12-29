@@ -10,13 +10,14 @@ use std::time::Instant;
 use slint::{ComponentHandle, Model, ModelRc};
 
 use crate::beallitas::{MAX_BELYEGMERET, MIN_BELYEGMERET};
+use crate::beallitas_tar::tarolt_cella_meret;
 use crate::elrendezes;
 use crate::kijeloles::CsoportTartomany;
 use crate::racsmodell::{Allapot, RacsModell};
 use crate::AppWindow;
-use crate::{beallitas_tar::tarolt_cella_meret, mappalista_nezet::TaroltErtek};
 
-use super::{mappa_rendezes_felulet as rendezes, munkasok, Kezelo};
+use super::{mappa_rendezes_felulet as rendezes, rejtett_kepek_felulet as rejtett};
+use super::{munkasok, Kezelo};
 
 #[path = "racs_felulet_csoport.rs"]
 mod csoport;
@@ -32,10 +33,10 @@ mod talca;
 #[path = "racs_felulet_tulajdonsag_905.rs"]
 mod tulajdonsag_905;
 #[path = "racs_felulet_vagolap.rs"]
-mod vagolap;
+pub(super) mod vagolap;
 pub(super) use csoport::mappa_valasztasa;
 use csoport::{album_ugras, csoport_tartomany, mappa_a_kepnel};
-pub(crate) use esemeny::FeluletiEsemeny;
+pub(crate) use esemeny::{konyvtar_szelere, FeluletiEsemeny};
 
 /// A rácsot a modellhez köti a látható sorablak két kérdésével együtt: melyik az első látható sor,
 /// és milyen magas a lista. A képernyőkép-mód a többi eseményt nem köti be, ezt igen.
@@ -126,20 +127,14 @@ pub(super) fn bekot_visszahivasok(
     app.on_fejlec_csillagozottak(move || {
         let _ = csillag_ki.send(FeluletiEsemeny::CsillagozottakKijelolese);
     });
-}
-
-/// Ctrl+Home és Ctrl+End: csak a rács görög, a kijelölés és az oldalsáv érintetlen
-/// (PicasaPy `LightboxFeed.qml`, `scrollToFeedEdge`).
-pub(super) fn konyvtar_szelere(app: &AppWindow, allapot: &RefCell<Allapot>, vegere: bool) {
-    if !vegere {
-        app.set_gorgetes(0.0);
-        return;
-    }
-    // szűrés közben az utolsó látszó mappa számít
-    let utolso = elrendezes::utolso_mappa(&allapot.borrow().sorok);
-    if let Some(mappa) = utolso {
-        mappa_valasztasa(app, allapot, mappa);
-    }
+    let figyelmezteto = app.global::<crate::FigyelmeztetoAllapot>();
+    let (elrejt_ki, elvet_ki) = (felulet_ki.clone(), felulet_ki.clone());
+    figyelmezteto.on_serult_elrejt(move || {
+        drop(elrejt_ki.send(FeluletiEsemeny::SerultKepekElrejtese));
+    });
+    figyelmezteto.on_serult_elvet(move || {
+        drop(elvet_ki.send(FeluletiEsemeny::SerultKepekElvetese));
+    });
 }
 
 /// A Nézet menü feliratmód-parancsait a rács eseménysorába teszi, a többit a mappanézet kezeli.
@@ -162,6 +157,8 @@ pub(super) fn bekot_nezet_menu(
         if crate::belyegfelirat::MODOK.contains(&mod_ertek) {
             oldalsav.borrow_mut().felirat_mod_felhasznaloi_valtas = true;
             let _ = felirat_ki.send(FeluletiEsemeny::BelyegfeliratMod(mod_ertek.to_owned()));
+        } else if super::mappasorrend::rendezo_tetel(azonosito) {
+            let _ = felirat_ki.send(FeluletiEsemeny::BelyegfeliratMod(azonosito.into()));
         } else if azonosito == "menuViewHidden" {
             let _ = felirat_ki.send(FeluletiEsemeny::RejtettKepekKapcsolo);
         } else {
@@ -231,7 +228,7 @@ pub(super) fn alkalmaz_indulo_beallitas(
         app.set_cella_meret(f32::from(cella_meret));
         kezelo.atmeretezes(app);
     }
-    super::rejtett_kepek_felulet::indulo_beallitas(kezelo, app, rejtett_beallitas);
+    rejtett::indulo_beallitas(kezelo, app, rejtett_beallitas);
 }
 
 /// A rácsban megnyitott kép előnézetét azonnal, a teljes képet háttérben kéri.
@@ -333,6 +330,7 @@ impl Kezelo {
     }
 
     pub(super) fn feluleti_esemenyek(&mut self, app: &AppWindow) {
+        self.varakozok_uteme(app);
         while let Ok(esemeny) = self.felulet_be.try_recv() {
             self.sav.bevitel(Instant::now());
             let kijeloles_elotte = self
@@ -408,9 +406,7 @@ impl Kezelo {
                         self.kep_kattintasa(app, id, false, false);
                     }
                 }
-                FeluletiEsemeny::BelyegfeliratMod(mod_ertek) => {
-                    self.belyegfelirat_mod_beallit(app, &mod_ertek, true);
-                }
+                FeluletiEsemeny::BelyegfeliratMod(ertek) => self.felirat_vagy_rendezes(app, &ertek),
                 FeluletiEsemeny::MindenKijeloles => self.minden_kijeloles(app),
                 FeluletiEsemeny::KijelolesMegforditasa => self.kijeloles_megforditasa(app),
                 FeluletiEsemeny::KijelolesTorlese => {
@@ -482,7 +478,7 @@ impl Kezelo {
                     vagolap::fajlmuvelet_keres(self, app, kod)
                 }
                 FeluletiEsemeny::RendszerVagolapKeres => {
-                    self.athelyezes.rendszer_vagolap.menu_olvasast_indit();
+                    vagolap::menu_olvasas_inditasa(self, app);
                     vagolap::szovegjelzo_frissitese(app, &self.felulet_ki);
                 }
                 FeluletiEsemeny::SzovegVagolapOlvasva(ut, szoveg, masolas) => {
@@ -492,14 +488,46 @@ impl Kezelo {
                     vagolap::szoveg_vagolap_irva(self, app, &irt, eredmeny);
                     vagolap::szovegjelzo_frissitese(app, &self.felulet_ki);
                 }
-                FeluletiEsemeny::TorlesKesz(utak) => self.torles_kesz(app, &utak),
+                FeluletiEsemeny::TorlesKesz(utak) => self.torles_kesz_es_sor(app, utak),
                 FeluletiEsemeny::AthelyezesUjMappaba(album) => self.uj_mappaba(app, album),
                 FeluletiEsemeny::AtnevezesKerelem => self.atnevezes_nyitas(app),
                 FeluletiEsemeny::MappaAthelyezesKerelem(ut) => {
-                    self.mappa_athelyezes_kerelem(app, ut)
+                    self.mappa_athelyezes_kerelem(app, ut, false)
                 }
+                esemeny @ (FeluletiEsemeny::TorlesKerelem(_)
+                | FeluletiEsemeny::AthelyezesKerelemUtak(..)
+                | FeluletiEsemeny::AtnevezesKerelemUtak(_)
+                | FeluletiEsemeny::ExportalasKerelemUtak(_)
+                | FeluletiEsemeny::UjMappabaUtak(..)
+                | FeluletiEsemeny::TalcaUjAlbumUtak(..)
+                | FeluletiEsemeny::KepmenuUjAlbumUtak(..)
+                | FeluletiEsemeny::CsillagozasKerelem(..)
+                | FeluletiEsemeny::CsoportosKerelem(..)
+                | FeluletiEsemeny::TalcaCsillagUtak(_)
+                | FeluletiEsemeny::AlbumhozAdUtak(..)
+                | FeluletiEsemeny::AlbumbolKivetelKerelem(..)
+                | FeluletiEsemeny::AlbumbolKivetelUtak(..)
+                | FeluletiEsemeny::HatterkepKerelemUt(_)) => {
+                    self.varakozo_indit(app, esemeny);
+                }
+                FeluletiEsemeny::SorbanAlltAlbumbolKivesz(token, utak) => {
+                    if !self.albumbol(token, utak) {
+                        self.varakozo_iras_kesz();
+                    }
+                }
+                FeluletiEsemeny::SorbanAlltIrasKesz => self.varakozo_iras_kesz(),
+                FeluletiEsemeny::SorbanAlltTorlesKesz => self.varakozo_torles_kesz(),
+                FeluletiEsemeny::SorbanAlltTorlesVissza(utak) => {
+                    self.sorban_allt_torles_vissza(app, utak)
+                }
+                FeluletiEsemeny::SorbanAlltMappaElmaradt => {}
                 FeluletiEsemeny::ExportalasKerelem => self.exportalas_nyitas(app),
                 FeluletiEsemeny::Talca(esemeny) => self.talca_esemeny(app, esemeny),
+                FeluletiEsemeny::SerultKepekElrejtese => {
+                    let irok = &mut self.athelyezes.irok;
+                    self.serult.elrejt(app, &self.eredmeny_ki, irok);
+                }
+                FeluletiEsemeny::SerultKepekElvetese => self.serult.elvet(app),
                 FeluletiEsemeny::HatterkepKerelem => self.hatterkep_keres(app),
                 FeluletiEsemeny::HatterkepValasz(elfogadva) => {
                     self.hatterkep_valasz(app, elfogadva)
@@ -511,7 +539,8 @@ impl Kezelo {
                 FeluletiEsemeny::AthelyezesZeneTallozas => self.athelyezes.zene_tallozas(app),
                 FeluletiEsemeny::MappaUjraolvasas(ut) => self.figyelo_olvasas.ujraolvasast_ker(ut),
                 FeluletiEsemeny::Gyujtemeny(e) => self.gyujtemeny_esemeny(app, e),
-                FeluletiEsemeny::Mappa(e) => self.mappa_esemeny(app, e),
+                FeluletiEsemeny::ImportalasKerelem => self.importalas.nyitas(app),
+                FeluletiEsemeny::Mappa(e) => self.mappa_esemeny_es_sor(app, e),
                 FeluletiEsemeny::SorokValtoztak(sorok) => {
                     for sor in sorok {
                         self.modell.sor_valtozott(sor);
@@ -520,27 +549,19 @@ impl Kezelo {
                 FeluletiEsemeny::EffektusSorokValtoztak(sorok, utak) => {
                     self.effektus_sorok_valtoztak(app, sorok, &utak);
                 }
-                FeluletiEsemeny::RejtettKepekKapcsolo => {
-                    super::rejtett_kepek_felulet::kapcsolo(self, app);
-                }
+                FeluletiEsemeny::RejtettKepekKapcsolo => rejtett::kapcsolo(self, app),
                 FeluletiEsemeny::RejtettJelszoKezelesKerve => {
-                    super::rejtett_kepek_felulet::jelszo_kezeles_kerese(self, app);
+                    rejtett::jelszo_kezeles_kerese(self, app);
                 }
                 FeluletiEsemeny::RejtettJelszoImport => {
-                    super::rejtett_kepek_felulet::zarj_importalt_jelszoval(self, app);
+                    rejtett::zarj_importalt_jelszoval(self, app);
                 }
                 FeluletiEsemeny::RejtettJelszoBekuldes(jelszo) => {
-                    super::rejtett_kepek_felulet::jelszo_bekuldese(self, app, &jelszo);
+                    rejtett::jelszo_bekuldese(self, app, &jelszo);
                 }
-                FeluletiEsemeny::RejtettJelszoCsereKerve => {
-                    super::rejtett_kepek_felulet::csere_kerese(self, app);
-                }
-                FeluletiEsemeny::RejtettJelszoTorlesKerve => {
-                    super::rejtett_kepek_felulet::torles_kerese(self, app);
-                }
-                FeluletiEsemeny::RejtettJelszoMegse => {
-                    super::rejtett_kepek_felulet::megse(self, app);
-                }
+                FeluletiEsemeny::RejtettJelszoCsereKerve => rejtett::csere_kerese(self, app),
+                FeluletiEsemeny::RejtettJelszoTorlesKerve => rejtett::torles_kerese(self, app),
+                FeluletiEsemeny::RejtettJelszoMegse => rejtett::megse(self, app),
                 FeluletiEsemeny::TulajdonsagokKapcsol => {
                     let Some(gyorstar) = self.gyorstar.as_deref() else {
                         continue;
@@ -607,8 +628,7 @@ impl Kezelo {
         let cel_nev = cel.and_then(|id| {
             let allapot = self.allapot.borrow();
             let foto = allapot.fotok.get(id)?;
-            // másik mappa képére vagy vége fölött ejtve a blokk a forrásmappa
-            // végére kerül, ahogy a PicasaPy -1 célja
+            // másik mappa képére vagy vége fölött ejtve a blokk a forrásmappa végére kerül, ahogy a PicasaPy -1 célja
             (foto.ut.parent() == Some(mappa.as_path()))
                 .then(|| {
                     foto.ut
@@ -681,23 +701,6 @@ impl Kezelo {
             self.valassz_mappat_gorgetes_nelkul(app, mappa);
         }
         self.kijeloles_frissites(app);
-    }
-
-    fn belyegfelirat_mod_beallit(&mut self, app: &AppWindow, mod_ertek: &str, mentes: bool) {
-        if !self.allapot.borrow_mut().felirat_mod_beallit(mod_ertek) {
-            return;
-        }
-        app.set_belyegfelirat_mod(mod_ertek.into());
-        app.set_racs_sor_magassag(self.allapot.borrow().sor_magassag());
-        self.modell.ujraepit();
-        if mentes {
-            if let Some(iro) = &self.oldalsav_kezelo.borrow().iro {
-                iro.ment(vec![(
-                    crate::belyegfelirat::BEALLITAS_KULCS,
-                    TaroltErtek::Szoveg(mod_ertek.to_owned()),
-                )]);
-            }
-        }
     }
 
     fn aktiv_mappa_index(&self, app: &AppWindow) -> Option<usize> {

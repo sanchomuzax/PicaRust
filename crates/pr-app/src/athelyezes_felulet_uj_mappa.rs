@@ -11,7 +11,7 @@ use pr_ini::tulajdonsag::MappaTulajdonsagok;
 use slint::{ComponentHandle, ModelRc, VecModel};
 
 use super::super::racs_felulet::FeluletiEsemeny;
-use super::{bezar, AthelyezesKezelo, Szakasz};
+use super::{AthelyezesKezelo, Szakasz};
 use crate::athelyezes::{self, naptar, uj_mappa};
 use crate::fajlvalaszto::{self, FajlValaszto};
 use crate::keptalca::felulet::album::{tagokat_ir, AlbumDef, Definicio};
@@ -83,6 +83,13 @@ impl super::super::Kezelo {
     /// képekkel nyílik; az új mappa az első kép mappájában jön létre, dátuma a fókuszképé. Az
     /// `album` kérés a Fájl > Új album (#602).
     pub(in super::super) fn uj_mappaba(&mut self, app: &AppWindow, album: bool) {
+        let (utak, felvetel, celmappa) = self.uj_mappaba_rogzites(app);
+        self.uj_mappaba_utak(app, album, utak, felvetel, celmappa);
+    }
+    pub(in super::super) fn uj_mappaba_rogzites(
+        &self,
+        app: &AppWindow,
+    ) -> (Vec<PathBuf>, Option<String>, Option<PathBuf>) {
         let (utak, fokusz, felvetel) = {
             let allapot = self.allapot.borrow();
             let ut = |id: &usize| allapot.fotok.get(*id).map(|foto| foto.ut.clone());
@@ -101,18 +108,33 @@ impl super::super::Kezelo {
             });
             (utak, fokusz, felvetel)
         };
-        let (eltolas, megnyitott, elso_mappa) = {
+        let (megnyitott, elso_mappa) = {
             let oldalsav = self.oldalsav_kezelo.borrow();
             (
-                oldalsav.albumok.albumlista.helyi_eltolas_mp(),
                 oldalsav.modell.aktiv_ut().map(PathBuf::from),
                 oldalsav.modell.elso_lathato_mappa().map(PathBuf::from),
             )
         };
+        let celmappa = album_celmappa(megnyitott, utak.first().or(fokusz.as_ref()), elso_mappa);
+        (utak, felvetel, celmappa)
+    }
+    pub(in super::super) fn uj_mappaba_utak(
+        &mut self,
+        app: &AppWindow,
+        album: bool,
+        utak: Vec<PathBuf>,
+        felvetel: Option<String>,
+        celmappa: Option<PathBuf>,
+    ) {
+        let eltolas = self
+            .oldalsav_kezelo
+            .borrow()
+            .albumok
+            .albumlista
+            .helyi_eltolas_mp();
         let ma = mai_nap(eltolas);
         if album {
-            let mappa = album_celmappa(megnyitott, utak.first().or(fokusz.as_ref()), elso_mappa);
-            self.athelyezes.uj_album_nyitas(app, mappa, &ma);
+            self.athelyezes.uj_album_nyitas(app, celmappa, &ma);
         } else {
             self.athelyezes
                 .uj_mappa_nyitas(app, utak, felvetel.as_deref(), &ma);
@@ -120,6 +142,86 @@ impl super::super::Kezelo {
     }
 }
 
+impl super::super::Kezelo {
+    pub(in super::super) fn sorban_allt_torles_vissza(
+        &mut self,
+        app: &AppWindow,
+        utak: Vec<PathBuf>,
+    ) {
+        self.athelyezes.varakozo_torles_fut = false;
+        self.athelyezes.varakozo_torles_var = true;
+        self.athelyezes.varakozo_fut = false;
+        self.athelyezes.varakozo_latott = false;
+        self.athelyezes
+            .varakozo
+            .push_front(FeluletiEsemeny::TorlesKerelem(utak));
+        self.sor_jelzes(app);
+    }
+    pub(in super::super) fn torles_kesz_es_sor(&mut self, app: &AppWindow, utak: Vec<PathBuf>) {
+        if utak.is_empty() {
+            // idegen törlés vége: csak a rá várakozó sorból vett törlést engedi tovább
+            self.athelyezes.varakozo_torles_var = false;
+        } else {
+            self.torles_kesz(app, &utak);
+        }
+    }
+    pub(in super::super) fn mappa_esemeny_es_sor(
+        &mut self,
+        app: &AppWindow,
+        e: crate::mappa_muveletek::MappaEsemeny,
+    ) {
+        use crate::mappa_muveletek::MappaEsemeny as M;
+        match &e {
+            M::Torles(ut, _) => self.futo_mappa_torlest_jegyez(ut),
+            M::Eltavolitas(ut) if self.gyorstar.is_some() => self.futo_mappa_torlest_jegyez(ut),
+            M::Torolve(ut, _) | M::Eltavolitva(ut, _) => {
+                if let Some(hely) = self
+                    .athelyezes
+                    .futo_mappa_torlesek
+                    .iter()
+                    .position(|futo| futo == ut)
+                {
+                    self.athelyezes.futo_mappa_torlesek.remove(hely);
+                } else if self.athelyezes.varakozo_mappa_torles.as_ref() == Some(ut) {
+                    self.varakozo_torles_kesz();
+                }
+            }
+            _ => {}
+        }
+        self.mappa_esemeny(app, e);
+    }
+    fn futo_mappa_torlest_jegyez(&mut self, ut: &Path) {
+        if !self
+            .athelyezes
+            .futo_mappa_torlesek
+            .contains(&ut.to_path_buf())
+        {
+            self.athelyezes.futo_mappa_torlesek.push(ut.to_path_buf());
+        }
+    }
+    pub(in super::super) fn sor_jelzes(&self, app: &AppWindow) {
+        let mozog = matches!(self.athelyezes.szakasz, Szakasz::MappaAthelyezes)
+            || !self.athelyezes.varakozo.is_empty();
+        app.global::<AthelyezesAllapot>().set_mappa_mozog(mozog);
+    }
+}
+impl AthelyezesKezelo {
+    pub(super) fn hiba(&mut self, app: &AppWindow, uzenet: String) {
+        let lap = crate::fajlmuveletek::hiba_parbeszed("move", uzenet);
+        let felulet = app.global::<AthelyezesAllapot>();
+        felulet.set_cim(lap.cim_magyar.into());
+        felulet.set_szoveg(lap.uzenet.as_str().into());
+        felulet.set_torles_jelolo(false);
+        felulet.set_lap(AthelyezesLap::Hiba);
+        self.szakasz = Szakasz::Lezaras;
+    }
+}
+pub(super) fn bezar(app: &AppWindow) {
+    app.global::<AthelyezesAllapot>().set_torles_jelolo(false);
+    app.global::<AthelyezesAllapot>().set_export_eredmeny(false);
+    app.global::<AthelyezesAllapot>()
+        .set_lap(AthelyezesLap::Nincs);
+}
 /// A mai nap ISO alakban, a helyi idő UTC-eltérésével.
 pub(super) fn mai_nap(eltolas_mp: i64) -> String {
     std::time::SystemTime::now()

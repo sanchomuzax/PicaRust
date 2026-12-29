@@ -10,7 +10,7 @@ use slint::{ModelRc, VecModel};
 
 use super::*;
 use crate::beallitas_tar::{self, BeallitasIro};
-use crate::kepernyokep::{kepek_osszevetese, picasapy_referencia_fajl};
+use crate::kepernyokep::{kepek_osszevetese, picasapy_referencia_fajl, png_osszevetese};
 use crate::{AlbumElem, HelyiMenuAllapot, UjMappaAllapot};
 
 /// Az album a próbaképtár ini-fájljában és az albumlistában.
@@ -119,7 +119,15 @@ fn szakasz<'a>(szoveg: &'a str, kep: &str) -> &'a str {
     szoveg
         .split_once(&format!("[{kep}]"))
         .map_or("", |(_, maradek)| {
-            maradek.split("\n[").next().unwrap_or_default()
+            let vege = maradek.match_indices('\n').find_map(|(index, _)| {
+                let kezdet = index + 1;
+                maradek[kezdet..]
+                    .strip_prefix('\r')
+                    .unwrap_or(&maradek[kezdet..])
+                    .starts_with('[')
+                    .then_some(kezdet)
+            });
+            &maradek[..vege.unwrap_or(maradek.len())]
         })
 }
 
@@ -272,6 +280,205 @@ fn meglevo_albumhoz_a_racsbol_a_kijeloles_a_nezobol_a_nezett_kep_kerul() -> Resu
     var(&mut k.proba, "a nézett kép az albumban", |_| {
         szakasz(&ini(&mappa), "c.jpg").contains(&sor)
     })
+}
+
+/// A PicasaPy nézőbeli „Eltávolítás az albumból” útjai ugyanazt a tagsági műveletet kérik.
+#[test]
+fn album_nezetben_a_nezo_menuje_kivesz() -> Result<(), String> {
+    nezo_albumbol_kivetel("viewerMenuDelete")
+}
+
+/// A PicasaPy nézőjében csak a `Ctrl+Delete` él, a sima `Delete` nem csinál semmit (#600).
+#[test]
+fn album_nezetben_a_nezoben_a_sima_delete_nem_vesz_ki_kepet() -> Result<(), String> {
+    let mut k = Kornyezet::uj(None)?;
+    k.ini_ir(&["a.jpg", "b.jpg"])?;
+    k.kijelol(&[6])?;
+    k.proba.app.set_aktiv_album(TOKEN.into());
+    k.proba.app.invoke_kep_megnyitva(7);
+    lep(&mut k.proba);
+    let elotte = ini(&k.fajlok[1]);
+    k.proba.billentyu(Key::Delete);
+    lep(&mut k.proba);
+    assert!(!k.kerdez(), "a sima Delete kivételt kért a nézőben");
+    assert!(k.proba.app.get_nezo_nyitva(), "a Delete bezárta a nézőt");
+    assert_eq!(ini(&k.fajlok[1]), elotte);
+    assert!(
+        k.fajlok.iter().all(|kep| kep.exists()),
+        "kép tűnt el a lemezről"
+    );
+    Ok(())
+}
+
+#[test]
+fn album_nezetben_a_nezo_ctrl_delete_billentyuje_kivesz() -> Result<(), String> {
+    nezo_albumbol_kivetel("Ctrl+Delete")
+}
+
+fn nezo_albumbol_kivetel(ut: &str) -> Result<(), String> {
+    let mut k = Kornyezet::uj(None)?;
+    k.ini_ir(&["a.jpg", "b.jpg"])?;
+    k.kijelol(&[6])?;
+    k.proba.app.set_aktiv_album(TOKEN.into());
+    k.proba.app.invoke_kep_megnyitva(7);
+    lep(&mut k.proba);
+    assert!(k.proba.app.get_nezo_nyitva(), "{ut}: a néző nem nyílt meg");
+    let cel = k.proba.kezelo.allapot.borrow().nezo_celkep_ut();
+    assert_eq!(cel.as_deref(), Some(k.fajlok[1].as_path()), "hibás nézőcél");
+    match ut {
+        "viewerMenuDelete" => {
+            jobb(&mut k.proba, NEZO_KOZEP);
+            assert_eq!(nezo_torles_felirata(&k)?, "Eltávolítás az albumból");
+            tetelre(&mut k.proba, ut)?;
+        }
+        "Ctrl+Delete" => modositott_billentyu(&mut k.proba, Key::Delete, Key::Control),
+        _ => return Err(format!("ismeretlen kivételi út: {ut}")),
+    }
+    assert!(
+        k.kerdez(),
+        "{ut}: nem jelent meg az albumból kivétel kérdése"
+    );
+    bal(&mut k.proba, KIVETEL_GOMB);
+    assert!(!k.kerdez(), "{ut}: Enter nem fogadta el a kivételt");
+    let cel = k.fajlok[1].clone();
+    var(&mut k.proba, "a nézett kép tagsága megszűnik", |_| {
+        !szakasz(&ini(&cel), "b.jpg").contains(&format!("albums={TOKEN}"))
+    })?;
+    let nyers_ini = ini(&cel);
+    assert!(
+        szakasz(&nyers_ini, "a.jpg").contains(&format!("albums={TOKEN}")),
+        "{ut}: a néző helyett a rács kijelölését vette ki: {nyers_ini}"
+    );
+    assert!(
+        k.fajlok[0].exists(),
+        "{ut}: a művelet lemezről törölte a képet"
+    );
+    Ok(())
+}
+
+/// A néző menüjének törlő tétele a mostani felirattal.
+fn nezo_torles_felirata(k: &Kornyezet) -> Result<String, String> {
+    let panelek = k.proba.app.global::<crate::MenuAllapot>().get_panelek();
+    let felirat = panelek.iter().find_map(|panel| {
+        panel
+            .tetelek
+            .iter()
+            .find(|tetel| tetel.azonosito == "viewerMenuDelete")
+            .map(|tetel| tetel.felirat.to_string())
+    });
+    felirat.ok_or_else(|| "nincs törlő tétel a néző menüjében".to_owned())
+}
+
+#[test]
+fn mappa_nezetben_a_nezo_torlo_tetele_lemezrol_torlest_ir() -> Result<(), String> {
+    let mut k = Kornyezet::uj(None)?;
+    k.nezo_menuje(6);
+    assert_eq!(nezo_torles_felirata(&k)?, "Törlés lemezről");
+    Ok(())
+}
+
+fn modositott_billentyu(proba: &mut Proba, billentyu: Key, modosit: Key) {
+    proba
+        .app
+        .window()
+        .dispatch_event(slint::platform::WindowEvent::KeyPressed {
+            text: modosit.into(),
+        });
+    proba.billentyu(billentyu);
+    proba
+        .app
+        .window()
+        .dispatch_event(slint::platform::WindowEvent::KeyReleased {
+            text: modosit.into(),
+        });
+    proba.kezelo.utem(&proba.app);
+}
+
+#[test]
+fn az_album_kivetel_kerdese_kulso_kattintasra_egyre_es_billentyure_is_valaszol(
+) -> Result<(), String> {
+    let mut k = Kornyezet::uj(None)?;
+    k.ini_ir(&["a.jpg"])?;
+    k.kivetelt_ker(&[6])?;
+    assert!(k.kerdez());
+    bal(&mut k.proba, (100.0, 100.0));
+    assert!(!k.kerdez(), "a párbeszéden kívüli kattintás nem zárt");
+    assert!(
+        szakasz(&k.ini(), "a.jpg").contains(&format!("albums={TOKEN}")),
+        "a külső kattintás kivételt indított"
+    );
+
+    k.kivetelt_ker(&[6])?;
+    k.proba.billentyu(Key::Escape);
+    assert!(!k.kerdez(), "az Esc nem zárta a kérdést");
+
+    k.kivetelt_ker(&[6])?;
+    k.proba.billentyu(Key::Tab);
+    k.proba.billentyu(Key::Space);
+    assert!(k.kerdez(), "a szóköz a jelölőn bezárta a kérdést");
+    k.proba.billentyu(Key::Tab);
+    k.proba.billentyu(Key::Return);
+    assert!(
+        !k.kerdez(),
+        "az Enter nem fogadta el a fókuszban lévő Igent"
+    );
+    assert!(
+        k.proba
+            .app
+            .global::<crate::felulet_generalt::BeallitasokAllapot>()
+            .get_album_kivetel_kerdes_nelkul(),
+        "a szóközzel bejelölt beállítás nem lépett életbe"
+    );
+    Ok(())
+}
+
+#[test]
+fn csillagozott_albumbol_kivetel_a_feluleten_azonnal_leveszi_a_csillagot() -> Result<(), String> {
+    let mut k = Kornyezet::uj(None)?;
+    let ut = k.fajlok[0].clone();
+    std::fs::write(k.mappa()?.join(".picasa.ini"), "[a.jpg]\r\nstar=yes\r\n")
+        .map_err(|hiba| hiba.to_string())?;
+    k.kijelol(&[6])?;
+    if !k.proba.kezelo.allapot.borrow().csillag_e(&ut) {
+        k.proba.kezelo.allapot.borrow_mut().csillag_kapcsol(&ut);
+    }
+    k.proba.app.set_aktiv_album("]star".into());
+    k.kep_menuje(6)?;
+    assert!(
+        k.proba.kezelo.allapot.borrow().csillag_e(&ut),
+        "a kivétel előtt a rács csillagosnak mutatja a képet"
+    );
+    tetelre(&mut k.proba, "contextMenuRemoveFromAlbum")?;
+    bal(&mut k.proba, KIVETEL_GOMB);
+    var(&mut k.proba, "a csillagkulcs törlődik", |_| {
+        !ini(&ut).contains("star=yes")
+    })?;
+    var(&mut k.proba, "a csillagozott nézet frissül", |proba| {
+        !proba.kezelo.allapot.borrow().csillag_e(&ut)
+    })
+}
+
+#[test]
+fn az_album_kivetel_irasi_hibaja_a_hibasavon_latszik() -> Result<(), String> {
+    let mut k = Kornyezet::uj(None)?;
+    k.ini_ir(&["a.jpg"])?;
+    let mappa = k.mappa()?.to_path_buf();
+    let ini_ut = mappa.join(".picasa.ini");
+    std::fs::rename(&ini_ut, mappa.join("Picasa.ini")).map_err(|hiba| hiba.to_string())?;
+    std::fs::create_dir(&ini_ut).map_err(|hiba| hiba.to_string())?;
+    k.kivetelt_ker(&[6])?;
+    assert!(k.kerdez(), "a kivétel nem kért megerősítést");
+    bal(&mut k.proba, KIVETEL_GOMB);
+    assert!(!k.kerdez(), "az Enter nem fogadta el a kivételt");
+    var(&mut k.proba, "a kivétel írási hibája", |proba| {
+        !proba.app.global::<HibasavAllapot>().get_szoveg().is_empty()
+    })?;
+    let szoveg = k.proba.app.global::<HibasavAllapot>().get_szoveg();
+    assert!(
+        szoveg.starts_with("Az eltávolítás az albumból sikertelen: "),
+        "más hiba jelent meg: {szoveg}"
+    );
+    Ok(())
 }
 
 #[test]
@@ -462,4 +669,100 @@ fn a_megerosito_ablak_a_picasapy_kepet_koveti() -> Result<(), String> {
 #[test]
 fn a_tobbes_szamu_megerosito_is_a_picasapy_kepet_koveti() -> Result<(), String> {
     megerosito_a_picasapy_kepen("albumkivetel-tobb", &[6, 7, 8], (419, 121))
+}
+
+#[test]
+fn az_albumhoz_adas_almenuje_a_picasapy_kepet_koveti() -> Result<(), String> {
+    let mut k = Kornyezet::uj(None)?;
+    k.kijelol(&[6])?;
+    k.kep_menuje(6)?;
+    let (x, y, szelesseg, magassag) = super::tetel_hely(&k.proba, "contextMenuAddToAlbum")?;
+    k.proba
+        .kattint(x + szelesseg / 2.0, y + magassag / 2.0, &[]);
+    k.proba.menut_rajzol();
+    let gyoker = usize::try_from(k.proba.app.global::<HelyiMenuAllapot>().get_panel())
+        .map_err(|hiba| hiba.to_string())?;
+    let almenu = usize::try_from(k.proba.app.global::<MenuAllapot>().get_al1())
+        .map_err(|hiba| format!("a meglévő album almenüje nem nyílt meg: {hiba}"))?;
+    assert_ne!(gyoker, almenu, "a képmenü gyökere és az almenü azonos");
+    let pr = kepernyo(&k.proba)?;
+    let tmp = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../.tmp")
+        .join(format!("990-albumalmenu-{}", std::process::id()));
+    std::fs::create_dir_all(&tmp).map_err(|hiba| hiba.to_string())?;
+    for (nev, panel, fajl) in [
+        ("albumhozadas-menu", gyoker, "menu.png"),
+        ("albumhozadas-almenu", almenu, "almenu.png"),
+    ] {
+        let (x, y, szelesseg, magassag) = panel_terulet(&k.proba, panel)?;
+        let pr_ut = tmp.join(format!("{nev}.png"));
+        let py_ut = picasapy_referencia_fajl(&format!("picasapy-albumhozzaadas/{fajl}"))?;
+        let (py_szel, py_mag) = image::image_dimensions(&py_ut).map_err(|hiba| hiba.to_string())?;
+        if szelesseg.abs_diff(py_szel) > 1 || magassag.abs_diff(py_mag) > 1 {
+            return Err(format!(
+                "{nev}: a menü mérete {szelesseg}x{magassag}, a PicasaPyé {py_szel}x{py_mag}"
+            ));
+        }
+        let mert_szel = szelesseg.min(py_szel);
+        let mert_mag = magassag.min(py_mag);
+        let maszkolt =
+            szelesseg as usize * magassag as usize - mert_szel as usize * mert_mag as usize;
+        image::imageops::crop_imm(&pr, x, y, mert_szel, mert_mag)
+            .to_image()
+            .save(&pr_ut)
+            .map_err(|hiba| hiba.to_string())?;
+        let elteres = png_osszevetese(&pr_ut, &py_ut, 64)?;
+        kiir(&format!(
+            "FELULETHUSEG: {nev} terulet={x},{y},{szelesseg}x{magassag} kuszob=64 eltero={}/{}{}\n",
+            elteres.eltero_pixel,
+            elteres.osszes_pixel,
+            if maszkolt == 0 {
+                String::new()
+            } else {
+                format!(" maszkolt_pixel={maszkolt}")
+            }
+        ))?;
+        assert!(
+            elteres.eltero_pixel * 20 < elteres.osszes_pixel,
+            "{nev}: {} / {}",
+            elteres.eltero_pixel,
+            elteres.osszes_pixel
+        );
+    }
+    std::fs::remove_dir_all(&tmp).map_err(|hiba| hiba.to_string())?;
+    Ok(())
+}
+
+fn panel_terulet(proba: &Proba, panel: usize) -> Result<(u32, u32, u32, u32), String> {
+    let pontok = proba.menupontok.borrow();
+    let sorok: Vec<_> = pontok
+        .iter()
+        .filter(|(index, ..)| *index == panel as i32)
+        .collect();
+    let bal = sorok
+        .iter()
+        .map(|(_, _, x, ..)| *x)
+        .reduce(f32::min)
+        .ok_or_else(|| format!("a(z) {panel} menüpanel nem rajzolódott ki"))?;
+    let felso = sorok
+        .iter()
+        .map(|(_, _, _, y, ..)| *y)
+        .reduce(f32::min)
+        .ok_or_else(|| format!("a(z) {panel} menüpanelnek nincs felső sora"))?;
+    let jobb = sorok
+        .iter()
+        .map(|(_, _, x, _, szelesseg, _)| *x + *szelesseg)
+        .reduce(f32::max)
+        .ok_or_else(|| format!("a(z) {panel} menüpanelnek nincs jobb széle"))?;
+    let also = sorok
+        .iter()
+        .map(|(_, _, _, y, _, magassag)| *y + *magassag)
+        .reduce(f32::max)
+        .ok_or_else(|| format!("a(z) {panel} menüpanelnek nincs alsó sora"))?;
+    Ok((
+        (bal - 1.0).floor() as u32,
+        (felso - 1.0).floor() as u32,
+        (jobb - bal + 2.0).ceil() as u32,
+        (also - felso + 2.0).ceil() as u32,
+    ))
 }

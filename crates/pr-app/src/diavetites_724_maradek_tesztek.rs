@@ -169,16 +169,35 @@ fn a_dia_a_sajat_kepeig_ures_a_racs_belyege_nem_latszik_724() -> Result<(), Stri
     pad.dia().invoke_forgatas(1);
     assert_eq!(meret(&pad), (0, 0), "forgatás után a rács bélyege látszik");
 
+    // a forgatás írásának válasza (nincs ilyen mappa: a nézeti forgatás marad)
+    while pad.kezelo.borrow().forgatas_irasa_folyamatban() {
+        let eredmeny = pad
+            .be
+            .recv_timeout(Duration::from_secs(20))
+            .map_err(|h| h.to_string())?;
+        if let Eredmeny::DiavetitesIras(valasz) = eredmeny {
+            pad.kezelo
+                .borrow_mut()
+                .iras_megjott(&pad.proba.app, &valasz);
+        }
+    }
+
     // a megérkezett saját kép viszont látszik, az első vetítés sorszáma 1
-    let kep = Pixelek {
+    let kep = || Pixelek {
         szel: 16,
         mag: 8,
         rgb: vec![90; 16 * 8 * 3],
     };
     let ut = PathBuf::from("keptar/nyar/kep-1.png");
-    pad.kezelo
-        .borrow_mut()
-        .kep_erkezett(&pad.proba.app, &ut, 1, Some(kep));
+    let erkezik = |kep: Pixelek| {
+        pad.kezelo
+            .borrow_mut()
+            .kep_erkezett(&pad.proba.app, &ut, 1, Some(kep));
+    };
+    erkezik(kep());
+    assert_eq!(meret(&pad), (0, 0), "a forgatás előtt kért kép látszik");
+    // az elavult válasz után a vetítő újra kérte: ez már látszik
+    erkezik(kep());
     assert_eq!(meret(&pad), (8, 16), "a saját, elforgatott kép nem látszik");
     Ok(())
 }

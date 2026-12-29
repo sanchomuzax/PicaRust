@@ -57,6 +57,9 @@ mod meretvaltozas_676;
 #[path = "nezo_nagyitas_965_tesztek.rs"]
 mod nagyitas_965;
 
+#[path = "nezo_gorgo_964_tesztek.rs"]
+mod gorgo_964;
+
 struct VagasProba {
     ablak: Rc<MinimalSoftwareWindow>,
     app: AppWindow,
@@ -141,6 +144,7 @@ impl VagasProba {
                 ..InduloAllapot::default()
             },
             mappa_sor: VecDeque::new(),
+            racs_sorrend: Default::default(),
             arc_ki,
             arc_szamlalo: Arc::default(),
             sav: Default::default(),
@@ -161,6 +165,7 @@ impl VagasProba {
             importalas,
             duplikatum: crate::duplikatum_felulet::DuplikatumKezelo::uj(&app),
             idobelyeg: crate::felulet::idobelyeg_felulet::IdobelyegKezelo::uj(&app, None),
+            serult: Default::default(),
         };
         visszahivasok(
             &app,

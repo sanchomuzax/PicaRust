@@ -26,6 +26,8 @@ mod finomhangolas;
 #[path = "kepalairas_felulet.rs"]
 pub(super) mod kepalairas;
 pub(super) use finomhangolas::{minta_erkezett, MintaValasz};
+#[path = "nezo_gorgo.rs"]
+mod gorgo;
 #[path = "nezo_vagas_felulet.rs"]
 mod nezo_vagas_felulet;
 #[path = "nezo_felulet_param_elonezet.rs"]
@@ -300,6 +302,10 @@ fn megnyitas_frissitessel(
     ));
     let megnyitotta = racs_felulet::kep_megnyitasa(app, allapot, id, ki);
     if megnyitotta {
+        // a függő kattintás azonosítója az úthoz kötött, átnevezéskor marad (#1099)
+        if let Some(foto) = allapot.borrow().fotok.get(id) {
+            app.set_nezo_azonosito(crate::nezo_dupla_ido::fajl_azonosito(&foto.ut));
+        }
         crate::nezo_megjelenitett::torol();
         app.global::<NezoNagyitasAllapot>().invoke_illeszt();
         crate::gyorsnezo_932::kep_megnyitva(app, allapot);
@@ -413,6 +419,7 @@ pub(super) fn bekot_visszahivasok(
             &lapozas_szerkeszto,
         );
     });
+    gorgo::bekot(app, allapot);
     // A nyomva tartott nyíl ismétlő üteme; hogy a gomb még le van-e nyomva, a Slint-oldali
     // ütemező nézi (#718).
     let (ism_app, ism_allapot) = (app.as_weak(), Rc::clone(allapot));
@@ -463,6 +470,7 @@ pub(super) fn bekot_visszahivasok(
         }
         app.set_nezo_filmszalag(ModelRc::default());
         app.set_nezo_nyitva(false);
+        crate::nezo_dupla_ido::nezo_bezarva();
         crate::nezo_felirat::nezo_bezarva();
         app.set_nezo_aktualis_video(false);
         app.set_nezo_kep(Image::default());

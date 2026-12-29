@@ -35,6 +35,7 @@ use kereses_felulet::KeresesKezelo;
 pub(crate) mod albumtagsag_felulet;
 #[path = "allapotsor.rs"]
 mod allapotsor;
+pub(crate) use allapotsor::talca_info;
 #[path = "athelyezes_felulet.rs"]
 pub(crate) mod athelyezes_felulet;
 #[path = "felulet_diavetites_varas.rs"]
@@ -47,6 +48,9 @@ pub(crate) mod importalas_felulet;
 pub(crate) mod konyvtar_valtozas;
 #[path = "mappa_rendezes_felulet.rs"]
 pub(crate) mod mappa_rendezes_felulet;
+#[path = "felulet_mappasorrend.rs"]
+mod mappasorrend;
+use mappasorrend::RacsSorrend;
 #[path = "rejtett_kepek_felulet.rs"]
 pub(crate) mod rejtett_kepek_felulet;
 use felulet_indulo::{kovetkezo_mappa_utem, InduloAllapot, UtemezettMappa};
@@ -93,6 +97,7 @@ pub(crate) struct Kezelo {
     csak_gyoker: bool,
     pub(crate) indulo: InduloAllapot,
     mappa_sor: VecDeque<UtemezettMappa>,
+    racs_sorrend: RacsSorrend,
     arc_ki: Sender<Foto>,
     arc_szamlalo: Arc<ArcSzamlalo>,
     sav: allapotsor::Sav,
@@ -115,6 +120,7 @@ pub(crate) struct Kezelo {
     pub(crate) duplikatum: crate::duplikatum_felulet::DuplikatumKezelo,
     tulajdonsag: crate::tulajdonsag_felulet::TulajdonsagFelulet,
     pub(crate) idobelyeg: idobelyeg_felulet::IdobelyegKezelo,
+    serult: belyegkep_felulet::SerultFigyelo,
 }
 impl Kezelo {
     pub(crate) fn uj_kepernyokephez(
@@ -215,6 +221,7 @@ impl Kezelo {
             csak_gyoker: false,
             indulo: InduloAllapot::default(),
             mappa_sor: VecDeque::new(),
+            racs_sorrend: RacsSorrend::default(),
             arc_ki,
             arc_szamlalo: Arc::default(),
             sav: Default::default(),
@@ -235,6 +242,7 @@ impl Kezelo {
             importalas,
             duplikatum: crate::duplikatum_felulet::DuplikatumKezelo::uj(app),
             idobelyeg: idobelyeg_felulet::IdobelyegKezelo::uj(app, gyorstar),
+            serult: belyegkep_felulet::SerultFigyelo::default(),
         }
     }
     pub(crate) fn eredmeny_kuldo(&self) -> &Sender<Eredmeny> {
@@ -355,6 +363,7 @@ impl Kezelo {
         if !ut_mappak.is_empty() {
             self.felvesz(app, ut_mappak);
         }
+        self.vart_racs_rendezes(app);
         self.figyelot_indit();
         self.duplikatum_utem(app);
         self.idobelyeg_utem(app);
@@ -373,10 +382,27 @@ impl Kezelo {
             self.talca_mappak_ujraolvasasa(&tagok);
             self.kijeloles_kozzetetele(app);
         }
+        if let Some((token, utak)) = self.athelyezes.album_beillesztes_kivesz() {
+            let talalatok = self
+                .oldalsav_kezelo
+                .borrow()
+                .albumok
+                .felretett()
+                .map(|konyvtar| konyvtar.konyvtari_kepek(&utak))
+                .unwrap_or_default();
+            if talalatok.is_empty() {
+                app.global::<HibasavAllapot>()
+                    .set_szoveg("Nincs beilleszthető fájl a vágólapon.".into());
+            } else {
+                self.talca_albumhoz_vagolapbol(token, talalatok);
+            }
+        }
         let felbemaradt = std::mem::take(&mut self.athelyezes.felbemaradt_album);
         self.talca_mappak_ujraolvasasa(&felbemaradt);
         self.racs_utem(app);
         self.gyorsnezo_utem(app);
+        crate::keptalca::felulet::csillag_allapot(app);
+        self.serult.utem(app);
         // a rácsütem után: az átméretezés igazítása ne írja felül a fejléchez görgetést (#735)
         let (allapot, betoltes_kesz) = (Rc::clone(&self.allapot), self.kesz_az_indulas());
         self.oldalsav_kezelo
@@ -476,7 +502,10 @@ impl Kezelo {
                 self.allapot_adatok_erkeztek(app, adatok, kerelmek);
             }
             eredmeny @ Eredmeny::Tulajdonsagok { .. } => self.tulajdonsag.eredmeny(app, eredmeny),
-            Eredmeny::Csillagok { kepek } => self.csillagok_beallit(kepek),
+            Eredmeny::Csillagok { kepek } => {
+                self.csillagok_beallit(kepek);
+                crate::keptalca::felulet::adatok_frissultek(app);
+            }
             Eredmeny::MappaLeirasok {
                 leirasok,
                 kategoriak,
@@ -587,6 +616,11 @@ impl Kezelo {
                     .borrow_mut()
                     .kep_erkezett(app, &ut, generacio, kep);
             }
+            Eredmeny::DiavetitesIras(valasz) => {
+                belyegkep_felulet::diavetites_modositva(self, app, &valasz, erintett);
+                self.diavetites.borrow_mut().iras_megjott(app, &valasz);
+            }
+            Eredmeny::Serult(uzenet) => belyegkep_felulet::serult_uzenet(self, app, uzenet),
             Eredmeny::Indulo(eredmeny) => {
                 let teendok = self.indulo.kezeld(&self.gyoker, eredmeny);
                 if teendok.figyelot_indit {
@@ -596,11 +630,15 @@ impl Kezelo {
                 self.oldalsav_kezelo
                     .borrow_mut()
                     .indulo_mappak_ha_nincs_adat(app, &teendok.mappak);
-                uj_mappak.extend(teendok.mappak);
+                // a rács induláskor is a mappalista rendezését követi (#1112)
+                let mut indulo_mappak = teendok.mappak;
+                self.mappak_racsrendben(&mut indulo_mappak);
+                uj_mappak.extend(indulo_mappak);
             }
             Eredmeny::Valtozasok { valtozasok, mappak } => {
                 self.valtozasok_erkeztek(app, valtozasok, mappak);
             }
+            Eredmeny::MappaDatumok(sorok) => self.mappadatumok_erkeztek(app, &sorok),
             Eredmeny::AktivMappaEltunt(ut) => {
                 self.oldalsav_kezelo
                     .borrow_mut()
@@ -744,6 +782,9 @@ mod gyorsnezo_932_leleti_tesztek;
 #[cfg(test)]
 #[path = "gyorsnezo_indulas_tesztek.rs"]
 mod gyorsnezo_indulas_tesztek;
+#[cfg(test)]
+#[path = "menusor_legutobbi_tesztek.rs"]
+mod menusor_legutobbi_tesztek;
 #[cfg(test)]
 #[path = "menusor_oldalsav_tesztek.rs"]
 mod menusor_oldalsav_tesztek;

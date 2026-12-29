@@ -529,16 +529,28 @@ pub(super) fn valasz(
 
 impl Kezelo {
     pub(crate) fn atnevezes_nyitas(&mut self, app: &AppWindow) {
-        if !matches!(self.athelyezes.szakasz, Szakasz::Nyugalom) {
-            return;
-        }
-        let kepek: Vec<Atnevezendo> = {
+        let utak = {
             let allapot = self.allapot.borrow();
-            let utak = if app.get_nezo_nyitva() {
+            if app.get_nezo_nyitva() {
                 allapot.nezo_celkep_ut().into_iter().collect()
             } else {
                 allapot.kijelolt_utak()
-            };
+            }
+        };
+        self.atnevezes_nyitas_utak(app, utak);
+    }
+    pub(crate) fn atnevezes_nyitas_utak(&mut self, app: &AppWindow, utak: Vec<PathBuf>) {
+        if !matches!(self.athelyezes.szakasz, Szakasz::Nyugalom) {
+            return;
+        }
+        let nezo = app.get_nezo_nyitva()
+            && self
+                .allapot
+                .borrow()
+                .nezo_celkep_ut()
+                .is_some_and(|ut| utak.contains(&ut));
+        let kepek: Vec<Atnevezendo> = {
+            let allapot = self.allapot.borrow();
             utak.into_iter()
                 .map(|ut| {
                     let adat = allapot.felirat_adatok().get(ut.as_os_str());
@@ -573,7 +585,7 @@ impl Kezelo {
             .sajat_atnevezes_indul(&self.athelyezes.atnevezendo_eredeti_utak);
         self.athelyezes.atnevezes_parok.clear();
         self.athelyezes.modellcsere_pillanatkep = None;
-        self.athelyezes.nezo_atnevezes = app.get_nezo_nyitva();
+        self.athelyezes.nezo_atnevezes = nezo;
         self.athelyezes.nezo_elhagyva = false;
         // a jelölők tárolt állása az első nyitáskor, háttérszálon töltődik
         if self.athelyezes.jelolo_mentett.is_none() && self.athelyezes.jelolo_betoltes.is_none() {

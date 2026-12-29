@@ -42,7 +42,6 @@ impl Kezelo {
     pub(crate) fn kijeloles_kozzetetele(&self, app: &AppWindow) {
         let kijelolt = self.kijeloles.kijelolt();
         kijelolt_utak_beallit(app, &self.allapot.borrow(), kijelolt, &self.felulet_ki);
-        crate::keptalca::felulet::racs_kijeloles(app, &self.allapot, kijelolt.iter().copied());
         let kijelolt_db = i32::try_from(kijelolt.len()).unwrap_or(i32::MAX);
         app.set_kijelolt_db(kijelolt_db);
         let elso = kijelolt.iter().min().and_then(|&id| i32::try_from(id).ok());
@@ -58,6 +57,8 @@ impl Kezelo {
         app.set_van_foto_kijeloles(crate::mentes_masolat::van_foto_kijeloles(
             &self.allapot.borrow(),
         ));
+        // a fókuszkép beállítása után: a tálca csillaggombja abból olvas
+        crate::keptalca::felulet::racs_kijeloles(app, &self.allapot, kijelolt.iter().copied());
         self.allapotsor(app);
     }
 }
@@ -96,11 +97,37 @@ pub(super) fn kijelolt_utak_beallit(
     }
 }
 
-pub(super) fn fajlmuvelet_keres(kezelo: &mut Kezelo, app: &AppWindow, kod: i32) {
+pub(super) fn menu_olvasas_inditasa(kezelo: &mut Kezelo, app: &AppWindow) {
+    let cel = crate::lemezen_megkeres_felulet::megnyitott_mappa(app);
+    let sajat = app
+        .global::<AthelyezesAllapot>()
+        .get_fajl_vagolap_utak()
+        .iter()
+        .map(|ut| PathBuf::from(ut.as_str()))
+        .collect();
+    kezelo
+        .athelyezes
+        .rendszer_vagolap
+        .menu_olvasast_indit(cel, sajat);
+}
+
+pub(in crate::felulet) fn fajlmuvelet_keres(kezelo: &mut Kezelo, app: &AppWindow, kod: i32) {
     match kod {
         0 => {
-            let cel = beillesztes_celmappaja(app, &kezelo.allapot.borrow());
-            kezelo.athelyezes.vagolap_beillesztes(app, cel);
+            let album = app.get_aktiv_album();
+            if !album.is_empty() && !album.starts_with(']') {
+                kezelo
+                    .athelyezes
+                    .vagolap_beillesztes_albumba(app, album.to_string());
+            } else {
+                let cel = crate::lemezen_megkeres_felulet::megnyitott_mappa(app);
+                let kozonseges_mappacel = album.is_empty()
+                    && !kezelo.kereses.borrow().szuro_aktiv()
+                    && !kezelo.allapot.borrow().szurt();
+                kezelo
+                    .athelyezes
+                    .vagolap_beillesztes(app, cel, kozonseges_mappacel);
+            }
         }
         1 => szovegreteg_masolasa(kezelo, app),
         2 => szovegreteg_beillesztese(kezelo, app),
@@ -131,17 +158,6 @@ pub(super) fn fajlmuvelet_keres(kezelo: &mut Kezelo, app: &AppWindow, kod: i32) 
         }
         _ => {}
     }
-}
-
-/// A Beillesztés célmappája (#988): keresésben és szűrőnézetben a megnyitott mappa csak
-/// akkor cél, ha a rácsban látszik; nem látszó mappába nem kerül fájl.
-fn beillesztes_celmappaja(app: &AppWindow, allapot: &Allapot) -> Option<PathBuf> {
-    let mappa = crate::lemezen_megkeres_felulet::megnyitott_mappa(app)?;
-    let latszik = !allapot.szurt()
-        || allapot
-            .mappa_index_ut(&mappa.to_string_lossy())
-            .is_some_and(|index| allapot.fejlec_db(index) > 0);
-    latszik.then_some(mappa)
 }
 
 /// Nézőbeli Másolás (PicasaPy `copyActionToClipboard`): a megjelenített kép kerül a rendszer

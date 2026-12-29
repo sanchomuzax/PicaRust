@@ -86,24 +86,36 @@ impl Drop for Keptar {
     }
 }
 
-/// Feldolgozza az összes folyamatban lévő dekódolás válaszát, és megadja, hányszor jött a `hibas`
-/// képé. Ismétlődő dekódolásnál (a válasz újabb kérést szül) hibával áll meg.
+/// Feldolgozza az összes folyamatban lévő dekódolás és forgatásírás válaszát, és megadja,
+/// hányszor jött a `hibas` képé. Ismétlődő dekódolásnál (a válasz újabb kérést szül) hibával áll meg.
 fn dekodolasok(pad: &DiaPad, hibas: &std::path::Path) -> Result<usize, String> {
     let veg = Instant::now() + Duration::from_secs(20);
     let mut db = 0;
-    while pad.kezelo.borrow().dekodolas_folyamatban() {
+    let folyamatban = || {
+        let kezelo = pad.kezelo.borrow();
+        kezelo.dekodolas_folyamatban() || kezelo.forgatas_irasa_folyamatban()
+    };
+    while folyamatban() {
         let eredmeny = pad
             .be
             .recv_timeout(veg.saturating_duration_since(Instant::now()))
             .map_err(|h| format!("a dekódolás válasza nem érkezett meg: {h}"))?;
-        if let Eredmeny::DiavetitesKep { ut, generacio, kep } = eredmeny {
-            db += usize::from(ut == hibas);
-            if db > 3 {
-                return Err(format!("ismétlődő dekódolás: {db} válasz a hibás képre"));
+        match eredmeny {
+            Eredmeny::DiavetitesKep { ut, generacio, kep } => {
+                db += usize::from(ut == hibas);
+                if db > 3 {
+                    return Err(format!("ismétlődő dekódolás: {db} válasz a hibás képre"));
+                }
+                pad.kezelo
+                    .borrow_mut()
+                    .kep_erkezett(&pad.proba.app, &ut, generacio, kep);
             }
-            pad.kezelo
-                .borrow_mut()
-                .kep_erkezett(&pad.proba.app, &ut, generacio, kep);
+            Eredmeny::DiavetitesIras(valasz) => {
+                pad.kezelo
+                    .borrow_mut()
+                    .iras_megjott(&pad.proba.app, &valasz);
+            }
+            _ => {}
         }
     }
     Ok(db)

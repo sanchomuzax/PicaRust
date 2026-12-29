@@ -107,8 +107,7 @@ pub enum Eredmeny {
         /// próbák töltik ki.
         hisztogram: Option<Pixelek>,
     },
-    /// A szerkesztett kép görbéje külön eredményben, a kép után (#716): a felület
-    /// akkor fogadja el, ha az azonosító egyezik, és a verzió a kirajzolt képé.
+    /// A szerkesztett kép görbéje a kép után (#716); az azonosító és a kirajzolt verzió dönt.
     SzerkesztettGorbe {
         id: usize,
         verzio: u64,
@@ -184,6 +183,10 @@ pub enum Eredmeny {
         generacio: u64,
         kep: Option<Pixelek>,
     },
+    /// A diavetítés alatti csillag és forgatás eseményei (#987).
+    DiavetitesIras(crate::diavetites_felulet::IrasEredmeny),
+    /// A sérült kép észlelése és elrejtésének eredménye (#987).
+    Serult(crate::serult_kep::SerultUzenet),
     Indulo(Result<InduloAdat, String>),
     InduloBeallitas(InduloBeallitas),
     RejtettJelszo(crate::gyujtemeny_jelszo::Valasz),
@@ -225,6 +228,7 @@ pub enum Eredmeny {
     },
     AktivMappaEltunt(PathBuf),
     MappakUjratoltes(Vec<Mappa>),
+    MappaDatumok(Vec<MappaRendezesiSor>), // a figyelő friss indexének mappadátumai (#1112)
     /// A Mappakezelőben mentett kizárás feloldott mappái (#535).
     Kizaras(picasa::KizartMappak),
     /// Az olvasatlan jelölés háttérbeli törlésének eredménye az indexben (#502).
@@ -259,6 +263,8 @@ pub struct InduloBeallitas {
     pub befoglalo_gyokerek: Vec<String>,
     /// A rendszer dupla kattintási ideje a néző egykattintásos kilépéséhez (#874).
     pub dupla_kattintas_ms: Option<i64>,
+    /// A rendszer dupla kattintási távolsága képpontban a videó kilépéséhez (#1099).
+    pub dupla_kattintas_tavolsag: Option<i64>,
 }
 
 pub struct InduloAdat {
@@ -430,6 +436,7 @@ pub fn indit_belyegkep_szalak(
                 }
                 let ut = foto.ut.clone();
                 let szerkesztett = szerkesztes.van_szerkesztese();
+                let serult = kep.is_none() && crate::serult_kep::forras_serult(&ut);
                 let elkuldve =
                     szerkesztesek.ha_ervenyes(&ut, szerkesztes.kulcs(), szerkesztett, || {
                         ki.send(Eredmeny::Belyegkep {
@@ -440,6 +447,7 @@ pub fn indit_belyegkep_szalak(
                         })
                         .is_ok()
                     });
+                crate::serult_kep::jelent(&ki, serult && elkuldve == Some(true), ut);
                 // a felület bezárult
                 if elkuldve == Some(false) {
                     break;

@@ -57,7 +57,10 @@ fn szelessegek(sorok: &[SharedString]) -> Vec<f32> {
 
 /// A lista tartalmát a megmaradó modellben cseréli (rajzolás közbeni modellcsere pánikol);
 /// új modellt csak az első feltöltéskor ad vissza.
-fn feltolt<T: Clone + 'static>(mostani: ModelRc<T>, sorok: Vec<T>) -> Option<ModelRc<T>> {
+pub(crate) fn feltolt<T: Clone + 'static>(
+    mostani: ModelRc<T>,
+    sorok: Vec<T>,
+) -> Option<ModelRc<T>> {
     match mostani.as_any().downcast_ref::<VecModel<T>>() {
         Some(modell) => {
             modell.set_vec(sorok);
@@ -67,11 +70,28 @@ fn feltolt<T: Clone + 'static>(mostani: ModelRc<T>, sorok: Vec<T>) -> Option<Mod
     }
 }
 
+/// A rendszerhiba (`ok (os error N)`) szövege a PicasaPy `str(OSError)` alakjában:
+/// `[Errno N] ok: 'út'`; más hiba szövege változatlan.
+fn rendszerhiba_alakja(hiba: &str, ut: &Path) -> String {
+    let cimke = if cfg!(windows) { "WinError" } else { "Errno" };
+    let reszek = hiba
+        .strip_suffix(')')
+        .and_then(|eleje| eleje.rsplit_once(" (os error "))
+        .filter(|(_, kod)| kod.parse::<i32>().is_ok());
+    match reszek {
+        Some((ok, kod)) => format!("[{cimke} {kod}] {ok}: '{}'", ut.display()),
+        None => hiba.to_owned(),
+    }
+}
+
 /// A mentés hibája: a PicasaPy-ban ablakot nyitó hibák ablakban, a többi a hibasávon.
 pub(crate) fn mentesi_hiba(app: &AppWindow, faja: MentesHibaFaja, ini: &Path, hiba: &str) {
     let (szam, sorok): (i32, Vec<SharedString>) = match faja {
         MentesHibaFaja::Irasvedett => (1, IRASVEDETT.iter().map(|&sor| sor.into()).collect()),
-        MentesHibaFaja::Lemez => (2, tordeles(&format!("{LEMEZHIBA}\n{hiba}"))),
+        MentesHibaFaja::Lemez => {
+            let hiba = rendszerhiba_alakja(hiba, ini);
+            (2, tordeles(&format!("{LEMEZHIBA}\n{hiba}")))
+        }
         MentesHibaFaja::Lanc => (3, tordeles(hiba)),
         MentesHibaFaja::Egyeb => {
             app.global::<HibasavAllapot>()
@@ -86,7 +106,9 @@ pub(crate) fn mentesi_hiba(app: &AppWindow, faja: MentesHibaFaja, ini: &Path, hi
     if let Some(modell) = feltolt(ablak.get_sorok(), sorok) {
         ablak.set_sorok(modell);
     }
-    ablak.set_nyitas(ablak.get_nyitas().wrapping_add(1));
+    // az új hiba elölről indul
+    ablak.set_fokusz(0);
+    ablak.set_kihagy(false);
     ablak.set_ablak(szam);
 }
 
@@ -139,6 +161,9 @@ const FIGYELES: Duration = Duration::from_millis(200);
 /// A megváltozott ini-t csak ennyi mozdulatlanság után vizsgáljuk, hogy a másik program félkész
 /// írása ne látsszék veszteségnek (PicasaPy `watcher.py`, `debounce_seconds`).
 const MOZDULATLAN: Duration = Duration::from_secs(1);
+/// A folyamatosan írt ini is legkésőbb ennyi várakozás után sorra kerül (PicasaPy `watcher.py`,
+/// `max_debounce_seconds`).
+const LEGKESOBB: Duration = Duration::from_secs(30);
 /// Lassú (hálózati) meghajtón a figyelés ritkul, de ennél ritkább nem lesz.
 const FIGYELES_LASSU: Duration = Duration::from_secs(2);
 /// A veszteség észlelése után ennyit várunk a még futó írásra.
@@ -161,6 +186,11 @@ fn belyeg(ut: &Path) -> Belyeg {
     Some((adat.modified().ok()?, adat.len()))
 }
 
+/// A mappa figyelt ini-jének állapota; a régi mappában a `Picasa.ini` a figyelt fájl.
+fn ini_belyeg(mappa: &Path) -> Belyeg {
+    pr_ini::iras::forras_utvonal(&mappa.join(".picasa.ini")).and_then(|ut| belyeg(&ut))
+}
+
 /// A napló háttérszála: a nézet mappáit kérésre és az ini változásakor is megvizsgálja.
 struct NaploSzal {
     ut: PathBuf,
@@ -176,6 +206,8 @@ struct NaploSzal {
     /// Mappánként a legutóbb látott (és mióta változatlan), illetve a már megvizsgált ini állapota.
     latott: HashMap<PathBuf, (Belyeg, Instant)>,
     vizsgalt: HashMap<PathBuf, Belyeg>,
+    /// Mióta vár vizsgálatra a mappa megváltozott ini-je.
+    var_ota: HashMap<PathBuf, Instant>,
     /// Saját írás miatt elhalasztott vizsgálat mappái: a korlát lejárta után sem szólunk
     /// hamisan, a következő ütemben újra nézzük (#931).
     fuggoben: HashSet<PathBuf>,
@@ -192,6 +224,7 @@ impl NaploSzal {
             naplozott: (None, HashSet::new()),
             latott: HashMap::new(),
             vizsgalt: HashMap::new(),
+            var_ota: HashMap::new(),
             fuggoben: HashSet::new(),
         }
     }
@@ -229,7 +262,8 @@ impl NaploSzal {
     }
 
     /// Azok a naplózott mappák, amelyeknek az ini-je megváltozott, és a `most` időpontban már
-    /// `MOZDULATLAN` ideje nem módosult (a félig kész írást nem vizsgáljuk).
+    /// `MOZDULATLAN` ideje nem módosult (a félig kész írást nem vizsgáljuk), vagy `LEGKESOBB`
+    /// ideje vár.
     fn valtozott_mappak(&mut self, most: Instant) -> HashSet<PathBuf> {
         let naplo_belyeg = belyeg(&self.ut);
         if self.naplozott.0 != naplo_belyeg {
@@ -237,26 +271,48 @@ impl NaploSzal {
         }
         let mut valtozott = HashSet::new();
         for mappa in self.naplozott.1.intersection(&self.nezet) {
-            // a régi mappában a `Picasa.ini` a figyelt fájl
-            let ini = mappa.join(".picasa.ini");
-            let mostani = pr_ini::iras::forras_utvonal(&ini).and_then(|ut| belyeg(&ut));
+            let mostani = ini_belyeg(mappa);
             // az elhalasztott mappa is csak mozdulatlanul kerül újra sorra
             if self.vizsgalt.get(mappa) == Some(&mostani) && !self.fuggoben.contains(mappa) {
+                self.var_ota.remove(mappa);
                 continue;
             }
-            match self.latott.get(mappa) {
-                Some((ismert, ota)) if *ismert == mostani => {
-                    if most.saturating_duration_since(*ota) >= MOZDULATLAN {
-                        self.vizsgalt.insert(mappa.clone(), mostani);
-                        valtozott.insert(mappa.clone());
-                    }
-                }
+            let ota = *self.var_ota.entry(mappa.clone()).or_insert(most);
+            let mozdulatlan = match self.latott.get(mappa) {
+                Some((ismert, mikor)) if *ismert == mostani => *mikor,
                 _ => {
                     self.latott.insert(mappa.clone(), (mostani, most));
+                    most
                 }
+            };
+            if most.saturating_duration_since(mozdulatlan) >= MOZDULATLAN
+                || most.saturating_duration_since(ota) >= LEGKESOBB
+            {
+                self.var_ota.remove(mappa);
+                self.vizsgalt.insert(mappa.clone(), mostani);
+                valtozott.insert(mappa.clone());
             }
         }
         valtozott
+    }
+
+    /// Nézetváltáskor csak a már mozdulatlan ini mappáit vizsgálja azonnal; a frissen írtat és
+    /// a hiányzót a figyelés várja ki, hogy a másik program félkész írása ne nyisson ablakot.
+    fn uj_nezet(&mut self, kepek: HashSet<PathBuf>, most: SystemTime) {
+        let mappak = kepek.iter().filter_map(|kep| kep.parent());
+        self.nezet = mappak.map(Path::to_path_buf).collect();
+        self.kepek = kepek;
+        self.var_ota.retain(|mappa, _| self.nezet.contains(mappa));
+        let regi = |mappa: &PathBuf| {
+            ini_belyeg(mappa).is_some_and(|(irva, _)| {
+                most.duration_since(irva)
+                    .is_ok_and(|kora| kora >= MOZDULATLAN)
+            })
+        };
+        let (mozdulatlan, irt): (HashSet<_>, HashSet<_>) =
+            self.nezet.iter().cloned().partition(regi);
+        self.vizsgalt.retain(|mappa, _| !irt.contains(mappa));
+        self.vizsgal(&mozdulatlan);
     }
 
     fn visszaallit(&mut self, bejegyzesek: Vec<Bejegyzes>) {
@@ -281,26 +337,25 @@ impl NaploSzal {
 
     fn fut(mut self, be: Receiver<Keres>) {
         crate::prioritas::sajat_szal(crate::prioritas::HATTER);
-        let mut utem = FIGYELES;
+        // határidő, nem csend: a sűrűn érkező kérések sem halaszthatják el a figyelést
+        let mut kovetkezo = Instant::now() + FIGYELES;
         loop {
-            match be.recv_timeout(utem) {
-                Ok(Keres::Vizsgalat(kepek)) => {
-                    let mappak = kepek.iter().filter_map(|kep| kep.parent());
-                    self.nezet = mappak.map(Path::to_path_buf).collect();
-                    self.kepek = kepek;
-                    self.vizsgal(&self.nezet.clone());
-                }
+            match be.recv_timeout(kovetkezo.saturating_duration_since(Instant::now())) {
+                Ok(Keres::Vizsgalat(kepek)) => self.uj_nezet(kepek, SystemTime::now()),
                 Ok(Keres::Visszaallitas(lista)) => self.visszaallit(lista),
-                Err(RecvTimeoutError::Timeout) => {
-                    let kezdes = Instant::now();
-                    let mappak = self.valtozott_mappak(kezdes);
-                    utem = figyeles_uteme(kezdes.elapsed());
-                    if !mappak.is_empty() {
-                        self.vizsgal(&mappak);
-                    }
-                }
+                Err(RecvTimeoutError::Timeout) => {}
                 Err(RecvTimeoutError::Disconnected) => break,
             }
+            let kezdes = Instant::now();
+            if kezdes < kovetkezo {
+                continue;
+            }
+            let mappak = self.valtozott_mappak(kezdes);
+            let utem = figyeles_uteme(kezdes.elapsed());
+            if !mappak.is_empty() {
+                self.vizsgal(&mappak);
+            }
+            kovetkezo = Instant::now() + utem;
         }
     }
 }
@@ -356,6 +411,8 @@ impl Figyelo {
             ablak.set_nevek(modell);
         }
         *self.mutatott.borrow_mut() = std::mem::take(&mut self.varakozik);
+        ablak.set_fokusz(0);
+        ablak.set_billentyus(false);
         ablak.set_ablak(FELULIRVA);
         self.elozo_ablak = FELULIRVA;
     }

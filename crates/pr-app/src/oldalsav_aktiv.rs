@@ -34,6 +34,9 @@ pub(super) struct UtolsoMappa {
     pub(super) figyelt_gyokerek: Vec<String>,
     /// Az értesítőről megnyitott, a rácsban még nem látható mappa és a várakozás határideje.
     pub(super) vart_mentett: Option<(String, Instant)>,
+    /// A programból indított mappatörlések: az aktív mappa ezektől kijelölt marad, akkor is, ha
+    /// a mappafigyelő a törlés válasza előtt jelzi az eltűnést (#942).
+    pub(super) sajat_torlesek: HashSet<PathBuf>,
 }
 impl UtolsoMappa {
     /// A tárolt mappa és a figyelt gyökerek az induló beállításból.
@@ -157,6 +160,15 @@ impl OldalsavKezelo {
                 .any(|ut| ut.starts_with(aktiv))
         })
     }
+    /// A programból indított mappatörlés, a lemezművelet előtt.
+    pub(crate) fn sajat_torles_indul(&mut self, ut: &Path) {
+        self.utolso.sajat_torlesek.insert(ut.to_path_buf());
+    }
+    /// A törlés válasza megjött, sikerrel vagy hibával: a mappa későbbi eltűnése már külső
+    /// változás, ezért a jelző nem maradhat fenn (#1105).
+    pub(crate) fn sajat_torles_vege(&mut self, ut: &Path) {
+        self.utolso.sajat_torlesek.remove(ut);
+    }
     /// A mappafigyelő változása után: ha az új képtárban az aktív mappa alatt nincs semmi, az
     /// átnevezett helyére áll (PicasaPy `renameFolder`), különben elenged.
     pub(crate) fn aktiv_a_valtozas_utan(
@@ -169,6 +181,10 @@ impl OldalsavKezelo {
             return;
         };
         if uj.iter().any(|mappa| mappa.ut.starts_with(&aktiv)) {
+            return;
+        }
+        let sajat = &self.utolso.sajat_torlesek;
+        if sajat.iter().any(|torolt| aktiv.starts_with(torolt)) {
             return;
         }
         // a kiürült, de meglevő aktív mappa kijelölt marad (#735); a háttérszál jelzi,
@@ -417,7 +433,13 @@ fn aktiv_sorhoz_gorget_ellenorizve(app: &AppWindow) -> bool {
         } else {
             teteje + OLDALSAV_SOR - magassag
         };
-        let cel = -szelig.clamp(0.0, legalul);
+        let mut hely = szelig.clamp(0.0, legalul);
+        // a Slint ListView a felépített sorokon túlra ugrásnál sorhatárra kerekít lefelé, és a
+        // célsor alja kilógna: nagy ugrásnál ezért a következő sorhatárra megyünk (#967)
+        if hely - most > magassag {
+            hely = ((hely / OLDALSAV_SOR).ceil() * OLDALSAV_SOR).min(legalul);
+        }
+        let cel = -hely;
         app.set_oldalsav_gorgetes(cel);
         return (app.get_oldalsav_gorgetes() - cel).abs() <= 0.5;
     }

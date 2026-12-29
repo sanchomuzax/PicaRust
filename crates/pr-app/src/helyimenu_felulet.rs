@@ -117,13 +117,17 @@ fn felirat(tetel: &Tetel) -> String {
     mnemonik_nelkul(&crate::programnev::felirat(tetel.magyar))
 }
 
-/// A rejtett mappán az elrejtés tétele megjelenítés (a tábla `menu.folderHidden` változata).
+/// A tétel felirata a mostani helyzetben: a rejtett mappán az elrejtés megjelenítés
+/// (`menu.folderHidden`), albumban a néző törlése az albumból kivétel (`menu.removesFromAlbum`).
 fn mostani_felirat(app: &AppWindow, tetel: &Tetel) -> String {
-    let rejtett = tetel.azonosito == "folderMenuHideFolder"
-        && gyujtemeny_lista::rejtett_besorolas(
+    let valtozat_el = match tetel.azonosito {
+        "folderMenuHideFolder" => gyujtemeny_lista::rejtett_besorolas(
             &app.global::<HelyiMenuAllapot>().get_mappa_kategoria(),
-        );
-    match (rejtett, tetel.valtozatok.first()) {
+        ),
+        "viewerMenuDelete" => !app.get_aktiv_album().is_empty(),
+        _ => false,
+    };
+    match (valtozat_el, tetel.valtozatok.first()) {
         (true, Some(valtozat)) => mnemonik_nelkul(&crate::programnev::felirat(valtozat.magyar)),
         _ => felirat(tetel),
     }
@@ -193,6 +197,7 @@ fn gyujtemeny_eleme(app: &AppWindow, nev: &SharedString) -> MenuTetel {
         felirat: nev.clone(),
         kapcsolhato: true,
         almenu: -1,
+        lejjebb: true,
         ..MenuTetel::default()
     }
 }
@@ -289,9 +294,8 @@ fn menu_eleme(
         // a dupla kattintás alapértelmezett művelete (`ui-audit-context-menus.md` 2.)
         felkover: FELKOVER_TETELEK.contains(&tetel.azonosito),
         almenu,
-        // a Mappa rendezése almenü feliratai a PicasaPy-ban 1 képponttal lejjebb vannak (#935)
-        lejjebb: crate::felulet::mappa_rendezes_felulet::tetel_modja(tetel.azonosito)
-            .is_some_and(|(_, helyi)| helyi),
+        // a helyi menük és almenüik feliratai a PicasaPy-ban 1 képponttal lejjebb vannak (#935, #1086)
+        lejjebb: true,
     }
 }
 
@@ -323,6 +327,7 @@ fn program_eleme(app: &AppWindow, program: &Program) -> MenuTetel {
         azonosito: azonosito.into(),
         felirat: program.nev.as_str().into(),
         almenu: -1,
+        lejjebb: true,
         ..MenuTetel::default()
     }
 }
@@ -335,6 +340,7 @@ fn album_eleme(app: &AppWindow, album: &crate::AlbumElem, elotag: &str) -> MenuT
         azonosito: azonosito.into(),
         felirat: album.nev.clone(),
         almenu: -1,
+        lejjebb: true,
         ..MenuTetel::default()
     }
 }

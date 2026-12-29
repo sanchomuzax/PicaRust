@@ -3,16 +3,18 @@
 //! tükrözés és a csillag ini-módosítása és a parancsok hozzárendelése van. A viselkedés a
 //! PicasaPy-ból mért (`referencia/picasapy-forgatas-csillag`).
 use super::{csoportok, koteg, nev, tajekoztatas, CsoportosParancs, Haladas, Kesz};
+use crate::effekt_katalogus::{ful_csempei, ELSO_FUL};
 use crate::elrendezes::SorTipus;
 use crate::gyorsbill::ParancsAzonosito;
 use crate::racsmodell::Allapot;
-use crate::{AppWindow, DiavetitesAllapot};
+use crate::{AppWindow, DiavetitesAllapot, EffektAllapot};
 use pr_ini::IniDocument;
 use slint::ComponentHandle;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::sync::atomic::AtomicBool;
 
 /// Kijelölés nélkül a forgatás és a tükrözés billentyűje ezt írja ki.
@@ -198,7 +200,7 @@ pub(super) fn csillagoz_olvasoval(
 
 /// A rács csillaghalmazának átvezetése; a változott sorokat adja, a mappafejlécet is (a
 /// csillaggombja a mappa csillagos képeinek számától függ).
-pub(super) fn csillagok_atvezetese(
+pub(crate) fn csillagok_atvezetese(
     allapot: &mut Allapot,
     csillagok: &HashMap<PathBuf, bool>,
 ) -> Vec<usize> {
@@ -217,4 +219,117 @@ pub(super) fn csillagok_atvezetese(
             .rposition(|s| matches!(s, SorTipus::Fejlec { .. }))
     });
     fejlecek.chain(kepsorok.iter().copied()).collect()
+}
+
+/// Egyetlen kép csillagállapotának váltása és lemezre írása (.picasa.ini, pl. diavetítésből).
+pub(crate) fn egy_kep_csillag_valtas(ut: &Path) -> Result<bool, String> {
+    let kesz = csillagoz(
+        &[ut.to_path_buf()],
+        Csillagozas::Valt,
+        &AtomicBool::new(false),
+        &|_, _, _, _| {},
+    );
+    if let Some(hiba) = kesz.hiba {
+        return Err(hiba);
+    }
+    Ok(kesz.csillagok.get(ut).copied().unwrap_or(false))
+}
+
+/// Egyetlen kép negyedfordulatos forgatása és lemezre írása (.picasa.ini, pl. diavetítésből).
+/// `None`, ha a fájlhoz nem íródott forgatás (videó).
+pub(crate) fn egy_kep_forgatasa(ut: &Path, delta: i32) -> Result<Option<i32>, String> {
+    let kesz = super::forgat(
+        &[ut.to_path_buf()],
+        delta,
+        &AtomicBool::new(false),
+        &|_, _, _, _| {},
+    );
+    if let Some(hiba) = kesz.hiba {
+        return Err(hiba);
+    }
+    Ok(kesz.forgatasok.get(ut).copied())
+}
+
+/// Képek elrejtése a lemezen (`hidden=yes`, pl. a sérült képek figyelmeztetéséből).
+pub(crate) fn kepek_elrejtese(utak: &[PathBuf]) -> (Vec<PathBuf>, Option<String>) {
+    let kesz = koteg(
+        utak,
+        false,
+        None,
+        false,
+        (&AtomicBool::new(false), &|_, _, _, _| {}),
+        &|_, uj, ut| {
+            let uj = uj.ertek_beallitva(&nev(ut), "hidden", "yes")?;
+            Ok((uj, true, None))
+        },
+    );
+    (kesz.utak, kesz.hiba)
+}
+
+/// A nézőben az effekt a szerkesztőn át hat, a fülére váltva: ott a szerkesztő
+/// Visszavonása veszi vissza (a PicasaPy `selectMenuEffect` útja).
+pub(super) fn nezoben(app: &AppWindow, effekt: &str) {
+    let fulek = app.global::<EffektAllapot>();
+    if fulek.get_param_panel_nyitva() || !app.get_szerkeszto_allapot().aktiv_eszkoz.is_empty() {
+        return;
+    }
+    if matches!(effekt, "autolight" | "autocolor" | "enhance") {
+        fulek.set_ful(0);
+        app.invoke_szerkeszto_esemeny(effekt.into(), 0.0);
+        return;
+    }
+    fulek.set_ful(ELSO_FUL);
+    let kulcs = if effekt == "unsharp" {
+        "unsharp2"
+    } else {
+        effekt
+    };
+    match ful_csempei(ELSO_FUL)
+        .iter()
+        .position(|csempe| csempe.alap.kulcs == kulcs)
+    {
+        Some(hely) => app.invoke_szerkeszto_esemeny("effekt".into(), hely as f32),
+        None => app.invoke_szerkeszto_esemeny(format!("menu-{effekt}").into(), 0.0),
+    }
+}
+
+/// A nézőben nyitott kép azonnal az új állapotot mutatja. A forgatás és a szöveg a szűrőláncot
+/// nem érinti: a kép nem töltődik újra, így a szerkesztőben a visszavonás és az ismétlés lépései
+/// megmaradnak, mint a PicasaPy-ban.
+pub(super) fn nezo_frissitese(
+    app: &AppWindow,
+    allapot: &Rc<RefCell<Allapot>>,
+    parancs: CsoportosParancs,
+    kesz: &Kesz,
+) {
+    use CsoportosParancs::{Csillag, Effekt, Forgatas, Szoveg, Tukrozes, Visszavonas};
+    let nezett = allapot.try_borrow().ok().and_then(|allapot| {
+        let id = allapot.nezett?;
+        let ut = allapot.fotok.get(id)?.ut.clone();
+        kesz.utak.contains(&ut).then_some((id, ut))
+    });
+    let Some((id, ut)) = nezett else { return };
+    match parancs {
+        Forgatas(_) => {
+            if let Some(lepes) = kesz.forgatasok.get(&ut) {
+                app.set_nezo_forgatas(*lepes);
+            }
+        }
+        Szoveg(lathato) => {
+            super::super::nezo_felulet::szoveg_lathatosag_valtozott(app, &ut, lathato);
+        }
+        Effekt(_) | Visszavonas => {
+            if let Ok(id) = i32::try_from(id) {
+                app.invoke_kep_megnyitva(id);
+            }
+        }
+        // a PicasaPy nézője a tükrözést nem rajzolja a nagy képre
+        Tukrozes(_) => {}
+        Csillag(_) => {
+            if let Some(&csillagos) = kesz.csillagok.get(&ut) {
+                app.global::<crate::GyorsNezoAllapot>()
+                    .set_csillagos(csillagos);
+            }
+        }
+    }
 }

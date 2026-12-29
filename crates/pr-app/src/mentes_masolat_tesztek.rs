@@ -745,3 +745,30 @@ fn a_bmp_gif_tiff_es_webp_masolat_mentese_sajat_formatumban_es_ismeretlen_utani_
     }
     Ok(())
 }
+
+/// A másolat sorszáma legfeljebb -4095-ig keres: a legkisebb szabad sorszámot adja,
+/// ha minden sorszám foglalt, ütközési hibát, -4096-ot soha.
+#[test]
+fn a_masolat_sorszama_legfeljebb_4095_ig_keres() -> Eredmeny {
+    let mappa = probamappa("sorszam-hatar")?;
+    let forras = mappa.join("kep.jpg");
+    jo(fs::write(&forras, b"forras"))?;
+    for sorszam in [1, 2, 4] {
+        jo(fs::write(mappa.join(format!("kep-{sorszam:03}.jpg")), b""))?;
+    }
+    assert_eq!(
+        jo(kovetkezo_masolat_ut(&forras))?,
+        mappa.join("kep-003.jpg")
+    );
+    for sorszam in 3..4095 {
+        jo(fs::write(mappa.join(format!("kep-{sorszam:03}.jpg")), b""))?;
+    }
+    assert_eq!(
+        jo(kovetkezo_masolat_ut(&forras))?,
+        mappa.join("kep-4095.jpg")
+    );
+    jo(fs::write(mappa.join("kep-4095.jpg"), b""))?;
+    assert_eq!(kovetkezo_masolat_ut(&forras), Err(MentesHiba::Utkozes));
+    drop(fs::remove_dir_all(&mappa));
+    Ok(())
+}

@@ -119,6 +119,8 @@ pub enum Parancs {
     MappaAthelyezes(bool),
     /// Mappa rendezése (#935): a mód és igaz értékkel a jobb kattintott mappa.
     MappaRendezes(&'static str, bool),
+    /// A Mappa ▸ Rendezés ▸ Legutóbbi változtatások kapcsolója (#1066).
+    LegutobbiValtoztatasok,
     /// A Mappa tulajdonságai ablak (#968); igaz, ha a mappasor helyi menüjéből.
     MappaTulajdonsag(bool),
     /// Létrehozás > Beállítás háttérképként… (#930).
@@ -217,6 +219,7 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
         "menuFileAddFolder" | "menuToolsFolderManager" => Some(Parancs::Mappakezelo),
         "menuFileImportFrom" => Some(Parancs::Importalas),
         "menuFolderMove" => Some(Parancs::MappaAthelyezes(false)),
+        "menuFolderSortByChanged" => Some(Parancs::LegutobbiValtoztatasok),
         "menuFolderEditDescription" => Some(Parancs::MappaTulajdonsag(false)),
         "folderMenuEditDescription" => Some(Parancs::MappaTulajdonsag(true)),
         "folderMenuMoveFolder" | "hierMenuMoveFolder" => Some(Parancs::MappaAthelyezes(true)),
@@ -250,7 +253,7 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
 /// A menüsor tételének parancsa a mostani nézetben: albumban a törlés tétele kivesz az
 /// albumból, ahogy a `Delete` billentyű is (PicasaPy `activateDeleteCommand`, #990).
 fn menusor_parancsa(azonosito: &str, album: bool) -> Option<Parancs> {
-    if album && azonosito == "menuFileDelete" {
+    if album && matches!(azonosito, "menuFileDelete" | "viewerMenuDelete") {
         return Some(Parancs::AlbumbolKivetel);
     }
     tetel_parancsa(azonosito)
@@ -267,6 +270,7 @@ fn mappanezet_allapota(azonosito: &str, nezet: &NezetMenuAllapot) -> Option<(boo
         "menuViewSortBySize" => (nezet.sort_size_pipa, true),
         "menuViewSortByName" => (nezet.sort_name_pipa, true),
         "menuViewSortReverse" => (nezet.sort_reverse_pipa, true),
+        "menuFolderSortByChanged" => (nezet.legutobbi_pipa, true),
         "menuViewShortcutDesktop" => (nezet.shortcut_desktop_pipa, nezet.shortcut_desktop_aktiv),
         "menuViewShortcutMyDocuments" => (nezet.shortcut_mydocs_pipa, true),
         "menuViewShortcutMyPictures" => (nezet.shortcut_mypics_pipa, nezet.shortcut_mypics_aktiv),
@@ -316,13 +320,16 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
         | Parancs::Gyujtemeny(_)
         | Parancs::Talca(_)
         | Parancs::MappaRendezes(..)
+        | Parancs::LegutobbiValtoztatasok
         | Parancs::CsillagozottakKijelolese => true,
         // a helyi menü sosem szürke, a billentyű célképét a kötéstábla dönti el; vetítés alatt
         // a PicasaPy-ban csak a tükrözés billentyűje él
         Parancs::KepJel(p) => !allapot.diavetites_fut || matches!(p, CsoportosParancs::Tukrozes(_)),
         // a jobb kattintás kijelölése a következő ütemben érvényesül, ezért nem feltétel
         Parancs::AlbumHozzaadas(_) => !allapot.nezo_nyitva || allapot.nezo_van_celkep,
-        Parancs::AlbumbolKivetel => allapot.album_nezet && !allapot.nezo_nyitva,
+        Parancs::AlbumbolKivetel => {
+            allapot.album_nezet && (!allapot.nezo_nyitva || allapot.nezo_van_celkep)
+        }
         Parancs::FajlVagolap(azonosito) => fajl_vagolap::engedelyezett(azonosito, allapot),
         Parancs::Mappa(azonosito) => crate::mappa_muveletek::menu_muvelet(azonosito)
             .is_some_and(|(muvelet, cel)| allapot.mappa_menu.engedelyezett(muvelet, cel)),
@@ -432,9 +439,12 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
 
 /// Végrehajtható-e most a menüpont (a helyi menü szürkítéséhez).
 pub fn elerheto(app: &AppWindow, azonosito: &str) -> bool {
-    if matches!(azonosito, "contextMenuDelete" | "viewerMenuDelete") {
+    if azonosito == "viewerMenuDelete" {
         let allapot = ProgramAllapot::olvas(app);
-        return torles_engedelyezett(allapot.album_nezet, true, true);
+        return allapot.album_nezet || torles_engedelyezett(false, true, true);
+    }
+    if azonosito == "contextMenuDelete" {
+        return torles_engedelyezett(ProgramAllapot::olvas(app).album_nezet, true, true);
     }
     // saját gyűjteménynél a jelszó gyűjteményenkénti, ez még nincs meg: a Rejtett mappák
     // ablakát megnyitni félrevezető volna
@@ -512,6 +522,9 @@ pub(crate) fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
         }
         Parancs::Poszter => app.global::<crate::PoszterAllapot>().invoke_nyitas_kerve(),
         Parancs::Mappanezet(azonosito) => app.invoke_nezet_menu_valasztva(azonosito.into()),
+        Parancs::LegutobbiValtoztatasok => {
+            app.invoke_nezet_menu_valasztva("menuFolderSortByChanged".into())
+        }
         Parancs::Belyegfelirat(azonosito) => app.invoke_nezet_menu_valasztva(azonosito.into()),
         Parancs::RejtettKepek => app.invoke_nezet_menu_valasztva("menuViewHidden".into()),
         Parancs::RejtettJelszoKezeles => {

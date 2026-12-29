@@ -23,10 +23,12 @@ impl Kezelo {
             MappaEsemeny::Torolve(ut, Ok(())) => {
                 // a figyelő a törölt figyelt gyökeret olvashatatlanként megtartaná
                 self.figyelo_olvasas.torolt_mappat_jegyez(ut.clone());
+                self.oldalsav_kezelo.borrow_mut().sajat_torles_vege(&ut);
                 self.mappa_eltunt(app, &ut);
             }
             MappaEsemeny::Torolve(ut, Err(hiba)) => {
                 hibat_mutat(app, &hiba.szoveg);
+                self.oldalsav_kezelo.borrow_mut().sajat_torles_vege(&ut);
                 if hiba.eltunt {
                     self.figyelo_olvasas.torolt_mappat_jegyez(ut.clone());
                     self.mappa_eltunt(app, &ut);
@@ -226,13 +228,20 @@ impl Kezelo {
         };
         self.mappa_sor
             .retain(|utemezett| !utemezett.mappa.ut.starts_with(ut));
-        let betoltott = mappat_illeszt(self.teljes_konyvtar(), ut, friss);
+        let mut betoltott = mappat_illeszt(self.teljes_konyvtar(), ut, friss);
+        // betöltés közben a sor darabjai még hátravannak: a rendezés a sor kiürülése után fut
+        if self.mappa_sor.is_empty() {
+            self.mappak_racsrendben(&mut betoltott);
+        } else {
+            self.racs_rendezest_ker();
+        }
         let teljes = self.sorban_allokkal(betoltott.clone());
         self.nezot_megtartva_cserel(app, &valtozasok, teljes, Some(&betoltott));
     }
 
     /// A kilépés megvárja: félbeszakadt lomtárba helyezés nem maradhat (#942).
     fn mappatorlest_indit(&mut self, ut: PathBuf, kuka: Option<PathBuf>) {
+        self.oldalsav_kezelo.borrow_mut().sajat_torles_indul(&ut);
         let ki = self.felulet_ki.clone();
         self.athelyezes.irok.felvesz(std::thread::spawn(move || {
             let eredmeny = crate::lomtar::mappa_kukaba(&ut, kuka.as_deref())

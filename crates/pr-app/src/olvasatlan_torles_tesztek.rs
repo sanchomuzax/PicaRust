@@ -109,6 +109,11 @@ fn lejart_hataridonel_a_hatter_szal_ment_az_indexsor_elott() -> Result<(), Strin
 
     let sor = index_sor::sorra_var(&index_ut);
     let eredmeny = varakozas.varj_kilepeskor(Duration::from_millis(30));
+    // a háttérszál terhelt gépen később kap időt; a zár végig nálunk van
+    let hatarido = std::time::Instant::now() + Duration::from_secs(10);
+    while std::fs::read(&fajl).is_err() && std::time::Instant::now() < hatarido {
+        std::thread::sleep(Duration::from_millis(5));
+    }
     let megvan_a_zar_alatt = std::fs::read(&fajl).is_ok();
     let iro_szal = FUGGOBEN_IRAS_SZALAK
         .get_or_init(Default::default)

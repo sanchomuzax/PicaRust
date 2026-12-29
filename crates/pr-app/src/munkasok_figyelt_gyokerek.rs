@@ -11,6 +11,7 @@ use pr_scan::Lathatosag;
 pub(crate) fn indulo_beallitas(gyorstar: &Path, gyoker: &Path) -> InduloBeallitas {
     let scanlista = beallitas_tar::scanlista_beolvas(gyorstar);
     let figyelt_gyokerek = beallitas_tar::figyelt_gyokerek_beolvas(gyorstar, gyoker);
+    let (ido, tavolsag) = crate::nezo_dupla_ido::rendszer_par_hataridovel();
     InduloBeallitas {
         tarolt: beallitas_tar::beolvas(gyorstar),
         rendszer_mappak: beallitas_tar::rendszermappak_feloldasa(),
@@ -18,7 +19,8 @@ pub(crate) fn indulo_beallitas(gyorstar: &Path, gyoker: &Path) -> InduloBeallita
         befoglalo_gyokerek: befoglalo_gyokerek(gyoker, &figyelt_gyokerek, &scanlista),
         figyelt_gyokerek,
         kizart_gyokerek: feloldott_kizarasok(&scanlista.excluded),
-        dupla_kattintas_ms: crate::nezo_dupla_ido::rendszer_ido_hataridovel(),
+        dupla_kattintas_ms: ido,
+        dupla_kattintas_tavolsag: tavolsag,
     }
 }
 
@@ -142,17 +144,32 @@ pub(crate) fn feloldott_utvonal(ut: &Path) -> PathBuf {
         .unwrap_or_else(|_| ut.to_path_buf())
 }
 
+/// A feloldott alak szövegként (#1100): sikertelen feloldáskor `Err(false)`,
+/// nem UTF-8 alaknál `Err(true)`, torz alakot sosem ad. Háttérszálon hívandó.
+pub(crate) fn feloldott_szoveg(ut: &Path) -> Result<String, bool> {
+    let feloldott = std::fs::canonicalize(ut).map_err(|_| false)?;
+    if !feloldott.is_dir() {
+        return Err(false);
+    }
+    elotag_nelkul(feloldott)
+        .to_str()
+        .map(str::to_owned)
+        .ok_or(true)
+}
+
 /// Windowson a `canonicalize` `\\?\` előtagú alakot ad, a Python `Path.resolve()` (és így a
 /// PicasaPy) nem; az előtag nélküli alak a felületen és a mentett kizárásokban is összevethető.
+/// A nem UTF-8 alak érintetlen marad, torz szöveg nem születik belőle.
 fn elotag_nelkul(ut: PathBuf) -> PathBuf {
     #[cfg(windows)]
     {
-        let szoveg = ut.to_string_lossy();
-        if let Some(maradek) = szoveg.strip_prefix(r"\\?\UNC\") {
-            return PathBuf::from(format!(r"\\{maradek}"));
-        }
-        if let Some(maradek) = szoveg.strip_prefix(r"\\?\") {
-            return PathBuf::from(maradek);
+        if let Some(szoveg) = ut.to_str() {
+            if let Some(maradek) = szoveg.strip_prefix(r"\\?\UNC\") {
+                return PathBuf::from(format!(r"\\{maradek}"));
+            }
+            if let Some(maradek) = szoveg.strip_prefix(r"\\?\") {
+                return PathBuf::from(maradek);
+            }
         }
     }
     ut

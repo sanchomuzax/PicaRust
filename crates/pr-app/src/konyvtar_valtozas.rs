@@ -8,6 +8,7 @@ use crate::duplikatum_felulet::DuplikatumEsemeny;
 use crate::duplikatum_felulet::FrissMappa;
 use crate::munkasok::picasa::KizartMappak;
 use crate::munkasok::{self, Mappa, Munka};
+use crate::nezo_eszkuz::MegtartottNezo;
 use crate::valtozas_alkalmaz::{self, NezoEredmeny, NezoTeendo};
 use crate::AppWindow;
 use pr_scan::{Lathatosag, Valtozasok};
@@ -110,13 +111,16 @@ impl Kezelo {
         mappak: Vec<Mappa>,
     ) {
         // a kizárás mentése előtt indult bejárás még hozhatja a kizárt mappát (#535)
-        let Some((valtozasok, mappak)) = self.kizaras_szuro().bejarasbol(valtozasok, mappak) else {
+        let Some((valtozasok, mut mappak)) = self.kizaras_szuro().bejarasbol(valtozasok, mappak)
+        else {
             return;
         };
         self.mappa_sor.clear();
         if !mappak.is_empty() {
             self.indulo.sikeres_mappabetoltes();
         }
+        // a bejárás útvonal szerint adja a listát: a rendezett rács a sorrendjét tartja (#1066)
+        self.mappak_racsrendben(&mut mappak);
         self.nezot_megtartva_cserel(app, &valtozasok, mappak, None);
     }
 
@@ -135,10 +139,10 @@ impl Kezelo {
                 .flatten()
                 .and_then(|id| allapot.fotok.get(id))
                 .filter(|foto| valtozasok.megszunt_kepek.contains(&foto.ut))
-                .map(|_| (app.get_nezo_cim(), app.get_nezo_kep()))
+                .map(|_| MegtartottNezo::uj(app))
         };
         self.konyvtarat_cserel(app, valtozasok, teljes, betoltott);
-        if let Some((cim, kep)) = torolt_nezett {
+        if let Some(torolt) = torolt_nezett {
             // a PicasaPy megtartja a törölt nagy képet, ha a sorszámán nem áll másik kép (#718)
             let van_masik = {
                 let allapot = self.allapot.borrow();
@@ -147,8 +151,7 @@ impl Kezelo {
                     .is_some_and(|id| allapot.fotok.get(id).is_some())
             };
             if !van_masik {
-                app.set_nezo_cim(cim);
-                app.set_nezo_kep(kep);
+                torolt.visszaallit(app, &self.szerkeszto);
             }
         }
     }
@@ -264,7 +267,7 @@ impl Kezelo {
                             .get(id)
                             .is_some_and(|f| torolt.contains(f.ut.as_path()))
                 });
-            utolso.then(|| (app.get_nezo_cim(), app.get_nezo_kep()))
+            utolso.then(|| MegtartottNezo::uj(app))
         };
         let mut mappak = self.allapot.borrow().konyvtar_pillanatkep();
         for mappa in &mut mappak {
@@ -276,9 +279,8 @@ impl Kezelo {
         };
         let munkak = self.racsot_cserel(app, &valtozasok, &mappak);
         self.hatterbe_kuld(munkak);
-        if let Some((cim, kep)) = beragadt_nezo {
-            app.set_nezo_cim(cim);
-            app.set_nezo_kep(kep);
+        if let Some(torolt) = beragadt_nezo {
+            torolt.visszaallit(app, &self.szerkeszto);
         }
         let allapot = self.allapot.borrow();
         let db = allapot.fotok.len();
@@ -405,6 +407,21 @@ impl Kezelo {
         self.kuldd_borito_munkakat();
         self.mappakezelo_gorgetes_frissites(app);
         self.kereses.borrow_mut().mappak_valtoztak(teljes);
+    }
+
+    /// A rács mappáinak új sorrendje. A mappalista a saját adataiból már rendezett: a rácsból nem
+    /// épülhet újra, mert ami ott nincs (például a még be nem töltött mappa), kiesne belőle.
+    pub(super) fn racsot_atrendez(&mut self, app: &AppWindow, mappak: Vec<Mappa>) {
+        let nezet = {
+            let mut oldalsav = self.oldalsav_kezelo.borrow_mut();
+            oldalsav.albumok.konyvtar_valtozott(&mappak);
+            oldalsav.albumok.nezet()
+        };
+        let racsba = nezet.as_deref().unwrap_or(&mappak);
+        let munkak = self.racsot_cserel(app, &Valtozasok::default(), racsba);
+        self.hatterbe_kuld(munkak);
+        self.mappakezelo_gorgetes_frissites(app);
+        self.kereses.borrow_mut().mappak_valtoztak(mappak);
     }
 
     /// A rács csak akkor épül újra, ha a rejtett képek változtak: az újraépítés elveszi a fókuszt a

@@ -214,18 +214,32 @@ impl IniDocument {
         else {
             return Ok(self.clone());
         };
+        // a PicasaPy `_remove_raw_pair` szabálya: csak az első érvényes pár megy
+        let Some(elso) = nyers
+            .split(',')
+            .position(|par| albumorder_par_ervenyes(par, token))
+        else {
+            return Ok(self.clone());
+        };
         let marad: Vec<&str> = nyers
             .split(',')
-            .filter(|par| par.split(':').next() != Some(token))
+            .enumerate()
+            .filter_map(|(hely, par)| (hely != elso).then_some(par))
             .collect();
-        if marad.len() == nyers.split(',').count() {
-            Ok(self.clone())
-        } else if marad.is_empty() {
+        if marad.iter().all(|par| par.is_empty()) {
             self.kulcs_torolve(kep, "albumorder")
         } else {
             self.ertek_beallitva(kep, "albumorder", &marad.join(","))
         }
     }
+}
+
+/// Csak a PicasaPy által értelmezhető `token:hely` pár tűnik el; a hibás nyers elemek maradnak.
+fn albumorder_par_ervenyes(par: &str, token: &str) -> bool {
+    let Some((album, hely)) = par.split_once(':') else {
+        return false;
+    };
+    album.trim() == token && hely.trim().parse::<f64>().is_ok_and(f64::is_finite)
 }
 
 #[cfg(test)]
@@ -255,6 +269,46 @@ mod albumtagsag_tesztek {
         assert!(ures.contains("[.album:uj]"), "{ures}");
         for kulcs in ["star=", "albums=", "albumorder="] {
             assert!(!ures.contains(kulcs), "{kulcs}: {ures}");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn a_kivetel_a_sorszamparbol_csak_ervenyes_es_szokozos_albumtokent_torol() -> Result<(), String>
+    {
+        let dokumentum = IniDocument::parse(
+            b"[a.jpg]\r\nalbums=uj,regi\r\nalbumorder=uj:hibas, regi:2.0, uj:1.0,masik:3.0\r\n",
+        )
+        .map_err(|hiba| hiba.to_string())?;
+        let kiveve = dokumentum
+            .albumbol_kiveve("a.jpg", "uj")
+            .map_err(|hiba| hiba.to_string())?;
+        let szoveg = String::from_utf8(kiveve.serialize().map_err(|hiba| hiba.to_string())?)
+            .map_err(|hiba| hiba.to_string())?;
+        assert!(
+            szoveg.contains("albumorder=uj:hibas, regi:2.0,masik:3.0\r\n"),
+            "{szoveg}"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_kivetel_csak_az_elso_part_veszi_ki_es_az_ures_maradekot_torli() -> Result<(), String> {
+        for (elotte, utana) in [
+            ("uj:1.0,", None),
+            (",uj:1.0,", None),
+            ("uj:1.0,uj:2.0", Some("albumorder=uj:2.0\r\n")),
+        ] {
+            let nyers = format!("[a.jpg]\r\nalbums=uj,regi\r\nalbumorder={elotte}\r\n");
+            let kiveve = IniDocument::parse(nyers.as_bytes())
+                .and_then(|dokumentum| dokumentum.albumbol_kiveve("a.jpg", "uj"))
+                .map_err(|hiba| hiba.to_string())?;
+            let szoveg = String::from_utf8(kiveve.serialize().map_err(|hiba| hiba.to_string())?)
+                .map_err(|hiba| hiba.to_string())?;
+            match utana {
+                Some(sor) => assert!(szoveg.contains(sor), "{elotte}: {szoveg}"),
+                None => assert!(!szoveg.contains("albumorder"), "{elotte}: {szoveg}"),
+            }
         }
         Ok(())
     }

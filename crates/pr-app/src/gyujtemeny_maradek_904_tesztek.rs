@@ -491,6 +491,13 @@ fn gyujtemeny_904m_az_idorend_vetitese_a_zart_gyujtemeny_mappajat_is_lejatssza()
             Some("[Picasa]\r\nP2category=Nyitott\r\n"),
         ],
     )?;
+    // az Időrendben jobbra a régebbi kártya jön, ezért a 2025-tel itt a régebbi mappa
+    let regi = std::time::SystemTime::now() - std::time::Duration::from_secs(86_400);
+    std::fs::File::options()
+        .write(true)
+        .open(gyoker.0.join("2025-tel").join("kep.jpg"))
+        .and_then(|kep| kep.set_modified(regi))
+        .map_err(|hiba| hiba.to_string())?;
     let gyorstar = TesztGyorstar::uj("904m-idorend-adat")?;
     let mut proba = Proba::indit(&gyoker.0, &gyorstar.0)?;
     proba.var("a két gyűjtemény", |p| {

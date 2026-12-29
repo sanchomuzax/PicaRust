@@ -6,6 +6,51 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.140.0] - 2026-12-29
+
+- Bekapcsolt egykattintásos kilépésnél a Szöveg eszköz melletti sáv és a kép kattintása közös első-kattintás pontot és a rendszer dupla kattintási távolságát követi, ahogy a PicasaPy (#1098).
+- A képrács már induláskor is a mappalista rendezése szerint mutatja a mappákat, és ezt törlés, új mappa felvétele vagy betöltés közben is tartja. (#1112)
+
+## [0.139.0] - 2026-12-29
+
+- A képnézőben az egérgörgő lapoz: lefelé a következő, felfelé az előző képre, nyitott eszköznél és nagyított képnél is, mint a PicasaPy-ban; a Ctrl+görgő továbbra is nagyít (#964).
+- Saját albumban a beillesztés másolás és kérdés nélkül az albumhoz adja a képeket, keresésben és szűrt nézetben a kiválasztott mappába kérdés nélkül illeszt be, a Beillesztés pedig akkor is szürke, ha a célmappa ugyanaz a mappa más írásmóddal vagy linken át. (#988)
+- A mappasoron kívüli helyi menük és almenüik szövege ugyanott áll, ahol a PicasaPy-ban (#1086).
+
+## [0.138.0] - 2026-12-29
+
+- A videó dupla kattintása kilép a nézőből, ha a második kattintás nem messzebb esik, mint a rendszer távolsága, ahogy a PicasaPy (#1099).
+- A mappa zenéjének, a felirat betűméretének és stílusának mentett értékeit a PicasaPy próbáival egyező próbák védik. (#1116)
+
+## [0.137.0] - 2026-12-29
+
+- A szerkesztő figyelmeztető ablakának bezárása után a billentyűzet oda tér vissza, ahol előtte volt: a gépelés ugyanabban a mezőben folytatódik, a csúszka továbbra is a + és a - billentyűre mozdul. (#931)
+- A folyamatosan írt `.picasa.ini` mellett is legkésőbb 30 másodperc után kiderül, ha egy másik program felülírta a szerkesztést; mappaváltáskor a még íródó fájl nem nyit téves figyelmeztetést. (#931)
+- A lemezhiba ablaka a rendszer hibáját a PicasaPy-hoz hasonlóan írja ki (hibaszám, ok és a `.picasa.ini` útja), az egysoros mentési hibaablak pedig a PicasaPy helyén, egy képponttal lejjebb áll. (#931)
+- Albumot nézve a nézőben megnyitott kép a helyi menü Eltávolítás az albumból pontjával és a Ctrl+Delete billentyűvel is kikerül az albumból, a fájl a helyén marad; a megerősítő kérdés kívülre kattintva is bezárul. (#990)
+- A Mappa menü Rendezés almenüjének Legutóbbi változtatások pontja működik: a legutóbb módosított mappák kerülnek előre, a pipa mutatja az állapotot, és újraindítás után is megmarad. (#1066)
+- A mappalista rendezése (név, dátum, méret, legutóbbi, fordított) a képrács mappáit is átrendezi. (#1066)
+
+## [0.136.0] - 2026-12-28
+
+- A képtálca felső csillaggombja a fókuszban lévő, a nézőben a látott kép csillagát mutatja és váltja, a kék infósáv a tálca képeiről ír, és az üres albumlista súgójára ejtett képekből új album készül (#967).
+- A mappa áthelyezése közben kért mappaáthelyezés, átnevezés, export, új mappa, törlés, import, mappatörlés, eltávolítás, beillesztés, tálcás húzás és tálcás új album sorba áll, és az áthelyezés után indul, ahogy a PicasaPy. (#1056)
+
+## [0.135.0] - 2026-12-28
+
+- A ki nem írt `.picasa.ini` miatt függőben rejtett mappa újraindítás után a rács mappafejlécének menüjében is megjeleníthető (#942)
+- Több figyelt mappánál a lecsatolt meghajtó mappáinak képei megmaradnak a listán az újraolvasáskor, és egy üres fő mappa nem akadályozza a többi mappa újraolvasását (#942)
+- Sikertelen törlés után a kizárt almappa alatt külön felvett mappa nem tűnik el a listáról (#942)
+- A teljes frissítés csak a hiányzó, olvashatatlan vagy üres figyelt mappa régi képeit tartja meg; a képek nélkül maradt mappa eltűnt almappái lekerülnek a listáról (#942)
+- A programból törölt mappa a listán kijelölve marad akkor is, ha a mappafigyelő a törlés vége előtt észreveszi az eltűnését (#942)
+- A diavetítés csillag- és forgatásgombjai lemezre írnak, és a változás a rácsban is látszik; ha egy kép sérült, a program ablakban ajánlja fel az elrejtését. (#987)
+- Ha mappát vagy képet húzol az ablakra, a mappa bekerül a képtárba, a program pedig odaugrik; a nem támogatott fájlról rövid üzenet szól. Waylanden a húzás még nem működik. (#1020)
+- A nagyított néző a sorszám eltolódása és dekódolási hiba után is a kép mostani tartalmát mutatja. (#1070)
+
+## [0.134.0] - 2026-12-28
+
+- Bekapcsolt egykattintásos kilépésnél a Szöveg eszköz mellett a kép melletti sávra kattintás is bezárja a nézőt, a videó dupla kattintása a rendszer beállított idejét követi, és linkelt importcélnál a valódi mappa mentődik, ahogy a PicasaPy (#874).
+
 ## [0.133.0] - 2026-12-28
 
 - A más program által felülírt szerkesztés figyelmeztető ablaka gyorsabban megjelenik. (#931)
