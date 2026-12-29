@@ -38,6 +38,17 @@ fn szakasz_nev(token: &str) -> String {
     format!(".album:{token}")
 }
 
+/// Az ini-be írható, egysoros érték. A PicasaPy a belső sortörést nyersen írja ki, ettől a második
+/// sor szakaszfejléccé válhat, és az album utána álló kulcsai (a zene is) elvesznek. Itt az adat
+/// épsége fontosabb, ezért a sortörésből szóköz lesz, ahogy a mappa leírásánál (#1038).
+fn egy_sorba(ertek: &str) -> String {
+    ertek
+        .replace("\r\n", " ")
+        .replace(['\r', '\n'], " ")
+        .trim()
+        .to_owned()
+}
+
 /// `ensure_album`: hiányzó definíciónál `name`, `token`, majd a nem üres opcionális mezők.
 fn albumot_biztosit(dok: &IniDocument, token: &str, def: &AlbumDef, teljes: bool) -> Ini {
     let szakasz = szakasz_nev(token);
@@ -45,8 +56,8 @@ fn albumot_biztosit(dok: &IniDocument, token: &str, def: &AlbumDef, teljes: bool
         return Ok(dok.clone());
     }
     let mut uj = dok.clone();
-    if !def.nev.is_empty() {
-        uj = uj.ertek_beallitva(&szakasz, "name", &def.nev)?;
+    if !def.nev.trim().is_empty() {
+        uj = uj.ertek_beallitva(&szakasz, "name", def.nev.trim())?;
     }
     uj = uj.ertek_beallitva(&szakasz, "token", token)?;
     if teljes {
@@ -55,17 +66,23 @@ fn albumot_biztosit(dok: &IniDocument, token: &str, def: &AlbumDef, teljes: bool
             ("location", &def.hely),
             ("date", &def.datum),
         ] {
-            if !ertek.trim().is_empty() {
-                uj = uj.ertek_beallitva(&szakasz, kulcs, ertek)?;
+            let ertek = egy_sorba(ertek);
+            if !ertek.is_empty() {
+                uj = uj.ertek_beallitva(&szakasz, kulcs, &ertek)?;
             }
         }
     }
     Ok(uj)
 }
 
-/// `with_album_fields`: az üres mező törli a kulcsot, a nevet nem.
+/// `with_album_fields`: az üres mező törli a kulcsot, a nevet nem; a
+/// PicasaPy módjára a szakasz megléte dönt, nem az album láthatósága,
+/// különben a névtelen függő album mezői elvesznének (#1038).
 fn album_mezok(dok: &IniDocument, token: &str, def: &AlbumDef) -> Ini {
     let szakasz = szakasz_nev(token);
+    if dok.section(&szakasz).is_none() {
+        return Ok(dok.clone());
+    }
     let mut uj = dok.clone();
     for (kulcs, ertek) in [
         ("name", &def.nev),
@@ -73,9 +90,9 @@ fn album_mezok(dok: &IniDocument, token: &str, def: &AlbumDef) -> Ini {
         ("location", &def.hely),
         ("description", &def.leiras),
     ] {
-        let ertek = ertek.trim();
+        let ertek = egy_sorba(ertek);
         if !ertek.is_empty() {
-            uj = uj.ertek_beallitva(&szakasz, kulcs, ertek)?;
+            uj = uj.ertek_beallitva(&szakasz, kulcs, &ertek)?;
         } else if kulcs != "name" {
             uj = uj.kulcs_torolve(&szakasz, kulcs)?;
         }
@@ -86,10 +103,11 @@ fn album_mezok(dok: &IniDocument, token: &str, def: &AlbumDef) -> Ini {
         } else {
             uj.kulcs_torolve(&szakasz, "usemusic")?
         };
-        uj = if fajl.trim().is_empty() {
+        let fajl = egy_sorba(fajl);
+        uj = if fajl.is_empty() {
             uj.kulcs_torolve(&szakasz, "music")?
         } else {
-            uj.ertek_beallitva(&szakasz, "music", fajl)?
+            uj.ertek_beallitva(&szakasz, "music", &fajl)?
         };
     }
     Ok(uj)
@@ -185,6 +203,15 @@ pub(crate) fn tagokat_ir(
             }
             Ok(dok)
         })?;
+    }
+    Ok(())
+}
+
+/// Az album mezői a szakaszt hordozó mappákba, a tagság érintése nélkül (#1038).
+pub(crate) fn mezoket_ir(mappak: &[PathBuf], token: &str, def: &AlbumDef) -> Result<(), String> {
+    for mappa in mappak {
+        mappaba_ir(mappa, |regi| album_mezok(regi, token, def))
+            .map_err(|hiba| format!("Az album mentése nem sikerült: {hiba}"))?;
     }
     Ok(())
 }
