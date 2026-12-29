@@ -37,6 +37,9 @@ pub(super) struct ProgramAllapot {
     pub(super) diavetites_fut: bool,
     /// Saját album (vagy belső gyűjtemény) látszik a rácsban.
     pub(super) album_nezet: bool,
+    /// Van-e mit nyitnia a leírás tételének: albumban a Csillagozott kivételével mindig,
+    /// mappanézetben megnyitott mappánál (PicasaPy `menuFolderEditDescription`, #1038).
+    pub(super) tulajdonsag_nyithato: bool,
     /// A bal oldalsáv nézetmenüjének pipái és engedélyei.
     pub(super) nezet: NezetMenuAllapot,
     pub(super) belyegfelirat_mod: String,
@@ -147,6 +150,10 @@ impl ProgramAllapot {
             van_visszaallithato: app.global::<MentesAllapot>().get_van_visszaallithato(),
             diavetites_fut: app.global::<DiavetitesAllapot>().get_nyitva(),
             album_nezet: !app.get_aktiv_album().is_empty(),
+            tulajdonsag_nyithato: match aktiv_album.as_str() {
+                "" => celmappa.is_some(),
+                album => album != "]star",
+            },
             nezet: app.get_nezet_menu(),
             belyegfelirat_mod: app.get_belyegfelirat_mod().to_string(),
             rejtettek_latszanak: app
