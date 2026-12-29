@@ -11,8 +11,12 @@ use super::beallitasok_874_kornyezet::Kornyezet;
 use super::beallitasok_felulet_tesztek::kattint;
 use crate::ures_allapot::tesztek::ProbaOra;
 
+/// A kép és a mellette lévő sáv közös dupla kattintása.
+#[path = "nezo_kilepes_1098_tesztek.rs"]
+mod kozos_1098;
+
 const ALLOKEP: usize = 0;
-const VIDEO: usize = 1;
+const VIDEO: usize = 2;
 /// A képterület közepe 1000x680-as ablakban (`nezo_szerkeszto.slint` elrendezése).
 const KOZEP: (f32, f32) = (640.0, 317.0);
 const MELLETTE: (f32, f32) = (680.0, 317.0);
@@ -26,6 +30,9 @@ fn kornyezet(nev: &str) -> Result<Kornyezet, String> {
     fs::create_dir_all(&album).map_err(|h| h.to_string())?;
     image::RgbImage::from_pixel(8, 8, image::Rgb([120, 140, 160]))
         .save_with_format(album.join("a.png"), image::ImageFormat::Png)
+        .map_err(|h| h.to_string())?;
+    image::RgbImage::from_pixel(8, 8, image::Rgb([160, 140, 120]))
+        .save_with_format(album.join("a2.png"), image::ImageFormat::Png)
         .map_err(|h| h.to_string())?;
     fs::write(album.join("b.mp4"), b"mp4").map_err(|h| h.to_string())?;
     let mappak = pr_scan::fa_beolvas(&p.keptar);
@@ -223,12 +230,17 @@ fn a_szerkesztoeszkozok_alatt_a_kepre_kattintas_nem_lep_ki_874() -> Result<(), S
 /// A mért PicasaPy-eredmény: `referencia/picasapy-eszkoz-mellekattintas-874/meres.txt`.
 #[test]
 fn a_kep_melletti_sav_a_szoveg_eszkozbol_kilep_a_vagasbol_nem_874() -> Result<(), String> {
+    let meres_ut = crate::kepernyokep::picasapy_referencia_fajl(
+        "picasapy-eszkoz-mellekattintas-874/meres.txt",
+    )?;
+    let meres = fs::read_to_string(&meres_ut).map_err(|h| h.to_string())?;
     let mut p = kornyezet("kilepes-sav")?;
-    for (eszkoz, muvelet, bekapcsolva, nyitva_marad) in [
-        ("text", "text", true, false),
-        ("crop", "crop-enter", true, true),
-        ("text", "text", false, true),
-        ("crop", "crop-enter", false, true),
+    let mut kapott = Vec::new();
+    for (bekapcsolva, nev, eszkoz, muvelet) in [
+        (true, "szoveg", "text", "text"),
+        (true, "vagas", "crop", "crop-enter"),
+        (false, "szoveg", "text", "text"),
+        (false, "vagas", "crop", "crop-enter"),
     ] {
         p.app.set_nezo_egy_kattintas_kilepes(bekapcsolva);
         nezot_nyit(&mut p, ALLOKEP);
@@ -247,13 +259,21 @@ fn a_kep_melletti_sav_a_szoveg_eszkozbol_kilep_a_vagasbol_nem_874() -> Result<()
             p.app.get_nezo_nyitva(),
             "{eszkoz}: a dupla kattintási idő előtt zárt"
         );
+        let sor_elotte = |p: &Kornyezet, allapot: &str| {
+            let aktiv = p.app.get_szerkeszto_allapot().aktiv_eszkoz;
+            format!(
+                "eset={nev}-egykattintas-{}-{allapot} nezo_nyitva={} szoveg={} vagas={}",
+                usize::from(bekapcsolva),
+                usize::from(p.app.get_nezo_nyitva()),
+                usize::from(aktiv == "text"),
+                usize::from(aktiv == "crop"),
+            )
+        };
+        kapott.push(sor_elotte(&p, "elotte"));
         telik(&mut p, 900);
-        assert_eq!(
-            p.app.get_nezo_nyitva(),
-            nyitva_marad,
-            "{eszkoz}, egykattintásos kilépés: {bekapcsolva}"
-        );
+        kapott.push(sor_elotte(&p, "utana"));
     }
+    assert_eq!(kapott.join("\n") + "\n", meres);
     Ok(())
 }
 

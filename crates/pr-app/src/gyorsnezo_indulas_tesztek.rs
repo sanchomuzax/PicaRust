@@ -193,6 +193,19 @@ fn a_gyorsnezobol_esc_utan_a_rendes_konyvtar_indul() -> Result<(), String> {
 #[test]
 fn a_szerkesztes_utan_a_konyvtarban_a_nezett_kep_van_kijelolve() -> Result<(), String> {
     let hely = hely("932-halasztott-szerkesztes")?;
+    // a kép mappája újabb a figyeltnél, a rácson ezért elé való (#1112)
+    for (ut, masodperc) in [
+        (hely.figyelt.join("f.jpg"), 1_591_012_800_u64),
+        (hely.kepek.join("a.jpg"), 1_748_779_200),
+        (hely.kepek.join("b.jpg"), 1_748_779_200),
+    ] {
+        let ido = std::time::SystemTime::UNIX_EPOCH + Duration::from_secs(masodperc);
+        std::fs::File::options()
+            .write(true)
+            .open(ut)
+            .and_then(|fajl| fajl.set_modified(ido))
+            .map_err(|h| h.to_string())?;
+    }
     let mut proba = gyorsnezoben(&hely, &hely.kepek.join("a.jpg"))?;
     let kovetkezo = kozep(800, 523.0, 738.0, 28.0, 30.0);
     proba.kattint(kovetkezo.0, kovetkezo.1, &[]);
@@ -209,13 +222,10 @@ fn a_szerkesztes_utan_a_konyvtarban_a_nezett_kep_van_kijelolve() -> Result<(), S
 
     assert!(!proba.app.window().is_fullscreen());
     assert!(!proba.app.get_nezo_nyitva());
-    let mut vart = vec![hely.figyelt.clone(), hely.kepek.clone()];
-    let mut lett = mappak(&proba);
-    vart.sort();
-    lett.sort();
     assert_eq!(
-        lett, vart,
-        "a figyelt mappa megmarad, a kép mappája bekerül"
+        mappak(&proba),
+        [hely.kepek.clone(), hely.figyelt.clone()],
+        "a figyelt mappa megmarad, a kép mappája a rendezés szerinti helyére kerül"
     );
     Ok(())
 }

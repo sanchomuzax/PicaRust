@@ -164,8 +164,9 @@ impl OldalsavKezelo {
     pub(crate) fn sajat_torles_indul(&mut self, ut: &Path) {
         self.utolso.sajat_torlesek.insert(ut.to_path_buf());
     }
-    /// A meghiúsult törlés után a mappa későbbi eltűnése már külső változás.
-    pub(crate) fn sajat_torles_meghiusult(&mut self, ut: &Path) {
+    /// A törlés válasza megjött, sikerrel vagy hibával: a mappa későbbi eltűnése már külső
+    /// változás, ezért a jelző nem maradhat fenn (#1105).
+    pub(crate) fn sajat_torles_vege(&mut self, ut: &Path) {
         self.utolso.sajat_torlesek.remove(ut);
     }
     /// A mappafigyelő változása után: ha az új képtárban az aktív mappa alatt nincs semmi, az

@@ -6,6 +6,24 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.141.0] - 2026-12-29
+
+- Mappaáthelyezés közben a kép helyi menüjének új album, csillag és album művelete, valamint a háttérkép beállítása is sorba áll, ahogy a PicasaPy (#1090).
+- A Beállítások ablakban választott, linkelt importálási célmappa az OK után a mutatott mappa alakjában mentődik, ahogy a PicasaPyban. (#1100)
+- A Képregény és a Vetett árnyék hatás próbái a PicasaPy több esetét is ellenőrzik. (#1114)
+- Próba védi, hogy a törölt kép után felvett azonos nevű kép nem kapja meg a régi eredetijét, és hogy a másolatok sorszáma legfeljebb 4095. (#1116)
+
+## [0.140.0] - 2026-12-29
+
+- Bekapcsolt egykattintásos kilépésnél a Szöveg eszköz melletti sáv és a kép kattintása közös első-kattintás pontot és a rendszer dupla kattintási távolságát követi, ahogy a PicasaPy (#1098).
+- A képrács már induláskor is a mappalista rendezése szerint mutatja a mappákat, és ezt törlés, új mappa felvétele vagy betöltés közben is tartja. (#1112)
+
+## [0.139.0] - 2026-12-29
+
+- A képnézőben az egérgörgő lapoz: lefelé a következő, felfelé az előző képre, nyitott eszköznél és nagyított képnél is, mint a PicasaPy-ban; a Ctrl+görgő továbbra is nagyít (#964).
+- Saját albumban a beillesztés másolás és kérdés nélkül az albumhoz adja a képeket, keresésben és szűrt nézetben a kiválasztott mappába kérdés nélkül illeszt be, a Beillesztés pedig akkor is szürke, ha a célmappa ugyanaz a mappa más írásmóddal vagy linken át. (#988)
+- A mappasoron kívüli helyi menük és almenüik szövege ugyanott áll, ahol a PicasaPy-ban (#1086).
+
 ## [0.138.0] - 2026-12-29
 
 - A videó dupla kattintása kilép a nézőből, ha a második kattintás nem messzebb esik, mint a rendszer távolsága, ahogy a PicasaPy (#1099).

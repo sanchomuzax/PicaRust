@@ -109,6 +109,11 @@ fn az_utolso_mappasorra_ugrava_a_hasab_nem_gordul_tul_967() -> Result<(), String
     let sorok = p.app.get_mappak().row_count();
     let magassag = p.app.get_oldalsav_magassag();
     assert!(magassag % OLDALSAV_SOR > 1.0, "magasság: {magassag}");
+    // A hasáb alja már felépült: az ugrás előtt a lista a végén járt (#1112 előtt induláskor
+    // itt állt, mert az aktív mappa az utolsó sor volt).
+    p.app
+        .set_oldalsav_gorgetes(magassag - sorok as f32 * OLDALSAV_SOR);
+    let _ = rajz(&p.ablak);
     p.app.set_oldalsav_gorgetes(0.0);
     p.app
         .set_aktiv_mappa(i32::try_from(sorok - 1).map_err(|hiba| hiba.to_string())?);

@@ -50,6 +50,19 @@ fn lassu_mento() -> (Mento, mpsc::Sender<()>) {
     (mento, engedely_ki)
 }
 
+/// A képtár fájljai holnapi dátumúak, így a mentéssel keletkező mappa a rácsban mögéjük kerül:
+/// a rács a mappalista dátum szerinti rendezését követi (#1112).
+fn keptar_a_legujabb(pad: &Pad) -> Result<(), String> {
+    let holnap = std::time::SystemTime::now() + Duration::from_secs(86_400);
+    for nev in ["a.jpg", "b.jpg", "c.jpg"] {
+        let fajl = jo(std::fs::File::options()
+            .write(true)
+            .open(pad.mappa.join(nev)))?;
+        jo(fajl.set_modified(holnap))?;
+    }
+    Ok(())
+}
+
 fn szovegkent(ut: &Path) -> Result<String, String> {
     ut.to_str()
         .map(str::to_owned)
@@ -139,6 +152,7 @@ fn mentes_maskent_uj_almappaba_a_racs_a_megjeleno_mappara_gorget() -> Result<(),
     jo(std::fs::create_dir_all(&uj))?;
     let _orzo = pad.hamis_valasztoval(uj.join("a-001.jpg"));
     pad.menubol_ment("menuFileSaveAs", pad.elso, "uj-almappa/a-001.jpg")?;
+    keptar_a_legujabb(&pad)?;
     let uj = szovegkent(&uj)?;
 
     pad.ertesitore_kattint();
@@ -190,6 +204,7 @@ fn a_vart_mappa_megjelenese_nem_rantja_el_a_kozben_gorgetett_racsot() -> Result<
     jo(std::fs::create_dir_all(&uj))?;
     let _orzo = pad.hamis_valasztoval(uj.join("a-001.jpg"));
     pad.menubol_ment("menuFileSaveAs", pad.elso, "uj-almappa/a-001.jpg")?;
+    keptar_a_legujabb(&pad)?;
     let uj = szovegkent(&uj)?;
     pad.ertesitore_kattint();
     assert!(pad.fejlec_gorgetese(&uj).is_none(), "a mappa már a rácsban");
