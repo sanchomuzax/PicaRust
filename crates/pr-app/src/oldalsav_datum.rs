@@ -58,6 +58,7 @@ impl OldalsavKezelo {
             }
         }
         self.modell.mappat_atir(regi, uj);
+        self.albumok.albumlista.mappat_atir(regi, uj);
     }
 }
 
