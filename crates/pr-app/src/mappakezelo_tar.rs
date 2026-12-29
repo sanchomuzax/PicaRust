@@ -109,7 +109,7 @@ pub(super) fn betolt(
         crate::munkasok::figyelt_gyokerek::feloldott_kizarasok(&scanlista.excluded);
     let befoglalo_gyokerek =
         crate::munkasok::figyelt_gyokerek::befoglalo_gyokerek(gyoker, &figyelt, &scanlista);
-    let sirkovek = listat_olvas(&gyorstar.join(SIRKOVEK_FAJL));
+    let sirkovek = crate::munkasok::figyelt_gyokerek::sirkovek(gyorstar);
     let elnemitott = listat_olvas(&gyorstar.join(ELMENITES_FAJL))
         .iter()
         .filter_map(|nev| Kulcs::azonositobol(nev))
@@ -383,7 +383,7 @@ fn keptar_gyoker_alatt(ut: &Path, gyoker: &Path) -> bool {
         .unwrap_or_else(|| Path::new(ut.as_ref()).starts_with(Path::new(gyoker.as_ref())))
 }
 
-pub(super) fn mentes_vegrehajtasa(
+pub(crate) fn mentes_vegrehajtasa(
     gyorstar: &Path,
     terv: MappakezeloMentesiTerv,
     kerelmek: &[(Kerelem, String)],
@@ -395,12 +395,37 @@ pub(super) fn mentes_vegrehajtasa(
     let mut terv = terv;
     terv.watched
         .retain(|ut| !elutasitasok.iter().any(|elem| elem.utvonal == *ut));
+    // A most felvett mappák sírkövei törlődnek (#1083): felvétel az, ami új a
+    // mentett listák mellett, vagy nem elutasított kérelem.
+    let regi_scanlista = scanlista_beolvas(gyorstar);
+    let regi_figyelt = listat_olvas(&gyorstar.join(FIGYELT_FAJL));
+    let mut felvett: Vec<String> = kerelmek
+        .iter()
+        .filter(|(_, ut)| !elutasitasok.iter().any(|elem| elem.utvonal == *ut))
+        .map(|(_, ut)| ut.clone())
+        .collect();
+    for (ujak, regiek) in [
+        (&terv.watched, &regi_figyelt),
+        (&scanlista.included, &regi_scanlista.included),
+        (&scanlista.scanned, &regi_scanlista.scanned),
+    ] {
+        felvett.extend(ujak.iter().filter(|ut| !regiek.contains(ut)).cloned());
+    }
     let mut vegso_sirkovek = regi_sirkovek;
     for sirkov in &terv.tombstones {
         if !vegso_sirkovek.contains(sirkov) {
             vegso_sirkovek.push(sirkov.clone());
         }
     }
+    vegso_sirkovek.retain(|sirko| {
+        terv.tombstones.contains(sirko)
+            || !felvett.iter().any(|ut| {
+                crate::munkasok::figyelt_gyokerek::sirko_alatt(
+                    Path::new(sirko),
+                    std::slice::from_ref(ut),
+                )
+            })
+    });
     let scan_bajtok = write_scan_list(&scanlista.scanned, &scanlista.excluded, &scanlista.included);
     let kizart_gyokerek =
         crate::munkasok::figyelt_gyokerek::feloldott_kizarasok(&scanlista.excluded);

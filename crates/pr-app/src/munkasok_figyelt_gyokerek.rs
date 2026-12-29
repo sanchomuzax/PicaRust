@@ -12,13 +12,18 @@ pub(crate) fn indulo_beallitas(gyorstar: &Path, gyoker: &Path) -> InduloBeallita
     let scanlista = beallitas_tar::scanlista_beolvas(gyorstar);
     let figyelt_gyokerek = beallitas_tar::figyelt_gyokerek_beolvas(gyorstar, gyoker);
     let (ido, tavolsag) = crate::nezo_dupla_ido::rendszer_par_hataridovel();
+    let sirkovek = sirkovek(gyorstar);
+    let mut befoglalo = befoglalo_gyokerek(gyoker, &figyelt_gyokerek, &scanlista);
+    befoglalo.retain(|ut| !sirko_alatt(Path::new(ut), &sirkovek));
+    let mut kizart = scanlista.excluded.clone();
+    kizart.extend(sirkovek);
     InduloBeallitas {
         tarolt: beallitas_tar::beolvas(gyorstar),
         rendszer_mappak: beallitas_tar::rendszermappak_feloldasa(),
         fa_rendszermappak: beallitas_tar::fa_rendszermappak(),
-        befoglalo_gyokerek: befoglalo_gyokerek(gyoker, &figyelt_gyokerek, &scanlista),
+        befoglalo_gyokerek: befoglalo,
         figyelt_gyokerek,
-        kizart_gyokerek: feloldott_kizarasok(&scanlista.excluded),
+        kizart_gyokerek: feloldott_kizarasok(&kizart),
         dupla_kattintas_ms: ido,
         dupla_kattintas_tavolsag: tavolsag,
     }
@@ -100,6 +105,109 @@ pub(crate) fn befoglalo_gyokerek(
 /// háttérfigyelő pedig meghagyja az előző képtár-részletüket (#662).
 pub(crate) fn gyokerjeloltek(figyelt: &[String], scanlista: &ScanList) -> Vec<String> {
     figyelt.iter().chain(&scanlista.included).cloned().collect()
+}
+
+static SIRKO_EMLEK: std::sync::Mutex<Option<(PathBuf, Vec<String>)>> = std::sync::Mutex::new(None);
+
+fn sirko_emleket_ir(gyorstar: &Path, lista: &[String]) {
+    let _ = SIRKO_EMLEK
+        .lock()
+        .map(|mut e| *e = Some((gyorstar.to_path_buf(), lista.to_vec())));
+}
+
+/// Az eltávolított mappák sírkövei (PicasaPy `removed_folder_paths`): olvashatatlan
+/// fájlnál a hiba a naplóba megy, a korábban ismert sírkövek maradnak érvényben.
+pub(crate) fn sirkovek(gyorstar: &Path) -> Vec<String> {
+    let olvasott = std::fs::read(gyorstar.join("mappakezelo_sirkovek.txt")).and_then(|bajtok| {
+        pr_scan::watched::read_watched_folders(&bajtok)
+            .map_err(|hiba| std::io::Error::new(std::io::ErrorKind::InvalidData, hiba.to_string()))
+    });
+    match olvasott {
+        Ok(lista) => {
+            sirko_emleket_ir(gyorstar, &lista);
+            lista
+        }
+        Err(hiba) if hiba.kind() == std::io::ErrorKind::NotFound => {
+            sirko_emleket_ir(gyorstar, &[]);
+            Vec::new()
+        }
+        Err(hiba) => {
+            naplo(&format!("a sírkövek fájlja nem olvasható: {hiba}"));
+            SIRKO_EMLEK
+                .lock()
+                .ok()
+                .and_then(|emlek| {
+                    emlek
+                        .as_ref()
+                        .filter(|(mappa, _)| mappa == gyorstar)
+                        .map(|(_, lista)| lista.clone())
+                })
+                .unwrap_or_default()
+        }
+    }
+}
+
+/// A felvett mappa és az alatta lévők sírköveinek törlése (#1083).
+pub(crate) fn sirkovek_torlese(gyorstar: &Path, felvett: &[String]) -> Result<(), String> {
+    if felvett.is_empty() {
+        return Ok(());
+    }
+    let regi = sirkovek(gyorstar);
+    let marad: Vec<String> = regi
+        .iter()
+        .filter(|sirko| {
+            !felvett
+                .iter()
+                .any(|ut| sirko_alatt(Path::new(sirko), std::slice::from_ref(ut)))
+        })
+        .cloned()
+        .collect();
+    if marad == regi {
+        return Ok(());
+    }
+    std::fs::write(
+        gyorstar.join("mappakezelo_sirkovek.txt"),
+        pr_scan::watched::write_watched_folders(&marad),
+    )
+    .map_err(|hiba| hiba.to_string())?;
+    sirko_emleket_ir(gyorstar, &marad);
+    Ok(())
+}
+
+/// Mappa áthelyezéskor a sírkő átírása az új útra (#1083).
+pub(crate) fn sirkovek_atirasa(gyorstar: &Path, regi: &Path, uj: &Path) {
+    let sirkovek = sirkovek(gyorstar);
+    let atirt: Vec<String> = sirkovek
+        .iter()
+        .map(|elem| match Path::new(elem).strip_prefix(regi) {
+            Ok(relativ) if relativ.as_os_str().is_empty() => uj.to_string_lossy().into_owned(),
+            Ok(relativ) => uj.join(relativ).to_string_lossy().into_owned(),
+            Err(_) => elem.clone(),
+        })
+        .collect();
+    if atirt == sirkovek {
+        return;
+    }
+    match std::fs::write(
+        gyorstar.join("mappakezelo_sirkovek.txt"),
+        pr_scan::watched::write_watched_folders(&atirt),
+    ) {
+        Ok(()) => sirko_emleket_ir(gyorstar, &atirt),
+        Err(hiba) => naplo(&format!("a sírkő áthelyezés után nem írható: {hiba}")),
+    }
+}
+
+pub(crate) fn kizart_sirkovekkel(kizart: &[String], gyorstar: &Path) -> Vec<String> {
+    let mut tel = kizart.to_vec();
+    tel.extend(sirkovek(gyorstar));
+    kizart_a_sajat_adatmappaval(&tel, gyorstar)
+}
+
+pub(crate) fn sirko_alatt(ut: &Path, sirkovek: &[String]) -> bool {
+    let ut = feloldott_utvonal(ut);
+    sirkovek
+        .iter()
+        .any(|sirko| ut.starts_with(feloldott_utvonal(Path::new(sirko))))
 }
 
 /// A közös láthatósági szabály a feloldott bejegyzésekből (#662).
@@ -384,7 +492,10 @@ fn bejart_allapot(
 ) -> BejartAllapot {
     // a Mappakezelő mentése a következő lépésben már érvényesül
     let scanlista = beallitas_tar::scanlista_beolvas(gyorstar);
-    let kizart = kizart_utak(&kizart_a_sajat_adatmappaval(&scanlista.excluded, gyorstar))
+    let sirkovek = sirkovek(gyorstar);
+    let mut kizart_szoveg = scanlista.excluded.clone();
+    kizart_szoveg.extend(sirkovek.iter().cloned());
+    let kizart = kizart_utak(&kizart_a_sajat_adatmappaval(&kizart_szoveg, gyorstar))
         .iter()
         .map(|ut| feloldott_utvonal(ut))
         .collect::<Vec<_>>();
@@ -392,7 +503,9 @@ fn bejart_allapot(
         &beallitas_tar::figyelt_gyokerek_beolvas(gyorstar, gyoker),
         &scanlista,
     );
-    let egyszeri = kulso_egyszeriek(gyoker, &jeloltek, &scanlista.scanned, &kizart);
+    jeloltek.retain(|ut| !sirko_alatt(Path::new(ut), &sirkovek));
+    let mut egyszeri = kulso_egyszeriek(gyoker, &jeloltek, &scanlista.scanned, &kizart);
+    egyszeri.retain(|ut| !sirko_alatt(ut, &sirkovek));
     let bejarasi_kizarasok = kizart
         .iter()
         .cloned()
