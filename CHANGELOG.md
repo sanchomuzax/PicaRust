@@ -6,6 +6,18 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.144.0] - 2026-12-29
+
+- Ha a mentés állapotfájlja sérült vagy régi alakú, a Visszaállítás akkor is visszaadja a ráégetett feliratot. (#928)
+- A Visszaállítás a PicaRust által ráégetett feliratot a képmappa ini-jébe teszi vissza, a Picasa által az eredetik mellé írt feliratot nem teszi láthatóvá. (#928)
+- Ha írásvédett mappában a mentés régi adatait nem lehet elfelejteni, a Visszaállítás hibát jelez, és semmit nem változtat meg. (#928)
+- Ha a mentés nem tudta az állapotfájlt megírni, a program a mentés utáni külső módosításra akkor is rákérdez. (#928)
+- A finomhangolás előnézetének a néző nagyítása körüli sorrendjeit próbák őrzik. A párhuzamosan futó próbák nem írják többé át egymás dekódolási célméretét, ami beragadást okozhatott; a program működése nem változott. (#951)
+- macOS-en a másolt és kivágott fájlok nevében a szóköz és a sortörés is megmarad, és a kivágás a PicasaPy és a PicaRust között is kivágás marad. (#988)
+- A Szerkesztés menü gyors újranyitásakor a Beillesztés mindig az éppen megnyitott mappa szerint szürke vagy választható. (#988)
+- A törölt mappa a mappalistán akkor is kijelölt marad, ha a mappafigyelő csak a törlés után jelzi az eltűnését. (#1105)
+- A nagyított fotón megjelenik az áttekintő ablak: a keretének húzása mozgatja a képet, alatta a nagyítás mértéke látszik, a sarkában bezáró gomb van. A kiegyenesítés csúszkája a nagyítással együtt nő (#1071).
+
 ## [0.143.0] - 2026-12-29
 
 - Beállítás háttérképként: futás közben a menüpont szürke, a szerkesztett kép BMP-másolata pedig a PicasaPy kimenetével egyezik (#930).
