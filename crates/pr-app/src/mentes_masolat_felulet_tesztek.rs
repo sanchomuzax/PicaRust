@@ -297,35 +297,34 @@ fn ertesitot_ker(proba: &Proba, db: usize) -> Result<(), String> {
     Ok(())
 }
 
-/// A legutóbb megjelent, még élő cella azonosítója.
-fn legfrissebb_cella(proba: &Proba) -> Option<i32> {
-    let cellak = proba.1.global::<HibasavAllapot>().get_mentesi_cellak();
-    cellak.iter().map(|cella| cella.azonosito).max()
-}
-
-/// Két mentés, amelynek a cellái együtt látszanak. Egy cella 6 másodpercig él: ha a terhelt gépen
-/// a két mentés ennél tovább tart, az első már kicsúszott, és új pár kell. Másfél másodperc marad
-/// a mérésre.
-fn ket_elo_ertesitot_ker(proba: &Proba) -> Result<(), String> {
-    for _ in 0..5 {
-        let kezdet = Instant::now();
-        for _ in 0..2 {
-            let elozo = legfrissebb_cella(proba);
-            menupont(proba, "menuFileSaveCopy")?;
-            // a cella elmaradása hiba, csak a lejárt első cella miatt ismétel
-            if !var_amig(|| legfrissebb_cella(proba) > elozo) {
-                return Err("a kész értesítés nem jutott ki a felületre".into());
-            }
-        }
-        var_rajzolva(proba, Duration::from_millis(700));
-        if cellak(proba) == 2 && kezdet.elapsed() < Duration::from_millis(4500) {
-            return Ok(());
-        }
-        if !var_amig(|| cellak(proba) == 0) {
-            return Err("a lejárt értesítők nem tűntek el".into());
-        }
+/// `db` mentés álló próbaórával: az órát csak a várakozás lépteti, ezért a mentések valódi ideje
+/// nem fogy a cellák 6 másodpercéből, bármilyen lassú a gép.
+fn cellakat_ker_allo_oraval(proba: &Proba, mappa: &Path, db: usize) {
+    let lep = |ms: u64| {
+        ProbaOra::megallit().leptet(Duration::from_millis(ms));
+        std::mem::forget(ProbaOra::megallit());
+    };
+    lep(0);
+    for sorszam in 1..=db {
+        // a menü álló óránál nem rajzolódik ki, ezért a tétel kérése közvetlenül megy
+        proba.1.global::<MenuAllapot>().invoke_mentes_kerve(false);
+        let cel = mappa.join(format!("kep-{sorszam:03}.jpg"));
+        assert!(
+            var_amig(|| cel.is_file()),
+            "nem készült el: {sorszam}. másolat"
+        );
+        let megjott = var_amig(|| {
+            lep(30);
+            cellak(proba) == sorszam
+        });
+        assert!(megjott, "nincs {sorszam}. értesítés");
     }
-    Err("a két mentés öt próbából egyszer sem fért bele egy cella idejébe".into())
+    // a becsúszás és a doboz emelkedése 600 ms
+    for _ in 0..8 {
+        lep(100);
+        rajzol(proba);
+    }
+    assert_eq!(cellak(proba), db);
 }
 
 /// Kattintás az 1000x680-as ablak jobb alsó értesítőjének megadott pontjára.
@@ -390,25 +389,17 @@ fn sikeres_mentesnel_megjelenik_a_kesz_ertesites() -> Result<(), String> {
 #[test]
 fn ket_ertesito_egymas_alatt_a_picasapy_kepe_szerint() -> Result<(), String> {
     let valaszto: Valaszto = Arc::new(|_| Err("választó nyílt".into()));
-    let (proba, _) = proba("ketto", valaszto)?;
-    ket_elo_ertesitot_ker(&proba)?;
+    let (proba, mappa) = proba("ketto", valaszto)?;
+    cellakat_ker_allo_oraval(&proba, &mappa, 2);
 
     let referencia =
         crate::kepernyokep::picasapy_referencia_fajl("picasapy-ertesito-760/ketto_cella.png")?;
     let referencia = jo(image::open(&referencia))?.into_rgb8();
     assert_eq!(referencia.dimensions(), (247, 90));
-    // lassú gépen a becsúszás a rögzített várakozás után is tarthat: a nyugvó kép a mérvadó
-    let hatarido = Instant::now() + Duration::from_secs(3);
-    let (teljes, (x, y), elteres) = loop {
-        let teljes = kepernyokep(&proba);
-        let (x, y) = (teljes.width() - 247, teljes.height() - 144);
-        let sajat = image::imageops::crop_imm(&teljes, x, y, 247, 90).to_image();
-        let elteres = crate::kepernyokep::kepek_osszevetese(&sajat, &referencia, 64)?;
-        if elteres.eltero_arany() <= 0.05 || Instant::now() >= hatarido {
-            break (teljes, (x, y), elteres);
-        }
-        rajzol(&proba);
-    };
+    let teljes = kepernyokep(&proba);
+    let (x, y) = (teljes.width() - 247, teljes.height() - 144);
+    let sajat = image::imageops::crop_imm(&teljes, x, y, 247, 90).to_image();
+    let elteres = crate::kepernyokep::kepek_osszevetese(&sajat, &referencia, 64)?;
     kiir(&format!(
         "FELULETHUSEG: mentes-ertesito-ket-cella terulet={x},{y},247x90 kuszob=64 eltero={}/{}\n",
         elteres.eltero_pixel, elteres.osszes_pixel
@@ -459,29 +450,7 @@ fn cella_reszei(
 fn negy_ertesitonel_a_doboz_folfele_no_es_a_legfrissebb_is_latszik() -> Result<(), String> {
     let valaszto: Valaszto = Arc::new(|_| Err("választó nyílt".into()));
     let (proba, mappa) = proba("negy", valaszto)?;
-    // a próbaóra áll, és csak a `lep` viszi: a négy mentés valódi ideje nem fogy a cellák 6 s-ából
-    let lep = |ms: u64| {
-        ProbaOra::megallit().leptet(Duration::from_millis(ms));
-        std::mem::forget(ProbaOra::megallit());
-    };
-    lep(0);
-    for db in 1..=4 {
-        // a menü álló óránál nem rajzolódik ki, ezért a tétel kérése közvetlenül megy
-        proba.1.global::<MenuAllapot>().invoke_mentes_kerve(false);
-        let cel = mappa.join(format!("kep-{db:03}.jpg"));
-        assert!(var_amig(|| cel.is_file()), "nem készült el: {db}. másolat");
-        let megjott = var_amig(|| {
-            lep(30);
-            cellak(&proba) == db
-        });
-        assert!(megjott, "nincs {db}. értesítés");
-    }
-    // a becsúszás és a doboz emelkedése 600 ms
-    for _ in 0..8 {
-        lep(100);
-        rajzol(&proba);
-    }
-    assert_eq!(cellak(&proba), 4);
+    cellakat_ker_allo_oraval(&proba, &mappa, 4);
 
     let referencia =
         crate::kepernyokep::picasapy_referencia_fajl("picasapy-ertesito-760/negy_cella.png")?;
