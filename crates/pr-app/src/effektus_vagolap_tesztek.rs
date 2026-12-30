@@ -508,13 +508,16 @@ fn nezo_celkep_nelkul_a_menu_szurke_es_a_nezo_frissul() -> Eredmeny {
     assert!(!minden_szurke(&elotte), "a szépia kép szürkén rajzolódott");
     proba.menupont_kattintas("menuEdit", "menuEditPasteEffects")?;
     let mut urult = false;
-    var(&mut proba, "beillesztés", |proba| {
-        if proba.app.get_nezo_kep().size().width == 0 {
-            urult = true;
-        }
-        van_visszavonas() && proba.app.get_nezo_kep().size().width > 0
-    })?;
-    assert!(urult, "a nyitott néző képe nem töltődött újra");
+    // a visszavonás az írással együtt él, a néző képe az eredmény feldolgozásakor ürül
+    var(
+        &mut proba,
+        "beillesztés, a néző képe újratöltve",
+        |proba| {
+            let van_kep = proba.app.get_nezo_kep().size().width > 0;
+            urult |= !van_kep;
+            van_visszavonas() && urult && van_kep
+        },
+    )?;
     // a beillesztett lánc fekete-fehér és a bal félre vág: a néző ezt rajzolja
     var(&mut proba, "fekete-fehér nézőkép", |proba| {
         minden_szurke(&proba.app.get_nezo_kep())
