@@ -11,7 +11,7 @@ use crate::racsmodell::Allapot;
 use crate::{AppWindow, MappaElem};
 use pr_scan::Valtozasok;
 use slint::{ComponentHandle, Model};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
@@ -291,6 +291,14 @@ impl OldalsavKezelo {
         allapot: &Rc<RefCell<Allapot>>,
         betoltes_kesz: bool,
     ) {
+        // az `aktiv_sorhoz_gorget` által jegyzett ismétlés az ütemben fut le, nem a hívóknál
+        if let Some((cel, probak)) = varakozo_ismetles() {
+            if app.get_aktiv_mappa() != cel || aktiv_sorhoz_gorget_ellenorizve(app) || probak <= 1 {
+                ismetlest_torol();
+            } else {
+                ismetlest_jegyez(cel, probak - 1);
+            }
+        }
         if let Some(ut) = self.utolso.oldalsav_gorgetendo.clone() {
             if self.modell.aktiv_ut() != Some(ut.as_str()) || aktiv_sorhoz_gorget_ellenorizve(app) {
                 self.utolso.oldalsav_gorgetendo = None;
@@ -430,18 +438,47 @@ pub(super) fn lista_frissit(
         lista.push(elem);
     }
 }
+thread_local! {
+    /// A következő ütemben ismételt oldalsáv-görgetés célsora, ha az ugrás a lista
+    /// alja miatt nem ért célba, mert az alja még nem épült fel. A hívók nem kapják vissza a false értéket,
+    /// ezért a függvény maga jegyzi meg, és a `visszaallitas` üteme végzi el (#1112). Mellette
+    /// a hátralévő próbák: a felhasználó görgetését nem ránthatja vissza ütemről ütemre.
+    static VARAKOZO_ISMETLES: Cell<Option<(i32, u8)>> = const { Cell::new(None) };
+}
+/// Ennyi ütem alatt a lista alja biztosan felépül.
+const ISMETLESI_PROBAK: u8 = 5;
+fn varakozo_ismetles() -> Option<(i32, u8)> {
+    VARAKOZO_ISMETLES.with(Cell::get)
+}
+fn ismetlest_jegyez(cel: i32, probak: u8) {
+    VARAKOZO_ISMETLES.with(|ismetles| ismetles.set(Some((cel, probak))));
+}
+fn ismetlest_torol() {
+    VARAKOZO_ISMETLES.with(|ismetles| ismetles.set(None));
+}
 pub(crate) fn aktiv_sorhoz_gorget(app: &AppWindow) {
-    let _ = aktiv_sorhoz_gorget_ellenorizve(app);
+    if aktiv_sorhoz_gorget_ellenorizve(app) {
+        ismetlest_torol();
+    } else {
+        ismetlest_jegyez(app.get_aktiv_mappa(), ISMETLESI_PROBAK);
+    }
 }
 fn aktiv_sorhoz_gorget_ellenorizve(app: &AppWindow) -> bool {
     let Ok(index) = u16::try_from(app.get_aktiv_mappa()) else {
         return true;
     };
     let (teteje, magassag) = (f32::from(index) * OLDALSAV_SOR, app.get_oldalsav_magassag());
-    let most = -app.get_oldalsav_gorgetes();
+    let mut most = -app.get_oldalsav_gorgetes();
+    let sorok = app.get_mappak().row_count() as f32;
+    let legalul = (sorok * OLDALSAV_SOR - magassag).max(0.0);
+    // a korábbi ugrás a lista vége alá ment, hogy az utolsó sor alja látszódjon, vagy a lista
+    // azóta rövidebb lett: előbb a görgetés álljon pontosan a lista végén, üres sáv nélkül,
+    // utána a célsor láthatósága dönt, nem a vágás sikere (#1112)
+    if most > legalul + 0.5 {
+        app.set_oldalsav_gorgetes(-legalul);
+        most = -app.get_oldalsav_gorgetes();
+    }
     if teteje < most || teteje + OLDALSAV_SOR > most + magassag {
-        let sorok = app.get_mappak().row_count() as f32;
-        let legalul = (sorok * OLDALSAV_SOR - magassag).max(0.0);
         // csak a látótér széléig mozdul, mint a PicasaPy `ensurePaneRowVisible`-je
         let szelig = if teteje < most {
             teteje
@@ -450,13 +487,22 @@ fn aktiv_sorhoz_gorget_ellenorizve(app: &AppWindow) -> bool {
         };
         let mut hely = szelig.clamp(0.0, legalul);
         // a Slint ListView a felépített sorokon túlra ugrásnál sorhatárra kerekít lefelé, és a
-        // célsor alja kilógna: nagy ugrásnál ezért a következő sorhatárra megyünk (#967)
+        // célsor alja kilógna: nagy ugrásnál ezért a következő sorhatárra megyünk (#967). Az
+        // utolsó sornál ez a lista vége alá is mehet kevesebb mint egy sorral, különben az ugrás
+        // a maradék miatt rövid marad, és az utolsó sor alja nem látszik (#1112).
         if hely - most > magassag {
-            hely = ((hely / OLDALSAV_SOR).ceil() * OLDALSAV_SOR).min(legalul);
+            hely = (hely / OLDALSAV_SOR).ceil() * OLDALSAV_SOR;
         }
         let cel = -hely;
         app.set_oldalsav_gorgetes(cel);
-        return (app.get_oldalsav_gorgetes() - cel).abs() <= 0.5;
+        let kapott = app.get_oldalsav_gorgetes();
+        if hely > legalul && kapott < -legalul - 0.5 {
+            // az utolsó sor alja látszik, de üres sáv maradt alatta: a következő ütemben,
+            // felépült listaaljjal a pontos vég következik
+            return false;
+        }
+        return (kapott - cel).abs() <= 0.5
+            || (hely > legalul && kapott <= -legalul + 0.5 && kapott >= cel - 0.5);
     }
     true
 }
