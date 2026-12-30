@@ -699,13 +699,12 @@ pub fn bekot(app: &AppWindow) {
         let Some(app) = gyenge.upgrade() else { return };
         let helyi = app.global::<HelyiMenuAllapot>();
         let ut = helyi.get_mappa_ut().to_string();
-        let fejlec = helyi.get_mappa_gyujtemeny_fejlec();
-        let szerepel = app
-            .get_mappak()
-            .iter()
-            .any(|sor| !ut.is_empty() && sor.ut == ut);
+        let exportalt = helyi.get_mappa_exportalt();
+        helyi.set_mappa_exportalt(false);
+        let besorolt = !helyi.get_mappa_kategoria().is_empty();
         let sorszam = kulso_menu_kattintas_tortent();
-        if fejlec || ut.is_empty() || szerepel {
+        // a képtár mappáinak besorolását a modell már ismeri, lemezről olvasni nem szabad
+        if !exportalt || besorolt || app.get_mappak().iter().any(|sor| sor.ut == ut) {
             mappa_menut_nyit(&app, x, y);
             return;
         }
@@ -767,7 +766,6 @@ pub(crate) fn utem(app: &AppWindow) {
             continue;
         }
         let kategoria = kategoria_olvasas_utan(valasz.kategoria);
-        helyi.set_mappa_rejtett(gyujtemeny_lista::rejtett_besorolas(&kategoria));
         helyi.set_mappa_kategoria(kategoria.into());
         mappa_menut_nyit(app, valasz.x, valasz.y);
     }

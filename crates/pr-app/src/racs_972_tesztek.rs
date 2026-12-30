@@ -147,8 +147,7 @@ fn racs_972_csukott_mappalistanal_is_nyilik_a_mappa_menu() -> Eredmeny904 {
     for (hely, vart) in [((700.0, 430.0), masodik), ((872.0, 305.0), aktiv)] {
         proba.menusorok.borrow_mut().clear();
         proba.kattint(hely, PointerEventButton::Right);
-        // a listán nem szereplő mappa besorolását háttérszál olvassa, a menü utána nyílik (#904)
-        proba.var("a mappa menüje", menu_nyitva)?;
+        assert!(menu_nyitva(&proba), "nem nyílt menü: {hely:?}");
         assert_eq!(helyi(&proba).get_mappa_ut().as_str(), vart.as_str());
         assert_eq!(kirajzolt_menusorok(&proba), MAPPA_MENU_972);
         proba.billentyu(Key::Escape.into());

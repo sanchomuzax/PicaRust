@@ -75,3 +75,22 @@ fn gyujtemeny_904z_kulso_mappa_ismetelt_kattintasa_egy_munkaszalat_hasznal() {
         1
     );
 }
+
+/// Egy rejtett besorolású exportcélnak is a mappa menüje nyílik, nem a gyűjteményé.
+#[test]
+fn gyujtemeny_904z_rejtett_exportcelnak_a_mappa_menuje_nyilik() -> Result<(), String> {
+    let (_ablak, app) = crate::ures_allapot::tesztek::probaablak()?;
+    let (ki, be) = mpsc::channel();
+    KATEGORIA_VALASZ_BE.with(|valaszok| *valaszok.borrow_mut() = Some(be));
+    let valasz = KategoriaValasz {
+        sorszam: kulso_menu_sorszam(),
+        kategoria: Ok(Some("Hidden Folders".to_owned())),
+        ..valasz_pelda(&app)
+    };
+    ki.send(valasz).map_err(|hiba| hiba.to_string())?;
+    utem(&app);
+    let helyi = app.global::<HelyiMenuAllapot>();
+    assert_eq!(helyi.get_mappa_kategoria(), "Hidden Folders");
+    assert!(!helyi.get_mappa_rejtett());
+    Ok(())
+}

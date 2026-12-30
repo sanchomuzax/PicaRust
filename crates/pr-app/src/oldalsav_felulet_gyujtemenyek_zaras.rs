@@ -1,38 +1,25 @@
 //! A gyűjtemény bezárásakor a kérdés csak a rácsban látható képeket veszi figyelembe (#904).
 
+use super::*;
 use std::cell::RefCell;
 use std::path::PathBuf;
-use std::rc::Rc;
 
-use slint::Model;
-
-use super::*;
-
-pub(super) fn lathato_mappak(
-    app: &AppWindow,
-    allapot: &Rc<RefCell<crate::racsmodell::Allapot>>,
-) -> Vec<PathBuf> {
-    let sorok = app.get_sorok();
-    let foto_azonositok: Vec<i32> = (0..sorok.row_count())
-        .filter_map(|i| sorok.row_data(i))
-        .flat_map(|sor| {
-            (0..sor.cellak.row_count())
-                .filter_map(|i| sor.cellak.row_data(i))
-                .map(|cella| cella.id)
-                .collect::<Vec<_>>()
-        })
-        .collect();
+/// A rácsban látható képek mappái, az állapotból: a rács sorainak kiolvasása minden képhez
+/// sürgős bélyegképet kérne.
+pub(super) fn lathato_mappak(allapot: &RefCell<crate::racsmodell::Allapot>) -> Vec<PathBuf> {
     let allapot = allapot.borrow();
-    let mut mappak = std::collections::HashSet::new();
-    for mappa in foto_azonositok
-        .into_iter()
-        .filter_map(|id| usize::try_from(id).ok())
-        .filter_map(|id| allapot.fotok.get(id))
-        .filter_map(|foto| foto.ut.parent())
-    {
-        mappak.insert(mappa.to_path_buf());
+    let mut mappak: Vec<PathBuf> = Vec::new();
+    for hely in 0..allapot.lathato_db() {
+        let mappa = allapot
+            .foto_a_helyen(hely)
+            .and_then(|id| allapot.fotok.get(id))
+            .and_then(|foto| foto.ut.parent());
+        // a rács mappánként csoportosít, ezért az ismétlődések egymás mellett állnak
+        if let Some(mappa) = mappa.filter(|ut| mappak.last().is_none_or(|utolso| utolso != ut)) {
+            mappak.push(mappa.to_path_buf());
+        }
     }
-    mappak.into_iter().collect()
+    mappak
 }
 
 impl OldalsavKezelo {

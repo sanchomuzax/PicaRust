@@ -147,7 +147,7 @@ pub(super) fn bekot(
     let (gyenge, ok, racs_allapot) = (app.as_weak(), Rc::clone(kezelo), Rc::clone(a));
     allapot.on_zaras(move |nev| {
         let Some(app) = gyenge.upgrade() else { return };
-        let lathato_mappak = zaras::lathato_mappak(&app, &racs_allapot);
+        let lathato_mappak = zaras::lathato_mappak(&racs_allapot);
         ok.borrow_mut()
             .gyujtemeny_zarasa(&app, nev.into(), &lathato_mappak);
     });
