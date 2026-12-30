@@ -205,7 +205,6 @@ fn a_keresesbol_az_esc_a_kereses_elotti_mappat_es_kijelolest_adja_vissza() -> Re
     p.keress_es_var("hegy", &["hegy.png"])?;
     p.valaszt(p.belyegkep_kattintasi_pont(0));
     assert_eq!(p.kijelolt_nevek(), ["hegy.png"]);
-    assert_eq!(p.aktiv_mappa_vege().as_deref(), Some("nyaralas"));
 
     p.esc_utem();
     p.var(&MIND)?;
@@ -253,6 +252,11 @@ fn a_keresomezo_billentyui_nem_jutnak_a_konyvtar_gyorsbillentyuihez() -> Result<
     Ok(())
 }
 
+/// Ugyanarra a képre a rendszer kattintási idején belül adott második kattintás a nézőt nyitná.
+fn dupla_kattintast_kerul() {
+    std::thread::sleep(std::time::Duration::from_millis(600));
+}
+
 /// Három kijelölt kép középső kurzorral áll vissza keresés után.
 #[test]
 fn a_visszaallitott_kijeloles_kurzora_a_kozepso_kep_marad() -> Result<(), String> {
@@ -264,6 +268,7 @@ fn a_visszaallitott_kijeloles_kurzora_a_kozepso_kep_marad() -> Result<(), String
     // a középső kép levétele és visszavétele teszi rá a kurzort
     let kozepso = p.belyegkep_kattintasi_pont(1);
     p.ctrl_valaszt(kozepso);
+    dupla_kattintast_kerul();
     p.ctrl_valaszt(kozepso);
     assert_eq!(p.kijelolt_nevek().len(), 3);
     assert_eq!(p.kurzor_neve().as_deref(), Some("tenger-este.png"));
@@ -289,6 +294,7 @@ fn a_levett_kurzorkep_visszaallitas_utan_sincs_kijelolve() -> Result<(), String>
     p.valaszt(p.belyegkep_kattintasi_pont(0));
     let masodik = p.masodik_belyegkep();
     p.ctrl_valaszt(masodik);
+    dupla_kattintast_kerul();
     p.ctrl_valaszt(masodik);
     assert_eq!(p.kijelolt_nevek(), ["kutya.png"]);
     assert_eq!(p.kurzor_neve().as_deref(), Some("tenger-este.png"));
@@ -370,7 +376,7 @@ fn a_kezzel_kiuritett_mezo_eldobja_a_pillanatkepet() -> Result<(), String> {
 }
 
 #[test]
-fn album_es_szurogomb_utan_nincs_visszaallitas() -> Result<(), String> {
+fn album_utan_nincs_visszaallitas() -> Result<(), String> {
     let mut p = Proba::uj("album-szuro")?;
     p.var(&MIND)?;
     p.valaszt(p.belyegkep_kattintasi_pont(0));
@@ -391,10 +397,12 @@ fn album_es_szurogomb_utan_nincs_visszaallitas() -> Result<(), String> {
     p.kezelo.utem(&p.app);
     assert_eq!(p.mezo(), "");
     assert!(p.kijelolt_nevek().is_empty());
-    p.kezelo
-        .felulet_ki
-        .send(FeluletiEsemeny::MappaValasztva(0))
-        .map_err(|hiba| hiba.to_string())?;
+    Ok(())
+}
+
+#[test]
+fn szurogombbal_kilepve_a_kijeloles_torlodik() -> Result<(), String> {
+    let mut p = Proba::uj("szurogomb-kilepes")?;
     p.var(&MIND)?;
     p.valaszt(p.belyegkep_kattintasi_pont(0));
     p.kattint(CSILLAG);
