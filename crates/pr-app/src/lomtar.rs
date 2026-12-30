@@ -289,7 +289,7 @@ fn ini_szakasz_torles_gyujt(fajl: &Path, hibak: &mut Vec<String>) {
         }
         match van_szakasz(&ini, nev) {
             Ok(true) => {
-                if let Err(hiba) = dokumentum_frissit(&ini, false, |dok| dok.szakasz_torolve(nev)) {
+                if let Err(hiba) = dokumentum_frissit(&ini, true, |dok| dok.szakasz_torolve(nev)) {
                     hibak.push(format!("{}: {hiba}", ini.display()));
                 }
             }
