@@ -10,6 +10,9 @@ use super::{FeluletiEsemeny, Kezelo};
 use crate::keptalca::felulet::{album, TalcaEsemeny};
 use crate::{AppWindow, HibasavAllapot};
 
+#[path = "level_felulet.rs"]
+mod level_felulet;
+
 impl Kezelo {
     pub(super) fn talca_esemeny(&mut self, app: &AppWindow, esemeny: TalcaEsemeny) {
         match esemeny {
@@ -94,6 +97,9 @@ impl Kezelo {
                 }
                 self.talca_mappak_ujraolvasasa(&utak);
             }
+            TalcaEsemeny::Level => self.level_kerve(app),
+            TalcaEsemeny::LevelValasz(igen) => self.level_valasz(app, igen),
+            TalcaEsemeny::LevelKesz(eredmeny) => self.level_kesz(app, eredmeny),
         }
     }
 
