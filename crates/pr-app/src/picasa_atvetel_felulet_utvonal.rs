@@ -42,54 +42,29 @@ pub(crate) fn normalizal_utvonal(utvonal: &str, windows_e: bool) -> String {
     }
     // A választó `file:` alakban is adhatja ugyanazt a mappát, mint sima úttal:
     // a két alaknak egy gyökérre kell esnie, nem két külön sorra.
-    let helyi = fajl_alak_helyi_utja(szoveg);
+    let helyi = fajl_alak_helyi_utja(szoveg, windows_e);
     let szoveg = helyi.as_deref().unwrap_or(szoveg);
+    if szoveg.is_empty() {
+        return String::new();
+    }
     if windows_e {
         return windows_alak(szoveg);
     }
     posix_feloldas(Path::new(szoveg))
 }
 
-/// A `file:` alak helyi útja, százalékos kódolással együtt feloldva.
-fn fajl_alak_helyi_utja(szoveg: &str) -> Option<String> {
-    let maradek = szoveg.strip_prefix("file:")?;
-    let maradek = maradek.strip_prefix("//").unwrap_or(maradek);
-    let maradek = maradek
-        .strip_prefix("localhost/")
-        .map_or(maradek, |ut| &maradek[maradek.len() - ut.len() - 1..]);
-    let mut bajtok = Vec::with_capacity(maradek.len());
-    let nyers = maradek.as_bytes();
-    let mut hely = 0;
-    while hely < nyers.len() {
-        let kodolt = nyers[hely] == b'%'
-            && hely + 2 < nyers.len()
-            && nyers[hely + 1].is_ascii_hexdigit()
-            && nyers[hely + 2].is_ascii_hexdigit();
-        if kodolt {
-            let szam = |bajt: u8| -> u8 {
-                match bajt {
-                    b'0'..=b'9' => bajt - b'0',
-                    b'a'..=b'f' => bajt - b'a' + 10,
-                    _ => bajt - b'A' + 10,
-                }
-            };
-            bajtok.push(szam(nyers[hely + 1]) * 16 + szam(nyers[hely + 2]));
-            hely += 3;
-        } else {
-            bajtok.push(nyers[hely]);
-            hely += 1;
-        }
-    }
-    let ut = String::from_utf8_lossy(&bajtok).into_owned();
-    // Windowson a meghajtó előtti per nem része az útnak.
+/// A `file:` alak helyi útja a `QUrl.toLocalFile()` mért megfelelőjével.
+fn fajl_alak_helyi_utja(szoveg: &str, windows_e: bool) -> Option<String> {
+    let ut = crate::fajlmuveletek::url_helyi_utja(szoveg.strip_prefix("file:")?);
     let bajtok = ut.as_bytes();
-    if bajtok.first() == Some(&b'/')
+    // Windowson a meghajtó előtti per nem része az útnak.
+    let meghajtos = windows_e
+        && bajtok.first() == Some(&b'/')
         && bajtok.get(1).is_some_and(u8::is_ascii_alphabetic)
-        && bajtok.get(2) == Some(&b':')
-    {
-        return Some(ut[1..].to_owned());
-    }
-    Some(ut)
+        && bajtok.get(2) == Some(&b':');
+    let ut = if meghajtos { &ut[1..] } else { ut.as_str() };
+    // a feloldás utáni szélső szóközt a PicasaPy is levágja
+    Some(ut.trim().to_owned())
 }
 
 fn posix_feloldas(utvonal: &Path) -> String {
@@ -207,12 +182,23 @@ mod tesztek {
     #[test]
     fn a_fajl_alak_ugyanarra_a_mappara_esik_mint_a_sima_ut() {
         assert_eq!(normalizal_utvonal("file:///a/b/", false), "/a/b");
-        assert_eq!(normalizal_utvonal("file://localhost/a/b", false), "/a/b");
+        assert_eq!(normalizal_utvonal("file:///a%20", false), "/a");
         assert_eq!(
             normalizal_utvonal("file:///a/kepek%20es%20egyeb", false),
             "/a/kepek es egyeb"
         );
         assert_eq!(normalizal_utvonal("/a/b/", false), "/a/b");
+        assert_eq!(normalizal_utvonal("file:///C:/x", false), "/C:/x");
+        assert_eq!(normalizal_utvonal("file:///a%23b", false), "/a#b");
+        assert_eq!(normalizal_utvonal("file:///a#b", false), "/a");
+    }
+
+    #[test]
+    fn az_ures_fajl_alak_ures_ut_marad() {
+        for windows_e in [false, true] {
+            assert_eq!(normalizal_utvonal("file:", windows_e), "");
+            assert_eq!(normalizal_utvonal("file://", windows_e), "");
+        }
     }
 
     #[test]
@@ -220,6 +206,10 @@ mod tesztek {
         assert_eq!(
             normalizal_utvonal("file:///C:/Fotok/../Kepek/", true),
             "C:\\Kepek"
+        );
+        assert_eq!(
+            normalizal_utvonal("file://gep/megosztas/a%20b", true),
+            r"\\gep\megosztas\a b"
         );
     }
 
