@@ -124,6 +124,16 @@ fn mostani_felirat(app: &AppWindow, tetel: &Tetel) -> String {
         "folderMenuHideFolder" => gyujtemeny_lista::rejtett_besorolas(
             &app.global::<HelyiMenuAllapot>().get_mappa_kategoria(),
         ),
+        "contextMenuHide" => kep_rejtett(app, app.global::<HelyiMenuAllapot>().get_kattintott()),
+        "viewerMenuHide" => {
+            let filmszalag = app.get_nezo_filmszalag();
+            (0..filmszalag.row_count()).find_map(|sor| {
+                filmszalag
+                    .row_data(sor)
+                    .filter(|cella| cella.aktualis)
+                    .map(|cella| kep_rejtett(app, cella.id))
+            }).unwrap_or(false)
+        }
         "viewerMenuDelete" => !app.get_aktiv_album().is_empty(),
         _ => false,
     };
@@ -131,6 +141,27 @@ fn mostani_felirat(app: &AppWindow, tetel: &Tetel) -> String {
         (true, Some(valtozat)) => mnemonik_nelkul(&crate::programnev::felirat(valtozat.magyar)),
         _ => felirat(tetel),
     }
+}
+
+/// A már felépített rácsmodellből olvassa ki a kép saját rejtett jelzőjét.
+fn kep_rejtett(app: &AppWindow, id: i32) -> bool {
+    let Ok(id) = usize::try_from(id) else {
+        return false;
+    };
+    let sorok = app.get_sorok();
+    for sor in 0..sorok.row_count() {
+        let Some(sor) = sorok.row_data(sor) else {
+            continue;
+        };
+        for index in 0..sor.cellak.row_count() {
+            if sor.cellak.row_data(index).is_some_and(|cella| {
+                usize::try_from(cella.id).ok() == Some(id) && cella.rejtett
+            }) {
+                return true;
+            }
+        }
+    }
+    false
 }
 
 /// A futásidőben épülő csoportok a helyükre kerülnek.

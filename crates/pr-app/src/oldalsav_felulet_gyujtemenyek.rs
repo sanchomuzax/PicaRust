@@ -295,6 +295,13 @@ impl OldalsavKezelo {
             self.azonnal_elrejt(app, std::slice::from_ref(&mappa));
         }
         self.besorolast_kuld(vec![mappa], Some(uj.to_owned()), Utana::Semmi);
+        if rejt {
+            self.jelszoajanlatot_kuld();
+        }
+    }
+
+    fn jelszoajanlatot_kuld(&self) {
+        if let Some(ki) = &self.gyujtemeny.felulet_ki { let _ = ki.send(FeluletiEsemeny::RejtettJelszoAjanlatKerve); }
     }
 
     /// A mappák a lemezre írás eredményétől függetlenül elrejtve látszanak (#942).
@@ -362,8 +369,12 @@ impl OldalsavKezelo {
         match muvelet {
             MenuMuvelet::Athelyezes(_) if self.rejtett_mappa(&mappa) => rejtett_uzenet(app),
             MenuMuvelet::Athelyezes(kategoria) => {
+                let rejtett_cel = kategoria.as_deref() == Some(HIDDEN_FOLDERS_CATEGORY);
                 self.szakaszt_kinyit(app, kategoria.as_deref());
                 self.besorolast_kuld(vec![mappa], kategoria, Utana::Semmi);
+                if rejtett_cel {
+                    self.jelszoajanlatot_kuld();
+                }
             }
             MenuMuvelet::Uj => {
                 self.gyujtemeny.cel = mappa;
@@ -379,11 +390,7 @@ impl OldalsavKezelo {
             }
             MenuMuvelet::Torles => self.torlest_kerdez(app, nev),
             MenuMuvelet::Elrejtes => {
-                let uj = match self.rejtett_mappa(&mappa) {
-                    true => MAPPAK_A_LEMEZEN,
-                    false => HIDDEN_FOLDERS_CATEGORY,
-                };
-                self.besorolast_kuld(vec![mappa], Some(uj.to_owned()), Utana::Semmi);
+                self.mappa_rejtese(app, mappa.clone(), !self.rejtett_mappa(&mappa));
             }
         }
     }

@@ -186,6 +186,7 @@ pub(super) fn bekot_nezet_menu(
     hidden.on_megse_kert(move || {
         let _ = megse_ki.send(FeluletiEsemeny::RejtettJelszoMegse);
     });
+    rejtett::jelszoajanlat_bekotese(app, felulet_ki);
     let tulajdonsag = app.global::<crate::TulajdonsagAllapot>();
     let tulajdonsag_ki = felulet_ki.clone();
     tulajdonsag.on_kapcsol(move || {
@@ -199,6 +200,7 @@ pub(super) fn alkalmaz_indulo_beallitas(
     app: &AppWindow,
     indulo: crate::munkasok::InduloBeallitas,
 ) {
+    kezelo.jelszoajanlat_beallitas = indulo.tarolt.jelszoajanlat_beallitas.clone();
     let rejtett_beallitas = (
         indulo.tarolt.rejtettek_latszanak.clone(),
         indulo.tarolt.rejtett_jelszo_lenyomat.clone(),
@@ -465,6 +467,9 @@ impl Kezelo {
                 }
                 FeluletiEsemeny::CsillagozottakKijelolese => self.csillagozottak_kijelolese(app),
                 FeluletiEsemeny::CsillagValtozott(uj) => self.csillag_valtozott(app, &uj),
+                FeluletiEsemeny::SajatRejtesValtozott(u, r) => {
+                    rejtett::sajat_rejtes_valtozott(self, app, &u, r)
+                }
                 FeluletiEsemeny::AthelyezesKerelem(id, cel) => {
                     let utak = self.huzott_utak(id);
                     self.athelyezes.kerelem(utak, cel);
@@ -553,6 +558,8 @@ impl Kezelo {
                 FeluletiEsemeny::RejtettJelszoKezelesKerve => {
                     rejtett::jelszo_kezeles_kerese(self, app);
                 }
+                FeluletiEsemeny::RejtettJelszoAjanlatKerve => rejtett::jelszoajanlat_kerese(self, app),
+                FeluletiEsemeny::RejtettJelszoAjanlatValasz(igen, jelolt) => rejtett::jelszoajanlat_valasz(self, app, igen, jelolt),
                 FeluletiEsemeny::RejtettJelszoImport => {
                     rejtett::zarj_importalt_jelszoval(self, app);
                 }

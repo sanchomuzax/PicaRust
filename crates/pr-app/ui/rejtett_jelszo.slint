@@ -1,4 +1,6 @@
 // A rejtett gyűjtemény megnyitásának PicasaPy CollectionPasswordDialog megfelelője.
+import { MegerositoAblak } from "figyelmezteto.slint";
+
 export global RejtettJelszoAllapot {
     in-out property <bool> nyitva;
     in-out property <bool> rejtettek-latszanak;
@@ -21,19 +23,29 @@ export global RejtettJelszoAllapot {
     in property <string> megse: "Mégse";
     in property <string> ellenorzes-sugo: "Ellenőrizze a jelszavát";
     in property <string> nem-egyeznek: "A jelszavak nem egyeztek.";
+    in-out property <bool> ajanlat-nyitva: false;
+    in-out property <string> ajanlat-cim;
+    in-out property <string> ajanlat-szoveg;
+    in-out property <string> ajanlat-igen;
+    in-out property <string> ajanlat-nem;
+    in-out property <string> ajanlat-jelolo;
+    in-out property <bool> ajanlat-jelolt: false;
+    in-out property <int> ajanlat-fokusz: 2;
     in property <string> erosebb-felirat: "Erősebb védelem (a Picasa nem nyitja meg)";
     callback bekuldes(string);
     callback kezeles-kerve();
     callback csere-kerve();
     callback torles-kerve();
     callback megse_kert();
+    callback ajanlat-valasz(bool, bool);
 }
 
 export component RejtettJelszoReteg inherits Rectangle {
     in property <length> ablak-szel;
     in property <length> ablak-mag;
-    visible: RejtettJelszoAllapot.nyitva;
-    background: #00000012;
+    visible: RejtettJelszoAllapot.nyitva || RejtettJelszoAllapot.ajanlat-nyitva;
+    background: (RejtettJelszoAllapot.nyitva || RejtettJelszoAllapot.ajanlat-nyitva)
+        ? #00000012 : transparent;
 
     property <bool> elter: RejtettJelszoAllapot.uj-latszik
         && RejtettJelszoAllapot.uj-jelszo != ""
@@ -76,12 +88,12 @@ export component RejtettJelszoReteg inherits Rectangle {
     }
 
     changed visible => {
-        if (self.visible) {
+        if (self.visible && RejtettJelszoAllapot.nyitva) {
             root.fokuszalj();
         }
     }
     changed aktiv-mod => {
-        if (root.visible) {
+        if (root.visible && RejtettJelszoAllapot.nyitva) {
             root.fokuszalj();
         }
     }
@@ -95,9 +107,10 @@ export component RejtettJelszoReteg inherits Rectangle {
         }
     }
 
-    TouchArea { }
+    TouchArea { enabled: RejtettJelszoAllapot.nyitva; }
 
     Rectangle {
+        visible: RejtettJelszoAllapot.nyitva;
         x: max(12px, round((root.ablak-szel - 432px) / 2px) * 1px);
         y: max(12px, round((root.ablak-mag - self.height) / 2px) * 1px);
         width: min(432px, root.ablak-szel - 24px);
@@ -463,5 +476,31 @@ export component RejtettJelszoReteg inherits Rectangle {
                 }
             }
         }
+    }
+
+    if RejtettJelszoAllapot.ajanlat-nyitva: MegerositoAblak {
+        x: round((root.ablak-szel - self.width) / 2px) * 1px;
+        y: round((root.ablak-mag - self.height) / 2px) * 1px;
+        ablak-magassag: root.ablak-mag;
+        cim: RejtettJelszoAllapot.ajanlat-cim;
+        sorok: [RejtettJelszoAllapot.ajanlat-szoveg];
+        szelessegek: [320.0];
+        balra: true;
+        igen-felirat: RejtettJelszoAllapot.ajanlat-igen;
+        nem-felirat: RejtettJelszoAllapot.ajanlat-nem;
+        jelolo-felirat: RejtettJelszoAllapot.ajanlat-jelolo;
+        megse-latszik: false;
+        fokuszt-ker: true;
+        fokusz <=> RejtettJelszoAllapot.ajanlat-fokusz;
+        kihagy <=> RejtettJelszoAllapot.ajanlat-jelolt;
+        igen => {
+            RejtettJelszoAllapot.ajanlat-nyitva = false;
+            RejtettJelszoAllapot.ajanlat-valasz(true, RejtettJelszoAllapot.ajanlat-jelolt);
+        }
+        nem => {
+            RejtettJelszoAllapot.ajanlat-nyitva = false;
+            RejtettJelszoAllapot.ajanlat-valasz(false, RejtettJelszoAllapot.ajanlat-jelolt);
+        }
+        megse => { RejtettJelszoAllapot.ajanlat-nyitva = false; }
     }
 }

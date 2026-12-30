@@ -18,7 +18,6 @@ use crate::mappalista_nezet::{RendszerMappak, TaroltBeallitas};
 use crate::munkasok::{self, ArcSzamlalo, Eredmeny, Foto, Mappa, Munka};
 use crate::racsmodell::{Allapot, RacsModell};
 use crate::{naplo, AppWindow, HibasavAllapot, MappaElem};
-
 #[path = "racs_felulet.rs"]
 pub(crate) mod racs_felulet;
 use racs_felulet::FeluletiEsemeny;
@@ -82,6 +81,7 @@ pub(crate) struct Kezelo {
     pub(crate) allapot: Rc<RefCell<Allapot>>,
     pub(crate) rejtett_jelszo: Rc<RefCell<crate::gyujtemeny_jelszo::GyujtemenyAllapot>>,
     pub(crate) rejtett_parbeszed: Option<crate::gyujtemeny_jelszo::JelszoParbeszed>,
+    pub(crate) jelszoajanlat_beallitas: Option<String>,
     pub(crate) rejtett_beallitas_betoltve: bool,
     pub(crate) modell: Rc<RacsModell>,
     pub(crate) oldalsav_kezelo: Rc<RefCell<OldalsavKezelo>>,
@@ -207,6 +207,7 @@ impl Kezelo {
             allapot,
             rejtett_jelszo: Rc::default(),
             rejtett_parbeszed: None,
+            jelszoajanlat_beallitas: None,
             rejtett_beallitas_betoltve: false,
             modell,
             oldalsav_kezelo,

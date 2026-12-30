@@ -27,7 +27,9 @@ pub(super) fn sorok_frissitese(
     parancs: CsoportosParancs,
     kesz: &Kesz,
 ) {
-    use CsoportosParancs::{Csillag, Effekt, Forgatas, Szoveg, Tukrozes, Visszavonas};
+    use CsoportosParancs::{
+        Csillag, Effekt, Forgatas, Rejtes, RejtesValtas, Szoveg, Tukrozes, Visszavonas,
+    };
     let Ok(mut allapot) = allapot.try_borrow_mut() else {
         return;
     };
@@ -49,6 +51,7 @@ pub(super) fn sorok_frissitese(
                     .and_then(|h| crate::elrendezes::foto_sora(&allapot.sorok, h))
             })
             .collect(),
+        Rejtes(_) | RejtesValtas => Vec::new(),
     };
     sorok.sort_unstable();
     sorok.dedup();

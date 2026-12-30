@@ -124,6 +124,7 @@ impl VagasProba {
         let kezelo = Kezelo {
             rejtett_jelszo: Rc::default(),
             rejtett_parbeszed: None,
+            jelszoajanlat_beallitas: None,
             rejtett_beallitas_betoltve: true,
             allapot,
             modell,

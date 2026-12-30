@@ -1,7 +1,4 @@
-//! A Kép menü Csoportos szerkesztés almenüje (#944): a tételek a kijelölt
-//! képekre, nézőben a nézett képre hatnak, mappánként egy írással,
-//! háttérszálon, panellel és egy lépéses visszavonással. A tükrözés és a csillag (#987) ugyanezen
-//! a kötegen megy (`csoportos_jelek.rs`).
+//! A Kép menü csoportos szerkesztése: kijelölt vagy nézett képek háttérírása és visszavonása (#944, #987).
 use super::racs_felulet::FeluletiEsemeny;
 use crate::felulet_generalt::CsoportosSzerkesztesAllapot;
 use crate::racsmodell::Allapot;
@@ -22,6 +19,8 @@ use std::time::Duration;
 pub(crate) mod jelek;
 #[path = "csoportos_sor_kapu.rs"]
 mod sor_kapu;
+#[path = "csoportos_rejtes_parancs.rs"]
+mod rejtes_parancs;
 use jelek::Csillagozas;
 const VIDEO_SZOVEG: &str = "Néhány képet nem sikerült módosítani a fájltípusa miatt. \
     Megjegyzendő, hogy mozgóképekre nem lehet effektusokat alkalmazni.";
@@ -47,6 +46,10 @@ pub(crate) enum CsoportosParancs {
     /// A `flipped=` váltandó bitje.
     Tukrozes(u8),
     Csillag(Csillagozas),
+    /// A kiválasztott képek elrejtése vagy megjelenítése.
+    Rejtes(bool),
+    /// A helyi menüben a kattintott kép állapota szerint vált.
+    RejtesValtas,
     Visszavonas,
 }
 use CsoportosParancs::*;
@@ -63,6 +66,10 @@ const TETELEK: &[(&str, CsoportosParancs)] = &[
     ("menuBatchBlackWhite", Effekt("bw")),
     ("menuPictureShowText", Szoveg(true)),
     ("menuPictureHideText", Szoveg(false)),
+    ("menuPictureHide", Rejtes(true)),
+    ("menuPictureUnhide", Rejtes(false)),
+    ("contextMenuHide", RejtesValtas),
+    ("viewerMenuHide", RejtesValtas),
     ("menuEditUndoBatchEdit", Visszavonas),
     // billentyűről és helyi menüből jönnek (`jelek`), menüsorbeli tételük nincs
     ("jelTukrozesVizszintes", Tukrozes(1)),
@@ -378,16 +385,6 @@ enum Uzenet {
     /// Az eredmény, a parancsa (új visszavonási lépést csak az effekt ad), és a sorból jött-e.
     Kesz(Kesz, CsoportosParancs, bool, bool),
 }
-fn celkepek(app: &AppWindow, allapot: &Rc<RefCell<Allapot>>, azonosito: &str) -> Vec<PathBuf> {
-    match allapot.try_borrow() {
-        Ok(allapot) if app.get_nezo_nyitva() => allapot.nezo_celkep_ut().into_iter().collect(),
-        Ok(allapot) if jelek::egykepes_forgatas(azonosito) => {
-            jelek::fokuszkep(app, &allapot).into_iter().collect()
-        }
-        Ok(allapot) => allapot.kijelolt_utak(),
-        Err(_) => Vec::new(),
-    }
-}
 fn tajekoztatas(app: &AppWindow, uzenet: &str) {
     let ablak = app.global::<TarsitasAllapot>();
     ablak.set_hiba_cim("Info".into());
@@ -464,6 +461,10 @@ fn munka(
         Csillag(mod_ertek) => {
             Box::new(move || jelek::csillagoz(&utak, mod_ertek, &megszakitva, &haladas))
         }
+        Rejtes(rejtett) => {
+            Box::new(move || jelek::rejtes(&utak, rejtett, &megszakitva, &haladas))
+        }
+        RejtesValtas => unreachable!("a helyi menü váltóparancsát indítás előtt feloldjuk"),
         Visszavonas => Box::new(move || visszavonas(&korabbi, &megszakitva, &haladas)),
     }
 }
@@ -671,14 +672,15 @@ pub(crate) fn bekot(
     app.global::<MenuAllapot>()
         .on_csoportos_kerve(move |azonosito| {
             let Some(app) = gyenge.upgrade() else { return };
-            let Some(parancs) = parancs(&azonosito) else {
+            let Some(mut parancs) = parancs(&azonosito) else {
                 return;
             };
+            parancs = rejtes_parancs::valaszt(&app, &allapot_keres, parancs);
             let (mut utak, mut korabbi) = (Vec::new(), Vec::new());
             match parancs {
                 Visszavonas => {}
                 Effekt(effekt) if app.get_nezo_nyitva() => return jelek::nezoben(&app, effekt),
-                _ => utak = celkepek(&app, &allapot_keres, &azonosito),
+                _ => utak = rejtes_parancs::celkepek(&app, &allapot_keres, &azonosito),
             }
             if parancs == Visszavonas || !utak.is_empty() {
                 if app.global::<crate::AthelyezesAllapot>().get_mappa_mozog() {
@@ -735,6 +737,14 @@ pub(crate) fn bekot(
                         sor_kapu::visszavonas_beallit(lepes);
                     }
                     sor_kapu::sorok_frissitese(&allapot, &felulet_ki, parancs, &kesz);
+                    if let Rejtes(rejtett) = parancs {
+                        if kesz.hiba.is_none() && !kesz.utak.is_empty() {
+                            let _ = felulet_ki.send(FeluletiEsemeny::SajatRejtesValtozott(
+                                kesz.utak.clone(),
+                                rejtett,
+                            ));
+                        }
+                    }
                     if app.get_nezo_nyitva() {
                         jelek::nezo_frissitese(&app, &allapot, parancs, &kesz);
                     }

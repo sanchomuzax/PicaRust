@@ -144,6 +144,32 @@ pub(super) fn tukroz(utak: &[PathBuf], bit: u8, jel: &AtomicBool, haladas: &Hala
     })
 }
 
+/// A PicasaPy `hidden=yes` sorának mappánkénti módosítása. A közös köteg a `pr-ini` íróját
+/// használja, ezért a lemezolvasás és -írás a csoportos szerkesztés háttérszálán fut.
+pub(super) fn rejtes(
+    utak: &[PathBuf],
+    rejtett: bool,
+    jel: &AtomicBool,
+    haladas: &Haladas<'_>,
+) -> Kesz {
+    koteg(utak, false, None, false, (jel, haladas), &|regi, uj, ut| {
+        let nev = nev(ut);
+        let volt = regi
+            .section(&nev)
+            .and_then(|szakasz| szakasz.get("hidden"))
+            .is_some_and(|ertek| ertek.eq_ignore_ascii_case("yes"));
+        if volt == rejtett {
+            return Ok((uj, false, None));
+        }
+        let uj = if rejtett {
+            uj.ertek_beallitva(&nev, "hidden", "yes")?
+        } else {
+            uj.kulcs_torolve(&nev, "hidden")?
+        };
+        Ok((uj, true, None))
+    })
+}
+
 /// Az előszűrés ini-olvasója; a próba a hibáját és a közben érkező idegen írást játssza el vele.
 pub(super) type IniOlvaso<'a> = &'a dyn Fn(&Path) -> io::Result<IniDocument>;
 
@@ -323,7 +349,9 @@ pub(super) fn nezo_frissitese(
     parancs: CsoportosParancs,
     kesz: &Kesz,
 ) {
-    use CsoportosParancs::{Csillag, Effekt, Forgatas, Szoveg, Tukrozes, Visszavonas};
+    use CsoportosParancs::{
+        Csillag, Effekt, Forgatas, Rejtes, RejtesValtas, Szoveg, Tukrozes, Visszavonas,
+    };
     let nezett = allapot.try_borrow().ok().and_then(|allapot| {
         let id = allapot.nezett?;
         let ut = allapot.fotok.get(id)?.ut.clone();
@@ -352,5 +380,6 @@ pub(super) fn nezo_frissitese(
                     .set_csillagos(csillagos);
             }
         }
+        Rejtes(_) | RejtesValtas => {}
     }
 }

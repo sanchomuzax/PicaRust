@@ -21,6 +21,8 @@ type Eredmeny = Result<(), String>;
 mod lelet;
 #[path = "csoportos_panel_tesztek.rs"]
 mod panel_kep;
+#[path = "csoportos_rejtes_989_tesztek.rs"]
+mod rejtes_989;
 const SZOVEG: &str = "text=1;139;9;Nyaralás;Liberation Sans;0.300000,0.600000,0.033333,0.000000;v1,4294967295,4278190080,128.000000,1.000000,0.000000,1.000000,400,0,49152;;";
 pub(super) fn utemek(proba: &mut Proba, db: usize) {
     for _ in 0..db {

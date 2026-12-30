@@ -29,7 +29,7 @@ use super::{
 
 /// A „ne kérdezze újra” beállítás kulcsa a PicasaPy tárolójában; az eredeti Picasáé
 /// `Preferences\DoNotConfirmHiddenPwd`.
-pub const AJANLAT_BEALLITAS_KULCS: &str = "confirm/DoNotConfirmHiddenPwd/remember";
+pub const AJANLAT_BEALLITAS_KULCS: &str = crate::beallitas_tar::KULCS_JELSZO_AJANLAT;
 /// Az ajánlatot elnémító tárolt érték. A hiányzó kulcs és minden más érték mellett a program
 /// kérdez.
 pub const AJANLAT_NEMITO_ERTEK: &str = "true";

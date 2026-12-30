@@ -46,7 +46,7 @@ fn jelszoablak_megse(proba: &mut Proba) -> Result<(), String> {
     Ok(())
 }
 
-fn rejtett_csoport_elokeszites(proba: &mut Proba) {
+pub(super) fn rejtett_csoport_elokeszites(proba: &mut Proba) {
     let mut oldalsav = proba.kezelo.oldalsav_kezelo.borrow_mut();
     oldalsav.rejtett_adatok_beallit(
         &proba.app,
@@ -105,7 +105,9 @@ fn nyitott_helyi_menu_azonositok(proba: &Proba) -> Vec<String> {
         .collect()
 }
 
-fn jelszomenupont_kattintas_rejtett_fejlecrol(proba: &mut Proba) -> Result<(), String> {
+pub(super) fn jelszomenupont_kattintas_rejtett_fejlecrol(
+    proba: &mut Proba,
+) -> Result<(), String> {
     proba.menut_rajzol();
     let sor = rejtett_fejlec_sor(proba)?;
     jobb_kattint_sorra(proba, sor);

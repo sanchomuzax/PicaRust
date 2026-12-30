@@ -30,6 +30,8 @@ mod kep;
 mod levalasztott;
 #[path = "mappa_torles_942_rejtes_belyeg_tesztek.rs"]
 mod rejtes_belyeg;
+#[path = "mappa_jelszoajanlat_989_tesztek.rs"]
+mod jelszoajanlat_989;
 
 const NEM_X: f32 = 636.0;
 const MEGSE_X: f32 = 631.0;

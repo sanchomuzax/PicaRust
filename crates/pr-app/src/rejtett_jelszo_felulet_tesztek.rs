@@ -147,6 +147,46 @@ fn a_hibas_jelszo_piros_hibauzenetet_mutat_es_megtartja_a_fokuszat() -> Result<(
 }
 
 #[test]
+fn a_jelszoablak_pipaja_kattintasra_erosebb_lenyomatot_ment() -> Result<(), String> {
+    let (mut proba, gyoker) = super::proba_magassag(680)?;
+    let _tak = Torles(&gyoker);
+    super::jelszo_menuk_felulet_tesztek::rejtett_csoport_elokeszites(&mut proba);
+    super::jelszo_menuk_felulet_tesztek::jelszomenupont_kattintas_rejtett_fejlecrol(
+        &mut proba,
+    )?;
+    {
+        let felulet = proba.app.global::<RejtettJelszoAllapot>();
+        assert!(felulet.get_nyitva());
+        assert!(felulet.get_erosebb_latszik());
+        assert!(!felulet.get_erosebb());
+    }
+    let (x, y, _, _) = touch_terulet_merettel(&proba, 390.0, 20.0)
+        .ok_or("nem található a valódi Erősebb védelem jelölő területe")?;
+    proba.kattint(x + 7.0, y + 10.0, &[]);
+    assert!(
+        proba.app.global::<RejtettJelszoAllapot>().get_erosebb(),
+        "a valódi jelölőre kattintás nem váltott állapotot"
+    );
+    {
+        let felulet = proba.app.global::<RejtettJelszoAllapot>();
+        felulet.set_uj_jelszo("eros-jelszo".into());
+        felulet.set_ellenorzes("eros-jelszo".into());
+    }
+    jelszo_gombra_kattint(&mut proba)?;
+    jelszo_ellenorzes_megvarasa(&mut proba)?;
+    let lenyomat = proba.kezelo.rejtett_jelszo.borrow().lenyomat.clone();
+    assert!(lenyomat.erosebb_alaku(), "a jelölő állapota nem jutott el a mentésig");
+    mentes_megvarasa(&proba);
+    let mentett = beallitas_tar::beolvas(&gyoker);
+    assert_eq!(
+        mentett.rejtett_jelszo_lenyomat.as_deref(),
+        Some(lenyomat.szoveg()),
+        "a kattintott jelölő szerinti modern lenyomat nem mentődött"
+    );
+    Ok(())
+}
+
+#[test]
 fn a_hibas_jelszo_hibauzenete_a_picasapy_piros_szinet_hasznalja() -> Result<(), String> {
     let forras = include_str!("../ui/rejtett_jelszo.slint");
     let (_, maradek) = forras

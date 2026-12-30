@@ -121,6 +121,30 @@ impl Allapot {
         valtozott
     }
 
+    /// Saját rejtés levétele. Rejtett mappában a kép ettől még a mappája miatt rejtett marad.
+    pub(crate) fn sajat_rejtett_eltavolit(&mut self, utak: &[PathBuf]) -> bool {
+        let mut valtozott = false;
+        for ut in utak {
+            valtozott |= self.szures.sajat_rejtettek.remove(ut);
+            if !self
+                .szures
+                .rejtett_mappak
+                .contains(ut.parent().unwrap_or_else(|| Path::new("")))
+            {
+                valtozott |= self.szures.rejtettek.remove(ut);
+            }
+        }
+        if valtozott {
+            self.valtozat += 1;
+            self.elrendez();
+        }
+        valtozott
+    }
+
+    pub(crate) fn sajat_rejtett_e(&self, ut: &Path) -> bool {
+        self.szures.sajat_rejtettek.contains(ut)
+    }
+
     pub(crate) fn rejtett_mappak_beallit(&mut self, mappak: HashSet<PathBuf>) {
         self.szures.rejtett_mappak = mappak;
     }

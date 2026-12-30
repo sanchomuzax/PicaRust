@@ -403,6 +403,20 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
         Parancs::Csoportos(CsoportosParancs::Visszavonas) => {
             csoportos_szerkesztes_felulet::van_visszavonas()
         }
+        Parancs::Csoportos(CsoportosParancs::Rejtes(false)) => {
+            !allapot.diavetites_fut
+                && !allapot.param_panel_nyitva
+                && allapot.van_rejtett_kijeloles
+        }
+        Parancs::Csoportos(CsoportosParancs::RejtesValtas) => {
+            !allapot.diavetites_fut
+                && !allapot.param_panel_nyitva
+                && if allapot.nezo_nyitva {
+                    allapot.nezo_van_celkep
+                } else {
+                    allapot.helyi_kep_celpont
+                }
+        }
         Parancs::Csoportos(_) => {
             !allapot.diavetites_fut
                 && !allapot.param_panel_nyitva

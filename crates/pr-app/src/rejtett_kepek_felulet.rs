@@ -2,16 +2,18 @@
 
 use std::collections::hash_map::RandomState;
 use std::hash::{BuildHasher, Hasher};
+use std::sync::mpsc::Sender;
 use std::thread;
 
 use crate::beallitas_tar::{KULCS_REJTETT_JELSZO, KULCS_REJTETT_KEPEK};
 use crate::felulet_generalt::RejtettJelszoAllapot;
 use crate::gyujtemeny_jelszo::{
-    GyujtemenyAllapot, JelszoParbeszed, Lenyomat, Lezaras, Mezo, Mod, So, Tarolas, Valasz,
-    KERDES_HASZNALAT, KERDES_MEGNYITAS, SO_HOSSZ,
+    AjanlatLezaras, GyujtemenyAllapot, JelszoParbeszed, Lenyomat, Lezaras, MappaParancs, Mezo,
+    Mod, So, Tarolas, Valasz, KERDES_HASZNALAT, KERDES_MEGNYITAS, SO_HOSSZ,
 };
 use crate::mappalista_nezet::TaroltErtek;
 use crate::munkasok::Eredmeny;
+use crate::felulet::racs_felulet::FeluletiEsemeny;
 use crate::AppWindow;
 use slint::ComponentHandle;
 
@@ -76,6 +78,73 @@ pub(super) fn jelszo_kezeles_kerese(kezelo: &mut Kezelo, app: &AppWindow) {
     felulet.set_nyitva(true);
 }
 
+/// A PicasaPy `hiddenPasswordOfferRequested` párbeszédét nyitja elrejtés után.
+pub(super) fn jelszoajanlat_kerese(kezelo: &mut Kezelo, app: &AppWindow) {
+    let ajanlat = kezelo
+        .rejtett_jelszo
+        .borrow()
+        .jelszoajanlat(
+            MappaParancs::Elrejtes,
+            kezelo.jelszoajanlat_beallitas.as_deref(),
+        );
+    let Some(ajanlat) = ajanlat else {
+        return;
+    };
+    let felulet = app.global::<RejtettJelszoAllapot>();
+    felulet.set_ajanlat_cim(ajanlat.cim().magyar.into());
+    felulet.set_ajanlat_szoveg(ajanlat.uzenet().magyar.into());
+    felulet.set_ajanlat_igen(ajanlat.igen_gomb().magyar.into());
+    felulet.set_ajanlat_nem(ajanlat.nem_gomb().magyar.into());
+    felulet.set_ajanlat_jelolo(ajanlat.jelolo_felirat().magyar.into());
+    felulet.set_ajanlat_jelolt(ajanlat.jelolt());
+    felulet.set_ajanlat_fokusz(2);
+    felulet.set_ajanlat_nyitva(true);
+}
+
+pub(super) fn jelszoajanlat_bekotese(app: &AppWindow, ki: &Sender<FeluletiEsemeny>) {
+    let ki = ki.clone();
+    app.global::<RejtettJelszoAllapot>()
+        .on_ajanlat_valasz(move |igen, jelolt| {
+            let _ = ki.send(FeluletiEsemeny::RejtettJelszoAjanlatValasz(igen, jelolt));
+        });
+}
+
+pub(super) fn jelszoajanlat_valasz(kezelo: &mut Kezelo, app: &AppWindow, igen: bool, jelolt: bool) {
+    app.global::<RejtettJelszoAllapot>()
+        .set_ajanlat_nyitva(false);
+    let ajanlat = kezelo
+        .rejtett_jelszo
+        .borrow()
+        .jelszoajanlat(
+            MappaParancs::Elrejtes,
+            kezelo.jelszoajanlat_beallitas.as_deref(),
+        );
+    let Some(ajanlat) = ajanlat.map(|ajanlat| ajanlat.with_jelolt(jelolt)) else {
+        return;
+    };
+    let lezaras: AjanlatLezaras = if igen {
+        ajanlat.elfogadas()
+    } else {
+        ajanlat.elutasitas()
+    };
+    if let Some(beallitas) = lezaras.beallitas {
+        kezelo.jelszoajanlat_beallitas = Some(beallitas.to_owned());
+        if let Some(iro) = kezelo.oldalsav_kezelo.borrow().iro.as_ref().cloned() {
+            iro.ment(vec![(
+                crate::gyujtemeny_jelszo::AJANLAT_BEALLITAS_KULCS,
+                TaroltErtek::Logikai(true),
+            )]);
+        }
+    }
+    if let Some(parbeszed) = lezaras.parbeszed {
+        kezelo.rejtett_parbeszed = Some(parbeszed.clone());
+        szinkronizal_parbeszed(app, &parbeszed, "");
+        let felulet = app.global::<RejtettJelszoAllapot>();
+        felulet.set_folyamatban(false);
+        felulet.set_nyitva(true);
+    }
+}
+
 pub(super) fn lock_hidden(kezelo: &mut Kezelo, app: &AppWindow) {
     kezelo.rejtett_jelszo.borrow_mut().feloldva = false;
     mentes(kezelo, false);
@@ -127,6 +196,36 @@ pub(super) fn adatok_erkeztek(
     if let Some(nezet) = album_nezet {
         kezelo.album_nezetet_frissit(app, &nezet);
     }
+}
+
+/// A saját `hidden=yes` írásának azonnali rács- és nézőhatása, majd a rejtett albumadatok
+/// háttérszálas újraolvasása.
+pub(super) fn sajat_rejtes_valtozott(
+    kezelo: &mut Kezelo,
+    app: &AppWindow,
+    utak: &[std::path::PathBuf],
+    rejtett: bool,
+) {
+    let (valtozott, uj_nezet) = {
+        let mut allapot = kezelo.allapot.borrow_mut();
+        let regi_hely = allapot.nezo_rejtett_hely();
+        let valtozott = if rejtett {
+            allapot.sajat_rejtett_hozzaad(utak)
+        } else {
+            allapot.sajat_rejtett_eltavolit(utak)
+        };
+        allapot.nezo_helyet_jegyez();
+        (valtozott, allapot.nezo_eltolt_horgonyra_valt(regi_hely))
+    };
+    if let Some(id) = uj_nezet {
+        kezelo.nezo_ujratoltese(app, id);
+    }
+    if valtozott {
+        kezelo.modell.ujraepit();
+        kezelo.kijeloles_frissites(app);
+        super::nezo_felulet::filmszalag_frissites(app, &kezelo.allapot);
+    }
+    rejtett_mappakat_ujraolvas(kezelo);
 }
 
 pub(super) fn csere_valasz(kezelo: &mut Kezelo, app: &AppWindow, parbeszed: JelszoParbeszed) {

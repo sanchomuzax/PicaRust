@@ -40,6 +40,7 @@ pub(crate) const KULCS_REJTETT_KEPEK: &str = "view/showHidden";
 pub(crate) const KULCS_CELLA_MERET: &str = "view/thumbScale";
 /// A rejtett gyűjtemény tárolt jelszólenyomata.
 pub(crate) const KULCS_REJTETT_JELSZO: &str = "view/hiddenPasswordHash";
+pub(crate) const KULCS_JELSZO_AJANLAT: &str = "confirm/DoNotConfirmHiddenPwd/remember";
 pub(crate) const KULCS_UTOLSO_MAPPA: &str = "session/lastFolder";
 /// A színválasztó öt legutóbbi színének QSettings-kulcsai.
 pub(crate) const KULCS_SZIN_MRU: [&str; 5] = [
@@ -77,6 +78,7 @@ pub struct TaroltMappalistaAdat {
     pub mappa_rendezes: Option<String>,
     pub(crate) rejtettek_latszanak: Option<String>,
     pub(crate) rejtett_jelszo_lenyomat: Option<String>,
+    pub(crate) jelszoajanlat_beallitas: Option<String>,
     pub(crate) cella_meret: Option<String>,
     pub(crate) szin_mru: [Option<String>; 5],
     pub(crate) felirat_atvetel_kihagyva: Option<String>,
@@ -176,6 +178,7 @@ fn ertelmez(tartalom: &str) -> TaroltMappalistaAdat {
             KULCS_MAPPA_RENDEZES => adat.mappa_rendezes = Some(ertek),
             KULCS_REJTETT_KEPEK => adat.rejtettek_latszanak = Some(ertek),
             KULCS_REJTETT_JELSZO => adat.rejtett_jelszo_lenyomat = Some(ertek),
+            KULCS_JELSZO_AJANLAT => adat.jelszoajanlat_beallitas = Some(ertek),
             KULCS_CELLA_MERET => adat.cella_meret = Some(ertek),
             KULCS_FELIRAT_ATVETEL_KIHAGYASA => adat.felirat_atvetel_kihagyva = Some(ertek),
             KULCS_UTOLSO_MAPPA => adat.utolso_mappa = Some(utvonal_dekodol(&ertek)),

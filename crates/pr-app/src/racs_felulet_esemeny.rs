@@ -42,6 +42,8 @@ pub(crate) enum FeluletiEsemeny {
     CsillagozottakKijelolese,
     /// Saját csillagírás után: a kép új állapota; a csillagra szűrt nézet ehhez igazodik (#987).
     CsillagValtozott(HashMap<PathBuf, bool>),
+    /// Kép saját rejtésének elkészült írása (#989): utak és az új állapot.
+    SajatRejtesValtozott(Vec<PathBuf>, bool),
     /// A rácsból mappára húzott kép (a lenyomott kép és a célmappa, #548).
     AthelyezesKerelem(usize, PathBuf),
     /// Kézi sorrend a rácson (#970): lenyomott kép és az ejtés pontja.
@@ -120,6 +122,10 @@ pub(crate) enum FeluletiEsemeny {
     EffektusSorokValtoztak(Vec<usize>, Vec<PathBuf>),
     RejtettKepekKapcsolo,
     RejtettJelszoKezelesKerve,
+    /// Mappa elrejtése után a Rejtett mappák jelszavának felajánlása (#989).
+    RejtettJelszoAjanlatKerve,
+    /// Az Add Password ajánlat gombjának valódi válasza és jelölőállapota (#989).
+    RejtettJelszoAjanlatValasz(bool, bool),
     RejtettJelszoImport,
     Gyujtemeny(super::super::oldalsav_felulet::gyujtemenyek::GyujtemenyEsemeny),
     RejtettJelszoBekuldes(String),

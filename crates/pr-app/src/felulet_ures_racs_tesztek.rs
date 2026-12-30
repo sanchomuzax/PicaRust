@@ -79,6 +79,7 @@ impl Proba {
             importalas,
             rejtett_jelszo: Rc::default(),
             rejtett_parbeszed: None,
+            jelszoajanlat_beallitas: None,
             rejtett_beallitas_betoltve: true,
             modell,
             allapot,

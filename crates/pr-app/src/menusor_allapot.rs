@@ -20,6 +20,10 @@ pub(super) struct ProgramAllapot {
     pub(super) van_kep: bool,
     pub(super) van_kijeloles: bool,
     pub(super) van_foto_kijeloles: bool,
+    /// Van-e legalább egy, saját `hidden=yes` jelzőjű kép a kijelölésben.
+    pub(super) van_rejtett_kijeloles: bool,
+    /// A rács helyi menüjének jobb kattintott képe még a kijelölés előtt.
+    pub(super) helyi_kep_celpont: bool,
     /// Élő-e a Beillesztés pont (PicasaPy `clipboardHasFiles && clipboardPasteAllowed`).
     pub(super) fajl_vagolap_beillesztheto: bool,
     /// Kezeli-e a Ctrl+V a fájlbeillesztést; üres vágólapnál is, mert akkor üzen.
@@ -89,6 +93,7 @@ impl ProgramAllapot {
         let aktiv_album = app.get_aktiv_album();
         let sajat_album = !nezo_nyitva && !aktiv_album.is_empty() && !aktiv_album.starts_with(']');
         let nem_nezo = !nezo_nyitva;
+        let van_rejtett_kijeloles = rejtett_kijeloles(app);
         // A billentyűs parancs a beillesztéskor olvas, a menünyitás háttérszála tölti a menüállapotot.
         let rendszer = fajl_vagolap.get_rendszer_vagolap_van();
         let rendszer_olvasva = fajl_vagolap.get_rendszer_vagolap_olvasva();
@@ -140,6 +145,8 @@ impl ProgramAllapot {
             aktiv_mappa_van_kep: aktiv_mappa.as_ref().is_some_and(|mappa| mappa.db > 0),
             van_kep: nezo_nyitva || van_mappakep || !app.get_aktiv_album().is_empty(),
             van_kijeloles: app.get_van_kijeloles(),
+            van_rejtett_kijeloles,
+            helyi_kep_celpont: app.global::<HelyiMenuAllapot>().get_kattintott() >= 0,
             // a rács üteme a fotójelző frissítése nélkül is törölheti a kijelölést
             van_foto_kijeloles: app.get_van_kijeloles() && app.get_van_foto_kijeloles(),
             fajl_vagolap_beillesztheto,
@@ -183,6 +190,40 @@ impl ProgramAllapot {
             ),
         }
     }
+}
+
+/// A már felépített rácsmodellből olvassa a kijelölt képek rejtett jelzőjét. Nem indít lemez- vagy
+/// adatbázisműveletet, a bélyegképek beolvasását pedig a rács modellje a saját háttérsorán kezeli.
+fn rejtett_kijeloles(app: &AppWindow) -> bool {
+    let cel = if app.get_nezo_nyitva() {
+        let filmszalag = app.get_nezo_filmszalag();
+        (0..filmszalag.row_count()).find_map(|sor| {
+            filmszalag
+                .row_data(sor)
+                .filter(|cella| cella.aktualis)
+                .and_then(|cella| usize::try_from(cella.id).ok())
+        })
+    } else {
+        None
+    };
+    let sorok = app.get_sorok();
+    for sor in 0..sorok.row_count() {
+        let Some(sor) = sorok.row_data(sor) else {
+            continue;
+        };
+        for index in 0..sor.cellak.row_count() {
+            let Some(cella) = sor.cellak.row_data(index) else {
+                continue;
+            };
+            if cella.rejtett
+                && (cel == Some(cella.id as usize)
+                    || (!app.get_nezo_nyitva() && cella.kijelolt))
+            {
+                return true;
+            }
+        }
+    }
+    false
 }
 
 /// A billentyű feloldásához a program mostani állapota. A keresőmező a saját billentyűit maga

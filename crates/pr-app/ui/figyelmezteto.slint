@@ -122,6 +122,10 @@ export component MegerositoAblak inherits FocusScope {
     in property <string> cim;
     in property <string> igen-felirat: "Igen";
     in property <length> igen-szelesseg: 44px;
+    in property <string> nem-felirat: "Nem";
+    in property <string> megse-felirat: "Mégse";
+    in property <string> jelolo-felirat: "Ne kérdezze meg újra";
+    in property <bool> megse-latszik: true;
     // hosszú üzenet: 320 képpontos, tördelt, balra zárt oszlop (PicasaPy `Text.WordWrap`)
     in property <bool> balra;
     // a címsoros ablakban a tartalom a PicasaPy képéhez mérve egy képponttal lejjebb áll (#990)
@@ -242,7 +246,7 @@ export component MegerositoAblak inherits FocusScope {
         y: root.jelolo-y - 1px;
         height: 17px;
         vertical-alignment: center;
-        text: "Ne kérdezze meg újra";
+        text: root.jelolo-felirat;
         color: #1c1b19;
     }
     TouchArea {
@@ -253,7 +257,7 @@ export component MegerositoAblak inherits FocusScope {
         clicked => { root.kihagy = !root.kihagy; }
     }
     ZoldGomb {
-        x: 206px - root.igen-szelesseg;
+        x: (root.megse-latszik ? 206px : 261px) - root.igen-szelesseg;
         y: root.height - 35px;
         width: root.igen-szelesseg;
         height: 29px;
@@ -262,25 +266,28 @@ export component MegerositoAblak inherits FocusScope {
         kattintva => { root.igen(); }
     }
     PicasaGomb {
-        x: 214px;
+        x: root.megse-latszik ? 214px : 269px;
         y: root.height - 35px;
         width: 47px;
         height: 29px;
-        felirat: "Nem";
+        felirat: root.nem-felirat;
         kattintva => { root.nem(); }
     }
     PicasaGomb {
+        visible: root.megse-latszik;
         x: 269px;
         y: root.height - 35px;
         width: 57px;
         height: 29px;
-        felirat: "Mégse";
+        felirat: root.megse-felirat;
         kattintva => { root.megse(); }
     }
     if root.fokusz >= 2: Fokuszkeret {
-        x: root.fokusz == 2 ? 206px - root.igen-szelesseg : root.fokusz == 3 ? 214px : 269px;
+        x: root.fokusz == 2 ? (root.megse-latszik ? 206px : 261px) - root.igen-szelesseg : root.fokusz == 3
+            ? (root.megse-latszik ? 214px : 269px) : 269px;
         y: root.height - 35px;
-        width: root.fokusz == 2 ? root.igen-szelesseg : root.fokusz == 3 ? 47px : 57px;
+        width: root.fokusz == 2 ? root.igen-szelesseg
+            : root.fokusz == 3 ? 47px : 57px;
         height: 29px;
     }
 }
