@@ -74,17 +74,19 @@ pub fn gyorstar_ut_lanccal(
 /// Dekódolás. JPEG-nél DCT-léptékezéssel: csak annyi képpont, hogy `legalabb` még meglegyen.
 /// Az EXIF-tájolást nem alkalmazza.
 pub fn dekodol(ut: &Path, legalabb: u16) -> Result<RgbImage, String> {
-    dekodol_tajolassal(ut, legalabb).map(|(kep, _)| kep)
+    dekodol_tajolassal(ut, legalabb, None).map(|(kep, _)| kep)
 }
 
 /// Dekódolás az EXIF-tájolás alkalmazásával, ahogy a bélyegképnél.
 pub fn dekodol_tajolva(ut: &Path, legalabb: u16) -> Result<RgbImage, String> {
-    let (kep, tajolas) = dekodol_tajolassal(ut, legalabb)?;
+    let (kep, tajolas) = dekodol_tajolassal(ut, legalabb, None)?;
     Ok(forgat(kep, tajolas))
 }
 
 /// A még forgatatlan képpontok és a fájl EXIF-tájolása.
-fn dekodol_tajolassal(ut: &Path, legalabb: u16) -> Result<(RgbImage, Orientation), String> {
+type KepEredmeny = Result<(RgbImage, Orientation), String>;
+
+fn dekodol_tajolassal(ut: &Path, legalabb: u16, dekoder: Option<&Path>) -> KepEredmeny {
     let jpeg = ut
         .extension()
         .and_then(|k| k.to_str())
@@ -103,7 +105,7 @@ fn dekodol_tajolassal(ut: &Path, legalabb: u16) -> Result<(RgbImage, Orientation
         }
     }
     if video_fajl(ut) {
-        return video_kocka(ut, legalabb);
+        return video_kocka(ut, legalabb, dekoder);
     }
     teljes_meretben(ut).map_err(|e| format!("{}: {e}", ut.display()))
 }
@@ -120,11 +122,14 @@ fn video_fajl(ut: &Path) -> bool {
 
 /// Az első videókocka kinyerése: előbb `ffmpeg`, Windowson annak hiányában vagy hibájánál
 /// a rendszer saját Shell-bélyegkép-dekódolója (`IShellItemImageFactory`, #777).
-fn video_kocka(ut: &Path, legalabb: u16) -> Result<(RgbImage, Orientation), String> {
-    match ffmpeg_video_kocka(ut) {
+fn video_kocka(ut: &Path, legalabb: u16, dekoder: Option<&Path>) -> KepEredmeny {
+    // A PicasaPy határa az egész dekódolás öt másodperc, nem külön ágakra:
+    // a tartalék csak a maradék időt kapja.
+    let hatar = std::time::Instant::now() + VIDEO_IDOHATAR;
+    match ffmpeg_video_kocka(ut, dekoder, hatar) {
         Ok(eredmeny) => Ok(eredmeny),
         #[cfg(windows)]
-        Err(_) => windows_video_kocka(ut, legalabb),
+        Err(_) => windows_video_kocka(ut, legalabb, hatar),
         #[cfg(not(windows))]
         Err(hiba) => {
             let _ = legalabb;
@@ -135,15 +140,14 @@ fn video_kocka(ut: &Path, legalabb: u16) -> Result<(RgbImage, Orientation), Stri
 
 /// Beragadt videó dekódoló nem állíthatja meg a rácsot.
 /// A PicasaPy határa öt másodperc, az `ffmpeg` ága is annyi.
-const VIDEO_IDOHATAR: std::time::Duration = std::time::Duration::from_secs(5);
+pub const VIDEO_IDOHATAR: std::time::Duration = std::time::Duration::from_secs(5);
 
 fn varj_folyamat(
     gyerek: &mut std::process::Child,
-    hatarido: std::time::Duration,
+    hatar: std::time::Instant,
     ut: &Path,
     eszkoz: &str,
 ) -> Result<std::process::ExitStatus, String> {
-    let hatar = std::time::Instant::now() + hatarido;
     loop {
         match gyerek.try_wait() {
             Ok(Some(s)) => return Ok(s),
@@ -160,8 +164,8 @@ fn varj_folyamat(
 }
 
 /// Az első videókocka kinyerése az `ffmpeg` paranccsal (ahogy a PicasaPy-ban).
-fn ffmpeg_video_kocka(ut: &Path) -> Result<(RgbImage, Orientation), String> {
-    let mut parancs = std::process::Command::new("ffmpeg");
+fn ffmpeg_video_kocka(ut: &Path, dekoder: Option<&Path>, hatar: std::time::Instant) -> KepEredmeny {
+    let mut parancs = std::process::Command::new(dekoder.unwrap_or(Path::new("ffmpeg")));
     parancs
         .args(["-v", "error", "-nostdin", "-i"])
         .arg(ut)
@@ -188,7 +192,7 @@ fn ffmpeg_video_kocka(ut: &Path) -> Result<(RgbImage, Orientation), String> {
         let _ = csatorna.read_to_end(&mut buf);
         buf
     });
-    let statusz = match varj_folyamat(&mut gyerek, VIDEO_IDOHATAR, ut, "ffmpeg") {
+    let statusz = match varj_folyamat(&mut gyerek, hatar, ut, "ffmpeg") {
         Ok(s) => s,
         Err(hiba) => {
             let _ = olvaso.join();
@@ -208,30 +212,15 @@ fn ffmpeg_video_kocka(ut: &Path) -> Result<(RgbImage, Orientation), String> {
 #[cfg(any(windows, test))]
 fn windows_video_parancs(oldal: u32) -> String {
     format!(
-        "$ErrorActionPreference='Stop'; try {{ \
-         Add-Type -AssemblyName System.Drawing; \
-         Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition '\
-         using System; using System.Drawing; using System.Drawing.Imaging; \
-         using System.Runtime.InteropServices; \
-         [StructLayout(LayoutKind.Sequential)] public struct PicaVideoSize {{ public int cx; public int cy; }} \
-         [ComImport] [Guid(\"bcc18b79-ba16-442f-80c4-8a59c30c463b\")] \
-         [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] \
-         public interface IPicaShellItemImageFactory {{ \
-         [PreserveSig] int GetImage(PicaVideoSize size, int flags, out IntPtr phbm); }} \
-         public static class PicaVideoKocka {{ \
-         [DllImport(\"shell32.dll\", CharSet = CharSet.Unicode)] \
-         public static extern int SHCreateItemFromParsingName(string pszPath, IntPtr pbc, ref Guid riid, out IPicaShellItemImageFactory ppv); \
-         [DllImport(\"gdi32.dll\")] public static extern bool DeleteObject(IntPtr hObject); \
-         public static int Ment(string forras, string cel, int oldal) {{ \
-         Guid iid = new Guid(\"bcc18b79-ba16-442f-80c4-8a59c30c463b\"); \
-         IPicaShellItemImageFactory gyar = null; \
-         int hr = SHCreateItemFromParsingName(forras, IntPtr.Zero, ref iid, out gyar); \
-         if (hr != 0 || gyar == null) {{ return hr != 0 ? hr : 1; }} \
-         IntPtr hbm = IntPtr.Zero; \
-         try {{ \
-         PicaVideoSize meret = new PicaVideoSize(); meret.cx = oldal; meret.cy = oldal; \
-         hr = gyar.GetImage(meret, 0x08, out hbm); \
-         if (hr != 0 || hbm == IntPtr.Zero) {{ return hr != 0 ? hr : 2; }} \
+        "$ErrorActionPreference='Stop'; try {{ Add-Type -AssemblyName System.Drawing; Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition ' using System; using System.Drawing; using System.Drawing.Imaging; \
+         using System.Runtime.InteropServices; [StructLayout(LayoutKind.Sequential)] public struct PicaVideoSize {{ public int cx; public int cy; }} [ComImport] [Guid(\"bcc18b79-ba16-442f-80c4-8a59c30c463b\")] [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] \
+         public interface IPicaShellItemImageFactory {{ [PreserveSig] int GetImage(PicaVideoSize size, int flags, out IntPtr phbm); }} public static class PicaVideoKocka {{ [DllImport(\"shell32.dll\", CharSet = CharSet.Unicode)] \
+         public static extern int SHCreateItemFromParsingName(string pszPath, IntPtr pbc, ref Guid riid, out IPicaShellItemImageFactory ppv); [DllImport(\"gdi32.dll\")] public static extern bool DeleteObject(IntPtr hObject); \
+         public static int Ment(string forras, string cel, int oldal) {{ Guid iid = new Guid(\"bcc18b79-ba16-442f-80c4-8a59c30c463b\"); \
+         IPicaShellItemImageFactory gyar = null; int hr = SHCreateItemFromParsingName(forras, IntPtr.Zero, ref iid, out gyar); \
+         if (hr != 0 || gyar == null) {{ return hr != 0 ? hr : 1; }} IntPtr hbm = IntPtr.Zero; \
+         try {{ PicaVideoSize meret = new PicaVideoSize(); meret.cx = oldal; meret.cy = oldal; \
+         hr = gyar.GetImage(meret, 0x08, out hbm); if (hr != 0 || hbm == IntPtr.Zero) {{ return hr != 0 ? hr : 2; }} \
          using (Bitmap kep = Image.FromHbitmap(hbm)) {{ kep.Save(cel, ImageFormat.Png); }} \
          return 0; \
          }} finally {{ if (hbm != IntPtr.Zero) {{ DeleteObject(hbm); }} Marshal.ReleaseComObject(gyar); }} }} }}'; \
@@ -264,7 +253,7 @@ impl Drop for IdeiglenesKep {
 /// Windowson `ffmpeg` nélkül a Shell `IShellItemImageFactory::GetImage` (`SIIGBF_THUMBNAILONLY`)
 /// adja a videó képkockáját a telepített Windows-dekódolókkal (#777).
 #[cfg(windows)]
-fn windows_video_kocka(ut: &Path, legalabb: u16) -> Result<(RgbImage, Orientation), String> {
+fn windows_video_kocka(ut: &Path, legalabb: u16, hatar: std::time::Instant) -> KepEredmeny {
     use std::os::windows::process::CommandExt;
 
     let abszolut = std::path::absolute(ut).unwrap_or_else(|_| ut.to_path_buf());
@@ -292,12 +281,7 @@ fn windows_video_kocka(ut: &Path, legalabb: u16) -> Result<(RgbImage, Orientatio
     let mut gyerek = parancs
         .spawn()
         .map_err(|e| format!("{}: {e}", ut.display()))?;
-    let statusz = varj_folyamat(
-        &mut gyerek,
-        std::time::Duration::from_secs(15),
-        ut,
-        "powershell",
-    )?;
+    let statusz = varj_folyamat(&mut gyerek, hatar, ut, "powershell")?;
     if !statusz.success() {
         return Err(format!("{}: nem dekódolható videó", ut.display()));
     }
@@ -372,20 +356,21 @@ pub fn kicsinyit(kep: RgbImage, szel: u32, mag: u32) -> RgbImage {
         .into_rgb8()
 }
 
-fn kicsi_belyeg_rgb(ut: &Path) -> Result<RgbImage, String> {
-    belyeg_rgb_merettel(ut, MERET)
+fn kicsi_belyeg_rgb(ut: &Path, dekoder: Option<&Path>) -> Result<RgbImage, String> {
+    let (kep, tajolas) = dekodol_tajolassal(ut, MERET as u16, dekoder)?;
+    Ok(forgat(kicsinyit(kep, MERET, MERET), tajolas))
 }
 
 /// Mint a kicsi bélyegkép, de a megadott hosszabbik oldallal (#1027 szintjei).
 pub(crate) fn belyeg_rgb_merettel(ut: &Path, meret: u32) -> Result<RgbImage, String> {
-    let (kep, tajolas) = dekodol_tajolassal(ut, meret as u16)?;
+    let (kep, tajolas) = dekodol_tajolassal(ut, meret as u16, None)?;
     // a forgatás a már kicsi képen olcsó, a négyzetes dobozba illesztés méretét nem változtatja
     Ok(forgat(kicsinyit(kep, meret, meret), tajolas))
 }
 
 /// A kép EXIF szerint tájolt, legfeljebb [`MERET`] oldalméretű bélyegképe lemez-gyorstár nélkül.
 pub fn tajolt_belyegkep(ut: &Path) -> Result<Pixelek, String> {
-    Ok(kicsi_belyeg_rgb(ut)?.into())
+    Ok(kicsi_belyeg_rgb(ut, None)?.into())
 }
 
 /// A bélyegkép a gyorstárból; ha nincs meg vagy sérült, elkészíti és elmenti.
@@ -397,11 +382,23 @@ pub fn betolt_vagy_keszit(
     gyorstar: &Path,
     cache_hiba: impl FnOnce(&str),
 ) -> Result<Pixelek, String> {
+    betolt_vagy_keszit_dekoderrel(ut, meret, mtime_ns, gyorstar, None, cache_hiba)
+}
+
+/// Mint a [`betolt_vagy_keszit`], cserélhető videó dekóder-paranccsal (próba).
+pub fn betolt_vagy_keszit_dekoderrel(
+    ut: &Path,
+    meret: u64,
+    mtime_ns: i128,
+    gyorstar: &Path,
+    dekoder: Option<&Path>,
+    cache_hiba: impl FnOnce(&str),
+) -> Result<Pixelek, String> {
     let cel = gyorstar_ut(gyorstar, ut, meret, mtime_ns);
     if let Ok(kep) = image::open(&cel) {
         return Ok(kep.into_rgb8().into());
     }
-    let kicsi = kicsi_belyeg_rgb(ut)?;
+    let kicsi = kicsi_belyeg_rgb(ut, dekoder)?;
     if let Err(hiba) = ment(&cel, &kicsi) {
         cache_hiba(&format!("gyorstar-iras sikertelen: {hiba}"));
     }
@@ -428,7 +425,7 @@ pub fn betolt_vagy_keszit_szerkesztve(
     if let Ok(kep) = image::open(&cel) {
         return Ok(kep.into_rgb8().into());
     }
-    let (kep, tajolas) = dekodol_tajolassal(ut, SZERKESZTETT_ALAP as u16)?;
+    let (kep, tajolas) = dekodol_tajolassal(ut, SZERKESZTETT_ALAP as u16, None)?;
     let bazis = forgat(
         kicsinyit(kep, SZERKESZTETT_ALAP, SZERKESZTETT_ALAP),
         tajolas,
@@ -731,13 +728,16 @@ mod tesztek {
         RgbImage::from_pixel(240, 180, image::Rgb([220, 40, 35]))
             .save(&kep)
             .map_err(|e| e.to_string())?;
-        let (kapott, _) = windows_video_kocka(&kep, 144)?;
+        let (kapott, _) =
+            windows_video_kocka(&kep, 144, std::time::Instant::now() + VIDEO_IDOHATAR)?;
         let p = kapott.get_pixel(kapott.width() / 2, kapott.height() / 2).0;
         assert!(p[0] > 180 && p[2] < 70, "váratlan szín: {p:?}");
 
         let hibas = gy.join("hibas.mp4");
         std::fs::write(&hibas, b"nem video").map_err(|e| e.to_string())?;
-        assert!(windows_video_kocka(&hibas, 144).is_err());
+        assert!(
+            windows_video_kocka(&hibas, 144, std::time::Instant::now() + VIDEO_IDOHATAR).is_err()
+        );
 
         let _ = std::fs::remove_dir_all(&gy);
         Ok(())
@@ -758,7 +758,7 @@ mod tesztek {
         let kezdete = std::time::Instant::now();
         let eredmeny = varj_folyamat(
             &mut gyerek,
-            std::time::Duration::from_millis(150),
+            std::time::Instant::now() + std::time::Duration::from_millis(150),
             Path::new("beragadt.mp4"),
             "ffmpeg",
         );
