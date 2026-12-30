@@ -5,7 +5,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use super::{kep_kukaba_windows_kerdezett, KukabaHiba};
+use super::{kep_kukaba, kep_kukaba_windows_kerdezett, KukabaHiba};
 
 struct TesztMappa(PathBuf);
 
@@ -211,5 +211,90 @@ fn nem_irhato_bak_mellett_a_szakasz_marad_es_a_hiba_latszik() -> Result<(), Stri
     // A szakasz bent marad, mert az ini írása a .bak hibáján megáll.
     let ini = fs::read_to_string(eredetik.join(".picasa.ini")).map_err(|hiba| hiba.to_string())?;
     assert!(ini.contains("[a.jpg]"), "a szakasz eltűnt: {ini}");
+    Ok(())
+}
+
+#[test]
+fn a_regi_nevu_ini_erintetlen_marad_es_uj_keszul_a_tartalmabol() -> Result<(), String> {
+    // Csak régi nevű ini áll az eredetik mellett: törléskor az érintetlen
+    // marad, és új `.picasa.ini` készül a tartalmából, a kísérő szakasza nélkül.
+    let alap = TesztMappa::uj("regi-ini")?;
+    let mappa = alap.0.join("kepek");
+    let eredetik = mappa.join(".picasaoriginals");
+    let kep = mappa.join("a.jpg");
+    ir(&kep, b"szerkesztett")?;
+    ir(&eredetik.join("a.jpg"), b"erintetlen")?;
+    ir(&eredetik.join("b.jpg"), b"b-eredetije")?;
+    let regi = b"[a.jpg]\nstar=yes\n[b.jpg]\nstar=yes\n";
+    ir(&eredetik.join("Picasa.ini"), regi)?;
+
+    let eredmeny = veglegesen_torol(&kep)?;
+
+    assert_eq!(eredmeny.utolagos_hiba, None);
+    assert_eq!(
+        fs::read(eredetik.join("Picasa.ini")).map_err(|hiba| hiba.to_string())?,
+        regi,
+        "a régi nevű ini megváltozott"
+    );
+    assert!(
+        !eredetik.join("Picasa.ini.bak").exists(),
+        "a régi nevű ini mellé .bak készült"
+    );
+    let uj = fs::read_to_string(eredetik.join(".picasa.ini"))
+        .map_err(|hiba| format!("az új ini hiányzik: {hiba}"))?;
+    assert!(!uj.contains("[a.jpg]"), "a kísérő szakasza maradt: {uj}");
+    assert!(uj.contains("[b.jpg]"), "a másik szakasz eltűnt: {uj}");
+
+    // Mindkét név áll: írni csak az újba szabad, a régi ekkor is érintetlen.
+    let alap = TesztMappa::uj("ket-ini")?;
+    let mappa = alap.0.join("kepek");
+    let eredetik = mappa.join(".picasaoriginals");
+    let kep = mappa.join("a.jpg");
+    ir(&kep, b"szerkesztett")?;
+    ir(&eredetik.join("a.jpg"), b"erintetlen")?;
+    ir(&eredetik.join("Picasa.ini"), regi)?;
+    ir(&eredetik.join(".picasa.ini"), regi)?;
+
+    let eredmeny = kep_kukaba(&kep, Some(&alap.0.join("kuka")))?;
+
+    assert_eq!(eredmeny.utolagos_hiba, None);
+    assert_eq!(
+        fs::read(eredetik.join("Picasa.ini")).map_err(|hiba| hiba.to_string())?,
+        regi,
+        "a régi nevű ini megváltozott"
+    );
+    let uj = fs::read_to_string(eredetik.join(".picasa.ini")).map_err(|hiba| hiba.to_string())?;
+    assert!(!uj.contains("[a.jpg]"), "a kísérő szakasza maradt: {uj}");
+    assert!(uj.contains("[b.jpg]"), "a másik szakasz eltűnt: {uj}");
+    Ok(())
+}
+
+#[test]
+fn a_sima_kukazas_bak_masolatot_keszit() -> Result<(), String> {
+    // A sima kukázás is .bak másolatot készít a kísérők ini-jéről, nem csak
+    // a végleges törlés: a másolat a szakasz törlése előtti állapot.
+    let alap = TesztMappa::uj("sima-bak")?;
+    let mappa = alap.0.join("kepek");
+    let eredetik = mappa.join(".picasaoriginals");
+    let kep = mappa.join("a.jpg");
+    ir(&kep, b"szerkesztett")?;
+    ir(&eredetik.join("a.jpg"), b"erintetlen")?;
+    let ini_elotte = b"[a.jpg]\nstar=yes\n[b.jpg]\nstar=yes\n";
+    ir(&eredetik.join(".picasa.ini"), ini_elotte)?;
+
+    let eredmeny = kep_kukaba(&kep, Some(&alap.0.join("kuka")))?;
+
+    assert_eq!(eredmeny.utolagos_hiba, None);
+    assert!(!kep.exists(), "a kép ott maradt");
+    assert!(eredmeny.kuka_ut.is_some(), "a kép nem a kukába került");
+    assert_eq!(
+        fs::read(eredetik.join(".picasa.ini.bak"))
+            .map_err(|hiba| format!("a .bak másolat hiányzik: {hiba}"))?,
+        ini_elotte,
+        "a .bak nem a törlés előtti állapot"
+    );
+    let ini = fs::read_to_string(eredetik.join(".picasa.ini")).map_err(|hiba| hiba.to_string())?;
+    assert!(!ini.contains("[a.jpg]"), "a kísérő szakasza maradt: {ini}");
+    assert!(ini.contains("[b.jpg]"), "a másik szakasz eltűnt: {ini}");
     Ok(())
 }
