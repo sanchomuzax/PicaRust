@@ -1,9 +1,11 @@
-//! A mappa törlése, eltávolítása és bélyegképfrissítése utáni képtár, rács és oldalsáv (#942). A
-//! lemezműveletek háttérszálon futnak, a felület csak az eredményüket alkalmazza.
+//! A mappa törlése, eltávolítása, bélyegképfrissítése és névcímke-keresése utáni képtár, rács és
+//! oldalsáv (#942, #986). A lemezműveletek háttérszálon futnak, a felület csak az eredményüket
+//! alkalmazza.
 
 #[cfg(test)]
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::Ordering;
 #[cfg(test)]
 use std::sync::{Mutex, OnceLock, PoisonError};
 
@@ -60,6 +62,7 @@ impl Kezelo {
                 self.mappa_eltunt(app, &ut);
             }
             MappaEsemeny::BelyegFrissites(ut) => self.belyegeket_torol(&ut, false, false),
+            MappaEsemeny::Nevcimkek(ut) => self.mappa_nevcimke_keresese(&ut),
             MappaEsemeny::TeljesFrissites => {
                 if self.gyorstar.is_none() {
                     self.teljes_frissitest_indit(app);
@@ -96,6 +99,25 @@ impl Kezelo {
                 self.teljes_frissitest_indit(app);
             }
             MappaEsemeny::ReszfaUjraolvasas(ut) => self.mappa_reszfa_ujraolvasas_indit(ut),
+        }
+    }
+
+    /// Az adott mappa még nem vizsgált képeit az arcellenőrző háttérsorába teszi.
+    fn mappa_nevcimke_keresese(&self, ut: &Path) {
+        let fotok: Vec<_> = self
+            .teljes_konyvtar()
+            .into_iter()
+            .filter(|mappa| mappa.ut.as_path() == ut)
+            .flat_map(|mappa| mappa.fotok)
+            .filter(|foto| {
+                !crate::munkasok::arckeresesbol_kimarad(foto, &self.indulo.arc_kesz_kulcsok)
+            })
+            .collect();
+        for foto in fotok {
+            self.arc_szamlalo.osszes.fetch_add(1, Ordering::SeqCst);
+            if self.arc_ki.send(foto).is_err() {
+                crate::naplo("az arckereso szal leallt");
+            }
         }
     }
 
