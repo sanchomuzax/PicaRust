@@ -121,7 +121,7 @@ fn rendszer_programjai() -> RendszerVagolap {
     let ps =
         |parancs: String| Program::uj("powershell", &["-NoProfile", "-STA", "-Command", &parancs]);
     let bemenettel = |utana: &str| ps(format!("{PS_BEMENET}{utana}"));
-    let olvas = "$ErrorActionPreference = 'Stop'; Add-Type -AssemblyName System.Windows.Forms; $s = @('copy'); $d = [Windows.Forms.Clipboard]::GetDataObject(); $e = $d.GetData('Preferred DropEffect'); if ($e -and ($e.ReadByte() -band 2)) { $s = @('cut') }; foreach ($f in [Windows.Forms.Clipboard]::GetFileDropList()) { $s += $f }; $b = [Text.Encoding]::UTF8.GetBytes($s -join [char]10); [Console]::OpenStandardOutput().Write($b, 0, $b.Length)";
+    let olvas = "$ErrorActionPreference = 'Stop'; Add-Type -AssemblyName System.Windows.Forms; $s = @('copy'); $d = [Windows.Forms.Clipboard]::GetDataObject(); $e = $d.GetData('Preferred DropEffect'); if ($e -and ($e.ReadByte() -band 2)) { $s = @('cut') }; foreach ($f in [Windows.Forms.Clipboard]::GetFileDropList()) { if ($f -match '[\\uD800-\\uDFFF]') { $s += 'ut16:' + (($f.ToCharArray() | ForEach-Object { '{0:x4}' -f [int]$_ }) -join '') } else { $s += $f } }; $b = [Text.Encoding]::UTF8.GetBytes($s -join [char]10); [Console]::OpenStandardOutput().Write($b, 0, $b.Length)";
     RendszerVagolap {
         szoveg: vec![bemenettel(
             "Set-Clipboard -Value ([Text.Encoding]::UTF8.GetString($m.ToArray()))",
@@ -130,7 +130,7 @@ fn rendszer_programjai() -> RendszerVagolap {
             "Add-Type -AssemblyName System.Drawing; $m.Position = 0; [Windows.Forms.Clipboard]::SetImage([Drawing.Image]::FromStream($m))",
         )],
         fajl_iras: vec![bemenettel(
-            "$s = [Text.Encoding]::UTF8.GetString($m.ToArray()) -split [char]10; $l = New-Object Collections.Specialized.StringCollection; $s | Select-Object -Skip 1 | ForEach-Object { [void]$l.Add($_) }; $d = New-Object Windows.Forms.DataObject; $d.SetFileDropList($l); $e = 5; if ($s[0] -eq 'cut') { $e = 2 }; $d.SetData('Preferred DropEffect', (New-Object IO.MemoryStream (,[BitConverter]::GetBytes([int]$e)))); [Windows.Forms.Clipboard]::SetDataObject($d, $true)",
+            "$s = [Text.Encoding]::UTF8.GetString($m.ToArray()) -split [char]10; $l = New-Object Collections.Specialized.StringCollection; $s | Select-Object -Skip 1 | ForEach-Object { $f = $_; if ($f.StartsWith('ut16:')) { $f = -join (0..(($f.Length - 5) / 4 - 1) | ForEach-Object { [char][Convert]::ToInt32($f.Substring(5 + 4 * $_, 4), 16) }) }; [void]$l.Add($f) }; $d = New-Object Windows.Forms.DataObject; $d.SetFileDropList($l); $e = 5; if ($s[0] -eq 'cut') { $e = 2 }; $d.SetData('Preferred DropEffect', (New-Object IO.MemoryStream (,[BitConverter]::GetBytes([int]$e)))); [Windows.Forms.Clipboard]::SetDataObject($d, $true)",
         )],
         fajl_olvasas: vec![Olvaso {
             tipusok: None,
@@ -231,13 +231,10 @@ impl RendszerVagolap {
 
     /// A létező fájlok listája `copy` vagy `cut` jelzéssel.
     pub(crate) fn fajlok_ir(&self, utak: &[PathBuf], vagas: bool) -> std::io::Result<()> {
-        let fajlok = utak.iter().filter(|ut| ut.is_file()).map(|ut| {
-            if self.url_lista {
-                file_url_szoveg(ut, UtSzabaly::futo())
-            } else {
-                ut.to_string_lossy().into_owned()
-            }
-        });
+        let fajlok = utak
+            .iter()
+            .filter(|ut| ut.is_file())
+            .map(|ut| ut_sor(ut, self.url_lista));
         let sorok: Vec<String> = std::iter::once(if vagas { "cut" } else { "copy" }.to_owned())
             .chain(fajlok)
             .collect();
@@ -300,6 +297,49 @@ fn ures_vagolap_hiba(hiba: &Error) -> bool {
         || szoveg.contains("target TARGETS not available")
 }
 
+/// Egy út sora a segédprogram felé. Windowson a nem UTF-8 név kódolt alakban megy át, mert a
+/// segédprogram szövege UTF-8, a név maga viszont nem feltétlenül az.
+fn ut_sor(ut: &std::path::Path, url_lista: bool) -> String {
+    if url_lista {
+        return file_url_szoveg(ut, UtSzabaly::futo());
+    }
+    #[cfg(target_os = "windows")]
+    if ut.to_str().is_none() {
+        use std::os::windows::ffi::OsStrExt;
+        let kodolt: String = ut
+            .as_os_str()
+            .encode_wide()
+            .map(|egyseg| format!("{egyseg:04x}"))
+            .collect();
+        return format!("ut16:{kodolt}");
+    }
+    ut.to_string_lossy().into_owned()
+}
+
+/// A kódolt alak visszafejtése; csak Windowson fordul elő, máshol nincs ilyen sor.
+fn kodolt_ut(sor: &str) -> Option<PathBuf> {
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::ffi::OsStringExt;
+        let hex = sor.strip_prefix("ut16:")?;
+        if hex.is_empty() || hex.len() % 4 != 0 {
+            return None;
+        }
+        let mut egysegek = Vec::new();
+        let bajtok = hex.as_bytes();
+        for negyes in bajtok.chunks(4) {
+            let szoveg = std::str::from_utf8(negyes).ok()?;
+            egysegek.push(u16::from_str_radix(szoveg, 16).ok()?);
+        }
+        return Some(PathBuf::from(std::ffi::OsString::from_wide(&egysegek)));
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = sor;
+        None
+    }
+}
+
 /// Soronként egy `file:` URL vagy teljes út; a jelzés, a megjegyzés és minden más kimarad.
 fn fajllista(szoveg: &str) -> Fajlok {
     let vagas = szoveg.lines().next().map(str::trim) == Some("cut");
@@ -309,7 +349,7 @@ fn fajllista(szoveg: &str) -> Fajlok {
             let sor = sor.trim_end_matches(['\r', '\0']);
             let ut = match sor.strip_prefix("file:") {
                 Some(maradek) => PathBuf::from(url_helyi_utja(maradek)),
-                None => PathBuf::from(sor),
+                None => kodolt_ut(sor).unwrap_or_else(|| PathBuf::from(sor)),
             };
             ut.is_absolute().then_some(ut)
         })
@@ -617,3 +657,7 @@ impl RendszerAllapot {
 #[cfg(all(test, unix))]
 #[path = "rendszer_vagolap_tesztek.rs"]
 pub(crate) mod tesztek;
+
+#[cfg(all(test, windows))]
+#[path = "rendszer_vagolap_windows_tesztek.rs"]
+mod windows_tesztek;

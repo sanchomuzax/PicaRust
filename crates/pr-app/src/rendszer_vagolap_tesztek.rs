@@ -205,3 +205,29 @@ fn a_futo_menulekerdezes_alatt_kert_ujabb_is_lefut() {
         ]
     );
 }
+
+/// Ha a vágólap mindkét típust kínálja, a kivágást is vivő típus olvasása jön előbb,
+/// mert a sima URL-listában nincs kivágás jelzés.
+#[test]
+fn mindket_tipusnal_a_kivagast_vivo_tipus_olvasodik() {
+    let vagolap = RendszerVagolap {
+        fajl_olvasas: vec![Olvaso {
+            tipusok: Some(sh(format!(
+                "printf '%s\\n%s\\n' '{URL_TIPUS}' '{FAJL_TIPUS}'"
+            ))),
+            tartalom: Program::uj(
+                "sh",
+                &[
+                    "-c",
+                    "if [ \"$0\" = 'x-special/gnome-copied-files' ]; then printf 'cut\\nfile:///a.jpg'; else printf 'copy\\nfile:///a.jpg'; fi",
+                    TIPUS_JEL,
+                ],
+            ),
+        }],
+        ..RendszerVagolap::default()
+    };
+    assert_eq!(
+        vagolap.fajlok_olvas(),
+        Some((vec![PathBuf::from("/a.jpg")], true))
+    );
+}
