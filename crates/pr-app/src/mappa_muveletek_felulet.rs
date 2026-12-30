@@ -34,6 +34,13 @@ pub(crate) fn bekot_kukaval(
         }
     });
     let (gyenge, ki) = (app.as_weak(), felulet_ki.clone());
+    allapot.on_ujraolvasas(move || {
+        if let Some(ut) = gyenge.upgrade().and_then(|app| megnyitott_mappa(&app)) {
+            // a fogadó csak a program bezárásakor hiányzik
+            drop(ki.send(FeluletiEsemeny::Mappa(MappaEsemeny::Ujraolvasas(ut))));
+        }
+    });
+    let (gyenge, ki) = (app.as_weak(), felulet_ki.clone());
     allapot.on_elfogad(move || {
         if let Some(app) = gyenge.upgrade() {
             elfogad(&app, &ki, teszt_kuka.clone());

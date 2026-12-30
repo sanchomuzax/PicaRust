@@ -22,7 +22,7 @@ use crate::idorend_kartyak::tartalom;
 use crate::munkasok::Munka;
 use crate::racsmodell::Allapot;
 use crate::tipusok::{Foto, Mappa};
-use crate::{AppWindow, IdorendAllapot};
+use crate::{AppWindow, IdorendAllapot, MenuAllapot};
 
 /// A próbapad mappái szándékosan nem dátumsorrendben: név, dátum, a bélyegképek színe.
 const MAPPAK: [(&str, Option<&str>, [u8; 3]); 5] = [
@@ -226,6 +226,20 @@ impl Pad {
         self.menubol_nyit()?;
         if !self.nyitva() {
             return Err("a menüpont nem nyitotta meg az Időrendet".to_string());
+        }
+        Ok(())
+    }
+
+    /// Teljes képernyős könyvtárban nincs menüsor (#1001): a tétel kattintás nélkül választódik.
+    fn teljes_kepernyorol_nyit(&self) -> Result<(), String> {
+        self.proba.app.window().set_fullscreen(true);
+        self.proba
+            .app
+            .global::<MenuAllapot>()
+            .invoke_valaszt(MENUPONT.into());
+        self.proba.rajz();
+        if !self.nyitva() {
+            return Err("a menütétel nem nyitotta meg az Időrendet".to_string());
         }
         Ok(())
     }
@@ -568,8 +582,7 @@ fn az_albumnezetbol_kilepve_is_megnyitottnak_szamit_a_mappa() -> Result<(), Stri
 fn a_kilepes_gomb_is_visszavisz_es_a_teljes_kepernyo_megmarad() -> Result<(), String> {
     let pad = Pad::uj()?;
     // aki eleve teljes képernyőn volt, az ott is marad
-    pad.proba.app.window().set_fullscreen(true);
-    pad.nyitva_varva()?;
+    pad.teljes_kepernyorol_nyit()?;
     pad.kattint(kilepes_gomb());
     assert!(!pad.nyitva());
     assert!(pad.proba.app.window().is_fullscreen());
