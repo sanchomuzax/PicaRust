@@ -155,7 +155,7 @@ impl Lemez {
             .menupontok
             .borrow()
             .iter()
-            .find(|(p, s, ..)| *p == panel as i32 && *s == sor as i32)
+            .rfind(|(p, s, ..)| *p == panel as i32 && *s == sor as i32)
             .map(|(_, _, x, y, sz, m)| (*x, *y, *sz, *m))
             .ok_or_else(|| format!("nem rajzolódott ki a(z) {azonosito} menüpont"))?;
         self.proba
@@ -665,4 +665,5 @@ fn a_talca_menuje_a_talcan_kijelolt_kepet_keresi() -> Result<(), String> {
     Ok(())
 }
 
-include!("lemezen_megkeres_1000_tesztek.rs");
+#[path = "lemezen_megkeres_1000_tesztek.rs"]
+mod megnyitas_es_kereses;

@@ -81,6 +81,40 @@ impl Cel {
     }
 }
 
+/// Az eredeti-próba könyvelése (#1000): a nyitott kép- vagy nézőmenü célképéről mit
+/// tudunk. A próba háttérszálon fut, a válaszok bármilyen sorrendben érkezhetnek.
+#[derive(Debug, Default)]
+pub struct EredetiKoveto {
+    probalt: Option<PathBuf>,
+    ismert: Option<bool>,
+}
+
+impl EredetiKoveto {
+    /// A nyitott menü célképe (`None`, ha nincs nyitott kép- vagy nézőmenü). Igaz, ha más,
+    /// mint az előző: ekkor a tudás elévül, és új próba kell.
+    pub fn celkep_valtozott(&mut self, celkep: Option<&Path>) -> bool {
+        if self.probalt.as_deref() == celkep {
+            return false;
+        }
+        self.probalt = celkep.map(Path::to_path_buf);
+        self.ismert = None;
+        true
+    }
+
+    /// Egy megérkezett válasz; a korábban nyitott menü késői válasza nem írja felül a
+    /// mostani képét.
+    pub fn valasz(&mut self, ut: &Path, van: bool) {
+        if self.probalt.as_deref() == Some(ut) {
+            self.ismert = Some(van);
+        }
+    }
+
+    /// Van-e a mostani célképnek megőrzött eredetije; `None`, amíg nincs válasz.
+    pub fn ismert(&self) -> Option<bool> {
+        self.ismert
+    }
+}
+
 /// A kép megőrzött eredetije a PicasaPy `find_original_backup` szabályával: a két
 /// eredeti-mappa közül a régi `Originals` előbb, azonos fájlnévvel. Lemezt olvas, ezért
 /// háttérszálról hívandó.

@@ -5,8 +5,8 @@ use crate::felulet::racs_felulet::FeluletiEsemeny;
 use crate::felulet_generalt::KeresoAllapot;
 pub use crate::lemezen_megkeres::Cel;
 use crate::lemezen_megkeres::{
-    futtat, mappankent_az_elso, megorzott_eredeti, Argumentumok, Celpont, Indito, Parancssor,
-    Platform, Varakozas,
+    futtat, mappankent_az_elso, megorzott_eredeti, Argumentumok, Celpont, EredetiKoveto, Indito,
+    Parancssor, Platform, Varakozas,
 };
 use crate::megnyitas_ezzel::HIBAABLAK_CIM;
 use crate::racsmodell::Allapot;
@@ -383,32 +383,15 @@ pub fn bekot_lomtarral(
     let (folyamatban_idozito, futo_idozito) = (Rc::clone(&folyamatban), Rc::clone(&futo_vegleges));
     let sorbol_idozito = Rc::clone(&sorbol_torles);
     let allapot_idozito = Rc::clone(allapot);
-    let probalt = Rc::new(RefCell::new(None::<PathBuf>));
-    let eredmeny = Rc::new(RefCell::new(None::<(PathBuf, bool)>));
+    let mut koveto = EredetiKoveto::default();
     let idozito = Timer::default();
     idozito.start(TimerMode::Repeated, UTEM, move || {
         let Some(app) = gyenge.upgrade() else { return };
-        while let Ok((ut, van)) = eredeti_be.try_recv() {
-            // egy korábban nyitott menü késői válasza nem írja felül a mostani képét
-            if probalt.borrow().as_ref() != Some(&ut) {
-                continue;
-            }
-            *eredmeny.borrow_mut() = Some((ut.clone(), van));
-            let celkep = allapot_idozito
-                .try_borrow()
-                .ok()
-                .and_then(|allapot| menu_celkep(&app, &allapot));
-            if celkep.as_deref() == Some(ut.as_path()) {
-                crate::helyimenu_felulet::eredeti_allapot(&app, van);
-            }
-        }
         let celkep = allapot_idozito
             .try_borrow()
             .ok()
             .and_then(|allapot| menu_celkep(&app, &allapot));
-        if *probalt.borrow() != celkep {
-            *probalt.borrow_mut() = celkep.clone();
-            *eredmeny.borrow_mut() = None;
+        if koveto.celkep_valtozott(celkep.as_deref()) {
             crate::helyimenu_felulet::eredeti_allapot(&app, false);
             if let Some(ut) = celkep {
                 let eredeti_ki = eredeti_ki.clone();
@@ -421,10 +404,14 @@ pub fn bekot_lomtarral(
                         }),
                 );
             }
-        } else if let Some((ut, van)) = eredmeny.borrow().clone() {
-            if celkep.as_deref() == Some(ut.as_path()) {
-                crate::helyimenu_felulet::eredeti_allapot(&app, van);
-            }
+        }
+        while let Ok((ut, van)) = eredeti_be.try_recv() {
+            koveto.valasz(&ut, van);
+        }
+        // az ugyanarra a képre újranyitott menü laposan indul, az ismert válasz újra jár
+        // neki; az `eredeti_allapot` csak változásnál építi újra a menüt
+        if let Some(van) = koveto.ismert() {
+            crate::helyimenu_felulet::eredeti_allapot(&app, van);
         }
         while let Ok(uzenet) = hiba_be.try_recv() {
             mutasd_a_hibat(&app, &uzenet);
