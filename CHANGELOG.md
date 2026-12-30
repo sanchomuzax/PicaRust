@@ -6,6 +6,11 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.147.0] - 2026-12-30
+
+- A Ctrl+F és az F3 a keresőmezőbe ugrik, kijelöli a szöveget és megnyitja a keresési beállításokat; aktív keresésnél törli a mezőt és kilép a keresésből (a mezőben állva a Ctrl+F, a rácsról az F3 is). Nyitott keresési beállítások mellett egyik sem csinál semmit. Az F11 a teljes képernyőt kapcsolja: a könyvtárnézetben ilyenkor a menüsor eltűnik, a nézőben megmarad, nyitott szerkesztőeszköz mellett is hat, és a nagyra nyitott ablak nagyra nyitva jön vissza. A Ctrl+0 a jobb oldali Tulajdonságok lapot nyitja és zárja (Címkék lap még nincs). Az F5 újraolvassa a megnyitott mappát; a lenyomva tartott F5 nem indít egymás mellett több olvasást.
+- A kizárt almappa alatti, külön felvett mappa tartalma a szülőmappa frissítésekor is frissül; ha a meghajtója lecsatlakozott, a képei a listán maradnak. (#1105)
+
 ## [0.146.0] - 2026-12-30
 
 - Az összes effektus másolása, beillesztése és visszavonása kattintási sorrendben fut, a visszavonás mindig a legutóbbi beillesztést vonja vissza, kilépéskor a sorban álló kérések is lefutnak, az írási hiba üzenete pedig megnevezi a hibás mappa fájlját (#943).
