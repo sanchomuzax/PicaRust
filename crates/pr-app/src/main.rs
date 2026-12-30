@@ -98,6 +98,7 @@ pub mod helyimenu;
 // A helyi menük bekötése a rácsba és a bal oldalsávba (#357).
 mod helyimenu_felulet;
 mod szovegmenu_felulet;
+mod tomorit_felulet;
 // Az Időrend nézet bekötése a főablakba (#375).
 mod idorend_felulet;
 // A diavetítés modellje és felületi bekötése (#403).
@@ -230,8 +231,8 @@ use felulet_generalt::{
     MentesiCella, MenuAllapot, MenuCim, MenuPanel, MenuTetel, NaptarNap, NezetMenuAllapot,
     NezoFilmszalagCella, PicasaMappaAjanlat, PoszterAllapot, RetouchAllapot, Sor,
     SzerkesztoAllapot, SzovegAllapot, SzovegBlokkAdat, SzovegMenuAllapot, SzovegRenderEredmeny,
-    TarsitasAllapot, TulajdonsagAllapot, TulajdonsagSor, UjMappaAllapot, VagasAllapot,
-    VagasJavaslat, VorosszemAllapot, VorosszemRegio,
+    TarsitasAllapot, TomoritAllapot, TulajdonsagAllapot, TulajdonsagSor, UjMappaAllapot,
+    VagasAllapot, VagasJavaslat, VorosszemAllapot, VorosszemRegio,
 };
 
 /// Egy naplósor a hibakimenetre, az indulás óta eltelt idővel (a mérő fájlba irányítja).
