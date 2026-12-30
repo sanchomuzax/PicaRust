@@ -279,6 +279,10 @@ fn irasvedett_mappaban_a_jpeg_kezi_datumot_kap() -> Result<(), String> {
     let (gyoker, kepek, gyorstar, index_ut) = gyujtemeny("vedett-mappa", &fajlok)?;
     bejarva(&index_ut, &kepek)?;
     fs::set_permissions(&kepek, fs::Permissions::from_mode(0o555)).map_err(|h| h.to_string())?;
+    // rendszergazdaként a jogosultság nem akadály: ott a .tmp helyén álló mappa állítja meg a cserét
+    if fs::File::create(kepek.join("proba")).is_ok() {
+        fs::create_dir(kepek.join("kep.jpg.tmp")).map_err(|h| h.to_string())?;
+    }
     let cel = idopont(2021, 5, 6, 7, 8, 9)?;
     let eredmeny = koteg_iras(&[(kepek.join("kep.jpg"), cel)], Some(&gyorstar), |_, _| true);
     fs::set_permissions(&kepek, fs::Permissions::from_mode(0o755)).map_err(|h| h.to_string())?;
