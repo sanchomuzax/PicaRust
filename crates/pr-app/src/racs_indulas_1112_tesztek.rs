@@ -651,7 +651,11 @@ fn a_rejtett_mappa_a_datum_mentes_es_az_idobelyeg_utan_is_a_helyen_all() -> Resu
     utemben_varj(&mut proba, &["a_regi", "c_kozep", "d_rejtett", "b_valt"])?;
     idobelyeget_atir(&mut proba, &gyoker.join("c_kozep"), "2098-01-01")?;
     utemben_varj(&mut proba, &["a_regi", "c_kozep", "d_rejtett", "b_valt"])?;
-    assert_eq!(proba.racs_sorrend(), proba.hasab_sorrend());
+    // a hasábban a rejtett mappa a saját gyűjteményében, a látható mappák után áll
+    assert_eq!(
+        proba.hasab_sorrend(),
+        ["a_regi", "c_kozep", "b_valt", "d_rejtett"]
+    );
     Ok(())
 }
 

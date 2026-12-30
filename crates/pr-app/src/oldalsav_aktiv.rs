@@ -291,11 +291,16 @@ impl OldalsavKezelo {
         allapot: &Rc<RefCell<Allapot>>,
         betoltes_kesz: bool,
     ) {
-        // az `aktiv_sorhoz_gorget` által jegyzett ismétlés az ütemben fut le, nem a hívóknál
+        // az `aktiv_sorhoz_gorget` ugrását a kirajzolás a felépített sorokig visszavághatta: az
+        // néhány következő ütem nézi meg, látszik-e a célsor, és ha nem, a felépült listán ugrik
+        // újra. Az első ütem még a kirajzolás elé is eshet, ezért egy jó mérés nem elég.
         if let Some((cel, probak)) = varakozo_ismetles() {
-            if app.get_aktiv_mappa() != cel || aktiv_sorhoz_gorget_ellenorizve(app) || probak <= 1 {
+            if app.get_aktiv_mappa() != cel || probak == 0 {
                 ismetlest_torol();
             } else {
+                if !aktiv_sor_latszik(app) {
+                    let _ = aktiv_sorhoz_gorget_ellenorizve(app);
+                }
                 ismetlest_jegyez(cel, probak - 1);
             }
         }
@@ -439,10 +444,9 @@ pub(super) fn lista_frissit(
     }
 }
 thread_local! {
-    /// A következő ütemben ismételt oldalsáv-görgetés célsora, ha az ugrás a lista
-    /// alja miatt nem ért célba, mert az alja még nem épült fel. A hívók nem kapják vissza a false értéket,
-    /// ezért a függvény maga jegyzi meg, és a `visszaallitas` üteme végzi el (#1112). Mellette
-    /// a hátralévő próbák: a felhasználó görgetését nem ránthatja vissza ütemről ütemre.
+    /// Az oldalsáv-görgetés célsora, amelyet a `visszaallitas` a következő ütemekben ellenőriz: a
+    /// lista fel nem épült alja miatt az ugrás rövid maradhat (#1112). Mellette a hátralévő
+    /// ellenőrzések: a felhasználó görgetését nem ránthatja vissza ütemről ütemre.
     static VARAKOZO_ISMETLES: Cell<Option<(i32, u8)>> = const { Cell::new(None) };
 }
 /// Ennyi ütem alatt a lista alja biztosan felépül.
@@ -457,11 +461,22 @@ fn ismetlest_torol() {
     VARAKOZO_ISMETLES.with(|ismetles| ismetles.set(None));
 }
 pub(crate) fn aktiv_sorhoz_gorget(app: &AppWindow) {
-    if aktiv_sorhoz_gorget_ellenorizve(app) {
+    if aktiv_sor_latszik(app) {
         ismetlest_torol();
     } else {
         ismetlest_jegyez(app.get_aktiv_mappa(), ISMETLESI_PROBAK);
     }
+    let _ = aktiv_sorhoz_gorget_ellenorizve(app);
+}
+/// Az aktív mappa sora teljes magasságában látszik-e a hasábban, a lista végén üres sáv nélkül.
+fn aktiv_sor_latszik(app: &AppWindow) -> bool {
+    let Ok(index) = u16::try_from(app.get_aktiv_mappa()) else {
+        return true;
+    };
+    let (teteje, magassag) = (f32::from(index) * OLDALSAV_SOR, app.get_oldalsav_magassag());
+    let most = -app.get_oldalsav_gorgetes();
+    let legalul = (app.get_mappak().row_count() as f32 * OLDALSAV_SOR - magassag).max(0.0);
+    teteje >= most - 0.5 && teteje + OLDALSAV_SOR <= most + magassag + 0.5 && most <= legalul + 0.5
 }
 fn aktiv_sorhoz_gorget_ellenorizve(app: &AppWindow) -> bool {
     let Ok(index) = u16::try_from(app.get_aktiv_mappa()) else {
