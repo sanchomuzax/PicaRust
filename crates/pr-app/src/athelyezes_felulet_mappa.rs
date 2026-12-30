@@ -301,12 +301,17 @@ fn listat_ir(fajl: &Path, bajtok: &[u8]) {
 /// képtáron kívülre került.
 fn listakat_atir(gyorstar: &Path, gyoker: &Path, regi: &Path, uj: &Path) -> bool {
     let _scanlista_zar = beallitas_tar::scanlista_iras_zar();
+    // a régi néven már másik mappa áll: a horgonyt nem írjuk át, ahogy a PicasaPy sem (#937)
+    let horgony_marad = regi.is_dir() && fs::canonicalize(regi).ok() != fs::canonicalize(uj).ok();
     let figyelt_fajl = gyorstar.join("watchedfolders.txt");
     let figyelt = fs::read(&figyelt_fajl)
         .ok()
         .and_then(|bajtok| pr_scan::watched::read_watched_folders(&bajtok).ok())
         .unwrap_or_default();
-    let figyelt = match listat_atir(&figyelt, regi, uj) {
+    let figyelt = match (!horgony_marad)
+        .then(|| listat_atir(&figyelt, regi, uj))
+        .flatten()
+    {
         Some(atirt) => {
             listat_ir(
                 &figyelt_fajl,
@@ -319,13 +324,18 @@ fn listakat_atir(gyorstar: &Path, gyoker: &Path, regi: &Path, uj: &Path) -> bool
     let mut lista = beallitas_tar::scanlista_beolvas(gyorstar);
     let mut valtozott = false;
     for resz in [&mut lista.scanned, &mut lista.excluded, &mut lista.included] {
-        if let Some(atirt) = listat_atir(resz, regi, uj) {
+        if let Some(atirt) = (!horgony_marad)
+            .then(|| listat_atir(resz, regi, uj))
+            .flatten()
+        {
             *resz = atirt;
             valtozott = true;
         }
     }
     // a sírkő is átíródik az új útra, különben a kivett almappa visszajönne (#1083)
-    crate::munkasok::figyelt_gyokerek::sirkovek_atirasa(gyorstar, regi, uj);
+    if !horgony_marad {
+        crate::munkasok::figyelt_gyokerek::sirkovek_atirasa(gyorstar, regi, uj);
+    }
     if valtozott {
         listat_ir(
             &gyorstar.join(SCANLIST_FAJL),
@@ -333,7 +343,11 @@ fn listakat_atir(gyorstar: &Path, gyoker: &Path, regi: &Path, uj: &Path) -> bool
         );
     }
     let uj = feloldott_utvonal(uj);
-    let gyoker = atirt_ut(gyoker, regi, &uj).unwrap_or_else(|| gyoker.to_path_buf());
+    let gyoker = if horgony_marad {
+        gyoker.to_path_buf()
+    } else {
+        atirt_ut(gyoker, regi, &uj).unwrap_or_else(|| gyoker.to_path_buf())
+    };
     !std::iter::once(gyoker)
         .chain(figyelt.iter().chain(&lista.scanned).map(PathBuf::from))
         .filter(|ut| !ut.as_os_str().is_empty())
@@ -754,3 +768,7 @@ mod allapot_tesztek;
 #[cfg(test)]
 #[path = "athelyezes_felulet_mappa_1104_tesztek.rs"]
 mod proba_1104_tesztek;
+
+#[cfg(test)]
+#[path = "athelyezes_felulet_mappa_zaro_tesztek.rs"]
+mod zaro_tesztek;
