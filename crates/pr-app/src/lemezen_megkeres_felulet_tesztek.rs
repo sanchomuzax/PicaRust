@@ -504,7 +504,7 @@ fn ablakkep(proba: &Proba) -> Result<image::RgbImage, String> {
 /// A PicaRustban még bekötetlen, a PicasaPy-ban kijelölt képnél aktív Fájl menü-sorok. Csak ezek
 /// maszkolhatók; a lista a funkciójegyekkel szűkül (a `megnyitas_ezzel_kep_meres_tesztek.rs`
 /// mintája).
-const MASZKOLHATO: [&str; 3] = ["menuFileAddFile", "menuFilePrint", "menuFileEmail"];
+const MASZKOLHATO: [&str; 2] = ["menuFileAddFile", "menuFilePrint"];
 /// A vizsgált terület: a lenyíló Fájl menü.
 const MENU: (u32, u32, u32, u32) = (0, 29, 296, 577);
 

@@ -207,6 +207,7 @@ fn honapcim(honap_szam: i32) -> String {
 
 fn bekot_visszahivasok(app: &AppWindow, belso: &Rc<RefCell<Belso>>, utem_ki: &Sender<Esemeny>) {
     let f = app.global::<IdobelyegAllapot>();
+    f.set_windows_rendszer(cfg!(windows));
 
     let ki = utem_ki.clone();
     f.on_nyitas_kerve(move |panel_kepe| {
@@ -557,6 +558,8 @@ impl Kezelo {
         g.set_eltolas_mod(true);
         g.set_naptar_nyitva(false);
         g.set_adat_var(true);
+        // az előző ablakban lenyomva maradt szóköz itt már nem hat
+        g.invoke_szokoz_nullaz();
         g.set_nyitva(true);
 
         if elonezet_cache.is_none() {

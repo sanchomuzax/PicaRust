@@ -570,6 +570,8 @@ fn a_kizart_gyoker_alatti_befoglalt_mappakat_az_indulas_es_a_figyelo_kore_is_hoz
     Ok(())
 }
 
+#[path = "munkasok_sirkovek_1205_tesztek.rs"]
+mod sirkovek_1205;
 #[path = "munkasok_kizaras_662_tesztek.rs"]
 mod uj_662;
 
