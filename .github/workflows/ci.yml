@@ -299,7 +299,9 @@ jobs:
           path: ${{ runner.temp }}/ikon-kepek/*.png
           if-no-files-found: error
 
+      # valódi egérmozgatás a futtatógép asztalán: egy PR-t ne állítson meg, a fő ágon viszont piros
       - name: Az ablakra húzott mappa próbája (#1020)
+        continue-on-error: ${{ github.event_name == 'pull_request' }}
         shell: powershell
         run: |
           & packaging/windows/huzas_proba.ps1 -Exe (Join-Path $PWD 'target/release/picarust.exe') -Cel (Join-Path $env:RUNNER_TEMP 'huzas-kepek')
@@ -310,7 +312,7 @@ jobs:
         with:
           name: huzas-kepernyokepek
           path: ${{ runner.temp }}/huzas-kepek/*
-          if-no-files-found: error
+          if-no-files-found: warn
 
       - name: Mérési összefoglaló
         shell: bash
