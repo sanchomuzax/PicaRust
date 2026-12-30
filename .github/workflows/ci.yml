@@ -300,7 +300,7 @@ jobs:
           if-no-files-found: error
 
       - name: Az ablakra húzott mappa próbája (#1020)
-        shell: pwsh
+        shell: powershell
         run: |
           & packaging/windows/huzas_proba.ps1 -Exe (Join-Path $PWD 'target/release/picarust.exe') -Cel (Join-Path $env:RUNNER_TEMP 'huzas-kepek')
 

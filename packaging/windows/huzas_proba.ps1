@@ -8,10 +8,9 @@ param(
 $ErrorActionPreference = 'Stop'
 
 # Az OLE húzás csak egyszálas (STA) folyamatból indul, a C# rész pedig a .NET Framework
-# összeállításaira épül: a szkript a Windows PowerShellben indul újra, ha nem ott fut.
+# összeállításaira épül: a hívó a Windows PowerShellt használja, nem a pwsh-t.
 if ($PSVersionTable.PSEdition -ne 'Desktop' -or [Threading.Thread]::CurrentThread.ApartmentState -ne 'STA') {
-  & powershell.exe -STA -NoProfile -ExecutionPolicy Bypass -File $PSCommandPath -Exe $Exe -Cel $Cel
-  exit $LASTEXITCODE
+  throw 'Windows PowerShell és egyszálas (STA) futás kell.'
 }
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms
 Add-Type -ReferencedAssemblies System.Windows.Forms -TypeDefinition @'
