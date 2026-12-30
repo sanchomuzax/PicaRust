@@ -363,3 +363,106 @@ fn a_lemezmuvelet_kozben_megnyitott_nezo_zarolasat_kivarja() -> Eredmeny {
     assert_eq!(nevek(&minta.cel)?, ["Nyári képek"]);
     Ok(())
 }
+
+/// A képek és a `.picasa.ini` tartalma, bájtra összevetve.
+#[cfg(all(test, windows))]
+fn tartalom(mappa: &Path) -> io::Result<Vec<Vec<u8>>> {
+    ["a.jpg", "c.jpg", ".picasa.ini"]
+        .iter()
+        .map(|nev| fs::read(mappa.join(nev)))
+        .collect()
+}
+
+/// Egy kép nyitva tartva a megadott megosztás mellett, és a közvetlen átnevezés hibakódja. A kódot az
+/// állítás kiírja, így a próba hibájánál látszik, melyik hibát kell újrapróbálni.
+#[cfg(all(test, windows))]
+fn nyitott_kep(
+    minta: &Minta,
+    megosztas: u32,
+) -> Result<(fs::File, Option<i32>), Box<dyn std::error::Error>> {
+    use std::os::windows::fs::OpenOptionsExt;
+    let nyitott = fs::OpenOptions::new()
+        .read(true)
+        .share_mode(megosztas)
+        .open(minta.forras.join("a.jpg"))?;
+    let kod = match fs::rename(&minta.forras, minta.cel.join("Nyári képek")) {
+        Ok(()) => None,
+        Err(hiba) => hiba.raw_os_error(),
+    };
+    assert!(
+        matches!(kod, Some(5 | 32 | 33)),
+        "megosztás={megosztas} raw_os_error={kod:?}"
+    );
+    Ok((nyitott, kod))
+}
+
+/// A valódi Windows-zárolás (#937): a nyitva tartott kép bezárása után az áthelyezés sikerül,
+/// előbb megosztás nélkül, majd csak olvasási megosztás mellett nyitva a képet.
+#[cfg(all(test, windows))]
+#[test]
+fn windowson_nyitott_kep_mellett_az_athelyezes_kivarja_a_bezarast() -> Eredmeny {
+    for megosztas in [0, 1] {
+        let minta = minta()?;
+        let elotte = tartalom(&minta.forras)?;
+        let (nyitott, kod) = nyitott_kep(&minta, megosztas)?;
+        let zaro = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_secs(1));
+            drop(nyitott);
+        });
+        let kesz = mappat_athelyez(
+            &minta.forras,
+            &minta.cel,
+            &Vedett::uj(None, Vec::new()),
+            &MappaMuveletek::valodi(),
+        );
+        zaro.join().map_err(|_| "a záró szál elbukott")?;
+        let kesz = kesz?;
+        assert_eq!(kesz.uj, minta.cel.join("Nyári képek"));
+        assert_eq!(
+            tartalom(&kesz.uj)?,
+            elotte,
+            "megosztás={megosztas} raw_os_error={kod:?}"
+        );
+        assert!(
+            !minta.forras.exists(),
+            "megosztás={megosztas} raw_os_error={kod:?}"
+        );
+        assert_eq!(nevek(&minta.cel)?, ["Nyári képek"]);
+    }
+    Ok(())
+}
+
+/// A valódi Windows-zárolás (#937): ha a kép végig nyitva marad, az áthelyezés hibát ad, a
+/// forrás érintetlen, és félkész célmappa nem marad, megosztás nélkül és csak olvasási
+/// megosztás mellett is.
+#[cfg(all(test, windows))]
+#[test]
+fn windowson_vegig_nyitott_kep_mellett_a_forras_erintetlen_marad() -> Eredmeny {
+    for megosztas in [0, 1] {
+        let minta = minta()?;
+        let elotte = tartalom(&minta.forras)?;
+        let (nyitott, kod) = nyitott_kep(&minta, megosztas)?;
+        let hiba = hiba_szovege(mappat_athelyez(
+            &minta.forras,
+            &minta.cel,
+            &Vedett::uj(None, Vec::new()),
+            &MappaMuveletek::valodi(),
+        ))?;
+        assert!(
+            kod.is_some_and(|kod| hiba.contains(&format!("[WinError {kod}]"))),
+            "megosztás={megosztas} raw_os_error={kod:?} hiba={hiba}"
+        );
+        assert_eq!(
+            tartalom(&minta.forras)?,
+            elotte,
+            "megosztás={megosztas} raw_os_error={kod:?}"
+        );
+        assert_eq!(
+            nevek(&minta.cel)?,
+            Vec::<String>::new(),
+            "megosztás={megosztas} raw_os_error={kod:?}"
+        );
+        drop(nyitott);
+    }
+    Ok(())
+}
