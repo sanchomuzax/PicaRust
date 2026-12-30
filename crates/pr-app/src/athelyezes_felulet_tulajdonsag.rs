@@ -183,6 +183,7 @@ fn mentes(keres: Keres, ki: &Sender<Uzenet>) {
         if let Some(gyorstar) = keres.gyorstar.as_deref() {
             let index_ut = gyorstar.join(INDEX_FAJL);
             if index_ut.symlink_metadata().is_ok() {
+                let _sor = crate::index_sor::sorra_var(&index_ut);
                 if let Err(hiba) = Index::megnyit(&index_ut) {
                     let _ = ki.send(Uzenet::Megtagadva(format!(
                         "Az index nem nyitható meg, ezért a mappa nem nevezhető át: {hiba}"

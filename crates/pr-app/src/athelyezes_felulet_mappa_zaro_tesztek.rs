@@ -8,11 +8,10 @@ use slint::platform::{Key, WindowEvent};
 use slint::{ComponentHandle, Model};
 
 use super::tesztek::Kornyezet;
-use super::{listakat_atir, Szakasz};
+use super::Szakasz;
 use crate::athelyezes::mappa::vedett::{self, Vedett};
 use crate::beallitas_tar;
 use crate::felulet_generalt::{MappaMuveletAllapot, MappaParbeszedFajta};
-use crate::kepernyokep::racs_tesztek::TesztMappa;
 use crate::{AthelyezesLap, MenuAllapot, UjMappaAllapot};
 
 type Eredmeny = Result<(), Box<dyn std::error::Error>>;
@@ -112,50 +111,122 @@ fn a_sikertelen_athelyezes_nem_olvas_ujra_es_a_hiba_nyitas_nelkul_megjelenik() -
     assert!(!hianyzo_cel.exists());
     k.var("a háttérszál vége", |k| {
         matches!(k.p.kezelo.athelyezes.szakasz, Szakasz::Nyugalom)
-    })
+    })?;
+    // a háttérszál befejezése után sem kerül be az új kép: újraolvasás nem történt
+    assert_eq!(
+        k.fotok(),
+        fotok_elotte,
+        "a képek listája végül sem változott"
+    );
+    assert!(!k.fotok().contains(&forras.join("b.jpg")));
+    Ok(())
+}
+
+fn szoveg(ut: &Path) -> String {
+    ut.to_string_lossy().into_owned()
+}
+
+/// A figyelt, beolvasott, kizárt és bevont lista, valamint a sírkő felírása.
+fn listak_irasa(k: &Kornyezet, regi: &Path) -> Eredmeny {
+    fs::write(
+        k.gyorstar.join("watchedfolders.txt"),
+        pr_scan::watched::write_watched_folders(&[szoveg(&k.gyoker)]),
+    )?;
+    fs::write(
+        k.gyorstar.join(beallitas_tar::SCANLIST_FAJL),
+        pr_scan::scanlist::write_scan_list(
+            &[szoveg(&k.gyoker)],
+            &[szoveg(&regi.join("titkos"))],
+            &[szoveg(&regi.join("bevont"))],
+        ),
+    )?;
+    fs::write(
+        k.gyorstar.join("mappakezelo_sirkovek.txt"),
+        pr_scan::watched::write_watched_folders(&[szoveg(&regi.join("kivett"))]),
+    )?;
+    Ok(())
+}
+
+/// A listák a megadott útra mutatnak, a figyelt gyökér változatlan.
+fn listak_ellenorzese(k: &Kornyezet, regi: &Path) -> Eredmeny {
+    let figyelt =
+        pr_scan::watched::read_watched_folders(&fs::read(k.gyorstar.join("watchedfolders.txt"))?)?;
+    assert_eq!(figyelt, [szoveg(&k.gyoker)]);
+    let lista = beallitas_tar::scanlista_beolvas(&k.gyorstar);
+    assert_eq!(lista.scanned, [szoveg(&k.gyoker)]);
+    assert_eq!(lista.excluded, [szoveg(&regi.join("titkos"))]);
+    assert_eq!(lista.included, [szoveg(&regi.join("bevont"))]);
+    let sirkovek = pr_scan::watched::read_watched_folders(&fs::read(
+        k.gyorstar.join("mappakezelo_sirkovek.txt"),
+    )?)?;
+    assert_eq!(sirkovek, [szoveg(&regi.join("kivett"))]);
+    Ok(())
 }
 
 #[test]
 fn a_regi_helyen_ujra_letrehozott_mappa_mellett_a_horgony_nem_irodik_at() -> Eredmeny {
-    let alap = TesztMappa::uj("mappa-horgony")?;
-    let gyorstar = alap.0.join("gyorstar");
-    fs::create_dir_all(&gyorstar)?;
-    let gyoker = alap.0.join("képek");
-    let uj = alap.0.join("máshol").join("képek");
-    let szoveg = |ut: &Path| ut.to_string_lossy().into_owned();
-    fs::write(
-        gyorstar.join("watchedfolders.txt"),
-        pr_scan::watched::write_watched_folders(&[szoveg(&gyoker)]),
-    )?;
-    fs::write(
-        gyorstar.join(beallitas_tar::SCANLIST_FAJL),
-        pr_scan::scanlist::write_scan_list(
-            &[szoveg(&gyoker)],
-            &[szoveg(&gyoker.join("titkos"))],
-            &[szoveg(&gyoker.join("bevont"))],
-        ),
-    )?;
-    fs::write(
-        gyorstar.join("mappakezelo_sirkovek.txt"),
-        pr_scan::watched::write_watched_folders(&[szoveg(&gyoker.join("kivett"))]),
-    )?;
-    // a régi néven már másik mappa áll, ezért a horgony nem követi az áthelyezést
-    fs::create_dir_all(&gyoker)?;
+    let mut k = Kornyezet::uj()?;
+    listak_irasa(&k, &k.gyoker)?;
+    let index_ut = k.gyorstar.join(crate::munkasok::INDEX_FAJL);
+    let mut index = pr_index::Index::megnyit(&index_ut)?;
+    index.frissit(&pr_scan::fa_beolvas(&k.gyoker))?;
+    drop(index);
+    // a teljes áthelyezés: a figyelt gyökér átkerül, a régi helyen fájl áll újra
+    let uj = k
+        .gyoker
+        .parent()
+        .ok_or("nincs szülő")?
+        .join("máshol")
+        .join("képek");
+    fs::create_dir_all(uj.parent().ok_or("nincs szülő")?)?;
+    fs::rename(&k.gyoker, &uj)?;
+    fs::write(&k.gyoker, b"masik bejegyzes")?;
+    let mut figyelo_sor = Vec::new();
+    let (kesz, atvetel) = super::kiserok_atirasa(
+        Some(&k.gyorstar),
+        &k.gyoker,
+        &mut figyelo_sor,
+        k.gyoker.clone(),
+        uj.clone(),
+        None,
+    );
+    assert!(figyelo_sor.is_empty(), "a figyelő a régi úton marad");
+    k.p.kezelo.mappa_athelyezve(&k.p.app, *kesz);
+    super::atvetelre_var(atvetel, true, Some(&k.gyorstar));
 
-    assert!(listakat_atir(&gyorstar, &gyoker, &gyoker, &uj));
-
-    let figyelt =
-        pr_scan::watched::read_watched_folders(&fs::read(gyorstar.join("watchedfolders.txt"))?)?;
-    assert_eq!(figyelt, [szoveg(&gyoker)]);
-    let lista = beallitas_tar::scanlista_beolvas(&gyorstar);
-    assert_eq!(lista.scanned, [szoveg(&gyoker)]);
-    assert_eq!(lista.excluded, [szoveg(&gyoker.join("titkos"))]);
-    assert_eq!(lista.included, [szoveg(&gyoker.join("bevont"))]);
-    let sirkovek = pr_scan::watched::read_watched_folders(&fs::read(
-        gyorstar.join("mappakezelo_sirkovek.txt"),
-    )?)?;
-    assert_eq!(sirkovek, [szoveg(&gyoker.join("kivett"))]);
+    assert_eq!(k.p.kezelo.gyoker, k.gyoker, "a futó program gyökere marad");
+    listak_ellenorzese(&k, &k.gyoker)?;
+    let index = pr_index::Index::megnyit(&index_ut)?;
+    assert_eq!(
+        index.kepek(&k.gyoker.join("Nyári képek"))?.len(),
+        1,
+        "az index marad"
+    );
+    assert!(index.kepek(&uj.join("Nyári képek"))?.is_empty());
     Ok(())
+}
+
+#[test]
+fn az_almappa_athelyezesekor_a_kizart_almappa_az_uj_helyen_is_kizart_marad() -> Eredmeny {
+    let k = Kornyezet::uj()?;
+    let forras = k.mappa("Nyári képek");
+    listak_irasa(&k, &forras)?;
+    let uj = k.mappa("Cél mappa").join("Nyári képek");
+    fs::rename(&forras, &uj)?;
+    // a régi néven újra mappa áll, de ez nem a figyelt gyökér: a listák átíródnak
+    fs::create_dir_all(&forras)?;
+    let mut figyelo_sor = Vec::new();
+    let (_kesz, _atvetel) = super::kiserok_atirasa(
+        Some(&k.gyorstar),
+        &k.gyoker,
+        &mut figyelo_sor,
+        forras.clone(),
+        uj.clone(),
+        None,
+    );
+
+    assert_eq!(figyelo_sor, [(forras, uj.clone())], "a figyelő követi");
+    listak_ellenorzese(&k, &uj)
 }
 
 #[test]
