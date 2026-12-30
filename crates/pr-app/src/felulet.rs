@@ -352,6 +352,7 @@ impl Kezelo {
     }
 
     pub(crate) fn utem(&mut self, app: &AppWindow) {
+        crate::helyimenu_felulet::utem(app);
         self.elso_inditas_utem(app);
         // a kattintás sorszáma a látott listára szól: előbb hajtódik végre, mint hogy a háttér
         // eredménye átrendezné a mappákat és a képeket (#1105)

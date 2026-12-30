@@ -6,6 +6,9 @@
 //! Ami mögött ma nincs funkció, az szürke; a képtárba író tételek mind ilyenek.
 
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
+use std::path::PathBuf;
+use std::sync::{mpsc, Mutex, OnceLock};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::helyimenu::{self, Fajta, Tetel};
 use crate::megnyitas_ezzel::Program;
@@ -78,6 +81,27 @@ const NEZO_ALBUMOK_HELYE: &str = "viewerMenuAddToAlbumItem-csoport";
 pub(crate) const ALBUMOK_FELTETEL: &str = "menu.albums.length > 0";
 pub(crate) const ALBUM_TETEL: &str = "contextMenuAddToAlbumItem_";
 pub(crate) const NEZO_ALBUM_TETEL: &str = "viewerMenuAddToAlbumItem_";
+static KULSO_MAPPA_MENU_SORSZAM: AtomicU64 = AtomicU64::new(0);
+
+struct KategoriaValasz {
+    sorszam: u64,
+    ut: String,
+    x: f32,
+    y: f32,
+    elozo_kategoria: String,
+    elozo_rejtett: bool,
+    kategoria: Result<Option<String>, String>,
+}
+
+type KategoriaCsatorna = (mpsc::Sender<KategoriaValasz>, Mutex<mpsc::Receiver<KategoriaValasz>>);
+
+fn kategoria_valaszok() -> &'static KategoriaCsatorna {
+    static VALASZOK: OnceLock<KategoriaCsatorna> = OnceLock::new();
+    VALASZOK.get_or_init(|| {
+        let (ki, be) = mpsc::channel();
+        (ki, Mutex::new(be))
+    })
+}
 
 /// A programtétel azonosítójában a program; a tétel mintájánál (`contextMenuOpenWithApp`) üres.
 pub fn program_azonosito(tetel: &str) -> Option<&str> {
@@ -550,16 +574,87 @@ pub fn bekot(app: &AppWindow) {
     let gyenge = app.as_weak();
     helyi.on_mappa_kerve(move |x, y| {
         let Some(app) = gyenge.upgrade() else { return };
-        let allapot = app.global::<HelyiMenuAllapot>();
-        let menu = if allapot.get_mappa_rejtett() || allapot.get_mappa_gyujtemeny_fejlec() {
-            GYUJTEMENY_MENU
-        } else if allapot.get_mappa_koztes() {
-            KOZTES_MAPPA_MENU
-        } else {
-            MAPPA_MENU
-        };
-        nyisd(&app, menu, 1, (x, y), false, "");
+        let helyi = app.global::<HelyiMenuAllapot>();
+        let ut = helyi.get_mappa_ut().to_string();
+        let fejlec = helyi.get_mappa_gyujtemeny_fejlec();
+        let szerepel = app
+            .get_mappak()
+            .iter()
+            .any(|sor| !ut.is_empty() && sor.ut == ut);
+        let sorszam = KULSO_MAPPA_MENU_SORSZAM
+            .fetch_add(1, Ordering::Relaxed)
+            .wrapping_add(1);
+        if fejlec || ut.is_empty() || szerepel {
+            mappa_menut_nyit(&app, x, y);
+            return;
+        }
+
+        // Az Exportált képek listájának különálló célmappái a saját ini-jükből kapják a pipát.
+        let elozo_kategoria = helyi.get_mappa_kategoria().to_string();
+        let elozo_rejtett = helyi.get_mappa_rejtett();
+        app.global::<MenuAllapot>().invoke_zarj();
+        let valasz_ki = kategoria_valaszok().0.clone();
+        std::thread::spawn(move || {
+            let ini = PathBuf::from(&ut).join(".picasa.ini");
+            let kategoria = pr_ini::iras::betolt_vagy_ures(&ini)
+                .map(|dokumentum| pr_ini::folder_category::read_folder_category(&dokumentum))
+                .map_err(|hiba| hiba.to_string());
+            let _ = valasz_ki.send(KategoriaValasz {
+                sorszam,
+                ut,
+                x,
+                y,
+                elozo_kategoria,
+                elozo_rejtett,
+                kategoria,
+            });
+        });
     });
+}
+
+fn mappa_menut_nyit(app: &AppWindow, x: f32, y: f32) {
+    let helyi = app.global::<HelyiMenuAllapot>();
+    let menu = if helyi.get_mappa_rejtett() || helyi.get_mappa_gyujtemeny_fejlec() {
+        GYUJTEMENY_MENU
+    } else if helyi.get_mappa_koztes() {
+        KOZTES_MAPPA_MENU
+    } else {
+        MAPPA_MENU
+    };
+    nyisd(app, menu, 1, (x, y), false, "");
+}
+
+pub(crate) fn utem(app: &AppWindow) {
+    let Ok(valaszok) = kategoria_valaszok().1.lock() else {
+        return;
+    };
+    while let Ok(valasz) = valaszok.try_recv() {
+        if KULSO_MAPPA_MENU_SORSZAM.load(Ordering::Relaxed) != valasz.sorszam {
+            continue;
+        }
+        let helyi = app.global::<HelyiMenuAllapot>();
+        if helyi.get_mappa_ut() != valasz.ut
+            || helyi.get_mappa_gyujtemeny_fejlec()
+            || app.global::<MenuAllapot>().get_nyitott() != -1
+        {
+            continue;
+        }
+        match valasz.kategoria {
+            Ok(kategoria) => {
+                let kategoria = kategoria.unwrap_or_default();
+                helyi.set_mappa_rejtett(gyujtemeny_lista::rejtett_besorolas(&kategoria));
+                helyi.set_mappa_kategoria(kategoria.into());
+            }
+            Err(hiba) => {
+                crate::naplo(&format!(
+                    "külső mappa besorolásának olvasása nem sikerült: {hiba}"
+                ));
+                helyi.set_mappa_rejtett(valasz.elozo_rejtett);
+                helyi.set_mappa_kategoria(valasz.elozo_kategoria.into());
+            }
+        }
+        mappa_menut_nyit(app, valasz.x, valasz.y);
+    }
 }
 
 /// A jobb kattintás kijelölése a PicasaPy szerint (`openPhotoContextMenu`): a nem kijelölt kép

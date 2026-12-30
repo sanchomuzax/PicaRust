@@ -1,0 +1,182 @@
+//! A #904 záró megjegyzésének visszamaradt felületi esetei.
+
+use super::*;
+
+const EGY: &str = "[Picasa]\r\nP2category=Egy\r\n";
+const KETTO: &str = "[Picasa]\r\nP2category=Kettő\r\n";
+const UTAZAS: &str = "[Picasa]\r\nP2category=Utazás\r\n";
+
+fn exportaltak(p: &Proba) -> Vec<String> {
+    p.app
+        .global::<ProjektAllapot>()
+        .get_mappak()
+        .iter()
+        .map(|sor| sor.nev.to_string())
+        .collect()
+}
+
+fn pipa_kepppontok(kep: &RgbImage, (x, y): (f32, f32)) -> usize {
+    let (bal, teteje) = ((x - 12.0).round() as u32, (y - 14.5).round() as u32);
+    let hatter = *kep.get_pixel(bal + 3, teteje + 14);
+    (0..10)
+        .flat_map(|dx| (0..8).map(move |dy| (bal + 6 + dx, teteje + 10 + dy)))
+        .filter(|&(px, py)| *kep.get_pixel(px, py) != hatter)
+        .count()
+}
+
+fn lecsendesit(p: &mut Proba) {
+    for _ in 0..60 {
+        p.kezelo.utem(&p.app);
+        p.rajzol();
+    }
+}
+
+#[test]
+fn gyujtemeny_904z_a_nem_listazott_exportcel_ini_besorolasat_pipalja() -> Eredmeny904 {
+    let gyoker = keptar("904z-export-kulso", [Some(UTAZAS), None])?;
+    let gyorstar = TesztGyorstar::uj("904z-export-kulso-adat")?;
+    let cel = gyorstar.0.join("export-cel");
+    std::fs::create_dir_all(&cel).map_err(|hiba| hiba.to_string())?;
+    std::fs::write(
+        cel.join(".picasa.ini"),
+        "[Picasa]\r\nP2category=Utazás\r\n",
+    )
+    .map_err(|hiba| hiba.to_string())?;
+    let tarolt = cel
+        .to_string_lossy()
+        .replace('%', "%25")
+        .replace('|', "%7C")
+        .replace(' ', "%20")
+        .replace('\n', "%0A")
+        .replace('\r', "%0D");
+    crate::beallitas_tar::kiir(
+        &gyorstar.0,
+        &[(
+            "export/exportedfolders",
+            crate::mappalista_nezet::TaroltErtek::Szoveg(tarolt),
+        )],
+    )?;
+    let mut proba = Proba::indit(&gyoker.0, &gyorstar.0)?;
+    proba.var("a külső exportcél sora", |p| exportaltak(p) == ["export-cel"])?;
+    assert!(!proba.lista().contains(&"export-cel".to_owned()));
+
+    let pont = (60.0, proba.app.get_mappafejlec_y() - 11.0);
+    proba.menusorok.borrow_mut().clear();
+    proba.kattint(pont, PointerEventButton::Right);
+    proba.var("az áthelyezés menü megnyílik", |p| {
+        p.menusor("Áthelyezés gyűjteménybe").is_ok()
+    })?;
+    proba.kattint(proba.menusor("Áthelyezés gyűjteménybe")?, PointerEventButton::Left);
+    lecsendesit(&mut proba);
+    let kep = proba.kep();
+    let utazas = pipa_kepppontok(&kep, proba.menusor("Utazás")?);
+    let mappak = pipa_kepppontok(&kep, proba.menusor("Mappák")?);
+    assert!(utazas >= 20, "az Utazás pipa nem látszik: {utazas}");
+    assert_eq!(mappak, 0, "a Mappák pipa nem lehet aktív: {mappak}");
+
+    proba.billentyu(Key::Escape.into());
+    proba.billentyu(Key::Escape.into());
+    std::fs::write(cel.join(".picasa.ini"), "[Picasa]\r\nP2category=Other Stuff\r\n")
+        .map_err(|hiba| hiba.to_string())?;
+    proba.menusorok.borrow_mut().clear();
+    proba.kattint(pont, PointerEventButton::Right);
+    proba.var("a frissen olvasott menü megnyílik", |p| {
+        p.menusor("Áthelyezés gyűjteménybe").is_ok()
+    })?;
+    proba.kattint(proba.menusor("Áthelyezés gyűjteménybe")?, PointerEventButton::Left);
+    lecsendesit(&mut proba);
+    let kep = proba.kep();
+    let egyebek = pipa_kepppontok(&kep, proba.menusor("Egyebek")?);
+    assert!(egyebek >= 20, "a friss külső besorolás pipája hiányzik: {egyebek}");
+
+    proba.kattint(proba.menusor("Mappák")?, PointerEventButton::Left);
+    let cel_ini = cel.clone();
+    proba.var("a külső cél visszakerül a Mappákba", move |_| {
+        std::fs::read_to_string(cel_ini.join(".picasa.ini"))
+            .is_ok_and(|tartalom| !tartalom.contains("P2category"))
+    })?;
+    Ok(())
+}
+
+#[test]
+fn gyujtemeny_904z_atnevezes_utan_a_szakasz_kibontva_jelenik_meg() -> Eredmeny904 {
+    let gyoker = keptar("904z-atnevezett-kibont", [Some(EGY), Some(KETTO)])?;
+    let gyorstar = TesztGyorstar::uj("904z-atnevezett-kibont-adat")?;
+    let mut proba = Proba::indit(&gyoker.0, &gyorstar.0)?;
+    proba.var("a két gyűjtemény", |p| {
+        p.gyujtemenyek() == ["#Egy (1)", "  2025-tel", "#Kettő (1)", "  2026-nyar"]
+    })?;
+
+    proba.kattint(
+        proba.sor_kozepe("collection", "Egy")?,
+        PointerEventButton::Left,
+    );
+    assert_eq!(
+        proba.gyujtemenyek(),
+        ["#Egy (1)", "#Kettő (1)", "  2026-nyar"]
+    );
+    proba.menubol("collection", "Egy", &["Gyűjtemény átnevezése..."])?;
+    proba.gepel(" utazás");
+    proba.billentyu(Key::Return.into());
+    proba.var("az átnevezett szakasz nyitva", |p| {
+        p.gyujtemenyek() == [
+            "#Egy utazás (1)",
+            "  2025-tel",
+            "#Kettő (1)",
+            "  2026-nyar",
+        ]
+    })
+}
+
+#[test]
+fn gyujtemeny_904z_az_utolso_lathato_albumkep_bezarasakor_kerdez() -> Eredmeny904 {
+    let elso = format!(
+        "{EGY}[.album:alb1]\r\nname=Nyár\r\ntoken=alb1\r\n[kep.jpg]\r\nalbums=alb1\r\n"
+    );
+    let gyoker = keptar("904z-album-zaras", [Some(&elso), Some(KETTO)])?;
+    let gyorstar = TesztGyorstar::uj("904z-album-zaras-adat")?;
+    let mut proba = Proba::indit(&gyoker.0, &gyorstar.0)?;
+    proba.app.invoke_album_valasztva("alb1".into());
+    proba.var("az album egy képe", |p| p.lathato() == 1)?;
+    proba.jelzore_kattint("Egy")?;
+    assert_eq!(proba.parbeszed(), GyujtemenyParbeszedFajta::Bezaras);
+    assert!(!proba.bezart("Egy"));
+    Ok(())
+}
+
+#[test]
+fn gyujtemeny_904z_az_utolso_lathato_keresesi_kep_bezarasakor_kerdez() -> Eredmeny904 {
+    let gyoker = keptar("904z-kereses-zaras", [Some(EGY), Some(KETTO)])?;
+    let egyedi = gyoker.0.join("2025-tel").join("egyedi-talalat.png");
+    RgbImage::from_pixel(32, 24, Rgb([120, 160, 210]))
+        .save(&egyedi)
+        .map_err(|hiba| hiba.to_string())?;
+    let gyorstar = TesztGyorstar::uj("904z-kereses-zaras-adat")?;
+    let mut proba = Proba::indit(&gyoker.0, &gyorstar.0)?;
+    proba.var("a képtár beolvasása", |p| p.lathato() == 3)?;
+    proba.kezelo.inditsd_a_keresot(&proba.app, &gyorstar.0);
+    let mappak = ["2025-tel", "2026-nyar"].map(|nev| {
+        let ut = gyoker.0.join(nev);
+        let fotok = proba
+            .kezelo
+            .allapot
+            .borrow()
+            .fotok
+            .iter()
+            .filter(|foto| foto.ut.parent() == Some(ut.as_path()))
+            .cloned()
+            .collect();
+        crate::munkasok::Mappa {
+            ut,
+            nev: nev.to_owned(),
+            fotok,
+        }
+    });
+    proba.kezelo.kereses.borrow_mut().mappak_valtoztak(mappak.into());
+    proba.kezelo.keress(&proba.app, "egyedi");
+    proba.var("a keresés egy képe", |p| p.lathato() == 1)?;
+    proba.jelzore_kattint("Egy")?;
+    assert_eq!(proba.parbeszed(), GyujtemenyParbeszedFajta::Bezaras);
+    assert!(!proba.bezart("Egy"));
+    Ok(())
+}

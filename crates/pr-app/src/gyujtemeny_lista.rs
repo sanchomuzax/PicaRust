@@ -178,6 +178,7 @@ pub(crate) fn atnevez(lista: &[Gyujtemeny], regi: &str, uj: &str) -> Vec<Gyujtem
         .map(|gy| match kulcs(&gy.nev) == kulcs(regi) {
             true => Gyujtemeny {
                 nev: uj.to_owned(),
+                csukott: false,
                 talalt: false,
                 ..gy.clone()
             },

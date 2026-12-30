@@ -230,6 +230,7 @@ impl Proba {
         self.menusorok.borrow_mut().clear();
         self.kattint(pont, PointerEventButton::Right);
         for felirat in utvonal {
+            self.var("a helyi menüsor kirajzolása", |p| p.menusor(felirat).is_ok())?;
             let tetel = self.menusor(felirat)?;
             self.kattint(tetel, PointerEventButton::Left);
         }
@@ -778,3 +779,6 @@ mod kovetes;
 
 #[path = "gyujtemeny_maradek_904_tesztek.rs"]
 mod maradek;
+
+#[path = "gyujtemeny_zaro_904_tesztek.rs"]
+mod zaro;

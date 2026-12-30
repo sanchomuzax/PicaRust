@@ -60,7 +60,12 @@ fn gyujtemeny_904m_irhatatlan_mappa_elrejtese_azonnal_rejti_a_mappat() -> Eredme
         std::fs::create_dir(gyoker.0.join(mappa).join(".picasa.ini")).map_err(|h| h.to_string())?;
         proba.app.global::<HibasavAllapot>().set_szoveg("".into());
         proba.menubol("folder", mappa, utvonal)?;
-        proba.var("a hibaüzenet", |p| hibasav(p).contains(mappa))?;
+        proba.var("a PicasaPy tájékoztató üzenete", |p| {
+            let allapot = p.app.global::<HibasavAllapot>();
+            allapot.get_szoveg()
+                == "A mappa rejtett, de a Picasa számára nem sikerült rejtettként megjelölni (a .picasa.ini nem írható)."
+                && allapot.get_ertesites_szoveg() == allapot.get_szoveg()
+        })?;
         lecsendesit(&mut proba);
         assert_eq!(proba.lista(), lista, "{utvonal:?}");
         assert_eq!(proba.lathato(), kepek, "{utvonal:?}");
@@ -681,6 +686,9 @@ fn gyujtemeny_904m_az_exportcel_sora_a_tenyleges_gyujtemenyt_pipalja() -> Eredme
         let y = proba.app.get_mappafejlec_y() - 11.0 - 22.0 * (1.0 - sor);
         proba.menusorok.borrow_mut().clear();
         proba.kattint((60.0, y), PointerEventButton::Right);
+        proba.var("az áthelyezés menüsor kirajzolása", |p| {
+            p.menusor(ATHELYEZES).is_ok()
+        })?;
         let tetel = proba.menusor(ATHELYEZES)?;
         proba.kattint(tetel, PointerEventButton::Left);
         lecsendesit(&mut proba);
