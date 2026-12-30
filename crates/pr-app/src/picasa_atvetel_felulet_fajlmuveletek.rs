@@ -16,6 +16,15 @@ pub(crate) struct MentesEredmeny {
     pub(super) felvett: Vec<String>,
     /// Az elutasított útvonalak az okkódjukkal (`ELUTASITAS_*`).
     pub(super) elutasitott: Vec<(String, &'static str)>,
+    /// Már figyelt, de eddig rejtett mappa vált láthatóvá: a képtárat újra kell olvasni (#1205).
+    pub(super) lathatova_valt: bool,
+}
+
+impl MentesEredmeny {
+    /// Más mappák látszanak, mint eddig: a képtárat újra kell olvasni.
+    pub(crate) fn valtozott(&self) -> bool {
+        !self.felvett.is_empty() || self.lathatova_valt
+    }
 }
 
 /// Több háttérszál is vehet fel mappát (#1100): zár nélkül az egyik a másik közben felvett
@@ -49,10 +58,25 @@ pub(crate) fn figyelt_mappak_mentese(
     }
     let windows_e = cfg!(windows);
     let (felvett, elutasitott) = uj_figyelt_mappak_szurese(&meglevok, ujak, windows_e);
+    // a kért mappa a már figyeltek közt is lehet rejtett: a saját kizárása feloldódik (#1205)
+    let kert: Vec<String> = elutasitott
+        .iter()
+        .filter(|(_, ok)| *ok == ELUTASITAS_MAR_FIGYELT)
+        .map(|(ut, _)| ut.clone())
+        .chain(felvett.iter().cloned())
+        .collect();
+    let lathatova_valt = crate::munkasok::figyelt_gyokerek::sajat_kizaras_feloldasa(
+        gyorstar, &kert,
+    )
+    .unwrap_or_else(|hiba| {
+        crate::naplo(&hiba);
+        false
+    });
     if felvett.is_empty() {
         return Ok(MentesEredmeny {
             felvett,
             elutasitott,
+            lathatova_valt,
         });
     }
     let mappak = figyelt_mappak_egyesitese(meglevok, &felvett, windows_e);
@@ -78,6 +102,7 @@ pub(crate) fn figyelt_mappak_mentese(
     Ok(MentesEredmeny {
         felvett,
         elutasitott,
+        lathatova_valt,
     })
 }
 
