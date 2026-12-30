@@ -11,10 +11,13 @@ export struct PicasaMappaAjanlat {
 }
 
 // Az adatablak egy szövegsora: 12 képpontos betű, 17 képpontos sor (#1206, a PicasaPy saját
-// betűkészletével mérve). A sorok 8 képpontos közzel követik egymást.
+// betűkészletével mérve). A sorok 8 képpontos közzel követik egymást. A középre igazítás és a
+// 0,4 képpontos többlet a Qt kerekítését pótolja: a Slint a betűk helyét lefelé vágja (#610).
 component AdatSor inherits Text {
+    in property <length> hely: 592px;
     x: 14px;
-    width: parent.width - 28px;
+    width: min(self.preferred-width + 0.4px, self.hely);
+    horizontal-alignment: center;
     height: 17px;
     font-size: 12px;
     color: #1c1b19;
@@ -310,7 +313,7 @@ export component PicasaAtvetelDialog inherits Rectangle {
 
         if root.mod != "ajanlat": AdatSor {
             y: root.mezo-y + 5px;
-            width: 145px;
+            hely: 145px;
             text: "Picasa2-adatmappa";
         }
 
@@ -342,7 +345,7 @@ export component PicasaAtvetelDialog inherits Rectangle {
             forras-mezo := TextInput {
                 // a beférőnél hosszabb útnak a vége látszik: az adatbázismappa neve ott áll
                 x: 4px + min(0px, parent.width - 10px - self.preferred-width);
-                y: 1px;
+                y: 2px;
                 width: max(parent.width - 8px, self.preferred-width + 2px);
                 height: parent.height - 1px;
                 text <=> root.forras;
@@ -395,7 +398,7 @@ export component PicasaAtvetelDialog inherits Rectangle {
             }
             if root.forras == "": Text {
                 x: 4px;
-                y: 1px;
+                y: 2px;
                 width: parent.width - 8px;
                 height: parent.height - 1px;
                 text: "Válasszon ki vagy írjon be egy Picasa2-mappát";
@@ -418,26 +421,31 @@ export component PicasaAtvetelDialog inherits Rectangle {
 
         if root.mod != "ajanlat" && root.adat-eredmeny-latszik: AdatSor {
             y: root.eredmeny-y + 1px;
+            hely: parent.width - 28px;
             text: root.adat-eredmeny;
         }
 
         if root.mod != "ajanlat" && root.adat-video-datumok != "": AdatSor {
             y: root.video-y + 1px;
+            hely: parent.width - 28px;
             text: root.adat-video-datumok;
         }
 
         if root.mod != "ajanlat" && root.adat-video-hibak != "": AdatSor {
             y: root.video-hiba-y + 1px;
+            hely: parent.width - 28px;
             text: root.adat-video-hibak;
         }
 
         if root.mod != "ajanlat" && root.adat-kihagyott != "": AdatSor {
             y: root.kihagyott-y + 1px;
+            hely: parent.width - 28px;
             text: root.adat-kihagyott;
         }
 
         if root.mod != "ajanlat" && root.adat-mappak != "": AdatSor {
             y: root.mappak-y + 1px;
+            hely: parent.width - 28px;
             text: root.adat-mappak;
         }
 

@@ -65,13 +65,9 @@ pub(crate) fn figyelt_mappak_mentese(
         .map(|(ut, _)| ut.clone())
         .chain(felvett.iter().cloned())
         .collect();
-    let lathatova_valt = crate::munkasok::figyelt_gyokerek::sajat_kizaras_feloldasa(
-        gyorstar, &kert,
-    )
-    .unwrap_or_else(|hiba| {
-        crate::naplo(&hiba);
-        false
-    });
+    // ha nem írható, a mappa rejtve maradna: a felhasználó hibát kap, nem hallgatást (#1206)
+    let lathatova_valt =
+        crate::munkasok::figyelt_gyokerek::sajat_kizaras_feloldasa(gyorstar, &kert)?;
     if felvett.is_empty() {
         return Ok(MentesEredmeny {
             felvett,

@@ -18,6 +18,16 @@ type Terulet = (u32, u32, u32, u32);
 fn a_valodi_elrendezesbol_az_adat_es_a_figyelt_mappa_is_atjon_1206() -> Result<(), String> {
     let minta = TesztPicasa::uj(true)?;
     let (ervenyes, mar_figyelt, alatta, hianyzo) = minta.atveteli_mappak()?;
+    // Linuxon a Picasa (Wine alatt) `Z:` meghajtós alakban írja a listát
+    if !cfg!(windows) {
+        let lista =
+            [&ervenyes, &alatta, &hianyzo].map(|ut| format!("Z:{}\r\n", ut.replace('/', "\\")));
+        std::fs::write(
+            minta.gyoker.join("Google/Picasa2Albums/WatchedFolders.txt"),
+            lista.concat(),
+        )
+        .map_err(|hiba| hiba.to_string())?;
+    }
     let db3 = Path::new(&minta.adatmappa).join("db3");
     let fotok = minta.gyoker.join("fotok");
     for mappa in [&db3, &fotok] {
@@ -114,11 +124,41 @@ fn elteres(
     Ok((mert.eltero_pixel, mert.osszes_pixel))
 }
 
-/// Az ablak minden eleme külön is a helyén van; üres háttér egyik területen sem menne át.
+/// Egy mért állapot: a referencia neve, az állapot és a feliratok szoros területei.
+type Eset<'a> = (&'a str, &'a AdatImportAllapot, Vec<(&'a str, Terulet)>);
+
+/// Egy felirat a helyén van: egy képponttal eltolva minden irányban rosszabbul egyezne, és az
+/// eltérés csak a betűk élsimítása (a két rajzoló betűközét egész képpontra kerekíti).
+fn felirat_helyen(sajat: &RgbImage, minta: &RgbImage, terulet: Terulet) -> Result<(), String> {
+    let (x, y, szel, mag) = terulet;
+    let vart = crop_imm(minta, x, y, szel, mag).to_image();
+    let mert = |bal: u32, fent: u32| -> Result<usize, String> {
+        let kep = crop_imm(sajat, bal, fent, szel, mag).to_image();
+        Ok(kepek_osszevetese(&kep, &vart, 64)?.eltero_pixel)
+    };
+    let helyben = mert(x, y)?;
+    let osszes = (szel * mag) as usize;
+    if helyben * 8 > osszes {
+        return Err(format!("{helyben}/{osszes} képpont tér el"));
+    }
+    for (bal, fent) in [(x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)] {
+        let eltolva = mert(bal, fent)?;
+        if eltolva <= helyben {
+            return Err(format!("({bal},{fent}) helyen jobban egyezik: {eltolva}"));
+        }
+    }
+    Ok(())
+}
+
+/// Az ablak minden sora és felirata a helyén van; üres sor vagy elcsúszott szöveg nem menne át.
 #[test]
 fn az_ablak_elemei_a_picasapy_kepet_kovetik_1206() -> Result<(), String> {
-    const GOMBOK: [(&str, Terulet); 2] =
-        [("import", (441, 371, 80, 25)), ("ok", (526, 371, 80, 25))];
+    const SOROK: [(&str, Terulet); 4] = [
+        ("ablak", (0, 0, 620, 410)),
+        ("felso-resz", (0, 0, 620, 90)),
+        ("gombsor", (430, 365, 180, 37)),
+        ("mezo-sora", (0, 0, 620, 25)),
+    ];
     let (ablak, app) = probaablak()?;
     ablak.set_size(PhysicalSize::new(SZELES as u32, MAGAS as u32));
     app.set_picasa_data_title("Import a Picasából".into());
@@ -138,55 +178,30 @@ fn az_ablak_elemei_a_picasapy_kepet_kovetik_1206() -> Result<(), String> {
     });
     let mut hiba = AdatImportAllapot::default();
     hiba.hibaval_leallt("próbahiba");
-    let sor = |y: u32| {
-        [
-            ("cimke", (14, y + 4, 106, 17)),
-            ("mezo", (167, y, 351, 25)),
-            ("mezo-szoveg", (170, y + 3, 156, 19)),
-            ("tallozas", (526, y, 80, 25)),
-        ]
-    };
-    let esetek: [(&str, &AdatImportAllapot, Vec<(&str, Terulet)>); 3] = [
-        (
-            "",
-            &kezdo,
-            [("cimsor", (14, 14, 536, 34))]
-                .into_iter()
-                .chain(sor(56))
-                .collect(),
-        ),
+    let esetek: [Eset<'_>; 3] = [
+        ("", &kezdo, vec![("cimsor", (14, 14, 536, 17))]),
         (
             "-kesz",
             &kesz,
-            sor(39)
-                .into_iter()
-                .chain([
-                    ("eredmeny", (14, 72, 240, 17)),
-                    ("video", (14, 97, 196, 17)),
-                    ("kihagyott", (14, 122, 330, 17)),
-                ])
-                .collect(),
+            vec![
+                ("eredmeny", (14, 72, 240, 17)),
+                ("video", (14, 97, 196, 17)),
+                ("kihagyott", (14, 122, 330, 17)),
+            ],
         ),
-        (
-            "-hiba",
-            &hiba,
-            [("cimsor", (14, 14, 230, 17))]
-                .into_iter()
-                .chain(sor(39))
-                .collect(),
-        ),
+        ("-hiba", &hiba, vec![("cimsor", (14, 14, 230, 17))]),
     ];
     let mut hibak = String::new();
-    for (nev, allapot, teruletek) in esetek {
+    for (nev, allapot, feliratok) in esetek {
         megjelenites::adatimport_feluletet_frissit(&app, allapot);
         let sajat = ablakkep(&ablak)?;
         let ut = picasapy_referencia_fajl(&format!("picasapy-atvetel/picasapy-data{nev}.png"))?;
         let minta = image::open(ut).map_err(|h| h.to_string())?.into_rgb8();
-        let ures = RgbImage::from_pixel(620, 410, image::Rgb([234; 3]));
-        let teljes = [("ablak", (0, 0, 620, 410))];
-        for (elem, terulet) in teruletek.iter().chain(&GOMBOK).chain(&teljes) {
-            let (eltero, osszes) = elteres(&sajat, &minta, *terulet)?;
-            let (x, y, szel, mag) = *terulet;
+        // kétsoros címsornál a mező egy sorral lejjebb áll
+        let mezo_y = if nev.is_empty() { 56 } else { 39 };
+        for (elem, (x, y, szel, mag)) in SOROK {
+            let y = if elem == "mezo-sora" { mezo_y } else { y };
+            let (eltero, osszes) = elteres(&sajat, &minta, (x, y, szel, mag))?;
             let sor = format!(
                 "FELULETHUSEG: atvetel{nev}-{elem} terulet={x},{y},{szel}x{mag} kuszob=64 eltero={eltero}/{osszes}\n"
             );
@@ -196,11 +211,18 @@ fn az_ablak_elemei_a_picasapy_kepet_kovetik_1206() -> Result<(), String> {
             if eltero * 20 > osszes {
                 hibak.push_str(&sor);
             }
-            let (ures_eltero, _) = elteres(&ures, &minta, *terulet)?;
-            assert!(
-                *elem == "ablak" || ures_eltero * 20 > osszes,
-                "{nev}-{elem}: az üres háttér is átmenne, {ures_eltero}/{osszes}"
-            );
+        }
+        let allando = [
+            ("cimke", (14, mezo_y + 4, 106, 17)),
+            ("mezo-szoveg", (170, mezo_y + 3, 156, 19)),
+            ("tallozas", (530, mezo_y + 3, 72, 19)),
+            ("import", (445, 374, 72, 19)),
+            ("ok", (554, 374, 24, 19)),
+        ];
+        for (elem, terulet) in feliratok.into_iter().chain(allando) {
+            if let Err(ok) = felirat_helyen(&sajat, &minta, terulet) {
+                hibak.push_str(&format!("{nev}-{elem}: {ok}\n"));
+            }
         }
     }
     if hibak.is_empty() {
@@ -219,7 +241,7 @@ fn a_hosszu_ut_a_mezoben_marad_es_a_vege_latszik_1206() -> Result<(), String> {
     app.set_picasa_dialog_open(true);
     megjelenites::adatimport_feluletet_frissit(&app, &AdatImportAllapot::default());
     let vege = r"\Google\Picasa2\db3";
-    let mut rajz = |ut: String| {
+    let rajz = |ut: String| {
         app.set_picasa_source_folder(ut.into());
         ablakkep(&ablak)
     };
@@ -228,8 +250,8 @@ fn a_hosszu_ut_a_mezoben_marad_es_a_vege_latszik_1206() -> Result<(), String> {
         "nagyon.hosszu.nev.".repeat(6)
     ))?;
     let masik = rajz(format!(
-        r"D:\Users\{}{vege}",
-        "masik.hosszabb.nev.".repeat(6)
+        r"C:\Users\{}{vege}",
+        "hosszu.nagyon.nev.".repeat(6)
     ))?;
     let ures = rajz(String::new())?;
     // a mezőn kívül, a gombig és a gombon semmi nem változik
