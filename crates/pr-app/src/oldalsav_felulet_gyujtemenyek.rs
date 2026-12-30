@@ -361,10 +361,12 @@ impl OldalsavKezelo {
         let helyi = app.global::<HelyiMenuAllapot>();
         let mappa = helyi.get_mappa_ut().to_string();
         let nev = helyi.get_mappa_kategoria().to_string();
+        // a képtáron kívüli mappa rejtettségét csak a menüben mutatott besorolás tudja
+        let rejtett = self.rejtett_mappa(&mappa) || gyujtemeny_lista::rejtett_besorolas(&nev);
         let allapot = app.global::<GyujtemenyAllapot>();
         allapot.set_hiba("".into());
         match muvelet {
-            MenuMuvelet::Athelyezes(_) if self.rejtett_mappa(&mappa) => rejtett_uzenet(app),
+            MenuMuvelet::Athelyezes(_) if rejtett => rejtett_uzenet(app),
             MenuMuvelet::Athelyezes(kategoria) => {
                 self.szakaszt_kinyit(app, kategoria.as_deref());
                 self.besorolast_kuld(vec![mappa], kategoria, Utana::Semmi);
@@ -383,7 +385,7 @@ impl OldalsavKezelo {
             }
             MenuMuvelet::Torles => self.torlest_kerdez(app, nev),
             MenuMuvelet::Elrejtes => {
-                let uj = match self.rejtett_mappa(&mappa) {
+                let uj = match rejtett {
                     true => MAPPAK_A_LEMEZEN,
                     false => HIDDEN_FOLDERS_CATEGORY,
                 };

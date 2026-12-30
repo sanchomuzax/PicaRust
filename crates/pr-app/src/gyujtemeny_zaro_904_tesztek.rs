@@ -37,14 +37,21 @@ fn lecsendesit(p: &mut Proba) {
     }
 }
 
-#[test]
-fn gyujtemeny_904z_a_nem_listazott_exportcel_ini_besorolasat_pipalja() -> Eredmeny904 {
-    let gyoker = keptar("904z-export-kulso", [Some(UTAZAS), None])?;
-    let gyorstar = TesztGyorstar::uj("904z-export-kulso-adat")?;
+/// Futó program egy képtáron kívüli, nyilvántartott exportcéllal és annak ini-jével.
+struct KulsoCel {
+    proba: Proba,
+    cel: PathBuf,
+    /// A sor közepe, ahol a menü kérhető.
+    pont: (f32, f32),
+    _mappak: [TesztGyorstar; 2],
+}
+
+fn kulso_exportcel(nev: &str, ini: &str) -> Result<KulsoCel, String> {
+    let gyoker = keptar(nev, [Some(UTAZAS), None])?;
+    let gyorstar = TesztGyorstar::uj(&format!("{nev}-adat"))?;
     let cel = gyorstar.0.join("export-cel");
     std::fs::create_dir_all(&cel).map_err(|hiba| hiba.to_string())?;
-    std::fs::write(cel.join(".picasa.ini"), "[Picasa]\r\nP2category=Utazás\r\n")
-        .map_err(|hiba| hiba.to_string())?;
+    std::fs::write(cel.join(".picasa.ini"), ini).map_err(|hiba| hiba.to_string())?;
     let tarolt = cel
         .to_string_lossy()
         .replace('%', "%25")
@@ -63,9 +70,52 @@ fn gyujtemeny_904z_a_nem_listazott_exportcel_ini_besorolasat_pipalja() -> Eredme
     proba.var("a külső exportcél sora", |p| {
         exportaltak(p) == ["export-cel"]
     })?;
+    let pont = (60.0, proba.app.get_mappafejlec_y() - 11.0);
+    Ok(KulsoCel {
+        proba,
+        cel,
+        pont,
+        _mappak: [gyoker, gyorstar],
+    })
+}
+
+/// A képtáron kívüli rejtett mappán a menü felirata és a hatása egyezik.
+#[test]
+fn gyujtemeny_904z_a_rejtett_kulso_exportcel_a_menubol_megjelenitheto() -> Eredmeny904 {
+    let KulsoCel {
+        mut proba,
+        cel,
+        pont,
+        _mappak,
+    } = kulso_exportcel(
+        "904z-export-rejtett",
+        "[Picasa]\r\nP2category=Hidden Folders\r\n",
+    )?;
+    proba.menusorok.borrow_mut().clear();
+    proba.kattint(pont, PointerEventButton::Right);
+    proba.var("a megjelenítés tétele látszik", |p| {
+        p.menusor("Mappa megjelenítése").is_ok()
+    })?;
+    proba.kattint(
+        proba.menusor("Mappa megjelenítése")?,
+        PointerEventButton::Left,
+    );
+    proba.var("a rejtett besorolás eltűnt az ini-ből", |_| {
+        std::fs::read_to_string(cel.join(".picasa.ini"))
+            .is_ok_and(|tartalom| tartalom.contains("P2category=Folders on Disk"))
+    })
+}
+
+#[test]
+fn gyujtemeny_904z_a_nem_listazott_exportcel_ini_besorolasat_pipalja() -> Eredmeny904 {
+    let KulsoCel {
+        mut proba,
+        cel,
+        pont,
+        _mappak,
+    } = kulso_exportcel("904z-export-kulso", UTAZAS)?;
     assert!(!proba.lista().contains(&"export-cel".to_owned()));
 
-    let pont = (60.0, proba.app.get_mappafejlec_y() - 11.0);
     proba.menusorok.borrow_mut().clear();
     proba.kattint(pont, PointerEventButton::Right);
     proba.var("az áthelyezés menü megnyílik", |p| {
