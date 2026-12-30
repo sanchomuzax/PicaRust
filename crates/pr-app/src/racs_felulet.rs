@@ -345,6 +345,7 @@ impl Kezelo {
                     self.valassz_mappat(app, mappa);
                 }
                 FeluletiEsemeny::MappaUtValasztva(ut) => {
+                    self.kereses.borrow_mut().kilepes_gorgetes_nelkul(app);
                     {
                         let mut ok = self.oldalsav_kezelo.borrow_mut();
                         let mut a = self.allapot.borrow_mut();
