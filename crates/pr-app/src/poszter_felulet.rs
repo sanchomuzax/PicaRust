@@ -5,7 +5,7 @@
 //! felület szála nem nyúl a lemezhez.
 
 use crate::beallitas_tar::{self, BeallitasIro};
-use crate::felulet::racs_felulet::FeluletiEsemeny;
+use crate::felulet::racs_felulet::{FeluletiEsemeny, Ujraolvasas};
 use crate::felulet::Kezelo;
 use crate::mappalista_nezet::TaroltErtek;
 use crate::poszter::{self, IDOTULLEPES, NAGYITASOK};
@@ -370,10 +370,10 @@ fn futas_vege(app: &AppWindow, k: &Kozos, lejart: bool, eredmeny: Result<Vec<Pat
 fn ujraolvasast_ker(k: &Kozos, utak: &[PathBuf]) {
     if let Some(mappa) = utak.first().and_then(|ut| ut.parent()) {
         // a fogadó a kezelő; ha már nincs, a kérés sem érdekes
-        let _ = k.felulet_ki.send(FeluletiEsemeny::MappaUjraolvasas {
-            mappa: mappa.to_path_buf(),
-            kepernyofelvetel: false,
-        });
+        let _ = k.felulet_ki.send(FeluletiEsemeny::MappaUjraolvasas(
+            mappa.to_path_buf(),
+            Ujraolvasas::Figyelo,
+        ));
     }
 }
 

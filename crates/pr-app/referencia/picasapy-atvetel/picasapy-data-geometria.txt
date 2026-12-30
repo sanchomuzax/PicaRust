@@ -1,0 +1,57 @@
+font Open Sans 9 pont
+## data 620x410 Import a Picasából
+   picasaImportHeadline 14.00 14.00 592.00 34.00 'Válasszon ki kézzel egy Picasa2-mappát, vagy hagyja üresen a mezőt az automatikusan felismert telepítések használatához.' #1c1b19
+     14.00 60.00 145.00 17.00 'Picasa2-adatmappa' #1c1b19
+    picasaImportSourceFolderField 167.00 56.00 351.00 25.00 '/minta/Google/Picasa2/db3' #000000
+    picasaImportBrowseButton 526.00 56.00 80.00 25.00 'Tallózás…' 
+      530.00 60.00 72.00 17.00 'Tallózás…' #000000
+      label 539.08 60.00 53.84 17.00 'Tallózás…' #000000
+    picasaImportStartButton 441.00 371.00 80.00 25.00 'Importálás' 
+      445.00 375.00 72.00 17.00 'Importálás' #000000
+      label 450.90 375.00 60.20 17.00 'Importálás' #000000
+    picasaImportCloseButton 526.00 371.00 80.00 25.00 'OK' 
+      530.00 375.00 72.00 17.00 'OK' #000000
+      label 557.16 375.00 17.67 17.00 'OK' #000000
+## data-kesz 620x410 Import a Picasából
+   picasaImportHeadline 14.00 14.00 592.00 17.00 'Kész.' #1c1b19
+     14.00 43.00 145.00 17.00 'Picasa2-adatmappa' #1c1b19
+    picasaImportSourceFolderField 167.00 39.00 351.00 25.00 '/minta/Google/Picasa2/db3' #000000
+    picasaImportBrowseButton 526.00 39.00 80.00 25.00 'Tallózás…' 
+      530.00 43.00 72.00 17.00 'Tallózás…' #000000
+      label 539.08 43.00 53.84 17.00 'Tallózás…' #000000
+   picasaImportResult 14.00 72.00 592.00 17.00 '3 mappa frissült: 12 kulcsszó, 4 hely, 2 név.' #1c1b19
+   picasaImportVideoDates 14.00 97.00 592.00 17.00 '1 videó dátuma átvéve a Picasából.' #1c1b19
+   picasaImportSkipped 14.00 122.00 592.00 17.00 '5 fotóhoz nem nyúltunk hozzá, mert azoknál már volt adat.' #1c1b19
+    picasaImportStartButton 441.00 371.00 80.00 25.00 'Importálás' 
+      445.00 375.00 72.00 17.00 'Importálás' #000000
+      label 450.90 375.00 60.20 17.00 'Importálás' #000000
+    picasaImportCloseButton 526.00 371.00 80.00 25.00 'OK' 
+      530.00 375.00 72.00 17.00 'OK' #000000
+      label 557.16 375.00 17.67 17.00 'OK' #000000
+## data-hiba 620x410 Import a Picasából
+   picasaImportHeadline 14.00 14.00 592.00 17.00 'Az átvétel nem fejeződött be: próbahiba' #1c1b19
+     14.00 43.00 145.00 17.00 'Picasa2-adatmappa' #1c1b19
+    picasaImportSourceFolderField 167.00 39.00 351.00 25.00 '/minta/Google/Picasa2/db3' #000000
+    picasaImportBrowseButton 526.00 39.00 80.00 25.00 'Tallózás…' 
+      530.00 43.00 72.00 17.00 'Tallózás…' #000000
+      label 539.08 43.00 53.84 17.00 'Tallózás…' #000000
+    picasaImportStartButton 441.00 371.00 80.00 25.00 'Importálás' 
+      445.00 375.00 72.00 17.00 'Importálás' #000000
+      label 450.90 375.00 60.20 17.00 'Importálás' #000000
+    picasaImportCloseButton 526.00 371.00 80.00 25.00 'OK' 
+      530.00 375.00 72.00 17.00 'OK' #000000
+      label 557.16 375.00 17.67 17.00 'OK' #000000
+## data-fut 620x410 Import a Picasából
+   picasaImportHeadline 14.00 14.00 592.00 17.00 'Nevek, kulcsszavak és helyek átvétele a Picasából…' #1c1b19
+     14.00 43.00 145.00 17.00 'Picasa2-adatmappa' #1c1b19
+    picasaImportSourceFolderField 167.00 39.00 351.00 25.00 '/minta/Google/Picasa2/db3' #000000
+    picasaImportBrowseButton 526.00 39.00 80.00 25.00 'Tallózás…' 
+      530.00 43.00 72.00 17.00 'Tallózás…' #000000
+      label 539.08 43.00 53.84 17.00 'Tallózás…' #000000
+   picasaImportBusyIndicator 290.00 72.00 40.00 40.00 None 
+    picasaImportStartButton 441.00 371.00 80.00 25.00 'Importálás' 
+      445.00 375.00 72.00 17.00 'Importálás' #bebebe
+      label 450.90 375.00 60.20 17.00 'Importálás' #bebebe
+    picasaImportCloseButton 526.00 371.00 80.00 25.00 'Bezárás' 
+      530.00 375.00 72.00 17.00 'Bezárás' #bebebe
+      label 543.98 375.00 44.03 17.00 'Bezárás' #bebebe

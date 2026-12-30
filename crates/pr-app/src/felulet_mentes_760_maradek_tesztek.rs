@@ -7,6 +7,7 @@ use crate::felulet_generalt::ProjektAllapot;
 use crate::mentes_masolat::{
     bekot_mentovel, bekot_valasztoval, masolat_mentese, MentesHiba, MentesOrzo, Mento, Valaszto,
 };
+use std::collections::HashMap;
 use std::sync::{mpsc, Arc, Mutex};
 
 /// A haladásjelző PicasaPy-ban mért helye és mérete az 1000x680-as ablakban.
@@ -227,14 +228,20 @@ fn kepernyofelvetel_kulso_gyoker_projektkent_latszik_es_kattintassal_megnyilik_1
         .alkalmaz_nezet_adat(&pad.proba.app, Vec::new());
     pad.proba.kezelo.gyoker = pad.mappa.clone();
     pad.proba.kezelo.gyorstar = Some(gyorstar.clone());
+    let masik_leirasa = HashMap::from([(pad.mappa.clone(), "Nyaralás".to_owned())]);
+    pad.proba
+        .kezelo
+        .allapot
+        .borrow_mut()
+        .leirasok_beallit(masik_leirasa.clone());
     pad.proba
         .kezelo
         .felulet_ki
         .send(
-            crate::felulet::racs_felulet::FeluletiEsemeny::MappaUjraolvasas {
-                mappa: celmappa.clone(),
-                kepernyofelvetel: true,
-            },
+            crate::felulet::racs_felulet::FeluletiEsemeny::MappaUjraolvasas(
+                celmappa.clone(),
+                crate::felulet::racs_felulet::Ujraolvasas::Kepernyofelvetel,
+            ),
         )
         .map_err(|hiba| hiba.to_string())?;
     let cel = szovegkent(&celmappa)?;
@@ -256,6 +263,11 @@ fn kepernyofelvetel_kulso_gyoker_projektkent_latszik_es_kattintassal_megnyilik_1
             .mappa_index_ut(&cel)
             .is_some()
     })?;
+    assert_eq!(
+        pad.proba.kezelo.allapot.borrow().leirasok(),
+        &masik_leirasa,
+        "a felvétel a többi mappa leírását is lecserélte"
+    );
     for (nev, vart) in [
         ("scanlist.txt", &scanlista),
         ("watchedfolders.txt", &figyelt),

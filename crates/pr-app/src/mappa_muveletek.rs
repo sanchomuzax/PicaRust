@@ -230,8 +230,8 @@ fn figyelt_lista_olvashato(gyorstar: &Path) -> Result<(), String> {
 }
 
 /// A mappát kiveszi a programból: a lemezen a képek érintetlenek. A figyelt mappák közül
-/// kikerül, a bejárási listán kizárt lesz, és sírkövet kap, így a külön figyelt almappája sem
-/// tér vissza a következő frissítéskor (PicasaPy `removeFolder`, #1083). Háttérszálon hívandó.
+/// a külön figyelt almappáival együtt kikerül, a bejárási listán kizárt lesz, és sírkövet kap,
+/// így a részfája nem tér vissza a következő frissítéskor (#1083). Háttérszálon hívandó.
 pub(crate) fn eltavolitas_mentese(
     gyorstar: &Path,
     gyoker: &Path,
@@ -257,11 +257,7 @@ pub(crate) fn eltavolitas_mentese(
 
     figyelt_lista_olvashato(gyorstar)?;
     let regi = figyelt_gyokerek_beolvas(gyorstar, gyoker);
-    let figyelt: Vec<String> = regi
-        .iter()
-        .filter(|ut| feloldott_utvonal(Path::new(ut)) != cel)
-        .cloned()
-        .collect();
+    let figyelt: Vec<String> = regi.iter().filter(|ut| !alatta(ut)).cloned().collect();
 
     let regi_sirkovek = sirko_felvetele(gyorstar, cel_szoveg)?;
     let uj_figyelt = (figyelt != regi).then_some(figyelt.as_slice());

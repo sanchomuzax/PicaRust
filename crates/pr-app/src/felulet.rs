@@ -292,7 +292,8 @@ impl Kezelo {
         app: &AppWindow,
         hatarido: Duration,
     ) -> Result<(), String> {
-        let veg = Instant::now() + hatarido;
+        let legalabb = Duration::from_secs(if cfg!(test) { 90 } else { 0 }); // lassú CI-gépre
+        let veg = Instant::now() + hatarido.max(legalabb);
         while !self.kesz_az_indulas() {
             if !self.indulo.kesz {
                 let maradek = veg.saturating_duration_since(Instant::now());

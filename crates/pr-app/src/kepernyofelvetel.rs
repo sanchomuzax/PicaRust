@@ -13,6 +13,7 @@ use std::time::{Duration, Instant};
 
 use slint::{ComponentHandle, Model, Timer, TimerMode, VecModel};
 
+use crate::felulet::racs_felulet::{FeluletiEsemeny, Ujraolvasas};
 use crate::{AppWindow, HibasavAllapot, MentesiCella};
 
 const KULCS: &str = "Preferences/EnableScreenCap";
@@ -72,10 +73,8 @@ fn szabad_ut(mappa: &Path, cim: &str, ido: &str) -> PathBuf {
     };
     let torzs = format!("{alap} {}", biztonsagos_nev(ido));
     let torzs = torzs.trim();
-    let foglalhato = |ut: &Path| {
-        let ures_kep = std::fs::metadata(ut).is_ok_and(|adat| adat.is_file() && adat.len() == 0);
-        !ut.exists() || ures_kep
-    };
+    // a meglévő fájl akkor is foglalt, ha üres: idegen fájlhoz a program nem nyúl
+    let foglalhato = |ut: &Path| !ut.exists();
     let jelolt = mappa.join(format!("{torzs}.bmp"));
     if foglalhato(&jelolt) && !foglalas_ut(&jelolt).exists() {
         return jelolt;
@@ -131,9 +130,6 @@ fn veglegesit_forras(
     // a külön foglalófájl nem válhat üres BMP-vé, ha a folyamat mentés közben megszakad
     loop {
         let cel_ut = szabad_ut(mappa, cim, ido);
-        if std::fs::metadata(&cel_ut).is_ok_and(|adat| adat.is_file() && adat.len() == 0) {
-            std::fs::remove_file(&cel_ut)?;
-        }
         let foglalas = foglalas_ut(&cel_ut);
         let mut opcio = std::fs::OpenOptions::new();
         match opcio.write(true).create_new(true).open(&foglalas) {
@@ -172,17 +168,12 @@ fn kepek_mappa() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from(o).join("Pictures"))
 }
 
-fn mappa_ujraolvasast_ker(
-    feluleti_ki: &mpsc::Sender<crate::felulet::racs_felulet::FeluletiEsemeny>,
-    mappa: &Path,
-) -> bool {
+fn mappa_ujraolvasast_ker(feluleti_ki: &mpsc::Sender<FeluletiEsemeny>, mappa: &Path) -> bool {
     feluleti_ki
-        .send(
-            crate::felulet::racs_felulet::FeluletiEsemeny::MappaUjraolvasas {
-                mappa: mappa.to_path_buf(),
-                kepernyofelvetel: true,
-            },
-        )
+        .send(FeluletiEsemeny::MappaUjraolvasas(
+            mappa.to_path_buf(),
+            Ujraolvasas::Kepernyofelvetel,
+        ))
         .is_ok()
 }
 
@@ -191,7 +182,7 @@ fn figyelo_sor_feldolgozasa(
     gyorstar: &Path,
     forras_mappa: &Path,
     cel_feloldasa: impl FnOnce() -> (PathBuf, Option<String>),
-    feluleti_ki: &mpsc::Sender<crate::felulet::racs_felulet::FeluletiEsemeny>,
+    feluleti_ki: &mpsc::Sender<FeluletiEsemeny>,
     ertesito_ki: &mpsc::Sender<(PathBuf, &'static str, &'static str)>,
 ) -> bool {
     let mut mezok = sor.split('\t');
@@ -280,9 +271,10 @@ function Rogzit($mappa,$sorszam,$bal,$felso,$jobb,$also) {
 }
 "#;
 
+/// A `[Console]::In` olvasása sorig blokkolna, ezért a nyugta saját folyamolvasón jön (#1017).
 /// A figyelő a bemeneti nyugtáig vagy két másodpercig vár a következő billentyűfigyeléssel.
 const FIGYELO: &str = r#"
-$mappa = $env:PICARUST_MAPPA; $stop=$env:PICARUST_STOP; $sorszam = 0; $szulo = [int]$env:PICARUST_SZULO; $kor = 0; $valasz=[Console]::In.ReadLineAsync()
+$mappa = $env:PICARUST_MAPPA; $stop=$env:PICARUST_STOP; $sorszam = 0; $szulo = [int]$env:PICARUST_SZULO; $kor = 0; $be=New-Object IO.StreamReader([Console]::OpenStandardInput()); $valasz=$be.ReadLineAsync()
 [Console]::Out.WriteLine("KESZEN"); [Console]::Out.Flush()
 while ($true) { if (Test-Path -LiteralPath $stop) { exit }; $kor++; if (($kor % 50) -eq 0 -and -not (Get-Process -Id $szulo -ErrorAction SilentlyContinue)) { exit }
  if ([Kepernyo]::Lent(0x2C) -or [Kepernyo]::Lent(0x2A)) { try {
@@ -298,11 +290,11 @@ while ($true) { if (Test-Path -LiteralPath $stop) { exit }; $kor++; if (($kor % 
    if ($null -ne $jobb -and $jobb -gt $bal -and $also -gt $felso) { $sorszam++
     $nev=Rogzit $mappa $sorszam $bal $felso $jobb $also
     [Console]::Out.WriteLine("MENTVE`t$(Kod $cim)`t$(Kod (Get-Date).ToString('g'))`t$nev"); [Console]::Out.Flush()
-    if ($valasz.Wait(2000)) { if ($null -eq $valasz.Result) { exit }; $valasz=[Console]::In.ReadLineAsync() } }
+    if ($valasz.Wait(2000)) { if ($null -eq $valasz.Result) { exit }; $valasz=$be.ReadLineAsync() } }
   else { [Console]::Out.WriteLine("HIBA`t$(Kod 'Az asztal vagy ablak területe nem olvasható')"); [Console]::Out.Flush()
-   if ($valasz.Wait(2000)) { if ($null -eq $valasz.Result) { exit }; $valasz=[Console]::In.ReadLineAsync() } }
+   if ($valasz.Wait(2000)) { if ($null -eq $valasz.Result) { exit }; $valasz=$be.ReadLineAsync() } }
   } catch { [Console]::Out.WriteLine("HIBA`t$(Kod $_.Exception.Message)"); [Console]::Out.Flush()
-   if ($valasz.Wait(2000)) { if ($null -eq $valasz.Result) { exit }; $valasz=[Console]::In.ReadLineAsync() }
+   if ($valasz.Wait(2000)) { if ($null -eq $valasz.Result) { exit }; $valasz=$be.ReadLineAsync() }
    if (-not (Get-Process -Id $szulo -ErrorAction SilentlyContinue)) { exit } }
   }
  Start-Sleep -Milliseconds 20 }
@@ -529,7 +521,7 @@ fn figyelo_hibakimenet(hibakimenet: &str) -> String {
 /// Nem Windowson és kikapcsolt beállításnál csendben kimarad.
 fn figyelo_indit(
     gyorstar: &Path,
-    feluleti_ki: mpsc::Sender<crate::felulet::racs_felulet::FeluletiEsemeny>,
+    feluleti_ki: mpsc::Sender<FeluletiEsemeny>,
 ) -> Option<(Be, Orzo)> {
     if !cfg!(windows) {
         return None;
@@ -685,7 +677,7 @@ fn cellakat_kot(app: &AppWindow, be: Be) -> Timer {
 pub(crate) fn bekot(
     app: &AppWindow,
     gyorstar: &Path,
-    feluleti_ki: mpsc::Sender<crate::felulet::racs_felulet::FeluletiEsemeny>,
+    feluleti_ki: mpsc::Sender<FeluletiEsemeny>,
 ) -> Option<(Timer, Orzo)> {
     figyelo_indit(gyorstar, feluleti_ki).map(|(be, orzo)| (cellakat_kot(app, be), orzo))
 }

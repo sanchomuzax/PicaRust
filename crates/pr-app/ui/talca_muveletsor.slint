@@ -1,8 +1,9 @@
 // A képtálca kimeneti gombsora (#445) a PicasaPy `TrayActionArea.qml`, `TrayActionCell.qml`,
 // `TrayActionButton.qml` és `TrayActionSeparator.qml` szerint; a számok a futó PicasaPy mérései
 // (`tests/keptalca_muveletsor_picasapy.py`). A cella 55 px széles, a gomb benne 53x36.
-// A PicaRust még nem nyomtat, nem küld, nem ment és nem tölt fel, ezért azok a kimeneti
-// gombok tiltottak; a „További lehetőségek...” gomb működik, az Exportálás (#738) a kiadásban még zárva.
+// A PicaRust még nem nyomtat, nem ment és nem tölt fel, ezért azok a kimeneti gombok
+// tiltottak; az E-mail (#983) és a „További lehetőségek...” gomb működik, az Exportálás
+// (#738) a kiadásban még zárva.
 
 import { Eszkoztipp } from "eszkoztipp.slint";
 import { AthelyezesAllapot } from "athelyezes.slint";
@@ -99,8 +100,10 @@ component KeptalcaGomb inherits Rectangle {
             height: 15px;
             clip: true;
             Text {
-                // a hosszabb szöveg mindkét szélén egyformán lóg ki
-                x: (parent.width - self.preferred-width) / 2;
+                // a hosszabb szöveg mindkét szélén egyformán lóg ki. A teljes méretű felirat
+                // helyét a Qt kerekíti, a Slint lefelé vágja: a fél képpont a Qt helyét adja (#983)
+                x: (parent.width - self.preferred-width) / 2
+                    + (root.felirat-meret == 11px ? 0.5px : 0px);
                 y: 0px;
                 height: parent.height;
                 text: root.felirat;
@@ -201,8 +204,15 @@ export component KeptalcaMuveletsor inherits Rectangle {
         felirat: Kimenet.felirat(sorszam);
         ikon: Kimenet.ikon(sorszam);
         sugo: Kimenet.sugo(sorszam);
-        engedelyezett: sorszam == 2 && AthelyezesAllapot.export-engedelyezett;
-        kattintva => { AthelyezesAllapot.export-kert(); }
+        engedelyezett: sorszam == 1 ? KeptalcaAllapot.level-engedelyezett
+            : sorszam == 2 && AthelyezesAllapot.export-engedelyezett;
+        kattintva => {
+            if (sorszam == 1) {
+                KeptalcaAllapot.level-kert();
+            } else {
+                AthelyezesAllapot.export-kert();
+            }
+        }
     }
 
     // megszűnt szolgáltatás: papírképek rendelése
@@ -339,8 +349,15 @@ export component KeptalcaMenuReteg inherits Rectangle {
                 gomb-szel: 55px;
                 felirat: Kimenet.felirat(sorszam);
                 ikon: Kimenet.ikon(sorszam);
-                engedelyezett: sorszam == 2 && AthelyezesAllapot.export-engedelyezett;
-                kattintva => { AthelyezesAllapot.export-kert(); }
+                engedelyezett: sorszam == 1 ? KeptalcaAllapot.level-engedelyezett
+                    : sorszam == 2 && AthelyezesAllapot.export-engedelyezett;
+                kattintva => {
+                    if (sorszam == 1) {
+                        KeptalcaAllapot.level-kert();
+                    } else {
+                        AthelyezesAllapot.export-kert();
+                    }
+                }
             }
         }
     }

@@ -16,7 +16,7 @@ use crate::picasa_atvetel::{
 };
 use crate::AppWindow;
 
-use super::fajlmuveletek::MentesEredmeny;
+use super::fajlmuveletek::{MentesEredmeny, ELUTASITAS_MAR_FIGYELT, ELUTASITAS_NEM_MAPPA};
 use super::megjelenites::{
     adatimport_feluletet_frissit, frissit_felderitesi_felulet, javaslatokat_frissit,
 };
@@ -59,8 +59,26 @@ pub(super) fn uzenetet_feldolgoz(
             };
             tallozas_kesz(app, allapot, (cel, valasztott, hiba), &hely, ki);
         }
-        Uzenet::MentesKesz { eredmeny } => mentes_kesz(eredmeny, mappak_ujratoltese),
+        Uzenet::MentesKesz { eredmeny } => {
+            if std::mem::take(&mut allapot.borrow_mut().mappaatvetel_fut) {
+                app.set_picasa_import_mappak(mappaatvetel_szovege(&eredmeny).into());
+            }
+            mentes_kesz(eredmeny, mappak_ujratoltese);
+        }
         Uzenet::MentesNemIndult(hiba) => mentes_nem_indult(app, &hiba),
+        Uzenet::AdatImportReszlet(AdatImportReszlet::FigyeltMappak(utak)) => {
+            if utak.is_empty() {
+                app.set_picasa_import_mappak(NINCS_FIGYELT_LISTA.into());
+            } else {
+                allapot.borrow_mut().mappaatvetel_fut = true;
+                inditsd_figyelt_mappak_menteset(
+                    ki.clone(),
+                    fo_gyoker.to_path_buf(),
+                    gyorstar.to_path_buf(),
+                    utak,
+                );
+            }
+        }
         Uzenet::AdatImportReszlet(reszlet) => adat_import_reszlet(allapot, reszlet),
         Uzenet::AdatImportKesz(eredmeny) => {
             adat_import_kesz(app, allapot, eredmeny, mappak_ujratoltese)
@@ -246,11 +264,42 @@ fn tallozas_kesz(
     }
 }
 
+const NINCS_FIGYELT_LISTA: &str = "A Picasa figyelt mappáinak listája nem található.";
+
+/// Az ablak sora arról, mi lett a Picasa figyelt mappáival (#1206).
+fn mappaatvetel_szovege(eredmeny: &Result<MentesEredmeny, String>) -> String {
+    let eredmeny = match eredmeny {
+        Ok(eredmeny) => eredmeny,
+        Err(hiba) => return format!("A figyelt mappákat nem sikerült átvenni: {hiba}"),
+    };
+    let elutasitva = |vart: &str| {
+        eredmeny
+            .elutasitott
+            .iter()
+            .filter(|(_, ok)| *ok == vart)
+            .count()
+    };
+    let mut reszek = Vec::new();
+    for (darab, szoveg) in [
+        (eredmeny.felvett.len(), "figyelt mappa átvéve"),
+        (elutasitva(ELUTASITAS_MAR_FIGYELT), "már a listában volt"),
+        (elutasitva(ELUTASITAS_NEM_MAPPA), "most nem érhető el"),
+    ] {
+        if darab > 0 {
+            reszek.push(format!("{darab} {szoveg}"));
+        }
+    }
+    if reszek.is_empty() {
+        return NINCS_FIGYELT_LISTA.to_string();
+    }
+    format!("Mappák: {}.", reszek.join(", "))
+}
+
 /// A mentés eredménye: a felvett mappák újraolvastatják a képtárat, a többi csak a naplóba kerül.
 fn mentes_kesz(eredmeny: Result<MentesEredmeny, String>, mappak_ujratoltese: &dyn Fn()) {
     match eredmeny {
         Ok(eredmeny) => {
-            if !eredmeny.felvett.is_empty() {
+            if eredmeny.valtozott() {
                 mappak_ujratoltese();
             }
             for (utvonal, ok) in &eredmeny.elutasitott {
@@ -309,6 +358,8 @@ fn adat_import_kesz(
 /// (`picasa_import_controller.py`, `application_startup_qml.py:289`).
 fn adat_import_reszlet(allapot: &Rc<RefCell<Allapot>>, reszlet: AdatImportReszlet) {
     match reszlet {
+        // a mappák felvételét a hívó indítja, mert ahhoz a mentés helye is kell
+        AdatImportReszlet::FigyeltMappak(_) => {}
         AdatImportReszlet::Figyelmeztetes(sor) => (allapot.borrow().szolgaltatasok.naplozo)(&sor),
         AdatImportReszlet::RejtettJelszo(lenyomat) => {
             let zaras = {

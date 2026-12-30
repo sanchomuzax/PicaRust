@@ -285,6 +285,73 @@ fn a_reszben_bukott_beillesztes_megtartja_a_vagolapot() -> Eredmeny {
     Ok(())
 }
 
+/// Nem írható célmappa esetén a kivágott eredeti és a `.picasa.ini` szakasza a helyén marad,
+/// a kivágás megmarad, és újra beilleszthető, amikor a cél már írható.
+#[test]
+fn nem_irhato_celnal_a_kivagas_marad_es_ujra_beillesztheto() -> Eredmeny {
+    fn nem_irhato(_: &Path, _: &Path) -> std::io::Result<()> {
+        Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied))
+    }
+
+    let mut k = kepernyo("988-nem-irhato-cel")?;
+    let eredeti = k.forras.join("a 1.jpg");
+    let cel_fajl = k.cel.join("a 1.jpg");
+    vagolapra(&mut k, "a 1.jpg", true)?;
+
+    let mut muveletek = crate::athelyezes::Muveletek::valodi();
+    muveletek.kot = nem_irhato;
+    muveletek.masol = nem_irhato;
+    k.proba.kezelo.athelyezes.masolas_teszt_muveletek = Some(muveletek);
+
+    let cel = k.cel.clone();
+    mappaba(&mut k, &cel)?;
+    ctrl_billentyu(&mut k, "v");
+    k.var("a beillesztés megerősítése megjelenik", |k| {
+        k.lap() == AthelyezesLap::Megerosites
+    })?;
+    k.valaszol(ATHELYEZES_GOMB);
+    k.var("az összegzés jelzi a hibát", |k| {
+        k.lap() == AthelyezesLap::Osszegzes
+    })?;
+    assert!(eredeti.is_file(), "a kivágott eredeti a helyén marad");
+    assert!(!cel_fajl.exists(), "a célmappába nem került fájl");
+    let forras_ini = fs::read_to_string(k.forras.join(".picasa.ini")).map_err(|e| e.to_string())?;
+    assert!(
+        forras_ini.contains("[a 1.jpg]"),
+        "az ini-szakasz a helyén marad: {forras_ini}"
+    );
+    assert_eq!(vagolap_db(&k), 1, "a kivágás újra beilleszthető marad");
+    // a hibasorok miatt magasabb ablak OK gombja lejjebb van, ezért az Esc zár
+    k.rajzol();
+    k.proba
+        .app
+        .window()
+        .dispatch_event(slint::platform::WindowEvent::KeyPressed {
+            text: slint::platform::Key::Escape.into(),
+        });
+    k.var("az összegzés bezárul", |k| {
+        k.lap() == AthelyezesLap::Nincs
+    })?;
+
+    k.proba.kezelo.athelyezes.masolas_teszt_muveletek = None;
+    illeszd_be(&mut k, true)?;
+    k.var(
+        "az újra beillesztett kép és szakasza a célmappába kerül",
+        |k| {
+            cel_fajl.is_file()
+                && !eredeti.exists()
+                && fs::read_to_string(k.cel.join(".picasa.ini"))
+                    .is_ok_and(|ini| ini.contains("[a 1.jpg]"))
+        },
+    )?;
+    let forras_ini = fs::read_to_string(k.forras.join(".picasa.ini")).map_err(|e| e.to_string())?;
+    assert!(
+        !forras_ini.contains("[a 1.jpg]"),
+        "a szakasz átkerült a célmappába: {forras_ini}"
+    );
+    Ok(())
+}
+
 /// PicasaPy `runPasteBatch` + `_urit_sikeres_beillesztes_utan`: névütközésnél kihagyott fájl
 /// után a köteg hiba nélkül zárul, ezért a saját vágólap kiürül.
 #[test]

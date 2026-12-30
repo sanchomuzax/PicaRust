@@ -11,7 +11,7 @@
 //! több mappánál a kész mappák közül az utolsó a cél.
 
 use crate::felulet::racs_felulet::FeluletiEsemeny;
-use crate::{naplo, AppWindow, HibasavAllapot, HuzasAllapot};
+use crate::{naplo, AppWindow, HibasavAllapot, HuzasAllapot, IdobelyegAllapot};
 use slint::winit_030::{winit, EventResult, WinitWindowAccessor};
 use slint::{ComponentHandle, Model, Timer, TimerMode};
 use std::cell::RefCell;
@@ -287,8 +287,19 @@ pub(crate) fn bekot(
     iro: Option<Rc<crate::beallitas_tar::BeallitasIro>>,
     allapot: Option<Rc<RefCell<crate::racsmodell::Allapot>>>,
 ) -> (Timer, Sender<RendszerHuzas>) {
+    let gyenge = app.as_weak();
     bekot_bekotessel(app, gyoker, gyorstar, felulet_ki, iro, allapot, |ki| {
         app.window().on_winit_window_event(move |_, esemeny| {
+            // a fókuszvesztés törli a szóköz függő hatását (#1018): X11-en a
+            // mesterséges felengedés a Focused(false) előtt érkezik
+            if matches!(esemeny, winit::event::WindowEvent::Focused(false)) {
+                if let Some(app) = gyenge.upgrade() {
+                    app.global::<IdobelyegAllapot>().invoke_szokoz_nullaz();
+                }
+            }
+            if let Some(app) = gyenge.upgrade() {
+                crate::teljes_rajz::ablakesemeny(&app, esemeny);
+            }
             rendszer_esemeny(&ki, esemeny);
             EventResult::Propagate
         });

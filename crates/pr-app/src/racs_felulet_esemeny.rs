@@ -8,6 +8,16 @@ use crate::elrendezes;
 use crate::racsmodell::Allapot;
 use crate::AppWindow;
 
+/// Ki kéri egy mappa újraolvasását.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Ujraolvasas {
+    /// A figyelő olvassa újra (poszter, #929).
+    Figyelo,
+    /// A képernyőfelvétel a saját mappáját a PicasaPy `indexScreenCapture` szerint egyszer
+    /// beolvassa, akkor is, ha a mappa ki van zárva (#1017).
+    Kepernyofelvetel,
+}
+
 pub(crate) enum FeluletiEsemeny {
     /// A mappa törlésének, eltávolításának és bélyegképfrissítésének lépései (#942).
     Mappa(crate::mappa_muveletek::MappaEsemeny),
@@ -131,11 +141,8 @@ pub(crate) enum FeluletiEsemeny {
     RejtettJelszoTorlesKerve,
     RejtettJelszoMegse,
     TulajdonsagokKapcsol,
-    /// Egy célmappa frissítése; a képernyőfelvétel az egyszeri kérésben a kizárást is felülírja.
-    MappaUjraolvasas {
-        mappa: PathBuf,
-        kepernyofelvetel: bool,
-    },
+    /// Egy mappába a program új képeket írt: újra kell olvasni.
+    MappaUjraolvasas(PathBuf, Ujraolvasas),
     /// A képtálca kérése vagy háttérszálának válasza (#967).
     Talca(crate::keptalca::felulet::TalcaEsemeny),
     /// A sérült kép elrejtésének elfogadása vagy elvetése a párbeszédben (#987).

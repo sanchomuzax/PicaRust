@@ -10,7 +10,7 @@ use std::sync::atomic::Ordering;
 use pr_index::kepsorrend::{sorted_album, KepSorrendRekord};
 use slint::ComponentHandle;
 
-use super::super::racs_felulet::FeluletiEsemeny;
+use super::super::racs_felulet::{FeluletiEsemeny, Ujraolvasas};
 use super::super::Kezelo;
 use crate::keptalca::felulet::album as keptalca_album;
 use crate::{naplo, AppWindow, AthelyezesAllapot, HelyiMenuAllapot};
@@ -87,10 +87,10 @@ pub(crate) fn vegrehajt(app: &AppWindow, muvelet: AlbumMuvelet) {
         AlbumMuvelet::IndexkepFrissites => {
             let mappa = crate::felulet::mappa_rendezes_felulet::cel_mappa(app, false);
             if let Some(mappa) = mappa {
-                super::kuld_esemenyt(FeluletiEsemeny::MappaUjraolvasas {
+                super::kuld_esemenyt(FeluletiEsemeny::MappaUjraolvasas(
                     mappa,
-                    kepernyofelvetel: false,
-                });
+                    Ujraolvasas::Figyelo,
+                ));
             }
         }
         AlbumMuvelet::Torles => kerdest_nyit(app, &token),

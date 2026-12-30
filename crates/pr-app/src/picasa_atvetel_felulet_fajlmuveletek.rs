@@ -16,6 +16,15 @@ pub(crate) struct MentesEredmeny {
     pub(super) felvett: Vec<String>,
     /// Az elutasított útvonalak az okkódjukkal (`ELUTASITAS_*`).
     pub(super) elutasitott: Vec<(String, &'static str)>,
+    /// Már figyelt, de eddig rejtett mappa vált láthatóvá: a képtárat újra kell olvasni (#1205).
+    pub(super) lathatova_valt: bool,
+}
+
+impl MentesEredmeny {
+    /// Más mappák látszanak, mint eddig: a képtárat újra kell olvasni.
+    pub(crate) fn valtozott(&self) -> bool {
+        !self.felvett.is_empty() || self.lathatova_valt
+    }
 }
 
 /// Több háttérszál is vehet fel mappát (#1100): zár nélkül az egyik a másik közben felvett
@@ -49,10 +58,21 @@ pub(crate) fn figyelt_mappak_mentese(
     }
     let windows_e = cfg!(windows);
     let (felvett, elutasitott) = uj_figyelt_mappak_szurese(&meglevok, ujak, windows_e);
+    // a kért mappa a már figyeltek közt is lehet rejtett: a saját kizárása feloldódik (#1205)
+    let kert: Vec<String> = elutasitott
+        .iter()
+        .filter(|(_, ok)| *ok == ELUTASITAS_MAR_FIGYELT)
+        .map(|(ut, _)| ut.clone())
+        .chain(felvett.iter().cloned())
+        .collect();
+    // ha nem írható, a mappa rejtve maradna: a felhasználó hibát kap, nem hallgatást (#1206)
+    let lathatova_valt =
+        crate::munkasok::figyelt_gyokerek::sajat_kizaras_feloldasa(gyorstar, &kert)?;
     if felvett.is_empty() {
         return Ok(MentesEredmeny {
             felvett,
             elutasitott,
+            lathatova_valt,
         });
     }
     let mappak = figyelt_mappak_egyesitese(meglevok, &felvett, windows_e);
@@ -78,6 +98,7 @@ pub(crate) fn figyelt_mappak_mentese(
     Ok(MentesEredmeny {
         felvett,
         elutasitott,
+        lathatova_valt,
     })
 }
 
@@ -214,12 +235,32 @@ pub(super) fn mappavalaszto_cime(cel: TallozasiCel) -> &'static str {
 #[cfg(any(windows, test))]
 pub(super) const WINDOWS_KIINDULO_VALTOZO: &str = "PICARUST_KIINDULO";
 
+/// A Windows mai mappaválasztója, a régi, fás ablak helyett (#1206). Ha az nem hozható létre, a
+/// régi ablak nyílik; a választott út UTF-8-ban jön vissza, különben az ékezetek elvesznének.
 #[cfg(any(windows, test))]
 pub(super) fn windows_mappavalaszto_parancs(cim: &str) -> String {
     let cim = cim.replace('\'', "''");
+    let ut = format!("$env:{WINDOWS_KIINDULO_VALTOZO}");
     format!(
-        "Add-Type -AssemblyName System.Windows.Forms; $d=New-Object System.Windows.Forms.FolderBrowserDialog; $d.Description='{cim}'; if($env:{WINDOWS_KIINDULO_VALTOZO}){{$d.SelectedPath=$env:{WINDOWS_KIINDULO_VALTOZO}}}; if($d.ShowDialog() -eq 'OK'){{$d.SelectedPath}}"
+        "{MAPPAVALASZTO_SZKRIPT}\ntry {{ [Console]::Out.Write([PicaRustMappavalaszto]::Valassz('{cim}', {ut})) }} \
+         catch {{ Add-Type -AssemblyName System.Windows.Forms; $d=New-Object System.Windows.Forms.FolderBrowserDialog; \
+         $d.Description='{cim}'; if({ut}){{$d.SelectedPath={ut}}}; \
+         if($d.ShowDialog() -eq 'OK'){{[Console]::Out.Write($d.SelectedPath)}} }}"
     )
+}
+
+#[cfg(any(windows, test))]
+const MAPPAVALASZTO_SZKRIPT: &str = include_str!("mappavalaszto_windows.ps1");
+
+/// Konzolablak nélkül futó PowerShell: az ablakos program mellett nem nyílhat fekete ablak (#1206).
+#[cfg(windows)]
+fn windows_powershell(szkript: &str, kiindulo: &str) -> Result<std::process::Output, String> {
+    let mut parancs = Command::new("powershell.exe");
+    parancs
+        .args(["-NoProfile", "-STA", "-Command", szkript])
+        .env(WINDOWS_KIINDULO_VALTOZO, kiindulo);
+    std::os::windows::process::CommandExt::creation_flags(&mut parancs, 0x0800_0000);
+    parancs.output().map_err(|hiba| hiba.to_string())
 }
 
 pub(crate) fn konyvtarvalaszto(kiindulo: &str, cim: &str) -> Result<Option<PathBuf>, String> {
@@ -227,16 +268,7 @@ pub(crate) fn konyvtarvalaszto(kiindulo: &str, cim: &str) -> Result<Option<PathB
     #[cfg(target_os = "macos")]
     let _ = kiindulo;
     #[cfg(target_os = "windows")]
-    let kimenet = Command::new("powershell.exe")
-        .args([
-            "-NoProfile",
-            "-STA",
-            "-Command",
-            &windows_mappavalaszto_parancs(cim),
-        ])
-        .env(WINDOWS_KIINDULO_VALTOZO, kiindulo)
-        .output()
-        .map_err(|hiba| hiba.to_string())?;
+    let kimenet = windows_powershell(&windows_mappavalaszto_parancs(cim), kiindulo)?;
 
     #[cfg(target_os = "macos")]
     let kimenet = Command::new("osascript")
@@ -278,5 +310,61 @@ fn linux_mappavalaszto(kiindulo: &str, cim: &str) -> Result<std::process::Output
             kdialog.output().map_err(|hiba| hiba.to_string())
         }
         Err(hiba) => Err(hiba.to_string()),
+    }
+}
+
+/// A Picasa valódi adatbázismappája (#1206): a `Picasa2` alatti `db3`, ha a megadott mappában
+/// magában nincs `thumbindex.db`. Más mappa változatlan. Háttérszálon hívandó.
+pub(super) fn db3_mappa(mappa: &Path) -> PathBuf {
+    let bejegyzes = |szulo: &Path, nev: &str| {
+        fs::read_dir(szulo).ok()?.flatten().find(|elem| {
+            elem.file_name()
+                .to_str()
+                .is_some_and(|talalt| talalt.eq_ignore_ascii_case(nev))
+        })
+    };
+    if bejegyzes(mappa, "thumbindex.db").is_some() {
+        return mappa.to_path_buf();
+    }
+    bejegyzes(mappa, "db3")
+        .map(|elem| elem.path())
+        .filter(|ut| ut.is_dir())
+        .unwrap_or_else(|| mappa.to_path_buf())
+}
+
+/// Az átvett adatbázishoz tartozó `Google` mappa: ebből adódnak a Picasa figyelt mappái.
+pub(super) fn google_mappa(db3: &Path) -> Option<&Path> {
+    let picasa2 = if db3
+        .file_name()
+        .is_some_and(|nev| nev.eq_ignore_ascii_case("db3"))
+    {
+        db3.parent()?
+    } else {
+        db3
+    };
+    picasa2.parent()
+}
+
+#[cfg(all(test, windows))]
+mod windows_tesztek {
+    use super::*;
+
+    /// Az új mappaválasztó a valódi Windowson felépül, és az ékezetes kezdőmappát visszaadja
+    /// (#1206). Ablakot nem nyit.
+    #[test]
+    fn a_mappavalaszto_felepul_es_az_ekezetes_utat_visszaadja_1206() -> Result<(), String> {
+        let mappa = std::env::temp_dir().join(format!("Képek őű {}", std::process::id()));
+        fs::create_dir_all(&mappa).map_err(|hiba| hiba.to_string())?;
+        let szkript = format!(
+            "{MAPPAVALASZTO_SZKRIPT}\n[Console]::Out.Write([PicaRustMappavalaszto]::Proba('Próba', $env:{WINDOWS_KIINDULO_VALTOZO}))"
+        );
+        let kimenet = windows_powershell(&szkript, &mappa.to_string_lossy())?;
+        let _ = fs::remove_dir_all(&mappa);
+        let hiba = String::from_utf8_lossy(&kimenet.stderr);
+        assert!(kimenet.status.success(), "{hiba}");
+        let ut = String::from_utf8_lossy(&kimenet.stdout);
+        let vart = mappa.file_name().unwrap_or_default().to_string_lossy();
+        assert!(ut.ends_with(vart.as_ref()), "{ut} ({hiba})");
+        Ok(())
     }
 }
