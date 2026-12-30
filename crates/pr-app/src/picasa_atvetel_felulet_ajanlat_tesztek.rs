@@ -381,6 +381,35 @@ fn a_szimbolikus_link_a_figyelt_gyokerre_mar_figyeltnek_szamit() -> Result<(), S
     Ok(())
 }
 
+/// Ugyanaz a mappa záró perjellel és `file:` alakban is már figyelt, az alatta lévő
+/// mappa viszont külön gyökérként is bekerülhet: az nem ismétlés.
+#[test]
+fn a_zaro_perjel_es_a_fajl_alak_nem_ismetli_a_figyelt_gyokeret() -> Result<(), String> {
+    let minta = TesztPicasa::uj(true)?;
+    let (_, mar_figyelt, alatta, _) = minta.atveteli_mappak()?;
+
+    let eredmeny = figyelt_mappak_mentese(
+        &minta.gyoker.join("keptar"),
+        &minta.gyorstar,
+        &[
+            format!("{mar_figyelt}/"),
+            format!("file://{mar_figyelt}"),
+            alatta.clone(),
+        ],
+    )?;
+
+    assert_eq!(eredmeny.felvett, vec![alatta.clone()]);
+    assert_eq!(
+        eredmeny.elutasitott,
+        vec![
+            (mar_figyelt.clone(), ELUTASITAS_MAR_FIGYELT),
+            (mar_figyelt.clone(), ELUTASITAS_MAR_FIGYELT),
+        ]
+    );
+    assert_eq!(mentett_mappak(&minta.gyorstar)?, vec![mar_figyelt, alatta]);
+    Ok(())
+}
+
 #[test]
 fn a_hibas_utf8_watched_folders_keresesi_hibakent_latszik_az_ajanlatban() -> Result<(), String> {
     let minta = TesztPicasa::uj(true)?;
