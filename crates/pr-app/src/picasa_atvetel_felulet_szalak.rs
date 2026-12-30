@@ -12,7 +12,7 @@ use crate::picasa_atvetel::{
     UtvonalLekepzes, INDULASI_AJANLAT_KULCSA,
 };
 
-use super::fajlmuveletek::{figyelt_mappak_mentese, Fajlrendszer};
+use super::fajlmuveletek::{db3_mappa, figyelt_mappak_mentese, google_mappa, Fajlrendszer};
 use super::{
     AdatImportFuttato, AdatImportReszlet, FelderitesiAdat, MappaValaszto, TallozasiCel, Uzenet,
 };
@@ -247,6 +247,8 @@ pub(super) fn picasa_adatimport_futtatasa(
     if mappak.is_empty() {
         return Ok(None);
     }
+    let mappak: Vec<PathBuf> = mappak.iter().map(|mappa| db3_mappa(mappa)).collect();
+    let figyelt_mappak = picasa_figyelt_mappai(&mappak);
 
     let remapper = if cfg!(windows) {
         pr_index::pmp_thumbindex::PathRemapper::azonos_lekepezes()
@@ -287,6 +289,8 @@ pub(super) fn picasa_adatimport_futtatasa(
     let video = pr_index::pmp_atvetel::videodatumok_atvetele(&rekordok, index_fajl);
     osszead_szamlalot(&mut eredmeny.videodatum, video.videodatum)?;
     osszead_szamlalot(&mut eredmeny.videodatum_hiba, video.videodatum_hiba)?;
+    // csak ép adatbázis után: a hibás átvétel semmit nem módosít (#1206)
+    atad(AdatImportReszlet::FigyeltMappak(figyelt_mappak));
     Ok(Some(eredmeny))
 }
 
@@ -298,6 +302,37 @@ fn osszead_szamlalot(cel: &mut usize, ertek: u64) -> Result<(), String> {
     Ok(())
 }
 
+/// A felismert adatmappa a `db3` almappájával, ha az adatbázis abban van (#1206).
+fn db3_utvonal(ut: &str) -> String {
+    db3_mappa(Path::new(ut)).to_string_lossy().into_owned()
+}
+
+/// Az átvett adatbázisok melletti `Picasa2Albums` figyelt mappái. Olvashatatlan listánál a hiba
+/// a naplóba kerül, az adatátvétel folytatódik.
+fn picasa_figyelt_mappai(db3_mappak: &[PathBuf]) -> Vec<String> {
+    let kornyezet = KeresesiKornyezet {
+        kezi_jeloltek: db3_mappak
+            .iter()
+            .filter_map(|db3| google_mappa(db3))
+            .map(|ut| ut.to_string_lossy().into_owned())
+            .collect(),
+        ..KeresesiKornyezet::default()
+    };
+    let telepitesek = crate::picasa_atvetel::felderit_telepiteseket(&Fajlrendszer, &kornyezet);
+    crate::picasa_atvetel::watched_folders_javaslatok(
+        &Fajlrendszer,
+        &telepitesek,
+        UtvonalLekepzes::Alapertelmezett,
+    )
+    .unwrap_or_else(|hiba| {
+        naplo(&format!("a Picasa figyelt mappái nem olvashatók: {hiba}"));
+        Vec::new()
+    })
+    .into_iter()
+    .map(|mappa| mappa.utvonal)
+    .collect()
+}
+
 /// A PicasaPy `detectedDataFolder()` megfelelője: csak a telepítéseket kérdezi, javaslatot nem tölt.
 pub(super) fn inditsd_adatmappa_felismerest(ki: Sender<Uzenet>, kornyezet: KeresesiKornyezet) {
     let hibaki = ki.clone();
@@ -306,7 +341,8 @@ pub(super) fn inditsd_adatmappa_felismerest(ki: Sender<Uzenet>, kornyezet: Keres
         .spawn(move || {
             let telepitesek =
                 crate::picasa_atvetel::felderit_telepiteseket(&Fajlrendszer, &kornyezet);
-            let mappa = PicasaAtvetel::elso_picasa2_adatmappa(&telepitesek);
+            let mappa =
+                PicasaAtvetel::elso_picasa2_adatmappa(&telepitesek).map(|ut| db3_utvonal(&ut));
             let _ = ki.send(Uzenet::AdatMappaFelismerve(mappa));
         });
     if let Err(hiba) = inditas {
@@ -323,7 +359,10 @@ pub(super) fn felderites(
     lekepzes: UtvonalLekepzes,
 ) -> Result<FelderitesiAdat, String> {
     let forras = Fajlrendszer;
-    let telepitesek = crate::picasa_atvetel::felderit_telepiteseket(&forras, kornyezet);
+    let mut telepitesek = crate::picasa_atvetel::felderit_telepiteseket(&forras, kornyezet);
+    for telepites in &mut telepitesek {
+        telepites.picasa2_mappa = telepites.picasa2_mappa.as_deref().map(db3_utvonal);
+    }
     let javaslatok =
         crate::picasa_atvetel::watched_folders_javaslatok(&forras, &telepitesek, lekepzes)?;
     Ok(FelderitesiAdat {
