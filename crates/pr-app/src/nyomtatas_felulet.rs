@@ -32,7 +32,7 @@ struct Kozos {
     valaszto: PdfValaszto,
 }
 
-/// A 50 ms-os poller életben tartja a kéréseket, és a háttéreredményt a Slint szálára hozza.
+/// A 50 ms-os időzített lekérdezés életben tartja a kéréseket, és a háttéreredményt a Slint szálára hozza.
 pub(crate) struct Orzo {
     _idozito: slint::Timer,
 }
