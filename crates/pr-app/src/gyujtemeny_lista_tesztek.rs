@@ -130,7 +130,7 @@ fn gyujtemeny_904_az_atnevezes_helyben_marad_a_torles_kiveszi() {
 fn gyujtemeny_904_a_bezaras_a_csukottsagtol_fuggetlenul_valthato() {
     let zart = bezart_beallit(&lista(&["Alfa", "Béta"]), "alfa", true);
     assert!(zart[0].bezart && !zart[0].csukott && !zart[1].bezart);
-    assert!(atnevez(&zart, "Alfa", "Gamma")[0].bezart);
+    assert!(!atnevez(&zart, "Alfa", "Gamma")[0].bezart);
     assert!(csukott_beallit(&zart, "Alfa", true)[0].bezart);
     assert!(!bezart_beallit(&zart, "Alfa", false)[0].bezart);
 }

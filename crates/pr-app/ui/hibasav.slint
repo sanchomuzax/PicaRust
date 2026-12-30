@@ -226,6 +226,35 @@ component MentesiErtesito inherits Rectangle {
     }
 }
 
+component HibasavBezaras inherits Rectangle {
+    height: 29px;
+    border-width: 1px;
+    border-color: #bbbbbb;
+    border-radius: 2px;
+    background: @linear-gradient(180deg, #f9f9f9 0%, #d0d0d0 100%);
+
+    Text {
+        x: 2px;
+        y: 4px;
+        width: parent.width - 2px;
+        height: parent.height;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        text: "Bezárás";
+        color: #1c1b19;
+        font-size: 12px;
+    }
+
+    TouchArea {
+        pointer-event(esemeny) => {
+            if (esemeny.button == PointerEventButton.left
+                && esemeny.kind == PointerEventKind.down) {
+                HibasavAllapot.szoveg = "";
+            }
+        }
+    }
+}
+
 component HibaPanel inherits Rectangle {
     in property <length> ablak-szelesseg;
 
@@ -233,7 +262,7 @@ component HibaPanel inherits Rectangle {
     y: MenuAllapot.magassag + 35px + 8px;
     x: max(0px, (root.ablak-szelesseg - self.width) / 2);
     width: sor.preferred-width + 16px;
-    height: sor.preferred-height + 12px;
+    height: max(46px, sor.preferred-height + 12px);
     background: HibasavAllapot.szoveg == HibasavAllapot.ertesites-szoveg ? #b7791f : #c0392b;
     border-radius: 4px;
 
@@ -252,21 +281,14 @@ component HibaPanel inherits Rectangle {
             color: transparent;
             font-size: 12px;
         }
-        FejlecGomb {
+        HibasavBezaras {
             width: 65px;
-            height: 29px;
-            felirat: "Bezárás";
-            felirat-eltolas: 1px;
-            interaktiv: true;
-            lenyomva => {
-                HibasavAllapot.szoveg = "";
-            }
         }
     }
 
     // a Slint a sorközepre igazított szöveget 1 px-lel feljebb rajzolja, mint a Qt (#930)
     Text {
-        x: sor.x + meret.x;
+        x: sor.x + meret.x + 1px;
         y: sor.y + meret.y + 1px;
         width: meret.width;
         height: meret.height;

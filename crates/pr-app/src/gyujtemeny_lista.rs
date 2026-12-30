@@ -179,8 +179,8 @@ pub(crate) fn atnevez(lista: &[Gyujtemeny], regi: &str, uj: &str) -> Vec<Gyujtem
             true => Gyujtemeny {
                 nev: uj.to_owned(),
                 csukott: false,
+                bezart: false,
                 talalt: false,
-                ..gy.clone()
             },
             false => gy.clone(),
         })

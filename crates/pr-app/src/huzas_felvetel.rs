@@ -289,6 +289,15 @@ pub(crate) fn bekot(
     let gyenge = app.as_weak();
     bekot_bekotessel(app, gyoker, gyorstar, felulet_ki, iro, allapot, |ki| {
         app.window().on_winit_window_event(move |_, esemeny| {
+            if matches!(
+                esemeny,
+                winit::event::WindowEvent::MouseInput { .. }
+                    | winit::event::WindowEvent::MouseWheel { .. }
+                    | winit::event::WindowEvent::Touch(..)
+                    | winit::event::WindowEvent::KeyboardInput { .. }
+            ) {
+                let _ = crate::helyimenu_felulet::kulso_menu_kattintas_tortent();
+            }
             // a fókuszvesztés törli a szóköz függő hatását (#1018): X11-en a
             // mesterséges felengedés a Focused(false) előtt érkezik
             if matches!(esemeny, winit::event::WindowEvent::Focused(false)) {

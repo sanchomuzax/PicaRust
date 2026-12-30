@@ -6,6 +6,12 @@ const EGY: &str = "[Picasa]\r\nP2category=Egy\r\n";
 const KETTO: &str = "[Picasa]\r\nP2category=Kettő\r\n";
 const UTAZAS: &str = "[Picasa]\r\nP2category=Utazás\r\n";
 
+fn albumos_kep(kategoria: &str) -> String {
+    format!(
+        "[Picasa]\r\nP2category={kategoria}\r\n[.album:alb1]\r\nname=Nyár\r\ntoken=alb1\r\n[kep.jpg]\r\nalbums=alb1\r\n"
+    )
+}
+
 fn exportaltak(p: &Proba) -> Vec<String> {
     p.app
         .global::<ProjektAllapot>()
@@ -37,11 +43,8 @@ fn gyujtemeny_904z_a_nem_listazott_exportcel_ini_besorolasat_pipalja() -> Eredme
     let gyorstar = TesztGyorstar::uj("904z-export-kulso-adat")?;
     let cel = gyorstar.0.join("export-cel");
     std::fs::create_dir_all(&cel).map_err(|hiba| hiba.to_string())?;
-    std::fs::write(
-        cel.join(".picasa.ini"),
-        "[Picasa]\r\nP2category=Utazás\r\n",
-    )
-    .map_err(|hiba| hiba.to_string())?;
+    std::fs::write(cel.join(".picasa.ini"), "[Picasa]\r\nP2category=Utazás\r\n")
+        .map_err(|hiba| hiba.to_string())?;
     let tarolt = cel
         .to_string_lossy()
         .replace('%', "%25")
@@ -57,7 +60,9 @@ fn gyujtemeny_904z_a_nem_listazott_exportcel_ini_besorolasat_pipalja() -> Eredme
         )],
     )?;
     let mut proba = Proba::indit(&gyoker.0, &gyorstar.0)?;
-    proba.var("a külső exportcél sora", |p| exportaltak(p) == ["export-cel"])?;
+    proba.var("a külső exportcél sora", |p| {
+        exportaltak(p) == ["export-cel"]
+    })?;
     assert!(!proba.lista().contains(&"export-cel".to_owned()));
 
     let pont = (60.0, proba.app.get_mappafejlec_y() - 11.0);
@@ -66,7 +71,10 @@ fn gyujtemeny_904z_a_nem_listazott_exportcel_ini_besorolasat_pipalja() -> Eredme
     proba.var("az áthelyezés menü megnyílik", |p| {
         p.menusor("Áthelyezés gyűjteménybe").is_ok()
     })?;
-    proba.kattint(proba.menusor("Áthelyezés gyűjteménybe")?, PointerEventButton::Left);
+    proba.kattint(
+        proba.menusor("Áthelyezés gyűjteménybe")?,
+        PointerEventButton::Left,
+    );
     lecsendesit(&mut proba);
     let kep = proba.kep();
     let utazas = pipa_kepppontok(&kep, proba.menusor("Utazás")?);
@@ -76,18 +84,27 @@ fn gyujtemeny_904z_a_nem_listazott_exportcel_ini_besorolasat_pipalja() -> Eredme
 
     proba.billentyu(Key::Escape.into());
     proba.billentyu(Key::Escape.into());
-    std::fs::write(cel.join(".picasa.ini"), "[Picasa]\r\nP2category=Other Stuff\r\n")
-        .map_err(|hiba| hiba.to_string())?;
+    std::fs::write(
+        cel.join(".picasa.ini"),
+        "[Picasa]\r\nP2category=Other Stuff\r\n",
+    )
+    .map_err(|hiba| hiba.to_string())?;
     proba.menusorok.borrow_mut().clear();
     proba.kattint(pont, PointerEventButton::Right);
     proba.var("a frissen olvasott menü megnyílik", |p| {
         p.menusor("Áthelyezés gyűjteménybe").is_ok()
     })?;
-    proba.kattint(proba.menusor("Áthelyezés gyűjteménybe")?, PointerEventButton::Left);
+    proba.kattint(
+        proba.menusor("Áthelyezés gyűjteménybe")?,
+        PointerEventButton::Left,
+    );
     lecsendesit(&mut proba);
     let kep = proba.kep();
     let egyebek = pipa_kepppontok(&kep, proba.menusor("Egyebek")?);
-    assert!(egyebek >= 20, "a friss külső besorolás pipája hiányzik: {egyebek}");
+    assert!(
+        egyebek >= 20,
+        "a friss külső besorolás pipája hiányzik: {egyebek}"
+    );
 
     proba.kattint(proba.menusor("Mappák")?, PointerEventButton::Left);
     let cel_ini = cel.clone();
@@ -119,20 +136,14 @@ fn gyujtemeny_904z_atnevezes_utan_a_szakasz_kibontva_jelenik_meg() -> Eredmeny90
     proba.gepel(" utazás");
     proba.billentyu(Key::Return.into());
     proba.var("az átnevezett szakasz nyitva", |p| {
-        p.gyujtemenyek() == [
-            "#Egy utazás (1)",
-            "  2025-tel",
-            "#Kettő (1)",
-            "  2026-nyar",
-        ]
+        p.gyujtemenyek() == ["#Egy utazás (1)", "  2025-tel", "#Kettő (1)", "  2026-nyar"]
     })
 }
 
 #[test]
 fn gyujtemeny_904z_az_utolso_lathato_albumkep_bezarasakor_kerdez() -> Eredmeny904 {
-    let elso = format!(
-        "{EGY}[.album:alb1]\r\nname=Nyár\r\ntoken=alb1\r\n[kep.jpg]\r\nalbums=alb1\r\n"
-    );
+    let elso =
+        format!("{EGY}[.album:alb1]\r\nname=Nyár\r\ntoken=alb1\r\n[kep.jpg]\r\nalbums=alb1\r\n");
     let gyoker = keptar("904z-album-zaras", [Some(&elso), Some(KETTO)])?;
     let gyorstar = TesztGyorstar::uj("904z-album-zaras-adat")?;
     let mut proba = Proba::indit(&gyoker.0, &gyorstar.0)?;
@@ -172,11 +183,108 @@ fn gyujtemeny_904z_az_utolso_lathato_keresesi_kep_bezarasakor_kerdez() -> Eredme
             fotok,
         }
     });
-    proba.kezelo.kereses.borrow_mut().mappak_valtoztak(mappak.into());
+    proba
+        .kezelo
+        .kereses
+        .borrow_mut()
+        .mappak_valtoztak(mappak.into());
     proba.kezelo.keress(&proba.app, "egyedi");
-    proba.var("a keresés egy képe", |p| p.lathato() == 1)?;
+    proba
+        .var("a keresés egy képe", |p| p.lathato() == 1)
+        .map_err(|hiba| {
+            let keresoszoveg = proba
+                .app
+                .global::<crate::felulet_generalt::KeresoAllapot>()
+                .get_szoveg()
+                .to_string();
+            let allapot = proba.kezelo.allapot.borrow();
+            let lathato_fajlok: Vec<_> = allapot
+                .fotok
+                .iter()
+                .enumerate()
+                .filter(|(id, _)| allapot.foto_helye(*id).is_some())
+                .filter_map(|(_, foto)| foto.ut.file_name().map(|nev| nev.to_string_lossy()))
+                .map(|nev| nev.into_owned())
+                .collect();
+            format!(
+                "{hiba}; lathato={}; keresoszoveg={keresoszoveg:?}; racsfajlok={lathato_fajlok:?}; sorok={:?}",
+                allapot.lathato_db(),
+                proba.sorok()
+            )
+        })?;
     proba.jelzore_kattint("Egy")?;
     assert_eq!(proba.parbeszed(), GyujtemenyParbeszedFajta::Bezaras);
     assert!(!proba.bezart("Egy"));
+    Ok(())
+}
+
+#[test]
+fn gyujtemeny_904z_album_nezetben_a_masik_gyujtemeny_kepe_lathato_marad() -> Eredmeny904 {
+    let egy = albumos_kep("Egy");
+    let ketto = albumos_kep("Kettő");
+    let gyoker = keptar("904z-album-masik-lathato", [Some(&egy), Some(&ketto)])?;
+    let gyorstar = TesztGyorstar::uj("904z-album-masik-lathato-adat")?;
+    let mut proba = Proba::indit(&gyoker.0, &gyorstar.0)?;
+    proba.app.invoke_album_valasztva("alb1".into());
+    proba.var("az album mindkét képe", |p| p.lathato() == 2)?;
+
+    proba.jelzore_kattint("Egy")?;
+    assert_eq!(proba.parbeszed(), GyujtemenyParbeszedFajta::Nincs);
+    assert!(proba.bezart("Egy"));
+    assert_eq!(proba.lathato(), 1);
+    Ok(())
+}
+
+#[test]
+fn gyujtemeny_904z_keresesben_a_masik_gyujtemeny_kepe_lathato_marad() -> Eredmeny904 {
+    let gyoker = keptar("904z-kereses-masik-lathato", [Some(EGY), Some(KETTO)])?;
+    for mappa in ["2025-tel", "2026-nyar"] {
+        let ut = gyoker.0.join(mappa).join("egyedi-talalat.png");
+        RgbImage::from_pixel(32, 24, Rgb([120, 160, 210]))
+            .save(ut)
+            .map_err(|hiba| hiba.to_string())?;
+    }
+    let gyorstar = TesztGyorstar::uj("904z-kereses-masik-lathato-adat")?;
+    let mut proba = Proba::indit(&gyoker.0, &gyorstar.0)?;
+    proba.var("a képtár beolvasása", |p| p.lathato() == 4)?;
+    proba.kezelo.inditsd_a_keresot(&proba.app, &gyorstar.0);
+    let mappak = ["2025-tel", "2026-nyar"].map(|nev| {
+        let ut = gyoker.0.join(nev);
+        let fotok = proba
+            .kezelo
+            .allapot
+            .borrow()
+            .fotok
+            .iter()
+            .filter(|foto| foto.ut.parent() == Some(ut.as_path()))
+            .cloned()
+            .collect();
+        crate::munkasok::Mappa {
+            ut,
+            nev: nev.to_owned(),
+            fotok,
+        }
+    });
+    proba
+        .kezelo
+        .kereses
+        .borrow_mut()
+        .mappak_valtoztak(mappak.into());
+    proba.kezelo.keress(&proba.app, "egyedi");
+    proba
+        .var("a keresés mindkét képe", |p| p.lathato() == 2)
+        .map_err(|hiba| {
+            let szoveg = proba
+                .app
+                .global::<crate::felulet_generalt::KeresoAllapot>()
+                .get_szoveg()
+                .to_string();
+            format!("{hiba}; keresoszoveg={szoveg:?}; sorok={:?}", proba.sorok())
+        })?;
+
+    proba.jelzore_kattint("Egy")?;
+    assert_eq!(proba.parbeszed(), GyujtemenyParbeszedFajta::Nincs);
+    assert!(proba.bezart("Egy"));
+    assert_eq!(proba.lathato(), 1);
     Ok(())
 }
