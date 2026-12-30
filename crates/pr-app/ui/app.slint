@@ -375,7 +375,7 @@ export component AppWindow inherits Window {
             if ((ImportalasAllapot.foablak-bezaras-kerdes || ImportalasAllapot.bezaras-elotti-kerdes) && ImportalasAllapot.billentyu(event.text, true, event.repeat)) { return accept; }
             if (IdobelyegAllapot.nyitva) { IdobelyegAllapot.kulso-shift = event.modifiers.shift; IdobelyegAllapot.kulso-billentyu(event.text, event.repeat); return accept; } // a háttéresemény elvitte a fókuszt (#912)
             if (KeresoAllapot.opciok-nyitva && event.text == Key.Escape) { KeresoAllapot.opciok-nyitva = false; return accept; } // a mezőben az Esc a mezőé, ide nem jut
-            if (EffektusVagolapAllapot.nyitva) { if (event.text == Key.Escape || event.text == Key.Return) { EffektusVagolapAllapot.nyitva = false; } return accept; } // modális (#943)
+            if (EffektusVagolapAllapot.nyitva) { if (event.text == Key.Escape || event.text == Key.Space) { EffektusVagolapAllapot.nyitva = false; } return accept; } // modális, az Enter nem zárja (futó PicasaPy, #943)
             // a Beállítások modális: az Esc és az Enter zárja (PicasaPy, #874)
             if (BeallitasokAllapot.nyitva) { BeallitasokAllapot.billentyu(event.text, event.modifiers.shift); return accept; } if (PoszterAllapot.nyitva || PoszterAllapot.eredmeny-nyitva) { PoszterAllapot.billentyu(event.text, event.modifiers.shift); return accept; } // Poszter (#929)
             // a Duplikátum-kereső alkalmazás-modális, az Esc sem zárja (PicasaPy, #630)
