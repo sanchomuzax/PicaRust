@@ -1,5 +1,7 @@
 ﻿# A lekicsinyített és visszaállított ablak teljes kirajzolása a kész programon (#1215): a
 # visszaállítás utáni képernyőkép egyezzen az előtte készülttel, sima és teljes méretű ablaknál is.
+# Van gép, amelyen a Windows a lekicsinyített ablak képét eldobja, van, amelyen megtartja; ezért a
+# próba maga törli az ablak kitett képét a lekicsinyítés előtt.
 param(
   [Parameter(Mandatory)][string]$Exe,
   [Parameter(Mandatory)][string]$Cel
@@ -15,6 +17,14 @@ public static class AblakProba
     [DllImport("user32.dll")]
     public static extern bool ShowWindow(IntPtr ablak, int mod);
     [DllImport("user32.dll")]
+    static extern bool SetWindowPos(IntPtr ablak, IntPtr mogott, int x, int y, int szel, int mag, uint jel);
+    [DllImport("user32.dll")]
+    static extern IntPtr GetDC(IntPtr ablak);
+    [DllImport("user32.dll")]
+    static extern int ReleaseDC(IntPtr ablak, IntPtr vaszon);
+    [DllImport("gdi32.dll")]
+    static extern bool PatBlt(IntPtr vaszon, int x, int y, int szel, int mag, uint mod);
+    [DllImport("user32.dll")]
     public static extern bool SetForegroundWindow(IntPtr ablak);
     [DllImport("user32.dll")]
     public static extern bool SetCursorPos(int x, int y);
@@ -23,6 +33,17 @@ public static class AblakProba
 
     [StructLayout(LayoutKind.Sequential)]
     public struct Negyszog { public int Bal, Felso, Jobb, Also; }
+
+    // Minden más ablak fölé, helyben és méretben változatlanul.
+    public static void Legfelulre(IntPtr ablak) { SetWindowPos(ablak, new IntPtr(-1), 0, 0, 0, 0, 0x0013); }
+
+    // Az ablak kitett képe feketére törölve, a program tudta nélkül.
+    public static void KepetTorol(IntPtr ablak)
+    {
+        IntPtr vaszon = GetDC(ablak);
+        PatBlt(vaszon, 0, 0, 8000, 8000, 0x00000042);
+        ReleaseDC(ablak, vaszon);
+    }
 }
 '@
 
@@ -88,8 +109,13 @@ try {
   foreach ($allapot in @(@('sima', 9), @('teljes', 3))) {
     [void][AblakProba]::ShowWindow($ablak, $allapot[1])
     [void][AblakProba]::SetForegroundWindow($ablak)
+    [AblakProba]::Legfelulre($ablak)
     Start-Sleep -Seconds 3
     $elotte = Ablakkep $ablak
+    [AblakProba]::KepetTorol($ablak)
+    Start-Sleep -Milliseconds 300
+    $torolve = Ablakkep $ablak
+    if ((Elteres $elotte $torolve) -lt 0.5) { throw 'A próba nem tudta törölni az ablak képét.' }
     [void][AblakProba]::ShowWindow($ablak, 6)
     Start-Sleep -Seconds 3
     [void][AblakProba]::ShowWindow($ablak, 9)
