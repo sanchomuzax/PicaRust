@@ -4,7 +4,7 @@
 //! egész képterületen a kijelölt felet mozgatja a határig, a másik kép nem mozdul.
 
 use super::*;
-use crate::felulet_generalt::{GyorsNezoAllapot, NezoNagyitasAllapot};
+use crate::felulet_generalt::{FigyelmeztetoAllapot, GyorsNezoAllapot, NezoNagyitasAllapot};
 use slint::platform::{Key, PointerEventButton, WindowEvent};
 use slint::{ComponentHandle, LogicalPosition, SharedString};
 
@@ -92,6 +92,19 @@ impl Pad {
             "{eset}: az eltolás {x}, {y}, a PicasaPy-ban {vart:?}"
         );
         assert!(!self.ketkep().get_jobb_fokusz(), "{eset}: nem vált félt");
+    }
+
+    /// A jelvény sötétszürke képpontjai a jobb fél fölötti sávban (#1162).
+    fn jelveny_pixelek(&mut self) -> usize {
+        self.proba
+            .rajzol()
+            .enumerate_pixels()
+            .filter(|(x, y, pixel)| {
+                (600..1000).contains(x)
+                    && (40..220).contains(y)
+                    && **pixel == image::Rgb([102, 102, 102])
+            })
+            .count()
     }
 
     fn kivagas(&mut self, x: u32, y: u32) -> image::RgbImage {
@@ -393,4 +406,99 @@ fn eltero_meretu_nagy_kepnel_a_valtas_az_eltolast_a_hatarra_vagja_1037() -> Resu
         assert_eq!(pad.eltolas(), (154.0, 488.0), "függőleges váltás");
         Ok(())
     })
+}
+
+#[test]
+fn a_jelveny_a_kep_hatarra_vagott_eltolasat_koveti_1162() -> Result<(), String> {
+    // képváltáskor, amíg az új kép mérete ismeretlen, és olvashatatlan képnél is a
+    // jelvény a kép határra vágott eltolásával kerül a helyére, nem a tárolt, nagyobb
+    // eltolással: az utóbbi mellett a jelvény nem áll a jobb fél fölötti sávban (#1162)
+    for olvashatatlan in [false, true] {
+        let nev = if olvashatatlan {
+            "1162-olvashatatlan"
+        } else {
+            "1162-ismeretlen-meret"
+        };
+        let keptar = Keptar::uj(nev)?;
+        image::RgbImage::from_pixel(1600, 1200, image::Rgb([70, 110, 160]))
+            .save(keptar.album.join("kep-0.jpg"))
+            .map_err(|hiba| hiba.to_string())?;
+        if olvashatatlan {
+            std::fs::write(keptar.album.join("kep-1.jpg"), b"nem kep")
+                .map_err(|hiba| hiba.to_string())?;
+        } else {
+            image::RgbImage::from_pixel(1000, 1400, image::Rgb([160, 110, 70]))
+                .save(keptar.album.join("kep-1.jpg"))
+                .map_err(|hiba| hiba.to_string())?;
+        }
+        keptar.futtat(move |mut pad| {
+            let _nagyito = pad.nagyito();
+            if olvashatatlan {
+                // a sérült kép üzenete a nézőnél később is feljöhet, és elnyelné a kattintást
+                pad.proba.varj("a sérült kép üzenete", |proba| {
+                    proba.app.global::<FigyelmeztetoAllapot>().get_ablak() == 5
+                })?;
+                pad.proba.app.global::<FigyelmeztetoAllapot>().set_ablak(0);
+            }
+            pad.kattint(AB);
+            if olvashatatlan {
+                // a másik fél képe olvashatatlan, ezért üres marad
+                pad.proba.varj("a bal kép kijelölve", |proba| {
+                    proba.app.global::<KetkepAllapot>().get_nezet() == 1
+                        && proba.kezelo.allapot.borrow().nezett == Some(0)
+                        && proba.app.get_szerkeszto_allapot().szerkesztheto
+                })?;
+            } else {
+                pad.varj_allasra(1, false, 0)?;
+            }
+            pad.nagyit(0.5, (1600.0, 1200.0))?;
+            for lepes in 1..=3_u8 {
+                let lepes = f32::from(lepes);
+                pad.huz_es_mer(
+                    JOBB_KEP,
+                    (160.0, 100.0),
+                    (160.0 * lepes, 100.0 * lepes),
+                    "nagy kép",
+                );
+            }
+
+            // valódi kattintással vált a jobb félre: az új kép mérete még ismeretlen,
+            // a tárolt eltolás marad, a jelvény mégis a jobb fél fölött áll
+            pad.kattint(JOBB_KEP);
+            assert_eq!(
+                pad.proba.app.global::<GyorsNezoAllapot>().get_fajl_szel(),
+                0,
+                "olvashatatlan: {olvashatatlan}, a méret még ismeretlen"
+            );
+            assert_eq!(pad.eltolas(), (480.0, 300.0), "a tárolt eltolás marad");
+            assert!(
+                pad.jelveny_pixelek() > 1000,
+                "olvashatatlan: {olvashatatlan}, a jelvény a jobb fél fölött"
+            );
+
+            if olvashatatlan {
+                // a sikertelen betöltés válasza is megérkezett: a jelvény és a tárolt eltolás
+                // ezután is változatlan
+                pad.proba.varj("az olvashatatlan kép hibája", |proba| {
+                    proba.kezelo.allapot.borrow().nezett == Some(1)
+                        && proba.app.global::<KetkepAllapot>().get_jobb_fokusz()
+                        && crate::nezo_felirat::nagy_kep_elmaradt_e()
+                })?;
+                pad.proba.varj("egy ütem", |_| true)?;
+                assert_eq!(pad.eltolas(), (480.0, 300.0));
+                assert!(
+                    pad.jelveny_pixelek() > 1000,
+                    "olvashatatlan képnél is a helyén a jelvény"
+                );
+            } else {
+                // betöltés után a tárolt eltolás is az új kép határára vágódik
+                pad.varj_allasra(1, true, 1)?;
+                pad.nagyit(0.5, (1000.0, 1400.0))?;
+                pad.proba.varj("egy ütem", |_| true)?;
+                assert_eq!(pad.eltolas(), (329.0, 300.0), "betöltés után");
+            }
+            Ok(())
+        })?;
+    }
+    Ok(())
 }
