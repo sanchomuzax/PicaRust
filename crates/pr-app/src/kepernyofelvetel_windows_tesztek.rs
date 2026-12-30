@@ -119,20 +119,21 @@ fn figyelot_indit(alap: &Path) -> Result<Figyelo, String> {
     })
 }
 
-/// Egy 300x200-as, legfelső ablak fölé viszi az egeret, és a módosítóval lenyomja a gombot.
+/// Egy 300x200-as, legfelső ablakra kattint, hogy az legyen elöl, és a módosítóval lenyomja a gombot.
 const BILLENTYU: &str = r#"
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 Add-Type @'
 using System; using System.Runtime.InteropServices;
 public static class Billentyu1017 {
  [DllImport("user32.dll")] public static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
- [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+ [DllImport("user32.dll")] public static extern void mouse_event(uint jel, int dx, int dy, uint adat, UIntPtr extra);
 }
 '@
 $ablak=New-Object Windows.Forms.Form; $ablak.FormBorderStyle='None'; $ablak.StartPosition='Manual'
 $ablak.Bounds=New-Object Drawing.Rectangle(120,120,300,200); $ablak.TopMost=$true; $ablak.Text='Próba 1017'
-$ablak.Show(); $ablak.Activate(); [void][Billentyu1017]::SetForegroundWindow($ablak.Handle)
-[Windows.Forms.Cursor]::Position=New-Object Drawing.Point(270,220)
+$ablak.Show(); $ablak.Activate()
+[Windows.Forms.Cursor]::Position=New-Object Drawing.Point(270,220); [Windows.Forms.Application]::DoEvents()
+[Billentyu1017]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); [Billentyu1017]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
 for ($i=0; $i -lt 20; $i++) { [Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 20 }
 $modosito=[byte]$env:PROBA_MODOSITO; $gomb=[byte]$env:PROBA_GOMB
 if ($modosito) { [Billentyu1017]::keybd_event($modosito, 0, 0, [UIntPtr]::Zero) }
