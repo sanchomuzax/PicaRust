@@ -62,6 +62,16 @@ impl Proba {
         mappak: Vec<Mappa>,
         figyelo: bool,
     ) -> Result<Self, String> {
+        Self::felallit_elokeszitve(gyorstar, mappak, figyelo, |_| {})
+    }
+
+    /// Mint a `felallit`; az `elokeszit` még a képtár betöltése előtt fut.
+    fn felallit_elokeszitve(
+        gyorstar: TesztGyorstar,
+        mappak: Vec<Mappa>,
+        figyelo: bool,
+        elokeszit: impl FnOnce(&mut Kezelo),
+    ) -> Result<Self, String> {
         let (ablak, app) = probaablak()?;
         let mut kezelo = Kezelo::teszt_uj(
             &app,
@@ -81,6 +91,7 @@ impl Proba {
             },
         );
         app.global::<MenuAllapot>().set_jelentsen(true);
+        elokeszit(&mut kezelo);
         if figyelo {
             kezelo.teszt_betolt(&app, mappak)?;
         } else {

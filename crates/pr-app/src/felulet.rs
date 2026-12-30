@@ -3,7 +3,6 @@
 use slint::{ComponentHandle, VecModel};
 use std::collections::{BTreeSet, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::Ordering;
 use std::sync::{
     mpsc::{self, Receiver, Sender},
     Arc,
@@ -324,11 +323,7 @@ impl Kezelo {
         nezo_felulet::filmszalag_frissites(app, &self.allapot);
         let _ = &felvetel.uj_fejlecek;
         for foto in felvetel.arcra_kuldo {
-            self.arc_szamlalo.osszes.fetch_add(1, Ordering::SeqCst);
-            // az arckereső szál a program végéig él
-            if self.arc_ki.send(foto).is_err() {
-                naplo("az arckereso szal leallt");
-            }
+            self.arc_szamlalo.hatterbe(foto, &self.arc_ki);
         }
         self.munkak
             .hatter(felvetel.uj_munkak.into_iter().map(|(id, foto)| Munka {

@@ -5,7 +5,6 @@
 #[cfg(test)]
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::Ordering;
 #[cfg(test)]
 use std::sync::{Mutex, OnceLock, PoisonError};
 
@@ -102,9 +101,10 @@ impl Kezelo {
         }
     }
 
-    /// Az adott mappa még nem vizsgált képeit az arcellenőrző háttérsorába teszi.
+    /// Az adott mappa még nem vizsgált képei új kézi arckeresést kapnak. A további kihagyásokról
+    /// (videó, kizárt mappa, azonosított arc) az arckereső szál dönt, mert lemezt olvas hozzájuk.
     fn mappa_nevcimke_keresese(&self, ut: &Path) {
-        let fotok: Vec<_> = self
+        let fotok = self
             .teljes_konyvtar()
             .into_iter()
             .filter(|mappa| mappa.ut.as_path() == ut)
@@ -113,12 +113,7 @@ impl Kezelo {
                 !crate::munkasok::arckeresesbol_kimarad(foto, &self.indulo.arc_kesz_kulcsok)
             })
             .collect();
-        for foto in fotok {
-            self.arc_szamlalo.osszes.fetch_add(1, Ordering::SeqCst);
-            if self.arc_ki.send(foto).is_err() {
-                crate::naplo("az arckereso szal leallt");
-            }
-        }
+        self.arc_szamlalo.kezi_keres(fotok);
     }
 
     /// A mappa az almappáival együtt lekerül a képtárról, a rácsról és az oldalsávról.

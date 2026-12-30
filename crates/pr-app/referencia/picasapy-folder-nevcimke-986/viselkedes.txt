@@ -1,0 +1,8 @@
+elso-kattintas-cel: feldolgozott=['cel/a.jpg', 'cel/d-nevtelen.jpg', 'cel/e-mellozott.jpg'] esemenyek=['scanStarted', 'scanFinished(0,3)']
+masodik-kattintas-cel: feldolgozott=[] esemenyek=['scanStarted', 'scanFinished(0,0)']
+kizart-mappa: feldolgozott=[] esemenyek=['scanStarted', 'scanFinished(0,0)']
+futo-keresesre-masik-mappa: feldolgozott=['lassu/l1.jpg', 'masik/m1.jpg', 'masik/m2.jpg'] esemenyek=['scanStarted', 'scanStarted', 'scanCancelled', 'scanFinished(0,2)']
+hianyzo-modell: feldolgozott=[] esemenyek=['modelUnavailable']
+hianyzo-modell-lathato-ablakok: elotte=['PicasaPy'] utana=['PicasaPy']
+hianyzo-modell-foablak-eltero-kepponot: 0
+hianyzo-modell-naplo: ['WARNING: az arcfelismerés nem indul']
