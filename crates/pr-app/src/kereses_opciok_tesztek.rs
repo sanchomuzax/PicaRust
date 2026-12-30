@@ -18,7 +18,7 @@ const DUPE_JELZO: (f32, f32) = (484.0, 46.5);
 // a mező jobb széle az 1000 px-es ablakban
 const MEZO_JOBB: f32 = 953.0;
 
-fn opciok_gomb(p: &Proba) -> (f32, f32) {
+pub(super) fn opciok_gomb(p: &Proba) -> (f32, f32) {
     (
         p.app.get_keresesi_opcio_gomb_x(),
         p.app.get_keresesi_opcio_gomb_y(),
@@ -308,7 +308,7 @@ fn picasapy_referencia() -> Result<PathBuf, String> {
     )
 }
 
-fn kepernyo(p: &mut Proba) -> Result<RgbImage, String> {
+pub(super) fn kepernyo(p: &mut Proba) -> Result<RgbImage, String> {
     // az egér a PicasaPy-méréshez hasonlóan elhagyja a gombokat, hogy ne legyen rámutatás
     p.app.window().dispatch_event(WindowEvent::PointerMoved {
         position: LogicalPosition::new(5.0, 400.0),
@@ -347,15 +347,15 @@ fn sotet_sor_szakasza(kep: &RgbImage, y: u32, x0: u32, x1: u32) -> Option<(u32, 
 }
 
 /// Egy elem összevetése: a PicasaPy-ban és itt is a saját helyéről kivágva.
-struct Elem {
-    allapot: &'static str,
-    py_kep: &'static str,
-    py_hely: (u32, u32),
-    hely: (u32, u32),
-    meret: (u32, u32),
+pub(super) struct Elem {
+    pub(super) allapot: &'static str,
+    pub(super) py_kep: &'static str,
+    pub(super) py_hely: (u32, u32),
+    pub(super) hely: (u32, u32),
+    pub(super) meret: (u32, u32),
 }
 
-fn merj(mappa: &Path, kep: &RgbImage, elem: &Elem) -> Result<Option<String>, String> {
+pub(super) fn merj(mappa: &Path, kep: &RgbImage, elem: &Elem) -> Result<Option<String>, String> {
     let ut = mappa.join(elem.py_kep);
     let py = image::open(&ut)
         .map_err(|hiba| format!("{} nem olvasható: {hiba}", ut.display()))?
@@ -368,8 +368,10 @@ fn merj(mappa: &Path, kep: &RgbImage, elem: &Elem) -> Result<Option<String>, Str
     let e = crate::kepernyokep::kepek_osszevetese(&vart, &kapott, 64)?;
     writeln!(
         std::io::stdout().lock(),
-        "FELULETHUSEG: {} kuszob=64 eltero={}/{}",
+        "FELULETHUSEG: {} terulet={},{},{szeles}x{magas} kuszob=64 eltero={}/{}",
         elem.allapot,
+        elem.hely.0,
+        elem.hely.1,
         e.eltero_pixel,
         e.osszes_pixel
     )

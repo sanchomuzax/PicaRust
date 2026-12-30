@@ -35,7 +35,7 @@ export component AppWindow inherits Window {
     preferred-width: 1000px;
     preferred-height: 680px;
     min-width: root.ablak-min-szelesseg;
-    min-height: root.ablak-min-magassag;
+    min-height: root.ablak-min-magassag; full-screen <=> MenuAllapot.teljes-kepernyo; // #1001
     background: #ffffff;
     default-font-family: "Open Sans";
     default-font-size: 12px;
@@ -55,7 +55,7 @@ export component AppWindow inherits Window {
     in property <float> max-belyegmeret;
     in-out property <float> cella-meret: 144;
     in property <length> racs-sor-magassag: 162px;
-    in property <bool> nezo-nyitva;
+    in property <bool> nezo-nyitva <=> MenuAllapot.nezo-nyitva;
     // A PicasaPy mért minimuma (#1014): szélességben az alsó sáv igénye; magasságban a menüsor, a néző megnyitása után a 400 px-es panellel, illetve nyitott importpanelnél a panel igényével.
     out property <length> ablak-min-magassag: max((root.nezo-nyitva || root.nezo-volt-nyitva ? 400px : 0px) + MenuAllapot.magassag, ImportalasAllapot.nyitva ? ImportalasAllapot.panel-min-magassag + MenuAllapot.magassag + 140px : 0px); out property <length> ablak-min-szelesseg: 1013px; property <bool> nezo-volt-nyitva;
     in property <bool> nezo-egy-kattintas-kilepes: false; in property <duration> nezo-dupla-kattintas-ido: 400ms; in property <length> nezo-dupla-kattintas-tavolsag: 5px; in property <int> nezo-azonosito: -1;
