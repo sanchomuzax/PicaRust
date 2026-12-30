@@ -398,7 +398,7 @@ pub(crate) fn mentes_vegrehajtasa(
     gyorstar: &Path,
     terv: MappakezeloMentesiTerv,
     kerelmek: &[(Kerelem, String)],
-    scanlista: ScanList,
+    mut scanlista: ScanList,
     elnemitott: Vec<Kulcs>,
 ) -> Result<MentesUtan, String> {
     let elutasitasok = kerelmek_elbiralasa(kerelmek);
@@ -430,6 +430,18 @@ pub(crate) fn mentes_vegrehajtasa(
                 .filter(|ut| !regiek.contains(&feloldott_utvonal(Path::new(ut))))
                 .cloned(),
         );
+    }
+    // az eltávolított mappa külön felvett almappái is lekerülnek a listákról, kivéve amit a
+    // felhasználó most kért: különben a listán maradva visszatérnének (#1205)
+    for lista in [
+        &mut terv.watched,
+        &mut scanlista.included,
+        &mut scanlista.scanned,
+    ] {
+        lista.retain(|ut| {
+            felvett.contains(ut)
+                || !crate::munkasok::figyelt_gyokerek::sirko_alatt(Path::new(ut), &terv.tombstones)
+        });
     }
     // a lemez mostani listája számít: a megnyitás óta behúzott mappa sírköve már nincs meg
     let mut vegso_sirkovek = crate::munkasok::figyelt_gyokerek::sirkovek(gyorstar);

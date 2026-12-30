@@ -16,13 +16,15 @@ use crate::felulet::felulet_indulo::InduloAllapot;
 use crate::felulet::racs_tesztek::Proba;
 use crate::felulet_generalt::EffektusVagolapAllapot;
 use crate::racsmodell::Allapot;
-use crate::MenuAllapot;
 
 // A futtatott PicasaPy bájtjai: `tests/effektus_vagolap_943_picasapy.py ini`.
 include!("../tests/data/effektus_vagolap_943_mintak.rs");
 
 #[path = "effektus_vagolap_kep_tesztek.rs"]
 mod kep;
+
+#[path = "effektus_vagolap_sor_tesztek.rs"]
+mod sor;
 
 type Eredmeny = Result<(), String>;
 
@@ -214,6 +216,27 @@ fn tobb_kepnel_tajekoztato_ablak_nyilik_es_a_masolat_marad() -> Eredmeny {
     proba.menut_rajzol();
     proba.kattint(654.0, 377.0, &[]);
     assert!(!proba.app.global::<EffektusVagolapAllapot>().get_nyitva());
+    // a futó PicasaPy szerint (`effektus_vagolap_943_picasapy.py zaras`): az Enter és az ablakon
+    // belüli kattintás nyitva hagyja, a szóköz és a mellé kattintás bezárja
+    for (nev, billentyu, nyitva_marad) in
+        [("Enter", Key::Return, true), ("szóköz", Key::Space, false)]
+    {
+        proba.menupont_kattintas("menuEdit", "menuEditCopyEffects")?;
+        utemek(&mut proba, 2);
+        proba.billentyu(billentyu);
+        let nyitva = proba.app.global::<EffektusVagolapAllapot>().get_nyitva();
+        assert_eq!(nyitva, nyitva_marad, "{nev}");
+        proba.billentyu(Key::Escape);
+    }
+    for (hely, nyitva_marad) in [((500.0, 330.0), true), ((20.0, 400.0), false)] {
+        proba.menupont_kattintas("menuEdit", "menuEditCopyEffects")?;
+        utemek(&mut proba, 2);
+        proba.menut_rajzol();
+        proba.kattint(hely.0, hely.1, &[]);
+        let nyitva = proba.app.global::<EffektusVagolapAllapot>().get_nyitva();
+        assert_eq!(nyitva, nyitva_marad, "kattintás itt: {hely:?}");
+        proba.billentyu(Key::Escape);
+    }
     proba.kep_kattintas(2, &[])?;
     proba.menupont_kattintas("menuEdit", "menuEditPasteEffects")?;
     var(&mut proba, "beillesztés", |_| van_visszavonas())?;
@@ -485,13 +508,16 @@ fn nezo_celkep_nelkul_a_menu_szurke_es_a_nezo_frissul() -> Eredmeny {
     assert!(!minden_szurke(&elotte), "a szépia kép szürkén rajzolódott");
     proba.menupont_kattintas("menuEdit", "menuEditPasteEffects")?;
     let mut urult = false;
-    var(&mut proba, "beillesztés", |proba| {
-        if proba.app.get_nezo_kep().size().width == 0 {
-            urult = true;
-        }
-        van_visszavonas() && proba.app.get_nezo_kep().size().width > 0
-    })?;
-    assert!(urult, "a nyitott néző képe nem töltődött újra");
+    // a visszavonás az írással együtt él, a néző képe az eredmény feldolgozásakor ürül
+    var(
+        &mut proba,
+        "beillesztés, a néző képe újratöltve",
+        |proba| {
+            let van_kep = proba.app.get_nezo_kep().size().width > 0;
+            urult |= !van_kep;
+            van_visszavonas() && urult && van_kep
+        },
+    )?;
     // a beillesztett lánc fekete-fehér és a bal félre vág: a néző ezt rajzolja
     var(&mut proba, "fekete-fehér nézőkép", |proba| {
         minden_szurke(&proba.app.get_nezo_kep())
@@ -540,88 +566,6 @@ fn irasi_hiba_a_hibasavon_jelenik_meg() -> Eredmeny {
         szoveg.contains(&mappa.join(".picasa.ini").display().to_string()),
         "a hiba nem nevezi meg az útvonalat: {szoveg}"
     );
-    Ok(())
-}
-
-/// A menüpont kérése ütem nélkül, hogy több kérés egymás után sorba állhasson.
-fn kerve(proba: &Proba, azonosito: &str) {
-    proba
-        .app
-        .global::<MenuAllapot>()
-        .invoke_effektus_kerve(azonosito.into());
-}
-
-#[test]
-fn futo_beillesztes_kozben_kert_visszavonas_a_kattintas_allapotara_hat() -> Eredmeny {
-    let (mut proba, _tar, mappa, _orzo) = felulettel("effektus-sor-visszavonas")?;
-    // másolás és azonnali beillesztés: a sorban előtte álló másolás lánca
-    // íródik ki, nem a kattintáskor még üres vágólap
-    proba.kep_kattintas(1, &[])?;
-    kerve(&proba, "menuEditCopyEffects");
-    proba.kezelo.allapot.borrow_mut().kijeloles_frissit(&[2]);
-    kerve(&proba, "menuEditPasteEffects");
-    let mappa2 = mappa.clone();
-    var(&mut proba, "másolás utáni beillesztés", |_| {
-        db(&ini(&mappa2), "filters=sepia=1;") == 2
-    })?;
-    // átfedő célkép: beillesztés, ugyanoda még egyszer, közben visszavonás.
-    // A visszavonás a legutóbbi beillesztést vonja vissza, az első marad,
-    // a korabbi üres lesz
-    proba.kep_kattintas(0, &[])?;
-    kerve(&proba, "menuEditCopyEffects");
-    proba.kezelo.allapot.borrow_mut().kijeloles_frissit(&[1]);
-    kerve(&proba, "menuEditPasteEffects");
-    kerve(&proba, "menuEditPasteEffects");
-    kerve(&proba, "menuEditUndoPasteAllEffects");
-    var(&mut proba, "sorban futó visszavonás", |_| {
-        !van_visszavonas() && db(&ini(&mappa2), "filters=bw=1;crop64=1,000000008000ffff;") == 2
-    })?;
-    assert_eq!(db(&ini(&mappa), "filters=sepia=1;"), 1, "{}", ini(&mappa));
-    Ok(())
-}
-
-#[test]
-fn kilepeskor_a_sorban_allo_keresek_is_lefutnak() -> Eredmeny {
-    let (mut proba, _tar, mappa, orzo) = felulettel("effektus-kilepes")?;
-    proba.kep_kattintas(0, &[])?;
-    proba.menupont_kattintas("menuEdit", "menuEditCopyEffects")?;
-    var(&mut proba, "másolás", |_| van_masolat())?;
-    proba.kezelo.allapot.borrow_mut().kijeloles_frissit(&[1]);
-    let menu = proba.app.global::<MenuAllapot>();
-    menu.invoke_effektus_kerve("menuEditPasteEffects".into());
-    menu.invoke_effektus_kerve("menuEditUndoPasteAllEffects".into());
-    drop(orzo);
-    let tartalom = ini(&mappa);
-    assert!(tartalom.contains("filters=sepia=1;"), "{tartalom}");
-    assert_eq!(
-        db(&tartalom, "filters=bw=1;crop64=1,000000008000ffff;"),
-        1,
-        "{tartalom}"
-    );
-    assert!(!van_visszavonas());
-    Ok(())
-}
-
-#[test]
-fn inditasi_hiba_utan_a_kovetkezo_keres_indul() -> Eredmeny {
-    allapot_nullazasa();
-    let varakozo: super::VarakozoSor = std::rc::Rc::new(std::cell::RefCell::new(
-        [super::Keres::Visszavonas, super::Keres::Visszavonas]
-            .into_iter()
-            .collect(),
-    ));
-    let mut probalkozasok = 0;
-    let hibak = super::kovetkezo_inditasa(&varakozo, &None, |_munka| {
-        probalkozasok += 1;
-        if probalkozasok == 1 {
-            Err("a szál nem indult".to_string())
-        } else {
-            Ok(())
-        }
-    });
-    assert_eq!(probalkozasok, 2, "a második kérés nem indult el");
-    assert_eq!(hibak.len(), 1);
-    assert!(varakozo.borrow().is_empty());
     Ok(())
 }
 

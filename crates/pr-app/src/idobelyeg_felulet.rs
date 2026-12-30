@@ -207,6 +207,7 @@ fn honapcim(honap_szam: i32) -> String {
 
 fn bekot_visszahivasok(app: &AppWindow, belso: &Rc<RefCell<Belso>>, utem_ki: &Sender<Esemeny>) {
     let f = app.global::<IdobelyegAllapot>();
+    f.set_windows_rendszer(cfg!(windows));
 
     let ki = utem_ki.clone();
     f.on_nyitas_kerve(move |panel_kepe| {
@@ -434,7 +435,9 @@ fn bekot_visszahivasok(app: &AppWindow, belso: &Rc<RefCell<Belso>>, utem_ki: &Se
                                     .map(|(ut, a)| (ut.into_os_string(), a))
                                     .collect()
                             }),
-                            index.mappa_rendezesi_sorok(false).ok(),
+                            // a rejtett mappa sora is kell, különben a dátuma is elveszne
+                            // a sorok cseréjekor (#1112)
+                            index.mappa_rendezesi_sorok(true).ok(),
                         ),
                         Err(_) => (None, None),
                     }
@@ -555,6 +558,8 @@ impl Kezelo {
         g.set_eltolas_mod(true);
         g.set_naptar_nyitva(false);
         g.set_adat_var(true);
+        // az előző ablakban lenyomva maradt szóköz itt már nem hat
+        g.invoke_szokoz_nullaz();
         g.set_nyitva(true);
 
         if elonezet_cache.is_none() {
@@ -698,9 +703,8 @@ impl Kezelo {
                             }
                         }
                         if let Some(sorok) = rendezesi_sorok {
-                            self.oldalsav_kezelo
-                                .borrow_mut()
-                                .alkalmaz_nezet_adat(app, sorok);
+                            // a rács is rendeződik az új dátum szerint (#1112)
+                            self.nezet_adat_es_racs(app, sorok);
                         }
                         if let Some(adatok) = adatok {
                             self.allapot_adatok_erkeztek(app, Some(adatok), 0);

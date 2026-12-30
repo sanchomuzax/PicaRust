@@ -17,6 +17,8 @@ use crate::{AppWindow, AthelyezesAllapot, AthelyezesLap, HibasavAllapot, MenuAll
 mod albumtagsag; // a kép menüjének albumtételei (#990) ugyanezekkel a segédekkel
 #[path = "keptalca_lelet_tesztek.rs"]
 mod lelet;
+#[path = "level_felulet_tesztek.rs"]
+mod level; // az E-mail küldés (#983) ugyanezekkel a segédekkel
 #[path = "keptalca_felulet_967_tesztek.rs"]
 mod maradek_967;
 

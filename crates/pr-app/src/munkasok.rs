@@ -4,8 +4,6 @@ use crate::albumlista::AlbumLista;
 use crate::albumok_olvasas::AlbumForras;
 use crate::athelyezes::mappa::figyelo_atirasa;
 use crate::beallitas_tar::{self, TaroltMappalistaAdat};
-use crate::belyeg_szerkesztes::{self, Szerkesztesek};
-use crate::feladat::Sorban;
 use crate::mappalista_nezet::RendszerMappak;
 use crate::ures_allapot::OlvasasJelzo;
 use crate::{naplo, prioritas};
@@ -402,60 +400,7 @@ where
     });
 }
 
-pub fn indit_belyegkep_szalak(
-    db: usize,
-    munkak: &Arc<Sorban<Munka>>,
-    ki: &Sender<Eredmeny>,
-    gyorstar: &std::path::Path,
-) {
-    let szerkesztesek = Arc::new(Szerkesztesek::uj());
-    belyeg_szerkesztes::indit_figyelo(Arc::downgrade(&szerkesztesek), Arc::clone(munkak));
-    for _ in 0..db {
-        let (munkak, ki, gyorstar) = (Arc::clone(munkak), ki.clone(), gyorstar.to_path_buf());
-        let szerkesztesek = Arc::clone(&szerkesztesek);
-        std::thread::spawn(move || {
-            prioritas::sajat_szal(prioritas::HATTER);
-            loop {
-                let Munka { id, foto, mutat } = munkak.kivesz();
-                let szerkesztes = szerkesztesek.olvas(&foto.ut);
-                if mutat {
-                    szerkesztesek.figyel(id, &foto, &szerkesztes);
-                } else if belyeg_szerkesztes::gyorstar_ut(&foto, &gyorstar, &szerkesztes).exists() {
-                    continue;
-                }
-                let kep = belyeg_szerkesztes::belyegkep_szerkesztve(
-                    &foto,
-                    &gyorstar,
-                    &szerkesztes,
-                    naplo,
-                )
-                .map_err(|e| naplo(&format!("belyegkep-hiba: {e}")))
-                .ok();
-                if !mutat {
-                    continue;
-                }
-                let ut = foto.ut.clone();
-                let szerkesztett = szerkesztes.van_szerkesztese();
-                let serult = kep.is_none() && crate::serult_kep::forras_serult(&ut);
-                let elkuldve =
-                    szerkesztesek.ha_ervenyes(&ut, szerkesztes.kulcs(), szerkesztett, || {
-                        ki.send(Eredmeny::Belyegkep {
-                            id,
-                            foto,
-                            kep,
-                            szerkesztett,
-                        })
-                        .is_ok()
-                    });
-                crate::serult_kep::jelent(&ki, serult && elkuldve == Some(true), ut);
-                // a felület bezárult
-                if elkuldve == Some(false) {
-                    break;
-                }
-            }
-        });
-    }
-}
+pub use crate::belyeg_szerkesztes::indit_belyegkep_szalak;
 
 fn betolt_naplozva(modell: &std::path::Path) -> Result<Detektor, String> {
     match Detektor::betolt(modell) {
@@ -677,7 +622,7 @@ pub(crate) fn mappafigyelo_lepes_gyorstarral(
 ) -> Option<bool> {
     let scanlista = beallitas_tar::scanlista_beolvas(gyorstar);
     let kizart = figyelt_gyokerek::kizart_sirkovekkel(&scanlista.excluded, gyorstar);
-    emlek.sirkovek = figyelt_gyokerek::sirkovek(gyorstar);
+    emlek.sirkovek = figyelt_gyokerek::rejto_sirkovek(gyorstar);
     let egyszeriek = figyelt_gyokerek::kulso_egyszeriek(
         &figyelt_gyokerek::feloldott_gyoker(gyoker),
         &[],
