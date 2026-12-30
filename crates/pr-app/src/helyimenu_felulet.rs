@@ -18,6 +18,10 @@ use crate::{
     MenuTetel, TarsitasAllapot, TulajdonsagAllapot,
 };
 
+#[path = "helyimenu_kulso_mappa.rs"]
+mod kulso_mappa;
+pub(crate) use kulso_mappa::{kulso_menu_kattintas_tortent, utem};
+
 const KEP_MENU: &str = "photoContextMenu";
 const NEZO_MENU: &str = "viewerContextMenu";
 const MAPPA_MENU: &str = "folderContextMenu";
@@ -182,7 +186,6 @@ const NEZO_ALBUMOK_HELYE: &str = "viewerMenuAddToAlbumItem-csoport";
 pub(crate) const ALBUMOK_FELTETEL: &str = "menu.albums.length > 0";
 pub(crate) const ALBUM_TETEL: &str = "contextMenuAddToAlbumItem_";
 pub(crate) const NEZO_ALBUM_TETEL: &str = "viewerMenuAddToAlbumItem_";
-
 /// A programtétel azonosítójában a program; a tétel mintájánál (`contextMenuOpenWithApp`) üres.
 pub fn program_azonosito(tetel: &str) -> Option<&str> {
     let maradek = tetel.strip_prefix(PROGRAM_TETEL)?;
@@ -649,6 +652,7 @@ pub fn mintanyitas(app: &AppWindow, nev: &str) -> bool {
 /// A jobb kattintások bekötése; a menüsor bekötése hívja.
 pub fn bekot(app: &AppWindow) {
     let helyi = app.global::<HelyiMenuAllapot>();
+    let valasz_ki = kulso_mappa::bekot();
 
     let gyenge = app.as_weak();
     helyi.on_kep_kerve(move |id, kijelolt, x, y| {
@@ -681,17 +685,24 @@ pub fn bekot(app: &AppWindow) {
         });
 
     let gyenge = app.as_weak();
+    let valasz_ki = valasz_ki.clone();
     helyi.on_mappa_kerve(move |x, y| {
         let Some(app) = gyenge.upgrade() else { return };
-        let allapot = app.global::<HelyiMenuAllapot>();
-        let menu = if allapot.get_mappa_rejtett() || allapot.get_mappa_gyujtemeny_fejlec() {
-            GYUJTEMENY_MENU
-        } else if allapot.get_mappa_koztes() {
-            KOZTES_MAPPA_MENU
-        } else {
-            MAPPA_MENU
-        };
-        nyisd(&app, menu, 1, (x, y), false, "");
+        let helyi = app.global::<HelyiMenuAllapot>();
+        let ut = helyi.get_mappa_ut().to_string();
+        let exportalt = helyi.get_mappa_exportalt();
+        helyi.set_mappa_exportalt(false);
+        let besorolt = !helyi.get_mappa_kategoria().is_empty();
+        let sorszam = kulso_menu_kattintas_tortent();
+        // a képtár mappáinak besorolását a modell már ismeri, lemezről olvasni nem szabad
+        if !exportalt || besorolt || app.get_mappak().iter().any(|sor| sor.ut == ut) {
+            mappa_menut_nyit(&app, x, y);
+            return;
+        }
+
+        // Az Exportált képek listájának különálló célmappái a saját ini-jükből kapják a pipát.
+        app.global::<MenuAllapot>().invoke_zarj();
+        kulso_mappa::olvasast_ker(&app, sorszam, ut, (x, y), &valasz_ki);
     });
 
     // az albumsor jobb kattintása (#971): a rendes album a saját menüjét, a Legutóbb
@@ -708,6 +719,18 @@ pub fn bekot(app: &AppWindow) {
         };
         nyisd(&app, menu, 1, (x, y), false, "");
     });
+}
+
+fn mappa_menut_nyit(app: &AppWindow, x: f32, y: f32) {
+    let helyi = app.global::<HelyiMenuAllapot>();
+    let menu = if helyi.get_mappa_rejtett() || helyi.get_mappa_gyujtemeny_fejlec() {
+        GYUJTEMENY_MENU
+    } else if helyi.get_mappa_koztes() {
+        KOZTES_MAPPA_MENU
+    } else {
+        MAPPA_MENU
+    };
+    nyisd(app, menu, 1, (x, y), false, "");
 }
 
 /// A jobb kattintás kijelölése a PicasaPy szerint (`openPhotoContextMenu`): a nem kijelölt kép
