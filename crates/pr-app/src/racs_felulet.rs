@@ -36,7 +36,7 @@ mod tulajdonsag_905;
 pub(super) mod vagolap;
 pub(super) use csoport::mappa_valasztasa;
 use csoport::{album_ugras, csoport_tartomany, mappa_a_kepnel};
-pub(crate) use esemeny::{konyvtar_szelere, FeluletiEsemeny};
+pub(crate) use esemeny::{konyvtar_szelere, FeluletiEsemeny, Ujraolvasas};
 
 /// A rácsot a modellhez köti a látható sorablak két kérdésével együtt: melyik az első látható sor,
 /// és milyen magas a lista. A képernyőkép-mód a többi eseményt nem köti be, ezt igen.
@@ -345,6 +345,7 @@ impl Kezelo {
                     self.valassz_mappat(app, mappa);
                 }
                 FeluletiEsemeny::MappaUtValasztva(ut) => {
+                    self.kereses.borrow_mut().kilepes_gorgetes_nelkul(app);
                     {
                         let mut ok = self.oldalsav_kezelo.borrow_mut();
                         let mut a = self.allapot.borrow_mut();
@@ -538,7 +539,7 @@ impl Kezelo {
                         .export_valasz(app, kod, self.gyorstar.as_deref())
                 }
                 FeluletiEsemeny::AthelyezesZeneTallozas => self.athelyezes.zene_tallozas(app),
-                FeluletiEsemeny::MappaUjraolvasas(ut) => self.figyelo_olvasas.ujraolvasast_ker(ut),
+                FeluletiEsemeny::MappaUjraolvasas(ut, ki) => self.ujraolvasast_ker(ut, ki),
                 FeluletiEsemeny::AlbumMenu(e) => self.album_menu_esemeny(app, e),
                 FeluletiEsemeny::Gyujtemeny(e) => self.gyujtemeny_esemeny(app, e),
                 FeluletiEsemeny::ImportalasKerelem => self.importalas.nyitas(app),

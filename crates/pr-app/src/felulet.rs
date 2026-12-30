@@ -348,9 +348,9 @@ impl Kezelo {
     }
 
     pub(crate) fn utem(&mut self, app: &AppWindow) {
+        crate::helyimenu_felulet::utem(app);
         self.elso_inditas_utem(app);
-        // a kattintás sorszáma a látott listára szól: előbb hajtódik végre, mint hogy a háttér
-        // eredménye átrendezné a mappákat és a képeket (#1105)
+        // a kattintás a látott listára szól: a háttér átrendezése előtt hajtódik végre (#1105)
         self.feluleti_esemenyek(app);
         self.eredmenyek(app);
         self.importalas.utem(app);

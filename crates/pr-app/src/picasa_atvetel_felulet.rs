@@ -91,6 +91,8 @@ pub(crate) enum AdatImportReszlet {
     Figyelmeztetes(String),
     /// A db3 rejtettmappa-jelszavának lenyomata.
     RejtettJelszo(String),
+    /// A Picasa figyelt mappái: az átvétel ezeket is felveszi (#1206).
+    FigyeltMappak(Vec<String>),
 }
 
 /// A mappaválasztó: `(kiindulóútvonal, cím)` alapján a választott mappa, `None` a mégse.
@@ -156,6 +158,9 @@ struct Allapot {
     /// A kézi újranyitás az induláskori keresésre vár; ha az nem hoz eredményt, új keresés indul.
     interaktiv_kereses_kell: bool,
     adat: crate::picasa_atvetel::AdatImportAllapot,
+    /// Az adatátvétel elindította a Picasa figyelt mappáinak felvételét, az eredménye az
+    /// ablakba kerül (#1206).
+    mappaatvetel_fut: bool,
     rejtett_jelszo: Rc<RefCell<GyujtemenyAllapot>>,
     rejtett_jelszo_import_utan: Option<Rc<dyn Fn()>>,
     telepitesek: Vec<PicasaTelepites>,

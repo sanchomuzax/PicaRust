@@ -12,7 +12,7 @@ fn maszkolt(mappa: &Path) -> String {
     String::from_utf8_lossy(&nyers)
         .split("\r\n")
         .map(|sor| match sor.strip_prefix("backuphash=") {
-            Some(ertek) if ertek.parse::<u64>().is_ok_and(|szam| szam > 0) => "backuphash=X",
+            Some(ertek) if ertek.parse::<u16>().is_ok() => "backuphash=X",
             _ => sor,
         })
         .collect::<Vec<_>>()

@@ -189,6 +189,30 @@ pub(crate) fn indit_mappa_ujraolvasas(
     }
 }
 
+/// A képernyőfelvétel célmappáját olvassa be önállóan, a tárolt kizárásokat és gyökérlistákat
+/// változatlanul hagyva. A fájlművelet és a leírásolvasás háttérszálon fut.
+pub(crate) fn indit_kepernyofelvetel_mappa_ujraolvasasa(
+    ut: PathBuf,
+    elozo: Vec<Mappa>,
+    kesz: impl FnOnce(PathBuf, pr_scan::Valtozasok, Vec<Mappa>, Eredmeny) + Send + 'static,
+) {
+    let inditas = std::thread::Builder::new()
+        .name("picarust-kepernyofelvetel-mappa-ujraolvasas".to_owned())
+        .spawn(move || {
+            prioritas::sajat_szal(prioritas::HATTER);
+            let bejaras = pr_scan::fa_beolvas_hibaval(&ut);
+            let friss = super::mappak_egyesitese(&elozo, bejaras);
+            let valtozasok = kulonbseg(&elozo, &friss).meglet_ellenorzessel();
+            let leirasok = super::leiras::mappa_leirasok_olvas(&friss);
+            kesz(ut, valtozasok, friss, leirasok);
+        });
+    if let Err(hiba) = inditas {
+        crate::naplo(&format!(
+            "a képernyőfelvétel mappájának újraolvasása nem indult el: {hiba}"
+        ));
+    }
+}
+
 /// A részleges törlés után a kijelölt mappa teljes részfáját olvassa újra.
 pub(crate) fn indit_mappa_reszfa_ujraolvasas(
     ut: PathBuf,

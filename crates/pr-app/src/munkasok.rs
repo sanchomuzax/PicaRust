@@ -50,7 +50,7 @@ mod allapot;
 pub use allapot::AllapotAdatok;
 use allapot::{allapot_adatok, allapot_adatok_indexbol};
 #[path = "munkasok_leiras.rs"]
-mod leiras;
+pub(crate) mod leiras;
 pub(crate) use leiras::LeirasIro;
 use leiras::{albumfrissites_kuldese, mappa_leirasok_olvas};
 use pr_faces::arcnaplo;

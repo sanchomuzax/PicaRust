@@ -36,6 +36,8 @@ use allapot::{billentyu_allapot, torles_engedelyezett, ProgramAllapot};
 mod album;
 #[path = "menusor_fajl_vagolap.rs"]
 mod fajl_vagolap;
+#[path = "menusor_lemezen.rs"]
+mod lemezen;
 use crate::felulet::albumtagsag_felulet::menu::{self as albummenu, AlbumMuvelet};
 pub(crate) use album::frissits;
 use album::{lenyitas_elott, menuk_frissen};
@@ -112,6 +114,8 @@ pub enum Parancs {
     IdobelyegBeallitas(bool),
     /// Eszközök > Beállítások… (#874): a beállításablak az Általános füllel.
     Beallitasok,
+    /// Eszközök > Kísérleti > Adatbázis tömörítése… (#994).
+    Tomorites,
     /// Kép > Csoportos szerkesztés tételei és a csoportos visszavonás (#944).
     Csoportos(CsoportosParancs),
     /// Forgatás, tükrözés és csillag billentyűből és helyi menüből (#987).
@@ -188,6 +192,9 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
     if crate::keptalca::felulet::menu_tetel(azonosito) {
         return Some(Parancs::Talca(azonosito.to_owned()));
     }
+    if let Some(cel) = lemezen::cel(azonosito) {
+        return Some(Parancs::LemezenKereses(cel));
+    }
     match azonosito {
         "select-all" | "folderMenuSelectAll" => Some(Parancs::OsszesKijelolese),
         "select-starred" => Some(Parancs::CsillagozottakKijelolese),
@@ -245,17 +252,12 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
         | "contextMenuProperties"
         | "viewerMenuProperties" => Some(Parancs::Tulajdonsagok(azonosito.starts_with("viewer"))),
         "menuToolsOptions" => Some(Parancs::Beallitasok),
+        "menuToolsCompactDatabase" => Some(Parancs::Tomorites),
         "menuCreateWallpaper" => Some(Parancs::Hatterkep),
         "menuCreatePoster" => Some(Parancs::Poszter),
         crate::idorend_felulet::MENUPONT => Some(Parancs::Idorend),
-        "menuFileLocate" => Some(Parancs::LemezenKereses(Cel::Kepek)),
         "menuFileDelete" | "contextMenuDelete" | "viewerMenuDelete" => {
             Some(Parancs::LemezrolTorles)
-        }
-        "contextMenuLocate" => Some(Parancs::LemezenKereses(Cel::HelyiKepek)),
-        "menuFolderLocate" => Some(Parancs::LemezenKereses(Cel::Mappa)),
-        "folderMenuLocate" | "hierMenuLocateOnDisk" => {
-            Some(Parancs::LemezenKereses(Cel::HelyiMappa))
         }
         "contextMenuOpenWithChoose" | "contextMenuOpenWithNative" => {
             Some(Parancs::TarsitasValaszto)
@@ -377,6 +379,7 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
         | Parancs::DuplikatumKezeles
         | Parancs::MasodpeldanyKereses
         | Parancs::Beallitasok
+        | Parancs::Tomorites
         | Parancs::PicasaAdatImport
         | Parancs::Importalas => true,
         // nézőben szürke, rácsban kijelölés kell, ahogy a PicasaPyban
@@ -403,18 +406,13 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
         Parancs::MegjeloltKepMegnyitasa
         | Parancs::Idorend
         | Parancs::TarsitasValaszto
-        | Parancs::TarsitasProgram(_)
-        | Parancs::LemezenKereses(Cel::HelyiMappa) => !allapot.nezo_nyitva,
-        Parancs::LemezenKereses(Cel::Kepek) => allapot.nezo_nyitva || allapot.van_kijeloles,
+        | Parancs::TarsitasProgram(_) => !allapot.nezo_nyitva,
+        Parancs::LemezenKereses(cel) => lemezen::engedelyezett(*cel, allapot),
         Parancs::LemezrolTorles => torles_engedelyezett(
             allapot.album_nezet,
             allapot.nezo_nyitva,
             allapot.van_kijeloles,
         ),
-        // a jobb kattintás kijelölése a következő ütemben érvényesül, ezért nem feltétel
-        Parancs::LemezenKereses(Cel::HelyiKepek) => !allapot.nezo_nyitva,
-        // a PicasaPy `folderLocateEnabled` szabálya
-        Parancs::LemezenKereses(Cel::Mappa) => !allapot.album_nezet && allapot.mappak > 0,
         // nézőben is kattintható, a billentyűje ott a kötéstábla szerint nem él
         Parancs::IndexkepMeret(_) | Parancs::SzinKereses(_) => true,
         // a visszavonás kijelöléstől független; a többi tétel nézőben a
@@ -552,6 +550,7 @@ pub(crate) fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
             allapot.invoke_nyitas_kerve();
         }
         Parancs::Poszter => app.global::<crate::PoszterAllapot>().invoke_nyitas_kerve(),
+        Parancs::Tomorites => app.global::<crate::TomoritAllapot>().invoke_nyitas_kerve(),
         Parancs::Mappanezet(azonosito) => app.invoke_nezet_menu_valasztva(azonosito.into()),
         Parancs::LegutobbiValtoztatasok => {
             app.invoke_nezet_menu_valasztva("menuFolderSortByChanged".into())

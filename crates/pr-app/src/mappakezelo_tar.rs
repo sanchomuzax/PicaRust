@@ -397,9 +397,11 @@ pub(crate) fn mentes_vegrehajtasa(
     gyorstar: &Path,
     terv: MappakezeloMentesiTerv,
     kerelmek: &[(Kerelem, String)],
-    mut scanlista: ScanList,
+    scanlista_betolteskor: ScanList,
+    scanlista: ScanList,
     elnemitott: Vec<Kulcs>,
 ) -> Result<MentesUtan, String> {
+    let _scanlista_zar = crate::beallitas_tar::scanlista_iras_zar();
     let elutasitasok = kerelmek_elbiralasa(kerelmek);
     let mut terv = terv;
     terv.watched
@@ -407,6 +409,7 @@ pub(crate) fn mentes_vegrehajtasa(
     // A most felvett mappák sírkövei törlődnek (#1083): felvétel az, ami új a
     // mentett listák mellett, vagy nem elutasított kérelem.
     let regi_scanlista = scanlista_beolvas(gyorstar);
+    let mut scanlista = scanlista_osszevonasa(&scanlista_betolteskor, &scanlista, &regi_scanlista);
     // fájl híján a képtár gyökere a figyelt mappa, tehát az sem új felvétel
     let regi_figyelt = crate::beallitas_tar::figyelt_gyokerek_beolvas(gyorstar, gyoker);
     let mut felvett: Vec<String> = kerelmek
@@ -512,6 +515,29 @@ pub(crate) fn mentes_vegrehajtasa(
         elnemitott,
         elutasitasok,
     })
+}
+
+/// A Mappakezelő nyitása óta érkezett lemezváltozásokat megtartja, és a felhasználó módosításait
+/// a betöltéskori állapothoz képest alkalmazza a friss listára.
+fn scanlista_osszevonasa(alap: &ScanList, sajat: &ScanList, friss: &ScanList) -> ScanList {
+    fn osszevonas(alap: &[String], sajat: &[String], friss: &[String]) -> Vec<String> {
+        let mut vegso: Vec<String> = friss
+            .iter()
+            .filter(|ut| alap.contains(ut) == sajat.contains(ut))
+            .cloned()
+            .collect();
+        for ut in sajat {
+            if !alap.contains(ut) && !vegso.contains(ut) {
+                vegso.push(ut.clone());
+            }
+        }
+        vegso
+    }
+    ScanList {
+        scanned: osszevonas(&alap.scanned, &sajat.scanned, &friss.scanned),
+        excluded: osszevonas(&alap.excluded, &sajat.excluded, &friss.excluded),
+        included: osszevonas(&alap.included, &sajat.included, &friss.included),
+    }
 }
 
 /// A mentés elkészült, de még nem cserélt fájljai: az ideiglenes fájl a cél mellett vár.
