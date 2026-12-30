@@ -265,6 +265,13 @@ enum Keres {
     Visszavonas,
 }
 
+/// A munkák háttere: a szerkesztés-napló gyorstára és a szerkesztő mentési sora.
+#[derive(Clone)]
+struct Hatter {
+    gyorstar: Option<PathBuf>,
+    szerkeszto: Option<crate::szerkeszto_munkas::SzerkesztoMunkas>,
+}
+
 /// Egy induláskor összeállított munka, háttérszálon fut.
 type Munka = Box<dyn FnOnce() -> Eredmeny + Send>;
 
@@ -274,7 +281,21 @@ type VarakozoSor = Rc<RefCell<VecDeque<Keres>>>;
 /// A kérés munkája az induláskor tárolt állapottal: a beillesztés
 /// a mostani láncot veszi, a visszavonás a mostani korábbit veszi el, ezért
 /// mindig a legutóbbi beillesztést vonja vissza.
-fn munka_keszitese(keres: Keres, gyorstar: Option<PathBuf>) -> Munka {
+///
+/// A PicasaPy azonnal kiírja a szerkesztéseket, ezért a munka a már kért, még ki nem írt
+/// mentések után olvas és ír: a később kért beillesztés marad meg.
+fn munka_keszitese(keres: Keres, hatter: &Hatter) -> Munka {
+    let munka = keres_munkaja(keres, hatter.gyorstar.clone());
+    let Some(szerkeszto) = hatter.szerkeszto.clone() else {
+        return munka;
+    };
+    Box::new(move || match szerkeszto.mentesek_kivarasa() {
+        Ok(()) => munka(),
+        Err(uzenet) => Eredmeny::Masolat(Err(Some(uzenet))),
+    })
+}
+
+fn keres_munkaja(keres: Keres, gyorstar: Option<PathBuf>) -> Munka {
     match keres {
         Keres::Masolas(ut) => Box::new(move || Eredmeny::Masolat(lanc_olvasasa(&ut))),
         Keres::Beillesztes(utak) => {
@@ -409,7 +430,7 @@ pub(crate) struct Orzo {
     szal: Rc<RefCell<Option<std::thread::JoinHandle<()>>>>,
     varakozo: VarakozoSor,
     eredmeny_be: Rc<RefCell<mpsc::Receiver<Eredmeny>>>,
-    gyorstar: Option<PathBuf>,
+    hatter: Hatter,
 }
 
 impl Drop for Orzo {
@@ -421,7 +442,7 @@ impl Drop for Orzo {
             tarolt_frissitese(&eredmeny);
         }
         while let Some(keres) = self.varakozo.borrow_mut().pop_front() {
-            let munka = munka_keszitese(keres, self.gyorstar.clone());
+            let munka = munka_keszitese(keres, &self.hatter);
             let eredmeny = std::panic::catch_unwind(std::panic::AssertUnwindSafe(munka));
             if let Ok(eredmeny) = eredmeny {
                 tarolt_frissitese(&eredmeny);
@@ -457,12 +478,12 @@ fn indit(
 /// indul tovább, a sor nem áll meg. A hibák üzenetét adja vissza.
 fn kovetkezo_inditasa(
     varakozo: &VarakozoSor,
-    gyorstar: &Option<PathBuf>,
+    hatter: &Hatter,
     mut indit_munka: impl FnMut(Munka) -> Result<(), String>,
 ) -> Vec<String> {
     let mut hibak = Vec::new();
     while let Some(keres) = varakozo.borrow_mut().pop_front() {
-        match indit_munka(munka_keszitese(keres, gyorstar.clone())) {
+        match indit_munka(munka_keszitese(keres, hatter)) {
             Ok(()) => break,
             Err(uzenet) => hibak.push(uzenet),
         }
@@ -473,7 +494,10 @@ fn kovetkezo_inditasa(
 /// A három menütétel bekötése; a visszaadott értéket a hívó tartja életben.
 pub(crate) fn bekot(app: &AppWindow, kezelo: &Kezelo) -> Orzo {
     let (allapot, felulet_ki) = (&kezelo.allapot, kezelo.felulet_ki.clone());
-    let gyorstar = kezelo.gyorstar.clone();
+    let hatter = Hatter {
+        gyorstar: kezelo.gyorstar.clone(),
+        szerkeszto: kezelo.szerkeszto_munkas.clone(),
+    };
     let (eredmeny_ki, eredmeny_be) = mpsc::channel::<Eredmeny>();
     let eredmeny_be = Rc::new(RefCell::new(eredmeny_be));
     let fut = Rc::new(Cell::new(false));
@@ -483,7 +507,7 @@ pub(crate) fn bekot(app: &AppWindow, kezelo: &Kezelo) -> Orzo {
     let varakozo: VarakozoSor = Rc::new(RefCell::new(VecDeque::new()));
     let (gyenge, allapot_keres, fut_keres) = (app.as_weak(), Rc::clone(allapot), Rc::clone(&fut));
     let (szal_keres, varakozo_keres) = (Rc::clone(&szal), Rc::clone(&varakozo));
-    let gyorstar_keres = gyorstar.clone();
+    let hatter_keres = hatter.clone();
     let eredmeny_ki_keres = eredmeny_ki.clone();
     app.global::<MenuAllapot>()
         .on_effektus_kerve(move |azonosito| {
@@ -512,7 +536,7 @@ pub(crate) fn bekot(app: &AppWindow, kezelo: &Kezelo) -> Orzo {
             };
             varakozo_keres.borrow_mut().push_back(keres);
             if !fut_keres.get() {
-                let hibak = kovetkezo_inditasa(&varakozo_keres, &gyorstar_keres, |munka| {
+                let hibak = kovetkezo_inditasa(&varakozo_keres, &hatter_keres, |munka| {
                     indit(munka, &eredmeny_ki_keres, &szal_keres, &fut_keres)
                 });
                 for uzenet in &hibak {
@@ -525,7 +549,7 @@ pub(crate) fn bekot(app: &AppWindow, kezelo: &Kezelo) -> Orzo {
     let eredmeny_be_idozito = Rc::clone(&eredmeny_be);
     let varakozo_idozito = Rc::clone(&varakozo);
     let szal_idozito = Rc::clone(&szal);
-    let gyorstar_idozito = gyorstar.clone();
+    let hatter_idozito = hatter.clone();
     let idozito = Timer::default();
     idozito.start(TimerMode::Repeated, Duration::from_millis(30), move || {
         let Some(app) = gyenge.upgrade() else { return };
@@ -552,7 +576,7 @@ pub(crate) fn bekot(app: &AppWindow, kezelo: &Kezelo) -> Orzo {
                 // hibás lánc: felületi jelzés nélkül, ahogy a PicasaPyban
                 Eredmeny::Masolat(_) => {}
             }
-            let hibak = kovetkezo_inditasa(&varakozo_idozito, &gyorstar_idozito, |munka| {
+            let hibak = kovetkezo_inditasa(&varakozo_idozito, &hatter_idozito, |munka| {
                 indit(munka, &eredmeny_ki, &szal_idozito, &fut)
             });
             for uzenet in &hibak {
@@ -565,7 +589,7 @@ pub(crate) fn bekot(app: &AppWindow, kezelo: &Kezelo) -> Orzo {
         szal: Rc::clone(&szal),
         varakozo,
         eredmeny_be,
-        gyorstar,
+        hatter,
     }
 }
 

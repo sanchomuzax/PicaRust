@@ -568,6 +568,15 @@ impl SzerkesztoMunkas {
         }
     }
 
+    /// Megvárja a sorban álló szerkesztési mentéseket: a később kért ini-írás csak utánuk jöhet
+    /// (#943). Csak háttérszálról hívható.
+    pub(crate) fn mentesek_kivarasa(&self) -> Result<(), String> {
+        match self.varj_kilepeskor(Duration::from_secs(30)) {
+            Some(false) => Err("a szerkesztések mentése nem fejeződött be".into()),
+            _ => Ok(()),
+        }
+    }
+
     /// Kilépéskor megvárja a szerkesztési mentéseket a közös határidő végéig.
     pub(crate) fn varj_kilepeskor(&self, hatarido: Duration) -> Option<bool> {
         let Ok(mut darab) = self.mentes_fuggoben.darab.lock() else {
