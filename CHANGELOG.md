@@ -6,6 +6,18 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.152.0] - 2026-12-30
+
+- **Visszatérnek az eltűnt mappák:** a 0.142 óta egy korábban már eltávolított, majd újra felvett mappa az almappáival együtt eltűnhetett a bal oldali listából. Most magától újra látszik, a beállításaidhoz nem kell nyúlnod. (#1205)
+- Egy eltávolított mappa alá felvett almappa is megjelenik, és a Picasából átvett mappa akkor is, ha korábban rejtett volt. (#1205)
+- A tálca E-mail gombja, a Fájl menü E-mail pontja és a Ctrl+E levelet nyit a tálcán lévő (kijelölt és megtartott) képekkel. A mellékletek a szerkesztésekkel és legfeljebb 480 képpontra kicsinyítve készülnek, az eredeti fájlok nem változnak; 20-nál több képnél a program előbb rákérdez. A nézőben a látott kép mindig benne van a levélben. Windowson a küldés még nem érhető el. (#983)
+
+## [0.151.0] - 2026-12-30
+
+- A csoportos szerkesztésnél a Mégse gombbal megállított várakozó effekt után az előző köteg továbbra is visszavonható, a nem szabályos alakú meglévő szűrőlánc pedig a PicasaPy kimenete szerint íródik. (#944)
+- A dátum ablak gombjai szóköz felengedéskor hatnak, tartáskor a rendszer ismétlése szerint lépnek, Windowson a tartás egyetlen lépés. (#1018)
+- Egy beragadt videó a bélyegképek készítését összesen legfeljebb öt másodpercig tartja fel, utána a sor továbbhalad. (#1116)
+
 ## [0.150.0] - 2026-12-30
 
 - Ha egy mappa dátuma a Mappa tulajdonságok ablakában vagy a fényképezés idejének átírásakor változik, a rács is azonnal az új sorrendbe áll, és a látott mappa a helyén marad. (#1112)
