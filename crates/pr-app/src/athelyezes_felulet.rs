@@ -219,6 +219,7 @@ pub(super) struct AthelyezesKezelo {
     /// Az áthelyezés ellen védett mappák lekérdezése.
     vedett_betoltes: Option<Receiver<crate::athelyezes::mappa::vedett::Vedett>>,
     pub(super) irok: crate::mappa_muveletek::IroSzalak, // a kilépés megvárja (#942)
+    pub(super) f5: crate::mappa_f5::F5Sor,              // egy futó, egy várakozó (#1001)
     album_beillesztes_keres: Option<(String, Vec<PathBuf>)>,
     #[cfg(test)]
     pub(super) masolas_teszt_muveletek: Option<athelyezes::Muveletek>,
