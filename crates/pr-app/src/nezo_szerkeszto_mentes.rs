@@ -98,7 +98,8 @@ pub(super) fn mentes_kuldese(
         allapot
             .borrow_mut()
             .szerkesztes_mentese_kerve(&foto.ut, lanc.clone(), crop.clone());
-    munkas.mentes(id, foto, mentes_sorszam, lanc, crop);
+    let alap = szerkeszto.borrow_mut().mentes_alapja(&lanc);
+    munkas.mentes_alappal(id, foto, mentes_sorszam, lanc, crop, alap);
 }
 
 /// A Derítőfény csúszka előnézeti, megszakítási és véglegesítési eseményei.

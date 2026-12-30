@@ -85,6 +85,8 @@ pub(crate) enum FeluletiEsemeny {
     ),
     /// A nézőből kért effekt áthelyezés alatt: sor végén szerkesztőn át, különben kötegben (#1135).
     NezoEffektKerelem(&'static str, PathBuf),
+    /// A mozgatás alatt már a mentő sorba beadott köteg helye a várakozó sorban (#1135).
+    CsoportosJegy(u64),
     /// A képtálca sorba állított csillagozása (#1090).
     TalcaCsillagUtak(Vec<PathBuf>),
     /// Az albumsor menüjének kérése vagy háttérszálának válasza (#971).

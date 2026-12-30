@@ -1,5 +1,6 @@
 //! A szerkesztés mentése mappaáthelyezés és -átnevezés alatt (#1135): a mentő szál a kapun vár,
-//! és a lezárt mozgatás szerint ír. A mozgatás a próbában a kapu zárása után megáll.
+//! és a lezárt mozgatás szerint ír. A mozgatás a próbában a kapu zárása után megáll. A "régi
+//! helyre semmi" állítás előtt az író jelzi, hogy a kapun áll: amit addig beadtak, nincs lemezen.
 
 use super::*;
 
@@ -113,9 +114,36 @@ fn felirat_alkalmaz(k: &mut Kornyezet) -> Eredmeny {
     Ok(())
 }
 
-/// Elég időt hagy a mentő szálnak: ami a kapu ellenére íródna, az addigra a lemezen van.
-fn pihen(k: &mut Kornyezet) {
-    std::thread::sleep(Duration::from_millis(300));
+/// Megvárja, hogy `varakozok` író (mentő szál, felirat író) álljon a kapun.
+fn kapun_var(k: &mut Kornyezet, varakozok: usize) -> Eredmeny {
+    utem(k);
+    let munkas = k.p.kezelo.szerkeszto_munkas.as_ref();
+    let kapu = munkas.ok_or("nincs mentő szál")?.kapu();
+    if !kapu.teszt_varakozokra(varakozok, Duration::from_secs(5)) {
+        return Err(format!("nem áll {varakozok} író a kapun").into());
+    }
+    utem(k);
+    Ok(())
+}
+
+/// A kép ini-szakaszának kulcsa.
+fn ertek(mappa: &Path, kep: &str, kulcs: &str) -> Option<String> {
+    let ini = pr_ini::iras::betolt_vagy_ures(&mappa.join(".picasa.ini")).ok()?;
+    ini.section(kep)?.get(kulcs).map(str::to_owned)
+}
+
+/// A JPEG-be írt felirat.
+fn felirat(kep: &Path) -> Option<String> {
+    pr_index::iptc::olvas(&fs::read(kep).ok()?).felirat
+}
+
+/// A képaláírás sávjában begépelt és lezárt szöveg.
+fn felirat_begepel(k: &mut Kornyezet, szoveg: &str) {
+    let sav = k.p.app.global::<crate::KepalairasAllapot>();
+    sav.invoke_szerkesztes_kezdve();
+    sav.set_szoveg(szoveg.into());
+    sav.set_modositva(true);
+    sav.invoke_lezaras();
     utem(k);
 }
 
@@ -124,10 +152,21 @@ fn a_mozgatas_alatti_panel_vagas_es_felirat_az_uj_iniben_van_es_visszavonhato() 
     let (mut k, forras, masik, enged, _orzo) = megallitott_athelyezes(None)?;
     let (a, b) = (forras.join("a.jpg"), forras.join("b.jpg"));
     panel_alkalmaz(&mut k)?;
+    let panel_utan = k.p.kezelo.szerkeszto.borrow().lanc().to_owned();
     vag(&mut k);
     felirat_alkalmaz(&mut k)?;
-    pihen(&mut k);
+    kapun_var(&mut k, 1)?;
     assert_eq!(ini_olvas(&forras), ELOTTE, "a régi helyre semmi");
+    let (lanc, crop) = {
+        let szerkeszto = k.p.kezelo.szerkeszto.borrow();
+        let crop = szerkeszto.crop().map(str::to_owned);
+        (szerkeszto.lanc().to_owned(), crop)
+    };
+    assert!(lanc.starts_with("enhance=1;unsharp"), "{lanc}");
+    assert!(
+        lanc.starts_with(&panel_utan) && lanc != panel_utan,
+        "{lanc}"
+    );
     // lapozás és visszalépés várakozó mentés mellett: a szerkesztő az új láncot mutatja
     k.p.app.invoke_nezo_lapozas(1);
     k.var("a második kép", |k| {
@@ -146,7 +185,9 @@ fn a_mozgatas_alatti_panel_vagas_es_felirat_az_uj_iniben_van_es_visszavonhato() 
     k.var("az új helyen minden mentés megvan", |k| {
         let ini = ini_olvas(&uj);
         lezarult(k, &uj.join("a.jpg"))
-            && ["enhance=1;", "unsharp", "crop=", "Abc;", "textactive=1"]
+            && ertek(&uj, "a.jpg", "filters") == Some(lanc.clone())
+            && ertek(&uj, "a.jpg", "crop") == crop
+            && ["Abc;", "textactive=1"]
                 .iter()
                 .all(|resz| ini.contains(resz))
     })?;
@@ -155,8 +196,8 @@ fn a_mozgatas_alatti_panel_vagas_es_felirat_az_uj_iniben_van_es_visszavonhato() 
     lancra_var(&mut k, "unsharp")?;
     k.p.app.invoke_szerkeszto_esemeny("undo".into(), 0.0);
     k.var("a Visszavonás az utolsó lépést veszi vissza", |_| {
-        let ini = ini_olvas(&uj);
-        !ini.contains("crop=") && ini.contains("unsharp")
+        ertek(&uj, "a.jpg", "filters") == Some(panel_utan.clone())
+            && ertek(&uj, "a.jpg", "crop").is_none()
     })
 }
 
@@ -179,7 +220,7 @@ fn a_mozgatas_alatti_aa_mentes_az_uj_iniben_van() -> Eredmeny {
                 && k.p.kezelo.szerkeszto.borrow().crop().is_some() != jobb
         })?;
     }
-    pihen(&mut k);
+    kapun_var(&mut k, 1)?;
     assert_eq!(ini_olvas(&forras), ELOTTE, "a régi helyre semmi");
     enged.send(())?;
     let uj = masik.join("Nyári képek");
@@ -195,7 +236,7 @@ fn a_mozgatas_alatti_aa_mentes_az_uj_iniben_van() -> Eredmeny {
 fn a_meghiusult_athelyezes_utan_a_mentes_a_regi_helyre_kerul() -> Eredmeny {
     let (mut k, forras, _, enged, _orzo) = megallitott_athelyezes(Some("Nyári képek"))?;
     panel_alkalmaz(&mut k)?;
-    pihen(&mut k);
+    kapun_var(&mut k, 1)?;
     assert_eq!(ini_olvas(&forras), ELOTTE, "a kapu alatt még semmi");
     enged.send(())?;
     lap_var(&mut k, AthelyezesLap::Hiba)?;
@@ -262,12 +303,283 @@ fn a_mappa_atnevezese_alatti_mentes_az_uj_nevre_kerul() -> Eredmeny {
     nezo_megnyit(&mut k, &forras.join("a.jpg"))?;
     lancra_var(&mut k, "enhance=1")?;
     panel_alkalmaz(&mut k)?;
-    pihen(&mut k);
+    kapun_var(&mut k, 1)?;
     assert_eq!(ini_olvas(&forras), ELOTTE, "a régi helyre semmi");
     enged.send(())?;
     k.var("a mentés az új nevű mappában", |_| {
         ini_olvas(&uj).contains("unsharp")
     })?;
+    assert!(!forras.exists(), "a régi mappa nem jön létre újra");
+    Ok(())
+}
+
+#[test]
+fn a_mozgatas_alatti_beillesztes_koteg_es_felirat_az_uj_helyen_es_visszavonhato() -> Eredmeny {
+    use crate::felulet::effektus_vagolap_felulet as vagolap;
+    vagolap::allapot_nullazasa();
+    let mut k = mentes_kornyezet()?;
+    let (forras, masik) = (k.mappa("Nyári képek"), k.mappa("Cél mappa"));
+    let _orzo = bekot_kezelo(&k.p.app, &k.p.kezelo, &k.gyorstar);
+    let _effektus = vagolap::bekot(&k.p.app, &k.p.kezelo);
+    let (a, b) = (forras.join("a.jpg"), forras.join("b.jpg"));
+    kijelolt(&mut k, &a)?;
+    utem(&mut k);
+    k.p.menupont_kattintas("menuEdit", "menuEditCopyEffects")?;
+    k.var("a másolat megvan", |_| vagolap::van_masolat())?;
+    let kep_b = fs::read(&b)?;
+    let valasz = blokkolo_athelyezes(&mut k, &forras, Some(masik.clone()), None)?;
+    let (enged, elert) = mozgatast_megallit(&k)?;
+    valasz.send(())?;
+    k.var("a mozgatás lezárta a kaput", |_| elert.try_recv().is_ok())?;
+    kijelolt(&mut k, &b)?;
+    utem(&mut k);
+    k.p.menupont_kattintas("menuEdit", "menuEditPasteEffects")?;
+    utem(&mut k);
+    k.p.menupont_kattintas("menuPicture", "menuBatchSepia")?;
+    utem(&mut k);
+    nezo_megnyit(&mut k, &b)?;
+    felirat_begepel(&mut k, "Nyári fény");
+    // a mentő szál (beillesztés, mögötte a köteg) és a felirat író is a kapun áll
+    kapun_var(&mut k, 2)?;
+    assert_eq!(ini_olvas(&forras), ELOTTE, "a régi helyre semmi");
+    assert_eq!(fs::read(&b)?, kep_b, "a régi képfájlhoz sem nyúl");
+    enged.send(())?;
+    let uj = masik.join("Nyári képek");
+    k.var("minden az új helyen", |k| {
+        lezarult(k, &uj.join("a.jpg"))
+            && sor_ures(k)
+            && ertek(&uj, "b.jpg", "filters").as_deref() == Some("enhance=1;sepia=1;")
+            && felirat(&uj.join("b.jpg")).as_deref() == Some("Nyári fény")
+            && vagolap::van_visszavonas()
+    })?;
+    assert_eq!(
+        ertek(&uj, "a.jpg", "filters").as_deref(),
+        Some("enhance=1;")
+    );
+    assert!(!forras.exists(), "a régi mappa nem jön létre újra");
+    // előbb a köteg (a beillesztett láncig), utána a beillesztés vonható vissza
+    k.p.menupont_kattintas("menuEdit", "menuEditUndoBatchEdit")?;
+    k.var("a köteg visszavonva", |_| {
+        ertek(&uj, "b.jpg", "filters").as_deref() == Some("enhance=1;")
+    })?;
+    k.p.menupont_kattintas("menuEdit", "menuEditUndoPasteAllEffects")?;
+    k.var("a beillesztés visszavonva", |_| {
+        ertek(&uj, "b.jpg", "filters").is_none()
+    })?;
+    assert!(!forras.exists(), "a régi mappa nem jön létre újra");
+    Ok(())
+}
+
+#[test]
+fn a_sorban_allo_beillesztes_utan_kert_panel_a_beillesztett_lancra_epul() -> Eredmeny {
+    use crate::felulet::effektus_vagolap_felulet as vagolap;
+    vagolap::allapot_nullazasa();
+    let mut k = mentes_kornyezet()?;
+    let (forras, masik) = (k.mappa("Nyári képek"), k.mappa("Cél mappa"));
+    let _effektus = vagolap::bekot(&k.p.app, &k.p.kezelo);
+    let b = forras.join("b.jpg");
+    kijelolt(&mut k, &forras.join("a.jpg"))?;
+    utem(&mut k);
+    k.p.menupont_kattintas("menuEdit", "menuEditCopyEffects")?;
+    k.var("a másolat megvan", |_| vagolap::van_masolat())?;
+    let valasz = blokkolo_athelyezes(&mut k, &forras, Some(masik.clone()), None)?;
+    let (enged, elert) = mozgatast_megallit(&k)?;
+    valasz.send(())?;
+    k.var("a mozgatás lezárta a kaput", |_| elert.try_recv().is_ok())?;
+    kijelolt(&mut k, &b)?;
+    utem(&mut k);
+    k.p.menupont_kattintas("menuEdit", "menuEditPasteEffects")?;
+    utem(&mut k);
+    // a szerkesztő a beillesztés előtti (üres) láncból indul
+    nezo_megnyit(&mut k, &b)?;
+    panel_alkalmaz(&mut k)?;
+    kapun_var(&mut k, 1)?;
+    let panel = k.p.kezelo.szerkeszto.borrow().lanc().to_owned();
+    assert!(panel.starts_with("unsharp"), "{panel}");
+    enged.send(())?;
+    let uj = masik.join("Nyári képek");
+    let vart = format!("enhance=1;{panel}");
+    let eredmeny = k.var("a beillesztett lánc és utána a panel lépése", |k| {
+        lezarult(k, &uj.join("a.jpg")) && ertek(&uj, "b.jpg", "filters") == Some(vart.clone())
+    });
+    eredmeny.map_err(|hiba| format!("{hiba}; ini: {:?}", ini_olvas(&uj)))?;
+    assert!(!forras.exists(), "a régi mappa nem jön létre újra");
+    Ok(())
+}
+
+#[test]
+fn a_mozgatas_alatti_menueffekt_es_panel_a_kattintas_sorrendjeben_all_a_lancban() -> Eredmeny {
+    let (mut k, forras, masik, enged, _orzo) = megallitott_athelyezes(None)?;
+    k.p.menupont_kattintas("menuPicture", "menuBatchSepia")?;
+    utem(&mut k);
+    assert_eq!(sor_hossz(&k), 1, "a köteg jegye");
+    panel_alkalmaz(&mut k)?;
+    kapun_var(&mut k, 1)?;
+    assert_eq!(ini_olvas(&forras), ELOTTE, "a régi helyre semmi");
+    let lanc = k.p.kezelo.szerkeszto.borrow().lanc().to_owned();
+    let panel = lanc
+        .strip_prefix("enhance=1;")
+        .ok_or("nincs meglévő lánc")?;
+    assert!(panel.starts_with("unsharp"), "{lanc}");
+    let vart = format!("enhance=1;sepia=1;{panel}");
+    enged.send(())?;
+    let uj = masik.join("Nyári képek");
+    k.var("mindkettő az új helyen, sorrendben", |k| {
+        lezarult(k, &uj.join("a.jpg"))
+            && sor_ures(k)
+            && ertek(&uj, "a.jpg", "filters") == Some(vart.clone())
+    })?;
+    assert!(!forras.exists(), "a régi mappa nem jön létre újra");
+    Ok(())
+}
+
+#[test]
+fn a_mozgatas_alatt_videora_kert_nezoeffekt_nema_es_semmit_nem_ir() -> Eredmeny {
+    let mut k = Kornyezet::felepitve(|gyoker| {
+        let forras = gyoker.join("Nyári képek");
+        kep(&forras.join("a.jpg"))?;
+        fs::write(forras.join("v.mp4"), b"video")?;
+        kep(&gyoker.join("Cél mappa").join("z.jpg"))
+    })?;
+    let (forras, masik) = (k.mappa("Nyári képek"), k.mappa("Cél mappa"));
+    let _orzo = bekot_kezelo(&k.p.app, &k.p.kezelo, &k.gyorstar);
+    kijelolt(&mut k, &forras.join("a.jpg"))?;
+    let valasz = blokkolo_athelyezes(&mut k, &forras, Some(masik.clone()), None)?;
+    mozgatas_szakasz(&k);
+    nezo_megnyit(&mut k, &forras.join("v.mp4"))?;
+    k.p.menupont_kattintas("menuPicture", "menuBatchSepia")?;
+    utem(&mut k);
+    assert!(sor_ures(&k), "videón nincs mit sorba állítani");
+    assert!(k
+        .p
+        .app
+        .global::<crate::TarsitasAllapot>()
+        .get_hiba()
+        .is_empty());
+    valasz.send(())?;
+    let uj = masik.join("Nyári képek");
+    k.var("az áthelyezés lezárult", |k| {
+        lezarult(k, &uj.join("a.jpg"))
+    })?;
+    assert!(!ini_olvas(&uj).contains("sepia"), "{}", ini_olvas(&uj));
+    Ok(())
+}
+
+#[test]
+fn az_utolso_sorbeli_iras_alatt_a_jelzo_egy_utemre_sem_esik_le() -> Eredmeny {
+    let mut k = Kornyezet::uj()?;
+    let forras = k.mappa("Nyári képek");
+    let _orzo = bekot_kezelo(&k.p.app, &k.p.kezelo, &k.gyorstar);
+    let a = forras.join("a.jpg");
+    kijelolt(&mut k, &a)?;
+    let csillag = FeluletiEsemeny::TalcaCsillagUtak(vec![a.clone()]);
+    k.p.kezelo.athelyezes.varakozo.push_back(csillag);
+    k.p.kezelo.varakozok_uteme(&k.p.app);
+    assert!(sor_ures(&k), "az utolsó tételt kivette");
+    assert!(
+        k.p.app.global::<AthelyezesAllapot>().get_mappa_mozog(),
+        "az írás indult: az ekkor kért művelet is sorba áll"
+    );
+    // ütem nélkül, közvetlenül a kérés: a menüt rajzoló segéd közben ütemet futtatna
+    let menu = k.p.app.global::<MenuAllapot>();
+    menu.invoke_csoportos_kerve("menuBatchSepia".into());
+    let eredmeny = k.var("a csillag, utána az effekt", |k| {
+        sor_ures(k)
+            && ini_olvas(&forras).contains("star=yes")
+            && ertek(&forras, "a.jpg", "filters").as_deref() == Some("sepia=1;")
+    });
+    eredmeny.map_err(|hiba| format!("{hiba}; ini: {:?}", ini_olvas(&forras)).into())
+}
+
+#[test]
+fn a_lezarult_mozgatas_utan_az_ujra_letrehozott_mappa_mentese_ott_marad() -> Eredmeny {
+    let mut k = mentes_kornyezet()?;
+    let (forras, masik) = (k.mappa("Nyári képek"), k.mappa("Cél mappa"));
+    let _orzo = bekot_kezelo(&k.p.app, &k.p.kezelo, &k.gyorstar);
+    kijelolt(&mut k, &forras.join("a.jpg"))?;
+    let valasz = blokkolo_athelyezes(&mut k, &forras, Some(masik.clone()), None)?;
+    valasz.send(())?;
+    let uj = masik.join("Nyári képek");
+    k.var("az áthelyezés lezárult", |k| {
+        lezarult(k, &uj.join("a.jpg"))
+    })?;
+    // a régi helyen új mappa keletkezik egy másik képpel
+    fs::create_dir_all(&forras)?;
+    let c = forras.join("c.jpg");
+    image::RgbImage::from_pixel(608, 456, image::Rgb([90, 60, 30])).save(&c)?;
+    let mappak = pr_scan::fa_beolvas_kizarasokkal(&k.gyoker, &[]);
+    let regi = k.p.kezelo.teljes_konyvtar();
+    let valtozasok = pr_scan::kulonbseg(&regi, &mappak);
+    k.p.kezelo.valtozasok_erkeztek(&k.p.app, valtozasok, mappak);
+    k.var("az új kép a könyvtárban", |k| k.fotok().contains(&c))?;
+    nezo_megnyit(&mut k, &c)?;
+    k.var("a kép a szerkesztőben", |k| {
+        k.p.app.get_szerkeszto_allapot().szerkesztheto
+            && k.p.kezelo.szerkeszto.borrow().foto_ut() == Some(c.as_path())
+    })?;
+    panel_alkalmaz(&mut k)?;
+    k.var(
+        "a mentés a régi helyen újra létrehozott mappában",
+        |_| ertek(&forras, "c.jpg", "filters").is_some_and(|lanc| lanc.starts_with("unsharp")),
+    )?;
+    assert!(
+        ertek(&uj, "c.jpg", "filters").is_none(),
+        "az átvett mozgatás az új kérést nem írja át: {}",
+        ini_olvas(&uj)
+    );
+    Ok(())
+}
+
+#[test]
+fn a_kilepes_a_mozgatas_vegere_varo_kotegnel_sem_akad_el() -> Eredmeny {
+    use crate::felulet::csoportos_szerkesztes_felulet::{
+        lezarassal, teszt_kovetkezo_munkat_lassit,
+    };
+    let mut k = mentes_kornyezet()?;
+    let (forras, masik) = (k.mappa("Nyári képek"), k.mappa("Cél mappa"));
+    let orzo = bekot_kezelo(&k.p.app, &k.p.kezelo, &k.gyorstar);
+    kijelolt(&mut k, &forras.join("a.jpg"))?;
+    let (indult_ki, indult) = mpsc::channel();
+    let (enged_ki, enged) = mpsc::channel();
+    teszt_kovetkezo_munkat_lassit(indult_ki, enged);
+    let kattint = |k: &Kornyezet, parancs: &str| {
+        let menu = k.p.app.global::<MenuAllapot>();
+        menu.invoke_csoportos_kerve(parancs.into());
+    };
+    kattint(&k, "jelCsillagozas");
+    indult.recv_timeout(Duration::from_secs(5))?;
+    // a mozgató szál a mozgatás előtt kért kötegre vár
+    let valasz = blokkolo_athelyezes(&mut k, &forras, Some(masik.clone()), None)?;
+    valasz.send(())?;
+    k.var("a mozgatás elindult", |k| {
+        let mozgat = &k.p.kezelo.athelyezes.mappa_mozgat;
+        mozgat.load(std::sync::atomic::Ordering::SeqCst)
+    })?;
+    kattint(&k, "menuBatchRotateRight");
+    utem(&mut k);
+    assert_eq!(sor_hossz(&k), 1, "a köteg jegye: a mozgatás végét várja");
+    let segito = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(200));
+        enged_ki.send(()).is_ok()
+    });
+    // a program kilépési útja; beragadás esetén a próba itt nem tér vissza
+    let munkas = k.p.kezelo.szerkeszto_munkas.clone();
+    crate::felulet::importalas_felulet::kezelok::esemenyhurokkal_kilepes_importtal(
+        lezarassal(|| Ok(()), orzo),
+        None,
+        None,
+        munkas.as_ref(),
+        None,
+    )?;
+    assert!(segito.join().map_err(|_| "a segédszál összeomlott")?);
+    let uj = masik.join("Nyári képek");
+    assert_eq!(
+        ertek(&uj, "a.jpg", "rotate").as_deref(),
+        Some("rotate(1)"),
+        "a várakozó forgatás kilépéskor is lefut, az új helyen: {}",
+        ini_olvas(&uj)
+    );
+    assert_eq!(ertek(&uj, "a.jpg", "star").as_deref(), Some("yes"));
     assert!(!forras.exists(), "a régi mappa nem jön létre újra");
     Ok(())
 }

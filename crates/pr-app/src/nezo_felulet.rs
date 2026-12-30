@@ -225,6 +225,7 @@ pub(super) fn feldolgoz_eredmenyt(
             ini,
             eredmeny,
             faja,
+            atirt: _,
         } => {
             allapot
                 .borrow_mut()
@@ -515,7 +516,8 @@ pub(super) fn bekot_visszahivasok(
             );
         });
 
-    kepalairas::bekot(app, allapot, ki, iro.clone());
+    let kapu = szerkeszto_munkas.as_ref().map(SzerkesztoMunkas::kapu);
+    kepalairas::bekot(app, allapot, ki, iro.clone(), kapu);
     param_puck::bekot(app, allapot, szerkeszto, szerkeszto_munkas.clone());
     param_spektrum::bekot(
         app,

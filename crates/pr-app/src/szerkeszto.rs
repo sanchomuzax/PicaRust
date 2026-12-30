@@ -31,6 +31,8 @@ pub(crate) struct Szerkeszto {
     kep_id: Option<usize>,
     foto_ut: Option<PathBuf>,
     lanc: String,
+    /// A legutóbb betöltött vagy mentésre küldött lánc.
+    mentett_alap: String,
     visszavonas: Vec<Elozmeny>,
     ujra: Vec<Elozmeny>,
     eredeti: Option<Elonezet>,
@@ -63,12 +65,18 @@ pub(crate) struct Szerkeszto {
 }
 
 impl Szerkeszto {
+    /// A mentés alapja: az a lánc, amelyből a most kiírandó `uj` lett (#1135).
+    pub(crate) fn mentes_alapja(&mut self, uj: &str) -> String {
+        std::mem::replace(&mut self.mentett_alap, uj.to_owned())
+    }
+
     /// Egy kép saját, már a `.picasa.ini`-ből betöltött láncával indul.
     pub(crate) fn betolt(kep_id: usize, lanc: String) -> Self {
         let crop64_nyitaskor = crop64_lancbol(&lanc);
         let mut szerkeszto = Self {
             deritofeny_csuszka: 0.0,
             kep_id: Some(kep_id),
+            mentett_alap: lanc.clone(),
             lanc,
             crop64_nyitaskor,
             forras_meret: (1, 1),

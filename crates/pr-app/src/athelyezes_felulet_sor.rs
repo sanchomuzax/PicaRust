@@ -99,6 +99,8 @@ impl super::super::Kezelo {
                 E::TorlesKerelem(_) | E::Mappa(M::Torles(..) | M::Eltavolitas(_))
             );
             let indult = self.varakozo_indit(app, esemeny);
+            // a kivett tétel írása már fut: a jelző nem eshet le egy ütemre sem
+            self.sor_jelzes(app);
             self.athelyezes.varakozo_latott = self.varakozo_foglalt(app);
             self.athelyezes.varakozo_fut = true;
             if !indult || (!torles && !self.athelyezes.varakozo_latott) {
@@ -216,6 +218,11 @@ impl super::super::Kezelo {
                 if crate::felulet::csoportos_szerkesztes_felulet::csoportos_sorbol(
                     parancs, utak, hibasav,
                 ) {
+                    self.athelyezes.varakozo_iras_fut = true;
+                }
+            }
+            E::CsoportosJegy(az) => {
+                if crate::felulet::csoportos_szerkesztes_felulet::csoportos_jegy_var(az) {
                     self.athelyezes.varakozo_iras_fut = true;
                 }
             }

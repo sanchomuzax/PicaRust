@@ -279,6 +279,25 @@ fn nezo_megnyit(k: &mut Kornyezet, ut: &Path) -> Eredmeny {
     assert!(k.p.app.get_nezo_nyitva(), "a nézőnek nyitva kell lennie");
     Ok(())
 }
+/// Jobb kattintás a néző közepén, majd a helyi menü tétele egérrel, az almenüjén át.
+fn nezo_helyi_tetel(k: &mut Kornyezet, almenu: &str, tetel: &str) -> Eredmeny {
+    use slint::platform::{PointerEventButton, WindowEvent};
+    k.p.menupontok.borrow_mut().retain(|m| m.0 == -1);
+    let position = slint::LogicalPosition::new(500.0, 340.0);
+    let button = PointerEventButton::Right;
+    let ablak = k.p.app.window();
+    ablak.dispatch_event(WindowEvent::PointerMoved { position });
+    ablak.dispatch_event(WindowEvent::PointerPressed { position, button });
+    ablak.dispatch_event(WindowEvent::PointerReleased { position, button });
+    utem(k);
+    utem(k);
+    k.p.menut_rajzol();
+    k.nyitott_tetel(almenu)?;
+    k.p.menut_rajzol();
+    k.nyitott_tetel(tetel)?;
+    utem(k);
+    Ok(())
+}
 /// Az Effektek fül első csempéje (Élesítés) a betöltött képen a beállítópanelt nyitja.
 fn panelt_nyit(k: &mut Kornyezet) -> Eredmeny {
     k.var("a kép a szerkesztőben", |k| {
@@ -313,9 +332,8 @@ fn a_nyitott_nezobol_kerve_az_effekt_es_a_csillag_is_sorba_all_athelyezes_alatt(
     let kesz_elotte = teszt_kesz_sorszam();
     // valódi menükattintással kért effekt és csillag mozgatás közben
     k.p.menupont_kattintas("menuPicture", "menuBatchSepia")?;
-    k.p.app
-        .global::<MenuAllapot>()
-        .invoke_csoportos_kerve("jelCsillagozas".into());
+    let (almenu, csillag) = ("viewerMenuAddToAlbum", "viewerMenuAddToStarredPhotos");
+    nezo_helyi_tetel(&mut k, almenu, csillag)?;
     utem(&mut k);
     assert_eq!(sor_hossz(&k), 2, "az effekt és a csillag is sorban áll");
     let regi_ini = ini_olvas(&forras.join("Al"));
@@ -362,7 +380,7 @@ fn a_nyitott_nezobol_kerve_az_effekt_es_a_csillag_is_sorba_all_athelyezes_alatt(
 }
 
 #[test]
-fn a_sorban_allo_nezoeffekt_nyitott_panel_mellett_var_es_visszavonhato() -> Eredmeny {
+fn a_panel_elott_kert_nezoeffekt_a_panel_lepese_ele_kerul() -> Eredmeny {
     let mut k = Kornyezet::uj()?;
     let (forras, masik) = (k.mappa("Nyári képek"), k.mappa("Cél mappa"));
     let _orzo = bekot_kezelo(&k.p.app, &k.p.kezelo, &k.gyorstar);
@@ -385,21 +403,29 @@ fn a_sorban_allo_nezoeffekt_nyitott_panel_mellett_var_es_visszavonhato() -> Ered
         1,
         "csak a panel előtt kért effekt áll sorban"
     );
+    // a panel Alkalmaz a mozgatás alatt: a lépése a sorban álló effekt mögé kerül
+    k.p.app
+        .global::<crate::EffektAllapot>()
+        .invoke_param_alkalmaz();
+    utem(&mut k);
+    assert!(!ini_olvas(&masik).contains("sepia="), "a mozgatásra vár");
     valasz.send(())?;
     let uj_a = masik.join("Nyári képek").join("a.jpg");
     k.var("az áthelyezés lezárul", |k| lezarult(k, &uj_a))?;
-    utem(&mut k);
-    assert_eq!(sor_hossz(&k), 1, "a sor feje nyitott panel mellett vár");
-    assert!(!ini_olvas(&masik).contains("sepia="), "panel alatt nem fut");
-    k.p.app
-        .global::<crate::EffektAllapot>()
-        .invoke_param_megse();
-    k.var("a panel bezárása után a váró effekt lefut", |k| {
-        sor_ures(k) && ini_olvas(&masik).contains("sepia=1") && !ini_olvas(&masik).contains("bw=")
-    })?; // a nézőbeli ágat a szerkesztő Visszavonása bizonyítja
+    k.var("a két lépés a kattintás sorrendjében", |k| {
+        let ini = ini_olvas(&masik);
+        sor_ures(k) && ini.contains("filters=sepia=1;unsharp") && !ini.contains("bw=")
+    })?;
+    k.var("a szerkesztő az egyesített láncot mutatja", |k| {
+        let szerkeszto = k.p.kezelo.szerkeszto.borrow();
+        k.p.app.get_szerkeszto_allapot().szerkesztheto
+            && szerkeszto.lanc().starts_with("sepia=1;unsharp")
+    })?;
     k.p.app.invoke_szerkeszto_esemeny("undo".into(), 0.0);
-    k.var("a Visszavonás visszaveszi az effektet", |_| {
-        !ini_olvas(&masik).contains("sepia=")
+    k.var("a Visszavonás a panel lépését veszi vissza", |_| {
+        ini_olvas(&masik)
+            .lines()
+            .any(|sor| sor == "filters=sepia=1;")
     })
 }
 

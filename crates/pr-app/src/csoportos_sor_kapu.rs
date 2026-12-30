@@ -8,14 +8,12 @@ use std::sync::mpsc::{self, Sender};
 #[cfg(test)]
 use std::{cell::Cell, collections::VecDeque};
 
-use super::{jelek, CsoportosParancs, Kesz};
+use super::{jelek, CsoportosParancs, Kesz, Sor};
 use crate::felulet::racs_felulet::FeluletiEsemeny;
 use crate::racsmodell::Allapot;
 
 pub(super) type Korabbi = (PathBuf, [Option<String>; 2]);
 pub(super) type Figyelok = Rc<RefCell<Vec<(usize, Sender<()>)>>>;
-type VarakozoJelzo = Rc<dyn Fn(Sender<()>)>;
-type SorbanIndito = Rc<dyn Fn(CsoportosParancs, Vec<PathBuf>, bool) -> bool>;
 
 static KOVETKEZO_AZ: AtomicU64 = AtomicU64::new(1);
 
@@ -64,8 +62,7 @@ pub(super) fn sorok_frissitese(
 type TesztLassito = Box<dyn FnOnce() + Send>;
 
 thread_local! {
-    static VARAKOZO_JELZO: RefCell<Option<(u64, VarakozoJelzo)>> = const { RefCell::new(None) };
-    static SORBAN_INDITO: RefCell<Option<(u64, SorbanIndito)>> = const { RefCell::new(None) };
+    static SOR: RefCell<Option<(u64, Rc<Sor>, Figyelok)>> = const { RefCell::new(None) };
     static VISSZAVONAS: RefCell<Option<Vec<Korabbi>>> = const { RefCell::new(None) };
     #[cfg(test)]
     static TESZT_KESZ_JELZES: Cell<u64> = const { Cell::new(0) };
@@ -77,40 +74,21 @@ pub(super) fn uj_azonosito() -> u64 {
     KOVETKEZO_AZ.fetch_add(1, Ordering::Relaxed)
 }
 
-pub(super) fn regisztral(
-    az: u64,
-    figyelok: &Figyelok,
-    aktiv: impl Fn() -> usize + 'static,
-    indito: SorbanIndito,
-) {
-    let figyelok = Rc::clone(figyelok);
-    VARAKOZO_JELZO.with(|jelzo| {
-        *jelzo.borrow_mut() = Some((
-            az,
-            Rc::new(move |ki| {
-                let db = aktiv();
-                if db == 0 {
-                    let _ = ki.send(());
-                } else {
-                    figyelok.borrow_mut().push((db, ki));
-                }
-            }),
-        ));
-    });
-    SORBAN_INDITO.with(|tarolt| {
-        *tarolt.borrow_mut() = Some((az, indito));
+pub(super) fn regisztral(az: u64, figyelok: &Figyelok, sor: Rc<Sor>) {
+    SOR.with(|tarolt| {
+        *tarolt.borrow_mut() = Some((az, sor, Rc::clone(figyelok)));
     });
 }
 
+/// A bekötött sor, ha van.
+pub(super) fn sor() -> Option<Rc<Sor>> {
+    SOR.with(|tarolt| tarolt.borrow().as_ref().map(|(_, sor, _)| Rc::clone(sor)))
+}
+
 pub(super) fn felold(az: u64, figyelok: &Figyelok) {
-    VARAKOZO_JELZO.with(|jelzo| {
-        if jelzo.borrow().as_ref().is_some_and(|(id, _)| *id == az) {
-            *jelzo.borrow_mut() = None;
-        }
-    });
-    SORBAN_INDITO.with(|indito| {
-        if indito.borrow().as_ref().is_some_and(|(id, _)| *id == az) {
-            *indito.borrow_mut() = None;
+    SOR.with(|tarolt| {
+        if tarolt.borrow().as_ref().is_some_and(|(id, ..)| *id == az) {
+            *tarolt.borrow_mut() = None;
         }
     });
     figyelok.borrow_mut().clear();
@@ -137,18 +115,18 @@ pub(super) fn leptet(figyelok: &Figyelok, kesz_db: usize) {
 }
 
 pub(super) fn jelzes_ha_kesz(ki: Sender<()>) {
-    let f = VARAKOZO_JELZO.with(|jelzo| jelzo.borrow().as_ref().map(|(_, f)| Rc::clone(f)));
-    match f {
-        Some(f) => f(ki),
-        None => {
+    let tarolt = SOR.with(|tarolt| {
+        let tarolt = tarolt.borrow();
+        tarolt
+            .as_ref()
+            .map(|(_, sor, figyelok)| (sor.db(), Rc::clone(figyelok)))
+    });
+    match tarolt {
+        Some((db, figyelok)) if db > 0 => figyelok.borrow_mut().push((db, ki)),
+        _ => {
             let _ = ki.send(());
         }
     }
-}
-
-pub(super) fn sorbol_indit(parancs: CsoportosParancs, utak: Vec<PathBuf>, hibasav: bool) -> bool {
-    let f = SORBAN_INDITO.with(|indito| indito.borrow().as_ref().map(|(_, f)| Rc::clone(f)));
-    f.is_some_and(|f| f(parancs, utak, hibasav))
 }
 
 pub(super) fn visszavonas_van() -> bool {

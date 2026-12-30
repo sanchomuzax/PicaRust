@@ -2,9 +2,11 @@
 //! menüjének három tételével. A másolás a teljes láncot veszi át, több
 //! kijelölt képnél tájékoztató ablak nyílik. A beillesztés minden célkép
 //! láncát lecseréli a vágás tükör kulcsával, üres láncnál a kulcsok
-//! törlődnek, egy lépésben visszavonható. A lemezművelet háttérszálon fut.
+//! törlődnek, egy lépésben visszavonható. A lemezművelet háttérszálon fut, és
+//! a mappamozgatás kapuja mögött az új útra ír (#1135).
 
 use std::cell::RefCell;
+use std::collections::VecDeque;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -19,7 +21,7 @@ use super::racs_felulet::FeluletiEsemeny;
 use super::Kezelo;
 use crate::felulet_generalt::EffektusVagolapAllapot;
 use crate::racsmodell::Allapot;
-use crate::szerkeszto_munkas::SzerkesztoMunkas;
+use crate::szerkeszto_munkas::{AtirtLancok, MentesKapu, SzerkesztoMunkas};
 use crate::{AppWindow, HibasavAllapot, MenuAllapot};
 
 /// A több kijelölt képnél nyíló tájékoztató ablak szövege.
@@ -42,7 +44,8 @@ type Korabbi = (PathBuf, Option<String>, Option<String>);
 #[derive(Default)]
 struct Tarolt {
     lanc: Option<String>,
-    korabbi: Option<Vec<Korabbi>>,
+    /// A visszavonható beillesztés, és hogy az útjai hány mappamozgatás utániak.
+    korabbi: Option<(usize, Vec<Korabbi>)>,
 }
 
 /// A vágólapot és a visszavonható beillesztést az írások a saját sorukban olvassák és írják.
@@ -261,8 +264,9 @@ fn visszavonas(korabbi: &[Korabbi], irva: &dyn Fn(&[PathBuf])) -> io::Result<()>
 
 enum Eredmeny {
     Masolat(Result<(), Option<String>>),
-    /// A kiírt képek és a művelet eredménye: részleges hibánál mindkettő számít.
-    Kiirva(Vec<PathBuf>, Result<(), String>),
+    /// A kiírt képek, a művelet eredménye (részleges hibánál mindkettő számít), és hogy a
+    /// képek útja hány mappamozgatás utáni.
+    Kiirva(Vec<PathBuf>, Result<(), String>, usize),
 }
 
 /// Egy kattintáskor rögzített kérés: a célképet a kattintás rögzíti, a vágólapot és a
@@ -273,32 +277,66 @@ enum Keres {
     Visszavonas,
 }
 
-/// A kérés végrehajtása a mentések sorában; a visszavonás mindig a legutóbbi beillesztésé.
-fn vegrehajt(keres: Keres, tarolt: &KozosTarolt, gyorstar: Option<&Path>) -> Eredmeny {
+/// A mappamozgatás kapuja és a kattintáskor átvett mozgatások száma.
+struct Kapuzott {
+    kapu: MentesKapu,
+    ettol: usize,
+}
+
+/// A kérés végrehajtása a mentések sorában; a visszavonás mindig a legutóbbi beillesztésé. A
+/// kérés útjait a kapu írja át, ha közben a mappájukat mozgatták.
+fn vegrehajt(
+    keres: Keres,
+    tarolt: &KozosTarolt,
+    gyorstar: Option<&Path>,
+    kapuzott: &Kapuzott,
+) -> (Eredmeny, AtirtLancok) {
+    let Kapuzott { kapu, ettol } = kapuzott;
     match keres {
-        Keres::Masolas(ut) => Eredmeny::Masolat(lanc_olvasasa(&ut).map(|lanc| {
-            zarolva(tarolt).lanc = Some(lanc);
-        })),
+        Keres::Masolas(ut) => {
+            let jog = kapu.iras_kezd(&ut, *ettol);
+            let eredmeny = lanc_olvasasa(jog.ut()).map(|lanc| {
+                zarolva(tarolt).lanc = Some(lanc);
+            });
+            (Eredmeny::Masolat(eredmeny), Vec::new())
+        }
         Keres::Beillesztes(utak) => {
             let Some(lanc) = zarolva(tarolt).lanc.clone() else {
-                return Eredmeny::Masolat(Err(None));
+                return (Eredmeny::Masolat(Err(None)), Vec::new());
             };
-            let (kiirt, eredmeny) = naplozva(gyorstar, |irva| beillesztes(&utak, &lanc, irva));
-            Eredmeny::Kiirva(
-                kiirt,
-                eredmeny.map(|korabbi| zarolva(tarolt).korabbi = Some(korabbi)),
-            )
+            let jog = kapu.iras_kezd_tobb(&utak, *ettol);
+            let n = jog.mozgatasok();
+            let (kiirt, eredmeny) = naplozva(gyorstar, |irva| beillesztes(jog.utak(), &lanc, irva));
+            let eredmeny = eredmeny.map(|korabbi| zarolva(tarolt).korabbi = Some((n, korabbi)));
+            kiirva(kiirt, eredmeny, n)
         }
         Keres::Visszavonas => {
             // a PicasaPy a visszavonási állapotot már az írás előtt törli,
             // ezért írási hibánál sem él tovább a tétel
-            let Some(korabbi) = zarolva(tarolt).korabbi.take() else {
-                return Eredmeny::Masolat(Err(None));
+            let Some((akkor, korabbi)) = zarolva(tarolt).korabbi.take() else {
+                return (Eredmeny::Masolat(Err(None)), Vec::new());
             };
+            let utak: Vec<PathBuf> = korabbi.iter().map(|(ut, _, _)| ut.clone()).collect();
+            let jog = kapu.iras_kezd_tobb(&utak, akkor);
+            let maiak = jog.utak().iter().cloned();
+            let korabbi: Vec<Korabbi> = maiak
+                .zip(korabbi)
+                .map(|(ut, (_, lanc, vagas))| (ut, lanc, vagas))
+                .collect();
             let (kiirt, eredmeny) = naplozva(gyorstar, |irva| visszavonas(&korabbi, irva));
-            Eredmeny::Kiirva(kiirt, eredmeny)
+            kiirva(kiirt, eredmeny, jog.mozgatasok())
         }
     }
+}
+
+/// A kiírt képek láncát a sor mögöttük álló szerkesztői mentéseinek is jelezzük.
+fn kiirva(
+    kiirt: Vec<PathBuf>,
+    eredmeny: Result<(), String>,
+    mozgatasok: usize,
+) -> (Eredmeny, AtirtLancok) {
+    let atirtak = kiirt.iter().map(|ut| (ut.clone(), mozgatasok)).collect();
+    (Eredmeny::Kiirva(kiirt, eredmeny, mozgatasok), atirtak)
 }
 
 /// Lefuttatja az írást, és összegyűjti a kiírt képeket. A szerkesztés-naplóba is bekerülnek:
@@ -320,7 +358,29 @@ pub(super) fn naplozva<T>(
     )
 }
 
+/// A kép, amelynek mentése átírt láncra került: a nyitott szerkesztő lánca elavult (#1135).
+pub(super) fn atirt_mentes(eredmeny: &crate::munkasok::Eredmeny) -> Option<PathBuf> {
+    match eredmeny {
+        crate::munkasok::Eredmeny::SzerkesztoMentes {
+            foto, atirt: true, ..
+        } => Some(foto.clone()),
+        _ => None,
+    }
+}
+
 impl Kezelo {
+    /// Az átírt láncra került mentés után a nézett kép újratöltődik; amíg újabb mentés vár,
+    /// annak az eredménye tölti újra. A borító nem változik, ezért mindig hamis.
+    pub(super) fn atirt_mentes_utan(&self, app: &AppWindow, kep: Option<PathBuf>) -> bool {
+        if let Some(kep) = kep {
+            let fuggoben = self.allapot.borrow().fuggoben_levo_szerkesztes(&kep);
+            if fuggoben.is_none() {
+                self.effektus_sorok_valtoztak(app, Vec::new(), &[kep]);
+            }
+        }
+        false
+    }
+
     /// A beillesztés vagy visszavonás után a rács sorai és a nézett kép azonnal frissülnek.
     pub(super) fn effektus_sorok_valtoztak(
         &self,
@@ -419,15 +479,24 @@ fn sorba(
     fuggo: &Arc<AtomicUsize>,
 ) -> bool {
     let tarolt = TAROLT.with(Arc::clone);
+    let kapu = szerkeszto.kapu();
+    let kapuzott = Kapuzott {
+        ettol: kapu.atvett(),
+        kapu,
+    };
     fuggo.fetch_add(1, Ordering::AcqRel);
     let kesz = Arc::clone(fuggo);
     szerkeszto.iras_a_sorban(Box::new(move || {
-        let munka = std::panic::AssertUnwindSafe(|| vegrehajt(keres, &tarolt, gyorstar.as_deref()));
-        let eredmeny = std::panic::catch_unwind(munka).unwrap_or_else(|_| {
-            Eredmeny::Masolat(Err(Some("a művelet váratlanul megállt".into())))
+        let munka = std::panic::AssertUnwindSafe(|| {
+            vegrehajt(keres, &tarolt, gyorstar.as_deref(), &kapuzott)
+        });
+        let (eredmeny, atirtak) = std::panic::catch_unwind(munka).unwrap_or_else(|_| {
+            let hiba = Some("a művelet váratlanul megállt".into());
+            (Eredmeny::Masolat(Err(hiba)), Vec::new())
         });
         let _ = ki.send(eredmeny);
         kesz.fetch_sub(1, Ordering::AcqRel);
+        atirtak
     }))
 }
 
@@ -477,13 +546,22 @@ pub(crate) fn bekot(app: &AppWindow, kezelo: &Kezelo) -> Orzo {
         });
     let gyenge = app.as_weak();
     let allapot = Rc::clone(allapot);
+    let kapu = szerkeszto.kapu();
+    let mut varakozok = VecDeque::new();
     let idozito = Timer::default();
     idozito.start(TimerMode::Repeated, Duration::from_millis(30), move || {
         let Some(app) = gyenge.upgrade() else { return };
-        while let Ok(eredmeny) = eredmeny_be.try_recv() {
+        varakozok.extend(std::iter::from_fn(|| eredmeny_be.try_recv().ok()));
+        // az új útra írt képek eredménye a mozgatás átvétele után hat: addig a felület a
+        // képeket még a régi úton ismeri
+        while let Some(eredmeny) = varakozok.pop_front() {
             match eredmeny {
+                Eredmeny::Kiirva(_, _, n) if !kapu.atvette(n) => {
+                    varakozok.push_front(eredmeny);
+                    break;
+                }
                 // hibánál a már kiírt mappák képei is azonnal frissülnek
-                Eredmeny::Kiirva(kiirt, eredmeny) => {
+                Eredmeny::Kiirva(kiirt, eredmeny, _) => {
                     if let Err(uzenet) = eredmeny {
                         hiba_mutatasa(&app, &uzenet);
                     }

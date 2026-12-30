@@ -23,7 +23,7 @@ use crate::mappalista_nezet::TaroltErtek;
 use crate::munkasok::figyelt_gyokerek::{feloldott_gyoker, feloldott_utvonal};
 use crate::munkasok::{Foto, Mappa, INDEX_FAJL};
 use crate::picasa_atvetel_felulet::MappaValaszto;
-use crate::szerkeszto_munkas::{MentesKapu, SzerkesztoMunkas};
+use crate::szerkeszto_munkas::{MentesKapu, MozgatasJel, SzerkesztoMunkas};
 use crate::ures_allapot::OlvasasJelzo;
 use crate::{naplo, AppWindow, AthelyezesAllapot, HibasavAllapot};
 use pr_index::Index;
@@ -74,6 +74,8 @@ struct Keres {
     csoportos_kesz: mpsc::Receiver<()>,
     /// A mentő szál kapuja: a tényleges mozgatás idejére zárva (#1135).
     kapu: MentesKapu,
+    /// A mozgatás alatt kért kötegek ennek az eldobásáig várnak.
+    jel: MozgatasJel,
 }
 
 /// A rendszer mappaválasztója; a záró elválasztó nélkül a `zenity` a szülőben nyílna.
@@ -140,6 +142,7 @@ fn szal(keres: Keres, ki: &Sender<Uzenet>) -> Uzenet {
     );
     // nyitás a felület átvétele előtt: kilépéskor a felület a mentésre vár, nem fordítva
     drop(kapuorzo);
+    drop(keres.jel);
     let elkuldve = ki.send(Uzenet::Kesz(kesz)).is_ok();
     atvetelre_var(atvetel, elkuldve, keres.gyorstar.as_deref());
     Uzenet::Semmi
@@ -509,7 +512,9 @@ impl Kezelo {
             E::MappaTulajdonsagKerelem(ut) => Some(E::MappaTulajdonsagKerelem(ut.clone())),
             _ => None,
         };
-        let Some(sorba) = sorba else { return false };
+        let Some(mut sorba) = sorba else {
+            return false;
+        };
         if matches!(sorba, E::TorlesKerelem(_))
             && (self.athelyezes.varakozo_torles_fut || self.athelyezes.varakozo_torles_var)
         {
@@ -546,10 +551,46 @@ impl Kezelo {
             _ => false,
         };
         if !ures {
+            // a futó mozgatás alatt a köteg a kattintáskor a mentő sorba áll; ha a sorban más is
+            // vár (törlés, átnevezés), a köteg is a sorára vár
+            let csak_jegyek = self
+                .athelyezes
+                .varakozo
+                .iter()
+                .all(|e| matches!(e, E::CsoportosJegy(_)));
+            if mozog && csak_jegyek {
+                let kapu = self.mentes_kapu();
+                match self.azonnali_beadas(&sorba, kapu.indult_mozgatasok()) {
+                    Some(Some(az)) => sorba = E::CsoportosJegy(az),
+                    Some(None) => return true,
+                    None => {}
+                }
+            }
             self.athelyezes.varakozo.push_back(sorba);
             self.sor_jelzes(app);
         }
         true
+    }
+
+    /// A köteges kérés azonnali beadása a mentő sorba. `None`: nem köteg, a várakozó sorba
+    /// való; `Some(None)`: nincs mit írni; `Some(Some(az))`: a beadott tétel.
+    fn azonnali_beadas(&self, sorba: &FeluletiEsemeny, utana: usize) -> Option<Option<u64>> {
+        use crate::felulet::csoportos_szerkesztes_felulet as csoportos;
+        use FeluletiEsemeny as E;
+        let tetel = match sorba {
+            E::CsillagozasKerelem(mod_ertek, utak) => {
+                csoportos::csillagozas_beadas(*mod_ertek, utak.clone(), utana)
+            }
+            E::CsoportosKerelem(parancs, utak, hibasav) => {
+                csoportos::csoportos_beadas(*parancs, utak.clone(), *hibasav, utana)
+            }
+            E::NezoEffektKerelem(effekt, ut) => {
+                let parancs = csoportos::CsoportosParancs::Effekt(effekt);
+                csoportos::csoportos_beadas(parancs, vec![ut.clone()], true, utana)
+            }
+            _ => return None,
+        };
+        Some(tetel)
     }
 
     /// A menüpont választása: egyszerre egy fájlművelet fut.
@@ -600,6 +641,7 @@ impl Kezelo {
             irok: self.athelyezes.irok.clone(),
             csoportos_kesz,
             kapu: self.mentes_kapu(),
+            jel: self.mentes_kapu().mozgatas_indul(),
         };
         self.athelyezes.mappa_mozgat = Arc::clone(&keres.mozgat);
         let (ki, be) = mpsc::channel();
