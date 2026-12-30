@@ -163,13 +163,24 @@ pub(super) fn blur_muvelet(
     sugar: f64,
     kvantal: fn(f32) -> f32,
 ) -> image::RgbImage {
+    blur_muvelet_xy(kep, sugar, sugar, kvantal)
+}
+
+pub(super) fn blur_muvelet_xy(
+    kep: &image::RgbImage,
+    sugar_x: f64,
+    sugar_y: f64,
+    kvantal: fn(f32) -> f32,
+) -> image::RgbImage {
     let szelesseg = kep.width() as usize;
     let magassag = kep.height() as usize;
     let mut pixelek: Vec<[u8; 3]> = kep.pixels().map(|pixel| pixel.0).collect();
-    let sugar = sugar as f32;
-    let muveleti_sugar = if sugar > 255.0 { 255.0 } else { kvantal(sugar) };
-    let sugar_x = vagott_sugar(muveleti_sugar, kep.width());
-    let sugar_y = vagott_sugar(muveleti_sugar, kep.height());
+    let tengely_sugar = |sugar: f64| {
+        let sugar = sugar as f32;
+        if sugar > 255.0 { 255.0 } else { kvantal(sugar) }
+    };
+    let sugar_x = vagott_sugar(tengely_sugar(sugar_x), kep.width());
+    let sugar_y = vagott_sugar(tengely_sugar(sugar_y), kep.height());
 
     if szelesseg >= 2 && sugar_x > 1.0 {
         let egyutthatok = blur_egyutthatok(sugar_x);
@@ -514,5 +525,36 @@ mod tesztek {
             super::blur_muvelet(&kep, 255.0, super::sugar_kvant)
         );
         assert_eq!(kep, eredeti, "a bemenet nem változik");
+    }
+
+    // Elvárt érték forrása: PicasaPy futtatás, blur_image_operation hívás
+    // eltérő vízszintes és függőleges sugárral, tengelyenkénti 255-ös
+    // korláttal, a test_blur_image_operation_3084.py próbája szerint.
+    #[test]
+    fn blur_eltero_tengely_sugarak_es_255_korlat_a_picasapy_meresevel_egyezik() {
+        let kep = mintakep(53, 37);
+        let hash = |kep: &RgbImage| {
+            kep.pixels().flat_map(|pixel| pixel.0).fold(
+                0xcbf2_9ce4_8422_2325_u64,
+                |hash, bajt| (hash ^ u64::from(bajt)).wrapping_mul(0x100_0000_01b3),
+            )
+        };
+        let eltero = super::blur_muvelet_xy(&kep, 3.0, 6.5, super::sugar_kvant);
+        assert_eq!(hash(&eltero), 0x41f1_f052_bfe8_77f7);
+        assert_eq!(eltero.get_pixel(0, 0).0, [80, 122, 145]);
+        assert_eq!(eltero.get_pixel(26, 18).0, [128, 126, 126]);
+        assert_ne!(eltero, super::blur_muvelet(&kep, 3.0, super::sugar_kvant));
+        assert_ne!(eltero, super::blur_muvelet(&kep, 6.5, super::sugar_kvant));
+        for (nagy, korlatos, vart) in [
+            ((400.0, 6.5), (255.0, 6.5), 0x2801_1d83_a097_5863_u64),
+            ((3.0, 400.0), (3.0, 255.0), 0x17f8_1451_035b_cddf),
+        ] {
+            let vagott = super::blur_muvelet_xy(&kep, nagy.0, nagy.1, super::sugar_kvant);
+            assert_eq!(
+                vagott,
+                super::blur_muvelet_xy(&kep, korlatos.0, korlatos.1, super::sugar_kvant)
+            );
+            assert_eq!(hash(&vagott), vart);
+        }
     }
 }
