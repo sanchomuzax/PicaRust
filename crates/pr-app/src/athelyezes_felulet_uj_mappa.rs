@@ -200,8 +200,10 @@ impl super::super::Kezelo {
         }
     }
     pub(in super::super) fn sor_jelzes(&self, app: &AppWindow) {
+        // az utolsó sorbeli írás alatt is igaz marad, két írás ne menjen egy ini-be
         let mozog = matches!(self.athelyezes.szakasz, Szakasz::MappaAthelyezes)
-            || !self.athelyezes.varakozo.is_empty();
+            || !self.athelyezes.varakozo.is_empty()
+            || self.athelyezes.varakozo_iras_fut;
         app.global::<AthelyezesAllapot>().set_mappa_mozog(mozog);
     }
 }

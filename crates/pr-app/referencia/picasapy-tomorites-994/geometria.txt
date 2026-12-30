@@ -1,0 +1,32 @@
+font Open Sans -1 9
+## tomor 460 240 Tömörítés
+   QQuickText  14.0 14.0 432.0 34.0 'A PicasaPy tömöríti az adatbázisát, hogy takarékoskodjon a lemezterülettel. Ez percekig is tarthat.' Open Sans 12 #1c1b19
+   QQuickText compactStatusText 30.0 60.0 416.0 17.0 'Az adatbázis már tömör — nincs teendő.' Open Sans 12 #7a776f
+    Button_QMLTYPE_6 compactCancelButton 366.0 201.0 80.0 25.0 'Bezárás' Open Sans -1 
+     QQuickIconLabel  370.0 205.0 72.0 17.0 'Bezárás' Open Sans -1 #000000
+      QQuickMnemonicLabel label 383.98 205.0 44.03 17.0 'Bezárás' Open Sans -1 #000000
+## fut 460 240 Tömörítés
+   QQuickText  14.0 14.0 432.0 34.0 'A PicasaPy tömöríti az adatbázisát, hogy takarékoskodjon a lemezterülettel. Ez percekig is tarthat.' Open Sans 12 #1c1b19
+   QQuickText compactStatusText 30.0 60.0 416.0 17.0 'Tömörítés…' Open Sans 12 #7a776f
+   ProgressBar_QMLTYPE_14 compactProgressBar 30.0 89.0 416.0 24.0 None Open Sans -1 
+    Button_QMLTYPE_16 compactCancelButton 366.0 201.0 80.0 25.0 'Mégse' Open Sans -1 
+     QQuickIconLabel  370.0 205.0 72.0 17.0 'Mégse' Open Sans -1 #000000
+      QQuickMnemonicLabel label 387.76 205.0 36.48 17.0 'Mégse' Open Sans -1 #000000
+## kesz 460 240 Tömörítés
+   QQuickText  14.0 14.0 432.0 34.0 'A PicasaPy tömöríti az adatbázisát, hogy takarékoskodjon a lemezterülettel. Ez percekig is tarthat.' Open Sans 12 #1c1b19
+   QQuickText compactStatusText 30.0 60.0 416.0 17.0 'Kész.' Open Sans 12 #7a776f
+    Button_QMLTYPE_26 compactCancelButton 366.0 201.0 80.0 25.0 'Bezárás' Open Sans -1 
+     QQuickIconLabel  370.0 205.0 72.0 17.0 'Bezárás' Open Sans -1 #000000
+      QQuickMnemonicLabel label 383.98 205.0 44.03 17.0 'Bezárás' Open Sans -1 #000000
+## megszakitva 460 240 Tömörítés
+   QQuickText  14.0 14.0 432.0 34.0 'A PicasaPy tömöríti az adatbázisát, hogy takarékoskodjon a lemezterülettel. Ez percekig is tarthat.' Open Sans 12 #1c1b19
+   QQuickText compactStatusText 30.0 60.0 416.0 17.0 'A tömörítés megszakítva. Az adatbázis változatlan.' Open Sans 12 #7a776f
+    Button_QMLTYPE_36 compactCancelButton 366.0 201.0 80.0 25.0 'Bezárás' Open Sans -1 
+     QQuickIconLabel  370.0 205.0 72.0 17.0 'Bezárás' Open Sans -1 #000000
+      QQuickMnemonicLabel label 383.98 205.0 44.03 17.0 'Bezárás' Open Sans -1 #000000
+## hiba 460 240 Tömörítés
+   QQuickText  14.0 14.0 432.0 34.0 'A PicasaPy tömöríti az adatbázisát, hogy takarékoskodjon a lemezterülettel. Ez percekig is tarthat.' Open Sans 12 #1c1b19
+   QQuickText compactStatusText 30.0 60.0 416.0 17.0 'próbahiba' Open Sans 12 #e04a3f
+    Button_QMLTYPE_46 compactCancelButton 366.0 201.0 80.0 25.0 'Bezárás' Open Sans -1 
+     QQuickIconLabel  370.0 205.0 72.0 17.0 'Bezárás' Open Sans -1 #000000
+      QQuickMnemonicLabel label 383.98 205.0 44.03 17.0 'Bezárás' Open Sans -1 #000000

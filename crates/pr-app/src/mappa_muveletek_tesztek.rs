@@ -192,13 +192,13 @@ fn az_eltavolitas_a_pontosan_figyelt_mappat_veszi_ki_es_a_lemezhez_nem_nyul() ->
 
     assert_eq!(
         mentett.figyelt,
-        [szoveg(&gyoker), szoveg(&alatta)],
-        "a külön figyelt almappa megmarad"
+        [szoveg(&gyoker)],
+        "az eltávolított mappa alatti, külön figyelt mappa is lekerül (#1205)"
     );
     assert_eq!(mentett.kizart, [szoveg(&mappa)]);
     assert!(mentett.befoglalo.contains(&szoveg(&gyoker)));
     let figyelt = crate::beallitas_tar::figyelt_gyokerek_beolvas(&adat, &gyoker);
-    assert_eq!(figyelt, [szoveg(&gyoker), szoveg(&alatta)]);
+    assert_eq!(figyelt, [szoveg(&gyoker)]);
     let scanlista = crate::beallitas_tar::scanlista_beolvas(&adat);
     assert_eq!(scanlista.excluded, [szoveg(&mappa)]);
     assert!(scanlista.included.is_empty(), "{:?}", scanlista.included);
@@ -433,7 +433,8 @@ fn a_helyi_menubol_eltavolitott_mappa_reszfaja_nem_ter_vissza_1083() -> Result<(
     let mentett = eltavolitas_mentese(&adat, &gyoker, &mappa)?;
 
     assert_eq!(sirkovek(&adat), [szoveg(&mappa)]);
-    assert_eq!(mentett.figyelt, [szoveg(&gyoker), szoveg(&alatta)]);
+    // a külön figyelt almappa is lekerül a listáról (#1205)
+    assert_eq!(mentett.figyelt, [szoveg(&gyoker)]);
     assert!(
         !mentett.befoglalo.contains(&szoveg(&alatta)),
         "a sírkő alatti figyelt mappa nem tesz láthatóvá semmit"
