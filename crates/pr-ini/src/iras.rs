@@ -43,20 +43,20 @@ fn utvonal_zar(cel: &Path) -> Arc<Mutex<()>> {
 }
 
 /// Egy szakaszsor szövege, sorvége és (kulcs-érték sornál) a kulcsa.
-struct SorElem {
-    szoveg: String,
-    sorveg: LineEnding,
-    kulcs: Option<String>,
+pub(crate) struct SorElem {
+    pub(crate) szoveg: String,
+    pub(crate) sorveg: LineEnding,
+    pub(crate) kulcs: Option<String>,
 }
 
 /// Egy szakasz fejlécsora és a sorai, a módosításhoz szerkeszthető alakban.
-struct SzakaszSorok {
-    fejlec_szoveg: String,
-    fejlec_sorveg: LineEnding,
-    sorok: Vec<SorElem>,
+pub(crate) struct SzakaszSorok {
+    pub(crate) fejlec_szoveg: String,
+    pub(crate) fejlec_sorveg: LineEnding,
+    pub(crate) sorok: Vec<SorElem>,
 }
 
-fn szakaszok_gyujtese(dokumentum: &IniDocument) -> Vec<SzakaszSorok> {
+pub(crate) fn szakaszok_gyujtese(dokumentum: &IniDocument) -> Vec<SzakaszSorok> {
     dokumentum
         .sections()
         .map(|szakasz| SzakaszSorok {
@@ -321,13 +321,13 @@ impl IniDocument {
         dokumentum_ujraepit(self.encoding, self.bom, self.bevezeto_sorok(), szakaszok)
     }
 
-    fn bevezeto_sorok(&self) -> Vec<(String, LineEnding)> {
+    pub(crate) fn bevezeto_sorok(&self) -> Vec<(String, LineEnding)> {
         self.preamble()
             .map(|sor| (sor.text().to_owned(), sor.ending()))
             .collect()
     }
 
-    fn szakasz_indexe(&self, nev: &str) -> Option<usize> {
+    pub(crate) fn szakasz_indexe(&self, nev: &str) -> Option<usize> {
         let mut kisbetus_talalat = None;
         for (index, szakasz) in self.sections.iter().enumerate() {
             let szakasz_neve = &self.text[szakasz.name.clone()];
@@ -344,7 +344,7 @@ impl IniDocument {
 
 /// A szerkesztett sorokból új dokumentumot épít. Latin-1 fájlba nem illő karakternél UTF-8-ra
 /// vált, különben az eredeti kódolás marad (a PicasaPy `save_document` szabálya).
-fn dokumentum_ujraepit(
+pub(crate) fn dokumentum_ujraepit(
     eredeti_kodolas: Encoding,
     bom: bool,
     bevezeto: Vec<(String, LineEnding)>,

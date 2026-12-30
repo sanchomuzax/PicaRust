@@ -4,6 +4,7 @@
 //! egyezik; az ismeretlen kulcsok érintetlenül megmaradnak.
 #![forbid(unsafe_code)]
 
+mod album_torles;
 pub mod backuphash;
 mod casefold_table;
 pub mod db3_arc;
