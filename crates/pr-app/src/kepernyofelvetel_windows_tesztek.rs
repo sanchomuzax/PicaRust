@@ -119,8 +119,7 @@ fn figyelot_indit(alap: &Path) -> Result<Figyelo, String> {
     })
 }
 
-/// Egy 300x200-as, legfelső ablak fölé viszi az egeret, és a módosítóval lenyomja a Print
-/// Screent.
+/// Egy 300x200-as, legfelső ablak fölé viszi az egeret, és a módosítóval lenyomja a gombot.
 const BILLENTYU: &str = r#"
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 Add-Type @'
@@ -135,22 +134,25 @@ $ablak.Bounds=New-Object Drawing.Rectangle(120,120,300,200); $ablak.TopMost=$tru
 $ablak.Show(); $ablak.Activate(); [void][Billentyu1017]::SetForegroundWindow($ablak.Handle)
 [Windows.Forms.Cursor]::Position=New-Object Drawing.Point(270,220)
 for ($i=0; $i -lt 20; $i++) { [Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 20 }
-$modosito=[byte]$env:PROBA_MODOSITO
+$modosito=[byte]$env:PROBA_MODOSITO; $gomb=[byte]$env:PROBA_GOMB
 if ($modosito) { [Billentyu1017]::keybd_event($modosito, 0, 0, [UIntPtr]::Zero) }
-[Billentyu1017]::keybd_event(0x2C, 0, 0, [UIntPtr]::Zero)
+[Billentyu1017]::keybd_event($gomb, 0, 0, [UIntPtr]::Zero)
 for ($i=0; $i -lt 6; $i++) { [Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 20 }
-[Billentyu1017]::keybd_event(0x2C, 0, 2, [UIntPtr]::Zero)
+[Billentyu1017]::keybd_event($gomb, 0, 2, [UIntPtr]::Zero)
 if ($modosito) { [Billentyu1017]::keybd_event($modosito, 0, 2, [UIntPtr]::Zero) }
 for ($i=0; $i -lt 20; $i++) { [Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 20 }
 $ablak.Close()
+if ($gomb -eq 0x2C) { Start-Sleep -Seconds 1
+ [Billentyu1017]::keybd_event(0x1B, 0, 0, [UIntPtr]::Zero); [Billentyu1017]::keybd_event(0x1B, 0, 2, [UIntPtr]::Zero) }
 "#;
 
 /// Egy lenyomás eredménye: a kép címe, szélessége és magassága.
-fn felvetel(figyelo: &mut Figyelo, modosito: u8) -> Result<(String, i32, i32), String> {
+fn felvetel(figyelo: &mut Figyelo, gomb: u8, modosito: u8) -> Result<(String, i32, i32), String> {
     let allapot = jo(std::process::Command::new(powershell())
         .args(["-NoProfile", "-NonInteractive", "-STA", "-Command"])
         .arg(BILLENTYU)
         .env("PROBA_MODOSITO", modosito.to_string())
+        .env("PROBA_GOMB", gomb.to_string())
         .status())?;
     if !allapot.success() {
         return Err("a billentyűküldő nem futott le".to_owned());
@@ -187,12 +189,16 @@ fn a_teljes_figyelo_valodi_print_screen_esemenyt_rogzit_es_leall_1017() -> Resul
         .map_err(|hiba| format!("a figyelő nem indult el: {hiba}"))?;
     assert_eq!(indult, "KESZEN");
 
-    let (cim, szelesseg, magassag) = felvetel(&mut figyelo, 0)?;
+    // a módosítós esetek a Print billentyűvel: a Print Screenre a Windows 11 a saját kivágóját
+    // is megnyitja a teljes képernyőre, ezért az az utolsó, és Escape zárja
+    const PRINT: u8 = 0x2A;
+    const PRINT_SCREEN: u8 = 0x2C;
+    let ablak = ("Próba 1017".to_owned(), 300, 200);
+    assert_eq!(felvetel(&mut figyelo, PRINT, 0x12)?, ablak, "Alt");
+    assert_eq!(felvetel(&mut figyelo, PRINT, 0x11)?, ablak, "Ctrl");
+    let (cim, szelesseg, magassag) = felvetel(&mut figyelo, PRINT_SCREEN, 0)?;
     assert_eq!(cim, "", "az asztal felvételének nincs címe");
     assert!(szelesseg > 600 && magassag > 400, "{szelesseg}x{magassag}");
-    let ablak = ("Próba 1017".to_owned(), 300, 200);
-    assert_eq!(felvetel(&mut figyelo, 0x12)?, ablak, "Alt");
-    assert_eq!(felvetel(&mut figyelo, 0x11)?, ablak, "Ctrl");
     assert!(
         figyelo
             .sorok
