@@ -784,19 +784,15 @@ fn az_utolso_mappasorra_ugras_nem_rovid() -> Result<(), String> {
         "az ugrás túl ment a lista végén: {latszo_alja} és {vege}"
     );
 
-    // a lista alján állva néhány mappa kikerül, a célsor a lista elején van: a vágás után
-    // a célsor is látszódjon, nem csak a lista végének
-    let megmaradt: Vec<_> = proba.app.get_mappak().iter().take(sorok - 10).collect();
-    proba
-        .app
-        .set_mappak(slint::ModelRc::new(slint::VecModel::from(megmaradt)));
-    proba.app.set_aktiv_mappa(0);
+    // a lista alján állva két mappa kikerül: a célsor látszik, de az üres sávnak el kell tűnnie
+    let megmaradt: Vec<_> = proba.app.get_mappak().iter().take(sorok - 2).collect();
+    let mappak = slint::ModelRc::new(slint::VecModel::from(megmaradt));
+    proba.app.set_mappak(mappak);
+    let cel = i32::try_from(sorok - 3).map_err(|hiba| hiba.to_string())?;
+    proba.app.set_aktiv_mappa(cel);
     crate::felulet::oldalsav_felulet::aktiv_sorhoz_gorget(&proba.app);
-    proba.rajzol();
-    assert_eq!(
-        proba.app.get_oldalsav_gorgetes(),
-        0.0,
-        "a lista elején álló célsor nem látszik"
-    );
+    proba.utem();
+    let latszo_alja = magassag - proba.app.get_oldalsav_gorgetes();
+    assert!((latszo_alja - (vege - 44.0)).abs() <= 0.5, "{latszo_alja}");
     Ok(())
 }
