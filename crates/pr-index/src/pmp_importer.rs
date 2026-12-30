@@ -230,8 +230,20 @@ fn find_thumb_index(db3_dir: &Path) -> Result<PathBuf, PmpImportError> {
     )))
 }
 
+/// A `contacts` mappa szülője: a valódi Picasa a `db3` mellett, a `Picasa2` mappában tartja.
+#[must_use]
+pub fn nevjegyzek_mappa(db3_dir: &Path) -> &Path {
+    let van = |mappa: &Path| mappa.join("contacts").join("contacts.xml").is_file();
+    db3_dir
+        .parent()
+        .filter(|szulo| !van(db3_dir) && van(szulo))
+        .unwrap_or(db3_dir)
+}
+
 fn contact_names(db3_dir: &Path) -> HashMap<String, String> {
-    let path = db3_dir.join("contacts").join("contacts.xml");
+    let path = nevjegyzek_mappa(db3_dir)
+        .join("contacts")
+        .join("contacts.xml");
     let Ok(xml) = std::fs::read_to_string(path) else {
         return HashMap::new();
     };
