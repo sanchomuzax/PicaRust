@@ -16,11 +16,12 @@ export struct ImportElonezetElem {
 export global ImportalasAllapot {
     in-out property <bool> nyitva: false;
     // A PicasaPy `ImportSourceDialog.implicitHeight` számítása (#1014): 143 px alap forrássávok +
-    // feltételes sorok + 8 px köz + 110 px előnézeti minimum + 2*10 px margó (= 281 px üresen).
+    // feltételes sorok (a forgó BusyIndicator 40 px + 8 px köz = 48 px) + 8 px köz +
+    // 110 px előnézeti minimum + 2*10 px margó (= 281 px üresen).
     out property <length> panel-min-magassag: 281px
         + (self.van-forras && self.masodpeldany-db > 0 ? 25px : 0px)
         + (self.van-hiba ? 25px : 0px)
-        + (self.beolvasas-fut ? 25px : 0px)
+        + (self.beolvasas-fut ? 48px : 0px)
         + (!self.beolvasas-fut && self.talalt-db > 0 ? 25px : 0px)
         + (!self.beolvasas-fut && self.van-forras && self.talalt-db == 0 && !self.van-hiba ? 25px : 0px)
         + (self.talalt-db > 0 ? 37px : 0px);

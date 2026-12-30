@@ -33,8 +33,6 @@ const KULCS_MAGASSAG: &str = "window/height";
 const KULCS_MAXIMALIZALT: &str = "window/maximized";
 /// Ez alatt a mentett méret hibás adatnak számít, ahogy a PicasaPyban is.
 const LEGKISEBB_MERET: i32 = 200;
-/// Ennél nagyobb mentett érték kézzel átírt vagy hibás beállítás.
-const LEGNAGYOBB_MERET: i32 = 16384;
 /// Ennyi logikai képpontnyi ablaknak kell az asztalon belül maradnia, hogy a címsor
 /// egérrel megfogható legyen (PicasaPy `_VISIBLE_MARGIN`).
 const LATHATO_MARGO: i32 = 48;
@@ -51,8 +49,8 @@ const ASZTAL_VARAS_LEPES: u32 = 50;
 /// Az ablak, amelyről a geometria származik, és amelyre visszaáll. Élesben a Slint
 /// ablaka; a próbák hamisítottat adnak, mert a próbaablak helyet nem tárol.
 pub(crate) trait Ablakfelulet {
-    /// A hely fizikai képpontban; (0, 0), ha az ablakkezelő nem adja meg (Wayland).
-    fn fizikai_hely(&self) -> (i32, i32);
+    /// A hely fizikai képpontban; `None`, ha az ablakkezelő nem adja meg (Wayland).
+    fn fizikai_hely(&self) -> Option<(i32, i32)>;
     /// A fizikai és a logikai képpont aránya.
     fn aranyszam(&self) -> f32;
     /// A méret logikai képpontban.
@@ -68,9 +66,16 @@ pub(crate) trait Ablakfelulet {
 }
 
 impl Ablakfelulet for slint::Window {
-    fn fizikai_hely(&self) -> (i32, i32) {
-        let hely = self.position();
-        (hely.x, hely.y)
+    fn fizikai_hely(&self) -> Option<(i32, i32)> {
+        match self.with_winit_window(|ablak| ablak.outer_position()) {
+            Some(Ok(hely)) => Some((hely.x, hely.y)),
+            Some(Err(_)) => None,
+            // Winit-ablak nélkül (próbaablakon) a (0, 0) nem különböztethető meg az ismeretlentől.
+            None => {
+                let hely = self.position();
+                ((hely.x, hely.y) != (0, 0)).then_some((hely.x, hely.y))
+            }
+        }
     }
 
     fn aranyszam(&self) -> f32 {
@@ -83,14 +88,19 @@ impl Ablakfelulet for slint::Window {
     }
 
     fn virtualis_asztal(&self) -> Option<(i32, i32, i32, i32)> {
-        let arany = self.scale_factor();
         self.with_winit_window(|ablak| {
             let monitorok = ablak.available_monitors().map(|monitor| {
                 let hely = monitor.position();
                 let meret = monitor.size();
-                (hely.x, hely.y, meret.width, meret.height)
+                (
+                    hely.x,
+                    hely.y,
+                    meret.width,
+                    meret.height,
+                    monitor.scale_factor(),
+                )
             });
-            virtualis_asztal_monitorokbol(monitorok, arany)
+            virtualis_asztal_monitorokbol(monitorok)
         })
         .flatten()
     }
@@ -118,39 +128,38 @@ impl Ablakfelulet for slint::Window {
     }
 }
 
-/// A monitorok fizikai téglalapjaiból (`x, y, szel, mag`) kiszámolja a virtuális asztalt
-/// logikai képpontban.
+/// A monitorok fizikai téglalapjaiból és saját nagyításából (`x, y, szel, mag, arany`)
+/// kiszámolja a virtuális asztalt logikai képpontban.
 fn virtualis_asztal_monitorokbol(
-    monitorok: impl IntoIterator<Item = (i32, i32, u32, u32)>,
-    aranyszam: f32,
+    monitorok: impl IntoIterator<Item = (i32, i32, u32, u32, f64)>,
 ) -> Option<(i32, i32, i32, i32)> {
     let mut hatarok: Option<(i32, i32, i32, i32)> = None;
-    for (x, y, szel, mag) in monitorok {
+    for (x, y, szel, mag, aranyszam) in monitorok {
         let (Ok(szel), Ok(mag)) = (i32::try_from(szel), i32::try_from(mag)) else {
             continue;
         };
         if szel <= 0 || mag <= 0 {
             continue;
         }
-        let jobb = x.saturating_add(szel);
-        let also = y.saturating_add(mag);
+        let arany = if aranyszam.is_finite() && aranyszam > 0.0 {
+            aranyszam
+        } else {
+            1.0
+        };
+        let logikai = |ertek: i32| (f64::from(ertek) / arany).round() as i32;
+        let bal = logikai(x);
+        let felso = logikai(y);
+        let jobb = logikai(x.saturating_add(szel));
+        let also = logikai(y.saturating_add(mag));
         hatarok = Some(match hatarok {
-            None => (x, y, jobb, also),
-            Some((bx, fy, jx, ay)) => (bx.min(x), fy.min(y), jx.max(jobb), ay.max(also)),
+            None => (bal, felso, jobb, also),
+            Some((bx, fy, jx, ay)) => (bx.min(bal), fy.min(felso), jx.max(jobb), ay.max(also)),
         });
     }
     let (bal, felso, jobb, also) = hatarok?;
-    let arany = if aranyszam.is_finite() && aranyszam > 0.0 {
-        aranyszam
-    } else {
-        1.0
-    };
-    let logikai = |ertek: i32| (ertek as f32 / arany).round() as i32;
-    let vx = logikai(bal);
-    let vy = logikai(felso);
-    let vw = logikai(jobb).saturating_sub(vx);
-    let vh = logikai(also).saturating_sub(vy);
-    (vw > 0 && vh > 0).then_some((vx, vy, vw, vh))
+    let vw = jobb.saturating_sub(bal);
+    let vh = also.saturating_sub(felso);
+    (vw > 0 && vh > 0).then_some((bal, felso, vw, vh))
 }
 
 /// A visszaállítandó állapot: a hely, a méret és a nagyra nyitott jelző.
@@ -162,8 +171,7 @@ struct Mentett {
 }
 
 fn ertelmes_meret((szelesseg, magassag): (i32, i32)) -> bool {
-    let tartomany = LEGKISEBB_MERET..=LEGNAGYOBB_MERET;
-    tartomany.contains(&szelesseg) && tartomany.contains(&magassag)
+    szelesseg >= LEGKISEBB_MERET && magassag >= LEGKISEBB_MERET
 }
 
 fn ertelmez(
@@ -219,9 +227,11 @@ fn igazit_hely(
     (vx, vy, vw, vh): (i32, i32, i32, i32),
 ) -> (i32, i32) {
     let x = x
-        .min(vx + vw - LATHATO_MARGO)
-        .max(vx + LATHATO_MARGO - szelesseg);
-    let y = y.min(vy + vh - LATHATO_MARGO).max(vy);
+        .min(vx.saturating_add(vw).saturating_sub(LATHATO_MARGO))
+        .max(vx.saturating_add(LATHATO_MARGO).saturating_sub(szelesseg));
+    let y = y
+        .min(vy.saturating_add(vh).saturating_sub(LATHATO_MARGO))
+        .max(vy);
     (x, y)
 }
 
@@ -346,11 +356,14 @@ pub(crate) fn visszaallit(app: &AppWindow, olvasas: Olvasas) -> Option<Rc<slint:
     Some(idozito)
 }
 
-/// A mentendő hely logikai képpontban; `None`, ha nem ismert, ekkor a korábban
-/// mentett hely marad. A (0, 0) az ismeretlen hely jele a Slintnél.
+/// A mentendő hely logikai képpontban; `None`, ha nem ismert (Waylanden a winit nem ad
+/// pozíciót), ekkor a korábban mentett hely marad. Windowson és X11-en a (0, 0) is érvényes.
 fn ismert_hely(ablak: &impl Ablakfelulet) -> Option<(i32, i32)> {
-    let (x, y) = ablak.fizikai_hely();
-    if ablak.minimalizalt() || (x, y) == (0, 0) || x <= LEBONTOTT_HELY || y <= LEBONTOTT_HELY {
+    if ablak.minimalizalt() {
+        return None;
+    }
+    let (x, y) = ablak.fizikai_hely()?;
+    if x <= LEBONTOTT_HELY || y <= LEBONTOTT_HELY {
         return None;
     }
     let logikai = |ertek: i32| (ertek as f32 / ablak.aranyszam()).round() as i32;

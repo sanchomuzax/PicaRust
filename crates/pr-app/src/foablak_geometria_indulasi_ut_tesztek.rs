@@ -147,3 +147,42 @@ fn elso_zaraskor_maximalizalt_ablak_ujraindulaskor_is_maximalizalt() -> Result<(
     );
     Ok(())
 }
+
+#[test]
+fn valodi_close_requested_lemezre_ir_es_uj_kezelo_visszaallit() -> Result<(), String> {
+    let picasa = TesztPicasa::uj(true)?;
+    let mut b = beallitas(&picasa)?;
+    b.gyorsnezo_kep = None;
+    let beallitas_fajl = picasa.gyorstar.join(BEALLITAS_FAJL);
+    std::fs::write(&beallitas_fajl, "discovery/startupOfferDone=true\n")
+        .map_err(|hiba| hiba.to_string())?;
+
+    let (_ablak, app1) = probaablak()?;
+    indulas(&app1, &b, gep(&picasa), || {
+        app1.window().set_size(PhysicalSize::new(1240, 740));
+        app1.window()
+            .dispatch_event(slint::platform::WindowEvent::CloseRequested);
+        // A CloseRequested már mentett, így a hurok végi méretváltozás nem írja felül.
+        app1.window().set_size(PhysicalSize::new(1000, 680));
+        Ok(())
+    })
+    .map_err(|hiba| hiba.to_string())?;
+    drop(app1);
+
+    assert!(beallitas_fajl.is_file(), "a beállításfájl nem jött létre");
+    let fajl = std::fs::read_to_string(&beallitas_fajl).map_err(|hiba| hiba.to_string())?;
+    ellenoriz(&fajl, "false", "1240", "740");
+
+    let app2 = AppWindow::new().map_err(|hiba| hiba.to_string())?;
+    app2.show().map_err(|hiba| hiba.to_string())?;
+    app2.window().set_size(PhysicalSize::new(1000, 680));
+    app2.window().set_maximized(false);
+    let mut visszaallt = PhysicalSize::default();
+    indulas(&app2, &b, gep(&picasa), || {
+        visszaallt = app2.window().size();
+        Ok(())
+    })
+    .map_err(|hiba| hiba.to_string())?;
+    assert_eq!(visszaallt, PhysicalSize::new(1240, 740));
+    Ok(())
+}

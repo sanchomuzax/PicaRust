@@ -13,7 +13,7 @@ use std::time::Instant;
 
 /// Az ablakfelület hamisított változata: megadott állapotot ad, a hívásokat feljegyzi.
 struct HamisAblak {
-    hely: (i32, i32),
+    hely: Option<(i32, i32)>,
     meret: (i32, i32),
     asztal: Option<(i32, i32, i32, i32)>,
     arany: f32,
@@ -23,7 +23,7 @@ struct HamisAblak {
 }
 
 impl Ablakfelulet for HamisAblak {
-    fn fizikai_hely(&self) -> (i32, i32) {
+    fn fizikai_hely(&self) -> Option<(i32, i32)> {
         self.hely
     }
 
@@ -64,7 +64,7 @@ impl Ablakfelulet for HamisAblak {
 
 fn ablak() -> HamisAblak {
     HamisAblak {
-        hely: (60, 40),
+        hely: Some((60, 40)),
         meret: (1100, 760),
         asztal: None,
         arany: 1.0,
@@ -242,18 +242,24 @@ fn a_hely_es_a_meret_a_virtualis_asztalhoz_igazodik() {
 
 #[test]
 fn a_virtualis_asztal_monitorokbol_kezel_negativ_es_hidpi_kijelzot() {
-    assert_eq!(virtualis_asztal_monitorokbol([], 1.0), None);
+    assert_eq!(virtualis_asztal_monitorokbol([]), None);
     // bal + felső + elsődleges kijelző 1.5-ös nagyítással
     assert_eq!(
-        virtualis_asztal_monitorokbol(
-            [
-                (-2880, 0, 2880, 1620),
-                (0, -1620, 2880, 1620),
-                (0, 0, 2880, 1620)
-            ],
-            1.5
-        ),
+        virtualis_asztal_monitorokbol([
+            (-2880, 0, 2880, 1620, 1.5),
+            (0, -1620, 2880, 1620, 1.5),
+            (0, 0, 2880, 1620, 1.5)
+        ]),
         Some((-1920, -1080, 3840, 2160))
+    );
+    // két eltérő nagyítású monitor: mindegyik a saját nagyításával számol
+    assert_eq!(
+        virtualis_asztal_monitorokbol([(-3840, 0, 3840, 2160, 2.0), (0, 0, 1920, 1080, 1.0)]),
+        Some((-1920, 0, 3840, 1080))
+    );
+    assert_eq!(
+        virtualis_asztal_monitorokbol([(0, -2160, 3840, 2160, 2.0), (0, 0, 2400, 1350, 1.25)]),
+        Some((0, -1080, 1920, 2160))
     );
 }
 
@@ -264,7 +270,7 @@ fn hibas_vagy_torpe_mentes_nem_all_vissza() {
         (Some("900"), None),
         (Some("50"), Some("40")),
         (Some("900"), Some("199")),
-        (Some("99999"), Some("700")),
+        (Some("199"), Some("700")),
     ] {
         assert_eq!(
             alkalmazott(ertelmez(Some("100"), Some("50"), szelesseg, magassag, None)),
@@ -272,6 +278,37 @@ fn hibas_vagy_torpe_mentes_nem_all_vissza() {
             "{szelesseg:?} x {magassag:?}"
         );
     }
+}
+
+#[test]
+fn a_tul_nagy_mentett_meret_az_asztalra_vagodik_nem_esik_vissza() {
+    let egy_monitor = Some((0, 0, 1920, 1080));
+    assert_eq!(
+        alkalmazott_asztallal(
+            ertelmez(
+                Some("100"),
+                Some("50"),
+                Some("99999"),
+                Some("700"),
+                Some("false")
+            ),
+            egy_monitor
+        ),
+        ["meretez 1920x700", "helyez 100,50"]
+    );
+    assert_eq!(
+        alkalmazott_asztallal(
+            ertelmez(
+                Some("100"),
+                Some("50"),
+                Some("20000"),
+                Some("15000"),
+                Some("false")
+            ),
+            egy_monitor
+        ),
+        ["meretez 1920x1080", "helyez 100,50"]
+    );
 }
 
 #[test]
@@ -285,7 +322,7 @@ fn a_minimumnal_keskenyebb_mentett_meret_a_minimumra_emelkedik() {
 #[test]
 fn bal_oldali_monitorra_mentett_negativ_hely_a_mentesben_marad() {
     let valtozasok = mentendo(&HamisAblak {
-        hely: (-1500, -300),
+        hely: Some((-1500, -300)),
         arany: 1.5,
         ..ablak()
     });
@@ -302,10 +339,41 @@ fn bal_oldali_monitorra_mentett_negativ_hely_a_mentesben_marad() {
 }
 
 #[test]
+fn a_nulla_nulla_hely_mentodik_ha_ismert() {
+    let valtozasok = mentendo(&HamisAblak {
+        hely: Some((0, 0)),
+        ..ablak()
+    });
+    assert_eq!(
+        valtozasok,
+        [
+            (KULCS_MAXIMALIZALT, TaroltErtek::Logikai(false)),
+            (KULCS_SZELESSEG, szoveg(1100)),
+            (KULCS_MAGASSAG, szoveg(760)),
+            (KULCS_X, szoveg(0)),
+            (KULCS_Y, szoveg(0)),
+        ]
+    );
+    assert_eq!(
+        alkalmazott_asztallal(
+            ertelmez(
+                Some("0"),
+                Some("0"),
+                Some("1100"),
+                Some("760"),
+                Some("false")
+            ),
+            Some((0, 0, 1920, 1080))
+        ),
+        ["meretez 1100x760", "helyez 0,0"]
+    );
+}
+
+#[test]
 fn ismeretlen_hely_nem_irja_felul_a_mentett_helyet() {
-    // Waylanden a Slint (0, 0)-t ad, ha nem tudja a helyet
+    // Waylanden a winit nem ad ablakhelyet, ezért az előző mentett hely megmarad
     let kulcsok: Vec<&str> = mentendo(&HamisAblak {
-        hely: (0, 0),
+        hely: None,
         ..ablak()
     })
     .into_iter()
@@ -321,7 +389,7 @@ fn ismeretlen_hely_nem_irja_felul_a_mentett_helyet() {
 fn a_kis_meretre_tett_ablak_windowsos_helye_nem_mentodik() {
     for hamis in [
         HamisAblak {
-            hely: (-32000, -32000),
+            hely: Some((-32000, -32000)),
             arany: 1.5,
             ..ablak()
         },
@@ -380,6 +448,33 @@ fn a_lemezrol_olvasott_hely_es_meret_visszaall() -> Result<(), String> {
     assert_eq!(
         alkalmazott_asztallal(mentett, Some((-1920, 0, 3840, 1080))),
         ["meretez 1280x720", "helyez -120,45"]
+    );
+    Ok(())
+}
+
+#[test]
+fn lemezre_iras_es_ujraolvasas_ugyanoda_es_ugyanakkorara_all() -> Result<(), String> {
+    let gyorstar = mappa("korbe")?;
+    let iro = BeallitasIro::indit(gyorstar.clone());
+    ment(
+        &HamisAblak {
+            hely: Some((0, 0)),
+            meret: (1280, 720),
+            ..ablak()
+        },
+        Some(&iro),
+    );
+    let fajl = std::fs::read_to_string(gyorstar.join(BEALLITAS_FAJL)).map_err(|h| h.to_string())?;
+    assert!(fajl.contains("window/x=0"), "{fajl}");
+    assert!(fajl.contains("window/y=0"), "{fajl}");
+    let ujra = olvasas_indit(&gyorstar)
+        .0
+        .recv_timeout(HATTERVARAS_FELSO_KORLAT)
+        .map_err(|h| h.to_string())?;
+    let _ = std::fs::remove_dir_all(&gyorstar);
+    assert_eq!(
+        alkalmazott_asztallal(ujra, Some((0, 0, 1920, 1080))),
+        ["meretez 1280x720", "helyez 0,0"]
     );
     Ok(())
 }
@@ -455,6 +550,16 @@ fn a_legkisebb_ablakmagassag_nyitott_importpanelnel_a_picasapye() -> Result<(), 
     assert_eq!(min_mag(&app), 450);
 
     import.set_van_forras(true);
+    import.set_beolvasas_fut(true);
+    assert_eq!(min_mag(&app), 498);
+
+    import.set_beolvasas_fut(false);
+    assert_eq!(min_mag(&app), 475);
+
+    import.set_van_hiba(true);
+    assert_eq!(min_mag(&app), 475);
+
+    import.set_van_hiba(false);
     import.set_talalt_db(2);
     import.set_masodpeldany_db(1);
     assert_eq!(min_mag(&app), 537);
