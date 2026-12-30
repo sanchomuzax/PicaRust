@@ -6,6 +6,34 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.151.0] - 2026-12-30
+
+- A csoportos szerkesztésnél a Mégse gombbal megállított várakozó effekt után az előző köteg továbbra is visszavonható, a nem szabályos alakú meglévő szűrőlánc pedig a PicasaPy kimenete szerint íródik. (#944)
+- A dátum ablak gombjai szóköz felengedéskor hatnak, tartáskor a rendszer ismétlése szerint lépnek, Windowson a tartás egyetlen lépés. (#1018)
+- Egy beragadt videó a bélyegképek készítését összesen legfeljebb öt másodpercig tartja fel, utána a sor továbbhalad. (#1116)
+
+## [0.150.0] - 2026-12-30
+
+- Ha egy mappa dátuma a Mappa tulajdonságok ablakában vagy a fényképezés idejének átírásakor változik, a rács is azonnal az új sorrendbe áll, és a látott mappa a helyén marad. (#1112)
+- A keret 15 mért natív esete és az előnézeti vastagsága próbával védett. (#1114)
+
+## [0.149.0] - 2026-12-30
+
+- Windowson a más programban másolt vagy kivágott, nem UTF-8 nevű fájl is beilleszthető; ha a másolandó fájl nem érhető el, a beillesztés nem a korábban kivágott fájlokat mozgatja. (#988)
+- A nyitott nézőből kért effekt a mappa áthelyezése alatt is sorba áll, és az áthelyezés után az új helyen íródik be, ahogy a csillag is (#1135).
+- A mappa áthelyezése vagy átnevezése közben a nézőben végzett szerkesztés (beállítópanel, vágás, szöveg, A/A nézet) nem a régi mappába íródik, hanem a mozgatás végén az új helyre; kilépéskor sem vész el (#1135).
+- Linuxon a program ikonja és asztali fájlja a `packaging/linux/telepites.sh` paranccsal telepíthető. (#1147)
+- A windowsos ellenőrzés próbái és a csomag készítése egy időben fut, így a kész munkák hamarabb kerülnek kiadásba. (#1186)
+
+## [0.148.0] - 2026-12-30
+
+- A több képnél megjelenő tájékoztató ablakot a mellé kattintás és a szóköz is bezárja, az Enter nem; a szerkesztések és a beillesztések a kattintások sorrendjében kerülnek a lemezre, így mindig a később kért marad meg. (#943)
+- A főablak helye is visszaáll a kijelzők közös területéhez igazítva, a mentett méret az asztalra vágódik, és nyitott importpanelnél a legkisebb ablakmagasság a panel magasságával is számol (#1014).
+- A keresésből kilépve a keresés előtti mappa és kijelölés áll vissza, ahogy a PicasaPy-ban. (#1039)
+- Kukázás és végleges törlés közben az eredeti képek ini-fájlja mellé is .bak másolat készül, ahogy a PicasaPy teszi, a kísérők ini szakaszainak törlésekor. (#1116)
+- A régi nevű Picasa.ini érintetlen marad, írni csak a .picasa.ini-be szabad; csak régi fájl mellett új készül a tartalmából, a kísérő szakasza nélkül. (#1116)
+- A képregény hatás, az elmosás és a kockásítás további esetei próbával védettek. (#1114)
+
 ## [0.147.0] - 2026-12-30
 
 - A Ctrl+F és az F3 a keresőmezőbe ugrik, kijelöli a szöveget és megnyitja a keresési beállításokat; aktív keresésnél törli a mezőt és kilép a keresésből (a mezőben állva a Ctrl+F, a rácsról az F3 is). Nyitott keresési beállítások mellett egyik sem csinál semmit. Az F11 a teljes képernyőt kapcsolja: a könyvtárnézetben ilyenkor a menüsor eltűnik, a nézőben megmarad, nyitott szerkesztőeszköz mellett is hat, és a nagyra nyitott ablak nagyra nyitva jön vissza. A Ctrl+0 a jobb oldali Tulajdonságok lapot nyitja és zárja (Címkék lap még nincs). Az F5 újraolvassa a megnyitott mappát; a lenyomva tartott F5 nem indít egymás mellett több olvasást.

@@ -105,6 +105,7 @@ fn korabbi(regi: &IniDocument, ut: &Path) -> Korabbi {
 #[cfg(test)]
 pub(crate) fn allapot_nullazasa() {
     sor_kapu::visszavonas_beallit(None);
+    sor_kapu::fuggo_effekt_nullazasa();
 }
 pub(crate) fn van_visszavonas() -> bool {
     sor_kapu::visszavonas_van()
@@ -112,16 +113,13 @@ pub(crate) fn van_visszavonas() -> bool {
 pub(in crate::felulet) fn mappat_atir(regi: &Path, uj: &Path) {
     sor_kapu::visszavonas_mappat_atir(regi, uj);
 }
-/// A lánc bővítése: az effekt a végére fűződik. A módosított lánc a
-/// PicasaPy sorosítása szerint üres tag nélkül, tagonként pontosvesszővel íródik ki.
-pub(crate) fn lanc_bovitese(lanc: &str, nev: &str) -> String {
-    let tagok: Vec<&str> = lanc.split(';').filter(|tag| !tag.is_empty()).collect();
-    let osszefuz = |tagok: Vec<&str>| tagok.iter().map(|tag| format!("{tag};")).collect();
-    let uj = match nev {
-        "unsharp" => "unsharp2=1,0.600000".to_owned(),
-        _ => format!("{nev}=1"),
-    };
-    osszefuz(tagok.into_iter().chain([uj.as_str()]).collect())
+/// A lánc bővítése a PicasaPy írása szerint (`pr_render::lanc_or`); a hibás
+/// tagú meglévő lánc mappája nem íródik, az ini-t a `pr-ini` írja.
+pub(crate) fn lanc_bovitese(lanc: &str, nev: &str) -> IniEredmeny<String> {
+    // az átírás új hibás tagot is adhat (`Sepia=1,0.5` helyett `sepia=1,0.5`): az sem íródik
+    pr_render::lanc_or::lanc_bovitese(lanc, nev)
+        .filter(|uj| pr_render::lanc_or::visszautasitas(lanc, uj, "").is_none())
+        .ok_or(IniError::HibasLanc)
 }
 fn nev(ut: &Path) -> String {
     ut.file_name()
@@ -262,12 +260,8 @@ fn alkalmaz(utak: &[PathBuf], effekt: &str, jel: &AtomicBool, haladas: &Haladas<
         (jel, haladas),
         &|regi, uj, ut| {
             let regi_lanc = regi.section(&nev(ut)).and_then(|s| s.get("filters"));
-            let lanc = lanc_bovitese(regi_lanc.unwrap_or_default(), effekt);
-            let uj = if lanc.is_empty() {
-                uj.kulcs_torolve(&nev(ut), "filters")?
-            } else {
-                uj.ertek_beallitva(&nev(ut), "filters", &lanc)?
-            };
+            let lanc = lanc_bovitese(regi_lanc.unwrap_or_default(), effekt)?;
+            let uj = uj.ertek_beallitva(&nev(ut), "filters", &lanc)?;
             Ok((uj, true, Some(korabbi(regi, ut))))
         },
     )
@@ -517,8 +511,83 @@ fn bekot_sorral(
     sor_kapu::regisztral(az, &figyelok, Rc::clone(&sor));
     let megse = Rc::clone(&sor);
     app.global::<CsoportosSzerkesztesAllapot>()
+<<<<<<< a jegy munkája
         .on_megse(move || megse.megse());
     let (gyenge, allapot_keres, sor_keres, felulet_ki_keres) = (
+=======
+        .on_megse(move || {
+            megse.store(true, Ordering::Relaxed);
+            let elvetett = sor_megse
+                .borrow()
+                .iter()
+                .filter(|keres| effektet_ir(keres))
+                .count();
+            sor_megse.borrow_mut().retain(|keres| !effektet_ir(keres));
+            // az elvetett várakozó effekt nem ír: az előző visszavonás megmarad
+            sor_kapu::fuggo_effekt_csokkentese(elvetett);
+            sor_kapu::leptet(&figyelok_megse, elvetett);
+        });
+    let (gyenge, futo, sor_be, ki_inditas, figyelok_kov) = (
+        app.as_weak(),
+        Rc::clone(&szal),
+        Rc::clone(&sor),
+        felulet_ki.clone(),
+        Rc::clone(&figyelok),
+    );
+    let (jel, gyorstar) = (Arc::clone(&megszakitva), gyorstar.to_path_buf());
+    let kilepeskor = (Rc::clone(&sor), gyorstar.clone());
+    // a futó köteg alatt kért parancs a kattintás sorrendjében következik
+    let kovetkezo = Rc::new(move || {
+        let Some(app) = gyenge.upgrade() else { return };
+        while futo.borrow().is_none() {
+            let Some(keres) = sor_be.borrow_mut().pop_front() else {
+                return;
+            };
+            let sorbol = keres.4;
+            let effekt = effektet_ir(&keres);
+            let uj = indit(&app, keres, &gyorstar, &uzenet_ki, &jel);
+            if uj.is_none() {
+                if effekt {
+                    sor_kapu::fuggo_effekt_csokkentese(1);
+                }
+                if sorbol {
+                    let _ = ki_inditas.send(FeluletiEsemeny::SorbanAlltIrasKesz);
+                }
+                sor_kapu::leptet(&figyelok_kov, 1);
+            }
+            *futo.borrow_mut() = uj;
+        }
+    });
+    let (futo_kapu, sor_kapu_be) = (Rc::clone(&szal), Rc::clone(&sor));
+    let (sor_kuldo, kov_kuldo) = (Rc::clone(&sor), Rc::clone(&kovetkezo));
+    sor_kapu::regisztral(
+        az,
+        &figyelok,
+        move || usize::from(futo_kapu.borrow().is_some()) + sor_kapu_be.borrow().len(),
+        Rc::new(move |parancs, utak, hibasav| {
+            let korabbi = if parancs == Visszavonas {
+                if sor_kapu::fuggo_effekt() {
+                    return false;
+                }
+                let regi = sor_kapu::visszavonas_atvesz();
+                if regi.is_empty() {
+                    return false;
+                }
+                regi
+            } else {
+                Vec::new()
+            };
+            let keres = (parancs, utak, korabbi, hibasav, true);
+            if effektet_ir(&keres) {
+                sor_kapu::fuggo_effekt_novelese();
+            }
+            sor_kuldo.borrow_mut().push_back(keres);
+            kov_kuldo();
+            true
+        }),
+    );
+    let (gyenge, allapot_keres, kovetkezo_keres, felulet_ki_keres) = (
+>>>>>>> fő ág (benne a 944)
         app.as_weak(),
         Rc::clone(allapot),
         Rc::clone(&sor),
@@ -543,6 +612,7 @@ fn bekot_sorral(
                 }
                 _ => utak = celkepek(&app, &allapot_keres, &azonosito),
             }
+<<<<<<< a jegy munkája
             if parancs != Visszavonas && utak.is_empty() {
                 return;
             }
@@ -550,6 +620,33 @@ fn bekot_sorral(
             if app.global::<crate::AthelyezesAllapot>().get_mappa_mozog() {
                 if parancs == Visszavonas && !van_visszavonas() {
                     return;
+=======
+            if parancs == Visszavonas || !utak.is_empty() {
+                if app.global::<crate::AthelyezesAllapot>().get_mappa_mozog() {
+                    if parancs == Visszavonas && !van_visszavonas() {
+                        return;
+                    }
+                    let hibasav = jelek::hibasav_latszik(parancs, &azonosito, utak.len());
+                    let esemeny = match parancs {
+                        Csillag(mod_ertek) => FeluletiEsemeny::CsillagozasKerelem(mod_ertek, utak),
+                        _ => FeluletiEsemeny::CsoportosKerelem(parancs, utak, hibasav),
+                    };
+                    let _ = felulet_ki_keres.send(esemeny);
+                    return;
+                }
+                if parancs == Visszavonas && !sor_kapu::fuggo_effekt() {
+                    korabbi = sor_kapu::visszavonas_atvesz();
+                }
+            }
+            if !utak.is_empty() || !korabbi.is_empty() {
+                let hibasav = jelek::hibasav_latszik(parancs, &azonosito, utak.len());
+                let keres = (parancs, utak, korabbi, hibasav, false);
+                // függő effekt alatt a visszavonás menüpontja szürke, különben a régi
+                // lépés az új effektet is elvinné; a lépés maga megmarad, ha az effekt
+                // az első mappa előtt megáll
+                if effektet_ir(&keres) {
+                    sor_kapu::fuggo_effekt_novelese();
+>>>>>>> fő ág (benne a 944)
                 }
                 let esemeny = match parancs {
                     Csillag(mod_ertek) => FeluletiEsemeny::CsillagozasKerelem(mod_ertek, utak),
@@ -600,11 +697,20 @@ fn bekot_sorral(
                     };
                     let parancs = fuggo.parancs;
                     app.global::<CsoportosSzerkesztesAllapot>().set_aktiv(false);
-                    // az effekt az előző visszavonási lépést üresen is felülírja
+                    // csak az írt köteg cseréli le az előző visszavonási lépést: az
+                    // első mappa előtt megállt effekt után az előző marad visszavonható
                     if matches!(parancs, Effekt(_)) {
+<<<<<<< a jegy munkája
                         let regi = std::mem::take(&mut kesz.korabbi);
                         let lepes = (!sor_ido.effektet_var()).then_some(regi);
                         sor_kapu::visszavonas_beallit(lepes);
+=======
+                        sor_kapu::fuggo_effekt_csokkentese(1);
+                        if !kesz.korabbi.is_empty() {
+                            let regi = std::mem::take(&mut kesz.korabbi);
+                            sor_kapu::visszavonas_beallit(Some(regi));
+                        }
+>>>>>>> fő ág (benne a 944)
                     }
                     sor_kapu::sorok_frissitese(&allapot, &felulet_ki, parancs, &kesz);
                     if app.get_nezo_nyitva() {

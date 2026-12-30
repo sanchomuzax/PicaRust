@@ -282,20 +282,18 @@ fn ini_szakasz_torles_gyujt(fajl: &Path, hibak: &mut Vec<String>) {
     let Some(nev) = fajl.file_name().and_then(|n| n.to_str()) else {
         return;
     };
-    for ini_nev in [".picasa.ini", "Picasa.ini"] {
-        let ini = szulo.join(ini_nev);
-        if !ini.is_file() {
-            continue;
-        }
-        match van_szakasz(&ini, nev) {
-            Ok(true) => {
-                if let Err(hiba) = dokumentum_frissit(&ini, true, |dok| dok.szakasz_torolve(nev)) {
-                    hibak.push(format!("{}: {hiba}", ini.display()));
-                }
+    // Írni csak a `.picasa.ini`-be szabad: a régi nevű `Picasa.ini` olvasási
+    // forrás marad, érintetlenül. Csak régi fájl mellett a `dokumentum_frissit`
+    // annak tartalmából készíti el az újat, a törölt szakasz nélkül.
+    let ini = szulo.join(".picasa.ini");
+    match van_szakasz(&ini, nev) {
+        Ok(true) => {
+            if let Err(hiba) = dokumentum_frissit(&ini, true, |dok| dok.szakasz_torolve(nev)) {
+                hibak.push(format!("{}: {hiba}", ini.display()));
             }
-            Ok(false) => {}
-            Err(hiba) => hibak.push(format!("{}: {hiba}", ini.display())),
         }
+        Ok(false) => {}
+        Err(hiba) => hibak.push(format!("{}: {hiba}", ini.display())),
     }
 }
 
