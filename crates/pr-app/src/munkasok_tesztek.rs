@@ -1,5 +1,4 @@
 use super::*;
-use crate::belyeg_szerkesztes::indit_belyegkep_szalak_dekoderrel;
 use crate::feladat::Sorban;
 use image::{ImageFormat, Rgb, RgbImage};
 use std::path::Path;
@@ -342,6 +341,7 @@ fn hianyzo_modellnel_a_hattermunka_kereses_nelkul_folytatodik() -> Result<(), St
 #[cfg(unix)]
 #[test]
 fn a_beragadt_videodekodolo_mellett_a_belyegkepsor_tovabbhalad() -> Result<(), String> {
+    use crate::belyeg_szerkesztes::indit_belyegkep_szalak_dekoderrel;
     use std::os::unix::fs::PermissionsExt;
 
     let gyoker = TesztMappa::uj("beragadt-video-sor")?;
