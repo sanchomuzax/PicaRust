@@ -405,10 +405,15 @@ fn windowson_nyitott_kep_mellett_az_athelyezes_kivarja_a_bezarast() -> Eredmeny 
         let minta = minta()?;
         let elotte = tartalom(&minta.forras)?;
         let (nyitott, kod) = nyitott_kep(&minta, megosztas)?;
+        let (indul, indult) = std::sync::mpsc::channel();
         let zaro = std::thread::spawn(move || {
+            // a zárolás az áthelyezés első kísérletétől még egy másodpercig él
+            let _ = indult.recv();
             std::thread::sleep(Duration::from_secs(1));
             drop(nyitott);
         });
+        let kezdet = std::time::Instant::now();
+        indul.send(()).map_err(|h| h.to_string())?;
         let kesz = mappat_athelyez(
             &minta.forras,
             &minta.cel,
@@ -417,6 +422,10 @@ fn windowson_nyitott_kep_mellett_az_athelyezes_kivarja_a_bezarast() -> Eredmeny 
         );
         zaro.join().map_err(|_| "a záró szál elbukott")?;
         let kesz = kesz?;
+        assert!(
+            kezdet.elapsed() >= Duration::from_secs(1),
+            "az áthelyezés nem várta ki a bezárást"
+        );
         assert_eq!(kesz.uj, minta.cel.join("Nyári képek"));
         assert_eq!(
             tartalom(&kesz.uj)?,
@@ -452,6 +461,8 @@ fn windowson_vegig_nyitott_kep_mellett_a_forras_erintetlen_marad() -> Eredmeny {
             kod.is_some_and(|kod| hiba.contains(&format!("[WinError {kod}]"))),
             "megosztás={megosztas} raw_os_error={kod:?} hiba={hiba}"
         );
+        // a megosztás nélkül nyitott képet a próba sem olvashatná
+        drop(nyitott);
         assert_eq!(
             tartalom(&minta.forras)?,
             elotte,
@@ -462,7 +473,6 @@ fn windowson_vegig_nyitott_kep_mellett_a_forras_erintetlen_marad() -> Eredmeny {
             Vec::<String>::new(),
             "megosztás={megosztas} raw_os_error={kod:?}"
         );
-        drop(nyitott);
     }
     Ok(())
 }
