@@ -702,11 +702,13 @@ export component NezoSzerkeszto inherits Rectangle {
     }
 
     if KetkepAllapot.nezet != 0: KetkepJelveny {
-        // nagyítva a kép méretét nem, a húzását követi a jelvény (PicasaPy `viewerFocusBadge`)
+        // nagyítva a kép méretét nem, a húzását követi a jelvény (PicasaPy `viewerFocusBadge`),
+        // ugyanazzal a határra vágott eltolással, mint a kép: képváltáskor, amíg az új kép
+        // mérete ismeretlen, és olvashatatlan képnél is (#1162)
         kep-bal: kep-terulet.x + kep-terulet.balra + (kep-terulet.doboz-szel - kep-terulet.alap-szel) / 2
-            + NezoNagyitasAllapot.pan-x;
+            + nagyithato.eltolas-x;
         kep-fent: kep-terulet.y + kep-terulet.felul + (kep-terulet.doboz-mag - kep-terulet.alap-mag) / 2
-            + NezoNagyitasAllapot.pan-y;
+            + nagyithato.eltolas-y;
         kep-szel: kep-terulet.alap-szel;
         kep-mag: kep-terulet.alap-mag;
     }

@@ -1,0 +1,157 @@
+// Az adatbázis tömörítése (#994): a PicasaPy CompactDatabaseDialog.qml
+// szerinti ablak, a tartalom fölött a címsor, benne a Tömörítés felirat,
+// alatta 460x240 képpontos tartalom 12 képpontos betűvel, magyarázó
+// szöveg, behúzott állapotsor, kék haladásjelző, benne mozgó ferde
+// csíkok futás közben, egyetlen gomb: futás közben Mégse, utána
+// Bezárás. A haladás százalékot nem mond, mert a tömörítés sem mond;
+// a csíkok mozgása mutatja, hogy a munka halad.
+
+import { Gomb } from "parbeszed-elemek.slint";
+
+export global TomoritAllapot {
+    in-out property <bool> nyitva: false;
+    in-out property <bool> fut: false;
+    in-out property <bool> hiba: false;
+    in-out property <string> allapot-szoveg: "";
+    // a haladás jelzéseinek száma, a csíkok mozgása
+    in-out property <int> haladas: 0;
+
+    callback nyitas-kerve();
+    callback megse-kerve();
+
+    public function gomb() {
+        // a megszakítás jelzője minden zárásnál áll, így a küszöb nézés
+        // vagy a sorra várás alatt bezárt ablak munkája sem indul el utána
+        self.megse-kerve();
+        if (!self.fut) {
+            self.nyitva = false;
+        }
+    }
+}
+
+// Balra igazított felirat a Qt kerekítésével (#610): a Slint a betűk helyét lefelé vágja, a Qt
+// kerekít; a szélesebb, középre igazított elem eltolása ezt pótolja (a mért legjobb többlet).
+component Felirat inherits Text {
+    width: self.preferred-width + 0.4px;
+    height: 17px;
+    horizontal-alignment: center;
+    vertical-alignment: center;
+    font-size: 12px;
+    color: #1c1b19;
+}
+
+export component TomoritParbeszed inherits Rectangle {
+    property <length> keret-x: round((root.width - 460px) / 2 / 1px) * 1px;
+    property <length> keret-y: round((root.height - 268px) / 2 / 1px) * 1px;
+
+    background: #00000012;
+    init => { billentyuk.focus(); }
+    // a kereten kívüli kattintás nem zár, az Esc futás közben megszakít,
+    // ahogy a PicasaPy ablakának bezárása is
+    TouchArea { scroll-event(esemeny) => { accept } }
+    billentyuk := FocusScope {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
+        key-pressed(esemeny) => {
+            if (esemeny.text == Key.Escape) {
+                TomoritAllapot.gomb();
+            }
+            accept
+        }
+    Rectangle {
+        x: root.keret-x;
+        y: root.keret-y;
+        width: 460px;
+        height: 268px;
+        background: #eaeaea;
+        border-width: 1px;
+        border-color: #cdcdcd;
+        border-radius: 2px;
+        TouchArea { }
+        // a címsor a tartalom fölött áll, ahogy a többi ablaknál
+        Text {
+            x: 8px;
+            y: 0px;
+            width: parent.width - 16px;
+            height: 28px;
+            vertical-alignment: center;
+            text: "Tömörítés";
+            font-size: 12px;
+            font-weight: 700;
+            color: #1c1b19;
+        }
+        Rectangle {
+            x: 0px;
+            y: 28px;
+            width: 460px;
+            height: 240px;
+            background: #eaeaea;
+            Felirat {
+                x: 14px;
+                y: 15px;
+                text: "A PicaRust tömöríti az adatbázisát, hogy takarékoskodjon a lemezterülettel.";
+            }
+            Felirat {
+                x: 14px;
+                width: self.preferred-width; // a tördelt sor kezdete a Qt-ban nem tolódik
+                y: 32px;
+                text: "Ez percekig is tarthat.";
+            }
+            allapot-sor := Felirat {
+                x: 30px;
+                y: 61px;
+                visible: self.preferred-width <= 416px;
+                text: TomoritAllapot.allapot-szoveg;
+                color: TomoritAllapot.hiba ? #e04a3f : #7a776f;
+            }
+            // a hosszú hibaüzenet törik
+            if !allapot-sor.visible: Text {
+                x: 30px;
+                y: 61px;
+                width: 416px;
+                wrap: word-wrap;
+                text: TomoritAllapot.allapot-szoveg;
+                font-size: 12px;
+                color: allapot-sor.color;
+            }
+            // a Qt haladásjelzője: a ferde csíkokat soronként rajzolja, mert a szoftveres
+            // rajzoló elforgatott elemet nem ismer
+            if TomoritAllapot.fut: Rectangle {
+                x: 30px;
+                y: 89px;
+                width: 416px;
+                height: 24px;
+                clip: true;
+                border-width: 1px;
+                border-color: #22648d;
+                border-radius: 2px;
+                background: @linear-gradient(180deg, #39a7ed 0%, #369ee0 100%);
+                for sor in 22: Rectangle {
+                    x: 1px;
+                    y: (sor + 1) * 1px;
+                    width: 414px;
+                    height: 1px;
+                    clip: true;
+                    for csik in 15: Rectangle {
+                        x: -31px + csik * 31px + round(mod(11 + (21 - sor) * 0.82 + TomoritAllapot.haladas * 2, 31)) * 1px;
+                        width: 9px;
+                        height: 1px;
+                        background: Colors.rgba(0, 0, 0, (sor + 1) * 0.005);
+                    }
+                }
+            }
+            Gomb {
+                x: 366px;
+                y: 201px;
+                szelesseg: 80px;
+                magassag: 25px;
+                szoveg-lejjebb: 1px;
+                felirat: TomoritAllapot.fut ? "Mégse" : "Bezárás";
+                kattintva => { TomoritAllapot.gomb(); }
+            }
+        }
+    }
+    }
+}

@@ -128,6 +128,7 @@ pub(crate) fn indulas(
     crate::figyelmezteto_felulet::bekot(app, &kezelo.allapot, &beallitas.gyorstar);
     let _beallitasok = crate::beallitasok_felulet::bekot_kezelo(app, &kezelo);
     let _poszter = crate::poszter_felulet::bekot_kezelo(app, &kezelo);
+    let _tomorit = crate::tomorit_felulet::bekot(app, beallitas.gyorstar.clone());
     let _picasa_atvetel = crate::picasa_atvetel_felulet::bekot(
         app,
         (beallitas.gyoker.clone(), beallitas.gyorstar.clone()),
@@ -150,6 +151,7 @@ pub(crate) fn indulas(
         crate::megnyitas_ezzel_felulet::bekot(app, &kezelo.allapot, &beallitas.gyorstar);
 
     let (kilepo_iro, kilepo_torles) = kezelo.oldalsav_kezelo.borrow().kilepo_varakozasok();
+    let geometria_mentve = Rc::clone(&kezelo.oldalsav_kezelo.borrow().geometria_mentve);
     let kilepo_szerkeszto_munkas = kezelo.szerkeszto_munkas.clone();
     let kilepo_import_varakozas = kezelo.importalas.kilepo_varakozas();
     let _datumiras = kezelo.idobelyeg.lezaro();
@@ -163,7 +165,9 @@ pub(crate) fn indulas(
         kilepo_szerkeszto_munkas.as_ref(),
         Some(&kilepo_import_varakozas),
     )?;
-    crate::foablak_geometria::ment(app.window(), kilepo_iro.as_deref());
+    if !geometria_mentve.get() {
+        crate::foablak_geometria::ment(app.window(), kilepo_iro.as_deref());
+    }
     crate::naplo("ablak bezarva");
     Ok(())
 }

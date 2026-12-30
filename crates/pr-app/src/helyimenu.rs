@@ -119,6 +119,9 @@ pub struct HelyiMenu {
 ///   hívása). A nézőmenü maga még nincs bekötve (a #357 a rácsot és az oldalsávot köti be);
 /// - a Tulajdonságok panel menüjének dátum tétele a meglévő dátum párbeszédet nyitja, a
 ///   kulcsszavak tétele a felület elkészültéig szürke (#972);
+/// - az albumsor és a Legutóbb frissítve sor menüje (#971): kijelölés, leírás, rendezés,
+///   névcímkék, indexkép-frissítés és az album törlése (`albummenu_felulet`); a Legutóbb
+///   frissítve soron a leírás, a rendezés és a névcímkék a PicasaPy-hoz hasonlóan hatástalanok;
 /// - a szövegmező menüjének hat tétele a keresőmezőn és a Picasa-adatátvétel mappamezőjén a
 ///   mezőnek küldött billentyűvel hat (`szovegmenu_felulet`, #516). Az Automatikus kitöltés ezen a
 ///   két mezőn nem látszik, ezért nincs parancsa.
@@ -162,6 +165,17 @@ pub const MUKODO_TETELEK: &[&str] = &[
     "folderMenuRemoveFromPicasa",
     "folderMenuMoveFolder",
     "folderMenuDeleteFolder",
+    "albumMenuDelete",
+    "albumMenuEditDescription",
+    "albumMenuAddNameTags",
+    "albumMenuSelectAll",
+    "albumMenuClearSelection",
+    "albumMenuInvertSelection",
+    "albumMenuRefreshThumbnails",
+    "albumMenuSortByDate",
+    "albumMenuSortByName",
+    "albumMenuSortBySize",
+    "albumMenuSortReverse",
     "collectionMenuRename",
     "collectionMenuRemove",
     "collectionMenuPassword",
@@ -182,6 +196,16 @@ pub const MUKODO_TETELEK: &[&str] = &[
     "viewerMenuDelete",
     "viewerMenuCopyFullPath",
     "viewerMenuProperties",
+    "recentMenuEditDescription",
+    "recentMenuSelectAll",
+    "recentMenuClearSelection",
+    "recentMenuInvertSelection",
+    "recentMenuRefreshThumbnails",
+    "recentMenuSortByDate",
+    "recentMenuSortByName",
+    "recentMenuSortBySize",
+    "recentMenuSortReverse",
+    "recentMenuAddNameTags",
     "textMenuUndo",
     "textMenuCut",
     "textMenuCopy",

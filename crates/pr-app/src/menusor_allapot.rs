@@ -186,8 +186,9 @@ impl ProgramAllapot {
 }
 
 /// A billentyű feloldásához a program mostani állapota. A keresőmező a saját billentyűit maga
-/// kapja, ezért ide szövegmező fókusza nélkül érkezik esemény (a `kereses_aktiv` csak a mező
-/// fókuszában számítana). Ami még nincs a programban (projektlap, képtálca), az nem aktív.
+/// kapja, ezért ide szövegmező fókusza nélkül érkezik esemény; a mezőből jövő Ctrl+F-hez a
+/// kereső mezőit a `ablak::feloldasi_allapot` tölti ki. Ami még nincs a programban (projektlap,
+/// képtálca), az nem aktív.
 pub(super) fn billentyu_allapot(allapot: &ProgramAllapot) -> gyorsbill::Allapot {
     gyorsbill::Allapot {
         felulet: if allapot.nezo_nyitva {
@@ -204,7 +205,8 @@ pub(super) fn billentyu_allapot(allapot: &ProgramAllapot) -> gyorsbill::Allapot 
         keresomezo_fokuszban: false,
         kereses_aktiv: false,
         diavetites_fut: allapot.diavetites_fut,
-        aktiv_konyvtari_mappa: true,
+        // albumban nincs megnyitott mappa: az F5 ott tiltott (#1001)
+        aktiv_konyvtari_mappa: !allapot.album_nezet,
         van_nyitott_projektlap: false,
         aktualis_mappa_utvonala_nem_ures: allapot.mappak > 0,
         // a kötések csak azt nézik, van-e kijelölés
@@ -216,4 +218,9 @@ pub(super) fn billentyu_allapot(allapot: &ProgramAllapot) -> gyorsbill::Allapot 
         beillesztes_engedelyezett: allapot.beillesztes_billentyu,
         talcaban_van_kijeloles: false,
     }
+}
+
+/// Élő-e a lemezről törlés: albumban nem, különben nézőben vagy kijelölésnél.
+pub(super) fn torles_engedelyezett(album: bool, nezo: bool, kijeloles: bool) -> bool {
+    !album && (nezo || kijeloles)
 }

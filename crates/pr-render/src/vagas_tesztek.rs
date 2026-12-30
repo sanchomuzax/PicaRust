@@ -282,3 +282,27 @@ fn az_ismeretlen_utani_effekt_mentesnel_lefut() {
         )
     );
 }
+
+#[test]
+fn a_keret_elonezeti_vastagsaga_float32_arannyal_csonkitodik() {
+    // A várt vastagság a futtatott PicasaPy elonezeti_arany esetében:
+    // a vastagság előbb csonkul, majd a float32 aránnyal szorozva és
+    // újra csonkul, ezért 10 és 0,7 arány mellett 6, nem 7.
+    let kep = RgbImage::from_pixel(5, 4, Rgb([0, 0, 0]));
+    for (vastagsag, arany, vart) in [
+        (10.0, 0.7, 6),
+        (20.0, 0.7, 13),
+        (20.0, 0.9, 17),
+        (3.9, 0.9, 2),
+    ] {
+        for (kulso, belso) in [(vastagsag, 0.0), (0.0, vastagsag)] {
+            let lanc = format!("Border=1,{kulso},{belso},0,000000,ffffff,0;");
+            let kimenet = alkalmaz_vagassal(&tenyleges_lepesek(&lanc, None), &kep, arany);
+            assert_eq!(
+                kimenet.dimensions(),
+                (5 + 2 * vart, 4 + 2 * vart),
+                "vastagság: {vastagsag}, arány: {arany}, külső: {kulso}"
+            );
+        }
+    }
+}

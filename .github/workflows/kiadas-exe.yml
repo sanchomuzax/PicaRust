@@ -61,8 +61,10 @@ jobs:
             ~/.cargo/registry/cache
             ~/.cargo/git/db
             target
-          key: cargo-windows-${{ hashFiles('**/Cargo.lock') }}
-          restore-keys: cargo-windows-
+          key: cargo-windows-csomag-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            cargo-windows-csomag-
+            cargo-windows-
 
       - name: Fordítás
         shell: bash

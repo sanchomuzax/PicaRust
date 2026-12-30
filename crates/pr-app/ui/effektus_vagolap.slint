@@ -9,11 +9,18 @@ export global EffektusVagolapAllapot {
 
 export component EffektusVagolapInfo inherits Rectangle {
     background: #00000012;
-    TouchArea { }
+    // a mellé kattintás már a gomb lenyomására bezár, bármelyik gombbal (futó PicasaPy)
+    TouchArea {
+        pointer-event(esemeny) => {
+            if (esemeny.kind == PointerEventKind.down) { EffektusVagolapAllapot.nyitva = false; }
+        }
+    }
     Rectangle {
         x: (parent.width - 400px) / 2; y: (parent.height - 112px) / 2;
         width: 400px; height: 112px;
         background: #eaeaea; border-width: 1px; border-color: #cdcdcd; border-radius: 2px;
+        // az ablakon belüli kattintás nem zár be
+        TouchArea { }
         Text {
             x: 6px; y: 7px; width: 388px; height: 17px;
             text: "Információ"; font-size: 12px; font-weight: 700; color: #1c1b19;

@@ -39,11 +39,16 @@ export component NagyithatoKep inherits Rectangle {
         return clamp(pan, -root.hatar(terulet, rajz), root.hatar(terulet, rajz));
     }
 
+    // a kép határra vágott eltolása: a tárolt eltolás képváltáskor, amíg az új kép
+    // mérete ismeretlen, és olvashatatlan képnél is nagyobb lehet ennél, a kép és a
+    // jelvény mégis ezzel kerül a helyére (#1162)
+    out property <length> eltolas-x: root.hataron-belul(root.pan-x, root.width, root.rajz-szel);
+    out property <length> eltolas-y: root.hataron-belul(root.pan-y, root.height, root.rajz-mag);
     // a rajzolt kép bal felső sarka a területen, egész képpontra
     out property <length> kep-x: round(((root.width + root.sav-balra - root.rajz-szel) / 2
-        + root.hataron-belul(root.pan-x, root.width, root.rajz-szel)) / 1px) * 1px;
+        + root.eltolas-x) / 1px) * 1px;
     out property <length> kep-y: round(((root.height + root.sav-felul - root.rajz-mag) / 2
-        + root.hataron-belul(root.pan-y, root.height, root.rajz-mag)) / 1px) * 1px;
+        + root.eltolas-y) / 1px) * 1px;
     // a rajzoló simítás nélkül kicsinyít, ezért kicsinyítéskor a szűrt kép a rajzolt, de csak
     // amíg nem kell felnyújtani: nagyítás után a régi szűrt kép kisebb a kirajzoltnál
     property <bool> szurt: root.kicsinyitett.width > 0 && root.rajz-szel / 1phx < root.kw

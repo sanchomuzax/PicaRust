@@ -1,7 +1,8 @@
 //! A helyi menük bekötése (#357): a rács bélyegképén a kép menüje, a bal oldalsáv mappáján a
-//! mappáé. A tételeket a `helyimenu.rs` modell adja. A menü a menüsor lenyíló paneljén és
-//! állapotán rajzol (`ui/menusor.slint`), a választás a menüsor parancselosztóján megy
-//! (`menusor_felulet`); itt csak a tételek felépítése és a megnyitás van.
+//! mappáé, az albumsoron az albumé (#971). A tételeket a `helyimenu.rs` modell adja. A menü
+//! a menüsor lenyíló paneljén és állapotán rajzol (`ui/menusor.slint`), a választás a menüsor
+//! parancselosztóján megy (`menusor_felulet`); itt csak a tételek felépítése és a megnyitás
+//! van.
 //!
 //! Ami mögött ma nincs funkció, az szürke; a képtárba író tételek mind ilyenek.
 
@@ -33,6 +34,15 @@ const NEZO_MENU_JEL: i32 = 1004;
 /// A Tulajdonságok panel menüje (PicasaPy `propertiesPanelContextMenu`, #972).
 const PANEL_MENU: &str = "propertiesPanelContextMenu";
 const PANEL_MENU_JEL: i32 = 1005;
+/// Az albumsor és a Legutóbb frissítve sor menüje (PicasaPy `AlbumContextMenu` és
+/// `RecentlyUpdatedContextMenu`, #971).
+const ALBUM_MENU: &str = "albumContextMenu";
+const FRISS_MENU: &str = "recentlyUpdatedContextMenu";
+const ALBUM_MENU_JEL: i32 = 1006;
+const FRISS_MENU_JEL: i32 = 1007;
+/// A különleges albumok tokenjei az albumlistában (`albumlista.rs`).
+const FRISS_TOKEN: &str = "]updated";
+const CSILLAG_TOKEN: &str = "]star";
 /// A panel menüjének két feltétele a táblában; a jobb kattintott sor fajtája dönti el.
 const PANEL_KULCSSZAVAK: &str = "panel.currentContextType === \"keywords\"";
 const PANEL_DATUM: &str = "panel.currentContextType === \"date\"";
@@ -442,6 +452,8 @@ fn menu_jele(menu: &str) -> i32 {
         szovegmenu_felulet::MENU => SZOVEG_MENU_JEL,
         GYUJTEMENY_MENU => GYUJTEMENY_MENU_JEL,
         PANEL_MENU => PANEL_MENU_JEL,
+        ALBUM_MENU => ALBUM_MENU_JEL,
+        FRISS_MENU => FRISS_MENU_JEL,
         _ => MAPPA_MENU_JEL,
     }
 }
@@ -504,15 +516,18 @@ pub fn zarj(app: &AppWindow) {
 }
 
 /// A rács cseréjekor zárja be a helyi menüt, mert a megjelölt kép sorszáma elavulhatott. A mappa
-/// menüje útvonallal dolgozik, ezért nyitva marad, mint a PicasaPy-ban (#942).
+/// menüje útvonallal, az albumé és a Legutóbb frissítve soré tokennel dolgozik, ezért ezek
+/// nyitva maradnak, mint a PicasaPy-ban (#942, #971).
 pub(crate) fn racscsere(app: &AppWindow) {
-    if app.global::<HelyiMenuAllapot>().get_jel() != MAPPA_MENU_JEL {
+    let jel = app.global::<HelyiMenuAllapot>().get_jel();
+    if !matches!(jel, MAPPA_MENU_JEL | ALBUM_MENU_JEL | FRISS_MENU_JEL) {
         zarj(app);
     }
 }
 
 /// A képernyőkép-mód `--menu` kapcsolója helyi menüre (`photoContextMenu`,
-/// `folderContextMenu`); hamis, ha a név nem ezek egyike.
+/// `folderContextMenu`, `albumContextMenu`, `recentlyUpdatedContextMenu`); hamis, ha a név
+/// nem ezek egyike.
 pub fn mintanyitas(app: &AppWindow, nev: &str) -> bool {
     match nev {
         KEP_MENU => {
@@ -531,6 +546,10 @@ pub fn mintanyitas(app: &AppWindow, nev: &str) -> bool {
                 false,
                 "",
             );
+        }
+        // az albumsorok menüje az első albumsor magasságában (#971)
+        ALBUM_MENU | FRISS_MENU => {
+            nyisd(app, nev, 1, (60.0, 97.0), false, "");
         }
         _ => return false,
     }
@@ -609,6 +628,21 @@ pub fn bekot(app: &AppWindow) {
                 kategoria,
             });
         });
+    });
+
+    // az albumsor jobb kattintása (#971): a rendes album a saját menüjét, a Legutóbb
+    // frissítve sor a sajátját nyitja, a Csillagozott képek sornál a PicasaPy sem nyit
+    // menüt. A kijelölés és a nyitott nézet nem változik, a tételek parancsa még nincs
+    // bekötve, ezért szürkék.
+    let gyenge = app.as_weak();
+    helyi.on_album_kerve(move |token, x, y| {
+        let Some(app) = gyenge.upgrade() else { return };
+        let menu = match token.as_str() {
+            CSILLAG_TOKEN => return,
+            FRISS_TOKEN => FRISS_MENU,
+            _ => ALBUM_MENU,
+        };
+        nyisd(&app, menu, 1, (x, y), false, "");
     });
 }
 
