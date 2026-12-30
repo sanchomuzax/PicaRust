@@ -35,7 +35,7 @@ pub(crate) fn kepernyokep_dialogus_minta(app: &AppWindow, nev: &str) -> bool {
         }
         "picasa-data" => {
             let mut adat = AdatImportAllapot::default();
-            adat.megnyitas(Some("/minta/Picasa2"));
+            adat.megnyitas(Some("/minta/Google/Picasa2/db3"));
             app.set_picasa_dialog_mode("adat".into());
             app.set_picasa_data_title("Import a Picasából".into());
             app.set_picasa_source_folder(adat.forras_mezo.clone().into());

@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use pr_scan::mappakezelo::MappakezeloMentesiTerv;
 use pr_scan::scanlist::ScanList;
 
-use super::{mentes_vegrehajtasa, FIGYELT_FAJL, SCANLIST_FAJL, SIRKOVEK_FAJL};
+use super::{mentes_vegrehajtasa, ARCKIZARAS_FAJL, FIGYELT_FAJL, SCANLIST_FAJL, SIRKOVEK_FAJL};
 
 struct Adatmappa(PathBuf);
 
@@ -382,6 +382,117 @@ fn olvashatatlan_sirko_es_athelyezes_1083() -> Result<(), String> {
     assert_eq!(
         crate::munkasok::figyelt_gyokerek::sirkovek(&adat.0),
         vec![uj.to_string_lossy().into_owned()]
+    );
+    Ok(())
+}
+
+/// A PicasaPy `test_watched.py` és `test_exclude.py` mentési esetei a
+/// program saját mentési útján: a hiányzó szülőmappa létrejön, a hiányzó
+/// figyelt fájl a képtár gyökere, a nem üres kiírás bájtra visszaolvasható, az üres
+/// lista írása kiüríti a fájlt.
+#[test]
+fn a_figyelt_es_kizart_lista_a_program_mentesevel_bajtra_visszaolvashato() -> Result<(), String> {
+    let adat = Adatmappa::uj("lista-mentes")?;
+    let gyorstar = adat.0.join("mely").join("alatta");
+    assert!(!gyorstar.exists(), "a szülőmappa előre megvolt");
+    let gyoker = adat.0.join("keptar");
+    let figyelt_olvasva = || crate::beallitas_tar::figyelt_gyokerek_beolvas(&gyorstar, &gyoker);
+    let arckizart_olvasva =
+        || super::betolt(&gyoker, &gyorstar, Some(&[])).map(|betoltott| betoltott.arckizart);
+    assert_eq!(
+        figyelt_olvasva(),
+        vec![gyoker.to_string_lossy().into_owned()],
+        "hiányzó figyelt fájlnál a képtár gyökere a figyelt lista"
+    );
+    assert!(
+        arckizart_olvasva()?.is_empty(),
+        "a hiányzó arckizárási fájl nem üres lista"
+    );
+
+    let figyelt = vec![
+        "/mnt/nas/fotok".to_owned(),
+        "/home/felhasznalo/Képek".to_owned(),
+    ];
+    let kizart = vec![
+        "/mnt/nas/privat".to_owned(),
+        "/home/felhasznalo/Titkos".to_owned(),
+    ];
+    let terv = MappakezeloMentesiTerv {
+        watched: figyelt.clone(),
+        faces_excluded: kizart.clone(),
+        faces_added: kizart.clone(),
+        ..MappakezeloMentesiTerv::default()
+    };
+    mentes_vegrehajtasa(
+        &adat.0,
+        &gyorstar,
+        terv,
+        &[],
+        ScanList::default(),
+        Vec::new(),
+    )?;
+
+    assert!(gyorstar.is_dir(), "a hiányzó szülőmappa nem jött létre");
+    let figyelt_bajtok = fs::read(gyorstar.join(FIGYELT_FAJL)).map_err(|hiba| hiba.to_string())?;
+    assert_eq!(
+        figyelt_bajtok,
+        "/mnt/nas/fotok\n/home/felhasznalo/Képek\n".as_bytes(),
+        "a figyelt lista kiírása nem bájtra a várt"
+    );
+    assert_eq!(
+        pr_scan::watched::read_watched_folders(&figyelt_bajtok),
+        Ok(figyelt.clone())
+    );
+    assert_eq!(figyelt_olvasva(), figyelt, "a program mást olvas vissza");
+    let kizart_bajtok =
+        fs::read(gyorstar.join(ARCKIZARAS_FAJL)).map_err(|hiba| hiba.to_string())?;
+    assert_eq!(
+        kizart_bajtok,
+        "/mnt/nas/privat\n/home/felhasznalo/Titkos\n".as_bytes(),
+        "a kizárt lista kiírása nem bájtra a várt"
+    );
+    assert_eq!(
+        pr_scan::exclude::read_exclude_folders(&kizart_bajtok),
+        Ok(kizart.clone())
+    );
+    let vart_arckizart: Vec<String> = kizart
+        .iter()
+        .map(|ut| super::normalizalt(Path::new(ut)))
+        .collect();
+    assert!(
+        arckizart_olvasva()?.iter().eq(vart_arckizart.iter()),
+        "a program más arckizárási listát olvas vissza"
+    );
+
+    let terv = MappakezeloMentesiTerv {
+        faces_removed: kizart,
+        ..MappakezeloMentesiTerv::default()
+    };
+    mentes_vegrehajtasa(
+        &adat.0,
+        &gyorstar,
+        terv,
+        &[],
+        ScanList::default(),
+        Vec::new(),
+    )?;
+    assert_eq!(
+        fs::read(gyorstar.join(FIGYELT_FAJL)).map_err(|hiba| hiba.to_string())?,
+        Vec::<u8>::new(),
+        "az üres figyelt lista nem ürítette ki a fájlt"
+    );
+    assert_eq!(
+        fs::read(gyorstar.join(ARCKIZARAS_FAJL)).map_err(|hiba| hiba.to_string())?,
+        Vec::<u8>::new(),
+        "az üres kizárt lista nem ürítette ki a fájlt"
+    );
+    assert!(
+        figyelt_olvasva().is_empty(),
+        "a kiürített figyelt lista visszaesett a képtár gyökerére"
+    );
+    assert!(
+        arckizart_olvasva()?.is_empty(),
+        "a kiürített arckizárási lista nem üres"
     );
     Ok(())
 }
