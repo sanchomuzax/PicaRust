@@ -20,6 +20,7 @@ mod kanonikus_adatok;
 pub mod kepernyo_meret;
 pub mod lanc;
 pub mod lanc_or;
+pub mod megjelenitesi_modok;
 mod redeye;
 pub mod reszeredmeny;
 mod retouch;
