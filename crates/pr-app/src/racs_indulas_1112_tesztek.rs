@@ -474,9 +474,34 @@ fn az_azonos_datum_dontetlenje_indulaskor_az_utvonal() -> Result<(), String> {
     Ok(())
 }
 
+/// A `hely` alatti `keptar` a valódi beolvasással betöltve, mappafigyelő nélkül: a próba így csak
+/// a saját átírásának útját méri.
+fn lemezrol_betoltve(hely: &Path) -> Result<Proba, String> {
+    let gyorstar = hely.join("gyorstar");
+    std::fs::create_dir_all(&gyorstar).map_err(|hiba| hiba.to_string())?;
+    let mut proba = Proba::ures(&gyorstar)?;
+    proba
+        .kezelo
+        .olvasd_be(&gyorstar, &[hely.join("keptar")], true);
+    proba
+        .kezelo
+        .varj_indulora(&proba.app, Duration::from_secs(20))?;
+    proba.kezelo.figyelot_indito_mappak = None;
+    Ok(proba)
+}
+
+/// A mappa útja, ahogy a program ismeri: a Windows rövid alakú ideiglenes útja (`RUNNER~1`) a
+/// beolvasáskor feloldódik, a felület is ezt adja tovább.
+fn mappa_utja(proba: &Proba, nev: &str) -> Result<PathBuf, String> {
+    let mappak = proba.kezelo.teljes_konyvtar();
+    let mappa = mappak.into_iter().find(|mappa| mappa.ut.ends_with(nev));
+    Ok(mappa.ok_or_else(|| format!("nincs {nev} mappa"))?.ut)
+}
+
 /// A mappa képeinek dátumát a valódi időbélyeg párbeszéd útján írja át.
-fn idobelyeget_atir(proba: &mut Proba, mappa: &Path, datum: &str) -> Result<(), String> {
+fn idobelyeget_atir(proba: &mut Proba, mappa: &str, datum: &str) -> Result<(), String> {
     use slint::ComponentHandle;
+    let mappa = mappa_utja(proba, mappa)?;
     let sorok: Vec<usize> = proba
         .kezelo
         .allapot
@@ -484,7 +509,7 @@ fn idobelyeget_atir(proba: &mut Proba, mappa: &Path, datum: &str) -> Result<(), 
         .fotok
         .iter()
         .enumerate()
-        .filter(|(_, foto)| foto.ut.starts_with(mappa))
+        .filter(|(_, foto)| foto.ut.starts_with(&mappa))
         .map(|(sor, _)| sor)
         .collect();
     if sorok.is_empty() {
@@ -539,30 +564,20 @@ fn a_friss_mappasorok_a_racsot_is_atrendezik() -> Result<(), String> {
     jpeg(&gyoker.join("a_regi").join("a1.jpg"), JUNIUS_2020)?;
     jpeg(&gyoker.join("b_valt").join("b1.jpg"), JUNIUS_2021)?;
     jpeg(&gyoker.join("c_kozep").join("c1.jpg"), JUNIUS_2023)?;
-    let gyorstar = hely.0.join("gyorstar");
-    std::fs::create_dir_all(&gyorstar).map_err(|hiba| hiba.to_string())?;
-
-    let mut proba = Proba::ures(&gyorstar)?;
-    proba
-        .kezelo
-        .olvasd_be(&gyorstar, std::slice::from_ref(&gyoker), true);
-    proba
-        .kezelo
-        .varj_indulora(&proba.app, Duration::from_secs(20))?;
-    // a figyelő nélkül: az átírás útját mérjük
-    proba.kezelo.figyelot_indito_mappak = None;
+    let mut proba = lemezrol_betoltve(&hely.0)?;
     utemben_varj(&mut proba, &["c_kozep", "b_valt", "a_regi"])?;
 
-    idobelyeget_atir(&mut proba, &gyoker.join("a_regi"), "2099-01-01")?;
+    idobelyeget_atir(&mut proba, "a_regi", "2099-01-01")?;
     utemben_varj(&mut proba, &["a_regi", "c_kozep", "b_valt"])?;
     assert_eq!(proba.racs_sorrend(), proba.hasab_sorrend());
     Ok(())
 }
 
 /// A Mappa tulajdonságok ablakában átírt dátumot ment.
-fn tulajdonsag_datumot_ment(proba: &mut Proba, mappa: &Path, datum: &str) -> Result<(), String> {
+fn tulajdonsag_datumot_ment(proba: &mut Proba, mappa: &str, datum: &str) -> Result<(), String> {
     use slint::ComponentHandle;
-    proba.kezelo.mappa_tulajdonsag_nyitas(mappa.to_path_buf());
+    let mappa = mappa_utja(proba, mappa)?;
+    proba.kezelo.mappa_tulajdonsag_nyitas(mappa);
     let hatarido = Instant::now() + Duration::from_secs(20);
     while proba.app.global::<crate::AthelyezesAllapot>().get_lap() != crate::AthelyezesLap::UjMappa
     {
@@ -588,21 +603,10 @@ fn a_tulajdonsagokban_atirt_datum_utan_a_racs_is_atrendezodik() -> Result<(), St
     jpeg(&gyoker.join("b_valt").join("b1.jpg"), JUNIUS_2021)?;
     jpeg(&gyoker.join("b_valt").join("b2.jpg"), JUNIUS_2025)?;
     jpeg(&gyoker.join("c_kozep").join("c1.jpg"), JUNIUS_2023)?;
-    let gyorstar = hely.0.join("gyorstar");
-    std::fs::create_dir_all(&gyorstar).map_err(|hiba| hiba.to_string())?;
-
-    let mut proba = Proba::ures(&gyorstar)?;
-    proba
-        .kezelo
-        .olvasd_be(&gyorstar, std::slice::from_ref(&gyoker), true);
-    proba
-        .kezelo
-        .varj_indulora(&proba.app, Duration::from_secs(20))?;
-    // a figyelő nélkül: a mentés útját mérjük
-    proba.kezelo.figyelot_indito_mappak = None;
+    let mut proba = lemezrol_betoltve(&hely.0)?;
     utemben_varj(&mut proba, &["c_kozep", "b_valt", "a_regi"])?;
 
-    tulajdonsag_datumot_ment(&mut proba, &gyoker.join("a_regi"), "2099. 01. 01.")?;
+    tulajdonsag_datumot_ment(&mut proba, "a_regi", "2099. 01. 01.")?;
     utemben_varj(&mut proba, &["a_regi", "c_kozep", "b_valt"])?;
     assert_eq!(proba.racs_sorrend(), proba.hasab_sorrend());
     Ok(())
@@ -628,17 +632,7 @@ fn a_rejtett_mappa_a_datum_mentes_es_az_idobelyeg_utan_is_a_helyen_all() -> Resu
         "[Picasa]\nP2category=Hidden Folders\ndate=2022-06-01\n",
     )
     .map_err(|hiba| hiba.to_string())?;
-    let gyorstar = hely.0.join("gyorstar");
-    std::fs::create_dir_all(&gyorstar).map_err(|hiba| hiba.to_string())?;
-
-    let mut proba = Proba::ures(&gyorstar)?;
-    proba
-        .kezelo
-        .olvasd_be(&gyorstar, std::slice::from_ref(&gyoker), true);
-    proba
-        .kezelo
-        .varj_indulora(&proba.app, Duration::from_secs(20))?;
-    proba.kezelo.figyelot_indito_mappak = None;
+    let mut proba = lemezrol_betoltve(&hely.0)?;
     // a rács állapota a rejtett mappát is tartja a dátuma szerinti helyén, a hasáb még nem mutatja
     utemben_varj(&mut proba, &["c_kozep", "d_rejtett", "b_valt", "a_regi"])?;
     assert_eq!(proba.hasab_sorrend(), ["c_kozep", "b_valt", "a_regi"]);
@@ -647,9 +641,9 @@ fn a_rejtett_mappa_a_datum_mentes_es_az_idobelyeg_utan_is_a_helyen_all() -> Resu
         .invoke_nezet_menu_valasztva("menuViewHidden".into());
     utemben_varj(&mut proba, &["c_kozep", "d_rejtett", "b_valt", "a_regi"])?;
 
-    tulajdonsag_datumot_ment(&mut proba, &gyoker.join("a_regi"), "2099. 01. 01.")?;
+    tulajdonsag_datumot_ment(&mut proba, "a_regi", "2099. 01. 01.")?;
     utemben_varj(&mut proba, &["a_regi", "c_kozep", "d_rejtett", "b_valt"])?;
-    idobelyeget_atir(&mut proba, &gyoker.join("c_kozep"), "2098-01-01")?;
+    idobelyeget_atir(&mut proba, "c_kozep", "2098-01-01")?;
     utemben_varj(&mut proba, &["a_regi", "c_kozep", "d_rejtett", "b_valt"])?;
     // a hasábban a rejtett mappa a saját gyűjteményében, a látható mappák után áll
     assert_eq!(
