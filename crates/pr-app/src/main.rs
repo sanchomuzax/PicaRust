@@ -98,6 +98,7 @@ pub mod helyimenu;
 // A helyi menük bekötése a rácsba és a bal oldalsávba (#357).
 mod helyimenu_felulet;
 mod szovegmenu_felulet;
+mod teljes_rajz;
 mod tomorit_felulet;
 // Az Időrend nézet bekötése a főablakba (#375).
 mod idorend_felulet;
