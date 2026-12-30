@@ -27,6 +27,8 @@ DefaultGroupName={#MyAppName}
 PrivilegesRequiredOverridesAllowed=dialog
 OutputDir=..\dist
 OutputBaseFilename=PicaRust-Setup-{#MyAppVersion}
+; a telepítő és az eltávolító ikonja a programé (#1147); a parancsikonok az exe ikonját mutatják
+SetupIconFile=..\..\assets\logo\picarust.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
 Compression=lzma2
 SolidCompression=yes
