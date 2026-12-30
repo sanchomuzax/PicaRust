@@ -3,6 +3,7 @@
 use slint::ComponentHandle;
 use std::rc::Rc;
 use std::sync::{mpsc, Arc};
+use std::time::Duration;
 
 use crate::elso_inditas::Kornyezet;
 use crate::feladat::Sorban;
@@ -127,7 +128,7 @@ pub(crate) fn indulas(
     let _effektus = felulet::effektus_vagolap_felulet::bekot(app, &kezelo);
     crate::figyelmezteto_felulet::bekot(app, &kezelo.allapot, &beallitas.gyorstar);
     let _beallitasok = crate::beallitasok_felulet::bekot_kezelo(app, &kezelo);
-    let _kepernyofelvetel =
+    let kepernyofelvetel =
         crate::kepernyofelvetel::bekot(app, &beallitas.gyorstar, kezelo.felulet_ki.clone());
     let _poszter = crate::poszter_felulet::bekot_kezelo(app, &kezelo);
     let _picasa_atvetel = crate::picasa_atvetel_felulet::bekot(
@@ -170,6 +171,11 @@ pub(crate) fn indulas(
         crate::foablak_geometria::ment(app.window(), kilepo_iro.as_deref());
     }
     crate::naplo("ablak bezarva");
+    if let Some((_, orzo)) = kepernyofelvetel.as_ref() {
+        if !orzo.leallit_es_var(Duration::from_secs(2)) {
+            crate::naplo("a képernyőfelvétel mentése nem fejeződött be két másodperc alatt");
+        }
+    }
     Ok(())
 }
 

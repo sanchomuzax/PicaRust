@@ -131,8 +131,11 @@ pub(crate) enum FeluletiEsemeny {
     RejtettJelszoTorlesKerve,
     RejtettJelszoMegse,
     TulajdonsagokKapcsol,
-    /// Egy mappába a program új képeket írt: a figyelő olvassa újra (poszter, #929).
-    MappaUjraolvasas(PathBuf),
+    /// Egy célmappa frissítése; a képernyőfelvétel az egyszeri kérésben a kizárást is felülírja.
+    MappaUjraolvasas {
+        mappa: PathBuf,
+        kepernyofelvetel: bool,
+    },
     /// A képtálca kérése vagy háttérszálának válasza (#967).
     Talca(crate::keptalca::felulet::TalcaEsemeny),
     /// A sérült kép elrejtésének elfogadása vagy elvetése a párbeszédben (#987).

@@ -180,6 +180,25 @@ fn kepernyofelvetel_kulso_gyoker_projektkent_latszik_es_kattintassal_megnyilik_1
     let celmappa = adatok.join("Képek").join("Picasa").join("Screen Captures");
     jo(std::fs::create_dir_all(&gyorstar))?;
     jo(std::fs::create_dir_all(&celmappa))?;
+    let kizart = celmappa.to_string_lossy().into_owned();
+    let scanlista = pr_scan::scanlist::write_scan_list(&[], std::slice::from_ref(&kizart), &[]);
+    let figyelt = pr_scan::watched::write_watched_folders(&[adatok
+        .join("másik mappa")
+        .to_string_lossy()
+        .into_owned()]);
+    let arc_kizaras = pr_scan::exclude::write_exclude_folders(&[adatok
+        .join("arcok")
+        .to_string_lossy()
+        .into_owned()]);
+    jo(std::fs::write(gyorstar.join("scanlist.txt"), &scanlista))?;
+    jo(std::fs::write(
+        gyorstar.join("watchedfolders.txt"),
+        &figyelt,
+    ))?;
+    jo(std::fs::write(
+        gyorstar.join("frexcludefolders.txt"),
+        &arc_kizaras,
+    ))?;
     let kep = celmappa.join("Fullscreen capture.jpg");
     jo(mintakep(7).save(&kep))?;
     pr_ini::folder_category::set_folder_category(
@@ -188,6 +207,17 @@ fn kepernyofelvetel_kulso_gyoker_projektkent_latszik_es_kattintassal_megnyilik_1
     )
     .map_err(|hiba| hiba.to_string())?;
     crate::munkasok::figyelt_gyokerek::kepernyofelvetel_gyoker_felvetele(&gyorstar, &celmappa)?;
+    for (nev, vart) in [
+        ("scanlist.txt", &scanlista),
+        ("watchedfolders.txt", &figyelt),
+        ("frexcludefolders.txt", &arc_kizaras),
+    ] {
+        assert_eq!(
+            jo(std::fs::read(gyorstar.join(nev)))?,
+            *vart,
+            "a mentés átírta: {nev}"
+        );
+    }
     // A tesztfelületnek is meg kell lennie az induló index-adatának, hogy a későbbi
     // MappaLeirasok eredmény a valós indítási sorrendben frissítse a gyűjteményt.
     pad.proba
@@ -200,7 +230,12 @@ fn kepernyofelvetel_kulso_gyoker_projektkent_latszik_es_kattintassal_megnyilik_1
     pad.proba
         .kezelo
         .felulet_ki
-        .send(crate::felulet::racs_felulet::FeluletiEsemeny::PicasaMappakUjratoltese(gyorstar))
+        .send(
+            crate::felulet::racs_felulet::FeluletiEsemeny::MappaUjraolvasas {
+                mappa: celmappa.clone(),
+                kepernyofelvetel: true,
+            },
+        )
         .map_err(|hiba| hiba.to_string())?;
     let cel = szovegkent(&celmappa)?;
     pad.var("a képernyőfelvétel Projektek sora", |pad| {
@@ -221,6 +256,17 @@ fn kepernyofelvetel_kulso_gyoker_projektkent_latszik_es_kattintassal_megnyilik_1
             .mappa_index_ut(&cel)
             .is_some()
     })?;
+    for (nev, vart) in [
+        ("scanlist.txt", &scanlista),
+        ("watchedfolders.txt", &figyelt),
+        ("frexcludefolders.txt", &arc_kizaras),
+    ] {
+        assert_eq!(
+            jo(std::fs::read(gyorstar.join(nev)))?,
+            *vart,
+            "az indexelés átírta: {nev}"
+        );
+    }
 
     pad.allo_oraval();
     let referencia_en = crate::kepernyokep::picasapy_referencia_fajl(

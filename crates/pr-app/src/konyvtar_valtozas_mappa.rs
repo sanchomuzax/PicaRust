@@ -89,10 +89,14 @@ impl Kezelo {
                 self.f5_olvasast_indit(indulhat);
             }
             MappaEsemeny::Ujraolvasva(ut, valtozasok, friss) => {
-                self.mappa_ujraolvasva(app, &ut, valtozasok, friss);
+                self.mappa_ujraolvasva(app, &ut, valtozasok, friss, true);
+            }
+            MappaEsemeny::KepernyofelvetelUjraolvasva(ut, valtozasok, friss, leirasok) => {
+                self.mappa_ujraolvasva(app, &ut, valtozasok, friss, false);
+                self.egy_eredmeny(app, *leirasok);
             }
             MappaEsemeny::UjraolvasvaTeljes(ut, valtozasok, friss) => {
-                self.mappa_ujraolvasva(app, &ut, valtozasok, friss);
+                self.mappa_ujraolvasva(app, &ut, valtozasok, friss, true);
                 self.teljes_frissitest_indit(app);
             }
             MappaEsemeny::ReszfaUjraolvasas(ut) => self.mappa_reszfa_ujraolvasas_indit(ut),
@@ -157,6 +161,30 @@ impl Kezelo {
                     ut, valtozasok, friss,
                 ))));
                 drop(or);
+            },
+        );
+    }
+
+    /// A képernyőfelvétel kéri a saját mappája egyszeri beolvasását, az egyéb gyökereket nem.
+    pub(crate) fn kepernyofelvetel_mappa_ujraolvasas_indit(&self, ut: PathBuf) {
+        let elozo_resz = self
+            .sorban_allokkal(self.teljes_konyvtar())
+            .into_iter()
+            .filter(|mappa| mappa.ut.starts_with(&ut))
+            .collect();
+        let ki = self.felulet_ki.clone();
+        crate::munkasok::picasa::indit_kepernyofelvetel_mappa_ujraolvasasa(
+            ut,
+            elozo_resz,
+            move |ut, valtozasok, friss, leirasok| {
+                drop(ki.send(FeluletiEsemeny::Mappa(
+                    MappaEsemeny::KepernyofelvetelUjraolvasva(
+                        ut,
+                        valtozasok,
+                        friss,
+                        Box::new(leirasok),
+                    ),
+                )));
             },
         );
     }
@@ -238,11 +266,18 @@ impl Kezelo {
         ut: &Path,
         valtozasok: Valtozasok,
         friss: Vec<Mappa>,
+        kizaras_alkalmazasa: bool,
     ) {
         #[cfg(test)]
         teszt_mappa_ujraolvasast_jegyez(ut);
-        let Some((valtozasok, friss)) = self.kizaras_szuro().bejarasbol(valtozasok, friss) else {
-            return;
+        let (valtozasok, friss) = if kizaras_alkalmazasa {
+            let Some((valtozasok, friss)) = self.kizaras_szuro().bejarasbol(valtozasok, friss)
+            else {
+                return;
+            };
+            (valtozasok, friss)
+        } else {
+            (valtozasok, friss)
         };
         self.mappa_sor
             .retain(|utemezett| !utemezett.mappa.ut.starts_with(ut));

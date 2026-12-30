@@ -370,9 +370,10 @@ fn futas_vege(app: &AppWindow, k: &Kozos, lejart: bool, eredmeny: Result<Vec<Pat
 fn ujraolvasast_ker(k: &Kozos, utak: &[PathBuf]) {
     if let Some(mappa) = utak.first().and_then(|ut| ut.parent()) {
         // a fogadó a kezelő; ha már nincs, a kérés sem érdekes
-        let _ = k
-            .felulet_ki
-            .send(FeluletiEsemeny::MappaUjraolvasas(mappa.to_path_buf()));
+        let _ = k.felulet_ki.send(FeluletiEsemeny::MappaUjraolvasas {
+            mappa: mappa.to_path_buf(),
+            kepernyofelvetel: false,
+        });
     }
 }
 

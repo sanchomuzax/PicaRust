@@ -154,6 +154,13 @@ pub(crate) enum MappaEsemeny {
     BelyegekTorolve(PathBuf),
     /// A mappa és az almappái friss tartalma a lemezről.
     Ujraolvasva(PathBuf, Valtozasok, Vec<Mappa>),
+    /// A képernyőfelvétel egyszeri beolvasása és a célmappa leírása együtt érkezett.
+    KepernyofelvetelUjraolvasva(
+        PathBuf,
+        Valtozasok,
+        Vec<Mappa>,
+        Box<crate::munkasok::Eredmeny>,
+    ),
     /// A mappa friss rácsa után következik a teljes képtár bejárása.
     UjraolvasvaTeljes(PathBuf, Valtozasok, Vec<Mappa>),
     /// Részleges törlés után a mappa teljes részfájának újraolvasása.

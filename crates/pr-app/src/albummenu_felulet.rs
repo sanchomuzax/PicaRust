@@ -87,7 +87,10 @@ pub(crate) fn vegrehajt(app: &AppWindow, muvelet: AlbumMuvelet) {
         AlbumMuvelet::IndexkepFrissites => {
             let mappa = crate::felulet::mappa_rendezes_felulet::cel_mappa(app, false);
             if let Some(mappa) = mappa {
-                super::kuld_esemenyt(FeluletiEsemeny::MappaUjraolvasas(mappa));
+                super::kuld_esemenyt(FeluletiEsemeny::MappaUjraolvasas {
+                    mappa,
+                    kepernyofelvetel: false,
+                });
             }
         }
         AlbumMuvelet::Torles => kerdest_nyit(app, &token),

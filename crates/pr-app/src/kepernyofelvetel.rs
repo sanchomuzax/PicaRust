@@ -4,7 +4,7 @@
 //! almappába 24 bites BMP-ként, cím és helyi dátum-idő nevén, ütközésnél sorszámmal.
 //! A `Preferences/EnableScreenCap` alapból bekapcsolt; kikapcsolva és nem Windowson
 //! csendben kimarad. A képet a rendszer PowerShellje készíti, az őrző állítja le.
-use std::io::{BufRead, BufReader};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -72,14 +72,22 @@ fn szabad_ut(mappa: &Path, cim: &str, ido: &str) -> PathBuf {
     };
     let torzs = format!("{alap} {}", biztonsagos_nev(ido));
     let torzs = torzs.trim();
-    let elso = mappa.join(format!("{torzs}.bmp"));
-    if elso.exists() {
-        let szabad = (1..).map(|s| mappa.join(format!("{torzs}-{s:03}.bmp")));
-        if let Some(ut) = szabad.into_iter().find(|u| !u.exists()) {
-            return ut;
-        }
+    let foglalhato = |ut: &Path| {
+        let ures_kep = std::fs::metadata(ut).is_ok_and(|adat| adat.is_file() && adat.len() == 0);
+        !ut.exists() || ures_kep
+    };
+    let jelolt = mappa.join(format!("{torzs}.bmp"));
+    if foglalhato(&jelolt) && !foglalas_ut(&jelolt).exists() {
+        return jelolt;
     }
-    elso
+    (1..)
+        .map(|s| mappa.join(format!("{torzs}-{s:03}.bmp")))
+        .find(|ut| foglalhato(ut) && !foglalas_ut(ut).exists())
+        .unwrap_or(jelolt)
+}
+fn foglalas_ut(cel: &Path) -> PathBuf {
+    let nev = cel.file_name().unwrap_or_default().to_string_lossy();
+    cel.with_file_name(format!(".{nev}.picarust-foglalas"))
 }
 /// Az ideiglenes kép végleges neve és a mappa besorolása. Háttérszálon hívandó.
 fn projektekre_besorol(mappa: &Path) -> std::io::Result<()> {
@@ -120,25 +128,30 @@ fn veglegesit_forras(
         drop(std::fs::remove_file(&ideiglenes_ut));
         return Err(hiba);
     }
-    // két egyidejű mentés sem írhatja felül egymást: a létrehozás foglalja le a nevet
+    // a külön foglalófájl nem válhat üres BMP-vé, ha a folyamat mentés közben megszakad
     loop {
         let cel_ut = szabad_ut(mappa, cim, ido);
+        if std::fs::metadata(&cel_ut).is_ok_and(|adat| adat.is_file() && adat.len() == 0) {
+            std::fs::remove_file(&cel_ut)?;
+        }
+        let foglalas = foglalas_ut(&cel_ut);
         let mut opcio = std::fs::OpenOptions::new();
-        match opcio.write(true).create_new(true).open(&cel_ut) {
+        match opcio.write(true).create_new(true).open(&foglalas) {
             Ok(fajl) => {
                 drop(fajl);
-                if std::fs::rename(&ideiglenes_ut, &cel_ut).is_err() {
-                    if let Err(masolasi_hiba) = std::fs::copy(&ideiglenes_ut, &cel_ut) {
-                        // a PicasaPy hibaága szerint üres cél és ideiglenes fájl sem marad
-                        drop(std::fs::remove_file(&cel_ut));
-                        drop(std::fs::remove_file(&ideiglenes_ut));
-                        return Err(masolasi_hiba);
-                    }
-                    if let Err(hiba) = std::fs::remove_file(&ideiglenes_ut) {
-                        drop(std::fs::remove_file(&cel_ut));
-                        drop(std::fs::remove_file(&ideiglenes_ut));
-                        return Err(hiba);
-                    }
+                if let Err(hiba) = std::fs::copy(&ideiglenes_ut, &foglalas) {
+                    drop(std::fs::remove_file(&foglalas));
+                    drop(std::fs::remove_file(&ideiglenes_ut));
+                    return Err(hiba);
+                }
+                if let Err(hiba) = std::fs::remove_file(&ideiglenes_ut) {
+                    drop(std::fs::remove_file(&foglalas));
+                    drop(std::fs::remove_file(&ideiglenes_ut));
+                    return Err(hiba);
+                }
+                if let Err(hiba) = std::fs::rename(&foglalas, &cel_ut) {
+                    drop(std::fs::remove_file(&foglalas));
+                    return Err(hiba);
                 }
                 return Ok(cel_ut);
             }
@@ -164,7 +177,12 @@ fn mappa_ujraolvasast_ker(
     mappa: &Path,
 ) -> bool {
     feluleti_ki
-        .send(crate::felulet::racs_felulet::FeluletiEsemeny::MappaUjraolvasas(mappa.to_path_buf()))
+        .send(
+            crate::felulet::racs_felulet::FeluletiEsemeny::MappaUjraolvasas {
+                mappa: mappa.to_path_buf(),
+                kepernyofelvetel: true,
+            },
+        )
         .is_ok()
 }
 
@@ -228,7 +246,7 @@ fn figyelo_sor_feldolgozasa(
     }
     true
 }
-/// A PicasaPyval azonos képrögzítő. A DPI-tudatosság a méretek lekérése előtt fut.
+/// A PowerShell-oldali 24 bites BMP-rögzítés; a DPI-tudatosság méretlekérés előtt fut.
 const ROGZITO: &str = r#"
 try {
 Add-Type -AssemblyName System.Drawing -ErrorAction Stop; Add-Type @'
@@ -236,6 +254,7 @@ using System; using System.Runtime.InteropServices; using System.Text;
 public static class Kepernyo {
  [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int v); [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
  [StructLayout(LayoutKind.Sequential)] public struct Point { public int X, Y; }
+ [DllImport("user32.dll")] public static extern IntPtr GetDesktopWindow();
  [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(Point p); [DllImport("user32.dll")] public static extern bool GetCursorPos(out Point p);
  [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
  [DllImport("user32.dll")] public static extern int GetSystemMetrics(int i); [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowTextW(IntPtr h, StringBuilder s, int n);
@@ -261,9 +280,10 @@ function Rogzit($mappa,$sorszam,$bal,$felso,$jobb,$also) {
 }
 "#;
 
-/// A figyelő felülről kapja a billentyűk állapotát; soronként MENTVE vagy HIBA érkezik.
+/// A figyelő a bemeneti nyugtáig vagy két másodpercig vár a következő billentyűfigyeléssel.
 const FIGYELO: &str = r#"
-$mappa = $env:PICARUST_MAPPA; $stop=$env:PICARUST_STOP; $sorszam = 0; $szulo = [int]$env:PICARUST_SZULO; $kor = 0
+$mappa = $env:PICARUST_MAPPA; $stop=$env:PICARUST_STOP; $sorszam = 0; $szulo = [int]$env:PICARUST_SZULO; $kor = 0; $valasz=[Console]::In.ReadLineAsync()
+[Console]::Out.WriteLine("KESZEN"); [Console]::Out.Flush()
 while ($true) { if (Test-Path -LiteralPath $stop) { exit }; $kor++; if (($kor % 50) -eq 0 -and -not (Get-Process -Id $szulo -ErrorAction SilentlyContinue)) { exit }
  if ([Kepernyo]::Lent(0x2C) -or [Kepernyo]::Lent(0x2A)) { try {
    $alt = [Kepernyo]::Lent(0x12); $ctrl = [Kepernyo]::Lent(0x11); $vx=[Kepernyo]::GetSystemMetrics(76); $vy=[Kepernyo]::GetSystemMetrics(77)
@@ -272,11 +292,18 @@ while ($true) { if (Test-Path -LiteralPath $stop) { exit }; $kor++; if (($kor % 
    if ($alt -or $ctrl) { if ($ablak -ne [IntPtr]::Zero) { $r=New-Object Kepernyo+Rect
      if ([Kepernyo]::GetWindowRect($ablak,[ref]$r)) { $bal=[Math]::Max($r.Bal,$vx); $felso=[Math]::Max($r.Felso,$vy)
       $jobb=[Math]::Min($r.Jobb,$vjobb); $also=[Math]::Min($r.Also,$valso); $cim=[Kepernyo]::Cim($ablak) } } }
-   else { $bal=$vx; $felso=$vy; $jobb=$vjobb; $also=$valso }
+   else { $desktop=[Kepernyo]::GetDesktopWindow(); $r=New-Object Kepernyo+Rect
+    if ([Kepernyo]::GetWindowRect($desktop,[ref]$r)) { $bal=[Math]::Max($r.Bal,$vx); $felso=[Math]::Max($r.Felso,$vy)
+     $jobb=[Math]::Min($r.Jobb,$vjobb); $also=[Math]::Min($r.Also,$valso) } }
    if ($null -ne $jobb -and $jobb -gt $bal -and $also -gt $felso) { $sorszam++
     $nev=Rogzit $mappa $sorszam $bal $felso $jobb $also
-    [Console]::Out.WriteLine("MENTVE`t$(Kod $cim)`t$(Kod (Get-Date).ToString('g'))`t$nev"); [Console]::Out.Flush() }
-  } catch { [Console]::Out.WriteLine("HIBA`t$(Kod $_.Exception.Message)"); [Console]::Out.Flush(); if (-not (Get-Process -Id $szulo -ErrorAction SilentlyContinue)) { exit } }
+    [Console]::Out.WriteLine("MENTVE`t$(Kod $cim)`t$(Kod (Get-Date).ToString('g'))`t$nev"); [Console]::Out.Flush()
+    if ($valasz.Wait(2000)) { if ($null -eq $valasz.Result) { exit }; $valasz=[Console]::In.ReadLineAsync() } }
+  else { [Console]::Out.WriteLine("HIBA`t$(Kod 'Az asztal vagy ablak területe nem olvasható')"); [Console]::Out.Flush()
+   if ($valasz.Wait(2000)) { if ($null -eq $valasz.Result) { exit }; $valasz=[Console]::In.ReadLineAsync() } }
+  } catch { [Console]::Out.WriteLine("HIBA`t$(Kod $_.Exception.Message)"); [Console]::Out.Flush()
+   if ($valasz.Wait(2000)) { if ($null -eq $valasz.Result) { exit }; $valasz=[Console]::In.ReadLineAsync() }
+   if (-not (Get-Process -Id $szulo -ErrorAction SilentlyContinue)) { exit } }
   }
  Start-Sleep -Milliseconds 20 }
 "#;
@@ -300,61 +327,166 @@ fn kodolt_szoveg(ertek: &str) -> String {
         .collect();
     String::from_utf16_lossy(&e)
 }
-/// A figyelő őrzője: eldobáskor szabályosan leállítja a gyerekfolyamatot.
-/// A szál és a hívó egy-egy példányt tart belőle.
+struct OrzoAllapot {
+    gyerek: Option<Child>,
+    forras_mappa: Option<PathBuf>,
+}
+
+/// A figyelő őrzője: a felület bezárása után legfeljebb két másodpercig vár a mentésre.
 #[derive(Clone)]
-pub(crate) struct Orzo(Arc<Mutex<Option<Child>>>, Arc<AtomicBool>, PathBuf);
+pub(crate) struct Orzo {
+    allapot: Arc<Mutex<OrzoAllapot>>,
+    leallitva: Arc<AtomicBool>,
+    leallasjel: PathBuf,
+    figyelo_kesz: Arc<Mutex<mpsc::Receiver<()>>>,
+}
+
+struct FigyeloKesz(mpsc::Sender<()>);
+
+impl Drop for FigyeloKesz {
+    fn drop(&mut self) {
+        let _ = self.0.send(());
+    }
+}
 
 impl Orzo {
-    fn uj(leallasjel: PathBuf) -> Self {
-        Self(Arc::default(), Arc::default(), leallasjel)
+    fn uj(leallasjel: PathBuf) -> (Self, mpsc::Sender<()>) {
+        let (kesz_ki, kesz_be) = mpsc::channel();
+        (
+            Self {
+                allapot: Arc::new(Mutex::new(OrzoAllapot {
+                    gyerek: None,
+                    forras_mappa: None,
+                })),
+                leallitva: Arc::default(),
+                leallasjel,
+                figyelo_kesz: Arc::new(Mutex::new(kesz_be)),
+            },
+            kesz_ki,
+        )
+    }
+    fn forras_mappat_beallit(&self, mappa: PathBuf) {
+        drop(
+            self.allapot
+                .lock()
+                .map(|mut allapot| allapot.forras_mappa = Some(mappa)),
+        );
     }
     /// A frissen indított folyamat rögzítése; ha a leállítás már megtörtént, azonnal áll.
     fn rogzit(&self, gyerek: Child) {
-        drop(self.0.lock().map(|mut hely| *hely = Some(gyerek)));
-        if self.1.load(Ordering::SeqCst) {
+        drop(
+            self.allapot
+                .lock()
+                .map(|mut allapot| allapot.gyerek = Some(gyerek)),
+        );
+        if self.leallitva.load(Ordering::SeqCst) {
             self.leallit();
         }
     }
     fn leallit(&self) {
-        self.1.store(true, Ordering::SeqCst);
-        let Some(gyerek) = self.0.lock().ok().and_then(|mut hely| hely.take()) else {
+        self.leallitva.store(true, Ordering::SeqCst);
+        let Some((gyerek, forras_mappa)) = self.allapot.lock().ok().and_then(|mut allapot| {
+            allapot
+                .gyerek
+                .take()
+                .map(|gyerek| (gyerek, allapot.forras_mappa.clone()))
+        }) else {
             return;
         };
-        let gyerek = Arc::new(Mutex::new(Some(gyerek)));
-        let szal_gyerek = Arc::clone(&gyerek);
-        let leallasjel = self.2.clone();
-        if let Err(hiba) = std::thread::Builder::new()
+        let gyerek_slot = Arc::new(Mutex::new(Some(gyerek)));
+        let szal_gyerek = Arc::clone(&gyerek_slot);
+        let szal_forras_mappa = forras_mappa.clone();
+        let leallasjel = self.leallasjel.clone();
+        let indult = std::thread::Builder::new()
             .name("picarust-kepernyofelvetel-leallitas".into())
             .spawn(move || {
-                if let Some(gyerek) = szal_gyerek.lock().ok().and_then(|mut hely| hely.take()) {
-                    figyelo_folyamat_leallitasa(gyerek, &leallasjel, Duration::from_secs(2));
-                }
-            })
-        {
+                let Some(gyerek) = szal_gyerek.lock().ok().and_then(|mut hely| hely.take()) else {
+                    return;
+                };
+                figyelo_folyamat_leallitasa(
+                    gyerek,
+                    &leallasjel,
+                    szal_forras_mappa.as_deref(),
+                    Instant::now() + Duration::from_secs(2),
+                );
+            });
+        if let Err(hiba) = indult {
             crate::naplo(&format!(
                 "a képernyőfelvétel leállító szála nem indult el: {hiba}"
             ));
-            if let Some(mut gyerek) = gyerek.lock().ok().and_then(|mut hely| hely.take()) {
+            if let Some(mut gyerek) = gyerek_slot.lock().ok().and_then(|mut hely| hely.take()) {
+                let pid = gyerek.id();
                 drop(gyerek.kill());
+                drop(gyerek.wait());
+                ideiglenes_kepek_takaritasa(forras_mappa.as_deref(), pid);
+                drop(std::fs::remove_file(&self.leallasjel));
             }
+        }
+    }
+    /// A főablak már bezárult; a jel kiírása után a teljes mentésre marad a megadott idő.
+    pub(crate) fn leallit_es_var(&self, ido: Duration) -> bool {
+        self.leallitva.store(true, Ordering::SeqCst);
+        let hatarido = Instant::now() + ido;
+        if let Some((gyerek, forras_mappa)) = self.allapot.lock().ok().and_then(|mut allapot| {
+            allapot
+                .gyerek
+                .take()
+                .map(|gyerek| (gyerek, allapot.forras_mappa.clone()))
+        }) {
+            figyelo_folyamat_leallitasa(
+                gyerek,
+                &self.leallasjel,
+                forras_mappa.as_deref(),
+                hatarido,
+            );
+        }
+        let maradek = hatarido.saturating_duration_since(Instant::now());
+        self.figyelo_kesz
+            .lock()
+            .is_ok_and(|kesz| kesz.recv_timeout(maradek).is_ok())
+    }
+}
+
+fn ideiglenes_kepek_takaritasa(mappa: Option<&Path>, pid: u32) {
+    let Some(mappa) = mappa else { return };
+    let prefix = format!(".picarust-kepernyo-{pid}-");
+    let Ok(bejegyzesek) = std::fs::read_dir(mappa) else {
+        return;
+    };
+    for bejegyzes in bejegyzesek.flatten() {
+        let nev = bejegyzes.file_name();
+        let nev = nev.to_string_lossy();
+        if nev.starts_with(&prefix) && nev.ends_with(".tmp") {
+            drop(std::fs::remove_file(bejegyzes.path()));
         }
     }
 }
 
-fn figyelo_folyamat_leallitasa(mut gyerek: Child, leallasjel: &Path, ido: Duration) {
+fn figyelo_folyamat_leallitasa(
+    mut gyerek: Child,
+    leallasjel: &Path,
+    forras_mappa: Option<&Path>,
+    hatarido: Instant,
+) {
+    let pid = gyerek.id();
+    let mut kilepett = false;
     if let Err(hiba) = std::fs::write(leallasjel, []) {
         crate::naplo(&format!(
             "a képernyőfelvétel figyelőjének leállítási jele nem írható: {hiba}"
         ));
         drop(gyerek.kill());
     } else {
-        let hatarido = Instant::now() + ido;
         loop {
             match gyerek.try_wait() {
-                Ok(Some(_)) => break,
+                Ok(Some(_)) => {
+                    kilepett = true;
+                    break;
+                }
                 Ok(None) if Instant::now() < hatarido => {
-                    std::thread::sleep(Duration::from_millis(20));
+                    std::thread::sleep(
+                        Duration::from_millis(20)
+                            .min(hatarido.saturating_duration_since(Instant::now())),
+                    );
                 }
                 Ok(None) => {
                     crate::naplo(
@@ -373,13 +505,25 @@ fn figyelo_folyamat_leallitasa(mut gyerek: Child, leallasjel: &Path, ido: Durati
             }
         }
     }
+    if !kilepett {
+        crate::naplo("a képernyőfelvétel figyelőjét leállításkor bezártam");
+    }
     drop(gyerek.wait());
+    ideiglenes_kepek_takaritasa(forras_mappa, pid);
     drop(std::fs::remove_file(leallasjel));
 }
 impl Drop for Orzo {
     fn drop(&mut self) {
         self.leallit();
     }
+}
+
+fn figyelo_inditas_beallitasbol<T>(gyorstar: &Path, inditas: impl FnOnce() -> T) -> Option<T> {
+    engedelyezve(crate::beallitas_tar::ertek(gyorstar, KULCS).as_deref()).then(inditas)
+}
+
+fn figyelo_hibakimenet(hibakimenet: &str) -> String {
+    hibakimenet.chars().take(2_000).collect()
 }
 /// A figyelő indítása; a mentett képek útja és a felirat a csatornán érkezik.
 /// Nem Windowson és kikapcsolt beállításnál csendben kimarad.
@@ -396,35 +540,48 @@ fn figyelo_indit(
         ".picarust-kepernyo-stop-{}.tmp",
         std::process::id()
     ));
-    let orzo = Orzo::uj(leallasjel.clone());
+    let (orzo, kesz_ki) = Orzo::uj(leallasjel.clone());
     let szal_orzo = orzo.clone();
     std::thread::spawn(move || {
-        if !engedelyezve(crate::beallitas_tar::ertek(&gyorstar, KULCS).as_deref()) {
-            return;
-        }
+        let _kesz = FigyeloKesz(kesz_ki);
         drop(std::fs::remove_file(&leallasjel));
         let kepek = kepek_mappa();
         let nyelv = crate::beallitas_tar::ertek(&gyorstar, "general/language");
         let forras_mappa = celmappa(&kepek, nyelv.as_deref());
-        let gyoker = std::env::var_os("SystemRoot")
-            .map_or_else(|| PathBuf::from(r"C:\Windows"), PathBuf::from);
-        let ut = gyoker.join(r"System32\WindowsPowerShell\v1.0\powershell.exe");
-        let mut parancs = std::process::Command::new(ut);
-        let script = figyelo_script();
-        parancs.args(["-NoProfile", "-NonInteractive", "-Command"]);
-        parancs.arg(script);
-        parancs.env("PICARUST_MAPPA", &forras_mappa);
-        parancs.env("PICARUST_STOP", &leallasjel);
-        parancs.env("PICARUST_SZULO", std::process::id().to_string());
-        parancs.stdout(Stdio::piped()).stderr(Stdio::piped());
-        #[cfg(windows)]
-        std::os::windows::process::CommandExt::creation_flags(&mut parancs, 0x0800_0000);
-        let mut folyamat = match parancs.spawn() {
+        let inditas = figyelo_inditas_beallitasbol(&gyorstar, || {
+            let gyoker = std::env::var_os("SystemRoot")
+                .map_or_else(|| PathBuf::from(r"C:\Windows"), PathBuf::from);
+            let ut = gyoker.join(r"System32\WindowsPowerShell\v1.0\powershell.exe");
+            let mut parancs = std::process::Command::new(ut);
+            parancs.args(["-NoProfile", "-NonInteractive", "-Command"]);
+            parancs.arg(figyelo_script());
+            parancs.env("PICARUST_MAPPA", &forras_mappa);
+            parancs.env("PICARUST_STOP", &leallasjel);
+            parancs.env("PICARUST_SZULO", std::process::id().to_string());
+            parancs
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped());
+            #[cfg(windows)]
+            std::os::windows::process::CommandExt::creation_flags(&mut parancs, 0x0800_0000);
+            (forras_mappa.clone(), parancs.spawn())
+        });
+        let Some((forras_mappa, folyamat)) = inditas else {
+            return;
+        };
+        let mut folyamat = match folyamat {
             Ok(folyamat) => folyamat,
             Err(_) => {
                 drop(std::fs::remove_file(&leallasjel));
                 return;
             }
+        };
+        szal_orzo.forras_mappat_beallit(forras_mappa.clone());
+        let Some(mut bemenet) = folyamat.stdin.take() else {
+            crate::naplo("a képernyőfelvétel figyelőjének bemenete nem írható");
+            szal_orzo.rogzit(folyamat);
+            szal_orzo.leallit();
+            return;
         };
         let Some(hiba_kimenet) = folyamat.stderr.take() else {
             crate::naplo("a képernyőfelvétel figyelőjének hibakimenete nem olvasható");
@@ -433,8 +590,10 @@ fn figyelo_indit(
             return;
         };
         let hiba_szal = std::thread::spawn(move || {
-            let mut olvaso = BufReader::new(hiba_kimenet);
-            drop(std::io::copy(&mut olvaso, &mut std::io::sink()));
+            let olvaso = BufReader::new(hiba_kimenet);
+            let mut bajtok = Vec::new();
+            drop(olvaso.take(8_000).read_to_end(&mut bajtok));
+            figyelo_hibakimenet(&String::from_utf8_lossy(&bajtok))
         });
         let Some(kimenet) = folyamat.stdout.take() else {
             crate::naplo("a képernyőfelvétel figyelőjének kimenete nem olvasható");
@@ -454,6 +613,10 @@ fn figyelo_indit(
                     break;
                 }
             };
+            let nyugtazando = matches!(
+                sor.split_once('\t').map(|(fajta, _)| fajta),
+                Some("MENTVE" | "HIBA")
+            );
             let cel_feloldasa = || {
                 let kepek = kepek_mappa();
                 let nyelv = crate::beallitas_tar::ertek(&gyorstar, "general/language");
@@ -469,10 +632,25 @@ fn figyelo_indit(
             ) {
                 break;
             }
+            if nyugtazando
+                && bemenet
+                    .write_all(b"MENTVE\n")
+                    .and_then(|()| bemenet.flush())
+                    .is_err()
+            {
+                crate::naplo("a képernyőfelvétel figyelőjének visszajelzése nem írható");
+                break;
+            }
         }
         szal_orzo.leallit();
-        if hiba_szal.join().is_err() {
-            crate::naplo("a képernyőfelvétel hibakimenetének olvasója leállt");
+        match hiba_szal.join() {
+            Ok(hiba) if !hiba.trim().is_empty() => {
+                crate::naplo(&format!(
+                    "a képernyőfelvétel figyelőjének hibakimenete: {hiba}"
+                ));
+            }
+            Ok(_) => {}
+            Err(_) => crate::naplo("a képernyőfelvétel hibakimenetének olvasója leállt"),
         }
     });
     Some((be, orzo))

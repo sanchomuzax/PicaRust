@@ -20,6 +20,7 @@ fn probamappa(nev: &str) -> Result<PathBuf, String> {
     jo(std::fs::create_dir_all(&mappa))?;
     Ok(mappa)
 }
+#[cfg(unix)]
 fn varakozik(ido: Duration, mut kesz: impl FnMut() -> bool) -> bool {
     let hatarido = Instant::now() + ido;
     while Instant::now() < hatarido {
@@ -51,7 +52,21 @@ fn a_figyelo_mindket_billentyut_es_az_altot_elore_veszi_1017() {
     assert!(ROGZITO.contains("out Point") && FIGYELO.contains("$alt -or $ctrl"));
     assert!(FIGYELO.contains("Get-Process -Id $szulo"));
     assert!(ROGZITO.contains("INDITASI_HIBA"));
-    assert!(!FIGYELO.contains("$hatar=(Get-Date).AddSeconds(2)"));
+    assert!(FIGYELO.contains("[Console]::In.ReadLineAsync()"));
+    assert!(FIGYELO.contains(".Wait(2000)"));
+    assert!(FIGYELO.contains("if ($null -eq $valasz.Result) { exit }"));
+}
+
+#[test]
+fn modosito_nelkul_a_desktop_ablak_virtualis_kepernyore_vagott_terulete_rogzul_1017() {
+    assert!(ROGZITO.contains("GetDesktopWindow"));
+    assert!(
+        FIGYELO.contains("$desktop=[Kepernyo]::GetDesktopWindow()")
+            && FIGYELO.contains("GetWindowRect($desktop,[ref]$r)"),
+        "módosító nélkül nem az asztalablak téglalapját méri"
+    );
+    assert!(FIGYELO.contains("[Math]::Max($r.Bal,$vx)"));
+    assert!(FIGYELO.contains("[Math]::Min($r.Jobb,$vjobb)"));
 }
 
 #[test]
@@ -66,6 +81,26 @@ fn a_beallitas_alapbol_be_es_kikapcsolhato_1017() {
     assert_eq!(nev(" ", None), "Teljes képernyő rögzítése");
     assert_eq!(nev("", Some("en")), "Fullscreen capture");
     assert_eq!(nev("Jegyzet", Some("en")), "Jegyzet");
+}
+
+#[test]
+fn kikapcsolt_beallitasnal_a_felugyelo_folyamatinditasa_kimarad_1017() -> Result<(), String> {
+    let mappa = probamappa("kikapcsolt-figyelo")?;
+    jo(std::fs::write(
+        mappa.join(crate::beallitas_tar::BEALLITAS_FAJL),
+        format!("{KULCS}=false\n"),
+    ))?;
+    let mut indult = false;
+    assert!(
+        figyelo_inditas_beallitasbol(&mappa, || indult = true).is_none(),
+        "kikapcsolt beállításnál elindult a képernyőfigyelő"
+    );
+    assert!(
+        !indult,
+        "a folyamatindító ág lefutott kikapcsolt beállítással"
+    );
+    drop(std::fs::remove_dir_all(mappa));
+    Ok(())
 }
 
 #[test]
@@ -182,7 +217,10 @@ fn figyelo_kimeneti_ciklusa_mentve_es_hiba_sorokat_feldolgoz_1017() -> Result<()
     assert_eq!(utasitas, "a megtekintéshez kattintson ide");
     assert!(matches!(
         feluleti_be.try_recv(),
-        Ok(crate::felulet::racs_felulet::FeluletiEsemeny::MappaUjraolvasas(ut)) if ut == cel
+        Ok(crate::felulet::racs_felulet::FeluletiEsemeny::MappaUjraolvasas {
+            mappa: ut,
+            kepernyofelvetel: true,
+        }) if ut == cel
     ));
 
     let hiba = format!("HIBA\t{}", kod("próbahiba"));
@@ -228,14 +266,17 @@ fn mentes_utan_csak_a_cel_mappa_ujraolvasasat_keri_1017() -> Result<(), String> 
     assert!(mappa_ujraolvasast_ker(&ki, &cel));
     assert!(matches!(
         be.try_recv(),
-        Ok(crate::felulet::racs_felulet::FeluletiEsemeny::MappaUjraolvasas(ut)) if ut == cel
+        Ok(crate::felulet::racs_felulet::FeluletiEsemeny::MappaUjraolvasas {
+            mappa: ut,
+            kepernyofelvetel: true,
+        }) if ut == cel
     ));
     assert!(be.try_recv().is_err());
     Ok(())
 }
 
 /// Windowson a külön belépési pont valódi képet ment billentyűesemény nélkül.
-#[cfg(windows)]
+#[cfg(all(test, windows))]
 #[test]
 fn powershell_valodi_24_bites_tomoritetlen_bmp_1017() -> Result<(), String> {
     let kepek = probamappa("powershell")?;
@@ -302,32 +343,199 @@ fn powershell_valodi_24_bites_tomoritetlen_bmp_1017() -> Result<(), String> {
     Ok(())
 }
 
+/// A teljes figyelőszkriptet billentyűesemény és leállítási jel vezérli Windowson.
+#[cfg(all(test, windows))]
+#[test]
+fn a_teljes_figyelo_valodi_print_screen_esemenyt_rogzit_es_leall_1017() -> Result<(), String> {
+    let alap = probamappa("teljes-figyelo")?;
+    let mappa = alap.join("Screen Captures");
+    jo(std::fs::create_dir_all(&mappa))?;
+    let stop = alap.join("figyelo-stop");
+    let rendszer = std::env::var_os("SystemRoot").unwrap_or_default();
+    let powershell = PathBuf::from(&rendszer)
+        .join("System32")
+        .join("WindowsPowerShell")
+        .join("v1.0")
+        .join("powershell.exe");
+    let mut parancs = std::process::Command::new(&powershell);
+    parancs
+        .args(["-NoProfile", "-NonInteractive", "-Command"])
+        .arg(figyelo_script())
+        .env("PICARUST_MAPPA", &mappa)
+        .env("PICARUST_STOP", &stop)
+        .env("PICARUST_SZULO", std::process::id().to_string())
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped());
+    std::os::windows::process::CommandExt::creation_flags(&mut parancs, 0x0800_0000);
+    let mut gyerek = jo(parancs.spawn())?;
+    let bemenet = gyerek
+        .stdin
+        .take()
+        .ok_or("a tesztfigyelő bemenete nem nyílt meg")?;
+    let kimenet = gyerek
+        .stdout
+        .take()
+        .ok_or("a tesztfigyelő kimenete nem nyílt meg")?;
+    let hibakimenet = gyerek
+        .stderr
+        .take()
+        .ok_or("a tesztfigyelő hibakimenete nem nyílt meg")?;
+    let (sor_ki, sor_be) = mpsc::channel();
+    let sor_szal = std::thread::spawn(move || {
+        for sor in BufReader::new(kimenet).lines() {
+            let Ok(sor) = sor else { break };
+            if sor_ki.send(sor).is_err() {
+                break;
+            }
+        }
+    });
+    let hiba_szal = std::thread::spawn(move || {
+        let mut olvaso = BufReader::new(hibakimenet);
+        let mut bajtok = Vec::new();
+        drop(olvaso.take(8_000).read_to_end(&mut bajtok));
+        String::from_utf8_lossy(&bajtok).into_owned()
+    });
+    let indult = sor_be
+        .recv_timeout(Duration::from_secs(5))
+        .map_err(|hiba| format!("a PowerShell-figyelő nem indult: {hiba}"))?;
+    assert_eq!(
+        indult, "KESZEN",
+        "a szkript elemzése vagy indítása hibázott"
+    );
+
+    let billentyu = r#"
+Add-Type @'
+using System; using System.Runtime.InteropServices;
+public static class Billentyu1017 {
+ [DllImport("user32.dll")] public static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
+}
+'@
+[Billentyu1017]::keybd_event(0x2C, 0, 0, [UIntPtr]::Zero)
+Start-Sleep -Milliseconds 100
+[Billentyu1017]::keybd_event(0x2C, 0, 2, [UIntPtr]::Zero)
+"#;
+    let billentyu_status = jo(std::process::Command::new(&powershell)
+        .args(["-NoProfile", "-NonInteractive", "-Command"])
+        .arg(billentyu)
+        .status())?;
+    assert!(billentyu_status.success(), "a keybd_event nem futott le");
+
+    let sor = sor_be
+        .recv_timeout(Duration::from_secs(5))
+        .map_err(|hiba| format!("a Print Screen után nem érkezett eredménysor: {hiba}"))?;
+    assert!(
+        sor.starts_with("MENTVE\t") || sor.starts_with("HIBA\t"),
+        "a Print Screen válasza nem MENTVE vagy HIBA: {sor}"
+    );
+    let mut mentesi_bemenet = bemenet;
+    jo(mentesi_bemenet.write_all(b"MENTVE\n"))?;
+    jo(mentesi_bemenet.flush())?;
+    assert!(
+        sor_be.recv_timeout(Duration::from_millis(150)).is_err(),
+        "egy billentyűesemény több eredménysort adott"
+    );
+
+    if let Some(nev) = sor
+        .strip_prefix("MENTVE\t")
+        .and_then(|sor| sor.split('\t').nth(2))
+    {
+        let kep = jo(std::fs::read(mappa.join(nev)))?;
+        assert!(
+            kep.len() > 54 && &kep[..2] == b"BM",
+            "a kimenet nem teljes BMP"
+        );
+        assert_eq!(
+            u16::from_le_bytes([kep[28], kep[29]]),
+            24,
+            "a kép nem 24 bites"
+        );
+    } else {
+        let hiba = sor
+            .split('\t')
+            .nth(1)
+            .map(kodolt_szoveg)
+            .unwrap_or_default();
+        assert!(
+            !hiba.contains("ParserError") && !hiba.contains("Unexpected token"),
+            "a PowerShell elemzési hibát képernyőrögzítési hibának jelentette: {hiba}"
+        );
+    }
+    drop(std::fs::write(&stop, []));
+    drop(mentesi_bemenet);
+    let hatarido = Instant::now() + Duration::from_secs(2);
+    let kilepett = loop {
+        if let Some(status) = jo(gyerek.try_wait())? {
+            break status.success();
+        }
+        if Instant::now() >= hatarido {
+            drop(gyerek.kill());
+            break false;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    };
+    assert!(
+        kilepett,
+        "a leállítási jelre a teljes figyelő nem lépett ki"
+    );
+    assert!(
+        hiba_szal.join().is_ok_and(|hiba| hiba.trim().is_empty()),
+        "PowerShell stderr hibát tartalmazott"
+    );
+    assert!(
+        sor_szal.join().is_ok(),
+        "a PowerShell stdout olvasója leállt"
+    );
+    drop(std::fs::remove_dir_all(alap));
+    Ok(())
+}
+
 /// Az őrző eldobásakor a gyerek a befejező jel után szabályosan kilép.
 #[cfg(unix)]
 #[test]
 fn az_orzo_megvarja_a_mentes_befejezeset_1017() -> Result<(), String> {
     let mappa = probamappa("leallas")?;
     let leallas = mappa.join("leallas-jel");
+    let forras = mappa.join("felvetel");
+    jo(std::fs::create_dir_all(&forras))?;
     let kesz = mappa.join("mentes-kesz");
     let gyerek = jo(std::process::Command::new("sh")
         .arg("-c")
-        .arg("while [ ! -e \"$1\" ]; do sleep 0.01; done; touch \"$2\"")
+        .arg("while [ ! -e \"$1\" ]; do sleep 0.01; done; sleep 0.1; touch \"$2\"")
         .arg("sh")
         .arg(&leallas)
         .arg(&kesz)
         .spawn())?;
-    let orzo = Orzo::uj(leallas.clone());
+    let maradek = forras.join(format!(".picarust-kepernyo-{}-1.tmp", gyerek.id()));
+    jo(std::fs::write(&maradek, b"felbemaradt kep"))?;
+    let (orzo, kesz_ki) = Orzo::uj(leallas.clone());
+    orzo.forras_mappat_beallit(forras);
     orzo.rogzit(gyerek);
+    let kesz_jel = kesz.clone();
+    let kesz_jelzes = std::thread::spawn(move || {
+        let hatarido = Instant::now() + Duration::from_secs(2);
+        while !kesz_jel.is_file() && Instant::now() < hatarido {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let _ = kesz_ki.send(());
+    });
     let kezdet = Instant::now();
-    drop(orzo);
+    assert!(orzo.leallit_es_var(Duration::from_secs(2)));
     assert!(
-        kezdet.elapsed() < Duration::from_millis(250),
-        "a leállítás a hívó szálon várakozott"
+        kezdet.elapsed() >= Duration::from_millis(80),
+        "a próba nem mérte a bevárást"
     );
     assert!(
-        varakozik(Duration::from_secs(2), || kesz.is_file()
-            && !leallas.exists()),
-        "a háttér-leállítás nem fejeződött be időben"
+        kezdet.elapsed() < Duration::from_secs(2),
+        "a bevárás túllépte a két másodpercet"
+    );
+    assert!(
+        kesz_jelzes.join().is_ok(),
+        "a mentés-visszajelző próbaszál leállt"
+    );
+    assert!(
+        kesz.is_file() && !leallas.exists() && !maradek.exists(),
+        "a bevárt mentés, a leállásjel vagy az átmeneti BMP nem takarítódott el"
     );
     drop(std::fs::remove_dir_all(mappa));
     Ok(())
@@ -339,7 +547,7 @@ fn az_orzo_az_indulasi_racson_is_leallitja_a_gyereket_1017() -> Result<(), Strin
     let mappa = probamappa("azonnali-kilepes")?;
     let leallas = mappa.join("leallas-jel");
     let kesz = mappa.join("mentes-kesz");
-    let orzo = Orzo::uj(leallas.clone());
+    let (orzo, _kesz_ki) = Orzo::uj(leallas.clone());
     orzo.leallit();
     let gyerek = jo(std::process::Command::new("sh")
         .arg("-c")
@@ -375,7 +583,12 @@ fn a_figyelo_leallitasa_ket_masodperc_utan_ol_1017() -> Result<(), String> {
         .spawn())?;
     let pid = gyerek.id().to_string();
     let kezdet = Instant::now();
-    figyelo_folyamat_leallitasa(gyerek, &leallas, Duration::from_millis(80));
+    figyelo_folyamat_leallitasa(
+        gyerek,
+        &leallas,
+        None,
+        Instant::now() + Duration::from_millis(80),
+    );
     assert!(
         kezdet.elapsed() < Duration::from_secs(1),
         "a leállítás nem tartotta a határidőt"
@@ -468,6 +681,34 @@ fn az_atnevezes_hibaja_nem_hagy_fajlt_1017() -> Result<(), String> {
     assert_eq!(maradek[0].to_string_lossy(), ".picasa.ini");
     drop(std::fs::remove_dir_all(&mappa));
     Ok(())
+}
+
+#[test]
+fn osszeomlott_ures_bmp_foglalas_nem_foglalja_le_a_kovetkezo_felvetelt_1017() -> Result<(), String>
+{
+    let mappa = probamappa("ures-bmp-foglalas")?;
+    let cel = mappa.join("Fullscreen capture 2026.bmp");
+    jo(std::fs::write(&cel, []))?;
+    jo(std::fs::write(mappa.join("uj.tmp"), b"teljes kepadat"))?;
+
+    let mentett = jo(veglegesit(&mappa, "uj.tmp", "", "2026"))?;
+
+    assert_eq!(
+        mentett, cel,
+        "az üres foglalás miatt sorszámot kapott a kép"
+    );
+    assert_eq!(jo(std::fs::read(&mentett))?, b"teljes kepadat");
+    assert!(!mappa.join("uj.tmp").exists());
+    drop(std::fs::remove_dir_all(mappa));
+    Ok(())
+}
+
+#[test]
+fn a_figyelo_hibakimenete_legfeljebb_ketezer_karakterrel_naplozhato_1017() {
+    let hibakimenet = "ő".repeat(2_100);
+    let uzenet = figyelo_hibakimenet(&hibakimenet);
+    assert_eq!(uzenet.chars().count(), 2_000);
+    assert_eq!(uzenet, "ő".repeat(2_000));
 }
 
 /// Sikertelen besorolás után az ideiglenes képet is eltávolítja.

@@ -538,7 +538,14 @@ impl Kezelo {
                         .export_valasz(app, kod, self.gyorstar.as_deref())
                 }
                 FeluletiEsemeny::AthelyezesZeneTallozas => self.athelyezes.zene_tallozas(app),
-                FeluletiEsemeny::MappaUjraolvasas(ut) => self.figyelo_olvasas.ujraolvasast_ker(ut),
+                FeluletiEsemeny::MappaUjraolvasas {
+                    mappa,
+                    kepernyofelvetel: true,
+                } => self.kepernyofelvetel_mappa_ujraolvasas_indit(mappa),
+                FeluletiEsemeny::MappaUjraolvasas {
+                    mappa,
+                    kepernyofelvetel: false,
+                } => self.figyelo_olvasas.ujraolvasast_ker(mappa),
                 FeluletiEsemeny::AlbumMenu(e) => self.album_menu_esemeny(app, e),
                 FeluletiEsemeny::Gyujtemeny(e) => self.gyujtemeny_esemeny(app, e),
                 FeluletiEsemeny::ImportalasKerelem => self.importalas.nyitas(app),
