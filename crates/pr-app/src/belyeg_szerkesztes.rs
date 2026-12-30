@@ -360,18 +360,17 @@ pub(crate) fn elavult_belyegek_torlese(ut: &Path, gyorstar: &Path) {
         mtime_ns: pr_scan::modositasi_ido_ns(&adat),
     };
     let szerkesztes = Szerkesztesek::uj().olvas(ut);
-    // a hiányzó bejegyzés törlése nem hiba
-    drop(std::fs::remove_file(gyorstar_ut(
-        &foto,
-        gyorstar,
-        &szerkesztes,
-    )));
-    drop(std::fs::remove_file(belyegkep::gyorstar_ut(
-        gyorstar,
-        ut,
-        foto.meret,
-        foto.mtime_ns,
-    )));
+    // mindkét szint törlődik, különben a nagy szint elavult képet adna vissza
+    for cel in [
+        gyorstar_ut(&foto, gyorstar, &szerkesztes),
+        belyegkep::gyorstar_ut(gyorstar, ut, foto.meret, foto.mtime_ns),
+    ] {
+        // a hiányzó bejegyzés törlése nem hiba
+        drop(std::fs::remove_file(pr_thumbs::szintek::nagy_szint_utja(
+            &cel,
+        )));
+        drop(std::fs::remove_file(cel));
+    }
 }
 
 /// A kép bélyegképe a szerkesztéssel, felirattal, forgatással és tükrözéssel; ha a renderelés
