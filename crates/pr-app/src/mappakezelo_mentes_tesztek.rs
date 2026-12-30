@@ -7,7 +7,9 @@ use std::path::{Path, PathBuf};
 use pr_scan::mappakezelo::MappakezeloMentesiTerv;
 use pr_scan::scanlist::ScanList;
 
-use super::{mentes_vegrehajtasa, FIGYELT_FAJL, SCANLIST_FAJL, SIRKOVEK_FAJL};
+use super::{
+    listat_olvas, mentes_vegrehajtasa, ARCKIZARAS_FAJL, FIGYELT_FAJL, SCANLIST_FAJL, SIRKOVEK_FAJL,
+};
 
 struct Adatmappa(PathBuf);
 
@@ -382,6 +384,101 @@ fn olvashatatlan_sirko_es_athelyezes_1083() -> Result<(), String> {
     assert_eq!(
         crate::munkasok::figyelt_gyokerek::sirkovek(&adat.0),
         vec![uj.to_string_lossy().into_owned()]
+    );
+    Ok(())
+}
+
+/// A PicasaPy `test_watched.py` és `test_exclude.py` mentési esetei a
+/// program saját mentési útján: a hiányzó szülőmappa létrejön, a hiányzó
+/// fájl üres lista, a nem üres kiírás bájtra visszaolvasható, az üres
+/// lista írása kiüríti a fájlt.
+#[test]
+fn a_figyelt_es_kizart_lista_a_program_mentesevel_bajtra_visszaolvashato() -> Result<(), String> {
+    let adat = Adatmappa::uj("lista-mentes")?;
+    let gyorstar = adat.0.join("mely").join("alatta");
+    assert!(!gyorstar.exists(), "a szülőmappa előre megvolt");
+    assert_eq!(
+        listat_olvas(&gyorstar.join(FIGYELT_FAJL)),
+        Vec::<String>::new(),
+        "a hiányzó figyelt fájl nem üres lista"
+    );
+    assert_eq!(
+        listat_olvas(&gyorstar.join(ARCKIZARAS_FAJL)),
+        Vec::<String>::new(),
+        "a hiányzó kizárt fájl nem üres lista"
+    );
+
+    let figyelt = vec![
+        "/mnt/nas/fotok".to_owned(),
+        "/home/felhasznalo/Képek".to_owned(),
+    ];
+    let kizart = vec![
+        "/mnt/nas/privat".to_owned(),
+        "/home/felhasznalo/Titkos".to_owned(),
+    ];
+    let terv = MappakezeloMentesiTerv {
+        watched: figyelt.clone(),
+        faces_excluded: kizart.clone(),
+        faces_added: kizart.clone(),
+        ..MappakezeloMentesiTerv::default()
+    };
+    mentes_vegrehajtasa(
+        &adat.0,
+        &gyorstar,
+        terv,
+        &[],
+        ScanList::default(),
+        Vec::new(),
+    )?;
+
+    assert!(gyorstar.is_dir(), "a hiányzó szülőmappa nem jött létre");
+    let figyelt_bajtok = fs::read(gyorstar.join(FIGYELT_FAJL)).map_err(|hiba| hiba.to_string())?;
+    assert_eq!(
+        figyelt_bajtok,
+        "/mnt/nas/fotok\n/home/felhasznalo/Képek\n".as_bytes(),
+        "a figyelt lista kiírása nem bájtra a várt"
+    );
+    assert_eq!(
+        pr_scan::watched::read_watched_folders(&figyelt_bajtok),
+        Ok(figyelt)
+    );
+    let kizart_bajtok =
+        fs::read(gyorstar.join(ARCKIZARAS_FAJL)).map_err(|hiba| hiba.to_string())?;
+    assert_eq!(
+        kizart_bajtok,
+        "/mnt/nas/privat\n/home/felhasznalo/Titkos\n".as_bytes(),
+        "a kizárt lista kiírása nem bájtra a várt"
+    );
+    assert_eq!(
+        pr_scan::exclude::read_exclude_folders(&kizart_bajtok),
+        Ok(kizart.clone())
+    );
+
+    let terv = MappakezeloMentesiTerv {
+        faces_removed: kizart,
+        ..MappakezeloMentesiTerv::default()
+    };
+    mentes_vegrehajtasa(
+        &adat.0,
+        &gyorstar,
+        terv,
+        &[],
+        ScanList::default(),
+        Vec::new(),
+    )?;
+    assert_eq!(
+        fs::read(gyorstar.join(FIGYELT_FAJL)).map_err(|hiba| hiba.to_string())?,
+        Vec::<u8>::new(),
+        "az üres figyelt lista nem ürítette ki a fájlt"
+    );
+    assert_eq!(
+        fs::read(gyorstar.join(ARCKIZARAS_FAJL)).map_err(|hiba| hiba.to_string())?,
+        Vec::<u8>::new(),
+        "az üres kizárt lista nem ürítette ki a fájlt"
+    );
+    assert_eq!(
+        listat_olvas(&gyorstar.join(FIGYELT_FAJL)),
+        Vec::<String>::new()
     );
     Ok(())
 }
