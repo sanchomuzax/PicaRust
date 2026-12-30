@@ -6,6 +6,8 @@
 //! indul. Minta: PicasaPy application_platform.py:176-202.
 
 use std::path::{Path, PathBuf};
+use std::sync::{mpsc, Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
 /// Az asztali fájl alapja; az `Exec` sor a futó program teljes útját kapja.
 const ASZTALI_ALAP: &str = include_str!("../../../packaging/linux/picarust.desktop");
@@ -34,18 +36,42 @@ const KEPEK: [(u32, &[u8]); 5] = [
     ),
 ];
 
-/// Induláskor háttérszálon telepít; a felület szála nem nyúl a lemezhez.
+/// A kész asztali fájl jelzése a felületnek; az ablak veszi át.
+static KESZ_JEL: OnceLock<Mutex<Option<mpsc::Receiver<()>>>> = OnceLock::new();
+
+/// A jelzés átvétele; másodszor már üres.
+pub(crate) fn kesz_jel_vevo() -> Option<mpsc::Receiver<()>> {
+    KESZ_JEL
+        .get_or_init(|| Mutex::new(None))
+        .lock()
+        .ok()
+        .and_then(|mut vevo| vevo.take())
+}
+
+/// Induláskor háttérszálon telepít; a felület szála nem nyúl a lemezhez, és nem
+/// vár a lemezre. A kész asztali fájlról jelzést kap, hogy az ablak azonosítója
+/// újra beálljon, ha az ablak előbb jött létre, mint ahogy a fájl elkészült.
 pub(crate) fn indits_hatterben() {
-    let _ = indits(adatmappa(), std::env::current_exe().ok());
+    let (jel_ki, jel_be) = mpsc::channel();
+    if let Ok(mut vevo) = KESZ_JEL.get_or_init(|| Mutex::new(None)).lock() {
+        *vevo = Some(jel_be);
+    }
+    let _ = indits(adatmappa(), std::env::current_exe().ok(), Some(jel_ki));
 }
 
 /// A telepítés háttérszála; hiba esetén is csendben véget ér, csak naplóz.
-fn indits(mappa: Option<PathBuf>, program: Option<PathBuf>) -> Option<std::thread::JoinHandle<()>> {
+fn indits(
+    mappa: Option<PathBuf>,
+    program: Option<PathBuf>,
+    kesz: Option<mpsc::Sender<()>>,
+) -> Option<std::thread::JoinHandle<()>> {
     let indult = std::thread::Builder::new()
         .name("asztali-fajl".to_string())
         .spawn(move || {
             let eredmeny = match (mappa, program) {
-                (Some(mappa), Some(program)) => telepit(&mappa, &program),
+                (Some(mappa), Some(program)) => {
+                    telepit_belso(&mappa, &program, kesz.as_ref(), &gyorstar_frissit)
+                }
                 _ => Err("nem található felhasználói adatmappa vagy a program útja".to_string()),
             };
             if let Err(hiba) = eredmeny {
@@ -159,24 +185,62 @@ fn gyorstar_parancs(hicolor: &Path) -> (&'static str, Vec<String>) {
     )
 }
 
+/// A gyorstár frissítése legfeljebb ennyi ideig várhat.
+const GYORSTAR_HATARIDO: Duration = Duration::from_secs(10);
+
 /// A gyorstár frissítése; ha a parancs nincs a gépen, az nem hiba.
 fn gyorstar_frissit(hicolor: &Path) -> Result<(), String> {
     let (parancs, ertekek) = gyorstar_parancs(hicolor);
-    match std::process::Command::new(parancs).args(&ertekek).output() {
-        Ok(kimenet) if kimenet.status.success() => Ok(()),
-        Ok(kimenet) => Err(format!(
-            "a gyorstár frissítése nem sikerült: {}",
-            kimenet.status
-        )),
-        Err(hiba) if hiba.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(hiba) => Err(format!("a gyorstár frissítése nem indult el: {hiba}")),
+    parancs_futtat(parancs, &ertekek, GYORSTAR_HATARIDO)
+}
+
+/// A parancs futtatása határidővel: a határidő után a folyamat leáll, hiba jön
+/// vissza. A hívó nem vár tovább a határidőnél.
+fn parancs_futtat(parancs: &str, ertekek: &[String], hatarido: Duration) -> Result<(), String> {
+    let mut folyamat = match std::process::Command::new(parancs)
+        .args(ertekek)
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+    {
+        Ok(folyamat) => folyamat,
+        Err(hiba) if hiba.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(hiba) => return Err(format!("a gyorstár frissítése nem indult el: {hiba}")),
+    };
+    let kezdet = Instant::now();
+    loop {
+        match folyamat.try_wait() {
+            Ok(Some(allapot)) if allapot.success() => return Ok(()),
+            Ok(Some(allapot)) => {
+                return Err(format!("a gyorstár frissítése nem sikerült: {allapot}"));
+            }
+            Ok(None) if kezdet.elapsed() >= hatarido => {
+                let _ = folyamat.kill();
+                let _ = folyamat.wait();
+                return Err("a gyorstár frissítése túl sokáig tartott".to_string());
+            }
+            Ok(None) => std::thread::sleep(Duration::from_millis(20)),
+            Err(hiba) => return Err(format!("a gyorstár frissítése nem sikerült: {hiba}")),
+        }
     }
 }
 
 /// A képek és az asztali fájl a helyükre kerülnek az adatmappa alatt, ebben a
-/// sorrendben. Egy fájl hibája nem állítja meg a többit; a visszaadott szám a
-/// ténylegesen írt fájlok száma, hiba esetén az első hiba jön vissza.
+/// sorrendben, a gyorstár frissítése utoljára jön, az asztali fájl után. A kész asztali fájl után jelzés megy a felületnek,
+/// a gyorstár frissítése után újra. A gyorstár hibája csak naplóba kerül.
+/// Egy fájl hibája nem állítja meg a többit; a visszaadott szám a ténylegesen
+/// írt fájlok száma, hiba esetén az első hiba jön vissza.
+#[cfg(test)]
 fn telepit(adatmappa: &Path, program: &Path) -> Result<usize, String> {
+    telepit_belso(adatmappa, program, None, &gyorstar_frissit)
+}
+
+fn telepit_belso(
+    adatmappa: &Path,
+    program: &Path,
+    kesz: Option<&mpsc::Sender<()>>,
+    gyorstar: &dyn Fn(&Path) -> Result<(), String>,
+) -> Result<usize, String> {
     let mut irt = 0;
     let mut elso_hiba: Option<String> = None;
     let mut kep_irt = false;
@@ -198,18 +262,30 @@ fn telepit(adatmappa: &Path, program: &Path) -> Result<usize, String> {
             }
         }
     }
-    if kep_irt {
-        let hicolor = adatmappa.join("icons").join("hicolor");
-        if let Err(hiba) = gyorstar_frissit(&hicolor) {
+    let asztali = adatmappa.join("applications").join("picarust.desktop");
+    match asztali_szoveg(program).and_then(|szoveg| ir_ha_elter(&asztali, szoveg.as_bytes())) {
+        Ok(true) => {
+            irt += 1;
+            if let Some(jel) = kesz {
+                let _ = jel.send(());
+            }
+        }
+        Ok(false) => {
+            if let Some(jel) = kesz {
+                let _ = jel.send(());
+            }
+        }
+        Err(hiba) => {
             elso_hiba.get_or_insert(hiba);
         }
     }
-    let asztali = adatmappa.join("applications").join("picarust.desktop");
-    match asztali_szoveg(program).and_then(|szoveg| ir_ha_elter(&asztali, szoveg.as_bytes())) {
-        Ok(true) => irt += 1,
-        Ok(false) => {}
-        Err(hiba) => {
-            elso_hiba.get_or_insert(hiba);
+    if kep_irt {
+        let hicolor = adatmappa.join("icons").join("hicolor");
+        if let Err(hiba) = gyorstar(&hicolor) {
+            crate::naplo(&hiba);
+        }
+        if let Some(jel) = kesz {
+            let _ = jel.send(());
         }
     }
     match elso_hiba {

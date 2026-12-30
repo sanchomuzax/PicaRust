@@ -4,6 +4,8 @@
 //! ablaké, Wayland alatt az ablakkezelő a program azonosítójához tartozó `.desktop` fájlból veszi
 //! (`packaging/linux/picarust.desktop`).
 
+use std::rc::Rc;
+
 use slint::winit_030::{winit, WinitWindowAccessor};
 use slint::ComponentHandle;
 
@@ -13,13 +15,45 @@ use crate::AppWindow;
 #[cfg(target_os = "linux")]
 const AZONOSITO: &str = "picarust";
 
-/// Az ikon az ablak létrejöttekor kerül fel; ha nem sikerül, a program a rendszer alap ikonjával
-/// megy tovább.
-pub(crate) fn bekot(app: &AppWindow) {
-    #[cfg(target_os = "linux")]
+/// Az ablak azonosítójának beállítása; hiba csak naplóba kerül.
+#[cfg(target_os = "linux")]
+fn azonosito_beallit() {
     if let Err(hiba) = slint::set_xdg_app_id(AZONOSITO) {
         crate::naplo(&format!("az ablak azonosítója nem állítható be: {hiba}"));
     }
+}
+
+/// A kész asztali fájl jelzése után az ablak azonosítója újra beáll, ha az
+/// ablak előbb jött létre, mint ahogy a fájl elkészült. A felület szála nem vár a lemezre, csak a
+/// jelzést nézi időnként; a jelzés vége után az időzítő leáll. A visszaadott
+/// időzítőt a hívónak életben kell tartania.
+#[cfg(target_os = "linux")]
+fn kesz_jelre_ujra() -> Option<Rc<slint::Timer>> {
+    let vevo = crate::linux_asztali::kesz_jel_vevo()?;
+    let idozito = Rc::new(slint::Timer::default());
+    let sajat = Rc::downgrade(&idozito);
+    idozito.start(
+        slint::TimerMode::Repeated,
+        std::time::Duration::from_millis(50),
+        move || match vevo.try_recv() {
+            Ok(()) => azonosito_beallit(),
+            Err(std::sync::mpsc::TryRecvError::Empty) => {}
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                if let Some(idozito) = sajat.upgrade() {
+                    idozito.stop();
+                }
+            }
+        },
+    );
+    Some(idozito)
+}
+
+/// Az ikon az ablak létrejöttekor kerül fel; ha nem sikerül, a program a rendszer alap ikonjával
+/// megy tovább. Linuxon a visszaadott időzítő a kész asztali fájl jelzése után újra
+/// beállítja az ablak azonosítóját; a hívónak életben kell tartania.
+pub(crate) fn bekot(app: &AppWindow) -> Option<Rc<slint::Timer>> {
+    #[cfg(target_os = "linux")]
+    azonosito_beallit();
     let gyenge = app.as_weak();
     let indult = slint::spawn_local(async move {
         let Some(app) = gyenge.upgrade() else { return };
@@ -33,6 +67,14 @@ pub(crate) fn bekot(app: &AppWindow) {
     });
     if let Err(hiba) = indult {
         crate::naplo(&format!("az ablak ikonja nem állítható be: {hiba}"));
+    }
+    #[cfg(target_os = "linux")]
+    {
+        kesz_jelre_ujra()
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        None
     }
 }
 
