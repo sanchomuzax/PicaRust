@@ -617,7 +617,7 @@ fn a_kulon_felvett_mappat_a_helyi_es_reszfa_ujraolvasas_is_frissiti_1105() -> Re
     let friss = ujraolvas(false, &cel, &gyoker, &gyorstar, elozo.clone())?;
     assert_eq!(kepek(&friss), [cel_kep.clone(), regi_kep.clone()]);
     let friss = ujraolvas(true, &cel, &gyoker, &gyorstar, elozo.clone())?;
-    assert_eq!(kepek(&friss), [cel_kep.clone()]);
+    assert_eq!(kepek(&friss), std::slice::from_ref(&cel_kep));
 
     // az üres csatolási pont egyik úton sem bizonyítja a törlést
     std::fs::create_dir_all(&kulon).map_err(|hiba| hiba.to_string())?;
