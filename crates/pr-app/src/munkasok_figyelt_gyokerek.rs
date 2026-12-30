@@ -6,66 +6,8 @@ use crate::athelyezes::mappa::figyelo_atirasa;
 use pr_scan::scanlist::ScanList;
 use pr_scan::Lathatosag;
 use std::collections::BTreeMap;
-use std::io;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 const SIRKOVEK_FAJL: &str = "mappakezelo_sirkovek.txt";
-
-static KEPPERNYOFELVETEL_SCANLIST_SORSZAM: AtomicU64 = AtomicU64::new(0);
-
-/// A képernyőfelvétel mappáját egyszeri, önálló gyökérként veszi fel (#1017).
-/// Háttérszálon hívandó; a `watchedfolders.txt` tartalmához nem nyúl.
-pub(crate) fn kepernyofelvetel_gyoker_felvetele(
-    gyorstar: &Path,
-    mappa: &Path,
-) -> Result<(), String> {
-    let _zar = crate::beallitas_tar::scanlista_iras_zar();
-    let mappa = feloldott_utvonal(mappa);
-    let szoveg = mappa
-        .to_str()
-        .ok_or_else(|| "a képernyőfelvétel mappájának útja nem szöveg".to_owned())?;
-    let mut scanlista = match std::fs::read(gyorstar.join(crate::beallitas_tar::SCANLIST_FAJL)) {
-        Ok(bajtok) => pr_scan::scanlist::read_scan_list(&bajtok)
-            .map_err(|hiba| format!("a bejárási lista nem olvasható: {hiba}"))?,
-        Err(hiba) if hiba.kind() == io::ErrorKind::NotFound => ScanList::default(),
-        Err(hiba) => return Err(format!("a bejárási lista nem olvasható: {hiba}")),
-    };
-    let benne_van = |gyoker: &str| mappa.starts_with(feloldott_utvonal(Path::new(gyoker)));
-    if scanlista.excluded.iter().any(|gyoker| benne_van(gyoker)) {
-        return Ok(());
-    }
-    let figyelt = crate::beallitas_tar::figyelt_gyokerek_beolvas(gyorstar, Path::new(""));
-    if scanlista
-        .scanned
-        .iter()
-        .chain(&scanlista.included)
-        .chain(&figyelt)
-        .any(|gyoker| benne_van(gyoker))
-    {
-        return Ok(());
-    }
-    let bajtok = pr_scan::mappakezelo::set_scan_state(
-        &mut scanlista,
-        szoveg,
-        pr_scan::mappakezelo::ScanAllapot::Egyszer,
-    );
-    let cel = gyorstar.join(crate::beallitas_tar::SCANLIST_FAJL);
-    let sorszam = KEPPERNYOFELVETEL_SCANLIST_SORSZAM.fetch_add(1, Ordering::Relaxed);
-    let ideiglenes = gyorstar.join(format!(
-        "{}.kepernyofelvetel.{}.{sorszam}.tmp",
-        crate::beallitas_tar::SCANLIST_FAJL,
-        std::process::id()
-    ));
-    if let Err(hiba) =
-        std::fs::write(&ideiglenes, bajtok).and_then(|()| std::fs::rename(&ideiglenes, &cel))
-    {
-        drop(std::fs::remove_file(&ideiglenes));
-        return Err(format!(
-            "a képernyőfelvétel gyökere nem indexelhető: {hiba}"
-        ));
-    }
-    Ok(())
-}
 
 /// A bal oldalsáv induló környezete: a mentett nézet, a rendszermappák, a figyelt gyökerek és a
 /// Mappakezelőben kizárt mappák. Háttérszálon hívandó.

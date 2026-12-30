@@ -136,7 +136,7 @@ fn a_kepernyofelvetel_gyokere_egyszeri_bejaras_es_nem_figyeles_1017() -> Result<
         .join("Picasa")
         .join("Screen Captures");
 
-    crate::munkasok::figyelt_gyokerek::kepernyofelvetel_gyoker_felvetele(&gyorstar, &cel)?;
+    gyoker_felvetele(&gyorstar, &cel)?;
 
     let lista = crate::beallitas_tar::scanlista_beolvas(&gyorstar);
     assert!(lista.scanned.contains(&cel.to_string_lossy().into_owned()));
@@ -166,7 +166,7 @@ fn kizarasnal_a_mentes_nem_modositja_a_scanlistat_1017() -> Result<(), String> {
     jo(std::fs::write(mappa.join("ideiglenes.tmp"), b"BMP-adat"))?;
 
     let mentett = jo(veglegesit(&mappa, "ideiglenes.tmp", "Kép", "2026"))?;
-    crate::munkasok::figyelt_gyokerek::kepernyofelvetel_gyoker_felvetele(&gyorstar, &mappa)?;
+    gyoker_felvetele(&gyorstar, &mappa)?;
 
     assert!(mentett.is_file(), "a kizárt célba mentett kép eltűnt");
     assert_eq!(jo(std::fs::read(&scanlista_ut))?, scanlista);

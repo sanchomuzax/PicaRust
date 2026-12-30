@@ -207,7 +207,7 @@ fn kepernyofelvetel_kulso_gyoker_projektkent_latszik_es_kattintassal_megnyilik_1
         pr_ini::folder_category::PROJECTS_CATEGORY,
     )
     .map_err(|hiba| hiba.to_string())?;
-    crate::munkasok::figyelt_gyokerek::kepernyofelvetel_gyoker_felvetele(&gyorstar, &celmappa)?;
+    crate::kepernyofelvetel::gyoker_felvetele(&gyorstar, &celmappa)?;
     for (nev, vart) in [
         ("scanlist.txt", &scanlista),
         ("watchedfolders.txt", &figyelt),
