@@ -13,9 +13,10 @@ if ($PSVersionTable.PSEdition -ne 'Desktop' -or [Threading.Thread]::CurrentThrea
   throw 'Windows PowerShell és egyszálas (STA) futás kell.'
 }
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms
-Add-Type -ReferencedAssemblies System.Windows.Forms -TypeDefinition @'
+Add-Type -ReferencedAssemblies System.Windows.Forms, System.Drawing -TypeDefinition @'
 using System;
 using System.Collections.Specialized;
+using System.Drawing;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Forms;
@@ -25,47 +26,68 @@ public static class HuzasProba
     [DllImport("user32.dll")]
     public static extern bool SetCursorPos(int x, int y);
     [DllImport("user32.dll")]
-    public static extern bool SetForegroundWindow(IntPtr ablak);
-    [DllImport("user32.dll")]
     public static extern bool GetWindowRect(IntPtr ablak, out Negyszog hely);
+
+    [DllImport("user32.dll")]
+    static extern void mouse_event(uint jel, int dx, int dy, uint adat, UIntPtr extra);
+
+    const uint Mozdul = 0x0001, BalLe = 0x0002, BalFel = 0x0004;
 
     [StructLayout(LayoutKind.Sequential)]
     public struct Negyszog { public int Bal, Felso, Jobb, Also; }
 
-    // Valódi OLE fájlhúzás az ablak közepére, mozgó egérrel.
+    // Valódi OLE fájlhúzás: egy kis forrásablakon lenyomott bal gombbal indul, az egér az
+    // ablak közepére megy, és ott elengedi a gombot. Lenyomott gomb nélkül a rendszer nem
+    // követi az egeret más program ablaka fölött.
     public static int Ejt(string ut, IntPtr ablak)
     {
         Negyszog hely;
         if (!GetWindowRect(ablak, out hely)) return -1;
         int x = (hely.Bal + hely.Jobb) / 2;
         int y = (hely.Felso + hely.Also) / 2;
-        SetForegroundWindow(ablak);
-        SetCursorPos(x - 120, y);
         var lista = new StringCollection();
         lista.Add(ut);
         var adat = new DataObject();
         adat.SetFileDropList(lista);
-        var mozgato = new Thread(() =>
+        int eredmeny = -2; // a forrásablak meg sem kapta a lenyomást
+        using (var forras = new Form())
         {
-            for (int i = 0; i <= 12; i++)
+            forras.FormBorderStyle = FormBorderStyle.None;
+            forras.StartPosition = FormStartPosition.Manual;
+            forras.Bounds = new Rectangle(4, 300, 48, 48);
+            forras.TopMost = true;
+            forras.ShowInTaskbar = false;
+            forras.MouseDown += (kuldo, e) =>
             {
-                SetCursorPos(x - 120 + i * 10, y);
-                Thread.Sleep(120);
-            }
-        });
-        mozgato.Start();
-        // a húzás forrása: két másodpercig tart, utána elengedi az elemet
-        DateTime vege = DateTime.UtcNow.AddSeconds(2);
-        DragDropEffects hatas;
-        using (var forras = new Control())
-        {
-            forras.CreateControl();
-            forras.QueryContinueDrag += (kuldo, e) =>
-                e.Action = DateTime.UtcNow >= vege ? DragAction.Drop : DragAction.Continue;
-            hatas = forras.DoDragDrop(adat, DragDropEffects.Copy);
+                DragDropEffects hatas = forras.DoDragDrop(adat, DragDropEffects.Copy);
+                eredmeny = hatas == DragDropEffects.Copy ? 0 : 1000 + (int)hatas;
+            };
+            forras.Shown += (kuldo, e) =>
+            {
+                var mozgato = new Thread(() =>
+                {
+                    Thread.Sleep(500);
+                    SetCursorPos(28, 324);
+                    Thread.Sleep(200);
+                    mouse_event(BalLe, 0, 0, 0, UIntPtr.Zero);
+                    Thread.Sleep(300);
+                    for (int i = 1; i <= 20; i++)
+                    {
+                        SetCursorPos(28 + (x - 28) * i / 20, 324 + (y - 324) * i / 20);
+                        mouse_event(Mozdul, 0, 0, 0, UIntPtr.Zero);
+                        Thread.Sleep(80);
+                    }
+                    Thread.Sleep(500);
+                    mouse_event(BalFel, 0, 0, 0, UIntPtr.Zero);
+                    Thread.Sleep(1500);
+                    forras.BeginInvoke(new Action(forras.Close));
+                });
+                mozgato.IsBackground = true;
+                mozgato.Start();
+            };
+            Application.Run(forras);
         }
-        mozgato.Join();
-        return hatas == DragDropEffects.Copy ? 0 : 1000 + (int)hatas;
+        return eredmeny;
     }
 }
 '@
