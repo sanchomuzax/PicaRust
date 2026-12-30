@@ -142,8 +142,15 @@ function Var-Ablak($folyamat) {
 function Ejt-Es-Var($folyamat, [string]$mappa, [string]$figyelt, [string]$kepnev) {
   $ablak = Var-Ablak $folyamat
   Write-Host "Ablak: $ablak, húzom: $mappa"
-  $eredmeny = [HuzasProba]::Ejt($mappa, $ablak)
-  Write-Host "A húzás eredménye: $eredmeny"
+  # A gépi egérhúzás ritkán hatástalan marad; ha a program valóban nem fogad húzást,
+  # mindhárom próbálkozás elbukik.
+  foreach ($proba in 1..3) {
+    $eredmeny = [HuzasProba]::Ejt($mappa, $ablak)
+    Write-Host "A húzás eredménye ($proba. próbálkozás): $eredmeny"
+    if ($eredmeny -eq 0) { break }
+    Save-Kepernyo "sikertelen-$proba.png"
+    Start-Sleep -Seconds 2
+  }
   if ($eredmeny -ne 0) { Save-Kepernyo 'hiba.png'; throw "A húzás nem sikerült, kód: $eredmeny" }
   $ora = [System.Diagnostics.Stopwatch]::StartNew()
   while ($ora.ElapsedMilliseconds -lt 30000 -and -not $folyamat.HasExited) {
