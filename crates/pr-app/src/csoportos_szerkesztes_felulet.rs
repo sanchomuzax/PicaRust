@@ -677,7 +677,14 @@ pub(crate) fn bekot(
             let (mut utak, mut korabbi) = (Vec::new(), Vec::new());
             match parancs {
                 Visszavonas => {}
-                Effekt(effekt) if app.get_nezo_nyitva() => return jelek::nezoben(&app, effekt),
+                Effekt(effekt) if app.get_nezo_nyitva() => {
+                    if !app.global::<crate::AthelyezesAllapot>().get_mappa_mozog() {
+                        return jelek::nezoben(&app, effekt);
+                    }
+                    let cel = celkepek(&app, &allapot_keres, &azonosito);
+                    jelek::nezo_effekt_sorba(&app, effekt, cel, &felulet_ki_keres);
+                    return;
+                }
                 _ => utak = celkepek(&app, &allapot_keres, &azonosito),
             }
             if parancs == Visszavonas || !utak.is_empty() {

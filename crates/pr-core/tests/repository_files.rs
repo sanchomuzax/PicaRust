@@ -188,8 +188,19 @@ fn a_windowsos_osszegzo_minden_reszt_megvar_es_a_ket_szuro_kiegeszito() -> Resul
     let szurok: Vec<&str> = ci
         .lines()
         .filter_map(|sor| sor.trim().strip_prefix("szuro: "))
+        .map(|szuro| szuro.trim_matches('"'))
         .collect();
-    assert_eq!(szurok, ["\"felulet::\"", "\"--skip felulet::\""]);
+    let [elso, masodik, egyeb] = szurok[..] else {
+        return Err(format!("három windowsos rész kell, van: {szurok:?}"));
+    };
+    // az első rész szűrői mind a `felulet::` részhalmazai, a második pontosan ezeket hagyja ki
+    assert!(elso.split(' ').all(|szuro| szuro.contains("felulet::")));
+    let kihagyas: String = elso
+        .split(' ')
+        .map(|szuro| format!(" --skip {szuro}"))
+        .collect();
+    assert_eq!(masodik, format!("felulet::{kihagyas}"));
+    assert_eq!(egyeb, "--skip felulet::");
     Ok(())
 }
 

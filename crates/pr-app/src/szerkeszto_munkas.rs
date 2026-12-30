@@ -14,6 +14,9 @@ use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
+#[path = "szerkeszto_munkas_kapu.rs"]
+mod kapu;
+pub(crate) use kapu::MentesKapu;
 #[path = "szerkeszto_munkas_keresek.rs"]
 mod keresek;
 pub(crate) use keresek::{JavaslatKeres, MintaKeres, UtolsoElonezet};
@@ -60,6 +63,8 @@ struct MentesMunka {
     szoveg: Option<SzovegMunka>,
     /// A kérés idején a kép lemezre mentése folyt: a régi kép láncát nem írjuk ki.
     zarolt: bool,
+    /// A kérés útja ennyi mappamozgatás utáni (#1135).
+    ettol: usize,
 }
 
 /// A mentő szál sora: a szerkesztések és a velük egy sorrendben futó más ini-írások (#943).
@@ -97,6 +102,8 @@ pub(crate) struct SzerkesztoMunkas {
     vorosszem_kapu: RenderTesztKapu,
     pub(crate) csempek: CsempeMunkas,
     mentes_fuggoben: Arc<MentesSzamlalo>,
+    /// Mappaáthelyezés és -átnevezés alatt a mentő szál itt vár (#1135).
+    kapu: MentesKapu,
     /// A lemezre mentés alatt álló képek: a szerkesztő addig nem írja őket (#872).
     zarolt: Arc<Mutex<std::collections::HashSet<PathBuf>>>,
     #[cfg(test)]
@@ -151,6 +158,8 @@ impl SzerkesztoMunkas {
         )));
         let mentes_fuggoben = Arc::new(MentesSzamlalo::default());
         let mentes_fuggoben_szalu = Arc::clone(&mentes_fuggoben);
+        let kapu = MentesKapu::default();
+        let kapu_szalu = kapu.clone();
         let (minta_ki, minta_be) = mpsc::channel::<MintaKeres>();
         let minta_eredmeny = eredmeny_ki.clone();
         let csempek = CsempeMunkas::indit(eredmeny_ki.clone());
@@ -293,6 +302,9 @@ impl SzerkesztoMunkas {
                 let szoveg = munka.szoveg.take();
                 // a Szöveg a `filters=` lánchoz nem nyúl, ezért nem is naplózzuk
                 let lancot_ir = szoveg.is_none();
+                // a kép feletti mappa mozgatását itt várja ki, és az új útra ír (#1135)
+                let irasjog = kapu_szalu.iras_kezd(&munka.foto, munka.ettol);
+                munka.foto = irasjog.ut().to_path_buf();
                 #[cfg(test)]
                 if let Some((feloldas, elert)) = mentes_kapu_szalu
                     .lock()
@@ -324,6 +336,7 @@ impl SzerkesztoMunkas {
                     }
                 }
                 drop(iras);
+                drop(irasjog);
                 let (eredmeny, faja) = match eredmeny {
                     Ok(()) => (Ok(()), MentesHibaFaja::Egyeb),
                     Err(hiba) => (Err(hiba.szoveg), hiba.faja),
@@ -357,6 +370,7 @@ impl SzerkesztoMunkas {
             vorosszem_kapu,
             csempek,
             mentes_fuggoben,
+            kapu,
             zarolt: Arc::default(),
             #[cfg(test)]
             mentes_kapu,
@@ -552,12 +566,18 @@ impl SzerkesztoMunkas {
                     .zarolt
                     .lock()
                     .is_ok_and(|zarolt| zarolt.contains(&foto.ut)),
+                ettol: self.kapu.atvett(),
             }))
             .is_ok();
         if !elkuldve {
             self.mentes_fuggoben.befejez();
         }
         elkuldve
+    }
+
+    /// A mentő szál kapuja: a mappát mozgató szál zárja, a felület az átvételt jelzi rajta.
+    pub(crate) fn kapu(&self) -> MentesKapu {
+        self.kapu.clone()
     }
 
     /// A lemezre mentés idejére a képek írása tilos.
@@ -602,21 +622,27 @@ impl SzerkesztoMunkas {
         if *darab == 0 {
             return None;
         }
-        let hatar = Instant::now() + hatarido;
+        let mut hatar = Instant::now() + hatarido;
         while *darab > 0 {
             let marad = hatar.saturating_duration_since(Instant::now());
             if marad.is_zero() {
-                return Some(false);
+                drop(darab);
+                // a mappamozgatás mögött várakozó mentés nem veszhet el: az az idő nem számít
+                if !self.kapu.varj_amig_var() {
+                    return Some(false);
+                }
+                hatar = Instant::now() + hatarido;
+                let Ok(ujra) = self.mentes_fuggoben.darab.lock() else {
+                    return Some(false);
+                };
+                darab = ujra;
+                continue;
             }
-            let Ok((kovetkezo, eredmeny)) =
-                self.mentes_fuggoben.valtozas.wait_timeout(darab, marad)
+            let Ok((kovetkezo, _)) = self.mentes_fuggoben.valtozas.wait_timeout(darab, marad)
             else {
                 return Some(false);
             };
             darab = kovetkezo;
-            if eredmeny.timed_out() && *darab > 0 {
-                return Some(false);
-            }
         }
         Some(true)
     }

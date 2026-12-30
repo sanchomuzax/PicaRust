@@ -117,7 +117,8 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
-  # A próbák egyik része a `felulet::` nevűek, a másik minden egyéb: együtt a teljes készlet (#1186).
+  # A `felulet::` nevű próbák két, mért időben közel egyforma része, és minden egyéb: a második rész
+  # az első szűrőit hagyja ki, ezért a három együtt a teljes készlet (#1186).
   windows-teszt:
     name: windowsos próbák (${{ matrix.resz }})
     runs-on: windows-latest
@@ -125,8 +126,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - resz: felület
-            szuro: "felulet::"
+          - resz: néző és rács
+            szuro: "felulet::nezo_felulet:: felulet::athelyezes_felulet:: felulet::racs_tesztek::"
+          - resz: többi felület
+            szuro: "felulet:: --skip felulet::nezo_felulet:: --skip felulet::athelyezes_felulet:: --skip felulet::racs_tesztek::"
           - resz: többi
             szuro: "--skip felulet::"
     steps:
@@ -314,7 +317,7 @@ jobs:
           path: target/release/*.exe
           if-no-files-found: ignore
 
-  # A kötelező ellenőrzés: csak akkor zöld, ha a próbák mindkét része és a csomag is az (#1186).
+  # A kötelező ellenőrzés: csak akkor zöld, ha a próbák minden része és a csomag is az (#1186).
   csomag:
     name: csomag (windows-latest)
     needs: [windows-teszt, windows-csomag]
