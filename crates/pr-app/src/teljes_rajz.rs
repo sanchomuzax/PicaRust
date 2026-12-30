@@ -4,10 +4,11 @@
 //! képe elvész, a visszaállított ablak mérete viszont nem változik, ezért a rajzoló a régi képet
 //! hinné érvényesnek, és a változatlan részek helyén a mögöttes ablak látszana.
 
+use slint::winit_030::winit::event::WindowEvent;
 use slint::ComponentHandle;
-use winit::event::WindowEvent;
 
-use crate::{AppWindow, TeljesRajzAllapot};
+use crate::felulet_generalt::TeljesRajzAllapot;
+use crate::AppWindow;
 
 /// Visszaállításkor, előtérbe kerüléskor és újra láthatóvá váláskor mindent újrarajzoltat.
 pub(crate) fn ablakesemeny(app: &AppWindow, esemeny: &WindowEvent) {
@@ -28,8 +29,8 @@ pub(crate) fn ablakesemeny(app: &AppWindow, esemeny: &WindowEvent) {
 mod tesztek {
     use super::*;
     use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
+    use slint::winit_030::winit::dpi::PhysicalSize;
     use slint::Rgb8Pixel;
-    use winit::dpi::PhysicalSize;
 
     const SZEMET: Rgb8Pixel = Rgb8Pixel {
         r: 255,
