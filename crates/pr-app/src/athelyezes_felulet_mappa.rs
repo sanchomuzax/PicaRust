@@ -300,6 +300,7 @@ fn listat_ir(fajl: &Path, bajtok: &[u8]) {
 /// A figyelt és a kizárt mappák listáiban átírja az áthelyezett mappát. Igaz, ha az új hely a
 /// képtáron kívülre került.
 fn listakat_atir(gyorstar: &Path, gyoker: &Path, regi: &Path, uj: &Path) -> bool {
+    let _scanlista_zar = beallitas_tar::scanlista_iras_zar();
     let figyelt_fajl = gyorstar.join("watchedfolders.txt");
     let figyelt = fs::read(&figyelt_fajl)
         .ok()

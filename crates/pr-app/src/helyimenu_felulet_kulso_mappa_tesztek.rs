@@ -24,7 +24,7 @@ fn gyujtemeny_904z_export_menu_olvasasi_hibanal_nincs_pipa() -> Result<(), Strin
         "folderContextMenuMoveToCollectionItem_Utazás",
     ] {
         assert!(
-            !gyujtemeny_lista::menu_pipalt(azonosito, &kategoria),
+            !crate::gyujtemeny_lista::menu_pipalt(azonosito, &kategoria),
             "olvasási hibánál ne pipálja ki: {azonosito}"
         );
     }

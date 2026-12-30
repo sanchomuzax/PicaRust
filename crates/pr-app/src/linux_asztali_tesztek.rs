@@ -3,7 +3,10 @@
 
 use std::path::PathBuf;
 
-use super::{adatmappa_ertekekbol, asztali_szoveg, gyorstar_parancs, indits, telepit};
+use super::{
+    adatmappa_ertekekbol, asztali_szoveg, gyorstar_parancs, indits_belso, parancs_futtat, telepit,
+    telepit_belso, ABLAK_ELOTTI_VARAS, GYORSTAR_HATARIDO,
+};
 
 /// Saját ideiglenes mappa, a próba végén törlődik.
 struct Ideiglenes(PathBuf);
@@ -131,17 +134,132 @@ fn a_fajl_az_adatmappa_helyen_hibat_ad_1147() -> Result<(), String> {
 }
 
 #[test]
+fn a_friss_adatmappaban_a_fajlok_az_ablak_elott_keszek_1147() -> Result<(), String> {
+    assert_eq!(ABLAK_ELOTTI_VARAS, std::time::Duration::from_millis(300));
+    let mappa = Ideiglenes::uj("ablak-elott")?;
+    // a gyorstár frissítése háttérben vár, a hívó nem várja ki
+    let (enged_ki, enged_be) = std::sync::mpsc::channel::<()>();
+    let gyorstar = move |_: &std::path::Path| -> Result<(), String> {
+        let _ = enged_be.recv();
+        Ok(())
+    };
+    let szal = indits_belso(
+        Some(mappa.0.clone()),
+        Some(mappa.0.join("picarust")),
+        gyorstar,
+    )
+    .ok_or_else(|| "a telepítés szála nem indult el".to_string())?;
+    // az ablak építése előtt, csatlakozás nélkül is mindkettő a lemezen van
+    assert!(
+        mappa
+            .0
+            .join("applications")
+            .join("picarust.desktop")
+            .is_file(),
+        "az asztali fájl kész"
+    );
+    for meret in [16_u32, 24, 32, 48, 256] {
+        assert!(
+            mappa
+                .0
+                .join("icons")
+                .join("hicolor")
+                .join(format!("{meret}x{meret}"))
+                .join("apps")
+                .join("picarust.png")
+                .is_file(),
+            "{meret} képpontos kép kész"
+        );
+    }
+    let _ = enged_ki.send(());
+    szal.join()
+        .map_err(|_| "a telepítés szála összeomlott".to_string())?;
+    Ok(())
+}
+
+#[test]
 fn a_hatterszal_hiba_eseten_is_vege_er_1147() -> Result<(), String> {
-    let mappa = Ideiglenes::uj("hatter")?;
+    let mappa = Ideiglenes::uj("irhatatlan")?;
     let fajl = mappa.0.join("nem-mappa");
     std::fs::write(&fajl, b"x").map_err(|hiba| hiba.to_string())?;
-    // a hívó tovább indul: a szál nem akad el és nem omlik össze
-    let szal = indits(Some(fajl), Some(mappa.0.join("picarust")))
-        .ok_or_else(|| "a háttérszál nem indult el".to_string())?;
+    let kezdet = std::time::Instant::now();
+    let szal = indits_belso(Some(fajl), Some(mappa.0.join("picarust")), |_| Ok(()))
+        .ok_or_else(|| "a telepítés szála nem indult el".to_string())?;
+    assert!(
+        kezdet.elapsed() < std::time::Duration::from_secs(2),
+        "a hívó várakozás nélkül tovább indul"
+    );
     szal.join()
-        .map_err(|_| "a háttérszál összeomlott".to_string())?;
-    let szal = indits(None, None).ok_or_else(|| "a háttérszál nem indult el".to_string())?;
+        .map_err(|_| "a telepítés szála összeomlott".to_string())?;
+    let szal = indits_belso(None, None, |_| Ok(()))
+        .ok_or_else(|| "a telepítés szála nem indult el".to_string())?;
     szal.join()
-        .map_err(|_| "a háttérszál összeomlott".to_string())?;
+        .map_err(|_| "a telepítés szála összeomlott".to_string())?;
+    Ok(())
+}
+
+#[test]
+fn a_gyorstar_hibaja_nem_akadalyozza_az_asztali_fajlt_1147() -> Result<(), String> {
+    let mappa = Ideiglenes::uj("gyorstar-hiba")?;
+    let asztali = mappa.0.join("applications").join("picarust.desktop");
+    let latta = std::cell::Cell::new(false);
+    let gyorstar = |_: &std::path::Path| -> Result<(), String> {
+        // a gyorstár frissítéskor az asztali fájl már a helyén van
+        latta.set(asztali.is_file());
+        Err("a gyorstár frissítése nem sikerült".to_string())
+    };
+    let irt = telepit_belso(&mappa.0, &mappa.0.join("picarust"), &gyorstar)?;
+    assert_eq!(irt, 6, "a gyorstár hibája csak naplóba kerül");
+    assert!(latta.get(), "az asztali fájl a gyorstár előtt elkészült");
+    assert!(asztali.is_file());
+    Ok(())
+}
+
+#[test]
+fn a_gyorstar_hibaja_utan_a_kovetkezo_indulas_ujra_probalja_1147() -> Result<(), String> {
+    let mappa = Ideiglenes::uj("gyorstar-ujra")?;
+    let program = mappa.0.join("picarust");
+    let hivasok = std::cell::Cell::new(0_u32);
+    let hibas = |_: &std::path::Path| -> Result<(), String> {
+        hivasok.set(hivasok.get() + 1);
+        Err("a gyorstár frissítése nem sikerült".to_string())
+    };
+    assert_eq!(telepit_belso(&mappa.0, &program, &hibas)?, 6);
+    assert_eq!(hivasok.get(), 1);
+    // következő indítás: kép nem íródik, a frissítést mégis újra megpróbálja
+    let jo = |_: &std::path::Path| -> Result<(), String> {
+        hivasok.set(hivasok.get() + 1);
+        Ok(())
+    };
+    assert_eq!(telepit_belso(&mappa.0, &program, &jo)?, 0);
+    assert_eq!(hivasok.get(), 2, "hiba után újra próbálja");
+    // siker után nincs több frissítés, amíg kép nem íródik
+    assert_eq!(telepit_belso(&mappa.0, &program, &jo)?, 0);
+    assert_eq!(hivasok.get(), 2);
+    Ok(())
+}
+
+#[test]
+fn a_gyorstar_legfeljebb_tiz_masodpercig_var_1147() -> Result<(), String> {
+    assert_eq!(GYORSTAR_HATARIDO, std::time::Duration::from_secs(10));
+    // a hosszú parancs a határidő után leáll, nem várja ki a végét
+    let kezdet = std::time::Instant::now();
+    let hiba = parancs_futtat(
+        "sleep",
+        &["5".to_string()],
+        std::time::Duration::from_millis(100),
+    );
+    assert!(hiba.is_err(), "a túl hosszú parancs hiba");
+    assert!(
+        kezdet.elapsed() < std::time::Duration::from_secs(2),
+        "a várakozás a határidő körül véget ér"
+    );
+    // a gyors parancs és a hiányzó parancs rendben van
+    parancs_futtat("true", &[], std::time::Duration::from_secs(5))?;
+    parancs_futtat(
+        "picarust-nincs-ilyen-parancs-1147",
+        &[],
+        std::time::Duration::from_secs(5),
+    )?;
     Ok(())
 }

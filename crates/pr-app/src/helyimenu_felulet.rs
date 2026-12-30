@@ -8,10 +8,6 @@
 
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 use std::cell::{Cell, RefCell};
-use std::path::PathBuf;
-#[cfg(test)]
-use std::sync::atomic::AtomicUsize;
-use std::sync::{mpsc, OnceLock};
 
 use crate::helyimenu::{self, Fajta, Tetel};
 use crate::megnyitas_ezzel::Program;
@@ -21,6 +17,10 @@ use crate::{
     gyujtemeny_lista, AppWindow, GyujtemenyAllapot, HelyiMenuAllapot, MenuAllapot, MenuPanel,
     MenuTetel, TarsitasAllapot, TulajdonsagAllapot,
 };
+
+#[path = "helyimenu_kulso_mappa.rs"]
+mod kulso_mappa;
+pub(crate) use kulso_mappa::{kulso_menu_kattintas_tortent, utem};
 
 const KEP_MENU: &str = "photoContextMenu";
 const NEZO_MENU: &str = "viewerContextMenu";
@@ -66,10 +66,103 @@ const MAPPA_MINTAHELY: (f32, f32) = (60.0, 55.0);
 /// Csak egyetlen kijelölt képnél igaz.
 const EGY_KEP: &str = "menu.kijeloltKepekSzama === 1";
 
-/// A modell feltételei (QML-kifejezések) közül azok, amelyek a PicaRust mai állapotában
-/// nézettől függetlenül igazak: keresés-almenü nélkül (a megőrzött eredetit nem keressük, mert
-/// az lemezművelet lenne a felület szálán).
+/// A modell feltételei közül a keresés-almenü tagadása; a tényleges érték a megőrzött
+/// eredeti háttérbeli próbája adja (`eredeti_allapot`, #1000), a felület szála lemezt
+/// nem olvas.
 pub(crate) const IGAZ_FELTETELEK: &[&str] = &["!menu._keresesAlmenu"];
+
+/// A legutóbb megnyitott helyi menü adatai: a menü neve, a kijelölt képek száma,
+/// a helye, párbeszédben nyílt-e, és a panel fajtája.
+type UtolsoMenu = (String, i32, f32, f32, bool, &'static str);
+
+thread_local! {
+    /// Van-e a nyitott kép- vagy nézőmenü célképének megőrzött eredetije.
+    static VAN_EREDETI: Cell<bool> = const { Cell::new(false) };
+    /// A legutóbb megnyitott helyi menü adatai az eredeti-próba utáni építéshez.
+    static UTOLSO_MENU: RefCell<Option<UtolsoMenu>> = const { RefCell::new(None) };
+    /// Igaz, amíg az eredeti-próba válasza építi a nyitott menüt.
+    static UJRAEPITES: Cell<bool> = const { Cell::new(false) };
+}
+
+/// A háttérben mért eredeti-állapot átvétele: ha a nyitott kép- vagy nézőmenü alakja
+/// emiatt változik (lapos Keresés helyett Keresés almenü, vagy fordítva), a menü
+/// épül, mint a PicasaPy megnyitáskori próbája után.
+pub(crate) fn eredeti_allapot(app: &AppWindow, van: bool) {
+    if VAN_EREDETI.with(|allapot| allapot.replace(van)) == van {
+        return;
+    }
+    let allapot = app.global::<MenuAllapot>();
+    if allapot.get_nyitott() != app.global::<HelyiMenuAllapot>().get_jel() {
+        return;
+    }
+    let utolso = UTOLSO_MENU.with(|utolso| utolso.borrow().clone());
+    if let Some((menu, kijelolt_db, x, y, parbeszed, panel_fajta)) = utolso {
+        if matches!(menu.as_str(), KEP_MENU | NEZO_MENU) {
+            let nyitott_almenu = |panel: i32| {
+                (panel >= 0).then(|| {
+                    allapot
+                        .get_panelek()
+                        .iter()
+                        .flat_map(|p| p.tetelek.iter().collect::<Vec<_>>())
+                        .find(|tetel| tetel.almenu == panel)
+                        .map(|tetel| tetel.azonosito.to_string())
+                })
+            };
+            let nyitottak = [
+                (allapot.get_al1(), allapot.get_al1_hely(), true),
+                (allapot.get_al2(), allapot.get_al2_hely(), false),
+            ]
+            .map(|(panel, hely, elso)| (nyitott_almenu(panel), hely, elso));
+            let helyi = app.global::<HelyiMenuAllapot>();
+            let program_panel = usize::try_from(helyi.get_tarsitas_panel())
+                .ok()
+                .and_then(|panel| allapot.get_panelek().iter().nth(panel))
+                .map(|panel| {
+                    (
+                        panel.tetelek.iter().collect::<Vec<_>>(),
+                        panel.meres_tetelek.iter().collect::<Vec<_>>(),
+                    )
+                });
+            UJRAEPITES.with(|ujraepites| ujraepites.set(true));
+            nyisd(app, &menu, kijelolt_db, (x, y), parbeszed, panel_fajta);
+            UJRAEPITES.with(|ujraepites| ujraepites.set(false));
+            if let (Some((tetelek, meres)), Ok(panel)) =
+                (program_panel, usize::try_from(helyi.get_tarsitas_panel()))
+            {
+                let mut panelek: Vec<MenuPanel> = allapot.get_panelek().iter().collect();
+                if panel < panelek.len() && tetelek.len() > 1 {
+                    panelek[panel] = MenuPanel {
+                        tetelek: ModelRc::new(VecModel::from(tetelek)),
+                        meres_tetelek: ModelRc::new(VecModel::from(meres)),
+                    };
+                    allapot.set_panelek(ModelRc::new(VecModel::from(panelek)));
+                }
+            }
+            let vissza = |azonosito: Option<Option<String>>| {
+                azonosito.flatten().and_then(|azonosito| {
+                    allapot
+                        .get_panelek()
+                        .iter()
+                        .flat_map(|p| p.tetelek.iter().collect::<Vec<_>>())
+                        .find(|tetel| tetel.azonosito.as_str() == azonosito)
+                        .map(|tetel| tetel.almenu)
+                        .filter(|panel| *panel >= 0)
+                })
+            };
+            for (azonosito, hely, elso) in nyitottak {
+                if let Some(panel) = vissza(azonosito) {
+                    if elso {
+                        allapot.set_al1(panel);
+                        allapot.set_al1_hely(hely);
+                    } else {
+                        allapot.set_al2(panel);
+                        allapot.set_al2_hely(hely);
+                    }
+                }
+            }
+        }
+    }
+}
 
 /// A Társítás feltételei: a natív tétel és a képhez társított programok. A natív tétel
 /// (`menu.nativeOpenWith`) a PicasaPy Windowsos menüje; a PicaRust ott is almenüt ad (#395), ezért
@@ -93,122 +186,6 @@ const NEZO_ALBUMOK_HELYE: &str = "viewerMenuAddToAlbumItem-csoport";
 pub(crate) const ALBUMOK_FELTETEL: &str = "menu.albums.length > 0";
 pub(crate) const ALBUM_TETEL: &str = "contextMenuAddToAlbumItem_";
 pub(crate) const NEZO_ALBUM_TETEL: &str = "viewerMenuAddToAlbumItem_";
-const KATEGORIA_OLVASASI_HIBA: &str = "\0";
-#[cfg(test)]
-static KATEGORIA_MUNKAS_SZALAK: AtomicUsize = AtomicUsize::new(0);
-
-#[derive(Clone, Debug, PartialEq)]
-struct KategoriaMenuPillanat {
-    ut: String,
-    fejlec: bool,
-    aktiv_album: String,
-    fa_nezet: bool,
-    racs_gorgetes: f32,
-    oldalsav_gorgetes: f32,
-    albumlista_gorgetes: f32,
-}
-
-impl KategoriaMenuPillanat {
-    fn mostani(app: &AppWindow) -> Self {
-        let helyi = app.global::<HelyiMenuAllapot>();
-        Self {
-            ut: helyi.get_mappa_ut().to_string(),
-            fejlec: helyi.get_mappa_gyujtemeny_fejlec(),
-            aktiv_album: app.get_aktiv_album().to_string(),
-            fa_nezet: app.get_fa_nezet(),
-            racs_gorgetes: app.get_gorgetes(),
-            oldalsav_gorgetes: app.get_oldalsav_gorgetes(),
-            albumlista_gorgetes: app.get_albumlista_gorgetes(),
-        }
-    }
-}
-
-struct KategoriaKeres {
-    sorszam: u64,
-    ut: String,
-    x: f32,
-    y: f32,
-    pillanat: KategoriaMenuPillanat,
-    valasz_ki: mpsc::Sender<KategoriaValasz>,
-}
-
-struct KategoriaValasz {
-    sorszam: u64,
-    ut: String,
-    x: f32,
-    y: f32,
-    pillanat: KategoriaMenuPillanat,
-    kategoria: Result<Option<String>, String>,
-}
-
-type KategoriaCsatorna = mpsc::Sender<KategoriaKeres>;
-
-thread_local! {
-    static KULSO_MAPPA_MENU_SORSZAM: Cell<u64> = const { Cell::new(0) };
-    static KATEGORIA_VALASZ_BE: RefCell<Option<mpsc::Receiver<KategoriaValasz>>> = const { RefCell::new(None) };
-}
-
-fn kategoria_valaszok() -> &'static KategoriaCsatorna {
-    static VALASZOK: OnceLock<KategoriaCsatorna> = OnceLock::new();
-    VALASZOK.get_or_init(|| {
-        #[cfg(test)]
-        KATEGORIA_MUNKAS_SZALAK.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let (keres_ki, keres_be) = mpsc::channel::<KategoriaKeres>();
-        std::thread::spawn(move || {
-            while let Ok(keres) = keres_be.recv() {
-                let ini = PathBuf::from(&keres.ut).join(".picasa.ini");
-                let kategoria = pr_ini::iras::betolt_vagy_ures(&ini)
-                    .map(|dokumentum| pr_ini::folder_category::read_folder_category(&dokumentum))
-                    .map_err(|hiba| hiba.to_string());
-                // ha a kérő ablak közben bezárult, a szál a többi kérést még kiszolgálja
-                let _ = keres.valasz_ki.send(KategoriaValasz {
-                    sorszam: keres.sorszam,
-                    ut: keres.ut,
-                    x: keres.x,
-                    y: keres.y,
-                    pillanat: keres.pillanat,
-                    kategoria,
-                });
-            }
-        });
-        keres_ki
-    })
-}
-
-fn kategoria_valasz_ervenyes(
-    app: &AppWindow,
-    valasz: &KategoriaValasz,
-    jelenlegi_sorszam: u64,
-) -> bool {
-    jelenlegi_sorszam == valasz.sorszam
-        && KategoriaMenuPillanat::mostani(app) == valasz.pillanat
-        && app.global::<MenuAllapot>().get_nyitott() == -1
-}
-
-fn kategoria_olvasas_utan(kategoria: Result<Option<String>, String>) -> String {
-    match kategoria {
-        Ok(kategoria) => kategoria.unwrap_or_default(),
-        Err(hiba) => {
-            crate::naplo(&format!(
-                "külső mappa besorolásának olvasása nem sikerült: {hiba}"
-            ));
-            KATEGORIA_OLVASASI_HIBA.to_owned()
-        }
-    }
-}
-
-fn kulso_menu_sorszam() -> u64 {
-    KULSO_MAPPA_MENU_SORSZAM.with(Cell::get)
-}
-
-pub(crate) fn kulso_menu_kattintas_tortent() -> u64 {
-    KULSO_MAPPA_MENU_SORSZAM.with(|sorszam| {
-        let uj = sorszam.get().wrapping_add(1);
-        sorszam.set(uj);
-        uj
-    })
-}
-
 /// A programtétel azonosítójában a program; a tétel mintájánál (`contextMenuOpenWithApp`) üres.
 pub fn program_azonosito(tetel: &str) -> Option<&str> {
     let maradek = tetel.strip_prefix(PROGRAM_TETEL)?;
@@ -226,6 +203,8 @@ struct Korulmeny<'a> {
     album_nezet: bool,
     /// A Tulajdonságok panel jobb kattintott sorának fajtája: a kulcsszavak, a dátum vagy üres.
     panel_fajta: &'static str,
+    /// A Keresés almenü látszik a lapos tétel helyett (megőrzött eredeti, #1000).
+    kereses_almenu: bool,
     album_db: usize,
     /// A jobb kattintott képhez társított programok.
     programok: &'a [Program],
@@ -270,6 +249,8 @@ fn lathato(tetel: &Tetel, k: Korulmeny<'_>) -> bool {
     }
     match tetel.feltetel {
         "" => true,
+        "menu._keresesAlmenu" => k.kereses_almenu,
+        "!menu._keresesAlmenu" => !k.kereses_almenu,
         EGY_KEP => k.kijelolt_db == 1,
         PANEL_KULCSSZAVAK => k.panel_fajta == "kulcsszavak",
         PANEL_DATUM => k.panel_fajta == "datum",
@@ -480,6 +461,7 @@ fn korulmeny<'a>(app: &AppWindow, kijelolt_db: i32, programok: &'a [Program]) ->
         kijelolt_db,
         album_nezet: !app.get_aktiv_album().is_empty(),
         panel_fajta: "",
+        kereses_almenu: false,
         album_db: app
             .get_albumok()
             .iter()
@@ -580,17 +562,32 @@ fn nyisd(
     helyi.set_parbeszed_menu(parbeszed);
     helyi.set_tarsitas_panel(-1);
     helyi.set_felfele(false);
+    if matches!(menu.azonosito, KEP_MENU | NEZO_MENU) && !UJRAEPITES.with(Cell::get) {
+        VAN_EREDETI.with(|allapot| allapot.set(false));
+    }
+    UTOLSO_MENU.with(|utolso| {
+        *utolso.borrow_mut() = Some((
+            menu.azonosito.to_string(),
+            kijelolt_db,
+            x,
+            y,
+            parbeszed,
+            panel_fajta,
+        ));
+    });
     let mut panelek = Vec::new();
     // a társított programok a háttérből, a megnyitás után érkeznek
     let mut k = korulmeny(app, kijelolt_db, &[]);
     k.panel_fajta = panel_fajta;
+    k.kereses_almenu =
+        VAN_EREDETI.with(Cell::get) && (menu.azonosito == NEZO_MENU || kijelolt_db == 1);
     let gyoker = panelt_epit(app, menu.tetelek, k, &mut panelek);
     allapot.set_panelek(ModelRc::new(VecModel::from(panelek)));
     helyi.set_panel(gyoker);
     helyi.set_x(x);
     helyi.set_y(y);
     allapot.set_nyitott(helyi.get_jel());
-    if menu.azonosito == KEP_MENU {
+    if menu.azonosito == KEP_MENU && !UJRAEPITES.with(Cell::get) {
         app.global::<TarsitasAllapot>()
             .invoke_menu_nyilt(helyi.get_kattintott());
     }
@@ -655,8 +652,7 @@ pub fn mintanyitas(app: &AppWindow, nev: &str) -> bool {
 /// A jobb kattintások bekötése; a menüsor bekötése hívja.
 pub fn bekot(app: &AppWindow) {
     let helyi = app.global::<HelyiMenuAllapot>();
-    let (valasz_ki, valasz_be) = mpsc::channel();
-    KATEGORIA_VALASZ_BE.with(|valaszok| *valaszok.borrow_mut() = Some(valasz_be));
+    let valasz_ki = kulso_mappa::bekot();
 
     let gyenge = app.as_weak();
     helyi.on_kep_kerve(move |id, kijelolt, x, y| {
@@ -706,15 +702,7 @@ pub fn bekot(app: &AppWindow) {
 
         // Az Exportált képek listájának különálló célmappái a saját ini-jükből kapják a pipát.
         app.global::<MenuAllapot>().invoke_zarj();
-        let keres = KategoriaKeres {
-            sorszam,
-            ut,
-            x,
-            y,
-            pillanat: KategoriaMenuPillanat::mostani(&app),
-            valasz_ki: valasz_ki.clone(),
-        };
-        let _ = kategoria_valaszok().send(keres);
+        kulso_mappa::olvasast_ker(&app, sorszam, ut, (x, y), &valasz_ki);
     });
 
     // az albumsor jobb kattintása (#971): a rendes album a saját menüjét, a Legutóbb
@@ -744,31 +732,6 @@ fn mappa_menut_nyit(app: &AppWindow, x: f32, y: f32) {
     };
     nyisd(app, menu, 1, (x, y), false, "");
 }
-
-pub(crate) fn utem(app: &AppWindow) {
-    let valaszok = KATEGORIA_VALASZ_BE.with(|be| {
-        be.borrow()
-            .as_ref()
-            .map(|be| be.try_iter().collect::<Vec<_>>())
-            .unwrap_or_default()
-    });
-    for valasz in valaszok {
-        if !kategoria_valasz_ervenyes(app, &valasz, kulso_menu_sorszam()) {
-            continue;
-        }
-        let helyi = app.global::<HelyiMenuAllapot>();
-        if helyi.get_mappa_ut() != valasz.ut {
-            continue;
-        }
-        let kategoria = kategoria_olvasas_utan(valasz.kategoria);
-        helyi.set_mappa_kategoria(kategoria.into());
-        mappa_menut_nyit(app, valasz.x, valasz.y);
-    }
-}
-
-#[cfg(test)]
-#[path = "helyimenu_felulet_kulso_mappa_tesztek.rs"]
-mod kulso_mappa_tesztek;
 
 /// A jobb kattintás kijelölése a PicasaPy szerint (`openPhotoContextMenu`): a nem kijelölt kép
 /// lesz az egyetlen kijelölt (mint sima bal kattintásnál), a kijelöltön a kijelölés marad.

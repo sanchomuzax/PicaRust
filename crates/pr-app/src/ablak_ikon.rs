@@ -13,13 +13,20 @@ use crate::AppWindow;
 #[cfg(target_os = "linux")]
 const AZONOSITO: &str = "picarust";
 
-/// Az ikon az ablak létrejöttekor kerül fel; ha nem sikerül, a program a rendszer alap ikonjával
-/// megy tovább.
-pub(crate) fn bekot(app: &AppWindow) {
-    #[cfg(target_os = "linux")]
+/// Az ablak azonosítójának beállítása; hiba csak naplóba kerül.
+#[cfg(target_os = "linux")]
+fn azonosito_beallit() {
     if let Err(hiba) = slint::set_xdg_app_id(AZONOSITO) {
         crate::naplo(&format!("az ablak azonosítója nem állítható be: {hiba}"));
     }
+}
+
+/// Az ikon az ablak létrejöttekor kerül fel; ha nem sikerül, a program a rendszer alap ikonjával
+/// megy tovább. Linuxon az azonosító az ablak létrehozása előtt beáll, az asztali fájl
+/// és a képek is előbb a helyükre kerülnek, ezért újra beállítani nem kell.
+pub(crate) fn bekot(app: &AppWindow) {
+    #[cfg(target_os = "linux")]
+    azonosito_beallit();
     let gyenge = app.as_weak();
     let indult = slint::spawn_local(async move {
         let Some(app) = gyenge.upgrade() else { return };

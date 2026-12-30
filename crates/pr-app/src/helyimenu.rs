@@ -112,6 +112,9 @@ pub struct HelyiMenu {
 ///   vágólapra (#988);
 /// - a kép, a mappa és a fanézet köztes mappájának Keresés a lemezen tétele a rendszer
 ///   fájlkezelőjét nyitja meg (`lemezen_megkeres_felulet`);
+/// - a kép és a néző menüjének Fájl megnyitása tétele a társított programmal nyitja meg
+///   a képet, a Keresés almenüje a megőrzött eredetivel együtt jelenik meg, a
+///   Keresés a Picasában tétel a kép valódi mappájára ugrik (#1000);
 /// - a kép és a néző menüjének forgatás és Csillagozott képek tétele a kijelölt, illetve a nézett
 ///   képre hat (`csoportos_jelek`, #987);
 /// - a nézőmenü Back to Library tétele a könyvtárba visz vissza, mint az Esc billentyű az
@@ -134,11 +137,15 @@ pub const MUKODO_TETELEK: &[&str] = &[
     "contextMenuRotateRight",
     "contextMenuRotateLeft",
     "contextMenuMove",
+    "contextMenuOpenFile",
     "contextMenuOpenWithApp",
     "contextMenuOpenWithChoose",
     "contextMenuOpenWithNative",
     "contextMenuRevert",
     "contextMenuLocate",
+    "contextMenuLocateFile",
+    "contextMenuLocateOriginal",
+    "contextMenuLocateInPicasa",
     "contextMenuDelete",
     "contextMenuCopyFullPath",
     "contextMenuProperties",
@@ -192,7 +199,11 @@ pub const MUKODO_TETELEK: &[&str] = &[
     "viewerMenuNewAlbum",
     "viewerMenuRotateRight",
     "viewerMenuRotateLeft",
+    "viewerMenuOpenFile",
     "viewerMenuRevert",
+    "viewerMenuLocate",
+    "viewerMenuLocateFile",
+    "viewerMenuLocateOriginal",
     "viewerMenuDelete",
     "viewerMenuCopyFullPath",
     "viewerMenuProperties",

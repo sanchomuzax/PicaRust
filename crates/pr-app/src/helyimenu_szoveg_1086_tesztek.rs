@@ -35,15 +35,9 @@ const TRAY_ROOT_TERULET: [u32; 4] = [7, 10, 165, 187];
 const PHOTO_MASZKOLT: &[&str] = &[
     "contextMenuHide",
     "contextMenuSplitFolder",
-    "contextMenuOpenFile",
     "contextMenuResetFaces",
 ];
-const VIEWER_MASZKOLT: &[&str] = &[
-    "viewerMenuHide",
-    "viewerMenuOpenFile",
-    "viewerMenuLocate",
-    "viewerMenuResetFaces",
-];
+const VIEWER_MASZKOLT: &[&str] = &["viewerMenuHide", "viewerMenuResetFaces"];
 
 fn kiir(sor: &str) -> Result<(), String> {
     writeln!(std::io::stdout().lock(), "{sor}").map_err(|hiba| hiba.to_string())
