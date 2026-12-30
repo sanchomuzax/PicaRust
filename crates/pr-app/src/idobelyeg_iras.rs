@@ -94,6 +94,27 @@ fn indexiras_tesztben() -> bool {
     true
 }
 
+// A fájlidő-visszaállítás hibáját kiváltó teszthorog (#1018).
+#[cfg(test)]
+std::thread_local! {
+    static TESZT_FAJLIDO_HIBA: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[cfg(test)]
+pub(crate) fn teszt_fajlido_hiba(be: bool) {
+    TESZT_FAJLIDO_HIBA.with(|j| j.set(be));
+}
+
+#[cfg(test)]
+fn fajlido_hiba_tesztben() -> bool {
+    TESZT_FAJLIDO_HIBA.with(|j| j.get())
+}
+
+#[cfg(not(test))]
+fn fajlido_hiba_tesztben() -> bool {
+    false
+}
+
 /// A beállított idő a PicasaPy `target.astimezone()` alakjában: ez kerül az XMP-be és az IPTC-be.
 /// Az EXIF és az index a beállított (naiv) időt kapja.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -420,6 +441,28 @@ fn jpeg_e(ut: &Path) -> Result<(), String> {
     }
 }
 
+/// Az eredeti fájlidők visszaállítása a cserére váró fájlon. A hiba csak naplóba kerül,
+/// a köteg folytatódik, mint a PicasaPy `_restore_photo_file_times` útján (#1018).
+fn fajlidok_visszaallitasa(fajl: &File, idok: FileTimes, ut: &Path) {
+    let eredmeny = if fajlido_hiba_tesztben() {
+        Err(std::io::Error::new(
+            std::io::ErrorKind::PermissionDenied,
+            "nincs jogosultság",
+        ))
+    } else {
+        fajl.set_times(idok)
+    };
+    if let Err(hiba) = eredmeny {
+        let szoveg = format!(
+            "a fájlidők visszaállítása sikertelen: {}: {hiba}",
+            ut.display()
+        );
+        #[cfg(test)]
+        TESZT_NAPLO.with(|naplo| naplo.borrow_mut().push(szoveg.clone()));
+        crate::naplo(&szoveg);
+    }
+}
+
 /// A JPEG cseréje `.tmp` + `sync_all` + `rename` úton; az új méret.
 fn exif_csere(
     ut: &Path,
@@ -442,9 +485,7 @@ fn exif_csere(
         let mut fajl = File::create(&temp).map_err(|h| h.to_string())?;
         fajl.write_all(&uj_bajtok).map_err(|h| h.to_string())?;
         // az átnevezés a fájlidőket viszi magával; a beállításuk hibája nem állítja meg az írást
-        if let Err(hiba) = fajl.set_times(eredeti_idok(meta)) {
-            crate::naplo(&format!("{}: {hiba}", temp.display()));
-        }
+        fajlidok_visszaallitasa(&fajl, eredeti_idok(meta), ut);
         fajl.sync_all().map_err(|h| h.to_string())?;
         megszakitas_tesztben()?;
         if let Err(hiba) = fs::set_permissions(&temp, meta.permissions()) {

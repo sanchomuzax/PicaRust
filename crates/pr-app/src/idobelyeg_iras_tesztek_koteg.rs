@@ -293,3 +293,190 @@ fn irasvedett_mappaban_a_jpeg_kezi_datumot_kap() -> Result<(), String> {
     let _ = fs::remove_dir_all(&gyoker);
     Ok(())
 }
+/// Régi hozzáférési és módosítási idő a fájlra, a PicasaPy próbáinak idejével.
+fn regi_fajlidok(ut: &Path) -> Result<(std::time::SystemTime, std::time::SystemTime), String> {
+    let hozzaferes = UNIX_EPOCH + Duration::from_secs(1_514_862_245);
+    let modositas = UNIX_EPOCH + Duration::from_secs(1_517_630_706);
+    fs::File::options()
+        .write(true)
+        .open(ut)
+        .and_then(|fajl| {
+            fajl.set_times(
+                fs::FileTimes::new()
+                    .set_accessed(hozzaferes)
+                    .set_modified(modositas),
+            )
+        })
+        .map_err(|h| h.to_string())?;
+    Ok((hozzaferes, modositas))
+}
+/// A fájl hozzáférési és módosítási ideje.
+fn fajlidok(ut: &Path) -> Result<(std::time::SystemTime, std::time::SystemTime), String> {
+    let meta = fs::metadata(ut).map_err(|h| h.to_string())?;
+    Ok((
+        meta.accessed().map_err(|h| h.to_string())?,
+        meta.modified().map_err(|h| h.to_string())?,
+    ))
+}
+/// A PicasaPy `test_timestamp_fajlidok_sorrend_4646.py` első esete: a mappa
+/// újra bejárása után is megmaradnak a fájlidők. Itt az index képenként frissül,
+/// újra bejárás után a változatlan méretű és idejű fájlt nem olvassa újra.
+#[test]
+fn ujrabejaras_utan_is_megmaradnak_a_fajlidok() -> Result<(), String> {
+    let eredeti = minta("bemenet_1.jpg")?;
+    let fajlok = [("a.jpg", eredeti.as_slice()), ("b.jpg", eredeti.as_slice())];
+    let (gyoker, kepek, gyorstar, index_ut) = gyujtemeny("fajlidok-ujrabejaras", &fajlok)?;
+    bejarva(&index_ut, &kepek)?;
+    let vart: Vec<_> = ["a.jpg", "b.jpg"]
+        .iter()
+        .map(|nev| regi_fajlidok(&kepek.join(nev)))
+        .collect::<Result<_, _>>()?;
+    let cel = idopont(2020, 2, 3, 4, 5, 6)?;
+    let koteg: Vec<_> = ["a.jpg", "b.jpg"].iter().map(|nev| (kepek.join(nev), cel)).collect();
+    let eredmeny = koteg_iras(&koteg, Some(&gyorstar), |_, _| true);
+    assert_eq!(eredmeny.hibak, Vec::<String>::new());
+    assert_eq!(eredmeny.frissitesek.len(), 2);
+    bejarva(&index_ut, &kepek)?;
+    for (nev, vart) in ["a.jpg", "b.jpg"].iter().zip(&vart) {
+        assert_eq!(index_ideje(&index_ut, nev)?.as_deref(), Some("2020-02-03T04:05:06"), "{nev}");
+        assert_eq!(fajlidok(&kepek.join(nev))?, *vart, "{nev}");
+    }
+    let _ = fs::remove_dir_all(&gyoker);
+    Ok(())
+}
+/// Ugyanannak a fájlnak a második esete: a visszaállítás hibája naplóba kerül,
+/// képenként egyszer, és a köteg folytatódik.
+#[test]
+fn a_fajlidok_visszaallitasanak_hibaja_naplozodik_es_a_koteg_folytatodik() -> Result<(), String> {
+    let eredeti = minta("bemenet_1.jpg")?;
+    let fajlok = [("a.jpg", eredeti.as_slice()), ("b.jpg", eredeti.as_slice())];
+    let (gyoker, kepek, gyorstar, index_ut) = gyujtemeny("fajlidok-hiba", &fajlok)?;
+    bejarva(&index_ut, &kepek)?;
+    let cel = idopont(2020, 2, 3, 4, 5, 6)?;
+    let koteg: Vec<_> = ["a.jpg", "b.jpg"].iter().map(|nev| (kepek.join(nev), cel)).collect();
+    TESZT_NAPLO.with(|naplo| naplo.borrow_mut().clear());
+    teszt_fajlido_hiba(true);
+    let eredmeny = koteg_iras(&koteg, Some(&gyorstar), |_, _| true);
+    teszt_fajlido_hiba(false);
+    let naplok = TESZT_NAPLO.with(|naplo| naplo.borrow().clone());
+    assert_eq!(
+        naplok.iter().filter(|sor| sor.contains("fájlidők visszaállítása")).count(),
+        2,
+        "{naplok:?}"
+    );
+    assert_eq!(eredmeny.hibak, Vec::<String>::new());
+    assert_eq!(eredmeny.frissitesek.len(), 2);
+    assert!(eredmeny.frissitesek.iter().all(|f| f.exif_frissult));
+    let _ = fs::remove_dir_all(&gyoker);
+    Ok(())
+}
+/// Ugyanannak a fájlnak a harmadik esete: indexhiba után is visszaáll a fájlidő,
+/// a hátralévő kép érintetlen marad.
+#[test]
+fn indexhiba_utan_is_visszaall_a_fajlido() -> Result<(), String> {
+    let eredeti = minta("bemenet_1.jpg")?;
+    let fajlok = [("a.jpg", eredeti.as_slice()), ("b.jpg", eredeti.as_slice())];
+    let (gyoker, kepek, gyorstar, index_ut) = gyujtemeny("fajlidok-indexhiba", &fajlok)?;
+    bejarva(&index_ut, &kepek)?;
+    let vart = regi_fajlidok(&kepek.join("a.jpg"))?;
+    let romlo = index_ut.clone();
+    teszt_indexiras_elott(move || fs::write(&romlo, b"ez nem adatbazis ".repeat(400)).is_ok());
+    let cel = idopont(2020, 2, 3, 4, 5, 6)?;
+    let koteg: Vec<_> = ["a.jpg", "b.jpg"].iter().map(|nev| (kepek.join(nev), cel)).collect();
+    TESZT_NAPLO.with(|naplo| naplo.borrow_mut().clear());
+    let eredmeny = koteg_iras(&koteg, Some(&gyorstar), |_, _| true);
+    assert_eq!(eredmeny.hibak, Vec::<String>::new());
+    assert_eq!(eredmeny.frissitesek.len(), 1);
+    let naplok = TESZT_NAPLO.with(|naplo| naplo.borrow().clone());
+    assert_eq!(naplok.len(), 1, "{naplok:?}");
+    assert_eq!(fajlidok(&kepek.join("a.jpg"))?, vart);
+    assert_eq!(fs::read(kepek.join("b.jpg")).map_err(|h| h.to_string())?, eredeti);
+    let _ = fs::remove_dir_all(&gyoker);
+    Ok(())
+}
+/// A PicasaPy `test_timestamp_controller_4693.py` első esete: hiányzó vagy hibás
+/// dátummező mellett is minden fájlidő megmarad, az új dátum bekerül, és
+/// ideiglenes fájl nem marad.
+#[test]
+fn hianyzo_vagy_hibas_datummezo_megorzi_minden_fajlidot() -> Result<(), String> {
+    let hibas = {
+        let mut bajtok = minta("bemenet_1.jpg")?;
+        let regi = b"2022:05:10 14:30:00";
+        let hely = bajtok
+            .windows(regi.len())
+            .position(|resz| resz == regi)
+            .ok_or("nincs dátum a mintában")?;
+        bajtok[hely..hely + regi.len()].copy_from_slice(b"invalid date       ");
+        bajtok
+    };
+    let esetek = [("hianyzo", minta("exif_nelkul_be.jpg")?), ("hibas", hibas)];
+    for (nev, tartalom) in esetek {
+        let gyoker = ideiglenes_mappa(&format!("datummezo-{nev}"))?;
+        let kep = gyoker.join("kep.jpg");
+        fs::write(&kep, &tartalom).map_err(|h| h.to_string())?;
+        let vart = regi_fajlidok(&kep)?;
+        #[cfg(windows)]
+        let letrehozas = fs::metadata(&kep).map_err(|h| h.to_string())?.created().map_err(|h| h.to_string())?;
+        let cel = idopont(2020, 2, 3, 4, 5, 6)?;
+        let eredmeny = kep_idobelyeg_iras(&kep, cel, nyari(cel)?)?;
+        assert!(matches!(eredmeny, IrasEredmeny::ExifFrissitve { .. }), "{nev}");
+        assert_eq!(fajlidok(&kep)?, vart, "{nev}");
+        #[cfg(windows)]
+        assert_eq!(
+            fs::metadata(&kep).map_err(|h| h.to_string())?.created().map_err(|h| h.to_string())?,
+            letrehozas,
+            "{nev}"
+        );
+        let uj = fs::read(&kep).map_err(|h| h.to_string())?;
+        assert_eq!(pr_meta::olvas(&uj).keszitve.as_deref(), Some("2020-02-03T04:05:06"), "{nev}");
+        if nev == "hibas" {
+            assert!(
+                uj.windows(12).any(|resz| resz == b"invalid date"),
+                "a hibás mező változatlanul megmarad"
+            );
+        }
+        assert!(!gyoker.join("kep.jpg.tmp").exists(), "{nev}");
+        let _ = fs::remove_dir_all(&gyoker);
+    }
+    Ok(())
+}
+/// Ugyanannak a fájlnak a harmadik esete: sikertelen EXIF-írásnál a tartalék ág
+/// csak a létrehozási időt állítja, a módosítási idő és a tartalom változatlan.
+#[test]
+fn sikertelen_exif_irasnal_a_tartalek_csak_a_letrehozasi_idot_allitja() -> Result<(), String> {
+    let gyoker = ideiglenes_mappa("tartalek")?;
+    let film = gyoker.join("film.mp4");
+    let tartalom: &[u8] = b"\x00\x00\x00\x18ftypmp42videotartalom";
+    fs::write(&film, tartalom).map_err(|h| h.to_string())?;
+    let vart = regi_fajlidok(&film)?;
+    let cel = idopont(2020, 2, 3, 4, 5, 6)?;
+    let eredmeny = kep_idobelyeg_iras(&film, cel, nyari(cel)?)?;
+    assert_eq!(
+        eredmeny,
+        IrasEredmeny::IndexFeluliras {
+            ut: film.clone(),
+            taken_at: "2020-02-03T04:05:06".to_owned(),
+        }
+    );
+    assert_eq!(fajlidok(&film)?.1, vart.1);
+    assert_eq!(fs::read(&film).map_err(|h| h.to_string())?, tartalom);
+    let _ = fs::remove_dir_all(&gyoker);
+    Ok(())
+}
+/// Windowson a videó létrehozási ideje a beállított időre áll (#1018).
+#[cfg(windows)]
+#[test]
+fn a_video_letrehozasi_ideje_windowson_a_celra_all() -> Result<(), String> {
+    let gyoker = ideiglenes_mappa("video-letrehozas")?;
+    let film = gyoker.join("film.mp4");
+    fs::write(&film, b"\x00\x00\x00\x18ftypmp42videotartalom").map_err(|h| h.to_string())?;
+    let cel = idopont(2020, 2, 3, 4, 5, 6)?;
+    let helyi = nyari(cel)?;
+    let eredmeny = kep_idobelyeg_iras(&film, cel, helyi)?;
+    assert!(matches!(eredmeny, IrasEredmeny::IndexFeluliras { .. }));
+    let letrehozas = fs::metadata(&film).map_err(|h| h.to_string())?.created().map_err(|h| h.to_string())?;
+    let vart = UNIX_EPOCH + Duration::from_secs(u64::try_from(helyi.unix_mp).map_err(|h| h.to_string())?);
+    assert_eq!(letrehozas, vart);
+    let _ = fs::remove_dir_all(&gyoker);
+    Ok(())
+}
