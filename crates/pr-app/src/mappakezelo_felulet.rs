@@ -61,6 +61,7 @@ pub(crate) struct Kezelo {
     figyelt: Vec<String>,
     arckizart: Vec<String>,
     scanlista: ScanList,
+    scanlista_betolteskor: ScanList,
     kizart_gyokerek: Vec<String>,
     elnemitott: Vec<Kulcs>,
     elnemitott_visszaallitas: Option<Vec<Kulcs>>,
@@ -143,6 +144,7 @@ impl Kezelo {
             figyelt: Vec::new(),
             arckizart: Vec::new(),
             scanlista: ScanList::default(),
+            scanlista_betolteskor: ScanList::default(),
             kizart_gyokerek: Vec::new(),
             elnemitott: Vec::new(),
             elnemitott_visszaallitas: None,
@@ -389,6 +391,7 @@ impl Kezelo {
         let korabban_kizart = self.scanlista.excluded.clone();
         let terv = mentes.terv(&figyelt);
         let mut scanlista = self.scanlista.clone();
+        let scanlista_betolteskor = self.scanlista_betolteskor.clone();
         let mut kerelmek = Vec::new();
         for hivas in mentes.hivasok() {
             match hivas {
@@ -413,9 +416,16 @@ impl Kezelo {
         self.mentesi_hiba.clear();
         self.frissit_felulet(app);
         thread::spawn(move || {
-            let eredmeny =
-                mentes_vegrehajtasa(&gyoker, &gyorstar, terv, &kerelmek, scanlista, elnemitott)
-                    .map(|adat| adat.befoglalokkal(&gyoker));
+            let eredmeny = mentes_vegrehajtasa(
+                &gyoker,
+                &gyorstar,
+                terv,
+                &kerelmek,
+                scanlista_betolteskor,
+                scanlista,
+                elnemitott,
+            )
+            .map(|adat| adat.befoglalokkal(&gyoker));
             // sikertelen mentés után nincs beolvasás
             let utana = eredmeny.as_ref().ok().map(|adat| {
                 (
@@ -492,6 +502,7 @@ impl Kezelo {
                     self.figyelt = adat.figyelt;
                     self.arckizart = adat.arckizart;
                     self.scanlista = adat.scanlista;
+                    self.scanlista_betolteskor = self.scanlista.clone();
                     self.kizart_gyokerek = adat.kizart_gyokerek;
                     self.elnemitott = adat.elnemitott;
                     // mint a PicasaPy megtartott ablakában: a kinyitott ágak és a kijelölés
@@ -524,6 +535,7 @@ impl Kezelo {
                     self.figyelt = adat.figyelt;
                     self.arckizart = adat.arckizart;
                     self.scanlista = adat.scanlista;
+                    self.scanlista_betolteskor = self.scanlista.clone();
                     self.kizart_gyokerek = adat.kizart_gyokerek;
                     self.elnemitott = adat.elnemitott;
                     self.elnemitott_visszaallitas = None;
