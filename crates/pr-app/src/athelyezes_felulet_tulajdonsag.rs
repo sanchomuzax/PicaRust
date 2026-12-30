@@ -268,7 +268,8 @@ fn irasok(valtozasok: Vec<Valtozas>, vege: &mut Vege) -> bool {
     datum_irva
 }
 
-/// A mappalista sorai az indexből, a mappa frissített dátumával.
+/// A mappalista sorai az indexből, a mappa frissített dátumával. A rejtett mappa sora is
+/// benne van, különben a sorok cseréjekor elveszne a dátuma (#1112).
 fn mappasorok(
     gyorstar: Option<&Path>,
     mappa: &Path,
@@ -283,7 +284,7 @@ fn mappasorok(
         if datum_irva {
             index.mappa_datumot_frissit(mappa)?;
         }
-        index.mappa_rendezesi_sorok(false)
+        index.mappa_rendezesi_sorok(true)
     });
     sorok
         .map_err(|hiba| naplo(&format!("a mappalista frissitese: {hiba}")))
@@ -512,9 +513,8 @@ impl Kezelo {
 
     fn mappa_tulajdonsag_mentve(&mut self, app: &AppWindow, adat: MappaAdat, vege: Vege) {
         if let Some(sorok) = vege.sorok {
-            self.oldalsav_kezelo
-                .borrow_mut()
-                .alkalmaz_nezet_adat(app, sorok);
+            // a rács is rendeződik az új dátum szerint, nem csak a hasáb (#1112)
+            self.nezet_adat_es_racs(app, sorok);
         }
         if let Some(leiras) = vege.leiras {
             let sorok = self

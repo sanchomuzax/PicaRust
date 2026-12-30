@@ -434,7 +434,9 @@ fn bekot_visszahivasok(app: &AppWindow, belso: &Rc<RefCell<Belso>>, utem_ki: &Se
                                     .map(|(ut, a)| (ut.into_os_string(), a))
                                     .collect()
                             }),
-                            index.mappa_rendezesi_sorok(false).ok(),
+                            // a rejtett mappa sora is kell, különben a dátuma is elveszne
+                            // a sorok cseréjekor (#1112)
+                            index.mappa_rendezesi_sorok(true).ok(),
                         ),
                         Err(_) => (None, None),
                     }
@@ -698,9 +700,8 @@ impl Kezelo {
                             }
                         }
                         if let Some(sorok) = rendezesi_sorok {
-                            self.oldalsav_kezelo
-                                .borrow_mut()
-                                .alkalmaz_nezet_adat(app, sorok);
+                            // a rács is rendeződik az új dátum szerint (#1112)
+                            self.nezet_adat_es_racs(app, sorok);
                         }
                         if let Some(adatok) = adatok {
                             self.allapot_adatok_erkeztek(app, Some(adatok), 0);
