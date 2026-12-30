@@ -66,6 +66,7 @@ component SzakaszSor inherits Rectangle {
     in property <string> ut;
     // a helyi menü a mappa mostani gyűjteményét pipálja
     in property <string> kategoria;
+    in property <bool> exportalt: false;
     in property <bool> kivalasztott;
     out property <bool> vilagos: root.kivalasztott || terulet.has-hover;
     callback valasztva();
@@ -84,6 +85,7 @@ component SzakaszSor inherits Rectangle {
                 HelyiMenuAllapot.mappa-gyujtemeny-fejlec = false;
                 HelyiMenuAllapot.mappa-koztes = false;
                 HelyiMenuAllapot.mappa-rejtett = false;
+                HelyiMenuAllapot.mappa-exportalt = root.exportalt;
                 HelyiMenuAllapot.mappa-kerve(self.absolute-position.x + self.mouse-x,
                     self.absolute-position.y + self.mouse-y);
             }
@@ -210,6 +212,7 @@ export component ProjektekSzakasz inherits Rectangle {
             width: root.width;
             ut: mappa.ut;
             kategoria: mappa.kategoria;
+            exportalt: true;
             kivalasztott: mappa.ut == ProjektAllapot.aktiv-ut;
             valasztva => { ProjektAllapot.valasztva(mappa.ut); }
 

@@ -45,10 +45,20 @@ pub fn gyorstar_ut_szinttel(
     if szint_racshoz(szint) == MERET {
         return regi;
     }
-    let nev = regi
+    nagy_szint_utja(&regi)
+}
+
+/// A 144-es szint fájljának 256-os szintű párja: ugyanaz a fájlnév a
+/// `sz256` almappa alatt. A szerkesztett bélyegkép kulcsa is így kapja meg
+/// a nagy szintű fájlját, mert a neve eltér a nyers kép kulcsától.
+pub fn nagy_szint_utja(ut: &Path) -> PathBuf {
+    let nev = ut
         .file_name()
         .map_or_else(|| PathBuf::from("belyegkep.jpg"), PathBuf::from);
-    gyorstar.join("belyegkep").join("sz256").join(nev)
+    match ut.parent() {
+        Some(szulo) => szulo.join("sz256").join(nev),
+        None => PathBuf::from("sz256").join(nev),
+    }
 }
 
 /// A bélyegkép a kért szinten a gyorstárból; ha nincs meg vagy sérült,
@@ -127,6 +137,12 @@ mod tesztek {
         // ismeretlen szint a legkisebb elegendő szintre kerekedik
         assert_eq!(gyorstar_ut_szinttel(gyorstar, forras, 10, 20, 100), regi);
         assert_eq!(gyorstar_ut_szinttel(gyorstar, forras, 10, 20, 200), nagy);
+        // a szerkesztett kulcs nagy szintű párja is a sz256 almappa alatt van
+        let szerkesztett = Path::new("gyorstar/belyegkep/0123456789abcdef.jpg");
+        assert_eq!(
+            nagy_szint_utja(szerkesztett),
+            Path::new("gyorstar/belyegkep/sz256/0123456789abcdef.jpg")
+        );
     }
 
     #[test]
