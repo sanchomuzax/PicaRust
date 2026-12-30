@@ -94,3 +94,29 @@ fn gyujtemeny_904z_rejtett_exportcelnak_a_mappa_menuje_nyilik() -> Result<(), St
     assert!(!helyi.get_mappa_rejtett());
     Ok(())
 }
+
+/// Egy átvevő nélkül maradt válasz után az olvasószál a következő kérést is kiszolgálja.
+#[test]
+fn gyujtemeny_904z_az_elveszett_valasz_nem_allitja_le_az_olvasot() -> Result<(), String> {
+    let (_ablak, app) = crate::ures_allapot::tesztek::probaablak()?;
+    let keres = |valasz_ki| KategoriaKeres {
+        sorszam: 1,
+        ut: "/nincs/ilyen".to_owned(),
+        x: 0.0,
+        y: 0.0,
+        pillanat: KategoriaMenuPillanat::mostani(&app),
+        valasz_ki,
+    };
+    let (elveszett, _) = mpsc::channel();
+    let (ki, be) = mpsc::channel();
+    for valasz_ki in [elveszett, ki] {
+        kategoria_valaszok()
+            .send(keres(valasz_ki))
+            .map_err(|hiba| hiba.to_string())?;
+    }
+    let valasz = be
+        .recv_timeout(std::time::Duration::from_secs(10))
+        .map_err(|hiba| format!("az olvasószál leállt: {hiba}"))?;
+    assert_eq!(valasz.ut, "/nincs/ilyen");
+    Ok(())
+}

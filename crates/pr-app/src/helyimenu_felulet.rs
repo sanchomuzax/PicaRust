@@ -160,20 +160,15 @@ fn kategoria_valaszok() -> &'static KategoriaCsatorna {
                 let kategoria = pr_ini::iras::betolt_vagy_ures(&ini)
                     .map(|dokumentum| pr_ini::folder_category::read_folder_category(&dokumentum))
                     .map_err(|hiba| hiba.to_string());
-                if keres
-                    .valasz_ki
-                    .send(KategoriaValasz {
-                        sorszam: keres.sorszam,
-                        ut: keres.ut,
-                        x: keres.x,
-                        y: keres.y,
-                        pillanat: keres.pillanat,
-                        kategoria,
-                    })
-                    .is_err()
-                {
-                    break;
-                }
+                // ha a kérő ablak közben bezárult, a szál a többi kérést még kiszolgálja
+                let _ = keres.valasz_ki.send(KategoriaValasz {
+                    sorszam: keres.sorszam,
+                    ut: keres.ut,
+                    x: keres.x,
+                    y: keres.y,
+                    pillanat: keres.pillanat,
+                    kategoria,
+                });
             }
         });
         keres_ki
