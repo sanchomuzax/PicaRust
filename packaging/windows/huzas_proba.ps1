@@ -23,8 +23,6 @@ using System.Windows.Forms;
 
 public static class HuzasProba
 {
-    [DllImport("ole32.dll")]
-    static extern int DoDragDrop(object adat, object forras, int hatasok, out int hatas);
     [DllImport("user32.dll")]
     public static extern bool SetCursorPos(int x, int y);
     [DllImport("user32.dll")]
@@ -34,27 +32,6 @@ public static class HuzasProba
 
     [StructLayout(LayoutKind.Sequential)]
     public struct Negyszog { public int Bal, Felso, Jobb, Also; }
-
-    [ComImport]
-    [Guid("00000121-0000-0000-C000-000000000046")]
-    [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    interface IDropSource
-    {
-        [PreserveSig] int QueryContinueDrag(int menekules, uint gombok);
-        [PreserveSig] int GiveFeedback(uint hatas);
-    }
-
-    // A húzás forrása: két másodpercig tart, utána elengedi az elemet.
-    sealed class Forras : IDropSource
-    {
-        readonly DateTime vege = DateTime.UtcNow.AddSeconds(2);
-        public int QueryContinueDrag(int menekules, uint gombok)
-        {
-            if (menekules != 0) return 0x00040101;
-            return DateTime.UtcNow >= vege ? 0x00040100 : 0;
-        }
-        public int GiveFeedback(uint hatas) { return 0x00040102; }
-    }
 
     // Valódi OLE fájlhúzás az ablak közepére, mozgó egérrel.
     public static int Ejt(string ut, IntPtr ablak)
@@ -78,10 +55,18 @@ public static class HuzasProba
             }
         });
         mozgato.Start();
-        int hatas;
-        int eredmeny = DoDragDrop(adat, new Forras(), 1, out hatas);
+        // a húzás forrása: két másodpercig tart, utána elengedi az elemet
+        DateTime vege = DateTime.UtcNow.AddSeconds(2);
+        DragDropEffects hatas;
+        using (var forras = new Control())
+        {
+            forras.CreateControl();
+            forras.QueryContinueDrag += (kuldo, e) =>
+                e.Action = DateTime.UtcNow >= vege ? DragAction.Drop : DragAction.Continue;
+            hatas = forras.DoDragDrop(adat, DragDropEffects.Copy);
+        }
         mozgato.Join();
-        return eredmeny == 0 && hatas == 1 ? 0 : eredmeny;
+        return hatas == DragDropEffects.Copy ? 0 : 1000 + (int)hatas;
     }
 }
 '@
@@ -142,8 +127,10 @@ function Var-Ablak($folyamat) {
 
 function Ejt-Es-Var($folyamat, [string]$mappa, [string]$figyelt, [string]$kepnev) {
   $ablak = Var-Ablak $folyamat
+  Write-Host "Ablak: $ablak, húzom: $mappa"
   $eredmeny = [HuzasProba]::Ejt($mappa, $ablak)
-  if ($eredmeny -ne 0) { throw "A húzás nem sikerült, kód: $eredmeny" }
+  Write-Host "A húzás eredménye: $eredmeny"
+  if ($eredmeny -ne 0) { Save-Kepernyo 'hiba.png'; throw "A húzás nem sikerült, kód: $eredmeny" }
   $ora = [System.Diagnostics.Stopwatch]::StartNew()
   while ($ora.ElapsedMilliseconds -lt 30000 -and -not $folyamat.HasExited) {
     if (Test-Path -LiteralPath $figyelt) {
