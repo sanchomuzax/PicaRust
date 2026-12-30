@@ -166,7 +166,7 @@ fn a_ci_ellenorzesek_neve_rogzitett() -> Result<(), String> {
 /// GitHub egy piros rész után kihagyná, és a kihagyott kötelező ellenőrzést sikeresnek venné.
 #[test]
 fn a_windowsos_osszegzo_minden_reszt_megvar_es_a_ket_szuro_kiegeszito() -> Result<(), String> {
-    let ci = fs::read_to_string(gyoker()?.join(".github/workflows/ci.yml"))
+    let ci = fs::read_to_string(gyoker()?.join(".github").join("workflows").join("ci.yml"))
         .map_err(|hiba| hiba.to_string())?
         .replace("\r\n", "\n");
     let (_, osszegzo) = ci
