@@ -622,7 +622,7 @@ pub(crate) fn mappafigyelo_lepes_gyorstarral(
 ) -> Option<bool> {
     let scanlista = beallitas_tar::scanlista_beolvas(gyorstar);
     let kizart = figyelt_gyokerek::kizart_sirkovekkel(&scanlista.excluded, gyorstar);
-    emlek.sirkovek = figyelt_gyokerek::sirkovek(gyorstar);
+    emlek.sirkovek = figyelt_gyokerek::rejto_sirkovek(gyorstar);
     let egyszeriek = figyelt_gyokerek::kulso_egyszeriek(
         &figyelt_gyokerek::feloldott_gyoker(gyoker),
         &[],

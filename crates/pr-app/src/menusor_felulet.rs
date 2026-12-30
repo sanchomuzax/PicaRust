@@ -112,6 +112,8 @@ pub enum Parancs {
     IdobelyegBeallitas(bool),
     /// Eszközök > Beállítások… (#874): a beállításablak az Általános füllel.
     Beallitasok,
+    /// Eszközök > Kísérleti > Adatbázis tömörítése… (#994).
+    Tomorites,
     /// Kép > Csoportos szerkesztés tételei és a csoportos visszavonás (#944).
     Csoportos(CsoportosParancs),
     /// Forgatás, tükrözés és csillag billentyűből és helyi menüből (#987).
@@ -245,6 +247,7 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
         | "contextMenuProperties"
         | "viewerMenuProperties" => Some(Parancs::Tulajdonsagok(azonosito.starts_with("viewer"))),
         "menuToolsOptions" => Some(Parancs::Beallitasok),
+        "menuToolsCompactDatabase" => Some(Parancs::Tomorites),
         "menuCreateWallpaper" => Some(Parancs::Hatterkep),
         "menuCreatePoster" => Some(Parancs::Poszter),
         crate::idorend_felulet::MENUPONT => Some(Parancs::Idorend),
@@ -377,6 +380,7 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
         | Parancs::DuplikatumKezeles
         | Parancs::MasodpeldanyKereses
         | Parancs::Beallitasok
+        | Parancs::Tomorites
         | Parancs::PicasaAdatImport
         | Parancs::Importalas => true,
         // nézőben szürke, rácsban kijelölés kell, ahogy a PicasaPyban
@@ -552,6 +556,7 @@ pub(crate) fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
             allapot.invoke_nyitas_kerve();
         }
         Parancs::Poszter => app.global::<crate::PoszterAllapot>().invoke_nyitas_kerve(),
+        Parancs::Tomorites => app.global::<crate::TomoritAllapot>().invoke_nyitas_kerve(),
         Parancs::Mappanezet(azonosito) => app.invoke_nezet_menu_valasztva(azonosito.into()),
         Parancs::LegutobbiValtoztatasok => {
             app.invoke_nezet_menu_valasztva("menuFolderSortByChanged".into())

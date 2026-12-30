@@ -730,3 +730,6 @@ fn a_bezaras_bevarja_a_lapokat() -> Result<(), String> {
         .join()
         .map_err(|_| "az elengedő szál pánikolt".to_owned())
 }
+
+#[path = "poszter_929_maradek_valodi_tesztek.rs"]
+mod maradek_929;

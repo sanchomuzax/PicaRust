@@ -6,6 +6,32 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.155.0] - 2026-12-30
+
+- A mappa áthelyezésének védelme és az utolsó cél megjegyzése új próbákat kapott a PicasaPy próbái alapján. (#937)
+- A dátumablak videós esetei is próbákkal védettek: a videó dátuma az indexben marad, a csak videót tartalmazó mappa dátuma frissül, a régi kézi dátum sikeres írás után törlődik. (#1018)
+- Próba védi, hogy a figyelt mappák és az arcfelismerésből kizárt mappák listája a Mappakezelő mentése után bájtra pontosan visszaolvasható. (#1116)
+
+## [0.154.0] - 2026-12-30
+
+- Linuxon a program ikonja az asztali fájlból és a kész képekből kerül a helyére induláskor, így Wayland alatt is a PicaRust jele látszik. (#1147)
+- Windowson a tálcáról visszaállított ablak azonnal teljesen kirajzolódik, nem látszik át rajta a mögötte lévő ablak. (#1215)
+
+## [0.153.0] - 2026-12-30
+
+- **Import a Picasából:** az ablak a program többi részével azonos betűvel és elrendezéssel jelenik meg, a hosszú útvonal nem lóg ki a mezőből. (#1206)
+- Az átvétel a Picasa figyelt mappáit is felveszi a bal oldali listába, és kiírja, hány mappa került be. (#1206)
+- A program magától megtalálja a Picasa adatbázisát a `Picasa2\db3` mappában. (#1206)
+- Windowson a mappatallózó mellett nem nyílik fekete ablak, és a mai mappaválasztó jelenik meg a régi, fás helyett. (#1206)
+- Ha a vágólap ürítése sikertelen, a következő beillesztés nem használja újra a korábban kivágott fájlokat. (#988)
+- Az Eszközök menü Kísérleti almenüjében él az Adatbázis tömörítése pont: ablak nyílik magyarázó szöveggel és haladás jelzővel, a munka háttérszálon fut, Mégse gombbal megszakítható, az adatbázis ilyenkor változatlan marad. (#994)
+
+## [0.152.0] - 2026-12-30
+
+- **Visszatérnek az eltűnt mappák:** a 0.142 óta egy korábban már eltávolított, majd újra felvett mappa az almappáival együtt eltűnhetett a bal oldali listából. Most magától újra látszik, a beállításaidhoz nem kell nyúlnod. (#1205)
+- Egy eltávolított mappa alá felvett almappa is megjelenik, és a Picasából átvett mappa akkor is, ha korábban rejtett volt. (#1205)
+- A tálca E-mail gombja, a Fájl menü E-mail pontja és a Ctrl+E levelet nyit a tálcán lévő (kijelölt és megtartott) képekkel. A mellékletek a szerkesztésekkel és legfeljebb 480 képpontra kicsinyítve készülnek, az eredeti fájlok nem változnak; 20-nál több képnél a program előbb rákérdez. A nézőben a látott kép mindig benne van a levélben. Windowson a küldés még nem érhető el. (#983)
+
 ## [0.151.0] - 2026-12-30
 
 - A csoportos szerkesztésnél a Mégse gombbal megállított várakozó effekt után az előző köteg továbbra is visszavonható, a nem szabályos alakú meglévő szűrőlánc pedig a PicasaPy kimenete szerint íródik. (#944)
