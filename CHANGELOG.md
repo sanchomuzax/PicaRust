@@ -12,6 +12,8 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 - A főablak helye is visszaáll a kijelzők közös területéhez igazítva, a mentett méret az asztalra vágódik, és nyitott importpanelnél a legkisebb ablakmagasság a panel magasságával is számol (#1014).
 - A keresésből kilépve a keresés előtti mappa és kijelölés áll vissza, ahogy a PicasaPy-ban. (#1039)
 - Kukázás és végleges törlés közben az eredeti képek ini-fájlja mellé is .bak másolat készül, ahogy a PicasaPy teszi, a kísérők ini szakaszainak törlésekor. (#1116)
+- A régi nevű Picasa.ini érintetlen marad, írni csak a .picasa.ini-be szabad; csak régi fájl mellett új készül a tartalmából, a kísérő szakasza nélkül. (#1116)
+- A képregény hatás, az elmosás és a kockásítás további esetei próbával védettek. (#1114)
 
 ## [0.147.0] - 2026-12-30
 

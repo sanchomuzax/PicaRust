@@ -330,3 +330,84 @@ fn hianyzo_modellnel_a_hattermunka_kereses_nelkul_folytatodik() -> Result<(), St
     );
     Ok(())
 }
+
+/// A PicasaPy `test_video_thumbnail_timeout_4273.py` mintája a valódi soron:
+/// egy szállal előbb beragadt videó, utána fotó megy át, és a sor nem áll meg.
+/// A videó helyén cső áll, amelyen az `ffmpeg` olvasása blokkol, amíg az
+/// öt másodperces határ meg nem állítja; dekódoló nélkül a hibaút ugyanezt adja.
+#[cfg(unix)]
+#[test]
+fn a_beragadt_videodekodolo_mellett_a_belyegkepsor_tovabbhalad() -> Result<(), String> {
+    let gyoker = TesztMappa::uj("beragadt-video-sor")?;
+    let video_ut = gyoker.join("beragadt.mp4");
+    let csinalt = std::process::Command::new("mkfifo")
+        .arg(&video_ut)
+        .status()
+        .map_err(|hiba| format!("a cső nem készült el: {hiba}"))?;
+    if !csinalt.success() {
+        return Err("a cső nem készült el".to_string());
+    }
+    let foto_ut = gyoker.join("foto.png");
+    RgbImage::from_pixel(160, 80, Rgb([40, 90, 220]))
+        .save_with_format(&foto_ut, ImageFormat::Png)
+        .map_err(|hiba| hiba.to_string())?;
+    let foto = |ut: &Path| -> Result<Foto, String> {
+        let adat = std::fs::metadata(ut).map_err(|hiba| hiba.to_string())?;
+        Ok(Foto {
+            ut: ut.to_path_buf(),
+            meret: adat.len(),
+            mtime_ns: pr_scan::modositasi_ido_ns(&adat),
+        })
+    };
+
+    let sor = Arc::new(Sorban::uj());
+    let (ki, be) = mpsc::channel();
+    sor.hatter([
+        Munka {
+            id: 1,
+            foto: foto(&video_ut)?,
+            mutat: true,
+        },
+        Munka {
+            id: 2,
+            foto: foto(&foto_ut)?,
+            mutat: true,
+        },
+    ]);
+    let kezdete = Instant::now();
+    indit_belyegkep_szalak(1, &sor, &ki, &gyoker.join("gyorstar"));
+
+    // A videó eredménye kép nélkül jön: a sor nem ragadt be rajta.
+    let elso = be
+        .recv_timeout(Duration::from_secs(20))
+        .map_err(|hiba| format!("a videó eredménye nem érkezett meg: {hiba}"))?;
+    match elso {
+        Eredmeny::Belyegkep {
+            id: 1, kep: None, ..
+        } => {}
+        Eredmeny::Belyegkep { id, kep, .. } => {
+            return Err(format!(
+                "váratlan eredmény a videóra: id {id}, kép {}",
+                kep.is_some()
+            ));
+        }
+        _ => return Err("váratlan eredmény érkezett a videóra".to_string()),
+    }
+    // A következő fotó bélyegképe is elkészül ugyanazon az egy szállal.
+    let masodik = be
+        .recv_timeout(Duration::from_secs(20))
+        .map_err(|hiba| format!("a fotó eredménye nem érkezett meg: {hiba}"))?;
+    match masodik {
+        Eredmeny::Belyegkep {
+            id: 2,
+            kep: Some(kep),
+            ..
+        } if kep.szel > 0 && kep.mag > 0 => {}
+        _ => return Err("a fotó bélyegképe nem készült el".to_string()),
+    }
+    assert!(
+        kezdete.elapsed() < Duration::from_secs(20),
+        "a sor túl sokáig állt a videón"
+    );
+    Ok(())
+}
