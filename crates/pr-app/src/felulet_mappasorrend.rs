@@ -14,13 +14,16 @@ use crate::munkasok::Mappa;
 use crate::AppWindow;
 
 /// A rács mappasorrendjének állapota.
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Default, Clone, PartialEq)]
 pub(super) enum RacsSorrend {
     /// A rács a rendezés sorrendjében áll, a betöltés sora is abban érkezik.
     #[default]
     Rendben,
-    /// Betöltés közben változott a sorrend: a sor kiürülése után rendez.
-    SorraVar,
+    /// Betöltés közben változott a sorrend: a sor kiürülése után rendez. A horgony a rács
+    /// tetején látott mappa, amely a tényleges átrendezés után áll vissza a helyére, mellette
+    /// a jegyzés idején látott görgetés és jelző: ha a felhasználó közben görget, a régi
+    /// horgony elvész (#1112).
+    SorraVar(Option<(PathBuf, f32, f32, bool)>),
 }
 
 /// Igaz a rács mappablokkjait is átrendező menütételekre.
@@ -46,6 +49,10 @@ impl Kezelo {
         }
         let (allapot, oldalsav) = (&self.allapot, &self.oldalsav_kezelo);
         super::oldalsav_felulet::nezet_menu_valasztas(app, allapot, oldalsav, azonosito);
+        // új rendezés választásakor a betöltés végéig váró régi horgony elvész (#1112)
+        if matches!(self.racs_sorrend, RacsSorrend::SorraVar(_)) {
+            self.racs_sorrend = RacsSorrend::SorraVar(None);
+        }
         self.racs_rendezese(app);
     }
 
@@ -97,18 +104,57 @@ impl Kezelo {
             self.racs_rendezest_ker();
             return;
         }
-        self.racs_sorrend = RacsSorrend::Rendben;
+        let horgony = match std::mem::replace(&mut self.racs_sorrend, RacsSorrend::Rendben) {
+            // a felhasználó közben görgetett: a régi horgony nem viheti vissza a nézetet
+            RacsSorrend::SorraVar(Some((ut, eltolas, gorgetes, jelzo)))
+                if (app.get_gorgetes() - gorgetes).abs() <= 0.5
+                    && (jelzo || !app.get_racs_felhasznalo_gorgetett()) =>
+            {
+                Some((ut, eltolas))
+            }
+            _ => None,
+        };
         let mut mappak = self.teljes_konyvtar();
         let elotte: Vec<_> = mappak.iter().map(|mappa| mappa.ut.clone()).collect();
         self.mappak_racsrendben(&mut mappak);
         if !mappak.iter().map(|mappa| &mappa.ut).eq(&elotte) {
             self.racsot_atrendez(app, mappak);
         }
+        if let Some((ut, eltolas)) = horgony {
+            self.felso_mappa_vissza(app, &ut, eltolas);
+        }
     }
 
-    /// A betöltés sorának kiürülése után rendezést kér.
+    /// A betöltés sorának kiürülése után rendezést kér, a már jegyzett horgonyt megtartva.
     pub(super) fn racs_rendezest_ker(&mut self) {
-        self.racs_sorrend = RacsSorrend::SorraVar;
+        if !matches!(self.racs_sorrend, RacsSorrend::SorraVar(_)) {
+            self.racs_sorrend = RacsSorrend::SorraVar(None);
+        }
+    }
+
+    /// Rendezés horgonnyal: betöltés közben a horgony a tényleges átrendezés előtt vár, különben
+    /// a régi sorrendre állna vissza, és a későbbi rendezés horgony nélkül futna (#1112).
+    fn racs_rendezese_horgonnyal(&mut self, app: &AppWindow, horgony: Option<(PathBuf, f32)>) {
+        if self.mappa_sor.is_empty() {
+            self.racs_rendezese(app);
+            if let Some((ut, eltolas)) = horgony {
+                self.felso_mappa_vissza(app, &ut, eltolas);
+            }
+        } else {
+            let regi = match &self.racs_sorrend {
+                RacsSorrend::SorraVar(regi) => regi.clone(),
+                RacsSorrend::Rendben => None,
+            };
+            let horgony = horgony.map(|(ut, eltolas)| {
+                (
+                    ut,
+                    eltolas,
+                    app.get_gorgetes(),
+                    app.get_racs_felhasznalo_gorgetett(),
+                )
+            });
+            self.racs_sorrend = RacsSorrend::SorraVar(horgony.or(regi));
+        }
     }
 
     /// A futás közben felvett mappák a rendezés szerinti helyükre kerülnek. Betöltés közben a
@@ -139,10 +185,7 @@ impl Kezelo {
             return;
         }
         let horgony = self.felso_mappa(app);
-        self.racs_rendezese(app);
-        if let Some((ut, eltolas)) = horgony {
-            self.felso_mappa_vissza(app, &ut, eltolas);
-        }
+        self.racs_rendezese_horgonnyal(app, horgony);
     }
 
     /// A rács tetején álló mappa útja és a fejlécétől mért görgetés. A lista legtetején csak a
@@ -187,9 +230,24 @@ impl Kezelo {
         }
     }
 
-    /// A betöltés közben választott rendezés a sor kiürülése után fut le.
+    /// Az index friss mappasorai: a hasáb és a rács is az új dátum szerint áll (#1112). A
+    /// Mappa tulajdonságok ablakában átírt dátum és az időbélyeg átírása is ezen az úton érkezik.
+    pub(in crate::felulet) fn nezet_adat_es_racs(
+        &mut self,
+        app: &AppWindow,
+        sorok: Vec<MappaRendezesiSor>,
+    ) {
+        let horgony = self.felso_mappa(app);
+        self.oldalsav_kezelo
+            .borrow_mut()
+            .alkalmaz_nezet_adat(app, sorok);
+        self.racs_rendezese_horgonnyal(app, horgony);
+    }
+
+    /// A betöltés közben választott rendezés a sor kiürülése után fut le, a jegyzett
+    /// horgonnyal együtt.
     pub(super) fn vart_racs_rendezes(&mut self, app: &AppWindow) {
-        if self.racs_sorrend == RacsSorrend::SorraVar && self.mappa_sor.is_empty() {
+        if matches!(self.racs_sorrend, RacsSorrend::SorraVar(_)) && self.mappa_sor.is_empty() {
             self.racs_rendezese(app);
         }
     }

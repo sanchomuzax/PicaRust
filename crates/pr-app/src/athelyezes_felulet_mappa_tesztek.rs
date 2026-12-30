@@ -74,7 +74,7 @@ impl Kornyezet {
         keptar(&gyoker)?;
         let gyorstar = alap.0.join("gyorstar");
         fs::create_dir_all(&gyorstar)?;
-        let mut p = Proba::uj_beallitassal(680, Some(BeallitasIro::indit(gyorstar.clone())))?;
+        let mut p = Proba::uj_szerkesztovel(680, Some(BeallitasIro::indit(gyorstar.clone())))?;
         p.kezelo.gyorstar = Some(gyorstar.clone());
         p.kezelo.gyoker = gyoker.clone();
         let mappak = pr_scan::fa_beolvas_kizarasokkal(&gyoker, &[]);

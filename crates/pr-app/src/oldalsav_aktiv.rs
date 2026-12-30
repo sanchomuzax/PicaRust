@@ -11,7 +11,7 @@ use crate::racsmodell::Allapot;
 use crate::{AppWindow, MappaElem};
 use pr_scan::Valtozasok;
 use slint::{ComponentHandle, Model};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
@@ -291,6 +291,7 @@ impl OldalsavKezelo {
         allapot: &Rc<RefCell<Allapot>>,
         betoltes_kesz: bool,
     ) {
+        ugrast_ellenoriz(app);
         if let Some(ut) = self.utolso.oldalsav_gorgetendo.clone() {
             if self.modell.aktiv_ut() != Some(ut.as_str()) || aktiv_sorhoz_gorget_ellenorizve(app) {
                 self.utolso.oldalsav_gorgetendo = None;
@@ -430,18 +431,76 @@ pub(super) fn lista_frissit(
         lista.push(elem);
     }
 }
+/// Az oldalsáv legutóbbi ugrása, amelyet a következő ütemek ellenőriznek.
+#[derive(Clone, Copy)]
+struct Ugras {
+    aktiv: i32,
+    /// Az ugrás után beállt görgetés: ha a hasáb ennél messzebb jár, a felhasználó görgetett.
+    gorgetes: f32,
+    hatra: u8,
+}
+thread_local! {
+    static UGRAS: Cell<Option<Ugras>> = const { Cell::new(None) };
+}
+/// Ennyi ütem alatt a lista alja felépül.
+const UGRAS_ELLENORZESEI: u8 = 5;
+/// A hasáb az aktív mappa sorához görget, ha az nem látszik.
 pub(crate) fn aktiv_sorhoz_gorget(app: &AppWindow) {
+    let latszott = aktiv_sor_latszik(app);
     let _ = aktiv_sorhoz_gorget_ellenorizve(app);
+    let ugras = (!latszott).then(|| Ugras {
+        aktiv: app.get_aktiv_mappa(),
+        gorgetes: app.get_oldalsav_gorgetes(),
+        hatra: UGRAS_ELLENORZESEI,
+    });
+    UGRAS.with(|hely| hely.set(ugras));
+}
+/// A kirajzolás a fel nem épült listaaljnál egy sornál kevesebbel visszavághatja az ugrást: a
+/// következő néhány ütem ilyenkor a már felépült listán ugrik újra. Az első ütem a kirajzolás
+/// elé is eshet, ezért egy jó mérés nem elég. A felhasználó görgetése leállítja (#1112).
+fn ugrast_ellenoriz(app: &AppWindow) {
+    let Some(ugras) = UGRAS.with(Cell::take) else {
+        return;
+    };
+    let gorgetett = (app.get_oldalsav_gorgetes() - ugras.gorgetes).abs() >= OLDALSAV_SOR;
+    if gorgetett || app.get_aktiv_mappa() != ugras.aktiv || ugras.hatra == 0 {
+        return;
+    }
+    if !aktiv_sor_latszik(app) {
+        let _ = aktiv_sorhoz_gorget_ellenorizve(app);
+    }
+    let kovetkezo = Ugras {
+        gorgetes: app.get_oldalsav_gorgetes(),
+        hatra: ugras.hatra - 1,
+        ..ugras
+    };
+    UGRAS.with(|hely| hely.set(Some(kovetkezo)));
+}
+/// Az aktív mappa sora teljes magasságában látszik-e a hasábban, a lista végén üres sáv nélkül.
+fn aktiv_sor_latszik(app: &AppWindow) -> bool {
+    let Ok(index) = u16::try_from(app.get_aktiv_mappa()) else {
+        return true;
+    };
+    let (teteje, magassag) = (f32::from(index) * OLDALSAV_SOR, app.get_oldalsav_magassag());
+    let most = -app.get_oldalsav_gorgetes();
+    let legalul = (app.get_mappak().row_count() as f32 * OLDALSAV_SOR - magassag).max(0.0);
+    teteje >= most - 0.5 && teteje + OLDALSAV_SOR <= most + magassag + 0.5 && most <= legalul + 0.5
 }
 fn aktiv_sorhoz_gorget_ellenorizve(app: &AppWindow) -> bool {
     let Ok(index) = u16::try_from(app.get_aktiv_mappa()) else {
         return true;
     };
     let (teteje, magassag) = (f32::from(index) * OLDALSAV_SOR, app.get_oldalsav_magassag());
-    let most = -app.get_oldalsav_gorgetes();
+    let mut most = -app.get_oldalsav_gorgetes();
+    let sorok = app.get_mappak().row_count() as f32;
+    let legalul = (sorok * OLDALSAV_SOR - magassag).max(0.0);
+    // a lista rövidebb lett: előbb a görgetés álljon pontosan a végén, üres sáv nélkül, utána a
+    // célsor láthatósága dönt (#1112)
+    if most > legalul + 0.5 {
+        app.set_oldalsav_gorgetes(-legalul);
+        most = -app.get_oldalsav_gorgetes();
+    }
     if teteje < most || teteje + OLDALSAV_SOR > most + magassag {
-        let sorok = app.get_mappak().row_count() as f32;
-        let legalul = (sorok * OLDALSAV_SOR - magassag).max(0.0);
         // csak a látótér széléig mozdul, mint a PicasaPy `ensurePaneRowVisible`-je
         let szelig = if teteje < most {
             teteje
@@ -450,7 +509,9 @@ fn aktiv_sorhoz_gorget_ellenorizve(app: &AppWindow) -> bool {
         };
         let mut hely = szelig.clamp(0.0, legalul);
         // a Slint ListView a felépített sorokon túlra ugrásnál sorhatárra kerekít lefelé, és a
-        // célsor alja kilógna: nagy ugrásnál ezért a következő sorhatárra megyünk (#967)
+        // célsor alja kilógna: nagy ugrásnál ezért a következő sorhatárra megyünk (#967). A
+        // lista vége nem sorhatár: ott az ugrás rövid maradhat, és a következő ütem már a
+        // felépült listaaljjal áll a pontos végre (#1112).
         if hely - most > magassag {
             hely = ((hely / OLDALSAV_SOR).ceil() * OLDALSAV_SOR).min(legalul);
         }
