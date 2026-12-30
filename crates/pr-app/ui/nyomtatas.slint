@@ -1,0 +1,192 @@
+// A PicasaPy PrintDialog első szelete: fotóméret, példányszám,
+// előnézetlapozás, PDF-cél, illesztés és bezárás (#982).
+import { PicasaGomb } from "parbeszed-elemek.slint";
+import { Legordulo, RadioDoboz } from "importalas_elemek.slint";
+
+export global NyomtatasAllapot {
+    in-out property <bool> nyitva: false;
+    in property <bool> engedelyezett: false;
+    in-out property <int> fotok-db: 0;
+    in-out property <int> peldany: 1;
+    in-out property <int> meret-index: 4;
+    in-out property <bool> lapkitolto: true;
+    in-out property <int> elonezet-index: 0;
+    in-out property <int> lap-db: 0;
+    in property <image> elonezet;
+    in-out property <string> pdf-ut: "";
+    in-out property <bool> fut: false;
+    in-out property <string> hiba: "";
+    in-out property <bool> meretlista-nyitva: false;
+    out property <[string]> meretek: ["10 x 15 cm", "13 x 18 cm", "15 x 20 cm", "20 x 25 cm", "FullPage"];
+
+    callback nyitas-kerve();
+    callback pdf-tallozas-kerve();
+    callback nyomtatas-kerve();
+    callback allapot-valtozott();
+
+    public function bezar() {
+        self.meretlista-nyitva = false;
+        self.nyitva = false;
+    }
+
+    public function billentyu(szoveg: string) {
+        if (szoveg == Key.Escape) { self.bezar(); }
+    }
+}
+
+component NyomtatasMeretSor inherits Rectangle {
+    in property <string> felirat;
+    in property <bool> kivalasztva;
+    callback kattintva();
+    height: 20px;
+    background: terulet.has-hover ? #e4edf4 : #ffffff;
+    Text { x: 5px; y: 1px; height: parent.height; vertical-alignment: center; text: root.felirat; color: #1c1b19; font-size: 11px; }
+    terulet := TouchArea { clicked => { root.kattintva(); } }
+}
+
+export component NyomtatasParbeszed inherits Rectangle {
+    background: #eaeaea;
+    border-width: 1px;
+    border-color: #cdcdcd;
+
+    // A párbeszéd elfogja a mögötte lévő rács eseményeit.
+    TouchArea { }
+
+    Text {
+        x: 12px;
+        y: 16px;
+        height: 18px;
+        vertical-alignment: center;
+        text: "Nyomtatandó képek: " + NyomtatasAllapot.fotok-db + " (" + NyomtatasAllapot.lap-db + " lap)";
+        color: #1c1b19;
+        font-size: 12px;
+    }
+
+    Text { x: 12px; y: 148px; height: 18px; vertical-alignment: center; text: "Nyomatméret:"; color: #1c1b19; font-size: 12px; }
+    Legordulo {
+        x: 12px;
+        y: 164px;
+        width: parent.width - 24px;
+        felirat: NyomtatasAllapot.meretek[NyomtatasAllapot.meret-index];
+        kattintva(x, y, szel) => { NyomtatasAllapot.meretlista-nyitva = !NyomtatasAllapot.meretlista-nyitva; }
+    }
+
+    for meret[index] in NyomtatasAllapot.meretek: PicasaGomb {
+        x: 12px + index * ((root.width - 24px) / 5);
+        y: 186px;
+        width: (root.width - 24px) / 5 - 4px;
+        height: 29px;
+        felirat: meret;
+        engedelyezett: true;
+        kattintva => {
+            NyomtatasAllapot.meret-index = index;
+            NyomtatasAllapot.meretlista-nyitva = false;
+            NyomtatasAllapot.allapot-valtozott();
+        }
+    }
+
+    Text { x: 12px; y: 226px; height: 24px; vertical-alignment: center; text: "Példányok képenként:"; color: #1c1b19; font-size: 12px; }
+    PicasaGomb {
+        x: 146px; y: 227px; width: 26px; height: 22px; felirat: "−";
+        engedelyezett: NyomtatasAllapot.peldany > 1 && !NyomtatasAllapot.fut;
+        kattintva => { NyomtatasAllapot.peldany -= 1; NyomtatasAllapot.allapot-valtozott(); }
+    }
+    Text { x: 180px; y: 227px; width: 20px; height: 22px; vertical-alignment: center; horizontal-alignment: center; text: NyomtatasAllapot.peldany; color: #1c1b19; font-size: 12px; }
+    PicasaGomb {
+        x: 204px; y: 227px; width: 26px; height: 22px; felirat: "+";
+        engedelyezett: NyomtatasAllapot.peldany < 99 && !NyomtatasAllapot.fut;
+        kattintva => { NyomtatasAllapot.peldany += 1; NyomtatasAllapot.allapot-valtozott(); }
+    }
+
+    if NyomtatasAllapot.elonezet.width > 0: Rectangle {
+        x: 12px; y: 246px; width: 150px; height: 150px;
+        background: #ffffff;
+        border-width: 1px;
+        border-color: #c9c9c9;
+        Image {
+            x: 4px; y: 4px; width: parent.width - 8px; height: parent.height - 8px;
+            source: NyomtatasAllapot.elonezet;
+            image-fit: contain;
+        }
+    }
+    PicasaGomb {
+        x: 30px; y: 396px; width: 26px; height: 22px; felirat: "◀";
+        engedelyezett: NyomtatasAllapot.elonezet-index > 0 && !NyomtatasAllapot.fut;
+        kattintva => { NyomtatasAllapot.elonezet-index -= 1; NyomtatasAllapot.allapot-valtozott(); }
+    }
+    Text {
+        x: 66px; y: 396px; width: 42px; height: 22px; vertical-alignment: center; horizontal-alignment: center;
+        text: NyomtatasAllapot.lap-db > 0 ? (NyomtatasAllapot.elonezet-index + 1) + " / " + NyomtatasAllapot.lap-db : "0 / 0";
+        color: #1c1b19; font-size: 12px;
+    }
+    PicasaGomb {
+        x: 108px; y: 396px; width: 26px; height: 22px; felirat: "▶";
+        engedelyezett: NyomtatasAllapot.elonezet-index + 1 < NyomtatasAllapot.lap-db && !NyomtatasAllapot.fut;
+        kattintva => { NyomtatasAllapot.elonezet-index += 1; NyomtatasAllapot.allapot-valtozott(); }
+    }
+
+    Text { x: 12px; y: 516px; height: 18px; vertical-alignment: center; text: "Nyomtató:"; color: #1c1b19; font-size: 12px; }
+    Legordulo {
+        x: 12px; y: 531px; width: parent.width - 24px;
+        felirat: "Nyomtatás PDF-fájlba…";
+        engedelyezett: false;
+    }
+    Text { x: 12px; y: 598px; height: 18px; vertical-alignment: center; text: "A4 — 210 × 297 mm, álló"; color: #777777; font-size: 12px; }
+    Text {
+        x: 12px; y: 633px; width: parent.width - 110px; height: 25px; vertical-alignment: center; overflow: elide;
+        text: NyomtatasAllapot.pdf-ut == "" ? "(nincs kiválasztva)" : NyomtatasAllapot.pdf-ut;
+        color: #777777; font-size: 12px;
+    }
+    PicasaGomb {
+        x: parent.width - 82px; y: 618px; width: 70px; height: 29px;
+        felirat: "Tallózás…";
+        engedelyezett: !NyomtatasAllapot.fut;
+        kattintva => { NyomtatasAllapot.pdf-tallozas-kerve(); }
+    }
+
+    Text { x: 12px; y: 667px; height: 18px; vertical-alignment: center; text: "Illesztés a laphoz:"; color: #1c1b19; font-size: 12px; }
+    RadioDoboz {
+        x: 6px; y: 687px; felirat: "A teljes kép";
+        kivalasztva: !NyomtatasAllapot.lapkitolto;
+        kattintva => { NyomtatasAllapot.lapkitolto = false; NyomtatasAllapot.allapot-valtozott(); }
+    }
+    RadioDoboz {
+        x: 132px; y: 687px; felirat: "Lapkitöltés (vágással)";
+        kivalasztva: NyomtatasAllapot.lapkitolto;
+        kattintva => { NyomtatasAllapot.lapkitolto = true; NyomtatasAllapot.allapot-valtozott(); }
+    }
+
+    if NyomtatasAllapot.hiba != "": Text {
+        x: 12px; y: 710px; width: parent.width - 24px; height: 28px;
+        text: NyomtatasAllapot.hiba; color: #d84036; font-size: 12px; wrap: word-wrap;
+    }
+
+    PicasaGomb {
+        x: parent.width - 152px; y: parent.height - 42px; width: 72px; height: 29px;
+        felirat: "Nyomtatás";
+        zold: true;
+        engedelyezett: NyomtatasAllapot.pdf-ut != "" && NyomtatasAllapot.fotok-db > 0 && !NyomtatasAllapot.fut;
+        kattintva => { NyomtatasAllapot.nyomtatas-kerve(); }
+    }
+    PicasaGomb {
+        x: parent.width - 72px; y: parent.height - 42px; width: 60px; height: 29px;
+        felirat: "Bezárás";
+        kattintva => { NyomtatasAllapot.bezar(); }
+    }
+
+    if NyomtatasAllapot.meretlista-nyitva: Rectangle {
+        x: 12px; y: 181px; width: parent.width - 24px; height: 102px;
+        border-width: 1px; border-color: #b7b7b7; background: #ffffff;
+        TouchArea { }
+        for meret[index] in NyomtatasAllapot.meretek: NyomtatasMeretSor {
+            x: 1px; y: 1px + index * 20px; width: parent.width - 2px;
+            felirat: meret;
+            kivalasztva: index == NyomtatasAllapot.meret-index;
+            kattintva => {
+                NyomtatasAllapot.meret-index = index;
+                NyomtatasAllapot.meretlista-nyitva = false;
+                NyomtatasAllapot.allapot-valtozott();
+            }
+        }
+    }
+}

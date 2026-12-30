@@ -23,6 +23,8 @@ mod idorend;
 mod mappakezelo;
 #[path = "menusor_modell_tesztek.rs"]
 mod modell;
+#[path = "menusor_nyomtatas_982_tesztek.rs"]
+mod nyomtatas_982;
 #[path = "menusor_probapad_tesztek.rs"]
 mod probapad;
 #[path = "rejtett_kepek_felulet_tesztek.rs"]

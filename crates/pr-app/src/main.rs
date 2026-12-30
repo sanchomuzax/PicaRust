@@ -10,6 +10,8 @@ mod beallitas_ertekek;
 mod beallitas_nyelv;
 mod beallitas_tar;
 mod beallitasok_felulet;
+mod nyomtatas;
+mod nyomtatas_felulet;
 mod poszter;
 mod poszter_felulet;
 mod poszter_papir;
@@ -228,7 +230,7 @@ use felulet_generalt::{
     HibasavAllapot, HisztogramAllapot, HuzasAllapot, IdobelyegAllapot, IdorendAllapot, IdorendPont,
     KameraInfoSor, KepalairasAllapot, MappaElem, MappakezeloFigyelt, MappakezeloSor, MentesAllapot,
     MentesiCella, MenuAllapot, MenuCim, MenuPanel, MenuTetel, NaptarNap, NezetMenuAllapot,
-    NezoFilmszalagCella, PicasaMappaAjanlat, PoszterAllapot, RetouchAllapot, Sor,
+    NezoFilmszalagCella, NyomtatasAllapot, PicasaMappaAjanlat, PoszterAllapot, RetouchAllapot, Sor,
     SzerkesztoAllapot, SzovegAllapot, SzovegBlokkAdat, SzovegMenuAllapot, SzovegRenderEredmeny,
     TarsitasAllapot, TulajdonsagAllapot, TulajdonsagSor, UjMappaAllapot, VagasAllapot,
     VagasJavaslat, VorosszemAllapot, VorosszemRegio,

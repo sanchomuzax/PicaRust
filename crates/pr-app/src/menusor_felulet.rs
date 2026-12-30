@@ -120,6 +120,8 @@ pub enum Parancs {
     Effektus(&'static str),
     /// Létrehozás > Poszter készítése… (#929): rácsból; nézőben szürke, mint a PicasaPy-ban.
     Poszter,
+    /// Fájl > Nyomtatás és Ctrl+P: a kijelölt képek PDF-nyomtatási ablaka (#982).
+    Nyomtatas,
     /// A mappa áthelyezése (#937); igaz, ha a mappasor vagy a mappafa helyi menüjéből.
     MappaAthelyezes(bool),
     /// Mappa rendezése (#935): a mód és igaz értékkel a jobb kattintott mappa.
@@ -202,6 +204,7 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
         "menuFileRevert" | "contextMenuRevert" | "viewerMenuRevert" => Some(Parancs::Visszaallitas),
         "menuFileSaveAs" => Some(Parancs::MentesMasolat(true)),
         "menuFileSaveCopy" => Some(Parancs::MentesMasolat(false)),
+        "menuFilePrint" => Some(Parancs::Nyomtatas),
         "menuFileRename" | "menuBatchRename" => Some(Parancs::Atnevezes),
         "menuEditCopyEffects" => Some(Parancs::Effektus("menuEditCopyEffects")),
         "menuEditPasteEffects" => Some(Parancs::Effektus("menuEditPasteEffects")),
@@ -356,6 +359,15 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
         Parancs::Mentes => allapot.van_mentendo,
         Parancs::Visszaallitas => allapot.van_visszaallithato,
         Parancs::Poszter if allapot.nezo_nyitva => false,
+        // A PicasaPy `hasPhotoSelection` kapuja; nézőben a látott fotó a cél.
+        Parancs::Nyomtatas => {
+            !allapot.diavetites_fut
+                && if allapot.nezo_nyitva {
+                    allapot.nezo_van_celkep
+                } else {
+                    allapot.van_foto_kijeloles
+                }
+        }
         // nézőben a látott kép a cél vagy a forrás, kijelölés nélkül is; diavetítés alatt tiltott
         Parancs::Atnevezes | Parancs::Exportalas | Parancs::Poszter => {
             !allapot.diavetites_fut && (allapot.nezo_nyitva || allapot.van_kijeloles)
@@ -538,6 +550,9 @@ pub(crate) fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
             allapot.invoke_nyitas_kerve();
         }
         Parancs::Poszter => app.global::<crate::PoszterAllapot>().invoke_nyitas_kerve(),
+        Parancs::Nyomtatas => app
+            .global::<crate::NyomtatasAllapot>()
+            .invoke_nyitas_kerve(),
         Parancs::Mappanezet(azonosito) => app.invoke_nezet_menu_valasztva(azonosito.into()),
         Parancs::LegutobbiValtoztatasok => {
             app.invoke_nezet_menu_valasztva("menuFolderSortByChanged".into())
