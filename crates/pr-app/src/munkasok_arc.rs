@@ -10,7 +10,7 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant, SystemTime};
 
-use pr_faces::{arc::Detektor, arcnaplo};
+use pr_faces::{arc::ArcVizsgalatiHiba, arc::Detektor, arcnaplo};
 use pr_ini::IniDocument;
 use pr_scan::fajltipusok::Fajta;
 
@@ -26,8 +26,8 @@ const MELLOZOTT_ARC: &str = "ffffffffffffffff";
 /// Ennyi időnként néz a várakozó szál új kézi keresés után.
 const KERES_UTEM: Duration = Duration::from_millis(200);
 
-/// Egy kép arcainak száma, vagy a vizsgálat hibája.
-pub(crate) type Vizsgalo = Box<dyn FnMut(&Path) -> Result<usize, String>>;
+/// A kép arcainak száma, dekódolhatatlanság vagy detektorhiba.
+pub(crate) type Vizsgalo = Box<dyn FnMut(&Path) -> Result<Option<usize>, String>>;
 
 /// Az állapotsor számlálója és a felület meg az arckereső szál közös sora.
 #[derive(Default)]
@@ -235,7 +235,15 @@ fn betolt_naplozva(modell: &Path) -> Result<Vizsgalo, String> {
     match Detektor::betolt(modell) {
         Ok(mut detektor) => {
             naplo("arckereses: YuNet (ONNX Runtime, 1 szal)");
-            Ok(Box::new(move |kep: &Path| detektor.arcok_szama(kep)))
+            Ok(Box::new(move |kep: &Path| {
+                detektor.arcok_szama_reszletezve(kep).map_or_else(
+                    |hiba| match hiba {
+                        ArcVizsgalatiHiba::Dekodolas(_) => Ok(None),
+                        ArcVizsgalatiHiba::Detektalas(hiba) => Err(hiba),
+                    },
+                    |arcok| Ok(Some(arcok)),
+                )
+            }))
         }
         Err(hiba) => {
             naplo(&format!("arckereses kikapcsolva: {hiba}"));
@@ -347,8 +355,7 @@ impl Arckereso {
             return;
         }
         self.betoltes_ha_kell();
-        let megvizsgalt = matches!(self.vizsgalo, Some(Ok(_)));
-        self.vizsgal(&foto);
+        let megvizsgalt = self.vizsgal(&foto);
         if let Some(kesz) = self.szamlalo.elkeszult(kulcs, megvizsgalt) {
             naplo(&format!(
                 "arckereses utolerte: {kesz} kep, {} arc, {:.1} s ota",
@@ -358,21 +365,26 @@ impl Arckereso {
         }
     }
 
-    /// A kép vizsgálata; a sikeres eredmény az arcnaplóba kerül.
-    fn vizsgal(&mut self, foto: &Foto) {
+    /// A kép vizsgálata; a dekódolási hiba kész, a detektorhiba újrapróbálható.
+    fn vizsgal(&mut self, foto: &Foto) -> bool {
         let Some(Ok(vizsgalo)) = self.vizsgalo.as_mut() else {
-            return;
+            return false;
         };
         match vizsgalo(&foto.ut) {
-            Ok(n) => {
+            Ok(Some(n)) => {
                 self.arcok += n;
                 if let Err(e) =
                     arcnaplo::hozzafuz(&self.naploja, &foto.ut, foto.meret, foto.mtime_ns, n)
                 {
                     naplo(&format!("arcnaplo-hiba: {e}"));
                 }
+                true
             }
-            Err(e) => naplo(&format!("arckeresesi hiba: {e}")),
+            Ok(None) => true,
+            Err(e) => {
+                naplo(&format!("arckeresési hiba: {e}"));
+                false
+            }
         }
     }
 }

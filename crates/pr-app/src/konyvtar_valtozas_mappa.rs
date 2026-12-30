@@ -107,9 +107,11 @@ impl Kezelo {
 
     /// Az adott mappa még nem vizsgált képei új kézi arckeresést kapnak. A további kihagyásokról
     /// (videó, kizárt mappa, azonosított arc) az arckereső szál dönt, mert lemezt olvas hozzájuk.
+    /// A menükérés szándékosan megőrzi az induló háttérsort, míg a PicasaPy ezt a következő
+    /// szinkronig eldobja.
     fn mappa_nevcimke_keresese(&self, ut: &Path) {
         let fotok = self
-            .teljes_konyvtar()
+            .sorban_allokkal(self.teljes_konyvtar())
             .into_iter()
             .filter(|mappa| mappa.ut.as_path() == ut)
             .flat_map(|mappa| mappa.fotok)

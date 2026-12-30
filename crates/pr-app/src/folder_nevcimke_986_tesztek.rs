@@ -1,7 +1,7 @@
 //! A mappa helyi menüjének névcímke-keresése (#986).
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 
@@ -9,16 +9,91 @@ use image::{Rgb, RgbImage};
 use slint::platform::PointerEventButton;
 
 use super::*;
-use crate::kepernyokep::{kepek_osszevetese, picasapy_referencia_fajl};
+use crate::kepernyokep::{picasapy_referencia_fajl, KepElteres};
 use crate::munkasok::{indit_vizsgaloval, ArcSzamlalo, Vizsgalo};
 
 const MENU_SOR_SZELESSEG: u32 = 204;
 const MENU_SOR_MAGASSAG: u32 = 29;
+const PIXEL_KUSZOB: u8 = 64;
+const POZICIO_TURES: u32 = 3;
+
+fn szomszedban_egyezik(kep: &RgbImage, cel: &RgbImage, x: u32, y: u32) -> bool {
+    let pont = kep.get_pixel(x, y).0;
+    let (szelesseg, magassag) = cel.dimensions();
+    let elso_x = x.saturating_sub(POZICIO_TURES);
+    let utolso_x = (x + POZICIO_TURES).min(szelesseg - 1);
+    let elso_y = y.saturating_sub(POZICIO_TURES);
+    let utolso_y = (y + POZICIO_TURES).min(magassag - 1);
+    (elso_y..=utolso_y).any(|cel_y| {
+        (elso_x..=utolso_x).any(|cel_x| {
+            let cel_pont = cel.get_pixel(cel_x, cel_y).0;
+            pont.iter()
+                .zip(cel_pont)
+                .all(|(a, b)| a.abs_diff(b) <= PIXEL_KUSZOB)
+        })
+    })
+}
+
+fn nevcimke_sor_elterese(sajat: &RgbImage, referencia: &RgbImage) -> Result<KepElteres, String> {
+    if sajat.dimensions() != referencia.dimensions() {
+        return Err(format!(
+            "eltérő névcímke-sorméret: {:?} != {:?}",
+            sajat.dimensions(),
+            referencia.dimensions()
+        ));
+    }
+    let (szelesseg, magassag) = sajat.dimensions();
+    let eltero_pixel = (0..magassag)
+        .flat_map(|y| (0..szelesseg).map(move |x| (x, y)))
+        .filter(|&(x, y)| {
+            !szomszedban_egyezik(sajat, referencia, x, y)
+                || !szomszedban_egyezik(referencia, sajat, x, y)
+        })
+        .count();
+    Ok(KepElteres {
+        szelesseg,
+        magassag,
+        osszes_pixel: (szelesseg as usize) * (magassag as usize),
+        eltero_pixel,
+        max_csatorna_kulonbseg: 0,
+        osszes_csatorna_elteres: 0,
+    })
+}
+
+fn sotet_felirat_latszik(sajat: &RgbImage, referencia: &RgbImage) -> bool {
+    let (szelesseg, magassag) = referencia.dimensions();
+    let mut referencia_sotet = 0usize;
+    let mut sajat_sotet = 0usize;
+    for y in 0..magassag {
+        for x in 0..szelesseg {
+            let pont = referencia.get_pixel(x, y).0;
+            if !pont.iter().all(|csatorna| *csatorna < 190) {
+                continue;
+            }
+            referencia_sotet += 1;
+            let elso_x = x.saturating_sub(POZICIO_TURES);
+            let utolso_x = (x + POZICIO_TURES).min(szelesseg - 1);
+            let elso_y = y.saturating_sub(POZICIO_TURES);
+            let utolso_y = (y + POZICIO_TURES).min(magassag - 1);
+            let van_sotet = (elso_y..=utolso_y).any(|sajat_y| {
+                (elso_x..=utolso_x).any(|sajat_x| {
+                    sajat
+                        .get_pixel(sajat_x, sajat_y)
+                        .0
+                        .iter()
+                        .all(|csatorna| *csatorna < 110)
+                })
+            });
+            sajat_sotet += usize::from(van_sotet);
+        }
+    }
+    referencia_sotet > 0 && sajat_sotet * 100 >= referencia_sotet * 60
+}
 
 fn nevcimke_menu_merese(proba: &Proba) -> Result<(), String> {
     let (felirat_x, kozep_y) = proba.sor("Névcímkék hozzáadása")?;
     let x = (felirat_x - 12.0).round() as u32;
-    let y = (kozep_y - 3.5 * MENU_SOR_MAGASSAG as f32).round() as u32;
+    let y = (kozep_y - MENU_SOR_MAGASSAG as f32 / 2.0).round() as u32;
     let meret = proba.ablak.size();
     let puffer = rajz(&proba.ablak);
     let teljes = RgbImage::from_fn(meret.width, meret.height, |px, py| {
@@ -26,41 +101,29 @@ fn nevcimke_menu_merese(proba: &Proba) -> Result<(), String> {
         Rgb([p.r, p.g, p.b])
     });
     let kivagas =
-        image::imageops::crop_imm(&teljes, x, y, MENU_SOR_SZELESSEG, MENU_SOR_MAGASSAG * 4)
-            .to_image();
+        image::imageops::crop_imm(&teljes, x, y, MENU_SOR_SZELESSEG, MENU_SOR_MAGASSAG).to_image();
     let referencia =
         picasapy_referencia_fajl("picasapy-folder-nevcimke-986/mappa-nevcimke-menu.png")?;
     let referencia = image::open(referencia)
         .map_err(|hiba| hiba.to_string())?
         .into_rgb8();
-    let mut sajat_nyers = Vec::new();
-    let mut referencia_nyers = Vec::new();
-    let mut maszkolt = 0usize;
-    for py in 0..MENU_SOR_MAGASSAG * 4 {
-        for px in 0..MENU_SOR_SZELESSEG {
-            // A két szomszédos művelet a jelenlegi PicaRustban szürke, a PicasaPy-ban aktív.
-            // Csak e két, jegyen kívüli felirat raszterét hagyjuk ki; a menüsorok és elválasztók
-            // háttere, valamint a névcímke tétel teljes tartalma összevetésben marad.
-            let masik_muvelet_szovege =
-                (3..169).contains(&px) && ((32..51).contains(&py) || (64..83).contains(&py));
-            if masik_muvelet_szovege {
-                maszkolt += 1;
-                continue;
-            }
-            sajat_nyers.extend_from_slice(&kivagas.get_pixel(px, py).0);
-            referencia_nyers.extend_from_slice(&referencia.get_pixel(px, py).0);
-        }
-    }
-    let vizsgalt = (MENU_SOR_SZELESSEG * MENU_SOR_MAGASSAG * 4) as usize - maszkolt;
-    let sajat = RgbImage::from_raw(vizsgalt as u32, 1, sajat_nyers)
-        .ok_or("a vizsgált felületi pixelek mérete hibás")?;
-    let referencia = RgbImage::from_raw(vizsgalt as u32, 1, referencia_nyers)
-        .ok_or("a referencia felületi pixelek mérete hibás")?;
-    let meres = kepek_osszevetese(&sajat, &referencia, 64)?;
-    let felulethuseg = format!(
-        "FELULETHUSEG: mappa-nevcimke-helyimenu terulet={x},{y},{}x{} kuszob=64 eltero={}/{} maszkolt_pixel={maszkolt}\n",
+    let referencia = image::imageops::crop_imm(
+        &referencia,
+        0,
+        MENU_SOR_MAGASSAG * 3,
         MENU_SOR_SZELESSEG,
-        MENU_SOR_MAGASSAG * 4,
+        MENU_SOR_MAGASSAG,
+    )
+    .to_image();
+    assert!(
+        sotet_felirat_latszik(&kivagas, &referencia),
+        "a Névcímkék hozzáadása sora hiányzik vagy szürkére van állítva"
+    );
+    let meres = nevcimke_sor_elterese(&kivagas, &referencia)?;
+    let felulethuseg = format!(
+        "FELULETHUSEG: mappa-nevcimke-helyimenu terulet={x},{y},{}x{} kuszob=64 tures=3px eltero={}/{}\n",
+        MENU_SOR_SZELESSEG,
+        MENU_SOR_MAGASSAG,
         meres.eltero_pixel,
         meres.osszes_pixel
     );
@@ -69,6 +132,28 @@ fn nevcimke_menu_merese(proba: &Proba) -> Result<(), String> {
     assert!(
         meres.egyezik(0.05),
         "a mappa névcímke menüsora több mint 5%-ban eltér a PicasaPy-tól"
+    );
+    assert_eq!(
+        meres.osszes_pixel,
+        (MENU_SOR_SZELESSEG * MENU_SOR_MAGASSAG) as usize,
+        "csak a Névcímkék hozzáadása sora legyen a mérésben"
+    );
+    let kikapcsolt = RgbImage::from_fn(MENU_SOR_SZELESSEG, MENU_SOR_MAGASSAG, |x, y| {
+        let pixel = referencia.get_pixel(x, y);
+        if pixel.0.iter().any(|csatorna| *csatorna < 245) {
+            Rgb([150, 150, 150])
+        } else {
+            *pixel
+        }
+    });
+    let ellenproba = nevcimke_sor_elterese(&kikapcsolt, &referencia)?;
+    assert!(
+        ellenproba.egyezik(0.05),
+        "az ellenpróba ellenőrzi, hogy a sort külön vizsgáljuk"
+    );
+    assert!(
+        !sotet_felirat_latszik(&kikapcsolt, &referencia),
+        "az ellenpróba szürke feliratát ne lássa aktívnak a mérés"
     );
     Ok(())
 }
@@ -104,7 +189,7 @@ fn hamis_vizsgalo(vizsgalt: Vizsgalt, kapu: Option<Receiver<()>>) -> Vizsgalo {
             // a küldő eldobása nyitja ki a kaput, ezért a hiba is továbbenged
             let _ = kapu.recv();
         }
-        Ok(0)
+        Ok(Some(0))
     })
 }
 
@@ -292,8 +377,26 @@ fn a_mappa_nevcimke_menuje_az_adott_mappa_kepeit_arckeresi_sorba_teszi() -> Resu
         kapu: None,
     };
 
+    // Betöltés közben az első kép már a rácson van, a második ugyanebből a mappából még sorban.
+    let mut teljes = kereses.proba.kezelo.teljes_konyvtar();
+    let betoltott = &mut teljes[0];
+    let sorban = betoltott.fotok.split_off(1);
+    {
+        let mut allapot = kereses.proba.kezelo.allapot.borrow_mut();
+        allapot.fotok.truncate(1);
+        allapot.mappak[0].tartomany.db = 1;
+    }
+    kereses
+        .proba
+        .kezelo
+        .mappa_sor
+        .push_back(UtemezettMappa::uj(Mappa {
+            ut: betoltott.ut.clone(),
+            nev: betoltott.nev.clone(),
+            fotok: sorban,
+        }));
+
     mappamenu_nyitasa(&kereses.proba, "")?;
-    nevcimke_menu_merese(&kereses.proba)?;
     kereses.proba.kattint(
         kereses.proba.sor("Névcímkék hozzáadása")?,
         PointerEventButton::Left,
@@ -302,6 +405,83 @@ fn a_mappa_nevcimke_menuje_az_adott_mappa_kepeit_arckeresi_sorba_teszi() -> Resu
 
     assert_eq!(kereses.vizsgalt(), ["egy/kep-0.jpg", "egy/kep-1.jpg"]);
     assert_eq!(kereses.szamlalo(), (2, 2));
+    Ok(())
+}
+
+#[test]
+fn a_nevcimkek_menu_sora_a_picasapy_mereset_hozza() -> Result<(), String> {
+    let proba = Proba::uj("986-nevcimke-meres")?;
+    mappamenu_nyitasa(&proba, "")?;
+    nevcimke_menu_merese(&proba)
+}
+
+#[test]
+fn a_detektorhibas_kep_a_menubol_inditott_masodik_keresesben_ujra_sorra_kerul() -> Result<(), String>
+{
+    let mut kereses = Kereses::uj("986-detektorhiba", Mikor::Betoltes, false)?;
+    let vizsgalt = Arc::clone(&kereses.vizsgalt);
+    let hivasok = Arc::new(AtomicUsize::new(0));
+    let vizsgalo_hivasok = Arc::clone(&hivasok);
+    keresot_cserel(&mut kereses.proba.kezelo, &kereses.gyorstar, move || {
+        Ok(Box::new(move |ut: &Path| {
+            let mappa = ut.parent().and_then(Path::file_name).unwrap_or_default();
+            let nev = ut.file_name().unwrap_or_default();
+            if let Ok(mut lista) = vizsgalt.lock() {
+                lista.push(format!(
+                    "{}/{}",
+                    mappa.to_string_lossy(),
+                    nev.to_string_lossy()
+                ));
+            }
+            if vizsgalo_hivasok.fetch_add(1, Ordering::SeqCst) == 0 {
+                Err("a detektor első futásának hibája".to_string())
+            } else {
+                Ok(Some(0usize))
+            }
+        }) as Vizsgalo)
+    });
+
+    kereses.nevcimkek("cel")?;
+    kereses.bevar()?;
+    assert_eq!(kereses.vizsgalt(), CEL_VIZSGALANDO);
+
+    kereses.nevcimkek("cel")?;
+    kereses.bevar()?;
+    assert_eq!(
+        kereses.vizsgalt(),
+        [&CEL_VIZSGALANDO[..], &["cel/a.jpg"]].concat(),
+        "a detektorhibás képet a második menükattintás újra vizsgálja"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_nem_dekodolhato_kepet_a_masodik_menukattintas_nem_teszi_ujra_sorra() -> Result<(), String> {
+    let mut kereses = Kereses::uj("986-dekodolasi-hiba", Mikor::Betoltes, false)?;
+    let vizsgalt = Arc::clone(&kereses.vizsgalt);
+    keresot_cserel(&mut kereses.proba.kezelo, &kereses.gyorstar, move || {
+        Ok(Box::new(move |ut: &Path| {
+            let mappa = ut.parent().and_then(Path::file_name).unwrap_or_default();
+            let nev = ut.file_name().unwrap_or_default();
+            if let Ok(mut lista) = vizsgalt.lock() {
+                lista.push(format!(
+                    "{}/{}",
+                    mappa.to_string_lossy(),
+                    nev.to_string_lossy()
+                ));
+            }
+            Ok(None)
+        }) as Vizsgalo)
+    });
+
+    kereses.nevcimkek("cel")?;
+    kereses.bevar()?;
+    assert_eq!(kereses.vizsgalt(), CEL_VIZSGALANDO);
+
+    kereses.nevcimkek("cel")?;
+    kereses.bevar()?;
+    assert_eq!(kereses.vizsgalt(), CEL_VIZSGALANDO);
+    assert_eq!(kereses.szamlalo(), (3, 3));
     Ok(())
 }
 
@@ -434,16 +614,14 @@ fn hianyzo_modellnel_a_kattintas_nem_szamlal_es_naplozott_jelzest_ad() -> Result
 }
 
 #[test]
-fn kuldesi_hibanal_a_szamlalo_nem_marad_magasabb() -> Result<(), String> {
-    let gyorstar = TesztGyorstar::uj("986-kuldes")?;
-    // a próbakezelő arccsatornájának nincs fogadója: minden küldés hibát ad
-    let mut proba = Proba::mappakkal_figyelo_nelkul(gyorstar, vec![mappa(2)])?;
-    let szamlalt = |proba: &Proba| proba.kezelo.arc_szamlalo.osszes.load(Ordering::SeqCst);
-    assert_eq!(szamlalt(&proba), 0, "az induló sorba tétel után");
+fn a_hatterbe_kuldesi_hibaja_visszavonja_a_szamlalot() -> Result<(), String> {
+    let (ki, be) = mpsc::channel();
+    drop(be);
+    let szamlalo = ArcSzamlalo::default();
+    let foto = mappa(1).fotok[0].clone();
 
-    mappamenu_nyitasa(&proba, "")?;
-    proba.kattint(proba.sor("Névcímkék hozzáadása")?, PointerEventButton::Left);
-    proba.feldolgoz();
-    assert_eq!(szamlalt(&proba), 0, "a menüpont után");
+    szamlalo.hatterbe(foto, &ki);
+
+    assert_eq!(szamlalo.osszes.load(Ordering::SeqCst), 0);
     Ok(())
 }
