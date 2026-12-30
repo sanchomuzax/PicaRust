@@ -220,9 +220,11 @@ fn mestergorbe(dot_contrast: f64) -> [u8; 256] {
             index as f64,
             |ertek| ertek * ertek * ertek,
         ).clamp(0.0, 255.0);
-        (ertek + 0.5).floor() as u8
+        gorbe_bajt(ertek)
     })
 }
+
+fn gorbe_bajt(ertek: f64) -> u8 { (ertek.clamp(0.0, 255.0) + 0.5).floor() as u8 }
 
 fn kuszobgorbe() -> [f32; 256] {
     let pontok = [(0.0, 0.0), (150.0, 0.0), (160.0, 255.0), (255.0, 255.0)];
@@ -769,5 +771,29 @@ mod tesztek {
         assert_eq!(legnagyobb_ugras, 28);
         assert!(sor[..13].windows(2).all(|par| par[0] <= par[1]));
         assert!(sor[12..].windows(2).all(|par| par[0] >= par[1]));
+    }
+
+    // Elvárt érték forrása: a PicasaPy test_comicize_maradek_3878.py
+    // próbája és PicasaPy futtatás: a pontos fél érték felfelé kerekül, a
+    // maszk belső területén minden érték pozitív, kívül minden érték nulla.
+    #[test]
+    fn comicize_mestergorbe_fel_ertek_es_maszk_teruletek_a_picasapy_szerint() {
+        for (be, vart) in [(10.5, 11), (11.5, 12), (12.5, 13), (10.4, 10), (10.6, 11)] {
+            assert_eq!(super::gorbe_bajt(be), vart, "érték: {be}");
+        }
+        let maszk = super::native_dot_mask(640, 960, 15, 0.0);
+        assert_eq!(super::native_racs_eredet(640, 15, 0.0), -2);
+        let (mut belso, mut kulso) = (0_usize, 0_usize);
+        for y in 0..640_isize {
+            for x in 0..960_isize {
+                let lx = x.rem_euclid(15) as f64 - 7.5;
+                let ly = (y + 2).rem_euclid(15) as f64 - 7.5;
+                let rampa = (lx * lx + ly * ly).sqrt() / 7.5 / 0.8;
+                let ertek = maszk[y as usize * 960 + x as usize];
+                if rampa < 0.95 { belso += 1; assert!(ertek > 0, "belső pont: {x}, {y}"); }
+                if rampa >= 1.0 { kulso += 1; assert_eq!(ertek, 0, "külső pont: {x}, {y}"); }
+            }
+        }
+        assert_eq!((belso, kulso), (263_680, 306_944));
     }
 }
