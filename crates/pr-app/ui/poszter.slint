@@ -377,7 +377,7 @@ component PoszterEredmeny inherits Rectangle {
             x: 6px;
             y: 35px;
             width: 360px;
-            height: parent.height - 73px;
+            height: max(0px, parent.height - 73px);
             clip: true;
 
             Flickable {
