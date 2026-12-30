@@ -471,9 +471,8 @@ fn aktiv_sorhoz_gorget_ellenorizve(app: &AppWindow) -> bool {
     let mut most = -app.get_oldalsav_gorgetes();
     let sorok = app.get_mappak().row_count() as f32;
     let legalul = (sorok * OLDALSAV_SOR - magassag).max(0.0);
-    // a korábbi ugrás a lista vége alá ment, hogy az utolsó sor alja látszódjon, vagy a lista
-    // azóta rövidebb lett: előbb a görgetés álljon pontosan a lista végén, üres sáv nélkül,
-    // utána a célsor láthatósága dönt, nem a vágás sikere (#1112)
+    // a lista rövidebb lett: előbb a görgetés álljon pontosan a végén, üres sáv nélkül, utána a
+    // célsor láthatósága dönt (#1112)
     if most > legalul + 0.5 {
         app.set_oldalsav_gorgetes(-legalul);
         most = -app.get_oldalsav_gorgetes();
@@ -487,22 +486,15 @@ fn aktiv_sorhoz_gorget_ellenorizve(app: &AppWindow) -> bool {
         };
         let mut hely = szelig.clamp(0.0, legalul);
         // a Slint ListView a felépített sorokon túlra ugrásnál sorhatárra kerekít lefelé, és a
-        // célsor alja kilógna: nagy ugrásnál ezért a következő sorhatárra megyünk (#967). Az
-        // utolsó sornál ez a lista vége alá is mehet kevesebb mint egy sorral, különben az ugrás
-        // a maradék miatt rövid marad, és az utolsó sor alja nem látszik (#1112).
+        // célsor alja kilógna: nagy ugrásnál ezért a következő sorhatárra megyünk (#967). A
+        // lista vége nem sorhatár: ott az ugrás rövid maradhat, és a következő ütem már a
+        // felépült listaaljjal áll a pontos végre (#1112).
         if hely - most > magassag {
-            hely = (hely / OLDALSAV_SOR).ceil() * OLDALSAV_SOR;
+            hely = ((hely / OLDALSAV_SOR).ceil() * OLDALSAV_SOR).min(legalul);
         }
         let cel = -hely;
         app.set_oldalsav_gorgetes(cel);
-        let kapott = app.get_oldalsav_gorgetes();
-        if hely > legalul && kapott < -legalul - 0.5 {
-            // az utolsó sor alja látszik, de üres sáv maradt alatta: a következő ütemben,
-            // felépült listaaljjal a pontos vég következik
-            return false;
-        }
-        return (kapott - cel).abs() <= 0.5
-            || (hely > legalul && kapott <= -legalul + 0.5 && kapott >= cel - 0.5);
+        return (app.get_oldalsav_gorgetes() - cel).abs() <= 0.5;
     }
     true
 }

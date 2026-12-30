@@ -639,7 +639,9 @@ fn a_rejtett_mappa_a_datum_mentes_es_az_idobelyeg_utan_is_a_helyen_all() -> Resu
         .kezelo
         .varj_indulora(&proba.app, Duration::from_secs(20))?;
     proba.kezelo.figyelot_indito_mappak = None;
-    utemben_varj(&mut proba, &["c_kozep", "b_valt", "a_regi"])?;
+    // a rács állapota a rejtett mappát is tartja a dátuma szerinti helyén, a hasáb még nem mutatja
+    utemben_varj(&mut proba, &["c_kozep", "d_rejtett", "b_valt", "a_regi"])?;
+    assert_eq!(proba.hasab_sorrend(), ["c_kozep", "b_valt", "a_regi"]);
     proba
         .app
         .invoke_nezet_menu_valasztva("menuViewHidden".into());
