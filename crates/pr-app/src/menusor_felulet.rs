@@ -76,7 +76,6 @@ pub enum Parancs {
     FajlVagolap(&'static str), // fájl-vágólap, szövegréteg vagy teljes útvonal
     /// A Picasa keresőszín-menüpontjának szűrője.
     SzinKereses(&'static str),
-    /// Keresés a lemezen (Ctrl+Enter): a kijelölt képek vagy egy mappa a fájlkezelőben.
     LemezenKereses(Cel),
     /// A szövegmező jobb gombos menüjének egy tétele (#516).
     SzovegMenu(SzovegParancs),
@@ -196,7 +195,6 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
         "menuFileExit" => Some(Parancs::Kilepes),
         "menuFileMoveToNewFolder" => Some(Parancs::UjMappaba(false)),
         "menuFileNewAlbum" => Some(Parancs::UjAlbum),
-        // a kép menüjéből az album a kijelölt (nézőben a látott) képekkel jön létre (#990)
         "contextMenuNewAlbum" | "viewerMenuNewAlbum" => Some(Parancs::Talca(azonosito.to_owned())),
         "menuFileSave" => Some(Parancs::Mentes),
         "menuFileRevert" | "contextMenuRevert" | "viewerMenuRevert" => Some(Parancs::Visszaallitas),
@@ -211,7 +209,6 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
         "propertiesMenuAdjustTimestamp" => Some(Parancs::IdobelyegBeallitas(true)),
         "contextMenuMove" => Some(Parancs::UjMappaba(true)),
         "contextMenuRemoveFromAlbum" => Some(Parancs::AlbumbolKivetel),
-        // a menüfa mintatétele, amelyből albumonként épül sor: album nélkül nem tesz semmit
         "contextMenuAddToAlbumItem" | "viewerMenuAddToAlbumItem" => {
             Some(Parancs::AlbumHozzaadas(String::new()))
         }
@@ -245,15 +242,32 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
         "menuCreateWallpaper" => Some(Parancs::Hatterkep),
         "menuCreatePoster" => Some(Parancs::Poszter),
         crate::idorend_felulet::MENUPONT => Some(Parancs::Idorend),
-        "menuFileLocate" => Some(Parancs::LemezenKereses(Cel::Kepek)),
         "menuFileDelete" | "contextMenuDelete" | "viewerMenuDelete" => {
             Some(Parancs::LemezrolTorles)
         }
-        "contextMenuLocate" => Some(Parancs::LemezenKereses(Cel::HelyiKepek)),
-        "menuFolderLocate" => Some(Parancs::LemezenKereses(Cel::Mappa)),
-        "folderMenuLocate" | "hierMenuLocateOnDisk" => {
-            Some(Parancs::LemezenKereses(Cel::HelyiMappa))
-        }
+        "menuFileLocate"
+        | "contextMenuLocate"
+        | "contextMenuLocateFile"
+        | "viewerMenuLocate"
+        | "viewerMenuLocateFile"
+        | "contextMenuOpenFile"
+        | "viewerMenuOpenFile"
+        | "menuFileOpenInEditor"
+        | "contextMenuLocateOriginal"
+        | "viewerMenuLocateOriginal"
+        | "contextMenuLocateInPicasa"
+        | "menuFolderLocate"
+        | "folderMenuLocate"
+        | "hierMenuLocateOnDisk" => Some(Parancs::LemezenKereses(match azonosito {
+            "contextMenuLocate" | "contextMenuLocateFile" => Cel::HelyiKepek,
+            "contextMenuOpenFile" => Cel::HelyiMegnyitas,
+            "viewerMenuOpenFile" | "menuFileOpenInEditor" => Cel::Megnyitas,
+            "contextMenuLocateOriginal" | "viewerMenuLocateOriginal" => Cel::Eredeti,
+            "contextMenuLocateInPicasa" => Cel::Picasaban,
+            "menuFolderLocate" => Cel::Mappa,
+            "folderMenuLocate" | "hierMenuLocateOnDisk" => Cel::HelyiMappa,
+            _ => Cel::Kepek,
+        })),
         "contextMenuOpenWithChoose" | "contextMenuOpenWithNative" => {
             Some(Parancs::TarsitasValaszto)
         }
@@ -297,6 +311,9 @@ pub fn billentyu_parancsa(kotes: &Kotes) -> Option<Parancs> {
     match kotes.parancsazonosito {
         ParancsAzonosito::LemezrolTorles => return Some(Parancs::LemezrolTorles),
         ParancsAzonosito::EltavolitasAlbumbol => return Some(Parancs::AlbumbolKivetel),
+        ParancsAzonosito::FajlSzerkesztobenMegnyitasa => {
+            return Some(Parancs::LemezenKereses(Cel::Megnyitas))
+        }
         ParancsAzonosito::EltavolitasEmberekAlbumbol => return None,
         ParancsAzonosito::Tulajdonsagok if kotes.hatokor == Hatokor::RacsEsNezo => {
             return Some(Parancs::Tulajdonsagok(true))
@@ -323,7 +340,6 @@ pub fn billentyu_parancsa(kotes: &Kotes) -> Option<Parancs> {
 
 fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
     match parancs {
-        // a rendezési tételeken a PicasaPy QML-jében sincs engedélyezési feltétel
         Parancs::Kilepes
         | Parancs::Gyujtemeny(_)
         | Parancs::Talca(_)
@@ -332,10 +348,7 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
         | Parancs::Ablak(_)
         | Parancs::AlbumMenu(_)
         | Parancs::CsillagozottakKijelolese => true,
-        // a helyi menü sosem szürke, a billentyű célképét a kötéstábla dönti el; vetítés alatt
-        // a PicasaPy-ban csak a tükrözés billentyűje él
         Parancs::KepJel(p) => !allapot.diavetites_fut || matches!(p, CsoportosParancs::Tukrozes(_)),
-        // a jobb kattintás kijelölése a következő ütemben érvényesül, ezért nem feltétel
         Parancs::AlbumHozzaadas(_) => !allapot.nezo_nyitva || allapot.nezo_van_celkep,
         Parancs::AlbumbolKivetel => {
             allapot.album_nezet && (!allapot.nezo_nyitva || allapot.nezo_van_celkep)
@@ -392,18 +405,19 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
         Parancs::MegjeloltKepMegnyitasa
         | Parancs::Idorend
         | Parancs::TarsitasValaszto
-        | Parancs::TarsitasProgram(_)
-        | Parancs::LemezenKereses(Cel::HelyiMappa) => !allapot.nezo_nyitva,
-        Parancs::LemezenKereses(Cel::Kepek) => allapot.nezo_nyitva || allapot.van_kijeloles,
+        | Parancs::TarsitasProgram(_) => !allapot.nezo_nyitva,
+        Parancs::LemezenKereses(cel) => match cel {
+            Cel::Kepek | Cel::Megnyitas => allapot.nezo_nyitva || allapot.van_kijeloles,
+            Cel::HelyiKepek | Cel::HelyiMappa | Cel::HelyiMegnyitas => !allapot.nezo_nyitva,
+            Cel::Eredeti => true,
+            Cel::Picasaban => allapot.album_nezet && !allapot.nezo_nyitva,
+            Cel::Mappa => !allapot.album_nezet && allapot.mappak > 0,
+        },
         Parancs::LemezrolTorles => torles_engedelyezett(
             allapot.album_nezet,
             allapot.nezo_nyitva,
             allapot.van_kijeloles,
         ),
-        // a jobb kattintás kijelölése a következő ütemben érvényesül, ezért nem feltétel
-        Parancs::LemezenKereses(Cel::HelyiKepek) => !allapot.nezo_nyitva,
-        // a PicasaPy `folderLocateEnabled` szabálya
-        Parancs::LemezenKereses(Cel::Mappa) => !allapot.album_nezet && allapot.mappak > 0,
         // nézőben is kattintható, a billentyűje ott a kötéstábla szerint nem él
         Parancs::IndexkepMeret(_) | Parancs::SzinKereses(_) => true,
         // a visszavonás kijelöléstől független; a többi tétel nézőben a
