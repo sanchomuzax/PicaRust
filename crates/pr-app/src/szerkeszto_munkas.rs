@@ -62,6 +62,12 @@ struct MentesMunka {
     zarolt: bool,
 }
 
+/// A mentő szál sora: a szerkesztések és a velük egy sorrendben futó más ini-írások (#943).
+enum MentesTetel {
+    Mentes(MentesMunka),
+    Iras(Box<dyn FnOnce() + Send>),
+}
+
 /// A szerkesztés hibája, ha a kép lemezre mentése közben jön (#872).
 const MENTES_ALATT: &str = "a kép lemezre mentése folyamatban van, a módosítás nem került mentésre";
 
@@ -80,7 +86,7 @@ pub(crate) struct SzerkesztoMunkas {
     render: Arc<RenderFogantyu>,
     pub(crate) utolso_elonezet: UtolsoElonezet,
     render_kepernyo_kulcs: Arc<Mutex<Option<RenderKepernyoKulcs>>>,
-    mentes: Sender<MentesMunka>,
+    mentes: Sender<MentesTetel>,
     minta: Sender<MintaKeres>,
     javaslat: Sender<JavaslatKeres>,
     vorosszem: Sender<VorosszemMunka>,
@@ -129,7 +135,7 @@ impl SzerkesztoMunkas {
         tar_teljes: Arc<pr_render::reszeredmeny::Reszeredmenyek>,
         tar_kepernyo: Arc<pr_render::reszeredmeny::Reszeredmenyek>,
     ) -> Self {
-        let (mentes_ki, mentes_be) = mpsc::channel::<MentesMunka>();
+        let (mentes_ki, mentes_be) = mpsc::channel::<MentesTetel>();
         #[cfg(test)]
         let mentes_kapu: MentesTesztKapu = Arc::new(Mutex::new(None));
         #[cfg(test)]
@@ -274,7 +280,16 @@ impl SzerkesztoMunkas {
         let naplo_szalu = Arc::clone(&naplo);
         std::thread::spawn(move || {
             crate::prioritas::sajat_szal(crate::prioritas::HATTER);
-            while let Ok(mut munka) = mentes_be.recv() {
+            while let Ok(tetel) = mentes_be.recv() {
+                let mut munka = match tetel {
+                    MentesTetel::Mentes(munka) => munka,
+                    MentesTetel::Iras(iras) => {
+                        // az összeomló írás eredményét a kérője pótolja, a szál tovább él
+                        let _ = catch_unwind(AssertUnwindSafe(iras));
+                        mentes_fuggoben_szalu.befejez();
+                        continue;
+                    }
+                };
                 let szoveg = munka.szoveg.take();
                 // a Szöveg a `filters=` lánchoz nem nyúl, ezért nem is naplózzuk
                 let lancot_ir = szoveg.is_none();
@@ -530,7 +545,7 @@ impl SzerkesztoMunkas {
         }
         let elkuldve = self
             .mentes
-            .send(MentesMunka {
+            .send(MentesTetel::Mentes(MentesMunka {
                 id,
                 foto: foto.ut.clone(),
                 mentes_sorszam,
@@ -541,7 +556,7 @@ impl SzerkesztoMunkas {
                     .zarolt
                     .lock()
                     .is_ok_and(|zarolt| zarolt.contains(&foto.ut)),
-            })
+            }))
             .is_ok();
         if !elkuldve {
             self.mentes_fuggoben.befejez();
@@ -568,13 +583,19 @@ impl SzerkesztoMunkas {
         }
     }
 
-    /// Megvárja a sorban álló szerkesztési mentéseket: a később kért ini-írás csak utánuk jöhet
-    /// (#943). Csak háttérszálról hívható.
-    pub(crate) fn mentesek_kivarasa(&self) -> Result<(), String> {
-        match self.varj_kilepeskor(Duration::from_secs(30)) {
-            Some(false) => Err("a szerkesztések mentése nem fejeződött be".into()),
-            _ => Ok(()),
+    /// Más ini-írás a mentések sorában: a korábban kért szerkesztések után, a később kértek előtt
+    /// fut, ahogy a kiírásokat azonnal végző PicasaPy-ban (#943).
+    pub(crate) fn iras_a_sorban(&self, iras: Box<dyn FnOnce() + Send>) -> bool {
+        if let Ok(mut darab) = self.mentes_fuggoben.darab.lock() {
+            *darab += 1;
+        } else {
+            return false;
         }
+        let elkuldve = self.mentes.send(MentesTetel::Iras(iras)).is_ok();
+        if !elkuldve {
+            self.mentes_fuggoben.befejez();
+        }
+        elkuldve
     }
 
     /// Kilépéskor megvárja a szerkesztési mentéseket a közös határidő végéig.

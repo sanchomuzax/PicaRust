@@ -3,6 +3,7 @@
 
 use std::time::Duration;
 
+use slint::platform::Key;
 use slint::ComponentHandle;
 
 use super::{
@@ -49,14 +50,44 @@ fn futo_beillesztes_kozben_kert_visszavonas_a_kattintas_allapotara_hat() -> Ered
     Ok(())
 }
 
-#[test]
-fn a_meg_ki_nem_irt_szerkesztes_utan_kert_beillesztes_marad_meg() -> Eredmeny {
-    let (mut proba, _tar, mappa, orzo) = felulettel("effektus-fuggo-mentes")?;
-    // a rács próbájának nincs szerkesztője: a valódi mentési sorral kötjük be újra
+/// A rács próbájának nincs szerkesztője: a valódi mentési sorral kötjük be újra a menüpontokat.
+fn szerkesztovel(
+    proba: &mut Proba,
+    orzo: super::super::Orzo,
+) -> (SzerkesztoMunkas, super::super::Orzo) {
     drop(orzo);
     let munkas = SzerkesztoMunkas::indit(proba.kezelo.eredmeny_kuldo().clone());
     proba.kezelo.szerkeszto_munkas = Some(munkas.clone());
-    let _orzo = super::super::bekot(&proba.app, &proba.kezelo);
+    let orzo = super::super::bekot(&proba.app, &proba.kezelo);
+    (munkas, orzo)
+}
+
+/// Kilépéskor a mentések sorában futó és a még várakozó kérés is lefut (#943).
+#[test]
+fn kilepeskor_a_mentesek_soraban_allo_beillesztes_is_lefut() -> Eredmeny {
+    let (mut proba, _tar, mappa, orzo) = felulettel("effektus-kilepes-szerkesztovel")?;
+    let (_munkas, orzo) = szerkesztovel(&mut proba, orzo);
+    proba.kep_kattintas(0, &[])?;
+    proba.menupont_kattintas("menuEdit", "menuEditCopyEffects")?;
+    var(&mut proba, "másolás", |_| van_masolat())?;
+    proba.kezelo.allapot.borrow_mut().kijeloles_frissit(&[1]);
+    kerve(&proba, "menuEditPasteEffects");
+    proba.kezelo.allapot.borrow_mut().kijeloles_frissit(&[2]);
+    kerve(&proba, "menuEditPasteEffects");
+    drop(orzo);
+    assert_eq!(
+        db(&ini(&mappa), "filters=bw=1;crop64=1,000000008000ffff;"),
+        3,
+        "{}",
+        ini(&mappa)
+    );
+    Ok(())
+}
+
+#[test]
+fn a_meg_ki_nem_irt_szerkesztes_utan_kert_beillesztes_marad_meg() -> Eredmeny {
+    let (mut proba, _tar, mappa, orzo) = felulettel("effektus-fuggo-mentes")?;
+    let (munkas, _orzo) = szerkesztovel(&mut proba, orzo);
     proba.kep_kattintas(0, &[])?;
     proba.menupont_kattintas("menuEdit", "menuEditCopyEffects")?;
     var(&mut proba, "másolás", |_| van_masolat())?;
@@ -70,12 +101,21 @@ fn a_meg_ki_nem_irt_szerkesztes_utan_kert_beillesztes_marad_meg() -> Eredmeny {
         .map_err(|hiba| hiba.to_string())?;
     // a szerkesztés mentése még áll, a beillesztés megvárja
     proba.kep_kattintas(1, &[])?;
+    proba.kep_kattintas(2, &[Key::Control])?;
     proba.menupont_kattintas("menuEdit", "menuEditPasteEffects")?;
+    // a beillesztés után kért szerkesztés utána íródik ki, ott az marad meg
+    let harmadik = proba.kezelo.allapot.borrow().fotok[2].clone();
+    assert!(munkas.mentes(2, &harmadik, 2, "grain2=1;".into(), None));
     std::thread::sleep(Duration::from_millis(200));
     utemek(&mut proba, 4);
     assert!(!van_visszavonas(), "a beillesztés megelőzte a mentést");
     felold_ki.send(()).map_err(|hiba| hiba.to_string())?;
-    var(&mut proba, "beillesztés", |_| van_visszavonas())?;
+    let mappa2 = mappa.clone();
+    var(
+        &mut proba,
+        "beillesztés és a későbbi szerkesztés",
+        |_| van_visszavonas() && ini(&mappa2).contains("grain2=1;"),
+    )?;
     let tartalom = ini(&mappa);
     assert_eq!(
         db(&tartalom, "filters=bw=1;crop64=1,000000008000ffff;"),
@@ -84,7 +124,6 @@ fn a_meg_ki_nem_irt_szerkesztes_utan_kert_beillesztes_marad_meg() -> Eredmeny {
     );
     // a visszavonás a kiírt szerkesztést adja vissza, nem a mentés előtti láncot
     proba.menupont_kattintas("menuEdit", "menuEditUndoPasteAllEffects")?;
-    let mappa2 = mappa.clone();
     var(&mut proba, "visszavonás", |_| {
         db(&ini(&mappa2), "filters=invert=1;") == 1
     })?;

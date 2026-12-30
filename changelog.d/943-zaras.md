@@ -1,1 +1,1 @@
-- A több képnél megjelenő tájékoztató ablakot a mellé kattintás és a szóköz is bezárja, az Enter nem; a beillesztés megvárja a még ki nem írt szerkesztést, így a később kért beillesztés marad meg. (#943)
+- A több képnél megjelenő tájékoztató ablakot a mellé kattintás és a szóköz is bezárja, az Enter nem; a szerkesztések és a beillesztések a kattintások sorrendjében kerülnek a lemezre, így mindig a később kért marad meg. (#943)
