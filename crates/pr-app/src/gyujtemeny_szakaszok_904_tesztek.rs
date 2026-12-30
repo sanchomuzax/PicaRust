@@ -31,6 +31,8 @@ fn pontrol(p: &mut Proba, pont: (f32, f32), utvonal: &[&str]) -> Eredmeny904 {
     p.menusorok.borrow_mut().clear();
     p.kattint(pont, PointerEventButton::Right);
     for felirat in utvonal {
+        // a listán nem szereplő mappa menüje a besorolás beolvasása után nyílik (#904)
+        p.var("a helyi menüsor", |p| p.menusor(felirat).is_ok())?;
         let tetel = p.menusor(felirat)?;
         p.kattint(tetel, PointerEventButton::Left);
     }

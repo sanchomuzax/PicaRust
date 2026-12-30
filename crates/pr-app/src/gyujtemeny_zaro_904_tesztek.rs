@@ -124,10 +124,10 @@ fn gyujtemeny_904z_atnevezes_utan_a_szakasz_kibontva_jelenik_meg() -> Eredmeny90
         p.gyujtemenyek() == ["#Egy (1)", "  2025-tel", "#Kettő (1)", "  2026-nyar"]
     })?;
 
-    proba.kattint(
-        proba.sor_kozepe("collection", "Egy")?,
-        PointerEventButton::Left,
-    );
+    // a rövid név mellett a sor közepén már a bezáró jelző áll: a névre kattint
+    let y = proba.sor_kozepe("collection", "Egy")?.1;
+    proba.kattint((25.0, y), PointerEventButton::Left);
+    assert!(!proba.bezart("Egy"), "a kattintás becsuk, nem bezár");
     assert_eq!(
         proba.gyujtemenyek(),
         ["#Egy (1)", "#Kettő (1)", "  2026-nyar"]
@@ -137,6 +137,16 @@ fn gyujtemeny_904z_atnevezes_utan_a_szakasz_kibontva_jelenik_meg() -> Eredmeny90
     proba.billentyu(Key::Return.into());
     proba.var("az átnevezett szakasz nyitva", |p| {
         p.gyujtemenyek() == ["#Egy utazás (1)", "  2025-tel", "#Kettő (1)", "  2026-nyar"]
+    })?;
+
+    // a bezárt állapot az átnevezést is túléli (PicasaPy `rename_collection`)
+    proba.jelzore_kattint("Egy utazás")?;
+    assert!(proba.bezart("Egy utazás"));
+    proba.menubol("collection", "Egy utazás", &["Gyűjtemény átnevezése..."])?;
+    proba.gepel(" 2");
+    proba.billentyu(Key::Return.into());
+    proba.var("az átnevezett gyűjtemény zárva marad", |p| {
+        p.bezart("Egy utazás 2")
     })
 }
 

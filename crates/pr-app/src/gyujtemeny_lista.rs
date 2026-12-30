@@ -178,9 +178,10 @@ pub(crate) fn atnevez(lista: &[Gyujtemeny], regi: &str, uj: &str) -> Vec<Gyujtem
         .map(|gy| match kulcs(&gy.nev) == kulcs(regi) {
             true => Gyujtemeny {
                 nev: uj.to_owned(),
+                // a csukottság a névhez tartozik, a bezárt állapot az átnevezést is túléli
                 csukott: false,
-                bezart: false,
                 talalt: false,
+                ..gy.clone()
             },
             false => gy.clone(),
         })
