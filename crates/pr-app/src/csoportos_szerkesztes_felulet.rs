@@ -575,6 +575,7 @@ pub(in crate::felulet) fn csillagozas_sorbol(mod_ertek: Csillagozas, utak: Vec<P
     csoportos_sorbol(Csillag(mod_ertek), utak, hibasav)
 }
 
+pub(crate) use sor_kapu::{mentes_sorba, ut_atirva};
 pub(in crate::felulet) fn jelzes_ha_kesz(ki: Sender<()>) {
     sor_kapu::jelzes_ha_kesz(ki);
 }
@@ -661,6 +662,7 @@ pub(crate) fn bekot(
             kov_kuldo();
             true
         }),
+        felulet_ki.clone(),
     );
     let (gyenge, allapot_keres, kovetkezo_keres, felulet_ki_keres) = (
         app.as_weak(),
@@ -677,7 +679,14 @@ pub(crate) fn bekot(
             let (mut utak, mut korabbi) = (Vec::new(), Vec::new());
             match parancs {
                 Visszavonas => {}
-                Effekt(effekt) if app.get_nezo_nyitva() => return jelek::nezoben(&app, effekt),
+                Effekt(effekt) if app.get_nezo_nyitva() => {
+                    if !app.global::<crate::AthelyezesAllapot>().get_mappa_mozog() {
+                        return jelek::nezoben(&app, effekt);
+                    }
+                    let cel = celkepek(&app, &allapot_keres, &azonosito);
+                    jelek::nezo_effekt_sorba(&app, effekt, cel, &felulet_ki_keres);
+                    return;
+                }
                 _ => utak = celkepek(&app, &allapot_keres, &azonosito),
             }
             if parancs == Visszavonas || !utak.is_empty() {

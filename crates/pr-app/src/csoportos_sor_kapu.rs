@@ -66,7 +66,10 @@ type TesztLassito = Box<dyn FnOnce() + Send>;
 thread_local! {
     static VARAKOZO_JELZO: RefCell<Option<(u64, VarakozoJelzo)>> = const { RefCell::new(None) };
     static SORBAN_INDITO: RefCell<Option<(u64, SorbanIndito)>> = const { RefCell::new(None) };
+    static FELULET_KI: RefCell<Option<(u64, Sender<FeluletiEsemeny>)>> =
+        const { RefCell::new(None) };
     static VISSZAVONAS: RefCell<Option<Vec<Korabbi>>> = const { RefCell::new(None) };
+    static UT_ATIRASOK: RefCell<Vec<(PathBuf, PathBuf)>> = const { RefCell::new(Vec::new()) };
     #[cfg(test)]
     static TESZT_KESZ_JELZES: Cell<u64> = const { Cell::new(0) };
     #[cfg(test)]
@@ -82,7 +85,9 @@ pub(super) fn regisztral(
     figyelok: &Figyelok,
     aktiv: impl Fn() -> usize + 'static,
     indito: SorbanIndito,
+    felulet_ki: Sender<FeluletiEsemeny>,
 ) {
+    FELULET_KI.with(|t| *t.borrow_mut() = Some((az, felulet_ki)));
     let figyelok = Rc::clone(figyelok);
     VARAKOZO_JELZO.with(|jelzo| {
         *jelzo.borrow_mut() = Some((
@@ -111,6 +116,11 @@ pub(super) fn felold(az: u64, figyelok: &Figyelok) {
     SORBAN_INDITO.with(|indito| {
         if indito.borrow().as_ref().is_some_and(|(id, _)| *id == az) {
             *indito.borrow_mut() = None;
+        }
+    });
+    FELULET_KI.with(|t| {
+        if t.borrow().as_ref().is_some_and(|(id, _)| *id == az) {
+            *t.borrow_mut() = None;
         }
     });
     figyelok.borrow_mut().clear();
@@ -146,6 +156,15 @@ pub(super) fn jelzes_ha_kesz(ki: Sender<()>) {
     }
 }
 
+pub(crate) fn mentes_sorba(ut: PathBuf, lanc: String, crop: Option<String>) -> bool {
+    esemeny_sorba(FeluletiEsemeny::SzerkesztesMentesKerelem(ut, lanc, crop))
+}
+
+pub(crate) fn esemeny_sorba(esemeny: FeluletiEsemeny) -> bool {
+    let ki = FELULET_KI.with(|tarolt| tarolt.borrow().as_ref().map(|(_, ki)| ki.clone()));
+    ki.is_some_and(|ki| ki.send(esemeny).is_ok())
+}
+
 pub(super) fn sorbol_indit(parancs: CsoportosParancs, utak: Vec<PathBuf>, hibasav: bool) -> bool {
     let f = SORBAN_INDITO.with(|indito| indito.borrow().as_ref().map(|(_, f)| Rc::clone(f)));
     f.is_some_and(|f| f(parancs, utak, hibasav))
@@ -163,7 +182,26 @@ pub(super) fn visszavonas_beallit(ertek: Option<Vec<Korabbi>>) {
     VISSZAVONAS.with(|t| *t.borrow_mut() = ertek);
 }
 
+pub(crate) fn ut_atirva(ut: &Path) -> Option<PathBuf> {
+    UT_ATIRASOK.with(|t| {
+        t.borrow()
+            .iter()
+            .rev()
+            .find_map(|(regi, uj)| crate::athelyezes::mappa::atirt_ut(ut, regi, uj))
+    })
+}
+
 pub(super) fn visszavonas_mappat_atir(regi: &Path, uj: &Path) {
+    UT_ATIRASOK.with(|t| {
+        let mut t = t.borrow_mut();
+        // egy áthelyezés kétszer hív ide, ugyanaz a régi és új út csak egyszer kerül az előzménybe
+        if t.last().is_none_or(|(r, u)| r != regi || u != uj) {
+            t.push((regi.to_path_buf(), uj.to_path_buf()));
+        }
+        if t.len() > 8 {
+            t.remove(0);
+        }
+    });
     VISSZAVONAS.with(|t| {
         if let Some(korabbi) = t.borrow_mut().as_mut() {
             for (ut, _) in korabbi {
@@ -198,4 +236,29 @@ pub(super) fn teszt_kovetkezo_munkat_lassit(indult: Sender<()>, enged: mpsc::Rec
 #[cfg(test)]
 pub(super) fn kovetkezo_lassito() -> Option<TesztLassito> {
     TESZT_LASSITOK.with(|lassitok| lassitok.borrow_mut().pop_front())
+}
+
+#[cfg(test)]
+mod probak {
+    use super::{ut_atirva, visszavonas_mappat_atir};
+    use std::path::{Path, PathBuf};
+    #[test]
+    fn ot_egymas_utani_athelyezes_regi_utja_is_atirodik() {
+        for i in 0..5 {
+            let (regi, uj) = (
+                PathBuf::from(format!("regi{i}")),
+                PathBuf::from(format!("uj{i}")),
+            );
+            visszavonas_mappat_atir(&regi, &uj);
+            visszavonas_mappat_atir(&regi, &uj);
+        }
+        assert_eq!(
+            ut_atirva(Path::new("regi0/a.jpg")),
+            Some(PathBuf::from("uj0/a.jpg"))
+        );
+        assert_eq!(
+            ut_atirva(Path::new("regi4/a.jpg")),
+            Some(PathBuf::from("uj4/a.jpg"))
+        );
+    }
 }

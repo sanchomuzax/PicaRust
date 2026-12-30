@@ -83,6 +83,10 @@ pub(crate) enum FeluletiEsemeny {
         Vec<PathBuf>,
         bool,
     ),
+    /// A nézőből kért effekt áthelyezés alatt: sor végén szerkesztőn át, különben kötegben (#1135).
+    NezoEffektKerelem(&'static str, PathBuf),
+    /// A szerkesztő mentése áthelyezés alatt rögzített lánccal és vágással (#1135).
+    SzerkesztesMentesKerelem(PathBuf, String, Option<String>),
     /// A képtálca sorba állított csillagozása (#1090).
     TalcaCsillagUtak(Vec<PathBuf>),
     /// Sorba állított albumhoz adás (#1090).

@@ -360,6 +360,8 @@ impl AthelyezesKezelo {
         self.vedett_betoltes = None;
     }
     pub(super) fn varakozokat_atir(&mut self, regi: &Path, uj: &Path) {
+        // a későn átvett mentés régi útja is átíródik az új útra
+        crate::felulet::csoportos_szerkesztes_felulet::mappat_atir(regi, uj);
         use crate::mappa_muveletek::MappaEsemeny as M;
         use FeluletiEsemeny as E;
         for esemeny in &mut self.varakozo {
@@ -374,7 +376,9 @@ impl AthelyezesKezelo {
             let mut utak: Vec<&mut PathBuf> = match esemeny {
                 E::MappaAthelyezesKerelem(ut)
                 | E::MappaTulajdonsagKerelem(ut)
-                | E::HatterkepKerelemUt(ut) => vec![ut],
+                | E::HatterkepKerelemUt(ut)
+                | E::NezoEffektKerelem(_, ut)
+                | E::SzerkesztesMentesKerelem(ut, ..) => vec![ut],
                 E::AthelyezesKerelemUtak(utak, cel) => {
                     utak.iter_mut().chain(std::iter::once(cel)).collect()
                 }
@@ -411,8 +415,46 @@ impl Kezelo {
     ) -> bool {
         use crate::mappa_muveletek::MappaEsemeny as M;
         use FeluletiEsemeny as E;
+        let atirt = match esemeny {
+            E::NezoEffektKerelem(effekt, ut) => {
+                crate::felulet::csoportos_szerkesztes_felulet::ut_atirva(ut)
+                    .map(|uj| E::NezoEffektKerelem(effekt, uj))
+            }
+            E::SzerkesztesMentesKerelem(ut, lanc, crop) => {
+                crate::felulet::csoportos_szerkesztes_felulet::ut_atirva(ut)
+                    .map(|uj| E::SzerkesztesMentesKerelem(uj, lanc.clone(), crop.clone()))
+            }
+            _ => None,
+        };
+        // csak akkor ír át, ha a régi út már nincs a képtárban: az újra létrehozott mappa képe marad
+        let regi_ut = match esemeny {
+            E::NezoEffektKerelem(_, ut) | E::SzerkesztesMentesKerelem(ut, ..) => Some(ut),
+            _ => None,
+        };
+        let regi_marad = regi_ut.is_some_and(|ut| {
+            self.allapot
+                .borrow()
+                .fotok
+                .iter()
+                .any(|foto| &foto.ut == ut)
+        });
+        if let Some(atirt) = atirt.filter(|_| !regi_marad) {
+            return self.mappa_mozgas_elutasit(app, &atirt);
+        }
         let mozog = matches!(self.athelyezes.szakasz, Szakasz::MappaAthelyezes);
-        if !mozog && self.athelyezes.varakozo.is_empty() {
+        if !mozog && self.athelyezes.varakozo.is_empty() && !self.athelyezes.varakozo_iras_fut {
+            match esemeny {
+                E::NezoEffektKerelem(effekt, ut) => {
+                    self.varakozo_indit(app, E::NezoEffektKerelem(effekt, ut.clone()));
+                    return true;
+                }
+                E::SzerkesztesMentesKerelem(ut, lanc, crop) => {
+                    let e = E::SzerkesztesMentesKerelem(ut.clone(), lanc.clone(), crop.clone());
+                    self.varakozo_indit(app, e);
+                    return true;
+                }
+                _ => {}
+            }
             return false;
         }
         let rogzites = |kezelo: &Self| -> Vec<PathBuf> {
@@ -464,6 +506,12 @@ impl Kezelo {
             E::CsoportosKerelem(parancs, utak, hibasav) => {
                 Some(E::CsoportosKerelem(*parancs, utak.clone(), *hibasav))
             }
+            E::NezoEffektKerelem(effekt, ut) => Some(E::NezoEffektKerelem(effekt, ut.clone())),
+            E::SzerkesztesMentesKerelem(ut, lanc, crop) => Some(E::SzerkesztesMentesKerelem(
+                ut.clone(),
+                lanc.clone(),
+                crop.clone(),
+            )),
             E::HatterkepKerelem => Some(E::HatterkepKerelemUt(
                 self.hatterkep_rogzites(app).unwrap_or_default(),
             )),
