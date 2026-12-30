@@ -370,7 +370,7 @@ fn kulon_mappak(
             && !kizart.iter().any(|ki| ki.as_path() == jelolt)
             && kizart
                 .iter()
-                .any(|ki| ki.starts_with(ut) && ki.as_path() != ut && jelolt.starts_with(ki))
+                .any(|ki| ki.starts_with(ut) && jelolt.starts_with(ki))
     };
     let mut kulon: Vec<PathBuf> = befoglalo
         .iter()
@@ -381,7 +381,8 @@ fn kulon_mappak(
         let van_os = elozo.iter().any(|masik| {
             masik.ut != mappa.ut && mappa.ut.starts_with(&masik.ut) && kizart_alatt(&masik.ut)
         });
-        if !van_os && !kulon.contains(&mappa.ut) {
+        // a felvett mappa olvasása az almappáit is adja: a törölt almappa nem külön gyökér
+        if !van_os && !kulon.iter().any(|felso| mappa.ut.starts_with(felso)) {
             kulon.push(mappa.ut.clone());
         }
     }

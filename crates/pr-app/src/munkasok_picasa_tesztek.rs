@@ -570,6 +570,52 @@ fn ujratoltes_a_kizart_szulo_alatti_figyelt_mappat_is_hozza_662() -> Result<(), 
 
 /// A kizárt almappa alatti, külön felvett mappát a helyi és a részfa-újraolvasás is frissíti:
 /// az új kép bekerül, a törölt eltűnik, nem a régi sor marad (#1105).
+/// A külön mappában csak almappa van: a törölt almappa eltűnik, az új megjelenik. Ha a cél maga a
+/// kizárt mappa, a külön felvett mappa képei megmaradnak (#1105).
+#[test]
+fn a_kulon_mappa_almappai_es_a_kizart_celmappa_is_frissul_1105() -> Result<(), String> {
+    let minta = Minta::uj()?;
+    let alap = crate::munkasok::figyelt_gyokerek::feloldott_utvonal(&minta.gyoker);
+    let (gyoker, gyorstar) = (alap.join("fo"), alap.join("adat"));
+    let cel = gyoker.join("cel");
+    let titkos = cel.join("titkos");
+    let kulon = titkos.join("kulon");
+    let (cel_kep, uj_kep) = (cel.join("a.png"), kulon.join("2025").join("u.png"));
+    kep_ide(&cel_kep)?;
+    kep_ide(&uj_kep)?;
+    let szoveg = |ut: &Path| ut.to_string_lossy().into_owned();
+    mentett_lista(
+        &gyorstar,
+        "watchedfolders.txt",
+        pr_scan::watched::write_watched_folders(&[szoveg(&gyoker), szoveg(&kulon)]),
+    )?;
+    mentett_lista(
+        &gyorstar,
+        "scanlist.txt",
+        pr_scan::scanlist::write_scan_list(&[], &[szoveg(&titkos)], &[]),
+    )?;
+    // a 2024-es almappa a lemezen már nincs meg (átnevezték 2025-re)
+    let elozo = vec![
+        mappa_egy_keppel(&cel, "a.png"),
+        mappa_egy_keppel(&kulon.join("2024"), "u.png"),
+    ];
+    for reszfa in [false, true] {
+        let friss = ujraolvas(reszfa, &cel, &gyoker, &gyorstar, elozo.clone())?;
+        assert_eq!(
+            kepek(&friss),
+            [cel_kep.clone(), uj_kep.clone()],
+            "részfa: {reszfa}"
+        );
+        let friss = ujraolvas(reszfa, &titkos, &gyoker, &gyorstar, elozo[1..].to_vec())?;
+        assert_eq!(
+            kepek(&friss),
+            std::slice::from_ref(&uj_kep),
+            "kizárt cél, részfa: {reszfa}"
+        );
+    }
+    Ok(())
+}
+
 #[test]
 fn a_kulon_felvett_mappat_a_helyi_es_reszfa_ujraolvasas_is_frissiti_1105() -> Result<(), String> {
     let minta = Minta::uj()?;
