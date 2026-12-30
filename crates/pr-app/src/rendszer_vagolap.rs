@@ -238,8 +238,16 @@ impl RendszerVagolap {
         let sorok: Vec<String> = std::iter::once(if vagas { "cut" } else { "copy" }.to_owned())
             .chain(fajlok)
             .collect();
-        if sorok.len() < 2 || self.fajl_iras.is_empty() {
+        if self.fajl_iras.is_empty() || utak.is_empty() {
             return Ok(());
+        }
+        if sorok.len() < 2 {
+            // a régi lista nem maradhat fent: a következő beillesztés azt másolná vagy helyezné át
+            self.urit()?;
+            return Err(Error::new(
+                ErrorKind::NotFound,
+                "a fájlok nem érhetők el, a vágólap kiürült",
+            ));
         }
         sorban(&self.fajl_iras, sorok.join("\n").as_bytes())
     }

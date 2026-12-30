@@ -132,6 +132,24 @@ fn a_fajllista_ekezetes_uttal_is_oda_vissza_ugyanaz() -> Result<(), String> {
     Ok(())
 }
 
+/// Az el nem érhető fájl másolása után a beillesztés nem nyúlhat a korábban kivágott fájlokhoz.
+#[test]
+fn az_elerhetetlen_fajl_masolasa_a_regi_kivagast_nem_hagyja_fent() -> Result<(), String> {
+    let mappa = probamappa("vagolap-elerhetetlen")?;
+    let regi = mappa.join("regi.jpg");
+    std::fs::write(&regi, b"kep").map_err(|hiba| hiba.to_string())?;
+    let vagolap = hamis_vagolap(&mappa.join("vagolap"));
+    vagolap
+        .fajlok_ir(&[regi], true)
+        .map_err(|hiba| hiba.to_string())?;
+    let irt = vagolap.fajlok_ir(&[mappa.join("nincs.jpg")], false);
+    let olvasott = vagolap.fajlok_olvas();
+    std::fs::remove_dir_all(&mappa).map_err(|hiba| hiba.to_string())?;
+    assert_eq!(irt.map_err(|hiba| hiba.kind()), Err(ErrorKind::NotFound));
+    assert_eq!(olvasott, Some((Vec::new(), false)));
+    Ok(())
+}
+
 #[test]
 fn az_url_lista_jelzes_nelkul_masolas() {
     let (utak, vagas) = fajllista("# megjegyzés\r\nfile:///k%C3%A9p.jpg\r\nhttp://x/y\r\n");
