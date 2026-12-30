@@ -573,12 +573,14 @@ fn a_valtozas_nelkuli_mentes_nem_olvastatja_ujra_a_keptarat() -> Result<(), Stri
             ("/mar".to_string(), ELUTASITAS_MAR_FIGYELT),
             ("/nincs".to_string(), ELUTASITAS_NEM_MAPPA),
         ],
+        lathatova_valt: false,
     }));
     kuld(Err("nem írható".to_string()));
     let valtozas_nelkul = ujratoltesek.get();
     kuld(Ok(MentesEredmeny {
         felvett: vec!["/uj".to_string()],
         elutasitott: Vec::new(),
+        lathatova_valt: false,
     }));
 
     assert_eq!(
