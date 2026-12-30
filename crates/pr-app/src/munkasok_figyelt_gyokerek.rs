@@ -8,11 +8,9 @@ use pr_scan::Lathatosag;
 use std::collections::BTreeMap;
 use std::io;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Mutex, PoisonError};
 
 const SIRKOVEK_FAJL: &str = "mappakezelo_sirkovek.txt";
 
-static KEPPERNYOFELVETEL_SCANLIST_ZAR: Mutex<()> = Mutex::new(());
 static KEPPERNYOFELVETEL_SCANLIST_SORSZAM: AtomicU64 = AtomicU64::new(0);
 
 /// A képernyőfelvétel mappáját egyszeri, önálló gyökérként veszi fel (#1017).
@@ -21,9 +19,7 @@ pub(crate) fn kepernyofelvetel_gyoker_felvetele(
     gyorstar: &Path,
     mappa: &Path,
 ) -> Result<(), String> {
-    let _zar = KEPPERNYOFELVETEL_SCANLIST_ZAR
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner);
+    let _zar = crate::beallitas_tar::scanlista_iras_zar();
     let mappa = feloldott_utvonal(mappa);
     let szoveg = mappa
         .to_str()
@@ -35,6 +31,9 @@ pub(crate) fn kepernyofelvetel_gyoker_felvetele(
         Err(hiba) => return Err(format!("a bejárási lista nem olvasható: {hiba}")),
     };
     let benne_van = |gyoker: &str| mappa.starts_with(feloldott_utvonal(Path::new(gyoker)));
+    if scanlista.excluded.iter().any(|gyoker| benne_van(gyoker)) {
+        return Ok(());
+    }
     let figyelt = crate::beallitas_tar::figyelt_gyokerek_beolvas(gyorstar, Path::new(""));
     if scanlista
         .scanned

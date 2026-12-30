@@ -236,6 +236,7 @@ pub(crate) fn eltavolitas_mentese(
     let _zar = ELTAVOLITAS_ZAR
         .lock()
         .unwrap_or_else(PoisonError::into_inner);
+    let _scanlista_zar = crate::beallitas_tar::scanlista_iras_zar();
     let cel = feloldott_utvonal(mappa);
     let cel_szoveg = cel
         .to_str()

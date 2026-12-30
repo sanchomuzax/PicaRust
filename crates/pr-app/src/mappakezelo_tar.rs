@@ -401,6 +401,7 @@ pub(crate) fn mentes_vegrehajtasa(
     scanlista: ScanList,
     elnemitott: Vec<Kulcs>,
 ) -> Result<MentesUtan, String> {
+    let _scanlista_zar = crate::beallitas_tar::scanlista_iras_zar();
     let elutasitasok = kerelmek_elbiralasa(kerelmek);
     let mut terv = terv;
     terv.watched

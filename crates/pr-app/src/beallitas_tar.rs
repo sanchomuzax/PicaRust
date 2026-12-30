@@ -525,6 +525,15 @@ fn xdg_felhasznaloi_mappak(home: Option<&Path>) -> HashMap<String, PathBuf> {
 /// A Mappakezelő bejárási listájának fájlneve az adatmappában.
 pub const SCANLIST_FAJL: &str = "scanlist.txt";
 
+/// A scanlist olvasásától az új tartalom cseréjéig közös zár a mappaműveletek íróinak.
+static SCANLIST_IRASI_ZAR: Mutex<()> = Mutex::new(());
+
+pub(crate) fn scanlista_iras_zar() -> std::sync::MutexGuard<'static, ()> {
+    SCANLIST_IRASI_ZAR
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+}
+
 /// A mentett bejárási lista; hiányzó vagy olvashatatlan fájlnál üres. Háttérszálon hívandó.
 pub fn scanlista_beolvas(gyorstar: &Path) -> ScanList {
     std::fs::read(gyorstar.join(SCANLIST_FAJL))

@@ -10,6 +10,7 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--picasapy", type=Path, required=True)
     parser.add_argument("--kimenet", type=Path, required=True)
+    parser.add_argument("--nyelv", choices=("en", "hu"), default="en")
     args = parser.parse_args()
     gyoker = args.picasapy.resolve()
     sys.path.insert(0, str(gyoker / "src"))
@@ -25,21 +26,23 @@ def main() -> None:
     alkalmazas.allitsd_be_a_stilust()
     qt_app = QGuiApplication.instance() or QGuiApplication([])
     alkalmazas._install_ui_font(qt_app)
+    title = "Screenshot saved" if args.nyelv == "en" else "A képernyőfelvétel mentése sikerült"
+    hint = "click to view" if args.nyelv == "en" else "a megtekintéshez kattintson ide"
 
     motor = QQmlEngine()
     motor.addImportPath(str(alkalmazas._APP_DIR / "qml"))
     komponens = QQmlComponent(motor)
     komponens.setData(
-        b'''import QtQuick
+        f'''import QtQuick
 import PicasaPy 1.0
-Window {
+Window {{
     visible: true; width: 247; height: 45; color: "transparent"
-    NotifierCell {
+    NotifierCell {{
         anchors.fill: parent; bent: true; cellIndex: 0
-        title: "Screenshot saved"; payload: ""
-        hint: "click to view"; lifetimeMs: 6000
-    }
-}''',
+        title: "{title}"; payload: ""
+        hint: "{hint}"; lifetimeMs: 6000
+    }}
+}}'''.encode("utf-8"),
         QUrl(),
     )
     ablak = komponens.create()
@@ -51,7 +54,7 @@ Window {
     kep = ablak.grabWindow()
     if kep.isNull() or not kep.save(str(args.kimenet)):
         raise RuntimeError("A PicasaPy értesítő képe nem menthető")
-    print(f"PicasaPy képernyőfelvétel-értesítő: {args.kimenet} {kep.width()}x{kep.height()}", flush=True)
+    print(f"PicasaPy képernyőfelvétel-értesítő ({args.nyelv}): {args.kimenet} {kep.width()}x{kep.height()}", flush=True)
     os._exit(0)
 
 

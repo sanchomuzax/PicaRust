@@ -109,6 +109,60 @@ impl Pad {
     }
 }
 
+/// Az értesítő cellájának eltérése a PicasaPy képétől. A Qt és a Slint élsimítása közti
+/// betűszél-képpont a menüsor próbáiban bevett maszkkal marad ki; a szöveg meglétét a tömör
+/// betűképpontok száma külön védi.
+fn ertesito_kepe(
+    sajat: &image::RgbImage,
+    minta: &image::RgbImage,
+    nev: &str,
+) -> Result<(), String> {
+    use crate::menusor_felulet::tesztek::sajat::elsimitott_betuszel;
+    use std::io::Write as _;
+    const HATTER: [u8; 3] = [226, 226, 226];
+    const CIM_FESTEK: [u8; 3] = [0x1c, 0x1b, 0x19];
+    const TIPP_FESTEK: [u8; 3] = [0x1a, 0x0d, 0xab];
+    let pont = |p: &image::Rgb<u8>| slint::Rgb8Pixel::new(p.0[0], p.0[1], p.0[2]);
+    let mut maszkolt_kep = sajat.clone();
+    let mut maszkolt = 0usize;
+    let mut tomor = [[0usize; 2]; 2];
+    for (x, y) in (21..222).flat_map(|x| (3..43).map(move |y| (x, y))) {
+        let sor = usize::from(y >= 23);
+        let festek = [CIM_FESTEK, TIPP_FESTEK][sor];
+        let (a, b) = (*sajat.get_pixel(x, y), *minta.get_pixel(x, y));
+        for (hely, szin) in [a, b].iter().enumerate() {
+            let kozel = szin.0.iter().zip(festek).all(|(c, f)| c.abs_diff(f) <= 40);
+            tomor[sor][hely] += usize::from(kozel);
+        }
+        let elter = a.0.iter().zip(b.0).any(|(c, d)| c.abs_diff(d) > 64);
+        if elter && elsimitott_betuszel(pont(&a), pont(&b), HATTER, festek) {
+            maszkolt_kep.put_pixel(x, y, b);
+            maszkolt += 1;
+        }
+    }
+    let nyers = crate::kepernyokep::kepek_osszevetese(sajat, minta, 64)?;
+    let elteres = crate::kepernyokep::kepek_osszevetese(&maszkolt_kep, minta, 64)?;
+    std::io::stdout()
+        .write_all(
+            format!(
+                "FELULETHUSEG: kepernyofelvetel-ertesito-{nev} terulet=0,0,247x45 kuszob=64 eltero={}/{} maszkolt_pixel={maszkolt} maszk_nelkul={} tomor={tomor:?}\n",
+                elteres.eltero_pixel, elteres.osszes_pixel, nyers.eltero_pixel
+            )
+            .as_bytes(),
+        )
+        .map_err(|hiba| hiba.to_string())?;
+    let szoveg_jo = tomor
+        .iter()
+        .all(|[mienk, py]| mienk * 2 >= *py && *mienk <= py * 2);
+    if elteres.eltero_arany() > 0.05 || nyers.eltero_arany() > 0.08 || !szoveg_jo {
+        return Err(format!(
+            "a képernyőfelvétel értesítője eltér ({nev}): {}/{}, maszk nélkül {}, tömör {tomor:?}",
+            elteres.eltero_pixel, elteres.osszes_pixel, nyers.eltero_pixel
+        ));
+    }
+    Ok(())
+}
+
 #[test]
 fn kepernyofelvetel_kulso_gyoker_projektkent_latszik_es_kattintassal_megnyilik_1017(
 ) -> Result<(), String> {
@@ -169,48 +223,73 @@ fn kepernyofelvetel_kulso_gyoker_projektkent_latszik_es_kattintassal_megnyilik_1
     })?;
 
     pad.allo_oraval();
-    let referencia = crate::kepernyokep::picasapy_referencia_fajl(
+    let referencia_en = crate::kepernyokep::picasapy_referencia_fajl(
         "picasapy-kepernyofelvetel-1017/ertesito.png",
     )?;
-    let referencia = jo(image::open(referencia))?.into_rgb8();
+    let referencia_en = jo(image::open(referencia_en))?.into_rgb8();
+    let referencia_hu = crate::kepernyokep::picasapy_referencia_fajl(
+        "picasapy-kepernyofelvetel-1017/ertesito-hu.png",
+    )?;
+    let referencia_hu = jo(image::open(referencia_hu))?.into_rgb8();
+    let gyoker_szoveg = szovegkent(&pad.mappa)?;
+    let gyoker_index = pad
+        .proba
+        .kezelo
+        .allapot
+        .borrow()
+        .mappa_index_ut(&gyoker_szoveg)
+        .ok_or("a képtár főmappája hiányzik a próbából")?;
     for magassag in [675, 680, 685] {
         pad.proba
-            .app
-            .global::<HibasavAllapot>()
-            .set_mentesi_cellak(slint::ModelRc::new(slint::VecModel::from(vec![
-                crate::MentesiCella {
-                    azonosito: 17,
-                    szoveg: "Screenshot saved".into(),
-                    utasitas: "click to view".into(),
-                    mappa: cel.clone().into(),
-                },
-            ])));
+            .kezelo
+            .valassz_mappat(&pad.proba.app, gyoker_index);
+        pad.utem();
         pad.proba
             .ablak
             .set_size(slint::PhysicalSize::new(1000, magassag));
-        pad.ido(700);
-        let teljes = pad.kep();
-        let (x, y) = (teljes.width() - 247, teljes.height() - 144);
-        let sajat = image::imageops::crop_imm(&teljes, x, y, 247, 45).to_image();
-        let elteres = crate::kepernyokep::kepek_osszevetese(&sajat, &referencia, 64)?;
-        use std::io::Write as _;
-        std::io::stdout()
-            .write_all(
-                format!(
-                    "FELULETHUSEG: kepernyofelvetel-ertesito-{magassag} terulet={x},{y},247x45 kuszob=64 eltero={}/{}\n",
-                    elteres.eltero_pixel, elteres.osszes_pixel
-                )
-                .as_bytes(),
-            )
-            .map_err(|hiba| hiba.to_string())?;
-        assert!(
-            elteres.eltero_arany() <= 0.05,
-            "a képernyőfelvétel értesítője eltér: {}/{}",
-            elteres.eltero_pixel,
-            elteres.osszes_pixel
-        );
-        let x = teljes.width() as f32 - 147.0;
-        let y = teljes.height() as f32 - 112.0;
+        let mut kattintas = None;
+        for (nyelv, szoveg, utasitas, referencia) in [
+            ("en", "Screenshot saved", "click to view", &referencia_en),
+            (
+                "hu",
+                "A képernyőfelvétel mentése sikerült",
+                "a megtekintéshez kattintson ide",
+                &referencia_hu,
+            ),
+        ] {
+            pad.proba
+                .app
+                .global::<HibasavAllapot>()
+                .set_mentesi_cellak(slint::ModelRc::new(slint::VecModel::from(vec![
+                    crate::MentesiCella {
+                        azonosito: 17,
+                        szoveg: szoveg.into(),
+                        utasitas: utasitas.into(),
+                        mappa: cel.clone().into(),
+                    },
+                ])));
+            let cel_y = magassag - 144 + 22;
+            assert!(
+                pad.leptet_amig(|pad| pad.bal_szel(cel_y) == Some(0))
+                    .is_some(),
+                "az értesítő nem ért be {nyelv} nyelven, {magassag} px-es ablaknál"
+            );
+            let teljes = pad.kep();
+            let (x, y) = (teljes.width() - 247, teljes.height() - 144);
+            let sajat = image::imageops::crop_imm(&teljes, x, y, 247, 45).to_image();
+            ertesito_kepe(&sajat, referencia, &format!("{nyelv}-{magassag}"))?;
+            // ellenpróba: a tipp szövege nélküli cella nem mehet át
+            let mut tipp_nelkul = sajat.clone();
+            for (x, y) in (21..222).flat_map(|x| (25..42).map(move |y| (x, y))) {
+                tipp_nelkul.put_pixel(x, y, image::Rgb([226, 226, 226]));
+            }
+            assert!(
+                ertesito_kepe(&tipp_nelkul, referencia, "ellenproba").is_err(),
+                "a hiányzó tipp átment a képpróbán"
+            );
+            kattintas = Some((x as f32 + 123.5, y as f32 + 22.5));
+        }
+        let (x, y) = kattintas.ok_or("az értesítő kattintási pontja hiányzik")?;
         pad.proba.kattint(x, y, &[]);
         pad.utem();
         assert_eq!(
