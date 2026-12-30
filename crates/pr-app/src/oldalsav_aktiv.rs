@@ -291,19 +291,7 @@ impl OldalsavKezelo {
         allapot: &Rc<RefCell<Allapot>>,
         betoltes_kesz: bool,
     ) {
-        // az `aktiv_sorhoz_gorget` ugrását a kirajzolás a felépített sorokig visszavághatta: az
-        // néhány következő ütem nézi meg, látszik-e a célsor, és ha nem, a felépült listán ugrik
-        // újra. Az első ütem még a kirajzolás elé is eshet, ezért egy jó mérés nem elég.
-        if let Some((cel, probak)) = varakozo_ismetles() {
-            if app.get_aktiv_mappa() != cel || probak == 0 {
-                ismetlest_torol();
-            } else {
-                if !aktiv_sor_latszik(app) {
-                    let _ = aktiv_sorhoz_gorget_ellenorizve(app);
-                }
-                ismetlest_jegyez(cel, probak - 1);
-            }
-        }
+        ugrast_ellenoriz(app);
         if let Some(ut) = self.utolso.oldalsav_gorgetendo.clone() {
             if self.modell.aktiv_ut() != Some(ut.as_str()) || aktiv_sorhoz_gorget_ellenorizve(app) {
                 self.utolso.oldalsav_gorgetendo = None;
@@ -443,30 +431,50 @@ pub(super) fn lista_frissit(
         lista.push(elem);
     }
 }
+/// Az oldalsáv legutóbbi ugrása, amelyet a következő ütemek ellenőriznek.
+#[derive(Clone, Copy)]
+struct Ugras {
+    aktiv: i32,
+    /// Az ugrás után beállt görgetés: ha a hasáb ennél messzebb jár, a felhasználó görgetett.
+    gorgetes: f32,
+    hatra: u8,
+}
 thread_local! {
-    /// Az oldalsáv-görgetés célsora, amelyet a `visszaallitas` a következő ütemekben ellenőriz: a
-    /// lista fel nem épült alja miatt az ugrás rövid maradhat (#1112). Mellette a hátralévő
-    /// ellenőrzések: a felhasználó görgetését nem ránthatja vissza ütemről ütemre.
-    static VARAKOZO_ISMETLES: Cell<Option<(i32, u8)>> = const { Cell::new(None) };
+    static UGRAS: Cell<Option<Ugras>> = const { Cell::new(None) };
 }
-/// Ennyi ütem alatt a lista alja biztosan felépül.
-const ISMETLESI_PROBAK: u8 = 5;
-fn varakozo_ismetles() -> Option<(i32, u8)> {
-    VARAKOZO_ISMETLES.with(Cell::get)
-}
-fn ismetlest_jegyez(cel: i32, probak: u8) {
-    VARAKOZO_ISMETLES.with(|ismetles| ismetles.set(Some((cel, probak))));
-}
-fn ismetlest_torol() {
-    VARAKOZO_ISMETLES.with(|ismetles| ismetles.set(None));
-}
+/// Ennyi ütem alatt a lista alja felépül.
+const UGRAS_ELLENORZESEI: u8 = 5;
+/// A hasáb az aktív mappa sorához görget, ha az nem látszik.
 pub(crate) fn aktiv_sorhoz_gorget(app: &AppWindow) {
-    if aktiv_sor_latszik(app) {
-        ismetlest_torol();
-    } else {
-        ismetlest_jegyez(app.get_aktiv_mappa(), ISMETLESI_PROBAK);
-    }
+    let latszott = aktiv_sor_latszik(app);
     let _ = aktiv_sorhoz_gorget_ellenorizve(app);
+    let ugras = (!latszott).then(|| Ugras {
+        aktiv: app.get_aktiv_mappa(),
+        gorgetes: app.get_oldalsav_gorgetes(),
+        hatra: UGRAS_ELLENORZESEI,
+    });
+    UGRAS.with(|hely| hely.set(ugras));
+}
+/// A kirajzolás a fel nem épült listaaljnál egy sornál kevesebbel visszavághatja az ugrást: a
+/// következő néhány ütem ilyenkor a már felépült listán ugrik újra. Az első ütem a kirajzolás
+/// elé is eshet, ezért egy jó mérés nem elég. A felhasználó görgetése leállítja (#1112).
+fn ugrast_ellenoriz(app: &AppWindow) {
+    let Some(ugras) = UGRAS.with(Cell::take) else {
+        return;
+    };
+    let gorgetett = (app.get_oldalsav_gorgetes() - ugras.gorgetes).abs() >= OLDALSAV_SOR;
+    if gorgetett || app.get_aktiv_mappa() != ugras.aktiv || ugras.hatra == 0 {
+        return;
+    }
+    if !aktiv_sor_latszik(app) {
+        let _ = aktiv_sorhoz_gorget_ellenorizve(app);
+    }
+    let kovetkezo = Ugras {
+        gorgetes: app.get_oldalsav_gorgetes(),
+        hatra: ugras.hatra - 1,
+        ..ugras
+    };
+    UGRAS.with(|hely| hely.set(Some(kovetkezo)));
 }
 /// Az aktív mappa sora teljes magasságában látszik-e a hasábban, a lista végén üres sáv nélkül.
 fn aktiv_sor_latszik(app: &AppWindow) -> bool {
