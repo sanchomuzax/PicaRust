@@ -1,0 +1,8 @@
+album-menu.png 8,8,206x330
+album-rendezes.png 212,217,202x118
+friss-menu.png 8,8,206x307
+friss-rendezes.png 212,159,202x118
+album-torles.png 334,290,332x99
+deleteAlbumMessageLabel 340,326,320x17 text='Biztosan törli a(z) "próbaalbum" albumot?' focus=False
+deleteAlbumYesButton 506,354,99x29 text='Album törlése' focus=False
+deleteAlbumNoButton 613,354,47x29 text='Nem' focus=True

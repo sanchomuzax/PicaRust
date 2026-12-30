@@ -17,6 +17,9 @@ use crate::mappalista_nezet::TaroltErtek;
 use crate::racsmodell::Allapot;
 use crate::{AppWindow, HelyiMenuAllapot};
 
+#[path = "albummenu_felulet.rs"]
+pub(crate) mod menu;
+
 struct Bekotes {
     allapot: Rc<RefCell<Allapot>>,
     ki: Sender<FeluletiEsemeny>,
@@ -42,6 +45,7 @@ pub(crate) fn bekot(
             varo: RefCell::new(None),
         })
     });
+    menu::bekot(app);
     let gyenge = app.as_weak();
     app.global::<HelyiMenuAllapot>()
         .on_album_kivetel_valasz(move |igen, kihagy| {
