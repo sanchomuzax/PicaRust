@@ -6,6 +6,11 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.157.0] - 2026-12-30
+
+- A Print Screen a képernyő képét a Képernyőfelvételek mappába menti, amely a Projektek között azonnal megjelenik; Ctrl mellett az elöl lévő, Alt mellett az egérmutató alatti ablakot. A beállításokban kikapcsolható. (#1017)
+- Linuxon a program ikonja már az első indításkor is látszik. (#1147)
+
 ## [0.156.0] - 2026-12-30
 
 - A Poszter eredményablakában a hosszú hibaüzenet tördelődik, a hosszú laplista görgethető, az OK gomb látható marad (#929).
