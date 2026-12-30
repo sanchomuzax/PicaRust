@@ -37,6 +37,9 @@ pub(super) struct UtolsoMappa {
     /// A programból indított mappatörlések: az aktív mappa ezektől kijelölt marad, akkor is, ha
     /// a mappafigyelő a törlés válasza előtt jelzi az eltűnést (#942).
     pub(super) sajat_torlesek: HashSet<PathBuf>,
+    /// A programból sikeresen törölt mappák: a figyelő a törlés válasza után is jelezheti az
+    /// eltűnésüket (#1105).
+    pub(super) sajat_toroltek: HashSet<PathBuf>,
 }
 impl UtolsoMappa {
     /// A tárolt mappa és a figyelt gyökerek az induló beállításból.
@@ -164,9 +167,15 @@ impl OldalsavKezelo {
     pub(crate) fn sajat_torles_indul(&mut self, ut: &Path) {
         self.utolso.sajat_torlesek.insert(ut.to_path_buf());
     }
-    /// A meghiúsult törlés után a mappa későbbi eltűnése már külső változás.
-    pub(crate) fn sajat_torles_meghiusult(&mut self, ut: &Path) {
+    /// A törlés válasza megjött, sikerrel vagy hibával: a mappa későbbi eltűnése már külső
+    /// változás, ezért a jelző nem maradhat fenn (#1105).
+    pub(crate) fn sajat_torles_vege(&mut self, ut: &Path) {
         self.utolso.sajat_torlesek.remove(ut);
+    }
+    /// A sikeres törlés válasza: az aktív mappa a figyelő későn érkező jelzésétől sem enged el.
+    pub(crate) fn sajat_torles_kesz(&mut self, ut: &Path) {
+        self.sajat_torles_vege(ut);
+        self.utolso.sajat_toroltek.insert(ut.to_path_buf());
     }
     /// A mappafigyelő változása után: ha az új képtárban az aktív mappa alatt nincs semmi, az
     /// átnevezett helyére áll (PicasaPy `renameFolder`), különben elenged.
@@ -184,6 +193,13 @@ impl OldalsavKezelo {
         }
         let sajat = &self.utolso.sajat_torlesek;
         if sajat.iter().any(|torolt| aktiv.starts_with(torolt)) {
+            return;
+        }
+        // a saját törlésünk már kivette a képtárból; ha az úton azóta új mappa keletkezett, annak
+        // az eltűnése külső változás (#1105)
+        let volt = regi.iter().any(|mappa| mappa.ut.starts_with(&aktiv));
+        let toroltek = &self.utolso.sajat_toroltek;
+        if !volt && toroltek.iter().any(|torolt| aktiv.starts_with(torolt)) {
             return;
         }
         // a kiürült, de meglevő aktív mappa kijelölt marad (#735); a háttérszál jelzi,

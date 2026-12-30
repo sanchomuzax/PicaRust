@@ -502,6 +502,7 @@ impl Kezelo {
                 | FeluletiEsemeny::TalcaUjAlbumUtak(..)
                 | FeluletiEsemeny::KepmenuUjAlbumUtak(..)
                 | FeluletiEsemeny::CsillagozasKerelem(..)
+                | FeluletiEsemeny::CsoportosKerelem(..)
                 | FeluletiEsemeny::TalcaCsillagUtak(_)
                 | FeluletiEsemeny::AlbumhozAdUtak(..)
                 | FeluletiEsemeny::AlbumbolKivetelKerelem(..)
@@ -537,6 +538,7 @@ impl Kezelo {
                 }
                 FeluletiEsemeny::AthelyezesZeneTallozas => self.athelyezes.zene_tallozas(app),
                 FeluletiEsemeny::MappaUjraolvasas(ut) => self.figyelo_olvasas.ujraolvasast_ker(ut),
+                FeluletiEsemeny::AlbumMenu(e) => self.album_menu_esemeny(app, e),
                 FeluletiEsemeny::Gyujtemeny(e) => self.gyujtemeny_esemeny(app, e),
                 FeluletiEsemeny::ImportalasKerelem => self.importalas.nyitas(app),
                 FeluletiEsemeny::Mappa(e) => self.mappa_esemeny_es_sor(app, e),

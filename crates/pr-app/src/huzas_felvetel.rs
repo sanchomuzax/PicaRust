@@ -111,8 +111,13 @@ fn elutasitas_uzenete(nevek: &[String]) -> String {
     }
     format!("Nem került be (nem kép vagy mappa): {lista}")
 }
-/// A kizárás feloldása a bejárási listában, háttérszálon.
+/// A kizárás és a sírkövek feloldása a húzott mappára, háttérszálon (#1083).
 fn kizaras_feloldasa(gyorstar: &Path, mappak: &[PathBuf]) -> Result<(), String> {
+    let felvett: Vec<String> = mappak
+        .iter()
+        .map(|m| m.to_string_lossy().into_owned())
+        .collect();
+    crate::munkasok::figyelt_gyokerek::sirkovek_torlese(gyorstar, &felvett)?;
     let mut lista = crate::beallitas_tar::scanlista_beolvas(gyorstar);
     let elotte = lista.excluded.len();
     lista.excluded.retain(|kizart| {
@@ -130,6 +135,41 @@ fn kizaras_feloldasa(gyorstar: &Path, mappak: &[PathBuf]) -> Result<(), String> 
         pr_scan::scanlist::write_scan_list(&lista.scanned, &lista.excluded, &lista.included);
     std::fs::write(gyorstar.join(crate::beallitas_tar::SCANLIST_FAJL), szoveg)
         .map_err(|hiba| hiba.to_string())
+}
+/// A már figyelt, de a képtáron kívül álló ősök az ejtett mappákhoz. Parancssorban
+/// megadott képtárnál az újraolvasás csak a képtárat és a vele átadott gyökereket
+/// olvassa, ezért az ismert külső mappa őse is átmegy, különben az
+/// újra húzás nem frissíti a mappát a lemez szerint. Az ős maga megy át, nem az
+/// ejtett almappa, így az ős alatti kizárás továbbra is érvényes marad. A magában
+/// kizárt ős nem megy át: külön gyökérként megkerülné a saját kizárását.
+fn keptaron_kivuli_figyelt_osok(
+    mappak: &[PathBuf],
+    figyelt: &[String],
+    kizart: &[String],
+    gyoker: &Path,
+) -> Vec<PathBuf> {
+    let gyoker = crate::munkasok::figyelt_gyokerek::feloldott_utvonal(gyoker);
+    let kizart: Vec<PathBuf> = kizart
+        .iter()
+        .map(|ut| crate::munkasok::figyelt_gyokerek::feloldott_utvonal(Path::new(ut)))
+        .collect();
+    let mut osok: Vec<PathBuf> = Vec::new();
+    for mappa in mappak {
+        let mappa = crate::munkasok::figyelt_gyokerek::feloldott_utvonal(mappa);
+        for os in figyelt {
+            let os_ut = crate::munkasok::figyelt_gyokerek::feloldott_utvonal(Path::new(os));
+            if alatta_van(&mappa, &os_ut)
+                && !alatta_van(&os_ut, &gyoker)
+                && !kizart.contains(&os_ut)
+                && !osok.iter().any(|meglevo| {
+                    crate::munkasok::figyelt_gyokerek::feloldott_utvonal(meglevo) == os_ut
+                })
+            {
+                osok.push(PathBuf::from(os));
+            }
+        }
+    }
+    osok
 }
 /// Az ejtett köteg feldolgozása háttérszálon.
 fn ejtest_feldolgoz(
@@ -192,11 +232,16 @@ fn ejtest_feldolgoz(
                         .iter()
                         .map(|mappa| crate::munkasok::figyelt_gyokerek::feloldott_utvonal(mappa))
                         .collect();
-                    drop(uzenet_ki.send(Uzenet::Kesz {
-                        celok,
-                        // az ismert mappa nem lesz külön gyökér: az megkerülné az ős kizárását
-                        mappak: uj_gyokerek,
-                    }));
+                    // az ismert mappa nem lesz külön gyökér: az megkerülné az ős
+                    // kizárását. A képtáron kívüli figyelt ős viszont átmegy az
+                    // újraolvasásba, hogy parancssori képtárnál is frissüljön
+                    // a mappa a lemez szerint.
+                    let kizart = crate::beallitas_tar::scanlista_beolvas(&gyorstar).excluded;
+                    let mappak = gyokerek_hozzaad(
+                        uj_gyokerek,
+                        &keptaron_kivuli_figyelt_osok(&mappak, &figyelt, &kizart, &gyoker),
+                    );
+                    drop(uzenet_ki.send(Uzenet::Kesz { celok, mappak }));
                 }
                 Err(ok) => {
                     naplo(&format!("a húzott mappa felvétele nem menthető: {ok}"));
@@ -367,6 +412,9 @@ fn bekot_bekotessel(
     });
     (idozito, rendszer_ki)
 }
+#[cfg(test)]
+#[path = "huzas_felvetel_keptaron_kivul_tesztek.rs"]
+mod keptaron_kivul_tesztek;
 #[cfg(test)]
 #[path = "huzas_felvetel_tesztek.rs"]
 mod tesztek;

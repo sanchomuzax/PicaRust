@@ -2,12 +2,13 @@
 
 component SavGomb inherits Rectangle {
     in property <string> felirat;
+    in property <float> skala: 1.0;
     callback kattintva();
 
-    width: 82px;
-    height: 28px;
-    border-radius: 7px;
-    border-width: 2px;
+    width: 82px * root.skala;
+    height: 28px * root.skala;
+    border-radius: 7px * root.skala;
+    border-width: 2px * root.skala;
     border-color: #cbcacace;
     background: #505050ce;
 
@@ -15,9 +16,9 @@ component SavGomb inherits Rectangle {
         width: parent.width;
         height: parent.height;
         text: root.felirat;
-        font-size: 10px;
+        font-size: 10px * root.skala;
         font-weight: 700;
-        letter-spacing: -0.5px;
+        letter-spacing: -0.5px * root.skala;
         color: sav-ta.has-hover ? #ffffffcc : #ffffff;
         horizontal-alignment: center;
         vertical-alignment: center;
@@ -30,62 +31,63 @@ component SavGomb inherits Rectangle {
 
 export component EditorTiltToolBar inherits Rectangle {
     in-out property <float> ertek: 0.0;
+    in property <float> skala: 1.0;
     callback elonezet(float);
     callback alkalmaz(float);
     callback megse();
 
-    width: 447px;
-    height: 28px;
+    width: 447px * root.skala;
+    height: 28px * root.skala;
     background: transparent;
 
-    // Csúszka konténer (267x28, fogantyú 16x24, kattintható 253px sáv)
+    // Csúszka konténer (267x28, fogantyú 16x24, kattintható 253px sáv, nagyítással skálázva)
     Rectangle {
         x: 0px;
         y: 0px;
-        width: 267px;
-        height: 28px;
-        border-radius: 7px;
-        border-width: 2px;
+        width: 267px * root.skala;
+        height: 28px * root.skala;
+        border-radius: 7px * root.skala;
+        border-width: 2px * root.skala;
         border-color: #cbcacace;
         background: #505050ce;
 
         // Kattintható csúszkafogantyú (16x24)
         Rectangle {
-            x: -1px + ((root.ertek + 1.0) / 2.0) * 253px;
-            y: 2px;
-            width: 16px;
-            height: 24px;
-            border-radius: 4px;
-            border-width: 1px;
+            x: (-1px + ((root.ertek + 1.0) / 2.0) * 253px) * root.skala;
+            y: 2px * root.skala;
+            width: 16px * root.skala;
+            height: 24px * root.skala;
+            border-radius: 4px * root.skala;
+            border-width: 1px * root.skala;
             border-color: #b5b5b5;
             background: tilt-ta.pressed
                 ? @linear-gradient(180deg, #cfd0d4 0%, #f1f1f1 100%)
                 : @linear-gradient(180deg, #fcfcfc 0%, #e7e7e9 55%, #d6d7d9 100%);
 
             Rectangle {
-                x: 6px;
-                y: 7px;
-                width: 1px;
-                height: 10px;
+                x: 6px * root.skala;
+                y: 7px * root.skala;
+                width: 1px * root.skala;
+                height: 10px * root.skala;
                 background: #cccccc;
             }
             Rectangle {
-                x: 7px;
-                y: 7px;
-                width: 1px;
-                height: 10px;
+                x: 7px * root.skala;
+                y: 7px * root.skala;
+                width: 1px * root.skala;
+                height: 10px * root.skala;
                 background: #f4f4f4;
             }
         }
 
         tilt-ta := TouchArea {
-            x: 7px;
+            x: 7px * root.skala;
             y: 0px;
-            width: 253px;
-            height: 28px;
+            width: 253px * root.skala;
+            height: 28px * root.skala;
             pointer-event(esemeny) => {
                 if (esemeny.button == PointerEventButton.left && esemeny.kind == PointerEventKind.down) {
-                    let uj = clamp((self.mouse-x / 253px) * 2.0 - 1.0, -1.0, 1.0);
+                    let uj = clamp((self.mouse-x / max(1px, self.width)) * 2.0 - 1.0, -1.0, 1.0);
                     root.ertek = uj;
                     root.elonezet(uj);
                 } else if (esemeny.button == PointerEventButton.left && esemeny.kind == PointerEventKind.up) {
@@ -94,7 +96,7 @@ export component EditorTiltToolBar inherits Rectangle {
             }
             moved => {
                 if (self.pressed) {
-                    let uj = clamp((self.mouse-x / 253px) * 2.0 - 1.0, -1.0, 1.0);
+                    let uj = clamp((self.mouse-x / max(1px, self.width)) * 2.0 - 1.0, -1.0, 1.0);
                     root.ertek = uj;
                     root.elonezet(uj);
                 }
@@ -104,15 +106,17 @@ export component EditorTiltToolBar inherits Rectangle {
 
     // 11px rés (267 + 11 = 278px), utána ALKALMAZ (82px), 5px rés, MÉGSE (82px)
     SavGomb {
-        x: 278px;
+        x: 278px * root.skala;
         y: 0px;
+        skala: root.skala;
         felirat: "ALKALMAZ";
         kattintva => { root.alkalmaz(root.ertek); }
     }
 
     SavGomb {
-        x: 365px;
+        x: 365px * root.skala;
         y: 0px;
+        skala: root.skala;
         felirat: "MÉGSE";
         kattintva => { root.megse(); }
     }

@@ -5,11 +5,10 @@
 //! a jelző íródik, a korábbi normál geometria megmarad.
 //!
 //! A hely nem áll vissza, csak a méret és a nagyra nyitott állapot. A PicasaPy a
-//! mentett helyet a virtuális asztalhoz igazítja, a monitorok helye és mérete viszont
-//! a meglévő függőségekkel nem érhető el: a winit ablakot és monitorlistát adó
-//! `slint::winit_030` modul az `unstable-winit-030` kapcsoló mögött van, amely a
-//! munkaterület `slint` függőségén nincs bekapcsolva, a `slint::Window` pedig nem ad
-//! monitorokat. Igazítás nélkül egy lecsatolt kijelzőre mentett hely láthatatlan
+//! mentett helyet a virtuális asztalhoz igazítja. A winit ablakot és monitorlistát
+//! adó `slint::winit_030` modul kapcsolója, az `unstable-winit-030`, a `pr-app`
+//! csomagban már be van kapcsolva (#1020), a hely visszaállítása viszont még nem
+//! készült el. Igazítás nélkül egy lecsatolt kijelzőre mentett hely láthatatlan
 //! ablakot adna, ezért a helyet az ablakkezelő adja, a mentett érték a beállításban
 //! marad.
 //!

@@ -403,6 +403,31 @@ fn ha_a_leiras_nem_irhato_az_ablak_bezarul_es_a_hibasav_szol() -> Eredmeny {
 }
 
 #[test]
+fn az_atnevezes_utani_leiras_irasihibaja_bezar_es_a_hibasavra_kerul() -> Eredmeny {
+    let mentesi_ini = TELJES.replace("name=Nyári képek", "name=Őszi képek");
+    let mut m = Minta::uj(&mentesi_ini)?;
+    fs::create_dir(m.mappa.join(".picasa.ini.bak"))?;
+    m.nyit()?;
+
+    m.gepel("Őszi képek");
+    m.atir(LEIRAS, "Új leírás");
+    m.kattint(OK);
+    m.var_bezarva()?;
+    m.mappa = m.mappa.with_file_name("Őszi képek");
+
+    assert!(!m.k.gyoker.join("Nyári képek").exists());
+    assert!(m.mappa.is_dir(), "az átnevezett mappa hiányzik");
+    assert_eq!(m.ini()?, mentesi_ini, "a hibás leírás részlegesen íródott");
+    let hiba = m.k.p.app.global::<HibasavAllapot>().get_szoveg();
+    assert!(hiba.contains(".picasa.ini"), "{hiba}");
+    assert!(
+        m.mezok().get_hiba().is_empty(),
+        "az ablak külön hibaablakot nyitott"
+    );
+    Ok(())
+}
+
+#[test]
 fn a_nevsor_irasanak_hibajanal_az_ablak_nyitva_marad() -> Eredmeny {
     let masik = TELJES.replace("name=Nyári képek", "name=régi");
     let mut m = Minta::uj(&masik)?;

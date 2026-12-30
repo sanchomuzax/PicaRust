@@ -24,6 +24,7 @@ export global KeptalcaAllapot {
     in property <bool> van-kijeloles: false;
     in property <bool> van-csillag-cel: false;
     in property <bool> csillagos: false;
+    in property <bool> forgatas-engedelyezett: false;
     in property <string> info;
     in property <bool> van-sajat-album: false;
     in-out property <bool> urites-kerdes: false;
@@ -31,6 +32,8 @@ export global KeptalcaAllapot {
     in property <bool> level-engedelyezett: false;
     callback level-kert();
     callback csillag-kapcsol();
+    callback forgatas-balra();
+    callback forgatas-jobbra();
     callback kattintas(int, bool, bool);
     callback megtartas();
     callback urites-valasz(bool);
@@ -151,6 +154,60 @@ export component TalcaCsillagGomb inherits Rectangle {
         x: (root.width - self.width) / 2;
         y: -self.height - 4px;
         szoveg: "Csillag hozzáadása/eltávolítása";
+    }
+}
+
+// A felső sor két forgatógombja a PicasaPy `TrayTopRow` 36x22-es gombjai.
+export component TalcaForgatasGomb inherits Rectangle {
+    in property <image> ikon;
+    in property <string> sugo;
+    callback kattintva();
+
+    width: 36px;
+    height: 22px;
+    opacity: KeptalcaAllapot.forgatas-engedelyezett ? 1 : 0.25;
+    border-width: 1px;
+    border-radius: 2.5px;
+    border-color: #bbbbbb;
+    background: KeptalcaAllapot.forgatas-engedelyezett && terulet.pressed
+        ? @linear-gradient(180deg, #a4a19d 0%, #cbc6c2 100%)
+        : @linear-gradient(180deg, #f9f9f9 0%, #d0d0d0 100%);
+
+    if KeptalcaAllapot.forgatas-engedelyezett && terulet.has-hover && !terulet.pressed: Rectangle {
+        x: 1px; y: 1px; width: parent.width - 2px; height: 2px; background: #d6d6d6;
+    }
+    if KeptalcaAllapot.forgatas-engedelyezett && terulet.has-hover && !terulet.pressed: Rectangle {
+        x: 1px; y: 1px; width: 2px; height: parent.height - 2px; background: #d6d6d6;
+    }
+    Image {
+        x: 12px; y: 3px; width: 11px; height: 15px;
+        source: root.ikon; image-fit: contain;
+        opacity: KeptalcaAllapot.forgatas-engedelyezett ? 1 : 0.4;
+    }
+    property <bool> sugo-latszik: false;
+    terulet := TouchArea {
+        enabled: KeptalcaAllapot.forgatas-engedelyezett;
+        clicked => { root.kattintva(); }
+        // a jobb gomb a tálca helyi menüjét nyitja, mint a csillaggombon
+        pointer-event(esemeny) => {
+            if (esemeny.button == PointerEventButton.right && esemeny.kind == PointerEventKind.up) {
+                KeptalcaAllapot.helyi-menu-kerve(self.absolute-position.x + self.mouse-x,
+                    self.absolute-position.y + self.mouse-y);
+            }
+        }
+        changed has-hover => {
+            if (!self.has-hover) { root.sugo-latszik = false; }
+        }
+    }
+    Timer {
+        interval: 600ms;
+        running: terulet.has-hover && !root.sugo-latszik;
+        triggered => { root.sugo-latszik = true; }
+    }
+    if root.sugo-latszik && terulet.has-hover: Eszkoztipp {
+        x: (root.width - self.width) / 2;
+        y: -self.height - 4px;
+        szoveg: root.sugo;
     }
 }
 

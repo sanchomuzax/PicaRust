@@ -2,6 +2,7 @@
 // geometriája és a két kérdésablak. A méretek a futtatott PicasaPy-ról mértek
 // (referencia/picasapy-ketkep).
 import { PicasaGomb } from "parbeszed-elemek.slint";
+import { NezoNagyitasAllapot } from "nezo_nagyitas.slint";
 
 export global KetkepAllapot {
     // 0 egy kép, 1 A/B (két kép), 2 A/A (ugyanaz kétszer)
@@ -54,14 +55,12 @@ export global KetkepAllapot {
         return kep.width <= 0 || kep.height <= 0 ? 0
             : (mod(forgatas, 2) == 1 ? kep.height / kep.width : kep.width / kep.height);
     }
-    // a kijelölt kép doboza a képterületen; egy képnél az egész terület
-    public pure function doboz-x(szel: length, mag: length, kep: image, forgatas: int) -> length {
-        return root.nezet == 0 ? 0px
-            : root.keret-x(root.jobb-fokusz, szel) + root.hely-balra(szel, mag, root.arany(kep, forgatas));
+    // a kijelölt fél kerete és azon belül a kép doboza; egy képnél az egész terület
+    public pure function terulet-x(szel: length) -> length {
+        return root.nezet == 0 ? 0px : root.keret-x(root.jobb-fokusz, szel);
     }
-    public pure function doboz-y(szel: length, mag: length, kep: image, forgatas: int) -> length {
-        return root.nezet == 0 ? 0px
-            : root.keret-y(root.jobb-fokusz, mag) + root.hely-felul(szel, mag, root.arany(kep, forgatas));
+    public pure function terulet-y(mag: length) -> length {
+        return root.nezet == 0 ? 0px : root.keret-y(root.jobb-fokusz, mag);
     }
     public pure function doboz-szel(szel: length, mag: length, kep: image, forgatas: int) -> length {
         return root.nezet == 0 ? szel
@@ -117,10 +116,53 @@ component IllesztettKep inherits Rectangle {
     }
 }
 
+// A kétképes nézet másik felére, a résre és a sávokra adott kattintások párja: az első
+// kattintás félt válthat, ezért a második már a kijelölt félre eshet. A PicasaPy
+// `viewerPanArea`-ja ilyenkor is dupla kattintásnak veszi, és illeszt (#1037).
+export component KattintasPar inherits Rectangle {
+    in property <duration> ido;
+    in property <length> tavolsag;
+    property <length> elso-x;
+    property <length> elso-y;
+    width: 0px;
+    height: 0px;
+    idozito := Timer {
+        interval: root.ido;
+        running: false;
+        triggered => { self.stop(); }
+    }
+    public function masodik(x: length, y: length) -> bool {
+        if (idozito.running && abs(x - root.elso-x) <= root.tavolsag
+            && abs(y - root.elso-y) <= root.tavolsag) {
+            idozito.stop();
+            NezoNagyitasAllapot.illeszt();
+            return true;
+        }
+        return false;
+    }
+    public function kattintas(x: length, y: length) -> bool {
+        if (root.masodik(x, y)) { return true; }
+        root.elso-x = x;
+        root.elso-y = y;
+        if (idozito.running) { idozito.restart(); } else { idozito.start(); }
+        return false;
+    }
+}
+
 // A nem kijelölt fél: a képe, amelyre kattintva a kijelölés átvált.
 export component KetkepMasikFel inherits Rectangle {
     in property <length> terulet-szel;
     in property <length> terulet-mag;
+    // ugyanaz a feltétel, mint a kijelölt félen: elég nagyítva, vágás és videó nélkül
+    in property <bool> pasztazhato;
+    // a húzás a kijelölt fél útján megy a határig (`NagyithatoKep.huz`)
+    callback huzas(length, length);
+    // videón a Ctrl+görgő nem nagyít
+    in property <bool> video;
+    // lenyomás és jobb gomb: a néző többi részével azonos kezelés (feliratmező, helyi menü)
+    callback eger(PointerEvent, length, length);
+    // húzás nélküli kattintás; igaz, ha egy dupla kattintás második fele volt
+    callback masodik-kattintas(length, length) -> bool;
     property <bool> masodik: !KetkepAllapot.jobb-fokusz;
     property <float> arany: KetkepAllapot.masik-kep.height > 0
         ? KetkepAllapot.masik-kep.width / KetkepAllapot.masik-kep.height : 0;
@@ -134,12 +176,74 @@ export component KetkepMasikFel inherits Rectangle {
         height: KetkepAllapot.keret-mag(root.terulet-mag) - root.felul;
         kep: KetkepAllapot.masik-kep;
     }
+    // a húzási terület az egész képterület, a két fél közti réssel és a margókkal együtt, ahogy
+    // a PicasaPy `viewerPanArea`-ja (#1037): innen húzva is a kijelölt fél mozdul, a másik kép a
+    // helyén marad. A kijelölt fél saját érintőfelülete e fölött van. Kijelölést csak a másik
+    // félre adott, húzás nélküli kattintás vált.
     TouchArea {
-        x: kepdoboz.x + kepdoboz.rajz-x;
-        y: kepdoboz.y + kepdoboz.rajz-y;
-        width: kepdoboz.rajz-szel;
-        height: kepdoboz.rajz-mag;
-        clicked => { KetkepAllapot.kerve(3); }
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        property <length> lenyomas-x;
+        property <length> lenyomas-y;
+        property <length> elozo-x;
+        property <length> elozo-y;
+        property <bool> huzva;
+        mouse-cursor: root.pasztazhato ? MouseCursor.grab : MouseCursor.default;
+        pointer-event(esemeny) => {
+            root.eger(esemeny, self.absolute-position.x + self.mouse-x,
+                self.absolute-position.y + self.mouse-y);
+            if (esemeny.kind == PointerEventKind.down
+                && esemeny.button == PointerEventButton.left) {
+                self.huzva = false;
+                self.lenyomas-x = self.mouse-x;
+                self.lenyomas-y = self.mouse-y;
+                self.elozo-x = self.mouse-x;
+                self.elozo-y = self.mouse-y;
+            }
+        }
+        moved => {
+            if (self.pressed
+                && abs(self.mouse-x - self.lenyomas-x)
+                    + abs(self.mouse-y - self.lenyomas-y) > 4px) {
+                self.huzva = true;
+            }
+            if (self.pressed && root.pasztazhato) {
+                // eltolás a határig: a szélen túl húzva nem gyűlik üres mozgás,
+                // visszafelé az első képponttól mozdul a kijelölt kép
+                root.huzas(self.mouse-x - self.elozo-x, self.mouse-y - self.elozo-y);
+                self.elozo-x = self.mouse-x;
+                self.elozo-y = self.mouse-y;
+            }
+        }
+        // a görgő az egész fő képterületen a kijelölt félre szól, ahogy a PicasaPy
+        // `WheelHandler`-e: Ctrl+görgő nagyít, a sima görgő lapoz
+        scroll-event(esemeny) => {
+            if (esemeny.modifiers.control) {
+                if (!root.video) {
+                    NezoNagyitasAllapot.lepj(esemeny.delta-y / 60px * 0.05);
+                }
+            } else {
+                NezoNagyitasAllapot.gorgo-lapozas(esemeny.delta-y / 1px);
+            }
+            accept
+        }
+        clicked => {
+            // nagyítva a dupla kattintás második fele illeszt, és nem vált újra (PicasaPy `zoomFit`)
+            if (self.huzva || (root.pasztazhato
+                && root.masodik-kattintas(self.absolute-position.x + self.mouse-x,
+                    self.absolute-position.y + self.mouse-y))) {
+                return;
+            }
+            // a kép doboza vált, az üres szélével együtt; a két fél közti rés és a jelvénynek
+            // fenntartott sáv nem (a futtatott PicasaPy-n mérve, `viselkedes-1037*.txt`)
+            if (self.lenyomas-x >= kepdoboz.x && self.lenyomas-x < kepdoboz.x + kepdoboz.width
+                && self.lenyomas-y >= kepdoboz.y
+                && self.lenyomas-y < kepdoboz.y + kepdoboz.height) {
+                KetkepAllapot.kerve(3);
+            }
+        }
     }
 }
 

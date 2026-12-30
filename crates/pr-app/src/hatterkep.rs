@@ -5,6 +5,8 @@ use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
 use std::time::Duration;
 pub const HATTER_FAJL: &str = "picasabackground.bmp"; // a mért fájlnév
+/// A beállító parancsok időkorlátja, a PicasaPy `timeout=15` értéke.
+const HIVAS_KORLAT: Duration = Duration::from_secs(15);
 static ELOZO_SWAYBG: Mutex<Option<Child>> = Mutex::new(None); // a saját előző példány
 /// A Hátterek mappa: előbb a nyelv szerinti név, ha létezik, utána a másik.
 pub fn hatterek_mappa(kepek_mappa: &Path, magyar: bool) -> PathBuf {
@@ -198,9 +200,6 @@ fn eszkoz_letezik(nev: &str) -> bool {
         .map(|utak| std::env::split_paths(&utak).any(|mappa| futtathato(&mappa.join(nev))))
         .unwrap_or(false)
 }
-fn parancs_futtatasa_idovel(parancs: &[String], korlat: Duration) -> bool {
-    parancs_futtatasa_kornyezettel(parancs, korlat, None)
-}
 fn parancs_futtatasa_kornyezettel(
     parancs: &[String],
     korlat: Duration,
@@ -238,12 +237,12 @@ fn parancs_futtatasa_kornyezettel(
         }
     }
 }
-fn parancs_futtatasa(parancs: &[String]) -> bool {
-    parancs_futtatasa_idovel(parancs, Duration::from_secs(15))
-}
 /// Új folyamatcsoportban indul; a PicasaPy munkamenetet nyit, itt a fogantyú
 /// kell az előző saját példány miatt. Csak futva maradó példány siker.
 fn swaybg_inditasa(parancs: &[String]) -> bool {
+    swaybg_inditasa_tarba(parancs, &ELOZO_SWAYBG)
+}
+fn swaybg_inditasa_tarba(parancs: &[String], tar: &Mutex<Option<Child>>) -> bool {
     let Some((program, ervek)) = parancs.split_first() else {
         return false;
     };
@@ -262,7 +261,7 @@ fn swaybg_inditasa(parancs: &[String]) -> bool {
     if !matches!(folyamat.try_wait(), Ok(None)) {
         return false;
     }
-    if let Ok(mut elozo) = ELOZO_SWAYBG.lock() {
+    if let Ok(mut elozo) = tar.lock() {
         if let Some(mut regi) = elozo.replace(folyamat) {
             let _ = regi.kill();
             let _ = regi.wait();
@@ -270,37 +269,77 @@ fn swaybg_inditasa(parancs: &[String]) -> bool {
     }
     true
 }
-/// A beállítás háttérszálról hívandó; sikerre az eszköz neve tér vissza.
-pub fn beallitas(bmp: &Path) -> Option<&'static str> {
-    if cfg!(windows) {
-        let parancs = vec![
-            "powershell.exe".into(),
-            "-NoProfile".into(),
-            "-Command".into(),
+/// A rendszer felé menő hívások cserélhető rétege; a próbák naplózó helyettesítőt adnak.
+trait Hivo {
+    fn letezik(&self, nev: &str) -> bool;
+    /// Időkorláttal futtatott parancs; igaz, ha sikerrel ért véget.
+    fn futtat(
+        &self,
+        parancs: &[String],
+        korlat: Duration,
+        kornyezet: Option<(&str, &Path)>,
+    ) -> bool;
+    /// A háttérben futva maradó `swaybg` indítása; igaz, ha futva maradt.
+    fn futva_marad(&self, parancs: &[String]) -> bool;
+}
+struct Rendszer;
+impl Hivo for Rendszer {
+    fn letezik(&self, nev: &str) -> bool {
+        eszkoz_letezik(nev)
+    }
+    fn futtat(
+        &self,
+        parancs: &[String],
+        korlat: Duration,
+        kornyezet: Option<(&str, &Path)>,
+    ) -> bool {
+        parancs_futtatasa_kornyezettel(parancs, korlat, kornyezet)
+    }
+    fn futva_marad(&self, parancs: &[String]) -> bool {
+        swaybg_inditasa(parancs)
+    }
+}
+/// A platform ágát a hívó mondja meg, ezért mindkét ág minden gépen próbálható.
+fn beallitas_hivoval(
+    bmp: &Path,
+    windows: bool,
+    asztal: &str,
+    hivo: &dyn Hivo,
+) -> Option<&'static str> {
+    if windows {
+        let parancs = [
+            "powershell.exe".to_owned(),
+            "-NoProfile".to_owned(),
+            "-Command".to_owned(),
             windows_szoveg(),
         ];
-        let siker = parancs_futtatasa_kornyezettel(
-            &parancs,
-            Duration::from_secs(15),
-            Some(("PICARUST_HATTERKEP_UT", bmp)),
-        );
-        return siker.then_some("windows");
+        let kornyezet = Some(("PICARUST_HATTERKEP_UT", bmp));
+        return hivo
+            .futtat(&parancs, HIVAS_KORLAT, kornyezet)
+            .then_some("windows");
     }
+    let lanc = linux_lanc(asztal, bmp);
+    lanc_vegrehajtasa(&lanc, &|nev| hivo.letezik(nev), &|parancs| {
+        if parancs.first().is_some_and(|program| program == "swaybg") {
+            hivo.futva_marad(parancs)
+        } else {
+            hivo.futtat(parancs, HIVAS_KORLAT, None)
+        }
+    })
+}
+/// A beállítás háttérszálról hívandó; sikerre az eszköz neve tér vissza.
+pub fn beallitas(bmp: &Path) -> Option<&'static str> {
     let mut reszek = ["XDG_CURRENT_DESKTOP", "XDG_SESSION_DESKTOP"]
         .map(|nev| std::env::var(nev).unwrap_or_default())
         .to_vec();
     if std::env::var_os("KDE_SESSION_VERSION").is_some() {
         reszek.push("kde".to_owned());
     }
-    let lanc = linux_lanc(&reszek.join(":"), bmp);
-    lanc_vegrehajtasa(&lanc, &eszkoz_letezik, &|parancs| {
-        if parancs.first().is_some_and(|program| program == "swaybg") {
-            swaybg_inditasa(parancs)
-        } else {
-            parancs_futtatasa(parancs)
-        }
-    })
+    beallitas_hivoval(bmp, cfg!(windows), &reszek.join(":"), &Rendszer)
 }
+#[cfg(test)]
+#[path = "hatterkep_hivasok_tesztek.rs"]
+mod hivasok_tesztek;
 #[cfg(test)]
 mod tesztek {
     use super::*;
@@ -427,6 +466,78 @@ mod tesztek {
         Ok(())
     }
     #[test]
+    fn a_szerkesztett_exif_kep_es_az_atlatszo_png_pixelei_picasapy_szerintiek() -> Eredmeny {
+        let gyoker = ideiglenes_mappa("picasapy-pixelek")?;
+        let exif = gyoker.join("szerkesztett.tif");
+        std::fs::write(
+            &exif,
+            include_bytes!("../referencia/picasapy-hatterkep-930/szerkesztett-exif.tif"),
+        )
+        .map_err(hiba)?;
+        std::fs::write(
+            gyoker.join(".picasa.ini"),
+            "[szerkesztett.tif]\nfilters=Invert=1;crop64=1,40004000c000c000;\n\
+             crop=rect64(40004000c000c000)\nflipped=flipped(2)\nrotate=rotate(1)\n",
+        )
+        .map_err(hiba)?;
+        let exif_bmp = hatterkep_irasa(&exif, &gyoker.join("hatterek"))?;
+        let exif_bajtok = std::fs::read(exif_bmp).map_err(hiba)?;
+        let exif_vart = [
+            [205, 150, 170],
+            [180, 150, 153],
+            [155, 150, 136],
+            [130, 150, 119],
+            [205, 185, 187],
+            [180, 185, 170],
+            [155, 185, 153],
+            [130, 185, 136],
+        ];
+        assert_eq!(szam(&exif_bajtok, 18)?, 4);
+        assert_eq!(szam(&exif_bajtok, 22)?, 2);
+        for (index, vart) in exif_vart.iter().enumerate() {
+            assert_eq!(
+                keppont(&exif_bajtok, index % 4, index / 4)?,
+                *vart,
+                "EXIF-szerkesztett képpont {index}"
+            );
+        }
+
+        let atlatszo = gyoker.join("atlatszo.png");
+        let pixelek = [
+            [230, 10, 20, 0],
+            [20, 220, 30, 96],
+            [40, 50, 210, 255],
+            [3, 80, 190, 32],
+            [200, 150, 2, 128],
+            [70, 90, 110, 0],
+        ];
+        let png =
+            image::RgbaImage::from_fn(3, 2, |x, y| image::Rgba(pixelek[(y * 3 + x) as usize]));
+        png.save(&atlatszo).map_err(hiba)?;
+        std::fs::write(gyoker.join(".picasa.ini"), "[atlatszo.png]\n").map_err(hiba)?;
+        let png_bmp = hatterkep_irasa(&atlatszo, &gyoker.join("hatterek-png"))?;
+        let png_bajtok = std::fs::read(png_bmp).map_err(hiba)?;
+        let png_vart = [
+            [230, 10, 20],
+            [20, 220, 30],
+            [40, 50, 210],
+            [3, 80, 190],
+            [200, 150, 2],
+            [70, 90, 110],
+        ];
+        assert_eq!(szam(&png_bajtok, 18)?, 3);
+        assert_eq!(szam(&png_bajtok, 22)?, 2);
+        for (index, vart) in png_vart.iter().enumerate() {
+            assert_eq!(
+                keppont(&png_bajtok, index % 3, index / 3)?,
+                *vart,
+                "átlátszó PNG képpont {index}"
+            );
+        }
+        let _ = std::fs::remove_dir_all(&gyoker);
+        Ok(())
+    }
+    #[test]
     fn az_olvashatatlan_forras_es_a_video_hibat_ad_a_serult_ini_nem() -> Eredmeny {
         let gyoker = ideiglenes_mappa("hiba")?;
         let mappa = gyoker.join("Hátterek");
@@ -549,14 +660,13 @@ mod tesztek {
     fn a_beakadt_parancs_a_korlatnal_leall() {
         let parancs = vec!["sleep".to_owned(), "5".to_owned()];
         let kezdet = std::time::Instant::now();
-        assert!(!parancs_futtatasa_idovel(
-            &parancs,
-            Duration::from_millis(100)
-        ));
+        let rovid = Duration::from_millis(100);
+        assert!(!parancs_futtatasa_kornyezettel(&parancs, rovid, None));
         assert!(kezdet.elapsed() < Duration::from_secs(2));
-        assert!(parancs_futtatasa(&["true".to_owned()]));
-        assert!(!parancs_futtatasa(&["false".to_owned()]));
-        assert!(!parancs_futtatasa(&["nincs-ilyen-eszkoz-930".to_owned()]));
+        let fut = |nev: &str| parancs_futtatasa_kornyezettel(&[nev.to_owned()], HIVAS_KORLAT, None);
+        assert!(fut("true"));
+        assert!(!fut("false"));
+        assert!(!fut("nincs-ilyen-eszkoz-930"));
     }
     #[test]
     fn az_eszkoz_keresese_a_futtathatosagot_is_nezi() -> Eredmeny {

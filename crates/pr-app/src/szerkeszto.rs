@@ -751,35 +751,13 @@ pub(crate) fn aktualis_backuphash() -> io::Result<String> {
     let ora = parse_mezo(ido_mezok.next())?;
     let perc = parse_mezo(ido_mezok.next())?;
     let masodperc = parse_mezo(ido_mezok.next())?;
-    let ole_napok = napok_szama(ev, ho, nap)
-        .checked_add(25_569)
-        .ok_or_else(|| io::Error::other("a backuphash dátuma túl nagy"))?;
-    let ido_mp = u64::from(ora) * 3_600 + u64::from(perc) * 60 + u64::from(masodperc);
-    let ole_datum = (ole_napok as f64) + (ido_mp as f64 / 86_400.0);
-    let ertek = ole_datum
-        .to_le_bytes()
-        .as_chunks::<2>()
-        .0
-        .iter()
-        .fold(0_u16, |hash, szo| hash ^ u16::from_le_bytes(*szo));
-    Ok(ertek.to_string())
+    Ok(pr_ini::backuphash::backuphash_helyi_idobol(ev, ho, nap, ora, perc, masodperc).to_string())
 }
 
 fn parse_mezo(mezo: Option<&str>) -> io::Result<u32> {
     mezo.ok_or_else(|| io::Error::other("hiányzó helyi időmező"))?
         .parse()
         .map_err(io::Error::other)
-}
-
-fn napok_szama(ev: u32, ho: u32, nap: u32) -> i64 {
-    let ev = i64::from(ev) - if ho <= 2 { 1 } else { 0 };
-    let era = if ev >= 0 { ev } else { ev - 399 } / 400;
-    let ev_ciklusban = ev - era * 400;
-    let honap = i64::from(ho);
-    let honap_ciklusban = if ho > 2 { honap - 3 } else { honap + 9 };
-    let ev_napja = (153 * honap_ciklusban + 2) / 5 + i64::from(nap) - 1;
-    let era_napja = ev_ciklusban * 365 + ev_ciklusban / 4 - ev_ciklusban / 100 + ev_napja;
-    era * 146_097 + era_napja - 719_468
 }
 
 #[path = "szerkeszto_finomhangolas.rs"]

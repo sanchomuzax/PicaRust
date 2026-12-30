@@ -67,8 +67,28 @@ impl Kezelo {
                 }
                 self.talca_mappak_ujraolvasasa(&utak);
             }
-            TalcaEsemeny::CsillagKesz(utak, eredmeny) => {
+            TalcaEsemeny::CsillagKesz(utak, kiirt, eredmeny) => {
                 self.varakozo_iras_kesz();
+                let mut sorok = Vec::new();
+                let mut valtozas = std::collections::HashMap::new();
+                {
+                    let mut allapot = self.allapot.borrow_mut();
+                    for (ut, csillag) in &kiirt {
+                        if allapot.csillag_e(ut) != *csillag {
+                            sorok.extend(allapot.csillag_kapcsol(ut));
+                            valtozas.insert(ut.clone(), *csillag);
+                        }
+                    }
+                }
+                if !sorok.is_empty() {
+                    let _ = self.felulet_ki.send(FeluletiEsemeny::SorokValtoztak(sorok));
+                }
+                if !valtozas.is_empty() {
+                    self.csillag_valtozott(app, &valtozas);
+                }
+                if !kiirt.is_empty() {
+                    crate::keptalca::felulet::adatok_frissultek(app);
+                }
                 if let Err(hiba) = eredmeny {
                     talca_hiba(app, "A csillagozás nem menthető", &hiba);
                 }
@@ -149,28 +169,35 @@ impl Kezelo {
         utak: Vec<PathBuf>,
     ) -> bool {
         let mut sorok = Vec::new();
-        let valtozasok: Vec<(PathBuf, bool)> = {
+        let celok: Vec<(PathBuf, Option<bool>)> = {
             let mut allapot = self.allapot.borrow_mut();
             utak.into_iter()
                 .map(|ut| {
-                    sorok.extend(allapot.csillag_kapcsol(&ut));
-                    let csillag = allapot.csillag_e(&ut);
-                    (ut, csillag)
+                    let nezetben = allapot.foto_id_ut(&ut).is_some();
+                    if nezetben || allapot.csillag_e(&ut) {
+                        sorok.extend(allapot.csillag_kapcsol(&ut));
+                        let csillag = allapot.csillag_e(&ut);
+                        (ut, Some(csillag))
+                    } else {
+                        (ut, None)
+                    }
                 })
                 .collect()
         };
-        if valtozasok.is_empty() {
+        if celok.is_empty() {
             return false;
         }
         crate::keptalca::felulet::adatok_frissultek(app);
-        let _ = self.felulet_ki.send(FeluletiEsemeny::SorokValtoztak(sorok));
+        if !sorok.is_empty() {
+            let _ = self.felulet_ki.send(FeluletiEsemeny::SorokValtoztak(sorok));
+        }
         let ki = self.felulet_ki.clone();
         // két gyors váltás a kattintás sorrendjében íródik ki
         self.athelyezes.irok.sorban(move || {
-            let eredmeny = album::csillagot_ir(&valtozasok);
-            let utak = valtozasok.into_iter().map(|(ut, _)| ut).collect();
+            let (kiirt, eredmeny) = album::csillagot_valt_vagy_ir(&celok);
+            let utak = celok.into_iter().map(|(ut, _)| ut).collect();
             let _ = ki.send(FeluletiEsemeny::Talca(TalcaEsemeny::CsillagKesz(
-                utak, eredmeny,
+                utak, kiirt, eredmeny,
             )));
         });
         true

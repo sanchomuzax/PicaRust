@@ -16,6 +16,7 @@ use crate::felulet::felulet_indulo::InduloAllapot;
 use crate::felulet::racs_tesztek::Proba;
 use crate::felulet_generalt::EffektusVagolapAllapot;
 use crate::racsmodell::Allapot;
+use crate::MenuAllapot;
 
 // A futtatott PicasaPy bájtjai: `tests/effektus_vagolap_943_picasapy.py ini`.
 include!("../tests/data/effektus_vagolap_943_mintak.rs");
@@ -530,5 +531,229 @@ fn irasi_hiba_a_hibasavon_jelenik_meg() -> Eredmeny {
         !van_visszavonas(),
         "hibás beillesztés után is él a visszavonás"
     );
+    let szoveg = proba
+        .app
+        .global::<crate::HibasavAllapot>()
+        .get_szoveg()
+        .to_string();
+    assert!(
+        szoveg.contains(&mappa.join(".picasa.ini").display().to_string()),
+        "a hiba nem nevezi meg az útvonalat: {szoveg}"
+    );
+    Ok(())
+}
+
+/// A menüpont kérése ütem nélkül, hogy több kérés egymás után sorba állhasson.
+fn kerve(proba: &Proba, azonosito: &str) {
+    proba
+        .app
+        .global::<MenuAllapot>()
+        .invoke_effektus_kerve(azonosito.into());
+}
+
+#[test]
+fn futo_beillesztes_kozben_kert_visszavonas_a_kattintas_allapotara_hat() -> Eredmeny {
+    let (mut proba, _tar, mappa, _orzo) = felulettel("effektus-sor-visszavonas")?;
+    // másolás és azonnali beillesztés: a sorban előtte álló másolás lánca
+    // íródik ki, nem a kattintáskor még üres vágólap
+    proba.kep_kattintas(1, &[])?;
+    kerve(&proba, "menuEditCopyEffects");
+    proba.kezelo.allapot.borrow_mut().kijeloles_frissit(&[2]);
+    kerve(&proba, "menuEditPasteEffects");
+    let mappa2 = mappa.clone();
+    var(&mut proba, "másolás utáni beillesztés", |_| {
+        db(&ini(&mappa2), "filters=sepia=1;") == 2
+    })?;
+    // átfedő célkép: beillesztés, ugyanoda még egyszer, közben visszavonás.
+    // A visszavonás a legutóbbi beillesztést vonja vissza, az első marad,
+    // a korabbi üres lesz
+    proba.kep_kattintas(0, &[])?;
+    kerve(&proba, "menuEditCopyEffects");
+    proba.kezelo.allapot.borrow_mut().kijeloles_frissit(&[1]);
+    kerve(&proba, "menuEditPasteEffects");
+    kerve(&proba, "menuEditPasteEffects");
+    kerve(&proba, "menuEditUndoPasteAllEffects");
+    var(&mut proba, "sorban futó visszavonás", |_| {
+        !van_visszavonas() && db(&ini(&mappa2), "filters=bw=1;crop64=1,000000008000ffff;") == 2
+    })?;
+    assert_eq!(db(&ini(&mappa), "filters=sepia=1;"), 1, "{}", ini(&mappa));
+    Ok(())
+}
+
+#[test]
+fn kilepeskor_a_sorban_allo_keresek_is_lefutnak() -> Eredmeny {
+    let (mut proba, _tar, mappa, orzo) = felulettel("effektus-kilepes")?;
+    proba.kep_kattintas(0, &[])?;
+    proba.menupont_kattintas("menuEdit", "menuEditCopyEffects")?;
+    var(&mut proba, "másolás", |_| van_masolat())?;
+    proba.kezelo.allapot.borrow_mut().kijeloles_frissit(&[1]);
+    let menu = proba.app.global::<MenuAllapot>();
+    menu.invoke_effektus_kerve("menuEditPasteEffects".into());
+    menu.invoke_effektus_kerve("menuEditUndoPasteAllEffects".into());
+    drop(orzo);
+    let tartalom = ini(&mappa);
+    assert!(tartalom.contains("filters=sepia=1;"), "{tartalom}");
+    assert_eq!(
+        db(&tartalom, "filters=bw=1;crop64=1,000000008000ffff;"),
+        1,
+        "{tartalom}"
+    );
+    assert!(!van_visszavonas());
+    Ok(())
+}
+
+#[test]
+fn inditasi_hiba_utan_a_kovetkezo_keres_indul() -> Eredmeny {
+    allapot_nullazasa();
+    let varakozo: super::VarakozoSor = std::rc::Rc::new(std::cell::RefCell::new(
+        [super::Keres::Visszavonas, super::Keres::Visszavonas]
+            .into_iter()
+            .collect(),
+    ));
+    let mut probalkozasok = 0;
+    let hibak = super::kovetkezo_inditasa(&varakozo, &None, |_munka| {
+        probalkozasok += 1;
+        if probalkozasok == 1 {
+            Err("a szál nem indult".to_string())
+        } else {
+            Ok(())
+        }
+    });
+    assert_eq!(probalkozasok, 2, "a második kérés nem indult el");
+    assert_eq!(hibak.len(), 1);
+    assert!(varakozo.borrow().is_empty());
+    Ok(())
+}
+
+#[test]
+fn irasi_hiba_megnevezi_a_hibas_mappat() -> Eredmeny {
+    let tar = Tar::uj("effektus-hibas-mappa")?;
+    let jo = tar.mappa("jo-mappa")?;
+    let hibas = tar.mappa("hibas-mappa")?;
+    ir(&jo.join(".picasa.ini"), b"[a.jpg]\nfilters=sepia=1;\n")?;
+    fs::create_dir(hibas.join(".picasa.ini")).map_err(|hiba| hiba.to_string())?;
+    let utak = vec![jo.join("a.jpg"), hibas.join("b.jpg")];
+    let hiba = beillesztes(&utak, "bw=1;", &|_| ())
+        .err()
+        .ok_or("a hibás mappába is sikerült az írás")?
+        .to_string();
+    assert!(
+        hiba.contains(&hibas.join(".picasa.ini").display().to_string()),
+        "a hiba nem a hibás mappát nevezi meg: {hiba}"
+    );
+    assert!(
+        !hiba.contains(&jo.join(".picasa.ini").display().to_string()),
+        "a hiba a jó mappát is megnevezi: {hiba}"
+    );
+    assert!(
+        ini(&jo).contains("filters=bw=1;"),
+        "a jó mappa nem íródott ki"
+    );
+    // a visszavonás hibaága is megnevezi az útvonalat
+    let korabbi = beillesztes(&utak[..1], "sepia=1;", &|_| ()).map_err(|hiba| hiba.to_string())?;
+    fs::remove_file(jo.join(".picasa.ini")).map_err(|hiba| hiba.to_string())?;
+    fs::create_dir(jo.join(".picasa.ini")).map_err(|hiba| hiba.to_string())?;
+    let hiba = visszavonas(&korabbi, &|_| ())
+        .err()
+        .ok_or("a hibás mappába is sikerült a visszavonás")?
+        .to_string();
+    assert!(
+        hiba.contains(&jo.join(".picasa.ini").display().to_string()),
+        "a visszavonás hibája nem nevezi meg az útvonalat: {hiba}"
+    );
+    Ok(())
+}
+
+#[test]
+fn szurkites_videonal_es_kijeloles_nelkul() -> Eredmeny {
+    let (mut proba, _tar, _mappa, _orzo) = felulettel("effektus-szurkites")?;
+    for azonosito in ["menuEditCopyEffects", "menuEditPasteEffects"] {
+        assert!(
+            !crate::menusor_felulet::elerheto(&proba.app, azonosito),
+            "kijelölés nélkül is él: {azonosito}"
+        );
+    }
+    proba.kep_kattintas(0, &[])?;
+    proba.menupont_kattintas("menuEdit", "menuEditCopyEffects")?;
+    var(&mut proba, "másolás", |_| van_masolat())?;
+    assert!(crate::menusor_felulet::elerheto(
+        &proba.app,
+        "menuEditPasteEffects"
+    ));
+    // csak videó kijelölve, majd vegyes kijelölés: a PicasaPy feltétele
+    // bármely kijelölés, videóra szűrés nélkül, ezért mindkettőnél él
+    proba.app.set_van_kijeloles(true);
+    proba.app.set_van_foto_kijeloles(false);
+    for azonosito in ["menuEditCopyEffects", "menuEditPasteEffects"] {
+        assert!(
+            crate::menusor_felulet::elerheto(&proba.app, azonosito),
+            "videó kijelölésnél szürke: {azonosito}"
+        );
+    }
+    proba.app.set_van_foto_kijeloles(true);
+    for azonosito in ["menuEditCopyEffects", "menuEditPasteEffects"] {
+        assert!(
+            crate::menusor_felulet::elerheto(&proba.app, azonosito),
+            "vegyes kijelölésnél szürke: {azonosito}"
+        );
+    }
+    proba.kezelo.allapot.borrow_mut().kijeloles_frissit(&[]);
+    proba.app.set_van_kijeloles(false);
+    proba.app.set_van_foto_kijeloles(false);
+    for azonosito in ["menuEditCopyEffects", "menuEditPasteEffects"] {
+        assert!(
+            !crate::menusor_felulet::elerheto(&proba.app, azonosito),
+            "kijelölés törlése után is él: {azonosito}"
+        );
+    }
+    // nézőben a nézett sor dönt, videónál is él mindkét tétel
+    proba.kep_kattintas(1, &[])?;
+    assert!(proba.kezelo.nyiss_nezot(&proba.app, 1));
+    var(&mut proba, "nézőkép", |proba| {
+        proba.app.get_nezo_kep().size().width > 0
+    })?;
+    proba.app.set_nezo_aktualis_video(true);
+    for azonosito in ["menuEditCopyEffects", "menuEditPasteEffects"] {
+        assert!(
+            crate::menusor_felulet::elerheto(&proba.app, azonosito),
+            "nézőben videónál szürke: {azonosito}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn racs_frissul_ini_figyelo_nelkul_es_a_beillesztes_sorrendje() -> Eredmeny {
+    let (mut proba, tar, mappa, _orzo) = felulettel("effektus-racs-frissul")?;
+    crate::munkasok::indit_belyegkep_szalak(
+        1,
+        &proba.kezelo.munkak,
+        proba.kezelo.eredmeny_kuldo(),
+        &tar.gyoker.join("gyorstar"),
+    );
+    var(&mut proba, "bélyegképek", |p| {
+        (0..5).all(|i| belyeg(p, i).is_some())
+    })?;
+    assert!((3..5).all(|i| belyeg(&proba, i).is_some_and(|kep| !minden_szurke(&kep))));
+    proba.kep_kattintas(0, &[])?;
+    proba.menupont_kattintas("menuEdit", "menuEditCopyEffects")?;
+    var(&mut proba, "másolás", |_| van_masolat())?;
+    // kattintási sorrend: előbb az ötödik, utána a negyedik kép
+    proba.kep_kattintas(4, &[])?;
+    proba.kep_kattintas(3, &[Key::Control])?;
+    proba.menupont_kattintas("menuEdit", "menuEditPasteEffects")?;
+    var(&mut proba, "beillesztés", |_| van_visszavonas())?;
+    let tartalom = ini(&mappa);
+    let otodik = tartalom.find("[e.jpg]").ok_or("nincs ötödik szakasz")?;
+    let negyedik = tartalom.find("[d.jpg]").ok_or("nincs negyedik szakasz")?;
+    assert!(
+        otodik < negyedik,
+        "a beillesztés nem a kattintási sorrendben írt: {tartalom}"
+    );
+    // a saját írást az ini-figyelő nem külső változás jele, a rács
+    // bélyegképei mégis azonnal az új lánccal rajzolódnak
+    var(&mut proba, "fekete-fehér bélyegképek", |p| {
+        (3..5).all(|i| belyeg(p, i).is_some_and(|kep| minden_szurke(&kep)))
+    })?;
     Ok(())
 }
