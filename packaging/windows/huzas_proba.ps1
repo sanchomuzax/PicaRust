@@ -1,4 +1,4 @@
-# Az ablakra húzott mappa próbája a kész programon (#1020): valódi OLE
+﻿# Az ablakra húzott mappa próbája a kész programon (#1020): valódi OLE
 # fájlhúzás a főablakra, majd nyitott néző mellett is. Az eredményt a
 # figyelt mappák fájlja mutatja, képernyőkép is készül.
 param(
@@ -7,8 +7,9 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 
-# Az OLE húzás csak egy szálon indul: szükség esetén a szkript újra indul.
-if ([Threading.Thread]::CurrentThread.ApartmentState -ne 'STA') {
+# Az OLE húzás csak egyszálas (STA) folyamatból indul, a C# rész pedig a .NET Framework
+# összeállításaira épül: a szkript a Windows PowerShellben indul újra, ha nem ott fut.
+if ($PSVersionTable.PSEdition -ne 'Desktop' -or [Threading.Thread]::CurrentThread.ApartmentState -ne 'STA') {
   & powershell.exe -STA -NoProfile -ExecutionPolicy Bypass -File $PSCommandPath -Exe $Exe -Cel $Cel
   exit $LASTEXITCODE
 }
@@ -115,7 +116,7 @@ function Indit([string[]]$ertekek, [string]$naplo) {
   $inditas.FileName = $Exe
   $inditas.UseShellExecute = $false
   $inditas.RedirectStandardError = $true
-  foreach ($ertek in $ertekek) { $inditas.ArgumentList.Add($ertek) }
+  $inditas.Arguments = ($ertekek | ForEach-Object { '"' + $_ + '"' }) -join ' '
   $folyamat = [System.Diagnostics.Process]::Start($inditas)
   if ($null -eq $folyamat) { throw 'A program nem indult el.' }
   $folyamat.add_ErrorDataReceived({
