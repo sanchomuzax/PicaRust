@@ -404,7 +404,9 @@ fn a_fajl_metaadat_beolvasodik_es_az_iptc_felirat_gyoz() -> Result<(), String> {
     let masodik_adat =
         adat("IMG_0002.jpg").ok_or_else(|| "a második kép adata hiányzik".to_owned())?;
     assert_eq!(masodik_adat.felirat.as_deref(), Some("ini felirat"));
-    for keresett in ["naplemente", "balaton"] {
+    // A "nyár" csak kulcsszó, feliratban és fájlnévben nincs: a találat
+    // a kulcsszó keresését igazolja, nem a feliratot.
+    for keresett in ["naplemente", "balaton", "nyár"] {
         let talalat = index.keres(keresett).map_err(|e| e.to_string())?;
         assert_eq!(talalat.len(), 1, "a keresés nem talál: {keresett}");
         assert!(talalat[0].ut.ends_with("IMG_0001.jpg"));
@@ -426,6 +428,22 @@ fn a_fajl_metaadat_beolvasodik_es_az_iptc_felirat_gyoz() -> Result<(), String> {
     assert_eq!((sorok[0].width, sorok[0].height), (Some(32), Some(16)));
     assert!(sorok[1].csillag, "az ini csillaga nem ment át");
     assert_eq!((sorok[1].width, sorok[1].height), (Some(8), Some(6)));
+    // Változatlan fájlnál a felirat és a kulcsszavak is megmaradnak: az
+    // IPTC-felirat továbbra is az ini-felirat előtt áll, a második kép
+    // ini-felirata sem vész el, ha az újraolvasás elmarad.
+    let allapot = index.allapot_adatok().map_err(|e| e.to_string())?;
+    let adat = |nev: &str| {
+        allapot
+            .iter()
+            .find(|(ut, _)| ut.ends_with(nev))
+            .map(|(_, adat)| adat.clone())
+    };
+    let elso_adat = adat("IMG_0001.jpg").ok_or_else(|| "az első kép adata hiányzik".to_owned())?;
+    assert_eq!(elso_adat.felirat.as_deref(), Some("balatoni naplemente"));
+    assert_eq!(elso_adat.kulcsszavak.as_deref(), Some("balaton,nyár"));
+    let masodik_adat =
+        adat("IMG_0002.jpg").ok_or_else(|| "a második kép adata hiányzik".to_owned())?;
+    assert_eq!(masodik_adat.felirat.as_deref(), Some("ini felirat"));
 
     // Megváltozott fájl újraolvasódik és frissül.
     let uj_masodik = meta_jpeg(64, 8, "új felirat", &[]);
@@ -477,6 +495,18 @@ fn ket_azonos_nevu_mappa_ket_sor_ugyanaz_az_ut_egy_sor() -> Result<(), String> {
     assert_eq!(sorok.len(), 2, "mappánként pontosan egy sor jár: {sorok:?}");
     assert!(sorok.iter().all(|sor| sor.nev == "Duplikátumok"));
     assert_ne!(sorok[0].ut, sorok[1].ut, "a két sor útja nem különbözik");
+    let utak: std::collections::HashSet<&PathBuf> = sorok.iter().map(|sor| &sor.ut).collect();
+    assert_eq!(utak, [&nyar, &tel].into_iter().collect());
+    // A sor neve az út utolsó szakasza, ezért a két különböző mappa
+    // azonos névvel áll a listában, külön úttal.
+    for sor in &sorok {
+        assert_eq!(
+            sor.ut
+                .file_name()
+                .map(|nev| nev.to_string_lossy().into_owned()),
+            Some(sor.nev.clone())
+        );
+    }
 
     // Ugyanarra az útra második sor az adatbázisba sem kerülhet be, az
     // olvasatlan jelölés viszont soronként külön él.
@@ -485,7 +515,12 @@ fn ket_azonos_nevu_mappa_ket_sor_ugyanaz_az_ut_egy_sor() -> Result<(), String> {
         "INSERT INTO mappak (ut, nev) VALUES (?1, 'Duplikátumok')",
         rusqlite::params![crate::ut_bajtok(&nyar)],
     );
-    assert!(beszuras.is_err(), "ugyanarra az útra két sor került be");
+    let hiba = beszuras.map_err(|hiba| hiba.to_string()).err();
+    assert!(
+        hiba.as_deref()
+            .is_some_and(|szoveg| szoveg.contains("UNIQUE")),
+        "nem az egyedi sor akadályozta a második sort: {hiba:?}"
+    );
     db.execute(
         "UPDATE mappak SET unread = (ut = ?1)",
         rusqlite::params![crate::ut_bajtok(&tel)],
@@ -494,6 +529,11 @@ fn ket_azonos_nevu_mappa_ket_sor_ugyanaz_az_ut_egy_sor() -> Result<(), String> {
     let sorok = index.mappak().map_err(|e| e.to_string())?;
     let olvasatlan: Vec<bool> = sorok.iter().map(|sor| sor.olvasatlan).collect();
     assert_eq!(olvasatlan.iter().filter(|jel| **jel).count(), 1);
+    // A jelölés ahhoz a sorhoz tartozik, amelyikre állították: a téli
+    // mappa olvasatlan, a nyári nem, azonos név mellett is külön élnek.
+    for sor in &sorok {
+        assert_eq!(sor.olvasatlan, sor.ut == tel, "rossz sor olvasatlan");
+    }
     let _ = fs::remove_dir_all(&gyoker);
     Ok(())
 }
