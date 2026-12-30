@@ -326,17 +326,25 @@ fn ujrabejaras_utan_is_megmaradnak_a_fajlidok() -> Result<(), String> {
     let eredeti = minta("bemenet_1.jpg")?;
     let fajlok = [("a.jpg", eredeti.as_slice()), ("b.jpg", eredeti.as_slice())];
     let (gyoker, kepek, gyorstar, index_ut) = gyujtemeny("fajlidok-ujrabejaras", &fajlok)?;
+    let regi_idok = || -> Result<Vec<_>, String> {
+        ["a.jpg", "b.jpg"]
+            .iter()
+            .map(|nev| regi_fajlidok(&kepek.join(nev)))
+            .collect()
+    };
+    // az index a régi módosítási időt ismeri; a bejárás olvasása elállíthatja a hozzáférési időt
+    regi_idok()?;
     bejarva(&index_ut, &kepek)?;
-    let vart: Vec<_> = ["a.jpg", "b.jpg"]
-        .iter()
-        .map(|nev| regi_fajlidok(&kepek.join(nev)))
-        .collect::<Result<_, _>>()?;
+    let vart = regi_idok()?;
     let cel = idopont(2020, 2, 3, 4, 5, 6)?;
     let koteg: Vec<_> = ["a.jpg", "b.jpg"].iter().map(|nev| (kepek.join(nev), cel)).collect();
     let eredmeny = koteg_iras(&koteg, Some(&gyorstar), |_, _| true);
     assert_eq!(eredmeny.hibak, Vec::<String>::new());
     assert_eq!(eredmeny.frissitesek.len(), 2);
-    bejarva(&index_ut, &kepek)?;
+    let ujra = pr_index::Index::megnyit(&index_ut)
+        .and_then(|mut index| index.frissit(&pr_scan::fa_beolvas(&kepek)))
+        .map_err(|h| h.to_string())?;
+    assert_eq!((ujra.uj, ujra.modosult), (0, 0), "a bejárás újraolvasta a képeket");
     for (nev, vart) in ["a.jpg", "b.jpg"].iter().zip(&vart) {
         assert_eq!(index_ideje(&index_ut, nev)?.as_deref(), Some("2020-02-03T04:05:06"), "{nev}");
         assert_eq!(fajlidok(&kepek.join(nev))?, *vart, "{nev}");
