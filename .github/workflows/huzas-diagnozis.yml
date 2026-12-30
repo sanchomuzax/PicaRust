@@ -1,0 +1,38 @@
+name: Húzás diagnózis
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  huzas:
+    name: huzas ${{ matrix.nev }}
+    runs-on: windows-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { nev: a-156, verzio: v0.156.0, kapcsolo: "" }
+          - { nev: b-158, verzio: v0.158.0, kapcsolo: "" }
+          - { nev: c-158-felvetel-ki, verzio: v0.158.0, kapcsolo: "-FelvetelKi" }
+          - { nev: d-158-kesobb, verzio: v0.158.0, kapcsolo: "-Varj 20" }
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: A kiadott program
+        shell: pwsh
+        run: |
+          $u = "https://github.com/sanchomuzax/PicaRust/releases/download/${{ matrix.verzio }}/picarust-${{ matrix.verzio }}-windows-x64.zip"
+          Invoke-WebRequest $u -OutFile p.zip
+          Expand-Archive p.zip -DestinationPath prog
+          Get-ChildItem prog -Recurse -Filter *.exe | ForEach-Object FullName
+      - name: Húzás
+        shell: powershell
+        run: |
+          $exe = (Get-ChildItem prog -Recurse -Filter picarust.exe | Select-Object -First 1).FullName
+          & packaging/windows/huzas_proba.ps1 -Exe $exe -Cel (Join-Path $env:RUNNER_TEMP 'huzas') ${{ matrix.kapcsolo }}
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: huzas-${{ matrix.nev }}
+          path: ${{ runner.temp }}/huzas/*

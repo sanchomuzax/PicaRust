@@ -3,7 +3,9 @@
 # figyelt mappák fájlja mutatja, képernyőkép is készül.
 param(
   [Parameter(Mandatory)][string]$Exe,
-  [Parameter(Mandatory)][string]$Cel
+  [Parameter(Mandatory)][string]$Cel,
+  [switch]$FelvetelKi,
+  [int]$Varj = 0
 )
 $ErrorActionPreference = 'Stop'
 
@@ -27,6 +29,12 @@ public static class HuzasProba
     public static extern bool SetCursorPos(int x, int y);
     [DllImport("user32.dll")]
     public static extern bool GetWindowRect(IntPtr ablak, out Negyszog hely);
+
+    [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X, Y; }
+    [DllImport("user32.dll")] static extern bool GetCursorPos(out POINT p);
+    [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(POINT p);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassNameW(IntPtr h, System.Text.StringBuilder s, int n);
 
     [DllImport("user32.dll")]
     static extern void mouse_event(uint jel, int dx, int dy, uint adat, UIntPtr extra);
@@ -62,6 +70,16 @@ public static class HuzasProba
                 DragDropEffects hatas = forras.DoDragDrop(adat, DragDropEffects.Copy);
                 eredmeny = hatas == DragDropEffects.Copy ? 0 : 1000 + (int)hatas;
             };
+            string elozo = "";
+            forras.GiveFeedback += (kuldo, e) =>
+            {
+                Negyszog p; POINT k; GetCursorPos(out k); IntPtr h = WindowFromPoint(k); uint pid; GetWindowThreadProcessId(h, out pid);
+                string nev = "?"; try { nev = System.Diagnostics.Process.GetProcessById((int)pid).ProcessName; } catch {}
+                var o = new System.Text.StringBuilder(128); GetClassNameW(h, o, 128);
+                string most = "hatas=" + e.Effect + " ablak=" + h + " folyamat=" + nev + "/" + pid + " osztaly=" + o;
+                if (most != elozo) { Console.WriteLine("  " + k.X + "," + k.Y + " " + most); elozo = most; }
+            };
+            forras.QueryContinueDrag += (kuldo, e) => { if (e.Action != DragAction.Continue) Console.WriteLine("  folytatas: " + e.Action + " esc=" + e.EscapePressed + " bill=" + e.KeyState); };
             forras.Shown += (kuldo, e) =>
             {
                 var mozgato = new Thread(() =>
@@ -141,9 +159,18 @@ function Var-Ablak($folyamat) {
 
 function Ejt-Es-Var($folyamat, [string]$mappa, [string]$figyelt, [string]$kepnev) {
   $ablak = Var-Ablak $folyamat
+  if ($Varj) { Start-Sleep -Seconds $Varj }
+  Get-CimInstance Win32_Process -Filter "ParentProcessId=$($folyamat.Id)" | ForEach-Object { Write-Host "  gyerek: $($_.Name) $($_.ProcessId)" }
   Write-Host "Ablak: $ablak, húzom: $mappa"
-  $eredmeny = [HuzasProba]::Ejt($mappa, $ablak)
-  Write-Host "A húzás eredménye: $eredmeny"
+  # A gépi egérhúzás ritkán hatástalan marad; ha a program valóban nem fogad húzást,
+  # mindhárom próbálkozás elbukik.
+  foreach ($proba in 1..3) {
+    $eredmeny = [HuzasProba]::Ejt($mappa, $ablak)
+    Write-Host "A húzás eredménye ($proba. próbálkozás): $eredmeny"
+    if ($eredmeny -eq 0) { break }
+    Save-Kepernyo "sikertelen-$proba.png"
+    Start-Sleep -Seconds 2
+  }
   if ($eredmeny -ne 0) { Save-Kepernyo 'hiba.png'; throw "A húzás nem sikerült, kód: $eredmeny" }
   $ora = [System.Diagnostics.Stopwatch]::StartNew()
   while ($ora.ElapsedMilliseconds -lt 30000 -and -not $folyamat.HasExited) {
@@ -185,6 +212,7 @@ Uj-Kep (Join-Path $elso 'kep.jpg')
 Uj-Kep (Join-Path $masodik 'kep.jpg')
 $figyelt = Join-Path $gyorstar 'watchedfolders.txt'
 
+if ($FelvetelKi) { [IO.File]::WriteAllText((Join-Path $gyorstar 'beallitasok.ini'), "[Preferences]`nEnableScreenCap=false`n") }
 # Első kör: húzás a főablakra, a rács mellett.
 $folyamat = Indit @('--gyoker', $keptar, '--gyorstar', $gyorstar) (Join-Path $Cel 'naplo-racs.txt')
 try {
