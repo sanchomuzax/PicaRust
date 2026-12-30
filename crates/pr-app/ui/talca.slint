@@ -30,7 +30,10 @@ export global KeptalcaAllapot {
     in-out property <bool> urites-kerdes: false;
     // a tálca E-mail gombja (#983): rácsban kijelölés, nézőben látott kép kell hozzá
     in property <bool> level-engedelyezett: false;
+    // 20 kép fölött a küldés előtti kérdés darabszáma; 0 = nincs kérdés
+    in property <int> level-kerdes: 0;
     callback level-kert();
+    callback level-valasz(bool);
     callback csillag-kapcsol();
     callback forgatas-balra();
     callback forgatas-jobbra();
@@ -469,9 +472,51 @@ export component Meretcsuszka inherits Rectangle {
     }
 }
 
-// A teljes ürítés kérdése a teljes ablak fölött (PicasaPy `trayClearConfirmDialog`). Modális: a
-// kívül kattintás nem jut tovább, csak a kérdést zárja be, mint a Qt `Dialog` alapesete.
+// A teljes ürítés (PicasaPy `trayClearConfirmDialog`) és a 20 kép fölötti küldés
+// (`emailCountConfirmDialog`) kérdése a teljes ablak fölött. Modális: a kívül kattintás nem jut
+// tovább, csak a kérdést zárja be, mint a Qt `Dialog` alapesete.
 export component KeptalcaReteg inherits Rectangle {
+    // a méretek a futtatott PicasaPy-ból mértek (referencia/picasapy-email-983); az Enter nem csinál semmit
+    if KeptalcaAllapot.level-kerdes > 0: Rectangle {
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
+        background: #00000012;
+        TouchArea {
+            scroll-event(esemeny) => { accept }
+            pointer-event(esemeny) => {
+                if (esemeny.kind == PointerEventKind.down) {
+                    KeptalcaAllapot.level-valasz(false);
+                }
+            }
+        }
+        Rectangle {
+            x: ceil((parent.width - self.width) / 2 / 1px) * 1px;
+            y: ceil((parent.height - self.height) / 2 / 1px) * 1px;
+            width: 332px; height: 99px;
+            background: #eaeaea; border-width: 1px; border-color: #d0d0d0;
+            border-radius: 2px;
+            TouchArea { }
+            Text {
+                x: 6px; y: 7px; height: 16px; vertical-alignment: center;
+                text: "Jóváhagyás"; color: #1c1b19; font-weight: 700;
+            }
+            Text {
+                x: 6px; y: 35px; height: 17px; vertical-alignment: center;
+                text: KeptalcaAllapot.level-kerdes + " fájlt elküld e-mailben?";
+                color: #1c1b19;
+            }
+            PicasaGomb {
+                x: 223px; y: 64px; width: 38px; height: 29px;
+                felirat: "OK";
+                zold: true;
+                kattintva => { KeptalcaAllapot.level-valasz(true); }
+            }
+            PicasaGomb {
+                x: 269px; y: 64px; width: 57px; height: 29px;
+                felirat: "Mégse";
+                kattintva => { KeptalcaAllapot.level-valasz(false); }
+            }
+        }
+    }
     if KeptalcaAllapot.urites-kerdes: Rectangle {
         x: 0px; y: 0px; width: parent.width; height: parent.height;
         background: #00000012;

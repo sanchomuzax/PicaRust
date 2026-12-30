@@ -17,6 +17,8 @@ use crate::{AppWindow, AthelyezesAllapot, AthelyezesLap, HibasavAllapot, MenuAll
 mod albumtagsag; // a kép menüjének albumtételei (#990) ugyanezekkel a segédekkel
 #[path = "keptalca_lelet_tesztek.rs"]
 mod lelet;
+#[path = "level_felulet_tesztek.rs"]
+mod level; // az E-mail küldés (#983) ugyanezekkel a segédekkel
 #[path = "keptalca_felulet_967_tesztek.rs"]
 mod maradek_967;
 
@@ -31,7 +33,6 @@ const URES_SAV: (f32, f32) = (357.0, 640.0);
 const TORLES_GOMB: (f32, f32) = (557.0, 368.0);
 const MEGSE_GOMB: (f32, f32) = (648.0, 368.0);
 const EXPORT_GOMB: (f32, f32) = (642.0, 653.0);
-const LEVEL_GOMB: (f32, f32) = (587.0, 653.0);
 
 fn utak(nevek: &[&str]) -> Vec<PathBuf> {
     nevek.iter().map(PathBuf::from).collect()
@@ -457,54 +458,6 @@ fn az_exportalas_a_talca_tartalmat_viszi() -> Result<(), String> {
     // az ablak a tálca első képének mappáját ajánlja névnek, nem a rács kijelöléséét
     let allapot = proba.app.global::<AthelyezesAllapot>();
     assert_eq!(allapot.get_export_nev().as_str(), "masodik");
-    Ok(())
-}
-
-#[test]
-fn az_email_gomb_a_talca_tartalmat_kuldi() -> Result<(), String> {
-    let mut proba = Proba::ket_mappas()?;
-    if let Ok(mut rogzitett) = crate::keptalca::felulet::LEVEL_ROGZITES.lock() {
-        rogzitett.clear();
-    }
-    proba.kep_kattintas(6, &[])?;
-    bal(&mut proba, MEGTARTAS);
-    // PicasaPy `TrayActionArea.qml`: rács-kijelölés nélkül a gomb tiltott, teli tálcánál is
-    proba.kijeloles_nelkul();
-    lep(&mut proba);
-    assert_eq!(talca_sorai(&proba).len(), 1);
-    assert!(!proba
-        .app
-        .global::<KeptalcaAllapot>()
-        .get_level_engedelyezett());
-    bal(&mut proba, LEVEL_GOMB);
-    assert!(
-        crate::keptalca::felulet::LEVEL_ROGZITES
-            .lock()
-            .map(|rogzitett| rogzitett.is_empty())
-            .unwrap_or(false),
-        "a tiltott E-mail gomb küldést indított"
-    );
-    // kijelöléssel a gomb él, és a tálca tartalma megy, nem a rács kijelölése
-    proba.kep_kattintas(1, &[])?;
-    lep(&mut proba);
-    assert!(proba
-        .app
-        .global::<KeptalcaAllapot>()
-        .get_level_engedelyezett());
-    bal(&mut proba, LEVEL_GOMB);
-    var(&mut proba, "küldés indítása", |_| {
-        crate::keptalca::felulet::LEVEL_ROGZITES
-            .lock()
-            .map(|rogzitett| !rogzitett.is_empty())
-            .unwrap_or(false)
-    })?;
-    let kuldott = crate::keptalca::felulet::LEVEL_ROGZITES
-        .lock()
-        .map_err(|hiba| hiba.to_string())?
-        .last()
-        .cloned()
-        .unwrap_or_default();
-    assert_eq!(kuldott, talca_utak());
     Ok(())
 }
 

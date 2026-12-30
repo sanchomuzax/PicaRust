@@ -73,11 +73,6 @@ const MENU_TETELEK: [&str; 10] = [
 /// A futásidőben épülő albumtételek azonosítója: `trayAddToAlbumItem:<token>`.
 const ALBUM_ELOTAG: &str = "trayAddToAlbumItem:";
 
-/// A próbák feljegyzése (#983): valódi program helyett a kért képeket jegyzi fel.
-#[cfg(test)]
-pub(crate) static LEVEL_ROGZITES: std::sync::Mutex<Vec<Vec<PathBuf>>> =
-    std::sync::Mutex::new(Vec::new());
-
 /// A tálca kérése a rács kezelőjéhez, illetve a háttérszál válasza.
 pub(crate) enum TalcaEsemeny {
     /// „Megjelenítés és szerkesztés”: a rács első kijelölt képe.
@@ -102,8 +97,10 @@ pub(crate) enum TalcaEsemeny {
     AlbumKesz(String, Vec<PathBuf>, Result<(), String>, bool),
     /// A kivétel vége: a token, a képek és a hiba.
     AlbumbolKiveve(String, Vec<PathBuf>, Result<(), String>),
-    /// A tálca E-mail gombja (#983): a kijelölt képek a rendszer e-mail programjába.
+    /// Az E-mail parancs (#983): a tálca gombja, a Fájl menü és a Ctrl+E.
     Level,
+    /// A 20 kép fölötti kérdés válasza.
+    LevelValasz(bool),
     /// A küldés indítása véget ért: a hiba, ha volt.
     LevelKesz(Result<(), String>),
     /// A csillagok írása elkészült: a megkért utak, a kiírt új állapotok és a hiba.
@@ -364,12 +361,11 @@ pub(crate) fn csillag_allapot(app: &AppWindow) {
     let global = app.global::<KeptalcaAllapot>();
     global.set_van_csillag_cel(cel.is_some());
     global.set_csillagos(cel == Some(true));
-    // az E-mail gomb engedélye (#983): nézőben a látott kép, rácsban a kijelölés
-    global.set_level_engedelyezett(if app.get_nezo_nyitva() {
-        cel.is_some()
-    } else {
-        global.get_van_kijeloles()
-    });
+    global.set_level_engedelyezett(crate::level::engedelyezett(
+        app.get_nezo_nyitva(),
+        cel.is_some(),
+        global.get_van_kijeloles(),
+    ));
     global.set_forgatas_engedelyezett(forgatas_engedelyezett);
 }
 
@@ -484,6 +480,11 @@ pub(crate) fn athelyezve(app: &AppWindow, parok: &[(PathBuf, PathBuf)]) {
 /// A tálca képeinek útvonalai (az exportálás tartalma).
 pub(crate) fn talca_utak() -> Vec<PathBuf> {
     tarban(|tar| tar.talca.utak()).unwrap_or_default()
+}
+
+/// A tálcán megtartott (`Hold`) képek útvonalai.
+pub(crate) fn talca_megtartott_utak() -> Vec<PathBuf> {
+    tarban(|tar| tar.talca.megtartott_utak()).unwrap_or_default()
 }
 
 /// Igaz, ha a pont a tálca dobozában van (`app_allapot_sav.slint`: a sáv 105 px, a doboz a
@@ -701,6 +702,10 @@ pub(crate) fn bekot(
     let level_ki = ki.clone();
     global.on_level_kert(move || {
         let _ = level_ki.send(FeluletiEsemeny::Talca(TalcaEsemeny::Level));
+    });
+    let level_valasz_ki = ki.clone();
+    global.on_level_valasz(move |igen| {
+        let _ = level_valasz_ki.send(FeluletiEsemeny::Talca(TalcaEsemeny::LevelValasz(igen)));
     });
     let gyenge = app.as_weak();
     global.on_forgatas_balra(move || {

@@ -100,8 +100,10 @@ component KeptalcaGomb inherits Rectangle {
             height: 15px;
             clip: true;
             Text {
-                // a hosszabb szöveg mindkét szélén egyformán lóg ki
-                x: (parent.width - self.preferred-width) / 2;
+                // a hosszabb szöveg mindkét szélén egyformán lóg ki. A teljes méretű felirat
+                // helyét a Qt kerekíti, a Slint lefelé vágja: a fél képpont a Qt helyét adja (#983)
+                x: (parent.width - self.preferred-width) / 2
+                    + (root.felirat-meret == 11px ? 0.5px : 0px);
                 y: 0px;
                 height: parent.height;
                 text: root.felirat;
