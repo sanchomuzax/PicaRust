@@ -504,7 +504,6 @@ impl Kezelo {
                 | FeluletiEsemeny::CsillagozasKerelem(..)
                 | FeluletiEsemeny::CsoportosKerelem(..)
                 | FeluletiEsemeny::NezoEffektKerelem(..)
-                | FeluletiEsemeny::SzerkesztesMentesKerelem(..)
                 | FeluletiEsemeny::TalcaCsillagUtak(_)
                 | FeluletiEsemeny::AlbumhozAdUtak(..)
                 | FeluletiEsemeny::AlbumbolKivetelKerelem(..)

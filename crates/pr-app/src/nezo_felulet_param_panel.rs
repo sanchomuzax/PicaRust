@@ -213,20 +213,11 @@ pub(super) fn effekt_param_esemeny(
         munkas.render(id, verzio, eredeti, lanc.clone(), crop.clone());
     }
     if mentes {
-        let sorba = app.global::<crate::AthelyezesAllapot>().get_mappa_mozog()
-            && crate::felulet::csoportos_szerkesztes_felulet::mentes_sorba(
-                foto.ut.clone(),
-                lanc.clone(),
-                crop.clone(),
-            );
-        if !sorba {
-            let mentes_sorszam = allapot.borrow_mut().szerkesztes_mentese_kerve(
-                &foto.ut,
-                lanc.clone(),
-                crop.clone(),
-            );
-            munkas.mentes(id, &foto, mentes_sorszam, lanc, crop);
-        }
+        let mentes_sorszam =
+            allapot
+                .borrow_mut()
+                .szerkesztes_mentese_kerve(&foto.ut, lanc.clone(), crop.clone());
+        munkas.mentes(id, &foto, mentes_sorszam, lanc, crop);
     }
 }
 

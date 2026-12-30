@@ -575,7 +575,6 @@ pub(in crate::felulet) fn csillagozas_sorbol(mod_ertek: Csillagozas, utak: Vec<P
     csoportos_sorbol(Csillag(mod_ertek), utak, hibasav)
 }
 
-pub(crate) use sor_kapu::{mentes_sorba, ut_atirva};
 pub(in crate::felulet) fn jelzes_ha_kesz(ki: Sender<()>) {
     sor_kapu::jelzes_ha_kesz(ki);
 }
@@ -662,7 +661,6 @@ pub(crate) fn bekot(
             kov_kuldo();
             true
         }),
-        felulet_ki.clone(),
     );
     let (gyenge, allapot_keres, kovetkezo_keres, felulet_ki_keres) = (
         app.as_weak(),

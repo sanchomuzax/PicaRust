@@ -94,15 +94,6 @@ pub(super) fn mentes_kuldese(
     };
     app.set_szerkeszto_allapot(szerkeszto.borrow().feluleti_allapot());
     munkas.render(id, verzio, eredeti, lanc.clone(), crop.clone());
-    if app.global::<crate::AthelyezesAllapot>().get_mappa_mozog()
-        && crate::felulet::csoportos_szerkesztes_felulet::mentes_sorba(
-            foto.ut.clone(),
-            lanc.clone(),
-            crop.clone(),
-        )
-    {
-        return;
-    }
     let mentes_sorszam =
         allapot
             .borrow_mut()

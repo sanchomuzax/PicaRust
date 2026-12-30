@@ -23,6 +23,7 @@ use crate::mappalista_nezet::TaroltErtek;
 use crate::munkasok::figyelt_gyokerek::{feloldott_gyoker, feloldott_utvonal};
 use crate::munkasok::{Foto, Mappa, INDEX_FAJL};
 use crate::picasa_atvetel_felulet::MappaValaszto;
+use crate::szerkeszto_munkas::{MentesKapu, SzerkesztoMunkas};
 use crate::ures_allapot::OlvasasJelzo;
 use crate::{naplo, AppWindow, AthelyezesAllapot, HibasavAllapot};
 use pr_index::Index;
@@ -71,6 +72,8 @@ struct Keres {
     mozgat: Arc<AtomicBool>,
     irok: crate::mappa_muveletek::IroSzalak,
     csoportos_kesz: mpsc::Receiver<()>,
+    /// A mentő szál kapuja: a tényleges mozgatás idejére zárva (#1135).
+    kapu: MentesKapu,
 }
 
 /// A rendszer mappaválasztója; a záró elválasztó nélkül a `zenity` a szülőben nyílna.
@@ -115,6 +118,8 @@ fn szal(keres: Keres, ki: &Sender<Uzenet>) -> Uzenet {
     let cel_szulo = bejarasi_alak(&cel, &keres.gyoker);
     let vedettek = Vedett::rendszer();
     let mut athelyezesek = keres.figyelo.athelyezes_zar();
+    // a mentő szál a kísérőadatok átírásáig vár; hiba, pánik és kilépés is nyit (#1135)
+    let mut kapuorzo = keres.kapu.zar(&keres.forras);
     let kesz = match mappat_athelyez(
         &keres.forras,
         &cel_szulo,
@@ -124,6 +129,7 @@ fn szal(keres: Keres, ki: &Sender<Uzenet>) -> Uzenet {
         Ok(kesz) => kesz,
         Err(hiba) => return Uzenet::Hiba(hiba),
     };
+    kapuorzo.sikerult(&kesz.uj);
     let (kesz, atvetel) = kiserok_atirasa(
         keres.gyorstar.as_deref(),
         &keres.gyoker,
@@ -132,6 +138,8 @@ fn szal(keres: Keres, ki: &Sender<Uzenet>) -> Uzenet {
         kesz.uj,
         kesz.maradek,
     );
+    // nyitás a felület átvétele előtt: kilépéskor a felület a mentésre vár, nem fordítva
+    drop(kapuorzo);
     let elkuldve = ki.send(Uzenet::Kesz(kesz)).is_ok();
     atvetelre_var(atvetel, elkuldve, keres.gyorstar.as_deref());
     Uzenet::Semmi
@@ -360,8 +368,6 @@ impl AthelyezesKezelo {
         self.vedett_betoltes = None;
     }
     pub(super) fn varakozokat_atir(&mut self, regi: &Path, uj: &Path) {
-        // a későn átvett mentés régi útja is átíródik az új útra
-        crate::felulet::csoportos_szerkesztes_felulet::mappat_atir(regi, uj);
         use crate::mappa_muveletek::MappaEsemeny as M;
         use FeluletiEsemeny as E;
         for esemeny in &mut self.varakozo {
@@ -377,8 +383,7 @@ impl AthelyezesKezelo {
                 E::MappaAthelyezesKerelem(ut)
                 | E::MappaTulajdonsagKerelem(ut)
                 | E::HatterkepKerelemUt(ut)
-                | E::NezoEffektKerelem(_, ut)
-                | E::SzerkesztesMentesKerelem(ut, ..) => vec![ut],
+                | E::NezoEffektKerelem(_, ut) => vec![ut],
                 E::AthelyezesKerelemUtak(utak, cel) => {
                     utak.iter_mut().chain(std::iter::once(cel)).collect()
                 }
@@ -406,6 +411,14 @@ impl AthelyezesKezelo {
 }
 
 impl Kezelo {
+    /// A szerkesztő mentő szálának kapuja; mentő szál nélkül egy senkit sem várató kapu.
+    pub(super) fn mentes_kapu(&self) -> MentesKapu {
+        self.szerkeszto_munkas
+            .as_ref()
+            .map(SzerkesztoMunkas::kapu)
+            .unwrap_or_default()
+    }
+
     /// Igaz, ha a fájlművelet egy futó mappaáthelyezés (a nyitott választót is beleértve) miatt
     /// nem indulhat; ilyenkor a hibasáv szól.
     pub(in crate::felulet) fn mappa_mozgas_elutasit(
@@ -415,45 +428,11 @@ impl Kezelo {
     ) -> bool {
         use crate::mappa_muveletek::MappaEsemeny as M;
         use FeluletiEsemeny as E;
-        let atirt = match esemeny {
-            E::NezoEffektKerelem(effekt, ut) => {
-                crate::felulet::csoportos_szerkesztes_felulet::ut_atirva(ut)
-                    .map(|uj| E::NezoEffektKerelem(effekt, uj))
-            }
-            E::SzerkesztesMentesKerelem(ut, lanc, crop) => {
-                crate::felulet::csoportos_szerkesztes_felulet::ut_atirva(ut)
-                    .map(|uj| E::SzerkesztesMentesKerelem(uj, lanc.clone(), crop.clone()))
-            }
-            _ => None,
-        };
-        // csak akkor ír át, ha a régi út már nincs a képtárban: az újra létrehozott mappa képe marad
-        let regi_ut = match esemeny {
-            E::NezoEffektKerelem(_, ut) | E::SzerkesztesMentesKerelem(ut, ..) => Some(ut),
-            _ => None,
-        };
-        let regi_marad = regi_ut.is_some_and(|ut| {
-            self.allapot
-                .borrow()
-                .fotok
-                .iter()
-                .any(|foto| &foto.ut == ut)
-        });
-        if let Some(atirt) = atirt.filter(|_| !regi_marad) {
-            return self.mappa_mozgas_elutasit(app, &atirt);
-        }
         let mozog = matches!(self.athelyezes.szakasz, Szakasz::MappaAthelyezes);
         if !mozog && self.athelyezes.varakozo.is_empty() && !self.athelyezes.varakozo_iras_fut {
-            match esemeny {
-                E::NezoEffektKerelem(effekt, ut) => {
-                    self.varakozo_indit(app, E::NezoEffektKerelem(effekt, ut.clone()));
-                    return true;
-                }
-                E::SzerkesztesMentesKerelem(ut, lanc, crop) => {
-                    let e = E::SzerkesztesMentesKerelem(ut.clone(), lanc.clone(), crop.clone());
-                    self.varakozo_indit(app, e);
-                    return true;
-                }
-                _ => {}
+            if let E::NezoEffektKerelem(effekt, ut) = esemeny {
+                self.varakozo_indit(app, E::NezoEffektKerelem(effekt, ut.clone()));
+                return true;
             }
             return false;
         }
@@ -507,11 +486,6 @@ impl Kezelo {
                 Some(E::CsoportosKerelem(*parancs, utak.clone(), *hibasav))
             }
             E::NezoEffektKerelem(effekt, ut) => Some(E::NezoEffektKerelem(effekt, ut.clone())),
-            E::SzerkesztesMentesKerelem(ut, lanc, crop) => Some(E::SzerkesztesMentesKerelem(
-                ut.clone(),
-                lanc.clone(),
-                crop.clone(),
-            )),
             E::HatterkepKerelem => Some(E::HatterkepKerelemUt(
                 self.hatterkep_rogzites(app).unwrap_or_default(),
             )),
@@ -625,6 +599,7 @@ impl Kezelo {
             mozgat: Arc::default(),
             irok: self.athelyezes.irok.clone(),
             csoportos_kesz,
+            kapu: self.mentes_kapu(),
         };
         self.athelyezes.mappa_mozgat = Arc::clone(&keres.mozgat);
         let (ki, be) = mpsc::channel();
@@ -707,6 +682,8 @@ impl Kezelo {
             .borrow()
             .mappa_athelyezve(regi.clone(), uj.clone(), nyugta);
         self.allapot.borrow_mut().mappat_atir(&regi, &uj);
+        // innentől a felület az új utakat adja a mentő szálnak, azokat már nem kell átírni
+        self.mentes_kapu().atveve();
         if let Some(gyoker) = atirt_ut(&self.gyoker, &regi, &uj) {
             self.gyoker = gyoker;
         }

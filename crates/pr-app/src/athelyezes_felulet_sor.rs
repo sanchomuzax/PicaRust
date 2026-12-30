@@ -162,7 +162,9 @@ impl super::super::Kezelo {
             | E::AlbumhozAdUtak(_, u)
             | E::AlbumbolKivetelKerelem(_, u)
             | E::AlbumbolKivetelUtak(_, u) => Some(u.as_slice()),
-            E::HatterkepKerelemUt(ut) => Some(std::slice::from_ref(ut)),
+            E::HatterkepKerelemUt(ut) | E::NezoEffektKerelem(_, ut) => {
+                Some(std::slice::from_ref(ut))
+            }
             _ => None,
         };
         if let Some(utak) = rogzitett {
@@ -241,35 +243,6 @@ impl super::super::Kezelo {
                 ) {
                     self.athelyezes.varakozo_iras_fut = true;
                 }
-            }
-            E::SzerkesztesMentesKerelem(ut, lanc, crop) => {
-                self.athelyezes.varakozo_iras_fut = true;
-                self.allapot.borrow_mut().szerkesztes_mentese_kerve(
-                    &ut,
-                    lanc.clone(),
-                    crop.clone(),
-                );
-                let ki = self.felulet_ki.clone();
-                std::thread::spawn(move || {
-                    let szakasz = ut.file_name().map(|nev| nev.to_string_lossy().into_owned());
-                    if let (Some(mappa), Some(szakasz)) = (ut.parent(), szakasz) {
-                        let ini = mappa.join(".picasa.ini");
-                        let _sajat = crate::sajat_iras::SajatIras::kezd(&ini);
-                        let ment = crate::szerkeszto::filters_mentese(
-                            &ini,
-                            &szakasz,
-                            &lanc,
-                            crop.as_deref(),
-                        );
-                        if let Err(hiba) = ment {
-                            crate::naplo(&format!("szerkesztés mentése sorból: {hiba}"));
-                            let uzenet =
-                                format!("A szerkesztés nem menthető ({}): {hiba}", ini.display());
-                            let _ = ki.send(E::MappaRendezesHiba(uzenet));
-                        }
-                    }
-                    let _ = ki.send(E::SorbanAlltIrasKesz);
-                });
             }
             E::TalcaCsillagUtak(utak) => {
                 if self.talca_csillag(app, utak) {

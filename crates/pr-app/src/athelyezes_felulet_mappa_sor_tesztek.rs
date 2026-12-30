@@ -267,7 +267,7 @@ fn a_sorbol_vett_torles_idegen_torles_mellett_is_a_sor_elejere_kerul_vissza() ->
     Ok(())
 }
 
-// A nézőből kért effekt és mentés áthelyezés alatt sorba áll (#1135).
+// A nézőből kért effekt áthelyezés alatt sorba áll (#1135).
 use super::kepmenu_sor_tesztek::ini_olvas;
 use crate::felulet::csoportos_szerkesztes_felulet::{bekot_kezelo, teszt_kesz_sorszam};
 use crate::MenuAllapot;
@@ -402,80 +402,23 @@ fn a_sorban_allo_nezoeffekt_nyitott_panel_mellett_var_es_visszavonhato() -> Ered
         !ini_olvas(&masik).contains("sepia=")
     })
 }
+
 #[test]
-fn a_vagas_es_a_panelmentes_athelyezes_alatt_az_uj_ini_be_kerul() -> Eredmeny {
+fn a_sorbol_vett_nezoeffekt_eltunt_kepre_elmarad() -> Eredmeny {
     let mut k = Kornyezet::uj()?;
-    let (forras, masik) = (k.mappa("Nyári képek"), k.mappa("Cél mappa"));
+    let forras = k.mappa("Nyári képek");
     let _orzo = bekot_kezelo(&k.p.app, &k.p.kezelo, &k.gyorstar);
-    let c = forras.join("Al").join("c.jpg");
-    fs::write(
-        forras.join("Al").join(".picasa.ini"),
-        "[c.jpg]\nfilters=enhance=1;\n",
-    )?;
-    kijelolt(&mut k, &forras.join("a.jpg"))?;
-    let valasz = blokkolo_athelyezes(&mut k, &forras, Some(masik.clone()), None)?;
-    mozgatas_szakasz(&k);
-    nezo_megnyit(&mut k, &c)?;
-    k.var("a lánc betöltve", |k| {
-        k.p.kezelo.szerkeszto.borrow().lanc().contains("enhance=1")
-    })?;
-    panelt_nyit(&mut k)?;
-    k.p.app
-        .global::<crate::EffektAllapot>()
-        .invoke_param_alkalmaz();
-    k.p.app
-        .global::<crate::VagasAllapot>()
-        .invoke_elfogad(0.1, 0.1, 0.9, 0.9, false);
-    // a sorbeli csillagozás valódi háttérírása lassítva fut, mellette érkezik a késői mentés
-    let (indult_ki, indult_be) = mpsc::channel();
-    let (enged_ki, enged_be) = mpsc::channel();
-    crate::felulet::csoportos_szerkesztes_felulet::teszt_kovetkezo_munkat_lassit(
-        indult_ki, enged_be,
-    );
-    k.p.app
-        .global::<MenuAllapot>()
-        .invoke_csoportos_kerve("jelCsillagozas".into());
+    let eltunt = forras.join("nincs.jpg");
+    kuld(&k, FeluletiEsemeny::NezoEffektKerelem("sepia", eltunt))?;
     utem(&mut k);
-    assert_eq!(
-        sor_hossz(&k),
-        3,
-        "a panel mentése, a vágás és a csillag sorban áll"
-    );
-    let regi_ini = ini_olvas(&forras.join("Al"));
+    assert_eq!(hibasav(&mut k), ELMARADT, "a kép már nincs a képtárban");
+    assert!(sor_ures(&k), "köteg nem indul egy eltűnt képre");
     assert!(
-        !regi_ini.contains("unsharp") && !regi_ini.contains("crop="),
-        "régi helyre nem ír: {regi_ini}"
+        !ini_olvas(&forras).contains("nincs.jpg"),
+        "nem keletkezik szakasz a hiányzó képnek"
     );
-    valasz.send(())?;
-    let uj_al = masik.join("Nyári képek").join("Al");
-    k.var("a sorbeli csillagozás írása fut", |_| {
-        indult_be.try_recv().is_ok()
-    })?;
-    assert!(
-        ini_olvas(&uj_al).contains("unsharp") && ini_olvas(&uj_al).contains("crop="),
-        "a vágás és a panel mentése új helyen"
-    );
-    // későn átvett mentés régi úttal, valóban futó sorbeli írás mellett: sorba áll, majd új útra ír
-    kuld(
-        &k,
-        FeluletiEsemeny::SzerkesztesMentesKerelem(c.clone(), "enhance=1;sepia=1;".into(), None),
-    )?;
-    utem(&mut k);
-    assert_eq!(
-        sor_hossz(&k),
-        1,
-        "futó írás mellett a mentés nem indul azonnal"
-    );
-    assert!(
-        !ini_olvas(&uj_al).contains("sepia="),
-        "a futó írással nem versenyez"
-    );
-    enged_ki.send(())?;
-    k.var("a késői mentés az új úton", |k| {
-        sor_ures(k)
-            && ini_olvas(&uj_al).contains("sepia=1")
-            && ini_olvas(&uj_al).contains("star=yes")
-    })?;
-    assert!(!forras.exists(), "a régi mappa nem jöhet létre újra");
     Ok(())
 }
+
+#[path = "athelyezes_felulet_mappa_mentes_1135_tesztek.rs"]
+mod mentes_1135;

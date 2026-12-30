@@ -32,7 +32,7 @@ pub(crate) enum FeluletiEsemeny {
     PicasaMappakUjratoltese(PathBuf),
     /// Egy mappa rendezése kész (#935): csak ez a mappa olvasódott újra.
     MappaRendezesKesz(crate::munkasok::Mappa),
-    /// A mappasorrend (#935) vagy a sorban állt szerkesztés (#1135) írási hibája a hibasávra.
+    /// Mappasorrend-írási hiba a munkás szálról (#935).
     MappaRendezesHiba(String),
     /// Album kézi sorrendje kész (#970): token, az új sorrend útjai és a kimaradtak üzenete.
     AlbumRendezesKesz(String, Vec<PathBuf>, Option<String>),
@@ -85,8 +85,6 @@ pub(crate) enum FeluletiEsemeny {
     ),
     /// A nézőből kért effekt áthelyezés alatt: sor végén szerkesztőn át, különben kötegben (#1135).
     NezoEffektKerelem(&'static str, PathBuf),
-    /// A szerkesztő mentése áthelyezés alatt rögzített lánccal és vágással (#1135).
-    SzerkesztesMentesKerelem(PathBuf, String, Option<String>),
     /// A képtálca sorba állított csillagozása (#1090).
     TalcaCsillagUtak(Vec<PathBuf>),
     /// Az albumsor menüjének kérése vagy háttérszálának válasza (#971).

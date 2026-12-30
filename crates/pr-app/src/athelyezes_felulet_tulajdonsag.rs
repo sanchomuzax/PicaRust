@@ -24,6 +24,7 @@ use crate::mappa_tulajdonsag::{
 };
 use crate::munkasok::figyelt_gyokerek::feloldott_utvonal;
 use crate::munkasok::INDEX_FAJL;
+use crate::szerkeszto_munkas::MentesKapu;
 use crate::ures_allapot::OlvasasJelzo;
 use crate::{naplo, AppWindow, AthelyezesAllapot, AthelyezesLap, HibasavAllapot, UjMappaAllapot};
 
@@ -81,6 +82,8 @@ struct Keres {
     gyorstar: Option<PathBuf>,
     gyoker: PathBuf,
     figyelo: Arc<OlvasasJelzo>,
+    /// A mentő szál kapuja: az átnevezés idejére zárva (#1135).
+    kapu: MentesKapu,
 }
 
 /// A tárolt tulajdonságok a mappa ini-jéből; olvashatatlan fájlnál üres mezők.
@@ -172,10 +175,15 @@ fn mentes(keres: Keres, ki: &Sender<Uzenet>) {
     // a mappafigyelő a zár alatt áll, amíg az index az új útra nem került
     let mut athelyezesek = atnevezes.as_ref().map(|_| keres.figyelo.athelyezes_zar());
     let mut atvetel = None;
+    // a mentő szál az ini-írások végéig vár, hogy ne versenyezzenek egy fájlért (#1135)
+    let mut kapuorzo = atnevezes.as_ref().map(|_| keres.kapu.zar(&forras));
     if let (Some(cel), Some(lista)) = (&atnevezes, athelyezesek.as_mut()) {
         if let Err(hiba) = mappat_atnevez(&forras, cel, &MappaMuveletek::valodi()) {
             let _ = ki.send(Uzenet::Megtagadva(hiba));
             return;
+        }
+        if let Some(orzo) = kapuorzo.as_mut() {
+            orzo.sikerult(cel);
         }
         atvetel = Some(kiserok_atirasa(
             keres.gyorstar.as_deref(),
@@ -194,6 +202,7 @@ fn mentes(keres: Keres, ki: &Sender<Uzenet>) {
         nyitva: false,
     };
     let datum_irva = irasok(valtozasok, &mut vege);
+    drop(kapuorzo);
     if let Some((kesz, varakozas)) = atvetel {
         let elkuldve = ki.send(Uzenet::Atnevezve(kesz)).is_ok();
         atvetelre_var(varakozas, elkuldve, keres.gyorstar.as_deref());
@@ -417,6 +426,7 @@ impl Kezelo {
             gyorstar: self.gyorstar.clone(),
             gyoker: self.gyoker.clone(),
             figyelo: Arc::clone(&self.figyelo_olvasas),
+            kapu: self.mentes_kapu(),
         };
         if let Some(szal) = self.athelyezes.szal.take() {
             let _ = szal.join();
