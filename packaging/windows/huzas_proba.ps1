@@ -212,7 +212,7 @@ Uj-Kep (Join-Path $elso 'kep.jpg')
 Uj-Kep (Join-Path $masodik 'kep.jpg')
 $figyelt = Join-Path $gyorstar 'watchedfolders.txt'
 
-if ($FelvetelKi) { [IO.File]::WriteAllText((Join-Path $gyorstar 'beallitasok.ini'), "[Preferences]`nEnableScreenCap=false`n") }
+if ($FelvetelKi) { [IO.File]::WriteAllText((Join-Path $gyorstar 'beallitasok.ini'), "Preferences/EnableScreenCap=false`n") }
 # Első kör: húzás a főablakra, a rács mellett.
 $folyamat = Indit @('--gyoker', $keptar, '--gyorstar', $gyorstar) (Join-Path $Cel 'naplo-racs.txt')
 try {
