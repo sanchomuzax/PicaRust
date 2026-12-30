@@ -179,3 +179,127 @@ fn foglalt_kiseronel_semmi_nem_masolodik_es_semmi_nem_irodik_felul() -> Eredmeny
     );
     Ok(())
 }
+
+/// A célban álló árva megőrzött eredetit a kísérő nélküli kép másolata nem
+/// fogadja örökbe: a másolat új néven érkezik, az árva eredeti sértetlen marad.
+#[test]
+fn arva_eredeti_mellett_a_masolat_potnevet_kap_es_nem_orokol() -> Eredmeny {
+    let tar = Tar::uj("988-arva")?;
+    let forras = tar.mappa("innen")?;
+    let cel = tar.mappa("ide")?;
+    let kep = forras.join("a.jpg");
+    ir(&kep, b"uj kep")?;
+    ir(&forras.join(".picasa.ini"), b"[a.jpg]\r\nstar=yes\r\n")?;
+    ir(&cel.join("Originals/a.jpg"), b"idegen eredeti")?;
+
+    let bemenet = bemenet_beolvas(vec![kep.clone()], &cel).map_err(|e| e.to_string())?;
+    let terv = crate::fajlmuveletek::tervez_muveletet(
+        crate::fajlmuveletek::MuveletFajta::Masolas,
+        UtkozesHazirend::Atnevezes,
+        &bemenet,
+        false,
+    );
+    let eredmeny = vegrehajt(&terv, &Muveletek::valodi(), &mut |_, _| {});
+
+    assert!(eredmeny.hibas.is_empty(), "{:?}", eredmeny.hibas);
+    assert_eq!(eredmeny.kesz, vec![(kep.clone(), cel.join("a-1.jpg"))]);
+    assert_eq!(
+        fs::read(cel.join("a-1.jpg")).map_err(|e| e.to_string())?,
+        b"uj kep"
+    );
+    assert!(!cel.join("a.jpg").exists());
+    assert_eq!(
+        fs::read(cel.join("Originals/a.jpg")).map_err(|e| e.to_string())?,
+        b"idegen eredeti"
+    );
+    assert_eq!(fs::read(&kep).map_err(|e| e.to_string())?, b"uj kep");
+    assert_eq!(
+        fs::read(cel.join(".picasa.ini")).map_err(|e| e.to_string())?,
+        b"[a-1.jpg]\r\nstar=yes\r\n"
+    );
+    Ok(())
+}
+
+/// Csak régi `Picasa.ini` esetén a másolás és az áthelyezés is viszi a
+/// bejegyzést az új `.picasa.ini` fájlba, a régi fájl bájtra változatlan marad.
+#[test]
+fn regi_picasa_ini_eseten_a_masolas_es_az_athelyezes_viszi_a_bejegyzest() -> Eredmeny {
+    let regi: &[u8] = b"[a.jpg]\r\nstar=yes\r\ncaption=regi felirat\r\n\r\n[b.jpg]\r\nstar=yes\r\n";
+    let tar = Tar::uj("988-regi-ini")?;
+    let forras = tar.mappa("innen")?;
+    let cel = tar.mappa("ide")?;
+    let kep = forras.join("a.jpg");
+    ir(&kep, b"kep")?;
+    ir(&forras.join("Picasa.ini"), regi)?;
+
+    let bemenet = bemenet_beolvas(vec![kep.clone()], &cel).map_err(|e| e.to_string())?;
+    let masolas_terve = crate::fajlmuveletek::tervez_muveletet(
+        crate::fajlmuveletek::MuveletFajta::Masolas,
+        UtkozesHazirend::Atnevezes,
+        &bemenet,
+        false,
+    );
+    let eredmeny = vegrehajt(&masolas_terve, &Muveletek::valodi(), &mut |_, _| {});
+
+    assert!(eredmeny.hibas.is_empty(), "{:?}", eredmeny.hibas);
+    let cel_ini = fs::read_to_string(cel.join(".picasa.ini")).map_err(|e| e.to_string())?;
+    assert!(cel_ini.contains("caption=regi felirat"), "{cel_ini}");
+    assert_eq!(
+        fs::read(forras.join("Picasa.ini")).map_err(|e| e.to_string())?,
+        regi
+    );
+
+    let masik = tar.mappa("masik")?;
+    let athelyezes_terve = terv(vec![kep.clone()], &masik, UtkozesHazirend::Atnevezes)?;
+    let eredmeny = vegrehajt(&athelyezes_terve, &Muveletek::valodi(), &mut |_, _| {});
+
+    assert!(eredmeny.hibas.is_empty(), "{:?}", eredmeny.hibas);
+    assert!(!kep.exists());
+    let cel_ini = fs::read_to_string(masik.join(".picasa.ini")).map_err(|e| e.to_string())?;
+    assert!(cel_ini.contains("caption=regi felirat"), "{cel_ini}");
+    assert_eq!(
+        fs::read(forras.join("Picasa.ini")).map_err(|e| e.to_string())?,
+        regi
+    );
+    Ok(())
+}
+
+/// Albumba tartozó kép másolásakor a cél csak az `albums=` hivatkozást kapja
+/// meg, az album leírása a forrásban marad, és a forrásmappa átnevezése után
+/// is mindkét kép szakaszában ott áll a hivatkozás.
+#[test]
+fn albumos_kep_masolasa_a_hivatkozast_viszi_a_leiras_nelkul() -> Eredmeny {
+    let tar = Tar::uj("988-album")?;
+    let forras = tar.mappa("Album A")?;
+    let cel = tar.mappa("Album B")?;
+    let kep = forras.join("a.jpg");
+    ir(&kep, b"kep")?;
+    ir(
+        &forras.join(".picasa.ini"),
+        b"[.album:alb-988]\r\nname=Album\r\ntoken=<redacted>\r\n[a.jpg]\r\nalbums=alb-988\r\n",
+    )?;
+    ir(&cel.join(".picasa.ini"), b"[b.jpg]\r\nstar=yes\r\n")?;
+
+    let bemenet = bemenet_beolvas(vec![kep.clone()], &cel).map_err(|e| e.to_string())?;
+    let terv = crate::fajlmuveletek::tervez_muveletet(
+        crate::fajlmuveletek::MuveletFajta::Masolas,
+        UtkozesHazirend::Atnevezes,
+        &bemenet,
+        false,
+    );
+    let eredmeny = vegrehajt(&terv, &Muveletek::valodi(), &mut |_, _| {});
+
+    assert!(eredmeny.hibas.is_empty(), "{:?}", eredmeny.hibas);
+    let cel_ini = fs::read_to_string(cel.join(".picasa.ini")).map_err(|e| e.to_string())?;
+    assert!(cel_ini.contains("albums=alb-988"), "{cel_ini}");
+    assert!(!cel_ini.contains("[.album:alb-988]"), "{cel_ini}");
+
+    let atnevezett = tar.gyoker.join("Atnevezett");
+    fs::rename(&forras, &atnevezett).map_err(|e| e.to_string())?;
+    let forras_ini =
+        fs::read_to_string(atnevezett.join(".picasa.ini")).map_err(|e| e.to_string())?;
+    assert!(forras_ini.contains("[.album:alb-988]"), "{forras_ini}");
+    assert!(forras_ini.contains("albums=alb-988"), "{forras_ini}");
+    assert!(cel.join("a.jpg").is_file());
+    Ok(())
+}
