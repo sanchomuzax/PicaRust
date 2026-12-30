@@ -284,7 +284,8 @@ jobs:
         shell: pwsh
         run: |
           $env:PICARUST_IKON_EXE = Join-Path $PWD 'target/release/picarust.exe'
-          cargo test -p pr-app --locked --test exe_ikon -- --nocapture
+          # a kész release fordítás termékeivel: a hibakeresős fordítás itt külön tíz perc volna (#1186)
+          cargo test --release --workspace --locked --test exe_ikon -- --nocapture
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & packaging/windows/ikon_kepernyokep.ps1 -Exe $env:PICARUST_IKON_EXE -Cel (Join-Path $env:RUNNER_TEMP 'ikon-kepek')
 
