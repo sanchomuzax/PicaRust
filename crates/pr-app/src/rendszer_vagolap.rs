@@ -331,7 +331,7 @@ fn kodolt_ut(sor: &str) -> Option<PathBuf> {
             let szoveg = std::str::from_utf8(negyes).ok()?;
             egysegek.push(u16::from_str_radix(szoveg, 16).ok()?);
         }
-        return Some(PathBuf::from(std::ffi::OsString::from_wide(&egysegek)));
+        Some(PathBuf::from(std::ffi::OsString::from_wide(&egysegek)))
     }
     #[cfg(not(target_os = "windows"))]
     {
