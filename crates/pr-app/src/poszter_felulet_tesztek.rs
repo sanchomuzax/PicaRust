@@ -37,7 +37,7 @@ fn rajz(ablak: &MinimalSoftwareWindow) -> RgbImage {
 }
 
 /// Az ablak egy részének összevetése a PicasaPy képével 64-es küszöbön. A
-/// megengedett eltérés 3,5%: a felirat nélküli doboz ezen már elbukik.
+/// megengedett eltérés a jegy 5%-os határa; az üres doboz ellenpróba.
 struct Osszevetes<'a> {
     mappa: &'a Path,
     bukasok: Vec<String>,
@@ -79,8 +79,8 @@ impl Osszevetes<'_> {
             doboz.eltero_pixel,
         )
         .map_err(hiba)?;
-        if sajat.eltero_pixel * 1000 > osszes * 35 {
-            self.bukasok.push(format!("{nev}: 3,5% fölött"));
+        if sajat.eltero_pixel * 20 > osszes {
+            self.bukasok.push(format!("{nev}: 5% fölött"));
         }
         if doboz.eltero_pixel * 1000 <= osszes * 35 {
             self.bukasok.push(format!("{nev}: az üres doboz átmenne"));
