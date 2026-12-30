@@ -373,9 +373,14 @@ pub fn kicsinyit(kep: RgbImage, szel: u32, mag: u32) -> RgbImage {
 }
 
 fn kicsi_belyeg_rgb(ut: &Path) -> Result<RgbImage, String> {
-    let (kep, tajolas) = dekodol_tajolassal(ut, MERET as u16)?;
+    belyeg_rgb_merettel(ut, MERET)
+}
+
+/// Mint a kicsi bélyegkép, de a megadott hosszabbik oldallal (#1027 szintjei).
+pub(crate) fn belyeg_rgb_merettel(ut: &Path, meret: u32) -> Result<RgbImage, String> {
+    let (kep, tajolas) = dekodol_tajolassal(ut, meret as u16)?;
     // a forgatás a már kicsi képen olcsó, a négyzetes dobozba illesztés méretét nem változtatja
-    Ok(forgat(kicsinyit(kep, MERET, MERET), tajolas))
+    Ok(forgat(kicsinyit(kep, meret, meret), tajolas))
 }
 
 /// A kép EXIF szerint tájolt, legfeljebb [`MERET`] oldalméretű bélyegképe lemez-gyorstár nélkül.
@@ -452,7 +457,7 @@ fn bazis_arany(ut: &Path, bazis: &RgbImage) -> f64 {
 }
 
 /// Ideiglenes fájlba ír, majd átnevez, hogy más szál ne lásson félkész képet.
-fn ment(cel: &Path, kep: &RgbImage) -> Result<(), String> {
+pub(crate) fn ment(cel: &Path, kep: &RgbImage) -> Result<(), String> {
     let mappa = cel.parent().ok_or("nincs szulomappa")?;
     std::fs::create_dir_all(mappa).map_err(|e| e.to_string())?;
     let mut puffer = Vec::new();
