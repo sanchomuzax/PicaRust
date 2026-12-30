@@ -6,6 +6,20 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.154.0] - 2026-12-30
+
+- Linuxon a program ikonja az asztali fájlból és a kész képekből kerül a helyére induláskor, így Wayland alatt is a PicaRust jele látszik. (#1147)
+- Windowson a tálcáról visszaállított ablak azonnal teljesen kirajzolódik, nem látszik át rajta a mögötte lévő ablak. (#1215)
+
+## [0.153.0] - 2026-12-30
+
+- **Import a Picasából:** az ablak a program többi részével azonos betűvel és elrendezéssel jelenik meg, a hosszú útvonal nem lóg ki a mezőből. (#1206)
+- Az átvétel a Picasa figyelt mappáit is felveszi a bal oldali listába, és kiírja, hány mappa került be. (#1206)
+- A program magától megtalálja a Picasa adatbázisát a `Picasa2\db3` mappában. (#1206)
+- Windowson a mappatallózó mellett nem nyílik fekete ablak, és a mai mappaválasztó jelenik meg a régi, fás helyett. (#1206)
+- Ha a vágólap ürítése sikertelen, a következő beillesztés nem használja újra a korábban kivágott fájlokat. (#988)
+- Az Eszközök menü Kísérleti almenüjében él az Adatbázis tömörítése pont: ablak nyílik magyarázó szöveggel és haladás jelzővel, a munka háttérszálon fut, Mégse gombbal megszakítható, az adatbázis ilyenkor változatlan marad. (#994)
+
 ## [0.152.0] - 2026-12-30
 
 - **Visszatérnek az eltűnt mappák:** a 0.142 óta egy korábban már eltávolított, majd újra felvett mappa az almappáival együtt eltűnhetett a bal oldali listából. Most magától újra látszik, a beállításaidhoz nem kell nyúlnod. (#1205)

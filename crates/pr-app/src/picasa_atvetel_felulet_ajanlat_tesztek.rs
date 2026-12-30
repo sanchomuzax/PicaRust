@@ -582,15 +582,25 @@ fn a_valtozas_nelkuli_mentes_nem_olvastatja_ujra_a_keptarat() -> Result<(), Stri
         elutasitott: Vec::new(),
         lathatova_valt: false,
     }));
+    let felvetel_utan = ujratoltesek.get();
+    kuld(Ok(MentesEredmeny {
+        felvett: Vec::new(),
+        elutasitott: vec![("/mar".to_string(), ELUTASITAS_MAR_FIGYELT)],
+        lathatova_valt: true,
+    }));
 
     assert_eq!(
         valtozas_nelkul, 0,
         "változás nélkül is újraolvastatta a képtárat"
     );
     assert_eq!(
-        ujratoltesek.get(),
-        1,
+        felvetel_utan, 1,
         "a tényleges felvétel nem kért újratöltést"
+    );
+    assert_eq!(
+        ujratoltesek.get(),
+        2,
+        "a rejtésből visszakapott mappa nem kért újratöltést"
     );
     Ok(())
 }

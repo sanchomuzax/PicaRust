@@ -98,6 +98,7 @@ fn adatablak_megnyitasa(app: &AppWindow, kozos: &Kozos) {
         app.set_picasa_source_folder(forras.into());
         app.set_picasa_feedback(SharedString::default());
         adatimport_feluletet_frissit(&app, &allapot.borrow().adat);
+        app.set_picasa_import_mappak(SharedString::default());
         app.set_picasa_dialog_open(true);
         if felismeres_kell {
             inditsd_adatmappa_felismerest(ki.clone(), kornyezet);
@@ -151,6 +152,7 @@ fn adat_import(app: &AppWindow, kozos: &Kozos) {
         if valasz.muvelet != Muvelet::Nincs {
             // az új futás elindult: a korábbi tallózási hiba nem maradhat a címsor helyén
             app.set_picasa_feedback(SharedString::default());
+            app.set_picasa_import_mappak(SharedString::default());
         }
         adatimport_feluletet_frissit(&app, &import_allapot);
         if valasz.muvelet != Muvelet::Nincs && !varakoztat {

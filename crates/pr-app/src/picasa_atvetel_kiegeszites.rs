@@ -11,7 +11,9 @@ pub(super) const SHOW_HIDDEN_KEY: &str = "view/showHidden";
 ///
 /// A contacts.xml elhagyható, a hibája nem állítja meg az adatimportot, csak a naplóba kerül.
 pub(super) fn nevjegyzek_egyesites(db3_mappa: &Path, index_fajl: &Path) -> Option<String> {
-    let forras = db3_mappa.join("contacts").join("contacts.xml");
+    let forras = pr_index::pmp_importer::nevjegyzek_mappa(db3_mappa)
+        .join("contacts")
+        .join("contacts.xml");
     let cel = pr_index::pmp_contacts_tar::central_contacts_path(index_fajl);
     if let Err(hiba) = pr_index::pmp_contacts_tar::merge_contacts_xml(&forras, &cel) {
         return Some(format!(
