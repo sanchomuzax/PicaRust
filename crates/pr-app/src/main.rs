@@ -270,9 +270,10 @@ fn main() -> ExitCode {
     }
     // a bélyegképek gyorstára a beállított méret alatt marad (#1027)
     pr_thumbs::gyorstar_takaritas::indits_hatterben(&beallitas.gyorstar);
-    // Wayland alatt az ikon az asztali fájlból jön, ezért az a helyére kerül (#1147)
+    // Wayland alatt az ikon az asztali fájlból jön, ezért az és a képek az ablak
+    // létrehozása előtt a helyükre kerülnek, rövid várakozással (#1147)
     #[cfg(target_os = "linux")]
-    linux_asztali::indits_hatterben();
+    linux_asztali::indits_ablak_elott();
     // a korábbi e-mailek ideiglenes képei induláskor törlődnek (#983)
     level::regi_masolatok_torlese_hatterben();
     match felulet::futtat(&beallitas) {

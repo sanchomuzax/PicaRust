@@ -31,8 +31,7 @@ impl Gep {
 
 pub(crate) fn futtat(beallitas: &Beallitas) -> Result<(), slint::PlatformError> {
     let app = AppWindow::new()?;
-    // az időzítő a kész asztali fájl jelzése után újra beállítja az azonosítót (#1147)
-    let _ikon_idozito = crate::ablak_ikon::bekot(&app);
+    crate::ablak_ikon::bekot(&app);
     indulas(&app, beallitas, Gep::eles(), || {
         app.run()
             .inspect(|()| app.global::<crate::KepalairasAllapot>().invoke_lezaras())
