@@ -127,6 +127,42 @@ fn asztal_nelkul_a_mentett_meret_es_a_nagyra_nyitott_allapot_all_vissza() {
     );
 }
 
+/// Induláskor még nincs winit ablak: a nagyra nyitás a helyreállított helyre vár, különben az
+/// ablak a visszakicsinyítéskor máshova ugrana, és a mentett hely a zárásnál elveszne (#1014).
+#[test]
+fn a_nagyra_nyitas_a_mentett_hely_beallitasa_utan_kovetkezik() {
+    let mentett = ertelmez(
+        Some("2100"),
+        Some("50"),
+        Some("1200"),
+        Some("800"),
+        Some("true"),
+    );
+    let ablak = ablak();
+    let varo = elso_alkalmazas(&ablak, mentett, LEGKISEBB_ABLAK, None);
+    assert_eq!(*ablak.hivasok.borrow(), ["meretez 1200x800"]);
+    assert_eq!(varo, Some(mentett), "a hely és a nagyra nyitás vár");
+
+    ablak.hivasok.borrow_mut().clear();
+    let ket_kijelzo = Some((0, 0, 3840, 1080));
+    let varo = elso_alkalmazas(&ablak, mentett, LEGKISEBB_ABLAK, ket_kijelzo);
+    assert_eq!(
+        *ablak.hivasok.borrow(),
+        ["meretez 1200x800", "helyez 2100,50", "nagyra_nyit"]
+    );
+    assert_eq!(varo, None);
+
+    // mentett hely nélkül nincs mire várni
+    ablak.hivasok.borrow_mut().clear();
+    let hely_nelkul = Mentett {
+        hely: None,
+        ..mentett
+    };
+    let varo = elso_alkalmazas(&ablak, hely_nelkul, LEGKISEBB_ABLAK, None);
+    assert_eq!(*ablak.hivasok.borrow(), ["meretez 1200x800", "nagyra_nyit"]);
+    assert_eq!(varo, None);
+}
+
 #[test]
 fn a_hely_es_a_meret_a_virtualis_asztalhoz_igazodik() {
     let egy_monitor = Some((0, 0, 1920, 1080));

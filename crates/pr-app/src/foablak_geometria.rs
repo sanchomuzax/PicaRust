@@ -43,6 +43,8 @@ const LEGKISEBB_ABLAK: (i32, i32) = (1013, 29);
 const LEBONTOTT_HELY: i32 = -30000;
 /// Ennyit vár a felület a háttérolvasásra, hogy a méret a megjelenés előtt beálljon.
 const OLVASAS_HATARIDO: Duration = Duration::from_millis(500);
+/// Teljes képernyőn (gyorsnéző) ennyi időnként nézzük, kilépett-e már belőle az ablak.
+const TELJES_KEPERNYOS_VARAS: Duration = Duration::from_millis(250);
 /// Legfeljebb ennyi 10 ms-os lépésben várjuk a winit ablak létrejöttét az eseményhurokban.
 const ASZTAL_VARAS_LEPES: u32 = 50;
 
@@ -256,6 +258,26 @@ fn alkalmaz_asztallal(
     }
 }
 
+/// Az első alkalmazás; a winit ablak előtt a kijelzők ismeretlenek, ilyenkor csak a méret áll be,
+/// és a visszaadott mentés vár. A nagyra nyitás is vár: a mentett hely dönti el, melyik kijelzőn
+/// lesz nagy, és hova ugrik vissza az ablak (PicasaPy: `setGeometry`, utána `showMaximized`).
+fn elso_alkalmazas(
+    ablak: &impl Ablakfelulet,
+    mentett: Mentett,
+    min_meret: (i32, i32),
+    asztal: Option<(i32, i32, i32, i32)>,
+) -> Option<Mentett> {
+    let asztalra_var = asztal.is_none()
+        && mentett.meret.is_some()
+        && (mentett.hely.is_some() || !mentett.maximalizalt);
+    let most = Mentett {
+        maximalizalt: mentett.maximalizalt && !asztalra_var,
+        ..mentett
+    };
+    alkalmaz_asztallal(ablak, most, min_meret, asztal);
+    asztalra_var.then_some(mentett)
+}
+
 #[cfg(test)]
 fn alkalmaz(ablak: &impl Ablakfelulet, mentett: Mentett) {
     alkalmaz_asztallal(ablak, mentett, LEGKISEBB_ABLAK, ablak.virtualis_asztal());
@@ -289,11 +311,12 @@ pub(crate) fn visszaallit(app: &AppWindow, olvasas: Olvasas) -> Option<Rc<slint:
     let mut mentett_adat: Option<Mentett> = match be.recv_timeout(OLVASAS_HATARIDO) {
         Ok(mentett) => {
             let asztal = app.window().virtualis_asztal();
-            alkalmaz_asztallal(app.window(), mentett, app_min_meret(app), asztal);
-            if asztal.is_some() || mentett.meret.is_none() || mentett.maximalizalt {
-                return None;
-            }
-            Some(mentett)
+            Some(elso_alkalmazas(
+                app.window(),
+                mentett,
+                app_min_meret(app),
+                asztal,
+            )?)
         }
         Err(mpsc::RecvTimeoutError::Disconnected) => return None,
         Err(mpsc::RecvTimeoutError::Timeout) => None,
@@ -316,14 +339,14 @@ pub(crate) fn visszaallit(app: &AppWindow, olvasas: Olvasas) -> Option<Rc<slint:
                 match be.try_recv() {
                     Ok(m) => {
                         let asztal = app.window().virtualis_asztal();
-                        alkalmaz_asztallal(app.window(), m, app_min_meret(&app), asztal);
-                        if asztal.is_some() || m.meret.is_none() || m.maximalizalt {
+                        mentett_adat =
+                            elso_alkalmazas(app.window(), m, app_min_meret(&app), asztal);
+                        if mentett_adat.is_none() {
                             if let Some(idozito) = sajat.upgrade() {
                                 idozito.stop();
                             }
                             return;
                         }
-                        mentett_adat = Some(m);
                     }
                     Err(mpsc::TryRecvError::Empty) => return,
                     Err(mpsc::TryRecvError::Disconnected) => {
@@ -335,6 +358,13 @@ pub(crate) fn visszaallit(app: &AppWindow, olvasas: Olvasas) -> Option<Rc<slint:
                 }
             }
             if let Some(m) = mentett_adat {
+                // a gyorsnéző teljes képernyőjéből kilépve kerül az ablak a mentett helyre
+                if app.window().is_fullscreen() {
+                    if let Some(idozito) = sajat.upgrade() {
+                        idozito.set_interval(TELJES_KEPERNYOS_VARAS);
+                    }
+                    return;
+                }
                 if let Some(asztal) = app.window().virtualis_asztal() {
                     if !app.window().nagyra_nyitott() {
                         alkalmaz_asztallal(app.window(), m, app_min_meret(&app), Some(asztal));
@@ -346,6 +376,9 @@ pub(crate) fn visszaallit(app: &AppWindow, olvasas: Olvasas) -> Option<Rc<slint:
                 }
                 varas_lepes += 1;
                 if varas_lepes >= ASZTAL_VARAS_LEPES {
+                    if m.maximalizalt {
+                        app.window().nagyra_nyit();
+                    }
                     if let Some(idozito) = sajat.upgrade() {
                         idozito.stop();
                     }
