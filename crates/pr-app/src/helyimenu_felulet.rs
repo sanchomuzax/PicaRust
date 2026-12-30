@@ -7,6 +7,7 @@
 //! Ami mögött ma nincs funkció, az szürke; a képtárba író tételek mind ilyenek.
 
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
+use std::cell::{Cell, RefCell};
 
 use crate::helyimenu::{self, Fajta, Tetel};
 use crate::megnyitas_ezzel::Program;
@@ -61,10 +62,103 @@ const MAPPA_MINTAHELY: (f32, f32) = (60.0, 55.0);
 /// Csak egyetlen kijelölt képnél igaz.
 const EGY_KEP: &str = "menu.kijeloltKepekSzama === 1";
 
-/// A modell feltételei (QML-kifejezések) közül azok, amelyek a PicaRust mai állapotában
-/// nézettől függetlenül igazak: keresés-almenü nélkül (a megőrzött eredetit nem keressük, mert
-/// az lemezművelet lenne a felület szálán).
+/// A modell feltételei közül a keresés-almenü tagadása; a tényleges érték a megőrzött
+/// eredeti háttérbeli próbája adja (`eredeti_allapot`, #1000), a felület szála lemezt
+/// nem olvas.
 pub(crate) const IGAZ_FELTETELEK: &[&str] = &["!menu._keresesAlmenu"];
+
+/// A legutóbb megnyitott helyi menü adatai: a menü neve, a kijelölt képek száma,
+/// a helye, párbeszédben nyílt-e, és a panel fajtája.
+type UtolsoMenu = (String, i32, f32, f32, bool, &'static str);
+
+thread_local! {
+    /// Van-e a nyitott kép- vagy nézőmenü célképének megőrzött eredetije.
+    static VAN_EREDETI: Cell<bool> = const { Cell::new(false) };
+    /// A legutóbb megnyitott helyi menü adatai az eredeti-próba utáni építéshez.
+    static UTOLSO_MENU: RefCell<Option<UtolsoMenu>> = const { RefCell::new(None) };
+    /// Igaz, amíg az eredeti-próba válasza építi a nyitott menüt.
+    static UJRAEPITES: Cell<bool> = const { Cell::new(false) };
+}
+
+/// A háttérben mért eredeti-állapot átvétele: ha a nyitott kép- vagy nézőmenü alakja
+/// emiatt változik (lapos Keresés helyett Keresés almenü, vagy fordítva), a menü
+/// épül, mint a PicasaPy megnyitáskori próbája után.
+pub(crate) fn eredeti_allapot(app: &AppWindow, van: bool) {
+    if VAN_EREDETI.with(|allapot| allapot.replace(van)) == van {
+        return;
+    }
+    let allapot = app.global::<MenuAllapot>();
+    if allapot.get_nyitott() != app.global::<HelyiMenuAllapot>().get_jel() {
+        return;
+    }
+    let utolso = UTOLSO_MENU.with(|utolso| utolso.borrow().clone());
+    if let Some((menu, kijelolt_db, x, y, parbeszed, panel_fajta)) = utolso {
+        if matches!(menu.as_str(), KEP_MENU | NEZO_MENU) {
+            let nyitott_almenu = |panel: i32| {
+                (panel >= 0).then(|| {
+                    allapot
+                        .get_panelek()
+                        .iter()
+                        .flat_map(|p| p.tetelek.iter().collect::<Vec<_>>())
+                        .find(|tetel| tetel.almenu == panel)
+                        .map(|tetel| tetel.azonosito.to_string())
+                })
+            };
+            let nyitottak = [
+                (allapot.get_al1(), allapot.get_al1_hely(), true),
+                (allapot.get_al2(), allapot.get_al2_hely(), false),
+            ]
+            .map(|(panel, hely, elso)| (nyitott_almenu(panel), hely, elso));
+            let helyi = app.global::<HelyiMenuAllapot>();
+            let program_panel = usize::try_from(helyi.get_tarsitas_panel())
+                .ok()
+                .and_then(|panel| allapot.get_panelek().iter().nth(panel))
+                .map(|panel| {
+                    (
+                        panel.tetelek.iter().collect::<Vec<_>>(),
+                        panel.meres_tetelek.iter().collect::<Vec<_>>(),
+                    )
+                });
+            UJRAEPITES.with(|ujraepites| ujraepites.set(true));
+            nyisd(app, &menu, kijelolt_db, (x, y), parbeszed, panel_fajta);
+            UJRAEPITES.with(|ujraepites| ujraepites.set(false));
+            if let (Some((tetelek, meres)), Ok(panel)) =
+                (program_panel, usize::try_from(helyi.get_tarsitas_panel()))
+            {
+                let mut panelek: Vec<MenuPanel> = allapot.get_panelek().iter().collect();
+                if panel < panelek.len() && tetelek.len() > 1 {
+                    panelek[panel] = MenuPanel {
+                        tetelek: ModelRc::new(VecModel::from(tetelek)),
+                        meres_tetelek: ModelRc::new(VecModel::from(meres)),
+                    };
+                    allapot.set_panelek(ModelRc::new(VecModel::from(panelek)));
+                }
+            }
+            let vissza = |azonosito: Option<Option<String>>| {
+                azonosito.flatten().and_then(|azonosito| {
+                    allapot
+                        .get_panelek()
+                        .iter()
+                        .flat_map(|p| p.tetelek.iter().collect::<Vec<_>>())
+                        .find(|tetel| tetel.azonosito.as_str() == azonosito)
+                        .map(|tetel| tetel.almenu)
+                        .filter(|panel| *panel >= 0)
+                })
+            };
+            for (azonosito, hely, elso) in nyitottak {
+                if let Some(panel) = vissza(azonosito) {
+                    if elso {
+                        allapot.set_al1(panel);
+                        allapot.set_al1_hely(hely);
+                    } else {
+                        allapot.set_al2(panel);
+                        allapot.set_al2_hely(hely);
+                    }
+                }
+            }
+        }
+    }
+}
 
 /// A Társítás feltételei: a natív tétel és a képhez társított programok. A natív tétel
 /// (`menu.nativeOpenWith`) a PicasaPy Windowsos menüje; a PicaRust ott is almenüt ad (#395), ezért
@@ -106,6 +200,8 @@ struct Korulmeny<'a> {
     album_nezet: bool,
     /// A Tulajdonságok panel jobb kattintott sorának fajtája: a kulcsszavak, a dátum vagy üres.
     panel_fajta: &'static str,
+    /// A Keresés almenü látszik a lapos tétel helyett (megőrzött eredeti, #1000).
+    kereses_almenu: bool,
     album_db: usize,
     /// A jobb kattintott képhez társított programok.
     programok: &'a [Program],
@@ -150,6 +246,8 @@ fn lathato(tetel: &Tetel, k: Korulmeny<'_>) -> bool {
     }
     match tetel.feltetel {
         "" => true,
+        "menu._keresesAlmenu" => k.kereses_almenu,
+        "!menu._keresesAlmenu" => !k.kereses_almenu,
         EGY_KEP => k.kijelolt_db == 1,
         PANEL_KULCSSZAVAK => k.panel_fajta == "kulcsszavak",
         PANEL_DATUM => k.panel_fajta == "datum",
@@ -360,6 +458,7 @@ fn korulmeny<'a>(app: &AppWindow, kijelolt_db: i32, programok: &'a [Program]) ->
         kijelolt_db,
         album_nezet: !app.get_aktiv_album().is_empty(),
         panel_fajta: "",
+        kereses_almenu: false,
         album_db: app
             .get_albumok()
             .iter()
@@ -460,17 +559,32 @@ fn nyisd(
     helyi.set_parbeszed_menu(parbeszed);
     helyi.set_tarsitas_panel(-1);
     helyi.set_felfele(false);
+    if matches!(menu.azonosito, KEP_MENU | NEZO_MENU) && !UJRAEPITES.with(Cell::get) {
+        VAN_EREDETI.with(|allapot| allapot.set(false));
+    }
+    UTOLSO_MENU.with(|utolso| {
+        *utolso.borrow_mut() = Some((
+            menu.azonosito.to_string(),
+            kijelolt_db,
+            x,
+            y,
+            parbeszed,
+            panel_fajta,
+        ));
+    });
     let mut panelek = Vec::new();
     // a társított programok a háttérből, a megnyitás után érkeznek
     let mut k = korulmeny(app, kijelolt_db, &[]);
     k.panel_fajta = panel_fajta;
+    k.kereses_almenu =
+        VAN_EREDETI.with(Cell::get) && (menu.azonosito == NEZO_MENU || kijelolt_db == 1);
     let gyoker = panelt_epit(app, menu.tetelek, k, &mut panelek);
     allapot.set_panelek(ModelRc::new(VecModel::from(panelek)));
     helyi.set_panel(gyoker);
     helyi.set_x(x);
     helyi.set_y(y);
     allapot.set_nyitott(helyi.get_jel());
-    if menu.azonosito == KEP_MENU {
+    if menu.azonosito == KEP_MENU && !UJRAEPITES.with(Cell::get) {
         app.global::<TarsitasAllapot>()
             .invoke_menu_nyilt(helyi.get_kattintott());
     }

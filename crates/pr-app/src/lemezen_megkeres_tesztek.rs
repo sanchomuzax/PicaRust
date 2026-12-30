@@ -169,3 +169,32 @@ fn windowson_a_kilepesi_kod_nem_hiba_de_a_hianyzo_program_igen() {
     assert_eq!(hibak.len(), 1, "{hibak:?}");
     assert!(hibak[0].contains("explorer hiányzik?"), "{hibak:?}");
 }
+
+#[test]
+fn a_korabban_nyitott_menu_kesoi_valasza_nem_irja_felul_a_mostani_kepet() {
+    let (regi, uj) = (Path::new("regi.jpg"), Path::new("uj.jpg"));
+    let mut koveto = EredetiKoveto::default();
+    assert!(koveto.celkep_valtozott(Some(regi)));
+    assert!(koveto.celkep_valtozott(Some(uj)));
+    // a két válasz fordított sorrendben érkezik: előbb a mostanié, utána a régié
+    koveto.valasz(uj, false);
+    koveto.valasz(regi, true);
+    assert_eq!(koveto.ismert(), Some(false));
+    assert!(
+        !koveto.celkep_valtozott(Some(uj)),
+        "ugyanarra a képre nem kell új próba"
+    );
+
+    // a régi válasz a mostanié előtt sem számít
+    assert!(koveto.celkep_valtozott(Some(regi)));
+    assert!(koveto.celkep_valtozott(Some(uj)));
+    koveto.valasz(regi, true);
+    assert_eq!(koveto.ismert(), None);
+    koveto.valasz(uj, false);
+    assert_eq!(koveto.ismert(), Some(false));
+
+    // bezárt menünél a tudás elévül
+    assert!(koveto.celkep_valtozott(None));
+    koveto.valasz(uj, true);
+    assert_eq!(koveto.ismert(), None);
+}

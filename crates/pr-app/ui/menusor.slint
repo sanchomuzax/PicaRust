@@ -22,7 +22,7 @@ export struct MenuTetel {
     felkover: bool,
     // az almenü paneljának sorszáma, vagy -1
     almenu: int,
-    // a felirat a PicasaPy-n 1 px-szel lejjebb ül (a Szerkesztés menü, #943)
+    // a felirat a PicasaPy-n 1 px-szel lejjebb ül (a Fájl, a Szerkesztés és a Létrehozás menü)
     lejjebb: bool,
 }
 
@@ -161,6 +161,10 @@ component MenuElemSor inherits Rectangle {
     // Az almenü saját, kapcsolható sora (#1066, a Mappa ▸ Rendezés almenün mérve): a PicasaPy-n a
     // felirat 2 px-szel jobbra és 1 px-szel lejjebb ül, a pipa ugyanott, mint a többi soron.
     property <bool> al-sajat-sor: root.szint == 2 && root.tetel.kapcsolhato && root.tetel.sajat;
+    // A helyi menü billentyűs almenüsora (#1000, a Keresés almenün mérve) a PicasaPy-n 3 px-szel
+    // beljebb ér véget, mint a többi almenüsor.
+    property <bool> al-billentyus-sor:
+        root.szint == 2 && MenuAllapot.helyi-nyitva && root.tetel.gyorsbillentyu != "";
     property <length> szoveg-magassag:
         root.mert-sor || root.al-sajat-sor || root.tetel.lejjebb || root.helyi-sor ? 31px : 29px;
     // A Létrehozás menü sorai a Qt függőleges betűillesztését utánozzák (#930): a Qt a kisbetűket
@@ -216,8 +220,8 @@ component MenuElemSor inherits Rectangle {
         // margóval 242 px lesz; a maradék 1,27 px a mért betűszélesség-különbség.
         // A billentyű nélküli kapcsolható sor jobb margója 2 px, így a panel nem szélesebb a mértnél.
         padding-left: root.mert-sor ? 2px : 0px;
-        padding-right: root.szint == 2 || (root.mert-sor && root.tetel.gyorsbillentyu == "")
-            ? 2px : 6px;
+        padding-right: root.al-billentyus-sor ? 5px
+            : root.szint == 2 || (root.mert-sor && root.tetel.gyorsbillentyu == "") ? 2px : 6px;
         Rectangle {
             // Csak a kapcsolható sornak kell a jelölő helye; a többi felirat 6 px-ről indul.
             width: root.al-sajat-sor ? 26px : root.tetel.kapcsolhato ? 24px : 6px;

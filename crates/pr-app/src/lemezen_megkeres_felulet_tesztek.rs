@@ -3,7 +3,9 @@
 
 use super::*;
 use crate::felulet_generalt::KeresoAllapot;
-use crate::lemezen_megkeres::{Argumentumok, Indito, Parancssor, Platform, Varakozas};
+use crate::lemezen_megkeres::{
+    futtat, parancssor, Argumentumok, Celpont, Indito, Parancssor, Platform, Varakozas,
+};
 use crate::lemezen_megkeres_felulet::{bekot_inditoval, Orzo};
 use crate::TarsitasAllapot;
 use pr_thumbs::belyegkep::Pixelek;
@@ -60,13 +62,12 @@ impl Lemez {
             kilepesi_kod,
         });
         let indito: Arc<dyn Indito> = Arc::clone(&rogzito) as Arc<dyn Indito>;
-        let (felulet_ki, _felulet_be) = std::sync::mpsc::channel();
         let orzo = bekot_inditoval(
             &proba.app,
             &proba.kezelo.allapot,
             Platform::MacOs,
             indito,
-            felulet_ki,
+            proba.felulet_ki.clone(),
             None,
             (None, None),
         );
@@ -154,7 +155,7 @@ impl Lemez {
             .menupontok
             .borrow()
             .iter()
-            .find(|(p, s, ..)| *p == panel as i32 && *s == sor as i32)
+            .rfind(|(p, s, ..)| *p == panel as i32 && *s == sor as i32)
             .map(|(_, _, x, y, sz, m)| (*x, *y, *sz, *m))
             .ok_or_else(|| format!("nem rajzolódott ki a(z) {azonosito} menüpont"))?;
         self.proba
@@ -180,10 +181,7 @@ fn a_fajl_menu_mappankent_az_elso_kijelolt_kepet_mutatja_racssorrendben() -> Res
     proba.kezelo.kijeloles.kijelol_listat(vec![7, 2, 4]);
     proba.kezelo.kijeloles_frissites(&proba.app);
     proba.kezelo.utem(&proba.app);
-    assert!(
-        proba.app.get_van_kijeloles(),
-        "a mappákon átívelő kijelölés nincs meg"
-    );
+    assert!(proba.app.get_van_kijeloles(), "a kijelölés nincs meg");
     let mut lemez = Lemez::uj(proba, 0);
 
     lemez
@@ -198,10 +196,7 @@ fn a_fajl_menu_mappankent_az_elso_kijelolt_kepet_mutatja_racssorrendben() -> Res
         ]
     );
     let felulet = std::thread::current().id();
-    assert!(
-        lemez.hivasok().iter().all(|(_, szal)| *szal != felulet),
-        "az indítás nem futhat a felület szálán"
-    );
+    assert!(lemez.hivasok().iter().all(|(_, szal)| *szal != felulet));
     Ok(())
 }
 
@@ -509,7 +504,7 @@ fn ablakkep(proba: &Proba) -> Result<image::RgbImage, String> {
 /// A PicaRustban még bekötetlen, a PicasaPy-ban kijelölt képnél aktív Fájl menü-sorok. Csak ezek
 /// maszkolhatók; a lista a funkciójegyekkel szűkül (a `megnyitas_ezzel_kep_meres_tesztek.rs`
 /// mintája).
-const MASZKOLHATO: [&str; 3] = ["menuFileAddFile", "menuFileOpenInEditor", "menuFilePrint"];
+const MASZKOLHATO: [&str; 2] = ["menuFileAddFile", "menuFilePrint"];
 /// A vizsgált terület: a lenyíló Fájl menü.
 const MENU: (u32, u32, u32, u32) = (0, 29, 296, 577);
 
@@ -666,11 +661,9 @@ fn a_talca_menuje_a_talcan_kijelolt_kepet_keresi() -> Result<(), String> {
     crate::keptalca::felulet::menu_parancs(app, "trayMenuLocate");
     let inditasok = lemez.inditasok(1);
     assert_eq!(inditasok.len(), 1, "{inditasok:?}");
-    assert!(
-        inditasok[0]
-            .iter()
-            .any(|resz| resz.ends_with("masodik/1.jpg")),
-        "{inditasok:?}"
-    );
+    assert!(inditasok[0].iter().any(|r| r.ends_with("masodik/1.jpg")));
     Ok(())
 }
+
+#[path = "lemezen_megkeres_1000_tesztek.rs"]
+mod megnyitas_es_kereses;
