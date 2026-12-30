@@ -483,6 +483,25 @@ mod tesztek {
     }
 
     #[test]
+    fn ket_kezi_regio_ertekei_a_picasapy_szerint() {
+        // A PicasaPy test_redeye.py két régiója: az első negyed-fél
+        // téglalap, a második is visszaolvasható, a hibás alak nem.
+        assert_eq!(
+            super::rect64_dekodol("4000400080008000"),
+            Some([0.25, 0.25, 0.5, 0.5])
+        );
+        let masodik = super::rect64_dekodol("999a1999bfff4ccd");
+        assert!(masodik.is_some(), "a második régió is olvasható");
+        if let Some([bal, felso, jobb, also]) = masodik {
+            assert!((bal - 0.6).abs() < 1e-4, "bal: {bal}");
+            assert!((felso - 0.1).abs() < 1e-4, "felső: {felso}");
+            assert!((jobb - 0.75).abs() < 1e-4, "jobb: {jobb}");
+            assert!((also - 0.3).abs() < 1e-4, "alsó: {also}");
+        }
+        assert_eq!(super::rect64_dekodol("nem-rect64"), None);
+    }
+
+    #[test]
     fn hibas_parameter_hibat_ad() {
         assert!(super::alkalmaz(&minta(), &parameterek(&["nem-rect64"])).is_err());
         assert!(super::alkalmaz(&minta(), &parameterek(&["eye64(zz)"])).is_err());
