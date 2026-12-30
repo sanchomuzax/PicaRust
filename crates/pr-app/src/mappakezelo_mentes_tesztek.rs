@@ -7,9 +7,7 @@ use std::path::{Path, PathBuf};
 use pr_scan::mappakezelo::MappakezeloMentesiTerv;
 use pr_scan::scanlist::ScanList;
 
-use super::{
-    mentes_vegrehajtasa, ARCKIZARAS_FAJL, FIGYELT_FAJL, SCANLIST_FAJL, SIRKOVEK_FAJL,
-};
+use super::{mentes_vegrehajtasa, ARCKIZARAS_FAJL, FIGYELT_FAJL, SCANLIST_FAJL, SIRKOVEK_FAJL};
 
 struct Adatmappa(PathBuf);
 
