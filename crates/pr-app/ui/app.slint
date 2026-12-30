@@ -342,8 +342,14 @@ export component AppWindow inherits Window {
     billentyuk := FocusScope {
         width: root.width;
         height: root.height;
+        Timer { // a felengedés hatása a következő ütemben jön (#1018)
+            interval: 1ms;
+            running: IdobelyegAllapot.szokoz-fuggoben;
+            triggered => { IdobelyegAllapot.szokoz-utem(); }
+        }
         key-released(event) => {
             EffektAllapot.shift-billentyu(event.text, false);
+            if (IdobelyegAllapot.nyitva) { IdobelyegAllapot.kulso-felengedes(event.text); return accept; }
             if (VagasAllapot.parbeszed != 0 || SzovegAllapot.felirat-kerdes-nyitva) { return accept; }
             reject
         }
