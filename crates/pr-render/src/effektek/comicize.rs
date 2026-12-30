@@ -735,4 +735,39 @@ mod tesztek {
         });
         assert_eq!(hash, 0x9d1f_c887_cce4_69be);
     }
+
+    // Elvárt érték forrása: PicasaPy futtatás, apply_comicize hívás
+    // DotFade 100 értékkel és native_dot_mask hívás, a
+    // test_comicize_maradek_3878.py próbája szerint.
+    #[test]
+    fn comicize_dotfade_szaz_es_folytonos_pontmaszk_a_picasapy_meresevel_egyezik() {
+        let kep = mintakep(100, 60);
+        for (blur, vart) in [
+            ("0", 0x1156_4675_0c44_934d_u64),
+            ("20", 0x6224_6068_f231_7c93),
+            ("100", 0x14e1_37ed_6f04_a8ac),
+        ] {
+            let parameterek = [blur.to_owned(), "50".to_owned(), "100".to_owned()];
+            let eredmeny = hibas_adat(comicize(&kep, &parameterek), "DotFade 100");
+            let hash = eredmeny.pixels().flat_map(|pixel| pixel.0).fold(
+                0xcbf2_9ce4_8422_2325_u64,
+                |hash, bajt| (hash ^ u64::from(bajt)).wrapping_mul(0x100_0000_01b3),
+            );
+            assert_eq!(hash, vart, "BlurXY: {blur}");
+            assert!(eredmeny
+                .pixels()
+                .zip(kep.pixels())
+                .all(|(ki, be)| (0..3).all(|csatorna| ki[csatorna] <= be[csatorna])));
+        }
+        let maszk = super::native_dot_mask(24, 24, 24, 0.0);
+        let sor = &maszk[12 * 24..13 * 24];
+        let legnagyobb_ugras = sor
+            .windows(2)
+            .map(|par| par[0].abs_diff(par[1]))
+            .max()
+            .unwrap_or_default();
+        assert_eq!(legnagyobb_ugras, 28);
+        assert!(sor[..13].windows(2).all(|par| par[0] <= par[1]));
+        assert!(sor[12..].windows(2).all(|par| par[0] >= par[1]));
+    }
 }

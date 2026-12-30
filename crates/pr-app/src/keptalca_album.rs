@@ -297,6 +297,43 @@ pub(crate) fn albumbol_kivesz(utak: &[PathBuf], token: &str) -> Result<(), Strin
     Ok(())
 }
 
+/// „Album törlése” (PicasaPy `deleteAlbum`): minden mappa, amelynek `.picasa.ini` fájljában
+/// van `[.album:token]` szakasz, egy írásban veszíti el a tagságokat, a szakaszban csak a
+/// `token=` sor marad; a még csak indexben élő üres album rekordja is törlődik. A mappák az
+/// indexéi és az album tagjaié. Az átírt mappákat adja vissza.
+pub(crate) fn albumot_torol(
+    token: &str,
+    tag_mappak: &[PathBuf],
+    index_ut: Option<&Path>,
+) -> Result<Vec<PathBuf>, String> {
+    let hiba = |hiba: pr_index::Hiba| format!("az index nem olvasható: {hiba}");
+    let _sor = index_ut.map(crate::index_sor::sorra_var);
+    let mut index = match index_ut.filter(|ut| ut.is_file()) {
+        Some(ut) => Some(pr_index::Index::megnyit(ut).map_err(hiba)?),
+        None => None,
+    };
+    let mut mappak: std::collections::BTreeSet<PathBuf> = tag_mappak.iter().cloned().collect();
+    if let Some(index) = &index {
+        mappak.extend(index.mappak().map_err(hiba)?.into_iter().map(|sor| sor.ut));
+    }
+    let szakasz = szakasz_nev(token);
+    let mut atirt = Vec::new();
+    for mappa in mappak {
+        // a hiányzó vagy olvashatatlan ini-ben nincs mit törölni
+        let van = pr_ini::iras::betolt_vagy_ures(&mappa.join(".picasa.ini"))
+            .is_ok_and(|dok| dok.section(&szakasz).is_some());
+        if !van {
+            continue;
+        }
+        mappaba_ir(&mappa, |regi| regi.album_mindenhol_torolve(token))?;
+        atirt.push(mappa);
+    }
+    if let Some(index) = index.as_mut() {
+        index.ures_albumot_torol(token).map_err(hiba)?;
+    }
+    Ok(atirt)
+}
+
 /// A csillagok írása mappánként egy írásban (PicasaPy `toggleStarMany`): a `true` érték
 /// `star=yes`, a `false` a kulcs törlése.
 #[cfg(test)]
