@@ -716,3 +716,52 @@ fn a_menutetel_kepe_elo_es_szurke_allapotban_is_egyezik_a_picasapyval() -> Eredm
     }
     Ok(())
 }
+
+#[test]
+fn az_eltunt_megjegyzett_cel_utan_a_forras_a_kezdohely() -> Eredmeny {
+    let mut k = Kornyezet::uj()?;
+    let forras = k.mappa("Nyári képek");
+    let cel = k.mappa("Cél mappa");
+    let eltunt = k.gyoker.join("Eltűnt cél");
+    fs::write(
+        k.gyorstar.join(beallitas_tar::BEALLITAS_FAJL),
+        format!("{KULCS_UTOLSO_CEL}={}\n", eltunt.display()),
+    )?;
+    k.bal_kattintas_a_soron(&forras)?;
+    k.valaszt(&cel)?;
+
+    k.menusor_athelyezes()?;
+    let uj = cel.join("Nyári képek");
+    k.var("az áthelyezett sor", |k| k.sor(&uj).is_ok())?;
+
+    // az eltűnt megjegyzett cél helyett a forrás volt a választó kezdőhelye
+    assert_eq!(k.hivasok()[0].0, forras.to_string_lossy());
+    assert!(!forras.exists());
+    Ok(())
+}
+
+#[test]
+fn a_visszavonas_nem_jegyez_meg_az_onmagara_valasztas_megjegyez() -> Eredmeny {
+    let mut k = Kornyezet::uj()?;
+    let forras = k.mappa("Nyári képek");
+    k.bal_kattintas_a_soron(&forras)?;
+
+    k.menusor_athelyezes()?;
+    k.var("a háttérszál vége", |k| {
+        matches!(k.p.kezelo.athelyezes.szakasz, Szakasz::Nyugalom)
+    })?;
+    assert_eq!(megjegyzett_cel(&k), None, "a visszavonás nem jegyez meg");
+
+    k.valaszt(&forras)?;
+    k.menusor_athelyezes()?;
+    let forras_szoveg = forras.to_string_lossy().into_owned();
+    k.var("a megjegyzett cél", |k| {
+        megjegyzett_cel(k).as_deref() == Some(forras_szoveg.as_str())
+    })?;
+    k.var("a háttérszál vége", |k| {
+        matches!(k.p.kezelo.athelyezes.szakasz, Szakasz::Nyugalom)
+    })?;
+    assert_eq!(k.lap(), AthelyezesLap::Nincs);
+    assert!(forras.join("a.jpg").is_file());
+    Ok(())
+}
