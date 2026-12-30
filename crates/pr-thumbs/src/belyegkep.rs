@@ -780,8 +780,7 @@ mod tesztek {
         RgbImage::from_pixel(160, 80, image::Rgb([40, 90, 220]))
             .save(&kovetkezo)
             .map_err(|hiba| hiba.to_string())?;
-        // Sorban előbb hibás videó, utána fotó: a videó hibája után a
-        // következő bélyegkép ugyanazon a belépési ponton elkészül.
+        // Előbb hibás videó, utána fotó: a videó hibája után is elkészül a következő bélyegkép.
         let sor_kezdete = std::time::Instant::now();
         let hibas = gy.join("hibas.mp4");
         std::fs::write(&hibas, b"nem video").map_err(|e| e.to_string())?;

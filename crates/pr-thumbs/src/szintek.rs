@@ -53,7 +53,7 @@ pub fn gyorstar_ut_szinttel(
 
 /// A bélyegkép a kért szinten a gyorstárból; ha nincs meg vagy sérült,
 /// elkészíti és elmenti. A 144-es szint a kész 256-osból készül, ha az
-/// megvan, a forráskép újradekódolása nélkül. A mentés hibája a
+/// megvan, a forráskép újradekódolása nélkül. A mentés hibáját
 /// a `cache_hiba` kapja, a kép akkor is megjelenik.
 pub fn betolt_vagy_keszit_szinttel(
     ut: &Path,
