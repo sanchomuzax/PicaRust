@@ -73,7 +73,7 @@ public static class HuzasProba
             string elozo = "";
             forras.GiveFeedback += (kuldo, e) =>
             {
-                Negyszog p; POINT k; GetCursorPos(out k); IntPtr h = WindowFromPoint(k); uint pid; GetWindowThreadProcessId(h, out pid);
+                POINT k; GetCursorPos(out k); IntPtr h = WindowFromPoint(k); uint pid; GetWindowThreadProcessId(h, out pid);
                 string nev = "?"; try { nev = System.Diagnostics.Process.GetProcessById((int)pid).ProcessName; } catch {}
                 var o = new System.Text.StringBuilder(128); GetClassNameW(h, o, 128);
                 string most = "hatas=" + e.Effect + " ablak=" + h + " folyamat=" + nev + "/" + pid + " osztaly=" + o;
