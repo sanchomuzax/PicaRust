@@ -250,7 +250,7 @@ fn tallozas_kesz(
 fn mentes_kesz(eredmeny: Result<MentesEredmeny, String>, mappak_ujratoltese: &dyn Fn()) {
     match eredmeny {
         Ok(eredmeny) => {
-            if !eredmeny.felvett.is_empty() {
+            if eredmeny.valtozott() {
                 mappak_ujratoltese();
             }
             for (utvonal, ok) in &eredmeny.elutasitott {

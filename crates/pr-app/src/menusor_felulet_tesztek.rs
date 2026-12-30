@@ -271,7 +271,7 @@ fn a_tiltas_es_a_pipa_a_program_allapotat_koveti() -> Result<(), String> {
         "menuViewTimeline menuFolderSlideshow menuFileAddFolder ",
         "menuToolsFolderManager menuToolsAdjustTimestamp menuToolsDedup menuToolsDedupManager menuToolsSearchRed menuToolsSearchOrange ",
         "menuToolsSearchYellow menuToolsSearchGreen menuToolsSearchBlue ",
-        "menuToolsSearchPurple menuToolsSearchBlack menuToolsOptions menuToolsImportFromPicasa ",
+        "menuToolsSearchPurple menuToolsSearchBlack menuToolsOptions menuToolsImportFromPicasa menuToolsCompactDatabase ",
         "menuViewHidden menuViewProperties menuPictureProperties ",
         "menuViewThumbCaptionNone menuViewThumbCaptionFilename ",
         "menuViewThumbCaptionCaption menuViewThumbCaptionTags ",

@@ -249,3 +249,76 @@ fn mindket_tipusnal_a_kivagast_vivo_tipus_olvasodik() {
         Some((vec![PathBuf::from("/a.jpg")], true))
     );
 }
+
+/// Ha a sikeres beillesztés utáni ürítés hibázik, a rendszer vágólapján még a kivágott
+/// lista áll, de a következő beillesztés nem használhatja újra.
+#[test]
+fn hibazo_urites_utan_a_regi_kivagas_nem_illesztodik_be_ujra() -> Result<(), String> {
+    let mappa = probamappa("vagolap-hibazo-urites")?;
+    let kep = mappa.join("kivagott.jpg");
+    std::fs::write(&kep, b"kep").map_err(|hiba| hiba.to_string())?;
+    let mut vagolap = hamis_vagolap(&mappa.join("vagolap"));
+    // program nélkül az ürítés hibát ad, a lista fent marad
+    vagolap.urites = Vec::new();
+    let mut allapot = RendszerAllapot {
+        program: Some(Arc::new(vagolap)),
+        ..RendszerAllapot::default()
+    };
+
+    allapot.fajlok_vagolapra(vec![kep.clone()], true);
+    let olvasott = allapot
+        .olvas()
+        .ok_or_else(|| "nincs olvasó".to_owned())?
+        .recv()
+        .map_err(|hiba| hiba.to_string())?;
+    assert_eq!(olvasott, Some((vec![kep.clone()], true)));
+
+    allapot.urites_ha_sajat(std::slice::from_ref(&kep));
+    // előbb a menü kérdez, utána a Ctrl+V kétszer: a régi kivágás egyiknél sem érvényes
+    allapot.menu_olvasast_indit(None, Vec::new());
+    let menu = loop {
+        if let Some(eredmeny) = allapot.menu_olvasast_felvesz() {
+            break eredmeny.olvasott;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    };
+    assert_eq!(menu, Some((Vec::new(), false)), "a menü lekérdezése");
+    let mut olvas = || {
+        allapot
+            .olvas()
+            .ok_or_else(|| "nincs olvasó".to_owned())?
+            .recv()
+            .map_err(|hiba| hiba.to_string())
+    };
+    for sorszam in 1..=2 {
+        assert_eq!(
+            olvas()?,
+            Some((Vec::new(), false)),
+            "a hibázó ürítés után a régi kivágás él, {sorszam}. olvasás"
+        );
+    }
+    // más program új listája már érvényes
+    let masik = mappa.join("masik.jpg");
+    std::fs::write(&masik, b"kep").map_err(|hiba| hiba.to_string())?;
+    hamis_vagolap(&mappa.join("vagolap"))
+        .fajlok_ir(std::slice::from_ref(&masik), false)
+        .map_err(|hiba| hiba.to_string())?;
+    let kulso = olvas()?;
+    std::fs::remove_dir_all(&mappa).map_err(|hiba| hiba.to_string())?;
+    assert_eq!(kulso, Some((vec![masik], false)), "a külső lista elveszett");
+    Ok(())
+}
+
+/// Ha a hiba pillanatában a vágólap sem olvasható, a később előkerülő régi lista akkor sem
+/// érvényes; az azután feltett más lista igen.
+#[test]
+fn olvashatatlan_vagolap_utan_a_regi_lista_nem_ervenyes() {
+    let lista = |nev: &str, vagas| Some((vec![PathBuf::from(nev)], vagas));
+    let hiba = Mutex::new(Some(IrasHiba { maradt: None }));
+    let ures = Some((Vec::new(), false));
+    assert_eq!(ervenyes_lista(None, None, &hiba), ures);
+    assert_eq!(ervenyes_lista(lista("/regi.jpg", true), None, &hiba), ures);
+    assert_eq!(ervenyes_lista(lista("/regi.jpg", true), None, &hiba), ures);
+    let uj = lista("/uj.jpg", false);
+    assert_eq!(ervenyes_lista(uj.clone(), None, &hiba), uj);
+}

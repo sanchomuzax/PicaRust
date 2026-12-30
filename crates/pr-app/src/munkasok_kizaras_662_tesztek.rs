@@ -506,8 +506,8 @@ fn a_kulso_egyszeri_mappaba_mentett_kep_a_kovetkezo_valtozasnal_megmarad_662() -
     Ok(())
 }
 
-/// Az eltávolított mappa sírköve az egész részfát kizárja, akkor is, ha egy almappája
-/// külön figyelt bejegyzésként megmaradt (#1083).
+/// Az eltávolított mappa sírköve az egész részfát kizárja, akkor is, ha egy almappája külön
+/// figyelt bejegyzés volt (#1083).
 #[test]
 fn az_eltavolitott_mappa_figyelt_almappaja_nem_ter_vissza_1083() -> Result<(), String> {
     let temp = TesztMappa::uj()?;
@@ -518,11 +518,8 @@ fn az_eltavolitott_mappa_figyelt_almappaja_nem_ter_vissza_1083() -> Result<(), S
         &e.gyorstar.join("watchedfolders.txt"),
         &pr_scan::watched::write_watched_folders(&figyelt),
     )?;
-    iras(
-        &e.gyorstar.join("mappakezelo_sirkovek.txt"),
-        &pr_scan::watched::write_watched_folders(&[szoveg(&e.kulso)]),
-    )?;
     scanlista_allapot(&e, &[], &[], &[])?;
+    crate::mappa_muveletek::eltavolitas_mentese(&e.gyorstar, &e.gyoker, &e.kulso)?;
 
     let beallitas = crate::munkasok::figyelt_gyokerek::indulo_beallitas(&e.gyorstar, &e.gyoker);
     let indulo = fa_beolvas_figyelt_gyokerekkel(

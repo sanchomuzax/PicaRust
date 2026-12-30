@@ -1,4 +1,5 @@
 use super::*;
+use crate::feladat::Sorban;
 use image::{ImageFormat, Rgb, RgbImage};
 use std::path::Path;
 use std::time::Duration;
@@ -333,20 +334,23 @@ fn hianyzo_modellnel_a_hattermunka_kereses_nelkul_folytatodik() -> Result<(), St
 
 /// A PicasaPy `test_video_thumbnail_timeout_4273.py` mintája a valódi soron:
 /// egy szállal előbb beragadt videó, utána fotó megy át, és a sor nem áll meg.
-/// A videó helyén cső áll, amelyen az `ffmpeg` olvasása blokkol, amíg az
-/// öt másodperces határ meg nem állítja; dekódoló nélkül a hibaút ugyanezt adja.
+/// A dekóder parancs cserélhető: a próba szándékosan beragadt parancsot ad
+/// `ffmpeg` helyett, így a próba `ffmpeg` nélkül is zöld, és a videó
+/// eredménye az öt másodperces határ körül jön, nem azonnal és nem sokkal
+/// később.
 #[cfg(unix)]
 #[test]
 fn a_beragadt_videodekodolo_mellett_a_belyegkepsor_tovabbhalad() -> Result<(), String> {
+    use crate::belyeg_szerkesztes::indit_belyegkep_szalak_dekoderrel;
+    use std::os::unix::fs::PermissionsExt;
+
     let gyoker = TesztMappa::uj("beragadt-video-sor")?;
     let video_ut = gyoker.join("beragadt.mp4");
-    let csinalt = std::process::Command::new("mkfifo")
-        .arg(&video_ut)
-        .status()
-        .map_err(|hiba| format!("a cső nem készült el: {hiba}"))?;
-    if !csinalt.success() {
-        return Err("a cső nem készült el".to_string());
-    }
+    std::fs::write(&video_ut, b"nem valodi video").map_err(|hiba| hiba.to_string())?;
+    let dekoder = gyoker.join("beragado-dekoder.sh");
+    std::fs::write(&dekoder, "#!/bin/sh\nexec sleep 30\n").map_err(|hiba| hiba.to_string())?;
+    std::fs::set_permissions(&dekoder, std::fs::Permissions::from_mode(0o755))
+        .map_err(|hiba| hiba.to_string())?;
     let foto_ut = gyoker.join("foto.png");
     RgbImage::from_pixel(160, 80, Rgb([40, 90, 220]))
         .save_with_format(&foto_ut, ImageFormat::Png)
@@ -375,11 +379,11 @@ fn a_beragadt_videodekodolo_mellett_a_belyegkepsor_tovabbhalad() -> Result<(), S
         },
     ]);
     let kezdete = Instant::now();
-    indit_belyegkep_szalak(1, &sor, &ki, &gyoker.join("gyorstar"));
+    indit_belyegkep_szalak_dekoderrel(1, &sor, &ki, &gyoker.join("gyorstar"), Some(dekoder));
 
     // A videó eredménye kép nélkül jön: a sor nem ragadt be rajta.
     let elso = be
-        .recv_timeout(Duration::from_secs(20))
+        .recv_timeout(Duration::from_secs(8))
         .map_err(|hiba| format!("a videó eredménye nem érkezett meg: {hiba}"))?;
     match elso {
         Eredmeny::Belyegkep {
@@ -393,6 +397,16 @@ fn a_beragadt_videodekodolo_mellett_a_belyegkepsor_tovabbhalad() -> Result<(), S
         }
         _ => return Err("váratlan eredmény érkezett a videóra".to_string()),
     }
+    assert!(
+        kezdete.elapsed() >= Duration::from_secs(4),
+        "a videó eredménye a határidő előtt jött: {:?}",
+        kezdete.elapsed()
+    );
+    assert!(
+        kezdete.elapsed() <= Duration::from_secs(8),
+        "a videó eredménye nyolc másodpercnél később jött: {:?}",
+        kezdete.elapsed()
+    );
     // A következő fotó bélyegképe is elkészül ugyanazon az egy szállal.
     let masodik = be
         .recv_timeout(Duration::from_secs(20))
@@ -410,4 +424,10 @@ fn a_beragadt_videodekodolo_mellett_a_belyegkepsor_tovabbhalad() -> Result<(), S
         "a sor túl sokáig állt a videón"
     );
     Ok(())
+}
+
+/// A videó dekódolás alapértéke legfeljebb öt másodperc.
+#[test]
+fn a_video_idohatar_alaperteke_legfeljebb_ot_masodperc() {
+    assert!(pr_thumbs::belyegkep::VIDEO_IDOHATAR <= Duration::from_secs(5));
 }

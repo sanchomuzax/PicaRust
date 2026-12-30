@@ -129,6 +129,7 @@ pub(crate) fn indulas(
     let _beallitasok = crate::beallitasok_felulet::bekot_kezelo(app, &kezelo);
     let _poszter = crate::poszter_felulet::bekot_kezelo(app, &kezelo);
     let _nyomtatas = crate::nyomtatas_felulet::bekot_kezelo(app, &kezelo);
+    let _tomorit = crate::tomorit_felulet::bekot(app, beallitas.gyorstar.clone());
     let _picasa_atvetel = crate::picasa_atvetel_felulet::bekot(
         app,
         (beallitas.gyoker.clone(), beallitas.gyorstar.clone()),

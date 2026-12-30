@@ -45,6 +45,18 @@ pub fn visszautasitas(elozo: &str, uj: &str, hely: &str) -> Option<String> {
     ))
 }
 
+/// A szűrőnév kanonikus alakja a regiszter szerint, kis- és nagybetűtől
+/// függetlenül keresve; ismeretlen névnél `None` (PicasaPy
+/// `canonical_filter_name`, a `desat` örökölt alias is).
+pub fn kanonikus_nev(nev: &str) -> Option<&'static str> {
+    let kicsi = nev.to_lowercase();
+    KANONIKUS_EFFEKTEK
+        .iter()
+        .chain(OROKOLT_ALIASOK)
+        .find(|jelolt| jelolt.to_lowercase() == kicsi)
+        .copied()
+}
+
 /// Egy lánc-tag hibája (fajta és magyarázat); hibátlan tagnál `None`.
 fn hiba(tag: &str) -> Option<(&'static str, String)> {
     let Some((nev, maradek)) = tag.split_once('=').filter(|(nev, _)| !nev.is_empty()) else {
@@ -91,6 +103,57 @@ fn hiba(tag: &str) -> Option<(&'static str, String)> {
             ),
         )
     })
+}
+
+fn regi_szin(ertek: &str) -> bool {
+    let ertek = ertek.trim();
+    ertek.parse::<f64>().is_err()
+        && matches!(ertek.len(), 6 | 8)
+        && ertek.bytes().all(|bajt| bajt.is_ascii_hexdigit())
+}
+
+/// A lánc bővítése: az effekt a végére fűződik. A meglévő lánc a PicasaPy
+/// írása szerint alakul (`EditSession.to_value`): üres tag kimarad, minden
+/// tag pontosvesszővel zárul, az ismert név kanonikus alakot kap
+/// (`Sepia=1;` helyett `sepia=1;`), a régi `colorfix` szín és hőmérséklet
+/// sorrendje a natív sorrendre áll, az egyenlőségjel nélküli vagy üres
+/// nevű tagra nincs eredmény (`None`), és a mappa nem íródik.
+pub fn lanc_bovitese(lanc: &str, nev: &str) -> Option<String> {
+    let mut uj_lanc = String::new();
+    for tag in lanc.split(';').filter(|tag| !tag.is_empty()) {
+        let (nyers_nev, maradek) = tag.split_once('=').filter(|(n, _)| !n.is_empty())?;
+        let regi_nev = kanonikus_nev(nyers_nev).unwrap_or(nyers_nev);
+        let mut parameterek: Vec<&str> = if maradek.is_empty() {
+            Vec::new()
+        } else {
+            maradek.split(',').collect()
+        };
+        // a PicasaPy íráskor igazít, a pontos nevű tagot olvasáskor is: két hexa
+        // mezőnél a két csere kioltja egymást
+        let igazitasok = match (regi_nev, nyers_nev) {
+            ("colorfix", "colorfix") => 2,
+            ("colorfix", _) => 1,
+            _ => 0,
+        };
+        for _ in 0..igazitasok {
+            if parameterek.len() >= 2 && regi_szin(parameterek[1]) {
+                if parameterek.len() == 2 {
+                    parameterek.insert(1, "0.000000");
+                } else {
+                    parameterek.swap(1, 2);
+                }
+            }
+        }
+        uj_lanc.push_str(regi_nev);
+        uj_lanc.push('=');
+        uj_lanc.push_str(&parameterek.join(","));
+        uj_lanc.push(';');
+    }
+    uj_lanc.push_str(match nev {
+        "unsharp" => "unsharp2=1,0.600000;",
+        _ => return Some(format!("{uj_lanc}{nev}=1;")),
+    });
+    Some(uj_lanc)
 }
 
 #[cfg(test)]

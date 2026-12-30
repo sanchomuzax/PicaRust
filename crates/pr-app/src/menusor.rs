@@ -127,6 +127,7 @@ pub const MUKODO_TETELEK: &[&str] = &[
     "menuFileExport",
     "menuFileLocate",
     "menuFileDelete",
+    "menuFileEmail",
     "menuFileExit",
     "menuEditUndoPasteAllEffects",
     "menuEditUndoBatchEdit",
@@ -207,6 +208,7 @@ pub const MUKODO_TETELEK: &[&str] = &[
     "menuToolsSearchBlue",
     "menuToolsSearchPurple",
     "menuToolsSearchBlack",
+    "menuToolsCompactDatabase",
     "menuToolsOptions",
     "menuToolsImportFromPicasa",
 ];
