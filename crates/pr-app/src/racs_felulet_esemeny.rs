@@ -85,6 +85,8 @@ pub(crate) enum FeluletiEsemeny {
     ),
     /// A képtálca sorba állított csillagozása (#1090).
     TalcaCsillagUtak(Vec<PathBuf>),
+    /// Az albumsor menüjének kérése vagy háttérszálának válasza (#971).
+    AlbumMenu(crate::felulet::albumtagsag_felulet::menu::AlbumMenuEsemeny),
     /// Sorba állított albumhoz adás (#1090).
     AlbumhozAdUtak(String, Vec<PathBuf>),
     /// Sorba állított albumból kivétel megerősítéssel (#1090).

@@ -1,6 +1,6 @@
 // A szerkesztő képfelülete és a paraméteres fókuszjelölő (#550).
 import { PhotoViewerTopBar } from "nezo_felsosav.slint";
-import { KetkepAllapot, KetkepMasikFel, KetkepJelveny } from "ketkep.slint";
+import { KetkepAllapot, KattintasPar, KetkepMasikFel, KetkepJelveny } from "ketkep.slint";
 import { HelyiMenuAllapot } from "helyimenu.slint";
 import { PhotoViewerEditorPanel, KameraInfoSor, SzerkesztoAllapot, NezoFilmszalagCella, RetouchAllapot } from "szerkeszto.slint";
 import { EffektAllapot } from "effektfulek.slint";
@@ -88,10 +88,22 @@ export component NezoSzerkeszto inherits Rectangle {
                 self.absolute-position.y + self.mouse-y);
         }
         scroll-event(esemeny) => {
-            if (esemeny.modifiers.control) { return reject; }
-            NezoNagyitasAllapot.gorgo-lapozas(esemeny.delta-y / 1px);
+            // a Ctrl+görgő a margón és a kétképes nézet másik fele körül is a
+            // kijelölt képet nagyítja, ahogy a PicasaPy `WheelHandler`-e (#1037)
+            if (esemeny.modifiers.control) {
+                if (!root.video) {
+                    NezoNagyitasAllapot.lepj(esemeny.delta-y / 60px * 0.05);
+                }
+            } else {
+                NezoNagyitasAllapot.gorgo-lapozas(esemeny.delta-y / 1px);
+            }
             accept
         }
+    }
+
+    masik-par := KattintasPar {
+        ido: root.dupla-kattintas-ido;
+        tavolsag: root.dupla-kattintas-tavolsag;
     }
 
     // jobb gomb: a néző helyi menüje a mutatónál (PicasaPy `ViewerContextMenu`)
@@ -160,13 +172,33 @@ export component NezoSzerkeszto inherits Rectangle {
     if KetkepAllapot.nezet != 0: KetkepMasikFel {
         x: 294px; y: 60px; width: root.kepterulet-szel; height: root.kepterulet-mag;
         terulet-szel: root.kepterulet-szel; terulet-mag: root.kepterulet-mag;
+        // a kijelölt fél pásztázásának feltétele (#1037)
+        pasztazhato: kep-terulet.nagyitas-skala > 1.01
+            && !root.video && root.allapot.aktiv_eszkoz != "crop";
+        huzas(dx, dy) => { nagyithato.huz(dx, dy); }
+        video: root.video;
+        eger(esemeny, x, y) => {
+            if (esemeny.kind == PointerEventKind.down) {
+                felirat-sav.elenged();
+                VagasAllapot.lista-nyitva = false;
+            }
+            root.helyi-menu(esemeny, x, y);
+        }
+        masodik-kattintas(x, y) => { masik-par.kattintas(x, y) }
     }
 
     kep-terulet := Rectangle {
-        x: (GyorsNezoAllapot.aktiv ? 14px : 294px) + KetkepAllapot.doboz-x(root.kepterulet-szel, root.kepterulet-mag, root.kep, root.forgatas);
-        y: (GyorsNezoAllapot.aktiv ? 14px : 60px) + KetkepAllapot.doboz-y(root.kepterulet-szel, root.kepterulet-mag, root.kep, root.forgatas);
-        width: KetkepAllapot.doboz-szel(root.kepterulet-szel, root.kepterulet-mag, root.kep, root.forgatas);
-        height: KetkepAllapot.doboz-mag(root.kepterulet-szel, root.kepterulet-mag, root.kep, root.forgatas);
+        x: (GyorsNezoAllapot.aktiv ? 14px : 294px) + KetkepAllapot.terulet-x(root.kepterulet-szel);
+        y: (GyorsNezoAllapot.aktiv ? 14px : 60px) + KetkepAllapot.terulet-y(root.kepterulet-mag);
+        width: KetkepAllapot.nezet == 0 ? root.kepterulet-szel
+            : KetkepAllapot.keret-szel(root.kepterulet-szel);
+        height: KetkepAllapot.nezet == 0 ? root.kepterulet-mag
+            : KetkepAllapot.keret-mag(root.kepterulet-mag);
+        // a kép doboza a jelvény sávja nélkül; egy képnél az egész terület
+        property <length> doboz-szel: KetkepAllapot.doboz-szel(root.kepterulet-szel, root.kepterulet-mag, root.kep, root.forgatas);
+        property <length> doboz-mag: KetkepAllapot.doboz-mag(root.kepterulet-szel, root.kepterulet-mag, root.kep, root.forgatas);
+        property <length> balra: self.width - self.doboz-szel;
+        property <length> felul: self.height - self.doboz-mag;
         background: root.nezo-hatter;
         clip: true;
 
@@ -175,20 +207,11 @@ export component NezoSzerkeszto inherits Rectangle {
         property <bool> allo: mod(root.forgatas, 2) == 1;
         property <float> kw: max(1, self.allo ? root.kep.height : root.kep.width);
         property <float> kh: max(1, self.allo ? root.kep.width : root.kep.height);
-        property <float> cw: max(1px, self.width) / 1px;
-        property <float> ch: max(1px, self.height) / 1px;
+        property <float> cw: max(1px, self.doboz-szel) / 1px;
+        property <float> ch: max(1px, self.doboz-mag) / 1px;
         property <float> illesztes: min(cw / kw, ch / kh);
-        property <float> actual-zoom-factor: {
-            // betöltés közben nincs méret: illesztett nézet (PicasaPy `actualZoomFactor`)
-            if (GyorsNezoAllapot.fajl-szel <= 0 || GyorsNezoAllapot.fajl-mag <= 0) {
-                return 1;
-            }
-            let fajl-szel = max(1, GyorsNezoAllapot.fajl-szel);
-            let fajl-mag = max(1, GyorsNezoAllapot.fajl-mag);
-            let forgatott-szel = mod(root.forgatas, 2) == 1 ? fajl-mag : fajl-szel;
-            let forgatott-mag = mod(root.forgatas, 2) == 1 ? fajl-szel : fajl-mag;
-            max(0.01, max(forgatott-szel / self.cw, forgatott-mag / self.ch))
-        }
+        property <float> actual-zoom-factor: NagyitasMuveletek.tenyleges-skala(
+            GyorsNezoAllapot.fajl-szel, GyorsNezoAllapot.fajl-mag, root.forgatas, self.cw, self.ch);
         property <float> nagyitas-ertek: GyorsNezoAllapot.aktiv
             ? GyorsNezoAllapot.nagyitas : NezoNagyitasAllapot.ertek;
         property <float> nagyitas-skala: {
@@ -286,9 +309,9 @@ export component NezoSzerkeszto inherits Rectangle {
             }
         }
         property <length> festett-x: self.nagyitott
-            ? nagyithato.kep-x : (self.width - festett-szel) / 2;
+            ? nagyithato.kep-x : self.balra + (self.doboz-szel - festett-szel) / 2;
         property <length> festett-y: self.nagyitott
-            ? nagyithato.kep-y : (self.height - festett-mag) / 2;
+            ? nagyithato.kep-y : self.felul + (self.doboz-mag - festett-mag) / 2;
         // a nagyítás nélküli kép: a PicasaPy "Kijelölve" jelvénye nagyítva is ehhez igazodik
         property <length> alap-szel: round(kw * illesztes) * 1px;
         property <length> alap-mag: round(kh * illesztes) * 1px;
@@ -351,6 +374,8 @@ export component NezoSzerkeszto inherits Rectangle {
                                 }
                             }
                         } else {
+                            masik-par.masodik(self.absolute-position.x + self.mouse-x,
+                                self.absolute-position.y + self.mouse-y);
                             kep-terulet.allokep-lenyomas(self.mouse-x, self.mouse-y);
                         }
                     } else {
@@ -428,8 +453,10 @@ export component NezoSzerkeszto inherits Rectangle {
             }
         }
         Image {
-            width: parent.width;
-            height: parent.height;
+            x: kep-terulet.balra;
+            y: kep-terulet.felul;
+            width: kep-terulet.doboz-szel;
+            height: kep-terulet.doboz-mag;
             visible: !nagyithato.visible;
             // a kész képterület-méretű kép 1:1-ben rajzolódik; amíg nincs kész,
             // a forráskép látszik (#627)
@@ -445,6 +472,9 @@ export component NezoSzerkeszto inherits Rectangle {
                 : root.kijelzo.width > 0 ? root.kijelzo : root.kep;
             kicsinyitett: GyorsNezoAllapot.kicsinyitett-kep;
             skala: kep-terulet.nagyitas-skala;
+            meret-ismert: GyorsNezoAllapot.fajl-szel > 0 && GyorsNezoAllapot.fajl-mag > 0;
+            sav-balra: kep-terulet.balra;
+            sav-felul: kep-terulet.felul;
             lapozas(irany) => { root.lapozas(irany); }
             gorgo-nagyitas(fogas) => {
                 if (GyorsNezoAllapot.aktiv) {
@@ -518,8 +548,8 @@ export component NezoSzerkeszto inherits Rectangle {
             y: kep-terulet.festett-y;
             width: kep-terulet.festett-szel;
             height: kep-terulet.festett-mag;
-            racs-kezdo-x: floor((kep-terulet.width / 2 - 249px) / 1px) * 1px - kep-terulet.festett-x;
-            racs-kezdo-y: floor((kep-terulet.height / 2 - 153px) / 1px) * 1px - kep-terulet.festett-y;
+            racs-kezdo-x: floor((kep-terulet.balra + kep-terulet.doboz-szel / 2 - 249px) / 1px) * 1px - kep-terulet.festett-x;
+            racs-kezdo-y: floor((kep-terulet.felul + kep-terulet.doboz-mag / 2 - 153px) / 1px) * 1px - kep-terulet.festett-y;
             gombpar-bal: (kep-terulet.sav-x + 278px * kep-terulet.tilt-skala) - kep-terulet.festett-x;
             gombpar-felso: kep-terulet.sav-y - kep-terulet.festett-y;
             gombpar-jobb: (kep-terulet.sav-x + 447px * kep-terulet.tilt-skala) - kep-terulet.festett-x;
@@ -672,8 +702,13 @@ export component NezoSzerkeszto inherits Rectangle {
     }
 
     if KetkepAllapot.nezet != 0: KetkepJelveny {
-        kep-bal: kep-terulet.x + (kep-terulet.width - kep-terulet.alap-szel) / 2;
-        kep-fent: kep-terulet.y + (kep-terulet.height - kep-terulet.alap-mag) / 2;
+        // nagyítva a kép méretét nem, a húzását követi a jelvény (PicasaPy `viewerFocusBadge`),
+        // ugyanazzal a határra vágott eltolással, mint a kép: képváltáskor, amíg az új kép
+        // mérete ismeretlen, és olvashatatlan képnél is (#1162)
+        kep-bal: kep-terulet.x + kep-terulet.balra + (kep-terulet.doboz-szel - kep-terulet.alap-szel) / 2
+            + nagyithato.eltolas-x;
+        kep-fent: kep-terulet.y + kep-terulet.felul + (kep-terulet.doboz-mag - kep-terulet.alap-mag) / 2
+            + nagyithato.eltolas-y;
         kep-szel: kep-terulet.alap-szel;
         kep-mag: kep-terulet.alap-mag;
     }
@@ -685,12 +720,6 @@ export component NezoSzerkeszto inherits Rectangle {
         gomb-lathato: !root.video && root.allapot.aktiv_eszkoz != "crop";
     }
 
-    property <float> kovetett-nagyitas: NezoNagyitasAllapot.ertek;
-    changed kovetett-nagyitas => {
-        if (self.kovetett-nagyitas <= 0.0001) {
-            NezoNagyitasAllapot.navigator-bezarva = false;
-        }
-    }
     property <length> overlay-szel: max(0px, root.kepterulet-szel + 28px);
     property <length> overlay-mag: max(0px, root.height - 46px);
     if !GyorsNezoAllapot.aktiv && kep-terulet.nagyitas-skala > 1.01
@@ -703,26 +732,14 @@ export component NezoSzerkeszto inherits Rectangle {
         forras: root.kijelzo.width > 0 ? root.kijelzo : root.kep;
         latott-arany: kep-terulet.kw / kep-terulet.kh;
         nagyitas-szazalek: kep-terulet.nagyitas-skala / max(0.01, kep-terulet.actual-zoom-factor) * 100;
-        nezet-x: nagyithato.rajz-szel > 0px
-            ? clamp(-nagyithato.kep-x / nagyithato.rajz-szel, 0, 1) : 0;
-        nezet-y: nagyithato.rajz-mag > 0px
-            ? clamp(-nagyithato.kep-y / nagyithato.rajz-mag, 0, 1) : 0;
-        nezet-szel: nagyithato.rajz-szel > 0px
-            ? max(0, clamp((kep-terulet.width - nagyithato.kep-x) / nagyithato.rajz-szel, 0, 1)
-                - clamp(-nagyithato.kep-x / nagyithato.rajz-szel, 0, 1)) : 1;
-        nezet-mag: nagyithato.rajz-mag > 0px
-            ? max(0, clamp((kep-terulet.height - nagyithato.kep-y) / nagyithato.rajz-mag, 0, 1)
-                - clamp(-nagyithato.kep-y / nagyithato.rajz-mag, 0, 1)) : 1;
-        pan-requested(dx, dy) => {
-            if (self.preview-szel > 0px && self.preview-mag > 0px) {
-                nagyithato.huz(
-                    -(dx / self.preview-szel) * nagyithato.rajz-szel,
-                    -(dy / self.preview-mag) * nagyithato.rajz-mag);
-            }
-        }
-        close-requested => {
-            NezoNagyitasAllapot.navigator-bezarva = true;
-        }
+        keret-szel: kep-terulet.width;
+        keret-mag: kep-terulet.height;
+        kep-x: nagyithato.kep-x;
+        kep-y: nagyithato.kep-y;
+        rajz-szel: nagyithato.rajz-szel;
+        rajz-mag: nagyithato.rajz-mag;
+        pan-requested(dx, dy) => { nagyithato.huz(dx, dy); }
+        close-requested => { NezoNagyitasAllapot.navigator-bezarva = true; }
     }
 
     if root.allapot.aktiv_eszkoz == "text" && SzovegAllapot.szinvalaszto-nyitva != 0 && !root.video: SzovegSzinvalaszto {

@@ -170,6 +170,13 @@ impl AlbumLista {
         }
     }
 
+    /// A törölt album sora az újraolvasás előtt is eltűnik, és helyi üresként sem éled újra
+    /// (#971).
+    pub(crate) fn album_torol(&mut self, token: &str) {
+        self.albumok.retain(|sor| sor.token != token);
+        self.helyi_uresek.retain(|(helyi, _)| helyi != token);
+    }
+
     /// Az áthelyezett mappa tagútvonalai azonnal az új helyre állnak (#1090).
     pub(crate) fn mappat_atir(&mut self, regi: &Path, uj: &Path) {
         for sor in &mut self.albumok {

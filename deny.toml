@@ -28,12 +28,7 @@ allow = [
 
 [advisories]
 version = 2
-# Egyetlen azonosító kivétele: a javítás csak a zbus 6.9.0-tól van meg, a Slint minden kiadása az
-# 5-ös ágat kéri. A program buszszolgáltatást nem nyújt; a Slint Linuxon csak a világos vagy sötét
-# mód változását figyeli vele. Törlendő, amint a Slint a javított zbus-ra vált (#1041).
-ignore = [
-    { id = "RUSTSEC-2026-0724", reason = "nincs javított zbus 5.x; csak a színmód figyelése állhat le (#1041)" },
-]
+ignore = []
 
 [bans]
 multiple-versions = "warn"

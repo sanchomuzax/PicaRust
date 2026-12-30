@@ -8,6 +8,13 @@ export component NagyithatoKep inherits Rectangle {
     in property <image> kicsinyitett;
     // 1 = a területre illesztett méret
     in property <float> skala: 1;
+    // a kétképes nézetben a "Kijelölve" jelvénynek fenntartott sáv: a kép ezen kívülre
+    // illeszkedik, nagyítva viszont alá is belóghat, és a húzás határa a teljes terület (#1037)
+    in property <length> sav-balra: 0px;
+    in property <length> sav-felul: 0px;
+    // hamis, amíg a kép fájlmérete ismeretlen: a kirajzolt méret ilyenkor átmeneti, ezért az
+    // eltolást nem szabad hozzá vágni (#1037)
+    in property <bool> meret-ismert: true;
     // egy kerékfogásnyi görgő: 1 a következő, -1 az előző kép
     callback lapozas(int);
     // Ctrl+görgő kerékfogásban; felfelé pozitív
@@ -19,7 +26,8 @@ export component NagyithatoKep inherits Rectangle {
 
     property <float> kw: max(1, root.forras.width);
     property <float> kh: max(1, root.forras.height);
-    property <float> illesztes: min(root.width / 1px / root.kw, root.height / 1px / root.kh);
+    property <float> illesztes: min((root.width - root.sav-balra) / 1px / root.kw,
+        (root.height - root.sav-felul) / 1px / root.kh);
     out property <length> rajz-szel: max(1, round(root.kw * root.illesztes * root.skala)) * 1px;
     out property <length> rajz-mag: max(1, round(root.kh * root.illesztes * root.skala)) * 1px;
 
@@ -31,11 +39,16 @@ export component NagyithatoKep inherits Rectangle {
         return clamp(pan, -root.hatar(terulet, rajz), root.hatar(terulet, rajz));
     }
 
+    // a kép határra vágott eltolása: a tárolt eltolás képváltáskor, amíg az új kép
+    // mérete ismeretlen, és olvashatatlan képnél is nagyobb lehet ennél, a kép és a
+    // jelvény mégis ezzel kerül a helyére (#1162)
+    out property <length> eltolas-x: root.hataron-belul(root.pan-x, root.width, root.rajz-szel);
+    out property <length> eltolas-y: root.hataron-belul(root.pan-y, root.height, root.rajz-mag);
     // a rajzolt kép bal felső sarka a területen, egész képpontra
-    out property <length> kep-x: round(((root.width - root.rajz-szel) / 2
-        + root.hataron-belul(root.pan-x, root.width, root.rajz-szel)) / 1px) * 1px;
-    out property <length> kep-y: round(((root.height - root.rajz-mag) / 2
-        + root.hataron-belul(root.pan-y, root.height, root.rajz-mag)) / 1px) * 1px;
+    out property <length> kep-x: round(((root.width + root.sav-balra - root.rajz-szel) / 2
+        + root.eltolas-x) / 1px) * 1px;
+    out property <length> kep-y: round(((root.height + root.sav-felul - root.rajz-mag) / 2
+        + root.eltolas-y) / 1px) * 1px;
     // a rajzoló simítás nélkül kicsinyít, ezért kicsinyítéskor a szűrt kép a rajzolt, de csak
     // amíg nem kell felnyújtani: nagyítás után a régi szűrt kép kisebb a kirajzoltnál
     property <bool> szurt: root.kicsinyitett.width > 0 && root.rajz-szel / 1phx < root.kw
@@ -79,11 +92,14 @@ export component NagyithatoKep inherits Rectangle {
 
     // átméretezéskor és képcserénél a tárolt eltolás is a határon belülre kerül
     function ujravag() {
-        if (root.forras.width > 0) {
+        if (root.meret-ismert && root.forras.width > 0) {
             root.pan-x = root.hataron-belul(root.pan-x, root.width, root.rajz-szel);
             root.pan-y = root.hataron-belul(root.pan-y, root.height, root.rajz-mag);
         }
     }
+    property <int> vagas-keres <=> NezoNagyitasAllapot.vagas-keres;
+    changed vagas-keres => { self.ujravag(); }
+    changed meret-ismert => { self.ujravag(); }
     changed width => { self.ujravag(); }
     changed height => { self.ujravag(); }
     function jelent() {
@@ -94,9 +110,17 @@ export component NagyithatoKep inherits Rectangle {
     changed rajz-szel => { self.ujravag(); self.jelent(); }
     changed rajz-mag => { self.ujravag(); self.jelent(); }
     changed skala => {
-        if (self.skala <= 1.001) {
+        if (self.meret-ismert && self.skala <= 1.001) {
             self.pan-x = 0px;
             self.pan-y = 0px;
+        }
+    }
+
+    // illesztett nézetben a bezárt áttekintő ablak a következő nagyításnál újra megjelenhet (#1071)
+    property <float> kovetett-nagyitas: NezoNagyitasAllapot.ertek;
+    changed kovetett-nagyitas => {
+        if (self.kovetett-nagyitas <= 0.0001) {
+            NezoNagyitasAllapot.navigator-bezarva = false;
         }
     }
 
