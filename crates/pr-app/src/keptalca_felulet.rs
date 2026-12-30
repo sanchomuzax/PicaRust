@@ -48,6 +48,11 @@ const MENU_TETELEK: [&str; 10] = [
 /// A futásidőben épülő albumtételek azonosítója: `trayAddToAlbumItem:<token>`.
 const ALBUM_ELOTAG: &str = "trayAddToAlbumItem:";
 
+/// A próbák feljegyzése (#983): valódi program helyett a kért képeket jegyzi fel.
+#[cfg(test)]
+pub(crate) static LEVEL_ROGZITES: std::sync::Mutex<Vec<Vec<PathBuf>>> =
+    std::sync::Mutex::new(Vec::new());
+
 /// A tálca kérése a rács kezelőjéhez, illetve a háttérszál válasza.
 pub(crate) enum TalcaEsemeny {
     /// „Megjelenítés és szerkesztés”: a rács első kijelölt képe.
@@ -74,6 +79,10 @@ pub(crate) enum TalcaEsemeny {
     AlbumbolKiveve(String, Vec<PathBuf>, Result<(), String>),
     /// A csillagok írása elkészült: az érintett mappák és a hiba.
     CsillagKesz(Vec<PathBuf>, Result<(), String>),
+    /// A tálca E-mail gombja (#983): a kijelölt képek a rendszer e-mail programjába.
+    Level,
+    /// A küldés indítása véget ért: a hiba, ha volt.
+    LevelKesz(Result<(), String>),
 }
 
 struct Tar {
@@ -229,6 +238,12 @@ pub(crate) fn csillag_allapot(app: &AppWindow) {
     let global = app.global::<KeptalcaAllapot>();
     global.set_van_csillag_cel(cel.is_some());
     global.set_csillagos(cel == Some(true));
+    // az E-mail gomb engedélye (#983): nézőben a látott kép, rácsban a kijelölés
+    global.set_level_engedelyezett(if app.get_nezo_nyitva() {
+        cel.is_some()
+    } else {
+        global.get_van_kijeloles()
+    });
 }
 
 /// A rács kijelölése megváltozott (PicasaPy `syncSelection`).
@@ -535,9 +550,13 @@ pub(crate) fn bekot(
     let global = app.global::<KeptalcaAllapot>();
     global.set_kepek(ModelRc::from(modell));
 
-    let ki = ki.clone();
+    let csillag_ki = ki.clone();
     global.on_csillag_kapcsol(move || {
-        let _ = ki.send(FeluletiEsemeny::Talca(TalcaEsemeny::CsillagGomb));
+        let _ = csillag_ki.send(FeluletiEsemeny::Talca(TalcaEsemeny::CsillagGomb));
+    });
+    let level_ki = ki.clone();
+    global.on_level_kert(move || {
+        let _ = level_ki.send(FeluletiEsemeny::Talca(TalcaEsemeny::Level));
     });
     let gyenge = app.as_weak();
     global.on_kattintas(move |hely, ctrl, shift| {

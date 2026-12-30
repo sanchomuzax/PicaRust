@@ -27,6 +27,9 @@ export global KeptalcaAllapot {
     in property <string> info;
     in property <bool> van-sajat-album: false;
     in-out property <bool> urites-kerdes: false;
+    // a tálca E-mail gombja (#983): rácsban kijelölés, nézőben látott kép kell hozzá
+    in property <bool> level-engedelyezett: false;
+    callback level-kert();
     callback csillag-kapcsol();
     callback kattintas(int, bool, bool);
     callback megtartas();

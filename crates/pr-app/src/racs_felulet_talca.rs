@@ -74,7 +74,39 @@ impl Kezelo {
                 }
                 self.talca_mappak_ujraolvasasa(&utak);
             }
+            TalcaEsemeny::Level => self.talca_level(app),
+            TalcaEsemeny::LevelKesz(eredmeny) => {
+                let sav = app.global::<HibasavAllapot>();
+                if sav.get_ertesites_szoveg().as_str() == LEVEL_ELKESZITES {
+                    sav.set_ertesites_szoveg("".into());
+                }
+                if let Err(hiba) = eredmeny {
+                    sav.set_szoveg(hiba.into());
+                }
+            }
         }
+    }
+
+    /// A tálca E-mail gombja (#983), a PicasaPy `sendSelectionByEmail` útja: a tálca
+    /// tartalma nyer, ha nem üres, különben a kijelölés, nézőben a látott kép. A
+    /// küldés indítása háttérszálon fut, a felület szála lemezt nem érint.
+    fn talca_level(&mut self, app: &AppWindow) {
+        let talca = crate::keptalca::felulet::talca_utak();
+        let utak = if talca.is_empty() {
+            self.talca_celkepek(app)
+        } else {
+            talca
+        };
+        if utak.is_empty() {
+            return;
+        }
+        app.global::<HibasavAllapot>()
+            .set_ertesites_szoveg(LEVEL_ELKESZITES.into());
+        let ki = self.felulet_ki.clone();
+        std::thread::spawn(move || {
+            let eredmeny = level_inditas(&utak);
+            let _ = ki.send(FeluletiEsemeny::Talca(TalcaEsemeny::LevelKesz(eredmeny)));
+        });
     }
 
     /// A nézőben a látott kép, rácsban a kijelölt képek (PicasaPy `photoActionRows`).
@@ -298,4 +330,169 @@ impl Kezelo {
 fn talca_hiba(app: &AppWindow, mi: &str, hiba: &str) {
     app.global::<HibasavAllapot>()
         .set_szoveg(format!("{mi}: {hiba}").into());
+}
+
+/// A PicasaPy előkészítés jelzése a közös sávban, amíg a küldés elindul.
+const LEVEL_ELKESZITES: &str = "Mellékletek előkészítése…";
+
+/// A levél tárgya a képszám szerint, a PicasaPy szövegének magyar alakja.
+fn level_targy(darab: usize) -> String {
+    if darab == 1 {
+        "Küldök egy képet".to_owned()
+    } else {
+        format!("Küldök {darab} képet")
+    }
+}
+
+/// A levél törzse a képszám szerint, a PicasaPy szövegének magyar alakja.
+fn level_torzs(darab: usize) -> String {
+    format!("Ön {darab} képet kapott.\n\n")
+}
+
+/// Az `xdg-email` parancssora: tárgy, törzs és képenként egy csatolt kép. Lista, nem
+/// egyetlen sor, ezért a fájlnevek idézés nélkül is átmennek.
+fn level_parancssor(utak: &[PathBuf]) -> Vec<std::ffi::OsString> {
+    let mut sor: Vec<std::ffi::OsString> = vec![
+        "--utf8".into(),
+        "--subject".into(),
+        level_targy(utak.len()).into(),
+        "--body".into(),
+        level_torzs(utak.len()).into(),
+    ];
+    for ut in utak {
+        sor.push("--attach".into());
+        sor.push(ut.clone().into_os_string());
+    }
+    sor
+}
+
+/// A `mailto:` cím csatolt kép nélkül, a tárgy és a törzs százalékjellel kódolva.
+fn level_cim(darab: usize) -> String {
+    format!(
+        "mailto:?subject={}&body={}",
+        szazalek_kodolas(&level_targy(darab)),
+        szazalek_kodolas(&level_torzs(darab))
+    )
+}
+
+fn szazalek_kodolas(szoveg: &str) -> String {
+    let mut kodolt = String::new();
+    for bajt in szoveg.bytes() {
+        match bajt {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                kodolt.push(char::from(bajt));
+            }
+            _ => kodolt.push_str(&format!("%{bajt:02X}")),
+        }
+    }
+    kodolt
+}
+
+/// A rendszer e-mail programjának indítása háttérszálon. Linuxon az `xdg-email` viszi a
+/// csatolt képeket, a kilépési kódját legfeljebb öt másodpercig várjuk, ahogy a
+/// PicasaPy. Ennek híján üres levél nyílik, és a figyelmeztetés a hibasávba kerül.
+fn level_inditas(utak: &[PathBuf]) -> Result<(), String> {
+    #[cfg(test)]
+    {
+        if let Ok(mut rogzitett) = crate::keptalca::felulet::LEVEL_ROGZITES.lock() {
+            rogzitett.push(utak.to_vec());
+        }
+        return Ok(());
+    }
+    #[cfg(not(test))]
+    {
+        use std::process::Command;
+        match Command::new("xdg-email")
+            .args(level_parancssor(utak))
+            .spawn()
+        {
+            Ok(mut folyamat) => {
+                for _ in 0..50 {
+                    match folyamat.try_wait() {
+                        Ok(Some(allapot)) if allapot.success() => return Ok(()),
+                        Ok(Some(_)) => break,
+                        Ok(None) => std::thread::sleep(std::time::Duration::from_millis(100)),
+                        Err(_) => break,
+                    }
+                }
+                // ha a program nyitva tartja a folyamatot, az indítás elindultnak számít
+                if matches!(folyamat.try_wait(), Ok(None)) {
+                    return Ok(());
+                }
+                Err("Nem található levelezőprogram.".to_owned())
+            }
+            Err(hiba) if hiba.kind() == std::io::ErrorKind::NotFound => {
+                level_ures_nyitas(utak.len())
+            }
+            Err(hiba) => Err(hiba.to_string()),
+        }
+    }
+}
+
+/// Üres levél nyitása csatolt kép nélkül, a PicasaPy figyelmeztetésével.
+#[cfg(not(test))]
+fn level_ures_nyitas(darab: usize) -> Result<(), String> {
+    use std::process::Command;
+    let cim = level_cim(darab);
+    let nyitva = if cfg!(windows) {
+        Command::new("rundll32")
+            .args(["url.dll,FileProtocolHandler", &cim])
+            .spawn()
+    } else if cfg!(target_os = "macos") {
+        Command::new("open").arg(&cim).spawn()
+    } else {
+        Command::new("xdg-open").arg(&cim).spawn()
+    };
+    match nyitva {
+        Ok(_) => Err(
+            "Nem található csatolmányt támogató levelezőprogram; üres levél nyílik, \
+             a képek csatolása nélkül."
+                .to_owned(),
+        ),
+        Err(_) => Err("Nem található levelezőprogram.".to_owned()),
+    }
+}
+
+#[cfg(test)]
+mod level_tesztek {
+    use super::*;
+
+    #[test]
+    fn a_level_targya_es_torzse_a_kepszam_szerint_szol() {
+        assert_eq!(level_targy(1), "Küldök egy képet");
+        assert_eq!(level_targy(3), "Küldök 3 képet");
+        assert_eq!(level_torzs(1), "Ön 1 képet kapott.\n\n");
+        assert_eq!(level_torzs(3), "Ön 3 képet kapott.\n\n");
+    }
+
+    #[test]
+    fn a_level_parancssora_kepeket_csatol() {
+        let utak = vec![PathBuf::from("album/a.jpg"), PathBuf::from("album/b.jpg")];
+        let sor: Vec<String> = level_parancssor(&utak)
+            .iter()
+            .map(|darab| darab.to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(
+            sor,
+            [
+                "--utf8",
+                "--subject",
+                "Küldök 2 képet",
+                "--body",
+                "Ön 2 képet kapott.\n\n",
+                "--attach",
+                "album/a.jpg",
+                "--attach",
+                "album/b.jpg",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_level_cime_kodolt_targyat_es_torzset_visz() {
+        let cim = level_cim(1);
+        assert!(cim.starts_with("mailto:?subject="), "{cim}");
+        assert!(!cim.contains(' '), "{cim}");
+        assert!(cim.contains("%C3%96n%201%20k%C3%A9pet"), "{cim}");
+    }
 }
