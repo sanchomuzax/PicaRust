@@ -433,7 +433,8 @@ fn a_helyi_menubol_eltavolitott_mappa_reszfaja_nem_ter_vissza_1083() -> Result<(
     let mentett = eltavolitas_mentese(&adat, &gyoker, &mappa)?;
 
     assert_eq!(sirkovek(&adat), [szoveg(&mappa)]);
-    assert_eq!(mentett.figyelt, [szoveg(&gyoker), szoveg(&alatta)]);
+    // a külön figyelt almappa is lekerül a listáról (#1205)
+    assert_eq!(mentett.figyelt, [szoveg(&gyoker)]);
     assert!(
         !mentett.befoglalo.contains(&szoveg(&alatta)),
         "a sírkő alatti figyelt mappa nem tesz láthatóvá semmit"
