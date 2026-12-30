@@ -42,7 +42,8 @@ const ABLAK_ELOTTI_VARAS: Duration = Duration::from_millis(300);
 
 /// Az asztali fájl és a képek az ablak létrehozása előtt elkészülnek, legfeljebb
 /// 300 ezredmásodperc várakozással; a gyorstár frissítése háttérszálon marad.
-/// Hiba vagy lassú lemez esetén a program várakozás nélkül tovább indul.
+/// Hiba esetén a program tovább indul, lassú lemeznél legfeljebb 300 ezredmásodperc
+/// a várakozás.
 pub(crate) fn indits_ablak_elott() {
     let _ = indits_belso(adatmappa(), std::env::current_exe().ok(), gyorstar_frissit);
 }
@@ -61,22 +62,11 @@ where
     let indult = std::thread::Builder::new()
         .name("asztali-fajl".to_string())
         .spawn(move || {
-            let eredmeny = match (&mappa, &program) {
-                (Some(mappa), Some(program)) => telepit_fajlok(mappa, program),
-                _ => Err((
-                    false,
-                    "nem található felhasználói adatmappa vagy a program útja".to_string(),
-                )),
-            };
-            let _ = jel_ki.send(());
-            let (kep_irt, hiba) = match eredmeny {
-                Ok((_, kep_irt)) => (kep_irt, None),
-                Err((kep_irt, hiba)) => (kep_irt, Some(hiba)),
-            };
-            if let Some(mappa) = &mappa {
-                gyorstar_ha_kell(mappa, kep_irt, &gyorstar);
-            }
-            if let Some(hiba) = hiba {
+            let eredmeny =
+                telepit_es_gyorstar(mappa.as_deref(), program.as_deref(), &gyorstar, || {
+                    let _ = jel_ki.send(());
+                });
+            if let Err(hiba) = eredmeny {
                 crate::naplo(&format!("az asztali fájl telepítése nem sikerült: {hiba}"));
             }
         });
@@ -271,23 +261,33 @@ fn telepit_fajlok(adatmappa: &Path, program: &Path) -> Result<(usize, bool), (bo
     }
 }
 
-/// A gyorstár frissítését jelző fájl neve a hicolor mappa alatt.
-const GYORSTAR_JEL: &str = ".picarust-gyorstar-var";
+/// A gyorstár frissítését jelző fájl neve a program saját adatmappájában.
+/// A jelző nem a hicolor mappa alatt van: a törlése ott a mappa a friss
+/// gyorstár után is újabbnak látszana, és a rendszer figyelmen kívül hagyhatja azt.
+const GYORSTAR_JEL: &str = "gyorstar-var";
 
 /// A gyorstár frissítése, ha kép íródott, vagy a korábbi frissítés hibázott.
 /// A jelző fájl a frissítés előtt elkészül, siker után törlődik, ezért hiba
-/// után a következő indítás újra megpróbálja. A hiba csak naplóba kerül.
+/// után a következő indítás újra megpróbálja. A régi helyen, a hicolor mappa
+/// alatt maradt jelző egyszer törlődik, és függő frissítésnek számít.
+/// A hiba csak naplóba kerül.
 fn gyorstar_ha_kell(
     adatmappa: &Path,
     kep_irt: bool,
     gyorstar: &dyn Fn(&Path) -> Result<(), String>,
 ) {
     let hicolor = adatmappa.join("icons").join("hicolor");
-    let jel = hicolor.join(GYORSTAR_JEL);
-    if !kep_irt && !jel.is_file() {
+    let regi_jel = hicolor.join(".picarust-gyorstar-var");
+    let regi_var = regi_jel.is_file();
+    if regi_var {
+        let _ = std::fs::remove_file(&regi_jel);
+    }
+    let sajat = adatmappa.join("picarust");
+    let jel = sajat.join(GYORSTAR_JEL);
+    if !kep_irt && !regi_var && !jel.is_file() {
         return;
     }
-    if let Err(hiba) = std::fs::create_dir_all(&hicolor).and_then(|()| std::fs::write(&jel, b"")) {
+    if let Err(hiba) = std::fs::create_dir_all(&sajat).and_then(|()| std::fs::write(&jel, b"")) {
         crate::naplo(&format!("a gyorstár jelzése nem sikerült: {hiba}"));
     }
     match gyorstar(&hicolor) {
@@ -295,6 +295,36 @@ fn gyorstar_ha_kell(
             let _ = std::fs::remove_file(&jel);
         }
         Err(hiba) => crate::naplo(&hiba),
+    }
+}
+
+/// A fájlok telepítése és a gyorstár frissítése egy sorrendben: a fájlok
+/// kész jelzése a gyorstár előtt megy ki, így a hívó azt nem várja meg.
+/// A próba és az éles indítás ugyanezt a kódot futtatja.
+fn telepit_es_gyorstar(
+    mappa: Option<&Path>,
+    program: Option<&Path>,
+    gyorstar: &dyn Fn(&Path) -> Result<(), String>,
+    fajlok_kesz: impl FnOnce(),
+) -> Result<usize, String> {
+    let eredmeny = match (mappa, program) {
+        (Some(mappa), Some(program)) => telepit_fajlok(mappa, program),
+        _ => Err((
+            false,
+            "nem található felhasználói adatmappa vagy a program útja".to_string(),
+        )),
+    };
+    fajlok_kesz();
+    let (irt, kep_irt, hiba) = match eredmeny {
+        Ok((irt, kep_irt)) => (irt, kep_irt, None),
+        Err((kep_irt, hiba)) => (0, kep_irt, Some(hiba)),
+    };
+    if let Some(mappa) = mappa {
+        gyorstar_ha_kell(mappa, kep_irt, gyorstar);
+    }
+    match hiba {
+        Some(hiba) => Err(hiba),
+        None => Ok(irt),
     }
 }
 
@@ -309,16 +339,7 @@ fn telepit_belso(
     program: &Path,
     gyorstar: &dyn Fn(&Path) -> Result<(), String>,
 ) -> Result<usize, String> {
-    match telepit_fajlok(adatmappa, program) {
-        Ok((irt, kep_irt)) => {
-            gyorstar_ha_kell(adatmappa, kep_irt, gyorstar);
-            Ok(irt)
-        }
-        Err((kep_irt, hiba)) => {
-            gyorstar_ha_kell(adatmappa, kep_irt, gyorstar);
-            Err(hiba)
-        }
-    }
+    telepit_es_gyorstar(Some(adatmappa), Some(program), gyorstar, || {})
 }
 
 #[cfg(test)]
