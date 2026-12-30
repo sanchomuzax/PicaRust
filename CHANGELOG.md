@@ -6,6 +6,22 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.147.0] - 2026-12-30
+
+- A Ctrl+F és az F3 a keresőmezőbe ugrik, kijelöli a szöveget és megnyitja a keresési beállításokat; aktív keresésnél törli a mezőt és kilép a keresésből (a mezőben állva a Ctrl+F, a rácsról az F3 is). Nyitott keresési beállítások mellett egyik sem csinál semmit. Az F11 a teljes képernyőt kapcsolja: a könyvtárnézetben ilyenkor a menüsor eltűnik, a nézőben megmarad, nyitott szerkesztőeszköz mellett is hat, és a nagyra nyitott ablak nagyra nyitva jön vissza. A Ctrl+0 a jobb oldali Tulajdonságok lapot nyitja és zárja (Címkék lap még nincs). Az F5 újraolvassa a megnyitott mappát; a lenyomva tartott F5 nem indít egymás mellett több olvasást.
+- A kizárt almappa alatti, külön felvett mappa tartalma a szülőmappa frissítésekor is frissül; ha a meghajtója lecsatlakozott, a képei a listán maradnak. (#1105)
+
+## [0.146.0] - 2026-12-30
+
+- Az összes effektus másolása, beillesztése és visszavonása kattintási sorrendben fut, a visszavonás mindig a legutóbbi beillesztést vonja vissza, kilépéskor a sorban álló kérések is lefutnak, az írási hiba üzenete pedig megnevezi a hibás mappa fájlját (#943).
+- Az albumsor jobb kattintásra a saját menüjét nyitja a bal oldalsávban: a kijelölési parancsok, a rendezés, az albumleírás szerkesztése, a névcímkék hozzáadása és az indexképek frissítése működik, az album pedig megerősítő kérdés után törölhető. A még hiányzó pontok (Google Fotók, HTML-export) szürkék. (#971)
+- A Legutóbb frissítve sor is a saját menüjét nyitja, benne a kijelölési parancsok és az indexképek frissítése működik. (#971)
+- A görgetősáv album-ugró gombjai nyomva tartva ismétlik a lépést, és buboréksúgót mutatnak. (#971)
+- Parancssorban megadott képtárnál a már figyelt, képtáron kívüli mappa ablakra húzása újra frissíti a mappát a lemez szerint. (#1020)
+- A bélyegképek gyorstára takarítása csak a program saját bélyegképeit törli, más fájlt nem érint. (#1027)
+- A képregény hatás és az elmosás további esetei próbával védettek. (#1114)
+- A kétképes nézetben a „Kijelölve” jelvény képváltáskor, amíg az új kép mérete ismeretlen, és olvashatatlan képnél is a kép határra vágott eltolása szerint kerül a helyére. (#1162)
+
 ## [0.145.0] - 2026-12-30
 
 - A program, a parancsikonjai, az ablak, a tálca és a telepítő a PicaRust saját logóját mutatja. (#1147)

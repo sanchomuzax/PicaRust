@@ -141,7 +141,8 @@ pub(crate) struct OldalsavKezelo {
     olvasatlan_torlo: Option<OlvasatlanTorlo>,
     /// Az új kép eseménye óta még lezáratlan indexfrissítésre váró mappák és az új képek útvonalai.
     fuggoben_uj_kep_mappak: HashMap<String, Vec<PathBuf>>,
-    pub(super) import_varakozas: Option<crate::importalas_felulet_munkas::ImportVarakozas>,
+    pub(crate) import_varakozas: Option<crate::importalas_felulet_munkas::ImportVarakozas>,
+    pub(crate) geometria_mentve: Rc<std::cell::Cell<bool>>,
     utolso: aktiv::UtolsoMappa,
     gyujtemeny: gyujtemenyek::GyujtemenyKezeles,
 }
@@ -174,6 +175,7 @@ impl OldalsavKezelo {
             olvasatlan_torlo: None,
             fuggoben_uj_kep_mappak: HashMap::new(),
             import_varakozas: None,
+            geometria_mentve: Rc::default(),
             gyujtemeny: Default::default(),
             utolso: aktiv::UtolsoMappa {
                 figyelt_gyokerek,
@@ -565,22 +567,7 @@ pub(super) fn bekot_visszahivasok(
         ok.szinkronizal(&app);
     });
 
-    let (iro, app_gyenge) = (oldalsav_kezelo.borrow().iro.clone(), app.as_weak());
-    let (olvasatlan_varakozas, import_varakozas) = (
-        oldalsav_kezelo.borrow().olvasatlan_torles_varakozas(),
-        oldalsav_kezelo.borrow().import_varakozas.clone(),
-    );
-    app.window().on_close_requested(move || {
-        super::importalas_felulet::bezarasi_keres(&app_gyenge, || {
-            kilepesi_kor(
-                iro.as_deref(),
-                olvasatlan_varakozas.as_ref(),
-                szerkeszto_munkas.as_ref(),
-                import_varakozas.as_ref(),
-                true,
-            );
-        })
-    });
+    crate::foablak_geometria::bekot_bezaras(app, oldalsav_kezelo, szerkeszto_munkas);
 }
 
 /// A kiválasztott mappa utóélete: albumnézetből a mappára vált, különben a rácsban odaugrik.
@@ -721,7 +708,7 @@ const IMPORT_KILEPESI_HATARIDO: std::time::Duration = std::time::Duration::from_
 
 /// Egy bezárási kör: a futó importálás külön 30 mp-es kerettel fejezi be a másolt fájlt, a többi
 /// háttéríró a közös kilépési kereten osztozik.
-pub(super) fn kilepesi_kor(
+pub(crate) fn kilepesi_kor(
     iro: Option<&BeallitasIro>,
     varakozas: Option<&OlvasatlanTorlesVarakozas>,
     szerkeszto_munkas: Option<&crate::szerkeszto_munkas::SzerkesztoMunkas>,

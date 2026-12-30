@@ -373,9 +373,14 @@ pub fn kicsinyit(kep: RgbImage, szel: u32, mag: u32) -> RgbImage {
 }
 
 fn kicsi_belyeg_rgb(ut: &Path) -> Result<RgbImage, String> {
-    let (kep, tajolas) = dekodol_tajolassal(ut, MERET as u16)?;
+    belyeg_rgb_merettel(ut, MERET)
+}
+
+/// Mint a kicsi bélyegkép, de a megadott hosszabbik oldallal (#1027 szintjei).
+pub(crate) fn belyeg_rgb_merettel(ut: &Path, meret: u32) -> Result<RgbImage, String> {
+    let (kep, tajolas) = dekodol_tajolassal(ut, meret as u16)?;
     // a forgatás a már kicsi képen olcsó, a négyzetes dobozba illesztés méretét nem változtatja
-    Ok(forgat(kicsinyit(kep, MERET, MERET), tajolas))
+    Ok(forgat(kicsinyit(kep, meret, meret), tajolas))
 }
 
 /// A kép EXIF szerint tájolt, legfeljebb [`MERET`] oldalméretű bélyegképe lemez-gyorstár nélkül.
@@ -452,7 +457,7 @@ fn bazis_arany(ut: &Path, bazis: &RgbImage) -> f64 {
 }
 
 /// Ideiglenes fájlba ír, majd átnevez, hogy más szál ne lásson félkész képet.
-fn ment(cel: &Path, kep: &RgbImage) -> Result<(), String> {
+pub(crate) fn ment(cel: &Path, kep: &RgbImage) -> Result<(), String> {
     let mappa = cel.parent().ok_or("nincs szulomappa")?;
     std::fs::create_dir_all(mappa).map_err(|e| e.to_string())?;
     let mut puffer = Vec::new();
@@ -763,6 +768,33 @@ mod tesztek {
             kezdete.elapsed() < std::time::Duration::from_secs(2),
             "a határ után is tovább várt"
         );
+
+        // A következő bélyegkép is elkészül a beragadt dekódoló után: a
+        // sor nem ragad be, a következő kép dekódolása végigmegy.
+        let gy = std::env::temp_dir().join(format!("pr-thumbs-beragadt-{}", std::process::id()));
+        if gy.exists() {
+            std::fs::remove_dir_all(&gy).map_err(|hiba| hiba.to_string())?;
+        }
+        std::fs::create_dir_all(&gy).map_err(|hiba| hiba.to_string())?;
+        let kovetkezo = gy.join("kovetkezo.png");
+        RgbImage::from_pixel(160, 80, image::Rgb([40, 90, 220]))
+            .save(&kovetkezo)
+            .map_err(|hiba| hiba.to_string())?;
+        // Előbb hibás videó, utána fotó: a videó hibája után is elkészül a következő bélyegkép.
+        let sor_kezdete = std::time::Instant::now();
+        let hibas = gy.join("hibas.mp4");
+        std::fs::write(&hibas, b"nem video").map_err(|e| e.to_string())?;
+        assert!(
+            dekodol_tajolva(&hibas, 144).is_err(),
+            "a hibás videó átment"
+        );
+        let kapott = dekodol_tajolva(&kovetkezo, 144)?;
+        assert_eq!(kapott.dimensions(), (160, 80));
+        assert!(
+            sor_kezdete.elapsed() < std::time::Duration::from_secs(20),
+            "a következő bélyegkép túl sokáig várt"
+        );
+        let _ = std::fs::remove_dir_all(&gy);
         Ok(())
     }
 }
