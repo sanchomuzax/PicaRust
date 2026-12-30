@@ -263,6 +263,9 @@ impl super::super::Kezelo {
                         );
                         if let Err(hiba) = ment {
                             crate::naplo(&format!("szerkesztés mentése sorból: {hiba}"));
+                            let uzenet =
+                                format!("A szerkesztés nem menthető ({}): {hiba}", ini.display());
+                            let _ = ki.send(E::MappaRendezesHiba(uzenet));
                         }
                     }
                     let _ = ki.send(E::SorbanAlltIrasKesz);

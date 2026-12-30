@@ -279,6 +279,19 @@ fn nezo_megnyit(k: &mut Kornyezet, ut: &Path) -> Eredmeny {
     assert!(k.p.app.get_nezo_nyitva(), "a nézőnek nyitva kell lennie");
     Ok(())
 }
+/// Az Effektek fül első csempéje (Élesítés) a betöltött képen a beállítópanelt nyitja.
+fn panelt_nyit(k: &mut Kornyezet) -> Eredmeny {
+    k.var("a kép a szerkesztőben", |k| {
+        k.p.app.get_szerkeszto_allapot().szerkesztheto
+    })?;
+    k.p.app.global::<crate::EffektAllapot>().set_ful(2);
+    k.p.app.invoke_szerkeszto_esemeny("effekt".into(), 0.0);
+    k.var("a beállítópanel nyitva", |k| {
+        k.p.app
+            .global::<crate::EffektAllapot>()
+            .get_param_panel_nyitva()
+    })
+}
 #[test]
 fn a_nyitott_nezobol_kerve_az_effekt_es_a_csillag_is_sorba_all_athelyezes_alatt() -> Eredmeny {
     let mut k = Kornyezet::uj()?;
@@ -316,6 +329,7 @@ fn a_nyitott_nezobol_kerve_az_effekt_es_a_csillag_is_sorba_all_athelyezes_alatt(
         sor_ures(k)
             && teszt_kesz_sorszam() > kesz_elotte
             && ini_olvas(&uj_al).contains("filters=enhance=1;sepia=1;")
+            && ini_olvas(&uj_al).contains("star=yes")
     })?;
     let uj_ini = ini_olvas(&uj_al);
     assert!(
@@ -361,14 +375,7 @@ fn a_sorban_allo_nezoeffekt_nyitott_panel_mellett_var_es_visszavonhato() -> Ered
         k.p.kezelo.szerkeszto.borrow().foto_ut() == Some(z.as_path())
     })?;
     k.p.menupont_kattintas("menuPicture", "menuBatchSepia")?; // panel csempe-eseménnyel nyílik, alatta kért újabb effekt nem áll sorba
-    k.p.app.global::<crate::EffektAllapot>().set_ful(2);
-    k.p.app.invoke_szerkeszto_esemeny("effekt".into(), 0.0);
-    utem(&mut k);
-    assert!(k
-        .p
-        .app
-        .global::<crate::EffektAllapot>()
-        .get_param_panel_nyitva());
+    panelt_nyit(&mut k)?;
     k.p.app
         .global::<MenuAllapot>()
         .invoke_csoportos_kerve("menuBatchBlackWhite".into());
@@ -412,14 +419,7 @@ fn a_vagas_es_a_panelmentes_athelyezes_alatt_az_uj_ini_be_kerul() -> Eredmeny {
     k.var("a lánc betöltve", |k| {
         k.p.kezelo.szerkeszto.borrow().lanc().contains("enhance=1")
     })?;
-    k.p.app.global::<crate::EffektAllapot>().set_ful(2);
-    k.p.app.invoke_szerkeszto_esemeny("effekt".into(), 0.0);
-    utem(&mut k);
-    assert!(k
-        .p
-        .app
-        .global::<crate::EffektAllapot>()
-        .get_param_panel_nyitva());
+    panelt_nyit(&mut k)?;
     k.p.app
         .global::<crate::EffektAllapot>()
         .invoke_param_alkalmaz();
