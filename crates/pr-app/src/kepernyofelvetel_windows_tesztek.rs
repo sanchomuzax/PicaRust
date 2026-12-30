@@ -123,19 +123,30 @@ fn figyelot_indit(alap: &Path) -> Result<Figyelo, String> {
 const BILLENTYU: &str = r#"
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 Add-Type @'
-using System; using System.Runtime.InteropServices;
+using System; using System.Runtime.InteropServices; using System.Text;
 public static class Billentyu1017 {
  [DllImport("user32.dll")] public static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
+ [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+ [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetWindowTextW(IntPtr h, StringBuilder s, int n);
+ [StructLayout(LayoutKind.Sequential)] struct Rect { public int Bal, Felso, Jobb, Also; }
+ [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out Rect r);
+ [DllImport("user32.dll")] static extern int GetSystemMetrics(int i);
+ // az elöl lévő ablak címe és a képernyőre vágott mérete
+ public static string Elol() {
+  IntPtr h = GetForegroundWindow(); var cim = new StringBuilder(512); Rect r; GetWindowTextW(h, cim, 512); GetWindowRect(h, out r);
+  int bal = GetSystemMetrics(76), felso = GetSystemMetrics(77);
+  int szel = Math.Min(r.Jobb, bal + GetSystemMetrics(78)) - Math.Max(r.Bal, bal), mag = Math.Min(r.Also, felso + GetSystemMetrics(79)) - Math.Max(r.Felso, felso);
+  return szel + "\t" + mag + "\t" + cim; }
  [DllImport("user32.dll")] public static extern void mouse_event(uint jel, int dx, int dy, uint adat, UIntPtr extra);
 }
 '@
 $ablak=New-Object Windows.Forms.Form; $ablak.FormBorderStyle='None'; $ablak.StartPosition='Manual'
-$ablak.Bounds=New-Object Drawing.Rectangle(120,120,300,200); $ablak.TopMost=$true; $ablak.Text='Próba 1017'
+$ablak.Bounds=New-Object Drawing.Rectangle(120,120,300,200); $ablak.TopMost=$true; $ablak.Text='Print 1017'
 $ablak.Show(); $ablak.Activate()
 [Windows.Forms.Cursor]::Position=New-Object Drawing.Point(270,220); [Windows.Forms.Application]::DoEvents()
 [Billentyu1017]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); [Billentyu1017]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
 for ($i=0; $i -lt 20; $i++) { [Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 20 }
-$modosito=[byte]$env:PROBA_MODOSITO; $gomb=[byte]$env:PROBA_GOMB
+[Console]::Out.WriteLine([Billentyu1017]::Elol()); $modosito=[byte]$env:PROBA_MODOSITO; $gomb=[byte]$env:PROBA_GOMB
 if ($modosito) { [Billentyu1017]::keybd_event($modosito, 0, 0, [UIntPtr]::Zero) }
 [Billentyu1017]::keybd_event($gomb, 0, 0, [UIntPtr]::Zero)
 for ($i=0; $i -lt 6; $i++) { [Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 20 }
@@ -147,17 +158,24 @@ if ($gomb -eq 0x2C) { Start-Sleep -Seconds 1
  [Billentyu1017]::keybd_event(0x1B, 0, 0, [UIntPtr]::Zero); [Billentyu1017]::keybd_event(0x1B, 0, 2, [UIntPtr]::Zero) }
 "#;
 
-/// Egy lenyomás eredménye: a kép címe, szélessége és magassága.
-fn felvetel(figyelo: &mut Figyelo, gomb: u8, modosito: u8) -> Result<(String, i32, i32), String> {
-    let allapot = jo(std::process::Command::new(powershell())
+/// Egy ablak címe, szélessége és magassága.
+type Ablak = (String, i32, i32);
+
+/// Egy lenyomás eredménye: a felvétel, és a lenyomáskor elöl lévő ablak.
+fn felvetel(figyelo: &mut Figyelo, gomb: u8, modosito: u8) -> Result<(Ablak, Ablak), String> {
+    let kuldo = jo(std::process::Command::new(powershell())
         .args(["-NoProfile", "-NonInteractive", "-STA", "-Command"])
         .arg(BILLENTYU)
         .env("PROBA_MODOSITO", modosito.to_string())
         .env("PROBA_GOMB", gomb.to_string())
-        .status())?;
-    if !allapot.success() {
-        return Err("a billentyűküldő nem futott le".to_owned());
-    }
+        .output())?;
+    let kimenet = String::from_utf8_lossy(&kuldo.stdout).into_owned();
+    let mut elol = kimenet.trim_end().splitn(3, '\t');
+    let (Some(szel), Some(mag), Some(cim)) = (elol.next(), elol.next(), elol.next()) else {
+        let hiba = String::from_utf8_lossy(&kuldo.stderr);
+        return Err(format!("a billentyűküldő nem futott le: {kimenet} {hiba}"));
+    };
+    let elol = (cim.to_owned(), jo(szel.parse())?, jo(mag.parse())?);
     let sor = figyelo
         .sorok
         .recv_timeout(Duration::from_secs(5))
@@ -175,7 +193,7 @@ fn felvetel(figyelo: &mut Figyelo, gomb: u8, modosito: u8) -> Result<(String, i3
     }
     let szam =
         |hely: usize| i32::from_le_bytes([kep[hely], kep[hely + 1], kep[hely + 2], kep[hely + 3]]);
-    Ok((kodolt_szoveg(cim), szam(18), szam(22)))
+    Ok(((kodolt_szoveg(cim), szam(18), szam(22)), elol))
 }
 
 /// A teljes figyelőszkript valódi billentyűkkel: magában az asztalt, Ctrl mellett az elöl lévő,
@@ -194,10 +212,12 @@ fn a_teljes_figyelo_valodi_print_screen_esemenyt_rogzit_es_leall_1017() -> Resul
     // is megnyitja a teljes képernyőre, ezért az az utolsó, és Escape zárja
     const PRINT: u8 = 0x2A;
     const PRINT_SCREEN: u8 = 0x2C;
-    let ablak = ("Próba 1017".to_owned(), 300, 200);
-    assert_eq!(felvetel(&mut figyelo, PRINT, 0x12)?, ablak, "Alt");
-    assert_eq!(felvetel(&mut figyelo, PRINT, 0x11)?, ablak, "Ctrl");
-    let (cim, szelesseg, magassag) = felvetel(&mut figyelo, PRINT_SCREEN, 0)?;
+    let (alt, _) = felvetel(&mut figyelo, PRINT, 0x12)?;
+    assert_eq!(alt, ("Print 1017".to_owned(), 300, 200), "Alt");
+    // a futtatógépen a saját ablak nem mindig kerül előre: a tényleg elöl lévőhöz mér
+    let (ctrl, elol) = felvetel(&mut figyelo, PRINT, 0x11)?;
+    assert_eq!(ctrl, elol, "Ctrl");
+    let ((cim, szelesseg, magassag), _) = felvetel(&mut figyelo, PRINT_SCREEN, 0)?;
     assert_eq!(cim, "", "az asztal felvételének nincs címe");
     assert!(szelesseg > 600 && magassag > 400, "{szelesseg}x{magassag}");
     assert!(
