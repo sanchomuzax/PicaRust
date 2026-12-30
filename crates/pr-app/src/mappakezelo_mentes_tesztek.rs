@@ -515,6 +515,7 @@ fn a_figyelt_es_kizart_lista_a_program_mentesevel_bajtra_visszaolvashato() -> Re
         terv,
         &[],
         ScanList::default(),
+        ScanList::default(),
         Vec::new(),
     )?;
 
@@ -559,6 +560,7 @@ fn a_figyelt_es_kizart_lista_a_program_mentesevel_bajtra_visszaolvashato() -> Re
         &gyorstar,
         terv,
         &[],
+        ScanList::default(),
         ScanList::default(),
         Vec::new(),
     )?;

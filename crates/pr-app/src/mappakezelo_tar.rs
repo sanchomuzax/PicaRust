@@ -399,7 +399,7 @@ pub(crate) fn mentes_vegrehajtasa(
     terv: MappakezeloMentesiTerv,
     kerelmek: &[(Kerelem, String)],
     scanlista_betolteskor: ScanList,
-    mut scanlista: ScanList,
+    scanlista: ScanList,
     elnemitott: Vec<Kulcs>,
 ) -> Result<MentesUtan, String> {
     let _scanlista_zar = crate::beallitas_tar::scanlista_iras_zar();
@@ -410,7 +410,7 @@ pub(crate) fn mentes_vegrehajtasa(
     // A most felvett mappák sírkövei törlődnek (#1083): felvétel az, ami új a
     // mentett listák mellett, vagy nem elutasított kérelem.
     let regi_scanlista = scanlista_beolvas(gyorstar);
-    let scanlista = scanlista_osszevonasa(&scanlista_betolteskor, &scanlista, &regi_scanlista);
+    let mut scanlista = scanlista_osszevonasa(&scanlista_betolteskor, &scanlista, &regi_scanlista);
     // fájl híján a képtár gyökere a figyelt mappa, tehát az sem új felvétel
     let regi_figyelt = crate::beallitas_tar::figyelt_gyokerek_beolvas(gyorstar, gyoker);
     let mut felvett: Vec<String> = kerelmek
