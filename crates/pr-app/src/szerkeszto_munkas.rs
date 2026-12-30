@@ -332,20 +332,16 @@ impl SzerkesztoMunkas {
                     || PathBuf::from(".picasa.ini"),
                     |mappa| mappa.join(".picasa.ini"),
                 );
-                let elkuldve = eredmeny_ki
-                    .send(Eredmeny::SzerkesztoMentes {
-                        id: munka.id,
-                        foto: munka.foto.clone(),
-                        mentes_sorszam: munka.mentes_sorszam,
-                        ini,
-                        eredmeny,
-                        faja,
-                    })
-                    .is_ok();
+                // a felület bezárása után is végigmegy a sor: a mögötte álló írás sem veszhet el (#943)
+                let _ = eredmeny_ki.send(Eredmeny::SzerkesztoMentes {
+                    id: munka.id,
+                    foto: munka.foto.clone(),
+                    mentes_sorszam: munka.mentes_sorszam,
+                    ini,
+                    eredmeny,
+                    faja,
+                });
                 mentes_fuggoben_szalu.befejez();
-                if !elkuldve {
-                    break;
-                }
             }
         });
         Self {

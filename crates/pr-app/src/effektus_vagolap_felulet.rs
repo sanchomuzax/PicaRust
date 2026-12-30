@@ -8,6 +8,7 @@ use std::cell::RefCell;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
@@ -394,11 +395,17 @@ const KILEPESI_HATARIDO: Duration = Duration::from_secs(30);
 pub(crate) struct Orzo {
     _idozito: Timer,
     szerkeszto: SzerkesztoMunkas,
+    fuggo: Arc<AtomicUsize>,
 }
 
 impl Drop for Orzo {
     fn drop(&mut self) {
-        let _ = self.szerkeszto.varj_kilepeskor(KILEPESI_HATARIDO);
+        // csak a saját kérésekre várunk, a szerkesztések mentésének megvan a maga kilépési kerete
+        if self.fuggo.load(Ordering::Acquire) > 0
+            && self.szerkeszto.varj_kilepeskor(KILEPESI_HATARIDO) == Some(false)
+        {
+            crate::naplo("kilépéskor nem készült el az effektusok sorban álló írása");
+        }
     }
 }
 
@@ -409,14 +416,18 @@ fn sorba(
     szerkeszto: &SzerkesztoMunkas,
     gyorstar: Option<PathBuf>,
     ki: Sender<Eredmeny>,
+    fuggo: &Arc<AtomicUsize>,
 ) -> bool {
     let tarolt = TAROLT.with(Arc::clone);
+    fuggo.fetch_add(1, Ordering::AcqRel);
+    let kesz = Arc::clone(fuggo);
     szerkeszto.iras_a_sorban(Box::new(move || {
         let munka = std::panic::AssertUnwindSafe(|| vegrehajt(keres, &tarolt, gyorstar.as_deref()));
         let eredmeny = std::panic::catch_unwind(munka).unwrap_or_else(|_| {
             Eredmeny::Masolat(Err(Some("a művelet váratlanul megállt".into())))
         });
         let _ = ki.send(eredmeny);
+        kesz.fetch_sub(1, Ordering::AcqRel);
     }))
 }
 
@@ -432,6 +443,8 @@ pub(crate) fn bekot(app: &AppWindow, kezelo: &Kezelo) -> Orzo {
     let (eredmeny_ki, eredmeny_be) = mpsc::channel::<Eredmeny>();
     let (gyenge, allapot_keres) = (app.as_weak(), Rc::clone(allapot));
     let szerkeszto_keres = szerkeszto.clone();
+    let fuggo = Arc::new(AtomicUsize::new(0));
+    let fuggo_keres = Arc::clone(&fuggo);
     app.global::<MenuAllapot>()
         .on_effektus_kerve(move |azonosito| {
             let Some(app) = gyenge.upgrade() else { return };
@@ -458,7 +471,7 @@ pub(crate) fn bekot(app: &AppWindow, kezelo: &Kezelo) -> Orzo {
                 _ => return,
             };
             let ki = eredmeny_ki.clone();
-            if !sorba(keres, &szerkeszto_keres, gyorstar.clone(), ki) {
+            if !sorba(keres, &szerkeszto_keres, gyorstar.clone(), ki, &fuggo_keres) {
                 hiba_mutatasa(&app, "a szerkesztések mentő szála leállt");
             }
         });
@@ -485,6 +498,7 @@ pub(crate) fn bekot(app: &AppWindow, kezelo: &Kezelo) -> Orzo {
     Orzo {
         _idozito: idozito,
         szerkeszto,
+        fuggo,
     }
 }
 

@@ -96,21 +96,42 @@ fn a_sorban_allo_beillesztes_utan_kert_szerkesztes_marad_meg() -> Eredmeny {
 #[test]
 fn kilepeskor_a_mentesek_soraban_allo_beillesztes_is_lefut() -> Eredmeny {
     let (mut proba, _tar, mappa, orzo) = felulettel("effektus-kilepes-szerkesztovel")?;
-    let (_munkas, orzo) = szerkesztovel(&mut proba, orzo);
+    // a kilépő program eredmény-fogadója már megszűnt: a sor attól még végigmegy
+    drop(orzo);
+    let (ki, fogado) = std::sync::mpsc::channel();
+    drop(fogado);
+    let munkas = SzerkesztoMunkas::indit(ki);
+    proba.kezelo.szerkeszto_munkas = Some(munkas.clone());
+    let orzo = super::super::bekot(&proba.app, &proba.kezelo);
     proba.kep_kattintas(0, &[])?;
     proba.menupont_kattintas("menuEdit", "menuEditCopyEffects")?;
     var(&mut proba, "másolás", |_| van_masolat())?;
+    let (felold_ki, felold_be) = std::sync::mpsc::channel();
+    let (elert_ki, elert_be) = std::sync::mpsc::channel();
+    munkas.teszt_mentes_kaput_beallit(felold_be, elert_ki);
+    let foto = proba.kezelo.allapot.borrow().fotok[4].clone();
+    assert!(munkas.mentes(4, &foto, 1, "invert=1;".into(), None));
+    elert_be
+        .recv_timeout(Duration::from_secs(20))
+        .map_err(|hiba| hiba.to_string())?;
     proba.kezelo.allapot.borrow_mut().kijeloles_frissit(&[1]);
     kerve(&proba, "menuEditPasteEffects");
     proba.kezelo.allapot.borrow_mut().kijeloles_frissit(&[2]);
     kerve(&proba, "menuEditPasteEffects");
+    // a lassú mentés csak a kilépés megkezdése után ér véget
+    let lassu = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(400));
+        felold_ki.send(())
+    });
     drop(orzo);
+    let tartalom = ini(&mappa);
+    assert!(lassu.join().is_ok_and(|kuldes| kuldes.is_ok()));
     assert_eq!(
-        db(&ini(&mappa), "filters=bw=1;crop64=1,000000008000ffff;"),
+        db(&tartalom, "filters=bw=1;crop64=1,000000008000ffff;"),
         3,
-        "{}",
-        ini(&mappa)
+        "{tartalom}"
     );
+    assert!(tartalom.contains("filters=invert=1;"), "{tartalom}");
     Ok(())
 }
 
@@ -170,15 +191,18 @@ fn kilepeskor_a_sorban_allo_keresek_is_lefutnak() -> Eredmeny {
     let menu = proba.app.global::<MenuAllapot>();
     menu.invoke_effektus_kerve("menuEditPasteEffects".into());
     menu.invoke_effektus_kerve("menuEditUndoPasteAllEffects".into());
+    // az utolsó beillesztés nélkül a végállapot a kiinduló mintával egyezne
+    proba.kezelo.allapot.borrow_mut().kijeloles_frissit(&[2]);
+    menu.invoke_effektus_kerve("menuEditPasteEffects".into());
     drop(orzo);
     let tartalom = ini(&mappa);
     assert!(tartalom.contains("filters=sepia=1;"), "{tartalom}");
     assert_eq!(
         db(&tartalom, "filters=bw=1;crop64=1,000000008000ffff;"),
-        1,
+        2,
         "{tartalom}"
     );
-    assert!(!van_visszavonas());
+    assert!(van_visszavonas());
     Ok(())
 }
 
