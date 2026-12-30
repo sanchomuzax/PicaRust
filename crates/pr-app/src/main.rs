@@ -113,6 +113,7 @@ mod idorend_kartyak;
 pub mod mappa_tulajdonsag;
 // A képtálca felület nélküli modellje és vezérlő-engedélyezése (#278).
 pub mod keptalca;
+mod level;
 // A képek mappába áthelyezésének és másolásának felület nélküli modellje (#302).
 pub mod adatbazis_athelyezes;
 pub mod fajlmuveletek;
@@ -264,6 +265,8 @@ fn main() -> ExitCode {
     }
     // a bélyegképek gyorstára a beállított méret alatt marad (#1027)
     pr_thumbs::gyorstar_takaritas::indits_hatterben(&beallitas.gyorstar);
+    // a korábbi e-mailek ideiglenes képei induláskor törlődnek (#983)
+    level::regi_masolatok_torlese_hatterben();
     match felulet::futtat(&beallitas) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
