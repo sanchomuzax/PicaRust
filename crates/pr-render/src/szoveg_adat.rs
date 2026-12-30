@@ -490,6 +490,13 @@ mod tesztek {
         assert_eq!(blokk.suly, 400);
         assert!(!blokk.felkover());
         assert_eq!(blokk.korvonal_vastagsag, 0.0);
+        // a nyitott mezők alapértéke változatlan
+        assert_eq!(blokk.allando_128, 128.0);
+        assert_eq!(blokk.allando_1a, 1.0);
+        assert_eq!(blokk.allando_1b, 1.0);
+        assert_eq!(blokk.elrendezes, 0);
+        assert_eq!(blokk.jelzok, 49_152);
+        assert_eq!(blokk.valtozat, "v1");
         blokk.stilus_beallitasa(true, false, false, 0, false);
         assert_eq!(blokk.suly, 700);
         assert!(blokk.felkover());

@@ -305,6 +305,9 @@ pub(crate) fn bekot(
                     app.global::<IdobelyegAllapot>().invoke_szokoz_nullaz();
                 }
             }
+            if let Some(app) = gyenge.upgrade() {
+                crate::teljes_rajz::ablakesemeny(&app, esemeny);
+            }
             rendszer_esemeny(&ki, esemeny);
             EventResult::Propagate
         });

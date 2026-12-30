@@ -83,6 +83,9 @@ pub mod gyorsbill;
 // A menüsor és a gyorsbillentyűk bekötése a főablakba (#350).
 mod lemezen_megkeres;
 mod lemezen_megkeres_felulet;
+// Az asztali fájl és a képek telepítése induláskor Linuxon (#1147).
+#[cfg(target_os = "linux")]
+mod linux_asztali;
 mod mappakezelo_felulet;
 mod menusor_felulet;
 // A Nézet menü Kis és Normál indexképek tétele (#528).
@@ -98,6 +101,7 @@ pub mod helyimenu;
 // A helyi menük bekötése a rácsba és a bal oldalsávba (#357).
 mod helyimenu_felulet;
 mod szovegmenu_felulet;
+mod teljes_rajz;
 mod tomorit_felulet;
 // Az Időrend nézet bekötése a főablakba (#375).
 mod idorend_felulet;
@@ -266,6 +270,9 @@ fn main() -> ExitCode {
     }
     // a bélyegképek gyorstára a beállított méret alatt marad (#1027)
     pr_thumbs::gyorstar_takaritas::indits_hatterben(&beallitas.gyorstar);
+    // Wayland alatt az ikon az asztali fájlból jön, ezért az a helyére kerül (#1147)
+    #[cfg(target_os = "linux")]
+    linux_asztali::indits_hatterben();
     // a korábbi e-mailek ideiglenes képei induláskor törlődnek (#983)
     level::regi_masolatok_torlese_hatterben();
     match felulet::futtat(&beallitas) {
