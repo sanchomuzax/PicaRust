@@ -4,8 +4,8 @@
 use crate::athelyezes::mappa::atirt_ut;
 use crate::belyeg_szoveg::Felirat;
 use crate::feladat::Sorban;
-use crate::munkasok::{Foto, Munka};
-use crate::prioritas;
+use crate::munkasok::{Eredmeny, Foto, Munka};
+use crate::{naplo, prioritas};
 use image::{imageops, RgbImage};
 use pr_ini::mezok::photo_fields;
 use pr_ini::IniDocument;
@@ -15,6 +15,7 @@ use pr_thumbs::belyegkep::{self, Pixelek};
 use std::collections::{HashMap, VecDeque};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
+use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::{Duration, SystemTime};
 
@@ -381,6 +382,33 @@ pub(crate) fn belyegkep_szerkesztve(
     szerkesztes: &Szerkesztes,
     cache_hiba: impl FnOnce(&str),
 ) -> Result<Pixelek, String> {
+    belyegkep_szerkesztve_dekoderrel(foto, gyorstar, szerkesztes, None, cache_hiba)
+}
+
+/// Mint a [`belyegkep_szerkesztve`], cserélhető videó dekóder-paranccsal: a
+/// szerkesztetlen bélyegkép útján a megadott parancs fut `ffmpeg` helyett.
+pub(crate) fn belyegkep_szerkesztve_dekoderrel(
+    foto: &Foto,
+    gyorstar: &Path,
+    szerkesztes: &Szerkesztes,
+    dekoder: Option<&Path>,
+    cache_hiba: impl FnOnce(&str),
+) -> Result<Pixelek, String> {
+    if szerkesztes.gyorstar_kulcs.is_empty() {
+        let kep = belyegkep::betolt_vagy_keszit_dekoderrel(
+            &foto.ut,
+            foto.meret,
+            foto.mtime_ns,
+            gyorstar,
+            dekoder,
+            cache_hiba,
+        )?;
+        return Ok(forgat_es_tukroz(
+            kep,
+            szerkesztes.forgatas,
+            szerkesztes.tukrozes,
+        ));
+    }
     let kep = belyegkep::betolt_vagy_keszit_szerkesztve(
         &foto.ut,
         foto.meret,
@@ -447,6 +475,71 @@ pub(crate) fn mappat_atir(regi: &Path, uj: &Path) {
     futok.retain(|gyenge| gyenge.strong_count() > 0);
     for szerkesztesek in futok.iter().filter_map(Weak::upgrade) {
         szerkesztesek.atir(regi, uj);
+    }
+}
+
+type Munkak = Arc<Sorban<Munka>>;
+
+pub fn indit_belyegkep_szalak(db: usize, munkak: &Munkak, ki: &Sender<Eredmeny>, gyorstar: &Path) {
+    indit_belyegkep_szalak_dekoderrel(db, munkak, ki, gyorstar, None)
+}
+
+/// Mint az [`indit_belyegkep_szalak`], cserélhető videó dekóder-paranccsal.
+pub fn indit_belyegkep_szalak_dekoderrel(
+    db: usize,
+    munkak: &Munkak,
+    ki: &Sender<Eredmeny>,
+    gyorstar: &Path,
+    dekoder: Option<PathBuf>,
+) {
+    let szerkesztesek = Arc::new(Szerkesztesek::uj());
+    indit_figyelo(Arc::downgrade(&szerkesztesek), Arc::clone(munkak));
+    for _ in 0..db {
+        let (munkak, ki, gyorstar) = (Arc::clone(munkak), ki.clone(), gyorstar.to_path_buf());
+        let dekoder = dekoder.clone();
+        let szerkesztesek = Arc::clone(&szerkesztesek);
+        std::thread::spawn(move || {
+            prioritas::sajat_szal(prioritas::HATTER);
+            loop {
+                let Munka { id, foto, mutat } = munkak.kivesz();
+                let szerkesztes = szerkesztesek.olvas(&foto.ut);
+                if mutat {
+                    szerkesztesek.figyel(id, &foto, &szerkesztes);
+                } else if gyorstar_ut(&foto, &gyorstar, &szerkesztes).exists() {
+                    continue;
+                }
+                let kep = belyegkep_szerkesztve_dekoderrel(
+                    &foto,
+                    &gyorstar,
+                    &szerkesztes,
+                    dekoder.as_deref(),
+                    naplo,
+                )
+                .map_err(|e| naplo(&format!("belyegkep-hiba: {e}")))
+                .ok();
+                if !mutat {
+                    continue;
+                }
+                let ut = foto.ut.clone();
+                let szerkesztett = szerkesztes.van_szerkesztese();
+                let serult = kep.is_none() && crate::serult_kep::forras_serult(&ut);
+                let elkuldve =
+                    szerkesztesek.ha_ervenyes(&ut, szerkesztes.kulcs(), szerkesztett, || {
+                        ki.send(Eredmeny::Belyegkep {
+                            id,
+                            foto,
+                            kep,
+                            szerkesztett,
+                        })
+                        .is_ok()
+                    });
+                crate::serult_kep::jelent(&ki, serult && elkuldve == Some(true), ut);
+                // a felület bezárult
+                if elkuldve == Some(false) {
+                    break;
+                }
+            }
+        });
     }
 }
 
