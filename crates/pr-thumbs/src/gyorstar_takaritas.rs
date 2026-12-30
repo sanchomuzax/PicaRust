@@ -420,6 +420,30 @@ mod tesztek {
         Ok(())
     }
 
+    /// A korlát közös: a 144-es szint fájljai a gyökérben, a 256-osé a
+    /// `sz256` almappa alatt vannak, a takarítás mindkettőt számolja és a
+    /// legrégebbi törlődik, szinttől függetlenül.
+    #[test]
+    fn a_korlat_es_a_takaritas_mindket_szintre_hat() -> Result<(), String> {
+        let gyoker =
+            std::env::temp_dir().join(format!("pr-gyorstar-ketszint-1027-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&gyoker);
+        std::fs::create_dir_all(gyoker.join("sz256")).map_err(hiba)?;
+        fajl_ir(&gyoker.join("sz256/ffffffffffffffff.jpg"), 100)?;
+        fajl_ir(&gyoker.join("8888888888888888.jpg"), 100)?;
+        fajl_ir(&gyoker.join("sz256/0000000000000000.jpg"), 100)?;
+        // közös korlát: 300 bájtból 150 maradhat, a két legrégebbi törlődik
+        assert_eq!(takarit(&gyoker, 150), 200);
+        assert!(!gyoker.join("sz256/ffffffffffffffff.jpg").exists());
+        assert!(!gyoker.join("8888888888888888.jpg").exists());
+        assert!(gyoker.join("sz256/0000000000000000.jpg").is_file());
+        // a maradék méret a bejegyzésben is a két szint együttese
+        let (_, meret) = bejegyzes_olvas(&gyoker).ok_or("nincs bejegyzés")?;
+        assert_eq!(meret, 100);
+        let _ = std::fs::remove_dir_all(&gyoker);
+        Ok(())
+    }
+
     #[test]
     fn a_korlat_a_picasapy_ertek() {
         assert_eq!(KORLAT, 512 * 1024 * 1024);
