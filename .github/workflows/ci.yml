@@ -314,17 +314,6 @@ jobs:
           path: ${{ runner.temp }}/huzas-kepek/*
           if-no-files-found: warn
 
-      # IDEIGLENES: a hiba igazolása a régi kiadáson
-      - name: A visszaállított ablak a régi kiadáson
-        continue-on-error: true
-        shell: powershell
-        run: |
-          $ProgressPreference = 'SilentlyContinue'
-          Invoke-WebRequest -UseBasicParsing 'https://github.com/sanchomuzax/PicaRust/releases/download/v0.152.0/picarust-v0.152.0-windows-x64.zip' -OutFile "$env:RUNNER_TEMP/regi.zip"
-          Expand-Archive "$env:RUNNER_TEMP/regi.zip" "$env:RUNNER_TEMP/regi"
-          $exe = (Get-ChildItem "$env:RUNNER_TEMP/regi" -Recurse -Filter 'picarust*.exe' | Select-Object -First 1).FullName
-          & packaging/windows/visszaallitas_proba.ps1 -Exe $exe -Cel (Join-Path $env:RUNNER_TEMP 'visszaallitas-regi')
-
       # valódi asztalon fut: egy PR-t ne állítson meg, a fő ágon viszont piros
       - name: A tálcáról visszaállított ablak próbája (#1215)
         continue-on-error: ${{ github.event_name == 'pull_request' }}
@@ -337,7 +326,7 @@ jobs:
         if: always()
         with:
           name: visszaallitas-kepernyokepek
-          path: ${{ runner.temp }}/visszaallitas*/*.png
+          path: ${{ runner.temp }}/visszaallitas/*.png
           if-no-files-found: warn
 
       - name: Mérési összefoglaló
