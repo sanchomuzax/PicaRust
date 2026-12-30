@@ -96,7 +96,8 @@ $sorok = '--gyoker', (Join-Path $munkamappa 'keptar'), '--gyorstar', $gyorstar |
 $folyamat = Start-Process -FilePath $Exe -ArgumentList $sorok -PassThru
 try {
   $ora = [System.Diagnostics.Stopwatch]::StartNew()
-  while ($folyamat.MainWindowHandle -eq [IntPtr]::Zero) {
+  # cím nélkül a program apró segédablaka volna a cél, nem a főablak
+  while ($folyamat.MainWindowHandle -eq [IntPtr]::Zero -or -not $folyamat.MainWindowTitle) {
     if ($folyamat.HasExited -or $ora.ElapsedMilliseconds -gt 30000) { throw 'A főablak nem jelent meg.' }
     Start-Sleep -Milliseconds 200
     $folyamat.Refresh()
