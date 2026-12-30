@@ -128,7 +128,7 @@ export component AppWindow inherits Window {
     in-out property <string> picasa-import-result;
     in-out property <string> picasa-import-video-dates;
     in-out property <string> picasa-import-video-errors;
-    in-out property <string> picasa-import-skipped;
+    in-out property <string> picasa-import-skipped; in-out property <string> picasa-import-mappak; // az átvett figyelt mappák (#1206)
     in-out property <bool> picasa-import-result-visible: false;
     in-out property <bool> picasa-import-running: false;
     in-out property <string> picasa-import-close-label: "OK";
@@ -739,7 +739,7 @@ export component AppWindow inherits Window {
             adat-eredmeny: root.picasa-import-result;
             adat-video-datumok: root.picasa-import-video-dates;
             adat-video-hibak: root.picasa-import-video-errors;
-            adat-kihagyott: root.picasa-import-skipped;
+            adat-kihagyott: root.picasa-import-skipped; adat-mappak: root.picasa-import-mappak;
             adat-eredmeny-latszik: root.picasa-import-result-visible;
             adat-futasban: root.picasa-import-running;
             adat-bezaras-felirat: root.picasa-import-close-label;
