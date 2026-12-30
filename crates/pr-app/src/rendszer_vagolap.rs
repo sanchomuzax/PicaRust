@@ -7,7 +7,7 @@ use std::io::{Error, ErrorKind, Read, Write};
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
@@ -490,11 +490,48 @@ pub(crate) struct RendszerAllapot {
     /// Amit a program utoljára fájllistaként feltett (PicasaPy `ownsClipboard`).
     sajat: Option<Fajlok>,
     /// A futó írás; a következő írás és az olvasás bevárja.
-    iras: Option<JoinHandle<bool>>,
+    iras: Option<JoinHandle<()>>,
+    /// Az utolsó írás vagy ürítés hibája; a következő sikeres írásig érvényes.
+    iras_hiba: Arc<Mutex<Option<IrasHiba>>>,
     /// A menü megnyitásakor induló háttérszálas állapotlekérdezés.
     menu_olvasas: Option<Receiver<MenuVagolapEredmeny>>,
     /// A futó lekérdezés alatt kért újabb: célmappa és saját lista; az előző után indul.
     menu_kovetkezo: Option<(Option<PathBuf>, Vec<PathBuf>)>,
+}
+
+/// Hibázott írás vagy ürítés: a rendszer vágólapján ott maradt korábbi lista.
+struct IrasHiba {
+    /// `None`, ha a vágólap akkor nem volt olvasható.
+    maradt: Option<Fajlok>,
+}
+
+/// Az olvasott rendszerlista és a program saját listája közül az érvényes. Hibázott írás
+/// vagy ürítés után a vágólapon maradt régi lista egyetlen olvasásnál sem használható újra:
+/// helyette a saját lista érvényes, annak híján üres. Más, azóta feltett lista érvényes.
+fn ervenyes_lista(
+    olvasott: Option<Fajlok>,
+    sajat: Option<Fajlok>,
+    iras_hiba: &Mutex<Option<IrasHiba>>,
+) -> Option<Fajlok> {
+    let mut hiba = iras_hiba.lock().unwrap_or_else(PoisonError::into_inner);
+    let Some(hiba) = hiba.as_mut() else {
+        return olvasott;
+    };
+    // ha a hiba pillanatában a vágólap nem volt olvasható, az első olvasható lista a régi
+    if hiba.maradt.is_none() {
+        hiba.maradt.clone_from(&olvasott);
+    }
+    match olvasott {
+        Some(lista) if !lista.0.is_empty() && hiba.maradt.as_ref() != Some(&lista) => Some(lista),
+        _ => Some(sajat.unwrap_or_default()),
+    }
+}
+
+/// Megvárja a futó írást, ha van.
+fn irast_bevar(iras: Option<JoinHandle<()>>) {
+    if let Some(iras) = iras {
+        let _ = iras.join();
+    }
 }
 
 impl RendszerAllapot {
@@ -525,17 +562,16 @@ impl RendszerAllapot {
         self.menu_olvasas = None;
         self.menu_kovetkezo = None;
         let elozo = self.iras.take();
+        let iras_hiba = Arc::clone(&self.iras_hiba);
         self.iras = Some(std::thread::spawn(move || {
-            if let Some(elozo) = elozo {
-                let _ = elozo.join();
-            }
-            match muvelet(&program) {
-                Ok(()) => true,
-                Err(hiba) => {
-                    crate::naplo(&format!("{mit} vágólapra másolása nem sikerült: {hiba}"));
-                    false
+            irast_bevar(elozo);
+            let uj = muvelet(&program).err().map(|hiba| {
+                crate::naplo(&format!("{mit} vágólapra másolása nem sikerült: {hiba}"));
+                IrasHiba {
+                    maradt: program.fajlok_olvas(),
                 }
-            }
+            });
+            *iras_hiba.lock().unwrap_or_else(PoisonError::into_inner) = uj;
         }));
     }
 
@@ -569,16 +605,11 @@ impl RendszerAllapot {
             return Some(be);
         }
         let elozo = self.iras.take();
-        let sajat = self.sajat.clone();
+        let (sajat, iras_hiba) = (self.sajat.clone(), Arc::clone(&self.iras_hiba));
         let (ki, be) = mpsc::channel();
         std::thread::spawn(move || {
-            let sajat_feliras_sikerult = elozo.map(|elozo| elozo.join().unwrap_or(false));
-            let olvasott = program.fajlok_olvas();
-            let olvasott = match olvasott {
-                Some((utak, vagas)) if !utak.is_empty() => Some((utak, vagas)),
-                _ if sajat_feliras_sikerult == Some(false) => sajat,
-                egyeb => egyeb,
-            };
+            irast_bevar(elozo);
+            let olvasott = ervenyes_lista(program.fajlok_olvas(), sajat, &iras_hiba);
             let _ = ki.send(olvasott);
         });
         Some(be)
@@ -593,18 +624,12 @@ impl RendszerAllapot {
         }
         let program = self.program.clone();
         let elozo = self.iras.take();
-        let sajat = self.sajat.clone();
+        let (sajat, iras_hiba) = (self.sajat.clone(), Arc::clone(&self.iras_hiba));
         let (ki, be) = mpsc::channel();
         std::thread::spawn(move || {
-            let sajat_feliras_sikerult = elozo.map(|elozo| elozo.join().unwrap_or(false));
-            let olvasott = program.and_then(|program| {
-                let olvasott = program.fajlok_olvas();
-                match olvasott {
-                    Some((utak, vagas)) if !utak.is_empty() => Some((utak, vagas)),
-                    _ if sajat_feliras_sikerult == Some(false) => sajat,
-                    egyeb => egyeb,
-                }
-            });
+            irast_bevar(elozo);
+            let olvasott = program
+                .and_then(|program| ervenyes_lista(program.fajlok_olvas(), sajat, &iras_hiba));
             let vizsgalt_utak = olvasott
                 .as_ref()
                 .map(|(utak, _)| utak.clone())
