@@ -6,6 +6,12 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.155.0] - 2026-12-30
+
+- A mappa áthelyezésének védelme és az utolsó cél megjegyzése új próbákat kapott a PicasaPy próbái alapján. (#937)
+- A dátumablak videós esetei is próbákkal védettek: a videó dátuma az indexben marad, a csak videót tartalmazó mappa dátuma frissül, a régi kézi dátum sikeres írás után törlődik. (#1018)
+- Próba védi, hogy a figyelt mappák és az arcfelismerésből kizárt mappák listája a Mappakezelő mentése után bájtra pontosan visszaolvasható. (#1116)
+
 ## [0.154.0] - 2026-12-30
 
 - Linuxon a program ikonja az asztali fájlból és a kész képekből kerül a helyére induláskor, így Wayland alatt is a PicaRust jele látszik. (#1147)
