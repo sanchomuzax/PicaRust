@@ -96,18 +96,11 @@ function Uj-Kep([string]$ut) {
 }
 
 function Indit([string[]]$ertekek, [string]$naplo) {
-  $inditas = [System.Diagnostics.ProcessStartInfo]::new()
-  $inditas.FileName = $Exe
-  $inditas.UseShellExecute = $false
-  $inditas.RedirectStandardError = $true
-  $inditas.Arguments = ($ertekek | ForEach-Object { '"' + $_ + '"' }) -join ' '
-  $folyamat = [System.Diagnostics.Process]::Start($inditas)
+  # A hibakimenet fájlba megy: az eseménykezelős olvasás háttérszálon futna, ahol nincs
+  # PowerShell-környezet, és az egész próbát hiba kiírása nélkül megöli.
+  $sorok = $ertekek | ForEach-Object { '"' + $_ + '"' }
+  $folyamat = Start-Process -FilePath $Exe -ArgumentList $sorok -PassThru -RedirectStandardError $naplo
   if ($null -eq $folyamat) { throw 'A program nem indult el.' }
-  $folyamat.add_ErrorDataReceived({
-    param($kuldo, $esemeny)
-    if ($esemeny.Data) { Add-Content -LiteralPath $naplo -Value $esemeny.Data -Encoding utf8 }
-  }.GetNewClosure())
-  $folyamat.BeginErrorReadLine()
   return $folyamat
 }
 
@@ -169,11 +162,9 @@ Uj-Kep $kep
 Uj-Kep (Join-Path $elso 'kep.jpg')
 Uj-Kep (Join-Path $masodik 'kep.jpg')
 $figyelt = Join-Path $gyorstar 'watchedfolders.txt'
-$naplo = Join-Path $Cel 'naplo.txt'
-if (Test-Path -LiteralPath $naplo) { Remove-Item -LiteralPath $naplo -Force }
 
 # Első kör: húzás a főablakra, a rács mellett.
-$folyamat = Indit @('--gyoker', $keptar, '--gyorstar', $gyorstar) $naplo
+$folyamat = Indit @('--gyoker', $keptar, '--gyorstar', $gyorstar) (Join-Path $Cel 'naplo-racs.txt')
 try {
   Ejt-Es-Var $folyamat $elso $figyelt 'huzas-racs.png'
 } finally {
@@ -181,7 +172,7 @@ try {
 }
 
 # Második kör: a program képpel indul, a néző nyitva van, úgy jön a húzás.
-$folyamat = Indit @('--gyoker', $keptar, '--gyorstar', $gyorstar, $kep) $naplo
+$folyamat = Indit @('--gyoker', $keptar, '--gyorstar', $gyorstar, $kep) (Join-Path $Cel 'naplo-nezo.txt')
 try {
   Ejt-Es-Var $folyamat $masodik $figyelt 'huzas-nezo.png'
 } finally {
