@@ -10,6 +10,7 @@ import { EszkoztippAllapot } from "eszkoztipp.slint";
 export struct MentesiCella {
     azonosito: int,
     szoveg: string,
+    utasitas: string,
     // a mentett kép mappája; a cellára kattintva ide lép a program
     mappa: string,
 }
@@ -120,7 +121,7 @@ component MentesiCellaElem inherits Rectangle {
         width: 201px;
         // 17 képpontba a 13 px-es sor nem fér el, és az elide ilyenkor az egész sort elhagyja
         height: 19px;
-        text: "a megtekintéshez kattintson ide";
+        text: root.cella.utasitas;
         color: #1a0dab;
         font-size: 13px;
         letter-spacing: -0.48px;

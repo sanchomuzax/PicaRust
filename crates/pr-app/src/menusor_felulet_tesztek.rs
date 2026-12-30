@@ -308,6 +308,8 @@ fn a_tiltas_es_a_pipa_a_program_allapotat_koveti() -> Result<(), String> {
     vart_elo.insert("menuViewLibraryView".to_string());
     // a Nézőben a mutatott kép kereshető a lemezen és menthető másolatba
     vart_elo.extend(["menuFileLocate", "menuFileSaveAs", "menuFileSaveCopy"].map(String::from));
+    // a Nézőben a mutatott kép a társított programmal is megnyitható (#1000)
+    vart_elo.insert("menuFileOpenInEditor".to_string());
     // a Nézőben a látott kép exportálható, kijelölés nélkül is (#738)
     vart_elo.insert("menuFileExport".to_string());
     vart_elo.insert("menuFileDelete".to_string());

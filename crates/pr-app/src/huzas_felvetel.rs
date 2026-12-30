@@ -113,6 +113,7 @@ fn elutasitas_uzenete(nevek: &[String]) -> String {
 }
 /// A kizárás és a sírkövek feloldása a húzott mappára, háttérszálon (#1083).
 fn kizaras_feloldasa(gyorstar: &Path, mappak: &[PathBuf]) -> Result<(), String> {
+    let _scanlista_zar = crate::beallitas_tar::scanlista_iras_zar();
     let felvett: Vec<String> = mappak
         .iter()
         .map(|m| m.to_string_lossy().into_owned())
@@ -295,6 +296,9 @@ pub(crate) fn bekot(
                 if let Some(app) = gyenge.upgrade() {
                     app.global::<IdobelyegAllapot>().invoke_szokoz_nullaz();
                 }
+            }
+            if let Some(app) = gyenge.upgrade() {
+                crate::teljes_rajz::ablakesemeny(&app, esemeny);
             }
             rendszer_esemeny(&ki, esemeny);
             EventResult::Propagate

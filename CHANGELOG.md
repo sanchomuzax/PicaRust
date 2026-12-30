@@ -6,6 +6,38 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.157.0] - 2026-12-30
+
+- A Print Screen a képernyő képét a Képernyőfelvételek mappába menti, amely a Projektek között azonnal megjelenik; Ctrl mellett az elöl lévő, Alt mellett az egérmutató alatti ablakot. A beállításokban kikapcsolható. (#1017)
+- Linuxon a program ikonja már az első indításkor is látszik. (#1147)
+- A kép és a néző helyi menüjében működik a Fájl megnyitása (Ctrl+Shift+O billentyűvel is), a Keresés a lemezen, megőrzött eredeti esetén a Keresés almenü Fájl a lemezen és Eredeti a lemezen pontja, valamint albumban a Keresés a Picasában pont, amely a kép valódi mappájára ugrik. (#1000)
+
+## [0.156.0] - 2026-12-30
+
+- A Poszter eredményablakában a hosszú hibaüzenet tördelődik, a hosszú laplista görgethető, az OK gomb látható marad (#929).
+- A másolás kilenc PicasaPy-próbája megfeleltetve, a hiányzó három eset próbát kapott. (#988)
+- Próba védi, hogy a keretes kép bélyegképén a keret arányos a mentett képpel, és a vörösszem kézi régiói a PicasaPy értékeivel olvashatók vissza. (#1116)
+
+## [0.155.0] - 2026-12-30
+
+- A mappa áthelyezésének védelme és az utolsó cél megjegyzése új próbákat kapott a PicasaPy próbái alapján. (#937)
+- A dátumablak videós esetei is próbákkal védettek: a videó dátuma az indexben marad, a csak videót tartalmazó mappa dátuma frissül, a régi kézi dátum sikeres írás után törlődik. (#1018)
+- Próba védi, hogy a figyelt mappák és az arcfelismerésből kizárt mappák listája a Mappakezelő mentése után bájtra pontosan visszaolvasható. (#1116)
+
+## [0.154.0] - 2026-12-30
+
+- Linuxon a program ikonja az asztali fájlból és a kész képekből kerül a helyére induláskor, így Wayland alatt is a PicaRust jele látszik. (#1147)
+- Windowson a tálcáról visszaállított ablak azonnal teljesen kirajzolódik, nem látszik át rajta a mögötte lévő ablak. (#1215)
+
+## [0.153.0] - 2026-12-30
+
+- **Import a Picasából:** az ablak a program többi részével azonos betűvel és elrendezéssel jelenik meg, a hosszú útvonal nem lóg ki a mezőből. (#1206)
+- Az átvétel a Picasa figyelt mappáit is felveszi a bal oldali listába, és kiírja, hány mappa került be. (#1206)
+- A program magától megtalálja a Picasa adatbázisát a `Picasa2\db3` mappában. (#1206)
+- Windowson a mappatallózó mellett nem nyílik fekete ablak, és a mai mappaválasztó jelenik meg a régi, fás helyett. (#1206)
+- Ha a vágólap ürítése sikertelen, a következő beillesztés nem használja újra a korábban kivágott fájlokat. (#988)
+- Az Eszközök menü Kísérleti almenüjében él az Adatbázis tömörítése pont: ablak nyílik magyarázó szöveggel és haladás jelzővel, a munka háttérszálon fut, Mégse gombbal megszakítható, az adatbázis ilyenkor változatlan marad. (#994)
+
 ## [0.152.0] - 2026-12-30
 
 - **Visszatérnek az eltűnt mappák:** a 0.142 óta egy korábban már eltávolított, majd újra felvett mappa az almappáival együtt eltűnhetett a bal oldali listából. Most magától újra látszik, a beállításaidhoz nem kell nyúlnod. (#1205)
