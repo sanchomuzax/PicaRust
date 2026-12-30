@@ -14,6 +14,8 @@ export global MappaMuveletAllapot {
     // menüpont-azonosító a helyi menüből vagy a Mappa főmenüből
     callback menu(string);
     callback elfogad();
+    // F5: a megnyitott mappa újraolvasása (#1001)
+    callback ujraolvasas();
 
     public function megse() {
         self.parbeszed = MappaParbeszedFajta.nincs;
