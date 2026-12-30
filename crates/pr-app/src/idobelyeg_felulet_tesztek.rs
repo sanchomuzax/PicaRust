@@ -100,7 +100,11 @@ fn billentyu(proba: &mut Proba, szoveg: impl Into<SharedString>) {
     let text = szoveg.into();
     let ablak = proba.app.window();
     ablak.dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
+    let szokoz = text == " ";
     ablak.dispatch_event(WindowEvent::KeyReleased { text });
+    if szokoz {
+        crate::ures_allapot::tesztek::ProbaOra::megallit().leptet(Duration::from_millis(2));
+    }
     utemek(proba, 1);
 }
 

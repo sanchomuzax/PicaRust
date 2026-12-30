@@ -6,6 +6,25 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.151.0] - 2026-12-30
+
+- A csoportos szerkesztésnél a Mégse gombbal megállított várakozó effekt után az előző köteg továbbra is visszavonható, a nem szabályos alakú meglévő szűrőlánc pedig a PicasaPy kimenete szerint íródik. (#944)
+- A dátum ablak gombjai szóköz felengedéskor hatnak, tartáskor a rendszer ismétlése szerint lépnek, Windowson a tartás egyetlen lépés. (#1018)
+- Egy beragadt videó a bélyegképek készítését összesen legfeljebb öt másodpercig tartja fel, utána a sor továbbhalad. (#1116)
+
+## [0.150.0] - 2026-12-30
+
+- Ha egy mappa dátuma a Mappa tulajdonságok ablakában vagy a fényképezés idejének átírásakor változik, a rács is azonnal az új sorrendbe áll, és a látott mappa a helyén marad. (#1112)
+- A keret 15 mért natív esete és az előnézeti vastagsága próbával védett. (#1114)
+
+## [0.149.0] - 2026-12-30
+
+- Windowson a más programban másolt vagy kivágott, nem UTF-8 nevű fájl is beilleszthető; ha a másolandó fájl nem érhető el, a beillesztés nem a korábban kivágott fájlokat mozgatja. (#988)
+- A nyitott nézőből kért effekt a mappa áthelyezése alatt is sorba áll, és az áthelyezés után az új helyen íródik be, ahogy a csillag is (#1135).
+- A mappa áthelyezése vagy átnevezése közben a nézőben végzett szerkesztés (beállítópanel, vágás, szöveg, A/A nézet) nem a régi mappába íródik, hanem a mozgatás végén az új helyre; kilépéskor sem vész el (#1135).
+- Linuxon a program ikonja és asztali fájlja a `packaging/linux/telepites.sh` paranccsal telepíthető. (#1147)
+- A windowsos ellenőrzés próbái és a csomag készítése egy időben fut, így a kész munkák hamarabb kerülnek kiadásba. (#1186)
+
 ## [0.148.0] - 2026-12-30
 
 - A több képnél megjelenő tájékoztató ablakot a mellé kattintás és a szóköz is bezárja, az Enter nem; a szerkesztések és a beillesztések a kattintások sorrendjében kerülnek a lemezre, így mindig a később kért marad meg. (#943)

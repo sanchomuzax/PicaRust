@@ -76,6 +76,8 @@ export component IdoNaptar inherits FocusScope {
     // a fókuszkeret csak billentyűs fókusznál látszik
     in-out property <bool> billentyus;
     callback lapoz(int);
+    // a Tab előtt szól: a gombon lenyomva tartott szóköz már nem hat
+    callback gomb-elhagyva();
     callback valaszt(string);
     callback bezar();
 
@@ -87,13 +89,11 @@ export component IdoNaptar inherits FocusScope {
         if (event.text == Key.Escape) {
             root.bezar();
         } else if (event.text == Key.Tab || event.text == Key.Backtab) {
+            root.gomb-elhagyva();
             // a két gomb közt körbe jár; fókusz nélkül a Shift+Tab a következőre lép
             root.gomb = root.gomb == 1 ? 2 : root.gomb == 2 ? 1
                 : event.text == Key.Backtab || event.modifiers.shift ? 2 : 1;
             root.billentyus = true;
-        } else if (event.text == " " && !event.repeat && root.gomb != 0) {
-            // a megnyitó szóköz ismétlése sem lapozhat
-            root.lapoz(root.gomb == 1 ? -1 : 1);
         }
         accept
     }

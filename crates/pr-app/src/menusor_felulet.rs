@@ -101,6 +101,8 @@ pub enum Parancs {
     Atnevezes, // „Fájlok átnevezése” (#599): Fájl és Kép menü, F2, nézőben is
     /// Fájl > Kép exportálása mappába (#738), Ctrl+Shift+S.
     Exportalas,
+    /// Fájl ▸ E-mail és Ctrl+E (#983): a tálca E-mail gombjának útja.
+    Email,
     /// A mappa besorolása vagy a gyűjtemény kezelése (#904), a menütétel azonosítójával.
     Gyujtemeny(String),
     /// A mappa törlése, eltávolítása, elrejtése és bélyegképfrissítése (#942), az azonosítóval.
@@ -209,6 +211,7 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
         "menuEditPasteEffects" => Some(Parancs::Effektus("menuEditPasteEffects")),
         "menuEditUndoPasteAllEffects" => Some(Parancs::Effektus("menuEditUndoPasteAllEffects")),
         "menuFileExport" => Some(Parancs::Exportalas),
+        "menuFileEmail" => Some(Parancs::Email),
         "menuToolsAdjustTimestamp" => Some(Parancs::IdobelyegBeallitas(false)),
         "propertiesMenuAdjustTimestamp" => Some(Parancs::IdobelyegBeallitas(true)),
         "contextMenuMove" => Some(Parancs::UjMappaba(true)),
@@ -363,6 +366,14 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
         Parancs::Atnevezes | Parancs::Exportalas | Parancs::Poszter => {
             !allapot.diavetites_fut && (allapot.nezo_nyitva || allapot.van_kijeloles)
         }
+        Parancs::Email => {
+            !allapot.diavetites_fut
+                && crate::level::engedelyezett(
+                    allapot.nezo_nyitva,
+                    allapot.nezo_van_celkep,
+                    allapot.van_kijeloles,
+                )
+        }
         Parancs::Mappakezelo => !allapot.nezo_nyitva,
         Parancs::Tulajdonsagok(_)
         | Parancs::IdobelyegBeallitas(_)
@@ -505,6 +516,9 @@ pub(crate) fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
         Parancs::Visszaallitas => app.global::<MentesAllapot>().invoke_vissza_kerve(),
         Parancs::Atnevezes => athelyezes.invoke_atnevezes_kert(),
         Parancs::Exportalas => athelyezes.invoke_export_kert(),
+        Parancs::Email => app
+            .global::<crate::felulet_generalt::KeptalcaAllapot>()
+            .invoke_level_kert(),
         Parancs::VisszaAKonyvtarba => app.invoke_vissza(),
         Parancs::Gyujtemeny(azonosito) => app
             .global::<GyujtemenyAllapot>()

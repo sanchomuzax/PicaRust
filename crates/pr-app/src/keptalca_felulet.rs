@@ -97,6 +97,12 @@ pub(crate) enum TalcaEsemeny {
     AlbumKesz(String, Vec<PathBuf>, Result<(), String>, bool),
     /// A kivétel vége: a token, a képek és a hiba.
     AlbumbolKiveve(String, Vec<PathBuf>, Result<(), String>),
+    /// Az E-mail parancs (#983): a tálca gombja, a Fájl menü és a Ctrl+E.
+    Level,
+    /// A 20 kép fölötti kérdés válasza.
+    LevelValasz(bool),
+    /// A küldés indítása véget ért: a hiba, ha volt.
+    LevelKesz(Result<(), String>),
     /// A csillagok írása elkészült: a megkért utak, a kiírt új állapotok és a hiba.
     CsillagKesz(Vec<PathBuf>, Vec<(PathBuf, bool)>, Result<(), String>),
 }
@@ -355,6 +361,11 @@ pub(crate) fn csillag_allapot(app: &AppWindow) {
     let global = app.global::<KeptalcaAllapot>();
     global.set_van_csillag_cel(cel.is_some());
     global.set_csillagos(cel == Some(true));
+    global.set_level_engedelyezett(crate::level::engedelyezett(
+        app.get_nezo_nyitva(),
+        cel.is_some(),
+        global.get_van_kijeloles(),
+    ));
     global.set_forgatas_engedelyezett(forgatas_engedelyezett);
 }
 
@@ -469,6 +480,11 @@ pub(crate) fn athelyezve(app: &AppWindow, parok: &[(PathBuf, PathBuf)]) {
 /// A tálca képeinek útvonalai (az exportálás tartalma).
 pub(crate) fn talca_utak() -> Vec<PathBuf> {
     tarban(|tar| tar.talca.utak()).unwrap_or_default()
+}
+
+/// A tálcán megtartott (`Hold`) képek útvonalai.
+pub(crate) fn talca_megtartott_utak() -> Vec<PathBuf> {
+    tarban(|tar| tar.talca.megtartott_utak()).unwrap_or_default()
 }
 
 /// Igaz, ha a pont a tálca dobozában van (`app_allapot_sav.slint`: a sáv 105 px, a doboz a
@@ -679,9 +695,17 @@ pub(crate) fn bekot(
     let global = app.global::<KeptalcaAllapot>();
     global.set_kepek(ModelRc::from(modell));
 
-    let ki = ki.clone();
+    let csillag_ki = ki.clone();
     global.on_csillag_kapcsol(move || {
-        let _ = ki.send(FeluletiEsemeny::Talca(TalcaEsemeny::CsillagGomb));
+        let _ = csillag_ki.send(FeluletiEsemeny::Talca(TalcaEsemeny::CsillagGomb));
+    });
+    let level_ki = ki.clone();
+    global.on_level_kert(move || {
+        let _ = level_ki.send(FeluletiEsemeny::Talca(TalcaEsemeny::Level));
+    });
+    let level_valasz_ki = ki.clone();
+    global.on_level_valasz(move |igen| {
+        let _ = level_valasz_ki.send(FeluletiEsemeny::Talca(TalcaEsemeny::LevelValasz(igen)));
     });
     let gyenge = app.as_weak();
     global.on_forgatas_balra(move || {
