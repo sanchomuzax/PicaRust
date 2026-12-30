@@ -178,6 +178,19 @@ fn mentes(keres: Keres, ki: &Sender<Uzenet>) {
     // a mentő szál az ini-írások végéig vár, hogy ne versenyezzenek egy fájlért (#1135)
     let mut kapuorzo = atnevezes.as_ref().map(|_| keres.kapu.zar(&forras));
     if let (Some(cel), Some(lista)) = (&atnevezes, athelyezesek.as_mut()) {
+        // indexhiba mellett a lemezes átnevezés el sem indul, ahogy a PicasaPy a régi nevet
+        // állítja vissza: a forrás ép marad, a cél nem jön létre (#937)
+        if let Some(gyorstar) = keres.gyorstar.as_deref() {
+            let index_ut = gyorstar.join(INDEX_FAJL);
+            if index_ut.symlink_metadata().is_ok() {
+                if let Err(hiba) = Index::megnyit(&index_ut) {
+                    let _ = ki.send(Uzenet::Megtagadva(format!(
+                        "Az index nem nyitható meg, ezért a mappa nem nevezhető át: {hiba}"
+                    )));
+                    return;
+                }
+            }
+        }
         if let Err(hiba) = mappat_atnevez(&forras, cel, &MappaMuveletek::valodi()) {
             let _ = ki.send(Uzenet::Megtagadva(hiba));
             return;
