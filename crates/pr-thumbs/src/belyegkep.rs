@@ -763,6 +763,34 @@ mod tesztek {
             kezdete.elapsed() < std::time::Duration::from_secs(2),
             "a határ után is tovább várt"
         );
+
+        // A következő bélyegkép is elkészül a beragadt dekódoló után: a
+        // sor nem ragad be, a következő kép dekódolása végigmegy.
+        let gy = std::env::temp_dir().join(format!("pr-thumbs-beragadt-{}", std::process::id()));
+        if gy.exists() {
+            std::fs::remove_dir_all(&gy).map_err(|hiba| hiba.to_string())?;
+        }
+        std::fs::create_dir_all(&gy).map_err(|hiba| hiba.to_string())?;
+        let kovetkezo = gy.join("kovetkezo.png");
+        RgbImage::from_pixel(160, 80, image::Rgb([40, 90, 220]))
+            .save(&kovetkezo)
+            .map_err(|hiba| hiba.to_string())?;
+        // Sorban előbb hibás videó, utána fotó: a videó hibája után a
+        // következő bélyegkép ugyanazon a belépési ponton elkészül.
+        let sor_kezdete = std::time::Instant::now();
+        let hibas = gy.join("hibas.mp4");
+        std::fs::write(&hibas, b"nem video").map_err(|e| e.to_string())?;
+        assert!(
+            dekodol_tajolva(&hibas, 144).is_err(),
+            "a hibás videó átment"
+        );
+        let kapott = dekodol_tajolva(&kovetkezo, 144)?;
+        assert_eq!(kapott.dimensions(), (160, 80));
+        assert!(
+            sor_kezdete.elapsed() < std::time::Duration::from_secs(20),
+            "a következő bélyegkép túl sokáig várt"
+        );
+        let _ = std::fs::remove_dir_all(&gy);
         Ok(())
     }
 }
