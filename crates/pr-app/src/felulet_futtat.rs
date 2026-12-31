@@ -90,12 +90,27 @@ pub(crate) fn indulas(
     let parancssori_gyoker = beallitas.gyoker_megadva.then(|| beallitas.gyoker.clone());
     match &beallitas.gyorsnezo_kep {
         // gyorsnézőben a képtár beolvasása a könyvtárba lépésig vár
-        Some(kep) => kezelo.gyorsnezo_indit(
-            kep.clone(),
-            beallitas.gyorstar.clone(),
-            parancssori_gyoker,
-            gep.indulasi,
-        ),
+        Some(kep) => {
+            let kepek = if beallitas.gyorsnezo_kepek.is_empty() {
+                vec![kep.clone()]
+            } else {
+                beallitas.gyorsnezo_kepek.clone()
+            };
+            match kepek.as_slice() {
+                [kep] => kezelo.gyorsnezo_indit(
+                    kep.clone(),
+                    beallitas.gyorstar.clone(),
+                    parancssori_gyoker,
+                    gep.indulasi,
+                ),
+                _ => kezelo.gyorsnezo_indit_kepekkel(
+                    kepek,
+                    beallitas.gyorstar.clone(),
+                    parancssori_gyoker,
+                    gep.indulasi,
+                ),
+            }
+        }
         None => kezelo.indulj(app, &beallitas.gyorstar, parancssori_gyoker, gep.indulasi),
     }
 

@@ -70,6 +70,8 @@ pub struct Allapot {
     /// A legutóbb mentett bélyegméret; None, amíg az induló beállítás meg nem érkezik.
     pub(crate) mentett_cella_meret: Option<u16>,
     pub nezett: Option<usize>,
+    /// A fájlkezelőtől kapott gyorsnéző-lista, a PicasaPy bemeneti sorrendjében.
+    gyorsnezo_sorrend: Option<Vec<usize>>,
     kepek: HashMap<usize, Image>,
     kep_sorrend: VecDeque<usize>,
     kert: HashSet<usize>,
@@ -111,6 +113,7 @@ impl Allapot {
             cella_meret: 144,
             mentett_cella_meret: None,
             nezett: None,
+            gyorsnezo_sorrend: None,
             kepek: HashMap::new(),
             kep_sorrend: VecDeque::new(),
             kert: HashSet::new(),
@@ -520,6 +523,16 @@ impl Allapot {
 
     /// A néző balra-jobbra lépése a látható listán, az aktuális mappa határain belül marad.
     pub(crate) fn nezo_szomszed(&self, irany: i32) -> Option<usize> {
+        if let Some(sorrend) = &self.gyorsnezo_sorrend {
+            let id = self.nezo_horgony()?;
+            let hely = sorrend.iter().position(|&sorszam| sorszam == id)?;
+            let masik = match irany {
+                -1 => hely.checked_sub(1)?,
+                1 => hely.checked_add(1)?,
+                _ => return None,
+            };
+            return sorrend.get(masik).copied();
+        }
         let hely = self.nezo_helye()?;
         let id = self.foto_a_helyen(hely)?;
         let cel_hely = match irany {
@@ -546,6 +559,15 @@ impl Allapot {
     /// A kép sorszáma útvonal szerint, ha már a rácsban van.
     pub(crate) fn foto_id_ut(&self, ut: &std::path::Path) -> Option<usize> {
         self.fotok.iter().position(|foto| foto.ut == ut)
+    }
+
+    /// Több explicit fájlnál a gyorsnéző csak a megadottak között léptet.
+    pub(crate) fn gyorsnezo_sorrend_beallit(&mut self, utak: &[PathBuf]) {
+        self.gyorsnezo_sorrend = (utak.len() > 1).then(|| {
+            utak.iter()
+                .filter_map(|ut| self.foto_id_ut(ut))
+                .collect()
+        });
     }
 
     pub(crate) fn csillag_e(&self, ut: &std::path::Path) -> bool {

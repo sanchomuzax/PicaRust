@@ -20,6 +20,70 @@ fn a_nyers_kep_es_a_video_nem_nyit_gyorsnezot() -> Result<(), String> {
     Ok(())
 }
 
+#[cfg(unix)]
+#[test]
+fn a_nem_utf8_fajlnevvel_inditott_kepet_megnyitja() -> Result<(), String> {
+    use std::os::unix::ffi::OsStringExt;
+
+    let alap = TesztMappa::uj("932-nem-utf8-fajlnev")?;
+    let nev = std::ffi::OsString::from_vec(vec![
+        b'k', b'e', b'p', b'-', 0xff, b'.', b'j', b'p', b'g',
+    ]);
+    let kep = alap.0.join(nev);
+    std::fs::write(&kep, b"tesztkep").map_err(|hiba| hiba.to_string())?;
+
+    let (inditott, mappa) = inditasi_celok(std::slice::from_ref(&kep), &alap.0);
+
+    assert_eq!(inditott, Some(kep));
+    assert_eq!(mappa, None);
+    Ok(())
+}
+
+#[test]
+fn a_tobb_fajlinditas_megtartja_a_picasapy_sorrendet() -> Result<(), String> {
+    let alap = TesztMappa::uj("932-tobb-inditokep")?;
+    let elso = alap.0.join("egy").join("a.jpg");
+    let masodik = alap.0.join("ketto").join("b.jpg");
+    let harmadik = alap.0.join("egy").join("c.jpg");
+    for kep in [&elso, &masodik, &harmadik] {
+        std::fs::create_dir_all(kep.parent().ok_or("a képnek nincs mappája")?)
+            .map_err(|hiba| hiba.to_string())?;
+        std::fs::write(kep, b"tesztkep").map_err(|hiba| hiba.to_string())?;
+    }
+    let argumentumok = [&elso, &masodik, &harmadik]
+        .map(|kep| kep.to_string_lossy().into_owned());
+
+    let beallitas = Beallitas::ertelmez(argumentumok)?;
+
+    assert_eq!(
+        beallitas.gyorsnezo_kepek,
+        vec![elso.clone(), masodik, harmadik]
+    );
+    assert_eq!(beallitas.gyorsnezo_kep, Some(elso));
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn a_symlinkkel_inditott_kep_megtartja_a_link_mappajat() -> Result<(), String> {
+    use std::os::unix::fs::symlink;
+
+    let alap = TesztMappa::uj("932-symlink-inditas")?;
+    let cel = alap.0.join("cel").join("kep.jpg");
+    let link = alap.0.join("link").join("rovid.jpg");
+    std::fs::create_dir_all(cel.parent().ok_or("a képnek nincs mappája")?)
+        .map_err(|hiba| hiba.to_string())?;
+    std::fs::create_dir_all(link.parent().ok_or("a linknek nincs mappája")?)
+        .map_err(|hiba| hiba.to_string())?;
+    std::fs::write(&cel, b"tesztkep").map_err(|hiba| hiba.to_string())?;
+    symlink(&cel, &link).map_err(|hiba| hiba.to_string())?;
+
+    let beallitas = Beallitas::ertelmez([link.to_string_lossy().into_owned()])?;
+
+    assert_eq!(beallitas.gyorsnezo_kep, Some(link));
+    Ok(())
+}
+
 /// A feloldás Windowson `\\?\` előtagot ad, amellyel a program többi útja nem egyezik.
 #[cfg(windows)]
 #[test]

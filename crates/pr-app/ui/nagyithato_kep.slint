@@ -82,11 +82,7 @@ export component NagyithatoKep inherits Rectangle {
         if (ctrl) {
             root.gorgo-nagyitas(delta / 60px);
         } else {
-            root.gorgo-gyujto += delta;
-            if (abs(root.gorgo-gyujto / 1px) >= 60) {
-                root.lapozas(root.gorgo-gyujto > 0px ? -1 : 1);
-                root.gorgo-gyujto = 0px;
-            }
+            NezoNagyitasAllapot.gorgo-lapozas(delta / 1px);
         }
     }
 

@@ -73,6 +73,23 @@ fn inditas(hely: &Hely, kep: PathBuf) -> Result<Proba, String> {
     Ok(proba)
 }
 
+fn inditas_kepekkel(hely: &Hely, kepek: Vec<PathBuf>) -> Result<Proba, String> {
+    let mut proba = Proba::uj(800)?;
+    proba.ablak.set_size(PhysicalSize::new(800, 800));
+    proba.kezelo.allapot.borrow_mut().konyvtar_uritese();
+    proba.kezelo.modell.ujraepit();
+    proba.app.global::<GyorsNezoAllapot>().set_aktiv(true);
+    proba.app.window().set_fullscreen(true);
+    let home = hely.home.clone();
+    proba.kezelo.gyorsnezo_indit_kepekkel(
+        kepek,
+        hely.gyorstar.clone(),
+        None,
+        move || Kornyezet::proba(&home),
+    );
+    Ok(proba)
+}
+
 fn utemben_varj(
     proba: &mut Proba,
     mit: &str,
@@ -142,6 +159,75 @@ fn a_gyorsnezo_inditasa_csak_a_kep_mappajat_olvassa_es_nem_ir_indexet() -> Resul
         !hely.gyorstar.join(INDEX_FAJL).exists(),
         "a gyorsnéző nem írhatja át az indexet a kép mappájára"
     );
+    Ok(())
+}
+
+#[test]
+fn a_tobb_keppel_inditott_gyorsnezo_a_bemeneti_sorrendben_lapoz() -> Result<(), String> {
+    let hely = hely("932-tobb-keppel-indulas")?;
+    let masik_mappa = hely.home.join("masik");
+    std::fs::create_dir_all(&masik_mappa).map_err(|hiba| hiba.to_string())?;
+    std::fs::copy(hely.kepek.join("b.jpg"), masik_mappa.join("b.jpg"))
+        .map_err(|hiba| hiba.to_string())?;
+    let kepek = vec![
+        hely.kepek.join("a.jpg"),
+        masik_mappa.join("b.jpg"),
+        hely.kepek.join("b.jpg"),
+    ];
+    let mut proba = inditas_kepekkel(&hely, kepek.clone())?;
+    utemben_varj(&mut proba, "az első gyorsnéző-kép megnyílása", |p| {
+        p.app.get_nezo_nyitva()
+    })?;
+
+    assert_eq!(nezett_ut(&proba), Some(kepek[0].clone()));
+    let kovetkezo = kozep(800, 523.0, 738.0, 28.0, 30.0);
+    for kep in &kepek[1..] {
+        proba.kattint(kovetkezo.0, kovetkezo.1, &[]);
+        assert_eq!(nezett_ut(&proba), Some(kep.clone()));
+    }
+    assert!(!proba.app.global::<GyorsNezoAllapot>().get_kovetkezo_van());
+
+    let elozo = kozep(800, 473.0, 739.0, 29.0, 30.0);
+    proba.kattint(elozo.0, elozo.1, &[]);
+    assert_eq!(nezett_ut(&proba), Some(kepek[1].clone()));
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn a_symlinkkel_inditott_kepet_a_link_mappajaban_nyitja_meg() -> Result<(), String> {
+    use std::os::unix::fs::symlink;
+
+    let hely = hely("932-halasztott-symlink")?;
+    let cel = hely.home.join("cel.jpg");
+    std::fs::copy(picasapy_referencia_fajl("picasapy-nezo-627/minta.jpg")?, &cel)
+        .map_err(|hiba| hiba.to_string())?;
+    let link = hely.kepek.join("link.jpg");
+    symlink(&cel, &link).map_err(|hiba| hiba.to_string())?;
+
+    let proba = gyorsnezoben(&hely, &link)?;
+    assert_eq!(nezett_ut(&proba), Some(link));
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn a_nem_utf8_nevu_inditasi_kep_tenylegesen_megnyilik() -> Result<(), String> {
+    use std::os::unix::ffi::OsStringExt;
+
+    let hely = hely("932-halasztott-nem-utf8")?;
+    let nev = std::ffi::OsString::from_vec(vec![b'k', b'e', b'p', b'-', 0xff, b'.', b'j', b'p', b'g']);
+    let kep = hely.kepek.join(nev);
+    std::fs::copy(picasapy_referencia_fajl("picasapy-nezo-627/minta.jpg")?, &kep)
+        .map_err(|hiba| hiba.to_string())?;
+
+    let beallitas = crate::beallitas::Beallitas::ertelmez_os([kep.as_os_str().to_os_string()])?;
+    let mut proba = inditas_kepekkel(&hely, beallitas.gyorsnezo_kepek)?;
+    utemben_varj(&mut proba, "a nem UTF-8 nevű kép megnyitása", |p| {
+        p.app.get_nezo_nyitva()
+    })?;
+
+    assert_eq!(nezett_ut(&proba), Some(kep));
     Ok(())
 }
 
