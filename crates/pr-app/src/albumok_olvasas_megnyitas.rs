@@ -7,17 +7,12 @@ use std::time::{Duration, Instant};
 use pr_index::mappa_rendezes::MappaRendezesiSor;
 use pr_index::{Hiba, Index};
 
-use crate::{index_sor, naplo};
-
 impl super::AlbumForras {
-    /// A mappák sorai a friss indexből, a dátumukkal (#1112); `None`, ha az index nem
-    /// olvasható.
-    pub(crate) fn mappa_rendezesi_sorok(&self) -> Option<Vec<MappaRendezesiSor>> {
-        let _sor = index_sor::sorra_var(&self.index_ut);
-        megnyit(&self.index_ut)
-            .and_then(|index| index.mappa_rendezesi_sorok(true))
-            .map_err(|hiba| naplo(&format!("a mappadatumok nem olvashatok: {hiba}")))
-            .ok()
+    /// A legutóbbi sikeres indexfrissítés mappasorai a dátumukkal (#1112). A frissítés közben
+    /// már lekérdezett sorok, ezért ehhez nem kell újra megnyitni és lekérdezni
+    /// az indexet; `None`, ha a legutóbbi lista tartalékból jött.
+    pub(crate) fn utolso_mappa_sorok(&self) -> Option<Vec<MappaRendezesiSor>> {
+        self.utolso_mappa_sorok.clone()
     }
 }
 

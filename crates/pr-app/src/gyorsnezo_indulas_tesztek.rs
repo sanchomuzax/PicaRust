@@ -231,6 +231,67 @@ fn a_szerkesztes_utan_a_konyvtarban_a_nezett_kep_van_kijelolve() -> Result<(), S
 }
 
 #[test]
+fn a_gyorsnezobol_felvett_nagy_mappa_darabolva_toltodik() -> Result<(), String> {
+    let hely = hely("1112-gyorsnezo-nagy-mappa")?;
+    // a két meglévő kép mellé további képek, így a mappa egy ütemnél nagyobb
+    for szam in 0..298 {
+        std::fs::copy(
+            hely.kepek.join("a.jpg"),
+            hely.kepek.join(format!("kep{szam:03}.jpg")),
+        )
+        .map_err(|h| h.to_string())?;
+    }
+    let kep = hely.kepek.join("a.jpg");
+    let mut proba = gyorsnezoben(&hely, &kep)?;
+    let szerkesztes = kozep(800, 351.0, 744.0, 119.0, 19.0);
+    proba.kattint(szerkesztes.0, szerkesztes.1, &[]);
+
+    // ütemenként lépünk: közben a nagy mappa csak részben áll a rácsban, a kijelölés a
+    // teljes betöltés után érkezik
+    let mut reszleges = false;
+    let veg = Instant::now() + Duration::from_secs(20);
+    while kijelolt_utak(&proba) != [kep.clone()] {
+        if Instant::now() >= veg {
+            return Err("a nagy mappa betöltése nem ért véget".to_string());
+        }
+        slint::platform::update_timers_and_animations();
+        proba.kezelo.utem(&proba.app);
+        let db = proba
+            .kezelo
+            .allapot
+            .borrow()
+            .fotok
+            .iter()
+            .filter(|foto| foto.ut.parent() == Some(hely.kepek.as_path()))
+            .count();
+        if db > 0 && db < 300 {
+            assert!(db <= 256, "egy ütemben {db} kép érkezett");
+            reszleges = true;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(reszleges, "a nagy mappa egyben töltődött be");
+    let db = proba
+        .kezelo
+        .allapot
+        .borrow()
+        .fotok
+        .iter()
+        .filter(|foto| foto.ut.parent() == Some(hely.kepek.as_path()))
+        .count();
+    assert_eq!(db, 300);
+    assert_eq!(
+        mappak(&proba)
+            .iter()
+            .filter(|ut| *ut == &hely.kepek)
+            .count(),
+        1,
+        "a darabolt mappa két blokkra szakadt"
+    );
+    Ok(())
+}
+
+#[test]
 fn a_gyorsnezo_csak_fotok_kozott_lapoz_a_konyvtarba_a_teljes_mappa_kerul() -> Result<(), String> {
     let hely = hely("932-halasztott-fotok")?;
     // név szerint a két fotó közé esnek
