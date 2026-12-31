@@ -218,9 +218,10 @@ fn menu_meres(proba: &mut Proba, engedelyezett: bool, minta_fajl: &str) -> Eredm
         let osszes = sajat.pixels().len();
         kiir(format!(
             "MENUSZELESSEG: {nev} picarust={} picasapy={szeles}\n\
-             FELULETHUSEG: {nev} terulet={x},{y},{szeles}x{magas} kuszob=64 eltero={eltero}/{osszes} maszkolt_pixel={maszkolt}\n\
+             FELULETHUSEG: {nev} terulet={x},{y},{szeles}x{magas} kuszob=64 eltero={eltero}/{osszes} maszkolt_pixel={maszkolt} maszk_nelkul={}\n\
              TOMOR: {nev} tinta={tinta} szurke={szurke}\n",
-            hely.2
+            hely.2,
+            eltero + maszkolt
         ))?;
         assert!(eltero * 100 <= osszes, "{nev}: 1% fölötti eltérés");
         assert!(maszkolt <= MASZK_FELSO, "{nev}: túl sok maszkolt képpont");
@@ -274,6 +275,33 @@ fn a_szerkesztes_menu_harom_tetele_engedelyezetten_a_picasapy_kepe() -> Eredmeny
     menu_meres(&mut proba, true, "picasapy-menu-elo.png")
 }
 
+/// Az ablak üzenetének egy sora az ablak saját koordinátáiban (17 képpontos sorköz).
+fn szovegsor(sor: u32) -> std::ops::Range<u32> {
+    36 + sor * 17..53 + sor * 17
+}
+
+/// Az üzenet két lehetséges sorában a sötét képpontok száma a PicasaPy fele és kétszerese közt van.
+fn szovegsorok_egyeznek(sajat: &image::RgbImage, minta: &image::RgbImage) -> Eredmeny {
+    let sotet = |kep: &image::RgbImage, sor: u32| {
+        kep.enumerate_pixels()
+            .filter(|(x, y, pont)| {
+                (50..366).contains(x)
+                    && szovegsor(sor).contains(y)
+                    && pont.0.iter().all(|c| *c < 128)
+            })
+            .count()
+    };
+    for sor in 0..2 {
+        let (mienk, picasapy) = (sotet(sajat, sor), sotet(minta, sor));
+        if mienk * 2 < picasapy || mienk > picasapy * 2 {
+            return Err(format!(
+                "{sor}. szövegsor: {mienk}, a PicasaPy-ban {picasapy}"
+            ));
+        }
+    }
+    Ok(())
+}
+
 #[test]
 fn a_tajekoztato_ablak_a_picasapy_kepe() -> Eredmeny {
     let (mut proba, _tar, _mappa, _orzo) = felulettel("effektus-kep-ablak")?;
@@ -295,5 +323,23 @@ fn a_tajekoztato_ablak_a_picasapy_kepe() -> Eredmeny {
         "FELULETHUSEG: info-ablak terulet={x},{y},{szeles}x{magas} kuszob=64 eltero={eltero}/{osszes}\n"
     ))?;
     assert!(eltero * 20 <= osszes, "info-ablak: 5% fölötti eltérés");
+    // a teljes ablak 5%-ába egy hiányzó szövegsor is beleférne: a sorokat külön mérjük, és az
+    // ellenpróba igazolja, hogy a kitakart sor fennakad
+    let minta = minta_kep("picasapy-info-ablak.png")?;
+    szovegsorok_egyeznek(&sajat, &minta)?;
+    let sorok = proba.app.global::<EffektusVagolapAllapot>().get_sorok();
+    for sor in 0..sorok.row_count() as u32 {
+        let mut csonka = sajat.clone();
+        for (_, _, pont) in csonka
+            .enumerate_pixels_mut()
+            .filter(|(x, y, _)| (50..366).contains(x) && szovegsor(sor).contains(y))
+        {
+            *pont = image::Rgb([0xea, 0xea, 0xea]);
+        }
+        assert!(
+            szovegsorok_egyeznek(&csonka, &minta).is_err(),
+            "a hiányzó {sor}. szövegsor nem akad fenn"
+        );
+    }
     Ok(())
 }

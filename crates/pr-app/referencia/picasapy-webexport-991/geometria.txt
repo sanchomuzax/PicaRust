@@ -1,0 +1,168 @@
+default menuFolderWebExport: enabled=True text='E&xportálás HTML-oldalként…'
+default menuToolsPublishFtp: enabled=True text='Közzététel FTP-n keresztül...'
+## html_dialog 760x521 title='Exportálás HTML-oldalként…'
+albumTitle='2024-nyar' targetFolder='/tmp/picasapy-webexport/home/Pictures/Picasa HTML exportok/2024-nyar' templateId='szurke'
+      QQuickText  (12.0,14.0 142.0x17.0) text='Képek exportálása innen:' enabled=True font=Open Sans 12 color=#1c1b19
+      PicasaComboBox_QMLTY webExportSizeBox (164.0,12.0 584.0x21.0) text=None enabled=True font=Open Sans 11 color=
+        QQuickTextField  (164.0,12.0 564.0x21.0) text='640 képpont (weboldalakhoz)' enabled=False font=Open Sans 11 color=#000000
+      QQuickText  (12.0,41.0 144.0x17.0) text='Mozgófilmek exportálása:' enabled=True font=Open Sans 12 color=#1c1b19
+      PicasaComboBox_QMLTY webExportMovieBox (164.0,39.0 584.0x21.0) text=None enabled=True font=Open Sans 11 color=
+        QQuickTextField  (164.0,39.0 564.0x21.0) text='Első képkocka' enabled=False font=Open Sans 11 color=#000000
+      QQuickText webExportTitleLabel (12.0,70.0 86.0x17.0) text='Weboldal címe:' enabled=True font=Open Sans 12 color=#1c1b19
+      TextField_QMLTYPE_77 webExportTitleField (12.0,89.0 736.0x25.0) text='2024-nyar' enabled=True font=Open Sans -1 color=#000000
+      QQuickText webExportTargetLabel (12.0,124.0 42.0x17.0) text='Mappa:' enabled=True font=Open Sans 12 color=#1c1b19
+        QQuickText webExportTargetText (12.0,149.0 654.0x17.0) text='/tmp/picasapy-webexport/home/Pictures/Picasa HTML exportok/2024-nyar' enabled=True font=Open Sans 12 color=#7a776f
+        PicasaButton_QMLTYPE webExportBrowseButton (674.0,143.0 74.0x29.0) text='Tallózás…' enabled=True font=Open Sans 12 color=
+          QQuickText  (679.0,143.0 64.0x29.0) text='Tallózás…' enabled=True font=Open Sans 12 color=#1c1b19
+      QQuickColumnLayout webExportHtmlTemplateSection (12.0,182.0 736.0x278.0) text=None enabled=True font= color=
+        QQuickText webExportInstruction (12.0,182.0 736.0x17.0) text='Kattintson a sablonok nevére a minta megjelenítéséhez. A kiválasztást követően kattintson az Exportálás elemre.' enabled=True font=Open Sans 12 color=#1c1b19
+            QQuickListView_QML_6 webExportTemplateList (12.0,201.0 444.0x238.0) text=None enabled=True font= color=
+                ItemDelegate_QMLTYPE  (12.0,201.0 444.0x34.0) text='1. sablon, 2 oldalas, szürke háttér' enabled=True font=Open Sans -1 color=
+                  QQuickIconLabel  (18.0,207.0 432.0x22.0) text='1. sablon, 2 oldalas, szürke háttér' enabled=True font=Open Sans -1 color=#ffffff
+                    QQuickMnemonicLabel label (18.0,209.5 186.3x17.0) text='1. sablon, 2 oldalas, szürke háttér' enabled=True font=Open Sans -1 color=#ffffff
+                ItemDelegate_QMLTYPE  (12.0,235.0 444.0x34.0) text='2. sablon, 2 oldalas, fekete háttér' enabled=True font=Open Sans -1 color=
+                  QQuickIconLabel  (18.0,241.0 432.0x22.0) text='2. sablon, 2 oldalas, fekete háttér' enabled=True font=Open Sans -1 color=#000000
+                    QQuickMnemonicLabel label (18.0,243.5 184.5x17.0) text='2. sablon, 2 oldalas, fekete háttér' enabled=True font=Open Sans -1 color=#000000
+                ItemDelegate_QMLTYPE  (12.0,269.0 444.0x34.0) text='3. sablon, 2 oldalas, fehér háttér' enabled=True font=Open Sans -1 color=
+                  QQuickIconLabel  (18.0,275.0 432.0x22.0) text='3. sablon, 2 oldalas, fehér háttér' enabled=True font=Open Sans -1 color=#000000
+                    QQuickMnemonicLabel label (18.0,277.5 179.4x17.0) text='3. sablon, 2 oldalas, fehér háttér' enabled=True font=Open Sans -1 color=#000000
+                ItemDelegate_QMLTYPE  (12.0,303.0 444.0x34.0) text='4. sablon, 1 oldalas, szürke háttér' enabled=True font=Open Sans -1 color=
+                  QQuickIconLabel  (18.0,309.0 432.0x22.0) text='4. sablon, 1 oldalas, szürke háttér' enabled=True font=Open Sans -1 color=#000000
+                    QQuickMnemonicLabel label (18.0,311.5 186.3x17.0) text='4. sablon, 1 oldalas, szürke háttér' enabled=True font=Open Sans -1 color=#000000
+                ItemDelegate_QMLTYPE  (12.0,337.0 444.0x34.0) text='5. sablon, 1 oldalas, fekete háttér' enabled=True font=Open Sans -1 color=
+                  QQuickIconLabel  (18.0,343.0 432.0x22.0) text='5. sablon, 1 oldalas, fekete háttér' enabled=True font=Open Sans -1 color=#000000
+                    QQuickMnemonicLabel label (18.0,345.5 184.5x17.0) text='5. sablon, 1 oldalas, fekete háttér' enabled=True font=Open Sans -1 color=#000000
+                ItemDelegate_QMLTYPE  (12.0,371.0 444.0x34.0) text='6. sablon, 1 oldalas, fehér háttér' enabled=True font=Open Sans -1 color=
+                  QQuickIconLabel  (18.0,377.0 432.0x22.0) text='6. sablon, 1 oldalas, fehér háttér' enabled=True font=Open Sans -1 color=#000000
+                    QQuickMnemonicLabel label (18.0,379.5 179.4x17.0) text='6. sablon, 1 oldalas, fehér háttér' enabled=True font=Open Sans -1 color=#000000
+                ItemDelegate_QMLTYPE  (12.0,405.0 444.0x34.0) text='XML-kód' enabled=True font=Open Sans -1 color=
+                  QQuickIconLabel  (18.0,411.0 432.0x22.0) text='XML-kód' enabled=True font=Open Sans -1 color=#000000
+                    QQuickMnemonicLabel label (18.0,413.5 48.7x17.0) text='XML-kód' enabled=True font=Open Sans -1 color=#000000
+            QQuickText webExportTemplateDescription (12.0,445.0 444.0x15.0) text='Indexképoldal a teljes nagyságú képoldalhoz kapcsolva.' enabled=True font=Open Sans 11 color=#7a776f
+          QQuickImage webExportTemplatePreview (468.0,201.0 280.0x175.0) text=None enabled=True font= color=
+      PicasaButton_QMLTYPE webExportGenerateButton (604.0,480.0 79.0x29.0) text='Exportálás' enabled=True font=Open Sans 12 color=
+        QQuickText  (609.0,480.0 69.0x29.0) text='Exportálás' enabled=True font=Open Sans 12 color=#ffffff
+      PicasaButton_QMLTYPE webExportCloseButton (691.0,480.0 57.0x29.0) text='Mégse' enabled=True font=Open Sans 12 color=
+        QQuickText  (696.0,480.0 47.0x29.0) text='Mégse' enabled=True font=Open Sans 12 color=#1c1b19
+## xml_dialog 760x521
+sizeBox model=['Eredeti méret', '1024 képpont (nagy képernyőkhöz)', '800 képpont (nagyméretű weboldalakhoz)', '640 képpont (weboldalakhoz)', '320 képpont (e-mailhez)'] currentIndex=3
+movieBox model=['Első képkocka', 'Teljes mozgófilm'] currentIndex=0
+## cancel_dialog visible=True w=332.0 h=99.0
+      QQuickText  (12.0,14.0 142.0x17.0) text='Képek exportálása innen:' enabled=True font=Open Sans 12 color=#1c1b19
+      PicasaComboBox_QMLTY webExportSizeBox (164.0,12.0 584.0x21.0) text=None enabled=True font=Open Sans 11 color=
+        QQuickTextField  (164.0,12.0 564.0x21.0) text='640 képpont (weboldalakhoz)' enabled=False font=Open Sans 11 color=#000000
+      QQuickText  (12.0,41.0 144.0x17.0) text='Mozgófilmek exportálása:' enabled=True font=Open Sans 12 color=#1c1b19
+      PicasaComboBox_QMLTY webExportMovieBox (164.0,39.0 584.0x21.0) text=None enabled=True font=Open Sans 11 color=
+        QQuickTextField  (164.0,39.0 564.0x21.0) text='Első képkocka' enabled=False font=Open Sans 11 color=#000000
+      QQuickText webExportTitleLabel (12.0,70.0 86.0x17.0) text='Weboldal címe:' enabled=True font=Open Sans 12 color=#1c1b19
+      TextField_QMLTYPE_77 webExportTitleField (12.0,89.0 736.0x25.0) text='2024-nyar' enabled=True font=Open Sans -1 color=#000000
+      QQuickText webExportTargetLabel (12.0,124.0 42.0x17.0) text='Mappa:' enabled=True font=Open Sans 12 color=#1c1b19
+        QQuickText webExportTargetText (12.0,149.0 654.0x17.0) text='/tmp/picasapy-webexport/home/Pictures/Picasa HTML exportok/2024-nyar' enabled=True font=Open Sans 12 color=#7a776f
+        PicasaButton_QMLTYPE webExportBrowseButton (674.0,143.0 74.0x29.0) text='Tallózás…' enabled=True font=Open Sans 12 color=
+          QQuickText  (679.0,143.0 64.0x29.0) text='Tallózás…' enabled=True font=Open Sans 12 color=#1c1b19
+      QQuickColumnLayout webExportHtmlTemplateSection (12.0,182.0 736.0x278.0) text=None enabled=True font= color=
+        QQuickText webExportInstruction (12.0,182.0 736.0x17.0) text='Kattintson a sablonok nevére a minta megjelenítéséhez. A kiválasztást követően kattintson az Exportálás elemre.' enabled=True font=Open Sans 12 color=#1c1b19
+            QQuickListView_QML_6 webExportTemplateList (12.0,201.0 444.0x238.0) text=None enabled=True font= color=
+                ItemDelegate_QMLTYPE  (12.0,201.0 444.0x34.0) text='1. sablon, 2 oldalas, szürke háttér' enabled=True font=Open Sans -1 color=
+                  QQuickIconLabel  (18.0,207.0 432.0x22.0) text='1. sablon, 2 oldalas, szürke háttér' enabled=True font=Open Sans -1 color=#000000
+                    QQuickMnemonicLabel label (18.0,209.5 186.3x17.0) text='1. sablon, 2 oldalas, szürke háttér' enabled=True font=Open Sans -1 color=#000000
+                ItemDelegate_QMLTYPE  (12.0,235.0 444.0x34.0) text='2. sablon, 2 oldalas, fekete háttér' enabled=True font=Open Sans -1 color=
+                  QQuickIconLabel  (18.0,241.0 432.0x22.0) text='2. sablon, 2 oldalas, fekete háttér' enabled=True font=Open Sans -1 color=#000000
+                    QQuickMnemonicLabel label (18.0,243.5 184.5x17.0) text='2. sablon, 2 oldalas, fekete háttér' enabled=True font=Open Sans -1 color=#000000
+                ItemDelegate_QMLTYPE  (12.0,269.0 444.0x34.0) text='3. sablon, 2 oldalas, fehér háttér' enabled=True font=Open Sans -1 color=
+                  QQuickIconLabel  (18.0,275.0 432.0x22.0) text='3. sablon, 2 oldalas, fehér háttér' enabled=True font=Open Sans -1 color=#000000
+                    QQuickMnemonicLabel label (18.0,277.5 179.4x17.0) text='3. sablon, 2 oldalas, fehér háttér' enabled=True font=Open Sans -1 color=#000000
+                ItemDelegate_QMLTYPE  (12.0,303.0 444.0x34.0) text='4. sablon, 1 oldalas, szürke háttér' enabled=True font=Open Sans -1 color=
+                  QQuickIconLabel  (18.0,309.0 432.0x22.0) text='4. sablon, 1 oldalas, szürke háttér' enabled=True font=Open Sans -1 color=#000000
+                    QQuickMnemonicLabel label (18.0,311.5 186.3x17.0) text='4. sablon, 1 oldalas, szürke háttér' enabled=True font=Open Sans -1 color=#000000
+                ItemDelegate_QMLTYPE  (12.0,337.0 444.0x34.0) text='5. sablon, 1 oldalas, fekete háttér' enabled=True font=Open Sans -1 color=
+                  QQuickIconLabel  (18.0,343.0 432.0x22.0) text='5. sablon, 1 oldalas, fekete háttér' enabled=True font=Open Sans -1 color=#000000
+                    QQuickMnemonicLabel label (18.0,345.5 184.5x17.0) text='5. sablon, 1 oldalas, fekete háttér' enabled=True font=Open Sans -1 color=#000000
+                ItemDelegate_QMLTYPE  (12.0,371.0 444.0x34.0) text='6. sablon, 1 oldalas, fehér háttér' enabled=True font=Open Sans -1 color=
+                  QQuickIconLabel  (18.0,377.0 432.0x22.0) text='6. sablon, 1 oldalas, fehér háttér' enabled=True font=Open Sans -1 color=#000000
+                    QQuickMnemonicLabel label (18.0,379.5 179.4x17.0) text='6. sablon, 1 oldalas, fehér háttér' enabled=True font=Open Sans -1 color=#000000
+                ItemDelegate_QMLTYPE  (12.0,405.0 444.0x34.0) text='XML-kód' enabled=True font=Open Sans -1 color=
+                  QQuickIconLabel  (18.0,411.0 432.0x22.0) text='XML-kód' enabled=True font=Open Sans -1 color=#ffffff
+                    QQuickMnemonicLabel label (18.0,413.5 48.7x17.0) text='XML-kód' enabled=True font=Open Sans -1 color=#ffffff
+            QQuickText webExportTemplateDescription (12.0,445.0 444.0x15.0) text='Nyers XML-formázott szöveg további fordításhoz.' enabled=True font=Open Sans 11 color=#7a776f
+          QQuickImage webExportTemplatePreview (468.0,201.0 280.0x175.0) text=None enabled=True font= color=
+      PicasaButton_QMLTYPE webExportGenerateButton (604.0,480.0 79.0x29.0) text='Exportálás' enabled=True font=Open Sans 12 color=
+        QQuickText  (609.0,480.0 69.0x29.0) text='Exportálás' enabled=True font=Open Sans 12 color=#ffffff
+      PicasaButton_QMLTYPE webExportCloseButton (691.0,480.0 57.0x29.0) text='Mégse' enabled=True font=Open Sans 12 color=
+        QQuickText  (696.0,480.0 47.0x29.0) text='Mégse' enabled=True font=Open Sans 12 color=#1c1b19
+    QQuickPopupItem ConfirmDialog (214.0,211.5 332.0x99.0) text=None enabled=True font=Open Sans -1 color=
+      Label_QMLTYPE_86  (214.0,211.5 332.0x29.0) text='Kilép?' enabled=True font=Open Sans -1 color=#000000
+      QQuickContentItem QQuickPopupItem (220.0,246.5 320.0x58.0) text=None enabled=True font= color=
+            QQuickText webExportCancelMessageLabel (220.0,246.5 320.0x17.0) text='Megszakítja ezt a műveletet?' enabled=True font=Open Sans 12 color=#1c1b19
+            PicasaButton_QMLTYPE webExportCancelYesButton (242.0,275.5 143.0x29.0) text='Művelet megszakítása' enabled=True font=Open Sans 12 color=
+              QQuickText  (247.0,275.5 133.0x29.0) text='Művelet megszakítása' enabled=True font=Open Sans 12 color=#ffffff
+            PicasaButton_QMLTYPE webExportCancelNoButton (393.0,275.5 147.0x29.0) text='Megszakítás mellőzése' enabled=True font=Open Sans 12 color=
+              QQuickText  (398.0,275.5 137.0x29.0) text='Megszakítás mellőzése' enabled=True font=Open Sans 12 color=#1c1b19
+## ftp_account_dialog visible=True w=390.0 h=385.0
+      QQuickText  (12.0,14.0 142.0x17.0) text='Képek exportálása innen:' enabled=True font=Open Sans 12 color=#1c1b19
+      PicasaComboBox_QMLTY webExportSizeBox (164.0,12.0 584.0x21.0) text=None enabled=True font=Open Sans 11 color=
+        QQuickTextField  (164.0,12.0 564.0x21.0) text='640 képpont (weboldalakhoz)' enabled=False font=Open Sans 11 color=#000000
+      QQuickText  (12.0,41.0 144.0x17.0) text='Mozgófilmek exportálása:' enabled=True font=Open Sans 12 color=#1c1b19
+      PicasaComboBox_QMLTY webExportMovieBox (164.0,39.0 584.0x21.0) text=None enabled=True font=Open Sans 11 color=
+        QQuickTextField  (164.0,39.0 564.0x21.0) text='Első képkocka' enabled=False font=Open Sans 11 color=#000000
+      QQuickText webExportTitleLabel (12.0,70.0 63.0x17.0) text='Oldal címe:' enabled=True font=Open Sans 12 color=#1c1b19
+      TextField_QMLTYPE_77 webExportTitleField (12.0,89.0 736.0x25.0) text='2024-nyar' enabled=True font=Open Sans -1 color=#000000
+    QQuickRowLayout webExportFtpAccountRow (12.0,124.0 736.0x29.0) text=None enabled=True font= color=
+      QQuickText  (12.0,130.0 48.0x17.0) text='FTP-fiók:' enabled=True font=Open Sans 12 color=#1c1b19
+      PicasaComboBox_QMLTY webExportFtpAccountBox (68.0,128.0 600.0x21.0) text=None enabled=True font=Open Sans 11 color=
+      PicasaButton_QMLTYPE webExportFtpAccountsButton (676.0,124.0 72.0x29.0) text='Kezelés…' enabled=True font=Open Sans 12 color=
+        QQuickText  (681.0,124.0 62.0x29.0) text='Kezelés…' enabled=True font=Open Sans 12 color=#1c1b19
+      QQuickColumnLayout webExportFtpTemplateSection (12.0,163.0 736.0x163.0) text=None enabled=True font= color=
+        QQuickText  (12.0,163.0 42.0x17.0) text='Sablon:' enabled=True font=Open Sans 12 color=#1c1b19
+        PicasaComboBox_QMLTY webExportTemplateBox (12.0,182.0 736.0x21.0) text=None enabled=True font=Open Sans 11 color=
+          QQuickTextField  (12.0,182.0 716.0x21.0) text='Fehér' enabled=False font=Open Sans 11 color=#000000
+        QQuickImage webExportFtpTemplatePreview (12.0,209.0 160.0x100.0) text=None enabled=True font= color=
+        QQuickText webExportFtpTemplateDescription (12.0,311.0 736.0x15.0) text='Egyszerű, fehér hátterű PicasaPy galéria-sablon (whitebg stílus)' enabled=True font=Open Sans 11 color=#7a776f
+      PicasaButton_QMLTYPE webExportGenerateButton (597.0,346.0 78.0x29.0) text='Közzététel' enabled=False font=Open Sans 12 color=
+        QQuickText  (602.0,346.0 68.0x29.0) text='Közzététel' enabled=False font=Open Sans 12 color=#ffffff
+      PicasaButton_QMLTYPE webExportCloseButton (683.0,346.0 65.0x29.0) text='Bezárás' enabled=True font=Open Sans 12 color=
+        QQuickText  (688.0,346.0 55.0x29.0) text='Bezárás' enabled=True font=Open Sans 12 color=#1c1b19
+    QQuickPopupItem FtpAccountDialog (185.0,1.0 390.0x385.0) text=None enabled=True font=Open Sans -1 color=
+      Label_QMLTYPE_86  (185.0,1.0 390.0x29.0) text='FTP-fiókok kezelése' enabled=True font=Open Sans -1 color=#000000
+        Label_QMLTYPE_86  (191.0,36.0 56.0x17.0) text='Fiók neve:' enabled=True font=Open Sans -1 color=#000000
+        TextField_QMLTYPE_77 ftpAccountNameField (191.0,61.0 378.0x25.0) text='' enabled=True font=Open Sans -1 color=#000000
+        Label_QMLTYPE_86  (191.0,94.0 82.0x17.0) text='FTP-kiszolgáló:' enabled=True font=Open Sans -1 color=#000000
+        TextField_QMLTYPE_77 ftpAccountHostField (191.0,119.0 378.0x25.0) text='' enabled=True font=Open Sans -1 color=#000000
+        Label_QMLTYPE_86  (191.0,152.0 89.0x17.0) text='Felhasználónév:' enabled=True font=Open Sans -1 color=#000000
+        TextField_QMLTYPE_77 ftpAccountUserField (191.0,177.0 378.0x25.0) text='' enabled=True font=Open Sans -1 color=#000000
+        Label_QMLTYPE_86  (191.0,210.0 35.0x17.0) text='Jelszó:' enabled=True font=Open Sans -1 color=#000000
+        TextField_QMLTYPE_77 ftpAccountPasswordField (191.0,235.0 378.0x25.0) text='' enabled=True font=Open Sans -1 color=#000000
+        Label_QMLTYPE_86  (191.0,268.0 78.0x17.0) text='Távoli mappa:' enabled=True font=Open Sans -1 color=#000000
+        TextField_QMLTYPE_77 ftpAccountRootField (191.0,293.0 378.0x25.0) text='/' enabled=True font=Open Sans -1 color=#000000
+          PicasaButton_QMLTYPE ftpAccountNewButton (191.0,351.0 32.0x29.0) text='Új' enabled=True font=Open Sans 12 color=
+            QQuickText  (196.0,351.0 22.0x29.0) text='Új' enabled=True font=Open Sans 12 color=#1c1b19
+          PicasaButton_QMLTYPE ftpAccountDeleteButton (228.0,351.0 55.0x29.0) text='Törlés' enabled=False font=Open Sans 12 color=
+            QQuickText  (233.0,351.0 45.0x29.0) text='Törlés' enabled=False font=Open Sans 12 color=#1c1b19
+          PicasaButton_QMLTYPE ftpAccountCancelButton (445.0,351.0 57.0x29.0) text='Mégse' enabled=True font=Open Sans 12 color=
+            QQuickText  (450.0,351.0 47.0x29.0) text='Mégse' enabled=True font=Open Sans 12 color=#1c1b19
+          PicasaButton_QMLTYPE ftpAccountSaveButton (507.0,351.0 62.0x29.0) text='Mentés' enabled=True font=Open Sans 12 color=
+            QQuickText  (512.0,351.0 52.0x29.0) text='Mentés' enabled=True font=Open Sans 12 color=#ffffff
+## ftp_dialog 760x387 title='Közzététel FTP-n keresztül...'
+      QQuickText  (12.0,14.0 142.0x17.0) text='Képek exportálása innen:' enabled=True font=Open Sans 12 color=#1c1b19
+      PicasaComboBox_QMLTY webExportSizeBox (164.0,12.0 584.0x21.0) text=None enabled=True font=Open Sans 11 color=
+        QQuickTextField  (164.0,12.0 564.0x21.0) text='640 képpont (weboldalakhoz)' enabled=False font=Open Sans 11 color=#000000
+      QQuickText  (12.0,41.0 144.0x17.0) text='Mozgófilmek exportálása:' enabled=True font=Open Sans 12 color=#1c1b19
+      PicasaComboBox_QMLTY webExportMovieBox (164.0,39.0 584.0x21.0) text=None enabled=True font=Open Sans 11 color=
+        QQuickTextField  (164.0,39.0 564.0x21.0) text='Első képkocka' enabled=False font=Open Sans 11 color=#000000
+      QQuickText webExportTitleLabel (12.0,70.0 63.0x17.0) text='Oldal címe:' enabled=True font=Open Sans 12 color=#1c1b19
+      TextField_QMLTYPE_77 webExportTitleField (12.0,89.0 736.0x25.0) text='2024-nyar' enabled=True font=Open Sans -1 color=#000000
+    QQuickRowLayout webExportFtpAccountRow (12.0,124.0 736.0x29.0) text=None enabled=True font= color=
+      QQuickText  (12.0,130.0 48.0x17.0) text='FTP-fiók:' enabled=True font=Open Sans 12 color=#1c1b19
+      PicasaComboBox_QMLTY webExportFtpAccountBox (68.0,128.0 600.0x21.0) text=None enabled=True font=Open Sans 11 color=
+      PicasaButton_QMLTYPE webExportFtpAccountsButton (676.0,124.0 72.0x29.0) text='Kezelés…' enabled=True font=Open Sans 12 color=
+        QQuickText  (681.0,124.0 62.0x29.0) text='Kezelés…' enabled=True font=Open Sans 12 color=#1c1b19
+      QQuickColumnLayout webExportFtpTemplateSection (12.0,163.0 736.0x163.0) text=None enabled=True font= color=
+        QQuickText  (12.0,163.0 42.0x17.0) text='Sablon:' enabled=True font=Open Sans 12 color=#1c1b19
+        PicasaComboBox_QMLTY webExportTemplateBox (12.0,182.0 736.0x21.0) text=None enabled=True font=Open Sans 11 color=
+          QQuickTextField  (12.0,182.0 716.0x21.0) text='Fehér' enabled=False font=Open Sans 11 color=#000000
+        QQuickImage webExportFtpTemplatePreview (12.0,209.0 160.0x100.0) text=None enabled=True font= color=
+        QQuickText webExportFtpTemplateDescription (12.0,311.0 736.0x15.0) text='Egyszerű, fehér hátterű PicasaPy galéria-sablon (whitebg stílus)' enabled=True font=Open Sans 11 color=#7a776f
+      PicasaButton_QMLTYPE webExportGenerateButton (597.0,346.0 78.0x29.0) text='Közzététel' enabled=False font=Open Sans 12 color=
+        QQuickText  (602.0,346.0 68.0x29.0) text='Közzététel' enabled=False font=Open Sans 12 color=#ffffff
+      PicasaButton_QMLTYPE webExportCloseButton (683.0,346.0 65.0x29.0) text='Bezárás' enabled=True font=Open Sans 12 color=
+        QQuickText  (688.0,346.0 55.0x29.0) text='Bezárás' enabled=True font=Open Sans 12 color=#1c1b19

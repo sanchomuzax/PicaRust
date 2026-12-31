@@ -6,7 +6,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-pub const SHEMA_VERZIO: i64 = 12;
+pub const SHEMA_VERZIO: i64 = 13;
 const ALBUMDATUM_TABLA: &str = "CREATE TABLE album_timeline_dates (
     token TEXT PRIMARY KEY NOT NULL,
     date TEXT NOT NULL
@@ -29,6 +29,12 @@ const ALBUMKERESO_TABLAK: &str = "CREATE TABLE IF NOT EXISTS albumok_kereses (
     token TEXT PRIMARY KEY NOT NULL, nev TEXT);
 CREATE TABLE IF NOT EXISTS kep_albumok (
     ut BLOB NOT NULL, token TEXT NOT NULL, PRIMARY KEY (ut, token));";
+/// A lecsatolt mappa leírása, besorolása és albumsorrendje az indexből él tovább (#1021). Külön
+/// táblák, így a `mappak` és a `kepek` oszloplistája nem változik.
+const MEGORZO_TABLAK: &str = "CREATE TABLE IF NOT EXISTS mappa_fejlecek (
+    ut BLOB PRIMARY KEY NOT NULL, leiras TEXT, kategoria TEXT);
+CREATE TABLE IF NOT EXISTS kep_albumsorrend (
+    ut BLOB PRIMARY KEY NOT NULL, albumorder TEXT NOT NULL);";
 static KOVETKEZO_AZONOSITO: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -178,6 +184,14 @@ pub(super) fn schema_migral(kapcsolat: &mut Connection) -> Result<(), rusqlite::
         }
         tx.commit()?;
     }
+    if tarolt_verzio(kapcsolat)? == 12 {
+        let tx = kapcsolat.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        if tarolt_verzio(&tx)? == 12 {
+            tx.execute_batch(MEGORZO_TABLAK)?;
+            tx.pragma_update(None, "user_version", 13)?;
+        }
+        tx.commit()?;
+    }
     Ok(())
 }
 
@@ -288,6 +302,17 @@ fn szerkezet_ervenyes(kapcsolat: &Connection) -> Result<bool, rusqlite::Error> {
             ("use_music".to_string(), "INTEGER".to_string(), true, 0),
             ("music_file".to_string(), "TEXT".to_string(), true, 0),
         ];
+    let megorzo_tablak_ervenyesek = tabla_oszlopok(kapcsolat, "mappa_fejlecek")?
+        == vec![
+            ("ut".to_string(), "BLOB".to_string(), true, 1),
+            ("leiras".to_string(), "TEXT".to_string(), false, 0),
+            ("kategoria".to_string(), "TEXT".to_string(), false, 0),
+        ]
+        && tabla_oszlopok(kapcsolat, "kep_albumsorrend")?
+            == vec![
+                ("ut".to_string(), "BLOB".to_string(), true, 1),
+                ("albumorder".to_string(), "TEXT".to_string(), true, 0),
+            ];
     let idegen_kulcs_ervenyes = idegen_kulcs_ervenyes(kapcsolat)?;
     let mappa_index_ervenyes = mappa_index_ervenyes(kapcsolat)?;
     let keresesi_fts_ervenyes = kapcsolat
@@ -314,6 +339,7 @@ fn szerkezet_ervenyes(kapcsolat: &Connection) -> Result<bool, rusqlite::Error> {
     Ok(mappak_ervenyes
         && kepek_ervenyes
         && helyi_ures_albumok_ervenyes
+        && megorzo_tablak_ervenyesek
         && idegen_kulcs_ervenyes
         && mappa_index_ervenyes
         && keresesi_fts_ervenyes
@@ -456,6 +482,7 @@ pub(super) fn schema_letrehoz(kapcsolat: &mut Connection) -> Result<(), crate::H
             exif_words_pending INTEGER NOT NULL DEFAULT 0
          );
          {HELYI_URES_ALBUMOK_TABLA}
+         {MEGORZO_TABLAK}
          {SZIN_TABLA}
          CREATE INDEX kepek_mappa ON kepek(mappa);
          CREATE VIRTUAL TABLE kepek_keresesi_fts USING fts5(
@@ -523,7 +550,37 @@ pub(super) fn sqlite_fejlece_ervenyes(fajl: &Path) -> Result<bool, Hiba> {
 
 #[cfg(test)]
 mod tesztek {
-    use super::{schema_letrehoz_belso, schema_migral};
+    use super::{
+        schema_allapot, schema_letrehoz, schema_letrehoz_belso, schema_migral, SchemaAllapot,
+    };
+
+    /// A friss és a 12-esről migrált index is érvényes marad: ha a szerkezetellenőrző nem a
+    /// tényleges 13-as sémát várja (#1021), minden újranyitás félreteszi az indexet.
+    #[test]
+    fn a_tizenharmas_index_ujranyitaskor_ervenyes() -> Result<(), String> {
+        let ervenyes = |kapcsolat: &rusqlite::Connection| -> Result<bool, String> {
+            let allapot = schema_allapot(kapcsolat).map_err(|hiba| hiba.to_string())?;
+            Ok(matches!(allapot, SchemaAllapot::Ervenyes))
+        };
+        let mut kapcsolat =
+            rusqlite::Connection::open_in_memory().map_err(|hiba| hiba.to_string())?;
+        schema_letrehoz(&mut kapcsolat).map_err(|hiba| hiba.to_string())?;
+        assert!(ervenyes(&kapcsolat)?, "a friss index nem érvényes");
+
+        kapcsolat
+            .execute_batch(
+                "DROP TABLE mappa_fejlecek;
+                 DROP TABLE kep_albumsorrend;
+                 PRAGMA user_version = 12;",
+            )
+            .map_err(|hiba| hiba.to_string())?;
+        schema_migral(&mut kapcsolat).map_err(|hiba| hiba.to_string())?;
+        assert!(
+            ervenyes(&kapcsolat)?,
+            "a 12-esről migrált index nem érvényes"
+        );
+        Ok(())
+    }
 
     #[test]
     fn az_uj_schema_hibauzenete_tartalmazza_az_sqlite_okat() -> Result<(), String> {
@@ -587,7 +644,7 @@ mod tesztek {
         let verzio: i64 = kapcsolat
             .query_row("PRAGMA user_version", [], |sor| sor.get(0))
             .map_err(|hiba| hiba.to_string())?;
-        assert_eq!(verzio, 12);
+        assert_eq!(verzio, 13);
         let nev: String = kapcsolat
             .query_row(
                 "SELECT nev FROM albumok_kereses WHERE token = 'nyar'",

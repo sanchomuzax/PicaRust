@@ -1,0 +1,5 @@
+kereses-mentes.png 334,262,332x157
+saveSearchMessageLabel 340,296,320x34 text='Ezzel a művelettel létrehoz egy több mint 1000 képből álló albumot. Folytatja?' focus=False
+saveSearchYesButton 415,384,125x29 text='Album létrehozása' focus=False
+saveSearchNoButton 548,384,47x29 text='Nem' focus=False
+saveSearchCancelButton 603,384,57x29 text='Mégse' focus=False

@@ -25,6 +25,10 @@ fn jelszo_megse_gomb_helye(proba: &Proba) -> Result<(f32, f32, f32, f32), String
             }
             let elem = ItemRc::new(komponens.clone(), u32::try_from(index).ok()?);
             elem.downcast::<TouchArea>()?;
+            // más, rejtett párbeszédnek is van ekkora gombja (#1206)
+            if !elem.is_visible() {
+                return None;
+            }
             let geometria = elem.geometry();
             if geometria.size.width != 80.0 || geometria.size.height != 25.0 {
                 return None;

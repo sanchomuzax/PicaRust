@@ -2,6 +2,7 @@
 //! gyűjtemény, rejtett mappa menüje, beépített nevek, exportált képek, menüpipa, dupla kattintás,
 //! fókuszkeret, törlés utáni újraindítás és az Időrend diavetítése.
 
+use super::meres::{picasapy_keppel_osszevet, szin_befoglalo};
 use super::*;
 
 use crate::{DiavetitesAllapot, IdorendAllapot};
@@ -60,7 +61,25 @@ fn gyujtemeny_904m_irhatatlan_mappa_elrejtese_azonnal_rejti_a_mappat() -> Eredme
         std::fs::create_dir(gyoker.0.join(mappa).join(".picasa.ini")).map_err(|h| h.to_string())?;
         proba.app.global::<HibasavAllapot>().set_szoveg("".into());
         proba.menubol("folder", mappa, utvonal)?;
-        proba.var("a hibaüzenet", |p| hibasav(p).contains(mappa))?;
+        proba.var("a PicasaPy tájékoztató üzenete", |p| {
+            let allapot = p.app.global::<HibasavAllapot>();
+            allapot.get_szoveg()
+                == "A mappa rejtett, de a Picasa számára nem sikerült rejtettként megjelölni (a .picasa.ini nem írható)."
+                && allapot.get_ertesites_szoveg() == allapot.get_szoveg()
+        })?;
+        if mappa == "2026-nyar" {
+            let kep = proba.kep();
+            let terulet = szin_befoglalo(&kep, [183, 121, 31])
+                .ok_or_else(|| "a kirajzolt borostyán hibaüzenetsáv nem található".to_owned())?;
+            let kimenet = TesztGyorstar::uj("904m-hiba-uzenet-kep")?;
+            picasapy_keppel_osszevet(
+                &kep,
+                terulet,
+                "picasapy-gyujtemeny-rejtett-uzenet.png",
+                "rejtett-mappa-irasi-hiba-uzenet",
+                &kimenet.0,
+            )?;
+        }
         lecsendesit(&mut proba);
         assert_eq!(proba.lista(), lista, "{utvonal:?}");
         assert_eq!(proba.lathato(), kepek, "{utvonal:?}");
@@ -321,6 +340,23 @@ fn gyujtemeny_904m_a_menu_pipaja_a_kirajzolt_kepen_a_mostani_gyujtemenynel() -> 
             let vart = felirat == pipas;
             assert_eq!(db >= 20, vart, "{mappa}: {felirat}: {db}");
             assert_eq!(db == 0, !vart, "{mappa}: {felirat}: {db}");
+        }
+        if mappa == "2025-tel" {
+            let (x, y) = proba.menusor("Utazás")?;
+            let terulet = (
+                (x - 13.0).round() as u32,
+                (y - 189.5).round() as u32,
+                202,
+                237,
+            );
+            let kimenet = TesztGyorstar::uj("904m-pipa-kep")?;
+            picasapy_keppel_osszevet(
+                &kep,
+                terulet,
+                "picasapy-gyujtemeny-athelyezes-menu.png",
+                "gyujtemeny-athelyezes-menu",
+                &kimenet.0,
+            )?;
         }
         proba.billentyu(Key::Escape.into());
         proba.billentyu(Key::Escape.into());
@@ -681,6 +717,9 @@ fn gyujtemeny_904m_az_exportcel_sora_a_tenyleges_gyujtemenyt_pipalja() -> Eredme
         let y = proba.app.get_mappafejlec_y() - 11.0 - 22.0 * (1.0 - sor);
         proba.menusorok.borrow_mut().clear();
         proba.kattint((60.0, y), PointerEventButton::Right);
+        proba.var("az áthelyezés menüsor kirajzolása", |p| {
+            p.menusor(ATHELYEZES).is_ok()
+        })?;
         let tetel = proba.menusor(ATHELYEZES)?;
         proba.kattint(tetel, PointerEventButton::Left);
         lecsendesit(&mut proba);
@@ -704,6 +743,9 @@ fn gyujtemeny_904m_az_exportcel_sora_a_tenyleges_gyujtemenyt_pipalja() -> Eredme
     assert_eq!(proba.gyujtemenyek(), ["#Utazás (0)"]);
     Ok(())
 }
+
+#[path = "gyujtemeny_kulso_904_tesztek.rs"]
+mod kulso_904;
 
 #[path = "racs_972_tesztek.rs"]
 mod racs_972;

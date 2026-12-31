@@ -1,0 +1,93 @@
+// Az album törlésének kérdése (#971): a PicasaPy `deleteAlbumConfirm` ablaka. A méretek a
+// PicasaPy offscreen képéről mértek (referencia/picasapy-album-menu-971).
+
+import { Bekezdes, GyujtemenyGomb } from "gyujtemeny.slint";
+
+component AlbumKerdes inherits Rectangle {
+    in property <string> kerdes;
+    callback valasz(bool);
+
+    width: 332px;
+    height: 82px + uzenet.sorok * 17px;
+    background: #eaeaea;
+    border-width: 1px;
+    border-color: #cdcdcd;
+    border-radius: 2px;
+
+    TouchArea { }
+    Text {
+        x: 6px;
+        y: 7px;
+        text: "Album törlése";
+        font-weight: 700;
+        color: #1c1b19;
+    }
+    uzenet := Bekezdes {
+        x: 6px;
+        y: 36px;
+        // a Slint a betűszélességet egész képpontra kerekíti (#419): ennyi ráhagyással törik
+        // ott a sor, ahol a PicasaPy 320 képpontos hasábjában
+        szeles: 324px;
+        szoveg: root.kerdes;
+        elso: 0;
+    }
+    GyujtemenyGomb {
+        x: 172px;
+        y: root.height - 35px;
+        width: 99px;
+        height: 29px;
+        felirat: "Album törlése";
+        hatter: @linear-gradient(180deg, #49b000 0%, #3c9000 100%);
+        keret: #2d6e00;
+        betu: #ffffff;
+        felirat-y: 7px;
+        kattintva => { root.valasz(true); }
+    }
+    GyujtemenyGomb {
+        x: 279px;
+        y: root.height - 35px;
+        width: 47px;
+        height: 29px;
+        felirat: "Nem";
+        hatter: @linear-gradient(180deg, #f9f9f9 0%, #d0d0d0 100%);
+        keret: #bbbbbb;
+        betu: #1c1b19cc;
+        felirat-y: 7px;
+        kattintva => { root.valasz(false); }
+    }
+}
+
+export component AlbumTorlesParbeszed inherits Rectangle {
+    in property <string> kerdes;
+    callback valasz(bool);
+
+    init => { billentyuk.focus(); }
+
+    // modális: a kattintás, a görgetés és a billentyű nem jut a háttérhez
+    TouchArea { scroll-event(esemeny) => { accept } }
+    billentyuk := FocusScope {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
+        // 1 az igen gomb, 2 a Nem; nyitáskor a Nem (PicasaPy `focusNoOnOpen`)
+        property <int> fokusz: 2;
+        key-pressed(esemeny) => {
+            if (esemeny.text == Key.Escape) {
+                root.valasz(false);
+            } else if (esemeny.text == Key.Tab || esemeny.text == Key.Backtab) {
+                self.fokusz = 3 - self.fokusz;
+            } else if (esemeny.text == Key.Return || esemeny.text == " ") {
+                root.valasz(self.fokusz == 1);
+            }
+            accept
+        }
+
+        AlbumKerdes {
+            x: floor((root.width - self.width) / 2 / 1px) * 1px;
+            y: floor((root.height - self.height) / 2 / 1px) * 1px;
+            kerdes: root.kerdes;
+            valasz(igen) => { root.valasz(igen); }
+        }
+    }
+}

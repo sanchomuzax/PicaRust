@@ -403,3 +403,133 @@ fn pmp_450_a_hibaszoveg_a_nem_utf8_nevet_a_python_szerint_irja() -> Result<(), S
     assert!(hiba.ends_with(r"nem\udcffutf8'"), "{hiba}");
     Ok(())
 }
+
+/// A PicasaPy `test_importer_5945.py` mintája: két rekord ugyanarra a
+/// helyi képre íródik át, a később módosult nyer, az átvétel ismételhető.
+fn oszlop_5945(tipus: u16, ertekek: &[&[u8]]) -> Vec<u8> {
+    let mut adat = Vec::new();
+    adat.extend_from_slice(&0x3fcccccd_u32.to_le_bytes());
+    adat.extend_from_slice(&tipus.to_le_bytes());
+    adat.extend_from_slice(&0x1332_u16.to_le_bytes());
+    adat.extend_from_slice(&2_u32.to_le_bytes());
+    adat.extend_from_slice(&tipus.to_le_bytes());
+    adat.extend_from_slice(&0x1332_u16.to_le_bytes());
+    adat.extend_from_slice(&(ertekek.len() as u32).to_le_bytes());
+    for ertek in ertekek {
+        adat.extend_from_slice(ertek);
+        if matches!(tipus, 0x00 | 0x06) {
+            adat.push(0);
+        }
+    }
+    adat
+}
+
+#[test]
+fn utkozeskor_az_ujabb_rekord_nyer_es_az_atvetel_nem_duplaz_5945() -> Result<(), String> {
+    let gyoker = mappa()?;
+    let db3 = gyoker.0.join("db3");
+    let fotok = gyoker.0.join("fotok");
+    fs::create_dir(&db3).map_err(|hiba| hiba.to_string())?;
+    fs::create_dir(&fotok).map_err(|hiba| hiba.to_string())?;
+    fs::write(fotok.join("kozos.jpg"), []).map_err(|hiba| hiba.to_string())?;
+
+    let bejegyzesek: [(&str, u32, u32, u64, u64); 4] = [
+        (r"C:\archivum", u32::MAX, 1, 0, 0),
+        ("kozos.jpg", 0, 2, 100, 1_000),
+        (r"D:\friss", u32::MAX, 1, 0, 0),
+        ("kozos.jpg", 2, 2, 200, 2_000),
+    ];
+    let mut thumbindex = Vec::new();
+    thumbindex.extend_from_slice(&0x4046_6666_u32.to_le_bytes());
+    thumbindex.extend_from_slice(&(bejegyzesek.len() as u32).to_le_bytes());
+    for (nev, szulo, fajta, keszult, modosult) in bejegyzesek {
+        thumbindex.extend_from_slice(nev.as_bytes());
+        thumbindex.push(0);
+        thumbindex.extend_from_slice(&keszult.to_le_bytes());
+        thumbindex.extend_from_slice(&modosult.to_le_bytes());
+        thumbindex.extend_from_slice(&0_u32.to_le_bytes());
+        thumbindex.extend_from_slice(&fajta.to_le_bytes());
+        thumbindex.push(0);
+        thumbindex.push(1);
+        thumbindex.extend_from_slice(&szulo.to_le_bytes());
+    }
+    fs::write(db3.join("thumbindex.db"), thumbindex).map_err(|hiba| hiba.to_string())?;
+    for (nev, tipus, ertekek) in [
+        (
+            "caption",
+            0x00_u16,
+            vec!["", "régi felirat", "", "friss felirat"],
+        ),
+        ("tags", 0x06, vec!["", "régi", "", "friss"]),
+        ("geoview", 0x00, vec!["", "régi", "", "friss"]),
+    ] {
+        let nyers: Vec<&[u8]> = ertekek.iter().map(|ertek| ertek.as_bytes()).collect();
+        fs::write(
+            db3.join(format!("imagedata_{nev}.pmp")),
+            oszlop_5945(tipus, &nyers),
+        )
+        .map_err(|hiba| hiba.to_string())?;
+    }
+    for (nev, ertekek) in [
+        ("lat", [0.0_f64, 47.0, 0.0, 48.0]),
+        ("long", [0.0, 19.0, 0.0, 20.0]),
+    ] {
+        let nyers: Vec<[u8; 8]> = ertekek.iter().map(|ertek| ertek.to_le_bytes()).collect();
+        let szeletek: Vec<&[u8]> = nyers.iter().map(<[u8; 8]>::as_slice).collect();
+        fs::write(
+            db3.join(format!("imagedata_{nev}.pmp")),
+            oszlop_5945(0x02, &szeletek),
+        )
+        .map_err(|hiba| hiba.to_string())?;
+    }
+
+    let lekepzo = PathRemapper::from_mappings([
+        (
+            r"C:\archivum".to_string(),
+            fotok.to_string_lossy().into_owned(),
+        ),
+        (
+            r"D:\friss".to_string(),
+            fotok.to_string_lossy().into_owned(),
+        ),
+    ]);
+    let rekordok =
+        crate::pmp_importer::iter_photo_records(&db3, &lekepzo).map_err(|hiba| hiba.to_string())?;
+
+    assert_eq!(rekordok.len(), 1, "az ütköző rekordok közül egy marad");
+    assert_eq!(rekordok[0].row, 3);
+    assert_eq!(rekordok[0].modified_filetime, 2_000);
+    assert_eq!(rekordok[0].caption.as_deref(), Some("friss felirat"));
+    assert_eq!(rekordok[0].tags, ["friss"]);
+    assert_eq!(rekordok[0].latitude, Some(48.0));
+    assert_eq!(rekordok[0].longitude, Some(20.0));
+
+    crate::pmp_atvetel::ini_atvetel(&rekordok).map_err(|hiba| hiba.to_string())?;
+    let ini_ut = fotok.join(".picasa.ini");
+    let elso_iras = fs::read(&ini_ut).map_err(|hiba| hiba.to_string())?;
+    let elso_szoveg = String::from_utf8_lossy(&elso_iras);
+    assert!(elso_szoveg.contains("keywords=friss"), "{elso_szoveg}");
+    assert!(
+        elso_szoveg.contains("geotag=48.000000,20.000000"),
+        "{elso_szoveg}"
+    );
+
+    let masodik_rekordok =
+        crate::pmp_importer::iter_photo_records(&db3, &lekepzo).map_err(|hiba| hiba.to_string())?;
+    let masodik_jelentes =
+        crate::pmp_atvetel::ini_atvetel(&masodik_rekordok).map_err(|hiba| hiba.to_string())?;
+    assert_eq!(masodik_rekordok, rekordok);
+    assert_eq!(masodik_jelentes.mappak, 0, "másodszor nincs mit írni");
+    assert_eq!(
+        fs::read(&ini_ut).map_err(|hiba| hiba.to_string())?,
+        elso_iras
+    );
+    assert_eq!(
+        elso_szoveg
+            .lines()
+            .filter(|sor| sor.starts_with("keywords="))
+            .count(),
+        1
+    );
+    Ok(())
+}

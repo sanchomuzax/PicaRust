@@ -170,8 +170,9 @@ pub(crate) fn indit_mappa_ujraolvasas(
         .name("picarust-mappa-ujraolvasas".to_owned())
         .spawn(move || {
             prioritas::sajat_szal(prioritas::HATTER);
-            let (kizart, tarto) = ujraolvasas_beallitasai(&ut, &gyoker, &gyorstar);
-            let friss_resz = helyi_mappa_ujraolvasas(&ut, &tarto, &kizart, elozo_resz.clone());
+            let (kizart, tarto, befoglalo) = ujraolvasas_beallitasai(&ut, &gyoker, &gyorstar);
+            let friss_resz =
+                helyi_mappa_ujraolvasas(&ut, &tarto, &kizart, &befoglalo, elozo_resz.clone());
             let mut valtozasok = kulonbseg(&elozo_resz, &friss_resz).meglet_ellenorzessel();
             valtozasok.modosult_kepek.extend(
                 friss_resz
@@ -188,6 +189,31 @@ pub(crate) fn indit_mappa_ujraolvasas(
     }
 }
 
+/// A képernyőfelvétel célmappáját olvassa be önállóan, a tárolt kizárásokat és gyökérlistákat
+/// változatlanul hagyva. A fájlművelet és a leírásolvasás háttérszálon fut.
+pub(crate) fn indit_kepernyofelvetel_mappa_ujraolvasasa(
+    ut: PathBuf,
+    index_ut: Option<PathBuf>,
+    elozo: Vec<Mappa>,
+    kesz: impl FnOnce(PathBuf, pr_scan::Valtozasok, Vec<Mappa>, Eredmeny) + Send + 'static,
+) {
+    let inditas = std::thread::Builder::new()
+        .name("picarust-kepernyofelvetel-mappa-ujraolvasas".to_owned())
+        .spawn(move || {
+            prioritas::sajat_szal(prioritas::HATTER);
+            let bejaras = pr_scan::fa_beolvas_hibaval(&ut);
+            let friss = super::mappak_egyesitese(&elozo, bejaras);
+            let valtozasok = kulonbseg(&elozo, &friss).meglet_ellenorzessel();
+            let leirasok = super::leiras::mappa_leirasok_olvas(&friss, index_ut.as_deref());
+            kesz(ut, valtozasok, friss, leirasok);
+        });
+    if let Err(hiba) = inditas {
+        crate::naplo(&format!(
+            "a képernyőfelvétel mappájának újraolvasása nem indult el: {hiba}"
+        ));
+    }
+}
+
 /// A részleges törlés után a kijelölt mappa teljes részfáját olvassa újra.
 pub(crate) fn indit_mappa_reszfa_ujraolvasas(
     ut: PathBuf,
@@ -200,9 +226,9 @@ pub(crate) fn indit_mappa_reszfa_ujraolvasas(
         .name("picarust-reszfa-ujraolvasas".to_owned())
         .spawn(move || {
             prioritas::sajat_szal(prioritas::HATTER);
-            let (kizart, tarto) = ujraolvasas_beallitasai(&ut, &gyoker, &gyorstar);
+            let (kizart, tarto, befoglalo) = ujraolvasas_beallitasai(&ut, &gyoker, &gyorstar);
             let regi = elozo_resz.clone();
-            let friss = reszfa_ujraolvasas(&ut, &tarto, &kizart, elozo_resz);
+            let friss = reszfa_ujraolvasas(&ut, &tarto, &kizart, &befoglalo, elozo_resz);
             let mut valtozasok = kulonbseg(&regi, &friss).meglet_ellenorzessel();
             valtozasok.modosult_kepek.extend(
                 friss
@@ -222,6 +248,7 @@ fn helyi_mappa_ujraolvasas(
     ut: &Path,
     gyoker: &Path,
     kizart: &[PathBuf],
+    befoglalo: &[PathBuf],
     elozo: Vec<Mappa>,
 ) -> Vec<Mappa> {
     if !gyoker_bizonyitja_elerhetoseget(gyoker) {
@@ -256,10 +283,16 @@ fn helyi_mappa_ujraolvasas(
             .next()
             .filter(|mappa| !mappa.fotok.is_empty())
     });
+    // a kizárt almappa alatti, külön felvett mappa nem marad régi állapotban (#1105)
+    let kulon = kulon_mappak(ut, kizart, befoglalo, &elozo);
     let mut friss = elozo
-        .into_iter()
+        .iter()
         .filter(|mappa| mappa.ut.starts_with(ut) && mappa.ut != ut)
+        .filter(|mappa| !kulon.iter().any(|kulon| mappa.ut.starts_with(kulon)))
+        .cloned()
         .collect::<Vec<_>>();
+    let gyokerek = (gyoker, befoglalo);
+    friss.extend(kulon_ujraolvasas(&kulon, gyokerek, kizart, &elozo, true));
     if let Some(cel) = cel {
         friss.push(cel);
     }
@@ -270,18 +303,14 @@ fn helyi_mappa_ujraolvasas(
 /// A gyökér csak akkor bizonyítja, hogy egy hiányzó mappa valóban törölhető, ha olvasható és nem
 /// üres; ez a PicasaPy `sync_folder` gyökérvizsgálatának szabálya (#1560).
 fn gyoker_bizonyitja_elerhetoseget(gyoker: &Path) -> bool {
-    matches!(
-        std::fs::read_dir(gyoker).and_then(|mut bejegyzesek| {
-            bejegyzesek.next().transpose().map(|elso| elso.is_some())
-        }),
-        Ok(true)
-    )
+    gyoker.is_dir() && !pr_scan::ures_vagy_olvashatatlan(gyoker)
 }
 
 fn reszfa_ujraolvasas(
     ut: &Path,
     gyoker: &Path,
     kizart: &[PathBuf],
+    befoglalo: &[PathBuf],
     elozo: Vec<Mappa>,
 ) -> Vec<Mappa> {
     if !gyoker_bizonyitja_elerhetoseget(gyoker) {
@@ -299,15 +328,12 @@ fn reszfa_ujraolvasas(
         return elozo;
     }
     let mut friss = super::mappak_egyesitese(&elozo, bejaras);
-    // a kizárt almappa alatti, külön felvett mappát a bejárás nem éri el: marad, amíg megvan
-    let kulon = |mappa: &&Mappa| {
-        kizart
-            .iter()
-            .any(|ki| ki.starts_with(ut) && mappa.ut.starts_with(ki))
-            && (mappa.ut.is_dir() || pr_scan::levalasztottnak_latszik(&mappa.ut))
-    };
-    friss.retain(|mappa| !kulon(&mappa));
-    friss.extend(elozo.iter().filter(kulon).cloned());
+    // a kizárt almappa alatti, külön felvett mappát a bejárás nem éri el: külön olvassuk újra,
+    // nem a régi sorát tartjuk meg (#1105)
+    let kulon = kulon_mappak(ut, kizart, befoglalo, &elozo);
+    friss.retain(|mappa| !kulon.iter().any(|kulon| mappa.ut.starts_with(kulon)));
+    let gyokerek = (gyoker, befoglalo);
+    friss.extend(kulon_ujraolvasas(&kulon, gyokerek, kizart, &elozo, false));
     friss.sort_by(|bal, jobb| bal.ut.cmp(&jobb.ut));
     friss.retain(|mappa| !mappa.fotok.is_empty());
     if gyoker_olvashatatlan {
@@ -319,7 +345,11 @@ fn reszfa_ujraolvasas(
 /// A célzott újraolvasások ugyanazt a kizárási listát kapják, mint a teljes bejárás, és a mappát
 /// tartalmazó legközelebbi figyelt gyökeret (PicasaPy `_root_for_folder`; ha egyik sem
 /// tartalmazza, a fő gyökeret) vizsgálják (#942).
-fn ujraolvasas_beallitasai(ut: &Path, gyoker: &Path, gyorstar: &Path) -> (Vec<PathBuf>, PathBuf) {
+fn ujraolvasas_beallitasai(
+    ut: &Path,
+    gyoker: &Path,
+    gyorstar: &Path,
+) -> (Vec<PathBuf>, PathBuf, Vec<PathBuf>) {
     let beallitas = figyelt_gyokerek::indulo_beallitas(gyorstar, gyoker);
     let kizart =
         figyelt_gyokerek::kizart_a_sajat_adatmappaval(&beallitas.kizart_gyokerek, gyorstar)
@@ -338,7 +368,110 @@ fn ujraolvasas_beallitasai(ut: &Path, gyoker: &Path, gyorstar: &Path) -> (Vec<Pa
         .filter(|jelolt| !jelolt.as_os_str().is_empty() && ut.starts_with(jelolt))
         .max_by_key(|jelolt| jelolt.components().count())
         .unwrap_or_else(|| gyoker.to_path_buf());
-    (kizart, tarto)
+    let befoglalo = beallitas
+        .befoglalo_gyokerek
+        .iter()
+        .map(PathBuf::from)
+        .collect();
+    (kizart, tarto, befoglalo)
+}
+
+/// A kizárt almappa alatti, külön felvett mappák a cél alatt: a befoglaló bejegyzések és a már
+/// ismert sorok legfelső ilyen mappái (#1105).
+fn kulon_mappak(
+    ut: &Path,
+    kizart: &[PathBuf],
+    befoglalo: &[PathBuf],
+    elozo: &[Mappa],
+) -> Vec<PathBuf> {
+    let kizart_alatt = |jelolt: &Path| {
+        jelolt.starts_with(ut)
+            && jelolt != ut
+            && !kizart.iter().any(|ki| ki.as_path() == jelolt)
+            && kizart
+                .iter()
+                .any(|ki| ki.starts_with(ut) && jelolt.starts_with(ki))
+    };
+    let mut kulon: Vec<PathBuf> = befoglalo
+        .iter()
+        .filter(|jelolt| kizart_alatt(jelolt))
+        .cloned()
+        .collect();
+    for mappa in elozo.iter().filter(|mappa| kizart_alatt(&mappa.ut)) {
+        let van_os = elozo.iter().any(|masik| {
+            masik.ut != mappa.ut && mappa.ut.starts_with(&masik.ut) && kizart_alatt(&masik.ut)
+        });
+        // a felvett mappa olvasása az almappáit is adja: a törölt almappa nem külön gyökér
+        if !van_os && !kulon.iter().any(|felso| mappa.ut.starts_with(felso)) {
+            kulon.push(mappa.ut.clone());
+        }
+    }
+    kulon.sort_by_key(|jelolt| jelolt.components().count());
+    kulon.dedup();
+    kulon
+}
+
+/// A külön felvett mappák friss tartalma: az új kép megjelenik, a törölt eltűnik, az olvashatatlan
+/// almappa és a nem bizonyíthatóan elérhető gyökér régi sora megmarad. A nem létező mappa a helyi
+/// frissítésnél marad (`megszunt_marad`): a PicasaPy ilyenkor a külön gyökérhez nem nyúl, és a
+/// lecsatolt meghajtó csatolási pontja is eltűnhet. A részfa olvasása a törlést követi, ott
+/// eltűnik (#1105).
+fn kulon_ujraolvasas(
+    kulon: &[PathBuf],
+    (gyoker, befoglalo): (&Path, &[PathBuf]),
+    kizart: &[PathBuf],
+    elozo: &[Mappa],
+    megszunt_marad: bool,
+) -> Vec<Mappa> {
+    let mut friss: Vec<Mappa> = Vec::new();
+    for mappa_ut in kulon {
+        friss.retain(|mappa| !mappa.ut.starts_with(mappa_ut));
+        let regi: Vec<Mappa> = elozo
+            .iter()
+            .filter(|mappa| mappa.ut.starts_with(mappa_ut))
+            .cloned()
+            .collect();
+        let tarto = befoglalo
+            .iter()
+            .map(PathBuf::as_path)
+            .filter(|jelolt| mappa_ut.starts_with(jelolt))
+            .max_by_key(|jelolt| jelolt.components().count())
+            .unwrap_or(gyoker);
+        let marad = if pr_scan::levalasztottnak_latszik(mappa_ut) {
+            true
+        } else if mappa_ut.is_dir() {
+            !gyoker_bizonyitja_elerhetoseget(tarto) || std::fs::read_dir(mappa_ut).is_err()
+        } else {
+            megszunt_marad
+        };
+        if marad {
+            friss.extend(regi);
+            continue;
+        }
+        if !mappa_ut.is_dir() {
+            continue;
+        }
+        let bejaras = pr_scan::fa_beolvas_hibaval_kizarasokkal(mappa_ut, kizart);
+        let talalt: HashSet<PathBuf> = bejaras
+            .mappak
+            .iter()
+            .map(|mappa| mappa.ut.clone())
+            .collect();
+        friss.extend(
+            super::hibas_kepek_megtartasaval(bejaras.mappak, &regi, &bejaras.olvashatatlan_kepek)
+                .into_iter()
+                .filter(|mappa| !mappa.fotok.is_empty()),
+        );
+        friss.extend(regi.into_iter().filter(|mappa| {
+            !talalt.contains(&mappa.ut)
+                && (pr_scan::levalasztottnak_latszik(&mappa.ut)
+                    || bejaras.olvashatatlan_mappak.iter().any(|ismeretlen| {
+                        ismeretlen != mappa_ut && mappa.ut.starts_with(ismeretlen)
+                    }))
+        }));
+    }
+    friss.sort_by(|bal, jobb| bal.ut.cmp(&jobb.ut));
+    friss
 }
 
 /// Ha a már korábban kiürült aktív mappa közben törlődött vagy átneveződött a lemezen,

@@ -87,6 +87,7 @@ pub struct OldalsavModell {
     aktiv_sor: Option<usize>,
     /// Az olvasatlan mappák a megnyitásukig: az összehasonlító alak az eredeti útvonalhoz.
     olvasatlan_mappak: HashMap<String, PathBuf>,
+    elerhetetlen_mappak: HashSet<String>,
     lapos_sorok: Vec<MappaRendezesiSor>,
     /// A látszó gyűjtemények: a definíciók és a mappákban találtak.
     gyujtemenyek: Vec<Gyujtemeny>,
@@ -127,6 +128,7 @@ impl OldalsavModell {
             aktiv_ut: None,
             aktiv_sor: None,
             olvasatlan_mappak: HashMap::new(),
+            elerhetetlen_mappak: HashSet::new(),
             lapos_sorok: Vec::new(),
             gyujtemenyek: Vec::new(),
             definiciok: Vec::new(),
@@ -253,6 +255,9 @@ impl OldalsavModell {
     /// Végrehajt egy menüválasztást. Ismeretlen vagy tiltott tételnél `None`, ekkor
     /// semmi nem változik.
     pub fn valaszt_menu(&mut self, azonosito: &str) -> Option<ValasztasEredmeny> {
+        if let Some(eredmeny) = self.fa_menu(azonosito) {
+            return Some(eredmeny);
+        }
         let tetel = MenuTetel::from_menu_azonosito(azonosito)
             .or_else(|| MenuTetel::from_helyi_azonosito(azonosito))?;
         let (asztal_elerheto, kepek_elerheto) = self.gyorsparancsok_elerhetosege();
@@ -543,6 +548,7 @@ impl OldalsavModell {
                         && self
                             .olvasatlan_mappak
                             .contains_key(&osszehasonlito_alak(&sor.ut)),
+                    elerhetetlen: sor.fajta == "folder" && self.elerhetetlen_e(&sor.ut),
                     ut: SharedString::from(sor.ut.as_str()),
                     melyseg: sor.melyseg,
                     van_gyerek: sor.van_gyerek,
@@ -686,6 +692,8 @@ pub(crate) fn iso_datum_ns(mtime_ns: i128) -> Option<String> {
 mod tesztek {
     use super::*;
 
+    #[path = "oldalsav_elvalasztok_1115_tesztek.rs"]
+    mod elvalasztok_1115;
     #[path = "oldalsav_904_tesztek.rs"]
     mod gyujtemenyek_904;
     #[path = "oldalsav_tobbszoros_ut_tesztek.rs"]

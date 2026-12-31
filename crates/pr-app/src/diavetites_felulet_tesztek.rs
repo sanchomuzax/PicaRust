@@ -268,8 +268,13 @@ fn ctrl_4_es_a_menupontok_elinditjak_es_visszaallitjak_a_teljes_kepernyot() -> R
 
     // Nézet ▸ Diavetítés menüpontból és már meglévő teljes képernyővel indítva a kilépés ablakos
     // állapotot ad (`MainSlideshow.qml` `exitSlideshow`: FullScreen előzmény esetén Windowed).
+    // teljes képernyős könyvtárban nincs menüsor (#1001): a tétel kattintás nélkül választódik
     pad.proba.app.window().set_fullscreen(true);
-    pad.menubol_indit(2, "menuViewSlideshow")?;
+    pad.proba
+        .app
+        .global::<crate::MenuAllapot>()
+        .invoke_valaszt("menuViewSlideshow".into());
+    pad.pumpal_kepeket();
     assert!(pad.dia().get_nyitva());
     pad.billentyu("Esc")?;
     assert!(!pad.dia().get_nyitva());
@@ -760,3 +765,6 @@ fn szerkesztes_utan_az_uj_felirat_latszik_a_dian_724() -> Result<(), String> {
     assert_eq!(piros, 0, "a régi, piros felirat nem látszik");
     Ok(())
 }
+
+#[path = "diavetites_1115_tesztek.rs"]
+mod tdd_1115;

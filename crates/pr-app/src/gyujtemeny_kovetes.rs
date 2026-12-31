@@ -227,6 +227,26 @@ impl super::super::super::Kezelo {
     }
 }
 
+/// A háttérben újraolvasott sorok nem hordoznak besorolást: a már ismert megmarad.
+pub(crate) fn besorolasokkal(
+    regi: &[MappaRendezesiSor],
+    uj: Vec<MappaRendezesiSor>,
+) -> Vec<MappaRendezesiSor> {
+    let ismert: HashMap<&str, &str> = regi
+        .iter()
+        .filter_map(|sor| Some((sor.ut.as_str(), sor.kategoria.as_deref()?)))
+        .collect();
+    uj.into_iter()
+        .map(|sor| MappaRendezesiSor {
+            kategoria: sor
+                .kategoria
+                .clone()
+                .or_else(|| ismert.get(sor.ut.as_str()).map(|&k| k.to_owned())),
+            ..sor
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tesztek {
     use pr_ini::folder_category::HIDDEN_FOLDERS_CATEGORY;

@@ -1,7 +1,9 @@
-// A Poszter készítése (#929): a PicasaPy PosterCreateDialog.qml és CreateResultDialog.qml
-// futtatott, mért elrendezése. A PicasaPy 440 képpontos keretéből a tartalom kilóg, mert ott
-// a tanács nem tördelődik; az eredeti Picasában ilyen nincs, ezért itt a keret 526 képpont
-// széles, és mindent körbefog. A vezérlők mérete és egymáshoz mért helye a PicasaPy szerinti.
+// A Poszter készítése (#929, #1222): a Poszterbeállítások elrendezése az eredeti
+// Picasa 3.9 angol ablakának mért geometriáját követi (172x158 belső terület, 90x20-as
+// legördülők, 13x13-as jelölő, 75x21-es gombok, 9 px gombsor-margó), a magyar
+// címkékhez növelt belső szélességgel (194x190) a 28 px-es címsor alatt, és a
+// PicasaPy Open Sans betűjével és zöld OK gombjával. Az eredményablak a PicasaPy
+// CreateResultDialog.qml elrendezése.
 
 import { Gomb, PicasaGomb } from "parbeszed-elemek.slint";
 
@@ -109,13 +111,13 @@ export global PoszterAllapot {
     }
 }
 
-// Zárt legördülő a PicasaPy rajzával; fókuszban kékesszürke a kerete.
+// Zárt legördülő a PicasaPy rajzával (20 px magas); fókuszban kékesszürke a kerete.
 component PoszterDoboz inherits Rectangle {
     in property <string> szoveg;
     in property <bool> fokuszban;
     callback kattintva();
 
-    height: 21px;
+    height: 20px;
     border-width: 1px;
     border-radius: 2px;
     border-color: root.fokuszban ? #698697 : #a7a7a7;
@@ -126,16 +128,16 @@ component PoszterDoboz inherits Rectangle {
     if root.fokuszban: Rectangle { x: 1px; y: parent.height - 2px; width: parent.width - 2px; height: 1px; background: #ced6da; }
     Text {
         x: 4px;
-        y: (parent.height - self.height) / 2;
+        y: (parent.height - self.height) / 2 + 1px;
         text: root.szoveg;
         font-size: 11px;
         color: #1c1b19;
     }
     // lefelé mutató háromszög, soronként keskenyedve
-    for sor in 4: Rectangle {
-        x: root.width - 14px + sor * 1px;
-        y: 9px + sor * 1px;
-        width: 8px - sor * 2px;
+    for sor in 3: Rectangle {
+        x: root.width - 13px + sor * 1px;
+        y: 8px + sor * 1px;
+        width: 6px - sor * 2px;
         height: 1px;
         background: #555553;
     }
@@ -192,10 +194,28 @@ component PoszterListaKeret inherits Rectangle {
     TouchArea { scroll-event(esemeny) => { accept } }
 }
 
+// Balra igazított felirat a Qt kerekítésével (#610): a Slint a betűk helyét lefelé vágja,
+// a Qt kerekít; a 0,4 képpontos többlet és a +1 px-es függőleges igazítás az Open Sans
+// PicasaPy-rajzához illeszti.
+component PoszterFelirat inherits Text {
+    width: self.preferred-width + 0.4px;
+    height: 17px;
+    horizontal-alignment: center;
+    vertical-alignment: center;
+    font-size: 12px;
+    color: #1c1b19;
+}
+
 component PoszterBeallitas inherits Rectangle {
-    property <length> keret-szel: min(526px, root.width - 32px);
+    property <length> cim-mag: 28px;
+    property <length> belso-szel: 194px;
+    property <length> belso-mag: 190px;
+    property <length> keret-szel: self.belso-szel;
+    property <length> keret-mag: self.cim-mag + self.belso-mag;
     property <length> keret-x: round((root.width - self.keret-szel) / 2 / 1px) * 1px;
-    property <length> keret-y: round((root.height - 246px) / 2 / 1px) * 1px;
+    property <length> keret-y: round((root.height - self.keret-mag) / 2 / 1px) * 1px;
+    property <length> dd-x: self.belso-szel - 100px;
+    property <length> jelolo-x: 41px;
 
     background: #00000012;
     // a kereten kívüli kattintás bezárja a párbeszédet (PicasaPy)
@@ -208,95 +228,125 @@ component PoszterBeallitas inherits Rectangle {
         x: root.keret-x;
         y: root.keret-y;
         width: root.keret-szel;
-        height: 206px;
+        height: root.keret-mag;
         background: #eaeaea;
         border-width: 1px;
         border-color: #cdcdcd;
         border-radius: 2px;
         TouchArea { }
     }
-    // a tartalom a keret bal felső sarkától mérve, a PicasaPy 514 képpontos szélességével
     Rectangle {
         x: root.keret-x;
         y: root.keret-y;
-        width: 520px;
-        height: 280px;
+        width: root.keret-szel;
+        height: root.keret-mag;
 
-        Text { x: 6px; y: 7px; text: "Poszterbeállítások"; font-weight: 700; color: #1c1b19; }
-        Text {
+        // A 28 képpontos címsor a belső terület fölött (tomorit.slint és beallitasok.slint minta).
+        PoszterFelirat {
             x: 6px;
-            y: 36px;
-            text: "Tipp: Ha nem szeretné, hogy a képet a program csonkolja, vágja a papírral azonos méretűre.";
-            color: #1c1b19;
+            y: 7px;
+            text: "Poszterbeállítások";
+            font-weight: 700;
         }
-        Text { x: 6px; y: 67px; text: "Poszterméret:"; color: #1c1b19; }
-        PoszterDoboz {
-            x: 90px;
-            y: 64px;
-            width: 430px;
-            szoveg: PoszterAllapot.nagyitasok[PoszterAllapot.nagyitas-index];
-            fokuszban: PoszterAllapot.fokusz == 0;
-            kattintva => { PoszterAllapot.lista-nyit(1); }
-        }
-        Text { x: 6px; y: 100px; text: "Papírméret:"; color: #1c1b19; }
-        PoszterDoboz {
-            x: 77px;
-            y: 97px;
-            width: 443px;
-            szoveg: [PoszterAllapot.papir-1, PoszterAllapot.papir-2][PoszterAllapot.papir-index];
-            fokuszban: PoszterAllapot.fokusz == 1;
-            kattintva => { PoszterAllapot.lista-nyit(2); }
-        }
+
+        // Belső terület a címsor alatt (194x190: a magyar címkékhez igazítva, a mért margókkal).
         Rectangle {
-            x: 12px;
-            y: 138px;
-            width: 14px;
-            height: 14px;
-            border-width: 1px;
-            border-radius: 2px;
-            border-color: PoszterAllapot.fokusz == 2 ? #698697 : #b8b8b8;
-            background: #ffffff;
-            if PoszterAllapot.fokusz == 2: Rectangle { x: 1px; y: 1px; width: 12px; height: 1px; background: #ededed; }
-            if PoszterAllapot.atfedes: Image {
-                width: 14px;
-                height: 14px;
-                source: @image-url("pipa.svg");
+            x: 0px;
+            y: root.cim-mag;
+            width: root.belso-szel;
+            height: root.belso-mag;
+
+            // Soronként külön Text, hogy a Slint sorköze pontosan kövesse a Qt 17 képpontját.
+            for sor[i] in [
+                "Tipp: Ha nem szeretné, hogy a",
+                "képet a program csonkolja,",
+                "vágja a papírral azonos",
+                "méretűre.",
+            ]: PoszterFelirat {
+                x: 10px;
+                y: 10px + i * 17px;
+                text: sor;
             }
-        }
-        Text { x: 32px; y: 137px; text: "Átfedő mozaikok"; color: #1c1b19; }
-        TouchArea {
-            x: 6px;
-            y: 130px;
-            width: 127px;
-            height: 29px;
-            clicked => {
-                PoszterAllapot.fokusz = 2;
-                PoszterAllapot.atfedes = !PoszterAllapot.atfedes;
+            PoszterFelirat {
+                x: root.dd-x - 5px - self.preferred-width;
+                y: 87px;
+                text: "Poszterméret:";
             }
-        }
-        PicasaGomb {
-            x: 417px;
-            y: 171px;
-            width: 38px;
-            height: 29px;
-            felirat: "OK";
-            zold: true;
-            // a Qt törtszélességű felirata 1 képponttal jobbra ül
-            felirat-eltolas: 1px;
-            kattintva => {
-                PoszterAllapot.fokusz = 3;
-                PoszterAllapot.ok-kerve();
+            PoszterDoboz {
+                x: root.dd-x;
+                y: 84px;
+                width: 90px;
+                szoveg: PoszterAllapot.nagyitasok[PoszterAllapot.nagyitas-index];
+                fokuszban: PoszterAllapot.fokusz == 0;
+                kattintva => { PoszterAllapot.lista-nyit(1); }
             }
-        }
-        PicasaGomb {
-            x: 463px;
-            y: 171px;
-            width: 57px;
-            height: 29px;
-            felirat: "Mégse";
-            kattintva => {
-                PoszterAllapot.fokusz = 4;
-                PoszterAllapot.bezar();
+            PoszterFelirat {
+                x: root.dd-x - 5px - self.preferred-width;
+                y: 112px;
+                text: "Papírméret:";
+            }
+            PoszterDoboz {
+                x: root.dd-x;
+                y: 109px;
+                width: 90px;
+                szoveg: [PoszterAllapot.papir-1, PoszterAllapot.papir-2][PoszterAllapot.papir-index];
+                fokuszban: PoszterAllapot.fokusz == 1;
+                kattintva => { PoszterAllapot.lista-nyit(2); }
+            }
+            Rectangle {
+                x: root.jelolo-x;
+                y: 134px;
+                width: 13px;
+                height: 13px;
+                border-width: 1px;
+                border-radius: 2px;
+                border-color: PoszterAllapot.fokusz == 2 ? #698697 : #b8b8b8;
+                background: #ffffff;
+                Rectangle { x: 1px; y: 1px; width: 11px; height: 1px; background: #ededed; }
+                if PoszterAllapot.atfedes: Image {
+                    width: 13px;
+                    height: 13px;
+                    source: @image-url("pipa.svg");
+                }
+            }
+            jelolo-szoveg := PoszterFelirat {
+                x: root.jelolo-x + 17px;
+                y: 133px;
+                text: "Átfedő mozaikok";
+            }
+            TouchArea {
+                x: root.jelolo-x - 4px;
+                y: 129px;
+                width: 25px + jelolo-szoveg.preferred-width;
+                height: 23px;
+                clicked => {
+                    PoszterAllapot.fokusz = 2;
+                    PoszterAllapot.atfedes = !PoszterAllapot.atfedes;
+                }
+            }
+            PicasaGomb {
+                x: root.belso-szel - 163px;
+                y: 160px;
+                width: 75px;
+                height: 21px;
+                felirat: "OK";
+                zold: true;
+                felirat-eltolas: 1px;
+                kattintva => {
+                    PoszterAllapot.fokusz = 3;
+                    PoszterAllapot.ok-kerve();
+                }
+            }
+            PicasaGomb {
+                x: root.belso-szel - 84px;
+                y: 160px;
+                width: 75px;
+                height: 21px;
+                felirat: "Mégse";
+                kattintva => {
+                    PoszterAllapot.fokusz = 4;
+                    PoszterAllapot.bezar();
+                }
             }
         }
         // nyitott lista mellett a kereten belüli kattintás csak a listát zárja
@@ -304,13 +354,13 @@ component PoszterBeallitas inherits Rectangle {
             x: 0px;
             y: 0px;
             width: root.keret-szel;
-            height: 206px;
+            height: root.keret-mag;
             clicked => { PoszterAllapot.lista = 0; }
         }
         if PoszterAllapot.lista == 1: PoszterListaKeret {
-            x: 90px;
-            y: 85px;
-            width: 430px;
+            x: root.dd-x;
+            y: root.cim-mag + 84px + 20px;
+            width: 90px;
             height: 184px;
             for ertek[sor] in PoszterAllapot.nagyitasok: PoszterListaSor {
                 x: 0px;
@@ -324,9 +374,9 @@ component PoszterBeallitas inherits Rectangle {
         }
         // a papírlista sorai nem modellből jönnek: a feliratok menet közben változhatnak
         if PoszterAllapot.lista == 2: PoszterListaKeret {
-            x: 77px;
-            y: 118px;
-            width: 443px;
+            x: root.dd-x;
+            y: root.cim-mag + 109px + 20px;
+            width: 90px;
             height: 44px;
             PoszterListaSor {
                 x: 0px;
@@ -353,12 +403,15 @@ component PoszterBeallitas inherits Rectangle {
 // Az eredmény ablaka (PicasaPy CreateResultDialog): a hiba, illetve a rácsba
 // 20 másodperc alatt be nem került lapok útvonalai.
 component PoszterEredmeny inherits Rectangle {
-    property <length> keret-mag: 78px + PoszterAllapot.eredmeny-sorok.length * 17px;
+    property <length> keret-mag: min(root.height - 32px, 78px + uzenet.preferred-height);
     property <length> keret-x: round((root.width - 372px) / 2 / 1px) * 1px;
-    property <length> keret-y: round((root.height - 40px - self.keret-mag) / 2 / 1px) * 1px;
+    property <length> keret-y: max(16px, round((root.height - 40px - self.keret-mag) / 2 / 1px) * 1px);
 
     background: #00000012;
-    TouchArea { clicked => { PoszterAllapot.eredmeny-nyitva = false; } }
+    TouchArea {
+        clicked => { PoszterAllapot.eredmeny-nyitva = false; }
+        scroll-event(esemeny) => { accept }
+    }
     Rectangle {
         x: root.keret-x;
         y: root.keret-y;
@@ -369,20 +422,44 @@ component PoszterEredmeny inherits Rectangle {
         border-color: #cdcdcd;
         border-radius: 2px;
         TouchArea { }
-        Text { x: 6px; y: 7px; text: "Létrehozás"; font-weight: 700; color: #1c1b19; }
-        for szoveg[sor] in PoszterAllapot.eredmeny-sorok: Text {
+        Text { x: 6px; y: 6px; text: "Létrehozás"; font-weight: 700; color: #1c1b19; }
+        Rectangle {
             x: 6px;
-            y: 36px + sor * 17px;
-            // a szóköz nélküli útvonal a PicasaPy-ban is kilóg, nem vágódik le
-            width: self.preferred-width;
-            text: szoveg;
-            color: #1c1b19;
+            y: 35px;
+            width: 360px;
+            height: max(0px, parent.height - 73px);
+            clip: true;
+
+            Flickable {
+                width: parent.width;
+                height: parent.height;
+                viewport-width: self.width;
+                viewport-height: max(self.height, uzenet.preferred-height);
+                interactive: self.viewport-height > self.height;
+
+                uzenet := VerticalLayout {
+                    x: 0px;
+                    y: 0px;
+                    width: parent.width;
+                    height: self.preferred-height;
+                    alignment: start;
+                    spacing: 0px;
+
+                    for szoveg in PoszterAllapot.eredmeny-sorok: Text {
+                        width: parent.width;
+                        wrap: word-wrap;
+                        text: szoveg;
+                        color: #1c1b19;
+                    }
+                }
+            }
         }
         Gomb {
             x: 286px;
             y: parent.height - 30px;
             szelesseg: 80px;
             magassag: 24px;
+            szoveg-lejjebb: 1px;
             felirat: "OK";
             kattintva => { PoszterAllapot.eredmeny-nyitva = false; }
         }

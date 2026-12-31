@@ -85,3 +85,23 @@ fn ismeretlen_pmp_oszlop_hianyzo_fajlkent_ter_vissza() -> Result<(), String> {
     assert!(hiba.to_string().contains("imagedata_"));
     Ok(())
 }
+
+/// A PicasaPy `test_pmp_oszlop_tipus_2521.py` utolsó esete: a tábla olvasója
+/// átadja az oszlopnevet, ezért a rossz típusú `lat` a táblán át is hiba.
+#[test]
+fn a_tabla_a_rossz_tipusu_lat_oszlopot_elutasitja_2521() -> Result<(), String> {
+    let mappa = mappa()?;
+    fs::write(
+        mappa.0.join("imagedata_lat.pmp"),
+        oszlop(0x01, &[&7_u32.to_le_bytes()]).map_err(|hiba| hiba.to_string())?,
+    )
+    .map_err(|hiba| hiba.to_string())?;
+
+    let hiba = crate::pmp_table::read_table(&mappa.0, "imagedata")
+        .err()
+        .ok_or_else(|| "a rossz típusú lat oszlop a táblán át nem adott hibát".to_string())?
+        .to_string();
+    assert!(hiba.contains("lat"), "{hiba}");
+    assert!(hiba.contains("0x02"), "{hiba}");
+    Ok(())
+}

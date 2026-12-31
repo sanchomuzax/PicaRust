@@ -3,9 +3,11 @@
 //! (`tests/mentes_760_maradek_picasapy.py`, `referencia/picasapy-mentes-760-maradek/`).
 
 use super::*;
+use crate::felulet_generalt::ProjektAllapot;
 use crate::mentes_masolat::{
     bekot_mentovel, bekot_valasztoval, masolat_mentese, MentesHiba, MentesOrzo, Mento, Valaszto,
 };
+use std::collections::HashMap;
 use std::sync::{mpsc, Arc, Mutex};
 
 /// A haladásjelző PicasaPy-ban mért helye és mérete az 1000x680-as ablakban.
@@ -106,6 +108,256 @@ impl Pad {
         self.utem();
         let _ = self.kep();
     }
+}
+
+/// Az értesítő cellájának eltérése a PicasaPy képétől. A Qt és a Slint élsimítása közti
+/// betűszél-képpont a menüsor próbáiban bevett maszkkal marad ki; a szöveg meglétét a tömör
+/// betűképpontok száma külön védi.
+fn ertesito_kepe(
+    sajat: &image::RgbImage,
+    minta: &image::RgbImage,
+    nev: &str,
+) -> Result<(), String> {
+    use crate::menusor_felulet::tesztek::sajat::elsimitott_betuszel;
+    use std::io::Write as _;
+    const HATTER: [u8; 3] = [226, 226, 226];
+    const CIM_FESTEK: [u8; 3] = [0x1c, 0x1b, 0x19];
+    const TIPP_FESTEK: [u8; 3] = [0x1a, 0x0d, 0xab];
+    let pont = |p: &image::Rgb<u8>| slint::Rgb8Pixel::new(p.0[0], p.0[1], p.0[2]);
+    let mut maszkolt_kep = sajat.clone();
+    let mut maszkolt = 0usize;
+    let mut tomor = [[0usize; 2]; 2];
+    for (x, y) in (21..222).flat_map(|x| (3..43).map(move |y| (x, y))) {
+        let sor = usize::from(y >= 23);
+        let festek = [CIM_FESTEK, TIPP_FESTEK][sor];
+        let (a, b) = (*sajat.get_pixel(x, y), *minta.get_pixel(x, y));
+        for (hely, szin) in [a, b].iter().enumerate() {
+            let kozel = szin.0.iter().zip(festek).all(|(c, f)| c.abs_diff(f) <= 40);
+            tomor[sor][hely] += usize::from(kozel);
+        }
+        let elter = a.0.iter().zip(b.0).any(|(c, d)| c.abs_diff(d) > 64);
+        if elter && elsimitott_betuszel(pont(&a), pont(&b), HATTER, festek) {
+            maszkolt_kep.put_pixel(x, y, b);
+            maszkolt += 1;
+        }
+    }
+    let nyers = crate::kepernyokep::kepek_osszevetese(sajat, minta, 64)?;
+    let elteres = crate::kepernyokep::kepek_osszevetese(&maszkolt_kep, minta, 64)?;
+    std::io::stdout()
+        .write_all(
+            format!(
+                "FELULETHUSEG: kepernyofelvetel-ertesito-{nev} terulet=0,0,247x45 kuszob=64 eltero={}/{} maszkolt_pixel={maszkolt} maszk_nelkul={} tomor={tomor:?}\n",
+                elteres.eltero_pixel, elteres.osszes_pixel, nyers.eltero_pixel
+            )
+            .as_bytes(),
+        )
+        .map_err(|hiba| hiba.to_string())?;
+    let szoveg_jo = tomor
+        .iter()
+        .all(|[mienk, py]| mienk * 2 >= *py && *mienk <= py * 2);
+    if elteres.eltero_arany() > 0.05 || nyers.eltero_arany() > 0.08 || !szoveg_jo {
+        return Err(format!(
+            "a képernyőfelvétel értesítője eltér ({nev}): {}/{}, maszk nélkül {}, tömör {tomor:?}",
+            elteres.eltero_pixel, elteres.osszes_pixel, nyers.eltero_pixel
+        ));
+    }
+    Ok(())
+}
+
+#[test]
+fn kepernyofelvetel_kulso_gyoker_projektkent_latszik_es_kattintassal_megnyilik_1017(
+) -> Result<(), String> {
+    let mut pad = pad("kepernyofelvetel-1017", ROVID_ALBUM, &[])?;
+    let adatok = pad
+        .mappa
+        .parent()
+        .ok_or("nincs próbaadatmappa")?
+        .join(format!(
+            "picarust-1017-feluleti-mentes-{}",
+            std::process::id()
+        ));
+    drop(std::fs::remove_dir_all(&adatok));
+    let gyorstar = adatok.join("gyorstar");
+    let celmappa = adatok.join("Képek").join("Picasa").join("Screen Captures");
+    jo(std::fs::create_dir_all(&gyorstar))?;
+    jo(std::fs::create_dir_all(&celmappa))?;
+    let kizart = celmappa.to_string_lossy().into_owned();
+    let scanlista = pr_scan::scanlist::write_scan_list(&[], std::slice::from_ref(&kizart), &[]);
+    let figyelt = pr_scan::watched::write_watched_folders(&[adatok
+        .join("másik mappa")
+        .to_string_lossy()
+        .into_owned()]);
+    let arc_kizaras = pr_scan::exclude::write_exclude_folders(&[adatok
+        .join("arcok")
+        .to_string_lossy()
+        .into_owned()]);
+    jo(std::fs::write(gyorstar.join("scanlist.txt"), &scanlista))?;
+    jo(std::fs::write(
+        gyorstar.join("watchedfolders.txt"),
+        &figyelt,
+    ))?;
+    jo(std::fs::write(
+        gyorstar.join("frexcludefolders.txt"),
+        &arc_kizaras,
+    ))?;
+    let kep = celmappa.join("Fullscreen capture.jpg");
+    jo(mintakep(7).save(&kep))?;
+    pr_ini::folder_category::set_folder_category(
+        &celmappa,
+        pr_ini::folder_category::PROJECTS_CATEGORY,
+    )
+    .map_err(|hiba| hiba.to_string())?;
+    crate::kepernyofelvetel::gyoker_felvetele(&gyorstar, &celmappa)?;
+    for (nev, vart) in [
+        ("scanlist.txt", &scanlista),
+        ("watchedfolders.txt", &figyelt),
+        ("frexcludefolders.txt", &arc_kizaras),
+    ] {
+        assert_eq!(
+            jo(std::fs::read(gyorstar.join(nev)))?,
+            *vart,
+            "a mentés átírta: {nev}"
+        );
+    }
+    // A tesztfelületnek is meg kell lennie az induló index-adatának, hogy a későbbi
+    // MappaLeirasok eredmény a valós indítási sorrendben frissítse a gyűjteményt.
+    pad.proba
+        .kezelo
+        .oldalsav_kezelo
+        .borrow_mut()
+        .alkalmaz_nezet_adat(&pad.proba.app, Vec::new());
+    pad.proba.kezelo.gyoker = pad.mappa.clone();
+    pad.proba.kezelo.gyorstar = Some(gyorstar.clone());
+    let masik_leirasa = HashMap::from([(pad.mappa.clone(), "Nyaralás".to_owned())]);
+    pad.proba
+        .kezelo
+        .allapot
+        .borrow_mut()
+        .leirasok_beallit(masik_leirasa.clone());
+    pad.proba
+        .kezelo
+        .felulet_ki
+        .send(
+            crate::felulet::racs_felulet::FeluletiEsemeny::MappaUjraolvasas(
+                celmappa.clone(),
+                crate::felulet::racs_felulet::Ujraolvasas::Kepernyofelvetel,
+            ),
+        )
+        .map_err(|hiba| hiba.to_string())?;
+    let cel = szovegkent(&celmappa)?;
+    pad.var("a képernyőfelvétel Projektek sora", |pad| {
+        let projektek = pad
+            .proba
+            .app
+            .global::<ProjektAllapot>()
+            .get_projekt_mappak();
+        (0..projektek.row_count()).any(|sor| {
+            projektek
+                .row_data(sor)
+                .is_some_and(|elem| elem.ut.as_str() == cel)
+        }) && pad
+            .proba
+            .kezelo
+            .allapot
+            .borrow()
+            .mappa_index_ut(&cel)
+            .is_some()
+    })?;
+    assert_eq!(
+        pad.proba.kezelo.allapot.borrow().leirasok(),
+        &masik_leirasa,
+        "a felvétel a többi mappa leírását is lecserélte"
+    );
+    for (nev, vart) in [
+        ("scanlist.txt", &scanlista),
+        ("watchedfolders.txt", &figyelt),
+        ("frexcludefolders.txt", &arc_kizaras),
+    ] {
+        assert_eq!(
+            jo(std::fs::read(gyorstar.join(nev)))?,
+            *vart,
+            "az indexelés átírta: {nev}"
+        );
+    }
+
+    pad.allo_oraval();
+    let referencia_en = crate::kepernyokep::picasapy_referencia_fajl(
+        "picasapy-kepernyofelvetel-1017/ertesito.png",
+    )?;
+    let referencia_en = jo(image::open(referencia_en))?.into_rgb8();
+    let referencia_hu = crate::kepernyokep::picasapy_referencia_fajl(
+        "picasapy-kepernyofelvetel-1017/ertesito-hu.png",
+    )?;
+    let referencia_hu = jo(image::open(referencia_hu))?.into_rgb8();
+    let gyoker_szoveg = szovegkent(&pad.mappa)?;
+    let gyoker_index = pad
+        .proba
+        .kezelo
+        .allapot
+        .borrow()
+        .mappa_index_ut(&gyoker_szoveg)
+        .ok_or("a képtár főmappája hiányzik a próbából")?;
+    for magassag in [675, 680, 685] {
+        pad.proba
+            .kezelo
+            .valassz_mappat(&pad.proba.app, gyoker_index);
+        pad.utem();
+        pad.proba
+            .ablak
+            .set_size(slint::PhysicalSize::new(1000, magassag));
+        let mut kattintas = None;
+        for (nyelv, szoveg, utasitas, referencia) in [
+            ("en", "Screenshot saved", "click to view", &referencia_en),
+            (
+                "hu",
+                "A képernyőfelvétel mentése sikerült",
+                "a megtekintéshez kattintson ide",
+                &referencia_hu,
+            ),
+        ] {
+            pad.proba
+                .app
+                .global::<HibasavAllapot>()
+                .set_mentesi_cellak(slint::ModelRc::new(slint::VecModel::from(vec![
+                    crate::MentesiCella {
+                        azonosito: 17,
+                        szoveg: szoveg.into(),
+                        utasitas: utasitas.into(),
+                        mappa: cel.clone().into(),
+                    },
+                ])));
+            let cel_y = magassag - 144 + 22;
+            assert!(
+                pad.leptet_amig(|pad| pad.bal_szel(cel_y) == Some(0))
+                    .is_some(),
+                "az értesítő nem ért be {nyelv} nyelven, {magassag} px-es ablaknál"
+            );
+            let teljes = pad.kep();
+            let (x, y) = (teljes.width() - 247, teljes.height() - 144);
+            let sajat = image::imageops::crop_imm(&teljes, x, y, 247, 45).to_image();
+            ertesito_kepe(&sajat, referencia, &format!("{nyelv}-{magassag}"))?;
+            // ellenpróba: a tipp szövege nélküli cella nem mehet át
+            let mut tipp_nelkul = sajat.clone();
+            for (x, y) in (21..222).flat_map(|x| (25..42).map(move |y| (x, y))) {
+                tipp_nelkul.put_pixel(x, y, image::Rgb([226, 226, 226]));
+            }
+            assert!(
+                ertesito_kepe(&tipp_nelkul, referencia, "ellenproba").is_err(),
+                "a hiányzó tipp átment a képpróbán"
+            );
+            kattintas = Some((x as f32 + 123.5, y as f32 + 22.5));
+        }
+        let (x, y) = kattintas.ok_or("az értesítő kattintási pontja hiányzik")?;
+        pad.proba.kattint(x, y, &[]);
+        pad.utem();
+        assert_eq!(
+            pad.aktiv_mappa(),
+            Some(cel.clone()),
+            "a kattintás nem nyitotta meg a mappát"
+        );
+    }
+    drop(std::fs::remove_dir_all(adatok));
+    Ok(())
 }
 
 #[test]

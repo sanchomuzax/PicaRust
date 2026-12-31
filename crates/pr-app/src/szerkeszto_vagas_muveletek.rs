@@ -8,6 +8,11 @@ impl Szerkeszto {
     pub(crate) fn atnevezve(&mut self, kep_id: usize, ut: &Path) {
         self.kep_id = Some(kep_id);
         self.foto_ut = Some(ut.to_path_buf());
+        // a következő előnézet is az új úton jegyződik fel: a régi úttal a nagyított kép eltűnne
+        // az átnevezés utáni első szerkesztésnél (#1070)
+        if let Some(eredeti) = self.eredeti.as_mut().filter(|kep| kep.foto.is_some()) {
+            eredeti.foto = Some(ut.to_path_buf());
+        }
     }
 
     /// Új háttér-javaslatkérés sorszáma: a korábbi kérések válaszai ezzel érvénytelenné válnak.

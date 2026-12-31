@@ -127,3 +127,53 @@ pub(crate) fn minta_szin(
     let tar = pr_render::reszeredmeny::Reszeredmenyek::uj(0);
     minta_szin_tarbol(&tar, eredeti, alap_lanc, crop, nx, ny)
 }
+
+#[cfg(test)]
+mod tesztek {
+    use super::*;
+    use image::{Rgb, RgbImage};
+    use std::sync::Arc;
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn a_gyorsitotarbol_vett_pipetta_mintavetel_50ms_alatt_fut_7385_1115() {
+        let kep = Arc::new(RgbImage::from_fn(240, 180, |_x, y| {
+            if y < 100 {
+                Rgb([40, 80, 170])
+            } else {
+                Rgb([180, 70, 50])
+            }
+        }));
+        let eredeti = Elonezet {
+            kep,
+            arany: 0.5,
+            forras_meret: (480, 360),
+            foto: None,
+        };
+        let tar = pr_render::reszeredmeny::Reszeredmenyek::uj(64 * 1024 * 1024);
+        let lanc = "blur=1,0.500000;warmify=1,20.000000;";
+
+        let meleg = minta_szin_tarbol(&tar, &eredeti, lanc, None, 0.5, 0.5);
+        assert!(meleg.is_some());
+        let elotte = tar.szamolt_lepesek();
+
+        let kezdet = Instant::now();
+        let minta = minta_szin_tarbol(&tar, &eredeti, lanc, None, 0.25, 0.75);
+        let eltelt = kezdet.elapsed();
+
+        let vart = minta_szin(&eredeti, lanc, None, 0.25, 0.75);
+        assert_eq!(
+            minta, vart,
+            "a gyorsítótárazott pipetta mintavétel színe térjen meg pontosan"
+        );
+        assert_ne!(
+            minta, meleg,
+            "a két különböző képpont mintavétele ne adja ugyanazt a színt"
+        );
+        assert_eq!(tar.szamolt_lepesek(), elotte, "a meleg tár újraszámolt");
+        assert!(
+            eltelt < Duration::from_millis(50),
+            "a gyorsítótárazott pipetta mintavétel lassú volt: {eltelt:?}"
+        );
+    }
+}
