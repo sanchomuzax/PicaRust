@@ -7,7 +7,7 @@
 //! szűkítést is eldobja, ahogy a PicasaPy `search` útja is, a szűrőgomb
 //! ki- és bekapcsolása viszont megtartja.
 //!
-//! A zöld sáv (`filterResultsBar`) minden szűrt nézet fölött áll:
+//! A zöld sáv (`filterResultsBar`) a szűrt rács fölött áll:
 //! balra a „Vissza az összes megtekintéséhez” gomb, mellette a látható mappák
 //! és képek száma és a méretük. A gomb ugyanazt teszi, mint a keresőmező
 //! törlőgombja.
@@ -66,20 +66,15 @@ impl KeresesKezelo {
 
     /// Mappára szűkítve az összes találat dönt, nem a látható rész.
     pub(super) fn nincs_talalat(&self) -> bool {
-        let allapot = self.allapot.borrow();
-        if self.szukito_mappa.is_some() {
-            allapot.talalat_db() == 0
-        } else {
-            allapot.lathato_db() == 0
-        }
+        self.kiirt_talalat_db() == 0
     }
 
-    /// A felületre kiírt találatszám: mappára szűkítve is az összes találaté.
-    pub(super) fn kiirt_talalat_db(&self, lathato: usize, osszes: usize) -> i32 {
-        let db = if self.szukito_mappa.is_some() {
-            osszes
-        } else {
-            lathato
+    /// A felületre kiírt találatszám: mappára szűkítve is az összes megmutatható találaté.
+    pub(super) fn kiirt_talalat_db(&self) -> i32 {
+        let allapot = self.allapot.borrow();
+        let db = match (&self.szukito_mappa, &self.utolso_talalatok) {
+            (Some(_), Some(talalatok)) => allapot.megmutathato_db(talalatok),
+            _ => allapot.lathato_db(),
         };
         i32::try_from(db).unwrap_or(i32::MAX)
     }
@@ -198,6 +193,34 @@ mod tesztek {
             sav_szoveg(&allapot, &masik),
             "0 mappa / 0 kép látható (0,007 másodperc) 0,0 GB"
         );
+    }
+
+    #[test]
+    fn a_zart_gyujtemeny_talalatait_a_darabszam_sem_arulja_el_1115() {
+        let mappa = |nev: &str| {
+            let ut = PathBuf::from("/kepek").join(nev);
+            crate::munkasok::Mappa {
+                nev: nev.to_owned(),
+                fotok: vec![crate::munkasok::Foto {
+                    ut: ut.join("tenger.png"),
+                    meret: 1,
+                    mtime_ns: 1,
+                }],
+                ut,
+            }
+        };
+        let mut allapot = Allapot::uj(4, Arc::new(Sorban::uj()));
+        allapot.hozzaad(mappa("nyitott"), 1);
+        allapot.hozzaad(mappa("zart"), 1);
+        let utak: HashSet<PathBuf> = allapot.fotok.iter().map(|f| f.ut.clone()).collect();
+        assert_eq!(allapot.megmutathato_db(&utak), 2);
+        allapot.zart_mappak_beallit([PathBuf::from("/kepek/zart")].into());
+        assert_eq!(allapot.megmutathato_db(&utak), 1);
+        allapot.szurd(szukitett(
+            Some(utak.clone()),
+            Some(Path::new("/kepek/nyitott")),
+        ));
+        assert_eq!(allapot.megmutathato_db(&utak), 1, "a szűkítés módosította");
     }
 
     #[test]

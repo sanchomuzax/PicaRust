@@ -187,6 +187,22 @@ impl Allapot {
         self.elrendez();
     }
 
+    /// Nem rejtett, és nincs zárt gyűjteményben: a keresés a darabszámával sem árulhatja el.
+    fn megmutathato(&self, ut: &Path) -> bool {
+        (self.szures.rejtettek_latszanak || !self.szures.rejtettek.contains(ut))
+            && !ut
+                .parent()
+                .is_some_and(|szulo| self.szures.zart.contains(szulo))
+    }
+
+    /// A találatok közül a megmutathatók száma, a rács szűkítésétől függetlenül (#1115).
+    pub(crate) fn megmutathato_db(&self, talalatok: &HashSet<PathBuf>) -> usize {
+        self.fotok
+            .iter()
+            .filter(|foto| talalatok.contains(&foto.ut) && self.megmutathato(&foto.ut))
+            .count()
+    }
+
     /// A rácsban látszó képek száma.
     pub(crate) fn lathato_db(&self) -> usize {
         if self.racs_szurt() {
@@ -216,12 +232,7 @@ impl Allapot {
                         .talalatok
                         .as_ref()
                         .is_none_or(|talalatok| talalatok.contains(&foto.ut))
-                        && (self.szures.rejtettek_latszanak
-                            || !self.szures.rejtettek.contains(&foto.ut))
-                        && !foto
-                            .ut
-                            .parent()
-                            .is_some_and(|szulo| self.szures.zart.contains(szulo))
+                        && self.megmutathato(&foto.ut)
                 })
             }));
             if self.szures.talalatok.is_some() {

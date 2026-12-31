@@ -496,8 +496,7 @@ impl KeresesKezelo {
         }
         self.racson = self.szuro.clone();
         crate::felulet::eszkozok_felulet::kereses_megvalaszolva(app, !self.valaszra_var);
-        let lathato_db = self.allapot.borrow().lathato_db();
-        let talalat_db = self.kiirt_talalat_db(lathato_db, osszes_db);
+        let talalat_db = self.kiirt_talalat_db();
         let jelzes = if self.szuro.keresoszoveg().is_empty() {
             NINCS_KERESES
         } else if talalat_db > 0 {
