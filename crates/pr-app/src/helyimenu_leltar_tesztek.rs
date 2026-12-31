@@ -390,6 +390,8 @@ fn ma_a_kep_megnyitasa_es_a_konyvtarba_visszalepes_tartozik_mukodo_kodhoz() {
             "textMenuPaste",
             "textMenuDelete",
             "textMenuSelectAll",
+            "hierMenuExpandAll",
+            "hierMenuCollapseAll",
             "hierMenuLocateOnDisk",
             "hierMenuRemoveFromPicasa",
             "hierMenuMoveFolder",

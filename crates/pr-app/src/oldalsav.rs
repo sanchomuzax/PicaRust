@@ -253,13 +253,8 @@ impl OldalsavModell {
     /// Végrehajt egy menüválasztást. Ismeretlen vagy tiltott tételnél `None`, ekkor
     /// semmi nem változik.
     pub fn valaszt_menu(&mut self, azonosito: &str) -> Option<ValasztasEredmeny> {
-        // a fanézet helyi menüje (#1001, PicasaPy `expandAll` és `collapseAll`): a kibontott halmaz egyszerre áll be, egyetlen újraépítés mellett, tárolt érték nélkül
-        if matches!(azonosito, "hierMenuExpandAll" | "hierMenuCollapseAll") {
-            self.volt_ag_muvelet = true; self.kibontott = match (azonosito, self.kimenet()) {
-                ("hierMenuExpandAll", MappalistaKimenet::Fa { fa, .. }) => mappafa::expandable_paths(&fa),
-                _ => BTreeSet::new(),
-            };
-            self.ujraepit(); return Some(ValasztasEredmeny { felfedendo_ut: None, tarolt_valtozasok: Vec::new() });
+        if let Some(eredmeny) = self.fa_menu(azonosito) {
+            return Some(eredmeny);
         }
         let tetel = MenuTetel::from_menu_azonosito(azonosito)
             .or_else(|| MenuTetel::from_helyi_azonosito(azonosito))?;

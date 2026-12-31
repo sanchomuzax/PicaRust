@@ -109,7 +109,10 @@ pub(super) fn gepeles_vagy_leptetes(
     // kézi lapozás a nézőben mindig megállítja a léptetés futását, akkor is, ha a cím nem
     // változik, például az első képen nyomott Bal nyíl esetén (PicasaPy `previous()`);
     // magát a lapozást a felület végzi
-    if !ctrl && !shift && !alt && app.get_nezo_nyitva()
+    if !ctrl
+        && !shift
+        && !alt
+        && app.get_nezo_nyitva()
         && (karakter == char::from(slint::platform::Key::LeftArrow)
             || karakter == char::from(slint::platform::Key::RightArrow))
     {
@@ -179,7 +182,11 @@ fn leptetest_indit(app: &AppWindow) {
             return;
         };
         let vart = LEPTO.with(|lepto| {
-            lepto.borrow().as_ref().map(|(_, cim)| cim.clone()).unwrap_or_default()
+            lepto
+                .borrow()
+                .as_ref()
+                .map(|(_, cim)| cim.clone())
+                .unwrap_or_default()
         });
         if !app.get_nezo_nyitva() || app.get_nezo_cim().as_str() != vart {
             LEPTO.with(|lepto| *lepto.borrow_mut() = None);
@@ -197,7 +204,9 @@ fn leptetest_indit(app: &AppWindow) {
             LEPTO.with(|lepto| *lepto.borrow_mut() = None);
         } else {
             LEPTO.with(|lepto| {
-                if let Some((_, tarolt)) = lepto.borrow_mut().as_mut() { *tarolt = cim; }
+                if let Some((_, tarolt)) = lepto.borrow_mut().as_mut() {
+                    *tarolt = cim;
+                }
             });
         }
     });
