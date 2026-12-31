@@ -267,7 +267,7 @@ fn a_tiltas_es_a_pipa_a_program_allapotat_koveti() -> Result<(), String> {
     vart_elo.extend(szavak_halmaza(concat!(
         "select-all select-starred menuEditInvertSelection menuFileExit menuFileImportFrom menuViewSlideshow ",
         "menuViewTimeline menuFolderSlideshow menuFileAddFolder ",
-        "menuToolsFolderManager menuToolsAdjustTimestamp menuToolsDedup menuToolsDedupManager menuToolsSearchRed menuToolsSearchOrange ",
+        "menuToolsFolderManager menuToolsScreensaver menuToolsAdjustTimestamp menuToolsDedup menuToolsDedupManager menuToolsSearchRed menuToolsSearchOrange ",
         "menuToolsSearchYellow menuToolsSearchGreen menuToolsSearchBlue ",
         "menuToolsSearchPurple menuToolsSearchBlack menuToolsOptions menuToolsImportFromPicasa ",
         "menuViewHidden menuViewProperties menuPictureProperties ",
@@ -303,6 +303,8 @@ fn a_tiltas_es_a_pipa_a_program_allapotat_koveti() -> Result<(), String> {
     // a Mappakezelő két belépési pontja a Nézőben szürke, mint a PicasaPy-ban
     vart_elo.remove("menuFileAddFolder");
     vart_elo.remove("menuToolsFolderManager");
+    // a Képernyővédő tétele nézőben szürke, mint a PicasaPy-ban (#996)
+    vart_elo.remove("menuToolsScreensaver");
     vart_elo.insert("menuViewLibraryView".to_string());
     // a Nézőben a mutatott kép kereshető a lemezen és menthető másolatba
     vart_elo.extend(["menuFileLocate", "menuFileSaveAs", "menuFileSaveCopy"].map(String::from));

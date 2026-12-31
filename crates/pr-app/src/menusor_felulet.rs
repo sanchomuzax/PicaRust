@@ -132,6 +132,7 @@ pub enum Parancs {
     AlbumHozzaadas(String),
     /// A kép helyi menüje album-nézetben: kivétel a nyitott albumból (#990).
     AlbumbolKivetel,
+    Kepernyovedo, // Eszközök > Képernyővédő konfigurálása… (#996); nézőben szürke
 }
 
 /// A menüpont parancsa; amelyik mögött nincs funkció, annak nincs.
@@ -231,6 +232,7 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
         | "contextMenuProperties"
         | "viewerMenuProperties" => Some(Parancs::Tulajdonsagok(azonosito.starts_with("viewer"))),
         "menuToolsOptions" => Some(Parancs::Beallitasok),
+        "menuToolsScreensaver" => Some(Parancs::Kepernyovedo),
         "menuCreateWallpaper" => Some(Parancs::Hatterkep),
         "menuCreatePoster" => Some(Parancs::Poszter),
         crate::idorend_felulet::MENUPONT => Some(Parancs::Idorend),
@@ -351,7 +353,7 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
         Parancs::Atnevezes | Parancs::Exportalas | Parancs::Poszter => {
             !allapot.diavetites_fut && (allapot.nezo_nyitva || allapot.van_kijeloles)
         }
-        Parancs::Mappakezelo => !allapot.nezo_nyitva,
+        Parancs::Mappakezelo | Parancs::Kepernyovedo => !allapot.nezo_nyitva,
         Parancs::Tulajdonsagok(_)
         | Parancs::IdobelyegBeallitas(_)
         | Parancs::DuplikatumKezeles
@@ -506,6 +508,7 @@ pub(crate) fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
         Parancs::UgrasAKonyvtarElejere => app.invoke_konyvtar_szele(false),
         Parancs::UgrasAzUtolsoMappahoz => app.invoke_konyvtar_szele(true),
         Parancs::Mappakezelo => app.invoke_mappakezelo_kerve(),
+        Parancs::Kepernyovedo => crate::felulet::kepernyovedo_felulet::nyitas(app),
         Parancs::Tulajdonsagok(kapcsol) => crate::tulajdonsag_felulet::parancs(app, kapcsol),
         Parancs::IdobelyegBeallitas(panel_kepe) => {
             app.global::<crate::IdobelyegAllapot>()

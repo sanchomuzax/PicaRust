@@ -676,6 +676,7 @@ fn a_kilepes_a_konyvtarba_visszalepes_es_a_mappanezet_tetelei_tartoznak_mukodo_k
         "menuCreateWallpaper",
         "menuCreatePoster",
         "menuToolsFolderManager",
+        "menuToolsScreensaver",
         "menuToolsAdjustTimestamp",
         "menuToolsDedup",
         "menuToolsDedupManager",

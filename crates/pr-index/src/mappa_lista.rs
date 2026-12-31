@@ -226,6 +226,26 @@ pub(crate) fn rejtett_besorolas(dokumentum: &IniDocument) -> bool {
 }
 
 impl Index {
+    /// Csak olvasásra nyitja a meglevő indexet, 5 másodperces várakozással (#996).
+    pub fn megnyit_olvasasra(fajl: &Path) -> Result<Self, Hiba> {
+        let flags =
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX;
+        let kapcsolat =
+            Connection::open_with_flags(fajl, flags).map_err(|h| Hiba::Megnyitas(h.to_string()))?;
+        kapcsolat
+            .busy_timeout(std::time::Duration::from_secs(5))
+            .map_err(|h| Hiba::Megnyitas(h.to_string()))?;
+        let verzio: i64 = kapcsolat
+            .query_row("PRAGMA user_version", [], |sor| sor.get(0))
+            .map_err(|h| Hiba::Megnyitas(h.to_string()))?;
+        if verzio != crate::SHEMA_VERZIO {
+            return Err(Hiba::Megnyitas(format!(
+                "az index sémaverziója {verzio}, az elvárt {}",
+                crate::SHEMA_VERZIO
+            )));
+        }
+        crate::index_letrehozasa(kapcsolat, fajl, Vec::new())
+    }
     /// A `.picasa.ini` kézi mappadátuma ISO napként (a PicasaPy `read_folder_date_override`-ja).
     pub fn ini_mappadatum(dokumentum: &IniDocument) -> Option<String> {
         datum_feluliras(dokumentum)

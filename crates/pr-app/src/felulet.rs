@@ -35,6 +35,8 @@ use kereses_felulet::KeresesKezelo;
 pub(crate) mod albumtagsag_felulet;
 #[path = "allapotsor.rs"]
 mod allapotsor;
+#[path = "kepernyovedo_felulet.rs"]
+pub(crate) mod kepernyovedo_felulet;
 pub(crate) use allapotsor::talca_info;
 #[path = "athelyezes_felulet.rs"]
 pub(crate) mod athelyezes_felulet;
@@ -71,12 +73,10 @@ pub(crate) mod idobelyeg_felulet;
 #[path = "nezo_felulet.rs"]
 mod nezo_felulet;
 pub(crate) use futtatas::futtat;
-
 /// Az indításkori 1000-230 képpontos rácshoz; az első ütem a valódi szélességre igazít.
 const KEZDO_OSZLOP: usize = 4;
 const MAX_MAPPANKENTI_UTEM: usize = 32;
 const MAX_KEPENKENTI_UTEM: usize = 256;
-
 /// Amit az ablak időzítője tart a kezében.
 pub(crate) struct Kezelo {
     pub(crate) allapot: Rc<RefCell<Allapot>>,
@@ -192,6 +192,7 @@ impl Kezelo {
         let kereses = KeresesKezelo::uj(app, Rc::clone(&allapot), Rc::clone(&modell));
         let leiras_iro = munkasok::LeirasIro::indit(eredmeny_ki.clone());
         let iro = oldalsav_kezelo.borrow().iro.clone();
+        kepernyovedo_felulet::bekot(app, gyoker.clone(), gyorstar.clone(), iro.clone());
         albumtagsag_felulet::bekot(app, Rc::clone(&allapot), felulet_ki.clone(), iro);
         let importalas = importalas_felulet::ImportalasKezelo::uj(
             app,
