@@ -69,8 +69,10 @@ export component AlbumokSzakasz inherits Rectangle {
         && !root.talalati-sor-lathato && root.albumok.length == 0;
     // a sorok legfeljebb ennyi helyet foglalnak, a többi album görgethető
     in property <length> max-lista-magassag;
-    // az üres lista súgója: a széles hasábon egy, különben két sor (4 és 6 képpont ráhagyással)
-    out property <length> uj-album-magassag: !root.csukva && !KeresoAllapot.aktiv
+    // az üres lista súgója: a széles hasábon egy, különben két sor (4 és 6 képpont ráhagyással).
+    // Csak a szöveges keresés rejti el (PicasaPy `searchActive`): a csillagos, arcos,
+    // videós és másodpéldány-szűrő, meg a mezőben maradt szöveg nem keresés (#971).
+    out property <length> uj-album-magassag: !root.csukva && !KeresoAllapot.szoveges-kereses
         && !root.van-sajat-album ? min(sugo-meret.preferred-width > root.width - 25px
             ? 40px : 25px, root.max-lista-magassag) : 0px;
     property <string> sugo: "Képeket idehúzva új albumot hozhat létre.";
