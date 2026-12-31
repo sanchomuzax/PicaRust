@@ -128,6 +128,7 @@ impl KeresesKezelo {
             utolso_talalatok: None,
         }
     }
+
     /// A program keresője: a keresés a bal hasáb albumlistáját is szűri.
     pub(super) fn uj_oldalsavval(
         app: &AppWindow,
@@ -190,6 +191,7 @@ impl KeresesKezelo {
         app.global::<KeresoAllapot>().set_mezo_elhagyva(false);
         self.ervenyesit(app);
     }
+
     /// A `kilepes` úgy, hogy a rács a szűrés előtti helyére sem ugrik vissza: a hívó görget.
     pub(super) fn kilepes_gorgetes_nelkul(&mut self, app: &AppWindow) {
         if self.kilepes(app) {
@@ -466,22 +468,15 @@ impl KeresesKezelo {
         }
         let teljes = utak.is_none();
         let osszes_db = utak.as_ref().map_or(0, HashSet::len);
-        if teljes {
-            self.szukito_mappa = None;
-            self.utolso_talalatok = None;
-        } else {
-            self.utolso_talalatok = utak.clone();
-        }
-        let utak = szukites::szukitett(utak, self.szukito_mappa.as_deref());
+        let utak = self.talalatokat_szukit(utak);
         // a PicasaPy a modell újratöltése után a sáv közepén álló képet követi (#718)
         let uj_nezet = {
             let mut allapot = self.allapot.borrow_mut();
             allapot.szoveges_kereses_beallit(szoveges && !teljes);
             let regi_hely = allapot.nezo_rejtett_hely();
             allapot.szurd(utak);
-            if !teljes {
-                allapot.talalat_db_beallit(osszes_db);
-            } // szűkítve is az összes (#1115)
+            // szűkítve is az összes találat száma él (#1115)
+            allapot.talalat_db_beallit(osszes_db);
             allapot.nezo_helyet_jegyez();
             allapot.nezo_eltolt_horgonyra_valt(regi_hely)
         };
@@ -509,11 +504,7 @@ impl KeresesKezelo {
         let felulet = app.global::<KeresoAllapot>();
         felulet.set_jelzes(jelzes);
         felulet.set_szoveges_kereses(szoveges && !teljes);
-        let talalat_db = self
-            .szukito_mappa
-            .as_ref()
-            .map_or(lathato_db, |_| osszes_db);
-        felulet.set_talalat_db(i32::try_from(talalat_db).unwrap_or(i32::MAX));
+        felulet.set_talalat_db(self.kiirt_talalat_db(lathato_db, osszes_db));
         felulet.set_sav_lathato(!teljes);
         felulet.set_sav_szoveg(szukites::sav_szoveg(&self.allapot.borrow(), &ora).into());
         felulet.set_talalat_kifejezes(self.szuro.keresoszoveg().trim().into());

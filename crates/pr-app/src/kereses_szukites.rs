@@ -2,14 +2,14 @@
 //!
 //! A PicasaPy `selectFolderKeepSearch` útja: keresés közben a bal hasáb mappájára
 //! kattintva a keresőszöveg és a szűrő megmarad, a rács viszont csak a választott
-//! mappa találatait mutatja. A hasáb továbbra is minden mappát, amelyben találat van mutat,
-//! így át lehet kattintani egy másik mappába is. Új gépelés vagy törlés a
+//! mappa találatait mutatja. A hasáb továbbra is minden mappát mutat, így
+//! át lehet kattintani egy másik mappába is. Új gépelés vagy törlés a
 //! szűkítést is eldobja, ahogy a PicasaPy `search` útja is, a szűrőgomb
 //! ki- és bekapcsolása viszont megtartja.
 //!
 //! A zöld sáv (`filterResultsBar`) minden szűrt nézet fölött áll:
 //! balra a „Vissza az összes megtekintéséhez” gomb, mellette a látható mappák
-//! és képek száma a méretük. A gomb ugyanazt teszi, mint a keresőmező
+//! és képek száma és a méretük. A gomb ugyanazt teszi, mint a keresőmező
 //! törlőgombja.
 
 use std::collections::HashSet;
@@ -21,7 +21,7 @@ use crate::racsmodell::Allapot;
 use crate::AppWindow;
 
 impl KeresesKezelo {
-    /// A választott mappára szűkítés aktív keresés közben: a találatok a mappára szűkül,
+    /// A választott mappára szűkítés aktív keresés közben: a találatok a mappára szűkülnek,
     /// a keresőszöveg marad. A válaszra váró keresésnél a szűkítés a válasz
     /// megérkezésekor lép életbe.
     pub(crate) fn mappaval_szukit(&mut self, app: &AppWindow, mappa: PathBuf) {
@@ -35,6 +35,28 @@ impl KeresesKezelo {
             self.racsot_szur(app, Some(utak));
             app.set_gorgetes(0.0);
         }
+    }
+
+    /// Az új találatok feljegyzése és szűkítése; `None` a teljes képtár, ott a szűkítés is megszűnik.
+    pub(super) fn talalatokat_szukit(
+        &mut self,
+        utak: Option<HashSet<PathBuf>>,
+    ) -> Option<HashSet<PathBuf>> {
+        if utak.is_none() {
+            self.szukito_mappa = None;
+        }
+        self.utolso_talalatok = utak.clone();
+        szukitett(utak, self.szukito_mappa.as_deref())
+    }
+
+    /// A felületre kiírt találatszám: mappára szűkítve is az összes találaté.
+    pub(super) fn kiirt_talalat_db(&self, lathato: usize, osszes: usize) -> i32 {
+        let db = if self.szukito_mappa.is_some() {
+            osszes
+        } else {
+            lathato
+        };
+        i32::try_from(db).unwrap_or(i32::MAX)
     }
 
     /// A szűkítés és a régi találatok eldobása új szövegnél és kilépésnél. A
