@@ -6,6 +6,10 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.170.0] - 2027-01-01
+
+- A főmenü frissítése megtartja a megnyitott mappa bélyegképeit, a függő elrejtés pedig ütemezetten újrapróbálkozik. (#1083).
+
 ## [0.169.0] - 2026-12-31
 
 - Az alsó sáv nagyítója bekapcsolva a rács képein húzva a kurzor alatti részletet teljes felbontásban mutatja, a kép megnyitása nélkül, ahogy a PicasaPy. (#1015)
