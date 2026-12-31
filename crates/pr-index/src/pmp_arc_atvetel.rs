@@ -4,7 +4,8 @@
 //! Csak az ismeretlenként jelölt (`ffffffffffffffff`) arc kerül ide: az nem személy és nem
 //! `.picasa.ini`-beli mellőzés, hanem `unnamed` állapotú, `picasa` forrású sor.
 
-use std::path::Path;
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
 
 use rusqlite::{params, OptionalExtension, Transaction, TransactionBehavior};
 
@@ -44,12 +45,16 @@ fn keppont_rect(rect: &str, szelesseg: f64, magassag: f64) -> Option<[f64; 4]> {
     ])
 }
 
-fn detektalt_rectek(tx: &Transaction<'_>, kep_id: i64) -> Result<Vec<[f64; 4]>, rusqlite::Error> {
+fn tarolt_rectek(
+    tx: &Transaction<'_>,
+    kep_id: i64,
+    forras: &str,
+) -> Result<Vec<[f64; 4]>, rusqlite::Error> {
     let mut lekerdezes = tx.prepare(
         "SELECT rect_left, rect_top, rect_right, rect_bottom FROM face
-         WHERE photo_id = ?1 AND source = 'detector'",
+         WHERE photo_id = ?1 AND source = ?2 ORDER BY rowid",
     )?;
-    let sorok = lekerdezes.query_map([kep_id], |sor| {
+    let sorok = lekerdezes.query_map(params![kep_id, forras], |sor| {
         Ok([sor.get(0)?, sor.get(1)?, sor.get(2)?, sor.get(3)?])
     })?;
     sorok.collect()
@@ -70,7 +75,7 @@ fn kep_arcait_csereli(
     let (Some(szelesseg @ 1..), Some(magassag @ 1..)) = meret else {
         return Ok(0);
     };
-    let detektalt = detektalt_rectek(tx, kep_id)?;
+    let detektalt = tarolt_rectek(tx, kep_id, "detector")?;
     let uj_rectek = arcok
         .iter()
         .filter(|arc| ismeretlen(arc))
@@ -101,6 +106,16 @@ fn kep_arcait_csereli(
 /// A db3 ismeretlen arcai az index `face` táblájába; a beszúrt sorok számát adja. Ha egyik rekordon
 /// sincs ilyen arc, az indexet meg sem nyitja. Az indexben nem szereplő kép kimarad.
 pub fn nevtelen_arcok_atvetele(rekordok: &[PhotoRecord], index_fajl: &Path) -> Result<u64, Hiba> {
+    nevtelen_arcok_atvetele_kepekkel(rekordok, index_fajl, &mut HashSet::new())
+}
+
+/// Mint a [`nevtelen_arcok_atvetele`], és az `irt_kepek` halmazba teszi azoknak a képeknek az
+/// útját, amelyek új arcot kaptak; a változatlanul újra beírt arc nem számít (#1206).
+pub fn nevtelen_arcok_atvetele_kepekkel(
+    rekordok: &[PhotoRecord],
+    index_fajl: &Path,
+    irt_kepek: &mut HashSet<PathBuf>,
+) -> Result<u64, Hiba> {
     if !rekordok
         .iter()
         .any(|rekord| rekord.faces.iter().any(ismeretlen))
@@ -113,6 +128,7 @@ pub fn nevtelen_arcok_atvetele(rekordok: &[PhotoRecord], index_fajl: &Path) -> R
         .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(lekerdezesi_hiba)?;
     let mut beszurt = 0;
+    let mut irtak = Vec::new();
     for rekord in rekordok {
         let kep = tx
             .query_row(
@@ -125,10 +141,15 @@ pub fn nevtelen_arcok_atvetele(rekordok: &[PhotoRecord], index_fajl: &Path) -> R
         let Some((kep_id, meret)) = kep else {
             continue;
         };
-        beszurt +=
-            kep_arcait_csereli(&tx, kep_id, meret, &rekord.faces).map_err(lekerdezesi_hiba)?;
+        let elotte = tarolt_rectek(&tx, kep_id, "picasa").map_err(lekerdezesi_hiba)?;
+        let db = kep_arcait_csereli(&tx, kep_id, meret, &rekord.faces).map_err(lekerdezesi_hiba)?;
+        beszurt += db;
+        if db > 0 && tarolt_rectek(&tx, kep_id, "picasa").map_err(lekerdezesi_hiba)? != elotte {
+            irtak.push(PathBuf::from(&rekord.local_path));
+        }
     }
     tx.commit().map_err(lekerdezesi_hiba)?;
+    irt_kepek.extend(irtak);
     Ok(beszurt)
 }
 

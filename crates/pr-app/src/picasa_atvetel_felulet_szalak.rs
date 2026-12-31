@@ -267,7 +267,7 @@ pub(super) fn picasa_adatimport_futtatasa(
     // A névjegyzék figyelmeztetése és a jelszó mappánként, azonnal megy tovább: egy későbbi
     // lépés hibája így nem nyeli el őket.
     let mut eredmeny = AdatImportEredmeny::default();
-    // a képek útja, amelyekhez a `.picasa.ini`-be írtunk (#1206)
+    // a képek útja, amelyekhez adatot írtunk (#1206)
     let mut irt_kepek: HashSet<PathBuf> = HashSet::new();
     let mut rekordok = Vec::new();
     for (megadott, mappa) in parok {
@@ -297,16 +297,22 @@ pub(super) fn picasa_adatimport_futtatasa(
         }
     }
     let _index_sor = crate::index_sor::sorra_var(index_fajl);
-    let nevtelen = pr_index::pmp_arc_atvetel::nevtelen_arcok_atvetele(&rekordok, index_fajl)
-        .map_err(|hiba| hiba.to_string())?;
-    let video = pr_index::pmp_atvetel::videodatumok_atvetele(&rekordok, index_fajl);
-    // a csak az indexbe írt adat is a képhez tartozik (#1206)
-    let kepek =
-        irt_kepek.len() + indexbe_irt_kepek(&rekordok, &irt_kepek, nevtelen, video.videodatum);
+    // a csak az indexbe írt adat is a képhez tartozik, minden kép egyszer számít (#1206)
+    pr_index::pmp_arc_atvetel::nevtelen_arcok_atvetele_kepekkel(
+        &rekordok,
+        index_fajl,
+        &mut irt_kepek,
+    )
+    .map_err(|hiba| hiba.to_string())?;
+    let video = pr_index::pmp_atvetel::videodatumok_atvetele_kepekkel(
+        &rekordok,
+        index_fajl,
+        &mut irt_kepek,
+    );
     osszead_szamlalot(&mut eredmeny.videodatum, video.videodatum)?;
     osszead_szamlalot(&mut eredmeny.videodatum_hiba, video.videodatum_hiba)?;
     // csak ép adatbázis után: a hibás átvétel semmit nem módosít (#1206)
-    atad(AdatImportReszlet::Kepek(kepek));
+    atad(AdatImportReszlet::Kepek(irt_kepek.len()));
     atad(AdatImportReszlet::FigyeltMappak(figyelt_mappak));
     Ok(Some(eredmeny))
 }
@@ -322,35 +328,6 @@ fn osszead_szamlalot(cel: &mut usize, ertek: u64) -> Result<(), String> {
 /// A felismert adatmappa a `db3` almappájával, ha az adatbázis abban van (#1206).
 fn db3_utvonal(ut: &str) -> String {
     db3_mappa(Path::new(ut)).to_string_lossy().into_owned()
-}
-
-/// Hány képhez csak az indexbe írtunk adatot: névtelen arcot vagy a videó dátumát (#1206).
-/// Az `irt_kepek` már a `.picasa.ini`-be is kapott adatot, ezért itt nem számoljuk újra.
-fn indexbe_irt_kepek(
-    rekordok: &[pr_index::pmp_importer::PhotoRecord],
-    irt_kepek: &HashSet<PathBuf>,
-    nevtelen_arcok: u64,
-    videodatumok: u64,
-) -> usize {
-    let mut utak: HashSet<&str> = HashSet::new();
-    for rekord in rekordok {
-        let nevtelen = nevtelen_arcok > 0
-            && rekord.faces.iter().any(|arc| {
-                arc.contact_id
-                    .as_deref()
-                    .is_some_and(|id| id.eq_ignore_ascii_case("ffffffffffffffff"))
-            });
-        // a videó dátumának feltétele a motor feltétele (#1206)
-        let video = videodatumok > 0
-            && rekord.entry_kind != 2
-            && rekord.creation_filetime != rekord.modified_filetime
-            && rekord.creation_filetime != 0;
-        if (nevtelen || video) && !irt_kepek.contains(Path::new(&rekord.local_path)) {
-            utak.insert(&rekord.local_path);
-        }
-    }
-    let irt = usize::try_from(nevtelen_arcok.saturating_add(videodatumok)).unwrap_or(usize::MAX);
-    utak.len().min(irt)
 }
 
 /// Van-e Picasa-adatbázis a mappában (`thumbindex.db`, kis- és nagybetűtől függetlenül).
@@ -689,6 +666,9 @@ mod tesztek_1206 {
             .map_err(|hiba| hiba.to_string())?;
         futtat(&kepek)?.ok_or_else(|| "a harmadik futás nem adott eredményt".to_string())?;
         assert_eq!(*kepek.borrow(), [1, 0, 2]);
+        // változatlan adatnál a névtelen arc újraírása nem új adat
+        futtat(&kepek)?.ok_or_else(|| "a negyedik futás nem adott eredményt".to_string())?;
+        assert_eq!(*kepek.borrow(), [1, 0, 2, 0]);
         Ok(())
     }
 }

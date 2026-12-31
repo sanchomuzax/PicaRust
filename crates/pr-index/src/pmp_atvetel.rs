@@ -125,12 +125,23 @@ fn videodatumokat_beir_kulccsal(
     tetelek: &[(PathBuf, String)],
     kulcs: impl Fn(&Path) -> PathBuf,
 ) -> Result<u64, Hiba> {
+    videodatumokat_beir_kepekkel(kapcsolat, tetelek, kulcs, &mut HashSet::new())
+}
+
+/// A dátumok beírása; az `irt_kepek` halmazba a ténylegesen módosított képek útja kerül (#1206).
+fn videodatumokat_beir_kepekkel(
+    kapcsolat: &mut Connection,
+    tetelek: &[(PathBuf, String)],
+    kulcs: impl Fn(&Path) -> PathBuf,
+    irt_kepek: &mut HashSet<PathBuf>,
+) -> Result<u64, Hiba> {
     // a fájlrendszeri és hálózati lekérdezés az írási tranzakció előtt fut le, nem a zár alatt
     let mappak = mappak_megfeleltetese(kapcsolat, tetelek, kulcs)?;
     let tx = kapcsolat
         .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(crate::lekerdezesi_hiba)?;
     let mut beirt = 0_u64;
+    let mut irtak = Vec::new();
     for (kep, datum) in tetelek {
         let Some(tarolt_mappa) = mappak.get(tetel_mappaja(kep)) else {
             continue;
@@ -148,8 +159,12 @@ fn videodatumokat_beir_kulccsal(
             )
             .map_err(crate::lekerdezesi_hiba)?;
         beirt = beirt.saturating_add(u64::try_from(db).unwrap_or(0));
+        if db > 0 {
+            irtak.push(kep.clone());
+        }
     }
     tx.commit().map_err(crate::lekerdezesi_hiba)?;
+    irt_kepek.extend(irtak);
     Ok(beirt)
 }
 
@@ -217,6 +232,16 @@ fn mappak_megfeleltetese<'a>(
 /// a `videodatum_hiba` számolja, hogy az ini-átvétel ne vesszen el miatta. Ha nincs átveendő
 /// dátum, az indexet meg sem nyitja.
 pub fn videodatumok_atvetele(rekordok: &[PhotoRecord], index_fajl: &Path) -> VideodatumJelentes {
+    videodatumok_atvetele_kepekkel(rekordok, index_fajl, &mut HashSet::new())
+}
+
+/// Mint a [`videodatumok_atvetele`], és az `irt_kepek` halmazba teszi a módosított videók
+/// útját (#1206).
+pub fn videodatumok_atvetele_kepekkel(
+    rekordok: &[PhotoRecord],
+    index_fajl: &Path,
+    irt_kepek: &mut HashSet<PathBuf>,
+) -> VideodatumJelentes {
     let tetelek: Vec<(PathBuf, String)> = rekordok
         .iter()
         .filter_map(|rekord| Some((PathBuf::from(&rekord.local_path), atveendo_datum(rekord)?)))
@@ -224,8 +249,9 @@ pub fn videodatumok_atvetele(rekordok: &[PhotoRecord], index_fajl: &Path) -> Vid
     if tetelek.is_empty() {
         return VideodatumJelentes::default();
     }
-    let eredmeny =
-        crate::Index::megnyit(index_fajl).and_then(|mut index| index.videodatumokat_beir(&tetelek));
+    let eredmeny = crate::Index::megnyit(index_fajl).and_then(|mut index| {
+        videodatumokat_beir_kepekkel(&mut index.kapcsolat, &tetelek, path_key, irt_kepek)
+    });
     match eredmeny {
         Ok(db) => VideodatumJelentes {
             videodatum: db,
