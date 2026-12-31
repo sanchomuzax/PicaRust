@@ -14,6 +14,7 @@ use crate::kepalairas_mentes::{egy_sorban, FeliratIro, Keres, Mentve};
 use crate::mappalista_nezet::TaroltErtek;
 use crate::munkasok::Eredmeny;
 use crate::racsmodell::Allapot;
+use crate::szerkeszto_munkas::MentesKapu;
 use crate::{naplo, AppWindow, HibasavAllapot, KepalairasAllapot};
 
 struct Vezerlo {
@@ -125,9 +126,13 @@ pub(super) fn bekot(
     allapot: &Rc<RefCell<Allapot>>,
     ki: &Sender<Eredmeny>,
     beallitas_iro: Option<Rc<BeallitasIro>>,
+    kapu: Option<MentesKapu>,
 ) {
     // a saját átnevezés utáni feliratátvitel ugyanennek az írónak a sorában fut (#922)
-    let iro = Rc::new(FeliratIro::indit(ki.clone()));
+    let iro = Rc::new(FeliratIro::indit_kapuval(
+        ki.clone(),
+        kapu.unwrap_or_default(),
+    ));
     allapot
         .borrow_mut()
         .felirat_iro_beallit(Rc::downgrade(&iro));

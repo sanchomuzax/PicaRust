@@ -163,6 +163,23 @@ pub(super) fn csempe_muvelet(
             szerkeszto.lancot_fuz("grain2=1;", "grain2");
             true
         }
+        // a Ctrl+Shift+B a nézőben fülváltás nélkül hat, ismételve sem kerül rá kétszer:
+        // ha a lánc utolsó tagja már fekete-fehér, nem fűz újat (#944)
+        "menu-bw" => {
+            let utolso_bw = szerkeszto
+                .lanc()
+                .split(';')
+                .rev()
+                .find(|resz| !resz.trim().is_empty())
+                .and_then(|resz| resz.split_once('='))
+                .is_some_and(|(kulcs, _)| kulcs.trim().eq_ignore_ascii_case("bw"));
+            if utolso_bw {
+                false
+            } else {
+                szerkeszto.lancot_fuz("bw=1;", "bw");
+                true
+            }
+        }
         "undo" => szerkeszto.visszavonas(),
         "redo" => szerkeszto.ujra(),
         _ => false,

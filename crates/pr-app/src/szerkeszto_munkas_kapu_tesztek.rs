@@ -138,3 +138,65 @@ fn a_mozgatas_mogott_varakozo_mentest_a_kilepes_is_megvarja() -> Proba {
     ));
     Ok(())
 }
+
+#[test]
+fn a_tobb_kepet_iro_jog_egyszerre_kapja_meg_minden_utat() -> Proba {
+    let kapu = MentesKapu::default();
+    let (regi, uj, kep) = utak();
+    let masik = Path::new("c").join("ket.jpg");
+    let mut orzo = kapu.zar(&regi);
+    let (ki, be) = mpsc::channel();
+    let (szalu_kapu, utak) = (kapu.clone(), [masik.clone(), kep.clone()]);
+    std::thread::spawn(move || {
+        let jog = szalu_kapu.iras_kezd_tobb(&utak, 0);
+        let _ = ki.send(jog.utak().to_vec());
+    });
+    assert!(kapu.teszt_varakozokra(1, Duration::from_secs(5)));
+    // a várakozó a nem zárolt képét sem foglalja le: annak a mappája mozgatható
+    let (zarva_ki, zarva) = mpsc::channel();
+    let szalu_kapu = kapu.clone();
+    std::thread::spawn(move || {
+        drop(szalu_kapu.zar(Path::new("c")));
+        let _ = zarva_ki.send(());
+    });
+    zarva.recv_timeout(Duration::from_secs(5))?;
+    orzo.sikerult(&uj);
+    drop(orzo);
+    let kapott = be.recv_timeout(Duration::from_secs(5))?;
+    assert_eq!(kapott, [masik, uj.join("egy.jpg")]);
+    Ok(())
+}
+
+#[test]
+fn a_hatarido_vege_elott_nyilt_kapu_utan_ujra_indul_a_hatarido() -> Proba {
+    let alap = crate::kepernyokep::racs_tesztek::TesztMappa::uj("1135-hatarido")?;
+    let regi = alap.0.join("regi");
+    fs::create_dir_all(&regi)?;
+    let (ki, _be) = mpsc::channel();
+    let munkas = SzerkesztoMunkas::indit(ki);
+    let (enged, feloldas) = mpsc::channel();
+    let (elert_ki, elert) = mpsc::channel();
+    munkas.teszt_mentes_kaput_beallit(feloldas, elert_ki);
+    let orzo = munkas.kapu().zar(&regi);
+    let foto = Foto {
+        ut: regi.join("egy.jpg"),
+        meret: 1,
+        mtime_ns: 0,
+    };
+    assert!(munkas.mentes(0, &foto, 1, "sepia=1;".to_owned(), None));
+    // a kapu 700 ms-nál nyit, a mentés 1300 ms-nál fejeződik be: az 1000 ms-os határidő a
+    // nyitástól újraindul
+    let segito = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(700));
+        drop(orzo);
+        std::thread::sleep(Duration::from_millis(600));
+        let elerte = elert.try_recv().is_ok();
+        enged.send(()).is_ok() && elerte
+    });
+    assert_eq!(
+        munkas.varj_kilepeskor(Duration::from_millis(1000)),
+        Some(true)
+    );
+    assert!(segito.join().map_err(|_| "a segédszál összeomlott")?);
+    Ok(())
+}

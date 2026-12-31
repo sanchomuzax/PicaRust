@@ -215,6 +215,7 @@ fn inditasi_hiba_utan_a_kovetkezo_keres_indul() -> Eredmeny {
     let ures: Vec<u8> = Vec::new();
     assert!(munkas.iras_a_sorban(Box::new(move || {
         assert!(!ures.is_empty(), "próbához kért összeomlás");
+        Vec::new()
     })));
     kerve(&proba, "menuEditCopyEffects");
     proba.kezelo.allapot.borrow_mut().kijeloles_frissit(&[2]);
