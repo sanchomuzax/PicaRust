@@ -1,0 +1,12 @@
+osszes-visszavonas.png 334,282,332x116
+undoAllEditsMessageLabel 340,317,320x34 text='Ezzel a művelettel eltávolít minden módosítást, amelyet az ÖSSZES kijelölt képre alkalmazott. Folytatja?' focus=False
+undoAllEditsYesButton 440,363,165x29 text='Szerkesztések eltávolítása' focus=True
+undoAllEditsNoButton 613,363,47x29 text='Nem' focus=False
+egy-kep.png 334,282,332x116
+undoAllEditsMessageLabel 340,317,320x34 text='Ezzel a művelettel eltávolít minden módosítást, amelyet eddig az aktuális képre alkalmazott. Folytatja?' focus=False
+undoAllEditsYesButton 440,363,165x29 text='Szerkesztések eltávolítása' focus=True
+undoAllEditsNoButton 613,363,47x29 text='Nem' focus=False
+vorosszem.png 334,240,332x201
+undoAllEditsMessageLabel 340,274,320x119 text='Ezzel a művelettel eltávolít minden módosítást, amelyet az ÖSSZES kijelölt képre alkalmazott. Folytatja?\n\nA(z) kep.jpg képen vörösszemjavítások történtek.\nHa eltávolít minden szerkesztést, a vörösszemjavításokat később nem lehet újra alkalmazni. \nBiztos, hogy végleg eltávolítja a javításokat?' focus=False
+undoAllEditsYesButton 440,406,165x29 text='Szerkesztések eltávolítása' focus=True
+undoAllEditsNoButton 613,406,47x29 text='Nem' focus=False

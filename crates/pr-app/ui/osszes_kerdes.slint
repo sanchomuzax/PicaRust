@@ -1,0 +1,83 @@
+// Az Összes szerkesztés visszavonása kérdése (#1000): a PicasaPy `undoAllEditsDialog` párja. A
+// méretek a PicasaPy offscreen képéről mértek (referencia/picasapy-osszes-visszavonas-1000).
+import { PicasaGomb } from "parbeszed-elemek.slint";
+import { ZoldGomb } from "figyelmezteto.slint";
+
+export component OsszesKerdes inherits Rectangle {
+    in property <string> cim;
+    // a PicasaPy tördelése szerinti sorok
+    in property <[string]> sorok;
+    // -1 és 0 az eltávolítás, 1 a Nem
+    in property <int> fokusz;
+    callback valasz(bool);
+
+    background: #00000066;
+    // modális: a kattintás és a görgetés nem jut a háttérhez
+    TouchArea { scroll-event(esemeny) => { accept } }
+
+    lap := Rectangle {
+        x: round((root.width - self.width) / 2 / 1px) * 1px;
+        y: round((root.height - self.height) / 2 / 1px) * 1px;
+        width: 332px;
+        height: uzenet.preferred-height + 82px;
+        // a Qt a fél képpontra eső ablak feliratait egy képponttal feljebb rajzolja
+        property <length> fel: mod(floor((root.height - self.height) / 1px), 2) == 1 ? 1px : 0px;
+        background: #eaeaea;
+        border-width: 1px;
+        border-color: #cdcdcd;
+        border-radius: 2px;
+
+        TouchArea { }
+        Text {
+            x: 6px;
+            y: 7px - lap.fel;
+            height: 17px;
+            vertical-alignment: center;
+            text: root.cim;
+            font-weight: 700;
+            color: #1c1b19;
+        }
+        uzenet := VerticalLayout {
+            x: 6px;
+            y: 36px - lap.fel;
+            width: 320px;
+            height: self.preferred-height;
+            // soronként külön: a Qt 17 képpontos sorközét a Slint tördelése nem adja
+            for sor in root.sorok: Text {
+                width: 320px;
+                height: max(17px, self.preferred-height);
+                vertical-alignment: center;
+                wrap: word-wrap;
+                text: sor;
+                color: #1c1b19;
+            }
+        }
+        ZoldGomb {
+            x: 106px;
+            y: lap.height - 35px;
+            width: 165px;
+            height: 29px;
+            felirat: "Szerkesztések eltávolítása";
+            felirat-eltolas: 1px;
+            kattintva => { root.valasz(true); }
+        }
+        PicasaGomb {
+            x: 279px;
+            y: lap.height - 35px;
+            width: 47px;
+            height: 29px;
+            felirat: "Nem";
+            kattintva => { root.valasz(false); }
+        }
+        // a billentyűvel elért Nem kerete; a nyitáskor kijelölt zöld gombon a PicasaPy sem rajzol
+        if root.fokusz == 1: Rectangle {
+            x: 279px;
+            y: lap.height - 35px;
+            width: 47px;
+            height: 29px;
+            border-width: 1px;
+            border-radius: 2.5px;
+            border-color: #698697;
+        }
+    }
+}

@@ -481,8 +481,11 @@ fn kesobbi_mappa_hibaja_reszleges_eredmenyt_ad() -> Eredmeny {
     assert!(ini(&elso).contains("textactive=0"));
     let (elso, masodik, utak) = keszit("visszavonas", "[a.jpg]\nfilters=bw=1;\n".into())?;
     let korabbi = vec![
-        (utak[0].clone(), [Some("sepia=1;".into()), None]),
-        (utak[1].clone(), Default::default()),
+        (
+            utak[0].clone(),
+            vec![("filters", Some("sepia=1;".into())), ("crop", None)],
+        ),
+        (utak[1].clone(), Vec::new()),
     ];
     let kesz = visszavonas(&korabbi, &AtomicBool::new(false), &|_, _, _, _| {});
     reszleges(&kesz, &utak);
