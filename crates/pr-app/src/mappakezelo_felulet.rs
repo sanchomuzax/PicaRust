@@ -430,14 +430,21 @@ impl Kezelo {
             let utana = eredmeny.as_ref().ok().map(|adat| {
                 (
                     adat.elutasitasok.clone(),
+                    adat.kihagyottak.clone(),
                     adat.scanlista.excluded.clone(),
                     korabban_kizart,
                 )
             });
             let _ = kuldo.send(Uzenet::Mentes(eredmeny));
-            if let Some((elutasitasok, kizart, korabban_kizart)) = utana {
-                let mappak =
-                    ujakat_beolvas(&kerelmek, &elutasitasok, &gyoker, &kizart, &korabban_kizart);
+            if let Some((elutasitasok, kihagyottak, kizart, korabban_kizart)) = utana {
+                let mappak = ujakat_beolvas(
+                    &kerelmek,
+                    &elutasitasok,
+                    &kihagyottak,
+                    &gyoker,
+                    &kizart,
+                    &korabban_kizart,
+                );
                 if !mappak.is_empty() {
                     let _ = kuldo.send(Uzenet::Beolvasva(mappak));
                 }

@@ -528,6 +528,8 @@ impl Kezelo {
                 self.album_adat_erkezett(app, lista, None, false)
             }
             Eredmeny::OlvasatlanMappak(mappak) => self.olvasatlan_mappak_erkeztek(app, mappak),
+            Eredmeny::ElerhetetlenMappak(mappak) => self.elerhetetlen_mappak_erkeztek(app, &mappak),
+            Eredmeny::FigyeltRendezes(rendezes) => self.figyelt_rendezes(app, rendezes),
             Eredmeny::RejtettMappak(Ok(adatok)) => {
                 rejtett_kepek_felulet::adatok_erkeztek(self, app, adatok);
             }
