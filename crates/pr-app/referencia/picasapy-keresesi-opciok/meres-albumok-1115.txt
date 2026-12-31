@@ -1,0 +1,6 @@
+indulas: searchActive=False resultCount=0 header='Albumok (4)' searchRowVis=False recentVis=True starredVis=True tengerVis=None masikVis=None
+kereses_tenger: searchActive=True resultCount=2 header='Albumok (2)' searchRowVis=True recentVis=False starredVis=False tengerVis=None masikVis=None
+searchRowGeo x=0 y=86 w=240 h=22
+searchRowHoverRGB=(123, 122, 121)
+searchRowClick_searchActive=True_album=''
+kereses_masik_0_foto: searchActive=True resultCount=1 header='Albumok (2)' searchRowVis=True recentVis=False starredVis=False tengerVis=None masikVis=None

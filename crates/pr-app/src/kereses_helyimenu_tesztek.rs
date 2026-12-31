@@ -29,7 +29,7 @@ fn sor(sorok: &Sorok, felirat: &str) -> Option<(f32, f32)> {
 }
 
 impl Proba {
-    fn menusorokat_figyel(&self) -> Sorok {
+    pub(in super::super) fn menusorokat_figyel(&self) -> Sorok {
         let sorok = Sorok::default();
         let jegyzet = Rc::clone(&sorok);
         self.app.global::<MenuAllapot>().on_megjelent(
@@ -44,7 +44,7 @@ impl Proba {
     }
 
     /// Jobb kattintás, a menü kirajzolása és a kijelölést feldolgozó időzítőütem.
-    fn jobb_kattint(&mut self, (x, y): (f32, f32)) {
+    pub(in super::super) fn jobb_kattint(&mut self, (x, y): (f32, f32)) {
         rajz(&self.ablak);
         let position = LogicalPosition::new(x, y);
         let button = PointerEventButton::Right;

@@ -42,7 +42,7 @@ export component AppWindow inherits Window {
     forward-focus: billentyuk;
 
     in property <[Sor]> sorok;
-    in property <[AlbumElem]> albumok;
+    in property <[AlbumElem]> albumok; in property <[AlbumElem]> talalati-albumok; out property <[AlbumElem]> hasab-albumok: KeresoAllapot.szoveges-kereses ? root.talalati-albumok : root.albumok;
     in property <string> aktiv-album: "";
     in property <bool> albumok-csukva: false;
     in property <[MappaElem]> mappak;
@@ -152,7 +152,7 @@ export component AppWindow inherits Window {
     out property <length> picasa-bezaras-gomb-x: picasa-dialog.adat-bezaras-gomb-x;
     out property <length> picasa-bezaras-gomb-y: picasa-dialog.adat-bezaras-gomb-y;
     in property <int> kijelolt-db: 0;
-    in-out property <length> oldalsav-gorgetes <=> oldalsav.gorgetes; in-out property <length> albumlista-gorgetes <=> oldalsav.albumlista-gorgetes; out property <length> albumlista-magassag: oldalsav.albumlista-magassag; out property <length> uj-album-magassag: oldalsav.uj-album-magassag;
+    in-out property <length> oldalsav-gorgetes <=> oldalsav.gorgetes; in-out property <length> albumlista-gorgetes <=> oldalsav.albumlista-gorgetes; out property <length> albumlista-magassag: oldalsav.albumlista-magassag; out property <length> uj-album-magassag: oldalsav.uj-album-magassag; out property <length> albumsorok-kezdete: oldalsav.albumsorok-kezdete;
     out property <length> oldalsav-magassag: oldalsav.lista-magassag;
     out property <length> mappafejlec-y: MenuAllapot.magassag + 35px + oldalsav.mappak-teteje;
     // A PicasaPy törtszélességgel mér. A 16-szoros méretű rejtett másolat a Slint egész
@@ -452,7 +452,7 @@ export component AppWindow inherits Window {
             y: MenuAllapot.magassag + 35px;
             width: root.oldalsav-latszo-szel;
             height: parent.height - 105px - MenuAllapot.magassag - 35px;
-            albumok: root.albumok;
+            albumok: root.hasab-albumok;
             aktiv-album: root.aktiv-album;
             albumok-csukva: root.albumok-csukva;
             mappak: root.mappak;

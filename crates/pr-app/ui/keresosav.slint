@@ -25,6 +25,10 @@ export global KeresoAllapot {
     in property <image> arc-ikon;
     in property <image> video-ikon;
     in property <image> nagyito-ikon;
+    in property <bool> szoveges-kereses: false;
+    in property <int> talalat-db: 0;
+    // a lefuttatott keresés vágott szava (PicasaPy `searchQuery`), a mező szövege helyett
+    in property <string> talalat-kifejezes;
     // van mit törölni: az Esc ilyenkor a teljes rácsot adja vissza
     out property <bool> aktiv: self.szoveg != "" || self.csillag-aktiv || self.arc-aktiv
         || self.video-aktiv || self.dupe-aktiv;
