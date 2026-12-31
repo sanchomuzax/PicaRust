@@ -420,5 +420,72 @@ fn a_sorbol_vett_nezoeffekt_eltunt_kepre_elmarad() -> Eredmeny {
     Ok(())
 }
 
+#[test]
+fn a_futo_torles_alatti_masodik_delete_hatastalan() -> Eredmeny {
+    let (lassu, indult, enged_ki) = lassu_lomtar();
+    let (mut k, forras, masik, _torles, valasz) = sor_proba(Some(lassu), None)?;
+    // a Delete és a másik képre kért F2 sorba áll a mozgatás alatt
+    billentyu(&k, Key::Delete);
+    kijelolt(&mut k, &masik.join("z.jpg"))?;
+    billentyu(&k, Key::F2);
+    utem(&mut k);
+    torles_indul(&mut k, &valasz, 1)?;
+    indult.recv_timeout(Duration::from_secs(5))?;
+    // a sorból indított törlés fut, közben a második Delete hatástalan
+    kijelolt(&mut k, &masik.join("z.jpg"))?;
+    billentyu(&k, Key::Delete);
+    utem(&mut k);
+    assert_eq!(sor_hossz(&k), 1, "csak az átnevezés vár");
+    enged_ki.send(())?;
+    // a sor halad: a következő kérés, az átnevezés elindul
+    lap_var(&mut k, AthelyezesLap::Atnevezes)?;
+    assert!(sor_ures(&k), "a sor kiürült");
+    assert_eq!(
+        k.p.kezelo.athelyezes.atnevezendo_eredeti_utak,
+        [masik.join("z.jpg")],
+        "az átnevezés a rögzített képre indul"
+    );
+    assert!(!forras.join("a.jpg").exists(), "az első Delete törölt");
+    assert!(masik.join("z.jpg").is_file(), "a második Delete hatástalan");
+    Ok(())
+}
+
+#[test]
+fn a_celmappa_sorban_allo_torlese_a_bevitt_mappat_nem_viszi_a_lomtarba() -> Eredmeny {
+    let mut k = Kornyezet::uj()?;
+    let (forras, masik) = (k.mappa("Nyári képek"), k.mappa("Cél mappa"));
+    let _torles = torlest_bekot(&k, None);
+    kijelolt(&mut k, &forras.join("a.jpg"))?;
+    // a Nyári képek a Cél mappába megy, közben a Cél mappa törlése áll sorba: a
+    // megerősítés a bevitt mappa nélküli tartalomra szólt
+    let valasz = blokkolo_athelyezes(&mut k, &forras, Some(masik.clone()), None)?;
+    mozgatas_szakasz(&k);
+    let kuka = k.gyoker.parent().ok_or("nincs szülő")?.join("kuka-1056");
+    use crate::mappa_muveletek::MappaEsemeny as M;
+    kuld(
+        &k,
+        FeluletiEsemeny::Mappa(M::Torles(masik.clone(), Some(kuka.clone()))),
+    )?;
+    billentyu(&k, Key::F2);
+    utem(&mut k);
+    assert_eq!(sor_hossz(&k), 2, "mappatörlés és átnevezés vár");
+    valasz.send(())?;
+    // a mappatörlés elmarad, a sor a következő kéréssel, az átnevezéssel halad
+    lap_var(&mut k, AthelyezesLap::Atnevezes)?;
+    assert!(sor_ures(&k), "a sor kiürült");
+    let uj = masik.join("Nyári képek");
+    assert!(uj.join("a.jpg").is_file(), "a bevitt mappa ép marad");
+    assert!(
+        masik.join("z.jpg").is_file(),
+        "a célmappa sem kerül a lomtárba"
+    );
+    assert!(!kuka.join("Cél mappa").exists(), "a kuka üres");
+    assert_eq!(
+        hibasav(&mut k),
+        "A sorban álló kérés elmaradt, mert a mappa közben megváltozott."
+    );
+    Ok(())
+}
+
 #[path = "athelyezes_felulet_mappa_mentes_1135_tesztek.rs"]
 mod mentes_1135;
