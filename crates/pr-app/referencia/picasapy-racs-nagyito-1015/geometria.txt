@@ -1,0 +1,9 @@
+ki trayLoupeButton 566.0,596.0,25.0x19.0
+ki trayLoupeIcon 568.0,597.0,23.0x16.0
+be trayLoupeButton 566.0,596.0,25.0x19.0
+be trayLoupeIcon 568.0,597.0,23.0x16.0
+cella 180.0x162.0 kurzor 542,306
+lencse trayLoupeButton 566.0,596.0,25.0x19.0
+lencse trayLoupeIcon 568.0,597.0,23.0x16.0
+lencse feedLoupeRing 490.5,254.5,103.0x103.0
+lencse feedLoupeImage 509.5,273.5,65.0x65.0
