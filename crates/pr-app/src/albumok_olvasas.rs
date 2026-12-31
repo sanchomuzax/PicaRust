@@ -114,6 +114,10 @@ impl AlbumForras {
         Self::belso_uj(gyorstar, None)
     }
 
+    pub(crate) fn index_ut(&self) -> &Path {
+        &self.index_ut
+    }
+
     pub(crate) fn uj_gyokerrel(gyorstar: &Path, gyoker: &Path) -> Self {
         Self::belso_uj(gyorstar, Some(gyoker.to_path_buf()))
     }

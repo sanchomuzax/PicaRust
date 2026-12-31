@@ -15,12 +15,17 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 #[path = "munkasok_arc.rs"]
 mod arc_kereso;
+#[path = "munkasok_egyesites.rs"]
+mod egyesites;
+use egyesites::{hibas_kepek_megtartasaval, mappak_egyesitese};
 #[path = "munkasok_dia.rs"]
 mod dia;
 #[path = "munkasok_egyszeri.rs"]
 pub(crate) mod egyszeri;
 #[path = "munkasok_figyelt_gyokerek.rs"]
 pub(crate) mod figyelt_gyokerek;
+#[path = "munkasok_gyoker_kovetes.rs"]
+pub(crate) mod gyoker_kovetes;
 #[path = "kepterulet.rs"]
 pub(crate) mod kepterulet;
 #[path = "kereso_szal.rs"]
@@ -53,6 +58,7 @@ use allapot::{allapot_adatok, allapot_adatok_indexbol};
 pub(crate) mod leiras;
 pub(crate) use leiras::LeirasIro;
 use leiras::{albumfrissites_kuldese, mappa_leirasok_olvas};
+pub(crate) use leiras::{elerhetetlen_mappak, ElerhetetlenFigyelo};
 use pr_faces::arcnaplo;
 use pr_index::mappa_rendezes::MappaRendezesiSor;
 use pr_scan::{Bejaras, Valtozasok};
@@ -238,6 +244,10 @@ pub enum Eredmeny {
     OlvasottraAllitva(Result<bool, String>),
     /// A sikeres indexfrissítés után olvasatlan mappák listája.
     OlvasatlanMappak(HashSet<PathBuf>),
+    /// A most nem elérhető mappák (#1021).
+    ElerhetetlenMappak(HashSet<PathBuf>),
+    /// Az átnevezett figyelt mappa rendezése (#1021).
+    FigyeltRendezes(gyoker_kovetes::FigyeltRendezes),
     /// A keresés válasza: a rácsban látszó képek útvonalai, `None` a teljes képtár.
     Kereses {
         sorszam: u64,
@@ -328,6 +338,7 @@ pub fn indit_indulo_beolvasas_csak_gyokerrel(
 ) {
     let beallitas_ki = ki.clone();
     indit_indulo_beolvasassal(ki, move || {
+        let gyoker = gyoker_kovetes::indulo_gyoker(&gyorstar, gyoker, csak_gyoker, &beallitas_ki);
         let beallitas = figyelt_gyokerek::indulo_beallitas(&gyorstar, &gyoker);
         let beallitas = if csak_gyoker {
             figyelt_gyokerek::csak_a_gyokerre(beallitas, &gyoker)
@@ -343,6 +354,7 @@ pub fn indit_indulo_beolvasas_csak_gyokerrel(
 
         let kizart = figyelt_gyokerek::kizart_a_sajat_adatmappaval(&kizart, &gyorstar);
         let mappak = figyelt_gyokerek::fa_beolvas_figyelt_gyokerekkel(&gyoker, &jeloltek, &kizart);
+        let mappak = leiras::indexbol_kiegeszitve(mappak, &gyorstar, &jeloltek, &kizart);
         naplo(&format!(
             "beolvasas: {} mappa, {} kep",
             mappak.len(),
@@ -358,9 +370,13 @@ pub fn indit_indulo_beolvasas_csak_gyokerrel(
         let _ = beallitas_ki.send(Eredmeny::Csillagok {
             kepek: csillagos_kepek,
         });
-        let _ = beallitas_ki.send(mappa_leirasok_olvas(&mappak));
+        let _ = beallitas_ki.send(mappa_leirasok_olvas(
+            &mappak,
+            Some(&gyorstar.join(INDEX_FAJL)),
+        ));
         let _ = beallitas_ki.send(Eredmeny::AlbumAdat(albumlista, Some(albumok)));
         let _ = beallitas_ki.send(Eredmeny::NezetAdat { rendezesi_sorok });
+        let _ = beallitas_ki.send(Eredmeny::ElerhetetlenMappak(elerhetetlen_mappak(&mappak)));
 
         let arc_kesz_kulcsok = arcnaplo_beolvas(&arcnaplo_ut);
         Ok(InduloAdat {
@@ -402,68 +418,6 @@ where
 pub use crate::belyeg_szerkesztes::indit_belyegkep_szalak;
 
 const MAPPAFIGYELO_UTEM: Duration = Duration::from_secs(1);
-
-/// A megtalált mappákat kiegészíti az olvashatatlan adatú képeik előző rekordjával, mint a
-/// PicasaPy fotótakarítása; az előzőleg nem látott hibás kép nem jelenik meg (#316).
-fn hibas_kepek_megtartasaval(
-    mappak: Vec<Mappa>,
-    elozo: &[Mappa],
-    hibas_kepek: &[PathBuf],
-) -> Vec<Mappa> {
-    if hibas_kepek.is_empty() {
-        return mappak;
-    }
-    let hibas: HashSet<&Path> = hibas_kepek.iter().map(PathBuf::as_path).collect();
-    let mut potlando: HashMap<&Path, Vec<Foto>> = HashMap::new();
-    for foto in elozo.iter().flat_map(|mappa| &mappa.fotok) {
-        if let Some(szulo) = foto
-            .ut
-            .parent()
-            .filter(|_| hibas.contains(foto.ut.as_path()))
-        {
-            potlando.entry(szulo).or_default().push(foto.clone());
-        }
-    }
-    mappak
-        .into_iter()
-        .map(|mappa| {
-            let Some(regiek) = potlando.remove(mappa.ut.as_path()) else {
-                return mappa;
-            };
-            let mut fotok = mappa.fotok;
-            fotok.extend(regiek);
-            fotok.sort_by(|a, b| a.ut.cmp(&b.ut));
-            // a pótlás után is a tárolt kézi sorrend áll (#935)
-            pr_scan::kezi_sorrend(&mappa.ut, &mut fotok);
-            Mappa { fotok, ..mappa }
-        })
-        .collect()
-}
-
-/// A bejárásból kimaradt korábbi mappák közül az előző képtár-részlettel egészíti ki azokat,
-/// amelyek nem olvasható részfában vannak, vagy most leválasztottnak látszanak, mint a PicasaPy
-/// takarítása; a megtalált mappák hibás képeit a [`hibas_kepek_megtartasaval`] pótolja (#316).
-pub(super) fn mappak_egyesitese(elozo: &[Mappa], bejaras: Bejaras) -> Vec<Mappa> {
-    let mut mappak = hibas_kepek_megtartasaval(bejaras.mappak, elozo, &bejaras.olvashatatlan_kepek);
-    let megtartott = {
-        let talalt: HashSet<&Path> = mappak.iter().map(|mappa| mappa.ut.as_path()).collect();
-        elozo
-            .iter()
-            .filter(|regi| !talalt.contains(regi.ut.as_path()))
-            .filter(|regi| {
-                let ismeretlen_reszfa = bejaras
-                    .olvashatatlan_mappak
-                    .iter()
-                    .any(|ismeretlen| regi.ut.starts_with(ismeretlen));
-                ismeretlen_reszfa || pr_scan::levalasztottnak_latszik(&regi.ut)
-            })
-            .cloned()
-            .collect::<Vec<_>>()
-    };
-    mappak.extend(megtartott);
-    mappak.sort_by(|a, b| a.ut.cmp(&b.ut));
-    mappak
-}
 
 /// Egy watcher-pollt futtat; üres változásnál nem küld eredményt.
 fn mappafigyelo_lepes(
@@ -626,6 +580,7 @@ fn indit_mappafigyelot(
     mut albumok: Option<AlbumForras>,
 ) -> Arc<OlvasasJelzo> {
     let mut emlek = egyszeri::FigyeloEmlek::uj(ismert);
+    let mut elerhetetlen = ElerhetetlenFigyelo::uj();
     indit_figyeloszalat_jelzovel(move |jelzo| {
         // a zár a lépés végéig él: mappaáthelyezés közben a figyelő nem lép (#937)
         let mut athelyezesek = jelzo.athelyezes_zar();
@@ -647,7 +602,7 @@ fn indit_mappafigyelot(
             None => mappafigyelo_lepes(&gyoker, &mut elozo, &mut emlek.ismert, &ki)?,
         };
         picasa::ures_aktiv_ellenorzese(jelzo, volt_aktiv, &elozo, &ki)?;
-        albumfrissites_kuldese(albumok.as_mut(), &elozo, valtozott, &ki)?;
+        albumfrissites_kuldese(albumok.as_mut(), &mut elerhetetlen, &elozo, valtozott, &ki)?;
         Some(valtozott)
     })
 }
