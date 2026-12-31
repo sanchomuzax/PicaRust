@@ -227,7 +227,7 @@ impl Proba {
     }
 
     fn album_elemek(&self) -> Vec<AlbumElem> {
-        let modell = self.app.get_albumok();
+        let modell = self.app.get_hasab_albumok();
         (0..modell.row_count())
             .filter_map(|i| modell.row_data(i))
             .collect()
@@ -355,12 +355,12 @@ fn local_empty_album_602_bal_hasab_albumvalasztas_torli_a_keresest() -> Result<(
     for magassag in [675, 680, 685] {
         p.ablak.set_size(PhysicalSize::new(1000, magassag));
         for (sorszam, (gomb_x, gomb_nev)) in gombok.into_iter().enumerate() {
-            p.kezelo.keress(&p.app, "nyár");
+            p.kezelo.keress(&p.app, "rejtett");
             assert_eq!(
                 p.app
                     .global::<crate::felulet_generalt::KeresoAllapot>()
                     .get_szoveg(),
-                "nyár"
+                "rejtett"
             );
             // a gomb keresés mellé kötve kapcsol be, valódi kattintással
             p.kattint(gomb_x, 46.5);
@@ -375,10 +375,13 @@ fn local_empty_album_602_bal_hasab_albumvalasztas_torli_a_keresest() -> Result<(
                 "{magassag}px ablakban nem a {gomb_nev} gomb kapcsolt be"
             );
 
-            let (x, y) = p.album_pont("alb-alfa")?;
+            // kereséskor a saját albumok neve is szűrődik (PicasaPy `FolderPane.qml`): a
+            // "rejtett" szóra a "Rejtett album" marad a listában, látható képtalálat nélkül,
+            // így a találati sor sem tolja lejjebb (#1115)
+            let (x, y) = p.album_pont("alb-rejtett")?;
             p.kattint(x, y);
 
-            assert_eq!(p.app.get_aktiv_album(), "alb-alfa");
+            assert_eq!(p.app.get_aktiv_album(), "alb-rejtett");
             let sav = p.app.global::<crate::felulet_generalt::KeresoAllapot>();
             assert_eq!(
                 sav.get_szoveg(),
@@ -640,5 +643,67 @@ fn a_kepernyokep_megjeleniti_az_albumok_szakaszt() -> Result<(), String> {
         van_narancs_ikon,
         "hiányzik a narancs felhasználói album ikon"
     );
+    Ok(())
+}
+
+#[test]
+fn a_legutobb_frissitett_albumba_lepes_es_az_album_frissitesi_jelzes_utvonala_6851_1115(
+) -> Result<(), String> {
+    use crate::albumlista::{osszeallit, AlbumFotoAdat, AlbumMappaAdat};
+    use crate::munkasok::Eredmeny;
+
+    let mut p = Proba::uj("recent-frissites-1115", 680)?;
+    let recent_db = |p: &Proba| {
+        p.album_elemek()
+            .into_iter()
+            .find(|e| e.token == "]updated")
+            .map(|e| e.db)
+    };
+    assert_eq!(recent_db(&p), Some(1));
+
+    // Belépés a "Legutóbb frissítve" albumba.
+    let (x, y) = p.album_pont("]updated")?;
+    p.kattint(x, y);
+    assert_eq!(p.app.get_aktiv_album().as_str(), "]updated");
+    assert_eq!(p.racs_fotoutak(), ["01-Alfa/a1.png"]);
+
+    // Album-frissítési jelzés útja: a friss albumadat érkezése frissíti a darabszámot és a nézetet.
+    let a1 = p._alap.join("keptar").join("01-Alfa").join("a1.png");
+    let b1 = p._alap.join("keptar").join("02-Beta").join("b1.png");
+    let most_ns = 1_800_000_200_000_000_000_u128;
+    let friss_lista = osszeallit(
+        &[AlbumMappaAdat {
+            albumok: Vec::new(),
+            fotok: vec![
+                AlbumFotoAdat {
+                    ut: a1,
+                    modositva_ns: 1_800_000_000_000_000_000,
+                    felvetel_mp: None,
+                    kezi_datum_mp: None,
+                    csillagos: true,
+                    album_tokenek: Vec::new(),
+                    albumorder: None,
+                },
+                AlbumFotoAdat {
+                    ut: b1,
+                    modositva_ns: 1_800_000_100_000_000_000,
+                    felvetel_mp: None,
+                    kezi_datum_mp: None,
+                    csillagos: false,
+                    album_tokenek: Vec::new(),
+                    albumorder: None,
+                },
+            ],
+        }],
+        most_ns,
+    );
+    p.kezelo
+        .eredmeny_kuldo()
+        .send(Eredmeny::AlbumAdat(friss_lista, None))
+        .map_err(|h| h.to_string())?;
+    p.kezelo.utem(&p.app);
+
+    assert_eq!(recent_db(&p), Some(2));
+    assert_eq!(p.racs_fotoutak(), ["02-Beta/b1.png", "01-Alfa/a1.png"]);
     Ok(())
 }

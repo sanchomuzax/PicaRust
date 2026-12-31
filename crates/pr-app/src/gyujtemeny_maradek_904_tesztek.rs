@@ -744,5 +744,8 @@ fn gyujtemeny_904m_az_exportcel_sora_a_tenyleges_gyujtemenyt_pipalja() -> Eredme
     Ok(())
 }
 
+#[path = "gyujtemeny_kulso_904_tesztek.rs"]
+mod kulso_904;
+
 #[path = "racs_972_tesztek.rs"]
 mod racs_972;

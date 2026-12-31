@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use crate::munkasok::{Foto, Mappa};
+use crate::racsmodell::Allapot;
 
 /// A teljes képtár, amíg a rácsban album látszik.
 #[derive(Default)]
@@ -85,16 +86,22 @@ impl FelretettKonyvtar {
             .unwrap_or_default()
     }
 
-    /// Mappánként az első kép: ezekből lesz az oldalsáv borítója.
-    pub(crate) fn elso_kepek(&self) -> impl Iterator<Item = &Foto> {
-        self.mappak.iter().filter_map(|mappa| mappa.fotok.first())
+    /// Egy mappa borító-jelöltjei (`Allapot::borito_valogatas`).
+    pub(crate) fn borito_jeloltek(&self, mappa_ut: &Path) -> Vec<Foto> {
+        self.mappak
+            .iter()
+            .find(|mappa| mappa.ut == mappa_ut)
+            .map(|mappa| Allapot::borito_valogatas(&mappa.fotok))
+            .unwrap_or_default()
     }
 
-    /// A mappa útja, ha a kép a mappa első képe.
-    pub(crate) fn borito_mappaja(&self, foto: &Foto) -> Option<&Path> {
-        let &(m, f) = self.helyek.get(&foto.ut)?;
-        let mappa = self.mappak.get(m).filter(|_| f == 0)?;
-        (mappa.fotok.first() == Some(foto)).then_some(mappa.ut.as_path())
+    /// Minden képes mappa borító-jelöltjei.
+    pub(crate) fn osszes_borito_jelolt(&self) -> Vec<(&Path, Vec<Foto>)> {
+        self.mappak
+            .iter()
+            .filter(|mappa| !mappa.fotok.is_empty())
+            .map(|mappa| (mappa.ut.as_path(), Allapot::borito_valogatas(&mappa.fotok)))
+            .collect()
     }
 
     /// A vágólapról beilleszteni kívánt utak közül a képtárban létező képek, a lista

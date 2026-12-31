@@ -242,7 +242,7 @@ impl Allapot {
         if self.racs_szurt() {
             self.szures.lathato.get(hely).copied()
         } else {
-            Some(hely)
+            (hely < self.fotok.len()).then_some(hely)
         }
     }
 
@@ -251,7 +251,7 @@ impl Allapot {
         if self.racs_szurt() {
             self.szures.helyek.get(id).copied().flatten()
         } else {
-            Some(id)
+            (id < self.fotok.len()).then_some(id)
         }
     }
 

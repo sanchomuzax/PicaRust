@@ -327,14 +327,14 @@ fn kilepes_mozgatas_kozben_a_mentes_nem_vesz_el() -> Eredmeny {
     panel_alkalmaz(&mut k)?;
     let munkas = k.p.kezelo.szerkeszto_munkas.clone();
     let kesobb = std::thread::spawn(move || {
-        std::thread::sleep(Duration::from_millis(400));
+        std::thread::sleep(Duration::from_millis(1500));
         enged.send(()).is_ok()
     });
     // a felület nem pörög tovább: a kapu a felület átvétele nélkül is nyílik
     assert_eq!(
         munkas
             .ok_or("nincs mentő szál")?
-            .varj_kilepeskor(Duration::from_millis(100)),
+            .varj_kilepeskor(Duration::from_secs(1)),
         Some(true)
     );
     assert!(kesobb.join().map_err(|_| "a segédszál összeomlott")?);

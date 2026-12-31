@@ -113,7 +113,12 @@ fn talalatok(
                 if jelenlegi_mappa != mappa {
                     continue;
                 }
-                let teteje = elrendezes::sor_teteje(&allapot.sorok, index, sor_magassag);
+                let teteje = elrendezes::sor_teteje_fejleccel(
+                    &allapot.sorok,
+                    index,
+                    sor_magassag,
+                    allapot.fejlec_magassag(),
+                );
                 if felso >= teteje + sor_magassag || also <= teteje {
                     continue;
                 }
