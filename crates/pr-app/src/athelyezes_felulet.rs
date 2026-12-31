@@ -34,6 +34,8 @@ mod cel_sor;
 mod ejtes;
 #[path = "athelyezes_felulet_feliratok.rs"]
 mod feliratok;
+#[path = "athelyezes_felulet_figyelt.rs"]
+mod figyelt_atvetel;
 #[path = "athelyezes_felulet_mappa.rs"]
 pub(crate) mod mappa_felulet;
 #[path = "athelyezes_felulet_sor.rs"]

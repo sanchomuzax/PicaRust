@@ -20,7 +20,8 @@ export component Eszkoztipp inherits Rectangle {
 
     visible: EszkoztippAllapot.engedelyezve;
     width: felirat.preferred-width + 12px;
-    height: 20px;
+    // többsoros szövegnél magasabb (mappasúgó, #1021)
+    height: max(20px, felirat.preferred-height + 6px);
 
     Rectangle {
         x: 2px;
