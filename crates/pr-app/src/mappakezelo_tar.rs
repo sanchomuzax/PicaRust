@@ -12,12 +12,11 @@ use crate::mappakezelo_megerosites::{
     beadas_dontes, Dontes, Elutasitas, Kerelem, Kulcs, MappaTeny,
 };
 use crate::munkasok::figyelt_gyokerek::feloldott_utvonal;
-use crate::munkasok::Mappa;
+use crate::munkasok::{Mappa, ARCKIZARAS_FAJL};
 
 use super::gyokerek::{rendszer_gyokerek, FaGyoker, IsmertGyoker, MeghajtoGyoker};
 
 const FIGYELT_FAJL: &str = "watchedfolders.txt";
-const ARCKIZARAS_FAJL: &str = "frexcludefolders.txt";
 const SIRKOVEK_FAJL: &str = "mappakezelo_sirkovek.txt";
 const ELMENITES_FAJL: &str = "mappakezelo_elnemites.txt";
 
@@ -213,6 +212,7 @@ fn fajlrendszer_gyokerek() -> Vec<MeghajtoGyoker> {
         utak.push(MeghajtoGyoker {
             ut: PathBuf::from("/"),
             halozati: false,
+            megosztas: None,
         });
         if let Some(felhasznalo) = std::env::var_os("USER") {
             for szulo in ["/media", "/run/media"] {
@@ -221,6 +221,7 @@ fn fajlrendszer_gyokerek() -> Vec<MeghajtoGyoker> {
                     utak.push(MeghajtoGyoker {
                         ut,
                         halozati: false,
+                        megosztas: None,
                     });
                 }
             }
@@ -294,7 +295,11 @@ fn utvonal_kulcs(ut: &Path) -> String {
 fn gyoker_sor(gyoker: &FaGyoker) -> SorAdat {
     let sor = sor_adat(&gyoker.ut, 0);
     SorAdat {
-        nev: gyoker.nev.map_or_else(|| sor.nev.clone(), str::to_owned),
+        nev: gyoker
+            .felirat
+            .clone()
+            .or_else(|| gyoker.nev.map(str::to_owned))
+            .unwrap_or_else(|| sor.nev.clone()),
         ikon: gyoker.ikon,
         ..sor
     }
@@ -711,6 +716,7 @@ mod tesztek {
         let sor = gyoker_sor(&FaGyoker {
             ut: keptar.clone(),
             nev: Some("Képek"),
+            felirat: None,
             ikon: super::super::gyokerek::IKON_KEPEK,
         });
         let _ = fs::remove_dir_all(&alap);

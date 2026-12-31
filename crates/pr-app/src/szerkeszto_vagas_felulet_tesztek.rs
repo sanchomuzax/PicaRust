@@ -60,6 +60,9 @@ mod nagyitas_965;
 #[path = "nezo_gorgo_964_tesztek.rs"]
 mod gorgo_964;
 
+#[path = "nezo_felulet_1115_tesztek.rs"]
+mod nezo_1115;
+
 struct VagasProba {
     ablak: Rc<MinimalSoftwareWindow>,
     app: AppWindow,

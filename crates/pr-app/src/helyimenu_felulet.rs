@@ -692,10 +692,9 @@ pub fn bekot(app: &AppWindow) {
         let ut = helyi.get_mappa_ut().to_string();
         let exportalt = helyi.get_mappa_exportalt();
         helyi.set_mappa_exportalt(false);
-        let besorolt = !helyi.get_mappa_kategoria().is_empty();
         let sorszam = kulso_menu_kattintas_tortent();
         // a képtár mappáinak besorolását a modell már ismeri, lemezről olvasni nem szabad
-        if !exportalt || besorolt || app.get_mappak().iter().any(|sor| sor.ut == ut) {
+        if !exportalt || app.get_mappak().iter().any(|sor| sor.ut == ut) {
             mappa_menut_nyit(&app, x, y);
             return;
         }

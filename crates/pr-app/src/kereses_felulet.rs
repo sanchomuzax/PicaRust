@@ -5,7 +5,7 @@
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
+use std::rc::{Rc, Weak};
 use std::sync::mpsc::Sender;
 use std::time::{Duration, Instant};
 
@@ -86,6 +86,7 @@ pub(super) struct KeresesKezelo {
     kereses_folyamatban: bool,
     /// A pillanatkép csak a keresés indulásakor készül, nem ütemenként.
     pillanatkep_kell: bool,
+    oldalsav: Weak<RefCell<super::oldalsav_felulet::OldalsavKezelo>>,
 }
 
 impl KeresesKezelo {
@@ -118,6 +119,28 @@ impl KeresesKezelo {
             visszaallitando_kijeloles: None,
             kereses_folyamatban: false,
             pillanatkep_kell: false,
+            oldalsav: Weak::new(),
+        }
+    }
+
+    /// A program keresője: a keresés a bal hasáb albumlistáját is szűri.
+    pub(super) fn uj_oldalsavval(
+        app: &AppWindow,
+        allapot: &Rc<RefCell<Allapot>>,
+        modell: &Rc<RacsModell>,
+        oldalsav: &Rc<RefCell<super::oldalsav_felulet::OldalsavKezelo>>,
+    ) -> Self {
+        Self {
+            oldalsav: Rc::downgrade(oldalsav),
+            ..Self::uj(app, Rc::clone(allapot), Rc::clone(modell))
+        }
+    }
+
+    fn albumokat_szinkronizal(&self, app: &AppWindow) {
+        if let Some(oldalsav) = self.oldalsav.upgrade() {
+            if let Ok(ok) = oldalsav.try_borrow() {
+                ok.albumok.szinkronizal(app);
+            }
         }
     }
 
@@ -182,8 +205,8 @@ impl KeresesKezelo {
             return false;
         }
         self.szuro = self.szuro.mindent_torol();
-        self.ervenyesit(app);
         app.global::<KeresoAllapot>().set_mezo_elhagyva(true);
+        self.ervenyesit(app);
         szurt_volt
     }
 
@@ -204,9 +227,7 @@ impl KeresesKezelo {
         self.sorszam += 1;
         self.valaszra_var = false;
         self.hiba = None;
-        // a mentés tétele csak a megválaszolt keresést és szűrőt mentheti (#1002)
-        app.global::<crate::felulet_generalt::EszkozokAllapot>()
-            .set_kereses_megvalaszolva(false);
+        crate::felulet::eszkozok_felulet::kereses_megvalaszolva(app, false);
         self.szin.felhasznaloi_keres();
         if self.szuro.nezet() == Nezet::Konyvtar {
             // itt a néző zárva van, nincs mit újratölteni
@@ -228,7 +249,6 @@ impl KeresesKezelo {
         };
         if kereso.send(keres).is_ok() {
             self.valaszra_var = true;
-            // minden út ide fut be, amely újra küldi a keresést: a régi rács a válaszig nem menthető
             crate::felulet::eszkozok_felulet::kereses_valaszra_var(true);
         } else {
             self.hibat_jegyez("a keresés háttérszála leállt".to_string());
@@ -418,10 +438,16 @@ impl KeresesKezelo {
     /// A rács szűkítése. Új szűrés a rács tetejéről indul, a megismételt a helyén marad, a
     /// teljes képtár pedig a szűrés előtti helyre tér vissza.
     fn racsot_szur(&mut self, app: &AppWindow, utak: Option<HashSet<PathBuf>>) -> Option<usize> {
+        let szoveges = !self.szuro.keresoszoveg().trim().is_empty();
         let szurt_volt = self.allapot.borrow().szurt();
         if utak.is_none() && !szurt_volt {
-            app.global::<KeresoAllapot>().set_jelzes(NINCS_KERESES);
+            self.allapot.borrow_mut().szoveges_kereses_beallit(false);
+            let felulet = app.global::<KeresoAllapot>();
+            felulet.set_jelzes(NINCS_KERESES);
+            felulet.set_szoveges_kereses(false);
+            felulet.set_talalat_db(0);
             self.opciok_szoveget_frissit(app);
+            self.albumokat_szinkronizal(app);
             return None;
         }
         // egy még függőben lévő visszaállítás a valódi hely, nem a rács mostani görgetése
@@ -433,6 +459,7 @@ impl KeresesKezelo {
         // a PicasaPy a modell újratöltése után a sáv közepén álló képet követi (#718)
         let uj_nezet = {
             let mut allapot = self.allapot.borrow_mut();
+            allapot.szoveges_kereses_beallit(szoveges && !teljes);
             let regi_hely = allapot.nezo_rejtett_hely();
             allapot.szurd(utak);
             allapot.nezo_helyet_jegyez();
@@ -450,17 +477,22 @@ impl KeresesKezelo {
             app.set_gorgetes(0.0);
         }
         self.racson = self.szuro.clone();
-        app.global::<crate::felulet_generalt::EszkozokAllapot>()
-            .set_kereses_megvalaszolva(!self.valaszra_var);
+        crate::felulet::eszkozok_felulet::kereses_megvalaszolva(app, !self.valaszra_var);
+        let lathato_db = self.allapot.borrow().lathato_db();
         let jelzes = if self.szuro.keresoszoveg().is_empty() {
             NINCS_KERESES
-        } else if self.allapot.borrow().lathato_db() > 0 {
+        } else if lathato_db > 0 {
             VAN_TALALAT
         } else {
             NINCS_TALALAT
         };
-        app.global::<KeresoAllapot>().set_jelzes(jelzes);
+        let felulet = app.global::<KeresoAllapot>();
+        felulet.set_jelzes(jelzes);
+        felulet.set_szoveges_kereses(szoveges && !teljes);
+        felulet.set_talalat_db(i32::try_from(lathato_db).unwrap_or(i32::MAX));
+        felulet.set_talalat_kifejezes(self.szuro.keresoszoveg().trim().into());
         self.opciok_szoveget_frissit(app);
+        self.albumokat_szinkronizal(app);
         uj_nezet
     }
 

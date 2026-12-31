@@ -37,8 +37,15 @@ pub(crate) fn kereses_talalat_db() -> i32 {
 pub(crate) fn sajat_iras_fut() -> bool {
     SAJAT_IRAS.with(Cell::get) > 0
 }
+/// Minden keresést küldő út ezt hívja: a régi rács a válaszig nem menthető.
 pub(crate) fn kereses_valaszra_var(var: bool) {
     VALASZRA_VAR.with(|jelzo| jelzo.set(var));
+}
+/// A keresés kezelője írja: a rács a legutóbbi keresés és szűrő válaszát mutatja-e. A mentés
+/// tétele csak a megválaszolt keresést és szűrőt mentheti.
+pub(crate) fn kereses_megvalaszolva(app: &AppWindow, igen: bool) {
+    app.global::<EszkozokAllapot>()
+        .set_kereses_megvalaszolva(igen);
 }
 /// A keresés mentésének saját vége: token, képek és az írás eredménye.
 pub(crate) struct MentettKeresesKesz {

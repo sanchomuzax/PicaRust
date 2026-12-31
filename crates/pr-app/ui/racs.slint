@@ -2,6 +2,7 @@
 import { HelyiMenuAllapot } from "helyimenu.slint";
 import { DiavetitesAllapot } from "diavetites.slint";
 import { AthelyezesAllapot } from "athelyezes.slint";
+import { KeresoAllapot } from "keresosav.slint";
 import { RacsFejlec } from "racsfejlec.slint";
 import { RacsGorgeto } from "racsgorgeto.slint";
 
@@ -119,11 +120,15 @@ export component Racs inherits Rectangle {
     // ezért itt a `viewport-y` valódi képpont, és csak a látható sorok épülnek fel.
     private property <int> elso-sor: root.elso-lathato(racs.viewport-y, root.racs-sor-magassag,
         root.sorok.length);
+    // Keresés közben a 24 px-es fejléc és a legalább egy képsora váltakozik: soronként átlagban
+    // ennyi a legkevesebb, ebből jön, hány sor éri el a rács alját.
     private property <int> sor-ablak: max(0, min(root.sorok.length - root.elso-sor,
-        ceil(racs.height / min(135px, root.racs-sor-magassag)) + 2));
+        ceil(racs.height / (KeresoAllapot.szoveges-kereses ? (24px + root.racs-sor-magassag) / 2
+            : min(135px, root.racs-sor-magassag))) + 2));
 
     // Rácssorok: a 135 px-es mappafejléc és a felirattól függő képsorok; a mappacsoport utolsó
-    // sora alatt 14 px a térköz (az `elrendezes.rs` ugyanígy számol).
+    // sora alatt 14 px a térköz. Keresés közben 24 px a fejléc és nincs térköz (az `elrendezes.rs`
+    // ugyanígy számol).
     racs := Flickable {
         x: 0px;
         y: 0px;
@@ -157,12 +162,39 @@ export component Racs inherits Rectangle {
 
         for i in root.sor-ablak: Rectangle {
             private property <Sor> sor: root.sorok[root.elso-sor + i];
+            private property <bool> keresesi-fejlec: KeresoAllapot.szoveges-kereses;
             x: 0px;
             y: sor.teteje;
             width: racs.width;
-            height: (sor.fejlec ? 135px : root.racs-sor-magassag) + (sor.koz ? 14px : 0px);
+            height: (sor.fejlec ? (keresesi-fejlec ? 24px : 135px) : root.racs-sor-magassag) + (sor.koz ? 14px : 0px);
 
-            if sor.fejlec: RacsFejlec {
+            if sor.fejlec && keresesi-fejlec: Rectangle {
+                x: 0px;
+                y: 0px;
+                width: parent.width;
+                height: 24px;
+                background: #e1e4e7;
+                border-width: 1px;
+                border-color: #cdcdcd;
+
+                Text {
+                    x: 8px;
+                    y: 1px;
+                    // a fél képponttal eltolt tollkezdet a Slint lefelé vágását a Qt kerekítésévé
+                    // teszi, a betűköz pedig a Qt egészre igazított betűszélességét közelíti
+                    width: min(parent.width - 16px, self.preferred-width + 1px);
+                    height: parent.height;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                    letter-spacing: -0.1px;
+                    text: sor.nev;
+                    font-weight: 700;
+                    color: #3a3a3a;
+                    overflow: elide;
+                }
+            }
+
+            if sor.fejlec && !keresesi-fejlec: RacsFejlec {
                 x: 0px;
                 y: 0px;
                 width: parent.width;

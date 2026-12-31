@@ -169,8 +169,12 @@ pub(crate) fn utem(app: &AppWindow) {
         if helyi.get_mappa_ut() != valasz.ut {
             continue;
         }
-        let kategoria = kategoria_olvasas_utan(valasz.kategoria);
-        helyi.set_mappa_kategoria(kategoria.into());
+        // olvasási hibánál a sor korábban megismert besorolása marad
+        let ismert = !helyi.get_mappa_kategoria().is_empty();
+        if valasz.kategoria.is_ok() || !ismert {
+            let kategoria = kategoria_olvasas_utan(valasz.kategoria);
+            helyi.set_mappa_kategoria(kategoria.into());
+        }
         mappa_menut_nyit(app, valasz.x, valasz.y);
     }
 }

@@ -338,6 +338,7 @@ fn ma_a_kep_megnyitasa_es_a_konyvtarba_visszalepes_tartozik_mukodo_kodhoz() {
             "folderMenuRemoveFromPicasa",
             "folderMenuMoveFolder",
             "folderMenuDeleteFolder",
+            "folderMenuAddNameTags",
             "albumMenuDelete",
             "albumMenuEditDescription",
             "albumMenuAddNameTags",

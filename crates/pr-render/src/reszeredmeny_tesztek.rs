@@ -314,3 +314,44 @@ fn ket_szal_ugyanazt_a_lepest_nem_szamolja_ketszer_658() -> Result<(), String> {
     assert_eq!(tar.szamolt_lepesek(), hatalyos, "minden lépés egyszer fut");
     Ok(())
 }
+
+#[test]
+fn a_tar_ervenyteleniti_a_lecserelt_kepet_korulvagast_lancot_es_felbontast_7385_1115(
+) -> Result<(), String> {
+    let tar = Reszeredmenyek::uj(BOVEN);
+    let kep1 = mintakep();
+    let alap_lanc = lanc(8);
+    let kimenet1 = tarbol(&tar, &kep1, &alap_lanc, None, 1.0)?;
+    assert_eq!(*kimenet1.kep, teljes(&kep1, &alap_lanc, None, 1.0));
+
+    // 1. Lecserélt kép tartalma teljes újraszámolást vált ki.
+    let kep2 = Arc::new(RgbImage::from_fn(48, 36, |x, y| {
+        Rgb([((x * 13 + 7) % 256) as u8, ((y * 19 + 5) % 256) as u8, 200])
+    }));
+    let kimenet2 = tarbol(&tar, &kep2, &alap_lanc, None, 1.0)?;
+    assert_eq!(*kimenet2.kep, teljes(&kep2, &alap_lanc, None, 1.0));
+    assert!(tar.szamolt_lepesek() > 0);
+
+    // 2. Körülvágás változása és színkezelés-váltás (Invert előtag beszúrása).
+    let vagva = tarbol(&tar, &kep2, &alap_lanc, Some(VAGAS), 1.0)?;
+    assert_eq!(*vagva.kep, teljes(&kep2, &alap_lanc, Some(VAGAS), 1.0));
+    let forditott_lanc = format!("Invert=1;{alap_lanc}");
+    let szinvaltva = tarbol(&tar, &kep2, &forditott_lanc, Some(VAGAS), 1.0)?;
+    assert_eq!(
+        *szinvaltva.kep,
+        teljes(&kep2, &forditott_lanc, Some(VAGAS), 1.0)
+    );
+
+    // 3. Gyors előnézeti arányváltás érvényteleníti a nagyobb léptékű részeredményt.
+    let kisl = tarbol(&tar, &kep2, &forditott_lanc, Some(VAGAS), 0.5)?;
+    assert_eq!(*kisl.kep, teljes(&kep2, &forditott_lanc, Some(VAGAS), 0.5));
+
+    // 4. Megszakított (elavult) több lépéses render nem mérgezi a következő teljes számítást.
+    let friss_lanc =
+        "Invert=1;Border=1,4.000000,2.000000,0.000000,00ff0000,0000ff00,0.000000;retouch=1,40004000600060000800;";
+    let megszakitva = tar.alkalmaz(&kep1, &tenyleges_lepesek(friss_lanc, None), 1.0, &|| true);
+    assert!(megszakitva.is_none());
+    let helyreallt = tarbol(&tar, &kep1, friss_lanc, None, 1.0)?;
+    assert_eq!(*helyreallt.kep, teljes(&kep1, friss_lanc, None, 1.0));
+    Ok(())
+}

@@ -386,7 +386,12 @@ fn fejlec_felul(app: &AppWindow, allapot: &Allapot, ut: &str) -> bool {
     let mappa = allapot.mappa_index_ut(ut);
     let sor = mappa.and_then(|mappa| elrendezes::mappa_sora(&allapot.sorok, mappa));
     sor.is_some_and(|sor| {
-        let teteje = elrendezes::sor_teteje(&allapot.sorok, sor, allapot.sor_magassag());
+        let teteje = elrendezes::sor_teteje_fejleccel(
+            &allapot.sorok,
+            sor,
+            allapot.sor_magassag(),
+            allapot.fejlec_magassag(),
+        );
         app.get_racs_magassag() > 0.0 && (app.get_gorgetes() + teteje).abs() < 0.5
     })
 }
