@@ -150,6 +150,7 @@ pub enum Parancs {
     WebExport(bool),
     /// Kozzetetel FTP-n keresztul (`menuToolsPublishFtp`, #991).
     FtpPublish,
+    KeresesMentese, // Eszközök (#1002)
 }
 
 /// A menüpont parancsa; amelyik mögött nincs funkció, annak nincs.
@@ -256,6 +257,7 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
         | "contextMenuProperties"
         | "viewerMenuProperties" => Some(Parancs::Tulajdonsagok(azonosito.starts_with("viewer"))),
         "menuToolsOptions" => Some(Parancs::Beallitasok),
+        "menuToolsSaveSearch" => Some(Parancs::KeresesMentese),
         "menuToolsCompactDatabase" => Some(Parancs::Tomorites),
         "menuCreateWallpaper" => Some(Parancs::Hatterkep),
         "menuCreatePoster" => Some(Parancs::Poszter),
@@ -383,6 +385,7 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
                 )
         }
         Parancs::Mappakezelo => !allapot.nezo_nyitva,
+        Parancs::KeresesMentese => crate::felulet::eszkozok_felulet::kereses_talalat_db() > 0, // #1002
         Parancs::Tulajdonsagok(_)
         | Parancs::IdobelyegBeallitas(_)
         | Parancs::DuplikatumKezeles
@@ -639,6 +642,7 @@ pub(crate) fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
         Parancs::AlbumbolKivetel => crate::felulet::albumtagsag_felulet::kivesz(app),
         Parancs::Ablak(parancs) => ablak::vegrehajt(app, parancs),
         Parancs::AlbumMenu(muvelet) => albummenu::vegrehajt(app, muvelet),
+        Parancs::KeresesMentese => crate::felulet::eszkozok_felulet::kereses_mentese(app),
         Parancs::SzinKereses(szin) => {
             let keresosav = app.global::<KeresoAllapot>();
             let kereses = format!("color:{szin}");

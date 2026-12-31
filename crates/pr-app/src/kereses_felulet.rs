@@ -227,6 +227,7 @@ impl KeresesKezelo {
         self.sorszam += 1;
         self.valaszra_var = false;
         self.hiba = None;
+        crate::felulet::eszkozok_felulet::kereses_megvalaszolva(app, false);
         self.szin.felhasznaloi_keres();
         if self.szuro.nezet() == Nezet::Konyvtar {
             // itt a néző zárva van, nincs mit újratölteni
@@ -248,6 +249,7 @@ impl KeresesKezelo {
         };
         if kereso.send(keres).is_ok() {
             self.valaszra_var = true;
+            crate::felulet::eszkozok_felulet::kereses_valaszra_var(true);
         } else {
             self.hibat_jegyez("a keresés háttérszála leállt".to_string());
         }
@@ -313,6 +315,7 @@ impl KeresesKezelo {
             return None;
         }
         self.valaszra_var = false;
+        crate::felulet::eszkozok_felulet::kereses_valaszra_var(false);
         match talalat {
             Ok(utak) => self.racsot_szur(app, utak),
             Err(hiba) => {
@@ -474,6 +477,7 @@ impl KeresesKezelo {
             app.set_gorgetes(0.0);
         }
         self.racson = self.szuro.clone();
+        crate::felulet::eszkozok_felulet::kereses_megvalaszolva(app, !self.valaszra_var);
         let lathato_db = self.allapot.borrow().lathato_db();
         let jelzes = if self.szuro.keresoszoveg().is_empty() {
             NINCS_KERESES

@@ -6,16 +6,27 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.162.0] - 2026-12-31
+
+- A keresés találatai albumként menthetők az Eszközök menü Kísérleti almenüjéből; 1000 találat felett a program előbb rákérdez. (#1002)
+- Ha egy mappa épp mozgatás vagy átnevezés alatt áll, a közben kért szerkesztés, beillesztett effekt és képaláírás nem vész el, hanem a mappa új helyére kerül. (#1135)
+- A fekete-fehér (Ctrl+Shift+B) és a „Jó napom van” (Ctrl+Shift+E) billentyűje kijelölés nélkül megmondja, hogy előbb képet kell kijelölni; a nézőben a megnyitott lap a helyén marad, és ismételt leütésre sem kerül rá kétszer ugyanaz az effekt. (#944)
+
+## [0.161.0] - 2026-12-31
+
+- Linuxon, X11 alatt a PicaRustból kimásolt vagy kivágott képeket más programok (levelező, böngésző, más fájlkezelők) is át tudják venni a vágólapról (#1197).
+
 ## [0.160.0] - 2026-12-31
 
 - Saját gyűjtemények a képtáron kívüli, exportált mappákon: rejtett mappa új gyűjteménybe sem helyezhető át, a gyűjtemény átnevezése és törlése ezekre is hat, sikertelen megjelenítésnél érthető üzenet jön, és egy nem válaszoló hálózati mappa nem akasztja meg a többit. (#904)
 - Ha az áthelyezett főmappa régi helyén közben újra létrejön egy mappa, a képtár listája a helyén marad, nem ürül ki; almappa áthelyezésekor a kizárt mappák az új helyen is kizárva maradnak. (#937)
 - A mappa helyi menüjének „Névcímkék hozzáadása” pontja a teljes mappa még nem vizsgált képein keres arcot, betöltés közben is; a talált arcok megjelenítése külön készül. (#986)
 - Ugyanaz a mappa záró perjellel vagy fájlhivatkozásként megadva sem kerül kétszer a figyelt mappák közé. (#1116)
+- Keresés közben a találati rács az aljáig kitöltődik, és a saját albumok a találati sor alatt láthatók maradnak. Mappaborító videóból nem készül, sérült kép helyett a következő kerül a helyére. A Mappakezelő a hálózati meghajtók ékezetes nevét is kezeli. (#1115)
 
 ## [0.159.0] - 2026-12-31
 
-- A mappa áthelyezése és a visszavonás a nagy bélyegképeket is átviszi, illetve törli, így nem marad elavult kép a gyorstárban. (#1027)
+- Előkészület az éles, nagy bélyegképekhez: a mappa áthelyezése és a visszavonás már ezeket is kezeli; a rácsban még nem jelennek meg. (#1027)
 - A program ikonja Linuxon az első indításkor is látszik, a gyorstár hibája után a következő indítás újra megpróbálja a frissítést (#1147).
 
 ## [0.158.0] - 2026-12-30

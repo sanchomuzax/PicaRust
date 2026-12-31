@@ -212,6 +212,7 @@ pub const MUKODO_TETELEK: &[&str] = &[
     "menuToolsSearchBlue",
     "menuToolsSearchPurple",
     "menuToolsSearchBlack",
+    "menuToolsSaveSearch",
     "menuToolsCompactDatabase",
     "menuToolsOptions",
     "menuToolsImportFromPicasa",
