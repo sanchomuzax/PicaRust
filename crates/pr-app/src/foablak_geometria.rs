@@ -45,14 +45,6 @@ pub(crate) trait Ablakfelulet {
     fn kijelzok(&self) -> Vec<Kijelzo>;
     /// Nagyra nyitott vagy teljes képernyős.
     fn nagyra_nyitott(&self) -> bool;
-    /// Csak teljes képernyős (gyorsnéző), nagyra nyitás nélkül is lehet.
-    fn teljes_kepernyos(&self) -> bool {
-        false
-    }
-    /// Csak nagyra nyitott, a teljes képernyő önmagában nem az.
-    fn maximalizalt(&self) -> bool {
-        self.nagyra_nyitott() && !self.teljes_kepernyos()
-    }
     fn minimalizalt(&self) -> bool;
     fn meretez(&self, szelesseg: i32, magassag: i32);
     fn helyez(&self, x: i32, y: i32);
@@ -103,14 +95,6 @@ impl Ablakfelulet for slint::Window {
 
     fn nagyra_nyitott(&self) -> bool {
         self.is_maximized() || self.is_fullscreen()
-    }
-
-    fn teljes_kepernyos(&self) -> bool {
-        self.is_fullscreen()
-    }
-
-    fn maximalizalt(&self) -> bool {
-        self.is_maximized()
     }
 
     fn minimalizalt(&self) -> bool {
@@ -671,12 +655,7 @@ fn ismert_hely(ablak: &impl Ablakfelulet) -> Option<(i32, i32)> {
 }
 
 fn mentendo(ablak: &impl Ablakfelulet) -> Vec<(&'static str, TaroltErtek)> {
-    // teljes képernyős (gyorsnéző) zárás semmit nem ír: a korábbi normál
-    // geometria és jelző marad, a gyorsnéző nem nagyra nyitott állapot
-    if ablak.teljes_kepernyos() && !ablak.maximalizalt() {
-        return Vec::new();
-    }
-    let maximalizalt = ablak.maximalizalt();
+    let maximalizalt = ablak.nagyra_nyitott();
     let jelzo = (KULCS_MAXIMALIZALT, TaroltErtek::Logikai(maximalizalt));
     if maximalizalt {
         return vec![jelzo];

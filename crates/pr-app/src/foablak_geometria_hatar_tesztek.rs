@@ -169,32 +169,6 @@ fn mentett_hely_meret_nelkul_is_visszaall_es_a_minimum_emel() {
 }
 
 #[test]
-fn teljes_kepernyos_zaras_nem_ir_maximalizalt_jelzot() {
-    let gyorsnezo = HamisAblak {
-        teljes_kepernyos: true,
-        ..ablak()
-    };
-    assert_eq!(mentendo(&gyorsnezo), Vec::new());
-    let nagyra = HamisAblak {
-        nagyra_nyitott: true,
-        ..ablak()
-    };
-    assert_eq!(
-        mentendo(&nagyra),
-        [(KULCS_MAXIMALIZALT, TaroltErtek::Logikai(true))]
-    );
-    let mindketto = HamisAblak {
-        nagyra_nyitott: true,
-        teljes_kepernyos: true,
-        ..ablak()
-    };
-    assert_eq!(
-        mentendo(&mindketto),
-        [(KULCS_MAXIMALIZALT, TaroltErtek::Logikai(true))]
-    );
-}
-
-#[test]
 fn resben_levo_cimsor_a_kijelzore_huzodik() {
     // két kijelző között rés van; a 990-nél kezdődő címsor sávjából csak 10 képpont
     // esik a felső kijelzőre, a többi a résben van, ezért feljebb húzódik
@@ -232,6 +206,11 @@ fn linuxos_panel_terulete_a_munkateruletbol() {
         b"Monitors: 2\n 0: +*DP-1 1920/527x1080/296+0+0  DP-1\n 1: +HDMI-1 1920/527x1080/296+1920+0  HDMI-1\n",
     );
     assert_eq!(monitorok, [(0, 0, 1920, 1080), (1920, 0, 1920, 1080)]);
+    // a főkijelzőtől balra álló monitor negatív helyen van
+    assert_eq!(
+        linux_panel::monitorok_a_kimenetbol(b" 1: +HDMI-1 1920/527x1080/296+-1920+0  HDMI-1\n"),
+        [(-1920, 0, 1920, 1080)]
+    );
     let Some(munka) = munka else {
         return;
     };
