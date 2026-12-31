@@ -185,7 +185,7 @@ fn sor_indexek(darab: u32, lepes: f64) -> Vec<u32> {
         .collect()
 }
 
-fn apply_curves(kep: &image::RgbImage) -> image::RgbImage {
+pub(super) fn apply_curves(kep: &image::RgbImage) -> image::RgbImage {
     let master_second = spline_second_derivatives(&SIXTIES_MASTER);
     let red_second = spline_second_derivatives(&SIXTIES_RED);
     let green_second = spline_second_derivatives(&SIXTIES_GREEN);
