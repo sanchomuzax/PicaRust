@@ -15,7 +15,6 @@ use pr_scan::{Lathatosag, Valtozasok};
 use slint::{ComponentHandle, Image};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::Ordering;
 use std::time::Instant;
 
 #[cfg(test)]
@@ -720,8 +719,7 @@ impl Kezelo {
         for munka in &munkak {
             let foto = &munka.foto;
             if !munkasok::arckeresesbol_kimarad(foto, &self.indulo.arc_kesz_kulcsok) {
-                self.arc_szamlalo.osszes.fetch_add(1, Ordering::SeqCst);
-                let _ = self.arc_ki.send(foto.clone());
+                self.arc_szamlalo.hatterbe(foto.clone(), &self.arc_ki);
             }
         }
         self.munkak.hatter(munkak);

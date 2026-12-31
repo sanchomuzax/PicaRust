@@ -12,12 +12,11 @@ use crate::mappakezelo_megerosites::{
     beadas_dontes, Dontes, Elutasitas, Kerelem, Kulcs, MappaTeny,
 };
 use crate::munkasok::figyelt_gyokerek::feloldott_utvonal;
-use crate::munkasok::Mappa;
+use crate::munkasok::{Mappa, ARCKIZARAS_FAJL};
 
 use super::gyokerek::{rendszer_gyokerek, FaGyoker, IsmertGyoker, MeghajtoGyoker};
 
 const FIGYELT_FAJL: &str = "watchedfolders.txt";
-const ARCKIZARAS_FAJL: &str = "frexcludefolders.txt";
 const SIRKOVEK_FAJL: &str = "mappakezelo_sirkovek.txt";
 const ELMENITES_FAJL: &str = "mappakezelo_elnemites.txt";
 
