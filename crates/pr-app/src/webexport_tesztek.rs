@@ -25,6 +25,11 @@ use crate::webexport_sablonok::{
 };
 use crate::webexport_tpl::{fejlec_ertelmez, parancsok_ertelmez, renderel_szoveg, vedett, Parancs};
 
+/// Az FTP-szerver útja: a protokoll minden rendszeren perjellel választ el.
+fn szerver_ut(reszek: &[String]) -> String {
+    reszek.join("/")
+}
+
 struct IdeiglenesMappa(PathBuf);
 
 impl IdeiglenesMappa {
@@ -472,7 +477,7 @@ fn ftp_fiok_tar_es_ftp_feltoltes_helyi_szerverre() -> Result<(), String> {
                 } else {
                     let mut jelolt = aktualis_mappa.clone();
                     jelolt.push(cel.to_owned());
-                    let kulcs = jelolt.join("/");
+                    let kulcs = szerver_ut(&jelolt);
                     if letezo_mappak.contains(&kulcs) {
                         aktualis_mappa = jelolt;
                         let _ = ctrl.write_all(b"250 Ok\r\n");
@@ -483,7 +488,7 @@ fn ftp_fiok_tar_es_ftp_feltoltes_helyi_szerverre() -> Result<(), String> {
             } else if let Some(cel) = par.strip_prefix("MKD ") {
                 let mut jelolt = aktualis_mappa.clone();
                 jelolt.push(cel.to_owned());
-                letezo_mappak.insert(jelolt.join("/"));
+                letezo_mappak.insert(szerver_ut(&jelolt));
                 let _ = ctrl.write_all(b"257 Kesz\r\n");
             } else if par == "PASV" {
                 if let Ok(dl) = TcpListener::bind("127.0.0.1:0") {
@@ -500,7 +505,7 @@ fn ftp_fiok_tar_es_ftp_feltoltes_helyi_szerverre() -> Result<(), String> {
                     if let Ok((mut adat_stream, _)) = dl.accept() {
                         let mut tartalom = Vec::new();
                         let _ = adat_stream.read_to_end(&mut tartalom);
-                        let mut ut = aktualis_mappa.join("/");
+                        let mut ut = szerver_ut(&aktualis_mappa);
                         if !ut.is_empty() {
                             ut.push('/');
                         }
