@@ -1,0 +1,533 @@
+// Weboldal exportalasa es FTP-kozzetetel (#991): a PicasaPy WebExportDialog.qml,
+// WebExportTemplatePane.qml es WebExportStatusPane.qml mert elrendezese.
+
+import { ListView } from "std-widgets.slint";
+import { HelyiMenuReteg } from "helyimenu.slint";
+import { PicasaGomb } from "parbeszed-elemek.slint";
+import {
+    FtpFiokParbeszed,
+    WebExportAllapot,
+    WebExportCombo,
+    WebExportComboLista,
+    WebExportSzovegMezo,
+} from "webexport_ftp.slint";
+
+export {
+    WebExportAllapot,
+}
+
+// A megszakitasi megerosites ablaka (PicasaPy webExportCancelDialog, 332x99).
+component WebExportMegszakitasKerdes inherits Rectangle {
+    background: #00000018;
+    TouchArea { scroll-event(e) => { accept } }
+
+    panel := Rectangle {
+        x: round((root.width - self.width) / 2 / 1px) * 1px;
+        y: round((root.height - self.height) / 2 / 1px) * 1px;
+        width: 332px;
+        height: 99px;
+        background: #eaeaea;
+        border-width: 1px;
+        border-color: #cdcdcd;
+        border-radius: 2px;
+
+        changed x => { WebExportAllapot.megse-lap-x = self.x; }
+        changed y => { WebExportAllapot.megse-lap-y = self.y; }
+        init => {
+            WebExportAllapot.megse-lap-x = self.x;
+            WebExportAllapot.megse-lap-y = self.y;
+        }
+
+        TouchArea { }
+
+        Text {
+            x: 6px;
+            y: 6px;
+            text: "Kilép?";
+            font-size: 12px;
+            font-weight: 700;
+            color: #000000;
+        }
+
+        Text {
+            x: 6px;
+            y: 35px;
+            width: 320px;
+            text: "Megszakítja ezt a műveletet?";
+            font-size: 12px;
+            color: #1c1b19;
+        }
+
+        PicasaGomb {
+            x: 28px;
+            y: 64px;
+            width: 143px;
+            height: 29px;
+            zold: true;
+            felirat: "Művelet megszakítása";
+            kattintva => { WebExportAllapot.kilepes-megszakitva(); }
+        }
+
+        PicasaGomb {
+            x: 179px;
+            y: 64px;
+            width: 147px;
+            height: 29px;
+            felirat: "Megszakítás mellőzése";
+            kattintva => { WebExportAllapot.megszakitas-kerdes = false; }
+        }
+    }
+}
+
+export component WebExportParbeszed inherits Rectangle {
+    background: #00000018;
+
+    TouchArea {
+        scroll-event(e) => { accept }
+        clicked => { WebExportAllapot.nyitott-lista = 0; }
+    }
+
+    private property <image> aktiv-elonezet:
+        WebExportAllapot.sablon-id == "szurke" ? @image-url("../webexport_sablonok/szurke/preview.svg") :
+        WebExportAllapot.sablon-id == "fekete" ? @image-url("../webexport_sablonok/fekete/preview.svg") :
+        WebExportAllapot.sablon-id == "feher" ? @image-url("../webexport_sablonok/feher/preview.svg") :
+        WebExportAllapot.sablon-id == "szurke-keret" ? @image-url("../webexport_sablonok/szurke-keret/preview.svg") :
+        WebExportAllapot.sablon-id == "fekete-keret" ? @image-url("../webexport_sablonok/fekete-keret/preview.svg") :
+        WebExportAllapot.sablon-id == "feher-keret" ? @image-url("../webexport_sablonok/feher-keret/preview.svg") :
+        WebExportAllapot.sablon-id == "xml" ? @image-url("../webexport_sablonok/xml/preview.svg") :
+        WebExportAllapot.egyeni-elonezet;
+
+    private property <bool> statusz-lathato: WebExportAllapot.hiba-uzenet != ""
+        || WebExportAllapot.futasban
+        || (!WebExportAllapot.ftp-mod && WebExportAllapot.kesz-mappa != "")
+        || (WebExportAllapot.ftp-mod && WebExportAllapot.kesz-fiok != "");
+
+    private property <bool> alap-engedelyezett: !WebExportAllapot.futasban;
+    private property <bool> export-engedelyezett: (WebExportAllapot.ftp-mod
+            || WebExportAllapot.celmappa != "")
+        && WebExportAllapot.sablon-id != ""
+        && (!WebExportAllapot.ftp-mod || WebExportAllapot.kivalasztott-ftp-id != "")
+        && !WebExportAllapot.futasban;
+
+    private property <length> alap-magassag: WebExportAllapot.ftp-mod ? 387px : 521px;
+    private property <length> statusz-magassag: root.statusz-lathato
+        ? (statusz-oszlop.preferred-height + 10px)
+        : 0px;
+
+    lap := Rectangle {
+        x: round((root.width - self.width) / 2 / 1px) * 1px;
+        y: round((root.height - self.height) / 2 / 1px) * 1px;
+        width: min(760px, root.width - 16px);
+        height: root.alap-magassag + root.statusz-magassag;
+        background: #eaeaea;
+        border-width: 1px;
+        border-color: #cdcdcd;
+        border-radius: 2px;
+
+        changed x => { WebExportAllapot.lap-x = self.x; }
+        changed y => { WebExportAllapot.lap-y = self.y; }
+        changed width => { WebExportAllapot.lap-szel = self.width; }
+        changed height => { WebExportAllapot.lap-mag = self.height; }
+        init => {
+            WebExportAllapot.lap-x = self.x;
+            WebExportAllapot.lap-y = self.y;
+            WebExportAllapot.lap-szel = self.width;
+            WebExportAllapot.lap-mag = self.height;
+        }
+
+        TouchArea {
+            clicked => { WebExportAllapot.nyitott-lista = 0; }
+        }
+
+        // 1. sor: meretvalaszto
+        Text {
+            x: 12px;
+            y: 14px;
+            text: "Képek exportálása innen:";
+            font-size: 12px;
+            color: #1c1b19;
+        }
+        meret-combo := WebExportCombo {
+            x: 164px;
+            y: 12px;
+            width: parent.width - 176px;
+            engedelyezett: root.alap-engedelyezett;
+            szoveg: WebExportAllapot.meret-opciok[WebExportAllapot.meret-index];
+            kattintva => {
+                WebExportAllapot.nyitott-lista = WebExportAllapot.nyitott-lista == 1 ? 0 : 1;
+                WebExportAllapot.lista-kiemelt = WebExportAllapot.meret-index;
+            }
+        }
+
+        // 2. sor: mozgofilm-mod
+        Text {
+            x: 12px;
+            y: 41px;
+            text: "Mozgófilmek exportálása:";
+            font-size: 12px;
+            color: #1c1b19;
+        }
+        film-combo := WebExportCombo {
+            x: 164px;
+            y: 39px;
+            width: parent.width - 176px;
+            engedelyezett: root.alap-engedelyezett;
+            szoveg: WebExportAllapot.film-opciok[WebExportAllapot.film-index];
+            kattintva => {
+                WebExportAllapot.nyitott-lista = WebExportAllapot.nyitott-lista == 2 ? 0 : 2;
+                WebExportAllapot.lista-kiemelt = WebExportAllapot.film-index;
+            }
+        }
+
+        // 3. szakasz: oldal/weboldal cime
+        Text {
+            x: 12px;
+            y: 70px;
+            text: WebExportAllapot.ftp-mod ? "Oldal címe:" : "Weboldal címe:";
+            font-size: 12px;
+            color: #1c1b19;
+        }
+        cim-mezo := WebExportSzovegMezo {
+            x: 12px;
+            y: 89px;
+            width: parent.width - 24px;
+            mezo-id: 2;
+            engedelyezett: root.alap-engedelyezett;
+            szoveg <=> WebExportAllapot.album-cim;
+        }
+
+        // HTML-mod: Mappa sor + Tallozas
+        if !WebExportAllapot.ftp-mod: Text {
+            x: 12px;
+            y: 124px;
+            text: "Mappa:";
+            font-size: 12px;
+            color: #1c1b19;
+        }
+        if !WebExportAllapot.ftp-mod: Text {
+            x: 12px;
+            y: 149px;
+            width: parent.width - 106px;
+            text: WebExportAllapot.celmappa != "" ? WebExportAllapot.celmappa : "(nincs kiválasztva)";
+            font-size: 12px;
+            color: #7a776f;
+            overflow: elide;
+        }
+        if !WebExportAllapot.ftp-mod: PicasaGomb {
+            x: parent.width - 86px;
+            y: 143px;
+            width: 74px;
+            height: 29px;
+            felirat: "Tallózás…";
+            engedelyezett: root.alap-engedelyezett;
+            kattintva => {
+                WebExportAllapot.nyitott-lista = 0;
+                WebExportAllapot.tallozas-kerve();
+            }
+        }
+
+        // HTML-mod: Sablon szekcio
+        if !WebExportAllapot.ftp-mod: Text {
+            x: 12px;
+            y: 182px;
+            width: parent.width - 24px;
+            text: "Kattintson a sablonok nevére a minta megjelenítéséhez. A kiválasztást követően kattintson az Exportálás elemre.";
+            font-size: 12px;
+            color: #1c1b19;
+            wrap: word-wrap;
+        }
+        if !WebExportAllapot.ftp-mod: Rectangle {
+            x: 12px;
+            y: 201px;
+            width: parent.width - 316px;
+            height: 238px;
+            background: #ffffff;
+            clip: true;
+
+            ListView {
+                x: 0px;
+                y: 0px;
+                width: parent.width;
+                height: parent.height;
+
+                for sablon in WebExportAllapot.html-sablonok: Rectangle {
+                    width: parent.width;
+                    height: 34px;
+                    background: sablon.id == WebExportAllapot.sablon-id ? #308cc6 : #ffffff;
+
+                    Text {
+                        x: 6px;
+                        y: 0px;
+                        width: parent.width - 12px;
+                        height: parent.height;
+                        text: sablon.megjelenito-nev;
+                        font-size: 12px;
+                        color: sablon.id == WebExportAllapot.sablon-id ? #ffffff : #000000;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+
+                    TouchArea {
+                        enabled: root.alap-engedelyezett;
+                        clicked => {
+                            WebExportAllapot.nyitott-lista = 0;
+                            WebExportAllapot.html-sablon-valasztva(sablon.id);
+                        }
+                    }
+                }
+            }
+        }
+        if !WebExportAllapot.ftp-mod: Text {
+            x: 12px;
+            y: 445px;
+            width: parent.width - 316px;
+            text: WebExportAllapot.aktualis-html-leiras;
+            font-size: 11px;
+            color: #7a776f;
+            wrap: word-wrap;
+        }
+        if !WebExportAllapot.ftp-mod: Image {
+            x: parent.width - 292px;
+            y: 201px;
+            width: 280px;
+            height: 175px;
+            source: root.aktiv-elonezet;
+            image-fit: contain;
+        }
+
+        // FTP-mod: FTP-fiok sor + Kezeles gomb
+        if WebExportAllapot.ftp-mod: Text {
+            x: 12px;
+            y: 130px;
+            text: "FTP-fiók:";
+            font-size: 12px;
+            color: #1c1b19;
+        }
+        if WebExportAllapot.ftp-mod: WebExportCombo {
+            x: 68px;
+            y: 128px;
+            width: parent.width - 160px;
+            engedelyezett: root.alap-engedelyezett;
+            szoveg: WebExportAllapot.aktualis-ftp-fiok-nev;
+            kattintva => {
+                WebExportAllapot.nyitott-lista = WebExportAllapot.nyitott-lista == 3 ? 0 : 3;
+            }
+        }
+        if WebExportAllapot.ftp-mod: PicasaGomb {
+            x: parent.width - 84px;
+            y: 124px;
+            width: 72px;
+            height: 29px;
+            felirat: "Kezelés…";
+            engedelyezett: root.alap-engedelyezett;
+            kattintva => {
+                WebExportAllapot.nyitott-lista = 0;
+                WebExportAllapot.ftp-kezeles-kerve(WebExportAllapot.kivalasztott-ftp-id);
+            }
+        }
+
+        // FTP-mod: Sablon combo + elonezet + leiras
+        if WebExportAllapot.ftp-mod: Text {
+            x: 12px;
+            y: 163px;
+            text: "Sablon:";
+            font-size: 12px;
+            color: #1c1b19;
+        }
+        if WebExportAllapot.ftp-mod: WebExportCombo {
+            x: 12px;
+            y: 182px;
+            width: parent.width - 24px;
+            engedelyezett: root.alap-engedelyezett;
+            szoveg: WebExportAllapot.aktualis-ftp-nev;
+            kattintva => {
+                WebExportAllapot.nyitott-lista = WebExportAllapot.nyitott-lista == 4 ? 0 : 4;
+            }
+        }
+        if WebExportAllapot.ftp-mod: Image {
+            x: 12px;
+            y: 209px;
+            width: 160px;
+            height: 100px;
+            source: root.aktiv-elonezet;
+            image-fit: contain;
+        }
+        if WebExportAllapot.ftp-mod: Text {
+            x: 12px;
+            y: 311px;
+            width: parent.width - 24px;
+            text: WebExportAllapot.aktualis-ftp-leiras;
+            font-size: 11px;
+            color: #7a776f;
+            wrap: word-wrap;
+        }
+
+        // Statusz- es haladasi panel (hiba, folyamat, eredmeny)
+        statusz-oszlop := VerticalLayout {
+            visible: root.statusz-lathato;
+            x: 12px;
+            y: WebExportAllapot.ftp-mod ? 336px : 470px;
+            width: parent.width - 24px;
+            spacing: 8px;
+
+            if WebExportAllapot.hiba-uzenet != "": Text {
+                width: parent.width;
+                text: WebExportAllapot.hiba-uzenet;
+                font-size: 12px;
+                color: #e04a3f;
+                wrap: word-wrap;
+            }
+
+            if WebExportAllapot.futasban: VerticalLayout {
+                spacing: 6px;
+                Text {
+                    text: "A PicaRust készíti a weboldalt.";
+                    font-size: 12px;
+                    color: #1c1b19;
+                }
+                Rectangle {
+                    width: parent.width;
+                    height: 8px;
+                    border-radius: 4px;
+                    background: #dcdcdc;
+                    border-width: 1px;
+                    border-color: #bbbbbb;
+                    Rectangle {
+                        x: 0px;
+                        y: 0px;
+                        height: parent.height;
+                        border-radius: 4px;
+                        background: #4ab300;
+                        width: WebExportAllapot.haladas-osszes > 0
+                            ? parent.width * WebExportAllapot.haladas-kesz / WebExportAllapot.haladas-osszes
+                            : 0px;
+                    }
+                }
+            }
+
+            if !WebExportAllapot.ftp-mod && WebExportAllapot.kesz-mappa != "": Text {
+                width: parent.width;
+                text: "A weboldal elkészült: " + WebExportAllapot.kesz-oldalak + " fájl itt: " + WebExportAllapot.kesz-mappa;
+                font-size: 12px;
+                color: #44a600;
+                wrap: word-wrap;
+            }
+
+            if WebExportAllapot.ftp-mod && WebExportAllapot.kesz-fiok != "": Text {
+                width: parent.width;
+                text: WebExportAllapot.kesz-oldalak + " fájl közzétéve ide: " + WebExportAllapot.kesz-fiok + ".";
+                font-size: 12px;
+                color: #44a600;
+                wrap: word-wrap;
+            }
+
+            if WebExportAllapot.kihagyott-figyelmeztetes != "": Text {
+                width: parent.width;
+                text: WebExportAllapot.kihagyott-figyelmeztetes;
+                font-size: 11px;
+                color: #b86b00;
+                wrap: word-wrap;
+            }
+        }
+
+        // Also gombok (PicasaPy pontos meretekkel)
+        PicasaGomb {
+            x: WebExportAllapot.ftp-mod ? parent.width - 163px : parent.width - 156px;
+            y: parent.height - 41px;
+            width: WebExportAllapot.ftp-mod ? 78px : 79px;
+            height: 29px;
+            zold: true;
+            engedelyezett: root.export-engedelyezett;
+            felirat: WebExportAllapot.ftp-mod ? "Közzététel" : "Exportálás";
+            kattintva => {
+                WebExportAllapot.nyitott-lista = 0;
+                WebExportAllapot.export-kerve();
+            }
+        }
+
+        PicasaGomb {
+            x: WebExportAllapot.ftp-mod ? parent.width - 77px : parent.width - 69px;
+            y: parent.height - 41px;
+            width: WebExportAllapot.ftp-mod ? 65px : 57px;
+            height: 29px;
+            engedelyezett: !WebExportAllapot.futasban || !WebExportAllapot.ftp-mod;
+            felirat: WebExportAllapot.ftp-mod ? "Bezárás" : "Mégse";
+            kattintva => {
+                WebExportAllapot.nyitott-lista = 0;
+                WebExportAllapot.bezaras-kerve();
+            }
+        }
+
+        // Nyitott legordulok fedo retege (a lapon belul minden mas elem folott)
+        if WebExportAllapot.nyitott-lista == 1: WebExportComboLista {
+            x: 164px;
+            y: 33px;
+            width: parent.width - 176px;
+            tetelek: WebExportAllapot.meret-opciok;
+            kiemelt: WebExportAllapot.meret-index;
+            valasztva(idx) => {
+                WebExportAllapot.meret-index = idx;
+                WebExportAllapot.nyitott-lista = 0;
+            }
+        }
+
+        if WebExportAllapot.nyitott-lista == 2: WebExportComboLista {
+            x: 164px;
+            y: 60px;
+            width: parent.width - 176px;
+            tetelek: WebExportAllapot.film-opciok;
+            kiemelt: WebExportAllapot.film-index;
+            valasztva(idx) => {
+                WebExportAllapot.film-index = idx;
+                WebExportAllapot.nyitott-lista = 0;
+            }
+        }
+
+        if WebExportAllapot.nyitott-lista == 3 && WebExportAllapot.ftp-fiok-nevek.length > 0: WebExportComboLista {
+            x: 68px;
+            y: 149px;
+            width: parent.width - 160px;
+            tetelek: WebExportAllapot.ftp-fiok-nevek;
+            kiemelt: WebExportAllapot.aktualis-ftp-fiok-index;
+            valasztva(idx) => {
+                WebExportAllapot.ftp-fiok-valasztva(WebExportAllapot.ftp-fiokok[idx].azonosito);
+                WebExportAllapot.nyitott-lista = 0;
+            }
+        }
+
+        if WebExportAllapot.nyitott-lista == 4 && WebExportAllapot.ftp-sablon-nevek.length > 0: WebExportComboLista {
+            x: 12px;
+            y: 203px;
+            width: parent.width - 24px;
+            tetelek: WebExportAllapot.ftp-sablon-nevek;
+            kiemelt: WebExportAllapot.aktualis-ftp-sablon-index;
+            valasztva(idx) => {
+                WebExportAllapot.ftp-sablon-valasztva(idx);
+                WebExportAllapot.nyitott-lista = 0;
+            }
+        }
+    }
+
+    if WebExportAllapot.ftp-szerkeszto-nyitva: FtpFiokParbeszed {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+    }
+
+    if WebExportAllapot.megszakitas-kerdes: WebExportMegszakitasKerdes {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+    }
+
+    // A szovegmezok jobb gombos menuje a parbeszedek folott jelenik meg.
+    HelyiMenuReteg {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        parbeszed: true;
+    }
+}

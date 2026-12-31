@@ -1,0 +1,433 @@
+// A webexport kozos mezoje, legorduloje es az FTP-fiokok parbeszede (#991).
+
+import { ListView } from "std-widgets.slint";
+import { MenuAllapot } from "menusor.slint";
+import { PicasaGomb } from "parbeszed-elemek.slint";
+import { SzovegMenuAllapot, SzovegMenuFogo } from "szovegmenu.slint";
+
+// Egyetlen FTP-fiok megjelenitett adatai a valasztohoz.
+export struct WebExportFtpFiokElem {
+    azonosito: string,
+    nev: string,
+    kiszolgalo: string,
+    felhasznalo: string,
+    gyoker: string,
+}
+
+// Egyetlen webexport-sablon leiroja a Slint listakhoz.
+export struct WebExportSablonElem {
+    id: string,
+    megjelenito-nev: string,
+    eredeti-nev: string,
+    leiras: string,
+}
+
+// Az egesz webexport es FTP-kozzetetel kozos feluleti allapota.
+export global WebExportAllapot {
+    in-out property <bool> nyitva: false;
+    in-out property <bool> ftp-mod: false;
+    in-out property <bool> futasban: false;
+    in-out property <bool> megszakitas-kerdes: false;
+
+    in-out property <int> meret-index: 3;
+    in-out property <int> film-index: 0;
+    in-out property <string> album-cim: "";
+    in-out property <string> celmappa: "";
+
+    // HTML-mod sablonjai (Picasa sorrend) es FTP-mod sablonjai (abc sorrend).
+    in-out property <[WebExportSablonElem]> html-sablonok;
+    in-out property <[WebExportSablonElem]> ftp-sablonok;
+    in-out property <string> sablon-id: "szurke";
+    in-out property <image> egyeni-elonezet;
+    in-out property <string> aktualis-html-leiras;
+    in-out property <string> aktualis-ftp-nev;
+    in-out property <string> aktualis-ftp-leiras;
+    in-out property <int> aktualis-ftp-sablon-index: -1;
+
+    in-out property <[WebExportFtpFiokElem]> ftp-fiokok;
+    in-out property <[string]> ftp-fiok-nevek;
+    in-out property <[string]> ftp-sablon-nevek;
+    in-out property <string> kivalasztott-ftp-id: "";
+    in-out property <string> aktualis-ftp-fiok-nev;
+    in-out property <int> aktualis-ftp-fiok-index: -1;
+
+    in-out property <int> haladas-kesz: 0;
+    in-out property <int> haladas-osszes: 0;
+    in-out property <string> hiba-uzenet: "";
+    in-out property <string> kesz-mappa: "";
+    in-out property <string> kesz-fiok: "";
+    in-out property <int> kesz-oldalak: 0;
+    in-out property <string> kihagyott-figyelmeztetes: "";
+
+    // FTP-fiokok kezelese al-parbeszed allapota.
+    in-out property <bool> ftp-szerkeszto-nyitva: false;
+    in-out property <string> ftp-szerkesztett-id: "";
+    in-out property <string> ftp-fiok-nev: "";
+    in-out property <string> ftp-fiok-kiszolgalo: "";
+    in-out property <string> ftp-fiok-felhasznalo: "";
+    in-out property <string> ftp-fiok-jelszo: "";
+    in-out property <string> ftp-fiok-gyoker: "/";
+    in-out property <string> ftp-fiok-hiba: "";
+
+    // Nyitott legordulo: 0 nincs, 1 meret, 2 film, 3 ftp-fiok, 4 ftp-sablon.
+    in-out property <int> nyitott-lista: 0;
+    in-out property <int> lista-kiemelt: 0;
+
+    // A megnyitott ablakok mert geometriaja (platformfuggetlen kattintas- es keprobanak).
+    in-out property <length> lap-x;
+    in-out property <length> lap-y;
+    in-out property <length> lap-szel;
+    in-out property <length> lap-mag;
+    in-out property <length> megse-lap-x;
+    in-out property <length> megse-lap-y;
+    in-out property <length> ftp-lap-x;
+    in-out property <length> ftp-lap-y;
+
+    out property <[string]> meret-opciok: [
+        "Eredeti méret",
+        "1024 képpont (nagy képernyőkhöz)",
+        "800 képpont (nagyméretű weboldalakhoz)",
+        "640 képpont (weboldalakhoz)",
+        "320 képpont (e-mailhez)",
+    ];
+    out property <[string]> film-opciok: [
+        "Első képkocka",
+        "Teljes mozgófilm",
+    ];
+
+    callback nyitas-kerve(bool, string);
+    callback tallozas-kerve();
+    callback export-kerve();
+    callback kilepes-megszakitva();
+    callback ftp-fiok-valasztva(string);
+    callback html-sablon-valasztva(string);
+    callback ftp-sablon-valasztva(int);
+    callback ftp-kezeles-kerve(string);
+    callback ftp-uj-kerve();
+    callback ftp-mentes-kerve();
+    callback ftp-torles-kerve();
+    callback bezaras-kerve();
+}
+
+// Kozos egysoros szovegmezo helyi menüvel es visszavonasi veremmel.
+export component WebExportSzovegMezo inherits Rectangle {
+    in property <int> mezo-id;
+    in property <bool> engedelyezett: true;
+    in property <bool> jelszo: false;
+    in-out property <string> szoveg;
+
+    private property <bool> visszavonhato: false;
+    private property <string> utolso-szoveg: root.szoveg;
+
+    height: 25px;
+    background: root.engedelyezett ? #ffffff : #f0f0f0;
+    border-width: 1px;
+    border-color: beviteli.has-focus ? #308cc6 : #d7d7d7;
+    border-radius: 2px;
+
+    changed szoveg => {
+        if (self.szoveg != root.utolso-szoveg) {
+            root.utolso-szoveg = self.szoveg;
+            root.visszavonhato = false;
+            SzovegMenuAllapot.mezo-alaphelyzet(root.mezo-id, self.szoveg);
+        }
+    }
+
+    public function fokusz-adas() {
+        beviteli.focus();
+    }
+
+    function lepest-alkalmaz() {
+        root.visszavonhato = SzovegMenuAllapot.visszavonas-maradt;
+        root.utolso-szoveg = SzovegMenuAllapot.visszavont-szoveg;
+        beviteli.text = SzovegMenuAllapot.visszavont-szoveg;
+        root.szoveg = SzovegMenuAllapot.visszavont-szoveg;
+    }
+
+    SzovegMenuFogo {
+        mezo-id: root.mezo-id;
+        parbeszed: true;
+        kijelolt: beviteli.anchor-position-byte-offset != beviteli.cursor-position-byte-offset;
+        nem-ures: beviteli.text != "";
+        visszavonhato: root.visszavonhato;
+        csak-olvashato: !root.engedelyezett;
+        fokusz-kerve => { beviteli.focus(); }
+    }
+
+    beviteli := TextInput {
+        x: 6px;
+        y: 0px;
+        width: parent.width - 12px;
+        height: parent.height;
+        enabled: root.engedelyezett;
+        text: root.szoveg;
+        font-size: 12px;
+        color: root.engedelyezett ? #000000 : #7a776f;
+        vertical-alignment: center;
+        single-line: true;
+        input-type: root.jelszo ? InputType.password : InputType.text;
+
+        edited => {
+            root.utolso-szoveg = self.text;
+            root.szoveg = self.text;
+            root.visszavonhato = SzovegMenuAllapot.mezo-szerkesztve(
+                root.mezo-id, self.text, self.cursor-position-byte-offset);
+        }
+        key-pressed(esemeny) => {
+            if (MenuAllapot.helyi-nyitva) {
+                MenuAllapot.billentyu(esemeny.text, esemeny.modifiers.control,
+                    esemeny.modifiers.shift, esemeny.modifiers.alt, esemeny.modifiers.meta);
+                return accept;
+            }
+            SzovegMenuAllapot.mezo-kurzor(root.mezo-id, self.text,
+                self.cursor-position-byte-offset);
+            if (SzovegMenuAllapot.visszavonas-billentyu(esemeny.text, esemeny.modifiers.control,
+                    esemeny.modifiers.shift)) {
+                if (SzovegMenuAllapot.mezo-visszavonas(root.mezo-id)) {
+                    root.lepest-alkalmaz();
+                    self.set-selection-offsets(SzovegMenuAllapot.visszavont-kurzor,
+                        SzovegMenuAllapot.visszavont-kurzor);
+                }
+                return accept;
+            }
+            if (SzovegMenuAllapot.ujra-billentyu(esemeny.text, esemeny.modifiers.control,
+                    esemeny.modifiers.shift)) {
+                if (SzovegMenuAllapot.mezo-ujra(root.mezo-id)) {
+                    root.lepest-alkalmaz();
+                    self.set-selection-offsets(SzovegMenuAllapot.visszavont-kurzor,
+                        SzovegMenuAllapot.visszavont-kurzor);
+                }
+                return accept;
+            }
+            if (SzovegMenuAllapot.gepeles-toro-billentyu(esemeny.text, esemeny.modifiers.control,
+                    esemeny.modifiers.alt, esemeny.modifiers.meta)) {
+                SzovegMenuAllapot.mezo-gepeles-megtorve(root.mezo-id,
+                    SzovegMenuAllapot.beillesztes-billentyu(esemeny.text,
+                        esemeny.modifiers.control, esemeny.modifiers.shift,
+                        esemeny.modifiers.alt, esemeny.modifiers.meta));
+            }
+            reject
+        }
+    }
+}
+
+// A PicasaPy PicasaComboBox rajza (21 px magas, 11 px betumeret).
+export component WebExportCombo inherits Rectangle {
+    in property <string> szoveg;
+    in property <bool> engedelyezett: true;
+    callback kattintva();
+
+    height: 21px;
+    border-width: 1px;
+    border-radius: 2px;
+    border-color: root.engedelyezett ? #d7d7d7 : #dedede;
+    background: root.engedelyezett
+        ? @linear-gradient(180deg, #fcfcfc 0%, #eaeaea 100%)
+        : @linear-gradient(180deg, #f3f3f3 0%, #e5e5e5 100%);
+
+    Text {
+        x: 6px;
+        y: (parent.height - self.height) / 2;
+        width: parent.width - 24px;
+        text: root.szoveg;
+        font-size: 11px;
+        color: root.engedelyezett ? #000000 : #7a776f;
+        overflow: elide;
+    }
+
+    for sor in 4: Rectangle {
+        x: root.width - 14px + sor * 1px;
+        y: 9px + sor * 1px;
+        width: 8px - sor * 2px;
+        height: 1px;
+        background: root.engedelyezett ? #333333 : #999999;
+    }
+
+    TouchArea {
+        enabled: root.engedelyezett;
+        clicked => { root.kattintva(); }
+    }
+}
+
+// Nyitott legordulo lista a WebExportCombo alatt.
+export component WebExportComboLista inherits Rectangle {
+    in property <[string]> tetelek;
+    in property <int> kiemelt;
+    callback valasztva(int);
+
+    background: #d6d6d6;
+    border-radius: 2px;
+    height: min(root.tetelek.length * 22px + 4px, 220px);
+
+    Rectangle {
+        x: 1px;
+        y: 1px;
+        width: parent.width - 2px;
+        height: parent.height - 2px;
+        background: #ffffff;
+        border-width: 1px;
+        border-color: #bababa;
+
+        ListView {
+            x: 1px;
+            y: 1px;
+            width: parent.width - 2px;
+            height: parent.height - 2px;
+
+            for felirat[idx] in root.tetelek: Rectangle {
+                width: parent.width;
+                height: 22px;
+                background: idx == root.kiemelt || sor-terulet.has-hover ? #308cc6 : #ffffff;
+
+                Text {
+                    x: 6px;
+                    width: parent.width - 12px;
+                    height: parent.height;
+                    text: felirat;
+                    font-size: 11px;
+                    color: idx == root.kiemelt || sor-terulet.has-hover ? #ffffff : #000000;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+
+                sor-terulet := TouchArea {
+                    clicked => { root.valasztva(idx); }
+                }
+            }
+        }
+    }
+}
+
+// Az FTP-fiokok kezelese al-parbeszed (PicasaPy FtpAccountDialog.qml, 390x385).
+export component FtpFiokParbeszed inherits Rectangle {
+    background: #00000018;
+
+    TouchArea { scroll-event(e) => { accept } }
+
+    private property <length> extra-hint: WebExportAllapot.ftp-szerkesztett-id != "" ? 22px : 0px;
+    private property <length> extra-hiba: WebExportAllapot.ftp-fiok-hiba != "" ? (hiba-szoveg.preferred-height + 8px) : 0px;
+
+    panel := Rectangle {
+        x: round((root.width - self.width) / 2 / 1px) * 1px;
+        y: round((root.height - self.height) / 2 / 1px) * 1px;
+        width: 390px;
+        height: max(385px, 344px + root.extra-hiba);
+        background: #efefef;
+        border-width: 1px;
+        border-color: #cfcfcf;
+        border-radius: 2px;
+
+        changed x => { WebExportAllapot.ftp-lap-x = self.x; }
+        changed y => { WebExportAllapot.ftp-lap-y = self.y; }
+        init => {
+            WebExportAllapot.ftp-lap-x = self.x;
+            WebExportAllapot.ftp-lap-y = self.y;
+        }
+
+        TouchArea { }
+
+        Text {
+            x: 6px;
+            y: 8px;
+            text: "FTP-fiókok kezelése";
+            font-size: 12px;
+            font-weight: 700;
+            color: #000000;
+        }
+
+        Text { x: 6px; y: 35px; text: "Fiók neve:"; font-size: 12px; color: #000000; }
+        WebExportSzovegMezo {
+            x: 6px; y: 60px; width: 378px;
+            mezo-id: 3;
+            szoveg <=> WebExportAllapot.ftp-fiok-nev;
+        }
+
+        Text { x: 6px; y: 93px; text: "FTP-kiszolgáló:"; font-size: 12px; color: #000000; }
+        WebExportSzovegMezo {
+            x: 6px; y: 118px; width: 378px;
+            mezo-id: 4;
+            szoveg <=> WebExportAllapot.ftp-fiok-kiszolgalo;
+        }
+
+        Text { x: 6px; y: 151px; text: "Felhasználónév:"; font-size: 12px; color: #000000; }
+        WebExportSzovegMezo {
+            x: 6px; y: 176px; width: 378px;
+            mezo-id: 5;
+            szoveg <=> WebExportAllapot.ftp-fiok-felhasznalo;
+        }
+
+        Text { x: 6px; y: 209px; text: "Jelszó:"; font-size: 12px; color: #000000; }
+        WebExportSzovegMezo {
+            x: 6px; y: 234px; width: 378px;
+            mezo-id: 6;
+            jelszo: true;
+            szoveg <=> WebExportAllapot.ftp-fiok-jelszo;
+        }
+
+        Text { x: 6px; y: 267px; text: "Távoli mappa:"; font-size: 12px; color: #000000; }
+        WebExportSzovegMezo {
+            x: 6px; y: 292px; width: 378px;
+            mezo-id: 7;
+            szoveg <=> WebExportAllapot.ftp-fiok-gyoker;
+        }
+
+        if WebExportAllapot.ftp-szerkesztett-id != "": Text {
+            x: 6px;
+            y: 325px;
+            width: 378px;
+            text: "Hagyja üresen a mentett jelszó megtartásához.";
+            font-size: 12px;
+            color: #7a776f;
+            wrap: word-wrap;
+        }
+
+        hiba-szoveg := Text {
+            visible: WebExportAllapot.ftp-fiok-hiba != "";
+            x: 6px;
+            y: 325px + root.extra-hint;
+            width: 378px;
+            text: WebExportAllapot.ftp-fiok-hiba;
+            font-size: 12px;
+            color: #e04a3f;
+            wrap: word-wrap;
+        }
+
+        PicasaGomb {
+            x: 6px;
+            y: parent.height - 35px;
+            width: 32px;
+            height: 29px;
+            felirat: "Új";
+            kattintva => { WebExportAllapot.ftp-uj-kerve(); }
+        }
+
+        PicasaGomb {
+            x: 43px;
+            y: parent.height - 35px;
+            width: 55px;
+            height: 29px;
+            felirat: "Törlés";
+            engedelyezett: WebExportAllapot.ftp-szerkesztett-id != "";
+            kattintva => { WebExportAllapot.ftp-torles-kerve(); }
+        }
+
+        PicasaGomb {
+            x: 260px;
+            y: parent.height - 35px;
+            width: 57px;
+            height: 29px;
+            felirat: "Mégse";
+            kattintva => { WebExportAllapot.ftp-szerkeszto-nyitva = false; }
+        }
+
+        PicasaGomb {
+            x: 322px;
+            y: parent.height - 35px;
+            width: 62px;
+            height: 29px;
+            zold: true;
+            felirat: "Mentés";
+            kattintva => { WebExportAllapot.ftp-mentes-kerve(); }
+        }
+    }
+}

@@ -25,7 +25,7 @@ const ALBUM_TETELEK: &[&str] = &[
     "-",
     "~albumMenuOnlineActions",
     "~albumMenuUploadToGooglePhotos",
-    "~albumMenuExportAsHtml",
+    "albumMenuExportAsHtml",
 ];
 
 const ALBUM_RENDEZES: &[&str] = &[
@@ -49,7 +49,7 @@ const FRISS_TETELEK: &[&str] = &[
     "-",
     "~recentMenuUploadToGooglePhotos",
     "-",
-    "~recentMenuExportAsHtml",
+    "recentMenuExportAsHtml",
     "recentMenuAddNameTags",
 ];
 

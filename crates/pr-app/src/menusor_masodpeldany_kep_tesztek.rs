@@ -71,9 +71,13 @@ fn a_masodpeldany_sor_kepe_egyezik_a_picasapyval() -> Result<(), String> {
     let almenu = referencia("picasapy-almenu.png")?;
     let sorok = kiserleti(&proba)?;
     let sor = proba.keresd(&sorok, "menuToolsDedup")?;
+    let kereses = proba.keresd(&sorok, "menuToolsSearch")?;
     let magassag = MAGAS as u32;
 
-    // kiemelés nélkül: az egér a menün kívül
+    // kiemelés nélkül a vizsgált 3 soron: a PicasaPy-képen az időközben engedélyezett
+    // Közzététel FTP-n keresztül... (#991) sem kiemelt, ezért az alapértelmezett 0-s kijelölést
+    // elvisszük a kivágás alatti sorra, majd az egeret a menün kívülre visszük
+    mutass(&proba, &kereses);
     proba.mutat((SZELES - 100) as f32, 600.0);
     let kep = proba.rajz();
     for kivagas in [&SOR, &SZOMSZEDOKKAL] {

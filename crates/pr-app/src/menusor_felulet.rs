@@ -146,6 +146,10 @@ pub enum Parancs {
     Ablak(ablak::AblakParancs),
     /// Az albumsor és a Legutóbb frissítve sor helyi menüje (#971).
     AlbumMenu(AlbumMuvelet),
+    /// Weboldal exportalasa HTML-be (`menuFolderWebExport`, `folderMenuExportAsHtml`, #991).
+    WebExport(bool),
+    /// Kozzetetel FTP-n keresztul (`menuToolsPublishFtp`, #991).
+    FtpPublish,
 }
 
 /// A menüpont parancsa; amelyik mögött nincs funkció, annak nincs.
@@ -255,6 +259,9 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
         "menuToolsCompactDatabase" => Some(Parancs::Tomorites),
         "menuCreateWallpaper" => Some(Parancs::Hatterkep),
         "menuCreatePoster" => Some(Parancs::Poszter),
+        "menuFolderWebExport" => Some(Parancs::WebExport(false)),
+        "folderMenuExportAsHtml" => Some(Parancs::WebExport(true)),
+        "menuToolsPublishFtp" => Some(Parancs::FtpPublish),
         crate::idorend_felulet::MENUPONT => Some(Parancs::Idorend),
         "menuFileDelete" | "contextMenuDelete" | "viewerMenuDelete" => {
             Some(Parancs::LemezrolTorles)
@@ -336,6 +343,8 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
         | Parancs::LegutobbiValtoztatasok
         | Parancs::Ablak(_)
         | Parancs::AlbumMenu(_)
+        | Parancs::WebExport(_)
+        | Parancs::FtpPublish
         | Parancs::CsillagozottakKijelolese => true,
         // a helyi menü sosem szürke, a billentyű célképét a kötéstábla dönti el; vetítés alatt
         // a PicasaPy-ban csak a tükrözés billentyűje él
@@ -550,6 +559,23 @@ pub(crate) fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
             allapot.invoke_nyitas_kerve();
         }
         Parancs::Poszter => app.global::<crate::PoszterAllapot>().invoke_nyitas_kerve(),
+        Parancs::WebExport(helyi) => {
+            let forras = if helyi {
+                let ut = app.global::<HelyiMenuAllapot>().get_mappa_ut();
+                if ut.is_empty() {
+                    Default::default()
+                } else {
+                    format!("folder:{ut}").into()
+                }
+            } else {
+                Default::default()
+            };
+            app.global::<crate::WebExportAllapot>()
+                .invoke_nyitas_kerve(false, forras);
+        }
+        Parancs::FtpPublish => app
+            .global::<crate::WebExportAllapot>()
+            .invoke_nyitas_kerve(true, Default::default()),
         Parancs::Tomorites => app.global::<crate::TomoritAllapot>().invoke_nyitas_kerve(),
         Parancs::Mappanezet(azonosito) => app.invoke_nezet_menu_valasztva(azonosito.into()),
         Parancs::LegutobbiValtoztatasok => {

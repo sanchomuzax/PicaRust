@@ -412,6 +412,7 @@ fn csak_a_vegrehajthato_tetel_el_a_tobbi_szurke() -> Result<(), String> {
             "folderMenuSelectAll".to_string(),
             "folderMenuClearSelection".to_string(),
             "folderMenuInvertSelection".to_string(),
+            "folderMenuExportAsHtml".to_string(),
             "folderMenuLocate".to_string(),
             // a mostani (Mappák) gyűjteménybe nem helyezhető át (#904)
             "folderContextMenuMoveToCollectionBuiltin_ExportedPictures".to_string(),
@@ -544,7 +545,7 @@ fn a_szurke_tetelre_kattintas_semmit_nem_valtoztat() -> Result<(), String> {
     // Mappa rendezése almenü hat pontja (#935) és a Mappaleírás szerkesztése (#968) él
     assert_eq!(
         tiltottakra_kattint(&helyi, &mappa)?,
-        20 + 8 + 6 - 4 - 6 - 6 - 1
+        20 + 8 + 6 - 4 - 6 - 6 - 1 - 1
     );
     assert!(helyi.megnyitott.borrow().is_empty());
     assert!(helyi.proba.nezet_valasztasok.borrow().is_empty());
