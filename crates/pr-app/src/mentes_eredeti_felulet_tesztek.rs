@@ -601,3 +601,6 @@ mod javitas;
 
 #[path = "mentes_eredeti_felulet_vissza_tesztek.rs"]
 mod vissza;
+
+#[path = "mentes_osszes_kep_1000_tesztek.rs"]
+mod osszes_kep;

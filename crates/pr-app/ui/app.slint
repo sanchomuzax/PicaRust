@@ -21,7 +21,7 @@ import { Nezetvalto } from "nezetvalto.slint"; import { MegerositoAblak } from "
 import { BeallitasokSugoSzoveg } from "beallitasok_sugo.slint";
 import { HisztogramAllapot, KameraInfoSor } from "hisztogram.slint";
 import { AppAllapotSav } from "app_allapot_sav.slint"; import { KeptalcaAllapot } from "talca.slint";
-import { MentesKerdes, MentesAllapot } from "mentes_kerdes.slint";
+import { MentesKerdes, MentesAllapot } from "mentes_kerdes.slint"; import { OsszesKerdes } from "osszes_kerdes.slint";
 import { KulonTorlesKerdes, KulonTorlesAllapot } from "torles_kulon_kerdes.slint"; import { MappaMuveletAllapot, MappaParbeszedFajta, MappaMuveletParbeszed } from "mappa_muveletek.slint"; import { GyujtemenyParbeszed, GyujtemenyAllapot, GyujtemenyParbeszedFajta } from "gyujtemeny.slint"; import { GyorsNezoAllapot } from "nezo_gyorsnezo.slint"; import { NagyitasMuveletek, NezoNagyitasAllapot } from "nezo_nagyitas.slint";
 // A PicasaPy Open Sans betűje (SIL OFL 1.1, licenc a fonts mappában) a programba ágyazva.
 import "fonts/OpenSans-Regular.ttf";
@@ -764,7 +764,7 @@ export component AppWindow inherits Window {
 
         // a Társítás és az áthelyezés modális ablakai legfelül (#332, #548)
         ModalisRetegek { x: 0px; y: 0px; width: root.width; height: root.height; }
-        if MentesAllapot.parbeszed != 0: MentesKerdes { x: 0px; y: 0px; width: root.width; height: root.height; }  if GyujtemenyAllapot.parbeszed != GyujtemenyParbeszedFajta.nincs: GyujtemenyParbeszed { x: 0px; y: 0px; width: root.width; height: root.height; } if HatterkepAllapot.nyitva: HatterkepKerdes { x: 0px; y: 0px; width: root.width; height: root.height; }  if EszkozokAllapot.kereses-mentes-kerdes: KeresesMentesKerdes { x: 0px; y: 0px; width: root.width; height: root.height; }  if MappaMuveletAllapot.parbeszed != MappaParbeszedFajta.nincs: MappaMuveletParbeszed { x: 0px; y: 0px; width: root.width; height: root.height; }
+        if MentesAllapot.parbeszed == 6: OsszesKerdes { x: 0px; y: 0px; width: root.width; height: root.height; cim: MentesAllapot.cim; sorok: MentesAllapot.osszes-sorok; fokusz: MentesAllapot.fokusz; valasz(igen) => { MentesAllapot.parbeszed = 0; MentesAllapot.osszes-valasz(igen); } }  if MentesAllapot.parbeszed != 0 && MentesAllapot.parbeszed != 6: MentesKerdes { x: 0px; y: 0px; width: root.width; height: root.height; }  if GyujtemenyAllapot.parbeszed != GyujtemenyParbeszedFajta.nincs: GyujtemenyParbeszed { x: 0px; y: 0px; width: root.width; height: root.height; } if HatterkepAllapot.nyitva: HatterkepKerdes { x: 0px; y: 0px; width: root.width; height: root.height; }  if EszkozokAllapot.kereses-mentes-kerdes: KeresesMentesKerdes { x: 0px; y: 0px; width: root.width; height: root.height; }  if MappaMuveletAllapot.parbeszed != MappaParbeszedFajta.nincs: MappaMuveletParbeszed { x: 0px; y: 0px; width: root.width; height: root.height; }
 
         picasa-dialog := PicasaAtvetelDialog {
             visible: root.picasa-dialog-open;
