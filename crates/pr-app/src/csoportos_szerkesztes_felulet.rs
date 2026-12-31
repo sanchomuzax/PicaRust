@@ -1,11 +1,10 @@
 //! A Kép menü Csoportos szerkesztés almenüje (#944): a tételek a kijelölt
 //! képekre, nézőben a nézett képre hatnak, mappánként egy írással,
 //! háttérszálon, panellel és egy lépéses visszavonással. A tükrözés és a csillag (#987) ugyanezen
-//! a kötegen megy (`csoportos_jelek.rs`), a kötegek a mentő szál sorában futnak (#1135).
+//! a kötegen megy (`csoportos_jelek.rs`).
 use super::racs_felulet::FeluletiEsemeny;
 use crate::felulet_generalt::CsoportosSzerkesztesAllapot;
 use crate::racsmodell::Allapot;
-use crate::szerkeszto_munkas::SzerkesztoMunkas;
 use crate::{AppWindow, HibasavAllapot, MenuAllapot, TarsitasAllapot};
 use pr_ini::{IniDocument, IniError};
 use slint::{ComponentHandle, Timer, TimerMode};
@@ -17,15 +16,13 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::sync::Arc;
+use std::thread::JoinHandle;
 use std::time::Duration;
 #[path = "csoportos_jelek.rs"]
 pub(crate) mod jelek;
 #[path = "csoportos_sor_kapu.rs"]
 mod sor_kapu;
-#[path = "csoportos_sorba.rs"]
-mod sorba;
 use jelek::Csillagozas;
-use sorba::{Beadas, Sor, Uzenet};
 const VIDEO_SZOVEG: &str = "Néhány képet nem sikerült módosítani a fájltípusa miatt. \
     Megjegyzendő, hogy mozgóképekre nem lehet effektusokat alkalmazni.";
 const FORGATAS_SZOVEG: &str = "Egy vagy több képet nem lehetett elforgatni a fájltípus miatt.";
@@ -370,6 +367,11 @@ fn visszavonas(korabbi: &[Korabbi], jel: &AtomicBool, haladas: &Haladas<'_>) -> 
         },
     )
 }
+enum Uzenet {
+    Haladas(String, usize, usize),
+    /// Az eredmény, a parancsa (új visszavonási lépést csak az effekt ad), és a sorból jött-e.
+    Kesz(Kesz, CsoportosParancs, bool, bool),
+}
 fn celkepek(app: &AppWindow, allapot: &Rc<RefCell<Allapot>>, azonosito: &str) -> Vec<PathBuf> {
     match allapot.try_borrow() {
         Ok(allapot) if app.get_nezo_nyitva() => allapot.nezo_celkep_ut().into_iter().collect(),
@@ -385,19 +387,89 @@ fn tajekoztatas(app: &AppWindow, uzenet: &str) {
     ablak.set_hiba_cim("Info".into());
     ablak.set_hiba(uzenet.into());
 }
-/// Az őrző eldobása a kilépés: a beadott kötegek végét bevárja.
+/// Egy kattintás: a parancs, a kattintáskor kijelölt képek, a visszavonandó köteg, az írási
+/// hiba látszata a hibasávban, és hogy a #1056 sorából indult-e.
+type Keres = (CsoportosParancs, Vec<PathBuf>, Vec<Korabbi>, bool, bool);
+/// A háttérszálon futó köteg.
+struct Futo {
+    szal: JoinHandle<()>,
+    effekt: bool,
+}
+/// Bezáráskor a forgatás, a szöveg és a visszavonás minden mappára lefut, a várakozó is, mint a
+/// PicasaPy szinkron műveletei. A percekig futó effekt megszakad, de az épp írt mappája elkészül.
 pub(crate) struct Orzo {
     az: u64,
     _idozito: Timer,
-    sor: Rc<Sor>,
+    megszakitva: Arc<AtomicBool>,
+    futo: Rc<RefCell<Option<Futo>>>,
+    sor: Rc<RefCell<VecDeque<Keres>>>,
     figyelok: sor_kapu::Figyelok,
+    gyorstar: PathBuf,
 }
 impl Drop for Orzo {
     fn drop(&mut self) {
-        // előbb a mozgató szál engedése: a mozgatás végét váró tétel rá vár
+        // időkorlát nincs: a visszavonás lépése csak a memóriában él, ami félbemarad, elvész
+        if let Some(futo) = self.futo.borrow_mut().take() {
+            if futo.effekt {
+                self.megszakitva.store(true, Ordering::Relaxed);
+            }
+            if futo.szal.join().is_err() {
+                crate::naplo("a csoportos szerkesztés szála elszállt");
+            }
+        }
+        let varakozok: Vec<Keres> = self.sor.borrow_mut().drain(..).collect();
+        for keres in varakozok {
+            if matches!(keres.0, Effekt(_)) {
+                continue;
+            }
+            let (ki, _) = mpsc::channel();
+            let kesz = futtat(munka(keres, &self.gyorstar, Arc::default(), ki));
+            if let Some(hiba) = kesz.hiba {
+                crate::naplo(&format!("csoportos szerkesztés kilépéskor: {hiba}"));
+            }
+        }
         sor_kapu::felold(self.az, &self.figyelok);
-        self.sor.lezaras();
     }
+}
+type Munka = Box<dyn FnOnce() -> Kesz + Send>;
+/// A parancs munkája; a haladás a `ki` csatornán megy.
+fn munka(
+    (parancs, utak, korabbi, _, _): Keres,
+    gyorstar: &Path,
+    megszakitva: Arc<AtomicBool>,
+    ki: Sender<Uzenet>,
+) -> Munka {
+    // a szűrőláncot író kötegek a szerkesztés-naplóba is bekerülnek: enélkül a visszavonás
+    // külső felülírásnak látszana
+    let naplozando = matches!(parancs, Effekt(_) | Visszavonas).then(|| gyorstar.to_path_buf());
+    let haladas = move |utak: &[PathBuf], mappa, kesz, osszes| {
+        if let Some(gyorstar) = &naplozando {
+            crate::figyelmezteto_felulet::koteg_naplozasa(gyorstar, utak);
+        }
+        let _ = ki.send(Uzenet::Haladas(mappa, kesz, osszes));
+    };
+    match parancs {
+        Effekt(effekt) => Box::new(move || alkalmaz(&utak, effekt, &megszakitva, &haladas)),
+        Forgatas(delta) => Box::new(move || forgat(&utak, delta, &megszakitva, &haladas)),
+        Szoveg(lathato) => {
+            Box::new(move || szoveg_lathatosag(&utak, lathato, &megszakitva, &haladas))
+        }
+        Tukrozes(bit) => Box::new(move || jelek::tukroz(&utak, bit, &megszakitva, &haladas)),
+        Csillag(mod_ertek) => {
+            Box::new(move || jelek::csillagoz(&utak, mod_ertek, &megszakitva, &haladas))
+        }
+        Visszavonas => Box::new(move || visszavonas(&korabbi, &megszakitva, &haladas)),
+    }
+}
+fn futtat(munka: Munka) -> Kesz {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(munka)).unwrap_or_else(|_| Kesz {
+        korabbi: Vec::new(),
+        utak: Vec::new(),
+        figyelmeztetes: None,
+        hiba: Some("a művelet váratlanul megállt".into()),
+        forgatasok: HashMap::new(),
+        csillagok: HashMap::new(),
+    })
 }
 /// A panel mappaneve középen rövidítve (`Text.ElideMiddle`); a szélességet a rejtett mérő adja.
 fn mappa_kiirasa(app: &AppWindow, mappa: &str) {
@@ -410,15 +482,86 @@ fn mappa_kiirasa(app: &AppWindow, mappa: &str) {
     app.global::<CsoportosSzerkesztesAllapot>()
         .set_mappa(rovid.into());
 }
+/// Elindítja a parancsot a háttérszálon.
+fn indit(
+    app: &AppWindow,
+    keres: Keres,
+    gyorstar: &Path,
+    uzenet_ki: &Sender<Uzenet>,
+    megszakitva: &Arc<AtomicBool>,
+) -> Option<Futo> {
+    megszakitva.store(false, Ordering::Relaxed);
+    let (parancs, utak, _, hibasav_latszik, sorbol) = &keres;
+    let (parancs, hibasav_latszik, sorbol) = (*parancs, *hibasav_latszik, *sorbol);
+    if parancs != Visszavonas {
+        // a csillag videóra is hat, a többi parancs kihagyja
+        let videora_is = matches!(parancs, Csillag(_));
+        let kepek: Vec<PathBuf> = utak
+            .iter()
+            .filter(|u| videora_is || !video_e(u))
+            .cloned()
+            .collect();
+        // a forgatás és a tükrözés figyelmeztetése a PicasaPy szerint előre, az effekté a végén jön
+        match parancs {
+            Effekt(_) if kepek.is_empty() => tajekoztatas(app, VIDEO_SZOVEG),
+            Forgatas(_) | Tukrozes(_) if kepek.len() < utak.len() => {
+                tajekoztatas(app, FORGATAS_SZOVEG);
+            }
+            _ => {}
+        }
+        if kepek.is_empty() {
+            return None;
+        }
+        // panel és Mégse gomb csak az effektnél jár
+        if matches!(parancs, Effekt(_)) {
+            let panel = app.global::<CsoportosSzerkesztesAllapot>();
+            let elso = kepek.first().and_then(|u| u.parent()).map(nev);
+            mappa_kiirasa(app, &elso.unwrap_or_default());
+            panel.set_kesz(0);
+            panel.set_osszes(csoportok(&kepek).map(|c| c.len() as i32).unwrap_or(0));
+            panel.set_aktiv(true);
+        }
+    }
+    let munka = munka(keres, gyorstar, Arc::clone(megszakitva), uzenet_ki.clone());
+    #[cfg(test)]
+    let lassito = sor_kapu::kovetkezo_lassito();
+    let ki = uzenet_ki.clone();
+    let szal = std::thread::Builder::new()
+        .name("csoportos-szerkesztes".into())
+        .spawn(move || {
+            #[cfg(test)]
+            if let Some(lassito) = lassito {
+                lassito();
+            }
+            let _ = ki.send(Uzenet::Kesz(
+                futtat(munka),
+                parancs,
+                hibasav_latszik,
+                sorbol,
+            ));
+        });
+    match szal {
+        Ok(szal) => Some(Futo {
+            szal,
+            effekt: matches!(parancs, Effekt(_)),
+        }),
+        Err(hiba) => {
+            app.global::<CsoportosSzerkesztesAllapot>().set_aktiv(false);
+            tajekoztatas(app, &hiba.to_string());
+            None
+        }
+    }
+}
+/// Igaz, ha a kérés szűrőláncot ír, tehát a végén új visszavonási lépést ad.
+fn effektet_ir((parancs, utak, ..): &Keres) -> bool {
+    matches!(parancs, Effekt(_)) && utak.iter().any(|ut| !video_e(ut))
+}
 pub(in crate::felulet) fn csoportos_sorbol(
     parancs: CsoportosParancs,
     utak: Vec<PathBuf>,
     hibasav: bool,
 ) -> bool {
-    sor_kapu::sor().is_some_and(|sor| {
-        let beadas = sor.kerelem(parancs, utak, hibasav, true, None);
-        !matches!(beadas, Beadas::Nincs)
-    })
+    sor_kapu::sorbol_indit(parancs, utak, hibasav)
 }
 
 pub(in crate::felulet) fn csillagozas_sorbol(mod_ertek: Csillagozas, utak: Vec<PathBuf>) -> bool {
@@ -426,96 +569,105 @@ pub(in crate::felulet) fn csillagozas_sorbol(mod_ertek: Csillagozas, utak: Vec<P
     csoportos_sorbol(Csillag(mod_ertek), utak, hibasav)
 }
 
-/// A futó mappamozgatás alatt kért köteg azonnal a mentő sorba áll, és `mozgatasok` végét várja:
-/// így a kattintás sorrendje megmarad. A tétel azonosítója a várakozó sor jegye.
-pub(in crate::felulet) fn csoportos_beadas(
-    parancs: CsoportosParancs,
-    utak: Vec<PathBuf>,
-    hibasav: bool,
-    mozgatasok: usize,
-) -> Option<u64> {
-    let sor = sor_kapu::sor()?;
-    match sor.kerelem(parancs, utak, hibasav, false, Some(mozgatasok)) {
-        Beadas::Tetel(az) => Some(az),
-        Beadas::Nincs | Beadas::Semmi => None,
-    }
-}
-
-pub(in crate::felulet) fn csillagozas_beadas(
-    mod_ertek: Csillagozas,
-    utak: Vec<PathBuf>,
-    mozgatasok: usize,
-) -> Option<u64> {
-    let hibasav = jelek::hibasav_latszik(Csillag(mod_ertek), "", utak.len());
-    csoportos_beadas(Csillag(mod_ertek), utak, hibasav, mozgatasok)
-}
-
-/// A várakozó sor elért egy jegyhez: igaz, ha a tétele még fut.
-pub(in crate::felulet) fn csoportos_jegy_var(az: u64) -> bool {
-    sor_kapu::sor().is_some_and(|sor| sor.jegy_var(az))
-}
-
 pub(in crate::felulet) fn jelzes_ha_kesz(ki: Sender<()>) {
     sor_kapu::jelzes_ha_kesz(ki);
 }
 
-/// Az eseményhurok, és utána azonnal a kötegek lezárása. A kilépés többi várakozása (a mentő
-/// sor, a mappát mozgató szál) már nem függhet a felület jelzésétől, különben beragad (#1135).
-pub(super) fn lezarassal(
-    hurok: impl FnOnce() -> Result<(), slint::PlatformError>,
-    orzo: Orzo,
-) -> impl FnOnce() -> Result<(), slint::PlatformError> {
-    move || {
-        let eredmeny = hurok();
-        drop(orzo);
-        eredmeny
-    }
-}
-
-/// A program bekötése a kezelő állapotával, a szerkesztő mentő sorával.
+/// A program bekötése a kezelő állapotával.
 pub(super) fn bekot_kezelo(app: &AppWindow, kezelo: &super::Kezelo, gyorstar: &Path) -> Orzo {
-    // a programban a szerkesztő mindig megvan; nélküle saját mentési sor készül
-    let munkas = kezelo
-        .szerkeszto_munkas
-        .clone()
-        .unwrap_or_else(|| SzerkesztoMunkas::indit(kezelo.eredmeny_kuldo().clone()));
-    let felulet_ki = kezelo.felulet_ki.clone();
-    bekot_sorral(app, &kezelo.allapot, felulet_ki, gyorstar, munkas)
+    bekot(app, &kezelo.allapot, kezelo.felulet_ki.clone(), gyorstar)
 }
 
-/// A bekötés saját mentő sorral, a kezelő nélküli próbákhoz.
-#[cfg(test)]
 pub(crate) fn bekot(
     app: &AppWindow,
     allapot: &Rc<RefCell<Allapot>>,
     felulet_ki: Sender<FeluletiEsemeny>,
     gyorstar: &Path,
 ) -> Orzo {
-    let munkas = SzerkesztoMunkas::indit(mpsc::channel().0);
-    bekot_sorral(app, allapot, felulet_ki, gyorstar, munkas)
-}
-
-fn bekot_sorral(
-    app: &AppWindow,
-    allapot: &Rc<RefCell<Allapot>>,
-    felulet_ki: Sender<FeluletiEsemeny>,
-    gyorstar: &Path,
-    munkas: SzerkesztoMunkas,
-) -> Orzo {
     let (uzenet_ki, uzenet_be) = mpsc::channel::<Uzenet>();
-    let kapu = munkas.kapu();
-    let sor = Sor::uj(app, munkas, gyorstar, uzenet_ki, felulet_ki.clone());
-    let sor = Rc::new(sor);
+    let szal: Rc<RefCell<Option<Futo>>> = Rc::default();
+    let megszakitva = Arc::new(AtomicBool::new(false));
     let az = sor_kapu::uj_azonosito();
     let figyelok: sor_kapu::Figyelok = Rc::default();
-    sor_kapu::regisztral(az, &figyelok, Rc::clone(&sor));
-    let megse = Rc::clone(&sor);
+    let megse = Arc::clone(&megszakitva);
+    let sor: Rc<RefCell<VecDeque<Keres>>> = Rc::default();
+    let (sor_megse, figyelok_megse) = (Rc::clone(&sor), Rc::clone(&figyelok));
     app.global::<CsoportosSzerkesztesAllapot>()
-        .on_megse(move || megse.megse());
-    let (gyenge, allapot_keres, sor_keres, felulet_ki_keres) = (
+        .on_megse(move || {
+            megse.store(true, Ordering::Relaxed);
+            let elvetett = sor_megse
+                .borrow()
+                .iter()
+                .filter(|keres| effektet_ir(keres))
+                .count();
+            sor_megse.borrow_mut().retain(|keres| !effektet_ir(keres));
+            // az elvetett várakozó effekt nem ír: az előző visszavonás megmarad
+            sor_kapu::fuggo_effekt_csokkentese(elvetett);
+            sor_kapu::leptet(&figyelok_megse, elvetett);
+        });
+    let (gyenge, futo, sor_be, ki_inditas, figyelok_kov) = (
+        app.as_weak(),
+        Rc::clone(&szal),
+        Rc::clone(&sor),
+        felulet_ki.clone(),
+        Rc::clone(&figyelok),
+    );
+    let (jel, gyorstar) = (Arc::clone(&megszakitva), gyorstar.to_path_buf());
+    let kilepeskor = (Rc::clone(&sor), gyorstar.clone());
+    // a futó köteg alatt kért parancs a kattintás sorrendjében következik
+    let kovetkezo = Rc::new(move || {
+        let Some(app) = gyenge.upgrade() else { return };
+        while futo.borrow().is_none() {
+            let Some(keres) = sor_be.borrow_mut().pop_front() else {
+                return;
+            };
+            let sorbol = keres.4;
+            let effekt = effektet_ir(&keres);
+            let uj = indit(&app, keres, &gyorstar, &uzenet_ki, &jel);
+            if uj.is_none() {
+                if effekt {
+                    sor_kapu::fuggo_effekt_csokkentese(1);
+                }
+                if sorbol {
+                    let _ = ki_inditas.send(FeluletiEsemeny::SorbanAlltIrasKesz);
+                }
+                sor_kapu::leptet(&figyelok_kov, 1);
+            }
+            *futo.borrow_mut() = uj;
+        }
+    });
+    let (futo_kapu, sor_kapu_be) = (Rc::clone(&szal), Rc::clone(&sor));
+    let (sor_kuldo, kov_kuldo) = (Rc::clone(&sor), Rc::clone(&kovetkezo));
+    sor_kapu::regisztral(
+        az,
+        &figyelok,
+        move || usize::from(futo_kapu.borrow().is_some()) + sor_kapu_be.borrow().len(),
+        Rc::new(move |parancs, utak, hibasav| {
+            let korabbi = if parancs == Visszavonas {
+                if sor_kapu::fuggo_effekt() {
+                    return false;
+                }
+                let regi = sor_kapu::visszavonas_atvesz();
+                if regi.is_empty() {
+                    return false;
+                }
+                regi
+            } else {
+                Vec::new()
+            };
+            let keres = (parancs, utak, korabbi, hibasav, true);
+            if effektet_ir(&keres) {
+                sor_kapu::fuggo_effekt_novelese();
+            }
+            sor_kuldo.borrow_mut().push_back(keres);
+            kov_kuldo();
+            true
+        }),
+    );
+    let (gyenge, allapot_keres, kovetkezo_keres, felulet_ki_keres) = (
         app.as_weak(),
         Rc::clone(allapot),
-        Rc::clone(&sor),
+        Rc::clone(&kovetkezo),
         felulet_ki.clone(),
     );
     app.global::<MenuAllapot>()
@@ -524,71 +676,67 @@ fn bekot_sorral(
             let Some(parancs) = parancs(&azonosito) else {
                 return;
             };
-            let mut utak = Vec::new();
+            let (mut utak, mut korabbi) = (Vec::new(), Vec::new());
             match parancs {
                 Visszavonas => {}
-                Effekt(effekt) if app.get_nezo_nyitva() => return jelek::nezoben(&app, effekt),
-                _ => utak = celkepek(&app, &allapot_keres, &azonosito),
-            }
-            if parancs != Visszavonas && utak.is_empty() {
-                return;
-            }
-            let hibasav = jelek::hibasav_latszik(parancs, &azonosito, utak.len());
-            if app.global::<crate::AthelyezesAllapot>().get_mappa_mozog() {
-                if parancs == Visszavonas && !van_visszavonas() {
+                Effekt(effekt) if app.get_nezo_nyitva() => {
+                    if !app.global::<crate::AthelyezesAllapot>().get_mappa_mozog() {
+                        return jelek::nezoben(&app, effekt);
+                    }
+                    let cel = celkepek(&app, &allapot_keres, &azonosito);
+                    jelek::nezo_effekt_sorba(&app, effekt, cel, &felulet_ki_keres);
                     return;
                 }
-                let esemeny = match parancs {
-                    Csillag(mod_ertek) => FeluletiEsemeny::CsillagozasKerelem(mod_ertek, utak),
-                    _ => FeluletiEsemeny::CsoportosKerelem(parancs, utak, hibasav),
-                };
-                let _ = felulet_ki_keres.send(esemeny);
-                return;
+                _ => utak = celkepek(&app, &allapot_keres, &azonosito),
             }
-            sor_keres.kerelem(parancs, utak, hibasav, false, None);
+            if parancs == Visszavonas || !utak.is_empty() {
+                if app.global::<crate::AthelyezesAllapot>().get_mappa_mozog() {
+                    if parancs == Visszavonas && !van_visszavonas() {
+                        return;
+                    }
+                    let hibasav = jelek::hibasav_latszik(parancs, &azonosito, utak.len());
+                    let esemeny = match parancs {
+                        Csillag(mod_ertek) => FeluletiEsemeny::CsillagozasKerelem(mod_ertek, utak),
+                        _ => FeluletiEsemeny::CsoportosKerelem(parancs, utak, hibasav),
+                    };
+                    let _ = felulet_ki_keres.send(esemeny);
+                    return;
+                }
+                if parancs == Visszavonas && !sor_kapu::fuggo_effekt() {
+                    korabbi = sor_kapu::visszavonas_atvesz();
+                }
+            }
+            if !utak.is_empty() || !korabbi.is_empty() {
+                let hibasav = jelek::hibasav_latszik(parancs, &azonosito, utak.len());
+                let keres = (parancs, utak, korabbi, hibasav, false);
+                // függő effekt alatt a visszavonás menüpontja szürke, különben a régi
+                // lépés az új effektet is elvinné; a lépés maga megmarad, ha az effekt
+                // az első mappa előtt megáll
+                if effektet_ir(&keres) {
+                    sor_kapu::fuggo_effekt_novelese();
+                }
+                sor.borrow_mut().push_back(keres);
+                kovetkezo_keres();
+            }
         });
     let gyenge = app.as_weak();
     let allapot = Rc::clone(allapot);
     let idozito = Timer::default();
-    let (sor_ido, figyelok_ido) = (Rc::clone(&sor), Rc::clone(&figyelok));
-    let mut varakozok = VecDeque::new();
+    let futo_szal = Rc::clone(&szal);
+    let figyelok_ido = Rc::clone(&figyelok);
     idozito.start(TimerMode::Repeated, Duration::from_millis(30), move || {
         let Some(app) = gyenge.upgrade() else { return };
-        varakozok.extend(std::iter::from_fn(|| uzenet_be.try_recv().ok()));
-        while let Some(uzenet) = varakozok.pop_front() {
+        while let Ok(uzenet) = uzenet_be.try_recv() {
             match uzenet {
-                Uzenet::Haladas(az, mappa, kesz, osszes) => {
-                    if sor_ido.elso() == Some(az) {
-                        mappa_kiirasa(&app, &mappa);
-                        let panel = app.global::<CsoportosSzerkesztesAllapot>();
-                        panel.set_kesz(i32::try_from(kesz).unwrap_or(i32::MAX));
-                        panel.set_osszes(i32::try_from(osszes).unwrap_or(i32::MAX));
-                    }
+                Uzenet::Haladas(mappa, kesz, osszes) => {
+                    mappa_kiirasa(&app, &mappa);
+                    let panel = app.global::<CsoportosSzerkesztesAllapot>();
+                    panel.set_kesz(i32::try_from(kesz).unwrap_or(i32::MAX));
+                    panel.set_osszes(i32::try_from(osszes).unwrap_or(i32::MAX));
                 }
-                Uzenet::Elvetve(az) => {
-                    let Some(fuggo) = sor_ido.kivesz(az) else {
-                        continue;
-                    };
-                    if matches!(fuggo.parancs, Effekt(_)) {
-                        sor_kapu::fuggo_effekt_csokkentese(1);
-                    }
-                    if fuggo.sorbol {
-                        let _ = felulet_ki.send(FeluletiEsemeny::SorbanAlltIrasKesz);
-                    }
-                    sor_kapu::leptet(&figyelok_ido, 1);
-                    sor_ido.panel_mutatasa();
-                }
-                // az új útra írt képek eredménye a mozgatás átvétele után hat: addig a felület a
-                // képeket még a régi úton ismeri
-                Uzenet::Kesz(az, kesz, n) if !kapu.atvette(n) => {
-                    varakozok.push_front(Uzenet::Kesz(az, kesz, n));
-                    break;
-                }
-                Uzenet::Kesz(az, mut kesz, _) => {
-                    let Some(fuggo) = sor_ido.kivesz(az) else {
-                        continue;
-                    };
-                    let parancs = fuggo.parancs;
+                Uzenet::Kesz(mut kesz, parancs, hibasav_latszik, sorbol) => {
+                    // a szál az üzenettel végzett, a fogantyúja eldobható
+                    drop(futo_szal.borrow_mut().take());
                     app.global::<CsoportosSzerkesztesAllapot>().set_aktiv(false);
                     // csak az írt köteg cseréli le az előző visszavonási lépést: az
                     // első mappa előtt megállt effekt után az előző marad visszavonható
@@ -606,7 +754,7 @@ fn bekot_sorral(
                     // a hiba a hibasávba, a kihagyott videó külön tájékoztatásba kerül; amit a
                     // PicasaPy némán hagy (`jelek::hibasav_latszik`), az a naplóba
                     match &kesz.hiba {
-                        Some(hiba) if fuggo.hibasav => {
+                        Some(hiba) if hibasav_latszik => {
                             app.global::<HibasavAllapot>().set_szoveg(hiba.into());
                         }
                         Some(hiba) => crate::naplo(&format!("csoportos szerkesztés: {hiba}")),
@@ -615,22 +763,26 @@ fn bekot_sorral(
                     if let Some(uzenet) = kesz.figyelmeztetes {
                         tajekoztatas(&app, uzenet);
                     }
-                    if fuggo.sorbol {
+                    if sorbol {
                         let _ = felulet_ki.send(FeluletiEsemeny::SorbanAlltIrasKesz);
                     }
                     sor_kapu::leptet(&figyelok_ido, 1);
-                    sor_ido.panel_mutatasa();
                     #[cfg(test)]
                     sor_kapu::teszt_kesz_jelzes_novelese();
                 }
             }
         }
+        kovetkezo();
     });
+    let (sor, gyorstar) = kilepeskor;
     Orzo {
         az,
         _idozito: idozito,
+        megszakitva,
+        futo: szal,
         sor,
         figyelok,
+        gyorstar,
     }
 }
 #[cfg(test)]

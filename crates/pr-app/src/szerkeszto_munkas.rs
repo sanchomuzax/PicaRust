@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 
 #[path = "szerkeszto_munkas_kapu.rs"]
 mod kapu;
-pub(crate) use kapu::{MentesKapu, MozgatasJel};
+pub(crate) use kapu::MentesKapu;
 #[path = "szerkeszto_munkas_sor.rs"]
 mod sor;
 pub(crate) use sor::{AtirtLancok, SorIras};
@@ -433,8 +433,6 @@ impl SzerkesztoMunkas {
         let _ = self.minta.send(keres);
     }
 
-    /// A lánc felülírja a kép mentett láncát.
-    #[cfg(test)]
     pub(crate) fn mentes(
         &self,
         id: usize,
@@ -443,23 +441,7 @@ impl SzerkesztoMunkas {
         lanc: String,
         crop: Option<String>,
     ) -> bool {
-        self.kuldes(self.munka(id, foto, mentes_sorszam, lanc, crop))
-    }
-
-    /// A szerkesztő mentése: ha a sor más tétele közben átírta a kép láncát, csak az `alap`
-    /// óta történt változás kerül rá (#1135).
-    pub(crate) fn mentes_alappal(
-        &self,
-        id: usize,
-        foto: &Foto,
-        mentes_sorszam: u64,
-        lanc: String,
-        crop: Option<String>,
-        alap: String,
-    ) -> bool {
-        let mut munka = self.munka(id, foto, mentes_sorszam, lanc, crop);
-        munka.alap = Some(alap);
-        self.kuldes(munka)
+        self.mentes_szoveggel(id, foto, mentes_sorszam, lanc, crop, None)
     }
 
     pub(crate) fn mentes_szoveggel(
@@ -471,38 +453,26 @@ impl SzerkesztoMunkas {
         crop: Option<String>,
         szoveg: Option<SzovegMunka>,
     ) -> bool {
-        let mut munka = self.munka(id, foto, mentes_sorszam, lanc, crop);
-        munka.szoveg = szoveg;
-        self.kuldes(munka)
-    }
-
-    fn munka(
-        &self,
-        id: usize,
-        foto: &Foto,
-        mentes_sorszam: u64,
-        lanc: String,
-        crop: Option<String>,
-    ) -> MentesMunka {
         let zarolt = self
             .zarolt
             .lock()
             .is_ok_and(|zarolt| zarolt.contains(&foto.ut));
-        MentesMunka {
+        self.sorba(MentesTetel::Mentes(Box::new(MentesMunka {
             id,
             foto: foto.ut.clone(),
             mentes_sorszam,
             lanc,
             crop,
-            szoveg: None,
+            szoveg,
             zarolt,
             ettol: self.kapu.atvett(),
-            alap: None,
-        }
+        })))
     }
 
-    fn kuldes(&self, munka: MentesMunka) -> bool {
-        self.sorba(MentesTetel::Mentes(Box::new(munka)))
+    /// A szerkesztő betöltött egy láncot; ha a lemezét, az átírt kép követése lezárul (#1135).
+    pub(crate) fn betoltve(&self, ut: &Path, lanc: &str) {
+        let tetel = MentesTetel::Betoltve(ut.to_path_buf(), self.kapu.atvett(), lanc.to_owned());
+        self.sorba(tetel);
     }
 
     fn sorba(&self, tetel: MentesTetel) -> bool {

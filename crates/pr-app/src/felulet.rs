@@ -467,7 +467,6 @@ impl Kezelo {
         erintett: &mut BTreeSet<usize>,
         uj_mappak: &mut Vec<Mappa>,
     ) -> bool {
-        let atirt_kep = effektus_vagolap_felulet::atirt_mentes(&eredmeny);
         let Some(eredmeny) = nezo_felulet::feldolgoz_eredmenyt(
             app,
             &self.allapot,
@@ -475,7 +474,7 @@ impl Kezelo {
             self.szerkeszto_munkas.as_ref(),
             eredmeny,
         ) else {
-            return self.atirt_mentes_utan(app, atirt_kep);
+            return false;
         };
         match eredmeny {
             Eredmeny::Belyegkep {

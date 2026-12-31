@@ -27,9 +27,6 @@ struct Allas {
     var: usize,
     /// Az utolsó nyitás, amely mögött író várt: a kilépési határidő innen indul újra.
     utolso_nyitas: Option<Instant>,
-    /// Az indult és a véget ért mappamozgatások, a célválasztástól a mozgató szál végéig.
-    indult: usize,
-    veget_ert: usize,
 }
 
 #[derive(Default)]
@@ -40,9 +37,6 @@ struct Belso {
     #[cfg(test)]
     zaras_utan: Mutex<Option<(Receiver<()>, Sender<()>)>>,
 }
-
-/// Egy futó mappamozgatás jele: amíg él, a mozgatás alatt kért köteg várakozik.
-pub(crate) struct MozgatasJel(MentesKapu);
 
 /// A mentő szál és a mozgató szálak közös kapuja.
 #[derive(Clone, Default)]
@@ -72,33 +66,6 @@ impl MentesKapu {
             .valtozas
             .wait(allas)
             .unwrap_or_else(PoisonError::into_inner)
-    }
-
-    /// Egy mappamozgatás indulása; a jel eldobásakor ér véget, hiba és pánik után is.
-    #[must_use]
-    pub(crate) fn mozgatas_indul(&self) -> MozgatasJel {
-        self.allas().indult += 1;
-        MozgatasJel(self.clone())
-    }
-
-    /// Az eddig indult mappamozgatások száma.
-    pub(crate) fn indult_mozgatasok(&self) -> usize {
-        self.allas().indult
-    }
-
-    /// Megvárja az első `n` mappamozgatás végét.
-    pub(crate) fn varj_mozgatasra(&self, n: usize) {
-        let mut allas = self.allas();
-        if allas.veget_ert >= n {
-            return;
-        }
-        allas.var += 1;
-        self.0.valtozas.notify_all();
-        while allas.veget_ert < n {
-            allas = self.varj(allas);
-        }
-        allas.var -= 1;
-        self.0.valtozas.notify_all();
     }
 
     /// A mozgatás kezdete: a gyökér alatti futó írást megvárja, az újak az őrző eldobásáig várnak.
@@ -268,17 +235,6 @@ impl Drop for KapuOrzo {
             allas.utolso_nyitas = Some(Instant::now());
         }
         self.kapu.0.valtozas.notify_all();
-    }
-}
-
-impl Drop for MozgatasJel {
-    fn drop(&mut self) {
-        let mut allas = self.0.allas();
-        allas.veget_ert += 1;
-        if allas.var > 0 {
-            allas.utolso_nyitas = Some(Instant::now());
-        }
-        self.0 .0.valtozas.notify_all();
     }
 }
 

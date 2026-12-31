@@ -123,7 +123,7 @@ pub(crate) fn indulas(
         kezelo.oldalsav_kezelo.borrow().iro.clone(),
         Some(kezelo.allapot.clone()),
     );
-    let csoportos =
+    let _csoportos =
         felulet::csoportos_szerkesztes_felulet::bekot_kezelo(app, &kezelo, &beallitas.gyorstar);
     let _effektus = felulet::effektus_vagolap_felulet::bekot(app, &kezelo);
     crate::figyelmezteto_felulet::bekot(app, &kezelo.allapot, &beallitas.gyorstar);
@@ -162,7 +162,7 @@ pub(crate) fn indulas(
     let _geometria_idozito = crate::foablak_geometria::visszaallit(app, geometria);
     crate::naplo("ablak indul");
     felulet::importalas_felulet::kezelok::esemenyhurokkal_kilepes_importtal(
-        felulet::csoportos_szerkesztes_felulet::lezarassal(hurok, csoportos),
+        hurok,
         kilepo_iro.as_deref(),
         kilepo_torles.as_ref(),
         kilepo_szerkeszto_munkas.as_ref(),

@@ -168,24 +168,6 @@ fn a_tobb_kepet_iro_jog_egyszerre_kapja_meg_minden_utat() -> Proba {
 }
 
 #[test]
-fn a_mozgatas_alatt_kert_tetel_a_mozgatas_veget_varja_meg() -> Proba {
-    let kapu = MentesKapu::default();
-    let jel = kapu.mozgatas_indul();
-    let n = kapu.indult_mozgatasok();
-    let (ki, be) = mpsc::channel();
-    let szalu_kapu = kapu.clone();
-    std::thread::spawn(move || {
-        szalu_kapu.varj_mozgatasra(n);
-        let _ = ki.send(());
-    });
-    assert!(kapu.teszt_varakozokra(1, Duration::from_secs(5)));
-    assert!(be.try_recv().is_err(), "a mozgatás még tart");
-    drop(jel);
-    be.recv_timeout(Duration::from_secs(5))?;
-    Ok(())
-}
-
-#[test]
 fn a_hatarido_vege_elott_nyilt_kapu_utan_ujra_indul_a_hatarido() -> Proba {
     let alap = crate::kepernyokep::racs_tesztek::TesztMappa::uj("1135-hatarido")?;
     let regi = alap.0.join("regi");

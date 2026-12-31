@@ -6,7 +6,7 @@
 //! a mappamozgatás kapuja mögött az új útra ír (#1135).
 
 use std::cell::RefCell;
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -306,9 +306,10 @@ fn vegrehajt(
             };
             let jog = kapu.iras_kezd_tobb(&utak, *ettol);
             let n = jog.mozgatasok();
+            let elotte = lancok(jog.utak());
             let (kiirt, eredmeny) = naplozva(gyorstar, |irva| beillesztes(jog.utak(), &lanc, irva));
             let eredmeny = eredmeny.map(|korabbi| zarolva(tarolt).korabbi = Some((n, korabbi)));
-            kiirva(kiirt, eredmeny, n)
+            kiirva(kiirt, eredmeny, n, &elotte)
         }
         Keres::Visszavonas => {
             // a PicasaPy a visszavonási állapotot már az írás előtt törli,
@@ -323,19 +324,40 @@ fn vegrehajt(
                 .zip(korabbi)
                 .map(|(ut, (_, lanc, vagas))| (ut, lanc, vagas))
                 .collect();
+            let elotte = lancok(jog.utak());
             let (kiirt, eredmeny) = naplozva(gyorstar, |irva| visszavonas(&korabbi, irva));
-            kiirva(kiirt, eredmeny, jog.mozgatasok())
+            kiirva(kiirt, eredmeny, jog.mozgatasok(), &elotte)
         }
     }
 }
 
-/// A kiírt képek láncát a sor mögöttük álló szerkesztői mentéseinek is jelezzük.
+/// A képek `filters=` lánca az átírás előtt, mappánként egy olvasással. Az olvashatatlan mappa
+/// kimarad: annak az írása is elbukik.
+fn lancok(utak: &[PathBuf]) -> HashMap<PathBuf, String> {
+    let mappak = csoportok(utak).unwrap_or_default();
+    let olvasott = mappak.into_iter().filter_map(|(mappa, kepek)| {
+        let ini = pr_ini::iras::betolt_vagy_ures(&mappa.join(".picasa.ini")).ok()?;
+        Some(kepek.into_iter().map(move |ut| {
+            let szakasz = ini.section(&nev(&ut).unwrap_or_default());
+            let lanc = szakasz.and_then(|s| s.get("filters")).unwrap_or_default();
+            let lanc = lanc.to_owned();
+            (ut, lanc)
+        }))
+    });
+    olvasott.flatten().collect()
+}
+
+/// A kiírt képek előző láncát a sor mögöttük álló szerkesztői mentéseinek is jelezzük.
 fn kiirva(
     kiirt: Vec<PathBuf>,
     eredmeny: Result<(), String>,
     mozgatasok: usize,
+    elotte: &HashMap<PathBuf, String>,
 ) -> (Eredmeny, AtirtLancok) {
-    let atirtak = kiirt.iter().map(|ut| (ut.clone(), mozgatasok)).collect();
+    let atirtak = kiirt
+        .iter()
+        .filter_map(|ut| Some((ut.clone(), mozgatasok, elotte.get(ut)?.clone())))
+        .collect();
     (Eredmeny::Kiirva(kiirt, eredmeny, mozgatasok), atirtak)
 }
 
@@ -358,29 +380,7 @@ pub(super) fn naplozva<T>(
     )
 }
 
-/// A kép, amelynek mentése átírt láncra került: a nyitott szerkesztő lánca elavult (#1135).
-pub(super) fn atirt_mentes(eredmeny: &crate::munkasok::Eredmeny) -> Option<PathBuf> {
-    match eredmeny {
-        crate::munkasok::Eredmeny::SzerkesztoMentes {
-            foto, atirt: true, ..
-        } => Some(foto.clone()),
-        _ => None,
-    }
-}
-
 impl Kezelo {
-    /// Az átírt láncra került mentés után a nézett kép újratöltődik; amíg újabb mentés vár,
-    /// annak az eredménye tölti újra. A borító nem változik, ezért mindig hamis.
-    pub(super) fn atirt_mentes_utan(&self, app: &AppWindow, kep: Option<PathBuf>) -> bool {
-        if let Some(kep) = kep {
-            let fuggoben = self.allapot.borrow().fuggoben_levo_szerkesztes(&kep);
-            if fuggoben.is_none() {
-                self.effektus_sorok_valtoztak(app, Vec::new(), &[kep]);
-            }
-        }
-        false
-    }
-
     /// A beillesztés vagy visszavonás után a rács sorai és a nézett kép azonnal frissülnek.
     pub(super) fn effektus_sorok_valtoztak(
         &self,

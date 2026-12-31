@@ -5,6 +5,7 @@
 use super::{csoportok, koteg, nev, tajekoztatas, video_e, CsoportosParancs, Haladas, Kesz};
 use crate::effekt_katalogus::{ful_csempei, ELSO_FUL};
 use crate::elrendezes::SorTipus;
+use crate::felulet::racs_felulet::FeluletiEsemeny;
 use crate::gyorsbill::ParancsAzonosito;
 use crate::racsmodell::Allapot;
 use crate::{AppWindow, DiavetitesAllapot, EffektAllapot};
@@ -16,6 +17,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::atomic::AtomicBool;
+use std::sync::mpsc::Sender;
 
 /// Kijelölés nélkül a forgatás és a tükrözés billentyűje ezt írja ki.
 const NINCS_KEP_SZOVEG: &str = "Ki kell jelölnie képeket a forgatáshoz.";
@@ -310,6 +312,27 @@ pub(crate) fn nezoben(app: &AppWindow, effekt: &str) {
     {
         Some(hely) => app.invoke_szerkeszto_esemeny("effekt".into(), hely as f32),
         None => app.invoke_szerkeszto_esemeny(format!("menu-{effekt}").into(), 0.0),
+    }
+}
+
+/// Áthelyezés alatt a nézőből kért effekt sorba áll, videón néma.
+pub(super) fn nezo_effekt_sorba(
+    app: &AppWindow,
+    effekt: &'static str,
+    cel: Vec<PathBuf>,
+    ki: &Sender<FeluletiEsemeny>,
+) {
+    // nyitott panel vagy aktív eszköz mellett kért effekt a PicasaPy szerint nem fut és nem áll sorba;
+    // csak a panel nyitása előtt sorba állt kérés vár a sor elején
+    if app.global::<EffektAllapot>().get_param_panel_nyitva()
+        || !app.get_szerkeszto_allapot().aktiv_eszkoz.is_empty()
+    {
+        return;
+    }
+    if let Some(ut) = cel.into_iter().next() {
+        if !video_e(&ut) {
+            let _ = ki.send(FeluletiEsemeny::NezoEffektKerelem(effekt, ut));
+        }
     }
 }
 

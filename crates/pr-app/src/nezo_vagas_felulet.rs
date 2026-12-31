@@ -266,7 +266,6 @@ pub(super) fn esemeny_kezelese(
             if mentes {
                 let lanc = sz.lanc().to_owned();
                 let crop = sz.crop().map(str::to_owned);
-                let alap = sz.mentes_alapja(&lanc);
                 drop(sz);
                 let foto = a.borrow().fotok.get(id).cloned();
                 if let Some(foto) = foto {
@@ -275,7 +274,7 @@ pub(super) fn esemeny_kezelese(
                         lanc.clone(),
                         crop.clone(),
                     );
-                    munkas.mentes_alappal(id, &foto, sorszam, lanc, crop, alap);
+                    munkas.mentes(id, &foto, sorszam, lanc, crop);
                 }
             }
             Some(false)
@@ -596,8 +595,7 @@ pub(super) fn bekot_vagas_visszahivasok(
             let sorszam =
                 a.borrow_mut()
                     .szerkesztes_mentese_kerve(&foto.ut, lanc.clone(), crop.clone());
-            let alap = sz.borrow_mut().mentes_alapja(&lanc);
-            munkas.mentes_alappal(id, &foto, sorszam, lanc.clone(), crop.clone(), alap);
+            munkas.mentes(id, &foto, sorszam, lanc.clone(), crop.clone());
         }
         if leptet {
             // A/A nézetben a lapozás előtt az ütközés kérdése jön: akkor a kép helyben marad

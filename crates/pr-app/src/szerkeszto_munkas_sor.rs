@@ -1,22 +1,34 @@
 //! A mentő szál sora (#943, #1135): a szerkesztések és a velük egy sorrendben futó más
-//! ini-írások (effektusok beillesztése, csoportos szerkesztés), a mappamozgatás kapuja mögött.
+//! ini-írások (effektusok beillesztése), a mappamozgatás kapuja mögött.
 
 use super::MentesKapu;
 use crate::mentesi_ellenorzes::{self, MentesHiba, MentesHibaFaja};
 use crate::munkasok::Eredmeny;
 use crate::szerkeszto_tar;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender};
 use std::sync::{Arc, Condvar, Mutex};
 
-/// Amit egy soros tétel a `filters=` kulcsokon átírt: a kép útja, és hogy ez hány mappamozgatás
-/// utáni. A szerkesztő ezekre a képekre még a régi láncával kérhet mentést.
-pub(crate) type AtirtLancok = Vec<(PathBuf, usize)>;
+/// Amit egy soros tétel a `filters=` kulcsokon átírt: a kép útja, ez hány mappamozgatás utáni,
+/// és a lánc, amely az átírás előtt állt a lemezen.
+pub(crate) type AtirtLancok = Vec<(PathBuf, usize, String)>;
 
-/// A szál nyilvántartása az átírt láncokról.
-type Atirtak = HashSet<(PathBuf, usize)>;
+/// Egy kép útja, és hogy ez hány mappamozgatás utáni.
+type Kulcs = (PathBuf, usize);
+
+/// Amit a szál a képekről számon tart.
+#[derive(Default)]
+struct Kovetes {
+    /// Az átírt képekhez a lánc, amelyhez képest a szerkesztő még számol. Csak sikeres írás
+    /// lépteti, így az A/A váltás az utoljára kiírthoz mér, és az elbukott írás változása sem
+    /// vész el.
+    atirtak: HashMap<Kulcs, String>,
+    /// Amelyeket a szerkesztő betöltött: csak ezeken lehet elavult a lánca, máshol a kért lánc
+    /// felülír.
+    toltott: HashSet<Kulcs>,
+}
 
 /// Egy más ini-írás a mentések sorában; a kapun maga vár, és az átírt képeket adja vissza.
 pub(crate) type SorIras = Box<dyn FnOnce() -> AtirtLancok + Send>;
@@ -34,14 +46,14 @@ pub(super) struct MentesMunka {
     pub(super) zarolt: bool,
     /// A kérés útja ennyi mappamozgatás utáni (#1135).
     pub(super) ettol: usize,
-    /// A lánc, amelyből a szerkesztő a mostanit előállította; nélküle a lánc felülír.
-    pub(super) alap: Option<String>,
 }
 
 /// A mentő szál sora.
 pub(super) enum MentesTetel {
     Mentes(Box<MentesMunka>),
     Iras(SorIras),
+    /// A szerkesztő betöltött egy láncot: a kép útja, a mozgatások száma és a lánc.
+    Betoltve(PathBuf, usize, String),
 }
 
 /// A sorban álló és futó tételek száma a kilépés bevárásához.
@@ -75,23 +87,59 @@ pub(super) struct MentoSzal {
 
 impl MentoSzal {
     pub(super) fn fut(self, be: Receiver<MentesTetel>) {
-        // halmaz: egy nagy köteg után is olcsó marad
-        let mut atirtak = Atirtak::new();
+        let mut kovetes = Kovetes::default();
         while let Ok(tetel) = be.recv() {
             match tetel {
-                MentesTetel::Mentes(munka) => self.mentes(*munka, &mut atirtak),
+                MentesTetel::Mentes(munka) => self.mentes(*munka, &mut kovetes),
                 // az összeomló írás eredményét a kérője pótolja, a szál tovább él
                 MentesTetel::Iras(iras) => {
                     if let Ok(ujak) = catch_unwind(AssertUnwindSafe(iras)) {
-                        atirtak.extend(ujak);
+                        self.kovetni(ujak, &mut kovetes.atirtak);
                     }
+                }
+                MentesTetel::Betoltve(ut, ettol, lanc) => {
+                    self.betoltve((ut, ettol), &lanc, &mut kovetes);
                 }
             }
             self.fuggoben.befejez();
         }
     }
 
-    fn mentes(&self, mut munka: MentesMunka, atirtak: &mut Atirtak) {
+    /// A most átírt képek követése. Már követett képnél a szerkesztő lánca nem változott.
+    fn kovetni(&self, ujak: AtirtLancok, atirtak: &mut HashMap<Kulcs, String>) {
+        // halmaz: egy nagy köteg után is olcsó marad
+        let kovetett: HashSet<PathBuf> = atirtak
+            .keys()
+            .map(|(ut, ettol)| self.kapu.mai_ut(ut, *ettol))
+            .collect();
+        for (ut, ettol, elotte) in ujak {
+            if !kovetett.contains(&self.kapu.mai_ut(&ut, ettol)) {
+                atirtak.insert((ut, ettol), elotte);
+            }
+        }
+    }
+
+    /// A kulcsok közül az, amelyiknek a mai útja a megadott.
+    fn keres<'a>(&self, mut kulcsok: impl Iterator<Item = &'a Kulcs>, mai: &Path) -> Option<Kulcs> {
+        kulcsok
+            .find(|(ut, ettol)| self.kapu.mai_ut(ut, *ettol) == mai)
+            .cloned()
+    }
+
+    /// Ha a szerkesztő a lemezen álló láncot töltötte be, onnantól a teljes lánca írható.
+    fn betoltve(&self, (ut, ettol): Kulcs, lanc: &str, kovetes: &mut Kovetes) {
+        let mai = self.kapu.mai_ut(&ut, ettol);
+        kovetes.toltott.insert((ut.clone(), ettol));
+        let Some(kulcs) = self.keres(kovetes.atirtak.keys(), &mai) else {
+            return;
+        };
+        let jog = self.kapu.iras_kezd(&ut, ettol);
+        if lemez_lanca(jog.ut()).as_deref() == Some(lanc) {
+            kovetes.atirtak.remove(&kulcs);
+        }
+    }
+
+    fn mentes(&self, mut munka: MentesMunka, kovetes: &mut Kovetes) {
         let szoveg = munka.szoveg.take();
         // a Szöveg a `filters=` lánchoz nem nyúl, ezért nem is naplózzuk
         let lancot_ir = szoveg.is_none();
@@ -104,7 +152,14 @@ impl MentoSzal {
             let _ = feloldas.recv();
         }
         let iras = crate::sajat_iras::SajatIras::kezd(&munka.foto);
-        let atirt = lancot_ir && self.atirt_lancra(&mut munka, atirtak);
+        let toltott = lancot_ir && self.keres(kovetes.toltott.iter(), &munka.foto).is_some();
+        let kulcs = toltott
+            .then(|| self.keres(kovetes.atirtak.keys(), &munka.foto))
+            .flatten();
+        let kert = munka.lanc.clone();
+        if let Some(alap) = kulcs.as_ref().and_then(|kulcs| kovetes.atirtak.get(kulcs)) {
+            atirt_lancra(&mut munka, alap);
+        }
         // az összeomló mentés hibaként jelenik meg, a szál tovább él (#658)
         let eredmeny = if munka.zarolt {
             Err(MentesHiba::uj(MentesHibaFaja::Egyeb, MENTES_ALATT))
@@ -116,6 +171,11 @@ impl MentoSzal {
                 },
             )
         };
+        if eredmeny.is_ok() {
+            if let Some(alap) = kulcs.and_then(|kulcs| kovetes.atirtak.get_mut(&kulcs)) {
+                *alap = kert;
+            }
+        }
         if eredmeny.is_ok() && lancot_ir {
             let gyorstar = self.naplo.lock().ok().and_then(|hely| hely.clone());
             if let Some(gyorstar) = gyorstar {
@@ -140,40 +200,31 @@ impl MentoSzal {
             ini,
             eredmeny,
             faja,
-            atirt,
         });
     }
+}
 
-    /// Ha a sor más tétele átírta a kép láncát, miközben a szerkesztő a régin dolgozott, a
-    /// szerkesztő változása a lemezen lévő láncra kerül. Igaz, ha a kiírandó lánc más lett.
-    fn atirt_lancra(&self, munka: &mut MentesMunka, atirtak: &mut Atirtak) -> bool {
-        let Some(alap) = munka.alap.as_deref() else {
-            return false;
-        };
-        let ide_tartozik =
-            |(ut, ettol): &(PathBuf, usize)| self.kapu.mai_ut(ut, *ettol) == munka.foto;
-        if !atirtak.iter().any(ide_tartozik) {
-            return false;
-        }
-        let (Some(mappa), Some(nev)) = (munka.foto.parent(), munka.foto.file_name()) else {
-            return false;
-        };
-        let ini = mappa.join(".picasa.ini");
-        let Ok(lemez) = crate::szerkeszto::filters_olvasasa(&ini, &nev.to_string_lossy()) else {
-            return false;
-        };
-        if lemez == alap {
-            // a szerkesztő már az átírt láncról indult
-            atirtak.retain(|tetel| !ide_tartozik(tetel));
-            return false;
-        }
-        let lanc = rarakas(&lemez, alap, &munka.lanc);
-        if lanc == munka.lanc {
-            return false;
-        }
+/// A kép `filters=` lánca a lemezen, ha olvasható.
+fn lemez_lanca(foto: &Path) -> Option<String> {
+    let (mappa, nev) = (foto.parent()?, foto.file_name()?);
+    let ini = mappa.join(".picasa.ini");
+    crate::szerkeszto::filters_olvasasa(&ini, &nev.to_string_lossy()).ok()
+}
+
+/// Ha a lemezen más lánc áll, mint amelyhez a szerkesztő számol, a szerkesztő változása a
+/// lemezen lévő láncra kerül.
+fn atirt_lancra(munka: &mut MentesMunka, alap: &str) {
+    let Some(lemez) = lemez_lanca(&munka.foto) else {
+        return;
+    };
+    // egyező alapnál a szerkesztő lánca írandó, a tagjai sorrendjével együtt
+    if lemez == alap {
+        return;
+    }
+    let lanc = rarakas(&lemez, alap, &munka.lanc);
+    if lanc != munka.lanc {
         munka.crop = crate::felulet::effektus_vagolap_felulet::vagas_tukre(&lanc);
         munka.lanc = lanc;
-        true
     }
 }
 
