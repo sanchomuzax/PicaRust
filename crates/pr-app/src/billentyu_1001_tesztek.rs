@@ -10,6 +10,9 @@ use crate::felulet::konyvtar_valtozas::mappamuvelet::teszt_mappa_ujraolvasas_db;
 use crate::lemezen_megkeres_felulet::megnyitott_mappa;
 use crate::{DiavetitesAllapot, IdorendAllapot, SzerkesztoAllapot, TulajdonsagAllapot};
 
+#[path = "billentyu_1001_nezo_tesztek.rs"]
+mod nezo; // a Ctrl+F9 léptetése, a gépelés hatóköre és a Delete
+
 const UJ_KEP: &str = "zz-uj.png";
 
 fn ctrl_betu(p: &mut Proba, betu: &str) {
@@ -72,18 +75,48 @@ fn utem(p: &mut Proba) {
     rajz(&p.ablak);
 }
 
+/// Időzítők és ütemek futtatása: a léptetés megállását így lehet megfigyelni.
+fn varj(p: &mut Proba) {
+    for _ in 0..25 {
+        std::thread::sleep(Duration::from_millis(20));
+        slint::platform::update_timers_and_animations();
+        utem(p);
+    }
+}
+
+/// Ütemek, amíg a feltétel nem teljesül, hamis, ha a várakozási idő letelt.
+fn varj_feltetelre(p: &mut Proba, feltetel: impl Fn(&Proba) -> bool) -> bool {
+    let veg = Instant::now() + VARAKOZAS;
+    loop {
+        if feltetel(p) {
+            return true;
+        }
+        if Instant::now() > veg {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+        slint::platform::update_timers_and_animations();
+        p.kezelo.utem(&p.app);
+    }
+}
+
 #[test]
 fn a_ctrl_f_es_az_f3_a_mezobe_visz_a_gepelt_betu_ott_jelenik_meg() -> Result<(), String> {
     let mut p = Proba::uj("1001-ugras")?;
-    for (oszlop, billentyu) in ["Ctrl+F", "F3"].into_iter().enumerate() {
+    for billentyu in ["Ctrl+F", "F3"] {
         p.var(&MIND)?;
-        belyegkepre_kattint(&mut p, oszlop);
+        // a kezdő és a fókuszt adó kattintás pontja körönként ugyanaz: egymás után
+        // ugyanarra a pontra kattintva a néző nyílna meg dupla kattintásként
+        belyegkepre_kattint(&mut p, 0);
         p.gepel("q");
-        assert_eq!(
-            p.mezo(),
-            "",
-            "{billentyu}: a rácsról induló helyzet nem állt elő"
+        assert_eq!(p.mezo(), "q", "{billentyu}: a gépelt betű nem került be");
+        rajz(&p.ablak);
+        assert!(
+            p.app.global::<KeresoAllapot>().get_mezo_fokuszban(),
+            "{billentyu}: a gépelés nem vitte a fókuszt a mezőbe"
         );
+        // a fókusz a rácsra kerül vissza, a szöveg elhagyva marad a mezőben
+        belyegkepre_kattint(&mut p, 1);
         // a mezőben maradt, de elhagyott szöveg: a billentyű kijelöli, a gépelés lecseréli
         p.app.global::<KeresoAllapot>().set_szoveg("regi".into());
         p.app.global::<KeresoAllapot>().set_mezo_elhagyva(true);
@@ -168,8 +201,15 @@ fn aktiv_keresesbol_a_ctrl_f_es_az_f3_csak_zart_legordulonel_lep_ki() -> Result<
         kereso_billentyu(&mut p, billentyu);
         assert_eq!(p.mezo(), "", "{billentyu} a rácsról nem lépett ki");
         p.var(&MIND)?;
+        rajz(&p.ablak);
+        assert!(
+            !p.app.global::<KeresoAllapot>().get_mezo_fokuszban(),
+            "{billentyu}: a mező fókuszban maradt a gépelés előtt"
+        );
         p.gepel("x");
-        assert_eq!(p.mezo(), "", "{billentyu} a kilépés után a mezőbe ugrott");
+        assert_eq!(p.mezo(), "x", "{billentyu}: a gépelt betű nem került be");
+        p.app.global::<KeresoAllapot>().invoke_torles();
+        p.var(&MIND)?;
         p.kattint(MEZO);
         p.gepel("hegy");
         p.var(&["hegy.png"])?;
@@ -193,10 +233,11 @@ fn aktiv_keresesbol_a_ctrl_f_es_az_f3_csak_zart_legordulonel_lep_ki() -> Result<
     racsra_kattint(&mut p);
     p.app.global::<KeresoAllapot>().set_opciok_nyitva(true);
     rajz(&p.ablak);
+    // nyitott beállításoknál a gépelés sem indul, a fókusz azon a vezérlőn áll
     for billentyu in ["F3", "Ctrl+F"] {
         kereso_billentyu(&mut p, billentyu);
         p.gepel("x");
-        assert_eq!(p.mezo(), "", "a {billentyu} a mezőbe vitte a fókuszt");
+        assert_eq!(p.mezo(), "", "a {billentyu} után a gépelés mégis ment");
         assert!(opciok_nyitva(&p), "a {billentyu} bezárta a beállításokat");
     }
     Ok(())
@@ -495,5 +536,171 @@ fn a_ctrl_f_utani_mezo_es_szomszedai_a_picasapy_kepevel_egyeznek() -> Result<(),
         hibak.extend(merj(&mappa, &teljes, &elem)?);
     }
     assert!(hibak.is_empty(), "{hibak:?}");
+    Ok(())
+}
+
+/// A mappalista sorai: név, van-e gyermeke, kibontva van-e, köztes-e.
+fn mappasorok(p: &Proba) -> Vec<(String, bool, bool, bool)> {
+    let mappak = p.app.get_mappak();
+    (0..mappak.row_count())
+        .filter_map(|i| mappak.row_data(i))
+        .map(|sor| {
+            (
+                sor.nev.to_string(),
+                sor.van_gyerek,
+                sor.kibontva,
+                sor.koztes,
+            )
+        })
+        .collect()
+}
+
+/// Jobb kattintás a megnevezett mappasorra, majd valódi kattintás a helyi menü sorára.
+fn helyi_menubol(p: &mut Proba, mappa: &str, felirat: &str) -> Result<(), String> {
+    let sorok = mappasorok(p);
+    let sorszam = sorok
+        .iter()
+        .position(|(nev, _, _, _)| nev == mappa)
+        .ok_or_else(|| format!("nincs ilyen mappasor: {mappa}, sorok: {sorok:?}"))?;
+    let rajzoltak = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let gyujto = std::rc::Rc::clone(&rajzoltak);
+    p.app.global::<MenuAllapot>().set_jelentsen(true);
+    p.app
+        .global::<MenuAllapot>()
+        .on_megjelent(move |_, _, cim, _, x, y, _, magas| {
+            gyujto.borrow_mut().push((cim.to_string(), x, y, magas));
+        });
+    rajz(&p.ablak);
+    let pont = (
+        60.0,
+        p.app.get_mappafejlec_y() + 33.0 + 22.0 * sorszam as f32,
+    );
+    let position = LogicalPosition::new(pont.0, pont.1);
+    let button = PointerEventButton::Right;
+    for esemeny in [
+        WindowEvent::PointerMoved { position },
+        WindowEvent::PointerPressed { position, button },
+        WindowEvent::PointerReleased { position, button },
+    ] {
+        p.app.window().dispatch_event(esemeny);
+    }
+    // a kirajzolt menüsorok jelzése 1 ezredmásodperces időzítőn érkezik
+    slint::platform::update_timers_and_animations();
+    rajz(&p.ablak);
+    std::thread::sleep(Duration::from_millis(3));
+    slint::platform::update_timers_and_animations();
+    rajz(&p.ablak);
+    let sor = rajzoltak
+        .borrow()
+        .iter()
+        .find(|(cim, _, _, _)| cim == felirat)
+        .cloned()
+        .ok_or_else(|| {
+            format!(
+                "nincs ilyen menüsor: {felirat}, sorok: {:?}",
+                rajzoltak.borrow()
+            )
+        })?;
+    p.kattint((sor.1 + 40.0, sor.2 + sor.3 / 2.0));
+    rajz(&p.ablak);
+    Ok(())
+}
+
+#[test]
+fn a_fa_helyi_menuje_az_osszes_agat_kibontja_es_osszecsukja() -> Result<(), String> {
+    let mut p = Proba::uj_tovabbi(
+        "1001-fa",
+        &["csalad/also/kep.png", "nyaralas/aleg/masik.png"],
+    )?;
+    p.app.invoke_nezet_menu_valasztva("menuViewTreeView".into());
+    utem(&mut p);
+    let elotte = mappasorok(&p);
+    assert!(
+        elotte
+            .iter()
+            .any(|(_, gyerek, _, koztes)| *gyerek && *koztes),
+        "nincs köztes mappasor a fában: {elotte:?}"
+    );
+    let koztes = elotte
+        .iter()
+        .find(|(_, gyerek, _, koztes)| *gyerek && *koztes)
+        .map(|(nev, _, _, _)| nev.clone())
+        .ok_or("nincs köztes sor")?;
+
+    helyi_menubol(&mut p, &koztes, "Az összes részletes nézete")?;
+    utem(&mut p);
+    let kibontva = mappasorok(&p);
+    assert!(
+        kibontva.len() > elotte.len(),
+        "a kibontás nem hozott új sort: {kibontva:?}"
+    );
+    assert!(
+        kibontva
+            .iter()
+            .all(|(_, gyerek, nyitva, _)| !gyerek || *nyitva),
+        "maradt csukott ág: {kibontva:?}"
+    );
+
+    helyi_menubol(&mut p, &koztes, "Az összes kicsinyítése")?;
+    utem(&mut p);
+    let csukva = mappasorok(&p);
+    assert!(
+        csukva.iter().all(|(_, _, nyitva, _)| !nyitva),
+        "maradt kibontott ág: {csukva:?}"
+    );
+    assert!(
+        csukva.len() < kibontva.len(),
+        "a csukás nem vett el sort: {csukva:?}"
+    );
+    // a gyökér újranyitása után a mélyebb ágak is csukva állnak, nem csak a gyökér csukódott
+    p.app.invoke_fa_ag_kapcsol(0);
+    utem(&mut p);
+    let ujra = mappasorok(&p);
+    assert!(
+        ujra.len() > csukva.len(),
+        "a gyökér nem nyílt újra: {ujra:?}"
+    );
+    assert!(
+        ujra[1..].iter().all(|(_, _, nyitva, _)| !nyitva),
+        "a mélyebb ág kibontva maradt: {ujra:?}"
+    );
+    assert!(
+        ujra.len() < kibontva.len(),
+        "a mélyebb sorok is látszanak: {ujra:?}"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_mappalistan_gepelt_betu_a_keresobe_ugrik() -> Result<(), String> {
+    let mut p = Proba::uj("1001-gepelt")?;
+    p.var(&MIND)?;
+    let sorok = mappasorok(&p);
+    assert!(!sorok.is_empty(), "üres a mappalista");
+    p.kattint((60.0, p.app.get_mappafejlec_y() + 33.0));
+    rajz(&p.ablak);
+    p.gepel("hegy");
+    assert_eq!(p.mezo(), "hegy", "a gépelt betűk nem a keresőbe mentek");
+    rajz(&p.ablak);
+    assert!(
+        p.app.global::<KeresoAllapot>().get_mezo_fokuszban(),
+        "a keresőmező gépelés után sem kapott fókuszt"
+    );
+    p.var(&["hegy.png"])?;
+    // a kijelölt rész cserélődik: a fókusz előbb visszakerül a rácsra
+    belyegkepre_kattint(&mut p, 0);
+    let kereso = p.app.global::<KeresoAllapot>();
+    kereso.set_kijeloles_horgony(0);
+    kereso.set_kijeloles_kurzor(4);
+    p.gepel("k");
+    assert_eq!(p.mezo(), "k", "a kijelölt rész nem cserélődött");
+    // a rácson gépelt betű visszavonható, mint a PicasaPy `searchField.insert` után
+    rajz(&p.ablak);
+    ctrl_betu(&mut p, "z");
+    assert_eq!(
+        p.mezo(),
+        "hegy",
+        "a Ctrl+Z nem hozta vissza az előző szöveget"
+    );
     Ok(())
 }

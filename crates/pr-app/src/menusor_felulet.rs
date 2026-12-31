@@ -22,6 +22,7 @@ pub use panelek::mnemonik_nelkul;
 
 #[path = "menusor_ablak.rs"]
 mod ablak;
+pub(crate) use ablak::leptetes_leall;
 
 #[path = "menusor_panelek.rs"]
 mod panelek;
@@ -246,6 +247,8 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
         "menuFolderEditDescription" => Some(Parancs::MappaTulajdonsag(false)),
         "folderMenuEditDescription" => Some(Parancs::MappaTulajdonsag(true)),
         "folderMenuMoveFolder" | "hierMenuMoveFolder" => Some(Parancs::MappaAthelyezes(true)),
+        "hierMenuExpandAll" => Some(Parancs::Mappanezet("hierMenuExpandAll")),
+        "hierMenuCollapseAll" => Some(Parancs::Mappanezet("hierMenuCollapseAll")),
         "menuToolsDedupManager" => Some(Parancs::DuplikatumKezeles),
         "menuToolsDedup" => Some(Parancs::MasodpeldanyKereses),
         "menuViewProperties"
@@ -295,6 +298,7 @@ fn mappanezet_allapota(azonosito: &str, nezet: &NezetMenuAllapot) -> Option<(boo
         "menuViewShortcutMyComputer" => (nezet.shortcut_mycomputer_pipa, true),
         "menuViewAlbumThumbnails" => (nezet.album_thumbs_pipa, nezet.album_thumbs_aktiv),
         "menuViewSimplifiedTreeView" => (nezet.simplified_pipa, true),
+        "hierMenuExpandAll" | "hierMenuCollapseAll" => (false, true),
         _ => return None,
     })
 }
@@ -526,20 +530,15 @@ pub(crate) fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
         Parancs::OsszesKijelolese => app.invoke_minden_kijeloles(),
         Parancs::KijelolesTorlese => app.invoke_kijeloles_torles(),
         Parancs::KijelolesMegforditasa => app.invoke_kijeloles_megfordit(),
-        // a rács görög; az oldalsáv sorszámos kattintása a fa gyökerét becsukná
         Parancs::UgrasAKonyvtarElejere => app.invoke_konyvtar_szele(false),
         Parancs::UgrasAzUtolsoMappahoz => app.invoke_konyvtar_szele(true),
         Parancs::Mappakezelo => app.invoke_mappakezelo_kerve(),
         Parancs::Tulajdonsagok(kapcsol) => crate::tulajdonsag_felulet::parancs(app, kapcsol),
-        Parancs::IdobelyegBeallitas(panel_kepe) => {
-            app.global::<crate::IdobelyegAllapot>()
-                .invoke_nyitas_kerve(panel_kepe);
-        }
-        Parancs::DuplikatumKezeles => {
-            app.global::<DuplikatumAllapot>().invoke_nyitas_kerve();
-        }
-        // a PicasaPy-ban a menütétel és a Ctrl+F6 csak belép a másodpéldány-módba (1),
-        // ismételve sem lép ki belőle: a kilépés a keresősáv dolga
+        Parancs::IdobelyegBeallitas(panel_kepe) => app
+            .global::<crate::IdobelyegAllapot>()
+            .invoke_nyitas_kerve(panel_kepe),
+        Parancs::DuplikatumKezeles => app.global::<DuplikatumAllapot>().invoke_nyitas_kerve(),
+        // a PicasaPy-ban a menütétel és a Ctrl+F6 csak belép a módba: a kilépés a keresősáv dolga
         Parancs::MasodpeldanyKereses => {
             let kereso = app.global::<KeresoAllapot>();
             if !kereso.get_dupe_aktiv() {
@@ -618,10 +617,7 @@ pub(crate) fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
         Parancs::AlbumMenu(muvelet) => albummenu::vegrehajt(app, muvelet),
         Parancs::KeresesMentese => crate::felulet::eszkozok_felulet::kereses_mentese(app),
         Parancs::SzinKereses(szin) => {
-            let keresosav = app.global::<KeresoAllapot>();
-            let kereses = format!("color:{szin}");
-            keresosav.set_szoveg(kereses.clone().into());
-            keresosav.invoke_szoveg_valtozott(kereses.into());
+            ablak::keresobe_ir(app, &format!("color:{szin}"));
         }
     }
 }
@@ -762,6 +758,9 @@ pub fn bekot_kilepessel(app: &AppWindow, kilep: impl Fn() + 'static) {
     menu.on_billentyu(move |szoveg, ctrl, shift, alt, meta| {
         let Some(app) = gyenge.upgrade() else { return };
         if meta {
+            return;
+        }
+        if ablak::gepeles_vagy_leptetes(&app, &szoveg, ctrl, shift, alt) {
             return;
         }
         if let Some(billentyu) = billentyu_neve(&szoveg, ctrl, shift, alt) {

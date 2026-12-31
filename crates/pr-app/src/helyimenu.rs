@@ -224,6 +224,8 @@ pub const MUKODO_TETELEK: &[&str] = &[
     "textMenuPaste",
     "textMenuDelete",
     "textMenuSelectAll",
+    "hierMenuExpandAll",
+    "hierMenuCollapseAll",
     "hierMenuLocateOnDisk",
     "hierMenuRemoveFromPicasa",
     "hierMenuMoveFolder",
