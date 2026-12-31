@@ -347,9 +347,10 @@ fn a_betoltes_alatti_tallozas_es_valasztas_nem_vesz_el_991() -> Result<(), Strin
     f.set_film_index(1);
     f.set_sablon_id("feher".into());
     drop(zart);
-    // a mentett méret megérkezése jelzi, hogy a betöltés eredménye nem veszett el
+    // a két háttérmunka tetszőleges sorrendben érhet be: a próba mindkettő eredményét megvárja
     let hatarido = Instant::now() + Duration::from_secs(10);
-    while (f.get_meret_index() != 1 || f.get_celmappa().is_empty()) && Instant::now() < hatarido {
+    let kesz = || f.get_meret_index() == 1 && f.get_celmappa().as_str() == cel.to_string_lossy();
+    while !kesz() && Instant::now() < hatarido {
         vez.utem_most(&app);
         std::thread::sleep(Duration::from_millis(5));
     }
