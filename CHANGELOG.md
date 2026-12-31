@@ -11,6 +11,8 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 - A mappa és az album weboldalként exportálható HTML- vagy XML-sablonokkal. A meglévő célmappában lévő, nem a PicaRust által készített fájlt az export nem írja felül (#991).
 - Linuxon az elkészült weboldal FTP-n közzétehető; a jelszó csak a rendszer kulcstárába kerül, ehhez a `secret-tool` kell. Windowson a menüpont egyelőre szürke (#991).
 - A főablak mentett helye akkor is visszaáll, ha a mérete nincs mentve; a címsor két kijelző közti résben sem marad foghatatlan; Linuxon, X11 alatt az ablak a panel nélküli területre kerül (#1014).
+- Több kijelölt kép a kijelölés sorrendjében nyílik meg a társított programban (#1000).
+- A Fájl menüből indított megnyitás egyetlen hibás fájlnál is összegző üzenetet ad, a kép és a néző helyi menüjéből indítva a konkrét hiba látszik (#1000).
 
 ## [0.165.0] - 2026-12-31
 
