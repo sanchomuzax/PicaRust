@@ -1,18 +1,18 @@
-//! A webexport adatmodellje, valtozotablai es kepmeret-szabalyai (#991, #4610).
+//! A webexport adatmodellje, változótáblái és képméret-szabályai (#991, #4610).
 
 use std::collections::HashMap;
 
 use crate::webexport_sablonok::SablonForras;
 use crate::webexport_tpl::{parancsok_ertelmez, Parancs};
 
-/// A `sizeradio` ot eleme (`Eredeti`, `1024`, `800`, `640`, `320`); a `0` eredeti meret.
+/// A `sizeradio` öt eleme (`Eredeti`, `1024`, `800`, `640`, `320`); a `0` eredeti méret.
 pub(crate) const MERET_VALASZTASOK: [u32; 5] = [0, 1024, 800, 640, 320];
-/// A `WebExportSize` alapertelmezese: index 3 -> 640 keppont.
+/// A `WebExportSize` alapértelmezése: index 3 -> 640 képpont.
 pub(crate) const ALAP_MERET_INDEX: usize = 3;
-/// A belyegkep alaperteke, ha a sablon `index.tpl`-je nem definialja (PicasaPy 144).
+/// A bélyegkép alapértéke, ha a sablon `index.tpl`-je nem definiálja (PicasaPy 144).
 pub(crate) const ALAP_BELYEG_MERET: u32 = 144;
 
-/// Egy elokeszitett kep/video exportadata a `.tpl` hurkokhoz.
+/// Egy előkészített kép/videó exportadata a `.tpl` hurkokhoz.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct FotoExportAdat {
     pub(crate) nev: String,
@@ -38,7 +38,7 @@ impl FotoExportAdat {
     }
 }
 
-/// Az exportalt album/mappa bemeneti adatai.
+/// Az exportált album/mappa bemeneti adatai.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct AlbumExportAdat {
     pub(crate) nev: String,
@@ -60,7 +60,7 @@ impl Default for AlbumExportAdat {
     }
 }
 
-/// A webexport futtatasi beallitasai.
+/// A webexport futtatási beállításai.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct WebExportBeallitasok {
     pub(crate) belyeg_max: Option<u32>,
@@ -88,19 +88,23 @@ impl Default for WebExportBeallitasok {
     }
 }
 
-/// A valaszto indexehez tartozo keppontmeret; tartomanyon kivul eredeti meret (`0`).
+/// A választó indexéhez tartozó képpontméret; tartományon kívül eredeti méret (`0`).
 pub(crate) fn kepmeret_indexre(index: usize) -> u32 {
     MERET_VALASZTASOK.get(index).copied().unwrap_or(0)
 }
 
-/// Az `index.tpl` `define` mereteinek kiolvasasa; a belyeg alapja 144, a nagy kepe a valasztas.
+/// Az `index.tpl` `define` méreteinek kiolvasása; a bélyeg alapja 144, a nagy képe a választás.
 pub(crate) fn beallitasok_sablonhoz(
     sablon: &SablonForras,
     kep_valasztas: u32,
     alap: &WebExportBeallitasok,
 ) -> WebExportBeallitasok {
     let defineok = index_defineok(sablon);
-    let belyeg = meret_doboz(&defineok, ("thumbnailWidth", "thumbnailHeight"), ALAP_BELYEG_MERET);
+    let belyeg = meret_doboz(
+        &defineok,
+        ("thumbnailWidth", "thumbnailHeight"),
+        ALAP_BELYEG_MERET,
+    );
     let kep = meret_doboz(&defineok, ("imageWidth", "imageHeight"), kep_valasztas);
     let mut uj = alap.clone();
     uj.belyeg_max = (belyeg > 0).then_some(belyeg);
@@ -153,14 +157,8 @@ fn bool_var(ertek: bool) -> String {
 pub(crate) fn parancs_valtozok(b: &WebExportBeallitasok) -> HashMap<String, String> {
     HashMap::from([
         ("exportFileName".to_owned(), b.export_fajlnev.clone()),
-        (
-            "imageWidth".to_owned(),
-            b.kep_max.unwrap_or(0).to_string(),
-        ),
-        (
-            "imageHeight".to_owned(),
-            b.kep_max.unwrap_or(0).to_string(),
-        ),
+        ("imageWidth".to_owned(), b.kep_max.unwrap_or(0).to_string()),
+        ("imageHeight".to_owned(), b.kep_max.unwrap_or(0).to_string()),
         (
             "thumbnailWidth".to_owned(),
             b.belyeg_max.unwrap_or(0).to_string(),
@@ -170,10 +168,7 @@ pub(crate) fn parancs_valtozok(b: &WebExportBeallitasok) -> HashMap<String, Stri
             b.belyeg_max.unwrap_or(0).to_string(),
         ),
         ("bgColor".to_owned(), b.hatterszin.clone()),
-        (
-            "shadowedThumbnails".to_owned(),
-            bool_var(b.belyeg_arnyek),
-        ),
+        ("shadowedThumbnails".to_owned(), bool_var(b.belyeg_arnyek)),
         ("shadowedImages".to_owned(), bool_var(b.kep_arnyek)),
     ])
 }
@@ -213,7 +208,10 @@ pub(crate) fn kep_hurok_valtozok(
         ("itemHeight".to_owned(), foto.nagy_mag.to_string()),
         ("itemSize".to_owned(), kib_meret.to_string()),
         ("itemThumbnailImage".to_owned(), foto.belyeg_rel_ut.clone()),
-        ("itemThumbnailWidth".to_owned(), foto.belyeg_szel.to_string()),
+        (
+            "itemThumbnailWidth".to_owned(),
+            foto.belyeg_szel.to_string(),
+        ),
         (
             "itemThumbnailHeight".to_owned(),
             foto.belyeg_mag.to_string(),

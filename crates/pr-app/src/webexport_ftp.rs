@@ -1,4 +1,4 @@
-//! FTP-fiokok kezelese es jelszotarolasa (#991, #5713).
+//! FTP-fiókok kezelése és jelszótárolása (#991, #5713).
 
 use std::io::Write;
 use std::path::PathBuf;
@@ -12,14 +12,14 @@ use crate::mappalista_nezet::TaroltErtek;
 mod kliens;
 pub(crate) use kliens::FtpFeltolto;
 
-/// Az FTP-fiokok leiroinak INI-kulcsa (`beallitasok.ini`).
+/// Az FTP-fiókok leíróinak INI-kulcsa (`beallitasok.ini`).
 pub(crate) const KULCS_FTP_FIOKOK: &str = "webexport/ftpAccounts";
-/// A kivalasztott FTP-fiok azonositoja (`beallitasok.ini`).
+/// A kiválasztott FTP-fiók azonosítója (`beallitasok.ini`).
 pub(crate) const KULCS_KIVALASZTOTT_FTP: &str = "webexport/selectedFtpAccount";
-/// A rendszer-kulcstar szolgaltatasneve.
+/// A rendszer-kulcstár szolgáltatásneve.
 const KULCSTAR_SZOLGALTATAS: &str = "PicaRust FTP";
 
-/// Egy tarolt FTP-fiok nyilvanos adatai (jelszot szandekosan nem tartalmaz).
+/// Egy tárolt FTP-fiók nyilvános adatai (jelszót szándékosan nem tartalmaz).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct FtpFiok {
     pub(crate) account_id: String,
@@ -164,14 +164,14 @@ fn fiokok_jsonbol(nyers: &str) -> Vec<FtpFiok> {
     lista
 }
 
-/// Absztrakt titoktarolo a rendszer kulcstarahoz es az egysegtesztekhez.
+/// Absztrakt titoktároló a rendszer kulcstárához és az egységtesztekhez.
 pub(crate) trait TitokTar {
     fn jelszo_olvas(&self, szolgaltatas: &str, fiok: &str) -> Result<Option<String>, String>;
     fn jelszo_ment(&self, szolgaltatas: &str, fiok: &str, jelszo: &str) -> Result<(), String>;
     fn jelszo_torol(&self, szolgaltatas: &str, fiok: &str) -> Result<(), String>;
 }
 
-/// A platform rendszer-kulcstara; nem esik vissza nyilt fajlra.
+/// A platform rendszer-kulcstára; nem esik vissza nyílt fájlra.
 pub(crate) struct RendszerKulcstar;
 
 impl TitokTar for RendszerKulcstar {
@@ -196,7 +196,14 @@ impl TitokTar for RendszerKulcstar {
         #[cfg(target_os = "macos")]
         {
             let kimenet = Command::new("security")
-                .args(["find-generic-password", "-s", szolgaltatas, "-a", fiok, "-w"])
+                .args([
+                    "find-generic-password",
+                    "-s",
+                    szolgaltatas,
+                    "-a",
+                    fiok,
+                    "-w",
+                ])
                 .output()
                 .map_err(|_| "A rendszer kulcstára nem érhető el.".to_owned())?;
             if kimenet.status.success() {
@@ -296,13 +303,13 @@ impl TitokTar for RendszerKulcstar {
     }
 }
 
-/// Beallitas-hordozo: valodi INI-mappa vagy irhato teszttarolo.
+/// Beállítás-hordozó: valódi INI-mappa vagy írható teszttároló.
 pub(crate) trait BeallitasForras {
     fn olvas(&self, kulcs: &str) -> Option<String>;
     fn ir(&self, kulcs: &'static str, ertek: Option<&str>) -> Result<(), String>;
 }
 
-/// A `beallitasok.ini` lemezalapu forrasa (hatterszalrol hasznalando).
+/// A `beallitasok.ini` lemezalapú forrása (háttérszálról használandó).
 pub(crate) struct IniBeallitasTar {
     gyorstar: PathBuf,
 }
@@ -320,9 +327,10 @@ impl BeallitasForras for IniBeallitasTar {
 
     fn ir(&self, kulcs: &'static str, ertek: Option<&str>) -> Result<(), String> {
         match ertek {
-            Some(szoveg) => {
-                beallitas_tar::kiir(&self.gyorstar, &[(kulcs, TaroltErtek::Szoveg(szoveg.to_owned()))])
-            }
+            Some(szoveg) => beallitas_tar::kiir(
+                &self.gyorstar,
+                &[(kulcs, TaroltErtek::Szoveg(szoveg.to_owned()))],
+            ),
             None => beallitas_tar::kiir_es_torol(&self.gyorstar, &[], &[kulcs]),
         }
     }
@@ -338,7 +346,7 @@ fn uj_fiok_azonosito() -> String {
     format!("ftp-{ns:x}-{n:x}")
 }
 
-/// FTP-fiokok tarolasa a `beallitasok.ini`-ben es jelszokezelese `TitokTar`-ban.
+/// FTP-fiókok tárolása a `beallitasok.ini`-ben és jelszókezelése `TitokTar`-ban.
 pub(crate) struct FtpFiokTar<'a> {
     beallitas: &'a dyn BeallitasForras,
     titok: &'a dyn TitokTar,
@@ -398,7 +406,9 @@ impl<'a> FtpFiokTar<'a> {
             }
         };
         if nev.is_empty() || kiszolgalo.is_empty() || felhasznalo.is_empty() {
-            return Err("A fióknév, a kiszolgáló és a felhasználónév megadása kötelező.".to_owned());
+            return Err(
+                "A fióknév, a kiszolgáló és a felhasználónév megadása kötelező.".to_owned(),
+            );
         }
         if [nev, kiszolgalo, felhasznalo, gyoker, jelszo]
             .iter()
@@ -470,7 +480,9 @@ impl<'a> FtpFiokTar<'a> {
         }
         if letezo_e {
             if let Some(elozo) = elozo_jelszo {
-                let _ = self.titok.jelszo_ment(KULCSTAR_SZOLGALTATAS, azonosito, &elozo);
+                let _ = self
+                    .titok
+                    .jelszo_ment(KULCSTAR_SZOLGALTATAS, azonosito, &elozo);
             }
         } else {
             let _ = self.titok.jelszo_torol(KULCSTAR_SZOLGALTATAS, azonosito);

@@ -1,4 +1,4 @@
-//! A webexport motor, sablonnyelv, kepmeretezes es FTP-feltoltes tesztjei (#991).
+//! A webexport motor, sablonnyelv, képméretezés és FTP-feltöltés tesztjei (#991).
 
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read, Write};
@@ -23,9 +23,7 @@ use crate::webexport_motor::webexport_futtatas;
 use crate::webexport_sablonok::{
     csomagolt_sablonok, html_sablon_sorrend, osszes_sablon, SablonForras,
 };
-use crate::webexport_tpl::{
-    fejlec_ertelmez, parancsok_ertelmez, renderel_szoveg, vedett, Parancs,
-};
+use crate::webexport_tpl::{fejlec_ertelmez, parancsok_ertelmez, renderel_szoveg, vedett, Parancs};
 
 struct IdeiglenesMappa(PathBuf);
 
@@ -217,7 +215,10 @@ fn valtozotablak_es_meretvalaszto_4610() -> Result<(), String> {
         },
     ];
     let p_vars = parancs_valtozok(&beall);
-    assert_eq!(p_vars.get("exportFileName").map(String::as_str), Some("index.html"));
+    assert_eq!(
+        p_vars.get("exportFileName").map(String::as_str),
+        Some("index.html")
+    );
     let album = AlbumExportAdat {
         nev: "Nyar".to_owned(),
         sorszam: 2,
@@ -231,12 +232,18 @@ fn valtozotablak_es_meretvalaszto_4610() -> Result<(), String> {
     assert_eq!(k0.get("itemNameOnly").map(String::as_str), Some("elso"));
     assert_eq!(k0.get("isSimpleEmbed").map(String::as_str), Some("true"));
     assert_eq!(k0.get("isImage").map(String::as_str), Some(""));
-    assert_eq!(k0.get("nextImage").map(String::as_str), Some("image/masodik.jpg"));
+    assert_eq!(
+        k0.get("nextImage").map(String::as_str),
+        Some("image/masodik.jpg")
+    );
 
     let c_nevek = vec!["index0.html".to_owned(), "index1.html".to_owned()];
     let c0 = cel_oldal_valtozok(&c_nevek, 0, "index.html");
     assert_eq!(c0.get("isFirstTarget").map(String::as_str), Some("true"));
-    assert_eq!(c0.get("nextTarget").map(String::as_str), Some("index1.html"));
+    assert_eq!(
+        c0.get("nextTarget").map(String::as_str),
+        Some("index1.html")
+    );
     Ok(())
 }
 
@@ -333,9 +340,16 @@ fn kepek_motor_keretes_es_ekezetes_utvonal_futasa() -> Result<(), String> {
         ];
         let mut halad_utolso = (0usize, 0usize);
         let megall = AtomicBool::new(false);
-        let kep_j = kepek_elokeszitese(&bemenetek, None, &alkonyvtar, &beall, &megall, &mut |d, o| {
-            halad_utolso = (d, o);
-        })
+        let kep_j = kepek_elokeszitese(
+            &bemenetek,
+            None,
+            &alkonyvtar,
+            &beall,
+            &megall,
+            &mut |d, o| {
+                halad_utolso = (d, o);
+            },
+        )
         .map_err(|h| h.to_string())?;
         assert_eq!(halad_utolso, (3, 3));
         assert_eq!(kep_j.fotok.len(), 2);
@@ -352,8 +366,8 @@ fn kepek_motor_keretes_es_ekezetes_utvonal_futasa() -> Result<(), String> {
             .map_err(|h| h.to_string())?;
         if id == "xml" {
             assert!(alkonyvtar.join("album.xml").is_file());
-            let xml = std::fs::read_to_string(alkonyvtar.join("album.xml"))
-                .map_err(|h| h.to_string())?;
+            let xml =
+                std::fs::read_to_string(alkonyvtar.join("album.xml")).map_err(|h| h.to_string())?;
             assert!(xml.contains("&lt;galéria&gt;"));
             assert!(xml.contains("Nyári kép &lt;2024&gt;"));
         } else {
@@ -419,7 +433,7 @@ fn ftp_fiok_tar_es_ftp_feltoltes_helyi_szerverre() -> Result<(), String> {
     assert_eq!(f1_uj.name, "Sajat 2");
     assert_eq!(tar.jelszo(&f1.account_id)?.as_deref(), Some("titok123"));
 
-    // Helyi egykapcsolatos PASV FTP-szerver a feltoltes tesztjehez
+    // Helyi egykapcsolatos PASV FTP-szerver a feltöltés tesztjéhez
     let listener = TcpListener::bind("127.0.0.1:0").map_err(|h| h.to_string())?;
     let port = listener.local_addr().map_err(|h| h.to_string())?.port();
     let kapott = Arc::new(Mutex::new(Vec::<(String, Vec<u8>)>::new()));
@@ -476,11 +490,7 @@ fn ftp_fiok_tar_es_ftp_feltoltes_helyi_szerverre() -> Result<(), String> {
                     if let Ok(addr) = dl.local_addr() {
                         let p = addr.port();
                         pasv_listener = Some(dl);
-                        let msg = format!(
-                            "227 Passive (127,0,0,1,{},{})\r\n",
-                            p >> 8,
-                            p & 0xff
-                        );
+                        let msg = format!("227 Passive (127,0,0,1,{},{})\r\n", p >> 8, p & 0xff);
                         let _ = ctrl.write_all(msg.as_bytes());
                     }
                 }
@@ -524,10 +534,7 @@ fn ftp_fiok_tar_es_ftp_feltoltes_helyi_szerverre() -> Result<(), String> {
 
     let lista = kapott.lock().map_err(|h| h.to_string())?.clone();
     assert!(lista.contains(&("web/gal/index.html".to_owned(), b"<html/>".to_vec())));
-    assert!(lista.contains(&(
-        "web/gal/assets/extra.css".to_owned(),
-        b"body{}".to_vec()
-    )));
+    assert!(lista.contains(&("web/gal/assets/extra.css".to_owned(), b"body{}".to_vec())));
 
     tar.torol(&f1.account_id)?;
     assert!(tar.listaz().is_empty());

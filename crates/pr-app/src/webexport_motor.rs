@@ -1,4 +1,4 @@
-//! A `.tpl` sablon vegrehajtomotorja: parancsfeldolgozas, targetloop es copy (#991).
+//! A `.tpl` sablon végrehajtómotorja: parancsfeldolgozás, targetloop és copy (#991).
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -12,7 +12,7 @@ use crate::webexport_kepek::{megszakitva_ellenorzes, WebExportHiba};
 use crate::webexport_sablonok::SablonForras;
 use crate::webexport_tpl::{parancsok_ertelmez, renderel_szoveg, Parancs};
 
-/// A teljes `.tpl` futtatas eredmenye.
+/// A teljes `.tpl` futtatás eredménye.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct WebExportJelentes {
     pub(crate) kimeneti_fajlok: Vec<PathBuf>,
@@ -26,7 +26,7 @@ struct FutasKornyezet<'a> {
     megszakitas: &'a AtomicBool,
 }
 
-/// A sablon `index.tpl`-jenek vegrehajtasa a celmappaba.
+/// A sablon `index.tpl`-jének végrehajtása a célmappába.
 pub(crate) fn webexport_futtatas(
     sablon: &SablonForras,
     cel_mappa: &Path,
@@ -60,8 +60,8 @@ fn tpl_futtat(
 ) -> Result<(), WebExportHiba> {
     megszakitva_ellenorzes(k.megszakitas)?;
     let nyers = k.sablon.szoveg_olvas(tpl_ut).map_err(WebExportHiba::Hiba)?;
-    let parancsok = parancsok_ertelmez(&nyers)
-        .map_err(|h| WebExportHiba::Hiba(format!("{tpl_ut}: {h}")))?;
+    let parancsok =
+        parancsok_ertelmez(&nyers).map_err(|h| WebExportHiba::Hiba(format!("{tpl_ut}: {h}")))?;
 
     let mut puffer = String::new();
     for parancs in parancsok {
@@ -75,7 +75,11 @@ fn tpl_futtat(
         .filter(|s| !s.is_empty())
         .map_or("index.html", String::as_str);
     let mut cel_ut = k.cel_mappa.to_path_buf();
-    for resz in cel_nev.replace('\\', "/").split('/').filter(|s| !s.is_empty()) {
+    for resz in cel_nev
+        .replace('\\', "/")
+        .split('/')
+        .filter(|s| !s.is_empty())
+    {
         cel_ut = cel_ut.join(resz);
     }
     if let Some(szulo) = cel_ut.parent() {

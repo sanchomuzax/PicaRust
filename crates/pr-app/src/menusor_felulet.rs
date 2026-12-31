@@ -146,10 +146,7 @@ pub enum Parancs {
     Ablak(ablak::AblakParancs),
     /// Az albumsor és a Legutóbb frissítve sor helyi menüje (#971).
     AlbumMenu(AlbumMuvelet),
-    /// Weboldal exportalasa HTML-be (`menuFolderWebExport`, `folderMenuExportAsHtml`, #991).
-    WebExport(bool),
-    /// Kozzetetel FTP-n keresztul (`menuToolsPublishFtp`, #991).
-    FtpPublish,
+    WebExport(crate::webexport_felulet::WebExportCel),
     KeresesMentese, // Eszközök (#1002)
 }
 
@@ -261,9 +258,6 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
         "menuToolsCompactDatabase" => Some(Parancs::Tomorites),
         "menuCreateWallpaper" => Some(Parancs::Hatterkep),
         "menuCreatePoster" => Some(Parancs::Poszter),
-        "menuFolderWebExport" => Some(Parancs::WebExport(false)),
-        "folderMenuExportAsHtml" => Some(Parancs::WebExport(true)),
-        "menuToolsPublishFtp" => Some(Parancs::FtpPublish),
         crate::idorend_felulet::MENUPONT => Some(Parancs::Idorend),
         "menuFileDelete" | "contextMenuDelete" | "viewerMenuDelete" => {
             Some(Parancs::LemezrolTorles)
@@ -273,7 +267,8 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
         }
         _ => MappanezetTetel::from_menu_azonosito(azonosito)
             .and(menusor::keres(azonosito))
-            .map(|tetel| Parancs::Mappanezet(tetel.azonosito)),
+            .map(|tetel| Parancs::Mappanezet(tetel.azonosito))
+            .or_else(|| crate::webexport_felulet::menu_cel(azonosito).map(Parancs::WebExport)),
     }
 }
 
@@ -346,7 +341,6 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
         | Parancs::Ablak(_)
         | Parancs::AlbumMenu(_)
         | Parancs::WebExport(_)
-        | Parancs::FtpPublish
         | Parancs::CsillagozottakKijelolese => true,
         // a helyi menü sosem szürke, a billentyű célképét a kötéstábla dönti el; vetítés alatt
         // a PicasaPy-ban csak a tükrözés billentyűje él
@@ -428,8 +422,7 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
         // nézőben is kattintható, a billentyűje ott a kötéstábla szerint nem él
         Parancs::IndexkepMeret(_) | Parancs::SzinKereses(_) => true,
         // a visszavonás kijelöléstől független; a többi tétel nézőben a
-        // nézett képre, könyvtárban a kijelölésre hat, paraméterpanelnél
-        // és diavetítés alatt szürke
+        // nézett képre, könyvtárban a kijelölésre hat, paraméterpanelnél és diavetítés alatt szürke
         Parancs::Csoportos(CsoportosParancs::Visszavonas) => {
             csoportos_szerkesztes_felulet::van_visszavonas()
         }
@@ -562,23 +555,7 @@ pub(crate) fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
             allapot.invoke_nyitas_kerve();
         }
         Parancs::Poszter => app.global::<crate::PoszterAllapot>().invoke_nyitas_kerve(),
-        Parancs::WebExport(helyi) => {
-            let forras = if helyi {
-                let ut = app.global::<HelyiMenuAllapot>().get_mappa_ut();
-                if ut.is_empty() {
-                    Default::default()
-                } else {
-                    format!("folder:{ut}").into()
-                }
-            } else {
-                Default::default()
-            };
-            app.global::<crate::WebExportAllapot>()
-                .invoke_nyitas_kerve(false, forras);
-        }
-        Parancs::FtpPublish => app
-            .global::<crate::WebExportAllapot>()
-            .invoke_nyitas_kerve(true, Default::default()),
+        Parancs::WebExport(cel) => crate::webexport_felulet::menubol(app, cel),
         Parancs::Tomorites => app.global::<crate::TomoritAllapot>().invoke_nyitas_kerve(),
         Parancs::Mappanezet(azonosito) => app.invoke_nezet_menu_valasztva(azonosito.into()),
         Parancs::LegutobbiValtoztatasok => {

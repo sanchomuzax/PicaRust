@@ -1,34 +1,31 @@
-//! A Picasa `.tpl` parancsnyelve: parszolas es `<%var%>` / `<%if%>` motor (#991).
+//! A Picasa `.tpl` parancsnyelve: parszolás és `<%var%>` / `<%if%>` motor (#991).
 //!
-//! A `.tpl` fajlok soronkenti, `#`-tel megjegyzessel ellathato parancsnyelvet
-//! hasznalnak (`define`, `include`, `loop`, `targetloop`, `copy`), mig a
-//! beillesztett HTML/XML allomanyokban `<%valtozoNev%>` behelyettesites es
-//! `<%if [!]valtozoNev%>...<%endif%>` feltetel mukodik.
+//! A `.tpl` fájlok soronkénti, `#`-tel megjegyzéssel ellátható parancsnyelvet
+//! használnak (`define`, `include`, `loop`, `targetloop`, `copy`), míg a
+//! beillesztett HTML/XML állományokban `<%valtozoNev%>` behelyettesítés és
+//! `<%if [!]valtozoNev%>...<%endif%>` feltétel működik.
 
 use std::collections::HashMap;
 
-/// A `.tpl` fajl egy vegrehajthato parancsa.
+/// A `.tpl` fájl egy végrehajtható parancsa.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Parancs {
-    /// `define valtozo ertek` - az utolso definicio nyer ugyanarra a nevre.
+    /// `define valtozo ertek` - az utolsó definíció nyer ugyanarra a névre.
     Define { nev: String, ertek: String },
-    /// `include fajlnev` - HTML/XML fajl beillesztese az aktualis valtozokkal.
+    /// `include fajlnev` - HTML/XML fájl beillesztése az aktuális változókkal.
     Include(String),
-    /// `loop fajlnev [extra...]` - kepenkenti ismetles az eredmenypufferbe.
-    Loop {
-        fajl: String,
-        extra: Vec<String>,
+    /// `loop fajlnev [extra...]` - képenkénti ismétlés az eredménypufferbe.
+    Loop { fajl: String, extra: Vec<String> },
+    /// `targetloop cel_tpl cel_include [...]` - külön céloldalak képenként.
+    TargetLoop {
+        cel_tpl: String,
+        cel_include: String,
     },
-    /// `targetloop cel_tpl cel_include [...]` - kulon celoldalak kepenkent.
-    TargetLoop { cel_tpl: String, cel_include: String },
-    /// `copy forras [cel]` - fajl vagy mappa rekurziv masolasa.
-    Copy {
-        forras: String,
-        cel: Option<String>,
-    },
+    /// `copy forras [cel]` - fájl vagy mappa rekurzív másolása.
+    Copy { forras: String, cel: Option<String> },
 }
 
-/// `#templatefile -v "..." -n "..." -d "..."` fejlec metaadatai.
+/// `#templatefile -v "..." -n "..." -d "..."` fejléc metaadatai.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct SablonFejlec {
     pub(crate) verzio: String,
@@ -36,8 +33,8 @@ pub(crate) struct SablonFejlec {
     pub(crate) leiras: String,
 }
 
-/// Whitespace-alapu tokenizalas idezojeles lancok tamogatasaval.
-/// A backslash itt literal karakter (pl. `copy assets\`).
+/// Whitespace-alapú tokenizálás idézőjeles láncok támogatásával.
+/// A backslash itt literál karakter (pl. `copy assets\`).
 fn tokenizal(sor: &str) -> Vec<String> {
     let mut tokenek = Vec::new();
     let mut i = 0;
@@ -70,7 +67,7 @@ fn tokenizal(sor: &str) -> Vec<String> {
     tokenek
 }
 
-/// A `#templatefile -v ... -n ... -d ...` fejlec kiolvasasa.
+/// A `#templatefile -v ... -n ... -d ...` fejléc kiolvasása.
 pub(crate) fn fejlec_ertelmez(szoveg: &str) -> SablonFejlec {
     for sor in szoveg.lines() {
         let vagott = sor.trim();
@@ -92,7 +89,7 @@ pub(crate) fn fejlec_ertelmez(szoveg: &str) -> SablonFejlec {
     SablonFejlec::default()
 }
 
-/// Egy `.tpl` fajl sorainak parancslista alakba forditasa.
+/// Egy `.tpl` fájl sorainak parancslista alakba fordítása.
 pub(crate) fn parancsok_ertelmez(szoveg: &str) -> Result<Vec<Parancs>, String> {
     let mut parancsok = Vec::new();
     for nyers_sor in szoveg.lines() {
@@ -122,7 +119,7 @@ fn egy_parancs(kulcsszo: &str, argok: &[String], nyers_sor: &str) -> Result<Para
         }
         "include" => {
             if argok.len() != 1 {
-                return Err(format!("az include pontosan 1 fajlnevet var: {nyers_sor}"));
+                return Err(format!("az include pontosan 1 fájlnevet vár: {nyers_sor}"));
             }
             Ok(Parancs::Include(argok[0].clone()))
         }
@@ -155,7 +152,9 @@ fn egy_parancs(kulcsszo: &str, argok: &[String], nyers_sor: &str) -> Result<Para
                 cel: tobbi.first().cloned(),
             })
         }
-        _ => Err(format!("ismeretlen .tpl parancs: '{kulcsszo}' ({nyers_sor})")),
+        _ => Err(format!(
+            "ismeretlen .tpl parancs: '{kulcsszo}' ({nyers_sor})"
+        )),
     }
 }
 
@@ -170,7 +169,7 @@ fn szo_karakter(bajt: u8) -> bool {
     bajt.is_ascii_alphanumeric() || bajt == b'_'
 }
 
-/// Megkeresi a `<%if [!]nev%>` nyitot a `szoveg[kezdet..]` szeletben.
+/// Megkeresi a `<%if [!]nev%>` nyitót a `szoveg[kezdet..]` szeletben.
 /// Visszaadja: `(nyito_eleje, nyito_vege, tagadas, valtozo_nev)`.
 fn kovetkezo_if(szoveg: &str, mut kezdet: usize) -> Option<(usize, usize, bool, String)> {
     while let Some(rel) = szoveg[kezdet..].find("<%if") {
@@ -203,7 +202,7 @@ fn kovetkezo_if(szoveg: &str, mut kezdet: usize) -> Option<(usize, usize, bool, 
 
 const ENDIF_JELOLO: &str = "<%endif%>";
 
-/// Megkeresi a paros `<%endif%>` kezdete poziciot, beagyazott `<%if%>` parokkal.
+/// Megkeresi a páros `<%endif%>` kezdete pozíciót, beágyazott `<%if%>` párokkal.
 fn paros_endif(szoveg: &str, mut kurzor: usize) -> Option<usize> {
     let mut melyseg = 1usize;
     while kurzor < szoveg.len() {
@@ -227,7 +226,7 @@ fn paros_endif(szoveg: &str, mut kurzor: usize) -> Option<usize> {
     None
 }
 
-/// `<%if [!]nev%>...<%endif%>` feltetelek rekurziv kiertekelese.
+/// `<%if [!]nev%>...<%endif%>` feltételek rekurzív kiértékelése.
 pub(crate) fn feltetelek_kiertekel(szoveg: &str, valtozok: &HashMap<String, String>) -> String {
     let mut ki = String::with_capacity(szoveg.len());
     let mut poz = 0;
@@ -247,7 +246,7 @@ pub(crate) fn feltetelek_kiertekel(szoveg: &str, valtozok: &HashMap<String, Stri
     ki
 }
 
-/// HTML/XML entitas-vedes a felhasznaloi szovegekre (Python `html.escape(..., quote=True)`).
+/// HTML/XML entitás-védelem a felhasználói szövegekre (Python `html.escape(..., quote=True)`).
 pub(crate) fn vedett(ertek: &str) -> String {
     let mut ki = String::with_capacity(ertek.len());
     for kar in ertek.chars() {
@@ -263,7 +262,7 @@ pub(crate) fn vedett(ertek: &str) -> String {
     ki
 }
 
-/// `<%nev%>` valtozok behelyettesitese `vedett` alakban.
+/// `<%nev%>` változók behelyettesítése `vedett` alakban.
 pub(crate) fn valtozok_behelyettesit(szoveg: &str, valtozok: &HashMap<String, String>) -> String {
     let mut ki = String::with_capacity(szoveg.len());
     let mut poz = 0;
@@ -293,7 +292,7 @@ pub(crate) fn valtozok_behelyettesit(szoveg: &str, valtozok: &HashMap<String, St
     ki
 }
 
-/// A feltetelek kiertekelese, majd a valtozok behelyettesitese.
+/// A feltételek kiértékelése, majd a változók behelyettesítése.
 pub(crate) fn renderel_szoveg(szoveg: &str, valtozok: &HashMap<String, String>) -> String {
     let felteteles = feltetelek_kiertekel(szoveg, valtozok);
     valtozok_behelyettesit(&felteteles, valtozok)

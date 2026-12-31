@@ -1,8 +1,8 @@
-//! A Weboldal exportalasa es FTP-kozzetetel feluletvezerloje (#991).
+//! A Weboldal exportálása és FTP-közzététel felületvezérlője (#991).
 //!
-//! Minden lemezmuvelet, kepdekodolas, adatbazis-lekerdezes es FTP-forgalom
-//! hatterszalon fut; a Slint-szal csak memoriabol allit ossze feladatokat es
-//! frissiti a `WebExportAllapot` tulajdonsagait a 25 ms-os idozitobol.
+//! Minden lemezművelet, képdekódolás, adatbázis-lekérdezés és FTP-forgalom
+//! háttérszálon fut; a Slint-szál csak memóriából állít össze feladatokat és
+//! frissíti a `WebExportAllapot` tulajdonságait a 25 ms-os időzítőből.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -13,7 +13,10 @@ use std::sync::mpsc::{Receiver, TryRecvError};
 use std::sync::Arc;
 use std::time::Duration;
 
-use slint::{ComponentHandle, Image, Model, ModelRc, Rgb8Pixel, SharedPixelBuffer, SharedString, Timer, VecModel};
+use slint::{
+    ComponentHandle, Image, Model, ModelRc, Rgb8Pixel, SharedPixelBuffer, SharedString, Timer,
+    VecModel,
+};
 
 use crate::felulet::oldalsav_felulet::OldalsavKezelo as Oldalsav;
 use crate::felulet::Kezelo;
@@ -22,7 +25,9 @@ use crate::webexport_adat::ALAP_MERET_INDEX;
 use crate::webexport_ftp::{FtpFiok, RendszerKulcstar, TitokTar};
 use crate::webexport_kepek::MediaBemenet;
 use crate::webexport_sablonok::{csomagolt_sablonok, html_sablon_sorrend, SablonInfo};
-use crate::{AppWindow, WebExportAllapot, WebExportFtpFiokElem, WebExportSablonElem};
+use crate::{
+    AppWindow, HelyiMenuAllapot, WebExportAllapot, WebExportFtpFiokElem, WebExportSablonElem,
+};
 
 #[path = "webexport_felulet_hatter.rs"]
 mod hatter;
@@ -36,7 +41,7 @@ pub(crate) type MappaValaszto =
     Arc<dyn Fn(&str, &str) -> Result<Option<PathBuf>, String> + Send + Sync>;
 pub(crate) type TitokForras = Arc<dyn Fn() -> Box<dyn TitokTar> + Send + Sync>;
 
-/// Inditasi kornyezet a tesztek altali kimenet- es titoktar-injektalashoz.
+/// Indítási környezet a tesztek általi kimenet- és titoktár-injektáláshoz.
 #[derive(Clone)]
 pub(crate) struct WebExportKornyezet {
     pub(crate) gyorstar: Option<PathBuf>,
@@ -124,12 +129,44 @@ pub(super) struct Kozos {
     pub(super) munkamenet: RefCell<Munkamenet>,
 }
 
+/// A webexport menüből elérhető céljai.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum WebExportCel {
+    /// `Mappa ▸ Exportálás HTML-oldalként…`: a megnyitott mappa vagy album.
+    Megnyitott,
+    /// A mappasor helyi menüje: a jobb gombbal választott mappa.
+    HelyiMappa,
+    /// `Eszközök ▸ Kísérleti ▸ Közzététel FTP-n keresztül...`
+    Ftp,
+}
+
+/// A menütétel azonosítójához tartozó cél; a többi tételnek nincs.
+pub(crate) fn menu_cel(azonosito: &str) -> Option<WebExportCel> {
+    match azonosito {
+        "menuFolderWebExport" => Some(WebExportCel::Megnyitott),
+        "folderMenuExportAsHtml" => Some(WebExportCel::HelyiMappa),
+        "menuToolsPublishFtp" => Some(WebExportCel::Ftp),
+        _ => None,
+    }
+}
+
+/// A párbeszéd megnyitása a menüparancsból.
+pub(crate) fn menubol(app: &AppWindow, cel: WebExportCel) {
+    let mappa_ut = match cel {
+        WebExportCel::HelyiMappa => app.global::<HelyiMenuAllapot>().get_mappa_ut(),
+        WebExportCel::Megnyitott | WebExportCel::Ftp => SharedString::default(),
+    };
+    let forras = if mappa_ut.is_empty() {
+        SharedString::default()
+    } else {
+        format!("folder:{mappa_ut}").into()
+    };
+    app.global::<WebExportAllapot>()
+        .invoke_nyitas_kerve(cel == WebExportCel::Ftp, forras);
+}
+
 /// A főablak és a `Kezelo` közti bekötés (#991).
-pub(crate) fn bekot_kezelo(
-    app: &AppWindow,
-    kezelo: &Kezelo,
-    gyorstar: &Path,
-) -> WebExportVezeteke {
+pub(crate) fn bekot_kezelo(app: &AppWindow, kezelo: &Kezelo, gyorstar: &Path) -> WebExportVezeteke {
     bekot(
         app,
         Rc::clone(&kezelo.allapot),
@@ -141,7 +178,7 @@ pub(crate) fn bekot_kezelo(
     )
 }
 
-/// Tesztekhez es főprogramhoz egyaránt hasznalhato bekoto.
+/// Tesztekhez és főprogramhoz egyaránt használható bekötő.
 pub(crate) fn bekot(
     app: &AppWindow,
     allapot: Rc<RefCell<Allapot>>,
@@ -551,6 +588,8 @@ fn feldolgoz_uzenet(app: &AppWindow, k: &Kozos, uz: HatterUzenet) {
                 f.set_ftp_fiok_hiba(SharedString::default());
             }
             if bezar_szerkeszto {
+                // a mentett jelszó nem marad a felületen
+                f.set_ftp_fiok_jelszo(SharedString::default());
                 f.set_ftp_szerkeszto_nyitva(false);
             } else if uj_mod {
                 ftp_uj_mezok(&f);
@@ -658,12 +697,7 @@ fn sablon_modelleket_frissit(app: &AppWindow, sablonok: Vec<SablonInfo>, k: &Koz
     f.set_ftp_sablon_nevek(ModelRc::new(VecModel::from(ftp_nevek)));
 }
 
-fn ftp_fiok_modellt_frissit(
-    app: &AppWindow,
-    fiokok: Vec<FtpFiok>,
-    kivalasztott: &str,
-    k: &Kozos,
-) {
+fn ftp_fiok_modellt_frissit(app: &AppWindow, fiokok: Vec<FtpFiok>, kivalasztott: &str, k: &Kozos) {
     let elemek: Vec<WebExportFtpFiokElem> = fiokok
         .iter()
         .map(|fiok| WebExportFtpFiokElem {

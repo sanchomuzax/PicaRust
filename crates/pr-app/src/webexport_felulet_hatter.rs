@@ -1,4 +1,4 @@
-//! A WebExport es FTP-kozzetetel hatterszalas muveletei (#991).
+//! A WebExport és FTP-közzététel háttérszálas műveletei (#991).
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -10,19 +10,18 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use slint::{ComponentHandle, Model, SharedString};
 
 use crate::beallitas_tar;
+use crate::felulet_generalt::RejtettJelszoAllapot;
 use crate::importalas_felulet_munkas::{szabad_bajt, van_eleg_hely};
 use crate::mappalista_nezet::TaroltErtek;
 use crate::webexport_adat::{
     beallitasok_sablonhoz, kepmeret_indexre, AlbumExportAdat, WebExportBeallitasok,
     ALAP_MERET_INDEX, MERET_VALASZTASOK,
 };
-use crate::webexport_ftp::{
-    FtpFeltolto, FtpFiokTar, IniBeallitasTar, KULCS_FTP_FIOKOK,
-};
+use crate::webexport_ftp::{FtpFeltolto, FtpFiokTar, IniBeallitasTar, KULCS_FTP_FIOKOK};
 use crate::webexport_kepek::{kepek_elokeszitese, MediaBemenet, WebExportHiba};
 use crate::webexport_motor::webexport_futtatas;
-use crate::felulet_generalt::RejtettJelszoAllapot;
 use crate::webexport_sablonok::{osszes_sablon, SablonInfo};
+use crate::webexport_vedelem::vedetten;
 use crate::{AppWindow, WebExportAllapot};
 
 use super::{
@@ -41,7 +40,9 @@ pub(super) fn pillanatkep_forras(app: &AppWindow, k: &Kozos, forras: &str) -> Fo
             .to_owned();
         if let Some(mappa_idx) = allapot.mappa_index_ut(ut_szoveg) {
             let m = &allapot.mappak[mappa_idx];
-            let latszanak = app.global::<RejtettJelszoAllapot>().get_rejtettek_latszanak();
+            let latszanak = app
+                .global::<RejtettJelszoAllapot>()
+                .get_rejtettek_latszanak();
             let fotok = &allapot.fotok[m.tartomany.elso..m.tartomany.elso + m.tartomany.db];
             let bemenetek = fotok
                 .iter()
@@ -51,7 +52,11 @@ pub(super) fn pillanatkep_forras(app: &AppWindow, k: &Kozos, forras: &str) -> Fo
                             .oldalsav
                             .as_ref()
                             .and_then(|o| o.try_borrow().ok())
-                            .is_some_and(|ok| ok.albumok.albumlista.rejtett_idorendben(&foto.ut, latszanak))
+                            .is_some_and(|ok| {
+                                ok.albumok
+                                    .albumlista
+                                    .rejtett_idorendben(&foto.ut, latszanak)
+                            })
                 })
                 .map(|foto| MediaBemenet {
                     forras: foto.ut.clone(),
@@ -70,11 +75,17 @@ pub(super) fn pillanatkep_forras(app: &AppWindow, k: &Kozos, forras: &str) -> Fo
         if let Some(oldalsav) = &k.oldalsav {
             if let Ok(ok) = oldalsav.try_borrow() {
                 if let Some(felretett) = ok.albumok.felretett() {
-                    let latszanak = app.global::<RejtettJelszoAllapot>().get_rejtettek_latszanak();
+                    let latszanak = app
+                        .global::<RejtettJelszoAllapot>()
+                        .get_rejtettek_latszanak();
                     let bemenetek = felretett
                         .mappa_fotok(mappa_ut)
                         .into_iter()
-                        .filter(|foto| !ok.albumok.albumlista.rejtett_idorendben(&foto.ut, latszanak))
+                        .filter(|foto| {
+                            !ok.albumok
+                                .albumlista
+                                .rejtett_idorendben(&foto.ut, latszanak)
+                        })
                         .map(|foto| MediaBemenet {
                             forras: foto.ut.clone(),
                             felirat: allapot.felirat_utja(&foto.ut),
@@ -107,7 +118,9 @@ pub(super) fn pillanatkep_forras(app: &AppWindow, k: &Kozos, forras: &str) -> Fo
             .unwrap_or_else(|| token.to_owned());
         if let Some(oldalsav) = &k.oldalsav {
             if let Ok(ok) = oldalsav.try_borrow() {
-                let latszanak = app.global::<RejtettJelszoAllapot>().get_rejtettek_latszanak();
+                let latszanak = app
+                    .global::<RejtettJelszoAllapot>()
+                    .get_rejtettek_latszanak();
                 let bemenetek = ok
                     .albumok
                     .albumlista
@@ -158,7 +171,11 @@ pub(super) fn pillanatkep_forras(app: &AppWindow, k: &Kozos, forras: &str) -> Fo
     }
 
     let aktiv_idx = usize::try_from(app.get_aktiv_mappa()).unwrap_or(0);
-    if let Some(m) = allapot.mappak.get(aktiv_idx).or_else(|| allapot.mappak.first()) {
+    if let Some(m) = allapot
+        .mappak
+        .get(aktiv_idx)
+        .or_else(|| allapot.mappak.first())
+    {
         let nev = m.nev.clone();
         let szelet = &allapot.fotok[m.tartomany.elso..m.tartomany.elso + m.tartomany.db];
         let bemenetek = szelet
@@ -185,11 +202,7 @@ pub(super) fn pillanatkep_forras(app: &AppWindow, k: &Kozos, forras: &str) -> Fo
     }
 }
 
-pub(super) fn indulo_betoltes_indit(
-    k: &Rc<Kozos>,
-    generacio: u64,
-    mappa_nev: String,
-) {
+pub(super) fn indulo_betoltes_indit(k: &Rc<Kozos>, generacio: u64, mappa_nev: String) {
     let (ki, be) = mpsc::channel();
     k.munkamenet.borrow_mut().csatorna = Some(be);
     let gyorstar = k.kornyezet.gyorstar.clone();
@@ -367,11 +380,8 @@ pub(super) fn export_indit(app: &AppWindow, k: &Rc<Kozos>) {
             film_teljes,
             ..WebExportBeallitasok::default()
         };
-        let beall = beallitasok_sablonhoz(
-            &sablon.forras,
-            kepmeret_indexre(meret_index),
-            &alap_beall,
-        );
+        let beall =
+            beallitasok_sablonhoz(&sablon.forras, kepmeret_indexre(meret_index), &alap_beall);
 
         let forras_utak = bemenetek.iter().map(|b| b.forras.as_path());
         let hely_cel = if ftp_mod {
@@ -410,54 +420,69 @@ pub(super) fn export_indit(app: &AppWindow, k: &Rc<Kozos>) {
             );
         }
 
-        let cel_mappa = PathBuf::from(&cel_szoveg);
-        let kep_j = match kepek_elokeszitese(
-            &bemenetek,
-            gyorstar.as_deref(),
-            &cel_mappa,
-            &beall,
-            &megszakitas,
-            &mut |kesz, osszes| {
-                let _ = ki.send(HatterUzenet::Halad(kesz, osszes));
+        let eredmeny = vedetten(&PathBuf::from(&cel_szoveg), |atmeneti| {
+            weboldalt_keszit(
+                (&sablon, &bemenetek, &album_cim),
+                gyorstar.as_deref(),
+                atmeneti,
+                &beall,
+                &megszakitas,
+                &ki,
+            )
+        });
+        let _ = ki.send(match eredmeny {
+            Ok((oldalak, kihagyott)) => HatterUzenet::KeszHtml {
+                mappa: cel_szoveg,
+                oldalak,
+                kihagyott,
             },
-        ) {
-            Ok(j) => j,
-            Err(WebExportHiba::Megszakitva) => {
-                let _ = ki.send(HatterUzenet::Megszakitva);
-                return;
-            }
-            Err(WebExportHiba::Hiba(h)) => {
-                let _ = ki.send(HatterUzenet::Hiba(h));
-                return;
-            }
-        };
-        if kep_j.fotok.is_empty() {
-            let _ = ki.send(HatterUzenet::Hiba(
-                "A kijelölt képek egyikét sem sikerült exportálni.".to_owned(),
-            ));
-            return;
-        }
-        let album = AlbumExportAdat {
-            nev: album_cim,
-            fotok: kep_j.fotok,
-            ..AlbumExportAdat::default()
-        };
-        match webexport_futtatas(&sablon.forras, &cel_mappa, &album, &beall, &megszakitas) {
-            Ok(jelentes) => {
-                let _ = ki.send(HatterUzenet::KeszHtml {
-                    mappa: cel_szoveg,
-                    oldalak: jelentes.kimeneti_fajlok.len(),
-                    kihagyott: kep_j.kihagyott,
-                });
-            }
-            Err(WebExportHiba::Megszakitva) => {
-                let _ = ki.send(HatterUzenet::Megszakitva);
-            }
-            Err(WebExportHiba::Hiba(h)) => {
-                let _ = ki.send(HatterUzenet::Hiba(h));
-            }
-        }
+            Err(hiba) => hiba.into(),
+        });
     });
+}
+
+impl From<WebExportHiba> for HatterUzenet {
+    fn from(hiba: WebExportHiba) -> Self {
+        match hiba {
+            WebExportHiba::Megszakitva => Self::Megszakitva,
+            WebExportHiba::Hiba(szoveg) => Self::Hiba(szoveg),
+        }
+    }
+}
+
+/// Képek és oldalak a `cel` mappába; a visszaadott érték a kimeneti oldalak száma és a
+/// kihagyott (nem olvasható) képek listája.
+fn weboldalt_keszit(
+    (sablon, bemenetek, album_cim): (&SablonInfo, &[MediaBemenet], &str),
+    gyorstar: Option<&Path>,
+    cel: &Path,
+    beall: &WebExportBeallitasok,
+    megszakitas: &AtomicBool,
+    ki: &mpsc::Sender<HatterUzenet>,
+) -> Result<(usize, Vec<String>), WebExportHiba> {
+    let kep_j = kepek_elokeszitese(
+        bemenetek,
+        gyorstar,
+        cel,
+        beall,
+        megszakitas,
+        &mut |kesz, osszes| {
+            let _ = ki.send(HatterUzenet::Halad(kesz, osszes));
+        },
+    )?;
+    if kep_j.fotok.is_empty() {
+        return Err(WebExportHiba::Hiba(format!(
+            "A kijelölt képek egyikét sem sikerült exportálni ({} nem olvasható).",
+            kep_j.kihagyott.len()
+        )));
+    }
+    let album = AlbumExportAdat {
+        nev: album_cim.to_owned(),
+        fotok: kep_j.fotok,
+        ..AlbumExportAdat::default()
+    };
+    let jelentes = webexport_futtatas(&sablon.forras, cel, &album, beall, megszakitas)?;
+    Ok((jelentes.kimeneti_fajlok.len(), kep_j.kihagyott))
 }
 
 fn ftp_hatter_futtatas(
@@ -475,7 +500,11 @@ fn ftp_hatter_futtatas(
     let ini = IniBeallitasTar::uj(gy.to_path_buf());
     let titok = titok_forras();
     let tar = FtpFiokTar::uj(&ini, titok.as_ref());
-    let Some(fiok) = tar.listaz().into_iter().find(|f| f.account_id == ftp_fiok_id) else {
+    let Some(fiok) = tar
+        .listaz()
+        .into_iter()
+        .find(|f| f.account_id == ftp_fiok_id)
+    else {
         let _ = ki.send(HatterUzenet::Hiba("Előbb válasszon FTP-fiókot.".to_owned()));
         return;
     };
@@ -515,44 +544,20 @@ fn ftp_hatter_futtatas(
     }
     let _takarito = Takarito(ideiglenes.clone());
 
-    let kep_j = match kepek_elokeszitese(
-        bemenetek,
+    let kihagyott = match weboldalt_keszit(
+        (sablon, bemenetek, album_cim),
         Some(gy),
         &ideiglenes,
         beall,
         megszakitas,
-        &mut |kesz, osszes| {
-            let _ = ki.send(HatterUzenet::Halad(kesz, osszes));
-        },
+        ki,
     ) {
-        Ok(j) => j,
-        Err(WebExportHiba::Megszakitva) => {
-            let _ = ki.send(HatterUzenet::Megszakitva);
-            return;
-        }
-        Err(WebExportHiba::Hiba(h)) => {
-            let _ = ki.send(HatterUzenet::Hiba(h));
+        Ok((_, kihagyott)) => kihagyott,
+        Err(hiba) => {
+            let _ = ki.send(hiba.into());
             return;
         }
     };
-    if kep_j.fotok.is_empty() {
-        let _ = ki.send(HatterUzenet::Hiba(
-            "A kijelölt képek egyikét sem sikerült exportálni.".to_owned(),
-        ));
-        return;
-    }
-    let album = AlbumExportAdat {
-        nev: album_cim.to_owned(),
-        fotok: kep_j.fotok,
-        ..AlbumExportAdat::default()
-    };
-    if let Err(hiba) = webexport_futtatas(&sablon.forras, &ideiglenes, &album, beall, megszakitas) {
-        let _ = ki.send(match hiba {
-            WebExportHiba::Megszakitva => HatterUzenet::Megszakitva,
-            WebExportHiba::Hiba(h) => HatterUzenet::Hiba(h),
-        });
-        return;
-    }
     let feltolto = match FtpFeltolto::porttal(ftp_port, ftp_idotullepes) {
         Ok(f) => f,
         Err(h) => {
@@ -567,7 +572,7 @@ fn ftp_hatter_futtatas(
             let _ = ki.send(HatterUzenet::KeszFtp {
                 fiok_nev: fiok.name,
                 fajlok: db,
-                kihagyott: kep_j.kihagyott,
+                kihagyott,
             });
         }
         Err(h) => {

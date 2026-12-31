@@ -1,5 +1,5 @@
-// Weboldal exportalasa es FTP-kozzetetel (#991): a PicasaPy WebExportDialog.qml,
-// WebExportTemplatePane.qml es WebExportStatusPane.qml mert elrendezese.
+// Weboldal exportálása és FTP-közzététel (#991): a PicasaPy WebExportDialog.qml,
+// WebExportTemplatePane.qml és WebExportStatusPane.qml mért elrendezése.
 
 import { ListView } from "std-widgets.slint";
 import { HelyiMenuReteg } from "helyimenu.slint";
@@ -16,17 +16,18 @@ export {
     WebExportAllapot,
 }
 
-// A megszakitasi megerosites ablaka (PicasaPy webExportCancelDialog, 332x99).
+// A megszakítási megerősítés ablaka (PicasaPy webExportCancelDialog, 332x99).
 component WebExportMegszakitasKerdes inherits Rectangle {
     background: #00000018;
     TouchArea { scroll-event(e) => { accept } }
 
     panel := Rectangle {
         x: round((root.width - self.width) / 2 / 1px) * 1px;
-        y: round((root.height - self.height) / 2 / 1px) * 1px;
+        // a PicasaPy kérdése a középnél 1 képponttal lejjebb ül
+        y: round((root.height - self.height) / 2 / 1px) * 1px + 1px;
         width: 332px;
         height: 99px;
-        background: #eaeaea;
+        background: #efefef;
         border-width: 1px;
         border-color: #cdcdcd;
         border-radius: 2px;
@@ -64,6 +65,7 @@ component WebExportMegszakitasKerdes inherits Rectangle {
             width: 143px;
             height: 29px;
             zold: true;
+            felirat-eltolas: 1px;
             felirat: "Művelet megszakítása";
             kattintva => { WebExportAllapot.kilepes-megszakitva(); }
         }
@@ -73,6 +75,7 @@ component WebExportMegszakitasKerdes inherits Rectangle {
             y: 64px;
             width: 147px;
             height: 29px;
+            felirat-eltolas: 1px;
             felirat: "Megszakítás mellőzése";
             kattintva => { WebExportAllapot.megszakitas-kerdes = false; }
         }
@@ -139,7 +142,7 @@ export component WebExportParbeszed inherits Rectangle {
             clicked => { WebExportAllapot.nyitott-lista = 0; }
         }
 
-        // 1. sor: meretvalaszto
+        // 1. sor: méretválasztó
         Text {
             x: 12px;
             y: 14px;
@@ -159,7 +162,7 @@ export component WebExportParbeszed inherits Rectangle {
             }
         }
 
-        // 2. sor: mozgofilm-mod
+        // 2. sor: mozgófilm-mód
         Text {
             x: 12px;
             y: 41px;
@@ -179,7 +182,7 @@ export component WebExportParbeszed inherits Rectangle {
             }
         }
 
-        // 3. szakasz: oldal/weboldal cime
+        // 3. szakasz: oldal/weboldal címe
         Text {
             x: 12px;
             y: 70px;
@@ -196,7 +199,7 @@ export component WebExportParbeszed inherits Rectangle {
             szoveg <=> WebExportAllapot.album-cim;
         }
 
-        // HTML-mod: Mappa sor + Tallozas
+        // HTML-mód: Mappa sor + Tallózás
         if !WebExportAllapot.ftp-mod: Text {
             x: 12px;
             y: 124px;
@@ -226,7 +229,7 @@ export component WebExportParbeszed inherits Rectangle {
             }
         }
 
-        // HTML-mod: Sablon szekcio
+        // HTML-mód: Sablon szekció
         if !WebExportAllapot.ftp-mod: Text {
             x: 12px;
             y: 182px;
@@ -295,7 +298,7 @@ export component WebExportParbeszed inherits Rectangle {
             image-fit: contain;
         }
 
-        // FTP-mod: FTP-fiok sor + Kezeles gomb
+        // FTP-mód: FTP-fiók sor + Kezelés gomb
         if WebExportAllapot.ftp-mod: Text {
             x: 12px;
             y: 130px;
@@ -326,7 +329,7 @@ export component WebExportParbeszed inherits Rectangle {
             }
         }
 
-        // FTP-mod: Sablon combo + elonezet + leiras
+        // FTP-mód: a sablon legördülője, előnézet és leírás
         if WebExportAllapot.ftp-mod: Text {
             x: 12px;
             y: 163px;
@@ -362,7 +365,7 @@ export component WebExportParbeszed inherits Rectangle {
             wrap: word-wrap;
         }
 
-        // Statusz- es haladasi panel (hiba, folyamat, eredmeny)
+        // Státusz- és haladási panel (hiba, folyamat, eredmény)
         statusz-oszlop := VerticalLayout {
             visible: root.statusz-lathato;
             x: 12px;
@@ -430,7 +433,7 @@ export component WebExportParbeszed inherits Rectangle {
             }
         }
 
-        // Also gombok (PicasaPy pontos meretekkel)
+        // Alsó gombok (PicasaPy pontos méretekkel)
         PicasaGomb {
             x: WebExportAllapot.ftp-mod ? parent.width - 163px : parent.width - 156px;
             y: parent.height - 41px;
@@ -458,7 +461,7 @@ export component WebExportParbeszed inherits Rectangle {
             }
         }
 
-        // Nyitott legordulok fedo retege (a lapon belul minden mas elem folott)
+        // Nyitott legördülők fedő rétege (a lapon belül minden más elem fölött)
         if WebExportAllapot.nyitott-lista == 1: WebExportComboLista {
             x: 164px;
             y: 33px;
@@ -522,7 +525,7 @@ export component WebExportParbeszed inherits Rectangle {
         height: root.height;
     }
 
-    // A szovegmezok jobb gombos menuje a parbeszedek folott jelenik meg.
+    // A szövegmezők jobb gombos menüje a párbeszédek fölött jelenik meg.
     HelyiMenuReteg {
         x: 0px;
         y: 0px;

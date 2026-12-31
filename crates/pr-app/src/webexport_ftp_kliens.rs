@@ -1,4 +1,4 @@
-//! Pasziv FTP-feltolto TCP-n keresztul, kulso csomag nelkul (#991, #5713).
+//! Passzív FTP-feltöltő TCP-n keresztül, külső csomag nélkül (#991, #5713).
 
 use std::io::{BufRead, BufReader, Write};
 use std::net::{TcpStream, ToSocketAddrs};
@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use super::FtpFiok;
 
-/// A webexport helyi fajlfajanak feltoltese FTP-n pasziv modban, torles nelkul.
+/// A webexport helyi fájlfájának feltöltése FTP-n passzív módban, törlés nélkül.
 pub(crate) struct FtpFeltolto {
     port: u16,
     idotullepes: Duration,
@@ -30,7 +30,24 @@ impl FtpFeltolto {
         Ok(Self { port, idotullepes })
     }
 
+    /// A hibaszövegből a jelszó kimarad akkor is, ha a kiszolgáló visszaküldi.
     pub(crate) fn feltolt(
+        &self,
+        export_mappa: &Path,
+        fiok: &FtpFiok,
+        jelszo: &str,
+    ) -> Result<usize, String> {
+        self.feltolt_nyersen(export_mappa, fiok, jelszo)
+            .map_err(|hiba| {
+                if jelszo.is_empty() {
+                    hiba
+                } else {
+                    hiba.replace(jelszo, "***")
+                }
+            })
+    }
+
+    fn feltolt_nyersen(
         &self,
         export_mappa: &Path,
         fiok: &FtpFiok,
@@ -71,16 +88,16 @@ impl FtpFeltolto {
 
         let (kod, uzenet) = valasz_olvas(&mut olvaso)?;
         if kod != 220 {
-            return Err(format!("varatlan FTP-udvozles: {kod} {uzenet}"));
+            return Err(format!("váratlan FTP-üdvözlés: {kod} {uzenet}"));
         }
         let (kod, uzenet) = parancs(&mut kapcsolat, &mut olvaso, &format!("USER {}", fiok.user))?;
         if kod == 331 {
             let (pkod, puzenet) = parancs(&mut kapcsolat, &mut olvaso, &format!("PASS {jelszo}"))?;
             if pkod != 230 && pkod != 202 {
-                return Err(format!("sikertelen FTP-belepes: {pkod} {puzenet}"));
+                return Err(format!("sikertelen FTP-belépés: {pkod} {puzenet}"));
             }
         } else if kod != 230 {
-            return Err(format!("sikertelen FTP-felhasznalo: {kod} {uzenet}"));
+            return Err(format!("sikertelen FTP-felhasználó: {kod} {uzenet}"));
         }
         let (tkod, tuzenet) = parancs(&mut kapcsolat, &mut olvaso, "TYPE I")?;
         if tkod != 200 {
@@ -176,7 +193,7 @@ fn valasz_olvas(olvaso: &mut BufReader<TcpStream>) -> Result<(u16, String), Stri
         let mut sor = String::new();
         let n = olvaso.read_line(&mut sor).map_err(|h| h.to_string())?;
         if n == 0 {
-            return Err("az FTP-kapcsolat varatlanul lezarult".to_owned());
+            return Err("az FTP-kapcsolat váratlanul lezárult".to_owned());
         }
         let vagott = sor.trim_end_matches(&['\r', '\n'][..]);
         if !szoveg.is_empty() {
@@ -234,16 +251,16 @@ fn mappa_be_vagy_letrehoz(
 fn pasv_cim(uzenet: &str, alap_cim: std::net::SocketAddr) -> Result<std::net::SocketAddr, String> {
     let nyito = uzenet
         .find('(')
-        .ok_or_else(|| format!("ervenytelen PASV valasz: {uzenet}"))?;
+        .ok_or_else(|| format!("érvénytelen PASV-válasz: {uzenet}"))?;
     let zaro = uzenet[nyito + 1..]
         .find(')')
-        .ok_or_else(|| format!("ervenytelen PASV valasz: {uzenet}"))?;
+        .ok_or_else(|| format!("érvénytelen PASV-válasz: {uzenet}"))?;
     let szamok: Vec<u16> = uzenet[nyito + 1..nyito + 1 + zaro]
         .split(',')
         .filter_map(|s| s.trim().parse::<u16>().ok())
         .collect();
     if szamok.len() != 6 || szamok.iter().any(|v| *v > 255) {
-        return Err(format!("ervenytelen PASV cim: {uzenet}"));
+        return Err(format!("érvénytelen PASV-cím: {uzenet}"));
     }
     let port = (szamok[4] << 8) | szamok[5];
     let ip = std::net::Ipv4Addr::new(
@@ -284,7 +301,7 @@ fn fajl_feltoltes(
     drop(adat_kapcs);
     let (vkod, vuz) = valasz_olvas(olvaso)?;
     if vkod != 226 && vkod != 250 {
-        return Err(format!("STOR befejezes sikertelen: {vkod} {vuz}"));
+        return Err(format!("STOR befejezése sikertelen: {vkod} {vuz}"));
     }
     Ok(())
 }

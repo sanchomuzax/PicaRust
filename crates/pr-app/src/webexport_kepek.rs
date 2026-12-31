@@ -1,4 +1,4 @@
-//! Kep- es videoelokeszites a webexporthoz a meglevo exportalas motoron keresztul (#991).
+//! Képek és videók előkészítése a webexporthoz a meglévő exportáló motorral (#991).
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -13,7 +13,7 @@ use crate::webexport_adat::{FotoExportAdat, WebExportBeallitasok};
 const BELYEG_ALMAPPA: &str = "thumbnail";
 const KEP_ALMAPPA: &str = "image";
 
-/// Egy exportalando kep vagy video bemeneti adatai.
+/// Egy exportálandó kép vagy videó bemeneti adatai.
 #[derive(Debug, Clone)]
 pub(crate) struct MediaBemenet {
     pub(crate) forras: PathBuf,
@@ -23,14 +23,14 @@ pub(crate) struct MediaBemenet {
     pub(crate) eredeti_mag: Option<u32>,
 }
 
-/// A kepelokeszites eredmenye: a kesz kepek es a kihagyott forrasok oka.
+/// A képelőkészítés eredménye: a kész képek és a kihagyott források oka.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct KepekJelentes {
     pub(crate) fotok: Vec<FotoExportAdat>,
     pub(crate) kihagyott: Vec<String>,
 }
 
-/// Hibaallapot a webexport soran.
+/// Hibaállapot a webexport során.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum WebExportHiba {
     Megszakitva,
@@ -40,7 +40,7 @@ pub(crate) enum WebExportHiba {
 impl std::fmt::Display for WebExportHiba {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Megszakitva => f.write_str("A webexport megszakitva."),
+            Self::Megszakitva => f.write_str("A webexport megszakítva."),
             Self::Hiba(uzenet) => f.write_str(uzenet),
         }
     }
@@ -54,7 +54,7 @@ pub(crate) fn megszakitva_ellenorzes(megszakitas: &AtomicBool) -> Result<(), Web
     }
 }
 
-/// Belyegkepek (`thumbnail/`) es nagy kepek (`image/`) legeneralasa a `cel` ala.
+/// Bélyegképek (`thumbnail/`) és nagy képek (`image/`) legenerálása a `cel` alá.
 pub(crate) fn kepek_elokeszitese(
     bemenetek: &[MediaBemenet],
     gyorstar: Option<&Path>,
@@ -211,7 +211,7 @@ fn kepmeret(ut: &Path) -> (u32, u32) {
         Ok(kep) => kep.dimensions(),
         Err(hiba) => {
             crate::naplo(&format!(
-                "A webexport nem tudta beolvasni a kep meretet ({}): {hiba}",
+                "A webexport nem tudta beolvasni a kép méretét ({}): {hiba}",
                 ut.display()
             ));
             (0, 0)
@@ -220,7 +220,10 @@ fn kepmeret(ut: &Path) -> (u32, u32) {
 }
 
 fn videomeret(bemenet: &MediaBemenet) -> (u32, u32) {
-    if let (Some(sz), Some(m)) = (bemenet.eredeti_szel.filter(|v| *v > 0), bemenet.eredeti_mag.filter(|v| *v > 0)) {
+    if let (Some(sz), Some(m)) = (
+        bemenet.eredeti_szel.filter(|v| *v > 0),
+        bemenet.eredeti_mag.filter(|v| *v > 0),
+    ) {
         return (sz, m);
     }
     pr_thumbs::belyegkep::dekodol_tajolva(&bemenet.forras, u16::MAX)
@@ -228,22 +231,21 @@ fn videomeret(bemenet: &MediaBemenet) -> (u32, u32) {
         .unwrap_or((0, 0))
 }
 
-fn ini_felirat(
-    forras: &Path,
-    gyorsitar: &mut HashMap<PathBuf, Option<IniDocument>>,
-) -> String {
+fn ini_felirat(forras: &Path, gyorsitar: &mut HashMap<PathBuf, Option<IniDocument>>) -> String {
     let (Some(mappa), Some(nev)) = (forras.parent(), forras.file_name().and_then(|n| n.to_str()))
     else {
         return String::new();
     };
-    let dok = gyorsitar
-        .entry(mappa.to_path_buf())
-        .or_insert_with(|| {
-            [".picasa.ini", "Picasa.ini"]
-                .iter()
-                .map(|f| mappa.join(f))
-                .find_map(|ut| std::fs::read(&ut).ok().and_then(|b| IniDocument::parse(&b).ok()))
-        });
+    let dok = gyorsitar.entry(mappa.to_path_buf()).or_insert_with(|| {
+        [".picasa.ini", "Picasa.ini"]
+            .iter()
+            .map(|f| mappa.join(f))
+            .find_map(|ut| {
+                std::fs::read(&ut)
+                    .ok()
+                    .and_then(|b| IniDocument::parse(&b).ok())
+            })
+    });
     dok.as_ref()
         .and_then(|d| d.section(nev))
         .and_then(|sz| sz.get("caption"))

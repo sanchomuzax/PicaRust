@@ -114,6 +114,7 @@ mod webexport_sablonok;
 #[cfg(test)]
 mod webexport_tesztek;
 mod webexport_tpl;
+mod webexport_vedelem;
 // Az Időrend nézet bekötése a főablakba (#375).
 mod idorend_felulet;
 // A diavetítés modellje és felületi bekötése (#403).

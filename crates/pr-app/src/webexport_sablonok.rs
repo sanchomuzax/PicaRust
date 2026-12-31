@@ -1,10 +1,10 @@
-//! A beepitett es felhasznaloi webexport-sablonok katalogusa (#991, #534, #4611).
+//! A beépített és felhasználói webexport-sablonok katalógusa (#991, #534, #4611).
 
 use std::path::{Path, PathBuf};
 
 use crate::webexport_tpl::fejlec_ertelmez;
 
-/// Egy beepitett vagy lemezen levo webexport-sablon forrasa.
+/// Egy beépített vagy lemezen lévő webexport-sablon forrása.
 #[derive(Debug, Clone)]
 pub(crate) enum SablonForras {
     Csomagolt(&'static [(&'static str, &'static [u8])]),
@@ -12,14 +12,14 @@ pub(crate) enum SablonForras {
 }
 
 impl SablonForras {
-    /// Egyetlen szoveges sablonfajl kiolvasasa (pl. `index.tpl` vagy `assets/extra.css`).
+    /// Egyetlen szöveges sablonfájl kiolvasása (pl. `index.tpl` vagy `assets/extra.css`).
     pub(crate) fn szoveg_olvas(&self, relativ: &str) -> Result<String, String> {
         let bajtok = self.bajtok_olvas(relativ)?;
         String::from_utf8(bajtok)
-            .map_err(|h| format!("a sablonfajl nem ervenyes UTF-8 ({relativ}): {h}"))
+            .map_err(|h| format!("a sablonfájl nem érvényes UTF-8 ({relativ}): {h}"))
     }
 
-    /// Binaris vagy szoveges allomany olvasasa a sablonbol.
+    /// Bináris vagy szöveges állomány olvasása a sablonból.
     pub(crate) fn bajtok_olvas(&self, relativ: &str) -> Result<Vec<u8>, String> {
         let tiszta = relativ.replace('\\', "/");
         match self {
@@ -27,19 +27,19 @@ impl SablonForras {
                 .iter()
                 .find(|(ut, _)| *ut == tiszta)
                 .map(|(_, adat)| (*adat).to_vec())
-                .ok_or_else(|| format!("a sablonfajl nem talalhato: {tiszta}")),
+                .ok_or_else(|| format!("a sablonfájl nem található: {tiszta}")),
             Self::Mappa(gyoker) => {
                 let mut ut = gyoker.clone();
                 for resz in tiszta.split('/').filter(|s| !s.is_empty()) {
                     ut = ut.join(resz);
                 }
                 std::fs::read(&ut)
-                    .map_err(|h| format!("a sablonfajl nem olvashato ({}): {h}", ut.display()))
+                    .map_err(|h| format!("a sablonfájl nem olvasható ({}): {h}", ut.display()))
             }
         }
     }
 
-    /// Statikus fajl vagy alkonyvtar rekurziv masolasa a celba (`copy` parancs).
+    /// Statikus fájl vagy alkönyvtár rekurzív másolása a célba (`copy` parancs).
     pub(crate) fn masol(&self, forras: &str, cel_alap: &Path) -> Result<(), String> {
         let tiszta = forras.replace('\\', "/");
         let tiszta = tiszta.trim_matches('/');
@@ -70,7 +70,7 @@ impl SablonForras {
                     }
                 }
                 if !talalt {
-                    return Err(format!("copy forras nem talalhato: {tiszta}"));
+                    return Err(format!("a copy forrása nem található: {tiszta}"));
                 }
                 Ok(())
             }
@@ -81,7 +81,7 @@ impl SablonForras {
                 }
                 if !teljes_forras.exists() {
                     return Err(format!(
-                        "copy forras nem talalhato: {}",
+                        "a copy forrása nem található: {}",
                         teljes_forras.display()
                     ));
                 }
@@ -115,7 +115,7 @@ fn mappa_masolasa(forras: &Path, cel: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Egy sablon leiro adata a valasztolista szamara.
+/// Egy sablon leíró adata a választólista számára.
 #[derive(Debug, Clone)]
 pub(crate) struct SablonInfo {
     pub(crate) id: String,
@@ -352,7 +352,10 @@ macro_rules! keretes_sablon {
 }
 
 const XML_SABLON: &[(&str, &[u8])] = &[
-    ("index.tpl", include_bytes!("../webexport_sablonok/xml/index.tpl")),
+    (
+        "index.tpl",
+        include_bytes!("../webexport_sablonok/xml/index.tpl"),
+    ),
     (
         "header.xml",
         include_bytes!("../webexport_sablonok/xml/header.xml"),
@@ -390,7 +393,7 @@ const BEEPITETT_KESZLET: [BeepitettKeszletElem; 7] = [
     ("xml", XML_SABLON),
 ];
 
-/// A felhasznalo sajat sablonjainak mappaja (`XDG_DATA_HOME/picasapy/webexport/templates`).
+/// A felhasználó saját sablonjainak mappája (`XDG_DATA_HOME/picasapy/webexport/templates`).
 pub(crate) fn felhasznaloi_sablon_mappa() -> Option<PathBuf> {
     let alap = std::env::var_os("XDG_DATA_HOME")
         .map(PathBuf::from)
@@ -398,7 +401,7 @@ pub(crate) fn felhasznaloi_sablon_mappa() -> Option<PathBuf> {
     Some(alap.join("picasapy").join("webexport").join("templates"))
 }
 
-/// A csomagolt het gyari sablon abc sorrendben.
+/// A csomagolt hét gyári sablon abc sorrendben.
 pub(crate) fn csomagolt_sablonok() -> Vec<SablonInfo> {
     BEEPITETT_KESZLET
         .into_iter()
@@ -423,7 +426,7 @@ pub(crate) fn csomagolt_sablonok() -> Vec<SablonInfo> {
         .collect()
 }
 
-/// A csomagolt sablonok, majd a felhasznalo sajat sablonjai (utkozo azonosito nelkul).
+/// A csomagolt sablonok, majd a felhasználó saját sablonjai (ütköző azonosító nélkül).
 pub(crate) fn osszes_sablon(egyeni_mappa: Option<&Path>) -> Vec<SablonInfo> {
     let mut eredmeny = csomagolt_sablonok();
     let alap_mappa = match egyeni_mappa {
@@ -472,7 +475,7 @@ pub(crate) fn osszes_sablon(egyeni_mappa: Option<&Path>) -> Vec<SablonInfo> {
     eredmeny
 }
 
-/// A HTML mod eredeti Picasa-sorrendje: az elso 6 sablon + xml, utana az egyeni sablonok.
+/// A HTML mód eredeti Picasa-sorrendje: az első 6 sablon + xml, utána az egyéni sablonok.
 pub(crate) fn html_sablon_sorrend(sablonok: &[SablonInfo]) -> Vec<usize> {
     const SORREND: [&str; 7] = [
         "szurke",

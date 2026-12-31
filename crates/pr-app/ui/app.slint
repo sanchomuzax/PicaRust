@@ -427,20 +427,7 @@ export component AppWindow inherits Window {
             if (EffektusVagolapAllapot.nyitva) { if (event.text == Key.Escape || event.text == Key.Space) { EffektusVagolapAllapot.nyitva = false; } return accept; } // modális, az Enter nem zárja (futó PicasaPy, #943)
             // a Beállítások modális: az Esc és az Enter zárja (PicasaPy, #874)
             if (BeallitasokAllapot.nyitva) { BeallitasokAllapot.billentyu(event.text, event.modifiers.shift); return accept; } if (PoszterAllapot.nyitva || PoszterAllapot.eredmeny-nyitva) { PoszterAllapot.billentyu(event.text, event.modifiers.shift); return accept; } // Poszter (#929)
-            if (WebExportAllapot.nyitva) {
-                if (event.text == Key.Escape) {
-                    if (WebExportAllapot.megszakitas-kerdes) {
-                        WebExportAllapot.megszakitas-kerdes = false;
-                    } else if (WebExportAllapot.nyitott-lista != 0) {
-                        WebExportAllapot.nyitott-lista = 0;
-                    } else if (WebExportAllapot.ftp-szerkeszto-nyitva) {
-                        WebExportAllapot.ftp-szerkeszto-nyitva = false;
-                    } else {
-                        WebExportAllapot.bezaras-kerve();
-                    }
-                }
-                return accept;
-            }
+            if (WebExportAllapot.nyitva) { WebExportAllapot.billentyu(event.text); return accept; } // weboldal-export (#991)
             // a Duplikátum-kereső alkalmazás-modális, az Esc sem zárja (PicasaPy, #630)
             if (DuplikatumAllapot.nyitva) {
                 if (event.text == Key.Escape) { DuplikatumAllapot.hatokor-lenyitva = false; }

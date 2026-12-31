@@ -132,8 +132,7 @@ pub(crate) fn indulas(
         crate::kepernyofelvetel::bekot(app, &beallitas.gyorstar, kezelo.felulet_ki.clone());
     let _poszter = crate::poszter_felulet::bekot_kezelo(app, &kezelo);
     let _tomorit = crate::tomorit_felulet::bekot(app, beallitas.gyorstar.clone());
-    let _webexport =
-        crate::webexport_felulet::bekot_kezelo(app, &kezelo, &beallitas.gyorstar);
+    let _webexport = crate::webexport_felulet::bekot_kezelo(app, &kezelo, &beallitas.gyorstar);
     let _picasa_atvetel = crate::picasa_atvetel_felulet::bekot(
         app,
         (beallitas.gyoker.clone(), beallitas.gyorstar.clone()),

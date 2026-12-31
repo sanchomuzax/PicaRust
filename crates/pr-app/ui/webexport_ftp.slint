@@ -1,11 +1,11 @@
-// A webexport kozos mezoje, legorduloje es az FTP-fiokok parbeszede (#991).
+// A webexport közös mezője, legördülője és az FTP-fiókok párbeszéde (#991).
 
 import { ListView } from "std-widgets.slint";
 import { MenuAllapot } from "menusor.slint";
 import { PicasaGomb } from "parbeszed-elemek.slint";
 import { SzovegMenuAllapot, SzovegMenuFogo } from "szovegmenu.slint";
 
-// Egyetlen FTP-fiok megjelenitett adatai a valasztohoz.
+// Egyetlen FTP-fiók megjelenített adatai a választóhoz.
 export struct WebExportFtpFiokElem {
     azonosito: string,
     nev: string,
@@ -14,7 +14,7 @@ export struct WebExportFtpFiokElem {
     gyoker: string,
 }
 
-// Egyetlen webexport-sablon leiroja a Slint listakhoz.
+// Egyetlen webexport-sablon leírója a Slint listákhoz.
 export struct WebExportSablonElem {
     id: string,
     megjelenito-nev: string,
@@ -22,7 +22,7 @@ export struct WebExportSablonElem {
     leiras: string,
 }
 
-// Az egesz webexport es FTP-kozzetetel kozos feluleti allapota.
+// Az egész webexport és FTP-közzététel közös felületi állapota.
 export global WebExportAllapot {
     in-out property <bool> nyitva: false;
     in-out property <bool> ftp-mod: false;
@@ -34,7 +34,7 @@ export global WebExportAllapot {
     in-out property <string> album-cim: "";
     in-out property <string> celmappa: "";
 
-    // HTML-mod sablonjai (Picasa sorrend) es FTP-mod sablonjai (abc sorrend).
+    // HTML-mód sablonjai (Picasa sorrend) és FTP-mód sablonjai (abc sorrend).
     in-out property <[WebExportSablonElem]> html-sablonok;
     in-out property <[WebExportSablonElem]> ftp-sablonok;
     in-out property <string> sablon-id: "szurke";
@@ -59,7 +59,7 @@ export global WebExportAllapot {
     in-out property <int> kesz-oldalak: 0;
     in-out property <string> kihagyott-figyelmeztetes: "";
 
-    // FTP-fiokok kezelese al-parbeszed allapota.
+    // FTP-fiókok kezelése al-párbeszéd állapota.
     in-out property <bool> ftp-szerkeszto-nyitva: false;
     in-out property <string> ftp-szerkesztett-id: "";
     in-out property <string> ftp-fiok-nev: "";
@@ -69,11 +69,11 @@ export global WebExportAllapot {
     in-out property <string> ftp-fiok-gyoker: "/";
     in-out property <string> ftp-fiok-hiba: "";
 
-    // Nyitott legordulo: 0 nincs, 1 meret, 2 film, 3 ftp-fiok, 4 ftp-sablon.
+    // Nyitott legördülő: 0 nincs, 1 méret, 2 film, 3 az FTP fiókja, 4 az FTP sablonja.
     in-out property <int> nyitott-lista: 0;
     in-out property <int> lista-kiemelt: 0;
 
-    // A megnyitott ablakok mert geometriaja (platformfuggetlen kattintas- es keprobanak).
+    // A megnyitott ablakok mért geometriája (platformfüggetlen kattintás- és képpróbának).
     in-out property <length> lap-x;
     in-out property <length> lap-y;
     in-out property <length> lap-szel;
@@ -107,9 +107,25 @@ export global WebExportAllapot {
     callback ftp-mentes-kerve();
     callback ftp-torles-kerve();
     callback bezaras-kerve();
+
+    // A nyitott párbeszéd billentyűi: az Esc mindig a legfelső réteget zárja.
+    public function billentyu(szoveg: string) {
+        if (szoveg != Key.Escape) {
+            return;
+        }
+        if (self.megszakitas-kerdes) {
+            self.megszakitas-kerdes = false;
+        } else if (self.nyitott-lista != 0) {
+            self.nyitott-lista = 0;
+        } else if (self.ftp-szerkeszto-nyitva) {
+            self.ftp-szerkeszto-nyitva = false;
+        } else {
+            self.bezaras-kerve();
+        }
+    }
 }
 
-// Kozos egysoros szovegmezo helyi menüvel es visszavonasi veremmel.
+// Közös egysoros szövegmező helyi menüvel és visszavonási veremmel.
 export component WebExportSzovegMezo inherits Rectangle {
     in property <int> mezo-id;
     in property <bool> engedelyezett: true;
@@ -122,7 +138,7 @@ export component WebExportSzovegMezo inherits Rectangle {
     height: 25px;
     background: root.engedelyezett ? #ffffff : #f0f0f0;
     border-width: 1px;
-    border-color: beviteli.has-focus ? #308cc6 : #d7d7d7;
+    border-color: beviteli.has-focus ? #308cc6 : #ababab;
     border-radius: 2px;
 
     changed szoveg => {
@@ -211,7 +227,7 @@ export component WebExportSzovegMezo inherits Rectangle {
     }
 }
 
-// A PicasaPy PicasaComboBox rajza (21 px magas, 11 px betumeret).
+// A PicasaPy PicasaComboBox rajza (21 px magas, 11 px betűméret).
 export component WebExportCombo inherits Rectangle {
     in property <string> szoveg;
     in property <bool> engedelyezett: true;
@@ -249,7 +265,7 @@ export component WebExportCombo inherits Rectangle {
     }
 }
 
-// Nyitott legordulo lista a WebExportCombo alatt.
+// Nyitott legördülő lista a WebExportCombo alatt.
 export component WebExportComboLista inherits Rectangle {
     in property <[string]> tetelek;
     in property <int> kiemelt;
@@ -298,7 +314,7 @@ export component WebExportComboLista inherits Rectangle {
     }
 }
 
-// Az FTP-fiokok kezelese al-parbeszed (PicasaPy FtpAccountDialog.qml, 390x385).
+// Az FTP-fiókok kezelése al-párbeszéd (PicasaPy FtpAccountDialog.qml, 390x385).
 export component FtpFiokParbeszed inherits Rectangle {
     background: #00000018;
 
@@ -328,35 +344,35 @@ export component FtpFiokParbeszed inherits Rectangle {
 
         Text {
             x: 6px;
-            y: 8px;
+            y: 7px;
             text: "FTP-fiókok kezelése";
             font-size: 12px;
             font-weight: 700;
             color: #000000;
         }
 
-        Text { x: 6px; y: 35px; text: "Fiók neve:"; font-size: 12px; color: #000000; }
+        Text { x: 6px; y: 36px; text: "Fiók neve:"; font-size: 12px; color: #000000; }
         WebExportSzovegMezo {
             x: 6px; y: 60px; width: 378px;
             mezo-id: 3;
             szoveg <=> WebExportAllapot.ftp-fiok-nev;
         }
 
-        Text { x: 6px; y: 93px; text: "FTP-kiszolgáló:"; font-size: 12px; color: #000000; }
+        Text { x: 6px; y: 94px; text: "FTP-kiszolgáló:"; font-size: 12px; color: #000000; }
         WebExportSzovegMezo {
             x: 6px; y: 118px; width: 378px;
             mezo-id: 4;
             szoveg <=> WebExportAllapot.ftp-fiok-kiszolgalo;
         }
 
-        Text { x: 6px; y: 151px; text: "Felhasználónév:"; font-size: 12px; color: #000000; }
+        Text { x: 6px; y: 152px; text: "Felhasználónév:"; font-size: 12px; color: #000000; }
         WebExportSzovegMezo {
             x: 6px; y: 176px; width: 378px;
             mezo-id: 5;
             szoveg <=> WebExportAllapot.ftp-fiok-felhasznalo;
         }
 
-        Text { x: 6px; y: 209px; text: "Jelszó:"; font-size: 12px; color: #000000; }
+        Text { x: 6px; y: 210px; text: "Jelszó:"; font-size: 12px; color: #000000; }
         WebExportSzovegMezo {
             x: 6px; y: 234px; width: 378px;
             mezo-id: 6;
@@ -364,7 +380,7 @@ export component FtpFiokParbeszed inherits Rectangle {
             szoveg <=> WebExportAllapot.ftp-fiok-jelszo;
         }
 
-        Text { x: 6px; y: 267px; text: "Távoli mappa:"; font-size: 12px; color: #000000; }
+        Text { x: 6px; y: 268px; text: "Távoli mappa:"; font-size: 12px; color: #000000; }
         WebExportSzovegMezo {
             x: 6px; y: 292px; width: 378px;
             mezo-id: 7;
