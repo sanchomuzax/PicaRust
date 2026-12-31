@@ -138,7 +138,7 @@ pub(super) fn pillanatkep_forras(app: &AppWindow, k: &Kozos, forras: &str) -> Fo
 
     // az oldalsáv sora és a rács mappája külön sorrendben áll: az út köti össze őket
     let megnyitott = megnyitott_mappa(app)
-        .and_then(|ut| allapot.mappak.iter().position(|m| m.ut == ut))
+        .and_then(|ut| allapot.mappa_index_ut(&ut.to_string_lossy()))
         .or_else(|| (!allapot.mappak.is_empty()).then_some(0));
     if let Some(sor) = megnyitott {
         let nev = allapot.mappak[sor].nev.clone();
