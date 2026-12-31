@@ -1,10 +1,246 @@
 use super::super::Proba;
 use crate::felulet_generalt::ImportalasAllapot;
+use crate::felulet_generalt::CimkePanelAllapot;
 use crate::{MenuAllapot, TulajdonsagAllapot};
 use slint::platform::{Key, PointerEventButton, WindowEvent};
-use slint::{ComponentHandle, LogicalPosition, Model, Rgb8Pixel};
+use slint::{ComponentHandle, LogicalPosition, Model, Rgb8Pixel, SharedString};
 use std::collections::HashMap;
+use std::fs;
 use std::path::PathBuf;
+use std::time::{Duration, Instant};
+
+#[test]
+fn a_cimkek_menu_valodi_kattintasa_megnyitja_a_jobb_fiokot() -> Result<(), String> {
+    let mut proba = Proba::uj_gyorstarral(680, PathBuf::from(".tmp/973-cimkek"))?;
+    proba.menupont_kattintas("menuView", "menuViewTags")?;
+    proba.kezelo.utem(&proba.app);
+    assert!(
+        proba.app.global::<TulajdonsagAllapot>().get_nyitva(),
+        "a Címkék menüpontnak a jobb oldali fiókot kell megnyitnia"
+    );
+    Ok(())
+}
+
+#[test]
+fn ctrl_t_valodi_billentyuesemenye_nyitja_es_zarja_a_cimkefiotkot() -> Result<(), String> {
+    let mut proba = Proba::uj_gyorstarral(680, PathBuf::from(".tmp/973-cimkek"))?;
+    ctrl_t(&mut proba);
+    assert!(proba.app.global::<TulajdonsagAllapot>().get_nyitva());
+    assert_eq!(proba.app.global::<TulajdonsagAllapot>().get_lap(), "tags");
+    ctrl_t(&mut proba);
+    assert!(!proba.app.global::<TulajdonsagAllapot>().get_nyitva());
+    Ok(())
+}
+
+#[test]
+fn a_cimkepanel_a_kozos_es_reszleges_cimkeket_mutatja() -> Result<(), String> {
+    let mut proba = Proba::uj_gyorstarral(680, PathBuf::from(".tmp/973-cimkek"))?;
+    proba.kep_kattintas(0, &[])?;
+    proba.kep_kattintas(1, &[Key::Control])?;
+    let allapot = pr_index::AllapotAdat {
+        cimkek: vec!["tenger".to_owned(), "hegy".to_owned()],
+        kulcsszavak: Some("tenger,hegy".to_owned()),
+        ..Default::default()
+    };
+    let masik = pr_index::AllapotAdat {
+        cimkek: vec!["tenger".to_owned()],
+        kulcsszavak: Some("tenger".to_owned()),
+        ..Default::default()
+    };
+    proba.kezelo.allapot.borrow_mut().felirat_adatok_beallit(HashMap::from([
+        ("album/0.jpg".into(), allapot),
+        ("album/1.jpg".into(), masik),
+    ]));
+    proba.menupont_kattintas("menuView", "menuViewTags")?;
+    let panel = proba.app.global::<CimkePanelAllapot>();
+    for _ in 0..60 {
+        proba.kezelo.utem(&proba.app);
+        if panel.get_adat_betoltve() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    let sorok = panel.get_cimkek();
+    let cimkek: Vec<_> = (0..sorok.row_count())
+        .filter_map(|sor| sorok.row_data(sor))
+        .map(|sor| (sor.szoveg.to_string(), sor.darab))
+        .collect();
+    assert_eq!(cimkek, [("tenger".to_owned(), 2), ("hegy".to_owned(), 1)]);
+    Ok(())
+}
+
+#[test]
+fn cimke_ures_figyelmeztetes_es_hozzaadas_valodi_billentyuvel() -> Result<(), String> {
+    let mappa = PathBuf::from(".tmp")
+        .join("973-cimke-esemeny")
+        .join(std::process::id().to_string());
+    let _orzo = MappaOrzo(mappa.clone());
+    fs::create_dir_all(&mappa).map_err(|hiba| hiba.to_string())?;
+
+    for magassag in [675, 680, 685] {
+        let gyoker = mappa.join(magassag.to_string());
+        let album = gyoker.join("album");
+        fs::create_dir_all(&album).map_err(|hiba| hiba.to_string())?;
+        let foto = album.join("0.jpg");
+        image::RgbImage::from_pixel(32, 24, image::Rgb([48, 96, 144]))
+            .save(&foto)
+            .map_err(|hiba| hiba.to_string())?;
+
+        let mut proba = Proba::uj_gyorstarral(magassag, gyoker.join("beallitasok"))?;
+        proba.kezelo.allapot.borrow_mut().fotok[0].ut = foto.clone();
+        proba.kep_kattintas(0, &[])?;
+        proba.menupont_kattintas("menuView", "menuViewTags")?;
+        varj_panelre(&mut proba, |proba| {
+            proba.app.global::<CimkePanelAllapot>().get_adat_betoltve()
+        })
+        .map_err(|hiba| format!("a panel adatbetöltése: {hiba}"))?;
+
+        let fejlec = proba.app.global::<MenuAllapot>().get_magassag() + 35.0;
+        kattint(&proba, 800.0, fejlec + 52.0, PointerEventButton::Left);
+        billentyu(&proba, Key::Return.into());
+        proba.kezelo.utem(&proba.app);
+        assert!(
+            proba.app.global::<CimkePanelAllapot>().get_ures_ablak(),
+            "Enterre jelenjen meg az üres címke figyelmeztetése"
+        );
+        kattint(
+            &proba,
+            673.0,
+            (magassag as f32 - 190.0) / 2.0 + 166.5,
+            PointerEventButton::Left,
+        );
+        proba.kezelo.utem(&proba.app);
+        assert!(!proba.app.global::<CimkePanelAllapot>().get_ures_ablak());
+
+        kattint(&proba, 800.0, fejlec + 52.0, PointerEventButton::Left);
+        for jel in "probe973".chars() {
+            billentyu(&proba, SharedString::from(jel.to_string()));
+        }
+        assert_eq!(proba.app.global::<CimkePanelAllapot>().get_beirt(), "probe973");
+        billentyu(&proba, Key::Return.into());
+        proba.kezelo.utem(&proba.app);
+        varj_panelre(&mut proba, |proba| {
+            proba
+                .kezelo
+                .allapot
+                .borrow()
+                .felirat_adatok()
+                .get(foto.as_os_str())
+                .is_some_and(|adat| adat.cimkek.iter().any(|cimke| cimke == "probe973"))
+        })
+        .map_err(|hiba| format!("a címke hozzáadása: {hiba}"))?;
+        let fajl = fs::read(&foto).map_err(|hiba| hiba.to_string())?;
+        assert_eq!(pr_index::iptc::olvas(&fajl).kulcsszavak, ["probe973"]);
+    }
+    Ok(())
+}
+
+#[test]
+fn cimkesor_valodi_kattintasa_iptcbol_es_indexbol_torol() -> Result<(), String> {
+    let mappa = PathBuf::from(".tmp")
+        .join("973-cimke-torles")
+        .join(std::process::id().to_string());
+    let _orzo = MappaOrzo(mappa.clone());
+    fs::create_dir_all(&mappa).map_err(|hiba| hiba.to_string())?;
+    for magassag in [675, 680, 685] {
+        let gyoker = mappa.join(magassag.to_string());
+        let album = gyoker.join("album");
+        fs::create_dir_all(&album).map_err(|hiba| hiba.to_string())?;
+        let foto = album.join("0.jpg");
+        image::RgbImage::from_pixel(32, 24, image::Rgb([48, 96, 144]))
+            .save(&foto)
+            .map_err(|hiba| hiba.to_string())?;
+        let bajtok = fs::read(&foto).map_err(|hiba| hiba.to_string())?;
+        let bajtok = pr_index::iptc::kulcsszavak_beirva(&bajtok, &["probe973".to_owned()])
+            .ok_or("nem írható a próbacímke az IPTC-be")?;
+        fs::write(&foto, bajtok).map_err(|hiba| hiba.to_string())?;
+
+        let mut proba = Proba::uj_gyorstarral(magassag, gyoker.join("beallitasok"))?;
+        proba.kezelo.allapot.borrow_mut().fotok[0].ut = foto.clone();
+        proba
+            .kezelo
+            .allapot
+            .borrow_mut()
+            .felirat_adatok_beallit(HashMap::from([(
+                foto.as_os_str().to_owned(),
+                pr_index::AllapotAdat {
+                    cimkek: vec!["probe973".to_owned()],
+                    kulcsszavak: Some("probe973".to_owned()),
+                    ..Default::default()
+                },
+            )]));
+        proba.kep_kattintas(0, &[])?;
+        proba.menupont_kattintas("menuView", "menuViewTags")?;
+        varj_panelre(&mut proba, |proba| {
+            proba.app.global::<CimkePanelAllapot>().get_adat_betoltve()
+        })
+        .map_err(|hiba| format!("a törlés előtti panelbetöltés: {hiba}"))?;
+        assert_eq!(
+            proba.app.global::<CimkePanelAllapot>().get_cimkek().row_count(),
+            1,
+            "egy címkesornak látszania kell a törlés előtt"
+        );
+
+        let y = proba.app.global::<MenuAllapot>().get_magassag() + 35.0 + 122.0;
+        proba.app.window().dispatch_event(WindowEvent::PointerMoved {
+            position: LogicalPosition::new(975.0, y),
+        });
+        let kep = rajzol(&mut proba);
+        let torlogomb = kep[y as usize * 1000 + 975];
+        assert!(
+            torlogomb.r > 180 && torlogomb.g < 120 && torlogomb.b < 100,
+            "a mért sor törlőgombja nem lett hover állapotú: {torlogomb:?}"
+        );
+        kattint(&proba, 975.0, y, PointerEventButton::Left);
+        proba.kezelo.utem(&proba.app);
+        varj_panelre(&mut proba, |proba| {
+            proba
+                .kezelo
+                .allapot
+                .borrow()
+                .felirat_adatok()
+                .get(foto.as_os_str())
+                .is_some_and(|adat| adat.cimkek.is_empty())
+        })?;
+        let bajtok = fs::read(&foto).map_err(|hiba| hiba.to_string())?;
+        assert!(pr_index::iptc::olvas(&bajtok).kulcsszavak.is_empty());
+    }
+    Ok(())
+}
+
+struct MappaOrzo(PathBuf);
+
+impl Drop for MappaOrzo {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+fn varj_panelre(proba: &mut Proba, kesz: impl Fn(&Proba) -> bool) -> Result<(), String> {
+    let hatarido = Instant::now() + Duration::from_secs(3);
+    while Instant::now() < hatarido {
+        proba.kezelo.utem(&proba.app);
+        if kesz(proba) {
+            return Ok(());
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    Err("a címke-panel művelet nem készült el 3 másodpercen belül".to_owned())
+}
+
+fn kattint(proba: &Proba, x: f32, y: f32, gomb: PointerEventButton) {
+    let hely = LogicalPosition::new(x, y);
+    let ablak = proba.app.window();
+    ablak.dispatch_event(WindowEvent::PointerMoved { position: hely });
+    ablak.dispatch_event(WindowEvent::PointerPressed { position: hely, button: gomb });
+    ablak.dispatch_event(WindowEvent::PointerReleased { position: hely, button: gomb });
+}
+
+fn billentyu(proba: &Proba, szoveg: SharedString) {
+    let ablak = proba.app.window();
+    ablak.dispatch_event(WindowEvent::KeyPressed { text: szoveg.clone() });
+    ablak.dispatch_event(WindowEvent::KeyReleased { text: szoveg });
+}
 
 #[test]
 fn menu_es_fejlec_kattintas_nezo_alt_enter_nyitja_zarja_a_panelt() -> Result<(), String> {
@@ -431,6 +667,19 @@ fn rajzol(proba: &mut Proba) -> Vec<Rgb8Pixel> {
     });
     proba.kezelo.utem(&proba.app);
     puffer
+}
+
+fn ctrl_t(proba: &mut Proba) {
+    let ablak = proba.app.window();
+    let ctrl = SharedString::from(Key::Control);
+    let billentyu = SharedString::from("t");
+    ablak.dispatch_event(WindowEvent::KeyPressed { text: ctrl.clone() });
+    ablak.dispatch_event(WindowEvent::KeyPressed {
+        text: billentyu.clone(),
+    });
+    ablak.dispatch_event(WindowEvent::KeyReleased { text: billentyu });
+    ablak.dispatch_event(WindowEvent::KeyReleased { text: ctrl });
+    proba.kezelo.utem(&proba.app);
 }
 
 fn alt_enter(proba: &mut Proba) {

@@ -14,6 +14,7 @@ const KARAKTERKESZLET: (u8, u8) = (1, 90);
 const CREATED_DATE: (u8, u8) = (2, 55);
 const CREATED_TIME: (u8, u8) = (2, 60);
 const FELIRAT: (u8, u8) = (2, 120);
+const KULCSSZO: (u8, u8) = (2, 25);
 const UTF8_JELOLO: &[u8] = b"\x1b%G";
 /// Az IPTC 2:120 szabvány korlátja bájtban.
 const FELIRAT_KORLAT: usize = 2000;
@@ -69,6 +70,100 @@ pub fn felirat_beirva(bajtok: &[u8], felirat: &str) -> Option<Vec<u8>> {
     }
     ki.extend_from_slice(bajtok.get(sos..)?);
     Some(ki)
+}
+
+/// A JPEG bájtjai a teljes IPTC Keywords (2:25) listával; üres listánál törli a mezőt.
+/// `None`, ha a bemenet nem ép fejlécű JPEG.
+pub fn kulcsszavak_beirva(bajtok: &[u8], kulcsszavak: &[String]) -> Option<Vec<u8>> {
+    if !bajtok.starts_with(&[0xff, 0xd8]) {
+        return None;
+    }
+    let (szegmensek, sos) = fejlec_szegmensek(bajtok)?;
+    let mut fotoshop = Vec::new();
+    let mut payloadok = Vec::new();
+    for (index, szegmens) in szegmensek.iter().enumerate() {
+        let tartalom = bajtok.get(szegmens.kezdet + 4..szegmens.veg)?;
+        if szegmens.jelolo == APP13 && tartalom.starts_with(FOTOSHOP) {
+            fotoshop.push(index);
+            payloadok.extend_from_slice(&tartalom[FOTOSHOP.len()..]);
+        }
+    }
+    let (eroforrasok, maradek) = eroforrasok(&payloadok);
+    let uj = kulcsszavakkal(eroforrasok, kulcsszavak);
+    let app13 = app13_sorositva(&uj, maradek)?;
+
+    let mut ki = bajtok.get(..2)?.to_vec();
+    let mut beszurva = false;
+    for (index, szegmens) in szegmensek.iter().enumerate() {
+        if fotoshop.contains(&index) {
+            if fotoshop.first() == Some(&index) {
+                ki.extend_from_slice(&app13);
+            }
+            beszurva = true;
+            continue;
+        }
+        if !beszurva && fotoshop.is_empty() && !(0xe0..0xf0).contains(&szegmens.jelolo) {
+            ki.extend_from_slice(&app13);
+            beszurva = true;
+        }
+        ki.extend_from_slice(bajtok.get(szegmens.kezdet..szegmens.veg)?);
+    }
+    if !beszurva {
+        ki.extend_from_slice(&app13);
+    }
+    ki.extend_from_slice(bajtok.get(sos..)?);
+    Some(ki)
+}
+
+/// Az IPTC kulcsszómezőket cseréli, a feliratot és az összes nem célzott adatmezőt megtartva.
+fn kulcsszavakkal<'a>(
+    eroforrasok: Vec<Eroforras<'a>>,
+    kulcsszavak: &[String],
+) -> Vec<Eroforras<'a>> {
+    let meglevo = eroforrasok.iter().find(|e| e.kod == IPTC_EROFORRAS);
+    let (mezok, maradek) = meglevo.map_or((Vec::new(), &[][..]), |e| adatmezok(&e.adat));
+    let megtartott: Vec<&[u8]> = mezok
+        .iter()
+        .filter(|mezo| mezo.kulcs != KARAKTERKESZLET && mezo.kulcs != KULCSSZO)
+        .map(|mezo| mezo.nyers)
+        .collect();
+    let mut payload = Vec::new();
+    if !megtartott.is_empty() || kulcsszavak.iter().any(|cimke| !cimke.is_empty()) {
+        payload.extend(kodolt_mezo(KARAKTERKESZLET, UTF8_JELOLO));
+        for nyers in megtartott {
+            payload.extend_from_slice(nyers);
+        }
+        for cimke in kulcsszavak.iter().filter(|cimke| !cimke.is_empty()) {
+            payload.extend(kodolt_mezo(KULCSSZO, vagott_kulcsszo(cimke).as_bytes()));
+        }
+    }
+    payload.extend_from_slice(maradek);
+
+    let nev = meglevo.map_or(&[0, 0][..], |e| e.nev);
+    let mut uj = Vec::new();
+    let mut beszurva = false;
+    for eroforras in eroforrasok {
+        if eroforras.kod == IPTC_EROFORRAS {
+            if !payload.is_empty() && !beszurva {
+                uj.push(Eroforras {
+                    kod: IPTC_EROFORRAS,
+                    nev,
+                    adat: payload.clone(),
+                });
+                beszurva = true;
+            }
+        } else {
+            uj.push(eroforras);
+        }
+    }
+    if !payload.is_empty() && !beszurva {
+        uj.push(Eroforras {
+            kod: IPTC_EROFORRAS,
+            nev,
+            adat: payload,
+        });
+    }
+    uj
 }
 
 struct Szegmens {
@@ -262,6 +357,15 @@ fn app13_sorositva(eroforrasok: &[Eroforras<'_>], maradek: &[u8]) -> Option<Vec<
 /// A szöveg eleje legfeljebb a korlátnyi UTF-8 bájtban, karakterhatáron vágva.
 fn vagott(szoveg: &str) -> &str {
     let mut veg = szoveg.len().min(FELIRAT_KORLAT);
+    while !szoveg.is_char_boundary(veg) {
+        veg -= 1;
+    }
+    &szoveg[..veg]
+}
+
+/// Az IPTC 2:25 címkét legfeljebb 64 UTF-8 bájtban, karakterhatáron vágja.
+fn vagott_kulcsszo(szoveg: &str) -> &str {
+    let mut veg = szoveg.len().min(64);
     while !szoveg.is_char_boundary(veg) {
         veg -= 1;
     }

@@ -50,6 +50,8 @@ pub enum Parancs {
     Mappakezelo,
     /// A Tulajdonságok fiók megnyitása; igaz értéknél a nyitottat bezárja (#905).
     Tulajdonsagok(bool),
+    /// A Nézet ▸ Címkék panel kapcsolója (#973).
+    CimkekPanel,
     /// A Nézet ▸ Mappanézet tétele, az azonosítójával.
     Mappanezet(&'static str),
     /// A Nézet ▸ Indexkép felirata tétele, a feliratmóddal.
@@ -205,6 +207,7 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
         }
         "menuToolsImportFromPicasa" => Some(Parancs::PicasaAdatImport),
         "menuViewHidden" => Some(Parancs::RejtettKepek),
+        "menuViewTags" => Some(Parancs::CimkekPanel),
         "collectionMenuPassword" => Some(Parancs::RejtettJelszoKezeles),
         "menuToolsSearchRed" => Some(Parancs::SzinKereses("red")),
         "menuToolsSearchOrange" => Some(Parancs::SzinKereses("orange")),
@@ -290,6 +293,7 @@ pub fn billentyu_parancsa(kotes: &Kotes) -> Option<Parancs> {
         ParancsAzonosito::Tulajdonsagok if kotes.hatokor == Hatokor::RacsEsNezo => {
             return Some(Parancs::Tulajdonsagok(true))
         }
+        ParancsAzonosito::CimkekPanel => return Some(Parancs::CimkekPanel),
         _ => {}
     }
     if let Some(azonosito) = kotes.menutetelek.first() {
@@ -355,6 +359,7 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
         }
         Parancs::Mappakezelo => !allapot.nezo_nyitva,
         Parancs::Tulajdonsagok(_)
+        | Parancs::CimkekPanel
         | Parancs::IdobelyegBeallitas(_)
         | Parancs::DuplikatumKezeles
         | Parancs::Beallitasok
@@ -507,6 +512,9 @@ pub(crate) fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
         Parancs::UgrasAzUtolsoMappahoz => app.invoke_konyvtar_szele(true),
         Parancs::Mappakezelo => app.invoke_mappakezelo_kerve(),
         Parancs::Tulajdonsagok(kapcsol) => crate::tulajdonsag_felulet::parancs(app, kapcsol),
+        Parancs::CimkekPanel => app
+            .global::<crate::felulet_generalt::CimkePanelAllapot>()
+            .invoke_panel_kapcsol(),
         Parancs::IdobelyegBeallitas(panel_kepe) => {
             app.global::<crate::IdobelyegAllapot>()
                 .invoke_nyitas_kerve(panel_kepe);

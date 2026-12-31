@@ -49,6 +49,10 @@ mod rendszer_vagolap;
 mod rendszermappak_windows;
 // A Címkék panel felület nélküli modellje (#311).
 pub mod cimkepanel;
+#[path = "cimkepanel_munkas.rs"]
+pub(crate) mod cimkepanel_munkas;
+#[path = "cimkepanel_felulet.rs"]
+pub(crate) mod cimkepanel_felulet;
 pub mod idobelyeg;
 mod idobelyeg_iras;
 pub mod idorend;

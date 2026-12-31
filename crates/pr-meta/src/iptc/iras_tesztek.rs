@@ -1,6 +1,6 @@
 //! A felirat-író bájtsorai a PicasaPy `write_iptc_caption` futásából valók (#610).
 
-use super::felirat_beirva;
+use super::{felirat_beirva, kulcsszavak_beirva};
 
 fn bajtok(hexa: &str) -> Vec<u8> {
     (0..hexa.len() / 2)
@@ -62,4 +62,14 @@ fn kepalairas_iptc_nem_jpegre_es_csonka_fejlecre_nem_ir() {
         felirat_beirva(&[0xff, 0xd8, 0xff, 0xe0, 0x00, 0x99], "x"),
         None
     );
+}
+
+#[test]
+fn cimkek_iptc_irasa_a_meglevo_feliratot_megorizve_csereli_a_kulcsszavakat() {
+    let kep = bajtok(CIMKE_ES_REGI);
+    let atirt = kulcsszavak_beirva(&kep, &["új címke".to_owned(), "második".to_owned()])
+        .expect("ép JPEG");
+    let olvasott = super::olvas(&atirt);
+    assert_eq!(olvasott.felirat.as_deref(), Some("régi"));
+    assert_eq!(olvasott.kulcsszavak, ["új címke", "második"]);
 }

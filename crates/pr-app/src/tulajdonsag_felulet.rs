@@ -15,6 +15,8 @@ use crate::{AppWindow, TulajdonsagAllapot, TulajdonsagSor};
 /// A jobb oldali fiók Tulajdonságok lapjának aktív állapota és kérésazonosítója.
 pub struct TulajdonsagFelulet {
     munkas: TulajdonsagMunkas,
+    /// A szomszédos Címkék lap ugyanazt a jobb oldali fiókot használja (#973).
+    pub(crate) cimkek: Option<crate::cimkepanel_felulet::CimkePanelFelulet>,
     /// A lista egyetlen, megmaradó modellje, csak a tartalma cserélődik: új modell
     /// beállításakor a régi elemek rajzolás közben bomlanának le, amin a Slint 1.14.1
     /// részleges rajzolója pánikol.
@@ -31,6 +33,7 @@ pub struct TulajdonsagFelulet {
 /// az Alt+Enter és a néző helyi menüje be is zárja (PicasaPy `valtsFiokLapot`).
 pub(crate) fn parancs(app: &AppWindow, kapcsol: bool) {
     let panel = app.global::<TulajdonsagAllapot>();
+    panel.set_lap("properties".into());
     if kapcsol || !panel.get_nyitva() {
         panel.invoke_kapcsol();
     }
@@ -39,13 +42,17 @@ pub(crate) fn parancs(app: &AppWindow, kapcsol: bool) {
 impl TulajdonsagFelulet {
     /// Elindítja a háttérmunkást a felületi eredménycsatornára kötve.
     pub(crate) fn indit(eredmeny_ki: std::sync::mpsc::Sender<Eredmeny>) -> Self {
-        Self::uj(TulajdonsagMunkas::indit(eredmeny_ki))
+        let cimkek = crate::cimkepanel_felulet::CimkePanelFelulet::indit(eredmeny_ki.clone());
+        let mut felulet = Self::uj(TulajdonsagMunkas::indit(eredmeny_ki));
+        felulet.cimkek = Some(cimkek);
+        felulet
     }
 
     /// Létrehozza a kezelőt a dedikált háttérmunkással.
     pub fn uj(munkas: TulajdonsagMunkas) -> Self {
         Self {
             munkas,
+            cimkek: None,
             sorok: Rc::default(),
             keres_id: 0,
             betoltott_ut: None,

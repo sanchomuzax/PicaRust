@@ -191,6 +191,33 @@ pub(super) fn bekot_nezet_menu(
     tulajdonsag.on_kapcsol(move || {
         let _ = tulajdonsag_ki.send(FeluletiEsemeny::TulajdonsagokKapcsol);
     });
+    let cimke = app.global::<crate::felulet_generalt::CimkePanelAllapot>();
+    let cimke_ki = felulet_ki.clone();
+    cimke.on_panel_kapcsol(move || {
+        let _ = cimke_ki.send(FeluletiEsemeny::CimkePanelKapcsol);
+    });
+    let cimke_ki = felulet_ki.clone();
+    cimke.on_bekuldes(move || {
+        let _ = cimke_ki.send(FeluletiEsemeny::CimkeBekuldes);
+    });
+    let cimke_ki = felulet_ki.clone();
+    cimke.on_hozzaadas(move |cimke| {
+        let _ = cimke_ki.send(FeluletiEsemeny::CimkeHozzaadas(cimke.into()));
+    });
+    let cimke_ki = felulet_ki.clone();
+    cimke.on_eltavolitas(move |cimke| {
+        let _ = cimke_ki.send(FeluletiEsemeny::CimkeEltavolitas(cimke.into()));
+    });
+    let cimke_ki = felulet_ki.clone();
+    cimke.on_ures_ablak_bezar(move || {
+        let _ = cimke_ki.send(FeluletiEsemeny::CimkePanelUresBezar);
+    });
+    let cimke_ki = felulet_ki.clone();
+    cimke.on_gyorscimke(move |index| {
+        if let Ok(index) = usize::try_from(index) {
+            let _ = cimke_ki.send(FeluletiEsemeny::CimkeGyorscimke(index));
+        }
+    });
 }
 
 /// Az induló beállítások között érkező feliratmódot is a rácsra alkalmazza.
@@ -568,6 +595,43 @@ impl Kezelo {
                     let allapot = self.allapot.borrow();
                     self.tulajdonsag
                         .kapcsol(app, &allapot, self.kijeloles.kijelolt(), gyorstar);
+                }
+                FeluletiEsemeny::CimkePanelKapcsol => {
+                    if self.tulajdonsag.cimkek.is_none() {
+                        self.tulajdonsag.cimkek = Some(
+                            crate::cimkepanel_felulet::CimkePanelFelulet::indit(
+                                self.eredmeny_ki.clone(),
+                            ),
+                        );
+                    }
+                    if let Some(cimkek) = &mut self.tulajdonsag.cimkek {
+                        cimkek.panel_kapcsol(app);
+                    }
+                }
+                FeluletiEsemeny::CimkeBekuldes => {
+                    if let Some(cimkek) = &mut self.tulajdonsag.cimkek {
+                        cimkek.bekuldes(app);
+                    }
+                }
+                FeluletiEsemeny::CimkeHozzaadas(cimke) => {
+                    if let Some(cimkek) = &mut self.tulajdonsag.cimkek {
+                        cimkek.hozzaadas(app, cimke);
+                    }
+                }
+                FeluletiEsemeny::CimkeEltavolitas(cimke) => {
+                    if let Some(cimkek) = &mut self.tulajdonsag.cimkek {
+                        cimkek.eltavolitas(app, cimke);
+                    }
+                }
+                FeluletiEsemeny::CimkePanelUresBezar => {
+                    if let Some(cimkek) = &mut self.tulajdonsag.cimkek {
+                        cimkek.ures_bezar(app);
+                    }
+                }
+                FeluletiEsemeny::CimkeGyorscimke(index) => {
+                    if let Some(cimkek) = &mut self.tulajdonsag.cimkek {
+                        cimkek.gyorscimke(index);
+                    }
                 }
             }
             if kijeloles_elotte.is_some_and(|elotte| elotte != self.kijeloles) {

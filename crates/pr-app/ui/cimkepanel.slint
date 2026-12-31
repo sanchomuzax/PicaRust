@@ -1,0 +1,320 @@
+// A Címkék panel alapvető szerkesztése a PicasaPy TagsPanel.qml szerint (#973).
+import { PicasaGomb } from "parbeszed-elemek.slint";
+import { ListView } from "std-widgets.slint";
+
+export struct CimkeSor {
+    szoveg: string,
+    darab: int,
+}
+
+export global CimkePanelAllapot {
+    in-out property <string> beirt: "";
+    in-out property <[CimkeSor]> cimkek;
+    in-out property <bool> van-kijeloles: false;
+    in-out property <bool> adat-betoltve: false;
+    in-out property <bool> csak-olvashato: false;
+    in-out property <string> fejlec: "";
+    in-out property <string> gyorscimke-0: "";
+    in-out property <string> gyorscimke-1: "";
+    in-out property <string> gyorscimke-2: "";
+    in-out property <string> gyorscimke-3: "";
+    in-out property <string> gyorscimke-4: "";
+    in-out property <string> gyorscimke-5: "";
+    in-out property <string> gyorscimke-6: "";
+    in-out property <string> gyorscimke-7: "";
+    in-out property <string> gyorscimke-8: "";
+    in-out property <string> gyorscimke-9: "";
+    in-out property <bool> ures-ablak: false;
+    callback panel-kapcsol();
+    callback bekuldes();
+    callback hozzaadas(string);
+    callback eltavolitas(string);
+    callback gyorscimke(int);
+    callback gyorscimke-konfig();
+    callback ures-ablak-bezar();
+}
+
+component CimkeSorElem inherits Rectangle {
+    in property <CimkeSor> cimke;
+    in property <bool> csak-olvashato;
+    in property <int> index;
+    callback eltavolitas(string);
+    out property <bool> ramutatva: terulet.has-hover;
+
+    height: 22px;
+    border-radius: 3px;
+    background: root.ramutatva ? #e8e8e8 : transparent;
+    border-width: root.ramutatva ? 1px : 0px;
+    border-color: #cdcdcd;
+
+    terulet := TouchArea {
+        pointer-event(esemeny) => {
+            if (esemeny.button == PointerEventButton.right
+                && esemeny.kind == PointerEventKind.up) {
+                // A jobb gombos címkemenü a következő szeletben érkezik.
+            }
+        }
+    }
+
+    Text {
+        x: 7px;
+        y: 1px;
+        width: 15px;
+        height: parent.height - 2px;
+        vertical-alignment: center;
+        text: "◇";
+        font-size: 13px;
+        color: #77736f;
+    }
+    Text {
+        x: 26px;
+        y: 1px;
+        width: parent.width - (root.ramutatva ? 50px : 38px);
+        height: parent.height - 2px;
+        vertical-alignment: center;
+        overflow: elide;
+        text: root.cimke.szoveg;
+        font-size: 12px;
+        color: #222222;
+    }
+    if root.ramutatva: Rectangle {
+        x: parent.width - 22px;
+        y: 4px;
+        width: 14px;
+        height: 14px;
+        border-radius: 7px;
+        background: torles.has-hover ? #c94b3d : transparent;
+        Text {
+            width: parent.width;
+            height: parent.height;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            text: "×";
+            font-size: 10px;
+            color: torles.has-hover ? #ffffff : #888888;
+        }
+        torles := TouchArea {
+            x: 0px;
+            y: 0px;
+            width: parent.width;
+            height: parent.height;
+            enabled: CimkePanelAllapot.adat-betoltve;
+            clicked => { root.eltavolitas(root.cimke.szoveg); }
+        }
+    }
+}
+
+component GyorsCimkeGomb inherits Rectangle {
+    in property <int> index;
+    in property <string> cimke;
+    in property <bool> engedelyezett;
+    callback kattintva(int);
+    height: 21px;
+    border-radius: 2.5px;
+    border-width: 1px;
+    border-color: #bbbbbb;
+    background: engedelyezett && terulet.has-hover ? #dedede : #eeeeee;
+    Text {
+        x: 3px;
+        y: 1px;
+        width: parent.width - 6px;
+        height: parent.height - 2px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        overflow: elide;
+        text: root.cimke == "" ? "?" : root.cimke;
+        font-size: 11px;
+        color: #333333;
+    }
+    terulet := TouchArea {
+        enabled: root.engedelyezett;
+        clicked => { root.kattintva(root.index); }
+    }
+}
+
+export component CimkePanel inherits Rectangle {
+    background: transparent;
+
+    VerticalLayout {
+        x: 8px;
+        y: 8px;
+        width: parent.width - 16px;
+        height: parent.height - 16px;
+        spacing: 6px;
+
+        HorizontalLayout {
+            height: 26px;
+            spacing: 4px;
+            Rectangle {
+                width: parent.width - 30px;
+                height: 26px;
+                background: #ffffff;
+                border-width: 1px;
+                border-color: #bcbcbc;
+                TextInput {
+                    x: 3px;
+                    y: 1px;
+                    width: parent.width - 6px;
+                    height: parent.height - 2px;
+                    enabled: CimkePanelAllapot.adat-betoltve && CimkePanelAllapot.van-kijeloles && !CimkePanelAllapot.csak-olvashato;
+                    text <=> CimkePanelAllapot.beirt;
+                    font-size: 12px;
+                    accepted => { CimkePanelAllapot.bekuldes(); }
+                }
+                if CimkePanelAllapot.beirt == "": Text {
+                    x: 7px;
+                    y: 3px;
+                    width: parent.width - 38px;
+                    height: 20px;
+                    vertical-alignment: center;
+                    text: "Írjon be egy hozzáadandó címkét:";
+                    font-size: 11px;
+                    color: #888888;
+                }
+            }
+            Rectangle {
+                width: 26px;
+                height: 26px;
+                border-width: 1px;
+                border-color: #bbbbbb;
+                border-radius: 3px;
+                background: CimkePanelAllapot.beirt == "" ? #eeeeee : #f8f8f8;
+                Text {
+                    width: parent.width;
+                    height: parent.height;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                    text: "+";
+                    font-size: 17px;
+                    color: #444444;
+                }
+                TouchArea {
+                    enabled: CimkePanelAllapot.adat-betoltve && CimkePanelAllapot.van-kijeloles && !CimkePanelAllapot.csak-olvashato
+                        && CimkePanelAllapot.beirt != "";
+                    clicked => { CimkePanelAllapot.bekuldes(); }
+                }
+            }
+        }
+
+        if CimkePanelAllapot.van-kijeloles: Text {
+            width: parent.width;
+            height: 34px;
+            wrap: word-wrap;
+            text: CimkePanelAllapot.fejlec;
+            font-size: 11px;
+            color: #777777;
+        }
+        if CimkePanelAllapot.csak-olvashato: Text {
+            width: parent.width;
+            height: 38px;
+            wrap: word-wrap;
+            text: "A címkék nem módosíthatók, mert a kijelölésben írásvédett elem van.";
+            font-size: 11px;
+            color: #777777;
+        }
+        if !CimkePanelAllapot.van-kijeloles: Text {
+            width: parent.width;
+            height: 34px;
+            wrap: word-wrap;
+            text: "Jelölj ki képeket a címkézéshez.";
+            font-size: 11px;
+            color: #777777;
+        }
+
+        ListView {
+            width: parent.width;
+            height: max(0px, parent.height - 166px);
+            viewport-height: self.height;
+            for cimke[i] in CimkePanelAllapot.cimkek: CimkeSorElem {
+                width: parent.width;
+                cimke: cimke;
+                csak-olvashato: CimkePanelAllapot.csak-olvashato;
+                index: i;
+                eltavolitas(szoveg) => { CimkePanelAllapot.eltavolitas(szoveg); }
+            }
+        }
+
+        Rectangle { width: parent.width; height: 1px; background: #cdcdcd; }
+        HorizontalLayout {
+            width: parent.width;
+            height: 20px;
+            Text {
+                height: parent.height;
+                vertical-alignment: center;
+                text: "Gyorscímkék:";
+                font-size: 12px;
+                font-weight: 700;
+                color: #333333;
+            }
+            Rectangle {
+                width: 18px;
+                height: 18px;
+                Text { width: parent.width; height: parent.height; horizontal-alignment: center; vertical-alignment: center; text: "⚙"; font-size: 12px; color: #777777; }
+                TouchArea { clicked => { CimkePanelAllapot.gyorscimke-konfig(); } }
+            }
+        }
+        HorizontalLayout {
+            width: parent.width;
+            height: 21px;
+            spacing: 2px;
+            GyorsCimkeGomb { width: (parent.width - 2px) / 2; index: 0; cimke: CimkePanelAllapot.gyorscimke-0; engedelyezett: CimkePanelAllapot.adat-betoltve && CimkePanelAllapot.van-kijeloles && !CimkePanelAllapot.csak-olvashato; kattintva(index) => { CimkePanelAllapot.gyorscimke(index); } }
+            GyorsCimkeGomb { width: (parent.width - 2px) / 2; index: 1; cimke: CimkePanelAllapot.gyorscimke-1; engedelyezett: CimkePanelAllapot.adat-betoltve && CimkePanelAllapot.van-kijeloles && !CimkePanelAllapot.csak-olvashato; kattintva(index) => { CimkePanelAllapot.gyorscimke(index); } }
+        }
+        Rectangle { width: parent.width; height: 3px; background: #cdcdcd; }
+        HorizontalLayout {
+            width: parent.width;
+            height: 21px;
+            spacing: 2px;
+            for i in [2, 3, 4]: GyorsCimkeGomb { width: (parent.width - 4px) / 3; index: i; cimke: i == 2 ? CimkePanelAllapot.gyorscimke-2 : i == 3 ? CimkePanelAllapot.gyorscimke-3 : CimkePanelAllapot.gyorscimke-4; engedelyezett: CimkePanelAllapot.adat-betoltve && CimkePanelAllapot.van-kijeloles && !CimkePanelAllapot.csak-olvashato; kattintva(index) => { CimkePanelAllapot.gyorscimke(index); } }
+        }
+        HorizontalLayout {
+            width: parent.width;
+            height: 21px;
+            spacing: 2px;
+            for i in [5, 6]: GyorsCimkeGomb { width: (parent.width - 2px) / 2; index: i; cimke: i == 5 ? CimkePanelAllapot.gyorscimke-5 : CimkePanelAllapot.gyorscimke-6; engedelyezett: CimkePanelAllapot.adat-betoltve && CimkePanelAllapot.van-kijeloles && !CimkePanelAllapot.csak-olvashato; kattintva(index) => { CimkePanelAllapot.gyorscimke(index); } }
+        }
+        HorizontalLayout {
+            width: parent.width;
+            height: 21px;
+            spacing: 2px;
+            for i in [7, 8, 9]: GyorsCimkeGomb { width: (parent.width - 4px) / 3; index: i; cimke: i == 7 ? CimkePanelAllapot.gyorscimke-7 : i == 8 ? CimkePanelAllapot.gyorscimke-8 : CimkePanelAllapot.gyorscimke-9; engedelyezett: CimkePanelAllapot.adat-betoltve && CimkePanelAllapot.van-kijeloles && !CimkePanelAllapot.csak-olvashato; kattintva(index) => { CimkePanelAllapot.gyorscimke(index); } }
+        }
+    }
+}
+
+export component CimkeUresDialog inherits Rectangle {
+    visible: CimkePanelAllapot.ures-ablak;
+    background: #00000066;
+
+    TouchArea {
+        clicked => { CimkePanelAllapot.ures-ablak-bezar(); }
+        scroll-event(esemeny) => { accept }
+    }
+    Rectangle {
+        x: round((parent.width - self.width) / 2 / 1px) * 1px;
+        y: round((parent.height - self.height) / 2 / 1px) * 1px;
+        width: min(440px, parent.width - 32px);
+        height: 190px;
+        background: #f3f3f3;
+        border-width: 1px;
+        border-color: #9c9c9c;
+        Text {
+            x: 18px;
+            y: 18px;
+            width: parent.width - 36px;
+            height: 112px;
+            wrap: word-wrap;
+            text: "Írjon be egy címkét (szót vagy kifejezést) a szövegmezőbe attól a gombtól balra, amelyre az imént kattintott.\n\nEzután ismét kattintson a gombra, így hozzáadja a címkét a kijelölt elemekhez.\n\n(TIPP: Ha automatikusan, a gombra kattintás nélkül szeretné hozzáadni a megadott címkét, nyomja le az <ENTER> billentyűt.)";
+            font-size: 12px;
+            color: #222222;
+        }
+        PicasaGomb {
+            x: parent.width - 76px;
+            y: parent.height - 38px;
+            width: 58px;
+            height: 29px;
+            felirat: "OK";
+            kattintva => { CimkePanelAllapot.ures-ablak-bezar(); }
+        }
+    }
+}

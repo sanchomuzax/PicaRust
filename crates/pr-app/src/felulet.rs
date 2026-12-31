@@ -417,6 +417,9 @@ impl Kezelo {
         self.figyelo_olvasas.aktiv_mappa_beallit(aktiv);
         self.allapotsor_utem(app, Instant::now());
         nezo_felulet::meretfigyelo_utem(self, app);
+        if let Some(cimkek) = &mut self.tulajdonsag.cimkek {
+            cimkek.frissit(app, &self.allapot.borrow(), self.kijeloles.kijelolt());
+        }
         crate::szoveg_betuk::utem(app);
     }
 
@@ -502,6 +505,19 @@ impl Kezelo {
                 self.allapot_adatok_erkeztek(app, adatok, kerelmek);
             }
             eredmeny @ Eredmeny::Tulajdonsagok { .. } => self.tulajdonsag.eredmeny(app, eredmeny),
+            Eredmeny::CimkePanel(valasz) => {
+                if let Some(cimkek) = &mut self.tulajdonsag.cimkek {
+                    let (sorok, utak) = cimkek.eredmeny(
+                        app,
+                        &mut self.allapot.borrow_mut(),
+                        valasz,
+                    );
+                    erintett.extend(sorok);
+                    for ut in utak {
+                        self.kereses.borrow_mut().kep_szovege_valtozott(ut);
+                    }
+                }
+            }
             Eredmeny::Csillagok { kepek } => {
                 self.csillagok_beallit(kepek);
                 crate::keptalca::felulet::adatok_frissultek(app);

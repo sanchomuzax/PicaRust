@@ -116,6 +116,21 @@ fn iptc_irasa(foto: &Path, szoveg: &str) -> io::Result<bool> {
     Ok(true)
 }
 
+/// JPEG-be írja a teljes IPTC Keywords listát; nem JPEG-nél a hívó az INI-tartalékot használja.
+pub(crate) fn cimkek_iptcbe_mentese(foto: &Path, cimkek: &[String]) -> io::Result<bool> {
+    if !jpeg_e(foto) {
+        return Ok(false);
+    }
+    let Ok(bajtok) = fs::read(foto) else {
+        return Ok(false);
+    };
+    let Some(uj) = pr_index::iptc::kulcsszavak_beirva(&bajtok, cimkek) else {
+        return Ok(false);
+    };
+    atomikus_csere(foto, &uj)?;
+    Ok(true)
+}
+
 /// A cél mellé írt átmeneti fájlon át cserél, az eredeti jogait megtartva.
 fn atomikus_csere(cel: &Path, bajtok: &[u8]) -> io::Result<()> {
     let jogok = fs::metadata(cel)?.permissions();

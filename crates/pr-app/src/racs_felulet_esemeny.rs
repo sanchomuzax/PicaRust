@@ -121,6 +121,12 @@ pub(crate) enum FeluletiEsemeny {
     RejtettJelszoTorlesKerve,
     RejtettJelszoMegse,
     TulajdonsagokKapcsol,
+    CimkePanelKapcsol,
+    CimkeBekuldes,
+    CimkeHozzaadas(String),
+    CimkeEltavolitas(String),
+    CimkePanelUresBezar,
+    CimkeGyorscimke(usize),
     /// Egy mappába a program új képeket írt: a figyelő olvassa újra (poszter, #929).
     MappaUjraolvasas(PathBuf),
     /// A képtálca kérése vagy háttérszálának válasza (#967).

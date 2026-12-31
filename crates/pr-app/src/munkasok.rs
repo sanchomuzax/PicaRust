@@ -132,6 +132,8 @@ pub enum Eredmeny {
         foto_ut: PathBuf,
         sorok: Vec<(String, String)>,
     },
+    /// A Címkék panel háttérben mért kijelölése vagy befejezett lemezírása.
+    CimkePanel(crate::cimkepanel_munkas::CimkeValasz),
     /// A szerkesztési lánc ini-mentésének eredménye.
     SzerkesztoMentes {
         id: usize,

@@ -2,6 +2,7 @@
 import { JobbFiok } from "jobb_fiok.slint";
 import { PicasaGomb } from "parbeszed-elemek.slint";
 import { Eszkoztipp } from "eszkoztipp.slint";
+import { CimkePanel } from "cimkepanel.slint";
 
 export struct TulajdonsagSor {
     cimke: string,
@@ -10,6 +11,7 @@ export struct TulajdonsagSor {
 
 export global TulajdonsagAllapot {
     in-out property <bool> nyitva: false;
+    in-out property <string> lap: "properties";
     in-out property <bool> nagy: false;
     in-out property <bool> van-kijeloles: false;
     in-out property <string> fajl-cim: "";
@@ -253,7 +255,7 @@ export component TulajdonsagFiok inherits Rectangle {
         width: root.nezo-nyitva ? 210px : self.kivant-szelesseg;
         height: root.height - 105px - self.y;
         ablak-szelesseg: root.width;
-        cim: "Tulajdonságok";
+        cim: TulajdonsagAllapot.lap == "tags" ? "Címkék" : "Tulajdonságok";
         fejlec-lathato: !root.nezo-nyitva;
         nagy <=> TulajdonsagAllapot.nagy;
         bezarva => { root.sugo = ""; TulajdonsagAllapot.kapcsol(); }
@@ -263,7 +265,8 @@ export component TulajdonsagFiok inherits Rectangle {
             root.sugo = self.aktiv-sugo;
         }
         // méret nélkül a fiók tartalomterületét tölti ki (a `parent` itt a teljes fiók lenne)
-        TulajdonsagPanel { }
+        if TulajdonsagAllapot.lap == "tags": CimkePanel { }
+        if TulajdonsagAllapot.lap != "tags": TulajdonsagPanel { }
     }
 
     if root.sugo != "" && TulajdonsagAllapot.nyitva && root.lathato: Eszkoztipp {
