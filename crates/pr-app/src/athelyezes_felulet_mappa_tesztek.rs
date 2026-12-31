@@ -311,7 +311,7 @@ fn a_mappa_menu_athelyezese_a_lemezt_es_a_program_allapotat_is_atviszi() -> Ered
     let uj_nagy = pr_thumbs::szintek::nagy_szint_utja(&uj_belyeg);
     fs::create_dir_all(regi_nagy.parent().ok_or("nincs szülő")?)?;
     fs::write(&regi_nagy, b"nagy belyegkep")?;
-    // a szerkesztett bélyegkép kulcsa eltér, a nagy szintje is átkerül
+    // a szerkesztett kép kulcsa eltér, az új az áthelyezett ini-vel olvasható; a nagy szintje is átkerül
     let szerkesztett_ini = b"[a.jpg]\r\nstar=yes\r\nfilters=sepia=1;\r\n";
     fs::write(forras.join(".picasa.ini"), szerkesztett_ini)?;
     let gyorstar = k.gyorstar.clone();
@@ -349,7 +349,6 @@ fn a_mappa_menu_athelyezese_a_lemezt_es_a_program_allapotat_is_atviszi() -> Ered
     assert!(!regi_belyeg.exists());
     assert_eq!(fs::read(&uj_nagy)?, b"nagy belyegkep");
     assert!(!regi_nagy.exists(), "a nagy szint a régi kulcson maradt");
-    // az új kulcs csak az áthelyezett ini-vel együtt olvasható ki
     let uj_szerk = szerk_kulcs(&uj.join("a.jpg"));
     let uj_szerk_nagy = pr_thumbs::szintek::nagy_szint_utja(&uj_szerk);
     assert_ne!(uj_szerk, uj_belyeg, "az új szerkesztett kulcs nem tér el");
