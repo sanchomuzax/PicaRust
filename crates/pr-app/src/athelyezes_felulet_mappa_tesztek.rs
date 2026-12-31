@@ -646,7 +646,7 @@ fn a_figyelt_es_a_kizart_mappak_listaja_koveti_az_athelyezest() -> Eredmeny {
     crate::munkasok::figyelt_gyokerek::sirko_felvetele(&gyorstar, &szoveg(&regi.join("kivett")))?;
 
     // a figyelt mappa maga mozdul: a listában követi, tehát a képtáron belül marad
-    assert!(!listakat_atir(&gyorstar, &gyoker, &regi, &belul));
+    assert!(!listakat_atir(&gyorstar, &gyoker, &regi, &belul).0);
     let figyelt =
         pr_scan::watched::read_watched_folders(&fs::read(gyorstar.join("watchedfolders.txt"))?)?;
     assert_eq!(figyelt, [szoveg(&gyoker), szoveg(&belul)]);
@@ -659,7 +659,7 @@ fn a_figyelt_es_a_kizart_mappak_listaja_koveti_az_athelyezest() -> Eredmeny {
     );
     // nem figyelt mappa a képtáron kívülre
     let albumom = gyoker.join("album");
-    assert!(listakat_atir(&gyorstar, &gyoker, &albumom, &kivul));
+    assert!(listakat_atir(&gyorstar, &gyoker, &albumom, &kivul).0);
     Ok(())
 }
 
