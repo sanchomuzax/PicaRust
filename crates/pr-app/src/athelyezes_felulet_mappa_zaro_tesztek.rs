@@ -3,6 +3,7 @@
 
 use std::fs;
 use std::path::Path;
+use std::time::{Duration, Instant};
 
 use slint::platform::{Key, WindowEvent};
 use slint::{ComponentHandle, Model};
@@ -79,6 +80,15 @@ fn atnevez(k: &mut Kornyezet, uj_nev: &str) {
     k.p.kezelo.utem(&k.p.app);
 }
 
+/// Egy másodpercnyi ütem: ami a háttérben még hátravan, addig megérkezik.
+fn kozben_porog(k: &mut Kornyezet) {
+    let vege = Instant::now() + Duration::from_secs(1);
+    while Instant::now() < vege {
+        k.p.kezelo.utem(&k.p.app);
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
 #[test]
 fn a_sikertelen_athelyezes_nem_olvas_ujra_es_a_hiba_nyitas_nelkul_megjelenik() -> Eredmeny {
     let mut k = Kornyezet::uj()?;
@@ -109,9 +119,11 @@ fn a_sikertelen_athelyezes_nem_olvas_ujra_es_a_hiba_nyitas_nelkul_megjelenik() -
     assert!(k.sor(&forras).is_ok(), "a forrás sora megmaradt");
     assert!(forras.join("a.jpg").is_file());
     assert!(!hianyzo_cel.exists());
-    k.var("a háttérszál vége", |k| {
-        matches!(k.p.kezelo.athelyezes.szakasz, Szakasz::Nyugalom)
-    })?;
+    assert!(
+        matches!(k.p.kezelo.athelyezes.szakasz, Szakasz::Lezaras),
+        "a háttérszál végzett"
+    );
+    kozben_porog(&mut k);
     // a háttérszál befejezése után sem kerül be az új kép: újraolvasás nem történt
     assert_eq!(
         k.fotok(),
@@ -198,11 +210,7 @@ fn a_regi_helyen_ujra_letrehozott_mappa_mellett_a_horgony_nem_irodik_at() -> Ere
     k.p.kezelo.mappa_athelyezve(&k.p.app, *kesz);
     super::atvetelre_var(atvetel, true, Some(&k.gyorstar));
 
-    let vege = std::time::Instant::now() + std::time::Duration::from_secs(1);
-    while std::time::Instant::now() < vege {
-        k.p.kezelo.utem(&k.p.app);
-        std::thread::sleep(std::time::Duration::from_millis(20));
-    }
+    kozben_porog(&mut k);
 
     assert_eq!(k.p.kezelo.gyoker, k.gyoker, "a futó program gyökere marad");
     assert_eq!(k.fotok(), fotok, "a képtár sorai a régi úton maradnak");
@@ -257,7 +265,11 @@ fn a_szerkesztes_alatt_allo_kep_mappaja_nem_nevezheto_at() -> Eredmeny {
         k.p.app.get_szerkeszto_allapot().szerkesztheto
     })?;
 
-    tulajdonsag_nyit(&mut k, &forras)?;
+    // nyitott néző mellett az oldalsáv takarva van: az ablakot a mappa menüjének útja nyitja
+    k.p.kezelo.mappa_tulajdonsag_nyitas(forras.clone());
+    k.var("a tulajdonságok ablaka", |k| {
+        k.lap() == AthelyezesLap::UjMappa
+    })?;
     atnevez(&mut k, "Új név");
     k.var("az átnevezés hibája", |k| {
         k.p.app
