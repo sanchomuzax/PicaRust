@@ -1,6 +1,7 @@
 //! Az „Exportált képek” listájának tárolása (#738).
 
 use std::path::PathBuf;
+use std::time::{Duration, Instant};
 
 use super::{dekodol, egyesitve, kodol, sorok_osszegyujtese, Sor, LEGFELJEBB};
 
@@ -37,19 +38,41 @@ fn a_kulonleges_jeleket_tartalmazo_utvonal_epen_visszajon() {
 /// A nem válaszoló mappa vizsgálata: a próba a lassú útvonalon vár.
 fn lassu_proba(ut: PathBuf) -> Option<Sor> {
     if ut.to_string_lossy().contains("lassu") {
-        std::thread::sleep(std::time::Duration::from_secs(2));
+        std::thread::sleep(Duration::from_secs(2));
     }
-    Some((ut.clone(), ut, String::new(), false))
+    Some((ut.clone(), ut, "Utazás".to_owned(), false))
+}
+
+/// A küldött listák: az idejük, és soronként a besorolás és a lassú jelölés.
+fn kuldesek(hataridok: [Duration; 2]) -> Vec<(Duration, Vec<(String, bool)>)> {
+    let lista = utak(&["/lassu-halozati", "/gyors"]);
+    let kezdet = Instant::now();
+    let mut kuldott = Vec::new();
+    sorok_osszegyujtese(lista, hataridok, lassu_proba, |sorok| {
+        let sorok = sorok
+            .into_iter()
+            .map(|(_, _, kategoria, lassu)| (kategoria, lassu));
+        kuldott.push((kezdet.elapsed(), sorok.collect()));
+    });
+    kuldott
 }
 
 #[test]
 fn a_nem_valaszolo_kulso_mappa_nem_akasztja_meg_a_tobbieket_904() {
-    let lista = utak(&["/lassu-halozati", "/gyors"]);
-    let kezdete = std::time::Instant::now();
-    let sorok = sorok_osszegyujtese(lista, std::time::Duration::from_millis(200), lassu_proba);
-    assert!(kezdete.elapsed() < std::time::Duration::from_secs(1));
-    // mindkét sor megvan: a lassú jelölve van, a gyors rendben
-    assert_eq!(sorok.len(), 2);
-    assert!(sorok[0].3, "a lassú mappa jelölve van");
-    assert!(!sorok[1].3, "a gyors mappa rendben van");
+    let kuldott = kuldesek([Duration::from_millis(200), Duration::from_millis(500)]);
+    let kesz = ("Utazás".to_owned(), false);
+    assert_eq!(kuldott.len(), 2);
+    assert!(kuldott.iter().all(|(ido, _)| *ido < Duration::from_secs(2)));
+    // előbb mindkét sor megvan, a hallgató csak a végső határidőnél számít nem elérhetőnek
+    assert_eq!(kuldott[0].1, [(String::new(), false), kesz.clone()]);
+    assert_eq!(kuldott[1].1, [(String::new(), true), kesz]);
+}
+
+#[test]
+fn a_kesve_valaszolo_kulso_mappa_nem_lesz_elerhetetlen_904() {
+    let kuldott = kuldesek([Duration::from_millis(200), Duration::from_secs(20)]);
+    let kesz = ("Utazás".to_owned(), false);
+    assert_eq!(kuldott.len(), 2);
+    assert_eq!(kuldott[0].1, [(String::new(), false), kesz.clone()]);
+    assert_eq!(kuldott[1].1, [kesz.clone(), kesz]);
 }

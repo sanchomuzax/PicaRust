@@ -1,6 +1,7 @@
 //! Az „Exportált képek” nyilvántartása (PicasaPy `app/exported_folders.py`) és az oldalsáv
 //! Projektek gyűjteménye (#738). A lemezhez itt csak háttérszál nyúl.
 
+use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -61,19 +62,21 @@ fn dekodol(ertek: &str) -> Vec<PathBuf> {
 }
 
 /// Egy exportált sor adatai: a megadott út, a feloldott út, a besorolás, és igaz, ha a
-/// mappa vizsgálata nem válaszolt a határidőig.
+/// mappa vizsgálata a végső határidőig sem válaszolt.
 type Sor = (PathBuf, PathBuf, String, bool);
 
 /// Ennyi ideig várunk egy külső mappa válaszára; a nem válaszoló nem tartja fel a többit.
 const VALASZ_HATARIDO: Duration = Duration::from_secs(3);
+/// Ennyi idő után számít egy mappa nem elérhetőnek: az alvó hálózati meghajtó is felébred addig.
+const ELERHETETLEN_HATARIDO: Duration = Duration::from_secs(30);
 
 enum Uzenet {
     Tarolt(Vec<PathBuf>),
     /// A tárolt csukott állapot.
     Csukott(bool),
     /// A létező mappák a megadott és a feloldott útvonalukkal, a besorolásukkal és azzal,
-    /// hogy a vizsgálat nem válaszolt időben (#904).
-    Letezok(Vec<Sor>),
+    /// hogy a vizsgálat nem válaszolt időben (#904); a szám a frissítés sorszáma.
+    Letezok(u64, Vec<Sor>),
     /// A kattintott mappa beolvasva.
     Beolvasva(String, Vec<Mappa>),
 }
@@ -90,6 +93,8 @@ pub(super) struct ExportaltMappak {
     csukas_valtott: bool,
     /// A kép nélküli, kattintott mappa: a mappalistában nincs, a sora itt kap kijelölést.
     ures_valasztott: Option<String>,
+    /// A legutóbbi frissítés sorszáma: a lassú mappára váró régebbi válasza már nem számít.
+    frissites: Cell<u64>,
     bekotve: bool,
     betoltes_indult: bool,
 }
@@ -109,6 +114,7 @@ impl Default for ExportaltMappak {
             csukas_be,
             csukas_valtott: false,
             ures_valasztott: None,
+            frissites: Cell::new(0),
             bekotve: false,
             betoltes_indult: false,
         }
@@ -151,9 +157,17 @@ impl ExportaltMappak {
     /// kapja, ahogy a képtár is azt ismeri: enélkül a megnyitott mappa sora nem lenne kijelölt.
     pub(super) fn frissit(&self) {
         let (lista, ki) = (self.lista.clone(), self.ki.clone());
+        let sorszam = self.frissites.get().wrapping_add(1);
+        self.frissites.set(sorszam);
         std::thread::spawn(move || {
-            let sorok = sorok_osszegyujtese(lista, VALASZ_HATARIDO, mappa_sora);
-            let _ = ki.send(Uzenet::Letezok(sorok));
+            sorok_osszegyujtese(
+                lista,
+                [VALASZ_HATARIDO, ELERHETETLEN_HATARIDO],
+                mappa_sora,
+                |sorok| {
+                    let _ = ki.send(Uzenet::Letezok(sorszam, sorok));
+                },
+            );
         });
     }
 
@@ -212,13 +226,15 @@ fn mappa_sora(ut: PathBuf) -> Option<Sor> {
     Some((ut, feloldott, kategoria, false))
 }
 
-/// A sorok párhuzamos gyűjtése határidővel: a nem válaszoló hálózati mappa nem akasztja meg
-/// a többi külső mappa sorát és menüjét, a saját sora megmarad, lassú jelöléssel (#904).
+/// A sorok párhuzamos gyűjtése: a nem válaszoló hálózati mappa nem akasztja meg a többi
+/// külső mappa sorát és menüjét (#904). Az első határidőnél a hiányzók sora besorolás nélkül
+/// jelenik meg, a másodiknál a még mindig hallgató mappa lassú jelölést kap.
 fn sorok_osszegyujtese(
     lista: Vec<PathBuf>,
-    hatarido: Duration,
+    [elso, vegso]: [Duration; 2],
     proba: fn(PathBuf) -> Option<Sor>,
-) -> Vec<Sor> {
+    mut kuld: impl FnMut(Vec<Sor>),
+) {
     let (ki, be) = mpsc::channel::<(usize, Option<Sor>)>();
     for (sorszam, ut) in lista.iter().cloned().enumerate() {
         let ki = ki.clone();
@@ -227,23 +243,33 @@ fn sorok_osszegyujtese(
         });
     }
     drop(ki);
-    let vege = Instant::now() + hatarido;
+    let kezdet = Instant::now();
     let mut keszek: Vec<Option<Option<Sor>>> = vec![None; lista.len()];
-    while keszek.iter().any(Option::is_none) {
-        let Some(maradek) = vege.checked_duration_since(Instant::now()) else {
-            break;
-        };
-        match be.recv_timeout(maradek) {
-            Ok((sorszam, sor)) => keszek[sorszam] = Some(sor),
-            Err(_) => break,
+    for (hatarido, utolso) in [(elso, false), (vegso, true)] {
+        while keszek.iter().any(Option::is_none) {
+            let Some(maradek) = hatarido.checked_sub(kezdet.elapsed()) else {
+                break;
+            };
+            match be.recv_timeout(maradek) {
+                Ok((sorszam, sor)) => keszek[sorszam] = Some(sor),
+                Err(_) => break,
+            }
+        }
+        kuld(sorok(&lista, &keszek, utolso));
+        if keszek.iter().all(Option::is_some) {
+            return;
         }
     }
+}
+
+/// A válaszokból a sorok, azonos feloldott út csak egyszer; a hiányzó válasz mappájának sora
+/// megmarad, hogy a menüje ne maradjon el szó nélkül.
+fn sorok(lista: &[PathBuf], keszek: &[Option<Option<Sor>>], lassu: bool) -> Vec<Sor> {
     let mut sorok: Vec<Sor> = Vec::new();
-    for (ut, kesz) in lista.into_iter().zip(keszek) {
+    for (ut, kesz) in lista.iter().zip(keszek) {
         let sor = match kesz {
-            Some(sor) => sor,
-            // a nem válaszoló mappa sora megmarad: a menüje nem marad el szó nélkül
-            None => Some((ut.clone(), ut, String::new(), true)),
+            Some(sor) => sor.clone(),
+            None => Some((ut.clone(), ut.clone(), String::new(), lassu)),
         };
         if let Some(sor) = sor {
             if sorok.iter().all(|(_, elozo, ..)| *elozo != sor.1) {
@@ -345,7 +371,11 @@ impl super::super::Kezelo {
                         app.global::<ProjektAllapot>().set_csukva(csukott);
                     }
                 }
-                Uzenet::Letezok(letezok) => modellbe(app, &letezok),
+                Uzenet::Letezok(sorszam, letezok) => {
+                    if sorszam == exportalt.frissites.get() {
+                        modellbe(app, &letezok);
+                    }
+                }
                 Uzenet::Beolvasva(ut, mappak) => beolvasottak.push((ut, mappak)),
             }
         }
