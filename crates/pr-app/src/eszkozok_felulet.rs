@@ -44,8 +44,13 @@ pub(crate) fn kereses_valaszra_var(var: bool) {
 /// A keresés kezelője írja: a rács a legutóbbi keresés és szűrő válaszát mutatja-e. A mentés
 /// tétele csak a megválaszolt keresést és szűrőt mentheti.
 pub(crate) fn kereses_megvalaszolva(app: &AppWindow, igen: bool) {
-    app.global::<EszkozokAllapot>()
-        .set_kereses_megvalaszolva(igen);
+    let eszkozok = app.global::<EszkozokAllapot>();
+    eszkozok.set_kereses_megvalaszolva(igen);
+    if !igen {
+        // az előző keresés találatszáma nem élhet tovább: a válasz utáni ütem számolja újra
+        eszkozok.set_kereses_talalat_db(0);
+        TALALAT_DB.with(|db| db.set(0));
+    }
 }
 /// A keresés mentésének saját vége: token, képek és az írás eredménye.
 pub(crate) struct MentettKeresesKesz {

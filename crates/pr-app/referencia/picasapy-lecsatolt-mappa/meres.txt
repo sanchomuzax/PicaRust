@@ -1,0 +1,3 @@
+index: keptar/alfa-mappa lemezen=True lecsatolt=0
+index: keptar/gamma-mappa lemezen=True lecsatolt=0
+index: kulso/beta-mappa lemezen=False lecsatolt=1

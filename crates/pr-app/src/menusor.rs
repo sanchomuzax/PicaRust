@@ -196,6 +196,7 @@ pub const MUKODO_TETELEK: &[&str] = &[
     "menuBatchBlackWhite",
     "menuPictureShowText",
     "menuPictureHideText",
+    "menuPictureUndoAllEdits",
     "menuPictureProperties",
     "menuCreateWallpaper",
     "menuCreatePoster",
