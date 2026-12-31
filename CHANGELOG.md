@@ -8,6 +8,8 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [0.163.0] - 2026-12-31
 
+- A lecsatolt meghajtó mappái és képei megmaradnak a mappalistán és az indexben. A soruk dőlt és halvány, fölé állva súgó mondja meg, hogy a mappa jelenleg nem elérhető, megnyitáskor pedig tájékoztató üzenet jelenik meg, amíg a meghajtó vissza nem tér. (#1021)
+- Ha egy figyelt mappát átneveznek a lemezen, a program követi: a mappa az új néven marad a listán, a leírásai, albumtagságai és képbeállításai is vele mennek. (#1021)
 - Új próbák védik a Fókusznagyítás és más effektek eseteit. (#1114)
 
 ## [0.162.0] - 2026-12-31
