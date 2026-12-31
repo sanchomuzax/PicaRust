@@ -711,16 +711,17 @@ impl Kezelo {
             nyugta,
         } = kesz;
         if horgony_marad {
-            // a futó program sem vált: az index és a gyökér a régi úton marad (#937)
+            // a futó program sem vált (#937): a sorok, az index és a gyökér a régi úton marad, a
+            // mentő szál a régi útra kért írást az új helyre viszi
             let _ = nyugta.send(());
-        } else {
-            // az indexet a keresőszál írja át, a korábban küldött állapotok után
-            self.kereses
-                .borrow()
-                .mappa_athelyezve(regi.clone(), uj.clone(), nyugta);
-            if let Some(gyoker) = atirt_ut(&self.gyoker, &regi, &uj) {
-                self.gyoker = gyoker;
-            }
+            return self.maradek_hibaja(app, maradek);
+        }
+        // az indexet a keresőszál írja át, a korábban küldött állapotok után
+        self.kereses
+            .borrow()
+            .mappa_athelyezve(regi.clone(), uj.clone(), nyugta);
+        if let Some(gyoker) = atirt_ut(&self.gyoker, &regi, &uj) {
+            self.gyoker = gyoker;
         }
         self.allapot.borrow_mut().mappat_atir(&regi, &uj);
         // innentől a felület az új utakat adja a mentő szálnak, azokat már nem kell átírni
@@ -767,16 +768,7 @@ impl Kezelo {
         self.athelyezes.varakozokat_atir(&regi, &uj);
         crate::felulet::csoportos_szerkesztes_felulet::mappat_atir(&regi, &uj);
         self.athelyezett_mappa_latszik(app, &uj);
-        if let Some(maradek) = maradek {
-            self.athelyezes.hiba(
-                app,
-                format!(
-                    "A mappa átkerült, de a régi példányt nem sikerült teljesen törölni. A \
-                     maradék itt van: {}",
-                    maradek.display()
-                ),
-            );
-        }
+        self.maradek_hibaja(app, maradek);
     }
 }
 

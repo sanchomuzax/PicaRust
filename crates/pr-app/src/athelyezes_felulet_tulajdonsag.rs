@@ -549,6 +549,20 @@ impl Kezelo {
         }
     }
 
+    /// Az átkerült mappa régi helyén maradt példány üzenete.
+    pub(super) fn maradek_hibaja(&mut self, app: &AppWindow, maradek: Option<PathBuf>) {
+        if let Some(maradek) = maradek {
+            self.athelyezes.hiba(
+                app,
+                format!(
+                    "A mappa átkerült, de a régi példányt nem sikerült teljesen törölni. A \
+                     maradék itt van: {}",
+                    maradek.display()
+                ),
+            );
+        }
+    }
+
     fn mai_nap_iso(&self) -> String {
         let eltolas = self
             .oldalsav_kezelo

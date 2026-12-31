@@ -171,7 +171,11 @@ fn a_regi_helyen_ujra_letrehozott_mappa_mellett_a_horgony_nem_irodik_at() -> Ere
     let mut index = pr_index::Index::megnyit(&index_ut)?;
     index.frissit(&pr_scan::fa_beolvas(&k.gyoker))?;
     drop(index);
-    // a teljes áthelyezés: a figyelt gyökér átkerül, a régi helyen fájl áll újra
+    // élő keresőszállal: a felület új listája az indexet is átírná
+    k.p.kezelo.inditsd_a_keresot(&k.p.app, &k.gyorstar);
+    let fotok = k.fotok();
+    assert!(!fotok.is_empty());
+    // a teljes áthelyezés: a figyelt gyökér átkerül, a régi helyen mappa áll újra
     let uj = k
         .gyoker
         .parent()
@@ -180,7 +184,7 @@ fn a_regi_helyen_ujra_letrehozott_mappa_mellett_a_horgony_nem_irodik_at() -> Ere
         .join("képek");
     fs::create_dir_all(uj.parent().ok_or("nincs szülő")?)?;
     fs::rename(&k.gyoker, &uj)?;
-    fs::write(&k.gyoker, b"masik bejegyzes")?;
+    fs::create_dir(&k.gyoker)?;
     let mut figyelo_sor = Vec::new();
     let (kesz, atvetel) = super::kiserok_atirasa(
         Some(&k.gyorstar),
@@ -194,7 +198,14 @@ fn a_regi_helyen_ujra_letrehozott_mappa_mellett_a_horgony_nem_irodik_at() -> Ere
     k.p.kezelo.mappa_athelyezve(&k.p.app, *kesz);
     super::atvetelre_var(atvetel, true, Some(&k.gyorstar));
 
+    let vege = std::time::Instant::now() + std::time::Duration::from_secs(1);
+    while std::time::Instant::now() < vege {
+        k.p.kezelo.utem(&k.p.app);
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+
     assert_eq!(k.p.kezelo.gyoker, k.gyoker, "a futó program gyökere marad");
+    assert_eq!(k.fotok(), fotok, "a képtár sorai a régi úton maradnak");
     listak_ellenorzese(&k, &k.gyoker)?;
     let index = pr_index::Index::megnyit(&index_ut)?;
     assert_eq!(
