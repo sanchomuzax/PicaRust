@@ -206,10 +206,10 @@ fn a_felirat_az_eredeti_picasa_belyegkepevel_egyezik_813() -> Result<(), String>
         ellenproba.osszes_pixel
     );
     assert!(vilagosodas >= 20.0, "a sáv alig világosabb: {vilagosodas}");
-    // a többi sor változatlan
+    // a többi sor változatlan; a kicsinyítő szűrője a sáv melletti egy sorba még átér (#1109)
     for (x, y, p) in vele
         .enumerate_pixels()
-        .filter(|(_, y, _)| !(3..=8).contains(y))
+        .filter(|(_, y, _)| !(2..=9).contains(y))
     {
         let q = nelkule.get_pixel(x, y);
         assert!(p.0[0].abs_diff(q.0[0]) <= 2, "({x}; {y}): {p:?} {q:?}");

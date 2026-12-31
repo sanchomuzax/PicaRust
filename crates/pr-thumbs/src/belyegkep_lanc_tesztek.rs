@@ -164,3 +164,28 @@ fn sikertelen_szerkesztesnel_a_nyers_kep_jon() -> Result<(), String> {
     assert!(!gyorstar_ut_lanccal(&tar, &ut, 1, 1, "x").is_file());
     Ok(())
 }
+
+/// A JPEG bélyegképe a Picasa magján készül (#1109): a dekódolt kép legalább a cél kétszerese,
+/// és a gyorstárba nem az általános kicsinyítés kerül. A 144-es dekódolásnál a mag nem futna.
+#[test]
+fn a_jpeg_belyegkepe_a_picasa_magjan_keszul() -> Result<(), String> {
+    let proba = Proba::uj("mag")?;
+    let ut = proba.0.join("a.jpg");
+    let minta = RgbImage::from_fn(1600, 1200, |x, y| {
+        let feher = (x / 24 + y / 24) % 2 == 0;
+        Rgb([if feher { 255 } else { 0 }; 3])
+    });
+    JpegEncoder::new_with_quality(File::create(&ut).map_err(|h| h.to_string())?, 95)
+        .encode_image(&minta)
+        .map_err(|h| h.to_string())?;
+    let (dekodolt, _) = jpeg_kicsiben(&ut, 288).ok_or("a JPEG nem dekódolható kicsiben")?;
+    assert!(dekodolt.width() >= 288, "{:?}", dekodolt.dimensions());
+    let altalanos = kicsinyit(dekodolt.clone(), MERET, MERET);
+    let kapott = kicsi_belyeg_rgb(&ut, None)?;
+    assert_eq!(kapott.dimensions(), (144, 108));
+    assert!(kapott == belyegre_kicsinyit(dekodolt, MERET), "nem a mag");
+    assert!(kapott != altalanos, "az általános kicsinyítés futott");
+    let nagy = belyeg_rgb_merettel(&ut, 256)?;
+    assert_eq!(nagy.dimensions(), (256, 192));
+    Ok(())
+}

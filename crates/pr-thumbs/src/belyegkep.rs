@@ -7,6 +7,7 @@ use std::io::{BufRead, BufReader, Cursor, Seek};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+use crate::lanczos4::belyegre_kicsinyit;
 use image::codecs::jpeg::JpegEncoder;
 use image::metadata::Orientation;
 use image::{DynamicImage, ImageDecoder, ImageReader, ImageResult, Limits, RgbImage};
@@ -15,15 +16,15 @@ static IDEIGLENES_SORSZAM: AtomicUsize = AtomicUsize::new(0);
 
 pub const MERET: u32 = 144;
 const MINOSEG: u8 = 85;
-/// A bélyegkép tartalmának változata a gyorstár kulcsában: ha ugyanabból a fájlból más kép
-/// készül (2: EXIF-tájolás szerinti forgatás, #399), a régi bejegyzés nem kerülhet elő.
-const BELYEG_VALTOZAT: u8 = 2;
-/// A szerkesztett bélyegkép bázisa: a lánc ezen a hosszabbik oldalon fut, és csak az eredmény
-/// kicsinyül a bélyegképre (PicasaPy `_edit_base_size`, `_EDIT_BASE_MIN`).
+/// Ennyiszer nagyobb a dekódolt kép a célnál, hogy legyen miből kicsinyíteni (PicasaPy).
+const DEKOD_TARTALEK: u32 = 2;
+/// A bélyegkép tartalmának változata a gyorstár kulcsában (2: EXIF-tájolás szerinti forgatás,
+/// #399; 3: a Picasa magja útján kicsinyít, #1109): a régi bejegyzés nem kerülhet elő.
+const BELYEG_VALTOZAT: u8 = 3;
+/// A szerkesztett bélyegkép bázisának hosszabbik oldala, itt fut a lánc (PicasaPy `_EDIT_BASE_MIN`).
 pub const SZERKESZTETT_ALAP: u32 = 1536;
-/// A szerkesztett bélyegképek tartalmának változata a kulcsban: ha a renderelés változik, a régi
-/// bejegyzés nem kerülhet elő (PicasaPy `_EDIT_CACHE_VERSION`).
-const SZERKESZTETT_VALTOZAT: u8 = 1;
+/// A szerkesztett bélyegképek változata a kulcsban (PicasaPy `_EDIT_CACHE_VERSION`).
+const SZERKESZTETT_VALTOZAT: u8 = 2;
 
 /// Kész képpontok, amelyek szálak között átadhatók (a Slint képe nem az).
 pub struct Pixelek {
@@ -346,26 +347,25 @@ pub(crate) fn forgat(kep: RgbImage, tajolas: Orientation) -> RgbImage {
     kep.into_rgb8()
 }
 
-/// Arányosan befér a megadott dobozba; nagyítás nincs.
+/// Arányosan befér a dobozba, nagyítás nincs; a bélyegkép a [`belyegre_kicsinyit`] magján készül.
 pub fn kicsinyit(kep: RgbImage, szel: u32, mag: u32) -> RgbImage {
     if kep.width() <= szel && kep.height() <= mag {
         return kep;
     }
-    DynamicImage::ImageRgb8(kep)
-        .thumbnail(szel, mag)
-        .into_rgb8()
+    let kep = DynamicImage::ImageRgb8(kep);
+    kep.thumbnail(szel, mag).into_rgb8()
 }
 
 fn kicsi_belyeg_rgb(ut: &Path, dekoder: Option<&Path>) -> Result<RgbImage, String> {
-    let (kep, tajolas) = dekodol_tajolassal(ut, MERET as u16, dekoder)?;
-    Ok(forgat(kicsinyit(kep, MERET, MERET), tajolas))
+    let (kep, tajolas) = dekodol_tajolassal(ut, (MERET * DEKOD_TARTALEK) as u16, dekoder)?;
+    Ok(forgat(belyegre_kicsinyit(kep, MERET), tajolas))
 }
 
 /// Mint a kicsi bélyegkép, de a megadott hosszabbik oldallal (#1027 szintjei).
 pub(crate) fn belyeg_rgb_merettel(ut: &Path, meret: u32) -> Result<RgbImage, String> {
-    let (kep, tajolas) = dekodol_tajolassal(ut, meret as u16, None)?;
+    let (kep, tajolas) = dekodol_tajolassal(ut, (meret * DEKOD_TARTALEK) as u16, None)?;
     // a forgatás a már kicsi képen olcsó, a négyzetes dobozba illesztés méretét nem változtatja
-    Ok(forgat(kicsinyit(kep, meret, meret), tajolas))
+    Ok(forgat(belyegre_kicsinyit(kep, meret), tajolas))
 }
 
 /// A kép EXIF szerint tájolt, legfeljebb [`MERET`] oldalméretű bélyegképe lemez-gyorstár nélkül.
@@ -434,7 +434,7 @@ pub fn betolt_vagy_keszit_szerkesztve(
     let Some(szerkesztett) = szerkeszt(bazis, arany) else {
         return betolt_vagy_keszit(ut, meret, mtime_ns, gyorstar, cache_hiba);
     };
-    let kicsi = kicsinyit(szerkesztett, MERET, MERET);
+    let kicsi = belyegre_kicsinyit(szerkesztett, MERET);
     if let Err(hiba) = ment(&cel, &kicsi) {
         cache_hiba(&format!("gyorstar-iras sikertelen: {hiba}"));
     }
