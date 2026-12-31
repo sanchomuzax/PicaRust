@@ -6,6 +6,11 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.169.0] - 2026-12-31
+
+- Az alsó sáv nagyítója bekapcsolva a rács képein húzva a kurzor alatti részletet teljes felbontásban mutatja, a kép megnyitása nélkül, ahogy a PicasaPy. (#1015)
+- A bélyegképek gyorstára akkor is a megengedett méretre csökken, ha csak a nagy bélyegképek szaporodtak benne (#1027).
+
 ## [0.168.0] - 2026-12-31
 
 - A Mentés a kép és a néző helyi menüjéből is indítható, ha van el nem mentett szerkesztés (#1000).
