@@ -16,7 +16,8 @@ const FIX: u32 = 3;
 const TAVOLI: u32 = 4;
 
 /// A fa meghajtó-gyökerei C:-től Z:-ig; a `tipus` a betűjelhez a meghajtó típusát adja, `None`,
-/// ha nincs ilyen meghajtó.
+/// ha nincs ilyen meghajtó. A program a megosztásnevet is kéri, ez a próbák rövidebb alakja.
+#[cfg(test)]
 pub(super) fn meghajto_gyokerek(tipus: impl Fn(char) -> Option<u32>) -> Vec<MeghajtoGyoker> {
     meghajto_gyokerek_megosztassal(tipus, |_| None)
 }
