@@ -140,6 +140,13 @@ pub(crate) enum WebExportCel {
     Ftp,
 }
 
+impl WebExportCel {
+    /// Windowson nincs bekötött kulcstár, FTP-fiók nem menthető: a pont addig szürke.
+    pub(crate) fn elerheto(self) -> bool {
+        self != Self::Ftp || !cfg!(windows)
+    }
+}
+
 /// A menütétel azonosítójához tartozó cél; a többi tételnek nincs.
 pub(crate) fn menu_cel(azonosito: &str) -> Option<WebExportCel> {
     match azonosito {

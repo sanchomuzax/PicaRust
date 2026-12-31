@@ -200,7 +200,8 @@ fn a_menupontok_parancsa_es_engedelyezese_a_picasapy_szerinti() -> Result<(), St
     let (_ablak, app) = probaablak()?;
     assert!(elerheto(&app, "menuFolderWebExport"));
     assert!(elerheto(&app, "folderMenuExportAsHtml"));
-    assert!(elerheto(&app, "menuToolsPublishFtp"));
+    // Windowson nincs kulcstár-kötés, ott a pont szürke
+    assert_eq!(elerheto(&app, "menuToolsPublishFtp"), !cfg!(windows));
     assert!(elerheto(&app, "albumMenuExportAsHtml"));
     assert!(elerheto(&app, "recentMenuExportAsHtml"));
     Ok(())
