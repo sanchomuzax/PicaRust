@@ -38,7 +38,7 @@ Az `OFL.txt` a PicasaPy-ban lévő, kitöltetlen sablonból készült: a sablon 
 tulajdonosi nyilatkozat helye) egyetlen, kitöltött sorra cserélődött, a licenc szövege betűre
 azonos.
 
-# A döntött változat: PicaRust Dolt
+# A döntött változat: `PicaRust Dolt`
 
 A Slint szoftveres rajzolója nem dönt betűt, a PicasaPy lecsatolt mappasora viszont dőlt (a Qt
 szintetikus dőltje, #1021). A két fájl az Open Sans két fájljából készül: a körvonalak a FreeType
