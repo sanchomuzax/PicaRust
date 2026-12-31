@@ -75,6 +75,7 @@ export global FigyelmeztetoAllapot {
 // A PicasaPy `PicasaButton` zöld (`accent`) változata; letiltva halvány.
 export component ZoldGomb inherits Rectangle {
     in property <string> felirat;
+    in property <length> felirat-eltolas;
     in property <bool> engedelyezett: true;
     callback kattintva();
 
@@ -88,7 +89,7 @@ export component ZoldGomb inherits Rectangle {
             : @linear-gradient(180deg, #49b000 0%, #3c9000 100%);
 
     Text {
-        x: (parent.width - self.width) / 2;
+        x: (parent.width - self.width) / 2 + root.felirat-eltolas;
         y: (parent.height - self.height) / 2 + 1px;
         text: root.felirat;
         color: root.engedelyezett ? #ffffff : #cde2bf;
@@ -122,6 +123,8 @@ export component MegerositoAblak inherits FocusScope {
     in property <string> cim;
     in property <string> igen-felirat: "Igen";
     in property <length> igen-szelesseg: 44px;
+    // a Qt a tört szélességű gomb feliratát egy képponttal jobbra kerekítheti
+    in property <length> igen-felirat-eltolas;
     // hosszú üzenet: 320 képpontos, tördelt, balra zárt oszlop (PicasaPy `Text.WordWrap`)
     in property <bool> balra;
     // a címsoros ablakban a tartalom a PicasaPy képéhez mérve egy képponttal lejjebb áll (#990)
@@ -180,7 +183,7 @@ export component MegerositoAblak inherits FocusScope {
     TouchArea { }
     if root.cim != "": Text {
         x: 6px;
-        y: 7px;
+        y: root.fel-keppont ? 6px : 7px;
         height: 17px;
         vertical-alignment: center;
         text: root.cim;
@@ -258,6 +261,7 @@ export component MegerositoAblak inherits FocusScope {
         width: root.igen-szelesseg;
         height: 29px;
         felirat: root.igen-felirat;
+        felirat-eltolas: root.igen-felirat-eltolas;
         engedelyezett: root.igen-engedelyezett;
         kattintva => { root.igen(); }
     }
