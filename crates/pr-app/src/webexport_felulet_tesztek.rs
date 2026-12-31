@@ -374,6 +374,11 @@ fn a_rejtett_es_a_keresesen_kivuli_kep_nem_exportalodik_991() -> Result<(), Stri
         },
     ])));
     app.set_aktiv_mappa(0);
+    std::fs::write(
+        mappa_ut.join(".picasa.ini"),
+        "[kep-0.jpg]\r\ncaption=nyari felirat\r\nkeywords=titkos-kulcsszo\r\n",
+    )
+    .map_err(hiba)?;
     let vez = bekot(
         &app,
         Rc::clone(&allapot),
@@ -400,6 +405,16 @@ fn a_rejtett_es_a_keresesen_kivuli_kep_nem_exportalodik_991() -> Result<(), Stri
         })?;
         assert_eq!(f.get_hiba_uzenet().as_str(), "");
         f.set_nyitva(false);
+        // a felirat az oldalra kerül, a kulcsszó és az ini nem
+        let kimenet = biztonsag::pillanatkep(&ki)?;
+        let van = |szo: &str| {
+            kimenet
+                .iter()
+                .any(|(_, tartalom)| tartalom.windows(szo.len()).any(|a| a == szo.as_bytes()))
+        };
+        assert!(van("nyari felirat"));
+        assert!(!van("titkos-kulcsszo"), "a kulcsszó kikerült");
+        assert!(!kimenet.iter().any(|(ut, _)| ut.ends_with(".picasa.ini")));
         let mut nevek = Vec::new();
         for bejegyzes in std::fs::read_dir(ki.join("image")).map_err(hiba)? {
             nevek.push(

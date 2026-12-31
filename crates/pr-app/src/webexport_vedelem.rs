@@ -41,8 +41,8 @@ fn lemezhiba(hiba: std::io::Error) -> WebExportHiba {
     WebExportHiba::Hiba(hiba.to_string())
 }
 
-/// A `keszit` egy átmeneti mappába ír, az eredmény onnan kerül a `cel` mappába. Hiba,
-/// megszakítás vagy ütközés esetén a célmappa tartalma változatlan, és a most létrehozott
+/// A `keszit` egy átmeneti mappába ír, az eredmény onnan kerül a `cel` mappába. A készítés
+/// hibája, megszakítás vagy ütközés esetén a célmappa tartalma változatlan, és a most létrehozott
 /// üres célmappa is eltűnik.
 pub(crate) fn vedetten<T>(
     cel: &Path,
@@ -78,18 +78,29 @@ fn athelyez(forras: &Path, cel: &Path) -> Result<(), WebExportHiba> {
         return Err(utkozes(&idegenek));
     }
 
+    let mut eredmeny = Ok(());
     for rel in &fajlok {
-        let (innen, ide) = (forras.join(rel), cel.join(rel));
-        if let Some(szulo) = ide.parent() {
-            std::fs::create_dir_all(szulo).map_err(lemezhiba)?;
+        match egyet_athelyez(&forras.join(rel), &cel.join(rel)) {
+            Ok(jegy) => {
+                jegyzek.insert(kulcs(rel), jegy);
+            }
+            Err(hiba) => {
+                eredmeny = Err(lemezhiba(hiba));
+                break;
+            }
         }
-        let jegy = ujjlenyomat(&innen).map_err(lemezhiba)?;
-        std::fs::rename(&innen, &ide)
-            .or_else(|_| std::fs::copy(&innen, &ide).map(|_| ()))
-            .map_err(lemezhiba)?;
-        jegyzek.insert(kulcs(rel), jegy);
     }
-    jegyzek_ir(cel, &jegyzek)
+    // félbemaradt áthelyezés után is saját marad, ami már a helyén van
+    jegyzek_ir(cel, &jegyzek).and(eredmeny)
+}
+
+fn egyet_athelyez(innen: &Path, ide: &Path) -> std::io::Result<Jegy> {
+    if let Some(szulo) = ide.parent() {
+        std::fs::create_dir_all(szulo)?;
+    }
+    let jegy = ujjlenyomat(innen)?;
+    std::fs::rename(innen, ide).or_else(|_| std::fs::copy(innen, ide).map(|_| ()))?;
+    Ok(jegy)
 }
 
 fn fajlokat_gyujt(gyoker: &Path, rel: &Path, ki: &mut Vec<PathBuf>) -> Result<(), WebExportHiba> {

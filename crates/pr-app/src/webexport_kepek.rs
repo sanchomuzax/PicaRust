@@ -90,7 +90,9 @@ pub(crate) fn kepek_elokeszitese(
         megszakitva_ellenorzes(megszakitas)?;
         let taken_at_override = kezi_datumok.get(&bemenet.forras).cloned();
         let felirat = if bemenet.felirat.is_empty() {
-            ini_felirat(&bemenet.forras, &mut ini_gyorsitar)
+            // a fájl saját (IPTC) felirata az első, ahogy a képexportban
+            iptc_felirat(&bemenet.forras)
+                .unwrap_or_else(|| ini_felirat(&bemenet.forras, &mut ini_gyorsitar))
         } else {
             bemenet.felirat.clone()
         };
@@ -113,7 +115,25 @@ pub(crate) fn kepek_elokeszitese(
         }
         haladas(idx + 1, osszes);
     }
+    // a képexport a feliratot és a kulcsszavakat ini-be is írja: ez nem kerülhet a weboldalra
+    for mappa in [&belyeg_mappa, &kep_mappa] {
+        match std::fs::remove_file(mappa.join(".picasa.ini")) {
+            Err(hiba) if hiba.kind() != std::io::ErrorKind::NotFound => {
+                return Err(WebExportHiba::Hiba(hiba.to_string()));
+            }
+            _ => {}
+        }
+    }
     Ok(jelentes)
+}
+
+fn iptc_felirat(forras: &Path) -> Option<String> {
+    if media_fajta(forras) == Some(Fajta::Video) {
+        return None;
+    }
+    pr_meta::iptc::olvas(&std::fs::read(forras).ok()?)
+        .felirat
+        .filter(|felirat| !felirat.is_empty())
 }
 
 fn egy_tetel(
