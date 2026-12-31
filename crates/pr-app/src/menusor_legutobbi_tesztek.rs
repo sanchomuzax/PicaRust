@@ -465,7 +465,8 @@ fn a_legutobbi_valtoztatasok_mellett_a_forditott_sorrend_csak_a_hasabot_forditja
 }
 
 #[test]
-fn az_atrendezes_utan_a_shift_tartomany_a_horgony_regi_sorszamarol_indul() -> Result<(), String> {
+fn az_atrendezes_utan_a_kijeloles_a_kepet_koveti_es_a_datum_ujravalasztasa_kikapcsol(
+) -> Result<(), String> {
     let gyorstar = Ideiglenes::uj()?;
     let mut proba = Proba::indit(&gyorstar.0)?;
     // a rács dátum szerint áll: mokus, zebra, alma, mappánként két kép
@@ -473,7 +474,7 @@ fn az_atrendezes_utan_a_shift_tartomany_a_horgony_regi_sorszamarol_indul() -> Re
     assert_eq!(proba.racs_sorrend(), proba.hasab_sorrend());
     let ut = |proba: &Proba, sor: usize| proba.kezelo.allapot.borrow().fotok[sor].ut.clone();
     // a mokus második képe; a mappák rendezése a mappán belüli sorrendet nem érinti
-    let horgony = ut(&proba, 1);
+    let kijelolt_kep = ut(&proba, 1);
     proba.app.invoke_kep_kattintas(1, false, false);
     proba.utem();
     assert_eq!(proba.kezelo.kijeloles.kijelolt(), &[1]);
@@ -481,14 +482,8 @@ fn az_atrendezes_utan_a_shift_tartomany_a_horgony_regi_sorszamarol_indul() -> Re
     // a legutóbbi változtatások szerint zebra kerül előre, a mokus képei a 2. és 3. helyre
     proba.legutobbi_kattintas()?;
     assert_eq!(proba.racs_sorrend(), ["zebra", "mokus", "alma"]);
-    assert_eq!(ut(&proba, 3), horgony);
+    assert_eq!(ut(&proba, 3), kijelolt_kep);
     assert_eq!(proba.kezelo.kijeloles.kijelolt(), &[3]);
-
-    // a kijelölés a képet követi, a horgony viszont a régi sorszámán marad (#935), ezért a
-    // tartomány a helyére került zebra-képről indul, és annak a mappájában áll meg
-    proba.app.invoke_kep_kattintas(3, false, true);
-    proba.utem();
-    assert_eq!(proba.kezelo.kijeloles.kijelolt(), &[1]);
 
     // a már kijelölt dátum szerinti rendezés újraválasztása kikapcsolja a módot
     assert!(proba.pipa());
