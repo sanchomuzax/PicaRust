@@ -324,10 +324,8 @@ fn a_mappa_menu_athelyezese_a_lemezt_es_a_program_allapotat_is_atviszi() -> Ered
         crate::belyeg_szerkesztes::gyorstar_ut(&foto, &k.gyorstar, &szerkesztes)
     };
     let regi_szerk = szerk_kulcs(&forras.join("a.jpg"));
-    let uj_szerk = szerk_kulcs(&uj.join("a.jpg"));
     assert_ne!(regi_szerk, regi_belyeg, "a szerkesztett kulcs nem tér el");
     let regi_szerk_nagy = pr_thumbs::szintek::nagy_szint_utja(&regi_szerk);
-    let uj_szerk_nagy = pr_thumbs::szintek::nagy_szint_utja(&uj_szerk);
     fs::write(&regi_szerk, b"szerkesztett belyegkep")?;
     fs::create_dir_all(regi_szerk_nagy.parent().ok_or("nincs szülő")?)?;
     fs::write(&regi_szerk_nagy, b"szerkesztett nagy belyegkep")?;
@@ -350,6 +348,10 @@ fn a_mappa_menu_athelyezese_a_lemezt_es_a_program_allapotat_is_atviszi() -> Ered
     assert!(!regi_belyeg.exists());
     assert_eq!(fs::read(&uj_nagy)?, b"nagy belyegkep");
     assert!(!regi_nagy.exists(), "a nagy szint a régi kulcson maradt");
+    // az új kulcs csak az áthelyezett ini-vel együtt olvasható ki
+    let uj_szerk = szerk_kulcs(&uj.join("a.jpg"));
+    let uj_szerk_nagy = pr_thumbs::szintek::nagy_szint_utja(&uj_szerk);
+    assert_ne!(uj_szerk, uj_belyeg, "az új szerkesztett kulcs nem tér el");
     assert_eq!(fs::read(&uj_szerk)?, b"szerkesztett belyegkep");
     assert!(!regi_szerk.exists(), "a szerkesztett a régi kulcson maradt");
     assert_eq!(fs::read(&uj_szerk_nagy)?, b"szerkesztett nagy belyegkep");
