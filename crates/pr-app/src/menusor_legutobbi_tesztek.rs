@@ -471,6 +471,9 @@ fn az_atrendezes_utan_a_shift_tartomany_a_horgony_keperol_indul() -> Result<(), 
     // a rács dátum szerint áll: mokus, zebra, alma, mappánként két kép
     assert_eq!(proba.racs_sorrend(), ["mokus", "zebra", "alma"]);
     assert_eq!(proba.racs_sorrend(), proba.hasab_sorrend());
+    let ut = |proba: &Proba, sor: usize| proba.kezelo.allapot.borrow().fotok[sor].ut.clone();
+    // a mokus második képe; a mappák rendezése a mappán belüli sorrendet nem érinti
+    let horgony = ut(&proba, 1);
     proba.app.invoke_kep_kattintas(1, false, false);
     proba.utem();
     assert_eq!(proba.kezelo.kijeloles.kijelolt(), &[1]);
@@ -478,10 +481,11 @@ fn az_atrendezes_utan_a_shift_tartomany_a_horgony_keperol_indul() -> Result<(), 
     // a legutóbbi változtatások szerint zebra kerül előre, a mokus képei a 2. és 3. helyre
     proba.legutobbi_kattintas()?;
     assert_eq!(proba.racs_sorrend(), ["zebra", "mokus", "alma"]);
-    assert_eq!(proba.kezelo.kijeloles.kijelolt(), &[2]);
+    assert_eq!(ut(&proba, 3), horgony);
+    assert_eq!(proba.kezelo.kijeloles.kijelolt(), &[3]);
 
-    // a Shift-tartomány a horgony képéről, a mokus első képéről indul
-    proba.app.invoke_kep_kattintas(3, false, true);
+    // a Shift-tartomány a horgony képéről indul, nem a helyére került zebra-képről
+    proba.app.invoke_kep_kattintas(2, false, true);
     proba.utem();
     assert_eq!(proba.kezelo.kijeloles.kijelolt(), &[2, 3]);
     Ok(())

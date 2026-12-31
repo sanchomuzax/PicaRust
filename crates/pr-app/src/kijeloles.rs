@@ -314,7 +314,7 @@ impl Kijeloles {
     /// A PicasaPy külön `selectionAnchor` mezője a régi sorszámot tartja meg, ezért a
     /// horgony törlésnél és beszúrásnál is a régi sorszámon marad. Tiszta átrendezéskor
     /// viszont, amikor ugyanazok a képek állnak más sorrendben, a horgony a képét követi,
-    /// ahogy a kijelölés és a kurzor is: különben a Shift-tartomány másik mappából indulna
+    /// ahogy az eredeti Picasa elemazonosítós horgonya, a kijelölés és a kurzor is: különben a Shift-tartomány másik mappából indulna
     /// (#1112).
     pub(crate) fn valtozas_utan(&mut self, regi: &[PathBuf], uj: &[PathBuf]) {
         let uj_sorok: HashMap<PathBuf, usize> = uj
@@ -322,7 +322,8 @@ impl Kijeloles {
             .enumerate()
             .map(|(sor, azonosito)| (azonosito.clone(), sor))
             .collect();
-        let atrendezes = regi.len() == uj.len()
+        let atrendezes = regi != uj
+            && regi.len() == uj.len()
             && uj_sorok.len() == uj.len()
             && regi
                 .iter()
