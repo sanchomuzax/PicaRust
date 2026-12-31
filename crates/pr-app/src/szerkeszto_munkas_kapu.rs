@@ -21,6 +21,8 @@ struct Allas {
     mozgatasok: Vec<(PathBuf, PathBuf)>,
     /// Ennyit vett át a felület: az azóta kért mentés útja már az új.
     atvett: usize,
+    /// Ennyinek a lezárulásáról tud a felület, akkor is, ha a régi úton maradt: az eredmény mehet.
+    lezarult: usize,
     /// Ide írnak most; ugyanaz az út kétszer is szerepelhet (mentő szál és felirat író).
     irt: Vec<PathBuf>,
     /// Ennyi író áll a kapun.
@@ -91,6 +93,14 @@ impl MentesKapu {
     pub(crate) fn atveve(&self) {
         let mut allas = self.allas();
         allas.atvett = allas.mozgatasok.len();
+        allas.lezarult = allas.atvett;
+    }
+
+    /// A mozgatások lezárultak, de a felület a régi úton marad: a mentés útja továbbra is
+    /// átíródik, a mentések eredménye viszont már nem vár.
+    pub(crate) fn regi_uton_marad(&self) {
+        let mut allas = self.allas();
+        allas.lezarult = allas.mozgatasok.len();
     }
 
     /// A most kért mentés útja ennyi mozgatás utáni.
@@ -103,9 +113,9 @@ impl MentesKapu {
         mai_ut(&self.allas().mozgatasok, ut, ettol)
     }
 
-    /// Az átvett mozgatások száma már eléri az `n`-et: a felület az új utakat ismeri.
+    /// A felület már tud az első `n` mozgatás lezárulásáról: az utánuk írt mentés eredménye mehet.
     pub(crate) fn atvette(&self, n: usize) -> bool {
-        self.atvett() >= n
+        self.allas().lezarult >= n
     }
 
     /// Egyetlen kép írása előtt; lásd [`Self::iras_kezd_tobb`].

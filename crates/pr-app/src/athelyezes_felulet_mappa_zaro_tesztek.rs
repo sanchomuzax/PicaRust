@@ -197,6 +197,10 @@ fn a_regi_helyen_ujra_letrehozott_mappa_mellett_a_horgony_nem_irodik_at() -> Ere
     fs::create_dir_all(uj.parent().ok_or("nincs szülő")?)?;
     fs::rename(&k.gyoker, &uj)?;
     fs::create_dir(&k.gyoker)?;
+    let kapu = k.p.kezelo.mentes_kapu();
+    let mut orzo = kapu.zar(&k.gyoker);
+    orzo.sikerult(&uj);
+    drop(orzo);
     let mut figyelo_sor = Vec::new();
     let (kesz, atvetel) = super::kiserok_atirasa(
         Some(&k.gyorstar),
@@ -207,8 +211,15 @@ fn a_regi_helyen_ujra_letrehozott_mappa_mellett_a_horgony_nem_irodik_at() -> Ere
         None,
     );
     assert!(figyelo_sor.is_empty(), "a figyelő a régi úton marad");
+    assert!(!kapu.atvette(1), "a felület még nem tud a mozgatásról");
     k.p.kezelo.mappa_athelyezve(&k.p.app, *kesz);
     super::atvetelre_var(atvetel, true, Some(&k.gyorstar));
+    // a beillesztés eredménye nem ragad be, a régi úton kért mentés viszont az új helyre megy (#1135)
+    assert!(kapu.atvette(1), "a mentések eredménye mehet");
+    let kep = Path::new("Nyári képek").join("a.jpg");
+    let jog = kapu.iras_kezd(&k.gyoker.join(&kep), kapu.atvett());
+    assert_eq!(jog.ut(), uj.join(&kep));
+    drop(jog);
 
     kozben_porog(&mut k);
 
