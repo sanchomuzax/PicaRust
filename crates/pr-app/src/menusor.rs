@@ -113,6 +113,7 @@ pub const ELVALASZTO: Tetel = Tetel {
 /// Picasából tétel megnyitja a régi Picasa adatainak párbeszédét. A Keresés a lemezen tételek a
 /// rendszer fájlkezelőjét nyitják meg (`lemezen_megkeres_felulet`). A Fájl ▸ Fájl(ok)
 /// megnyitása szerkesztőben a kijelölt képeket a rendszer társított programjának adja (#1000).
+/// A Fájl ▸ Nyomtatás a kijelölt képek nyomtatási párbeszédét nyitja (#982).
 /// A Nézet ▸ Kis és Normál indexképek a csúszka útján 96, illetve 144 képpontra állítja a rácsot.
 /// A tesztek ehhez a forráshoz kötik a listát.
 pub const MUKODO_TETELEK: &[&str] = &[
@@ -129,6 +130,7 @@ pub const MUKODO_TETELEK: &[&str] = &[
     "menuFileExport",
     "menuFileLocate",
     "menuFileDelete",
+    "menuFilePrint",
     "menuFileEmail",
     "menuFileExit",
     "menuEditUndoPasteAllEffects",

@@ -1,0 +1,39 @@
+// Az AppWindow egymásra rajzolt modális ablakai.
+import { ModalisRetegek } from "athelyezes.slint";
+import { MentesAllapot, MentesKerdes } from "mentes_kerdes.slint";
+import { GyujtemenyAllapot, GyujtemenyParbeszed, GyujtemenyParbeszedFajta } from "gyujtemeny.slint";
+import { HatterkepAllapot, HatterkepKerdes } from "hatterkep.slint";
+import { MappaMuveletAllapot, MappaParbeszedFajta, MappaMuveletParbeszed } from "mappa_muveletek.slint";
+import { BeallitasokAllapot, BeallitasokParbeszed } from "beallitasok.slint";
+import { EffektusVagolapAllapot, EffektusVagolapInfo } from "effektus_vagolap.slint";
+import { PoszterAllapot, PoszterParbeszed } from "poszter.slint";
+import { NyomtatasAllapot, NyomtatasParbeszed } from "nyomtatas.slint";
+import { Hibasav } from "hibasav.slint";
+import { ElsoInditasReteg } from "elso_inditas.slint";
+import { ImportalasAllapot, ImportalasBezarasKerdes } from "importalas.slint";
+
+component KoraiModalisRetegek inherits Rectangle {
+    ModalisRetegek { x: 0px; y: 0px; width: root.width; height: root.height; }
+    if MentesAllapot.parbeszed != 0: MentesKerdes { x: 0px; y: 0px; width: root.width; height: root.height; }
+    if GyujtemenyAllapot.parbeszed != GyujtemenyParbeszedFajta.nincs: GyujtemenyParbeszed { x: 0px; y: 0px; width: root.width; height: root.height; }
+    if HatterkepAllapot.nyitva: HatterkepKerdes { x: 0px; y: 0px; width: root.width; height: root.height; }
+    if MappaMuveletAllapot.parbeszed != MappaParbeszedFajta.nincs: MappaMuveletParbeszed { x: 0px; y: 0px; width: root.width; height: root.height; }
+}
+
+component KesoiModalisRetegek inherits Rectangle {
+    in property <length> menu-magassag: 0px;
+    if BeallitasokAllapot.nyitva: BeallitasokParbeszed { x: 0px; y: 0px; width: root.width; height: root.height; }
+    if EffektusVagolapAllapot.nyitva: EffektusVagolapInfo { x: 0px; y: 0px; width: root.width; height: root.height; }
+    if PoszterAllapot.nyitva || PoszterAllapot.eredmeny-nyitva: PoszterParbeszed { x: 0px; y: 0px; width: root.width; height: root.height; }
+    if NyomtatasAllapot.nyitva: NyomtatasParbeszed { x: 0px; y: root.menu-magassag; width: root.width; height: root.height - root.menu-magassag; }
+    Hibasav { ablak-szelesseg: root.width; }
+    ElsoInditasReteg { x: 0px; y: 0px; width: root.width; height: root.height; }
+    if ImportalasAllapot.foablak-bezaras-kerdes || ImportalasAllapot.bezaras-elotti-kerdes: ImportalasBezarasKerdes { x: 0px; y: 0px; width: root.width; height: root.height; }
+}
+
+export component AppModalisRetegek inherits Rectangle {
+    in property <bool> korai: false;
+    in property <length> menu-magassag: 0px;
+    if root.korai: KoraiModalisRetegek { width: root.width; height: root.height; }
+    if !root.korai: KesoiModalisRetegek { width: root.width; height: root.height; menu-magassag: root.menu-magassag; }
+}

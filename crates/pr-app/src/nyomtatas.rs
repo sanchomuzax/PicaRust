@@ -5,6 +5,9 @@ use image::codecs::jpeg::JpegEncoder;
 use image::imageops::{self, FilterType};
 use image::RgbImage;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+
+static PDF_TEMP_SORSZAM: AtomicU64 = AtomicU64::new(0);
 
 /// A PicasaPy méretválasztójának első szeletben megjelenő fotóméretei.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -28,7 +31,7 @@ impl Meret {
     }
 
     /// A PicasaPy QPrinter A4 MediaBoxa és a 24 pontos nyomtatható margó.
-    fn lap(self, elemszam: usize) -> (f64, f64, f64, f64, usize, usize) {
+    fn lap(self, elemszam: usize) -> (f64, f64, f64, f64, usize, usize, bool) {
         const A4_RÖVID: f64 = 595.0;
         const A4_HOSSZ: f64 = 842.0;
         const MARGÓ: f64 = 24.0;
@@ -40,6 +43,7 @@ impl Meret {
                 A4_HOSSZ - 2.0 * MARGÓ,
                 1,
                 1,
+                true,
             );
         }
         let (w_cm, h_cm) = match self {
@@ -51,25 +55,47 @@ impl Meret {
         };
         let cell_w = w_cm / 2.54 * 72.0;
         let cell_h = h_cm / 2.54 * 72.0;
-        let portrait = racs(
-            A4_RÖVID - 2.0 * MARGÓ,
-            A4_HOSSZ - 2.0 * MARGÓ,
-            cell_w,
-            cell_h,
-        );
-        let landscape = racs(
-            A4_HOSSZ - 2.0 * MARGÓ,
-            A4_RÖVID - 2.0 * MARGÓ,
-            cell_w,
-            cell_h,
-        );
-        let (page_w, page_h, cols, rows) =
-            if landscape.0 > portrait.0 || (landscape.0 == portrait.0 && elemszam > 1) {
-                (A4_HOSSZ, A4_RÖVID, landscape.1, landscape.2)
-            } else {
-                (A4_RÖVID, A4_HOSSZ, portrait.1, portrait.2)
-            };
-        (page_w, page_h, cell_w, cell_h, cols, rows)
+        let printable_w = A4_RÖVID - 2.0 * MARGÓ;
+        let printable_h = A4_HOSSZ - 2.0 * MARGÓ;
+        let (normal_cols, normal_rows) = racs(printable_w, printable_h, cell_w, cell_h);
+        let (swapped_cols, swapped_rows) = racs(printable_w, printable_h, cell_h, cell_w);
+        let normal_capacity = normal_cols.saturating_mul(normal_rows);
+        let swapped_capacity = swapped_cols.saturating_mul(swapped_rows);
+        if normal_capacity == 0 && swapped_capacity == 0 {
+            return (
+                A4_RÖVID,
+                A4_HOSSZ,
+                printable_w,
+                printable_h,
+                1,
+                1,
+                true,
+            );
+        }
+        let swap = normal_capacity == 0
+            || (swapped_capacity > 0
+                && elemszam.div_ceil(swapped_capacity) < elemszam.div_ceil(normal_capacity));
+        if swap {
+            (
+                A4_RÖVID,
+                A4_HOSSZ,
+                cell_h,
+                cell_w,
+                swapped_cols,
+                swapped_rows,
+                false,
+            )
+        } else {
+            (
+                A4_RÖVID,
+                A4_HOSSZ,
+                cell_w,
+                cell_h,
+                normal_cols,
+                normal_rows,
+                false,
+            )
+        }
     }
 }
 
@@ -108,7 +134,18 @@ pub(crate) fn foto_render(ut: &Path) -> Result<RgbImage, String> {
 
 /// Kisméretű előnézetet ad, hogy a felület szálközi üzenete ne tartson nagy képet.
 pub(crate) fn elonezet(ut: &Path) -> Result<RgbImage, String> {
-    Ok(imageops::thumbnail(&foto_render(ut)?, 360, 240))
+    let kep = foto_render(ut)?;
+    let (szel, mag) = elonezeti_meret(kep.width(), kep.height(), 360, 240);
+    Ok(imageops::resize(&kep, szel, mag, FilterType::Lanczos3))
+}
+
+fn elonezeti_meret(szel: u32, mag: u32, max_szel: u32, max_mag: u32) -> (u32, u32) {
+    let arany = (max_szel as f64 / szel.max(1) as f64)
+        .min(max_mag as f64 / mag.max(1) as f64);
+    (
+        (szel as f64 * arany).round().max(1.0) as u32,
+        (mag as f64 * arany).round().max(1.0) as u32,
+    )
 }
 
 /// A nyomtatható lapok száma: FullPage képenként egy lap, fotóméretnél a PicasaPy-rács szerint.
@@ -116,11 +153,13 @@ pub(crate) fn lapszam(fotok: usize, peldany: usize, meret: Meret) -> usize {
     if fotok == 0 || peldany == 0 {
         return 0;
     }
-    let (page_w, page_h, cell_w, cell_h, cols, rows) = meret.lap(fotok.saturating_mul(peldany));
-    let _ = (page_w, page_h, cell_w, cell_h);
-    fotok
-        .saturating_mul(peldany)
-        .div_ceil(cols.saturating_mul(rows).max(1))
+    let darab = fotok.saturating_mul(peldany);
+    let (_, _, _, _, cols, rows, teljes_oldal) = meret.lap(darab);
+    if teljes_oldal {
+        darab
+    } else {
+        darab.div_ceil(cols.saturating_mul(rows))
+    }
 }
 
 /// Előnézeti lapot rajzol a háttérszálon, a fizikai méret és a másolatszám szerint.
@@ -207,19 +246,69 @@ pub(crate) fn pdf_iras(
     if fotok.is_empty() {
         return Err("Nincs nyomtatható kép.".to_owned());
     }
-    let kepek = fotok
-        .iter()
-        .map(|ut| foto_render(ut))
-        .collect::<Result<Vec<_>, _>>()?;
+    let mut kepek = Vec::new();
+    let mut kihagyott = Vec::new();
+    for ut in fotok {
+        match foto_render(ut) {
+            Ok(kep) => kepek.push(kep),
+            Err(hiba) => kihagyott.push(format!("{} ({hiba})", ut.display())),
+        }
+    }
+    if kepek.is_empty() {
+        return Err(format!(
+            "Nincs nyomtatható kép. Kihagyva: {}",
+            kihagyott.join(", ")
+        ));
+    }
     let lapok = lapok(kepek.len(), peldany, meret);
     let bajtok = pdf_bajtok(&kepek, &lapok, illesztes)?;
-    std::fs::write(cel, bajtok).map_err(|hiba| hiba.to_string())
+    let ideiglenes = ideiglenes_pdf(cel)?;
+    let iras = (|| {
+        std::fs::write(&ideiglenes, bajtok).map_err(|hiba| hiba.to_string())?;
+        #[cfg(windows)]
+        if cel.exists() {
+            std::fs::remove_file(cel).map_err(|hiba| hiba.to_string())?;
+        }
+        std::fs::rename(&ideiglenes, cel).map_err(|hiba| hiba.to_string())
+    })();
+    if iras.is_err() {
+        let _ = std::fs::remove_file(&ideiglenes);
+    }
+    iras?;
+    if kihagyott.is_empty() {
+        Ok(())
+    } else {
+        Err(format!(
+            "A PDF elkészült. Kihagyott fájlok: {}",
+            kihagyott.join(", ")
+        ))
+    }
 }
 
-fn racs(page_w: f64, page_h: f64, cell_w: f64, cell_h: f64) -> (usize, usize, usize) {
-    let oszlop = (page_w / cell_w).floor().max(1.0) as usize;
-    let sor = (page_h / cell_h).floor().max(1.0) as usize;
-    (oszlop.saturating_mul(sor), oszlop, sor)
+fn ideiglenes_pdf(cel: &Path) -> Result<PathBuf, String> {
+    let szulo = cel
+        .parent()
+        .filter(|ut| !ut.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let nev = cel
+        .file_name()
+        .ok_or_else(|| "A PDF célfájlneve érvénytelen.".to_owned())?
+        .to_string_lossy();
+    let sorszam = PDF_TEMP_SORSZAM.fetch_add(1, Ordering::Relaxed);
+    Ok(szulo.join(format!(
+        ".{nev}.{}.{}.tmp",
+        std::process::id(),
+        sorszam
+    )))
+}
+
+fn racs(page_w: f64, page_h: f64, cell_w: f64, cell_h: f64) -> (usize, usize) {
+    if cell_w <= 0.0 || cell_h <= 0.0 {
+        return (0, 0);
+    }
+    let oszlop = (page_w / cell_w + 0.001).floor().max(0.0) as usize;
+    let sor = (page_h / cell_h + 0.001).floor().max(0.0) as usize;
+    (oszlop, sor)
 }
 
 fn lapok(foto_db: usize, peldany: usize, meret: Meret) -> Vec<Lap> {
@@ -229,30 +318,97 @@ fn lapok(foto_db: usize, peldany: usize, meret: Meret) -> Vec<Lap> {
     let items = (0..foto_db)
         .flat_map(|kep| std::iter::repeat_n(kep, peldany))
         .collect::<Vec<_>>();
-    let (szel, mag, cella_szel, cella_mag, oszlop, sor) = meret.lap(items.len());
-    let kapacitas = oszlop.saturating_mul(sor).max(1);
+    let (szel, mag, cella_szel, cella_mag, oszlop, sor, teljes_oldal) = meret.lap(items.len());
+    let kapacitas = if teljes_oldal {
+        1
+    } else {
+        oszlop.saturating_mul(sor)
+    };
     items
         .chunks(kapacitas)
         .map(|csoport| {
-            let sorok = csoport.len().div_ceil(oszlop);
-            let racs_szel = cella_szel * oszlop as f64;
-            let racs_mag = cella_mag * sorok as f64;
-            let kezdo_x = (szel - racs_szel) / 2.0;
-            let kezdo_y = (mag - racs_mag) / 2.0;
-            let helyek = csoport
-                .iter()
-                .enumerate()
-                .map(|(index, kep)| Hely {
-                    kep: *kep,
-                    x: kezdo_x + (index % oszlop) as f64 * cella_szel,
-                    y: mag - kezdo_y - ((index / oszlop + 1) as f64 * cella_mag),
-                    szel: cella_szel,
-                    mag: cella_mag,
-                })
-                .collect();
+            let helyek = if teljes_oldal {
+                csoport
+                    .iter()
+                    .map(|kep| Hely {
+                        kep: *kep,
+                        x: 24.0,
+                        y: 24.0,
+                        szel: szel - 48.0,
+                        mag: mag - 48.0,
+                    })
+                    .collect()
+            } else {
+                racs_helyek(csoport, szel, mag, cella_szel, cella_mag, oszlop)
+            };
             Lap { szel, mag, helyek }
         })
         .collect()
+}
+
+fn racs_helyek(
+    csoport: &[usize],
+    lap_szel: f64,
+    lap_mag: f64,
+    cella_szel: f64,
+    cella_mag: f64,
+    oszlop: usize,
+) -> Vec<Hely> {
+    const MARGÓ: f64 = 24.0;
+    const KÜSZÖB: f64 = 0.2;
+    const KICSINYÍTÉS: f64 = 0.975;
+    let nyomtathato_szel = lap_szel - 2.0 * MARGÓ;
+    let nyomtathato_mag = lap_mag - 2.0 * MARGÓ;
+    let sorok = csoport.len().div_ceil(oszlop);
+    let oszlopok = oszlop.min(csoport.len());
+    let (xek, hasznalt_szel) = egyenletes_helyek(
+        oszlopok,
+        nyomtathato_szel,
+        cella_szel,
+        KÜSZÖB,
+        KICSINYÍTÉS,
+    );
+    let (yek, hasznalt_mag) = egyenletes_helyek(
+        sorok,
+        nyomtathato_mag,
+        cella_mag,
+        KÜSZÖB,
+        KICSINYÍTÉS,
+    );
+    csoport
+        .iter()
+        .enumerate()
+        .map(|(index, kep)| {
+            let oszlop_index = index % oszlop;
+            let sor_index = index / oszlop;
+            Hely {
+                kep: *kep,
+                x: MARGÓ + xek[oszlop_index],
+                y: lap_mag - MARGÓ - yek[sor_index] - hasznalt_mag,
+                szel: hasznalt_szel,
+                mag: hasznalt_mag,
+            }
+        })
+        .collect()
+}
+
+fn egyenletes_helyek(
+    darab: usize,
+    terulet: f64,
+    mut cellameret: f64,
+    kuszob: f64,
+    kicsinyites: f64,
+) -> (Vec<f64>, f64) {
+    let mut koz = (terulet - darab as f64 * cellameret) / (darab as f64 + 1.0);
+    if koz < cellameret * kuszob {
+        cellameret *= kicsinyites;
+        koz = (terulet - darab as f64 * cellameret) / (darab as f64 + 1.0);
+    }
+    koz = koz.max(0.0);
+    let helyek = (0..darab)
+        .map(|index| koz * (index + 1) as f64 + cellameret * index as f64)
+        .collect();
+    (helyek, cellameret)
 }
 
 fn pdf_bajtok(kepek: &[RgbImage], lapok: &[Lap], illesztes: Illesztes) -> Result<Vec<u8>, String> {
@@ -297,7 +453,7 @@ fn pdf_bajtok(kepek: &[RgbImage], lapok: &[Lap], illesztes: Illesztes) -> Result
             let y = hely.y + (hely.mag - draw_h) / 2.0;
             content_rect(&mut tartalom, hely);
             tartalom.push_str(&format!(
-                "q {x:.3} {y:.3} {draw_w:.3} {draw_h:.3} cm /I{index} Do Q\nQ\n"
+                "q {draw_w:.3} 0 0 {draw_h:.3} {x:.3} {y:.3} cm /I{index} Do Q\nQ\n"
             ));
         }
         let tartalom_id = objektumok.len() + 1;

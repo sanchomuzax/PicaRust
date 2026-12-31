@@ -1,6 +1,6 @@
 // A főablak: 29 px-es menüsor, 35 px-es eszköztár, majd a keretezett rácsvászon vagy a néző.
 import {
-    RejtettJelszoAllapot, RejtettJelszoReteg,
+    RejtettJelszoAllapot, RejtettJelszoReteg, KeptalcaAllapot,
     Racs, Cella, Sor, Keresosav, KeresesiOpciok, KeresoAllapot,
     MenuSor, MenuAllapot, MenuTetel, MenuPanel, MenuCim,
     AlbumElem, MappaElem, NezetMenuAllapot, Oldalsav, NezetMenu,
@@ -9,20 +9,21 @@ import {
     PicasaAtvetelDialog, PicasaMappaAjanlat, TarsitasAllapot, ProjektAllapot, ExportaltMappa,
     AthelyezesAllapot, AthelyezesLap, UjMappaAllapot, NaptarNap, IdobelyegAllapot,
     ModalisRetegek, DiavetitesAllapot, DiavetitesReteg,
-    ElsoInditasAllapot, ElsoInditasReteg, Hibasav, HibasavAllapot, MentesiCella,
+    ElsoInditasAllapot, HibasavAllapot, MentesiCella,
     Eszkoztipp, EszkoztippAllapot, NezoSugoAllapot, BeallitasokAllapot, BeallitasokParbeszed, PoszterAllapot, PoszterParbeszed,
     NezoSzerkeszto, SzerkesztoAllapot, NezoFilmszalagCella, EffektAllapot, EffektCsempeAdat,
     EffektParamAdat, FinomAllapot, RetouchAllapot, EgyeniAranyTetel, VagasAllapot, FigyelmeztetoAllapot,
+    MentesAllapot, KulonTorlesKerdes, KulonTorlesAllapot, MappaMuveletAllapot, MappaParbeszedFajta,
+    GyujtemenyAllapot, GyujtemenyParbeszedFajta, GyorsNezoAllapot, NagyitasMuveletek,
+    NezoNagyitasAllapot, AppAllapotSav,
     VagasJavaslat, VorosszemAllapot, ImportalasAllapot, ImportElonezetElem, ImportEszkoztarGomb, ImportalasPanel, ImportalasBezarasKerdes, KepalairasAllapot,
     DuplikatumAllapot, DuplikatumParbeszed, DuplikatumCsoport, DuplikatumKep, SzovegAllapot, SzovegBlokkAdat, SzovegRenderEredmeny, SzovegCsempe, NyomtatasAllapot, NyomtatasParbeszed,
-    TulajdonsagAllapot, TulajdonsagFiok, TulajdonsagSor, HatterkepKerdes, HatterkepAllapot, HuzasAllapot, HuzasReteg, TeljesRajzAllapot, TeljesRajzReteg, EffektusVagolapAllapot, EffektusVagolapInfo, KetkepAllapot, CsoportosSzerkesztesAllapot, CsoportosSzerkesztesPanel, TomoritAllapot, TomoritParbeszed,
+    TulajdonsagAllapot, TulajdonsagFiok, TulajdonsagSor, HatterkepKerdes, HatterkepAllapot, HuzasAllapot, HuzasReteg, TeljesRajzAllapot, TeljesRajzReteg, EffektusVagolapAllapot, KetkepAllapot, CsoportosSzerkesztesAllapot, CsoportosSzerkesztesPanel, TomoritAllapot, TomoritParbeszed,
 } from "app_osszevont.slint";
 import { Nezetvalto } from "nezetvalto.slint";
 import { BeallitasokSugoSzoveg } from "beallitasok_sugo.slint";
+import { AppModalisRetegek } from "app_modalis_retegek.slint";
 import { HisztogramAllapot, KameraInfoSor } from "hisztogram.slint";
-import { AppAllapotSav } from "app_allapot_sav.slint"; import { KeptalcaAllapot } from "talca.slint";
-import { MentesKerdes, MentesAllapot } from "mentes_kerdes.slint";
-import { KulonTorlesKerdes, KulonTorlesAllapot } from "torles_kulon_kerdes.slint"; import { MappaMuveletAllapot, MappaParbeszedFajta, MappaMuveletParbeszed } from "mappa_muveletek.slint"; import { GyujtemenyParbeszed, GyujtemenyAllapot, GyujtemenyParbeszedFajta } from "gyujtemeny.slint"; import { GyorsNezoAllapot } from "nezo_gyorsnezo.slint"; import { NagyitasMuveletek, NezoNagyitasAllapot } from "nezo_nagyitas.slint";
 // A PicasaPy Open Sans betűje (SIL OFL 1.1, licenc a fonts mappában) a programba ágyazva.
 import "fonts/OpenSans-Regular.ttf";
 import "fonts/OpenSans-Bold.ttf";
@@ -720,9 +721,7 @@ export component AppWindow inherits Window {
             height: root.height;
         }
 
-        // a Társítás és az áthelyezés modális ablakai legfelül (#332, #548)
-        ModalisRetegek { x: 0px; y: 0px; width: root.width; height: root.height; }
-        if MentesAllapot.parbeszed != 0: MentesKerdes { x: 0px; y: 0px; width: root.width; height: root.height; }  if GyujtemenyAllapot.parbeszed != GyujtemenyParbeszedFajta.nincs: GyujtemenyParbeszed { x: 0px; y: 0px; width: root.width; height: root.height; } if HatterkepAllapot.nyitva: HatterkepKerdes { x: 0px; y: 0px; width: root.width; height: root.height; }  if MappaMuveletAllapot.parbeszed != MappaParbeszedFajta.nincs: MappaMuveletParbeszed { x: 0px; y: 0px; width: root.width; height: root.height; }
+        AppModalisRetegek { korai: true; width: root.width; height: root.height; }
 
         picasa-dialog := PicasaAtvetelDialog {
             visible: root.picasa-dialog-open;
@@ -753,15 +752,7 @@ export component AppWindow inherits Window {
             mappa-kijeloles-valtozott(index) => { root.picasa-mappa-kijeloles-valtozott(index); }
         }
 
-        // csak nyitva létezik, a hibasáv és a kilépési kérdés alatt (#874)
-        if BeallitasokAllapot.nyitva: BeallitasokParbeszed { x: 0px; y: 0px; width: root.width; height: root.height; }
-        if EffektusVagolapAllapot.nyitva: EffektusVagolapInfo { x: 0px; y: 0px; width: root.width; height: root.height; } if PoszterAllapot.nyitva || PoszterAllapot.eredmeny-nyitva: PoszterParbeszed { x: 0px; y: 0px; width: root.width; height: root.height; } if NyomtatasAllapot.nyitva: NyomtatasParbeszed { x: 0px; y: MenuAllapot.magassag; width: root.width; height: root.height - MenuAllapot.magassag; }
-        // a hibasáv az összes ablak fölött látszik (#414, PicasaPy `MainErrorBanner.qml`)
-        Hibasav { ablak-szelesseg: root.width; }
-
-        // az első indítás párbeszéde mindennél feljebb (#410)
-        ElsoInditasReteg { x: 0px; y: 0px; width: root.width; height: root.height; }
-        if ImportalasAllapot.foablak-bezaras-kerdes || ImportalasAllapot.bezaras-elotti-kerdes: ImportalasBezarasKerdes { x: 0px; y: 0px; width: root.width; height: root.height; }
+        AppModalisRetegek { korai: false; menu-magassag: MenuAllapot.magassag; width: root.width; height: root.height; }
     }
 
     mappakezelo-ablak := Mappakezelo {
