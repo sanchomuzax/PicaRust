@@ -10,7 +10,8 @@ pub(super) fn cel(azonosito: &str) -> Option<Cel> {
         "menuFileLocate" | "viewerMenuLocate" | "viewerMenuLocateFile" => Cel::Kepek,
         "contextMenuLocate" | "contextMenuLocateFile" => Cel::HelyiKepek,
         "contextMenuOpenFile" => Cel::HelyiMegnyitas,
-        "viewerMenuOpenFile" | "menuFileOpenInEditor" => Cel::Megnyitas,
+        "menuFileOpenInEditor" => Cel::Megnyitas,
+        "viewerMenuOpenFile" => Cel::NezoMegnyitas,
         "contextMenuLocateOriginal" | "viewerMenuLocateOriginal" => Cel::Eredeti,
         "contextMenuLocateInPicasa" => Cel::Picasaban,
         "menuFolderLocate" => Cel::Mappa,
@@ -22,7 +23,9 @@ pub(super) fn cel(azonosito: &str) -> Option<Cel> {
 /// A célonkénti engedély a PicasaPy QML szabályai szerint.
 pub(super) fn engedelyezett(cel: Cel, allapot: &ProgramAllapot) -> bool {
     match cel {
-        Cel::Kepek | Cel::Megnyitas => allapot.nezo_nyitva || allapot.van_kijeloles,
+        Cel::Kepek | Cel::Megnyitas | Cel::NezoMegnyitas => {
+            allapot.nezo_nyitva || allapot.van_kijeloles
+        }
         // a jobb kattintás kijelölése a következő ütemben érvényesül, ezért nem feltétel
         Cel::HelyiKepek | Cel::HelyiMappa | Cel::HelyiMegnyitas => !allapot.nezo_nyitva,
         Cel::Eredeti => true,

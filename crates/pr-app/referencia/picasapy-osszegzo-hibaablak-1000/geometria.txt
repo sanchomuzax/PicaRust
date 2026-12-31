@@ -1,0 +1,2 @@
+osszegzo-hiba.png 304,264,392x112
+szoveg 'A rendszer alapértelmezett alkalmazása nem tudta megnyitni a kijelölt fájlok 2/3 részét.'

@@ -268,8 +268,11 @@ pub(super) fn albumfrissites_kuldese(
         let olvasatlan = forras.indulo_olvasatlan().clone();
         ki.send(Eredmeny::OlvasatlanMappak(olvasatlan)).ok()?;
     }
-    let sorok = index_frissult.then(|| forras.mappa_rendezesi_sorok());
-    if let Some(sorok) = sorok.flatten() {
+    // a frissítés közben lekérdezett mappasorok mennek tovább, újabb teljes lekérdezés nélkül
+    if let Some(sorok) = index_frissult
+        .then(|| forras.utolso_mappa_sorok())
+        .flatten()
+    {
         ki.send(Eredmeny::MappaDatumok(sorok)).ok()?;
     }
     let eredmeny = if index_frissult {
