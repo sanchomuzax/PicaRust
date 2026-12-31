@@ -301,9 +301,15 @@ fn a_menu_bezar_ha_minden_gomb_kifer() -> Result<(), String> {
 }
 
 #[test]
-fn a_kimeneti_gombok_kijelolessel_is_tiltottak_maradnak() -> Result<(), String> {
+fn a_tobbi_kimeneti_gomb_kijelolessel_is_tiltott_marad() -> Result<(), String> {
     let mut proba = Proba::uj(MAGAS)?;
-    let sav = |kep: &RgbImage| imageops::crop_imm(kep, 576, 633, 624, 42).to_image();
+    // a Nyomtatás és a Megosztástól jobbra álló gombok; az E-mail (634, #983) kijelölésre él
+    let sav = |kep: &RgbImage| {
+        [
+            imageops::crop_imm(kep, 576, 633, 57, 42).to_image(),
+            imageops::crop_imm(kep, 688, 633, 512, 42).to_image(),
+        ]
+    };
     let elotte = sav(&rajz(&proba, 1200)?);
     // a rács-segéd 1000 px széles ablakban kattint
     let _ = rajz(&proba, 1000)?;

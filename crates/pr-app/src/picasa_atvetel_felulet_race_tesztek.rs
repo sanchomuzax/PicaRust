@@ -375,7 +375,11 @@ fn a_felderites_koveti_a_konyvtari_szimbolikus_linket() -> Result<(), String> {
 #[test]
 fn a_windows_mappavalaszto_parancs_betolti_a_winforms_tipust() {
     let parancs = windows_mappavalaszto_parancs("Válassza ki a Picasa2-adatmappát");
-    assert!(parancs.starts_with("Add-Type -AssemblyName System.Windows.Forms;"));
+    // a mai mappaválasztó nyílik, a régi, fás ablak csak a hibája után (#1206)
+    assert!(
+        parancs.find("::Valassz(") < parancs.find("Add-Type -AssemblyName System.Windows.Forms;")
+    );
+    assert!(parancs.contains("UTF8Encoding"), "az ékezetes út elveszne");
     assert!(parancs.contains("FolderBrowserDialog"));
     assert!(parancs.contains("Válassza ki a Picasa2-adatmappát"));
 }
@@ -385,6 +389,10 @@ fn a_windows_mappavalaszto_parancs_betolti_a_winforms_tipust() {
 #[test]
 fn a_windows_mappavalaszto_a_kornyezeti_valtozoban_kapott_mappabol_indul() {
     let parancs = windows_mappavalaszto_parancs("Célmappa kiválasztása…");
+    assert!(
+        parancs.contains("kiválasztása…', $env:PICARUST_KIINDULO)"),
+        "{parancs}"
+    );
     let beallitas = "if($env:PICARUST_KIINDULO){$d.SelectedPath=$env:PICARUST_KIINDULO};";
     let helye = parancs.find(beallitas);
     assert!(helye.is_some(), "{parancs}");

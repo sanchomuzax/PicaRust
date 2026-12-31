@@ -34,7 +34,7 @@ impl Kezelo {
                 self.oldalsav_kezelo
                     .borrow_mut()
                     .hozzaad_mappak(app, &mappak);
-                self.mappakat_racsba_vesz(app, mappak);
+                self.mappakat_racsba_vesz(app, mappak, false);
                 self.mappakezelo_gorgetes_frissites(app);
             }
         }

@@ -3,10 +3,26 @@ import { ListView, Spinner } from "std-widgets.slint";
 import { MenuAllapot } from "menusor.slint";
 import { HelyiMenuReteg } from "helyimenu.slint";
 import { SzovegMenuAllapot, SzovegMenuFogo } from "szovegmenu.slint";
+import { Gomb } from "parbeszed-elemek.slint";
 
 export struct PicasaMappaAjanlat {
     utvonal: string,
     kijelolve: bool,
+}
+
+// Az adatablak egy szövegsora: 12 képpontos betű, 17 képpontos sor (#1206, a PicasaPy saját
+// betűkészletével mérve). A sorok 8 képpontos közzel követik egymást. A középre igazítás és a
+// 0,4 képpontos többlet a Qt kerekítését pótolja: a Slint a betűk helyét lefelé vágja (#610).
+component AdatSor inherits Text {
+    in property <length> hely: 592px;
+    x: 14px;
+    width: min(self.preferred-width + 0.4px, self.hely);
+    horizontal-alignment: center;
+    height: 17px;
+    font-size: 12px;
+    color: #1c1b19;
+    vertical-alignment: center;
+    overflow: elide;
 }
 
 component AtvetelGomb inherits Rectangle {
@@ -52,9 +68,13 @@ export component PicasaAtvetelDialog inherits Rectangle {
     in property <string> adat-cimsor;
     in property <string> adat-cim;
     in property <string> adat-eredmeny;
+    // hány kép adata jött át (#1206)
+    in property <string> adat-kepek;
     in property <string> adat-video-datumok;
     in property <string> adat-video-hibak;
     in property <string> adat-kihagyott;
+    // az átvett figyelt mappák sora (#1206)
+    in property <string> adat-mappak;
     in property <bool> adat-eredmeny-latszik;
     in property <bool> adat-futasban;
     in property <string> adat-bezaras-felirat;
@@ -76,9 +96,18 @@ export component PicasaAtvetelDialog inherits Rectangle {
     out property <length> adat-tallozas-gomb-y: dialog-panel.y + adat-tallozas-gomb.y + adat-tallozas-gomb.height / 2;
     out property <length> adat-bezaras-gomb-x: dialog-panel.x + adat-bezaras-gomb.x + adat-bezaras-gomb.width / 2;
     out property <length> adat-bezaras-gomb-y: dialog-panel.y + adat-bezaras-gomb.y + adat-bezaras-gomb.height / 2;
-    out property <length> adat-kihagyott-y: 145px
-        + (root.adat-video-datumok != "" ? 26px : 0px)
-        + (root.adat-video-hibak != "" ? 31px : 0px);
+    // a címsor két sorba törik, ha nem fér ki; alatta 8 képponttal jön a mező sora
+    private property <int> cimsor-sorok: max(1, ceil(cimsor-mero.preferred-width / (dialog-panel.width - 34px)));
+    private property <length> mezo-y: 14px + root.cimsor-sorok * 17px + 8px;
+    private property <length> eredmeny-y: root.mezo-y + 33px;
+    private property <length> video-y: root.eredmeny-y + (root.adat-eredmeny-latszik ? 25px : 0px);
+    private property <length> video-hiba-y: root.video-y + (root.adat-video-datumok != "" ? 25px : 0px);
+    out property <length> adat-kihagyott-y: root.kihagyott-y;
+    private property <length> kihagyott-y: root.video-hiba-y + (root.adat-video-hibak != "" ? 25px : 0px);
+    private property <length> mappak-y: root.kihagyott-y + (root.adat-kihagyott != "" ? 25px : 0px);
+    // a képszám sora a meglévő eredménysorok alatt áll (#1206)
+    out property <length> adat-kepek-y: root.kepek-y;
+    private property <length> kepek-y: root.mappak-y + (root.adat-mappak != "" ? 25px : 0px);
     private property <int> mezo-id: 1;
     private property <bool> visszavonhato: false;
     private property <string> utolso-forras: "";
@@ -263,42 +292,47 @@ export component PicasaAtvetelDialog inherits Rectangle {
 
         if root.mod != "ajanlat" && root.adat-futasban: Spinner {
             x: (parent.width - self.width) / 2;
-            y: 190px;
+            y: root.eredmeny-y;
+            width: 40px;
+            height: 40px;
             indeterminate: true;
         }
 
+        // a törés nélküli szélesség dönti el, hány sor a címsor
+        cimsor-mero := Text {
+            visible: false;
+            text: adat-cimsor-szoveg.text;
+            font-size: 12px;
+        }
         adat-cimsor-szoveg := Text {
             visible: root.mod != "ajanlat";
             x: 14px;
             y: 15px;
             width: parent.width - 28px;
-            height: 44px;
+            height: root.cimsor-sorok * 17px;
             text: root.visszajelzes != "" ? root.visszajelzes : root.adat-cimsor;
-            font-size: 16px;
-            color: #303030;
+            font-size: 12px;
+            color: #1c1b19;
             wrap: word-wrap;
-            vertical-alignment: center;
         }
 
-        if root.mod != "ajanlat": Text {
-            x: 14px;
-            y: 67px;
-            width: 145px;
-            height: 30px;
+        if root.mod != "ajanlat": AdatSor {
+            y: root.mezo-y + 5px;
+            hely: 145px;
             text: "Picasa2-adatmappa";
-            font-size: 16px;
-            color: #303030;
-            vertical-alignment: center;
         }
 
         if root.mod != "ajanlat": Rectangle {
             x: 167px;
-            y: 66px;
+            y: root.mezo-y;
             width: parent.width - 269px;
-            height: 30px;
+            height: 25px;
             border-width: 1px;
-            border-color: #aaaaaa;
+            border-radius: 2px;
+            border-color: #ababab;
             background: #ffffff;
+            // a hosszú út nem lóghat ki a mezőből
+            clip: true;
             // a jobb gombos szövegmenü (#516) a mező egész belsejét fogja; a bal kattintás és a gépelés
             // a mezőé marad
             SzovegMenuFogo {
@@ -314,15 +348,16 @@ export component PicasaAtvetelDialog inherits Rectangle {
                 fokusz-kerve => { forras-mezo.focus(); }
             }
             forras-mezo := TextInput {
-                x: 5px;
+                // a beférőnél hosszabb útnak a vége látszik: az adatbázismappa neve ott áll
+                x: 4px + min(0px, parent.width - 10px - self.preferred-width);
                 y: 2px;
-                width: parent.width - 10px;
-                height: parent.height - 2px;
+                width: max(parent.width - 8px, self.preferred-width + 2px);
+                height: parent.height - 1px;
                 text <=> root.forras;
                 single-line: true;
                 vertical-alignment: center;
-                font-size: 16px;
-                color: #202020;
+                font-size: 12px;
+                color: #000000;
                 edited => {
                     root.utolso-forras = self.text;
                     root.visszavonhato = SzovegMenuAllapot.mezo-szerkesztve(
@@ -367,75 +402,62 @@ export component PicasaAtvetelDialog inherits Rectangle {
                 }
             }
             if root.forras == "": Text {
-                x: 5px;
+                x: 4px;
                 y: 2px;
-                width: parent.width - 10px;
-                height: parent.height - 2px;
+                width: parent.width - 8px;
+                height: parent.height - 1px;
                 text: "Válasszon ki vagy írjon be egy Picasa2-mappát";
-                font-size: 16px;
+                font-size: 12px;
                 color: #888888;
                 vertical-alignment: center;
                 overflow: elide;
             }
         }
 
-        adat-tallozas-gomb := AtvetelGomb {
+        adat-tallozas-gomb := Gomb {
             visible: root.mod != "ajanlat";
             x: parent.width - 94px;
-            y: 66px;
+            y: root.mezo-y;
             felirat: "Tallózás…";
-            elso: false;
-            keret-szin: #ababab;
-            felirat-eltolas: 1px;
-            width: 80px;
-            kattintas => { root.tallozas(); }
+            szelesseg: 80px;
+            szoveg-lejjebb: 1px;
+            kattintva => { root.tallozas(); }
         }
 
-        if root.mod != "ajanlat" && root.adat-eredmeny-latszik: Text {
-            x: 14px;
-            y: 114px;
-            width: parent.width - 28px;
-            height: 28px;
+        if root.mod != "ajanlat" && root.adat-eredmeny-latszik: AdatSor {
+            y: root.eredmeny-y + 1px;
+            hely: parent.width - 28px;
             text: root.adat-eredmeny;
-            font-size: 16px;
-            color: #303030;
-            wrap: word-wrap;
-            vertical-alignment: center;
         }
 
-        if root.mod != "ajanlat" && root.adat-video-datumok != "": Text {
-            x: 14px;
-            y: 145px;
-            width: parent.width - 28px;
-            height: 24px;
+        if root.mod != "ajanlat" && root.adat-video-datumok != "": AdatSor {
+            y: root.video-y + 1px;
+            hely: parent.width - 28px;
             text: root.adat-video-datumok;
-            font-size: 16px;
-            color: #303030;
-            vertical-alignment: center;
         }
 
-        if root.mod != "ajanlat" && root.adat-video-hibak != "": Text {
-            x: 14px;
-            y: root.adat-video-datumok != "" ? 171px : 145px;
-            width: parent.width - 28px;
-            height: 28px;
+        if root.mod != "ajanlat" && root.adat-video-hibak != "": AdatSor {
+            y: root.video-hiba-y + 1px;
+            hely: parent.width - 28px;
             text: root.adat-video-hibak;
-            font-size: 16px;
-            color: #303030;
-            wrap: word-wrap;
-            vertical-alignment: center;
         }
 
-        if root.mod != "ajanlat" && root.adat-kihagyott != "": Text {
-            x: 14px;
-            y: root.adat-kihagyott-y;
-            width: parent.width - 28px;
-            height: 28px;
+        if root.mod != "ajanlat" && root.adat-kihagyott != "": AdatSor {
+            y: root.kihagyott-y + 1px;
+            hely: parent.width - 28px;
             text: root.adat-kihagyott;
-            font-size: 16px;
-            color: #303030;
-            wrap: word-wrap;
-            vertical-alignment: center;
+        }
+
+        if root.mod != "ajanlat" && root.adat-mappak != "": AdatSor {
+            y: root.mappak-y + 1px;
+            hely: parent.width - 28px;
+            text: root.adat-mappak;
+        }
+
+        if root.mod != "ajanlat" && root.adat-eredmeny-latszik && root.adat-kepek != "": AdatSor {
+            y: root.kepek-y + 1px;
+            hely: parent.width - 28px;
+            text: root.adat-kepek;
         }
 
         kezi-tallozas-gomb := AtvetelGomb {
@@ -475,30 +497,26 @@ export component PicasaAtvetelDialog inherits Rectangle {
             kattintas => { root.atvetel(); }
         }
 
-        adat-bezaras-gomb := AtvetelGomb {
+        adat-bezaras-gomb := Gomb {
             visible: root.mod != "ajanlat";
             x: parent.width - 94px;
-            y: parent.height - 44px;
+            y: parent.height - 39px;
             felirat: root.adat-bezaras-felirat;
-            elso: false;
-            keret-szin: #ababab;
-            felirat-eltolas: 1px;
-            width: 80px;
+            szelesseg: 80px;
+            szoveg-lejjebb: 1px;
             engedelyezett: !root.adat-futasban;
-            kattintas => { root.bezaras(); }
+            kattintva => { root.bezaras(); }
         }
 
-        adat-import-gomb := AtvetelGomb {
+        adat-import-gomb := Gomb {
             visible: root.mod != "ajanlat";
-            x: parent.width - 188px;
-            y: parent.height - 44px;
+            x: parent.width - 179px;
+            y: parent.height - 39px;
             felirat: "Importálás";
-            elso: false;
-            keret-szin: #ababab;
-            felirat-eltolas: 1px;
-            width: 89px;
+            szelesseg: 80px;
+            szoveg-lejjebb: 1px;
             engedelyezett: !root.adat-futasban;
-            kattintas => { root.inditas(root.forras); }
+            kattintva => { root.inditas(root.forras); }
         }
     }
 

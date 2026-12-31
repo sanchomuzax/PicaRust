@@ -1,6 +1,7 @@
 //! A képtáron kívüli, mentett figyelt mappák induló olvasása és figyelése.
 
 use super::egyszeri::{mar_beolvasott, maradek, FigyeloEmlek};
+use super::gyoker_kovetes;
 use super::*;
 use crate::athelyezes::mappa::figyelo_atirasa;
 use pr_scan::scanlist::ScanList;
@@ -100,8 +101,9 @@ pub(crate) fn befoglalo_gyokerek(
     gyokerek
 }
 
-/// A láthatósági szabály befoglaló és kizárt bejegyzései feloldva, a sírkövekkel együtt: a sírkő
-/// alatti figyelt mappa sem látszik, amíg újra fel nem veszik (#1083). Háttérszálon hívandó.
+/// A láthatósági szabály befoglaló és kizárt bejegyzései feloldva, a sírkövekkel együtt. A
+/// listákon külön szereplő mappa a régi sírkövek ellenére látszik (#1205), a többi a sírkővel
+/// együtt rejtett marad (#1083). Háttérszálon hívandó.
 pub(crate) fn lathatosagi_listak(
     gyoker: &Path,
     figyelt: &[String],
@@ -109,14 +111,98 @@ pub(crate) fn lathatosagi_listak(
     sirkovek: &[String],
 ) -> (Vec<String>, Vec<String>) {
     let mut befoglalo = befoglalo_gyokerek(gyoker, figyelt, scanlista);
-    befoglalo.retain(|ut| !sirko_alatt(Path::new(ut), sirkovek));
+    let (sirkovek, kizarasok) = sirkovek_szetvalogatasa(sirkovek, figyelt, scanlista);
+    befoglalo.retain(|ut| !sirko_alatt(Path::new(ut), &sirkovek));
     let mut kizart = feloldott_kizarasok(&scanlista.excluded);
-    for ut in feloldott_kizarasok(sirkovek) {
+    for ut in feloldott_kizarasok(&[sirkovek, kizarasok].concat()) {
         if !kizart.contains(&ut) {
             kizart.push(ut);
         }
     }
     (befoglalo, kizart)
+}
+
+/// A sírkövek hatása a mentett listák mellett (#1205). A 0.141-ig az újra felvett mappa sírköve
+/// megmaradt, és semmi nem olvasta: frissítés után az ilyen sírkő élő mappákat rejtene el.
+/// - Ha maga a mappa a listán áll, a sírköve elavult, kimarad.
+/// - Ha csak egy almappája áll ott, a sírkő közönséges kizárás: az almappa látszik, a többi nem.
+/// - Különben az egész részfát rejti.
+///
+/// A visszatérés a rejtő sírkövek és a közönséges kizárások. Háttérszálon hívandó.
+pub(crate) fn sirkovek_szetvalogatasa(
+    sirkovek: &[String],
+    figyelt: &[String],
+    scanlista: &ScanList,
+) -> (Vec<String>, Vec<String>) {
+    if sirkovek.is_empty() {
+        return (Vec::new(), Vec::new());
+    }
+    let listan: Vec<PathBuf> = figyelt
+        .iter()
+        .chain(&scanlista.included)
+        .chain(&scanlista.scanned)
+        .filter(|ut| !ut.is_empty())
+        .map(|ut| feloldott_utvonal(Path::new(ut)))
+        .collect();
+    let (mut rejto, mut kizaras) = (Vec::new(), Vec::new());
+    for sirko in sirkovek {
+        let ut = feloldott_utvonal(Path::new(sirko));
+        if listan.contains(&ut) {
+            continue;
+        }
+        if listan.iter().any(|elem| elem.starts_with(&ut)) {
+            kizaras.push(sirko.clone());
+        } else {
+            rejto.push(sirko.clone());
+        }
+    }
+    (rejto, kizaras)
+}
+
+/// A lemezen álló sírkövek szétválogatva a lemezen álló listák szerint. Figyelt lista híján a
+/// tartalék gyökér nem számít felvettnek.
+fn szetvalogatott_sirkovek(gyorstar: &Path) -> (Vec<String>, Vec<String>) {
+    sirkovek_szetvalogatasa(
+        &sirkovek(gyorstar),
+        &beallitas_tar::figyelt_gyokerek_beolvas(gyorstar, Path::new("")),
+        &beallitas_tar::scanlista_beolvas(gyorstar),
+    )
+}
+
+/// A részfát ténylegesen rejtő sírkövek (#1205). Háttérszálon hívandó.
+pub(crate) fn rejto_sirkovek(gyorstar: &Path) -> Vec<String> {
+    szetvalogatott_sirkovek(gyorstar).0
+}
+
+/// A kért mappák saját kizárása a bejárási listán feloldódik (#1205); az alattuk lévőké marad.
+/// Igaz, ha volt mit feloldani. Háttérszálon hívandó.
+pub(crate) fn sajat_kizaras_feloldasa(gyorstar: &Path, utak: &[String]) -> Result<bool, String> {
+    let mut lista = beallitas_tar::scanlista_beolvas(gyorstar);
+    let kert: Vec<PathBuf> = utak
+        .iter()
+        .map(|ut| feloldott_utvonal(Path::new(ut)))
+        .collect();
+    let elotte = lista.excluded.len();
+    lista
+        .excluded
+        .retain(|ut| !kert.contains(&feloldott_utvonal(Path::new(ut))));
+    if lista.excluded.len() == elotte {
+        return Ok(false);
+    }
+    let bajtok =
+        pr_scan::scanlist::write_scan_list(&lista.scanned, &lista.excluded, &lista.included);
+    let ideiglenes = gyorstar.join(format!(
+        "{}.tmp.{}",
+        beallitas_tar::SCANLIST_FAJL,
+        std::process::id()
+    ));
+    std::fs::write(&ideiglenes, bajtok)
+        .and_then(|()| std::fs::rename(&ideiglenes, gyorstar.join(beallitas_tar::SCANLIST_FAJL)))
+        .map_err(|hiba| {
+            let _ = std::fs::remove_file(&ideiglenes);
+            format!("a mappa kizárása nem oldható fel: {hiba}")
+        })?;
+    Ok(true)
 }
 
 /// A mentett bejegyzésekből a folyamatos bejárás gyökérjelöltjei: a figyelt mappák és a scanlist
@@ -257,7 +343,8 @@ pub(crate) fn sirkovek_atirasa(gyorstar: &Path, regi: &Path, uj: &Path) {
 /// A bejárás kizárásai: a scanlist kizárt mappái, a sírkövek és a program adatmappája.
 pub(crate) fn kizart_sirkovekkel(kizart: &[String], gyorstar: &Path) -> Vec<PathBuf> {
     let mut tel = kizart.to_vec();
-    tel.extend(sirkovek(gyorstar));
+    let (rejto, kizaras) = szetvalogatott_sirkovek(gyorstar);
+    tel.extend(rejto.into_iter().chain(kizaras));
     kizart_utak(&kizart_a_sajat_adatmappaval(&tel, gyorstar))
 }
 
@@ -399,7 +486,14 @@ fn kulso_gyokerek(gyoker: &Path, jeloltek: &[String], kizart: &[PathBuf]) -> Vec
         let fo_gyoker_eleri = fo_gyoker_alatt
             && (!gyoker_alatt(&normal, &gyoker_feloldva)
                 || szabaly.bejaras_eleri(&gyoker_feloldva, &normal));
-        if fo_gyoker_eleri || !normal.is_dir() || kulon.contains(&normal) {
+        // a lecsatolt figyelt gyökér külön gyökér marad (#1021): a bejárása olvashatatlan
+        // részfa jelzéssel jelzi, így a korábbi mappái megmaradnak és jelölve látszanak.
+        // Az üresen maradt csatolási pont is ilyen, azonos eszközön is. A hiányzó
+        // gyökér is visszatart akkor is, ha a szülője nem üres, ahogy a PicasaPy
+        // gyökér szabálya: a levált meghajtó szülője nem üres. Az átnevezett gyökeret
+        // a `gyoker_kovetes` a bejárás előtt rendezi.
+        let levalasztott = pr_scan::ures_vagy_olvashatatlan(&normal) || !normal.is_dir();
+        if (fo_gyoker_eleri && !levalasztott) || kulon.contains(&normal) {
             continue;
         }
         kulon.push(normal);
@@ -449,9 +543,11 @@ pub(crate) fn indit_mappafigyelot_figyelt_gyokerekkel(
     mut albumok: Option<AlbumForras>,
 ) -> Arc<OlvasasJelzo> {
     let mut emlek = FigyeloEmlek::uj(ismert);
+    let mut elerhetetlen = ElerhetetlenFigyelo::uj();
     indit_figyeloszalat_jelzovel(move |jelzo| {
         // a zár a lépés végéig él: mappaáthelyezés közben a figyelő nem lép (#937)
         let mut athelyezesek = jelzo.athelyezes_zar();
+        gyoker_kovetes::futaskozben(&gyorstar, &mut gyoker, &elozo, &mut athelyezesek, &ki)?;
         figyelo_atirasa(
             &mut athelyezesek,
             &mut gyoker,
@@ -465,7 +561,7 @@ pub(crate) fn indit_mappafigyelot_figyelt_gyokerekkel(
         emlek.kert_atvetele(jelzo.ujraolvasando_elvesz());
         let valtozott = mappafigyelo_lepes(&gyoker, &gyorstar, &mut elozo, &mut emlek, &ki)?;
         picasa::ures_aktiv_ellenorzese(jelzo, volt_aktiv, &elozo, &ki)?;
-        albumfrissites_kuldese(albumok.as_mut(), &elozo, valtozott, &ki)?;
+        albumfrissites_kuldese(albumok.as_mut(), &mut elerhetetlen, &elozo, valtozott, &ki)?;
         Some(valtozott)
     })
 }
@@ -571,7 +667,7 @@ fn bejart_allapot(
 ) -> BejartAllapot {
     // a Mappakezelő mentése a következő lépésben már érvényesül
     let scanlista = beallitas_tar::scanlista_beolvas(gyorstar);
-    let sirkovek = sirkovek(gyorstar);
+    let sirkovek = rejto_sirkovek(gyorstar);
     let kizart = kizart_sirkovekkel(&scanlista.excluded, gyorstar)
         .iter()
         .map(|ut| feloldott_utvonal(ut))
@@ -604,7 +700,15 @@ fn bejart_allapot(
     );
     let mut gyokerek = vec![gyoker.to_path_buf()];
     gyokerek.retain(|ut| !ut.as_os_str().is_empty());
-    gyokerek.extend(kulso_gyokerek(gyoker, &jeloltek, &bejarasi_kizarasok));
+    let mut kulso = kulso_gyokerek(gyoker, &jeloltek, &bejarasi_kizarasok);
+    // olvasható "egyszer" mappa alatt a hiányzó figyelt mappa törlés, nem leválasztás (#662)
+    kulso.retain(|gyoker| {
+        gyoker.is_dir()
+            || !egyszeri
+                .iter()
+                .any(|e| gyoker.starts_with(e) && std::fs::read_dir(e).is_ok())
+    });
+    gyokerek.extend(kulso.iter().cloned());
     let bejaras = gyokerek_bejarasa(&gyokerek, &bejarasi_kizarasok, &egyszeri);
     let mut mappak = mappak_egyesitese(elozo, bejaras);
     mappak.dedup_by(|bal, jobb| bal.ut == jobb.ut);

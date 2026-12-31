@@ -717,3 +717,40 @@ fn album_nezetben_a_rendezes_kesz_nem_nyul_a_racshoz() -> Result<(), String> {
 
 #[path = "mappa_rendezes_szinmodosult_935_tesztek.rs"]
 mod szinmodosult;
+
+/// Keresés közben a fejléc 24 képpontos és nincs csoportköz: a húzás célja a látott sor (#1115).
+#[test]
+fn keresesi_nezetben_a_huzas_celja_a_kompakt_fejlechez_igazodik_1115() -> Result<(), String> {
+    let mut p = crate::felulet::racs_tesztek::Proba::uj(680)?;
+    let mappa = |nev: &str| crate::munkasok::Mappa {
+        ut: PathBuf::from(nev),
+        nev: nev.to_owned(),
+        fotok: vec![crate::munkasok::Foto {
+            ut: PathBuf::from(nev).join("a.jpg"),
+            meret: 1,
+            mtime_ns: 0,
+        }],
+    };
+    p.kezelo
+        .teszt_betolt_figyelo_nelkul(&p.app, vec![mappa("egy"), mappa("ketto")])?;
+    let masodik = p
+        .kezelo
+        .allapot
+        .borrow()
+        .fotok
+        .iter()
+        .position(|f| f.ut.starts_with("ketto"))
+        .ok_or("hiányzik a második mappa képe")?;
+    p.kezelo.allapot.borrow_mut().szoveges_kereses_beallit(true);
+    let kepsor = p.app.get_racs_sor_magassag();
+    let teto = p.app.global::<MenuAllapot>().get_magassag() + 61.0;
+    // a lista: "album" (hat kép, két sor), majd a másik mappa; egy képsornyit görgetve a mutató a
+    // a másik mappa képsorának közepén áll. A 135 képpontos fejléccel ez még az "album" sora lenne.
+    p.app.set_gorgetes(-kepsor);
+    let y = teto + 24.0 + kepsor + 24.0 + kepsor / 2.0;
+    assert_eq!(
+        racs_cel(&p.app, &p.kezelo.allapot.borrow(), 290.0, y),
+        Some(Some(masodik))
+    );
+    Ok(())
+}

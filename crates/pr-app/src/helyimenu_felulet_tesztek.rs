@@ -11,6 +11,9 @@ use std::rc::Rc;
 use slint::platform::{PointerEventButton, WindowEvent};
 use slint::{ComponentHandle, LogicalPosition, Model, ModelRc, VecModel};
 
+#[path = "webexport_menu_tesztek.rs"]
+mod webexport_menu; // a weboldal-export menüpontjai valódi kattintással (#991)
+
 use super::probapad::{Proba, Rajzolt, MAGAS, SZELES};
 use crate::helyimenu::{self, Fajta, Tetel, MUKODO_TETELEK};
 use crate::helyimenu_felulet::{
@@ -381,6 +384,7 @@ fn tarsitassal_elo() -> BTreeSet<String> {
         "contextMenuMove".to_string(),
         "contextMenuOpenWithChoose".to_string(),
         "contextMenuLocate".to_string(),
+        "contextMenuOpenFile".to_string(),
         "contextMenuProperties".to_string(),
         "contextMenuAddToStarredPhotos".to_string(),
         "contextMenuNewAlbum".to_string(),
@@ -411,6 +415,7 @@ fn csak_a_vegrehajthato_tetel_el_a_tobbi_szurke() -> Result<(), String> {
             "folderMenuSelectAll".to_string(),
             "folderMenuClearSelection".to_string(),
             "folderMenuInvertSelection".to_string(),
+            "folderMenuExportAsHtml".to_string(),
             "folderMenuLocate".to_string(),
             // a mostani (Mappák) gyűjteménybe nem helyezhető át (#904)
             "folderContextMenuMoveToCollectionBuiltin_ExportedPictures".to_string(),
@@ -535,7 +540,7 @@ fn a_szurke_tetelre_kattintas_semmit_nem_valtoztat() -> Result<(), String> {
     // a gyökérben a Megjelenítés, a két forgatás (#987), a két almenü, a Tulajdonságok (#905) és a
     // Teljes elérési út másolása (#988) él, az albumoknál a Csillagozott képek (#987) mellett 2 sor szürke
     // a Társítás... él (#332), ezért az almenüjében nincs szürke sor
-    assert_eq!(tiltottakra_kattint(&helyi, &kep)?, 19 + 2);
+    assert_eq!(tiltottakra_kattint(&helyi, &kep)?, 18 + 2);
     helyi.proba.billentyuzik("Esc")?;
     let mappa = helyi.menut_nyit(helyi.mappasor_kozepe(0))?;
     // a mappa parancsai közül az Összes kijelölése, a Megfordítás és a Keresés a lemezen aktív,
@@ -543,7 +548,7 @@ fn a_szurke_tetelre_kattintas_semmit_nem_valtoztat() -> Result<(), String> {
     // Mappa rendezése almenü hat pontja (#935) és a Mappaleírás szerkesztése (#968) él
     assert_eq!(
         tiltottakra_kattint(&helyi, &mappa)?,
-        20 + 8 + 6 - 4 - 6 - 6 - 1
+        20 + 8 + 6 - 4 - 6 - 6 - 1 - 1
     );
     assert!(helyi.megnyitott.borrow().is_empty());
     assert!(helyi.proba.nezet_valasztasok.borrow().is_empty());
@@ -680,17 +685,14 @@ fn album_nezetben_a_kep_menuje_az_album_teteleit_mutatja_a_modell_szerint() -> R
     let mut vart = tarsitassal_elo();
     vart.remove("contextMenuDelete");
     vart.insert("contextMenuRemoveFromAlbum".to_string());
+    vart.insert("contextMenuLocateInPicasa".to_string());
     assert_eq!(elo, vart);
     let azonosito = "contextMenuLocateInPicasa";
     let sor = helyi.proba.keresd(&sorok, azonosito)?;
     assert!(
-        helyi.proba.tetel(sor.panel, sor.sor)?.tiltott,
+        !helyi.proba.tetel(sor.panel, sor.sor)?.tiltott,
         "{azonosito}"
     );
-    let elotte = helyi.lenyomat();
-    helyi.proba.sorra_kattint(&sor);
-    assert_eq!(helyi.lenyomat(), elotte, "{azonosito}");
-    assert!(helyi.nyitva(), "{azonosito}");
 
     // mappanézetbe visszatérve ismét a mappanézet tételei jelennek meg
     helyi.proba.billentyuzik("Esc")?;

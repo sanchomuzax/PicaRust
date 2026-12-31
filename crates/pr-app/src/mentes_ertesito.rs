@@ -43,6 +43,7 @@ impl Ertesito {
         self.cellak.push(MentesiCella {
             azonosito,
             szoveg: "A másolat mentve".into(),
+            utasitas: "a megtekintéshez kattintson ide".into(),
             mappa: mappa.into(),
         });
     }

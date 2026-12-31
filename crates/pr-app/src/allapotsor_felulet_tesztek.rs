@@ -8,6 +8,7 @@ use std::path::Path;
 use std::sync::atomic::Ordering;
 
 use pr_index::AllapotAdat;
+use pr_thumbs::belyegkep::Pixelek;
 
 use super::super::allapotsor::tesztek::{
     MeresSor, PICASAPY_EGY_KEP, PICASAPY_INDEX_CIMKEK, PICASAPY_INDEX_INI, PICASAPY_INDEX_KEPEK,
@@ -17,6 +18,9 @@ use super::super::mappalista_felulet_tesztek::TesztGyorstar;
 use super::*;
 use crate::felulet_generalt::KeresoAllapot;
 use crate::munkasok::{AllapotAdatok, Munka};
+
+#[path = "allapotsor_borito_1115_tesztek.rs"]
+mod borito_1115;
 
 const VARAKOZAS: Duration = Duration::from_secs(15);
 
@@ -74,6 +78,7 @@ pub(super) fn indexadatok() -> Result<AllapotAdatok, String> {
 }
 
 /// A rács minden bélyegképe megérkezik, hogy a várakozás felirata ne takarja a tartalmat.
+/// Valódi kis képpel: a kép nélküli válasz sérült fájlt jelent, és tartalék borítókérést indíthat.
 fn belyegkepek_megjonnek(proba: &Proba) -> Result<(), String> {
     let fotok = proba.kezelo.allapot.borrow().fotok.clone();
     for (id, foto) in fotok.into_iter().enumerate() {
@@ -83,7 +88,11 @@ fn belyegkepek_megjonnek(proba: &Proba) -> Result<(), String> {
             .send(Eredmeny::Belyegkep {
                 id,
                 foto,
-                kep: None,
+                kep: Some(Pixelek {
+                    szel: 2,
+                    mag: 2,
+                    rgb: vec![90; 12],
+                }),
                 szerkesztett: false,
             })
             .map_err(|hiba| hiba.to_string())?;

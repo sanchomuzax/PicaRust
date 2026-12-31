@@ -1,16 +1,50 @@
 //! Az oldalsáv sorainak előállítása: a lapos lista, a fa, a rejtett csoport, a saját
 //! gyűjtemények és a kijelölés.
 
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
+use std::path::PathBuf;
 
 use pr_index::mappa_rendezes::MappaRendezesiSor;
 
 use super::elvalasztok::{self, lapos_mappa_sor, rejtett_csoport_sor};
 use super::{gyujtemenyek, osszehasonlito_alak, Csoport, OldalsavModell, OldalsavSor};
 use crate::mappafa::{self, SorFajta};
-use crate::mappalista_nezet::{GyokerToken, MappalistaKimenet};
+use crate::mappalista_nezet::{GyokerToken, MappalistaKimenet, ValasztasEredmeny};
 
 impl OldalsavModell {
+    /// A háttérszál által mért, most nem elérhető mappák átvétele; igaz, ha változott (#1021).
+    pub fn elerhetetlen_betoltese(&mut self, mappak: &HashSet<PathBuf>) -> bool {
+        let uj = mappak
+            .iter()
+            .map(|mappa| osszehasonlito_alak(&mappa.to_string_lossy()))
+            .collect();
+        let regi = std::mem::replace(&mut self.elerhetetlen_mappak, uj);
+        regi != self.elerhetetlen_mappak
+    }
+
+    /// Igaz, ha a mappa most nem elérhető.
+    pub fn elerhetetlen_e(&self, ut: &str) -> bool {
+        self.elerhetetlen_mappak.contains(&osszehasonlito_alak(ut))
+    }
+
+    /// A fanézet helyi menüje (#1001, PicasaPy `expandAll` és `collapseAll`): a kibontott halmaz
+    /// egyszerre áll be, egyetlen újraépítéssel, tárolt érték nélkül.
+    pub(super) fn fa_menu(&mut self, azonosito: &str) -> Option<ValasztasEredmeny> {
+        self.kibontott = match (azonosito, self.kimenet()) {
+            ("hierMenuExpandAll", MappalistaKimenet::Fa { fa, .. }) => {
+                mappafa::expandable_paths(&fa)
+            }
+            ("hierMenuExpandAll" | "hierMenuCollapseAll", _) => BTreeSet::new(),
+            _ => return None,
+        };
+        self.volt_ag_muvelet = true;
+        self.ujraepit();
+        Some(ValasztasEredmeny {
+            felfedendo_ut: None,
+            tarolt_valtozasok: Vec::new(),
+        })
+    }
+
     /// A kijelölt mappa minden sora kijelölt: a gyűjtemény és a rejtett csoport másolatai is.
     /// A Mappák listáján a legfelső példány kap jelölést, ha nem onnan kattintották.
     pub(super) fn kijelolt_sorok(&self) -> HashSet<usize> {

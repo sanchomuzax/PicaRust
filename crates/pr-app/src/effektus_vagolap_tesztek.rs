@@ -23,6 +23,9 @@ include!("../tests/data/effektus_vagolap_943_mintak.rs");
 #[path = "effektus_vagolap_kep_tesztek.rs"]
 mod kep;
 
+#[path = "effektus_vagolap_sor_tesztek.rs"]
+mod sor;
+
 type Eredmeny = Result<(), String>;
 
 /// Egy 640x480-as, rajzolt táj: ég, nap és domb, képenként más színvilággal,
@@ -213,6 +216,27 @@ fn tobb_kepnel_tajekoztato_ablak_nyilik_es_a_masolat_marad() -> Eredmeny {
     proba.menut_rajzol();
     proba.kattint(654.0, 377.0, &[]);
     assert!(!proba.app.global::<EffektusVagolapAllapot>().get_nyitva());
+    // a futó PicasaPy szerint (`effektus_vagolap_943_picasapy.py zaras`): az Enter és az ablakon
+    // belüli kattintás nyitva hagyja, a szóköz és a mellé kattintás bezárja
+    for (nev, billentyu, nyitva_marad) in
+        [("Enter", Key::Return, true), ("szóköz", Key::Space, false)]
+    {
+        proba.menupont_kattintas("menuEdit", "menuEditCopyEffects")?;
+        utemek(&mut proba, 2);
+        proba.billentyu(billentyu);
+        let nyitva = proba.app.global::<EffektusVagolapAllapot>().get_nyitva();
+        assert_eq!(nyitva, nyitva_marad, "{nev}");
+        proba.billentyu(Key::Escape);
+    }
+    for (hely, nyitva_marad) in [((500.0, 330.0), true), ((20.0, 400.0), false)] {
+        proba.menupont_kattintas("menuEdit", "menuEditCopyEffects")?;
+        utemek(&mut proba, 2);
+        proba.menut_rajzol();
+        proba.kattint(hely.0, hely.1, &[]);
+        let nyitva = proba.app.global::<EffektusVagolapAllapot>().get_nyitva();
+        assert_eq!(nyitva, nyitva_marad, "kattintás itt: {hely:?}");
+        proba.billentyu(Key::Escape);
+    }
     proba.kep_kattintas(2, &[])?;
     proba.menupont_kattintas("menuEdit", "menuEditPasteEffects")?;
     var(&mut proba, "beillesztés", |_| van_visszavonas())?;
@@ -484,13 +508,16 @@ fn nezo_celkep_nelkul_a_menu_szurke_es_a_nezo_frissul() -> Eredmeny {
     assert!(!minden_szurke(&elotte), "a szépia kép szürkén rajzolódott");
     proba.menupont_kattintas("menuEdit", "menuEditPasteEffects")?;
     let mut urult = false;
-    var(&mut proba, "beillesztés", |proba| {
-        if proba.app.get_nezo_kep().size().width == 0 {
-            urult = true;
-        }
-        van_visszavonas() && proba.app.get_nezo_kep().size().width > 0
-    })?;
-    assert!(urult, "a nyitott néző képe nem töltődött újra");
+    // a visszavonás az írással együtt él, a néző képe az eredmény feldolgozásakor ürül
+    var(
+        &mut proba,
+        "beillesztés, a néző képe újratöltve",
+        |proba| {
+            let van_kep = proba.app.get_nezo_kep().size().width > 0;
+            urult |= !van_kep;
+            van_visszavonas() && urult && van_kep
+        },
+    )?;
     // a beillesztett lánc fekete-fehér és a bal félre vág: a néző ezt rajzolja
     var(&mut proba, "fekete-fehér nézőkép", |proba| {
         minden_szurke(&proba.app.get_nezo_kep())
@@ -530,5 +557,147 @@ fn irasi_hiba_a_hibasavon_jelenik_meg() -> Eredmeny {
         !van_visszavonas(),
         "hibás beillesztés után is él a visszavonás"
     );
+    let szoveg = proba
+        .app
+        .global::<crate::HibasavAllapot>()
+        .get_szoveg()
+        .to_string();
+    assert!(
+        szoveg.contains(&mappa.join(".picasa.ini").display().to_string()),
+        "a hiba nem nevezi meg az útvonalat: {szoveg}"
+    );
+    Ok(())
+}
+
+#[test]
+fn irasi_hiba_megnevezi_a_hibas_mappat() -> Eredmeny {
+    let tar = Tar::uj("effektus-hibas-mappa")?;
+    let jo = tar.mappa("jo-mappa")?;
+    let hibas = tar.mappa("hibas-mappa")?;
+    ir(&jo.join(".picasa.ini"), b"[a.jpg]\nfilters=sepia=1;\n")?;
+    fs::create_dir(hibas.join(".picasa.ini")).map_err(|hiba| hiba.to_string())?;
+    let utak = vec![jo.join("a.jpg"), hibas.join("b.jpg")];
+    let hiba = beillesztes(&utak, "bw=1;", &|_| ())
+        .err()
+        .ok_or("a hibás mappába is sikerült az írás")?
+        .to_string();
+    assert!(
+        hiba.contains(&hibas.join(".picasa.ini").display().to_string()),
+        "a hiba nem a hibás mappát nevezi meg: {hiba}"
+    );
+    assert!(
+        !hiba.contains(&jo.join(".picasa.ini").display().to_string()),
+        "a hiba a jó mappát is megnevezi: {hiba}"
+    );
+    assert!(
+        ini(&jo).contains("filters=bw=1;"),
+        "a jó mappa nem íródott ki"
+    );
+    // a visszavonás hibaága is megnevezi az útvonalat
+    let korabbi = beillesztes(&utak[..1], "sepia=1;", &|_| ()).map_err(|hiba| hiba.to_string())?;
+    fs::remove_file(jo.join(".picasa.ini")).map_err(|hiba| hiba.to_string())?;
+    fs::create_dir(jo.join(".picasa.ini")).map_err(|hiba| hiba.to_string())?;
+    let hiba = visszavonas(&korabbi, &|_| ())
+        .err()
+        .ok_or("a hibás mappába is sikerült a visszavonás")?
+        .to_string();
+    assert!(
+        hiba.contains(&jo.join(".picasa.ini").display().to_string()),
+        "a visszavonás hibája nem nevezi meg az útvonalat: {hiba}"
+    );
+    Ok(())
+}
+
+#[test]
+fn szurkites_videonal_es_kijeloles_nelkul() -> Eredmeny {
+    let (mut proba, _tar, _mappa, _orzo) = felulettel("effektus-szurkites")?;
+    for azonosito in ["menuEditCopyEffects", "menuEditPasteEffects"] {
+        assert!(
+            !crate::menusor_felulet::elerheto(&proba.app, azonosito),
+            "kijelölés nélkül is él: {azonosito}"
+        );
+    }
+    proba.kep_kattintas(0, &[])?;
+    proba.menupont_kattintas("menuEdit", "menuEditCopyEffects")?;
+    var(&mut proba, "másolás", |_| van_masolat())?;
+    assert!(crate::menusor_felulet::elerheto(
+        &proba.app,
+        "menuEditPasteEffects"
+    ));
+    // csak videó kijelölve, majd vegyes kijelölés: a PicasaPy feltétele
+    // bármely kijelölés, videóra szűrés nélkül, ezért mindkettőnél él
+    proba.app.set_van_kijeloles(true);
+    proba.app.set_van_foto_kijeloles(false);
+    for azonosito in ["menuEditCopyEffects", "menuEditPasteEffects"] {
+        assert!(
+            crate::menusor_felulet::elerheto(&proba.app, azonosito),
+            "videó kijelölésnél szürke: {azonosito}"
+        );
+    }
+    proba.app.set_van_foto_kijeloles(true);
+    for azonosito in ["menuEditCopyEffects", "menuEditPasteEffects"] {
+        assert!(
+            crate::menusor_felulet::elerheto(&proba.app, azonosito),
+            "vegyes kijelölésnél szürke: {azonosito}"
+        );
+    }
+    proba.kezelo.allapot.borrow_mut().kijeloles_frissit(&[]);
+    proba.app.set_van_kijeloles(false);
+    proba.app.set_van_foto_kijeloles(false);
+    for azonosito in ["menuEditCopyEffects", "menuEditPasteEffects"] {
+        assert!(
+            !crate::menusor_felulet::elerheto(&proba.app, azonosito),
+            "kijelölés törlése után is él: {azonosito}"
+        );
+    }
+    // nézőben a nézett sor dönt, videónál is él mindkét tétel
+    proba.kep_kattintas(1, &[])?;
+    assert!(proba.kezelo.nyiss_nezot(&proba.app, 1));
+    var(&mut proba, "nézőkép", |proba| {
+        proba.app.get_nezo_kep().size().width > 0
+    })?;
+    proba.app.set_nezo_aktualis_video(true);
+    for azonosito in ["menuEditCopyEffects", "menuEditPasteEffects"] {
+        assert!(
+            crate::menusor_felulet::elerheto(&proba.app, azonosito),
+            "nézőben videónál szürke: {azonosito}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn racs_frissul_ini_figyelo_nelkul_es_a_beillesztes_sorrendje() -> Eredmeny {
+    let (mut proba, tar, mappa, _orzo) = felulettel("effektus-racs-frissul")?;
+    crate::munkasok::indit_belyegkep_szalak(
+        1,
+        &proba.kezelo.munkak,
+        proba.kezelo.eredmeny_kuldo(),
+        &tar.gyoker.join("gyorstar"),
+    );
+    var(&mut proba, "bélyegképek", |p| {
+        (0..5).all(|i| belyeg(p, i).is_some())
+    })?;
+    assert!((3..5).all(|i| belyeg(&proba, i).is_some_and(|kep| !minden_szurke(&kep))));
+    proba.kep_kattintas(0, &[])?;
+    proba.menupont_kattintas("menuEdit", "menuEditCopyEffects")?;
+    var(&mut proba, "másolás", |_| van_masolat())?;
+    // kattintási sorrend: előbb az ötödik, utána a negyedik kép
+    proba.kep_kattintas(4, &[])?;
+    proba.kep_kattintas(3, &[Key::Control])?;
+    proba.menupont_kattintas("menuEdit", "menuEditPasteEffects")?;
+    var(&mut proba, "beillesztés", |_| van_visszavonas())?;
+    let tartalom = ini(&mappa);
+    let otodik = tartalom.find("[e.jpg]").ok_or("nincs ötödik szakasz")?;
+    let negyedik = tartalom.find("[d.jpg]").ok_or("nincs negyedik szakasz")?;
+    assert!(
+        otodik < negyedik,
+        "a beillesztés nem a kattintási sorrendben írt: {tartalom}"
+    );
+    // a saját írást az ini-figyelő nem külső változás jele, a rács
+    // bélyegképei mégis azonnal az új lánccal rajzolódnak
+    var(&mut proba, "fekete-fehér bélyegképek", |p| {
+        (3..5).all(|i| belyeg(p, i).is_some_and(|kep| minden_szurke(&kep)))
+    })?;
     Ok(())
 }

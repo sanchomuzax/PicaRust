@@ -7,7 +7,7 @@ use std::io::{Error, ErrorKind, Read, Write};
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
@@ -77,22 +77,102 @@ pub(crate) struct RendszerVagolap {
     pub(crate) url_lista: bool,
 }
 
+/// X11 alatt a GTK4 `ContentProvider.new_union` az `x-special/gnome-copied-files` és a
+/// `text/uri-list` típust egyszerre teszi ki, hogy más programok is átvegyék a fájlokat.
+/// A szülő legfeljebb 5 másodpercig várja a háttérfolyamat vágólap-tulajdonát, és hiba vagy
+/// elakadás esetén nemnullával lép ki, így a tartalék lánc (`wl-copy`, `xclip`) fut tovább.
+#[cfg(any(all(test, unix), target_os = "linux"))]
+const LINUX_X11_FAJL_IRAS: &str = r#"import os, select, sys
+adat = sys.stdin.buffer.read()
+sorok = [s.rstrip(b'\r') for s in adat.split(b'\n') if s]
+if len(sorok) < 2 or sorok[0] not in (b'copy', b'cut'):
+    sys.exit(1)
+r, w = os.pipe()
+gyerek = os.fork()
+if gyerek:
+    os.close(w)
+    if not select.select([r], [], [], 5)[0]:
+        os.kill(gyerek, 9)
+        os._exit(1)
+    jel = os.read(r, 1)
+    os.close(r)
+    os._exit(0 if jel == b'1' else 1)
+os.close(r)
+try:
+    os.setsid()
+    os.environ['GDK_BACKEND'] = 'x11'
+    import gi
+    gi.require_version('Gtk', '4.0')
+    gi.require_version('Gdk', '4.0')
+    from gi.repository import Gtk, Gdk, GLib
+    if not Gtk.init_check():
+        os._exit(1)
+    d = Gdk.Display.get_default()
+    if d is None or 'X11' not in type(d).__name__:
+        os._exit(1)
+    c = d.get_clipboard()
+    b = lambda t, s: Gdk.ContentProvider.new_for_bytes(t, GLib.Bytes.new(s))
+    p = Gdk.ContentProvider.new_union([
+        b('x-special/gnome-copied-files', b'\n'.join(sorok)),
+        b('text/uri-list', b'\r\n'.join(sorok[1:]) + b'\r\n'),
+    ])
+    if not c.set_content(p):
+        os._exit(1)
+    l = GLib.MainLoop()
+    def ellenoriz(*_):
+        if not c.is_local():
+            l.quit()
+    c.connect('changed', ellenoriz)
+    c.connect('notify::local', ellenoriz)
+    d.connect('closed', lambda *_: l.quit())
+    def kesz():
+        d.sync()
+        n = os.open(os.devnull, os.O_RDWR)
+        for fd in (0, 1, 2):
+            if fd != w:
+                os.dup2(n, fd)
+        if n > 2 and n != w:
+            os.close(n)
+        os.write(w, b'1')
+        os.close(w)
+        ellenoriz()
+        return False
+    GLib.idle_add(kesz)
+    l.run()
+    os._exit(0)
+except BaseException:
+    os._exit(1)"#;
+
 #[cfg(target_os = "linux")]
-fn rendszer_programjai() -> RendszerVagolap {
+fn x11_munkamenet(
+    display: Option<&std::ffi::OsStr>,
+    wayland_display: Option<&std::ffi::OsStr>,
+) -> bool {
+    display.is_some_and(|ertek| !ertek.is_empty())
+        && wayland_display.is_none_or(|ertek| ertek.is_empty())
+}
+
+#[cfg(target_os = "linux")]
+fn linux_programjai(x11: bool) -> RendszerVagolap {
     let wl = |argumentumok: &[&str]| Program::uj("wl-copy", argumentumok);
     let xclip =
         |tobbi: &[&str]| Program::uj("xclip", &[&["-selection", "clipboard"], tobbi].concat());
     let xsel = |argumentum: &str| Program::uj("xsel", &["--clipboard", argumentum]);
+    let mut fajl_iras = Vec::new();
+    if x11 {
+        fajl_iras.push(Program::uj("python3", &["-c", LINUX_X11_FAJL_IRAS]));
+    }
+    fajl_iras.extend([
+        wl(&["--type", FAJL_TIPUS]),
+        xclip(&["-t", FAJL_TIPUS, "-i"]),
+    ]);
     RendszerVagolap {
         szoveg: vec![wl(&[]), xclip(&[]), xsel("--input")],
         kep: vec![
             wl(&["--type", "image/png"]),
             xclip(&["-t", "image/png", "-i"]),
         ],
-        fajl_iras: vec![
-            wl(&["--type", FAJL_TIPUS]),
-            xclip(&["-t", FAJL_TIPUS, "-i"]),
-        ],
+        fajl_iras,
         fajl_olvasas: vec![
             Olvaso {
                 tipusok: Some(Program::uj("wl-paste", &["--list-types"])),
@@ -112,6 +192,15 @@ fn rendszer_programjai() -> RendszerVagolap {
     }
 }
 
+#[cfg(target_os = "linux")]
+fn rendszer_programjai() -> RendszerVagolap {
+    let x11 = x11_munkamenet(
+        std::env::var_os("DISPLAY").as_deref(),
+        std::env::var_os("WAYLAND_DISPLAY").as_deref(),
+    );
+    linux_programjai(x11)
+}
+
 /// A PowerShell 5.1 a csövet nem UTF-8-ként olvassa, ezért a bájtokat maga alakítja át.
 #[cfg(target_os = "windows")]
 const PS_BEMENET: &str = "$ErrorActionPreference = 'Stop'; Add-Type -AssemblyName System.Windows.Forms; $m = New-Object IO.MemoryStream; [Console]::OpenStandardInput().CopyTo($m); ";
@@ -121,7 +210,7 @@ fn rendszer_programjai() -> RendszerVagolap {
     let ps =
         |parancs: String| Program::uj("powershell", &["-NoProfile", "-STA", "-Command", &parancs]);
     let bemenettel = |utana: &str| ps(format!("{PS_BEMENET}{utana}"));
-    let olvas = "$ErrorActionPreference = 'Stop'; Add-Type -AssemblyName System.Windows.Forms; $s = @('copy'); $d = [Windows.Forms.Clipboard]::GetDataObject(); $e = $d.GetData('Preferred DropEffect'); if ($e -and ($e.ReadByte() -band 2)) { $s = @('cut') }; foreach ($f in [Windows.Forms.Clipboard]::GetFileDropList()) { $s += $f }; $b = [Text.Encoding]::UTF8.GetBytes($s -join [char]10); [Console]::OpenStandardOutput().Write($b, 0, $b.Length)";
+    let olvas = "$ErrorActionPreference = 'Stop'; Add-Type -AssemblyName System.Windows.Forms; $s = @('copy'); $d = [Windows.Forms.Clipboard]::GetDataObject(); $e = $d.GetData('Preferred DropEffect'); if ($e -and ($e.ReadByte() -band 2)) { $s = @('cut') }; foreach ($f in [Windows.Forms.Clipboard]::GetFileDropList()) { if ($f -match '[\\uD800-\\uDFFF]') { $s += 'ut16:' + (($f.ToCharArray() | ForEach-Object { '{0:x4}' -f [int]$_ }) -join '') } else { $s += $f } }; $b = [Text.Encoding]::UTF8.GetBytes($s -join [char]10); [Console]::OpenStandardOutput().Write($b, 0, $b.Length)";
     RendszerVagolap {
         szoveg: vec![bemenettel(
             "Set-Clipboard -Value ([Text.Encoding]::UTF8.GetString($m.ToArray()))",
@@ -130,7 +219,7 @@ fn rendszer_programjai() -> RendszerVagolap {
             "Add-Type -AssemblyName System.Drawing; $m.Position = 0; [Windows.Forms.Clipboard]::SetImage([Drawing.Image]::FromStream($m))",
         )],
         fajl_iras: vec![bemenettel(
-            "$s = [Text.Encoding]::UTF8.GetString($m.ToArray()) -split [char]10; $l = New-Object Collections.Specialized.StringCollection; $s | Select-Object -Skip 1 | ForEach-Object { [void]$l.Add($_) }; $d = New-Object Windows.Forms.DataObject; $d.SetFileDropList($l); $e = 5; if ($s[0] -eq 'cut') { $e = 2 }; $d.SetData('Preferred DropEffect', (New-Object IO.MemoryStream (,[BitConverter]::GetBytes([int]$e)))); [Windows.Forms.Clipboard]::SetDataObject($d, $true)",
+            "$s = [Text.Encoding]::UTF8.GetString($m.ToArray()) -split [char]10; $l = New-Object Collections.Specialized.StringCollection; $s | Select-Object -Skip 1 | ForEach-Object { $f = $_; if ($f.StartsWith('ut16:')) { $f = -join (0..(($f.Length - 5) / 4 - 1) | ForEach-Object { [char][Convert]::ToInt32($f.Substring(5 + 4 * $_, 4), 16) }) }; [void]$l.Add($f) }; $d = New-Object Windows.Forms.DataObject; $d.SetFileDropList($l); $e = 5; if ($s[0] -eq 'cut') { $e = 2 }; $d.SetData('Preferred DropEffect', (New-Object IO.MemoryStream (,[BitConverter]::GetBytes([int]$e)))); [Windows.Forms.Clipboard]::SetDataObject($d, $true)",
         )],
         fajl_olvasas: vec![Olvaso {
             tipusok: None,
@@ -231,18 +320,23 @@ impl RendszerVagolap {
 
     /// A létező fájlok listája `copy` vagy `cut` jelzéssel.
     pub(crate) fn fajlok_ir(&self, utak: &[PathBuf], vagas: bool) -> std::io::Result<()> {
-        let fajlok = utak.iter().filter(|ut| ut.is_file()).map(|ut| {
-            if self.url_lista {
-                file_url_szoveg(ut, UtSzabaly::futo())
-            } else {
-                ut.to_string_lossy().into_owned()
-            }
-        });
+        let fajlok = utak
+            .iter()
+            .filter(|ut| ut.is_file())
+            .map(|ut| ut_sor(ut, self.url_lista));
         let sorok: Vec<String> = std::iter::once(if vagas { "cut" } else { "copy" }.to_owned())
             .chain(fajlok)
             .collect();
-        if sorok.len() < 2 || self.fajl_iras.is_empty() {
+        if self.fajl_iras.is_empty() || utak.is_empty() {
             return Ok(());
+        }
+        if sorok.len() < 2 {
+            // a régi lista nem maradhat fent: a következő beillesztés azt másolná vagy helyezné át
+            self.urit()?;
+            return Err(Error::new(
+                ErrorKind::NotFound,
+                "a fájlok nem érhetők el, a vágólap kiürült",
+            ));
         }
         sorban(&self.fajl_iras, sorok.join("\n").as_bytes())
     }
@@ -300,6 +394,49 @@ fn ures_vagolap_hiba(hiba: &Error) -> bool {
         || szoveg.contains("target TARGETS not available")
 }
 
+/// Egy út sora a segédprogram felé. Windowson a nem UTF-8 név kódolt alakban megy át, mert a
+/// segédprogram szövege UTF-8, a név maga viszont nem feltétlenül az.
+fn ut_sor(ut: &std::path::Path, url_lista: bool) -> String {
+    if url_lista {
+        return file_url_szoveg(ut, UtSzabaly::futo());
+    }
+    #[cfg(target_os = "windows")]
+    if ut.to_str().is_none() {
+        use std::os::windows::ffi::OsStrExt;
+        let kodolt: String = ut
+            .as_os_str()
+            .encode_wide()
+            .map(|egyseg| format!("{egyseg:04x}"))
+            .collect();
+        return format!("ut16:{kodolt}");
+    }
+    ut.to_string_lossy().into_owned()
+}
+
+/// A kódolt alak visszafejtése; csak Windowson fordul elő, máshol nincs ilyen sor.
+fn kodolt_ut(sor: &str) -> Option<PathBuf> {
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::ffi::OsStringExt;
+        let hex = sor.strip_prefix("ut16:")?;
+        if hex.is_empty() || hex.len() % 4 != 0 {
+            return None;
+        }
+        let mut egysegek = Vec::new();
+        let bajtok = hex.as_bytes();
+        for negyes in bajtok.chunks(4) {
+            let szoveg = std::str::from_utf8(negyes).ok()?;
+            egysegek.push(u16::from_str_radix(szoveg, 16).ok()?);
+        }
+        Some(PathBuf::from(std::ffi::OsString::from_wide(&egysegek)))
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = sor;
+        None
+    }
+}
+
 /// Soronként egy `file:` URL vagy teljes út; a jelzés, a megjegyzés és minden más kimarad.
 fn fajllista(szoveg: &str) -> Fajlok {
     let vagas = szoveg.lines().next().map(str::trim) == Some("cut");
@@ -309,7 +446,7 @@ fn fajllista(szoveg: &str) -> Fajlok {
             let sor = sor.trim_end_matches(['\r', '\0']);
             let ut = match sor.strip_prefix("file:") {
                 Some(maradek) => PathBuf::from(url_helyi_utja(maradek)),
-                None => PathBuf::from(sor),
+                None => kodolt_ut(sor).unwrap_or_else(|| PathBuf::from(sor)),
             };
             ut.is_absolute().then_some(ut)
         })
@@ -442,11 +579,48 @@ pub(crate) struct RendszerAllapot {
     /// Amit a program utoljára fájllistaként feltett (PicasaPy `ownsClipboard`).
     sajat: Option<Fajlok>,
     /// A futó írás; a következő írás és az olvasás bevárja.
-    iras: Option<JoinHandle<bool>>,
+    iras: Option<JoinHandle<()>>,
+    /// Az utolsó írás vagy ürítés hibája; a következő sikeres írásig érvényes.
+    iras_hiba: Arc<Mutex<Option<IrasHiba>>>,
     /// A menü megnyitásakor induló háttérszálas állapotlekérdezés.
     menu_olvasas: Option<Receiver<MenuVagolapEredmeny>>,
     /// A futó lekérdezés alatt kért újabb: célmappa és saját lista; az előző után indul.
     menu_kovetkezo: Option<(Option<PathBuf>, Vec<PathBuf>)>,
+}
+
+/// Hibázott írás vagy ürítés: a rendszer vágólapján ott maradt korábbi lista.
+struct IrasHiba {
+    /// `None`, ha a vágólap akkor nem volt olvasható.
+    maradt: Option<Fajlok>,
+}
+
+/// Az olvasott rendszerlista és a program saját listája közül az érvényes. Hibázott írás
+/// vagy ürítés után a vágólapon maradt régi lista egyetlen olvasásnál sem használható újra:
+/// helyette a saját lista érvényes, annak híján üres. Más, azóta feltett lista érvényes.
+fn ervenyes_lista(
+    olvasott: Option<Fajlok>,
+    sajat: Option<Fajlok>,
+    iras_hiba: &Mutex<Option<IrasHiba>>,
+) -> Option<Fajlok> {
+    let mut hiba = iras_hiba.lock().unwrap_or_else(PoisonError::into_inner);
+    let Some(hiba) = hiba.as_mut() else {
+        return olvasott;
+    };
+    // ha a hiba pillanatában a vágólap nem volt olvasható, az első olvasható lista a régi
+    if hiba.maradt.is_none() {
+        hiba.maradt.clone_from(&olvasott);
+    }
+    match olvasott {
+        Some(lista) if !lista.0.is_empty() && hiba.maradt.as_ref() != Some(&lista) => Some(lista),
+        _ => Some(sajat.unwrap_or_default()),
+    }
+}
+
+/// Megvárja a futó írást, ha van.
+fn irast_bevar(iras: Option<JoinHandle<()>>) {
+    if let Some(iras) = iras {
+        let _ = iras.join();
+    }
 }
 
 impl RendszerAllapot {
@@ -477,17 +651,16 @@ impl RendszerAllapot {
         self.menu_olvasas = None;
         self.menu_kovetkezo = None;
         let elozo = self.iras.take();
+        let iras_hiba = Arc::clone(&self.iras_hiba);
         self.iras = Some(std::thread::spawn(move || {
-            if let Some(elozo) = elozo {
-                let _ = elozo.join();
-            }
-            match muvelet(&program) {
-                Ok(()) => true,
-                Err(hiba) => {
-                    crate::naplo(&format!("{mit} vágólapra másolása nem sikerült: {hiba}"));
-                    false
+            irast_bevar(elozo);
+            let uj = muvelet(&program).err().map(|hiba| {
+                crate::naplo(&format!("{mit} vágólapra másolása nem sikerült: {hiba}"));
+                IrasHiba {
+                    maradt: program.fajlok_olvas(),
                 }
-            }
+            });
+            *iras_hiba.lock().unwrap_or_else(PoisonError::into_inner) = uj;
         }));
     }
 
@@ -521,16 +694,11 @@ impl RendszerAllapot {
             return Some(be);
         }
         let elozo = self.iras.take();
-        let sajat = self.sajat.clone();
+        let (sajat, iras_hiba) = (self.sajat.clone(), Arc::clone(&self.iras_hiba));
         let (ki, be) = mpsc::channel();
         std::thread::spawn(move || {
-            let sajat_feliras_sikerult = elozo.map(|elozo| elozo.join().unwrap_or(false));
-            let olvasott = program.fajlok_olvas();
-            let olvasott = match olvasott {
-                Some((utak, vagas)) if !utak.is_empty() => Some((utak, vagas)),
-                _ if sajat_feliras_sikerult == Some(false) => sajat,
-                egyeb => egyeb,
-            };
+            irast_bevar(elozo);
+            let olvasott = ervenyes_lista(program.fajlok_olvas(), sajat, &iras_hiba);
             let _ = ki.send(olvasott);
         });
         Some(be)
@@ -545,18 +713,12 @@ impl RendszerAllapot {
         }
         let program = self.program.clone();
         let elozo = self.iras.take();
-        let sajat = self.sajat.clone();
+        let (sajat, iras_hiba) = (self.sajat.clone(), Arc::clone(&self.iras_hiba));
         let (ki, be) = mpsc::channel();
         std::thread::spawn(move || {
-            let sajat_feliras_sikerult = elozo.map(|elozo| elozo.join().unwrap_or(false));
-            let olvasott = program.and_then(|program| {
-                let olvasott = program.fajlok_olvas();
-                match olvasott {
-                    Some((utak, vagas)) if !utak.is_empty() => Some((utak, vagas)),
-                    _ if sajat_feliras_sikerult == Some(false) => sajat,
-                    egyeb => egyeb,
-                }
-            });
+            irast_bevar(elozo);
+            let olvasott = program
+                .and_then(|program| ervenyes_lista(program.fajlok_olvas(), sajat, &iras_hiba));
             let vizsgalt_utak = olvasott
                 .as_ref()
                 .map(|(utak, _)| utak.clone())
@@ -617,3 +779,7 @@ impl RendszerAllapot {
 #[cfg(all(test, unix))]
 #[path = "rendszer_vagolap_tesztek.rs"]
 pub(crate) mod tesztek;
+
+#[cfg(all(test, windows))]
+#[path = "rendszer_vagolap_windows_tesztek.rs"]
+mod windows_tesztek;

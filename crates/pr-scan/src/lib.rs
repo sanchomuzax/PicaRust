@@ -21,7 +21,10 @@ pub mod scanlist;
 pub mod watched;
 pub use bejaras_szabalyok::{fa_beolvas_beallitasokkal, BejarasBeallitas, NevSzuro};
 pub use casefold::casefold;
-pub use elerhetoseg::levalasztottnak_latszik;
+pub use elerhetoseg::{
+    elso_bejegyzes, levalasztottnak_latszik, szulo_elerheto, ures_csatolasi_pont_olvasoval,
+    ures_vagy_olvashatatlan, ures_vagy_olvashatatlan_olvasoval, ElsoBejegyzes,
+};
 use fajltipusok::{media_fajta, media_fajta_engedelyezessel, Csoport};
 pub use kulonbseg::{kulonbseg, Valtozasok};
 pub use lathatosag::Lathatosag;
