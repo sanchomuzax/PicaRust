@@ -164,13 +164,13 @@ fn a_nagyra_nyitas_a_mentett_hely_beallitasa_utan_kovetkezik() {
         Some("true"),
     );
     let ablak = ablak();
-    let (varo, _) = elso_alkalmazas(&ablak, mentett, LEGKISEBB_ABLAK, &[]);
+    let (varo, _, _) = elso_alkalmazas(&ablak, mentett, LEGKISEBB_ABLAK, &[]);
     assert_eq!(*ablak.hivasok.borrow(), ["meretez 1200x800"]);
     assert_eq!(varo, Some(mentett), "a hely és a nagyra nyitás vár");
 
     ablak.hivasok.borrow_mut().clear();
     let ket_kijelzo = [kijelzo((0, 0), (3840, 1080), 1.0)];
-    let (varo, _) = elso_alkalmazas(&ablak, mentett, LEGKISEBB_ABLAK, &ket_kijelzo);
+    let (varo, _, _) = elso_alkalmazas(&ablak, mentett, LEGKISEBB_ABLAK, &ket_kijelzo);
     assert_eq!(
         *ablak.hivasok.borrow(),
         ["meretez 1200x800", "helyez 2100,50", "nagyra_nyit"]
@@ -183,7 +183,7 @@ fn a_nagyra_nyitas_a_mentett_hely_beallitasa_utan_kovetkezik() {
         hely: None,
         ..mentett
     };
-    let (varo, _) = elso_alkalmazas(&ablak, hely_nelkul, LEGKISEBB_ABLAK, &[]);
+    let (varo, _, _) = elso_alkalmazas(&ablak, hely_nelkul, LEGKISEBB_ABLAK, &[]);
     assert_eq!(*ablak.hivasok.borrow(), ["meretez 1200x800", "nagyra_nyit"]);
     assert_eq!(varo, None);
 }
