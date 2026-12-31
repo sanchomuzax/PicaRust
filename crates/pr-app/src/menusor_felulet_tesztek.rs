@@ -278,16 +278,19 @@ fn a_tiltas_es_a_pipa_a_program_allapotat_koveti() -> Result<(), String> {
     vart_elo.extend(szavak_halmaza(concat!(
         "select-all select-starred menuEditInvertSelection menuFileExit menuFileImportFrom menuViewSlideshow ",
         "menuViewTimeline menuFolderSlideshow menuFileAddFolder ",
-        "menuToolsFolderManager menuToolsAdjustTimestamp menuToolsDedup menuToolsDedupManager menuToolsSearchRed menuToolsSearchOrange ",
+        "menuToolsFolderManager menuToolsAdjustTimestamp menuToolsPublishFtp menuToolsDedup menuToolsDedupManager menuToolsSearchRed menuToolsSearchOrange ",
         "menuToolsSearchYellow menuToolsSearchGreen menuToolsSearchBlue ",
         "menuToolsSearchPurple menuToolsSearchBlack menuToolsOptions menuToolsImportFromPicasa menuToolsCompactDatabase ",
         "menuViewHidden menuViewProperties menuPictureProperties ",
         "menuViewThumbCaptionNone menuViewThumbCaptionFilename ",
         "menuViewThumbCaptionCaption menuViewThumbCaptionTags ",
         "menuViewThumbCaptionResolution menuViewSmallThumbnails menuViewNormalThumbnails ",
-        "menuFolderLocate menuFolderSortByDate menuFolderSortByName menuFolderSortBySize ",
+        "menuFolderWebExport menuFolderLocate menuFolderSortByDate menuFolderSortByName menuFolderSortBySize ",
         "menuFolderSortByChanged menuFolderSortReverse refresh-thumbnails"
     )));
+    if cfg!(windows) {
+        vart_elo.remove("menuToolsPublishFtp"); // nincs kulcstár-kötés (#991)
+    }
     // megnyitott mappa nélkül a leírás tétele szürke (#1038)
     // A PicasaPy az Új album sort sehol nem szürkíti: mappa nélkül az OK ad hibát (#602).
     vart_elo.insert("menuFileNewAlbum".to_string());

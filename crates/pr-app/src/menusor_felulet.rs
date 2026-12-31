@@ -147,6 +147,7 @@ pub enum Parancs {
     Ablak(ablak::AblakParancs),
     /// Az albumsor és a Legutóbb frissítve sor helyi menüje (#971).
     AlbumMenu(AlbumMuvelet),
+    WebExport(crate::webexport_felulet::WebExportCel),
     KeresesMentese, // Eszközök (#1002)
 }
 
@@ -269,7 +270,8 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
         }
         _ => MappanezetTetel::from_menu_azonosito(azonosito)
             .and(menusor::keres(azonosito))
-            .map(|tetel| Parancs::Mappanezet(tetel.azonosito)),
+            .map(|tetel| Parancs::Mappanezet(tetel.azonosito))
+            .or_else(|| crate::webexport_felulet::menu_cel(azonosito).map(Parancs::WebExport)),
     }
 }
 
@@ -343,8 +345,7 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
         | Parancs::Ablak(_)
         | Parancs::AlbumMenu(_)
         | Parancs::CsillagozottakKijelolese => true,
-        // a helyi menü sosem szürke, a billentyű célképét a kötéstábla dönti el; vetítés alatt
-        // a PicasaPy-ban csak a tükrözés billentyűje él
+        // a helyi menü sosem szürke; vetítés alatt a PicasaPy-ban csak a tükrözés billentyűje él
         Parancs::KepJel(p) => !allapot.diavetites_fut || matches!(p, CsoportosParancs::Tukrozes(_)),
         // a jobb kattintás kijelölése a következő ütemben érvényesül, ezért nem feltétel
         Parancs::AlbumHozzaadas(_) => !allapot.nezo_nyitva || allapot.nezo_van_celkep,
@@ -420,11 +421,11 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
             allapot.nezo_nyitva,
             allapot.van_kijeloles,
         ),
+        Parancs::WebExport(cel) => cel.elerheto(),
         // nézőben is kattintható, a billentyűje ott a kötéstábla szerint nem él
         Parancs::IndexkepMeret(_) | Parancs::SzinKereses(_) => true,
         // a visszavonás kijelöléstől független; a többi tétel nézőben a
-        // nézett képre, könyvtárban a kijelölésre hat, paraméterpanelnél
-        // és diavetítés alatt szürke
+        // nézett képre, könyvtárban a kijelölésre hat, paraméterpanelnél és diavetítés alatt szürke
         Parancs::Csoportos(CsoportosParancs::Visszavonas) => {
             csoportos_szerkesztes_felulet::van_visszavonas()
         }
@@ -501,11 +502,10 @@ pub fn elerheto(app: &AppWindow, azonosito: &str) -> bool {
 
 pub(crate) fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
     let allapot = ProgramAllapot::olvas(app);
-    // a Ctrl+V a szürke menüpontnál is üzen: üres vágólapnál ez mondja meg, miért nincs mit
     let athelyezes = app.global::<AthelyezesAllapot>();
     let menu = app.global::<MenuAllapot>();
     if !engedelyezett(&parancs, &allapot) && !fajl_vagolap::uzen_a_billentyu(&parancs, &allapot) {
-        return;
+        return; // a Ctrl+V a szürke pontnál is üzen, miért nincs mit beilleszteni
     }
     match parancs {
         Parancs::Kilepes => kilep(),
@@ -555,6 +555,7 @@ pub(crate) fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
             allapot.invoke_nyitas_kerve();
         }
         Parancs::Poszter => app.global::<crate::PoszterAllapot>().invoke_nyitas_kerve(),
+        Parancs::WebExport(cel) => crate::webexport_felulet::menubol(app, cel),
         Parancs::Tomorites => app.global::<crate::TomoritAllapot>().invoke_nyitas_kerve(),
         Parancs::Mappanezet(azonosito) => app.invoke_nezet_menu_valasztva(azonosito.into()),
         Parancs::LegutobbiValtoztatasok => {

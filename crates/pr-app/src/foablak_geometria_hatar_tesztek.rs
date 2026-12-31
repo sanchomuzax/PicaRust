@@ -141,3 +141,109 @@ fn a_regi_logikai_helykulcs_atalakulva_all_vissza() -> Result<(), String> {
     assert_eq!(helye(mentett, &[]), None);
     Ok(())
 }
+
+#[test]
+fn mentett_hely_meret_nelkul_is_visszaall_es_a_minimum_emel() {
+    let egy = vec![kijelzo((0, 0), (1920, 1080), 1.0)];
+    let csak_hely = ertelmez(Some("100"), Some("50"), None, None, Some("false"));
+    assert_eq!(
+        alkalmazott_kijelzokkel(csak_hely, egy.clone()),
+        ["helyez 100,50"]
+    );
+    // a jelenlegi méret a minimum alatt van: induláskor a minimumra emelkedik
+    let kicsi = HamisAblak {
+        meret: (800, 500),
+        kijelzok: egy,
+        ..ablak()
+    };
+    alkalmaz(&kicsi, csak_hely);
+    assert_eq!(
+        *kicsi.hivasok.borrow(),
+        ["meretez 1013x500", "helyez 100,50"]
+    );
+    // a kijelzők listája nélkül a csak helyből álló mentés is vár, nem vész el
+    let varo_ablak = ablak();
+    let (varo, _) = elso_alkalmazas(&varo_ablak, csak_hely, LEGKISEBB_ABLAK, &[]);
+    assert_eq!(varo, Some(csak_hely));
+    assert_eq!(*varo_ablak.hivasok.borrow(), Vec::<String>::new());
+}
+
+#[test]
+fn resben_levo_cimsor_a_kijelzore_huzodik() {
+    // két kijelző között rés van; a 990-nél kezdődő címsor sávjából csak 10 képpont
+    // esik a felső kijelzőre, a többi a résben van, ezért feljebb húzódik
+    let res = vec![
+        kijelzo((0, 0), (1920, 1000), 1.0),
+        kijelzo((0, 1400), (1920, 1000), 1.0),
+    ];
+    let mentett = |y| {
+        ertelmez(
+            Some("100"),
+            Some(y),
+            Some("1200"),
+            Some("800"),
+            Some("false"),
+        )
+    };
+    assert_eq!(
+        alkalmazott_kijelzokkel(mentett("990"), res.clone()),
+        ["meretez 1200x800", "helyez 100,952"]
+    );
+    // a teljes 48 képpontos címsor sávja kijelzőn van: a hely nem mozdul
+    assert_eq!(
+        alkalmazott_kijelzokkel(mentett("900"), res),
+        ["meretez 1200x800", "helyez 100,900"]
+    );
+}
+
+#[test]
+fn linuxos_panel_terulete_a_munkateruletbol() {
+    let munka = linux_panel::munkaterulet_a_kimenetbol(
+        b"_NET_WORKAREA(CARDINAL) = 0, 32, 3840, 1048, 0, 32, 3840, 1048\n",
+    );
+    assert_eq!(munka, Some((0, 32, 3840, 1048)));
+    let monitorok = linux_panel::monitorok_a_kimenetbol(
+        b"Monitors: 2\n 0: +*DP-1 1920/527x1080/296+0+0  DP-1\n 1: +HDMI-1 1920/527x1080/296+1920+0  HDMI-1\n",
+    );
+    assert_eq!(monitorok, [(0, 0, 1920, 1080), (1920, 0, 1920, 1080)]);
+    // a főkijelzőtől balra álló monitor negatív helyen van
+    assert_eq!(
+        linux_panel::monitorok_a_kimenetbol(b" 1: +HDMI-1 1920/527x1080/296+-1920+0  HDMI-1\n"),
+        [(-1920, 0, 1920, 1080)]
+    );
+    let Some(munka) = munka else {
+        return;
+    };
+    assert_eq!(
+        linux_panel::linux_hasznalhato_teruletek(&monitorok, munka),
+        [
+            ((0, 0, 1920, 1080), (0, 32, 1920, 1048)),
+            ((1920, 0, 1920, 1080), (1920, 32, 1920, 1048)),
+        ]
+    );
+    // bal oldali panel: a használható terület a panel után kezdődik
+    assert_eq!(
+        linux_panel::linux_hasznalhato_teruletek(&[(0, 0, 1920, 1080)], (64, 0, 1856, 1080)),
+        [((0, 0, 1920, 1080), (64, 0, 1856, 1080))]
+    );
+    assert_eq!(
+        linux_panel::munkaterulet_a_kimenetbol(b"_NET_WORKAREA:  not found.\n"),
+        None
+    );
+    // felső panel alatt a címsor nem kerülhet a panel alá
+    let mut egy = kijelzo((0, 0), (1920, 1080), 1.0);
+    egy.hasznalhato = Some((0, 32, 1920, 1048));
+    assert_eq!(
+        alkalmazott_kijelzokkel(
+            ertelmez(
+                Some("100"),
+                Some("0"),
+                Some("1200"),
+                Some("800"),
+                Some("false")
+            ),
+            vec![egy]
+        ),
+        ["meretez 1200x800", "helyez 100,32"]
+    );
+}
