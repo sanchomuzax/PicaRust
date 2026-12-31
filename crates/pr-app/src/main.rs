@@ -105,6 +105,16 @@ mod helyimenu_felulet;
 mod szovegmenu_felulet;
 mod teljes_rajz;
 mod tomorit_felulet;
+mod webexport_adat;
+mod webexport_felulet;
+mod webexport_ftp;
+mod webexport_kepek;
+mod webexport_motor;
+mod webexport_sablonok;
+#[cfg(test)]
+mod webexport_tesztek;
+mod webexport_tpl;
+mod webexport_vedelem;
 // Az Időrend nézet bekötése a főablakba (#375).
 mod idorend_felulet;
 // A diavetítés modellje és felületi bekötése (#403).
@@ -239,7 +249,8 @@ use felulet_generalt::{
     NezoFilmszalagCella, PicasaMappaAjanlat, PoszterAllapot, RetouchAllapot, Sor,
     SzerkesztoAllapot, SzovegAllapot, SzovegBlokkAdat, SzovegMenuAllapot, SzovegRenderEredmeny,
     TarsitasAllapot, TomoritAllapot, TulajdonsagAllapot, TulajdonsagSor, UjMappaAllapot,
-    VagasAllapot, VagasJavaslat, VorosszemAllapot, VorosszemRegio,
+    VagasAllapot, VagasJavaslat, VorosszemAllapot, VorosszemRegio, WebExportAllapot,
+    WebExportFtpFiokElem, WebExportSablonElem,
 };
 
 /// Egy naplósor a hibakimenetre, az indulás óta eltelt idővel (a mérő fájlba irányítja).
