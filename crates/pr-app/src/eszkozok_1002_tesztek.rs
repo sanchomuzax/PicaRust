@@ -341,6 +341,38 @@ fn ezer_talalat_felett_megerositest_ker_es_nemre_nem_csinal_albumot() -> Result<
             .get_kereses_mentes_kerdes(),
         "a háttér kattintása nem zárta a kérdést"
     );
+    // ha a kérdés alatt a keresés újrafut, nem készül album, de a program szól
+    let (panel, sor, _) = eszkozok_tetel(&mut p, &rajzoltak, "menuToolsSaveSearch", true)?;
+    sorra_kattint(&mut p, &rajzoltak, panel, sor)?;
+    rajz(&p.ablak);
+    p.app
+        .global::<EszkozokAllapot>()
+        .set_kereses_megvalaszolva(false);
+    p.kattint((477.0, 398.0));
+    assert!(
+        !p.app
+            .global::<EszkozokAllapot>()
+            .get_kereses_mentes_kerdes(),
+        "a kérdés nyitva maradt"
+    );
+    assert_eq!(
+        p.app.global::<crate::HibasavAllapot>().get_szoveg(),
+        "A keresési eredményeket nem sikerült albumként menteni."
+    );
+    p.app
+        .global::<crate::HibasavAllapot>()
+        .set_szoveg("".into());
+    p.app
+        .global::<EszkozokAllapot>()
+        .set_kereses_megvalaszolva(true);
+    var_feltetel(&mut p, "1001 találat újra", |p| {
+        p.app.global::<EszkozokAllapot>().get_kereses_talalat_db() == 1001
+    })?;
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(
+        !fajl_tartalma(&ini)?.contains("name=kep"),
+        "újrafutó keresés mellett album íródott"
+    );
     // újra kérve az Album létrehozása gombbal létrejön
     let (panel, sor, _) = eszkozok_tetel(&mut p, &rajzoltak, "menuToolsSaveSearch", true)?;
     sorra_kattint(&mut p, &rajzoltak, panel, sor)?;

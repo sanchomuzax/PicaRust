@@ -142,6 +142,11 @@ fn albumot_ir(nev: String, utak: Vec<PathBuf>) {
         });
     });
 }
+/// Ha a mentés nem indulhat el, a PicasaPy üzenete jelenik meg.
+fn sikertelen(app: &AppWindow) {
+    app.global::<HibasavAllapot>()
+        .set_szoveg("A keresési eredményeket nem sikerült albumként menteni.".into());
+}
 /// A menüpont művelete: 1000 találat felett előbb kérdez, különben csendben létrejön az album, a keresés szövege lesz a neve, és nem nyílik meg.
 pub(crate) fn kereses_mentese(app: &AppWindow) {
     // nyitott fájlművelet ablakában nem mentünk; sorban álló írás mellett igen,
@@ -154,7 +159,7 @@ pub(crate) fn kereses_mentese(app: &AppWindow) {
         return;
     }
     let Some(nev) = kereses_szovege(app) else {
-        return;
+        return sikertelen(app);
     };
     // a küszöb az összes találatot nézi, mint a PicasaPy `searchResultCount`
     // értéke: mappára szűkítve sem csökken
@@ -206,19 +211,18 @@ pub(crate) fn bekot(app: &AppWindow, allapot: Rc<RefCell<Allapot>>, irok: IroSza
             .set_kereses_mentes_kerdes(false);
         let varo = BEKOTES.with(|b| b.borrow().as_ref().and_then(|b| b.varo.borrow_mut().take()));
         if igen {
-            // a találatok a megerősítés után kerülnek albumba; közben
-            // megváltozott keresésnél csendben nem készül album, mint a PicasaPyban
+            // a találatok a megerősítés után kerülnek albumba; ha a keresés közben megváltozott
+            // vagy épp újrafut, album nem készül, és ezt a program meg is mondja
             let nev = varo.filter(|nev| kereses_szovege(&app).as_ref() == Some(nev));
-            if let Some(nev) = nev {
-                let utak = BEKOTES.with(|b| {
-                    b.borrow()
-                        .as_ref()
-                        .and_then(|b| b.allapot.try_borrow().ok().map(|a| lathato_utak(&a)))
-                        .unwrap_or_default()
-                });
-                if !utak.is_empty() {
-                    albumot_ir(nev, utak);
-                }
+            let utak = BEKOTES.with(|b| {
+                b.borrow()
+                    .as_ref()
+                    .and_then(|b| b.allapot.try_borrow().ok().map(|a| lathato_utak(&a)))
+                    .unwrap_or_default()
+            });
+            match nev {
+                Some(nev) if !utak.is_empty() => albumot_ir(nev, utak),
+                _ => sikertelen(&app),
             }
         }
     });
@@ -265,8 +269,7 @@ pub(crate) fn mentes_vege(kezelo: &mut super::Kezelo, app: &AppWindow) {
     for kesz in mentett_kereses_kesz() {
         kezelo.eszkozok_mentese_kesz();
         if kesz.eredmeny.is_err() {
-            app.global::<HibasavAllapot>()
-                .set_szoveg("A keresési eredményeket nem sikerült albumként menteni.".into());
+            sikertelen(app);
         }
         kezelo.talca_mappak_ujraolvasasa(&kesz.utak);
     }
