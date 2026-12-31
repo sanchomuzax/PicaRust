@@ -87,6 +87,7 @@ pub struct OldalsavModell {
     aktiv_sor: Option<usize>,
     /// Az olvasatlan mappák a megnyitásukig: az összehasonlító alak az eredeti útvonalhoz.
     olvasatlan_mappak: HashMap<String, PathBuf>,
+    elerhetetlen_mappak: HashSet<String>,
     lapos_sorok: Vec<MappaRendezesiSor>,
     /// A látszó gyűjtemények: a definíciók és a mappákban találtak.
     gyujtemenyek: Vec<Gyujtemeny>,
@@ -127,6 +128,7 @@ impl OldalsavModell {
             aktiv_ut: None,
             aktiv_sor: None,
             olvasatlan_mappak: HashMap::new(),
+            elerhetetlen_mappak: HashSet::new(),
             lapos_sorok: Vec::new(),
             gyujtemenyek: Vec::new(),
             definiciok: Vec::new(),
@@ -546,6 +548,7 @@ impl OldalsavModell {
                         && self
                             .olvasatlan_mappak
                             .contains_key(&osszehasonlito_alak(&sor.ut)),
+                    elerhetetlen: sor.fajta == "folder" && self.elerhetetlen_e(&sor.ut),
                     ut: SharedString::from(sor.ut.as_str()),
                     melyseg: sor.melyseg,
                     van_gyerek: sor.van_gyerek,
