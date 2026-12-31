@@ -23,6 +23,10 @@ mod idorend;
 mod mappakezelo;
 #[path = "menusor_modell_tesztek.rs"]
 mod modell;
+#[path = "nevjegy_tesztek.rs"]
+mod nevjegy;
+#[path = "nyelvvaltas_tesztek.rs"]
+mod nyelv;
 #[path = "menusor_probapad_tesztek.rs"]
 mod probapad;
 #[path = "rejtett_kepek_felulet_tesztek.rs"]
@@ -270,6 +274,7 @@ fn a_tiltas_es_a_pipa_a_program_allapotat_koveti() -> Result<(), String> {
         "menuToolsFolderManager menuToolsAdjustTimestamp menuToolsDedup menuToolsDedupManager menuToolsSearchRed menuToolsSearchOrange ",
         "menuToolsSearchYellow menuToolsSearchGreen menuToolsSearchBlue ",
         "menuToolsSearchPurple menuToolsSearchBlack menuToolsOptions menuToolsImportFromPicasa ",
+        "menuLanguageSystem menuLanguageEnglish menuLanguageHungarian about-picasapy ",
         "menuViewHidden menuViewProperties menuPictureProperties ",
         "menuViewThumbCaptionNone menuViewThumbCaptionFilename ",
         "menuViewThumbCaptionCaption menuViewThumbCaptionTags ",

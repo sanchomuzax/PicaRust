@@ -1,0 +1,16 @@
+almenu 'English (US)' 511 262 266 29 pipa=False
+almenu 'Magyar' 511 465 266 29 pipa=True
+almenu rendszer 511 1 266 29 felirat='Alapértelmezett rendszerbeállítás (hu-HU)' pipa=False
+eredeti parbeszed 334 259 332 162
+eredeti MessageLabel 340 265 320 68 lathato=True felirat='Módosítja a PicasaPy kezelőfelületének nyelvét?\n\nA változás a program következő megnyitásakor lép érvénybe.'
+eredeti RememberCheck 340 345 154 29 lathato=True felirat='Ne kérdezze meg újra'
+eredeti YesButton 496 386 44 29 lathato=True felirat='Igen'
+eredeti NoButton 548 386 47 29 lathato=True felirat='Nem'
+eredeti CancelButton 603 386 57 29 lathato=True felirat='Mégse'
+eredeti uzenet='Módosítja a PicasaPy kezelőfelületének nyelvét?\n\nA változás a program következő megnyitásakor lép érvénybe.'
+picarust-tartalom parbeszed 334 259 332 162
+picarust-tartalom MessageLabel 340 265 320 68 lathato=True felirat='Módosítja a PicaRust kezelőfelületének nyelvét?\n\nA változás a program következő megnyitásakor lép érvénybe.'
+picarust-tartalom RememberCheck 340 345 154 29 lathato=True felirat='Ne kérdezze meg újra'
+picarust-tartalom YesButton 496 386 44 29 lathato=True felirat='Igen'
+picarust-tartalom NoButton 548 386 47 29 lathato=True felirat='Nem'
+picarust-tartalom CancelButton 603 386 57 29 lathato=True felirat='Mégse'

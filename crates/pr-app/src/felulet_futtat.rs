@@ -127,6 +127,7 @@ pub(crate) fn indulas(
     let _effektus = felulet::effektus_vagolap_felulet::bekot(app, &kezelo);
     crate::figyelmezteto_felulet::bekot(app, &kezelo.allapot, &beallitas.gyorstar);
     let _beallitasok = crate::beallitasok_felulet::bekot_kezelo(app, &kezelo);
+    crate::nyelvvaltas::bekot(app, kezelo.oldalsav_kezelo.borrow().iro.clone());
     let _poszter = crate::poszter_felulet::bekot_kezelo(app, &kezelo);
     let _picasa_atvetel = crate::picasa_atvetel_felulet::bekot(
         app,
@@ -146,6 +147,11 @@ pub(crate) fn indulas(
         felulet::mappa_rendezes_felulet::bekot(ki.clone(), tar.clone(), Some(oldalsav));
     let iro = kezelo.oldalsav_kezelo.borrow().iro.clone();
     let _lemezen = crate::lemezen_megkeres_felulet::bekot(app, &kezelo.allapot, ki, tar, iro);
+    crate::nevjegy::bekot(
+        app,
+        crate::lemezen_megkeres::Platform::futo(),
+        Arc::new(crate::lemezen_megkeres_felulet::ValodiIndito),
+    );
     let _tarsitas =
         crate::megnyitas_ezzel_felulet::bekot(app, &kezelo.allapot, &beallitas.gyorstar);
 

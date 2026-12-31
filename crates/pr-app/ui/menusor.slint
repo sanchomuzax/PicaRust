@@ -151,11 +151,15 @@ component MenuElemSor inherits Rectangle {
     property <bool> mert-sor: root.szint == 1 && root.tetel.kapcsolhato;
     // A helyi menü sorának szövege is 1 px-szel lejjebb ül (#937, a mappa helyi menüjén mérve).
     property <bool> helyi-sor: root.szint == 1 && MenuAllapot.helyi-nyitva;
-    // Az almenü saját, kapcsolható sora (#1066, a Mappa ▸ Rendezés almenün mérve): a PicasaPy-n a
-    // felirat 2 px-szel jobbra és 1 px-szel lejjebb ül, a pipa ugyanott, mint a többi soron.
-    property <bool> al-sajat-sor: root.szint == 2 && root.tetel.kapcsolhato && root.tetel.sajat;
+    // Az almenü mért, kapcsolható sora (#1066: a Mappa ▸ Rendezés saját sora, #997: a Nyelv
+    // tételei): a PicasaPy-n a felirat 2 px-szel jobbra és 1 px-szel lejjebb ül, a pipa ugyanott,
+    // mint a többi soron.
+    property <bool> al-mert-sor: root.szint == 2 && root.tetel.kapcsolhato && (root.tetel.sajat
+        || root.tetel.azonosito == "menuLanguageSystem"
+        || root.tetel.azonosito == "menuLanguageEnglish"
+        || root.tetel.azonosito == "menuLanguageHungarian");
     property <length> szoveg-magassag:
-        root.mert-sor || root.al-sajat-sor || root.tetel.lejjebb || root.helyi-sor ? 31px : 29px;
+        root.mert-sor || root.al-mert-sor || root.tetel.lejjebb || root.helyi-sor ? 31px : 29px;
     // A Létrehozás menü sorai a Qt függőleges betűillesztését utánozzák (#930): a Qt a kisbetűket
     // egész (7) képpontra igazítja, ehhez a 13 px-es, szűkített közű betű áll a legközelebb.
     // A sor méretét továbbra is a 12 px-es (ilyenkor átlátszó) példány adja.
@@ -213,7 +217,7 @@ component MenuElemSor inherits Rectangle {
             ? 2px : 6px;
         Rectangle {
             // Csak a kapcsolható sornak kell a jelölő helye; a többi felirat 6 px-ről indul.
-            width: root.al-sajat-sor ? 26px : root.tetel.kapcsolhato ? 24px : 6px;
+            width: root.al-mert-sor ? 26px : root.tetel.kapcsolhato ? 24px : 6px;
         }
         felirat-szoveg := Text {
             height: root.szoveg-magassag;

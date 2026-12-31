@@ -1,0 +1,14 @@
+Enter: nyitaskor fokusz=Button_QMLTYPE_51
+Enter: utana nyitva=True
+Enter(szambillentyuzet): nyitaskor fokusz=Button_QMLTYPE_51
+Enter(szambillentyuzet): utana nyitva=True
+szokoz: nyitaskor fokusz=Button_QMLTYPE_51
+szokoz: utana nyitva=False
+Esc: nyitaskor fokusz=Button_QMLTYPE_51
+Esc: utana nyitva=False
+Tab,Tab (Button:'OK' > Button:'OK'), Enter: nyitva=True
+Tab,Tab (Button:'OK' > Button:'OK'), Enter(szambillentyuzet): nyitva=True
+Tab,Tab (Button:'OK' > Button:'OK'), szokoz: nyitva=False
+mellekattintas: utana nyitva=False
+kattintas az ablakon belul: utana nyitva=True
+gomb: utana nyitva=False

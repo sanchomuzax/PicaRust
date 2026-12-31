@@ -1,0 +1,32 @@
+eredeti parbeszed 254 190 492 259
+eredeti fejlec 254 190 492 29
+eredeti jel 340 226 320 93
+eredeti szoveg 260 328 480 51
+eredeti aboutWebsiteLink 329 390 40 17
+eredeti aboutPrivacyLink 387 390 135 17
+eredeti aboutTermsLink 540 390 130 17
+eredeti lablec 254 412 492 37
+eredeti gomb 660 418 80 25
+eredeti gomb-felirat 'OK' fejlec-felirat 'A PicasaPy névjegye'
+eredeti betu Open Sans 12px suly=400
+ablak 1000x780: parbeszed 254 240 492 259 szulo 0 64 1000 611
+ablak 1200x680: parbeszed 354 190 492 259 szulo 0 64 1200 511
+ablak 1000x680: parbeszed 254 190 492 259 szulo 0 64 1000 511
+picarust-tartalom parbeszed 254 190 492 259
+picarust-tartalom fejlec 254 190 492 29
+picarust-tartalom jel 340 226 320 93
+picarust-tartalom szoveg 260 328 480 51
+picarust-tartalom aboutWebsiteLink 480 390 40 17
+picarust-tartalom lablec 254 412 492 37
+picarust-tartalom gomb 660 418 80 25
+picarust-tartalom gomb-felirat 'OK' fejlec-felirat 'A PicaRust névjegye'
+picarust-tartalom betu Open Sans 12px suly=400
+picarust-hosszu parbeszed 254 182 492 276
+picarust-hosszu fejlec 254 182 492 29
+picarust-hosszu jel 340 217 320 93
+picarust-hosszu szoveg 260 320 480 68
+picarust-hosszu aboutWebsiteLink 480 398 40 17
+picarust-hosszu lablec 254 421 492 37
+picarust-hosszu gomb 660 427 80 25
+picarust-hosszu gomb-felirat 'OK' fejlec-felirat 'A PicaRust névjegye'
+picarust-hosszu betu Open Sans 12px suly=400

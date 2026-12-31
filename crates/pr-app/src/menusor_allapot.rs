@@ -45,6 +45,10 @@ pub(super) struct ProgramAllapot {
     /// A bal oldalsáv nézetmenüjének pipái és engedélyei.
     pub(super) nezet: NezetMenuAllapot,
     pub(super) belyegfelirat_mod: String,
+    /// A felület nyelvének kódja: ezt pipálja a Nyelv almenü (#997).
+    pub(super) nyelv: String,
+    /// A rendszer-tétel területi utótagja, pl. `hu-HU`.
+    pub(super) rendszer_utotag: String,
     pub(super) rejtettek_latszanak: bool,
     /// A jobb kattintott szövegmező állapota a menü megnyitásakor.
     pub(super) szoveg_kijelolve: bool,
@@ -161,6 +165,14 @@ impl ProgramAllapot {
             },
             nezet: app.get_nezet_menu(),
             belyegfelirat_mod: app.get_belyegfelirat_mod().to_string(),
+            nyelv: app
+                .global::<crate::felulet_generalt::BeallitasokAllapot>()
+                .get_nyelv()
+                .to_string(),
+            rendszer_utotag: app
+                .global::<crate::felulet_generalt::BeallitasokAllapot>()
+                .get_rendszer_utotag()
+                .to_string(),
             rejtettek_latszanak: app
                 .global::<crate::felulet_generalt::RejtettJelszoAllapot>()
                 .get_rejtettek_latszanak(),

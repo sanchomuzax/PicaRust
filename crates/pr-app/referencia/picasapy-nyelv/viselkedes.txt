@@ -1,0 +1,20 @@
+Enter: nyitaskor fokusz=QQuickPopupItem:'ConfirmDialog'
+Enter: utana nyitva=True varakozo=hu
+szokoz: nyitaskor fokusz=QQuickPopupItem:'ConfirmDialog'
+szokoz: utana nyitva=True varakozo=hu
+Esc: nyitaskor fokusz=QQuickPopupItem:'ConfirmDialog'
+Esc: utana nyitva=False varakozo=hu
+Tab x5: CheckBox:'menuLanguageConfirmRememberCheck' > PicasaButton:'menuLanguageConfirmYesButton' > PicasaButton:'menuLanguageConfirmNoButton' > PicasaButton:'menuLanguageConfirmCancelButton' > CheckBox:'menuLanguageConfirmRememberCheck'
+Tab x1 (PicasaButton:'menuLanguageConfirmYesButton'), Enter: nyitva=False varakozo=en
+Tab x1 (PicasaButton:'menuLanguageConfirmNoButton'), szokoz: nyitva=False varakozo=hu
+Tab x2 (CheckBox:'menuLanguageConfirmRememberCheck'), Enter: nyitva=True varakozo=hu
+Tab x2 (PicasaButton:'menuLanguageConfirmNoButton'), szokoz: nyitva=False varakozo=hu
+Tab x3 (PicasaButton:'menuLanguageConfirmYesButton'), Enter: nyitva=False varakozo=en
+Tab x3 (CheckBox:'menuLanguageConfirmRememberCheck'), szokoz: nyitva=True varakozo=hu
+Tab x4 (CheckBox:'menuLanguageConfirmRememberCheck'), Enter: nyitva=True varakozo=hu
+Tab x4 (CheckBox:'menuLanguageConfirmRememberCheck'), szokoz: nyitva=True varakozo=hu
+NoButton: nyitva=False varakozo=hu
+CancelButton: nyitva=False varakozo=hu
+YesButton: nyitva=False varakozo=en
+a mar kert nyelv: kerdes nyitva=False
+mellekattintas: nyitva=False varakozo=en

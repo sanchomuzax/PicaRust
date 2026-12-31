@@ -85,6 +85,8 @@ mod lemezen_megkeres;
 mod lemezen_megkeres_felulet;
 mod mappakezelo_felulet;
 mod menusor_felulet;
+mod nevjegy;
+mod nyelvvaltas;
 // A Nézet menü Kis és Normál indexképek tétele (#528).
 mod indexkep_meret;
 // A mappa törlése, eltávolítása, elrejtése és bélyegképfrissítése (#942).

@@ -62,14 +62,8 @@ fn menusor_eleme(
     });
     MenuTetel {
         azonosito: tetel.azonosito.into(),
-        felirat: mnemonik_nelkul(&crate::programnev::felirat(
-            if tetel.azonosito == "menuFileDelete" && allapot.album_nezet {
-                "Eltávolítás az albumból"
-            } else {
-                tetel.magyar
-            },
-        ))
-        .into(),
+        felirat: mnemonik_nelkul(&crate::programnev::felirat(&tetel_felirata(tetel, allapot)))
+            .into(),
         gyorsbillentyu: tetel.gyorsbillentyu.into(),
         elvalaszto,
         tiltott: !elvalaszto && almenu < 0 && !mukodik,
@@ -80,6 +74,18 @@ fn menusor_eleme(
         felkover: false,
         almenu,
         lejjebb: false,
+    }
+}
+
+/// A tétel felirata, ahol a program állapota módosítja.
+fn tetel_felirata(tetel: &Tetel, allapot: &ProgramAllapot) -> String {
+    match tetel.azonosito {
+        "menuFileDelete" if allapot.album_nezet => "Eltávolítás az albumból".to_owned(),
+        // a rendszer-tétel a gép területi beállítását is kiírja (PicasaPy `System Default (%1)`)
+        "menuLanguageSystem" if !allapot.rendszer_utotag.is_empty() => {
+            format!("{} ({})", tetel.magyar, allapot.rendszer_utotag)
+        }
+        _ => tetel.magyar.to_owned(),
     }
 }
 

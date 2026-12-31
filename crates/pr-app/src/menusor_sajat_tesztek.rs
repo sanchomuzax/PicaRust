@@ -528,38 +528,3 @@ fn a_sajat_menu_kepe_egyezik_a_picasapyval() -> Result<(), String> {
     }
     Ok(())
 }
-
-#[test]
-fn a_sugo_nevjegye_kattintasra_nyilik_es_bezar() -> Result<(), String> {
-    let proba = Proba::uj()?;
-    let sorok = proba.menut_nyit(7)?;
-    let nevjegy = proba.keresd(&sorok, "about-picasapy")?;
-    assert!(
-        !proba.tetel(nevjegy.panel, nevjegy.sor)?.tiltott,
-        "a névjegy pontja nem szürke"
-    );
-    proba.sorra_kattint(&nevjegy);
-    let ablak = proba.app.global::<crate::FigyelmeztetoAllapot>();
-    assert_eq!(ablak.get_ablak(), 6, "a névjegy megnyílt");
-    let szovegek: Vec<String> = ablak
-        .get_sorok()
-        .iter()
-        .map(|sor| sor.to_string())
-        .collect();
-    assert!(
-        szovegek.first().is_some_and(|sor| sor.starts_with("PicaRust ")),
-        "a névjegy a program nevét és verzióját mutatja: {szovegek:?}"
-    );
-    assert_eq!(szovegek.get(1).map(String::as_str), Some("GPL-3.0"));
-    // a Rendben gomb a középre tett ablak jobb alsó sarkában áll
-    proba.kattint(710.0, 438.0);
-    assert_eq!(ablak.get_ablak(), 0, "a Rendben bezárta");
-
-    let sorok = proba.menut_nyit(7)?;
-    let nevjegy = proba.keresd(&sorok, "about-picasapy")?;
-    proba.sorra_kattint(&nevjegy);
-    assert_eq!(ablak.get_ablak(), 6, "a névjegy újra megnyílt");
-    proba.billentyuzik("Esc")?;
-    assert_eq!(ablak.get_ablak(), 0, "az Esc bezárta");
-    Ok(())
-}

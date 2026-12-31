@@ -207,21 +207,13 @@ pub const MUKODO_TETELEK: &[&str] = &[
     "menuToolsSearchBlue",
     "menuToolsSearchPurple",
     "menuToolsSearchBlack",
+    "menuLanguageSystem",
+    "menuLanguageEnglish",
+    "menuLanguageHungarian",
     "menuToolsOptions",
     "menuToolsImportFromPicasa",
     "about-picasapy",
 ];
-
-/// A névjegy sorai (#997): a program neve és verziója, majd az engedély.
-pub fn nevjegy_sorok() -> [String; 2] {
-    [
-        format!(
-            "PicaRust {} - Modern, nyílt Picasa-utód.",
-            env!("CARGO_PKG_VERSION")
-        ),
-        "GPL-3.0".to_owned(),
-    ]
-}
 
 impl Tetel {
     /// Végrehajtja-e már a PicaRust ezt a tételt.

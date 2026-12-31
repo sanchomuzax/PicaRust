@@ -12,8 +12,7 @@ use crate::mappalista_nezet::MenuTetel as MappanezetTetel;
 use crate::menusor;
 use crate::szovegmenu_felulet::{self, SzovegParancs};
 use crate::{
-    naplo, AppWindow, AthelyezesAllapot, DiavetitesAllapot, FigyelmeztetoAllapot,
-    GyujtemenyAllapot, HelyiMenuAllapot,
+    naplo, AppWindow, AthelyezesAllapot, DiavetitesAllapot, GyujtemenyAllapot, HelyiMenuAllapot,
     IdorendAllapot, MentesAllapot, MenuAllapot, NezetMenuAllapot, TarsitasAllapot,
 };
 pub(crate) use panelek::menu_sugo;
@@ -135,6 +134,8 @@ pub enum Parancs {
     AlbumbolKivetel,
     /// Súgó > A PicaRust névjegye (#997).
     Nevjegy,
+    /// Eszközök > Nyelv: a kért nyelv kódja (#997).
+    Nyelv(&'static str),
 }
 
 /// A menüpont parancsa; amelyik mögött nincs funkció, annak nincs.
@@ -235,6 +236,9 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
         | "viewerMenuProperties" => Some(Parancs::Tulajdonsagok(azonosito.starts_with("viewer"))),
         "menuToolsOptions" => Some(Parancs::Beallitasok),
         "about-picasapy" => Some(Parancs::Nevjegy),
+        "menuLanguageSystem" | "menuLanguageEnglish" | "menuLanguageHungarian" => {
+            crate::nyelvvaltas::menu_kodja(azonosito).map(Parancs::Nyelv)
+        }
         "menuCreateWallpaper" => Some(Parancs::Hatterkep),
         "menuCreatePoster" => Some(Parancs::Poszter),
         crate::idorend_felulet::MENUPONT => Some(Parancs::Idorend),
@@ -326,6 +330,7 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
         | Parancs::Talca(_)
         | Parancs::MappaRendezes(..)
         | Parancs::Nevjegy
+        | Parancs::Nyelv(_)
         | Parancs::LegutobbiValtoztatasok
         | Parancs::CsillagozottakKijelolese => true,
         // a helyi menü sosem szürke, a billentyű célképét a kötéstábla dönti el; vetítés alatt
@@ -594,14 +599,8 @@ pub(crate) fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
         Parancs::CsillagozottakKijelolese => app.invoke_fejlec_csillagozottak(),
         Parancs::AlbumHozzaadas(token) => crate::felulet::albumtagsag_felulet::hozzaad(app, &token),
         Parancs::AlbumbolKivetel => crate::felulet::albumtagsag_felulet::kivesz(app),
-        Parancs::Nevjegy => {
-            let ablak = app.global::<FigyelmeztetoAllapot>();
-            let sorok: Vec<slint::SharedString> =
-                menusor::nevjegy_sorok().into_iter().map(Into::into).collect();
-            ablak.set_sorok(ModelRc::new(VecModel::from(sorok)));
-            ablak.set_fokusz(0);
-            ablak.set_ablak(6);
-        }
+        Parancs::Nevjegy => crate::nevjegy::megnyit(app),
+        Parancs::Nyelv(kod) => crate::nyelvvaltas::kerdez(app, kod),
         Parancs::SzinKereses(szin) => {
             let keresosav = app.global::<KeresoAllapot>();
             let kereses = format!("color:{szin}");
