@@ -65,7 +65,16 @@ fn mappankent(rekordok: &[PhotoRecord]) -> Vec<(PathBuf, Vec<Db3Foto>)> {
 
 /// A kulcsszavak, helyek, arcok és sorrendek kiírása a mappák `.picasa.ini`-jébe.
 pub fn ini_atvetel(rekordok: &[PhotoRecord]) -> io::Result<AtvetelJelentes> {
-    pr_ini::db3_futtato::mappakat_atvesz(&mappankent(rekordok))
+    ini_atvetel_kepekkel(rekordok, &mut HashSet::new())
+}
+
+/// Mint az [`ini_atvetel`], és az `irt_kepek` halmazba teszi azoknak a képeknek az útját,
+/// amelyekhez legalább egy mező a `.picasa.ini`-be került (#1206).
+pub fn ini_atvetel_kepekkel(
+    rekordok: &[PhotoRecord],
+    irt_kepek: &mut HashSet<PathBuf>,
+) -> io::Result<AtvetelJelentes> {
+    pr_ini::db3_futtato::mappakat_atvesz_kepekkel(&mappankent(rekordok), irt_kepek)
 }
 
 /// A FILETIME helyi idejű ISO szöveggé alakítva (`yyyy-MM-ddTHH:mm:ss`), a helyi időzónával.
