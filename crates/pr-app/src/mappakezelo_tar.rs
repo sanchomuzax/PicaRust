@@ -322,13 +322,21 @@ fn sor_adat(ut: &Path, melyseg: i32) -> SorAdat {
 }
 
 /// Az OK figyelési és egyszeri keresési kéréseinek elbírálása (#335): a közben eltűnt mappa
-/// elutasítást kap. A figyelt mappa alatti új mappa is felvehető (spec 14.2), ezért a
-/// `mar_figyelt` tény itt mindig hamis.
-fn kerelmek_elbiralasa(kerelmek: &[(Kerelem, String)]) -> Vec<Elutasitas> {
+/// elutasítást kap. A figyelt mappa alatti új mappa is felvehető (spec 14.2), ezért csak a
+/// pontosan figyelt gyökér számít már figyeltnek: annak egyszeri keresése akkor is néma kihagyás, ha a mappa
+/// nem érhető el, ahogy a PicasaPy teszi (#1213).
+fn kerelmek_elbiralasa(kerelmek: &[(Kerelem, String)], figyelt: &[String]) -> Vec<Elutasitas> {
+    let kulcs = |ut: &str| {
+        let kulcs = utvonal_kulcs(Path::new(ut));
+        kulcs.trim_end_matches('/').to_owned()
+    };
+    let figyelt: Vec<String> = figyelt.iter().map(|ut| kulcs(ut)).collect();
     kerelmek
         .iter()
         .filter_map(|(kerelem, ut)| {
             let teny = MappaTeny {
+                mar_figyelt: matches!(kerelem, Kerelem::EgyszeriKereses)
+                    && figyelt.contains(&kulcs(ut)),
                 mappa: Path::new(ut).is_dir(),
                 ..MappaTeny::default()
             };
@@ -403,7 +411,7 @@ pub(crate) fn mentes_vegrehajtasa(
     elnemitott: Vec<Kulcs>,
 ) -> Result<MentesUtan, String> {
     let _scanlista_zar = crate::beallitas_tar::scanlista_iras_zar();
-    let elutasitasok = kerelmek_elbiralasa(kerelmek);
+    let elutasitasok = kerelmek_elbiralasa(kerelmek, &terv.watched);
     let mut terv = terv;
     terv.watched
         .retain(|ut| !elutasitasok.iter().any(|elem| elem.utvonal == *ut));

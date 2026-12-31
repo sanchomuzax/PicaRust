@@ -584,3 +584,59 @@ fn a_figyelt_es_kizart_lista_a_program_mentesevel_bajtra_visszaolvashato() -> Re
     );
     Ok(())
 }
+
+/// Az egyszeri keresés valódi fájlokkal (#1213): az eltűnt mappa jelzést kap, az új mappa
+/// ténylegesen beolvasódik, a már figyelt, de elérhetetlen gyökér némán kimarad, ahogy a
+/// PicasaPy teszi.
+#[test]
+fn az_egyszeri_kereses_jelzese_es_beolvasasa_valodi_fajlokkal_1213() -> Result<(), String> {
+    use crate::mappakezelo_megerosites::{ElutasitasOk, Kerelem};
+
+    let adat = Adatmappa::uj("egyszeri-1213")?;
+    let keptar = adat.0.join("keptar");
+    let kulso = adat.0.join("kulso");
+    fs::create_dir_all(&keptar).map_err(|hiba| hiba.to_string())?;
+    fs::create_dir_all(&kulso).map_err(|hiba| hiba.to_string())?;
+    fs::write(kulso.join("kep.jpg"), b"kep").map_err(|hiba| hiba.to_string())?;
+    let szoveg = |ut: &Path| ut.to_string_lossy().into_owned();
+    let hianyzo = adat.0.join("nincs-ilyen");
+    let figyelt_hianyzo = adat.0.join("figyelt-de-elerhetetlen");
+    let kerelmek = [
+        (Kerelem::EgyszeriKereses, szoveg(&hianyzo)),
+        (Kerelem::EgyszeriKereses, szoveg(&kulso)),
+        (Kerelem::EgyszeriKereses, szoveg(&figyelt_hianyzo)),
+    ];
+    let terv = MappakezeloMentesiTerv {
+        watched: vec![szoveg(&figyelt_hianyzo)],
+        ..MappakezeloMentesiTerv::default()
+    };
+
+    let mentett = mentes_vegrehajtasa(
+        &keptar,
+        &adat.0,
+        terv,
+        &kerelmek,
+        ScanList::default(),
+        ScanList::default(),
+        Vec::new(),
+    )?;
+
+    assert_eq!(mentett.elutasitasok.len(), 1, "{:?}", mentett.elutasitasok);
+    assert_eq!(mentett.elutasitasok[0].utvonal, szoveg(&hianyzo));
+    assert_eq!(mentett.elutasitasok[0].ok, ElutasitasOk::NemMappa);
+    assert_eq!(mentett.elutasitasok[0].ok.azonosito(), "nem-mappa");
+
+    let mappak = super::ujakat_beolvas(&kerelmek, &mentett.elutasitasok, &keptar, &[], &[]);
+    let kulso_mappa = mappak
+        .iter()
+        .find(|mappa| mappa.ut.ends_with("kulso"))
+        .ok_or("az új mappa nem olvasódott be")?;
+    assert_eq!(kulso_mappa.fotok.len(), 1);
+    assert!(
+        mappak
+            .iter()
+            .all(|mappa| !mappa.ut.ends_with("figyelt-de-elerhetetlen")),
+        "az elérhetetlen figyelt gyökér bekerült a beolvasásba"
+    );
+    Ok(())
+}

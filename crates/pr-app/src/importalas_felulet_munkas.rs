@@ -392,6 +392,10 @@ fn beolvas_forrast_zonaval(
             idegen: 0,
             torlendo_fajlok: Vec::new(),
         }),
+        Forras::Fajlok(utak) if utak.is_empty() => {
+            // üres kijelölés üzenettel hibázik, ahogy a PicasaPy `scanFiles` teszi (#4596)
+            Err("Nincs kijelölt fájl az importáláshoz.".to_owned())
+        }
         Forras::Fajlok(utak) => {
             let mut latott = HashSet::new();
             let mut talalatok = Vec::new();

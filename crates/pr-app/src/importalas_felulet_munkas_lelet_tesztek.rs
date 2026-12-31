@@ -464,3 +464,77 @@ fn a_valodi_video_es_beagyazott_elonezetes_raw_belyegkepet_kap_777() -> Eredmeny
     }
     Ok(())
 }
+
+/// A kijelölt fájlok importálása végig (#4596): csak a kijelöltek kerülnek a dátum mappájába,
+/// a másolás utáni minden törlése is csak őket viszi el, a mappa többi fájlja marad.
+#[test]
+fn csak_a_kijelolt_fajlok_masolodnak_es_torlodnek_4596() -> Eredmeny {
+    let m = Mappa::uj("kijelolt-vegig")?;
+    let forras = m.0.join("forras");
+    for nev in ["a.jpg", "b.jpg", "c.jpg", "jegyzet.txt"] {
+        ir(&forras.join(nev), nev.as_bytes())?;
+    }
+    let kijelolt = [forras.join("a.jpg"), forras.join("b.jpg")];
+    let lista: Vec<String> = kijelolt
+        .iter()
+        .map(|ut| ut.to_string_lossy().into_owned())
+        .collect();
+    let beolvasott = beolvas_forrast(
+        &Forras::Fajlok(lista),
+        MediaSzuro::KepekEsFilmek,
+        0,
+        &HashMap::new(),
+    )?;
+    let tetelek = beolvasott
+        .tetelek
+        .iter()
+        .map(|tetel| datumos_tetel(&tetel.utvonal, "2024-03-05"))
+        .collect();
+    let mut keres = kerelem(
+        &m.0,
+        MasolasUtan::MindTorlese,
+        tetelek,
+        beolvasott.torlendo_fajlok.clone(),
+    );
+    keres.elnevezes = Elnevezes::Datum;
+
+    let (masolt, hibas, reszletek) = futtat(&keres)?;
+
+    assert_eq!((masolt, hibas), (2, 0), "{reszletek:?}");
+    assert_eq!(nevek(&m.0.join("cel/2024-03-05")), ["a.jpg", "b.jpg"]);
+    assert!(!kijelolt[0].exists() && !kijelolt[1].exists());
+    assert!(forras.join("c.jpg").is_file());
+    assert!(forras.join("jegyzet.txt").is_file());
+    Ok(())
+}
+
+/// Üres kijelölés üzenettel hibázik (#4596), nem üres eredménnyel tér vissza.
+#[test]
+fn az_ures_kijeloles_uzenettel_hibazik_4596() -> Eredmeny {
+    let hiba = beolvas_forrast(
+        &Forras::Fajlok(Vec::new()),
+        MediaSzuro::KepekEsFilmek,
+        0,
+        &HashMap::new(),
+    )
+    .err()
+    .ok_or("az üres kijelölés nem hibázott")?;
+    assert!(hiba.contains("kijelölt"), "{hiba}");
+    Ok(())
+}
+
+/// A kézi mappanév ellenőrzése akkor is él, ha a forrás kijelölt fájl (#4596): a
+/// `../` alakú név nem indítható,
+/// a rendes név igen.
+#[test]
+fn a_kezi_mappanev_ellenorzese_fajlforrasra_is_el_4596() {
+    use crate::importalas::ImportPanel;
+
+    let panel = ImportPanel::uj(false)
+        .with_forras(Forras::Fajlok(vec!["/forras/a.jpg".to_owned()]))
+        .with_beolvasas(&[Jelolt::uj("/forras/a.jpg", false)], 0)
+        .with_cel("/cel")
+        .with_elnevezes(Elnevezes::Kezi);
+    assert!(!panel.with_mappanev("../kiszokes").gombok().import_all);
+    assert!(panel.with_mappanev("Nyaralás").gombok().import_all);
+}
