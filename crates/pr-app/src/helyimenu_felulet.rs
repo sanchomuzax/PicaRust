@@ -54,8 +54,14 @@ const FELKOVER_TETELEK: [&str; 3] = [
     "viewerMenuBackToLibrary",
     "trayMenuViewAndEdit",
 ];
-/// A képnek megőrzött eredetijétől függő tételek.
-const VISSZAALLITAS_TETELEK: [&str; 2] = ["contextMenuRevert", "viewerMenuRevert"];
+/// A mentés vizsgálata szerint élő tételek: a Mentés és a Visszaállítás engedélye a háttérben
+/// futó próba válasza után is frissül a nyitott helyi menüben (#1000).
+const MENTES_TETELEK: [&str; 4] = [
+    "contextMenuSave",
+    "contextMenuRevert",
+    "viewerMenuSave",
+    "viewerMenuRevert",
+];
 
 /// A képernyőkép-mód megnyitási pontjai: a rács első bélyegképének közepe, illetve az oldalsáv
 /// második mappasoráé. Az utóbbi y értéke a Mappák fejléc tetejétől mért, mert fölötte az
@@ -512,7 +518,7 @@ pub(crate) fn visszaallitas_engedelye(app: &AppWindow) {
             let Some(tetel) = panel.tetelek.row_data(sor) else {
                 continue;
             };
-            if VISSZAALLITAS_TETELEK.contains(&tetel.azonosito.as_str()) {
+            if MENTES_TETELEK.contains(&tetel.azonosito.as_str()) {
                 let tiltott = !elerheto(app, &tetel.azonosito);
                 panel
                     .tetelek
