@@ -96,7 +96,7 @@ pub(crate) struct AlbumForras {
     index_elmaradt: bool,
     /// A legutóbbi sikeres indexolvasás időadatai: a tartaléklista ezeket viszi tovább.
     utolso_idok: Arc<albumlista::Kepidok>,
-    utolso_index_frissult: bool,
+    utolso_mappa_sorok: Option<Vec<MappaRendezesiSor>>,
     olvasatlan_potlas_jelentendo: bool,
     fuggoben_ujabb_kep_mentes_elakadt: HashSet<PathBuf>,
     /// Az olvasottra állítás döntésekor ismert képek, amíg a függő bejegyzés fel nem dolgozódik:
@@ -134,7 +134,7 @@ impl AlbumForras {
             sikertelen: 0,
             index_elmaradt: false,
             utolso_idok: Arc::default(),
-            utolso_index_frissult: false,
+            utolso_mappa_sorok: None,
             olvasatlan_potlas_jelentendo: false,
             fuggoben_ujabb_kep_mentes_elakadt: HashSet::new(),
             olvasottra_dontes_kepei: HashMap::new(),
@@ -184,7 +184,7 @@ impl AlbumForras {
             olvasatlan,
         } = eredmeny;
         self.index_elmaradt = !index_frissult;
-        self.utolso_index_frissult = index_frissult;
+        self.utolso_mappa_sorok = index_frissult.then(|| sorok.clone());
         if index_frissult {
             self.utolso_idok = lista.kepidok();
         }
@@ -207,7 +207,7 @@ impl AlbumForras {
 
     /// Igaz, ha a legutóbbi `frissites` valóban frissítette az indexet (nem tartalék visszaesés).
     pub(crate) fn utolso_index_frissult(&self) -> bool {
-        self.utolso_index_frissult
+        self.utolso_mappa_sorok.is_some()
     }
 
     /// Új albumlista, ha a képek vagy az ini-fájlok változtak az előző olvasás óta.
@@ -234,16 +234,16 @@ impl AlbumForras {
             self.indexproba_db += 1;
         }
         let indexpotlas = self.index_elmaradt;
-        let (lista, csillagos, index_frissult) = match self.indexbol(mappak) {
+        let (lista, csillagos, index_frissult, sorok) = match self.indexbol(mappak) {
             Ok(IndexEredmeny {
                 lista,
                 csillagos,
                 olvasatlan,
-                ..
+                sorok,
             }) => {
                 self.indulo_olvasatlan = olvasatlan;
                 self.olvasatlan_potlas_jelentendo = indexpotlas;
-                (lista, csillagos, true)
+                (lista, csillagos, true, Some(sorok))
             }
             Err(hiba) => {
                 naplo(&format!("album-frissitesi hiba: {hiba}"));
@@ -264,13 +264,13 @@ impl AlbumForras {
                 let mut rejtett = rejtett_mappak_az_ini_bol(mappak);
                 rejtett.extend(self.rejtett_mappak.intersection(&jelenlegi).cloned());
                 let (lista, csillagos) = index_nelkul_mappakkal(mappak, rejtett);
-                (self.utolso_idokkal(lista, mappak), csillagos, false)
+                (self.utolso_idokkal(lista, mappak), csillagos, false, None)
             }
         };
         self.fuggoben = false;
         self.sikertelen = 0;
         self.index_elmaradt = !index_frissult;
-        self.utolso_index_frissult = index_frissult;
+        self.utolso_mappa_sorok = sorok;
         if index_frissult {
             self.utolso_idok = lista.kepidok();
             self.indexhiba_varakozas = INDEX_PROBA_VARAKOZAS_KEZDETI;

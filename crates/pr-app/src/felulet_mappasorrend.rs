@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use pr_index::mappa_rendezes::{rendezett_mappa_sorok, MappaRendezesiSor};
 
-use super::{Kezelo, UtemezettMappa};
+use super::{Kezelo, UtemezettMappa, MAX_KEPENKENTI_UTEM};
 use crate::elrendezes::{self, SorTipus};
 use crate::mappalista_nezet::TaroltErtek;
 use crate::munkasok::Mappa;
@@ -158,13 +158,21 @@ impl Kezelo {
     }
 
     /// A futás közben felvett mappák a rendezés szerinti helyükre kerülnek. Betöltés közben a
-    /// sor végére állnak, hogy a félig betöltött mappa ne váljon ketté.
-    pub(super) fn mappakat_racsba_vesz(&mut self, app: &AppWindow, mappak: Vec<Mappa>) {
+    /// sor végére állnak, hogy a félig betöltött mappa ne váljon ketté. A gyorsnézőből felvett
+    /// nagy mappa darabolva töltődik (#1112): a betöltés sorába kerül, ütemenként legfeljebb
+    /// egy adag kép érkezik, a rendezés a sor kiürülése után áll helyre.
+    pub(super) fn mappakat_racsba_vesz(
+        &mut self,
+        app: &AppWindow,
+        mappak: Vec<Mappa>,
+        darabolva: bool,
+    ) {
         if mappak.is_empty() {
             return;
         }
+        let kep_db: usize = mappak.iter().map(|mappa| mappa.fotok.len()).sum();
         let utemezett = mappak.into_iter().map(UtemezettMappa::uj);
-        if self.mappa_sor.is_empty() {
+        if self.mappa_sor.is_empty() && !(darabolva && kep_db > MAX_KEPENKENTI_UTEM) {
             self.felvesz(app, utemezett.collect());
             self.racs_rendezese(app);
         } else {
