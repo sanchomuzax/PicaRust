@@ -91,6 +91,7 @@ pub(super) struct KeresesKezelo {
     oldalsav: Weak<RefCell<super::oldalsav_felulet::OldalsavKezelo>>,
     szukito_mappa: Option<PathBuf>,
     utolso_talalatok: Option<HashSet<PathBuf>>,
+    meres: Option<szukites::Ora>,
 }
 
 impl KeresesKezelo {
@@ -126,6 +127,7 @@ impl KeresesKezelo {
             oldalsav: Weak::new(),
             szukito_mappa: None,
             utolso_talalatok: None,
+            meres: None,
         }
     }
 
@@ -256,6 +258,7 @@ impl KeresesKezelo {
             szuro: self.szuro.clone(),
             rejtettek_latszanak: self.rejtettek_latszanak,
         };
+        self.meres = Some(szukites::Ora::indit());
         if kereso.send(keres).is_ok() {
             self.valaszra_var = true;
             crate::felulet::eszkozok_felulet::kereses_valaszra_var(true);
@@ -447,7 +450,7 @@ impl KeresesKezelo {
     /// A rács szűkítése. Új szűrés a rács tetejéről indul, a megismételt a helyén marad, a
     /// teljes képtár pedig a szűrés előtti helyre tér vissza.
     fn racsot_szur(&mut self, app: &AppWindow, utak: Option<HashSet<PathBuf>>) -> Option<usize> {
-        let ora = szukites::Ora::indit();
+        let ora = self.meres.take().unwrap_or_else(szukites::Ora::indit);
         let szoveges = !self.szuro.keresoszoveg().trim().is_empty();
         let szurt_volt = self.allapot.borrow().szurt();
         if utak.is_none() && !szurt_volt {
@@ -590,6 +593,7 @@ fn visszahivasokat_bekot(app: &AppWindow, kereses: &Rc<RefCell<KeresesKezelo>>) 
         match sorszam {
             0 => kereses.gombnyomas(&app, Gomb::Arc),
             1 => {
+                kereses.szukites_torlese();
                 kereses.szuro = kereses.szuro.masodpeldany_nezet();
                 kereses.ervenyesit(&app);
             }

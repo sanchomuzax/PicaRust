@@ -340,19 +340,9 @@ impl Kezelo {
             match esemeny {
                 FeluletiEsemeny::MappaValasztva(mappa) => {
                     self.regi_kijeloles_elengedese(app, mappa);
-                    // keresés közben a mappára kattintás szűkít, a keresés marad (#1115)
-                    if super::kereses_felulet::kereses_aktiv(app) {
-                        let ut = self.allapot.borrow().mappa_utja(mappa);
-                        if let Some(ut) = ut {
-                            self.kereses
-                                .borrow_mut()
-                                .mappaval_szukit(app, PathBuf::from(ut));
-                            self.kijeloles_frissites(app);
-                        }
-                    } else {
-                        self.valassz_mappat(app, mappa);
-                    }
+                    self.valassz_mappat(app, mappa);
                 }
+                FeluletiEsemeny::MappaSzukites(ut) => self.mappara_szukit(app, &ut),
                 FeluletiEsemeny::MappaUtValasztva(ut) => {
                     self.kereses.borrow_mut().kilepes_gorgetes_nelkul(app);
                     {

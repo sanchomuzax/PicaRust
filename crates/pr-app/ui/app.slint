@@ -593,25 +593,21 @@ export component AppWindow inherits Window {
             height: parent.height - MenuAllapot.magassag - 35px - 105px;
             background: #eaeaea;
 
+            // a zöld sáv szűrt nézetben a vászon tetején áll, a kártyát 26 képponttal tolja (#1115)
+            if KeresoAllapot.sav-lathato: ZoldSav { x: 0px; y: 0px; width: parent.width; }
             Rectangle {
                 x: 12px;
-                y: 12px;
+                y: KeresoAllapot.sav-lathato ? 38px : 12px;
                 width: parent.width - 12px;
-                height: parent.height - 24px;
+                height: parent.height - self.y - 12px;
                 background: #ffffff;
 
-                // a zöld sáv szűrt nézetben a rács fölé ül, 26 képponttal tolja (#1115)
-                if KeresoAllapot.sav-lathato: ZoldSav {
-                    x: 0px;
-                    y: 0px;
-                    width: parent.width;
-                }
                 racs := Racs {
                     x: 14px;
-                    y: KeresoAllapot.sav-lathato ? 40px : 14px;
+                    y: 14px;
                     // A rács jobb szélén 6 px marad a görgetősávnak.
                     width: parent.width - 20px;
-                    height: parent.height - (KeresoAllapot.sav-lathato ? 54px : 28px);
+                    height: parent.height - 28px;
                     sorok: root.sorok;
                     ures-racs-uzenet: root.ures-racs-uzenet;
                     ures-racs-felirat: root.ures-racs-felirat;

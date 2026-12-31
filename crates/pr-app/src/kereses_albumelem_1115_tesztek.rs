@@ -191,23 +191,22 @@ fn az_albumok_keresesi_talalati_sora_mappavalasztas_es_torles_utani_visszaallas_
             "a találati sor az összes találatot mutatja"
         );
     }
-    // A zöld sáv képe a PicasaPy-méréshez (`kereses_zoldsav_1115_picasapy.py`):
-    // a referenciaképet az integrátor futtatja és teszi be, addig az összevetés
-    // kimarad, a próba többi része fut. A kép után az összevetés
-    // ugyanitt, változatlan küszöbbel érvényesül (#1115).
-    if let Ok(sav_ref) = crate::kepernyokep::picasapy_referencia_fajl(
-        "picasapy-kereses-zoldsav-1115/1000/picasapy-zoldsav-1115.png",
-    ) {
+    // A zöld sáv képe a PicasaPy-éhoz mérve (`kereses_zoldsav_1115_picasapy.py`); a mért idő
+    // számjegyei eltérhetnek, a küszöb ezt elbírja (#1115).
+    {
+        let sav_ref = crate::kepernyokep::picasapy_referencia_fajl(
+            "picasapy-kereses-zoldsav-1115/1000/picasapy-zoldsav-1115.png",
+        )?;
         let sav_kep = kepernyokep(&mut p)?;
         let sav_py = image::open(sav_ref).map_err(|h| h.to_string())?.into_rgb8();
         let e = crate::kepernyokep::kepek_osszevetese(
-            &imageops::crop_imm(&sav_py, 258, 76, 728, 26).to_image(),
-            &imageops::crop_imm(&sav_kep, 258, 76, 728, 26).to_image(),
+            &imageops::crop_imm(&sav_py, 246, 64, 754, 26).to_image(),
+            &imageops::crop_imm(&sav_kep, 246, 64, 754, 26).to_image(),
             64,
         )?;
         writeln!(
             std::io::stdout().lock(),
-            "FELULETHUSEG: zoldsav terulet=258,76,728x26 kuszob=64 eltero={}/{}",
+            "FELULETHUSEG: zoldsav terulet=246,64,754x26 kuszob=64 eltero={}/{}",
             e.eltero_pixel,
             e.osszes_pixel
         )
@@ -220,7 +219,7 @@ fn az_albumok_keresesi_talalati_sora_mappavalasztas_es_torles_utani_visszaallas_
         );
     }
     // A sáv visszalépő gombja törli a keresést, a sáv eltűnik.
-    p.kattint((330.0, 89.0));
+    p.kattint((330.0, 77.0));
     p.kezelo.utem(&p.app);
     p.var(&MIND)?;
     assert!(!p.app.global::<KeresoAllapot>().get_sav_lathato());
@@ -684,12 +683,17 @@ fn albumnezetbol_inditott_keresesben_a_mappakattintas_szukit_1115() -> Result<()
 
     p.kattint(MEZO);
     p.gepel("tenger");
-    p.var(&["tenger-este.png", "Tenger-reggel.png"])?;
+    // albumnézetben a keresés az album képei között szűr
+    p.var(&["Tenger-reggel.png"])?;
     mappasorra_kattint(&mut p, "nyaralas")?;
     p.var(&["Tenger-reggel.png"])?;
     assert_eq!(p.mezo(), "tenger", "a kattintás kilépett a keresésből");
     assert_eq!(p.app.get_aktiv_album(), "alb-tenger");
     assert!(p.app.global::<KeresoAllapot>().get_sav_lathato());
+    // az albumban kép nélküli mappa üres rácsot ad, a kattintás nem marad hatástalan
+    mappasorra_kattint(&mut p, "csalad")?;
+    p.var(&[])?;
+    assert_eq!(p.mezo(), "tenger");
     Ok(())
 }
 

@@ -17,14 +17,29 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use super::{ezres, KeresesKezelo};
+use crate::felulet::Kezelo;
 use crate::racsmodell::Allapot;
 use crate::AppWindow;
+
+impl Kezelo {
+    /// Mappára kattintás élő keresés közben: a kijelölés elenged, a rács a mappa találataira szűkül.
+    pub(in crate::felulet) fn mappara_szukit(&mut self, app: &AppWindow, ut: &str) {
+        self.kijeloles.mappa_valtas();
+        self.kereses
+            .borrow_mut()
+            .mappaval_szukit(app, PathBuf::from(ut));
+        self.kijeloles_frissites(app);
+    }
+}
 
 impl KeresesKezelo {
     /// A választott mappára szűkítés aktív keresés közben: a találatok a mappára szűkülnek,
     /// a keresőszöveg marad. A válaszra váró keresésnél a szűkítés a válasz
     /// megérkezésekor lép életbe.
     pub(crate) fn mappaval_szukit(&mut self, app: &AppWindow, mappa: PathBuf) {
+        if !self.szuro_aktiv() {
+            return; // a keresés a kattintás óta véget ért
+        }
         self.szukito_mappa = Some(mappa);
         // függő keresés alatt a kattintás csak feljegyzi a szűkítést: a régi
         // találatok nem szűkülnek, a válasz megérkezésekor lép életbe (#1115)
@@ -167,7 +182,7 @@ mod tesztek {
     }
 
     #[test]
-    fn az_uresre_szukites_nem_ervenyesul_1115() {
+    fn a_talalat_nelkuli_mappa_ures_racsot_ad_1115() {
         let utak: HashSet<PathBuf> = [PathBuf::from("/kepek/nyaralas/hegy.png")].into();
         // találat nélküli mappára szűkítve a rács üres marad, nem az összes találat jön vissza
         assert_eq!(

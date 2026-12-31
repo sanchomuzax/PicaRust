@@ -592,15 +592,13 @@ fn valasztott_mappara(
     felulet_ki: &Sender<super::FeluletiEsemeny>,
     ut: String,
 ) {
+    // élő keresés közben a kattintás szűkít, albumnézetben sem lép ki a keresésből (#1115); a
+    // döntés a kattintás pillanatáé, az utána begépelt szöveg már nem szűkül
+    if kereses_aktiv(app) {
+        let _ = felulet_ki.send(super::FeluletiEsemeny::MappaSzukites(ut));
+        return;
+    }
     if kezelo.borrow().albumok.aktiv_e() {
-        // album nézetből indított keresés közben a mappára kattintás szűkít,
-        // nem lép ki a keresésből (#1115)
-        if kereses_aktiv(app) {
-            if let Some(mappa) = allapot.borrow().mappa_index_ut(&ut) {
-                let _ = felulet_ki.send(super::FeluletiEsemeny::MappaValasztva(mappa));
-            }
-            return;
-        }
         let _ = felulet_ki.send(super::FeluletiEsemeny::MappaUtValasztva(ut));
         return;
     }
