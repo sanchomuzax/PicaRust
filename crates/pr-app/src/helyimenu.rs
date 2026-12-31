@@ -172,6 +172,7 @@ pub const MUKODO_TETELEK: &[&str] = &[
     "folderMenuRemoveFromPicasa",
     "folderMenuMoveFolder",
     "folderMenuDeleteFolder",
+    "folderMenuAddNameTags",
     "albumMenuDelete",
     "albumMenuEditDescription",
     "albumMenuAddNameTags",
