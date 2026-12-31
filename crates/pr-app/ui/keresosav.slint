@@ -537,7 +537,8 @@ export component ZoldSav inherits Rectangle {
         }
     }
     Text {
-        x: vissza.x + vissza.width + 10px;
+        // a `filterStatusLabel` mért helye a sávban
+        x: 223px;
         y: 2px;
         height: parent.height;
         text: KeresoAllapot.sav-szoveg;
