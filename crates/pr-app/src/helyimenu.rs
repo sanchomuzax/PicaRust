@@ -112,6 +112,9 @@ pub struct HelyiMenu {
 ///   vágólapra (#988);
 /// - a kép, a mappa és a fanézet köztes mappájának Keresés a lemezen tétele a rendszer
 ///   fájlkezelőjét nyitja meg (`lemezen_megkeres_felulet`);
+/// - a kép és a néző menüjének Fájl megnyitása tétele a társított programmal nyitja meg
+///   a képet, a Keresés almenüje a megőrzött eredetivel együtt jelenik meg, a
+///   Keresés a Picasában tétel a kép valódi mappájára ugrik (#1000);
 /// - a kép és a néző menüjének forgatás és Csillagozott képek tétele a kijelölt, illetve a nézett
 ///   képre hat (`csoportos_jelek`, #987);
 /// - a nézőmenü Back to Library tétele a könyvtárba visz vissza, mint az Esc billentyű az
@@ -119,6 +122,9 @@ pub struct HelyiMenu {
 ///   hívása). A nézőmenü maga még nincs bekötve (a #357 a rácsot és az oldalsávot köti be);
 /// - a Tulajdonságok panel menüjének dátum tétele a meglévő dátum párbeszédet nyitja, a
 ///   kulcsszavak tétele a felület elkészültéig szürke (#972);
+/// - az albumsor és a Legutóbb frissítve sor menüje (#971): kijelölés, leírás, rendezés,
+///   névcímkék, indexkép-frissítés és az album törlése (`albummenu_felulet`); a Legutóbb
+///   frissítve soron a leírás, a rendezés és a névcímkék a PicasaPy-hoz hasonlóan hatástalanok;
 /// - a szövegmező menüjének hat tétele a keresőmezőn és a Picasa-adatátvétel mappamezőjén a
 ///   mezőnek küldött billentyűvel hat (`szovegmenu_felulet`, #516). Az Automatikus kitöltés ezen a
 ///   két mezőn nem látszik, ezért nincs parancsa.
@@ -130,12 +136,17 @@ pub const MUKODO_TETELEK: &[&str] = &[
     "contextMenuRemoveFromAlbum",
     "contextMenuRotateRight",
     "contextMenuRotateLeft",
+    "contextMenuUndoAllEdits",
     "contextMenuMove",
+    "contextMenuOpenFile",
     "contextMenuOpenWithApp",
     "contextMenuOpenWithChoose",
     "contextMenuOpenWithNative",
     "contextMenuRevert",
     "contextMenuLocate",
+    "contextMenuLocateFile",
+    "contextMenuLocateOriginal",
+    "contextMenuLocateInPicasa",
     "contextMenuDelete",
     "contextMenuCopyFullPath",
     "contextMenuProperties",
@@ -162,6 +173,20 @@ pub const MUKODO_TETELEK: &[&str] = &[
     "folderMenuRemoveFromPicasa",
     "folderMenuMoveFolder",
     "folderMenuDeleteFolder",
+    "folderMenuExportAsHtml",
+    "folderMenuAddNameTags",
+    "albumMenuDelete",
+    "albumMenuEditDescription",
+    "albumMenuAddNameTags",
+    "albumMenuSelectAll",
+    "albumMenuClearSelection",
+    "albumMenuInvertSelection",
+    "albumMenuRefreshThumbnails",
+    "albumMenuSortByDate",
+    "albumMenuSortByName",
+    "albumMenuSortBySize",
+    "albumMenuSortReverse",
+    "albumMenuExportAsHtml",
     "collectionMenuRename",
     "collectionMenuRemove",
     "collectionMenuPassword",
@@ -178,16 +203,34 @@ pub const MUKODO_TETELEK: &[&str] = &[
     "viewerMenuNewAlbum",
     "viewerMenuRotateRight",
     "viewerMenuRotateLeft",
+    "viewerMenuUndoAllEdits",
+    "viewerMenuOpenFile",
     "viewerMenuRevert",
+    "viewerMenuLocate",
+    "viewerMenuLocateFile",
+    "viewerMenuLocateOriginal",
     "viewerMenuDelete",
     "viewerMenuCopyFullPath",
     "viewerMenuProperties",
+    "recentMenuEditDescription",
+    "recentMenuSelectAll",
+    "recentMenuClearSelection",
+    "recentMenuInvertSelection",
+    "recentMenuRefreshThumbnails",
+    "recentMenuSortByDate",
+    "recentMenuSortByName",
+    "recentMenuSortBySize",
+    "recentMenuSortReverse",
+    "recentMenuExportAsHtml",
+    "recentMenuAddNameTags",
     "textMenuUndo",
     "textMenuCut",
     "textMenuCopy",
     "textMenuPaste",
     "textMenuDelete",
     "textMenuSelectAll",
+    "hierMenuExpandAll",
+    "hierMenuCollapseAll",
     "hierMenuLocateOnDisk",
     "hierMenuRemoveFromPicasa",
     "hierMenuMoveFolder",

@@ -91,6 +91,20 @@ pub(crate) enum AdatImportReszlet {
     Figyelmeztetes(String),
     /// A db3 rejtettmappa-jelszavának lenyomata.
     RejtettJelszo(String),
+    /// A Picasa figyelt mappái: az átvétel ezeket is felveszi (#1206).
+    FigyeltMappak(FigyeltLista),
+    /// Hány kép adata jött át az adatbázisból (#1206).
+    Kepek(usize),
+}
+
+/// A figyelt mappák listájának állapota, esetenként külön szöveggel (#1206).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum FigyeltLista {
+    Utak(Vec<String>),
+    Ures,
+    NemVehetoAt,
+    Hianyzo,
+    Olvashatatlan(String),
 }
 
 /// A mappaválasztó: `(kiindulóútvonal, cím)` alapján a választott mappa, `None` a mégse.
@@ -156,6 +170,9 @@ struct Allapot {
     /// A kézi újranyitás az induláskori keresésre vár; ha az nem hoz eredményt, új keresés indul.
     interaktiv_kereses_kell: bool,
     adat: crate::picasa_atvetel::AdatImportAllapot,
+    /// Az adatátvétel elindította a Picasa figyelt mappáinak felvételét, az eredménye az
+    /// ablakba kerül (#1206).
+    mappaatvetel_fut: bool,
     rejtett_jelszo: Rc<RefCell<GyujtemenyAllapot>>,
     rejtett_jelszo_import_utan: Option<Rc<dyn Fn()>>,
     telepitesek: Vec<PicasaTelepites>,
@@ -390,3 +407,6 @@ mod kiegeszites_folyamat_tesztek;
 #[cfg(test)]
 #[path = "picasa_atvetel_kiegeszites_tesztek.rs"]
 mod kiegeszites_tesztek;
+#[cfg(test)]
+#[path = "picasa_atvetel_felulet_minta_tesztek.rs"]
+mod minta_tesztek;

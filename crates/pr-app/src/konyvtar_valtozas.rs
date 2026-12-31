@@ -15,7 +15,6 @@ use pr_scan::{Lathatosag, Valtozasok};
 use slint::{ComponentHandle, Image};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::Ordering;
 use std::time::Instant;
 
 #[cfg(test)]
@@ -24,7 +23,7 @@ mod mappa_torles_942;
 #[path = "konyvtar_valtozas_mappakezelo.rs"]
 mod mappakezelo;
 #[path = "konyvtar_valtozas_mappa.rs"]
-mod mappamuvelet;
+pub(super) mod mappamuvelet;
 #[path = "konyvtar_valtozas_nezo.rs"]
 mod nezo_atnevezes;
 /// A mentett kizárás szűrője: a közös láthatósági szabály (#662), és a háttérben (linken át)
@@ -456,6 +455,18 @@ impl Kezelo {
         oldalsav.szinkronizal(app);
     }
 
+    /// A háttérszál mérése a most nem elérhető mappákról (#1021); csak változásnál rajzol újra.
+    pub(super) fn elerhetetlen_mappak_erkeztek(
+        &mut self,
+        app: &AppWindow,
+        mappak: &HashSet<PathBuf>,
+    ) {
+        let mut oldalsav = self.oldalsav_kezelo.borrow_mut();
+        if oldalsav.modell.elerhetetlen_betoltese(mappak) {
+            oldalsav.szinkronizal(app);
+        }
+    }
+
     /// Új albumlista a háttérből; az induló lista hozza a mappafigyelőnek szánt forrást is.
     pub(super) fn album_adat_erkezett(
         &mut self,
@@ -563,8 +574,10 @@ impl Kezelo {
     /// Csak akkor cseréli az album-rácsot, ha a képei megváltoztak.
     pub(super) fn album_nezetet_frissit(&mut self, app: &AppWindow, nezet: &[Mappa]) {
         if !self.ugyanazok_a_kepek(nezet) {
+            let kivett = self.kivett_nezett_megorzese(app, nezet);
             let munkak = self.racsot_cserel(app, &Valtozasok::default(), nezet);
             self.hatterbe_kuld(munkak);
+            self.kivett_nezett_visszaallitasa(app, kivett);
         }
     }
 
@@ -718,8 +731,7 @@ impl Kezelo {
         for munka in &munkak {
             let foto = &munka.foto;
             if !munkasok::arckeresesbol_kimarad(foto, &self.indulo.arc_kesz_kulcsok) {
-                self.arc_szamlalo.osszes.fetch_add(1, Ordering::SeqCst);
-                let _ = self.arc_ki.send(foto.clone());
+                self.arc_szamlalo.hatterbe(foto.clone(), &self.arc_ki);
             }
         }
         self.munkak.hatter(munkak);

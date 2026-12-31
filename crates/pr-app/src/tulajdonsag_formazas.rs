@@ -784,3 +784,7 @@ mod tesztek {
         assert_eq!(qt_g(1e20, 3), "1e+20");
     }
 }
+
+#[cfg(test)]
+#[path = "tulajdonsag_formazas_1115_tesztek.rs"]
+mod formazas_1115;

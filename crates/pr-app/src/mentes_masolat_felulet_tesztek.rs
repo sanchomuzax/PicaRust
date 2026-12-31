@@ -632,3 +632,34 @@ fn a_megse_nem_ment_es_nem_mutat_hibat() -> Result<(), String> {
     assert_eq!(cellak(&proba), 0, "Mégse után kész értesítés jelent meg");
     Ok(())
 }
+
+#[test]
+fn a_halmozott_mentesi_ertesites_egyesevel_zarhato_es_az_utolso_kattinthato_1129_1115(
+) -> Result<(), String> {
+    let valaszto: Valaszto = Arc::new(|_| Err("választó nyílt".into()));
+    let (proba, mappa) = proba("halmozott-1129", valaszto)?;
+    ertesitot_ker(&proba, 1)?;
+    ertesitot_ker(&proba, 2)?;
+    assert_eq!(cellak(&proba), 2);
+
+    // Az elso cella bezaro X gombja csokkenti a listat, a masodik lathato es kattinthato marad.
+    kattint_a_cellan(&proba, 236.0, 9.0);
+    var_rajzolva(&proba, Duration::from_millis(500));
+    assert_eq!(
+        cellak(&proba),
+        1,
+        "az első bezárása után 1 cellának kell maradnia"
+    );
+
+    kattint_a_cellan(&proba, 100.0, 32.0);
+    let cel = mappa.to_str().ok_or("a próbamappa útja nem szöveg")?;
+    let ertesito = proba.1.global::<HibasavAllapot>();
+    assert_eq!(ertesito.get_megnyitando_mappa().as_str(), cel);
+    var_rajzolva(&proba, Duration::from_millis(500));
+    assert_eq!(
+        cellak(&proba),
+        0,
+        "a kattintás után a maradék cella nem zárt be"
+    );
+    Ok(())
+}

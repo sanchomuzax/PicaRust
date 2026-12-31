@@ -1,8 +1,11 @@
 // A rács 10 px-es görgetősávja (PicasaPy `PicasaScrollBar.qml`): sín, hüvelyk, és a két végén
 // a 24 px-es album-ugró gomb.
 
+import { Eszkoztipp } from "eszkoztipp.slint";
+
 component AlbumUgroGomb inherits Rectangle {
     in property <bool> felfele;
+    in property <string> magyarazat;
     callback aktivalva();
     width: 10px;
     height: 24px;
@@ -14,8 +17,41 @@ component AlbumUgroGomb inherits Rectangle {
         height: 9px;
         source: root.felfele ? @image-url("ugras-fel.svg") : @image-url("ugras-le.svg");
     }
+    // az eredeti gomb ismétlése (PicasaPy `AlbumUgroGomb.qml`): lenyomáskor lép, 300 ms
+    // múlva, utána 100 ezredmásodpercenként újra
+    property <bool> elso-kesleltetes: true;
     terulet := TouchArea {
-        clicked => { root.aktivalva(); }
+        pointer-event(esemeny) => {
+            if (esemeny.button == PointerEventButton.left && esemeny.kind == PointerEventKind.down) {
+                root.elso-kesleltetes = true;
+                root.sugo = false;
+                root.aktivalva();
+            }
+        }
+    }
+    Timer {
+        interval: root.elso-kesleltetes ? 300ms : 100ms;
+        running: terulet.pressed;
+        triggered => {
+            root.elso-kesleltetes = false;
+            root.aktivalva();
+        }
+    }
+
+    // a buboréksúgó 600 ms után (`Theme.tooltipDelay`); a rács vág, ezért a felső gombé alul,
+    // az alsóé felül jelenik meg
+    property <bool> sugo: false;
+    property <bool> felette: terulet.has-hover;
+    changed felette => { if (!self.felette) { self.sugo = false; } }
+    Timer {
+        interval: 600ms;
+        running: terulet.has-hover && !terulet.pressed && !root.sugo;
+        triggered => { root.sugo = true; }
+    }
+    if root.sugo: Eszkoztipp {
+        x: root.width - self.width - 2px;
+        y: root.felfele ? root.height + 3px : -23px;
+        szoveg: root.magyarazat;
     }
 }
 
@@ -69,11 +105,13 @@ export component RacsGorgeto inherits Rectangle {
     AlbumUgroGomb {
         y: 0px;
         felfele: true;
+        magyarazat: "Előző album";
         aktivalva => { root.album-ugras(false); }
     }
     AlbumUgroGomb {
         y: root.height - 24px;
         felfele: false;
+        magyarazat: "Következő album";
         aktivalva => { root.album-ugras(true); }
     }
 }

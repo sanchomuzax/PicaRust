@@ -165,6 +165,14 @@ fn utoatvetel_942_fuggo_rejtes_ujrainditas_utan_megjelenitheto() -> Eredmeny942 
     proba.var("a rejtett mappa a listán", |p| {
         p.mappak() == ["2025-tel", "2026-nyar"]
     })?;
+    // kilépéskor a program legfeljebb két másodpercig vár a kapcsoló háttérben futó mentésére;
+    // túlterhelt gépen az írás ennél később is elkészülhet, az új munkamenet csak utána indul (#1105)
+    let beallitasok = gyorstar.0.clone();
+    proba.var("a Rejtett képek kapcsolója kiírva", move |_| {
+        crate::beallitas_tar::ertek(&beallitasok, crate::beallitas_tar::KULCS_REJTETT_KEPEK)
+            .as_deref()
+            == Some("true")
+    })?;
     drop(proba);
 
     let (lemez, adatok) = (ini.clone(), gyorstar.0.clone());

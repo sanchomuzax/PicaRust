@@ -222,6 +222,19 @@ pub fn mappa_atvetel(
     jogosult_albumok: Option<&HashSet<String>>,
     uj_azonosito: &mut dyn FnMut() -> String,
 ) -> Result<(IniDocument, AtvetelJelentes), IniError> {
+    let nevek = &mut HashSet::new();
+    mappa_atvetel_nevekkel(dokumentum, fotok, jogosult_albumok, uj_azonosito, nevek)
+}
+
+/// Mint a [`mappa_atvetel`], és az `irt_kepek` halmazba teszi azoknak a képeknek a nevét,
+/// amelyekhez legalább egy mezőt írt (#1206).
+pub(crate) fn mappa_atvetel_nevekkel(
+    dokumentum: &IniDocument,
+    fotok: &[Db3Foto],
+    jogosult_albumok: Option<&HashSet<String>>,
+    uj_azonosito: &mut dyn FnMut() -> String,
+    irt_kepek: &mut HashSet<String>,
+) -> Result<(IniDocument, AtvetelJelentes), IniError> {
     let mut eredmeny = dokumentum.clone();
     let mut jelentes = AtvetelJelentes::default();
     for foto in fotok {
@@ -240,19 +253,23 @@ pub fn mappa_atvetel(
         if let Some(uj) = kulcsszavak_atvetele(&eredmeny, foto)? {
             eredmeny = uj;
             jelentes.kulcsszo += 1;
+            irt_kepek.insert(foto.nev.clone());
         }
         if let Some(uj) = hely_atvetele(&eredmeny, foto)? {
             eredmeny = uj;
             jelentes.hely += 1;
+            irt_kepek.insert(foto.nev.clone());
         }
         if let Some(uj) = crate::db3_arc::arcok_atvetele(&eredmeny, foto, uj_azonosito)? {
             eredmeny = uj;
             jelentes.arc += 1;
+            irt_kepek.insert(foto.nev.clone());
         }
         jelentes.kihagyott += u64::from(volt_kulcsszo || volt_hely || volt_arc);
     }
-    let (eredmeny, sorrend) = sorrendek_atvetele(eredmeny, fotok, jogosult_albumok)?;
+    let (eredmeny, sorrend, sorrend_kepek) = sorrendek_atvetele(eredmeny, fotok, jogosult_albumok)?;
     jelentes.sorrend = sorrend;
+    irt_kepek.extend(sorrend_kepek);
     Ok((eredmeny, jelentes))
 }
 
@@ -261,9 +278,10 @@ fn sorrendek_atvetele(
     dokumentum: IniDocument,
     fotok: &[Db3Foto],
     jogosult_albumok: Option<&HashSet<String>>,
-) -> Result<(IniDocument, u64), IniError> {
+) -> Result<(IniDocument, u64, Vec<String>), IniError> {
     let mut eredmeny = dokumentum;
     let mut sorrend = 0_u64;
+    let mut irt_kepek: Vec<String> = Vec::new();
     let mut feldolgozott: HashSet<String> = HashSet::new();
     let van_mappasorrend = eredmeny
         .sections()
@@ -280,6 +298,7 @@ fn sorrendek_atvetele(
             eredmeny =
                 eredmeny.ertek_beallitva(&foto.nev, "priority", &prioritas_szoveg(prioritas))?;
             sorrend += 1;
+            irt_kepek.push(foto.nev.clone());
         }
     }
 
@@ -313,11 +332,12 @@ fn sorrendek_atvetele(
     }
     for (token, helyek) in &uj_helyek {
         eredmeny = albumhelyek_beirva(eredmeny, token, helyek)?;
+        irt_kepek.extend(helyek.iter().map(|(nev, _)| nev.clone()));
         for (nev, _) in helyek {
             if feldolgozott.insert(nev.clone()) {
                 sorrend += 1;
             }
         }
     }
-    Ok((eredmeny, sorrend))
+    Ok((eredmeny, sorrend, irt_kepek))
 }

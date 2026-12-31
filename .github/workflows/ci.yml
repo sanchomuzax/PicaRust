@@ -117,8 +117,69 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
-  csomag:
-    name: csomag (windows-latest)
+  # A `felulet::` nevű próbák két, mért időben közel egyforma része, és minden egyéb: a második rész
+  # az első szűrőit hagyja ki, ezért a három együtt a teljes készlet (#1186).
+  windows-teszt:
+    name: windowsos próbák (${{ matrix.resz }})
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - resz: néző és rács
+            szuro: "felulet::nezo_felulet:: felulet::athelyezes_felulet:: felulet::racs_tesztek::"
+          - resz: többi felület
+            szuro: "felulet:: --skip felulet::nezo_felulet:: --skip felulet::athelyezes_felulet:: --skip felulet::racs_tesztek::"
+          - resz: többi
+            szuro: "--skip felulet::"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Rust eszközlánc
+        shell: bash
+        run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+          rustc --version
+
+      - name: Cargo-gyorsítótár
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: cargo-windows-teszt-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            cargo-windows-teszt-
+            cargo-windows-
+
+      - name: ONNX Runtime (rögzített verzió)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $nev = "onnxruntime-win-x64-$env:ORT_VERZIO"
+          $zip = Join-Path $env:RUNNER_TEMP 'ort.zip'
+          Invoke-WebRequest -Uri "https://github.com/microsoft/onnxruntime/releases/download/v$env:ORT_VERZIO/$nev.zip" -OutFile $zip -MaximumRetryCount 3
+          if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $env:ORT_WINDOWS_SHA256) { throw 'Az ONNX Runtime ellenőrzőösszege eltér.' }
+          Expand-Archive $zip -DestinationPath $env:RUNNER_TEMP
+          "ORT_DYLIB_PATH=$(Join-Path $env:RUNNER_TEMP "$nev\lib\onnxruntime.dll")" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Tesztek (idő mérve)
+        shell: bash
+        env:
+          RESZ: ${{ matrix.resz }}
+          SZURO: ${{ matrix.szuro }}
+        run: |
+          start=$(date +%s)
+          read -ra szuro <<<"$SZURO"
+          cargo test --workspace --locked --no-fail-fast -- "${szuro[@]}"
+          echo "- windowsos próbák ($RESZ): $(( $(date +%s) - start )) mp" >> "$GITHUB_STEP_SUMMARY"
+
+  windows-csomag:
+    name: windowsos csomag
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
@@ -139,8 +200,10 @@ jobs:
             ~/.cargo/registry/cache
             ~/.cargo/git/db
             target
-          key: cargo-windows-${{ hashFiles('**/Cargo.lock') }}
-          restore-keys: cargo-windows-
+          key: cargo-windows-csomag-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            cargo-windows-csomag-
+            cargo-windows-
 
       - name: Clippy (idő mérve)
         shell: bash
@@ -148,24 +211,6 @@ jobs:
           start=$(date +%s)
           cargo clippy --workspace --all-targets --locked -- -D warnings
           echo "CLIPPY_MP=$(( $(date +%s) - start ))" >> "$GITHUB_ENV"
-
-      - name: ONNX Runtime (rögzített verzió)
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $nev = "onnxruntime-win-x64-$env:ORT_VERZIO"
-          $zip = Join-Path $env:RUNNER_TEMP 'ort.zip'
-          Invoke-WebRequest -Uri "https://github.com/microsoft/onnxruntime/releases/download/v$env:ORT_VERZIO/$nev.zip" -OutFile $zip -MaximumRetryCount 3
-          if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $env:ORT_WINDOWS_SHA256) { throw 'Az ONNX Runtime ellenőrzőösszege eltér.' }
-          Expand-Archive $zip -DestinationPath $env:RUNNER_TEMP
-          "ORT_DYLIB_PATH=$(Join-Path $env:RUNNER_TEMP "$nev\lib\onnxruntime.dll")" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-
-      - name: Tesztek (idő mérve)
-        shell: bash
-        run: |
-          start=$(date +%s)
-          cargo test --workspace --locked --no-fail-fast
-          echo "TESZT_MP=$(( $(date +%s) - start ))" >> "$GITHUB_ENV"
 
       - name: Release build (idő mérve)
         shell: bash
@@ -242,7 +287,8 @@ jobs:
         shell: pwsh
         run: |
           $env:PICARUST_IKON_EXE = Join-Path $PWD 'target/release/picarust.exe'
-          cargo test -p pr-app --locked --test exe_ikon -- --nocapture
+          # a kész release fordítás termékeivel: a hibakeresős fordítás itt külön tíz perc volna (#1186)
+          cargo test --release --workspace --locked --test exe_ikon -- --nocapture
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & packaging/windows/ikon_kepernyokep.ps1 -Exe $env:PICARUST_IKON_EXE -Cel (Join-Path $env:RUNNER_TEMP 'ikon-kepek')
 
@@ -253,13 +299,42 @@ jobs:
           path: ${{ runner.temp }}/ikon-kepek/*.png
           if-no-files-found: error
 
+      # valódi egérmozgatás a futtatógép asztalán: egy PR-t ne állítson meg, a fő ágon viszont piros
+      - name: Az ablakra húzott mappa próbája (#1020)
+        continue-on-error: ${{ github.event_name == 'pull_request' }}
+        shell: powershell
+        run: |
+          & packaging/windows/huzas_proba.ps1 -Exe (Join-Path $PWD 'target/release/picarust.exe') -Cel (Join-Path $env:RUNNER_TEMP 'huzas-kepek')
+
+      - name: A húzás képernyőképei
+        uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: huzas-kepernyokepek
+          path: ${{ runner.temp }}/huzas-kepek/*
+          if-no-files-found: warn
+
+      # valódi asztalon fut: egy PR-t ne állítson meg, a fő ágon viszont piros
+      - name: A tálcáról visszaállított ablak próbája (#1215)
+        continue-on-error: ${{ github.event_name == 'pull_request' }}
+        shell: powershell
+        run: |
+          & packaging/windows/visszaallitas_proba.ps1 -Exe (Join-Path $PWD 'target/release/picarust.exe') -Cel (Join-Path $env:RUNNER_TEMP 'visszaallitas')
+
+      - name: A visszaállítás képernyőképei
+        uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: visszaallitas-kepernyokepek
+          path: ${{ runner.temp }}/visszaallitas/*.png
+          if-no-files-found: warn
+
       - name: Mérési összefoglaló
         shell: bash
         run: |
           {
             echo "### Windows: mért idők"
             echo "- clippy: ${CLIPPY_MP} mp"
-            echo "- tesztek: ${TESZT_MP} mp"
             echo "- release build: ${BUILD_MP} mp"
             echo "### Windows: indulás és memória (a csomagolt program)"
             cat "$RUNNER_TEMP/picarust-meres.md"
@@ -271,3 +346,18 @@ jobs:
           name: picarust-windows
           path: target/release/*.exe
           if-no-files-found: ignore
+
+  # A kötelező ellenőrzés: csak akkor zöld, ha a próbák minden része és a csomag is az (#1186).
+  csomag:
+    name: csomag (windows-latest)
+    needs: [windows-teszt, windows-csomag]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Minden windowsos rész zöld
+        env:
+          PROBAK: ${{ needs.windows-teszt.result }}
+          CSOMAG: ${{ needs.windows-csomag.result }}
+        run: |
+          echo "próbák: $PROBAK, csomag: $CSOMAG"
+          [[ "$PROBAK" == success && "$CSOMAG" == success ]]

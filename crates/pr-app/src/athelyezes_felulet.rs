@@ -34,6 +34,8 @@ mod cel_sor;
 mod ejtes;
 #[path = "athelyezes_felulet_feliratok.rs"]
 mod feliratok;
+#[path = "athelyezes_felulet_figyelt.rs"]
+mod figyelt_atvetel;
 #[path = "athelyezes_felulet_mappa.rs"]
 pub(crate) mod mappa_felulet;
 #[path = "athelyezes_felulet_sor.rs"]
@@ -219,6 +221,7 @@ pub(super) struct AthelyezesKezelo {
     /// Az áthelyezés ellen védett mappák lekérdezése.
     vedett_betoltes: Option<Receiver<crate::athelyezes::mappa::vedett::Vedett>>,
     pub(super) irok: crate::mappa_muveletek::IroSzalak, // a kilépés megvárja (#942)
+    pub(super) f5: crate::mappa_f5::F5Sor,              // egy futó, egy várakozó (#1001)
     album_beillesztes_keres: Option<(String, Vec<PathBuf>)>,
     #[cfg(test)]
     pub(super) masolas_teszt_muveletek: Option<athelyezes::Muveletek>,

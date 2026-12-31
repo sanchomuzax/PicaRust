@@ -3,6 +3,7 @@
 use slint::ComponentHandle;
 use std::rc::Rc;
 use std::sync::{mpsc, Arc};
+use std::time::Duration;
 
 use crate::elso_inditas::Kornyezet;
 use crate::feladat::Sorban;
@@ -113,7 +114,17 @@ pub(crate) fn indulas(
         eredmeny_ki.clone(),
     );
     kezelo.inditsd_a_keresot(app, &beallitas.gyorstar);
-    crate::menusor_felulet::bekot(app);
+    let menu_iro = kezelo.oldalsav_kezelo.borrow().iro.clone();
+    let menu_mentve = Rc::clone(&kezelo.oldalsav_kezelo.borrow().geometria_mentve);
+    let menu_gyenge = app.as_weak();
+    crate::menusor_felulet::bekot_kilepessel(app, move || {
+        if let (Some(app), Some(iro)) = (menu_gyenge.upgrade(), menu_iro.as_deref()) {
+            crate::foablak_geometria::ment_kilepes_elott(app.window(), iro, &menu_mentve);
+        }
+        if let Err(hiba) = slint::quit_event_loop() {
+            crate::naplo(&format!("a kilépés nem sikerült: {hiba}"));
+        }
+    });
     let (_huzas, _huzas_ki) = crate::huzas_felvetel::bekot(
         app,
         beallitas.gyoker.clone(),
@@ -128,7 +139,11 @@ pub(crate) fn indulas(
     crate::figyelmezteto_felulet::bekot(app, &kezelo.allapot, &beallitas.gyorstar);
     let _beallitasok = crate::beallitasok_felulet::bekot_kezelo(app, &kezelo);
     crate::nyelvvaltas::bekot(app, kezelo.oldalsav_kezelo.borrow().iro.clone());
+    let kepernyofelvetel =
+        crate::kepernyofelvetel::bekot(app, &beallitas.gyorstar, kezelo.felulet_ki.clone());
     let _poszter = crate::poszter_felulet::bekot_kezelo(app, &kezelo);
+    let _tomorit = crate::tomorit_felulet::bekot(app, beallitas.gyorstar.clone());
+    let _webexport = crate::webexport_felulet::bekot_kezelo(app, &kezelo, &beallitas.gyorstar);
     let _picasa_atvetel = crate::picasa_atvetel_felulet::bekot(
         app,
         (beallitas.gyoker.clone(), beallitas.gyorstar.clone()),
@@ -156,6 +171,7 @@ pub(crate) fn indulas(
         crate::megnyitas_ezzel_felulet::bekot(app, &kezelo.allapot, &beallitas.gyorstar);
 
     let (kilepo_iro, kilepo_torles) = kezelo.oldalsav_kezelo.borrow().kilepo_varakozasok();
+    let geometria_mentve = Rc::clone(&kezelo.oldalsav_kezelo.borrow().geometria_mentve);
     let kilepo_szerkeszto_munkas = kezelo.szerkeszto_munkas.clone();
     let kilepo_import_varakozas = kezelo.importalas.kilepo_varakozas();
     let _datumiras = kezelo.idobelyeg.lezaro();
@@ -169,8 +185,15 @@ pub(crate) fn indulas(
         kilepo_szerkeszto_munkas.as_ref(),
         Some(&kilepo_import_varakozas),
     )?;
-    crate::foablak_geometria::ment(app.window(), kilepo_iro.as_deref());
+    if !geometria_mentve.get() {
+        crate::foablak_geometria::ment(app.window(), kilepo_iro.as_deref());
+    }
     crate::naplo("ablak bezarva");
+    if let Some((_, orzo)) = kepernyofelvetel.as_ref() {
+        if !orzo.leallit_es_var(Duration::from_secs(2)) {
+            crate::naplo("a képernyőfelvétel mentése nem fejeződött be két másodperc alatt");
+        }
+    }
     Ok(())
 }
 

@@ -579,3 +579,112 @@ fn a_kepernyokep_mappakezelo_utvonala_megnyitja_betolti_es_rogziti_a_parbeszedet
     std::fs::remove_dir_all(&alap).map_err(|hiba| hiba.to_string())?;
     eredmeny
 }
+
+/// Az utasítás ötsoros doboza a tartalomban: a PicasaPy-kép vizsgált sávja és a felirat színe.
+const UTASITAS_SAV: [u32; 4] = [274, 0, 276, 93];
+const UTASITAS_SZIN: [u8; 3] = [0x1c, 0x1b, 0x19];
+
+/// A sáv tintás sorai a tartalom hátterén: (felső, bal, szélesség), a sáv bal felső sarkától.
+fn tintasavok(sav: &image::RgbImage) -> Vec<(u32, u32, u32)> {
+    let tintas = |x: u32, y: u32| {
+        let kp = sav.get_pixel(x, y).0;
+        kp.iter().map(|&c| u32::from(c.abs_diff(0xea))).sum::<u32>() > 60
+    };
+    // (felső, bal, jobb)
+    let mut savok: Vec<(u32, u32, u32)> = Vec::new();
+    let mut elozo_tintas = false;
+    for y in 0..sav.height() {
+        let oszlopok: Vec<u32> = (0..sav.width()).filter(|&x| tintas(x, y)).collect();
+        let (Some(&bal), Some(&jobb)) = (oszlopok.first(), oszlopok.last()) else {
+            elozo_tintas = false;
+            continue;
+        };
+        match savok.last_mut() {
+            Some(utolso) if elozo_tintas => {
+                utolso.1 = utolso.1.min(bal);
+                utolso.2 = utolso.2.max(jobb);
+            }
+            _ => savok.push((y, bal, jobb)),
+        }
+        elozo_tintas = true;
+    }
+    savok
+        .into_iter()
+        .map(|(felso, bal, jobb)| (felso, bal, jobb - bal + 1))
+        .collect()
+}
+
+#[test]
+fn a_mappakezelo_utasitasdoboz_szelessege_es_szine_egyezik_a_mappalistaval_3614_1115(
+) -> Result<(), String> {
+    let (ablak, app) = crate::ures_allapot::tesztek::probaablak()?;
+    ablak.set_size(PhysicalSize::new(ABLAK_SZEL, ABLAK_MAG));
+    app.set_mappakezelo_nyitva(true);
+
+    let szel = ABLAK_SZEL as usize;
+    let mut puffer = vec![Rgb8Pixel::default(); szel * ABLAK_MAG as usize];
+    for _ in 0..2 {
+        slint::platform::update_timers_and_animations();
+        ablak.request_redraw();
+        ablak.draw_if_needed(|rajzolo| {
+            rajzolo.render(&mut puffer, szel);
+        });
+    }
+    let nyers: Vec<u8> = puffer.iter().flat_map(|p| [p.r, p.g, p.b]).collect();
+    let kep = image::RgbImage::from_raw(ABLAK_SZEL, ABLAK_MAG, nyers)
+        .ok_or("a próbaablak nem 1000x680")?;
+    let [x, y, sav_szel, sav_mag] = UTASITAS_SAV;
+    let sajat = image::imageops::crop_imm(
+        &kep,
+        app.get_mappakezelo_tartalom_x() as u32 + x,
+        app.get_mappakezelo_tartalom_y() as u32 + y,
+        sav_szel,
+        sav_mag,
+    )
+    .to_image();
+    let ref_ut = crate::kepernyokep::picasapy_referencia_fajl(
+        "picasapy-mappakezelo/picasapy-mappakezelo-fa.png",
+    )?;
+    let py = image::open(ref_ut).map_err(|h| h.to_string())?.into_rgb8();
+    let minta = image::imageops::crop_imm(&py, x, y, sav_szel, sav_mag).to_image();
+
+    let (sorok, vart) = (tintasavok(&sajat), tintasavok(&minta));
+    assert_eq!(vart.len(), 5, "a PicasaPy-minta öt sora: {vart:?}");
+    assert_eq!(sorok.len(), 5, "az utasítás öt sora: {sorok:?}");
+    for (i, (&(felso, bal, szelesseg), &(py_felso, py_bal, py_szel))) in
+        sorok.iter().zip(&vart).enumerate()
+    {
+        assert!(
+            felso.abs_diff(py_felso) <= 2 && bal.abs_diff(py_bal) <= 2,
+            "a(z) {i}. sor helye eltér: ({bal}, {felso}), a PicasaPy-ban ({py_bal}, {py_felso})"
+        );
+        assert!(
+            szelesseg.abs_diff(py_szel) <= 5 && szelesseg <= 232,
+            "a(z) {i}. sor szélessége eltér a 232 képpontos dobozétól: {szelesseg}/{py_szel}"
+        );
+    }
+    // a felirat a kirajzolt képen a `#1c1b19` szín, mint a Mappalista címe
+    let cim = image::imageops::crop_imm(
+        &kep,
+        app.get_mappakezelo_tartalom_x() as u32 + 4,
+        app.get_mappakezelo_tartalom_y() as u32 + 5,
+        100,
+        17,
+    )
+    .to_image();
+    for (nev, terulet) in [("utasítás", &sajat), ("Mappalista", &cim)] {
+        let legsotetebb = terulet
+            .pixels()
+            .map(|p| p.0)
+            .min_by_key(|p| p.iter().map(|&c| u32::from(c)).sum::<u32>())
+            .ok_or("üres terület")?;
+        assert!(
+            legsotetebb
+                .iter()
+                .zip(UTASITAS_SZIN)
+                .all(|(&c, vart)| c.abs_diff(vart) <= 6),
+            "a(z) {nev} felirat színe eltér: {legsotetebb:?}"
+        );
+    }
+    Ok(())
+}

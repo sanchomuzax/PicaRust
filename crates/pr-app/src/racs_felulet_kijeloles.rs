@@ -70,7 +70,7 @@ impl Kezelo {
             .or_else(|| (0..allapot.mappak.len()).find(a_racsban))
     }
 
-    pub(super) fn valassz_mappat_gorgetes_nelkul(&self, app: &AppWindow, mappa: usize) {
+    pub(crate) fn valassz_mappat_gorgetes_nelkul(&self, app: &AppWindow, mappa: usize) {
         let Some(ut) = self.allapot.borrow().mappa_utja(mappa) else {
             return;
         };
@@ -262,7 +262,7 @@ impl Kezelo {
     }
 
     /// A nézet csak annyit mozdul, hogy a kurzor sora látszik a nézetben, ahogy a PicasaPy `scrollToRow`.
-    fn kurzorhoz_gorget(&self, app: &AppWindow, id: usize) {
+    pub(crate) fn kurzorhoz_gorget(&self, app: &AppWindow, id: usize) {
         let a = self.allapot.borrow();
         let Some(sor) = a
             .foto_helye(id)
@@ -270,7 +270,8 @@ impl Kezelo {
         else {
             return;
         };
-        let teteje = elrendezes::sor_teteje(&a.sorok, sor, a.sor_magassag());
+        let teteje =
+            elrendezes::sor_teteje_fejleccel(&a.sorok, sor, a.sor_magassag(), a.fejlec_magassag());
         let alja = teteje + a.sor_magassag();
         let felso = -app.get_gorgetes();
         let magassag = app.get_racs_magassag();

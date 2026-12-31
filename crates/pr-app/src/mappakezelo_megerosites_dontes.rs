@@ -134,3 +134,7 @@ pub fn hatter_dontes(kerelem: Kerelem, utvonal: &str, teny: MappaTeny) -> Dontes
         Dontes::Elfogad
     }
 }
+
+#[cfg(test)]
+#[path = "mappakezelo_megerosites_dontes_tesztek.rs"]
+mod tesztek;

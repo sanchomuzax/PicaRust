@@ -12,8 +12,9 @@ use super::*;
 use crate::picasa_atvetel_felulet::segedek::{kattint, varj_feltetel, TesztPicasa};
 use crate::ures_allapot::tesztek::probaablak;
 
-#[path = "picasa_atvetel_felulet_minta_tesztek.rs"]
-mod minta_tesztek;
+#[path = "picasa_atvetel_felulet_1206_tesztek.rs"]
+mod javitas_1206;
+use super::minta_tesztek;
 #[path = "picasa_atvetel_felulet_motor_tesztek.rs"]
 mod motor_tesztek;
 
@@ -449,7 +450,7 @@ fn a_videoeredmeny_nelkuli_kihagyott_sor_osszehuzodik() -> Result<(), String> {
 
         assert_eq!(
             app.get_picasa_import_skipped_y(),
-            145.0,
+            97.0,
             "a kihagyott sor nem húzódott össze {magassag}px ablakmagasságnál"
         );
     }

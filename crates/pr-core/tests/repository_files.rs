@@ -162,6 +162,48 @@ fn a_ci_ellenorzesek_neve_rogzitett() -> Result<(), String> {
     Ok(())
 }
 
+/// A kötelező windowsos ellenőrzés a párhuzamos részek összegzője (#1186): `always()` nélkül a
+/// GitHub egy piros rész után kihagyná, és a kihagyott kötelező ellenőrzést sikeresnek venné.
+#[test]
+fn a_windowsos_osszegzo_minden_reszt_megvar_es_a_ket_szuro_kiegeszito() -> Result<(), String> {
+    let ci = fs::read_to_string(gyoker()?.join(".github").join("workflows").join("ci.yml"))
+        .map_err(|hiba| hiba.to_string())?
+        .replace("\r\n", "\n");
+    let (_, osszegzo) = ci
+        .split_once("\n  csomag:\n")
+        .ok_or("nincs `csomag` munka a ci.yml-ben")?;
+    for elvart in [
+        "    name: csomag (windows-latest)\n",
+        "    needs: [windows-teszt, windows-csomag]\n",
+        "    if: always()\n",
+        "PROBAK: ${{ needs.windows-teszt.result }}\n",
+        "CSOMAG: ${{ needs.windows-csomag.result }}\n",
+        "[[ \"$PROBAK\" == success && \"$CSOMAG\" == success ]]",
+    ] {
+        assert!(
+            osszegzo.contains(elvart),
+            "hiányzik az összegzőből: {elvart}"
+        );
+    }
+    let szurok: Vec<&str> = ci
+        .lines()
+        .filter_map(|sor| sor.trim().strip_prefix("szuro: "))
+        .map(|szuro| szuro.trim_matches('"'))
+        .collect();
+    let [elso, masodik, egyeb] = szurok[..] else {
+        return Err(format!("három windowsos rész kell, van: {szurok:?}"));
+    };
+    // az első rész szűrői mind a `felulet::` részhalmazai, a második pontosan ezeket hagyja ki
+    assert!(elso.split(' ').all(|szuro| szuro.contains("felulet::")));
+    let kihagyas: String = elso
+        .split(' ')
+        .map(|szuro| format!(" --skip {szuro}"))
+        .collect();
+    assert_eq!(masodik, format!("felulet::{kihagyas}"));
+    assert_eq!(egyeb, "--skip felulet::");
+    Ok(())
+}
+
 #[test]
 fn a_ci_megjegyzesben_levo_nev_nem_munkanev() {
     let yaml = "# jobs:\n#   teszt:\n#     name: teszt (ubuntu-latest)\njobs:\n  ellenorzes:\n    runs-on: ubuntu-latest\n";

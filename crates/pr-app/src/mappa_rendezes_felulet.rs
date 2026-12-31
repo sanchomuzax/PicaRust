@@ -111,9 +111,10 @@ pub(crate) fn racs_cel(
     let oszlop = (((x - bal) / cella_szel).floor().max(0.0) as usize).min(oszlopok - 1);
     let ty = y - teto - app.get_gorgetes();
     let kepsor = app.get_racs_sor_magassag();
+    let fejlec = allapot.fejlec_magassag();
     let mut teteje = 0.0;
     for (index, sor) in allapot.sorok.iter().enumerate() {
-        let sor_mag = elrendezes::sor_magassag_tipus(sor, kepsor);
+        let sor_mag = elrendezes::sor_magassag_tipus_fejleccel(sor, kepsor, fejlec);
         if ty < teteje {
             // a csoportok közötti üres sáv: a PicasaPy ejtési területe csak a képfolyam
             return None;
@@ -132,7 +133,7 @@ pub(crate) fn racs_cel(
         }
         teteje += sor_mag;
         if elrendezes::koz_utana(&allapot.sorok, index) {
-            teteje += elrendezes::CSOPORT_KOZ;
+            teteje += elrendezes::csoport_koz(fejlec);
         }
     }
     None
@@ -360,7 +361,7 @@ fn ini_sorrendben(mappa: &Path, sorok: &[IndexeltAdat]) -> Mappa {
     }
 }
 
-fn cel_mappa(app: &AppWindow, helyi: bool) -> Option<PathBuf> {
+pub(crate) fn cel_mappa(app: &AppWindow, helyi: bool) -> Option<PathBuf> {
     if helyi {
         let ut = app.global::<HelyiMenuAllapot>().get_mappa_ut();
         return (!ut.is_empty()).then(|| PathBuf::from(ut.as_str()));
@@ -397,7 +398,7 @@ pub struct IndexeltAdat {
     pub mtime_ns: i128,
 }
 
-fn index_sorok(gyorstar: &Path, mappa: &Path) -> Result<Vec<IndexeltAdat>, String> {
+pub(crate) fn index_sorok(gyorstar: &Path, mappa: &Path) -> Result<Vec<IndexeltAdat>, String> {
     let index_ut = gyorstar.join(crate::munkasok::INDEX_FAJL);
     let index = pr_index::Index::megnyit(&index_ut).map_err(|h| h.to_string())?;
     let sorok = index
@@ -715,7 +716,7 @@ pub(crate) fn ini_helyek(mappa: &Path) -> BTreeMap<(String, String), f64> {
 
 /// A PicasaPy dátumkulcsa: EXIF dátum, híján a befagyasztott fájlidő helyi
 /// időben, a másodperc tört részére kerekítve. Romlott időnél a lista vége a helye.
-fn datum_kulcs(sor: &IndexeltAdat) -> String {
+pub(crate) fn datum_kulcs(sor: &IndexeltAdat) -> String {
     if let Some(datum) = &sor.felveteli_datum {
         return datum.clone();
     }
@@ -771,9 +772,7 @@ fn szinezet(atlagos_szin: i64) -> Option<u8> {
 
 #[path = "mappa_rendezes_album.rs"]
 mod album;
-#[cfg(test)]
-pub use album::{album_atrendezes_es_iras, friss_sorrend};
-pub use album::{album_kezi_indit, album_rendezes_kesz};
+pub use album::{album_atrendezes_es_iras, album_kezi_indit, album_rendezes_kesz, friss_sorrend};
 
 #[path = "mappa_rendezes_erintes.rs"]
 mod erintes;

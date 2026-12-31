@@ -14,7 +14,7 @@ use crate::felulet_generalt::{
 use crate::keptalca::felulet::TalcaEsemeny;
 use crate::{
     AthelyezesAllapot, AthelyezesLap, GyujtemenyAllapot, GyujtemenyParbeszedFajta, HibasavAllapot,
-    MenuAllapot, UjMappaAllapot,
+    MentesAllapot, MenuAllapot, UjMappaAllapot,
 };
 use pr_index::AllapotAdat;
 use slint::platform::{Key, WindowEvent};
@@ -75,10 +75,12 @@ fn a_sor_nem_indul_el_nyitott_mappa_megerosito_ablak_alatt() -> Eredmeny {
     utem(&mut k);
     assert_eq!(sor_hossz(&k), 1);
 
-    // Mappatörlés megerősítő ablaka nyitva van, mielőtt a mozgatás lezárul
-    k.p.app
-        .global::<MappaMuveletAllapot>()
-        .set_parbeszed(MappaParbeszedFajta::Torles);
+    // A mappatörlés kérdése valódi jobb kattintásra és menütételre nyílik meg
+    k.jobb_kattintas_a_soron(&masik)?;
+    k.nyitott_tetel("folderMenuDeleteFolder")?;
+    utem(&mut k);
+    let parbeszed = k.p.app.global::<MappaMuveletAllapot>().get_parbeszed();
+    assert_eq!(parbeszed, MappaParbeszedFajta::Torles, "a kérdés megnyílt");
     valasz.send(())?;
     let uj_a = masik.join("Nyári képek").join("a.jpg");
     k.var("az áthelyezés lezárul", |k| lezarult(k, &uj_a))?;
@@ -89,10 +91,11 @@ fn a_sor_nem_indul_el_nyitott_mappa_megerosito_ablak_alatt() -> Eredmeny {
     );
     assert_eq!(k.lap(), AthelyezesLap::Nincs);
 
-    // Bezárva, majd más megerősítő ablak (gyűjteménytörlés, tálcaürítés) alatt is vár
-    k.p.app
-        .global::<MappaMuveletAllapot>()
-        .set_parbeszed(MappaParbeszedFajta::Nincs);
+    // Escape bezárja, majd más megerősítő ablak alatt is vár a sor
+    billentyu(&k, Key::Escape);
+    let parbeszed = k.p.app.global::<MappaMuveletAllapot>().get_parbeszed();
+    assert_eq!(parbeszed, MappaParbeszedFajta::Nincs, "Escape bezárta");
+    assert!(masik.is_dir(), "a célmappa megmaradt");
     k.p.app
         .global::<GyujtemenyAllapot>()
         .set_parbeszed(GyujtemenyParbeszedFajta::Torles);
@@ -659,5 +662,43 @@ fn a_maradek_1090_hiba_utani_sor_sikertelen_athelyezes_es_talca_csillaggomb() ->
         assert!(!ini_olvas(&uj).contains("[a.jpg]"));
         Ok(())
     })?;
+    Ok(())
+}
+
+#[test]
+fn az_osszes_visszavonasa_athelyezes_alatt_sorba_all_es_az_uj_helyen_torol() -> Eredmeny {
+    let mut k = Kornyezet::uj()?;
+    let (forras, masik) = (k.mappa("Nyári képek"), k.mappa("Cél mappa"));
+    let _orzo = bekot_kezelo(&k.p.app, &k.p.kezelo, &k.gyorstar);
+    fs::write(
+        forras.join(".picasa.ini"),
+        "[a.jpg]\r\nfilters=sepia=1;\r\nstar=yes\r\n",
+    )?;
+    let a = forras.join("a.jpg");
+    kijelolt(&mut k, &a)?;
+    let valasz = blokkolo_athelyezes(&mut k, &forras, Some(masik.clone()), None)?;
+    mozgatas_szakasz(&k);
+    let kesz_elotte = teszt_kesz_sorszam();
+    k.p.app
+        .global::<MenuAllapot>()
+        .invoke_csoportos_kerve("menuPictureUndoAllEdits".into());
+    k.var("megnyílt a kérdés", |k| {
+        k.p.app.global::<MentesAllapot>().get_parbeszed() == 6
+    })?;
+    k.p.app.global::<MentesAllapot>().invoke_osszes_valasz(true);
+    utem(&mut k);
+    assert_eq!(sor_hossz(&k), 1, "a törlés a várakozó sorba állt");
+    assert!(
+        ini_olvas(&forras).contains("filters=sepia=1;"),
+        "forrásba még nem írt"
+    );
+    valasz.send(())?;
+    let uj = masik.join("Nyári képek");
+    k.var("a törlés lefutott az új úton", |k| {
+        sor_ures(k) && teszt_kesz_sorszam() > kesz_elotte
+    })?;
+    let uj_ini = ini_olvas(&uj);
+    assert!(!uj_ini.contains("filters="), "{uj_ini}");
+    assert!(uj_ini.contains("star=yes"), "{uj_ini}");
     Ok(())
 }

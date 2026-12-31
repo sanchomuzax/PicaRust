@@ -112,8 +112,8 @@ pub(super) fn menuk(allapot: &ProgramAllapot) -> (Vec<MenuCim>, Vec<MenuPanel>) 
                 menu.gyerekek,
                 allapot,
                 &mut panelek,
-                // a Létrehozás sorai is a mért magasságban ülnek (#930)
-                matches!(menu.azonosito, "menuEdit" | "menuCreateRoot"),
+                // a Létrehozás (#930) és a Fájl (#1000) sorai is a mért magasságban ülnek
+                matches!(menu.azonosito, "menuFile" | "menuEdit" | "menuCreateRoot"),
             ),
         })
         .collect();

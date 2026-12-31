@@ -13,9 +13,14 @@ use pr_ini::folder_category::{
     FOLDERS_ON_DISK_CATEGORY, HIDDEN_FOLDERS_CATEGORY,
 };
 
-use super::{FeluletiEsemeny, GyujtemenyEsemeny};
+use slint::{ComponentHandle, Model, ModelRc, VecModel};
+
+use super::{exportaltakat_egyesit, FeluletiEsemeny, GyujtemenyEsemeny};
+use crate::felulet_generalt::{ExportaltMappa, ProjektAllapot};
+use crate::gyujtemeny_lista;
 use crate::gyujtemeny_lista::rejtett_besorolas;
 use crate::rejtett_mappak_pending;
+use crate::AppWindow;
 
 /// Kilépéskor ennyit vár a még függő írásokra.
 const LEZARASI_VARAKOZAS: Duration = Duration::from_millis(500);
@@ -124,6 +129,56 @@ fn ujraprobal(gyorstar: &Path, fuggoben: &mut BTreeSet<String>, betoltve: &mut b
             "a függő elrejtések újrapróbálása sikertelen: {hiba}"
         ));
     }
+}
+
+/// A képtáron kívüli (exportált) mappa besorolása a soráról (#904): a listában nem álló
+/// mappa is elérhető így: a rejtett ellenőrzés és a gyűjtemény is látja.
+pub(super) fn exportalt_besorolasa(app: &AppWindow, mappa: &str) -> Option<String> {
+    app.global::<ProjektAllapot>()
+        .get_mappak()
+        .iter()
+        .find(|sor| sor.ut.as_str() == mappa)
+        .map(|sor| sor.kategoria.to_string())
+        .filter(|kategoria| !kategoria.is_empty())
+}
+
+/// A gyűjteménybe tett képtáron kívüli mappák útjai (#904): átnevezéskor és törléskor a
+/// besorolásuk ugyanúgy változik, mint a listában állóké.
+pub(super) fn exportalt_tagjai(app: &AppWindow, nev: &str) -> Vec<String> {
+    app.global::<ProjektAllapot>()
+        .get_mappak()
+        .iter()
+        .filter(|sor| gyujtemeny_lista::tagja(Some(sor.kategoria.as_str()), nev))
+        .map(|sor| sor.ut.to_string())
+        .collect()
+}
+
+/// A lemezre került besorolás az exportált soron is frissül, különben a menü pipája és a
+/// következő átnevezés a régi gyűjteményt látná (#904).
+pub(super) fn exportalt_besorolast_frissit(
+    app: &AppWindow,
+    sikeres: &[String],
+    kategoria: Option<&str>,
+) {
+    if sikeres.is_empty() {
+        return;
+    }
+    let allapot = app.global::<ProjektAllapot>();
+    let sorok: Vec<ExportaltMappa> = allapot
+        .get_nyilvantartott()
+        .iter()
+        .map(
+            |sor| match sikeres.iter().any(|ut| ut.as_str() == sor.ut.as_str()) {
+                true => ExportaltMappa {
+                    kategoria: kategoria.unwrap_or_default().into(),
+                    ..sor
+                },
+                false => sor,
+            },
+        )
+        .collect();
+    allapot.set_nyilvantartott(ModelRc::new(VecModel::from(sorok)));
+    exportaltakat_egyesit(app);
 }
 
 impl GyujtemenyIro {
