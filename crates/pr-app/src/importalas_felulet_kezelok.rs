@@ -15,6 +15,7 @@ use crate::importalas_felulet_beallitas::{
 use crate::importalas_felulet_munkas::ImportMunkaEsemeny;
 use crate::mappalista_nezet::TaroltErtek;
 use crate::AppWindow;
+use crate::AthelyezesAllapot;
 
 use super::{ImportalasBelso, ImportalasKezelo};
 impl ImportalasKezelo {
@@ -23,8 +24,8 @@ impl ImportalasKezelo {
     }
 }
 
-/// A főablak bezárási kérése futó import alatt: igaz, ha az ablaknak nyitva kell maradnia, mert
-/// a kérdés megjelent. A "Kilépés most" egyszer átengedi a következő kérést.
+/// A főablak bezárási kérése futó háttérmunka alatt: igaz, ha a PicasaPy kilépési
+/// kérdése miatt nyitva kell maradnia (#1007), az X gombnak és a menünek is egy úton.
 pub(crate) fn bezarast_visszatart(app: &slint::Weak<AppWindow>) -> bool {
     let Some(app) = app.upgrade() else {
         return false;
@@ -38,12 +39,25 @@ pub(crate) fn bezarast_visszatart(app: &slint::Weak<AppWindow>) -> bool {
     } else if importalas.get_nyitva() && importalas.get_all_engedelyezett() {
         importalas.set_bezaras_elotti_kerdes(true);
         true
-    } else if importalas.get_importalas_fut() {
+    } else if hattermunka_fut(&app) {
         importalas.set_foablak_bezaras_kerdes(true);
         true
     } else {
         false
     }
+}
+
+/// Fut-e háttérmunka, amelyre kilépéskor rákérdez a program: importálás, exportálás
+/// (állapotból, nem a lap címe alapján), mappaáthelyezés vagy csoportos írás.
+fn hattermunka_fut(app: &AppWindow) -> bool {
+    let import = app.global::<ImportalasAllapot>().get_importalas_fut();
+    let mappa = app.global::<AthelyezesAllapot>().get_mappa_mozog();
+    import || mappa || crate::exportalas::export_fut() || csoportos_iras_fut()
+}
+fn csoportos_iras_fut() -> bool {
+    let (ki, be) = std::sync::mpsc::channel();
+    crate::felulet::csoportos_szerkesztes_felulet::jelzes_ha_kesz(ki);
+    be.try_recv().is_err()
 }
 
 /// A kétképes A/A nézet kérdése bezárás előtt: igaz, ha a két fél eltér, és a válaszra várni kell.
@@ -78,6 +92,7 @@ pub(crate) fn esemenyhurokkal_kilepes_importtal(
     import_varakozas: Option<&crate::importalas_felulet_munkas::ImportVarakozas>,
 ) -> Result<(), slint::PlatformError> {
     esemenyhurok()?;
+    export_bevarasa(std::time::Duration::from_secs(8));
     crate::felulet::oldalsav_felulet::kilepesi_kor(
         iro,
         varakozas,
@@ -86,6 +101,20 @@ pub(crate) fn esemenyhurokkal_kilepes_importtal(
         false,
     );
     Ok(())
+}
+
+/// A futó export bevárása kilépéskor 8 mp határidővel (#1007).
+pub(crate) fn export_bevarasa(hatarido: std::time::Duration) -> bool {
+    let kezdet = std::time::Instant::now();
+    while crate::exportalas::export_fut() {
+        if kezdet.elapsed() >= hatarido {
+            crate::exportalas::hatarido_rendezes();
+            crate::naplo("kilépés: az export bevárása határidő után véget ért");
+            return false;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    true
 }
 
 pub(super) fn bekot_visszahivasokat(app: &AppWindow, belso: &Rc<RefCell<ImportalasBelso>>) {
@@ -139,6 +168,7 @@ pub(super) fn bekot_visszahivasokat(app: &AppWindow, belso: &Rc<RefCell<Importal
             let Some(app) = app_weak.upgrade() else {
                 return;
             };
+            crate::exportalas::leallitas_kerese();
             if let Some(ref megszakit) = belso.borrow().import_megszakit {
                 megszakit.store(true, std::sync::atomic::Ordering::Relaxed);
             }
@@ -170,7 +200,12 @@ pub(super) fn bekot_visszahivasokat(app: &AppWindow, belso: &Rc<RefCell<Importal
             belso.borrow_mut().bezaras_import_utan = false;
             let globalis = app.global::<ImportalasAllapot>();
             globalis.set_bezaras_elotti_kerdes(false);
+            // a panel előbb zárul, utána jön a háttérmunka kérdése (PicasaPy)
             globalis.set_nyitva(false);
+            if hattermunka_fut(&app) {
+                globalis.set_foablak_bezaras_kerdes(true);
+                return;
+            }
             app.window()
                 .dispatch_event(slint::platform::WindowEvent::CloseRequested);
             globalis.invoke_foablak_kilepes();
@@ -587,5 +622,160 @@ fn mappa_belseje(mappa: &str) -> String {
         mappa.to_owned()
     } else {
         format!("{mappa}{}", std::path::MAIN_SEPARATOR)
+    }
+}
+#[cfg(test)]
+mod hattermunka_tesztek {
+    use super::super::tesztek::{billentyu, fajl_rendszer_proba, kattint, Eredmeny};
+    use crate::exportalas::{exportal_jelzo, uj_leallitas_jelzo, Beallitasok};
+    use crate::felulet::csoportos_szerkesztes_felulet::teszt_kovetkezo_munkat_lassit;
+    use crate::felulet::racs_tesztek::Proba;
+    use crate::felulet_generalt::ImportalasAllapot;
+    use crate::{AthelyezesAllapot, MenuAllapot};
+    use slint::{
+        platform::{Key, WindowEvent},
+        ComponentHandle,
+    };
+    use std::fs;
+    use std::time::Duration;
+    /// Kilépési kérdés futó háttérmunka alatt: Folytatás, Esc és Kilépés most (#1007).
+    #[test]
+    fn a_futo_hattermunka_kozbeni_ablakbezaras_megerositest_ker() -> Eredmeny {
+        let (_tar, keptar, _gyorstar, mut proba) = fajl_rendszer_proba("fut-hatter-bezaras")?;
+        let album = keptar.join("Album1");
+        fn importalas(p: &Proba) -> ImportalasAllapot<'_> {
+            p.app.global::<ImportalasAllapot>()
+        }
+        fn kerdes(p: &Proba) -> bool {
+            importalas(p).get_foablak_bezaras_kerdes()
+        }
+        let bezar = |p: &mut Proba| p.app.window().dispatch_event(WindowEvent::CloseRequested);
+        // mappaáthelyezés alatt az importpanel Kilépés gombja is megvárja a kérdést
+        proba
+            .app
+            .global::<AthelyezesAllapot>()
+            .set_mappa_mozog(true);
+        importalas(&proba).set_nyitva(true);
+        importalas(&proba).set_all_engedelyezett(true);
+        bezar(&mut proba);
+        assert!(
+            importalas(&proba).get_bezaras_elotti_kerdes(),
+            "nincs kérdés"
+        );
+        importalas(&proba).invoke_bezaras_elotti_kilepes();
+        assert!(
+            kerdes(&proba) && proba.app.window().is_visible(),
+            "nincs kérdés"
+        );
+        billentyu(&mut proba, Key::Escape, false);
+        assert!(!kerdes(&proba), "az Esc nem folytatta");
+        assert!(
+            !importalas(&proba).get_nyitva(),
+            "a Folytatás után a panel nyitva maradt"
+        );
+        importalas(&proba).set_nyitva(false);
+        importalas(&proba).set_all_engedelyezett(false);
+        proba
+            .app
+            .global::<AthelyezesAllapot>()
+            .set_mappa_mozog(false);
+        // valódi export szálon, állapot jelzővel: menü Kilépés, Folytatás, Kilépés most
+        fs::copy(album.join("dup1.jpg"), album.join("dup2.jpg")).map_err(|e| e.to_string())?;
+        let cel = keptar.join("export-cel");
+        fs::create_dir_all(&cel).map_err(|e| e.to_string())?;
+        fs::write(cel.join("dup2.jpg"), "régi tartalom").map_err(|e| e.to_string())?;
+        let (indult_ki, indult_be) = std::sync::mpsc::channel();
+        let (enged_ki, enged_be) = std::sync::mpsc::channel();
+        let jelzo = uj_leallitas_jelzo();
+        let szal = {
+            let (cel, utak) = (
+                cel.clone(),
+                vec![album.join("dup1.jpg"), album.join("dup2.jpg")],
+            );
+            std::thread::spawn(move || {
+                let mut haladas = |kesz: usize, _: usize| {
+                    if kesz == 1 {
+                        let _ = indult_ki.send(());
+                        let _ = enged_be.recv();
+                    }
+                };
+                exportal_jelzo(
+                    utak,
+                    None,
+                    &cel,
+                    &Beallitasok::default(),
+                    true,
+                    &mut haladas,
+                    jelzo,
+                )
+            })
+        };
+        indult_be
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .map_err(|e| e.to_string())?;
+        proba
+            .app
+            .global::<MenuAllapot>()
+            .invoke_valasztva("menuFileExit".into());
+        assert!(kerdes(&proba), "exportálás alatt a menü nem kérdezett");
+        kattint(&mut proba, 631.0, 445.0);
+        assert!(
+            !kerdes(&proba) && proba.app.window().is_visible(),
+            "a Folytatás nem folytatott"
+        );
+        bezar(&mut proba);
+        kattint(&mut proba, 542.0, 445.0);
+        assert!(
+            !proba.app.window().is_visible(),
+            "a Kilépés most nem lépett ki"
+        );
+        let kezdet = std::time::Instant::now();
+        assert!(!super::export_bevarasa(Duration::from_millis(200)));
+        assert!(kezdet.elapsed().as_secs() < 5, "nem határidős");
+        // a lassított elem mellett a félretett régi fájl már a határidő
+        // lejárt, visszaállt a szabad eredeti nevére (#1007)
+        assert_eq!(
+            fs::read_to_string(cel.join("dup2.jpg")).map_err(|e| e.to_string())?,
+            "régi tartalom",
+            "a félretett régi fájl nem állt vissza a határidő után"
+        );
+        enged_ki.send(()).map_err(|e| e.to_string())?;
+        let j = szal
+            .join()
+            .map_err(|_| "az export szála elszállt".to_owned())?;
+        assert_eq!(j.kesz.len(), 1, "az export nem kép határán állt meg");
+        assert!(super::export_bevarasa(Duration::from_secs(5)));
+        let olvas = |ut: &std::path::Path| fs::read_to_string(ut).map_err(|e| e.to_string());
+        assert_eq!(
+            olvas(&cel.join("dup2.jpg"))?,
+            "régi tartalom",
+            "a régi fájl eltűnt"
+        );
+        // csoportos írás alatt is kérdés jön, Kilépés most után a munka elkészül
+        let _ = proba.app.window().show();
+        proba.kep_kattintas(0, &[])?;
+        proba.kezelo.utem(&proba.app);
+        let (indult_ki, indult_be) = std::sync::mpsc::channel();
+        let (enged_ki, enged_be) = std::sync::mpsc::channel();
+        teszt_kovetkezo_munkat_lassit(indult_ki, enged_be);
+        proba
+            .app
+            .global::<MenuAllapot>()
+            .invoke_csoportos_kerve("jelCsillagozas".into());
+        indult_be
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .map_err(|e| e.to_string())?;
+        bezar(&mut proba);
+        assert!(kerdes(&proba), "csoportos írás alatt nincs kérdés");
+        kattint(&mut proba, 542.0, 445.0);
+        assert!(
+            !proba.app.window().is_visible(),
+            "a Kilépés most nem lépett ki"
+        );
+        enged_ki.send(()).map_err(|e| e.to_string())?;
+        drop(proba);
+        let ini = olvas(&album.join(".picasa.ini"))?;
+        assert!(ini.contains("star=yes"), "nem készült el: {ini}");
+        Ok(())
     }
 }

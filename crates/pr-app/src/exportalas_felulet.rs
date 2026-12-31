@@ -203,6 +203,8 @@ impl AthelyezesKezelo {
         f.set_szamlalo(format!("0 / {} kép exportálása", utak.len()).into());
         f.set_arany(0.0);
         f.set_torles_jelolo(false);
+        // a jelző a haladási lap első pillanatától él, a szál indulása előtt is
+        let jelzo = crate::exportalas::uj_leallitas_jelzo();
         f.set_lap(AthelyezesLap::Halad);
         let (ki, be) = mpsc::channel();
         std::thread::spawn(move || {
@@ -215,14 +217,14 @@ impl AthelyezesKezelo {
             let mut haladas = |k, o| {
                 let _ = ki.clone().send(ExportUzenet::Halad(k, o));
             };
-            let jelentes = crate::exportalas::exportal_indexbol_haladassal(
+            let jelentes = crate::exportalas::exportal_jelzo(
                 utak,
                 gyorstar.as_deref(),
                 &cel,
                 &b,
                 urites,
                 &mut haladas,
-                crate::naplo,
+                jelzo,
             );
             let _ = ki.send(ExportUzenet::Kesz(jelentes, cel));
         });
@@ -306,6 +308,186 @@ impl AthelyezesKezelo {
     }
 }
 
+#[cfg(test)]
+mod leallitas_tesztek {
+    use crate::exportalas::{
+        cel_uritese, exportal_indexbol_haladassal, exportal_jelzo as ej, leallitas_kerese,
+        uj_leallitas_jelzo as uj, Beallitasok,
+    };
+    use std::fs;
+    use std::path::Path;
+    type Eredmeny = Result<(), String>;
+    fn fut(
+        utak: Vec<std::path::PathBuf>,
+        cel: &Path,
+        haladas: &mut dyn FnMut(usize, usize),
+    ) -> crate::exportalas::Jelentes {
+        ej(
+            utak,
+            None,
+            cel,
+            &Beallitasok::default(),
+            true,
+            haladas,
+            uj(),
+        )
+    }
+    /// Megszakadt export: régi fájl és régi ini felirat ép, kész kép dekódolható;
+    /// szál előtti leállítás és az e-mail saját jelzője is (#1007).
+    #[test]
+    fn a_leallitott_export_a_celmappat_epen_hagyja() -> Eredmeny {
+        let gyoker = std::env::temp_dir().join(format!("pr-1007-export-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&gyoker);
+        let (forras, cel) = (gyoker.join("forras"), gyoker.join("cel"));
+        fs::create_dir_all(&forras).map_err(|e| e.to_string())?;
+        fs::create_dir_all(&cel).map_err(|e| e.to_string())?;
+        let olvas = |ut: &Path| fs::read_to_string(ut).map_err(|e| e.to_string());
+        let ir = |ut: &Path, sz: &str| fs::write(ut, sz).map_err(|e| e.to_string());
+        for nev in ["a.jpg", "b.jpg"] {
+            image::RgbImage::from_pixel(32, 24, image::Rgb([200, 30, 30]))
+                .save(forras.join(nev))
+                .map_err(|e| e.to_string())?;
+            ir(&cel.join(nev), "régi tartalom")?;
+        }
+        ir(&forras.join(".picasa.ini"), "[a.jpg]\ncaption=Első\n")?;
+        ir(&cel.join(".picasa.ini"), "[b.jpg]\ncaption=Régi felirat\n")?;
+        let utak = || vec![forras.join("a.jpg"), forras.join("b.jpg")];
+        let b = Beallitasok::default();
+        let mut haladas = |kesz: usize, _: usize| {
+            if kesz == 1 {
+                leallitas_kerese()
+            }
+        };
+        let j = fut(utak(), &cel, &mut haladas);
+        assert_eq!(j.kesz.len(), 1, "nem kép határán állt meg");
+        let kep = image::open(cel.join("a.jpg")).map_err(|e| e.to_string())?;
+        assert_eq!((kep.width(), kep.height()), (32, 24), "a kész kép nem ép");
+        assert_eq!(olvas(&cel.join("b.jpg"))?, "régi tartalom");
+        let ini = olvas(&cel.join(".picasa.ini"))?;
+        assert!(ini.contains("caption=Első"), "az új sor hiányzik: {ini}");
+        assert!(
+            ini.contains("caption=Régi felirat"),
+            "a régi felirat elveszett: {ini}"
+        );
+        // a szál indulása előtt kért leállítás is érvényes marad
+        let jelzo = uj();
+        leallitas_kerese();
+        let j = ej(utak(), None, &cel, &b, true, &mut |_, _| {}, jelzo);
+        assert_eq!(j.kesz.len(), 0, "a szál előtti leállítás elveszett");
+        assert_eq!(olvas(&cel.join("b.jpg"))?, "régi tartalom");
+        assert!(olvas(&cel.join(".picasa.ini"))?.contains("Régi felirat"));
+        // az e-mail előkészítése saját jelzővel fut, a kért leállítás nem állítja meg
+        let jelzo = uj();
+        leallitas_kerese();
+        let j = exportal_indexbol_haladassal(utak(), None, &cel, &b, false, &mut |_, _| {}, |_| {});
+        assert_eq!(j.kesz.len(), 2, "az e-mail futása leállt");
+        drop(jelzo);
+        ir(&cel.join("a.txt"), "a")?;
+        ir(&cel.join(".pr-export-regi-0"), "régi félretett")?;
+        let mut hiv = 0;
+        let eredmeny = cel_uritese(&cel, &[], &mut |a, b| {
+            hiv += 1;
+            if hiv == 2 {
+                Err(std::io::Error::other("második átnevezés hibája"))
+            } else {
+                fs::rename(a, b)
+            }
+        });
+        assert!(eredmeny.is_err(), "a hibás ürítés sikerült");
+        assert_eq!(
+            olvas(&cel.join("a.txt"))?,
+            "a",
+            "az első fájl nem állt vissza"
+        );
+        assert_eq!(olvas(&cel.join(".pr-export-regi-0"))?, "régi félretett");
+        assert!(
+            !cel.join(".pr-export-regi-1").exists(),
+            "félretett fájl maradt"
+        );
+        // régi ini védelme: nem UTF-8, Picasa.ini, szerkesztési kulcsok (#1007)
+        ir(&forras.join(".picasa.ini"), "[a.jpg]\ncaption=ő ű\n")?;
+        let regi_ini = b"[a.jpg]\ncaption=R\xe9gi\nkeywords=regi\nstar=yes\nfaces=face(1)\nfilters=bw=1;\ncrop=rect64(1)\nrotate=rotate(1)\nflipped=flipped(1)\ntext=x\ntextactive=1\n[b.jpg]\nfilters=bw=1;\ncaption=M\xe1sik\n";
+        fs::write(cel.join(".picasa.ini"), regi_ini).map_err(|e| e.to_string())?;
+        ir(&cel.join("Picasa.ini"), "[c.jpg]\ncaption=Régi Picasa\n")?;
+        let mut haladas = |kesz, _| {
+            if kesz == 1 {
+                leallitas_kerese()
+            }
+        };
+        let j = fut(utak(), &cel, &mut haladas);
+        assert_eq!(j.kesz.len(), 1, "{:?}", j.okok);
+        let ini = olvas(&cel.join(".picasa.ini"))?;
+        assert!(ini.contains("ő ű") && ini.contains("Másik"), "{ini}");
+        assert!(ini.contains("Régi Picasa"), "{ini}");
+        assert_eq!(ini.matches("filters=").count(), 1, "{ini}");
+        assert!(
+            !ini.contains("textactive") && !ini.contains("rotate"),
+            "{ini}"
+        );
+        // az elkészült kép régi szakasza teljesen törlődött (#1007)
+        assert!(
+            !ini.contains("star=") && !ini.contains("keywords=") && !ini.contains("faces="),
+            "régi kulcs ragadt az új képre: {ini}"
+        );
+        // hibás kép megszakítás nélkül: a régi tartalom nem jön vissza
+        ir(&cel.join("regi.txt"), "régi")?;
+        ir(&forras.join("rossz.jpg"), "nem kép")?;
+        let rossz = vec![forras.join("a.jpg"), forras.join("rossz.jpg")];
+        let j = fut(rossz, &cel, &mut |_, _| {});
+        assert_eq!((j.kesz.len(), j.hibas.len()), (1, 1), "{:?}", j.okok);
+        assert!(!cel.join("regi.txt").exists(), "a régi tartalom visszajött");
+        // az összevonás hibája: a félretett régi ini megmarad, a jelentés kimondja
+        ir(&cel.join(".picasa.ini"), "[b.jpg]\ncaption=félretett\n")?;
+        let cel_klon = cel.clone();
+        let mut haladas = move |kesz: usize, _: usize| {
+            if kesz == 1 {
+                let _ = fs::create_dir(cel_klon.join(".picasa.ini"));
+                leallitas_kerese();
+            }
+        };
+        let j = fut(utak(), &cel, &mut haladas);
+        assert!(
+            j.okok.iter().any(|ok| ok.contains("megmaradt")),
+            "{:?}",
+            j.okok
+        );
+        // az összevonás hibája hibás párral látható a jelentésbe írva (#1007)
+        assert_eq!(j.hibas.len(), j.okok.len(), "{:?} {:?}", j.hibas, j.okok);
+        assert!(
+            j.hibas.iter().any(|ut| ut.ends_with(".picasa.ini")),
+            "{:?}",
+            j.hibas
+        );
+        let megmaradt = fs::read_dir(&cel)
+            .map_err(|e| e.to_string())?
+            .filter_map(|e| e.ok())
+            .any(|e| olvas(&e.path()).is_ok_and(|sz| sz.contains("félretett")));
+        assert!(megmaradt, "a félretett régi ini eltűnt");
+        // felirat nélküli források: új ini nem készül, a régi mégis összevonva kerül vissza,
+        // a kész kép szakasza nem marad, a másik szakasza igen (#1007)
+        let _ = fs::remove_file(forras.join(".picasa.ini"));
+        let _ = fs::remove_dir_all(cel.join(".picasa.ini"));
+        ir(
+            &cel.join(".picasa.ini"),
+            "[a.jpg]\nfilters=bw=1;\n[b.jpg]\ncaption=Másik\n",
+        )?;
+        let mut haladas = |kesz, _| {
+            if kesz == 1 {
+                leallitas_kerese()
+            }
+        };
+        let j = fut(utak(), &cel, &mut haladas);
+        assert_eq!(j.kesz.len(), 1, "{:?}", j.okok);
+        let ini = olvas(&cel.join(".picasa.ini"))?;
+        assert!(
+            !ini.contains("[a.jpg]"),
+            "a kész kép szakasza maradt: {ini}"
+        );
+        assert!(ini.contains("[b.jpg]"), "a másik szakasz elveszett: {ini}");
+        let _ = fs::remove_dir_all(&gyoker);
+        Ok(())
+    }
+}
 #[cfg(test)]
 #[path = "exportalas_felulet_tesztek.rs"]
 mod felulet_tesztek;

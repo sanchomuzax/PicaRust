@@ -592,3 +592,27 @@ fn az_importalas_panel_husege_5_szazalek_alatt() -> Result<(), String> {
     assert!(bukasok.is_empty(), "{}", bukasok.join("\n"));
     Ok(())
 }
+
+/// A kilépési kérdés ablaka a PicasaPy `exitConfirm` párbeszédével mérve (#1007):
+/// a referenciát a `tests/kilepesi_kerdes_kep_picasapy_1007.py` készíti, a
+/// integrátor futtatja és teszi be, a próba a teljes párbeszédet méri, 5 százalék a határ.
+#[test]
+fn a_kilepesi_kerdes_husege_5_szazalek_alatt() -> Result<(), String> {
+    let mut proba = Proba::uj(800)?;
+    proba.ablak.set_size(PhysicalSize::new(1013, 800));
+    proba
+        .app
+        .global::<ImportalasAllapot>()
+        .set_foablak_bezaras_kerdes(true);
+    let rust = rajzol(&mut proba, 1013, 800)?;
+    let mut bukasok = Vec::new();
+    merj_kivagast(
+        "kilepesi-kerdes-1007",
+        "picasapy-kilepesi-kerdes-1007/picasapy-kilepes-kerdes.png",
+        &rust,
+        (341, 334, 332, 134),
+        &mut bukasok,
+    )?;
+    assert!(bukasok.is_empty(), "{}", bukasok.join("\n"));
+    Ok(())
+}
