@@ -464,3 +464,119 @@ fn a_valodi_video_es_beagyazott_elonezetes_raw_belyegkepet_kap_777() -> Eredmeny
     }
     Ok(())
 }
+
+/// A kijelölt fájlok importálása végig (#4596): csak a kijelöltek kerülnek a saját
+/// dátumuk mappájába. Kijelölt fájloknál a forrás nem törölhető, így minden törlése
+/// kérésére is marad minden forrásfájl, ahogy a PicasaPy felülete sem kínál törlést.
+#[test]
+fn csak_a_kijelolt_fajlok_masolodnak_a_forras_marad_4596() -> Eredmeny {
+    let m = Mappa::uj("kijelolt-vegig")?;
+    let forras = m.0.join("forras");
+    for nev in ["a.jpg", "b.jpg"] {
+        ir(&forras.join(nev), &datumos_jpeg()?)?;
+    }
+    for nev in ["c.jpg", "jegyzet.txt"] {
+        ir(&forras.join(nev), nev.as_bytes())?;
+    }
+    let kijelolt = [forras.join("a.jpg"), forras.join("b.jpg")];
+    let lista: Vec<String> = kijelolt
+        .iter()
+        .map(|ut| ut.to_string_lossy().into_owned())
+        .collect();
+    let beolvasott = beolvas_forrast(
+        &Forras::Fajlok(lista),
+        MediaSzuro::KepekEsFilmek,
+        0,
+        &HashMap::new(),
+    )?;
+    let tetelek = beolvasott
+        .tetelek
+        .iter()
+        .map(|tetel| datumos_tetel(&tetel.utvonal, &tetel.datum_mappa))
+        .collect();
+    let mut keres = kerelem(
+        &m.0,
+        MasolasUtan::MindTorlese,
+        tetelek,
+        beolvasott.torlendo_fajlok.clone(),
+    );
+    keres.elnevezes = Elnevezes::Datum;
+    // kijelölt fájloknál a program sosem ad törölhető forrást
+    keres.forras_torolheto = false;
+
+    let (masolt, hibas, reszletek) = futtat(&keres)?;
+
+    assert_eq!((masolt, hibas), (2, 0), "{reszletek:?}");
+    // a dátummappa a fájlok saját dátumából jön (2001-02-03)
+    assert_eq!(
+        nevek(&m.0.join("cel").join("2001-02-03")),
+        ["a.jpg", "b.jpg"]
+    );
+    assert!(kijelolt[0].is_file() && kijelolt[1].is_file());
+    assert!(forras.join("c.jpg").is_file());
+    assert!(forras.join("jegyzet.txt").is_file());
+
+    // a vezérlő szintjén a minden törlése is csak a kijelölteket viszi, ahogy a PicasaPy
+    // próbája várja: a ki nem jelölt kép és a jegyzet marad (#4596)
+    keres.forras_torolheto = true;
+    let (masolt, hibas, reszletek) = futtat(&keres)?;
+    assert_eq!((masolt, hibas), (2, 0), "{reszletek:?}");
+    assert!(!kijelolt[0].exists() && !kijelolt[1].exists());
+    assert!(forras.join("c.jpg").is_file());
+    assert!(forras.join("jegyzet.txt").is_file());
+    Ok(())
+}
+
+/// Üres kijelölés üzenettel hibázik (#4596), nem üres eredménnyel tér vissza. Az üres
+/// szövegű bejegyzés is üres kijelölés, ahogy a PicasaPy kiszűri.
+#[test]
+fn az_ures_kijeloles_uzenettel_hibazik_4596() -> Eredmeny {
+    for lista in [Vec::new(), vec![String::new()], vec!["  ".to_owned()]] {
+        let hiba = beolvas_forrast(
+            &Forras::Fajlok(lista),
+            MediaSzuro::KepekEsFilmek,
+            0,
+            &HashMap::new(),
+        )
+        .err()
+        .ok_or("az üres kijelölés nem hibázott")?;
+        assert_eq!(hiba, "Előbb válassz forrásmappát.");
+    }
+    Ok(())
+}
+
+/// A kézi mappanév ellenőrzése akkor is él, ha a forrás kijelölt fájl (#4596): valódi
+/// fájlokkal a `../` alakú név nem indítható és a célmappa üres marad, a rendes név igen.
+#[test]
+fn a_kezi_mappanev_ellenorzese_fajlforrasra_is_el_4596() -> Eredmeny {
+    use crate::importalas::ImportPanel;
+
+    let m = Mappa::uj("kezi-nev-fajlforras")?;
+    let forras = m.0.join("forras").join("a.jpg");
+    ir(&forras, b"kep")?;
+    let cel = m.0.join("cel");
+    fs::create_dir_all(&cel).map_err(|hiba| hiba.to_string())?;
+    let forras_szoveg = forras.to_string_lossy().into_owned();
+    let panel = ImportPanel::uj(false)
+        .with_forras(Forras::Fajlok(vec![forras_szoveg.clone()]))
+        .with_beolvasas(&[Jelolt::uj(&forras_szoveg, false)], 0)
+        .with_cel(&cel.to_string_lossy())
+        .with_elnevezes(Elnevezes::Kezi);
+    assert!(!panel.with_mappanev("../kiszokes").gombok().import_all);
+    assert!(panel.with_mappanev("Nyaralás").gombok().import_all);
+
+    // az indítás útja is elutasítja a hibás nevet, nem csak a gomb állapota: a munkás
+    // hibával tér vissza, és sem a célba, sem a cél mellé nem kerül fájl
+    let mut keres = kerelem(
+        &m.0,
+        MasolasUtan::Marad,
+        vec![datumos_tetel(&forras, "2001-02-03")],
+        Vec::new(),
+    );
+    keres.kezi_mappanev = "../kiszokes".to_owned();
+    let (masolt, hibas, reszletek) = futtat(&keres)?;
+    assert_eq!((masolt, hibas), (0, 1), "{reszletek:?}");
+    assert_eq!(nevek(&cel), Vec::<String>::new());
+    assert!(!m.0.join("kiszokes").exists());
+    Ok(())
+}
