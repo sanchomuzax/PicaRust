@@ -6,6 +6,12 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.166.0] - 2026-12-31
+
+- A mappa és az album weboldalként exportálható HTML- vagy XML-sablonokkal. A meglévő célmappában lévő, nem a PicaRust által készített fájlt az export nem írja felül (#991).
+- Linuxon az elkészült weboldal FTP-n közzétehető; a jelszó csak a rendszer kulcstárába kerül, ehhez a `secret-tool` kell. Windowson a menüpont egyelőre szürke (#991).
+- A főablak mentett helye akkor is visszaáll, ha a mérete nincs mentve; a címsor két kijelző közti résben sem marad foghatatlan; Linuxon, X11 alatt az ablak a panel nélküli területre kerül (#1014).
+
 ## [0.165.0] - 2026-12-31
 
 - Az album rendezésekor a Shift lenyomása mellett választott dátum, név vagy méret szerinti rendezés csökkenő sorrendet ad, ahogy a PicasaPy-ban. (#971)
