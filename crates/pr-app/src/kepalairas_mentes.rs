@@ -1,6 +1,7 @@
 //! A képaláírás lemezre írása (#610), a PicasaPy `setCaption` szabálya szerint: JPEG-nél az
 //! IPTC-be (a képfájlba), minden más formátumnál a `.picasa.ini` `caption=` kulcsába. Ha a JPEG
-//! írásvédett, vagy a fejléce nem ép, akkor is az ini az út. Háttérszálon hívandó.
+//! írásvédett, vagy a fejléce nem ép, akkor is az ini az út. Háttérszálon hívandó; a
+//! mappamozgatás kapuja mögött az új útra ír (#1135).
 
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
@@ -12,6 +13,7 @@ use std::time::Duration;
 
 use crate::athelyezes::atmeneti_hiba;
 use crate::munkasok::Eredmeny;
+use crate::szerkeszto_munkas::MentesKapu;
 
 #[path = "kepalairas_atvitel.rs"]
 pub(crate) mod atvitel;
@@ -182,13 +184,15 @@ enum Teendo {
     },
 }
 
-/// A teendő elvégzése; a visszaadott eredmény a felület szálának szól.
-fn elvegez(teendo: Teendo) -> Option<Mentve> {
+/// A teendő elvégzése; a visszaadott eredmény a felület szálának szól. A kép feletti mappa
+/// mozgatását a kapun várja ki, és a kérés (`ettol`) óta lezárultak szerinti útra ír.
+fn elvegez(teendo: Teendo, kapu: &MentesKapu, ettol: usize) -> Option<Mentve> {
     match teendo {
         Teendo::Mentes(keres) => {
+            let jog = kapu.iras_kezd(&keres.ut, ettol);
             let eredmeny =
-                felirat_mentese(&keres.ut, &keres.szoveg).map_err(|hiba| hiba.to_string());
-            let eltunt = !keres.ut.exists();
+                felirat_mentese(jog.ut(), &keres.szoveg).map_err(|hiba| hiba.to_string());
+            let eltunt = !jog.ut().exists();
             Some(Mentve {
                 keres,
                 eredmeny,
@@ -197,7 +201,9 @@ fn elvegez(teendo: Teendo) -> Option<Mentve> {
         }
         // csak a hiba megy vissza, a hibasávba; a 0 sorszámhoz nem tartozik függő mentés
         Teendo::Atvitel { regi, uj, szoveg } => {
-            let hiba = atvitel::felirat_atvitele(&regi, &uj, &szoveg).err()?;
+            let jog = kapu.iras_kezd_tobb(&[regi, uj.clone()], ettol);
+            let utak = jog.utak();
+            let hiba = atvitel::felirat_atvitele(&utak[0], &utak[1], &szoveg).err()?;
             Some(Mentve {
                 keres: Keres {
                     sorszam: 0,
@@ -215,32 +221,43 @@ fn elvegez(teendo: Teendo) -> Option<Mentve> {
 /// A feliratokat a kérés sorrendjében író háttérszál. Eldobáskor megvárja a sorban álló
 /// írásokat, ezért a kilépéskor begépelt szöveg sem vész el.
 pub(crate) struct FeliratIro {
-    keresek: Option<Sender<Teendo>>,
+    /// A teendő és a kérésekor átvett mozgatások száma.
+    keresek: Option<Sender<(Teendo, usize)>>,
     szal: Option<JoinHandle<()>>,
+    kapu: MentesKapu,
 }
 
 impl FeliratIro {
+    /// Saját kapuval: ebben a sorban mozgatás nem várakoztat.
+    #[cfg(test)]
     pub(crate) fn indit(eredmeny_ki: Sender<Eredmeny>) -> Self {
-        let (keresek, be) = mpsc::channel::<Teendo>();
+        Self::indit_kapuval(eredmeny_ki, MentesKapu::default())
+    }
+
+    /// A mappát mozgató szálak a `kapu`-n várakoztatják az írást.
+    pub(crate) fn indit_kapuval(eredmeny_ki: Sender<Eredmeny>, kapu: MentesKapu) -> Self {
+        let (keresek, be) = mpsc::channel::<(Teendo, usize)>();
+        let szalu_kapu = kapu.clone();
         let szal = std::thread::Builder::new()
             .name("felirat-iro".to_owned())
             .spawn(move || {
-                for mentve in be.into_iter().filter_map(elvegez) {
-                    let _ = eredmeny_ki.send(Eredmeny::FeliratMentes(mentve));
+                for (teendo, ettol) in be {
+                    if let Some(mentve) = elvegez(teendo, &szalu_kapu, ettol) {
+                        let _ = eredmeny_ki.send(Eredmeny::FeliratMentes(mentve));
+                    }
                 }
             });
-        match szal {
-            Ok(szal) => Self {
-                keresek: Some(keresek),
-                szal: Some(szal),
-            },
+        let (keresek, szal) = match szal {
+            Ok(szal) => (Some(keresek), Some(szal)),
             Err(hiba) => {
                 crate::naplo(&format!("a feliratíró szál nem indult el: {hiba}"));
-                Self {
-                    keresek: None,
-                    szal: None,
-                }
+                (None, None)
             }
+        };
+        Self {
+            keresek,
+            szal,
+            kapu,
         }
     }
 
@@ -255,9 +272,10 @@ impl FeliratIro {
     }
 
     fn sorba(&self, teendo: Teendo) -> bool {
+        let ettol = self.kapu.atvett();
         self.keresek
             .as_ref()
-            .is_some_and(|keresek| keresek.send(teendo).is_ok())
+            .is_some_and(|keresek| keresek.send((teendo, ettol)).is_ok())
     }
 }
 

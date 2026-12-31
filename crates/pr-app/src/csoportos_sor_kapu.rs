@@ -27,7 +27,9 @@ pub(super) fn sorok_frissitese(
     parancs: CsoportosParancs,
     kesz: &Kesz,
 ) {
-    use CsoportosParancs::{Csillag, Effekt, Forgatas, Szoveg, Tukrozes, Visszavonas};
+    use CsoportosParancs::{
+        BillentyuEffekt, Csillag, Effekt, Forgatas, Szoveg, Tukrozes, Visszavonas,
+    };
     let Ok(mut allapot) = allapot.try_borrow_mut() else {
         return;
     };
@@ -38,7 +40,7 @@ pub(super) fn sorok_frissitese(
             .filter_map(|ut| allapot.belyeg_ujrakerese(ut))
             .collect(),
         Csillag(_) => jelek::csillagok_atvezetese(&mut allapot, &kesz.csillagok),
-        Effekt(_) | Szoveg(_) | Visszavonas => allapot
+        Effekt(_) | BillentyuEffekt(_) | Szoveg(_) | Visszavonas => allapot
             .fotok
             .iter()
             .enumerate()
