@@ -192,13 +192,13 @@ fn az_eltavolitas_a_pontosan_figyelt_mappat_veszi_ki_es_a_lemezhez_nem_nyul() ->
 
     assert_eq!(
         mentett.figyelt,
-        [szoveg(&gyoker), szoveg(&alatta)],
-        "a külön figyelt almappa megmarad"
+        [szoveg(&gyoker)],
+        "az eltávolított mappa alatti, külön figyelt mappa is lekerül (#1205)"
     );
     assert_eq!(mentett.kizart, [szoveg(&mappa)]);
     assert!(mentett.befoglalo.contains(&szoveg(&gyoker)));
     let figyelt = crate::beallitas_tar::figyelt_gyokerek_beolvas(&adat, &gyoker);
-    assert_eq!(figyelt, [szoveg(&gyoker), szoveg(&alatta)]);
+    assert_eq!(figyelt, [szoveg(&gyoker)]);
     let scanlista = crate::beallitas_tar::scanlista_beolvas(&adat);
     assert_eq!(scanlista.excluded, [szoveg(&mappa)]);
     assert!(scanlista.included.is_empty(), "{:?}", scanlista.included);
@@ -304,6 +304,10 @@ fn az_eltavolitas_masodik_beallitashibaja_visszaallitja_a_bejarasi_listat() -> R
         fs::read(adat.join("watchedfolders.txt")).map_err(|hiba| hiba.to_string())?,
         regi_figyelt
     );
+    assert!(
+        crate::munkasok::figyelt_gyokerek::sirkovek(&adat).is_empty(),
+        "a meghiúsult eltávolítás sírköve sem marad meg"
+    );
     assert!(mappa.join("kep.jpg").is_file(), "a forráslemez érintetlen");
     Ok(())
 }
@@ -394,5 +398,55 @@ fn az_ujraolvasas_a_kizart_alatti_kulon_felvett_mappat_megtartja() -> Result<(),
     assert_eq!(utak, [gyoker.clone(), kizart.join("felvett")]);
     assert_eq!(friss[0].fotok.len(), 2, "az új kép is bekerült");
     assert!(valtozasok.megszunt_mappak.is_empty());
+    Ok(())
+}
+
+/// PicasaPy `removeFolder`: az eltávolított mappa külön figyelt almappája sem tér vissza, és ha
+/// csak ott voltak képek, a képtár kiürül (#1083).
+#[test]
+fn a_helyi_menubol_eltavolitott_mappa_reszfaja_nem_ter_vissza_1083() -> Result<(), String> {
+    use crate::munkasok::figyelt_gyokerek::{indulo_beallitas, sirkovek};
+    let p = Proba::uj("sirko-reszfa")?;
+    let gyoker = p.0.join("kepek");
+    let adat = p.0.join("adat");
+    let mappa = p.0.join("kulso");
+    let alatta = mappa.join("belso");
+    fs::create_dir_all(&gyoker).map_err(|h| h.to_string())?;
+    kep(&alatta.join("b.jpg"))?;
+    fs::create_dir_all(&adat).map_err(|h| h.to_string())?;
+    fs::write(
+        adat.join("watchedfolders.txt"),
+        pr_scan::watched::write_watched_folders(&[
+            szoveg(&gyoker),
+            szoveg(&mappa),
+            szoveg(&alatta),
+        ]),
+    )
+    .map_err(|h| h.to_string())?;
+    let (ki, be) = mpsc::channel();
+    let mut emlek = FigyeloEmlek::default();
+    let mut elozo = Vec::new();
+    mappafigyelo_lepes(&gyoker, &adat, &mut elozo, &mut emlek, &ki);
+    assert!(elozo.iter().any(|m| m.ut == alatta), "{elozo:?}");
+    let _ = be.try_recv();
+
+    let mentett = eltavolitas_mentese(&adat, &gyoker, &mappa)?;
+
+    assert_eq!(sirkovek(&adat), [szoveg(&mappa)]);
+    // a külön figyelt almappa is lekerül a listáról (#1205)
+    assert_eq!(mentett.figyelt, [szoveg(&gyoker)]);
+    assert!(
+        !mentett.befoglalo.contains(&szoveg(&alatta)),
+        "a sírkő alatti figyelt mappa nem tesz láthatóvá semmit"
+    );
+    assert_eq!(
+        mappafigyelo_lepes(&gyoker, &adat, &mut elozo, &mut emlek, &ki),
+        Some(true),
+        "a kiürülést semmi nem tartja vissza"
+    );
+    assert!(elozo.iter().all(|m| !m.ut.starts_with(&mappa)));
+    let indulo = indulo_beallitas(&adat, &gyoker);
+    assert!(!indulo.befoglalo_gyokerek.contains(&szoveg(&alatta)));
+    assert!(indulo.kizart_gyokerek.contains(&szoveg(&mappa)));
     Ok(())
 }

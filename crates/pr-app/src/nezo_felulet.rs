@@ -109,6 +109,9 @@ pub(super) fn feldolgoz_eredmenyt(
                 crate::nezo_felirat::forras_beallit(app, eredeti.as_ref());
                 // a videó képkockája csak látvány, mint az olvashatatlan képnél: nem szerkeszthető (#715)
                 if let Some(eredeti) = eredeti.filter(|_| !foto_video_e(&foto)) {
+                    if let Some(munkas) = munkas {
+                        munkas.betoltve(&foto.ut, &lanc);
+                    }
                     szerkeszto.borrow_mut().kep_betoltve_vagassal(
                         aktualis_id,
                         lanc,
@@ -462,6 +465,7 @@ pub(super) fn bekot_visszahivasok(
         app.global::<KepalairasAllapot>().invoke_lezaras();
         a.borrow_mut().nezett = None;
         if nezo_nyitva {
+            app.global::<NezoNagyitasAllapot>().invoke_illeszt();
             crate::hisztogram::doboz_uritese(&app);
             // a görbe teljes felbontású forrása bezárás után nem marad a memóriában (#716)
             if let Some(munkas) = &esc_munkas {
@@ -514,7 +518,8 @@ pub(super) fn bekot_visszahivasok(
             );
         });
 
-    kepalairas::bekot(app, allapot, ki, iro.clone());
+    let kapu = szerkeszto_munkas.as_ref().map(SzerkesztoMunkas::kapu);
+    kepalairas::bekot(app, allapot, ki, iro.clone(), kapu);
     param_puck::bekot(app, allapot, szerkeszto, szerkeszto_munkas.clone());
     param_spektrum::bekot(
         app,

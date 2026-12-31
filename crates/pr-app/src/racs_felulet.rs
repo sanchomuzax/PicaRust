@@ -36,7 +36,7 @@ mod tulajdonsag_905;
 pub(super) mod vagolap;
 pub(super) use csoport::mappa_valasztasa;
 use csoport::{album_ugras, csoport_tartomany, mappa_a_kepnel};
-pub(crate) use esemeny::{konyvtar_szelere, FeluletiEsemeny};
+pub(crate) use esemeny::{konyvtar_szelere, FeluletiEsemeny, Ujraolvasas};
 
 /// A rácsot a modellhez köti a látható sorablak két kérdésével együtt: melyik az első látható sor,
 /// és milyen magas a lista. A képernyőkép-mód a többi eseményt nem köti be, ezt igen.
@@ -52,14 +52,12 @@ pub(super) fn modellt_beallit(
     let a = Rc::clone(allapot);
     app.on_racs_elso_sor(move |gorgetes, kepsor, _sor_db| {
         a.try_borrow().map_or(0, |a| {
-            i32::try_from(elrendezes::elso_lathato_sor(gorgetes, &a.sorok, kepsor)).unwrap_or(0)
+            i32::try_from(a.elso_lathato(gorgetes, kepsor)).unwrap_or(0)
         })
     });
     let a = Rc::clone(allapot);
     app.on_racs_lista_magassag(move |kepsor, _sor_db| {
-        a.try_borrow().map_or(0.0, |a| {
-            elrendezes::sor_teteje(&a.sorok, a.sorok.len(), kepsor)
-        })
+        a.try_borrow().map_or(0.0, |a| a.lista_magassag(kepsor))
     });
 }
 /// A rács eseményeit köti be (kattintás, Összes kijelölése, méretcsúszka, Ctrl+Home, Ctrl+End).
@@ -372,6 +370,7 @@ impl Kezelo {
                     self.valassz_mappat(app, mappa);
                 }
                 FeluletiEsemeny::MappaUtValasztva(ut) => {
+                    self.kereses.borrow_mut().kilepes_gorgetes_nelkul(app);
                     {
                         let mut ok = self.oldalsav_kezelo.borrow_mut();
                         let mut a = self.allapot.borrow_mut();
@@ -529,6 +528,8 @@ impl Kezelo {
                 | FeluletiEsemeny::TalcaUjAlbumUtak(..)
                 | FeluletiEsemeny::KepmenuUjAlbumUtak(..)
                 | FeluletiEsemeny::CsillagozasKerelem(..)
+                | FeluletiEsemeny::CsoportosKerelem(..)
+                | FeluletiEsemeny::NezoEffektKerelem(..)
                 | FeluletiEsemeny::TalcaCsillagUtak(_)
                 | FeluletiEsemeny::AlbumhozAdUtak(..)
                 | FeluletiEsemeny::AlbumbolKivetelKerelem(..)
@@ -563,7 +564,8 @@ impl Kezelo {
                         .export_valasz(app, kod, self.gyorstar.as_deref())
                 }
                 FeluletiEsemeny::AthelyezesZeneTallozas => self.athelyezes.zene_tallozas(app),
-                FeluletiEsemeny::MappaUjraolvasas(ut) => self.figyelo_olvasas.ujraolvasast_ker(ut),
+                FeluletiEsemeny::MappaUjraolvasas(ut, ki) => self.ujraolvasast_ker(ut, ki),
+                FeluletiEsemeny::AlbumMenu(e) => self.album_menu_esemeny(app, e),
                 FeluletiEsemeny::Gyujtemeny(e) => self.gyujtemeny_esemeny(app, e),
                 FeluletiEsemeny::ImportalasKerelem => self.importalas.nyitas(app),
                 FeluletiEsemeny::Mappa(e) => self.mappa_esemeny_es_sor(app, e),
@@ -831,26 +833,21 @@ impl Kezelo {
         let sor_magassag = self.allapot.borrow().sor_magassag_merettel(meret_f32);
         app.set_racs_sor_magassag(sor_magassag);
         let oszlop = elrendezes::oszlopok_merettel(szelesseg, meret_f32);
-        let (eddigi_oszlop, eddigi_meret, regi_sor_magassag, regi_sorok) = {
+        let (eddigi_oszlop, eddigi_meret) = {
             let a = self.allapot.borrow();
-            (a.oszlop, a.cella_meret(), a.sor_magassag(), a.sorok.clone())
+            (a.oszlop, a.cella_meret())
         };
         if szelesseg <= 0.0 || (oszlop == eddigi_oszlop && meret == eddigi_meret) {
             return;
         }
-        let felso =
-            elrendezes::elso_lathato_sor(app.get_gorgetes(), &regi_sorok, regi_sor_magassag);
-        let (cel, uj_sorok) = {
-            let mut allapot = self.allapot.borrow_mut();
-            let cel = allapot.meret_valaszt(meret, oszlop, felso);
-            (cel, allapot.sorok.clone())
-        };
-        self.modell.ujraepit();
-        app.set_gorgetes(elrendezes::gorgetes_sorhoz(
-            &uj_sorok,
-            cel,
+        let gorgetes = self.allapot.borrow_mut().atmeretez_gorgetes(
+            meret,
+            oszlop,
+            app.get_gorgetes(),
             app.get_racs_magassag(),
             sor_magassag,
-        ));
+        );
+        self.modell.ujraepit();
+        app.set_gorgetes(gorgetes);
     }
 }

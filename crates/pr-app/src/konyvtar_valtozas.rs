@@ -8,13 +8,13 @@ use crate::duplikatum_felulet::DuplikatumEsemeny;
 use crate::duplikatum_felulet::FrissMappa;
 use crate::munkasok::picasa::KizartMappak;
 use crate::munkasok::{self, Mappa, Munka};
+use crate::nezo_eszkuz::MegtartottNezo;
 use crate::valtozas_alkalmaz::{self, NezoEredmeny, NezoTeendo};
 use crate::AppWindow;
 use pr_scan::{Lathatosag, Valtozasok};
 use slint::{ComponentHandle, Image};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::Ordering;
 use std::time::Instant;
 
 #[cfg(test)]
@@ -23,7 +23,7 @@ mod mappa_torles_942;
 #[path = "konyvtar_valtozas_mappakezelo.rs"]
 mod mappakezelo;
 #[path = "konyvtar_valtozas_mappa.rs"]
-mod mappamuvelet;
+pub(super) mod mappamuvelet;
 #[path = "konyvtar_valtozas_nezo.rs"]
 mod nezo_atnevezes;
 /// A mentett kizárás szűrője: a közös láthatósági szabály (#662), és a háttérben (linken át)
@@ -138,10 +138,10 @@ impl Kezelo {
                 .flatten()
                 .and_then(|id| allapot.fotok.get(id))
                 .filter(|foto| valtozasok.megszunt_kepek.contains(&foto.ut))
-                .map(|_| (app.get_nezo_cim(), app.get_nezo_kep()))
+                .map(|_| MegtartottNezo::uj(app))
         };
         self.konyvtarat_cserel(app, valtozasok, teljes, betoltott);
-        if let Some((cim, kep)) = torolt_nezett {
+        if let Some(torolt) = torolt_nezett {
             // a PicasaPy megtartja a törölt nagy képet, ha a sorszámán nem áll másik kép (#718)
             let van_masik = {
                 let allapot = self.allapot.borrow();
@@ -150,8 +150,7 @@ impl Kezelo {
                     .is_some_and(|id| allapot.fotok.get(id).is_some())
             };
             if !van_masik {
-                app.set_nezo_cim(cim);
-                app.set_nezo_kep(kep);
+                torolt.visszaallit(app, &self.szerkeszto);
             }
         }
     }
@@ -267,7 +266,7 @@ impl Kezelo {
                             .get(id)
                             .is_some_and(|f| torolt.contains(f.ut.as_path()))
                 });
-            utolso.then(|| (app.get_nezo_cim(), app.get_nezo_kep()))
+            utolso.then(|| MegtartottNezo::uj(app))
         };
         let mut mappak = self.allapot.borrow().konyvtar_pillanatkep();
         for mappa in &mut mappak {
@@ -279,9 +278,8 @@ impl Kezelo {
         };
         let munkak = self.racsot_cserel(app, &valtozasok, &mappak);
         self.hatterbe_kuld(munkak);
-        if let Some((cim, kep)) = beragadt_nezo {
-            app.set_nezo_cim(cim);
-            app.set_nezo_kep(kep);
+        if let Some(torolt) = beragadt_nezo {
+            torolt.visszaallit(app, &self.szerkeszto);
         }
         let allapot = self.allapot.borrow();
         let db = allapot.fotok.len();
@@ -466,6 +464,8 @@ impl Kezelo {
         index_frissult: bool,
     ) {
         let frissites_eredmeny = forras.is_none() && index_frissult;
+        // az elrejtés előtt kezdett olvasás nem hozhatja vissza az elrejtett mappát (#1105)
+        let lista = self.sajat_rejtesek_listaja(lista);
         let rejtett_kepek = lista.rejtettek().clone();
         let rejtett_mappak = lista.rejtett_mappak().clone();
         self.allapot
@@ -562,8 +562,10 @@ impl Kezelo {
     /// Csak akkor cseréli az album-rácsot, ha a képei megváltoztak.
     pub(super) fn album_nezetet_frissit(&mut self, app: &AppWindow, nezet: &[Mappa]) {
         if !self.ugyanazok_a_kepek(nezet) {
+            let kivett = self.kivett_nezett_megorzese(app, nezet);
             let munkak = self.racsot_cserel(app, &Valtozasok::default(), nezet);
             self.hatterbe_kuld(munkak);
+            self.kivett_nezett_visszaallitasa(app, kivett);
         }
     }
 
@@ -717,8 +719,7 @@ impl Kezelo {
         for munka in &munkak {
             let foto = &munka.foto;
             if !munkasok::arckeresesbol_kimarad(foto, &self.indulo.arc_kesz_kulcsok) {
-                self.arc_szamlalo.osszes.fetch_add(1, Ordering::SeqCst);
-                let _ = self.arc_ki.send(foto.clone());
+                self.arc_szamlalo.hatterbe(foto.clone(), &self.arc_ki);
             }
         }
         self.munkak.hatter(munkak);

@@ -38,6 +38,17 @@ fn szakasz_nev(token: &str) -> String {
     format!(".album:{token}")
 }
 
+/// Az ini-be írható, egysoros érték. A PicasaPy a belső sortörést nyersen írja ki, ettől a második
+/// sor szakaszfejléccé válhat, és az album utána álló kulcsai (a zene is) elvesznek. Itt az adat
+/// épsége fontosabb, ezért a sortörésből szóköz lesz, ahogy a mappa leírásánál (#1038).
+fn egy_sorba(ertek: &str) -> String {
+    ertek
+        .replace("\r\n", " ")
+        .replace(['\r', '\n'], " ")
+        .trim()
+        .to_owned()
+}
+
 /// `ensure_album`: hiányzó definíciónál `name`, `token`, majd a nem üres opcionális mezők.
 fn albumot_biztosit(dok: &IniDocument, token: &str, def: &AlbumDef, teljes: bool) -> Ini {
     let szakasz = szakasz_nev(token);
@@ -45,8 +56,8 @@ fn albumot_biztosit(dok: &IniDocument, token: &str, def: &AlbumDef, teljes: bool
         return Ok(dok.clone());
     }
     let mut uj = dok.clone();
-    if !def.nev.is_empty() {
-        uj = uj.ertek_beallitva(&szakasz, "name", &def.nev)?;
+    if !def.nev.trim().is_empty() {
+        uj = uj.ertek_beallitva(&szakasz, "name", def.nev.trim())?;
     }
     uj = uj.ertek_beallitva(&szakasz, "token", token)?;
     if teljes {
@@ -55,17 +66,23 @@ fn albumot_biztosit(dok: &IniDocument, token: &str, def: &AlbumDef, teljes: bool
             ("location", &def.hely),
             ("date", &def.datum),
         ] {
-            if !ertek.trim().is_empty() {
-                uj = uj.ertek_beallitva(&szakasz, kulcs, ertek)?;
+            let ertek = egy_sorba(ertek);
+            if !ertek.is_empty() {
+                uj = uj.ertek_beallitva(&szakasz, kulcs, &ertek)?;
             }
         }
     }
     Ok(uj)
 }
 
-/// `with_album_fields`: az üres mező törli a kulcsot, a nevet nem.
+/// `with_album_fields`: az üres mező törli a kulcsot, a nevet nem; a
+/// PicasaPy módjára a szakasz megléte dönt, nem az album láthatósága,
+/// különben a névtelen függő album mezői elvesznének (#1038).
 fn album_mezok(dok: &IniDocument, token: &str, def: &AlbumDef) -> Ini {
     let szakasz = szakasz_nev(token);
+    if dok.section(&szakasz).is_none() {
+        return Ok(dok.clone());
+    }
     let mut uj = dok.clone();
     for (kulcs, ertek) in [
         ("name", &def.nev),
@@ -73,9 +90,9 @@ fn album_mezok(dok: &IniDocument, token: &str, def: &AlbumDef) -> Ini {
         ("location", &def.hely),
         ("description", &def.leiras),
     ] {
-        let ertek = ertek.trim();
+        let ertek = egy_sorba(ertek);
         if !ertek.is_empty() {
-            uj = uj.ertek_beallitva(&szakasz, kulcs, ertek)?;
+            uj = uj.ertek_beallitva(&szakasz, kulcs, &ertek)?;
         } else if kulcs != "name" {
             uj = uj.kulcs_torolve(&szakasz, kulcs)?;
         }
@@ -86,10 +103,11 @@ fn album_mezok(dok: &IniDocument, token: &str, def: &AlbumDef) -> Ini {
         } else {
             uj.kulcs_torolve(&szakasz, "usemusic")?
         };
-        uj = if fajl.trim().is_empty() {
+        let fajl = egy_sorba(fajl);
+        uj = if fajl.is_empty() {
             uj.kulcs_torolve(&szakasz, "music")?
         } else {
-            uj.ertek_beallitva(&szakasz, "music", fajl)?
+            uj.ertek_beallitva(&szakasz, "music", &fajl)?
         };
     }
     Ok(uj)
@@ -189,6 +207,15 @@ pub(crate) fn tagokat_ir(
     Ok(())
 }
 
+/// Az album mezői a szakaszt hordozó mappákba, a tagság érintése nélkül (#1038).
+pub(crate) fn mezoket_ir(mappak: &[PathBuf], token: &str, def: &AlbumDef) -> Result<(), String> {
+    for mappa in mappak {
+        mappaba_ir(mappa, |regi| album_mezok(regi, token, def))
+            .map_err(|hiba| format!("Az album mentése nem sikerült: {hiba}"))?;
+    }
+    Ok(())
+}
+
 /// A más mappákban ismert definíció (PicasaPy `_known_album_fields`): mezőnként az első nem
 /// üres érték.
 fn ismert_mezok(mappak: &[PathBuf], token: &str) -> Option<AlbumDef> {
@@ -270,32 +297,95 @@ pub(crate) fn albumbol_kivesz(utak: &[PathBuf], token: &str) -> Result<(), Strin
     Ok(())
 }
 
+/// „Album törlése” (PicasaPy `deleteAlbum`): minden mappa, amelynek `.picasa.ini` fájljában
+/// van `[.album:token]` szakasz, egy írásban veszíti el a tagságokat, a szakaszban csak a
+/// `token=` sor marad; a még csak indexben élő üres album rekordja is törlődik. A mappák az
+/// indexéi és az album tagjaié. Az átírt mappákat adja vissza.
+pub(crate) fn albumot_torol(
+    token: &str,
+    tag_mappak: &[PathBuf],
+    index_ut: Option<&Path>,
+) -> Result<Vec<PathBuf>, String> {
+    let hiba = |hiba: pr_index::Hiba| format!("az index nem olvasható: {hiba}");
+    let _sor = index_ut.map(crate::index_sor::sorra_var);
+    let mut index = match index_ut.filter(|ut| ut.is_file()) {
+        Some(ut) => Some(pr_index::Index::megnyit(ut).map_err(hiba)?),
+        None => None,
+    };
+    let mut mappak: std::collections::BTreeSet<PathBuf> = tag_mappak.iter().cloned().collect();
+    if let Some(index) = &index {
+        mappak.extend(index.mappak().map_err(hiba)?.into_iter().map(|sor| sor.ut));
+    }
+    let szakasz = szakasz_nev(token);
+    let mut atirt = Vec::new();
+    for mappa in mappak {
+        // a hiányzó vagy olvashatatlan ini-ben nincs mit törölni
+        let van = pr_ini::iras::betolt_vagy_ures(&mappa.join(".picasa.ini"))
+            .is_ok_and(|dok| dok.section(&szakasz).is_some());
+        if !van {
+            continue;
+        }
+        mappaba_ir(&mappa, |regi| regi.album_mindenhol_torolve(token))?;
+        atirt.push(mappa);
+    }
+    if let Some(index) = index.as_mut() {
+        index.ures_albumot_torol(token).map_err(hiba)?;
+    }
+    Ok(atirt)
+}
+
 /// A csillagok írása mappánként egy írásban (PicasaPy `toggleStarMany`): a `true` érték
 /// `star=yes`, a `false` a kulcs törlése.
+#[cfg(test)]
 pub(crate) fn csillagot_ir(valtozasok: &[(PathBuf, bool)]) -> Result<(), String> {
-    let mut mappak: BTreeMap<&Path, Vec<(String, bool)>> = BTreeMap::new();
-    for (ut, csillag) in valtozasok {
+    let celok: Vec<(PathBuf, Option<bool>)> = valtozasok
+        .iter()
+        .map(|(ut, csillag)| (ut.clone(), Some(*csillag)))
+        .collect();
+    csillagot_valt_vagy_ir(&celok).1
+}
+
+type CsillagCsoport = (String, Option<bool>, PathBuf);
+
+/// Nézeten kívüli, memóriában csillag nélküli képeknél (`None`) a lemezen lévő `.picasa.ini`-ből
+/// olvassa ki az előző állást, így a levétel sosem ad hozzá csillagot (#1104).
+pub(crate) fn csillagot_valt_vagy_ir(
+    celok: &[(PathBuf, Option<bool>)],
+) -> (Vec<(PathBuf, bool)>, Result<(), String>) {
+    let mut mappak: BTreeMap<&Path, Vec<CsillagCsoport>> = BTreeMap::new();
+    for (ut, cel) in celok {
         if let (Some(mappa), Some(nev)) = (ut.parent(), ut.file_name()) {
-            mappak
-                .entry(mappa)
-                .or_default()
-                .push((nev.to_string_lossy().into_owned(), *csillag));
+            mappak.entry(mappa).or_default().push((
+                nev.to_string_lossy().into_owned(),
+                *cel,
+                ut.clone(),
+            ));
         }
     }
+    let mut kiirt = Vec::new();
     for (mappa, kepek) in mappak {
-        mappaba_ir(mappa, |regi| {
+        let mappa_kiirt = std::cell::RefCell::new(Vec::new());
+        let eredmeny = mappaba_ir(mappa, |regi| {
+            let mut aktualis = Vec::new();
             let mut dok = regi.clone();
-            for (nev, csillag) in &kepek {
-                dok = if *csillag {
+            for (nev, cel, ut) in &kepek {
+                let csillag = cel.unwrap_or_else(|| !pr_ini::mezok::photo_fields(regi, nev).star);
+                dok = if csillag {
                     dok.ertek_beallitva(nev, "star", "yes")?
                 } else {
                     dok.kulcs_torolve(nev, "star")?
                 };
+                aktualis.push((ut.clone(), csillag));
             }
+            *mappa_kiirt.borrow_mut() = aktualis;
             Ok(dok)
-        })?;
+        });
+        match eredmeny {
+            Ok(()) => kiirt.extend(mappa_kiirt.into_inner()),
+            Err(hiba) => return (kiirt, Err(hiba)),
+        }
     }
-    Ok(())
+    (kiirt, Ok(()))
 }
 
 #[cfg(test)]

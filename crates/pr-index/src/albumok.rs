@@ -19,7 +19,7 @@ pub struct IndexAlbumDefinicio {
 }
 
 /// A PicasaPy módjára, tagság előtt az indexben tárolt üres album mezői.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct IndexUresAlbum {
     pub token: String,
     pub mappa: PathBuf,
@@ -80,9 +80,19 @@ pub(crate) fn ures_albumot_ment(
     kapcsolat: &mut Connection,
     album: &IndexUresAlbum,
 ) -> Result<bool, Hiba> {
+    // A már meglévő üres album frissítése a PicasaPy `_update_empty_album`
+    // módjára csak a sorát írja: akkor is sikerül, ha a mappája nincs az
+    // indexben vagy a lemezen (#1038). Új albumra a régi őr áll.
+    let letezik = kapcsolat
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM local_empty_albums WHERE token = ?1)",
+            [&album.token],
+            |sor| sor.get::<_, bool>(0),
+        )
+        .map_err(lekerdezesi_hiba)?;
     // A lemezről már törölt mappába nem mentünk albumot, akkor sem, ha az
     // indexben még szerepel (PicasaPy `is_dir` vizsgálat, #687).
-    if !album.mappa.is_dir() {
+    if !letezik && !album.mappa.is_dir() {
         return Ok(false);
     }
     let mappa_szal = album.mappa.to_string_lossy();
@@ -96,13 +106,17 @@ pub(crate) fn ures_albumot_ment(
             |sor| sor.get::<_, bool>(0),
         )
         .map_err(lekerdezesi_hiba)?;
-    if !indexelt {
+    if !letezik && !indexelt {
         return Ok(false);
     }
+    // a meglévő sor helyben frissül, törlés nélkül: nem veszhet el (#1038)
     tx.execute(
         "INSERT INTO local_empty_albums
          (token, folder_path, name, date, location, description, use_music, music_file)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8) ON CONFLICT(token) DO UPDATE SET
+             folder_path=excluded.folder_path, name=excluded.name, date=excluded.date,
+             location=excluded.location, description=excluded.description,
+             use_music=excluded.use_music, music_file=excluded.music_file",
         params![
             album.token,
             mappa_szal.as_ref(),

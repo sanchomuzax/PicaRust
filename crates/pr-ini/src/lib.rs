@@ -4,6 +4,8 @@
 //! egyezik; az ismeretlen kulcsok érintetlenül megmaradnak.
 #![forbid(unsafe_code)]
 
+mod album_torles;
+pub mod backuphash;
 mod casefold_table;
 pub mod db3_arc;
 pub mod db3_atvetel;
@@ -60,6 +62,8 @@ pub enum IniError {
     AllocationFailed,
     LengthOverflow,
     SectionCollision,
+    /// A meglévő szűrőlánc hibás tagja miatt a mappa nem íródott.
+    HibasLanc,
 }
 
 impl fmt::Display for IniError {
@@ -68,6 +72,7 @@ impl fmt::Display for IniError {
             Self::AllocationFailed => formatter.write_str("nem foglalható le az INI tárhelye"),
             Self::LengthOverflow => formatter.write_str("az INI mérete túl nagy"),
             Self::SectionCollision => formatter.write_str("a cél szakasz már létezik"),
+            Self::HibasLanc => formatter.write_str("a meglévő szűrőlánc hibás tagot tartalmaz"),
         }
     }
 }

@@ -22,7 +22,7 @@ export struct MenuTetel {
     felkover: bool,
     // az almenü paneljának sorszáma, vagy -1
     almenu: int,
-    // a felirat a PicasaPy-n 1 px-szel lejjebb ül (a Szerkesztés menü, #943)
+    // a felirat a PicasaPy-n 1 px-szel lejjebb ül (a Fájl, a Szerkesztés és a Létrehozás menü)
     lejjebb: bool,
 }
 
@@ -46,15 +46,22 @@ export struct MenuHely {
 
 export global MenuAllapot {
     in property <[MenuCim]> cimek;
-    // a forgatás, a tükrözés és a csillag billentyűje (#987): nyitott szerkesztőeszköz mellett is
-    // hat, szövegmezőben viszont nem (PicasaPy `_szovegmezoneVanFokusz`)
+    // a forgatás, a tükrözés, a csillag (#987), az E-mail (#983) és a teljes képernyő F11 (#1001) billentyűje:
+    // nyitott szerkesztőeszköz mellett is hat, szövegmezőben viszont nem (PicasaPy
+    // `_szovegmezoneVanFokusz`)
     public pure function kep-jel(text: string, control: bool, shift: bool, alt: bool, meta: bool) -> bool {
         if (alt || meta) { return false; }
-        if (text == Key.F4) { return !control && !shift; }
-        return control && (text == "r" || text == "R" || (shift && (text == "h" || text == "H" || text == "v" || text == "V")));
+        if (text == Key.F4 || text == Key.F11) { return !control && !shift; }
+        return control && (text == "r" || text == "R" || (!shift && (text == "e" || text == "E")) || (shift && (text == "h" || text == "H" || text == "v" || text == "V")));
     }
+    // F11: a teljes képernyő előtt nagyra nyitott volt-e az ablak (#1001)
+    in-out property <bool> teljes-elott-nagyra;
     in property <[MenuPanel]> panelek;
-    out property <length> magassag: 29px;
+    // teljes képernyőn a könyvtárnézetben nincs menüsor, a nézőben marad (PicasaPy
+    // `MainMenuBar.qml`, #1001); a két jelet az ablak adja
+    in-out property <bool> teljes-kepernyo;
+    in property <bool> nezo-nyitva;
+    out property <length> magassag: self.teljes-kepernyo && !self.nezo-nyitva ? 0px : 29px;
     // a nyitott főmenü sorszáma, vagy -1; nyitott helyi menünél a `helyi-jel`
     in-out property <int> nyitott: -1;
     // a helyi (jobb gombos) menü jele a `nyitott` értékében (a `HelyiMenuAllapot.jel` ezt veszi át)
@@ -154,8 +161,23 @@ component MenuElemSor inherits Rectangle {
     // Az almenü saját, kapcsolható sora (#1066, a Mappa ▸ Rendezés almenün mérve): a PicasaPy-n a
     // felirat 2 px-szel jobbra és 1 px-szel lejjebb ül, a pipa ugyanott, mint a többi soron.
     property <bool> al-sajat-sor: root.szint == 2 && root.tetel.kapcsolhato && root.tetel.sajat;
+    // A helyi menü billentyűs almenüsora (#1000, a Keresés almenün mérve) a PicasaPy-n 3 px-szel
+    // beljebb ér véget, mint a többi almenüsor.
+    property <bool> al-billentyus-sor:
+        root.szint == 2 && MenuAllapot.helyi-nyitva && root.tetel.gyorsbillentyu != "";
     property <length> szoveg-magassag:
         root.mert-sor || root.al-sajat-sor || root.tetel.lejjebb || root.helyi-sor ? 31px : 29px;
+    // A Létrehozás menü sorai a Qt függőleges betűillesztését utánozzák (#930): a Qt a kisbetűket
+    // egész (7) képpontra igazítja, ehhez a 13 px-es, szűkített közű betű áll a legközelebb.
+    // A sor méretét továbbra is a 12 px-es (ilyenkor átlátszó) példány adja.
+    property <bool> qt-betu: root.szint == 1 && !root.helyi-sor
+        && (root.tetel.azonosito == "menuCreateWallpaper"
+            || root.tetel.azonosito == "menuCreatePoster"
+            || root.tetel.azonosito == "menuCreateCollage"
+            || root.tetel.azonosito == "menuCreateAddScreensaver"
+            || root.tetel.azonosito == "menuCreateGiftCd"
+            || root.tetel.azonosito == "menuCreateMovieMenu"
+            || root.tetel.azonosito == "publish-to-blogger");
 
     height: root.tetel.elvalaszto ? 3px : 29px;
     // A PicasaPy-ban a helyi menü külön popup-ablak, ezért az almenü aktuális sora a Qt alap
@@ -198,8 +220,8 @@ component MenuElemSor inherits Rectangle {
         // margóval 242 px lesz; a maradék 1,27 px a mért betűszélesség-különbség.
         // A billentyű nélküli kapcsolható sor jobb margója 2 px, így a panel nem szélesebb a mértnél.
         padding-left: root.mert-sor ? 2px : 0px;
-        padding-right: root.szint == 2 || (root.mert-sor && root.tetel.gyorsbillentyu == "")
-            ? 2px : 6px;
+        padding-right: root.al-billentyus-sor ? 5px
+            : root.szint == 2 || (root.mert-sor && root.tetel.gyorsbillentyu == "") ? 2px : 6px;
         Rectangle {
             // Csak a kapcsolható sornak kell a jelölő helye; a többi felirat 6 px-ről indul.
             width: root.al-sajat-sor ? 26px : root.tetel.kapcsolhato ? 24px : 6px;
@@ -207,7 +229,7 @@ component MenuElemSor inherits Rectangle {
         felirat-szoveg := Text {
             height: root.szoveg-magassag;
             text: root.tetel.felirat;
-            color: root.szin;
+            color: root.qt-betu ? transparent : root.szin;
             font-weight: root.tetel.felkover ? 700 : 400;
             vertical-alignment: center;
         }
@@ -226,6 +248,19 @@ component MenuElemSor inherits Rectangle {
             // csak az almenüt nyitó sor tart fenn helyet a nyílnak
             width: root.tetel.almenu >= 0 ? 16px : 0px;
         }
+    }
+
+    if root.qt-betu: Text {
+        // y nélkül a Slint középre tenné, és a 31 px-es doboz 1 px-lel feljebb ülne
+        x: felirat-szoveg.x;
+        y: 0px;
+        width: self.preferred-width + 2px;
+        height: root.szoveg-magassag;
+        text: root.tetel.felirat;
+        color: root.szin;
+        font-size: 13px;
+        letter-spacing: -0.44px;
+        vertical-alignment: center;
     }
 
     // pipa és almenünyíl apró téglalapokból, hogy ne függjön a betűkészlettől; a pipa vonásai
@@ -519,6 +554,7 @@ export component MenuSor inherits Rectangle {
         y: 0px;
         width: root.width;
         height: MenuAllapot.magassag;
+        visible: MenuAllapot.magassag > 0px;
         background: #eaeaea;
         Rectangle {
             x: 0px;

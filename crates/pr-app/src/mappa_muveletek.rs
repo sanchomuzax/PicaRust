@@ -1,10 +1,11 @@
-//! A mappa törlése, eltávolítása, elrejtése és bélyegképfrissítése (#942): a menüpontok, a két
-//! kérdés szövege, a tételek engedélyezése, az eltávolítás mentése és a háttérszálak üzenetei.
+//! A mappa törlése, eltávolítása, elrejtése, bélyegképfrissítése és névcímke-keresése (#942, #986):
+//! a menüpontok, a két kérdés szövege, a tételek engedélyezése, az eltávolítás mentése és az
+//! események.
 
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
 
 use pr_scan::mappakezelo::{set_scan_state, ScanAllapot};
@@ -13,7 +14,7 @@ use pr_scan::Valtozasok;
 
 use crate::beallitas_tar::{figyelt_gyokerek_beolvas, SCANLIST_FAJL};
 use crate::munkasok::figyelt_gyokerek::{
-    befoglalo_gyokerek, feloldott_kizarasok, feloldott_utvonal,
+    feloldott_utvonal, lathatosagi_listak, sirko_felvetele, sirkovek, sirkovek_visszaallitasa,
 };
 use crate::munkasok::Mappa;
 
@@ -25,6 +26,7 @@ pub(crate) enum MappaMuvelet {
     Elrejtes,
     Megjelenites,
     Frissites,
+    Nevcimkek,
 }
 
 /// Melyik mappára: amelyiknek a helyi menüje nyitva van, vagy a megnyitottra.
@@ -62,7 +64,8 @@ impl MenuAllapot {
                         MappaMuvelet::Megjelenites => self.rejtett,
                         MappaMuvelet::Eltavolitas
                         | MappaMuvelet::Elrejtes
-                        | MappaMuvelet::Frissites => true,
+                        | MappaMuvelet::Frissites
+                        | MappaMuvelet::Nevcimkek => true,
                     }
             }
         }
@@ -72,11 +75,12 @@ impl MenuAllapot {
 /// A menüpont művelete; a saját mappamenün kívüli tételnek nincs.
 pub(crate) fn menu_muvelet(azonosito: &str) -> Option<(MappaMuvelet, MappaCel)> {
     use MappaCel::{HelyiMenu, Megnyitott};
-    use MappaMuvelet::{Elrejtes, Eltavolitas, Frissites, Megjelenites, Torles};
+    use MappaMuvelet::{Elrejtes, Eltavolitas, Frissites, Megjelenites, Nevcimkek, Torles};
     Some(match azonosito {
         "folderMenuDeleteFolder" => (Torles, HelyiMenu),
         "folderMenuRemoveFromPicasa" | "hierMenuRemoveFromPicasa" => (Eltavolitas, HelyiMenu),
         "folderMenuRefreshThumbnails" => (Frissites, HelyiMenu),
+        "folderMenuAddNameTags" => (Nevcimkek, HelyiMenu),
         "menuFolderDelete" => (Torles, Megnyitott),
         "menuFolderRemoveFromPicasa" => (Eltavolitas, Megnyitott),
         "menuFolderHide" => (Elrejtes, Megnyitott),
@@ -137,11 +141,17 @@ pub(crate) enum MappaEsemeny {
     Torolve(PathBuf, Result<(), TorlesiHiba>),
     /// A felhasználó jóváhagyta az eltávolítást.
     Eltavolitas(PathBuf),
+    /// F5: a megnyitott mappa újraolvasása (PicasaPy `resyncFolder`, #1001).
+    Ujraolvasas(PathBuf),
+    /// Az F5 olvasása véget ért: a várakozó kérés indulhat.
+    UjraolvasasVege,
     /// A mappamenü rejtési kérése után a felületi rácsban is azonnal érvényesített rejtett lista.
     RejtettMappak(Vec<PathBuf>),
     /// Az eltávolítás mentése véget ért.
     Eltavolitva(PathBuf, Result<Mentett, String>),
     BelyegFrissites(PathBuf),
+    /// A névcímke-keresés az adott mappa képeire.
+    Nevcimkek(PathBuf),
     /// A Mappa főmenü frissítési kérése; a teljes képtárat olvassa újra (#942).
     TeljesFrissites,
     /// Az aktív mappa bélyegképei törlődtek a teljes képtár frissítése előtt.
@@ -150,6 +160,13 @@ pub(crate) enum MappaEsemeny {
     BelyegekTorolve(PathBuf),
     /// A mappa és az almappái friss tartalma a lemezről.
     Ujraolvasva(PathBuf, Valtozasok, Vec<Mappa>),
+    /// A képernyőfelvétel egyszeri beolvasása és a célmappa leírása együtt érkezett.
+    KepernyofelvetelUjraolvasva(
+        PathBuf,
+        Valtozasok,
+        Vec<Mappa>,
+        Box<crate::munkasok::Eredmeny>,
+    ),
     /// A mappa friss rácsa után következik a teljes képtár bejárása.
     UjraolvasvaTeljes(PathBuf, Valtozasok, Vec<Mappa>),
     /// Részleges törlés után a mappa teljes részfájának újraolvasása.
@@ -157,19 +174,21 @@ pub(crate) enum MappaEsemeny {
 }
 
 /// A rövid beállításíró szálak: eldobáskor (kilépéskor) befejezik az írást.
-#[derive(Default)]
-pub(crate) struct IroSzalak(Vec<JoinHandle<()>>);
+#[derive(Clone, Default)]
+pub(crate) struct IroSzalak(Arc<Mutex<Vec<JoinHandle<()>>>>);
 
 impl IroSzalak {
     pub(crate) fn felvesz(&mut self, szal: JoinHandle<()>) {
-        self.0.retain(|iro| !iro.is_finished());
-        self.0.push(szal);
+        let mut g = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        g.retain(|iro| !iro.is_finished());
+        g.push(szal);
     }
 
     /// Az írás a korábban indítottak befejezése után, a kérések sorrendjében fut.
     pub(crate) fn sorban(&mut self, iras: impl FnOnce() + Send + 'static) {
-        let korabbiak = std::mem::take(&mut self.0);
-        self.0.push(std::thread::spawn(move || {
+        let mut g = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let korabbiak = std::mem::take(&mut *g);
+        g.push(std::thread::spawn(move || {
             for szal in korabbiak {
                 let _ = szal.join();
             }
@@ -177,10 +196,19 @@ impl IroSzalak {
         }));
     }
 
-    /// Megvárja a már elindított írószálak végét.
-    pub(crate) fn bevar(&mut self) {
-        for szal in self.0.drain(..) {
-            let _ = szal.join();
+    /// Megvárja a már elindított írószálak végét (a hívó szálon fut, zárat nem tartva).
+    pub(crate) fn bevar(&self) {
+        loop {
+            let szalak = {
+                let mut g = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+                std::mem::take(&mut *g)
+            };
+            if szalak.is_empty() {
+                return;
+            }
+            for szal in szalak {
+                let _ = szal.join();
+            }
         }
     }
 }
@@ -208,7 +236,8 @@ fn figyelt_lista_olvashato(gyorstar: &Path) -> Result<(), String> {
 }
 
 /// A mappát kiveszi a programból: a lemezen a képek érintetlenek. A figyelt mappák közül
-/// kikerül, ami alatta van, a bejárási listán pedig kizárt lesz. Háttérszálon hívandó.
+/// a külön figyelt almappáival együtt kikerül, a bejárási listán kizárt lesz, és sírkövet kap,
+/// így a részfája nem tér vissza a következő frissítéskor (#1083). Háttérszálon hívandó.
 pub(crate) fn eltavolitas_mentese(
     gyorstar: &Path,
     gyoker: &Path,
@@ -220,6 +249,7 @@ pub(crate) fn eltavolitas_mentese(
     let _zar = ELTAVOLITAS_ZAR
         .lock()
         .unwrap_or_else(PoisonError::into_inner);
+    let _scanlista_zar = crate::beallitas_tar::scanlista_iras_zar();
     let cel = feloldott_utvonal(mappa);
     let cel_szoveg = cel
         .to_str()
@@ -233,20 +263,35 @@ pub(crate) fn eltavolitas_mentese(
 
     figyelt_lista_olvashato(gyorstar)?;
     let regi = figyelt_gyokerek_beolvas(gyorstar, gyoker);
-    let figyelt: Vec<String> = regi
-        .iter()
-        .filter(|ut| feloldott_utvonal(Path::new(ut)) != cel)
-        .cloned()
-        .collect();
+    let figyelt: Vec<String> = regi.iter().filter(|ut| !alatta(ut)).cloned().collect();
 
+    let regi_sirkovek = sirko_felvetele(gyorstar, cel_szoveg)?;
+    let uj_figyelt = (figyelt != regi).then_some(figyelt.as_slice());
+    listak_irasa(gyorstar, &bajtok, uj_figyelt).map_err(|hiba| {
+        match sirkovek_visszaallitasa(gyorstar, &regi_sirkovek) {
+            Ok(()) => hiba,
+            Err(vissza) => format!("{hiba}; {vissza}"),
+        }
+    })?;
+    let (befoglalo, kizart) = lathatosagi_listak(gyoker, &figyelt, &scanlista, &sirkovek(gyorstar));
+    Ok(Mentett {
+        kizart,
+        befoglalo,
+        figyelt,
+    })
+}
+
+/// A bejárási lista és a változott figyelt lista írása; ha a második nem sikerül, az első a
+/// korábbi tartalmára áll vissza.
+fn listak_irasa(gyorstar: &Path, bajtok: &[u8], figyelt: Option<&[String]>) -> Result<(), String> {
     let scan_cel = gyorstar.join(SCANLIST_FAJL);
     let regi_scan = fs::read(&scan_cel).ok();
-    atomikusan_ir(&scan_cel, &bajtok)?;
-    if figyelt != regi {
+    atomikusan_ir(&scan_cel, bajtok)?;
+    if let Some(figyelt) = figyelt {
         let figyelt_cel = gyorstar.join("watchedfolders.txt");
         if let Err(hiba) = atomikusan_ir(
             &figyelt_cel,
-            &pr_scan::watched::write_watched_folders(&figyelt),
+            &pr_scan::watched::write_watched_folders(figyelt),
         ) {
             let vissza = regi_scan.map_or_else(
                 || match fs::remove_file(&scan_cel) {
@@ -264,11 +309,7 @@ pub(crate) fn eltavolitas_mentese(
             });
         }
     }
-    Ok(Mentett {
-        kizart: feloldott_kizarasok(&scanlista.excluded),
-        befoglalo: befoglalo_gyokerek(gyoker, &figyelt, &scanlista),
-        figyelt,
-    })
+    Ok(())
 }
 
 /// A mentett bejárási lista. Az olvashatatlan fájl hiba: az üres listával felülírva a korábbi

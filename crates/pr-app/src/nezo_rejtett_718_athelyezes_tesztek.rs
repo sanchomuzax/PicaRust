@@ -33,9 +33,9 @@ fn felulethuseg(
         .map_err(|hiba| hiba.to_string())?
         .into_rgb8();
     let rust = pad.proba.rajzol();
-    // A PicasaPy főmenüje a Rust-menüsorhoz képest egy képponttal lejjebb indul.
-    let picasapy_y = y.saturating_add(1);
-    let picasapy_sor = image::imageops::crop_imm(&picasapy, x, picasapy_y, szel, magas).to_image();
+    // A két menü ugyanott kezdődik; a sorok a Fájl menüben is a mért magasságban ülnek (#1000),
+    // ezért a PicasaPy képéből ugyanazt a sávot kell kivágni.
+    let picasapy_sor = image::imageops::crop_imm(&picasapy, x, y, szel, magas).to_image();
     let rust_sor = image::imageops::crop_imm(&rust, x, y, szel, magas).to_image();
     let elteres = crate::kepernyokep::kepek_osszevetese(&rust_sor, &picasapy_sor, 64)?;
     println!(

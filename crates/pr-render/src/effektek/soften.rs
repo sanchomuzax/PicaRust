@@ -163,13 +163,24 @@ pub(super) fn blur_muvelet(
     sugar: f64,
     kvantal: fn(f32) -> f32,
 ) -> image::RgbImage {
+    blur_muvelet_xy(kep, sugar, sugar, kvantal)
+}
+
+pub(super) fn blur_muvelet_xy(
+    kep: &image::RgbImage,
+    sugar_x: f64,
+    sugar_y: f64,
+    kvantal: fn(f32) -> f32,
+) -> image::RgbImage {
     let szelesseg = kep.width() as usize;
     let magassag = kep.height() as usize;
     let mut pixelek: Vec<[u8; 3]> = kep.pixels().map(|pixel| pixel.0).collect();
-    let sugar = sugar as f32;
-    let muveleti_sugar = if sugar > 255.0 { 255.0 } else { kvantal(sugar) };
-    let sugar_x = vagott_sugar(muveleti_sugar, kep.width());
-    let sugar_y = vagott_sugar(muveleti_sugar, kep.height());
+    let tengely_sugar = |sugar: f64| {
+        let sugar = sugar as f32;
+        if sugar > 255.0 { 255.0 } else { kvantal(sugar) }
+    };
+    let sugar_x = vagott_sugar(tengely_sugar(sugar_x), kep.width());
+    let sugar_y = vagott_sugar(tengely_sugar(sugar_y), kep.height());
 
     if szelesseg >= 2 && sugar_x > 1.0 {
         let egyutthatok = blur_egyutthatok(sugar_x);
@@ -483,4 +494,131 @@ mod tesztek {
     }
 
 
+    // Elvárt érték forrása: a PicasaPy test_blur_image_operation_3084.py
+    // próbája és PicasaPy futtatás: PYTHONPATH=src .venv/bin/python, benne
+    // sugar_kvantal és blur_image_operation hívás.
+    #[test]
+    fn blur_sugar_kvantalasa_es_felso_korlata_a_picasapy_eseteivel_egyezik() {
+        for (be, ki) in [
+            (0.5_f32, 0.0_f32),
+            (0.999, 0.0),
+            (1.0, 1.0),
+            (2.0, 2.0),
+            (2.03, 2.065),
+            (2.065, 2.065),
+            (2.1, 2.1),
+            (3.0, 3.0625),
+            (3.05, 3.0625),
+            (3.07, 3.07),
+            (4.0, 4.0),
+            (4.1, 4.13),
+            (5.0, 5.0),
+            (5.1, 5.13),
+            (10.1, 10.1),
+        ] {
+            assert_eq!(super::sugar_kvant(be), ki, "sugár: {be}");
+        }
+        let kep = mintakep(30, 20);
+        let eredeti = kep.clone();
+        assert_eq!(
+            super::blur_muvelet(&kep, 400.0, super::sugar_kvant),
+            super::blur_muvelet(&kep, 255.0, super::sugar_kvant)
+        );
+        assert_eq!(kep, eredeti, "a bemenet nem változik");
+    }
+
+    // Elvárt érték forrása: PicasaPy futtatás, blur_image_operation hívás
+    // eltérő vízszintes és függőleges sugárral, tengelyenkénti 255-ös
+    // korláttal, a test_blur_image_operation_3084.py próbája szerint.
+    #[test]
+    fn blur_eltero_tengely_sugarak_es_255_korlat_a_picasapy_meresevel_egyezik() {
+        let kep = mintakep(53, 37);
+        let hash = |kep: &RgbImage| {
+            kep.pixels().flat_map(|pixel| pixel.0).fold(
+                0xcbf2_9ce4_8422_2325_u64,
+                |hash, bajt| (hash ^ u64::from(bajt)).wrapping_mul(0x100_0000_01b3),
+            )
+        };
+        let eltero = super::blur_muvelet_xy(&kep, 3.0, 6.5, super::sugar_kvant);
+        assert_eq!(hash(&eltero), 0x41f1_f052_bfe8_77f7);
+        assert_eq!(eltero.get_pixel(0, 0).0, [80, 122, 145]);
+        assert_eq!(eltero.get_pixel(26, 18).0, [128, 126, 126]);
+        assert_ne!(eltero, super::blur_muvelet(&kep, 3.0, super::sugar_kvant));
+        assert_ne!(eltero, super::blur_muvelet(&kep, 6.5, super::sugar_kvant));
+        for (nagy, korlatos, vart) in [
+            ((400.0, 6.5), (255.0, 6.5), 0x2801_1d83_a097_5863_u64),
+            ((3.0, 400.0), (3.0, 255.0), 0x17f8_1451_035b_cddf),
+        ] {
+            let vagott = super::blur_muvelet_xy(&kep, nagy.0, nagy.1, super::sugar_kvant);
+            assert_eq!(
+                vagott,
+                super::blur_muvelet_xy(&kep, korlatos.0, korlatos.1, super::sugar_kvant)
+            );
+            assert_eq!(hash(&vagott), vart);
+        }
+    }
+
+    // Elvárt érték forrása: a PicasaPy test_blur_image_operation_3084.py
+    // próbája és PicasaPy futtatás ugyanazzal a képpel: a gyors menet és a
+    // régi referencia menet bitre egyezik, a 255-ös korlát nagy képen is.
+    #[test]
+    fn blur_gyors_menet_a_referencia_menettel_es_a_255_korlat_nagy_kepen_egyezik() {
+        fn referencia(
+            pixelek: &[[u8; 3]],
+            szelesseg: usize,
+            magassag: usize,
+            vizszintes: bool,
+            egyutthatok: super::BlurEgyutthatok,
+        ) -> Vec<[u8; 3]> {
+            let hossz = if vizszintes { szelesseg } else { magassag } as isize;
+            let tavolsag = egyutthatok.tavolsag as isize;
+            let belso_suly = 1_u32 << egyutthatok.k;
+            (0..pixelek.len())
+                .map(|index| {
+                    let (x, y) = ((index % szelesseg) as isize, (index / szelesseg) as isize);
+                    let pozicio = if vizszintes { x } else { y };
+                    let pixel = |eltolas: isize| {
+                        let p = (pozicio + eltolas).clamp(0, hossz - 1);
+                        if vizszintes {
+                            pixelek[y as usize * szelesseg + p as usize]
+                        } else {
+                            pixelek[p as usize * szelesseg + x as usize]
+                        }
+                    };
+                    std::array::from_fn(|csatorna| {
+                        let belso: u32 = (-tavolsag + 1..tavolsag)
+                            .map(|eltolas| u32::from(pixel(eltolas)[csatorna]))
+                            .sum();
+                        let szelso = u32::from(pixel(-tavolsag)[csatorna])
+                            + u32::from(pixel(tavolsag)[csatorna]);
+                        ((belso * belso_suly + szelso * egyutthatok.szelso_suly)
+                            / egyutthatok.oszto) as u8
+                    })
+                })
+                .collect()
+        }
+        let kep = mintakep(290, 61);
+        let pixelek: Vec<[u8; 3]> = kep.pixels().map(|pixel| pixel.0).collect();
+        for sugar in [1.01_f32, 1.5, 2.065, 3.0625, 4.7, 10.1, 33.3, 120.0, 252.0] {
+            let egyutthatok = super::blur_egyutthatok(sugar);
+            for vizszintes in [true, false] {
+                assert_eq!(
+                    super::blur_menet(&pixelek, 290, 61, vizszintes, egyutthatok),
+                    referencia(&pixelek, 290, 61, vizszintes, egyutthatok),
+                    "sugár: {sugar}, vízszintes: {vizszintes}"
+                );
+            }
+        }
+        let nagy = mintakep(700, 700);
+        let hash = |kep: &RgbImage| {
+            kep.pixels().flat_map(|pixel| pixel.0).fold(
+                0xcbf2_9ce4_8422_2325_u64,
+                |hash, bajt| (hash ^ u64::from(bajt)).wrapping_mul(0x100_0000_01b3),
+            )
+        };
+        let korlatos = super::blur_muvelet(&nagy, 400.0, super::sugar_kvant);
+        assert_eq!(korlatos, super::blur_muvelet(&nagy, 255.0, super::sugar_kvant));
+        assert_eq!(hash(&korlatos), 0x2d47_74c6_2f64_c734);
+        assert_ne!(korlatos, super::blur_muvelet(&nagy, 250.0, super::sugar_kvant));
+    }
 }

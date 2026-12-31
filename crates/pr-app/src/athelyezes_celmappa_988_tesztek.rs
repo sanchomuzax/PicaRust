@@ -111,6 +111,46 @@ fn szurogombos_nezetben_a_kivalasztott_celmappaba_megerosites_nelkul_illeszt_be(
 }
 
 #[test]
+fn keresoben_es_szuroben_a_kivagas_ctrl_v_a_celmappaba_kerul() -> Eredmeny {
+    let mut k = kepernyo("988-kereses-kivagas-ctrl-v")?;
+    kereso_indul(&mut k)?;
+    vagolapra(&mut k, "b.jpg", true)?;
+    let forras = k.forras.clone();
+    let cel = k.cel.clone();
+    mappaba(&mut k, &cel)?;
+    k.proba.kezelo.keress(&k.proba.app, "Tópart");
+    szurt_racs(&mut k, 1)?;
+
+    ctrl_billentyu(&mut k, "v");
+    k.var("a kereséses kivágás átkerül", |_| {
+        cel.join("b.jpg").is_file() && !forras.join("b.jpg").exists()
+    })?;
+    assert_eq!(k.lap(), AthelyezesLap::Nincs);
+    assert!(!info_nyitva(&k));
+    k.var("a kereséses kivágás kiüríti a vágólapot", |k| {
+        vagolap_db(k) == 0
+    })?;
+
+    k.proba.kezelo.keress(&k.proba.app, "");
+    vagolapra(&mut k, "c.jpg", true)?;
+    let forras = k.forras.clone();
+    let cel = k.cel.clone();
+    mappaba(&mut k, &cel)?;
+    k.proba.app.global::<KeresoAllapot>().invoke_gomb_nyomva(0);
+    szurt_racs(&mut k, 2)?;
+
+    ctrl_billentyu(&mut k, "v");
+    k.var("a szűrős kivágás átkerül", |_| {
+        cel.join("c.jpg").is_file() && !forras.join("c.jpg").exists()
+    })?;
+    assert_eq!(k.lap(), AthelyezesLap::Nincs);
+    assert!(!info_nyitva(&k));
+    k.var("a szűrős kivágás kiüríti a vágólapot", |k| {
+        vagolap_db(k) == 0
+    })
+}
+
+#[test]
 fn keresesben_mappa_nelkul_a_tajekoztato_ablak_nyilik() -> Eredmeny {
     let mut k = kepernyo("988-celmappa-nincs")?;
     kereso_indul(&mut k)?;
@@ -181,6 +221,11 @@ fn a_szovegterulet_is_egyezik(kep: &image::RgbImage) -> Eredmeny {
             maszkolt += 1;
         }
     }
+    let terulet = (sajat.width() as usize).saturating_mul(sajat.height() as usize);
+    assert!(
+        maszkolt * 100 <= terulet * 8,
+        "a szövegsáv több mint 8%-át takarta el a betűszél-maszk: {maszkolt}/{terulet}"
+    );
     let elteres = crate::kepernyokep::kepek_osszevetese(&sajat, &ref_sav, 64)?;
     let osszes = elteres.osszes_pixel - maszkolt;
     let sor = format!(

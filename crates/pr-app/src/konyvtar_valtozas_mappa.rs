@@ -1,5 +1,6 @@
-//! A mappa törlése, eltávolítása és bélyegképfrissítése utáni képtár, rács és oldalsáv (#942). A
-//! lemezműveletek háttérszálon futnak, a felület csak az eredményüket alkalmazza.
+//! A mappa törlése, eltávolítása, bélyegképfrissítése és névcímke-keresése utáni képtár, rács és
+//! oldalsáv (#942, #986). A lemezműveletek háttérszálon futnak, a felület csak az eredményüket
+//! alkalmazza.
 
 #[cfg(test)]
 use std::collections::HashMap;
@@ -10,10 +11,11 @@ use std::sync::{Mutex, OnceLock, PoisonError};
 use pr_scan::Valtozasok;
 use slint::ComponentHandle;
 
-use super::super::racs_felulet::FeluletiEsemeny;
+use super::super::racs_felulet::{FeluletiEsemeny, Ujraolvasas};
 use super::Kezelo;
+use crate::mappa_f5::F5Or;
 use crate::mappa_muveletek::{eltavolitas_mentese, MappaEsemeny, Mentett, TorlesiHiba};
-use crate::munkasok::Mappa;
+use crate::munkasok::{Eredmeny, Mappa};
 use crate::{AppWindow, TarsitasAllapot};
 
 impl Kezelo {
@@ -23,17 +25,17 @@ impl Kezelo {
             MappaEsemeny::Torolve(ut, Ok(())) => {
                 // a figyelő a törölt figyelt gyökeret olvashatatlanként megtartaná
                 self.figyelo_olvasas.torolt_mappat_jegyez(ut.clone());
+                self.oldalsav_kezelo.borrow_mut().sajat_torles_kesz(&ut);
                 self.mappa_eltunt(app, &ut);
             }
             MappaEsemeny::Torolve(ut, Err(hiba)) => {
                 hibat_mutat(app, &hiba.szoveg);
+                self.oldalsav_kezelo.borrow_mut().sajat_torles_vege(&ut);
                 if hiba.eltunt {
+                    self.oldalsav_kezelo.borrow_mut().sajat_torles_kesz(&ut);
                     self.figyelo_olvasas.torolt_mappat_jegyez(ut.clone());
                     self.mappa_eltunt(app, &ut);
                 } else {
-                    self.oldalsav_kezelo
-                        .borrow_mut()
-                        .sajat_torles_meghiusult(&ut);
                     self.belyegeket_torol(&ut, true, false);
                 }
             }
@@ -59,6 +61,7 @@ impl Kezelo {
                 self.mappa_eltunt(app, &ut);
             }
             MappaEsemeny::BelyegFrissites(ut) => self.belyegeket_torol(&ut, false, false),
+            MappaEsemeny::Nevcimkek(ut) => self.mappa_nevcimke_keresese(&ut),
             MappaEsemeny::TeljesFrissites => {
                 if self.gyorstar.is_none() {
                     self.teljes_frissitest_indit(app);
@@ -78,16 +81,45 @@ impl Kezelo {
                 self.mappa_ujraolvasas_indit_teljes(ut);
             }
             // a frissítés nem törlés: a leválasztott meghajtó mappája a listán marad
-            MappaEsemeny::BelyegekTorolve(ut) => self.mappa_ujraolvasas_indit(ut),
+            MappaEsemeny::BelyegekTorolve(ut) => self.mappa_ujraolvasas_indit(ut, None),
+            MappaEsemeny::Ujraolvasas(ut) => {
+                let indulhat = self.athelyezes.f5.kerd(ut);
+                self.f5_olvasast_indit(indulhat);
+            }
+            MappaEsemeny::UjraolvasasVege => {
+                let indulhat = self.athelyezes.f5.kesz();
+                self.f5_olvasast_indit(indulhat);
+            }
             MappaEsemeny::Ujraolvasva(ut, valtozasok, friss) => {
-                self.mappa_ujraolvasva(app, &ut, valtozasok, friss);
+                self.mappa_ujraolvasva(app, &ut, valtozasok, friss, true);
+            }
+            MappaEsemeny::KepernyofelvetelUjraolvasva(ut, valtozasok, friss, leirasok) => {
+                self.mappa_ujraolvasva(app, &ut, valtozasok, friss, false);
+                self.egy_eredmeny(app, self.leirasokat_kiegeszit(*leirasok));
             }
             MappaEsemeny::UjraolvasvaTeljes(ut, valtozasok, friss) => {
-                self.mappa_ujraolvasva(app, &ut, valtozasok, friss);
+                self.mappa_ujraolvasva(app, &ut, valtozasok, friss, true);
                 self.teljes_frissitest_indit(app);
             }
             MappaEsemeny::ReszfaUjraolvasas(ut) => self.mappa_reszfa_ujraolvasas_indit(ut),
         }
+    }
+
+    /// Az adott mappa még nem vizsgált képei új kézi arckeresést kapnak. A további kihagyásokról
+    /// (videó, kizárt mappa, azonosított arc) az arckereső szál dönt, mert lemezt olvas hozzájuk.
+    /// A menükérés szándékosan megőrzi az induló háttérsort, míg a PicasaPy ezt a következő
+    /// szinkronig eldobja.
+    fn mappa_nevcimke_keresese(&self, ut: &Path) {
+        let fotok = self
+            .sorban_allokkal(self.teljes_konyvtar())
+            .into_iter()
+            .filter(|mappa| mappa.ut.as_path() == ut)
+            .flat_map(|mappa| mappa.fotok)
+            .filter(|foto| {
+                !crate::munkasok::arckeresesbol_kimarad(foto, &self.indulo.arc_kesz_kulcsok)
+            })
+            .collect();
+        self.arc_szamlalo.kezi_keres(fotok);
     }
 
     /// A mappa az almappáival együtt lekerül a képtárról, a rácsról és az oldalsávról.
@@ -120,7 +152,14 @@ impl Kezelo {
         }
     }
 
-    fn mappa_ujraolvasas_indit(&self, ut: PathBuf) {
+    fn f5_olvasast_indit(&self, indulhat: Option<PathBuf>) {
+        if let Some(ut) = indulhat {
+            self.mappa_ujraolvasas_indit(ut, Some(F5Or(self.felulet_ki.clone())));
+        }
+    }
+
+    /// Az `or` az olvasás végéig él: az eredmény elküldése után dobódik el.
+    fn mappa_ujraolvasas_indit(&self, ut: PathBuf, or: Option<F5Or>) {
         let Some(gyorstar) = self.gyorstar.clone() else {
             return;
         };
@@ -140,6 +179,61 @@ impl Kezelo {
                 drop(ki.send(FeluletiEsemeny::Mappa(MappaEsemeny::Ujraolvasva(
                     ut, valtozasok, friss,
                 ))));
+                drop(or);
+            },
+        );
+    }
+
+    pub(crate) fn ujraolvasast_ker(&mut self, ut: PathBuf, ki: Ujraolvasas) {
+        match ki {
+            Ujraolvasas::Figyelo => self.figyelo_olvasas.ujraolvasast_ker(ut),
+            Ujraolvasas::Kepernyofelvetel => self.kepernyofelvetel_mappa_ujraolvasas_indit(ut),
+        }
+    }
+
+    /// Egy mappa leírásai a többi mappa ismert leírásával kiegészítve: a beállítás a teljes
+    /// listát cseréli, így a többi leírás eltűnne (#1017).
+    fn leirasokat_kiegeszit(&self, eredmeny: Eredmeny) -> Eredmeny {
+        let Eredmeny::MappaLeirasok {
+            leirasok,
+            kategoriak,
+        } = eredmeny
+        else {
+            return eredmeny;
+        };
+        let allapot = self.allapot.borrow();
+        let regiek = allapot.leirasok().iter();
+        let leirasok = regiek
+            .filter(|(ut, _)| !kategoriak.ertekek.contains_key(*ut))
+            .map(|(ut, szoveg)| (ut.clone(), szoveg.clone()))
+            .chain(leirasok)
+            .collect();
+        Eredmeny::MappaLeirasok {
+            leirasok,
+            kategoriak,
+        }
+    }
+
+    /// A képernyőfelvétel kéri a saját mappája egyszeri beolvasását, az egyéb gyökereket nem.
+    fn kepernyofelvetel_mappa_ujraolvasas_indit(&self, ut: PathBuf) {
+        let elozo_resz = self
+            .sorban_allokkal(self.teljes_konyvtar())
+            .into_iter()
+            .filter(|mappa| mappa.ut.starts_with(&ut))
+            .collect();
+        let ki = self.felulet_ki.clone();
+        crate::munkasok::picasa::indit_kepernyofelvetel_mappa_ujraolvasasa(
+            ut,
+            elozo_resz,
+            move |ut, valtozasok, friss, leirasok| {
+                drop(ki.send(FeluletiEsemeny::Mappa(
+                    MappaEsemeny::KepernyofelvetelUjraolvasva(
+                        ut,
+                        valtozasok,
+                        friss,
+                        Box::new(leirasok),
+                    ),
+                )));
             },
         );
     }
@@ -221,11 +315,18 @@ impl Kezelo {
         ut: &Path,
         valtozasok: Valtozasok,
         friss: Vec<Mappa>,
+        kizaras_alkalmazasa: bool,
     ) {
         #[cfg(test)]
         teszt_mappa_ujraolvasast_jegyez(ut);
-        let Some((valtozasok, friss)) = self.kizaras_szuro().bejarasbol(valtozasok, friss) else {
-            return;
+        let (valtozasok, friss) = if kizaras_alkalmazasa {
+            let Some((valtozasok, friss)) = self.kizaras_szuro().bejarasbol(valtozasok, friss)
+            else {
+                return;
+            };
+            (valtozasok, friss)
+        } else {
+            (valtozasok, friss)
         };
         self.mappa_sor
             .retain(|utemezett| !utemezett.mappa.ut.starts_with(ut));
@@ -319,8 +420,8 @@ impl Kezelo {
 #[cfg(test)]
 static TESZT_MAPPA_UJRAOLVASASOK: OnceLock<Mutex<HashMap<PathBuf, usize>>> = OnceLock::new();
 
-/// Az írásvédett mappás próbák számlálója; azok csak Unixon futnak.
-#[cfg(all(test, unix))]
+/// Az alkalmazott újraolvasások száma mappánként, a próbáknak.
+#[cfg(test)]
 pub(crate) fn teszt_mappa_ujraolvasas_db(ut: &Path) -> usize {
     TESZT_MAPPA_UJRAOLVASASOK
         .get_or_init(Default::default)

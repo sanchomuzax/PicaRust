@@ -170,6 +170,13 @@ impl AlbumLista {
         }
     }
 
+    /// A törölt album sora az újraolvasás előtt is eltűnik, és helyi üresként sem éled újra
+    /// (#971).
+    pub(crate) fn album_torol(&mut self, token: &str) {
+        self.albumok.retain(|sor| sor.token != token);
+        self.helyi_uresek.retain(|(helyi, _)| helyi != token);
+    }
+
     /// Az áthelyezett mappa tagútvonalai azonnal az új helyre állnak (#1090).
     pub(crate) fn mappat_atir(&mut self, regi: &Path, uj: &Path) {
         for sor in &mut self.albumok {
@@ -231,6 +238,28 @@ impl AlbumLista {
             }
         }
         self
+    }
+
+    /// Az átnevezett album neve azonnal látszik az oldalsávon (#1038).
+    pub(crate) fn nevet_frissit(&mut self, token: &str, nev: &str, ures: bool) {
+        // a törölt név nem marad a régi néven az oldalsávon (#1038)
+        let nev = (!nev.trim().is_empty()).then(|| nev.to_owned());
+        if let Some(sor) = self.albumok.iter_mut().find(|sor| sor.token == token) {
+            sor.nev = nev.clone();
+        }
+        match self.helyi_uresek.iter_mut().find(|(a, _)| a == token) {
+            Some((_, regi)) => *regi = nev.clone(),
+            None if ures => self.helyi_uresek.push((token.into(), nev)),
+            None => {}
+        }
+        // átnevezés után a felhasználói albumok újra név szerint állnak,
+        // a beépített sorok elöl maradnak (#1038)
+        let elso = self
+            .albumok
+            .iter()
+            .position(|sor| sor.tipus == AlbumSorTipus::Felhasznaloi)
+            .unwrap_or(self.albumok.len());
+        self.albumok[elso..].sort_by(album_sorrend);
     }
 
     /// Ugyanez a lista, a megadott képek nélkül a Csillagozott képek albumban.

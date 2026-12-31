@@ -791,3 +791,6 @@ mod tesztek {
         }
     }
 }
+#[cfg(test)]
+#[path = "../effekt_proba_1114_tesztek.rs"]
+mod effekt_proba_1114_tesztek;

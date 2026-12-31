@@ -148,12 +148,12 @@ fn az_exportalt_sor_menuje_nyilik_es_a_kep_nelkuli_sor_kijelolodik() -> Eredmeny
     for (mappa, y) in [(&ures, fejlec - 11.0), (&kepes, fejlec - 33.0)] {
         let vart = feloldott_gyoker(mappa).to_string_lossy().into_owned();
         jobb_kattint(&mut k, (60.0, y));
+        // a mappa besorolását háttérszál olvassa, a menü és a jele csak a válasz után áll be (#904)
+        k.var("az exportált mappa menüje", |k| {
+            let nyitott = k.p.app.global::<MenuAllapot>().get_nyitott();
+            nyitott != -1 && nyitott == k.p.app.global::<HelyiMenuAllapot>().get_jel()
+        })?;
         let jel = k.p.app.global::<HelyiMenuAllapot>().get_jel();
-        assert_eq!(
-            k.p.app.global::<MenuAllapot>().get_nyitott(),
-            jel,
-            "nem nyílt menü: {vart}"
-        );
         let ut = k.p.app.global::<HelyiMenuAllapot>().get_mappa_ut();
         assert_eq!(ut.as_str(), vart);
         billentyu(&mut k, Key::Escape);

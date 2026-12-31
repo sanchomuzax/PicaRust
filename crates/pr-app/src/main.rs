@@ -4,6 +4,7 @@
 //! `picarust --modell <onnx> --onteszt <kép>`: a modell betöltődik és talál-e arcot.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod ablak_ikon;
 mod beallitas;
 mod beallitas_ertekek;
 mod beallitas_nyelv;
@@ -39,6 +40,8 @@ mod gyorsnezo_932;
 mod hisztogram;
 mod huzas_felvetel;
 mod kepalairas_mentes;
+// A Print Screen képernyőfelvétele (#1017).
+mod kepernyofelvetel;
 mod lomtar;
 mod mentesi_ellenorzes;
 // Az induló beolvasás és a mappafigyelő gyökerei (#410).
@@ -86,6 +89,9 @@ pub mod gyorsbill;
 // A menüsor és a gyorsbillentyűk bekötése a főablakba (#350).
 mod lemezen_megkeres;
 mod lemezen_megkeres_felulet;
+// Az asztali fájl és a képek telepítése induláskor Linuxon (#1147).
+#[cfg(target_os = "linux")]
+mod linux_asztali;
 mod mappakezelo_felulet;
 mod menusor_felulet;
 // A Nézet menü Kis és Normál indexképek tétele (#528).
@@ -93,12 +99,16 @@ mod indexkep_meret;
 // A mappa törlése, eltávolítása, elrejtése és bélyegképfrissítése (#942).
 mod mappa_muveletek;
 mod mappa_muveletek_felulet;
+// Az F5 újraolvasásainak sora (#1001).
+mod mappa_f5;
 mod picasa_atvetel_felulet;
 // A helyi menük felület nélküli adatmodellje.
 pub mod helyimenu;
 // A helyi menük bekötése a rácsba és a bal oldalsávba (#357).
 mod helyimenu_felulet;
 mod szovegmenu_felulet;
+mod teljes_rajz;
+mod tomorit_felulet;
 // Az Időrend nézet bekötése a főablakba (#375).
 mod idorend_felulet;
 // A diavetítés modellje és felületi bekötése (#403).
@@ -114,6 +124,7 @@ mod idorend_kartyak;
 pub mod mappa_tulajdonsag;
 // A képtálca felület nélküli modellje és vezérlő-engedélyezése (#278).
 pub mod keptalca;
+mod level;
 // A képek mappába áthelyezésének és másolásának felület nélküli modellje (#302).
 pub mod adatbazis_athelyezes;
 pub mod fajlmuveletek;
@@ -231,8 +242,8 @@ use felulet_generalt::{
     MentesiCella, MenuAllapot, MenuCim, MenuPanel, MenuTetel, NaptarNap, NezetMenuAllapot,
     NezoFilmszalagCella, PicasaMappaAjanlat, PoszterAllapot, RetouchAllapot, Sor,
     SzerkesztoAllapot, SzovegAllapot, SzovegBlokkAdat, SzovegMenuAllapot, SzovegRenderEredmeny,
-    TarsitasAllapot, TulajdonsagAllapot, TulajdonsagSor, UjMappaAllapot, VagasAllapot,
-    VagasJavaslat, VorosszemAllapot, VorosszemRegio,
+    TarsitasAllapot, TomoritAllapot, TulajdonsagAllapot, TulajdonsagSor, UjMappaAllapot,
+    VagasAllapot, VagasJavaslat, VorosszemAllapot, VorosszemRegio,
 };
 
 /// Egy naplósor a hibakimenetre, az indulás óta eltelt idővel (a mérő fájlba irányítja).
@@ -263,6 +274,14 @@ fn main() -> ExitCode {
             }
         };
     }
+    // a bélyegképek gyorstára a beállított méret alatt marad (#1027)
+    pr_thumbs::gyorstar_takaritas::indits_hatterben(&beallitas.gyorstar);
+    // Wayland alatt az ikon az asztali fájlból jön, ezért az és a képek az ablak
+    // létrehozása előtt a helyükre kerülnek, rövid várakozással (#1147)
+    #[cfg(target_os = "linux")]
+    linux_asztali::indits_ablak_elott();
+    // a korábbi e-mailek ideiglenes képei induláskor törlődnek (#983)
+    level::regi_masolatok_torlese_hatterben();
     match felulet::futtat(&beallitas) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {

@@ -2,6 +2,7 @@
 //! figyelmeztetések, a néző frissítése és az előzmény.
 
 use super::*;
+use crate::felulet_generalt::KeptalcaAllapot;
 use crate::{EffektAllapot, HibasavAllapot};
 use std::collections::{HashMap, HashSet};
 use std::sync::mpsc;
@@ -19,7 +20,7 @@ fn maszkolt(bajtok: &[u8]) -> String {
     String::from_utf8_lossy(bajtok)
         .split("\r\n")
         .map(|sor| match sor.strip_prefix("backuphash=") {
-            Some(ertek) if ertek.parse::<u64>().is_ok_and(|szam| szam > 0) => "backuphash=X",
+            Some(ertek) if ertek.parse::<u16>().is_ok() => "backuphash=X",
             _ => sor,
         })
         .collect::<Vec<_>>()
@@ -318,5 +319,209 @@ fn a_nezobeli_forgatas_utan_az_elozmeny_megmarad() -> Eredmeny {
     })?;
     nyugalom(&mut proba);
     assert_eq!(allas(&proba), (true, true), "forgatás után");
+    Ok(())
+}
+
+/// A képtálca felső sorának forgatógombjai 1000x680-as ablakban.
+const TALCA_BALRA: (f32, f32) = (421.0, 607.0);
+const TALCA_JOBBRA: (f32, f32) = (459.0, 607.0);
+
+fn talcan_kattint(proba: &mut Proba, pont: (f32, f32)) {
+    proba.menupontok.borrow_mut().retain(|m| m.0 == -1);
+    proba.menut_rajzol();
+    utemek(proba, 2);
+    proba.kattint(pont.0, pont.1, &[]);
+}
+
+/// A megadott kép szakasza a `.picasa.ini` fájlban.
+fn szakasz(mappa: &Path, kep: &str) -> String {
+    let tartalom = ini(mappa);
+    let fejlec = format!("[{kep}]");
+    tartalom
+        .lines()
+        .skip_while(|sor| sor.trim() != fejlec)
+        .skip(1)
+        .take_while(|sor| !sor.starts_with('['))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// PicasaPy `trayRotateLeft`: kijelölés nélkül a fókuszkép a cél, a többi kép érintetlen marad.
+#[test]
+fn a_talca_forgatogombja_kijeloles_nelkul_a_fokuszkepet_forgatja() -> Eredmeny {
+    let (mut proba, _tar, mappa, _orzo) = felulettel("csoportos-talca-fokusz")?;
+    proba.kep_kattintas(1, &[])?;
+    proba.kep_kattintas(1, &[Key::Control])?;
+    utemek(&mut proba, 2);
+    assert!(proba.kezelo.allapot.borrow().kijelolt_utak().is_empty());
+    assert!(proba
+        .app
+        .global::<KeptalcaAllapot>()
+        .get_forgatas_engedelyezett());
+
+    talcan_kattint(&mut proba, TALCA_BALRA);
+    var(&mut proba, "a fókuszkép forgatása", |_| {
+        szakasz(&mappa, "b.jpg").contains("rotate=rotate(3)")
+    })?;
+    assert!(!szakasz(&mappa, "a.jpg").contains("rotate="));
+    assert!(!szakasz(&mappa, "c.jpg").contains("rotate="));
+    Ok(())
+}
+
+/// Több kijelölt képnél mind fordul, és csak azok.
+#[test]
+fn a_talca_forgatogombja_a_kijelolt_kepeket_forgatja() -> Eredmeny {
+    let (mut proba, _tar, mappa, _orzo) = felulettel("csoportos-talca-tobb")?;
+    proba.kep_kattintas(0, &[])?;
+    proba.kep_kattintas(2, &[Key::Control])?;
+    talcan_kattint(&mut proba, TALCA_JOBBRA);
+    var(&mut proba, "a kijelölt képek forgatása", |_| {
+        ini(&mappa).matches("rotate=rotate(1)").count() == 2
+    })?;
+    assert!(szakasz(&mappa, "a.jpg").contains("rotate=rotate(1)"));
+    assert!(szakasz(&mappa, "c.jpg").contains("rotate=rotate(1)"));
+    assert!(!szakasz(&mappa, "b.jpg").contains("rotate="));
+    Ok(())
+}
+
+/// A csak videóból álló cél tiltja a gombot (PicasaPy `rotateTargetsAllVideo`).
+#[test]
+fn a_talca_forgatogombja_fokuszalt_videonal_tiltott() -> Eredmeny {
+    let (mut proba, _tar, _mappa, _orzo) = felulettel("csoportos-talca-video")?;
+    proba.kep_kattintas(4, &[])?;
+    proba.kep_kattintas(4, &[Key::Control])?;
+    utemek(&mut proba, 2);
+    let allapot = proba.app.global::<KeptalcaAllapot>();
+    assert!(allapot.get_van_csillag_cel(), "a fókusz a videón áll");
+    assert!(!allapot.get_forgatas_engedelyezett());
+    Ok(())
+}
+
+/// Valódi Ctrl+Shift+betű billentyűesemény a főablakra.
+fn ctrl_shift_billentyu(proba: &mut Proba, betu: &str) {
+    let ablak = proba.app.window();
+    for modosito in [Key::Control, Key::Shift] {
+        ablak.dispatch_event(WindowEvent::KeyPressed {
+            text: modosito.into(),
+        });
+    }
+    ablak.dispatch_event(WindowEvent::KeyPressed { text: betu.into() });
+    ablak.dispatch_event(WindowEvent::KeyReleased { text: betu.into() });
+    for modosito in [Key::Shift, Key::Control] {
+        ablak.dispatch_event(WindowEvent::KeyReleased {
+            text: modosito.into(),
+        });
+    }
+    utemek(proba, 2);
+}
+
+#[test]
+fn kijeloles_nelkul_a_ctrl_shift_b_es_e_tajekoztatot_mutat() -> Eredmeny {
+    let (mut proba, _tar, mappa, _orzo) = felulettel("csoportos-billentyu-nincs-kijeloles")?;
+    assert!(proba.kijelolt().is_empty(), "kijelölés nélkül indul");
+    for betu in ["b", "e"] {
+        proba.app.global::<TarsitasAllapot>().set_hiba("".into());
+        ctrl_shift_billentyu(&mut proba, betu);
+        assert_eq!(
+            proba.app.global::<TarsitasAllapot>().get_hiba().as_str(),
+            "Ehhez a művelethez képek kijelölésére van szükség.",
+            "Ctrl+Shift+{betu}"
+        );
+        // a tájékoztató ablaka nyitva áll és elnyeli a kattintást meg a billentyűt,
+        // ezért valódi Esc billentyűvel zárjuk, mint a felhasználó
+        let ablak = proba.app.window();
+        ablak.dispatch_event(WindowEvent::KeyPressed {
+            text: Key::Escape.into(),
+        });
+        ablak.dispatch_event(WindowEvent::KeyReleased {
+            text: Key::Escape.into(),
+        });
+        utemek(&mut proba, 2);
+        assert_eq!(
+            proba.app.global::<TarsitasAllapot>().get_hiba().as_str(),
+            "",
+            "az Esc bezárja a tájékoztatót"
+        );
+    }
+    assert!(!ini(&mappa).contains("bw=1;"), "{}", ini(&mappa));
+    assert!(!ini(&mappa).contains("enhance=1;"), "{}", ini(&mappa));
+    // kijelöléssel a rácsban a köteg fut, mint a menüponté
+    proba.kep_kattintas(0, &[])?;
+    ctrl_shift_billentyu(&mut proba, "b");
+    var(&mut proba, "a rácsban a fekete-fehér köteg", |_| {
+        ini(&mappa).contains("bw=1;")
+    })
+}
+
+#[test]
+fn nezoben_a_billentyu_nem_valt_fuelt_es_nem_halmozodik() -> Eredmeny {
+    let (mut proba, _tar, mappa, _orzo) = felulettel("csoportos-billentyu-nezo")?;
+    nezot_nyit(&mut proba, 0)?;
+    // a felhasználó a második fülön áll, a billentyű nem viszi át máshová
+    proba.app.global::<EffektAllapot>().set_ful(1);
+    for betu in ["b", "b", "e", "e"] {
+        ctrl_shift_billentyu(&mut proba, betu);
+    }
+    var(
+        &mut proba,
+        "a nézőbeli billentyűs effektek mentése",
+        |_| ini(&mappa).contains("bw=1;") && ini(&mappa).contains("enhance=1;"),
+    )?;
+    assert_eq!(ini(&mappa).matches("bw=1;").count(), 1, "{}", ini(&mappa));
+    assert_eq!(
+        ini(&mappa).matches("enhance=1;").count(),
+        1,
+        "{}",
+        ini(&mappa)
+    );
+    assert_eq!(proba.app.global::<EffektAllapot>().get_ful(), 1);
+    Ok(())
+}
+
+#[test]
+fn nezoben_videon_es_eszkoz_alatt_a_billentyu_nem_fut() -> Eredmeny {
+    let (mut proba, _tar, mappa, _orzo) = felulettel("csoportos-billentyu-tiltott")?;
+    nezot_nyit(&mut proba, 0)?;
+    for (nyitas, eszkoz, zaras) in [
+        ("crop-enter", "crop", "crop-cancel"),
+        ("retouch", "retouch", "retouch-cancel"),
+        ("redeye-enter", "redeye", "redeye-cancel"),
+    ] {
+        proba.app.invoke_szerkeszto_esemeny(nyitas.into(), 0.0);
+        utemek(&mut proba, 2);
+        assert_eq!(
+            proba.app.get_szerkeszto_allapot().aktiv_eszkoz.as_str(),
+            eszkoz,
+            "{nyitas}"
+        );
+        ctrl_shift_billentyu(&mut proba, "b");
+        ctrl_shift_billentyu(&mut proba, "e");
+        assert_eq!(
+            proba.app.get_szerkeszto_allapot().aktiv_eszkoz.as_str(),
+            eszkoz,
+            "az eszköz nyitva marad: {eszkoz}"
+        );
+        proba.app.invoke_szerkeszto_esemeny(zaras.into(), 0.0);
+        utemek(&mut proba, 2);
+    }
+    assert!(!ini(&mappa).contains("bw=1;"), "{}", ini(&mappa));
+    assert!(!ini(&mappa).contains("enhance=1;"), "{}", ini(&mappa));
+    // videón a billentyű némán kimarad, üzenet és írás nélkül
+    assert!(proba.kezelo.nyiss_nezot(&proba.app, 4));
+    var(&mut proba, "a videó a nézőben", |proba| {
+        proba.app.get_nezo_aktualis_video()
+    })?;
+    proba.app.global::<TarsitasAllapot>().set_hiba("".into());
+    ctrl_shift_billentyu(&mut proba, "b");
+    ctrl_shift_billentyu(&mut proba, "e");
+    utemek(&mut proba, 4);
+    assert_eq!(
+        proba.app.global::<TarsitasAllapot>().get_hiba().as_str(),
+        ""
+    );
+    assert!(!ini(&mappa).contains("bw=1;"), "{}", ini(&mappa));
+    let mappa2 = mappa.with_file_name("mappa2");
+    assert!(!ini(&mappa2).contains("bw=1;"), "{}", ini(&mappa2));
+    assert!(!ini(&mappa2).contains("enhance=1;"), "{}", ini(&mappa2));
     Ok(())
 }

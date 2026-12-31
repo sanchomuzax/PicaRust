@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use image::{ImageFormat, Rgb, RgbImage};
-use slint::{ComponentHandle, PhysicalSize};
+use slint::{ComponentHandle, Model, PhysicalSize};
 
 use super::super::meret_figyelo::Nagyobb;
 use super::{foto_iras, VagasProba};
@@ -17,6 +17,9 @@ use crate::kepernyokep::racs_tesztek::TesztMappa;
 use crate::munkasok::Foto;
 use crate::szerkeszto::Elonezet;
 use crate::{EffektAllapot, HibasavAllapot, RetouchAllapot, VagasAllapot, VorosszemAllapot};
+
+#[path = "nezo_felulet_951_tesztek.rs"]
+mod sorrend_951;
 
 const KICSI: (u32, u32) = (1000, 680);
 const NAGY: (u32, u32) = (1920, 1080);
@@ -58,13 +61,17 @@ impl VagasProba {
             .szerkeszto_munkas
             .as_ref()
             .and_then(|munkas| munkas.utolso_elonezet.utolso());
+        // a leállt előnézet nem a hibasávra, hanem a figyelmeztető ablakba kerül (#951)
+        let ablak = self.app.global::<crate::FigyelmeztetoAllapot>();
+        let ablak_sorai: Vec<_> = ablak.get_sorok().iter().collect();
         Err(format!(
-            "időtúllépés: {mit} (forrás: {:?}, néző: {:?}, verziók: {:?}, utolsó kérés: {:?}, hibasáv: {:?})",
+            "időtúllépés: {mit} (forrás: {:?}, néző: {:?}, verziók: {:?}, utolsó kérés: {:?}, hibasáv: {:?}, figyelmeztető ablak: {} {ablak_sorai:?})",
             self.forras(),
             self.app.get_nezo_kep().size(),
             szerkeszto.verziok(),
             utolso.map(|kert| (kert.lanc, kert.crop, kert.kepernyomeretu)),
-            self.app.global::<HibasavAllapot>().get_szoveg().to_string()
+            self.app.global::<HibasavAllapot>().get_szoveg().to_string(),
+            ablak.get_ablak()
         ))
     }
 

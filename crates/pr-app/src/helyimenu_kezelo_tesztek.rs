@@ -40,7 +40,38 @@ impl Proba {
 
     /// A valódi `Kezelo` egy mappával, benne ennyi képpel.
     fn kepekkel(nev: &str, kepek: u64) -> Result<Self, String> {
-        let gyorstar = TesztGyorstar::uj(nev)?;
+        Self::mappakkal(TesztGyorstar::uj(nev)?, vec![mappa(kepek)])
+    }
+
+    /// A valódi `Kezelo` a megadott mappákkal és gyorstárral.
+    fn mappakkal(gyorstar: TesztGyorstar, mappak: Vec<Mappa>) -> Result<Self, String> {
+        Self::felallit(gyorstar, mappak, true)
+    }
+
+    /// Mint a `mappakkal`, de mappafigyelő szál nélkül: a figyelő a kért újraolvasásokat
+    /// időközben elvenné, és a próba nem látná őket.
+    fn mappakkal_figyelo_nelkul(
+        gyorstar: TesztGyorstar,
+        mappak: Vec<Mappa>,
+    ) -> Result<Self, String> {
+        Self::felallit(gyorstar, mappak, false)
+    }
+
+    fn felallit(
+        gyorstar: TesztGyorstar,
+        mappak: Vec<Mappa>,
+        figyelo: bool,
+    ) -> Result<Self, String> {
+        Self::felallit_elokeszitve(gyorstar, mappak, figyelo, |_| {})
+    }
+
+    /// Mint a `felallit`; az `elokeszit` még a képtár betöltése előtt fut.
+    fn felallit_elokeszitve(
+        gyorstar: TesztGyorstar,
+        mappak: Vec<Mappa>,
+        figyelo: bool,
+        elokeszit: impl FnOnce(&mut Kezelo),
+    ) -> Result<Self, String> {
         let (ablak, app) = probaablak()?;
         let mut kezelo = Kezelo::teszt_uj(
             &app,
@@ -60,7 +91,12 @@ impl Proba {
             },
         );
         app.global::<MenuAllapot>().set_jelentsen(true);
-        kezelo.teszt_betolt(&app, vec![mappa(kepek)])?;
+        elokeszit(&mut kezelo);
+        if figyelo {
+            kezelo.teszt_betolt(&app, mappak)?;
+        } else {
+            kezelo.teszt_betolt_figyelo_nelkul(&app, mappak)?;
+        }
         let proba = Self {
             ablak,
             app,
@@ -318,11 +354,16 @@ fn a_valodi_mappasoron_a_mappa_menuje_nyilik() -> Result<(), String> {
 
 /// A próbamappa adott sorszámú képei egy `tok` jelű albumban.
 fn album(sorszamok: &[usize]) -> AlbumLista {
+    album_idovel(sorszamok, 0)
+}
+
+/// Ugyanez adott módosítási idővel, a Legutóbb frissítve sorhoz.
+fn album_idovel(sorszamok: &[usize], modositva_ns: u128) -> AlbumLista {
     let fotok = sorszamok
         .iter()
         .map(|i| AlbumFotoAdat {
             ut: PathBuf::from(format!("/teszt/keptar/egy/kep-{i}.jpg")),
-            modositva_ns: 0,
+            modositva_ns,
             felvetel_mp: None,
             kezi_datum_mp: None,
             csillagos: false,
@@ -463,6 +504,115 @@ fn a_keptar_valtozasa_bezarja_a_helyi_menut() -> Result<(), String> {
         },
     );
     assert_eq!(proba.app.global::<MenuAllapot>().get_nyitott(), 0);
+    Ok(())
+}
+
+/// A megadott albumsor közepe a bal oldalsávban.
+fn albumsor_kozepe(proba: &Proba, token: &str) -> Result<(f32, f32), String> {
+    let albumok = proba.app.get_albumok();
+    let idx = (0..albumok.row_count())
+        .find(|&i| albumok.row_data(i).is_some_and(|e| e.token == token))
+        .ok_or_else(|| format!("hiányzó albumsor: {token}"))?;
+    let idx = u16::try_from(idx).map_err(|hiba| hiba.to_string())?;
+    Ok((60.0, ELSO_ALBUMSOR + 22.0 * f32::from(idx) + 11.0))
+}
+
+#[path = "helyimenu_album_971_tesztek.rs"]
+mod album_971;
+#[path = "helyimenu_album_971_kep_tesztek.rs"]
+mod album_971_kep;
+#[path = "folder_nevcimke_986_tesztek.rs"]
+mod folder_nevcimke_986;
+
+#[test]
+fn az_albumsor_es_a_friss_sor_jobb_gombra_a_sajat_menujet_nyitja() -> Result<(), String> {
+    let mut proba = Proba::kepekkel("helyimenu-albumsor", 3)?;
+    // friss módosítási idővel a Legutóbb frissítve sor is látszik
+    proba.kezelo.egy_eredmeny(
+        &proba.app,
+        Eredmeny::AlbumAdat(album_idovel(&[0, 1, 2], u128::MAX), None),
+    );
+    proba.rajzol();
+
+    // a rendes album sora az album menüjét nyitja, a nézet nem vált át rá
+    proba.jobb_kattint(albumsor_kozepe(&proba, "tok")?);
+    assert!(proba.helyi_nyitva(), "az albumsoron nem nyílt menü");
+    proba.sor("Album törlése")?;
+    proba.sor("Online műveletek")?;
+    proba.sor("Album rendezésének alapja...")?;
+    proba.feldolgoz();
+    assert_eq!(proba.app.get_aktiv_album().as_str(), "");
+    assert_eq!(
+        proba
+            .app
+            .global::<HelyiMenuAllapot>()
+            .get_album_token()
+            .as_str(),
+        "tok"
+    );
+    // a parancs nélküli tétel szürke, és rákattintva sem zárja be a menüt (#971)
+    proba.sor("Exportálás HTML-oldalként...")?;
+    let panelek = proba.app.global::<MenuAllapot>().get_panelek();
+    let panel = usize::try_from(proba.app.global::<HelyiMenuAllapot>().get_panel())
+        .map_err(|hiba| hiba.to_string())?;
+    let tetelek = panelek.row_data(panel).ok_or("hiányzó menüpanel")?.tetelek;
+    let export = (0..tetelek.row_count())
+        .filter_map(|i| tetelek.row_data(i))
+        .find(|tetel| tetel.azonosito == "albumMenuExportAsHtml")
+        .ok_or("hiányzó HTML-export tétel")?;
+    assert!(export.tiltott, "a parancs nélküli tétel nem szürke");
+    proba.kattint(
+        proba.sor("Exportálás HTML-oldalként...")?,
+        PointerEventButton::Left,
+    );
+    assert!(proba.helyi_nyitva(), "a szürke tétel bezárta a menüt");
+
+    // a könyvtár változása nem zárja be az album menüjét, mert tokennel dolgozik (#971)
+    let valtozasok = pr_scan::Valtozasok {
+        uj_kepek: vec![PathBuf::from("/teszt/keptar/egy/kep-3.jpg")],
+        ..pr_scan::Valtozasok::default()
+    };
+    proba.kezelo.egy_eredmeny(
+        &proba.app,
+        Eredmeny::Valtozasok {
+            valtozasok,
+            mappak: vec![mappa(4)],
+        },
+    );
+    assert!(proba.helyi_nyitva(), "a változás bezárta az album menüjét");
+    proba.billentyu(Key::Escape.into());
+    proba.feldolgoz();
+    assert!(!proba.helyi_nyitva());
+
+    // a Legutóbb frissítve sor a saját menüjét nyitja, Online műveletek nélkül
+    proba.jobb_kattint(albumsor_kozepe(&proba, "]updated")?);
+    assert!(proba.helyi_nyitva(), "a friss soron nem nyílt menü");
+    proba.sor("Albumleírás szerkesztése...")?;
+    proba.sor("Névcímkék hozzáadása")?;
+    assert!(
+        proba.sor("Online műveletek").is_err(),
+        "a friss sor menüjében nincs Online műveletek"
+    );
+    // a könyvtár változása a friss sor menüjét sem zárja be
+    let valtozasok = pr_scan::Valtozasok {
+        uj_kepek: vec![PathBuf::from("/teszt/keptar/egy/kep-4.jpg")],
+        ..pr_scan::Valtozasok::default()
+    };
+    proba.kezelo.egy_eredmeny(
+        &proba.app,
+        Eredmeny::Valtozasok {
+            valtozasok,
+            mappak: vec![mappa(5)],
+        },
+    );
+    assert!(proba.helyi_nyitva(), "a változás bezárta a friss menüt");
+    proba.billentyu(Key::Escape.into());
+    proba.feldolgoz();
+    assert!(!proba.helyi_nyitva());
+
+    // a Csillagozott képek sornál a PicasaPy sem nyit menüt
+    proba.jobb_kattint(albumsor_kozepe(&proba, "]star")?);
+    assert!(!proba.helyi_nyitva(), "a csillagozott soron menü nyílt");
     Ok(())
 }
 

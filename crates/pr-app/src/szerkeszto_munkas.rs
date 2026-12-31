@@ -1,7 +1,6 @@
 //! A szerkesztő kép-renderelő és INI-író háttérszála (#546).
 
 use crate::effekt_csempek::CsempeMunkas;
-use crate::mentesi_ellenorzes::{self, MentesHiba, MentesHibaFaja};
 use crate::munkasok::{Eredmeny, Foto};
 use crate::szerkeszto::Elonezet;
 use crate::szerkeszto_tar;
@@ -11,9 +10,16 @@ use std::path::{Path, PathBuf};
 #[cfg(test)]
 use std::sync::mpsc::Receiver;
 use std::sync::mpsc::{self, Sender};
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+#[path = "szerkeszto_munkas_kapu.rs"]
+mod kapu;
+pub(crate) use kapu::MentesKapu;
+#[path = "szerkeszto_munkas_sor.rs"]
+mod sor;
+pub(crate) use sor::{AtirtLancok, SorIras};
+use sor::{MentesMunka, MentesSzamlalo, MentesTetel, MentoSzal, SzovegMunka};
 #[path = "szerkeszto_munkas_keresek.rs"]
 mod keresek;
 pub(crate) use keresek::{JavaslatKeres, MintaKeres, UtolsoElonezet};
@@ -49,22 +55,6 @@ impl PartialEq for RenderKepernyoKulcs {
 
 impl Eq for RenderKepernyoKulcs {}
 
-type SzovegMunka = Box<dyn FnOnce(&Path, &str) -> std::io::Result<()> + Send>;
-
-struct MentesMunka {
-    id: usize,
-    foto: PathBuf,
-    mentes_sorszam: u64,
-    lanc: String,
-    crop: Option<String>,
-    szoveg: Option<SzovegMunka>,
-    /// A kérés idején a kép lemezre mentése folyt: a régi kép láncát nem írjuk ki.
-    zarolt: bool,
-}
-
-/// A szerkesztés hibája, ha a kép lemezre mentése közben jön (#872).
-const MENTES_ALATT: &str = "a kép lemezre mentése folyamatban van, a módosítás nem került mentésre";
-
 /// Próbához: az ilyen nevű fotó vágási javaslatainak számolása összeomlik.
 #[cfg(test)]
 pub(crate) const TESZT_OSSZEOMLO_FOTO: &str = "teszt-osszeomlas.png";
@@ -80,7 +70,7 @@ pub(crate) struct SzerkesztoMunkas {
     render: Arc<RenderFogantyu>,
     pub(crate) utolso_elonezet: UtolsoElonezet,
     render_kepernyo_kulcs: Arc<Mutex<Option<RenderKepernyoKulcs>>>,
-    mentes: Sender<MentesMunka>,
+    mentes: Sender<MentesTetel>,
     minta: Sender<MintaKeres>,
     javaslat: Sender<JavaslatKeres>,
     vorosszem: Sender<VorosszemMunka>,
@@ -91,27 +81,14 @@ pub(crate) struct SzerkesztoMunkas {
     vorosszem_kapu: RenderTesztKapu,
     pub(crate) csempek: CsempeMunkas,
     mentes_fuggoben: Arc<MentesSzamlalo>,
+    /// Mappaáthelyezés és -átnevezés alatt a mentő szál itt vár (#1135).
+    kapu: MentesKapu,
     /// A lemezre mentés alatt álló képek: a szerkesztő addig nem írja őket (#872).
     zarolt: Arc<Mutex<std::collections::HashSet<PathBuf>>>,
     #[cfg(test)]
     mentes_kapu: MentesTesztKapu,
     #[cfg(test)]
     render_meretek: Arc<Mutex<Vec<(u32, u32)>>>,
-}
-
-#[derive(Default)]
-struct MentesSzamlalo {
-    darab: Mutex<usize>,
-    valtozas: Condvar,
-}
-
-impl MentesSzamlalo {
-    fn befejez(&self) {
-        if let Ok(mut darab) = self.darab.lock() {
-            *darab = darab.saturating_sub(1);
-            self.valtozas.notify_all();
-        }
-    }
 }
 
 impl SzerkesztoMunkas {
@@ -129,7 +106,7 @@ impl SzerkesztoMunkas {
         tar_teljes: Arc<pr_render::reszeredmeny::Reszeredmenyek>,
         tar_kepernyo: Arc<pr_render::reszeredmeny::Reszeredmenyek>,
     ) -> Self {
-        let (mentes_ki, mentes_be) = mpsc::channel::<MentesMunka>();
+        let (mentes_ki, mentes_be) = mpsc::channel::<MentesTetel>();
         #[cfg(test)]
         let mentes_kapu: MentesTesztKapu = Arc::new(Mutex::new(None));
         #[cfg(test)]
@@ -145,6 +122,8 @@ impl SzerkesztoMunkas {
         )));
         let mentes_fuggoben = Arc::new(MentesSzamlalo::default());
         let mentes_fuggoben_szalu = Arc::clone(&mentes_fuggoben);
+        let kapu = MentesKapu::default();
+        let kapu_szalu = kapu.clone();
         let (minta_ki, minta_be) = mpsc::channel::<MintaKeres>();
         let minta_eredmeny = eredmeny_ki.clone();
         let csempek = CsempeMunkas::indit(eredmeny_ki.clone());
@@ -271,67 +250,17 @@ impl SzerkesztoMunkas {
             }
         });
         let naplo = Arc::new(Mutex::new(None::<PathBuf>));
-        let naplo_szalu = Arc::clone(&naplo);
+        let mento = MentoSzal {
+            kapu: kapu_szalu,
+            fuggoben: mentes_fuggoben_szalu,
+            naplo: Arc::clone(&naplo),
+            eredmeny_ki,
+            #[cfg(test)]
+            teszt_kapu: mentes_kapu_szalu,
+        };
         std::thread::spawn(move || {
             crate::prioritas::sajat_szal(crate::prioritas::HATTER);
-            while let Ok(mut munka) = mentes_be.recv() {
-                let szoveg = munka.szoveg.take();
-                // a Szöveg a `filters=` lánchoz nem nyúl, ezért nem is naplózzuk
-                let lancot_ir = szoveg.is_none();
-                #[cfg(test)]
-                if let Some((feloldas, elert)) = mentes_kapu_szalu
-                    .lock()
-                    .ok()
-                    .and_then(|mut kapu| kapu.take())
-                {
-                    let _ = elert.send(());
-                    let _ = feloldas.recv();
-                }
-                let iras = crate::sajat_iras::SajatIras::kezd(&munka.foto);
-                // az összeomló mentés hibaként jelenik meg, a szál tovább él (#658)
-                let eredmeny = if munka.zarolt {
-                    Err(MentesHiba::uj(MentesHibaFaja::Egyeb, MENTES_ALATT))
-                } else {
-                    catch_unwind(AssertUnwindSafe(|| mentes_vegrehajtasa(&munka, szoveg)))
-                        .unwrap_or_else(|_| {
-                            let szoveg = szerkeszto_tar::OSSZEOMLOTT;
-                            Err(MentesHiba::uj(MentesHibaFaja::Egyeb, szoveg))
-                        })
-                };
-                if eredmeny.is_ok() && lancot_ir {
-                    let gyorstar = naplo_szalu.lock().ok().and_then(|hely| hely.clone());
-                    if let Some(gyorstar) = gyorstar {
-                        crate::figyelmezteto_felulet::naplozas(
-                            &gyorstar,
-                            &munka.foto,
-                            Some(&munka.lanc),
-                        );
-                    }
-                }
-                drop(iras);
-                let (eredmeny, faja) = match eredmeny {
-                    Ok(()) => (Ok(()), MentesHibaFaja::Egyeb),
-                    Err(hiba) => (Err(hiba.szoveg), hiba.faja),
-                };
-                let ini = munka.foto.parent().map_or_else(
-                    || PathBuf::from(".picasa.ini"),
-                    |mappa| mappa.join(".picasa.ini"),
-                );
-                let elkuldve = eredmeny_ki
-                    .send(Eredmeny::SzerkesztoMentes {
-                        id: munka.id,
-                        foto: munka.foto.clone(),
-                        mentes_sorszam: munka.mentes_sorszam,
-                        ini,
-                        eredmeny,
-                        faja,
-                    })
-                    .is_ok();
-                mentes_fuggoben_szalu.befejez();
-                if !elkuldve {
-                    break;
-                }
-            }
+            mento.fut(mentes_be);
         });
         Self {
             render,
@@ -346,6 +275,7 @@ impl SzerkesztoMunkas {
             vorosszem_kapu,
             csempek,
             mentes_fuggoben,
+            kapu,
             zarolt: Arc::default(),
             #[cfg(test)]
             mentes_kapu,
@@ -523,30 +453,44 @@ impl SzerkesztoMunkas {
         crop: Option<String>,
         szoveg: Option<SzovegMunka>,
     ) -> bool {
+        let zarolt = self
+            .zarolt
+            .lock()
+            .is_ok_and(|zarolt| zarolt.contains(&foto.ut));
+        self.sorba(MentesTetel::Mentes(Box::new(MentesMunka {
+            id,
+            foto: foto.ut.clone(),
+            mentes_sorszam,
+            lanc,
+            crop,
+            szoveg,
+            zarolt,
+            ettol: self.kapu.atvett(),
+        })))
+    }
+
+    /// A szerkesztő betöltött egy láncot; ha a lemezét, az átírt kép követése lezárul (#1135).
+    pub(crate) fn betoltve(&self, ut: &Path, lanc: &str) {
+        let tetel = MentesTetel::Betoltve(ut.to_path_buf(), self.kapu.atvett(), lanc.to_owned());
+        self.sorba(tetel);
+    }
+
+    fn sorba(&self, tetel: MentesTetel) -> bool {
         if let Ok(mut darab) = self.mentes_fuggoben.darab.lock() {
             *darab += 1;
         } else {
             return false;
         }
-        let elkuldve = self
-            .mentes
-            .send(MentesMunka {
-                id,
-                foto: foto.ut.clone(),
-                mentes_sorszam,
-                lanc,
-                crop,
-                szoveg,
-                zarolt: self
-                    .zarolt
-                    .lock()
-                    .is_ok_and(|zarolt| zarolt.contains(&foto.ut)),
-            })
-            .is_ok();
+        let elkuldve = self.mentes.send(tetel).is_ok();
         if !elkuldve {
             self.mentes_fuggoben.befejez();
         }
         elkuldve
+    }
+
+    /// A mentő szál kapuja: a mappát mozgató szál zárja, a felület az átvételt jelzi rajta.
+    pub(crate) fn kapu(&self) -> MentesKapu {
+        self.kapu.clone()
     }
 
     /// A lemezre mentés idejére a képek írása tilos.
@@ -568,6 +512,12 @@ impl SzerkesztoMunkas {
         }
     }
 
+    /// Más ini-írás a mentések sorában: a korábban kért szerkesztések után, a később kértek előtt
+    /// fut, ahogy a kiírásokat azonnal végző PicasaPy-ban (#943). A kapun a tétel maga vár.
+    pub(crate) fn iras_a_sorban(&self, iras: SorIras) -> bool {
+        self.sorba(MentesTetel::Iras(iras))
+    }
+
     /// Kilépéskor megvárja a szerkesztési mentéseket a közös határidő végéig.
     pub(crate) fn varj_kilepeskor(&self, hatarido: Duration) -> Option<bool> {
         let Ok(mut darab) = self.mentes_fuggoben.darab.lock() else {
@@ -576,21 +526,29 @@ impl SzerkesztoMunkas {
         if *darab == 0 {
             return None;
         }
-        let hatar = Instant::now() + hatarido;
+        let mut hatar = Instant::now() + hatarido;
         while *darab > 0 {
             let marad = hatar.saturating_duration_since(Instant::now());
             if marad.is_zero() {
-                return Some(false);
+                drop(darab);
+                // a mappamozgatás mögött várakozó írás nem veszhet el: a kapun állás ideje nem
+                // számít, a határidő a kapu nyitásakor indul újra
+                self.kapu.varj_amig_var();
+                match self.kapu.utolso_nyitas().map(|nyitas| nyitas + hatarido) {
+                    Some(uj) if uj > hatar => hatar = uj,
+                    _ => return Some(false),
+                }
+                let Ok(ujra) = self.mentes_fuggoben.darab.lock() else {
+                    return Some(false);
+                };
+                darab = ujra;
+                continue;
             }
-            let Ok((kovetkezo, eredmeny)) =
-                self.mentes_fuggoben.valtozas.wait_timeout(darab, marad)
+            let Ok((kovetkezo, _)) = self.mentes_fuggoben.valtozas.wait_timeout(darab, marad)
             else {
                 return Some(false);
             };
             darab = kovetkezo;
-            if eredmeny.timed_out() && *darab > 0 {
-                return Some(false);
-            }
         }
         Some(true)
     }
@@ -605,6 +563,11 @@ impl SzerkesztoMunkas {
     #[cfg(test)]
     pub(crate) fn teszt_render_kaput_beallit(&self, feloldas: Receiver<()>, elert: Sender<()>) {
         self.render.0.teszt_kaput_beallit(feloldas, elert);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn teszt_render_osszeomlast_ker(&self) {
+        self.render.0.teszt_render_osszeomlast_ker();
     }
 
     #[cfg(test)]
@@ -644,38 +607,6 @@ fn javaslatok_szamitasa(munka: &JavaslatKeres) -> Vec<crate::szerkeszto_vagas::V
         .into_iter()
         .map(|javaslat| javaslat.keret)
         .collect()
-}
-
-/// A lánc és a vágás kiírása a kép `.picasa.ini` szakaszába; előtte az írható mappa és a láncőr
-/// (#931).
-fn mentes_vegrehajtasa(munka: &MentesMunka, szoveg: Option<SzovegMunka>) -> Result<(), MentesHiba> {
-    #[cfg(test)]
-    assert!(
-        !munka.lanc.contains(szerkeszto_tar::TESZT_OSSZEOMLAS),
-        "próbához kért összeomlás"
-    );
-    let szakasz = munka
-        .foto
-        .file_name()
-        .map(|nev| nev.to_string_lossy().into_owned());
-    let (Some(mappa), Some(szakasz)) = (munka.foto.parent(), szakasz) else {
-        return Err(MentesHiba::uj(
-            MentesHibaFaja::Egyeb,
-            "a kép elérési útjából nem állítható elő az ini-szakasz",
-        ));
-    };
-    let ini = mappa.join(".picasa.ini");
-    // csak a mappa számít: írható mappában a csak olvasható kép szerkesztése is menthető (#931)
-    mentesi_ellenorzes::mappa_ellenorzese(mappa)?;
-    // A Szöveg Alkalmaz csak a text és textactive kulcshoz nyúl.
-    match szoveg {
-        Some(f) => f(&ini, &szakasz),
-        None => {
-            mentesi_ellenorzes::lanc_ellenorzese(&ini, &szakasz, &munka.lanc)?;
-            crate::szerkeszto::filters_mentese(&ini, &szakasz, &munka.lanc, munka.crop.as_deref())
-        }
-    }
-    .map_err(MentesHiba::irasi)
 }
 
 #[cfg(test)]

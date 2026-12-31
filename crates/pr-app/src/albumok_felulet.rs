@@ -25,7 +25,10 @@ use crate::{AlbumElem, AppWindow};
 /// A bal oldalsáv Albumok szakaszának felületi állapota.
 pub(crate) struct AlbumokKezelo {
     pub(crate) albumlista: AlbumLista,
+    /// Az összes album: a menük és a névkeresés ebből dolgozik.
     pub(crate) lista: Rc<VecModel<AlbumElem>>,
+    /// Keresés közben a bal hasáb szűrt listája; kereséstől függetlenül üres.
+    pub(crate) talalati: Rc<VecModel<AlbumElem>>,
     aktiv_token: Option<String>,
     csukva: bool,
     /// Album-nézet alatt a teljes képtár; könyvtárnézetben üres.
@@ -46,6 +49,7 @@ impl AlbumokKezelo {
         Self {
             albumlista: albumlista::osszeallit(&[], 0),
             lista,
+            talalati: Rc::default(),
             aktiv_token: None,
             csukva: false,
             felretett: FelretettKonyvtar::default(),
@@ -55,10 +59,22 @@ impl AlbumokKezelo {
     }
 
     pub(crate) fn szinkronizal(&self, app: &AppWindow) {
-        self.lista_frissit(self.slint_elemek());
-        app.set_aktiv_album(SharedString::from(
-            self.aktiv_token.as_deref().unwrap_or(""),
-        ));
+        let kereso = app.global::<crate::felulet_generalt::KeresoAllapot>();
+        let elemek = self.slint_elemek();
+        // a PicasaPy csak a bal hasábot szűri, a menük a teljes listát kapják (#1115)
+        let talalati = if kereso.get_szoveges_kereses() {
+            keresesi_elemek(&elemek, kereso.get_szoveg().as_str())
+        } else {
+            Vec::new()
+        };
+        lista_frissit(&self.lista, elemek);
+        lista_frissit(&self.talalati, talalati);
+        let aktiv = SharedString::from(self.aktiv_token.as_deref().unwrap_or(""));
+        if app.get_aktiv_album() != aktiv {
+            app.set_aktiv_album(aktiv);
+            // a főmenü címe és a leírás tétele az albumé vagy a mappáé (#1038)
+            crate::menusor_felulet::frissits(app);
+        }
         app.set_albumok_csukva(self.csukva);
         app.global::<KeptalcaAllapot>().set_van_sajat_album(
             self.albumlista
@@ -83,22 +99,6 @@ impl AlbumokKezelo {
                 Some(slint_album_elem(sor, db))
             })
             .collect()
-    }
-
-    fn lista_frissit(&self, elemek: Vec<AlbumElem>) {
-        if elemek.len() != self.lista.row_count() {
-            self.lista.set_vec(elemek);
-            return;
-        }
-        for (index, elem) in elemek.into_iter().enumerate() {
-            let egyezik = self
-                .lista
-                .row_data(index)
-                .is_some_and(|regi| ugyanaz_az_album(&regi, &elem));
-            if !egyezik {
-                self.lista.set_row_data(index, elem);
-            }
-        }
     }
 
     pub(crate) fn alkalmaz(&mut self, app: &AppWindow, lista: AlbumLista) {
@@ -236,12 +236,50 @@ fn slint_album_elem(sor: &AlbumSor, db: usize) -> AlbumElem {
     }
 }
 
+/// Csak a megváltozott sorokat írja át.
+fn lista_frissit(lista: &VecModel<AlbumElem>, elemek: Vec<AlbumElem>) {
+    if elemek.len() != lista.row_count() {
+        lista.set_vec(elemek);
+        return;
+    }
+    for (index, elem) in elemek.into_iter().enumerate() {
+        let egyezik = lista
+            .row_data(index)
+            .is_some_and(|regi| ugyanaz_az_album(&regi, &elem));
+        if !egyezik {
+            lista.set_row_data(index, elem);
+        }
+    }
+}
+
+/// Keresés közben a hasábban csak a keresőszóra illő nevű saját albumok maradnak.
+fn keresesi_elemek(elemek: &[AlbumElem], keresoszoveg: &str) -> Vec<AlbumElem> {
+    elemek
+        .iter()
+        .filter(|elem| !elem.kulonleges && keresesi_nev_egyezik(elem.nev.as_str(), keresoszoveg))
+        .cloned()
+        .collect()
+}
+
 fn ugyanaz_az_album(a: &AlbumElem, b: &AlbumElem) -> bool {
     a.token == b.token
         && a.nev == b.nev
         && a.db == b.db
         && a.kulonleges == b.kulonleges
         && a.mutat_darab == b.mutat_darab
+}
+
+/// PicasaPy `FolderPane._matchesSearchName`: minden szóközzel elválasztott kisbetűs
+/// keresőszónak szerepelnie kell az album megjelenített nevében.
+fn keresesi_nev_egyezik(nev: &str, keresoszoveg: &str) -> bool {
+    let tisztitott = keresoszoveg.trim().to_lowercase();
+    if tisztitott.is_empty() {
+        return false;
+    }
+    let nev_kis = nev.to_lowercase();
+    tisztitott
+        .split_whitespace()
+        .all(|szo| nev_kis.contains(szo))
 }
 
 /// Beköti az Albumok szakasz fejlécének és sorainak visszahívásait.
