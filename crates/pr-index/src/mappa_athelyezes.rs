@@ -156,6 +156,8 @@ impl Index {
         kulcstabla_atirasa(&tx, "kepek_szin_tokenek", "ut", regi, uj)?;
         // az albumtagság útvonala is kövesse a képet, különben az album keresése elvész
         kulcstabla_atirasa(&tx, "kep_albumok", "ut", regi, uj)?;
+        kulcstabla_atirasa(&tx, "mappa_fejlecek", "ut", regi, uj)?;
+        kulcstabla_atirasa(&tx, "kep_albumsorrend", "ut", regi, uj)?;
         ures_albumok_atirasa(&tx, regi, uj)?;
         tx.commit().map_err(lekerdezesi_hiba)?;
         Ok(kepek)

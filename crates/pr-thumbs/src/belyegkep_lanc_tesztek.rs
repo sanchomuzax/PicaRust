@@ -189,3 +189,21 @@ fn a_jpeg_belyegkepe_a_picasa_magjan_keszul() -> Result<(), String> {
     assert_eq!(nagy.dimensions(), (256, 192));
     Ok(())
 }
+
+#[test]
+fn a_szerkesztett_belyegkep_kerete_aranyos() -> Result<(), String> {
+    // A keret a teljes felbontás arányában kerül a kicsinyített
+    // bázis képére, nem nyers képpontban, így a bélyegkép sávja a mentett
+    // képével egyezik.
+    let proba = Proba::uj("keret-arany")?;
+    let ut = proba.0.join("nagy.png");
+    mintakep(400, 300).save(&ut).map_err(|h| h.to_string())?;
+    let arany = bazis_arany(&ut, &RgbImage::new(200, 150));
+    assert!((arany - 0.5).abs() < 1e-9, "arany: {arany}");
+    // A 20 és 5 képpontos keret fele aránnyal 10 és 2,5 képpont a bázisban.
+    assert!((20.0 * arany - 10.0).abs() < 1e-9);
+    assert!((5.0 * arany - 2.5).abs() < 1e-9);
+    // A bázisnál kisebb képen nincs nagyítás, az arány legfeljebb 1.
+    assert!((bazis_arany(&ut, &RgbImage::new(800, 600)) - 1.0).abs() < 1e-9);
+    Ok(())
+}

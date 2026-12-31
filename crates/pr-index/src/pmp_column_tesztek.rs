@@ -110,3 +110,55 @@ fn a_serult_header_es_csonka_adat_hiba() -> Result<(), String> {
     assert!(crate::pmp_column::read_pmp_column(&fajl.0, None).is_err());
     Ok(())
 }
+
+/// A PicasaPy `test_pmp_oszlop_tipus_2521.py` esetei: a mért oszloptípus
+/// eltérése hiba, a `star` és az ismeretlen oszlop elvárás nélkül megy át.
+#[test]
+fn a_rossz_tipusu_lat_oszlop_hibat_ad_2521() -> Result<(), String> {
+    let fajl = fajlnev()?;
+    let mut adat = fejlec(0x01, 1);
+    adat.extend_from_slice(&7_u32.to_le_bytes());
+    fs::write(&fajl.0, adat).map_err(|hiba| hiba.to_string())?;
+
+    let hiba = crate::pmp_column::read_pmp_column(&fajl.0, Some("lat"))
+        .err()
+        .ok_or_else(|| "a rossz típusú lat oszlop nem adott hibát".to_string())?
+        .to_string();
+    assert!(hiba.contains("lat"), "{hiba}");
+    assert!(hiba.contains("0x02"), "{hiba}");
+    assert!(hiba.contains("0x01"), "{hiba}");
+
+    // Név nélkül a régi út megy: az érték némán beolvasódik.
+    let regi =
+        crate::pmp_column::read_pmp_column(&fajl.0, None).map_err(|hiba| hiba.to_string())?;
+    assert_eq!(regi.values, [crate::pmp_column::PmpValue::U32(7)]);
+    Ok(())
+}
+
+#[test]
+fn a_helyes_tipus_a_star_es_az_ismeretlen_oszlop_atmegy_2521() -> Result<(), String> {
+    let fajl = fajlnev()?;
+    let mut adat = fejlec(0x02, 1);
+    adat.extend_from_slice(&1.5_f64.to_le_bytes());
+    fs::write(&fajl.0, adat).map_err(|hiba| hiba.to_string())?;
+    let lat = crate::pmp_column::read_pmp_column(&fajl.0, Some("lat"))
+        .map_err(|hiba| hiba.to_string())?;
+    assert_eq!(lat.values, [crate::pmp_column::PmpValue::Double(1.5)]);
+
+    // A star örökölt oszlop, típus-elvárás nélkül, bármilyen típussal átmegy.
+    let mut adat = fejlec(0x03, 1);
+    adat.push(1);
+    fs::write(&fajl.0, adat).map_err(|hiba| hiba.to_string())?;
+    let star = crate::pmp_column::read_pmp_column(&fajl.0, Some("star"))
+        .map_err(|hiba| hiba.to_string())?;
+    assert_eq!(star.values, [crate::pmp_column::PmpValue::I8(1)]);
+
+    // A táblán kívüli névre nincs elvárás.
+    let mut adat = fejlec(0x01, 1);
+    adat.extend_from_slice(&3_u32.to_le_bytes());
+    fs::write(&fajl.0, adat).map_err(|hiba| hiba.to_string())?;
+    let ismeretlen = crate::pmp_column::read_pmp_column(&fajl.0, Some("nincs_ilyen"))
+        .map_err(|hiba| hiba.to_string())?;
+    assert_eq!(ismeretlen.values, [crate::pmp_column::PmpValue::U32(3)]);
+    Ok(())
+}

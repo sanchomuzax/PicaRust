@@ -1,5 +1,6 @@
-//! A mappa törlése, eltávolítása, elrejtése és bélyegképfrissítése (#942): a menüpontok, a két
-//! kérdés szövege, a tételek engedélyezése, az eltávolítás mentése és a háttérszálak üzenetei.
+//! A mappa törlése, eltávolítása, elrejtése, bélyegképfrissítése és névcímke-keresése (#942, #986):
+//! a menüpontok, a két kérdés szövege, a tételek engedélyezése, az eltávolítás mentése és az
+//! események.
 
 use std::fs;
 use std::io;
@@ -25,6 +26,7 @@ pub(crate) enum MappaMuvelet {
     Elrejtes,
     Megjelenites,
     Frissites,
+    Nevcimkek,
 }
 
 /// Melyik mappára: amelyiknek a helyi menüje nyitva van, vagy a megnyitottra.
@@ -62,7 +64,8 @@ impl MenuAllapot {
                         MappaMuvelet::Megjelenites => self.rejtett,
                         MappaMuvelet::Eltavolitas
                         | MappaMuvelet::Elrejtes
-                        | MappaMuvelet::Frissites => true,
+                        | MappaMuvelet::Frissites
+                        | MappaMuvelet::Nevcimkek => true,
                     }
             }
         }
@@ -72,11 +75,12 @@ impl MenuAllapot {
 /// A menüpont művelete; a saját mappamenün kívüli tételnek nincs.
 pub(crate) fn menu_muvelet(azonosito: &str) -> Option<(MappaMuvelet, MappaCel)> {
     use MappaCel::{HelyiMenu, Megnyitott};
-    use MappaMuvelet::{Elrejtes, Eltavolitas, Frissites, Megjelenites, Torles};
+    use MappaMuvelet::{Elrejtes, Eltavolitas, Frissites, Megjelenites, Nevcimkek, Torles};
     Some(match azonosito {
         "folderMenuDeleteFolder" => (Torles, HelyiMenu),
         "folderMenuRemoveFromPicasa" | "hierMenuRemoveFromPicasa" => (Eltavolitas, HelyiMenu),
         "folderMenuRefreshThumbnails" => (Frissites, HelyiMenu),
+        "folderMenuAddNameTags" => (Nevcimkek, HelyiMenu),
         "menuFolderDelete" => (Torles, Megnyitott),
         "menuFolderRemoveFromPicasa" => (Eltavolitas, Megnyitott),
         "menuFolderHide" => (Elrejtes, Megnyitott),
@@ -146,6 +150,8 @@ pub(crate) enum MappaEsemeny {
     /// Az eltávolítás mentése véget ért.
     Eltavolitva(PathBuf, Result<Mentett, String>),
     BelyegFrissites(PathBuf),
+    /// A névcímke-keresés az adott mappa képeire.
+    Nevcimkek(PathBuf),
     /// A Mappa főmenü frissítési kérése; a teljes képtárat olvassa újra (#942).
     TeljesFrissites,
     /// Az aktív mappa bélyegképei törlődtek a teljes képtár frissítése előtt.
@@ -154,6 +160,13 @@ pub(crate) enum MappaEsemeny {
     BelyegekTorolve(PathBuf),
     /// A mappa és az almappái friss tartalma a lemezről.
     Ujraolvasva(PathBuf, Valtozasok, Vec<Mappa>),
+    /// A képernyőfelvétel egyszeri beolvasása és a célmappa leírása együtt érkezett.
+    KepernyofelvetelUjraolvasva(
+        PathBuf,
+        Valtozasok,
+        Vec<Mappa>,
+        Box<crate::munkasok::Eredmeny>,
+    ),
     /// A mappa friss rácsa után következik a teljes képtár bejárása.
     UjraolvasvaTeljes(PathBuf, Valtozasok, Vec<Mappa>),
     /// Részleges törlés után a mappa teljes részfájának újraolvasása.
@@ -223,8 +236,8 @@ fn figyelt_lista_olvashato(gyorstar: &Path) -> Result<(), String> {
 }
 
 /// A mappát kiveszi a programból: a lemezen a képek érintetlenek. A figyelt mappák közül
-/// kikerül, a bejárási listán kizárt lesz, és sírkövet kap, így a külön figyelt almappája sem
-/// tér vissza a következő frissítéskor (PicasaPy `removeFolder`, #1083). Háttérszálon hívandó.
+/// a külön figyelt almappáival együtt kikerül, a bejárási listán kizárt lesz, és sírkövet kap,
+/// így a részfája nem tér vissza a következő frissítéskor (#1083). Háttérszálon hívandó.
 pub(crate) fn eltavolitas_mentese(
     gyorstar: &Path,
     gyoker: &Path,
@@ -236,6 +249,7 @@ pub(crate) fn eltavolitas_mentese(
     let _zar = ELTAVOLITAS_ZAR
         .lock()
         .unwrap_or_else(PoisonError::into_inner);
+    let _scanlista_zar = crate::beallitas_tar::scanlista_iras_zar();
     let cel = feloldott_utvonal(mappa);
     let cel_szoveg = cel
         .to_str()
@@ -249,11 +263,7 @@ pub(crate) fn eltavolitas_mentese(
 
     figyelt_lista_olvashato(gyorstar)?;
     let regi = figyelt_gyokerek_beolvas(gyorstar, gyoker);
-    let figyelt: Vec<String> = regi
-        .iter()
-        .filter(|ut| feloldott_utvonal(Path::new(ut)) != cel)
-        .cloned()
-        .collect();
+    let figyelt: Vec<String> = regi.iter().filter(|ut| !alatta(ut)).cloned().collect();
 
     let regi_sirkovek = sirko_felvetele(gyorstar, cel_szoveg)?;
     let uj_figyelt = (figyelt != regi).then_some(figyelt.as_slice());

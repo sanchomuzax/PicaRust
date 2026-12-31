@@ -1,5 +1,6 @@
 //! Az ajánlatablak (PicasaImportDialog) felületi próbái, valódi egéreseményekkel.
 
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
@@ -9,6 +10,7 @@ use slint::{LogicalPosition, Model, PhysicalSize};
 
 use super::fajlmuveletek::{ELUTASITAS_MAR_FIGYELT, ELUTASITAS_NEM_MAPPA};
 use super::*;
+use crate::fajlmuveletek::{file_url_szoveg, UtSzabaly};
 use crate::picasa_atvetel_felulet::segedek::{
     kattint, picasa_ajanlat_gomb_kattint, pumpal, varj_feltetel, TesztPicasa,
 };
@@ -381,6 +383,40 @@ fn a_szimbolikus_link_a_figyelt_gyokerre_mar_figyeltnek_szamit() -> Result<(), S
     Ok(())
 }
 
+/// Ugyanaz a mappa záró perjellel és `file:` alakban is már figyelt, az alatta lévő
+/// mappa viszont külön gyökérként is bekerülhet: az nem ismétlés.
+#[test]
+fn a_zaro_perjel_es_a_fajl_alak_nem_ismetli_a_figyelt_gyokeret() -> Result<(), String> {
+    let minta = TesztPicasa::uj(true)?;
+    let (_, mar_figyelt, alatta, _) = minta.atveteli_mappak()?;
+    let szabaly = if cfg!(windows) {
+        UtSzabaly::Windows
+    } else {
+        UtSzabaly::Posix
+    };
+
+    let eredmeny = figyelt_mappak_mentese(
+        &minta.gyoker.join("keptar"),
+        &minta.gyorstar,
+        &[
+            format!("{mar_figyelt}/"),
+            file_url_szoveg(Path::new(&mar_figyelt), szabaly),
+            alatta.clone(),
+        ],
+    )?;
+
+    assert_eq!(eredmeny.felvett, vec![alatta.clone()]);
+    assert_eq!(
+        eredmeny.elutasitott,
+        vec![
+            (mar_figyelt.clone(), ELUTASITAS_MAR_FIGYELT),
+            (mar_figyelt.clone(), ELUTASITAS_MAR_FIGYELT),
+        ]
+    );
+    assert_eq!(mentett_mappak(&minta.gyorstar)?, vec![mar_figyelt, alatta]);
+    Ok(())
+}
+
 #[test]
 fn a_hibas_utf8_watched_folders_keresesi_hibakent_latszik_az_ajanlatban() -> Result<(), String> {
     let minta = TesztPicasa::uj(true)?;
@@ -573,12 +609,20 @@ fn a_valtozas_nelkuli_mentes_nem_olvastatja_ujra_a_keptarat() -> Result<(), Stri
             ("/mar".to_string(), ELUTASITAS_MAR_FIGYELT),
             ("/nincs".to_string(), ELUTASITAS_NEM_MAPPA),
         ],
+        lathatova_valt: false,
     }));
     kuld(Err("nem írható".to_string()));
     let valtozas_nelkul = ujratoltesek.get();
     kuld(Ok(MentesEredmeny {
         felvett: vec!["/uj".to_string()],
         elutasitott: Vec::new(),
+        lathatova_valt: false,
+    }));
+    let felvetel_utan = ujratoltesek.get();
+    kuld(Ok(MentesEredmeny {
+        felvett: Vec::new(),
+        elutasitott: vec![("/mar".to_string(), ELUTASITAS_MAR_FIGYELT)],
+        lathatova_valt: true,
     }));
 
     assert_eq!(
@@ -586,9 +630,13 @@ fn a_valtozas_nelkuli_mentes_nem_olvastatja_ujra_a_keptarat() -> Result<(), Stri
         "változás nélkül is újraolvastatta a képtárat"
     );
     assert_eq!(
-        ujratoltesek.get(),
-        1,
+        felvetel_utan, 1,
         "a tényleges felvétel nem kért újratöltést"
+    );
+    assert_eq!(
+        ujratoltesek.get(),
+        2,
+        "a rejtésből visszakapott mappa nem kért újratöltést"
     );
     Ok(())
 }

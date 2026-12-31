@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use pr_index::mappa_rendezes::{rendezett_mappa_sorok, MappaRendezesiSor};
 
-use super::{Kezelo, UtemezettMappa};
+use super::{Kezelo, UtemezettMappa, MAX_KEPENKENTI_UTEM};
 use crate::elrendezes::{self, SorTipus};
 use crate::mappalista_nezet::TaroltErtek;
 use crate::munkasok::Mappa;
@@ -158,13 +158,21 @@ impl Kezelo {
     }
 
     /// A futás közben felvett mappák a rendezés szerinti helyükre kerülnek. Betöltés közben a
-    /// sor végére állnak, hogy a félig betöltött mappa ne váljon ketté.
-    pub(super) fn mappakat_racsba_vesz(&mut self, app: &AppWindow, mappak: Vec<Mappa>) {
+    /// sor végére állnak, hogy a félig betöltött mappa ne váljon ketté. A gyorsnézőből felvett
+    /// nagy mappa darabolva töltődik (#1112): a betöltés sorába kerül, ütemenként legfeljebb
+    /// egy adag kép érkezik, a rendezés a sor kiürülése után áll helyre.
+    pub(super) fn mappakat_racsba_vesz(
+        &mut self,
+        app: &AppWindow,
+        mappak: Vec<Mappa>,
+        darabolva: bool,
+    ) {
         if mappak.is_empty() {
             return;
         }
+        let kep_db: usize = mappak.iter().map(|mappa| mappa.fotok.len()).sum();
         let utemezett = mappak.into_iter().map(UtemezettMappa::uj);
-        if self.mappa_sor.is_empty() {
+        if self.mappa_sor.is_empty() && !(darabolva && kep_db > MAX_KEPENKENTI_UTEM) {
             self.felvesz(app, utemezett.collect());
             self.racs_rendezese(app);
         } else {
@@ -192,9 +200,10 @@ impl Kezelo {
     /// program által mutatott aktív mappát követjük, különben a nézet a tetején marad.
     fn felso_mappa(&self, app: &AppWindow) -> Option<(PathBuf, f32)> {
         let allapot = self.allapot.borrow();
-        let magassag = allapot.sor_magassag();
+        let (magassag, fejlec) = (allapot.sor_magassag(), allapot.fejlec_magassag());
         let gorgetes = app.get_gorgetes();
-        let elso = elrendezes::elso_lathato_sor(gorgetes, &allapot.sorok, magassag);
+        let elso =
+            elrendezes::elso_lathato_sor_fejleccel(gorgetes, &allapot.sorok, magassag, fejlec);
         let mappa = allapot
             .sorok
             .get(..=elso)?
@@ -210,22 +219,28 @@ impl Kezelo {
             return None;
         }
         let sor = elrendezes::mappa_sora(&allapot.sorok, mappa)?;
-        let eltolas = gorgetes + elrendezes::sor_teteje(&allapot.sorok, sor, magassag);
+        let eltolas =
+            gorgetes + elrendezes::sor_teteje_fejleccel(&allapot.sorok, sor, magassag, fejlec);
         Some((ut, eltolas))
     }
 
     /// A megjegyzett mappát az átrendezett rácsban ugyanoda görgeti.
     fn felso_mappa_vissza(&self, app: &AppWindow, ut: &Path, eltolas: f32) {
         let allapot = self.allapot.borrow();
-        let magassag = allapot.sor_magassag();
+        let (magassag, fejlec) = (allapot.sor_magassag(), allapot.fejlec_magassag());
         let sor = ut
             .to_str()
             .and_then(|ut| allapot.mappa_index_ut(ut))
             .and_then(|mappa| elrendezes::mappa_sora(&allapot.sorok, mappa));
         if let Some(sor) = sor {
-            let lista_vege = elrendezes::sor_teteje(&allapot.sorok, allapot.sorok.len(), magassag)
-                - app.get_racs_magassag();
-            let gorgetes = eltolas - elrendezes::sor_teteje(&allapot.sorok, sor, magassag);
+            let lista_vege = elrendezes::sor_teteje_fejleccel(
+                &allapot.sorok,
+                allapot.sorok.len(),
+                magassag,
+                fejlec,
+            ) - app.get_racs_magassag();
+            let gorgetes =
+                eltolas - elrendezes::sor_teteje_fejleccel(&allapot.sorok, sor, magassag, fejlec);
             app.set_gorgetes(gorgetes.max(-lista_vege.max(0.0)).min(0.0));
         }
     }

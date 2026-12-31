@@ -504,3 +504,7 @@ mod tesztek;
 #[cfg(test)]
 #[path = "athelyezes_mappa_zarolas_tesztek.rs"]
 mod zarolas_tesztek;
+
+#[cfg(test)]
+#[path = "athelyezes_mappa_vedett_tesztek.rs"]
+mod vedett_tesztek;

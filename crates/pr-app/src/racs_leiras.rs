@@ -7,6 +7,11 @@ use super::Allapot;
 use crate::elrendezes::SorTipus;
 
 impl Allapot {
+    /// A mappák ismert leírásai.
+    pub(crate) fn leirasok(&self) -> &HashMap<PathBuf, String> {
+        &self.leirasok
+    }
+
     /// Új fejlécleírások; visszaadja azokat a fejlécsorokat, amelyek leírása változott.
     pub(crate) fn leirasok_beallit(&mut self, leirasok: HashMap<PathBuf, String>) -> Vec<usize> {
         let valtozott = self
