@@ -2,7 +2,7 @@
 use slint::{ComponentHandle, ModelRc, VecModel};
 use std::rc::Rc;
 
-use crate::felulet::csoportos_szerkesztes_felulet::{self, jelek, CsoportosParancs};
+use crate::felulet::csoportos_szerkesztes_felulet::{self, jelek, sor_kapu, CsoportosParancs};
 use crate::felulet::importalas_felulet::kilepest_visszatart;
 use crate::felulet_generalt::{BeallitasokAllapot, DuplikatumAllapot, ImportalasAllapot};
 use crate::felulet_generalt::{KeresoAllapot, RejtettJelszoAllapot};
@@ -428,8 +428,11 @@ fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
         Parancs::Csoportos(CsoportosParancs::Visszavonas) => {
             csoportos_szerkesztes_felulet::van_visszavonas()
         }
-        Parancs::Csoportos(_) => {
-            !allapot.diavetites_fut
+        Parancs::Csoportos(parancs) => {
+            // az Összes visszavonása engedélyét háttérben futó próba méri (#1000)
+            (!matches!(parancs, CsoportosParancs::Effekt(e) if sor_kapu::osszes_e(e))
+                || sor_kapu::osszes_engedelyezett())
+                && !allapot.diavetites_fut
                 && !allapot.param_panel_nyitva
                 && if allapot.nezo_nyitva {
                     allapot.nezo_van_celkep
