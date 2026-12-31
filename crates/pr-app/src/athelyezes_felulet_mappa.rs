@@ -385,8 +385,7 @@ impl AthelyezesKezelo {
             let mut utak: Vec<&mut PathBuf> = match esemeny {
                 E::MappaAthelyezesKerelem(ut)
                 | E::MappaTulajdonsagKerelem(ut)
-                | E::HatterkepKerelemUt(ut)
-                | E::NezoEffektKerelem(_, ut) => vec![ut],
+                | E::HatterkepKerelemUt(ut) => vec![ut],
                 E::AthelyezesKerelemUtak(utak, cel) => {
                     utak.iter_mut().chain(std::iter::once(cel)).collect()
                 }
@@ -433,10 +432,6 @@ impl Kezelo {
         use FeluletiEsemeny as E;
         let mozog = matches!(self.athelyezes.szakasz, Szakasz::MappaAthelyezes);
         if !mozog && self.athelyezes.varakozo.is_empty() && !self.athelyezes.varakozo_iras_fut {
-            if let E::NezoEffektKerelem(effekt, ut) = esemeny {
-                self.varakozo_indit(app, E::NezoEffektKerelem(effekt, ut.clone()));
-                return true;
-            }
             return false;
         }
         let rogzites = |kezelo: &Self| -> Vec<PathBuf> {
@@ -488,7 +483,6 @@ impl Kezelo {
             E::CsoportosKerelem(parancs, utak, hibasav) => {
                 Some(E::CsoportosKerelem(*parancs, utak.clone(), *hibasav))
             }
-            E::NezoEffektKerelem(effekt, ut) => Some(E::NezoEffektKerelem(effekt, ut.clone())),
             E::HatterkepKerelem => Some(E::HatterkepKerelemUt(
                 self.hatterkep_rogzites(app).unwrap_or_default(),
             )),
@@ -583,10 +577,6 @@ impl Kezelo {
             }
             E::CsoportosKerelem(parancs, utak, hibasav) => {
                 csoportos::csoportos_beadas(*parancs, utak.clone(), *hibasav, utana)
-            }
-            E::NezoEffektKerelem(effekt, ut) => {
-                let parancs = csoportos::CsoportosParancs::Effekt(effekt);
-                csoportos::csoportos_beadas(parancs, vec![ut.clone()], true, utana)
             }
             _ => return None,
         };

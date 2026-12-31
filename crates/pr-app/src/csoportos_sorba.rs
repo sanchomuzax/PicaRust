@@ -82,18 +82,24 @@ impl Sor {
     ) -> Beadas {
         let mut korabbi = Vec::new();
         if parancs == Visszavonas {
+            if sor_kapu::fuggo_effekt() {
+                return Beadas::Nincs;
+            }
             korabbi = sor_kapu::visszavonas_atvesz();
             if korabbi.is_empty() {
                 return Beadas::Nincs;
             }
         }
-        // az új effekt felülírja az előző visszavonási lépést: a menüpont a köteg végéig szürke,
-        // különben a régi lépés az új effektet is elvinné
-        if matches!(parancs, Effekt(_)) && utak.iter().any(|ut| !video_e(ut)) {
-            sor_kapu::visszavonas_beallit(None);
+        // a függő effekt alatt a visszavonás szürke, de az előző lépés csak sikeres íráskor cserélődik
+        let effekt = matches!(parancs, Effekt(_)) && utak.iter().any(|ut| !video_e(ut));
+        if effekt {
+            sor_kapu::fuggo_effekt_novelese();
         }
         let az = self.bead(parancs, utak, korabbi, utana);
         let Some((az, panel, megszakitva, indult, vege)) = az else {
+            if effekt {
+                sor_kapu::fuggo_effekt_csokkentese(1);
+            }
             if sorbol {
                 let _ = self.felulet_ki.send(FeluletiEsemeny::SorbanAlltIrasKesz);
             }
@@ -194,14 +200,6 @@ impl Sor {
 
     pub(super) fn elso(&self) -> Option<u64> {
         self.fuggok.borrow().front().map(|fuggo| fuggo.az)
-    }
-
-    /// Vár-e még le nem állított effekt: az ő lépése váltja majd a visszavonást.
-    pub(super) fn effektet_var(&self) -> bool {
-        self.fuggok
-            .borrow()
-            .iter()
-            .any(|fuggo| fuggo.panel.is_some() && !fuggo.megszakitva.load(Ordering::Relaxed))
     }
 
     pub(super) fn kivesz(&self, az: u64) -> Option<Fuggo> {

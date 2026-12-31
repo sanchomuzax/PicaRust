@@ -434,6 +434,7 @@ impl SzerkesztoMunkas {
     }
 
     /// A lánc felülírja a kép mentett láncát.
+    #[cfg(test)]
     pub(crate) fn mentes(
         &self,
         id: usize,

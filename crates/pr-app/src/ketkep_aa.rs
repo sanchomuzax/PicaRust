@@ -252,7 +252,7 @@ pub(super) fn megtart(
     let e = k.eszkozok(app);
     let kijelolt = aktiv_lanc(e, &menet);
     let ut = menet.mai_ut(&e.allapot.borrow());
-    let sorszam = felet_kiir(e, &ut, &menet.masik)?;
+    let sorszam = felet_kiir(e, &ut, &menet.masik, &menet.kiindulas.lanc)?;
     ALLAS.with(|allas| {
         let mut allas = allas.borrow_mut();
         if let Some(menet) = allas.aa.as_mut() {
@@ -338,15 +338,15 @@ fn felet_beir(e: Eszkozok, menet: &Menet, fel: Fel) -> Option<bool> {
     }
     let ut = menet.mai_ut(&e.allapot.borrow());
     if betoltve(e, &ut) {
-        return lancot_beir(e, &menet.masik).then_some(false);
+        return lancot_beir(e, &menet.masik, &menet.kiindulas.lanc).then_some(false);
     }
-    felet_kiir(e, &ut, &menet.masik)?;
+    felet_kiir(e, &ut, &menet.masik, &menet.kiindulas.lanc)?;
     Some(nezett_ut(&e.allapot.borrow()) == Some(ut))
 }
 
 /// A láncot a szerkesztő megkerülésével menti a megadott kép szakaszába; a mentés sorszámát
 /// adja, ha elindult.
-fn felet_kiir(e: Eszkozok, ut: &Path, uj: &Lanc) -> Option<u64> {
+fn felet_kiir(e: Eszkozok, ut: &Path, uj: &Lanc, alap: &str) -> Option<u64> {
     let Some(munkas) = e.munkas else {
         mentesi_hiba(e.app, ut);
         return None;
@@ -366,7 +366,14 @@ fn felet_kiir(e: Eszkozok, ut: &Path, uj: &Lanc) -> Option<u64> {
         uj.lanc.clone(),
         uj.crop.clone(),
     );
-    if !munkas.mentes(id, &foto, sorszam, uj.lanc.clone(), uj.crop.clone()) {
+    if !munkas.mentes_alappal(
+        id,
+        &foto,
+        sorszam,
+        uj.lanc.clone(),
+        uj.crop.clone(),
+        alap.to_owned(),
+    ) {
         mentesi_hiba(e.app, ut);
         return None;
     }
@@ -408,15 +415,15 @@ pub(super) fn csere(e: Eszkozok) {
         let menet = allas.aa.as_mut()?;
         let uj = std::mem::replace(&mut menet.masik, eddigi.clone());
         menet.aktiv = uj.clone();
-        (uj != eddigi).then_some(uj)
+        (uj != eddigi).then_some((uj, menet.kiindulas.lanc.clone()))
     });
-    if let Some(uj) = uj {
-        lancot_beir(e, &uj);
+    if let Some((uj, alap)) = uj {
+        lancot_beir(e, &uj, &alap);
     }
 }
 
 /// A kijelölt kép láncát cseréli: ment, újratölti a szerkesztőt és újrarajzol.
-fn lancot_beir(e: Eszkozok, uj: &Lanc) -> bool {
+fn lancot_beir(e: Eszkozok, uj: &Lanc, alap: &str) -> bool {
     let Some(munkas) = e.munkas else {
         if let Some(ut) = nezett_ut(&e.allapot.borrow()) {
             mentesi_hiba(e.app, &ut);
@@ -431,7 +438,14 @@ fn lancot_beir(e: Eszkozok, uj: &Lanc) -> bool {
         uj.lanc.clone(),
         uj.crop.clone(),
     );
-    if !munkas.mentes(id, &foto, sorszam, uj.lanc.clone(), uj.crop.clone()) {
+    if !munkas.mentes_alappal(
+        id,
+        &foto,
+        sorszam,
+        uj.lanc.clone(),
+        uj.crop.clone(),
+        alap.to_owned(),
+    ) {
         mentesi_hiba(e.app, &foto.ut);
         return false;
     }
