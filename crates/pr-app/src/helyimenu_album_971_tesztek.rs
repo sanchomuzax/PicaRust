@@ -124,6 +124,28 @@ fn menubol(proba: &mut Proba, token: &str, utvonal: &[&str]) -> Result<(), Strin
     Ok(())
 }
 
+/// Mint a `menubol`, de az utolsó tételre Shift lenyomása mellett kattint.
+fn menubol_shift(proba: &mut Proba, token: &str, utvonal: &[&str]) -> Result<(), String> {
+    proba.jobb_kattint(albumsor_kozepe(proba, token)?);
+    let (utolso, eleje) = utvonal.split_last().ok_or("üres menüút")?;
+    for felirat in eleje {
+        let tetel = proba.sor(felirat)?;
+        proba.kattint(tetel, PointerEventButton::Left);
+    }
+    let tetel = proba.sor(utolso)?;
+    let shift: SharedString = Key::Shift.into();
+    proba.app.window().dispatch_event(WindowEvent::KeyPressed {
+        text: shift.clone(),
+    });
+    proba.kattint(tetel, PointerEventButton::Left);
+    proba
+        .app
+        .window()
+        .dispatch_event(WindowEvent::KeyReleased { text: shift });
+    proba.feldolgoz();
+    Ok(())
+}
+
 /// A sorrendtartó író bevárása és a válaszának feldolgozása.
 fn irasra_var(proba: &mut Proba) {
     proba.kezelo.athelyezes.irok.bevar();
@@ -241,6 +263,33 @@ fn a_meret_szerinti_rendezes_es_a_forditott_sorrend_az_ini_be_kerul() -> Result<
     irasra_var(&mut v.proba);
     assert_eq!(helyek(&v.egy)?, ("tok:1.0".into(), "tok:2.0".into()));
 
+    menubol(
+        &mut v.proba,
+        "tok",
+        &["Album rendezésének alapja...", "Név"],
+    )?;
+    irasra_var(&mut v.proba);
+    assert_eq!(helyek(&v.egy)?, ("tok:1.0".into(), "tok:2.0".into()));
+
+    // Shift mellett a méret szerinti rendezés csökkenő: a nagyobb kep-0 kerül előre
+    menubol_shift(
+        &mut v.proba,
+        "tok",
+        &["Album rendezésének alapja...", "Méret"],
+    )?;
+    irasra_var(&mut v.proba);
+    assert_eq!(helyek(&v.egy)?, ("tok:1.0".into(), "tok:2.0".into()));
+
+    // a fordított sorrenden a Shift nem változtat, ugyanúgy megfordít
+    menubol_shift(
+        &mut v.proba,
+        "tok",
+        &["Album rendezésének alapja...", "Fordított sorrend"],
+    )?;
+    irasra_var(&mut v.proba);
+    assert_eq!(helyek(&v.egy)?, ("tok:2.0".into(), "tok:1.0".into()));
+
+    // Shift nélkül újra növekvő a rendezés, a lenyomott Shift nem ragad be
     menubol(
         &mut v.proba,
         "tok",
