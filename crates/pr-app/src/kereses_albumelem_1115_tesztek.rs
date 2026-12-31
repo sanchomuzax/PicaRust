@@ -10,9 +10,9 @@ use image::{imageops, RgbImage};
 use slint::platform::{Key, PointerEventButton, WindowEvent};
 use slint::{ComponentHandle, LogicalPosition, Model, PhysicalSize};
 
-use super::{rajz, Proba, MEZO, MIND, VARAKOZAS};
+use super::{rajz, Proba, CSILLAG, MEZO, MIND, VARAKOZAS};
 use crate::elrendezes::{FEJLEC_MAGASSAG, KERESESI_FEJLEC_MAGASSAG};
-use crate::felulet_generalt::KeresoAllapot;
+use crate::felulet_generalt::{EszkozokAllapot, KeresoAllapot};
 
 fn kepernyokep(p: &mut Proba) -> Result<RgbImage, String> {
     p.app.window().dispatch_event(WindowEvent::PointerMoved {
@@ -101,16 +101,16 @@ fn az_albumok_keresesi_talalati_sora_mappavalasztas_es_torles_utani_visszaallas_
     );
 
     // A két kompakt csoportfejléc (`SearchGroupHeader`): a PicasaPy csoportlistája térköz nélküli,
-    // ezért a második fejléc közvetlenül az első mappa képsora alatt áll. A PicasaPy-képen a zöld
-    // találati sáv 26 képponttal lejjebb tolja a rácsot (#1115).
+    // ezért a második fejléc közvetlenül az első mappa képsora alatt áll. A zöld sáv
+    // 26 képponttal lejjebb tolja a rácsot, ahogy a PicasaPy-képen is (#1115).
     let mut hibak = Vec::new();
     for (nev, x, y, szel, mag) in [
-        ("kereses-kompakt-fejlec-elso", 272, 90, 722, 24),
-        ("kereses-kompakt-fejlec-elso-felirat", 273, 94, 64, 16),
-        ("kereses-kompakt-fejlec-masodik", 272, 276, 722, 24),
-        ("kereses-kompakt-fejlec-masodik-felirat", 273, 280, 64, 16),
+        ("kereses-kompakt-fejlec-elso", 272, 116, 722, 24),
+        ("kereses-kompakt-fejlec-elso-felirat", 273, 120, 64, 16),
+        ("kereses-kompakt-fejlec-masodik", 272, 302, 722, 24),
+        ("kereses-kompakt-fejlec-masodik-felirat", 273, 306, 64, 16),
     ] {
-        let vart = imageops::crop_imm(&py, x, y + 26, szel, mag).to_image();
+        let vart = imageops::crop_imm(&py, x, y, szel, mag).to_image();
         let kapott = imageops::crop_imm(&teljes_album_kep, x, y, szel, mag).to_image();
         let e = crate::kepernyokep::kepek_osszevetese(&vart, &kapott, 64)?;
         writeln!(
@@ -129,7 +129,7 @@ fn az_albumok_keresesi_talalati_sora_mappavalasztas_es_torles_utani_visszaallas_
     // A teljes sáv 5%-os küszöbe a 14 képpontos csúszást is átengedné.
     let e = crate::kepernyokep::kepek_osszevetese(
         &imageops::crop_imm(&py, 272, 301, 722, 4).to_image(),
-        &imageops::crop_imm(&teljes_album_kep, 272, 275, 722, 4).to_image(),
+        &imageops::crop_imm(&teljes_album_kep, 272, 301, 722, 4).to_image(),
         8,
     )?;
     assert!(
@@ -152,7 +152,8 @@ fn az_albumok_keresesi_talalati_sora_mappavalasztas_es_torles_utani_visszaallas_
         }
     }
     let idx = mappasor.ok_or("hiányzik a nyaralas mappasor")?;
-    p.app.invoke_mappa_valasztva(idx);
+    // Valódi kattintás a hasáb mappasorra, nem közvetlen hívás (#1115).
+    p.kattint((60.0, p.app.get_mappafejlec_y() + 33.0 + 22.0 * idx as f32));
     p.kezelo.utem(&p.app);
     let aktiv_elotti = p.app.get_aktiv_mappa();
     assert!(aktiv_elotti >= 0);
@@ -167,8 +168,68 @@ fn az_albumok_keresesi_talalati_sora_mappavalasztas_es_torles_utani_visszaallas_
         "a keresőszűrő aktív marad mappaválasztás után"
     );
     assert!(p.app.global::<KeresoAllapot>().get_szoveges_kereses());
-    // A PicasaPy a választott mappa találataira szűkít; ez itt még hiányzik, ezért a
-    // találatok számát ez a próba nem rögzíti (#1115).
+    // A rács a választott mappa találataira szűkül, a találati sor az összes találatot mutatja,
+    // és a zöld sáv a látható darabszámot írja (#1115).
+    p.var(&["Tenger-reggel.png"])?;
+    {
+        let sav = p.app.global::<KeresoAllapot>();
+        assert!(sav.get_sav_lathato(), "a zöld sáv látszódjon");
+        // A sáv teljes szövege: darabszám, mért idő és méret (#1115).
+        let szoveg = sav.get_sav_szoveg().to_string();
+        let ido_resz = szoveg
+            .strip_prefix("1 mappa / 1 kép látható (")
+            .and_then(|maradek| maradek.strip_suffix(" másodperc) 0,0 GB"))
+            .ok_or_else(|| format!("a sáv teljes szövege hibás: {szoveg}"))?;
+        let ido: f64 = ido_resz
+            .replace(',', ".")
+            .parse()
+            .map_err(|h| format!("a sáv ideje nem szám: {ido_resz} ({h})"))?;
+        assert!(ido >= 0.0, "a mért idő nem lehet negatív: {ido}");
+        assert_eq!(
+            sav.get_talalat_db(),
+            2,
+            "a találati sor az összes találatot mutatja"
+        );
+    }
+    // A zöld sáv képe a PicasaPy-méréshez (`kereses_zoldsav_1115_picasapy.py`):
+    // a referenciaképet az integrátor futtatja és teszi be, addig az összevetés
+    // kimarad, a próba többi része fut. A kép után az összevetés
+    // ugyanitt, változatlan küszöbbel érvényesül (#1115).
+    if let Ok(sav_ref) = crate::kepernyokep::picasapy_referencia_fajl(
+        "picasapy-kereses-zoldsav-1115/1000/picasapy-zoldsav-1115.png",
+    ) {
+        let sav_kep = kepernyokep(&mut p)?;
+        let sav_py = image::open(sav_ref).map_err(|h| h.to_string())?.into_rgb8();
+        let e = crate::kepernyokep::kepek_osszevetese(
+            &imageops::crop_imm(&sav_py, 258, 76, 728, 26).to_image(),
+            &imageops::crop_imm(&sav_kep, 258, 76, 728, 26).to_image(),
+            64,
+        )?;
+        writeln!(
+            std::io::stdout().lock(),
+            "FELULETHUSEG: zoldsav terulet=258,76,728x26 kuszob=64 eltero={}/{}",
+            e.eltero_pixel,
+            e.osszes_pixel
+        )
+        .map_err(|h| h.to_string())?;
+        assert!(
+            e.egyezik(0.05),
+            "zöld sáv eltérés: {}/{}",
+            e.eltero_pixel,
+            e.osszes_pixel
+        );
+    }
+    // A sáv visszalépő gombja törli a keresést, a sáv eltűnik.
+    p.kattint((330.0, 89.0));
+    p.kezelo.utem(&p.app);
+    p.var(&MIND)?;
+    assert!(!p.app.global::<KeresoAllapot>().get_sav_lathato());
+    assert_eq!(p.mezo(), "");
+    // A folytatáshoz újra keresünk.
+    p.kattint(MEZO);
+    p.gepel("tenger");
+    p.var(&["tenger-este.png", "Tenger-reggel.png"])?;
+    let aktiv_elotti = p.app.get_aktiv_mappa();
 
     // A találati sor a PicasaPy-ban nem kattintható, és hover-/kijelölő színt sem kap.
     p.app.window().dispatch_event(WindowEvent::PointerMoved {
@@ -265,14 +326,14 @@ fn az_albumok_keresesi_talalati_sora_mappavalasztas_es_torles_utani_visszaallas_
 fn keresesi_talalatoknal_a_racs_alja_sem_marad_ures_1115() -> Result<(), String> {
     const MAPPA_DB: usize = 20;
     const RACS_BAL: usize = 272;
-    const RACS_TETO: usize = 90;
+    const RACS_TETO: usize = 116;
     const SAV: usize = 150;
     let kepek: Vec<String> = (0..MAPPA_DB)
         .map(|i| format!("z{i:02}/zebra.png"))
         .collect();
     let kepek: Vec<&str> = kepek.iter().map(String::as_str).collect();
     let mut p = Proba::uj_tovabbi("kereses-racsalja-1115", &kepek)?;
-    p.ablak.set_size(PhysicalSize::new(1000, 1421));
+    p.ablak.set_size(PhysicalSize::new(1000, 1447));
     rajz(&p.ablak);
     p.kattint(MEZO);
     p.gepel("zebra");
@@ -514,5 +575,146 @@ fn kereses_kozben_az_albumsorra_huzott_kep_a_latott_albumba_kerul_1115() -> Resu
     })?;
     assert_eq!(tagsag().as_deref(), Some("albums=alb-part,alb-tenger"));
     assert_eq!(p.mezo(), "tenger", "a húzás nem törli a keresést");
+    Ok(())
+}
+
+/// Valódi kattintás a bal hasáb megnevezett mappasorra.
+fn mappasorra_kattint(p: &mut Proba, nev: &str) -> Result<(), String> {
+    let lista = p.kezelo.oldalsav_lista();
+    let mut sor = None;
+    for i in 0..lista.row_count() {
+        if let Some(elem) = lista.row_data(i) {
+            if elem.fajta == "folder" && elem.nev == nev {
+                sor = Some(i as i32);
+                break;
+            }
+        }
+    }
+    let idx = sor.ok_or_else(|| format!("hiányzik a {nev} mappasor"))?;
+    p.kattint((60.0, p.app.get_mappafejlec_y() + 33.0 + 22.0 * idx as f32));
+    p.kezelo.utem(&p.app);
+    Ok(())
+}
+
+/// A szűrőgomb ki- és bekapcsolása megtartja a mappára szűkítést, találat nélküli
+/// mappára kattintva pedig üres marad a rács a zöld sávval (#1115).
+#[test]
+fn a_szurogomb_megtartja_a_szukitest_es_ures_mappa_ures_racsot_ad_1115() -> Result<(), String> {
+    let mut p = Proba::uj_tovabbi("kereses-szurogomb-1115", &["ures/ures.png"])?;
+    p.kattint(MEZO);
+    p.gepel("tenger");
+    p.var(&["tenger-este.png", "Tenger-reggel.png"])?;
+    mappasorra_kattint(&mut p, "nyaralas")?;
+    p.var(&["Tenger-reggel.png"])?;
+
+    p.kattint(CSILLAG);
+    p.kivar()?;
+    assert_eq!(p.lathato(), ["Tenger-reggel.png"]);
+    p.kattint(CSILLAG);
+    p.kivar()?;
+    assert_eq!(
+        p.lathato(),
+        ["Tenger-reggel.png"],
+        "a szűrőgomb kapcsolása eldobta a szűkítést"
+    );
+    assert_eq!(p.mezo(), "tenger");
+    assert_eq!(p.kezelo.allapot.borrow().talalat_db(), 2);
+
+    mappasorra_kattint(&mut p, "ures")?;
+    p.var(&[])?;
+    let sav = p.app.global::<KeresoAllapot>();
+    assert!(
+        sav.get_sav_lathato(),
+        "üres rács mellett is álljon a zöld sáv"
+    );
+    assert_eq!(sav.get_talalat_db(), 2);
+    assert_eq!(p.mezo(), "tenger");
+    Ok(())
+}
+
+/// Új szöveg után a régi találatok nem szűkülnek: a függő keresés alatti
+/// mappakattintás csak feljegyzi a szűkítést, a válaszra lép életbe (#1115).
+#[test]
+fn fuggo_kereses_alatti_kattintas_csak_feljegyzi_a_szukitest_1115() -> Result<(), String> {
+    let mut p = Proba::uj("kereses-fuggo-1115")?;
+    p.var(&MIND)?;
+    p.kattint(MEZO);
+    p.gepel("tenger");
+    p.var(&["tenger-este.png", "Tenger-reggel.png"])?;
+    mappasorra_kattint(&mut p, "nyaralas")?;
+    p.var(&["Tenger-reggel.png"])?;
+
+    p.kattint(MEZO);
+    p.billentyu(Key::End.into());
+    p.gepel(" reggel");
+    mappasorra_kattint(&mut p, "csalad")?;
+    assert_ne!(
+        p.lathato(),
+        ["tenger-este.png"],
+        "a régi találatok maradtak az új szöveg alatt"
+    );
+    p.var(&[])?;
+    let sav = p.app.global::<KeresoAllapot>();
+    assert!(
+        sav.get_sav_lathato(),
+        "a feljegyzett szűkítés életbe lépett"
+    );
+    assert_eq!(sav.get_talalat_db(), 1);
+    assert_eq!(p.mezo(), "tenger reggel");
+    Ok(())
+}
+
+/// Album nézetből indított keresés közben a mappára kattintás szűkít, nem lép
+/// ki a keresésből (#1115).
+#[test]
+fn albumnezetbol_inditott_keresesben_a_mappakattintas_szukit_1115() -> Result<(), String> {
+    let mut p = Proba::uj_inivel("kereses-albumnezet-1115", KET_ALBUM_INI)?;
+    p.var(&MIND)?;
+    var_amig(&mut p, "a két album megjelenik", |p| {
+        album_db(p, "Tenger album") == Some(1) && album_db(p, "Másik album") == Some(1)
+    })?;
+    p.kattint(MEZO);
+    p.gepel("tenger");
+    p.var(&["tenger-este.png", "Tenger-reggel.png"])?;
+    // az illő albumsor nyitja az album nézetet, a keresés törlődik
+    p.kattint((100.0, 119.0));
+    p.kezelo.utem(&p.app);
+    assert_eq!(p.app.get_aktiv_album(), "alb-tenger");
+    assert_eq!(p.mezo(), "");
+
+    p.kattint(MEZO);
+    p.gepel("tenger");
+    p.var(&["tenger-este.png", "Tenger-reggel.png"])?;
+    mappasorra_kattint(&mut p, "nyaralas")?;
+    p.var(&["Tenger-reggel.png"])?;
+    assert_eq!(p.mezo(), "tenger", "a kattintás kilépett a keresésből");
+    assert_eq!(p.app.get_aktiv_album(), "alb-tenger");
+    assert!(p.app.global::<KeresoAllapot>().get_sav_lathato());
+    Ok(())
+}
+
+/// Ezer fölötti keresés kis mappára szűkítve is kérdez a mentés előtt: a
+/// szűkítés az összes találat számát nem változtatja (#1115).
+#[test]
+fn ezer_folotti_kereses_kis_mappara_szukitve_is_kerdez_1115() -> Result<(), String> {
+    let mut kepek: Vec<String> = (0..1000).map(|i| format!("sok/kep{i:04}.png")).collect();
+    kepek.push("kicsi/kep.png".to_string());
+    let kepek: Vec<&str> = kepek.iter().map(String::as_str).collect();
+    let mut p = Proba::uj_tovabbi("kereses-ezer-1115", &kepek)?;
+    p.kattint(MEZO);
+    p.gepel("kep");
+    var_amig(&mut p, "1001 találat", |p| {
+        p.app.global::<KeresoAllapot>().get_talalat_db() == 1001
+    })?;
+    mappasorra_kattint(&mut p, "kicsi")?;
+    p.var(&["kep.png"])?;
+    assert_eq!(p.kezelo.allapot.borrow().talalat_db(), 1001);
+    crate::felulet::eszkozok_felulet::kereses_mentese(&p.app);
+    assert!(
+        p.app
+            .global::<EszkozokAllapot>()
+            .get_kereses_mentes_kerdes(),
+        "kis mappára szűkítve nem kérdezett a mentés"
+    );
     Ok(())
 }

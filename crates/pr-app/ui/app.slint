@@ -1,7 +1,7 @@
 // A főablak: 29 px-es menüsor, 35 px-es eszköztár, majd a keretezett rácsvászon vagy a néző.
 import {
     RejtettJelszoAllapot, RejtettJelszoReteg,
-    Racs, Cella, Sor, Keresosav, KeresesiOpciok, KeresoAllapot,
+    Racs, Cella, Sor, Keresosav, KeresesiOpciok, KeresoAllapot, ZoldSav,
     MenuSor, MenuAllapot, MenuTetel, MenuPanel, MenuCim,
     AlbumElem, MappaElem, NezetMenuAllapot, Oldalsav, NezetMenu,
     Mappakezelo, MappakezeloSor, MappakezeloFigyelt, HelyiMenuAllapot, HelyiMenuReteg,
@@ -600,12 +600,18 @@ export component AppWindow inherits Window {
                 height: parent.height - 24px;
                 background: #ffffff;
 
+                // a zöld sáv szűrt nézetben a rács fölé ül, 26 képponttal tolja (#1115)
+                if KeresoAllapot.sav-lathato: ZoldSav {
+                    x: 0px;
+                    y: 0px;
+                    width: parent.width;
+                }
                 racs := Racs {
                     x: 14px;
-                    y: 14px;
+                    y: KeresoAllapot.sav-lathato ? 40px : 14px;
                     // A rács jobb szélén 6 px marad a görgetősávnak.
                     width: parent.width - 20px;
-                    height: parent.height - 28px;
+                    height: parent.height - (KeresoAllapot.sav-lathato ? 54px : 28px);
                     sorok: root.sorok;
                     ures-racs-uzenet: root.ures-racs-uzenet;
                     ures-racs-felirat: root.ures-racs-felirat;

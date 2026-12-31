@@ -12,6 +12,8 @@ use crate::elrendezes::{self, SorTipus, Tartomany};
 #[derive(Default)]
 pub(super) struct Szures {
     talalatok: Option<HashSet<PathBuf>>,
+    /// Az összes keresési találat száma, mappára szűkítve is ennyi marad (#1115).
+    osszes_talalat_db: usize,
     rejtettek: HashSet<PathBuf>,
     /// Azok a rejtettek, amelyeket a kép saját `hidden` jelzője rejt, nem a mappájuk.
     sajat_rejtettek: HashSet<PathBuf>,
@@ -60,6 +62,7 @@ impl Allapot {
 
     /// A rács a megadott útvonalú képekre szűkül; `None` a teljes képtár.
     pub(crate) fn szurd(&mut self, talalatok: Option<HashSet<PathBuf>>) {
+        self.szures.osszes_talalat_db = talalatok.as_ref().map_or(0, HashSet::len);
         self.szures.talalatok = talalatok;
         self.valtozat += 1;
         self.elrendez();
@@ -69,9 +72,15 @@ impl Allapot {
         self.szures.talalatok.is_some()
     }
 
-    /// Az összes keresési találat száma, mappára szűkítve is (#1002).
+    /// Az összes keresési találat száma, mappára szűkítve is (#1002, #1115): a keresés
+    /// mentésének kérdése mindig ezt számolja, nem a látható részt.
     pub(crate) fn talalat_db(&self) -> usize {
-        self.szures.talalatok.as_ref().map_or(0, HashSet::len)
+        self.szures.osszes_talalat_db
+    }
+
+    /// A szűkítés előtti összes találatszám rögzítése a szűkített rács mellé (#1115).
+    pub(crate) fn talalat_db_beallit(&mut self, db: usize) {
+        self.szures.osszes_talalat_db = db;
     }
 
     pub(crate) fn racs_szurt(&self) -> bool {
