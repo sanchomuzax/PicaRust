@@ -129,7 +129,7 @@ fn futtatas(platform: Platform, celok: &[Celpont]) -> (Vec<String>, usize) {
         inditott: Mutex::new(Vec::new()),
     };
     let hibak = Mutex::new(Vec::new());
-    futtat(platform, celok, &indito, &|uzenet| {
+    futtat(platform, celok, false, &indito, &|uzenet| {
         if let Ok(mut hibak) = hibak.lock() {
             hibak.push(uzenet);
         }

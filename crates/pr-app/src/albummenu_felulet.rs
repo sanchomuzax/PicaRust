@@ -7,7 +7,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
 use pr_index::kepsorrend::{sorted_album, KepSorrendRekord};
-use slint::ComponentHandle;
+use slint::{ComponentHandle, SharedString};
 
 use super::super::racs_felulet::{FeluletiEsemeny, Ujraolvasas};
 use super::super::Kezelo;
@@ -21,6 +21,7 @@ pub(crate) enum AlbumMuvelet {
     KijelolesTorlese,
     KijelolesMegforditasa,
     IndexkepFrissites,
+    ExportAsHtml,
     Torles,
     Leiras,
     Nevcimkek,
@@ -43,6 +44,7 @@ pub(crate) fn tetel_muvelete(azonosito: &str) -> Option<AlbumMuvelet> {
         "albumMenuClearSelection" | "recentMenuClearSelection" => M::KijelolesTorlese,
         "albumMenuInvertSelection" | "recentMenuInvertSelection" => M::KijelolesMegforditasa,
         "albumMenuRefreshThumbnails" | "recentMenuRefreshThumbnails" => M::IndexkepFrissites,
+        "albumMenuExportAsHtml" | "recentMenuExportAsHtml" => M::ExportAsHtml,
         "albumMenuSortByDate" => M::Rendezes("date"),
         "albumMenuSortByName" => M::Rendezes("name"),
         "albumMenuSortBySize" => M::Rendezes("size"),
@@ -94,6 +96,15 @@ pub(crate) fn vegrehajt(app: &AppWindow, muvelet: AlbumMuvelet) {
             }
         }
         AlbumMuvelet::Torles => kerdest_nyit(app, &token),
+        AlbumMuvelet::ExportAsHtml => {
+            let forras = if token.is_empty() {
+                SharedString::default()
+            } else {
+                format!("album:{token}").into()
+            };
+            app.global::<crate::WebExportAllapot>()
+                .invoke_nyitas_kerve(false, forras);
+        }
         AlbumMuvelet::Nevcimkek => kuld(AlbumMenuEsemeny::Nevcimkek(token.into())),
         AlbumMuvelet::Rendezes(mod_ertek) => {
             // a PicasaPy `sortAlbum` útja: a választáskor lenyomott Shift a három

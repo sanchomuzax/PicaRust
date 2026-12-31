@@ -81,12 +81,18 @@ fn minden_pont_kattintassal_a_picasapy_bajtjait_irja() -> Eredmeny {
         assert_eq!(proba.kijelolt(), [index]);
         proba.menupont_kattintas("menuPicture", pont)?;
         let veg = Instant::now() + Duration::from_secs(5);
-        while fs::read(&ini_ut).ok() == elotte && Instant::now() < veg {
+        // Windowson a fájlcsere közben az olvasás átmenetileg hibázik: az még nem a kész írás
+        let vart = String::from_utf8_lossy(vart);
+        let kesz = |most: std::io::Result<Vec<u8>>| match most {
+            Ok(most) => maszkolt(&most) == vart && Some(&most) != elotte.as_ref(),
+            Err(_) => false,
+        };
+        while !kesz(fs::read(&ini_ut)) && Instant::now() < veg {
             std::thread::sleep(Duration::from_millis(20));
             utemek(&mut proba, 1);
         }
         let kapott = fs::read(&ini_ut).unwrap_or_default();
-        if maszkolt(&kapott) != String::from_utf8_lossy(vart) {
+        if maszkolt(&kapott) != vart {
             eltero.push(format!("{pont} {allapot}: {:?}", maszkolt(&kapott)));
         }
     }
