@@ -76,11 +76,16 @@ impl FtpFeltolto {
             .to_socket_addrs()
             .map_err(|h| format!("A kiszolgáló címe érvénytelen: {h}"))?
             .collect();
-        let elso_cim = *cimek
-            .first()
-            .ok_or_else(|| "A kiszolgáló címe érvénytelen.".to_owned())?;
-        let mut kapcsolat = TcpStream::connect_timeout(&elso_cim, self.idotullepes)
-            .map_err(|h| format!("FTP-kapcsolat sikertelen: {h}"))?;
+        let mut kapcsolat = Err("A kiszolgáló címe érvénytelen.".to_owned());
+        for cim in &cimek {
+            kapcsolat = TcpStream::connect_timeout(cim, self.idotullepes)
+                .map(|k| (k, *cim))
+                .map_err(|h| format!("FTP-kapcsolat sikertelen: {h}"));
+            if kapcsolat.is_ok() {
+                break;
+            }
+        }
+        let (mut kapcsolat, elso_cim) = kapcsolat?;
         let _ = kapcsolat.set_read_timeout(Some(self.idotullepes));
         let _ = kapcsolat.set_write_timeout(Some(self.idotullepes));
         let olvaso_stream = kapcsolat.try_clone().map_err(|h| h.to_string())?;
@@ -263,17 +268,8 @@ fn pasv_cim(uzenet: &str, alap_cim: std::net::SocketAddr) -> Result<std::net::So
         return Err(format!("érvénytelen PASV-cím: {uzenet}"));
     }
     let port = (szamok[4] << 8) | szamok[5];
-    let ip = std::net::Ipv4Addr::new(
-        szamok[0] as u8,
-        szamok[1] as u8,
-        szamok[2] as u8,
-        szamok[3] as u8,
-    );
-    if ip.is_unspecified() {
-        Ok(std::net::SocketAddr::new(alap_cim.ip(), port))
-    } else {
-        Ok(std::net::SocketAddr::new(std::net::IpAddr::V4(ip), port))
-    }
+    // a válasz címe nem megbízható: az adat ugyanahhoz a kiszolgálóhoz megy, mint a parancs
+    Ok(std::net::SocketAddr::new(alap_cim.ip(), port))
 }
 
 fn fajl_feltoltes(

@@ -12,12 +12,14 @@ use slint::{ComponentHandle, Model, SharedString};
 use crate::beallitas_tar;
 use crate::felulet_generalt::RejtettJelszoAllapot;
 use crate::importalas_felulet_munkas::{szabad_bajt, van_eleg_hely};
+use crate::lemezen_megkeres_felulet::megnyitott_mappa;
 use crate::mappalista_nezet::TaroltErtek;
+use crate::racsmodell::Allapot;
 use crate::webexport_adat::{
     beallitasok_sablonhoz, kepmeret_indexre, AlbumExportAdat, WebExportBeallitasok,
     ALAP_MERET_INDEX, MERET_VALASZTASOK,
 };
-use crate::webexport_ftp::{FtpFeltolto, FtpFiokTar, IniBeallitasTar, KULCS_FTP_FIOKOK};
+use crate::webexport_ftp::{FtpFeltolto, FtpFiokTar, IniBeallitasTar};
 use crate::webexport_kepek::{kepek_elokeszitese, MediaBemenet, WebExportHiba};
 use crate::webexport_motor::webexport_futtatas;
 use crate::webexport_sablonok::{osszes_sablon, SablonInfo};
@@ -39,33 +41,7 @@ pub(super) fn pillanatkep_forras(app: &AppWindow, k: &Kozos, forras: &str) -> Fo
             .unwrap_or_default()
             .to_owned();
         if let Some(mappa_idx) = allapot.mappa_index_ut(ut_szoveg) {
-            let m = &allapot.mappak[mappa_idx];
-            let latszanak = app
-                .global::<RejtettJelszoAllapot>()
-                .get_rejtettek_latszanak();
-            let fotok = &allapot.fotok[m.tartomany.elso..m.tartomany.elso + m.tartomany.db];
-            let bemenetek = fotok
-                .iter()
-                .filter(|foto| {
-                    latszanak
-                        || !k
-                            .oldalsav
-                            .as_ref()
-                            .and_then(|o| o.try_borrow().ok())
-                            .is_some_and(|ok| {
-                                ok.albumok
-                                    .albumlista
-                                    .rejtett_idorendben(&foto.ut, latszanak)
-                            })
-                })
-                .map(|foto| MediaBemenet {
-                    forras: foto.ut.clone(),
-                    felirat: allapot.felirat_utja(&foto.ut),
-                    meret_bajtok: foto.meret,
-                    eredeti_szel: None,
-                    eredeti_mag: None,
-                })
-                .collect();
+            let bemenetek = latszo_bemenetek(&allapot, Some(mappa_idx));
             return ForrasPillanatkep {
                 cim: mappa_nev.clone(),
                 mappa_nev,
@@ -152,17 +128,7 @@ pub(super) fn pillanatkep_forras(app: &AppWindow, k: &Kozos, forras: &str) -> Fo
             .find(|a| a.token == aktiv_album)
             .map(|a| a.nev.to_string())
             .unwrap_or_default();
-        let bemenetek = allapot
-            .fotok
-            .iter()
-            .map(|foto| MediaBemenet {
-                forras: foto.ut.clone(),
-                felirat: allapot.felirat_utja(&foto.ut),
-                meret_bajtok: foto.meret,
-                eredeti_szel: None,
-                eredeti_mag: None,
-            })
-            .collect();
+        let bemenetek = latszo_bemenetek(&allapot, None);
         return ForrasPillanatkep {
             cim: cim.clone(),
             mappa_nev: cim,
@@ -170,28 +136,18 @@ pub(super) fn pillanatkep_forras(app: &AppWindow, k: &Kozos, forras: &str) -> Fo
         };
     }
 
-    let aktiv_idx = usize::try_from(app.get_aktiv_mappa()).unwrap_or(0);
-    if let Some(m) = allapot
-        .mappak
-        .get(aktiv_idx)
-        .or_else(|| allapot.mappak.first())
-    {
-        let nev = m.nev.clone();
-        let szelet = &allapot.fotok[m.tartomany.elso..m.tartomany.elso + m.tartomany.db];
-        let bemenetek = szelet
-            .iter()
-            .map(|foto| MediaBemenet {
-                forras: foto.ut.clone(),
-                felirat: allapot.felirat_utja(&foto.ut),
-                meret_bajtok: foto.meret,
-                eredeti_szel: None,
-                eredeti_mag: None,
-            })
-            .collect();
+    // az oldalsáv sora és a rács mappája külön sorrendben áll: az út köti össze őket
+    let megnyitott = megnyitott_mappa(app)
+        .and_then(|ut| allapot.mappak.iter().position(|m| m.ut == ut))
+        .or_else(|| (!allapot.mappak.is_empty()).then_some(0));
+    if let Some(sor) = megnyitott {
+        let nev = allapot.mappak[sor].nev.clone();
+        // keresés közben a látható találatok mennek ki, mappától függetlenül
+        let hatokor = (!allapot.szurt()).then_some(sor);
         return ForrasPillanatkep {
             cim: nev.clone(),
             mappa_nev: nev,
-            bemenetek,
+            bemenetek: latszo_bemenetek(&allapot, hatokor),
         };
     }
 
@@ -200,6 +156,33 @@ pub(super) fn pillanatkep_forras(app: &AppWindow, k: &Kozos, forras: &str) -> Fo
         mappa_nev: String::new(),
         bemenetek: Vec::new(),
     }
+}
+
+/// A rácsban látszó képek a látott sorrendben, egy mappára szűkítve is. A rejtett, a zárt
+/// gyűjteménybeli és a keresésen kívüli kép nem kerülhet a weboldalra.
+fn latszo_bemenetek(allapot: &Allapot, mappa: Option<usize>) -> Vec<MediaBemenet> {
+    let tartomany = match mappa.and_then(|sor| allapot.mappak.get(sor)) {
+        Some(m) => m.tartomany.elso..m.tartomany.elso + m.tartomany.db,
+        None => 0..allapot.fotok.len(),
+    };
+    let mut helyek: Vec<(usize, MediaBemenet)> = tartomany
+        .filter_map(|id| {
+            let foto = allapot.fotok.get(id)?;
+            let hely = allapot.foto_helye(id)?;
+            Some((
+                hely,
+                MediaBemenet {
+                    forras: foto.ut.clone(),
+                    felirat: allapot.felirat_utja(&foto.ut),
+                    meret_bajtok: foto.meret,
+                    eredeti_szel: None,
+                    eredeti_mag: None,
+                },
+            ))
+        })
+        .collect();
+    helyek.sort_by_key(|(hely, _)| *hely);
+    helyek.into_iter().map(|(_, bemenet)| bemenet).collect()
 }
 
 pub(super) fn indulo_betoltes_indit(k: &Rc<Kozos>, generacio: u64, mappa_nev: String) {
@@ -239,7 +222,6 @@ pub(super) fn indulo_betoltes_indit(k: &Rc<Kozos>, generacio: u64, mappa_nev: St
                 });
                 let cel = beallitas_tar::ertek(gy, KULCS_CELMAPPA).unwrap_or_default();
                 let sablon = beallitas_tar::ertek(gy, KULCS_SABLON_ID).unwrap_or_default();
-                let _ = KULCS_FTP_FIOKOK;
                 let ini = IniBeallitasTar::uj(gy.to_path_buf());
                 let titok = titok_forras();
                 let tar = FtpFiokTar::uj(&ini, titok.as_ref());
@@ -294,8 +276,13 @@ fn alap_celmappa(mappa_nev: &str) -> String {
     let Some(gyoker) = alap_gyoker else {
         return String::new();
     };
-    let tiszta = mappa_nev.trim_matches(['/', '\\']);
-    if tiszta.is_empty() {
+    // az albumnév tetszőleges szöveg: csak az utolsó szakasza lehet mappanév, ahogy a PicasaPy-ban
+    let tiszta = mappa_nev
+        .trim_matches(['/', '\\'])
+        .rsplit(['/', '\\'])
+        .next()
+        .unwrap_or_default();
+    if matches!(tiszta, "" | "." | "..") {
         gyoker.to_string_lossy().into_owned()
     } else {
         gyoker.join(tiszta).to_string_lossy().into_owned()
@@ -600,6 +587,9 @@ pub(super) fn ftp_mentes_indit(app: &AppWindow, k: &Rc<Kozos>) {
     let Some(gyorstar) = k.kornyezet.gyorstar.clone() else {
         return;
     };
+    if std::mem::replace(&mut k.munkamenet.borrow_mut().ftp_mentes_fut, true) {
+        return;
+    }
     let f = app.global::<WebExportAllapot>();
     let fiok_id = f.get_ftp_szerkesztett_id().to_string();
     let nev = f.get_ftp_fiok_nev().to_string();

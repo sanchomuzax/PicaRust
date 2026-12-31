@@ -160,6 +160,33 @@ fn tpl_nyelv_parancsok_feltetelek_es_vedes() -> Result<(), String> {
 }
 
 #[test]
+fn a_sablon_a_celmappan_kivulre_nem_irhat_991() -> Result<(), String> {
+    let tmp = IdeiglenesMappa::uj("kilepo-sablon")?;
+    let sablon = tmp.path().join("sablon");
+    let cel = tmp.path().join("cel");
+    std::fs::create_dir_all(&sablon).map_err(|h| h.to_string())?;
+    std::fs::create_dir_all(&cel).map_err(|h| h.to_string())?;
+    std::fs::write(sablon.join("a.txt"), "x").map_err(|h| h.to_string())?;
+    for tpl in [
+        "define exportFileName ../kint.html\n",
+        "copy a.txt ../kint.html\n",
+        "copy a.txt ..\\kint.html\n",
+    ] {
+        std::fs::write(sablon.join("index.tpl"), tpl).map_err(|h| h.to_string())?;
+        let eredmeny = webexport_futtatas(
+            &SablonForras::Mappa(sablon.clone()),
+            &cel,
+            &AlbumExportAdat::default(),
+            &WebExportBeallitasok::default(),
+            &AtomicBool::new(false),
+        );
+        assert!(eredmeny.is_err(), "átengedte: {tpl}");
+        assert!(!tmp.path().join("kint.html").exists(), "kiírta: {tpl}");
+    }
+    Ok(())
+}
+
+#[test]
 fn valtozotablak_es_meretvalaszto_4610() -> Result<(), String> {
     assert_eq!(MERET_VALASZTASOK, [0, 1024, 800, 640, 320]);
     assert_eq!(ALAP_MERET_INDEX, 3);

@@ -195,6 +195,11 @@ export component WebExportSzovegMezo inherits Rectangle {
                     esemeny.modifiers.shift, esemeny.modifiers.alt, esemeny.modifiers.meta);
                 return accept;
             }
+            // a mezőben a fókusz nem a főablaké: az Esc innen is a párbeszédé
+            if (esemeny.text == Key.Escape) {
+                WebExportAllapot.billentyu(esemeny.text);
+                return accept;
+            }
             SzovegMenuAllapot.mezo-kurzor(root.mezo-id, self.text,
                 self.cursor-position-byte-offset);
             if (SzovegMenuAllapot.visszavonas-billentyu(esemeny.text, esemeny.modifiers.control,

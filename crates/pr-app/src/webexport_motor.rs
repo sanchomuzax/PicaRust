@@ -74,20 +74,27 @@ fn tpl_futtat(
         .get("exportFileName")
         .filter(|s| !s.is_empty())
         .map_or("index.html", String::as_str);
-    let mut cel_ut = k.cel_mappa.to_path_buf();
-    for resz in cel_nev
-        .replace('\\', "/")
-        .split('/')
-        .filter(|s| !s.is_empty())
-    {
-        cel_ut = cel_ut.join(resz);
-    }
+    let cel_ut = cel_alatt(k.cel_mappa, cel_nev)?;
     if let Some(szulo) = cel_ut.parent() {
         std::fs::create_dir_all(szulo).map_err(|h| WebExportHiba::Hiba(h.to_string()))?;
     }
     std::fs::write(&cel_ut, puffer).map_err(|h| WebExportHiba::Hiba(h.to_string()))?;
     k.kimenetek.push(cel_ut);
     Ok(())
+}
+
+/// A sablon adta név a célmappán belül; a kilépő út hiba, különben megkerülné a felülírásvédelmet.
+fn cel_alatt(cel_mappa: &Path, nev: &str) -> Result<PathBuf, WebExportHiba> {
+    let mut ut = cel_mappa.to_path_buf();
+    for resz in nev.replace('\\', "/").split('/').filter(|s| !s.is_empty()) {
+        if resz == ".." || resz.contains(':') {
+            return Err(WebExportHiba::Hiba(format!(
+                "a sablon a célmappán kívülre írna: {nev}"
+            )));
+        }
+        ut.push(resz);
+    }
+    Ok(ut)
 }
 
 fn parancs_vegrehajt(
@@ -124,14 +131,7 @@ fn parancs_vegrehajt(
                 .as_deref()
                 .unwrap_or(forras.as_str())
                 .trim_end_matches(['\\', '/']);
-            let mut cel_ut = k.cel_mappa.to_path_buf();
-            for resz in tiszta_cel
-                .replace('\\', "/")
-                .split('/')
-                .filter(|s| !s.is_empty())
-            {
-                cel_ut = cel_ut.join(resz);
-            }
+            let cel_ut = cel_alatt(k.cel_mappa, tiszta_cel)?;
             k.sablon
                 .masol(tiszta_forras, &cel_ut)
                 .map_err(WebExportHiba::Hiba)?;

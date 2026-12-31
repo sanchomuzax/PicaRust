@@ -383,6 +383,7 @@ export component AppWindow inherits Window {
     changed elso-inditas-nyitva => { if (self.elso-inditas-nyitva) { billentyuk.focus(); } }
     // modális párbeszédek: a Picasa-ablak nyitásakor és az export-párbeszéd zárásakor ide jön a fókusz (#738)
     changed picasa-dialog-open => { if (self.picasa-dialog-open) { billentyuk.focus(); } }
+    property <bool> webexport-nyitva: WebExportAllapot.nyitva; changed webexport-nyitva => { if (!self.webexport-nyitva) { billentyuk.focus(); } }
     property <bool> export-nyitva: AthelyezesAllapot.export-nyitva; changed export-nyitva => { if (!self.export-nyitva) { billentyuk.focus(); } }  property <bool> gyujtemeny-nyitva: GyujtemenyAllapot.parbeszed != GyujtemenyParbeszedFajta.nincs; changed gyujtemeny-nyitva => { if (!self.gyujtemeny-nyitva) { billentyuk.focus(); } }  property <bool> mappa-nyitva: MappaMuveletAllapot.parbeszed != MappaParbeszedFajta.nincs; changed mappa-nyitva => { if (!self.mappa-nyitva) { billentyuk.focus(); } }
     billentyuk := FocusScope {
         width: root.width;

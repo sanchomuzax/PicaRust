@@ -361,6 +361,97 @@ fn a_betoltes_alatti_tallozas_es_valasztas_nem_vesz_el_991() -> Result<(), Strin
 }
 
 #[test]
+fn a_rejtett_es_a_keresesen_kivuli_kep_nem_exportalodik_991() -> Result<(), String> {
+    let (ablak, app) = probaablak()?;
+    let tmp = Ideiglenes::uj("rejtett")?;
+    let (allapot, mappa_ut) = teszt_mappa_allapottal(tmp.path(), "2024-nyar", 4)?;
+    app.set_mappak(slint::ModelRc::new(slint::VecModel::from(vec![
+        MappaElem {
+            nev: "2024-nyar".into(),
+            ut: mappa_ut.to_string_lossy().into_owned().into(),
+            fajta: "folder".into(),
+            ..MappaElem::default()
+        },
+    ])));
+    app.set_aktiv_mappa(0);
+    let vez = bekot(
+        &app,
+        Rc::clone(&allapot),
+        None,
+        WebExportKornyezet {
+            titok_forras: Arc::new(|| Box::new(MemoriaTitokKliens(Default::default()))),
+            ..WebExportKornyezet::default()
+        },
+    );
+    allapot
+        .borrow_mut()
+        .rejtettek_beallit([mappa_ut.join("kep-1.jpg")].into_iter().collect());
+
+    let exportal = |cel: WebExportCel, nev: &str| -> Result<Vec<String>, String> {
+        vegrehajt(&app, Parancs::WebExport(cel), &|| {});
+        let f = app.global::<WebExportAllapot>();
+        let ki = tmp.path().join(nev);
+        f.set_celmappa(ki.to_string_lossy().into_owned().into());
+        let _ = rajz(&ablak);
+        f.invoke_export_kerve();
+        varj_feltetelre(&app, &ablak, &vez, |a| {
+            let f = a.global::<WebExportAllapot>();
+            !f.get_kesz_mappa().is_empty() || !f.get_hiba_uzenet().is_empty()
+        })?;
+        assert_eq!(f.get_hiba_uzenet().as_str(), "");
+        f.set_nyitva(false);
+        let mut nevek = Vec::new();
+        for bejegyzes in std::fs::read_dir(ki.join("image")).map_err(hiba)? {
+            nevek.push(
+                bejegyzes
+                    .map_err(hiba)?
+                    .file_name()
+                    .to_string_lossy()
+                    .into_owned(),
+            );
+        }
+        nevek.sort();
+        Ok(nevek)
+    };
+
+    let lathato = ["kep-0.jpg", "kep-2.jpg", "kep-3.jpg"];
+    assert_eq!(exportal(WebExportCel::Megnyitott, "megnyitott")?, lathato);
+    app.global::<HelyiMenuAllapot>()
+        .set_mappa_ut(mappa_ut.to_string_lossy().into_owned().into());
+    assert_eq!(exportal(WebExportCel::HelyiMappa, "helyi")?, lathato);
+
+    let talalatok = [0, 1, 3].map(|i| mappa_ut.join(format!("kep-{i}.jpg")));
+    allapot
+        .borrow_mut()
+        .szurd(Some(talalatok.into_iter().collect()));
+    assert_eq!(
+        exportal(WebExportCel::Megnyitott, "kereses")?,
+        ["kep-0.jpg", "kep-3.jpg"]
+    );
+    Ok(())
+}
+
+#[test]
+fn az_esc_a_cimmezobol_is_zarja_a_parbeszedet_991() -> Result<(), String> {
+    let (ablak, app) = probaablak()?;
+    ablak.set_size(PhysicalSize::new(1000, 680));
+    let tmp = Ideiglenes::uj("esc")?;
+    let (allapot, _) = teszt_mappa_allapottal(tmp.path(), "2024-nyar", 1)?;
+    let _vez = bekot(&app, allapot, None, WebExportKornyezet::default());
+    vegrehajt(&app, Parancs::WebExport(WebExportCel::Megnyitott), &|| {});
+    let _ = rajz(&ablak);
+    let f = app.global::<WebExportAllapot>();
+    kattint(&ablak, f.get_lap_x() + 60.0, f.get_lap_y() + 99.0);
+    gepel(&ablak, "x");
+    assert!(f.get_album_cim().contains('x'), "a mező nem kapott fókuszt");
+    let esc: slint::SharedString = Key::Escape.into();
+    ablak.dispatch_event(WindowEvent::KeyPressed { text: esc.clone() });
+    ablak.dispatch_event(WindowEvent::KeyReleased { text: esc });
+    assert!(!f.get_nyitva(), "az Esc nem zárta be a párbeszédet");
+    Ok(())
+}
+
+#[test]
 fn ftp_fiok_kezeles_es_kozzetetel_valodi_eger_es_billentyuzettel() -> Result<(), String> {
     const JELSZO: &str = "Jelszo-Q7x-titok";
     let (ablak, app) = probaablak()?;

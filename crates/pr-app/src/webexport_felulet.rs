@@ -119,6 +119,8 @@ pub(super) struct Munkamenet {
     pub(super) megszakitas: Option<Arc<AtomicBool>>,
     /// A futó háttérmunkák csatornái: egy új munka nem dobhatja el a korábbi eredményét.
     pub(super) csatornak: Vec<Receiver<HatterUzenet>>,
+    /// Fiókmentés vagy -törlés fut: a második kattintás nem hoz létre újabb fiókot.
+    pub(super) ftp_mentes_fut: bool,
     pub(super) elonezetek: HashMap<String, (u32, u32, Vec<u8>)>,
     pub(super) elonezet_betoltve: Option<String>,
 }
@@ -416,6 +418,7 @@ fn nyitas(app: &AppWindow, k: &Rc<Kozos>, ftp_mod: bool, forras: &str) {
         m.celmappa_erintve = false;
         m.megszakitas = None;
         m.csatornak.clear();
+        m.ftp_mentes_fut = false;
         m.elonezet_betoltve = None;
         m.generacio
     };
@@ -604,6 +607,7 @@ fn feldolgoz_uzenet(app: &AppWindow, k: &Kozos, uz: HatterUzenet) {
             uj_mod,
             hiba,
         } => {
+            k.munkamenet.borrow_mut().ftp_mentes_fut = false;
             ftp_fiok_modellt_frissit(app, fiokok, &kivalasztott, k);
             if let Some(h) = hiba {
                 f.set_ftp_fiok_hiba(h.into());
