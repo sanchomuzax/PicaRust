@@ -166,6 +166,7 @@ export component AppWindow inherits Window {
     in-out property <string> picasa-feedback;
     in-out property <string> picasa-import-headline: "Válasszon ki kézzel egy Picasa2-mappát, vagy hagyja üresen a mezőt az automatikusan felismert telepítések használatához.";
     in-out property <string> picasa-import-result;
+    in-out property <string> picasa-import-kepek;
     in-out property <string> picasa-import-video-dates;
     in-out property <string> picasa-import-video-errors;
     in-out property <string> picasa-import-skipped; in-out property <string> picasa-import-mappak; // az átvett figyelt mappák (#1206)
@@ -185,6 +186,7 @@ export component AppWindow inherits Window {
     out property <length> picasa-import-gomb-y: picasa-dialog.adat-import-gomb-y;
     out property <string> picasa-statusz-kiirt: picasa-dialog.statusz-kiirt;
     out property <length> picasa-import-skipped-y: picasa-dialog.adat-kihagyott-y;
+    out property <length> picasa-import-kepek-y: picasa-dialog.adat-kepek-y;
     out property <length> picasa-kezi-tallozas-gomb-x: picasa-dialog.kezi-tallozas-gomb-x;
     out property <length> picasa-kezi-tallozas-gomb-y: picasa-dialog.kezi-tallozas-gomb-y;
     out property <length> picasa-adat-tallozas-gomb-x: picasa-dialog.adat-tallozas-gomb-x;
@@ -779,6 +781,7 @@ export component AppWindow inherits Window {
             adat-cimsor: root.picasa-import-headline;
             adat-cim: root.picasa-data-title;
             adat-eredmeny: root.picasa-import-result;
+            adat-kepek: root.picasa-import-kepek;
             adat-video-datumok: root.picasa-import-video-dates;
             adat-video-hibak: root.picasa-import-video-errors;
             adat-kihagyott: root.picasa-import-skipped; adat-mappak: root.picasa-import-mappak;

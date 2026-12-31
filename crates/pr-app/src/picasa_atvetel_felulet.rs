@@ -92,7 +92,19 @@ pub(crate) enum AdatImportReszlet {
     /// A db3 rejtettmappa-jelszavának lenyomata.
     RejtettJelszo(String),
     /// A Picasa figyelt mappái: az átvétel ezeket is felveszi (#1206).
-    FigyeltMappak(Vec<String>),
+    FigyeltMappak(FigyeltLista),
+    /// Hány kép adata jött át az adatbázisból (#1206).
+    Kepek(usize),
+}
+
+/// A figyelt mappák listájának állapota, esetenként külön szöveggel (#1206).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum FigyeltLista {
+    Utak(Vec<String>),
+    Ures,
+    NemVehetoAt,
+    Hianyzo,
+    Olvashatatlan(String),
 }
 
 /// A mappaválasztó: `(kiindulóútvonal, cím)` alapján a választott mappa, `None` a mégse.
@@ -395,3 +407,6 @@ mod kiegeszites_folyamat_tesztek;
 #[cfg(test)]
 #[path = "picasa_atvetel_kiegeszites_tesztek.rs"]
 mod kiegeszites_tesztek;
+#[cfg(test)]
+#[path = "picasa_atvetel_felulet_minta_tesztek.rs"]
+mod minta_tesztek;
