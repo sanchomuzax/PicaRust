@@ -627,6 +627,11 @@ fn a_szurogomb_megtartja_a_szukitest_es_ures_mappa_ures_racsot_ad_1115() -> Resu
         "üres rács mellett is álljon a zöld sáv"
     );
     assert_eq!(sav.get_talalat_db(), 2);
+    assert_eq!(
+        sav.get_jelzes(),
+        1,
+        "van találat, csak nem ebben a mappában"
+    );
     assert_eq!(p.mezo(), "tenger");
     Ok(())
 }
@@ -663,10 +668,10 @@ fn fuggo_kereses_alatti_kattintas_csak_feljegyzi_a_szukitest_1115() -> Result<()
     Ok(())
 }
 
-/// Album nézetből indított keresés közben a mappára kattintás szűkít, nem lép
-/// ki a keresésből (#1115).
+/// Album nézetben a keresés csak az album képei között szűr, ezért a mappára kattintás az
+/// albumból is kilép, és a teljes mappa látszik, nem egy félrevezetően üres rács (#1115).
 #[test]
-fn albumnezetbol_inditott_keresesben_a_mappakattintas_szukit_1115() -> Result<(), String> {
+fn albumnezetbol_inditott_keresesben_a_mappakattintas_a_mappara_valt_1115() -> Result<(), String> {
     let mut p = Proba::uj_inivel("kereses-albumnezet-1115", KET_ALBUM_INI)?;
     p.var(&MIND)?;
     var_amig(&mut p, "a két album megjelenik", |p| {
@@ -686,14 +691,9 @@ fn albumnezetbol_inditott_keresesben_a_mappakattintas_szukit_1115() -> Result<()
     // albumnézetben a keresés az album képei között szűr
     p.var(&["Tenger-reggel.png"])?;
     mappasorra_kattint(&mut p, "nyaralas")?;
-    p.var(&["Tenger-reggel.png"])?;
-    assert_eq!(p.mezo(), "tenger", "a kattintás kilépett a keresésből");
-    assert_eq!(p.app.get_aktiv_album(), "alb-tenger");
-    assert!(p.app.global::<KeresoAllapot>().get_sav_lathato());
-    // az albumban kép nélküli mappa üres rácsot ad, a kattintás nem marad hatástalan
-    mappasorra_kattint(&mut p, "csalad")?;
-    p.var(&[])?;
-    assert_eq!(p.mezo(), "tenger");
+    p.var(&MIND)?;
+    assert_eq!(p.app.get_aktiv_album(), "", "az albumnézet megmaradt");
+    assert!(!p.app.global::<KeresoAllapot>().get_sav_lathato());
     Ok(())
 }
 

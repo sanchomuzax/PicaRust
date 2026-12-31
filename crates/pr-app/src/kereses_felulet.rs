@@ -258,7 +258,7 @@ impl KeresesKezelo {
             szuro: self.szuro.clone(),
             rejtettek_latszanak: self.rejtettek_latszanak,
         };
-        self.meres = Some(szukites::Ora::indit());
+        self.meres = Some(szukites::Ora::kereseshez(self.szuro.gomb()));
         if kereso.send(keres).is_ok() {
             self.valaszra_var = true;
             crate::felulet::eszkozok_felulet::kereses_valaszra_var(true);
@@ -497,9 +497,10 @@ impl KeresesKezelo {
         self.racson = self.szuro.clone();
         crate::felulet::eszkozok_felulet::kereses_megvalaszolva(app, !self.valaszra_var);
         let lathato_db = self.allapot.borrow().lathato_db();
+        let talalat_db = self.kiirt_talalat_db(lathato_db, osszes_db);
         let jelzes = if self.szuro.keresoszoveg().is_empty() {
             NINCS_KERESES
-        } else if lathato_db > 0 {
+        } else if talalat_db > 0 {
             VAN_TALALAT
         } else {
             NINCS_TALALAT
@@ -507,7 +508,7 @@ impl KeresesKezelo {
         let felulet = app.global::<KeresoAllapot>();
         felulet.set_jelzes(jelzes);
         felulet.set_szoveges_kereses(szoveges && !teljes);
-        felulet.set_talalat_db(self.kiirt_talalat_db(lathato_db, osszes_db));
+        felulet.set_talalat_db(talalat_db);
         felulet.set_sav_lathato(!teljes);
         felulet.set_sav_szoveg(szukites::sav_szoveg(&self.allapot.borrow(), &ora).into());
         felulet.set_talalat_kifejezes(self.szuro.keresoszoveg().trim().into());
@@ -520,7 +521,7 @@ impl KeresesKezelo {
     fn opciok_szoveget_frissit(&self, app: &AppWindow) {
         let felulet = app.global::<KeresoAllapot>();
         let szoveg = if !self.szuro.keresoszoveg().is_empty() {
-            if self.allapot.borrow().lathato_db() == 0 {
+            if self.nincs_talalat() {
                 "Nincs találat".to_string()
             } else {
                 format!(

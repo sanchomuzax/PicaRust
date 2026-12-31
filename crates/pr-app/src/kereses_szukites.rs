@@ -16,7 +16,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use super::{ezres, KeresesKezelo};
+use super::{ezres, Gomb, KeresesKezelo};
 use crate::felulet::Kezelo;
 use crate::racsmodell::Allapot;
 use crate::AppWindow;
@@ -62,6 +62,16 @@ impl KeresesKezelo {
         }
         self.utolso_talalatok = utak.clone();
         szukitett(utak, self.szukito_mappa.as_deref())
+    }
+
+    /// Mappára szűkítve az összes találat dönt, nem a látható rész.
+    pub(super) fn nincs_talalat(&self) -> bool {
+        let allapot = self.allapot.borrow();
+        if self.szukito_mappa.is_some() {
+            allapot.talalat_db() == 0
+        } else {
+            allapot.lathato_db() == 0
+        }
     }
 
     /// A felületre kiírt találatszám: mappára szűkítve is az összes találaté.
@@ -117,6 +127,15 @@ pub(super) enum Ora {
 impl Ora {
     pub(super) fn indit() -> Self {
         Self::Valodi(Instant::now())
+    }
+
+    /// A keresés órája; a másodpéldányok nézete nem mér, ahogy a PicasaPy sem.
+    pub(super) fn kereseshez(gomb: Option<Gomb>) -> Self {
+        if gomb == Some(Gomb::Masodpeldany) {
+            Self::Meretlen
+        } else {
+            Self::indit()
+        }
     }
 
     fn eltelt(&self) -> Duration {

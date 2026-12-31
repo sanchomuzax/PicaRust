@@ -516,8 +516,8 @@ export component ZoldSav inherits Rectangle {
     vissza := Rectangle {
         x: 8px;
         y: 4px;
-        // a Qt a feliratszélességet egész képpontra kerekíti felfelé
-        width: ceil(vissza-felirat.preferred-width / 1px) * 1px + 20px;
+        // a `searchBackToViewAll` mért szélessége: a Qt a feliratét felfelé kerekíti
+        width: 204px;
         height: 18px;
         border-radius: 9px;
         background: #ffffff;
