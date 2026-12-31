@@ -64,9 +64,16 @@ impl Probapad {
         })
     }
 
-    /// A párbeszéd megnyitása a menüparancsból, a háttérben betöltött beállítások bevárásával.
+    /// A párbeszéd megnyitása, a háttérben betöltött beállítások bevárásával.
     fn nyit(&self, cel: WebExportCel) -> Result<(), String> {
-        vegrehajt(&self.app, Parancs::WebExport(cel), &|| {});
+        if cel == WebExportCel::Ftp {
+            // Windowson a menüpont szürke, a párbeszéd ott is próbálható
+            self.app
+                .global::<WebExportAllapot>()
+                .invoke_nyitas_kerve(true, Default::default());
+        } else {
+            vegrehajt(&self.app, Parancs::WebExport(cel), &|| {});
+        }
         varj_feltetelre(&self.app, &self.ablak, &self.vez, |a| {
             let f = a.global::<WebExportAllapot>();
             if f.get_ftp_mod() {

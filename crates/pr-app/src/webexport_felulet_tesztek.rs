@@ -566,7 +566,9 @@ fn ftp_fiok_kezeles_es_kozzetetel_valodi_eger_es_billentyuzettel() -> Result<(),
         },
     );
 
-    vegrehajt(&app, Parancs::WebExport(WebExportCel::Ftp), &|| {});
+    // Windowson a menüpont szürke, a párbeszéd ott is próbálható
+    app.global::<WebExportAllapot>()
+        .invoke_nyitas_kerve(true, Default::default());
     // Fiók hiányában az FTP-fiók kezelő automatikusan kinyílik
     varj_feltetelre(&app, &ablak, &vez, |a| {
         a.global::<WebExportAllapot>().get_ftp_szerkeszto_nyitva()
