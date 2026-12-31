@@ -143,12 +143,17 @@ fn a_friss_adatmappaban_a_fajlok_az_ablak_elott_keszek_1147() -> Result<(), Stri
         let _ = enged_be.recv();
         Ok(())
     };
+    let kezdet = std::time::Instant::now();
     let szal = indits_belso(
         Some(mappa.0.clone()),
         Some(mappa.0.join("picarust")),
         gyorstar,
     )
     .ok_or_else(|| "a telepítés szála nem indult el".to_string())?;
+    assert!(
+        kezdet.elapsed() <= ABLAK_ELOTTI_VARAS,
+        "a hívó a lassú gyorstár frissítését nem várja meg"
+    );
     // az ablak építése előtt, csatlakozás nélkül is mindkettő a lemezen van
     assert!(
         mappa
@@ -261,5 +266,68 @@ fn a_gyorstar_legfeljebb_tiz_masodpercig_var_1147() -> Result<(), String> {
         &[],
         std::time::Duration::from_secs(5),
     )?;
+    Ok(())
+}
+
+#[test]
+fn a_gyorstar_jelzoje_a_sajat_adatmappaban_van_1147() -> Result<(), String> {
+    let mappa = Ideiglenes::uj("jelzo-helye")?;
+    let program = mappa.0.join("picarust");
+    let regi_jel = mappa
+        .0
+        .join("icons")
+        .join("hicolor")
+        .join(".picarust-gyorstar-var");
+    let uj_jel = mappa.0.join("picarust").join("gyorstar-var");
+    // régi jelző a hicolor alatt: függő frissítés, egyszer törlődik
+    std::fs::create_dir_all(regi_jel.parent().ok_or("nincs szülőmappa")?)
+        .map_err(|hiba| hiba.to_string())?;
+    std::fs::write(&regi_jel, b"").map_err(|hiba| hiba.to_string())?;
+    let hivasok = std::cell::Cell::new(0_u32);
+    let hibas = |_: &std::path::Path| -> Result<(), String> {
+        hivasok.set(hivasok.get() + 1);
+        Err("a gyorstár frissítése nem sikerült".to_string())
+    };
+    assert_eq!(telepit_belso(&mappa.0, &program, &hibas)?, 6);
+    assert_eq!(hivasok.get(), 1);
+    assert!(!regi_jel.is_file(), "a régi jelző törlődött");
+    assert!(uj_jel.is_file(), "hiba után az új jelző marad");
+    // siker után az új jelző is törlődik, újabb frissítés nem kell
+    let jo = |_: &std::path::Path| -> Result<(), String> {
+        hivasok.set(hivasok.get() + 1);
+        Ok(())
+    };
+    assert_eq!(telepit_belso(&mappa.0, &program, &jo)?, 0);
+    assert_eq!(hivasok.get(), 2);
+    assert!(!uj_jel.is_file(), "siker után a jelző törlődik");
+    assert_eq!(telepit_belso(&mappa.0, &program, &jo)?, 0);
+    assert_eq!(hivasok.get(), 2);
+    Ok(())
+}
+
+#[test]
+fn a_nem_nulla_kilepesi_kod_hiba_es_ujra_probalja_1147() -> Result<(), String> {
+    // a nem nulla kilépési kód hiba, nem siker
+    assert!(
+        parancs_futtat("false", &[], std::time::Duration::from_secs(5)).is_err(),
+        "a nem nulla kilépési kód hiba"
+    );
+    let mappa = Ideiglenes::uj("kilepesi-kod")?;
+    let program = mappa.0.join("picarust");
+    let jel = mappa.0.join("picarust").join("gyorstar-var");
+    let hibas = |_: &std::path::Path| -> Result<(), String> {
+        parancs_futtat("false", &[], std::time::Duration::from_secs(5))
+    };
+    assert_eq!(telepit_belso(&mappa.0, &program, &hibas)?, 6);
+    assert!(jel.is_file(), "hibás frissítés után a jelző megmarad");
+    // a következő indítás kép írása nélkül is újra megpróbálja
+    let hivasok = std::cell::Cell::new(0_u32);
+    let jo = |_: &std::path::Path| -> Result<(), String> {
+        hivasok.set(hivasok.get() + 1);
+        Ok(())
+    };
+    assert_eq!(telepit_belso(&mappa.0, &program, &jo)?, 0);
+    assert_eq!(hivasok.get(), 1, "a következő indítás újra próbálja");
+    assert!(!jel.is_file());
     Ok(())
 }

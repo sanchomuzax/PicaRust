@@ -262,12 +262,20 @@ fn belyegeket_athelyez(gyorstar: &Path, regi: &Path, uj: &Path) {
             };
             let szerkesztes = szerkesztesek.olvas(&uj_foto.ut);
             let kulcs = |foto: &Foto| {
+                let sima = belyegkep::gyorstar_ut(gyorstar, &foto.ut, foto.meret, foto.mtime_ns);
+                let szerkesztett = gyorstar_ut(foto, gyorstar, &szerkesztes);
+                // a 256-os szint fájljai is átkerülnek, nem készülnek újra
                 [
-                    belyegkep::gyorstar_ut(gyorstar, &foto.ut, foto.meret, foto.mtime_ns),
-                    gyorstar_ut(foto, gyorstar, &szerkesztes),
+                    pr_thumbs::szintek::nagy_szint_utja(&sima),
+                    pr_thumbs::szintek::nagy_szint_utja(&szerkesztett),
+                    sima,
+                    szerkesztett,
                 ]
             };
             for (honnan, hova) in kulcs(&regi_foto).into_iter().zip(kulcs(&uj_foto)) {
+                if let Some(szulo) = hova.parent() {
+                    let _ = fs::create_dir_all(szulo);
+                }
                 // a még el nem készült bélyegkép hiánya nem hiba
                 let _ = fs::rename(honnan, hova);
             }

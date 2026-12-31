@@ -558,3 +558,34 @@ fn a_sarokjel_feltetele_a_filters_meglete_forgatassal_nem_aktiv() -> Result<(), 
     assert_eq!(szerkesztesek.valtozasok().len(), 1);
     Ok(())
 }
+
+/// A visszavonás utáni törlés a 256-os szint fájljaira is hat, a nyers és a
+/// szerkesztett kulcsnál is, különben a nagy szint elavult képet adna vissza.
+#[test]
+fn a_visszavonas_utani_torles_a_nagy_szintre_is_hat_1027() -> Result<(), String> {
+    let mappa = Mappa::uj("visszavonas-nagy-szint")?;
+    let foto = mappa.kep("a.jpg")?;
+    mappa.ini("[a.jpg]\r\nfilters=sepia=1;\r\n")?;
+    let gyorstar = mappa.gyorstar("gyorstar");
+    let szerkesztes = Szerkesztesek::uj().olvas(&foto.ut);
+    let celok = [
+        super::gyorstar_ut(&foto, &gyorstar, &szerkesztes),
+        belyegkep::gyorstar_ut(&gyorstar, &foto.ut, foto.meret, foto.mtime_ns),
+    ];
+    assert_ne!(celok[0], celok[1], "a szerkesztett kulcs nem tér el");
+    let mut fajlok = Vec::new();
+    for cel in &celok {
+        fajlok.push(cel.clone());
+        fajlok.push(pr_thumbs::szintek::nagy_szint_utja(cel));
+    }
+    for fajl in &fajlok {
+        std::fs::create_dir_all(fajl.parent().ok_or("nincs szülő")?)
+            .map_err(|hiba| hiba.to_string())?;
+        std::fs::write(fajl, b"belyegkep").map_err(|hiba| hiba.to_string())?;
+    }
+    super::elavult_belyegek_torlese(&foto.ut, &gyorstar);
+    for fajl in &fajlok {
+        assert!(!fajl.exists(), "megmaradt a bélyegkép: {}", fajl.display());
+    }
+    Ok(())
+}
