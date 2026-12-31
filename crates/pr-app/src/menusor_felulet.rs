@@ -22,6 +22,7 @@ pub use panelek::mnemonik_nelkul;
 
 #[path = "menusor_ablak.rs"]
 mod ablak;
+pub(crate) use ablak::leptetes_leall;
 
 #[path = "menusor_panelek.rs"]
 mod panelek;

@@ -127,7 +127,7 @@ pub(super) fn gepeles_vagy_leptetes(
         && (karakter == char::from(slint::platform::Key::LeftArrow)
             || karakter == char::from(slint::platform::Key::RightArrow))
     {
-        LEPTO.with(|lepto| *lepto.borrow_mut() = None);
+        leptetes_leall();
         return true;
     }
     if ctrl && !shift && !alt && karakter == char::from(slint::platform::Key::F9) {
@@ -177,6 +177,11 @@ pub(super) fn gepeles_vagy_leptetes(
 thread_local! {
     /// A léptető időzítője és a legutóbbi cím: kézi lapozásnál eltér, a léptetés megáll.
     static LEPTO: RefCell<Option<(Timer, String)>> = const { RefCell::new(None) };
+}
+
+/// A néző bezárása azonnal leállítja a léptetést: a rögtön újranyitott kép nem lép tovább.
+pub(crate) fn leptetes_leall() {
+    LEPTO.with(|lepto| *lepto.borrow_mut() = None);
 }
 
 /// Ctrl+F9 a nézőben (PicasaPy `startCtrlF9AutoAdvance`): a következő képre lép, amíg van
