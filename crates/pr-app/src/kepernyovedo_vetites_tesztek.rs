@@ -134,6 +134,18 @@ fn a_vetites_elesites_utan_barmely_bemenetre_zar() -> Result<(), String> {
         });
     lep(&mut k.proba);
     assert!(!fut(&k), "a görgetés nem zárta be");
+    inditsd(&mut k)?;
+    elesit(&mut k);
+    // ugyanott, ahol a mutató áll: a kattintás zár, nem az elmozdulás
+    k.proba
+        .app
+        .window()
+        .dispatch_event(WindowEvent::PointerPressed {
+            position: LogicalPosition::new(300.0, 300.0),
+            button: slint::platform::PointerEventButton::Left,
+        });
+    lep(&mut k.proba);
+    assert!(!fut(&k), "a kattintás nem zárta be");
     Ok(())
 }
 

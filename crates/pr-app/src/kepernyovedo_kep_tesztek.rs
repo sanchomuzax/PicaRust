@@ -187,7 +187,12 @@ fn a_fokuszgyuruk_a_picasapy_szerint_latszanak() -> Result<(), String> {
     let elonezet = k.elrendezes().elonezet as u32;
     // (referencia, fókusz, a vezérlő területe, határ)
     let esetek = [
-        ("fokusz-jelolo", fokusz.get_forras(), (12, 69, 14, 14), 0.10),
+        (
+            "fokusz-jelolo",
+            fokusz.get_forras(),
+            (12, 69, 14, 14),
+            HATAR,
+        ),
         (
             "fokusz-hatas",
             fokusz.get_hatas(),
@@ -198,14 +203,14 @@ fn a_fokuszgyuruk_a_picasapy_szerint_latszanak() -> Result<(), String> {
             "fokusz-csuszka",
             fokusz.get_csuszka(),
             (113, effekt + 37, 13, 13),
-            0.12,
+            HATAR,
         ),
         (
             "fokusz-elonezet",
             fokusz.get_elonezet(),
             // csak a keret sávja: a felirat betűsimítása a teljes ablak mérésében van
             (414, elonezet, 80, 4),
-            0.08,
+            HATAR,
         ),
     ];
     for (nev, fajta, terulet, hatar) in esetek {
