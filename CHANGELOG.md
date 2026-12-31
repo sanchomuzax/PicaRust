@@ -11,6 +11,7 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 - A mappafa helyi menüjéből az összes ág kibontása és összecsukása, a mappalistán gépelt betű a keresőbe kerül, a Ctrl+F9 a nézőben az utolsó képig léptet. (#1001)
 - A főablak mentett helye eltérő nagyítású kijelzők mellett is ugyanarra a kijelzőre áll vissza, Windowson a tálca nélküli területhez igazodva, a hely új kulcson íródik. (#1014)
 - Az Import a Picasából ablak kimondja, hány kép adata jött át, a figyelt mappák hiányzó, üres és olvashatatlan listáját külön jelzi, a mentés indítási hibája a mappák sorában is látszik, adatbázis nélkül pedig a megadott mappát nevezi meg (#1206).
+- A Poszterbeállítások ablak mérete, gombsora és legördülői követik az eredeti Picasa mért elrendezését, a magyar feliratokhoz igazítva. (#1222)
 
 ## [0.163.0] - 2026-12-31
 
