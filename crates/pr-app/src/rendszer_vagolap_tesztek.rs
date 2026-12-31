@@ -596,7 +596,7 @@ fn valodi_x11_vagolap_ket_formatuma_copy_es_cut_eseten() -> Result<(), String> {
             ])
             .output()
             .is_ok_and(|k| k.status.success());
-        // egy folyamat csak egy Gtk-változatot kérhet, ezért a kettő külön futásban
+        // egy folyamat a GTK-ból csak egy kiadást kérhet, ezért a kettő külön futásban
         let van_gtk = ["4.0", "3.0"].iter().all(|verzio| {
             Command::new("python3")
                 .args(["-c", &format!("import gi; gi.require_version('Gtk', '{verzio}'); from gi.repository import Gtk")])
