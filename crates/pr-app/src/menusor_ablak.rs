@@ -74,6 +74,17 @@ fn keresobe_ugras(app: &AppWindow) {
     kereso.set_fokusz_keres(kereso.get_fokusz_keres().wrapping_add(1));
 }
 
+/// A menüből indított keresés (PicasaPy `SearchGridKeys.beir`): a kurzor a szöveg végére áll,
+/// így a rácson utána gépelt betű a szöveg mögé kerül.
+pub(super) fn keresobe_ir(app: &AppWindow, szoveg: &str) {
+    let kereso = app.global::<KeresoAllapot>();
+    let veg = i32::try_from(szoveg.len()).unwrap_or(i32::MAX);
+    kereso.set_szoveg(szoveg.into());
+    kereso.set_kijeloles_horgony(veg);
+    kereso.set_kijeloles_kurzor(veg);
+    kereso.invoke_szoveg_valtozott(szoveg.into());
+}
+
 /// F11 oda-vissza. A nagyra nyitott ablak nagyra nyitva jön vissza (PicasaPy
 /// `viewerFullscreenShortcut`): a teljes képernyő alatt az ablakkezelő a nagyra nyitott jelzőt
 /// törölheti, ezért belépéskor feljegyezzük.

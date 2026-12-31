@@ -616,10 +616,7 @@ pub(crate) fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
         Parancs::AlbumMenu(muvelet) => albummenu::vegrehajt(app, muvelet),
         Parancs::KeresesMentese => crate::felulet::eszkozok_felulet::kereses_mentese(app),
         Parancs::SzinKereses(szin) => {
-            let keresosav = app.global::<KeresoAllapot>();
-            let kereses = format!("color:{szin}");
-            keresosav.set_szoveg(kereses.clone().into());
-            keresosav.invoke_szoveg_valtozott(kereses.into());
+            ablak::keresobe_ir(app, &format!("color:{szin}"));
         }
     }
 }

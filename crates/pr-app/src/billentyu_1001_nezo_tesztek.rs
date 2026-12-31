@@ -222,3 +222,21 @@ fn a_ctrl_f9_nyitott_szerkesztoeszkozzel_is_indul() -> Result<(), String> {
     );
     Ok(())
 }
+
+#[test]
+fn a_menubol_inditott_szinkereses_utan_gepelt_betu_a_szoveg_vegere_kerul() -> Result<(), String> {
+    use crate::menusor_felulet::{tetel_parancsa, vegrehajt};
+    let mut p = Proba::uj("1001-szin-gepeles")?;
+    p.var(&MIND)?;
+    racsra_kattint(&mut p);
+    // ékezetes betű, szóköz és Ctrl-os betű a rácson nem indít keresést
+    p.gepel("é ");
+    ctrl_betu(&mut p, "h");
+    assert_eq!(p.mezo(), "", "tiltott billentyű is a keresőbe került");
+    let parancs = tetel_parancsa("menuToolsSearchRed").ok_or("a színkeresésnek nincs parancsa")?;
+    vegrehajt(&p.app, parancs, &|| {});
+    rajz(&p.ablak);
+    p.gepel("x");
+    assert_eq!(p.mezo(), "color:redx");
+    Ok(())
+}
