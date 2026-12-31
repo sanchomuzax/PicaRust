@@ -25,6 +25,9 @@ const FOMENU: (f32, f32) = (12.0, 14.0);
 const NEZETMENU_GOMB_X: f32 = 218.0;
 const VARAKOZAS: Duration = Duration::from_secs(15);
 
+#[path = "billentyu_1001_tesztek.rs"]
+mod billentyu_1001; // a kereső, a teljes képernyő, a jobb fiók és az F5 (#1001)
+
 #[path = "kereses_kijeloles_tesztek.rs"]
 mod kijelolessel;
 
@@ -37,11 +40,21 @@ mod picasa;
 #[path = "kereses_opciok_tesztek.rs"]
 mod opciok;
 
+#[path = "eszkozok_1002_tesztek.rs"]
+mod eszkozok_1002;
+#[path = "eszkozok_1002_kep_tesztek.rs"]
+mod eszkozok_1002_kep;
+#[path = "kereses_masodpeldany_menu_tesztek.rs"]
+mod masodpeldany_menu;
+
 #[path = "kereses_szinindex_tesztek.rs"]
 mod szinindex_sav;
 
 #[path = "kereses_mentes_760_tesztek.rs"]
 mod maradek_760;
+
+#[path = "kereses_albumelem_1115_tesztek.rs"]
+mod albumelem_1115;
 
 /// A szűretlen rács a PicasaPy mappanézetének sorrendjében (#935): mappánként kisbetű-független
 /// névsor. A keresés és a gombszűrő találatai mappánként fájlnév (bájt) szerint állnak.
@@ -52,6 +65,15 @@ const MIND: [&str; 6] = [
     "balaton.mp4",
     "hegy.png",
     "Tenger-reggel.png",
+];
+
+/// A próbaképtár öt azonos képe: a másodpéldány-nézet ezeket mutatja (a videó nem az).
+const MASODPELDANYOK: [&str; 5] = [
+    "kutya.png",
+    "tenger-este.png",
+    "Árvíz.png",
+    "Tenger-reggel.png",
+    "hegy.png",
 ];
 
 struct Proba {
@@ -68,8 +90,12 @@ fn kepet_ir(ut: &Path, szin: [u8; 3]) -> Result<(), String> {
         .map_err(|hiba| hiba.to_string())
 }
 
+/// A `nyaralas` mappa alap ini-je.
+const NYARALAS_INI: &str =
+    "[Tenger-reggel.png]\r\nstar=yes\r\n[hegy.png]\r\nstar=yes\r\ncaption=naplemente\r\n";
+
 /// Két mappa: a névben és a `.picasa.ini` csillagjában eltérő képek és egy videó.
-fn keptarat_ir(keptar: &Path) -> Result<(), String> {
+fn keptarat_ir(keptar: &Path, nyaralas_ini: &str) -> Result<(), String> {
     let csalad = keptar.join("csalad");
     let nyaralas = keptar.join("nyaralas");
     for mappa in [&csalad, &nyaralas] {
@@ -86,11 +112,7 @@ fn keptarat_ir(keptar: &Path) -> Result<(), String> {
     }
     std::fs::write(nyaralas.join("balaton.mp4"), b"nem valodi video")
         .map_err(|hiba| hiba.to_string())?;
-    std::fs::write(
-        nyaralas.join(".picasa.ini"),
-        "[Tenger-reggel.png]\r\nstar=yes\r\n[hegy.png]\r\nstar=yes\r\ncaption=naplemente\r\n",
-    )
-    .map_err(|hiba| hiba.to_string())
+    std::fs::write(nyaralas.join(".picasa.ini"), nyaralas_ini).map_err(|hiba| hiba.to_string())
 }
 
 impl Proba {
@@ -98,9 +120,10 @@ impl Proba {
         let meret = self.app.get_cella_meret();
         let cella_szel =
             crate::elrendezes::cella_kiosztott_szelesseg(self.app.get_racs_szelesseg(), meret);
+        let fejlec = self.kezelo.allapot.borrow().fejlec_magassag();
         (
             272.0 + oszlop as f32 * cella_szel + cella_szel / 2.0,
-            90.0 + crate::elrendezes::FEJLEC_MAGASSAG + 8.0 + meret / 2.0,
+            90.0 + fejlec + 8.0 + meret / 2.0,
         )
     }
 
@@ -110,11 +133,12 @@ impl Proba {
             .ok_or("nincs látható mappa a rácsban")?;
         let sor = crate::elrendezes::mappa_sora(&allapot.sorok, mappa)
             .ok_or("nincs fejlécsor a látható mappához")?;
-        Ok(crate::elrendezes::gorgetes_sorhoz(
+        Ok(crate::elrendezes::gorgetes_sorhoz_fejleccel(
             &allapot.sorok,
             sor,
             self.app.get_racs_magassag(),
             allapot.sor_magassag(),
+            allapot.fejlec_magassag(),
         ))
     }
 
@@ -125,18 +149,23 @@ impl Proba {
     /// Az ablak indításának útja: keresősáv, menüsor, induló beolvasás indexfrissítéssel.
     /// A `tovabbi` képek a próbaképtár mellé kerülnek (`mappa/név.png`).
     fn uj_tovabbi(nev: &str, tovabbi: &[&str]) -> Result<Self, String> {
-        Self::uj_belso(nev, tovabbi, false)
+        Self::uj_belso(nev, tovabbi, false, NYARALAS_INI)
     }
 
     fn uj_szerzovel(nev: &str) -> Result<Self, String> {
-        Self::uj_belso(nev, &[], true)
+        Self::uj_belso(nev, &[], true, NYARALAS_INI)
     }
 
-    fn uj_belso(nev: &str, tovabbi: &[&str], szerzo: bool) -> Result<Self, String> {
+    /// A próbaképtár a `nyaralas` mappa megadott ini-jével, még az indexelés előtt.
+    fn uj_inivel(nev: &str, ini: &str) -> Result<Self, String> {
+        Self::uj_belso(nev, &[], false, ini)
+    }
+
+    fn uj_belso(nev: &str, tovabbi: &[&str], szerzo: bool, ini: &str) -> Result<Self, String> {
         let mappa = TesztGyorstar::uj(nev)?;
         let keptar = mappa.0.join("keptar");
         let gyorstar = mappa.0.join("gyorstar");
-        keptarat_ir(&keptar)?;
+        keptarat_ir(&keptar, ini)?;
         for kep in tovabbi {
             let ut = keptar.join(kep);
             if let Some(szulo) = ut.parent() {

@@ -244,9 +244,10 @@ pub(crate) fn mappat_atnevez(
     muveletek: &MappaMuveletek,
 ) -> Result<(), String> {
     let sikertelen = |hiba: &io::Error| format!("A mappa átnevezése nem sikerült: {hiba}");
+    // a PicasaPy `casefold` szerint hasonlít (#1038)
     let kisbetus = |ut: &Path| {
         ut.file_name()
-            .map(|nev| nev.to_string_lossy().to_lowercase())
+            .map(|nev| pr_index::casefold(&nev.to_string_lossy()))
     };
     if kisbetus(forras) != kisbetus(cel) {
         return turelmes_atnevezes(forras, cel, muveletek).map_err(|hiba| sikertelen(&hiba));
@@ -503,3 +504,7 @@ mod tesztek;
 #[cfg(test)]
 #[path = "athelyezes_mappa_zarolas_tesztek.rs"]
 mod zarolas_tesztek;
+
+#[cfg(test)]
+#[path = "athelyezes_mappa_vedett_tesztek.rs"]
+mod vedett_tesztek;

@@ -1,0 +1,5 @@
+ablak 334 282 332 116
+igen 472 363 133 29
+nem 613 363 47 29
+uzenetsav 342 72 316 41
+uzenetszin #b7791f

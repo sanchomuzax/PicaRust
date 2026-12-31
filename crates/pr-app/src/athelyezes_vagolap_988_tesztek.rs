@@ -18,10 +18,12 @@ fn ctrl_billentyu(k: &mut Kepernyo, billentyu: &str) {
 }
 
 fn mappaba(k: &mut Kepernyo, ut: &Path) -> Eredmeny {
-    let (sor, x, y) = k.mappasor(ut)?;
+    let (_, x, y) = k.mappasor(ut)?;
     k.kattint((x, y), &[]);
+    // a sor száma nem jó mérce: az új mappadátumok közben átrendezhetik a listát (#1105)
     k.var("a kattintott célmappa aktív", |k| {
-        usize::try_from(k.proba.app.get_aktiv_mappa()).ok() == Some(sor)
+        let oldalsav = k.proba.kezelo.oldalsav_kezelo.borrow();
+        oldalsav.modell.aktiv_ut().map(Path::new) == Some(ut)
     })
 }
 
@@ -46,6 +48,10 @@ fn vagolapra(k: &mut Kepernyo, kep: &str, vagas: bool) -> Eredmeny {
 }
 
 fn illeszd_be(k: &mut Kepernyo, elmenti: bool) -> Eredmeny {
+    // futó fájlművelet alatt a Ctrl+V nem indít újat, a kész fájl pedig hamarabb látszik
+    k.var("az előző fájlművelet lezárult", |k| {
+        matches!(k.proba.kezelo.athelyezes.szakasz, Szakasz::Nyugalom)
+    })?;
     let cel = k.cel.clone();
     mappaba(k, &cel)?;
     ctrl_billentyu(k, "v");
@@ -280,6 +286,75 @@ fn a_reszben_bukott_beillesztes_megtartja_a_vagolapot() -> Eredmeny {
         k.lap() == AthelyezesLap::Osszegzes
     })?;
     assert_eq!(vagolap_db(&k), 2, "bukás után a lista marad");
+    Ok(())
+}
+
+/// Nem írható célmappa esetén a kivágott eredeti és a `.picasa.ini` szakasza a helyén marad,
+/// a kivágás megmarad, és újra beilleszthető, amikor a cél már írható.
+#[test]
+fn nem_irhato_celnal_a_kivagas_marad_es_ujra_beillesztheto() -> Eredmeny {
+    fn nem_irhato(_: &Path, _: &Path) -> std::io::Result<()> {
+        Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied))
+    }
+
+    let mut k = kepernyo("988-nem-irhato-cel")?;
+    let eredeti = k.forras.join("a 1.jpg");
+    let cel_fajl = k.cel.join("a 1.jpg");
+    vagolapra(&mut k, "a 1.jpg", true)?;
+
+    let mut muveletek = crate::athelyezes::Muveletek::valodi();
+    muveletek.kot = nem_irhato;
+    muveletek.masol = nem_irhato;
+    k.proba.kezelo.athelyezes.masolas_teszt_muveletek = Some(muveletek);
+
+    let cel = k.cel.clone();
+    mappaba(&mut k, &cel)?;
+    ctrl_billentyu(&mut k, "v");
+    k.var("a beillesztés megerősítése megjelenik", |k| {
+        k.lap() == AthelyezesLap::Megerosites
+    })?;
+    k.valaszol(ATHELYEZES_GOMB);
+    k.var("az összegzés jelzi a hibát", |k| {
+        k.lap() == AthelyezesLap::Osszegzes
+    })?;
+    assert!(eredeti.is_file(), "a kivágott eredeti a helyén marad");
+    assert!(!cel_fajl.exists(), "a célmappába nem került fájl");
+    let forras_ini = fs::read_to_string(k.forras.join(".picasa.ini")).map_err(|e| e.to_string())?;
+    assert!(
+        forras_ini.contains("[a 1.jpg]"),
+        "az ini-szakasz a helyén marad: {forras_ini}"
+    );
+    assert_eq!(vagolap_db(&k), 1, "a kivágás újra beilleszthető marad");
+    // a hibasorok miatt magasabb ablak OK gombja lejjebb van, ezért az Esc zár
+    k.rajzol();
+    k.proba
+        .app
+        .window()
+        .dispatch_event(slint::platform::WindowEvent::KeyPressed {
+            text: slint::platform::Key::Escape.into(),
+        });
+    k.var("az összegzés bezárul", |k| {
+        k.lap() == AthelyezesLap::Nincs
+    })?;
+
+    k.proba.kezelo.athelyezes.masolas_teszt_muveletek = None;
+    illeszd_be(&mut k, true)?;
+    k.var(
+        "az újra beillesztett kép és szakasza a célmappába kerül",
+        |k| {
+            // a forrás szakasza a célé után törlődik
+            matches!(k.proba.kezelo.athelyezes.szakasz, Szakasz::Nyugalom)
+                && cel_fajl.is_file()
+                && !eredeti.exists()
+                && fs::read_to_string(k.cel.join(".picasa.ini"))
+                    .is_ok_and(|ini| ini.contains("[a 1.jpg]"))
+        },
+    )?;
+    let forras_ini = fs::read_to_string(k.forras.join(".picasa.ini")).map_err(|e| e.to_string())?;
+    assert!(
+        !forras_ini.contains("[a 1.jpg]"),
+        "a szakasz átkerült a célmappába: {forras_ini}"
+    );
     Ok(())
 }
 
@@ -638,6 +713,47 @@ fn azonos_mappa_linken_es_eltero_irasmonddal_szurke_a_beillesztes() -> Eredmeny 
 #[cfg(unix)]
 #[path = "athelyezes_vagolap_halad_988_tesztek.rs"]
 mod halad;
+
+#[test]
+fn azonos_mappaban_a_ctrl_v_nem_vegez_fajlmuveletet() -> Eredmeny {
+    let mut k = kepernyo("988-azonos-mappa-ctrl-v")?;
+    vagolapra(&mut k, "b.jpg", false)?;
+    let forras = k.forras.clone();
+    mappaba(&mut k, &forras)?;
+    let elotte = fs::read_dir(&forras)
+        .map_err(|hiba| hiba.to_string())?
+        .count();
+
+    ctrl_billentyu(&mut k, "v");
+    let hatarido = Instant::now() + Duration::from_secs(3);
+    loop {
+        k.utemek(1);
+        if matches!(
+            k.proba.kezelo.athelyezes.szakasz,
+            super::super::Szakasz::Nyugalom
+        ) && k.lap() == AthelyezesLap::Nincs
+        {
+            break;
+        }
+        if Instant::now() >= hatarido {
+            return Err("az azonos mappás Ctrl+V nem zárult le".to_owned());
+        }
+    }
+
+    let utana = fs::read_dir(&forras)
+        .map_err(|hiba| hiba.to_string())?
+        .count();
+    assert_eq!(utana, elotte, "azonos mappában nem készül másolat");
+    assert!(forras.join("b.jpg").is_file(), "az eredeti megmarad");
+    assert_eq!(
+        vagolap_db(&k),
+        1,
+        "a hatástalan beillesztés megtartja a listát"
+    );
+    assert_eq!(hibasav(&k), "");
+    // ellenpróba: ugyanez a billentyű másik mappában megnyitja a megerősítést
+    illeszd_be(&mut k, false)
+}
 
 #[cfg(unix)]
 #[path = "athelyezes_rendszer_vagolap_988_tesztek.rs"]

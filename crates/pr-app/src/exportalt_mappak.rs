@@ -1,9 +1,11 @@
 //! Az „Exportált képek” nyilvántartása (PicasaPy `app/exported_folders.py`) és az oldalsáv
 //! Projektek gyűjteménye (#738). A lemezhez itt csak háttérszál nyúl.
 
+use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::mpsc::{self, Receiver, Sender};
+use std::time::{Duration, Instant};
 
 use slint::{ComponentHandle, ModelRc, VecModel};
 
@@ -14,7 +16,7 @@ use crate::felulet_generalt::{ExportaltMappa, ProjektAllapot};
 use crate::mappakezelo_felulet::Valtozas;
 use crate::mappalista_nezet::TaroltErtek;
 use crate::munkasok::{figyelt_gyokerek, Mappa};
-use crate::AppWindow;
+use crate::{AppWindow, HibasavAllapot};
 
 /// A PicasaPy kulcsa és korlátja.
 const KULCS: &str = "export/exportedfolders";
@@ -59,12 +61,22 @@ fn dekodol(ertek: &str) -> Vec<PathBuf> {
     dekodolt.collect()
 }
 
+/// Egy exportált sor adatai: a megadott út, a feloldott út, a besorolás, és igaz, ha a
+/// mappa vizsgálata a végső határidőig sem válaszolt.
+type Sor = (PathBuf, PathBuf, String, bool);
+
+/// Ennyi ideig várunk egy külső mappa válaszára; a nem válaszoló nem tartja fel a többit.
+const VALASZ_HATARIDO: Duration = Duration::from_secs(3);
+/// Ennyi idő után számít egy mappa nem elérhetőnek: az alvó hálózati meghajtó is felébred addig.
+const ELERHETETLEN_HATARIDO: Duration = Duration::from_secs(30);
+
 enum Uzenet {
     Tarolt(Vec<PathBuf>),
     /// A tárolt csukott állapot.
     Csukott(bool),
-    /// A létező mappák a megadott és a feloldott útvonalukkal.
-    Letezok(Vec<(PathBuf, PathBuf)>),
+    /// A létező mappák a megadott és a feloldott útvonalukkal, a besorolásukkal és azzal,
+    /// hogy a vizsgálat nem válaszolt időben (#904); a szám a frissítés sorszáma.
+    Letezok(u64, Vec<Sor>),
     /// A kattintott mappa beolvasva.
     Beolvasva(String, Vec<Mappa>),
 }
@@ -81,6 +93,8 @@ pub(super) struct ExportaltMappak {
     csukas_valtott: bool,
     /// A kép nélküli, kattintott mappa: a mappalistában nincs, a sora itt kap kijelölést.
     ures_valasztott: Option<String>,
+    /// A legutóbbi frissítés sorszáma: a lassú mappára váró régebbi válasza már nem számít.
+    frissites: Cell<u64>,
     bekotve: bool,
     betoltes_indult: bool,
 }
@@ -100,6 +114,7 @@ impl Default for ExportaltMappak {
             csukas_be,
             csukas_valtott: false,
             ures_valasztott: None,
+            frissites: Cell::new(0),
             bekotve: false,
             betoltes_indult: false,
         }
@@ -142,15 +157,17 @@ impl ExportaltMappak {
     /// kapja, ahogy a képtár is azt ismeri: enélkül a megnyitott mappa sora nem lenne kijelölt.
     pub(super) fn frissit(&self) {
         let (lista, ki) = (self.lista.clone(), self.ki.clone());
+        let sorszam = self.frissites.get().wrapping_add(1);
+        self.frissites.set(sorszam);
         std::thread::spawn(move || {
-            let mut letezok: Vec<(PathBuf, PathBuf)> = Vec::new();
-            for ut in lista.into_iter().filter(|ut| ut.is_dir()) {
-                let feloldott = figyelt_gyokerek::feloldott_gyoker(&ut);
-                if letezok.iter().all(|(_, elozo)| *elozo != feloldott) {
-                    letezok.push((ut, feloldott));
-                }
-            }
-            let _ = ki.send(Uzenet::Letezok(letezok));
+            sorok_osszegyujtese(
+                lista,
+                [VALASZ_HATARIDO, ELERHETETLEN_HATARIDO],
+                mappa_sora,
+                |sorok| {
+                    let _ = ki.send(Uzenet::Letezok(sorszam, sorok));
+                },
+            );
         });
     }
 
@@ -193,10 +210,87 @@ impl ExportaltMappak {
     }
 }
 
-fn modellbe(app: &AppWindow, mappak: &[(PathBuf, PathBuf)]) {
+/// Egy külső mappa sora a lemezről: a besorolását az ini-je adja, hogy a menüje a tényleges
+/// gyűjteményét pipálja, a rejtett külső mappa nem helyezhető át, és a
+/// gyűjtemény átnevezése, illetve törlése rá is hasson (#904). `None`, ha nincs ilyen mappa.
+fn mappa_sora(ut: PathBuf) -> Option<Sor> {
+    if !ut.is_dir() {
+        return None;
+    }
+    let feloldott = figyelt_gyokerek::feloldott_gyoker(&ut);
+    let kategoria = std::fs::read(ut.join(".picasa.ini"))
+        .ok()
+        .and_then(|bajtok| pr_ini::IniDocument::parse(&bajtok).ok())
+        .and_then(|dokumentum| pr_ini::folder_category::read_folder_category(&dokumentum))
+        .unwrap_or_default();
+    Some((ut, feloldott, kategoria, false))
+}
+
+/// A sorok párhuzamos gyűjtése: a nem válaszoló hálózati mappa nem akasztja meg a többi
+/// külső mappa sorát és menüjét (#904). Az első határidőnél a hiányzók sora besorolás nélkül
+/// jelenik meg, a másodiknál a még mindig hallgató mappa lassú jelölést kap.
+fn sorok_osszegyujtese(
+    lista: Vec<PathBuf>,
+    [elso, vegso]: [Duration; 2],
+    proba: fn(PathBuf) -> Option<Sor>,
+    mut kuld: impl FnMut(Vec<Sor>),
+) {
+    let (ki, be) = mpsc::channel::<(usize, Option<Sor>)>();
+    for (sorszam, ut) in lista.iter().cloned().enumerate() {
+        let ki = ki.clone();
+        std::thread::spawn(move || {
+            let _ = ki.send((sorszam, proba(ut)));
+        });
+    }
+    drop(ki);
+    let kezdet = Instant::now();
+    let mut keszek: Vec<Option<Option<Sor>>> = vec![None; lista.len()];
+    for (hatarido, utolso) in [(elso, false), (vegso, true)] {
+        while keszek.iter().any(Option::is_none) {
+            let Some(maradek) = hatarido.checked_sub(kezdet.elapsed()) else {
+                break;
+            };
+            match be.recv_timeout(maradek) {
+                Ok((sorszam, sor)) => keszek[sorszam] = Some(sor),
+                Err(_) => break,
+            }
+        }
+        kuld(sorok(&lista, &keszek, utolso));
+        if keszek.iter().all(Option::is_some) {
+            return;
+        }
+    }
+}
+
+/// A válaszokból a sorok, azonos feloldott út csak egyszer; a hiányzó válasz mappájának sora
+/// megmarad, hogy a menüje ne maradjon el szó nélkül.
+fn sorok(lista: &[PathBuf], keszek: &[Option<Option<Sor>>], lassu: bool) -> Vec<Sor> {
+    let mut sorok: Vec<Sor> = Vec::new();
+    for (ut, kesz) in lista.iter().zip(keszek) {
+        let sor = match kesz {
+            Some(sor) => sor.clone(),
+            None => Some((ut.clone(), ut.clone(), String::new(), lassu)),
+        };
+        if let Some(sor) = sor {
+            if sorok.iter().all(|(_, elozo, ..)| *elozo != sor.1) {
+                sorok.push(sor);
+            }
+        }
+    }
+    sorok
+}
+
+fn modellbe(app: &AppWindow, mappak: &[Sor]) {
+    if mappak.iter().any(|(.., lassu)| *lassu) {
+        // a PicasaPy mondata a nem elérhető mappára: a lassú sor nem marad szó nélkül
+        app.global::<HibasavAllapot>().set_szoveg(
+            "Ez a mappa jelenleg nem elérhető (például lecsatolt meghajtó vagy hálózati megosztás). A képei az adatbázisban maradnak, a bélyegképek a gyorsítótárból látszanak, de az eredeti fájlok most nem nyithatók meg és nem szerkeszthetők."
+                .into(),
+        );
+    }
     let sorok: Vec<ExportaltMappa> = mappak
         .iter()
-        .map(|(ut, feloldott)| ExportaltMappa {
+        .map(|(ut, feloldott, kategoria, _)| ExportaltMappa {
             nev: ut
                 .file_name()
                 .unwrap_or(ut.as_os_str())
@@ -204,6 +298,7 @@ fn modellbe(app: &AppWindow, mappak: &[(PathBuf, PathBuf)]) {
                 .as_ref()
                 .into(),
             ut: feloldott.to_string_lossy().as_ref().into(),
+            kategoria: kategoria.as_str().into(),
             ..ExportaltMappa::default()
         })
         .collect();
@@ -276,7 +371,11 @@ impl super::super::Kezelo {
                         app.global::<ProjektAllapot>().set_csukva(csukott);
                     }
                 }
-                Uzenet::Letezok(letezok) => modellbe(app, &letezok),
+                Uzenet::Letezok(sorszam, letezok) => {
+                    if sorszam == exportalt.frissites.get() {
+                        modellbe(app, &letezok);
+                    }
+                }
                 Uzenet::Beolvasva(ut, mappak) => beolvasottak.push((ut, mappak)),
             }
         }

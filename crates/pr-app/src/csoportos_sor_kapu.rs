@@ -27,7 +27,9 @@ pub(super) fn sorok_frissitese(
     parancs: CsoportosParancs,
     kesz: &Kesz,
 ) {
-    use CsoportosParancs::{Csillag, Effekt, Forgatas, Szoveg, Tukrozes, Visszavonas};
+    use CsoportosParancs::{
+        BillentyuEffekt, Csillag, Effekt, Forgatas, Szoveg, Tukrozes, Visszavonas,
+    };
     let Ok(mut allapot) = allapot.try_borrow_mut() else {
         return;
     };
@@ -38,7 +40,7 @@ pub(super) fn sorok_frissitese(
             .filter_map(|ut| allapot.belyeg_ujrakerese(ut))
             .collect(),
         Csillag(_) => jelek::csillagok_atvezetese(&mut allapot, &kesz.csillagok),
-        Effekt(_) | Szoveg(_) | Visszavonas => allapot
+        Effekt(_) | BillentyuEffekt(_) | Szoveg(_) | Visszavonas => allapot
             .fotok
             .iter()
             .enumerate()
@@ -67,6 +69,9 @@ thread_local! {
     static VARAKOZO_JELZO: RefCell<Option<(u64, VarakozoJelzo)>> = const { RefCell::new(None) };
     static SORBAN_INDITO: RefCell<Option<(u64, SorbanIndito)>> = const { RefCell::new(None) };
     static VISSZAVONAS: RefCell<Option<Vec<Korabbi>>> = const { RefCell::new(None) };
+    /// Sorban álló vagy futó, láncot író effektek száma: amíg tart, a
+    /// visszavonás nem érhető el, de az előző lépés megmarad.
+    static FUGGO_EFFEKT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     #[cfg(test)]
     static TESZT_KESZ_JELZES: Cell<u64> = const { Cell::new(0) };
     #[cfg(test)]
@@ -152,7 +157,25 @@ pub(super) fn sorbol_indit(parancs: CsoportosParancs, utak: Vec<PathBuf>, hibasa
 }
 
 pub(super) fn visszavonas_van() -> bool {
-    VISSZAVONAS.with(|t| t.borrow().as_ref().is_some_and(|k| !k.is_empty()))
+    FUGGO_EFFEKT.with(|f| f.get() == 0)
+        && VISSZAVONAS.with(|t| t.borrow().as_ref().is_some_and(|k| !k.is_empty()))
+}
+
+pub(super) fn fuggo_effekt() -> bool {
+    FUGGO_EFFEKT.with(|f| f.get() > 0)
+}
+
+pub(super) fn fuggo_effekt_novelese() {
+    FUGGO_EFFEKT.with(|f| f.set(f.get() + 1));
+}
+
+pub(super) fn fuggo_effekt_csokkentese(darab: usize) {
+    FUGGO_EFFEKT.with(|f| f.set(f.get().saturating_sub(darab)));
+}
+
+#[cfg(test)]
+pub(super) fn fuggo_effekt_nullazasa() {
+    FUGGO_EFFEKT.with(|f| f.set(0));
 }
 
 pub(super) fn visszavonas_atvesz() -> Vec<Korabbi> {

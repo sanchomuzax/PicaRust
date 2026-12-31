@@ -507,9 +507,57 @@ def kepek_merese(picasapy: Path, munka: Path, kimenet: Path) -> None:
     print("\n".join(geometria))
 
 
+def zaras(picasapy: Path, munka: Path) -> None:
+    """Mire záródik a tájékoztató ablak: valódi billentyűk és kattintások egyenként."""
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtTest import QTest
+
+    qt_app, ablak, allapot, app_mod, keptar = inditas(picasapy, munka)
+    try:
+        indulas(qt_app, allapot, keptar, len(racs.KEPEK))
+        kijelol(qt_app, ablak, [0, 1])
+        parbeszed = keresd(ablak, "copyAllEffectsInfoDialog")
+        ablak.requestActivate()
+        porgetes(qt_app, 10)
+
+        def allapotra_var(nyitva: bool) -> bool:
+            hatarido = time.monotonic() + 2.0
+            while parbeszed.property("opened") != nyitva and time.monotonic() < hatarido:
+                porgetes(qt_app, 2)
+            return parbeszed.property("opened") == nyitva
+
+        x, y, szelesseg, magassag = 0, 0, 0, 0
+        gomb = Qt.MouseButton.LeftButton
+        muveletek = (
+            ("Escape", lambda: QTest.keyClick(ablak, Qt.Key.Key_Escape)),
+            ("Return", lambda: QTest.keyClick(ablak, Qt.Key.Key_Return)),
+            ("Enter", lambda: QTest.keyClick(ablak, Qt.Key.Key_Enter)),
+            ("Space", lambda: QTest.keyClick(ablak, Qt.Key.Key_Space)),
+            ("lenyomás mellette", lambda: QTest.mousePress(ablak, gomb, pos=QPoint(20, 400))),
+            ("felengedés mellette", lambda: QTest.mouseRelease(ablak, gomb, pos=QPoint(20, 400))),
+            ("jobb gomb mellette", lambda: QTest.mouseClick(
+                ablak, Qt.MouseButton.RightButton, pos=QPoint(20, 400))),
+            ("kattintás a szövegre", lambda: QTest.mouseClick(
+                ablak, gomb, pos=QPoint(x + szelesseg // 2, y + magassag // 2))),
+        )
+        for nev, muvelet in muveletek:
+            if not parbeszed.property("opened"):
+                allapot.controller.copyAllEffects([0, 1])
+                if not allapotra_var(True):
+                    raise RuntimeError("a tájékoztató ablak nem nyílt meg")
+                porgetes(qt_app, 10)
+            x, y, szelesseg, magassag = teglalap(parbeszed.property("background"))
+            muvelet()
+            print(f"ZARAS {nev}: {'bezárul' if allapotra_var(False) else 'nyitva marad'}")
+            fokusz = ablak.activeFocusItem()
+            print(f"  fókusz utána: {fokusz.objectName() if fokusz else None}")
+    finally:
+        leallitas(allapot, app_mod)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mit", choices=("ini", "kep"))
+    parser.add_argument("mit", choices=("ini", "kep", "zaras"))
     parser.add_argument("--picasapy", type=Path, default=Path(os.environ.get("PICASAPY_ROOT", ".")))
     parser.add_argument("--munka", required=True, type=Path)
     parser.add_argument("--ki-fajl", type=Path)
@@ -520,6 +568,8 @@ def main() -> None:
         if args.ki_fajl is None:
             parser.error("az ini módhoz --ki-fajl kell")
         ini_mintak(picasapy, args.munka.resolve(), args.ki_fajl.resolve())
+    elif args.mit == "zaras":
+        zaras(picasapy, args.munka.resolve())
     else:
         if args.kimenet is None:
             parser.error("a kep módhoz --kimenet kell")

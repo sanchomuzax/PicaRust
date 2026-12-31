@@ -495,4 +495,66 @@ mod tesztek {
             Ok(kep)
         );
     }
+    #[test]
+    fn a_keret_a_tizenot_mert_nativ_mmx_esettel_bajtra_egyezik() {
+        // Esetenként: név, szélesség, magasság, sugár, belső és külső
+        // vastagság, külső és belső szín, forrás, várt ellenőrzőösszeg.
+        // A forrás kötőjel esetén egyszínű (32, 64, 96), különben képpontonként
+        // hat hexajegy. A várt érték a futtatott PicasaPy draw_border
+        // kimenetének FNV-1a ellenőrzőösszege, ugyanazzal a bemenettel.
+        const ESETEK: &str = "\
+c1|5|5|2|1|1|c86432|0adc5a|-|0a9b370ab0b712ab
+c2|7|7|3|1|2|1e8cdc|faf014|-|bce6b2bd66f70de7
+c3|4|6|1|2|1|000000|ff00ff|-|51594434d1c27d80
+c4|9|8|4|1|1|0cc863|f01e3c|-|e0f65bc7cb76ed1d
+c5|6|10|3|3|2|4d2196|05c878|-|e19007f87deb4d65
+e1|3|3|1|1|1|2828c8|c8fa0a|-|98014fb44867c6b1
+e2|12|4|2|2|3|fa0a78|1e1e1e|-|39d420fa0e13a022
+e3|10|9|3|0|2|5ab43c|f014c8|-|0b87820fc10d9e93
+r0a|3|2|0|1|2|ff0000|0000ff|-|71d32e6c39a3c58f
+r0b|5|7|0|3|1|1e8cdc|faf014|-|b5f2b277f85c577c
+r0c|4|3|0|0|2|0cc863|f01e3c|-|a731f9d366c9eaf9
+r0d|2|2|0|1|1|000000|ff00ff|-|c0094fa9434e1255
+r0e|3|2|0|1|2|c86432|0adc5a|-|3d87ca9c3d097dd5
+p1|5|5|2|1|1|c86432|0adc5a|bb3e730a44a6c66c02ff7b9ee93a0228233ff6e0ba89ff91644f120594eafb928e80d58280b5739726ec7754268b56a89729279b55fa2ed7a551abd35690d2057ab8c5194e58035774dabd|9b7588042ea2ae86
+p2|7|6|3|2|1|1e8cdc|faf014|bb3e730a44a6c66c02ff7b9ee93a0228233ff6e0ba89ff91644f120594eafb928e80d58280b5739726ec7754268b56a89729279b55fa2ed7a551abd35690d2057ab8c5194e58035774dabd7c2d95eb8e671c74c008ab062ca79cb39e5410821c1687d1365775dcd842bd8ea19c2226c03ad7ed93ce525f1b029e45cedc24|7e95f06544f9192d";
+        for sor in ESETEK.lines() {
+            let mezok: Vec<_> = sor.split('|').collect();
+            assert_eq!(mezok.len(), 10, "hibás eset: {sor}");
+            let szam = |index: usize| mezok[index].parse::<u32>().unwrap_or(u32::MAX);
+            let (szelesseg, magassag, sugar) = (szam(1), szam(2), szam(3));
+            let (belso, kulso) = (szam(4), szam(5));
+            let mut kep = image::RgbImage::from_pixel(szelesseg, magassag, image::Rgb([32, 64, 96]));
+            if mezok[8] != "-" {
+                for (index, pixel) in kep.pixels_mut().enumerate() {
+                    *pixel = image::Rgb(hex_pixel(&mezok[8][index * 6..index * 6 + 6]));
+                }
+            }
+            let szazalek = 200.0 * f64::from(sugar) / f64::from(szelesseg.min(magassag));
+            let parameterek: Vec<String> = [
+                kulso.to_string(),
+                belso.to_string(),
+                szazalek.to_string(),
+                mezok[6].to_owned(),
+                mezok[7].to_owned(),
+                "0".to_owned(),
+            ]
+            .into_iter()
+            .collect();
+            let futas = alkalmaz(&kep, &parameterek);
+            assert!(futas.is_ok(), "{}: {futas:?}", mezok[0]);
+            let kimenet = futas.unwrap_or_else(|_| image::RgbImage::new(0, 0));
+            assert_eq!(
+                kimenet.dimensions(),
+                (szelesseg + 2 * (kulso + belso), magassag + 2 * (kulso + belso)),
+                "{}: kimeneti méret",
+                mezok[0]
+            );
+            let ellenorzo = kimenet.as_raw().iter().fold(0xcbf2_9ce4_8422_2325_u64, |h, &bajt| {
+                (h ^ u64::from(bajt)).wrapping_mul(0x0100_0000_01b3)
+            });
+            assert_eq!(format!("{ellenorzo:016x}"), mezok[9], "{}: képpontok", mezok[0]);
+        }
+    }
+
 }

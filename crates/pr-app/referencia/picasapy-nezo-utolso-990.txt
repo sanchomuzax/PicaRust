@@ -1,0 +1,10 @@
+1_elotte_b: visible=True currentIndex=1 currentFilePath=b.jpg photos=2 filmstrip=8 hasPrev=True hasNext=False imgStatus=1 imgPainted=608x456 imgSrc=2?rev=9 centerRGB=(40, 91, 219)
+1_kivett_utan: visible=True currentIndex=1 currentFilePath=b.jpg photos=1 filmstrip=0 hasPrev=False hasNext=False imgStatus=1 imgPainted=608x456 imgSrc=2?rev=9 centerRGB=(40, 91, 219)
+1_balra_utan: visible=True currentIndex=1 currentFilePath=b.jpg photos=1 filmstrip=0 hasPrev=False hasNext=False imgStatus=1 imgPainted=608x456 imgSrc=2?rev=9 centerRGB=(40, 91, 219)
+1_jobbra_utan: visible=True currentIndex=1 currentFilePath=b.jpg photos=1 filmstrip=0 hasPrev=False hasNext=False imgStatus=1 imgPainted=608x456 imgSrc=2?rev=9 centerRGB=(40, 91, 219)
+1_csillag_a_ini=False
+1_esc_utan: visible=False currentIndex=1 currentFilePath=b.jpg photos=1 filmstrip=0 hasPrev=False hasNext=False imgStatus=0 imgPainted=608x456 imgSrc= centerRGB=(255, 255, 255)
+2_elotte_a: visible=True currentIndex=0 currentFilePath=a.jpg photos=1 filmstrip=7 hasPrev=False hasNext=False imgStatus=1 imgPainted=608x456 imgSrc=1?rev=17 centerRGB=(220, 40, 41)
+2_kivett_utan: visible=True currentIndex=0 currentFilePath=a.jpg photos=0 filmstrip=0 hasPrev=False hasNext=False imgStatus=1 imgPainted=608x456 imgSrc=1?rev=17 centerRGB=(220, 40, 41)
+2_balra_utan: visible=True currentIndex=0 currentFilePath=a.jpg photos=0 filmstrip=0 hasPrev=False hasNext=False imgStatus=1 imgPainted=608x456 imgSrc=1?rev=17 centerRGB=(220, 40, 41)
+2_esc_utan: visible=False currentIndex=0 currentFilePath=a.jpg photos=0 filmstrip=0 hasPrev=False hasNext=False imgStatus=0 imgPainted=608x456 imgSrc= centerRGB=(255, 255, 255)

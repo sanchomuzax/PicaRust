@@ -1,0 +1,10 @@
+// A teljes felület kikényszerített újrarajzolása (#1215). A réteg végig átlátszó: a két szín
+// között csak az értékük tér el, a váltásuk viszont az egész ablakot rajzolandónak jelöli.
+
+export global TeljesRajzAllapot {
+    in-out property <bool> valto: false;
+}
+
+export component TeljesRajzReteg inherits Rectangle {
+    background: TeljesRajzAllapot.valto ? #00000000 : #ffffff00;
+}

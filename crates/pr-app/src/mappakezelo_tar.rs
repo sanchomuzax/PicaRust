@@ -12,12 +12,11 @@ use crate::mappakezelo_megerosites::{
     beadas_dontes, Dontes, Elutasitas, Kerelem, Kulcs, MappaTeny,
 };
 use crate::munkasok::figyelt_gyokerek::feloldott_utvonal;
-use crate::munkasok::Mappa;
+use crate::munkasok::{Mappa, ARCKIZARAS_FAJL};
 
 use super::gyokerek::{rendszer_gyokerek, FaGyoker, IsmertGyoker, MeghajtoGyoker};
 
 const FIGYELT_FAJL: &str = "watchedfolders.txt";
-const ARCKIZARAS_FAJL: &str = "frexcludefolders.txt";
 const SIRKOVEK_FAJL: &str = "mappakezelo_sirkovek.txt";
 const ELMENITES_FAJL: &str = "mappakezelo_elnemites.txt";
 
@@ -28,7 +27,8 @@ pub(super) struct BetoltottAdat {
     pub(super) kizart_gyokerek: Vec<String>,
     /// A láthatóság befoglaló bejegyzései feloldva (#662).
     pub(super) befoglalo_gyokerek: Vec<String>,
-    pub(super) sirkovek: Vec<String>,
+    /// A láthatóság kizárt bejegyzései feloldva, a sírkövekkel (#1083).
+    pub(super) lathatosag_kizart: Vec<String>,
     pub(super) elnemitott: Vec<Kulcs>,
     pub(super) sorok: Vec<SorAdat>,
     pub(super) arcos_mappak: Vec<String>,
@@ -63,6 +63,8 @@ pub(super) struct MentesUtan {
     /// (#662).
     pub(super) befoglalo_gyokerek: Vec<String>,
     pub(super) sirkovek: Vec<String>,
+    /// A láthatóság kizárt bejegyzései feloldva, a sírkövekkel (#1083).
+    pub(super) lathatosag_kizart: Vec<String>,
     pub(super) elnemitott: Vec<Kulcs>,
     /// A mentés közben elutasított figyelési és keresési kérések.
     pub(super) elutasitasok: Vec<Elutasitas>,
@@ -71,13 +73,16 @@ pub(super) struct MentesUtan {
 impl MentesUtan {
     /// A mentett állapot a befoglaló bejegyzésekkel. Háttérszálon hívandó.
     pub(super) fn befoglalokkal(self, gyoker: &Path) -> Self {
-        let befoglalo_gyokerek = crate::munkasok::figyelt_gyokerek::befoglalo_gyokerek(
-            gyoker,
-            &self.figyelt,
-            &self.scanlista,
-        );
+        let (befoglalo_gyokerek, lathatosag_kizart) =
+            crate::munkasok::figyelt_gyokerek::lathatosagi_listak(
+                gyoker,
+                &self.figyelt,
+                &self.scanlista,
+                &self.sirkovek,
+            );
         Self {
             befoglalo_gyokerek,
+            lathatosag_kizart,
             ..self
         }
     }
@@ -107,9 +112,13 @@ pub(super) fn betolt(
     let scanlista = scanlista_beolvas(gyorstar);
     let kizart_gyokerek =
         crate::munkasok::figyelt_gyokerek::feloldott_kizarasok(&scanlista.excluded);
-    let befoglalo_gyokerek =
-        crate::munkasok::figyelt_gyokerek::befoglalo_gyokerek(gyoker, &figyelt, &scanlista);
-    let sirkovek = listat_olvas(&gyorstar.join(SIRKOVEK_FAJL));
+    let (befoglalo_gyokerek, lathatosag_kizart) =
+        crate::munkasok::figyelt_gyokerek::lathatosagi_listak(
+            gyoker,
+            &figyelt,
+            &scanlista,
+            &crate::munkasok::figyelt_gyokerek::sirkovek(gyorstar),
+        );
     let elnemitott = listat_olvas(&gyorstar.join(ELMENITES_FAJL))
         .iter()
         .filter_map(|nev| Kulcs::azonositobol(nev))
@@ -141,7 +150,7 @@ pub(super) fn betolt(
         scanlista,
         kizart_gyokerek,
         befoglalo_gyokerek,
-        sirkovek,
+        lathatosag_kizart,
         elnemitott,
         sorok,
         arcos_mappak,
@@ -203,6 +212,7 @@ fn fajlrendszer_gyokerek() -> Vec<MeghajtoGyoker> {
         utak.push(MeghajtoGyoker {
             ut: PathBuf::from("/"),
             halozati: false,
+            megosztas: None,
         });
         if let Some(felhasznalo) = std::env::var_os("USER") {
             for szulo in ["/media", "/run/media"] {
@@ -211,6 +221,7 @@ fn fajlrendszer_gyokerek() -> Vec<MeghajtoGyoker> {
                     utak.push(MeghajtoGyoker {
                         ut,
                         halozati: false,
+                        megosztas: None,
                     });
                 }
             }
@@ -284,7 +295,11 @@ fn utvonal_kulcs(ut: &Path) -> String {
 fn gyoker_sor(gyoker: &FaGyoker) -> SorAdat {
     let sor = sor_adat(&gyoker.ut, 0);
     SorAdat {
-        nev: gyoker.nev.map_or_else(|| sor.nev.clone(), str::to_owned),
+        nev: gyoker
+            .felirat
+            .clone()
+            .or_else(|| gyoker.nev.map(str::to_owned))
+            .unwrap_or_else(|| sor.nev.clone()),
         ikon: gyoker.ikon,
         ..sor
     }
@@ -383,24 +398,75 @@ fn keptar_gyoker_alatt(ut: &Path, gyoker: &Path) -> bool {
         .unwrap_or_else(|| Path::new(ut.as_ref()).starts_with(Path::new(gyoker.as_ref())))
 }
 
-pub(super) fn mentes_vegrehajtasa(
+pub(crate) fn mentes_vegrehajtasa(
+    gyoker: &Path,
     gyorstar: &Path,
     terv: MappakezeloMentesiTerv,
     kerelmek: &[(Kerelem, String)],
+    scanlista_betolteskor: ScanList,
     scanlista: ScanList,
-    regi_sirkovek: Vec<String>,
     elnemitott: Vec<Kulcs>,
 ) -> Result<MentesUtan, String> {
+    let _scanlista_zar = crate::beallitas_tar::scanlista_iras_zar();
     let elutasitasok = kerelmek_elbiralasa(kerelmek);
     let mut terv = terv;
     terv.watched
         .retain(|ut| !elutasitasok.iter().any(|elem| elem.utvonal == *ut));
-    let mut vegso_sirkovek = regi_sirkovek;
+    // A most felvett mappák sírkövei törlődnek (#1083): felvétel az, ami új a
+    // mentett listák mellett, vagy nem elutasított kérelem.
+    let regi_scanlista = scanlista_beolvas(gyorstar);
+    let mut scanlista = scanlista_osszevonasa(&scanlista_betolteskor, &scanlista, &regi_scanlista);
+    // fájl híján a képtár gyökere a figyelt mappa, tehát az sem új felvétel
+    let regi_figyelt = crate::beallitas_tar::figyelt_gyokerek_beolvas(gyorstar, gyoker);
+    let mut felvett: Vec<String> = kerelmek
+        .iter()
+        .filter(|(_, ut)| !elutasitasok.iter().any(|elem| elem.utvonal == *ut))
+        .map(|(_, ut)| ut.clone())
+        .collect();
+    for (ujak, regiek) in [
+        (&terv.watched, &regi_figyelt),
+        (&scanlista.included, &regi_scanlista.included),
+        (&scanlista.scanned, &regi_scanlista.scanned),
+    ] {
+        // a betöltés feloldott alakra hozza a listát, a lemezen a nyers alak is állhat
+        let regiek: Vec<PathBuf> = regiek
+            .iter()
+            .map(|ut| feloldott_utvonal(Path::new(ut)))
+            .collect();
+        felvett.extend(
+            ujak.iter()
+                .filter(|ut| !regiek.contains(&feloldott_utvonal(Path::new(ut))))
+                .cloned(),
+        );
+    }
+    // az eltávolított mappa külön felvett almappái is lekerülnek a listákról, kivéve amit a
+    // felhasználó most kért: különben a listán maradva visszatérnének (#1205)
+    for lista in [
+        &mut terv.watched,
+        &mut scanlista.included,
+        &mut scanlista.scanned,
+    ] {
+        lista.retain(|ut| {
+            felvett.contains(ut)
+                || !crate::munkasok::figyelt_gyokerek::sirko_alatt(Path::new(ut), &terv.tombstones)
+        });
+    }
+    // a lemez mostani listája számít: a megnyitás óta behúzott mappa sírköve már nincs meg
+    let mut vegso_sirkovek = crate::munkasok::figyelt_gyokerek::sirkovek(gyorstar);
     for sirkov in &terv.tombstones {
         if !vegso_sirkovek.contains(sirkov) {
             vegso_sirkovek.push(sirkov.clone());
         }
     }
+    vegso_sirkovek.retain(|sirko| {
+        terv.tombstones.contains(sirko)
+            || !felvett.iter().any(|ut| {
+                crate::munkasok::figyelt_gyokerek::sirko_alatt(
+                    Path::new(sirko),
+                    std::slice::from_ref(ut),
+                )
+            })
+    });
     let scan_bajtok = write_scan_list(&scanlista.scanned, &scanlista.excluded, &scanlista.included);
     let kizart_gyokerek =
         crate::munkasok::figyelt_gyokerek::feloldott_kizarasok(&scanlista.excluded);
@@ -451,9 +517,33 @@ pub(super) fn mentes_vegrehajtasa(
         kizart_gyokerek,
         befoglalo_gyokerek: Vec::new(),
         sirkovek: vegso_sirkovek,
+        lathatosag_kizart: Vec::new(),
         elnemitott,
         elutasitasok,
     })
+}
+
+/// A Mappakezelő nyitása óta érkezett lemezváltozásokat megtartja, és a felhasználó módosításait
+/// a betöltéskori állapothoz képest alkalmazza a friss listára.
+fn scanlista_osszevonasa(alap: &ScanList, sajat: &ScanList, friss: &ScanList) -> ScanList {
+    fn osszevonas(alap: &[String], sajat: &[String], friss: &[String]) -> Vec<String> {
+        let mut vegso: Vec<String> = friss
+            .iter()
+            .filter(|ut| alap.contains(ut) == sajat.contains(ut))
+            .cloned()
+            .collect();
+        for ut in sajat {
+            if !alap.contains(ut) && !vegso.contains(ut) {
+                vegso.push(ut.clone());
+            }
+        }
+        vegso
+    }
+    ScanList {
+        scanned: osszevonas(&alap.scanned, &sajat.scanned, &friss.scanned),
+        excluded: osszevonas(&alap.excluded, &sajat.excluded, &friss.excluded),
+        included: osszevonas(&alap.included, &sajat.included, &friss.included),
+    }
 }
 
 /// A mentés elkészült, de még nem cserélt fájljai: az ideiglenes fájl a cél mellett vár.
@@ -626,6 +716,7 @@ mod tesztek {
         let sor = gyoker_sor(&FaGyoker {
             ut: keptar.clone(),
             nev: Some("Képek"),
+            felirat: None,
             ikon: super::super::gyokerek::IKON_KEPEK,
         });
         let _ = fs::remove_dir_all(&alap);

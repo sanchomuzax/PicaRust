@@ -1,5 +1,5 @@
-//! A mappa menüpontjainak bekötése a főablakba (#942): a két kérdés, a lomtárba helyezés szála és
-//! a bélyegképfrissítés indítása.
+//! A mappa menüpontjainak bekötése a főablakba (#942, #986): a két kérdés, a lomtárba helyezés
+//! szála, a bélyegképfrissítés és a névcímke-keresés indítása.
 
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::Sender;
@@ -31,6 +31,13 @@ pub(crate) fn bekot_kukaval(
     allapot.on_menu(move |azonosito| {
         if let Some(app) = gyenge.upgrade() {
             menu(&app, &ki, &azonosito);
+        }
+    });
+    let (gyenge, ki) = (app.as_weak(), felulet_ki.clone());
+    allapot.on_ujraolvasas(move || {
+        if let Some(ut) = gyenge.upgrade().and_then(|app| megnyitott_mappa(&app)) {
+            // a fogadó csak a program bezárásakor hiányzik
+            drop(ki.send(FeluletiEsemeny::Mappa(MappaEsemeny::Ujraolvasas(ut))));
         }
     });
     let (gyenge, ki) = (app.as_weak(), felulet_ki.clone());
@@ -95,6 +102,9 @@ fn menu(app: &AppWindow, ki: &Sender<FeluletiEsemeny>, azonosito: &str) {
         MappaMuvelet::Frissites => {
             // a fogadó csak a program bezárásakor hiányzik
             drop(ki.send(FeluletiEsemeny::Mappa(MappaEsemeny::BelyegFrissites(ut))));
+        }
+        MappaMuvelet::Nevcimkek => {
+            drop(ki.send(FeluletiEsemeny::Mappa(MappaEsemeny::Nevcimkek(ut))));
         }
     }
 }

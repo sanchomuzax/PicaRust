@@ -255,6 +255,16 @@ impl Kijeloles {
         self.horgony = self.kurzor;
     }
 
+    /// Keresés előtti kijelölés visszaállítása: a sorok növekvő rendben,
+    /// a kurzor külön áll, hiányzó kurzor képénél az első kijelölt sor.
+    pub(crate) fn visszaallit(&mut self, mut sorok: Vec<usize>, kurzor: Option<usize>) {
+        sorok.sort_unstable();
+        sorok.dedup();
+        self.kurzor = kurzor.or_else(|| sorok.first().copied());
+        self.horgony = self.kurzor;
+        self.kijelolt = sorok;
+    }
+
     /// Átnevezés után a megtartott kijelölés, kurzor és horgony indexeinek beállítása.
     pub(crate) fn kijelol_allapotot(
         &mut self,

@@ -5,6 +5,8 @@
 const CELLA_KOZ: f32 = 18.0;
 /// A PicasaPy `LightboxHeader` mért 131 px-es magassága és az utána álló 4 px-es hézag.
 pub const FEJLEC_MAGASSAG: f32 = 135.0;
+/// A PicasaPy `SearchGroupHeader` magassága aktív szöveges keresésnél.
+pub const KERESESI_FEJLEC_MAGASSAG: f32 = 24.0;
 /// A PicasaPy `LightboxFeed.spacing`: két mappacsoport közti térköz.
 pub const CSOPORT_KOZ: f32 = 14.0;
 
@@ -37,9 +39,18 @@ pub enum SorTipus {
 }
 
 /// A lista adott sora a fejléc- vagy képsor magasságát kapja.
+#[cfg(test)]
 pub fn sor_magassag_tipus(sor: &SorTipus, kepsor_magassag: f32) -> f32 {
+    sor_magassag_tipus_fejleccel(sor, kepsor_magassag, FEJLEC_MAGASSAG)
+}
+
+pub fn sor_magassag_tipus_fejleccel(
+    sor: &SorTipus,
+    kepsor_magassag: f32,
+    fejlec_magassag: f32,
+) -> f32 {
     match sor {
-        SorTipus::Fejlec { .. } => FEJLEC_MAGASSAG,
+        SorTipus::Fejlec { .. } => fejlec_magassag,
         SorTipus::Kepek { .. } => kepsor_magassag,
     }
 }
@@ -49,40 +60,78 @@ pub fn koz_utana(sorok: &[SorTipus], index: usize) -> bool {
     matches!(sorok.get(index + 1), Some(SorTipus::Fejlec { .. }))
 }
 
-/// A sor teljes magassága a listában, a csoportközzel együtt.
-fn sor_magassag_helyen(sorok: &[SorTipus], index: usize, kepsor_magassag: f32) -> f32 {
-    let koz = if koz_utana(sorok, index) {
+/// A csoportok közti térköz az adott fejléc mellett: a kompakt keresési fejlécnél a PicasaPy
+/// csoportlistája térköz nélküli (`MainLibraryCanvas.qml` `groupedSearchResults`, `spacing: 0`).
+pub fn csoport_koz(fejlec_magassag: f32) -> f32 {
+    if fejlec_magassag < FEJLEC_MAGASSAG {
+        0.0
+    } else {
         CSOPORT_KOZ
+    }
+}
+
+/// A sor teljes magassága a listában, a csoportközzel együtt.
+fn sor_magassag_helyen(
+    sorok: &[SorTipus],
+    index: usize,
+    kepsor_magassag: f32,
+    fejlec_magassag: f32,
+) -> f32 {
+    let koz = if koz_utana(sorok, index) {
+        csoport_koz(fejlec_magassag)
     } else {
         0.0
     };
-    sorok
-        .get(index)
-        .map_or(0.0, |sor| sor_magassag_tipus(sor, kepsor_magassag) + koz)
+    sorok.get(index).map_or(0.0, |sor| {
+        sor_magassag_tipus_fejleccel(sor, kepsor_magassag, fejlec_magassag) + koz
+    })
 }
 
 /// A lista sorának függőleges kezdőpontja a lista tetejétől mérve.
+#[cfg(test)]
 pub fn sor_teteje(sorok: &[SorTipus], keresett: usize, kepsor_magassag: f32) -> f32 {
+    sor_teteje_fejleccel(sorok, keresett, kepsor_magassag, FEJLEC_MAGASSAG)
+}
+
+pub fn sor_teteje_fejleccel(
+    sorok: &[SorTipus],
+    keresett: usize,
+    kepsor_magassag: f32,
+    fejlec_magassag: f32,
+) -> f32 {
     (0..keresett.min(sorok.len()))
-        .map(|index| sor_magassag_helyen(sorok, index, kepsor_magassag))
+        .map(|index| sor_magassag_helyen(sorok, index, kepsor_magassag, fejlec_magassag))
         .sum()
 }
 
 /// A görgetősáv album-ugrásának célsora (PicasaPy `LightboxFeed.ugrasAlbumra`): lefelé a
 /// következő mappa fejléce, felfelé előbb a mostani mappa teteje, és csak onnan az előző.
+#[cfg(test)]
 pub fn album_ugras_sora(
     sorok: &[SorTipus],
     gorgetes: f32,
     kepsor_magassag: f32,
     lefele: bool,
 ) -> Option<usize> {
-    let felso = elso_lathato_sor(gorgetes, sorok, kepsor_magassag);
+    album_ugras_sora_fejleccel(sorok, gorgetes, kepsor_magassag, FEJLEC_MAGASSAG, lefele)
+}
+
+pub fn album_ugras_sora_fejleccel(
+    sorok: &[SorTipus],
+    gorgetes: f32,
+    kepsor_magassag: f32,
+    fejlec_magassag: f32,
+    lefele: bool,
+) -> Option<usize> {
+    let felso = elso_lathato_sor_fejleccel(gorgetes, sorok, kepsor_magassag, fejlec_magassag);
     let fejlec = |index: &usize| matches!(sorok.get(*index), Some(SorTipus::Fejlec { .. }));
     let most = (0..=felso).rev().find(fejlec)?;
     if lefele {
         return (most + 1..sorok.len()).find(fejlec).or(Some(most));
     }
-    let tetejen = (sor_teteje(sorok, most, kepsor_magassag) + gorgetes).abs() <= 1.0;
+    let tetejen = (sor_teteje_fejleccel(sorok, most, kepsor_magassag, fejlec_magassag) + gorgetes)
+        .abs()
+        <= 1.0;
     if tetejen {
         (0..most).rev().find(fejlec).or(Some(most))
     } else {
@@ -91,11 +140,22 @@ pub fn album_ugras_sora(
 }
 
 /// A rácsot a sor tetejéhez görgeti, a lista végén a látható magassággal visszafogva.
+#[cfg(test)]
 pub fn gorgetes_sorhoz(
     sorok: &[SorTipus],
     keresett: usize,
     lathato: f32,
     kepsor_magassag: f32,
+) -> f32 {
+    gorgetes_sorhoz_fejleccel(sorok, keresett, lathato, kepsor_magassag, FEJLEC_MAGASSAG)
+}
+
+pub fn gorgetes_sorhoz_fejleccel(
+    sorok: &[SorTipus],
+    keresett: usize,
+    lathato: f32,
+    kepsor_magassag: f32,
+    fejlec_magassag: f32,
 ) -> f32 {
     if sorok
         .iter()
@@ -103,13 +163,18 @@ pub fn gorgetes_sorhoz(
     {
         return gorgetes_sorhoz_magassag(keresett, sorok.len(), lathato, kepsor_magassag);
     }
-    let teljes = sor_teteje(sorok, sorok.len(), kepsor_magassag);
+    let teljes = sor_teteje_fejleccel(sorok, sorok.len(), kepsor_magassag, fejlec_magassag);
     let legtobb = (teljes - lathato).max(0.0);
-    -sor_teteje(sorok, keresett, kepsor_magassag).min(legtobb)
+    -sor_teteje_fejleccel(sorok, keresett, kepsor_magassag, fejlec_magassag).min(legtobb)
 }
 
 /// A görgetésnél látható első sort adja vissza.
-pub fn elso_lathato_sor(gorgetes: f32, sorok: &[SorTipus], kepsor_magassag: f32) -> usize {
+pub fn elso_lathato_sor_fejleccel(
+    gorgetes: f32,
+    sorok: &[SorTipus],
+    kepsor_magassag: f32,
+    fejlec_magassag: f32,
+) -> usize {
     if sorok
         .iter()
         .all(|sor| matches!(sor, SorTipus::Kepek { .. }))
@@ -119,7 +184,7 @@ pub fn elso_lathato_sor(gorgetes: f32, sorok: &[SorTipus], kepsor_magassag: f32)
     let felso = (-gorgetes).max(0.0);
     let mut teteje = 0.0;
     for index in 0..sorok.len() {
-        teteje += sor_magassag_helyen(sorok, index, kepsor_magassag);
+        teteje += sor_magassag_helyen(sorok, index, kepsor_magassag, fejlec_magassag);
         if teteje > felso {
             return index;
         }

@@ -17,6 +17,8 @@ use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 type Eredmeny = Result<(), String>;
+#[path = "csoportos_befejezes_tesztek.rs"]
+mod befejezes;
 #[path = "csoportos_lelet_tesztek.rs"]
 mod lelet;
 #[path = "csoportos_panel_tesztek.rs"]
@@ -271,15 +273,41 @@ fn a_hatastalan_szovegparancs_nem_viszi_el_a_visszavonast() -> Eredmeny {
 }
 #[test]
 fn a_lanc_bovitese_a_picasapy_szerint() -> Eredmeny {
-    assert_eq!(lanc_bovitese("", "bw"), "bw=1;");
-    assert_eq!(lanc_bovitese("sepia=1", "bw"), "sepia=1;bw=1;");
-    assert_eq!(lanc_bovitese("bw=1;", "bw"), "bw=1;bw=1;");
-    assert_eq!(lanc_bovitese("", "unsharp"), "unsharp2=1,0.600000;");
+    let bovit = |lanc: &str, nev: &str| lanc_bovitese(lanc, nev).map_err(|hiba| hiba.to_string());
+    assert_eq!(bovit("", "bw")?, "bw=1;");
+    assert_eq!(bovit("sepia=1", "bw")?, "sepia=1;bw=1;");
+    assert_eq!(bovit("bw=1;", "bw")?, "bw=1;bw=1;");
+    assert_eq!(bovit("", "unsharp")?, "unsharp2=1,0.600000;");
     // futtatott PicasaPy (`EditSession`): üres tag kiesik, minden tag lezárva
+    assert_eq!(bovit("sepia=1;;bw=1", "warm")?, "sepia=1;bw=1;warm=1;");
+    // nem szabályos alakú meglévő lánc: kanonikus név és régi colorfix sorrend
+    assert_eq!(bovit("Sepia=1;", "warm")?, "sepia=1;warm=1;");
     assert_eq!(
-        lanc_bovitese("sepia=1;;bw=1", "warm"),
-        "sepia=1;bw=1;warm=1;"
+        bovit("colorfix=1,aabbcc;", "warm")?,
+        "colorfix=1,0.000000,aabbcc;warm=1;"
     );
+    assert_eq!(
+        bovit("colorfix=1,aabbcc,0.500000;", "warm")?,
+        "colorfix=1,0.500000,aabbcc;warm=1;"
+    );
+    // két hexa mező: a pontos nevű tag változatlan, az eltérő írásmódú egyszer cserél
+    assert_eq!(
+        bovit("colorfix=1,aabbcc,ddeeff;", "warm")?,
+        "colorfix=1,aabbcc,ddeeff;warm=1;"
+    );
+    assert_eq!(
+        bovit("ColorFix=1,aabbcc,ddeeff;", "warm")?,
+        "colorfix=1,ddeeff,aabbcc;warm=1;"
+    );
+    // a meglévő hibás tag megmarad, de az átírás nem hozhat létre újat (futtatott PicasaPy)
+    assert_eq!(
+        bovit("sepia=1,0.500000;", "warm")?,
+        "sepia=1,0.500000;warm=1;"
+    );
+    assert!(lanc_bovitese("Sepia=1,0.500000;", "warm").is_err());
+    assert!(lanc_bovitese("sepia;", "warm").is_err());
+    assert!(lanc_bovitese("sepia=1;bw;", "warm").is_err());
+    assert!(lanc_bovitese("=1;", "warm").is_err());
     for azonosito in [
         "menuBatchRotateRight",
         "menuBatchRotateLeft",
@@ -344,7 +372,8 @@ fn tiz_csoportos_pont_ini_bajtra() -> Eredmeny {
                 .split("\r\n")
                 .map(|sor| {
                     if let Some(ertek) = sor.strip_prefix("backuphash=") {
-                        assert!(ertek.parse::<u64>().is_ok_and(|szam| szam > 0), "{sor}");
+                        // 16 bites XOR: naponta egy-két másodpercben a nulla is valódi érték
+                        assert!(ertek.parse::<u16>().is_ok(), "{sor}");
                         "backuphash=X".to_owned()
                     } else {
                         sor.to_owned()

@@ -16,7 +16,7 @@ use super::*;
 use crate::beallitas_tar::gyujtemenyek::{KULCS_GYUJTEMENY_TORLES, KULCS_GYUJTEMENY_ZARAS};
 use crate::beallitas_tar::logikai_ertek;
 use crate::felulet_generalt::{ExportaltMappa, ProjektAllapot};
-use crate::gyujtemeny_lista::{self, MenuMuvelet, NevHiba};
+use crate::gyujtemeny_lista::{self, MenuMuvelet};
 use crate::mappapanel_megerosites::{
     modellez, Elokeszites, GombValasz, Kijeloles, MegerositoParbeszed, Muvelet,
 };
@@ -29,6 +29,8 @@ use iro::{Besorolas, Besorolva, GyujtemenyIro, Utana};
 
 #[path = "gyujtemeny_kovetes.rs"]
 pub(crate) mod kovetes;
+#[path = "oldalsav_felulet_gyujtemenyek_zaras.rs"]
+mod zaras;
 
 /// A törléskor és a rejtett mappa megjelenítésekor ide kerülnek a mappák (PicasaPy
 /// `deleteCollection`, `toggleFolderHidden`).
@@ -142,10 +144,12 @@ pub(super) fn bekot(
         let Some(app) = gyenge.upgrade() else { return };
         ok.borrow_mut().mappa_rejtese(&app, mappa.into(), rejt);
     });
-    let (gyenge, ok) = (app.as_weak(), Rc::clone(kezelo));
+    let (gyenge, ok, racs_allapot) = (app.as_weak(), Rc::clone(kezelo), Rc::clone(a));
     allapot.on_zaras(move |nev| {
         let Some(app) = gyenge.upgrade() else { return };
-        ok.borrow_mut().gyujtemeny_zarasa(&app, nev.into());
+        let lathato_mappak = zaras::lathato_mappak(&racs_allapot);
+        ok.borrow_mut()
+            .gyujtemeny_zarasa(&app, nev.into(), &lathato_mappak);
     });
 }
 
@@ -283,7 +287,7 @@ impl OldalsavKezelo {
     /// besorolást írja.
     fn mappa_rejtese(&mut self, app: &AppWindow, mappa: String, rejt: bool) {
         // a jelző dönt: a függő rejtés besorolása még nincs a mappa ini-jében
-        if self.rejtett_mappa(&mappa) == rejt {
+        if self.rejtett_mappa(app, &mappa) == rejt {
             return;
         }
         let uj = match rejt {
@@ -338,7 +342,7 @@ impl OldalsavKezelo {
         };
         helyi.set_mappa_ut(sor.ut.as_str().into());
         // a lapos sor besorolása az indexé; a függő rejtést csak a jelző mutatja
-        let kategoria = match self.rejtett_mappa(&sor.ut) {
+        let kategoria = match self.rejtett_mappa(app, &sor.ut) {
             true => Some(HIDDEN_FOLDERS_CATEGORY),
             false => sor.kategoria.as_deref(),
         };
@@ -357,10 +361,12 @@ impl OldalsavKezelo {
         let helyi = app.global::<HelyiMenuAllapot>();
         let mappa = helyi.get_mappa_ut().to_string();
         let nev = helyi.get_mappa_kategoria().to_string();
+        // a képtáron kívüli mappa rejtettségét csak a menüben mutatott besorolás tudja
+        let rejtett = self.rejtett_mappa(app, &mappa) || gyujtemeny_lista::rejtett_besorolas(&nev);
         let allapot = app.global::<GyujtemenyAllapot>();
         allapot.set_hiba("".into());
         match muvelet {
-            MenuMuvelet::Athelyezes(_) if self.rejtett_mappa(&mappa) => rejtett_uzenet(app),
+            MenuMuvelet::Athelyezes(_) if rejtett => rejtett_uzenet(app),
             MenuMuvelet::Athelyezes(kategoria) => {
                 self.szakaszt_kinyit(app, kategoria.as_deref());
                 self.besorolast_kuld(vec![mappa], kategoria, Utana::Semmi);
@@ -379,7 +385,7 @@ impl OldalsavKezelo {
             }
             MenuMuvelet::Torles => self.torlest_kerdez(app, nev),
             MenuMuvelet::Elrejtes => {
-                let uj = match self.rejtett_mappa(&mappa) {
+                let uj = match rejtett {
                     true => MAPPAK_A_LEMEZEN,
                     false => HIDDEN_FOLDERS_CATEGORY,
                 };
@@ -389,8 +395,13 @@ impl OldalsavKezelo {
     }
 
     /// A rejtett mappa nem helyezhető át gyűjteménybe (PicasaPy `hidden-move`).
-    fn rejtett_mappa(&self, mappa: &str) -> bool {
+    fn rejtett_mappa(&self, app: &AppWindow, mappa: &str) -> bool {
+        // a képtáron kívüli mappa besorolása az exportált soráról jön (#904)
+        let kulso = iro::exportalt_besorolasa(app, mappa);
         self.rejtett_mappak.contains(std::path::Path::new(mappa))
+            || kulso
+                .as_deref()
+                .is_some_and(gyujtemeny_lista::rejtett_besorolas)
             || self.nezet_sorok.iter().any(|sor| {
                 sor.ut == mappa
                     && sor
@@ -467,32 +478,6 @@ impl OldalsavKezelo {
         }
     }
 
-    /// A név melletti jelző: a bezártat megnyitja; a nyitottat bezárja, az utolsó képes
-    /// gyűjteménynél kérdés után.
-    fn gyujtemeny_zarasa(&mut self, app: &AppWindow, nev: String) {
-        if self.modell.gyujtemeny_bezart(&nev) {
-            return self.zarast_valt(app, &nev);
-        }
-        let utolso = self.modell.zaras_mindent_elrejt(&nev);
-        let elhallgatott: &[&str] = match self.elhallgatott(KULCS_GYUJTEMENY_ZARAS) {
-            true => &[KULCS_GYUJTEMENY_ZARAS],
-            false => &[],
-        };
-        // a bezárás kérdésének szövege állandó, a felületen van
-        let kerdes = (String::new(), GyujtemenyParbeszedFajta::Bezaras);
-        let muvelet = Muvelet::GyujtemenyBezarasa { utolso };
-        if self.kerdest_feltesz(app, &nev, muvelet, elhallgatott, kerdes) {
-            self.zarast_valt(app, &nev);
-        }
-    }
-
-    fn zarast_valt(&mut self, app: &AppWindow, nev: &str) {
-        let bezart = !self.modell.gyujtemeny_bezart(nev);
-        self.modell
-            .gyujtemeny_valtas(Valtas::Bezart(nev.to_owned(), bezart));
-        self.szinkronizal(app);
-    }
-
     /// Az Igen a kérdésre; hamis, ha a döntés nem kér műveletet.
     fn kerdest_elfogad(&mut self, app: &AppWindow, kulcs: &'static str) -> bool {
         let Some(kerdes) = self.gyujtemeny.kerdes.take() else {
@@ -537,7 +522,8 @@ impl OldalsavKezelo {
                 match gyujtemeny_lista::nev_ellenorzes(self.modell.gyujtemenyek(), &nev, atnevezett)
                 {
                     Err(hiba) => {
-                        allapot.set_hiba(hibaszoveg(hiba, nev.trim()).into());
+                        allapot
+                            .set_hiba(gyujtemeny_lista::nev_hiba_szovege(hiba, nev.trim()).into());
                         return;
                     }
                     Ok(uj) if atnevezett.is_some() => self.gyujtemenyt_atnevez(app, cel, uj),
@@ -552,7 +538,7 @@ impl OldalsavKezelo {
         self.modell.gyujtemeny_valtas(Valtas::Uj(nev.clone()));
         self.szinkronizal(app);
         // a rejtett mappa gyűjteménye üresen jön létre, mint a PicasaPy-ban
-        if self.rejtett_mappa(&mappa) {
+        if self.rejtett_mappa(app, &mappa) {
             rejtett_uzenet(app);
         } else if !mappa.is_empty() {
             // a PicasaPy innen nem nyitja ki a szakaszt, csak a menü két beépített céljánál
@@ -561,19 +547,27 @@ impl OldalsavKezelo {
         }
     }
 
-    fn gyujtemeny_mappai(&self, nev: &str) -> Vec<String> {
-        self.nezet_sorok
+    fn gyujtemeny_mappai(&self, app: &AppWindow, nev: &str) -> Vec<String> {
+        let mut mappak: Vec<String> = self
+            .nezet_sorok
             .iter()
             .filter(|sor| gyujtemeny_lista::tagja(sor.kategoria.as_deref(), nev))
             .map(|sor| sor.ut.clone())
-            .collect()
+            .collect();
+        // a gyűjteménybe tett képtáron kívüli mappa is tag (#904)
+        for ut in iro::exportalt_tagjai(app, nev) {
+            if !mappak.contains(&ut) {
+                mappak.push(ut);
+            }
+        }
+        mappak
     }
 
     fn gyujtemenyt_atnevez(&mut self, app: &AppWindow, regi: String, uj: String) {
         if regi == uj {
             return;
         }
-        let mappak = self.gyujtemeny_mappai(&regi);
+        let mappak = self.gyujtemeny_mappai(app, &regi);
         if mappak.is_empty() {
             self.modell
                 .gyujtemeny_valtas(Valtas::Atnevezes { regi, uj });
@@ -584,7 +578,7 @@ impl OldalsavKezelo {
     }
 
     fn gyujtemenyt_torol(&mut self, app: &AppWindow, nev: String) {
-        let mappak = self.gyujtemeny_mappai(&nev);
+        let mappak = self.gyujtemeny_mappai(app, &nev);
         if mappak.is_empty() {
             self.modell.gyujtemeny_valtas(Valtas::Torol(nev));
             self.szinkronizal(app);
@@ -601,7 +595,8 @@ impl OldalsavKezelo {
         let Some(felulet_ki) = &self.gyujtemeny.felulet_ki else {
             return;
         };
-        self.gyujtemeny.kovetes.iras_indul();
+        let kovetes = &mut self.gyujtemeny.kovetes;
+        kovetes.iras_indul(&mappak, kategoria.as_deref());
         if self.gyujtemeny.iro.is_none() {
             self.gyujtemeny.iro = Some(GyujtemenyIro::indit(
                 felulet_ki.clone(),
@@ -631,8 +626,23 @@ impl OldalsavKezelo {
     fn besorolast_atvesz(&mut self, app: &AppWindow, eredmeny: Besorolva) -> bool {
         if let Some(hiba) = &eredmeny.hiba {
             crate::naplo(&format!("gyujtemeny-besorolasi hiba: {hiba}"));
-            app.global::<HibasavAllapot>()
-                .set_szoveg(hiba.as_str().into());
+            // az elrejtés és a megjelenítés írási hibájánál a PicasaPy saját mondata áll
+            let sav = app.global::<HibasavAllapot>();
+            let kategoria = eredmeny.kategoria.as_deref();
+            if kategoria.is_some_and(gyujtemeny_lista::rejtett_besorolas) {
+                let uzenet = "A mappa rejtett, de a Picasa számára nem sikerült rejtettként megjelölni (a .picasa.ini nem írható).";
+                sav.set_ertesites_szoveg(uzenet.into());
+                sav.set_szoveg(uzenet.into());
+            } else if kategoria == Some(MAPPAK_A_LEMEZEN)
+                && eredmeny
+                    .sikertelen
+                    .iter()
+                    .any(|ut| self.rejtett_mappa(app, ut))
+            {
+                sav.set_szoveg("A mappát nem sikerült újra megjeleníteni, mert a .picasa.ini fájlja nem írható. A mappa rejtett marad.".into());
+            } else {
+                sav.set_szoveg(hiba.as_str().into());
+            }
         }
         if !eredmeny.sikertelen.is_empty() {
             match eredmeny.kategoria.as_deref() {
@@ -724,6 +734,7 @@ impl OldalsavKezelo {
                 .gyujtemeny_valtas(Valtas::Atnevezes { regi, uj }),
             Utana::Torles(nev) => self.modell.gyujtemeny_valtas(Valtas::Torol(nev)),
         }
+        iro::exportalt_besorolast_frissit(app, &eredmeny.sikeres, eredmeny.kategoria.as_deref());
         self.frissit_adatok();
         self.szinkronizal(app);
         rejtett_valtozik
@@ -739,11 +750,12 @@ pub(crate) fn exportaltakat_egyesit(app: &AppWindow) {
         .get_nyilvantartott()
         .iter()
         .map(|sor| ExportaltMappa {
+            // a listában nem álló mappa besorolása a nyilvántartott soré (#904)
             kategoria: besorolt
                 .iter()
                 .find(|b| b.ut == sor.ut)
                 .map(|b| b.kategoria.clone())
-                .unwrap_or_default(),
+                .unwrap_or_else(|| sor.kategoria.clone()),
             ..sor
         })
         .collect();
@@ -759,32 +771,7 @@ fn rejtett_uzenet(app: &AppWindow) {
     );
 }
 
-fn hibaszoveg(hiba: NevHiba, nev: &str) -> String {
-    match hiba {
-        NevHiba::Ervenytelen => format!("A(z) „{nev}” nem érvényes gyűjteménynév"),
-        NevHiba::Foglalt => format!("Már van „{nev}” nevű gyűjteményed."),
-    }
-}
-
-/// A háttérben újraolvasott sorok nem hordoznak besorolást: a már ismert megmarad.
-pub(super) fn besorolasokkal(
-    regi: &[MappaRendezesiSor],
-    uj: Vec<MappaRendezesiSor>,
-) -> Vec<MappaRendezesiSor> {
-    let ismert: HashMap<&str, &str> = regi
-        .iter()
-        .filter_map(|sor| Some((sor.ut.as_str(), sor.kategoria.as_deref()?)))
-        .collect();
-    uj.into_iter()
-        .map(|sor| MappaRendezesiSor {
-            kategoria: sor
-                .kategoria
-                .clone()
-                .or_else(|| ismert.get(sor.ut.as_str()).map(|&k| k.to_owned())),
-            ..sor
-        })
-        .collect()
-}
+pub(super) use kovetes::besorolasokkal;
 
 #[cfg(test)]
 #[path = "gyujtemeny_felulet_tesztek.rs"]

@@ -21,7 +21,7 @@ use crate::munkasok::figyelt_gyokerek::lathatosag;
 use crate::munkasok::{Foto, InduloBeallitas, Mappa, Munka};
 use crate::oldalsav::{self, OldalsavModell};
 use crate::olvasatlan_torles::{OlvasatlanTorlesVarakozas, OlvasatlanTorlo};
-use crate::racsmodell::{kep_slintbe, Allapot};
+use crate::racsmodell::Allapot;
 use crate::{AppWindow, MappaElem};
 
 use super::kereses_felulet::kereses_aktiv;
@@ -29,6 +29,8 @@ use super::kereses_felulet::kereses_aktiv;
 #[path = "oldalsav_aktiv.rs"]
 mod aktiv;
 pub(crate) use aktiv::utvonal_kodol;
+#[path = "oldalsav_borito.rs"]
+mod borito;
 #[path = "oldalsav_datum.rs"]
 mod datum;
 pub(super) use aktiv::aktiv_sorhoz_gorget;
@@ -124,6 +126,8 @@ pub(crate) struct OldalsavKezelo {
     boritok: HashMap<String, Image>,
     /// Mappánként a legutóbb borítónak kért kép.
     borito_kerve: HashMap<PathBuf, Foto>,
+    /// Mappánként az eddig sikertelen borító-jelöltek.
+    borito_sikertelenek: HashMap<PathBuf, Vec<Foto>>,
     /// Külön megosztott, hogy a kilépési várakozásnak ne kelljen az oldalsávot kölcsönöznie.
     pub(crate) iro: Option<Rc<BeallitasIro>>,
     volt_nezet_adat: bool,
@@ -141,7 +145,8 @@ pub(crate) struct OldalsavKezelo {
     olvasatlan_torlo: Option<OlvasatlanTorlo>,
     /// Az új kép eseménye óta még lezáratlan indexfrissítésre váró mappák és az új képek útvonalai.
     fuggoben_uj_kep_mappak: HashMap<String, Vec<PathBuf>>,
-    pub(super) import_varakozas: Option<crate::importalas_felulet_munkas::ImportVarakozas>,
+    pub(crate) import_varakozas: Option<crate::importalas_felulet_munkas::ImportVarakozas>,
+    pub(crate) geometria_mentve: Rc<std::cell::Cell<bool>>,
     utolso: aktiv::UtolsoMappa,
     gyujtemeny: gyujtemenyek::GyujtemenyKezeles,
 }
@@ -160,6 +165,7 @@ impl OldalsavKezelo {
             albumok: AlbumokKezelo::default(),
             boritok: HashMap::new(),
             borito_kerve: HashMap::new(),
+            borito_sikertelenek: HashMap::new(),
             iro: iro.map(Rc::new),
             volt_nezet_adat: false,
             volt_felhasznaloi_valtas: false,
@@ -174,6 +180,7 @@ impl OldalsavKezelo {
             olvasatlan_torlo: None,
             fuggoben_uj_kep_mappak: HashMap::new(),
             import_varakozas: None,
+            geometria_mentve: Rc::default(),
             gyujtemeny: Default::default(),
             utolso: aktiv::UtolsoMappa {
                 figyelt_gyokerek,
@@ -196,6 +203,7 @@ impl OldalsavKezelo {
     pub(super) fn kot_app(&self, app: &AppWindow) {
         app.set_mappak(ModelRc::from(Rc::clone(&self.lista)));
         app.set_albumok(ModelRc::from(Rc::clone(&self.albumok.lista)));
+        app.set_talalati_albumok(ModelRc::from(Rc::clone(&self.albumok.talalati)));
         self.szinkronizal(app);
     }
 
@@ -412,10 +420,15 @@ impl OldalsavKezelo {
         self.modell.belyegkepek_latszanak()
     }
 
+    pub(super) fn borito_eltavolit(&mut self, ut: &str) -> bool {
+        self.boritok.remove(ut).is_some()
+    }
+
     /// Kiüríti a memóriában tartott mappaborító-bélyegképeket (#874).
     pub(crate) fn boritok_uritese(&mut self) {
         self.boritok.clear();
         self.borito_kerve.clear();
+        self.borito_sikertelenek.clear();
     }
 
     /// Feljegyzi a mappa borítókérését; hamis, ha ugyanezt a képet már kértük. Új kép vagy
@@ -565,22 +578,7 @@ pub(super) fn bekot_visszahivasok(
         ok.szinkronizal(&app);
     });
 
-    let (iro, app_gyenge) = (oldalsav_kezelo.borrow().iro.clone(), app.as_weak());
-    let (olvasatlan_varakozas, import_varakozas) = (
-        oldalsav_kezelo.borrow().olvasatlan_torles_varakozas(),
-        oldalsav_kezelo.borrow().import_varakozas.clone(),
-    );
-    app.window().on_close_requested(move || {
-        super::importalas_felulet::bezarasi_keres(&app_gyenge, || {
-            kilepesi_kor(
-                iro.as_deref(),
-                olvasatlan_varakozas.as_ref(),
-                szerkeszto_munkas.as_ref(),
-                import_varakozas.as_ref(),
-                true,
-            );
-        })
-    });
+    crate::foablak_geometria::bekot_bezaras(app, oldalsav_kezelo, szerkeszto_munkas);
 }
 
 /// A kiválasztott mappa utóélete: albumnézetből a mappára vált, különben a rácsban odaugrik.
@@ -638,26 +636,12 @@ pub(super) fn borito_munkak_allapotbol(
     allapot: &RefCell<Allapot>,
     oldalsav_kezelo: &RefCell<OldalsavKezelo>,
 ) -> Vec<Munka> {
-    let ok = oldalsav_kezelo.borrow();
-    if !ok.modell.belyegkepek_latszanak() {
-        return Vec::new();
-    }
-    match ok.albumok.felretett() {
-        // a kép nincs feltétlenül a rácsban, az eredményt útvonal szerint ismerjük fel
-        Some(konyvtar) => konyvtar
-            .elso_kepek()
-            .map(|foto| Munka {
-                id: 0,
-                foto: foto.clone(),
-                mutat: true,
-            })
-            .collect(),
-        None => allapot.borrow().elso_kepek(),
-    }
+    borito::borito_munkak(allapot, oldalsav_kezelo)
 }
 
-/// A megérkezett bélyegkép a rácsba kerül, és ha egy mappa első képe, az oldalsáv borítója
-/// lesz. Visszaadja az érintett rácssort, és hogy változott-e látszó borító.
+/// A megérkezett bélyegkép a rácsba kerül, és ha egy mappa első elérhető képe, az oldalsáv
+/// borítója lesz; sérült első jelöltnél a következőre esik (#2049, #4876). Visszaadja az érintett
+/// rácssort, és hogy változott-e látszó borító.
 pub(super) fn belyegkep_erkezett(
     allapot: &RefCell<Allapot>,
     oldalsav_kezelo: &RefCell<OldalsavKezelo>,
@@ -665,25 +649,7 @@ pub(super) fn belyegkep_erkezett(
     foto: &Foto,
     kep: Option<Pixelek>,
 ) -> (Option<usize>, bool) {
-    let mut ok = oldalsav_kezelo.borrow_mut();
-    // album-nézetben a rács szakaszai nem a mappák, ezért a félretett képtár dönt
-    let album_borito = ok.albumok.felretett().map(|konyvtar| {
-        let mappa = konyvtar.borito_mappaja(foto)?;
-        let kep = kep_slintbe(kep.as_ref()?);
-        Some((mappa.to_string_lossy().into_owned(), kep))
-    });
-    let van_kep = kep.is_some();
-    let mut allapot = allapot.borrow_mut();
-    let sor = allapot.kep_erkezett(id, foto, kep);
-    let borito = album_borito.unwrap_or_else(|| {
-        van_kep
-            .then(|| allapot.borito_frissites(id, foto))
-            .flatten()
-    });
-    (
-        sor,
-        borito.is_some_and(|(ut, kep)| ok.borito_erkezett(ut, kep)),
-    )
+    borito::borito_feldolgoz(allapot, oldalsav_kezelo, id, foto, kep)
 }
 
 pub(crate) fn kuldd_borito_munkakat(
@@ -721,7 +687,7 @@ const IMPORT_KILEPESI_HATARIDO: std::time::Duration = std::time::Duration::from_
 
 /// Egy bezárási kör: a futó importálás külön 30 mp-es kerettel fejezi be a másolt fájlt, a többi
 /// háttéríró a közös kilépési kereten osztozik.
-pub(super) fn kilepesi_kor(
+pub(crate) fn kilepesi_kor(
     iro: Option<&BeallitasIro>,
     varakozas: Option<&OlvasatlanTorlesVarakozas>,
     szerkeszto_munkas: Option<&crate::szerkeszto_munkas::SzerkesztoMunkas>,

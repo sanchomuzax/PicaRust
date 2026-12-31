@@ -34,7 +34,7 @@ pub(in crate::felulet) struct Kornyezet {
     pub(in crate::felulet) gyorstar: PathBuf,
     hivasok: Hivasok,
     valasz: Arc<Mutex<Option<PathBuf>>>,
-    /// A Mappa menü címének közepe: a menüsor címei csak az első rajzoláskor jelentik a helyüket.
+    /// A Mappa menü címének közepe, tartalékértékként az újrarajzolásig.
     cim: (f32, f32),
     _alap: TesztMappa,
 }
@@ -74,7 +74,7 @@ impl Kornyezet {
         keptar(&gyoker)?;
         let gyorstar = alap.0.join("gyorstar");
         fs::create_dir_all(&gyorstar)?;
-        let mut p = Proba::uj_beallitassal(680, Some(BeallitasIro::indit(gyorstar.clone())))?;
+        let mut p = Proba::uj_szerkesztovel(680, Some(BeallitasIro::indit(gyorstar.clone())))?;
         p.kezelo.gyorstar = Some(gyorstar.clone());
         p.kezelo.gyoker = gyoker.clone();
         let mappak = pr_scan::fa_beolvas_kizarasokkal(&gyoker, &[]);
@@ -121,8 +121,37 @@ impl Kornyezet {
 
     /// Valódi kattintás a menüsor Mappa címére.
     pub(in crate::felulet) fn mappa_menu(&mut self) {
-        // a főmenü címei egyszer jelentenek, a helyük marad
-        self.p.menupontok.borrow_mut().retain(|m| m.0 == -1);
+        crate::menusor_felulet::frissits(&self.p.app);
+        let panel = self
+            .p
+            .app
+            .global::<MenuAllapot>()
+            .get_cimek()
+            .iter()
+            .find(|cim| cim.azonosito == "menuFolder")
+            .map(|cim| cim.panel);
+        self.p
+            .menupontok
+            .borrow_mut()
+            .retain(|m| m.0 == -1 || Some(m.0) == panel);
+        self.p.menut_rajzol();
+        let sorszam = self
+            .p
+            .app
+            .global::<MenuAllapot>()
+            .get_cimek()
+            .iter()
+            .position(|cim| cim.azonosito == "menuFolder");
+        if let Some(hely) = sorszam.and_then(|sor| {
+            self.p
+                .menupontok
+                .borrow()
+                .iter()
+                .find(|(panel, sor_index, ..)| *panel == -1 && *sor_index == sor as i32)
+                .map(|(_, _, x, y, sz, m)| (x + sz / 2.0, y + m / 2.0))
+        }) {
+            self.cim = hely;
+        }
         self.p.kattint(self.cim.0, self.cim.1, &[]);
         self.p.menut_rajzol();
     }
@@ -277,6 +306,11 @@ fn a_mappa_menu_athelyezese_a_lemezt_es_a_program_allapotat_is_atviszi() -> Ered
     let (regi_belyeg, uj_belyeg) = (kulcs(&forras.join("a.jpg")), kulcs(&uj.join("a.jpg")));
     fs::create_dir_all(regi_belyeg.parent().ok_or("nincs szülő")?)?;
     fs::write(&regi_belyeg, b"belyegkep")?;
+    // a 256-os szint fájlja is a régi kulcson áll, az áthelyezés viszi át
+    let regi_nagy = pr_thumbs::szintek::nagy_szint_utja(&regi_belyeg);
+    let uj_nagy = pr_thumbs::szintek::nagy_szint_utja(&uj_belyeg);
+    fs::create_dir_all(regi_nagy.parent().ok_or("nincs szülő")?)?;
+    fs::write(&regi_nagy, b"nagy belyegkep")?;
     k.valaszt(&cel)?;
 
     k.menusor_athelyezes()?;
@@ -294,6 +328,8 @@ fn a_mappa_menu_athelyezese_a_lemezt_es_a_program_allapotat_is_atviszi() -> Ered
     assert!(k.sor(&forras).is_err(), "a régi sor eltűnt");
     assert_eq!(fs::read(&uj_belyeg)?, b"belyegkep");
     assert!(!regi_belyeg.exists());
+    assert_eq!(fs::read(&uj_nagy)?, b"nagy belyegkep");
+    assert!(!regi_nagy.exists(), "a nagy szint a régi kulcson maradt");
     assert_eq!(k.lap(), AthelyezesLap::Nincs);
     let hivasok = k.hivasok();
     assert_eq!(hivasok.len(), 1);
@@ -585,16 +621,23 @@ fn a_figyelt_es_a_kizart_mappak_listaja_koveti_az_athelyezest() -> Eredmeny {
         pr_scan::scanlist::write_scan_list(&[], &[szoveg(&regi.join("titkos"))], &[]),
     )?;
 
+    crate::munkasok::figyelt_gyokerek::sirko_felvetele(&gyorstar, &szoveg(&regi.join("kivett")))?;
+
     // a figyelt mappa maga mozdul: a listában követi, tehát a képtáron belül marad
-    assert!(!listakat_atir(&gyorstar, &gyoker, &regi, &belul));
+    assert!(!listakat_atir(&gyorstar, &gyoker, &regi, &belul).0);
     let figyelt =
         pr_scan::watched::read_watched_folders(&fs::read(gyorstar.join("watchedfolders.txt"))?)?;
     assert_eq!(figyelt, [szoveg(&gyoker), szoveg(&belul)]);
     let lista = beallitas_tar::scanlista_beolvas(&gyorstar);
     assert_eq!(lista.excluded, [szoveg(&belul.join("titkos"))]);
+    assert_eq!(
+        crate::munkasok::figyelt_gyokerek::sirkovek(&gyorstar),
+        [szoveg(&belul.join("kivett"))],
+        "a kivett almappa az új helyén sem tér vissza (#1083)"
+    );
     // nem figyelt mappa a képtáron kívülre
     let albumom = gyoker.join("album");
-    assert!(listakat_atir(&gyorstar, &gyoker, &albumom, &kivul));
+    assert!(listakat_atir(&gyorstar, &gyoker, &albumom, &kivul).0);
     Ok(())
 }
 
@@ -678,5 +721,54 @@ fn a_menutetel_kepe_elo_es_szurke_allapotban_is_egyezik_a_picasapyval() -> Eredm
             "5% fölötti eltérés: {meresek:?}"
         );
     }
+    Ok(())
+}
+
+#[test]
+fn az_eltunt_megjegyzett_cel_utan_a_forras_a_kezdohely() -> Eredmeny {
+    let mut k = Kornyezet::uj()?;
+    let forras = k.mappa("Nyári képek");
+    let cel = k.mappa("Cél mappa");
+    let eltunt = k.gyoker.join("Eltűnt cél");
+    fs::write(
+        k.gyorstar.join(beallitas_tar::BEALLITAS_FAJL),
+        format!("{KULCS_UTOLSO_CEL}={}\n", eltunt.display()),
+    )?;
+    k.bal_kattintas_a_soron(&forras)?;
+    k.valaszt(&cel)?;
+
+    k.menusor_athelyezes()?;
+    let uj = cel.join("Nyári képek");
+    k.var("az áthelyezett sor", |k| k.sor(&uj).is_ok())?;
+
+    // az eltűnt megjegyzett cél helyett a forrás volt a választó kezdőhelye
+    assert_eq!(k.hivasok()[0].0, forras.to_string_lossy());
+    assert!(!forras.exists());
+    Ok(())
+}
+
+#[test]
+fn a_visszavonas_nem_jegyez_meg_az_onmagara_valasztas_megjegyez() -> Eredmeny {
+    let mut k = Kornyezet::uj()?;
+    let forras = k.mappa("Nyári képek");
+    k.bal_kattintas_a_soron(&forras)?;
+
+    k.menusor_athelyezes()?;
+    k.var("a háttérszál vége", |k| {
+        matches!(k.p.kezelo.athelyezes.szakasz, Szakasz::Nyugalom)
+    })?;
+    assert_eq!(megjegyzett_cel(&k), None, "a visszavonás nem jegyez meg");
+
+    k.valaszt(&forras)?;
+    k.menusor_athelyezes()?;
+    let forras_szoveg = forras.to_string_lossy().into_owned();
+    k.var("a megjegyzett cél", |k| {
+        megjegyzett_cel(k).as_deref() == Some(forras_szoveg.as_str())
+    })?;
+    k.var("a háttérszál vége", |k| {
+        matches!(k.p.kezelo.athelyezes.szakasz, Szakasz::Nyugalom)
+    })?;
+    assert_eq!(k.lap(), AthelyezesLap::Nincs);
+    assert!(forras.join("a.jpg").is_file());
     Ok(())
 }

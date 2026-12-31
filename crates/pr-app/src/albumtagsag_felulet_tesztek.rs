@@ -766,3 +766,6 @@ fn panel_terulet(proba: &Proba, panel: usize) -> Result<(u32, u32, u32, u32), St
         (also - felso + 2.0).ceil() as u32,
     ))
 }
+
+#[path = "albumtagsag_nezo_utolso_990_tesztek.rs"]
+mod nezo_utolso_990;

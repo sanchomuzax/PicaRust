@@ -623,3 +623,88 @@ fn fajlnevkereses_unicode_nevre_is_esetfuggetlen_a_picasa_szerint() {
     let nevek = strings(&["фото.txt", "ФОТО.TXT"]);
     assert_eq!(find_config_file(&nevek, "фото.txt"), Some("ФОТО.TXT"));
 }
+
+/// A PicasaPy `test_watched.py` és `test_exclude.py` maradék esetei:
+/// üres sorok útvonalak között, BOM útvonal előtt, üres lista írása
+/// törli a régit, kisbetűs `FRExcludeFolders.txt` név is megtalálható.
+#[test]
+fn a_figyelt_es_kizart_lista_ures_sora_bomja_es_ures_irasa_a_picasapy_szerint() {
+    let bemenet = b"\xef\xbb\xbf/kepek\n\n/b\n\n";
+    assert_eq!(
+        read_watched_folders(bemenet),
+        Ok(strings(&["/kepek", "/b"]))
+    );
+    assert_eq!(
+        read_exclude_folders(bemenet),
+        Ok(strings(&["/kepek", "/b"]))
+    );
+    assert_eq!(write_watched_folders(&[]), Vec::<u8>::new());
+    assert_eq!(write_exclude_folders(&[]), Vec::<u8>::new());
+    assert_eq!(
+        read_watched_folders(&write_watched_folders(&[])),
+        Ok(Vec::new())
+    );
+    assert_eq!(
+        read_exclude_folders(&write_exclude_folders(&[])),
+        Ok(Vec::new())
+    );
+    let nevek = strings(&["frexcludefolders.txt", "watchedfolders.txt"]);
+    assert_eq!(
+        find_config_file(&nevek, "FRExcludeFolders.txt"),
+        Some("frexcludefolders.txt")
+    );
+    assert_eq!(
+        find_config_file(&nevek, "WatchedFolders.txt"),
+        Some("watchedfolders.txt")
+    );
+}
+
+/// A figyelt és kizárt lista valódi fájllal is a PicasaPy szerint működik:
+/// korábbi tartalom után az üres lista írása kiüríti a fájlt, a hiányzó
+/// szülőmappa létrejön, a CRLF sorvégű Windows-útvonal soronként
+/// visszaolvasható.
+#[test]
+fn a_figyelt_es_kizart_lista_valodi_fajllal_is_uresre_irhato() -> Result<(), String> {
+    let munkafa = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .ancestors()
+        .nth(2)
+        .ok_or_else(|| "nem található a munkafa gyökere".to_string())?;
+    let gyoker = munkafa
+        .join(".tmp")
+        .join(format!("picarust-mappalista-fajl-{}", std::process::id()));
+    if gyoker.exists() {
+        std::fs::remove_dir_all(&gyoker).map_err(|hiba| hiba.to_string())?;
+    }
+    let eredmeny = (|| -> Result<(), String> {
+        for (nev, ures) in [
+            ("WatchedFolders.txt", write_watched_folders(&[])),
+            ("FRExcludeFolders.txt", write_exclude_folders(&[])),
+        ] {
+            let fajl = gyoker.join("a").join("b").join(nev);
+            let szulo = fajl
+                .parent()
+                .ok_or_else(|| "nincs szülőmappa".to_string())?;
+            std::fs::create_dir_all(szulo).map_err(|hiba| hiba.to_string())?;
+            assert!(szulo.is_dir(), "a hiányzó szülőmappa nem jött létre");
+            std::fs::write(&fajl, b"x\r\n").map_err(|hiba| hiba.to_string())?;
+            std::fs::write(&fajl, &ures).map_err(|hiba| hiba.to_string())?;
+            let vissza = std::fs::read(&fajl).map_err(|hiba| hiba.to_string())?;
+            assert!(vissza.is_empty(), "az üres lista nem ürítette ki a fájlt");
+        }
+        let fajl = gyoker.join("a").join("b").join("WatchedFolders.txt");
+        std::fs::write(&fajl, b"C:\\Users\\felhasznalo\\Pictures\r\nD:\\Kepek\r\n")
+            .map_err(|hiba| hiba.to_string())?;
+        let vissza = std::fs::read(&fajl).map_err(|hiba| hiba.to_string())?;
+        assert_eq!(
+            read_watched_folders(&vissza),
+            Ok(strings(&[r"C:\Users\felhasznalo\Pictures", r"D:\Kepek"]))
+        );
+        assert_eq!(
+            read_exclude_folders(&vissza),
+            Ok(strings(&[r"C:\Users\felhasznalo\Pictures", r"D:\Kepek"]))
+        );
+        Ok(())
+    })();
+    let _ = std::fs::remove_dir_all(&gyoker);
+    eredmeny
+}

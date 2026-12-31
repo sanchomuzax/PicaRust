@@ -266,10 +266,10 @@ fn a_tiltas_es_a_pipa_a_program_allapotat_koveti() -> Result<(), String> {
     let mut vart_elo = halmaz(&MAPPANEZET_ELO);
     vart_elo.extend(szavak_halmaza(concat!(
         "select-all select-starred menuEditInvertSelection menuFileExit menuFileImportFrom menuViewSlideshow ",
-        "menuViewTimeline menuFolderSlideshow menuFileAddFolder menuFolderEditDescription ",
-        "menuToolsFolderManager menuToolsAdjustTimestamp menuToolsDedupManager menuToolsSearchRed menuToolsSearchOrange ",
+        "menuViewTimeline menuFolderSlideshow menuFileAddFolder ",
+        "menuToolsFolderManager menuToolsAdjustTimestamp menuToolsDedup menuToolsDedupManager menuToolsSearchRed menuToolsSearchOrange ",
         "menuToolsSearchYellow menuToolsSearchGreen menuToolsSearchBlue ",
-        "menuToolsSearchPurple menuToolsSearchBlack menuToolsOptions menuToolsImportFromPicasa ",
+        "menuToolsSearchPurple menuToolsSearchBlack menuToolsOptions menuToolsImportFromPicasa menuToolsCompactDatabase ",
         "menuViewHidden menuViewProperties menuPictureProperties ",
         "menuViewThumbCaptionNone menuViewThumbCaptionFilename ",
         "menuViewThumbCaptionCaption menuViewThumbCaptionTags ",
@@ -277,6 +277,7 @@ fn a_tiltas_es_a_pipa_a_program_allapotat_koveti() -> Result<(), String> {
         "menuFolderLocate menuFolderSortByDate menuFolderSortByName menuFolderSortBySize ",
         "menuFolderSortByChanged menuFolderSortReverse refresh-thumbnails"
     )));
+    // megnyitott mappa nélkül a leírás tétele szürke (#1038)
     // A PicasaPy az Új album sort sehol nem szürkíti: mappa nélkül az OK ad hibát (#602).
     vart_elo.insert("menuFileNewAlbum".to_string());
     assert_eq!(elo, vart_elo, "könyvtárban");
@@ -305,6 +306,8 @@ fn a_tiltas_es_a_pipa_a_program_allapotat_koveti() -> Result<(), String> {
     vart_elo.insert("menuViewLibraryView".to_string());
     // a Nézőben a mutatott kép kereshető a lemezen és menthető másolatba
     vart_elo.extend(["menuFileLocate", "menuFileSaveAs", "menuFileSaveCopy"].map(String::from));
+    // a Nézőben a mutatott kép a társított programmal is megnyitható (#1000)
+    vart_elo.insert("menuFileOpenInEditor".to_string());
     // a Nézőben a látott kép exportálható, kijelölés nélkül is (#738)
     vart_elo.insert("menuFileExport".to_string());
     vart_elo.insert("menuFileDelete".to_string());
@@ -718,6 +721,8 @@ fn a_nyitott_menu_a_sav_alatt_rajzol_a_zart_nem() -> Result<(), String> {
     assert_eq!(nyitott[pont], feher);
     Ok(())
 }
+#[path = "menusor_hatterkep_930_tesztek.rs"]
+mod hatterkep_930;
 #[path = "menusor_460_tesztek.rs"]
 mod jegy_460;
 

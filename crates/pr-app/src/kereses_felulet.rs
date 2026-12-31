@@ -5,11 +5,11 @@
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
+use std::rc::{Rc, Weak};
 use std::sync::mpsc::Sender;
 use std::time::{Duration, Instant};
 
-use slint::ComponentHandle;
+use slint::{ComponentHandle, Model};
 
 use super::Kezelo;
 use crate::felulet_generalt::KeresoAllapot;
@@ -28,6 +28,32 @@ use szinindex::{KeresOka, SzinFeltoltes};
 const NINCS_KERESES: i32 = 0;
 const VAN_TALALAT: i32 = 1;
 const NINCS_TALALAT: i32 = 2;
+
+/// A keresés előtti mappa és kijelölés útvonalakkal (#7216).
+#[derive(Default)]
+pub(crate) struct KeresesElotti {
+    pub(crate) mappa: Option<String>,
+    pub(crate) kepek: Vec<PathBuf>,
+    pub(crate) kurzor: Option<PathBuf>,
+}
+
+/// A visszaállítás sorszámai egyszer épített út-azonosító táblából (#1039).
+pub(crate) fn visszaallitas_azonositoi<'a>(
+    utak: impl Iterator<Item = &'a Path>,
+    elotti: &KeresesElotti,
+) -> (Vec<usize>, Option<usize>) {
+    let tabla: HashMap<&Path, usize> = utak.enumerate().map(|(id, ut)| (ut, id)).collect();
+    let sorok = elotti
+        .kepek
+        .iter()
+        .filter_map(|ut| tabla.get(ut.as_path()).copied())
+        .collect();
+    let kurzor = elotti
+        .kurzor
+        .as_ref()
+        .and_then(|ut| tabla.get(ut.as_path()).copied());
+    (sorok, kurzor)
+}
 
 /// A keresősáv állapota a felület szálán.
 pub(super) struct KeresesKezelo {
@@ -54,6 +80,15 @@ pub(super) struct KeresesKezelo {
     hiba: Option<String>,
     /// A színkeresés gyorsítótárának háttérbeli feltöltése.
     szin: SzinFeltoltes,
+    /// A keresés előtti állapot, amíg keresés fut; üres mezőnél frissül.
+    elotti: Option<KeresesElotti>,
+    /// A kilépéskor visszaállítandó állapot, a következő ütemben érvényes.
+    visszaallitando_kijeloles: Option<KeresesElotti>,
+    /// Igaz, amíg a beírt keresésből nincs kilépés.
+    kereses_folyamatban: bool,
+    /// A pillanatkép csak a keresés indulásakor készül, nem ütemenként.
+    pillanatkep_kell: bool,
+    oldalsav: Weak<RefCell<super::oldalsav_felulet::OldalsavKezelo>>,
 }
 
 impl KeresesKezelo {
@@ -84,10 +119,47 @@ impl KeresesKezelo {
             helyadatos: HashSet::new(),
             hiba: None,
             szin: SzinFeltoltes::uj(),
+            elotti: None,
+            visszaallitando_kijeloles: None,
+            kereses_folyamatban: false,
+            pillanatkep_kell: false,
+            oldalsav: Weak::new(),
+        }
+    }
+
+    /// A program keresője: a keresés a bal hasáb albumlistáját is szűri.
+    pub(super) fn uj_oldalsavval(
+        app: &AppWindow,
+        allapot: &Rc<RefCell<Allapot>>,
+        modell: &Rc<RacsModell>,
+        oldalsav: &Rc<RefCell<super::oldalsav_felulet::OldalsavKezelo>>,
+    ) -> Self {
+        Self {
+            oldalsav: Rc::downgrade(oldalsav),
+            ..Self::uj(app, Rc::clone(allapot), Rc::clone(modell))
+        }
+    }
+
+    fn albumokat_szinkronizal(&self, app: &AppWindow) {
+        if let Some(oldalsav) = self.oldalsav.upgrade() {
+            if let Ok(ok) = oldalsav.try_borrow() {
+                ok.albumok.szinkronizal(app);
+            }
         }
     }
 
     fn gepeles(&mut self, app: &AppWindow, szoveg: &str) {
+        if szoveg.trim().is_empty() {
+            // kézzel ürített mező eldobja a pillanatképet (PicasaPy, #1039)
+            self.elotti = None;
+            self.kereses_folyamatban = false;
+            self.pillanatkep_kell = false;
+        } else if !self.kereses_folyamatban {
+            self.kereses_folyamatban = true;
+            // a kilépés még vissza nem állított állapota az új keresés pillanatképe is
+            self.elotti = self.visszaallitando_kijeloles.take();
+            self.pillanatkep_kell = self.elotti.is_none();
+        }
         app.global::<KeresoAllapot>().set_mezo_elhagyva(false);
         self.szuro = self.szuro.kereses(szoveg);
         self.ervenyesit(app);
@@ -103,6 +175,13 @@ impl KeresesKezelo {
     }
 
     pub(super) fn torles(&mut self, app: &AppWindow) {
+        // kilépéskor a pillanatkép áll vissza; pillanatkép nélkül, csak
+        // szűrő gombbal a kijelölés törlődik (PicasaPy `restoreSearchOrigin`)
+        if self.kereses_folyamatban || self.szuro_aktiv() {
+            self.visszaallitando_kijeloles = self.elotti.take().or(Some(KeresesElotti::default()));
+        }
+        self.kereses_folyamatban = false;
+        self.pillanatkep_kell = false;
         self.szuro = self.szuro.mindent_torol();
         app.global::<KeresoAllapot>().set_szoveg("".into());
         app.global::<KeresoAllapot>().set_mezo_elhagyva(false);
@@ -119,13 +198,19 @@ impl KeresesKezelo {
     /// A keresés és a szűrőgomb elhagyása úgy, hogy a mező szövege megmarad (PicasaPy
     /// `selectFolder`). Igaz, ha a rács addig szűrt volt.
     pub(super) fn kilepes(&mut self, app: &AppWindow) -> bool {
+        // mappa választása és album nyitása után az új kijelölés marad, a
+        // pillanatkép elengedve
+        self.elotti = None;
+        self.visszaallitando_kijeloles = None;
+        self.kereses_folyamatban = false;
+        self.pillanatkep_kell = false;
         let szurt_volt = self.allapot.borrow().szurt();
         if self.szuro.nezet() == Nezet::Konyvtar && !szurt_volt {
             return false;
         }
         self.szuro = self.szuro.mindent_torol();
-        self.ervenyesit(app);
         app.global::<KeresoAllapot>().set_mezo_elhagyva(true);
+        self.ervenyesit(app);
         szurt_volt
     }
 
@@ -148,6 +233,7 @@ impl KeresesKezelo {
         self.sorszam += 1;
         self.valaszra_var = false;
         self.hiba = None;
+        crate::felulet::eszkozok_felulet::kereses_megvalaszolva(app, false);
         self.szin.felhasznaloi_keres();
         if self.szuro.nezet() == Nezet::Konyvtar {
             // itt a néző zárva van, nincs mit újratölteni
@@ -169,6 +255,7 @@ impl KeresesKezelo {
         };
         if kereso.send(keres).is_ok() {
             self.valaszra_var = true;
+            crate::felulet::eszkozok_felulet::kereses_valaszra_var(true);
         } else {
             self.hibat_jegyez("a keresés háttérszála leállt".to_string());
         }
@@ -236,6 +323,7 @@ impl KeresesKezelo {
             return None;
         }
         self.valaszra_var = false;
+        crate::felulet::eszkozok_felulet::kereses_valaszra_var(false);
         match talalat {
             Ok(utak) => self.racsot_szur(app, utak),
             Err(hiba) => {
@@ -384,10 +472,16 @@ impl KeresesKezelo {
     /// A rács szűkítése. Új szűrés a rács tetejéről indul, a megismételt a helyén marad, a
     /// teljes képtár pedig a szűrés előtti helyre tér vissza.
     fn racsot_szur(&mut self, app: &AppWindow, utak: Option<HashSet<PathBuf>>) -> Option<usize> {
+        let szoveges = !self.szuro.keresoszoveg().trim().is_empty();
         let szurt_volt = self.allapot.borrow().szurt();
         if utak.is_none() && !szurt_volt {
-            app.global::<KeresoAllapot>().set_jelzes(NINCS_KERESES);
+            self.allapot.borrow_mut().szoveges_kereses_beallit(false);
+            let felulet = app.global::<KeresoAllapot>();
+            felulet.set_jelzes(NINCS_KERESES);
+            felulet.set_szoveges_kereses(false);
+            felulet.set_talalat_db(0);
             self.opciok_szoveget_frissit(app);
+            self.albumokat_szinkronizal(app);
             return None;
         }
         // egy még függőben lévő visszaállítás a valódi hely, nem a rács mostani görgetése
@@ -399,6 +493,7 @@ impl KeresesKezelo {
         // a PicasaPy a modell újratöltése után a sáv közepén álló képet követi (#718)
         let uj_nezet = {
             let mut allapot = self.allapot.borrow_mut();
+            allapot.szoveges_kereses_beallit(szoveges && !teljes);
             let regi_hely = allapot.nezo_rejtett_hely();
             allapot.szurd(utak);
             allapot.nezo_helyet_jegyez();
@@ -416,16 +511,23 @@ impl KeresesKezelo {
             app.set_gorgetes(0.0);
         }
         self.racson = self.szuro.clone();
+        crate::felulet::eszkozok_felulet::kereses_megvalaszolva(app, !self.valaszra_var);
+        let lathato_db = self.allapot.borrow().lathato_db();
         let jelzes = if self.szuro.keresoszoveg().is_empty() {
             NINCS_KERESES
-        } else if self.allapot.borrow().lathato_db() > 0 {
+        } else if lathato_db > 0 {
             VAN_TALALAT
         } else {
             NINCS_TALALAT
         };
-        app.global::<KeresoAllapot>().set_jelzes(jelzes);
+        let felulet = app.global::<KeresoAllapot>();
+        felulet.set_jelzes(jelzes);
+        felulet.set_szoveges_kereses(szoveges && !teljes);
+        felulet.set_talalat_db(i32::try_from(lathato_db).unwrap_or(i32::MAX));
+        felulet.set_talalat_kifejezes(self.szuro.keresoszoveg().trim().into());
         self.helyadat_gombot_frissit(app);
         self.opciok_szoveget_frissit(app);
+        self.albumokat_szinkronizal(app);
         uj_nezet
     }
 
@@ -564,18 +666,103 @@ fn visszahivasokat_bekot(app: &AppWindow, kereses: &Rc<RefCell<KeresesKezelo>>) 
 impl Kezelo {
     /// A keresősáv teendői egy időzítőütemben. A keresés az indulás végén kezdhet: addigra az
     /// index és a rács is teljes.
-    pub(super) fn kereso_utem(&self, app: &AppWindow) {
-        let mut kereses = self.kereses.borrow_mut();
-        kereses.gorgetest_visszaallit(app);
-        if self.kesz_az_indulas() {
-            kereses.indulas_befejezodott();
+    pub(super) fn kereso_utem(&mut self, app: &AppWindow) {
+        {
+            let mut kereses = self.kereses.borrow_mut();
+            kereses.gorgetest_visszaallit(app);
+            if self.kesz_az_indulas() {
+                kereses.indulas_befejezodott();
+            }
         }
+        self.kereses_elotti_allapot(app);
+    }
+
+    /// A pillanatkép készül el, kilépés után az áll vissza (#7216).
+    fn kereses_elotti_allapot(&mut self, app: &AppWindow) {
+        // a visszaállítás a teljes lista megérkezése után áll
+        let allapot = self.allapot.borrow();
+        let teljes_lista =
+            !allapot.szurt() && (app.get_racs_tartalom() > 0.0 || allapot.lathato_db() == 0);
+        drop(allapot);
+        let vissza = if teljes_lista {
+            self.kereses.borrow_mut().visszaallitando_kijeloles.take()
+        } else {
+            None
+        };
+        if let Some(elotti) = vissza {
+            if let Some(mappa) = elotti
+                .mappa
+                .as_deref()
+                .and_then(|ut| self.allapot.borrow().mappa_index_ut(ut))
+            {
+                self.valassz_mappat_gorgetes_nelkul(app, mappa);
+            }
+            let mut kijeloles = crate::kijeloles::Kijeloles::uj();
+            let allapot = self.allapot.borrow();
+            let (sorok, kurzor) = visszaallitas_azonositoi(
+                allapot.fotok.iter().map(|foto| foto.ut.as_path()),
+                &elotti,
+            );
+            drop(allapot);
+            kijeloles.visszaallit(sorok, kurzor);
+            let kurzor = kijeloles.kurzor();
+            self.kijeloles = kijeloles;
+            self.kijeloles_frissites(app);
+            // a visszaállított kép látható területre görget
+            if let Some(kurzor) = kurzor {
+                app.set_racs_felhasznalo_gorgetett(true);
+                self.kurzorhoz_gorget(app, kurzor);
+            }
+            return;
+        }
+        if self.kereses.borrow().visszaallitando_kijeloles.is_some()
+            || !self.kereses.borrow().pillanatkep_kell
+        {
+            return;
+        }
+        self.pillanatkepet_vesz(app);
+    }
+
+    /// A pillanatkép egyszer, a keresés indulásakor, szűkítés előtt (#1039).
+    fn pillanatkepet_vesz(&mut self, app: &AppWindow) {
+        if !self.kereses.borrow().pillanatkep_kell {
+            return;
+        }
+        self.kereses.borrow_mut().pillanatkep_kell = false;
+        let sor = usize::try_from(app.get_aktiv_mappa()).ok();
+        let mappa = sor.and_then(|sor| {
+            self.oldalsav_kezelo
+                .borrow()
+                .lista
+                .row_data(sor)
+                .map(|elem| elem.ut.to_string())
+        });
+        let allapot = self.allapot.borrow();
+        let ut = |id: usize| allapot.fotok.get(id).map(|foto| foto.ut.clone());
+        let elotti = KeresesElotti {
+            mappa,
+            kepek: self
+                .kijeloles
+                .kijelolt()
+                .iter()
+                .filter_map(|&id| ut(id))
+                .collect(),
+            kurzor: self.kijeloles.kurzor().and_then(ut),
+        };
+        drop(allapot);
+        self.kereses.borrow_mut().elotti = Some(elotti);
     }
 
     /// Album megnyitásakor a keresés törlődik, ahogy a PicasaPy
     /// `openAlbum` útján (#602).
     pub(super) fn kereses_torlese(&self, app: &AppWindow) {
-        self.kereses.borrow_mut().torles(app);
+        // album nyitásakor az új kijelölés marad, visszaállítás nincs
+        let mut kereses = self.kereses.borrow_mut();
+        kereses.elotti = None;
+        kereses.kereses_folyamatban = false;
+        kereses.pillanatkep_kell = false;
+        kereses.torles(app);
+        kereses.visszaallitando_kijeloles = None;
     }
 
     /// A háttérszál válasza: a rács szűkül, és az elrejtett kép kijelölése elvész.
@@ -585,6 +772,8 @@ impl Kezelo {
         sorszam: u64,
         talalat: Result<Option<HashSet<PathBuf>>, String>,
     ) {
+        // a pillanatkép a szűkítés előtt készül, ha az ütem még nem vette
+        self.pillanatkepet_vesz(app);
         let uj_nezet = self.kereses.borrow_mut().valasz(app, sorszam, talalat);
         if let Some(id) = uj_nezet {
             self.nezo_ujratoltese(app, id);

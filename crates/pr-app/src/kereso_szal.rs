@@ -465,26 +465,22 @@ fn mappa_arcadatai(mappa: &Path, sorok: &[KepBongeszesiSor]) -> HashMap<PathBuf,
         .collect()
 }
 
-/// A PicasaPy `parse_faces` elfogadási szabálya: rect64 és 1..16 jegyű hex azonosító.
+/// A `faces=` sor érvényes bejegyzéseinek kontaktazonosítói, a PicasaPy `parse_faces`
+/// elfogadási szabályával: rect64 és 1..16 jegyű hex azonosító.
+pub(super) fn arc_azonositok(ertek: &str) -> impl Iterator<Item = &str> {
+    let hexa = |jelek: &str| {
+        (1..=16).contains(&jelek.len()) && jelek.bytes().all(|jel| jel.is_ascii_hexdigit())
+    };
+    ertek.split(';').filter_map(move |bejegyzes| {
+        let (teglalap, azonosito) = bejegyzes.split_once(',')?;
+        let kod = teglalap.strip_prefix("rect64(")?.strip_suffix(')')?;
+        (hexa(kod) && hexa(azonosito)).then_some(azonosito)
+    })
+}
+
 fn arc_adat(ertek: &str, nevek: &HashSet<String>) -> ArcAdat {
     let mut arcok = ArcAdat::default();
-    for bejegyzes in ertek.split(';') {
-        let Some((teglalap, azonosito)) = bejegyzes.split_once(',') else {
-            continue;
-        };
-        let Some(kod) = teglalap
-            .strip_prefix("rect64(")
-            .and_then(|resz| resz.strip_suffix(')'))
-        else {
-            continue;
-        };
-        if !(1..=16).contains(&kod.len())
-            || !kod.bytes().all(|jel| jel.is_ascii_hexdigit())
-            || !(1..=16).contains(&azonosito.len())
-            || !azonosito.bytes().all(|jel| jel.is_ascii_hexdigit())
-        {
-            continue;
-        }
+    for azonosito in arc_azonositok(ertek) {
         if nevek.contains(&azonosito.to_ascii_lowercase()) {
             arcok.megnevezett += 1;
         } else {
