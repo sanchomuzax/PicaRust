@@ -130,9 +130,10 @@ fn kapun_var(k: &mut Kornyezet, varakozok: usize) -> Eredmeny {
 fn mentesek_bevarasa(k: &Kornyezet) -> Eredmeny {
     let munkas = k.p.kezelo.szerkeszto_munkas.as_ref();
     let munkas = munkas.ok_or("nincs mentő szál")?;
-    assert_eq!(
+    // a `None` is jó: a szál a bevárás előtt végzett, a sor már üres
+    assert_ne!(
         munkas.varj_kilepeskor(Duration::from_secs(10)),
-        Some(true),
+        Some(false),
         "a mentő sor nem ürült ki"
     );
     Ok(())
