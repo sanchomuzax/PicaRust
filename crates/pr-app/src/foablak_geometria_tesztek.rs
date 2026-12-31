@@ -17,6 +17,7 @@ pub(super) struct HamisAblak {
     pub(super) meret: (i32, i32),
     pub(super) kijelzok: Vec<Kijelzo>,
     pub(super) nagyra_nyitott: bool,
+    pub(super) teljes_kepernyos: bool,
     pub(super) minimalizalt: bool,
     pub(super) hivasok: RefCell<Vec<String>>,
 }
@@ -35,6 +36,14 @@ impl Ablakfelulet for HamisAblak {
     }
 
     fn nagyra_nyitott(&self) -> bool {
+        self.nagyra_nyitott || self.teljes_kepernyos
+    }
+
+    fn teljes_kepernyos(&self) -> bool {
+        self.teljes_kepernyos
+    }
+
+    fn maximalizalt(&self) -> bool {
         self.nagyra_nyitott
     }
 
@@ -63,6 +72,7 @@ pub(super) fn ablak() -> HamisAblak {
         meret: (1100, 760),
         kijelzok: Vec::new(),
         nagyra_nyitott: false,
+        teljes_kepernyos: false,
         minimalizalt: false,
         hivasok: RefCell::default(),
     }

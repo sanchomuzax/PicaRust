@@ -13,6 +13,9 @@ use crate::beallitas_tar::{self, BeallitasIro, KILEPESI_MENTES_HATARIDO};
 use crate::mappalista_nezet::TaroltErtek;
 use crate::AppWindow;
 
+#[path = "foablak_linux_panel.rs"]
+mod linux_panel;
+
 const KULCS_X: &str = "window/physical-x";
 const KULCS_Y: &str = "window/physical-y";
 const REGI_KULCS_X: &str = "window/x";
@@ -42,6 +45,14 @@ pub(crate) trait Ablakfelulet {
     fn kijelzok(&self) -> Vec<Kijelzo>;
     /// Nagyra nyitott vagy teljes képernyős.
     fn nagyra_nyitott(&self) -> bool;
+    /// Csak teljes képernyős (gyorsnéző), nagyra nyitás nélkül is lehet.
+    fn teljes_kepernyos(&self) -> bool {
+        false
+    }
+    /// Csak nagyra nyitott, a teljes képernyő önmagában nem az.
+    fn maximalizalt(&self) -> bool {
+        self.nagyra_nyitott() && !self.teljes_kepernyos()
+    }
     fn minimalizalt(&self) -> bool;
     fn meretez(&self, szelesseg: i32, magassag: i32);
     fn helyez(&self, x: i32, y: i32);
@@ -92,6 +103,14 @@ impl Ablakfelulet for slint::Window {
 
     fn nagyra_nyitott(&self) -> bool {
         self.is_maximized() || self.is_fullscreen()
+    }
+
+    fn teljes_kepernyos(&self) -> bool {
+        self.is_fullscreen()
+    }
+
+    fn maximalizalt(&self) -> bool {
+        self.is_maximized()
     }
 
     fn minimalizalt(&self) -> bool {
@@ -184,7 +203,7 @@ fn asztal_terulet(kijelzok: &[Kijelzo]) -> Option<(i32, i32, i32, i32)> {
 type TeruletPar = ((i32, i32, i32, i32), (i32, i32, i32, i32));
 type Teruletek = Vec<TeruletPar>;
 
-fn windows_hasznalhato_teruletek() -> Teruletek {
+fn hasznalhato_teruletek_lekerdez() -> Teruletek {
     #[cfg(windows)]
     {
         const PARANCS: &str = "Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.Screen]::AllScreens | ForEach-Object { '{0},{1},{2},{3},{4},{5},{6},{7}' -f $_.Bounds.X,$_.Bounds.Y,$_.Bounds.Width,$_.Bounds.Height,$_.WorkingArea.X,$_.WorkingArea.Y,$_.WorkingArea.Width,$_.WorkingArea.Height }";
@@ -195,7 +214,11 @@ fn windows_hasznalhato_teruletek() -> Teruletek {
                 Vec::new()
             })
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "linux")]
+    {
+        linux_panel::hasznalhato_teruletek()
+    }
+    #[cfg(not(any(windows, target_os = "linux")))]
     {
         Vec::new()
     }
@@ -338,7 +361,11 @@ fn igazit_hely(
             .saturating_add(szelesseg)
             .min(tx.saturating_add(tw))
             .saturating_sub(x.max(tx));
-        atfedes >= sav.min(szelesseg) && y < ty.saturating_add(th) && y.saturating_add(sav) > ty
+        let atfedes_y = y
+            .saturating_add(sav)
+            .min(ty.saturating_add(th))
+            .saturating_sub(y.max(ty));
+        atfedes >= sav.min(szelesseg) && atfedes_y >= sav.min(th)
     });
     if lathato {
         (x, y)
@@ -370,16 +397,29 @@ fn alkalmaz_kijelzokkel(
         .and_then(|h| cel_kijelzo(h, kijelzok))
         .or_else(|| kijelzok.first());
     let mut alkalmazott_hely = None;
-    if let Some((szel, mag)) = mentett
+    let szel = match mentett
         .meret
         .and_then(|meret| igazit_meret(meret, meret_hatar(kijelzok, cel), min_meret))
     {
-        ablak.meretez(szel, mag);
-        if let (Some(hely), Some(cel)) = (hely, cel) {
-            let beallitott = igazit_hely(hely, szel, cel, kijelzok);
-            ablak.helyez(beallitott.0, beallitott.1);
-            alkalmazott_hely = Some(beallitott);
+        Some((szel, mag)) => {
+            ablak.meretez(szel, mag);
+            szel
         }
+        // mentett méret nélkül a jelenlegi méret marad, de a minimum alá nem eshet,
+        // a mentett hely pedig így is visszaáll
+        None => {
+            let jelenlegi = ablak.meret();
+            let emelt = (jelenlegi.0.max(min_meret.0), jelenlegi.1.max(min_meret.1));
+            if emelt != jelenlegi {
+                ablak.meretez(emelt.0, emelt.1);
+            }
+            emelt.0
+        }
+    };
+    if let (Some(hely), Some(cel)) = (hely, cel) {
+        let beallitott = igazit_hely(hely, szel, cel, kijelzok);
+        ablak.helyez(beallitott.0, beallitott.1);
+        alkalmazott_hely = Some(beallitott);
     }
     if mentett.maximalizalt {
         ablak.nagyra_nyit();
@@ -408,17 +448,20 @@ fn kesoi_igazitas(
     let Some(cel) = cel else {
         return;
     };
-    let Some(meret) = mentett
+    let meret = mentett
         .meret
-        .and_then(|meret| igazit_meret(meret, meret_hatar(kijelzok, Some(cel)), min_meret))
-    else {
+        .and_then(|meret| igazit_meret(meret, meret_hatar(kijelzok, Some(cel)), min_meret));
+    if mentett.meret.is_some() && meret.is_none() {
         return;
-    };
-    if Some(meret) != mentett.meret {
+    }
+    if let Some(meret) = meret.filter(|meret| Some(*meret) != mentett.meret) {
         ablak.meretez(meret.0, meret.1);
     }
+    let szel = meret
+        .map(|meret| meret.0)
+        .unwrap_or_else(|| ablak.meret().0);
     if let Some(hely) = hely {
-        let beallitott = igazit_hely(hely, meret.0, cel, kijelzok);
+        let beallitott = igazit_hely(hely, szel, cel, kijelzok);
         if beallitott != hely {
             ablak.helyez(beallitott.0, beallitott.1);
         }
@@ -432,8 +475,9 @@ fn elso_alkalmazas(
     kijelzok: &[Kijelzo],
 ) -> (Option<Mentett>, Option<(i32, i32)>) {
     let kijelzore_var = kijelzok.is_empty()
-        && mentett.meret.is_some()
-        && (mentett.hely.is_some() || mentett.regi_hely.is_some() || !mentett.maximalizalt);
+        && (mentett.hely.is_some()
+            || mentett.regi_hely.is_some()
+            || (mentett.meret.is_some() && !mentett.maximalizalt));
     let most = Mentett {
         maximalizalt: mentett.maximalizalt && !kijelzore_var,
         ..mentett
@@ -472,7 +516,7 @@ pub(crate) fn olvasas_indit(gyorstar: &Path) -> Olvasas {
         let _ = mentett_ki.send(olvas(&gyorstar));
         let (ki, be) = mpsc::channel();
         std::thread::spawn(move || {
-            let _ = ki.send(windows_hasznalhato_teruletek());
+            let _ = ki.send(hasznalhato_teruletek_lekerdez());
         });
         let _ = terulet_ki.send(be.recv_timeout(TERULET_HATARIDO).unwrap_or_default());
     });
@@ -627,7 +671,12 @@ fn ismert_hely(ablak: &impl Ablakfelulet) -> Option<(i32, i32)> {
 }
 
 fn mentendo(ablak: &impl Ablakfelulet) -> Vec<(&'static str, TaroltErtek)> {
-    let maximalizalt = ablak.nagyra_nyitott();
+    // teljes képernyős (gyorsnéző) zárás semmit nem ír: a korábbi normál
+    // geometria és jelző marad, a gyorsnéző nem nagyra nyitott állapot
+    if ablak.teljes_kepernyos() && !ablak.maximalizalt() {
+        return Vec::new();
+    }
+    let maximalizalt = ablak.maximalizalt();
     let jelzo = (KULCS_MAXIMALIZALT, TaroltErtek::Logikai(maximalizalt));
     if maximalizalt {
         return vec![jelzo];
