@@ -47,15 +47,32 @@ pub enum Detektor {
     YuNet(Session),
 }
 
+/// A detektorhibától külön jelöli, ha a kép nem volt dekódolható.
+pub enum ArcVizsgalatiHiba {
+    Dekodolas(String),
+    Detektalas(String),
+}
+
 impl Detektor {
     pub fn betolt(modell: &Path) -> Result<Self, String> {
         crate::munkamenet::betolt(modell).map(Detektor::YuNet)
     }
 
     pub fn arcok_szama(&mut self, kep: &Path) -> Result<usize, String> {
-        let kicsi = hatarra(belyegkep::dekodol(kep, HOSSZABB_OLDAL as u16)?);
-        // hiba esetén nincs bejegyzés a naplóban, a kép újra sorra kerülhet
-        Ok(self.arcok(&kicsi)?.len())
+        self.arcok_szama_reszletezve(kep)
+            .map_err(|hiba| match hiba {
+                ArcVizsgalatiHiba::Dekodolas(hiba) | ArcVizsgalatiHiba::Detektalas(hiba) => hiba,
+            })
+    }
+
+    /// A dekódolási hibát külön jelzi, a detektorhibától elválasztva.
+    pub fn arcok_szama_reszletezve(&mut self, kep: &Path) -> Result<usize, ArcVizsgalatiHiba> {
+        let kicsi =
+            belyegkep::dekodol(kep, HOSSZABB_OLDAL as u16).map_err(ArcVizsgalatiHiba::Dekodolas)?;
+        let kicsi = hatarra(kicsi);
+        self.arcok(&kicsi)
+            .map(|arcok| arcok.len())
+            .map_err(ArcVizsgalatiHiba::Detektalas)
     }
 
     /// Arcok a képen, a PicasaPy sorrendjében; hiba esetén hibát ad vissza.

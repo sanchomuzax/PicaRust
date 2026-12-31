@@ -1,5 +1,6 @@
-//! A mappa törlése, eltávolítása, elrejtése és bélyegképfrissítése (#942): a menüpontok, a két
-//! kérdés szövege, a tételek engedélyezése, az eltávolítás mentése és a háttérszálak üzenetei.
+//! A mappa törlése, eltávolítása, elrejtése, bélyegképfrissítése és névcímke-keresése (#942, #986):
+//! a menüpontok, a két kérdés szövege, a tételek engedélyezése, az eltávolítás mentése és az
+//! események.
 
 use std::fs;
 use std::io;
@@ -25,6 +26,7 @@ pub(crate) enum MappaMuvelet {
     Elrejtes,
     Megjelenites,
     Frissites,
+    Nevcimkek,
 }
 
 /// Melyik mappára: amelyiknek a helyi menüje nyitva van, vagy a megnyitottra.
@@ -62,7 +64,8 @@ impl MenuAllapot {
                         MappaMuvelet::Megjelenites => self.rejtett,
                         MappaMuvelet::Eltavolitas
                         | MappaMuvelet::Elrejtes
-                        | MappaMuvelet::Frissites => true,
+                        | MappaMuvelet::Frissites
+                        | MappaMuvelet::Nevcimkek => true,
                     }
             }
         }
@@ -72,11 +75,12 @@ impl MenuAllapot {
 /// A menüpont művelete; a saját mappamenün kívüli tételnek nincs.
 pub(crate) fn menu_muvelet(azonosito: &str) -> Option<(MappaMuvelet, MappaCel)> {
     use MappaCel::{HelyiMenu, Megnyitott};
-    use MappaMuvelet::{Elrejtes, Eltavolitas, Frissites, Megjelenites, Torles};
+    use MappaMuvelet::{Elrejtes, Eltavolitas, Frissites, Megjelenites, Nevcimkek, Torles};
     Some(match azonosito {
         "folderMenuDeleteFolder" => (Torles, HelyiMenu),
         "folderMenuRemoveFromPicasa" | "hierMenuRemoveFromPicasa" => (Eltavolitas, HelyiMenu),
         "folderMenuRefreshThumbnails" => (Frissites, HelyiMenu),
+        "folderMenuAddNameTags" => (Nevcimkek, HelyiMenu),
         "menuFolderDelete" => (Torles, Megnyitott),
         "menuFolderRemoveFromPicasa" => (Eltavolitas, Megnyitott),
         "menuFolderHide" => (Elrejtes, Megnyitott),
@@ -146,6 +150,8 @@ pub(crate) enum MappaEsemeny {
     /// Az eltávolítás mentése véget ért.
     Eltavolitva(PathBuf, Result<Mentett, String>),
     BelyegFrissites(PathBuf),
+    /// A névcímke-keresés az adott mappa képeire.
+    Nevcimkek(PathBuf),
     /// A Mappa főmenü frissítési kérése; a teljes képtárat olvassa újra (#942).
     TeljesFrissites,
     /// Az aktív mappa bélyegképei törlődtek a teljes képtár frissítése előtt.
