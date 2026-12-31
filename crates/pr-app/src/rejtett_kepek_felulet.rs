@@ -312,7 +312,7 @@ fn megjelenit(kezelo: &mut Kezelo, app: &AppWindow, latszik: bool) {
     kezelo
         .kereses
         .borrow_mut()
-        .rejtettek_latszanak_valtozott(latszik);
+        .rejtettek_latszanak_valtozott(app, latszik);
 }
 
 fn mentes(kezelo: &Kezelo, latszik: bool) {

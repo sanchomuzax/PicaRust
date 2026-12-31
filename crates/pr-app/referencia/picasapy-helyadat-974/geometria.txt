@@ -1,0 +1,3 @@
+szuro_sor=398,41,97x20
+szelessegi_hatar=675
+geo_gomb=473,41,22x20

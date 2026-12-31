@@ -28,6 +28,7 @@ export global KeresoAllapot {
     in property <image> csillag-ikon;
     in property <image> arc-ikon;
     in property <image> video-ikon;
+    in property <image> helyadat-ikon;
     in property <image> nagyito-ikon;
     // van mit törölni: az Esc ilyenkor a teljes rácsot adja vissza
     out property <bool> aktiv: self.szoveg != "" || self.csillag-aktiv || self.arc-aktiv
@@ -46,6 +47,9 @@ export global KeresoAllapot {
 component SzuroGomb inherits Rectangle {
     in property <image> ikon;
     in property <bool> aktiv;
+    in property <length> ikon-meret: 12px;
+    in property <length> ikon-x-eltolas: 0px;
+    in property <length> ikon-y-eltolas: 0px;
     callback lenyomva();
 
     width: 22px;
@@ -54,10 +58,10 @@ component SzuroGomb inherits Rectangle {
     background: root.aktiv ? #4e9258 : terulet.has-hover ? #bbd9bf : transparent;
 
     Image {
-        x: 4px;
-        y: 3px;
-        width: 14px;
-        height: 14px;
+        x: (parent.width - root.ikon-meret) / 2 + root.ikon-x-eltolas;
+        y: (parent.height - root.ikon-meret) / 2 + root.ikon-y-eltolas;
+        width: root.ikon-meret;
+        height: root.ikon-meret;
         source: root.ikon;
         colorize: root.aktiv ? #ffffff : #61996a;
     }
@@ -125,24 +129,20 @@ component HelyadatGomb inherits Rectangle {
     height: 20px;
     border-radius: 2px;
     background: root.aktiv ? #4e9258
-        : root.engedelyezett && terulet.has-hover ? #bbd9bf : transparent;
+        : terulet.has-hover ? #bbd9bf : transparent;
 
     Rectangle {
         width: parent.width;
         height: parent.height;
         opacity: root.aktiv ? 1.0
             : root.van ? (terulet.has-hover ? 1.0 : 0.85) : 0.35;
-        Path {
-            x: 3px;
-            y: 2px;
-            width: 16px;
-            height: 16px;
-            viewbox-x: 0;
-            viewbox-y: 0;
-            viewbox-width: 16;
-            viewbox-height: 16;
-            fill: #c0392b;
-            commands: "M 8 15.5 L 3.2 8.2 A 5.4 5.4 0 1 1 12.8 8.2 Z";
+        Image {
+            x: 6px;
+            y: 4px;
+            width: 10px;
+            height: 12px;
+            source: KeresoAllapot.helyadat-ikon;
+            colorize: #e04a40;
         }
         Rectangle {
             x: 9px;
@@ -211,6 +211,7 @@ component NyomoGomb inherits Rectangle {
 }
 
 export component Keresosav inherits Rectangle {
+    background: #e2e2e2;
     out property <bool> mezo-fokuszban: mezo.has-focus;
     out property <length> opciok-gomb-x: root.mezo-bal + opciok-gomb.x + 10px;
     out property <length> opciok-gomb-y: root.height / 2;
@@ -218,7 +219,8 @@ export component Keresosav inherits Rectangle {
     private property <length> gomb-bal: max(root.width * 0.4 - 2px, 345px);
     // a mező jobb széle a PicasaPy mérése szerint 47 px-re van az ablak szélétől
     private property <length> mezo-jobb: root.width - 47px;
-    private property <bool> gombok-latszanak: root.mezo-jobb - root.gomb-bal >= 185px;
+    // A PicasaPy `MainToolbar.qml` 675 px alatt rejti el a teljes szűrőzónát.
+    private property <bool> gombok-latszanak: root.width >= 675px;
     private property <length> mezo-bal: root.gombok-latszanak
         ? max(root.gomb-bal + (KeresoAllapot.dupe-aktiv ? 130px : 105px),
             min(root.width * 0.4 + 238px, root.mezo-jobb - 120px))
@@ -249,6 +251,7 @@ export component Keresosav inherits Rectangle {
         x: root.gomb-bal;
         y: (root.height - 20px) / 2;
         ikon: KeresoAllapot.csillag-ikon;
+        ikon-meret: 10px;
         aktiv: KeresoAllapot.csillag-aktiv;
         lenyomva => { KeresoAllapot.gomb-nyomva(0); }
     }
@@ -263,6 +266,9 @@ export component Keresosav inherits Rectangle {
         x: root.gomb-bal + 50px;
         y: (root.height - 20px) / 2;
         ikon: KeresoAllapot.video-ikon;
+        ikon-meret: 11px;
+        ikon-x-eltolas: -3px;
+        ikon-y-eltolas: 1px;
         aktiv: KeresoAllapot.video-aktiv;
         lenyomva => { KeresoAllapot.gomb-nyomva(2); }
     }

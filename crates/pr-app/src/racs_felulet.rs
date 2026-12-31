@@ -376,6 +376,7 @@ impl Kezelo {
                     drop((a, ok));
                     // az album-váltás törli a kijelölést, a kép helyi menüje is ezt lássa
                     self.kijeloles_kozzetetele(app);
+                    self.kereses.borrow().helyadat_gombot_frissit(app);
                 }
                 FeluletiEsemeny::KepKattintas(id, ctrl, shift) => {
                     self.kep_kattintasa(app, id, ctrl, shift);

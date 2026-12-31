@@ -13,6 +13,9 @@ use crate::szurogombok::Gomb;
 #[path = "kereso_szal_felirat_1024_tesztek.rs"]
 mod felirat;
 
+#[path = "kereso_szal_helyadat_tesztek.rs"]
+mod helyadat;
+
 static SORSZAM: AtomicUsize = AtomicUsize::new(0);
 
 struct TesztMappa(PathBuf);

@@ -79,6 +79,16 @@ pub(super) fn video() -> Image {
     maszk(OLDAL, |x, y| sokszogben(&haromszog, x, y))
 }
 
+pub(super) fn helyadat() -> Image {
+    let csucs = [(0.2, 0.5125), (0.8, 0.5125), (0.5, 0.96875)];
+    let kor_y = (8.2 - (5.4_f32.powi(2) - 4.8_f32.powi(2)).sqrt()) / 16.0;
+    maszk(16, |x, y| {
+        let px = x * 16.0;
+        let py = y * 16.0;
+        (tavolsag(px, py, 8.0, kor_y * 16.0) <= 5.4 && py <= 8.2) || sokszogben(&csucs, x, y)
+    })
+}
+
 pub(crate) fn nagyito() -> Image {
     let nyel = [(0.56, 0.68), (0.68, 0.56), (0.97, 0.85), (0.85, 0.97)];
     maszk(NAGYITO_OLDAL, |x, y| {

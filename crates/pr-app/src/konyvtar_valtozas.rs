@@ -447,6 +447,7 @@ impl Kezelo {
             self.kijeloles_frissites(app);
             super::nezo_felulet::filmszalag_frissites(app, &self.allapot);
         }
+        self.kereses.borrow().helyadat_gombot_frissit(app);
     }
 
     /// A pótló indexolvasás utáni olvasatlan mappákat átadja a felületnek.
@@ -528,6 +529,7 @@ impl Kezelo {
             oldalsav.albumok.nezet()
         };
         self.indulo.sikeres_mappabetoltes();
+        self.kereses.borrow().helyadat_gombot_frissit(app);
         if let Some(nezet) = nezet {
             self.album_nezetet_frissit(app, &nezet);
         }
@@ -564,6 +566,7 @@ impl Kezelo {
             let munkak = self.racsot_cserel(app, &Valtozasok::default(), nezet);
             self.hatterbe_kuld(munkak);
         }
+        self.kereses.borrow().helyadat_gombot_frissit(app);
     }
 
     fn ugyanazok_a_kepek(&self, mappak: &[Mappa]) -> bool {
@@ -604,6 +607,7 @@ impl Kezelo {
             valtozasok,
             mappak,
         );
+        self.kereses.borrow().helyadat_gombot_frissit(app);
         let kijeloles_sorai = self
             .allapot
             .borrow_mut()

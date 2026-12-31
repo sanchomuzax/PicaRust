@@ -581,7 +581,10 @@ fn a_helyadat_gomb_keresessel_metszetet_ad_es_torolheto() {
     let allapot = SzuroAllapot::default()
         .kereses("tenger")
         .gombnyomas(Gomb::Helyadat);
-    assert_eq!(utak(&allapot.lathato(&konyvtar, &talalatok)), "m/tenger.jpg");
+    assert_eq!(
+        utak(&allapot.lathato(&konyvtar, &talalatok)),
+        "m/tenger.jpg"
+    );
     let torolt = allapot.mindent_torol();
     assert_eq!(torolt.gomb(), None);
     assert_eq!(torolt.nezet(), Nezet::Konyvtar);
@@ -591,39 +594,82 @@ fn a_helyadat_gomb_keresessel_metszetet_ad_es_torolheto() {
     );
 }
 
-/// A helyadat-gomb képének mérése (#974): kikapcsolt, bekapcsolt és letiltott gomb képe
-/// a PicasaPy képéhez mérve. A képeket a másik oldal adja, integrátor jelzéssel.
+/// A PicasaPy képreferenciáival veti össze a négy látható szűrőgombot (#974).
 #[test]
 fn a_helyadat_gomb_felulethusege() -> Result<(), String> {
-    use slint::ComponentHandle;
-    use crate::felulet_generalt::KeresoAllapot;
     use crate::felulet::mappalista_felulet_tesztek::rajz;
+    use crate::felulet::Kezelo;
+    use crate::felulet_generalt::KeresoAllapot;
+    use crate::mappalista_nezet::RendszerMappak;
     use crate::ures_allapot::tesztek::probaablak;
+    use slint::platform::WindowEvent;
+    use slint::{ComponentHandle, LogicalPosition};
+    use std::io::Write;
+    use std::path::Path;
     let (ablak, app) = probaablak()?;
+    let gyoker = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .ancestors()
+        .nth(2)
+        .ok_or("nem található a munkafa gyökere")?;
+    let tesztmappa = gyoker
+        .join(".tmp")
+        .join(format!("helyadat-gomb-kep-{}", std::process::id()));
+    std::fs::create_dir_all(&tesztmappa).map_err(|hiba| hiba.to_string())?;
+    let _kezelo = Kezelo::teszt_uj(
+        &app,
+        tesztmappa.join("keptar"),
+        tesztmappa.join("gyorstar"),
+        RendszerMappak::default(),
+        Vec::new(),
+    );
     let felulet = app.global::<KeresoAllapot>();
-    for (nev, aktiv, van) in [("ki", false, true), ("be", true, true), ("tiltott", false, false)] {
+    let meres = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .ancestors()
+        .nth(2)
+        .ok_or("nem található a munkafa gyökere")?
+        .join(".tmp")
+        .join(format!("helyadat-gomb-{}", std::process::id()));
+    std::fs::create_dir_all(&meres).map_err(|hiba| hiba.to_string())?;
+    for (nev, aktiv, van, engedelyezett, hover) in [
+        ("kikapcsolt", false, true, true, false),
+        ("bekapcsolt", true, true, true, false),
+        ("letiltott", false, false, false, false),
+        ("letiltott-ramutatva", false, false, false, true),
+    ] {
         felulet.set_helyadat_aktiv(aktiv);
         felulet.set_helyadat_van(van);
-        felulet.set_helyadat_engedelyezett(van);
+        felulet.set_helyadat_engedelyezett(engedelyezett);
+        let hely = LogicalPosition::new(484.0, 46.5);
+        let position = if hover {
+            hely
+        } else {
+            LogicalPosition::new(10.0, 300.0)
+        };
+        app.window()
+            .dispatch_event(WindowEvent::PointerMoved { position });
+        slint::platform::update_timers_and_animations();
         let pixelek = rajz(&ablak);
         let szeles = ablak.size().width as usize;
-        let kivagas = image::RgbImage::from_fn(22, 20, |x, y| {
-            let pont = pixelek[(37 + y) as usize * szeles + (473 + x) as usize];
+        let kivagas = image::RgbImage::from_fn(97, 20, |x, y| {
+            let pont = pixelek[(37 + y) as usize * szeles + (398 + x) as usize];
             image::Rgb([pont.r, pont.g, pont.b])
         });
-        let kimenet = std::env::temp_dir().join(format!("helyadat-gomb-{nev}.png"));
+        let kimenet = meres.join(format!("{nev}.png"));
         kivagas.save(&kimenet).map_err(|hiba| hiba.to_string())?;
         let referencia = crate::kepernyokep::picasapy_referencia_fajl(&format!(
-            "picasapy-helyadat-gomb/{nev}.png"
+            "picasapy-helyadat-974/{nev}.png"
         ))?;
         let elteres = crate::kepernyokep::png_osszevetese(&kimenet, &referencia, 64)?;
-        println!(
-            "FELULETHUSEG: helyadat-gomb-{nev} terulet=22x20=440 kuszob=64 eltero={}/{} arany={:.4}",
-            elteres.eltero_pixel,
-            elteres.osszes_pixel,
-            elteres.eltero_arany()
+        let sor = format!(
+            "FELULETHUSEG: helyadat-{nev} terulet=398,37,97x20 kuszob=64 eltero={}/{}\n",
+            elteres.eltero_pixel, elteres.osszes_pixel
         );
-        assert!(elteres.eltero_arany() <= 0.05, "helyadat-gomb-{nev}");
+        std::io::stdout()
+            .write_all(sor.as_bytes())
+            .map_err(|hiba| hiba.to_string())?;
+        assert!(elteres.eltero_arany() <= 0.05, "helyadat-{nev}");
     }
+    let _ = std::fs::remove_dir_all(meres);
+    let _ = std::fs::remove_dir_all(tesztmappa);
     Ok(())
 }

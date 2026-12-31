@@ -22,6 +22,8 @@ pub enum KeresoKeres {
     Mappak(Vec<Mappa>),
     /// Az állapotsor adatainak kérése az addig átadott mappaállapot indexéből.
     AllapotAdatok,
+    /// A látható helyadatos képek külön kérése, hogy az állapotsor előbb frissülhessen (#974).
+    HelyadatAdatok,
     /// A program saját csillagírása: a gyűjtött jellemzők az index frissülése előtt is követik.
     Csillagok(HashMap<PathBuf, bool>),
     /// Egy mappa áthelyezése (#937): az index útvonalai átíródnak, majd a `nyugta` jelez.
@@ -96,10 +98,12 @@ impl Kereso {
             let mut mappak = None;
             let mut szures = None;
             let mut adatkeresek = 0;
+            let mut helyadatkeresek = 0;
             for keres in std::iter::once(elso).chain(be.try_iter()) {
                 match keres {
                     KeresoKeres::Mappak(uj) => mappak = Some(uj),
                     KeresoKeres::AllapotAdatok => adatkeresek += 1,
+                    KeresoKeres::HelyadatAdatok => helyadatkeresek += 1,
                     KeresoKeres::KepSzovege(foto) => {
                         // a korábban küldött állapot új képet is hozhat: előbb az íródik be
                         if let Some(korabbi) = mappak.take() {
@@ -133,6 +137,9 @@ impl Kereso {
             if adatkeresek > 0
                 && !self.allapot_adatokat_kuld(ki, adatkeresek, self.utolso_frissites_hibas)
             {
+                return;
+            }
+            if helyadatkeresek > 0 && !self.helyadatokat_kuld(ki, self.utolso_frissites_hibas) {
                 return;
             }
             let Some((sorszam, szuro, rejtettek_latszanak)) = szures else {
@@ -207,25 +214,38 @@ impl Kereso {
                 .map_err(|hiba| naplo(&format!("az allapotsor adatai nem olvashatok: {hiba}")))
                 .ok()
         };
-        // a helyadat-gomb engedélyezéséhez a helyadatos képek halmaza is megy (#974)
-        if !frissites_hiba && self.konyvtar.is_none() {
-            if let Ok(konyvtar) = self.index().and_then(|index| konyvtarat_gyujt(index, false)) {
-                self.konyvtar = Some(konyvtar);
-            }
-        }
-        if let Some(konyvtar) = &self.konyvtar {
-            let kepek: HashSet<PathBuf> = konyvtar
-                .jellemzok
-                .iter()
-                .filter(|(_, jellemzok)| jellemzok.helyadat)
-                .map(|(ut, _)| ut.clone())
-                .collect();
-            if ki.send(Eredmeny::HelyadatosKepek(kepek)).is_err() {
-                return false;
-            }
-        }
         ki.send(Eredmeny::AllapotAdatok { adatok, kerelmek })
             .is_ok()
+    }
+
+    /// A teljes helyadatlista csak az állapotsor válasza után, ugyanazon a háttérszálon épül.
+    fn helyadatokat_kuld(&mut self, ki: &Sender<Eredmeny>, frissites_hiba: bool) -> bool {
+        let kepek = if frissites_hiba {
+            HashSet::new()
+        } else {
+            if self.konyvtar.is_none() {
+                let _sor = index_sor::sorra_var(&self.index_ut);
+                match self
+                    .index()
+                    .and_then(|index| konyvtarat_gyujt(index, false))
+                {
+                    Ok(konyvtar) => self.konyvtar = Some(konyvtar),
+                    Err(hiba) => naplo(&format!("a helyadatos kepek nem olvashatok: {hiba}")),
+                }
+            }
+            self.konyvtar
+                .as_ref()
+                .map(|konyvtar| {
+                    konyvtar
+                        .jellemzok
+                        .iter()
+                        .filter(|(_, jellemzok)| jellemzok.helyadat)
+                        .map(|(ut, _)| ut.clone())
+                        .collect()
+                })
+                .unwrap_or_default()
+        };
+        ki.send(Eredmeny::HelyadatosKepek(kepek)).is_ok()
     }
 
     /// A hiány jele, ha színkeresés fut hiányos gyorsítótárral (PicasaPy `_note_color_search`).
