@@ -98,7 +98,7 @@ fn nem_irhato_mappa_elfogadasa_hibat_mutat_es_mindent_erintetlenul_hagy() -> Res
     std::fs::set_permissions(&mappa, std::fs::Permissions::from_mode(0o555)).map_err(hiba)?;
 
     k.nyit_menubol()?;
-    k.kattint(673.0, 402.0);
+    k.kattint(471.0, 429.0);
     k.var_amig("az írhatatlan mappa hibaablaka", |k| {
         k.allapot().get_eredmeny_nyitva()
     })?;

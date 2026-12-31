@@ -6,6 +6,18 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.164.0] - 2026-12-31
+
+- A mappafa helyi menüjéből az összes ág kibontása és összecsukása, a mappalistán gépelt betű a keresőbe kerül, a Ctrl+F9 a nézőben az utolsó képig léptet. (#1001)
+- A főablak mentett helye eltérő nagyítású kijelzők mellett is ugyanarra a kijelzőre áll vissza, Windowson a tálca nélküli területhez igazodva, a hely új kulcson íródik. (#1014)
+- Az Import a Picasából ablak kimondja, hány kép adata jött át, a figyelt mappák hiányzó, üres és olvashatatlan listáját külön jelzi, a mentés indítási hibája a mappák sorában is látszik, adatbázis nélkül pedig a megadott mappát nevezi meg (#1206).
+
+## [0.163.0] - 2026-12-31
+
+- A lecsatolt meghajtó mappái és képei megmaradnak a mappalistán és az indexben. A soruk dőlt és halvány, fölé állva súgó mondja meg, hogy a mappa jelenleg nem elérhető, megnyitáskor pedig tájékoztató üzenet jelenik meg, amíg a meghajtó vissza nem tér. (#1021)
+- Ha egy figyelt mappát átneveznek a lemezen, a program követi: a mappa az új néven marad a listán, a leírásai, albumtagságai és képbeállításai is vele mennek. (#1021)
+- Új próbák védik a Fókusznagyítás és más effektek eseteit. (#1114)
+
 ## [0.162.0] - 2026-12-31
 
 - A keresés találatai albumként menthetők az Eszközök menü Kísérleti almenüjéből; 1000 találat felett a program előbb rákérdez. (#1002)

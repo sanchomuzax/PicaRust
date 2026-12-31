@@ -5,7 +5,7 @@ mod athelyezes;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use pr_ini::IniDocument;
 use rusqlite::{params, Connection, Transaction, TransactionBehavior};
@@ -56,17 +56,39 @@ pub(crate) struct MappaAdat {
     has_ini: bool,
     /// Az ini szerinti rejtettség; `None`, ha nincs olvasható ini, ilyenkor a korábbi állapot él.
     rejtett: Option<bool>,
+    /// Az ini mappa leírása és gyűjtemény-besorolása, az indexben megőrizve (#1021).
+    leiras: Option<String>,
+    kategoria: Option<String>,
+    /// Igaz, ha az ini elérhetetlen mappa miatt nem olvasható: a korábbi sor
+    /// dátuma, ini-jelzése, leírása és besorolása él tovább, nem nullázódik.
+    megorzendo: bool,
 }
 
 impl MappaAdat {
-    pub(crate) fn uj(nev: &str, ini: &MappaIni) -> Self {
+    pub(crate) fn uj(nev: &str, ini: &MappaIni, megorzendo: bool) -> Self {
+        let dokumentum = ini.dokumentum.as_ref();
         Self {
             nev: nev.to_string(),
-            datum: ini.dokumentum.as_ref().and_then(datum_feluliras),
+            datum: dokumentum.and_then(datum_feluliras),
             has_ini: ini.van,
-            rejtett: ini.dokumentum.as_ref().map(rejtett_besorolas),
+            rejtett: dokumentum.map(rejtett_besorolas),
+            leiras: dokumentum
+                .and_then(|doc| doc.section("Picasa"))
+                .and_then(|szakasz| szakasz.get("description"))
+                .filter(|szoveg| !szoveg.is_empty())
+                .map(str::to_owned),
+            kategoria: dokumentum.and_then(pr_ini::folder_category::read_folder_category),
+            megorzendo,
         }
     }
+}
+
+/// Egy korábbi mappasor megőrzendő mezői elérhetetlen ini esetén (#1021).
+struct KorabbiMappa {
+    datum: Option<String>,
+    has_ini: bool,
+    leiras: Option<String>,
+    kategoria: Option<String>,
 }
 
 /// A `mappak` tábla újraírása előtt kiolvasott jelzők, amelyeket a bejárás nem tud pótolni.
@@ -75,6 +97,8 @@ pub(crate) struct KorabbiJelzok {
     rejtett: HashSet<Vec<u8>>,
     /// Az olvasatlan mappák: a meglevő jelölés megmarad, az új képpel érintett mappa is jelölődik.
     olvasatlan: HashSet<Vec<u8>>,
+    /// A korábbi mappasorok megőrzendő mezői elérhetetlen ini esetén (#1021).
+    korabbi: HashMap<Vec<u8>, KorabbiMappa>,
 }
 
 pub(crate) fn korabbi_jelzok(
@@ -88,9 +112,32 @@ pub(crate) fn korabbi_jelzok(
             olvasatlan.insert(crate::ut_bajtok(&kep.mappa));
         }
     }
+    let mut statement = kapcsolat
+        .prepare(
+            "SELECT m.ut, m.datum, m.has_ini, f.leiras, f.kategoria \
+             FROM mappak AS m LEFT JOIN mappa_fejlecek AS f ON f.ut = m.ut",
+        )
+        .map_err(lekerdezesi_hiba)?;
+    let sorok = statement
+        .query_map([], |sor| {
+            Ok((
+                sor.get::<_, Vec<u8>>(0)?,
+                KorabbiMappa {
+                    datum: sor.get(1)?,
+                    has_ini: sor.get(2)?,
+                    leiras: sor.get(3)?,
+                    kategoria: sor.get(4)?,
+                },
+            ))
+        })
+        .map_err(lekerdezesi_hiba)?;
+    let korabbi = sorok
+        .map(|sor| sor.map_err(lekerdezesi_hiba))
+        .collect::<Result<HashMap<_, _>, _>>()?;
     Ok(KorabbiJelzok {
         rejtett: rejtett_mappak(kapcsolat)?,
         olvasatlan,
+        korabbi,
     })
 }
 
@@ -104,6 +151,14 @@ fn rejtett_mappak(kapcsolat: &Connection) -> Result<HashSet<Vec<u8>>, Hiba> {
     sorok.map(|sor| sor.map_err(lekerdezesi_hiba)).collect()
 }
 
+/// A teljes frissítés előtt kiüríti a mappasorokat és a mellettük tárolt mezőket.
+pub(crate) fn sorokat_torol(tx: &Transaction<'_>) -> Result<(), Hiba> {
+    tx.execute_batch(
+        "DELETE FROM mappak; DELETE FROM mappa_fejlecek; DELETE FROM kep_albumsorrend;",
+    )
+    .map_err(lekerdezesi_hiba)
+}
+
 pub(crate) fn mappak_beszur(
     tx: &Transaction<'_>,
     mappak: &BTreeMap<Vec<u8>, MappaAdat>,
@@ -115,21 +170,43 @@ pub(crate) fn mappak_beszur(
              VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
         )
         .map_err(lekerdezesi_hiba)?;
+    let mut fejlec = tx
+        .prepare(
+            "INSERT OR REPLACE INTO mappa_fejlecek (ut, leiras, kategoria) VALUES (?1, ?2, ?3)",
+        )
+        .map_err(lekerdezesi_hiba)?;
     for (ut, adat) in mappak {
         let rejtett = adat
             .rejtett
             .unwrap_or_else(|| korabban.rejtett.contains(ut));
         let olvasatlan = korabban.olvasatlan.contains(ut);
+        // elérhetetlen ini esetén a korábbi sor mezői élnek tovább (#1021)
+        let korabbi = adat.megorzendo.then(|| korabban.korabbi.get(ut)).flatten();
         statement
             .execute(params![
                 ut,
                 adat.nev,
-                adat.datum,
-                adat.has_ini,
+                adat.datum
+                    .as_ref()
+                    .or(korabbi.and_then(|k| k.datum.as_ref())),
+                korabbi.map_or(adat.has_ini, |k| k.has_ini),
                 rejtett,
                 olvasatlan
             ])
             .map_err(lekerdezesi_hiba)?;
+        let leiras = adat
+            .leiras
+            .as_ref()
+            .or(korabbi.and_then(|k| k.leiras.as_ref()));
+        let kategoria = adat
+            .kategoria
+            .as_ref()
+            .or(korabbi.and_then(|k| k.kategoria.as_ref()));
+        if leiras.is_some() || kategoria.is_some() {
+            fejlec
+                .execute(params![ut, leiras, kategoria])
+                .map_err(lekerdezesi_hiba)?;
+        }
     }
     Ok(())
 }
@@ -225,7 +302,37 @@ pub(crate) fn rejtett_besorolas(dokumentum: &IniDocument) -> bool {
         .is_some_and(|ertek| casefold(ertek) == REJTETT_BESOROLAS)
 }
 
+/// Egy mappa tárolt fejléce: a leírás és a besorolás.
+type MappaFejlec = (Option<String>, Option<String>);
+
 impl Index {
+    /// A mappák indexben megőrzött leírása és besorolása útvonal szerint (#1021):
+    /// elérhetetlen mappa induláskor ebből kapja vissza a fejlécét.
+    pub fn mappa_leirasok(&self) -> Result<HashMap<PathBuf, MappaFejlec>, Hiba> {
+        let mut statement = self
+            .kapcsolat
+            .prepare(
+                "SELECT m.ut, f.leiras, f.kategoria \
+                 FROM mappak AS m LEFT JOIN mappa_fejlecek AS f ON f.ut = m.ut",
+            )
+            .map_err(lekerdezesi_hiba)?;
+        let sorok = statement
+            .query_map([], |sor| {
+                Ok((
+                    sor.get::<_, Vec<u8>>(0)?,
+                    sor.get::<_, Option<String>>(1)?,
+                    sor.get::<_, Option<String>>(2)?,
+                ))
+            })
+            .map_err(lekerdezesi_hiba)?;
+        let mut eredmeny = HashMap::new();
+        for sor in sorok {
+            let (ut, leiras, kategoria) = sor.map_err(lekerdezesi_hiba)?;
+            eredmeny.insert(ut_betoltes(&ut)?, (leiras, kategoria));
+        }
+        Ok(eredmeny)
+    }
+
     /// A `.picasa.ini` kézi mappadátuma ISO napként (a PicasaPy `read_folder_date_override`-ja).
     pub fn ini_mappadatum(dokumentum: &IniDocument) -> Option<String> {
         datum_feluliras(dokumentum)
@@ -450,6 +557,100 @@ mod tesztek {
         assert!(
             szamolt.is_some_and(|d| d.starts_with("1970-01-01")),
             "a törölt kézi dátum helyén a képekből számolt áll"
+        );
+        Ok(())
+    }
+
+    /// Lecsatolt mappa kézi dátuma, leírása, besorolása és a kép ini-mezői az
+    /// indexből élnek tovább, nem tűnnek el (#1021).
+    #[test]
+    fn a_lecsatolt_mappa_szerkesztesei_megmaradnak() -> Result<(), Box<dyn std::error::Error>> {
+        let gyoker = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../.tmp")
+            .join(format!("pr-index-lecsatolt-{}", std::process::id()));
+        let mappa = gyoker.join("kulso");
+        std::fs::create_dir_all(&mappa)?;
+        std::fs::write(mappa.join("a.jpg"), b"ures-kep")?;
+        std::fs::write(
+            mappa.join(".picasa.ini"),
+            "[Picasa]\ndate=2020-01-02\ndescription=Nyári leírás\nP2category=Projektek\n\
+             [a.jpg]\nstar=yes\nhidden=yes\ncaption=Parti\nkeywords=nyár,part\n\
+             rotate=rotate(1)\nflipped=flipped(1)\nfilters=szepia\ngeotag=47.5,19.0\n\
+             albums=nyar\nalbumorder=nyar:1.5\n",
+        )?;
+        let mappak = vec![pr_scan::Mappa {
+            ut: mappa.clone(),
+            nev: "kulso".into(),
+            fotok: vec![pr_scan::Foto {
+                ut: mappa.join("a.jpg"),
+                meret: 8,
+                mtime_ns: 1_700_000_000_000_000_000,
+            }],
+        }];
+        let mut index = crate::Index::megnyit(&gyoker.join("index.sqlite"))?;
+        index.frissit(&mappak)?;
+        // lecsatolás: üres csatolási pont marad, a megtartott lista frissül újra
+        std::fs::rename(&mappa, gyoker.join("kulso-el"))?;
+        std::fs::create_dir(&mappa)?;
+        index.frissit(&mappak)?;
+        let mappasor: (Option<String>, i64, Option<String>, Option<String>) =
+            index.kapcsolat.query_row(
+                "SELECT m.datum, m.has_ini, f.leiras, f.kategoria \
+                 FROM mappak AS m LEFT JOIN mappa_fejlecek AS f ON f.ut = m.ut",
+                [],
+                |sor| Ok((sor.get(0)?, sor.get(1)?, sor.get(2)?, sor.get(3)?)),
+            )?;
+        let kepsor: (
+            i64,
+            i64,
+            Option<String>,
+            Option<String>,
+            Option<String>,
+            Option<String>,
+        ) = index.kapcsolat.query_row(
+            "SELECT rotate_steps, flip_flags, filters, caption_ini, keywords_ini, \
+                 geotag_ini FROM kepek",
+            [],
+            |sor| {
+                Ok((
+                    sor.get(0)?,
+                    sor.get(1)?,
+                    sor.get(2)?,
+                    sor.get(3)?,
+                    sor.get(4)?,
+                    sor.get(5)?,
+                ))
+            },
+        )?;
+        let leirasok = index.mappa_leirasok()?;
+        drop(index);
+        std::fs::remove_dir_all(&gyoker)?;
+        assert_eq!(
+            mappasor,
+            (
+                Some("2020-01-02".into()),
+                1,
+                Some("Nyári leírás".into()),
+                Some("Projektek".into())
+            ),
+            "a kézi dátum, a leírás vagy a besorolás elveszett"
+        );
+        assert_eq!(
+            kepsor,
+            (
+                1,
+                1,
+                Some("szepia".into()),
+                Some("Parti".into()),
+                Some("nyár,part".into()),
+                Some("47.5,19.0".into())
+            ),
+            "a kép ini-mezői elvesztek vagy nem a helyükön állnak"
+        );
+        assert_eq!(
+            leirasok.get(&mappa),
+            Some(&(Some("Nyári leírás".into()), Some("Projektek".into()))),
+            "a leírás induláskor nem olvasható vissza az indexből"
         );
         Ok(())
     }

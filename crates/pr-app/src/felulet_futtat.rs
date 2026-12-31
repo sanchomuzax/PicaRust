@@ -114,7 +114,17 @@ pub(crate) fn indulas(
         eredmeny_ki.clone(),
     );
     kezelo.inditsd_a_keresot(app, &beallitas.gyorstar);
-    crate::menusor_felulet::bekot(app);
+    let menu_iro = kezelo.oldalsav_kezelo.borrow().iro.clone();
+    let menu_mentve = Rc::clone(&kezelo.oldalsav_kezelo.borrow().geometria_mentve);
+    let menu_gyenge = app.as_weak();
+    crate::menusor_felulet::bekot_kilepessel(app, move || {
+        if let (Some(app), Some(iro)) = (menu_gyenge.upgrade(), menu_iro.as_deref()) {
+            crate::foablak_geometria::ment_kilepes_elott(app.window(), iro, &menu_mentve);
+        }
+        if let Err(hiba) = slint::quit_event_loop() {
+            crate::naplo(&format!("a kilépés nem sikerült: {hiba}"));
+        }
+    });
     let (_huzas, _huzas_ki) = crate::huzas_felvetel::bekot(
         app,
         beallitas.gyoker.clone(),

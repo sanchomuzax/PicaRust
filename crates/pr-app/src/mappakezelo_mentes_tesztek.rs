@@ -238,6 +238,7 @@ fn az_ok_a_kizart_szulo_alatti_kerest_a_keptaron_belul_is_beolvassa_662() -> Res
     let mappak = super::ujakat_beolvas(
         &kerelmek,
         &[],
+        &[],
         &keptar,
         &[szoveg(&szulo)],
         &[szoveg(&szulo)],
@@ -582,5 +583,106 @@ fn a_figyelt_es_kizart_lista_a_program_mentesevel_bajtra_visszaolvashato() -> Re
         arckizart_olvasva()?.is_empty(),
         "a kiürített arckizárási lista nem üres"
     );
+    Ok(())
+}
+
+/// Az egyszeri keresés valódi fájlokkal (#1213): az eltűnt mappa jelzést kap, az új mappa
+/// ténylegesen beolvasódik, a már figyelt, de elérhetetlen gyökér némán kimarad, ahogy a
+/// PicasaPy teszi.
+#[test]
+fn az_egyszeri_kereses_jelzese_es_beolvasasa_valodi_fajlokkal_1213() -> Result<(), String> {
+    use crate::mappakezelo_megerosites::{ElutasitasOk, Kerelem};
+
+    let adat = Adatmappa::uj("egyszeri-1213")?;
+    let keptar = adat.0.join("keptar");
+    let kulso = adat.0.join("kulso");
+    let figyelt_gyoker = adat.0.join("figyelt-gyoker");
+    fs::create_dir_all(&keptar).map_err(|hiba| hiba.to_string())?;
+    fs::create_dir_all(&kulso).map_err(|hiba| hiba.to_string())?;
+    fs::create_dir_all(&figyelt_gyoker).map_err(|hiba| hiba.to_string())?;
+    fs::write(kulso.join("kep.jpg"), b"kep").map_err(|hiba| hiba.to_string())?;
+    fs::write(figyelt_gyoker.join("kep.jpg"), b"kep").map_err(|hiba| hiba.to_string())?;
+    let szoveg = |ut: &Path| ut.to_string_lossy().into_owned();
+    let hianyzo = adat.0.join("nincs-ilyen");
+    let figyelt_hianyzo = adat.0.join("figyelt-de-elerhetetlen");
+    // a korábban eltávolított almappa sírköve a lemezen áll, nem a tervben
+    let sirko = szoveg(&figyelt_hianyzo.join("eltavolitott"));
+    fs::write(
+        adat.0.join(SIRKOVEK_FAJL),
+        pr_scan::watched::write_watched_folders(std::slice::from_ref(&sirko)),
+    )
+    .map_err(|hiba| hiba.to_string())?;
+    let kerelmek = [
+        (Kerelem::EgyszeriKereses, szoveg(&hianyzo)),
+        (Kerelem::EgyszeriKereses, szoveg(&kulso)),
+        (Kerelem::EgyszeriKereses, szoveg(&figyelt_hianyzo)),
+        (Kerelem::EgyszeriKereses, szoveg(&figyelt_gyoker)),
+    ];
+    // a figyelt lista záró perjeles alakot őriz, a kérés perjel nélkül jön: az eltérő
+    // írásmód esete, mellette a betűre egyező, létező figyelt gyökér is szerepel
+    let figyelt_alak = format!("{}/", szoveg(&figyelt_hianyzo));
+    // a gyökér már a lemezen őrzött figyelt listán áll, nem most kerül fel rá
+    fs::write(
+        adat.0.join(FIGYELT_FAJL),
+        pr_scan::watched::write_watched_folders(std::slice::from_ref(&figyelt_alak)),
+    )
+    .map_err(|hiba| hiba.to_string())?;
+    let terv = MappakezeloMentesiTerv {
+        watched: vec![figyelt_alak.clone(), szoveg(&figyelt_gyoker)],
+        ..MappakezeloMentesiTerv::default()
+    };
+
+    let mentett = mentes_vegrehajtasa(
+        &keptar,
+        &adat.0,
+        terv,
+        &kerelmek,
+        ScanList::default(),
+        ScanList::default(),
+        Vec::new(),
+    )?;
+
+    assert_eq!(mentett.elutasitasok.len(), 1, "{:?}", mentett.elutasitasok);
+    assert_eq!(mentett.elutasitasok[0].utvonal, szoveg(&hianyzo));
+    assert_eq!(mentett.elutasitasok[0].ok, ElutasitasOk::NemMappa);
+    assert_eq!(mentett.elutasitasok[0].ok.azonosito(), "nem-mappa");
+
+    // a kihagyott kérés nem olvasódik be újra, a létező figyelt gyökér sem
+    assert_eq!(
+        mentett.kihagyottak,
+        [szoveg(&figyelt_hianyzo), szoveg(&figyelt_gyoker)]
+    );
+    let mappak = super::ujakat_beolvas(
+        &kerelmek,
+        &mentett.elutasitasok,
+        &mentett.kihagyottak,
+        &keptar,
+        &[],
+        &[],
+    );
+    assert!(
+        mappak
+            .iter()
+            .all(|mappa| !mappa.ut.ends_with("figyelt-gyoker")),
+        "a már figyelt gyökér újra beolvasódott"
+    );
+    let kulso_mappa = mappak
+        .iter()
+        .find(|mappa| mappa.ut.ends_with("kulso"))
+        .ok_or("az új mappa nem olvasódott be")?;
+    assert_eq!(kulso_mappa.fotok.len(), 1);
+    assert!(
+        mappak
+            .iter()
+            .all(|mappa| !mappa.ut.ends_with("figyelt-de-elerhetetlen")),
+        "az elérhetetlen figyelt gyökér bekerült a keresésbe"
+    );
+    // a néma kihagyás nem felvétel: a gyökér a figyelt listán marad, a sírkő sem törlődik
+    assert!(
+        mentett.figyelt.contains(&figyelt_alak),
+        "{:?}",
+        mentett.figyelt
+    );
+    assert!(mentett.sirkovek.contains(&sirko), "{:?}", mentett.sirkovek);
     Ok(())
 }

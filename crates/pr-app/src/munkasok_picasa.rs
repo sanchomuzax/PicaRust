@@ -193,6 +193,7 @@ pub(crate) fn indit_mappa_ujraolvasas(
 /// változatlanul hagyva. A fájlművelet és a leírásolvasás háttérszálon fut.
 pub(crate) fn indit_kepernyofelvetel_mappa_ujraolvasasa(
     ut: PathBuf,
+    index_ut: Option<PathBuf>,
     elozo: Vec<Mappa>,
     kesz: impl FnOnce(PathBuf, pr_scan::Valtozasok, Vec<Mappa>, Eredmeny) + Send + 'static,
 ) {
@@ -203,7 +204,7 @@ pub(crate) fn indit_kepernyofelvetel_mappa_ujraolvasasa(
             let bejaras = pr_scan::fa_beolvas_hibaval(&ut);
             let friss = super::mappak_egyesitese(&elozo, bejaras);
             let valtozasok = kulonbseg(&elozo, &friss).meglet_ellenorzessel();
-            let leirasok = super::leiras::mappa_leirasok_olvas(&friss);
+            let leirasok = super::leiras::mappa_leirasok_olvas(&friss, index_ut.as_deref());
             kesz(ut, valtozasok, friss, leirasok);
         });
     if let Err(hiba) = inditas {
@@ -302,12 +303,7 @@ fn helyi_mappa_ujraolvasas(
 /// A gyökér csak akkor bizonyítja, hogy egy hiányzó mappa valóban törölhető, ha olvasható és nem
 /// üres; ez a PicasaPy `sync_folder` gyökérvizsgálatának szabálya (#1560).
 fn gyoker_bizonyitja_elerhetoseget(gyoker: &Path) -> bool {
-    matches!(
-        std::fs::read_dir(gyoker).and_then(|mut bejegyzesek| {
-            bejegyzesek.next().transpose().map(|elso| elso.is_some())
-        }),
-        Ok(true)
-    )
+    gyoker.is_dir() && !pr_scan::ures_vagy_olvashatatlan(gyoker)
 }
 
 fn reszfa_ujraolvasas(

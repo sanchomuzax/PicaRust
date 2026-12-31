@@ -13,10 +13,10 @@ fn a_masodik_papirmeret_elfogadas_es_ujranyitas_utan_megmarad() -> Result<(), St
     let mut k = Kornyezet::uj("papir")?;
     k.nyit_menubol()?;
     k.var_a_papirra()?;
-    k.kattint(500.0, 324.0);
-    k.kattint(500.0, 367.0);
+    k.kattint(542.0, 378.0);
+    k.kattint(542.0, 420.0);
     assert_eq!(k.allapot().get_papir_index(), 1);
-    k.kattint(673.0, 402.0);
+    k.kattint(471.0, 429.0);
     let masodik = crate::poszter_papir::rendszer()[1];
     k.var_amig("a második méret mentése", |k| {
         k.tarolt_papir().as_deref() == Some(masodik)
@@ -47,8 +47,8 @@ fn a_kesve_erkezo_tarolt_meret_nem_irja_felul_a_valasztast() -> Result<(), Strin
     };
     let mut k = Kornyezet::korlatokkal("keso-papir", korlatok)?;
     k.nyit_menubol()?;
-    k.kattint(500.0, 324.0);
-    k.kattint(500.0, 347.0);
+    k.kattint(542.0, 378.0);
+    k.kattint(542.0, 400.0);
     PAPIR_ELENGEDVE.store(true, Ordering::SeqCst);
     k.var_a_papirra()?;
     assert_eq!(
@@ -82,7 +82,7 @@ fn az_ok_a_valasz_elott_nem_irja_felul_a_tarolt_meretet() -> Result<(), String> 
         k.tarolt_papir().as_deref() == Some("20x25")
     })?;
     k.nyit_menubol()?;
-    k.kattint(673.0, 402.0);
+    k.kattint(471.0, 429.0);
     assert!(!k.allapot().get_nyitva());
     // az író sorban dolgozik: ami ez előtt érkezett, már a lemezen van
     k.beallitast_ir("poszter-proba", "kesz")?;

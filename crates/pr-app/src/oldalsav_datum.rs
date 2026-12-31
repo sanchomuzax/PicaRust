@@ -76,6 +76,37 @@ impl OldalsavKezelo {
         }
         self.modell.mappat_atir(regi, uj);
         self.albumok.albumlista.mappat_atir(regi, uj);
+        // az átnevezett figyelt mappa a listákon is az új útján áll (#1021)
+        let atir = |lista: &[String]| -> Vec<String> {
+            lista
+                .iter()
+                .map(|ut| match atirt_ut(Path::new(ut), regi, uj) {
+                    Some(cel) => cel.to_string_lossy().into_owned(),
+                    None => ut.clone(),
+                })
+                .collect()
+        };
+        self.utolso.figyelt_gyokerek = atir(&self.utolso.figyelt_gyokerek);
+        self.modell
+            .frissit_figyelt_gyokerek(self.utolso.figyelt_gyokerek.clone());
+        self.befoglalo_gyokerek = atir(&self.befoglalo_gyokerek);
+        self.kizart_gyokerek = atir(&self.kizart_gyokerek);
+    }
+
+    /// A már figyelt új név mellől a régi figyelt mappa kikerül a listákról (#1021), ahogy a
+    /// Mappakezelőből kivett mappa.
+    pub(crate) fn figyelt_kivetve(&mut self, app: &AppWindow, regi: &Path) {
+        let szur = |lista: &[String]| -> Vec<String> {
+            lista
+                .iter()
+                .filter(|ut| !Path::new(ut).starts_with(regi))
+                .cloned()
+                .collect()
+        };
+        let figyelt = szur(&self.utolso.figyelt_gyokerek);
+        let befoglalo = szur(&self.befoglalo_gyokerek);
+        let kizart = self.kizart_gyokerek.clone();
+        self.mappakezelo_betoltes_atvetele(app, figyelt, kizart, befoglalo);
     }
 }
 
