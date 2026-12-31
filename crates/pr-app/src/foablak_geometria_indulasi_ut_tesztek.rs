@@ -7,7 +7,7 @@ use crate::beallitas_tar::BEALLITAS_FAJL;
 use crate::picasa_atvetel_felulet::segedek::TesztPicasa;
 use crate::ures_allapot::tesztek::probaablak;
 use crate::AppWindow;
-use slint::{ComponentHandle, PhysicalSize};
+use slint::{ComponentHandle, LogicalSize, PhysicalSize};
 
 const MENTETT: &str = "discovery/startupOfferDone=true\nwindow/width=1100\nwindow/height=760\n";
 
@@ -184,5 +184,26 @@ fn valodi_close_requested_lemezre_ir_es_uj_kezelo_visszaallit() -> Result<(), St
     })
     .map_err(|hiba| hiba.to_string())?;
     assert_eq!(visszaallt, PhysicalSize::new(1240, 740));
+    Ok(())
+}
+
+#[test]
+fn atmeretezesi_es_bezarasi_esemeny_utan_a_felhasznalo_merete_mentodik() -> Result<(), String> {
+    let fajl = a_programban(false, |app| {
+        assert_eq!(app.window().size(), PhysicalSize::new(1100, 760));
+        // húzáskor az ablakkezelő előbb átállítja a méretet, utána küldi az
+        // átméretezési eseményt; a próbaablak mérete az esemény után is a régi marad
+        app.window().set_size(PhysicalSize::new(1150, 700));
+        app.window()
+            .dispatch_event(slint::platform::WindowEvent::Resized {
+                size: LogicalSize::new(1150.0, 700.0),
+            });
+        assert_eq!(app.window().size(), PhysicalSize::new(1150, 700));
+        // valódi bezárási esemény, ahogy a címsor zárás gombja küldi
+        app.window()
+            .dispatch_event(slint::platform::WindowEvent::CloseRequested);
+        Ok(())
+    })?;
+    ellenoriz(&fajl, "false", "1150", "700");
     Ok(())
 }
