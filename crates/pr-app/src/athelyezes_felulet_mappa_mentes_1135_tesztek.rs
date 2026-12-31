@@ -273,6 +273,8 @@ fn aa_mentes_mozgatas_alatt(
     enged.send(())?;
     let uj = masik.join("Nyári képek");
     mentesek_bevarasa(&k)?;
+    // még az átvétel előtt: az bezárja a nézőt, és az A/A zárása a megváltozott felet tartja meg
+    let mentett = (ertek(&uj, "b.jpg", "filters"), ertek(&uj, "b.jpg", "crop"));
     k.var("a felület átvette a mozgatást", |k| {
         lezarult(k, &uj.join("a.jpg")) && sor_ures(k)
     })?;
@@ -281,7 +283,7 @@ fn aa_mentes_mozgatas_alatt(
         Some("enhance=1;")
     );
     assert!(!forras.exists(), "a régi mappa nem jön létre újra");
-    Ok((ertek(&uj, "b.jpg", "filters"), ertek(&uj, "b.jpg", "crop")))
+    Ok(mentett)
 }
 
 #[test]

@@ -48,6 +48,10 @@ fn vagolapra(k: &mut Kepernyo, kep: &str, vagas: bool) -> Eredmeny {
 }
 
 fn illeszd_be(k: &mut Kepernyo, elmenti: bool) -> Eredmeny {
+    // futó fájlművelet alatt a Ctrl+V nem indít újat, a kész fájl pedig hamarabb látszik
+    k.var("az előző fájlművelet lezárult", |k| {
+        matches!(k.proba.kezelo.athelyezes.szakasz, Szakasz::Nyugalom)
+    })?;
     let cel = k.cel.clone();
     mappaba(k, &cel)?;
     ctrl_billentyu(k, "v");
@@ -338,7 +342,9 @@ fn nem_irhato_celnal_a_kivagas_marad_es_ujra_beillesztheto() -> Eredmeny {
     k.var(
         "az újra beillesztett kép és szakasza a célmappába kerül",
         |k| {
-            cel_fajl.is_file()
+            // a forrás szakasza a célé után törlődik
+            matches!(k.proba.kezelo.athelyezes.szakasz, Szakasz::Nyugalom)
+                && cel_fajl.is_file()
                 && !eredeti.exists()
                 && fs::read_to_string(k.cel.join(".picasa.ini"))
                     .is_ok_and(|ini| ini.contains("[a 1.jpg]"))
