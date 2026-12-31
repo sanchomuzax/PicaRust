@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::atomic::AtomicBool;
 use std::sync::{mpsc, Arc};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 use slint::{ComponentHandle, Model, SharedString};
 
@@ -23,7 +23,7 @@ use crate::webexport_ftp::{FtpFeltolto, FtpFiokTar, IniBeallitasTar};
 use crate::webexport_kepek::{kepek_elokeszitese, MediaBemenet, WebExportHiba};
 use crate::webexport_motor::webexport_futtatas;
 use crate::webexport_sablonok::{osszes_sablon, SablonInfo};
-use crate::webexport_vedelem::vedetten;
+use crate::webexport_vedelem::{vedetten, Atmeneti};
 use crate::{AppWindow, WebExportAllapot};
 
 use super::{
@@ -388,7 +388,7 @@ pub(super) fn export_indit(app: &AppWindow, k: &Rc<Kozos>) {
                 (&gyorstar, &titok_forras, &ftp_fiok_id),
                 (ftp_port, ftp_idotullepes),
                 (&sablon, &bemenetek, &album_cim),
-                (meret_index, film_teljes, &beall),
+                &beall,
                 &megszakitas,
                 &ki,
             );
@@ -476,7 +476,7 @@ fn ftp_hatter_futtatas(
     (gyorstar, titok_forras, ftp_fiok_id): (&Option<PathBuf>, &TitokForras, &str),
     (ftp_port, ftp_idotullepes): (u16, Duration),
     (sablon, bemenetek, album_cim): (&SablonInfo, &[MediaBemenet], &str),
-    (meret_index, film_teljes, beall): (usize, bool, &WebExportBeallitasok),
+    beall: &WebExportBeallitasok,
     megszakitas: &AtomicBool,
     ki: &mpsc::Sender<HatterUzenet>,
 ) {
@@ -509,32 +509,20 @@ fn ftp_hatter_futtatas(
         }
     };
     let _ = tar.kivalaszt(&fiok.account_id);
-    let _ = beallitas_tar::kiir(
-        gy,
-        &[
-            (KULCS_MERET, TaroltErtek::Szoveg(meret_index.to_string())),
-            (KULCS_FILM_TELJES, TaroltErtek::Logikai(film_teljes)),
-            (KULCS_SABLON_ID, TaroltErtek::Szoveg(sablon.id.clone())),
-        ],
-    );
+    // a közzététel a HTML-mód mentett választásait nem írja át, ahogy a PicasaPy-ban sem
 
-    let ns = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_nanos())
-        .unwrap_or(0);
-    let ideiglenes = std::env::temp_dir().join(format!("picarust-ftp-{ns}"));
-    struct Takarito(PathBuf);
-    impl Drop for Takarito {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.0);
+    let ideiglenes = match Atmeneti::zart() {
+        Ok(mappa) => mappa,
+        Err(hiba) => {
+            let _ = ki.send(hiba.into());
+            return;
         }
-    }
-    let _takarito = Takarito(ideiglenes.clone());
+    };
 
     let kihagyott = match weboldalt_keszit(
         (sablon, bemenetek, album_cim),
         Some(gy),
-        &ideiglenes,
+        ideiglenes.ut(),
         beall,
         megszakitas,
         ki,
@@ -554,7 +542,7 @@ fn ftp_hatter_futtatas(
             return;
         }
     };
-    match feltolto.feltolt(&ideiglenes, &fiok, &jelszo) {
+    match feltolto.feltolt(ideiglenes.ut(), &fiok, &jelszo) {
         Ok(db) => {
             let _ = ki.send(HatterUzenet::KeszFtp {
                 fiok_nev: fiok.name,

@@ -18,16 +18,39 @@ const FEJLEC: &str = "picarust-webexport 1";
 type Jegy = (u64, u64);
 
 /// Az átmeneti mappa; eldobáskor a tartalmával együtt törlődik.
-struct Atmeneti(PathBuf);
+pub(crate) struct Atmeneti(PathBuf);
 
 impl Atmeneti {
     fn uj(cel: &Path) -> Result<Self, WebExportHiba> {
+        Self::letrehoz(cel, &std::fs::DirBuilder::new())
+    }
+
+    /// A közös átmeneti mappában csak a felhasználó láthatja a közzétételre váró képeket.
+    pub(crate) fn zart() -> Result<Self, WebExportHiba> {
+        #[cfg(unix)]
+        let epito = {
+            use std::os::unix::fs::DirBuilderExt;
+            let mut epito = std::fs::DirBuilder::new();
+            epito.mode(0o700);
+            epito
+        };
+        #[cfg(not(unix))]
+        let epito = std::fs::DirBuilder::new();
+        Self::letrehoz(&std::env::temp_dir(), &epito)
+    }
+
+    /// Meglévő mappát nem vesz át: a foglalt név hiba.
+    fn letrehoz(szulo: &Path, epito: &std::fs::DirBuilder) -> Result<Self, WebExportHiba> {
         let ns = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_or(0, |d| d.as_nanos());
-        let ut = cel.join(format!(".picarust-keszul-{}-{ns}", std::process::id()));
-        std::fs::create_dir(&ut).map_err(lemezhiba)?;
+        let ut = szulo.join(format!(".picarust-keszul-{}-{ns}", std::process::id()));
+        epito.create(&ut).map_err(lemezhiba)?;
         Ok(Self(ut))
+    }
+
+    pub(crate) fn ut(&self) -> &Path {
+        &self.0
     }
 }
 
@@ -210,4 +233,23 @@ fn jegyzek_ir(cel: &Path, jegyzek: &BTreeMap<String, Jegy>) -> Result<(), WebExp
         .map(|(nev, (meret, lenyomat))| format!("{meret} {lenyomat:x} {nev}\n"))
         .collect();
     std::fs::write(cel.join(JEGYZEK), format!("{FEJLEC}\n{sorok}")).map_err(lemezhiba)
+}
+
+#[cfg(all(test, unix))]
+mod tesztek {
+    use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn a_kozzetetelre_varo_kepek_mappaja_masnak_nem_olvashato_991() -> Result<(), String> {
+        let ut = {
+            let mappa = super::Atmeneti::zart().map_err(|_| "nem jött létre".to_owned())?;
+            let jogok = std::fs::metadata(mappa.ut())
+                .map_err(|h| h.to_string())?
+                .permissions();
+            assert_eq!(jogok.mode() & 0o777, 0o700);
+            mappa.ut().to_path_buf()
+        };
+        assert!(!ut.exists(), "az átmeneti mappa megmaradt");
+        Ok(())
+    }
 }
