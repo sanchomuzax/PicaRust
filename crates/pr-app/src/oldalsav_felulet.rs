@@ -598,7 +598,11 @@ fn valasztott_mappara(
     }
     // élő keresés közben a kattintás szűkít (#1115); a döntés a kattintás pillanatáé, az utána
     // begépelt szöveg már nem szűkül. A másodpéldányok nézete nem szöveges keresés.
-    if kereses_aktiv(app) && !app.global::<crate::KeresoAllapot>().get_dupe_aktiv() {
+    if kereses_aktiv(app)
+        && !app
+            .global::<crate::felulet_generalt::KeresoAllapot>()
+            .get_dupe_aktiv()
+    {
         let _ = felulet_ki.send(super::FeluletiEsemeny::MappaSzukites(ut));
         return;
     }
