@@ -671,7 +671,7 @@ fn az_osszegzo_hibaablak_kepe_egyezik_a_picasapyval() -> Result<(), String> {
     .map_err(|hiba| hiba.to_string())?
     .into_rgb8();
     let (szel, mag) = minta.dimensions();
-    // a hibaablak lapja középen áll, az ablak aljától 41 képponttal feljebb végződő
+    // a hibaablak lapja középen áll, az ablak aljától 40 képponttal feljebb végződő
     // területre igazítva, ahogy a PicasaPy `fileOpsErrorDialog` ablaka
     let (bal, fent) = ((1000 - szel) / 2, (680 - 40 - mag) / 2);
     let ablak = ablakkep(&lemez.proba)?;
