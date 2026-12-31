@@ -111,9 +111,10 @@ pub(crate) fn racs_cel(
     let oszlop = (((x - bal) / cella_szel).floor().max(0.0) as usize).min(oszlopok - 1);
     let ty = y - teto - app.get_gorgetes();
     let kepsor = app.get_racs_sor_magassag();
+    let fejlec = allapot.fejlec_magassag();
     let mut teteje = 0.0;
     for (index, sor) in allapot.sorok.iter().enumerate() {
-        let sor_mag = elrendezes::sor_magassag_tipus(sor, kepsor);
+        let sor_mag = elrendezes::sor_magassag_tipus_fejleccel(sor, kepsor, fejlec);
         if ty < teteje {
             // a csoportok közötti üres sáv: a PicasaPy ejtési területe csak a képfolyam
             return None;
@@ -132,7 +133,7 @@ pub(crate) fn racs_cel(
         }
         teteje += sor_mag;
         if elrendezes::koz_utana(&allapot.sorok, index) {
-            teteje += elrendezes::CSOPORT_KOZ;
+            teteje += elrendezes::csoport_koz(fejlec);
         }
     }
     None

@@ -464,3 +464,52 @@ pub(super) fn talalat(
         })
         .map(|&(index, _, _)| index)
 }
+
+#[cfg(test)]
+mod tesztek {
+    use super::*;
+
+    #[test]
+    fn a_hatter_tabla_lepes_sora_es_az_ovalis_alfa_egyezik_a_picasapyval_6577_1115() {
+        // Két színű minta: a zöld csatorna dominál (nem piros és nem átlag).
+        let mut buf = SharedPixelBuffer::<Rgb8Pixel>::new(4, 1);
+        buf.make_mut_slice().copy_from_slice(&[
+            Rgb8Pixel::new(255, 20, 0),
+            Rgb8Pixel::new(100, 60, 200),
+            Rgb8Pixel::new(50, 140, 255),
+            Rgb8Pixel::new(0, 220, 10),
+        ]);
+        let tabla = hatter_tabla(&buf);
+
+        // Alsó (20) -> 0 (gamma 0 -> 0 -> sötétített(0)), felső (220) -> 255 (gamma 1 -> 255).
+        assert_eq!(tabla[20], sotetitett(0));
+        assert_eq!(tabla[220], sotetitett(255));
+        assert!(tabla[120].r > tabla[20].r && tabla[120].r < tabla[220].r);
+        for par in tabla.windows(2) {
+            assert!(par[0].r <= par[1].r && par[0].g <= par[1].g && par[0].b <= par[1].b);
+        }
+
+        // Ovális alfa és sötétítés a vásznon: kívül ALAP_SZURKE, középen sötétített ovális.
+        assert!((OVALIS_FEDES - 179.0 / 255.0).abs() < 1e-6);
+        let mut adatok = vec![Rgb8Pixel::new(0, 0, 0); 64 * 48];
+        let mut vaszon = Vaszon {
+            szel: 64,
+            mag: 48,
+            pontok: &mut adatok,
+        };
+        hatter(&mut vaszon, Some(&buf));
+
+        assert_eq!(
+            vaszon.pontok[0],
+            Rgb8Pixel::new(ALAP_SZURKE[0], ALAP_SZURKE[1], ALAP_SZURKE[2])
+        );
+        let kx = (OVALIS_KOZEP.0 * 64.0) as usize;
+        let ky = (OVALIS_KOZEP.1 * 48.0) as usize;
+        let belso = vaszon.pontok[ky * 64 + kx];
+        assert_ne!(
+            belso,
+            Rgb8Pixel::new(ALAP_SZURKE[0], ALAP_SZURKE[1], ALAP_SZURKE[2])
+        );
+        assert!(belso.b >= belso.r);
+    }
+}

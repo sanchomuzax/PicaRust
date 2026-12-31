@@ -52,14 +52,12 @@ pub(super) fn modellt_beallit(
     let a = Rc::clone(allapot);
     app.on_racs_elso_sor(move |gorgetes, kepsor, _sor_db| {
         a.try_borrow().map_or(0, |a| {
-            i32::try_from(elrendezes::elso_lathato_sor(gorgetes, &a.sorok, kepsor)).unwrap_or(0)
+            i32::try_from(a.elso_lathato(gorgetes, kepsor)).unwrap_or(0)
         })
     });
     let a = Rc::clone(allapot);
     app.on_racs_lista_magassag(move |kepsor, _sor_db| {
-        a.try_borrow().map_or(0.0, |a| {
-            elrendezes::sor_teteje(&a.sorok, a.sorok.len(), kepsor)
-        })
+        a.try_borrow().map_or(0.0, |a| a.lista_magassag(kepsor))
     });
 }
 /// A rács eseményeit köti be (kattintás, Összes kijelölése, méretcsúszka, Ctrl+Home, Ctrl+End).
@@ -771,26 +769,21 @@ impl Kezelo {
         let sor_magassag = self.allapot.borrow().sor_magassag_merettel(meret_f32);
         app.set_racs_sor_magassag(sor_magassag);
         let oszlop = elrendezes::oszlopok_merettel(szelesseg, meret_f32);
-        let (eddigi_oszlop, eddigi_meret, regi_sor_magassag, regi_sorok) = {
+        let (eddigi_oszlop, eddigi_meret) = {
             let a = self.allapot.borrow();
-            (a.oszlop, a.cella_meret(), a.sor_magassag(), a.sorok.clone())
+            (a.oszlop, a.cella_meret())
         };
         if szelesseg <= 0.0 || (oszlop == eddigi_oszlop && meret == eddigi_meret) {
             return;
         }
-        let felso =
-            elrendezes::elso_lathato_sor(app.get_gorgetes(), &regi_sorok, regi_sor_magassag);
-        let (cel, uj_sorok) = {
-            let mut allapot = self.allapot.borrow_mut();
-            let cel = allapot.meret_valaszt(meret, oszlop, felso);
-            (cel, allapot.sorok.clone())
-        };
-        self.modell.ujraepit();
-        app.set_gorgetes(elrendezes::gorgetes_sorhoz(
-            &uj_sorok,
-            cel,
+        let gorgetes = self.allapot.borrow_mut().atmeretez_gorgetes(
+            meret,
+            oszlop,
+            app.get_gorgetes(),
             app.get_racs_magassag(),
             sor_magassag,
-        ));
+        );
+        self.modell.ujraepit();
+        app.set_gorgetes(gorgetes);
     }
 }

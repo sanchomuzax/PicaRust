@@ -277,3 +277,6 @@ fn az_index_csillagja_a_megfelelo_racsmodell_cellan_latszik() -> Result<(), Stri
     }
     Ok(())
 }
+
+#[path = "racs_megjelenes_1115_tesztek.rs"]
+mod megjelenes_1115;
