@@ -46,8 +46,11 @@ pub enum Cel {
     Mappa,
     /// A jobb kattintott mappa.
     HelyiMappa,
-    /// A kijelölt képek megnyitása a társított programmal (nézőben a mutatott kép).
+    /// A kijelölt képek megnyitása a társított programmal, a Fájl menüből vagy
+    /// Ctrl+Shift+O-val: a hibák összegző üzenetben jönnek, egyetlen képnél is.
     Megnyitas,
+    /// A néző Fájl megnyitása tétele: a mutatott kép, egyedi hibaüzenettel.
+    NezoMegnyitas,
     /// A jobb kattintott kép megnyitása a társított programmal.
     HelyiMegnyitas,
     /// A célkép megőrzött eredeti fájlja a fájlkezelőben.
@@ -56,12 +59,13 @@ pub enum Cel {
     Picasaban,
 }
 impl Cel {
-    pub(crate) const MIND: [Self; 8] = [
+    pub(crate) const MIND: [Self; 9] = [
         Self::Kepek,
         Self::HelyiKepek,
         Self::Mappa,
         Self::HelyiMappa,
         Self::Megnyitas,
+        Self::NezoMegnyitas,
         Self::HelyiMegnyitas,
         Self::Eredeti,
         Self::Picasaban,
@@ -74,6 +78,7 @@ impl Cel {
             Self::Mappa => "mappa",
             Self::HelyiMappa => "helyi-mappa",
             Self::Megnyitas => "megnyitas",
+            Self::NezoMegnyitas => "nezo-megnyitas",
             Self::HelyiMegnyitas => "helyi-megnyitas",
             Self::Eredeti => "eredeti",
             Self::Picasaban => "picasaban",
@@ -253,11 +258,14 @@ fn megnyitas_hibaja(ut: &Path) -> String {
 
 /// Sorban elindítja a célpontokhoz tartozó fájlkezelőt, és megvárja mindet. Egy célpont
 /// hibája nem állítja meg a többit. Több kép megnyitásának hibáit egyetlen összegzés
-/// jelenti, mint a PicasaPy `openPhotosInDefaultEditor` ága. Háttérszálról hívandó:
+/// jelenti, mint a PicasaPy `openPhotosInDefaultEditor` ága: ez az összegző ág
+/// (`osszegzo`), egyetlen hibás fájlnál is darabszámot mutató üzenettel (1/1). A néző és a
+/// kép helyi menüjének megnyitása egyedi üzenetet ad. Háttérszálról hívandó:
 /// a megnyitandó fájl létezése is itt dől el, minden rendszeren.
 pub fn futtat(
     platform: Platform,
     celok: &[Celpont],
+    osszegzo: bool,
     indito: &dyn Indito,
     jelents: &(dyn Fn(String) + Sync),
 ) {
@@ -267,7 +275,7 @@ pub fn futtat(
         .count();
     let hibak = std::sync::Mutex::new(Vec::new());
     let jegyez = |sorszam: usize, megnyitas: bool, uzenet: String| {
-        if megnyitas && megnyitasok > 1 {
+        if megnyitas && osszegzo {
             if let Ok(mut hibak) = hibak.lock() {
                 hibak.push((sorszam, megnyitas, uzenet));
             }
@@ -317,7 +325,7 @@ pub fn futtat(
         }
     });
     let hibak = hibak.into_inner().unwrap_or_else(|hiba| hiba.into_inner());
-    if megnyitasok > 1 && !hibak.is_empty() {
+    if osszegzo && !hibak.is_empty() {
         let hiba_db = hibak.len();
         jelents(format!(
             "A rendszer alapértelmezett alkalmazása nem tudta \
