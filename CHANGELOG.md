@@ -6,6 +6,11 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.165.0] - 2026-12-31
+
+- Az album rendezésekor a Shift lenyomása mellett választott dátum, név vagy méret szerinti rendezés csökkenő sorrendet ad, ahogy a PicasaPy-ban. (#971)
+- Az Összes szerkesztés visszavonása működik a kép és a néző helyi menüjében és a Kép menüben, megerősítő kérdéssel, vörösszem esetén figyelmeztet. (#1000)
+
 ## [0.164.0] - 2026-12-31
 
 - A mappafa helyi menüjéből az összes ág kibontása és összecsukása, a mappalistán gépelt betű a keresőbe kerül, a Ctrl+F9 a nézőben az utolsó képig léptet. (#1001)
