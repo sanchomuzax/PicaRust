@@ -311,6 +311,26 @@ fn a_mappa_menu_athelyezese_a_lemezt_es_a_program_allapotat_is_atviszi() -> Ered
     let uj_nagy = pr_thumbs::szintek::nagy_szint_utja(&uj_belyeg);
     fs::create_dir_all(regi_nagy.parent().ok_or("nincs szülő")?)?;
     fs::write(&regi_nagy, b"nagy belyegkep")?;
+    // a szerkesztett bélyegkép kulcsa eltér, a nagy szintje is átkerül
+    let szerkesztett_ini = b"[a.jpg]\r\nstar=yes\r\nfilters=sepia=1;\r\n";
+    fs::write(forras.join(".picasa.ini"), szerkesztett_ini)?;
+    let szerk_kulcs = |ut: &Path| {
+        let foto = crate::munkasok::Foto {
+            ut: ut.to_path_buf(),
+            meret: adat.len(),
+            mtime_ns: ido,
+        };
+        let szerkesztes = crate::belyeg_szerkesztes::Szerkesztesek::uj().olvas(ut);
+        crate::belyeg_szerkesztes::gyorstar_ut(&foto, &k.gyorstar, &szerkesztes)
+    };
+    let regi_szerk = szerk_kulcs(&forras.join("a.jpg"));
+    let uj_szerk = szerk_kulcs(&uj.join("a.jpg"));
+    assert_ne!(regi_szerk, regi_belyeg, "a szerkesztett kulcs nem tér el");
+    let regi_szerk_nagy = pr_thumbs::szintek::nagy_szint_utja(&regi_szerk);
+    let uj_szerk_nagy = pr_thumbs::szintek::nagy_szint_utja(&uj_szerk);
+    fs::write(&regi_szerk, b"szerkesztett belyegkep")?;
+    fs::create_dir_all(regi_szerk_nagy.parent().ok_or("nincs szülő")?)?;
+    fs::write(&regi_szerk_nagy, b"szerkesztett nagy belyegkep")?;
     k.valaszt(&cel)?;
 
     k.menusor_athelyezes()?;
@@ -320,7 +340,7 @@ fn a_mappa_menu_athelyezese_a_lemezt_es_a_program_allapotat_is_atviszi() -> Ered
     })?;
 
     assert!(!forras.exists(), "a forrás nem maradhat");
-    assert_eq!(fs::read(uj.join(".picasa.ini"))?, INI);
+    assert_eq!(fs::read(uj.join(".picasa.ini"))?, szerkesztett_ini);
     assert!(uj.join("Al").join("c.jpg").is_file());
     let fotok = k.fotok();
     assert!(fotok.contains(&uj.join("a.jpg")), "{fotok:?}");
@@ -330,6 +350,10 @@ fn a_mappa_menu_athelyezese_a_lemezt_es_a_program_allapotat_is_atviszi() -> Ered
     assert!(!regi_belyeg.exists());
     assert_eq!(fs::read(&uj_nagy)?, b"nagy belyegkep");
     assert!(!regi_nagy.exists(), "a nagy szint a régi kulcson maradt");
+    assert_eq!(fs::read(&uj_szerk)?, b"szerkesztett belyegkep");
+    assert!(!regi_szerk.exists(), "a szerkesztett a régi kulcson maradt");
+    assert_eq!(fs::read(&uj_szerk_nagy)?, b"szerkesztett nagy belyegkep");
+    assert!(!regi_szerk_nagy.exists(), "a szerkesztett nagy maradt");
     assert_eq!(k.lap(), AthelyezesLap::Nincs);
     let hivasok = k.hivasok();
     assert_eq!(hivasok.len(), 1);
