@@ -178,6 +178,20 @@ fn mentes(keres: Keres, ki: &Sender<Uzenet>) {
     // a mentő szál az ini-írások végéig vár, hogy ne versenyezzenek egy fájlért (#1135)
     let mut kapuorzo = atnevezes.as_ref().map(|_| keres.kapu.zar(&forras));
     if let (Some(cel), Some(lista)) = (&atnevezes, athelyezesek.as_mut()) {
+        // indexhiba mellett a lemezes átnevezés el sem indul, ahogy a PicasaPy a régi nevet
+        // állítja vissza: a forrás ép marad, a cél nem jön létre (#937)
+        if let Some(gyorstar) = keres.gyorstar.as_deref() {
+            let index_ut = gyorstar.join(INDEX_FAJL);
+            if index_ut.symlink_metadata().is_ok() {
+                let _sor = crate::index_sor::sorra_var(&index_ut);
+                if let Err(hiba) = Index::megnyit(&index_ut) {
+                    let _ = ki.send(Uzenet::Megtagadva(format!(
+                        "Az index nem nyitható meg, ezért a mappa nem nevezhető át: {hiba}"
+                    )));
+                    return;
+                }
+            }
+        }
         if let Err(hiba) = mappat_atnevez(&forras, cel, &MappaMuveletek::valodi()) {
             let _ = ki.send(Uzenet::Megtagadva(hiba));
             return;
@@ -532,6 +546,20 @@ impl Kezelo {
             self.tulajdonsag_all(Lepes::Ablak(adat));
         } else {
             ablakot_zar(&mut self.athelyezes, app);
+        }
+    }
+
+    /// Az átkerült mappa régi helyén maradt példány üzenete.
+    pub(super) fn maradek_hibaja(&mut self, app: &AppWindow, maradek: Option<PathBuf>) {
+        if let Some(maradek) = maradek {
+            self.athelyezes.hiba(
+                app,
+                format!(
+                    "A mappa átkerült, de a régi példányt nem sikerült teljesen törölni. A \
+                     maradék itt van: {}",
+                    maradek.display()
+                ),
+            );
         }
     }
 
