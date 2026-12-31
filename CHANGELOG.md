@@ -6,6 +6,10 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.161.0] - 2026-12-31
+
+- Linuxon, X11 alatt a PicaRustból kimásolt vagy kivágott képeket más programok (levelező, böngésző, más fájlkezelők) is át tudják venni a vágólapról (#1197).
+
 ## [0.160.0] - 2026-12-31
 
 - Saját gyűjtemények a képtáron kívüli, exportált mappákon: rejtett mappa új gyűjteménybe sem helyezhető át, a gyűjtemény átnevezése és törlése ezekre is hat, sikertelen megjelenítésnél érthető üzenet jön, és egy nem válaszoló hálózati mappa nem akasztja meg a többit. (#904)
