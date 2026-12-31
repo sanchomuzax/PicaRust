@@ -324,7 +324,9 @@ impl Kijeloles {
             .collect();
         let atrendezes = regi.len() == uj.len()
             && uj_sorok.len() == uj.len()
-            && regi.iter().all(|azonosito| uj_sorok.contains_key(azonosito));
+            && regi
+                .iter()
+                .all(|azonosito| uj_sorok.contains_key(azonosito));
         if atrendezes {
             self.horgony = self
                 .horgony
