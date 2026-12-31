@@ -26,6 +26,8 @@ use pr_thumbs::belyegkep::Pixelek;
 
 #[path = "atnevezes_kovetes.rs"]
 mod atnevezes_kovetes;
+#[path = "racs_borito.rs"]
+mod racs_borito;
 #[path = "racs_kijeloles.rs"]
 mod racs_kijeloles;
 #[path = "racs_leiras.rs"]
@@ -95,6 +97,8 @@ pub struct Allapot {
     leirasok: HashMap<PathBuf, String>,
     /// A leírásmező újrakötését jelző változáslépcső (sikertelen mentés visszaállításához is).
     leiras_valtozat: i32,
+    /// Szöveges keresés aktív: kompakt 24 px-es `SearchGroupHeader` fejléc.
+    pub(crate) szoveges_kereses: bool,
 }
 
 impl Allapot {
@@ -127,6 +131,7 @@ impl Allapot {
             datumok: HashMap::new(),
             leirasok: HashMap::new(),
             leiras_valtozat: 0,
+            szoveges_kereses: false,
         }
     }
 
@@ -162,7 +167,12 @@ impl Allapot {
 
     /// A rács teljes magassága: a görgetés határa és a görgetősáv hüvelykje.
     pub(crate) fn teljes_magassag(&self) -> f32 {
-        elrendezes::sor_teteje(&self.sorok, self.sorok.len(), self.sor_magassag())
+        elrendezes::sor_teteje_fejleccel(
+            &self.sorok,
+            self.sorok.len(),
+            self.sor_magassag(),
+            self.fejlec_magassag(),
+        )
     }
 
     pub(crate) fn valtozat(&self) -> u64 {
@@ -571,38 +581,8 @@ impl Allapot {
         self.mappak.iter().position(|m| m.ut == cel)
     }
 
-    pub(crate) fn borito_frissites(&self, regi_id: usize, foto: &Foto) -> Option<(String, Image)> {
-        let id = if self.fotok.get(regi_id) == Some(foto) {
-            regi_id
-        } else {
-            self.fotok.iter().position(|aktualis| aktualis == foto)?
-        };
-        let mappa = self
-            .mappak
-            .iter()
-            .find(|m| m.tartomany.db > 0 && m.tartomany.elso == id)?;
-        let kep = self.kepek.get(&id)?.clone();
-        Some((mappa.ut.to_string_lossy().into_owned(), kep))
-    }
-
     pub(crate) fn munkak(&self) -> &Arc<Sorban<Munka>> {
         &self.munkak
-    }
-
-    /// Minden képes mappa első képe: ezekből lesz az oldalsáv borítója.
-    pub(crate) fn elso_kepek(&self) -> Vec<Munka> {
-        self.mappak
-            .iter()
-            .filter(|mappa| mappa.tartomany.db > 0)
-            .filter_map(|mappa| {
-                let id = mappa.tartomany.elso;
-                self.fotok.get(id).map(|foto| Munka {
-                    id,
-                    foto: foto.clone(),
-                    mutat: true,
-                })
-            })
-            .collect()
     }
 
     fn cella_felirat<'a>(
@@ -655,8 +635,14 @@ impl Allapot {
     }
 
     fn sor_adat(&mut self, i: usize) -> Option<Sor> {
-        let koz = elrendezes::koz_utana(&self.sorok, i);
-        let teteje = elrendezes::sor_teteje(&self.sorok, i, self.sor_magassag());
+        // keresés közben nincs csoportköz (`elrendezes::csoport_koz`)
+        let koz = !self.szoveges_kereses && elrendezes::koz_utana(&self.sorok, i);
+        let teteje = elrendezes::sor_teteje_fejleccel(
+            &self.sorok,
+            i,
+            self.sor_magassag(),
+            self.fejlec_magassag(),
+        );
         Some(match self.sorok.get(i)?.clone() {
             SorTipus::Fejlec { mappa } => {
                 let m = &self.mappak[mappa];

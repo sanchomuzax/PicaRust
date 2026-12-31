@@ -10,10 +10,11 @@ use crate::{naplo, prioritas};
 use std::collections::{HashMap, HashSet};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::mpsc::{self, Sender};
+use std::sync::mpsc::Sender;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+#[path = "munkasok_arc.rs"]
+mod arc_kereso;
 #[path = "munkasok_dia.rs"]
 mod dia;
 #[path = "munkasok_egyszeri.rs"]
@@ -33,6 +34,10 @@ pub mod picasa;
 #[path = "munkasok_szinindex.rs"]
 pub(crate) mod szinindex;
 pub use crate::tipusok::{Foto, Mappa};
+pub(crate) use arc_kereso::ARCKIZARAS_FAJL;
+pub use arc_kereso::{indit_arckereso, ArcSzamlalo};
+#[cfg(test)]
+pub(crate) use arc_kereso::{indit_vizsgaloval, Vizsgalo};
 pub use dia::diavetites_kep;
 pub(crate) use dia::{teljes_forras, teljes_kep_tartalommal, teljes_mentett_kep};
 pub(crate) use kereso_szal::picasa_gyorskulcs;
@@ -48,7 +53,7 @@ use allapot::{allapot_adatok, allapot_adatok_indexbol};
 pub(crate) mod leiras;
 pub(crate) use leiras::LeirasIro;
 use leiras::{albumfrissites_kuldese, mappa_leirasok_olvas};
-use pr_faces::{arc::Detektor, arcnaplo};
+use pr_faces::arcnaplo;
 use pr_index::mappa_rendezes::MappaRendezesiSor;
 use pr_scan::{Bejaras, Valtozasok};
 use pr_thumbs::belyegkep::{self, Pixelek};
@@ -284,12 +289,6 @@ pub(crate) fn indit_rejtett_mappak_ujraolvasast_mappakkal(
     });
 }
 
-#[derive(Default)]
-pub struct ArcSzamlalo {
-    pub kesz: AtomicUsize,
-    pub osszes: AtomicUsize,
-}
-
 /// A mappafa és az arcnapló lemezolvasását háttérszálon végzi.
 #[cfg(test)]
 pub fn indit_indulo_beolvasas(gyoker: PathBuf, arcnaplo_ut: PathBuf, ki: Sender<Eredmeny>) {
@@ -401,61 +400,6 @@ where
 }
 
 pub use crate::belyeg_szerkesztes::indit_belyegkep_szalak;
-
-fn betolt_naplozva(modell: &std::path::Path) -> Result<Detektor, String> {
-    match Detektor::betolt(modell) {
-        Ok(detektor) => {
-            naplo("arckereses: YuNet (ONNX Runtime, 1 szal)");
-            Ok(detektor)
-        }
-        Err(hiba) => {
-            naplo(&format!("arckereses kikapcsolva: {hiba}"));
-            Err(hiba)
-        }
-    }
-}
-
-/// Egy szál a legalacsonyabb prioritással; a modellt az első képnél tölti be.
-pub fn indit_arckereso(
-    modell: PathBuf,
-    naploja: PathBuf,
-    szamlalo: Arc<ArcSzamlalo>,
-) -> Sender<Foto> {
-    let (ki, be) = mpsc::channel::<Foto>();
-    std::thread::spawn(move || {
-        prioritas::sajat_szal(prioritas::LEGALACSONYABB);
-        let mut detektor: Option<Result<Detektor, String>> = None;
-        let mut arcok = 0;
-        let mut kezdet = Instant::now();
-        for foto in be {
-            let d = detektor.get_or_insert_with(|| {
-                kezdet = Instant::now();
-                betolt_naplozva(&modell)
-            });
-            if let Ok(d) = d {
-                match d.arcok_szama(&foto.ut) {
-                    Ok(n) => {
-                        arcok += n;
-                        if let Err(e) =
-                            arcnaplo::hozzafuz(&naploja, &foto.ut, foto.meret, foto.mtime_ns, n)
-                        {
-                            naplo(&format!("arcnaplo-hiba: {e}"));
-                        }
-                    }
-                    Err(e) => naplo(&format!("arckeresesi hiba: {e}")),
-                }
-            }
-            let kesz = szamlalo.kesz.fetch_add(1, Ordering::SeqCst) + 1;
-            if kesz == szamlalo.osszes.load(Ordering::SeqCst) {
-                naplo(&format!(
-                    "arckereses utolerte: {kesz} kep, {arcok} arc, {:.1} s ota",
-                    kezdet.elapsed().as_secs_f64()
-                ));
-            }
-        }
-    });
-    ki
-}
 
 const MAPPAFIGYELO_UTEM: Duration = Duration::from_secs(1);
 

@@ -35,6 +35,56 @@ fn a_kulonleges_jeleket_tartalmazo_utvonal_epen_visszajon() {
     assert!(dekodol("").is_empty());
 }
 
+#[test]
+fn a_hianyzo_vagy_torolt_mappa_eltunik_az_exportalt_listabol_1115() -> Result<(), String> {
+    let alap = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .ancestors()
+        .nth(2)
+        .ok_or("nem található a munkafa gyökere")?
+        .join(".tmp")
+        .join(format!("pr-exportalt-1115-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&alap);
+    let megvan = alap.join("megvan");
+    let torolt = alap.join("torolt");
+    std::fs::create_dir_all(&megvan).map_err(|h| h.to_string())?;
+    std::fs::create_dir_all(&torolt).map_err(|h| h.to_string())?;
+
+    let mut nyilvantarto = super::ExportaltMappak::default();
+    nyilvantarto.megjegyez(&megvan, None, None);
+    nyilvantarto.megjegyez(&torolt, None, None);
+
+    nyilvantarto.frissit();
+    let elso = loop {
+        match nyilvantarto
+            .be
+            .recv_timeout(std::time::Duration::from_secs(3))
+        {
+            Ok(super::Uzenet::Letezok(_, lista)) => break lista,
+            Ok(_) => continue,
+            Err(h) => return Err(h.to_string()),
+        }
+    };
+    assert_eq!(elso.len(), 2, "mindkét létező mappa megjelenik");
+
+    std::fs::remove_dir_all(&torolt).map_err(|h| h.to_string())?;
+    nyilvantarto.frissit();
+    let masodik = loop {
+        match nyilvantarto
+            .be
+            .recv_timeout(std::time::Duration::from_secs(3))
+        {
+            Ok(super::Uzenet::Letezok(_, lista)) => break lista,
+            Ok(_) => continue,
+            Err(h) => return Err(h.to_string()),
+        }
+    };
+    assert_eq!(masodik.len(), 1, "a törölt célmappa eltűnik a listából");
+    assert_eq!(masodik[0].0, megvan);
+
+    let _ = std::fs::remove_dir_all(&alap);
+    Ok(())
+}
+
 /// A nem válaszoló mappa vizsgálata: a próba a lassú útvonalon vár.
 fn lassu_proba(ut: PathBuf) -> Option<Sor> {
     if ut.to_string_lossy().contains("lassu") {

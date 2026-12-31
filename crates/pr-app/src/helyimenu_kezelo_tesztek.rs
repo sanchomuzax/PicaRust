@@ -62,6 +62,16 @@ impl Proba {
         mappak: Vec<Mappa>,
         figyelo: bool,
     ) -> Result<Self, String> {
+        Self::felallit_elokeszitve(gyorstar, mappak, figyelo, |_| {})
+    }
+
+    /// Mint a `felallit`; az `elokeszit` még a képtár betöltése előtt fut.
+    fn felallit_elokeszitve(
+        gyorstar: TesztGyorstar,
+        mappak: Vec<Mappa>,
+        figyelo: bool,
+        elokeszit: impl FnOnce(&mut Kezelo),
+    ) -> Result<Self, String> {
         let (ablak, app) = probaablak()?;
         let mut kezelo = Kezelo::teszt_uj(
             &app,
@@ -81,6 +91,7 @@ impl Proba {
             },
         );
         app.global::<MenuAllapot>().set_jelentsen(true);
+        elokeszit(&mut kezelo);
         if figyelo {
             kezelo.teszt_betolt(&app, mappak)?;
         } else {
@@ -510,6 +521,8 @@ fn albumsor_kozepe(proba: &Proba, token: &str) -> Result<(f32, f32), String> {
 mod album_971;
 #[path = "helyimenu_album_971_kep_tesztek.rs"]
 mod album_971_kep;
+#[path = "folder_nevcimke_986_tesztek.rs"]
+mod folder_nevcimke_986;
 
 #[test]
 fn az_albumsor_es_a_friss_sor_jobb_gombra_a_sajat_menujet_nyitja() -> Result<(), String> {

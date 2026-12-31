@@ -5,7 +5,6 @@
 
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::Ordering;
 
 use pr_index::kepsorrend::{sorted_album, KepSorrendRekord};
 use slint::ComponentHandle;
@@ -311,9 +310,7 @@ impl Kezelo {
             {
                 continue;
             }
-            self.arc_szamlalo.osszes.fetch_add(1, Ordering::SeqCst);
-            // az arckereső szál a program végéig él
-            let _ = self.arc_ki.send(foto.clone());
+            self.arc_szamlalo.hatterbe(foto.clone(), &self.arc_ki);
         }
     }
 }

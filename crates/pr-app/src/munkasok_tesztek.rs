@@ -2,6 +2,8 @@ use super::*;
 use crate::feladat::Sorban;
 use image::{ImageFormat, Rgb, RgbImage};
 use std::path::Path;
+use std::sync::atomic::Ordering;
+use std::sync::mpsc;
 use std::time::Duration;
 
 struct ArcnaploTesztfajl(PathBuf);
