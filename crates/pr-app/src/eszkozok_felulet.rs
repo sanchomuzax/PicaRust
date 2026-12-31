@@ -242,7 +242,7 @@ fn utem(app: &AppWindow) {
         // a saját vég a kezelő ütemében dolgozódik fel MentettKeresesKesz eseményként
         let szoveg = kereses_szovege(app).unwrap_or_default();
         // a tétel engedélye csak a nézettől és a találat számától függ, sorban álló
-        // írástól nem, mint a PicasaPy _mentheto_kereses feltétele
+        // írástól nem, mint a PicasaPy saját feltétele
         let db = if !szoveg.is_empty() {
             b.allapot
                 .try_borrow()

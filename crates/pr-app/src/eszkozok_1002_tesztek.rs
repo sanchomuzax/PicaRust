@@ -158,7 +158,7 @@ fn a_kereses_mentese_albumot_csinal_a_talalatokbol() -> Result<(), String> {
     assert_eq!(
         csalad.matches(&tagsag).count(),
         1,
-        "a csalad mappa találata nem kapott tagságot"
+        "a „család” mappa találata nem kapott tagságot"
     );
     assert_eq!(
         nyaralas.matches(&tagsag).count(),
