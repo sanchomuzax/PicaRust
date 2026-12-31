@@ -689,6 +689,8 @@ pub(crate) fn iso_datum_ns(mtime_ns: i128) -> Option<String> {
 mod tesztek {
     use super::*;
 
+    #[path = "oldalsav_elvalasztok_1115_tesztek.rs"]
+    mod elvalasztok_1115;
     #[path = "oldalsav_904_tesztek.rs"]
     mod gyujtemenyek_904;
     #[path = "oldalsav_tobbszoros_ut_tesztek.rs"]

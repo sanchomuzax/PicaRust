@@ -55,6 +55,43 @@ fn az_uj_album_definicioja_es_a_tagsag_a_meglevo_tartalom_megtartasaval_irodik(
     Ok(())
 }
 
+/// A többsoros leírás nem nyithat új szakaszt az ini-ben: visszaolvasva a leírás és a mögé írt
+/// zene is az albumé marad, új és meglévő albumnál is (#1038).
+#[test]
+fn az_album_1038_tobbsoros_leirasa_nem_rontja_el_az_ini_t() -> Result<(), String> {
+    let tar = Probamappa::uj("1038-tobbsoros")?;
+    let mappa = mappa_inivel(tar.ut(), "kepek", "")?;
+    let mut definicio = def("Nyár");
+    definicio.leiras = "Első sor\r\n[rossz]\nharmadik".to_owned();
+    tagokat_ir(
+        &[mappa.join("egy.jpg")],
+        "tok",
+        &Definicio::Uj(definicio.clone()),
+    )?;
+    let uj = IniDocument::parse(ini(&mappa).as_bytes()).map_err(|hiba| hiba.to_string())?;
+    let szakasz = uj.section(".album:tok").ok_or("nincs album")?;
+    assert_eq!(
+        szakasz.get("description"),
+        Some("Első sor [rossz] harmadik")
+    );
+    assert!(uj.section("rossz").is_none(), "hamis szakasz keletkezett");
+
+    definicio.zene = Some((true, "/zene/uj.mp3".to_owned()));
+    let mentett = album_mezok(&uj, "tok", &definicio)
+        .and_then(|dok| dok.serialize())
+        .map_err(|hiba| hiba.to_string())?;
+    let mentett = IniDocument::parse(&mentett).map_err(|hiba| hiba.to_string())?;
+    let szakasz = mentett.section(".album:tok").ok_or("nincs album")?;
+    assert_eq!(
+        szakasz.get("description"),
+        Some("Első sor [rossz] harmadik")
+    );
+    assert_eq!(szakasz.get("music"), Some("/zene/uj.mp3"));
+    assert_eq!(szakasz.get("usemusic"), Some("1"));
+    assert!(mentett.section("rossz").is_none());
+    Ok(())
+}
+
 #[test]
 fn a_masik_mappaban_ismert_mezok_potoljak_a_hianyzo_definiciot() -> Result<(), String> {
     let tar = Probamappa::uj("967-ismert")?;

@@ -2,6 +2,7 @@
 //! figyelmeztetések, a néző frissítése és az előzmény.
 
 use super::*;
+use crate::felulet_generalt::KeptalcaAllapot;
 use crate::{EffektAllapot, HibasavAllapot};
 use std::collections::{HashMap, HashSet};
 use std::sync::mpsc;
@@ -19,7 +20,7 @@ fn maszkolt(bajtok: &[u8]) -> String {
     String::from_utf8_lossy(bajtok)
         .split("\r\n")
         .map(|sor| match sor.strip_prefix("backuphash=") {
-            Some(ertek) if ertek.parse::<u64>().is_ok_and(|szam| szam > 0) => "backuphash=X",
+            Some(ertek) if ertek.parse::<u16>().is_ok() => "backuphash=X",
             _ => sor,
         })
         .collect::<Vec<_>>()
@@ -318,5 +319,80 @@ fn a_nezobeli_forgatas_utan_az_elozmeny_megmarad() -> Eredmeny {
     })?;
     nyugalom(&mut proba);
     assert_eq!(allas(&proba), (true, true), "forgatás után");
+    Ok(())
+}
+
+/// A képtálca felső sorának forgatógombjai 1000x680-as ablakban.
+const TALCA_BALRA: (f32, f32) = (421.0, 607.0);
+const TALCA_JOBBRA: (f32, f32) = (459.0, 607.0);
+
+fn talcan_kattint(proba: &mut Proba, pont: (f32, f32)) {
+    proba.menupontok.borrow_mut().retain(|m| m.0 == -1);
+    proba.menut_rajzol();
+    utemek(proba, 2);
+    proba.kattint(pont.0, pont.1, &[]);
+}
+
+/// A megadott kép szakasza a `.picasa.ini` fájlban.
+fn szakasz(mappa: &Path, kep: &str) -> String {
+    let tartalom = ini(mappa);
+    let fejlec = format!("[{kep}]");
+    tartalom
+        .lines()
+        .skip_while(|sor| sor.trim() != fejlec)
+        .skip(1)
+        .take_while(|sor| !sor.starts_with('['))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// PicasaPy `trayRotateLeft`: kijelölés nélkül a fókuszkép a cél, a többi kép érintetlen marad.
+#[test]
+fn a_talca_forgatogombja_kijeloles_nelkul_a_fokuszkepet_forgatja() -> Eredmeny {
+    let (mut proba, _tar, mappa, _orzo) = felulettel("csoportos-talca-fokusz")?;
+    proba.kep_kattintas(1, &[])?;
+    proba.kep_kattintas(1, &[Key::Control])?;
+    utemek(&mut proba, 2);
+    assert!(proba.kezelo.allapot.borrow().kijelolt_utak().is_empty());
+    assert!(proba
+        .app
+        .global::<KeptalcaAllapot>()
+        .get_forgatas_engedelyezett());
+
+    talcan_kattint(&mut proba, TALCA_BALRA);
+    var(&mut proba, "a fókuszkép forgatása", |_| {
+        szakasz(&mappa, "b.jpg").contains("rotate=rotate(3)")
+    })?;
+    assert!(!szakasz(&mappa, "a.jpg").contains("rotate="));
+    assert!(!szakasz(&mappa, "c.jpg").contains("rotate="));
+    Ok(())
+}
+
+/// Több kijelölt képnél mind fordul, és csak azok.
+#[test]
+fn a_talca_forgatogombja_a_kijelolt_kepeket_forgatja() -> Eredmeny {
+    let (mut proba, _tar, mappa, _orzo) = felulettel("csoportos-talca-tobb")?;
+    proba.kep_kattintas(0, &[])?;
+    proba.kep_kattintas(2, &[Key::Control])?;
+    talcan_kattint(&mut proba, TALCA_JOBBRA);
+    var(&mut proba, "a kijelölt képek forgatása", |_| {
+        ini(&mappa).matches("rotate=rotate(1)").count() == 2
+    })?;
+    assert!(szakasz(&mappa, "a.jpg").contains("rotate=rotate(1)"));
+    assert!(szakasz(&mappa, "c.jpg").contains("rotate=rotate(1)"));
+    assert!(!szakasz(&mappa, "b.jpg").contains("rotate="));
+    Ok(())
+}
+
+/// A csak videóból álló cél tiltja a gombot (PicasaPy `rotateTargetsAllVideo`).
+#[test]
+fn a_talca_forgatogombja_fokuszalt_videonal_tiltott() -> Eredmeny {
+    let (mut proba, _tar, _mappa, _orzo) = felulettel("csoportos-talca-video")?;
+    proba.kep_kattintas(4, &[])?;
+    proba.kep_kattintas(4, &[Key::Control])?;
+    utemek(&mut proba, 2);
+    let allapot = proba.app.global::<KeptalcaAllapot>();
+    assert!(allapot.get_van_csillag_cel(), "a fókusz a videón áll");
+    assert!(!allapot.get_forgatas_engedelyezett());
     Ok(())
 }

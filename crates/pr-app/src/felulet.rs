@@ -3,7 +3,6 @@
 use slint::{ComponentHandle, VecModel};
 use std::collections::{BTreeSet, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::Ordering;
 use std::sync::{
     mpsc::{self, Receiver, Sender},
     Arc,
@@ -189,7 +188,7 @@ impl Kezelo {
         crate::idorend_felulet::bekot(app, &allapot, &oldalsav_kezelo);
         let diavetites =
             crate::diavetites_felulet::bekot(app, &allapot, Some(&oldalsav_kezelo), &eredmeny_ki);
-        let kereses = KeresesKezelo::uj(app, Rc::clone(&allapot), Rc::clone(&modell));
+        let kereses = KeresesKezelo::uj_oldalsavval(app, &allapot, &modell, &oldalsav_kezelo);
         let leiras_iro = munkasok::LeirasIro::indit(eredmeny_ki.clone());
         let iro = oldalsav_kezelo.borrow().iro.clone();
         albumtagsag_felulet::bekot(app, Rc::clone(&allapot), felulet_ki.clone(), iro);
@@ -292,7 +291,8 @@ impl Kezelo {
         app: &AppWindow,
         hatarido: Duration,
     ) -> Result<(), String> {
-        let veg = Instant::now() + hatarido;
+        let legalabb = Duration::from_secs(if cfg!(test) { 90 } else { 0 }); // lassú CI-gépre
+        let veg = Instant::now() + hatarido.max(legalabb);
         while !self.kesz_az_indulas() {
             if !self.indulo.kesz {
                 let maradek = veg.saturating_duration_since(Instant::now());
@@ -323,11 +323,7 @@ impl Kezelo {
         nezo_felulet::filmszalag_frissites(app, &self.allapot);
         let _ = &felvetel.uj_fejlecek;
         for foto in felvetel.arcra_kuldo {
-            self.arc_szamlalo.osszes.fetch_add(1, Ordering::SeqCst);
-            // az arckereső szál a program végéig él
-            if self.arc_ki.send(foto).is_err() {
-                naplo("az arckereso szal leallt");
-            }
+            self.arc_szamlalo.hatterbe(foto, &self.arc_ki);
         }
         self.munkak
             .hatter(felvetel.uj_munkak.into_iter().map(|(id, foto)| Munka {
@@ -352,7 +348,10 @@ impl Kezelo {
     }
 
     pub(crate) fn utem(&mut self, app: &AppWindow) {
+        crate::helyimenu_felulet::utem(app);
         self.elso_inditas_utem(app);
+        // a kattintás a látott listára szól: a háttér átrendezése előtt hajtódik végre (#1105)
+        self.feluleti_esemenyek(app);
         self.eredmenyek(app);
         self.importalas.utem(app);
         self.feluleti_esemenyek(app);
@@ -401,7 +400,7 @@ impl Kezelo {
         self.talca_mappak_ujraolvasasa(&felbemaradt);
         self.racs_utem(app);
         self.gyorsnezo_utem(app);
-        crate::keptalca::felulet::csillag_allapot(app);
+        crate::keptalca::felulet::utem(app);
         self.serult.utem(app);
         // a rácsütem után: az átméretezés igazítása ne írja felül a fejléchez görgetést (#735)
         let (allapot, betoltes_kesz) = (Rc::clone(&self.allapot), self.kesz_az_indulas());

@@ -748,6 +748,7 @@ fn effektuskapcsolo_valodi_animacion_hat() -> Result<(), String> {
         .set_mentesi_cellak(ModelRc::new(VecModel::from(vec![MentesiCella {
             azonosito: 1,
             szoveg: "kep.jpg".into(),
+            utasitas: "a megtekintéshez kattintson ide".into(),
             mappa: "/tmp".into(),
         }])));
     slint::platform::update_timers_and_animations();
@@ -782,6 +783,7 @@ fn effektuskapcsolo_valodi_animacion_hat() -> Result<(), String> {
         .set_mentesi_cellak(ModelRc::new(VecModel::from(vec![MentesiCella {
             azonosito: 2,
             szoveg: "kep2.jpg".into(),
+            utasitas: "a megtekintéshez kattintson ide".into(),
             mappa: "/tmp".into(),
         }])));
     slint::platform::update_timers_and_animations();

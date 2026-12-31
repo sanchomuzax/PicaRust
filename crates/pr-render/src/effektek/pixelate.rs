@@ -443,4 +443,43 @@ mod tesztek {
             })
         );
     }
+    // Elvárt érték forrása: a PicasaPy test_pixelate_kerekites_4912.py
+    // próbája és PicasaPy futtatás: PYTHONPATH=src .venv/bin/python, benne
+    // apply_pixelate hívás a kicsinyítő Resize célméret mérésével.
+    #[test]
+    fn pixelate_celmerete_fel_erteknel_felfele_kerekit_a_picasapy_szerint() {
+        assert_eq!(super::kicsi_meret((105, 105), 10.0), (11, 11));
+        assert_eq!(super::kicsi_meret((5, 5), 2.0), (3, 3));
+        let kep = tesztkep("periodic", 105, 105);
+        let eredmeny = alkalmaz(&kep, &parameterek(&["10", "9", "0"]));
+        assert_eq!(eredmeny.map(|kep| kep.dimensions()), Ok((105, 105)));
+    }
+
+    // Elvárt érték forrása: PicasaPy futtatás apply_pixelate hívással
+    // ugyanazzal a képpel, a test_pixelate_kerekites_4912.py eseteire.
+    #[test]
+    fn pixelate_kicsinyites_keppontjai_a_picasapy_meresevel_egyeznek() {
+        for (oldal, meret, vart_hash, vart_kozep) in [
+            (105_u32, "10", 0x7fea_428b_e352_09c9_u64, [136, 127, 128]),
+            (5, "2", 0x13e7_08b0_daf3_b0ad, [138, 246, 26]),
+        ] {
+            let kep = image::RgbImage::from_fn(oldal, oldal, |x, y| {
+                image::Rgb([
+                    ((x * 43 + y * 17 + 19) % 256) as u8,
+                    ((x * 11 + y * 71 + 83) % 256) as u8,
+                    ((x * 29 + y * 37 + 151) % 256) as u8,
+                ])
+            });
+            let eredmeny = alkalmaz(&kep, &parameterek(&[meret, "9", "0"]));
+            assert!(eredmeny.is_ok(), "oldal: {oldal}");
+            if let Ok(eredmeny) = eredmeny {
+                let hash = eredmeny.pixels().flat_map(|pixel| pixel.0).fold(
+                    0xcbf2_9ce4_8422_2325_u64,
+                    |hash, bajt| (hash ^ u64::from(bajt)).wrapping_mul(0x100_0000_01b3),
+                );
+                assert_eq!(hash, vart_hash, "oldal: {oldal}");
+                assert_eq!(eredmeny.get_pixel(oldal / 2, oldal / 2).0, vart_kozep);
+            }
+        }
+    }
 }

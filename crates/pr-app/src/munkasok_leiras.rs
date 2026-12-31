@@ -20,7 +20,7 @@ const LEZARASI_VARAKOZAS: Duration = Duration::from_millis(500);
 
 /// A nem üres mappaleírások és a gyűjtemény-besorolások, mappaútvonal szerint. A hívó
 /// háttérszál, mert minden mappa `.picasa.ini` fájlját megnyitja.
-pub(super) fn mappa_leirasok_olvas(mappak: &[Mappa], index_ut: Option<&Path>) -> Eredmeny {
+pub(crate) fn mappa_leirasok_olvas(mappak: &[Mappa], index_ut: Option<&Path>) -> Eredmeny {
     let olvasva = Instant::now();
     let mut leirasok = HashMap::new();
     let mut ertekek = HashMap::new();

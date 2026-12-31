@@ -1,7 +1,7 @@
 //! A saját gyűjtemények sorainak előállítása az oldalsávhoz.
 
 use std::collections::HashSet;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use pr_index::mappa_rendezes::MappaRendezesiSor;
 use pr_ini::folder_category::{OTHER_STUFF_CATEGORY, PROJECTS_CATEGORY};
@@ -190,19 +190,16 @@ impl super::OldalsavModell {
         zartak(&self.gyujtemenyek, &self.lapos_sorok)
     }
 
-    /// Igaz, ha a gyűjtemény bezárása után egyetlen látható kép sem maradna (PicasaPy
-    /// `closingHidesEverything`): a rejtett kép nem számít láthatónak.
-    pub(crate) fn zaras_mindent_elrejt(&self, nev: &str) -> bool {
+    /// Igaz, ha a bezárás az átadott, éppen látható képek mindegyikét elrejtené.
+    pub(crate) fn zaras_mindent_elrejt_lathato(&self, nev: &str, mappak: &[PathBuf]) -> bool {
+        if mappak.is_empty() {
+            return false;
+        }
         let utana = zartak(
             &gyujtemeny_lista::bezart_beallit(&self.gyujtemenyek, nev, true),
             &self.lapos_sorok,
         );
-        let mut kepesek = self
-            .lapos_sorok
-            .iter()
-            .filter(|sor| sor.kep_db > 0)
-            .peekable();
-        kepesek.peek().is_some() && kepesek.all(|sor| utana.contains(Path::new(&sor.ut)))
+        mappak.iter().all(|mappa| utana.contains(mappa))
     }
 }
 

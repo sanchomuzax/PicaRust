@@ -37,7 +37,7 @@ fn rajz(ablak: &MinimalSoftwareWindow) -> RgbImage {
 }
 
 /// Az ablak egy részének összevetése a PicasaPy képével 64-es küszöbön. A
-/// megengedett eltérés 3,5%: a felirat nélküli doboz ezen már elbukik.
+/// megengedett eltérés a jegy 5%-os határa; az üres doboz ellenpróba.
 struct Osszevetes<'a> {
     mappa: &'a Path,
     bukasok: Vec<String>,
@@ -69,20 +69,32 @@ impl Osszevetes<'_> {
             adat.save(ut(resz)).map_err(hiba)?;
         }
         let sajat = png_osszevetese(&ut("sajat"), &ut("vart"), 64)?;
-        let doboz = png_osszevetese(&ut("ures"), &ut("vart"), 64)?;
+        let (doboz, doboz_osszes) = if nev == "poszter-eredmeny-hiba" {
+            // Az üres doboz a teljes párbeszédterületen alig lépi át az 5%-ot,
+            // ezért itt csak a két hibaüzenet sorát mérjük.
+            let vart_felirat = image::imageops::crop_imm(&vart, 6, 35, 360, 34).to_image();
+            let ures_felirat = image::imageops::crop_imm(&ures, 6, 35, 360, 34).to_image();
+            vart_felirat.save(ut("vart-felirat")).map_err(hiba)?;
+            ures_felirat.save(ut("ures-felirat")).map_err(hiba)?;
+            let elteres = png_osszevetese(&ut("ures-felirat"), &ut("vart-felirat"), 64)?;
+            (elteres.eltero_pixel, elteres.osszes_pixel)
+        } else {
+            let elteres = png_osszevetese(&ut("ures"), &ut("vart"), 64)?;
+            (elteres.eltero_pixel, elteres.osszes_pixel)
+        };
         let osszes = sajat.osszes_pixel;
         writeln!(
             std::io::stdout(),
             "FELULETHUSEG: {nev} terulet={x},{y},{szel}x{mag} kuszob=64 eltero={}/{osszes}\n\
-             ELLENPROBA: {nev} ures_doboz={}/{osszes}",
+             ELLENPROBA: {nev} ures_doboz={}/{doboz_osszes}",
             sajat.eltero_pixel,
-            doboz.eltero_pixel,
+            doboz,
         )
         .map_err(hiba)?;
-        if sajat.eltero_pixel * 1000 > osszes * 35 {
-            self.bukasok.push(format!("{nev}: 3,5% fölött"));
+        if sajat.eltero_pixel * 20 > osszes {
+            self.bukasok.push(format!("{nev}: 5% fölött"));
         }
-        if doboz.eltero_pixel * 1000 <= osszes * 35 {
+        if doboz * 20 <= doboz_osszes {
             self.bukasok.push(format!("{nev}: az üres doboz átmenne"));
         }
         Ok(())

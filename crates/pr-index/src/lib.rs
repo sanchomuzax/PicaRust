@@ -69,7 +69,7 @@ pub mod szerkesztes_naplo;
 mod szin_gyorsitar;
 #[cfg(test)]
 mod szintokenek_tesztek;
-
+pub mod tomorit;
 pub use albumok::{
     album_mappa_adatok_mappakbol, IndexAlbumDefinicio, IndexAlbumFotoAdat, IndexAlbumMappaAdat,
     IndexUresAlbum,

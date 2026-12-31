@@ -271,6 +271,185 @@ fn a_vagas_es_kiegyenesites_mind_az_ot_allapota_egyezik_a_picasapyvel() -> Resul
     Ok(())
 }
 
+/// A lekerekített téglalap tartalmazza-e a pontot (a PicasaPy `_lekerekitett_pont_benne`-je).
+fn lekerekitett_benne(x: f32, y: f32, szel: f32, mag: f32, sugar: f32) -> bool {
+    let cx = x.clamp(sugar, szel - sugar);
+    let cy = y.clamp(sugar, mag - sugar);
+    (x - cx).powi(2) + (y - cy).powi(2) <= sugar * sugar
+}
+
+/// A sáv 0xce átlátszóságú rétege az `alap` fölött.
+fn savval_kevert(alap: [u8; 3], elo: [u8; 3]) -> [u8; 3] {
+    const ALFA: f32 = 206.0 / 255.0;
+    std::array::from_fn(|i| {
+        (f32::from(alap[i]) * (1.0 - ALFA) + f32::from(elo[i]) * ALFA).round() as u8
+    })
+}
+
+fn szin_kozel(a: [u8; 3], b: [u8; 3]) -> bool {
+    a.iter().zip(b).all(|(&a, b)| a.abs_diff(b) <= 5)
+}
+
+/// A sáv mértana a két kép (eszköz nélkül és kiegyenesítés közben) képpontjain: 447x28 (267 +
+/// 11 + 82 + 5 + 82), 7 képpontos sarok, 2 képpontos keret, egész képpontos élek, és a gombpár
+/// alatt nincs rács (PicasaPy `test_kiegyenesites_savforma_4073.py`).
+fn sav_mertana(alap: &RgbImage, kep: &RgbImage, sav_x: u32, sav_y: u32) -> Result<(), String> {
+    let hatter = alap.get_pixel(sav_x + 100, sav_y + 14).0;
+    let toltes = savval_kevert(hatter, [80, 80, 80]);
+    let keretek = [
+        savval_kevert(hatter, [203, 202, 202]),
+        savval_kevert(toltes, [203, 202, 202]),
+    ];
+    // a rács 44 képpontonként ismétlődik: a sáv fölött ugyanott keressük a vonalait
+    let racsos =
+        |x: u32, y: u32| !szin_kozel(kep.get_pixel(x, y - 44).0, alap.get_pixel(x, y - 44).0);
+    let (mut vizsgalt, mut racs_a_gombok_alatt) = (0_usize, 0_usize);
+    let mut hibak = Vec::new();
+    for (bal, szel) in [(0_u32, 267_u32), (278, 82), (365, 82)] {
+        let gomb = bal > 0;
+        for (dx, dy) in (0..szel).flat_map(|dx| (0..28_u32).map(move |dy| (dx, dy))) {
+            let (x, y) = (sav_x + bal + dx, sav_y + dy);
+            if gomb && racsos(x, y) {
+                racs_a_gombok_alatt += 1;
+            }
+            // a fogantyú és a gombfelirat a sáv fölött áll, a csúszka alatt a rács látszik
+            let takart = if gomb {
+                (8..74).contains(&dx) && (6..22).contains(&dy)
+            } else {
+                (122..146).contains(&dx) || racsos(x, y)
+            };
+            if takart {
+                continue;
+            }
+            let (px, py) = (dx as f32 + 0.5, dy as f32 + 0.5);
+            let kint = |x: f32, y: f32| lekerekitett_benne(x, y, szel as f32, 28.0, 7.0);
+            let bent =
+                |x: f32, y: f32| lekerekitett_benne(x - 2.0, y - 2.0, szel as f32 - 4.0, 24.0, 5.0);
+            let (benne, belso) = (kint(px, py), bent(px, py));
+            // az élsimított határ raszterezése nem mérce
+            let szomszedok = [(-1.0, 0.0), (1.0, 0.0), (0.0, -1.0), (0.0, 1.0)];
+            if szomszedok
+                .iter()
+                .any(|&(a, b)| kint(px + a, py + b) != benne)
+                || (benne
+                    && szomszedok
+                        .iter()
+                        .any(|&(a, b)| bent(px + a, py + b) != belso))
+            {
+                continue;
+            }
+            let kapott = kep.get_pixel(x, y).0;
+            let jo = if !benne {
+                szin_kozel(kapott, alap.get_pixel(x, y).0)
+            } else if belso {
+                szin_kozel(kapott, toltes)
+            } else {
+                keretek.iter().any(|&k| szin_kozel(kapott, k))
+            };
+            vizsgalt += 1;
+            if !jo {
+                hibak.push((bal + dx, dy, kapott));
+            }
+        }
+        // egész képpontos élek: a két szélső oszlop teljes keret, a következő külső érintetlen
+        let y = sav_y + 14;
+        for dx in [0, 1, szel - 2, szel - 1] {
+            let kapott = kep.get_pixel(sav_x + bal + dx, y).0;
+            if !keretek.iter().any(|&k| szin_kozel(kapott, k)) {
+                hibak.push((bal + dx, 14, kapott));
+            }
+        }
+        for x in [sav_x + bal - 1, sav_x + bal + szel] {
+            // a gombpár (278..447) maszkján belül a rács sem látszhat
+            let maszkolt = (sav_x + 278..sav_x + 447).contains(&x);
+            if (maszkolt || !racsos(x, y))
+                && !szin_kozel(kep.get_pixel(x, y).0, alap.get_pixel(x, y).0)
+            {
+                hibak.push((x - sav_x, 14, kep.get_pixel(x, y).0));
+            }
+        }
+    }
+    // a két gomb közti 5 képpontos rés is a gombpár maszkja
+    for (dx, dy) in (360..365_u32).flat_map(|dx| (0..28_u32).map(move |dy| (dx, dy))) {
+        let (x, y) = (sav_x + dx, sav_y + dy);
+        racs_a_gombok_alatt += usize::from(racsos(x, y));
+        if !szin_kozel(kep.get_pixel(x, y).0, alap.get_pixel(x, y).0) {
+            hibak.push((dx, dy, kep.get_pixel(x, y).0));
+        }
+    }
+    if vizsgalt < 1000 || racs_a_gombok_alatt < 10 {
+        return Err(format!(
+            "a mérés semmitmondó: {vizsgalt} képpont, {racs_a_gombok_alatt} rácspont a gombok alatt"
+        ));
+    }
+    if hibak.is_empty() {
+        return Ok(());
+    }
+    Err(format!(
+        "{} eltérő képpont a sávban, az elsők: {:?}",
+        hibak.len(),
+        &hibak[..hibak.len().min(5)]
+    ))
+}
+
+/// A Kiegyenesítés sávformája rögzített ablakmagasságoknál és szélesség-söprésnél (#4073, #1115).
+#[test]
+fn a_kiegyenesites_savforma_tobb_ablakmagassagnal_es_szelessegnel_ep_4073_1115(
+) -> Result<(), String> {
+    let alap = crate::kepernyokep::racs_tesztek::TesztMappa::uj("kiegyenesites-sav-1115")?;
+    let keptar = alap.0.join("keptar");
+    let gyorstar = alap.0.join("gyorstar");
+    std::fs::create_dir_all(&keptar).map_err(|h| h.to_string())?;
+    std::fs::create_dir_all(&gyorstar).map_err(|h| h.to_string())?;
+    let kep0_ut = keptar.join("kep.png");
+    RgbImage::from_pixel(240, 180, Rgb([40, 90, 160]))
+        .save_with_format(&kep0_ut, ImageFormat::Png)
+        .map_err(|h| h.to_string())?;
+    let meret = std::fs::metadata(&kep0_ut)
+        .map_err(|h| h.to_string())?
+        .len();
+    let foto = Foto {
+        ut: kep0_ut,
+        meret,
+        mtime_ns: 1,
+    };
+
+    for (szel, mag) in [
+        (1000_u32, 675_u32),
+        (1000, 680),
+        (1000, 685),
+        (1001, 680),
+        (1280, 680),
+    ] {
+        let k_ut = keptar.clone();
+        let f_klon = foto.clone();
+        std::thread::spawn(move || -> Result<(), String> {
+            let mut p =
+                super::VagasProba::uj_merettel(&k_ut, std::slice::from_ref(&f_klon), szel, mag)?;
+            if !p.kezelo.nyiss_nezot(&p.app, 0) {
+                return Err("a kép nem nyílt meg".to_owned());
+            }
+            p.varj("kép betöltése", |p| {
+                p.kezelo.szerkeszto.borrow().eredeti().is_some()
+            })?;
+            let elotte = p.rajzol();
+            p.app.invoke_szerkeszto_esemeny("tilt-enter".into(), 0.0);
+            p.varj("a kiegyenesítés megnyílt", |p| {
+                p.app.get_szerkeszto_allapot().aktiv_eszkoz == "tilt"
+            })?;
+            let utana = p.rajzol();
+            let (fx, fy, fw, fh) = p.festett_kep_doboz();
+            let sav_x = (fx + (fw - 447.0) / 2.0).round() as u32;
+            let sav_y = (fy + fh - 38.0).round() as u32;
+            sav_mertana(&elotte, &utana, sav_x, sav_y)
+        })
+        .join()
+        .map_err(|_| "szálhiba".to_owned())?
+        .map_err(|h| format!("{szel}x{mag}: {h}"))?;
+    }
+    Ok(())
+}
+
 /// A PicaRust négy állapota az egyéni arányokhoz, 888x880-as ablakban (a PicasaPy-képek 1013x880-asak).
 struct EgyeniAllapotok {
     lista: RgbImage,

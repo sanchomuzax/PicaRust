@@ -111,13 +111,15 @@ pub const ELVALASZTO: Tetel = Tetel {
 /// Nézet ▸ Indexkép felirata öt tétele a rács feliratmódját állítja, a Mappanézet 13 tétele pedig
 /// a bal oldalsáv nézetmenüjének műveletét hívja (`nezet-menu-valasztva`). Az Eszközök ▸ Import a
 /// Picasából tétel megnyitja a régi Picasa adatainak párbeszédét. A Keresés a lemezen tételek a
-/// rendszer fájlkezelőjét nyitják meg (`lemezen_megkeres_felulet`).
+/// rendszer fájlkezelőjét nyitják meg (`lemezen_megkeres_felulet`). A Fájl ▸ Fájl(ok)
+/// megnyitása szerkesztőben a kijelölt képeket a rendszer társított programjának adja (#1000).
 /// A Nézet ▸ Kis és Normál indexképek a csúszka útján 96, illetve 144 képpontra állítja a rácsot.
 /// A tesztek ehhez a forráshoz kötik a listát.
 pub const MUKODO_TETELEK: &[&str] = &[
     "menuFileNewAlbum",
     "menuFileAddFolder",
     "menuFileImportFrom",
+    "menuFileOpenInEditor",
     "menuFileMoveToNewFolder",
     "menuFileRename",
     "menuFileSave",
@@ -127,6 +129,7 @@ pub const MUKODO_TETELEK: &[&str] = &[
     "menuFileExport",
     "menuFileLocate",
     "menuFileDelete",
+    "menuFileEmail",
     "menuFileExit",
     "menuEditUndoPasteAllEffects",
     "menuEditUndoBatchEdit",
@@ -198,6 +201,7 @@ pub const MUKODO_TETELEK: &[&str] = &[
     "menuCreatePoster",
     "menuToolsFolderManager",
     "menuToolsAdjustTimestamp",
+    "menuToolsDedup",
     "menuToolsDedupManager",
     "menuToolsSearchRed",
     "menuToolsSearchOrange",
@@ -206,6 +210,7 @@ pub const MUKODO_TETELEK: &[&str] = &[
     "menuToolsSearchBlue",
     "menuToolsSearchPurple",
     "menuToolsSearchBlack",
+    "menuToolsCompactDatabase",
     "menuToolsOptions",
     "menuToolsImportFromPicasa",
 ];

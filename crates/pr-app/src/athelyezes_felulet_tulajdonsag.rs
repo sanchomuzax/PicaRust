@@ -24,8 +24,12 @@ use crate::mappa_tulajdonsag::{
 };
 use crate::munkasok::figyelt_gyokerek::feloldott_utvonal;
 use crate::munkasok::INDEX_FAJL;
+use crate::szerkeszto_munkas::MentesKapu;
 use crate::ures_allapot::OlvasasJelzo;
 use crate::{naplo, AppWindow, AthelyezesAllapot, AthelyezesLap, HibasavAllapot, UjMappaAllapot};
+
+#[path = "athelyezes_felulet_album_tulajdonsag.rs"]
+pub(super) mod album;
 
 /// A dátummező alakja (PicasaPy magyar beállítás).
 const DATUM_ALAK: &str = "yyyy. MM. dd.";
@@ -41,6 +45,10 @@ pub(super) enum Lepes {
         adat: MappaAdat,
         uzenetek: Receiver<Uzenet>,
     },
+    /// Az „Album tulajdonságai” ablak lépései (#1038).
+    AlbumBetoltes(Receiver<album::AlbumAdat>),
+    AlbumAblak(album::AlbumAdat),
+    AlbumMentes(Receiver<album::MentesVege>),
 }
 
 /// A mentő szál üzenetei.
@@ -74,6 +82,8 @@ struct Keres {
     gyorstar: Option<PathBuf>,
     gyoker: PathBuf,
     figyelo: Arc<OlvasasJelzo>,
+    /// A mentő szál kapuja: az átnevezés idejére zárva (#1135).
+    kapu: MentesKapu,
 }
 
 /// A tárolt tulajdonságok a mappa ini-jéből; olvashatatlan fájlnál üres mezők.
@@ -165,10 +175,29 @@ fn mentes(keres: Keres, ki: &Sender<Uzenet>) {
     // a mappafigyelő a zár alatt áll, amíg az index az új útra nem került
     let mut athelyezesek = atnevezes.as_ref().map(|_| keres.figyelo.athelyezes_zar());
     let mut atvetel = None;
+    // a mentő szál az ini-írások végéig vár, hogy ne versenyezzenek egy fájlért (#1135)
+    let mut kapuorzo = atnevezes.as_ref().map(|_| keres.kapu.zar(&forras));
     if let (Some(cel), Some(lista)) = (&atnevezes, athelyezesek.as_mut()) {
+        // indexhiba mellett a lemezes átnevezés el sem indul, ahogy a PicasaPy a régi nevet
+        // állítja vissza: a forrás ép marad, a cél nem jön létre (#937)
+        if let Some(gyorstar) = keres.gyorstar.as_deref() {
+            let index_ut = gyorstar.join(INDEX_FAJL);
+            if index_ut.symlink_metadata().is_ok() {
+                let _sor = crate::index_sor::sorra_var(&index_ut);
+                if let Err(hiba) = Index::megnyit(&index_ut) {
+                    let _ = ki.send(Uzenet::Megtagadva(format!(
+                        "Az index nem nyitható meg, ezért a mappa nem nevezhető át: {hiba}"
+                    )));
+                    return;
+                }
+            }
+        }
         if let Err(hiba) = mappat_atnevez(&forras, cel, &MappaMuveletek::valodi()) {
             let _ = ki.send(Uzenet::Megtagadva(hiba));
             return;
+        }
+        if let Some(orzo) = kapuorzo.as_mut() {
+            orzo.sikerult(cel);
         }
         atvetel = Some(kiserok_atirasa(
             keres.gyorstar.as_deref(),
@@ -187,6 +216,7 @@ fn mentes(keres: Keres, ki: &Sender<Uzenet>) {
         nyitva: false,
     };
     let datum_irva = irasok(valtozasok, &mut vege);
+    drop(kapuorzo);
     if let Some((kesz, varakozas)) = atvetel {
         let elkuldve = ki.send(Uzenet::Atnevezve(kesz)).is_ok();
         atvetelre_var(varakozas, elkuldve, keres.gyorstar.as_deref());
@@ -252,7 +282,8 @@ fn irasok(valtozasok: Vec<Valtozas>, vege: &mut Vege) -> bool {
     datum_irva
 }
 
-/// A mappalista sorai az indexből, a mappa frissített dátumával.
+/// A mappalista sorai az indexből, a mappa frissített dátumával. A rejtett mappa sora is
+/// benne van, különben a sorok cseréjekor elveszne a dátuma (#1112).
 fn mappasorok(
     gyorstar: Option<&Path>,
     mappa: &Path,
@@ -267,7 +298,7 @@ fn mappasorok(
         if datum_irva {
             index.mappa_datumot_frissit(mappa)?;
         }
-        index.mappa_rendezesi_sorok(false)
+        index.mappa_rendezesi_sorok(true)
     });
     sorok
         .map_err(|hiba| naplo(&format!("a mappalista frissitese: {hiba}")))
@@ -322,6 +353,33 @@ impl Kezelo {
         if !matches!(self.athelyezes.szakasz, Szakasz::Nyugalom) || mappa.as_os_str().is_empty() {
             return;
         }
+        // albumnézetben a menüsor az album azonosítóját adja át, nem mappa útvonalát;
+        // a jelzés maga a lista, a felület szála nem nyúl a lemezhez (#1038)
+        let token = mappa.to_string_lossy().into_owned();
+        let album = {
+            let oldalsav = self.oldalsav_kezelo.borrow();
+            let lista = &oldalsav.albumok.albumlista;
+            lista
+                .albumok()
+                .iter()
+                .find(|sor| sor.token() == token)
+                .map(|_sor| lista.tagok(&token, true))
+        };
+        if let Some(tagok) = album {
+            let (ki, be) = mpsc::channel();
+            let gyorstar = self.gyorstar.clone();
+            std::thread::spawn(move || {
+                let _ = ki.send(album::olvas(token, tagok, gyorstar));
+            });
+            self.athelyezes.szakasz = Szakasz::Tulajdonsag(Box::new(Lepes::AlbumBetoltes(be)));
+            return;
+        }
+        // a közben eltűnt album azonosítója nem mehet tovább (#1038); relatív útja csak a
+        // relatív gyökérrel indított képtár mappájának lehet
+        let gyoker = &self.gyoker;
+        if !mappa.is_absolute() && (gyoker.as_os_str().is_empty() || !mappa.starts_with(gyoker)) {
+            return;
+        }
         // Windowson a mappafa köztes sora `/` jellel tagolt
         let mappa: PathBuf = mappa.components().collect();
         let (ki, be) = mpsc::channel();
@@ -343,6 +401,12 @@ impl Kezelo {
     }
 
     fn mappa_tulajdonsag_valasz(&mut self, app: &AppWindow, lepes: Lepes, kod: i32) {
+        if matches!(
+            lepes,
+            Lepes::AlbumAblak(_) | Lepes::AlbumBetoltes(_) | Lepes::AlbumMentes(_)
+        ) {
+            return self.album_tulajdonsag_valasz(app, lepes, kod);
+        }
         let adat = match lepes {
             Lepes::Ablak(adat) if kod != 0 => adat,
             Lepes::Ablak(_) | Lepes::Betoltes(_) => {
@@ -350,6 +414,8 @@ impl Kezelo {
             }
             // mentés közben nincs mit dönteni
             lepes @ Lepes::Mentes { .. } => return self.tulajdonsag_all(lepes),
+            // az album lépései fent már elmentek
+            lepes => return self.tulajdonsag_all(lepes),
         };
         // hibás dátummal az ablak nyitva marad, a beírt mezők nem vesznek el
         let Some(piszkozat) = piszkozat_a_mezokbol(app, &adat) else {
@@ -375,6 +441,7 @@ impl Kezelo {
             gyorstar: self.gyorstar.clone(),
             gyoker: self.gyoker.clone(),
             figyelo: Arc::clone(&self.figyelo_olvasas),
+            kapu: self.mentes_kapu(),
         };
         if let Some(szal) = self.athelyezes.szal.take() {
             let _ = szal.join();
@@ -430,16 +497,38 @@ impl Kezelo {
                         ablakot_zar(&mut self.athelyezes, app);
                     }
                 },
-                lepes @ Lepes::Ablak(_) => return self.tulajdonsag_all(lepes),
+                Lepes::AlbumBetoltes(be) => match be.try_recv() {
+                    Ok(adat) => {
+                        album::ablakot_mutat(app, &adat, &self.mai_nap_iso());
+                        self.tulajdonsag_all(Lepes::AlbumAblak(adat));
+                    }
+                    Err(TryRecvError::Empty) => {
+                        return self.tulajdonsag_all(Lepes::AlbumBetoltes(be))
+                    }
+                    Err(TryRecvError::Disconnected) => return,
+                },
+                Lepes::AlbumMentes(uzenetek) => match uzenetek.try_recv() {
+                    Ok(vege) => self.album_mentes_vege(app, vege),
+                    Err(TryRecvError::Empty) => {
+                        return self.tulajdonsag_all(Lepes::AlbumMentes(uzenetek))
+                    }
+                    Err(TryRecvError::Disconnected) => {
+                        let hiba = "Az albumot nem sikerült menteni.";
+                        app.global::<HibasavAllapot>().set_szoveg(hiba.into());
+                        ablakot_zar(&mut self.athelyezes, app);
+                    }
+                },
+                lepes @ (Lepes::Ablak(_) | Lepes::AlbumAblak(_)) => {
+                    return self.tulajdonsag_all(lepes);
+                }
             }
         }
     }
 
     fn mappa_tulajdonsag_mentve(&mut self, app: &AppWindow, adat: MappaAdat, vege: Vege) {
         if let Some(sorok) = vege.sorok {
-            self.oldalsav_kezelo
-                .borrow_mut()
-                .alkalmaz_nezet_adat(app, sorok);
+            // a rács is rendeződik az új dátum szerint, nem csak a hasáb (#1112)
+            self.nezet_adat_es_racs(app, sorok);
         }
         if let Some(leiras) = vege.leiras {
             let sorok = self
@@ -457,6 +546,20 @@ impl Kezelo {
             self.tulajdonsag_all(Lepes::Ablak(adat));
         } else {
             ablakot_zar(&mut self.athelyezes, app);
+        }
+    }
+
+    /// Az átkerült mappa régi helyén maradt példány üzenete.
+    pub(super) fn maradek_hibaja(&mut self, app: &AppWindow, maradek: Option<PathBuf>) {
+        if let Some(maradek) = maradek {
+            self.athelyezes.hiba(
+                app,
+                format!(
+                    "A mappa átkerült, de a régi példányt nem sikerült teljesen törölni. A \
+                     maradék itt van: {}",
+                    maradek.display()
+                ),
+            );
         }
     }
 

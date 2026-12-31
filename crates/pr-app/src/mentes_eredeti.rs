@@ -80,6 +80,8 @@ pub(crate) enum Pont {
     Atnevezes,
     /// Az állapotfájl cserélő átnevezése előtt.
     AllapotAtnevezes,
+    /// A nem átírható állapotfájl törlése előtt.
+    AllapotTorles,
 }
 
 /// A kép mentendő szerkesztése a mappa ini-jéből.
@@ -776,8 +778,9 @@ mod tesztek;
 mod vissza;
 
 pub(crate) use vissza::{
-    allapotfajl, allapottal, eredeti_visszaallitasa_reszlettel, kulso_valtozas,
-    utolso_mentes_visszavonasa_reszlettel, van_mentett_masolat, VisszaHiba,
+    allapotfajl, allapottal, eredeti_visszaallitasa_reszlettel, kulso_valtozas_tartalekkal,
+    tartalek_elfelejtese, tartalek_rogzitese, utolso_mentes_visszavonasa_reszlettel,
+    van_mentett_masolat, VisszaHiba,
 };
 #[cfg(test)]
-pub(crate) use vissza::{eredeti_visszaallitasa, utolso_mentes_visszavonasa};
+pub(crate) use vissza::{eredeti_visszaallitasa, kulso_valtozas, utolso_mentes_visszavonasa};

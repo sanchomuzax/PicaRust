@@ -337,6 +337,37 @@ fn a_figyelo_korabbi_jelzese_sem_engedi_el_a_torolt_aktiv_mappat_942() -> Eredme
     Ok(())
 }
 
+/// A figyelő a sikeres törlés válasza után is jelezheti az eltűnést: a mappa ekkor is aktív
+/// marad. Az úton később keletkezett új mappa eltűnése viszont elengedi.
+#[test]
+fn a_figyelo_keso_jelzese_sem_engedi_el_a_torolt_aktiv_mappat_1105() -> Eredmeny942 {
+    let gyoker = keptar("1105-figyelo-keson", &["2025-tel", "2026-nyar"])?;
+    let gyorstar = TesztGyorstar::uj("1105-figyelo-keson-adat")?;
+    let kuka = TesztGyorstar::uj("1105-figyelo-keson-kuka")?;
+    let mut proba = Proba::indit(&gyoker.0, &gyorstar.0, &kuka.0, 2)?;
+    proba.valaszd_a_mappat("2026-nyar")?;
+    let aktiv = gyoker.0.join("2026-nyar");
+    let elotte = proba.kezelo.teljes_konyvtar();
+    let utana: Vec<_> = elotte
+        .iter()
+        .filter(|mappa| mappa.ut != aktiv)
+        .cloned()
+        .collect();
+    let valtozasok = pr_scan::Valtozasok {
+        megszunt_mappak: vec![aktiv.clone()],
+        ..Default::default()
+    };
+    let mut oldalsav = proba.kezelo.oldalsav_kezelo.borrow_mut();
+    oldalsav.sajat_torles_indul(&aktiv);
+    oldalsav.sajat_torles_kesz(&aktiv);
+    oldalsav.aktiv_a_valtozas_utan(&valtozasok, &utana, &utana);
+    assert_eq!(oldalsav.modell.aktiv_ut(), aktiv.to_str());
+
+    oldalsav.aktiv_a_valtozas_utan(&valtozasok, &elotte, &utana);
+    assert_eq!(oldalsav.modell.aktiv_ut(), None);
+    Ok(())
+}
+
 /// A sikeres saját törlés jelzője nem marad fenn: ugyanazon az úton új mappa keletkezik, és
 /// annak külső eltűnése az aktív kijelölést elengedi (#1105).
 #[test]

@@ -61,8 +61,8 @@ pub(crate) struct Kezelo {
     figyelt: Vec<String>,
     arckizart: Vec<String>,
     scanlista: ScanList,
+    scanlista_betolteskor: ScanList,
     kizart_gyokerek: Vec<String>,
-    sirkovek: Vec<String>,
     elnemitott: Vec<Kulcs>,
     elnemitott_visszaallitas: Option<Vec<Kulcs>>,
     sorok: Vec<SorAdat>,
@@ -144,8 +144,8 @@ impl Kezelo {
             figyelt: Vec::new(),
             arckizart: Vec::new(),
             scanlista: ScanList::default(),
+            scanlista_betolteskor: ScanList::default(),
             kizart_gyokerek: Vec::new(),
-            sirkovek: Vec::new(),
             elnemitott: Vec::new(),
             elnemitott_visszaallitas: None,
             sorok: Vec::new(),
@@ -391,6 +391,7 @@ impl Kezelo {
         let korabban_kizart = self.scanlista.excluded.clone();
         let terv = mentes.terv(&figyelt);
         let mut scanlista = self.scanlista.clone();
+        let scanlista_betolteskor = self.scanlista_betolteskor.clone();
         let mut kerelmek = Vec::new();
         for hivas in mentes.hivasok() {
             match hivas {
@@ -407,7 +408,6 @@ impl Kezelo {
         let kuldo = self.kuldo.clone();
         let gyoker = self.gyoker.clone();
         let gyorstar = self.gyorstar.clone();
-        let regi_sirkovek = self.sirkovek.clone();
         let elnemitott = self.elnemitott.clone();
         self.elozomenet = Some(regi);
         self.mentes_folyamatban = true;
@@ -417,11 +417,12 @@ impl Kezelo {
         self.frissit_felulet(app);
         thread::spawn(move || {
             let eredmeny = mentes_vegrehajtasa(
+                &gyoker,
                 &gyorstar,
                 terv,
                 &kerelmek,
+                scanlista_betolteskor,
                 scanlista,
-                regi_sirkovek,
                 elnemitott,
             )
             .map(|adat| adat.befoglalokkal(&gyoker));
@@ -501,8 +502,8 @@ impl Kezelo {
                     self.figyelt = adat.figyelt;
                     self.arckizart = adat.arckizart;
                     self.scanlista = adat.scanlista;
-                    self.kizart_gyokerek = adat.kizart_gyokerek.clone();
-                    self.sirkovek = adat.sirkovek;
+                    self.scanlista_betolteskor = self.scanlista.clone();
+                    self.kizart_gyokerek = adat.kizart_gyokerek;
                     self.elnemitott = adat.elnemitott;
                     // mint a PicasaPy megtartott ablakában: a kinyitott ágak és a kijelölés
                     // az újranyitást is túlélik
@@ -521,7 +522,7 @@ impl Kezelo {
                     self.varakozas_szoveg.clear();
                     valtozasok.push(Valtozas::Betoltve(
                         self.figyelt.clone(),
-                        adat.kizart_gyokerek,
+                        adat.lathatosag_kizart,
                         adat.befoglalo_gyokerek,
                     ));
                 }
@@ -534,8 +535,8 @@ impl Kezelo {
                     self.figyelt = adat.figyelt;
                     self.arckizart = adat.arckizart;
                     self.scanlista = adat.scanlista;
-                    self.kizart_gyokerek = adat.kizart_gyokerek.clone();
-                    self.sirkovek = adat.sirkovek;
+                    self.scanlista_betolteskor = self.scanlista.clone();
+                    self.kizart_gyokerek = adat.kizart_gyokerek;
                     self.elnemitott = adat.elnemitott;
                     self.elnemitott_visszaallitas = None;
                     self.elozomenet = None;
@@ -550,7 +551,7 @@ impl Kezelo {
                     });
                     valtozasok.push(Valtozas::Beallitasok(
                         self.figyelt.clone(),
-                        adat.kizart_gyokerek,
+                        adat.lathatosag_kizart,
                         adat.befoglalo_gyokerek,
                     ));
                 }

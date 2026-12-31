@@ -75,10 +75,12 @@ fn a_sor_nem_indul_el_nyitott_mappa_megerosito_ablak_alatt() -> Eredmeny {
     utem(&mut k);
     assert_eq!(sor_hossz(&k), 1);
 
-    // Mappatörlés megerősítő ablaka nyitva van, mielőtt a mozgatás lezárul
-    k.p.app
-        .global::<MappaMuveletAllapot>()
-        .set_parbeszed(MappaParbeszedFajta::Torles);
+    // A mappatörlés kérdése valódi jobb kattintásra és menütételre nyílik meg
+    k.jobb_kattintas_a_soron(&masik)?;
+    k.nyitott_tetel("folderMenuDeleteFolder")?;
+    utem(&mut k);
+    let parbeszed = k.p.app.global::<MappaMuveletAllapot>().get_parbeszed();
+    assert_eq!(parbeszed, MappaParbeszedFajta::Torles, "a kérdés megnyílt");
     valasz.send(())?;
     let uj_a = masik.join("Nyári képek").join("a.jpg");
     k.var("az áthelyezés lezárul", |k| lezarult(k, &uj_a))?;
@@ -89,10 +91,11 @@ fn a_sor_nem_indul_el_nyitott_mappa_megerosito_ablak_alatt() -> Eredmeny {
     );
     assert_eq!(k.lap(), AthelyezesLap::Nincs);
 
-    // Bezárva, majd más megerősítő ablak (gyűjteménytörlés, tálcaürítés) alatt is vár
-    k.p.app
-        .global::<MappaMuveletAllapot>()
-        .set_parbeszed(MappaParbeszedFajta::Nincs);
+    // Escape bezárja, majd más megerősítő ablak alatt is vár a sor
+    billentyu(&k, Key::Escape);
+    let parbeszed = k.p.app.global::<MappaMuveletAllapot>().get_parbeszed();
+    assert_eq!(parbeszed, MappaParbeszedFajta::Nincs, "Escape bezárta");
+    assert!(masik.is_dir(), "a célmappa megmaradt");
     k.p.app
         .global::<GyujtemenyAllapot>()
         .set_parbeszed(GyujtemenyParbeszedFajta::Torles);
@@ -191,15 +194,15 @@ fn a_rovid_irok_bevarasa_nem_blokkolja_a_felulet_szalat() -> Eredmeny {
     let cel_klon = cel_fajl.clone();
     k.p.kezelo.athelyezes.irok.sorban(move || {
         let _ = indult_ki.send(());
-        let _ = enged_be.recv();
+        // engedély nélkül is véget ér, így a bevárás elbukik, nem örökre áll
+        let _ = enged_be.recv_timeout(Duration::from_secs(20));
         let _ = fs::write(&cel_klon, b"kesz");
     });
     indult_be.recv_timeout(Duration::from_secs(5))?;
 
-    let kezdet = Instant::now();
     let valasz = blokkolo_athelyezes(&mut k, &forras, Some(masik.clone()), None)?;
     assert!(
-        kezdet.elapsed() < Duration::from_millis(500),
+        !cel_fajl.exists(),
         "a mappaáthelyezés indítása nem blokkolhatja a felület szálát az irok.bevar() miatt"
     );
     valasz.send(())?;
