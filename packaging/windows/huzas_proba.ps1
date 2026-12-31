@@ -130,7 +130,9 @@ function Var-Ablak($folyamat) {
   $ora = [System.Diagnostics.Stopwatch]::StartNew()
   while ($ora.ElapsedMilliseconds -lt 30000 -and -not $folyamat.HasExited) {
     $folyamat.Refresh()
-    if ($folyamat.MainWindowHandle -ne [IntPtr]::Zero) {
+    # A programnak van egy apró, cím nélküli segédablaka is: a rendszer időnként azt adja
+    # főablaknak, és a húzás az asztal sarkába menne. A valódi ablaknak címe van.
+    if ($folyamat.MainWindowHandle -ne [IntPtr]::Zero -and $folyamat.MainWindowTitle) {
       Start-Sleep -Seconds 3
       return $folyamat.MainWindowHandle
     }

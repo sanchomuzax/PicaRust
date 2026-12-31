@@ -372,7 +372,8 @@ fn tiz_csoportos_pont_ini_bajtra() -> Eredmeny {
                 .split("\r\n")
                 .map(|sor| {
                     if let Some(ertek) = sor.strip_prefix("backuphash=") {
-                        assert!(ertek.parse::<u64>().is_ok_and(|szam| szam > 0), "{sor}");
+                        // 16 bites XOR: naponta egy-két másodpercben a nulla is valódi érték
+                        assert!(ertek.parse::<u16>().is_ok(), "{sor}");
                         "backuphash=X".to_owned()
                     } else {
                         sor.to_owned()

@@ -49,7 +49,16 @@ impl Adatmappa {
             excluded: vec!["/uj/kizart".to_owned()],
             ..ScanList::default()
         };
-        mentes_vegrehajtasa(&self.0, &self.0, terv, &[], scanlista, Vec::new()).map(|_| ())
+        mentes_vegrehajtasa(
+            &self.0,
+            &self.0,
+            terv,
+            &[],
+            ScanList::default(),
+            scanlista,
+            Vec::new(),
+        )
+        .map(|_| ())
     }
 }
 
@@ -114,6 +123,65 @@ fn ha_egy_tartalom_nem_irhato_egyetlen_beallitasfajl_sem_valtozik() -> Result<()
         [format!("{SCANLIST_FAJL}.tmp.{}", std::process::id())],
         "ideiglenes fájl maradt a bukott mentés után"
     );
+    Ok(())
+}
+
+#[test]
+fn nyitott_mappakezelo_mentese_megorizi_a_kozben_rogzult_scanlista_bejegyzest_1017(
+) -> Result<(), String> {
+    let adat = Adatmappa::uj("nyitott-kepernyofelvetel")?;
+    let korabbi = ScanList {
+        excluded: vec!["/regi/kizaras".to_owned()],
+        ..ScanList::default()
+    };
+    fs::write(
+        adat.0.join(SCANLIST_FAJL),
+        pr_scan::scanlist::write_scan_list(&korabbi.scanned, &korabbi.excluded, &korabbi.included),
+    )
+    .map_err(|hiba| hiba.to_string())?;
+
+    let felvetel = adat
+        .0
+        .join("Pictures")
+        .join("Picasa")
+        .join("Screen Captures");
+    let mut friss = korabbi.clone();
+    friss.scanned.push(felvetel.to_string_lossy().into_owned());
+    fs::write(
+        adat.0.join(SCANLIST_FAJL),
+        pr_scan::scanlist::write_scan_list(&friss.scanned, &friss.excluded, &friss.included),
+    )
+    .map_err(|hiba| hiba.to_string())?;
+
+    let mut felhasznaloi = korabbi.clone();
+    felhasznaloi.included.push("/uj/figyelendo".to_owned());
+    let mentett = mentes_vegrehajtasa(
+        &adat.0,
+        &adat.0,
+        MappakezeloMentesiTerv::default(),
+        &[],
+        korabbi,
+        felhasznaloi,
+        Vec::new(),
+    )?;
+
+    assert!(mentett
+        .scanlista
+        .scanned
+        .contains(&felvetel.to_string_lossy().into_owned()));
+    assert!(mentett
+        .scanlista
+        .included
+        .contains(&"/uj/figyelendo".to_owned()));
+    assert!(mentett
+        .scanlista
+        .excluded
+        .contains(&"/regi/kizaras".to_owned()));
+    let lemez = pr_scan::scanlist::read_scan_list(
+        &fs::read(adat.0.join(SCANLIST_FAJL)).map_err(|hiba| hiba.to_string())?,
+    )
+    .map_err(|hiba| hiba.to_string())?;
+    assert_eq!(lemez, mentett.scanlista);
     Ok(())
 }
 
@@ -245,7 +313,15 @@ fn az_ujra_felvett_mappa_sirkove_torlodik_1083() -> Result<(), String> {
         tombstones: vec![kulso_szoveg.clone()],
         ..MappakezeloMentesiTerv::default()
     };
-    mentes_vegrehajtasa(&keptar, &adat.0, terv, &[], ScanList::default(), Vec::new())?;
+    mentes_vegrehajtasa(
+        &keptar,
+        &adat.0,
+        terv,
+        &[],
+        ScanList::default(),
+        ScanList::default(),
+        Vec::new(),
+    )?;
     let (ki, be) = std::sync::mpsc::channel();
     let mut emlek = crate::munkasok::egyszeri::FigyeloEmlek::default();
     assert_eq!(
@@ -271,6 +347,7 @@ fn az_ujra_felvett_mappa_sirkove_torlodik_1083() -> Result<(), String> {
         terv,
         &[(Kerelem::Figyeles, kulso_szoveg)],
         ScanList::default(),
+        ScanList::default(),
         Vec::new(),
     )?;
     assert!(crate::munkasok::figyelt_gyokerek::sirkovek(&adat.0).is_empty());
@@ -295,7 +372,16 @@ fn a_fuggetlen_mentes_nem_torli_a_sirkovet_1083() -> Result<(), String> {
             watched,
             ..MappakezeloMentesiTerv::default()
         };
-        mentes_vegrehajtasa(&keptar, &adat.0, terv, &[], scanlista, Vec::new()).map(|_| ())
+        mentes_vegrehajtasa(
+            &keptar,
+            &adat.0,
+            terv,
+            &[],
+            ScanList::default(),
+            scanlista,
+            Vec::new(),
+        )
+        .map(|_| ())
     };
     let listat_ir = |ut: &Path| {
         fs::write(
@@ -429,6 +515,7 @@ fn a_figyelt_es_kizart_lista_a_program_mentesevel_bajtra_visszaolvashato() -> Re
         terv,
         &[],
         ScanList::default(),
+        ScanList::default(),
         Vec::new(),
     )?;
 
@@ -473,6 +560,7 @@ fn a_figyelt_es_kizart_lista_a_program_mentesevel_bajtra_visszaolvashato() -> Re
         &gyorstar,
         terv,
         &[],
+        ScanList::default(),
         ScanList::default(),
         Vec::new(),
     )?;

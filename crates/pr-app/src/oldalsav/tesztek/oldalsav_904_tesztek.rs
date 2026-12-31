@@ -294,9 +294,11 @@ fn gyujtemeny_904_a_bezart_gyujtemeny_mappasorai_eltunnek_a_gyujtemeny_alol() {
         .map(|sor| sor.bezart)
         .collect();
     assert_eq!(bezart, [true, false]);
-    // a másik bezárása után egyetlen képes mappa sem maradna
-    assert!(modell.zaras_mindent_elrejt("Nyitott"));
-    assert!(!modell.zaras_mindent_elrejt("Zárt"));
+    // a kérdés csak a rácsban látható képes mappákat veszi figyelembe
+    let lathato = [std::path::PathBuf::from("/keptar/nyitott")];
+    assert!(modell.zaras_mindent_elrejt_lathato("Nyitott", &lathato));
+    assert!(!modell.zaras_mindent_elrejt_lathato("Zárt", &lathato));
+    assert!(!modell.zaras_mindent_elrejt_lathato("Nyitott", &[]));
 }
 
 #[test]

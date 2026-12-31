@@ -6,6 +6,23 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.158.0] - 2026-12-30
+
+- Saját gyűjtemények: átnevezés után a gyűjtemény nyitva marad, bezáráskor a program csak akkor kérdez, ha minden látható kép eltűnne, és a képtáron kívülre exportált mappák menüje a valódi gyűjteményüket pipálja. (#904)
+- A dátum beállítása után a képek eredeti fájlidői a mappa újraolvasása és hiba után is megmaradnak; ezt új próbák védik. (#1018)
+
+## [0.157.0] - 2026-12-30
+
+- A Print Screen a képernyő képét a Képernyőfelvételek mappába menti, amely a Projektek között azonnal megjelenik; Ctrl mellett az elöl lévő, Alt mellett az egérmutató alatti ablakot. A beállításokban kikapcsolható. (#1017)
+- Linuxon a program ikonja már az első indításkor is látszik. (#1147)
+- A kép és a néző helyi menüjében működik a Fájl megnyitása (Ctrl+Shift+O billentyűvel is), a Keresés a lemezen, megőrzött eredeti esetén a Keresés almenü Fájl a lemezen és Eredeti a lemezen pontja, valamint albumban a Keresés a Picasában pont, amely a kép valódi mappájára ugrik. (#1000)
+
+## [0.156.0] - 2026-12-30
+
+- A Poszter eredményablakában a hosszú hibaüzenet tördelődik, a hosszú laplista görgethető, az OK gomb látható marad (#929).
+- A másolás kilenc PicasaPy-próbája megfeleltetve, a hiányzó három eset próbát kapott. (#988)
+- Próba védi, hogy a keretes kép bélyegképén a keret arányos a mentett képpel, és a vörösszem kézi régiói a PicasaPy értékeivel olvashatók vissza. (#1116)
+
 ## [0.155.0] - 2026-12-30
 
 - A mappa áthelyezésének védelme és az utolsó cél megjegyzése új próbákat kapott a PicasaPy próbái alapján. (#937)

@@ -111,8 +111,8 @@ fn gyujtemeny_904_az_atnevezes_helyben_marad_a_torles_kiveszi() {
     let atnevezett = atnevez(&meglevok, "Alfa", "Gamma");
     assert_eq!(nevek(&atnevezett), ["Gamma", "Béta"]);
     assert!(
-        atnevezett[0].csukott,
-        "az átnevezés a csukott állapotot megtartja"
+        !atnevezett[0].csukott,
+        "az átnevezett gyűjtemény nyitva jelenik meg"
     );
     assert_eq!(nevek(&torol(&atnevezett, "gamma")), ["Béta"]);
     assert_eq!(
