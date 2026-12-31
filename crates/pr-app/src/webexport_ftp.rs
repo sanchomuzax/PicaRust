@@ -1,7 +1,9 @@
 //! FTP-fiókok kezelése és jelszótárolása (#991, #5713).
 
+#[cfg(target_os = "linux")]
 use std::io::Write;
 use std::path::PathBuf;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
 
