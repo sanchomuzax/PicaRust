@@ -713,6 +713,7 @@ impl Kezelo {
         if horgony_marad {
             // a futó program sem vált (#937): a sorok, az index és a gyökér a régi úton marad, a
             // mentő szál a régi útra kért írást az új helyre viszi
+            self.mentes_kapu().regi_uton_marad();
             let _ = nyugta.send(());
             return self.maradek_hibaja(app, maradek);
         }

@@ -1,5 +1,11 @@
 //! A Slint-ablak összekötése a könyvtárral és a háttérszálakkal.
-
+use crate::beallitas_tar::BeallitasIro;
+use crate::feladat::Sorban;
+use crate::kijeloles::Kijeloles;
+use crate::mappalista_nezet::{RendszerMappak, TaroltBeallitas};
+use crate::munkasok::{self, ArcSzamlalo, Eredmeny, Foto, Mappa, Munka};
+use crate::racsmodell::{Allapot, RacsModell};
+use crate::{naplo, AppWindow, HibasavAllapot, MappaElem};
 use slint::{ComponentHandle, VecModel};
 use std::collections::{BTreeSet, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
@@ -9,22 +15,12 @@ use std::sync::{
 };
 use std::time::{Duration, Instant};
 use std::{cell::RefCell, rc::Rc};
-
-use crate::beallitas_tar::BeallitasIro;
-use crate::feladat::Sorban;
-use crate::kijeloles::Kijeloles;
-use crate::mappalista_nezet::{RendszerMappak, TaroltBeallitas};
-use crate::munkasok::{self, ArcSzamlalo, Eredmeny, Foto, Mappa, Munka};
-use crate::racsmodell::{Allapot, RacsModell};
-use crate::{naplo, AppWindow, HibasavAllapot, MappaElem};
-
 #[path = "racs_felulet.rs"]
 pub(crate) mod racs_felulet;
 use racs_felulet::FeluletiEsemeny;
 #[path = "oldalsav_felulet.rs"]
 pub(crate) mod oldalsav_felulet;
 use oldalsav_felulet::OldalsavKezelo;
-
 #[path = "elso_inditas_felulet.rs"]
 pub(crate) mod elso_inditas_felulet;
 #[path = "kereses_felulet.rs"]
@@ -34,6 +30,8 @@ use kereses_felulet::KeresesKezelo;
 pub(crate) mod albumtagsag_felulet;
 #[path = "allapotsor.rs"]
 mod allapotsor;
+#[path = "eszkozok_felulet.rs"]
+pub(crate) mod eszkozok_felulet;
 pub(crate) use allapotsor::talca_info;
 #[path = "athelyezes_felulet.rs"]
 pub(crate) mod athelyezes_felulet;
@@ -70,12 +68,10 @@ pub(crate) mod idobelyeg_felulet;
 #[path = "nezo_felulet.rs"]
 mod nezo_felulet;
 pub(crate) use futtatas::futtat;
-
 /// Az indításkori 1000-230 képpontos rácshoz; az első ütem a valódi szélességre igazít.
 const KEZDO_OSZLOP: usize = 4;
 const MAX_MAPPANKENTI_UTEM: usize = 32;
 const MAX_KEPENKENTI_UTEM: usize = 256;
-
 /// Amit az ablak időzítője tart a kezében.
 pub(crate) struct Kezelo {
     pub(crate) allapot: Rc<RefCell<Allapot>>,
@@ -192,6 +188,8 @@ impl Kezelo {
         let leiras_iro = munkasok::LeirasIro::indit(eredmeny_ki.clone());
         let iro = oldalsav_kezelo.borrow().iro.clone();
         albumtagsag_felulet::bekot(app, Rc::clone(&allapot), felulet_ki.clone(), iro);
+        let athelyezes = athelyezes_felulet::AthelyezesKezelo::valodi();
+        eszkozok_felulet::bekot(app, Rc::clone(&allapot), athelyezes.irok.clone());
         let importalas = importalas_felulet::ImportalasKezelo::uj(
             app,
             gyoker.clone(),
@@ -237,7 +235,7 @@ impl Kezelo {
             kereses: Rc::new(RefCell::new(kereses)),
             diavetites,
             leiras_iro,
-            athelyezes: athelyezes_felulet::AthelyezesKezelo::valodi(),
+            athelyezes,
             importalas,
             duplikatum: crate::duplikatum_felulet::DuplikatumKezelo::uj(app),
             idobelyeg: idobelyeg_felulet::IdobelyegKezelo::uj(app, gyorstar),
@@ -264,11 +262,9 @@ impl Kezelo {
         }
         self.racs_utem(app);
     }
-
     pub(crate) fn frissit_allapotsort(&self, app: &AppWindow) {
         self.allapotsor(app);
     }
-
     pub(crate) fn valassz_mappat(&self, app: &AppWindow, mappa: usize) {
         let Some(ut) = self.allapot.borrow().mappa_utja(mappa) else {
             return;
@@ -276,16 +272,13 @@ impl Kezelo {
         self.oldalsav_kezelo.borrow_mut().mappat_nyit(app, &ut);
         racs_felulet::mappa_valasztasa(app, &self.allapot, mappa);
     }
-
     /// Az oldalsáv borítóit a háttérsor tölti be; képernyőkép-módban nincs bélyegkép-szál.
     pub(crate) fn borito_munkak(&self) -> Vec<Munka> {
         oldalsav_felulet::borito_munkak_allapotbol(&self.allapot, &self.oldalsav_kezelo)
     }
-
     fn kuldd_borito_munkakat(&self) {
         oldalsav_felulet::kuldd_borito_munkakat(&self.allapot, &self.oldalsav_kezelo);
     }
-
     pub(crate) fn varj_indulora(
         &mut self,
         app: &AppWindow,
@@ -309,7 +302,6 @@ impl Kezelo {
         }
         Ok(())
     }
-
     /// Felveszi a mappákat, és sorba teszi a bélyegkép- és arckereső munkát.
     fn felvesz(&mut self, app: &AppWindow, mappak: Vec<UtemezettMappa>) {
         let mappak = self.kizartak_nelkul(mappak);
@@ -346,12 +338,12 @@ impl Kezelo {
             }
         }
     }
-
     pub(crate) fn utem(&mut self, app: &AppWindow) {
         crate::helyimenu_felulet::utem(app);
         self.elso_inditas_utem(app);
         // a kattintás a látott listára szól: a háttér átrendezése előtt hajtódik végre (#1105)
         self.feluleti_esemenyek(app);
+        eszkozok_felulet::mentes_vege(self, app); // a mentés saját vége (#1002)
         self.eredmenyek(app);
         self.importalas.utem(app);
         self.feluleti_esemenyek(app);
@@ -418,7 +410,6 @@ impl Kezelo {
         nezo_felulet::meretfigyelo_utem(self, app);
         crate::szoveg_betuk::utem(app);
     }
-
     fn eredmenyek(&mut self, app: &AppWindow) {
         let mut erintett = BTreeSet::new();
         let mut uj_mappak = Vec::new();
@@ -429,14 +420,12 @@ impl Kezelo {
         }
         self.lezar_eredmenyeket(app, borito_valtozott, erintett, uj_mappak);
     }
-
     fn egy_eredmeny(&mut self, app: &AppWindow, eredmeny: Eredmeny) {
         let mut erintett = BTreeSet::new();
         let mut uj_mappak = Vec::new();
         let borito = self.feldolgoz_eredmenyt(app, eredmeny, &mut erintett, &mut uj_mappak);
         self.lezar_eredmenyeket(app, borito, erintett, uj_mappak);
     }
-
     fn lezar_eredmenyeket(
         &mut self,
         app: &AppWindow,
@@ -453,7 +442,6 @@ impl Kezelo {
         self.mappa_sor
             .extend(uj_mappak.into_iter().map(UtemezettMappa::uj));
     }
-
     /// Egy háttéreredmény feldolgozása; igaz, ha az oldalsávban látszó borító változott.
     fn feldolgoz_eredmenyt(
         &mut self,
@@ -657,7 +645,6 @@ impl Kezelo {
         }
         false
     }
-
     fn figyelot_indit(&mut self) {
         if !self.mappa_sor.is_empty() {
             return;
@@ -678,7 +665,6 @@ impl Kezelo {
             albumok,
         );
     }
-
     /// Az induló beolvasás a választott gyökereket használja; a lemezt háttérszál olvassa. A
     /// figyeltek forrása a `watchedfolders.txt` (#360), gyökér nélkül (Esc) üres a képtár.
     pub(crate) fn olvasd_be(&mut self, gyorstar: &Path, gyokerek: &[PathBuf], csak_gyoker: bool) {
@@ -696,7 +682,6 @@ impl Kezelo {
         );
     }
 }
-
 /// A Picasa-átvétel mentése után a képtár újraolvasását kéri a felület eseménysorától.
 pub(crate) fn picasa_ujratoltes_kerese(
     felulet_ki: Sender<FeluletiEsemeny>,
@@ -738,17 +723,24 @@ fn visszahivasok(
     );
     crate::mentes_eredeti_felulet::bekot(app, allapot, (iro, szerkeszto_munkas, felulet_ki.clone()))
 }
-
 #[cfg(test)]
 impl Kezelo {
     pub(crate) fn teszt_feluleti_esemeny(&self) -> Option<FeluletiEsemeny> {
         self.felulet_be.try_recv().ok()
     }
 }
-
 #[cfg(test)]
 #[path = "felulet_feliratmod_tesztek.rs"]
 mod feliratmod_tesztek;
+#[cfg(test)]
+#[path = "gyorsnezo_932_felulet_tesztek.rs"]
+mod gyorsnezo_932_felulet_tesztek;
+#[cfg(test)]
+#[path = "gyorsnezo_932_leleti_tesztek.rs"]
+mod gyorsnezo_932_leleti_tesztek;
+#[cfg(test)]
+#[path = "gyorsnezo_indulas_tesztek.rs"]
+mod gyorsnezo_indulas_tesztek;
 #[cfg(test)]
 #[path = "keptalca_kep_tesztek.rs"]
 mod keptalca_kep_tesztek;
@@ -758,6 +750,15 @@ mod keptalca_tesztek;
 #[cfg(test)]
 #[path = "mappalista_felulet_tesztek.rs"]
 pub(crate) mod mappalista_felulet_tesztek;
+#[cfg(test)]
+#[path = "menusor_legutobbi_tesztek.rs"]
+mod menusor_legutobbi_tesztek;
+#[cfg(test)]
+#[path = "menusor_oldalsav_tesztek.rs"]
+mod menusor_oldalsav_tesztek;
+#[cfg(test)]
+#[path = "nezetmenu_felulet_tesztek.rs"]
+mod nezetmenu_felulet_tesztek;
 #[cfg(test)]
 #[path = "oldalsav_olvasatlan_felulet_tesztek.rs"]
 mod oldalsav_olvasatlan_felulet_tesztek;
@@ -771,27 +772,8 @@ pub(crate) mod racs_tesztek;
 #[path = "talca_csuszka_tesztek.rs"]
 mod talca_csuszka_tesztek;
 #[cfg(test)]
-#[path = "felulet_ures_racs_tesztek.rs"]
-mod ures_racs_tesztek;
-
-#[cfg(test)]
-#[path = "gyorsnezo_932_felulet_tesztek.rs"]
-mod gyorsnezo_932_felulet_tesztek;
-#[cfg(test)]
-#[path = "gyorsnezo_932_leleti_tesztek.rs"]
-mod gyorsnezo_932_leleti_tesztek;
-#[cfg(test)]
-#[path = "gyorsnezo_indulas_tesztek.rs"]
-mod gyorsnezo_indulas_tesztek;
-#[cfg(test)]
-#[path = "menusor_legutobbi_tesztek.rs"]
-mod menusor_legutobbi_tesztek;
-#[cfg(test)]
-#[path = "menusor_oldalsav_tesztek.rs"]
-mod menusor_oldalsav_tesztek;
-#[cfg(test)]
-#[path = "nezetmenu_felulet_tesztek.rs"]
-mod nezetmenu_felulet_tesztek;
-#[cfg(test)]
 #[path = "felulet_tesztek.rs"]
 mod tesztek;
+#[cfg(test)]
+#[path = "felulet_ures_racs_tesztek.rs"]
+mod ures_racs_tesztek;

@@ -77,22 +77,102 @@ pub(crate) struct RendszerVagolap {
     pub(crate) url_lista: bool,
 }
 
+/// X11 alatt a GTK4 `ContentProvider.new_union` az `x-special/gnome-copied-files` és a
+/// `text/uri-list` típust egyszerre teszi ki, hogy más programok is átvegyék a fájlokat.
+/// A szülő legfeljebb 5 másodpercig várja a háttérfolyamat vágólap-tulajdonát, és hiba vagy
+/// elakadás esetén nemnullával lép ki, így a tartalék lánc (`wl-copy`, `xclip`) fut tovább.
+#[cfg(any(all(test, unix), target_os = "linux"))]
+const LINUX_X11_FAJL_IRAS: &str = r#"import os, select, sys
+adat = sys.stdin.buffer.read()
+sorok = [s.rstrip(b'\r') for s in adat.split(b'\n') if s]
+if len(sorok) < 2 or sorok[0] not in (b'copy', b'cut'):
+    sys.exit(1)
+r, w = os.pipe()
+gyerek = os.fork()
+if gyerek:
+    os.close(w)
+    if not select.select([r], [], [], 5)[0]:
+        os.kill(gyerek, 9)
+        os._exit(1)
+    jel = os.read(r, 1)
+    os.close(r)
+    os._exit(0 if jel == b'1' else 1)
+os.close(r)
+try:
+    os.setsid()
+    os.environ['GDK_BACKEND'] = 'x11'
+    import gi
+    gi.require_version('Gtk', '4.0')
+    gi.require_version('Gdk', '4.0')
+    from gi.repository import Gtk, Gdk, GLib
+    if not Gtk.init_check():
+        os._exit(1)
+    d = Gdk.Display.get_default()
+    if d is None or 'X11' not in type(d).__name__:
+        os._exit(1)
+    c = d.get_clipboard()
+    b = lambda t, s: Gdk.ContentProvider.new_for_bytes(t, GLib.Bytes.new(s))
+    p = Gdk.ContentProvider.new_union([
+        b('x-special/gnome-copied-files', b'\n'.join(sorok)),
+        b('text/uri-list', b'\r\n'.join(sorok[1:]) + b'\r\n'),
+    ])
+    if not c.set_content(p):
+        os._exit(1)
+    l = GLib.MainLoop()
+    def ellenoriz(*_):
+        if not c.is_local():
+            l.quit()
+    c.connect('changed', ellenoriz)
+    c.connect('notify::local', ellenoriz)
+    d.connect('closed', lambda *_: l.quit())
+    def kesz():
+        d.sync()
+        n = os.open(os.devnull, os.O_RDWR)
+        for fd in (0, 1, 2):
+            if fd != w:
+                os.dup2(n, fd)
+        if n > 2 and n != w:
+            os.close(n)
+        os.write(w, b'1')
+        os.close(w)
+        ellenoriz()
+        return False
+    GLib.idle_add(kesz)
+    l.run()
+    os._exit(0)
+except BaseException:
+    os._exit(1)"#;
+
 #[cfg(target_os = "linux")]
-fn rendszer_programjai() -> RendszerVagolap {
+fn x11_munkamenet(
+    display: Option<&std::ffi::OsStr>,
+    wayland_display: Option<&std::ffi::OsStr>,
+) -> bool {
+    display.is_some_and(|ertek| !ertek.is_empty())
+        && wayland_display.is_none_or(|ertek| ertek.is_empty())
+}
+
+#[cfg(target_os = "linux")]
+fn linux_programjai(x11: bool) -> RendszerVagolap {
     let wl = |argumentumok: &[&str]| Program::uj("wl-copy", argumentumok);
     let xclip =
         |tobbi: &[&str]| Program::uj("xclip", &[&["-selection", "clipboard"], tobbi].concat());
     let xsel = |argumentum: &str| Program::uj("xsel", &["--clipboard", argumentum]);
+    let mut fajl_iras = Vec::new();
+    if x11 {
+        fajl_iras.push(Program::uj("python3", &["-c", LINUX_X11_FAJL_IRAS]));
+    }
+    fajl_iras.extend([
+        wl(&["--type", FAJL_TIPUS]),
+        xclip(&["-t", FAJL_TIPUS, "-i"]),
+    ]);
     RendszerVagolap {
         szoveg: vec![wl(&[]), xclip(&[]), xsel("--input")],
         kep: vec![
             wl(&["--type", "image/png"]),
             xclip(&["-t", "image/png", "-i"]),
         ],
-        fajl_iras: vec![
-            wl(&["--type", FAJL_TIPUS]),
-            xclip(&["-t", FAJL_TIPUS, "-i"]),
-        ],
+        fajl_iras,
         fajl_olvasas: vec![
             Olvaso {
                 tipusok: Some(Program::uj("wl-paste", &["--list-types"])),
@@ -110,6 +190,15 @@ fn rendszer_programjai() -> RendszerVagolap {
         ],
         url_lista: true,
     }
+}
+
+#[cfg(target_os = "linux")]
+fn rendszer_programjai() -> RendszerVagolap {
+    let x11 = x11_munkamenet(
+        std::env::var_os("DISPLAY").as_deref(),
+        std::env::var_os("WAYLAND_DISPLAY").as_deref(),
+    );
+    linux_programjai(x11)
 }
 
 /// A PowerShell 5.1 a csövet nem UTF-8-ként olvassa, ezért a bájtokat maga alakítja át.
