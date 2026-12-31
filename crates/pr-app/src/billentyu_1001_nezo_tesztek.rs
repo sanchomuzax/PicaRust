@@ -57,15 +57,21 @@ fn a_kezi_lapozas_leallitja_a_ctrl_f9_leptetest() -> Result<(), String> {
     // a betöltés előtt indított léptetés a kézi lapozás állítja le
     p.ctrl(Key::F9);
     p.billentyu(Key::RightArrow.into());
+    // gyors betöltésnél a léptetés a leütés előtt már léphetett egyet: a lapozás utáni kép marad
+    let lapozott = p.app.get_nezo_cim().to_string();
+    assert!(
+        !lapozott.ends_with("kutya.png"),
+        "a Jobb nyíl nem lapozott: {lapozott}"
+    );
     assert!(
         varj_feltetelre(&mut p, |p| p.app.get_szerkeszto_allapot().szerkesztheto),
         "a kézzel lapozott kép nem töltődött be"
     );
     varj(&mut p);
-    assert!(
-        p.app.get_nezo_cim().ends_with("tenger-este.png"),
-        "a kézi lapozás nem állította le a léptetés: {}",
-        p.app.get_nezo_cim()
+    assert_eq!(
+        p.app.get_nezo_cim().as_str(),
+        lapozott,
+        "a kézi lapozás nem állította le a léptetést"
     );
     Ok(())
 }
