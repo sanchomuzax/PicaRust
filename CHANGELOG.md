@@ -6,6 +6,10 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.163.0] - 2026-12-31
+
+- Új próbák védik a Fókusznagyítás és más effektek eseteit. (#1114)
+
 ## [0.162.0] - 2026-12-31
 
 - A keresés találatai albumként menthetők az Eszközök menü Kísérleti almenüjéből; 1000 találat felett a program előbb rákérdez. (#1002)
