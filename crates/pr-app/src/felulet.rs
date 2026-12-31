@@ -775,6 +775,12 @@ mod oldalsav_olvasatlan_felulet_tesztek;
 #[path = "racs_fejlec_tesztek.rs"]
 mod racs_fejlec_tesztek;
 #[cfg(test)]
+#[path = "racs_nagyito_kep_tesztek.rs"]
+mod racs_nagyito_kep_tesztek;
+#[cfg(test)]
+#[path = "racs_nagyito_tesztek.rs"]
+mod racs_nagyito_tesztek;
+#[cfg(test)]
 #[path = "felulet_racs_tesztek.rs"]
 pub(crate) mod racs_tesztek;
 #[cfg(test)]

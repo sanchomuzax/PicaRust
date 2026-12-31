@@ -6,6 +6,16 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.168.0] - 2026-12-31
+
+- A Mentés a kép és a néző helyi menüjéből is indítható, ha van el nem mentett szerkesztés (#1000).
+- A Kép menü Megjelenítés és szerkesztés és a Nézet menü Szerkesztési nézet pontja a kijelölt képet nyitja meg a nézőben, a Ctrl+3 billentyűvel együtt (#1000).
+
+## [0.167.0] - 2026-12-31
+
+- Az Albumok szakasz üres részének új album súgója a szűrőgombok mellett is látszik, és a húzott képek új albumot hoznak létre, ahogy a PicasaPy-ban; csak a szöveges keresés rejti el. (#971)
+- A gyorsnézőből felvett nagy mappa darabolva töltődik be, és az indexfrissítés utáni teljes mappadátum-lekérdezés elmarad (#1112).
+
 ## [0.166.0] - 2026-12-31
 
 - A mappa és az album weboldalként exportálható HTML- vagy XML-sablonokkal. A meglévő célmappában lévő, nem a PicaRust által készített fájlt az export nem írja felül (#991).
