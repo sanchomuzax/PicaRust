@@ -72,7 +72,10 @@ fn nagy_szint_ideje(gyoker: &Path) -> Option<u64> {
         if szam.is_empty() || !szam.bytes().all(|b| b.is_ascii_digit()) {
             continue;
         }
-        legkesobbi = legkesobbi.max(gyoker_ideje(&elem.path())?);
+        // csak a mappa szint, az ilyen nevű fájl nem
+        if elem.file_type().ok()?.is_dir() {
+            legkesobbi = legkesobbi.max(gyoker_ideje(&elem.path())?);
+        }
     }
     Some(legkesobbi)
 }

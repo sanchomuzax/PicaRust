@@ -314,6 +314,7 @@ fn a_mappa_menu_athelyezese_a_lemezt_es_a_program_allapotat_is_atviszi() -> Ered
     // a szerkesztett bélyegkép kulcsa eltér, a nagy szintje is átkerül
     let szerkesztett_ini = b"[a.jpg]\r\nstar=yes\r\nfilters=sepia=1;\r\n";
     fs::write(forras.join(".picasa.ini"), szerkesztett_ini)?;
+    let gyorstar = k.gyorstar.clone();
     let szerk_kulcs = |ut: &Path| {
         let foto = crate::munkasok::Foto {
             ut: ut.to_path_buf(),
@@ -321,7 +322,7 @@ fn a_mappa_menu_athelyezese_a_lemezt_es_a_program_allapotat_is_atviszi() -> Ered
             mtime_ns: ido,
         };
         let szerkesztes = crate::belyeg_szerkesztes::Szerkesztesek::uj().olvas(ut);
-        crate::belyeg_szerkesztes::gyorstar_ut(&foto, &k.gyorstar, &szerkesztes)
+        crate::belyeg_szerkesztes::gyorstar_ut(&foto, &gyorstar, &szerkesztes)
     };
     let regi_szerk = szerk_kulcs(&forras.join("a.jpg"));
     assert_ne!(regi_szerk, regi_belyeg, "a szerkesztett kulcs nem tér el");
