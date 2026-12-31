@@ -17,6 +17,7 @@ use slint::{ComponentHandle, LogicalPosition, PhysicalSize, Rgb8Pixel};
 use crate::feladat::Sorban;
 use crate::felulet::albumtagsag_felulet::menu::{vegrehajt as album_vegrehajt, AlbumMuvelet};
 use crate::kepernyokep::{picasapy_referencia_fajl, png_osszevetese};
+use crate::mappalista_nezet::TaroltErtek;
 use crate::menusor_felulet::{elerheto, tetel_parancsa, vegrehajt, Parancs};
 use crate::racsmodell::Allapot;
 use crate::tipusok::{Foto, Mappa};
@@ -305,6 +306,57 @@ fn egeres_webexport_html_es_tallozas_platformfuggetlenul() -> Result<(), String>
     varj_feltetelre(&app, &ablak, &vez, |a| {
         a.global::<WebExportAllapot>().get_nyitva()
     })?;
+    Ok(())
+}
+
+#[test]
+fn a_betoltes_alatti_tallozas_es_valasztas_nem_vesz_el_991() -> Result<(), String> {
+    let (_ablak, app) = probaablak()?;
+    let tmp = Ideiglenes::uj("verseny")?;
+    let gyorstar = tmp.path().join("gyorstar");
+    std::fs::create_dir_all(&gyorstar).map_err(hiba)?;
+    crate::beallitas_tar::kiir(
+        &gyorstar,
+        &[(KULCS_MERET, TaroltErtek::Szoveg("1".to_owned()))],
+    )
+    .map_err(hiba)?;
+    let (allapot, _) = teszt_mappa_allapottal(tmp.path(), "2024-nyar", 1)?;
+    let cel = tmp.path().join("valasztott");
+    let valasztott = cel.clone();
+    // a betöltés a zsilip nyitásáig a kulcstárnál vár, tehát biztosan a Tallózás után fejeződik be
+    let zsilip = Arc::new(Mutex::new(()));
+    let zart = zsilip.lock().map_err(hiba)?;
+    let betoltesi_zsilip = Arc::clone(&zsilip);
+    let vez = bekot(
+        &app,
+        allapot,
+        None,
+        WebExportKornyezet {
+            gyorstar: Some(gyorstar),
+            mappa_valaszto: Arc::new(move |_, _| Ok(Some(valasztott.clone()))),
+            titok_forras: Arc::new(move || {
+                let _nyitva = betoltesi_zsilip.lock();
+                Box::new(MemoriaTitokKliens(Default::default()))
+            }),
+            ..WebExportKornyezet::default()
+        },
+    );
+    vegrehajt(&app, Parancs::WebExport(WebExportCel::Megnyitott), &|| {});
+    let f = app.global::<WebExportAllapot>();
+    f.invoke_tallozas_kerve();
+    f.set_film_index(1);
+    f.set_sablon_id("feher".into());
+    drop(zart);
+    // a mentett méret megérkezése jelzi, hogy a betöltés eredménye nem veszett el
+    let hatarido = Instant::now() + Duration::from_secs(10);
+    while (f.get_meret_index() != 1 || f.get_celmappa().is_empty()) && Instant::now() < hatarido {
+        vez.utem_most(&app);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(f.get_meret_index(), 1, "a mentett méret elveszett");
+    assert_eq!(f.get_celmappa().as_str(), cel.to_string_lossy());
+    assert_eq!(f.get_film_index(), 1);
+    assert_eq!(f.get_sablon_id().as_str(), "feher");
     Ok(())
 }
 

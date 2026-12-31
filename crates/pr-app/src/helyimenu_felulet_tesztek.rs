@@ -11,6 +11,9 @@ use std::rc::Rc;
 use slint::platform::{PointerEventButton, WindowEvent};
 use slint::{ComponentHandle, LogicalPosition, Model, ModelRc, VecModel};
 
+#[path = "webexport_menu_tesztek.rs"]
+mod webexport_menu; // a weboldal-export menüpontjai valódi kattintással (#991)
+
 use super::probapad::{Proba, Rajzolt, MAGAS, SZELES};
 use crate::helyimenu::{self, Fajta, Tetel, MUKODO_TETELEK};
 use crate::helyimenu_felulet::{

@@ -204,7 +204,7 @@ pub(super) fn pillanatkep_forras(app: &AppWindow, k: &Kozos, forras: &str) -> Fo
 
 pub(super) fn indulo_betoltes_indit(k: &Rc<Kozos>, generacio: u64, mappa_nev: String) {
     let (ki, be) = mpsc::channel();
-    k.munkamenet.borrow_mut().csatorna = Some(be);
+    k.munkamenet.borrow_mut().csatornak.push(be);
     let gyorstar = k.kornyezet.gyorstar.clone();
     let egyeni_mappa = k.kornyezet.egyeni_sablon_mappa.clone();
     let titok_forras = Arc::clone(&k.kornyezet.titok_forras);
@@ -310,7 +310,7 @@ pub(super) fn tallozas_indit(app: &AppWindow, k: &Rc<Kozos>) {
     let kiindulo = f.get_celmappa().to_string();
     let valaszto = Arc::clone(&k.kornyezet.mappa_valaszto);
     let (ki, be) = mpsc::channel();
-    k.munkamenet.borrow_mut().csatorna = Some(be);
+    k.munkamenet.borrow_mut().csatornak.push(be);
     std::thread::spawn(move || {
         let eredmeny = valaszto(&kiindulo, "Válassza ki a célmappát…");
         let _ = ki.send(HatterUzenet::Tallozva(eredmeny));
@@ -364,7 +364,7 @@ pub(super) fn export_indit(app: &AppWindow, k: &Rc<Kozos>) {
     {
         let mut m = k.munkamenet.borrow_mut();
         m.megszakitas = Some(Arc::clone(&megszakitas));
-        m.csatorna = Some(be);
+        m.csatornak.push(be);
     }
     f.set_futasban(true);
     f.set_haladas_kesz(0);
@@ -609,7 +609,7 @@ pub(super) fn ftp_mentes_indit(app: &AppWindow, k: &Rc<Kozos>) {
     let jelszo = f.get_ftp_fiok_jelszo().to_string();
     let titok_forras = Arc::clone(&k.kornyezet.titok_forras);
     let (ki, be) = mpsc::channel();
-    k.munkamenet.borrow_mut().csatorna = Some(be);
+    k.munkamenet.borrow_mut().csatornak.push(be);
     std::thread::spawn(move || {
         let ini = IniBeallitasTar::uj(gyorstar);
         let titok = titok_forras();
@@ -655,7 +655,7 @@ pub(super) fn ftp_torles_indit(app: &AppWindow, k: &Rc<Kozos>) {
     }
     let titok_forras = Arc::clone(&k.kornyezet.titok_forras);
     let (ki, be) = mpsc::channel();
-    k.munkamenet.borrow_mut().csatorna = Some(be);
+    k.munkamenet.borrow_mut().csatornak.push(be);
     std::thread::spawn(move || {
         let ini = IniBeallitasTar::uj(gyorstar);
         let titok = titok_forras();

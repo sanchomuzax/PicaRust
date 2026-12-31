@@ -117,7 +117,8 @@ pub(super) struct Munkamenet {
     pub(super) ftp_fiokok: Vec<FtpFiok>,
     pub(super) bemenetek: Vec<MediaBemenet>,
     pub(super) megszakitas: Option<Arc<AtomicBool>>,
-    pub(super) csatorna: Option<Receiver<HatterUzenet>>,
+    /// A futó háttérmunkák csatornái: egy új munka nem dobhatja el a korábbi eredményét.
+    pub(super) csatornak: Vec<Receiver<HatterUzenet>>,
     pub(super) elonezetek: HashMap<String, (u32, u32, Vec<u8>)>,
     pub(super) elonezet_betoltve: Option<String>,
 }
@@ -414,6 +415,7 @@ fn nyitas(app: &AppWindow, k: &Rc<Kozos>, ftp_mod: bool, forras: &str) {
         m.bemenetek = pillanat.bemenetek;
         m.celmappa_erintve = false;
         m.megszakitas = None;
+        m.csatornak.clear();
         m.elonezet_betoltve = None;
         m.generacio
     };
@@ -434,30 +436,36 @@ fn nyitas(app: &AppWindow, k: &Rc<Kozos>, ftp_mod: bool, forras: &str) {
     f.set_ftp_szerkeszto_nyitva(false);
     f.set_meret_index(i32::try_from(ALAP_MERET_INDEX).unwrap_or(3));
     f.set_film_index(0);
-    f.set_sablon_id(if ftp_mod { "feher" } else { "szurke" }.into());
+    f.set_sablon_id(nyito_sablon(ftp_mod).into());
     f.set_nyitva(true);
     frissit_kivalasztott_tulajdonsagokat(app, k);
 
     hatter::indulo_betoltes_indit(k, generacio, pillanat.mappa_nev);
 }
 
+/// A párbeszéd nyitásakor, a mentett beállítások betöltéséig látszó sablon.
+fn nyito_sablon(ftp_mod: bool) -> &'static str {
+    if ftp_mod {
+        "feher"
+    } else {
+        "szurke"
+    }
+}
+
 fn utem(app: &AppWindow, k: &Kozos) {
     let uzenetek: Vec<HatterUzenet> = {
         let mut m = k.munkamenet.borrow_mut();
-        let Some(csat) = m.csatorna.as_ref() else {
+        if m.csatornak.is_empty() {
             return;
-        };
+        }
         let mut lista = Vec::new();
-        loop {
+        m.csatornak.retain(|csat| loop {
             match csat.try_recv() {
                 Ok(uz) => lista.push(uz),
-                Err(TryRecvError::Empty) => break,
-                Err(TryRecvError::Disconnected) => {
-                    m.csatorna = None;
-                    break;
-                }
+                Err(TryRecvError::Empty) => break true,
+                Err(TryRecvError::Disconnected) => break false,
             }
-        }
+        });
         lista
     };
 
@@ -512,21 +520,29 @@ fn feldolgoz_uzenet(app: &AppWindow, k: &Kozos, uz: HatterUzenet) {
             } else {
                 mentett_sablon
             };
-            if !jelolt_sablon.is_empty()
-                && k.munkamenet
-                    .borrow()
-                    .sablonok
-                    .iter()
-                    .any(|s| s.id == jelolt_sablon)
-            {
-                f.set_sablon_id(jelolt_sablon.into());
-            } else if !f.get_ftp_mod() {
-                f.set_sablon_id("szurke".into());
-            } else if let Some(elso) = k.munkamenet.borrow().sablonok.first() {
-                f.set_sablon_id(elso.id.clone().into());
+            // Amit a felhasználó a betöltés alatt már átállított, azt a mentett érték nem írja felül.
+            if f.get_sablon_id().as_str() == nyito_sablon(f.get_ftp_mod()) {
+                let betoltott = {
+                    let m = k.munkamenet.borrow();
+                    let ismert = m.sablonok.iter().any(|s| s.id == jelolt_sablon);
+                    if ismert {
+                        Some(jelolt_sablon)
+                    } else if f.get_ftp_mod() {
+                        m.sablonok.first().map(|s| s.id.clone())
+                    } else {
+                        Some("szurke".to_owned())
+                    }
+                };
+                if let Some(id) = betoltott {
+                    f.set_sablon_id(id.into());
+                }
             }
-            f.set_meret_index(i32::try_from(meret_index).unwrap_or(3));
-            f.set_film_index(i32::from(film_teljes));
+            if f.get_meret_index() == i32::try_from(ALAP_MERET_INDEX).unwrap_or(3) {
+                f.set_meret_index(i32::try_from(meret_index).unwrap_or(3));
+            }
+            if f.get_film_index() == 0 {
+                f.set_film_index(i32::from(film_teljes));
+            }
         }
         HatterUzenet::Tallozva(Ok(Some(ut))) => {
             k.munkamenet.borrow_mut().celmappa_erintve = true;
