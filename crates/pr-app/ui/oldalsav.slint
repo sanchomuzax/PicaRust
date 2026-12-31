@@ -8,6 +8,10 @@ import { AthelyezesAllapot } from "athelyezes.slint";
 import { ProjektekSzakasz, EgyebekSzakasz, ProjektAllapot, ExportaltMappa } from "projektek.slint";
 import { GorgoAllando } from "racs.slint";
 import { KeptalcaAllapot } from "talca.slint";
+import { MappaSugoAllapot } from "mappa_sugo.slint";
+// a lecsatolt mappa sorának döntött betűje (#1021), forrása a fonts/FORRAS.md-ben
+import "fonts/PicaRustDolt-Regular.ttf";
+import "fonts/PicaRustDolt-Bold.ttf";
 
 export { AlbumElem, ProjektAllapot, ExportaltMappa }
 
@@ -291,6 +295,20 @@ export component Oldalsav inherits Rectangle {
             // a rácsból húzott képek célsora (PicasaPy `Theme.listDragTarget`, #548)
             property <bool> ejtes-cel: AthelyezesAllapot.huzas && i == AthelyezesAllapot.cel-sor;
             property <bool> vilagos-betu: kivalasztott || ejtes-cel;
+            // a lecsatolt mappa sora dőlt és halvány, fölé állva súgója van (#1021)
+            property <string> betu: mappa.elerhetetlen ? "PicaRust Dolt" : "Open Sans";
+            property <float> felirat-atlatszosag: mappa.elerhetetlen ? 0.55 : 1;
+            property <bool> sugo-kell: sor-area.has-hover && mappa.elerhetetlen;
+            property <string> sugo: mappa.ut + "\nJelenleg nem elérhető - a mappa az adatbázisban marad, a bélyegképek a gyorsítótárból látszanak.";
+            changed sugo-kell => {
+                if (self.sugo-kell) {
+                    MappaSugoAllapot.kozep = self.absolute-position.x + self.width / 2;
+                    MappaSugoAllapot.tete = self.absolute-position.y;
+                    MappaSugoAllapot.szoveg = self.sugo;
+                } else if (MappaSugoAllapot.szoveg == self.sugo) {
+                    MappaSugoAllapot.szoveg = "";
+                }
+            }
             function menu-kerese(hol-x: length, hol-y: length) {
                 HelyiMenuAllapot.mappa-ut = mappa.ut;
                 HelyiMenuAllapot.mappa-kategoria = mappa.kategoria;
@@ -309,12 +327,15 @@ export component Oldalsav inherits Rectangle {
                 x: 16px;
                 y: 6px;
                 meret: 13px;
+                opacity: mappa.elerhetetlen ? 0.45 : 1;
             }
             if mappa.gyujtemenyben: Text {
                 x: 34px;
                 y: 3px;
                 width: max(0px, parent.width - 38px);
                 text: mappa.nev;
+                font-family: betu;
+                opacity: felirat-atlatszosag;
                 color: vilagos-betu ? #ffffff : #1c1b19;
                 overflow: elide;
             }
@@ -475,6 +496,7 @@ export component Oldalsav inherits Rectangle {
                     width: mappa.van_borito ? 20px : 13px;
                     height: 18px;
                     background: transparent;
+                    opacity: mappa.elerhetetlen ? 0.45 : 1;
                     if mappa.van_borito: Image {
                         width: 20px;
                         height: 18px;
@@ -493,6 +515,8 @@ export component Oldalsav inherits Rectangle {
                     horizontal-stretch: 0;
                     vertical-alignment: center;
                     text: mappa.nev;
+                    font-family: betu;
+                    opacity: felirat-atlatszosag;
                     font-weight: mappa.fajta == "root" ? 700 : 400;
                     color: vilagos-betu ? #ffffff : #1c1b19;
                     overflow: elide;
@@ -502,6 +526,8 @@ export component Oldalsav inherits Rectangle {
                     horizontal-stretch: 0;
                     vertical-alignment: center;
                     text: "(" + mappa.db + ")";
+                    font-family: betu;
+                    opacity: felirat-atlatszosag;
                     font-weight: 400;
                     color: vilagos-betu ? #ffffff : #5a5750;
                 }
@@ -513,6 +539,8 @@ export component Oldalsav inherits Rectangle {
                     horizontal-stretch: 0;
                     vertical-alignment: center;
                     text: mappa.nev + " (" + mappa.db + ")";
+                    font-family: betu;
+                    opacity: felirat-atlatszosag;
                     font-weight: mappa.olvasatlan ? 700 : 400;
                     color: vilagos-betu ? #ffffff : #1c1b19;
                     overflow: elide;

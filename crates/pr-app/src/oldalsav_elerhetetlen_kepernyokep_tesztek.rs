@@ -2,8 +2,8 @@
 //! referencia: referencia/picasapy-lecsatolt-mappa (merd.py).
 //!
 //! Név szerinti rendezéssel a három sor: alfa-mappa (kijelölt), beta-mappa (a leválasztott
-//! külső gyökér alatt) és gamma-mappa. A dőlt, halvány jelölés a #1091 jegy dolga, ezért a
-//! jelölt sor mérése itt csak kiírt adat, a két szomszéd soré követelmény.
+//! külső gyökér alatt) és gamma-mappa. Mindhárom sor követelmény, a dőlt és halvány jelölt
+//! sor is.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -162,10 +162,10 @@ fn a_lecsatolt_mappa_szomszed_sorai_a_picasapyhez_merhetok() -> Result<(), Strin
 
     let (rust_y, picasapy_y) = (kijelolt_sor_teteje(&rust)?, kijelolt_sor_teteje(&picasapy)?);
     let mut tul_nagy = Vec::new();
-    for (sorszam, nev, szomszed) in [
-        (0, "alfa-mappa-kijelolt", true),
-        (1, "beta-mappa-lecsatolt", false),
-        (2, "gamma-mappa", true),
+    for (sorszam, nev) in [
+        (0, "alfa-mappa-kijelolt"),
+        (1, "beta-mappa-lecsatolt"),
+        (2, "gamma-mappa"),
     ] {
         let rust_sor = munka.0.join(format!("picarust-{nev}.png"));
         let picasapy_sor = munka.0.join(format!("picasapy-{nev}.png"));
@@ -179,21 +179,16 @@ fn a_lecsatolt_mappa_szomszed_sorai_a_picasapyhez_merhetok() -> Result<(), Strin
         let elteres = super::png_osszevetese(&rust_sor, &picasapy_sor, CSATORNA_KUSZOB)?;
         let (eltero, osszes) = (elteres.eltero_pixel, elteres.osszes_pixel);
         let (ketiranyu, _) = elteres_ketiranyu(&rust_sor, &picasapy_sor)?;
-        let fajta = if szomszed {
-            "FELULETHUSEG"
-        } else {
-            "FELULETHUSEG-JELOLT-1091"
-        };
         writeln!(
             std::io::stdout(),
-            "{fajta}: {nev} terulet=0,{y},{SOR_SZELESSEG}x{SOR_MAGASSAG} \
+            "FELULETHUSEG: {nev} terulet=0,{y},{SOR_SZELESSEG}x{SOR_MAGASSAG} \
              kuszob={CSATORNA_KUSZOB} eltero={eltero}/{osszes} ketiranyu-1px={ketiranyu}/{osszes}"
         )
         .map_err(hiba)?;
-        if szomszed && eltero * 100 > osszes * 5 {
+        if eltero * 100 > osszes * 5 {
             tul_nagy.push(format!("{nev}: {eltero}/{osszes}"));
         }
     }
-    assert!(tul_nagy.is_empty(), "5% fölötti szomszéd sor: {tul_nagy:?}");
+    assert!(tul_nagy.is_empty(), "5% fölötti sor: {tul_nagy:?}");
     Ok(())
 }

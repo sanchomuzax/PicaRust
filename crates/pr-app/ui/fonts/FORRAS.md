@@ -38,6 +38,21 @@ Az `OFL.txt` a PicasaPy-ban lévő, kitöltetlen sablonból készült: a sablon 
 tulajdonosi nyilatkozat helye) egyetlen, kitöltött sorra cserélődött, a licenc szövege betűre
 azonos.
 
+# A döntött változat: PicaRust Dolt
+
+A Slint szoftveres rajzolója nem dönt betűt, a PicasaPy lecsatolt mappasora viszont dőlt (a Qt
+szintetikus dőltje, #1021). A két fájl az Open Sans két fájljából készül: a körvonalak a FreeType
+ferdítésével (0,2126) dőlnek, a szélességek nem változnak, a tippelő táblák kimaradnak. A család
+neve `PicaRust Dolt`, a licenc a fenti `OFL.txt`.
+
+Előállítás ebben a mappában (fontTools 4.62.1): `python3 dolt_keszit.py`. A kimenet bájtra
+ismételhető.
+
+| fájl | méret (bájt) | SHA-256 |
+|---|---|---|
+| `PicaRustDolt-Regular.ttf` | 163692 | `666eda2aaf85f4552d797d65061cd3634e76c00e905be77cda4b3d75bf5f3387` |
+| `PicaRustDolt-Bold.ttf` | 164188 | `748590ae578fb305351f45cf9948e1f130ce090f64f43b24520d114698351df9` |
+
 # A beágyazott Liberation Sans forrása
 
 Az eszköztipp (`ui/eszkoztipp.slint`, #445) betűje. A PicasaPy `PicasaStyle/ToolTip.qml` az

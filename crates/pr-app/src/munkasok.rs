@@ -24,6 +24,8 @@ mod dia;
 pub(crate) mod egyszeri;
 #[path = "munkasok_figyelt_gyokerek.rs"]
 pub(crate) mod figyelt_gyokerek;
+#[path = "munkasok_gyoker_kovetes.rs"]
+pub(crate) mod gyoker_kovetes;
 #[path = "kepterulet.rs"]
 pub(crate) mod kepterulet;
 #[path = "kereso_szal.rs"]
@@ -244,6 +246,8 @@ pub enum Eredmeny {
     OlvasatlanMappak(HashSet<PathBuf>),
     /// A most nem elérhető mappák (#1021).
     ElerhetetlenMappak(HashSet<PathBuf>),
+    /// Az átnevezett figyelt mappa rendezése (#1021).
+    FigyeltRendezes(gyoker_kovetes::FigyeltRendezes),
     /// A keresés válasza: a rácsban látszó képek útvonalai, `None` a teljes képtár.
     Kereses {
         sorszam: u64,
@@ -334,6 +338,7 @@ pub fn indit_indulo_beolvasas_csak_gyokerrel(
 ) {
     let beallitas_ki = ki.clone();
     indit_indulo_beolvasassal(ki, move || {
+        let gyoker = gyoker_kovetes::indulo_gyoker(&gyorstar, gyoker, csak_gyoker, &beallitas_ki);
         let beallitas = figyelt_gyokerek::indulo_beallitas(&gyorstar, &gyoker);
         let beallitas = if csak_gyoker {
             figyelt_gyokerek::csak_a_gyokerre(beallitas, &gyoker)

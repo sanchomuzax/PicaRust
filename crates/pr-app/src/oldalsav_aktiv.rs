@@ -688,4 +688,4 @@ pub(super) fn ugyanaz_a_sor(a: &MappaElem, b: &MappaElem) -> bool {
 
 #[cfg(test)]
 #[path = "oldalsav_elerhetetlen_tesztek.rs"]
-mod elerhetetlen_tesztek;
+mod elerhetetlen_1021_tesztek;

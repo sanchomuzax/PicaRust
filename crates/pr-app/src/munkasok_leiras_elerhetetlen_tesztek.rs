@@ -247,42 +247,44 @@ fn a_futo_figyelo_jelzi_a_meghajto_visszatereset() -> Result<(), String> {
     )
 }
 
-/// Átnevezett figyelt mappa elérhető szülő mellett nem ragad bent (#1021).
+/// Átnevezett figyelt mappa, amelyben csak almappákban vannak képek: a futó figyelő követi,
+/// a régi név nem marad a figyelt mappák között (#1021).
 #[test]
-fn az_atnevezett_figyelt_mappa_regi_neve_kikerul() -> Result<(), String> {
+fn a_futo_figyelo_a_csak_almappas_atnevezett_figyelt_mappat_is_koveti() -> Result<(), String> {
     let proba = Probamappa::uj("atnevezett")?;
     let adatok = proba.0.join("adatok");
     let helyi = proba.0.join("helyi");
     let kulso = proba.0.join("kulso");
-    let almappa = kulso.join("almappa");
+    let kulso_uj = proba.0.join("kulso-uj");
     std::fs::create_dir_all(&adatok).map_err(|hiba| hiba.to_string())?;
     kepes_mappa(&helyi)?;
-    kepes_mappa(&almappa)?;
-    let almappa_ut = feloldott_utvonal(&almappa);
+    kepes_mappa(&kulso.join("almappa"))?;
     let figyelt = vec![feloldott_utvonal(&kulso).to_string_lossy().into_owned()];
     let bajtok = pr_scan::watched::write_watched_folders(&figyelt);
     std::fs::write(adatok.join("watchedfolders.txt"), bajtok).map_err(|hiba| hiba.to_string())?;
     let elozo = fa_beolvas_figyelt_gyokerekkel(&helyi, &figyelt, &[]);
-    std::fs::rename(&kulso, proba.0.join("kulso-uj")).map_err(|hiba| hiba.to_string())?;
+    std::fs::rename(&kulso, &kulso_uj).map_err(|hiba| hiba.to_string())?;
+    let varva = vec![feloldott_utvonal(&kulso_uj).to_string_lossy().into_owned()];
     let (ki, be) = mpsc::channel();
-    let _jelzo =
-        indit_mappafigyelot_figyelt_gyokerekkel(helyi, adatok, HashSet::new(), elozo, ki, None);
+    let _jelzo = indit_mappafigyelot_figyelt_gyokerekkel(
+        helyi,
+        adatok.clone(),
+        HashSet::new(),
+        elozo,
+        ki,
+        None,
+    );
     let hatarido = Instant::now() + Duration::from_secs(15);
     while Instant::now() < hatarido {
-        let Ok(eredmeny) = be.recv_timeout(Duration::from_millis(250)) else {
-            continue;
-        };
-        if let Eredmeny::Valtozasok { valtozasok, mappak } = eredmeny {
-            if valtozasok.megszunt_mappak.contains(&almappa_ut) {
-                assert!(
-                    !mappak.iter().any(|mappa| mappa.ut == almappa_ut),
-                    "az átnevezett mappa régi neve bent maradt"
-                );
-                return Ok(());
-            }
+        drop(be.recv_timeout(Duration::from_millis(250)));
+        let bajtok = std::fs::read(adatok.join("watchedfolders.txt"));
+        let lista = bajtok.map_err(|hiba| hiba.to_string())?;
+        if pr_scan::watched::read_watched_folders(&lista).map_err(|hiba| hiba.to_string())? == varva
+        {
+            return Ok(());
         }
     }
-    Err("az átnevezett figyelt mappa régi neve nem került ki".to_owned())
+    Err("a figyelő nem követte a csak almappás figyelt mappát".to_owned())
 }
 
 /// A nem listázható ős nem jelöli a részfát: csak maga a mappa számít (#1021). A jogosultság

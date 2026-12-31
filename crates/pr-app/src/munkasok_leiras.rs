@@ -116,59 +116,6 @@ fn elerhetetlen_mappak_olvasoval(
         .collect()
 }
 
-/// Igaz, ha a hiányzó mappa képei egyértelműen egy testvér mappában vannak, tehát
-/// átnevezték, nem a meghajtó vált le (#1021, a PicasaPy testvér vizsgálata). A
-/// hiányzó ős szülője nem üres és olvasható, és pontosan egy testvér azonos
-/// relatív mappájában megvan minden közvetlen képnév. Leválasztott meghajtónál a
-/// szülő másik mappája nem tartalmazza a képeket, a régi név megmarad.
-pub(super) fn atnevezett_testver_miatt_kikerul(regi: &Mappa) -> bool {
-    if regi.fotok.is_empty() || regi.ut.is_dir() {
-        return false;
-    }
-    let nevek: HashSet<_> = regi
-        .fotok
-        .iter()
-        .filter_map(|foto| foto.ut.file_name().map(|nev| nev.to_owned()))
-        .collect();
-    if nevek.is_empty() {
-        return false;
-    }
-    // a legmagasabb hiányzó ős, amelynek a szülője jelen van
-    let Some(hianyzo) = regi
-        .ut
-        .ancestors()
-        .filter(|os| !os.is_dir() && pr_scan::szulo_elerheto(os))
-        .last()
-    else {
-        return false;
-    };
-    let Some(szulo) = hianyzo.parent() else {
-        return false;
-    };
-    let Ok(relativ) = regi.ut.strip_prefix(hianyzo) else {
-        return false;
-    };
-    let Ok(testverek) = std::fs::read_dir(szulo) else {
-        return false;
-    };
-    let talalatok = testverek
-        .flatten()
-        .filter(|bejegyzes| bejegyzes.path() != hianyzo)
-        .filter(|bejegyzes| {
-            let jelolt = bejegyzes.path().join(relativ);
-            std::fs::read_dir(&jelolt).is_ok_and(|tartalom| {
-                let meglevok: HashSet<_> = tartalom
-                    .flatten()
-                    .filter(|fajl| fajl.path().is_file())
-                    .map(|fajl| fajl.file_name())
-                    .collect();
-                nevek.is_subset(&meglevok)
-            })
-        })
-        .count();
-    talalatok == 1
-}
-
 /// Az induló listát az indexből visszavett lecsatolt mappákkal egészíti ki, útvonal szerint
 /// rendezve (#1021).
 pub(super) fn indexbol_kiegeszitve(
@@ -239,9 +186,7 @@ pub(crate) fn indexbol_megtartott_mappak(
                 .collect(),
             ut: sor.ut,
         };
-        if !atnevezett_testver_miatt_kikerul(&mappa) {
-            megtartott.push(mappa);
-        }
+        megtartott.push(mappa);
     }
     megtartott
 }
@@ -250,7 +195,8 @@ pub(crate) fn indexbol_megtartott_mappak(
 /// (#1021). Az ős csatolási pontja nem tart meg: a PicasaPy a mappát magát vizsgálja. A
 /// gyökér üresen maradt csatolási pontként is visszatart, a szülőjével azonos eszközön is.
 /// A hiányzó gyökér akkor is visszatart, ha a szülője nem üres, ahogy a PicasaPy gyökér
-/// szabálya: a levált meghajtó szülője nem üres. Az átnevezést a testvér vizsgálat dönti el.
+/// szabálya: a levált meghajtó szülője nem üres. Az átnevezett gyökeret a `gyoker_kovetes`
+/// még a bejárás előtt az új nevére írja át.
 fn levalasztott_os(ut: &Path, gyokerek: &[PathBuf]) -> bool {
     ut.ancestors().any(|os| {
         let gyoker_baja = gyokerek.iter().any(|gyoker| gyoker == os)
@@ -409,4 +355,4 @@ impl Drop for LeirasIro {
 
 #[cfg(test)]
 #[path = "munkasok_leiras_elerhetetlen_tesztek.rs"]
-mod elerhetetlen_tesztek;
+mod elerhetetlen_1021_tesztek;
