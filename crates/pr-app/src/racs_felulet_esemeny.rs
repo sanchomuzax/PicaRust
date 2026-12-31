@@ -8,6 +8,16 @@ use crate::elrendezes;
 use crate::racsmodell::Allapot;
 use crate::AppWindow;
 
+/// Ki kéri egy mappa újraolvasását.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Ujraolvasas {
+    /// A figyelő olvassa újra (poszter, #929).
+    Figyelo,
+    /// A képernyőfelvétel a saját mappáját a PicasaPy `indexScreenCapture` szerint egyszer
+    /// beolvassa, akkor is, ha a mappa ki van zárva (#1017).
+    Kepernyofelvetel,
+}
+
 pub(crate) enum FeluletiEsemeny {
     /// A mappa törlésének, eltávolításának és bélyegképfrissítésének lépései (#942).
     Mappa(crate::mappa_muveletek::MappaEsemeny),
@@ -85,8 +95,12 @@ pub(crate) enum FeluletiEsemeny {
         Vec<PathBuf>,
         bool,
     ),
+    /// A nézőből kért effekt áthelyezés alatt: sor végén szerkesztőn át, különben kötegben (#1135).
+    NezoEffektKerelem(&'static str, PathBuf),
     /// A képtálca sorba állított csillagozása (#1090).
     TalcaCsillagUtak(Vec<PathBuf>),
+    /// Az albumsor menüjének kérése vagy háttérszálának válasza (#971).
+    AlbumMenu(crate::felulet::albumtagsag_felulet::menu::AlbumMenuEsemeny),
     /// Sorba állított albumhoz adás (#1090).
     AlbumhozAdUtak(String, Vec<PathBuf>),
     /// Sorba állított albumból kivétel megerősítéssel (#1090).
@@ -133,8 +147,8 @@ pub(crate) enum FeluletiEsemeny {
     RejtettJelszoTorlesKerve,
     RejtettJelszoMegse,
     TulajdonsagokKapcsol,
-    /// Egy mappába a program új képeket írt: a figyelő olvassa újra (poszter, #929).
-    MappaUjraolvasas(PathBuf),
+    /// Egy mappába a program új képeket írt: újra kell olvasni.
+    MappaUjraolvasas(PathBuf, Ujraolvasas),
     /// A képtálca kérése vagy háttérszálának válasza (#967).
     Talca(crate::keptalca::felulet::TalcaEsemeny),
     /// A sérült kép elrejtésének elfogadása vagy elvetése a párbeszédben (#987).

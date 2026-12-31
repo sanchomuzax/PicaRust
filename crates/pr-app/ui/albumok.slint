@@ -2,6 +2,7 @@
 import { ListView } from "std-widgets.slint";
 import { KeresoAllapot } from "keresosav.slint";
 import { AthelyezesAllapot } from "athelyezes.slint";
+import { HelyiMenuAllapot } from "helyimenu.slint";
 
 export struct AlbumElem {
     token: string,
@@ -62,10 +63,16 @@ export component AlbumokSzakasz inherits Rectangle {
     in property <string> aktiv-album: "";
     in property <bool> csukva: false;
     in property <bool> van-sajat-album: false;
+    private property <bool> kereses-sor-aktiv: KeresoAllapot.szoveges-kereses;
+    private property <bool> talalati-sor-lathato: root.kereses-sor-aktiv && KeresoAllapot.talalat-db > 0;
+    private property <bool> szakasz-rejtve: root.kereses-sor-aktiv
+        && !root.talalati-sor-lathato && root.albumok.length == 0;
     // a sorok legfeljebb ennyi helyet foglalnak, a többi album görgethető
     in property <length> max-lista-magassag;
-    // az üres lista súgója: a széles hasábon egy, különben két sor (4 és 6 képpont ráhagyással)
-    out property <length> uj-album-magassag: !root.csukva && !KeresoAllapot.aktiv
+    // az üres lista súgója: a széles hasábon egy, különben két sor (4 és 6 képpont ráhagyással).
+    // Csak a szöveges keresés rejti el (PicasaPy `searchActive`): a csillagos, arcos,
+    // videós és másodpéldány-szűrő, meg a mezőben maradt szöveg nem keresés (#971).
+    out property <length> uj-album-magassag: !root.csukva && !KeresoAllapot.szoveges-kereses
         && !root.van-sajat-album ? min(sugo-meret.preferred-width > root.width - 25px
             ? 40px : 25px, root.max-lista-magassag) : 0px;
     property <string> sugo: "Képeket idehúzva új albumot hozhat létre.";
@@ -76,17 +83,24 @@ export component AlbumokSzakasz inherits Rectangle {
         font-size: 11px;
         font-italic: true;
     }
-    out property <length> lista-magassag: root.csukva ? 0px
+    out property <length> lista-magassag: (root.csukva || root.szakasz-rejtve) ? 0px
+        : root.kereses-sor-aktiv
+            ? min((root.talalati-sor-lathato ? 22px : 0px) + root.albumok.length * 22px,
+                root.max-lista-magassag)
         : min(root.uj-album-magassag + root.albumok.length * 22px,
             root.max-lista-magassag);
+
+    // a fejléc alatt ennyivel kezdődnek az albumsorok: a súgó vagy a találati sor (a húzás is ezzel számol)
+    out property <length> sorok-kezdete: root.uj-album-magassag + (root.talalati-sor-lathato ? 22px : 0px);
 
     in-out property <length> gorgetes;
 
     callback album-valasztva(string);
     callback fejlec-kapcsol();
 
+    visible: !root.szakasz-rejtve;
     background: #f3f3f3;
-    height: 22px + root.lista-magassag;
+    height: root.szakasz-rejtve ? 0px : 22px + root.lista-magassag;
 
     // Szakaszfej ("Albumok (N)"): 22 px magas, megegyezik a Mappák fejlécével.
     Rectangle {
@@ -104,23 +118,67 @@ export component AlbumokSzakasz inherits Rectangle {
 
         Text {
             x: 4px;
-            width: 12px;
+            width: 11px;
             height: parent.height;
             vertical-alignment: center;
             text: root.csukva ? "►" : "▼";
-            font-size: 9px;
+            font-size: 8px;
             color: root.csukva ? #e04a3f : #3b8f00;
         }
 
         Text {
-            x: 18px;
-            width: parent.width - 24px;
+            x: 15px;
+            width: parent.width - 21px;
             height: parent.height;
             vertical-alignment: center;
-            text: "Albumok (" + root.albumok.length + ")";
+            text: "Albumok (" + (root.kereses-sor-aktiv
+                ? ((root.talalati-sor-lathato ? 1 : 0) + root.albumok.length)
+                : root.albumok.length) + ")";
             font-weight: 700;
             color: #3a3a3a;
             overflow: elide;
+        }
+    }
+
+    if !root.csukva && root.talalati-sor-lathato: Rectangle {
+        x: 0px;
+        y: 22px;
+        width: root.width;
+        height: 22px;
+        background: transparent;
+
+        HorizontalLayout {
+            x: 16px;
+            width: max(0px, parent.width - 20px);
+            height: parent.height;
+            spacing: 5px;
+
+            Rectangle {
+                width: 13px;
+                height: parent.height;
+                background: transparent;
+
+                AlbumIkon {
+                    x: 0px;
+                    y: 3px;
+                }
+            }
+
+            Rectangle {
+                horizontal-stretch: 1;
+
+                Text {
+                    x: 0px;
+                    y: 1px;
+                    width: parent.width;
+                    height: parent.height;
+                    vertical-alignment: center;
+                    text: "Találatok a(z) \"" + KeresoAllapot.talalat-kifejezes + "\" kifejezésre ("
+                        + KeresoAllapot.talalat-db + ")";
+                    color: #1c1b19;
+                    overflow: elide;
+                }
+            }
         }
     }
 
@@ -148,9 +206,9 @@ export component AlbumokSzakasz inherits Rectangle {
 
     if !root.csukva && root.albumok.length > 0: ListView {
         x: 0px;
-        y: 22px + root.uj-album-magassag;
+        y: 22px + root.sorok-kezdete;
         width: parent.width;
-        height: max(0px, root.lista-magassag - root.uj-album-magassag);
+        height: max(0px, root.lista-magassag - root.sorok-kezdete);
         viewport-y <=> root.gorgetes;
 
         for album in root.albumok: Rectangle {
@@ -163,6 +221,20 @@ export component AlbumokSzakasz inherits Rectangle {
 
             sor-area := TouchArea {
                 clicked => { root.album-valasztva(album.token); }
+                // jobb kattintás az albumsoron: a sor saját menüje, a kijelölés nem változik
+                // (PicasaPy `albumContextMenuRequested`, a Legutóbb frissítve sornál a sajátja,
+                // a Csillagozott képek sornál nincs menü, #971). A soron kívül elengedett gomb
+                // nem kattintás, mint a PicasaPy `onClicked` eseményénél.
+                pointer-event(e) => {
+                    if (e.button == PointerEventButton.right && e.kind == PointerEventKind.up
+                        && self.mouse-x >= 0px && self.mouse-x < self.width
+                        && self.mouse-y >= 0px && self.mouse-y < self.height) {
+                        HelyiMenuAllapot.album-token = album.token;
+                        HelyiMenuAllapot.album-kerve(album.token,
+                            self.absolute-position.x + self.mouse-x,
+                            self.absolute-position.y + self.mouse-y);
+                    }
+                }
             }
 
             HorizontalLayout {

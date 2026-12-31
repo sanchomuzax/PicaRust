@@ -1,5 +1,5 @@
-use super::CsoportosParancs;
 use super::jelek;
+use super::CsoportosParancs;
 use crate::racsmodell::Allapot;
 use crate::{AppWindow, HelyiMenuAllapot};
 use slint::ComponentHandle;
@@ -10,16 +10,13 @@ use std::rc::Rc;
 /// A menü műveletéhez tartozó képek; helyi menüben a jobb kattintott kép kerül előtérbe.
 pub(super) fn celkepek(
     app: &AppWindow,
-    allapot: &Rc<RefCell<Allapot>>,
+    allapot_rc: &Rc<RefCell<Allapot>>,
     azonosito: &str,
 ) -> Vec<PathBuf> {
-    let Ok(allapot) = allapot.try_borrow() else {
+    let Ok(allapot) = allapot_rc.try_borrow() else {
         return Vec::new();
     };
-    if app.get_nezo_nyitva() {
-        return allapot.nezo_celkep_ut().into_iter().collect();
-    }
-    if azonosito == "contextMenuHide" {
+    if azonosito == "contextMenuHide" && !app.get_nezo_nyitva() {
         let kijelolt = allapot.kijelolt_utak();
         let cel = usize::try_from(app.global::<HelyiMenuAllapot>().get_kattintott())
             .ok()
@@ -30,10 +27,8 @@ pub(super) fn celkepek(
             None => kijelolt,
         };
     }
-    if jelek::egykepes_forgatas(azonosito) {
-        return jelek::fokuszkep(app, &allapot).into_iter().collect();
-    }
-    allapot.kijelolt_utak()
+    drop(allapot);
+    jelek::celkepek(app, allapot_rc, azonosito)
 }
 
 /// A helyi menü rejtésműveletét a kattintott kép memóriabeli állapotából választja ki.

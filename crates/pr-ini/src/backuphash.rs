@@ -51,6 +51,8 @@ mod tesztek {
         assert_eq!(backuphash_helyi_idobol(1899, 12, 30, 12, 0, 0), 16_352);
         assert_eq!(backuphash_helyi_idobol(2024, 2, 29, 12, 34, 56), 63_496);
         assert_eq!(backuphash_helyi_idobol(2026, 10, 25, 12, 34, 56), 17_128);
+        // hétköznapi időpontban is lehet nulla
+        assert_eq!(backuphash_helyi_idobol(2026, 12, 30, 19, 17, 33), 0);
     }
 
     #[test]

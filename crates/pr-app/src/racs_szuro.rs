@@ -69,6 +69,11 @@ impl Allapot {
         self.szures.talalatok.is_some()
     }
 
+    /// Az összes keresési találat száma, mappára szűkítve is (#1002).
+    pub(crate) fn talalat_db(&self) -> usize {
+        self.szures.talalatok.as_ref().map_or(0, HashSet::len)
+    }
+
     pub(crate) fn racs_szurt(&self) -> bool {
         self.szures.talalatok.is_some()
             || !self.szures.zart.is_empty()
@@ -266,7 +271,7 @@ impl Allapot {
         if self.racs_szurt() {
             self.szures.lathato.get(hely).copied()
         } else {
-            Some(hely)
+            (hely < self.fotok.len()).then_some(hely)
         }
     }
 
@@ -275,7 +280,7 @@ impl Allapot {
         if self.racs_szurt() {
             self.szures.helyek.get(id).copied().flatten()
         } else {
-            Some(id)
+            (id < self.fotok.len()).then_some(id)
         }
     }
 

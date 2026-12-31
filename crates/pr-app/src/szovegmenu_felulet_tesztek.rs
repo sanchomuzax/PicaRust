@@ -30,7 +30,7 @@ const KERESO_MEZO: (f32, f32) = (800.0, 48.0);
 
 /// Az adatablak mappamezője: a 620x410 px-es panel bal teteje az 1000x680 px-es ablakon
 /// (190;135), a mező ettől (167;66), 351x30 px.
-const ATVETEL_MEZO: (f32, f32) = (500.0, 216.0);
+const ATVETEL_MEZO: (f32, f32) = (500.0, 203.0);
 
 /// A menün és a mezőn kívüli pont a rács területén.
 const KIVUL: (f32, f32) = (120.0, 450.0);

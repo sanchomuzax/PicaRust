@@ -302,8 +302,7 @@ fn a_szokoz_es_a_lejatszas_gomb_diavetitest_indit() -> Result<(), String> {
     assert_eq!(pad.kattintott.borrow().len(), 1);
 
     // Szóköz Ctrl nélkül, eleve teljes képernyőből indulva.
-    pad.proba.app.window().set_fullscreen(true);
-    pad.nyitva_varva()?;
+    pad.teljes_kepernyorol_nyit()?;
     pad.proba.billentyuzik("Space")?;
     assert!(pad.proba.app.global::<DiavetitesAllapot>().get_nyitva());
     pad.proba.billentyuzik("Esc")?;

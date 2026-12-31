@@ -1,7 +1,7 @@
 // A főablak: 29 px-es menüsor, 35 px-es eszköztár, majd a keretezett rácsvászon vagy a néző.
 import {
     RejtettJelszoAllapot, RejtettJelszoReteg,
-    Racs, Cella, Sor, Keresosav, KeresesiOpciok, KeresoAllapot,
+    Racs, Cella, Sor, RacsNagyitoAllapot, Keresosav, KeresesiOpciok, KeresoAllapot,
     MenuSor, MenuAllapot, MenuTetel, MenuPanel, MenuCim,
     AlbumElem, MappaElem, NezetMenuAllapot, Oldalsav, NezetMenu,
     Mappakezelo, MappakezeloSor, MappakezeloFigyelt, HelyiMenuAllapot, HelyiMenuReteg,
@@ -15,34 +15,75 @@ import {
     EffektParamAdat, FinomAllapot, RetouchAllapot, EgyeniAranyTetel, VagasAllapot, FigyelmeztetoAllapot,
     VagasJavaslat, VorosszemAllapot, ImportalasAllapot, ImportElonezetElem, ImportEszkoztarGomb, ImportalasPanel, ImportalasBezarasKerdes, KepalairasAllapot,
     DuplikatumAllapot, DuplikatumParbeszed, DuplikatumCsoport, DuplikatumKep, SzovegAllapot, SzovegBlokkAdat, SzovegRenderEredmeny, SzovegCsempe,
-    TulajdonsagAllapot, TulajdonsagFiok, TulajdonsagSor, HatterkepKerdes, HatterkepAllapot, HuzasAllapot, HuzasReteg, EffektusVagolapAllapot, EffektusVagolapInfo, KetkepAllapot, CsoportosSzerkesztesAllapot, CsoportosSzerkesztesPanel,
+    TulajdonsagAllapot, TulajdonsagFiok, TulajdonsagSor, HatterkepKerdes, HatterkepAllapot, HuzasAllapot, HuzasReteg, TeljesRajzAllapot, TeljesRajzReteg, EffektusVagolapAllapot, EffektusVagolapInfo, KetkepAllapot, CsoportosSzerkesztesAllapot, CsoportosSzerkesztesPanel, TomoritAllapot, TomoritParbeszed,
+    WebExportAllapot, WebExportParbeszed, WebExportFtpFiokElem, WebExportSablonElem,
 } from "app_osszevont.slint";
-import { Nezetvalto } from "nezetvalto.slint";
+import { Nezetvalto } from "nezetvalto.slint"; import { MegerositoAblak } from "figyelmezteto.slint";
 import { BeallitasokSugoSzoveg } from "beallitasok_sugo.slint";
 import { HisztogramAllapot, KameraInfoSor } from "hisztogram.slint";
 import { AppAllapotSav } from "app_allapot_sav.slint"; import { KeptalcaAllapot } from "talca.slint";
-import { MentesKerdes, MentesAllapot } from "mentes_kerdes.slint";
-import { KulonTorlesKerdes, KulonTorlesAllapot } from "torles_kulon_kerdes.slint"; import { MappaMuveletAllapot, MappaParbeszedFajta, MappaMuveletParbeszed } from "mappa_muveletek.slint"; import { GyujtemenyParbeszed, GyujtemenyAllapot, GyujtemenyParbeszedFajta } from "gyujtemeny.slint"; import { GyorsNezoAllapot } from "nezo_gyorsnezo.slint"; import { NagyitasMuveletek, NezoNagyitasAllapot } from "nezo_nagyitas.slint";
+import { MentesKerdes, MentesAllapot } from "mentes_kerdes.slint"; import { OsszesKerdes } from "osszes_kerdes.slint";
+import { KulonTorlesKerdes, KulonTorlesAllapot } from "torles_kulon_kerdes.slint"; import { MappaMuveletAllapot, MappaParbeszedFajta, MappaMuveletParbeszed } from "mappa_muveletek.slint"; import { GyujtemenyParbeszed, GyujtemenyAllapot, GyujtemenyParbeszedFajta } from "gyujtemeny.slint"; import { GyorsNezoAllapot } from "nezo_gyorsnezo.slint"; import { NagyitasMuveletek, NezoNagyitasAllapot } from "nezo_nagyitas.slint"; import { MappaSugo, MappaSugoAllapot } from "mappa_sugo.slint";
 // A PicasaPy Open Sans betűje (SIL OFL 1.1, licenc a fonts mappában) a programba ágyazva.
 import "fonts/OpenSans-Regular.ttf";
 import "fonts/OpenSans-Bold.ttf";
 // az eszköztipp betűje (#445): a PicasaPy Arialt kér, ez annak metrikus párja
 import "fonts/LiberationSans-Regular.ttf";
-export { HuzasAllapot, AlbumElem, ProjektAllapot, ExportaltMappa, NezoFilmszalagCella, KeresoAllapot, MenuAllapot, MenuTetel, MenuPanel, MenuCim, Cella, Sor, MappaElem, NezetMenuAllapot, HelyiMenuAllapot, SzovegMenuAllapot, IdorendAllapot, IdorendPont, PicasaMappaAjanlat, TarsitasAllapot, ElsoInditasAllapot, MappakezeloSor, MappakezeloFigyelt, HibasavAllapot, MentesiCella, DiavetitesAllapot, SzerkesztoAllapot, EgyeniAranyTetel, VagasAllapot, VagasJavaslat, RejtettJelszoAllapot, AthelyezesAllapot, UjMappaAllapot, NaptarNap, EffektAllapot, EffektCsempeAdat, EffektParamAdat, FinomAllapot, HisztogramAllapot, KameraInfoSor, RetouchAllapot, VorosszemAllapot, KepalairasAllapot, ImportalasAllapot, ImportElonezetElem, DuplikatumAllapot, DuplikatumCsoport, DuplikatumKep, SzovegAllapot, SzovegBlokkAdat, SzovegRenderEredmeny, SzovegCsempe, NezoSugoAllapot, EszkoztippAllapot, BeallitasokAllapot, MentesAllapot, GyujtemenyAllapot, GyujtemenyParbeszedFajta, IdobelyegAllapot, BeallitasokSugoSzoveg, TulajdonsagAllapot, TulajdonsagSor, FigyelmeztetoAllapot, KetkepAllapot, CsoportosSzerkesztesAllapot, HatterkepAllapot, EffektusVagolapAllapot, PoszterAllapot, GyorsNezoAllapot, KeptalcaAllapot, MappaMuveletAllapot, MappaParbeszedFajta, NagyitasMuveletek, NezoNagyitasAllapot }
+export { TeljesRajzAllapot, HuzasAllapot, AlbumElem, ProjektAllapot, ExportaltMappa, NezoFilmszalagCella, KeresoAllapot, MenuAllapot, MenuTetel, MenuPanel, MenuCim, Cella, Sor, MappaElem, NezetMenuAllapot, HelyiMenuAllapot, SzovegMenuAllapot, IdorendAllapot, IdorendPont, PicasaMappaAjanlat, TarsitasAllapot, ElsoInditasAllapot, MappakezeloSor, MappakezeloFigyelt, HibasavAllapot, MentesiCella, DiavetitesAllapot, SzerkesztoAllapot, EgyeniAranyTetel, VagasAllapot, VagasJavaslat, RejtettJelszoAllapot, AthelyezesAllapot, UjMappaAllapot, NaptarNap, EffektAllapot, EffektCsempeAdat, EffektParamAdat, FinomAllapot, HisztogramAllapot, KameraInfoSor, RetouchAllapot, VorosszemAllapot, KepalairasAllapot, ImportalasAllapot, ImportElonezetElem, DuplikatumAllapot, DuplikatumCsoport, DuplikatumKep, SzovegAllapot, SzovegBlokkAdat, SzovegRenderEredmeny, SzovegCsempe, NezoSugoAllapot, EszkoztippAllapot, BeallitasokAllapot, MentesAllapot, GyujtemenyAllapot, GyujtemenyParbeszedFajta, IdobelyegAllapot, BeallitasokSugoSzoveg, TulajdonsagAllapot, TulajdonsagSor, FigyelmeztetoAllapot, KetkepAllapot, CsoportosSzerkesztesAllapot, HatterkepAllapot, EffektusVagolapAllapot, PoszterAllapot, GyorsNezoAllapot, KeptalcaAllapot, MappaMuveletAllapot, MappaParbeszedFajta, NagyitasMuveletek, NezoNagyitasAllapot, TomoritAllapot, MappaSugoAllapot, WebExportAllapot, WebExportFtpFiokElem, WebExportSablonElem, RacsNagyitoAllapot }
+
+// Az Eszközök menü keresés mentésének megerősítése (#1002, PicasaPy
+// `saveSearchConfirm`, csak 1000 találat felett nyílik). A Fotómegjelenítő
+// beállítása tétele szürke marad, amíg a két jelölő hatása nincs bekötve.
+export global EszkozokAllapot {
+    // a keresés látszó találat száma: ettől él a mentés tétele
+    in-out property <int> kereses-talalat-db;
+    in-out property <bool> kereses-mentes-kerdes;
+    // a rács a legutóbbi keresés és szűrő válaszát mutatja (kereses_felulet.rs írja)
+    in-out property <bool> kereses-megvalaszolva;
+    callback kereses-mentes-valasz(bool);
+    public function billentyu(szoveg: string, shift: bool) {
+        if (szoveg == Key.Escape) {
+            self.kereses-mentes-valasz(false);
+        }
+    }
+}
+// A megerősítés a közös ConfirmDialog-alak: üzenet, „Ne kérdezze meg újra”
+// jelölő (kulcs nélkül nem jegyzi meg), Album létrehozása, Nem és Mégse.
+export component KeresesMentesKerdes inherits Rectangle {
+    background: #00000066;
+    TouchArea {
+        scroll-event(esemeny) => { accept }
+        clicked => { EszkozokAllapot.kereses-mentes-valasz(false); }
+    }
+    gomb-meret := Text { visible: false; text: "Album létrehozása"; }
+    MegerositoAblak {
+        x: round((root.width - self.width) / 2 / 1px) * 1px;
+        y: round((root.height - self.height) / 2 / 1px) * 1px;
+        ablak-magassag: root.height;
+        cim: "Keresési eredmények mentése";
+        sorok: ["Ezzel a művelettel létrehoz egy több mint 1000 képből", "álló albumot. Folytatja?"];
+        balra: true;
+        igen-felirat: "Album létrehozása";
+        igen-szelesseg: round(gomb-meret.preferred-width / 1px) * 1px + 20px; igen-felirat-eltolas: 1px;
+        igen => { EszkozokAllapot.kereses-mentes-valasz(true); }
+        nem => { EszkozokAllapot.kereses-mentes-valasz(false); }
+        megse => { EszkozokAllapot.kereses-mentes-valasz(false); }
+    }
+}
 
 export component AppWindow inherits Window {
     title: "PicaRust";
     preferred-width: 1000px;
     preferred-height: 680px;
     min-width: root.ablak-min-szelesseg;
-    min-height: root.ablak-min-magassag;
+    min-height: root.ablak-min-magassag; full-screen <=> MenuAllapot.teljes-kepernyo; // #1001
     background: #ffffff;
     default-font-family: "Open Sans";
     default-font-size: 12px;
     forward-focus: billentyuk;
 
     in property <[Sor]> sorok;
-    in property <[AlbumElem]> albumok;
+    in property <[AlbumElem]> albumok; in property <[AlbumElem]> talalati-albumok; out property <[AlbumElem]> hasab-albumok: KeresoAllapot.szoveges-kereses ? root.talalati-albumok : root.albumok;
     in property <string> aktiv-album: "";
     in property <bool> albumok-csukva: false;
     in property <[MappaElem]> mappak;
@@ -55,9 +96,9 @@ export component AppWindow inherits Window {
     in property <float> max-belyegmeret;
     in-out property <float> cella-meret: 144;
     in property <length> racs-sor-magassag: 162px;
-    in property <bool> nezo-nyitva;
-    // A PicasaPy mért minimuma (#1014): szélességben az alsó sáv igénye; magasságban a menüsor, a néző megnyitása után a 400 px-es panellel.
-    out property <length> ablak-min-magassag: (root.nezo-nyitva || root.nezo-volt-nyitva ? 400px : 0px) + MenuAllapot.magassag; out property <length> ablak-min-szelesseg: 1013px; property <bool> nezo-volt-nyitva;
+    in property <bool> nezo-nyitva <=> MenuAllapot.nezo-nyitva;
+    // A PicasaPy mért minimuma (#1014): szélességben az alsó sáv igénye; magasságban a menüsor, a néző megnyitása után a 400 px-es panellel, illetve nyitott importpanelnél a panel igényével.
+    out property <length> ablak-min-magassag: max((root.nezo-nyitva || root.nezo-volt-nyitva ? 400px : 0px) + MenuAllapot.magassag, ImportalasAllapot.nyitva ? ImportalasAllapot.panel-min-magassag + MenuAllapot.magassag + 140px : 0px); out property <length> ablak-min-szelesseg: 1013px; property <bool> nezo-volt-nyitva;
     in property <bool> nezo-egy-kattintas-kilepes: false; in property <duration> nezo-dupla-kattintas-ido: 400ms; in property <length> nezo-dupla-kattintas-tavolsag: 5px; in property <int> nezo-azonosito: -1;
     in property <bool> nezo-aktualis-video: false;
     in property <bool> nezo-rovid-allapot: false;
@@ -126,9 +167,10 @@ export component AppWindow inherits Window {
     in-out property <string> picasa-feedback;
     in-out property <string> picasa-import-headline: "Válasszon ki kézzel egy Picasa2-mappát, vagy hagyja üresen a mezőt az automatikusan felismert telepítések használatához.";
     in-out property <string> picasa-import-result;
+    in-out property <string> picasa-import-kepek;
     in-out property <string> picasa-import-video-dates;
     in-out property <string> picasa-import-video-errors;
-    in-out property <string> picasa-import-skipped;
+    in-out property <string> picasa-import-skipped; in-out property <string> picasa-import-mappak; // az átvett figyelt mappák (#1206)
     in-out property <bool> picasa-import-result-visible: false;
     in-out property <bool> picasa-import-running: false;
     in-out property <string> picasa-import-close-label: "OK";
@@ -145,6 +187,7 @@ export component AppWindow inherits Window {
     out property <length> picasa-import-gomb-y: picasa-dialog.adat-import-gomb-y;
     out property <string> picasa-statusz-kiirt: picasa-dialog.statusz-kiirt;
     out property <length> picasa-import-skipped-y: picasa-dialog.adat-kihagyott-y;
+    out property <length> picasa-import-kepek-y: picasa-dialog.adat-kepek-y;
     out property <length> picasa-kezi-tallozas-gomb-x: picasa-dialog.kezi-tallozas-gomb-x;
     out property <length> picasa-kezi-tallozas-gomb-y: picasa-dialog.kezi-tallozas-gomb-y;
     out property <length> picasa-adat-tallozas-gomb-x: picasa-dialog.adat-tallozas-gomb-x;
@@ -152,7 +195,7 @@ export component AppWindow inherits Window {
     out property <length> picasa-bezaras-gomb-x: picasa-dialog.adat-bezaras-gomb-x;
     out property <length> picasa-bezaras-gomb-y: picasa-dialog.adat-bezaras-gomb-y;
     in property <int> kijelolt-db: 0;
-    in-out property <length> oldalsav-gorgetes <=> oldalsav.gorgetes; in-out property <length> albumlista-gorgetes <=> oldalsav.albumlista-gorgetes; out property <length> albumlista-magassag: oldalsav.albumlista-magassag; out property <length> uj-album-magassag: oldalsav.uj-album-magassag;
+    in-out property <length> oldalsav-gorgetes <=> oldalsav.gorgetes; in-out property <length> albumlista-gorgetes <=> oldalsav.albumlista-gorgetes; out property <length> albumlista-magassag: oldalsav.albumlista-magassag; out property <length> uj-album-magassag: oldalsav.uj-album-magassag; out property <length> albumsorok-kezdete: oldalsav.albumsorok-kezdete;
     out property <length> oldalsav-magassag: oldalsav.lista-magassag;
     out property <length> mappafejlec-y: MenuAllapot.magassag + 35px + oldalsav.mappak-teteje;
     // A PicasaPy törtszélességgel mér. A 16-szoros méretű rejtett másolat a Slint egész
@@ -317,9 +360,9 @@ export component AppWindow inherits Window {
     changed idorend-nyitva => { if (self.idorend-nyitva) { billentyuk.focus(); } }
     property <bool> diavetites-nyitva: DiavetitesAllapot.nyitva; changed diavetites-nyitva => { if (self.diavetites-nyitva) { billentyuk.focus(); } }
     // a bezárási kérdés is modális: a mögötte álló mező sem kaphat billentyűt (#685/#777)
-    out property <int> modalis-allapot: (ImportalasAllapot.foablak-bezaras-kerdes || ImportalasAllapot.bezaras-elotti-kerdes) ? 3 : AthelyezesAllapot.export-nyitva || AthelyezesAllapot.lap == AthelyezesLap.uj-mappa || AthelyezesAllapot.lap == AthelyezesLap.atnevezes || IdobelyegAllapot.nyitva || KetkepAllapot.kerdes != 0 || VagasAllapot.parbeszed != 0 ? 0 : TarsitasAllapot.nyitva || TarsitasAllapot.hiba != "" || AthelyezesAllapot.nyitva || AthelyezesAllapot.torles-azonnali || MentesAllapot.parbeszed != 0 || EffektusVagolapAllapot.nyitva || HatterkepAllapot.nyitva || IdobelyegAllapot.halad ? 1 : 2;
-    out property <bool> masik-parbeszed-nyitva: self.modalis-allapot != 2 || BeallitasokAllapot.nyitva || DuplikatumAllapot.nyitva || ElsoInditasAllapot.nyitva || RejtettJelszoAllapot.nyitva || self.picasa-dialog-open || self.mappakezelo-nyitva || GyujtemenyAllapot.parbeszed != GyujtemenyParbeszedFajta.nincs || MappaMuveletAllapot.parbeszed != MappaParbeszedFajta.nincs || SzovegAllapot.felirat-kerdes-nyitva || KepalairasAllapot.kerdes-nyitva || HelyiMenuAllapot.album-kivetel-kerdes || VorosszemAllapot.figyelmeztetes || IdorendAllapot.nyitva || DiavetitesAllapot.nyitva || PoszterAllapot.nyitva || PoszterAllapot.eredmeny-nyitva || KeptalcaAllapot.urites-kerdes;
-    changed modalis-allapot => { if (self.modalis-allapot > 0) { billentyuk.focus(); } }  property <bool> effekt-panel: EffektAllapot.param-panel-nyitva && !EffektAllapot.param-panel-felfuggesztve; changed effekt-panel => { if (!self.effekt-panel) { billentyuk.focus(); } } /* a bezárt panel csúszkáján nem maradhat a fókusz */  property <bool> talca-kerdes: KeptalcaAllapot.urites-kerdes; changed talca-kerdes => { billentyuk.focus(); }  property <int> kepalairas-fokusz: KepalairasAllapot.fokusz-kerelem; changed kepalairas-fokusz => { billentyuk.focus(); }  property <int> ketkep-kerdes: KetkepAllapot.kerdes; changed ketkep-kerdes => { billentyuk.focus(); }  property <bool> album-kerdes: HelyiMenuAllapot.album-kivetel-kerdes; changed album-kerdes => { if (!self.album-kerdes) { billentyuk.focus(); } }
+    out property <int> modalis-allapot: (ImportalasAllapot.foablak-bezaras-kerdes || ImportalasAllapot.bezaras-elotti-kerdes) ? 3 : AthelyezesAllapot.export-nyitva || AthelyezesAllapot.lap == AthelyezesLap.uj-mappa || AthelyezesAllapot.lap == AthelyezesLap.atnevezes || IdobelyegAllapot.nyitva || KetkepAllapot.kerdes != 0 || VagasAllapot.parbeszed != 0 || EszkozokAllapot.kereses-mentes-kerdes ? 0 : TarsitasAllapot.nyitva || TarsitasAllapot.hiba != "" || AthelyezesAllapot.nyitva || AthelyezesAllapot.torles-azonnali || MentesAllapot.parbeszed != 0 || EffektusVagolapAllapot.nyitva || HatterkepAllapot.nyitva || IdobelyegAllapot.halad ? 1 : 2;
+    out property <bool> masik-parbeszed-nyitva: self.modalis-allapot != 2 || BeallitasokAllapot.nyitva || DuplikatumAllapot.nyitva || ElsoInditasAllapot.nyitva || RejtettJelszoAllapot.nyitva || self.picasa-dialog-open || self.mappakezelo-nyitva || GyujtemenyAllapot.parbeszed != GyujtemenyParbeszedFajta.nincs || MappaMuveletAllapot.parbeszed != MappaParbeszedFajta.nincs || SzovegAllapot.felirat-kerdes-nyitva || KepalairasAllapot.kerdes-nyitva || HelyiMenuAllapot.album-kivetel-kerdes || HelyiMenuAllapot.album-torles-kerdes || VorosszemAllapot.figyelmeztetes || IdorendAllapot.nyitva || DiavetitesAllapot.nyitva || PoszterAllapot.nyitva || PoszterAllapot.eredmeny-nyitva || KeptalcaAllapot.urites-kerdes || KeptalcaAllapot.level-kerdes > 0 || WebExportAllapot.nyitva;
+    changed modalis-allapot => { if (self.modalis-allapot > 0) { billentyuk.focus(); } }  property <bool> effekt-panel: EffektAllapot.param-panel-nyitva && !EffektAllapot.param-panel-felfuggesztve; changed effekt-panel => { if (!self.effekt-panel) { billentyuk.focus(); } } /* a bezárt panel csúszkáján nem maradhat a fókusz */  property <bool> talca-kerdes: KeptalcaAllapot.urites-kerdes || KeptalcaAllapot.level-kerdes > 0; changed talca-kerdes => { billentyuk.focus(); }  property <int> kepalairas-fokusz: KepalairasAllapot.fokusz-kerelem; changed kepalairas-fokusz => { billentyuk.focus(); }  property <int> ketkep-kerdes: KetkepAllapot.kerdes; changed ketkep-kerdes => { billentyuk.focus(); }  property <bool> album-kerdes: HelyiMenuAllapot.album-kivetel-kerdes || HelyiMenuAllapot.album-torles-kerdes; changed album-kerdes => { if (!self.album-kerdes) { billentyuk.focus(); } }
     // a néző Entere (billentyűről és a képaláírás mezőjéből): állóképről visszalép; eszköz alatt, videón, egykattintásos kilépésnél (#533) és effektpanelnél (#584) lapoz
     property <int> kepalairas-enter: KepalairasAllapot.enter-kerelem; changed kepalairas-enter => { billentyuk.focus(); root.nezo-enter(); }
     function nezo-enter() { if (root.szerkeszto-allapot.aktiv_eszkoz == "" && !root.nezo-aktualis-video && !root.nezo-egy-kattintas-kilepes && !EffektAllapot.param-panel-nyitva && KetkepAllapot.nezet == 0) { root.vissza(); } else { root.nezo-lapozas(1); } }
@@ -333,17 +376,26 @@ export component AppWindow inherits Window {
     }
     property <bool> beallitasok-nyitva: BeallitasokAllapot.nyitva; changed beallitasok-nyitva => { billentyuk.focus(); } property <int> beallitasok-ful: BeallitasokAllapot.ful; changed beallitasok-ful => { if (self.beallitasok-nyitva) { billentyuk.focus(); } } property <int> beallitasok-fokusz: BeallitasokAllapot.fokusz; changed beallitasok-fokusz => { if (self.beallitasok-nyitva && self.beallitasok-fokusz != 10) { billentyuk.focus(); } } property <bool> beallitasok-sugo: BeallitasokAllapot.sugo-nyitva; changed beallitasok-sugo => { if (self.beallitasok-sugo) { billentyuk.focus(); } } property <bool> poszter-nyitva: PoszterAllapot.nyitva || PoszterAllapot.eredmeny-nyitva; changed poszter-nyitva => { billentyuk.focus(); }
     property <bool> duplikatum-nyitva: DuplikatumAllapot.nyitva; changed duplikatum-nyitva => { if (self.duplikatum-nyitva) { billentyuk.focus(); } }
+    // az Eszközök ablakainak bezárása után a billentyűk visszakerülnek ide (#1002)
+    property <bool> eszkozok-nyitva: EszkozokAllapot.kereses-mentes-kerdes; changed eszkozok-nyitva => { if (!self.eszkozok-nyitva) { billentyuk.focus(); } }
     property <bool> torles-azonnali: AthelyezesAllapot.torles-azonnali; changed torles-azonnali => { AthelyezesAllapot.torles-torol-fokusz = false; if (self.torles-azonnali) { billentyuk.focus(); } }
     property <bool> elso-inditas-nyitva: ElsoInditasAllapot.nyitva;
     changed elso-inditas-nyitva => { if (self.elso-inditas-nyitva) { billentyuk.focus(); } }
     // modális párbeszédek: a Picasa-ablak nyitásakor és az export-párbeszéd zárásakor ide jön a fókusz (#738)
     changed picasa-dialog-open => { if (self.picasa-dialog-open) { billentyuk.focus(); } }
+    property <bool> webexport-nyitva: WebExportAllapot.nyitva; changed webexport-nyitva => { if (!self.webexport-nyitva) { billentyuk.focus(); } }
     property <bool> export-nyitva: AthelyezesAllapot.export-nyitva; changed export-nyitva => { if (!self.export-nyitva) { billentyuk.focus(); } }  property <bool> gyujtemeny-nyitva: GyujtemenyAllapot.parbeszed != GyujtemenyParbeszedFajta.nincs; changed gyujtemeny-nyitva => { if (!self.gyujtemeny-nyitva) { billentyuk.focus(); } }  property <bool> mappa-nyitva: MappaMuveletAllapot.parbeszed != MappaParbeszedFajta.nincs; changed mappa-nyitva => { if (!self.mappa-nyitva) { billentyuk.focus(); } }
     billentyuk := FocusScope {
         width: root.width;
         height: root.height;
+        Timer { // a felengedés hatása a következő ütemben jön (#1018)
+            interval: 1ms;
+            running: IdobelyegAllapot.szokoz-fuggoben;
+            triggered => { IdobelyegAllapot.szokoz-utem(); }
+        }
         key-released(event) => {
             EffektAllapot.shift-billentyu(event.text, false);
+            if (IdobelyegAllapot.nyitva) { IdobelyegAllapot.kulso-felengedes(event.text); return accept; }
             if (VagasAllapot.parbeszed != 0 || SzovegAllapot.felirat-kerdes-nyitva) { return accept; }
             reject
         }
@@ -351,9 +403,9 @@ export component AppWindow inherits Window {
         key-pressed(event) => {
             if (KetkepAllapot.kerdes != 0) { KetkepAllapot.billentyu(event.text, event.modifiers.shift); return accept; }
             if (AthelyezesAllapot.torles-azonnali && !RejtettJelszoAllapot.nyitva) { KulonTorlesAllapot.billentyu(event.text); return accept; } // minden takart ablak előtt (#722)
-            if (KeptalcaAllapot.urites-kerdes) { if (event.text == Key.Escape) { KeptalcaAllapot.urites-valasz(false); } return accept; } if (HelyiMenuAllapot.album-kivetel-kerdes) { if (event.text == Key.Escape) { HelyiMenuAllapot.album-kivetel-valasz(false, false); } return accept; } if (VagasAllapot.parbeszed != 0 || SzovegAllapot.felirat-kerdes-nyitva || IdobelyegAllapot.halad) { return accept; }
+            if (KeptalcaAllapot.urites-kerdes) { if (event.text == Key.Escape) { KeptalcaAllapot.urites-valasz(false); } return accept; } if (KeptalcaAllapot.level-kerdes > 0) { if (event.text == Key.Escape) { KeptalcaAllapot.level-valasz(false); } return accept; } if (HelyiMenuAllapot.album-kivetel-kerdes) { if (event.text == Key.Escape) { HelyiMenuAllapot.album-kivetel-valasz(false, false); } return accept; } if (HelyiMenuAllapot.album-torles-kerdes) { if (event.text == Key.Escape) { HelyiMenuAllapot.album-torles-valasz(false); } return accept; } if (VagasAllapot.parbeszed != 0 || SzovegAllapot.felirat-kerdes-nyitva || IdobelyegAllapot.halad) { return accept; }
             EffektAllapot.shift-billentyu(event.text, true);
-            if (MentesAllapot.parbeszed != 0) { MentesAllapot.billentyu(event.text, event.modifiers.shift); return accept; }  if (HatterkepAllapot.nyitva) { HatterkepAllapot.billentyu(event.text, event.modifiers.shift); return accept; }
+            if (MentesAllapot.parbeszed != 0) { MentesAllapot.billentyu(event.text, event.modifiers.shift); return accept; }  if (HatterkepAllapot.nyitva) { HatterkepAllapot.billentyu(event.text, event.modifiers.shift); return accept; }  if (EszkozokAllapot.kereses-mentes-kerdes) { EszkozokAllapot.billentyu(event.text, event.modifiers.shift); return accept; }
             // a rejtett gyűjtemény kapuja modális: minden billentyű az övé
             if (RejtettJelszoAllapot.nyitva) {
                 if (event.text == Key.Escape && !RejtettJelszoAllapot.folyamatban) { RejtettJelszoAllapot.megse_kert(); }
@@ -375,9 +427,10 @@ export component AppWindow inherits Window {
             if ((ImportalasAllapot.foablak-bezaras-kerdes || ImportalasAllapot.bezaras-elotti-kerdes) && ImportalasAllapot.billentyu(event.text, true, event.repeat)) { return accept; }
             if (IdobelyegAllapot.nyitva) { IdobelyegAllapot.kulso-shift = event.modifiers.shift; IdobelyegAllapot.kulso-billentyu(event.text, event.repeat); return accept; } // a háttéresemény elvitte a fókuszt (#912)
             if (KeresoAllapot.opciok-nyitva && event.text == Key.Escape) { KeresoAllapot.opciok-nyitva = false; return accept; } // a mezőben az Esc a mezőé, ide nem jut
-            if (EffektusVagolapAllapot.nyitva) { if (event.text == Key.Escape || event.text == Key.Return) { EffektusVagolapAllapot.nyitva = false; } return accept; } // modális (#943)
+            if (EffektusVagolapAllapot.nyitva) { if (event.text == Key.Escape || event.text == Key.Space) { EffektusVagolapAllapot.nyitva = false; } return accept; } // modális, az Enter nem zárja (futó PicasaPy, #943)
             // a Beállítások modális: az Esc és az Enter zárja (PicasaPy, #874)
             if (BeallitasokAllapot.nyitva) { BeallitasokAllapot.billentyu(event.text, event.modifiers.shift); return accept; } if (PoszterAllapot.nyitva || PoszterAllapot.eredmeny-nyitva) { PoszterAllapot.billentyu(event.text, event.modifiers.shift); return accept; } // Poszter (#929)
+            if (WebExportAllapot.nyitva) { WebExportAllapot.billentyu(event.text); return accept; } // weboldal-export (#991)
             // a Duplikátum-kereső alkalmazás-modális, az Esc sem zárja (PicasaPy, #630)
             if (DuplikatumAllapot.nyitva) {
                 if (event.text == Key.Escape) { DuplikatumAllapot.hatokor-lenyitva = false; }
@@ -423,12 +476,12 @@ export component AppWindow inherits Window {
                 if (event.text == Key.Escape && eszkoz == "text" && SzovegAllapot.szinvalaszto-nyitva != 0) { SzovegAllapot.szinvalaszto-nyitva = 0; }
                 else if (event.text == Key.Escape && (eszkoz == "redeye" || eszkoz == "text" || (eszkoz == "retouch" && !root.szerkeszto-allapot.retouch_cel_van))) { root.vissza(); }
                 else if (event.text == Key.Escape) { root.szerkeszto-esemeny(eszkoz == "crop" ? "crop-cancel" : eszkoz == "retouch" ? "retouch-cancel" : "tilt-cancel", 0); }
-                else if (nyil) { root.nezo-lapozas(event.text == Key.LeftArrow ? -1 : 1); }
+                else if (nyil) { MenuAllapot.billentyu(event.text, false, false, false, false); root.nezo-lapozas(event.text == Key.LeftArrow ? -1 : 1); } // a kézi lapozás után a Ctrl+F9 léptetése megáll (#1001)
                 else if (event.text == Key.Return && eszkoz == "crop" && VagasAllapot.sel-van) { VagasAllapot.elfogad(VagasAllapot.sel-bal, VagasAllapot.sel-felso, VagasAllapot.sel-bal + VagasAllapot.sel-szel, VagasAllapot.sel-felso + VagasAllapot.sel-mag, true); }
                 else if (event.text == Key.Return && eszkoz != "crop") { root.nezo-lapozas(1); }
-                else if ((event.text == "c" && event.modifiers.control && !event.modifiers.shift && !event.modifiers.alt && !event.modifiers.meta) || MenuAllapot.kep-jel(event.text, event.modifiers.control, event.modifiers.shift, event.modifiers.alt, event.modifiers.meta)) { MenuAllapot.billentyu(event.text, event.modifiers.control, event.modifiers.shift, event.modifiers.alt, event.modifiers.meta); }
+                else if ((event.text == "c" && event.modifiers.control && !event.modifiers.shift && !event.modifiers.alt && !event.modifiers.meta) || (event.text == Key.F9 && event.modifiers.control && !event.modifiers.shift && !event.modifiers.alt && !event.modifiers.meta) || MenuAllapot.kep-jel(event.text, event.modifiers.control, event.modifiers.shift, event.modifiers.alt, event.modifiers.meta)) { MenuAllapot.billentyu(event.text, event.modifiers.control, event.modifiers.shift, event.modifiers.alt, event.modifiers.meta); } // nyitott eszközzel is indul a Ctrl+F9, a PicasaPy csak a szövegmező fókuszát nézi (#1001)
             } else if (root.nezo-nyitva && MenuAllapot.nyitott < 0 && ((event.text == Key.Return && !event.modifiers.control && !event.modifiers.alt) || ((event.text == Key.LeftArrow || event.text == Key.RightArrow) && !event.modifiers.control && !event.modifiers.shift && !event.modifiers.alt && !event.modifiers.meta))) {
-                if (event.text == Key.Return) { root.nezo-enter(); } else { root.nezo-lapozas(event.text == Key.LeftArrow ? -1 : 1); }
+                if (event.text == Key.Return) { root.nezo-enter(); } else { MenuAllapot.billentyu(event.text, false, false, false, false); root.nezo-lapozas(event.text == Key.LeftArrow ? -1 : 1); } // a kézi lapozás után a Ctrl+F9 léptetése megáll (#1001)
             } else if (event.text == Key.Escape && MenuAllapot.nyitott < 0) {
                 // nyitott menünél az Esc a menüé; a könyvtárban csak a keresésből lép ki, a kijelölés marad (PicasaPy, mérve)
                 if (EffektAllapot.esc-kezeles()) {
@@ -446,7 +499,7 @@ export component AppWindow inherits Window {
             y: MenuAllapot.magassag + 35px;
             width: root.oldalsav-latszo-szel;
             height: parent.height - 105px - MenuAllapot.magassag - 35px;
-            albumok: root.albumok;
+            albumok: root.hasab-albumok;
             aktiv-album: root.aktiv-album;
             albumok-csukva: root.albumok-csukva;
             mappak: root.mappak;
@@ -716,7 +769,7 @@ export component AppWindow inherits Window {
 
         // a Társítás és az áthelyezés modális ablakai legfelül (#332, #548)
         ModalisRetegek { x: 0px; y: 0px; width: root.width; height: root.height; }
-        if MentesAllapot.parbeszed != 0: MentesKerdes { x: 0px; y: 0px; width: root.width; height: root.height; }  if GyujtemenyAllapot.parbeszed != GyujtemenyParbeszedFajta.nincs: GyujtemenyParbeszed { x: 0px; y: 0px; width: root.width; height: root.height; } if HatterkepAllapot.nyitva: HatterkepKerdes { x: 0px; y: 0px; width: root.width; height: root.height; }  if MappaMuveletAllapot.parbeszed != MappaParbeszedFajta.nincs: MappaMuveletParbeszed { x: 0px; y: 0px; width: root.width; height: root.height; }
+        if MentesAllapot.parbeszed == 6: OsszesKerdes { x: 0px; y: 0px; width: root.width; height: root.height; cim: MentesAllapot.cim; sorok: MentesAllapot.osszes-sorok; fokusz: MentesAllapot.fokusz; valasz(igen) => { MentesAllapot.parbeszed = 0; MentesAllapot.osszes-valasz(igen); } }  if MentesAllapot.parbeszed != 0 && MentesAllapot.parbeszed != 6: MentesKerdes { x: 0px; y: 0px; width: root.width; height: root.height; }  if GyujtemenyAllapot.parbeszed != GyujtemenyParbeszedFajta.nincs: GyujtemenyParbeszed { x: 0px; y: 0px; width: root.width; height: root.height; } if HatterkepAllapot.nyitva: HatterkepKerdes { x: 0px; y: 0px; width: root.width; height: root.height; }  if EszkozokAllapot.kereses-mentes-kerdes: KeresesMentesKerdes { x: 0px; y: 0px; width: root.width; height: root.height; }  if MappaMuveletAllapot.parbeszed != MappaParbeszedFajta.nincs: MappaMuveletParbeszed { x: 0px; y: 0px; width: root.width; height: root.height; }
 
         picasa-dialog := PicasaAtvetelDialog {
             visible: root.picasa-dialog-open;
@@ -731,9 +784,10 @@ export component AppWindow inherits Window {
             adat-cimsor: root.picasa-import-headline;
             adat-cim: root.picasa-data-title;
             adat-eredmeny: root.picasa-import-result;
+            adat-kepek: root.picasa-import-kepek;
             adat-video-datumok: root.picasa-import-video-dates;
             adat-video-hibak: root.picasa-import-video-errors;
-            adat-kihagyott: root.picasa-import-skipped;
+            adat-kihagyott: root.picasa-import-skipped; adat-mappak: root.picasa-import-mappak;
             adat-eredmeny-latszik: root.picasa-import-result-visible;
             adat-futasban: root.picasa-import-running;
             adat-bezaras-felirat: root.picasa-import-close-label;
@@ -794,7 +848,8 @@ export component AppWindow inherits Window {
         hiba-bezar => { root.mappakezelo-hiba-bezar(); }
     }
     // csak nyitva létezik: az AppWindow felépítése így nem cipeli az ablak elemeit (#630)
-    if DuplikatumAllapot.nyitva: DuplikatumParbeszed { x: 0px; y: 0px; width: root.width; height: root.height; }
+    if DuplikatumAllapot.nyitva: DuplikatumParbeszed { x: 0px; y: 0px; width: root.width; height: root.height; } if TomoritAllapot.nyitva: TomoritParbeszed { x: 0px; y: 0px; width: root.width; height: root.height; }
+    if WebExportAllapot.nyitva: WebExportParbeszed { x: 0px; y: 0px; width: root.width; height: root.height; }
     if AthelyezesAllapot.torles-azonnali: KulonTorlesKerdes { x: 0px; y: 0px; width: root.width; height: root.height; } // a többi ablak fölött (#722)
-    RejtettJelszoReteg { x: 0px; y: 0px; width: root.width; height: root.height; ablak-szel: root.width; ablak-mag: root.height; } HuzasReteg { x: 0px; y: GyorsNezoAllapot.aktiv ? 0px : MenuAllapot.magassag + (root.nezo-nyitva ? 0px : 35px); width: root.width; height: root.height - self.y - (GyorsNezoAllapot.aktiv ? 0px : 105px); }
+    RejtettJelszoReteg { x: 0px; y: 0px; width: root.width; height: root.height; ablak-szel: root.width; ablak-mag: root.height; } HuzasReteg { x: 0px; y: GyorsNezoAllapot.aktiv ? 0px : MenuAllapot.magassag + (root.nezo-nyitva ? 0px : 35px); width: root.width; height: root.height - self.y - (GyorsNezoAllapot.aktiv ? 0px : 105px); } TeljesRajzReteg { x: 0px; y: 0px; width: root.width; height: root.height; } MappaSugo { x: 0px; y: 0px; width: root.width; height: root.height; ablak-szel: root.width; }
 }

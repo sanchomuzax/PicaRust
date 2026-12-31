@@ -2,8 +2,11 @@
 //! indítása háttérszálon, és a hiba a Társítás hibaablakában.
 use crate::felulet::athelyezes_felulet::mappa_felulet::mappa_mozog;
 use crate::felulet::racs_felulet::FeluletiEsemeny;
+use crate::felulet_generalt::KeresoAllapot;
+pub use crate::lemezen_megkeres::Cel;
 use crate::lemezen_megkeres::{
-    futtat, mappankent_az_elso, Argumentumok, Celpont, Indito, Parancssor, Platform, Varakozas,
+    futtat, mappankent_az_elso, megorzott_eredeti, Argumentumok, Celpont, EredetiKoveto, Indito,
+    Parancssor, Platform, Varakozas,
 };
 use crate::megnyitas_ezzel::HIBAABLAK_CIM;
 use crate::racsmodell::Allapot;
@@ -22,30 +25,6 @@ use std::sync::{mpsc, Arc};
 use std::time::{Duration, Instant};
 /// Milyen sűrűn nézzük meg, jött-e hiba a háttérszálról.
 const UTEM: Duration = Duration::from_millis(30);
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-/// Amire a menüpont vagy a billentyű vonatkozik.
-pub enum Cel {
-    /// A kijelölt képek (a nézőben a mutatott kép).
-    Kepek,
-    /// Ugyanaz a kép helyi menüjéből: kijelölés híján a jobb kattintott kép.
-    HelyiKepek,
-    /// A megnyitott mappa.
-    Mappa,
-    /// A jobb kattintott mappa.
-    HelyiMappa,
-}
-impl Cel {
-    const MIND: [Self; 4] = [Self::Kepek, Self::HelyiKepek, Self::Mappa, Self::HelyiMappa];
-    /// A `MenuAllapot.lemezen-kerve` visszahívás paramétere.
-    pub fn azonosito(self) -> &'static str {
-        match self {
-            Self::Kepek => "kepek",
-            Self::HelyiKepek => "helyi-kepek",
-            Self::Mappa => "mappa",
-            Self::HelyiMappa => "helyi-mappa",
-        }
-    }
-}
 thread_local! {
     static ROGZITETT_TORLES: RefCell<Vec<PathBuf>> = const { RefCell::new(Vec::new()) };
 }
@@ -62,6 +41,11 @@ impl Indito for ValodiIndito {
             Argumentumok::Lista(lista) => {
                 folyamat.args(lista);
             }
+        }
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            folyamat.creation_flags(0x0800_0000);
         }
         let mut gyerek = folyamat
             .stdin(Stdio::null())
@@ -151,8 +135,10 @@ pub fn bekot_lomtarral(
 ) -> Orzo {
     let (gyorstar, iro) = tarolas;
     let (hiba_ki, hiba_be) = mpsc::channel::<String>();
+    let (eredeti_ki, eredeti_be) = mpsc::channel::<(PathBuf, bool)>();
     let gyenge = app.as_weak();
     let allapot_lemezen = Rc::clone(allapot);
+    let felulet_ki_lemezen = felulet_ki.clone();
     app.global::<MenuAllapot>()
         .on_lemezen_kerve(move |azonosito| {
             let Some(app) = gyenge.upgrade() else { return };
@@ -162,16 +148,53 @@ pub fn bekot_lomtarral(
             else {
                 return;
             };
+            if cel == Cel::Picasaban {
+                let kattintott = app.global::<HelyiMenuAllapot>().get_kattintott();
+                let mappa = usize::try_from(kattintott).ok().and_then(|id| {
+                    allapot_lemezen
+                        .try_borrow()
+                        .ok()
+                        .and_then(|allapot| allapot.fotok.get(id).map(|foto| foto.ut.clone()))
+                });
+                if let Some(mappa) = mappa.as_deref().and_then(Path::parent) {
+                    app.global::<KeresoAllapot>()
+                        .set_szoveg(SharedString::default());
+                    drop(felulet_ki_lemezen.send(FeluletiEsemeny::MappaUtValasztva(
+                        mappa.to_string_lossy().into_owned(),
+                    )));
+                }
+                return;
+            }
             let celok = celpontok(&app, &allapot_lemezen, cel);
             if celok.is_empty() {
                 return;
             }
+            let osszegzo = cel == Cel::Megnyitas;
             let indito = Arc::clone(&indito);
             let hiba_ki = hiba_ki.clone();
             let szal = std::thread::Builder::new()
                 .name("lemezen-megkeres".to_string())
                 .spawn(move || {
-                    futtat(platform, &celok, indito.as_ref(), &|uzenet| {
+                    let celok: Vec<Celpont> =
+                        celok
+                            .into_iter()
+                            .filter_map(|celpont| match celpont {
+                                Celpont::Megnyitas(ut) if cel == Cel::Eredeti => {
+                                    match megorzott_eredeti(&ut) {
+                                        Some(eredeti) => Some(Celpont::Kep(eredeti)),
+                                        None => {
+                                            drop(hiba_ki.send(
+                                            "Ehhez a képhez nincs megőrzött eredeti a lemezen."
+                                                .to_string(),
+                                        ));
+                                            None
+                                        }
+                                    }
+                                }
+                                mas => Some(mas),
+                            })
+                            .collect();
+                    futtat(platform, &celok, osszegzo, indito.as_ref(), &|uzenet| {
                         // bezárt programnál nincs, akinek jelenteni
                         drop(hiba_ki.send(uzenet));
                     });
@@ -360,9 +383,37 @@ pub fn bekot_lomtarral(
     let gyenge = app.as_weak();
     let (folyamatban_idozito, futo_idozito) = (Rc::clone(&folyamatban), Rc::clone(&futo_vegleges));
     let sorbol_idozito = Rc::clone(&sorbol_torles);
+    let allapot_idozito = Rc::clone(allapot);
+    let mut koveto = EredetiKoveto::default();
     let idozito = Timer::default();
     idozito.start(TimerMode::Repeated, UTEM, move || {
         let Some(app) = gyenge.upgrade() else { return };
+        let celkep = allapot_idozito
+            .try_borrow()
+            .ok()
+            .and_then(|allapot| menu_celkep(&app, &allapot));
+        if koveto.celkep_valtozott(celkep.as_deref()) {
+            crate::helyimenu_felulet::eredeti_allapot(&app, false);
+            if let Some(ut) = celkep {
+                let eredeti_ki = eredeti_ki.clone();
+                drop(
+                    std::thread::Builder::new()
+                        .name("eredeti-proba".to_string())
+                        .spawn(move || {
+                            let van = megorzott_eredeti(&ut).is_some();
+                            drop(eredeti_ki.send((ut, van)));
+                        }),
+                );
+            }
+        }
+        while let Ok((ut, van)) = eredeti_be.try_recv() {
+            koveto.valasz(&ut, van);
+        }
+        // az ugyanarra a képre újranyitott menü laposan indul, az ismert válasz újra jár
+        // neki; az `eredeti_allapot` csak változásnál építi újra a menüt
+        if let Some(van) = koveto.ismert() {
+            crate::helyimenu_felulet::eredeti_allapot(&app, van);
+        }
         while let Ok(uzenet) = hiba_be.try_recv() {
             mutasd_a_hibat(&app, &uzenet);
         }
@@ -424,12 +475,27 @@ fn celpontok(app: &AppWindow, allapot: &Rc<RefCell<Allapot>>, cel: Cel) -> Vec<C
     let Ok(allapot) = allapot.try_borrow() else {
         return Vec::new();
     };
+    let kattintott = usize::try_from(app.global::<HelyiMenuAllapot>().get_kattintott()).ok();
+    let kattintott_ut = kattintott.and_then(|id| allapot.fotok.get(id).map(|foto| foto.ut.clone()));
     let mappa = match cel {
         Cel::Kepek => return kepek(app, &allapot, None),
-        Cel::HelyiKepek => {
-            let kattintott = app.global::<HelyiMenuAllapot>().get_kattintott();
-            return kepek(app, &allapot, usize::try_from(kattintott).ok());
+        Cel::HelyiKepek => return kepek(app, &allapot, kattintott),
+        Cel::Megnyitas | Cel::NezoMegnyitas => {
+            return kep_utak(app, &allapot, None, true)
+                .into_iter()
+                .map(Celpont::Megnyitas)
+                .collect()
         }
+        Cel::HelyiMegnyitas => return kattintott_ut.into_iter().map(Celpont::Megnyitas).collect(),
+        Cel::Eredeti => {
+            let celkep = if app.get_nezo_nyitva() {
+                allapot.nezo_celkep_ut()
+            } else {
+                kattintott_ut
+            };
+            return celkep.into_iter().map(Celpont::Megnyitas).collect();
+        }
+        Cel::Picasaban => return Vec::new(),
         Cel::Mappa => megnyitott_mappa(app).or_else(|| allapot.mappa_ut(0)),
         Cel::HelyiMappa => Some(app.global::<HelyiMenuAllapot>().get_mappa_ut())
             .filter(|ut| !ut.is_empty())
@@ -437,21 +503,46 @@ fn celpontok(app: &AppWindow, allapot: &Rc<RefCell<Allapot>>, cel: Cel) -> Vec<C
     };
     mappa.into_iter().map(Celpont::Mappa).collect()
 }
-/// A nézőben a parancsok célképe, különben a kijelöltek; mappánként az első.
-fn kepek(app: &AppWindow, allapot: &Allapot, kattintott: Option<usize>) -> Vec<Celpont> {
-    let ut = |id: usize| allapot.fotok.get(id).map(|foto| foto.ut.clone());
+/// A nézőben a parancsok célképe, különben a kijelöltek; kijelölés híján a kattintott.
+/// A megnyitás a kijelölés sorrendjét követi, ahogy a PicasaPy `photoActionPaths`
+/// adja, a keresés a rács látott sorrendjét.
+fn kep_utak(
+    app: &AppWindow,
+    allapot: &Allapot,
+    kattintott: Option<usize>,
+    valasztas_szerint: bool,
+) -> Vec<PathBuf> {
     let mut utak: Vec<PathBuf> = match crate::keptalca::felulet::lemez_celok() {
         Some(celok) => celok,
         None if app.get_nezo_nyitva() => allapot.nezo_celkep_ut().into_iter().collect(),
+        None if valasztas_szerint => allapot.kijelolt_utak_valasztas_szerint(),
         None => allapot.kijelolt_utak(),
     };
     if utak.is_empty() {
-        utak.extend(kattintott.and_then(ut));
+        utak.extend(kattintott.and_then(|id| allapot.fotok.get(id).map(|foto| foto.ut.clone())));
     }
-    mappankent_az_elso(&utak)
+    utak
+}
+/// A kijelölt képek mappánként az elsővel, a fájlkezelőben mutatva.
+fn kepek(app: &AppWindow, allapot: &Allapot, kattintott: Option<usize>) -> Vec<Celpont> {
+    mappankent_az_elso(&kep_utak(app, allapot, kattintott, false))
         .into_iter()
         .map(Celpont::Kep)
         .collect()
+}
+/// A nyitott kép- vagy nézőmenü célképe az eredeti-próbához, ha ilyen menü nyitva van.
+fn menu_celkep(app: &AppWindow, allapot: &Allapot) -> Option<PathBuf> {
+    let helyi = app.global::<HelyiMenuAllapot>();
+    if app.global::<MenuAllapot>().get_nyitott() != helyi.get_jel() {
+        return None;
+    }
+    match helyi.get_jel() {
+        1000 => usize::try_from(helyi.get_kattintott())
+            .ok()
+            .and_then(|id| allapot.fotok.get(id).map(|foto| foto.ut.clone())),
+        1004 => allapot.nezo_celkep_ut(),
+        _ => None,
+    }
 }
 /// Az oldalsáv aktív mappasora.
 pub(crate) fn megnyitott_mappa(app: &AppWindow) -> Option<PathBuf> {

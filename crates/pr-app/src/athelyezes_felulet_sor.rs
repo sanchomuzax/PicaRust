@@ -13,9 +13,9 @@ use super::super::racs_felulet::FeluletiEsemeny;
 use super::mappa_felulet::jelzi;
 use super::Szakasz;
 use crate::felulet_generalt::{
-    BeallitasokAllapot, DuplikatumAllapot, EffektusVagolapAllapot, HatterkepAllapot,
-    ImportalasAllapot, KeptalcaAllapot, KetkepAllapot, MappaMuveletAllapot, MappaParbeszedFajta,
-    RejtettJelszoAllapot,
+    BeallitasokAllapot, DuplikatumAllapot, EffektusVagolapAllapot, EszkozokAllapot,
+    HatterkepAllapot, ImportalasAllapot, KeptalcaAllapot, KetkepAllapot, MappaMuveletAllapot,
+    MappaParbeszedFajta, RejtettJelszoAllapot,
 };
 use crate::{
     AppWindow, AthelyezesAllapot, AthelyezesLap, ElsoInditasAllapot, FigyelmeztetoAllapot,
@@ -23,6 +23,12 @@ use crate::{
     KepalairasAllapot, MentesAllapot, PoszterAllapot, SzovegAllapot, TarsitasAllapot, VagasAllapot,
     VorosszemAllapot,
 };
+
+fn panel_vagy_eszkoz(app: &AppWindow) -> bool {
+    app.global::<crate::EffektAllapot>()
+        .get_param_panel_nyitva()
+        || !app.get_szerkeszto_allapot().aktiv_eszkoz.is_empty()
+}
 
 fn megerosito_ablak_nyitva(app: &AppWindow) -> bool {
     app.global::<AthelyezesAllapot>().get_lap() != AthelyezesLap::Nincs
@@ -59,11 +65,17 @@ fn megerosito_ablak_nyitva(app: &AppWindow) -> bool {
         || app.global::<PoszterAllapot>().get_nyitva()
         || app.global::<PoszterAllapot>().get_eredmeny_nyitva()
         || app.get_picasa_dialog_open()
+        || app.global::<EszkozokAllapot>().get_kereses_mentes_kerdes()
         || app.get_mappakezelo_nyitva()
 }
 
 impl super::super::Kezelo {
     pub(in crate::felulet) fn varakozok_uteme(&mut self, app: &AppWindow) {
+        // a keresés mentése is várakozási írás: amíg fut, a közvetlen műveletek
+        // sorba állnak, nem indulnak el mellette (#1002)
+        if super::super::eszkozok_felulet::sajat_iras_fut() {
+            self.athelyezes.varakozo_iras_fut = true;
+        }
         self.sor_jelzes(app);
         loop {
             if self.athelyezes.varakozo.is_empty() {
@@ -104,6 +116,12 @@ impl super::super::Kezelo {
     }
 
     fn varakozo_foglalt(&self, app: &AppWindow) -> bool {
+        // a sor feje panel vagy eszköz mellett vár ugyanazon képen, különben köteg fut
+        let nezo_var = matches!(self.athelyezes.varakozo.front(),
+            Some(FeluletiEsemeny::NezoEffektKerelem(_, ut)) if panel_vagy_eszkoz(app)
+                && app.get_nezo_nyitva()
+                && self.allapot.borrow().nezo_celkep_ut()
+                    .is_some_and(|cel| cel.as_path() == ut.as_path()));
         let racs = self.athelyezes.varakozo_racs.as_ref();
         let racs_var = racs.is_some_and(|(utak, hatar)| {
             let fotok = &self.allapot.borrow().fotok;
@@ -122,12 +140,14 @@ impl super::super::Kezelo {
         self.athelyezes.varakozo_torles_fut
             || self.athelyezes.varakozo_torles_var
             || self.athelyezes.varakozo_iras_fut
+            || super::super::eszkozok_felulet::sajat_iras_fut()
             || self.athelyezes.hatterkep_fut.is_some()
             || elso_idegen
             || racs_var
             || !self.athelyezes.kijeloles_celok.is_empty()
             || !matches!(self.athelyezes.szakasz, Szakasz::Nyugalom)
             || megerosito_ablak_nyitva(app)
+            || nezo_var
     }
 
     pub(in crate::felulet) fn varakozo_indit(
@@ -149,7 +169,9 @@ impl super::super::Kezelo {
             | E::AlbumhozAdUtak(_, u)
             | E::AlbumbolKivetelKerelem(_, u)
             | E::AlbumbolKivetelUtak(_, u) => Some(u.as_slice()),
-            E::HatterkepKerelemUt(ut) => Some(std::slice::from_ref(ut)),
+            E::HatterkepKerelemUt(ut) | E::NezoEffektKerelem(_, ut) => {
+                Some(std::slice::from_ref(ut))
+            }
             _ => None,
         };
         if let Some(utak) = rogzitett {
@@ -200,6 +222,31 @@ impl super::super::Kezelo {
             E::CsoportosKerelem(parancs, utak, hibasav) => {
                 if crate::felulet::csoportos_szerkesztes_felulet::csoportos_sorbol(
                     parancs, utak, hibasav,
+                ) {
+                    self.athelyezes.varakozo_iras_fut = true;
+                }
+            }
+            E::NezoEffektKerelem(effekt, ut) => {
+                // videón néma, a sort sem állítja meg
+                if pr_scan::fajltipusok::media_fajta(&ut)
+                    == Some(pr_scan::fajltipusok::Fajta::Video)
+                {
+                    return false;
+                }
+                let cel = self.allapot.borrow().nezo_celkep_ut();
+                let nezett =
+                    app.get_nezo_nyitva() && cel.is_some_and(|c| c.as_path() == ut.as_path());
+                if nezett && panel_vagy_eszkoz(app) {
+                    self.athelyezes
+                        .varakozo
+                        .push_front(E::NezoEffektKerelem(effekt, ut));
+                    return true;
+                } else if nezett {
+                    crate::felulet::csoportos_szerkesztes_felulet::jelek::nezoben(app, effekt);
+                } else if crate::felulet::csoportos_szerkesztes_felulet::csoportos_sorbol(
+                    crate::felulet::csoportos_szerkesztes_felulet::CsoportosParancs::Effekt(effekt),
+                    vec![ut],
+                    true,
                 ) {
                     self.athelyezes.varakozo_iras_fut = true;
                 }
@@ -267,7 +314,28 @@ impl super::super::Kezelo {
         }
     }
 
+    pub(in crate::felulet) fn eszkozok_mentese_kesz(&mut self) {
+        // másik saját mentés még fut: a jelző az ő végéig marad
+        if super::super::eszkozok_felulet::sajat_iras_fut() {
+            return;
+        }
+        self.athelyezes.varakozo_iras_fut = false;
+        if self.athelyezes.varakozo_fut {
+            self.athelyezes.varakozo_latott = true;
+        }
+    }
+
+    #[cfg(test)]
+    pub(in crate::felulet) fn varakozo_sorba_allit(&mut self, esemeny: FeluletiEsemeny) {
+        self.athelyezes.varakozo.push_back(esemeny);
+    }
+
     pub(in crate::felulet) fn varakozo_iras_kesz(&mut self) {
+        // a keresés mentése még fut: a várakozási jelző marad, a számláló nem
+        // csökken, azt csak a saját MentettKeresesKesz esemény csökkenti (#1002)
+        if super::super::eszkozok_felulet::sajat_iras_fut() {
+            return;
+        }
         self.athelyezes.varakozo_iras_fut = false;
         if self.athelyezes.varakozo_fut {
             self.athelyezes.varakozo_latott = true;
