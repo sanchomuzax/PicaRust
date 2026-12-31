@@ -387,8 +387,10 @@ fn alkalmaz_kijelzokkel(
     {
         Some((szel, mag)) => {
             ablak.meretez(szel, mag);
-            szel
+            Some(szel)
         }
+        // a kijelzők hibás adata miatt eldobott méretnél a hely sem megbízható
+        None if mentett.meret.is_some() => None,
         // mentett méret nélkül a jelenlegi méret marad, de a minimum alá nem eshet,
         // a mentett hely pedig így is visszaáll
         None => {
@@ -397,10 +399,10 @@ fn alkalmaz_kijelzokkel(
             if emelt != jelenlegi {
                 ablak.meretez(emelt.0, emelt.1);
             }
-            emelt.0
+            Some(emelt.0)
         }
     };
-    if let (Some(hely), Some(cel)) = (hely, cel) {
+    if let (Some(hely), Some(cel), Some(szel)) = (hely, cel, szel) {
         let beallitott = igazit_hely(hely, szel, cel, kijelzok);
         ablak.helyez(beallitott.0, beallitott.1);
         alkalmazott_hely = Some(beallitott);
