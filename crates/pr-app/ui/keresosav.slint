@@ -516,17 +516,20 @@ export component ZoldSav inherits Rectangle {
     vissza := Rectangle {
         x: 8px;
         y: 4px;
-        width: vissza-felirat.preferred-width + 20px;
+        // a Qt a feliratszélességet egész képpontra kerekíti felfelé
+        width: ceil(vissza-felirat.preferred-width / 1px) * 1px + 20px;
         height: 18px;
         border-radius: 9px;
         background: #ffffff;
 
         vissza-felirat := Text {
+            x: 10px;
+            y: 1px;
+            height: parent.height;
             text: "Vissza az összes megtekintéséhez";
             font-size: 11px;
             font-weight: 700;
             color: #3b8f00;
-            horizontal-alignment: center;
             vertical-alignment: center;
         }
         TouchArea {
@@ -535,7 +538,7 @@ export component ZoldSav inherits Rectangle {
     }
     Text {
         x: vissza.x + vissza.width + 10px;
-        y: 0px;
+        y: 2px;
         height: parent.height;
         text: KeresoAllapot.sav-szoveg;
         font-size: 12px;
