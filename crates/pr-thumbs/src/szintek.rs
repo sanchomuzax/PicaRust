@@ -30,6 +30,19 @@ pub fn szint_racshoz(cella_px: u32) -> u32 {
     }
 }
 
+/// A felső szint mérete a képernyő nagyításával: 256 és az arány
+/// szorzata felfelé kerekítve, így nagyított képernyőn is a cella
+/// méreténél nagyobb képből készül a cella. Kisebb aránynál a méret
+/// 256 marad, a szint sosem kisebb a rács legnagyobb fokozata.
+pub fn nagy_szint_merete(arany: f64) -> u32 {
+    let meret = (f64::from(NAGY_MERET) * arany).ceil();
+    if meret.is_finite() && meret > f64::from(NAGY_MERET) {
+        meret.min(f64::from(u32::MAX)) as u32
+    } else {
+        NAGY_MERET
+    }
+}
+
 /// A szint gyorstárfájlja. A 144-es szint útja pontosan a [`gyorstar_ut`]
 /// útja, neve és helye változatlan. A 256-os szint ugyanazt a fájlnevet
 /// kapja a `sz256` almappa alatt. Ismeretlen szint a legkisebb elegendő
@@ -116,6 +129,20 @@ mod tesztek {
             (4000, 256),
         ] {
             assert_eq!(szint_racshoz(cella), vart, "cella {cella}");
+        }
+    }
+
+    #[test]
+    fn a_felso_szint_a_kepernyo_nagyitasat_koveti() {
+        for (arany, vart) in [
+            (0.5, 256),
+            (1.0, 256),
+            (1.25, 320),
+            (1.5, 384),
+            (1.333, 342),
+            (2.0, 512),
+        ] {
+            assert_eq!(nagy_szint_merete(arany), vart, "arány {arany}");
         }
     }
 

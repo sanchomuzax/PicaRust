@@ -62,11 +62,21 @@ fn gyoker_ideje(gyoker: &Path) -> Option<u64> {
 /// kimarad, a korlát felett viszont azonnal fut. A visszatérés a törölt
 /// bájtok száma.
 /// Az átnézés kimarad, ha a bejegyzés egy napnál frissebb, a méret a
-/// korlát alatt volt, és a gyökér az átnézés kezdete óta nem változott.
-fn kihagyhato(ido: u64, meret: u64, gyoker_ido: Option<u64>, korlat: u64, most: u64) -> bool {
+/// korlát alatt volt, és sem a gyökér, sem a nagy szint almappája nem
+/// változott az átnézés kezdete óta: a csak ott nőtt gyorstár is
+/// sorra kerül, mert a gyökér ideje attól nem mozdul.
+fn kihagyhato(
+    ido: u64,
+    meret: u64,
+    gyoker_ido: Option<u64>,
+    nagy_ido: Option<u64>,
+    korlat: u64,
+    most: u64,
+) -> bool {
     most.saturating_sub(ido) < SZUNET_MASODPERC
         && meret <= korlat
         && gyoker_ido.is_some_and(|gyoker_ido| gyoker_ido <= ido)
+        && nagy_ido.is_none_or(|nagy_ido| nagy_ido <= ido)
 }
 
 pub fn szukseg_eseten(gyoker: &Path, korlat: u64) -> u64 {
@@ -75,7 +85,14 @@ pub fn szukseg_eseten(gyoker: &Path, korlat: u64) -> u64 {
     }
     let kezdet = most_masodperc();
     if let Some((ido, meret)) = bejegyzes_olvas(gyoker) {
-        if kihagyhato(ido, meret, gyoker_ideje(gyoker), korlat, kezdet) {
+        if kihagyhato(
+            ido,
+            meret,
+            gyoker_ideje(gyoker),
+            gyoker_ideje(&gyoker.join("sz256")),
+            korlat,
+            kezdet,
+        ) {
             return 0;
         }
     }
@@ -329,18 +346,58 @@ mod tesztek {
     fn napi_kihagyas_es_oreg_bejegyzes_utan_futas() -> Result<(), String> {
         let most = 2_000_000_000u64;
         // egy napon belül, korlát alatt és változatlan gyökérrel kimarad
-        assert!(kihagyhato(most - 3600, 50, Some(most - 3600), 100, most));
+        assert!(kihagyhato(
+            most - 3600,
+            50,
+            Some(most - 3600),
+            None,
+            100,
+            most
+        ));
         // pontosan egy nap után már nem hagyható ki
         assert!(!kihagyhato(
             most - SZUNET_MASODPERC,
             50,
             Some(most - SZUNET_MASODPERC),
+            None,
             100,
             most
         ));
         // korlát feletti mérettel és változott gyökérrel sem hagyható ki
-        assert!(!kihagyhato(most - 3600, 300, Some(most - 3600), 100, most));
-        assert!(!kihagyhato(most - 3600, 50, Some(most - 60), 100, most));
+        assert!(!kihagyhato(
+            most - 3600,
+            300,
+            Some(most - 3600),
+            None,
+            100,
+            most
+        ));
+        assert!(!kihagyhato(
+            most - 3600,
+            50,
+            Some(most - 60),
+            None,
+            100,
+            most
+        ));
+        // csak a nagy szint almappája nőtt: a gyökér változatlan, mégis fut
+        assert!(!kihagyhato(
+            most - 3600,
+            50,
+            Some(most - 3600),
+            Some(most - 60),
+            100,
+            most
+        ));
+        // változatlan nagy szint mellett a kihagyás marad
+        assert!(kihagyhato(
+            most - 3600,
+            50,
+            Some(most - 3600),
+            Some(most - 3600),
+            100,
+            most
+        ));
         // régi bejegyzés mellett a takarítás valóban lefut és töröl
         let gyoker =
             std::env::temp_dir().join(format!("pr-gyorstar-napi-1027-{}", std::process::id()));

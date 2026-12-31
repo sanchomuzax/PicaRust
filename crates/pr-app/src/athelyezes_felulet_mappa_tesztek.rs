@@ -17,6 +17,7 @@ use crate::athelyezes::mappa::vedett::{self, Vedett};
 use crate::beallitas_tar::{self, BeallitasIro};
 use crate::felulet::racs_tesztek::Proba;
 use crate::kepernyokep::racs_tesztek::TesztMappa;
+use crate::{belyeg_szerkesztes::Szerkesztesek, munkasok::Foto};
 use crate::{AthelyezesAllapot, AthelyezesLap, MenuAllapot};
 use pr_index::mappa_rendezes::MappaRendezesiSor;
 use pr_thumbs::belyegkep;
@@ -304,13 +305,34 @@ fn a_mappa_menu_athelyezese_a_lemezt_es_a_program_allapotat_is_atviszi() -> Ered
     let ido = pr_scan::modositasi_ido_ns(&adat);
     let kulcs = |ut: &Path| belyegkep::gyorstar_ut(&k.gyorstar, ut, adat.len(), ido);
     let (regi_belyeg, uj_belyeg) = (kulcs(&forras.join("a.jpg")), kulcs(&uj.join("a.jpg")));
-    fs::create_dir_all(regi_belyeg.parent().ok_or("nincs szülő")?)?;
-    fs::write(&regi_belyeg, b"belyegkep")?;
-    // a 256-os szint fájlja is a régi kulcson áll, az áthelyezés viszi át
-    let regi_nagy = pr_thumbs::szintek::nagy_szint_utja(&regi_belyeg);
-    let uj_nagy = pr_thumbs::szintek::nagy_szint_utja(&uj_belyeg);
-    fs::create_dir_all(regi_nagy.parent().ok_or("nincs szülő")?)?;
-    fs::write(&regi_nagy, b"nagy belyegkep")?;
+    let nagy = pr_thumbs::szintek::nagy_szint_utja;
+    // szerkesztett kép: a szerkesztett kulcs mindkét szintje is átkerül
+    let szerkesztett_ini: &[u8] = b"[a.jpg]\r\nfilters=sepia=1;\r\n";
+    fs::write(forras.join(".picasa.ini"), szerkesztett_ini)?;
+    let szerkesztes = Szerkesztesek::uj().olvas(&forras.join("a.jpg"));
+    let szerk_kulcs = |ut: &Path| {
+        let foto = Foto {
+            ut: ut.to_path_buf(),
+            meret: adat.len(),
+            mtime_ns: ido,
+        };
+        crate::belyeg_szerkesztes::gyorstar_ut(&foto, &k.gyorstar, &szerkesztes)
+    };
+    let (regi_szerk, uj_szerk) = (
+        szerk_kulcs(&forras.join("a.jpg")),
+        szerk_kulcs(&uj.join("a.jpg")),
+    );
+    assert_ne!(regi_szerk, regi_belyeg, "a szerkesztett kulcs nem tér el");
+    let parok = [
+        (nagy(&regi_belyeg), nagy(&uj_belyeg), &b"nagy belyegkep"[..]),
+        (nagy(&regi_szerk), nagy(&uj_szerk), &b"szerk. nagy"[..]),
+        (regi_belyeg, uj_belyeg, &b"belyegkep"[..]),
+        (regi_szerk, uj_szerk, &b"szerkesztett belyegkep"[..]),
+    ];
+    for (regi, _, tartalom) in &parok {
+        fs::create_dir_all(regi.parent().ok_or("nincs szülő")?)?;
+        fs::write(regi, tartalom)?;
+    }
     k.valaszt(&cel)?;
 
     k.menusor_athelyezes()?;
@@ -320,16 +342,16 @@ fn a_mappa_menu_athelyezese_a_lemezt_es_a_program_allapotat_is_atviszi() -> Ered
     })?;
 
     assert!(!forras.exists(), "a forrás nem maradhat");
-    assert_eq!(fs::read(uj.join(".picasa.ini"))?, INI);
+    assert_eq!(fs::read(uj.join(".picasa.ini"))?, szerkesztett_ini);
     assert!(uj.join("Al").join("c.jpg").is_file());
     let fotok = k.fotok();
     assert!(fotok.contains(&uj.join("a.jpg")), "{fotok:?}");
     assert!(!fotok.iter().any(|ut| ut.starts_with(&forras)), "{fotok:?}");
     assert!(k.sor(&forras).is_err(), "a régi sor eltűnt");
-    assert_eq!(fs::read(&uj_belyeg)?, b"belyegkep");
-    assert!(!regi_belyeg.exists());
-    assert_eq!(fs::read(&uj_nagy)?, b"nagy belyegkep");
-    assert!(!regi_nagy.exists(), "a nagy szint a régi kulcson maradt");
+    for (regi, uj, tartalom) in &parok {
+        assert_eq!(fs::read(uj)?, *tartalom, "nem került át: {}", uj.display());
+        assert!(!regi.exists(), "a régi kulcson maradt: {}", regi.display());
+    }
     assert_eq!(k.lap(), AthelyezesLap::Nincs);
     let hivasok = k.hivasok();
     assert_eq!(hivasok.len(), 1);

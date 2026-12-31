@@ -418,11 +418,17 @@ fn a_visszaallitas_uriti_a_lemezes_gyorstarat() -> Eredmeny {
         bejegyzes.parent().ok_or("nincs gyorstármappa")?,
     ))?;
     jo(fs::write(&bejegyzes, b"elavult bejegyzes"))?;
+    // a 256-os szint elavult fájlja is ott áll, a valódi visszaállítás törli
+    let nagy = pr_thumbs::szintek::nagy_szint_utja(&bejegyzes);
+    jo(fs::create_dir_all(
+        nagy.parent().ok_or("nincs gyorstármappa")?,
+    ))?;
+    jo(fs::write(&nagy, b"elavult nagy bejegyzes"))?;
 
     jo(elenged.send(()))?;
 
     pad.var("a gyorstár elavult bejegyzése törlődött", |_| {
-        !bejegyzes.exists()
+        !bejegyzes.exists() && !nagy.exists()
     })
 }
 
