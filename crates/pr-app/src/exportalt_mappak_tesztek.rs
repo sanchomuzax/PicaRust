@@ -1,8 +1,9 @@
 //! Az „Exportált képek” listájának tárolása (#738).
 
 use std::path::PathBuf;
+use std::time::{Duration, Instant};
 
-use super::{dekodol, egyesitve, kodol, LEGFELJEBB};
+use super::{dekodol, egyesitve, kodol, sorok_osszegyujtese, Sor, LEGFELJEBB};
 
 fn utak(nevek: &[&str]) -> Vec<PathBuf> {
     nevek.iter().map(PathBuf::from).collect()
@@ -58,7 +59,7 @@ fn a_hianyzo_vagy_torolt_mappa_eltunik_az_exportalt_listabol_1115() -> Result<()
             .be
             .recv_timeout(std::time::Duration::from_secs(3))
         {
-            Ok(super::Uzenet::Letezok(lista)) => break lista,
+            Ok(super::Uzenet::Letezok(_, lista)) => break lista,
             Ok(_) => continue,
             Err(h) => return Err(h.to_string()),
         }
@@ -72,7 +73,7 @@ fn a_hianyzo_vagy_torolt_mappa_eltunik_az_exportalt_listabol_1115() -> Result<()
             .be
             .recv_timeout(std::time::Duration::from_secs(3))
         {
-            Ok(super::Uzenet::Letezok(lista)) => break lista,
+            Ok(super::Uzenet::Letezok(_, lista)) => break lista,
             Ok(_) => continue,
             Err(h) => return Err(h.to_string()),
         }
@@ -82,4 +83,46 @@ fn a_hianyzo_vagy_torolt_mappa_eltunik_az_exportalt_listabol_1115() -> Result<()
 
     let _ = std::fs::remove_dir_all(&alap);
     Ok(())
+}
+
+/// A nem válaszoló mappa vizsgálata: a próba a lassú útvonalon vár.
+fn lassu_proba(ut: PathBuf) -> Option<Sor> {
+    if ut.to_string_lossy().contains("lassu") {
+        std::thread::sleep(Duration::from_secs(2));
+    }
+    Some((ut.clone(), ut, "Utazás".to_owned(), false))
+}
+
+/// A küldött listák: az idejük, és soronként a besorolás és a lassú jelölés.
+fn kuldesek(hataridok: [Duration; 2]) -> Vec<(Duration, Vec<(String, bool)>)> {
+    let lista = utak(&["/lassu-halozati", "/gyors"]);
+    let kezdet = Instant::now();
+    let mut kuldott = Vec::new();
+    sorok_osszegyujtese(lista, hataridok, lassu_proba, |sorok| {
+        let sorok = sorok
+            .into_iter()
+            .map(|(_, _, kategoria, lassu)| (kategoria, lassu));
+        kuldott.push((kezdet.elapsed(), sorok.collect()));
+    });
+    kuldott
+}
+
+#[test]
+fn a_nem_valaszolo_kulso_mappa_nem_akasztja_meg_a_tobbieket_904() {
+    let kuldott = kuldesek([Duration::from_millis(200), Duration::from_millis(500)]);
+    let kesz = ("Utazás".to_owned(), false);
+    assert_eq!(kuldott.len(), 2);
+    assert!(kuldott.iter().all(|(ido, _)| *ido < Duration::from_secs(2)));
+    // előbb mindkét sor megvan, a hallgató csak a végső határidőnél számít nem elérhetőnek
+    assert_eq!(kuldott[0].1, [(String::new(), false), kesz.clone()]);
+    assert_eq!(kuldott[1].1, [(String::new(), true), kesz]);
+}
+
+#[test]
+fn a_kesve_valaszolo_kulso_mappa_nem_lesz_elerhetetlen_904() {
+    let kuldott = kuldesek([Duration::from_millis(200), Duration::from_secs(20)]);
+    let kesz = ("Utazás".to_owned(), false);
+    assert_eq!(kuldott.len(), 2);
+    assert_eq!(kuldott[0].1, [(String::new(), false), kesz.clone()]);
+    assert_eq!(kuldott[1].1, [kesz.clone(), kesz]);
 }
