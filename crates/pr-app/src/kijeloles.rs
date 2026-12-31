@@ -311,13 +311,26 @@ impl Kijeloles {
     }
 
     /// A lista cseréje után a kijelölést és a kurzort fotóazonosító szerint állítja vissza.
-    /// A PicasaPy külön `selectionAnchor` mezője a régi sorszámot tartja meg.
+    /// A PicasaPy külön `selectionAnchor` mezője a régi sorszámot tartja meg, ezért a
+    /// horgony törlésnél és beszúrásnál is a régi sorszámon marad. Tiszta átrendezéskor
+    /// viszont, amikor ugyanazok a képek állnak más sorrendben, a horgony a képét követi,
+    /// ahogy a kijelölés és a kurzor is: különben a Shift-tartomány másik mappából indulna
+    /// (#1112).
     pub(crate) fn valtozas_utan(&mut self, regi: &[PathBuf], uj: &[PathBuf]) {
         let uj_sorok: HashMap<PathBuf, usize> = uj
             .iter()
             .enumerate()
             .map(|(sor, azonosito)| (azonosito.clone(), sor))
             .collect();
+        let atrendezes = regi.len() == uj.len()
+            && uj_sorok.len() == uj.len()
+            && regi.iter().all(|azonosito| uj_sorok.contains_key(azonosito));
+        if atrendezes {
+            self.horgony = self
+                .horgony
+                .and_then(|sor| regi.get(sor))
+                .and_then(|azonosito| uj_sorok.get(azonosito).copied());
+        }
         self.kijelolt = self
             .kijelolt
             .iter()

@@ -151,11 +151,8 @@ impl Proba {
                 }
             })
             .collect();
-        proba
-            .kezelo
-            .oldalsav_kezelo
-            .borrow_mut()
-            .alkalmaz_nezet_adat(&proba.app, felvetel);
+        // a felvételi dátum a hasábot és a rácsot is rendezi, ahogy az index friss sorai
+        proba.kezelo.nezet_adat_es_racs(&proba.app, felvetel);
         proba.utem();
         Ok(proba)
     }
@@ -438,5 +435,130 @@ fn a_betoltes_kozbeni_rendezes_nem_vagja_ketto_a_mappat() -> Result<(), String> 
         .collect();
     assert_eq!(db, [1, 300, 1]);
     assert!(proba.pipa());
+    Ok(())
+}
+
+#[test]
+fn a_legutobbi_valtoztatasok_mellett_a_forditott_sorrend_csak_a_hasabot_forditja(
+) -> Result<(), String> {
+    let gyorstar = Ideiglenes::uj()?;
+    let mut proba = Proba::indit(&gyorstar.0)?;
+    proba.legutobbi_kattintas()?;
+    assert_eq!(proba.racs_sorrend(), ["zebra", "mokus", "alma"]);
+    assert_eq!(proba.hasab_sorrend(), ["mokus", "zebra", "alma"]);
+
+    // a hasáb fordítása a rács változtatás szerinti sorrendjét nem fordítja meg
+    proba.menupont("Nézet", "Mappanézet", "Rendezés megfordítása")?;
+    assert_eq!(proba.hasab_sorrend(), ["alma", "zebra", "mokus"]);
+    assert_eq!(proba.racs_sorrend(), ["zebra", "mokus", "alma"]);
+    assert!(proba.pipa());
+
+    proba.menupont("Nézet", "Mappanézet", "Rendezés megfordítása")?;
+    assert_eq!(proba.hasab_sorrend(), ["mokus", "zebra", "alma"]);
+    assert_eq!(proba.racs_sorrend(), ["zebra", "mokus", "alma"]);
+
+    // kikapcsolva a rács újra a hasáb sorrendjét követi
+    proba.legutobbi_kattintas()?;
+    assert_eq!(proba.racs_sorrend(), proba.hasab_sorrend());
+    assert!(!proba.pipa());
+    Ok(())
+}
+
+#[test]
+fn az_atrendezes_utan_a_shift_tartomany_a_horgony_keperol_indul() -> Result<(), String> {
+    let gyorstar = Ideiglenes::uj()?;
+    let mut proba = Proba::indit(&gyorstar.0)?;
+    // a rács dátum szerint áll: mokus, zebra, alma, mappánként két kép
+    assert_eq!(proba.racs_sorrend(), ["mokus", "zebra", "alma"]);
+    assert_eq!(proba.racs_sorrend(), proba.hasab_sorrend());
+    proba.app.invoke_kep_kattintas(1, false, false);
+    proba.utem();
+    assert_eq!(proba.kezelo.kijeloles.kijelolt(), &[1]);
+
+    // a legutóbbi változtatások szerint zebra kerül előre, a mokus képei a 2. és 3. helyre
+    proba.legutobbi_kattintas()?;
+    assert_eq!(proba.racs_sorrend(), ["zebra", "mokus", "alma"]);
+    assert_eq!(proba.kezelo.kijeloles.kijelolt(), &[2]);
+
+    // a Shift-tartomány a horgony képéről, a mokus első képéről indul
+    proba.app.invoke_kep_kattintas(3, false, true);
+    proba.utem();
+    assert_eq!(proba.kezelo.kijeloles.kijelolt(), &[2, 3]);
+    Ok(())
+}
+
+#[test]
+fn a_nagy_mappa_darabolt_betoltese_kozben_a_legutobbi_valtoztatasok_nem_szakitanak(
+) -> Result<(), String> {
+    let gyorstar = Ideiglenes::uj()?;
+    let mut proba = Proba::ures(&gyorstar.0)?;
+    // a nagy mappa legrégebbi képe régi, a többi a legfrissebb: dátum szerint hátul,
+    // változtatás szerint elöl áll
+    let mut idok = vec![Y2026; 700];
+    idok[0] = Y2019;
+    let mappak = vec![
+        mappa("1", "elso", &[Y2020]),
+        mappa("2", "nagy", &idok),
+        mappa("3", "utolso", &[Y2025]),
+    ];
+    let rendezesi_sorok = rendezesi_sorok_mappakbol(&mappak);
+    proba
+        .kezelo
+        .eredmeny_ki
+        .send(Eredmeny::NezetAdat { rendezesi_sorok })
+        .map_err(|hiba| hiba.to_string())?;
+    proba
+        .kezelo
+        .eredmeny_ki
+        .send(Eredmeny::Indulo(Ok(InduloAdat {
+            mappak,
+            arc_kesz_kulcsok: HashSet::new(),
+        })))
+        .map_err(|hiba| hiba.to_string())?;
+    proba.kezelo.eredmenyek(&proba.app);
+    proba.kezelo.figyelot_indito_mappak = None;
+    proba.kezelo.utem(&proba.app);
+    assert!(!proba.kezelo.kesz_az_indulas(), "a betöltés még tart");
+
+    proba
+        .app
+        .invoke_nezet_menu_valasztva("menuFolderSortByChanged".into());
+    let hatarido = Instant::now() + Duration::from_secs(20);
+    while !proba.kezelo.kesz_az_indulas() {
+        proba.kezelo.utem(&proba.app);
+        let most = proba.racs_sorrend();
+        let egyedi: HashSet<&String> = most.iter().collect();
+        assert_eq!(
+            egyedi.len(),
+            most.len(),
+            "egy mappa két blokkra szakadt: {most:?}"
+        );
+        if Instant::now() >= hatarido {
+            return Err("a betöltés nem ért véget".to_string());
+        }
+    }
+    proba.utem();
+
+    assert_eq!(proba.racs_sorrend(), ["nagy", "utolso", "elso"]);
+    let db: Vec<usize> = proba
+        .kezelo
+        .allapot
+        .borrow()
+        .mappak
+        .iter()
+        .map(|mappa| mappa.tartomany.db)
+        .collect();
+    assert_eq!(db, [700, 1, 1]);
+    assert!(proba.pipa());
+
+    // a Shift-tartomány a darabokban betöltött mappa elejétől a végéig ér
+    proba.app.invoke_kep_kattintas(0, false, false);
+    proba.utem();
+    proba.app.invoke_kep_kattintas(699, false, true);
+    proba.utem();
+    let kijelolt = proba.kezelo.kijeloles.kijelolt();
+    assert_eq!(kijelolt.len(), 700);
+    assert_eq!(kijelolt.first(), Some(&0));
+    assert_eq!(kijelolt.last(), Some(&699));
     Ok(())
 }
