@@ -312,6 +312,14 @@ pub(crate) fn menu_engedelyezett(muvelet: &MenuMuvelet, kategoria: &str, fejlec:
     }
 }
 
+/// A névkérő hibaüzenete.
+pub(crate) fn nev_hiba_szovege(hiba: NevHiba, nev: &str) -> String {
+    match hiba {
+        NevHiba::Ervenytelen => format!("A(z) „{nev}” nem érvényes gyűjteménynév"),
+        NevHiba::Foglalt => format!("Már van „{nev}” nevű gyűjteményed."),
+    }
+}
+
 #[cfg(test)]
 #[path = "gyujtemeny_lista_tesztek.rs"]
 mod tesztek;
