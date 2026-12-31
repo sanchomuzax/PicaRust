@@ -222,8 +222,10 @@ impl Kezelo {
             .filter(|mappa| mappa.ut.starts_with(&ut))
             .collect();
         let ki = self.felulet_ki.clone();
+        let index_ut = self.gyorstar.as_ref();
         crate::munkasok::picasa::indit_kepernyofelvetel_mappa_ujraolvasasa(
             ut,
+            index_ut.map(|mappa| mappa.join(crate::munkasok::INDEX_FAJL)),
             elozo_resz,
             move |ut, valtozasok, friss, leirasok| {
                 drop(ki.send(FeluletiEsemeny::Mappa(

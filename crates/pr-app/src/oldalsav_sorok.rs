@@ -2,6 +2,7 @@
 //! gyűjtemények és a kijelölés.
 
 use std::collections::HashSet;
+use std::path::PathBuf;
 
 use pr_index::mappa_rendezes::MappaRendezesiSor;
 
@@ -11,6 +12,21 @@ use crate::mappafa::{self, SorFajta};
 use crate::mappalista_nezet::{GyokerToken, MappalistaKimenet};
 
 impl OldalsavModell {
+    /// A háttérszál által mért, most nem elérhető mappák átvétele; igaz, ha változott (#1021).
+    pub fn elerhetetlen_betoltese(&mut self, mappak: &HashSet<PathBuf>) -> bool {
+        let uj = mappak
+            .iter()
+            .map(|mappa| osszehasonlito_alak(&mappa.to_string_lossy()))
+            .collect();
+        let regi = std::mem::replace(&mut self.elerhetetlen_mappak, uj);
+        regi != self.elerhetetlen_mappak
+    }
+
+    /// Igaz, ha a mappa most nem elérhető.
+    pub fn elerhetetlen_e(&self, ut: &str) -> bool {
+        self.elerhetetlen_mappak.contains(&osszehasonlito_alak(ut))
+    }
+
     /// A kijelölt mappa minden sora kijelölt: a gyűjtemény és a rejtett csoport másolatai is.
     /// A Mappák listáján a legfelső példány kap jelölést, ha nem onnan kattintották.
     pub(super) fn kijelolt_sorok(&self) -> HashSet<usize> {
