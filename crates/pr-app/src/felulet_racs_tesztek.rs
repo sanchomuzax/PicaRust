@@ -23,6 +23,8 @@ mod keptalca_muveletsor_tesztek;
 #[path = "lemezen_megkeres_felulet_tesztek.rs"]
 mod lemezen_megkeres;
 mod poszter_valodi_tesztek;
+#[path = "felulet_proba_valodi.rs"]
+mod proba_valodi;
 #[path = "rejtett_kepek_racs_tesztek.rs"]
 mod rejtett_kepek;
 

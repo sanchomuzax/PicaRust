@@ -1,0 +1,302 @@
+font Open Sans -1 9
+## ures parbeszed x=250 y=136 sz=500 m=409
+QQuickRootItem ApplicationWindow 0.0 0.0 1000.0 680.0 None
+ QQuickControl ApplicationWindowContentControl 0.0 0.0 1000.0 680.0 None Open Sans -1
+  QQuickContentItem ApplicationWindow 0.0 0.0 1000.0 680.0 None
+  QQuickPopupItem ScreensaverDialog 250.0 135.5 500.0 409.0 None Open Sans -1
+   DialogButtonBox_QMLTYPE_36  250.0 507.5 500.0 37.0 None Open Sans -1
+      Button_QMLTYPE_30  578.0 513.5 80.0 25.0 'OK' Open Sans -1
+       ButtonPanel_QMLTYPE_6  578.0 513.5 80.0 25.0 None
+       QQuickIconLabel  582.0 517.5 72.0 17.0 'OK' Open Sans -1
+        QQuickMnemonicLabel label 609.16 517.5 17.67 17.0 'OK' Open Sans -1
+      Button_QMLTYPE_30  664.0 513.5 80.0 25.0 'Mégse' Open Sans -1
+       ButtonPanel_QMLTYPE_6  664.0 513.5 80.0 25.0 None
+       QQuickIconLabel  668.0 517.5 72.0 17.0 'Mégse' Open Sans -1
+        QQuickMnemonicLabel label 685.76 517.5 36.48 17.0 'Mégse' Open Sans -1
+   Label_QMLTYPE_37  250.0 135.5 500.0 29.0 'Képernyővédő konfigurálása…' Open Sans -1
+   QQuickContentItem QQuickPopupItem 256.0 170.5 488.0 331.0 None
+     QQuickText  256.0 170.5 488.0 17.0 'Képek megjelenítése innen:' Open Sans 12
+     ScrollView_QMLTYPE_39 screensaverSourceList 256.0 197.5 488.0 64.0 None Open Sans -1
+     QQuickText screensaverNoSourcesText 256.0 271.5 488.0 15.0 'Nincs képet tartalmazó mappa vagy album.' Open Sans 11
+      QQuickText  256.0 300.5 93.0 17.0 'Vizuális effektus:' Open Sans 12
+      ComboBox_QMLTYPE_5 screensaverEffectBox 354.0 296.5 390.0 25.0 None Open Sans -1
+       ButtonPanel_QMLTYPE_6  354.0 296.5 390.0 25.0 None
+       QQuickTextField  354.0 296.5 370.0 25.0 'Szétoszlás' Open Sans -1
+      QQuickText  256.0 331.5 80.0 17.0 'Képek váltása:' Open Sans 12
+      Slider_QMLTYPE_31 screensaverSecondsSlider 341.0 333.5 331.0 13.0 None Open Sans -1
+      QQuickText screensaverSecondsValue 677.0 332.5 67.0 15.0 '3 másodperc' Open Sans 11
+     CheckBox_QMLTYPE_34 screensaverCaptionCheck 256.0 358.5 162.0 29.0 'Feliratok megjelenítése' Open Sans -1
+      QQuickText  262.0 364.5 150.0 17.0 'Feliratok megjelenítése' Open Sans -1
+      CheckBox_QMLTYPE_34 screensaverIdleCheck 256.0 397.5 226.0 29.0 'Indítás, ha a gép ennyi ideig tétlen:' Open Sans -1
+       QQuickText  262.0 403.5 214.0 17.0 'Indítás, ha a gép ennyi ideig tétlen:' Open Sans -1
+      SpinBox_QMLTYPE_38 screensaverIdleMinutes 487.0 399.5 120.0 25.0 None Open Sans -1
+       QQuickPaddedRectangle screensaverIdleMinutesUp 590.0 400.5 16.0 11.5 None
+       QQuickPaddedRectangle screensaverIdleMinutesDown 590.0 412.0 16.0 11.5 None
+       QQuickTextInput  532.14 403.5 96.0 17.0 '10' Open Sans -1
+      QQuickText  612.0 403.5 25.0 17.0 'perc' Open Sans 12
+     QQuickText screensaverIdleMessage 256.0 436.5 488.0 30.0 'Ezen az asztali környezeten (GNOME) nem támogatott. A wlroots-alapú Wayland-asztalokon (labwc, sway, Wayfire) működik, a swayidle programmal.' Open Sans 11
+     Button_QMLTYPE_30 screensaverPreviewButton 664.0 476.5 80.0 25.0 'Előnézet' Open Sans -1
+      ButtonPanel_QMLTYPE_6  664.0 476.5 80.0 25.0 None
+      QQuickIconLabel  668.0 480.5 72.0 17.0 'Előnézet' Open Sans -1
+       QQuickMnemonicLabel label 680.2 480.5 47.61 17.0 'Előnézet' Open Sans -1
+## mappak parbeszed x=250 y=148 sz=500 m=384
+QQuickRootItem ApplicationWindow 0.0 0.0 1000.0 680.0 None
+ QQuickControl ApplicationWindowContentControl 0.0 0.0 1000.0 680.0 None Open Sans -1
+  QQuickContentItem ApplicationWindow 0.0 0.0 1000.0 680.0 None
+  QQuickPopupItem ScreensaverDialog 250.0 148.0 500.0 384.0 None Open Sans -1
+   DialogButtonBox_QMLTYPE_36  250.0 495.0 500.0 37.0 None Open Sans -1
+      Button_QMLTYPE_30  578.0 501.0 80.0 25.0 'OK' Open Sans -1
+       ButtonPanel_QMLTYPE_6  578.0 501.0 80.0 25.0 None
+       QQuickIconLabel  582.0 505.0 72.0 17.0 'OK' Open Sans -1
+        QQuickMnemonicLabel label 609.16 505.0 17.67 17.0 'OK' Open Sans -1
+      Button_QMLTYPE_30  664.0 501.0 80.0 25.0 'Mégse' Open Sans -1
+       ButtonPanel_QMLTYPE_6  664.0 501.0 80.0 25.0 None
+       QQuickIconLabel  668.0 505.0 72.0 17.0 'Mégse' Open Sans -1
+        QQuickMnemonicLabel label 685.76 505.0 36.48 17.0 'Mégse' Open Sans -1
+   Label_QMLTYPE_37  250.0 148.0 500.0 29.0 'Képernyővédő konfigurálása…' Open Sans -1
+   QQuickContentItem QQuickPopupItem 256.0 183.0 488.0 306.0 None
+     QQuickText  256.0 183.0 488.0 17.0 'Képek megjelenítése innen:' Open Sans 12
+     ScrollView_QMLTYPE_39 screensaverSourceList 256.0 210.0 488.0 64.0 None Open Sans -1
+         CheckBox_QMLTYPE_34_QML_40 screensaverSourceCheck0 256.0 210.0 488.0 29.0 'egy' Open Sans -1
+          QQuickText  262.0 216.0 476.0 17.0 'egy' Open Sans -1
+         CheckBox_QMLTYPE_34_QML_40 screensaverSourceCheck1 256.0 241.0 488.0 29.0 'ketto' Open Sans -1
+          QQuickText  262.0 247.0 476.0 17.0 'ketto' Open Sans -1
+      QQuickText  256.0 288.0 93.0 17.0 'Vizuális effektus:' Open Sans 12
+      ComboBox_QMLTYPE_5 screensaverEffectBox 354.0 284.0 390.0 25.0 None Open Sans -1
+       ButtonPanel_QMLTYPE_6  354.0 284.0 390.0 25.0 None
+       QQuickTextField  354.0 284.0 370.0 25.0 'Szétoszlás' Open Sans -1
+      QQuickText  256.0 319.0 80.0 17.0 'Képek váltása:' Open Sans 12
+      Slider_QMLTYPE_31 screensaverSecondsSlider 341.0 321.0 331.0 13.0 None Open Sans -1
+      QQuickText screensaverSecondsValue 677.0 320.0 67.0 15.0 '3 másodperc' Open Sans 11
+     CheckBox_QMLTYPE_34 screensaverCaptionCheck 256.0 346.0 162.0 29.0 'Feliratok megjelenítése' Open Sans -1
+      QQuickText  262.0 352.0 150.0 17.0 'Feliratok megjelenítése' Open Sans -1
+      CheckBox_QMLTYPE_34 screensaverIdleCheck 256.0 385.0 226.0 29.0 'Indítás, ha a gép ennyi ideig tétlen:' Open Sans -1
+       QQuickText  262.0 391.0 214.0 17.0 'Indítás, ha a gép ennyi ideig tétlen:' Open Sans -1
+      SpinBox_QMLTYPE_38 screensaverIdleMinutes 487.0 387.0 120.0 25.0 None Open Sans -1
+       QQuickPaddedRectangle screensaverIdleMinutesUp 590.0 388.0 16.0 11.5 None
+       QQuickPaddedRectangle screensaverIdleMinutesDown 590.0 399.5 16.0 11.5 None
+       QQuickTextInput  532.14 391.0 96.0 17.0 '10' Open Sans -1
+      QQuickText  612.0 391.0 25.0 17.0 'perc' Open Sans 12
+     QQuickText screensaverIdleMessage 256.0 424.0 488.0 30.0 'Ezen az asztali környezeten (GNOME) nem támogatott. A wlroots-alapú Wayland-asztalokon (labwc, sway, Wayfire) működik, a swayidle programmal.' Open Sans 11
+     Button_QMLTYPE_30 screensaverPreviewButton 664.0 464.0 80.0 25.0 'Előnézet' Open Sans -1
+      ButtonPanel_QMLTYPE_6  664.0 464.0 80.0 25.0 None
+      QQuickIconLabel  668.0 468.0 72.0 17.0 'Előnézet' Open Sans -1
+       QQuickMnemonicLabel label 680.2 468.0 47.61 17.0 'Előnézet' Open Sans -1
+## albumos parbeszed x=250 y=104 sz=500 m=473
+QQuickRootItem ApplicationWindow 0.0 0.0 1000.0 680.0 None
+ QQuickControl ApplicationWindowContentControl 0.0 0.0 1000.0 680.0 None Open Sans -1
+  QQuickContentItem ApplicationWindow 0.0 0.0 1000.0 680.0 None
+  QQuickPopupItem ScreensaverDialog 250.0 103.5 500.0 473.0 None Open Sans -1
+   DialogButtonBox_QMLTYPE_36  250.0 539.5 500.0 37.0 None Open Sans -1
+      Button_QMLTYPE_30  578.0 545.5 80.0 25.0 'OK' Open Sans -1
+       ButtonPanel_QMLTYPE_6  578.0 545.5 80.0 25.0 None
+       QQuickIconLabel  582.0 549.5 72.0 17.0 'OK' Open Sans -1
+        QQuickMnemonicLabel label 609.16 549.5 17.67 17.0 'OK' Open Sans -1
+      Button_QMLTYPE_30  664.0 545.5 80.0 25.0 'Mégse' Open Sans -1
+       ButtonPanel_QMLTYPE_6  664.0 545.5 80.0 25.0 None
+       QQuickIconLabel  668.0 549.5 72.0 17.0 'Mégse' Open Sans -1
+        QQuickMnemonicLabel label 685.76 549.5 36.48 17.0 'Mégse' Open Sans -1
+   Label_QMLTYPE_37  250.0 103.5 500.0 29.0 'Képernyővédő konfigurálása…' Open Sans -1
+   QQuickContentItem QQuickPopupItem 256.0 138.5 488.0 395.0 None
+     QQuickText  256.0 138.5 488.0 17.0 'Képek megjelenítése innen:' Open Sans 12
+     ScrollView_QMLTYPE_39 screensaverSourceList 256.0 165.5 488.0 153.0 None Open Sans -1
+         CheckBox_QMLTYPE_34_QML_40 screensaverSourceCheck0 256.0 165.5 488.0 29.0 'egy' Open Sans -1
+          QQuickText  262.0 171.5 476.0 17.0 'egy' Open Sans -1
+         CheckBox_QMLTYPE_34_QML_40 screensaverSourceCheck1 256.0 196.5 488.0 29.0 'ketto' Open Sans -1
+          QQuickText  262.0 202.5 476.0 17.0 'ketto' Open Sans -1
+         CheckBox_QMLTYPE_34_QML_40 screensaverSourceCheck2 256.0 227.5 488.0 29.0 'Nyaralás' Open Sans -1
+          QQuickText  262.0 233.5 476.0 17.0 'Nyaralás' Open Sans -1
+         CheckBox_QMLTYPE_34_QML_40 screensaverSourceCheck3 256.0 258.5 488.0 29.0 'Családi képek' Open Sans -1
+          QQuickText  262.0 264.5 476.0 17.0 'Családi képek' Open Sans -1
+         CheckBox_QMLTYPE_34_QML_40 screensaverSourceCheck4 256.0 289.5 488.0 29.0 'Kijelölt képek' Open Sans -1
+          QQuickText  262.0 295.5 476.0 17.0 'Kijelölt képek' Open Sans -1
+      QQuickText  256.0 332.5 93.0 17.0 'Vizuális effektus:' Open Sans 12
+      ComboBox_QMLTYPE_5 screensaverEffectBox 354.0 328.5 390.0 25.0 None Open Sans -1
+       ButtonPanel_QMLTYPE_6  354.0 328.5 390.0 25.0 None
+       QQuickTextField  354.0 328.5 370.0 25.0 'Szétoszlás' Open Sans -1
+      QQuickText  256.0 363.5 80.0 17.0 'Képek váltása:' Open Sans 12
+      Slider_QMLTYPE_31 screensaverSecondsSlider 341.0 365.5 331.0 13.0 None Open Sans -1
+      QQuickText screensaverSecondsValue 677.0 364.5 67.0 15.0 '3 másodperc' Open Sans 11
+     CheckBox_QMLTYPE_34 screensaverCaptionCheck 256.0 390.5 162.0 29.0 'Feliratok megjelenítése' Open Sans -1
+      QQuickText  262.0 396.5 150.0 17.0 'Feliratok megjelenítése' Open Sans -1
+      CheckBox_QMLTYPE_34 screensaverIdleCheck 256.0 429.5 226.0 29.0 'Indítás, ha a gép ennyi ideig tétlen:' Open Sans -1
+       QQuickText  262.0 435.5 214.0 17.0 'Indítás, ha a gép ennyi ideig tétlen:' Open Sans -1
+      SpinBox_QMLTYPE_38 screensaverIdleMinutes 487.0 431.5 120.0 25.0 None Open Sans -1
+       QQuickPaddedRectangle screensaverIdleMinutesUp 590.0 432.5 16.0 11.5 None
+       QQuickPaddedRectangle screensaverIdleMinutesDown 590.0 444.0 16.0 11.5 None
+       QQuickTextInput  532.14 435.5 96.0 17.0 '10' Open Sans -1
+      QQuickText  612.0 435.5 25.0 17.0 'perc' Open Sans 12
+     QQuickText screensaverIdleMessage 256.0 468.5 488.0 30.0 'Ezen az asztali környezeten (GNOME) nem támogatott. A wlroots-alapú Wayland-asztalokon (labwc, sway, Wayfire) működik, a swayidle programmal.' Open Sans 11
+     Button_QMLTYPE_30 screensaverPreviewButton 664.0 508.5 80.0 25.0 'Előnézet' Open Sans -1
+      ButtonPanel_QMLTYPE_6  664.0 508.5 80.0 25.0 None
+      QQuickIconLabel  668.0 512.5 72.0 17.0 'Előnézet' Open Sans -1
+       QQuickMnemonicLabel label 680.2 512.5 47.61 17.0 'Előnézet' Open Sans -1
+## hosszu parbeszed x=250 y=92 sz=500 m=496
+QQuickRootItem ApplicationWindow 0.0 0.0 1000.0 680.0 None
+ QQuickControl ApplicationWindowContentControl 0.0 0.0 1000.0 680.0 None Open Sans -1
+  QQuickContentItem ApplicationWindow 0.0 0.0 1000.0 680.0 None
+  QQuickPopupItem ScreensaverDialog 250.0 92.0 500.0 496.0 None Open Sans -1
+   DialogButtonBox_QMLTYPE_36  250.0 551.0 500.0 37.0 None Open Sans -1
+      Button_QMLTYPE_30  578.0 557.0 80.0 25.0 'OK' Open Sans -1
+       ButtonPanel_QMLTYPE_6  578.0 557.0 80.0 25.0 None
+       QQuickIconLabel  582.0 561.0 72.0 17.0 'OK' Open Sans -1
+        QQuickMnemonicLabel label 609.16 561.0 17.67 17.0 'OK' Open Sans -1
+      Button_QMLTYPE_30  664.0 557.0 80.0 25.0 'Mégse' Open Sans -1
+       ButtonPanel_QMLTYPE_6  664.0 557.0 80.0 25.0 None
+       QQuickIconLabel  668.0 561.0 72.0 17.0 'Mégse' Open Sans -1
+        QQuickMnemonicLabel label 685.76 561.0 36.48 17.0 'Mégse' Open Sans -1
+   Label_QMLTYPE_37  250.0 92.0 500.0 29.0 'Képernyővédő konfigurálása…' Open Sans -1
+   QQuickContentItem QQuickPopupItem 256.0 127.0 488.0 418.0 None
+     QQuickText  256.0 127.0 488.0 17.0 'Képek megjelenítése innen:' Open Sans 12
+     ScrollView_QMLTYPE_39 screensaverSourceList 256.0 154.0 488.0 176.0 None Open Sans -1
+         CheckBox_QMLTYPE_34_QML_40 screensaverSourceCheck0 256.0 154.0 488.0 29.0 'mappa 0' Open Sans -1
+          QQuickText  262.0 160.0 476.0 17.0 'mappa 0' Open Sans -1
+         CheckBox_QMLTYPE_34_QML_40 screensaverSourceCheck1 256.0 185.0 488.0 29.0 'mappa 1' Open Sans -1
+          QQuickText  262.0 191.0 476.0 17.0 'mappa 1' Open Sans -1
+         CheckBox_QMLTYPE_34_QML_40 screensaverSourceCheck2 256.0 216.0 488.0 29.0 'mappa 2' Open Sans -1
+          QQuickText  262.0 222.0 476.0 17.0 'mappa 2' Open Sans -1
+         CheckBox_QMLTYPE_34_QML_40 screensaverSourceCheck3 256.0 247.0 488.0 29.0 'mappa 3' Open Sans -1
+          QQuickText  262.0 253.0 476.0 17.0 'mappa 3' Open Sans -1
+         CheckBox_QMLTYPE_34_QML_40 screensaverSourceCheck4 256.0 278.0 488.0 29.0 'mappa 4' Open Sans -1
+          QQuickText  262.0 284.0 476.0 17.0 'mappa 4' Open Sans -1
+         CheckBox_QMLTYPE_34_QML_40 screensaverSourceCheck5 256.0 309.0 488.0 29.0 'mappa 5' Open Sans -1
+          QQuickText  262.0 315.0 476.0 17.0 'mappa 5' Open Sans -1
+         CheckBox_QMLTYPE_34_QML_40 screensaverSourceCheck6 256.0 340.0 488.0 29.0 'mappa 6' Open Sans -1
+          QQuickText  262.0 346.0 476.0 17.0 'mappa 6' Open Sans -1
+         CheckBox_QMLTYPE_34_QML_40 screensaverSourceCheck7 256.0 371.0 488.0 29.0 'mappa 7' Open Sans -1
+          QQuickText  262.0 377.0 476.0 17.0 'mappa 7' Open Sans -1
+         CheckBox_QMLTYPE_34_QML_40 screensaverSourceCheck8 256.0 402.0 488.0 29.0 'mappa 8' Open Sans -1
+          QQuickText  262.0 408.0 476.0 17.0 'mappa 8' Open Sans -1
+         CheckBox_QMLTYPE_34_QML_40 screensaverSourceCheck9 256.0 433.0 488.0 29.0 'mappa 9' Open Sans -1
+          QQuickText  262.0 439.0 476.0 17.0 'mappa 9' Open Sans -1
+         CheckBox_QMLTYPE_34_QML_40 screensaverSourceCheck10 256.0 464.0 488.0 29.0 'mappa 10' Open Sans -1
+          QQuickText  262.0 470.0 476.0 17.0 'mappa 10' Open Sans -1
+         CheckBox_QMLTYPE_34_QML_40 screensaverSourceCheck11 256.0 495.0 488.0 29.0 'mappa 11' Open Sans -1
+          QQuickText  262.0 501.0 476.0 17.0 'mappa 11' Open Sans -1
+         CheckBox_QMLTYPE_34_QML_40 screensaverSourceCheck12 256.0 526.0 488.0 29.0 'mappa 12' Open Sans -1
+          QQuickText  262.0 532.0 476.0 17.0 'mappa 12' Open Sans -1
+         CheckBox_QMLTYPE_34_QML_40 screensaverSourceCheck13 256.0 557.0 488.0 29.0 'mappa 13' Open Sans -1
+          QQuickText  262.0 563.0 476.0 17.0 'mappa 13' Open Sans -1
+      QQuickText  256.0 344.0 93.0 17.0 'Vizuális effektus:' Open Sans 12
+      ComboBox_QMLTYPE_5 screensaverEffectBox 354.0 340.0 390.0 25.0 None Open Sans -1
+       ButtonPanel_QMLTYPE_6  354.0 340.0 390.0 25.0 None
+       QQuickTextField  354.0 340.0 370.0 25.0 'Szétoszlás' Open Sans -1
+      QQuickText  256.0 375.0 80.0 17.0 'Képek váltása:' Open Sans 12
+      Slider_QMLTYPE_31 screensaverSecondsSlider 341.0 377.0 331.0 13.0 None Open Sans -1
+      QQuickText screensaverSecondsValue 677.0 376.0 67.0 15.0 '3 másodperc' Open Sans 11
+     CheckBox_QMLTYPE_34 screensaverCaptionCheck 256.0 402.0 162.0 29.0 'Feliratok megjelenítése' Open Sans -1
+      QQuickText  262.0 408.0 150.0 17.0 'Feliratok megjelenítése' Open Sans -1
+      CheckBox_QMLTYPE_34 screensaverIdleCheck 256.0 441.0 226.0 29.0 'Indítás, ha a gép ennyi ideig tétlen:' Open Sans -1
+       QQuickText  262.0 447.0 214.0 17.0 'Indítás, ha a gép ennyi ideig tétlen:' Open Sans -1
+      SpinBox_QMLTYPE_38 screensaverIdleMinutes 487.0 443.0 120.0 25.0 None Open Sans -1
+       QQuickPaddedRectangle screensaverIdleMinutesUp 590.0 444.0 16.0 11.5 None
+       QQuickPaddedRectangle screensaverIdleMinutesDown 590.0 455.5 16.0 11.5 None
+       QQuickTextInput  532.14 447.0 96.0 17.0 '10' Open Sans -1
+      QQuickText  612.0 447.0 25.0 17.0 'perc' Open Sans 12
+     QQuickText screensaverIdleMessage 256.0 480.0 488.0 30.0 'Ezen az asztali környezeten (GNOME) nem támogatott. A wlroots-alapú Wayland-asztalokon (labwc, sway, Wayfire) működik, a swayidle programmal.' Open Sans 11
+     Button_QMLTYPE_30 screensaverPreviewButton 664.0 520.0 80.0 25.0 'Előnézet' Open Sans -1
+      ButtonPanel_QMLTYPE_6  664.0 520.0 80.0 25.0 None
+      QQuickIconLabel  668.0 524.0 72.0 17.0 'Előnézet' Open Sans -1
+       QQuickMnemonicLabel label 680.2 524.0 47.61 17.0 'Előnézet' Open Sans -1
+## billentyuk nyitva fokusz=Button:ScreensaverDialog:'OK'
+tab 1: Button:ScreensaverDialog:'Mégse'
+tab 2: CheckBox:screensaverSourceCheck0:'egy'
+tab 3: CheckBox:screensaverSourceCheck1:'ketto'
+tab 4: CheckBox:screensaverSourceCheck2:'Nyaralás'
+tab 5: CheckBox:screensaverSourceCheck3:'Családi képek'
+tab 6: CheckBox:screensaverSourceCheck4:'Kijelölt képek'
+tab 7: ComboBox:screensaverEffectBox:None
+tab 8: Slider:screensaverSecondsSlider:None
+tab 9: CheckBox:screensaverCaptionCheck:'Feliratok megjelenítése'
+tab 10: Button:screensaverPreviewButton:'Előnézet'
+tab 11: Button:ScreensaverDialog:'OK'
+tab 12: Button:ScreensaverDialog:'Mégse'
+tab 13: CheckBox:screensaverSourceCheck0:'egy'
+tab 14: CheckBox:screensaverSourceCheck1:'ketto'
+Space a 1. tabon (Button:ScreensaverDialog:'Mégse'): hivas=[] nyitva=False elonezet=0
+Down a 1. tabon (Button:ScreensaverDialog:'Mégse'): hivas=[] nyitva=True elonezet=0
+Down a 2. tabon (CheckBox:screensaverSourceCheck0:'egy'): hivas=[] nyitva=True elonezet=0
+Down a 3. tabon (CheckBox:screensaverSourceCheck1:'ketto'): hivas=[] nyitva=True elonezet=0
+Down a 4. tabon (CheckBox:screensaverSourceCheck2:'Nyaralás'): hivas=[] nyitva=True elonezet=0
+Down a 5. tabon (CheckBox:screensaverSourceCheck3:'Családi képek'): hivas=[] nyitva=True elonezet=0
+Down a 6. tabon (CheckBox:screensaverSourceCheck4:'Kijelölt képek'): hivas=[] nyitva=True elonezet=0
+Down a 7. tabon (ComboBox:screensaverEffectBox:None): hivas=[('hatas', 'dissolveblack')] nyitva=True elonezet=0
+Down a 8. tabon (Slider:screensaverSecondsSlider:None): hivas=[] nyitva=True elonezet=0
+Down a 9. tabon (CheckBox:screensaverCaptionCheck:'Feliratok megjelenítése'): hivas=[] nyitva=True elonezet=0
+Down a 10. tabon (Button:screensaverPreviewButton:'Előnézet'): hivas=[] nyitva=True elonezet=0
+Down a 11. tabon (Button:ScreensaverDialog:'OK'): hivas=[] nyitva=True elonezet=0
+Right a 1. tabon (Button:ScreensaverDialog:'Mégse'): hivas=[] nyitva=True elonezet=0
+Right a 2. tabon (CheckBox:screensaverSourceCheck0:'egy'): hivas=[] nyitva=True elonezet=0
+Right a 3. tabon (CheckBox:screensaverSourceCheck1:'ketto'): hivas=[] nyitva=True elonezet=0
+Right a 4. tabon (CheckBox:screensaverSourceCheck2:'Nyaralás'): hivas=[] nyitva=True elonezet=0
+Right a 5. tabon (CheckBox:screensaverSourceCheck3:'Családi képek'): hivas=[] nyitva=True elonezet=0
+Right a 6. tabon (CheckBox:screensaverSourceCheck4:'Kijelölt képek'): hivas=[] nyitva=True elonezet=0
+Right a 7. tabon (ComboBox:screensaverEffectBox:None): hivas=[] nyitva=True elonezet=0
+Right a 8. tabon (Slider:screensaverSecondsSlider:None): hivas=[('masodperc', 4)] nyitva=True elonezet=0
+Right a 9. tabon (CheckBox:screensaverCaptionCheck:'Feliratok megjelenítése'): hivas=[] nyitva=True elonezet=0
+Right a 10. tabon (Button:screensaverPreviewButton:'Előnézet'): hivas=[] nyitva=True elonezet=0
+Right a 11. tabon (Button:ScreensaverDialog:'OK'): hivas=[] nyitva=True elonezet=0
+Up a 1. tabon (Button:ScreensaverDialog:'Mégse'): hivas=[] nyitva=True elonezet=0
+Up a 2. tabon (CheckBox:screensaverSourceCheck0:'egy'): hivas=[] nyitva=True elonezet=0
+Up a 3. tabon (CheckBox:screensaverSourceCheck1:'ketto'): hivas=[] nyitva=True elonezet=0
+Up a 4. tabon (CheckBox:screensaverSourceCheck2:'Nyaralás'): hivas=[] nyitva=True elonezet=0
+Up a 5. tabon (CheckBox:screensaverSourceCheck3:'Családi képek'): hivas=[] nyitva=True elonezet=0
+Up a 6. tabon (CheckBox:screensaverSourceCheck4:'Kijelölt képek'): hivas=[] nyitva=True elonezet=0
+Up a 7. tabon (ComboBox:screensaverEffectBox:None): hivas=[('hatas', 'cut')] nyitva=True elonezet=0
+Up a 8. tabon (Slider:screensaverSecondsSlider:None): hivas=[] nyitva=True elonezet=0
+Up a 9. tabon (CheckBox:screensaverCaptionCheck:'Feliratok megjelenítése'): hivas=[] nyitva=True elonezet=0
+Up a 10. tabon (Button:screensaverPreviewButton:'Előnézet'): hivas=[] nyitva=True elonezet=0
+Up a 11. tabon (Button:ScreensaverDialog:'OK'): hivas=[] nyitva=True elonezet=0
+Left a 1. tabon (Button:ScreensaverDialog:'Mégse'): hivas=[] nyitva=True elonezet=0
+Left a 2. tabon (CheckBox:screensaverSourceCheck0:'egy'): hivas=[] nyitva=True elonezet=0
+Left a 3. tabon (CheckBox:screensaverSourceCheck1:'ketto'): hivas=[] nyitva=True elonezet=0
+Left a 4. tabon (CheckBox:screensaverSourceCheck2:'Nyaralás'): hivas=[] nyitva=True elonezet=0
+Left a 5. tabon (CheckBox:screensaverSourceCheck3:'Családi képek'): hivas=[] nyitva=True elonezet=0
+Left a 6. tabon (CheckBox:screensaverSourceCheck4:'Kijelölt képek'): hivas=[] nyitva=True elonezet=0
+Left a 7. tabon (ComboBox:screensaverEffectBox:None): hivas=[] nyitva=True elonezet=0
+Left a 8. tabon (Slider:screensaverSecondsSlider:None): hivas=[('masodperc', 2)] nyitva=True elonezet=0
+Left a 9. tabon (CheckBox:screensaverCaptionCheck:'Feliratok megjelenítése'): hivas=[] nyitva=True elonezet=0
+Left a 10. tabon (Button:screensaverPreviewButton:'Előnézet'): hivas=[] nyitva=True elonezet=0
+Left a 11. tabon (Button:ScreensaverDialog:'OK'): hivas=[] nyitva=True elonezet=0
+Return a 1. tabon (Button:ScreensaverDialog:'Mégse'): hivas=[] nyitva=True elonezet=0
+Return a 2. tabon (CheckBox:screensaverSourceCheck0:'egy'): hivas=[] nyitva=True elonezet=0
+Return a 3. tabon (CheckBox:screensaverSourceCheck1:'ketto'): hivas=[] nyitva=True elonezet=0
+Return a 4. tabon (CheckBox:screensaverSourceCheck2:'Nyaralás'): hivas=[] nyitva=True elonezet=0
+Return a 5. tabon (CheckBox:screensaverSourceCheck3:'Családi képek'): hivas=[] nyitva=True elonezet=0
+Return a 6. tabon (CheckBox:screensaverSourceCheck4:'Kijelölt képek'): hivas=[] nyitva=True elonezet=0
+Return a 7. tabon (ComboBox:screensaverEffectBox:None): hivas=[] nyitva=True elonezet=0
+Return a 8. tabon (Slider:screensaverSecondsSlider:None): hivas=[] nyitva=True elonezet=0
+Return a 9. tabon (CheckBox:screensaverCaptionCheck:'Feliratok megjelenítése'): hivas=[] nyitva=True elonezet=0
+Return a 10. tabon (Button:screensaverPreviewButton:'Előnézet'): hivas=[] nyitva=True elonezet=0
+Return a 11. tabon (Button:ScreensaverDialog:'OK'): hivas=[] nyitva=True elonezet=0
+Return fokusz nelkul: nyitva=True
+Space tab=0 (Button:ScreensaverDialog:'OK'): hivas=[] nyitva=False elonezet=0 utana=QQuickRootItem:ApplicationWindow:None
+Space tab=1 (Button:ScreensaverDialog:'Mégse'): hivas=[] nyitva=False elonezet=0 utana=QQuickRootItem:ApplicationWindow:None
+Space tab=2 (CheckBox:screensaverSourceCheck0:'egy'): hivas=[('forras', 'folder:/tmp/meres/egy', False)] nyitva=True elonezet=0 utana=CheckBox:screensaverSourceCheck0:'egy'
+Space tab=3 (CheckBox:screensaverSourceCheck1:'ketto'): hivas=[('forras', 'folder:/tmp/meres/ketto', False)] nyitva=True elonezet=0 utana=CheckBox:screensaverSourceCheck1:'ketto'
+Space tab=4 (CheckBox:screensaverSourceCheck2:'Nyaralás'): hivas=[('forras', 'album:a1', True)] nyitva=True elonezet=0 utana=CheckBox:screensaverSourceCheck2:'Nyaralás'
+Space tab=5 (CheckBox:screensaverSourceCheck3:'Családi képek'): hivas=[('forras', 'album:a2', False)] nyitva=True elonezet=0 utana=CheckBox:screensaverSourceCheck3:'Családi képek'
+Space tab=6 (CheckBox:screensaverSourceCheck4:'Kijelölt képek'): hivas=[('forras', 'photos:selected', True)] nyitva=True elonezet=0 utana=CheckBox:screensaverSourceCheck4:'Kijelölt képek'
+Space tab=7 (ComboBox:screensaverEffectBox:None): hivas=[] nyitva=True elonezet=0 utana=ComboBox:screensaverEffectBox:None
+Space tab=8 (Slider:screensaverSecondsSlider:None): hivas=[] nyitva=True elonezet=0 utana=Slider:screensaverSecondsSlider:None
+Space tab=9 (CheckBox:screensaverCaptionCheck:'Feliratok megjelenítése'): hivas=[('felirat', False)] nyitva=True elonezet=0 utana=CheckBox:screensaverCaptionCheck:'Feliratok megjelenítése'
+Space tab=10 (Button:screensaverPreviewButton:'Előnézet'): hivas=[] nyitva=False elonezet=1 utana=QQuickRootItem:ApplicationWindow:None
+Space tab=11 (Button:ScreensaverDialog:'OK'): hivas=[] nyitva=False elonezet=0 utana=QQuickRootItem:ApplicationWindow:None
+shift-tab 1: Button:screensaverPreviewButton:'Előnézet'
+shift-tab 2: CheckBox:screensaverCaptionCheck:'Feliratok megjelenítése'
+shift-tab 3: Slider:screensaverSecondsSlider:None
+shift-tab 4: ComboBox:screensaverEffectBox:None
+shift-tab 5: CheckBox:screensaverSourceCheck4:'Kijelölt képek'
+lenyiloban Down Down Return: hivas=[('hatas', 'dissolvewhite')]
+gordito lista x=256.0 y=154.0 contentY=-0.0
+gordito huzas 50 kepponttal: contentY=126.0
+gordito tab 1: Button:ScreensaverDialog:'Mégse' contentY=-0.0
+gordito tab 2: CheckBox:screensaverSourceCheck0:'mappa 0' contentY=-0.0
+gordito tab 3: CheckBox:screensaverSourceCheck1:'mappa 1' contentY=-0.0
+gordito tab 4: CheckBox:screensaverSourceCheck2:'mappa 2' contentY=-0.0
+gordito tab 5: CheckBox:screensaverSourceCheck3:'mappa 3' contentY=-0.0
+gordito tab 6: CheckBox:screensaverSourceCheck4:'mappa 4' contentY=-0.0
+gordito tab 7: CheckBox:screensaverSourceCheck5:'mappa 5' contentY=-0.0
+gordito tab 8: CheckBox:screensaverSourceCheck6:'mappa 6' contentY=-0.0
+gordito tab 9: CheckBox:screensaverSourceCheck7:'mappa 7' contentY=-0.0
+gordito tab 10: CheckBox:screensaverSourceCheck8:'mappa 8' contentY=-0.0

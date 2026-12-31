@@ -189,7 +189,13 @@ impl Kezelo {
         let kereses = KeresesKezelo::uj_oldalsavval(app, &allapot, &modell, &oldalsav_kezelo);
         let leiras_iro = munkasok::LeirasIro::indit(eredmeny_ki.clone());
         let iro = oldalsav_kezelo.borrow().iro.clone();
-        kepernyovedo_felulet::bekot(app, gyoker.clone(), gyorstar.clone(), iro.clone());
+        kepernyovedo_felulet::bekot(
+            app,
+            gyoker.clone(),
+            gyorstar.clone(),
+            iro.clone(),
+            Rc::clone(&diavetites),
+        );
         albumtagsag_felulet::bekot(app, Rc::clone(&allapot), felulet_ki.clone(), iro);
         let athelyezes = athelyezes_felulet::AthelyezesKezelo::valodi();
         eszkozok_felulet::bekot(app, Rc::clone(&allapot), athelyezes.irok.clone());

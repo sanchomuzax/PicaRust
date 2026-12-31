@@ -130,9 +130,20 @@ pub fn forgatott_pixelek(kep: &Pixelek, lepes: u8) -> Pixelek {
     }
 }
 
+/// A képernyővédő mód saját hatása; a kilépés a vetítő korábbi beállításait adja vissza.
+#[derive(Debug)]
+struct Kepernyovedo {
+    hatas: &'static str,
+    elesitve: bool,
+    masodperc: u8,
+    felirat_mod_index: usize,
+    loop_mod: bool,
+}
+
 /// A diavetítés állapota és logikája.
 #[derive(Debug)]
 pub struct DiavetitesModell {
+    kepernyovedo: Option<Kepernyovedo>,
     diak: Vec<DiaElem>,
     aktualis: Option<usize>,
     nyitva: bool,
@@ -159,6 +170,7 @@ impl Default for DiavetitesModell {
 impl DiavetitesModell {
     pub fn uj() -> Self {
         Self {
+            kepernyovedo: None,
             diak: Vec::new(),
             aktualis: None,
             nyitva: false,
@@ -212,7 +224,52 @@ impl DiavetitesModell {
         true
     }
 
+    /// Képernyővédő mód: körbefut, a saját hatásával, 1-30 mp képidővel és a felirat
+    /// kapcsolójával (PicasaPy `startScreensaver`).
+    pub fn kepernyovedo_indit(
+        &mut self,
+        diak: Vec<DiaElem>,
+        hatas: &'static str,
+        masodperc: u8,
+        felirat: bool,
+    ) -> bool {
+        let elozo = Kepernyovedo {
+            hatas,
+            elesitve: false,
+            masodperc: self.masodperc,
+            felirat_mod_index: self.felirat_mod_index,
+            loop_mod: self.loop_mod,
+        };
+        if !self.indit(diak, 0, false, false, String::new()) {
+            return false;
+        }
+        self.kepernyovedo = Some(elozo);
+        self.loop_mod = true;
+        self.masodperc = masodperc.clamp(1, 30);
+        self.felirat_mod_index = if felirat { 0 } else { 2 };
+        true
+    }
+
+    pub fn kepernyovedo_fut(&self) -> bool {
+        self.kepernyovedo.is_some()
+    }
+
+    pub fn kepernyovedo_elesit(&mut self) {
+        if let Some(mod_) = self.kepernyovedo.as_mut() {
+            mod_.elesitve = true;
+        }
+    }
+
+    pub fn kepernyovedo_elesitve(&self) -> bool {
+        self.kepernyovedo.as_ref().is_some_and(|mod_| mod_.elesitve)
+    }
+
     pub fn leallit(&mut self) {
+        if let Some(elozo) = self.kepernyovedo.take() {
+            self.masodperc = elozo.masodperc;
+            self.felirat_mod_index = elozo.felirat_mod_index;
+            self.loop_mod = elozo.loop_mod;
+        }
         self.nyitva = false;
         self.lejatszik = false;
         self.space_szunet_vezerlok = false;
@@ -299,6 +356,9 @@ impl DiavetitesModell {
     }
 
     pub fn atmenet_kulcs(&self) -> &'static str {
+        if let Some(mod_) = &self.kepernyovedo {
+            return mod_.hatas;
+        }
         ATMENETEK
             .get(self.atmenet_index)
             .map_or("dissolve", |(k, _)| *k)

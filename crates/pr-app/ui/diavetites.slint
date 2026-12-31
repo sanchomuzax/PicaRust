@@ -1,6 +1,7 @@
 // A teljes képernyős diavetítés rétege (#403): a PicasaPy `SlideshowView.qml` és
 // `SlideshowControls.qml` elrendezése, gombjai, feliratai és időzítői.
 
+import { KepernyovedoBemenet } from "diavetites_kepernyovedo.slint";
 import { MenuAllapot } from "menusor.slint";
 import { EszkoztippAllapot } from "eszkoztipp.slint";
 
@@ -40,6 +41,12 @@ export global DiavetitesAllapot {
     in property <bool> atmenet-fut;
     in property <bool> cimkartya-feluszas;
     in property <string> gyujtemeny-nev;
+    // A képernyővédő mód (#996); a fátyol a feketén vagy fehéren át áttűnés köztes szakasza.
+    in property <bool> kepernyovedo;
+    in property <float> fatyol-opacitas;
+    in property <bool> fatyol-feher;
+    callback kepernyovedo-bemenet();
+    callback kepernyovedo-elesit();
     // A dia kirajzolt képe (#638, #666): a réteg fizikai méretére, simítva készül, mert a
     // szoftveres rajzoló simítás nélkül méretez. Kötés hívja, ahogy a nézőben (`app.slint`).
     pure callback kijelzo-keszit(image, length, length, float) -> image;
@@ -298,6 +305,12 @@ export component DiavetitesReteg inherits Rectangle {
         source: root.kep-kijelzo.width > 0 ? root.kep-kijelzo : DiavetitesAllapot.kep;
         image-fit: contain;
         opacity: DiavetitesAllapot.kep-opacitas;
+    }
+
+    // Az áttűnés fátyla a képek fölött, a felirat alatt (#996)
+    if DiavetitesAllapot.fatyol-opacitas > 0.001: Rectangle {
+        background: DiavetitesAllapot.fatyol-feher ? #ffffff : #000000;
+        opacity: DiavetitesAllapot.fatyol-opacitas;
     }
 
     // Teljes képfelületi egérmozgás-figyelő, kattintás és felső 14 px-es sáv (`SlideshowControls.qml:17-84`)
@@ -774,5 +787,11 @@ export component DiavetitesReteg inherits Rectangle {
                 }
             }
         }
+    }
+
+    // Képernyővédő módban a legfelső réteg fogad minden egérbemenetet (#996)
+    if DiavetitesAllapot.kepernyovedo: KepernyovedoBemenet {
+        bemenet => { DiavetitesAllapot.kepernyovedo-bemenet(); }
+        elesit => { DiavetitesAllapot.kepernyovedo-elesit(); }
     }
 }

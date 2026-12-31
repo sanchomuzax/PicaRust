@@ -1,9 +1,12 @@
 //! A vetítő képeinek kérése és átvétele; a dekódolás háttérszálon fut (#403, #724).
 
 use super::DiavetitesKezelo;
+use crate::diavetites::{cimkartya_szurkitve, forgatott_pixelek};
 use crate::munkasok;
+use crate::racsmodell::kep_slintbe;
 use crate::AppWindow;
 use pr_thumbs::belyegkep::Pixelek;
+use slint::Image;
 use std::path::{Path, PathBuf};
 
 /// Ennyi nagy felbontású kép marad a vetítő memóriájában.
@@ -70,5 +73,25 @@ impl DiavetitesKezelo {
         if !self.kepek.contains_key(&ut) {
             self.kepet_ker(&ut);
         }
+    }
+
+    /// Az Időrend-vetítés első, szürke címkártyájának képe.
+    pub(super) fn cimkartya_kep(&self, elozo_kep: &Image) -> Image {
+        if let Some(pix) = self.modell.aktualis_dia().and_then(|d| {
+            self.kepek
+                .get(&d.ut)
+                .map(|p| forgatott_pixelek(p, d.forgatas))
+        }) {
+            return kep_slintbe(&cimkartya_szurkitve(&pix));
+        }
+        if let Some(rgb) = elozo_kep.to_rgb8() {
+            let pix = Pixelek {
+                szel: rgb.width(),
+                mag: rgb.height(),
+                rgb: rgb.as_bytes().to_vec(),
+            };
+            return kep_slintbe(&cimkartya_szurkitve(&pix));
+        }
+        elozo_kep.clone()
     }
 }

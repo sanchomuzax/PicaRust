@@ -1,173 +1,485 @@
-// A Képernyővédő konfigurálása ablak (#996): a PicasaPy `ScreensaverDialog.qml`
-// szerint, 500 képpont szélesen. A források, a hatás, a képidő és a felirat
-// mentődik; a tétlen indítás és az Előnézet a következő szeletig szürke.
-import { Gomb } from "parbeszed-elemek.slint";
+// A Képernyővédő konfigurálása ablak (#996): a futtatott PicasaPy `ScreensaverDialog.qml`
+// mért geometriája és Fusion-színei szerint, 500 képpont szélesen. A fókusz és a billentyűzet
+// logikája a `kepernyovedo_billentyu.rs`-ben van.
+
 export struct KepernyovedoForras {
     kulcs: string,
     nev: string,
     db: int,
     kivalasztva: bool,
 }
+
+// a fókusz fajtája: a Tab sorrendje, a PicasaPy mért sorrendjével
+export global KepernyovedoFokusz {
+    out property <int> forras: 0;
+    out property <int> hatas: 1;
+    out property <int> csuszka: 2;
+    out property <int> felirat: 3;
+    out property <int> elonezet: 4;
+    out property <int> ok: 5;
+    out property <int> megse: 6;
+}
+
 export global KepernyovedoAllapot {
     in-out property <bool> nyitva;
-    in-out property <[KepernyovedoForras]> forrasok; in-out property <int> hatas-index: 1;
+    in-out property <[KepernyovedoForras]> forrasok;
+    in-out property <int> hatas-index: 1;
     in-out property <[string]> hatasok: [
         "Kivágás", "Szétoszlás", "Szétoszlás feketén át", "Szétoszlás fehéren át",
         "Pásztázás és nagyítás",
-    ]; in-out property <int> masodperc: 3; in-out property <bool> felirat: true;
+    ];
+    in-out property <int> masodperc: 3;
+    in-out property <bool> felirat: true;
     in-out property <int> tetlen-perc: 10;
+    // a tétlen indítás üzenete a PicasaPy szerint; üres, ha nincs mit írni
+    in-out property <string> tetlen-uzenet;
+    in-out property <int> tetlen-uzenet-sorok;
+    in-out property <bool> elonezet-lehet;
     // igaz, amíg a forráslista olvasása tart: üres felirat addig nem áll
-    in-out property <bool> betoltes: true; in-out property <bool> forras-hiba;
+    in-out property <bool> betoltes: true;
+    in-out property <bool> forras-hiba;
     in-out property <bool> hatas-lista;
-    callback forras-valtas(string, bool); callback hatas-valtas(int);
-    callback masodperc-valtas(int); callback felirat-valtas(bool);
+    in-out property <int> hatas-kiemelt;
+    in-out property <int> fokusz-fajta: 5;
+    in-out property <int> fokusz-forras;
+    // billentyűzetes fókusz: egérkattintás után nincs gyűrű (Qt `visualFocus`)
+    in-out property <bool> fokusz-lathato;
+    callback forras-valtas(string, bool);
+    callback hatas-valtas(int);
+    callback masodperc-valtas(int);
+    callback felirat-valtas(bool);
+    callback elonezet();
     callback bezar();
-    public function billentyu(text: string) {
-        // nyitott hatás lista esetén az Esc csak a listát zárja
-        if (text == Key.Escape && self.hatas-lista) { self.hatas-lista = false; }
-        else if (text == Key.Escape) { self.bezar(); }
-    }
+    callback billentyu(string, bool);
 }
+
+component Jelolo inherits Rectangle {
+    in property <bool> ertek;
+    in property <bool> engedelyezett: true;
+    in property <bool> fokusz;
+    width: 14px;
+    height: 14px;
+    border-width: 1px;
+    border-color: root.fokusz ? #26709e : #bcbcbc;
+    background: root.engedelyezett ? #ffffff : #efefef;
+    if root.engedelyezett: Rectangle { x: 1px; y: 1px; width: 12px; height: 1px; background: #ededed; }
+    if root.ertek: Image { x: 0px; y: 0px; width: 14px; height: 14px; source: @image-url("pipa.svg"); }
+}
+
+// sor: 29 képpont magas, a jelölő balra, a felirat mellette
 component JeloloSor inherits Rectangle {
     in property <string> felirat;
     in property <bool> ertek;
     in property <bool> engedelyezett: true;
-    callback kattintva(); height: 22px;
-    Rectangle { x: 2px; y: 4px; width: 13px; height: 13px;
-        background: #ffffff; border-width: 1px; border-color: #a6a6a6;
-        if root.ertek: Image { width: 13px; height: 13px; source: @image-url("pipa.svg");
-        }
+    in property <bool> fokusz;
+    in property <length> jelolo-x: 6px;
+    callback kattintva();
+    height: 29px;
+    Jelolo {
+        x: root.jelolo-x;
+        y: 7px;
+        ertek: root.ertek;
+        engedelyezett: root.engedelyezett;
+        fokusz: root.fokusz;
     }
-    Text { x: 22px; y: 3px; width: parent.width - 22px; overflow: elide;
-        text: root.felirat; font-size: 12px; color: root.engedelyezett ? #1c1b19 : #8a8a8a;
+    Text {
+        x: root.jelolo-x + 20px;
+        y: 6px;
+        width: parent.width - self.x;
+        overflow: elide;
+        text: root.felirat;
+        font-size: 12px;
+        color: root.engedelyezett ? #000000 : #bebebe;
     }
     TouchArea { clicked => { if (root.engedelyezett) { root.kattintva(); } } }
 }
-export component KepernyovedoParbeszed inherits Rectangle { background: #00000012;
-    TouchArea { }
-    if KepernyovedoAllapot.hatas-lista: TouchArea { clicked => { KepernyovedoAllapot.hatas-lista = false; } }
-    // a forráslista magassága a tartalomhoz igazodik, 64 és 176 képpont között
-    property <length> lista-magassag: clamp(KepernyovedoAllapot.forrasok.length * 22px + 8px, 64px, 176px);
-    if KepernyovedoAllapot.nyitva: Rectangle { x: floor((root.width - self.width) / 2 / 1px) * 1px;
-        y: floor((root.height - self.height) / 2 / 1px) * 1px; width: 500px; height: 279px + root.lista-magassag;
-        background: #eaeaea; border-width: 1px; border-color: #cdcdcd; border-radius: 2px;
-        TouchArea { }
-        Text { x: 10px; y: 8px; text: "Képernyővédő konfigurálása…";
-            font-size: 12px; font-weight: 700; color: #1c1b19;
+
+// Fusion-gomb: 80x25, a kattintás és a billentyű ugyanazt teszi
+component FusionGomb inherits Rectangle {
+    in property <string> felirat;
+    in property <bool> engedelyezett: true;
+    in property <bool> fokusz;
+    callback kattintva();
+    width: 80px;
+    height: 25px;
+    border-width: 1px;
+    border-radius: 2px;
+    border-color: !root.engedelyezett ? #c4c4c4 : root.fokusz ? #26709e : #ababab;
+    background: terulet.pressed && root.engedelyezett
+        ? @linear-gradient(180deg, #d6d6d6 0%, #dadada 100%)
+        : @linear-gradient(180deg, #fefefe 0%, #eeeeee 100%);
+    Text {
+        x: 4px;
+        y: 4px;
+        width: parent.width - 8px;
+        horizontal-alignment: center;
+        text: root.felirat;
+        font-size: 12px;
+        color: root.engedelyezett ? #000000 : #bebebe;
+    }
+    terulet := TouchArea { clicked => { if (root.engedelyezett) { root.kattintva(); } } }
+}
+
+export component KepernyovedoParbeszed inherits Rectangle {
+    background: #00000012;
+    TouchArea { scroll-event(esemeny) => { accept } }
+    if KepernyovedoAllapot.hatas-lista: TouchArea {
+        clicked => { KepernyovedoAllapot.hatas-lista = false; }
+    }
+
+    property <int> darab: KepernyovedoAllapot.forrasok.length;
+    property <bool> ures: root.darab == 0 && !KepernyovedoAllapot.betoltes;
+    // a forráslista a tartalomhoz igazodik, 64 és 176 képpont között
+    property <length> lista-mag: clamp(root.darab * 31px - 2px, 64px, 176px);
+    property <length> effekt-y: 72px + root.lista-mag + (root.ures ? 25px : 0px);
+    property <length> csuszka-y: root.effekt-y + 35px;
+    property <length> felirat-y: root.csuszka-y + 27px;
+    property <length> tetlen-y: root.felirat-y + 39px;
+    property <length> uzenet-mag: KepernyovedoAllapot.tetlen-uzenet-sorok > 0
+        ? KepernyovedoAllapot.tetlen-uzenet-sorok * 15px + 10px : 0px;
+    property <length> elonezet-y: root.tetlen-y + 39px + root.uzenet-mag;
+    property <length> lab-y: root.elonezet-y + 31px;
+    property <length> parbeszed-mag: root.lab-y + 37px;
+    // Qt Fusion: a 13 képpontos fogantyú a 331 képpontos vályúban 318 képpontot jár be
+    property <length> csuszka-ut: (KepernyovedoAllapot.masodperc - 1) * 318px / 29;
+    property <length> fogantyu-x: 91px + round(root.csuszka-ut / 1px) * 1px;
+    property <bool> csuszka-fokusz: KepernyovedoAllapot.fokusz-lathato
+        && KepernyovedoAllapot.fokusz-fajta == KepernyovedoFokusz.csuszka;
+    property <bool> hatas-fokusz: KepernyovedoAllapot.fokusz-lathato
+        && KepernyovedoAllapot.fokusz-fajta == KepernyovedoFokusz.hatas;
+
+    if KepernyovedoAllapot.nyitva: Rectangle {
+        x: floor((root.width - self.width) / 2 / 1px) * 1px;
+        y: floor((root.height - self.height) / 2 / 1px) * 1px;
+        width: 500px;
+        height: root.parbeszed-mag;
+        background: #efefef;
+        border-width: 1px;
+        border-color: #b8b8b8;
+        border-radius: 2px;
+        TouchArea { scroll-event(esemeny) => { accept } }
+        Rectangle { x: 1px; y: 0px; width: 498px; height: 1px; background: #d4d4d4; }
+        Text {
+            x: 6px;
+            y: 6px;
+            text: "Képernyővédő konfigurálása…";
+            font-size: 12px;
+            font-weight: 700;
+            color: #000000;
         }
-        Text { x: 10px; y: 36px; text: "Képek megjelenítése innen:"; font-size: 12px; color: #1c1b19;
-        }
-        Rectangle { x: 10px; y: 58px; width: 480px; height: root.lista-magassag;
-            background: #ffffff; border-width: 1px; border-color: #b8b8b8; clip: true;
-            if KepernyovedoAllapot.forrasok.length == 0 && !KepernyovedoAllapot.betoltes: Text { x: 6px; y: 6px;
-                text: "Nincs képet tartalmazó mappa vagy album."; font-size: 11px; color: #666666;
+        Text { x: 6px; y: 35px; text: "Képek megjelenítése innen:"; font-size: 12px; color: #1c1b19; }
+
+        // a forráslista: görgethető, a sáv csak rámutatáskor, húzáskor vagy görgetéskor látszik
+        keret := Rectangle {
+            x: 6px;
+            y: 62px;
+            width: 488px;
+            height: root.lista-mag;
+            clip: true;
+            property <bool> gorgetve;
+            Timer {
+                interval: 900ms;
+                running: keret.gorgetve;
+                triggered => { keret.gorgetve = false; }
             }
-            if KepernyovedoAllapot.forras-hiba && !KepernyovedoAllapot.betoltes: Text { x: 6px; y: parent.height - 16px;
-                text: "A mappák nem olvashatók az indexből."; font-size: 11px; color: #a33b2e;
-            }
-            lista-flick := Flickable { x: 4px; y: 4px; width: 460px; height: root.lista-magassag - 8px;
-                viewport-height: KepernyovedoAllapot.forrasok.length * 22px;
-                for forras[i] in KepernyovedoAllapot.forrasok: JeloloSor { x: 0px; y: i * 22px; width: 452px;
-                    felirat: forras.nev; ertek: forras.kivalasztva;
+            lista := Flickable {
+                width: 488px;
+                height: root.lista-mag;
+                viewport-height: max(0px, root.darab * 31px - 2px);
+                flicked => { keret.gorgetve = true; }
+                for forras[i] in KepernyovedoAllapot.forrasok: JeloloSor {
+                    x: 0px;
+                    y: i * 31px;
+                    width: 488px;
+                    felirat: forras.nev;
+                    ertek: forras.kivalasztva;
+                    fokusz: KepernyovedoAllapot.fokusz-lathato
+                        && KepernyovedoAllapot.fokusz-fajta == KepernyovedoFokusz.forras
+                        && KepernyovedoAllapot.fokusz-forras == i;
                     kattintva => {
+                        KepernyovedoAllapot.fokusz-fajta = KepernyovedoFokusz.forras;
+                        KepernyovedoAllapot.fokusz-forras = i;
+                        KepernyovedoAllapot.fokusz-lathato = false;
                         KepernyovedoAllapot.forras-valtas(forras.kulcs, !forras.kivalasztva);
                     }
                 }
             }
-            if lista-flick.viewport-height > lista-flick.height: Rectangle {
-                x: 466px; y: 4px; width: 10px; height: root.lista-magassag - 8px; background: #e2e2e2;
-                property <length> huvelyk: max(18px, self.height * lista-flick.height / lista-flick.viewport-height);
-                Rectangle { x: 0px; width: 10px; height: parent.huvelyk; border-radius: 5px; background: #b6b6b6;
-                    y: (parent.height - parent.huvelyk) * clamp(-lista-flick.viewport-y / max(1px, lista-flick.viewport-height - lista-flick.height), 0, 1);
+            if lista.viewport-height > lista.height: gordito := Rectangle {
+                x: 478px;
+                width: 10px;
+                height: root.lista-mag;
+                property <length> tartalom: lista.viewport-height;
+                property <length> huvelyk: max(18px, self.height * self.height / self.tartalom);
+                property <length> legfeljebb: max(1px, self.tartalom - self.height);
+                property <length> fogas;
+                property <length> indulas;
+                Rectangle {
+                    x: 2px;
+                    y: (gordito.height - gordito.huvelyk)
+                        * clamp(-lista.viewport-y / gordito.legfeljebb, 0, 1);
+                    width: 6px;
+                    height: gordito.huvelyk;
+                    border-radius: 3px;
+                    background: #b3b3b3;
+                    visible: sav.has-hover || sav.pressed || keret.gorgetve;
                 }
-                TouchArea { clicked => { lista-flick.viewport-y = self.mouse-y < parent.height / 2
-                    ? min(0px, lista-flick.viewport-y + lista-flick.height)
-                    : max(lista-flick.height - lista-flick.viewport-height, lista-flick.viewport-y - lista-flick.height); } }
-            }
-        }
-        Text { x: 10px; y: 72px + root.lista-magassag; text: "Vizuális effektus:"; font-size: 12px; color: #1c1b19;
-        }
-        Rectangle { x: 130px; y: 68px + root.lista-magassag; width: 360px; height: 25px;
-            background: #ffffff; border-width: 1px; border-color: #a7a7a7; border-radius: 2px;
-            Text { x: 6px; y: 5px; text: KepernyovedoAllapot.hatasok[KepernyovedoAllapot.hatas-index];
-                font-size: 12px; color: #1c1b19;
-            }
-            Text { x: parent.width - 18px; y: 5px; text: "▾"; font-size: 12px; color: #1c1b19;
-            }
-            TouchArea { clicked => { KepernyovedoAllapot.hatas-lista = !KepernyovedoAllapot.hatas-lista; } }
-        }
-        Text { x: 10px; y: 108px + root.lista-magassag; text: "Képek váltása:"; font-size: 12px; color: #1c1b19;
-        }
-        Rectangle { x: 130px; y: 112px + root.lista-magassag; width: 280px; height: 4px; background: #c8c8c8;
-            Rectangle { x: (KepernyovedoAllapot.masodperc - 1) * 276px / 29 - 6px;
-                y: -6px; width: 12px; height: 16px;
-                background: #f7f7f7; border-width: 1px; border-color: #a7a7a7; border-radius: 2px;
-            }
-            TouchArea { y: -10px; height: 24px;
-                clicked => {
-                    KepernyovedoAllapot.masodperc-valtas(
-                        clamp(1 + round(self.mouse-x / 280px * 29), 1, 30));
-                }
-                pointer-event(esemeny) => {
-                    if (esemeny.kind == PointerEventKind.move && self.pressed) {
-                        KepernyovedoAllapot.masodperc-valtas(
-                            clamp(1 + round(self.mouse-x / 280px * 29), 1, 30));
+                sav := TouchArea {
+                    pointer-event(esemeny) => {
+                        if (esemeny.kind == PointerEventKind.down) {
+                            gordito.fogas = self.mouse-y;
+                            gordito.indulas = lista.viewport-y;
+                        } else if (esemeny.kind == PointerEventKind.move && self.pressed) {
+                            // a tartalom a hüvelyk elmozdulásának arányában mozog (mért PicasaPy)
+                            lista.viewport-y = clamp(
+                                gordito.indulas
+                                    - (self.mouse-y - gordito.fogas)
+                                        * (gordito.tartalom / gordito.height),
+                                -gordito.legfeljebb, 0px);
+                        }
+                    }
+                    scroll-event(esemeny) => {
+                        lista.viewport-y = clamp(lista.viewport-y + esemeny.delta-y,
+                            -gordito.legfeljebb, 0px);
+                        accept
                     }
                 }
             }
         }
-        Text { x: 420px; y: 108px + root.lista-magassag; text: KepernyovedoAllapot.masodperc + " másodperc";
-            font-size: 11px; color: #666666;
+        if root.ures: Text {
+            x: 6px;
+            y: 72px + root.lista-mag;
+            text: "Nincs képet tartalmazó mappa vagy album.";
+            font-size: 11px;
+            color: #7a776f;
         }
-        JeloloSor { x: 10px; y: 136px + root.lista-magassag; width: 300px; felirat: "Feliratok megjelenítése";
+        if KepernyovedoAllapot.forras-hiba && !KepernyovedoAllapot.betoltes: Text {
+            x: 190px;
+            y: 35px;
+            width: 304px;
+            horizontal-alignment: right;
+            overflow: elide;
+            text: "A mappák nem olvashatók az indexből.";
+            font-size: 11px;
+            color: #a33b2e;
+        }
+
+        Text { x: 6px; y: root.effekt-y + 4px; text: "Vizuális effektus:"; font-size: 12px; color: #1c1b19; }
+        Rectangle {
+            x: 104px;
+            y: root.effekt-y;
+            width: 390px;
+            height: 25px;
+            border-width: 1px;
+            border-radius: 2px;
+            border-color: root.hatas-fokusz ? #26709e : #ababab;
+            background: root.hatas-fokusz
+                ? @linear-gradient(180deg, #fafbfc 0%, #dce4e9 100%)
+                : @linear-gradient(180deg, #fefefe 0%, #eeeeee 100%);
+            Text {
+                x: 5px;
+                y: 4px;
+                text: KepernyovedoAllapot.hatasok[KepernyovedoAllapot.hatas-index];
+                font-size: 12px;
+                color: #000000;
+            }
+            // a lenyíló nyila: 6, 4 és 2 képpont széles sor
+            Rectangle { x: 373px; y: 11px; width: 6px; height: 1px; background: #353535; }
+            Rectangle { x: 374px; y: 12px; width: 4px; height: 1px; background: #353535; }
+            Rectangle { x: 375px; y: 13px; width: 2px; height: 1px; background: #353535; }
+            TouchArea {
+                clicked => {
+                    KepernyovedoAllapot.fokusz-fajta = KepernyovedoFokusz.hatas;
+                    KepernyovedoAllapot.fokusz-lathato = false;
+                    KepernyovedoAllapot.hatas-kiemelt = KepernyovedoAllapot.hatas-index;
+                    KepernyovedoAllapot.hatas-lista = !KepernyovedoAllapot.hatas-lista;
+                }
+            }
+        }
+
+        Text { x: 6px; y: root.csuszka-y; text: "Képek váltása:"; font-size: 12px; color: #1c1b19; }
+        Rectangle {
+            x: 91px;
+            y: root.csuszka-y + 6px;
+            width: 331px;
+            height: 5px;
+            border-width: 1px;
+            border-radius: 2px;
+            border-color: #ababab;
+            background: @linear-gradient(180deg, #cdcdcd 0%, #dddddd 100%);
+        }
+        Rectangle {
+            x: 91px;
+            y: root.csuszka-y + 6px;
+            width: root.fogantyu-x - 91px + 2px;
+            height: 5px;
+            border-width: 1px;
+            border-radius: 2px;
+            border-color: #236690;
+            background: @linear-gradient(180deg, #3497d6 0%, #38a2e6 100%);
+        }
+        Rectangle {
+            x: root.fogantyu-x;
+            y: root.csuszka-y + 2px;
+            width: 13px;
+            height: 13px;
+            border-width: 1px;
+            border-radius: 2px;
+            border-color: root.csuszka-fokusz ? #26709e : #ababab;
+            background: root.csuszka-fokusz
+                ? @linear-gradient(180deg, #fafbfb 0%, #e0e7ec 100%)
+                : @linear-gradient(180deg, #fcfcfc 0%, #efefef 100%);
+        }
+        TouchArea {
+            x: 91px;
+            y: root.csuszka-y - 4px;
+            width: 331px;
+            height: 24px;
+            pointer-event(esemeny) => {
+                if (esemeny.kind == PointerEventKind.down
+                        || (esemeny.kind == PointerEventKind.move && self.pressed)) {
+                    KepernyovedoAllapot.fokusz-fajta = KepernyovedoFokusz.csuszka;
+                    KepernyovedoAllapot.fokusz-lathato = false;
+                    KepernyovedoAllapot.masodperc-valtas(
+                        clamp(1 + round((self.mouse-x - 6.5px) / 318px * 29), 1, 30));
+                }
+            }
+        }
+        Text {
+            x: 427px;
+            y: root.csuszka-y + 1px;
+            text: KepernyovedoAllapot.masodperc + " másodperc";
+            font-size: 11px;
+            color: #7a776f;
+        }
+
+        JeloloSor {
+            x: 6px;
+            y: root.felirat-y;
+            width: 162px;
+            felirat: "Feliratok megjelenítése";
             ertek: KepernyovedoAllapot.felirat;
+            fokusz: KepernyovedoAllapot.fokusz-lathato
+                && KepernyovedoAllapot.fokusz-fajta == KepernyovedoFokusz.felirat;
             kattintva => {
+                KepernyovedoAllapot.fokusz-fajta = KepernyovedoFokusz.felirat;
+                KepernyovedoAllapot.fokusz-lathato = false;
                 KepernyovedoAllapot.felirat-valtas(!KepernyovedoAllapot.felirat);
             }
         }
-        JeloloSor { x: 10px; y: 166px + root.lista-magassag; width: 250px;
-            felirat: "Indítás, ha a gép ennyi ideig tétlen:"; ertek: false; engedelyezett: false;
+
+        // a tétlen indítás támogatás nélkül: szürke jelölő, pörgető és „perc” (PicasaPy)
+        JeloloSor {
+            x: 6px;
+            y: root.tetlen-y;
+            width: 226px;
+            felirat: "Indítás, ha a gép ennyi ideig tétlen:";
+            ertek: false;
+            engedelyezett: false;
         }
-        Text { x: 10px; y: 192px + root.lista-magassag; width: 480px;
-            text: "A tétlen indítás ezen a rendszeren még nem érhető el.";
-            font-size: 11px; color: #666666;
-        }
-        // a tétlen indítás a következő szelet: a gombok addig szürkék
-        Gomb { x: 262px; y: 166px + root.lista-magassag; felirat: "-"; szelesseg: 28px; engedelyezett: false;
-        }
-        Rectangle { x: 292px; y: 166px + root.lista-magassag; width: 52px; height: 25px;
-            background: #ffffff; border-width: 1px; border-color: #a7a7a7;
-            Text { width: parent.width; height: parent.height;
-                horizontal-alignment: center; vertical-alignment: center; text: "" + KepernyovedoAllapot.tetlen-perc;
-                font-size: 12px; color: #1c1b19;
+        Rectangle {
+            x: 237px;
+            y: root.tetlen-y + 2px;
+            width: 120px;
+            height: 25px;
+            border-width: 1px;
+            border-radius: 2px;
+            border-color: #ababab;
+            background: #efefef;
+            Rectangle { x: 1px; y: 1px; width: 101px; height: 1px; background: #dedede; }
+            Text {
+                x: 1px;
+                y: 4px;
+                width: 101px;
+                horizontal-alignment: center;
+                text: KepernyovedoAllapot.tetlen-perc;
+                font-size: 12px;
+                color: #bebebe;
+            }
+            Rectangle {
+                x: 102px;
+                y: 0px;
+                width: 18px;
+                height: 25px;
+                border-width: 1px;
+                border-color: #ababab;
+                background: #f9f9f9;
+                Rectangle { x: 7px; y: 6px; width: 4px; height: 2px; background: #e4e4e4; }
+                Rectangle { x: 6px; y: 8px; width: 6px; height: 2px; background: #e4e4e4; }
+                Rectangle { x: 6px; y: 15px; width: 6px; height: 2px; background: #e4e4e4; }
+                Rectangle { x: 7px; y: 17px; width: 4px; height: 2px; background: #e4e4e4; }
             }
         }
-        Gomb { x: 346px; y: 166px + root.lista-magassag; felirat: "+"; szelesseg: 28px; engedelyezett: false;
+        Text { x: 362px; y: root.tetlen-y + 6px; text: "perc"; font-size: 12px; color: #7a776f; }
+        if KepernyovedoAllapot.tetlen-uzenet != "": Text {
+            x: 6px;
+            y: root.tetlen-y + 39px;
+            width: 488px;
+            wrap: word-wrap;
+            text: KepernyovedoAllapot.tetlen-uzenet;
+            font-size: 11px;
+            color: #7a776f;
         }
-        Text { x: 380px; y: 170px + root.lista-magassag; text: "perc"; font-size: 12px; color: #1c1b19;
+
+        FusionGomb {
+            x: 414px;
+            y: root.elonezet-y;
+            felirat: "Előnézet";
+            engedelyezett: KepernyovedoAllapot.elonezet-lehet;
+            fokusz: KepernyovedoAllapot.fokusz-lathato
+                && KepernyovedoAllapot.fokusz-fajta == KepernyovedoFokusz.elonezet;
+            kattintva => { KepernyovedoAllapot.elonezet(); }
         }
-        // az előnézet a következő szelet: a gomb addig szürke
-        Gomb { x: 410px; y: 214px + root.lista-magassag; felirat: "Előnézet"; engedelyezett: false;
-        }
-        Gomb { x: 322px; y: 244px + root.lista-magassag; felirat: "OK";
+        FusionGomb {
+            x: 328px;
+            y: root.lab-y + 6px;
+            felirat: "OK";
+            fokusz: KepernyovedoAllapot.fokusz-lathato
+                && KepernyovedoAllapot.fokusz-fajta == KepernyovedoFokusz.ok;
             kattintva => { KepernyovedoAllapot.bezar(); }
         }
-        Gomb { x: 410px; y: 244px + root.lista-magassag; felirat: "Mégse";
+        FusionGomb {
+            x: 414px;
+            y: root.lab-y + 6px;
+            felirat: "Mégse";
+            fokusz: KepernyovedoAllapot.fokusz-lathato
+                && KepernyovedoAllapot.fokusz-fajta == KepernyovedoFokusz.megse;
             kattintva => { KepernyovedoAllapot.bezar(); }
         }
+
         // nyitott hatás lista esetén a kívülre kattintás csak a listát zárja
-        if KepernyovedoAllapot.hatas-lista: TouchArea { x: 0px; y: 0px; width: 500px;
-            height: 279px + root.lista-magassag;
+        if KepernyovedoAllapot.hatas-lista: TouchArea {
+            x: 0px;
+            y: 0px;
+            width: 500px;
+            height: root.parbeszed-mag;
             clicked => { KepernyovedoAllapot.hatas-lista = false; }
         }
-        if KepernyovedoAllapot.hatas-lista: Rectangle { x: 130px; y: 93px + root.lista-magassag; width: 360px; height: 110px;
-            background: #ffffff; border-width: 1px; border-color: #a7a7a7;
+        if KepernyovedoAllapot.hatas-lista: Rectangle {
+            x: 104px;
+            y: root.effekt-y;
+            width: 390px;
+            height: 147px;
+            background: #efefef;
+            border-width: 1px;
+            border-color: #ababab;
             for hatas[i] in KepernyovedoAllapot.hatasok: Rectangle {
-                x: 0px; y: i * 22px; width: 360px; height: 22px;
-                background: i == KepernyovedoAllapot.hatas-index ? #83a7bd : #ffffff;
-                Text { x: 6px; y: 3px; text: hatas; font-size: 12px; color: #1c1b19;
+                x: 1px;
+                y: 1px + i * 29px;
+                width: 388px;
+                height: 29px;
+                background: i == KepernyovedoAllapot.hatas-kiemelt ? #308cc6 : transparent;
+                Text {
+                    x: 6px;
+                    y: 6px;
+                    text: hatas;
+                    font-size: 12px;
+                    font-weight: i == KepernyovedoAllapot.hatas-index ? 700 : 400;
+                    color: i == KepernyovedoAllapot.hatas-kiemelt ? #ffffff : #000000;
                 }
                 TouchArea {
+                    changed has-hover => {
+                        if (self.has-hover) { KepernyovedoAllapot.hatas-kiemelt = i; }
+                    }
                     clicked => {
                         KepernyovedoAllapot.hatas-lista = false;
                         KepernyovedoAllapot.hatas-valtas(i);

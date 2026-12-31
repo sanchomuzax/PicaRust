@@ -33,6 +33,12 @@ use crate::{AppWindow, DiavetitesAllapot};
 
 const NEM_DISSOLVE_ATMENET_MS: f64 = 500.0;
 const NORMAL_DISSOLVE_MS: f64 = 1000.0;
+/// A fátyollal átvezetett átmenet: fél átmenet fel, fél tartás, fél le.
+const FATYOL_MS: f64 = 750.0;
+
+fn atvezetes_fatyollal(kulcs: &str) -> bool {
+    matches!(kulcs, "dissolveblack" | "dissolvewhite")
+}
 
 #[derive(Debug, Clone)]
 pub(super) struct AtmenetAllapot {
@@ -54,6 +60,7 @@ impl AtmenetAllapot {
         cimkartya: bool,
     ) -> Option<Self> {
         let f = app.global::<DiavetitesAllapot>();
+        f.set_fatyol_opacitas(0.0);
         if kulcs == "cut" {
             f.set_atmenet_fut(false);
             f.set_elozo_opacitas(0.0);
@@ -73,6 +80,8 @@ impl AtmenetAllapot {
             }
         } else if kulcs == "kenburns" {
             (mp * 1000.0).max(1.0)
+        } else if atvezetes_fatyollal(kulcs) {
+            FATYOL_MS
         } else {
             NEM_DISSOLVE_ATMENET_MS
         };
@@ -90,6 +99,7 @@ impl AtmenetAllapot {
             "rect" => 0.72,
             _ => 1.0,
         });
+        f.set_fatyol_feher(kulcs == "dissolvewhite");
         f.set_cimkartya_feluszas(cimkartya);
         f.set_atmenet_fut(true);
 
@@ -145,6 +155,15 @@ impl AtmenetAllapot {
                 f.set_elozo_opacitas(eltunas);
                 f.set_kep_opacitas(1.0);
             }
+            "dissolveblack" | "dissolvewhite" => {
+                // PicasaPy: a kimenő kép elhalványul, a fátyol felúszik, megáll, lefut
+                let elozo = (1.0 - eltelt_ms / NEM_DISSOLVE_ATMENET_MS).clamp(0.0, 1.0);
+                let fel = eltelt_ms / (NEM_DISSOLVE_ATMENET_MS / 2.0);
+                let le = (self.hossz_ms - eltelt_ms) / (NEM_DISSOLVE_ATMENET_MS / 2.0);
+                f.set_elozo_opacitas(elozo as f32);
+                f.set_kep_opacitas(1.0);
+                f.set_fatyol_opacitas(fel.min(le).clamp(0.0, 1.0) as f32);
+            }
             _ => {}
         }
         if p >= 1.0 {
@@ -154,6 +173,7 @@ impl AtmenetAllapot {
             }
             f.set_atmenet_fut(false);
             f.set_elozo_opacitas(0.0);
+            f.set_fatyol_opacitas(0.0);
             f.set_elozo_kep(Image::default());
             f.set_elozo_eltolas_x(0.0);
             f.set_kep_eltolas_x(0.0);

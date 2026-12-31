@@ -1,0 +1,30 @@
+// A képernyővédő vetítés egérbemenete (#996): mozgás, kattintás és görgetés zár. Az élesítés
+// 250 ms-mal az indulás után jön, mint a PicasaPy `SlideshowView.qml`-ben.
+
+export component KepernyovedoBemenet inherits Rectangle {
+    callback bemenet();
+    callback elesit();
+
+    property <bool> elesitve;
+
+    Timer {
+        interval: 250ms;
+        running: !root.elesitve;
+        triggered => {
+            root.elesitve = true;
+            root.elesit();
+        }
+    }
+
+    TouchArea {
+        pointer-event(esemeny) => {
+            if (esemeny.kind == PointerEventKind.move || esemeny.kind == PointerEventKind.down) {
+                root.bemenet();
+            }
+        }
+        scroll-event(esemeny) => {
+            root.bemenet();
+            accept
+        }
+    }
+}

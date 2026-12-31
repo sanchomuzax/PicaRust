@@ -13,8 +13,7 @@ use std::sync::mpsc::Sender;
 use slint::{ComponentHandle, Image, ModelRc, SharedString, VecModel};
 
 use crate::diavetites::{
-    cimkartya_szurkitve, forgatott_pixelek, DiaElem, DiavetitesModell, KapcsolasEredmeny,
-    LepesEredmeny, ATMENETEK,
+    forgatott_pixelek, DiaElem, DiavetitesModell, KapcsolasEredmeny, LepesEredmeny, ATMENETEK,
 };
 use crate::diavetites_atmenet::{ora, AtmenetAllapot};
 use crate::diavetites_ikonok;
@@ -33,6 +32,8 @@ const EGER_RESET_MP: f64 = 0.5;
 mod iras;
 #[path = "diavetites_kepek.rs"]
 mod kepek;
+#[path = "diavetites_kepernyovedo.rs"]
+mod kepernyovedo;
 
 pub(crate) use iras::IrasEredmeny;
 
@@ -300,6 +301,7 @@ impl DiavetitesKezelo {
         felulet.set_kep(Image::default());
         felulet.set_elozo_kep(Image::default());
         felulet.set_nagyitas_ertek(0.0);
+        kepernyovedo::kilepes(&felulet);
 
         if !idorendbol {
             if let Some(id) = grid_id {
@@ -468,25 +470,6 @@ impl DiavetitesKezelo {
             self.felulet_szinkronizal(&app, false);
             self.atmenetet_indit(&app, elozo_kep, false);
         }
-    }
-
-    fn cimkartya_kep(&self, elozo_kep: &Image) -> Image {
-        if let Some(pix) = self.modell.aktualis_dia().and_then(|d| {
-            self.kepek
-                .get(&d.ut)
-                .map(|p| forgatott_pixelek(p, d.forgatas))
-        }) {
-            return kep_slintbe(&cimkartya_szurkitve(&pix));
-        }
-        if let Some(rgb) = elozo_kep.to_rgb8() {
-            let pix = Pixelek {
-                szel: rgb.width(),
-                mag: rgb.height(),
-                rgb: rgb.as_bytes().to_vec(),
-            };
-            return kep_slintbe(&cimkartya_szurkitve(&pix));
-        }
-        elozo_kep.clone()
     }
 
     fn lejatszas_kapcsol(&mut self) {
@@ -780,9 +763,14 @@ pub(crate) fn bekot(
     let k = Rc::clone(&kezelo);
     felulet.on_atmenet_utem(move || k.borrow_mut().atmenet_utem());
 
+    kepernyovedo::bekot(&felulet, &kezelo);
+
     let k = Rc::clone(&kezelo);
     let gyenge = app.as_weak();
     felulet.on_billentyu(move |szoveg, ctrl, shift, alt| {
+        if kepernyovedo::bemenet(&k) {
+            return;
+        }
         // a két tükröző billentyű vetítés alatt is él, mint a PicasaPy-ban: a menüsor oldja fel
         let tukrozo = matches!(szoveg.to_ascii_lowercase().as_str(), "h" | "v");
         if ctrl && shift && !alt && tukrozo {
