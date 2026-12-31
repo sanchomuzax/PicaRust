@@ -40,10 +40,31 @@ pub(crate) fn normalizal_utvonal(utvonal: &str, windows_e: bool) -> String {
     if szoveg.is_empty() {
         return String::new();
     }
+    // A választó `file:` alakban is adhatja ugyanazt a mappát, mint sima úttal:
+    // a két alaknak egy gyökérre kell esnie, nem két külön sorra.
+    let helyi = fajl_alak_helyi_utja(szoveg, windows_e);
+    let szoveg = helyi.as_deref().unwrap_or(szoveg);
+    if szoveg.is_empty() {
+        return String::new();
+    }
     if windows_e {
         return windows_alak(szoveg);
     }
     posix_feloldas(Path::new(szoveg))
+}
+
+/// A `file:` alak helyi útja a `QUrl.toLocalFile()` mért megfelelőjével.
+fn fajl_alak_helyi_utja(szoveg: &str, windows_e: bool) -> Option<String> {
+    let ut = crate::fajlmuveletek::url_helyi_utja(szoveg.strip_prefix("file:")?);
+    let bajtok = ut.as_bytes();
+    // Windowson a meghajtó előtti per nem része az útnak.
+    let meghajtos = windows_e
+        && bajtok.first() == Some(&b'/')
+        && bajtok.get(1).is_some_and(u8::is_ascii_alphabetic)
+        && bajtok.get(2) == Some(&b':');
+    let ut = if meghajtos { &ut[1..] } else { ut.as_str() };
+    // a feloldás utáni szélső szóközt a PicasaPy is levágja
+    Some(ut.trim().to_owned())
 }
 
 fn posix_feloldas(utvonal: &Path) -> String {
@@ -155,6 +176,41 @@ mod tesztek {
         assert_eq!(normalizal_utvonal("/a/b/../c/./d/", false), "/a/c/d");
         assert_eq!(normalizal_utvonal("/../a", false), "/a");
         assert_eq!(normalizal_utvonal("  ", false), "");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_fajl_alak_ugyanarra_a_mappara_esik_mint_a_sima_ut() {
+        assert_eq!(normalizal_utvonal("file:///a/b/", false), "/a/b");
+        assert_eq!(normalizal_utvonal("file:///a%20", false), "/a");
+        assert_eq!(
+            normalizal_utvonal("file:///a/kepek%20es%20egyeb", false),
+            "/a/kepek es egyeb"
+        );
+        assert_eq!(normalizal_utvonal("/a/b/", false), "/a/b");
+        assert_eq!(normalizal_utvonal("file:///C:/x", false), "/C:/x");
+        assert_eq!(normalizal_utvonal("file:///a%23b", false), "/a#b");
+        assert_eq!(normalizal_utvonal("file:///a#b", false), "/a");
+    }
+
+    #[test]
+    fn az_ures_fajl_alak_ures_ut_marad() {
+        for windows_e in [false, true] {
+            assert_eq!(normalizal_utvonal("file:", windows_e), "");
+            assert_eq!(normalizal_utvonal("file://", windows_e), "");
+        }
+    }
+
+    #[test]
+    fn a_windows_fajl_alak_a_meghajtot_megtartja() {
+        assert_eq!(
+            normalizal_utvonal("file:///C:/Fotok/../Kepek/", true),
+            "C:\\Kepek"
+        );
+        assert_eq!(
+            normalizal_utvonal("file://gep/megosztas/a%20b", true),
+            r"\\gep\megosztas\a b"
+        );
     }
 
     #[test]

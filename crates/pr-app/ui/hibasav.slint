@@ -234,7 +234,9 @@ component HibaPanel inherits Rectangle {
     y: MenuAllapot.magassag + 35px + 8px;
     x: max(0px, (root.ablak-szelesseg - self.width) / 2);
     width: sor.preferred-width + 16px;
-    height: sor.preferred-height + 12px;
+    // a 29 képpontos gomb, több sornál a Qt 17 képpontos sorai (a Slint sora 16,34)
+    property <bool> tobbsoros: sor.preferred-height > 30px;
+    height: 12px + (root.tobbsoros ? round(sor.preferred-height / 16.34px) * 17px : 29px);
     background: HibasavAllapot.szoveg == HibasavAllapot.ertesites-szoveg ? #b7791f : #c0392b;
     border-radius: 4px;
 
@@ -253,21 +255,29 @@ component HibaPanel inherits Rectangle {
             color: transparent;
             font-size: 12px;
         }
-        FejlecGomb {
+        // a gomb helye; maga a gomb lentebb, függőlegesen középen
+        Rectangle {
             width: 65px;
             height: 29px;
-            felirat: "Bezárás";
-            felirat-eltolas: 1px;
-            interaktiv: true;
-            lenyomva => {
-                HibasavAllapot.szoveg = "";
-            }
+        }
+    }
+
+    FejlecGomb {
+        x: root.width - 8px - self.width;
+        y: round((root.height - self.height) / 2px) * 1px;
+        width: 65px;
+        height: 29px;
+        felirat: "Bezárás";
+        felirat-eltolas: 1px;
+        interaktiv: true;
+        lenyomva => {
+            HibasavAllapot.szoveg = "";
         }
     }
 
     // a Slint a sorközepre igazított szöveget 1 px-lel feljebb rajzolja, mint a Qt (#930)
     Text {
-        x: sor.x + meret.x;
+        x: sor.x + meret.x + (root.tobbsoros ? 1px : 0px);
         y: sor.y + meret.y + 1px;
         width: meret.width;
         height: meret.height;

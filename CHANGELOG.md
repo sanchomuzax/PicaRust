@@ -6,6 +6,16 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.159.0] - 2026-12-31
+
+- A mappa áthelyezése és a visszavonás a nagy bélyegképeket is átviszi, illetve törli, így nem marad elavult kép a gyorstárban. (#1027)
+- A program ikonja Linuxon az első indításkor is látszik, a gyorstár hibája után a következő indítás újra megpróbálja a frissítést (#1147).
+
+## [0.158.0] - 2026-12-30
+
+- Saját gyűjtemények: átnevezés után a gyűjtemény nyitva marad, bezáráskor a program csak akkor kérdez, ha minden látható kép eltűnne, és a képtáron kívülre exportált mappák menüje a valódi gyűjteményüket pipálja. (#904)
+- A dátum beállítása után a képek eredeti fájlidői a mappa újraolvasása és hiba után is megmaradnak; ezt új próbák védik. (#1018)
+
 ## [0.157.0] - 2026-12-30
 
 - A Print Screen a képernyő képét a Képernyőfelvételek mappába menti, amely a Projektek között azonnal megjelenik; Ctrl mellett az elöl lévő, Alt mellett az egérmutató alatti ablakot. A beállításokban kikapcsolható. (#1017)

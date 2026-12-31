@@ -270,7 +270,8 @@ impl Kezelo {
         else {
             return;
         };
-        let teteje = elrendezes::sor_teteje(&a.sorok, sor, a.sor_magassag());
+        let teteje =
+            elrendezes::sor_teteje_fejleccel(&a.sorok, sor, a.sor_magassag(), a.fejlec_magassag());
         let alja = teteje + a.sor_magassag();
         let felso = -app.get_gorgetes();
         let magassag = app.get_racs_magassag();

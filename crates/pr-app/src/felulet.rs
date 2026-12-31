@@ -189,7 +189,7 @@ impl Kezelo {
         crate::idorend_felulet::bekot(app, &allapot, &oldalsav_kezelo);
         let diavetites =
             crate::diavetites_felulet::bekot(app, &allapot, Some(&oldalsav_kezelo), &eredmeny_ki);
-        let kereses = KeresesKezelo::uj(app, Rc::clone(&allapot), Rc::clone(&modell));
+        let kereses = KeresesKezelo::uj_oldalsavval(app, &allapot, &modell, &oldalsav_kezelo);
         let leiras_iro = munkasok::LeirasIro::indit(eredmeny_ki.clone());
         let iro = oldalsav_kezelo.borrow().iro.clone();
         albumtagsag_felulet::bekot(app, Rc::clone(&allapot), felulet_ki.clone(), iro);
@@ -353,9 +353,9 @@ impl Kezelo {
     }
 
     pub(crate) fn utem(&mut self, app: &AppWindow) {
+        crate::helyimenu_felulet::utem(app);
         self.elso_inditas_utem(app);
-        // a kattintás sorszáma a látott listára szól: előbb hajtódik végre, mint hogy a háttér
-        // eredménye átrendezné a mappákat és a képeket (#1105)
+        // a kattintás a látott listára szól: a háttér átrendezése előtt hajtódik végre (#1105)
         self.feluleti_esemenyek(app);
         self.eredmenyek(app);
         self.importalas.utem(app);

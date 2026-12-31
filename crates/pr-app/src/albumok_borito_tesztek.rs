@@ -142,3 +142,229 @@ fn album_nezetben_az_erkezo_belyegkep_csak_a_mappa_elso_kepebol_lesz_borito() ->
     assert!(van_borito(&p, "ma"), "a mappa első képéből nem lett borító");
     Ok(())
 }
+
+#[test]
+fn a_serult_elso_kep_utan_a_masodik_lesz_a_mappaborito_1115() -> Result<(), String> {
+    let mut p = ket_mappa_albummal("borito-visszaeses-1115")?;
+    let ma = lista_sorrendu_datummal(vec![mappa("ma", 3)]).remove(0);
+
+    kuld(
+        &mut p,
+        Eredmeny::Belyegkep {
+            id: 0,
+            foto: ma.fotok[0].clone(),
+            kep: None,
+            szerkesztett: false,
+        },
+    )?;
+    assert!(
+        kert_boritok(&p).contains(&"ma/p001.png".to_owned()),
+        "sérült első kép után a második jelöltet kérje a program"
+    );
+
+    kuld(&mut p, belyegkep(&ma.fotok[1]))?;
+    assert!(van_borito(&p, "ma"), "a második képből nem lett borító");
+    Ok(())
+}
+
+const BORITO_PIROS: [u8; 3] = [220, 20, 20];
+const BORITO_KEK: [u8; 3] = [20, 20, 220];
+const BORITO_ZOLD: [u8; 3] = [20, 220, 20];
+
+/// 8x6-os (4:3) bélyegkép: a bal fele az egyik, a jobb fele a másik szín.
+fn ket_szinu(foto: &Foto, bal: [u8; 3], jobb: [u8; 3]) -> Eredmeny {
+    let rgb = (0..6)
+        .flat_map(|_| (0..8).flat_map(move |x| if x < 4 { bal } else { jobb }))
+        .collect();
+    Eredmeny::Belyegkep {
+        id: 0,
+        foto: foto.clone(),
+        kep: Some(Pixelek {
+            szel: 8,
+            mag: 6,
+            rgb,
+        }),
+        szerkesztett: false,
+    }
+}
+
+/// A mappasor 22 képpontos sávjában a megadott színű képpontok a sor bal felső sarkától.
+fn borito_pontok(p: &Proba, nev: &str, szin: [u8; 3]) -> Result<Vec<(usize, usize)>, String> {
+    let (_, kozep) = p.mappa_pont(nev)?;
+    let felso = kozep as usize - 11;
+    let puffer = crate::felulet::mappalista_felulet_tesztek::rajz(&p.ablak);
+    Ok((0..22)
+        .flat_map(|y| (0..200).map(move |x| (x, y)))
+        .filter(|&(x, y)| {
+            let kp = puffer[(felso + y) * 1000 + x];
+            [kp.r, kp.g, kp.b]
+                .iter()
+                .zip(szin)
+                .all(|(&c, vart)| c.abs_diff(vart) <= 40)
+        })
+        .collect())
+}
+
+/// A pontok befoglaló téglalapja: (bal, felső, szélesség, magasság).
+fn befoglalo(pontok: &[(usize, usize)]) -> Option<(usize, usize, usize, usize)> {
+    let bal = pontok.iter().map(|p| p.0).min()?;
+    let jobb = pontok.iter().map(|p| p.0).max()?;
+    let felso = pontok.iter().map(|p| p.1).min()?;
+    let also = pontok.iter().map(|p| p.1).max()?;
+    Some((bal, felso, jobb - bal + 1, also - felso + 1))
+}
+
+#[test]
+fn a_mappaborito_negykepes_es_egykepes_ikonja_azonos_uresen_nincs_1115() -> Result<(), String> {
+    let raw = vec![mappa("egy", 1), mappa("negy", 4), mappa("ures", 0)];
+    let mappak = lista_sorrendu_datummal(raw.clone());
+    let mut p = kitalalt_proba("borito-egy-es-ures-1115", 680, raw, egy_album(vec![]))?;
+    betoltes_vegeig(&mut p, |_| {})?;
+    fanezetre(&mut p);
+
+    let kertek = kert_boritok(&p);
+    assert_eq!(kertek, ["egy/p000.png", "negy/p000.png"]);
+
+    // Kép nélkül átlátszó helyőrző marad (nincs borító); egy és négy képes mappa azonos módon kap borítót.
+    kuld(
+        &mut p,
+        ket_szinu(&mappak[0].fotok[0], BORITO_PIROS, BORITO_KEK),
+    )?;
+    kuld(
+        &mut p,
+        ket_szinu(&mappak[1].fotok[0], BORITO_PIROS, BORITO_KEK),
+    )?;
+    // a többi kép bélyegképe nem kerülhet az ikonra: a PicasaPy egyetlen képet mutat
+    for foto in &mappak[1].fotok[1..] {
+        kuld(&mut p, ket_szinu(foto, BORITO_ZOLD, BORITO_ZOLD))?;
+    }
+    assert!(van_borito(&p, "egy"));
+    assert!(van_borito(&p, "negy"));
+    assert!(!van_borito(&p, "ures"));
+
+    // A kirajzolt ikon: azonos hely, méret és képpontok, a 4:3-as kép aránytartón 20x15.
+    for szin in [BORITO_PIROS, BORITO_KEK] {
+        let egy = borito_pontok(&p, "egy", szin)?;
+        assert!(!egy.is_empty(), "a borító nem rajzolódott ki: {szin:?}");
+        assert_eq!(
+            egy,
+            borito_pontok(&p, "negy", szin)?,
+            "eltérő ikon: {szin:?}"
+        );
+    }
+    let mut kepe = borito_pontok(&p, "negy", BORITO_PIROS)?;
+    let piros = befoglalo(&kepe).ok_or("nincs piros képpont")?;
+    let kek = borito_pontok(&p, "negy", BORITO_KEK)?;
+    let kek_doboz = befoglalo(&kek).ok_or("nincs kék képpont")?;
+    assert!(
+        piros.0 < kek_doboz.0,
+        "a kép elfordult: {piros:?}, {kek_doboz:?}"
+    );
+    kepe.extend(kek);
+    let (_, _, szel, mag) = befoglalo(&kepe).ok_or("nincs ikon")?;
+    assert!(
+        (18..=20).contains(&szel) && (14..=15).contains(&mag),
+        "a borító mérete eltér (kupac vagy torzítás): {szel}x{mag}"
+    );
+    assert!(
+        borito_pontok(&p, "negy", BORITO_ZOLD)?.is_empty(),
+        "a mappa további képe is az ikonra került"
+    );
+
+    // Másodszorra a már meglévő borítót nem kéri újra.
+    fanezetre(&mut p);
+    assert!(
+        kert_boritok(&p).is_empty(),
+        "ugyanazt a borítót ne kérje újra"
+    );
+    Ok(())
+}
+
+#[test]
+fn csak_serult_kepeknel_vagy_negy_hiba_utan_nincs_borito_1115() -> Result<(), String> {
+    let raw = vec![mappa("ma", 5)];
+    let ma = lista_sorrendu_datummal(raw.clone()).remove(0);
+    let mut p = kitalalt_proba("borito-mind-serult-1115", 680, raw, egy_album(vec![]))?;
+    betoltes_vegeig(&mut p, |_| {})?;
+    fanezetre(&mut p);
+    let _ = kert_boritok(&p);
+
+    // Az első 4 jelölt mind sérült -> végigsétál 0..=3-ig, az 5. képet már nem kéri (korlát=4).
+    for (i, foto) in ma.fotok.iter().take(4).enumerate() {
+        kuld(
+            &mut p,
+            Eredmeny::Belyegkep {
+                id: 0,
+                foto: foto.clone(),
+                kep: None,
+                szerkesztett: false,
+            },
+        )?;
+        assert!(!van_borito(&p, "ma"));
+        let kovetkezo = kert_boritok(&p);
+        if i < 3 {
+            assert_eq!(kovetkezo, [format!("ma/p{:03}.png", i + 1)]);
+        } else {
+            assert!(
+                kovetkezo.is_empty(),
+                "négy sikertelen jelölt után ne kérje az ötödik képet: {kovetkezo:?}"
+            );
+        }
+    }
+    Ok(())
+}
+
+/// PicasaPy `folder_cover_provider.py`: az első négy kép közül a videó kimarad (nem pótolja az
+/// ötödik), ezért a csak videós mappának nincs borítója; album-nézetben is így van (#1115).
+#[test]
+fn a_video_nem_mappaborito_a_csak_videos_mappanak_nincs_1115() -> Result<(), String> {
+    let mut raw = vec![mappa("film", 5), mappa("vegyes", 2)];
+    for foto in raw[0].fotok.iter_mut().take(4) {
+        foto.ut.set_extension("mp4");
+    }
+    raw[1].fotok[0].ut.set_extension("mp4");
+    let mappak = lista_sorrendu_datummal(raw.clone());
+    let (video, kep) = (mappak[1].fotok[0].clone(), mappak[1].fotok[1].clone());
+
+    for album_nezet in [false, true] {
+        let (raw, video, kep) = (raw.clone(), video.clone(), kep.clone());
+        // a Slint platform szálanként egyszer állítható fel
+        std::thread::spawn(move || video_borito_proba(album_nezet, raw, &video, &kep))
+            .join()
+            .map_err(|_| format!("szálhiba (album-nézet: {album_nezet})"))??;
+    }
+    Ok(())
+}
+
+fn video_borito_proba(
+    album_nezet: bool,
+    raw: Vec<crate::munkasok::Mappa>,
+    video: &Foto,
+    kep: &Foto,
+) -> Result<(), String> {
+    let tagok = egy_album(vec![foto_adat(kep, &["alb-x"], None)]);
+    let nev = format!("borito-video-{album_nezet}-1115");
+    let mut p = kitalalt_proba(&nev, 680, raw, tagok)?;
+    if album_nezet {
+        albumot_valaszt(&mut p)?;
+        fanezetre(&mut p);
+        betoltes_vegeig(&mut p, |_| {})?;
+    } else {
+        betoltes_vegeig(&mut p, |_| {})?;
+        fanezetre(&mut p);
+    }
+    assert_eq!(
+        kert_boritok(&p),
+        ["vegyes/p001.png"],
+        "videót nem kér borítónak (album-nézet: {album_nezet})"
+    );
+    kuld(&mut p, belyegkep(video))?;
+    assert!(
+        !van_borito(&p, "vegyes"),
+        "a videó képkockája borító lett (album-nézet: {album_nezet})"
+    );
+    kuld(&mut p, belyegkep(kep))?;
+    assert!(van_borito(&p, "vegyes"));
+    assert!(!van_borito(&p, "film"));
+    Ok(())
+}

@@ -306,6 +306,11 @@ fn a_mappa_menu_athelyezese_a_lemezt_es_a_program_allapotat_is_atviszi() -> Ered
     let (regi_belyeg, uj_belyeg) = (kulcs(&forras.join("a.jpg")), kulcs(&uj.join("a.jpg")));
     fs::create_dir_all(regi_belyeg.parent().ok_or("nincs szülő")?)?;
     fs::write(&regi_belyeg, b"belyegkep")?;
+    // a 256-os szint fájlja is a régi kulcson áll, az áthelyezés viszi át
+    let regi_nagy = pr_thumbs::szintek::nagy_szint_utja(&regi_belyeg);
+    let uj_nagy = pr_thumbs::szintek::nagy_szint_utja(&uj_belyeg);
+    fs::create_dir_all(regi_nagy.parent().ok_or("nincs szülő")?)?;
+    fs::write(&regi_nagy, b"nagy belyegkep")?;
     k.valaszt(&cel)?;
 
     k.menusor_athelyezes()?;
@@ -323,6 +328,8 @@ fn a_mappa_menu_athelyezese_a_lemezt_es_a_program_allapotat_is_atviszi() -> Ered
     assert!(k.sor(&forras).is_err(), "a régi sor eltűnt");
     assert_eq!(fs::read(&uj_belyeg)?, b"belyegkep");
     assert!(!regi_belyeg.exists());
+    assert_eq!(fs::read(&uj_nagy)?, b"nagy belyegkep");
+    assert!(!regi_nagy.exists(), "a nagy szint a régi kulcson maradt");
     assert_eq!(k.lap(), AthelyezesLap::Nincs);
     let hivasok = k.hivasok();
     assert_eq!(hivasok.len(), 1);
@@ -617,7 +624,7 @@ fn a_figyelt_es_a_kizart_mappak_listaja_koveti_az_athelyezest() -> Eredmeny {
     crate::munkasok::figyelt_gyokerek::sirko_felvetele(&gyorstar, &szoveg(&regi.join("kivett")))?;
 
     // a figyelt mappa maga mozdul: a listában követi, tehát a képtáron belül marad
-    assert!(!listakat_atir(&gyorstar, &gyoker, &regi, &belul));
+    assert!(!listakat_atir(&gyorstar, &gyoker, &regi, &belul).0);
     let figyelt =
         pr_scan::watched::read_watched_folders(&fs::read(gyorstar.join("watchedfolders.txt"))?)?;
     assert_eq!(figyelt, [szoveg(&gyoker), szoveg(&belul)]);
@@ -630,7 +637,7 @@ fn a_figyelt_es_a_kizart_mappak_listaja_koveti_az_athelyezest() -> Eredmeny {
     );
     // nem figyelt mappa a képtáron kívülre
     let albumom = gyoker.join("album");
-    assert!(listakat_atir(&gyorstar, &gyoker, &albumom, &kivul));
+    assert!(listakat_atir(&gyorstar, &gyoker, &albumom, &kivul).0);
     Ok(())
 }
 

@@ -80,6 +80,16 @@ fn a_futtathato_fajl_ikonja_keppontra_a_forrase_1147() -> Result<(), String> {
     let kepek = eroforrasok.tetelek(3).ok_or("nincs ikonkép")?;
     let vart = ikon_eroforras::ikonkepek(ICO)?;
     assert_eq!(kepek.len(), vart.len());
+    // a forrás képei a szokásos méretek, a 256 képpontos fejlécben nulla áll
+    let meretek: Vec<usize> = vart
+        .iter()
+        .map(|kep| match kep.fejlec.first() {
+            Some(0) => 256,
+            Some(ertek) => usize::from(*ertek),
+            None => 0,
+        })
+        .collect();
+    assert_eq!(meretek, vec![16, 24, 32, 48, 256], "a forrás méretei");
 
     // a program ezzel az azonosítóval kéri az ablak ikonját, és a csoport a beépített alak
     let (azonosito, csoport) = csoportok[0];

@@ -765,3 +765,6 @@ fn szerkesztes_utan_az_uj_felirat_latszik_a_dian_724() -> Result<(), String> {
     assert_eq!(piros, 0, "a régi, piros felirat nem látszik");
     Ok(())
 }
+
+#[path = "diavetites_1115_tesztek.rs"]
+mod tdd_1115;

@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import signal
 import shutil
 import sys
 import time
@@ -29,6 +30,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import racs_kep_picasapy as racs  # noqa: E402
 
 GYUJTEMENY = "Utazás"
+REJTETT_IRASI_HIBA = (
+    "A mappa rejtett, de a Picasa számára nem sikerült rejtettként megjelölni "
+    "(a .picasa.ini nem írható)."
+)
 ZARAS_KERDES = (
     "Az utolsó gyűjteményének bezárására készül. Az indexképek területén egyetlen "
     "kép sem lesz látható. Folytatja?\n\nEgy gyűjtemény megnyitásához kattintson "
@@ -74,7 +79,7 @@ def _kivag(ablak, elem, cel: Path) -> None:
     x, y = round(sarok.x()), round(sarok.y())
     w, h = round(elem.property("width")), round(elem.property("height"))
     ablak.grabWindow().copy(x, y, w, h).save(str(cel))
-    print(f"{cel.name}: hely=({x},{y}), meret={w}x{h}")
+    print(f"{cel.name}: hely=({x},{y}), meret={w}x{h}", flush=True)
 
 
 def _parbeszed_kivag(ablak, parbeszed, cel: Path) -> None:
@@ -83,7 +88,7 @@ def _parbeszed_kivag(ablak, parbeszed, cel: Path) -> None:
     w = round(float(parbeszed.property("width")))
     h = round(float(parbeszed.property("height")))
     ablak.grabWindow().copy(x, y, w, h).save(str(cel))
-    print(f"{cel.name}: hely=({x},{y}), meret={w}x{h}")
+    print(f"{cel.name}: hely=({x},{y}), meret={w}x{h}", flush=True)
 
 
 def program_indit(picasapy: Path, munka: Path, keptar_epit, beallitasok=None):
@@ -244,7 +249,7 @@ def oldalsav_kepet_keszit(picasapy: Path, munka: Path, kimenet: Path) -> None:
         w, h = round(fejlec.property("width")), round(alja) - y
         cel = kimenet / "picasapy-gyujtemeny-oldalsav.png"
         ablak.grabWindow().copy(x, y, w, h).save(str(cel))
-        print(f"{cel.name}: hely=({x},{y}), meret={w}x{h}")
+        print(f"{cel.name}: hely=({x},{y}), meret={w}x{h}", flush=True)
     finally:
         state.controller.waitForBackgroundWorkers(5000)
 
@@ -321,17 +326,94 @@ def kepeket_keszit(picasapy: Path, munka: Path, kimenet: Path) -> None:
         state.controller.waitForBackgroundWorkers(5000)
 
 
+def maradek_kepeket_keszit(picasapy: Path, munka: Path, kimenet: Path) -> None:
+    """A gyűjteménymenü és a sikertelen elrejtés PicasaPy-képe (#904)."""
+    kimenet.mkdir(parents=True, exist_ok=True)
+    qt_app, ablak, state, keptar = program_indit(
+        picasapy, munka, _utazas_keptar(picasapy)
+    )
+    from PySide6.QtCore import QMetaObject, QPointF, Qt
+
+    mappa = keptar / "2025-tel"
+    menu = _keres(ablak, "folderContextMenu")
+    if menu is None:
+        raise RuntimeError("a folderContextMenu nem található")
+    menu.setProperty("folderPath", str(mappa))
+    menu.setProperty("customCollections", [{"name": GYUJTEMENY, "folders": 1}])
+    menu.setProperty("currentCollection", state.controller.folderCollectionName(str(mappa)))
+    if not QMetaObject.invokeMethod(menu, "popup", Qt.ConnectionType.DirectConnection):
+        raise RuntimeError("a folderContextMenu nem nyílt meg")
+    _var(qt_app)
+    mozgatas = _keres(ablak, "folderContextMenuMoveToCollection")
+    if mozgatas is None or not QMetaObject.invokeMethod(
+        mozgatas, "open", Qt.ConnectionType.DirectConnection
+    ):
+        raise RuntimeError("az Áthelyezés gyűjteménybe almenü nem nyílt meg")
+    _var(qt_app)
+    elso = _keres(ablak, "folderContextMenuMoveToCollectionBuiltin_ExportedPictures")
+    if elso is None or not hasattr(elso, "mapToScene"):
+        raise RuntimeError("az áthelyezési almenü első sora nem rajzolódott ki")
+    sarok = elso.mapToScene(QPointF(0, 0))
+    elso.forceActiveFocus()
+    _var(qt_app, 0.2)
+    x, y = round(sarok.x()) - 1, round(sarok.y()) - 1
+    menu_kep = ablak.grabWindow().copy(
+        x, y, round(float(mozgatas.property("width"))), round(float(mozgatas.property("height")))
+    )
+    menu_fajl = kimenet / "picasapy-gyujtemeny-athelyezes-menu.png"
+    if not menu_kep.save(str(menu_fajl)):
+        raise RuntimeError("az áthelyezési almenü képe nem menthető")
+    print(
+        f"{menu_fajl.name}: hely=({x},{y}), "
+        f"meret={menu_kep.width()}x{menu_kep.height()}",
+        flush=True,
+    )
+    QMetaObject.invokeMethod(mozgatas, "close", Qt.ConnectionType.DirectConnection)
+    QMetaObject.invokeMethod(menu, "close", Qt.ConnectionType.DirectConnection)
+    _var(qt_app)
+
+    # Ugyanazt a PicasaPy jelzést adjuk ki, amelyet az írási hiba útja használ.
+    state.controller.folderHideFailed.emit(str(mappa), "write-failed-hide")
+    _var(qt_app)
+    banner = _keres(ablak, "errorBanner")
+    szoveg = _keres(ablak, "errorBannerText")
+    if banner is None or szoveg is None or str(szoveg.property("text")) != REJTETT_IRASI_HIBA:
+        raise RuntimeError("az elrejtési írási hiba PicasaPy-üzenete nem látszik")
+    sarok = banner.mapToScene(QPointF(0, 0))
+    x, y = round(sarok.x()), round(sarok.y())
+    uzenet_kep = ablak.grabWindow().copy(
+        x, y, round(float(banner.property("width"))), round(float(banner.property("height")))
+    )
+    uzenet_fajl = kimenet / "picasapy-gyujtemeny-rejtett-uzenet.png"
+    if not uzenet_kep.save(str(uzenet_fajl)):
+        raise RuntimeError("az elrejtési hibaüzenet képe nem menthető")
+    print(
+        f"{uzenet_fajl.name}: hely=({x},{y}), "
+        f"meret={uzenet_kep.width()}x{uzenet_kep.height()}",
+        flush=True,
+    )
+
+
 def main() -> int:
+    signal.alarm(300)
     elemzo = argparse.ArgumentParser()
     elemzo.add_argument("--picasapy", type=Path, required=True)
     elemzo.add_argument("--munka", type=Path, required=True)
     elemzo.add_argument("--kimenet", type=Path, required=True)
     elemzo.add_argument("--oldalsav", action="store_true")
+    elemzo.add_argument("--maradek", action="store_true")
     args = elemzo.parse_args()
-    keszit = oldalsav_kepet_keszit if args.oldalsav else kepeket_keszit
+    keszit = (
+        maradek_kepeket_keszit
+        if args.maradek
+        else oldalsav_kepet_keszit
+        if args.oldalsav
+        else kepeket_keszit
+    )
     keszit(args.picasapy, args.munka.resolve(), args.kimenet)
     return 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    kod = main()
+    os._exit(kod)

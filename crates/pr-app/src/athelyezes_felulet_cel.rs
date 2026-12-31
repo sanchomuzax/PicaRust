@@ -58,18 +58,20 @@ pub(crate) fn album_a_pontban(app: &AppWindow, x: f32, y: f32) -> Option<String>
         return None;
     }
     let ablak = app.window().size().to_logical(app.window().scale_factor());
-    let uj_album_sav = app.get_uj_album_magassag();
+    // a sorok fölött az üres lista súgója, keresés közben a találati sor áll
+    let kezdet = app.get_albumsorok_kezdete();
     let hasab = Hasab {
         szelesseg: app
             .get_oldalsav_szelesseg()
             .max(HASAB_MIN)
             .min((ablak.width - HASAB_MIN).max(HASAB_MIN)),
         // az eszköztár alatt az Albumok fejléce áll
-        teteje: app.global::<MenuAllapot>().get_magassag() + ESZKOZTAR + SOR_MAGAS + uj_album_sav,
-        magassag: (app.get_albumlista_magassag() - uj_album_sav).max(0.0),
+        teteje: app.global::<MenuAllapot>().get_magassag() + ESZKOZTAR + SOR_MAGAS + kezdet,
+        magassag: (app.get_albumlista_magassag() - kezdet).max(0.0),
         gorgetes: app.get_albumlista_gorgetes(),
     };
-    let albumok = app.get_albumok();
+    // a hasábban látott lista: keresés közben a szűrt
+    let albumok = app.get_hasab_albumok();
     let elem = albumok.row_data(sor_a_pontban(x, y, hasab, albumok.row_count())?)?;
     (!elem.kulonleges).then(|| elem.token.to_string())
 }

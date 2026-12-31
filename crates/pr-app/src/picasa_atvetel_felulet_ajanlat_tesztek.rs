@@ -1,5 +1,6 @@
 //! Az ajánlatablak (PicasaImportDialog) felületi próbái, valódi egéreseményekkel.
 
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
@@ -9,6 +10,7 @@ use slint::{LogicalPosition, Model, PhysicalSize};
 
 use super::fajlmuveletek::{ELUTASITAS_MAR_FIGYELT, ELUTASITAS_NEM_MAPPA};
 use super::*;
+use crate::fajlmuveletek::{file_url_szoveg, UtSzabaly};
 use crate::picasa_atvetel_felulet::segedek::{
     kattint, picasa_ajanlat_gomb_kattint, pumpal, varj_feltetel, TesztPicasa,
 };
@@ -378,6 +380,40 @@ fn a_szimbolikus_link_a_figyelt_gyokerre_mar_figyeltnek_szamit() -> Result<(), S
         vec![(mar_figyelt.clone(), ELUTASITAS_MAR_FIGYELT)]
     );
     assert_eq!(mentett_mappak(&minta.gyorstar)?, vec![mar_figyelt]);
+    Ok(())
+}
+
+/// Ugyanaz a mappa záró perjellel és `file:` alakban is már figyelt, az alatta lévő
+/// mappa viszont külön gyökérként is bekerülhet: az nem ismétlés.
+#[test]
+fn a_zaro_perjel_es_a_fajl_alak_nem_ismetli_a_figyelt_gyokeret() -> Result<(), String> {
+    let minta = TesztPicasa::uj(true)?;
+    let (_, mar_figyelt, alatta, _) = minta.atveteli_mappak()?;
+    let szabaly = if cfg!(windows) {
+        UtSzabaly::Windows
+    } else {
+        UtSzabaly::Posix
+    };
+
+    let eredmeny = figyelt_mappak_mentese(
+        &minta.gyoker.join("keptar"),
+        &minta.gyorstar,
+        &[
+            format!("{mar_figyelt}/"),
+            file_url_szoveg(Path::new(&mar_figyelt), szabaly),
+            alatta.clone(),
+        ],
+    )?;
+
+    assert_eq!(eredmeny.felvett, vec![alatta.clone()]);
+    assert_eq!(
+        eredmeny.elutasitott,
+        vec![
+            (mar_figyelt.clone(), ELUTASITAS_MAR_FIGYELT),
+            (mar_figyelt.clone(), ELUTASITAS_MAR_FIGYELT),
+        ]
+    );
+    assert_eq!(mentett_mappak(&minta.gyorstar)?, vec![mar_figyelt, alatta]);
     Ok(())
 }
 

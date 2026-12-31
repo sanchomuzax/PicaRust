@@ -18,6 +18,7 @@ pub(super) const IKON_HALOZAT: &str = "halozat";
 pub(super) struct MeghajtoGyoker {
     pub(super) ut: PathBuf,
     pub(super) halozati: bool,
+    pub(super) megosztas: Option<String>,
 }
 
 /// A fa egy gyökere. A rendszermappa magyar nevet és saját ikont kap, a helyi és hálózati
@@ -26,6 +27,7 @@ pub(super) struct MeghajtoGyoker {
 pub(super) struct FaGyoker {
     pub(super) ut: PathBuf,
     pub(super) nev: Option<&'static str>,
+    pub(super) felirat: Option<String>,
     pub(super) ikon: &'static str,
 }
 
@@ -34,9 +36,20 @@ impl FaGyoker {
         Self {
             ut,
             nev: None,
+            felirat: None,
             ikon: "",
         }
     }
+}
+
+fn halozati_felirat(ut: &Path, megosztas: Option<&str>) -> Option<String> {
+    let megosztas = megosztas.map(str::trim).filter(|s| !s.is_empty())?;
+    let betu = ut
+        .to_string_lossy()
+        .chars()
+        .next()
+        .filter(char::is_ascii_alphabetic)?;
+    Some(format!("{}: ({megosztas})", betu.to_ascii_uppercase()))
 }
 
 /// A gyökerek az eredeti sorrendjében: Asztal, Képek, Dokumentumok, majd a meghajtók.
@@ -55,17 +68,25 @@ pub(super) fn rendszer_gyokerek(
             ut.as_ref().map(|ut| FaGyoker {
                 ut: PathBuf::from(ut),
                 nev: Some(nev),
+                felirat: None,
                 ikon,
             })
         })
-        .chain(meghajtok.into_iter().map(|meghajto| FaGyoker {
-            ut: meghajto.ut,
-            nev: None,
-            ikon: if meghajto.halozati {
-                IKON_HALOZAT
-            } else {
-                IKON_MEGHAJTO
-            },
+        .chain(meghajtok.into_iter().map(|meghajto| {
+            let felirat = meghajto
+                .halozati
+                .then(|| halozati_felirat(&meghajto.ut, meghajto.megosztas.as_deref()))
+                .flatten();
+            FaGyoker {
+                ut: meghajto.ut,
+                nev: None,
+                felirat,
+                ikon: if meghajto.halozati {
+                    IKON_HALOZAT
+                } else {
+                    IKON_MEGHAJTO
+                },
+            }
         }))
         .collect()
 }
@@ -222,6 +243,7 @@ mod tesztek {
             vec![MeghajtoGyoker {
                 ut: PathBuf::from("/"),
                 halozati: false,
+                megosztas: None,
             }],
         );
         let kapott: Vec<(Option<&str>, &str, &str)> = gyokerek
@@ -258,9 +280,27 @@ mod tesztek {
             vec![MeghajtoGyoker {
                 ut: PathBuf::from("P:\\"),
                 halozati: true,
+                megosztas: None,
             }],
         );
         assert_eq!(gyokerek[0].ikon, IKON_HALOZAT);
+    }
+
+    #[test]
+    fn a_tavoli_meghajto_halozati_ikont_es_megosztasnevet_kap_1115() {
+        let gyokerek = rendszer_gyokerek(
+            &RendszerMappak::default(),
+            vec![MeghajtoGyoker {
+                ut: PathBuf::from("P:\\"),
+                halozati: true,
+                megosztas: Some(r"\\szerver\fotok".to_owned()),
+            }],
+        );
+        assert_eq!(gyokerek[0].ikon, IKON_HALOZAT);
+        assert_eq!(
+            gyokerek[0].felirat.as_deref(),
+            Some(r"P: (\\szerver\fotok)")
+        );
     }
 
     #[test]

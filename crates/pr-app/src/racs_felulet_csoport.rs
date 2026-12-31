@@ -12,9 +12,10 @@ pub(super) fn album_ugras(app: &AppWindow, allapot: &RefCell<Allapot>, lefele: b
     let (gorgetes, magassag) = (app.get_gorgetes(), app.get_racs_magassag());
     let cel = {
         let a = allapot.borrow();
-        let kepsor = a.sor_magassag();
-        elrendezes::album_ugras_sora(&a.sorok, gorgetes, kepsor, lefele)
-            .map(|sor| elrendezes::gorgetes_sorhoz(&a.sorok, sor, magassag, kepsor))
+        let (kepsor, fejlec) = (a.sor_magassag(), a.fejlec_magassag());
+        elrendezes::album_ugras_sora_fejleccel(&a.sorok, gorgetes, kepsor, fejlec, lefele).map(
+            |sor| elrendezes::gorgetes_sorhoz_fejleccel(&a.sorok, sor, magassag, kepsor, fejlec),
+        )
     };
     if let Some(y) = cel {
         app.set_gorgetes(y);
@@ -26,8 +27,15 @@ pub(crate) fn mappa_valasztasa(app: &AppWindow, allapot: &RefCell<Allapot>, mapp
     let magassag = app.get_racs_magassag();
     let cel = {
         let a = allapot.borrow();
-        elrendezes::mappa_sora(&a.sorok, mappa)
-            .map(|sor| elrendezes::gorgetes_sorhoz(&a.sorok, sor, magassag, a.sor_magassag()))
+        elrendezes::mappa_sora(&a.sorok, mappa).map(|sor| {
+            elrendezes::gorgetes_sorhoz_fejleccel(
+                &a.sorok,
+                sor,
+                magassag,
+                a.sor_magassag(),
+                a.fejlec_magassag(),
+            )
+        })
     };
     if let Some(y) = cel {
         app.set_gorgetes(y);

@@ -563,8 +563,10 @@ impl Kezelo {
     /// Csak akkor cseréli az album-rácsot, ha a képei megváltoztak.
     pub(super) fn album_nezetet_frissit(&mut self, app: &AppWindow, nezet: &[Mappa]) {
         if !self.ugyanazok_a_kepek(nezet) {
+            let kivett = self.kivett_nezett_megorzese(app, nezet);
             let munkak = self.racsot_cserel(app, &Valtozasok::default(), nezet);
             self.hatterbe_kuld(munkak);
+            self.kivett_nezett_visszaallitasa(app, kivett);
         }
     }
 
