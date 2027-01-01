@@ -243,6 +243,10 @@ impl AthelyezesKezelo {
     pub(crate) fn teszt_mappa_valaszto(&mut self, v: crate::picasa_atvetel_felulet::MappaValaszto) {
         self.mappa_valaszto = Some(v);
     }
+    #[cfg(test)]
+    pub(crate) fn teszt_mappa_mozgat(&self) -> bool {
+        self.mappa_mozgat.load(std::sync::atomic::Ordering::SeqCst)
+    }
     /// A program kezelője: a célmappát a rendszer fájlkezelője nyitja meg.
     pub(super) fn valodi() -> Self {
         // a `Drop` miatt a struktúra-kiterjesztés (`..default()`) nem használható

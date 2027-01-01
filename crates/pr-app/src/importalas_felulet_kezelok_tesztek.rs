@@ -171,10 +171,20 @@ fn a_futo_hattermunka_kozbeni_ablakbezaras_megerositest_ker() -> Eredmeny {
     p.kezelo
         .athelyezes
         .teszt_mappa_valaszto(Arc::new(move |_: &str, _: &str| {
+            // a nyitott választó alatt a program a csillagozást elutasítja, nem állítja sorba
+            std::thread::sleep(std::time::Duration::from_millis(200));
             Ok(Some(valasztott.clone()))
         }));
     p.kezelo
         .mappa_athelyezes_kerelem(&p.app, album.clone(), false);
+    let hatarido = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    while !p.kezelo.athelyezes.teszt_mappa_mozgat() {
+        assert!(
+            std::time::Instant::now() < hatarido,
+            "a célválasztó nem zárult le"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
     p.kezelo.utem(&p.app);
     let _ = p
         .kezelo
