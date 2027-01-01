@@ -125,3 +125,80 @@ fn a_kezi_tallozassal_atvett_mappa_a_felulet_vezerlojen_at_a_racsba_kerul() -> R
     );
     Ok(())
 }
+
+/// Az adatimport figyelt mappái a valódi vezérlőn át a bal oldali listába kerülnek (#1206):
+/// a mentés újratöltést kér, a vezérlő újraolvastatja a figyelt gyökereket, és az új mappa
+/// almappájával együtt megjelenik az állapotban.
+#[test]
+fn az_adatimport_figyelt_mappaja_a_bal_oldali_listaba_kerul_1206() -> Result<(), String> {
+    let mut p = Proba::uj("picasa-bal-lista")?;
+    let gyoker = p._mappa.0.clone();
+    let gyorstar = gyoker.join("gyorstar");
+    let atvett = gyoker.join("figyelt");
+    let uj_mappa = atvett.join("figyelt-album");
+    std::fs::create_dir_all(&uj_mappa).map_err(|hiba| hiba.to_string())?;
+    std::fs::create_dir_all(&gyorstar).map_err(|hiba| hiba.to_string())?;
+    RgbImage::from_pixel(16, 12, Rgb([88, 140, 22]))
+        .save_with_format(uj_mappa.join("figyelt.png"), ImageFormat::Png)
+        .map_err(|hiba| hiba.to_string())?;
+    std::fs::write(
+        gyorstar.join("watchedfolders.txt"),
+        pr_scan::watched::write_watched_folders(&[p.keptar.to_string_lossy().into_owned()]),
+    )
+    .map_err(|hiba| hiba.to_string())?;
+    let figyelt_ut = atvett.to_string_lossy().into_owned();
+    let szolgaltatasok = Szolgaltatasok {
+        adatimport: Arc::new(move |_, _, atad| {
+            atad(
+                crate::picasa_atvetel_felulet::AdatImportReszlet::FigyeltMappak(
+                    crate::picasa_atvetel_felulet::FigyeltLista::Utak(vec![figyelt_ut.clone()], 0),
+                ),
+            );
+            Ok(Some(crate::picasa_atvetel::AdatImportEredmeny::default()))
+        }),
+        ..Szolgaltatasok::default()
+    };
+    let _picasa = teszthez_bekot_szolgaltatasokkal(
+        &p.app,
+        gyorstar.clone(),
+        None,
+        KeresesiKornyezet::default(),
+        UtvonalLekepzes::Azonos,
+        szolgaltatasok,
+        picasa_ujratoltes_kerese(p.kezelo.felulet_ki.clone(), gyorstar),
+    );
+    assert!(
+        p.kezelo
+            .allapot
+            .borrow()
+            .mappa_index_ut(&uj_mappa.to_string_lossy())
+            .is_none(),
+        "az új mappa már az átvétel előtt a bal oldali listában volt"
+    );
+    p.app.set_picasa_source_folder("/minta/Picasa2".into());
+    p.app.invoke_picasa_import_requested();
+    rajz(&p.ablak);
+    kattint(
+        &p.app,
+        p.app.get_picasa_import_gomb_x(),
+        p.app.get_picasa_import_gomb_y(),
+    );
+    let veg = Instant::now() + VARAKOZAS;
+    loop {
+        p.kezelo.utem(&p.app);
+        slint::platform::update_timers_and_animations();
+        if p.kezelo
+            .allapot
+            .borrow()
+            .mappa_index_ut(&uj_mappa.to_string_lossy())
+            .is_some()
+        {
+            break;
+        }
+        if Instant::now() > veg {
+            return Err("az átvett mappa nem került a bal oldali listába".to_string());
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    Ok(())
+}

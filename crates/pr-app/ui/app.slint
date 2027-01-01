@@ -166,6 +166,7 @@ export component AppWindow inherits Window {
     in-out property <[PicasaMappaAjanlat]> picasa-javaslatok;
     in-out property <string> picasa-feedback;
     in-out property <string> picasa-import-headline: "Válasszon ki kézzel egy Picasa2-mappát, vagy hagyja üresen a mezőt az automatikusan felismert telepítések használatához.";
+    in-out property <string> picasa-import-headline-tordelt; // csak megjelenítésre (#1206)
     in-out property <string> picasa-import-result;
     in-out property <string> picasa-import-kepek;
     in-out property <string> picasa-import-video-dates;
@@ -782,6 +783,7 @@ export component AppWindow inherits Window {
             javaslatok: root.picasa-javaslatok;
             visszajelzes: root.picasa-feedback;
             adat-cimsor: root.picasa-import-headline;
+            adat-cimsor-tordelt: root.picasa-import-headline-tordelt;
             adat-cim: root.picasa-data-title;
             adat-eredmeny: root.picasa-import-result;
             adat-kepek: root.picasa-import-kepek;
