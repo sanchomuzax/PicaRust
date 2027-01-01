@@ -6,6 +6,12 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.176.0] - 2027-01-01
+
+- Ha a rács elég széles (1024 képpontnál szélesebb), a Ctrl és az Alt együttes lenyomva tartása felugró előnézetben mutatja a kijelölt képet; elengedéskor eltűnik (#1015).
+- Ha egy videó bélyegképe időtúllépés miatt nem készül el, a program a videót a sérült fájlokra figyelmeztető párbeszédben is megnevezi (#1116).
+- A hibás Picasa-adatbázisfájl (PMP) hibaüzenete megnevezi a hibás fájlt (#1116).
+
 ## [0.175.0] - 2027-01-01
 
 - Kibővültek a Tulajdonságok-panel formázásának PicasaPy-mércéjű Rust-próbái (#905).
