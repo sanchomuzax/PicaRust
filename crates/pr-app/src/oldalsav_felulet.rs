@@ -628,9 +628,11 @@ pub(super) fn nezet_menu_valasztas(
         };
         ok.volt_felhasznaloi_valtas = true;
         if let Some(ut) = &eredmeny.felfedendo_ut {
-            // a gyorsmappa-ugrás mappát nyit meg (PicasaPy `onRootFolderRevealed`)
+            // a gyorsmappa-ugrás mappát nyit meg (PicasaPy `onRootFolderRevealed`),
+            // ezért a nem elérhető cél itt is szól (#1091)
             ok.utolso_mappat_ment(ut);
             ok.olvasatlan_torlese(ut);
+            ok.elerhetetlen_tajekoztatas(app, ut);
         }
         if let Some(iro) = &ok.iro {
             iro.ment(eredmeny.tarolt_valtozasok);

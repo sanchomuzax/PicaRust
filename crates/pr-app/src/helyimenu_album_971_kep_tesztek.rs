@@ -131,7 +131,11 @@ impl Meres {
         for _ in 0..3 {
             self.proba.rajzol();
             self.proba.kezelo.utem(&self.proba.app);
+            // a próba képtára nincs a lemezen: a nem elérhető mappa sávja a menüre lógna (#1091)
+            let sav = self.proba.app.global::<crate::HibasavAllapot>();
+            sav.set_szoveg(SharedString::default());
         }
+        self.proba.rajzol();
         let puffer: Vec<Rgb8Pixel> = rajz(&self.proba.ablak);
         let nyers = puffer.iter().flat_map(|p| [p.r, p.g, p.b]).collect();
         RgbImage::from_raw(SZELES, MAGAS, nyers)

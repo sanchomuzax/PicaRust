@@ -40,6 +40,10 @@ pub(super) struct UtolsoMappa {
     /// A programból sikeresen törölt mappák: a figyelő a törlés válasza után is jelezheti az
     /// eltűnésüket (#1105).
     pub(super) sajat_toroltek: HashSet<PathBuf>,
+    /// Igaz, ha a háttérszál már mérte, mely mappák nem érhetők el.
+    pub(super) elerhetetlen_merve: bool,
+    /// Az első mérés előtt visszaállított mappa: ha nem elérhető, a mérés érkezésekor szól (#1091).
+    pub(super) tajekoztatando: Option<String>,
 }
 impl UtolsoMappa {
     /// A tárolt mappa és a figyelt gyökerek az induló beállításból.
@@ -302,6 +306,16 @@ impl OldalsavKezelo {
         self.utolso.vart_mentett = Some((ut, hatarido));
         None
     }
+    /// Az elérhetetlen mappák mérése megjött. A mérés a mappalista után is érkezhet, ezért az előtte
+    /// visszaállított, azóta is aktív mappa itt szól (#1091).
+    pub(crate) fn elerhetetlen_meres(&mut self, app: &AppWindow) {
+        self.utolso.elerhetetlen_merve = true;
+        if let Some(ut) = self.utolso.tajekoztatando.take() {
+            if self.modell.aktiv_ut() == Some(ut.as_str()) {
+                self.elerhetetlen_tajekoztatas(app, &ut);
+            }
+        }
+    }
     /// PicasaPy `restoreSession`: az első mappaadatra kijelöli a mentett (vagy az első látható)
     /// mappát, és a rácsot a fejlécéhez viszi, amint a tartalom engedi (#735).
     pub(crate) fn visszaallitas(
@@ -336,6 +350,12 @@ impl OldalsavKezelo {
         };
         self.visszaallitottat_jelol(&cel);
         self.szinkronizal(app);
+        // a visszaállított mappa megnyitása is szól, ahogy a PicasaPy
+        // `restoreSession` ága a `selectFolder` hívással (#1091)
+        self.elerhetetlen_tajekoztatas(app, &cel);
+        if !self.utolso.elerhetetlen_merve {
+            self.utolso.tajekoztatando = Some(cel.clone());
+        }
         // indulás óta görgetett a felhasználó: kijelölés van, ugrás nincs
         if !app.get_racs_felhasznalo_gorgetett() && app.get_gorgetes() == 0.0 {
             aktiv_sorhoz_gorget(app);

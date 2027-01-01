@@ -139,7 +139,33 @@ pub fn vegrehajt(
             break;
         }
     }
+    // a felosztás kísérői csak teljes siker után mennek, a haladásba nem számítanak (#1000)
+    if let Some(kiserok) = &terv.felosztas_kiserok {
+        if eredmeny.hibas.is_empty() && eredmeny.meg_sem_probalva.is_empty() {
+            for kisero in kiserok {
+                if let Some(nev) = kisero.file_name() {
+                    let cel = terv.celmappa.join(nev);
+                    match kep_athelyezese(kisero, &cel, muveletek) {
+                        Ok(()) => eredmeny.kesz.push((kisero.clone(), cel)),
+                        Err(hiba) => eredmeny.hibas.push((kisero.clone(), hiba)),
+                    }
+                }
+            }
+        }
+    }
     eredmeny
+}
+
+/// A rácsra váró célok, kísérő nélkül (#1000).
+pub fn racs_celok(kesz: &[(PathBuf, PathBuf)]) -> Vec<PathBuf> {
+    kesz.iter()
+        .filter(|(regi, _)| {
+            !regi
+                .extension()
+                .is_some_and(|k| k.eq_ignore_ascii_case("thm"))
+        })
+        .map(|(_, uj)| uj.clone())
+        .collect()
 }
 
 /// A felhasználónak szóló ok.
