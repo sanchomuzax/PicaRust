@@ -129,6 +129,8 @@ pub struct AlbumLista {
     rejtettek: HashSet<PathBuf>,
     sajat_rejtettek: HashSet<PathBuf>,
     rejtett_mappak: HashSet<PathBuf>,
+    /// A Beállításokban kikapcsolt fájltípus-csoportok (#1003).
+    kikapcsolt: Vec<pr_scan::fajltipusok::Csoport>,
     /// Megosztva, hogy a szálak közt küldött lista kicsi maradjon, és a háttérforrás másolás
     /// nélkül megtarthassa.
     kepidok: Arc<Kepidok>,
@@ -232,6 +234,7 @@ impl AlbumLista {
     /// olvasás a létrehozás előtt indult, a sor nem tűnik el (#602). Amelyik
     /// albumot az olvasás már hozza, az nem marad helyi.
     pub(crate) fn helyi_uresekkel(mut self, regi: &AlbumLista) -> Self {
+        self.kikapcsolt.clone_from(&regi.kikapcsolt);
         for (azonosito, nev) in &regi.helyi_uresek {
             if !self.albumok.iter().any(|sor| &sor.token == azonosito) {
                 self.uj_ures_album(azonosito.clone(), nev.clone());
@@ -268,6 +271,15 @@ impl AlbumLista {
         for sor in self.albumok.iter_mut().filter(csillagozott) {
             sor.tagok.retain(|ut| !kepek.contains(ut.as_path()));
         }
+        self
+    }
+
+    /// Kikapcsolt csoportok (#1003): darabszám, tagok és Időrend ezek nélkül számol.
+    pub(crate) fn kikapcsoltakkal(
+        mut self,
+        kikapcsolt: Vec<pr_scan::fajltipusok::Csoport>,
+    ) -> Self {
+        self.kikapcsolt = kikapcsolt;
         self
     }
 
@@ -331,13 +343,25 @@ impl AlbumLista {
         sor.tagok
             .iter()
             .chain(&sor.tartalek)
-            .filter(move |ut| rejtettek_latszanak || !self.rejtett_mappaban(ut))
+            .filter(move |ut| {
+                (rejtettek_latszanak || !self.rejtett_mappaban(ut))
+                    && (self.kikapcsolt.is_empty()
+                        || pr_scan::fajltipusok::media_fajta(ut).is_none()
+                        || pr_scan::fajltipusok::media_fajta_engedelyezessel(ut, &self.kikapcsolt)
+                            .is_some())
+            })
             .take(korlat)
     }
 
     /// Az Időrendben és annak diavetítésében kihagyandó kép: kikapcsolva minden rejtett,
     /// bekapcsolva csak a saját `hidden` jelzőjükkel rejtett képek (#539).
     pub(crate) fn rejtett_idorendben(&self, ut: &Path, rejtettek_latszanak: bool) -> bool {
+        if !self.kikapcsolt.is_empty()
+            && pr_scan::fajltipusok::media_fajta(ut).is_some()
+            && pr_scan::fajltipusok::media_fajta_engedelyezessel(ut, &self.kikapcsolt).is_none()
+        {
+            return true;
+        }
         if rejtettek_latszanak {
             self.sajat_rejtettek.contains(ut)
         } else {
@@ -443,8 +467,38 @@ impl AlbumLista {
         self.tagok(token, false)
     }
 
-    /// Az album tagjai a rejtett képek láthatóságával.
+    /// A nézet tagjai (#1003): kikapcsolt típus rejtett képekkel sem kerül vissza.
+    pub(crate) fn nezeti_tagok(&self, token: &str, rejtettek_latszanak: bool) -> Vec<PathBuf> {
+        self.albumok
+            .iter()
+            .filter(|sor| sor.token == token)
+            .flat_map(|sor| self.sor_tagjai(sor, rejtettek_latszanak))
+            .filter(|ut| rejtettek_latszanak || !self.rejtettek.contains(*ut))
+            .cloned()
+            .collect()
+    }
+
+    /// Az album tagjai a rejtett képek láthatóságával. Igaz értékkel a kikapcsolt típus
+    /// tagja is benne van, megjelenítéshez a hívó szűr újra, írásra ez a teljes lista kell.
     pub(crate) fn tagok(&self, token: &str, rejtettek_latszanak: bool) -> Vec<PathBuf> {
+        if rejtettek_latszanak {
+            // írásra az egész album kell, a kikapcsolt típus tagja is, a friss sor korlátjával (#1003)
+            return self
+                .albumok
+                .iter()
+                .filter(|sor| sor.token == token)
+                .flat_map(|sor| {
+                    sor.tagok.iter().chain(&sor.tartalek).take(
+                        if sor.tipus == AlbumSorTipus::LegutobbFrissitett {
+                            FRISS_MAXIMUM
+                        } else {
+                            usize::MAX
+                        },
+                    )
+                })
+                .cloned()
+                .collect();
+        }
         self.albumok
             .iter()
             .filter(|sor| sor.token == token)
@@ -670,89 +724,5 @@ fn album_sorrend(bal: &AlbumSor, jobb: &AlbumSor) -> Ordering {
 }
 
 #[cfg(test)]
-mod tesztek {
-    use super::{AlbumLista, AlbumSor, AlbumSorTipus};
-    use std::collections::HashSet;
-
-    fn sor(azonosito: &str, nev: &str) -> AlbumSor {
-        AlbumSor {
-            token: azonosito.to_owned(),
-            nev: Some(nev.to_owned()),
-            tipus: AlbumSorTipus::Felhasznaloi,
-            tagok: Vec::new(),
-            tartalek: Vec::new(),
-        }
-    }
-
-    #[test]
-    fn az_uj_album_sora_a_neve_szerinti_helyre_kerul() {
-        let mut lista = AlbumLista {
-            albumok: vec![sor("a1", "Alfa"), sor("z1", "Zsuzsa")],
-            helyi_uresek: Vec::new(),
-            rejtettek: HashSet::new(),
-            sajat_rejtettek: HashSet::new(),
-            rejtett_mappak: HashSet::new(),
-            kepidok: std::sync::Arc::default(),
-        };
-        lista.uj_ures_album("k1".to_owned(), Some("Közép".to_owned()));
-        let nevek: Vec<&str> = lista
-            .albumok()
-            .iter()
-            .filter_map(|sor| sor.nev.as_deref())
-            .collect();
-        assert_eq!(nevek, ["Alfa", "Közép", "Zsuzsa"]);
-        lista.uj_ures_album("b1".to_owned(), Some("Béta".to_owned()));
-        let nevek: Vec<&str> = lista
-            .albumok()
-            .iter()
-            .filter_map(|sor| sor.nev.as_deref())
-            .collect();
-        assert_eq!(nevek, ["Alfa", "Béta", "Közép", "Zsuzsa"]);
-        // Ugyanaz az azonosító nem kerül be kétszer.
-        lista.uj_ures_album("k1".to_owned(), Some("Közép".to_owned()));
-        assert_eq!(lista.albumok().len(), 4);
-        // Azonos névnél az azonosító dönt. A név nélküli album a sor
-        // végére megy, ahogy a PicasaPy sorrendjében is.
-        lista.uj_ures_album("k0".to_owned(), Some("Közép".to_owned()));
-        lista.uj_ures_album("c1".to_owned(), Some("cica".to_owned()));
-        lista.uj_ures_album("n1".to_owned(), None);
-        let sorrend: Vec<&str> = lista
-            .albumok()
-            .iter()
-            .map(|sor| sor.token.as_str())
-            .collect();
-        assert_eq!(sorrend, ["a1", "b1", "c1", "k0", "k1", "z1", "n1"]);
-    }
-
-    #[test]
-    fn a_helyben_letrehozott_ures_album_az_ujraolvasast_is_tuleli() {
-        let mut regi = AlbumLista::default();
-        regi.uj_ures_album("k1".to_owned(), Some("Közép".to_owned()));
-        // A létrehozás előtt indult olvasás még nem hozza az albumot.
-        let olvasott = AlbumLista {
-            albumok: vec![sor("a1", "Alfa")],
-            ..AlbumLista::default()
-        }
-        .helyi_uresekkel(&regi);
-        let sorrend: Vec<&str> = olvasott
-            .albumok()
-            .iter()
-            .map(|sor| sor.token.as_str())
-            .collect();
-        assert_eq!(sorrend, ["a1", "k1"]);
-        // A következő olvasás már hozza: a sor egyszer szerepel, és nem
-        // marad helyi, így későbbi törlés után nem éled újra.
-        let kesz = AlbumLista {
-            albumok: vec![sor("a1", "Alfa"), sor("k1", "Közép")],
-            ..AlbumLista::default()
-        }
-        .helyi_uresekkel(&olvasott);
-        assert_eq!(kesz.albumok().len(), 2);
-        let torolt = AlbumLista {
-            albumok: vec![sor("a1", "Alfa")],
-            ..AlbumLista::default()
-        }
-        .helyi_uresekkel(&kesz);
-        assert_eq!(torolt.albumok().len(), 1);
-    }
-}
+#[path = "albumlista_1003_tesztek.rs"]
+mod tesztek;
