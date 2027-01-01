@@ -135,3 +135,28 @@ fn tartos_hibanal_a_tartaleklista_megtartja_az_elozo_datumokat_772() -> Result<(
     );
     Ok(())
 }
+
+#[test]
+fn a_frissites_mappasorai_ujabb_lekerdezes_nelkul_atvehetok_1112() -> Result<(), String> {
+    let gyoker = Gyoker::uj()?;
+    let mappak = [gyoker.mappa()?];
+    let gyorstar = gyoker.0.join("gyorstar");
+    let mut forras = AlbumForras::uj(&gyorstar);
+    forras.olvas(&mappak);
+    assert!(
+        forras.frissites(&mappak, true).is_some(),
+        "a frissítés nem adott listát"
+    );
+
+    // az index eltűnése után is megvannak a frissítés közben lekérdezett sorok: az átvétel
+    // nem nyitja meg és nem kérdezi végig újra az indexet
+    std::fs::remove_file(gyorstar.join(INDEX_FAJL)).map_err(|hiba| hiba.to_string())?;
+    let sorok = forras
+        .utolso_mappa_sorok()
+        .ok_or("a frissítés mappasorai hiányoznak")?;
+    assert_eq!(sorok.len(), 1);
+    assert_eq!(sorok[0].ut, mappak[0].ut.display().to_string());
+    assert!(sorok[0].datum.is_some(), "a mappa dátuma hiányzik");
+    assert!(forras.utolso_index_frissult());
+    Ok(())
+}

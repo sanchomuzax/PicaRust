@@ -29,6 +29,9 @@ export global KeresoAllapot {
     in property <int> talalat-db: 0;
     // a lefuttatott keresés vágott szava (PicasaPy `searchQuery`), a mező szövege helyett
     in property <string> talalat-kifejezes;
+    // a zöld sáv a rács fölött, szűrt nézetben (#1115)
+    in property <bool> sav-lathato: false;
+    in property <string> sav-szoveg;
     // van mit törölni: az Esc ilyenkor a teljes rácsot adja vissza
     out property <bool> aktiv: self.szoveg != "" || self.csillag-aktiv || self.arc-aktiv
         || self.video-aktiv || self.dupe-aktiv;
@@ -47,6 +50,16 @@ export global KeresoAllapot {
     in-out property <bool> mezo-tartja-a-fokuszt;
     // igaz, amíg a mező a saját Ctrl+F-jét a parancsoknak adja (#1001)
     in-out property <bool> billentyu-a-mezobol;
+    // a kijelölés két vége bájtban: a gépelt betű a kijelölt részt cseréli (#1001)
+    in-out property <int> kijeloles-horgony: 0;
+    in-out property <int> kijeloles-kurzor: 0;
+    // minden növekedése a kijelölést a fenti két végre állítja (gépelés után a végére)
+    in-out property <int> kurzor-keres: 0;
+    // a mező fókuszban áll-e: a gépelés ide viszi a fókuszt (#1001)
+    in-out property <bool> mezo-fokuszban;
+    // a szöveg következő változása a rácson gépelt betű: szerkesztés rögzül, a
+    // Ctrl+Z előzménye nem vész el (#1001)
+    in-out property <bool> gepeles-visszavonhato;
 }
 
 component SzuroGomb inherits Rectangle {
@@ -184,11 +197,35 @@ export component Keresosav inherits Rectangle {
         mezo.focus();
         mezo.select-all();
     }
+    private property <int> figyelt-horgony: mezo.anchor-position-byte-offset;
+    changed figyelt-horgony => {
+        KeresoAllapot.kijeloles-horgony = self.figyelt-horgony;
+    }
+    private property <int> figyelt-kurzor: mezo.cursor-position-byte-offset;
+    changed figyelt-kurzor => {
+        KeresoAllapot.kijeloles-kurzor = self.figyelt-kurzor;
+    }
+    private property <int> figyelt-kurzor-keres: KeresoAllapot.kurzor-keres;
+    changed figyelt-kurzor-keres => {
+        mezo.focus();
+        mezo.set-selection-offsets(KeresoAllapot.kijeloles-horgony,
+            KeresoAllapot.kijeloles-kurzor);
+    }
+    private property <bool> figyelt-mezo-fokusz: mezo.has-focus;
+    changed figyelt-mezo-fokusz => {
+        KeresoAllapot.mezo-fokuszban = self.figyelt-mezo-fokusz;
+    }
     changed figyelt-szoveg => {
         if (self.figyelt-szoveg != root.utolso-szoveg) {
             root.utolso-szoveg = self.figyelt-szoveg;
-            root.visszavonhato = false;
-            SzovegMenuAllapot.mezo-alaphelyzet(root.mezo-id, self.figyelt-szoveg);
+            if (KeresoAllapot.gepeles-visszavonhato) {
+                KeresoAllapot.gepeles-visszavonhato = false;
+                root.visszavonhato = SzovegMenuAllapot.mezo-szerkesztve(
+                    root.mezo-id, self.figyelt-szoveg, KeresoAllapot.kijeloles-kurzor);
+            } else {
+                root.visszavonhato = false;
+                SzovegMenuAllapot.mezo-alaphelyzet(root.mezo-id, self.figyelt-szoveg);
+            }
         }
     }
 
@@ -467,5 +504,47 @@ export component KeresesiOpciok inherits Rectangle {
                 }
             }
         }
+    }
+}
+
+/// A zöld sáv a rács fölött (PicasaPy `filterResultsBar`, #1115): 26 képpont
+/// magas, balra a visszalépő gomb, mellette a látható mappák és képek száma.
+export component ZoldSav inherits Rectangle {
+    height: 26px;
+    background: #5aa865;
+
+    vissza := Rectangle {
+        x: 8px;
+        y: 4px;
+        // a `searchBackToViewAll` mért szélessége: a Qt a feliratét felfelé kerekíti
+        width: 204px;
+        height: 18px;
+        border-radius: 9px;
+        background: #ffffff;
+
+        vissza-felirat := Text {
+            x: 10px;
+            y: 1px;
+            height: parent.height;
+            text: "Vissza az összes megtekintéséhez";
+            font-size: 11px;
+            font-weight: 700;
+            color: #3b8f00;
+            vertical-alignment: center;
+        }
+        TouchArea {
+            clicked => { KeresoAllapot.torles(); }
+        }
+    }
+    Text {
+        // a `filterStatusLabel` mért helye a sávban
+        x: 223px;
+        y: 2px;
+        height: parent.height;
+        text: KeresoAllapot.sav-szoveg;
+        font-size: 12px;
+        font-weight: 700;
+        color: #ffffff;
+        vertical-alignment: center;
     }
 }

@@ -255,6 +255,9 @@ impl OldalsavModell {
     /// Végrehajt egy menüválasztást. Ismeretlen vagy tiltott tételnél `None`, ekkor
     /// semmi nem változik.
     pub fn valaszt_menu(&mut self, azonosito: &str) -> Option<ValasztasEredmeny> {
+        if let Some(eredmeny) = self.fa_menu(azonosito) {
+            return Some(eredmeny);
+        }
         let tetel = MenuTetel::from_menu_azonosito(azonosito)
             .or_else(|| MenuTetel::from_helyi_azonosito(azonosito))?;
         let (asztal_elerheto, kepek_elerheto) = self.gyorsparancsok_elerhetosege();

@@ -159,7 +159,7 @@ fn grain_mag(sorszam: usize) -> u32 {
     mag
 }
 
-fn zaj_bajtok(szo: u32) -> [i32; 3] {
+pub(super) fn zaj_bajtok(szo: u32) -> [i32; 3] {
     [
         ((szo >> VOROS_ELTOLAS) & BAJT_MASZK) as i32,
         ((szo >> ZOLD_ELTOLAS) & BAJT_MASZK) as i32,

@@ -596,8 +596,174 @@ fn a_mentes_kerdese_es_a_fejlec_gombja_a_picasapy_kepe_szerint() -> Eredmeny {
     Ok(())
 }
 
+/// A nyitott menü adott azonosítójú sora: tiltott-e és pipált-e.
+fn tetel_allapota(pad: &Pad, azonosito: &str) -> Option<(bool, bool)> {
+    pad.proba
+        .app
+        .global::<MenuAllapot>()
+        .get_panelek()
+        .iter()
+        .flat_map(|panel| panel.tetelek.iter().collect::<Vec<_>>())
+        .find(|tetel| tetel.azonosito == azonosito)
+        .map(|tetel| (tetel.tiltott, tetel.pipalt))
+}
+
+/// Valódi kattintás a nyitott menü adott azonosítójú sorára (#1000).
+fn tetelre_kattint(pad: &mut Pad, azonosito: &str) -> Eredmeny {
+    pad.utem();
+    let panelek = pad.proba.app.global::<MenuAllapot>().get_panelek();
+    let (panel, sor, tiltott) = panelek
+        .iter()
+        .enumerate()
+        .find_map(|(panel, adat)| {
+            adat.tetelek
+                .iter()
+                .enumerate()
+                .find(|(_, tetel)| tetel.azonosito == azonosito)
+                .map(|(sor, tetel)| (panel, sor, tetel.tiltott))
+        })
+        .ok_or_else(|| format!("nincs {azonosito} a nyitott menüben"))?;
+    if tiltott {
+        return Err(format!("a(z) {azonosito} sor szürke"));
+    }
+    let hely = pad
+        .proba
+        .menupontok
+        .borrow()
+        .iter()
+        .rev()
+        .find(|(p, s, ..)| *p == panel as i32 && *s == sor as i32)
+        .map(|&(_, _, x, y, szel, mag)| (x + szel / 2.0, y + mag / 2.0))
+        .ok_or_else(|| format!("a(z) {azonosito} sor nem rajzolódott ki"))?;
+    pad.egerrel(hely);
+    Ok(())
+}
+
+/// Főmenü nyitása a menüsoron, majd kattintás a kért sorra (#1000).
+fn menusorbol_kattint(pad: &mut Pad, menu: i32, azonosito: &str) -> Eredmeny {
+    pad.proba.menupontok.borrow_mut().clear();
+    pad.proba.app.global::<MenuAllapot>().invoke_nyisd(menu);
+    tetelre_kattint(pad, azonosito)
+}
+
+/// Jobb kattintás a megadott pontra, helyi menü nyitásához (#1000).
+fn jobb_egerrel(pad: &mut Pad, (x, y): (f32, f32)) {
+    pad.proba.menupontok.borrow_mut().clear();
+    let position = LogicalPosition::new(x, y);
+    let ablak = pad.proba.app.window();
+    ablak.dispatch_event(WindowEvent::PointerMoved { position });
+    ablak.dispatch_event(WindowEvent::PointerPressed {
+        position,
+        button: PointerEventButton::Right,
+    });
+    ablak.dispatch_event(WindowEvent::PointerReleased {
+        position,
+        button: PointerEventButton::Right,
+    });
+    pad.utem();
+}
+
+#[test]
+fn a_kep_helyi_menujeben_a_mentes_a_kijelolt_kepet_menti() -> Eredmeny {
+    let ini = "[kep.jpg]\nfilters=sepia=1;\n";
+    let mut pad = Pad::uj("helyi-mentes", &["kep.jpg", "masik.jpg"], ini)?;
+    let elotte = pad.bajtok("kep.jpg")?;
+    pad.proba.kep_kattintas(0, &[])?;
+    pad.var("mentendő a kijelölés", Pad::mentheto)?;
+
+    let kozepe = pad.proba.cella_kozepe(0)?;
+    jobb_egerrel(&mut pad, kozepe);
+    pad.var("él a helyi menü Mentés sora", |p| {
+        tetel_allapota(p, "contextMenuSave") == Some((false, false))
+    })?;
+    tetelre_kattint(&mut pad, "contextMenuSave")?;
+    pad.var("megnyílt a Mentés kérdése", |p| p.lap() == 1)?;
+    pad.egerrel(MENTES_GOMB);
+    pad.var("elkészült a mentés", |p| {
+        p.keszen() && p.ini().is_ok_and(|ini| ini.contains("backuphash="))
+    })?;
+    assert_eq!(pad.bajtok(".picasaoriginals/kep.jpg")?, elotte);
+    Ok(())
+}
+
+#[test]
+fn a_nezo_helyi_menujeben_a_mentes_a_latott_kepet_menti() -> Eredmeny {
+    let ini = "[kep.jpg]\nfilters=sepia=1;\n";
+    let mut pad = Pad::uj("nezo-mentes", &["kep.jpg", "masik.jpg"], ini)?;
+    let elotte = pad.bajtok("kep.jpg")?;
+    pad.proba.kep_kattintas(0, &[])?;
+    pad.var("mentendő a kijelölés", Pad::mentheto)?;
+    menusorbol_kattint(&mut pad, 4, "menuPictureViewAndEdit")?;
+    assert!(pad.proba.app.get_nezo_nyitva(), "a néző nem nyílt meg");
+    pad.var("mentendő a látott kép", Pad::mentheto)?;
+
+    jobb_egerrel(&mut pad, (500.0, 340.0));
+    pad.var("él a néző menü Mentés sora", |p| {
+        tetel_allapota(p, "viewerMenuSave") == Some((false, false))
+    })?;
+    tetelre_kattint(&mut pad, "viewerMenuSave")?;
+    pad.var("megnyílt a Mentés kérdése", |p| p.lap() == 1)?;
+    pad.egerrel(MENTES_GOMB);
+    pad.var("elkészült a mentés", |p| {
+        p.keszen() && p.ini().is_ok_and(|ini| ini.contains("backuphash="))
+    })?;
+    assert_eq!(pad.bajtok(".picasaoriginals/kep.jpg")?, elotte);
+    Ok(())
+}
+
+#[test]
+fn a_kep_es_nezet_menu_szerkesztesi_nezete_a_kijelolt_kepet_nyitja() -> Eredmeny {
+    let mut pad = Pad::uj("szerkesztesi-nezet", &["kep.jpg", "masik.jpg"], "")?;
+    // kijelölés nélkül mindkét tétel szürke, ahogy a PicasaPy-ban
+    pad.proba.menupontok.borrow_mut().clear();
+    pad.proba.app.global::<MenuAllapot>().invoke_nyisd(2);
+    pad.utem();
+    assert_eq!(
+        tetel_allapota(&pad, "menuViewEditView"),
+        Some((true, false)),
+        "kijelölés nélkül a Szerkesztési nézet nem szürke"
+    );
+    pad.proba.app.global::<MenuAllapot>().invoke_nyisd(4);
+    pad.utem();
+    assert_eq!(
+        tetel_allapota(&pad, "menuPictureViewAndEdit"),
+        Some((true, false)),
+        "kijelölés nélkül a Megjelenítés és szerkesztés nem szürke"
+    );
+    pad.billentyu(Key::Escape);
+
+    pad.proba.kep_kattintas(1, &[])?;
+    menusorbol_kattint(&mut pad, 4, "menuPictureViewAndEdit")?;
+    assert!(pad.proba.app.get_nezo_nyitva(), "a néző nem nyílt meg");
+    assert!(
+        pad.proba.app.get_nezo_cim().ends_with("masik.jpg"),
+        "nem a kijelölt kép: {}",
+        pad.proba.app.get_nezo_cim()
+    );
+    // nézőben a Szerkesztési nézet pipált és szürke
+    pad.proba.menupontok.borrow_mut().clear();
+    pad.proba.app.global::<MenuAllapot>().invoke_nyisd(2);
+    pad.utem();
+    assert_eq!(
+        tetel_allapota(&pad, "menuViewEditView"),
+        Some((true, true)),
+        "nézőben a Szerkesztési nézet nem pipált szürke sor"
+    );
+    pad.billentyu(Key::Escape);
+    pad.billentyu(Key::Escape);
+    assert!(!pad.proba.app.get_nezo_nyitva(), "a néző nem záródott be");
+
+    menusorbol_kattint(&mut pad, 2, "menuViewEditView")?;
+    assert!(pad.proba.app.get_nezo_nyitva(), "a néző nem nyílt meg újra");
+    assert!(pad.proba.app.get_nezo_cim().ends_with("masik.jpg"));
+    Ok(())
+}
+
 #[path = "mentes_eredeti_felulet_javitas_tesztek.rs"]
 mod javitas;
 
 #[path = "mentes_eredeti_felulet_vissza_tesztek.rs"]
 mod vissza;
+
+#[path = "mentes_osszes_kep_1000_tesztek.rs"]
+mod osszes_kep;

@@ -7,7 +7,9 @@ use std::hash::{BuildHasher, Hasher};
 use std::io;
 use std::path::PathBuf;
 
-use crate::db3_atvetel::{mappa_atvetel, meglevo_albumtokenek, AtvetelJelentes, Db3Foto};
+use crate::db3_atvetel::{
+    mappa_atvetel, mappa_atvetel_nevekkel, meglevo_albumtokenek, AtvetelJelentes, Db3Foto,
+};
 use crate::iras::{betolt_vagy_ures, dokumentum_frissit};
 
 /// Nem nulla, véletlen 64 bites kontaktazonosító `%I64x` alakban.
@@ -23,6 +25,15 @@ pub fn uj_kontakt_azonosito() -> String {
 /// A fotók mappánkénti átvétele. Nem létező mappát nem hoz létre, kihagyja. Ha egy mappában nincs
 /// mit írni, a fájlhoz hozzá sem nyúl.
 pub fn mappakat_atvesz(csoportok: &[(PathBuf, Vec<Db3Foto>)]) -> io::Result<AtvetelJelentes> {
+    mappakat_atvesz_kepekkel(csoportok, &mut HashSet::new())
+}
+
+/// Mint a [`mappakat_atvesz`], és az `irt_kepek` halmazba teszi azoknak a képeknek az útját,
+/// amelyekhez legalább egy mező a `.picasa.ini`-be került (#1206).
+pub fn mappakat_atvesz_kepekkel(
+    csoportok: &[(PathBuf, Vec<Db3Foto>)],
+    irt_kepek: &mut HashSet<PathBuf>,
+) -> io::Result<AtvetelJelentes> {
     let mut albumtokenek: HashSet<String> = csoportok
         .iter()
         .flat_map(|(_, fotok)| fotok.iter())
@@ -59,16 +70,20 @@ pub fn mappakat_atvesz(csoportok: &[(PathBuf, Vec<Db3Foto>)]) -> io::Result<Atve
             continue;
         }
         let mut utolso = AtvetelJelentes::default();
+        let mut nevek = HashSet::new();
         dokumentum_frissit(&ut, true, |dokumentum| {
-            let (uj, jelentes) = mappa_atvetel(
+            nevek.clear();
+            let (uj, jelentes) = mappa_atvetel_nevekkel(
                 dokumentum,
                 fotok,
                 Some(&albumtokenek),
                 &mut uj_kontakt_azonosito,
+                &mut nevek,
             )?;
             utolso = jelentes;
             Ok(uj)
         })?;
+        irt_kepek.extend(nevek.iter().map(|nev| mappa.join(nev)));
         osszes = osszes
             + AtvetelJelentes {
                 mappak: 1,

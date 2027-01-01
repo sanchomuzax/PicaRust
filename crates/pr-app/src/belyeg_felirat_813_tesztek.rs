@@ -206,13 +206,16 @@ fn a_felirat_az_eredeti_picasa_belyegkepevel_egyezik_813() -> Result<(), String>
         ellenproba.osszes_pixel
     );
     assert!(vilagosodas >= 20.0, "a sáv alig világosabb: {vilagosodas}");
-    // a többi sor változatlan
+    // A többi sor változatlan. A bélyegkép kicsinyítő szűrője (#1109) a feliratot a sáv melletti
+    // egy-egy sorba is átviszi: a mért legnagyobb eltérés a felirat nélküli képtől a 2. és a
+    // 9. sorban 3 fokozat (a 3..=8 sorokban 5-66, az összes többiben legfeljebb 2).
     for (x, y, p) in vele
         .enumerate_pixels()
         .filter(|(_, y, _)| !(3..=8).contains(y))
     {
         let q = nelkule.get_pixel(x, y);
-        assert!(p.0[0].abs_diff(q.0[0]) <= 2, "({x}; {y}): {p:?} {q:?}");
+        let tures = if y == 2 || y == 9 { 3 } else { 2 };
+        assert!(p.0[0].abs_diff(q.0[0]) <= tures, "({x}; {y}): {p:?} {q:?}");
     }
     Ok(())
 }

@@ -373,6 +373,8 @@ impl Kezelo {
             self.talca_mappak_ujraolvasasa(&tagok);
             self.kijeloles_kozzetetele(app);
         }
+        // a kész felosztás új mappája megnyílik, ahogy a PicasaPy-ban (#1000)
+        self.felosztas_cel_utem(app);
         if let Some((token, utak)) = self.athelyezes.album_beillesztes_kivesz() {
             let talalatok = self
                 .oldalsav_kezelo
@@ -529,6 +531,12 @@ impl Kezelo {
             }
             Eredmeny::OlvasatlanMappak(mappak) => self.olvasatlan_mappak_erkeztek(app, mappak),
             Eredmeny::ElerhetetlenMappak(mappak) => self.elerhetetlen_mappak_erkeztek(app, &mappak),
+            Eredmeny::EltuntFigyeltGyokerek(gyokerek) => {
+                // piros hibasáv a gyökér nevével, csak változáskor (#1261)
+                let sav = app.global::<HibasavAllapot>();
+                sav.set_ertesites_szoveg(Default::default());
+                sav.set_szoveg(munkasok::eltunt_gyokerek_szovege(&gyokerek).into());
+            }
             Eredmeny::FigyeltRendezes(rendezes) => self.figyelt_rendezes(app, rendezes),
             Eredmeny::RejtettMappak(Ok(adatok)) => {
                 rejtett_kepek_felulet::adatok_erkeztek(self, app, adatok);
@@ -765,6 +773,12 @@ mod oldalsav_olvasatlan_felulet_tesztek;
 #[cfg(test)]
 #[path = "racs_fejlec_tesztek.rs"]
 mod racs_fejlec_tesztek;
+#[cfg(test)]
+#[path = "racs_nagyito_kep_tesztek.rs"]
+mod racs_nagyito_kep_tesztek;
+#[cfg(test)]
+#[path = "racs_nagyito_tesztek.rs"]
+mod racs_nagyito_tesztek;
 #[cfg(test)]
 #[path = "felulet_racs_tesztek.rs"]
 pub(crate) mod racs_tesztek;

@@ -121,6 +121,8 @@ pub struct FajlmuveletBemenet {
     /// Opcionális: az indexbeli mappaazonosítók feloldott útvonalanként
     /// (vágólapos azonosmappa-szűréshez, szimbolikus linkekhez is).
     pub mappa_azonositok: HashMap<PathBuf, i64>,
+    /// A felosztás képei után, csak teljes sikerkor mozgó kísérők (#1000).
+    pub felosztas_kiserok: Option<Vec<PathBuf>>,
     /// Az útvonal- és fájlnév-normalizálás platformszabálya (alapértelmezés szerint a futó rendszeré).
     pub ut_szabaly: UtSzabaly,
 }
@@ -136,6 +138,7 @@ impl Default for FajlmuveletBemenet {
             forras_eredetik: HashMap::new(),
             forras_kiserok: HashMap::new(),
             mappa_azonositok: HashMap::new(),
+            felosztas_kiserok: None,
             ut_szabaly: UtSzabaly::futo(),
         }
     }
@@ -191,6 +194,13 @@ impl FajlmuveletBemenet {
     #[must_use]
     pub fn with_mappa_azonositok(mut self, mappa_azonositok: HashMap<PathBuf, i64>) -> Self {
         self.mappa_azonositok = mappa_azonositok;
+        self
+    }
+
+    /// A felosztás kísérői: a köteg hibánál megáll (#1000).
+    #[must_use]
+    pub fn with_felosztas_kiserok(mut self, kiserok: Vec<PathBuf>) -> Self {
+        self.felosztas_kiserok = Some(kiserok);
         self
     }
 
@@ -263,6 +273,7 @@ pub struct VegrehajtasiTerv {
     pub hazirend: UtkozesHazirend,
     pub celmappa: PathBuf,
     pub megall_hibanal: bool,
+    pub felosztas_kiserok: Option<Vec<PathBuf>>,
     pub lepesek: Vec<FajlTerv>,
 }
 
@@ -289,7 +300,8 @@ impl FajlmuveletFolyamat {
     #[must_use]
     pub fn indit(inditas: InditasMod, mut bemenet: FajlmuveletBemenet) -> Self {
         let muvelet = inditas.muvelet();
-        let megall_hibanal = matches!(inditas, InditasMod::VagolapBeillesztes { .. });
+        let megall_hibanal = matches!(inditas, InditasMod::VagolapBeillesztes { .. })
+            || bemenet.felosztas_kiserok.is_some();
         if megall_hibanal {
             bemenet.kijelolt_utak = szurt_utak_inditashoz(inditas, &bemenet);
         }
@@ -717,6 +729,7 @@ pub fn tervez_muveletet(
         hazirend,
         celmappa,
         megall_hibanal,
+        felosztas_kiserok: bemenet.felosztas_kiserok.clone(),
         lepesek,
     }
 }

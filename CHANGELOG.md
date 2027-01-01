@@ -6,8 +6,71 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.173.0] - 2027-01-01
+
+- A kép helyi menüjében a Mappa felosztása itt a kijelölt képtől a mappa végéig a képeket új testvérmappába teszi, a tulajdonságok ablakával, ahogy a PicasaPy; a helyi Mentés a jobb gombbal választott kép szerkesztése szerint él (#1000).
+- A nem elérhető mappa üzenete az induláskor visszaállított mappánál és a Nézet menü gyorsmappáinál is megjelenik; a mappasor súgója görgetés közben eltűnik (#1091).
+- A mappatörlés windowsos próbái kivárják, amíg a háttérben futó bejárás elengedi a mappát (#942).
+- A Kép menü Csoportos szerkesztés almenüjének Automatikus vörösszem-eltávolítás pontja a PicasaPy szerint kapcsolja a kijelölt képek vörösszem-jelölését: bekapcsolva csak a jelölést írja be, a képet még nem változtatja meg, kikapcsolva a kézi javítást is leveszi, amit a Visszavonás visszahoz; a videókat kihagyja és szól róla (#944).
+
+## [0.172.0] - 2027-01-01
+
+- Az áthelyezés közben sorba állított szülőmappa-törlés az áthelyezés után lefut. (#1056)
+- A lapos mappalista minden mappasorának súgója megmutatja a mappa elérési útját, a nem elérhető mappáé a tájékoztató mondattal együtt. Az eltűnt figyelt gyökér piros hibasávot kap a gyökér nevével. (#1261)
+
+## [0.171.0] - 2027-01-01
+
+- A bélyegképek élesebbek: a kicsinyítésük a Picasa saját magján készül, ahogy a PicasaPy-ban. A régi bélyegképek maguktól újra készülnek. (#1109)
+- Az Import a Picasából ablak kimondja a nem található képek mappáinak számát, későbbi adatbázis hibájánál a már átvett képek számát, a figyelt lista kimaradt sorainak számát, hosszú útvonalnál pedig a hiba oka is sorokra törve látszik (#1206).
+- A háttérkép beállítása új próbákat kapott: a PowerShell hívás valódi folyamattal is próbálva van, és sikertelen beállítás után a menüpont újra él. (#930)
+- A zbus csomag 5.19.3-as, javított kiadása: lezárja a RUSTSEC-2026-0752 biztonsági figyelmeztetést (#1041).
+
+## [0.170.0] - 2027-01-01
+
+- Keresés közben a mappára kattintás a mappa találataira szűkít, a keresés megmarad, és a rács fölött zöld sáv mutatja a látható mappák és képek számát, visszalépő gombbal (#1115).
+- A kijelzők későn érkező adata nem írja felül a felhasználó közbeni új méretét; ha a kijelzők listája üres marad, a mentett nagyra nyitott állapot a várakozás végén is érvénybe lép (#1014).
+- Új próbák: Fókusznagyítás, zaj, hatvanas évek, keretek, átméretezés, szín, tilt és vágás. (#1114)
+- A főmenü frissítése megtartja a megnyitott mappa bélyegképeit, a függő elrejtés pedig ütemezetten újrapróbálkozik. (#1083).
+
+## [0.169.0] - 2026-12-31
+
+- Az alsó sáv nagyítója bekapcsolva a rács képein húzva a kurzor alatti részletet teljes felbontásban mutatja, a kép megnyitása nélkül, ahogy a PicasaPy. (#1015)
+- A bélyegképek gyorstára akkor is a megengedett méretre csökken, ha csak a nagy bélyegképek szaporodtak benne (#1027).
+
+## [0.168.0] - 2026-12-31
+
+- A Mentés a kép és a néző helyi menüjéből is indítható, ha van el nem mentett szerkesztés (#1000).
+- A Kép menü Megjelenítés és szerkesztés és a Nézet menü Szerkesztési nézet pontja a kijelölt képet nyitja meg a nézőben, a Ctrl+3 billentyűvel együtt (#1000).
+
+## [0.167.0] - 2026-12-31
+
+- Az Albumok szakasz üres részének új album súgója a szűrőgombok mellett is látszik, és a húzott képek új albumot hoznak létre, ahogy a PicasaPy-ban; csak a szöveges keresés rejti el. (#971)
+- A gyorsnézőből felvett nagy mappa darabolva töltődik be, és az indexfrissítés utáni teljes mappadátum-lekérdezés elmarad (#1112).
+
+## [0.166.0] - 2026-12-31
+
+- A mappa és az album weboldalként exportálható HTML- vagy XML-sablonokkal. A meglévő célmappában lévő, nem a PicaRust által készített fájlt az export nem írja felül (#991).
+- Linuxon az elkészült weboldal FTP-n közzétehető; a jelszó csak a rendszer kulcstárába kerül, ehhez a `secret-tool` kell. Windowson a menüpont egyelőre szürke (#991).
+- A főablak mentett helye akkor is visszaáll, ha a mérete nincs mentve; a címsor két kijelző közti résben sem marad foghatatlan; Linuxon, X11 alatt az ablak a panel nélküli területre kerül (#1014).
+- Több kijelölt kép a kijelölés sorrendjében nyílik meg a társított programban (#1000).
+- A Fájl menüből indított megnyitás egyetlen hibás fájlnál is összegző üzenetet ad, a kép és a néző helyi menüjéből indítva a konkrét hiba látszik (#1000).
+
+## [0.165.0] - 2026-12-31
+
+- Az album rendezésekor a Shift lenyomása mellett választott dátum, név vagy méret szerinti rendezés csökkenő sorrendet ad, ahogy a PicasaPy-ban. (#971)
+- Az Összes szerkesztés visszavonása működik a kép és a néző helyi menüjében és a Kép menüben, megerősítő kérdéssel, vörösszem esetén figyelmeztet. (#1000)
+
+## [0.164.0] - 2026-12-31
+
+- A mappafa helyi menüjéből az összes ág kibontása és összecsukása, a mappalistán gépelt betű a keresőbe kerül, a Ctrl+F9 a nézőben az utolsó képig léptet. (#1001)
+- A főablak mentett helye eltérő nagyítású kijelzők mellett is ugyanarra a kijelzőre áll vissza, Windowson a tálca nélküli területhez igazodva, a hely új kulcson íródik. (#1014)
+- Az Import a Picasából ablak kimondja, hány kép adata jött át, a figyelt mappák hiányzó, üres és olvashatatlan listáját külön jelzi, a mentés indítási hibája a mappák sorában is látszik, adatbázis nélkül pedig a megadott mappát nevezi meg (#1206).
+- A Poszterbeállítások ablak mérete, gombsora és legördülői követik az eredeti Picasa mért elrendezését, a magyar feliratokhoz igazítva. (#1222)
+
 ## [0.163.0] - 2026-12-31
 
+- A lecsatolt meghajtó mappái és képei megmaradnak a mappalistán és az indexben. A soruk dőlt és halvány, fölé állva súgó mondja meg, hogy a mappa jelenleg nem elérhető, megnyitáskor pedig tájékoztató üzenet jelenik meg, amíg a meghajtó vissza nem tér. (#1021)
+- Ha egy figyelt mappát átneveznek a lemezen, a program követi: a mappa az új néven marad a listán, a leírásai, albumtagságai és képbeállításai is vele mennek. (#1021)
 - Új próbák védik a Fókusznagyítás és más effektek eseteit. (#1114)
 
 ## [0.162.0] - 2026-12-31

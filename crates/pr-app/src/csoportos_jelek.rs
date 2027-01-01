@@ -2,13 +2,18 @@
 //! csoportos szerkesztés kötegén megy (mappánként egy írás háttérszálon, kilépéskor bevárva); itt a
 //! tükrözés és a csillag ini-módosítása és a parancsok hozzárendelése van. A viselkedés a
 //! PicasaPy-ból mért (`referencia/picasapy-forgatas-csillag`).
-use super::{csoportok, koteg, nev, tajekoztatas, video_e, CsoportosParancs, Haladas, Kesz};
+use super::{
+    csoportok, korabbi, koteg, lanc_bovitese, nev, tajekoztatas, video_e, CsoportosParancs,
+    Haladas, IniEredmeny, Kesz, KULCSOK, VIDEO_SZOVEG,
+};
 use crate::effekt_katalogus::{ful_csempei, ELSO_FUL};
 use crate::elrendezes::SorTipus;
 use crate::felulet::racs_felulet::FeluletiEsemeny;
 use crate::gyorsbill::ParancsAzonosito;
 use crate::racsmodell::Allapot;
-use crate::{AppWindow, DiavetitesAllapot, EffektAllapot, TarsitasAllapot};
+use crate::{
+    AppWindow, DiavetitesAllapot, EffektAllapot, TarsitasAllapot, VagasAllapot, VorosszemAllapot,
+};
 use pr_ini::IniDocument;
 use slint::ComponentHandle;
 use std::cell::RefCell;
@@ -34,6 +39,63 @@ pub(crate) fn tajekoztato_bezarasa(app: &AppWindow) {
         }
     });
 }
+
+/// A vörösszem kapcsolása a PicasaPy `session.toggle` szabályával, a névre
+/// illesztve (`ini/filters.py` `matches`): ha a láncban van pontosan `redeye`
+/// nevű tag, minden ilyen tag törlődik, a paraméteres kézi javítás is, különben
+/// `redeye=1` kerül a lánc végére. A `Redeye` név nem egyezik, az megmarad, és az
+/// írás a nevét kanonikus alakjára rendezi. Üres láncnál nincs érték, a hívó a
+/// `filters` kulcsot törli. A megmaradó lánc írása a közös bővítés útján megy, így
+/// a nevek és a régi alakok ugyanúgy rendeződnek, mint a többi effektnél.
+pub(super) fn vorosszem_lanc(lanc: &str) -> IniEredmeny<Option<String>> {
+    let vorosszem = |tag: &str| tag.split('=').next() == Some("redeye");
+    if !lanc.split(';').any(vorosszem) {
+        return Ok(Some(lanc_bovitese(lanc, "redeye")?));
+    }
+    let marad: String = lanc
+        .split(';')
+        .filter(|tag| !tag.is_empty() && !vorosszem(tag))
+        .map(|tag| format!("{tag};"))
+        .collect();
+    if marad.is_empty() {
+        return Ok(None);
+    }
+    // a bővítés a megmaradó láncot rendezi, a végére tett pontos tagot töröljük
+    let rendezett = lanc_bovitese(&marad, "redeye")?;
+    Ok(rendezett
+        .strip_suffix("redeye=1;")
+        .map(str::to_owned)
+        .filter(|uj| !uj.is_empty()))
+}
+
+pub(super) fn alkalmaz(
+    utak: &[PathBuf],
+    effekt: &str,
+    jel: &AtomicBool,
+    haladas: &Haladas<'_>,
+) -> Kesz {
+    koteg(
+        utak,
+        true,
+        Some(VIDEO_SZOVEG),
+        true,
+        (jel, haladas),
+        &|regi, uj, ut| {
+            let regi_lanc = regi.section(&nev(ut)).and_then(|s| s.get("filters"));
+            let uj = if effekt == "redeye" {
+                match vorosszem_lanc(regi_lanc.unwrap_or_default())? {
+                    Some(lanc) => uj.ertek_beallitva(&nev(ut), "filters", &lanc)?,
+                    None => uj.kulcs_torolve(&nev(ut), "filters")?,
+                }
+            } else {
+                let lanc = lanc_bovitese(regi_lanc.unwrap_or_default(), effekt)?;
+                uj.ertek_beallitva(&nev(ut), "filters", &lanc)?
+            };
+            Ok((uj, true, Some(korabbi(regi, ut, &KULCSOK))))
+        },
+    )
+}
+
 const VIZSZINTES: u8 = 1;
 const FUGGOLEGES: u8 = 2;
 
@@ -344,16 +406,35 @@ pub(crate) fn nezoben_billentyuvel(app: &AppWindow, effekt: &str) {
     }
 }
 
-/// A nézőben az effekt a szerkesztőn át hat, ott a Visszavonás veszi vissza.
-pub(crate) fn nezoben(app: &AppWindow, effekt: &str) {
+/// Félkész munka a nézőben: nyitott vágókeret vagy megjelölt szemek. A köteg
+/// befejezése újratölti a képet, a félkész kijelölés elveszne, ezért ilyenkor a
+/// vörösszem kapcsolása kimarad, a kijelölés megmarad.
+fn felkesz_munka(app: &AppWindow) -> bool {
+    match app.get_szerkeszto_allapot().aktiv_eszkoz.as_str() {
+        "crop" => app.global::<VagasAllapot>().get_sel_van(),
+        "redeye" => slint::Model::row_count(&app.global::<VorosszemAllapot>().get_regiok()) > 0,
+        _ => false,
+    }
+}
+
+/// A nézőben az effekt a szerkesztőn át hat, ott a Visszavonás veszi vissza. A
+/// vörösszem kivétel: nincs csempéje, a hívó köteg útja kapcsolja, ezért hamis értékkel
+/// tér vissza. A PicasaPy a nézőben csak nyitott paraméterpanelnél hagyja ki, az aktív
+/// eszköz nem tiltja, videón a köteg üzenete szól a kihagyott videóról. Félkész
+/// vágókeret vagy megjelölt szemek mellett a kapcsolás kimarad, hogy a félkész
+/// munka megmaradjon.
+pub(crate) fn nezoben(app: &AppWindow, effekt: &str) -> bool {
     let fulek = app.global::<EffektAllapot>();
+    if effekt == "redeye" {
+        return fulek.get_param_panel_nyitva() || felkesz_munka(app);
+    }
     if nezoi_effekt_tiltott(app) {
-        return;
+        return true;
     }
     if matches!(effekt, "autolight" | "autocolor" | "enhance") {
         fulek.set_ful(0);
         app.invoke_szerkeszto_esemeny(effekt.into(), 0.0);
-        return;
+        return true;
     }
     fulek.set_ful(ELSO_FUL);
     let kulcs = if effekt == "unsharp" {
@@ -368,24 +449,28 @@ pub(crate) fn nezoben(app: &AppWindow, effekt: &str) {
         Some(hely) => app.invoke_szerkeszto_esemeny("effekt".into(), hely as f32),
         None => app.invoke_szerkeszto_esemeny(format!("menu-{effekt}").into(), 0.0),
     }
+    true
 }
 
-/// Áthelyezés alatt a nézőből kért effekt sorba áll, videón néma.
+/// Áthelyezés alatt a nézőből kért effekt sorba áll. A vörösszem videón is sorba
+/// áll, a köteg üzenete szól a kihagyott videóról, aktív eszköz mellett is fut.
 pub(super) fn nezo_effekt_sorba(
     app: &AppWindow,
     effekt: &'static str,
     cel: Vec<PathBuf>,
     ki: &Sender<FeluletiEsemeny>,
 ) {
-    // nyitott panel vagy aktív eszköz mellett kért effekt a PicasaPy szerint nem fut és nem áll sorba;
-    // csak a panel nyitása előtt sorba állt kérés vár a sor elején
+    // nyitott panel mellett kért effekt a PicasaPy szerint nem fut és nem áll sorba,
+    // aktív eszköz mellett sem, a vörösszem kivétel; csak a panel nyitása előtt sorba
+    // állt kérés vár a sor elején
     if app.global::<EffektAllapot>().get_param_panel_nyitva()
-        || !app.get_szerkeszto_allapot().aktiv_eszkoz.is_empty()
+        || effekt == "redeye" && felkesz_munka(app)
+        || effekt != "redeye" && !app.get_szerkeszto_allapot().aktiv_eszkoz.is_empty()
     {
         return;
     }
     if let Some(ut) = cel.into_iter().next() {
-        if !video_e(&ut) {
+        if effekt == "redeye" || !video_e(&ut) {
             let _ = ki.send(FeluletiEsemeny::NezoEffektKerelem(effekt, ut));
         }
     }

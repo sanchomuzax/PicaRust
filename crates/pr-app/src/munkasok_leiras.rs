@@ -205,6 +205,36 @@ fn levalasztott_os(ut: &Path, gyokerek: &[PathBuf]) -> bool {
     })
 }
 
+/// Az eltűnt figyelt gyökerek, háttérszálon mérve (#1261): csak a gyökér maga
+/// számít, ahogy a PicasaPy szinkronja nézi (`not root_path.is_dir()`,
+/// scanner/walker.py), ezért az elérhetetlen almappa önmagában nem jelzi, a
+/// soha nem indexelt gyökér viszont igen. Az üres csatolási pont könyvtár,
+/// tehát nem eltűnt.
+pub(crate) fn eltunt_figyelt_gyokerek(gyokerek: &[String]) -> Vec<PathBuf> {
+    let mut eltunt: Vec<PathBuf> = Vec::new();
+    for gyoker in gyokerek {
+        let ut = PathBuf::from(gyoker);
+        if !gyoker.is_empty() && !ut.is_dir() && !eltunt.contains(&ut) {
+            eltunt.push(ut);
+        }
+    }
+    eltunt
+}
+
+/// Az eltűnt gyökerek hibasávja szövege a PicasaPy mondatával (#1261).
+pub(crate) fn eltunt_gyokerek_szovege(gyokerek: &[PathBuf]) -> String {
+    gyokerek
+        .iter()
+        .map(|gyoker| {
+            format!(
+                "{0}: A szkennelendő gyökér nem létezik: {0}",
+                gyoker.display()
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("; ")
+}
+
 /// A figyelő elérhetetlen mérés legfeljebb tíz másodpercenként fut, és csak változásnál
 /// ad üzenetet (#1021). Az első mérés mindig üzen: az induláskor küldött jelölés így nem
 /// ragadhat be, ha a mappa a figyelő első mérése előtt visszatér.
@@ -212,11 +242,54 @@ fn levalasztott_os(ut: &Path, gyokerek: &[PathBuf]) -> bool {
 pub(crate) struct ElerhetetlenFigyelo {
     utolso_meres: Option<Instant>,
     lista: Option<HashSet<PathBuf>>,
+    gyokerek: Vec<String>,
+    eltunt_utolso_meres: Option<Instant>,
+    eltunt_lista: Option<Vec<PathBuf>>,
+    /// Egyszer már hiányzónak mért, de még meg nem erősített gyökerek.
+    eltunt_jelolt: Vec<PathBuf>,
 }
 
 impl ElerhetetlenFigyelo {
     pub(crate) fn uj() -> Self {
         Self::default()
+    }
+
+    /// A figyelt gyökerek friss listája a következő méréshez (#1261); a hívó
+    /// háttérszál, a beállítások olvasása is ott történik.
+    pub(crate) fn gyokerek_beallit(&mut self, gyokerek: Vec<String>) {
+        self.gyokerek = gyokerek;
+    }
+
+    /// Az újonnan eltűnt figyelt gyökerek, legfeljebb tíz másodpercenként
+    /// mérve (#1261). Az első mérés csak rögzíti az állapotot, mert az
+    /// induláskori mérést a felület már megkapta; utána csak változás
+    /// ad üzenetet, üres listával is, ha a gyökér visszatért. Az új eltűnést a következő
+    /// lépés mérése erősíti meg: közben a figyelő követi az átnevezett mappát, és a régi
+    /// neve kikerül a figyeltek közül.
+    pub(crate) fn eltunt_frissites(&mut self, most: Instant) -> Option<Vec<PathBuf>> {
+        if self.eltunt_jelolt.is_empty()
+            && self
+                .eltunt_utolso_meres
+                .is_some_and(|utolso| most.duration_since(utolso) < Duration::from_secs(10))
+        {
+            return None;
+        }
+        self.eltunt_utolso_meres = Some(most);
+        let uj = eltunt_figyelt_gyokerek(&self.gyokerek);
+        let Some(regi) = self.eltunt_lista.clone() else {
+            self.eltunt_lista = Some(uj);
+            return None;
+        };
+        let ujak: Vec<PathBuf> = uj.iter().filter(|ut| !regi.contains(ut)).cloned().collect();
+        let jelolt = std::mem::take(&mut self.eltunt_jelolt);
+        if ujak.iter().any(|ut| !jelolt.contains(ut)) {
+            self.eltunt_jelolt = ujak;
+            return None;
+        }
+        let valtozott = regi != uj;
+        self.eltunt_lista = Some(uj.clone());
+        // új eltűnésnél a sáv minden hiányzó gyökeret felsorol, ahogy a PicasaPy szinkronja
+        valtozott.then_some(if ujak.is_empty() { ujak } else { uj })
     }
 
     pub(crate) fn frissites(
@@ -253,6 +326,12 @@ pub(super) fn albumfrissites_kuldese(
     if let Some(lista) = elerhetetlen.frissites(mappak, Instant::now()) {
         ki.send(Eredmeny::ElerhetetlenMappak(lista)).ok()?;
     }
+    // az eltűnt figyelt gyökér külön eredményben megy a felületre (#1261)
+    if let Some(ujak) = elerhetetlen.eltunt_frissites(Instant::now()) {
+        if !ujak.is_empty() {
+            ki.send(Eredmeny::EltuntFigyeltGyokerek(ujak)).ok()?;
+        }
+    }
     let Some(forras) = albumok else {
         return Some(());
     };
@@ -268,8 +347,11 @@ pub(super) fn albumfrissites_kuldese(
         let olvasatlan = forras.indulo_olvasatlan().clone();
         ki.send(Eredmeny::OlvasatlanMappak(olvasatlan)).ok()?;
     }
-    let sorok = index_frissult.then(|| forras.mappa_rendezesi_sorok());
-    if let Some(sorok) = sorok.flatten() {
+    // a frissítés közben lekérdezett mappasorok mennek tovább, újabb teljes lekérdezés nélkül
+    if let Some(sorok) = index_frissult
+        .then(|| forras.utolso_mappa_sorok())
+        .flatten()
+    {
         ki.send(Eredmeny::MappaDatumok(sorok)).ok()?;
     }
     let eredmeny = if index_frissult {

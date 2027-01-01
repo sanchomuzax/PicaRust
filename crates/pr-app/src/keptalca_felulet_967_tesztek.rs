@@ -335,7 +335,17 @@ fn az_osszecsukott_csoport_es_a_kereses_alatt_nincs_uj_album_cel() -> Result<(),
     let mut proba = Proba::uj(680)?;
     proba.kep_kattintas(0, &[])?;
     proba.app.global::<KeresoAllapot>().set_szoveg("a".into());
+    // a mezőben maradt szöveg önmagában nem keresés: a súgó marad (#971)
+    assert_eq!(proba.app.get_uj_album_magassag(), 40.0, "két sorba törik");
+    proba
+        .app
+        .global::<KeresoAllapot>()
+        .set_szoveges_kereses(true);
     assert_eq!(proba.app.get_uj_album_magassag(), 0.0, "keresés közben");
+    proba
+        .app
+        .global::<KeresoAllapot>()
+        .set_szoveges_kereses(false);
     proba.app.global::<KeresoAllapot>().set_szoveg("".into());
     assert_eq!(proba.app.get_uj_album_magassag(), 40.0, "két sorba törik");
 
@@ -353,6 +363,28 @@ fn az_osszecsukott_csoport_es_a_kereses_alatt_nincs_uj_album_cel() -> Result<(),
         );
     });
     Ok(())
+}
+
+/// A szűrőgomb nem szöveges keresés: az üres szakasz súgója látszik, és a
+/// szakasz üres részére húzott kép új albumot hoz létre (#971).
+#[test]
+fn a_szurogomb_mellett_is_uj_album_lesz_a_szakasz_ures_reszere_huzott_kepbol() -> Result<(), String>
+{
+    let mut proba = Proba::uj(680)?;
+    let (_tar, fajlok) = lemezes_mappa(&mut proba)?;
+    proba.app.global::<KeresoAllapot>().set_csillag_aktiv(true);
+    assert_eq!(
+        proba.app.get_uj_album_magassag(),
+        40.0,
+        "a szűrőgomb mellett eltűnt a súgó"
+    );
+    proba.kep_kattintas(6, &[])?;
+    let kezdo = proba.cella_kozepe(6)?;
+    huz(&mut proba, kezdo, UJ_ALBUM_CEL, |app| {
+        assert!(uj_album_cel(app), "a súgó nem lett újalbum-cél");
+    });
+    assert!(!uj_album_cel(&proba.app), "a kiemelés ejtés után megmaradt");
+    uj_album_tagjai(&mut proba, &fajlok[0], 1)
 }
 
 #[test]
