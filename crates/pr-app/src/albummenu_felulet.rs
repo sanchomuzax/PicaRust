@@ -7,12 +7,12 @@ use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
 use pr_index::kepsorrend::{sorted_album, KepSorrendRekord};
-use slint::ComponentHandle;
+use slint::{ComponentHandle, SharedString};
 
 use super::super::racs_felulet::{FeluletiEsemeny, Ujraolvasas};
 use super::super::Kezelo;
 use crate::keptalca::felulet::album as keptalca_album;
-use crate::{naplo, AppWindow, AthelyezesAllapot, HelyiMenuAllapot};
+use crate::{naplo, AppWindow, AthelyezesAllapot, HelyiMenuAllapot, MenuAllapot};
 
 /// A két albummenü egy tétele.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -21,6 +21,7 @@ pub(crate) enum AlbumMuvelet {
     KijelolesTorlese,
     KijelolesMegforditasa,
     IndexkepFrissites,
+    ExportAsHtml,
     Torles,
     Leiras,
     Nevcimkek,
@@ -43,6 +44,7 @@ pub(crate) fn tetel_muvelete(azonosito: &str) -> Option<AlbumMuvelet> {
         "albumMenuClearSelection" | "recentMenuClearSelection" => M::KijelolesTorlese,
         "albumMenuInvertSelection" | "recentMenuInvertSelection" => M::KijelolesMegforditasa,
         "albumMenuRefreshThumbnails" | "recentMenuRefreshThumbnails" => M::IndexkepFrissites,
+        "albumMenuExportAsHtml" | "recentMenuExportAsHtml" => M::ExportAsHtml,
         "albumMenuSortByDate" => M::Rendezes("date"),
         "albumMenuSortByName" => M::Rendezes("name"),
         "albumMenuSortBySize" => M::Rendezes("size"),
@@ -63,7 +65,8 @@ pub(crate) enum AlbumMenuEsemeny {
     Torles(String),
     /// Kiírva: az átírt mappák vagy a hiba szövege.
     Torolve(String, Result<Vec<PathBuf>, String>),
-    Rendezes(String, &'static str),
+    /// Az album, a mód és igaz értékkel a csökkenő irány (Shift a választáskor).
+    Rendezes(String, &'static str, bool),
     Nevcimkek(String),
 }
 
@@ -93,9 +96,25 @@ pub(crate) fn vegrehajt(app: &AppWindow, muvelet: AlbumMuvelet) {
             }
         }
         AlbumMuvelet::Torles => kerdest_nyit(app, &token),
+        AlbumMuvelet::ExportAsHtml => {
+            let forras = if token.is_empty() {
+                SharedString::default()
+            } else {
+                format!("album:{token}").into()
+            };
+            app.global::<crate::WebExportAllapot>()
+                .invoke_nyitas_kerve(false, forras);
+        }
         AlbumMuvelet::Nevcimkek => kuld(AlbumMenuEsemeny::Nevcimkek(token.into())),
         AlbumMuvelet::Rendezes(mod_ertek) => {
-            kuld(AlbumMenuEsemeny::Rendezes(token.into(), mod_ertek));
+            // a PicasaPy `sortAlbum` útja: a választáskor lenyomott Shift a három
+            // kulcsnál csökkenő irányt ad a rendezésnek, a fordított sorrenden nem változtat
+            let csokkeno = app.global::<MenuAllapot>().get_valasztas_shift();
+            kuld(AlbumMenuEsemeny::Rendezes(
+                token.into(),
+                mod_ertek,
+                csokkeno,
+            ));
         }
         AlbumMuvelet::Hatastalan => {}
     }
@@ -135,7 +154,12 @@ pub(super) fn bekot(app: &AppWindow) {
 
 /// A tagok sorrendje a PicasaPy `sorted_album` szabálya szerint. Az indexből hiányzó tag a
 /// lista végén marad, a mostani sorrendjében. Háttérszálon fut.
-fn rendezett_tagok(tagok: Vec<PathBuf>, mod_ertek: &str, gyorstar: Option<&Path>) -> Vec<PathBuf> {
+fn rendezett_tagok(
+    tagok: Vec<PathBuf>,
+    mod_ertek: &str,
+    csokkeno: bool,
+    gyorstar: Option<&Path>,
+) -> Vec<PathBuf> {
     use crate::felulet::mappa_rendezes_felulet::{datum_kulcs, index_sorok};
 
     if mod_ertek == "reverse" {
@@ -173,7 +197,7 @@ fn rendezett_tagok(tagok: Vec<PathBuf>, mod_ertek: &str, gyorstar: Option<&Path>
         .zip(&ismert)
         .map(|(rekord, ut)| ((rekord.mappa.as_str(), rekord.nev.as_str()), ut))
         .collect();
-    match sorted_album(&rekordok, mod_ertek, false) {
+    match sorted_album(&rekordok, mod_ertek, csokkeno) {
         Ok(rendezett) => rendezett
             .into_iter()
             .filter_map(|rekord| utak.get(&(rekord.mappa.as_str(), rekord.nev.as_str())))
@@ -196,7 +220,9 @@ impl Kezelo {
         match esemeny {
             AlbumMenuEsemeny::Torles(token) => self.albumot_torol(token),
             AlbumMenuEsemeny::Torolve(token, eredmeny) => self.album_torolve(app, &token, eredmeny),
-            AlbumMenuEsemeny::Rendezes(token, mod_ertek) => self.albumot_rendez(token, mod_ertek),
+            AlbumMenuEsemeny::Rendezes(token, mod_ertek, csokkeno) => {
+                self.albumot_rendez(token, mod_ertek, csokkeno)
+            }
             AlbumMenuEsemeny::Nevcimkek(token) => self.album_arckeresese(&token),
         }
     }
@@ -271,7 +297,7 @@ impl Kezelo {
         }
     }
 
-    fn albumot_rendez(&mut self, token: String, mod_ertek: &'static str) {
+    fn albumot_rendez(&mut self, token: String, mod_ertek: &'static str, csokkeno: bool) {
         let tagok = self.album_tagjai(&token);
         let gyorstar = self.gyorstar.clone();
         let ki = self.felulet_ki.clone();
@@ -285,7 +311,7 @@ impl Kezelo {
             let _sor = index_ut.as_deref().map(crate::index_sor::sorra_var);
             // a lemezen most álló sorrend: egy előző írás közben befejeződhetett
             let tagok = friss_sorrend(&token, tagok);
-            let uj = rendezett_tagok(tagok, mod_ertek, gyorstar.as_deref());
+            let uj = rendezett_tagok(tagok, mod_ertek, csokkeno, gyorstar.as_deref());
             if let Some((uj, kimaradt)) = album_atrendezes_es_iras(&token, &uj, &uj, None) {
                 let hiba = (!kimaradt.is_empty()).then(|| {
                     let uzenet = format!(

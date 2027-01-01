@@ -62,21 +62,7 @@ impl Kezelo {
             }
             MappaEsemeny::BelyegFrissites(ut) => self.belyegeket_torol(&ut, false, false),
             MappaEsemeny::Nevcimkek(ut) => self.mappa_nevcimke_keresese(&ut),
-            MappaEsemeny::TeljesFrissites => {
-                if self.gyorstar.is_none() {
-                    self.teljes_frissitest_indit(app);
-                } else if let Some(aktiv) = self
-                    .oldalsav_kezelo
-                    .borrow()
-                    .modell
-                    .aktiv_ut()
-                    .map(PathBuf::from)
-                {
-                    self.belyegeket_torol(&aktiv, false, true);
-                } else {
-                    self.teljes_frissitest_indit(app);
-                }
-            }
+            MappaEsemeny::TeljesFrissites => self.teljes_frissitest_indit(app),
             MappaEsemeny::TeljesBelyegekTorolve(ut) => {
                 self.mappa_ujraolvasas_indit_teljes(ut);
             }
@@ -222,8 +208,10 @@ impl Kezelo {
             .filter(|mappa| mappa.ut.starts_with(&ut))
             .collect();
         let ki = self.felulet_ki.clone();
+        let index_ut = self.gyorstar.as_ref();
         crate::munkasok::picasa::indit_kepernyofelvetel_mappa_ujraolvasasa(
             ut,
+            index_ut.map(|mappa| mappa.join(crate::munkasok::INDEX_FAJL)),
             elozo_resz,
             move |ut, valtozasok, friss, leirasok| {
                 drop(ki.send(FeluletiEsemeny::Mappa(

@@ -723,10 +723,10 @@ mod tesztek {
     }
 
     #[test]
-    fn a_picarust_lancszabaly_elvagja_a_hianyos_szinu_lepest() {
+    fn a_picarust_lancszabaly_elvagja_a_hianyos_lepest() {
         let kep = tesztkep(5, 3);
         assert_eq!(
-            crate::alkalmaz("dir_tint=1,0.5,0.5,0.25,0.25;Invert=1;", &kep),
+            crate::alkalmaz("dir_tint=1,0.5,0.5,0.25;Invert=1;", &kep),
             Ok(kep)
         );
     }

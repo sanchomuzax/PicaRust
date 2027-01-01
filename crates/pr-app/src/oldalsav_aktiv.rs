@@ -258,6 +258,19 @@ impl OldalsavKezelo {
             self.utolso_mappat_ment(ut);
             self.modell.kijelol_utat(ut);
             self.szinkronizal(app);
+            self.elerhetetlen_tajekoztatas(app, ut);
+        }
+    }
+
+    /// Minden mappaváltás szól, ha a mappa most nem elérhető, ahogy a PicasaPy
+    /// `selectFolder` ága (#1021). Keresés közben nem szól: a PicasaPy
+    /// `selectFolderKeepSearch` ága sem ad ilyen jelet.
+    pub(super) fn elerhetetlen_tajekoztatas(&self, app: &AppWindow, ut: &str) {
+        if !super::kereses_aktiv(app) && self.modell.elerhetetlen_e(ut) {
+            let sav = app.global::<crate::HibasavAllapot>();
+            let szoveg = "Ez a mappa jelenleg nem elérhető (például lecsatolt meghajtó vagy hálózati megosztás). A képei az adatbázisban maradnak, a bélyegképek a gyorsítótárból látszanak, de az eredeti fájlok most nem nyithatók meg és nem szerkeszthetők.";
+            sav.set_ertesites_szoveg(szoveg.into());
+            sav.set_szoveg(szoveg.into());
         }
     }
     /// Az értesítőről megnyitott mappa még nincs a rácsban: a határidőig várunk rá.
@@ -650,6 +663,7 @@ pub(super) fn ugyanaz_a_sor(a: &MappaElem, b: &MappaElem) -> bool {
         van_gyerek,
         kibontva,
         olvasatlan,
+        elerhetetlen,
         borito,
         van_borito,
         koztes,
@@ -666,8 +680,13 @@ pub(super) fn ugyanaz_a_sor(a: &MappaElem, b: &MappaElem) -> bool {
         && *van_gyerek == b.van_gyerek
         && *kibontva == b.kibontva
         && *olvasatlan == b.olvasatlan
+        && *elerhetetlen == b.elerhetetlen
         && *koztes == b.koztes
         && *kijelolt == b.kijelolt
         && *van_borito == b.van_borito
         && (!van_borito || *borito == b.borito)
 }
+
+#[cfg(test)]
+#[path = "oldalsav_elerhetetlen_tesztek.rs"]
+mod elerhetetlen_1021_tesztek;

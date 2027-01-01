@@ -58,24 +58,63 @@ fn gyoker_ideje(gyoker: &Path) -> Option<u64> {
         .map(|ido| ido.as_secs())
 }
 
+/// A nagy szint almappáinak legkésőbbi módosítási ideje. Olvasási hibánál
+/// `None`, ilyenkor az átnézés nem maradhat ki. Ha nincs nagy szintű
+/// almappa, az idő nulla.
+fn nagy_szint_ideje(gyoker: &Path) -> Option<u64> {
+    let mut legkesobbi = 0u64;
+    for elem in std::fs::read_dir(gyoker).ok()? {
+        let elem = elem.ok()?;
+        let nev = elem.file_name();
+        let Some(szam) = nev.to_str().and_then(|nev| nev.strip_prefix("sz")) else {
+            continue;
+        };
+        if szam.is_empty() || !szam.bytes().all(|b| b.is_ascii_digit()) {
+            continue;
+        }
+        // csak a mappa szint, az ilyen nevű fájl nem
+        if elem.file_type().ok()?.is_dir() {
+            legkesobbi = legkesobbi.max(gyoker_ideje(&elem.path())?);
+        }
+    }
+    Some(legkesobbi)
+}
+
+/// Az átnézés kimarad, ha a bejegyzés egy napnál frissebb, a méret a
+/// korlát alatt volt, és sem a gyökér, sem a nagy szint almappája nem
+/// változott az átnézés kezdete óta. Azonos másodperc már változás, ahogy
+/// a PicasaPy is kezeli, mert a bejegyzés egész másodpercet tart.
+fn kihagyhato(
+    ido: u64,
+    meret: u64,
+    gyoker_ido: Option<u64>,
+    nagy_ido: Option<u64>,
+    korlat: u64,
+    most: u64,
+) -> bool {
+    most.saturating_sub(ido) < SZUNET_MASODPERC
+        && meret <= korlat
+        && gyoker_ido.is_some_and(|gyoker_ido| gyoker_ido < ido)
+        && nagy_ido.is_some_and(|nagy_ido| nagy_ido < ido)
+}
+
 /// A takarítás, ha kell: friss bejegyzés és változatlan gyökér mellett
 /// kimarad, a korlát felett viszont azonnal fut. A visszatérés a törölt
 /// bájtok száma.
-/// Az átnézés kimarad, ha a bejegyzés egy napnál frissebb, a méret a
-/// korlát alatt volt, és a gyökér az átnézés kezdete óta nem változott.
-fn kihagyhato(ido: u64, meret: u64, gyoker_ido: Option<u64>, korlat: u64, most: u64) -> bool {
-    most.saturating_sub(ido) < SZUNET_MASODPERC
-        && meret <= korlat
-        && gyoker_ido.is_some_and(|gyoker_ido| gyoker_ido <= ido)
-}
-
 pub fn szukseg_eseten(gyoker: &Path, korlat: u64) -> u64 {
     if !gyoker.is_dir() {
         return 0;
     }
     let kezdet = most_masodperc();
     if let Some((ido, meret)) = bejegyzes_olvas(gyoker) {
-        if kihagyhato(ido, meret, gyoker_ideje(gyoker), korlat, kezdet) {
+        if kihagyhato(
+            ido,
+            meret,
+            gyoker_ideje(gyoker),
+            nagy_szint_ideje(gyoker),
+            korlat,
+            kezdet,
+        ) {
             return 0;
         }
     }
@@ -329,18 +368,68 @@ mod tesztek {
     fn napi_kihagyas_es_oreg_bejegyzes_utan_futas() -> Result<(), String> {
         let most = 2_000_000_000u64;
         // egy napon belül, korlát alatt és változatlan gyökérrel kimarad
-        assert!(kihagyhato(most - 3600, 50, Some(most - 3600), 100, most));
+        assert!(kihagyhato(
+            most - 3600,
+            50,
+            Some(most - 3601),
+            Some(0),
+            100,
+            most
+        ));
+        // azonos másodperces módosítás már változás, ahogy a PicasaPy is
+        // kezeli, és olvasási hiba mellett sem maradhat ki az átnézés
+        assert!(!kihagyhato(
+            most - 3600,
+            50,
+            Some(most - 3601),
+            Some(most - 3600),
+            100,
+            most
+        ));
+        assert!(!kihagyhato(
+            most - 3600,
+            50,
+            Some(most - 3601),
+            None,
+            100,
+            most
+        ));
+        assert!(!kihagyhato(most - 3600, 50, None, Some(0), 100, most));
+        // frissebb nagy szintű almappa mellett sem hagyható ki
+        assert!(!kihagyhato(
+            most - 3600,
+            50,
+            Some(most - 3601),
+            Some(most - 60),
+            100,
+            most
+        ));
         // pontosan egy nap után már nem hagyható ki
         assert!(!kihagyhato(
             most - SZUNET_MASODPERC,
             50,
             Some(most - SZUNET_MASODPERC),
+            Some(0),
             100,
             most
         ));
         // korlát feletti mérettel és változott gyökérrel sem hagyható ki
-        assert!(!kihagyhato(most - 3600, 300, Some(most - 3600), 100, most));
-        assert!(!kihagyhato(most - 3600, 50, Some(most - 60), 100, most));
+        assert!(!kihagyhato(
+            most - 3600,
+            300,
+            Some(most - 3600),
+            Some(0),
+            100,
+            most
+        ));
+        assert!(!kihagyhato(
+            most - 3600,
+            50,
+            Some(most - 60),
+            Some(0),
+            100,
+            most
+        ));
         // régi bejegyzés mellett a takarítás valóban lefut és töröl
         let gyoker =
             std::env::temp_dir().join(format!("pr-gyorstar-napi-1027-{}", std::process::id()));
@@ -440,6 +529,46 @@ mod tesztek {
         // a maradék méret a bejegyzésben is a két szint együttese
         let (_, meret) = bejegyzes_olvas(&gyoker).ok_or("nincs bejegyzés")?;
         assert_eq!(meret, 100);
+        let _ = std::fs::remove_dir_all(&gyoker);
+        Ok(())
+    }
+
+    /// Valódi `sz256` mappával: a gyökér változatlan, csak a nagy szint
+    /// nőtt a bejegyzés óta, az átnézés mégis lefut és töröl.
+    // mappát Windowson nem nyit meg a File::open, ott ez a próba nem fut
+    #[cfg(unix)]
+    #[test]
+    fn a_csak_sz256ban_nott_gyorstar_is_sorra_kerul() -> Result<(), String> {
+        let gyoker =
+            std::env::temp_dir().join(format!("pr-gyorstar-sz256-1027-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&gyoker);
+        std::fs::create_dir_all(gyoker.join("sz256")).map_err(hiba)?;
+        fajl_ir(&gyoker.join("sz256/0123456789abcdef.jpg"), 300)?;
+        let ido = most_masodperc().saturating_sub(60);
+        std::fs::write(gyoker.join(BEJEGYZES_FAJL), format!("{ido}:50")).map_err(hiba)?;
+        let mappa_ido = |ut: &Path, masodperc: u64| -> Result<(), String> {
+            std::fs::File::open(ut)
+                .map_err(hiba)?
+                .set_times(
+                    std::fs::FileTimes::new()
+                        .set_modified(UNIX_EPOCH + std::time::Duration::from_secs(masodperc)),
+                )
+                .map_err(hiba)
+        };
+        // mindkét mappa a bejegyzés előtti: az átnézés kimarad
+        mappa_ido(&gyoker, ido - 10)?;
+        mappa_ido(&gyoker.join("sz256"), ido - 10)?;
+        assert_eq!(szukseg_eseten(&gyoker, 100), 0, "változatlanul is futott");
+        assert!(gyoker.join("sz256/0123456789abcdef.jpg").is_file());
+        // csak a sz256 mozdult, a bejegyzéssel azonos másodpercben: az is
+        // változás, sorra kerül és töröl
+        mappa_ido(&gyoker.join("sz256"), ido)?;
+        assert_eq!(
+            szukseg_eseten(&gyoker, 100),
+            300,
+            "a sz256 növekedése kimaradt"
+        );
+        assert!(!gyoker.join("sz256/0123456789abcdef.jpg").exists());
         let _ = std::fs::remove_dir_all(&gyoker);
         Ok(())
     }

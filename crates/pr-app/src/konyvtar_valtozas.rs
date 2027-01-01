@@ -456,6 +456,18 @@ impl Kezelo {
         oldalsav.szinkronizal(app);
     }
 
+    /// A háttérszál mérése a most nem elérhető mappákról (#1021); csak változásnál rajzol újra.
+    pub(super) fn elerhetetlen_mappak_erkeztek(
+        &mut self,
+        app: &AppWindow,
+        mappak: &HashSet<PathBuf>,
+    ) {
+        let mut oldalsav = self.oldalsav_kezelo.borrow_mut();
+        if oldalsav.modell.elerhetetlen_betoltese(mappak) {
+            oldalsav.szinkronizal(app);
+        }
+    }
+
     /// Új albumlista a háttérből; az induló lista hozza a mappafigyelőnek szánt forrást is.
     pub(super) fn album_adat_erkezett(
         &mut self,

@@ -2,7 +2,7 @@
 //! mentése. A `.picasa.ini`-t csak a `pr-ini` írja, a felület szála nem végez lemezműveletet.
 
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::sync::Arc;
@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use pr_ini::folder_category::{read_folder_category, FOLDER_SECTION};
 
-use super::{Eredmeny, Mappa};
+use super::{Eredmeny, Foto, Mappa, INDEX_FAJL};
 use crate::albumok_olvasas::AlbumForras;
 use crate::felulet::oldalsav_felulet::gyujtemenyek::kovetes::MappaKategoriak;
 use crate::{naplo, prioritas};
@@ -20,19 +20,26 @@ const LEZARASI_VARAKOZAS: Duration = Duration::from_millis(500);
 
 /// A nem üres mappaleírások és a gyűjtemény-besorolások, mappaútvonal szerint. A hívó
 /// háttérszál, mert minden mappa `.picasa.ini` fájlját megnyitja.
-pub(crate) fn mappa_leirasok_olvas(mappak: &[Mappa]) -> Eredmeny {
+pub(crate) fn mappa_leirasok_olvas(mappak: &[Mappa], index_ut: Option<&Path>) -> Eredmeny {
     let olvasva = Instant::now();
     let mut leirasok = HashMap::new();
     let mut ertekek = HashMap::new();
     let mut olvasott = HashSet::new();
+    let mut hianyzo = Vec::new();
     for mappa in mappak {
         if !olvasott.insert(&mappa.ut) {
             continue;
         }
         let ini_ut = mappa.ut.join(".picasa.ini");
         let Ok(ini) = pr_ini::iras::betolt_vagy_ures(&ini_ut) else {
+            hianyzo.push(mappa.ut.clone());
             continue;
         };
+        if !mappa.ut.is_dir() || pr_scan::ures_vagy_olvashatatlan(&mappa.ut) {
+            // elérhetetlen mappa leírása és besorolása az indexből él tovább (#1021)
+            hianyzo.push(mappa.ut.clone());
+            continue;
+        }
         let leiras = ini
             .section(FOLDER_SECTION)
             .and_then(|szakasz| szakasz.get("description"))
@@ -46,9 +53,189 @@ pub(crate) fn mappa_leirasok_olvas(mappak: &[Mappa]) -> Eredmeny {
             ertekek.insert(mappa.ut.clone(), kategoria);
         }
     }
+    if let Some(index_ut) = index_ut.filter(|_| {
+        !hianyzo.is_empty()
+            && hianyzo.iter().any(|ut| {
+                // csak akkor nyitjuk az indexet, ha van képe a listán maradt mappának
+                mappak
+                    .iter()
+                    .any(|mappa| &mappa.ut == ut && !mappa.fotok.is_empty())
+            })
+    }) {
+        let _sor = crate::index_sor::sorra_var(index_ut);
+        if let Ok(index) = pr_index::Index::megnyit(index_ut) {
+            if let Ok(tarolt) = index.mappa_leirasok() {
+                for ut in hianyzo {
+                    if let Some((leiras, kategoria)) = tarolt.get(&ut) {
+                        if let Some(szoveg) = leiras {
+                            leirasok.insert(ut.clone(), szoveg.clone());
+                        }
+                        ertekek.insert(ut, kategoria.clone());
+                    }
+                }
+            }
+        }
+    }
     Eredmeny::MappaLeirasok {
         leirasok,
         kategoriak: MappaKategoriak { olvasva, ertekek },
+    }
+}
+
+/// A most nem elérhető mappák a képtárból, háttérszálon mérve (#1021): a leválasztott
+/// gyökér, a hiányzó vagy nem listázható mappa, és az üresen maradt csatolási pont,
+/// amelynek a közvetlen képei csak a visszatartott listában vannak meg. A beágyazott
+/// csatolás alatt álló mappa is jelölt, ha egy őse üres csatolási pont; a nem
+/// listázható ős önmagában nem jelöli a részfát. A
+/// közönséges, olvasható üres mappa kép nélkül nem kerül a listára, ezért nem jelölt.
+/// A PicasaPy `offline` jelölése.
+pub(crate) fn elerhetetlen_mappak(mappak: &[Mappa]) -> HashSet<PathBuf> {
+    elerhetetlen_mappak_olvasoval(mappak, &pr_scan::elso_bejegyzes)
+}
+
+/// Az [`elerhetetlen_mappak`] cserélhető mappaolvasóval.
+fn elerhetetlen_mappak_olvasoval(
+    mappak: &[Mappa],
+    olvaso: &dyn Fn(&Path) -> pr_scan::ElsoBejegyzes,
+) -> HashSet<PathBuf> {
+    // az ősök vizsgálata gyorsítótárazott: közös ős vizsgálata körönként egyszer fut
+    let mut os_gyorsitar: HashMap<PathBuf, bool> = HashMap::new();
+    mappak
+        .iter()
+        .filter(|mappa| !mappa.fotok.is_empty())
+        .filter(|mappa| {
+            !mappa.ut.is_dir()
+                || pr_scan::ures_vagy_olvashatatlan_olvasoval(&mappa.ut, olvaso)
+                || mappa.ut.ancestors().skip(1).any(|os| {
+                    *os_gyorsitar
+                        .entry(os.to_path_buf())
+                        .or_insert_with(|| pr_scan::ures_csatolasi_pont_olvasoval(os, olvaso))
+                })
+        })
+        .map(|mappa| mappa.ut.clone())
+        .collect()
+}
+
+/// Az induló listát az indexből visszavett lecsatolt mappákkal egészíti ki, útvonal szerint
+/// rendezve (#1021).
+pub(super) fn indexbol_kiegeszitve(
+    mappak: Vec<Mappa>,
+    gyorstar: &Path,
+    jeloltek: &[String],
+    kizart: &[String],
+) -> Vec<Mappa> {
+    let megtartott = indexbol_megtartott_mappak(gyorstar, jeloltek, kizart, &mappak);
+    let mut egyutt = mappak;
+    egyutt.extend(megtartott);
+    egyutt.sort_by(|bal, jobb| bal.ut.cmp(&jobb.ut));
+    egyutt
+}
+
+/// Induláskor az indexből visszavett mappák (#1021): a bejárás nem találta őket, de a
+/// figyelt gyökere lecsatolva áll, vagy egy fölötte álló mappa üres csatolási pont, illetve nem
+/// listázható. A képeikkel együtt kerülnek az induló listára, így jelölve látszanak, és
+/// az indexfrissítés sem törli őket, ahogy a PicasaPy `offline` jelölése tartja meg őket.
+/// A ténylegesen törölt mappa, amelynek az ősei elérhetők, nem kerül vissza.
+/// Háttérszálon hívandó: az indexet olvassa.
+pub(crate) fn indexbol_megtartott_mappak(
+    gyorstar: &Path,
+    jeloltek: &[String],
+    kizart: &[String],
+    talalt: &[Mappa],
+) -> Vec<Mappa> {
+    let index_ut = gyorstar.join(INDEX_FAJL);
+    if !index_ut.exists() {
+        return Vec::new();
+    }
+    let _sor = crate::index_sor::sorra_var(&index_ut);
+    let Ok(index) = pr_index::Index::megnyit(&index_ut) else {
+        return Vec::new();
+    };
+    let Ok(sorok) = index.mappak() else {
+        return Vec::new();
+    };
+    let gyokerek: Vec<PathBuf> = jeloltek.iter().map(PathBuf::from).collect();
+    let szabaly =
+        pr_scan::Lathatosag::uj(gyokerek.iter().cloned(), kizart.iter().map(PathBuf::from));
+    let talalt_utak: HashSet<&Path> = talalt.iter().map(|mappa| mappa.ut.as_path()).collect();
+    let mut megtartott = Vec::new();
+    for sor in sorok {
+        if sor.kep_db == 0
+            || talalt_utak.contains(sor.ut.as_path())
+            || !gyokerek.iter().any(|gyoker| sor.ut.starts_with(gyoker))
+            || !szabaly.latszik(&sor.ut)
+            || !levalasztott_os(&sor.ut, &gyokerek)
+        {
+            continue;
+        }
+        let Ok(kepek) = index.kepek(&sor.ut) else {
+            continue;
+        };
+        if kepek.is_empty() {
+            continue;
+        }
+        let mappa = Mappa {
+            nev: sor.nev,
+            fotok: kepek
+                .into_iter()
+                .map(|kep| Foto {
+                    ut: kep.ut,
+                    meret: kep.meret,
+                    mtime_ns: kep.mtime_ns,
+                })
+                .collect(),
+            ut: sor.ut,
+        };
+        megtartott.push(mappa);
+    }
+    megtartott
+}
+
+/// Igaz, ha a mappa egy lecsatolt figyelt gyökér alatt áll, vagy maga nem elérhető
+/// (#1021). Az ős csatolási pontja nem tart meg: a PicasaPy a mappát magát vizsgálja. A
+/// gyökér üresen maradt csatolási pontként is visszatart, a szülőjével azonos eszközön is.
+/// A hiányzó gyökér akkor is visszatart, ha a szülője nem üres, ahogy a PicasaPy gyökér
+/// szabálya: a levált meghajtó szülője nem üres. Az átnevezett gyökeret a `gyoker_kovetes`
+/// még a bejárás előtt az új nevére írja át.
+fn levalasztott_os(ut: &Path, gyokerek: &[PathBuf]) -> bool {
+    ut.ancestors().any(|os| {
+        let gyoker_baja = gyokerek.iter().any(|gyoker| gyoker == os)
+            && (pr_scan::ures_vagy_olvashatatlan(os) || !os.is_dir());
+        gyoker_baja || (os == ut && pr_scan::levalasztottnak_latszik(os))
+    })
+}
+
+/// A figyelő elérhetetlen mérés legfeljebb tíz másodpercenként fut, és csak változásnál
+/// ad üzenetet (#1021). Az első mérés mindig üzen: az induláskor küldött jelölés így nem
+/// ragadhat be, ha a mappa a figyelő első mérése előtt visszatér.
+#[derive(Default)]
+pub(crate) struct ElerhetetlenFigyelo {
+    utolso_meres: Option<Instant>,
+    lista: Option<HashSet<PathBuf>>,
+}
+
+impl ElerhetetlenFigyelo {
+    pub(crate) fn uj() -> Self {
+        Self::default()
+    }
+
+    pub(crate) fn frissites(
+        &mut self,
+        mappak: &[Mappa],
+        most: Instant,
+    ) -> Option<HashSet<PathBuf>> {
+        if self
+            .utolso_meres
+            .is_some_and(|utolso| most.duration_since(utolso) < Duration::from_secs(10))
+        {
+            return None;
+        }
+        self.utolso_meres = Some(most);
+        let uj = elerhetetlen_mappak(mappak);
+        (self.lista.as_ref() != Some(&uj)).then(|| {
+            self.lista = Some(uj.clone());
+            uj
+        })
     }
 }
 
@@ -57,10 +244,15 @@ pub(crate) fn mappa_leirasok_olvas(mappak: &[Mappa]) -> Eredmeny {
 /// módosított ini a figyelt mappákban is látszik (#904). `None`, ha a fogadó már leállt.
 pub(super) fn albumfrissites_kuldese(
     albumok: Option<&mut AlbumForras>,
+    elerhetetlen: &mut ElerhetetlenFigyelo,
     mappak: &[Mappa],
     valtozott: bool,
     ki: &Sender<Eredmeny>,
 ) -> Option<()> {
+    // a jelölés a meghajtó visszatérésekor magától eltűnik, képváltozás nélkül is (#1021)
+    if let Some(lista) = elerhetetlen.frissites(mappak, Instant::now()) {
+        ki.send(Eredmeny::ElerhetetlenMappak(lista)).ok()?;
+    }
     let Some(forras) = albumok else {
         return Some(());
     };
@@ -70,13 +262,17 @@ pub(super) fn albumfrissites_kuldese(
     let index_frissult = forras.utolso_index_frissult();
     let kepek = forras.csillagos_kepek();
     ki.send(Eredmeny::Csillagok { kepek }).ok()?;
-    ki.send(mappa_leirasok_olvas(mappak)).ok()?;
+    ki.send(mappa_leirasok_olvas(mappak, Some(forras.index_ut())))
+        .ok()?;
     if index_frissult && forras.olvasatlan_potlas_jelentendo() {
         let olvasatlan = forras.indulo_olvasatlan().clone();
         ki.send(Eredmeny::OlvasatlanMappak(olvasatlan)).ok()?;
     }
-    let sorok = index_frissult.then(|| forras.mappa_rendezesi_sorok());
-    if let Some(sorok) = sorok.flatten() {
+    // a frissítés közben lekérdezett mappasorok mennek tovább, újabb teljes lekérdezés nélkül
+    if let Some(sorok) = index_frissult
+        .then(|| forras.utolso_mappa_sorok())
+        .flatten()
+    {
         ki.send(Eredmeny::MappaDatumok(sorok)).ok()?;
     }
     let eredmeny = if index_frissult {
@@ -159,3 +355,7 @@ impl Drop for LeirasIro {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "munkasok_leiras_elerhetetlen_tesztek.rs"]
+mod elerhetetlen_1021_tesztek;

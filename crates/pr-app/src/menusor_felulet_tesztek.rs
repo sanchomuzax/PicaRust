@@ -209,8 +209,19 @@ fn a_menu_legfeljebb_ket_szint_mely_almenut_tartalmaz() {
 }
 
 #[test]
-fn a_fo_ag_bekoti_a_menusort() {
-    assert!(include_str!("felulet_futtat.rs").contains("menusor_felulet::bekot(app)"));
+fn a_fo_ag_bekoti_a_menusort() -> Result<(), String> {
+    // a kilépés a főágban az ablak geometriáját is menti, mielőtt leállítja az eseményhurkot (#1014)
+    let forras = include_str!("felulet_futtat.rs");
+    let bekotes = forras
+        .split_once("menusor_felulet::bekot_kilepessel(app, move || {")
+        .and_then(|(_, tovabb)| tovabb.split_once("\n    });"))
+        .map(|(torzs, _)| torzs)
+        .ok_or("a főág nem köti be a menüsort")?;
+    let mentes = bekotes.find("ment_kilepes_elott(");
+    let leallitas = bekotes.find("quit_event_loop()");
+    assert!(mentes.is_some() && leallitas.is_some());
+    assert!(mentes < leallitas);
+    Ok(())
 }
 
 /// A nyitott menüsor engedélyezett, nem almenü tételei és a pipáltak.
@@ -267,16 +278,19 @@ fn a_tiltas_es_a_pipa_a_program_allapotat_koveti() -> Result<(), String> {
     vart_elo.extend(szavak_halmaza(concat!(
         "select-all select-starred menuEditInvertSelection menuFileExit menuFileImportFrom menuViewSlideshow ",
         "menuViewTimeline menuFolderSlideshow menuFileAddFolder ",
-        "menuToolsFolderManager menuToolsAdjustTimestamp menuToolsDedup menuToolsDedupManager menuToolsSearchRed menuToolsSearchOrange ",
+        "menuToolsFolderManager menuToolsAdjustTimestamp menuToolsPublishFtp menuToolsDedup menuToolsDedupManager menuToolsSearchRed menuToolsSearchOrange ",
         "menuToolsSearchYellow menuToolsSearchGreen menuToolsSearchBlue ",
         "menuToolsSearchPurple menuToolsSearchBlack menuToolsOptions menuToolsImportFromPicasa menuToolsCompactDatabase ",
         "menuViewHidden menuViewProperties menuPictureProperties ",
         "menuViewThumbCaptionNone menuViewThumbCaptionFilename ",
         "menuViewThumbCaptionCaption menuViewThumbCaptionTags ",
         "menuViewThumbCaptionResolution menuViewSmallThumbnails menuViewNormalThumbnails ",
-        "menuFolderLocate menuFolderSortByDate menuFolderSortByName menuFolderSortBySize ",
+        "menuFolderWebExport menuFolderLocate menuFolderSortByDate menuFolderSortByName menuFolderSortBySize ",
         "menuFolderSortByChanged menuFolderSortReverse refresh-thumbnails"
     )));
+    if cfg!(windows) {
+        vart_elo.remove("menuToolsPublishFtp"); // nincs kulcstár-kötés (#991)
+    }
     // megnyitott mappa nélkül a leírás tétele szürke (#1038)
     // A PicasaPy az Új album sort sehol nem szürkíti: mappa nélkül az OK ad hibát (#602).
     vart_elo.insert("menuFileNewAlbum".to_string());

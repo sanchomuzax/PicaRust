@@ -12,6 +12,8 @@ use crate::elrendezes::{self, SorTipus, Tartomany};
 #[derive(Default)]
 pub(super) struct Szures {
     talalatok: Option<HashSet<PathBuf>>,
+    /// Az összes keresési találat száma, mappára szűkítve is ennyi marad (#1115).
+    osszes_talalat_db: usize,
     rejtettek: HashSet<PathBuf>,
     /// Azok a rejtettek, amelyeket a kép saját `hidden` jelzője rejt, nem a mappájuk.
     sajat_rejtettek: HashSet<PathBuf>,
@@ -60,6 +62,7 @@ impl Allapot {
 
     /// A rács a megadott útvonalú képekre szűkül; `None` a teljes képtár.
     pub(crate) fn szurd(&mut self, talalatok: Option<HashSet<PathBuf>>) {
+        self.szures.osszes_talalat_db = talalatok.as_ref().map_or(0, HashSet::len);
         self.szures.talalatok = talalatok;
         self.valtozat += 1;
         self.elrendez();
@@ -69,9 +72,15 @@ impl Allapot {
         self.szures.talalatok.is_some()
     }
 
-    /// Az összes keresési találat száma, mappára szűkítve is (#1002).
+    /// Az összes keresési találat száma, mappára szűkítve is (#1002, #1115): a keresés
+    /// mentésének kérdése mindig ezt számolja, nem a látható részt.
     pub(crate) fn talalat_db(&self) -> usize {
-        self.szures.talalatok.as_ref().map_or(0, HashSet::len)
+        self.szures.osszes_talalat_db
+    }
+
+    /// A szűkítés előtti összes találatszám rögzítése a szűkített rács mellé (#1115).
+    pub(crate) fn talalat_db_beallit(&mut self, db: usize) {
+        self.szures.osszes_talalat_db = db;
     }
 
     pub(crate) fn racs_szurt(&self) -> bool {
@@ -178,6 +187,22 @@ impl Allapot {
         self.elrendez();
     }
 
+    /// Nem rejtett, és nincs zárt gyűjteményben: a keresés a darabszámával sem árulhatja el.
+    fn megmutathato(&self, ut: &Path) -> bool {
+        (self.szures.rejtettek_latszanak || !self.szures.rejtettek.contains(ut))
+            && !ut
+                .parent()
+                .is_some_and(|szulo| self.szures.zart.contains(szulo))
+    }
+
+    /// A találatok közül a megmutathatók száma, a rács szűkítésétől függetlenül (#1115).
+    pub(crate) fn megmutathato_db(&self, talalatok: &HashSet<PathBuf>) -> usize {
+        self.fotok
+            .iter()
+            .filter(|foto| talalatok.contains(&foto.ut) && self.megmutathato(&foto.ut))
+            .count()
+    }
+
     /// A rácsban látszó képek száma.
     pub(crate) fn lathato_db(&self) -> usize {
         if self.racs_szurt() {
@@ -207,12 +232,7 @@ impl Allapot {
                         .talalatok
                         .as_ref()
                         .is_none_or(|talalatok| talalatok.contains(&foto.ut))
-                        && (self.szures.rejtettek_latszanak
-                            || !self.szures.rejtettek.contains(&foto.ut))
-                        && !foto
-                            .ut
-                            .parent()
-                            .is_some_and(|szulo| self.szures.zart.contains(szulo))
+                        && self.megmutathato(&foto.ut)
                 })
             }));
             if self.szures.talalatok.is_some() {

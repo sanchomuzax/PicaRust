@@ -27,6 +27,8 @@ mod esemeny;
 mod kijeloles_parancs;
 #[path = "racs_lasszo.rs"]
 mod lasszo;
+#[path = "racs_nagyito_felulet.rs"]
+mod nagyito;
 #[path = "racs_felulet_talca.rs"]
 mod talca;
 #[cfg(test)]
@@ -67,6 +69,7 @@ pub(super) fn bekot_visszahivasok(
     felulet_ki: &Sender<FeluletiEsemeny>,
 ) {
     super::athelyezes_felulet::bekot(app, felulet_ki);
+    nagyito::bekot(app, allapot);
     lasszo::bekot(app, felulet_ki);
     let kep_ki = felulet_ki.clone();
     app.on_kep_kattintas(move |id, ctrl, shift| {
@@ -342,6 +345,7 @@ impl Kezelo {
                     self.regi_kijeloles_elengedese(app, mappa);
                     self.valassz_mappat(app, mappa);
                 }
+                FeluletiEsemeny::MappaSzukites(ut) => self.mappara_szukit(app, &ut),
                 FeluletiEsemeny::MappaUtValasztva(ut) => {
                     self.kereses.borrow_mut().kilepes_gorgetes_nelkul(app);
                     {

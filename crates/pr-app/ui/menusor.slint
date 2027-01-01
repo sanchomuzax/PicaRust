@@ -74,6 +74,8 @@ export global MenuAllapot {
     in-out property <string> sajat-sugo-azonosito: "";
     in-out property <length> sajat-sugo-x: 0px;
     in-out property <length> sajat-sugo-y: 0px;
+    // a menütétel kattintásakor lenyomott Shift (az album rendezésének csökkenő iránya, #971)
+    in-out property <bool> valasztas-shift;
     // a kinyitott almenü és al-almenü paneljának sorszáma, vagy -1
     in-out property <int> al1: -1;
     in-out property <MenuHely> al1-hely;
@@ -114,6 +116,7 @@ export global MenuAllapot {
     public function valaszt(azonosito: string) {
         self.zarj();
         self.valasztva(azonosito);
+        self.valasztas-shift = false;
     }
     // az 1. szint soraiból almenü, a 2. szintéből al-almenü nyílik; -1 bezár
     public function almenut-nyit(szint: int, panel: int, hely: MenuHely) {
@@ -303,6 +306,11 @@ component MenuElemSor inherits Rectangle {
     }
 
     ta := TouchArea {
+        pointer-event(esemeny) => {
+            if (esemeny.kind == PointerEventKind.down) {
+                MenuAllapot.valasztas-shift = esemeny.modifiers.shift;
+            }
+        }
         clicked => {
             if (root.tetel.almenu >= 0) {
                 root.almenut-nyit();

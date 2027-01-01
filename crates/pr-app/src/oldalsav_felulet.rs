@@ -338,6 +338,7 @@ impl OldalsavKezelo {
     /// A kattintott mappa megjegyzése; keresés közben az olvasatlan jelölés marad (a PicasaPy
     /// `selectFolderKeepSearch`-t hív, az nem töröl).
     fn valasztas_feljegyzese(&mut self, app: &AppWindow, ut: &str) {
+        self.elerhetetlen_tajekoztatas(app, ut);
         self.utolso_mappat_ment(ut);
         if !kereses_aktiv(app) {
             self.olvasatlan_torlese(ut);
@@ -411,6 +412,7 @@ impl OldalsavKezelo {
         if self.fokusz_tiltott(app) {
             return;
         }
+        // rácsbeli kijelölés csak fókuszál, tájékoztató sávot nem ad (#1021)
         self.modell.kijelol_utat(ut);
         self.szinkronizal(app);
     }
@@ -481,6 +483,7 @@ impl crate::idorend_felulet::Mappaforras for OldalsavKezelo {
     }
 
     fn mappa_megnyitva(&mut self, app: &AppWindow, ut: &str) {
+        self.elerhetetlen_tajekoztatas(app, ut);
         self.olvasatlan_torlese(ut);
         self.szinkronizal(app);
     }
@@ -591,6 +594,16 @@ fn valasztott_mappara(
 ) {
     if kezelo.borrow().albumok.aktiv_e() {
         let _ = felulet_ki.send(super::FeluletiEsemeny::MappaUtValasztva(ut));
+        return;
+    }
+    // élő keresés közben a kattintás szűkít (#1115); a döntés a kattintás pillanatáé, az utána
+    // begépelt szöveg már nem szűkül. A másodpéldányok nézete nem szöveges keresés.
+    if kereses_aktiv(app)
+        && !app
+            .global::<crate::felulet_generalt::KeresoAllapot>()
+            .get_dupe_aktiv()
+    {
+        let _ = felulet_ki.send(super::FeluletiEsemeny::MappaSzukites(ut));
         return;
     }
     if let Some(mappa) = allapot.borrow().mappa_index_ut(&ut) {

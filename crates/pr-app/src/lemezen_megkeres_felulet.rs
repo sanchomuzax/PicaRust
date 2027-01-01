@@ -169,6 +169,7 @@ pub fn bekot_lomtarral(
             if celok.is_empty() {
                 return;
             }
+            let osszegzo = cel == Cel::Megnyitas;
             let indito = Arc::clone(&indito);
             let hiba_ki = hiba_ki.clone();
             let szal = std::thread::Builder::new()
@@ -193,7 +194,7 @@ pub fn bekot_lomtarral(
                                 mas => Some(mas),
                             })
                             .collect();
-                    futtat(platform, &celok, indito.as_ref(), &|uzenet| {
+                    futtat(platform, &celok, osszegzo, indito.as_ref(), &|uzenet| {
                         // bezárt programnál nincs, akinek jelenteni
                         drop(hiba_ki.send(uzenet));
                     });
@@ -479,8 +480,8 @@ fn celpontok(app: &AppWindow, allapot: &Rc<RefCell<Allapot>>, cel: Cel) -> Vec<C
     let mappa = match cel {
         Cel::Kepek => return kepek(app, &allapot, None),
         Cel::HelyiKepek => return kepek(app, &allapot, kattintott),
-        Cel::Megnyitas => {
-            return kep_utak(app, &allapot, None)
+        Cel::Megnyitas | Cel::NezoMegnyitas => {
+            return kep_utak(app, &allapot, None, true)
                 .into_iter()
                 .map(Celpont::Megnyitas)
                 .collect()
@@ -503,10 +504,18 @@ fn celpontok(app: &AppWindow, allapot: &Rc<RefCell<Allapot>>, cel: Cel) -> Vec<C
     mappa.into_iter().map(Celpont::Mappa).collect()
 }
 /// A nézőben a parancsok célképe, különben a kijelöltek; kijelölés híján a kattintott.
-fn kep_utak(app: &AppWindow, allapot: &Allapot, kattintott: Option<usize>) -> Vec<PathBuf> {
+/// A megnyitás a kijelölés sorrendjét követi, ahogy a PicasaPy `photoActionPaths`
+/// adja, a keresés a rács látott sorrendjét.
+fn kep_utak(
+    app: &AppWindow,
+    allapot: &Allapot,
+    kattintott: Option<usize>,
+    valasztas_szerint: bool,
+) -> Vec<PathBuf> {
     let mut utak: Vec<PathBuf> = match crate::keptalca::felulet::lemez_celok() {
         Some(celok) => celok,
         None if app.get_nezo_nyitva() => allapot.nezo_celkep_ut().into_iter().collect(),
+        None if valasztas_szerint => allapot.kijelolt_utak_valasztas_szerint(),
         None => allapot.kijelolt_utak(),
     };
     if utak.is_empty() {
@@ -516,7 +525,7 @@ fn kep_utak(app: &AppWindow, allapot: &Allapot, kattintott: Option<usize>) -> Ve
 }
 /// A kijelölt képek mappánként az elsővel, a fájlkezelőben mutatva.
 fn kepek(app: &AppWindow, allapot: &Allapot, kattintott: Option<usize>) -> Vec<Celpont> {
-    mappankent_az_elso(&kep_utak(app, allapot, kattintott))
+    mappankent_az_elso(&kep_utak(app, allapot, kattintott, false))
         .into_iter()
         .map(Celpont::Kep)
         .collect()

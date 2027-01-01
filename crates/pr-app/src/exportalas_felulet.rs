@@ -286,6 +286,7 @@ impl AthelyezesKezelo {
             futtat(
                 Platform::futo(),
                 &[Celpont::Mappa(cel)],
+                false,
                 indito.as_ref(),
                 &jelent,
             );
