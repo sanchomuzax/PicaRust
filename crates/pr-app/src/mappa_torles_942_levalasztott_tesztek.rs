@@ -26,14 +26,16 @@ fn belyeg_utja(gyorstar: &std::path::Path, kep: &std::path::Path) -> Result<Path
     ))
 }
 
-/// A mappa elvitele a próba alól. Windowson a leálló figyelő vagy egy bélyegképszál még
-/// nyitva tarthat benne egy fájlt: a hozzáférési hibát rövid ideig újrapróbálja.
+/// A mappa elvitele a próba alól. Windowson a közben bejáró figyelő vagy egy bélyegképszál
+/// nyitva tarthat benne egy fájlt: a hozzáférési (5) és a megosztási (32) hibát rövid ideig
+/// újrapróbálja.
 fn elvisz(mappa: &std::path::Path, hova: &std::path::Path) -> Result<(), String> {
     let hatarido = std::time::Instant::now() + std::time::Duration::from_secs(10);
     loop {
         match std::fs::rename(mappa, hova) {
             Err(hiba)
-                if hiba.kind() == std::io::ErrorKind::PermissionDenied
+                if matches!(hiba.raw_os_error(), Some(5 | 32))
+                    && cfg!(windows)
                     && std::time::Instant::now() < hatarido =>
             {
                 std::thread::sleep(std::time::Duration::from_millis(50));
@@ -125,14 +127,14 @@ fn mappa_torles_942_a_linkhurok_a_fomenu_frissiteseben_megmarad() -> Eredmeny942
     proba.var("a két kép", |p| p.lathato() == 2)?;
     proba.kezelo.figyelo_olvasas.figyelo_leallit();
     let felre = kuka.0.join("lecsatolva");
-    std::fs::rename(&gyoker.0, &felre).map_err(hibaszoveg)?;
+    elvisz(&gyoker.0, &felre)?;
     std::os::unix::fs::symlink(&gyoker.0, &gyoker.0).map_err(hibaszoveg)?;
 
     proba.fomenubol("refresh-thumbnails")?;
     proba.figyelo_korok();
     let latszik = proba.mappak();
     std::fs::remove_file(&gyoker.0).map_err(hibaszoveg)?;
-    std::fs::rename(&felre, &gyoker.0).map_err(hibaszoveg)?;
+    elvisz(&felre, &gyoker.0)?;
 
     assert_eq!(latszik, ["2025-tel", "2026-nyar"]);
     Ok(())
@@ -148,7 +150,7 @@ fn mappa_torles_942_a_lecsatolt_gyoker_a_fomenu_frissiteseben_megmarad() -> Ered
     proba.var("a két kép", |p| p.lathato() == 2)?;
     proba.kezelo.figyelo_olvasas.figyelo_leallit();
     let felre = kuka.0.join("lecsatolva");
-    std::fs::rename(&gyoker.0, &felre).map_err(hibaszoveg)?;
+    elvisz(&gyoker.0, &felre)?;
 
     proba.fomenubol("refresh-thumbnails")?;
     proba.figyelo_korok();
@@ -159,7 +161,7 @@ fn mappa_torles_942_a_lecsatolt_gyoker_a_fomenu_frissiteseben_megmarad() -> Ered
     proba.figyelo_korok();
     let ures = proba.mappak();
     std::fs::remove_dir(&gyoker.0).map_err(hibaszoveg)?;
-    std::fs::rename(&felre, &gyoker.0).map_err(hibaszoveg)?;
+    elvisz(&felre, &gyoker.0)?;
 
     assert_eq!(hianyzo, ["2025-tel", "2026-nyar"], "hiányzó gyökér");
     assert_eq!(ures, ["2025-tel", "2026-nyar"], "üres gyökér");
