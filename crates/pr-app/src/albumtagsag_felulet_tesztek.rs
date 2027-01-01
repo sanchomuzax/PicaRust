@@ -675,6 +675,8 @@ fn a_tobbes_szamu_megerosito_is_a_picasapy_kepet_koveti() -> Result<(), String> 
 fn az_albumhoz_adas_almenuje_a_picasapy_kepet_koveti() -> Result<(), String> {
     let mut k = Kornyezet::uj(None)?;
     k.kijelol(&[6])?;
+    // a kép mappája nyitva van, ahogy a PicasaPy képén (#1000)
+    k.proba.app.set_aktiv_mappa(0);
     k.kep_menuje(6)?;
     let (x, y, szelesseg, magassag) = super::tetel_hely(&k.proba, "contextMenuAddToAlbum")?;
     k.proba

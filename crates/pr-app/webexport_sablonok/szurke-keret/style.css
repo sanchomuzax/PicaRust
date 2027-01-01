@@ -1,0 +1,145 @@
+/* PicasaPy saját, frame-alapú galéria (#5926, a #534 GPL-kompatibilis sablonokkal). */
+:root {
+  color-scheme: dark;
+  --page: #4d4d4d;
+  --text: #f2f2f2;
+  --muted: #cfcfcf;
+  --card: #3d3d3d;
+  --border: #686868;
+  --image-mat: #efefef;
+  --image-border: #9b9b9b;
+  --focus: #ffffff;
+}
+
+* { box-sizing: border-box; }
+
+html,
+body {
+  min-height: 100%;
+  margin: 0;
+}
+
+body.thumbnail-index {
+  overflow-y: auto;
+  padding: 12px;
+  background: var(--page);
+  color: var(--text);
+  font-family: "Helvetica Neue", Arial, sans-serif;
+}
+
+.album-header {
+  margin-bottom: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+.album-header h1 {
+  margin: 0 0 6px;
+  font-size: 1.1rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.album-caption,
+.album-meta {
+  margin: 0 0 4px;
+  color: var(--muted);
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+
+.thumb-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.thumb-item {
+  padding: 7px;
+  border: 1px solid var(--border);
+  background: var(--card);
+}
+
+.thumb-link {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.thumb-link:hover,
+.thumb-link:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.thumb-link img {
+  display: block;
+  width: 88px;
+  height: 66px;
+  flex: 0 0 auto;
+  border: 1px solid var(--image-border);
+  background: var(--image-mat);
+  object-fit: contain;
+}
+
+.thumb-caption {
+  min-width: 0;
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+
+body.item-page {
+  overflow: auto;
+  padding: 20px;
+  background: var(--page);
+  color: var(--text);
+  font-family: "Helvetica Neue", Arial, sans-serif;
+  text-align: center;
+}
+
+.back-link {
+  text-align: left;
+}
+
+.back-link a,
+.item-nav a {
+  color: var(--text);
+}
+
+.item-figure {
+  display: inline-block;
+  max-width: 100%;
+  margin: 16px auto;
+  padding: 10px;
+  border: 1px solid var(--image-border);
+  background: var(--image-mat);
+}
+
+.item-figure img,
+.item-figure video {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: auto;
+}
+
+.item-figure figcaption {
+  margin-top: 6px;
+  color: #333333;
+}
+
+.item-nav {
+  display: flex;
+  justify-content: center;
+  gap: 24px;
+}
+
+.item-nav .disabled {
+  color: var(--muted);
+}

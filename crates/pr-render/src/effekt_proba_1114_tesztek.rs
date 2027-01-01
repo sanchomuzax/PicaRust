@@ -10,7 +10,17 @@ fn rekordok() -> Vec<Vec<String>> {
             "allapot4157" => 2,
             "bemenet4906" => 3,
             "glimmer" => 5,
-            "hdr51" => 6,
+            "hdr51" | "eltolas6" | "zaj3736" | "mag3884" | "hatvanas3451" | "fekete3451" => 6,
+            "eltolas5" => 5,
+            "savhiba3884" => 8,
+            "zajcsatorna3736" => 18,
+            "kek3451" => 4,
+            "feketeszint3451" => 3,
+            "atmeret4188" => 5,
+            "tilt7415" => 4,
+            "szin357" => 2,
+            "zaj700" => 1,
+            "keret3166" => 4,
             _ => 7,
         };
         let mut rekord = vec![cimke.to_owned()];
@@ -304,6 +314,303 @@ fn fokuszzoom_4906_esetei_a_nativ_elvarassal_egyeznek() -> Result<(), String> {
             .flat_map(|(pixel, alfa_pixel)| [pixel[2], pixel[1], pixel[0], alfa_pixel[0]])
             .collect();
         assert_eq!(sha256_hex(&kimenet), rekord[7], "eset {}", rekord[1]);
+    }
+    Ok(())
+}
+
+fn mintakep(szelesseg: u32, magassag: u32) -> RgbImage {
+    RgbImage::from_fn(szelesseg, magassag, |x, y| {
+        Rgb([
+            ((x * 41 + y * 23 + 19) % 256) as u8,
+            ((x * 13 + y * 67 + 83) % 256) as u8,
+            ((x * 97 + y * 31 + 7) % 256) as u8,
+        ])
+    })
+}
+// test_focalzoom_kernel_3884: az eltolások csökkenő sorrendje, a sáv hiba
+// keverése és a mag kimenete a PicasaPy futtatásának várt értékeivel.
+#[test]
+fn fokuszzoom_mag_eltolas_es_savhiba_egyezik() -> Result<(), String> {
+    let rekordok = rekordok();
+    // A tört Impact csonkolva számít: 50,6 az 50-es, 1,9 az 1-es értékkel
+    // adja ugyanazt az eltolást, csonkolás nélkül eltérne.
+    for (cimke, mintak, szelesseg, impact) in [
+        ("eltolas5", 5, 1000, 50.0),
+        ("eltolas6", 6, 40, 20.0),
+        ("eltolas5", 5, 1000, 50.6),
+        ("eltolas6", 6, 800, 1.9),
+    ] {
+        let rekord = rekordok
+            .iter()
+            .find(|r| r[0] == cimke)
+            .ok_or_else(|| format!("hiányzó {cimke}"))?;
+        for k in 1..=mintak {
+            let vart = szam::<f64>(&rekord[mintak - k + 1])?;
+            assert_eq!(
+                super::eltolasi_ertek(szelesseg, impact, k, mintak),
+                vart,
+                "{cimke} k={k}"
+            );
+        }
+    }
+    let rekord = rekordok
+        .iter()
+        .find(|r| r[0] == "savhiba3884")
+        .ok_or_else(|| "hiányzó savhiba3884".to_owned())?;
+    // A sáv hiba próbája a kód belső függvényét hívja: a harmadik képpont az
+    // első, a negyedik a második régi képpontot használja alap értéknek.
+    let akk = [10_u8, 200, 30, 40, 250, 60, 70, 80];
+    let minta = [100_u8, 0, 255, 5, 9, 128, 77, 3];
+    for csoport in 0..2 {
+        let regi = std::array::from_fn(|sav| [akk[csoport * 4 + sav], 0, 0]);
+        let minta_csoport = std::array::from_fn(|sav| [minta[csoport * 4 + sav], 0, 0]);
+        let kapott = super::sav_keveres(regi, minta_csoport);
+        for sav in 0..4 {
+            assert_eq!(
+                kapott[sav][0],
+                szam::<u8>(&rekord[csoport * 4 + sav + 1])?,
+                "csoport {csoport} sáv {sav}"
+            );
+        }
+    }
+    assert_eq!(darab(&rekordok, "mag3884"), 3);
+    for rekord in rekordok.iter().filter(|r| r[0] == "mag3884") {
+        let (szelesseg, magassag) = (szam::<u32>(&rekord[1])?, szam::<u32>(&rekord[2])?);
+        let kep = mintakep(szelesseg, magassag);
+        let (x, y, impact) = (
+            szam::<f64>(&rekord[3])?,
+            szam::<f64>(&rekord[4])?,
+            szam::<f64>(&rekord[5])?,
+        );
+        let nyers = rekord[5].clone();
+        let pixelek = super::zoom_elmosas(&kep, x, y, impact, Some(&nyers))
+            .map_err(|hiba| format!("mag3884: {hiba}"))?;
+        let eredmeny = RgbImage::from_fn(szelesseg, magassag, |px, py| {
+            Rgb(pixelek[(py * szelesseg + px) as usize])
+        });
+        assert_eq!(fnv1a64(&eredmeny), hexszam(&rekord[6])?, "{rekord:?}");
+    }
+    Ok(())
+}
+// test_noise_mt19937_3736: az első húzások és a csavar határán
+// sorozat a PicasaPy generátor várt értékeivel.
+#[test]
+fn zaj_mt19937_huzasai_egyeznek() -> Result<(), String> {
+    let rekordok = rekordok();
+    let rekord = rekordok
+        .iter()
+        .find(|r| r[0] == "zaj3736")
+        .ok_or_else(|| "hiányzó zaj3736".to_owned())?;
+    let huzasok = super::super::_effekt_sixties::mt19937(30, 6);
+    for (index, huzas) in huzasok.iter().enumerate() {
+        assert_eq!(*huzas, szam::<u32>(&rekord[index + 1])?, "húzás {index}");
+    }
+    // A zaj réteg csatornák sorrendje: R a húzás 2., G az 1., B a 0. bájtja, a
+    // várt érték a PicasaPy zaj réteg értékéből, teljes tartományon.
+    let rekord = rekordok
+        .iter()
+        .find(|r| r[0] == "zajcsatorna3736")
+        .ok_or_else(|| "hiányzó zajcsatorna3736".to_owned())?;
+    for (index, huzas) in huzasok.iter().enumerate() {
+        let kapott = super::super::_effekt_grain2::zaj_bajtok(*huzas);
+        for csatorna in 0..3 {
+            assert_eq!(
+                kapott[csatorna],
+                szam::<i32>(&rekord[index * 3 + csatorna + 1])?,
+                "húzás {index} csatorna {csatorna}"
+            );
+        }
+    }
+    let rekord = rekordok
+        .iter()
+        .find(|r| r[0] == "zaj700")
+        .ok_or_else(|| "hiányzó zaj700".to_owned())?;
+    let hash = super::super::_effekt_sixties::mt19937(7, 700)
+        .iter()
+        .flat_map(|huzas| huzas.to_le_bytes())
+        .fold(0xcbf2_9ce4_8422_2325_u64, |hash, bajt| {
+            (hash ^ u64::from(bajt)).wrapping_mul(0x100_0000_01b3)
+        });
+    assert_eq!(hash, hexszam(&rekord[1])?);
+    Ok(())
+}
+// A hatvanas évek görbéi és a keretek geometriája: a lánc kimenete
+// és a keretek kimeneti mérete a PicasaPy futtatásának várt értékeivel.
+#[test]
+fn hatvanas_evek_es_keretek_lanca_egyezik() -> Result<(), String> {
+    let rekordok = rekordok();
+    let kep = mintakep(13, 9);
+    let rekord = rekordok
+        .iter()
+        .find(|r| r[0] == "hatvanas3451")
+        .ok_or_else(|| "hiányzó hatvanas3451".to_owned())?;
+    ellenoriz(
+        &kep,
+        &lanc_kep("Sixties=1,20,00ffffff,0;", &kep)?,
+        &rekord[1..],
+        "hatvanas3451",
+    )?;
+    let fekete = RgbImage::from_pixel(4, 4, Rgb([0, 0, 0]));
+    let rekord = rekordok
+        .iter()
+        .find(|r| r[0] == "fekete3451")
+        .ok_or_else(|| "hiányzó fekete3451".to_owned())?;
+    ellenoriz(
+        &fekete,
+        &lanc_kep("Sixties=1,20,00ffffff,0;", &fekete)?,
+        &rekord[1..],
+        "fekete3451",
+    )?;
+    // A görbék külön is: a fekete szintje 59, 22, 9, a kék 240, 245, 250
+    // és 255 bemenetre 225, 235, 245, 255, a mester érték kivágása nélkül.
+    let rekord = rekordok
+        .iter()
+        .find(|r| r[0] == "feketeszint3451")
+        .ok_or_else(|| "hiányzó feketeszint3451".to_owned())?;
+    let gorbe = super::super::_effekt_sixties::apply_curves(&fekete);
+    for csatorna in 0..3 {
+        assert_eq!(
+            gorbe.get_pixel(0, 0)[csatorna],
+            szam::<u8>(&rekord[csatorna + 1])?,
+            "fekete csatorna {csatorna}"
+        );
+    }
+    let rekord = rekordok
+        .iter()
+        .find(|r| r[0] == "kek3451")
+        .ok_or_else(|| "hiányzó kek3451".to_owned())?;
+    let kek_bemenet = RgbImage::from_fn(4, 1, |x, _| Rgb([0, 0, 240 + (x * 5) as u8]));
+    let kek = super::super::_effekt_sixties::apply_curves(&kek_bemenet);
+    for x in 0..4_u32 {
+        assert_eq!(
+            kek.get_pixel(x, 0)[2],
+            szam::<u8>(&rekord[x as usize + 1])?,
+            "kék bemenet {}",
+            240 + x * 5
+        );
+    }
+    assert_eq!(darab(&rekordok, "keret3166"), 6);
+    let lancok = [
+        "Border=1,20,5,0,000000,ffffff,0",
+        "MuseumMatte=1,25,40,1a0e03,f0eae4",
+        "DropShadow=1,4,90,10,000000,ffffff,30",
+        "Polaroid=1,5,e2e2e2",
+        "Cinemascope=1",
+        "RoundedEdges=1",
+    ];
+    let kep = mintakep(80, 60);
+    for rekord in rekordok.iter().filter(|r| r[0] == "keret3166") {
+        let lanc = lancok[szam::<usize>(&rekord[1])?];
+        let eredmeny = lanc_kep(lanc, &kep)?;
+        assert_eq!(
+            eredmeny.dimensions(),
+            (szam::<u32>(&rekord[2])?, szam::<u32>(&rekord[3])?),
+            "{lanc}"
+        );
+        assert_eq!(fnv1a64(&eredmeny), hexszam(&rekord[4])?, "{lanc}");
+    }
+    Ok(())
+}
+
+// test_glimmer_resize_4188: a legközelebbi szomszédos átméretezés négy
+// mérete a PicasaPy várt értékével. A simított út esete kimarad, mert
+// a kódnak nincs külön hívható simított átméretezése ezen a felületen.
+#[test]
+fn atmeretezes_legkozelebbi_szomszeddal_egyezik() -> Result<(), String> {
+    let rekordok = rekordok();
+    assert_eq!(darab(&rekordok, "atmeret4188"), 4);
+    for rekord in rekordok.iter().filter(|r| r[0] == "atmeret4188") {
+        let (sw, sh, w, h) = (
+            szam::<u32>(&rekord[1])?,
+            szam::<u32>(&rekord[2])?,
+            szam::<u32>(&rekord[3])?,
+            szam::<u32>(&rekord[4])?,
+        );
+        let kep = RgbImage::from_fn(sw, sh, |x, y| {
+            let alap = ((y * sw + x) * 3) as u8;
+            Rgb([alap, alap + 1, alap + 2])
+        });
+        let kapott =
+            super::super::_effekt_pixelate::atmeretez_legkozelebbi_szomszeddal(&kep, (w, h));
+        assert_eq!(kapott.dimensions(), (w, h), "{rekord:?}");
+        assert_eq!(fnv1a64(&kapott), hexszam(&rekord[5])?, "{rekord:?}");
+    }
+    Ok(())
+}
+// test_chain_optional_color_357: a tint, ansel és dir_tint szín nélkül is
+// lefut fehér alapértékkel, a színes alak változatlan, a tint preserve
+// nélkül továbbra is hibás.
+#[test]
+fn opcionalis_szinparameter_lanca_egyezik() -> Result<(), String> {
+    let rekordok = rekordok();
+    let kep = mintakep(64, 48);
+    let lancok = [
+        "tint=1,0.500000;",
+        "ansel=1;",
+        "dir_tint=1,0.500000,0.500000,0.500000,0.500000;",
+        "tint=1,0.300000,ff8040;",
+    ];
+    assert_eq!(darab(&rekordok, "szin357"), 4);
+    for rekord in rekordok.iter().filter(|r| r[0] == "szin357") {
+        let lanc = lancok[szam::<usize>(&rekord[1])?];
+        let kapott =
+            crate::alkalmaz_szigoruan(lanc, &kep).map_err(|hiba| format!("{lanc}: {hiba}"))?;
+        assert_eq!(kapott.dimensions(), kep.dimensions(), "{lanc}");
+        assert_eq!(fnv1a64(&kapott), hexszam(&rekord[2])?, "{lanc}");
+        if lanc == "ansel=1;" {
+            assert!(kapott
+                .pixels()
+                .all(|pixel| pixel[0] == pixel[1] && pixel[1] == pixel[2]));
+        }
+        if lanc.starts_with("tint=1,0.300000") {
+            assert_ne!(kapott, kep);
+        }
+    }
+    assert!(crate::alkalmaz_szigoruan("tint=1;", &kep).is_err());
+    Ok(())
+}
+// test_chain_tilt_crop_7415: tilt utáni crop64 a kivágott ablakra futtatja
+// újra az effektet, mindkét crop64 értékkel, a fordított sorrend is egyezik.
+#[test]
+fn tilt_es_crop64_sorrendje_egyezik() -> Result<(), String> {
+    let rekordok = rekordok();
+    let kep = RgbImage::from_fn(1024, 256, |x, y| {
+        Rgb([
+            (x % 256) as u8,
+            (y % 256) as u8,
+            ((x * 13 + y * 7) % 256) as u8,
+        ])
+    });
+    // A vágást a crop kulcs adja, a lánc crop64 eleme előzmény, ezért a
+    // vágásos futás fut, nem a szigorú effektlánc.
+    let lancok = [
+        (
+            "tilt=1,0.391249,0.000000;crop64=1,418029009e3fcfff;",
+            "rect64(418029009e3fcfff)",
+        ),
+        (
+            "tilt=1,0.391249,0.000000;crop64=1,6a402600c47fecff;",
+            "rect64(6a402600c47fecff)",
+        ),
+        (
+            "crop64=1,418029009e3fcfff;tilt=1,0.391249,0.000000;",
+            "rect64(418029009e3fcfff)",
+        ),
+    ];
+    assert_eq!(darab(&rekordok, "tilt7415"), 3);
+    for rekord in rekordok.iter().filter(|r| r[0] == "tilt7415") {
+        let (lanc, vagas) = lancok[szam::<usize>(&rekord[1])?];
+        let kapott = crate::vagas::alkalmaz_vagassal(
+            &crate::vagas::tenyleges_lepesek(lanc, Some(vagas)),
+            &kep,
+            1.0,
+        );
+        assert_eq!(
+            kapott.dimensions(),
+            (szam::<u32>(&rekord[2])?, szam::<u32>(&rekord[3])?),
+            "{lanc}"
+        );
+        assert_eq!(fnv1a64(&kapott), hexszam(&rekord[4])?, "{lanc}");
     }
     Ok(())
 }

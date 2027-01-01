@@ -15,6 +15,8 @@ use crate::oldalsav::iso_datum_ns;
 
 #[path = "lomtar_mappa.rs"]
 mod mappa;
+#[cfg(test)]
+pub(crate) use mappa::atnevez_kivarva;
 pub(crate) use mappa::mappa_kukaba;
 // a Windows-próbák a mappatörlés belső őrét és hibáját is hívják
 #[cfg(all(windows, test))]

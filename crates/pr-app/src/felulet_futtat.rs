@@ -1,5 +1,8 @@
 //! A főablak és a munkaszálak elindítása.
 
+#[path = "geocimke_torles_felulet.rs"]
+mod geocimke_torles_felulet;
+
 use slint::ComponentHandle;
 use std::rc::Rc;
 use std::sync::{mpsc, Arc};
@@ -155,11 +158,18 @@ pub(crate) fn indulas(
         felulet::csoportos_szerkesztes_felulet::bekot_kezelo(app, &kezelo, &beallitas.gyorstar);
     let _effektus = felulet::effektus_vagolap_felulet::bekot(app, &kezelo);
     crate::figyelmezteto_felulet::bekot(app, &kezelo.allapot, &beallitas.gyorstar);
+    let _geocimke = geocimke_torles_felulet::bekot(
+        app,
+        &kezelo.allapot,
+        &beallitas.gyorstar,
+        kezelo.felulet_ki.clone(),
+    );
     let _beallitasok = crate::beallitasok_felulet::bekot_kezelo(app, &kezelo);
     let kepernyofelvetel =
         crate::kepernyofelvetel::bekot(app, &beallitas.gyorstar, kezelo.felulet_ki.clone());
     let _poszter = crate::poszter_felulet::bekot_kezelo(app, &kezelo);
     let _tomorit = crate::tomorit_felulet::bekot(app, beallitas.gyorstar.clone());
+    let _webexport = crate::webexport_felulet::bekot_kezelo(app, &kezelo, &beallitas.gyorstar);
     let _picasa_atvetel = crate::picasa_atvetel_felulet::bekot(
         app,
         (beallitas.gyoker.clone(), beallitas.gyorstar.clone()),

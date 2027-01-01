@@ -11,6 +11,9 @@ use std::rc::Rc;
 use slint::platform::{PointerEventButton, WindowEvent};
 use slint::{ComponentHandle, LogicalPosition, Model, ModelRc, VecModel};
 
+#[path = "webexport_menu_tesztek.rs"]
+mod webexport_menu; // a weboldal-export menüpontjai valódi kattintással (#991)
+
 use super::probapad::{Proba, Rajzolt, MAGAS, SZELES};
 use crate::helyimenu::{self, Fajta, Tetel, MUKODO_TETELEK};
 use crate::helyimenu_felulet::{
@@ -91,6 +94,8 @@ impl Helyi {
             },
         ];
         proba.app.set_sorok(ModelRc::new(VecModel::from(sorok)));
+        // a rács mappája meg van nyitva, ahogy a PicasaPy képén (#1000)
+        proba.app.set_aktiv_mappa(0);
         let megnyitott = Rc::new(RefCell::new(Vec::new()));
         let jegyzet = Rc::clone(&megnyitott);
         proba
@@ -379,6 +384,7 @@ fn tarsitassal_elo() -> BTreeSet<String> {
         "contextMenuCopyFullPath".to_string(),
         "contextMenuOpen".to_string(),
         "contextMenuMove".to_string(),
+        "contextMenuSplitFolder".to_string(),
         "contextMenuOpenWithChoose".to_string(),
         "contextMenuLocate".to_string(),
         "contextMenuOpenFile".to_string(),
@@ -412,6 +418,7 @@ fn csak_a_vegrehajthato_tetel_el_a_tobbi_szurke() -> Result<(), String> {
             "folderMenuSelectAll".to_string(),
             "folderMenuClearSelection".to_string(),
             "folderMenuInvertSelection".to_string(),
+            "folderMenuExportAsHtml".to_string(),
             "folderMenuLocate".to_string(),
             // a mostani (Mappák) gyűjteménybe nem helyezhető át (#904)
             "folderContextMenuMoveToCollectionBuiltin_ExportedPictures".to_string(),
@@ -534,9 +541,9 @@ fn a_szurke_tetelre_kattintas_semmit_nem_valtoztat() -> Result<(), String> {
     let helyi = Helyi::uj()?;
     let kep = helyi.menut_nyit(kep_kozepe(0))?;
     // a gyökérben a Megjelenítés, a két forgatás (#987), a két almenü, a Tulajdonságok (#905) és a
-    // Teljes elérési út másolása (#988) él, az albumoknál a Csillagozott képek (#987) mellett 2 sor szürke
+    // Teljes elérési út másolása (#988) és a Mappa felosztása itt (#1000) él, az albumoknál a Csillagozott képek (#987) mellett 2 sor szürke
     // a Társítás... él (#332), ezért az almenüjében nincs szürke sor
-    assert_eq!(tiltottakra_kattint(&helyi, &kep)?, 18 + 2);
+    assert_eq!(tiltottakra_kattint(&helyi, &kep)?, 17 + 2);
     helyi.proba.billentyuzik("Esc")?;
     let mappa = helyi.menut_nyit(helyi.mappasor_kozepe(0))?;
     // a mappa parancsai közül az Összes kijelölése, a Megfordítás és a Keresés a lemezen aktív,
@@ -544,7 +551,7 @@ fn a_szurke_tetelre_kattintas_semmit_nem_valtoztat() -> Result<(), String> {
     // Mappa rendezése almenü hat pontja (#935) és a Mappaleírás szerkesztése (#968) él
     assert_eq!(
         tiltottakra_kattint(&helyi, &mappa)?,
-        20 + 8 + 6 - 4 - 6 - 6 - 1
+        20 + 8 + 6 - 4 - 6 - 6 - 1 - 1
     );
     assert!(helyi.megnyitott.borrow().is_empty());
     assert!(helyi.proba.nezet_valasztasok.borrow().is_empty());
@@ -680,6 +687,7 @@ fn album_nezetben_a_kep_menuje_az_album_teteleit_mutatja_a_modell_szerint() -> R
     let (elo, _) = elo_es_pipalt(&helyi);
     let mut vart = tarsitassal_elo();
     vart.remove("contextMenuDelete");
+    vart.remove("contextMenuSplitFolder"); // albumban nincs megnyitott mappa
     vart.insert("contextMenuRemoveFromAlbum".to_string());
     vart.insert("contextMenuLocateInPicasa".to_string());
     assert_eq!(elo, vart);
@@ -699,6 +707,8 @@ fn album_nezetben_a_kep_menuje_az_album_teteleit_mutatja_a_modell_szerint() -> R
     Ok(())
 }
 
+#[path = "helyimenu_felosztas_1000_tesztek.rs"]
+mod felosztas_1000;
 #[path = "helyimenu_mappa_szin_tesztek.rs"]
 mod mappa_szin;
 #[path = "helyimenu_szoveg_1086_tesztek.rs"]

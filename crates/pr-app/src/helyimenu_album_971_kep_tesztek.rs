@@ -20,10 +20,7 @@ const MAGAS: u32 = 680;
 const MASZK: Rgb<u8> = Rgb([255, 0, 255]);
 /// Ami mögött a PicaRustban még nincs funkció, ezért szándékosan szürke, a PicasaPy-ban viszont
 /// fekete: ezek a sorok a menük méréséből kimaradnak (`megnyitas_ezzel_kep_meres` mintája).
-const SZANDEKOSAN_SZURKE: [&str; 2] = [
-    "Feltöltés a Google Fotókba...",
-    "Exportálás HTML-oldalként...",
-];
+const SZANDEKOSAN_SZURKE: [&str; 1] = ["Feltöltés a Google Fotókba..."];
 
 /// A kirajzolt sor: panel, felirat, bal, felső és magasság.
 type Helyek = Rc<RefCell<Vec<(i32, String, f32, f32, f32)>>>;
@@ -134,7 +131,11 @@ impl Meres {
         for _ in 0..3 {
             self.proba.rajzol();
             self.proba.kezelo.utem(&self.proba.app);
+            // a próba képtára nincs a lemezen: a nem elérhető mappa sávja a menüre lógna (#1091)
+            let sav = self.proba.app.global::<crate::HibasavAllapot>();
+            sav.set_szoveg(SharedString::default());
         }
+        self.proba.rajzol();
         let puffer: Vec<Rgb8Pixel> = rajz(&self.proba.ablak);
         let nyers = puffer.iter().flat_map(|p| [p.r, p.g, p.b]).collect();
         RgbImage::from_raw(SZELES, MAGAS, nyers)

@@ -171,3 +171,98 @@ fn a_csillag_beirodik_es_levetelkor_a_kulcs_tunik_el() -> Result<(), String> {
     assert!(szoveg.contains("albums=x"), "{szoveg}");
     Ok(())
 }
+
+/// A tulajdonságok írása (PicasaPy #3173): az üres mező törli a kulcsot, az
+/// üres név a meglévőt hagyja, a zene jelölője és fájlja oda-vissza jár, a
+/// tagság nem változik, nem létező album nem keletkezik.
+#[test]
+fn az_album_mezok_971_a_picasapy_szerint_irodnak() -> Result<(), String> {
+    let hiba = |hiba: IniError| hiba.to_string();
+    let dok = IniDocument::parse(
+        "[.album:tok]\nname=Régi név\ntoken=tok\ndate=2026-01-01\nlocation=Balaton\ndescription=Régi leírás\n[kep.jpg]\nalbums=tok\ncaption=maradjon\n".as_bytes(),
+    )
+    .map_err(hiba)?;
+    let mut def = AlbumDef {
+        nev: "   ".to_owned(),
+        datum: "2026-07-14".to_owned(),
+        hely: String::new(),
+        leiras: "A nagy nyári kör".to_owned(),
+        zene: Some((true, "/zenek/tavasz.mp3".to_owned())),
+    };
+    let mentett = album_mezok(&dok, "tok", &def).map_err(hiba)?;
+    let szoveg =
+        String::from_utf8(mentett.serialize().map_err(hiba)?).map_err(|hiba| hiba.to_string())?;
+    for resz in [
+        "name=Régi név",
+        "date=2026-07-14",
+        "description=A nagy nyári kör",
+        "usemusic=1",
+        "music=/zenek/tavasz.mp3",
+        "albums=tok",
+        "caption=maradjon",
+    ] {
+        assert!(szoveg.contains(resz), "{resz}: {szoveg}");
+    }
+    assert!(!szoveg.contains("location="), "{szoveg}");
+    let album = albums(&mentett)
+        .find(|album| album.token == "tok")
+        .ok_or("nincs album")?;
+    assert!(album.use_music);
+    assert_eq!(album.music_file, "/zenek/tavasz.mp3");
+    assert_eq!(album.location, None);
+
+    def.zene = Some((false, String::new()));
+    let zene_nelkul = album_mezok(&mentett, "tok", &def).map_err(hiba)?;
+    let szoveg = String::from_utf8(zene_nelkul.serialize().map_err(hiba)?)
+        .map_err(|hiba| hiba.to_string())?;
+    assert!(!szoveg.contains("usemusic="), "{szoveg}");
+    assert!(!szoveg.contains("music="), "{szoveg}");
+
+    let ures = IniDocument::parse(b"").map_err(hiba)?;
+    let valtozatlan = album_mezok(&ures, "nincs-ilyen", &def).map_err(hiba)?;
+    assert_eq!(albums(&valtozatlan).count(), 0);
+    assert!(valtozatlan.section(".album:nincs-ilyen").is_none());
+    Ok(())
+}
+
+/// A csak az indexben élő üres album törlése (PicasaPy #6281): a rekord
+/// eltűnik és újraolvasás után sem jön vissza, ini nem keletkezik.
+#[test]
+fn a_csak_indexben_elo_ures_album_torlese_971() -> Result<(), String> {
+    let tar = Probamappa::uj("971-ures-torles")?;
+    let mappa = mappa_inivel(tar.ut(), "varos", "")?;
+    let index_ut = tar.ut().join("index.db");
+    let hiba = |hiba: pr_index::Hiba| hiba.to_string();
+    let mut index = pr_index::Index::megnyit(&index_ut).map_err(hiba)?;
+    index
+        .frissit(&[pr_scan::Mappa {
+            ut: mappa.clone(),
+            nev: "varos".to_owned(),
+            fotok: Vec::new(),
+        }])
+        .map_err(hiba)?;
+    let mentett = index
+        .ures_albumot_ment(&pr_index::IndexUresAlbum {
+            token: "ures1".to_owned(),
+            mappa: mappa.clone(),
+            nev: Some("Budapest".to_owned()),
+            datum: "2026-10-25".to_owned(),
+            hely: "Balaton".to_owned(),
+            leiras: "Üres album".to_owned(),
+            zene_be: false,
+            zene: String::new(),
+        })
+        .map_err(hiba)?;
+    assert!(mentett, "az üres album nem került az indexbe");
+    drop(index);
+
+    let atirt = albumot_torol("ures1", &[], Some(&index_ut))?;
+    assert!(atirt.is_empty(), "{atirt:?}");
+    assert!(!mappa.join(".picasa.ini").exists());
+    let maradt = pr_index::Index::megnyit(&index_ut)
+        .map_err(hiba)?
+        .ures_albumok()
+        .map_err(hiba)?;
+    assert!(maradt.is_empty(), "{maradt:?}");
+    Ok(())
+}

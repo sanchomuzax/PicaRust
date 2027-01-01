@@ -251,7 +251,7 @@ impl Kezelo {
         };
         if self.allapot.borrow().foto_id_ut(&varo.kep).is_none() {
             if let Some(mappa) = varo.mappa {
-                self.mappakat_racsba_vesz(app, mappa);
+                self.mappakat_racsba_vesz(app, mappa, true);
                 self.gyorsinditas.kijelolendo = Some(Kijelolendo {
                     kep: varo.kep,
                     mappa: None,

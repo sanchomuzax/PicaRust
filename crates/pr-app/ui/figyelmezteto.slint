@@ -17,7 +17,7 @@ export global MegerositoSorrend {
 }
 
 export global FigyelmeztetoAllapot {
-    // 0 nincs, 1 írásvédett mappa, 2 lemezhiba, 3 a láncőr elutasítása, 4 külső felülírás, 5 sérült kép
+    // 0 nincs, 1 írásvédett mappa, 2 lemezhiba, 3 a láncőr elutasítása, 4 külső felülírás, 5 sérült kép, 6 geocímke-törlés
     in-out property <int> ablak;
     in property <[string]> sorok;
     in property <[float]> szelessegek;
@@ -33,15 +33,20 @@ export global FigyelmeztetoAllapot {
     callback visszaallit();
     callback serult-elrejt();
     callback serult-elvet();
+    // a Geocímkék törlése menüpont kérése és a 6. ablak válaszai (#992)
+    callback geocimke-kerve();
+    callback geocimke-igen();
+    callback geocimke-elvet();
 
     // a gyökér elfogott billentyűje
     public function billentyu(szoveg: string, shift: bool) {
         if (szoveg == Key.Escape) {
+            if (self.ablak == 6) { self.geocimke-elvet(); }
             self.ablak = 0;
         } else if (szoveg == Key.Tab || szoveg == Key.Backtab) {
             // a felülírás ablakának két gombja: 0 Visszaállítás, 1 Bezárás
             self.fokusz = self.ablak == 4 ? 1 - self.fokusz
-                : MegerositoSorrend.kovetkezo(self.fokusz, szoveg == Key.Backtab || shift, self.ablak == 5);
+                : MegerositoSorrend.kovetkezo(self.fokusz, szoveg == Key.Backtab || shift, self.ablak == 5 || self.ablak == 6);
             self.billentyus = true;
         } else if (self.ablak == 4) {
             if (szoveg == Key.Space) {
@@ -52,6 +57,17 @@ export global FigyelmeztetoAllapot {
             }
         } else if (szoveg == Key.Space && self.fokusz == 1) {
             self.kihagy = !self.kihagy;
+        } else if (self.ablak == 6) {
+            // 2 Igen, 3 Nem, 4 Mégse; az Enter a Mégsén nem tesz semmit
+            if ((szoveg == Key.Space && self.fokusz >= 2)
+                || (szoveg == Key.Return && (self.fokusz == 2 || self.fokusz == 3))) {
+                if (self.fokusz == 2) {
+                    self.geocimke-igen();
+                } else {
+                    self.geocimke-elvet();
+                }
+                self.ablak = 0;
+            }
         } else if (self.ablak == 5) {
             // 2 Fájlok elrejtése, 3 Ne rejtse el, 4 Mégse
             // az Enter a Mégsén itt sem tesz semmit (PicasaPy `focusCancelOnOpen` nélkül)
@@ -560,6 +576,21 @@ export component FigyelmeztetoReteg inherits Rectangle {
             FigyelmeztetoAllapot.ablak = 0;
         }
         bezar => { FigyelmeztetoAllapot.ablak = 0; }
+    }
+    if FigyelmeztetoAllapot.ablak == 6: MegerositoAblak {
+        x: round((root.width - self.width) / 2 / 1px) * 1px;
+        y: round((root.height - self.height) / 2 / 1px) * 1px;
+        ablak-magassag: root.height;
+        cim: "Geocímkék törlése";
+        sorok: FigyelmeztetoAllapot.sorok;
+        balra: true;
+        fokuszt-ker: false;
+        fokusz <=> FigyelmeztetoAllapot.fokusz;
+        kihagy <=> FigyelmeztetoAllapot.kihagy;
+        // a kattintott gomb fókuszt kap, ahogy a PicasaPy gombja is
+        igen => { FigyelmeztetoAllapot.fokusz = 2; FigyelmeztetoAllapot.geocimke-igen(); FigyelmeztetoAllapot.ablak = 0; }
+        nem => { FigyelmeztetoAllapot.fokusz = 3; FigyelmeztetoAllapot.geocimke-elvet(); FigyelmeztetoAllapot.ablak = 0; }
+        megse => { FigyelmeztetoAllapot.fokusz = 4; FigyelmeztetoAllapot.geocimke-elvet(); FigyelmeztetoAllapot.ablak = 0; }
     }
     if FigyelmeztetoAllapot.ablak == 5: SerultKepAblak {
         x: round((root.width - self.width) / 2 / 1px) * 1px;
