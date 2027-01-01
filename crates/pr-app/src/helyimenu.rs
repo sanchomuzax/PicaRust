@@ -138,6 +138,7 @@ pub const MUKODO_TETELEK: &[&str] = &[
     "contextMenuRotateLeft",
     "contextMenuUndoAllEdits",
     "contextMenuMove",
+    "contextMenuSplitFolder",
     "contextMenuOpenFile",
     "contextMenuOpenWithApp",
     "contextMenuOpenWithChoose",

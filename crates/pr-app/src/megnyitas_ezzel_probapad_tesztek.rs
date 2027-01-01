@@ -233,6 +233,8 @@ impl Tarsitas {
             _mappa: None,
         };
         tarsitas.racs(&[]);
+        // a rács mappája meg van nyitva, ahogy a PicasaPy képén (#1000)
+        tarsitas.proba.app.set_aktiv_mappa(0);
         Ok(tarsitas)
     }
 
