@@ -201,7 +201,7 @@ fn a_windowsos_osszegzo_minden_reszt_megvar_es_a_ket_szuro_kiegeszito() -> Resul
         .collect();
     assert_eq!(masodik, format!("felulet::{kihagyas}"));
     assert_eq!(egyeb, "--skip felulet::");
-    // a linuxos próbák és a lefedettség ugyanezt a három részt futtatják, külön folyamatban (#1304)
+    // a linuxos próbák ugyanezt a három részt futtatják, külön folyamatban (#1304)
     let valtozo = |nev: &str| {
         ci.lines()
             .find_map(|sor| sor.trim().strip_prefix(nev)?.strip_prefix(": "))
@@ -214,8 +214,51 @@ fn a_windowsos_osszegzo_minden_reszt_megvar_es_a_ket_szuro_kiegeszito() -> Resul
     ] {
         assert_eq!(valtozo(nev), Some(szuro), "{nev}");
     }
-    let ciklus = r#"for resz in "$PROBA_NEZO_ES_RACS" "$PROBA_TOBBI_FELULET" "$PROBA_TOBBI"; do"#;
-    assert_eq!(ci.matches(ciklus).count(), 2, "a próbák és a lefedettség");
+    assert!(ci.contains(HAROM_RESZ), "a linuxos próbák három részben");
+    Ok(())
+}
+
+/// A próbák három részének ciklusa a linuxos munkafolyamatokban.
+const HAROM_RESZ: &str =
+    r#"for resz in "$PROBA_NEZO_ES_RACS" "$PROBA_TOBBI_FELULET" "$PROBA_TOBBI"; do"#;
+
+/// A lefedettségmérés a teljes próbakészletet futtatja újra, ezért a beolvadások ellenőrzésétől
+/// külön, éjjel fut, ugyanazokkal a részekkel és verziókkal (#1304).
+#[test]
+fn a_lefedettseg_a_ci_tol_kulon_ejjel_fut() -> Result<(), String> {
+    let mappa = gyoker()?.join(".github").join("workflows");
+    let olvas = |nev: &str| {
+        fs::read_to_string(mappa.join(nev))
+            .map(|szoveg| szoveg.replace("\r\n", "\n"))
+            .map_err(|hiba| hiba.to_string())
+    };
+    let (ci, meres) = (olvas("ci.yml")?, olvas("lefedettseg.yml")?);
+    assert!(!ci.contains("llvm-cov"), "a mérés a beolvadást tartaná fel");
+    assert!(
+        meres.contains(
+            "\non:\n  schedule:\n    - cron: \"30 1 * * *\"\n  workflow_dispatch:\n\npermissions:"
+        ),
+        "a mérés csak éjjel és kézi indításra fut"
+    );
+    assert!(meres.contains("cargo llvm-cov --no-report") && meres.contains(HAROM_RESZ));
+    for nev in [
+        "RUSTUP_TOOLCHAIN",
+        "ORT_VERZIO",
+        "ORT_LINUX_SHA256",
+        "PROBA_NEZO_ES_RACS",
+        "PROBA_TOBBI_FELULET",
+        "PROBA_TOBBI",
+    ] {
+        let eleje = format!("  {nev}: ");
+        let sor = |szoveg: &str| {
+            szoveg
+                .lines()
+                .find(|sor| sor.starts_with(&eleje))
+                .map(str::to_owned)
+        };
+        assert!(sor(&ci).is_some(), "{nev} hiányzik a ci.yml-ből");
+        assert_eq!(sor(&ci), sor(&meres), "{nev}");
+    }
     Ok(())
 }
 
