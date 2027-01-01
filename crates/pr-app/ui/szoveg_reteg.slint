@@ -233,6 +233,9 @@ export component SzovegReteg inherits Rectangle {
                 }
                 // gépelés közben a forgatás, a tükrözés és a csillag nem hat (#987)
                 if (MenuAllapot.kep-jel(esemeny.text, esemeny.modifiers.control, esemeny.modifiers.shift, esemeny.modifiers.alt, esemeny.modifiers.meta)) { return accept; }
+                // a szöveg mezőjében gépelve a Ctrl+F9 sem indul, ahogy a
+                // képaláírás mezőjében sem (PicasaPy `textEntryHasFocus`, #1001)
+                if (esemeny.text == Key.F9 && esemeny.modifiers.control) { return accept; }
                 reject
             }
             changed text => {

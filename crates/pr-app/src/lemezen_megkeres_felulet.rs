@@ -471,7 +471,7 @@ fn mutasd_a_hibat(app: &AppWindow, uzenet: &str) {
     ablak.set_hiba_cim(HIBAABLAK_CIM.magyar.into());
     ablak.set_hiba(uzenet.into());
 }
-fn celpontok(app: &AppWindow, allapot: &Rc<RefCell<Allapot>>, cel: Cel) -> Vec<Celpont> {
+pub(crate) fn celpontok(app: &AppWindow, allapot: &Rc<RefCell<Allapot>>, cel: Cel) -> Vec<Celpont> {
     let Ok(allapot) = allapot.try_borrow() else {
         return Vec::new();
     };
@@ -496,7 +496,9 @@ fn celpontok(app: &AppWindow, allapot: &Rc<RefCell<Allapot>>, cel: Cel) -> Vec<C
             return celkep.into_iter().map(Celpont::Megnyitas).collect();
         }
         Cel::Picasaban => return Vec::new(),
-        Cel::Mappa => megnyitott_mappa(app).or_else(|| allapot.mappa_ut(0)),
+        // ugyanaz a cél, amelyet a kapu néz: becsukott ágnál is a
+        // megőrzött mappa, nem az első mappa (#1001)
+        Cel::Mappa => crate::felulet::mappa_rendezes_felulet::cel_mappa(app, false),
         Cel::HelyiMappa => Some(app.global::<HelyiMenuAllapot>().get_mappa_ut())
             .filter(|ut| !ut.is_empty())
             .map(|ut| PathBuf::from(ut.as_str())),

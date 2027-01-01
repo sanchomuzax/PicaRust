@@ -302,6 +302,7 @@ fn megnyitas_frissitessel(
         ablak.width,
         ablak.height,
         app.window().scale_factor(),
+        app.get_fiok_szel(),
     ));
     let megnyitotta = racs_felulet::kep_megnyitasa(app, allapot, id, ki);
     if megnyitotta {

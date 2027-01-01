@@ -330,7 +330,12 @@ pub(super) fn esemeny_kezelese(
             // az ecsetkör nagyítása már megnyitáskor a vágott képhez álljon
             let ablak = app.window().size().to_logical(app.window().scale_factor());
             let forgatas = app.get_nezo_forgatas();
-            sz.retouch_ablak_merete(f64::from(ablak.width), f64::from(ablak.height), forgatas);
+            sz.retouch_ablak_merete(
+                f64::from(ablak.width),
+                f64::from(ablak.height),
+                forgatas,
+                f64::from(app.get_fiok_szel()),
+            );
             let verzio = sz.render_verzio_novelese();
             let crop = sz.crop().map(str::to_owned);
             app.set_szerkeszto_allapot(sz.feluleti_allapot());
@@ -514,6 +519,7 @@ pub(super) fn bekot_vagas_visszahivasok(
                 f64::from(ablak.width),
                 f64::from(ablak.height),
                 forgatas,
+                f64::from(app.get_fiok_szel()),
             );
             // a folt sugara a látott nagyításhoz tartozik (#965)
             let nezet = app.global::<RetouchAllapot>().get_nezet_nagyitas();

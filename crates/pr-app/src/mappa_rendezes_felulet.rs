@@ -370,10 +370,16 @@ pub(crate) fn cel_mappa(app: &AppWindow, helyi: bool) -> Option<PathBuf> {
         .ok()
         .and_then(|sor| app.get_mappak().row_data(sor))
         .map(|elem| (elem.fajta.to_string(), elem.ut.to_string()));
+    // album választásakor az oldalsáv kezelője kölcsön alatt áll, ilyenkor a
+    // megőrzött mappa nem olvasható, a menü a választás után újra frissül (#1001)
     let megorzott = BEKOTES.with(|bekotes| {
-        let bekotes = bekotes.borrow();
+        let bekotes = bekotes.try_borrow().ok()?;
         let oldalsav = bekotes.as_ref().and_then(|b| b.oldalsav.as_ref());
-        oldalsav.and_then(|o| o.borrow().modell.aktiv_ut().map(str::to_owned))
+        oldalsav.and_then(|o| {
+            o.try_borrow()
+                .ok()
+                .and_then(|o| o.modell.aktiv_ut().map(str::to_owned))
+        })
     });
     cel_valasztas(aktiv_sor, megorzott.as_deref().unwrap_or_default())
 }

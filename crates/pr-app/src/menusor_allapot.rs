@@ -12,10 +12,12 @@ use crate::{
 
 /// A program állapotának az a része, amelytől a menü függ.
 #[derive(Debug, Clone)]
-pub(super) struct ProgramAllapot {
+pub(crate) struct ProgramAllapot {
     pub(super) nezo_nyitva: bool,
     pub(super) nezo_van_celkep: bool,
     pub(super) mappak: usize,
+    /// Van-e megnyitott mappa nem üres úttal: az F5 kapuja ehhez kötött (#1001).
+    pub(super) megnyitott_mappa_van: bool,
     pub(super) aktiv_mappa_van_kep: bool,
     pub(super) van_kep: bool,
     pub(super) van_kijeloles: bool,
@@ -46,6 +48,8 @@ pub(super) struct ProgramAllapot {
     pub(super) nezet: NezetMenuAllapot,
     pub(super) belyegfelirat_mod: String,
     pub(super) rejtettek_latszanak: bool,
+    /// A néző bal fiókja nyitva van-e: a Nézet menü pipája (#1001).
+    pub(super) bal_fiok_nyitva: bool,
     /// A jobb kattintott szövegmező állapota a menü megnyitásakor.
     pub(super) szoveg_kijelolve: bool,
     pub(super) szoveg_nem_ures: bool,
@@ -67,7 +71,7 @@ pub(super) struct ProgramAllapot {
 }
 
 impl ProgramAllapot {
-    pub(super) fn olvas(app: &AppWindow) -> Self {
+    pub(crate) fn olvas(app: &AppWindow) -> Self {
         let mappalista = app.get_mappak();
         let aktiv_mappa = usize::try_from(app.get_aktiv_mappa())
             .ok()
@@ -84,6 +88,9 @@ impl ProgramAllapot {
             .any(|index| mappalista.row_data(index).is_some_and(|mappa| mappa.db > 0));
         let szoveg = app.global::<SzovegMenuAllapot>();
         let fajl_vagolap = app.global::<AthelyezesAllapot>();
+        // a megőrzött célmappa csak az F5-re és a Ctrl+Enterre hat: a
+        // beillesztés kapuja, a Tulajdonságok és a mappa áthelyezése a
+        // megnyitott mappát nézi, ahogy a végrehajtás is (#1001)
         let celmappa = megnyitott_mappa(app);
         let vagolap = fajl_vagolap.get_fajl_vagolap_utak();
         let aktiv_album = app.get_aktiv_album();
@@ -137,6 +144,11 @@ impl ProgramAllapot {
             nezo_nyitva,
             nezo_van_celkep,
             mappak: mappalista.row_count(),
+            // a cél a megőrzött mappa is lehet, becsukott ágnál is, mint a
+            // PicasaPy `currentFolder` értéke: az F5 és a Ctrl+Enter kapuja
+            // egyaránt ezt nézi (#1001)
+            megnyitott_mappa_van: crate::felulet::mappa_rendezes_felulet::cel_mappa(app, false)
+                .is_some_and(|ut| !ut.as_os_str().is_empty()),
             aktiv_mappa_van_kep: aktiv_mappa.as_ref().is_some_and(|mappa| mappa.db > 0),
             van_kep: nezo_nyitva || van_mappakep || !app.get_aktiv_album().is_empty(),
             van_kijeloles: app.get_van_kijeloles(),
@@ -161,6 +173,9 @@ impl ProgramAllapot {
             },
             nezet: app.get_nezet_menu(),
             belyegfelirat_mod: app.get_belyegfelirat_mod().to_string(),
+            bal_fiok_nyitva: app
+                .global::<crate::felulet_generalt::BalFiokAllapot>()
+                .get_nyitva(),
             rejtettek_latszanak: app
                 .global::<crate::felulet_generalt::RejtettJelszoAllapot>()
                 .get_rejtettek_latszanak(),
@@ -177,7 +192,9 @@ impl ProgramAllapot {
                 .global::<crate::EffektAllapot>()
                 .get_param_panel_nyitva(),
             aktiv_mappa_athelyezheto: app.get_aktiv_album().is_empty()
-                && megnyitott_mappa(app).is_some_and(|ut| athelyezheto(&ut.to_string_lossy())),
+                && celmappa
+                    .as_ref()
+                    .is_some_and(|ut| athelyezheto(&ut.to_string_lossy())),
             helyi_mappa_athelyezheto: athelyezheto(
                 &app.global::<HelyiMenuAllapot>().get_mappa_ut(),
             ),
@@ -189,7 +206,7 @@ impl ProgramAllapot {
 /// kapja, ezért ide szövegmező fókusza nélkül érkezik esemény; a mezőből jövő Ctrl+F-hez a
 /// kereső mezőit a `ablak::feloldasi_allapot` tölti ki. Ami még nincs a programban (projektlap,
 /// képtálca), az nem aktív.
-pub(super) fn billentyu_allapot(allapot: &ProgramAllapot) -> gyorsbill::Allapot {
+pub(crate) fn billentyu_allapot(allapot: &ProgramAllapot) -> gyorsbill::Allapot {
     gyorsbill::Allapot {
         felulet: if allapot.nezo_nyitva {
             Felulet::Nezo
@@ -205,10 +222,12 @@ pub(super) fn billentyu_allapot(allapot: &ProgramAllapot) -> gyorsbill::Allapot 
         keresomezo_fokuszban: false,
         kereses_aktiv: false,
         diavetites_fut: allapot.diavetites_fut,
-        // albumban nincs megnyitott mappa: az F5 ott tiltott (#1001)
-        aktiv_konyvtari_mappa: !allapot.album_nezet,
+        // albumnézetben is él az F5, ha van megnyitott mappa nem üres úttal:
+        // a legutóbb megnyitott mappát olvassa újra, mint a PicasaPy
+        // `resyncFolder(currentFolder)` ága; mappasor önmagában nem elég (#1001)
+        aktiv_konyvtari_mappa: allapot.megnyitott_mappa_van,
         van_nyitott_projektlap: false,
-        aktualis_mappa_utvonala_nem_ures: allapot.mappak > 0,
+        aktualis_mappa_utvonala_nem_ures: allapot.megnyitott_mappa_van,
         // a kötések csak azt nézik, van-e kijelölés
         kijelolt_sorok: usize::from(allapot.van_kijeloles),
         aktualis_nezet_ures: !allapot.aktiv_mappa_van_kep,
@@ -218,6 +237,12 @@ pub(super) fn billentyu_allapot(allapot: &ProgramAllapot) -> gyorsbill::Allapot 
         beillesztes_engedelyezett: allapot.beillesztes_billentyu,
         talcaban_van_kijeloles: false,
     }
+}
+
+/// A próba a billentyűkezelő állapotát olvassa ezzel (#1001).
+#[cfg(test)]
+pub(crate) fn proba_allapot(app: &AppWindow) -> gyorsbill::Allapot {
+    billentyu_allapot(&ProgramAllapot::olvas(app))
 }
 
 /// Élő-e a lemezről törlés: albumban nem, különben nézőben vagy kijelölésnél.

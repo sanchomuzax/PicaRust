@@ -318,6 +318,8 @@ fn a_tiltas_es_a_pipa_a_program_allapotat_koveti() -> Result<(), String> {
     vart_elo.remove("menuFileAddFolder");
     vart_elo.remove("menuToolsFolderManager");
     vart_elo.insert("menuViewLibraryView".to_string());
+    // a Szerkesztési vezérlők tétele csak a nézőben él (#1001)
+    vart_elo.insert("menuViewEditControls".to_string());
     // a Nézőben a mutatott kép kereshető a lemezen és menthető másolatba
     vart_elo.extend(["menuFileLocate", "menuFileSaveAs", "menuFileSaveCopy"].map(String::from));
     // a Nézőben a mutatott kép a társított programmal is megnyitható (#1000)
@@ -334,6 +336,7 @@ fn a_tiltas_es_a_pipa_a_program_allapotat_koveti() -> Result<(), String> {
         halmaz(&[
             "menuViewLibraryView",
             "menuViewEditView",
+            "menuViewEditControls",
             "menuViewFlatFolderView",
             "menuViewSortByDate",
             "menuViewThumbCaptionNone",
@@ -342,6 +345,18 @@ fn a_tiltas_es_a_pipa_a_program_allapotat_koveti() -> Result<(), String> {
         ])
     );
     assert!(!elo.contains("menuToolsFolderManager"));
+
+    // zárt fiók mellett a nézőben sincs pipa a tételen (#1001)
+    proba
+        .app
+        .global::<crate::felulet_generalt::BalFiokAllapot>()
+        .set_nyitva(false);
+    proba.menut_nyit(2)?;
+    let (_, pipalt) = engedelyezett_es_pipalt(&proba);
+    assert!(
+        !pipalt.contains("menuViewEditControls"),
+        "zárt fiók mellett is pipált a Szerkesztési vezérlők tétel"
+    );
 
     proba.menut_nyit(0)?;
     let (elo, _) = engedelyezett_es_pipalt(&proba);

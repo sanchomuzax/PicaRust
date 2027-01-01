@@ -35,7 +35,12 @@ pub(crate) fn bekot_kukaval(
     });
     let (gyenge, ki) = (app.as_weak(), felulet_ki.clone());
     allapot.on_ujraolvasas(move || {
-        if let Some(ut) = gyenge.upgrade().and_then(|app| megnyitott_mappa(&app)) {
+        // az F5 a PicasaPy `currentFolder` értékét nézi: becsukott ágnál
+        // is a megőrzött mappa olvasódik újra (#1001)
+        let cel = gyenge
+            .upgrade()
+            .and_then(|app| crate::felulet::mappa_rendezes_felulet::cel_mappa(&app, false));
+        if let Some(ut) = cel {
             // a fogadó csak a program bezárásakor hiányzik
             drop(ki.send(FeluletiEsemeny::Mappa(MappaEsemeny::Ujraolvasas(ut))));
         }

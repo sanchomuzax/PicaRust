@@ -221,7 +221,13 @@ impl Szerkeszto {
     }
 
     /// A nézet nagyítása az ablakból (#608 margóival, vágott képre is).
-    pub(crate) fn retouch_ablak_merete(&mut self, ablak_szel: f64, ablak_mag: f64, forgatas: i32) {
+    pub(crate) fn retouch_ablak_merete(
+        &mut self,
+        ablak_szel: f64,
+        ablak_mag: f64,
+        forgatas: i32,
+        fiok_szel: f64,
+    ) {
         let (forras_szel, forras_mag) = (
             f64::from(self.forras_meret.0.max(1)),
             f64::from(self.forras_meret.1.max(1)),
@@ -233,7 +239,8 @@ impl Szerkeszto {
             ),
             None => (forras_szel, forras_mag),
         };
-        let mut terulet_szel = (ablak_szel - 308.0).max(1.0);
+        // a bal fiók valódi szélessége és a két oldali 14 képpontos margó (#1001)
+        let mut terulet_szel = (ablak_szel - fiok_szel.max(0.0) - 28.0).max(1.0);
         let mut terulet_mag = (ablak_mag - 224.0).max(1.0);
         // negyedfordulatnál a látott kép oldalai cserélve illeszkednek a területre (#683)
         if forgatas.rem_euclid(2) == 1 {
@@ -561,7 +568,7 @@ mod tesztek {
     fn tdd965_a_legkisebb_folt_sugara_a_latott_nagyitassal_szamol() -> Result<(), String> {
         let mut szerkeszto = nyitott();
         szerkeszto.retouch_csuszka_allitasa(0.0);
-        szerkeszto.retouch_ablak_merete(508.0, 424.0, 0);
+        szerkeszto.retouch_ablak_merete(508.0, 424.0, 0, 280.0);
         // illesztve 0,5, kétszeres nagyítással 1:1: a 3 képpontos minimum 3 forrásképpont
         szerkeszto.retouch_nezet_nagyitas(2.0);
         assert_eq!(szerkeszto.retouch_kattintas(0.5, 0.5), None);
@@ -578,7 +585,7 @@ mod tesztek {
         // 200x100-ban jelenik meg, nagyítás 0,5, a minimum 6 képpont.
         let mut szerkeszto = nyitott();
         szerkeszto.retouch_csuszka_allitasa(0.0);
-        szerkeszto.retouch_ablak_merete(508.0, 424.0, 0);
+        szerkeszto.retouch_ablak_merete(508.0, 424.0, 0, 280.0);
         assert_eq!(szerkeszto.retouch_kattintas(0.5, 0.5), None);
         let elonezet = szerkeszto
             .retouch_kattintas(0.25, 0.5)
@@ -586,7 +593,7 @@ mod tesztek {
         // sugár 6 képpont, a 200-as rövidebb oldalhoz mérve 0,03 = 0x07ae
         assert_eq!(elonezet, "retouch=2,800080004000800007ae;");
         // 708x424-es ablak, 400x200-as képterület: 1:1, minimum 3.
-        szerkeszto.retouch_ablak_merete(708.0, 424.0, 0);
+        szerkeszto.retouch_ablak_merete(708.0, 424.0, 0, 280.0);
         assert_eq!(szerkeszto.retouch_kattintas(0.5, 0.5), None);
         let elonezet = szerkeszto
             .retouch_kattintas(0.25, 0.5)
@@ -599,7 +606,7 @@ mod tesztek {
         vagott.crop = Some("rect64(000000008000ffff)".to_owned());
         vagott.retouch_megnyitasa();
         vagott.retouch_csuszka_allitasa(0.0);
-        vagott.retouch_ablak_merete(508.0, 424.0, 0);
+        vagott.retouch_ablak_merete(508.0, 424.0, 0, 280.0);
         assert_eq!(vagott.retouch_kattintas(0.5, 0.5), None);
         let elonezet = vagott
             .retouch_kattintas(0.25, 0.5)
@@ -607,13 +614,13 @@ mod tesztek {
         assert!(elonezet.ends_with("03d7;"), "sugár 3 képpont: {elonezet}");
         // Magasságra korlátozott nézet: 508x324-es ablak, 200x100-as
         // képterület, a 400x200-as kép 200x100-ban, nagyítás 0,5.
-        szerkeszto.retouch_ablak_merete(508.0, 324.0, 0);
+        szerkeszto.retouch_ablak_merete(508.0, 324.0, 0, 280.0);
         assert_eq!(szerkeszto.retouch_kattintas(0.5, 0.5), None);
         let elonezet = szerkeszto.retouch_kattintas(0.25, 0.5).ok_or("folt")?;
         assert!(elonezet.ends_with("07ae;"), "sugár 6 képpont: {elonezet}");
         // Legnagyobb ecset kicsinyítve: sugárkorlát 1,0 (0xffff).
         szerkeszto.retouch_csuszka_allitasa(1.0);
-        szerkeszto.retouch_ablak_merete(312.0, 228.0, 0);
+        szerkeszto.retouch_ablak_merete(312.0, 228.0, 0, 280.0);
         assert_eq!(szerkeszto.retouch_kattintas(0.5, 0.5), None);
         let elonezet = szerkeszto.retouch_kattintas(0.25, 0.5).ok_or("folt")?;
         assert!(elonezet.ends_with("ffff;"), "sugárkorlát 1,0: {elonezet}");

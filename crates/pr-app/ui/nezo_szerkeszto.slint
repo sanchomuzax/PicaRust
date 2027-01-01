@@ -8,7 +8,7 @@ import { EffektFokuszPont } from "effekt_param_panel.slint";
 import { VagasAllapot } from "vagas.slint";
 import { CropOverlay } from "vagas_atfedo.slint";
 import { EditorTiltToolBar, StraightenGridOverlay } from "kiegyenesites.slint";
-import { Eszkoztipp } from "eszkoztipp.slint";
+import { Eszkoztipp, EszkoztippAllapot } from "eszkoztipp.slint";
 import { FinomAllapot } from "finomhangolas.slint";
 import { VorosszemAllapot, VorosszemRegey, VorosszemFigyelmeztetes } from "vorosszem_panel.slint";
 import { Palette } from "std-widgets.slint";
@@ -23,6 +23,16 @@ import { ZoomNavigator } from "nezo_navigator.slint";
 import { NagyithatoKep } from "nagyithato_kep.slint";
 
 export { SzovegAllapot, SzovegBlokkAdat, SzovegRenderEredmeny }
+
+// A néző bal oldali fiókja (#1001, PicasaPy `editorControlsVisible`):
+// zárva 1 képpontos perem marad, a képterület ennyivel szélesedik.
+export global BalFiokAllapot {
+    in-out property <bool> nyitva: true;
+    // az induló, tárolt állapot átmenet nélkül áll be, nem csúszik (#1001)
+    in-out property <bool> atmenet-nelkul: false;
+    // a kapcsolás mentése a Rust oldal dolga (#1001)
+    callback kapcsolva(bool);
+}
 export component NezoSzerkeszto inherits Rectangle {
     in property <image> kep;
     in property <image> hisztogram-kep;
@@ -40,6 +50,9 @@ export component NezoSzerkeszto inherits Rectangle {
     in property <image> kijelzo;
     // a `rotate=` sor negyedfordulatai (#683); a `kep` a forgatás előtti kép
     in property <int> forgatas: 0;
+    // a bal fiók animált szélessége az AppWindow tulajdonsága (#1001):
+    // a közös állapotban a Slint nem enged átmenetet
+    in property <length> fiok-szel;
     in property <length> kepterulet-szel;
     in property <length> kepterulet-mag;
     in property <bool> video;
@@ -81,7 +94,7 @@ export component NezoSzerkeszto inherits Rectangle {
     // A fotóterület szürke margóján és a képaláírás sávján is lapoz a görgő, ahogy a PicasaPy
     // `PhotoViewerLayout.qml` `WheelHandler`-e (#964); a kattintás itt ugyanazt teszi, mint fent.
     if !GyorsNezoAllapot.aktiv: TouchArea {
-        x: 280px; y: 46px; width: parent.width - 280px; height: parent.height - 46px;
+        x: root.fiok-szel; y: 46px; width: parent.width - root.fiok-szel; height: parent.height - 46px;
         pointer-event(esemeny) => {
             if (esemeny.kind == PointerEventKind.down) { felirat-sav.elenged(); }
             root.helyi-menu(esemeny, self.absolute-position.x + self.mouse-x,
@@ -131,7 +144,7 @@ export component NezoSzerkeszto inherits Rectangle {
     }
 
     panel := PhotoViewerEditorPanel {
-        x: 0px; y: 46px; width: 280px; height: parent.height - 46px;
+        x: root.fiok-szel - 280px; y: 46px; width: 280px; height: parent.height - 46px;
         visible: !GyorsNezoAllapot.aktiv;
         allapot: root.allapot;
         kep: root.kep;
@@ -142,12 +155,13 @@ export component NezoSzerkeszto inherits Rectangle {
         esemeny(muvelet, ertek) => { felirat-sav.elenged(); root.esemeny(muvelet, ertek); }
     }
 
+
     // Videónál a PicasaPy elrejti a szerkesztőpanelt (`PhotoViewerEditorPanel.qml`:
     // `visible: !isCurrentVideo`); a fiók háttere és a hisztogramdoboz a helyén marad. A panel
     // itt takarásba kerül, nem válik láthatatlanná: a láthatatlan elemtől a Slint elvenné a
     // billentyűfókuszt, és a lapozás billentyűi nem jutnának el a nézőhöz.
     if root.video && !GyorsNezoAllapot.aktiv: Rectangle {
-        x: 0px; y: 46px; width: 280px; height: parent.height - 46px;
+        x: root.fiok-szel - 280px; y: 46px; width: 280px; height: parent.height - 46px;
         background: #e2e2e2;
         TouchArea {
             scroll-event(esemeny) => { accept }
@@ -165,12 +179,12 @@ export component NezoSzerkeszto inherits Rectangle {
     // A képterület margója a PicasaPy PhotoViewerPhotoArea szerint (#608):
     // minden oldalon 14 képpont, alul 30 képpont a feliratsáv helyének.
     // A festett kép és minden rá igazított réteg ebből a belső területből számol.
-    if root.allapot.aktiv_eszkoz == "text" && !root.video: SzovegPanel { x: 10px; y: 91px;
+    if root.allapot.aktiv_eszkoz == "text" && !root.video: SzovegPanel { x: root.fiok-szel - 270px; y: 91px;
         esemeny(muvelet, ertek) => { root.esemeny(muvelet, ertek); } }
 
     // kétképes nézetben (#955) a nem kijelölt fél külön kép, a kijelölt a teljes eszköztárú
     if KetkepAllapot.nezet != 0: KetkepMasikFel {
-        x: 294px; y: 60px; width: root.kepterulet-szel; height: root.kepterulet-mag;
+        x: root.fiok-szel + 14px; y: 60px; width: root.kepterulet-szel; height: root.kepterulet-mag;
         terulet-szel: root.kepterulet-szel; terulet-mag: root.kepterulet-mag;
         // a kijelölt fél pásztázásának feltétele (#1037)
         pasztazhato: kep-terulet.nagyitas-skala > 1.01
@@ -188,7 +202,7 @@ export component NezoSzerkeszto inherits Rectangle {
     }
 
     kep-terulet := Rectangle {
-        x: (GyorsNezoAllapot.aktiv ? 14px : 294px) + KetkepAllapot.terulet-x(root.kepterulet-szel);
+        x: (GyorsNezoAllapot.aktiv ? 14px : root.fiok-szel + 14px) + KetkepAllapot.terulet-x(root.kepterulet-szel);
         y: (GyorsNezoAllapot.aktiv ? 14px : 60px) + KetkepAllapot.terulet-y(root.kepterulet-mag);
         width: KetkepAllapot.nezet == 0 ? root.kepterulet-szel
             : KetkepAllapot.keret-szel(root.kepterulet-szel);
@@ -716,8 +730,36 @@ export component NezoSzerkeszto inherits Rectangle {
     // a képaláírás sávja a fotóterület alján (#610), a képterület alsó 30 képpontos margójában
     felirat-sav := KepalairasSav {
         visible: !GyorsNezoAllapot.aktiv; // a gyorsnézőben nincs sáv és kapcsoló (#932)
-        x: 280px; y: parent.height - 21px; width: max(0px, root.kepterulet-szel + 28px);
+        x: root.fiok-szel; y: parent.height - 21px; width: max(0px, root.kepterulet-szel + 28px);
         gomb-lathato: !root.video && root.allapot.aktiv_eszkoz != "crop";
+    }
+
+    // A bal fiók peremén, a panel jobb széle mellett álló gomb (PicasaPy
+    // `toggle_left_drawer`, nyitva 281, zárva 2 képpontnál): együtt mozog a fiók panelja mellett, a kép és a videós fedő fölött áll, hogy a
+    // súgóját se takarja el semmi. Zárt állapotban is vissza lehet vele nyitni a fiókot.
+    if !GyorsNezoAllapot.aktiv: Rectangle {
+        x: root.fiok-szel + 1px;
+        y: 46px + (parent.height - 46px - 16px) / 2;
+        width: 15px; height: 16px;
+        border-radius: 3px;
+        background: bal-gomb.pressed ? #b5b5b5 : transparent;
+        Text {
+            x: 0px; y: 0px; width: parent.width; height: parent.height;
+            horizontal-alignment: center; vertical-alignment: center;
+            text: BalFiokAllapot.nyitva ? "‹" : "›";
+            font-size: 17px; color: #5a5a5a;
+        }
+        bal-gomb := TouchArea {
+            clicked => {
+                felirat-sav.elenged();
+                BalFiokAllapot.nyitva = !BalFiokAllapot.nyitva;
+                BalFiokAllapot.kapcsolva(BalFiokAllapot.nyitva);
+            }
+        }
+        if bal-gomb.has-hover: Eszkoztipp {
+            x: 17px; y: -2px;
+            szoveg: "Szerkesztési vezérlők megjelenítése/elrejtése";
+        }
     }
 
     property <length> overlay-szel: max(0px, root.kepterulet-szel + 28px);
@@ -727,7 +769,7 @@ export component NezoSzerkeszto inherits Rectangle {
         && root.allapot.aktiv_eszkoz != "crop": ZoomNavigator {
         terulet-szel: root.overlay-szel;
         terulet-mag: root.overlay-mag;
-        x: 280px + root.overlay-szel - 8px - self.width;
+        x: root.fiok-szel + root.overlay-szel - 8px - self.width;
         y: root.height - (KepalairasAllapot.sav-latszik ? 29px : 8px) - self.height;
         forras: root.kijelzo.width > 0 ? root.kijelzo : root.kep;
         latott-arany: kep-terulet.kw / kep-terulet.kh;
@@ -745,7 +787,7 @@ export component NezoSzerkeszto inherits Rectangle {
     if root.allapot.aktiv_eszkoz == "text" && SzovegAllapot.szinvalaszto-nyitva != 0 && !root.video: SzovegSzinvalaszto {
         x: 0px; y: 0px; width: parent.width; height: parent.height;
         korvonal-e: SzovegAllapot.szinvalaszto-nyitva == 2;
-        doboz-x: SzovegAllapot.szinvalaszto-nyitva == 2 ? 143px : 10px;
+        doboz-x: (SzovegAllapot.szinvalaszto-nyitva == 2 ? 143px : 10px) + root.fiok-szel - 280px;
         doboz-y: 308px;
     }
 

@@ -8,7 +8,7 @@ use std::time::Duration;
 use slint::{ComponentHandle, Timer, TimerMode};
 
 use crate::felulet::kereses_felulet::kereses_aktiv;
-use crate::felulet_generalt::{KeresoAllapot, MappaMuveletAllapot};
+use crate::felulet_generalt::{BalFiokAllapot, KeresoAllapot, MappaMuveletAllapot};
 use crate::gyorsbill::{Allapot, ParancsAzonosito};
 use crate::{AppWindow, MenuAllapot};
 
@@ -18,6 +18,7 @@ pub enum AblakParancs {
     KeresobeUgras,
     TeljesKepernyo,
     JobbFiok,
+    BalFiok,
     MappaFrissites,
 }
 
@@ -27,6 +28,7 @@ pub(super) fn parancs(azonosito: ParancsAzonosito) -> Option<AblakParancs> {
         ParancsAzonosito::Keresogomb => Some(AblakParancs::KeresobeUgras),
         ParancsAzonosito::TeljesKepernyoValtas => Some(AblakParancs::TeljesKepernyo),
         ParancsAzonosito::JobbFiokValtas => Some(AblakParancs::JobbFiok),
+        ParancsAzonosito::BalFiokValtas => Some(AblakParancs::BalFiok),
         ParancsAzonosito::MappaFrissites => Some(AblakParancs::MappaFrissites),
         _ => None,
     }
@@ -49,6 +51,12 @@ pub(super) fn vegrehajt(app: &AppWindow, parancs: AblakParancs) {
         AblakParancs::KeresobeUgras => keresobe_ugras(app),
         AblakParancs::TeljesKepernyo => teljes_kepernyot_valt(app),
         AblakParancs::JobbFiok => crate::tulajdonsag_felulet::parancs(app, true),
+        // Ctrl+9 a nézőben (PicasaPy `toggleEditorDrawer`): a bal fiók kapcsol
+        AblakParancs::BalFiok => {
+            let fiok = app.global::<BalFiokAllapot>();
+            fiok.set_nyitva(!fiok.get_nyitva());
+            fiok.invoke_kapcsolva(fiok.get_nyitva());
+        }
         // a megnyitott mappát a mappaműveletek kötése olvassa újra háttérszálon
         AblakParancs::MappaFrissites => app.global::<MappaMuveletAllapot>().invoke_ujraolvasas(),
     }
