@@ -695,19 +695,12 @@ fn diavetites_alatt_a_csillag_es_a_forgatas_lemezre_irodik() -> Eredmeny {
     var(&mut k.proba, "diavetítés írási hiba", |p| {
         !p.app.global::<HibasavAllapot>().get_szoveg().is_empty()
     })?;
-    let vegen = k.proba.app.global::<DiavetitesAllapot>().get_csillagos();
-    let sav = k
-        .proba
-        .app
-        .global::<HibasavAllapot>()
-        .get_szoveg()
-        .to_string();
-    // a kattintás előtti állapot tér vissza; a mappafigyelő késve érkező régi beolvasása
-    // lassú gépen a kiinduló értéket is elállíthatja, ezért nem rögzített értéket várunk
-    assert_eq!(
-        vegen, elotte,
-        "a hiba visszaállítja a csillagot, sáv: {sav:?}"
-    );
+    // a kattintás előtti állapot tér vissza, de a hibaüzenetnél később is jöhet; a mappafigyelő
+    // késve érkező régi beolvasása lassú gépen a kiinduló értéket is elállíthatja, ezért nem
+    // rögzített értéket várunk
+    var(&mut k.proba, "a hiba visszaállítja a csillagot", |p| {
+        p.app.global::<DiavetitesAllapot>().get_csillagos() == elotte
+    })?;
     let _ = fs::remove_dir(mappa.join(".picasa.ini"));
     Ok(())
 }
