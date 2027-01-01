@@ -1,0 +1,60 @@
+// A Ctrl+Alt felugró előnézet (#1015), ahogy a PicasaPy `LightboxFeedHoverPreview.qml`.
+export global RacsElonezetAllapot {
+    // a saját kapcsoló (`view/enableHover`), független a buboréksúgótól
+    in-out property <bool> engedelyezve: true;
+    in-out property <bool> ctrl;
+    in-out property <bool> alt;
+    // a háttérszálon dekódolt, a felugró ablak méretére hozott kép
+    in property <image> kep;
+    in property <bool> kep-kesz;
+    // igaz, ha kell előnézet; a második a rács fókuszképe
+    callback kerve(bool, int);
+    callback kapcsolo-kerve(bool);
+
+    // maguk a billentyűk számítanak, nem az esemény jelzői: az AltGr nem Alt (PicasaPy)
+    public function billentyu(jel: string, lenyomva: bool) {
+        if (jel == Key.Control || jel == Key.ControlR) {
+            self.ctrl = lenyomva;
+        } else if (jel == Key.Alt) {
+            self.alt = lenyomva;
+        }
+    }
+}
+
+export component RacsElonezet inherits Rectangle {
+    in property <int> fokuszalt-kep;
+    in property <bool> nezo-nyitva;
+    in property <int> nezo-azonosito;
+    in property <length> racs-szelesseg;
+    // a PicasaPy küszöbe: a rács szigorúan 1024 képpontnál szélesebb
+    property <bool> kell: RacsElonezetAllapot.engedelyezve && RacsElonezetAllapot.ctrl
+        && RacsElonezetAllapot.alt && root.racs-szelesseg > 1024px;
+
+    // lenyomva tartás közben a kijelölés és a néző lapozása is átvált
+    function ker() { RacsElonezetAllapot.kerve(root.kell, root.fokuszalt-kep); }
+    changed kell => { root.ker(); }
+    changed fokuszalt-kep => { if (root.kell) { root.ker(); } }
+    changed nezo-nyitva => { if (root.kell) { root.ker(); } }
+    changed nezo-azonosito => { if (root.kell) { root.ker(); } }
+
+    // nincs érintési terület: az egér átjut rajta, mint a PicasaPy átlátszó bemenetű ablakán
+    if root.kell && RacsElonezetAllapot.kep-kesz: keret := Rectangle {
+        property <length> kep-szel: RacsElonezetAllapot.kep.width * 1px;
+        property <length> kep-mag: RacsElonezetAllapot.kep.height * 1px;
+        width: self.kep-szel + 24px;
+        height: self.kep-mag + 24px;
+        x: floor((root.width - self.width) / 2px + 0.5) * 1px;
+        y: floor((root.height - self.height) / 2px + 0.5) * 1px;
+        background: #ffffff;
+        border-width: 1px;
+        border-color: #d9d9d9;
+
+        Image {
+            x: 12px;
+            y: 12px;
+            width: keret.kep-szel;
+            height: keret.kep-mag;
+            source: RacsElonezetAllapot.kep;
+        }
+    }
+}

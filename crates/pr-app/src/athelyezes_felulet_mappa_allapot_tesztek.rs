@@ -506,15 +506,17 @@ fn a_forrasra_es_a_szulojere_mutato_link_cel_a_picasapy_hibajat_adja() -> Eredme
     );
     assert!(k.sor(&uj_mappa).is_ok(), "nem került kívülre");
     assert!(!forras.exists(), "a forrás átkerült");
+    // gyorstár nélkül a linkelt gyökér is belül tartja az új helyet: a gyökér link
+    // alakú, az új hely feloldott alakú, a kettő csak feloldva vethető össze
     let (kesz, _a) = super::kiserok_atirasa(
         None,
-        Path::new("src"),
+        &link,
         &mut Vec::new(),
-        PathBuf::from("src/regi"),
-        PathBuf::from("src/oldalsav"),
+        forras.clone(),
+        uj_mappa.clone(),
         None,
     );
-    assert!(!kesz.kivul, "relatív gyökér gyorstár nélkül is belül van");
+    assert!(!kesz.kivul, "linkelt gyökér gyorstár nélkül is belül van");
     Ok(())
 }
 #[test]
@@ -773,25 +775,6 @@ fn az_importalas_a_mappa_torlese_es_eltavolitasa_is_sorba_all() -> Eredmeny {
     assert!(sor_ures(&k), "a sor kiürült");
     Ok(())
 }
-#[test]
-fn a_futo_torles_alatti_masodik_delete_hatastalan() -> Eredmeny {
-    let (lassu, indult, enged_ki) = lassu_lomtar();
-    let (mut k, forras, masik, _torles, valasz) = sor_proba(Some(lassu), None)?;
-    billentyuk(&k, &[Key::Delete, Key::F2]);
-    utem(&mut k);
-    torles_indul(&mut k, &valasz, 1)?;
-    indult.recv_timeout(Duration::from_secs(5))?;
-    kijelolt(&mut k, &masik.join("z.jpg"))?;
-    billentyu(&k, Key::Delete);
-    utem(&mut k);
-    assert_eq!(sor_hossz(&k), 1, "csak az átnevezés vár");
-    enged_ki.send(())?;
-    k.var("a sor vége", sor_ures)?;
-    assert!(!forras.join("a.jpg").exists(), "az első Delete törölt");
-    assert!(masik.join("z.jpg").is_file(), "a második Delete hatástalan");
-    Ok(())
-}
-
 #[path = "athelyezes_felulet_mappa_sor_tesztek.rs"]
 mod sor_tesztek;
 

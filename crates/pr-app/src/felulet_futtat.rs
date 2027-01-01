@@ -1,5 +1,8 @@
 //! A főablak és a munkaszálak elindítása.
 
+#[path = "geocimke_torles_felulet.rs"]
+mod geocimke_torles_felulet;
+
 use slint::ComponentHandle;
 use std::rc::Rc;
 use std::sync::{mpsc, Arc};
@@ -50,7 +53,10 @@ pub(crate) fn indulas(
     // a mentett méret háttérszálon olvasódik, és a megjelenés előtt áll be (#1014)
     let geometria = crate::foablak_geometria::olvasas_indit(&beallitas.gyorstar);
     if beallitas.gyorsnezo_kep.is_some() {
-        app.window().set_fullscreen(true);
+        app.window()
+            .set_fullscreen(crate::gyorsnezo_932::teljes_kepernyos_indulas(
+                &beallitas.gyorstar,
+            ));
         app.global::<crate::GyorsNezoAllapot>().set_aktiv(true);
     }
 
@@ -90,12 +96,27 @@ pub(crate) fn indulas(
     let parancssori_gyoker = beallitas.gyoker_megadva.then(|| beallitas.gyoker.clone());
     match &beallitas.gyorsnezo_kep {
         // gyorsnézőben a képtár beolvasása a könyvtárba lépésig vár
-        Some(kep) => kezelo.gyorsnezo_indit(
-            kep.clone(),
-            beallitas.gyorstar.clone(),
-            parancssori_gyoker,
-            gep.indulasi,
-        ),
+        Some(kep) => {
+            let kepek = if beallitas.gyorsnezo_kepek.is_empty() {
+                vec![kep.clone()]
+            } else {
+                beallitas.gyorsnezo_kepek.clone()
+            };
+            match kepek.as_slice() {
+                [kep] => kezelo.gyorsnezo_indit(
+                    kep.clone(),
+                    beallitas.gyorstar.clone(),
+                    parancssori_gyoker,
+                    gep.indulasi,
+                ),
+                _ => kezelo.gyorsnezo_indit_kepekkel(
+                    kepek,
+                    beallitas.gyorstar.clone(),
+                    parancssori_gyoker,
+                    gep.indulasi,
+                ),
+            }
+        }
         None => kezelo.indulj(app, &beallitas.gyorstar, parancssori_gyoker, gep.indulasi),
     }
 
@@ -137,6 +158,12 @@ pub(crate) fn indulas(
         felulet::csoportos_szerkesztes_felulet::bekot_kezelo(app, &kezelo, &beallitas.gyorstar);
     let _effektus = felulet::effektus_vagolap_felulet::bekot(app, &kezelo);
     crate::figyelmezteto_felulet::bekot(app, &kezelo.allapot, &beallitas.gyorstar);
+    let _geocimke = geocimke_torles_felulet::bekot(
+        app,
+        &kezelo.allapot,
+        &beallitas.gyorstar,
+        kezelo.felulet_ki.clone(),
+    );
     let _beallitasok = crate::beallitasok_felulet::bekot_kezelo(app, &kezelo);
     let kepernyofelvetel =
         crate::kepernyofelvetel::bekot(app, &beallitas.gyorstar, kezelo.felulet_ki.clone());

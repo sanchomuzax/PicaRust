@@ -648,7 +648,7 @@ fn az_osszegzo_hibaablak_kepe_egyezik_a_picasapyval() -> Result<(), String> {
     proba.kep_kattintas(5, &[Key::Control])?;
     let mut lemez = Lemez::uj(proba, 0);
     // csak a középső kijelölt kép valódi fájl, a másik kettő hiányzik: 2/3
-    let mappa = valodi_kepek(&mut lemez, "kep", &[(2, "ketto.jpg")])?;
+    let mappa = valodi_kepek(&mut lemez, "osszegzo-ablak", &[(2, "ketto.jpg")])?;
     lemez
         .proba
         .menupont_kattintas("menuFile", "menuFileOpenInEditor")?;

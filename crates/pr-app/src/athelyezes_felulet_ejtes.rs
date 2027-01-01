@@ -27,6 +27,15 @@ pub(super) fn bekot(app: &AppWindow, felulet_ki: &Sender<FeluletiEsemeny>) {
         ));
     });
     let gyenge = app.as_weak();
+    allapot.on_huzas_megszakitasa(move || {
+        let Some(app) = gyenge.upgrade() else { return };
+        let allapot = app.global::<AthelyezesAllapot>();
+        allapot.set_huzas(false);
+        allapot.set_cel_sor(-1);
+        allapot.set_uj_album_cel(false);
+        allapot.set_huzas_megszakitva(true);
+    });
+    let gyenge = app.as_weak();
     let ki = felulet_ki.clone();
     allapot.on_ejtes(move |id, x, y| {
         let Some(app) = gyenge.upgrade() else { return };

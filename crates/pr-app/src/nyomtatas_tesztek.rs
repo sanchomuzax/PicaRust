@@ -48,7 +48,10 @@ fn a_pdf_lapszama_lapmerete_es_keppozicioja_megfelel() -> Result<(), String> {
         .collect::<Result<Vec<_>, _>>()
         .map_err(|hiba| hiba.to_string())?;
     assert_eq!(operandusok.len(), 6, "a cm operátornak hat operandus kell");
-    for (teny, vart) in operandusok.iter().zip([1588.0, 0.0, 0.0, 794.0, -496.5, 24.0]) {
+    for (teny, vart) in operandusok
+        .iter()
+        .zip([1588.0, 0.0, 0.0, 794.0, -496.5, 24.0])
+    {
         assert!((teny - vart).abs() <= 0.001, "PDF mátrix: {operandusok:?}");
     }
     assert!(
@@ -76,9 +79,12 @@ fn a_pdf_lapszama_lapmerete_es_keppozicioja_megfelel() -> Result<(), String> {
     assert!(
         fs::read_dir(&munkamappa)
             .map_err(|hiba| hiba.to_string())?
-            .all(|bejegyzes| bejegyzes
-                .ok()
-                .is_some_and(|bejegyzes| !bejegyzes.file_name().to_string_lossy().ends_with(".tmp"))),
+            .all(
+                |bejegyzes| bejegyzes.ok().is_some_and(|bejegyzes| !bejegyzes
+                    .file_name()
+                    .to_string_lossy()
+                    .ends_with(".tmp"))
+            ),
         "a kész PDF után nem maradhat ideiglenes fájl"
     );
     fs::remove_dir_all(&munkamappa).map_err(|hiba| hiba.to_string())?;
@@ -113,17 +119,29 @@ fn a_fotomeret_racsai_a_picasapy_mert_lapdarabot_es_cellaalakot_adjak() {
     }
 
     let teljes_oldalas = lapok(2, 1, Meret::HuszHuszonot);
-    assert_eq!(teljes_oldalas.len(), 2, "ha egyik cellaállás sem fér el, képenként egy A4-lap kell");
     assert_eq!(
-        (teljes_oldalas[0].helyek[0].x, teljes_oldalas[0].helyek[0].y,
-         teljes_oldalas[0].helyek[0].szel, teljes_oldalas[0].helyek[0].mag),
+        teljes_oldalas.len(),
+        2,
+        "ha egyik cellaállás sem fér el, képenként egy A4-lap kell"
+    );
+    assert_eq!(
+        (
+            teljes_oldalas[0].helyek[0].x,
+            teljes_oldalas[0].helyek[0].y,
+            teljes_oldalas[0].helyek[0].szel,
+            teljes_oldalas[0].helyek[0].mag
+        ),
         (24.0, 24.0, 547.0, 794.0),
         "a PicasaPy 20 x 25 cm-nél teljes oldalas elrendezésre vált"
     );
 
     let ket_10x15 = lapok(2, 1, Meret::TizTizenot);
     let elso = ket_10x15[0].helyek[0];
-    assert_eq!(ket_10x15.len(), 1, "két 10 x 15-ös cella egy álló A4-en elfér");
+    assert_eq!(
+        ket_10x15.len(),
+        1,
+        "két 10 x 15-ös cella egy álló A4-en elfér"
+    );
     for (teny, vart) in [
         (elso.x, 90.22),
         (elso.y, 458.75),
@@ -173,7 +191,10 @@ fn a_hibas_foto_kimarad_es_a_pdfben_a_tobbi_kep_megmarad() -> Result<(), String>
     assert!(uzenet.contains("serult.jpg"), "kimaradt fájl: {uzenet}");
     let bajtok = fs::read(&cel).map_err(|hiba| hiba.to_string())?;
     let pdf = String::from_utf8_lossy(&bajtok);
-    assert!(pdf.contains("/Count 1"), "a jó képnek elkészült a PDF-lapja");
+    assert!(
+        pdf.contains("/Count 1"),
+        "a jó képnek elkészült a PDF-lapja"
+    );
     fs::remove_dir_all(&munkamappa).map_err(|hiba| hiba.to_string())?;
     Ok(())
 }
@@ -187,13 +208,7 @@ fn ha_minden_foto_kimarad_nem_keletkezik_pdf() -> Result<(), String> {
     let hibas = munkamappa.join("serult.jpg");
     let cel = munkamappa.join("ures.pdf");
     fs::write(&hibas, b"nem dekodolhato kep").map_err(|hiba| hiba.to_string())?;
-    let eredmeny = pdf_iras(
-        &cel,
-        &[hibas],
-        1,
-        Meret::TeljesOldal,
-        Illesztes::TeljesKep,
-    );
+    let eredmeny = pdf_iras(&cel, &[hibas], 1, Meret::TeljesOldal, Illesztes::TeljesKep);
     let uzenet = match eredmeny {
         Err(uzenet) => uzenet,
         Ok(()) => return Err("nyomtatható kép nélkül hibaüzenet kell".to_owned()),

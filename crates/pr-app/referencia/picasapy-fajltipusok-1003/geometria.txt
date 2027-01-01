@@ -1,0 +1,26 @@
+optionsDialog 0 0 680 460
+optionsTabBar 12.0 12.0 656.0 21.0 vis=1 en=1
+optionsTabFileTypes 111.8 12.0 69.1 21.0 vis=1 en=1
+optionsTabStack 12.0 43.0 656.0 366.0 vis=1 en=1
+optionsFileTypesHeading 225.4 51.0 442.6 22.0 vis=1 en=1
+optionsFileTypeBmpCheck 225.4 73.0 442.6 22.0 vis=1 en=1
+optionsFileTypeGifCheck 225.4 95.0 442.6 22.0 vis=1 en=1
+optionsFileTypePngCheck 225.4 117.0 442.6 22.0 vis=1 en=1
+optionsFileTypeTgaCheck 225.4 139.0 442.6 22.0 vis=1 en=1
+optionsFileTypeTiffCheck 225.4 161.0 442.6 22.0 vis=1 en=1
+optionsFileTypeWebpCheck 225.4 183.0 442.6 22.0 vis=1 en=1
+optionsFileTypePsdCheck 225.4 205.0 442.6 22.0 vis=1 en=1
+optionsFileTypeRawCheck 225.4 227.0 121.0 22.0 vis=1 en=1
+optionsFileTypeSupportedFormatsOpenParen 354.4 230.0 4.0 17.0 vis=1 en=1
+optionsFileTypeSupportedFormatsLink 358.4 230.0 140.0 17.0 vis=1 en=1
+optionsFileTypeMoviesCheck 225.4 249.0 442.6 22.0 vis=1 en=1
+optionsFileTypeQuickTimeCheck 225.4 271.0 442.6 22.0 vis=1 en=1
+optionsOkButton 565.0 419.0 38.0 29.0 vis=1 en=1
+optionsCancelButton 611.0 419.0 57.0 29.0 vis=1 en=1
+raw.contentItem.parent 12 43 420 112
+raw.header 12 43 420 29
+raw.footer 12 118 420 37
+raw.contentItem 18 78 408 34
+raw.gombok 346 124 80 25 OK;
+raw.cim RAW formátumok
+raw.szoveg .3fr, .arw, .cr2, .crw, .dcr, .dng, .kdc, .mrw, .nef, .nrw, .orf, .pef, .raf, .raw, .rw2, .sr2, .srf, .x3f

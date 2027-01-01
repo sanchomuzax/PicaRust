@@ -1,34 +1,30 @@
 //! A rács kijelölési, billentyű- és méreteseményei.
-
-use std::cell::RefCell;
-use std::collections::HashSet;
-use std::path::PathBuf;
-use std::rc::Rc;
-use std::sync::mpsc::Sender;
-use std::time::Instant;
-
-use slint::{ComponentHandle, Model, ModelRc};
-
+use super::{mappa_rendezes_felulet as rendezes, rejtett_kepek_felulet as rejtett};
+use super::{munkasok, Kezelo};
 use crate::beallitas::{MAX_BELYEGMERET, MIN_BELYEGMERET};
 use crate::beallitas_tar::tarolt_cella_meret;
 use crate::elrendezes;
 use crate::kijeloles::CsoportTartomany;
 use crate::racsmodell::{Allapot, RacsModell};
 use crate::AppWindow;
-
-use super::{mappa_rendezes_felulet as rendezes, rejtett_kepek_felulet as rejtett};
-use super::{munkasok, Kezelo};
-
+use slint::{ComponentHandle, Model, ModelRc};
+use std::cell::RefCell;
+use std::collections::HashSet;
+use std::path::PathBuf;
+use std::rc::Rc;
+use std::sync::mpsc::Sender;
+use std::time::Instant;
 #[path = "racs_felulet_csoport.rs"]
 mod csoport;
 #[path = "racs_felulet_esemeny.rs"]
 mod esemeny;
+pub(crate) use esemeny::kep_megnyitasa;
 #[path = "racs_felulet_kijeloles.rs"]
 mod kijeloles_parancs;
 #[path = "racs_lasszo.rs"]
 mod lasszo;
 #[path = "racs_nagyito_felulet.rs"]
-mod nagyito;
+pub(crate) mod nagyito;
 #[path = "racs_felulet_talca.rs"]
 mod talca;
 #[cfg(test)]
@@ -38,8 +34,7 @@ mod tulajdonsag_905;
 pub(super) mod vagolap;
 pub(super) use csoport::mappa_valasztasa;
 use csoport::{album_ugras, csoport_tartomany, mappa_a_kepnel};
-pub(crate) use esemeny::{konyvtar_szelere, FeluletiEsemeny, Ujraolvasas};
-
+pub(crate) use esemeny::{konyvtar_szelere, FelosztasTartomany, FeluletiEsemeny, Ujraolvasas};
 /// A rácsot a modellhez köti a látható sorablak két kérdésével együtt: melyik az első látható sor,
 /// és milyen magas a lista. A képernyőkép-mód a többi eseményt nem köti be, ezt igen.
 pub(super) fn modellt_beallit(
@@ -137,7 +132,6 @@ pub(super) fn bekot_visszahivasok(
         drop(elvet_ki.send(FeluletiEsemeny::SerultKepekElvetese));
     });
 }
-
 /// A Nézet menü feliratmód-parancsait a rács eseménysorába teszi, a többit a mappanézet kezeli.
 pub(super) fn bekot_nezet_menu(
     app: &AppWindow,
@@ -193,9 +187,8 @@ pub(super) fn bekot_nezet_menu(
         let _ = tulajdonsag_ki.send(FeluletiEsemeny::TulajdonsagokKapcsol);
     });
 }
-
 /// Az induló beállítások között érkező feliratmódot is a rácsra alkalmazza.
-pub(super) fn alkalmaz_indulo_beallitas(
+pub(crate) fn alkalmaz_indulo_beallitas(
     kezelo: &mut Kezelo,
     app: &AppWindow,
     indulo: crate::munkasok::InduloBeallitas,
@@ -207,6 +200,11 @@ pub(super) fn alkalmaz_indulo_beallitas(
     let szin_mru = indulo.tarolt.szin_mru.clone();
     let mod_ertek = indulo.tarolt.felirat_mod.clone();
     let cella_meret = tarolt_cella_meret(indulo.tarolt.cella_meret.as_deref());
+    use crate::beallitas_ertekek::beallitas_fajltipusok as ft; // mentett kikapcsolás szűr (#1003)
+    let elso = !app
+        .global::<crate::felulet_generalt::BeallitasokAllapot>()
+        .get_betoltve();
+    let kikapcsolt = ft::kikapcsoltak(ft::engedelyezettek(&indulo.tarolt.opciok.fajltipusok));
     super::nezo_felulet::enter_beallitas_alkalmazasa(app, &indulo);
     crate::beallitasok_felulet::indulo_beallitas_alkalmazasa(app, &indulo);
     super::nezo_felulet::felirat_atvetel_kihagyva_beallit(&indulo.tarolt);
@@ -218,6 +216,21 @@ pub(super) fn alkalmaz_indulo_beallitas(
         .oldalsav_kezelo
         .borrow_mut()
         .alkalmaz_indulo_beallitas(app, indulo);
+    let a = elso
+        && kezelo
+            .allapot
+            .borrow_mut()
+            .fajltipusok_beallit(kikapcsolt.clone())
+            .is_some(); // újraolvasás régi értéke nem ír felül (#1003)
+    let b = elso
+        && kezelo
+            .oldalsav_kezelo
+            .borrow_mut()
+            .fajltipusok_beallit(kikapcsolt);
+    if a || b {
+        kezelo.modell.ujraepit();
+        kezelo.oldalsav_kezelo.borrow().szinkronizal(app);
+    }
     super::nezo_felulet::param_recent_szin_beallit(app, &szin_mru);
     if !felhasznaloi_valtas {
         if let Some(mod_ertek) = mod_ertek {
@@ -231,42 +244,6 @@ pub(super) fn alkalmaz_indulo_beallitas(
     }
     rejtett::indulo_beallitas(kezelo, app, rejtett_beallitas);
 }
-
-/// A rácsban megnyitott kép előnézetét azonnal, a teljes képet háttérben kéri.
-pub(crate) fn kep_megnyitasa(
-    app: &AppWindow,
-    allapot: &RefCell<Allapot>,
-    id: usize,
-    ki: &Sender<munkasok::Eredmeny>,
-) -> bool {
-    let (foto, elonezet, megnyitas_sorszam, fuggoben_levo_szerkesztes) = {
-        let mut allapot = allapot.borrow_mut();
-        let Some((foto, elonezet)) = allapot.megnyit(id) else {
-            return false;
-        };
-        let megnyitas_sorszam = allapot.nagy_kep_sorszam_novel();
-        let fuggoben_levo_szerkesztes = allapot.fuggoben_levo_szerkesztes(&foto.ut);
-        (foto, elonezet, megnyitas_sorszam, fuggoben_levo_szerkesztes)
-    };
-    app.set_nezo_cim(foto.ut.display().to_string().into());
-    // az előnézet a rács már elforgatott bélyegképe: a forgatás a nagy képpel jön (#683)
-    app.set_nezo_forgatas(0);
-    crate::nezo_felirat::elonezet_latszik(app, true);
-    app.set_nezo_kep(elonezet.unwrap_or_default());
-    app.set_nezo_aktualis_video(super::nezo_felulet::foto_video_e(&foto));
-    if !app.get_nezo_nyitva() {
-        app.set_nezo_nyitva(true);
-    }
-    crate::hisztogram::megnyitott_kep_betoltese(
-        id,
-        megnyitas_sorszam,
-        foto,
-        fuggoben_levo_szerkesztes,
-        ki.clone(),
-    );
-    true
-}
-
 impl Kezelo {
     /// A háttérből érkező csillagállapotot átadja a rács modelljének.
     pub(super) fn csillagok_beallit(&mut self, kepek: HashSet<PathBuf>) {
@@ -274,7 +251,6 @@ impl Kezelo {
             self.modell.ujraepit();
         }
     }
-
     /// A rács teendői egy időzítőütemben: a keresés, az üres rács üzenete, az Esc-nek szóló
     /// kijelölésjelzés és az oszlopszám.
     pub(super) fn racs_utem(&mut self, app: &AppWindow) {
@@ -300,7 +276,6 @@ impl Kezelo {
         }
         self.atmeretezes(app);
     }
-
     pub(crate) fn kepernyokep_allapot(
         &mut self,
         app: &AppWindow,
@@ -329,7 +304,6 @@ impl Kezelo {
         self.kijeloles_frissites(app);
         Ok(())
     }
-
     pub(super) fn feluleti_esemenyek(&mut self, app: &AppWindow) {
         self.varakozok_uteme(app);
         while let Ok(esemeny) = self.felulet_be.try_recv() {
@@ -412,10 +386,22 @@ impl Kezelo {
                 FeluletiEsemeny::BelyegfeliratMod(ertek) => self.felirat_vagy_rendezes(app, &ertek),
                 FeluletiEsemeny::MindenKijeloles => self.minden_kijeloles(app),
                 FeluletiEsemeny::KijelolesMegforditasa => self.kijeloles_megforditasa(app),
+                // ugyanaz a törlés, mint mappaváltáskor
                 FeluletiEsemeny::KijelolesTorlese => {
-                    // ugyanaz a törlés, mint mappaváltáskor
                     self.kijeloles.mappa_valtas();
                     self.kijeloles_frissites(app);
+                }
+                FeluletiEsemeny::FajltipusSzuresValtozott(nezo_ut, regi, uj) => {
+                    // a kijelölés és a néző útvonal szerint követ, albumnézetben is (#1003)
+                    self.kijeloles.valtozas_utan(&regi, &uj);
+                    self.modell.ujraepit();
+                    self.kijeloles_frissites(app);
+                    let id = nezo_ut
+                        .and_then(|ut| self.allapot.borrow().fotok.iter().position(|f| f.ut == ut));
+                    if let Some(id) = id {
+                        self.nezo_ujratoltese(app, id);
+                    }
+                    super::nezo_felulet::filmszalag_frissites(app, &self.allapot);
                 }
                 FeluletiEsemeny::CellaMeret(meret) => {
                     let meret = crate::beallitas_tar::kerekitett_cella_meret(meret);
@@ -581,7 +567,6 @@ impl Kezelo {
             }
         }
     }
-
     /// A húzott képek útjai: a teljes kijelölés, ha a lenyomott kép is benne van.
     pub(super) fn huzott_utak(&self, lenyomott: usize) -> Vec<PathBuf> {
         let mut idk = self.kijeloles.kijelolt().to_vec();
@@ -595,7 +580,6 @@ impl Kezelo {
             .filter_map(|&id| allapot.fotok.get(id).map(|foto| foto.ut.clone()))
             .collect()
     }
-
     /// A húzott kijelölés kézi sorrendje (#970): `priority=` vagy `albumorder=`.
     fn kezi_sorrend_keres(&self, app: &AppWindow, lenyomott: usize, x: f32, y: f32) {
         let Some(cel) = rendezes::racs_cel(app, &self.allapot.borrow(), x, y) else {
@@ -653,7 +637,6 @@ impl Kezelo {
             .collect();
         rendezes::kezi_indit(mappa, mozgatott, cel_nev, lathato);
     }
-
     fn kep_kattintasa(&mut self, app: &AppWindow, id: usize, ctrl: bool, shift: bool) {
         let (mappa, kattintott_csoport, horgony_csoport, horgony_mappa, foto_db) = {
             let allapot = self.allapot.borrow();
@@ -707,7 +690,6 @@ impl Kezelo {
         }
         self.kijeloles_frissites(app);
     }
-
     fn aktiv_mappa_index(&self, app: &AppWindow) -> Option<usize> {
         let sor = usize::try_from(app.get_aktiv_mappa()).ok()?;
         let ut = self
@@ -725,7 +707,6 @@ impl Kezelo {
             .filter(|&mappa| allapot.mappa_utja(mappa).as_ref() == Some(&ut))
             .or_else(|| allapot.mappa_index_ut(&ut))
     }
-
     /// Mappaváltáskor a kijelölés megszűnik (PicasaPy `MainLibrarySelectionState.qml`).
     pub(super) fn regi_kijeloles_elengedese(&mut self, app: &AppWindow, mappa: usize) {
         let uj = self.mappa_csoport(mappa);
@@ -734,7 +715,6 @@ impl Kezelo {
             self.kijeloles_frissites(app);
         }
     }
-
     fn mappa_csoport(&self, mappa: usize) -> Option<CsoportTartomany> {
         self.allapot
             .borrow()
@@ -742,7 +722,6 @@ impl Kezelo {
             .get(mappa)
             .map(|adat| csoport_tartomany(adat.tartomany.elso, adat.tartomany.db))
     }
-
     pub(super) fn kijeloles_frissites(&mut self, app: &AppWindow) {
         // a szűrés által elrejtett kép nem maradhat kijelölve
         let allapot = self.allapot.borrow();
@@ -759,7 +738,6 @@ impl Kezelo {
         }
         self.kijeloles_kozzetetele(app);
     }
-
     pub(super) fn atmeretezes(&mut self, app: &AppWindow) {
         let szelesseg = app.get_racs_szelesseg();
         let meret =

@@ -16,6 +16,10 @@ pub(crate) fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
         // az ablak módját a megnyitás állítja be: nyitott párbeszédnél a kérés hatástalan
         Parancs::UjMappaba(_) => athelyezes.invoke_uj_mappa_kert(false),
         Parancs::UjAlbum => athelyezes.invoke_uj_mappa_kert(true),
+        Parancs::MappaFelosztas => {
+            crate::felulet::athelyezes_felulet::felosztas_kerve();
+            athelyezes.invoke_uj_mappa_kert(false);
+        }
         Parancs::LemezrolTorles => athelyezes.invoke_torles_kert(),
         Parancs::MentesMasolat(m) => menu.invoke_mentes_kerve(m),
         Parancs::Mentes => app.global::<MentesAllapot>().invoke_kerve(),
@@ -62,6 +66,9 @@ pub(crate) fn vegrehajt(app: &AppWindow, parancs: Parancs, kilep: &dyn Fn()) {
             .invoke_nyitas_kerve(),
         Parancs::WebExport(cel) => crate::webexport_felulet::menubol(app, cel),
         Parancs::Tomorites => app.global::<crate::TomoritAllapot>().invoke_nyitas_kerve(),
+        Parancs::GeocimkeTorles => app
+            .global::<crate::FigyelmeztetoAllapot>()
+            .invoke_geocimke_kerve(),
         Parancs::Mappanezet(azonosito) => app.invoke_nezet_menu_valasztva(azonosito.into()),
         Parancs::LegutobbiValtoztatasok => {
             app.invoke_nezet_menu_valasztva("menuFolderSortByChanged".into())

@@ -308,6 +308,7 @@ pub(crate) fn bekot(
             }
             if let Some(app) = gyenge.upgrade() {
                 crate::teljes_rajz::ablakesemeny(&app, esemeny);
+                crate::racs_elonezet_felulet::ablakesemeny(&app, esemeny);
             }
             rendszer_esemeny(&ki, esemeny);
             EventResult::Propagate

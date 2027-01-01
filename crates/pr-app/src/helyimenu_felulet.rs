@@ -14,8 +14,8 @@ use crate::megnyitas_ezzel::Program;
 use crate::menusor_felulet::{elerheto, menu_sugo, mnemonik_nelkul};
 use crate::szovegmenu_felulet;
 use crate::{
-    gyujtemeny_lista, AppWindow, GyujtemenyAllapot, HelyiMenuAllapot, MenuAllapot, MenuPanel,
-    MenuTetel, TarsitasAllapot, TulajdonsagAllapot,
+    gyujtemeny_lista, AppWindow, GyujtemenyAllapot, HelyiMenuAllapot, MentesAllapot, MenuAllapot,
+    MenuPanel, MenuTetel, TarsitasAllapot, TulajdonsagAllapot,
 };
 
 #[path = "helyimenu_kulso_mappa.rs"]
@@ -207,6 +207,8 @@ pub fn program_azonosito(tetel: &str) -> Option<&str> {
 struct Korulmeny<'a> {
     kijelolt_db: i32,
     album_nezet: bool,
+    /// Van megnyitott mappa (a PicasaPy `currentFolder` nem üres, #1000).
+    nyitott_mappa: bool,
     /// A Tulajdonságok panel jobb kattintott sorának fajtája: a kulcsszavak, a dátum vagy üres.
     panel_fajta: &'static str,
     /// A Keresés almenü látszik a lapos tétel helyett (megőrzött eredeti, #1000).
@@ -266,7 +268,11 @@ fn lathato(tetel: &Tetel, k: Korulmeny<'_>) -> bool {
         ALBUMOK_FELTETEL => k.album_db > 0,
         feltetel => {
             IGAZ_FELTETELEK.contains(&feltetel)
-                || (!k.album_nezet && MAPPA_FELTETELEK.contains(&feltetel))
+                || (!k.album_nezet
+                    && MAPPA_FELTETELEK.contains(&feltetel)
+                    // a Mappa felosztása itt megnyitott mappa nélkül nem látszik,
+                    // ahogy a PicasaPy-ban (#1000)
+                    && (k.nyitott_mappa || feltetel == MAPPA_FELTETELEK[1]))
                 || (k.album_nezet && ALBUM_FELTETELEK.contains(&feltetel))
         }
     }
@@ -466,6 +472,7 @@ fn korulmeny<'a>(app: &AppWindow, kijelolt_db: i32, programok: &'a [Program]) ->
     Korulmeny {
         kijelolt_db,
         album_nezet: !app.get_aktiv_album().is_empty(),
+        nyitott_mappa: app.get_aktiv_mappa() >= 0,
         panel_fajta: "",
         kereses_almenu: false,
         album_db: app
@@ -570,6 +577,11 @@ fn nyisd(
     helyi.set_felfele(false);
     if matches!(menu.azonosito, KEP_MENU | NEZO_MENU) && !UJRAEPITES.with(Cell::get) {
         VAN_EREDETI.with(|allapot| allapot.set(false));
+        // a helyi Mentés engedélye a jobb kattintáskor azonnal nullázódik, nem a
+        // a háttérben futó próba ütemében; a válasz a nyitott menüben frissíti (#1000)
+        let mentes = app.global::<MentesAllapot>();
+        mentes.set_van_helyi_mentendo(false);
+        mentes.set_helyi_probalt(Default::default());
     }
     UTOLSO_MENU.with(|utolso| {
         *utolso.borrow_mut() = Some((

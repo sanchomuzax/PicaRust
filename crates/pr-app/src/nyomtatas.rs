@@ -62,15 +62,7 @@ impl Meret {
         let normal_capacity = normal_cols.saturating_mul(normal_rows);
         let swapped_capacity = swapped_cols.saturating_mul(swapped_rows);
         if normal_capacity == 0 && swapped_capacity == 0 {
-            return (
-                A4_RÖVID,
-                A4_HOSSZ,
-                printable_w,
-                printable_h,
-                1,
-                1,
-                true,
-            );
+            return (A4_RÖVID, A4_HOSSZ, printable_w, printable_h, 1, 1, true);
         }
         let swap = normal_capacity == 0
             || (swapped_capacity > 0
@@ -140,8 +132,7 @@ pub(crate) fn elonezet(ut: &Path) -> Result<RgbImage, String> {
 }
 
 fn elonezeti_meret(szel: u32, mag: u32, max_szel: u32, max_mag: u32) -> (u32, u32) {
-    let arany = (max_szel as f64 / szel.max(1) as f64)
-        .min(max_mag as f64 / mag.max(1) as f64);
+    let arany = (max_szel as f64 / szel.max(1) as f64).min(max_mag as f64 / mag.max(1) as f64);
     (
         (szel as f64 * arany).round().max(1.0) as u32,
         (mag as f64 * arany).round().max(1.0) as u32,
@@ -295,11 +286,7 @@ fn ideiglenes_pdf(cel: &Path) -> Result<PathBuf, String> {
         .ok_or_else(|| "A PDF célfájlneve érvénytelen.".to_owned())?
         .to_string_lossy();
     let sorszam = PDF_TEMP_SORSZAM.fetch_add(1, Ordering::Relaxed);
-    Ok(szulo.join(format!(
-        ".{nev}.{}.{}.tmp",
-        std::process::id(),
-        sorszam
-    )))
+    Ok(szulo.join(format!(".{nev}.{}.{}.tmp", std::process::id(), sorszam)))
 }
 
 fn racs(page_w: f64, page_h: f64, cell_w: f64, cell_h: f64) -> (usize, usize) {
@@ -361,20 +348,10 @@ fn racs_helyek(
     let nyomtathato_mag = lap_mag - 2.0 * MARGÓ;
     let sorok = csoport.len().div_ceil(oszlop);
     let oszlopok = oszlop.min(csoport.len());
-    let (xek, hasznalt_szel) = egyenletes_helyek(
-        oszlopok,
-        nyomtathato_szel,
-        cella_szel,
-        KÜSZÖB,
-        KICSINYÍTÉS,
-    );
-    let (yek, hasznalt_mag) = egyenletes_helyek(
-        sorok,
-        nyomtathato_mag,
-        cella_mag,
-        KÜSZÖB,
-        KICSINYÍTÉS,
-    );
+    let (xek, hasznalt_szel) =
+        egyenletes_helyek(oszlopok, nyomtathato_szel, cella_szel, KÜSZÖB, KICSINYÍTÉS);
+    let (yek, hasznalt_mag) =
+        egyenletes_helyek(sorok, nyomtathato_mag, cella_mag, KÜSZÖB, KICSINYÍTÉS);
     csoport
         .iter()
         .enumerate()

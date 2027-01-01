@@ -246,6 +246,281 @@ pub fn letrehoz(szulo: &Path, nev: &str, t: &MappaTulajdonsagok) -> Result<PathB
     Ok(ut)
 }
 
+/// A felosztás előkészítése háttérszálon: testvérmappa, tulajdonságok, THM kísérők, bemenet.
+pub fn felosztas_elokeszit(
+    utak: Vec<PathBuf>,
+    nev: &str,
+    tulajdonsagok: &MappaTulajdonsagok,
+) -> Result<super::FajlmuveletBemenet, String> {
+    let forras = utak
+        .first()
+        .and_then(|ut| ut.parent())
+        .ok_or_else(|| "a kép mappája ismeretlen".to_owned())?;
+    if utak.iter().any(|ut| ut.parent() != Some(forras)) {
+        return Err("a képek nem egy mappában vannak".to_owned());
+    }
+    let szulo = forras
+        .parent()
+        .ok_or_else(|| "a mappa szülője ismeretlen".to_owned())?;
+    let cel = egyedi_testver(szulo, nev, tulajdonsagok)?;
+    let mut kiserok = Vec::new();
+    for ut in &utak {
+        for kiterjesztes in ["THM", "thm", "Thm", "tHm"] {
+            let kisero = ut.with_extension(kiterjesztes);
+            if !kisero.is_file() {
+                continue;
+            }
+            // a kísérő csak akkor költözik, ha azonos nevű fájl nem marad a forrásban
+            let marad = std::fs::read_dir(forras).is_ok_and(|elemek| {
+                elemek.filter_map(Result::ok).any(|elem| {
+                    let masik = elem.path();
+                    masik != kisero && masik.file_stem() == ut.file_stem() && !utak.contains(&masik)
+                })
+            });
+            // egy kísérő csak egyszer kerül be, azonos nevű kép és videó mellett is (#1000)
+            if !marad && !kiserok.contains(&kisero) {
+                kiserok.push(kisero);
+            }
+            break;
+        }
+    }
+    super::bemenet_beolvas(utak, &cel)
+        .map(|bemenet| bemenet.with_felosztas_kiserok(kiserok))
+        .map_err(|hiba| format!("{}: {hiba}", cel.display()))
+}
+
+/// A PicasaPy `sanitize_split_folder_name` tisztítása.
+fn felosztas_nev(nev: &str) -> String {
+    let mut tisztitott = String::new();
+    for betu in nev.chars() {
+        if (betu as u32) < 32 || "<>:\"/\\|?*".contains(betu) {
+            continue;
+        }
+        let betu = if betu.is_whitespace() { ' ' } else { betu };
+        if betu != ' ' || !tisztitott.ends_with(' ') {
+            tisztitott.push(betu);
+        }
+    }
+    let tisztitott = tisztitott.trim_matches([' ', '.']).to_owned();
+    if tisztitott.is_empty() {
+        return "album".to_owned();
+    }
+    if ["aux", "con", "nul", "prn"].contains(&tisztitott.to_lowercase().as_str()) {
+        format!("{tisztitott}_")
+    } else {
+        tisztitott
+    }
+}
+
+/// Egyedi nevű testvérmappa a tulajdonságaival; ütközésnél `_1`, `_2` és így tovább, a
+/// PicasaPy `create_unique_split_folder` szerint. Bukáskor nem marad üres mappa.
+fn egyedi_testver(
+    szulo: &Path,
+    nev: &str,
+    tulajdonsagok: &MappaTulajdonsagok,
+) -> Result<PathBuf, String> {
+    if !szulo.is_dir() {
+        return Err(format!("A szülőmappa nem létezik: {}", szulo.display()));
+    }
+    let tisztitott = felosztas_nev(nev);
+    // a nem nulla sorszámú végződés a jelöltek alapja, mint a PicasaPy-ban
+    let alap = tisztitott
+        .rsplit_once('_')
+        .filter(|(_, sorszam)| {
+            !sorszam.is_empty()
+                && sorszam.bytes().all(|b| b.is_ascii_digit())
+                && sorszam.bytes().any(|b| b != b'0')
+        })
+        .map_or(tisztitott.as_str(), |(alap, _)| alap);
+    for sorszam in 0..4096 {
+        let jelolt = if sorszam == 0 {
+            tisztitott.clone()
+        } else {
+            format!("{alap}_{sorszam}")
+        };
+        let cel = szulo.join(&jelolt);
+        match std::fs::create_dir(&cel) {
+            Ok(()) => {
+                if let Err(hiba) = mappa_tulajdonsagok_ir(&cel, tulajdonsagok) {
+                    let _ = std::fs::remove_dir(&cel);
+                    return Err(format!(
+                        "A mappa tulajdonságait nem sikerült menteni ({}): {hiba}",
+                        cel.display()
+                    ));
+                }
+                return Ok(cel);
+            }
+            Err(hiba) if hiba.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(hiba) => {
+                return Err(format!(
+                    "A mappát nem sikerült létrehozni ({}): {hiba}",
+                    cel.display()
+                ));
+            }
+        }
+    }
+    Err(format!(
+        "Nem található szabad mappanév: {}",
+        szulo.join(alap).display()
+    ))
+}
+
+/// Egy mappacsoport látott képazonosítói a rács sorrendjében: szűrés közben a szűrt
+/// csoport, különben a teljes tartomány. A rejtett és a kiszűrt kép kimarad (#1000).
+pub(crate) fn latszo_idk(allapot: &crate::racsmodell::Allapot, mappa: usize) -> Vec<usize> {
+    if allapot.racs_szurt() {
+        return allapot.szurt_csoport_idk(mappa).to_vec();
+    }
+    match allapot.mappak.get(mappa) {
+        Some(adat) => (adat.tartomany.elso..adat.tartomany.elso + adat.tartomany.db).collect(),
+        None => Vec::new(),
+    }
+}
+
 #[cfg(test)]
 #[path = "athelyezes_uj_mappa_tesztek.rs"]
 mod tesztek;
+
+#[cfg(test)]
+mod felosztas_tesztek {
+    use super::*;
+    use crate::feladat::Sorban;
+    use crate::racsmodell::Allapot;
+    use crate::tipusok::{Foto, Mappa};
+    use std::sync::Arc;
+
+    /// A felosztás tartománya a látott soroké (#1000): a rejtett és a kereséssel
+    /// kiszűrt kép kimarad belőle, a helyén marad.
+    #[test]
+    fn a_latszo_tartomany_a_rejtett_es_kiszurt_kepet_kihagyja() {
+        let mut allapot = Allapot::uj(4, Arc::new(Sorban::uj()));
+        let fotok = ["a.jpg", "b.jpg", "c.jpg"]
+            .iter()
+            .map(|nev| Foto {
+                ut: PathBuf::from("mappa").join(nev),
+                meret: 1,
+                mtime_ns: 1,
+            })
+            .collect();
+        allapot.hozzaad(
+            Mappa {
+                ut: "mappa".into(),
+                nev: "mappa".to_owned(),
+                fotok,
+            },
+            3,
+        );
+        assert_eq!(latszo_idk(&allapot, 0), [0, 1, 2]);
+        allapot.rejtettek_beallit([PathBuf::from("mappa/b.jpg")].into());
+        assert_eq!(latszo_idk(&allapot, 0), [0, 2], "a rejtett kép marad");
+        allapot.rejtettek_beallit(Default::default());
+        let talalatok = [PathBuf::from("mappa/a.jpg"), PathBuf::from("mappa/c.jpg")].into();
+        allapot.szurd(Some(talalatok));
+        assert_eq!(latszo_idk(&allapot, 0), [0, 2], "a kiszűrt kép marad");
+    }
+
+    fn ideiglenes(nev: &str) -> Result<PathBuf, String> {
+        let ut = std::env::temp_dir().join(format!("pr-1000-{nev}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&ut);
+        std::fs::create_dir_all(ut.join("forras")).map_err(|hiba| hiba.to_string())?;
+        Ok(ut)
+    }
+
+    fn tulajdonsagok() -> MappaTulajdonsagok {
+        MappaTulajdonsagok {
+            datum: "2024-05-10".to_owned(),
+            zene_be: false,
+            zene: String::new(),
+            hely: String::new(),
+            leiras: String::new(),
+        }
+    }
+
+    /// Azonos nevű kép és videó mellett a THM kísérő csak egyszer kerül a mozgók
+    /// közé (#1000), a lemezen a testvérmappa jön létre hiba nélkül.
+    #[test]
+    fn a_thm_kisero_csak_egyszer_kerul_a_mozgok_koze() -> Result<(), String> {
+        let gyoker = ideiglenes("thm-egyszer")?;
+        let forras = gyoker.join("forras");
+        for nev in ["IMG.JPG", "IMG.MOV", "IMG.THM"] {
+            std::fs::write(forras.join(nev), b"x").map_err(|hiba| hiba.to_string())?;
+        }
+        let utak = vec![forras.join("IMG.JPG"), forras.join("IMG.MOV")];
+        let bemenet = felosztas_elokeszit(utak, "Felosztott", &tulajdonsagok())?;
+        let thm = bemenet
+            .felosztas_kiserok
+            .as_deref()
+            .unwrap_or_default()
+            .iter()
+            .filter(|ut| ut.file_name().is_some_and(|nev| nev == "IMG.THM"))
+            .count();
+        assert_eq!(
+            thm, 1,
+            "a THM többször szerepel: {:?}",
+            bemenet.kijelolt_utak
+        );
+        assert!(gyoker.join("Felosztott").join(".picasa.ini").is_file());
+        let _ = std::fs::remove_dir_all(&gyoker);
+        Ok(())
+    }
+
+    /// Hibás képnél a felosztás megáll, a THM a helyén marad (#1000).
+    #[test]
+    fn hibas_kepnel_a_felosztas_megall_es_a_thm_marad() -> Result<(), String> {
+        use crate::fajlmuveletek::{
+            FajlmuveletFolyamat, InditasMod, MuveletFajta, ParbeszedAllapot,
+        };
+        let gyoker = ideiglenes("thm-hiba")?;
+        let forras = gyoker.join("forras");
+        for nev in ["a.jpg", "b.jpg", "b.THM"] {
+            std::fs::write(forras.join(nev), b"x").map_err(|hiba| hiba.to_string())?;
+        }
+        let bemenet = felosztas_elokeszit(
+            vec![forras.join("a.jpg"), forras.join("b.jpg")],
+            "Felosztott",
+            &tulajdonsagok(),
+        )?;
+        std::fs::remove_file(forras.join("a.jpg")).map_err(|hiba| hiba.to_string())?;
+        let folyamat =
+            FajlmuveletFolyamat::indit(InditasMod::Kozvetlen(MuveletFajta::Athelyezes), bemenet);
+        let ParbeszedAllapot::VegrehajtasraKesz(terv) = folyamat.allapot() else {
+            return Err("nincs végrehajtási terv".to_owned());
+        };
+        assert!(terv.megall_hibanal, "a felosztás nem áll meg hibánál");
+        let mut haladas = Vec::new();
+        let eredmeny = super::super::vegrehajt(
+            terv,
+            &super::super::Muveletek::valodi(),
+            &mut |kesz, osszes| haladas.push((kesz, osszes)),
+        );
+        assert_eq!(eredmeny.hibas.len(), 1, "{eredmeny:?}");
+        assert_eq!(eredmeny.meg_sem_probalva, [forras.join("b.jpg")]);
+        assert!(forras.join("b.jpg").is_file() && forras.join("b.THM").is_file());
+        assert_eq!(haladas, [(1, 2)], "a THM a haladásba számított");
+        let _ = std::fs::remove_dir_all(&gyoker);
+        Ok(())
+    }
+
+    /// Ha azonos nevű fájl marad a forrásban, a THM kísérő is marad (#1000).
+    #[test]
+    fn a_thm_marad_ha_azonos_nevu_fajl_marad() -> Result<(), String> {
+        let gyoker = ideiglenes("thm-marad")?;
+        let forras = gyoker.join("forras");
+        for nev in ["IMG.JPG", "IMG.PNG", "IMG.THM"] {
+            std::fs::write(forras.join(nev), b"x").map_err(|hiba| hiba.to_string())?;
+        }
+        let bemenet =
+            felosztas_elokeszit(vec![forras.join("IMG.JPG")], "Felosztott", &tulajdonsagok())?;
+        assert!(
+            !bemenet
+                .felosztas_kiserok
+                .as_deref()
+                .unwrap_or_default()
+                .contains(&forras.join("IMG.THM")),
+            "a THM költözne a maradó IMG.PNG mellől: {:?}",
+            bemenet.kijelolt_utak
+        );
+        let _ = std::fs::remove_dir_all(&gyoker);
+        Ok(())
+    }
+}

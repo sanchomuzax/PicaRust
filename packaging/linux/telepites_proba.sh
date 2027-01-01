@@ -13,7 +13,8 @@ megosztott="$cel/usr/share"
 cmp "$gyoker/packaging/linux/picarust.desktop" \
     "$megosztott/applications/picarust.desktop"
 grep -qx 'Icon=picarust' "$megosztott/applications/picarust.desktop"
-grep -qx 'Exec=picarust' "$megosztott/applications/picarust.desktop"
+grep -qx 'Exec=picarust %F' "$megosztott/applications/picarust.desktop"
+grep -q '^MimeType=.*image/jpeg;' "$megosztott/applications/picarust.desktop"
 grep -qx 'StartupWMClass=picarust' "$megosztott/applications/picarust.desktop"
 
 for meret in 16 24 32 48 256 512; do

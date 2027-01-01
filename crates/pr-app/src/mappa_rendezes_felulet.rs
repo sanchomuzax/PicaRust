@@ -597,8 +597,7 @@ pub fn atrendezes_es_iras(
         Ok(uj)
     })
     .map_err(|h| h.to_string())?;
-    let kapcsolo = std::env::var("PICASAPY_TOUCH_PHOTO_MTIME").ok();
-    erintes::erint(mappa, &valtozott, erintes::bekapcsolva(kapcsolo.as_deref()));
+    erintes::kepeket_erint(mappa, &valtozott);
     Ok(true)
 }
 
@@ -776,6 +775,7 @@ pub use album::{album_atrendezes_es_iras, album_kezi_indit, album_rendezes_kesz,
 
 #[path = "mappa_rendezes_erintes.rs"]
 mod erintes;
+pub(crate) use erintes::kepeket_erint;
 
 #[cfg(test)]
 #[path = "mappa_rendezes_felulet_tesztek.rs"]

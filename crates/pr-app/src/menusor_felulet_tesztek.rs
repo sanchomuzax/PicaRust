@@ -280,7 +280,7 @@ fn a_tiltas_es_a_pipa_a_program_allapotat_koveti() -> Result<(), String> {
     vart_elo.extend(szavak_halmaza(concat!(
         "select-all select-starred menuEditInvertSelection menuFileExit menuFileImportFrom menuViewSlideshow ",
         "menuViewTimeline menuFolderSlideshow menuFileAddFolder ",
-        "menuToolsFolderManager menuToolsAdjustTimestamp menuToolsPublishFtp menuToolsDedup menuToolsDedupManager menuToolsSearchRed menuToolsSearchOrange ",
+        "menuToolsFolderManager menuToolsAdjustTimestamp menuToolsClearGeotag menuToolsPublishFtp menuToolsDedup menuToolsDedupManager menuToolsSearchRed menuToolsSearchOrange ",
         "menuToolsSearchYellow menuToolsSearchGreen menuToolsSearchBlue ",
         "menuToolsSearchPurple menuToolsSearchBlack menuToolsOptions menuToolsImportFromPicasa menuToolsCompactDatabase ",
         "menuViewHidden menuViewProperties menuPictureProperties ",
@@ -737,6 +737,8 @@ fn a_nyitott_menu_a_sav_alatt_rajzol_a_zart_nem() -> Result<(), String> {
     assert_eq!(nyitott[pont], feher);
     Ok(())
 }
+#[path = "menusor_csoportos_944_tesztek.rs"]
+mod csoportos_944;
 #[path = "menusor_hatterkep_930_tesztek.rs"]
 mod hatterkep_930;
 #[path = "menusor_460_tesztek.rs"]

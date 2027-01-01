@@ -241,13 +241,7 @@ fn elonezet_frissit(app: &AppWindow, kozos: &Kozos) {
     kozos.elonezet_verzio.set(verziok);
     let (ki, be) = mpsc::channel();
     std::thread::spawn(move || {
-        let kep = nyomtatas::lap_elonezet(
-        &fotok,
-        peldany,
-        meret,
-        illesztes,
-        index,
-        );
+        let kep = nyomtatas::lap_elonezet(&fotok, peldany, meret, illesztes, index);
         let _ = ki.send(kep);
     });
     kozos.keresek.borrow_mut().lap_elonezet = Some(Keresett {
@@ -276,9 +270,7 @@ fn valaszokat_feldolgoz(app: &AppWindow, kozos: &Kozos) {
                     elonezet_frissit(app, kozos);
                 }
                 Ok(Err(hiba)) => global.set_hiba(hiba.into()),
-                Err(TryRecvError::Empty) => {
-                    kozos.keresek.borrow_mut().elonezet = Some(keres)
-                }
+                Err(TryRecvError::Empty) => kozos.keresek.borrow_mut().elonezet = Some(keres),
                 Err(TryRecvError::Disconnected) => {
                     global.set_hiba("Az előnézet megszakadt.".into())
                 }
@@ -291,9 +283,7 @@ fn valaszokat_feldolgoz(app: &AppWindow, kozos: &Kozos) {
             match keres.be.try_recv() {
                 Ok(Some(kep)) => global.set_elonezet(slint_kep(&kep)),
                 Ok(None) => global.set_elonezet(Image::default()),
-                Err(TryRecvError::Empty) => {
-                    kozos.keresek.borrow_mut().lap_elonezet = Some(keres)
-                }
+                Err(TryRecvError::Empty) => kozos.keresek.borrow_mut().lap_elonezet = Some(keres),
                 Err(TryRecvError::Disconnected) => {
                     global.set_hiba("Az előnézet rajzolása megszakadt.".into())
                 }
@@ -307,9 +297,7 @@ fn valaszokat_feldolgoz(app: &AppWindow, kozos: &Kozos) {
                 Ok(Ok(Some(ut))) => global.set_pdf_ut(ut.to_string_lossy().into_owned().into()),
                 Ok(Ok(None)) => {}
                 Ok(Err(hiba)) => global.set_hiba(hiba.into()),
-                Err(TryRecvError::Empty) => {
-                    kozos.keresek.borrow_mut().valaszto = Some(keres)
-                }
+                Err(TryRecvError::Empty) => kozos.keresek.borrow_mut().valaszto = Some(keres),
                 Err(TryRecvError::Disconnected) => {
                     global.set_hiba("A fájlválasztó megszakadt.".into())
                 }
@@ -331,9 +319,7 @@ fn valaszokat_feldolgoz(app: &AppWindow, kozos: &Kozos) {
                     global.set_fut(false);
                     global.set_hiba(hiba.into());
                 }
-                Err(TryRecvError::Empty) => {
-                    kozos.keresek.borrow_mut().nyomtatas = Some(keres)
-                }
+                Err(TryRecvError::Empty) => kozos.keresek.borrow_mut().nyomtatas = Some(keres),
                 Err(TryRecvError::Disconnected) => {
                     global.set_fut(false);
                     global.set_hiba("A PDF készítése megszakadt.".into());

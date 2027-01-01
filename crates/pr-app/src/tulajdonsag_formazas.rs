@@ -490,7 +490,9 @@ fn crt_g(ertek: f64, pontossag: usize, fel_nullatol_el: bool) -> String {
         }
         let mantissza = vagd_nullak(mantissza);
         let exp_jel = if exp < 0 { '-' } else { '+' };
-        format!("{elojel}{mantissza}e{exp_jel}{:02}", exp.abs())
+        let exp_szelesseg = if fel_nullatol_el { 3 } else { 2 };
+        let exp_szoveg = format!("{:0exp_szelesseg$}", exp.abs());
+        format!("{elojel}{mantissza}e{exp_jel}{exp_szoveg}")
     }
 }
 
@@ -788,3 +790,7 @@ mod tesztek {
 #[cfg(test)]
 #[path = "tulajdonsag_formazas_1115_tesztek.rs"]
 mod formazas_1115;
+
+#[cfg(test)]
+#[path = "tulajdonsag_formazas_905_tesztek.rs"]
+mod formazas_905;

@@ -1,5 +1,6 @@
 //! A lecsatolt meghajtó mappáinak próbái a mappalistán (#1021).
 
+use crate::kepernyokep::oldalsav_olvasatlan_tesztek::ketiranyu_kepek;
 use std::collections::HashSet;
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -12,12 +13,17 @@ use super::super::super::oldalsav_olvasatlan_felulet_tesztek::kattint_a_sorra;
 use super::super::super::Kezelo;
 use super::super::*;
 use crate::albumok_olvasas::AlbumForras;
-use crate::felulet_generalt::{EszkoztippAllapot, KeresoAllapot, MappaSugoAllapot};
+use crate::felulet_generalt::{
+    EszkoztippAllapot, ImportalasAllapot, KeresoAllapot, MappaSugoAllapot, MenuAllapot,
+};
 use crate::munkasok::figyelt_gyokerek::{fa_beolvas_figyelt_gyokerekkel, feloldott_utvonal};
 use crate::munkasok::leiras::indexbol_megtartott_mappak;
 use crate::munkasok::{ElerhetetlenFigyelo, Eredmeny, INDEX_FAJL};
 use crate::ures_allapot::tesztek::{probaablak, ProbaOra};
 use crate::HibasavAllapot;
+
+#[path = "oldalsav_elerhetetlen_1091_tesztek.rs"]
+mod helyek_1091;
 
 const SZOVEG: &str = "Ez a mappa jelenleg nem elérhető (például lecsatolt meghajtó vagy hálózati megosztás). A képei az adatbázisban maradnak, a bélyegképek a gyorsítótárból látszanak, de az eredeti fájlok most nem nyithatók meg és nem szerkeszthetők.";
 
@@ -74,7 +80,7 @@ fn a_nem_elerheto_mappa_jelolt_kattintasra_tajekoztat_es_visszatereskor_tisztul(
 
     // a külső gyökér leválik: üres csatolási pont marad a helyén, azonos
     // eszközön, a program újraindul
-    std::fs::rename(&kulso, &kulso_el).map_err(|hiba| hiba.to_string())?;
+    crate::lomtar::atnevez_kivarva(&kulso, &kulso_el).map_err(|hiba| hiba.to_string())?;
     std::fs::create_dir(&kulso).map_err(|hiba| hiba.to_string())?;
     let bejart = fa_beolvas_figyelt_gyokerekkel(&helyi, &jeloltek, &[]);
     assert!(
@@ -232,7 +238,7 @@ fn a_nem_elerheto_mappa_jelolt_kattintasra_tajekoztat_es_visszatereskor_tisztul(
 
     // a gyökér visszatérésekor a következő mérés törli a jelölést
     std::fs::remove_dir(&kulso).map_err(|hiba| hiba.to_string())?;
-    std::fs::rename(&kulso_el, &kulso).map_err(|hiba| hiba.to_string())?;
+    crate::lomtar::atnevez_kivarva(&kulso_el, &kulso).map_err(|hiba| hiba.to_string())?;
     assert_eq!(
         figyelo.frissites(&masodik, kezdet + Duration::from_secs(9)),
         None,
@@ -405,7 +411,7 @@ fn a_lecsatolt_sor_halvany_es_dolt_mindket_nezetben() -> Result<(), String> {
 }
 
 /// A jelölt sorra állva 600 ms után a PicasaPy súgója áll a sor fölött, a rács előtt; a
-/// közönséges soron, elmozdulva és kikapcsolt eszköztippekkel nincs (#1021).
+/// közönséges sor súgója az elérési út, kikapcsolt eszköztippekkel nincs (#1021, #1261).
 #[test]
 fn a_lecsatolt_sor_folott_a_picasapy_sugoja_jelenik_meg() -> Result<(), String> {
     let mut proba = ket_mappa("elerhetetlen-sugo-1021")?;
@@ -432,11 +438,31 @@ fn a_lecsatolt_sor_folott_a_picasapy_sugoja_jelenik_meg() -> Result<(), String> 
         .count();
     assert!(krem > 2000, "a súgó nem a rács előtt rajzolódik: {krem}");
 
+    // elérhető mappasoron is súgó van: maga az elérési út (#1261)
     proba.mutat(&helyi)?;
     kivar(700);
-    assert!(!sugo.get_lathato(), "elérhető mappán is van súgó");
-    assert!(sugo.get_szoveg().is_empty());
+    assert!(sugo.get_lathato(), "az elérhető sor súgója nem jelent meg");
+    assert_eq!(sugo.get_szoveg().as_str(), helyi.display().to_string());
 
+    // a sort takaró felület fölött nem állhat a súgó, a bezárása után visszajön (#1261)
+    let takar = |nev: &str, be: bool| match nev {
+        "menü" => proba
+            .app
+            .global::<MenuAllapot>()
+            .set_nyitott(if be { 0 } else { -1 }),
+        "néző" => proba.app.set_nezo_nyitva(be),
+        "importálás" => proba.app.global::<ImportalasAllapot>().set_nyitva(be),
+        _ => proba.app.global::<crate::TomoritAllapot>().set_nyitva(be),
+    };
+    for nev in ["menü", "néző", "importálás", "tömörítés"] {
+        takar(nev, true);
+        kivar(700);
+        assert!(!sugo.get_lathato(), "{nev} fölött is látszik a súgó");
+        takar(nev, false);
+        proba.mutat(&helyi)?;
+        kivar(700);
+        assert!(sugo.get_lathato(), "{nev} bezárása után nem jött vissza");
+    }
     proba
         .app
         .global::<EszkoztippAllapot>()
@@ -444,5 +470,296 @@ fn a_lecsatolt_sor_folott_a_picasapy_sugoja_jelenik_meg() -> Result<(), String> 
     proba.mutat(&almappa)?;
     kivar(700);
     assert!(!sugo.get_lathato(), "kikapcsolt eszköztippekkel is látszik");
+    Ok(())
+}
+
+/// Az eltűnt figyelt gyökér piros hibasávot kap; csak a gyökér számít, az
+/// elérhetetlen almappa és az üres csatolási pont nem szól (#1261).
+#[test]
+fn az_eltunt_figyelt_gyoker_piros_hibasavot_kap_1261() -> Result<(), String> {
+    let mut proba = ket_mappa("elerhetetlen-sav-1261")?;
+    let (helyi, almappa) = (proba.helyi.clone(), proba.almappa.clone());
+    let kulso = almappa
+        .parent()
+        .ok_or_else(|| "az almappa szülője hiányzik".to_owned())?
+        .to_path_buf();
+    let almappa_el = kulso.with_file_name("almappa-el");
+    let szoveg = |ut: &Path| ut.to_string_lossy().into_owned();
+    let mut figyelo = ElerhetetlenFigyelo::uj();
+    figyelo.gyokerek_beallit(vec![szoveg(&helyi), szoveg(&kulso)]);
+    let kezdet = Instant::now();
+    let masodperc = |s| kezdet + Duration::from_secs(s);
+    // másik mappa van nyitva, a gyökér eltűnése mégis szól
+    let (index, _) = sor(&proba.kezelo, &helyi.to_string_lossy())?;
+    kattint_a_sorra(&proba.ablak, &proba.app, index);
+    proba.kezelo.utem(&proba.app);
+
+    // ellenpróba: a gyökér megvan, csak az almappa tűnik el valóban, piros sáv nincs
+    crate::lomtar::atnevez_kivarva(&almappa, &almappa_el).map_err(|hiba| hiba.to_string())?;
+    assert_eq!(figyelo.eltunt_frissites(kezdet), None, "első mérés");
+    proba.lecsatol();
+    assert!(
+        proba.app.global::<HibasavAllapot>().get_szoveg().is_empty(),
+        "elérhetetlen almappára piros sáv jelent meg"
+    );
+
+    // az almappa után a gyökér is valóban eltűnik: piros sáv a gyökér nevével
+    std::fs::remove_dir(&kulso).map_err(|hiba| hiba.to_string())?;
+    assert_eq!(figyelo.eltunt_frissites(masodperc(10)), None, "jelölt");
+    let ujak = figyelo
+        .eltunt_frissites(masodperc(11))
+        .ok_or_else(|| "az eltűnt gyökér mérése üzenet nélkül".to_owned())?;
+    assert_eq!(ujak, vec![kulso.clone()], "nem a gyökér eltűnése jött");
+    proba
+        .kezelo
+        .egy_eredmeny(&proba.app, Eredmeny::EltuntFigyeltGyokerek(ujak));
+    let vart = format!(
+        "{0}: A szkennelendő gyökér nem létezik: {0}",
+        kulso.display()
+    );
+    {
+        let sav = proba.app.global::<HibasavAllapot>();
+        assert_eq!(sav.get_szoveg().as_str(), vart, "nem a gyökér sávja áll");
+        assert!(sav.get_ertesites_szoveg().is_empty(), "tájékoztató színű");
+        sav.set_szoveg(Default::default());
+    }
+    // változatlan állapot nem hozza fel újra a sávot
+    assert_eq!(figyelo.eltunt_frissites(masodperc(22)), None, "változatlan");
+    assert!(
+        proba.app.global::<HibasavAllapot>().get_szoveg().is_empty(),
+        "változatlan mérés újra felhozta a hibasávot"
+    );
+
+    // ellenpróba: üres csatolási pont áll a gyökér helyén, piros sáv nincs,
+    // a visszatérés üres listával üzen
+    std::fs::create_dir(&kulso).map_err(|hiba| hiba.to_string())?;
+    assert_eq!(figyelo.eltunt_frissites(masodperc(33)), Some(Vec::new()));
+    assert!(
+        proba.app.global::<HibasavAllapot>().get_szoveg().is_empty(),
+        "üres csatolási pontra piros sáv jelent meg"
+    );
+
+    // a gyökér újra eltűnik: a változás újra szól
+    std::fs::remove_dir(&kulso).map_err(|hiba| hiba.to_string())?;
+    assert_eq!(figyelo.eltunt_frissites(masodperc(44)), None, "jelölt");
+    let ujak = figyelo
+        .eltunt_frissites(masodperc(45))
+        .ok_or_else(|| "az új eltűnés mérése üzenet nélkül".to_owned())?;
+    assert_eq!(ujak, vec![kulso.clone()]);
+    proba
+        .kezelo
+        .egy_eredmeny(&proba.app, Eredmeny::EltuntFigyeltGyokerek(ujak));
+    assert_eq!(
+        proba.app.global::<HibasavAllapot>().get_szoveg().as_str(),
+        vart
+    );
+
+    // soha nem indexelt gyökér is szól, ha a figyelt listára kerül eltűnt állapotban
+    let soha = kulso.with_file_name("soha-nem-indexelt");
+    figyelo.gyokerek_beallit(vec![szoveg(&helyi), szoveg(&kulso), szoveg(&soha)]);
+    assert_eq!(figyelo.eltunt_frissites(masodperc(56)), None, "jelölt");
+    // a sáv minden most hiányzó gyökeret felsorol, nem csak az újat
+    assert_eq!(
+        figyelo.eltunt_frissites(masodperc(57)),
+        Some(vec![kulso, soha])
+    );
+    Ok(())
+}
+
+/// A súgó nem ragad be: a sor adata cserélődik a mutató alatt, a buborék frissül, a
+/// sor megszűnik, a buborék eltűnik; fanézetben és saját gyűjtemény során nincs súgó (#1261).
+#[test]
+fn a_sugo_nem_ragad_be_es_csak_lapos_listan_van_1261() -> Result<(), String> {
+    let proba = ket_mappa("sugo-ragadas-1261")?;
+    let (helyi, almappa) = (proba.helyi.clone(), proba.almappa.clone());
+    let kivar = |ms| ProbaOra::megallit().leptet(Duration::from_millis(ms));
+    let sor_elem = |ut: &std::path::Path, gyujtemenyben: bool| MappaElem {
+        nev: "mappa".into(),
+        db: 1,
+        fajta: "folder".into(),
+        ut: ut.to_string_lossy().into_owned().into(),
+        gyujtemenyben,
+        ..MappaElem::default()
+    };
+    let mutat = |proba: &KetMappa| {
+        let position = LogicalPosition::new(60.0, proba.app.get_mappafejlec_y() + 33.0);
+        proba
+            .app
+            .window()
+            .dispatch_event(WindowEvent::PointerMoved { position });
+        slint::platform::update_timers_and_animations();
+    };
+
+    // a sorok a valódi listamodellen cserélődik
+    let lista = proba.kezelo.oldalsav_lista();
+    lista.set_vec(vec![sor_elem(&helyi, false)]);
+    mutat(&proba);
+    kivar(700);
+    let sugo = proba.app.global::<MappaSugoAllapot>();
+    assert!(sugo.get_lathato(), "a lapos sor súgója nem jelent meg");
+    assert_eq!(sugo.get_szoveg().as_str(), helyi.display().to_string());
+
+    // a sor adata cserélődik a mutató alatt: a buborék az új sor útját mutatja
+    lista.set_row_data(0, sor_elem(&almappa, false));
+    slint::platform::update_timers_and_animations();
+    assert_eq!(
+        sugo.get_szoveg().as_str(),
+        almappa.display().to_string(),
+        "a buborék a régi sor szövegén ragadt"
+    );
+    kivar(700);
+    assert!(sugo.get_lathato(), "a frissült súgó nem jelent meg újra");
+
+    // a sor megszűnik a mutató alatt: a buborék eltűnik
+    lista.remove(0);
+    slint::platform::update_timers_and_animations();
+    assert!(sugo.get_szoveg().is_empty(), "a buborék beragadt");
+    kivar(700);
+    assert!(!sugo.get_lathato(), "a beragadt buborék látszik");
+
+    // teljes listacsere látszó súgó mellett: a Rust oldal a csere előtt elrejti,
+    // a buborék nem ragad be az új sorelemeken (#1261)
+    lista.set_vec(vec![sor_elem(&helyi, false)]);
+    mutat(&proba);
+    kivar(700);
+    assert!(sugo.get_lathato(), "a csere előtti súgó nem jelent meg");
+    proba.app.set_fa_nezet(true);
+    proba
+        .kezelo
+        .oldalsav_kezelo
+        .borrow()
+        .szinkronizal(&proba.app);
+    assert!(
+        sugo.get_szoveg().is_empty(),
+        "a listacsere után beragadt a súgó szövege"
+    );
+    kivar(700);
+    assert!(!sugo.get_lathato(), "a listacsere után látszik a súgó");
+
+    // saját gyűjtemény során nincs súgó
+    lista.set_vec(vec![sor_elem(&helyi, true)]);
+    mutat(&proba);
+    kivar(700);
+    assert!(
+        sugo.get_szoveg().is_empty() && !sugo.get_lathato(),
+        "gyűjtemény során is van súgó"
+    );
+
+    // fanézetben nincs súgó
+    proba.app.set_fa_nezet(true);
+    lista.set_vec(vec![sor_elem(&helyi, false)]);
+    mutat(&proba);
+    kivar(700);
+    assert!(
+        sugo.get_szoveg().is_empty() && !sugo.get_lathato(),
+        "fanézetben is van súgó"
+    );
+    Ok(())
+}
+
+/// A súgó buborékja a PicasaPy képéhez mérve (#1261): a PicasaPy referenciája
+/// 197x20 képpont ugyanazzal a szöveggel, teljes téglalap 64-es küszöbbel,
+/// háttér és keret külön, keret nélküli ellenpróba.
+#[test]
+fn a_sugo_buborekja_a_picasapyhez_merheto_1261() -> Result<(), String> {
+    use std::io::Write;
+    let referencia =
+        crate::kepernyokep::picasapy_referencia_fajl("picasapy-mappa-sugo-1261/sugo.png")?;
+    let proba = ket_mappa("sugo-kep-1261")?;
+    // ugyanaz a szöveg, mint a referencián: a sor elérési útja
+    let ut = std::path::Path::new("/tmp/meres-1261/keptar/2024-nyar");
+    let lista = proba.kezelo.oldalsav_lista();
+    lista.set_vec(vec![MappaElem {
+        nev: "2024-nyar".into(),
+        db: 1,
+        fajta: "folder".into(),
+        ut: ut.to_string_lossy().into_owned().into(),
+        ..MappaElem::default()
+    }]);
+    let position = LogicalPosition::new(60.0, proba.app.get_mappafejlec_y() + 33.0);
+    proba
+        .app
+        .window()
+        .dispatch_event(WindowEvent::PointerMoved { position });
+    slint::platform::update_timers_and_animations();
+    ProbaOra::megallit().leptet(Duration::from_millis(700));
+    assert!(
+        proba.app.global::<MappaSugoAllapot>().get_lathato(),
+        "a súgó nem jelent meg a méréshez"
+    );
+    assert_eq!(
+        proba.app.global::<MappaSugoAllapot>().get_szoveg().as_str(),
+        "/tmp/meres-1261/keptar/2024-nyar",
+        "a buborék szövege nem a referencia szövege"
+    );
+    let kep = proba.rajz();
+    // a krém buborék befoglaló téglalapja; a keret egy képponttal kijjebb áll
+    let krem = |p: &Rgb8Pixel| (p.r, p.g, p.b) == (244, 241, 229);
+    let mut hatar: Option<(usize, usize, usize, usize)> = None;
+    for (index, pixel) in kep.iter().enumerate() {
+        if krem(pixel) {
+            let (x, y) = (index % SZELES, index / SZELES);
+            hatar = Some(match hatar {
+                None => (x, y, x, y),
+                Some((x0, y0, x1, y1)) => (x0.min(x), y0.min(y), x1.max(x), y1.max(y)),
+            });
+        }
+    }
+    let (x0, y0, x1, y1) = hatar.ok_or_else(|| "nincs krém buborék a képen".to_owned())?;
+    let (x, y) = (x0.saturating_sub(1), y0.saturating_sub(1));
+    let (szel, mag) = (x1 + 2 - x, y1 + 2 - y);
+    let mut buborek = image::RgbImage::new(szel as u32, mag as u32);
+    for sor_y in 0..mag {
+        for sor_x in 0..szel {
+            let p = kep[(y + sor_y) * SZELES + x + sor_x];
+            buborek.put_pixel(sor_x as u32, sor_y as u32, image::Rgb([p.r, p.g, p.b]));
+        }
+    }
+    let minta = image::open(&referencia)
+        .map_err(|hiba| hiba.to_string())?
+        .into_rgb8();
+    assert_eq!(
+        (buborek.width(), buborek.height()),
+        (minta.width(), minta.height()),
+        "a buborék mérete eltér a referenciától"
+    );
+    assert_eq!(
+        (minta.width(), minta.height()),
+        (197, 20),
+        "a referencia nem a mért 197x20-as buborék"
+    );
+    // a háttér és a keret szűk küszöbbel, a szöveg a két rajzoló betűközének fél képpontos
+    // eltérése miatt kétirányú, 1 képpontos tűréssel; a szoros szám is kiírva
+    let kozel = |x: u32, y: u32| {
+        let (a, b) = (buborek.get_pixel(x, y), minta.get_pixel(x, y));
+        a.0.iter().zip(&b.0).all(|(u, v)| u.abs_diff(*v) <= 16)
+    };
+    assert!(kozel(2, 2), "a buborék háttere eltér a referenciától");
+    for (x, y) in [(98, 0), (98, 19), (0, 10), (196, 10)] {
+        assert!(kozel(x, y), "a buborék kerete eltér itt: {x},{y}");
+    }
+    let szoros = crate::kepernyokep::kepek_osszevetese(&minta, &buborek, 64)?;
+    let (eltero, osszes) = ketiranyu_kepek(&buborek, &minta)?;
+    writeln!(
+        std::io::stdout(),
+        "FELULETHUSEG: mappa-sugo-1261 terulet={x},{y},197x20 kuszob=64 eltero={}/{osszes} ketiranyu-1px={eltero}/{osszes}",
+        szoros.eltero_pixel
+    )
+    .map_err(|hiba| hiba.to_string())?;
+    assert!(
+        eltero * 100 <= osszes * 2,
+        "a súgó eltér: {eltero}/{osszes}"
+    );
+    // ellenpróba: az útvonal vége nélküli buborék ugyanígy mérve bukik
+    let mut csonka = buborek.clone();
+    let hatter = *buborek.get_pixel(2, 2);
+    for (x, y) in (150..196).flat_map(|x| (1..19).map(move |y| (x, y))) {
+        csonka.put_pixel(x, y, hatter);
+    }
+    let (eltero, _) = ketiranyu_kepek(&csonka, &minta)?;
+    assert!(
+        eltero * 100 > osszes * 2,
+        "a csonka szöveg is átment: {eltero}"
+    );
     Ok(())
 }

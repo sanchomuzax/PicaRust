@@ -8,6 +8,7 @@ use crate::felulet_generalt::KeresoAllapot;
 use crate::{DiavetitesAllapot, FigyelmeztetoAllapot, KepalairasAllapot, SzovegAllapot};
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 const KOZEP: (f32, f32) = (500.0, 340.0);
 
@@ -174,6 +175,8 @@ fn a_csillagozottak_kijelolese_csak_a_sajat_csoportban_jelol() -> Eredmeny {
         var(&mut k.proba, "a csoport csillagosai", |p| {
             p.kijelolt() == elvart
         })?;
+        // a kijelölés nem szűri a nézetet
+        assert!(!k.proba.kezelo.allapot.borrow().racs_szurt());
     }
     Ok(())
 }
@@ -687,24 +690,32 @@ fn diavetites_alatt_a_csillag_es_a_forgatas_lemezre_irodik() -> Eredmeny {
     })?;
     nyom(&mut k.proba, " ");
     let _ = ablakkep(&k.proba)?;
-    let elotte = k.proba.app.global::<DiavetitesAllapot>().get_csillagos();
+    // a mappafigyelő késve érkező régi beolvasása lassú gépen a kiinduló csillagot is átállítja,
+    // ezért a kattintás előtt megvárjuk, hogy két másodpercig ne változzon
+    let csillagos = |p: &Proba| p.app.global::<DiavetitesAllapot>().get_csillagos();
+    let allas = std::cell::Cell::new((csillagos(&k.proba), Instant::now()));
+    var(&mut k.proba, "a csillag megnyugszik", |p| {
+        if allas.get().0 != csillagos(p) {
+            allas.set((csillagos(p), Instant::now()));
+        }
+        allas.get().1.elapsed() >= Duration::from_secs(2)
+    })?;
+    let elotte = allas.get().0;
     let (cx, cy) = gomb("slideshowStarButton")?;
+    // csak a kattintás utáni hiba számít, egy korábbi üzenet nem
+    k.proba.app.global::<HibasavAllapot>().set_szoveg("".into());
     k.proba.kattint(cx, cy, &[]);
     var(&mut k.proba, "diavetítés írási hiba", |p| {
-        !p.app.global::<HibasavAllapot>().get_szoveg().is_empty()
+        p.app
+            .global::<HibasavAllapot>()
+            .get_szoveg()
+            .contains(".picasa.ini")
     })?;
-    let vegen = k.proba.app.global::<DiavetitesAllapot>().get_csillagos();
-    let sav = k
-        .proba
-        .app
-        .global::<HibasavAllapot>()
-        .get_szoveg()
-        .to_string();
-    // a kattintás előtti állapot tér vissza; a mappafigyelő késve érkező régi beolvasása
-    // lassú gépen a kiinduló értéket is elállíthatja, ezért nem rögzített értéket várunk
     assert_eq!(
-        vegen, elotte,
-        "a hiba visszaállítja a csillagot, sáv: {sav:?}"
+        csillagos(&k.proba),
+        elotte,
+        "a hiba visszaállítja a csillagot, sáv: {:?}",
+        k.proba.app.global::<HibasavAllapot>().get_szoveg()
     );
     let _ = fs::remove_dir(mappa.join(".picasa.ini"));
     Ok(())

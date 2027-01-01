@@ -148,3 +148,44 @@ fn az_uj_swaybg_leallitja_az_elozot_a_sikertelen_nem() -> Result<(), String> {
     }
     Ok(())
 }
+
+/// Valódi PowerShell folyamat a windowsos CI-n: a típus betöltése és a
+/// környezeti út átadása siker, a hibás szöveg kudarc, a beakadt hívást a
+/// 15 másodperces korlát állítja le. A háttérképet egyik sem írja át, mert
+/// a beállítási rész nem fut, csak a típus betöltése.
+#[cfg(windows)]
+#[test]
+fn a_powershell_hivas_valodi_folyamattal_es_korlattal() {
+    let bmp = Path::new("kepek").join("picasabackground.bmp");
+    let kornyezet = Some(("PICARUST_HATTERKEP_UT", bmp.as_path()));
+    let jo = windows_parancs(format!(
+        "$ErrorActionPreference = 'Stop'; {} \
+         if ($env:PICARUST_HATTERKEP_UT -ne '{}') {{ exit 2 }}",
+        windows_tipus(),
+        bmp.display()
+    ));
+    assert!(
+        parancs_futtatasa_kornyezettel(&jo, HIVAS_KORLAT, kornyezet),
+        "a típus betöltése vagy a környezeti út átadása nem sikerült"
+    );
+    let hibas = windows_parancs("throw 'hiba'".to_owned());
+    assert!(
+        !parancs_futtatasa_kornyezettel(&hibas, HIVAS_KORLAT, kornyezet),
+        "a sikertelen hívás sikernek látszik"
+    );
+    let lassu = windows_parancs("Start-Sleep -Seconds 60".to_owned());
+    let kezdet = std::time::Instant::now();
+    assert!(
+        !parancs_futtatasa_kornyezettel(&lassu, HIVAS_KORLAT, kornyezet),
+        "a beakadt hívás nem állt le"
+    );
+    let eltelt = kezdet.elapsed();
+    assert!(
+        eltelt >= Duration::from_secs(15),
+        "a korlát 15 másodpercnél hamarabb állított le: {eltelt:?}"
+    );
+    assert!(
+        eltelt < Duration::from_secs(30),
+        "a korlát nem állította le időben: {eltelt:?}"
+    );
+}

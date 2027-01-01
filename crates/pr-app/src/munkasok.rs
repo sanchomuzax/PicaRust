@@ -58,7 +58,9 @@ use allapot::{allapot_adatok, allapot_adatok_indexbol};
 pub(crate) mod leiras;
 pub(crate) use leiras::LeirasIro;
 use leiras::{albumfrissites_kuldese, mappa_leirasok_olvas};
-pub(crate) use leiras::{elerhetetlen_mappak, ElerhetetlenFigyelo};
+pub(crate) use leiras::{
+    elerhetetlen_mappak, eltunt_figyelt_gyokerek, eltunt_gyokerek_szovege, ElerhetetlenFigyelo,
+};
 use pr_faces::arcnaplo;
 use pr_index::mappa_rendezes::MappaRendezesiSor;
 use pr_scan::{Bejaras, Valtozasok};
@@ -246,6 +248,8 @@ pub enum Eredmeny {
     OlvasatlanMappak(HashSet<PathBuf>),
     /// A most nem elérhető mappák (#1021).
     ElerhetetlenMappak(HashSet<PathBuf>),
+    /// Az újonnan eltűnt figyelt gyökerek, háttérszálon mérve (#1261).
+    EltuntFigyeltGyokerek(Vec<PathBuf>),
     /// Az átnevezett figyelt mappa rendezése (#1021).
     FigyeltRendezes(gyoker_kovetes::FigyeltRendezes),
     /// A keresés válasza: a rácsban látszó képek útvonalai, `None` a teljes képtár.
@@ -350,6 +354,7 @@ pub fn indit_indulo_beolvasas_csak_gyokerrel(
             beallitas.befoglalo_gyokerek.clone(),
             beallitas.kizart_gyokerek.clone(),
         );
+        let figyelt = beallitas.figyelt_gyokerek.clone();
         let _ = beallitas_ki.send(Eredmeny::InduloBeallitas(beallitas));
 
         let kizart = figyelt_gyokerek::kizart_a_sajat_adatmappaval(&kizart, &gyorstar);
@@ -377,6 +382,11 @@ pub fn indit_indulo_beolvasas_csak_gyokerrel(
         let _ = beallitas_ki.send(Eredmeny::AlbumAdat(albumlista, Some(albumok)));
         let _ = beallitas_ki.send(Eredmeny::NezetAdat { rendezesi_sorok });
         let _ = beallitas_ki.send(Eredmeny::ElerhetetlenMappak(elerhetetlen_mappak(&mappak)));
+        // az induláskor eltűnt figyelt gyökér is szól, indexelt mappa nélkül is (#1261)
+        let eltunt = eltunt_figyelt_gyokerek(&figyelt);
+        if !eltunt.is_empty() {
+            let _ = beallitas_ki.send(Eredmeny::EltuntFigyeltGyokerek(eltunt));
+        }
 
         let arc_kesz_kulcsok = arcnaplo_beolvas(&arcnaplo_ut);
         Ok(InduloAdat {
@@ -602,6 +612,7 @@ fn indit_mappafigyelot(
             None => mappafigyelo_lepes(&gyoker, &mut elozo, &mut emlek.ismert, &ki)?,
         };
         picasa::ures_aktiv_ellenorzese(jelzo, volt_aktiv, &elozo, &ki)?;
+        elerhetetlen.gyokerek_beallit(vec![gyoker.to_string_lossy().into_owned()]);
         albumfrissites_kuldese(albumok.as_mut(), &mut elerhetetlen, &elozo, valtozott, &ki)?;
         Some(valtozott)
     })
@@ -642,3 +653,7 @@ mod tesztek;
 #[cfg(test)]
 #[path = "munkasok_valtozas_tesztek.rs"]
 mod valtozas_tesztek;
+
+#[cfg(test)]
+#[path = "munkasok_figyeles_1116_tesztek.rs"]
+mod figyeles_1116_tesztek;

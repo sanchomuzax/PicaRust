@@ -24,10 +24,11 @@ use crate::{
     VorosszemAllapot,
 };
 
-fn panel_vagy_eszkoz(app: &AppWindow) -> bool {
+fn panel_vagy_eszkoz(app: &AppWindow, effekt: &str) -> bool {
+    // a vörösszem a nézőben csak a nyitott paraméterpanel miatt vár
     app.global::<crate::EffektAllapot>()
         .get_param_panel_nyitva()
-        || !app.get_szerkeszto_allapot().aktiv_eszkoz.is_empty()
+        || effekt != "redeye" && !app.get_szerkeszto_allapot().aktiv_eszkoz.is_empty()
 }
 
 fn megerosito_ablak_nyitva(app: &AppWindow) -> bool {
@@ -118,7 +119,7 @@ impl super::super::Kezelo {
     fn varakozo_foglalt(&self, app: &AppWindow) -> bool {
         // a sor feje panel vagy eszköz mellett vár ugyanazon képen, különben köteg fut
         let nezo_var = matches!(self.athelyezes.varakozo.front(),
-            Some(FeluletiEsemeny::NezoEffektKerelem(_, ut)) if panel_vagy_eszkoz(app)
+            Some(FeluletiEsemeny::NezoEffektKerelem(effekt, ut)) if panel_vagy_eszkoz(app, effekt)
                 && app.get_nezo_nyitva()
                 && self.allapot.borrow().nezo_celkep_ut()
                     .is_some_and(|cel| cel.as_path() == ut.as_path()));
@@ -197,18 +198,18 @@ impl super::super::Kezelo {
             E::AthelyezesKerelemUtak(utak, cel) => self.athelyezes.kerelem(utak, cel),
             E::ExportalasKerelemUtak(utak) => self.exportalas_nyitas_utak(app, utak),
             E::AtnevezesKerelemUtak(utak) => self.atnevezes_nyitas_utak(app, utak),
-            E::UjMappabaUtak(album, utak, felvetel, celmappa) => {
-                self.uj_mappaba_utak(app, album, utak, felvetel, celmappa)
+            E::UjMappabaUtak(album, utak, felvetel, celmappa, tartomany) => {
+                self.uj_mappaba_utak(app, album, utak, felvetel, celmappa, tartomany)
             }
             E::ImportalasKerelem => self.importalas.nyitas(app),
             // a sorból induló beillesztés ugyanazt az utat járja, mint a közvetlen (#988)
             E::FajlmuveletKerelem(kod) => fajlmuvelet_keres(self, app, kod),
             E::TalcaUjAlbumUtak(kepek, cel) => {
-                self.uj_mappaba_utak(app, true, Vec::new(), None, cel);
+                self.uj_mappaba_utak(app, true, Vec::new(), None, cel, None);
                 self.athelyezes.uj_album_kepei(kepek);
             }
             E::KepmenuUjAlbumUtak(kepek, datum, cel) => {
-                self.uj_mappaba_utak(app, true, Vec::new(), None, cel);
+                self.uj_mappaba_utak(app, true, Vec::new(), None, cel, None);
                 self.athelyezes.uj_album_kepei(kepek);
                 self.athelyezes.uj_album_datum(app, &datum);
             }
@@ -227,22 +228,25 @@ impl super::super::Kezelo {
                 }
             }
             E::NezoEffektKerelem(effekt, ut) => {
-                // videón néma, a sort sem állítja meg
-                if pr_scan::fajltipusok::media_fajta(&ut)
-                    == Some(pr_scan::fajltipusok::Fajta::Video)
+                // videón néma, a sort sem állítja meg; a vörösszem a köteg útján
+                // üzenetet ad a kihagyott videóról, mint a PicasaPy
+                if effekt != "redeye"
+                    && pr_scan::fajltipusok::media_fajta(&ut)
+                        == Some(pr_scan::fajltipusok::Fajta::Video)
                 {
                     return false;
                 }
                 let cel = self.allapot.borrow().nezo_celkep_ut();
                 let nezett =
                     app.get_nezo_nyitva() && cel.is_some_and(|c| c.as_path() == ut.as_path());
-                if nezett && panel_vagy_eszkoz(app) {
+                if nezett && panel_vagy_eszkoz(app, effekt) {
                     self.athelyezes
                         .varakozo
                         .push_front(E::NezoEffektKerelem(effekt, ut));
                     return true;
-                } else if nezett {
-                    crate::felulet::csoportos_szerkesztes_felulet::jelek::nezoben(app, effekt);
+                } else if nezett
+                    && crate::felulet::csoportos_szerkesztes_felulet::jelek::nezoben(app, effekt)
+                {
                 } else if crate::felulet::csoportos_szerkesztes_felulet::csoportos_sorbol(
                     crate::felulet::csoportos_szerkesztes_felulet::CsoportosParancs::Effekt(effekt),
                     vec![ut],
@@ -340,5 +344,25 @@ impl super::super::Kezelo {
         if self.athelyezes.varakozo_fut {
             self.athelyezes.varakozo_latott = true;
         }
+    }
+}
+
+impl super::super::Kezelo {
+    /// A kész felosztás új mappájára lép, amint a mappa a rácsban megjelenik (#1000).
+    pub(in super::super) fn felosztas_cel_utem(&mut self, app: &AppWindow) {
+        let Some((cel, hatar)) = self.athelyezes.felosztas_cel.clone() else {
+            return;
+        };
+        if std::time::Instant::now() > hatar {
+            self.athelyezes.felosztas_cel = None;
+            return;
+        }
+        let Some(mappa) = self.allapot.borrow().mappa_index_ut(&cel.to_string_lossy()) else {
+            return;
+        };
+        self.athelyezes.felosztas_cel = None;
+        self.kijeloles.mappa_valtas();
+        self.kijeloles_frissites(app);
+        self.valassz_mappat(app, mappa);
     }
 }

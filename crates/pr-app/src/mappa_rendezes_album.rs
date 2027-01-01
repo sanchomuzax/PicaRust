@@ -197,7 +197,7 @@ pub fn album_rendezes_kesz(
         let tagok: HashSet<_> = oldalsav
             .albumok
             .albumlista
-            .tagok(token, mutat)
+            .nezeti_tagok(token, mutat) // kikapcsolt típus nem tér vissza (#1003)
             .into_iter()
             .collect();
         let lathato: Vec<_> = sorrend

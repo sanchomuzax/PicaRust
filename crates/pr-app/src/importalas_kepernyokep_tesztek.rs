@@ -592,3 +592,25 @@ fn az_importalas_panel_husege_5_szazalek_alatt() -> Result<(), String> {
     assert!(bukasok.is_empty(), "{}", bukasok.join("\n"));
     Ok(())
 }
+
+#[test]
+fn a_kilepesi_kerdes_husege_5_szazalek_alatt() -> Result<(), String> {
+    let mut proba = Proba::uj(800)?;
+    proba.ablak.set_size(PhysicalSize::new(1013, 800));
+    proba
+        .app
+        .global::<ImportalasAllapot>()
+        .set_foablak_bezaras_kerdes(true);
+    let rust = rajzol(&mut proba, 1013, 800)?;
+    let mut bukasok = Vec::new();
+    let kep = "picasapy-kilepesi-kerdes-1007/picasapy-kilepes-kerdes.png";
+    merj_kivagast(
+        "kilepesi-kerdes-1007",
+        kep,
+        &rust,
+        (341, 334, 332, 134),
+        &mut bukasok,
+    )?;
+    assert!(bukasok.is_empty(), "{}", bukasok.join("\n"));
+    Ok(())
+}

@@ -34,7 +34,8 @@ const OLVASAS_HATARIDO: Duration = Duration::from_millis(500);
 /// Teljes képernyőn (gyorsnéző) ennyi időnként nézzük, kilépett-e már belőle az ablak.
 const TELJES_KEPERNYOS_VARAS: Duration = Duration::from_millis(250);
 const ASZTAL_VARAS_LEPES: u32 = 50;
-const NAGYRA_NYITOTT_VARAS_LEPES: u32 = 290;
+/// 50 lépés 10 ms-mal, utána 250 ms-mal: a nagyra nyitás legfeljebb kb. 3 másodpercet vár.
+const NAGYRA_NYITOTT_VARAS_LEPES: u32 = 60;
 const TERULET_HATARIDO: Duration = Duration::from_secs(2);
 
 pub(crate) trait Ablakfelulet {
@@ -416,8 +417,7 @@ fn alkalmaz_kijelzokkel(
     (alkalmazott_hely, alkalmazott_meret)
 }
 
-/// A felhasználó megváltoztatta az ablak méretét azóta, hogy a mentett méret beállt:
-/// a kijelzők későn érkező adata ilyenkor nem írhatja felül a méretét.
+/// A felhasználó átméretezett a mentett méret óta.
 fn felhasznalo_atmeretezett(
     ablak: &impl Ablakfelulet,
     alkalmazott_meret: Option<(i32, i32)>,
@@ -495,8 +495,8 @@ fn elso_alkalmazas(
     )
 }
 
-/// A kijelzők listájának megérkezése a várakozás után. A felhasználó közbeni
-/// átméretezése vagy nagyra nyitása érvényben marad, a késői adat nem írja felül.
+/// A kijelzők listájának megérkezése a várakozás után: a közbeni átméretezés
+/// csak a méretet védi, a mentett hely és nagyra nyitás ilyenkor is érvénybe lép.
 fn kijelzo_megerkezett(
     ablak: &impl Ablakfelulet,
     mentett: Mentett,
@@ -504,20 +504,32 @@ fn kijelzo_megerkezett(
     kijelzok: &[Kijelzo],
     alkalmazott_meret: Option<(i32, i32)>,
 ) -> HelyEsMeret {
-    if ablak.nagyra_nyitott() || felhasznalo_atmeretezett(ablak, alkalmazott_meret) {
+    if ablak.nagyra_nyitott() {
         return (None, alkalmazott_meret);
+    }
+    if felhasznalo_atmeretezett(ablak, alkalmazott_meret) {
+        let hely = helye(mentett, kijelzok);
+        let cel = hely
+            .and_then(|h| cel_kijelzo(h, kijelzok))
+            .or_else(|| kijelzok.first());
+        let mut alkalmazott_hely = None;
+        if let (Some(hely), Some(cel)) = (hely, cel) {
+            let beallitott = igazit_hely(hely, ablak.meret().0, cel, kijelzok);
+            ablak.helyez(beallitott.0, beallitott.1);
+            alkalmazott_hely = Some(beallitott);
+        }
+        if mentett.maximalizalt {
+            ablak.nagyra_nyit();
+        }
+        return (alkalmazott_hely, Some(ablak.meret()));
     }
     alkalmaz_kijelzokkel(ablak, mentett, min_meret, kijelzok)
 }
 
 /// A kijelzők listája a várakozás végéig üres maradt: a mentett nagyra nyitott
-/// állapot ilyenkor is érvénybe lép, kivéve ha a felhasználó közben átméretezett.
-fn varakozas_vege(
-    ablak: &impl Ablakfelulet,
-    mentett: Mentett,
-    alkalmazott_meret: Option<(i32, i32)>,
-) {
-    if mentett.maximalizalt && !felhasznalo_atmeretezett(ablak, alkalmazott_meret) {
+/// állapot ilyenkor is érvénybe lép, a közbeni átméretezés csak a méretet védi.
+fn varakozas_vege(ablak: &impl Ablakfelulet, mentett: Mentett) {
+    if mentett.maximalizalt {
         ablak.nagyra_nyit();
     }
 }
@@ -675,7 +687,7 @@ pub(crate) fn visszaallit(app: &AppWindow, olvasas: Olvasas) -> Option<Rc<slint:
                         }
                     }
                     if varas_lepes >= varasi_hatar(ertek) {
-                        varakozas_vege(app.window(), ertek, alkalmazott_meret);
+                        varakozas_vege(app.window(), ertek);
                         alkalmazva = true;
                         kijelzore_var = false;
                     }
@@ -728,8 +740,7 @@ fn mentendo(ablak: &impl Ablakfelulet) -> Vec<(&'static str, TaroltErtek)> {
         .collect()
 }
 
-/// Beköti a főablak bezárási kérését: elrejtés előtt sorba teszi a geometria mentését,
-/// hogy az X / tálcáról zárás utáni elrejtés ne írja felül az állapotot.
+/// Beköti a bezárási kérést: elrejtés előtt sorba teszi a geometria mentését.
 pub(crate) fn bekot_bezaras(
     app: &AppWindow,
     oldalsav_kezelo: &Rc<std::cell::RefCell<crate::felulet::oldalsav_felulet::OldalsavKezelo>>,
@@ -769,7 +780,6 @@ pub(crate) fn ment_kilepes_elott(
     mentve.set(true);
 }
 
-/// Kilépéskor a beállításíró háttérszálán menti a geometriát, és megvárja az írást.
 pub(crate) fn ment(ablak: &impl Ablakfelulet, iro: Option<&BeallitasIro>) {
     let Some(iro) = iro else {
         return;

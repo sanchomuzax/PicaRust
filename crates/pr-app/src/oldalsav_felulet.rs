@@ -1,15 +1,5 @@
 //! A bal oldalsáv és a nézetmenü Slint-oldali vezérlője (#342).
-
-use std::cell::RefCell;
-use std::collections::{HashMap, HashSet};
-use std::path::{Path, PathBuf};
-use std::rc::Rc;
-use std::sync::{mpsc::Sender, Arc};
-
-use pr_index::mappa_rendezes::MappaRendezesiSor;
-use pr_thumbs::belyegkep::Pixelek;
-use slint::{ComponentHandle, Image, ModelRc, SharedString, VecModel};
-
+use super::kereses_felulet::kereses_aktiv;
 use crate::albumok_felulet::AlbumokKezelo;
 use crate::albumok_olvasas::AlbumForras;
 use crate::beallitas_tar::gyujtemenyek::{
@@ -23,9 +13,14 @@ use crate::oldalsav::{self, OldalsavModell};
 use crate::olvasatlan_torles::{OlvasatlanTorlesVarakozas, OlvasatlanTorlo};
 use crate::racsmodell::Allapot;
 use crate::{AppWindow, MappaElem};
-
-use super::kereses_felulet::kereses_aktiv;
-
+use pr_index::mappa_rendezes::MappaRendezesiSor;
+use pr_thumbs::belyegkep::Pixelek;
+use slint::{ComponentHandle, Image, ModelRc, SharedString, VecModel};
+use std::cell::RefCell;
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+use std::sync::{mpsc::Sender, Arc};
 #[path = "oldalsav_aktiv.rs"]
 mod aktiv;
 pub(crate) use aktiv::utvonal_kodol;
@@ -37,15 +32,15 @@ pub(super) use aktiv::aktiv_sorhoz_gorget;
 use aktiv::ugyanaz_a_sor;
 #[path = "oldalsav_rejtett.rs"]
 mod rejtett;
-pub(crate) use rejtett::rejtett_szerint;
+#[cfg(test)]
+pub(crate) use rejtett::tipus_darabok;
+pub(crate) use rejtett::{darabszamok, rejtett_szerint};
 #[path = "oldalsav_felulet_gyujtemenyek.rs"]
 pub(crate) mod gyujtemenyek;
-
 /// A mappalista egy sorának magassága az `app.slint` szerint.
 const OLDALSAV_SOR: f32 = 22.0;
 const OLDALSAV_ALAP: f32 = 240.0;
 const OLDALSAV_MAX: f32 = 4000.0;
-
 pub(crate) fn indit_mappafigyelot(
     gyoker: PathBuf,
     figyelt_gyorstar: Option<PathBuf>,
@@ -69,7 +64,6 @@ pub(crate) fn indit_mappafigyelot(
         },
     }
 }
-
 fn ertelmezett_oldalsav_szelesseg(ertek: Option<&str>) -> f32 {
     let Some(szoveg) = ertek else {
         return OLDALSAV_ALAP;
@@ -85,7 +79,6 @@ fn ertelmezett_oldalsav_szelesseg(ertek: Option<&str>) -> f32 {
     if szam.is_empty() {
         return OLDALSAV_ALAP;
     }
-
     let bajtok = szam.as_bytes();
     let mut tiszta = String::with_capacity(szam.len());
     for (index, bajt) in bajtok.iter().copied().enumerate() {
@@ -102,7 +95,6 @@ fn ertelmezett_oldalsav_szelesseg(ertek: Option<&str>) -> f32 {
             return OLDALSAV_ALAP;
         }
     }
-
     if negativ {
         return OLDALSAV_ALAP;
     }
@@ -117,7 +109,6 @@ fn ertelmezett_oldalsav_szelesseg(ertek: Option<&str>) -> f32 {
         .unwrap_or(OLDALSAV_MAX)
         .clamp(OLDALSAV_ALAP, OLDALSAV_MAX)
 }
-
 /// A bal oldalsáv, a nézetmenü és a háttérbeállítás-író közös felületi állapota.
 pub(crate) struct OldalsavKezelo {
     pub(super) modell: OldalsavModell,
@@ -136,6 +127,9 @@ pub(crate) struct OldalsavKezelo {
     nezet_sorok: Vec<MappaRendezesiSor>,
     rejtett_mappak: HashSet<PathBuf>,
     rejtett_kepek: HashSet<PathBuf>,
+    /// A kikapcsolt fájltípus-csoportok és a mappák csoportonkénti képszáma (#1003).
+    pub(super) kikapcsolt: Vec<pr_scan::fajltipusok::Csoport>,
+    pub(super) tipus_darabok: rejtett::TipusDarabok,
     rejtettek_latszanak: bool,
     pub(super) kizart_gyokerek: Vec<String>,
     /// A láthatóság befoglaló bejegyzései; a kizárásokkal együtt adják a közös szabályt (#662).
@@ -150,7 +144,6 @@ pub(crate) struct OldalsavKezelo {
     utolso: aktiv::UtolsoMappa,
     gyujtemeny: gyujtemenyek::GyujtemenyKezeles,
 }
-
 impl OldalsavKezelo {
     pub(crate) fn uj(
         tarolt: &TaroltBeallitas<'_>,
@@ -173,6 +166,8 @@ impl OldalsavKezelo {
             nezet_sorok: Vec::new(),
             rejtett_mappak: HashSet::new(),
             rejtett_kepek: HashSet::new(),
+            kikapcsolt: Vec::new(),
+            tipus_darabok: Default::default(),
             rejtettek_latszanak: false,
             kizart_gyokerek: Vec::new(),
             befoglalo_gyokerek: Vec::new(),
@@ -188,7 +183,6 @@ impl OldalsavKezelo {
             },
         }
     }
-
     /// Bekötni az olvasatlan jelölés indexbeli törlését a gyorstár indexfájljára.
     pub(super) fn olvasatlan_torlot_kot(
         &mut self,
@@ -199,17 +193,15 @@ impl OldalsavKezelo {
             OlvasatlanTorlo::uj(gyorstar.join(crate::munkasok::INDEX_FAJL), ki.clone())
         });
     }
-
     pub(super) fn kot_app(&self, app: &AppWindow) {
         app.set_mappak(ModelRc::from(Rc::clone(&self.lista)));
         app.set_albumok(ModelRc::from(Rc::clone(&self.albumok.lista)));
         app.set_talalati_albumok(ModelRc::from(Rc::clone(&self.albumok.talalati)));
         self.szinkronizal(app);
     }
-
     pub(crate) fn szinkronizal(&self, app: &AppWindow) {
         let uj_nezet = app.get_fa_nezet() != self.modell.fa_nezet();
-        self.lista_frissit(self.modell.slint_elemek(&self.boritok), uj_nezet);
+        self.lista_frissit(app, self.modell.slint_elemek(&self.boritok), uj_nezet);
         app.set_mappafejlec(SharedString::from(self.modell.fejlec_szoveg()));
         app.set_mappa_db(i32::try_from(self.modell.mappa_db()).unwrap_or(i32::MAX));
         app.set_fa_nezet(self.modell.fa_nezet());
@@ -219,13 +211,11 @@ impl OldalsavKezelo {
         self.gyujtemenyeket_kozol(app);
         self.albumok.szinkronizal(app);
     }
-
     /// Csak a megváltozott sorokat írja át: a teljes csere eldobná a
     /// sorelemeket, és velük a folyamatban lévő dupla kattintást is.
-    fn lista_frissit(&self, elemek: Vec<MappaElem>, uj_nezet: bool) {
-        aktiv::lista_frissit(&self.lista, elemek, uj_nezet, ugyanaz_a_sor);
+    fn lista_frissit(&self, app: &AppWindow, elemek: Vec<MappaElem>, uj_nezet: bool) {
+        aktiv::lista_frissit(app, &self.lista, elemek, uj_nezet, ugyanaz_a_sor);
     }
-
     pub(super) fn alkalmaz_indulo_beallitas(&mut self, app: &AppWindow, indulo: InduloBeallitas) {
         self.utolso.indulo_beallitas(&indulo);
         self.modell.frissit_kornyezet(
@@ -251,7 +241,6 @@ impl OldalsavKezelo {
         }
         self.szinkronizal(app);
     }
-
     pub(crate) fn alkalmaz_nezet_adat(&mut self, app: &AppWindow, sorok: Vec<MappaRendezesiSor>) {
         let elso = !self.volt_nezet_adat;
         self.volt_nezet_adat = true;
@@ -263,16 +252,8 @@ impl OldalsavKezelo {
             aktiv::aktiv_sorhoz_gorget(app);
         }
     }
-
-    pub(super) fn indulo_mappak_ha_nincs_adat(&mut self, app: &AppWindow, mappak: &[Mappa]) {
-        if self.volt_nezet_adat || mappak.is_empty() {
-            return;
-        }
-        self.utolso.indulasi_lista = true;
-        self.alkalmaz_mappak(app, mappak);
-    }
-
     pub(crate) fn alkalmaz_mappak(&mut self, app: &AppWindow, mappak: &[Mappa]) {
+        self.kepek_beallit(mappak);
         let sorok = oldalsav::rendezesi_sorok_mappakbol(mappak);
         let sorok = gyujtemenyek::besorolasokkal(&self.nezet_sorok, sorok);
         self.nezet_sorok = if self.volt_nezet_adat {
@@ -283,7 +264,6 @@ impl OldalsavKezelo {
         self.frissit_adatok();
         self.szinkronizal(app);
     }
-
     pub(super) fn uj_kepek_erkeztek(&mut self, kepek: &[PathBuf]) {
         for kep in kepek {
             let Some(mappa) = kep.parent() else {
@@ -301,7 +281,6 @@ impl OldalsavKezelo {
         }
         self.modell.uj_kepek_erkeztek(kepek);
     }
-
     pub(super) fn olvasatlan_betoltese(&mut self, mappak: &HashSet<PathBuf>) {
         self.modell.olvasatlan_betoltese(mappak);
         if let Some(torlo) = &self.olvasatlan_torlo {
@@ -310,7 +289,6 @@ impl OldalsavKezelo {
             }
         }
     }
-
     /// A megnyitáskor memóriában azonnal töröl, az indexhez háttérmunkát indít.
     pub(super) fn olvasatlan_torlese(&mut self, ut: &str) {
         let Some(mappa) = self.modell.megnyitva(ut) else {
@@ -324,7 +302,6 @@ impl OldalsavKezelo {
             torlo.torol(mappa);
         }
     }
-
     /// Az indexfrissítés után újraindítja a megnyitott mappák háttértörlését.
     pub(super) fn index_frissites_kesz(&mut self, fuggoben_lezarhato: bool) {
         if let Some(torlo) = &mut self.olvasatlan_torlo {
@@ -334,7 +311,6 @@ impl OldalsavKezelo {
             self.fuggoben_uj_kep_mappak.clear();
         }
     }
-
     /// A kattintott mappa megjegyzése; keresés közben az olvasatlan jelölés marad (a PicasaPy
     /// `selectFolderKeepSearch`-t hív, az nem töröl).
     fn valasztas_feljegyzese(&mut self, app: &AppWindow, ut: &str) {
@@ -344,38 +320,33 @@ impl OldalsavKezelo {
             self.olvasatlan_torlese(ut);
         }
     }
-
     pub(super) fn olvasottra_allitva(&mut self, eredmeny: &Result<bool, String>) {
         if let Some(torlo) = &mut self.olvasatlan_torlo {
             torlo.kesz(eredmeny);
         }
     }
-
     #[cfg(test)]
     pub(crate) fn olvasatlan_torles_fuggoben(&self) -> usize {
         self.olvasatlan_torlo
             .as_ref()
             .map_or(0, OlvasatlanTorlo::fuggoben)
     }
-
     pub(crate) fn olvasatlan_torles_varakozas(&self) -> Option<OlvasatlanTorlesVarakozas> {
         self.olvasatlan_torlo
             .as_ref()
             .map(OlvasatlanTorlo::varakozas)
     }
-
     pub(crate) fn kilepo_varakozasok(
         &self,
     ) -> (Option<Rc<BeallitasIro>>, Option<OlvasatlanTorlesVarakozas>) {
         (self.iro.clone(), self.olvasatlan_torles_varakozas())
     }
-
     /// A közös láthatósági szabály a mentett bejegyzésekből (#662).
     pub(super) fn lathatosag(&self) -> pr_scan::Lathatosag {
         lathatosag(&self.befoglalo_gyokerek, &self.kizart_gyokerek)
     }
-
     pub(super) fn hozzaad_mappak(&mut self, app: &AppWindow, mappak: &[Mappa]) {
+        self.kepek_csereje(mappak);
         let ujak = oldalsav::rendezesi_sorok_mappakbol(mappak);
         for sor in gyujtemenyek::besorolasokkal(&self.nezet_sorok, ujak) {
             if let Some(regi) = self.nezet_sorok.iter_mut().find(|elem| elem.ut == sor.ut) {
@@ -387,7 +358,6 @@ impl OldalsavKezelo {
         self.frissit_adatok();
         self.szinkronizal(app);
     }
-
     pub(super) fn frissit_adatok(&mut self) {
         let szabaly = self.lathatosag();
         let sorok = self
@@ -400,13 +370,22 @@ impl OldalsavKezelo {
             &self.rejtett_kepek,
             self.rejtettek_latszanak,
         );
+        let szamol = |sorok| {
+            darabszamok(
+                sorok,
+                &self.tipus_darabok,
+                &self.kikapcsolt,
+                &self.rejtett_kepek,
+                self.rejtettek_latszanak,
+            )
+        };
+        let (lathato, rejtett) = (szamol(lathato), szamol(rejtett));
         if rejtett.is_empty() {
             self.modell.frissit_adatok(lathato);
         } else {
             self.modell.frissit_adatok_csoporttal(lathato, rejtett);
         }
     }
-
     /// Kívülről (a képernyőkép-módból) kért mappakijelölés.
     pub(super) fn kijelol(&mut self, app: &AppWindow, ut: &str) {
         if self.fokusz_tiltott(app) {
@@ -416,23 +395,19 @@ impl OldalsavKezelo {
         self.modell.kijelol_utat(ut);
         self.szinkronizal(app);
     }
-
     pub(super) fn borito_erkezett(&mut self, ut: String, img: Image) -> bool {
         self.boritok.insert(ut, img);
         self.modell.belyegkepek_latszanak()
     }
-
     pub(super) fn borito_eltavolit(&mut self, ut: &str) -> bool {
         self.boritok.remove(ut).is_some()
     }
-
     /// Kiüríti a memóriában tartott mappaborító-bélyegképeket (#874).
     pub(crate) fn boritok_uritese(&mut self) {
         self.boritok.clear();
         self.borito_kerve.clear();
         self.borito_sikertelenek.clear();
     }
-
     /// Feljegyzi a mappa borítókérését; hamis, ha ugyanezt a képet már kértük. Új kép vagy
     /// módosult fájl (méret, idő) ugyanabban a mappában újra kérésnek számít.
     fn borito_kerese_uj(&mut self, foto: &Foto) -> bool {
@@ -444,7 +419,6 @@ impl OldalsavKezelo {
         true
     }
 }
-
 impl Default for OldalsavKezelo {
     fn default() -> Self {
         Self::uj(
@@ -456,38 +430,31 @@ impl Default for OldalsavKezelo {
         )
     }
 }
-
 pub(super) fn gorgetes_mappara(app: &AppWindow, allapot: &Rc<RefCell<Allapot>>, ut: &str) {
     let index = allapot.borrow().mappa_index_ut(ut);
     if let Some(index) = index {
         super::racs_felulet::mappa_valasztasa(app, allapot, index);
     }
 }
-
 /// Az Időrend a mappalista adataiból él, és kilépéskor a kiválasztott mappára visz (#375).
 impl crate::idorend_felulet::Mappaforras for OldalsavKezelo {
     fn mappa_sorok(&self) -> &[MappaRendezesiSor] {
         self.modell.lapos_sorok()
     }
-
     fn albumlista(&self) -> &crate::albumlista::AlbumLista {
         &self.albumok.albumlista
     }
-
     fn albumban(&self) -> bool {
         self.albumok.aktiv_e()
     }
-
     fn rejtettek_latszanak(&self) -> bool {
         self.rejtettek_latszanak
     }
-
     fn mappa_megnyitva(&mut self, app: &AppWindow, ut: &str) {
         self.elerhetetlen_tajekoztatas(app, ut);
         self.olvasatlan_torlese(ut);
         self.szinkronizal(app);
     }
-
     fn mappat_mutat(&mut self, app: &AppWindow, allapot: &Rc<RefCell<Allapot>>, ut: &str) {
         self.utolso_mappat_ment(ut);
         self.modell.kijelol_utat(ut);
@@ -495,7 +462,6 @@ impl crate::idorend_felulet::Mappaforras for OldalsavKezelo {
         gorgetes_mappara(app, allapot, ut);
     }
 }
-
 /// Beköti a mappalista, faágak és gyűjtemény-fejléc visszahívásait, valamint az ablak
 /// bezárását, amely megvárja a nézetbeállítások mentését.
 pub(super) fn bekot_visszahivasok(
@@ -530,7 +496,6 @@ pub(super) fn bekot_visszahivasok(
             valasztott_mappara(&app, &a, &ok, &felulet_ki, ut);
         }
     });
-
     let gyenge = app.as_weak();
     let ok = Rc::clone(oldalsav_kezelo);
     app.on_mappa_leptetes(move |lepes| {
@@ -541,7 +506,6 @@ pub(super) fn bekot_visszahivasok(
             aktiv::aktiv_sorhoz_gorget(&app);
         }
     });
-
     let ok = Rc::clone(oldalsav_kezelo);
     app.on_oldalsav_szelesseg_mentese(move |szelesseg| {
         let iro = {
@@ -557,11 +521,9 @@ pub(super) fn bekot_visszahivasok(
             )]);
         }
     });
-
     crate::albumok_felulet::bekot_visszahivasok(app, oldalsav_kezelo, &felulet_ki_eredeti);
     gyujtemenyek::bekot(app, allapot, oldalsav_kezelo, &felulet_ki_eredeti);
     crate::mappa_muveletek_felulet::bekot(app, &felulet_ki_eredeti);
-
     let (gyenge, ok) = (app.as_weak(), Rc::clone(oldalsav_kezelo));
     app.on_fa_ag_kapcsol(move |sor_index| {
         let Some(app) = gyenge.upgrade() else { return };
@@ -572,7 +534,6 @@ pub(super) fn bekot_visszahivasok(
         ok.modell.ag_kapcsol(idx);
         ok.szinkronizal(&app);
     });
-
     let (gyenge, ok) = (app.as_weak(), Rc::clone(oldalsav_kezelo));
     app.on_mappafejlec_kapcsol(move || {
         let Some(app) = gyenge.upgrade() else { return };
@@ -580,10 +541,8 @@ pub(super) fn bekot_visszahivasok(
         ok.modell.fejlec_kapcsol();
         ok.szinkronizal(&app);
     });
-
     crate::foablak_geometria::bekot_bezaras(app, oldalsav_kezelo, szerkeszto_munkas);
 }
-
 /// A kiválasztott mappa utóélete: albumnézetből a mappára vált, különben a rácsban odaugrik.
 fn valasztott_mappara(
     app: &AppWindow,
@@ -611,7 +570,6 @@ fn valasztott_mappara(
     }
     gorgetes_mappara(app, allapot, &ut);
 }
-
 /// Végrehajtja egy Nézet ▸ Mappanézet menütétel választását és a beállítás mentését.
 /// Görgetni csak akkor görget, ha a tétel egy mappát fed fel; a többi váltás a
 /// görgetést megőrzi (`picasa-mappanezet.md` 4.4).
@@ -628,9 +586,11 @@ pub(super) fn nezet_menu_valasztas(
         };
         ok.volt_felhasznaloi_valtas = true;
         if let Some(ut) = &eredmeny.felfedendo_ut {
-            // a gyorsmappa-ugrás mappát nyit meg (PicasaPy `onRootFolderRevealed`)
+            // a gyorsmappa-ugrás mappát nyit meg (PicasaPy `onRootFolderRevealed`),
+            // ezért a nem elérhető cél itt is szól (#1091)
             ok.utolso_mappat_ment(ut);
             ok.olvasatlan_torlese(ut);
+            ok.elerhetetlen_tajekoztatas(app, ut);
         }
         if let Some(iro) = &ok.iro {
             iro.ment(eredmeny.tarolt_valtozasok);
@@ -644,14 +604,13 @@ pub(super) fn nezet_menu_valasztas(
     }
     kuldd_borito_munkakat(allapot, oldalsav_kezelo);
 }
-
 pub(super) fn borito_munkak_allapotbol(
     allapot: &RefCell<Allapot>,
     oldalsav_kezelo: &RefCell<OldalsavKezelo>,
 ) -> Vec<Munka> {
+    // a borító a PicasaPy szerint nem szűr fájltípus szerint, csak a videó marad ki (#1003)
     borito::borito_munkak(allapot, oldalsav_kezelo)
 }
-
 /// A megérkezett bélyegkép a rácsba kerül, és ha egy mappa első elérhető képe, az oldalsáv
 /// borítója lesz; sérült első jelöltnél a következőre esik (#2049, #4876). Visszaadja az érintett
 /// rácssort, és hogy változott-e látszó borító.
@@ -664,7 +623,6 @@ pub(super) fn belyegkep_erkezett(
 ) -> (Option<usize>, bool) {
     borito::borito_feldolgoz(allapot, oldalsav_kezelo, id, foto, kep)
 }
-
 pub(crate) fn kuldd_borito_munkakat(
     allapot: &RefCell<Allapot>,
     oldalsav_kezelo: &RefCell<OldalsavKezelo>,
@@ -684,7 +642,6 @@ pub(crate) fn kuldd_borito_munkakat(
         allapot.borrow().munkak().hatter_elore(ujak);
     }
 }
-
 /// A bezárás utolsó köre, az eseményhurok után.
 #[cfg(test)]
 pub(super) fn varj_kilepeskor(
@@ -694,10 +651,8 @@ pub(super) fn varj_kilepeskor(
 ) {
     kilepesi_kor(iro, varakozas, szerkeszto_munkas, None, false);
 }
-
 /// A futó importálás kilépési várakozása a PicasaPy mintájára (30 másodperc, #777).
 const IMPORT_KILEPESI_HATARIDO: std::time::Duration = std::time::Duration::from_secs(30);
-
 /// Egy bezárási kör: a futó importálás külön 30 mp-es kerettel fejezi be a másolt fájlt, a többi
 /// háttéríró a közös kilépési kereten osztozik.
 pub(crate) fn kilepesi_kor(
@@ -725,7 +680,6 @@ pub(crate) fn kilepesi_kor(
         let _ = varakozas.kilepo_munkat_varakozas_hatarig(torles_hatar, jon_meg_kor);
     }
 }
-
 /// A Kilépés menüpont bezárási esemény nélkül állítja le az eseményhurkot, ezért a hurok után várakozik.
 #[cfg(test)]
 pub(crate) fn esemenyhurokkal_kilepes(
@@ -738,16 +692,13 @@ pub(crate) fn esemenyhurokkal_kilepes(
     kilepesi_kor(iro, varakozas, szerkeszto_munkas, None, false);
     Ok(())
 }
-
 #[cfg(test)]
 pub(super) fn varj_beallitas_mentesre(iro: Option<&BeallitasIro>) {
     varj_kilepeskor(iro, None, None);
 }
-
 #[cfg(test)]
 mod oldalsav_szelesseg_tesztek {
     use super::{ertelmezett_oldalsav_szelesseg, OLDALSAV_ALAP, OLDALSAV_MAX};
-
     #[test]
     fn a_tarolt_szelesseg_a_picasapy_int_es_hatarait_koveti() {
         assert_eq!(ertelmezett_oldalsav_szelesseg(None), OLDALSAV_ALAP);

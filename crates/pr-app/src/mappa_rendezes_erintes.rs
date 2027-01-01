@@ -37,6 +37,12 @@ pub(super) fn erint(mappa: &Path, nevek: &[String], engedelyezett: bool) {
     }
 }
 
+/// Az érintés a PicasaPy környezeti kapcsolójával: minden képszakaszt író művelet ezt hívja (#992).
+pub(crate) fn kepeket_erint(mappa: &Path, nevek: &[String]) {
+    let kapcsolo = std::env::var("PICASAPY_TOUCH_PHOTO_MTIME").ok();
+    erint(mappa, nevek, bekapcsolva(kapcsolo.as_deref()));
+}
+
 fn idot_frissit(ut: &Path) -> io::Result<()> {
     let most = SystemTime::now();
     let elore = std::fs::metadata(ut)?
