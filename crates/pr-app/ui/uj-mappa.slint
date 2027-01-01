@@ -8,6 +8,8 @@ export global UjMappaAllapot {
     in-out property <bool> album-mod;
     // igaz: egy meglévő mappa tulajdonságai (#968), hamis: az új mappa vagy album
     in-out property <bool> meglevo-mappa;
+    // igaz: a Mappa felosztása itt ablaka (#1000), az Automatikus dátum gombbal
+    in-out property <bool> felosztas-mod;
     // az átnevezés megtagadásának szövege; nem üres értéknél hibaablak áll a párbeszéd fölött
     in-out property <string> hiba;
     in-out property <string> nev;
@@ -256,7 +258,7 @@ export component UjMappaParbeszed inherits FocusScope {
             background: #1c1b19;
         }
     }
-    if UjMappaAllapot.album-mod || UjMappaAllapot.meglevo-mappa: PicasaGomb {
+    if UjMappaAllapot.album-mod || UjMappaAllapot.meglevo-mappa || UjMappaAllapot.felosztas-mod: PicasaGomb {
         x: 337px;
         y: 69px;
         width: 139px;
@@ -269,9 +271,9 @@ export component UjMappaParbeszed inherits FocusScope {
     }
     if !root.datum-jo: Text {
         // album módban a gomb foglalja a mező melletti helyet: a mező és a Zene sora közé fér
-        x: UjMappaAllapot.meglevo-mappa ? 225px : UjMappaAllapot.album-mod ? 243px : 337px;
-        y: UjMappaAllapot.meglevo-mappa ? 95px : UjMappaAllapot.album-mod ? 93px : 74px;
-        height: UjMappaAllapot.meglevo-mappa ? 15px : UjMappaAllapot.album-mod ? 12px : 17px;
+        x: UjMappaAllapot.meglevo-mappa ? 225px : UjMappaAllapot.album-mod || UjMappaAllapot.felosztas-mod ? 243px : 337px;
+        y: UjMappaAllapot.meglevo-mappa ? 95px : UjMappaAllapot.album-mod || UjMappaAllapot.felosztas-mod ? 93px : 74px;
+        height: UjMappaAllapot.meglevo-mappa ? 15px : UjMappaAllapot.album-mod || UjMappaAllapot.felosztas-mod ? 12px : 17px;
         vertical-alignment: center;
         text: "A dátumot így adja meg: 2026. 01. 01.";
         font-size: 11px;

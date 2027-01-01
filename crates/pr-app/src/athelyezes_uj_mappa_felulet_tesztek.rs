@@ -2,8 +2,10 @@
 //! név, és a PicasaPy-képpel való összevetés. Kizárólag ideiglenes képtáron.
 
 use super::*;
-use crate::{MenuAllapot, UjMappaAllapot};
+use crate::{MentesAllapot, MenuAllapot, UjMappaAllapot};
 
+#[path = "athelyezes_felosztas_1000_tesztek.rs"]
+mod felosztas_1000;
 #[path = "athelyezes_uj_mappa_zene_tesztek.rs"]
 mod zene;
 
@@ -21,6 +23,36 @@ impl Kepernyo {
         // az ablak elemei (és a mező fókusza) az első rajzoláskor jönnek létre
         self.rajzol();
         self.utemek(1);
+    }
+
+    /// Valódi egérkattintás a nyitott menü sorára (#1000).
+    fn menupontra_kattint(&mut self, azonosito: &str) -> Eredmeny {
+        self.rajzol();
+        let panelek = self.proba.app.global::<MenuAllapot>().get_panelek();
+        let (panel, sor) = panelek
+            .iter()
+            .enumerate()
+            .find_map(|(panel, adat)| {
+                adat.tetelek
+                    .iter()
+                    .position(|tetel| tetel.azonosito == azonosito && !tetel.tiltott)
+                    .map(|sor| (panel, sor))
+            })
+            .ok_or_else(|| format!("nincs élő {azonosito} sor a nyitott menüben"))?;
+        let hely = self
+            .proba
+            .menupontok
+            .borrow()
+            .iter()
+            .rev()
+            .find(|(p, s, ..)| *p == panel as i32 && *s == sor as i32)
+            .map(|&(_, _, x, y, szel, mag)| (x + szel / 2.0, y + mag / 2.0))
+            .ok_or_else(|| format!("a(z) {azonosito} sor nem rajzolódott ki"))?;
+        self.kattint(hely, &[]);
+        self.utemek(2);
+        self.rajzol();
+        self.utemek(1);
+        Ok(())
     }
 
     fn billentyu(&mut self, szoveg: impl Into<SharedString>) {
@@ -42,9 +74,7 @@ impl Kepernyo {
     }
 
     fn gepel(&mut self, szoveg: &str) {
-        for betu in szoveg.chars() {
-            self.billentyu(betu);
-        }
+        szoveg.chars().for_each(|betu| self.billentyu(betu));
     }
 
     fn jobb_kattintas(&mut self, pont: (f32, f32)) {
@@ -670,4 +700,82 @@ fn indulaskor_a_legutobb_hasznalt_mappa_az_uj_album_celja() -> Eredmeny {
     .map_err(|_| "az újraindított próbapad szála pánikolt".to_owned())?;
     drop(tar);
     eredmeny
+}
+
+#[test]
+fn a_mappa_felosztasa_a_kijelolt_keptol_a_csoport_vegeig_testver_mappaba_tesz() -> Eredmeny {
+    let mut k = menus_kepernyo("uj-felosztas")?;
+    let forras = k.forras.clone();
+    let lib = forras.parent().ok_or("nincs szülő mappa")?.to_path_buf();
+    // a névütközés sorszámot kap, a kísérő THM a képpel költözik
+    fs::create_dir(lib.join("Felosztott")).map_err(|hiba| hiba.to_string())?;
+    ir(&forras.join("b.THM"), b"kisero")?;
+    // felvételi nap nélkül nem nyílik ablak, a kijelölés sem változik (#1000)
+    let (_, x, y) = k.mappasor(&forras)?;
+    k.kattint((x, y), &[]);
+    let pont = k.cella(&forras.join("b.jpg"))?;
+    k.jobb_kattintas(pont);
+    k.menupontra_kattint("contextMenuSplitFolder")?;
+    assert_eq!(k.lap(), AthelyezesLap::Nincs, "dátum nélkül ablak nyílt");
+    assert_eq!(k.proba.kezelo.kijeloles.kijelolt().len(), 1);
+    let adat = pr_index::AllapotAdat {
+        felveteli_ido: Some("2024-05-10T12:00:05".to_owned()),
+        ..pr_index::AllapotAdat::default()
+    };
+    k.proba
+        .kezelo
+        .allapot
+        .borrow_mut()
+        .felirat_adatok_beallit(std::collections::HashMap::from([(
+            forras.join("b.jpg").into_os_string(),
+            adat,
+        )]));
+    k.jobb_kattintas(pont);
+    k.menupontra_kattint("contextMenuSplitFolder")?;
+    assert_eq!(k.lap(), AthelyezesLap::UjMappa);
+    assert!(
+        k.mezok().get_felosztas_mod(),
+        "nincs Automatikus dátum gomb"
+    );
+    assert_eq!(k.mezok().get_nev(), "Névtelen");
+    assert_eq!(k.mezok().get_datum().as_str(), "2024. 05. 10.");
+    // a kijelölés a felosztás tartománya: b és c, az a marad
+    assert_eq!(k.proba.kezelo.kijeloles.kijelolt().len(), 2);
+    // Mégse után a tartomány kijelölése megmarad, semmi nem mozog (#1000)
+    k.valaszol(UJ_MEGSE_GOMB);
+    assert_eq!(k.lap(), AthelyezesLap::Nincs);
+    assert_eq!(k.proba.kezelo.kijeloles.kijelolt().len(), 2);
+    assert!(forras.join("b.jpg").is_file() && forras.join("c.jpg").is_file());
+    k.jobb_kattintas(pont);
+    k.menupontra_kattint("contextMenuSplitFolder")?;
+    assert_eq!(k.lap(), AthelyezesLap::UjMappa);
+    k.gepel("Felosztott");
+    assert!(forras.join("b.jpg").is_file(), "OK előtt mozgott");
+    k.valaszol(UJ_OK_GOMB);
+
+    let uj = lib.join("Felosztott_1");
+    k.var("a tartomány a testvérmappában", |_| {
+        uj.join("b.jpg").is_file()
+            && uj.join("c.jpg").is_file()
+            && uj.join("b.THM").is_file()
+            && !forras.join("b.jpg").exists()
+            && !forras.join("c.jpg").exists()
+    })?;
+    assert!(forras.join("a 1.jpg").is_file());
+    assert!(lib.join("Felosztott").is_dir(), "a foglalt mappa megmarad");
+    let ini = szoveg(&uj.join(".picasa.ini"))?;
+    assert!(ini.contains("[Picasa]") && ini.contains("date="), "{ini}");
+    assert!(ini.contains("[b.jpg]") && ini.contains("[c.jpg]"), "{ini}");
+    k.var("az ablak bezár", |k| k.lap() == AthelyezesLap::Nincs)?;
+    // a kész felosztás után az új mappa az aktív, ahogy a PicasaPy-ban (#1000)
+    k.var("az új mappa aktív", |k| {
+        k.proba
+            .kezelo
+            .oldalsav_kezelo
+            .borrow()
+            .modell
+            .aktiv_ut()
+            .is_some_and(|ut| Path::new(ut) == uj.as_path())
+    })?;
+    Ok(())
 }

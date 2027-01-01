@@ -21,6 +21,17 @@ use crate::{
 
 /// A PicasaPy `untitledFolderName`.
 const NEVTELEN: &str = "Névtelen";
+
+thread_local! {
+    /// A menüsor felosztás kérése: a következő új mappa kérés rögzítése fogyasztja el
+    /// (#1000), a tartomány onnan a kéréssel utazik.
+    static FELOSZTAS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// A kép helyi menüjének Mappa felosztása itt pontja jelzi a következő kérést.
+pub(crate) fn felosztas_kerve() {
+    FELOSZTAS.with(|jel| jel.set(true));
+}
 /// A PicasaPy `createEmptyAlbum` hibája a magyar fordítás szerint (`picasapy_hu.ts`).
 const ALBUM_MAPPA_HIBA: &str = "Albumot csak indexelt képmappába lehet menteni.";
 
@@ -83,13 +94,21 @@ impl super::super::Kezelo {
     /// képekkel nyílik; az új mappa az első kép mappájában jön létre, dátuma a fókuszképé. Az
     /// `album` kérés a Fájl > Új album (#602).
     pub(in super::super) fn uj_mappaba(&mut self, app: &AppWindow, album: bool) {
-        let (utak, felvetel, celmappa) = self.uj_mappaba_rogzites(app);
-        self.uj_mappaba_utak(app, album, utak, felvetel, celmappa);
+        let (utak, felvetel, celmappa, tartomany) = self.uj_mappaba_rogzites(app);
+        self.uj_mappaba_utak(app, album, utak, felvetel, celmappa, tartomany);
     }
     pub(in super::super) fn uj_mappaba_rogzites(
         &self,
         app: &AppWindow,
-    ) -> (Vec<PathBuf>, Option<String>, Option<PathBuf>) {
+    ) -> (
+        Vec<PathBuf>,
+        Option<String>,
+        Option<PathBuf>,
+        super::super::racs_felulet::FelosztasTartomany,
+    ) {
+        if FELOSZTAS.with(|jel| jel.replace(false)) {
+            return self.felosztas_rogzites(app);
+        }
         let (utak, fokusz, felvetel) = {
             let allapot = self.allapot.borrow();
             let ut = |id: &usize| allapot.fotok.get(*id).map(|foto| foto.ut.clone());
@@ -116,7 +135,7 @@ impl super::super::Kezelo {
             )
         };
         let celmappa = album_celmappa(megnyitott, utak.first().or(fokusz.as_ref()), elso_mappa);
-        (utak, felvetel, celmappa)
+        (utak, felvetel, celmappa, None)
     }
     pub(in super::super) fn uj_mappaba_utak(
         &mut self,
@@ -125,6 +144,7 @@ impl super::super::Kezelo {
         utak: Vec<PathBuf>,
         felvetel: Option<String>,
         celmappa: Option<PathBuf>,
+        tartomany: super::super::racs_felulet::FelosztasTartomany,
     ) {
         let eltolas = self
             .oldalsav_kezelo
@@ -135,6 +155,27 @@ impl super::super::Kezelo {
         let ma = mai_nap(eltolas);
         if album {
             self.athelyezes.uj_album_nyitas(app, celmappa, &ma);
+        } else if celmappa.as_deref() == Some(Path::new("")) {
+            // a kijelölés csak akkor változik, ha az ablak tényleg megnyílik (#1000)
+            // a kijelölés a rögzített utakból készül, nem a sorszámok szerint (#1000)
+            let mozgok = utak.clone();
+            if self
+                .athelyezes
+                .felosztas_nyitas(app, utak, felvetel.as_deref(), &ma)
+                && tartomany.is_some()
+            {
+                let idk: Vec<usize> = {
+                    let allapot = self.allapot.borrow();
+                    mozgok
+                        .iter()
+                        .filter_map(|ut| allapot.fotok.iter().position(|foto| &foto.ut == ut))
+                        .collect()
+                };
+                if !idk.is_empty() {
+                    self.kijeloles.kijelol_listat(idk);
+                    self.kijeloles_frissites(app);
+                }
+            }
         } else {
             self.athelyezes
                 .uj_mappa_nyitas(app, utak, felvetel.as_deref(), &ma);
@@ -209,6 +250,7 @@ impl super::super::Kezelo {
 }
 impl AthelyezesKezelo {
     pub(super) fn hiba(&mut self, app: &AppWindow, uzenet: String) {
+        self.felosztas_fut = false;
         let lap = crate::fajlmuveletek::hiba_parbeszed("move", uzenet);
         let felulet = app.global::<AthelyezesAllapot>();
         felulet.set_cim(lap.cim_magyar.into());
@@ -252,6 +294,68 @@ fn album_celmappa(
                 .map(Path::to_path_buf)
         })
         .or(elso_mappa)
+}
+
+impl super::super::Kezelo {
+    /// A felosztás rögzítése (#1000): a kijelölés nyitott mappabeli legelső képétől a
+    /// mappacsoport végéig, a PicasaPy `splitFolderHere` szerint. Albumban, nézőben, nyitott
+    /// mappa nélkül vagy a mappában kijelölt kép nélkül üres a rögzítés, ablak nem nyílik. A
+    /// célmappa üres útja jelzi a felosztás jelét a nyitásnak, a sorba állított kérésben is.
+    fn felosztas_rogzites(
+        &self,
+        app: &AppWindow,
+    ) -> (
+        Vec<PathBuf>,
+        Option<String>,
+        Option<PathBuf>,
+        super::super::racs_felulet::FelosztasTartomany,
+    ) {
+        let ures = (Vec::new(), None, Some(PathBuf::new()), None);
+        if app.get_nezo_nyitva() || !app.get_aktiv_album().is_empty() {
+            return ures;
+        }
+        let Some(mappa) = self
+            .oldalsav_kezelo
+            .borrow()
+            .modell
+            .aktiv_ut()
+            .map(PathBuf::from)
+        else {
+            return ures;
+        };
+        let allapot = self.allapot.borrow();
+        // a tartomány a látott rács sorain megy: a rejtett és a kiszűrt kép marad (#1000)
+        let Some(index) = (0..allapot.mappak.len())
+            .find(|index| allapot.mappa_ut(*index).as_deref() == Some(mappa.as_path()))
+        else {
+            return ures;
+        };
+        let latszo = uj_mappa::latszo_idk(&allapot, index);
+        let kijelolt = self.kijeloles.kijelolt();
+        let Some(elso) = latszo.iter().position(|id| kijelolt.contains(id)) else {
+            return ures;
+        };
+        let veg = latszo.len();
+        let utak: Vec<PathBuf> = latszo[elso..veg]
+            .iter()
+            .filter_map(|id| allapot.fotok.get(*id).map(|foto| foto.ut.clone()))
+            .collect();
+        if utak.is_empty() || utak.iter().any(|ut| ut.parent() != Some(mappa.as_path())) {
+            return ures;
+        }
+        let felvetel = utak.first().and_then(|ut| {
+            allapot
+                .felirat_adatok()
+                .get(ut.as_os_str())
+                .and_then(|adat| adat.felveteli_ido.clone())
+        });
+        (
+            utak,
+            felvetel,
+            Some(PathBuf::new()),
+            Some((mappa, elso, veg)),
+        )
+    }
 }
 
 impl AthelyezesKezelo {
@@ -312,6 +416,7 @@ impl AthelyezesKezelo {
     fn ablakot_nyit(&mut self, app: &AppWindow, album: bool, datum: &str, ma: &str) {
         let mezok = app.global::<UjMappaAllapot>();
         mezok.set_album_mod(album);
+        mezok.set_felosztas_mod(false);
         mezok.set_meglevo_mappa(false);
         mezok.set_hiba(Default::default());
         mezok.set_nev(NEVTELEN.into());
@@ -334,7 +439,10 @@ impl AthelyezesKezelo {
         let mezok = app.global::<UjMappaAllapot>();
         let nyitva = matches!(
             self.szakasz,
-            Szakasz::UjMappa(_) | Szakasz::UjAlbumAblak(_) | Szakasz::Tulajdonsag(_)
+            Szakasz::UjMappa(_)
+                | Szakasz::Felosztas(_)
+                | Szakasz::UjAlbumAblak(_)
+                | Szakasz::Tulajdonsag(_)
         );
         if !nyitva || !mezok.get_zene_be() || self.zene.fut.is_some() {
             return;
@@ -370,6 +478,7 @@ impl AthelyezesKezelo {
 
     /// OK vagy Enter: a mappa az első kép mappájában jön létre, a képek oda kerülnek.
     pub(super) fn uj_mappa_valasz(&mut self, app: &AppWindow, utak: Vec<PathBuf>, kod: i32) {
+        self.felosztas_fut = false;
         bezar(app);
         self.zene.fut = None;
         if kod == 0 {
@@ -398,6 +507,60 @@ impl AthelyezesKezelo {
                     athelyezes::bemenet_beolvas(utak, &cel)
                         .map_err(|hiba| format!("{}: {hiba}", cel.display()))
                 });
+            let _ = ki.send(eredmeny);
+        });
+        self.szakasz = Szakasz::UjMappaElokeszites(be);
+    }
+
+    /// A felosztás ablaka: ugyanaz a tulajdonságablak, Névtelen névvel és az első kép
+    /// felvételi napja szerint. Érvényes felvételi nap nélkül nem nyílik, mint a PicasaPy-ban.
+    pub(in super::super) fn felosztas_nyitas(
+        &mut self,
+        app: &AppWindow,
+        utak: Vec<PathBuf>,
+        felvetel: Option<&str>,
+        ma: &str,
+    ) -> bool {
+        if !matches!(self.szakasz, Szakasz::Nyugalom) || utak.is_empty() {
+            return false;
+        }
+        let Some(datum) = felvetel
+            .and_then(|ido| ido.get(..10))
+            .filter(|nap| uj_mappa::datum_iso(nap).is_some_and(|iso| iso == *nap))
+        else {
+            return false;
+        };
+        self.ablakot_nyit(app, false, datum, ma);
+        // az Automatikus dátum gomb a felosztás ablakában is látszik (#1000)
+        app.global::<UjMappaAllapot>().set_felosztas_mod(true);
+        self.szakasz = Szakasz::Felosztas(utak);
+        true
+    }
+
+    /// OK vagy Enter a felosztás ablakán: egyedi nevű testvérmappa a forrásmappa szülője
+    /// alatt, a képek és a kísérő THM fájlok oda kerülnek, háttérszálon.
+    pub(super) fn felosztas_valasz(&mut self, app: &AppWindow, utak: Vec<PathBuf>, kod: i32) {
+        bezar(app);
+        self.zene.fut = None;
+        if kod == 0 {
+            return;
+        }
+        self.felosztas_fut = true;
+        let mezok = app.global::<UjMappaAllapot>();
+        let nev = mezok.get_nev().to_string();
+        let Some(datum) = uj_mappa::datum_iso(&mezok.get_datum()) else {
+            return;
+        };
+        let tulajdonsagok = MappaTulajdonsagok {
+            datum,
+            zene_be: mezok.get_zene_be(),
+            zene: mezok.get_zene().into(),
+            hely: mezok.get_hely().into(),
+            leiras: mezok.get_leiras().into(),
+        };
+        let (ki, be) = mpsc::channel();
+        std::thread::spawn(move || {
+            let eredmeny = uj_mappa::felosztas_elokeszit(utak, &nev, &tulajdonsagok);
             let _ = ki.send(eredmeny);
         });
         self.szakasz = Szakasz::UjMappaElokeszites(be);

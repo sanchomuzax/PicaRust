@@ -94,6 +94,8 @@ impl Helyi {
             },
         ];
         proba.app.set_sorok(ModelRc::new(VecModel::from(sorok)));
+        // a rács mappája meg van nyitva, ahogy a PicasaPy képén (#1000)
+        proba.app.set_aktiv_mappa(0);
         let megnyitott = Rc::new(RefCell::new(Vec::new()));
         let jegyzet = Rc::clone(&megnyitott);
         proba
@@ -382,6 +384,7 @@ fn tarsitassal_elo() -> BTreeSet<String> {
         "contextMenuCopyFullPath".to_string(),
         "contextMenuOpen".to_string(),
         "contextMenuMove".to_string(),
+        "contextMenuSplitFolder".to_string(),
         "contextMenuOpenWithChoose".to_string(),
         "contextMenuLocate".to_string(),
         "contextMenuOpenFile".to_string(),
@@ -705,6 +708,8 @@ fn album_nezetben_a_kep_menuje_az_album_teteleit_mutatja_a_modell_szerint() -> R
 
 #[path = "helyimenu_mappa_szin_tesztek.rs"]
 mod mappa_szin;
+#[path = "helyimenu_felosztas_1000_tesztek.rs"]
+mod felosztas_1000;
 #[path = "helyimenu_szoveg_1086_tesztek.rs"]
 mod szoveg_1086;
 

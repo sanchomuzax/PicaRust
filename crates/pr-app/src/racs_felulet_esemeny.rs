@@ -18,6 +18,11 @@ pub(crate) enum Ujraolvasas {
     Kepernyofelvetel,
 }
 
+/// A felosztás látott tartománya a kéréssel utazik (#1000): a mappa és az `elso`..`veg`
+/// hely a látott sorokban, hogy a nyitás keresés nélkül jelöli ki a tartományt, és egy
+/// eldobott vagy sorban elmaradt kérés nem hagyja bent a következő kérésnek.
+pub(crate) type FelosztasTartomany = Option<(PathBuf, usize, usize)>;
+
 pub(crate) enum FeluletiEsemeny {
     /// A mappa törlésének, eltávolításának és bélyegképfrissítésének lépései (#942).
     Mappa(crate::mappa_muveletek::MappaEsemeny),
@@ -79,7 +84,7 @@ pub(crate) enum FeluletiEsemeny {
     TorlesKerelem(Vec<PathBuf>),
     AtnevezesKerelemUtak(Vec<PathBuf>),
     ExportalasKerelemUtak(Vec<PathBuf>),
-    UjMappabaUtak(bool, Vec<PathBuf>, Option<String>, Option<PathBuf>),
+    UjMappabaUtak(bool, Vec<PathBuf>, Option<String>, Option<PathBuf>, FelosztasTartomany),
     ImportalasKerelem,
     TalcaUjAlbumUtak(Vec<PathBuf>, Option<PathBuf>),
     /// A kép helyi menüjének sorba állított „Új album…” kérése: képek, dátum, célmappa (#1090).
