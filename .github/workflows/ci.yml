@@ -111,7 +111,7 @@ jobs:
           done
           exit "$hiba"
 
-      # bukott próbák után is kell: ez mutatja, mennyi memória és lemez maradt (#1304)
+      # bukott próbák után is kell: a lemez és a cserehely fogyása látszik, a memória csúcsa nem (#1304)
       - name: Memória és lemez a próbák után
         if: always()
         run: |

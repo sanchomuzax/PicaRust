@@ -72,14 +72,19 @@ jobs:
           done
           free -m
           df -h /
-          # szám nélkül a mérés nem ért véget, ez már hiba
-          cargo llvm-cov report --summary-only | tee lefedettseg.txt || exit 1
+          osszesites=0
+          cargo llvm-cov report --summary-only | tee lefedettseg.txt || osszesites=1
           {
             echo "### Lefedettség (küszöb a 2. mérföldkőtől)"
             if [ -n "$hibas" ]; then
-              echo "**Részleges mérés:** bukó próba van ebben a részben:$hibas"
+              echo "**Részleges mérés:** hibával állt le ez a rész:$hibas"
+            fi
+            if [ "$osszesites" -ne 0 ]; then
+              echo "**Az összesítés hibával állt le,** a lenti szám nem érvényes."
             fi
             echo '```'
             tail -n 5 lefedettseg.txt
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+          # szám nélkül a mérés nem ért véget, ez már hiba
+          exit "$osszesites"
