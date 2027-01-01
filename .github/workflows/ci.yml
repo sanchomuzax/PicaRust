@@ -142,13 +142,13 @@ jobs:
         run: |
           free -m
           df -h /
-          set -euo pipefail
           # ugyanaz a három rész, mint a próbáknál; az összesítés a végén készül
           # a gyorsítótárból visszajött régi mérés ne kerüljön az összesítésbe
           cargo llvm-cov clean --workspace
           for resz in "$PROBA_NEZO_ES_RACS" "$PROBA_TOBBI_FELULET" "$PROBA_TOBBI"; do
             read -ra szuro <<<"$resz"
-            cargo llvm-cov --no-report --workspace --locked -- "${szuro[@]}"
+            # csak mér: egy bukó rész sem állítja meg, a próbákat a fenti lépés őrzi
+            cargo llvm-cov --no-report --workspace --locked --no-fail-fast -- "${szuro[@]}" || true
           done
           cargo llvm-cov report --summary-only | tee lefedettseg.txt
           {
