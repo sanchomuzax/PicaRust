@@ -23,6 +23,8 @@ pub(crate) enum FeluletiEsemeny {
     Mappa(crate::mappa_muveletek::MappaEsemeny),
     MappaValasztva(usize),
     MappaUtValasztva(String),
+    /// Mappára kattintás élő keresés közben: a keresés marad, a rács a mappára szűkül (#1115).
+    MappaSzukites(String),
     AlbumValasztva(String),
     KepKattintas(usize, bool, bool),
     /// A rács kijelölését mozgató billentyű szövege és a Shift állása (#1023).
