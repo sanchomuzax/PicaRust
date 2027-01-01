@@ -422,9 +422,13 @@ impl AthelyezesKezelo {
                 E::AthelyezesKerelemUtak(utak, cel) => {
                     utak.iter_mut().chain(std::iter::once(cel)).collect()
                 }
-                E::UjMappabaUtak(_, utak, _, cel)
-                | E::TalcaUjAlbumUtak(utak, cel)
-                | E::KepmenuUjAlbumUtak(utak, _, cel) => utak.iter_mut().chain(cel).collect(),
+                E::UjMappabaUtak(_, utak, _, cel, tartomany) => {
+                    let mappa = tartomany.iter_mut().map(|(mappa, _, _)| mappa);
+                    utak.iter_mut().chain(cel).chain(mappa).collect()
+                }
+                E::TalcaUjAlbumUtak(utak, cel) | E::KepmenuUjAlbumUtak(utak, _, cel) => {
+                    utak.iter_mut().chain(cel).collect()
+                }
                 E::TorlesKerelem(utak)
                 | E::AtnevezesKerelemUtak(utak)
                 | E::ExportalasKerelemUtak(utak)
@@ -483,8 +487,8 @@ impl Kezelo {
                 Some(E::AthelyezesKerelemUtak(self.huzott_utak(*id), cel.clone()))
             }
             E::AthelyezesUjMappaba(album) => {
-                let (utak, felvetel, celmappa) = self.uj_mappaba_rogzites(app);
-                Some(E::UjMappabaUtak(*album, utak, felvetel, celmappa))
+                let (utak, felvetel, cel, tartomany) = self.uj_mappaba_rogzites(app);
+                Some(E::UjMappabaUtak(*album, utak, felvetel, cel, tartomany))
             }
             E::ImportalasKerelem => Some(E::ImportalasKerelem),
             E::FajlmuveletKerelem(0) => Some(E::FajlmuveletKerelem(0)),
@@ -492,7 +496,7 @@ impl Kezelo {
                 Some(E::AthelyezesKerelemUtak(utak.clone(), cel.clone()))
             }
             E::Talca(crate::keptalca::felulet::TalcaEsemeny::UjAlbum) => {
-                let (_, _, cel) = self.uj_mappaba_rogzites(app);
+                let cel = self.uj_mappaba_rogzites(app).2;
                 Some(E::TalcaUjAlbumUtak(rogzites(self), cel))
             }
             E::Talca(crate::keptalca::felulet::TalcaEsemeny::KepmenuUjAlbum) => {
