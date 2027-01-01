@@ -6,6 +6,11 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.172.0] - 2027-01-01
+
+- Az áthelyezés közben sorba állított szülőmappa-törlés az áthelyezés után lefut. (#1056)
+- A lapos mappalista minden mappasorának súgója megmutatja a mappa elérési útját, a nem elérhető mappáé a tájékoztató mondattal együtt. Az eltűnt figyelt gyökér piros hibasávot kap a gyökér nevével. (#1261)
+
 ## [0.171.0] - 2027-01-01
 
 - A bélyegképek élesebbek: a kicsinyítésük a Picasa saját magján készül, ahogy a PicasaPy-ban. A régi bélyegképek maguktól újra készülnek. (#1109)
