@@ -17,19 +17,22 @@ export global MappaSugoAllapot {
 
 export component MappaSugo {
     in property <length> ablak-szel;
+    // nyitott párbeszéd vagy menü mellett a sor nem ad súgót, hiába áll fölötte a mutató
+    in property <bool> tiltva;
     property <string> szoveg: MappaSugoAllapot.szoveg;
     property <bool> eltelt: false;
-    property <bool> kint: self.eltelt && self.szoveg != "" && EszkoztippAllapot.engedelyezve;
+    property <bool> kint: self.eltelt && self.szoveg != "" && !self.tiltva && EszkoztippAllapot.engedelyezve;
 
     changed szoveg => {
         self.eltelt = false;
         varakozas.restart();
     }
+    changed tiltva => { self.eltelt = false; }
     changed kint => { MappaSugoAllapot.lathato = self.kint; }
 
     varakozas := Timer {
         interval: 600ms;
-        running: root.szoveg != "" && !root.eltelt;
+        running: root.szoveg != "" && !root.tiltva && !root.eltelt;
         triggered => { root.eltelt = true; }
     }
 
