@@ -1,6 +1,7 @@
 //! Parancssori beállítások.
 
-use std::path::PathBuf;
+use std::ffi::OsString;
+use std::path::{Component, Path, PathBuf};
 
 // Forrás mindkét határhoz: PicasaPy TrayTopRow.qml:483.
 pub(crate) const MIN_BELYEGMERET: u16 = 72;
@@ -26,6 +27,8 @@ pub struct Beallitas {
     pub gyoker: PathBuf,
     /// A fájlkezelőtől kapott kép, amelyet indulás után közvetlenül meg kell nyitni.
     pub(crate) gyorsnezo_kep: Option<PathBuf>,
+    /// A fájlkezelőtől kapott képek, a parancssori sorrendben.
+    pub(crate) gyorsnezo_kepek: Vec<PathBuf>,
     /// Igaz, ha a gyökeret parancssorban adták meg. Csak a kapcsoló jelenlétét jelzi: hogy a mappa
     /// létezik-e, és így elnyomja-e az első indítási kérdést, az indulás dönti el (lemezművelet).
     pub(crate) gyoker_megadva: bool,
@@ -45,6 +48,12 @@ pub struct Beallitas {
 
 impl Beallitas {
     pub fn ertelmez<I: IntoIterator<Item = String>>(argumentumok: I) -> Result<Self, String> {
+        Self::ertelmez_os(argumentumok.into_iter().map(OsString::from))
+    }
+
+    pub(crate) fn ertelmez_os<I: IntoIterator<Item = OsString>>(
+        argumentumok: I,
+    ) -> Result<Self, String> {
         let mut gyoker = kornyezeti_mappa("USERPROFILE").join("Pictures");
         let mut gyoker_megadva = false;
         let mut inditasi_utak = Vec::new();
@@ -67,11 +76,16 @@ impl Beallitas {
         let mut kepernyokep_menu = None;
         let mut kepernyokep_mappakezelo = false;
         let mut sor = argumentumok.into_iter();
-        while let Some(kapcsolo) = sor.next() {
+        while let Some(argumentum) = sor.next() {
+            let Some(kapcsolo) = argumentum.to_str() else {
+                inditasi_utak.push(PathBuf::from(argumentum));
+                continue;
+            };
             if !kapcsolo.starts_with('-') {
-                inditasi_utak.push(PathBuf::from(kapcsolo));
+                inditasi_utak.push(PathBuf::from(argumentum));
                 continue;
             }
+            let kapcsolo = kapcsolo.to_owned();
             if kapcsolo == "--mappakezelo" {
                 kepernyokep_mappakezelo = true;
                 continue;
@@ -88,27 +102,49 @@ impl Beallitas {
                 "--gyorstar" => gyorstar = Some(PathBuf::from(ertek)),
                 "--onteszt" => onteszt_kep = Some(PathBuf::from(ertek)),
                 "--kepernyokep" => kepernyokep_ut = Some(PathBuf::from(ertek)),
-                "--meret" => meret = Some(meretet_ertelmez(&ertek)?),
-                "--aktiv-mappa" => aktiv_mappa = Some(indexet_ertelmez(&kapcsolo, &ertek)?),
-                "--allapot" => allapot = Some(ertek),
-                "--nezo" => nezo_id = Some(indexet_ertelmez(&kapcsolo, &ertek)?),
-                "--kereses" => kereses = Some(ertek),
-                "--kijelolt" => kijelolt = Some(indexet_ertelmez(&kapcsolo, &ertek)?),
-                "--cella-meret" => cella_meret = Some(belyegmeretet_ertelmez(&ertek)?),
+                "--meret" => {
+                    let ertek = szoveges_argumentum(&kapcsolo, &ertek)?;
+                    meret = Some(meretet_ertelmez(ertek)?);
+                }
+                "--aktiv-mappa" => {
+                    let ertek = szoveges_argumentum(&kapcsolo, &ertek)?;
+                    aktiv_mappa = Some(indexet_ertelmez(&kapcsolo, ertek)?);
+                }
+                "--allapot" => {
+                    allapot = Some(szoveges_argumentum(&kapcsolo, &ertek)?.to_owned());
+                }
+                "--nezo" => {
+                    let ertek = szoveges_argumentum(&kapcsolo, &ertek)?;
+                    nezo_id = Some(indexet_ertelmez(&kapcsolo, ertek)?);
+                }
+                "--kereses" => {
+                    kereses = Some(szoveges_argumentum(&kapcsolo, &ertek)?.to_owned());
+                }
+                "--kijelolt" => {
+                    let ertek = szoveges_argumentum(&kapcsolo, &ertek)?;
+                    kijelolt = Some(indexet_ertelmez(&kapcsolo, ertek)?);
+                }
+                "--cella-meret" => {
+                    let ertek = szoveges_argumentum(&kapcsolo, &ertek)?;
+                    cella_meret = Some(belyegmeretet_ertelmez(ertek)?);
+                }
                 "--felirat-mod" => {
+                    let ertek = szoveges_argumentum(&kapcsolo, &ertek)?.to_owned();
                     if !crate::belyegfelirat::MODOK.contains(&ertek.as_str()) {
                         return Err(format!("ismeretlen bélyegfelirat-mód: {ertek}"));
                     }
                     felirat_mod = ertek;
                     felirat_mod_kapcsolo = true;
                 }
-                "--menu" => kepernyokep_menu = Some(ertek),
+                "--menu" => {
+                    kepernyokep_menu = Some(szoveges_argumentum(&kapcsolo, &ertek)?.to_owned());
+                }
                 _ => return Err(format!("ismeretlen kapcsolo: {kapcsolo}")),
             }
         }
-        let (inditott_kep, inditott_mappa) =
-            inditasi_celok(&inditasi_utak, &std::env::current_dir().unwrap_or_default());
-        let gyorsnezo_kep = inditott_kep;
+        let alap = std::env::current_dir().unwrap_or_default();
+        let (gyorsnezo_kep, inditott_mappa) = inditasi_celok(&inditasi_utak, &alap);
+        let (inditott_kepek, _) = inditasi_celok_reszletes(&inditasi_utak, &alap);
         if gyorsnezo_kep.is_none() {
             if let Some(mappa) = inditott_mappa {
                 gyoker = mappa;
@@ -137,6 +173,7 @@ impl Beallitas {
         Ok(Self {
             gyoker,
             gyorsnezo_kep,
+            gyorsnezo_kepek: inditott_kepek,
             gyoker_megadva,
             modell,
             gyorstar,
@@ -154,42 +191,106 @@ pub(crate) fn inditasi_celok(
     utak: &[PathBuf],
     alap: &std::path::Path,
 ) -> (Option<PathBuf>, Option<PathBuf>) {
-    let mut elso_kep = None;
-    let mut elso_mappa = None;
+    let (kepek, mappak) = inditasi_celok_reszletes(utak, alap);
+    (kepek.into_iter().next(), mappak.into_iter().next())
+}
+
+fn inditasi_celok_reszletes(
+    utak: &[PathBuf],
+    alap: &std::path::Path,
+) -> (Vec<PathBuf>, Vec<PathBuf>) {
+    let mut kepek: Vec<PathBuf> = Vec::new();
+    let mut mappak: Vec<PathBuf> = Vec::new();
     for nyers in utak {
-        let szoveg = nyers.to_string_lossy();
-        let helyi = if let Some(maradek) = szoveg.strip_prefix("file:") {
-            crate::fajlmuveletek::url_helyi_utja(maradek)
-        } else {
-            szoveg.into_owned()
-        };
-        let helyi = if cfg!(windows)
-            && helyi.as_bytes().first() == Some(&b'/')
-            && helyi.as_bytes().get(2) == Some(&b':')
-        {
-            PathBuf::from(&helyi[1..])
-        } else {
-            PathBuf::from(helyi)
-        };
+        let helyi = nyers
+            .to_str()
+            .and_then(|szoveg| szoveg.strip_prefix("file:"))
+            .map(|maradek| PathBuf::from(crate::fajlmuveletek::url_helyi_utja(maradek)))
+            .unwrap_or_else(|| nyers.clone());
+        let helyi = windows_file_url_utja(&helyi);
         let ut = if helyi.is_absolute() {
             helyi
         } else {
             alap.join(helyi)
         };
-        // a Windows `\\?\` előtagja nélkül, ahogy a program többi útja; a hiányzó kimarad
-        let ut = crate::munkasok::figyelt_gyokerek::feloldott_utvonal(&ut);
+        // A parancssori abszolút alak maradjon meg, a PicasaPy sem követi a fájllinket.
+        let ut = inditasi_utvonal(&ut);
         if ut.is_dir() {
-            if elso_mappa.is_none() {
-                elso_mappa = Some(ut);
+            if !mappak
+                .iter()
+                .any(|bent| azonos_ut(bent, &ut, cfg!(windows)))
+            {
+                mappak.push(ut);
             }
         } else if ut.is_file()
-            && elso_kep.is_none()
             && pr_scan::fajltipusok::media_fajta(&ut) == Some(pr_scan::fajltipusok::Fajta::Foto)
+            && !kepek.iter().any(|bent| azonos_ut(bent, &ut, cfg!(windows)))
         {
-            elso_kep = Some(ut);
+            kepek.push(ut);
         }
     }
-    (elso_kep, elso_mappa)
+    (kepek, mappak)
+}
+
+/// Ugyanaz a fájl-e a két út. Windowson a kis- és nagybetű nem számít, mint a PicasaPy
+/// `os.path.normcase` kulcsánál.
+pub(crate) fn azonos_ut(egyik: &Path, masik: &Path, kisnagy_mindegy: bool) -> bool {
+    egyik == masik
+        || kisnagy_mindegy
+            && matches!(
+                (egyik.to_str(), masik.to_str()),
+                (Some(egyik), Some(masik)) if egyik.to_lowercase() == masik.to_lowercase()
+            )
+}
+
+fn szoveges_argumentum<'a>(kapcsolo: &str, ertek: &'a OsString) -> Result<&'a str, String> {
+    ertek
+        .to_str()
+        .ok_or_else(|| format!("a {kapcsolo} értékének UTF-8 szövegnek kell lennie"))
+}
+
+fn windows_file_url_utja(ut: &Path) -> PathBuf {
+    let Some(szoveg) = ut.to_str() else {
+        return ut.to_path_buf();
+    };
+    if cfg!(windows)
+        && szoveg.as_bytes().first() == Some(&b'/')
+        && szoveg.as_bytes().get(2) == Some(&b':')
+    {
+        PathBuf::from(&szoveg[1..])
+    } else {
+        ut.to_path_buf()
+    }
+}
+
+/// Az indítási cél `\\?\` előtag nélkül, a `.` és `..` részeket szövegesen feloldva: nem olvas
+/// lemezt és nem követ linket, ahogy a PicasaPy `os.path.abspath`-a.
+pub(crate) fn inditasi_utvonal(ut: &Path) -> PathBuf {
+    let mut feloldott = PathBuf::new();
+    for resz in elotag_nelkul(ut).components() {
+        match resz {
+            Component::CurDir => {}
+            // a gyökér fölé nincs hová lépni, a `pop` ott nem tesz semmit
+            Component::ParentDir => {
+                feloldott.pop();
+            }
+            egyeb => feloldott.push(egyeb),
+        }
+    }
+    feloldott
+}
+
+/// A Windows `\\?\` előtagja nélkül: a program többi útja enélkül áll.
+fn elotag_nelkul(ut: &Path) -> PathBuf {
+    if let Some(szoveg) = ut.to_str() {
+        if let Some(maradek) = szoveg.strip_prefix(r"\\?\UNC\") {
+            return PathBuf::from(format!(r"\\{maradek}"));
+        }
+        if let Some(maradek) = szoveg.strip_prefix(r"\\?\") {
+            return PathBuf::from(maradek);
+        }
+    }
+    ut.to_path_buf()
 }
 
 fn meretet_ertelmez(ertek: &str) -> Result<(u32, u32), String> {

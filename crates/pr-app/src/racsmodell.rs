@@ -28,6 +28,8 @@ use pr_thumbs::belyegkep::Pixelek;
 mod atnevezes_kovetes;
 #[path = "racs_borito.rs"]
 mod racs_borito;
+#[path = "racs_gyorsnezo.rs"]
+mod racs_gyorsnezo;
 #[path = "racs_kijeloles.rs"]
 mod racs_kijeloles;
 #[path = "racs_leiras.rs"]
@@ -70,6 +72,8 @@ pub struct Allapot {
     /// A legutóbb mentett bélyegméret; None, amíg az induló beállítás meg nem érkezik.
     pub(crate) mentett_cella_meret: Option<u16>,
     pub nezett: Option<usize>,
+    /// A fájlkezelőtől kapott gyorsnéző-lista, a PicasaPy bemeneti sorrendjében.
+    gyorsnezo_sorrend: Option<Vec<PathBuf>>,
     kepek: HashMap<usize, Image>,
     kep_sorrend: VecDeque<usize>,
     kert: HashSet<usize>,
@@ -111,6 +115,7 @@ impl Allapot {
             cella_meret: 144,
             mentett_cella_meret: None,
             nezett: None,
+            gyorsnezo_sorrend: None,
             kepek: HashMap::new(),
             kep_sorrend: VecDeque::new(),
             kert: HashSet::new(),
@@ -395,8 +400,14 @@ impl Allapot {
         self.fotok = uj_fotok;
         // az átnevezett kép ugyanaz a fotó (#718)
         let [nezett_ut, horgony] = self.atnevezeseket_kovet(&regi_fotok, [regi_nezett_ut, horgony]);
-        let uj_nezett = nezett_ut.and_then(|ut| uj_sorok.get(&ut).copied());
-        self.nezett = uj_nezett.or(regi_nezett);
+        let uj_nezett = nezett_ut.as_ref().and_then(|ut| uj_sorok.get(ut).copied());
+        // a gyorsnézőben az eltűnt kép helyére a megadott sorrend szomszédja lép
+        let utod = nezett_ut
+            .filter(|_| uj_nezett.is_none())
+            .and_then(|ut| self.gyorsnezo_utod(&ut, &uj_sorok));
+        // ha egy megadott kép sem maradt, nem kért kép nem léphet a helyére (#932)
+        let marad = regi_nezett.filter(|_| !self.gyorsnezo_kifogyott(&uj_sorok));
+        self.nezett = uj_nezett.or(utod).or(marad);
         self.valtozat += 1;
         self.mappak = uj_mappak;
         self.kepek = uj_kepek;
@@ -520,6 +531,16 @@ impl Allapot {
 
     /// A néző balra-jobbra lépése a látható listán, az aktuális mappa határain belül marad.
     pub(crate) fn nezo_szomszed(&self, irany: i32) -> Option<usize> {
+        if let Some(sorrend) = self.gyorsnezo_sorrend_idk() {
+            let id = self.nezo_horgony()?;
+            let hely = sorrend.iter().position(|&sorszam| sorszam == id)?;
+            let masik = match irany {
+                -1 => hely.checked_sub(1)?,
+                1 => hely.checked_add(1)?,
+                _ => return None,
+            };
+            return sorrend.get(masik).copied();
+        }
         let hely = self.nezo_helye()?;
         let id = self.foto_a_helyen(hely)?;
         let cel_hely = match irany {

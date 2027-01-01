@@ -4,9 +4,11 @@
 //! indexírás. A rendes indulás a könyvtárba lépéskor fut le, ahogy a PicasaPy
 //! `begin_quick_view` és `returnToLibraryFromQuickView` párja teszi.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 
+use pr_scan::Valtozasok;
 use slint::ComponentHandle;
 
 use super::Kezelo;
@@ -21,14 +23,15 @@ use super::racs_felulet::FeluletiEsemeny;
 pub(crate) struct Gyorsinditas {
     /// A parancssorban kapott, még meg nem nyitott kép.
     pub(crate) kep: Option<PathBuf>,
+    kepek: Vec<PathBuf>,
     halasztott: Option<Halasztott>,
     kijelolendo: Option<Kijelolendo>,
 }
 
 /// A gyorsnéző alatt függőben maradt rendes indulás.
 struct Halasztott {
-    mappa_be: Receiver<(Mappa, std::collections::HashSet<PathBuf>)>,
-    mappa: Option<Mappa>,
+    mappa_be: Receiver<(Vec<Mappa>, std::collections::HashSet<PathBuf>)>,
+    mappa: Option<Vec<Mappa>>,
     gyorstar: PathBuf,
     parancssori_gyoker: Option<PathBuf>,
     kornyezet: Box<dyn FnOnce() -> Kornyezet + Send>,
@@ -38,7 +41,7 @@ struct Halasztott {
 struct Kijelolendo {
     kep: PathBuf,
     /// A kép mappája, amíg a könyvtárhoz hozzá nem adtuk.
-    mappa: Option<Mappa>,
+    mappa: Option<Vec<Mappa>>,
 }
 
 fn mappat_olvas(ut: PathBuf) -> (Mappa, std::collections::HashSet<PathBuf>) {
@@ -52,6 +55,40 @@ fn mappat_olvas(ut: PathBuf) -> (Mappa, std::collections::HashSet<PathBuf>) {
     };
     let csillagos = crate::albumok_olvasas::csillagok_az_inikbol(std::slice::from_ref(&mappa));
     (mappa, csillagos)
+}
+
+fn mappakat_olvas(kepek: &[PathBuf]) -> (Vec<Mappa>, std::collections::HashSet<PathBuf>) {
+    let mut mappak = Vec::new();
+    for kep in kepek {
+        let Some(ut) = kep.parent() else { continue };
+        let index = if let Some(index) = mappak.iter().position(|mappa: &Mappa| mappa.ut == ut) {
+            index
+        } else {
+            mappak.push(mappat_olvas(ut.to_path_buf()).0);
+            mappak.len() - 1
+        };
+        let mappa = &mut mappak[index];
+        if kep_symlink(mappa, kep) {
+            if let Ok(adat) = std::fs::metadata(kep) {
+                mappa.fotok.push(pr_scan::Foto {
+                    ut: kep.clone(),
+                    meret: adat.len(),
+                    mtime_ns: pr_scan::modositasi_ido_ns(&adat),
+                });
+                pr_scan::kezi_sorrend(&mappa.ut, &mut mappa.fotok);
+            }
+        }
+    }
+    let csillagos = crate::albumok_olvasas::csillagok_az_inikbol(&mappak);
+    (mappak, csillagos)
+}
+
+fn kep_symlink(mappa: &Mappa, kep: &Path) -> bool {
+    kep.parent().is_some_and(|ut| mappa.ut == ut)
+        && !mappa.fotok.iter().any(|foto| foto.ut == *kep)
+        && pr_scan::fajltipusok::media_fajta(kep) == Some(pr_scan::fajltipusok::Fajta::Foto)
+        && std::fs::symlink_metadata(kep).is_ok_and(|adat| adat.file_type().is_symlink())
+        && std::fs::metadata(kep).is_ok_and(|adat| adat.is_file())
 }
 
 /// A gyorsnéző csak a fotók között lapoz (PicasaPy `PHOTO_EXTENSIONS`); a könyvtárba a
@@ -72,6 +109,31 @@ fn csak_fotok(mappa: &Mappa) -> Mappa {
     }
 }
 
+/// A `kep` a könyvtári mappa azon képe után áll, amely a gyorsnéző (már rendezett) listájában
+/// megelőzi; a felület szálán ehhez nem kell a lemezt olvasni.
+fn kepet_beilleszt(mappa: Mappa, gyors: &[pr_scan::Foto], kep: &Path) -> Mappa {
+    let Some(uj) = gyors.iter().find(|foto| foto.ut == kep) else {
+        return mappa;
+    };
+    let hely = {
+        let helyek: HashMap<&Path, usize> = mappa
+            .fotok
+            .iter()
+            .enumerate()
+            .map(|(hely, foto)| (foto.ut.as_path(), hely))
+            .collect();
+        gyors
+            .iter()
+            .take_while(|foto| foto.ut != kep)
+            .filter_map(|foto| helyek.get(foto.ut.as_path()))
+            .last()
+            .map_or(0, |&hely| hely + 1)
+    };
+    let mut fotok = mappa.fotok;
+    fotok.insert(hely, uj.clone());
+    Mappa { fotok, ..mappa }
+}
+
 impl Kezelo {
     /// A képfájllal indított program: a kép mappáját háttérszál olvassa be.
     pub(crate) fn gyorsnezo_indit(
@@ -81,11 +143,24 @@ impl Kezelo {
         parancssori_gyoker: Option<PathBuf>,
         kornyezet: impl FnOnce() -> Kornyezet + Send + 'static,
     ) {
+        self.gyorsnezo_indit_kepekkel(vec![kep], gyorstar, parancssori_gyoker, kornyezet);
+    }
+
+    /// Több fájlból indított gyorsnéző, a bemeneti képsorrend megtartásával.
+    pub(crate) fn gyorsnezo_indit_kepekkel(
+        &mut self,
+        kepek: Vec<PathBuf>,
+        gyorstar: PathBuf,
+        parancssori_gyoker: Option<PathBuf>,
+        kornyezet: impl FnOnce() -> Kornyezet + Send + 'static,
+    ) {
+        let kep = kepek.first().cloned();
         let (ki, mappa_be) = mpsc::channel();
-        let ut = kep.parent().map(Path::to_path_buf).unwrap_or_default();
-        std::thread::spawn(move || drop(ki.send(mappat_olvas(ut))));
+        let olvasando = kepek.clone();
+        std::thread::spawn(move || drop(ki.send(mappakat_olvas(&olvasando))));
         self.gyorsinditas = Gyorsinditas {
-            kep: Some(kep),
+            kep,
+            kepek,
             halasztott: Some(Halasztott {
                 mappa_be,
                 mappa: None,
@@ -109,6 +184,7 @@ impl Kezelo {
 
     /// Igaz, ha a gyorsnéző mappájának beolvasása lezárult.
     fn gyorsmappat_atvesz(&mut self) -> bool {
+        let kepek = self.gyorsinditas.kepek.clone();
         let Some(halasztott) = self.gyorsinditas.halasztott.as_mut() else {
             return false;
         };
@@ -116,16 +192,19 @@ impl Kezelo {
             return true;
         }
         match halasztott.mappa_be.try_recv() {
-            Ok((mappa, csillagos)) => {
+            Ok((mappak, csillagos)) => {
                 {
-                    let fotok = csak_fotok(&mappa);
-                    let db = fotok.fotok.len();
                     let mut allapot = self.allapot.borrow_mut();
-                    allapot.hozzaad(fotok, db);
+                    for mappa in &mappak {
+                        let fotok = csak_fotok(mappa);
+                        let db = fotok.fotok.len();
+                        allapot.hozzaad(fotok, db);
+                    }
                     allapot.csillagok_beallit(csillagos);
+                    allapot.gyorsnezo_sorrend_beallit(&kepek);
                 }
                 self.modell.ujraepit();
-                halasztott.mappa = Some(mappa);
+                halasztott.mappa = Some(mappak);
                 true
             }
             Err(TryRecvError::Empty) => false,
@@ -177,10 +256,42 @@ impl Kezelo {
             halasztott.parancssori_gyoker,
             halasztott.kornyezet,
         );
+        // csak a nézett kép mappája kerülhet a könyvtárba, a többi megadott képé nem
         self.gyorsinditas.kijelolendo = nezett.filter(|_| szerkesztes).map(|kep| Kijelolendo {
+            mappa: halasztott.mappa.map(|mappak| {
+                mappak
+                    .into_iter()
+                    .filter(|mappa| mappa.fotok.iter().any(|foto| foto.ut == kep))
+                    .collect()
+            }),
             kep,
-            mappa: halasztott.mappa,
         });
+    }
+
+    /// A gyorsnéző mappáit a könyvtárhoz adja. A már meglévő mappa nem kerül be még egyszer:
+    /// a bejárás a fájllinket kihagyja, ezért abba csak a kijelölendő kép kerül.
+    fn kepet_konyvtarba_tesz(&mut self, app: &AppWindow, mappak: Vec<Mappa>, kep: &Path) {
+        let konyvtar = self.teljes_konyvtar();
+        let (meglevok, ujak): (Vec<Mappa>, Vec<Mappa>) = mappak
+            .into_iter()
+            .partition(|mappa| konyvtar.iter().any(|bent| bent.ut == mappa.ut));
+        let gyors = meglevok
+            .iter()
+            .find(|mappa| mappa.fotok.iter().any(|foto| foto.ut == kep));
+        if let Some(gyors) = gyors {
+            let bovitett = konyvtar
+                .into_iter()
+                .map(|mappa| {
+                    if mappa.ut == gyors.ut {
+                        kepet_beilleszt(mappa, &gyors.fotok, kep)
+                    } else {
+                        mappa
+                    }
+                })
+                .collect();
+            self.konyvtarat_cserel(app, &Valtozasok::default(), bovitett, None);
+        }
+        self.mappakat_racsba_vesz(app, ujak, true);
     }
 
     /// A betöltött könyvtárban kijelöli a "Szerkesztés" képét. Ha a könyvtár nem tartalmazza,
@@ -193,8 +304,8 @@ impl Kezelo {
             return;
         };
         if self.allapot.borrow().foto_id_ut(&varo.kep).is_none() {
-            if let Some(mappa) = varo.mappa {
-                self.mappakat_racsba_vesz(app, vec![mappa], true);
+            if let Some(mappak) = varo.mappa {
+                self.kepet_konyvtarba_tesz(app, mappak, &varo.kep);
                 self.gyorsinditas.kijelolendo = Some(Kijelolendo {
                     kep: varo.kep,
                     mappa: None,
