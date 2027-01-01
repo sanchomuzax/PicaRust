@@ -63,14 +63,22 @@ jobs:
 
       - name: Mérés
         run: |
+          set -uo pipefail
+          hibas=""
           for resz in "$PROBA_NEZO_ES_RACS" "$PROBA_TOBBI_FELULET" "$PROBA_TOBBI"; do
             read -ra szuro <<<"$resz"
-            # egy bukó rész sem állítja meg: a próbákat a CI őrzi
-            cargo llvm-cov --no-report --workspace --locked --no-fail-fast -- "${szuro[@]}" || true
+            # egy bukó rész sem állítja meg: a próbákat a CI őrzi, itt az összefoglaló jelzi
+            cargo llvm-cov --no-report --workspace --locked --no-fail-fast -- "${szuro[@]}" || hibas+=" [$resz]"
           done
-          cargo llvm-cov report --summary-only | tee lefedettseg.txt
+          free -m
+          df -h /
+          # szám nélkül a mérés nem ért véget, ez már hiba
+          cargo llvm-cov report --summary-only | tee lefedettseg.txt || exit 1
           {
             echo "### Lefedettség (küszöb a 2. mérföldkőtől)"
+            if [ -n "$hibas" ]; then
+              echo "**Részleges mérés:** bukó próba van ebben a részben:$hibas"
+            fi
             echo '```'
             tail -n 5 lefedettseg.txt
             echo '```'

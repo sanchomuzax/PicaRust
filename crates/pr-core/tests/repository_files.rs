@@ -241,6 +241,18 @@ fn a_lefedettseg_a_ci_tol_kulon_ejjel_fut() -> Result<(), String> {
         "a mérés csak éjjel és kézi indításra fut"
     );
     assert!(meres.contains("cargo llvm-cov --no-report") && meres.contains(HAROM_RESZ));
+    assert!(
+        meres.contains("set -uo pipefail\n")
+            && meres
+                .contains("cargo llvm-cov report --summary-only | tee lefedettseg.txt || exit 1\n")
+            && meres.contains("**Részleges mérés:**"),
+        "a mérés hibája zölden maradna"
+    );
+    let allapot = "        if: always()\n        run: |\n          free -m\n          df -h /\n";
+    assert!(
+        ci.contains(allapot),
+        "a próbák után nem látszik, mennyi memória és lemez maradt"
+    );
     for nev in [
         "RUSTUP_TOOLCHAIN",
         "ORT_VERZIO",
