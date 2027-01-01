@@ -149,6 +149,7 @@ pub const MUKODO_TETELEK: &[&str] = &[
     "menuViewNormalThumbnails",
     "menuViewEditView",
     "menuViewProperties",
+    "menuViewEditControls",
     "menuViewSlideshow",
     "menuViewTimeline",
     "menuViewHidden",

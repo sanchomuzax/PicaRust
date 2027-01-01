@@ -34,6 +34,8 @@ pub(crate) const KULCS_OLDALSAV_SZELESSEG: &str = "view/folderPaneWidth";
 pub(crate) const KULCS_EGY_KATTINTAS_KILEPES: &str = "view/singleClickExit";
 /// A néző képaláírás-sávja látszik-e (#610, PicasaPy `view/captionVisible`).
 pub(crate) const KULCS_KEPALAIRAS_SAV: &str = "view/captionVisible";
+/// A néző bal fiókja nyitva van-e (#1001, PicasaPy `view/editorControlsVisible`).
+pub(crate) const KULCS_BAL_FIOK: &str = "view/editorControlsVisible";
 /// A rejtett képek és mappák láthatóságának tárolt értéke.
 pub(crate) const KULCS_REJTETT_KEPEK: &str = "view/showHidden";
 /// A bélyegképek mérete képpontban (PicasaPy `view/thumbScale`, alapérték 144).
@@ -68,6 +70,7 @@ pub struct TaroltMappalistaAdat {
     pub felirat_mod: Option<String>,
     pub(crate) single_click_exit: Option<String>,
     pub(crate) caption_visible: Option<String>,
+    pub(crate) bal_fiok_nyitva: Option<String>,
     pub fa_nezet: Option<String>,
     pub egyszerusitett: Option<String>,
     pub belyegkepek: Option<String>,
@@ -167,6 +170,7 @@ fn ertelmez(tartalom: &str) -> TaroltMappalistaAdat {
             KULCS_BELYEGFELIRAT => adat.felirat_mod = Some(ertek),
             KULCS_EGY_KATTINTAS_KILEPES => adat.single_click_exit = Some(ertek),
             KULCS_KEPALAIRAS_SAV => adat.caption_visible = Some(ertek),
+            KULCS_BAL_FIOK => adat.bal_fiok_nyitva = Some(ertek),
             KULCS_FA_NEZET => adat.fa_nezet = Some(ertek),
             KULCS_EGYSZERUSITETT => adat.egyszerusitett = Some(ertek),
             KULCS_BELYEGKEPEK => adat.belyegkepek = Some(ertek),

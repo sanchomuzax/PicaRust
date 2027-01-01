@@ -7,8 +7,6 @@
 
 use std::cell::Cell;
 
-/// Az oldalpanel logikai szélessége, a képterület ennyivel keskenyebb az ablaknál.
-const OLDALPANEL: f32 = 280.0;
 /// A felső sáv logikai magassága, a képterület ennyivel alacsonyabb az ablaknál.
 const FELSO_SAV: f32 = 46.0;
 
@@ -20,14 +18,20 @@ std::thread_local! {
 }
 
 /// A képterület fizikai mérete a logikai ablakméretből és a méretarányból:
-/// a panel és a felső sáv levonása után a `scale_factor` szoroz.
-pub(crate) fn fizikai(ablak_szel: f32, ablak_mag: f32, scale_factor: f32) -> (u32, u32) {
+/// a bal fiók valódi szélessége és a felső sáv levonása után a
+/// `scale_factor` szoroz. Zárt fiók mellett a fiók 1 képpontos perem (#1001).
+pub(crate) fn fizikai(
+    ablak_szel: f32,
+    ablak_mag: f32,
+    scale_factor: f32,
+    fiok_szel: f32,
+) -> (u32, u32) {
     let arany = if scale_factor.is_finite() && scale_factor > 0.0 {
         scale_factor
     } else {
         1.0
     };
-    let szel = ((ablak_szel - OLDALPANEL).max(1.0) * arany).ceil() as u32;
+    let szel = ((ablak_szel - fiok_szel.max(0.0)).max(1.0) * arany).ceil() as u32;
     let mag = ((ablak_mag - FELSO_SAV).max(1.0) * arany).ceil() as u32;
     (szel.max(1), mag.max(1))
 }
@@ -124,15 +128,17 @@ mod tesztek {
     fn kettes_scale_factor_mellett_a_fizikai_meret_a_logikai_ketszerese() {
         // 1920x1080 logikai ablak 2-es méretaránnyal: a képterület fizikailag
         // (1920-280)*2 x (1080-46)*2, nem a régi 1024x768.
-        assert_eq!(fizikai(1920.0, 1080.0, 2.0), (3280, 2068));
-        assert_eq!(fizikai(1920.0, 1080.0, 1.0), (1640, 1034));
-        assert_eq!(fizikai(1280.0, 800.0, 1.5), (1500, 1131));
+        assert_eq!(fizikai(1920.0, 1080.0, 2.0, 280.0), (3280, 2068));
+        assert_eq!(fizikai(1920.0, 1080.0, 1.0, 280.0), (1640, 1034));
+        assert_eq!(fizikai(1280.0, 800.0, 1.5, 280.0), (1500, 1131));
+        // zárt bal fiók mellett csak az 1 képpontos perem vonódik le (#1001)
+        assert_eq!(fizikai(1920.0, 1080.0, 1.0, 1.0), (1919, 1034));
     }
 
     #[test]
     fn hibas_scale_factor_es_kis_ablak_sem_ad_nullat() {
-        assert_eq!(fizikai(1920.0, 1080.0, 0.0), (1640, 1034));
-        assert_eq!(fizikai(200.0, 30.0, 2.0), (2, 2));
+        assert_eq!(fizikai(1920.0, 1080.0, 0.0, 280.0), (1640, 1034));
+        assert_eq!(fizikai(200.0, 30.0, 2.0, 280.0), (2, 2));
     }
 
     /// A cél a felület száláé: egy másik szál (másik próba) írása nem látszik (#951).
@@ -145,7 +151,7 @@ mod tesztek {
 
     #[test]
     fn a_jelentett_meret_a_dekodolas_celja() {
-        beallit(fizikai(1920.0, 1080.0, 2.0));
+        beallit(fizikai(1920.0, 1080.0, 2.0, 280.0));
         assert_eq!(utolso(), (3280, 2068));
         assert_eq!(dekodolasi_cel(utolso()), (3280, 3280, 2068));
         beallit((1024, 768));
@@ -162,7 +168,7 @@ mod tesztek {
             image::Rgb([(x % 251) as u8, (y % 241) as u8, ((x + y) % 239) as u8])
         });
         kep.save(&ut).map_err(|e| e.to_string())?;
-        let (legalabb, szel, mag) = dekodolasi_cel(fizikai(1920.0, 1080.0, 2.0));
+        let (legalabb, szel, mag) = dekodolasi_cel(fizikai(1920.0, 1080.0, 2.0, 280.0));
         let dekodolt = pr_thumbs::belyegkep::dekodol_tajolva(&ut, legalabb)?;
         let kesz = pr_thumbs::belyegkep::kicsinyit(dekodolt, szel, mag);
         assert!(

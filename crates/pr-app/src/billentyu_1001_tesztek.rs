@@ -16,11 +16,20 @@ mod nezo; // a Ctrl+F9 léptetése, a gépelés hatóköre és a Delete
 const UJ_KEP: &str = "zz-uj.png";
 
 fn ctrl_betu(p: &mut Proba, betu: &str) {
+    ctrl_billentyu(p, betu.into());
+}
+
+/// Valódi Ctrl+Enter leütés: a Keresés a lemezen gyorsbillentyűje (#1001).
+fn ctrl_enter(p: &mut Proba) {
+    ctrl_billentyu(p, Key::Return.into());
+}
+
+fn ctrl_billentyu(p: &mut Proba, billentyu: SharedString) {
     let ctrl = SharedString::from(Key::Control);
     p.app
         .window()
         .dispatch_event(WindowEvent::KeyPressed { text: ctrl.clone() });
-    p.billentyu(betu.into());
+    p.billentyu(billentyu);
     p.app
         .window()
         .dispatch_event(WindowEvent::KeyReleased { text: ctrl });
@@ -460,6 +469,12 @@ fn a_lenyomva_tartott_f5_egy_futo_es_egy_varakozo_olvasast_indit() -> Result<(),
 fn az_f5_nezoben_albumban_es_mappa_nelkul_tiltott() -> Result<(), String> {
     let mut p = Proba::uj("1001-f5-tiltott")?;
     p.var(&MIND)?;
+    // a Ctrl+Enter valódi leütése kérést ad, azt rögzítjük fájlkezelő helyett
+    let lemezen_kertek = std::rc::Rc::new(std::cell::RefCell::new(Vec::<String>::new()));
+    let ide = std::rc::Rc::clone(&lemezen_kertek);
+    p.app
+        .global::<MenuAllapot>()
+        .on_lemezen_kerve(move |cel| ide.borrow_mut().push(cel.to_string()));
     racsra_kattint(&mut p);
     let mappa = megnyitott_mappa(&p.app).ok_or("nincs megnyitott mappa")?;
     let elotte = teszt_mappa_ujraolvasas_db(&mappa);
@@ -469,22 +484,158 @@ fn az_f5_nezoben_albumban_es_mappa_nelkul_tiltott() -> Result<(), String> {
     p.billentyu(Key::F5.into());
     utem(&mut p);
     p.app.set_nezo_nyitva(false);
-    p.app.set_aktiv_album("]star".into());
-    rajz(&p.ablak);
-    p.billentyu(Key::F5.into());
-    utem(&mut p);
-    p.app.set_aktiv_album("".into());
+    // nincs megőrzött mappa sem: az F5 tiltott (#1001)
+    p.kezelo
+        .oldalsav_kezelo
+        .borrow_mut()
+        .modell
+        .aktivat_elenged();
     let mappak = p.app.get_mappak();
     p.app.set_mappak(slint::ModelRc::default());
+    p.app.set_aktiv_mappa(-1);
+    // kijelölés nélkül a kapu maga tilt, nem csak a cél hiányzik (#1001)
+    p.app.set_van_kijeloles(false);
+    p.app.set_van_foto_kijeloles(false);
+    rajz(&p.ablak);
+    let allapot = crate::menusor_felulet::proba_billentyu_allapot(
+        &crate::menusor_felulet::ProbaProgramAllapot::olvas(&p.app),
+    );
+    assert!(
+        crate::gyorsbill::felold("F5", allapot).is_none(),
+        "mappa nélkül az F5 kapuja nem tilt"
+    );
+    assert!(
+        crate::gyorsbill::felold("Ctrl+Enter", allapot).is_none(),
+        "mappa és kijelölés nélkül a Ctrl+Enter kapuja nem tilt"
+    );
+    assert!(
+        !crate::menusor_felulet::elerheto(&p.app, "menuFolderLocate"),
+        "cél nélkül a Keresés a lemezen tétel aktív maradt"
+    );
     p.billentyu(Key::F5.into());
     utem(&mut p);
+    // valódi Ctrl+Enter leütés sem kér keresést cél nélkül (#1001)
+    ctrl_enter(&mut p);
+    utem(&mut p);
+    assert!(
+        lemezen_kertek.borrow().is_empty(),
+        "cél nélkül a Ctrl+Enter keresést kért: {:?}",
+        lemezen_kertek.borrow()
+    );
     p.app.set_mappak(mappak);
+    // a megőrzött mappa visszaáll, az ága becsukott marad
+    p.kezelo
+        .oldalsav_kezelo
+        .borrow_mut()
+        .modell
+        .kijelol_utat(&mappa.to_string_lossy());
     let db = olvasasok_utan(&mut p, &mappa, elotte)? - elotte;
     assert_eq!(db, 0, "a tiltott helyzetek egyikében az F5 újraolvasott");
 
-    // ellenpróba: rendes könyvtári nézetben hat
+    // becsukott ág: a megőrzött mappa él (PicasaPy `currentFolder`): az F5
+    // újraolvas, a Ctrl+Enter kapuja sem tilt (a leütés fájlkezelőt nyit).
+    // A megőrzött mappa a második mappa, kijelölés nincs, így a képes
+    // kötés és az első mappára visszaesés sem takarja a kaput (#1001)
+    let masodik = (0..p.app.get_mappak().row_count())
+        .filter_map(|i| p.app.get_mappak().row_data(i))
+        .filter(|elem| elem.fajta == "folder" && !elem.ut.is_empty())
+        .map(|elem| std::path::PathBuf::from(elem.ut.as_str()))
+        .find(|ut| ut != &mappa)
+        .ok_or("nincs második mappa")?;
+    p.kezelo
+        .oldalsav_kezelo
+        .borrow_mut()
+        .modell
+        .kijelol_utat(&masodik.to_string_lossy());
+    let elotte_masodik = teszt_mappa_ujraolvasas_db(&masodik);
+    let aktiv = p.app.get_aktiv_mappa();
+    p.app.set_aktiv_mappa(-1);
+    rajz(&p.ablak);
+    assert!(
+        crate::gyorsbill::felold(
+            "Ctrl+Enter",
+            crate::menusor_felulet::proba_billentyu_allapot(
+                &crate::menusor_felulet::ProbaProgramAllapot::olvas(&p.app)
+            )
+        )
+        .is_some(),
+        "becsukott ágnál a Ctrl+Enter tiltott"
+    );
+    // a Ctrl+Enter megnyitandó útvonala is a megőrzött mappa (#1001)
+    let celok = crate::lemezen_megkeres_felulet::celpontok(
+        &p.app,
+        &p.kezelo.allapot,
+        crate::lemezen_megkeres_felulet::Cel::Mappa,
+    );
+    assert!(
+        matches!(&celok[..], [crate::lemezen_megkeres::Celpont::Mappa(ut)] if ut == &masodik),
+        "a Ctrl+Enter célja nem a megőrzött mappa: {celok:?}"
+    );
+    // valódi Ctrl+Enter leütés a megőrzött mappa keresését kéri (#1001)
+    ctrl_enter(&mut p);
+    utem(&mut p);
+    assert_eq!(
+        lemezen_kertek.borrow().clone(),
+        vec!["mappa".to_string()],
+        "a Ctrl+Enter nem a mappa keresését kérte"
+    );
     p.billentyu(Key::F5.into());
-    olvasasok_utan(&mut p, &mappa, elotte + 1)?;
+    utem(&mut p);
+    assert_eq!(
+        olvasasok_utan(&mut p, &masodik, elotte_masodik + 1)?,
+        elotte_masodik + 1,
+        "becsukott ágnál az F5 nem pontosan egyszer olvasott újra"
+    );
+    p.app.set_aktiv_mappa(aktiv);
+    rajz(&p.ablak);
+    Ok(())
+}
+
+#[test]
+fn az_f5_albumnezetben_a_legutobbi_mappat_olvassa_ujra() -> Result<(), String> {
+    let mut p = Proba::uj("1001-f5-album")?;
+    p.var(&MIND)?;
+    racsra_kattint(&mut p);
+    let mappa = megnyitott_mappa(&p.app).ok_or("nincs megnyitott mappa")?;
+    let elotte = teszt_mappa_ujraolvasas_db(&mappa);
+    // valódi albumsor-kattintással albumnézetbe lépünk (#1001)
+    rajz(&p.ablak);
+    let albumok = p.app.get_hasab_albumok();
+    let sor = (0..albumok.row_count())
+        .filter_map(|i| albumok.row_data(i).map(|elem| (i, elem)))
+        .find(|(_, elem)| elem.token == "]star")
+        .map(|(i, _)| i)
+        .ok_or("nincs Csillagozott képek albumsor")?;
+    let y = 64.0 + 22.0 + p.app.get_albumsorok_kezdete() + sor as f32 * 22.0 + 11.0;
+    p.kattint((80.0, y));
+    utem(&mut p);
+    assert_eq!(
+        p.app.get_aktiv_album().as_str(),
+        "]star",
+        "az albumsor kattintása nem nyitotta meg az album nézetét"
+    );
+    // albumnézetben az F5 a legutóbb megnyitott mappát olvassa újra (PicasaPy)
+    p.billentyu(Key::F5.into());
+    // pontosan egy frissítés: se több, se kevesebb
+    assert_eq!(
+        olvasasok_utan(&mut p, &mappa, elotte + 1)?,
+        elotte + 1,
+        "albumnézetben az F5 nem pontosan egyszer olvasott újra"
+    );
+    // csillagozott albumban a vágólap fájljai a megőrzött mappából valók:
+    // a Beillesztés ugyanúgy él, mint eddig, a célmappa nem tiltja,
+    // mert csak az F5-re és a Ctrl+Enterre hat (#1001)
+    p.app.set_aktiv_mappa(-1);
+    let vagolap = p.app.global::<crate::AthelyezesAllapot>();
+    vagolap.set_rendszer_vagolap_olvasva(false);
+    vagolap.set_fajl_vagolap_utak(slint::ModelRc::new(slint::VecModel::from(vec![
+        slint::SharedString::from(mappa.join("kutya.png").to_string_lossy().as_ref()),
+    ])));
+    rajz(&p.ablak);
+    assert!(
+        crate::menusor_felulet::elerheto(&p.app, "menuEditPaste"),
+        "csillagozott albumban a Beillesztés szürke lett"
+    );
     Ok(())
 }
 
@@ -539,73 +690,6 @@ fn a_ctrl_f_utani_mezo_es_szomszedai_a_picasapy_kepevel_egyeznek() -> Result<(),
     Ok(())
 }
 
-/// A mappalista sorai: név, van-e gyermeke, kibontva van-e, köztes-e.
-fn mappasorok(p: &Proba) -> Vec<(String, bool, bool, bool)> {
-    let mappak = p.app.get_mappak();
-    (0..mappak.row_count())
-        .filter_map(|i| mappak.row_data(i))
-        .map(|sor| {
-            (
-                sor.nev.to_string(),
-                sor.van_gyerek,
-                sor.kibontva,
-                sor.koztes,
-            )
-        })
-        .collect()
-}
-
-/// Jobb kattintás a megnevezett mappasorra, majd valódi kattintás a helyi menü sorára.
-fn helyi_menubol(p: &mut Proba, mappa: &str, felirat: &str) -> Result<(), String> {
-    let sorok = mappasorok(p);
-    let sorszam = sorok
-        .iter()
-        .position(|(nev, _, _, _)| nev == mappa)
-        .ok_or_else(|| format!("nincs ilyen mappasor: {mappa}, sorok: {sorok:?}"))?;
-    let rajzoltak = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
-    let gyujto = std::rc::Rc::clone(&rajzoltak);
-    p.app.global::<MenuAllapot>().set_jelentsen(true);
-    p.app
-        .global::<MenuAllapot>()
-        .on_megjelent(move |_, _, cim, _, x, y, _, magas| {
-            gyujto.borrow_mut().push((cim.to_string(), x, y, magas));
-        });
-    rajz(&p.ablak);
-    let pont = (
-        60.0,
-        p.app.get_mappafejlec_y() + 33.0 + 22.0 * sorszam as f32,
-    );
-    let position = LogicalPosition::new(pont.0, pont.1);
-    let button = PointerEventButton::Right;
-    for esemeny in [
-        WindowEvent::PointerMoved { position },
-        WindowEvent::PointerPressed { position, button },
-        WindowEvent::PointerReleased { position, button },
-    ] {
-        p.app.window().dispatch_event(esemeny);
-    }
-    // a kirajzolt menüsorok jelzése 1 ezredmásodperces időzítőn érkezik
-    slint::platform::update_timers_and_animations();
-    rajz(&p.ablak);
-    std::thread::sleep(Duration::from_millis(3));
-    slint::platform::update_timers_and_animations();
-    rajz(&p.ablak);
-    let sor = rajzoltak
-        .borrow()
-        .iter()
-        .find(|(cim, _, _, _)| cim == felirat)
-        .cloned()
-        .ok_or_else(|| {
-            format!(
-                "nincs ilyen menüsor: {felirat}, sorok: {:?}",
-                rajzoltak.borrow()
-            )
-        })?;
-    p.kattint((sor.1 + 40.0, sor.2 + sor.3 / 2.0));
-    rajz(&p.ablak);
-    Ok(())
-}
-
 #[test]
 fn a_fa_helyi_menuje_az_osszes_agat_kibontja_es_osszecsukja() -> Result<(), String> {
     let mut p = Proba::uj_tovabbi(
@@ -614,7 +698,7 @@ fn a_fa_helyi_menuje_az_osszes_agat_kibontja_es_osszecsukja() -> Result<(), Stri
     )?;
     p.app.invoke_nezet_menu_valasztva("menuViewTreeView".into());
     utem(&mut p);
-    let elotte = mappasorok(&p);
+    let elotte = nezo::mappasorok(&p);
     assert!(
         elotte
             .iter()
@@ -627,9 +711,9 @@ fn a_fa_helyi_menuje_az_osszes_agat_kibontja_es_osszecsukja() -> Result<(), Stri
         .map(|(nev, _, _, _)| nev.clone())
         .ok_or("nincs köztes sor")?;
 
-    helyi_menubol(&mut p, &koztes, "Az összes részletes nézete")?;
+    nezo::helyi_menubol(&mut p, &koztes, "Az összes részletes nézete")?;
     utem(&mut p);
-    let kibontva = mappasorok(&p);
+    let kibontva = nezo::mappasorok(&p);
     assert!(
         kibontva.len() > elotte.len(),
         "a kibontás nem hozott új sort: {kibontva:?}"
@@ -641,9 +725,9 @@ fn a_fa_helyi_menuje_az_osszes_agat_kibontja_es_osszecsukja() -> Result<(), Stri
         "maradt csukott ág: {kibontva:?}"
     );
 
-    helyi_menubol(&mut p, &koztes, "Az összes kicsinyítése")?;
+    nezo::helyi_menubol(&mut p, &koztes, "Az összes kicsinyítése")?;
     utem(&mut p);
-    let csukva = mappasorok(&p);
+    let csukva = nezo::mappasorok(&p);
     assert!(
         csukva.iter().all(|(_, _, nyitva, _)| !nyitva),
         "maradt kibontott ág: {csukva:?}"
@@ -655,7 +739,7 @@ fn a_fa_helyi_menuje_az_osszes_agat_kibontja_es_osszecsukja() -> Result<(), Stri
     // a gyökér újranyitása után a mélyebb ágak is csukva állnak, nem csak a gyökér csukódott
     p.app.invoke_fa_ag_kapcsol(0);
     utem(&mut p);
-    let ujra = mappasorok(&p);
+    let ujra = nezo::mappasorok(&p);
     assert!(
         ujra.len() > csukva.len(),
         "a gyökér nem nyílt újra: {ujra:?}"
@@ -675,7 +759,7 @@ fn a_fa_helyi_menuje_az_osszes_agat_kibontja_es_osszecsukja() -> Result<(), Stri
 fn a_mappalistan_gepelt_betu_a_keresobe_ugrik() -> Result<(), String> {
     let mut p = Proba::uj("1001-gepelt")?;
     p.var(&MIND)?;
-    let sorok = mappasorok(&p);
+    let sorok = nezo::mappasorok(&p);
     assert!(!sorok.is_empty(), "üres a mappalista");
     p.kattint((60.0, p.app.get_mappafejlec_y() + 33.0));
     rajz(&p.ablak);

@@ -135,8 +135,15 @@ impl NezoMeretFigyelo {
         // negyedfordulatnál a forráskép doboza cserélt oldalú, ezért a forgatás változása is
         // méretváltozás (#683)
         let forgatas = app.get_nezo_forgatas().rem_euclid(4) as u8;
+        // a fiók kapcsolása is méretváltozás: a figyelő a valódi
+        // a fiók szélességével számol, így a kép az új méretre dekódolódik (#1001)
         let kepterulet = crate::munkasok::forras_doboz(
-            kepterulet::fizikai(meret.width, meret.height, ablak.scale_factor()),
+            kepterulet::fizikai(
+                meret.width,
+                meret.height,
+                ablak.scale_factor(),
+                app.get_fiok_szel(),
+            ),
             forgatas,
         );
         // az elfogadott vagy visszavont vágás is méretváltozás: szűkebb vágáshoz nagyobb forrás

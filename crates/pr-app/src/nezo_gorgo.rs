@@ -55,6 +55,12 @@ pub(super) fn bekot(app: &AppWindow, allapot: &Rc<RefCell<Allapot>>) {
             }
             let (uj, lepesek) = gyujto.get().gorget(delta);
             gyujto.set(uj);
+            // a görgővel való lapozás is kézi lapozás: a Ctrl+F9 léptetést megállítja,
+            // az első képen is, mint a PicasaPy `previous()`; a küszöb alatti delta
+            // viszont csak gyűlik, nem állít meg semmit (#1001)
+            if lepesek != 0 {
+                crate::menusor_felulet::leptetes_leall();
+            }
             for _ in 0..lepesek.unsigned_abs() {
                 let elozo = allapot.borrow().nezett;
                 app.invoke_nezo_lapozas(lepesek.signum());

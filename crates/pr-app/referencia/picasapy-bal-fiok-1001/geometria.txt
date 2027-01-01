@@ -1,0 +1,4 @@
+gomb-nyitva 281.0,317.0,15.0x16.0
+panel-nyitva 0.0,75.0,280.0x500.0
+gomb-zarva 2.0,317.0,15.0x16.0
+panel-zarva -279.0,75.0,280.0x500.0

@@ -24,6 +24,7 @@ pub(super) fn pipalt(azonosito: &str, allapot: &ProgramAllapot) -> bool {
         // a Könyvtárnézet pipája a PicasaPyban is állandó
         "menuViewLibraryView" | "menuViewThumbnailsOnly" | "menuLanguageHungarian" => true,
         "menuViewHidden" => allapot.rejtettek_latszanak,
+        "menuViewEditControls" => allapot.nezo_nyitva && allapot.bal_fiok_nyitva,
         _ => false,
     }
 }

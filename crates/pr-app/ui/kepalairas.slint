@@ -12,6 +12,8 @@ export global KepalairasAllapot {
     // a mező tartalma: a mentett felirat vagy a még el nem mentett begépelt szöveg
     in-out property <string> szoveg;
     in-out property <bool> modositva;
+    // a mező fókuszban van-e: a próbák ezt nézik (#1001)
+    in-out property <bool> mezo-fokuszban;
     in-out property <bool> kerdes-nyitva;
     // növelése visszaadja a billentyűzetet a nézőnek (az `app.slint` figyeli)
     in-out property <int> fokusz-kerelem;
@@ -68,6 +70,9 @@ export component KepalairasSav inherits Rectangle {
             }
             // gépelés közben a forgatás és a tükrözés sem a néző parancsa (#987)
             if (MenuAllapot.kep-jel(esemeny.text, esemeny.modifiers.control, esemeny.modifiers.shift, esemeny.modifiers.alt, esemeny.modifiers.meta)) { return accept; }
+            // a felirat mezőjében gépelve a Ctrl+F9 sem indul (PicasaPy
+            // `textEntryHasFocus`, #1001)
+            if (esemeny.text == Key.F9 && esemeny.modifiers.control) { return accept; }
             if (esemeny.modifiers.control || esemeny.modifiers.alt || esemeny.modifiers.meta) {
                 return reject;
             }
@@ -98,6 +103,7 @@ export component KepalairasSav inherits Rectangle {
                 KepalairasAllapot.enter-kerelem += 1;
             }
             changed has-focus => {
+                KepalairasAllapot.mezo-fokuszban = self.has-focus;
                 if (!self.has-focus) { KepalairasAllapot.lezaras(); }
             }
         }

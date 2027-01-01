@@ -4,10 +4,9 @@ use std::rc::Rc;
 
 use crate::felulet::csoportos_szerkesztes_felulet::{self, jelek, sor_kapu, CsoportosParancs};
 use crate::felulet::importalas_felulet::kilepest_visszatart;
-use crate::felulet_generalt::{BeallitasokAllapot, DuplikatumAllapot, ImportalasAllapot};
-use crate::felulet_generalt::{KeresoAllapot, RejtettJelszoAllapot};
+use crate::felulet_generalt::{BeallitasokAllapot, DuplikatumAllapot, ImportalasAllapot, KeresoAllapot, RejtettJelszoAllapot};
 use crate::gyorsbill::{self, Hatokor, Kotes, ParancsAzonosito};
-use crate::lemezen_megkeres_felulet::{megnyitott_mappa, Cel};
+use crate::lemezen_megkeres_felulet::{Cel, megnyitott_mappa};
 use crate::mappalista_nezet::MenuTetel as MappanezetTetel;
 use crate::menusor;
 use crate::szovegmenu_felulet::{self, SzovegParancs};
@@ -23,16 +22,18 @@ pub use panelek::mnemonik_nelkul;
 #[path = "menusor_ablak.rs"]
 mod ablak;
 pub(crate) use ablak::leptetes_leall;
-
 #[path = "menusor_panelek.rs"]
 mod panelek;
-
 #[path = "menusor_felulet_pipa.rs"]
 mod pipa;
 
 #[path = "menusor_allapot.rs"]
 mod allapot;
 use allapot::{billentyu_allapot, torles_engedelyezett, ProgramAllapot};
+#[cfg(test)]
+pub(crate) use allapot::{
+    billentyu_allapot as proba_billentyu_allapot, ProgramAllapot as ProbaProgramAllapot,
+};
 use pipa::mappanezet_allapota;
 #[path = "menusor_felulet_album.rs"]
 mod album;
@@ -233,6 +234,7 @@ pub fn tetel_parancsa(azonosito: &str) -> Option<Parancs> {
         }
         "menuToolsImportFromPicasa" => Some(Parancs::PicasaAdatImport),
         "menuViewHidden" => Some(Parancs::RejtettKepek),
+        "menuViewEditControls" => Some(Parancs::Ablak(ablak::AblakParancs::BalFiok)), // #1001
         "collectionMenuPassword" => Some(Parancs::RejtettJelszoKezeles),
         "menuToolsSearchRed" => Some(Parancs::SzinKereses("red")),
         "menuToolsSearchOrange" => Some(Parancs::SzinKereses("orange")),
@@ -319,6 +321,7 @@ pub fn billentyu_parancsa(kotes: &Kotes) -> Option<Parancs> {
 
 fn engedelyezett(parancs: &Parancs, allapot: &ProgramAllapot) -> bool {
     match parancs {
+        Parancs::Ablak(ablak::AblakParancs::BalFiok) => allapot.nezo_nyitva,
         // a rendezési tételeken a PicasaPy QML-jében sincs engedélyezési feltétel
         Parancs::Kilepes
         | Parancs::Gyujtemeny(_)

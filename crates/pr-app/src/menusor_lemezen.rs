@@ -30,7 +30,7 @@ pub(super) fn engedelyezett(cel: Cel, allapot: &ProgramAllapot) -> bool {
         Cel::HelyiKepek | Cel::HelyiMappa | Cel::HelyiMegnyitas => !allapot.nezo_nyitva,
         Cel::Eredeti => true,
         Cel::Picasaban => allapot.album_nezet && !allapot.nezo_nyitva,
-        // a PicasaPy `folderLocateEnabled` szabálya
-        Cel::Mappa => !allapot.album_nezet && allapot.mappak > 0,
+        // a PicasaPy `folderLocateEnabled` szabálya: cél nélkül szürke (#1001)
+        Cel::Mappa => !allapot.album_nezet && allapot.megnyitott_mappa_van,
     }
 }
