@@ -20,7 +20,7 @@ use std::time::Duration;
 pub(crate) mod jelek;
 #[path = "csoportos_sor_kapu.rs"]
 pub(crate) mod sor_kapu;
-use jelek::Csillagozas;
+use jelek::{alkalmaz, Csillagozas};
 const VIDEO_SZOVEG: &str = "Néhány képet nem sikerült módosítani a fájltípusa miatt. \
     Megjegyzendő, hogy mozgóképekre nem lehet effektusokat alkalmazni.";
 const FORGATAS_SZOVEG: &str = "Egy vagy több képet nem lehetett elforgatni a fájltípus miatt.";
@@ -61,6 +61,7 @@ const TETELEK: &[(&str, CsoportosParancs)] = &[
     ("menuBatchWarmify", Effekt("warm")),
     ("menuBatchFilmGrain", Effekt("grain2")),
     ("menuBatchBlackWhite", Effekt("bw")),
+    ("menuBatchAutoRedeye", Effekt("redeye")),
     ("menuPictureShowText", Szoveg(true)),
     ("menuPictureHideText", Szoveg(false)),
     ("menuEditUndoBatchEdit", Visszavonas),
@@ -249,21 +250,6 @@ fn koteg(
         forgatasok: HashMap::new(),
         csillagok: HashMap::new(),
     }
-}
-fn alkalmaz(utak: &[PathBuf], effekt: &str, jel: &AtomicBool, haladas: &Haladas<'_>) -> Kesz {
-    koteg(
-        utak,
-        true,
-        Some(VIDEO_SZOVEG),
-        true,
-        (jel, haladas),
-        &|regi, uj, ut| {
-            let regi_lanc = regi.section(&nev(ut)).and_then(|s| s.get("filters"));
-            let lanc = lanc_bovitese(regi_lanc.unwrap_or_default(), effekt)?;
-            let uj = uj.ertek_beallitva(&nev(ut), "filters", &lanc)?;
-            Ok((uj, true, Some(korabbi(regi, ut, &KULCSOK))))
-        },
-    )
 }
 // A forgatás megőrző szabálya: nulla lépésnél a meglévő sor marad.
 fn forgatas_mutacio(
@@ -683,16 +669,21 @@ pub(crate) fn bekot(
                 Visszavonas => {}
                 Effekt(effekt) | BillentyuEffekt(effekt) if app.get_nezo_nyitva() => {
                     if !app.global::<crate::AthelyezesAllapot>().get_mappa_mozog() {
-                        // a billentyű fület nem vált, a menüpont igen
-                        return if matches!(parancs, BillentyuEffekt(_)) {
-                            jelek::nezoben_billentyuvel(&app, effekt)
-                        } else {
-                            jelek::nezoben(&app, effekt)
-                        };
+                        // a billentyű fület nem vált, a menüpont igen; a vörösszem kapcsolását a
+                        // köteg útja kapcsolja, ezért az alábbi sorba állítás folytatódik
+                        if matches!(parancs, BillentyuEffekt(_)) {
+                            jelek::nezoben_billentyuvel(&app, effekt);
+                            return;
+                        }
+                        if jelek::nezoben(&app, effekt) {
+                            return;
+                        }
+                        utak = jelek::celkepek(&app, &allapot_keres, &azonosito);
+                    } else {
+                        let cel = jelek::celkepek(&app, &allapot_keres, &azonosito);
+                        jelek::nezo_effekt_sorba(&app, effekt, cel, &felulet_ki_keres);
+                        return;
                     }
-                    let cel = jelek::celkepek(&app, &allapot_keres, &azonosito);
-                    jelek::nezo_effekt_sorba(&app, effekt, cel, &felulet_ki_keres);
-                    return;
                 }
                 _ => utak = jelek::celkepek(&app, &allapot_keres, &azonosito),
             }

@@ -420,5 +420,37 @@ fn a_sorbol_vett_nezoeffekt_eltunt_kepre_elmarad() -> Eredmeny {
     Ok(())
 }
 
+/// Áthelyezés alatt sorba állított nézőbeli vörösszem aktív eszköz mellett is
+/// lefut az áthelyezés után, a köteg útján.
+#[test]
+fn a_sorban_allo_nezo_vorosszem_aktiv_eszkoz_alatt_is_lefut() -> Eredmeny {
+    let mut k = Kornyezet::uj()?;
+    let (forras, masik) = (k.mappa("Nyári képek"), k.mappa("Cél mappa"));
+    let _orzo = bekot_kezelo(&k.p.app, &k.p.kezelo, &k.gyorstar);
+    kijelolt(&mut k, &forras.join("a.jpg"))?;
+    let valasz = blokkolo_athelyezes(&mut k, &forras, Some(masik.clone()), None)?;
+    mozgatas_szakasz(&k);
+    let z = masik.join("z.jpg");
+    nezo_megnyit(&mut k, &z)?;
+    k.var("a szerkesztő a nézett képen áll", |k| {
+        k.p.kezelo.szerkeszto.borrow().foto_ut() == Some(z.as_path())
+    })?;
+    k.p.app.invoke_szerkeszto_esemeny("crop-enter".into(), 0.0);
+    utem(&mut k);
+    assert_eq!(
+        k.p.app.get_szerkeszto_allapot().aktiv_eszkoz.as_str(),
+        "crop"
+    );
+    k.p.menupont_kattintas("menuPicture", "menuBatchAutoRedeye")?;
+    utem(&mut k);
+    assert_eq!(sor_hossz(&k), 1, "a vörösszem sorba állt");
+    valasz.send(())?;
+    let uj_a = masik.join("Nyári képek").join("a.jpg");
+    k.var("az áthelyezés lezárul", |k| lezarult(k, &uj_a))?;
+    k.var("a sorba állított vörösszem lefut", |k| {
+        sor_ures(k) && ini_olvas(&masik).contains("redeye=1;")
+    })
+}
+
 #[path = "athelyezes_felulet_mappa_mentes_1135_tesztek.rs"]
 mod mentes_1135;
