@@ -664,6 +664,10 @@ fn nezo_celkep_nelkul_szurke_es_a_nezo_kepere_hat() -> Eredmeny {
     var(&mut proba, "nézőbeli vörösszem visszavonása", |_| {
         !van_visszavonas() && !ini(&mappa).contains("redeye")
     })?;
+    // a köteg visszavonása után a néző újraolvassa a képet, addig a szerkesztő nem fogad kérést
+    var(&mut proba, "a néző újra szerkeszthető", |proba| {
+        proba.app.get_szerkeszto_allapot().szerkesztheto
+    })?;
     // az élesítés a csempéje beállítópaneljét nyitja, addig a többi effekt szürke
     proba.menupont_kattintas("menuPicture", "menuBatchSharpen")?;
     assert!(proba
