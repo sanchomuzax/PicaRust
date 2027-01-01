@@ -6,6 +6,13 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.173.0] - 2027-01-01
+
+- A kép helyi menüjében a Mappa felosztása itt a kijelölt képtől a mappa végéig a képeket új testvérmappába teszi, a tulajdonságok ablakával, ahogy a PicasaPy; a helyi Mentés a jobb gombbal választott kép szerkesztése szerint él (#1000).
+- A nem elérhető mappa üzenete az induláskor visszaállított mappánál és a Nézet menü gyorsmappáinál is megjelenik; a mappasor súgója görgetés közben eltűnik (#1091).
+- A mappatörlés windowsos próbái kivárják, amíg a háttérben futó bejárás elengedi a mappát (#942).
+- A Kép menü Csoportos szerkesztés almenüjének Automatikus vörösszem-eltávolítás pontja a PicasaPy szerint kapcsolja a kijelölt képek vörösszem-jelölését: bekapcsolva csak a jelölést írja be, a képet még nem változtatja meg, kikapcsolva a kézi javítást is leveszi, amit a Visszavonás visszahoz; a videókat kihagyja és szól róla (#944).
+
 ## [0.172.0] - 2027-01-01
 
 - Az áthelyezés közben sorba állított szülőmappa-törlés az áthelyezés után lefut. (#1056)
