@@ -12,6 +12,11 @@ use slint::{ComponentHandle, Timer, TimerMode};
 use crate::racsmodell::{Allapot, RacsModell};
 use crate::{AppWindow, GyorsNezoAllapot, HibasavAllapot};
 
+/// A PicasaPy (és az eredeti Picasa) kulcsa a gyorsnéző teljes képernyős indulásához.
+const KULCS_TELJES_KEPERNYOS_INDULAS: &str = "ViewerFullscreenStartup";
+/// Ennyit vár a felület a háttérolvasásra, hogy az ablak a megjelenés előtt beálljon.
+const BEALLITAS_HATARIDO: Duration = Duration::from_millis(500);
+
 #[path = "gyorsnezo_932_teljes_kep.rs"]
 mod teljes_kep;
 #[cfg(test)]
@@ -45,6 +50,27 @@ impl Drop for Orzo {
     }
 }
 
+/// Igaz, ha a gyorsnéző teljes képernyőn indul. A beállításfájlt háttérszál olvassa.
+pub(crate) fn teljes_kepernyos_indulas(gyorstar: &Path) -> bool {
+    let (ki, be) = mpsc::channel();
+    let gyorstar = gyorstar.to_path_buf();
+    std::thread::spawn(move || {
+        let ertek = crate::beallitas_tar::ertek(&gyorstar, KULCS_TELJES_KEPERNYOS_INDULAS);
+        let _ = ki.send(teljes_kepernyos_ertek(ertek.as_deref()));
+    });
+    be.recv_timeout(BEALLITAS_HATARIDO).unwrap_or(true)
+}
+
+/// Csak a kikapcsolt érték indít ablakban, a hiányzó kulcs is teljes képernyő (PicasaPy
+/// `coerce_viewer_fullscreen_startup`).
+fn teljes_kepernyos_ertek(ertek: Option<&str>) -> bool {
+    !ertek.is_some_and(|ertek| {
+        ["0", "false", "no", "off", ""]
+            .iter()
+            .any(|kikapcsolt| ertek.trim().eq_ignore_ascii_case(kikapcsolt))
+    })
+}
+
 /// A képcserénél frissíti a gyorsnéző gombjait is, a PicasaPy mappahatáros lapozása szerint.
 pub(crate) fn kep_megnyitva(app: &AppWindow, allapot: &RefCell<Allapot>) {
     let allapot = allapot.borrow();
@@ -55,13 +81,22 @@ pub(crate) fn kep_megnyitva(app: &AppWindow, allapot: &RefCell<Allapot>) {
         return;
     };
     let gyorskep = app.global::<GyorsNezoAllapot>();
-    gyorskep.set_elozo_van(allapot.nezo_szomszed(-1).is_some());
-    gyorskep.set_kovetkezo_van(allapot.nezo_szomszed(1).is_some());
+    lapozogombok_beallit(&gyorskep, &allapot);
     gyorskep.set_csillagos(allapot.csillag_e(&foto.ut));
     gyorskep.set_forgatas_helyi(false);
     gyorskep.set_nagyitas(0.0);
     gyorskep.set_fajl_szel(0);
     gyorskep.set_fajl_mag(0);
+}
+
+fn lapozogombok_beallit(gyorskep: &GyorsNezoAllapot, allapot: &Allapot) {
+    gyorskep.set_elozo_van(allapot.nezo_szomszed(-1).is_some());
+    gyorskep.set_kovetkezo_van(allapot.nezo_szomszed(1).is_some());
+}
+
+/// A képlista változása (törlés, beolvasás) után a nagy kép maradhat, a szomszédai mégis mások.
+pub(crate) fn lapozogombok_frissit(app: &AppWindow, allapot: &RefCell<Allapot>) {
+    lapozogombok_beallit(&app.global::<GyorsNezoAllapot>(), &allapot.borrow());
 }
 
 /// Beköti a csillagot és a forgatást; a `.picasa.ini`-t egyetlen háttéríró kezeli.
@@ -163,7 +198,13 @@ fn valaszt_alkalmaz(
         Valasz::Sikertelen { muvelet, hiba } => (muvelet, hiba),
     };
     let uzenet = match muvelet {
-        Mentendo::Forgatas { .. } => format!("A forgatás nem menthető: {hiba}"),
+        Mentendo::Forgatas { kep, .. } => {
+            // a nézet újra a lemez szerinti állást követi
+            if nezo_ut(allapot).as_ref() == Some(&kep) {
+                gyorskep.set_forgatas_helyi(false);
+            }
+            format!("A forgatás nem menthető: {hiba}")
+        }
         Mentendo::Csillag { kep, csillagos } => {
             // a csillag visszaáll, ha azóta nem váltották újra
             if allapot.borrow().csillag_e(&kep) == csillagos {
@@ -257,6 +298,16 @@ fn forgatas_mentese(kep: &Path, negyedes: u8) -> Result<(), String> {
 #[cfg(test)]
 mod tesztek {
     use super::*;
+
+    #[test]
+    fn a_teljes_kepernyos_indulast_csak_a_kikapcsolt_ertek_tiltja() {
+        for ertek in ["0", "false", " No ", "OFF", ""] {
+            assert!(!teljes_kepernyos_ertek(Some(ertek)), "{ertek:?}");
+        }
+        for ertek in [None, Some("1"), Some("true"), Some("yes"), Some("talan")] {
+            assert!(teljes_kepernyos_ertek(ertek), "{ertek:?}");
+        }
+    }
 
     #[test]
     fn a_video_gyorsnezo_forgatasa_nem_ir_ini_sort() -> Result<(), String> {

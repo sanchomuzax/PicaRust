@@ -263,7 +263,7 @@ pub fn naplo(szoveg: &str) {
 
 fn main() -> ExitCode {
     naplo("PicaRust-proba indul");
-    let beallitas = match beallitas::Beallitas::ertelmez(std::env::args().skip(1)) {
+    let beallitas = match beallitas::Beallitas::ertelmez_os(std::env::args_os().skip(1)) {
         Ok(b) => b,
         Err(e) => {
             naplo(&e);

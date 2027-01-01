@@ -157,13 +157,7 @@ impl DiavetitesKezelo {
         let Ok(allapot) = self.allapot.try_borrow() else {
             return (Vec::new(), 0);
         };
-        let azonositok: Vec<usize> = if allapot.racs_szurt() {
-            (0..allapot.lathato_db())
-                .filter_map(|hely| allapot.foto_a_helyen(hely))
-                .collect()
-        } else {
-            (0..allapot.fotok.len()).collect()
-        };
+        let azonositok = allapot.vetitendo_azonositok();
         let kivalasztott_id = if app.get_nezo_nyitva() {
             allapot.nezo_horgony()
         } else {
