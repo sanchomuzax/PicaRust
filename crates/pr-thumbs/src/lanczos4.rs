@@ -279,18 +279,88 @@ pub fn picasa_kicsinyites(
     Some(felezes(&elo))
 }
 
+/// Ennyiszer nagyobb a dekódolt kép a célnál, hogy legyen miből kicsinyíteni (PicasaPy
+/// `_SAMPLING_HEADROOM`).
+const DEKOD_TARTALEK: u32 = 2;
+
+/// Mekkorára dekódoljon a JPEG-olvasó.
+#[derive(Clone, Copy)]
+pub(crate) enum Dekodcel {
+    /// Legalább ekkora legyen az egyik oldal; a dekóder felfelé kerekít.
+    Legalabb(u16),
+    /// A bélyegkép célja a PicasaPy szabályával.
+    PicasaPy(u32),
+}
+
+impl Dekodcel {
+    /// A videókocka kért oldalmérete.
+    pub(crate) fn legalabb(self) -> u16 {
+        match self {
+            Self::Legalabb(oldal) => oldal,
+            Self::PicasaPy(cel) => (cel * DEKOD_TARTALEK) as u16,
+        }
+    }
+
+    /// A dekóder a célnak megfelelő léptékre állítva; a kész méretet adja.
+    pub(crate) fn leptek<R: std::io::Read>(
+        self,
+        dekoder: &mut jpeg_decoder::Decoder<R>,
+    ) -> Option<(u16, u16)> {
+        let Self::PicasaPy(cel) = self else {
+            let oldal = self.legalabb();
+            return dekoder.scale(oldal, oldal).ok();
+        };
+        // az `info()` hibás komponensszámnál pánikol, ezért a teljes méretet a léptékezés adja
+        let (szel, mag) = dekoder.scale(u16::MAX, u16::MAX).ok()?;
+        let oszto = dekodolasi_oszto(u32::from(szel.max(mag)), cel);
+        // a dekóder felfelé kerekít: a hosszabb oldal osztott méretét kérve ezt a léptéket adja
+        let kert = |oldal: u16| u32::from(oldal).div_ceil(oszto) as u16;
+        match oszto {
+            1 => Some((szel, mag)),
+            _ if szel >= mag => dekoder.scale(kert(szel), u16::MAX).ok(),
+            _ => dekoder.scale(u16::MAX, kert(mag)).ok(),
+        }
+    }
+}
+
+/// A PicasaPy `reduced_color_flag` osztója: a legnagyobb 1/8, 1/4 vagy 1/2 lépték, amelynél a
+/// hosszabb oldal lefelé osztva is legalább a cél kétszerese, különben 1.
+fn dekodolasi_oszto(hosszabb: u32, cel: u32) -> u32 {
+    [8, 4, 2]
+        .into_iter()
+        .find(|oszto| hosszabb / oszto >= cel * DEKOD_TARTALEK)
+        .unwrap_or(1)
+}
+
+/// Az arányos célméret a PicasaPy kerekítésével; `None`, ha a kép már belefér.
+fn cel_meret(kep: &image::RgbImage, meret: u32) -> Option<(u32, u32)> {
+    let (szelesseg, magassag) = kep.dimensions();
+    let hosszabb = szelesseg.max(magassag);
+    if hosszabb <= meret {
+        return None;
+    }
+    let arany = f64::from(meret) / f64::from(hosszabb);
+    let cel = |oldal: u32| ((f64::from(oldal) * arany).round_ties_even() as u32).max(1);
+    Some((cel(szelesseg), cel(magassag)))
+}
+
+/// Az általános út a PicasaPy `scale_down` módjára: területi átlag, nagyítás nincs. A
+/// szerkesztett bélyegkép bázisa így készül.
+pub(crate) fn terulet_kicsinyit(kep: image::RgbImage, meret: u32) -> image::RgbImage {
+    match cel_meret(&kep, meret) {
+        Some((szel, mag)) => terulet_atmeretez(&kep, szel, mag).unwrap_or(kep),
+        None => kep,
+    }
+}
+
 /// A bélyegkép: a hosszabbik oldal legfeljebb `meret`, nagyítás nincs. Csak a bélyegkép-út
 /// hívja; nagy kimenetnél a mag lassú, ott az általános kicsinyítés marad (PicasaPy
 /// `scale_down_picasa_mag`).
 pub(crate) fn belyegre_kicsinyit(kep: image::RgbImage, meret: u32) -> image::RgbImage {
-    let (szelesseg, magassag) = kep.dimensions();
-    let hosszabb = szelesseg.max(magassag);
-    if hosszabb <= meret {
-        return kep;
+    match cel_meret(&kep, meret) {
+        Some((szel, mag)) => picasa_kicsinyites(&kep, szel, mag).unwrap_or(kep),
+        None => kep,
     }
-    let arany = f64::from(meret) / f64::from(hosszabb);
-    let cel = |oldal: u32| ((f64::from(oldal) * arany).round_ties_even() as u32).max(1);
-    picasa_kicsinyites(&kep, cel(szelesseg), cel(magassag)).unwrap_or(kep)
 }
 
 #[cfg(test)]

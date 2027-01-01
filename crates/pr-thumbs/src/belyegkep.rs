@@ -7,7 +7,8 @@ use std::io::{BufRead, BufReader, Cursor, Seek};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use crate::lanczos4::belyegre_kicsinyit;
+use crate::lanczos4::{belyegre_kicsinyit, terulet_kicsinyit, Dekodcel};
+use crate::szintek::NAGY_MERET;
 use image::codecs::jpeg::JpegEncoder;
 use image::metadata::Orientation;
 use image::{DynamicImage, ImageDecoder, ImageReader, ImageResult, Limits, RgbImage};
@@ -16,8 +17,6 @@ static IDEIGLENES_SORSZAM: AtomicUsize = AtomicUsize::new(0);
 
 pub const MERET: u32 = 144;
 const MINOSEG: u8 = 85;
-/// Ennyiszer nagyobb a dekódolt kép a célnál, hogy legyen miből kicsinyíteni (PicasaPy).
-const DEKOD_TARTALEK: u32 = 2;
 /// A bélyegkép tartalmának változata a gyorstár kulcsában (2: EXIF-tájolás szerinti forgatás,
 /// #399; 3: a Picasa magja útján kicsinyít, #1109): a régi bejegyzés nem kerülhet elő.
 const BELYEG_VALTOZAT: u8 = 3;
@@ -75,26 +74,26 @@ pub fn gyorstar_ut_lanccal(
 /// Dekódolás. JPEG-nél DCT-léptékezéssel: csak annyi képpont, hogy `legalabb` még meglegyen.
 /// Az EXIF-tájolást nem alkalmazza.
 pub fn dekodol(ut: &Path, legalabb: u16) -> Result<RgbImage, String> {
-    dekodol_tajolassal(ut, legalabb, None).map(|(kep, _)| kep)
+    dekodol_tajolassal(ut, Dekodcel::Legalabb(legalabb), None).map(|(kep, _)| kep)
 }
 
 /// Dekódolás az EXIF-tájolás alkalmazásával, ahogy a bélyegképnél.
 pub fn dekodol_tajolva(ut: &Path, legalabb: u16) -> Result<RgbImage, String> {
-    let (kep, tajolas) = dekodol_tajolassal(ut, legalabb, None)?;
+    let (kep, tajolas) = dekodol_tajolassal(ut, Dekodcel::Legalabb(legalabb), None)?;
     Ok(forgat(kep, tajolas))
 }
 
 /// A még forgatatlan képpontok és a fájl EXIF-tájolása.
 type KepEredmeny = Result<(RgbImage, Orientation), String>;
 
-fn dekodol_tajolassal(ut: &Path, legalabb: u16, dekoder: Option<&Path>) -> KepEredmeny {
+fn dekodol_tajolassal(ut: &Path, cel: Dekodcel, dekoder: Option<&Path>) -> KepEredmeny {
     let jpeg = ut
         .extension()
         .and_then(|k| k.to_str())
         .map(|k| k.eq_ignore_ascii_case("jpg") || k.eq_ignore_ascii_case("jpeg"))
         .unwrap_or(false);
     if jpeg {
-        if let Some(eredmeny) = jpeg_kicsiben(ut, legalabb) {
+        if let Some(eredmeny) = jpeg_kicsiben(ut, cel) {
             return Ok(eredmeny);
         }
     }
@@ -106,7 +105,7 @@ fn dekodol_tajolassal(ut: &Path, legalabb: u16, dekoder: Option<&Path>) -> KepEr
         }
     }
     if video_fajl(ut) {
-        return video_kocka(ut, legalabb, dekoder);
+        return video_kocka(ut, cel.legalabb(), dekoder);
     }
     teljes_meretben(ut).map_err(|e| format!("{}: {e}", ut.display()))
 }
@@ -325,9 +324,9 @@ fn olvasobol<R: BufRead + Seek>(olvaso: ImageReader<R>) -> ImageResult<(RgbImage
 }
 
 /// `None`, ha nem sima RGB JPEG: azt az `image` crate dekódolja.
-fn jpeg_kicsiben(ut: &Path, legalabb: u16) -> Option<(RgbImage, Orientation)> {
+fn jpeg_kicsiben(ut: &Path, cel: Dekodcel) -> Option<(RgbImage, Orientation)> {
     let mut dekoder = jpeg_decoder::Decoder::new(BufReader::new(File::open(ut).ok()?));
-    let (szel, mag) = dekoder.scale(legalabb, legalabb).ok()?;
+    let (szel, mag) = cel.leptek(&mut dekoder)?;
     let adat = dekoder.decode().ok()?;
     if adat.len() != usize::from(szel) * usize::from(mag) * 3 {
         return None;
@@ -357,13 +356,13 @@ pub fn kicsinyit(kep: RgbImage, szel: u32, mag: u32) -> RgbImage {
 }
 
 fn kicsi_belyeg_rgb(ut: &Path, dekoder: Option<&Path>) -> Result<RgbImage, String> {
-    let (kep, tajolas) = dekodol_tajolassal(ut, (MERET * DEKOD_TARTALEK) as u16, dekoder)?;
+    let (kep, tajolas) = dekodol_tajolassal(ut, Dekodcel::PicasaPy(NAGY_MERET), dekoder)?;
     Ok(forgat(belyegre_kicsinyit(kep, MERET), tajolas))
 }
 
 /// Mint a kicsi bélyegkép, de a megadott hosszabbik oldallal (#1027 szintjei).
 pub(crate) fn belyeg_rgb_merettel(ut: &Path, meret: u32) -> Result<RgbImage, String> {
-    let (kep, tajolas) = dekodol_tajolassal(ut, (meret * DEKOD_TARTALEK) as u16, None)?;
+    let (kep, tajolas) = dekodol_tajolassal(ut, Dekodcel::PicasaPy(NAGY_MERET), None)?;
     // a forgatás a már kicsi képen olcsó, a négyzetes dobozba illesztés méretét nem változtatja
     Ok(forgat(belyegre_kicsinyit(kep, meret), tajolas))
 }
@@ -425,11 +424,9 @@ pub fn betolt_vagy_keszit_szerkesztve(
     if let Ok(kep) = image::open(&cel) {
         return Ok(kep.into_rgb8().into());
     }
-    let (kep, tajolas) = dekodol_tajolassal(ut, SZERKESZTETT_ALAP as u16, None)?;
-    let bazis = forgat(
-        kicsinyit(kep, SZERKESZTETT_ALAP, SZERKESZTETT_ALAP),
-        tajolas,
-    );
+    let cel_alap = Dekodcel::PicasaPy(SZERKESZTETT_ALAP);
+    let (kep, tajolas) = dekodol_tajolassal(ut, cel_alap, None)?;
+    let bazis = forgat(terulet_kicsinyit(kep, SZERKESZTETT_ALAP), tajolas);
     let arany = bazis_arany(ut, &bazis);
     let Some(szerkesztett) = szerkeszt(bazis, arany) else {
         return betolt_vagy_keszit(ut, meret, mtime_ns, gyorstar, cache_hiba);

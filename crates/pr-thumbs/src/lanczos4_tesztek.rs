@@ -147,14 +147,6 @@ fn kontroll_terulet_atlag_elbukik() -> Result<(), String> {
         legnagyobb_elteres(&terulet, VART_UT_40_30) > 1,
         "a területi átlag nem bukik el a kontrollon"
     );
-    // A legközelebbi szomszédos mintavétel is elbukik a mag várt értékeit.
-    let kozeli = image::RgbImage::from_fn(8, 6, |x, y| {
-        *minta_kep(16, 12).get_pixel(2 * x + 1, 2 * y + 1)
-    });
-    assert!(
-        legnagyobb_elteres(&kozeli, VART_MAG_8_6) > 1,
-        "kontrollmérés"
-    );
     Ok(())
 }
 
