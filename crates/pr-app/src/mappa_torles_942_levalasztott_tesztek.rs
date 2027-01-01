@@ -26,23 +26,9 @@ fn belyeg_utja(gyorstar: &std::path::Path, kep: &std::path::Path) -> Result<Path
     ))
 }
 
-/// A mappa elvitele a próba alól. Windowson a közben bejáró figyelő vagy egy bélyegképszál
-/// nyitva tarthat benne egy fájlt: a hozzáférési (5) és a megosztási (32) hibát rövid ideig
-/// újrapróbálja.
+/// A mappa elvitele a próba alól, a háttérszálakat kivárva.
 fn elvisz(mappa: &std::path::Path, hova: &std::path::Path) -> Result<(), String> {
-    let hatarido = std::time::Instant::now() + std::time::Duration::from_secs(10);
-    loop {
-        match std::fs::rename(mappa, hova) {
-            Err(hiba)
-                if matches!(hiba.raw_os_error(), Some(5 | 32))
-                    && cfg!(windows)
-                    && std::time::Instant::now() < hatarido =>
-            {
-                std::thread::sleep(std::time::Duration::from_millis(50));
-            }
-            eredmeny => return eredmeny.map_err(hibaszoveg),
-        }
-    }
+    crate::lomtar::atnevez_kivarva(mappa, hova).map_err(hibaszoveg)
 }
 
 /// Elérhetetlen mappánál a frissítés nem veheti ki a képeket. A hibát önmagára mutató link adja:
