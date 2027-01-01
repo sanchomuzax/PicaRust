@@ -6,6 +6,13 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.174.0] - 2027-01-01
+
+- Az Eszközök menü Geocímke almenüjében a Geocímkék törlése megerősítés után leveszi a helyadatot a kijelölt képekről; a futó Picasa is észreveszi a változást (#992).
+- Kilépéskor a program rákérdez, ha exportálás, mappaáthelyezés vagy csoportos írás fut: a Folytatás tovább engedi a munkát, a Kilépés most az exportot biztonságos ponton állítja meg, a mappaáthelyezés és a csoportos írás pedig befejeződik a kilépés előtt. (#1007)
+- Két próba külön ideiglenes mappát kapott: eddig az egyik törölhette a másik fájlját, és ez időnként megállította a kiadás ellenőrzését (#1304).
+- A linuxos ellenőrzés három külön folyamatban futtatja a próbákat, így nem fogy el a gép szálkerete (#1304).
+
 ## [0.173.0] - 2027-01-01
 
 - A kép helyi menüjében a Mappa felosztása itt a kijelölt képtől a mappa végéig a képeket új testvérmappába teszi, a tulajdonságok ablakával, ahogy a PicasaPy; a helyi Mentés a jobb gombbal választott kép szerkesztése szerint él (#1000).
