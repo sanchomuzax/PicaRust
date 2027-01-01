@@ -21,13 +21,21 @@ const KERDES_MEGSE: (f32, f32) = (631.5, 369.5);
 
 /// Valódi kis JPEG-ek a rács végén; a rácsbeli sorszámuk 6-tól indul.
 fn kepes_mappa(proba: &mut Proba, nevek: &[String]) -> Result<Probamappa, String> {
+    kepes_mappa_meretben(proba, nevek, (32, 24))
+}
+
+fn kepes_mappa_meretben(
+    proba: &mut Proba,
+    nevek: &[String],
+    (szel, mag): (u32, u32),
+) -> Result<Probamappa, String> {
     let tar = Probamappa::uj("983-felulet")?;
     let mappa = tar.ut().join("kepek");
     std::fs::create_dir_all(&mappa).map_err(|hiba| hiba.to_string())?;
     let mut fotok = Vec::new();
     for nev in nevek {
         let ut = mappa.join(nev);
-        probakep(&ut, 32, 24)?;
+        probakep(&ut, szel, mag)?;
         fotok.push(Foto {
             ut,
             meret: 1,
@@ -167,6 +175,51 @@ fn kijeloles_nelkul_teli_talcaval_sem_a_gomb_sem_a_ctrl_e_nem_kuld() -> Result<(
     bal(&mut proba, LEVEL_GOMB);
     ctrl_e(&mut proba);
     semmi_sem_indult(&proba, &hamis);
+    Ok(())
+}
+
+/// A `darab`-adik levél mellékleteinek képpontmérete.
+fn kuldott_meretek(
+    proba: &mut Proba,
+    hamis: &ProbaIndito,
+    darab: usize,
+) -> Result<Vec<(u32, u32)>, String> {
+    elkuldve(proba, hamis, darab)?;
+    let level = hamis.mellekletek().get(darab - 1).cloned();
+    level
+        .ok_or("nincs levél")?
+        .iter()
+        .map(|ut| image::image_dimensions(ut).map_err(|h| h.to_string()))
+        .collect()
+}
+
+#[test]
+fn az_egyedulallo_kep_kapcsoloja_a_kijelolt_sorok_szamat_koveti() -> Result<(), String> {
+    let mut proba = Proba::uj(680)?;
+    megjegyzett(&proba);
+    let beallitas = proba.app.global::<LevelAllapot>();
+    beallitas.set_meret(160);
+    beallitas.set_egy_kep_eredeti(true);
+    let hamis = rogzito("983-sorok")?;
+    let nevek = ["a.jpg", "b.jpg", "c.jpg"].map(str::to_owned);
+    let _tar = kepes_mappa_meretben(&mut proba, &nevek, (800, 600))?;
+    for id in [6, 7] {
+        proba.kep_kattintas(id, &[])?;
+        bal(&mut proba, MEGTARTAS);
+    }
+    proba.kep_kattintas(8, &[])?;
+    assert_eq!(talca_utak().len(), 3);
+
+    // egy kijelölt sor: mindhárom kép eredeti méretben megy (PicasaPy `len(rows) > 1`)
+    bal(&mut proba, LEVEL_GOMB);
+    assert_eq!(kuldott_meretek(&mut proba, &hamis, 1)?, [(800, 600); 3]);
+
+    // két kijelölt sor: a beállított méret
+    proba.kep_kattintas(6, &[Key::Control])?;
+    std::thread::sleep(Duration::from_millis(100));
+    lep(&mut proba);
+    bal(&mut proba, LEVEL_GOMB);
+    assert_eq!(kuldott_meretek(&mut proba, &hamis, 2)?, [(160, 120); 3]);
     Ok(())
 }
 

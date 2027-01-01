@@ -46,6 +46,20 @@ pub(crate) enum Nezet {
     Nezo { nezett: Option<PathBuf> },
 }
 
+/// A küldendő képek, és hogy a rácsban egynél több sor volt-e kijelölve. A méretszabály ezt nézi,
+/// nem a küldött képek számát (PicasaPy `email_send_flow.py`, `multi = len(rows) > 1`).
+pub(crate) struct Kuldendo {
+    pub(crate) utak: Vec<PathBuf>,
+    pub(crate) tobb_sor: bool,
+}
+
+/// A levelező átvette-e a levelet: a windowsos levélszerkesztőt küldés nélkül is be lehet zárni.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Atadas {
+    Atveve,
+    Bezarva,
+}
+
 /// Mit visz a levél (PicasaPy `sendSelectionByEmail` és `_resolve_records`, futó PicasaPy-n mérve):
 /// kijelölés nélkül a rácsban semmit; egyébként a nem üres tálca nyer (megtartott és kijelölt
 /// képek). Nézőben a látott kép kell hozzá.
@@ -150,7 +164,12 @@ pub(crate) trait Indito: Send + Sync {
     fn xdg_email(&self, argumentumok: &[OsString]) -> XdgEredmeny;
     fn cim_megnyitasa(&self, cim: &str) -> Result<(), String>;
     /// Windowson a levél a MAPI-n megy (PicasaPy `_kuldes_mapi`); `None`: az `xdg-email` útja.
-    fn mapi(&self, _targy: &str, _torzs: &str, _utak: &[PathBuf]) -> Option<Result<(), String>> {
+    fn mapi(
+        &self,
+        _targy: &str,
+        _torzs: &str,
+        _utak: &[PathBuf],
+    ) -> Option<Result<Atadas, String>> {
         None
     }
     /// Az alapértelmezett levelező neve a választó ablakhoz. Háttérszálon hívandó.
@@ -227,7 +246,7 @@ impl Indito for RendszerIndito {
         }
     }
 
-    fn mapi(&self, targy: &str, torzs: &str, utak: &[PathBuf]) -> Option<Result<(), String>> {
+    fn mapi(&self, targy: &str, torzs: &str, utak: &[PathBuf]) -> Option<Result<Atadas, String>> {
         cfg!(windows).then(|| mapi::kuld(targy, torzs, utak))
     }
 
@@ -278,12 +297,12 @@ pub(crate) fn indito() -> Arc<dyn Indito> {
 
 /// A levelező indítása a kész mellékletekkel (PicasaPy `_kuldes`). `Err` a hibasávnak szól; a
 /// melléklet nélküli visszaesés is az, mert a képek nem mennek el vele.
-pub(crate) fn levelezo_inditas(indito: &dyn Indito, utak: &[PathBuf]) -> Result<(), String> {
+pub(crate) fn levelezo_inditas(indito: &dyn Indito, utak: &[PathBuf]) -> Result<Atadas, String> {
     if let Some(eredmeny) = indito.mapi(&targy(utak.len()), &torzs(utak.len()), utak) {
         return eredmeny;
     }
     match indito.xdg_email(&parancssor(utak)) {
-        XdgEredmeny::Elindult => Ok(()),
+        XdgEredmeny::Elindult => Ok(Atadas::Atveve),
         XdgEredmeny::NemNulla => Err(NINCS_LEVELEZO.to_owned()),
         XdgEredmeny::Hianyzik => match indito.cim_megnyitasa(&mailto_cim(utak.len())) {
             Ok(()) => Err(MELLEKLET_NELKUL.to_owned()),
@@ -350,17 +369,17 @@ pub(crate) fn mellekletek_elokeszitese(
 }
 
 /// A küldés előkészítése (PicasaPy `prepareAttachments`): a piszkozat kollázs az egész küldést
-/// megállítja, a méretet a beállítás és a képszám adja. Háttérszálon hívandó.
+/// megállítja, a méretet a beállítás és a kijelölt sorok száma adja. Háttérszálon hívandó.
 pub(crate) fn elokeszit(
     indito: &dyn Indito,
-    utak: Vec<PathBuf>,
+    Kuldendo { utak, tobb_sor }: Kuldendo,
     gyorstar: Option<&Path>,
     beallitas: LevelBeallitas,
 ) -> Result<Mellekletek, String> {
     if utak.iter().any(|ut| piszkozat_kollazs(ut)) {
         return Err(PISZKOZAT.to_owned());
     }
-    let meret = beallitas.kuldesi_meret(utak.len());
+    let meret = beallitas.kuldesi_meret(tobb_sor);
     let gyoker = indito.ideiglenes_gyoker();
     let mellekletek =
         mellekletek_elokeszitese(utak, gyorstar, &gyoker, meret, beallitas.teljes_film)?;
@@ -372,8 +391,9 @@ pub(crate) fn elokeszit(
 
 /// Az elkészült mellékletek átadása a levelezőnek; a kimaradt képeket is jelzi.
 pub(crate) fn elindit(indito: &dyn Indito, mellekletek: &Mellekletek) -> Result<(), String> {
-    levelezo_inditas(indito, &mellekletek.fajlok)?;
-    if mellekletek.hibas > 0 {
+    // a bezárt levélszerkesztőben nincs levél, amelyről a kimaradt képeket jelezni lehetne
+    let atadas = levelezo_inditas(indito, &mellekletek.fajlok)?;
+    if atadas == Atadas::Atveve && mellekletek.hibas > 0 {
         return Err(format!(
             "{} kép nem csatolható, a többi a levélben van.",
             mellekletek.hibas
@@ -443,6 +463,9 @@ pub(crate) fn regi_masolatok_torlese(gyoker: &Path, most: SystemTime) {
     }
 }
 
+#[cfg(test)]
+#[path = "level_elem_tesztek.rs"]
+pub(crate) mod elemek;
 #[cfg(test)]
 #[path = "level_tesztek.rs"]
 pub(crate) mod tesztek;

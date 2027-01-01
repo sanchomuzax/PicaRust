@@ -5,7 +5,7 @@
 
 use std::path::PathBuf;
 
-use super::NINCS_LEVELEZO;
+use super::{Atadas, NINCS_LEVELEZO};
 
 const TUL_SOK: &str = "Túl sok mellékletet tartalmaz, ezért nem lehet elküldeni.";
 const NEM_TALALHATO: &str = "Nem található a melléklet";
@@ -79,7 +79,7 @@ pub(super) fn bemenet(targy: &str, torzs: &str, utak: &[PathBuf]) -> Result<Stri
 
 /// A MAPI válasza (PicasaPy `_kuldes_mapi`): a bezárt levélszerkesztő (1) csendes; ha a hívás
 /// maga nem futott le, nincs levelezőprogram.
-pub(super) fn eredmeny(kimenet: Result<Vec<u8>, String>) -> Result<(), String> {
+pub(super) fn eredmeny(kimenet: Result<Vec<u8>, String>) -> Result<Atadas, String> {
     let kod = match kimenet {
         Ok(kimenet) => String::from_utf8_lossy(&kimenet).trim().parse::<u32>().ok(),
         Err(hiba) => {
@@ -88,7 +88,8 @@ pub(super) fn eredmeny(kimenet: Result<Vec<u8>, String>) -> Result<(), String> {
         }
     };
     let szoveg = match kod {
-        Some(0 | 1) => return Ok(()),
+        Some(0) => return Ok(Atadas::Atveve),
+        Some(1) => return Ok(Atadas::Bezarva),
         Some(9) => TUL_SOK,
         Some(11) => NEM_TALALHATO,
         Some(12) => NEM_NYITHATO,
@@ -100,7 +101,7 @@ pub(super) fn eredmeny(kimenet: Result<Vec<u8>, String>) -> Result<(), String> {
 }
 
 /// A levélszerkesztő megnyitása a mellékletekkel; a hívás a felhasználó válaszáig állhat.
-pub(super) fn kuld(targy: &str, torzs: &str, utak: &[PathBuf]) -> Result<(), String> {
+pub(super) fn kuld(targy: &str, torzs: &str, utak: &[PathBuf]) -> Result<Atadas, String> {
     let bemenet = bemenet(targy, torzs, utak)?;
     let parancs = [TIPUSOK, OSSZEALLITAS, KULDES].concat();
     eredmeny(crate::elso_inditas::meghajtok::powershell_kimenet_bemenettel(&parancs, bemenet))
