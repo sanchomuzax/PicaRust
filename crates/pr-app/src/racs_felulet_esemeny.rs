@@ -84,7 +84,13 @@ pub(crate) enum FeluletiEsemeny {
     TorlesKerelem(Vec<PathBuf>),
     AtnevezesKerelemUtak(Vec<PathBuf>),
     ExportalasKerelemUtak(Vec<PathBuf>),
-    UjMappabaUtak(bool, Vec<PathBuf>, Option<String>, Option<PathBuf>, FelosztasTartomany),
+    UjMappabaUtak(
+        bool,
+        Vec<PathBuf>,
+        Option<String>,
+        Option<PathBuf>,
+        FelosztasTartomany,
+    ),
     ImportalasKerelem,
     TalcaUjAlbumUtak(Vec<PathBuf>, Option<PathBuf>),
     /// A kép helyi menüjének sorba állított „Új album…” kérése: képek, dátum, célmappa (#1090).

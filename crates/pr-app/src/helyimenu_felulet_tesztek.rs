@@ -706,10 +706,10 @@ fn album_nezetben_a_kep_menuje_az_album_teteleit_mutatja_a_modell_szerint() -> R
     Ok(())
 }
 
-#[path = "helyimenu_mappa_szin_tesztek.rs"]
-mod mappa_szin;
 #[path = "helyimenu_felosztas_1000_tesztek.rs"]
 mod felosztas_1000;
+#[path = "helyimenu_mappa_szin_tesztek.rs"]
+mod mappa_szin;
 #[path = "helyimenu_szoveg_1086_tesztek.rs"]
 mod szoveg_1086;
 

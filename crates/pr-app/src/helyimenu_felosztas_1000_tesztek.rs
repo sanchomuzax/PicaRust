@@ -16,7 +16,9 @@ fn megnyitott_mappa_nelkul_a_felosztas_sora_nem_latszik() -> Result<(), String> 
         "megnyitott mappa nélkül is látszik: {feliratok:?}"
     );
     assert!(
-        feliratok.iter().any(|f| f.contains("Áthelyezés új mappába")),
+        feliratok
+            .iter()
+            .any(|f| f.contains("Áthelyezés új mappába")),
         "a többi sor megmarad: {feliratok:?}"
     );
     helyi.proba.billentyuzik("Esc")?;
@@ -46,9 +48,8 @@ fn a_felosztas_es_a_mentes_sora_a_picasapy_kepevel_egyezik() -> Result<(), Strin
     let nyers: Vec<u8> = puffer.iter().flat_map(|p| [p.r, p.g, p.b]).collect();
     let kep = RgbImage::from_raw(SZELES as u32, MAGAS as u32, nyers)
         .ok_or_else(|| "hibás puffer".to_owned())?;
-    let ut = crate::kepernyokep::picasapy_referencia_fajl(
-        "picasapy-helyimenuk-1086/photo-root.png",
-    )?;
+    let ut =
+        crate::kepernyokep::picasapy_referencia_fajl("picasapy-helyimenuk-1086/photo-root.png")?;
     let minta = image::open(ut).map_err(|h| h.to_string())?.into_rgb8();
     let elso = sorok.first().ok_or("a menünek nincs sora")?;
     let sarok = (

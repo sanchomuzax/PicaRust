@@ -14,8 +14,8 @@ use crate::megnyitas_ezzel::Program;
 use crate::menusor_felulet::{elerheto, menu_sugo, mnemonik_nelkul};
 use crate::szovegmenu_felulet;
 use crate::{
-    gyujtemeny_lista, AppWindow, GyujtemenyAllapot, HelyiMenuAllapot, MenuAllapot, MenuPanel,
-    MentesAllapot, MenuTetel, TarsitasAllapot, TulajdonsagAllapot,
+    gyujtemeny_lista, AppWindow, GyujtemenyAllapot, HelyiMenuAllapot, MentesAllapot, MenuAllapot,
+    MenuPanel, MenuTetel, TarsitasAllapot, TulajdonsagAllapot,
 };
 
 #[path = "helyimenu_kulso_mappa.rs"]
