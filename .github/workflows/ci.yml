@@ -30,6 +30,11 @@ env:
   ORT_VERZIO: "1.22.0"
   ORT_LINUX_SHA256: "8344d55f93d5bc5021ce342db50f62079daf39aaafb5d311a451846228be49b3"
   ORT_WINDOWS_SHA256: "174c616efc0271194488642a72f1a514e01487da4dfe84c49296d66e40ebe0da"
+  # A próbakészlet három része: a második az első szűrőit hagyja ki, ezért együtt teljesek. A
+  # windowsos lábon a mátrix ugyanezeket sorolja fel (ott az `env` még nem olvasható).
+  PROBA_NEZO_ES_RACS: "felulet::nezo_felulet:: felulet::athelyezes_felulet:: felulet::racs_tesztek::"
+  PROBA_TOBBI_FELULET: "felulet:: --skip felulet::nezo_felulet:: --skip felulet::athelyezes_felulet:: --skip felulet::racs_tesztek::"
+  PROBA_TOBBI: "--skip felulet::"
 
 jobs:
   teszt:
@@ -92,8 +97,19 @@ jobs:
           tar -xzf "$RUNNER_TEMP/ort.tgz" -C "$RUNNER_TEMP"
           echo "ORT_DYLIB_PATH=$RUNNER_TEMP/${nev}/lib/libonnxruntime.so" >> "$GITHUB_ENV"
 
+      # Három külön folyamatban, a windowsos lábéval azonos részekben (#1186): egyetlen folyamatban a
+      # több ezer próba háttérszálai elfogyasztották a gép szálkeretét ("failed to spawn thread",
+      # #1304). A három rész együtt a teljes készlet; egy bukó rész után a többi is lefut.
       - name: Tesztek
-        run: cargo test --workspace --locked --no-fail-fast
+        run: |
+          set -uo pipefail
+          echo "szálkeret: ulimit=$(ulimit -u), threads-max=$(cat /proc/sys/kernel/threads-max), max_map_count=$(cat /proc/sys/vm/max_map_count)"
+          hiba=0
+          for resz in "$PROBA_NEZO_ES_RACS" "$PROBA_TOBBI_FELULET" "$PROBA_TOBBI"; do
+            read -ra szuro <<<"$resz"
+            cargo test --workspace --locked --no-fail-fast -- "${szuro[@]}" || hiba=1
+          done
+          exit "$hiba"
 
       - name: A felület nélküli csomagok nem függnek a felülettől
         run: |
@@ -126,7 +142,15 @@ jobs:
         run: |
           free -m
           df -h /
-          cargo llvm-cov --workspace --locked --summary-only | tee lefedettseg.txt
+          # ugyanaz a három rész, mint a próbáknál; az összesítés a végén készül
+          # a gyorsítótárból visszajött régi mérés ne kerüljön az összesítésbe
+          cargo llvm-cov clean --workspace
+          for resz in "$PROBA_NEZO_ES_RACS" "$PROBA_TOBBI_FELULET" "$PROBA_TOBBI"; do
+            read -ra szuro <<<"$resz"
+            # csak mér: egy bukó rész sem állítja meg, a próbákat a fenti lépés őrzi
+            cargo llvm-cov --no-report --workspace --locked --no-fail-fast -- "${szuro[@]}" || true
+          done
+          cargo llvm-cov report --summary-only | tee lefedettseg.txt
           {
             echo "### Lefedettség (küszöb a 2. mérföldkőtől)"
             echo '```'
