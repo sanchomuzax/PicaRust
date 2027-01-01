@@ -529,6 +529,12 @@ impl Kezelo {
             }
             Eredmeny::OlvasatlanMappak(mappak) => self.olvasatlan_mappak_erkeztek(app, mappak),
             Eredmeny::ElerhetetlenMappak(mappak) => self.elerhetetlen_mappak_erkeztek(app, &mappak),
+            Eredmeny::EltuntFigyeltGyokerek(gyokerek) => {
+                // piros hibasáv a gyökér nevével, csak változáskor (#1261)
+                let sav = app.global::<HibasavAllapot>();
+                sav.set_ertesites_szoveg(Default::default());
+                sav.set_szoveg(munkasok::eltunt_gyokerek_szovege(&gyokerek).into());
+            }
             Eredmeny::FigyeltRendezes(rendezes) => self.figyelt_rendezes(app, rendezes),
             Eredmeny::RejtettMappak(Ok(adatok)) => {
                 rejtett_kepek_felulet::adatok_erkeztek(self, app, adatok);
