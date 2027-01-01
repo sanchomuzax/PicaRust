@@ -471,6 +471,7 @@ export component Racs inherits Rectangle {
                         self.lasszo-folyik = false;
                         root.lasszo-megszakadt = false;
                         let oszlop = self.oszlop-a-pontban();
+                        AthelyezesAllapot.huzas-megszakitva = false;
                         self.fogott-id = oszlop >= 0 ? sor.cellak[oszlop].id : -1;
                         self.huzhato = oszlop >= 0 && sor.cellak[oszlop].kijelolt;
                         self.halasztott = self.fogott-id >= 0;
@@ -489,7 +490,7 @@ export component Racs inherits Rectangle {
                                 event.modifiers.control, event.modifiers.shift, false);
                         }
                         // a PicasaPy küszöbe: a vízszintes és függőleges út együtt több mint 8 px
-                        if (self.huzhato && (AthelyezesAllapot.huzas || self.kuszob-felett)) {
+                        if (self.huzhato && !AthelyezesAllapot.huzas-megszakitva && (AthelyezesAllapot.huzas || self.kuszob-felett)) {
                             self.halasztott = false;
                             AthelyezesAllapot.huzas = true;
                             AthelyezesAllapot.mozog(self.absolute-position.x + self.mouse-x,
@@ -527,7 +528,7 @@ export component Racs inherits Rectangle {
                         }
                         root.lasszo-aktiv = false;
                         self.lasszo-folyik = false;
-                        AthelyezesAllapot.huzas = false;
+                        AthelyezesAllapot.huzas-megszakitasa();
                         self.huzhato = false;
                         self.halasztott = false;
                     }

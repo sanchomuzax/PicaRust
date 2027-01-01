@@ -55,6 +55,34 @@ export component AppAllapotSav inherits Rectangle {
         width: parent.width;
         height: 14px;
         background: #568fb7;
+        clip: true;
+        // háttérmunka közben végig haladó fény sáv (PicasaPy `TrayInfoBar.qml` `busySweep`):
+        // legalább 80 képpont vagy a sáv ötöd része, 1800 ezredmásodperc alatt ér át, tétlenül nem fut
+        property <float> hullam: 0;
+        property <duration> hullam-kezdet: 0ms;
+        property <bool> munka-fut: KeptalcaAllapot.hatter-munka;
+        // új munkánál a fény sáv balról indul, ahogy a PicasaPy animátora újraindul (#967)
+        changed munka-fut => {
+            if (self.munka-fut) {
+                self.hullam = 0;
+                self.hullam-kezdet = animation-tick();
+            }
+        }
+        Timer {
+            interval: 50ms;
+            running: KeptalcaAllapot.hatter-munka;
+            // a lépés az eltelt időből számol, nem az ütemek számából (#967)
+            triggered => {
+                parent.hullam = mod((animation-tick() - parent.hullam-kezdet) / 1800ms, 1);
+            }
+        }
+        if KeptalcaAllapot.hatter-munka: Rectangle {
+            width: max(80px, parent.width / 5);
+            height: parent.height;
+            x: -self.width + (KeptalcaAllapot.hatter-hullam >= 0
+                ? KeptalcaAllapot.hatter-hullam : parent.hullam) * (parent.width + self.width);
+            background: @linear-gradient(90deg, #ffffff00 0%, #ffffff59 50%, #ffffff00 100%);
+        }
         allapot-szoveg := Text {
             x: 20px;
             width: parent.width - 40px;

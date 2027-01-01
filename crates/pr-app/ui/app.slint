@@ -402,6 +402,8 @@ export component AppWindow inherits Window {
         }
         capture-key-pressed(event) => { if (FigyelmeztetoAllapot.ablak != 0) { FigyelmeztetoAllapot.billentyu(event.text, event.modifiers.shift); return accept; } reject } capture-key-released(event) => { if (FigyelmeztetoAllapot.ablak != 0) { EffektAllapot.shift-billentyu(event.text, false); return accept; } reject } // a figyelmeztetés fókusz nélkül kapja a billentyűket (#931)
         key-pressed(event) => {
+            // húzás közben az Escape a húzást szakítja meg, a cél kiemelésével együtt (#967)
+            if (event.text == Key.Escape && AthelyezesAllapot.huzas) { AthelyezesAllapot.huzas-megszakitasa(); return accept; }
             if (KetkepAllapot.kerdes != 0) { KetkepAllapot.billentyu(event.text, event.modifiers.shift); return accept; }
             if (AthelyezesAllapot.torles-azonnali && !RejtettJelszoAllapot.nyitva) { KulonTorlesAllapot.billentyu(event.text); return accept; } // minden takart ablak előtt (#722)
             if (KeptalcaAllapot.urites-kerdes) { if (event.text == Key.Escape) { KeptalcaAllapot.urites-valasz(false); } return accept; } if (KeptalcaAllapot.level-kerdes > 0) { if (event.text == Key.Escape) { KeptalcaAllapot.level-valasz(false); } return accept; } if (HelyiMenuAllapot.album-kivetel-kerdes) { if (event.text == Key.Escape) { HelyiMenuAllapot.album-kivetel-valasz(false, false); } return accept; } if (HelyiMenuAllapot.album-torles-kerdes) { if (event.text == Key.Escape) { HelyiMenuAllapot.album-torles-valasz(false); } return accept; } if (VagasAllapot.parbeszed != 0 || SzovegAllapot.felirat-kerdes-nyitva || IdobelyegAllapot.halad) { return accept; }

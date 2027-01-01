@@ -58,6 +58,8 @@ pub(super) struct MunkaHelyzet {
     pub(super) szerkesztesi_elonezet: bool,
     /// A Poszter készítése háttérszála fut (#929).
     pub(super) poszter_keszul: bool,
+    /// A kollázs készítése fut, a fény sáv forrása (#967).
+    pub(super) kollazs_keszul: bool,
     pub(super) nezo_nyitva: bool,
 }
 
@@ -69,6 +71,10 @@ pub(super) struct Hatterjelzo {
     foglalt_ota: Option<Instant>,
     /// Mikor jelent meg a jelző.
     lathato_ota: Option<Instant>,
+    /// Mióta fut legalább egy munka a fény sáv számára, akkor is, ha a felirat hallgat.
+    sav_foglalt_ota: Option<Instant>,
+    /// Mikor jelent meg a fény sáv az infósávon.
+    sav_lathato_ota: Option<Instant>,
     utolso_bevitel: Option<Instant>,
 }
 
@@ -78,6 +84,7 @@ impl Hatterjelzo {
     }
 
     pub(super) fn frissit(&mut self, helyzet: MunkaHelyzet, most: Instant) {
+        self.savot_frissit(helyzet, most);
         self.futokat_egyeztet(helyzet, most);
         if self.futok.is_empty() {
             self.foglalt_ota = None;
@@ -91,6 +98,45 @@ impl Hatterjelzo {
             let ota = *self.foglalt_ota.get_or_insert(most);
             if most.saturating_duration_since(ota) >= MEGJELENESI_KUSZOB {
                 self.lathato_ota = Some(most);
+            }
+        }
+    }
+
+    /// A fény sáv látszik-e az infósávon: a megjelent sáv legalább `MIN_LATHATOSAG`
+    /// ideig marad, és az sem hat rá, ha a felirat hallgat (bevitel, nyitott néző), ahogy a
+    /// PicasaPy `busy_registry` látható állapota sem a felirattól függ (#967).
+    pub(super) fn sav_latszik(&self) -> bool {
+        self.sav_lathato_ota.is_some()
+    }
+
+    fn savot_frissit(&mut self, helyzet: MunkaHelyzet, most: Instant) {
+        // a várakozó automatikus arckeresés a PicasaPy-ban sem futó munka:
+        // bevitel után és nyitott nézőnél a jegye lezárul (#967)
+        let tetlen = self
+            .utolso_bevitel
+            .is_none_or(|ido| most.saturating_duration_since(ido) >= TETLENSEG);
+        let csendben = tetlen && !helyzet.nezo_nyitva;
+        let fut = helyzet.mappak_toltese
+            || helyzet.modositott_mappak
+            || helyzet.lathato_belyegkepek
+            || helyzet.hatter_belyegkepek
+            || (helyzet.arckereses && csendben)
+            || helyzet.szinindexeles
+            || helyzet.szerkesztesi_elonezet
+            || helyzet.poszter_keszul
+            || helyzet.kollazs_keszul;
+        if !fut {
+            self.sav_foglalt_ota = None;
+            if self
+                .sav_lathato_ota
+                .is_some_and(|ido| most.saturating_duration_since(ido) >= MIN_LATHATOSAG)
+            {
+                self.sav_lathato_ota = None;
+            }
+        } else if self.sav_lathato_ota.is_none() {
+            let ota = *self.sav_foglalt_ota.get_or_insert(most);
+            if most.saturating_duration_since(ota) >= MEGJELENESI_KUSZOB {
+                self.sav_lathato_ota = Some(most);
             }
         }
     }
@@ -153,6 +199,132 @@ fn kiirt(munkak: &[Hattermunka]) -> Option<String> {
         0 => legfrissebb.to_string(),
         tovabbi => format!("{legfrissebb} (+{tovabbi} további)"),
     })
+}
+
+/// A fény sáv széle: a leghosszabb folytonos világos szakasz a sorban (#967).
+#[cfg(test)]
+pub(crate) fn feny_szele(sor: &[slint::Rgb8Pixel]) -> Option<(usize, usize)> {
+    let mut legjobb: Option<(usize, usize)> = None;
+    let mut kezdet: Option<usize> = None;
+    for (x, keppont) in sor.iter().enumerate() {
+        if keppont.r > 105 {
+            kezdet.get_or_insert(x);
+        } else if let Some(bal) = kezdet.take() {
+            if legjobb.is_none_or(|(b, j)| x - bal > j - b + 1) {
+                legjobb = Some((bal, x - 1));
+            }
+        }
+    }
+    if let Some(bal) = kezdet {
+        if legjobb.is_none_or(|(b, j)| sor.len() - bal > j - b + 1) {
+            legjobb = Some((bal, sor.len() - 1));
+        }
+    }
+    legjobb
+}
+
+#[cfg(test)]
+mod sav_tesztek {
+    use std::time::{Duration, Instant};
+
+    use super::*;
+
+    fn ezred(kezdet: Instant, ertek: u64) -> Instant {
+        kezdet + Duration::from_millis(ertek)
+    }
+    fn helyzet(mezo: fn(&mut MunkaHelyzet)) -> MunkaHelyzet {
+        let mut helyzet = MunkaHelyzet::default();
+        mezo(&mut helyzet);
+        helyzet
+    }
+
+    /// A megjelent fény sáv legalább 500 ezredmásodpercig látszik akkor is, ha a munka
+    /// közben véget ér (PicasaPy `busy_registry.py` `MIN_VISIBLE_MS`, #967). A küszöbnél
+    /// rövidebb munka utólag sem villan fel, a kollázs készítése is forrás.
+    #[test]
+    fn a_megjelent_feny_sav_legalabb_otszaz_ezredmasodpercig_latszik() {
+        let (mut jelzo, t) = (Hatterjelzo::default(), Instant::now());
+        let mappak = helyzet(|h| h.mappak_toltese = true);
+        jelzo.frissit(mappak, t);
+        jelzo.frissit(MunkaHelyzet::default(), ezred(t, 299));
+        jelzo.frissit(MunkaHelyzet::default(), ezred(t, 1000));
+        assert!(!jelzo.sav_latszik(), "a rövid munka utólag felvillant");
+        jelzo.frissit(mappak, ezred(t, 1000));
+        assert!(!jelzo.sav_latszik(), "a küszöb előtt villan fel a sáv");
+        jelzo.frissit(mappak, ezred(t, 1300));
+        assert!(jelzo.sav_latszik(), "a küszöb után nincs sáv");
+        jelzo.frissit(MunkaHelyzet::default(), ezred(t, 1400));
+        assert!(jelzo.sav_latszik(), "a sáv túl korán eltűnt");
+        jelzo.frissit(MunkaHelyzet::default(), ezred(t, 1799));
+        assert!(jelzo.sav_latszik(), "a sáv 499 ezredmásodpercnél eltűnt");
+        jelzo.frissit(MunkaHelyzet::default(), ezred(t, 1800));
+        assert!(
+            !jelzo.sav_latszik(),
+            "a sáv 500 ezredmásodperc után is látszik"
+        );
+        let kollazs = helyzet(|h| h.kollazs_keszul = true);
+        jelzo.frissit(kollazs, ezred(t, 2000));
+        jelzo.frissit(kollazs, ezred(t, 2300));
+        assert!(jelzo.sav_latszik(), "kollázs készítése közben nincs sáv");
+    }
+
+    /// A várakozó arckeresés nem ad sávot, ahogy a PicasaPy-ban a jegye lezárul
+    /// bevitelkor és nyitott nézőnél; a kollázs sávja viszont felirat nélkül is
+    /// látszik bevitel után (#967).
+    #[test]
+    fn a_felirat_elnemitasa_nem_hat_a_feny_savra() {
+        let (mut jelzo, t) = (Hatterjelzo::default(), Instant::now());
+        let arc = helyzet(|h| h.arckereses = true);
+        jelzo.bevitel(t);
+        jelzo.frissit(arc, t);
+        jelzo.frissit(arc, ezred(t, 300));
+        assert_eq!(jelzo.felirat(), None, "bevitel után szól a felirat");
+        assert!(!jelzo.sav_latszik(), "várakozó arckeresés sávot ad");
+        let nezoben = MunkaHelyzet {
+            nezo_nyitva: true,
+            ..arc
+        };
+        jelzo.frissit(nezoben, ezred(t, 400));
+        assert_eq!(jelzo.nezo_felirat(), None, "nézőben szól a néző felirata");
+        assert!(!jelzo.sav_latszik(), "nézőben várakozó arckeresés sávot ad");
+        let kollazs = helyzet(|h| h.kollazs_keszul = true);
+        jelzo.frissit(kollazs, ezred(t, 400));
+        jelzo.frissit(kollazs, ezred(t, 700));
+        assert_eq!(jelzo.felirat(), None, "kollázs feliratot kapott");
+        assert!(jelzo.sav_latszik(), "bevitel után nincs fény sáv");
+    }
+    /// Minden forrás önmagában is ad sávot, és a várakozó arckeresés a
+    /// csendidő letelte után visszatér (#967).
+    #[test]
+    fn minden_forras_savot_ad_es_a_csend_utan_visszater() {
+        let forrasok: [fn(&mut MunkaHelyzet); 9] = [
+            |h| h.mappak_toltese = true,
+            |h| h.modositott_mappak = true,
+            |h| h.lathato_belyegkepek = true,
+            |h| h.hatter_belyegkepek = true,
+            |h| h.arckereses = true,
+            |h| h.szinindexeles = true,
+            |h| h.szerkesztesi_elonezet = true,
+            |h| h.poszter_keszul = true,
+            |h| h.kollazs_keszul = true,
+        ];
+        for (sorszam, forras) in forrasok.into_iter().enumerate() {
+            let (mut jelzo, t) = (Hatterjelzo::default(), Instant::now());
+            let helyzet = helyzet(forras);
+            jelzo.frissit(helyzet, t);
+            jelzo.frissit(helyzet, ezred(t, 300));
+            assert!(jelzo.sav_latszik(), "a {sorszam}. forrás nem ad sávot");
+        }
+        let (mut jelzo, t) = (Hatterjelzo::default(), Instant::now());
+        let arc = helyzet(|h| h.arckereses = true);
+        jelzo.bevitel(t);
+        jelzo.frissit(arc, ezred(t, 29_999));
+        assert!(!jelzo.sav_latszik(), "a csendidő előtt sávot ad");
+        jelzo.frissit(arc, ezred(t, 30_000));
+        assert!(!jelzo.sav_latszik(), "a küszöb előtt villan fel a sáv");
+        jelzo.frissit(arc, ezred(t, 30_300));
+        assert!(jelzo.sav_latszik(), "a csendidő után nem tér vissza");
+    }
 }
 
 #[cfg(test)]
