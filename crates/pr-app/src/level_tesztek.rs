@@ -13,10 +13,6 @@ use crate::megnyitas_ezzel_felulet::probamappa::Probamappa;
 pub(crate) struct TiltottIndito;
 
 impl Indito for TiltottIndito {
-    fn mellekletet_tud_vinni(&self) -> bool {
-        true
-    }
-
     fn xdg_email(&self, _argumentumok: &[OsString]) -> XdgEredmeny {
         XdgEredmeny::Hiba("a próbában nem indulhat levelező".to_owned())
     }
@@ -29,8 +25,13 @@ impl Indito for TiltottIndito {
 /// Rögzítő indító: feljegyzi a kéréseket, és a megadott eredményt adja vissza.
 pub(crate) struct ProbaIndito {
     pub(crate) eredmeny: XdgEredmeny,
-    pub(crate) mellekletes: bool,
     pub(crate) cim_hibas: bool,
+    /// Ha van, a levél a MAPI-úton megy, és ezt kapja vissza.
+    pub(crate) mapi_valasz: Option<Result<(), String>>,
+    /// A MAPI-úton átadott levelek: tárgy, törzs, mellékletek.
+    pub(crate) levelek: Mutex<Vec<(String, String, Vec<PathBuf>)>>,
+    /// Az alapértelmezett levelező neve.
+    pub(crate) nev: Option<String>,
     pub(crate) gyoker: Probamappa,
     pub(crate) hivasok: Mutex<Vec<Vec<OsString>>>,
     pub(crate) cimek: Mutex<Vec<String>>,
@@ -42,8 +43,10 @@ impl ProbaIndito {
     pub(crate) fn uj(nev: &str, eredmeny: XdgEredmeny) -> Result<Self, String> {
         Ok(Self {
             eredmeny,
-            mellekletes: true,
             cim_hibas: false,
+            mapi_valasz: None,
+            levelek: Mutex::default(),
+            nev: None,
             gyoker: Probamappa::uj(nev)?,
             hivasok: Mutex::default(),
             cimek: Mutex::default(),
@@ -70,8 +73,16 @@ impl ProbaIndito {
 }
 
 impl Indito for ProbaIndito {
-    fn mellekletet_tud_vinni(&self) -> bool {
-        self.mellekletes
+    fn mapi(&self, targy: &str, torzs: &str, utak: &[PathBuf]) -> Option<Result<(), String>> {
+        let valasz = self.mapi_valasz.clone()?;
+        if let Ok(mut levelek) = self.levelek.lock() {
+            levelek.push((targy.to_owned(), torzs.to_owned(), utak.to_vec()));
+        }
+        Some(valasz)
+    }
+
+    fn levelezo_neve(&self) -> Option<String> {
+        self.nev.clone()
     }
 
     fn xdg_email(&self, argumentumok: &[OsString]) -> XdgEredmeny {
@@ -155,8 +166,7 @@ fn nezoben_a_latott_kep_megy_akkor_is_ha_a_racskijeloles_masik() {
 }
 
 #[test]
-fn a_gomb_kijelolessel_vagy_latott_keppel_el() -> Result<(), String> {
-    indito_beallit(Arc::new(ProbaIndito::uj("983-eng", XdgEredmeny::Elindult)?));
+fn a_gomb_kijelolessel_vagy_latott_keppel_el() {
     assert!(engedelyezett(false, false, true));
     assert!(
         !engedelyezett(false, true, false),
@@ -167,15 +177,6 @@ fn a_gomb_kijelolessel_vagy_latott_keppel_el() -> Result<(), String> {
         !engedelyezett(true, false, true),
         "nézőben a látott kép dönt"
     );
-    let mut mellekletlen = ProbaIndito::uj("983-eng2", XdgEredmeny::Elindult)?;
-    mellekletlen.mellekletes = false;
-    indito_beallit(Arc::new(mellekletlen));
-    assert!(
-        !engedelyezett(false, false, true),
-        "melléklet nélkül szürke"
-    );
-    assert!(!engedelyezett(true, true, false));
-    Ok(())
 }
 
 #[test]
@@ -275,6 +276,7 @@ fn ha_a_cim_sem_nyithato_nincs_levelezoprogram() -> Result<(), String> {
 fn rendszer(program: &str, varakozas: Duration) -> RendszerIndito {
     RendszerIndito {
         program: PathBuf::from(program),
+        nyito: PathBuf::from(program),
         varakozas,
     }
 }
@@ -283,8 +285,9 @@ fn rendszer(program: &str, varakozas: Duration) -> RendszerIndito {
 fn a_hianyzo_programot_a_rendszerindito_hianynak_latja() {
     let indito = rendszer("nincs-ilyen-levelezo-983", Duration::from_secs(5));
     assert_eq!(indito.xdg_email(&[]), XdgEredmeny::Hianyzik);
-    // Windowson a MAPI hiányzik: ott mellékletet nem tudunk átadni
-    assert_eq!(indito.mellekletet_tud_vinni(), !cfg!(windows));
+    // a MAPI csak Windowson él (ott a hívás levélszerkesztőt nyitna, ezért itt nem hívjuk)
+    #[cfg(not(windows))]
+    assert_eq!(indito.mapi("t", "s", &[]), None);
 }
 
 #[cfg(unix)]
@@ -303,6 +306,186 @@ fn a_rendszerindito_a_kilepesi_kodot_es_a_nyitva_maradt_programot_is_kezeli() {
     let nyitva = rendszer("sleep", Duration::from_millis(100)).xdg_email(&["3".into()]);
     assert_eq!(nyitva, XdgEredmeny::Elindult);
     assert!(kezdet.elapsed() < Duration::from_secs(2), "nem várhat rá");
+}
+
+/// A `mailto:` visszaesés megnyitójának hibája jelzést kap (korábban elveszett).
+#[cfg(unix)]
+#[test]
+fn a_mailto_megnyito_hibaja_nem_veszhet_el() {
+    let ot_mp = Duration::from_secs(5);
+    assert_eq!(rendszer("true", ot_mp).cim_megnyitasa("mailto:"), Ok(()));
+    assert!(rendszer("false", ot_mp).cim_megnyitasa("mailto:").is_err());
+    assert!(rendszer("nincs-ilyen-megnyito-983", ot_mp)
+        .cim_megnyitasa("mailto:")
+        .is_err());
+}
+
+#[cfg(unix)]
+#[test]
+fn hianyzo_levelezo_es_hibas_megnyito_eseten_nincs_levelezoprogram() {
+    let indito = RendszerIndito {
+        program: PathBuf::from("nincs-ilyen-levelezo-983"),
+        nyito: PathBuf::from("false"),
+        varakozas: Duration::from_secs(5),
+    };
+    assert_eq!(
+        levelezo_inditas(&indito, &utak(&["a"])),
+        Err("Nem található levelezőprogram.".to_owned())
+    );
+}
+
+#[test]
+fn a_mapi_ut_megelozi_az_xdg_emailt_es_a_hibaja_atjon() -> Result<(), String> {
+    let mut indito = ProbaIndito::uj("983-mapi", XdgEredmeny::Elindult)?;
+    indito.mapi_valasz = Some(Ok(()));
+    assert_eq!(levelezo_inditas(&indito, &utak(&["a", "b"])), Ok(()));
+    let levelek = indito.levelek.lock().map_err(|h| h.to_string())?.clone();
+    assert_eq!(levelek, [(targy(2), torzs(2), utak(&["a", "b"]))]);
+    assert!(indito.mellekletek().is_empty(), "az xdg-email nem indul");
+
+    indito.mapi_valasz = Some(Err("Ismeretlen címzett.".to_owned()));
+    assert_eq!(
+        levelezo_inditas(&indito, &utak(&["a"])),
+        Err("Ismeretlen címzett.".to_owned())
+    );
+    Ok(())
+}
+
+/// A küldés két lépése egyben, ahogy a felület háttérszála végzi.
+fn elkuld(
+    indito: &dyn Indito,
+    utak: Vec<PathBuf>,
+    beallitas: LevelBeallitas,
+) -> Result<(), String> {
+    elindit(indito, &elokeszit(indito, utak, None, beallitas)?)
+}
+
+#[test]
+fn a_befejezetlen_kollazs_nem_kuldheto() -> Result<(), String> {
+    let forras = Probamappa::uj("983-piszkozat")?;
+    let kollazs = forras.ut().join("kollazs.jpg");
+    let kesz_kollazs = forras.ut().join("kesz.jpg");
+    for ut in [&kollazs, &kesz_kollazs] {
+        probakep(ut, 64, 48)?;
+    }
+    let cxf = |nev: &str| std::fs::write(forras.ut().join(nev), b"x").map_err(|h| h.to_string());
+    cxf("kesz.cxf")?;
+    assert!(
+        !piszkozat_kollazs(&kollazs),
+        "autosave.cxf nélkül nem piszkozat"
+    );
+    cxf("autosave.cxf")?;
+    assert!(piszkozat_kollazs(&kollazs));
+    assert!(!piszkozat_kollazs(&kesz_kollazs), "saját .cxf párja van");
+    assert!(!piszkozat_kollazs(&forras.ut().join("nincs.jpg")));
+
+    let indito = ProbaIndito::uj("983-piszkozat-gyoker", XdgEredmeny::Elindult)?;
+    let eredmeny = elkuld(
+        &indito,
+        vec![kesz_kollazs, kollazs],
+        LevelBeallitas::default(),
+    );
+    assert_eq!(eredmeny, Err(PISZKOZAT.to_owned()));
+    assert!(indito.mellekletek().is_empty(), "egy kép sem indul el");
+    Ok(())
+}
+
+#[test]
+fn a_tarolt_level_beallitas_a_picasapy_alapertekeivel_ertelmezett() {
+    let mut tarolt = beallitas::TaroltLevel::default();
+    assert_eq!(
+        LevelBeallitas::taroltbol(&tarolt),
+        LevelBeallitas {
+            alap_kliens: false,
+            meret: 480,
+            egy_kep_eredeti: false,
+            teljes_film: false,
+        }
+    );
+    for (kulcs, ertek) in [
+        ("mail/useDefaultClient", "true"),
+        ("mail/exportSize", "1024"),
+        ("mail/singlePictureOriginal", "1"),
+        ("mail/movieFull", "true"),
+    ] {
+        assert!(tarolt.ertelmez_kulcs(kulcs, ertek), "{kulcs}");
+    }
+    assert!(!tarolt.ertelmez_kulcs("view/uiTransitions", "true"));
+    let beolvasott = LevelBeallitas::taroltbol(&tarolt);
+    assert!(beolvasott.alap_kliens && beolvasott.egy_kep_eredeti && beolvasott.teljes_film);
+    assert_eq!(beolvasott.meret, 1024);
+    // csak egy képnél jelent eredeti méretet
+    assert_eq!(beolvasott.kuldesi_meret(1), 0);
+    assert_eq!(beolvasott.kuldesi_meret(2), 1024);
+    for rossz in ["-5", "nagy", ""] {
+        assert!(tarolt.ertelmez_kulcs("mail/exportSize", rossz));
+        assert_eq!(LevelBeallitas::taroltbol(&tarolt).meret, 480, "{rossz}");
+    }
+    assert_eq!(
+        LevelBeallitas::default().valtozasok(LevelBeallitas::default()),
+        []
+    );
+    let valtozott = LevelBeallitas {
+        alap_kliens: true,
+        meret: 800,
+        ..LevelBeallitas::default()
+    };
+    let kulcsok: Vec<_> = valtozott
+        .valtozasok(LevelBeallitas::default())
+        .into_iter()
+        .map(|(kulcs, _)| kulcs)
+        .collect();
+    assert_eq!(kulcsok, ["mail/useDefaultClient", "mail/exportSize"]);
+}
+
+#[test]
+fn a_mellekletek_merete_a_beallitasbol_jon_egy_kepnel_eredeti_is_lehet() -> Result<(), String> {
+    let forras = Probamappa::uj("983-meret")?;
+    let kep = forras.ut().join("kep.jpg");
+    let masik = forras.ut().join("masik.jpg");
+    for ut in [&kep, &masik] {
+        probakep(ut, 800, 600)?;
+    }
+    let beallitas = LevelBeallitas {
+        meret: 160,
+        egy_kep_eredeti: true,
+        ..LevelBeallitas::default()
+    };
+    let indito = ProbaIndito::uj("983-meret-gyoker", XdgEredmeny::Elindult)?;
+    elkuld(&indito, vec![kep.clone(), masik], beallitas)?;
+    elkuld(&indito, vec![kep], beallitas)?;
+    let [ketto, egy] = <[Vec<PathBuf>; 2]>::try_from(indito.mellekletek())
+        .map_err(|hivasok| format!("két küldés kell: {hivasok:?}"))?;
+    for ut in &ketto {
+        assert_eq!(meret(ut)?, (160, 120));
+    }
+    for ut in &egy {
+        assert_eq!(meret(ut)?, (800, 600));
+    }
+    assert_eq!((ketto.len(), egy.len()), (2, 1));
+    Ok(())
+}
+
+#[test]
+fn a_video_is_a_mellekletek_kozott_van_teljes_filmkent_bajthuen() -> Result<(), String> {
+    let forras = Probamappa::uj("983-video")?;
+    let kep = forras.ut().join("kep.jpg");
+    probakep(&kep, 64, 48)?;
+    let film = forras.ut().join("klip.mp4");
+    std::fs::write(&film, b"ez nem film, csak a tartalma").map_err(|h| h.to_string())?;
+    let beallitas = LevelBeallitas {
+        teljes_film: true,
+        ..LevelBeallitas::default()
+    };
+    let indito = ProbaIndito::uj("983-video-gyoker", XdgEredmeny::Elindult)?;
+    elkuld(&indito, vec![kep, film.clone()], beallitas)?;
+    let kuldott = indito.mellekletek().pop().ok_or("nincs küldés")?;
+    let [_, csatolt] = kuldott.as_slice() else {
+        return Err(format!("kép és videó kell: {kuldott:?}"));
+    };
+    assert_eq!(csatolt.extension().and_then(|k| k.to_str()), Some("mp4"));
+    assert_eq!(std::fs::read(csatolt).ok(), std::fs::read(&film).ok());
+    Ok(())
 }
 
 /// Egyszínű próbakép; a formátumot a kiterjesztés adja.
@@ -336,6 +519,7 @@ fn a_mellekletek_beegetve_kicsinyitve_keszulnek_az_eredeti_erintetlen() -> Resul
         None,
         gyoker.ut(),
         ALAPMERET,
+        false,
     )?;
 
     assert_eq!(kesz.hibas, 0);
@@ -379,6 +563,7 @@ fn a_hianyzo_kep_a_hibasak_kozott_van_a_tobbi_elkeszul() -> Result<(), String> {
         None,
         gyoker.ut(),
         ALAPMERET,
+        false,
     )?;
     assert_eq!((kesz.fajlok.len(), kesz.hibas), (1, 1));
     Ok(())
@@ -390,7 +575,8 @@ fn a_reszben_elkeszult_kuldes_elmegy_es_jelzi_a_kimaradt_kepet() -> Result<(), S
     let jo = forras.ut().join("jo.jpg");
     probakep(&jo, 64, 48)?;
     let indito = ProbaIndito::uj("983-reszben-gyoker", XdgEredmeny::Elindult)?;
-    let eredmeny = elkuld(&indito, vec![jo, forras.ut().join("nincs.jpg")], None);
+    let beallitas = LevelBeallitas::default();
+    let eredmeny = elkuld(&indito, vec![jo, forras.ut().join("nincs.jpg")], beallitas);
     assert_eq!(
         eredmeny,
         Err("1 kép nem csatolható, a többi a levélben van.".to_owned())
@@ -398,7 +584,7 @@ fn a_reszben_elkeszult_kuldes_elmegy_es_jelzi_a_kimaradt_kepet() -> Result<(), S
     assert_eq!(indito.mellekletek().first().map(Vec::len), Some(1));
 
     let ures = ProbaIndito::uj("983-ures-gyoker", XdgEredmeny::Elindult)?;
-    let eredmeny = elkuld(&ures, vec![forras.ut().join("nincs.jpg")], None);
+    let eredmeny = elkuld(&ures, vec![forras.ut().join("nincs.jpg")], beallitas);
     assert_eq!(
         eredmeny,
         Err("A mellékleteket nem sikerült előkészíteni.".to_owned())

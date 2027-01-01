@@ -100,6 +100,11 @@ impl Kezelo {
             TalcaEsemeny::Level => self.level_kerve(app),
             TalcaEsemeny::LevelValasz(igen) => self.level_valasz(app, igen),
             TalcaEsemeny::LevelKesz(eredmeny) => self.level_kesz(app, eredmeny),
+            TalcaEsemeny::LevelElkeszult => self.level_elkeszult(app),
+            TalcaEsemeny::LevelValasztoNyit(mellekletek, nev) => {
+                self.level_valaszto_nyit(app, mellekletek, nev);
+            }
+            TalcaEsemeny::LevelValaszto(kuldes) => self.level_valaszto_valasz(app, kuldes),
         }
     }
 

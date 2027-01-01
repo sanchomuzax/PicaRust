@@ -1,27 +1,82 @@
-//! Az E-mail küldés felületi oldala (#983): mit küldünk, 20 kép fölött a kérdés, és a
-//! háttérszál. A felület szála lemezt nem érint és képet nem dekódol.
+//! Az E-mail küldés felületi oldala (#983): mit küldünk, 20 kép fölött a kérdés, a
+//! levelező-választó és a háttérszál. A felület szála lemezt nem érint és képet nem dekódol.
 
 use std::cell::RefCell;
 use std::panic::AssertUnwindSafe;
 use std::path::PathBuf;
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::time::Duration;
 
 use slint::ComponentHandle;
 
 use super::super::{FeluletiEsemeny, Kezelo};
-use crate::felulet_generalt::KeptalcaAllapot;
+use crate::felulet_generalt::{KeptalcaAllapot, LevelAllapot};
 use crate::keptalca::felulet::{talca_megtartott_utak, talca_utak, TalcaEsemeny};
-use crate::level::{Nezet, ELKESZITES, MEGEROSITES_HATAR};
+use crate::level::beallitas::KULCS_ALAP_KLIENS;
+use crate::level::{LevelBeallitas, Mellekletek, Nezet, ELKESZITES, MEGEROSITES_HATAR};
+use crate::mappalista_nezet::TaroltErtek;
+use crate::szerkeszto_munkas::SzerkesztoMunkas;
 use crate::{AppWindow, HibasavAllapot};
+
+/// Ennyit várunk a küldés előtt a még futó mentésekre; egy nagy csoportos köteg is beleférjen.
+const MENTES_VARAKOZAS: Duration = Duration::from_secs(600);
+const MENTES_KESIK: &str = "A szerkesztések mentése még nem fejeződött be, a levél nem készült el.";
+const MEGSZAKADT: &str = "Az e-mail küldése váratlanul megszakadt.";
 
 #[derive(Default)]
 struct Kuldes {
     /// A 20 fölötti kérdés idejére eltett képek: azok mennek, amelyekre a kérdés szólt.
     kerdesben: Option<Vec<PathBuf>>,
     folyamatban: bool,
+    /// A választó ablak alatt az elkészült mellékletek.
+    elokeszitve: Option<Mellekletek>,
 }
 
 thread_local! {
     static KULDES: RefCell<Kuldes> = RefCell::new(Kuldes::default());
+}
+
+/// Az „előkészítés” jelzése; a sáv a `szoveg`-től látszik, az `ertesites-szoveg` a színét adja.
+fn jelzes_mutatasa(app: &AppWindow) {
+    let sav = app.global::<HibasavAllapot>();
+    sav.set_ertesites_szoveg(ELKESZITES.into());
+    sav.set_szoveg(ELKESZITES.into());
+}
+
+fn jelzes_torlese(app: &AppWindow) {
+    let sav = app.global::<HibasavAllapot>();
+    if sav.get_ertesites_szoveg().as_str() == ELKESZITES {
+        sav.set_ertesites_szoveg("".into());
+    }
+    if sav.get_szoveg().as_str() == ELKESZITES {
+        sav.set_szoveg("".into());
+    }
+}
+
+/// A háttérmunka; hiba és pánik esetén is jön válasz, különben a küldés örökre foglalt maradna.
+fn hatterben(
+    ki: Sender<FeluletiEsemeny>,
+    munka: impl FnOnce() -> Result<TalcaEsemeny, String> + Send + 'static,
+) {
+    std::thread::spawn(move || {
+        let esemeny = std::panic::catch_unwind(AssertUnwindSafe(munka))
+            .unwrap_or_else(|_| Err(MEGSZAKADT.to_owned()))
+            .unwrap_or_else(|hiba| TalcaEsemeny::LevelKesz(Err(hiba)));
+        if ki.send(FeluletiEsemeny::Talca(esemeny)).is_err() {
+            crate::naplo("e-mail küldés: a felület már bezárult");
+        }
+    });
+}
+
+/// Az épp kért forgatás, effekt még a sorban állhat: a levél csak a kiírásuk után készülhet el.
+fn mentesek_bevarasa(sor: &Receiver<()>, munkas: Option<&SzerkesztoMunkas>) -> Result<(), String> {
+    // a megszakadt csatorna azt jelenti, hogy nincs mire várni
+    if sor.recv_timeout(MENTES_VARAKOZAS) == Err(RecvTimeoutError::Timeout)
+        || munkas.and_then(|munkas| munkas.varj_kilepeskor(MENTES_VARAKOZAS)) == Some(false)
+    {
+        return Err(MENTES_KESIK.to_owned());
+    }
+    Ok(())
 }
 
 impl Kezelo {
@@ -29,7 +84,7 @@ impl Kezelo {
     pub(in crate::felulet) fn level_kerve(&mut self, app: &AppWindow) {
         let foglalt = KULDES.with(|kuldes| {
             let kuldes = kuldes.borrow();
-            kuldes.folyamatban || kuldes.kerdesben.is_some()
+            kuldes.folyamatban || kuldes.kerdesben.is_some() || kuldes.elokeszitve.is_some()
         });
         if foglalt {
             return;
@@ -58,16 +113,58 @@ impl Kezelo {
 
     pub(in crate::felulet) fn level_kesz(&mut self, app: &AppWindow, eredmeny: Result<(), String>) {
         KULDES.with(|kuldes| kuldes.borrow_mut().folyamatban = false);
-        let sav = app.global::<HibasavAllapot>();
-        if sav.get_ertesites_szoveg().as_str() == ELKESZITES {
-            sav.set_ertesites_szoveg("".into());
-        }
-        if sav.get_szoveg().as_str() == ELKESZITES {
-            sav.set_szoveg("".into());
-        }
+        jelzes_torlese(app);
         if let Err(hiba) = eredmeny {
-            sav.set_szoveg(hiba.into());
+            app.global::<HibasavAllapot>().set_szoveg(hiba.into());
         }
+    }
+
+    /// A mellékletek elkészültek, és nincs megjegyzett levelező: jön a választó.
+    pub(in crate::felulet) fn level_valaszto_nyit(
+        &mut self,
+        app: &AppWindow,
+        mellekletek: Mellekletek,
+        nev: Option<String>,
+    ) {
+        KULDES.with(|kuldes| {
+            let mut kuldes = kuldes.borrow_mut();
+            kuldes.folyamatban = false;
+            kuldes.elokeszitve = Some(mellekletek);
+        });
+        jelzes_torlese(app);
+        let allapot = app.global::<LevelAllapot>();
+        allapot.set_kliens_nev(nev.unwrap_or_default().into());
+        allapot.set_megjegyzes(false);
+        allapot.set_sugo(false);
+        allapot.set_valaszto_nyitva(true);
+    }
+
+    /// Az előkészítés kész: a jelzés a levelező indítása alatt (Windowson a nyitott levélszerkesztő
+    /// mögött) már nem látszik, a küldés viszont a válaszig foglalt (PicasaPy `preparingChanged`).
+    pub(in crate::felulet) fn level_elkeszult(&mut self, app: &AppWindow) {
+        jelzes_torlese(app);
+    }
+
+    /// A választó válasza: a rendszer levelezője, vagy küldés nélküli bezárás.
+    pub(in crate::felulet) fn level_valaszto_valasz(&mut self, app: &AppWindow, kuldes: bool) {
+        let allapot = app.global::<LevelAllapot>();
+        allapot.set_valaszto_nyitva(false);
+        let elokeszitve = KULDES.with(|allas| allas.borrow_mut().elokeszitve.take());
+        let (true, Some(mellekletek)) = (kuldes, elokeszitve) else {
+            return;
+        };
+        if allapot.get_megjegyzes() {
+            allapot.set_alap_kliens(true);
+            if let Some(iro) = self.oldalsav_kezelo.borrow().iro.clone() {
+                iro.ment(vec![(KULCS_ALAP_KLIENS, TaroltErtek::Logikai(true))]);
+            }
+        }
+        KULDES.with(|allas| allas.borrow_mut().folyamatban = true);
+        let indito = crate::level::indito();
+        hatterben(self.felulet_ki.clone(), move || {
+            crate::level::elindit(indito.as_ref(), &mellekletek)?;
+            Ok(TalcaEsemeny::LevelKesz(Ok(())))
+        });
     }
 
     fn level_utak(&self, app: &AppWindow) -> Vec<PathBuf> {
@@ -92,24 +189,30 @@ impl Kezelo {
 
     fn level_kuldes(&mut self, app: &AppWindow, utak: Vec<PathBuf>) {
         KULDES.with(|kuldes| kuldes.borrow_mut().folyamatban = true);
-        // a sáv a `szoveg`-től látszik, az `ertesites-szoveg` csak a színét adja
-        let sav = app.global::<HibasavAllapot>();
-        sav.set_ertesites_szoveg(ELKESZITES.into());
-        sav.set_szoveg(ELKESZITES.into());
-        let ki = self.felulet_ki.clone();
+        jelzes_mutatasa(app);
+        let beallitas = LevelBeallitas::allapotbol(app);
+        let (kesz_ki, kesz_be) = mpsc::channel();
+        crate::felulet::csoportos_szerkesztes_felulet::jelzes_ha_kesz(kesz_ki);
+        let munkas = self.szerkeszto_munkas.clone();
         let gyorstar = self.gyorstar.clone();
         let indito = crate::level::indito();
-        std::thread::spawn(move || {
-            // pánik esetén is jöjjön válasz, különben a küldés örökre foglalt maradna
-            let eredmeny = std::panic::catch_unwind(AssertUnwindSafe(|| {
-                crate::level::elkuld(indito.as_ref(), utak, gyorstar.as_deref())
-            }))
-            .unwrap_or_else(|_| Err("Az e-mail küldése váratlanul megszakadt.".to_owned()));
-            if ki
-                .send(FeluletiEsemeny::Talca(TalcaEsemeny::LevelKesz(eredmeny)))
-                .is_err()
-            {
-                crate::naplo("e-mail küldés: a felület már bezárult");
+        let elkeszult_ki = self.felulet_ki.clone();
+        hatterben(self.felulet_ki.clone(), move || {
+            mentesek_bevarasa(&kesz_be, munkas.as_ref())?;
+            let mellekletek =
+                crate::level::elokeszit(indito.as_ref(), utak, gyorstar.as_deref(), beallitas)?;
+            if beallitas.alap_kliens {
+                if elkeszult_ki
+                    .send(FeluletiEsemeny::Talca(TalcaEsemeny::LevelElkeszult))
+                    .is_err()
+                {
+                    crate::naplo("e-mail küldés: a felület már bezárult");
+                }
+                crate::level::elindit(indito.as_ref(), &mellekletek)?;
+                Ok(TalcaEsemeny::LevelKesz(Ok(())))
+            } else {
+                let nev = indito.levelezo_neve();
+                Ok(TalcaEsemeny::LevelValasztoNyit(mellekletek, nev))
             }
         });
     }

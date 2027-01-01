@@ -6,6 +6,7 @@
 import { AthelyezesAllapot } from "athelyezes.slint";
 import { PicasaGomb } from "parbeszed-elemek.slint";
 import { Eszkoztipp } from "eszkoztipp.slint";
+import { LevelAllapot, LevelValaszto } from "level_ablakok.slint";
 
 export struct TalcaKep {
     kep: image,
@@ -32,6 +33,9 @@ export global KeptalcaAllapot {
     in property <bool> level-engedelyezett: false;
     // 20 kép fölött a küldés előtti kérdés darabszáma; 0 = nincs kérdés
     in property <int> level-kerdes: 0;
+    public pure function level-kerdes-szoveg() -> string {
+        return self.level-kerdes + " fájlt elküld e-mailben?";
+    }
     callback level-kert();
     callback level-valasz(bool);
     callback csillag-kapcsol();
@@ -476,6 +480,9 @@ export component Meretcsuszka inherits Rectangle {
 // (`emailCountConfirmDialog`) kérdése a teljes ablak fölött. Modális: a kívül kattintás nem jut
 // tovább, csak a kérdést zárja be, mint a Qt `Dialog` alapesete.
 export component KeptalcaReteg inherits Rectangle {
+    if LevelAllapot.valaszto-nyitva: LevelValaszto {
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
+    }
     // a méretek a futtatott PicasaPy-ból mértek (referencia/picasapy-email-983); az Enter nem csinál semmit
     if KeptalcaAllapot.level-kerdes > 0: Rectangle {
         x: 0px; y: 0px; width: parent.width; height: parent.height;
@@ -501,7 +508,7 @@ export component KeptalcaReteg inherits Rectangle {
             }
             Text {
                 x: 6px; y: 35px; height: 17px; vertical-alignment: center;
-                text: KeptalcaAllapot.level-kerdes + " fájlt elküld e-mailben?";
+                text: KeptalcaAllapot.level-kerdes-szoveg();
                 color: #1c1b19;
             }
             PicasaGomb {

@@ -1,6 +1,6 @@
 //! Képek küldése e-mailben (#983), a PicasaPy `email_controller.py`, `email_send_flow.py` és
-//! `mailer/command.py` szerint: mi kerül a levélbe, hogyan készülnek el a mellékletek, és hogyan
-//! indul a levelező. A felületi oldal a `level_felulet.rs`.
+//! `mailer/` szerint: mi kerül a levélbe, hogyan készülnek el a mellékletek, és hogyan indul a
+//! levelező. A felületi oldal a `level_felulet.rs`, a windowsos küldés a `level_mapi.rs`.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -11,13 +11,25 @@ use std::time::{Duration, Instant, SystemTime};
 
 use crate::exportalas::{Beallitasok, MinosegFokozat};
 
+#[path = "level_beallitas.rs"]
+pub(crate) mod beallitas;
+#[path = "level_kliens.rs"]
+mod kliens;
+#[path = "level_mapi.rs"]
+mod mapi;
+
+pub(crate) use beallitas::LevelBeallitas;
+
 /// Ennél TÖBB kép elküldése előtt kérdez a program (PicasaPy `MEGEROSITES_HATAR`).
 pub(crate) const MEGEROSITES_HATAR: usize = 20;
-/// A mellékletek leghosszabb oldala képpontban: a PicasaPy `EMAIL_SIZE_DEFAULT`-ja. A
-/// Beállítások E-mail füle még nincs kész, ezért ez a beállított méret.
+/// A mellékletek leghosszabb oldalának alapértéke képpontban (PicasaPy `EMAIL_SIZE_DEFAULT`).
 pub(crate) const ALAPMERET: u32 = 480;
 /// A PicasaPy előkészítés jelzése a közös sávban, amíg a levél elindul.
 pub(crate) const ELKESZITES: &str = "Mellékletek előkészítése…";
+/// A befejezetlen kollázs tilalma (PicasaPy `CollageDraftGuard`, az eredeti Picasa szövege).
+pub(crate) const PISZKOZAT: &str = "Ez a kollázs még nem készült el teljesen. A kollázs \
+     befejezéséhez (ami a megosztás és a nyomtatás feltétele) kattintson a „Létrehozás” gombra. \
+     Megjegyzendő, hogy később bármikor módosíthatja a kollázst, akár még a mentése után is.";
 
 const NINCS_LEVELEZO: &str = "Nem található levelezőprogram.";
 const MELLEKLET_NELKUL: &str = "Nem található csatolmányt támogató levelezőprogram; üres \
@@ -62,15 +74,13 @@ pub(crate) fn kuldendo_utak(
     }
 }
 
-/// Él-e az E-mail gomb és menüpont: a rácsban kijelölés, a nézőben látott kép kell hozzá, és a
-/// rendszernek csatolmányt kell tudnia küldeni (Windowson a MAPI még hiányzik).
+/// Él-e az E-mail gomb és menüpont: a rácsban kijelölés, a nézőben látott kép kell hozzá.
 pub(crate) fn engedelyezett(nezo_nyitva: bool, nezo_van_celkep: bool, van_kijeloles: bool) -> bool {
-    let van_mit = if nezo_nyitva {
+    if nezo_nyitva {
         nezo_van_celkep
     } else {
         van_kijeloles
-    };
-    van_mit && indito().mellekletet_tud_vinni()
+    }
 }
 
 /// A levél tárgya a képszám szerint (PicasaPy `mail_subject`, magyarul).
@@ -137,10 +147,16 @@ pub(crate) enum XdgEredmeny {
 
 /// A cserélhető indítóréteg: a próbák valódi levelezőprogram nélkül futnak.
 pub(crate) trait Indito: Send + Sync {
-    /// Tud-e a rendszer mellékletet átadni a levelezőnek.
-    fn mellekletet_tud_vinni(&self) -> bool;
     fn xdg_email(&self, argumentumok: &[OsString]) -> XdgEredmeny;
     fn cim_megnyitasa(&self, cim: &str) -> Result<(), String>;
+    /// Windowson a levél a MAPI-n megy (PicasaPy `_kuldes_mapi`); `None`: az `xdg-email` útja.
+    fn mapi(&self, _targy: &str, _torzs: &str, _utak: &[PathBuf]) -> Option<Result<(), String>> {
+        None
+    }
+    /// Az alapértelmezett levelező neve a választó ablakhoz. Háttérszálon hívandó.
+    fn levelezo_neve(&self) -> Option<String> {
+        None
+    }
     /// Ide kerülnek az elkészített mellékletek mappái.
     fn ideiglenes_gyoker(&self) -> PathBuf {
         std::env::temp_dir()
@@ -150,44 +166,46 @@ pub(crate) trait Indito: Send + Sync {
 /// A rendszer valódi levelezőindítója.
 pub(crate) struct RendszerIndito {
     pub(crate) program: PathBuf,
+    /// A `mailto:` cím megnyitója (Windowson a `rundll32` nyit).
+    pub(crate) nyito: PathBuf,
     /// Ennyit várunk a kilépési kódra (PicasaPy `_XDG_EMAIL_VARAKOZAS_S`).
     pub(crate) varakozas: Duration,
 }
 
-impl Indito for RendszerIndito {
-    fn mellekletet_tud_vinni(&self) -> bool {
-        !cfg!(windows)
-    }
-
-    fn xdg_email(&self, argumentumok: &[OsString]) -> XdgEredmeny {
-        let mut folyamat = match Command::new(&self.program).args(argumentumok).spawn() {
-            Ok(folyamat) => folyamat,
-            Err(hiba) if hiba.kind() == std::io::ErrorKind::NotFound => {
-                return XdgEredmeny::Hianyzik
+/// Elindítja a parancsot, és legfeljebb `varakozas` ideig vár a kilépési kódra. Ha addig nem lép
+/// ki (a levelező nyitva tartja), elindultnak számít, a lezárását külön szál várja meg.
+fn futtat_varakozva(mut parancs: Command, varakozas: Duration) -> XdgEredmeny {
+    let mut folyamat = match parancs.spawn() {
+        Ok(folyamat) => folyamat,
+        Err(hiba) if hiba.kind() == std::io::ErrorKind::NotFound => return XdgEredmeny::Hianyzik,
+        Err(hiba) => return XdgEredmeny::Hiba(hiba.to_string()),
+    };
+    let hatarido = Instant::now() + varakozas;
+    loop {
+        match folyamat.try_wait() {
+            Ok(Some(allapot)) if allapot.success() => return XdgEredmeny::Elindult,
+            Ok(Some(_)) => return XdgEredmeny::NemNulla,
+            Ok(None) if Instant::now() < hatarido => {
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            Ok(None) => {
+                std::thread::spawn(move || {
+                    if let Err(hiba) = folyamat.wait() {
+                        crate::naplo(&format!("levelező lezárása: {hiba}"));
+                    }
+                });
+                return XdgEredmeny::Elindult;
             }
             Err(hiba) => return XdgEredmeny::Hiba(hiba.to_string()),
-        };
-        let hatarido = Instant::now() + self.varakozas;
-        loop {
-            match folyamat.try_wait() {
-                Ok(Some(allapot)) if allapot.success() => return XdgEredmeny::Elindult,
-                Ok(Some(_)) => return XdgEredmeny::NemNulla,
-                Ok(None) if Instant::now() < hatarido => {
-                    std::thread::sleep(Duration::from_millis(50));
-                }
-                // a levelezőprogram nyitva tartja: a küldés elindultnak számít, a folyamat
-                // lezárását külön szál várja meg
-                Ok(None) => {
-                    std::thread::spawn(move || {
-                        if let Err(hiba) = folyamat.wait() {
-                            crate::naplo(&format!("xdg-email lezárása: {hiba}"));
-                        }
-                    });
-                    return XdgEredmeny::Elindult;
-                }
-                Err(hiba) => return XdgEredmeny::Hiba(hiba.to_string()),
-            }
         }
+    }
+}
+
+impl Indito for RendszerIndito {
+    fn xdg_email(&self, argumentumok: &[OsString]) -> XdgEredmeny {
+        let mut parancs = Command::new(&self.program);
+        parancs.args(argumentumok);
+        futtat_varakozva(parancs, self.varakozas)
     }
 
     fn cim_megnyitasa(&self, cim: &str) -> Result<(), String> {
@@ -196,23 +214,38 @@ impl Indito for RendszerIndito {
             parancs.args(["url.dll,FileProtocolHandler", cim]);
             parancs
         } else {
-            let program = if cfg!(target_os = "macos") {
-                "open"
-            } else {
-                "xdg-open"
-            };
-            let mut parancs = Command::new(program);
+            let mut parancs = Command::new(&self.nyito);
             parancs.arg(cim);
             parancs
         };
-        parancs.spawn().map(|_| ()).map_err(|hiba| hiba.to_string())
+        parancs.stdin(std::process::Stdio::null());
+        match futtat_varakozva(parancs, self.varakozas) {
+            XdgEredmeny::Elindult => Ok(()),
+            XdgEredmeny::NemNulla => Err("a megnyitó hibával lépett ki".to_owned()),
+            XdgEredmeny::Hianyzik => Err("nincs megnyitó program".to_owned()),
+            XdgEredmeny::Hiba(hiba) => Err(hiba),
+        }
+    }
+
+    fn mapi(&self, targy: &str, torzs: &str, utak: &[PathBuf]) -> Option<Result<(), String>> {
+        cfg!(windows).then(|| mapi::kuld(targy, torzs, utak))
+    }
+
+    fn levelezo_neve(&self) -> Option<String> {
+        kliens::rendszer_neve()
     }
 }
 
 #[cfg(not(test))]
 fn alap_indito() -> Arc<dyn Indito> {
+    let nyito = if cfg!(target_os = "macos") {
+        "open"
+    } else {
+        "xdg-open"
+    };
     Arc::new(RendszerIndito {
         program: PathBuf::from("xdg-email"),
+        nyito: PathBuf::from(nyito),
         varakozas: Duration::from_secs(5),
     })
 }
@@ -246,6 +279,9 @@ pub(crate) fn indito() -> Arc<dyn Indito> {
 /// A levelező indítása a kész mellékletekkel (PicasaPy `_kuldes`). `Err` a hibasávnak szól; a
 /// melléklet nélküli visszaesés is az, mert a képek nem mennek el vele.
 pub(crate) fn levelezo_inditas(indito: &dyn Indito, utak: &[PathBuf]) -> Result<(), String> {
+    if let Some(eredmeny) = indito.mapi(&targy(utak.len()), &torzs(utak.len()), utak) {
+        return eredmeny;
+    }
     match indito.xdg_email(&parancssor(utak)) {
         XdgEredmeny::Elindult => Ok(()),
         XdgEredmeny::NemNulla => Err(NINCS_LEVELEZO.to_owned()),
@@ -260,19 +296,32 @@ pub(crate) fn levelezo_inditas(indito: &dyn Indito, utak: &[PathBuf]) -> Result<
     }
 }
 
+/// A befejezetlen kollázs (PicasaPy `draft_state.is_draft_image`): a képnek nincs saját `.cxf`
+/// párja, de a mappájában `autosave.cxf` áll.
+pub(crate) fn piszkozat_kollazs(ut: &Path) -> bool {
+    ut.is_file()
+        && !ut.with_extension("cxf").exists()
+        && ut
+            .parent()
+            .is_some_and(|mappa| mappa.join("autosave.cxf").is_file())
+}
+
 /// Az elkészült mellékletek, és hány kép maradt ki.
+#[derive(Debug)]
 pub(crate) struct Mellekletek {
     pub(crate) fajlok: Vec<PathBuf>,
     pub(crate) hibas: usize,
 }
 
 /// A mellékletek elkészítése ideiglenes mappába (PicasaPy `_keszitsd_elo`): a szerkesztések a
-/// kiírt képbe égnek, a kép a beállított méretre kicsinyül. Az eredeti és az ini nem változik.
+/// kiírt képbe égnek, a kép a beállított méretre kicsinyül (`0`: eredeti méret), a videóból az
+/// első kocka vagy a teljes film megy. Az eredeti és az ini nem változik.
 pub(crate) fn mellekletek_elokeszitese(
     utak: Vec<PathBuf>,
     gyorstar: Option<&Path>,
     gyoker: &Path,
     meret: u32,
+    teljes_film: bool,
 ) -> Result<Mellekletek, String> {
     let mappa = uj_mappa(gyoker)?;
     let beallitasok = Beallitasok {
@@ -280,7 +329,7 @@ pub(crate) fn mellekletek_elokeszitese(
         fokozat: MinosegFokozat::Normal,
         sorszamozas: false,
         vizjel: None,
-        film_teljes: false,
+        film_teljes: teljes_film,
     };
     let jelentes = crate::exportalas::exportal_indexbol_haladassal(
         utak,
@@ -300,17 +349,29 @@ pub(crate) fn mellekletek_elokeszitese(
     })
 }
 
-/// Előkészítés, majd a levelező indítása: ez fut a háttérszálon.
-pub(crate) fn elkuld(
+/// A küldés előkészítése (PicasaPy `prepareAttachments`): a piszkozat kollázs az egész küldést
+/// megállítja, a méretet a beállítás és a képszám adja. Háttérszálon hívandó.
+pub(crate) fn elokeszit(
     indito: &dyn Indito,
     utak: Vec<PathBuf>,
     gyorstar: Option<&Path>,
-) -> Result<(), String> {
+    beallitas: LevelBeallitas,
+) -> Result<Mellekletek, String> {
+    if utak.iter().any(|ut| piszkozat_kollazs(ut)) {
+        return Err(PISZKOZAT.to_owned());
+    }
+    let meret = beallitas.kuldesi_meret(utak.len());
     let gyoker = indito.ideiglenes_gyoker();
-    let mellekletek = mellekletek_elokeszitese(utak, gyorstar, &gyoker, ALAPMERET)?;
+    let mellekletek =
+        mellekletek_elokeszitese(utak, gyorstar, &gyoker, meret, beallitas.teljes_film)?;
     if mellekletek.fajlok.is_empty() {
         return Err(NINCS_MELLEKLET.to_owned());
     }
+    Ok(mellekletek)
+}
+
+/// Az elkészült mellékletek átadása a levelezőnek; a kimaradt képeket is jelzi.
+pub(crate) fn elindit(indito: &dyn Indito, mellekletek: &Mellekletek) -> Result<(), String> {
     levelezo_inditas(indito, &mellekletek.fajlok)?;
     if mellekletek.hibas > 0 {
         return Err(format!(

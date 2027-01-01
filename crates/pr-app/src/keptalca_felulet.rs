@@ -45,7 +45,7 @@ use crate::felulet::athelyezes_felulet::{album_a_pontban, cel_a_pontban};
 use crate::felulet::csoportos_szerkesztes_felulet::jelek::talca_forgatas_azonosito;
 use crate::felulet::oldalsav_felulet::OldalsavKezelo;
 use crate::felulet::racs_felulet::FeluletiEsemeny;
-use crate::felulet_generalt::{KeptalcaAllapot, TalcaKep};
+use crate::felulet_generalt::{KeptalcaAllapot, LevelAllapot, TalcaKep};
 use crate::racsmodell::Allapot;
 use crate::{AppWindow, AthelyezesAllapot, MenuTetel};
 
@@ -103,8 +103,35 @@ pub(crate) enum TalcaEsemeny {
     LevelValasz(bool),
     /// A küldés indítása véget ért: a hiba, ha volt.
     LevelKesz(Result<(), String>),
+    /// A mellékletek elkészültek, a levelező most indul.
+    LevelElkeszult,
+    /// A mellékletek elkészültek, jön a levelező-választó (a levelező nevével).
+    LevelValasztoNyit(crate::level::Mellekletek, Option<String>),
+    /// A választó válasza: küldés a rendszer levelezőjével, vagy bezárás.
+    LevelValaszto(bool),
     /// A csillagok írása elkészült: a megkért utak, a kiírt új állapotok és a hiba.
     CsillagKesz(Vec<PathBuf>, Vec<(PathBuf, bool)>, Result<(), String>),
+}
+
+/// A levelező-választó gombjai (#983).
+fn valaszto_bekotese(app: &AppWindow, ki: &Sender<FeluletiEsemeny>) {
+    let valaszto = app.global::<LevelAllapot>();
+    let valaszt_ki = ki.clone();
+    valaszto.on_valasztas(move || {
+        let _ = valaszt_ki.send(FeluletiEsemeny::Talca(TalcaEsemeny::LevelValaszto(true)));
+    });
+    let megse_ki = ki.clone();
+    valaszto.on_megse(move || {
+        let _ = megse_ki.send(FeluletiEsemeny::Talca(TalcaEsemeny::LevelValaszto(false)));
+    });
+    valaszto.on_regisztracio(|| {
+        let indito = crate::level::indito();
+        std::thread::spawn(move || {
+            if let Err(hiba) = indito.cim_megnyitasa("https://mail.google.com") {
+                crate::naplo(&format!("Gmail-oldal megnyitása: {hiba}"));
+            }
+        });
+    });
 }
 
 struct Tar {
@@ -707,6 +734,7 @@ pub(crate) fn bekot(
     global.on_level_valasz(move |igen| {
         let _ = level_valasz_ki.send(FeluletiEsemeny::Talca(TalcaEsemeny::LevelValasz(igen)));
     });
+    valaszto_bekotese(app, ki);
     let gyenge = app.as_weak();
     global.on_forgatas_balra(move || {
         if let Some(app) = gyenge.upgrade() {

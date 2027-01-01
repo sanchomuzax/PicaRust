@@ -8,6 +8,7 @@ use crate::felulet_generalt::{AppWindow, BeallitasokAllapot};
 use crate::importalas_felulet_beallitas::{
     alapertelmezett_cel, KULCS_ALAP_CEL, KULCS_AUTO_KIZARAS,
 };
+use crate::level::LevelBeallitas;
 use crate::mappalista_nezet::{RendszerMappak, TaroltErtek};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -23,6 +24,7 @@ pub(crate) struct BeallitasErtekek {
     pub(crate) nyelv: String,
     pub(crate) import_cel: String,
     pub(crate) utolso_ful: i32,
+    pub(crate) level: LevelBeallitas,
 }
 
 impl BeallitasErtekek {
@@ -47,11 +49,13 @@ impl BeallitasErtekek {
             nyelv: megjelenitett_nyelv(opciok.nyelv_varakozo.as_deref(), opciok.nyelv.as_deref()),
             import_cel: alapertelmezett_cel(opciok.import_cel.as_deref(), rendszer_mappak),
             utolso_ful: tarolt_beallitas_ful(opciok.utolso_beallitas_ful.as_deref(), 0),
+            level: LevelBeallitas::taroltbol(&opciok.level),
         }
     }
 
     /// Az elfogadott (a piszkozattól független) értékek a felület állapotából.
-    pub(crate) fn allapotbol(b: &BeallitasokAllapot<'_>) -> Self {
+    pub(crate) fn allapotbol(app: &AppWindow) -> Self {
+        let b = app.global::<BeallitasokAllapot>();
         Self {
             effektusok: b.get_effektusok(),
             segedjelolesek: b.get_segedjelolesek(),
@@ -64,10 +68,13 @@ impl BeallitasErtekek {
             nyelv: b.get_nyelv().to_string(),
             import_cel: b.get_import_cel().to_string(),
             utolso_ful: b.get_utolso_ful().clamp(0, 8),
+            level: LevelBeallitas::allapotbol(app),
         }
     }
 
-    fn elfogadottkent(&self, b: &BeallitasokAllapot<'_>) {
+    fn elfogadottkent(&self, app: &AppWindow) {
+        self.level.elfogadottkent(app);
+        let b = app.global::<BeallitasokAllapot>();
         b.set_effektusok(self.effektusok);
         b.set_segedjelolesek(self.segedjelolesek);
         b.set_egy_kattintas(self.egy_kattintas);
@@ -82,13 +89,14 @@ impl BeallitasErtekek {
     }
 
     pub(crate) fn allapotra(&self, app: &AppWindow) {
+        self.elfogadottkent(app);
         let b = app.global::<BeallitasokAllapot>();
-        self.elfogadottkent(&b);
         if b.get_nyitva() {
             // a nyitott ablak piszkozatát a megnyitás saját olvasása frissíti
             return;
         }
 
+        self.level.piszkozatba(app);
         b.set_p_effektusok(self.effektusok);
         b.set_p_segedjelolesek(self.segedjelolesek);
         b.set_p_egy_kattintas(self.egy_kattintas);
@@ -104,8 +112,9 @@ impl BeallitasErtekek {
     /// A megnyitás után beolvasott értékek: a piszkozatnak csak az a mezője változik,
     /// amelyhez a felhasználó még nem nyúlt.
     pub(crate) fn frissit_nem_szerkesztettet(&self, app: &AppWindow, nyitaskori: &Self) {
+        self.elfogadottkent(app);
+        self.level.frissit_nem_szerkesztettet(app, nyitaskori.level);
         let b = app.global::<BeallitasokAllapot>();
-        self.elfogadottkent(&b);
 
         if b.get_p_effektusok() == nyitaskori.effektusok {
             b.set_p_effektusok(self.effektusok);
@@ -202,6 +211,7 @@ impl BeallitasErtekek {
         if self.utolso_ful != regi.utolso_ful {
             ki.push(ful_kulcs(self.utolso_ful));
         }
+        ki.extend(self.level.valtozasok(regi.level));
         ki
     }
 }
