@@ -6,7 +6,7 @@
 import { AthelyezesAllapot } from "athelyezes.slint";
 import { PicasaGomb } from "parbeszed-elemek.slint";
 import { Eszkoztipp } from "eszkoztipp.slint";
-import { LevelAllapot, LevelValaszto } from "level_ablakok.slint";
+import { LevelAllapot } from "level_ablakok.slint";
 
 export struct TalcaKep {
     kep: image,
@@ -489,9 +489,6 @@ export component Meretcsuszka inherits Rectangle {
 // (`emailCountConfirmDialog`) kérdése a teljes ablak fölött. Modális: a kívül kattintás nem jut
 // tovább, csak a kérdést zárja be, mint a Qt `Dialog` alapesete.
 export component KeptalcaReteg inherits Rectangle {
-    if LevelAllapot.valaszto-nyitva: LevelValaszto {
-        x: 0px; y: 0px; width: parent.width; height: parent.height;
-    }
     // a méretek a futtatott PicasaPy-ból mértek (referencia/picasapy-email-983); az Enter nem csinál semmit
     if KeptalcaAllapot.level-kerdes > 0: Rectangle {
         x: 0px; y: 0px; width: parent.width; height: parent.height;

@@ -74,9 +74,9 @@ impl LevelBeallitas {
         }
     }
 
-    /// Egyetlen kép küldésekor a kapcsoló az eredeti méretet kéri.
-    pub(crate) fn kuldesi_meret(self, darab: usize) -> u32 {
-        if darab == 1 && self.egy_kep_eredeti {
+    /// Ha nincs egynél több kijelölt sor, a kapcsoló az eredeti méretet kéri.
+    pub(crate) fn kuldesi_meret(self, tobb_sor: bool) -> u32 {
+        if !tobb_sor && self.egy_kep_eredeti {
             0
         } else {
             self.meret

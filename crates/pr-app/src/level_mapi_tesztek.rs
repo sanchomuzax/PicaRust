@@ -25,9 +25,9 @@ fn a_bemenet_tiszta_ascii_json_az_ekezet_es_az_idezojel_vedve() -> Result<(), St
 #[test]
 fn a_mapi_valaszkodjai_a_picasapy_uzeneteit_adjak() {
     let valasz = |szoveg: &str| eredmeny(Ok(szoveg.as_bytes().to_vec()));
-    assert_eq!(valasz("0"), Ok(()));
-    // a bezárt levélszerkesztő nem hiba
-    assert_eq!(valasz("1\r\n"), Ok(()));
+    assert_eq!(valasz("0"), Ok(Atadas::Atveve));
+    // a bezárt levélszerkesztő nem hiba, de a levél nem ment tovább
+    assert_eq!(valasz("1\r\n"), Ok(Atadas::Bezarva));
     let hibak = [
         (
             "9",

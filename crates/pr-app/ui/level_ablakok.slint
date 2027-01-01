@@ -74,6 +74,7 @@ component Radio inherits Rectangle {
     in property <string> felirat;
     in property <bool> kivalasztott;
     in property <bool> engedelyezett: true;
+    in property <length> felirat-x: 26px;
     callback kattintva();
 
     height: 22px;
@@ -84,7 +85,7 @@ component Radio inherits Rectangle {
         engedelyezett: root.engedelyezett;
     }
     Text {
-        x: 26px;
+        x: root.felirat-x;
         y: 3px;
         height: 17px;
         vertical-alignment: center;
@@ -98,7 +99,7 @@ component Radio inherits Rectangle {
     }
 }
 
-// A melléklet-méret hétközes csúszkája (a PicasaPy `SIZE_STEPS` lépései). Ismeretlen tárolt
+// A melléklet-méret csúszkája, hét állással (a PicasaPy `SIZE_STEPS` lépései). Ismeretlen tárolt
 // méretnél a legközelebbi lépést mutatja, az érték csak mozdításkor változik.
 component MeretCsuszka inherits Rectangle {
     in property <int> ertek;
@@ -108,6 +109,8 @@ component MeretCsuszka inherits Rectangle {
     property <int> allas: root.ertek <= 240 ? 0 : root.ertek <= 400 ? 1 : root.ertek <= 560 ? 2
         : root.ertek <= 720 ? 3 : root.ertek <= 912 ? 4 : root.ertek <= 1112 ? 5
         : root.ertek <= 1400 ? 6 : 7;
+    // a felirat a csúszka lépését írja ki, nem a tárolt értéket (PicasaPy `aktualisMeret`)
+    out property <int> mutatott: root.lepesek[root.allas];
 
     function allit(x: length) {
         let uj = round(clamp((x - 6px) / (root.width - 12px), 0, 1) * 7);
@@ -165,12 +168,14 @@ component Cim inherits Text {
     height: 17px;
     vertical-alignment: center;
     font-size: 12px;
+    // a Qt egész képpontos betűhelyeihez (a hosszabb címkék vége különben 1 képponttal előrébb ül)
+    letter-spacing: 0.02px;
     color: #1c1b19;
 }
 
 // A Beállítások E-mail lapja; a lap a (12, 43) pontban kezdődik.
 export component LevelBeallitasFul inherits Rectangle {
-    Cim { y: 3px; text: "Levelezőprogram:"; }
+    Cim { y: 4px; text: "Levelezőprogram:"; }
     Radio {
         x: 109px;
         y: 0px;
@@ -196,21 +201,21 @@ export component LevelBeallitasFul inherits Rectangle {
         engedelyezett: false;
     }
 
-    Cim { y: 75px; text: "Több kép mérete:"; }
-    MeretCsuszka {
+    Cim { y: 76px; text: "Több kép mérete:"; }
+    meret-csuszka := MeretCsuszka {
         x: 107px;
         y: 77px;
         ertek: LevelAllapot.p-meret;
         allitva(uj) => { LevelAllapot.p-meret = uj; }
     }
-    Cim { x: 235px; y: 75px; text: LevelAllapot.p-meret + " képpont"; }
+    Cim { x: 235px; y: 76px; text: meret-csuszka.mutatott + " képpont"; }
 
-    Cim { y: 98px; text: "Egyedülálló képek mérete:"; }
+    Cim { y: 99px; text: "Egyedülálló képek mérete:"; }
     Radio {
         x: 155px;
         y: 95px;
         width: parent.width - 155px;
-        felirat: "Több elemmel azonos (" + LevelAllapot.p-meret + " képpont)";
+        felirat: "Több elemmel azonos (" + meret-csuszka.mutatott + " képpont)";
         kivalasztott: !LevelAllapot.p-egy-kep-eredeti;
         kattintva => { LevelAllapot.p-egy-kep-eredeti = false; }
     }
@@ -223,7 +228,7 @@ export component LevelBeallitasFul inherits Rectangle {
         kattintva => { LevelAllapot.p-egy-kep-eredeti = true; }
     }
 
-    Cim { y: 148px; text: "Mozgófilmek küldése másként:"; }
+    Cim { y: 149px; text: "Mozgófilmek küldése másként:"; }
     Radio {
         x: 181px;
         y: 145px;
@@ -237,11 +242,12 @@ export component LevelBeallitasFul inherits Rectangle {
         y: 170px;
         width: parent.width - 180px;
         felirat: "Teljes mozgófilm";
+        felirat-x: 27px;
         kivalasztott: LevelAllapot.p-teljes-film;
         kattintva => { LevelAllapot.p-teljes-film = true; }
     }
 
-    Cim { y: 199px; text: "Kimeneti formátum:"; }
+    Cim { y: 200px; text: "Kimeneti formátum:"; }
     Rectangle {
         x: 127px;
         y: 200px;
@@ -304,7 +310,7 @@ export component LevelValaszto inherits Rectangle {
 
         Text {
             x: 18px;
-            y: 47px;
+            y: 46px;
             height: 20px;
             vertical-alignment: center;
             text: "Válasszon levelezőprogramot";
@@ -359,7 +365,7 @@ export component LevelValaszto inherits Rectangle {
             y: 215px;
             text: "Nincs Gmail-fiókja? Nyisson egy fiókot ingyen.";
         }
-        Rectangle { x: 22px; y: 230px; width: link.preferred-width; height: 1px; background: #1c1b19; }
+        Rectangle { x: 22px; y: 228px; width: link.preferred-width; height: 1px; background: #1c1b19; }
         TouchArea {
             x: 18px;
             y: 211px;
@@ -371,7 +377,7 @@ export component LevelValaszto inherits Rectangle {
 
         Rectangle {
             x: 24px;
-            y: 258px;
+            y: 257px;
             width: 14px;
             height: 14px;
             background: #ffffff;
@@ -410,6 +416,8 @@ export component LevelValaszto inherits Rectangle {
             width: 48px;
             height: 29px;
             felirat: "Súgó";
+            felirat-eltolas: 1px;
+            felirat-eltolas-y: -1px;
             kattintva => { LevelAllapot.sugo = !LevelAllapot.sugo; }
         }
         PicasaGomb {
@@ -418,6 +426,8 @@ export component LevelValaszto inherits Rectangle {
             width: 57px;
             height: 29px;
             felirat: "Mégse";
+            felirat-eltolas: 1px;
+            felirat-eltolas-y: -1px;
             kattintva => { LevelAllapot.megse(); }
         }
     }

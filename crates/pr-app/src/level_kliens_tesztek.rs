@@ -49,6 +49,18 @@ fn a_kezelo_fajlja_az_adatmappakbol_utvonal_nelkul_keresett() -> Result<(), Stri
     Ok(())
 }
 
+#[test]
+fn az_elakadt_lekerdezes_nem_tartja_fel_a_kuldest() {
+    let (enged, var) = std::sync::mpsc::channel::<()>();
+    let elakadt = idokorlattal(Duration::from_millis(50), move || var.recv().is_ok());
+    assert_eq!(elakadt, None);
+    assert!(
+        enged.send(()).is_ok(),
+        "a lekérdezés nem a határidőn állt meg"
+    );
+    assert_eq!(idokorlattal(Duration::from_secs(30), || 7), Some(7));
+}
+
 /// A `shlwapi` lekérdezés lefordul és lefut (a gépen nem biztos, hogy van `mailto` társítás).
 #[cfg(windows)]
 #[test]

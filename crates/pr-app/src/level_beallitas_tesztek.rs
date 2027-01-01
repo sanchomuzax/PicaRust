@@ -13,6 +13,7 @@ use super::bekot_kezelo;
 use crate::beallitas_tar;
 use crate::felulet::Kezelo;
 use crate::felulet_generalt::{BeallitasokAllapot, LevelAllapot};
+use crate::level::elemek::{hianyzo_elemek, Elem};
 use crate::menusor_felulet::{bekot as menu_bekot, vegrehajt, Parancs};
 use crate::ures_allapot::tesztek::probaablak;
 
@@ -25,6 +26,33 @@ const EGY_UGYANAKKORA: (f32, f32) = (339.0, 273.0);
 const EGY_EREDETI: (f32, f32) = (339.0, 298.0);
 const ELSO_KOCKA: (f32, f32) = (365.0, 323.0);
 const TELJES_FILM: (f32, f32) = (364.0, 348.0);
+
+/// A lap feliratai és jelölői a párbeszéd 680x460-as tartalmában, a PicasaPy helyein. A tiltott
+/// kimeneti-formátum jelölőnégyzete halványsága miatt 64-es küszöbön nem mérhető.
+const LAP_ELEMEK: [Elem; 22] = [
+    ("levelezo_cim", 12, 46, 101, 17),
+    ("kerdez_radio", 127, 47, 14, 14),
+    ("kerdez_felirat", 147, 46, 190, 17),
+    ("rendszer_radio", 126, 72, 14, 14),
+    ("rendszer_felirat", 146, 71, 356, 17),
+    ("google_radio", 126, 97, 14, 14),
+    ("google_felirat", 146, 96, 139, 17),
+    ("meret_cim", 12, 118, 99, 17),
+    ("csuszka", 119, 120, 121, 14),
+    ("meret_ertek", 247, 118, 71, 17),
+    ("egy_cim", 12, 141, 147, 17),
+    ("ugyanaz_radio", 173, 142, 14, 14),
+    ("ugyanaz_felirat", 193, 141, 204, 17),
+    ("eredeti_radio", 172, 167, 14, 14),
+    ("eredeti_felirat", 192, 166, 78, 17),
+    ("film_cim", 12, 191, 173, 17),
+    ("kocka_radio", 199, 192, 14, 14),
+    ("kocka_felirat", 219, 191, 79, 17),
+    ("film_radio", 198, 217, 14, 14),
+    ("film_felirat", 218, 216, 95, 17),
+    ("formatum_cim", 12, 242, 113, 17),
+    ("formatum_felirat", 153, 242, 334, 17),
+];
 
 #[test]
 fn az_email_lap_a_megse_utan_eldob_az_ok_utan_ment() -> Result<(), String> {
@@ -139,5 +167,36 @@ fn az_email_lap_a_picasapy_kepet_koveti() -> Result<(), String> {
         elteres.egyezik(0.05),
         "5% fölötti eltérés, lásd a FELULETHUSEG sort"
     );
+    let hibas = hianyzo_elemek("email_beallitasok_lap", &py, &tartalom, &LAP_ELEMEK)?;
+    assert!(hibas.is_empty(), "hiányzó vagy elcsúszott elem: {hibas:?}");
+    Ok(())
+}
+
+/// Ismeretlen tárolt méretnél a két felirat a legközelebbi lépést írja ki, ahogy a PicasaPy; a
+/// tárolt érték a csúszka mozdításáig megmarad.
+#[test]
+fn az_ismeretlen_meret_felirata_a_csuszka_lepese() -> Result<(), String> {
+    let (ablak, app) = probaablak()?;
+    ablak.set_size(PhysicalSize::new(1000, 680));
+    let b = app.global::<BeallitasokAllapot>();
+    b.invoke_nyitas_kerve();
+    b.set_ful(1);
+    let l = app.global::<LevelAllapot>();
+    let kep = |meret: i32| {
+        l.set_p_meret(meret);
+        slint::platform::update_timers_and_animations();
+        ablak.request_redraw();
+        let mut puffer = vec![slint::Rgb8Pixel::default(); 1000 * 680];
+        ablak.draw_if_needed(|rajzolo| {
+            rajzolo.render(&mut puffer, 1000);
+        });
+        puffer
+    };
+    for (tarolt, lepes, masik) in [(500, 480, 640), (0, 160, 320), (5000, 1600, 1200)] {
+        let latszik = kep(tarolt);
+        assert_eq!(l.get_p_meret(), tarolt, "a tárolt méret megváltozott");
+        assert!(latszik == kep(lepes), "{tarolt}: nem a {lepes} látszik");
+        assert!(latszik != kep(masik), "a kép nem függ a mérettől");
+    }
     Ok(())
 }

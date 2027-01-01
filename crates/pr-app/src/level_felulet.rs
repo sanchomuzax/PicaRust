@@ -3,7 +3,6 @@
 
 use std::cell::RefCell;
 use std::panic::AssertUnwindSafe;
-use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::time::Duration;
 
@@ -13,7 +12,7 @@ use super::super::{FeluletiEsemeny, Kezelo};
 use crate::felulet_generalt::{KeptalcaAllapot, LevelAllapot};
 use crate::keptalca::felulet::{talca_megtartott_utak, talca_utak, TalcaEsemeny};
 use crate::level::beallitas::KULCS_ALAP_KLIENS;
-use crate::level::{LevelBeallitas, Mellekletek, Nezet, ELKESZITES, MEGEROSITES_HATAR};
+use crate::level::{Kuldendo, LevelBeallitas, Mellekletek, Nezet, ELKESZITES, MEGEROSITES_HATAR};
 use crate::mappalista_nezet::TaroltErtek;
 use crate::szerkeszto_munkas::SzerkesztoMunkas;
 use crate::{AppWindow, HibasavAllapot};
@@ -26,7 +25,7 @@ const MEGSZAKADT: &str = "Az e-mail küldése váratlanul megszakadt.";
 #[derive(Default)]
 struct Kuldes {
     /// A 20 fölötti kérdés idejére eltett képek: azok mennek, amelyekre a kérdés szólt.
-    kerdesben: Option<Vec<PathBuf>>,
+    kerdesben: Option<Kuldendo>,
     folyamatban: bool,
     /// A választó ablak alatt az elkészült mellékletek.
     elokeszitve: Option<Mellekletek>,
@@ -89,25 +88,24 @@ impl Kezelo {
         if foglalt {
             return;
         }
-        let utak = self.level_utak(app);
-        if utak.is_empty() {
+        let Some(kuldendo) = self.level_kuldendo(app) else {
             return;
-        }
-        if utak.len() > MEGEROSITES_HATAR {
-            let darab = i32::try_from(utak.len()).unwrap_or(i32::MAX);
-            KULDES.with(|kuldes| kuldes.borrow_mut().kerdesben = Some(utak));
+        };
+        if kuldendo.utak.len() > MEGEROSITES_HATAR {
+            let darab = i32::try_from(kuldendo.utak.len()).unwrap_or(i32::MAX);
+            KULDES.with(|kuldes| kuldes.borrow_mut().kerdesben = Some(kuldendo));
             app.global::<KeptalcaAllapot>().set_level_kerdes(darab);
             return;
         }
-        self.level_kuldes(app, utak);
+        self.level_kuldes(app, kuldendo);
     }
 
     /// A 20 fölötti kérdés válasza; Mégsénél semmi nem készül és semmi nem indul.
     pub(in crate::felulet) fn level_valasz(&mut self, app: &AppWindow, igen: bool) {
         app.global::<KeptalcaAllapot>().set_level_kerdes(0);
-        let utak = KULDES.with(|kuldes| kuldes.borrow_mut().kerdesben.take());
-        if let (true, Some(utak)) = (igen, utak) {
-            self.level_kuldes(app, utak);
+        let kuldendo = KULDES.with(|kuldes| kuldes.borrow_mut().kerdesben.take());
+        if let (true, Some(kuldendo)) = (igen, kuldendo) {
+            self.level_kuldes(app, kuldendo);
         }
     }
 
@@ -167,27 +165,29 @@ impl Kezelo {
         });
     }
 
-    fn level_utak(&self, app: &AppWindow) -> Vec<PathBuf> {
+    fn level_kuldendo(&self, app: &AppWindow) -> Option<Kuldendo> {
         let nezo_nyitva = app.get_nezo_nyitva();
-        let (nezet, van_celkep, van_kijeloles) = {
+        let (nezet, van_celkep, van_kijeloles, tobb_sor) = {
             let allapot = self.allapot.borrow();
             if nezo_nyitva {
                 let nezett = allapot.nezo_celkep_ut();
                 let van = nezett.is_some();
-                (Nezet::Nezo { nezett }, van, false)
+                (Nezet::Nezo { nezett }, van, false, false)
             } else {
                 let kijelolt = allapot.kijelolt_utak();
                 let van = !kijelolt.is_empty();
-                (Nezet::Racs { kijelolt }, false, van)
+                let tobb_sor = kijelolt.len() > 1;
+                (Nezet::Racs { kijelolt }, false, van, tobb_sor)
             }
         };
         if !crate::level::engedelyezett(nezo_nyitva, van_celkep, van_kijeloles) {
-            return Vec::new();
+            return None;
         }
-        crate::level::kuldendo_utak(talca_utak(), talca_megtartott_utak(), nezet)
+        let utak = crate::level::kuldendo_utak(talca_utak(), talca_megtartott_utak(), nezet);
+        (!utak.is_empty()).then_some(Kuldendo { utak, tobb_sor })
     }
 
-    fn level_kuldes(&mut self, app: &AppWindow, utak: Vec<PathBuf>) {
+    fn level_kuldes(&mut self, app: &AppWindow, kuldendo: Kuldendo) {
         KULDES.with(|kuldes| kuldes.borrow_mut().folyamatban = true);
         jelzes_mutatasa(app);
         let beallitas = LevelBeallitas::allapotbol(app);
@@ -200,7 +200,7 @@ impl Kezelo {
         hatterben(self.felulet_ki.clone(), move || {
             mentesek_bevarasa(&kesz_be, munkas.as_ref())?;
             let mellekletek =
-                crate::level::elokeszit(indito.as_ref(), utak, gyorstar.as_deref(), beallitas)?;
+                crate::level::elokeszit(indito.as_ref(), kuldendo, gyorstar.as_deref(), beallitas)?;
             if beallitas.alap_kliens {
                 if elkeszult_ki
                     .send(FeluletiEsemeny::Talca(TalcaEsemeny::LevelElkeszult))

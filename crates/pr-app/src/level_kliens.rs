@@ -8,6 +8,8 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 const VARAKOZAS: Duration = Duration::from_secs(2);
+/// A PowerShell hidegindítása a fordítással együtt lassú gépen több másodperc.
+const WINDOWS_VARAKOZAS: Duration = Duration::from_secs(10);
 
 const WINDOWS_PARANCS: &str = "$ErrorActionPreference='Stop'; \
      Add-Type -TypeDefinition 'using System; using System.Text; \
@@ -25,7 +27,10 @@ fn nem_ures(szoveg: &str) -> Option<String> {
 
 pub(super) fn rendszer_neve() -> Option<String> {
     if cfg!(windows) {
-        let kimenet = crate::elso_inditas::meghajtok::powershell_kimenet(WINDOWS_PARANCS).ok()?;
+        let kimenet = idokorlattal(WINDOWS_VARAKOZAS, || {
+            crate::elso_inditas::meghajtok::powershell_kimenet(WINDOWS_PARANCS)
+        })?
+        .ok()?;
         nem_ures(&String::from_utf8_lossy(&kimenet))
     } else if cfg!(target_os = "linux") {
         let azonosito = mailto_kezelo()?;
@@ -35,6 +40,27 @@ pub(super) fn rendszer_neve() -> Option<String> {
     } else {
         None
     }
+}
+
+/// A művelet eredménye, ha a határidőn belül elkészül. Elakadt lekérdezés után a küldés a
+/// levelező neve nélkül folytatódik.
+pub(super) fn idokorlattal<T: Send + 'static>(
+    hatarido: Duration,
+    muvelet: impl FnOnce() -> T + Send + 'static,
+) -> Option<T> {
+    let (ki, be) = std::sync::mpsc::channel();
+    let szal = std::thread::Builder::new()
+        .name("levelezo-neve".to_owned())
+        .spawn(move || ki.send(muvelet()).is_ok());
+    if let Err(hiba) = szal {
+        crate::naplo(&format!("levelező neve: a szál nem indult: {hiba}"));
+        return None;
+    }
+    let eredmeny = be.recv_timeout(hatarido).ok();
+    if eredmeny.is_none() {
+        crate::naplo("levelező neve: a lekérdezés nem készült el időben");
+    }
+    eredmeny
 }
 
 /// Az `xdg-settings` `mailto` kezelője; a válaszára legfeljebb két másodpercet várunk.
