@@ -27,7 +27,8 @@ pub(crate) mod exportalas_beallitas;
 mod exportalt_mappak;
 #[path = "hatterkep_felulet.rs"]
 pub(super) mod hatterkep_felulet;
-use export_felulet::{ExportInditas, ExportUzenet};
+pub(crate) use export_felulet::ExportInditas;
+use export_felulet::ExportUzenet;
 #[path = "athelyezes_felulet_cel.rs"]
 mod cel_sor;
 #[path = "athelyezes_felulet_ejtes.rs"]
@@ -227,26 +228,21 @@ pub(super) struct AthelyezesKezelo {
     pub(super) masolas_teszt_muveletek: Option<athelyezes::Muveletek>,
 }
 impl Drop for AthelyezesKezelo {
-    /// Kilépéskor a folyamatban lévő áthelyezés és háttérkép befejeződik, nem szakad félbe.
+    /// Kilépéskor a folyamatban lévő áthelyezés és háttérkép befejeződik, nem szakad félbe,
+    /// és a mögötte sorban álló írások az új helyen lefutnak (#1007).
     fn drop(&mut self) {
         if let Some(szal) = self.hatterkep_szal.take() {
             let _ = szal.join();
         }
-        // a csatorna eldobása engedi tovább a nyugtára váró áthelyezést
-        if self.mappa_uzenetek.take().is_some()
-            && !self.mappa_mozgat.load(std::sync::atomic::Ordering::SeqCst)
-        {
-            // a nyitott célválasztóra a kilépés nem vár: a szál a csatorna nélkül nem mozgat
-            return;
-        }
-        // a tulajdonságok átnevezése (#968) a nyugtájára vár: az eldobott üzenet engedi tovább
-        self.szakasz = Szakasz::default();
-        if let Some(szal) = self.szal.take() {
-            let _ = szal.join();
-        }
+        crate::felulet::csoportos_szerkesztes_felulet::kilepeskor_bevaras();
+        self.kilepeskor_bevar();
     }
 }
 impl AthelyezesKezelo {
+    #[cfg(test)]
+    pub(crate) fn teszt_mappa_valaszto(&mut self, v: crate::picasa_atvetel_felulet::MappaValaszto) {
+        self.mappa_valaszto = Some(v);
+    }
     /// A program kezelője: a célmappát a rendszer fájlkezelője nyitja meg.
     pub(super) fn valodi() -> Self {
         // a `Drop` miatt a struktúra-kiterjesztés (`..default()`) nem használható

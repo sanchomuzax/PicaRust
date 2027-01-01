@@ -1,16 +1,4 @@
-//! A Mappa áthelyezése a felületen (#937). Egy háttérszál nyitja a mappaválasztót, végzi az
-//! áthelyezést a mappafigyelő megállítása mellett, és átírja a bélyegkép-gyorstárat meg a figyelt
-//! mappák listáit; a felület szála csak a program állapotát írja át az új helyre.
-
-use std::fs;
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{self, RecvTimeoutError, Sender, TryRecvError};
-use std::sync::Arc;
-use std::time::Duration;
-
-use slint::ComponentHandle;
-
+//! A Mappa áthelyezése a felületen (#937), háttérszálon, a bélyegkép-gyorstár átírása mellett.
 use super::{AthelyezesKezelo, Szakasz};
 use crate::athelyezes::mappa::vedett::{self, Vedett};
 use crate::athelyezes::mappa::{atirt_ut, mappat_athelyez, MappaMuveletek};
@@ -28,42 +16,36 @@ use crate::ures_allapot::OlvasasJelzo;
 use crate::{naplo, AppWindow, AthelyezesAllapot, HibasavAllapot};
 use pr_index::Index;
 use pr_thumbs::belyegkep;
-
-/// Az elfogadott cél kulcsa, ahogy a PicasaPy tárolja.
+use slint::ComponentHandle;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, RecvTimeoutError, Sender, TryRecvError};
+use std::sync::Arc;
+use std::time::Duration;
 pub(super) const KULCS_UTOLSO_CEL: &str = "Preferences/MoveFolderLastPath";
-/// A PicasaPy `Browse for Folder` fordítása.
 const VALASZTO_CIM: &str = "Mappa tallózása";
-/// Ennyit vár a háttérszál arra, hogy a keresőszál átírja az indexet.
 const NYUGTA_VARAKOZAS: Duration = Duration::from_secs(30);
 /// A PicasaPy a mozgatás alatt nem vesz át új kérést (modális választó, a felület szálán futó
 /// művelet); itt a felület él, ezért az elutasított kérés a hibasávon szól.
 const UZENET_FOGLALT: &str = "Egy másik fájlművelet még tart. Próbáld újra, ha befejeződött.";
 pub(super) const UZENET_BEOLVASAS: &str =
     "A képtár beolvasása még tart. Próbáld újra, ha befejeződött.";
-
-/// A háttérszál üzenetei.
 pub(super) enum Uzenet {
-    /// A választott cél: a lemezművelet eredményétől függetlenül megjegyzendő.
     Valasztott(PathBuf),
     Semmi,
     Hiba(String),
     Kesz(Box<Kesz>),
 }
-
-/// A sikeres áthelyezés a felület teendőivel.
 pub(crate) struct Kesz {
     regi: PathBuf,
     uj: PathBuf,
-    /// Az új hely a képtáron kívül esik: a mappa eltűnik a listából.
     kivul: bool,
-    /// A régi helyen már másik bejegyzés áll: a program a régi úton marad (#937).
     horgony_marad: bool,
     maradek: Option<PathBuf>,
     /// Az index átírása után kell jelezni, addig a mappafigyelő áll.
     nyugta: Sender<()>,
 }
-
-/// Amit a háttérszál a felület szálától kap.
 struct Keres {
     forras: PathBuf,
     gyorstar: Option<PathBuf>,
@@ -77,7 +59,6 @@ struct Keres {
     /// A mentő szál kapuja: a tényleges mozgatás idejére zárva (#1135).
     kapu: MentesKapu,
 }
-
 /// A rendszer mappaválasztója; a záró elválasztó nélkül a `zenity` a szülőben nyílna.
 fn rendszer_valaszto() -> MappaValaszto {
     Arc::new(|kiindulo: &str, cim: &str| {
@@ -90,7 +71,6 @@ fn rendszer_valaszto() -> MappaValaszto {
         crate::picasa_atvetel_felulet::konyvtarvalaszto(&kiindulo, cim)
     })
 }
-
 fn szal(keres: Keres, ki: &Sender<Uzenet>) -> Uzenet {
     // a kezdőhely a megjegyzett cél, ha még mappa, különben maga az áthelyezendő mappa
     let kiindulo = keres
@@ -111,7 +91,6 @@ fn szal(keres: Keres, ki: &Sender<Uzenet>) -> Uzenet {
         // a program a nyitott választó alatt bezárult: már nincs, aki az indexet átírja
         return Uzenet::Semmi;
     }
-    // a mappa önmagára választása hatás nélküli és csendes
     if cel == keres.forras {
         return Uzenet::Semmi;
     }
@@ -146,15 +125,12 @@ fn szal(keres: Keres, ki: &Sender<Uzenet>) -> Uzenet {
     atvetelre_var(atvetel, elkuldve, keres.gyorstar.as_deref());
     Uzenet::Semmi
 }
-
-/// Az index átírására várakozó áthelyezés.
 pub(crate) struct Atvetel {
     nyugta: mpsc::Receiver<()>,
     regi: PathBuf,
     uj: PathBuf,
     horgony_marad: bool,
 }
-
 /// Az áthelyezett vagy átnevezett (#968) mappa kísérőadatai: szerkesztések, bélyegképek, a figyelt
 /// és kizárt mappák listái, és a mappafigyelő átírási sora. A `Kesz` a felületé, az `Atvetel`
 /// pedig az [`atvetelre_var`]-é.
@@ -198,7 +174,6 @@ pub(crate) fn kiserok_atirasa(
     });
     (kesz, atvetel)
 }
-
 /// Megvárja, hogy a felület átvegye az áthelyezést. A nyugta nélkül eldobott üzenet azt jelenti,
 /// hogy a program közben kilépett vagy nincs kereső: ilyenkor itt íródik át az index, különben a
 /// mappa a csak ott élő adatait elvesztené.
@@ -212,7 +187,6 @@ pub(crate) fn atvetelre_var(atvetel: Atvetel, elkuldve: bool, gyorstar: Option<&
         indexet_atir(&gyorstar.join(INDEX_FAJL), &atvetel.regi, &atvetel.uj);
     }
 }
-
 /// A választott célmappa a bejárás útalakjában (a PicasaPy `normalize_path`-a): a jelképes link
 /// feloldva, a képtáron belül pedig a gyökér alakjában, hogy a mappafigyelő ne törlésnek és új
 /// mappának lássa.
@@ -221,16 +195,13 @@ fn bejarasi_alak(cel: &Path, gyoker: &Path) -> PathBuf {
     let gyoker = feloldott_gyoker(gyoker);
     atirt_ut(&cel, &feloldott_utvonal(&gyoker), &gyoker).unwrap_or(cel)
 }
-
 pub(super) fn jelzi(app: &AppWindow, uzenet: &str) {
     app.global::<HibasavAllapot>().set_szoveg(uzenet.into());
 }
-
 /// Igaz, ha a törlés egy futó mappaáthelyezés miatt nem indulhat; ilyenkor a hibasáv szól.
 pub(crate) fn mappa_mozog(app: &AppWindow) -> bool {
     app.global::<AthelyezesAllapot>().get_mappa_mozog()
 }
-
 fn indexet_atir(index_ut: &Path, regi: &Path, uj: &Path) {
     if !index_ut.is_file() {
         return;
@@ -243,7 +214,6 @@ fn indexet_atir(index_ut: &Path, regi: &Path, uj: &Path) {
         ));
     }
 }
-
 /// A gyorstár kulcsa az útvonalból is adódik: az áthelyezett képek bélyegképei az új kulcsra
 /// kerülnek, ezért nem készülnek újra.
 fn belyegeket_athelyez(gyorstar: &Path, regi: &Path, uj: &Path) {
@@ -293,7 +263,6 @@ fn belyegeket_athelyez(gyorstar: &Path, regi: &Path, uj: &Path) {
         }
     }
 }
-
 /// Az útvonallista átírása; `None`, ha egyik eleme sem az áthelyezett mappa alatti.
 fn listat_atir(lista: &[String], regi: &Path, uj: &Path) -> Option<Vec<String>> {
     let atirt: Vec<String> = lista
@@ -305,7 +274,6 @@ fn listat_atir(lista: &[String], regi: &Path, uj: &Path) -> Option<Vec<String>> 
         .collect();
     (atirt != lista).then_some(atirt)
 }
-
 /// Átmeneti fájlon át cseréli a listát, hogy félbeszakadva se vesszen el.
 fn listat_ir(fajl: &Path, bajtok: &[u8]) {
     let ideiglenes = fajl.with_extension("athelyezes-tmp");
@@ -315,7 +283,6 @@ fn listat_ir(fajl: &Path, bajtok: &[u8]) {
         ));
     }
 }
-
 /// A figyelt és a kizárt mappák listáiban átírja az áthelyezett mappát. Az első érték igaz, ha
 /// az új hely a képtáron kívülre került, a második, ha a horgony a régi úton marad.
 fn listakat_atir(gyorstar: &Path, gyoker: &Path, regi: &Path, uj: &Path) -> (bool, bool) {
@@ -370,14 +337,12 @@ fn listakat_atir(gyorstar: &Path, gyoker: &Path, regi: &Path, uj: &Path) -> (boo
         .any(|ut| uj.starts_with(feloldott_utvonal(&ut)));
     (kivul, horgony_marad)
 }
-
 impl Kesz {
     /// Az áthelyezett mappa új útja.
     pub(super) fn uj(&self) -> &Path {
         &self.uj
     }
 }
-
 impl AthelyezesKezelo {
     /// Az ismert mappákat háttérszálon kéri le; addig csak a rendszerutak védettek.
     pub(super) fn vedettek_betoltese(&mut self) {
@@ -387,7 +352,6 @@ impl AthelyezesKezelo {
         });
         self.vedett_betoltes = Some(be);
     }
-
     fn vedettek_atvetele(&mut self) {
         let Some(be) = &self.vedett_betoltes else {
             return;
@@ -398,6 +362,52 @@ impl AthelyezesKezelo {
             Err(TryRecvError::Disconnected) => {}
         }
         self.vedett_betoltes = None;
+    }
+    pub(super) fn kilepeskor_bevar(&mut self) {
+        let uzenetek = self.mappa_uzenetek.take();
+        if uzenetek.is_some() && !self.mappa_mozgat.load(Ordering::SeqCst) {
+            self.varakozok_kilepeskor();
+            return;
+        }
+        if let Some(be) = &uzenetek {
+            while let Ok(uzenet) = be.recv() {
+                match uzenet {
+                    Uzenet::Kesz(kesz) => {
+                        self.varakozokat_atir(&kesz.regi, &kesz.uj);
+                        // nyugta nélkül eldobva az áthelyező szál írja át az indexet (#1007)
+                        break;
+                    }
+                    Uzenet::Valasztott(_) => {}
+                    Uzenet::Semmi | Uzenet::Hiba(_) => break,
+                }
+            }
+        }
+        self.szakasz = Szakasz::default();
+        if let Some(szal) = self.szal.take() {
+            let _ = szal.join();
+        }
+        self.varakozok_kilepeskor();
+    }
+    fn varakozok_kilepeskor(&mut self) {
+        use crate::felulet::csoportos_szerkesztes_felulet::{kilepeskor_futtat, CsoportosParancs};
+        let gyorstar = self.export_gyorstar.clone().unwrap_or_default();
+        for esemeny in std::mem::take(&mut self.varakozo) {
+            let munka = match esemeny {
+                FeluletiEsemeny::CsillagozasKerelem(m, utak) => {
+                    Some((CsoportosParancs::Csillag(m), utak))
+                }
+                FeluletiEsemeny::CsoportosKerelem(parancs, utak, _) => Some((parancs, utak)),
+                FeluletiEsemeny::NezoEffektKerelem(e, ut) => {
+                    Some((CsoportosParancs::Effekt(e), vec![ut]))
+                }
+                _ => None,
+            };
+            if let Some((parancs, utak)) = munka {
+                if let Some(hiba) = kilepeskor_futtat(parancs, utak, &gyorstar) {
+                    naplo(&format!("sorban álló írás kilépéskor: {hiba}"));
+                }
+            }
+        }
     }
     pub(super) fn varakozokat_atir(&mut self, regi: &Path, uj: &Path) {
         use crate::mappa_muveletek::MappaEsemeny as M;
@@ -444,7 +454,6 @@ impl AthelyezesKezelo {
         }
     }
 }
-
 impl Kezelo {
     /// A szerkesztő mentő szálának kapuja; mentő szál nélkül egy senkit sem várató kapu.
     pub(super) fn mentes_kapu(&self) -> MentesKapu {
@@ -453,7 +462,6 @@ impl Kezelo {
             .map(SzerkesztoMunkas::kapu)
             .unwrap_or_default()
     }
-
     /// Igaz, ha a fájlművelet egy futó mappaáthelyezés (a nyitott választót is beleértve) miatt
     /// nem indulhat; ilyenkor a hibasáv szól.
     pub(in crate::felulet) fn mappa_mozgas_elutasit(
@@ -586,7 +594,6 @@ impl Kezelo {
         }
         true
     }
-
     /// A menüpont választása: egyszerre egy fájlművelet fut.
     pub(in crate::felulet) fn mappa_athelyezes_kerelem(
         &mut self,
@@ -643,15 +650,18 @@ impl Kezelo {
             let _ = ki.send(vege);
         }));
         self.athelyezes.szakasz = Szakasz::MappaAthelyezes;
+        crate::felulet::importalas_felulet::kezelok::mappa_valasztas_allit(true);
         app.global::<AthelyezesAllapot>().set_mappa_mozog(true);
         self.athelyezes.mappa_uzenetek = Some(be);
     }
-
     pub(in crate::felulet) fn mappa_athelyezes_utem(&mut self, app: &AppWindow) {
         self.athelyezes.vedettek_atvetele();
         while let Some(be) = &self.athelyezes.mappa_uzenetek {
             match be.try_recv() {
-                Ok(Uzenet::Valasztott(cel)) => self.utolso_celt_ment(&cel),
+                Ok(Uzenet::Valasztott(cel)) => {
+                    crate::felulet::importalas_felulet::kezelok::mappa_valasztas_allit(false);
+                    self.utolso_celt_ment(&cel);
+                }
                 Ok(Uzenet::Kesz(kesz)) => {
                     self.mappa_athelyezve(app, *kesz);
                     self.mappa_vege(app);
@@ -665,8 +675,8 @@ impl Kezelo {
             }
         }
     }
-
     fn mappa_vege(&mut self, app: &AppWindow) {
+        crate::felulet::importalas_felulet::kezelok::mappa_valasztas_allit(false);
         app.global::<AthelyezesAllapot>().set_mappa_mozog(false);
         self.athelyezes.mappa_uzenetek = None;
         if matches!(self.athelyezes.szakasz, Szakasz::MappaAthelyezes) {
@@ -682,7 +692,6 @@ impl Kezelo {
             )]);
         }
     }
-
     /// Az áthelyezett, kijelölt maradt mappa ága kinyílik, és mentődik utolsóként látottnak.
     fn athelyezett_mappa_latszik(&mut self, app: &AppWindow, uj: &Path) {
         let mut oldalsav = self.oldalsav_kezelo.borrow_mut();
@@ -698,7 +707,6 @@ impl Kezelo {
         oldalsav.utolso_mappat_ment(&aktiv);
         oldalsav.szinkronizal(app);
     }
-
     /// A mappa az új helyén jelenik meg: a kijelölés rajta marad, a betöltött bélyegképek és az
     /// útvonalhoz kötött adatok vele mennek.
     pub(super) fn mappa_athelyezve(&mut self, app: &AppWindow, kesz: Kesz) {
@@ -778,19 +786,15 @@ impl Kezelo {
         self.maradek_hibaja(app, maradek);
     }
 }
-
-#[cfg(test)]
-#[path = "athelyezes_felulet_mappa_tesztek.rs"]
-pub(super) mod tesztek;
-
 #[cfg(test)]
 #[path = "athelyezes_felulet_mappa_allapot_tesztek.rs"]
 mod allapot_tesztek;
-
 #[cfg(test)]
 #[path = "athelyezes_felulet_mappa_1104_tesztek.rs"]
 mod proba_1104_tesztek;
-
+#[cfg(test)]
+#[path = "athelyezes_felulet_mappa_tesztek.rs"]
+pub(super) mod tesztek;
 #[cfg(test)]
 #[path = "athelyezes_felulet_mappa_zaro_tesztek.rs"]
 mod zaro_tesztek;

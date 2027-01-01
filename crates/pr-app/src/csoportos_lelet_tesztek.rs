@@ -140,8 +140,8 @@ fn bezaras_irat_kozben(
     Ok(())
 }
 
-/// Kilépéskor a futó effekt épp írt mappája elkészül, a többi érintetlen; a mögötte várakozó
-/// forgatás viszont minden mappán végigmegy.
+/// Kilépéskor a futó effekt minden mappán elkészül (#1007), és a mögötte várakozó forgatás is
+/// végigmegy.
 #[test]
 fn kilepeskor_a_futo_effekt_mappaja_elkeszul_a_varakozo_forgatas_vegigmegy() -> Eredmeny {
     let (mut proba, _tar, mappa, orzo) = felulettel("csoportos-kilepes-effekt")?;
@@ -156,8 +156,8 @@ fn kilepeskor_a_futo_effekt_mappaja_elkeszul_a_varakozo_forgatas_vegigmegy() -> 
     assert!(elso.contains("rotate=rotate(1)"), "{elso}");
     assert!(masodik.contains("rotate=rotate(1)"), "{masodik}");
     assert!(
-        !masodik.contains("sepia"),
-        "a második mappa effektet kapott: {masodik}"
+        masodik.contains("sepia=1;"),
+        "a második mappa effektje elmaradt: {masodik}"
     );
     Ok(())
 }
