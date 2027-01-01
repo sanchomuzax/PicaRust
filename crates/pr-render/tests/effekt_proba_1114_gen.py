@@ -8,6 +8,10 @@ import numpy as np
 from picasapy.ini.filters import parse_filters
 from picasapy.render import glimmer_ops
 from picasapy.render.chain import apply_filters
+from picasapy.render.focal import zoom_blend_step, zoom_blur, zoom_offsets
+from picasapy.render.glimmer_ops import adjust_curves, resize_image
+from picasapy.render import glimmer_tone
+from picasapy.render.nativ_noise import noise_layer, picasa_mt19937
 SOROK: list[str] = []
 def fnv(kimenet: np.ndarray) -> str:
     ertek = 0xCBF29CE484222325
@@ -55,10 +59,85 @@ def zoom4906() -> None:
     for eset in adatok["cases"]:
         SOROK.append(f"eset4906 {eset['case']} {eset['width']} {eset['height']} " f"{eset['x_px']!r} {eset['y_px']!r} {eset['amount']!r} "
                      f"{eset['native_sha256']}")
+
+def mintakep(szelesseg: int, magassag: int) -> np.ndarray:
+    y, x = np.indices((magassag, szelesseg), dtype=np.uint32)
+    return np.stack(((x * 41 + y * 23 + 19) % 256, (x * 13 + y * 67 + 83) % 256,
+                     (x * 97 + y * 31 + 7) % 256), axis=-1).astype(np.uint8)
+def fokusz3884() -> None:
+    SOROK.append("eltolas5 " + " ".join(str(v) for v in zoom_offsets(5, 250)))
+    SOROK.append("eltolas6 " + " ".join(str(v) for v in zoom_offsets(6, 4)))
+    akk = np.array([[[10], [200], [30], [40], [250], [60], [70], [80]]], dtype=np.uint8)
+    minta = np.array([[[100], [0], [255], [5], [9], [128], [77], [3]]], dtype=np.uint8)
+    ki = zoom_blend_step(akk, minta)
+    SOROK.append("savhiba3884 " + " ".join(str(int(v)) for v in ki[0, :, 0]))
+    for szelesseg, magassag, x, y, impact in ((13, 9, 0.5, 0.5, 50.0), (16, 6, 0.2, 0.9, 1.0), (13, 9, 0.4, 0.6, 30.0)):
+        kep = mintakep(szelesseg, magassag)
+        ki = zoom_blur(kep, x, y, impact)
+        SOROK.append(f"mag3884 {szelesseg} {magassag} {x} {y} {impact} {fnv(ki)}")
+def zaj3736() -> None:
+    huzasok = picasa_mt19937(30, 6)
+    SOROK.append("zaj3736 " + " ".join(str(int(v)) for v in huzasok))
+    reteg = noise_layer(1, 6, 30, 0, 255, False)
+    SOROK.append("zajcsatorna3736 " + " ".join(str(int(v)) for v in reteg.reshape(-1)))
+    sok = picasa_mt19937(7, 700).astype("<u4").tobytes()
+    ertek = 0xCBF29CE484222325
+    for bajt in sok:
+        ertek = ((ertek ^ bajt) * 0x100000001B3) & 0xFFFFFFFFFFFFFFFF
+    SOROK.append(f"zaj700 {ertek:016x}")
+def hatvanas3451() -> None:
+    kep = mintakep(13, 9)
+    ki = lanc(kep, "Sixties=1,20,00ffffff,0;")
+    SOROK.append(f"hatvanas3451 {fnv(ki)} {elso(kep, ki)}")
+    fekete = np.zeros((4, 4, 3), dtype=np.uint8)
+    ki = lanc(fekete, "Sixties=1,20,00ffffff,0;")
+    SOROK.append(f"fekete3451 {fnv(ki)} {elso(fekete, ki)}")
+    gorbe = adjust_curves(fekete, master=glimmer_tone._SIXTIES_MASTER,
+                          red=glimmer_tone._SIXTIES_RED, green=glimmer_tone._SIXTIES_GREEN,
+                          blue=glimmer_tone._SIXTIES_BLUE)
+    SOROK.append("feketeszint3451 " + " ".join(str(int(v)) for v in gorbe[0, 0]))
+    kek = np.zeros((1, 4, 3), dtype=np.uint8); kek[0, :, 2] = [240, 245, 250, 255]
+    gorbe = adjust_curves(kek, master=glimmer_tone._SIXTIES_MASTER, blue=glimmer_tone._SIXTIES_BLUE)
+    SOROK.append("kek3451 " + " ".join(str(int(v)) for v in gorbe[0, :, 2]))
+def keret3166() -> None:
+    kep = mintakep(80, 60)
+    lancok = ("Border=1,20,5,0,000000,ffffff,0", "MuseumMatte=1,25,40,1a0e03,f0eae4",
+              "DropShadow=1,4,90,10,000000,ffffff,30", "Polaroid=1,5,e2e2e2",
+              "Cinemascope=1", "RoundedEdges=1")
+    for index, szoveg in enumerate(lancok):
+        ki = lanc(kep, szoveg)
+        SOROK.append(f"keret3166 {index} {ki.shape[1]} {ki.shape[0]} {fnv(ki)}")
+def atmeret4188() -> None:
+    for sw, sh, w, h in ((5, 3, 3, 2), (4, 2, 7, 5), (8, 6, 4, 3), (5, 3, 8, 6)):
+        kep = np.arange(sh * sw * 3, dtype=np.uint8).reshape(sh, sw, 3)
+        ki = resize_image(kep, w, h, smoothing=False)
+        SOROK.append(f"atmeret4188 {sw} {sh} {w} {h} {fnv(ki)}")
+def szin357() -> None:
+    kep = mintakep(64, 48)
+    lancok = ("tint=1,0.500000;", "ansel=1;", "dir_tint=1,0.500000,0.500000,0.500000,0.500000;",
+              "tint=1,0.300000,ff8040;")
+    for index, szoveg in enumerate(lancok):
+        SOROK.append(f"szin357 {index} {fnv(lanc(kep, szoveg))}")
+def tilt7415() -> None:
+    y, x = np.indices((256, 1024), dtype=np.uint16)
+    kep = np.stack((x % 256, y % 256, (x * 13 + y * 7) % 256), axis=-1).astype(np.uint8)
+    lancok = ("tilt=1,0.391249,0.000000;crop64=1,418029009e3fcfff;",
+              "tilt=1,0.391249,0.000000;crop64=1,6a402600c47fecff;",
+              "crop64=1,418029009e3fcfff;tilt=1,0.391249,0.000000;")
+    for index, szoveg in enumerate(lancok):
+        ki = lanc(kep, szoveg)
+        SOROK.append(f"tilt7415 {index} {ki.shape[1]} {ki.shape[0]} {fnv(ki)}")
 if __name__ == "__main__":
     glimmer_es_hdr()
     quantize()
     zoom4906()
+    fokusz3884()
+    zaj3736()
+    hatvanas3451()
+    keret3166()
+    atmeret4188()
+    szin357()
+    tilt7415()
     cel = Path(__file__).with_name("effekt_proba_1114_elvaras.txt")
     sorok, sor = [], ""
     for token in " ".join(SOROK).split():

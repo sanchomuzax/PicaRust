@@ -345,6 +345,7 @@ impl Kezelo {
                     self.regi_kijeloles_elengedese(app, mappa);
                     self.valassz_mappat(app, mappa);
                 }
+                FeluletiEsemeny::MappaSzukites(ut) => self.mappara_szukit(app, &ut),
                 FeluletiEsemeny::MappaUtValasztva(ut) => {
                     self.kereses.borrow_mut().kilepes_gorgetes_nelkul(app);
                     {
