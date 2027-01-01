@@ -8,6 +8,7 @@ use image::{imageops, RgbImage};
 use slint::PhysicalSize;
 
 use super::probapad::{Proba, SZELES};
+use crate::kepernyokep::oldalsav_olvasatlan_tesztek::ketiranyu_kepek;
 use crate::kepernyokep::{kepek_osszevetese, picasapy_referencia_fajl};
 
 const REFERENCIA: &str = "picasapy-csoportos-menu-944/vorosszem-sor.png";
@@ -56,27 +57,26 @@ fn a_csoportos_vorosszem_sora_a_picasapy_sorahoz_merheto_944() -> Result<(), Str
     let proba = Proba::uj_magassag(680)?;
     proba.ablak.set_size(PhysicalSize::new(SZELES as u32, 680));
     let (elo, x, y) = sor_kepe(&proba, true)?;
-    let e = kepek_osszevetese(&elo, &minta, 64)?;
+    // a két rajzoló betűköze fél képponttal eltér: a döntő szám az 1 képpontos kétirányú
+    // tűrésű, a tűrés nélküli is kiírva
+    let szoros = kepek_osszevetese(&elo, &minta, 64)?;
+    let (eltero, osszes) = ketiranyu_kepek(&elo, &minta)?;
     writeln!(
         std::io::stdout(),
-        "FELULETHUSEG: csoportos-vorosszem-sor terulet={x},{y},{szeles}x{magas} kuszob=64 eltero={}/{}",
-        e.eltero_pixel,
-        e.osszes_pixel
+        "FELULETHUSEG: csoportos-vorosszem-sor terulet={x},{y},{szeles}x{magas} kuszob=64 eltero={}/{osszes} ketiranyu-1px={eltero}/{osszes}",
+        szoros.eltero_pixel
     )
     .map_err(|h| h.to_string())?;
-    // ellenpróba: a letiltott, halvány sor ugyanígy mérve bukik
+    // ellenpróbák: a letiltott, halvány sor és a csonka felirat ugyanígy mérve bukik
     let (tiltott, _, _) = sor_kepe(&proba, false)?;
-    let rontott = kepek_osszevetese(&tiltott, &minta, 64)?;
-    assert!(
-        rontott.eltero_pixel * 20 > rontott.osszes_pixel,
-        "a letiltott sor is átment: {}",
-        rontott.eltero_pixel
-    );
-    assert!(
-        e.eltero_pixel * 20 <= e.osszes_pixel,
-        "a sor eltér: {}/{}",
-        e.eltero_pixel,
-        e.osszes_pixel
-    );
+    let mut csonka = elo.clone();
+    for (x, y) in (150..szeles).flat_map(|x| (0..magas).map(move |y| (x, y))) {
+        csonka.put_pixel(x, y, image::Rgb([255; 3]));
+    }
+    for (nev, rontott) in [("letiltott", tiltott), ("csonka", csonka)] {
+        let (rossz, _) = ketiranyu_kepek(&rontott, &minta)?;
+        assert!(rossz * 100 > osszes * 3, "a(z) {nev} sor is átment: {rossz}");
+    }
+    assert!(eltero * 100 <= osszes * 3, "a sor eltér: {eltero}/{osszes}");
     Ok(())
 }
