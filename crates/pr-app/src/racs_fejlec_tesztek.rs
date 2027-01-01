@@ -163,7 +163,7 @@ fn varj_feltetelre(
     mire: &str,
     mut feltetel: impl FnMut(&Proba) -> bool,
 ) -> Result<(), String> {
-    let veg = Instant::now() + Duration::from_secs(4);
+    let veg = Instant::now() + Duration::from_secs(20);
     while Instant::now() < veg {
         proba.kezelo.utem(&proba.app);
         let _ = rajz_puffer(&proba.ablak, proba.ablak.size().height as usize);
@@ -173,6 +173,10 @@ fn varj_feltetelre(
         std::thread::sleep(Duration::from_millis(10));
     }
     Err(format!("időtúllépés: {mire}"))
+}
+/// Az első fejlécsor látható leírása.
+fn elso_leiras(proba: &Proba) -> Option<String> {
+    Some(proba.kezelo.modell.row_data(0)?.leiras.to_string())
 }
 fn valos_konyvtar_proba(gyoker: &Path, magassag: u32) -> Result<Proba, String> {
     let mut proba = Proba::uj(magassag)?;
@@ -335,16 +339,7 @@ fn uresre_torolt_leiras_eltavolitja_a_kulcsot_es_hiba_visszaallit() -> Result<()
     fs::write(&ini_ut, "[Picasa]\ndescription=Régi\n").map_err(|h| h.to_string())?;
 
     let mut proba = valos_konyvtar_proba(&tmp.0, 680)?;
-    assert_eq!(
-        proba
-            .kezelo
-            .modell
-            .row_data(0)
-            .ok_or("nincs fejléc")?
-            .leiras
-            .as_str(),
-        "Régi"
-    );
+    assert_eq!(elso_leiras(&proba).as_deref(), Some("Régi"));
 
     let leiras_x = RACS_BAL + 60.0;
     let leiras_y = RACS_TETEJE + 122.0;
@@ -353,11 +348,13 @@ fn uresre_torolt_leiras_eltavolitja_a_kulcsot_es_hiba_visszaallit() -> Result<()
     billentyu(&mut proba, Key::Backspace);
     billentyu(&mut proba, Key::Return);
 
+    // a mentés előtt indult beolvasás lassú gépen később is hozhatja még a régi leírást, ezért
+    // megvárjuk, hogy egy teljes másodpercig üres maradjon
+    let mut ures_ota = None;
     varj_feltetelre(&mut proba, "üres leírás törlése", |p| {
-        p.kezelo
-            .modell
-            .row_data(0)
-            .is_some_and(|s| s.leiras.is_empty())
+        let ures = elso_leiras(p).is_some_and(|leiras| leiras.is_empty());
+        ures_ota = ures.then(|| ures_ota.unwrap_or_else(Instant::now));
+        ures_ota.is_some_and(|ota: Instant| ota.elapsed() >= Duration::from_secs(1))
     })?;
     let tartalom = fs::read_to_string(&ini_ut).map_err(|h| h.to_string())?;
     assert!(!tartalom.contains("description="));
@@ -376,16 +373,7 @@ fn uresre_torolt_leiras_eltavolitja_a_kulcsot_es_hiba_visszaallit() -> Result<()
     varj_feltetelre(&mut proba, "sikertelen mentés visszaállítása", |p| {
         !p.kezelo.leiras_iro.var_e()
     })?;
-    assert_eq!(
-        proba
-            .kezelo
-            .modell
-            .row_data(0)
-            .ok_or("nincs fejléc")?
-            .leiras
-            .as_str(),
-        ""
-    );
+    assert_eq!(elso_leiras(&proba).as_deref(), Some(""));
     let utani_puffer = rajz_puffer(&proba.ablak, magassag);
     assert!(
         mentes_elotti_kep == leiras_csik(&utani_puffer),
