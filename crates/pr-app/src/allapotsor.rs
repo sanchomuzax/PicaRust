@@ -633,6 +633,8 @@ impl Kezelo {
         }
         let helyzet = self.munkahelyzet(app);
         self.sav.jelzo.frissit(helyzet, most);
+        app.global::<KeptalcaAllapot>()
+            .set_hatter_munka(self.sav.jelzo.sav_latszik());
         let felirat = self.sav.jelzo.felirat();
         let jelzo = (
             app.get_kollazs_keszul(),
@@ -675,6 +677,7 @@ impl Kezelo {
                 .as_ref()
                 .is_some_and(crate::szerkeszto_munkas::SzerkesztoMunkas::render_fut),
             poszter_keszul: app.global::<crate::PoszterAllapot>().get_keszul(),
+            kollazs_keszul: app.get_kollazs_keszul(),
             nezo_nyitva: app.get_nezo_nyitva(),
         }
     }
@@ -772,7 +775,7 @@ impl Kezelo {
 }
 
 #[path = "hattermunka.rs"]
-mod hattermunka;
+pub(super) mod hattermunka;
 
 #[cfg(test)]
 #[path = "allapotsor_tesztek.rs"]

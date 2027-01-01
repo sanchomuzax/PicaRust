@@ -111,6 +111,13 @@ jobs:
           done
           exit "$hiba"
 
+      # bukott próbák után is kell: a lemez és a cserehely fogyása látszik, a memória csúcsa nem (#1304)
+      - name: Memória és lemez a próbák után
+        if: always()
+        run: |
+          free -m
+          df -h /
+
       - name: A felület nélküli csomagok nem függnek a felülettől
         run: |
           set -euo pipefail

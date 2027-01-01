@@ -63,15 +63,28 @@ jobs:
 
       - name: Mérés
         run: |
+          set -uo pipefail
+          hibas=""
           for resz in "$PROBA_NEZO_ES_RACS" "$PROBA_TOBBI_FELULET" "$PROBA_TOBBI"; do
             read -ra szuro <<<"$resz"
-            # egy bukó rész sem állítja meg: a próbákat a CI őrzi
-            cargo llvm-cov --no-report --workspace --locked --no-fail-fast -- "${szuro[@]}" || true
+            # egy bukó rész sem állítja meg: a próbákat a CI őrzi, itt az összefoglaló jelzi
+            cargo llvm-cov --no-report --workspace --locked --no-fail-fast -- "${szuro[@]}" || hibas+=" [$resz]"
           done
-          cargo llvm-cov report --summary-only | tee lefedettseg.txt
+          free -m
+          df -h /
+          osszesites=0
+          cargo llvm-cov report --summary-only | tee lefedettseg.txt || osszesites=1
           {
             echo "### Lefedettség (küszöb a 2. mérföldkőtől)"
+            if [ -n "$hibas" ]; then
+              echo "**Részleges mérés:** hibával állt le ez a rész:$hibas"
+            fi
+            if [ "$osszesites" -ne 0 ]; then
+              echo "**Az összesítés hibával állt le,** a lenti szám nem érvényes."
+            fi
             echo '```'
             tail -n 5 lefedettseg.txt
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+          # szám nélkül a mérés nem ért véget, ez már hiba
+          exit "$osszesites"

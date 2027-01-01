@@ -241,6 +241,25 @@ fn a_lefedettseg_a_ci_tol_kulon_ejjel_fut() -> Result<(), String> {
         "a mérés csak éjjel és kézi indításra fut"
     );
     assert!(meres.contains("cargo llvm-cov --no-report") && meres.contains(HAROM_RESZ));
+    for elvart in [
+        "set -uo pipefail\n          hibas=\"\"\n          for resz in",
+        "-- \"${szuro[@]}\" || hibas+=\" [$resz]\"\n",
+        "| tee lefedettseg.txt || osszesites=1\n",
+        "if [ -n \"$hibas\" ]; then\n              echo \"**Részleges mérés:** hibával állt le ez a rész:$hibas\"\n",
+        "if [ \"$osszesites\" -ne 0 ]; then\n              echo \"**Az összesítés hibával állt le,**",
+        "exit \"$osszesites\"\n",
+    ] {
+        assert!(meres.contains(elvart), "a mérés hibája rejtve maradna: {elvart}");
+    }
+    let (_, probak_utan) = ci
+        .split_once("          exit \"$hiba\"\n")
+        .ok_or("nincs a próbák lépésének vége a ci.yml-ben")?;
+    let allapot = "        if: always()\n        run: |\n          free -m\n          df -h /\n";
+    assert!(
+        probak_utan.find(allapot) < probak_utan.find("\n  windows-teszt:\n")
+            && probak_utan.contains(allapot),
+        "a linuxos próbák után nem látszik, mennyi memória és lemez maradt"
+    );
     for nev in [
         "RUSTUP_TOOLCHAIN",
         "ORT_VERZIO",
