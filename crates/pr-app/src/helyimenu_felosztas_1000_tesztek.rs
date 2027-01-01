@@ -66,7 +66,11 @@ fn a_felosztas_es_a_mentes_sora_a_picasapy_kepevel_egyezik() -> Result<(), Strin
             "{azonosito} szürke a méréshez"
         );
         let (x, y) = (sor.x.round() as u32, sor.y.round() as u32);
-        let (szel, mag) = (sor.szelesseg.round() as u32, sor.magassag.round() as u32);
+        // a sor tartalma; a panel jobb széle a két rajzolóban egy képponttal eltérhet
+        let (szel, mag) = (
+            sor.szelesseg.round() as u32 - 8,
+            sor.magassag.round() as u32,
+        );
         let elteres = crate::kepernyokep::kepek_osszevetese(
             &crop_imm(&kep, x, y, szel, mag).to_image(),
             &crop_imm(&minta, x - sarok.0, y - sarok.1, szel, mag).to_image(),

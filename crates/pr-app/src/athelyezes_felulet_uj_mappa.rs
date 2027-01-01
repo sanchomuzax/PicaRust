@@ -166,9 +166,12 @@ impl super::super::Kezelo {
             {
                 let idk: Vec<usize> = {
                     let allapot = self.allapot.borrow();
-                    mozgok
-                        .iter()
-                        .filter_map(|ut| allapot.fotok.iter().position(|foto| &foto.ut == ut))
+                    // egyetlen bejárás: nagy képtárnál sem akad meg a felület szála
+                    let mozgok: std::collections::HashSet<&PathBuf> = mozgok.iter().collect();
+                    let fotok = allapot.fotok.iter().enumerate();
+                    fotok
+                        .filter(|(_, foto)| mozgok.contains(&foto.ut))
+                        .map(|(id, _)| id)
                         .collect()
                 };
                 if !idk.is_empty() {

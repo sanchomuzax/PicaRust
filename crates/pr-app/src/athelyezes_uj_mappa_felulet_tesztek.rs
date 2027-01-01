@@ -710,6 +710,9 @@ fn a_mappa_felosztasa_a_kijelolt_keptol_a_csoport_vegeig_testver_mappaba_tesz() 
     // a névütközés sorszámot kap, a kísérő THM a képpel költözik
     fs::create_dir(lib.join("Felosztott")).map_err(|hiba| hiba.to_string())?;
     ir(&forras.join("b.THM"), b"kisero")?;
+    let regi_ini = szoveg(&forras.join(".picasa.ini"))?;
+    let bovitett = format!("{regi_ini}[b.jpg]\r\nvendor=ismeretlen kulcs\r\n");
+    ir(&forras.join(".picasa.ini"), bovitett.as_bytes())?;
     // felvételi nap nélkül nem nyílik ablak, a kijelölés sem változik (#1000)
     let (_, x, y) = k.mappasor(&forras)?;
     k.kattint((x, y), &[]);
@@ -765,7 +768,9 @@ fn a_mappa_felosztasa_a_kijelolt_keptol_a_csoport_vegeig_testver_mappaba_tesz() 
     assert!(lib.join("Felosztott").is_dir(), "a foglalt mappa megmarad");
     let ini = szoveg(&uj.join(".picasa.ini"))?;
     assert!(ini.contains("[Picasa]") && ini.contains("date="), "{ini}");
-    assert!(ini.contains("[b.jpg]") && ini.contains("[c.jpg]"), "{ini}");
+    // a képek minden kulcsa velük költözik, az ismeretlen is
+    assert!(ini.contains("vendor=ismeretlen kulcs"), "{ini}");
+    assert!(ini.contains("[c.jpg]\r\nstar=yes"), "{ini}");
     k.var("az ablak bezár", |k| k.lap() == AthelyezesLap::Nincs)?;
     // a kész felosztás után az új mappa az aktív, ahogy a PicasaPy-ban (#1000)
     k.var("az új mappa aktív", |k| {

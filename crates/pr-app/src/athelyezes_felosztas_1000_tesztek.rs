@@ -186,6 +186,10 @@ fn sorban_allo_felosztas_kijelolese_a_rogzitett_utake() -> Eredmeny {
 fn a_helyi_mentes_engedelye_a_jobb_kattintott_keptol_fugg() -> Eredmeny {
     let mut k = menus_kepernyo("uj-helyi-mentes")?;
     let forras = k.forras.clone();
+    // a mentés valódi képet dekódol, a próbapad képe csak egy jelölő
+    image::RgbImage::from_pixel(64, 48, image::Rgb([200, 120, 60]))
+        .save_with_format(forras.join("c.jpg"), image::ImageFormat::Jpeg)
+        .map_err(|hiba| hiba.to_string())?;
     // csak a c képen van el nem mentett szerkesztés
     ir(
         &forras.join(".picasa.ini"),
