@@ -1,16 +1,5 @@
 //! A Beállítások párbeszéd (#874) bekötése: megnyitás, Tallózás, mentés, elvetés és élő hatások.
-
-use std::cell::RefCell;
-use std::collections::VecDeque;
-use std::path::PathBuf;
-use std::rc::Rc;
-use std::sync::mpsc::{self, Receiver, Sender};
-use std::sync::Arc;
-use std::time::Duration;
-
-use slint::ComponentHandle;
-
-use crate::beallitas_ertekek::{ful_kulcs, BeallitasErtekek};
+use crate::beallitas_ertekek::{beallitas_fajltipusok, ful_kulcs, BeallitasErtekek};
 use crate::beallitas_tar::{self, BeallitasIro};
 use crate::felulet::importalas_felulet::ImportalasKezelo;
 use crate::felulet::oldalsav_felulet::{kuldd_borito_munkakat, OldalsavKezelo};
@@ -19,19 +8,23 @@ use crate::felulet_generalt::{AppWindow, BeallitasokAllapot, EszkoztippAllapot, 
 use crate::munkasok::InduloBeallitas;
 use crate::naplo;
 use crate::racsmodell::{Allapot, RacsModell};
-
+use slint::ComponentHandle;
+use std::cell::RefCell;
+use std::collections::VecDeque;
+use std::path::PathBuf;
+use std::rc::Rc;
+use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::Arc;
+use std::time::Duration;
 pub(crate) type MappaValaszto = Arc<dyn Fn(&str) -> Result<Option<PathBuf>, String> + Send + Sync>;
-
 /// Ennyit vár az újraolvasás a sorban álló mentésekre.
 const OLVASAS_VARAKOZAS: Duration = Duration::from_secs(5);
-
 /// Életben tartja a háttérválaszokat figyelő Slint időzítőt.
 pub(crate) struct Orzo {
     _idozito: slint::Timer,
     /// Eldobáskor (kilépés) korlátos ideig bevárja a függő célmentést (#1100).
     _cel_mento: CelMento,
 }
-
 /// A futó mappaválasztó: egyszerre egy lehet, a válaszáig az újranyitott ablak sem indít újat.
 struct Tallozas {
     /// Melyik megnyitásban indult.
@@ -41,7 +34,6 @@ struct Tallozas {
     /// A saját ablakát Mégsével vagy Esc-kel zárták be: a válasz eldobandó.
     elvetve: bool,
 }
-
 /// A nyitott ablak alapértékei: ehhez képest dől el, mit írt át a felhasználó.
 #[derive(Default)]
 struct Munkamenet {
@@ -57,18 +49,14 @@ struct Munkamenet {
     /// A felhasználó ebben az ablakban tallózott célt: a feloldás válasza nem írja át (#1100).
     cel_valasztva: bool,
 }
-
 type MunkamenetRc = Rc<RefCell<Munkamenet>>;
-
 /// A háttérben beolvasott értékek.
 struct Frissites {
     sorszam: u64,
     ertekek: BeallitasErtekek,
     rendszer_utotag: String,
 }
-
 type TallozasValasz = Result<Option<PathBuf>, String>;
-
 /// A figyelt mappa felvételéhez szükséges adatok.
 #[derive(Clone)]
 struct Figyeles {
@@ -77,11 +65,11 @@ struct Figyeles {
     felulet_ki: Sender<FeluletiEsemeny>,
     iro: Option<Rc<BeallitasIro>>,
 }
-
 /// Az elfogadás élő hatásainak címzettjei.
 #[derive(Clone)]
 struct Hatasok {
     allapot: Rc<RefCell<Allapot>>,
+    felulet_ki: Sender<FeluletiEsemeny>,
     oldalsav: Rc<RefCell<OldalsavKezelo>>,
     modell: Rc<RacsModell>,
     importalas: ImportalasKezelo,
@@ -89,7 +77,6 @@ struct Hatasok {
     /// A célmappa-kérések küldő oldala (#1100).
     cel_kero: CelKero,
 }
-
 impl Hatasok {
     fn alkalmaz(&self, app: &AppWindow, uj: &BeallitasErtekek, regi: &BeallitasErtekek) {
         app.set_nezo_egy_kattintas_kilepes(uj.egy_kattintas);
@@ -98,6 +85,9 @@ impl Hatasok {
         if uj.masodpeldany != regi.masodpeldany {
             self.importalas
                 .masodpeldany_frissitese(app, uj.masodpeldany);
+        }
+        if uj.fajltipusok != regi.fajltipusok {
+            self.fajltipusok_alkalmazasa(app, uj.fajltipusok);
         }
         if uj.gyorsitotar {
             self.allapot.borrow_mut().belyegkep_memoria_urites();
@@ -108,25 +98,67 @@ impl Hatasok {
             kuldd_borito_munkakat(&self.allapot, &self.oldalsav);
         }
     }
+    /// A kapcsolók élő hatása (#1003): azonnali szűrés, újraolvasás nélkül.
+    fn fajltipusok_alkalmazasa(&self, app: &AppWindow, engedelyezett: [bool; 10]) {
+        let kikapcsolt = beallitas_fajltipusok::kikapcsoltak(engedelyezett);
+        let uj_nezet = self
+            .allapot
+            .borrow_mut()
+            .fajltipusok_beallit(kikapcsolt.clone());
+        let oldalsav_valt = self.oldalsav.borrow_mut().fajltipusok_beallit(kikapcsolt);
+        // a kijelölés és a néző útvonal szerint követi a képeket (#1003)
+        let regi_utak: Vec<_> = self
+            .allapot
+            .borrow()
+            .fotok
+            .iter()
+            .map(|f| f.ut.clone())
+            .collect();
+        let nezo_ut = uj_nezet
+            .flatten()
+            .and_then(|id| self.allapot.borrow().fotok.get(id).map(|f| f.ut.clone()));
+        // a nyitott albumnézet is újraépül, visszakapcsoláskor sem hiányos (#1003)
+        if let Some(nezet) = self.oldalsav.borrow().albumok.nezet() {
+            let _ = self
+                .allapot
+                .borrow_mut()
+                .alkalmaz_valtozasok(&nezet, &pr_scan::Valtozasok::default());
+        }
+        if uj_nezet.is_none() && !oldalsav_valt {
+            return;
+        }
+        // a borító nem szűr fájltípus szerint, ezért nem ürül és nem kérődik újra (#1003)
+        self.modell.ujraepit();
+        self.oldalsav.borrow().szinkronizal(app);
+        let uj_utak: Vec<_> = self
+            .allapot
+            .borrow()
+            .fotok
+            .iter()
+            .map(|f| f.ut.clone())
+            .collect();
+        // a kiszűrt kép nem maradhat kijelölve, a filmszalag is frissül
+        let _ = self
+            .felulet_ki
+            .send(FeluletiEsemeny::FajltipusSzuresValtozott(
+                nezo_ut, regi_utak, uj_utak,
+            ));
+    }
 }
-
 /// A sortörés a beállításfájlban új sort kezdene: ilyen célmappa sehova nem juthat el (#874).
 fn sortoreses_e(cel: &str) -> bool {
     cel.contains(['\n', '\r'])
 }
-
 fn sortores_jelzese(app: &AppWindow) {
     app.global::<HibasavAllapot>().set_szoveg(
         "A mappa neve sortörést tartalmaz, ezért nem lehet az importált képek mentési helye."
             .into(),
     );
 }
-
 fn tallozas_hibaja(app: &AppWindow, hiba: &str) {
     app.global::<HibasavAllapot>()
         .set_szoveg(format!("A mappa tallózása nem sikerült: {hiba}").into());
 }
-
 fn ut_alatta_e(cel: &str, gyoker: &str, windows_e: bool) -> bool {
     let cel_norm = crate::picasa_atvetel_felulet::normalizal_utvonal(cel, windows_e);
     let gyoker_norm = crate::picasa_atvetel_felulet::normalizal_utvonal(gyoker, windows_e);
@@ -136,7 +168,6 @@ fn ut_alatta_e(cel: &str, gyoker: &str, windows_e: bool) -> bool {
     crate::mappakezelo_utvonalak::windows_alatt(&cel_norm, &gyoker_norm)
         .unwrap_or_else(|| PathBuf::from(&cel_norm).starts_with(&gyoker_norm))
 }
-
 pub(super) fn importcel_figyelendo_e(
     cel: &str,
     figyelt: &[String],
@@ -155,7 +186,6 @@ pub(super) fn importcel_figyelendo_e(
         .iter()
         .any(|gyoker| ut_alatta_e(cel, gyoker, windows_e))
 }
-
 /// A figyelt mappák közé felveendő alak: a linket a mutatott mappára oldja fel, mint a PicasaPy
 /// (`normalize_path`, majd `is_network_path`); a hálózati utat meg sem érinti. Háttérszálon hívandó.
 pub(super) fn importcel_celja(
@@ -182,7 +212,6 @@ pub(super) fn importcel_celja(
     importcel_figyelendo_e(&feloldott, &figyelt, windows_e, halozati_e, mappa_e)
         .then_some(feloldott)
 }
-
 /// Az új importálási cél a figyelt mappák közé kerül (PicasaPy `watchImportDestination`);
 /// a már figyelt, illetve figyelt mappa alatti cél nem kerül be újra.
 fn importcel_figyelese(figyeles: Figyeles, cel: String) {
@@ -221,7 +250,6 @@ fn importcel_figyelese(figyeles: Figyeles, cel: String) {
         }
     });
 }
-
 /// Induláskor a háttérben beolvasott `beallitasok.ini` értékeket alkalmazza a felületre. A
 /// mappák későbbi újraolvasásának értékei kimaradnak: egy közben elfogadott módosításnál
 /// régebbiek lehetnek, és a nyitott ablak OK gombja visszamentené őket (#874).
@@ -236,13 +264,11 @@ pub(crate) fn indulo_beallitas_alkalmazasa(app: &AppWindow, indulo: &InduloBeall
     kapcsolok_alkalmazasa(app, ertekek.segedjelolesek, ertekek.effektusok);
     crate::racs_elonezet_felulet::indulo_beallitas(app, indulo.tarolt.opciok.elonezet.as_deref());
 }
-
 fn kapcsolok_alkalmazasa(app: &AppWindow, segedjelolesek: bool, effektusok: bool) {
     let tipp = app.global::<EszkoztippAllapot>();
     tipp.set_engedelyezve(segedjelolesek);
     tipp.set_effektusok_engedelyezve(effektusok);
 }
-
 /// Beköti a Beállítások ablakot a főablak `Kezelo`-jére.
 pub(crate) fn bekot_kezelo(app: &AppWindow, kezelo: &crate::felulet::Kezelo) -> Orzo {
     let valaszto: MappaValaszto = Arc::new(|kiindulo| {
@@ -250,7 +276,6 @@ pub(crate) fn bekot_kezelo(app: &AppWindow, kezelo: &crate::felulet::Kezelo) -> 
     });
     bekot_kezelo_valasztoval(app, kezelo, valaszto)
 }
-
 /// A `bekot_kezelo` a megadott mappaválasztóval (a próbák a saját választójukat adják).
 pub(crate) fn bekot_kezelo_valasztoval(
     app: &AppWindow,
@@ -260,7 +285,6 @@ pub(crate) fn bekot_kezelo_valasztoval(
     let feloldo: CelFeloldo = Arc::new(crate::munkasok::figyelt_gyokerek::feloldott_szoveg);
     bekot_kezelo_feloldoval(app, kezelo, valaszto, feloldo)
 }
-
 /// A `bekot_kezelo_valasztoval` a megadott célfeloldóval (a próbák ezzel tartják függőben).
 pub(crate) fn bekot_kezelo_feloldoval(
     app: &AppWindow,
@@ -289,6 +313,7 @@ pub(crate) fn bekot_kezelo_feloldoval(
     });
     let hatasok = Hatasok {
         allapot: Rc::clone(&kezelo.allapot),
+        felulet_ki: kezelo.felulet_ki.clone(),
         oldalsav: Rc::clone(&kezelo.oldalsav_kezelo),
         modell: Rc::clone(&kezelo.modell),
         importalas: kezelo.importalas.clone(),
@@ -309,7 +334,6 @@ pub(crate) fn bekot_kezelo_feloldoval(
         _cel_mento: cel_mento,
     }
 }
-
 /// Nyitáskor háttérszálon frissít, hogy a közben (a törlés vagy az import párbeszédében)
 /// történt módosítások is látszódjanak.
 fn bekot_megnyitas(
@@ -356,7 +380,6 @@ fn bekot_megnyitas(
         });
     });
 }
-
 fn bekot_tallozas(
     app: &AppWindow,
     munkamenet: &MunkamenetRc,
@@ -391,7 +414,6 @@ fn bekot_tallozas(
             });
         });
 }
-
 /// OK: az élő hatások, majd csak a módosított kulcsok mentése.
 fn bekot_mentes(
     app: &AppWindow,
@@ -452,7 +474,6 @@ fn bekot_mentes(
         }
     });
 }
-
 /// Mégse és Esc: a piszkozat elvész, a legutóbbi fül megmarad (PicasaPy `saveLastTab`).
 fn bekot_elvetes(app: &AppWindow, munkamenet: &MunkamenetRc, iro: Option<Rc<BeallitasIro>>) {
     let gyenge = app.as_weak();
@@ -481,7 +502,6 @@ fn bekot_elvetes(app: &AppWindow, munkamenet: &MunkamenetRc, iro: Option<Rc<Beal
             }
         });
 }
-
 /// Az OK után (akár újranyitott ablakba) érkező mappa mentése és hatása.
 fn kesoi_tallozas_alkalmazasa(
     app: &AppWindow,
@@ -509,7 +529,6 @@ fn kesoi_tallozas_alkalmazasa(
         .cel_kero
         .kerj(munkamenet, cel, mentett_uj.import_cel.clone());
 }
-
 /// A mappaválasztó válasza: a nyitva maradt ablak piszkozatába, elfogadás után a mentésbe kerül.
 fn tallozas_valasza(
     app: &AppWindow,
@@ -548,7 +567,6 @@ fn tallozas_valasza(
         kesoi_tallozas_alkalmazasa(app, munkamenet, hatasok, &mentett_uj, valasztott);
     }
 }
-
 fn valaszok_idozitoje(
     app: &AppWindow,
     munkamenet: MunkamenetRc,
@@ -558,6 +576,11 @@ fn valaszok_idozitoje(
     hatasok: Hatasok,
 ) -> slint::Timer {
     let gyenge = app.as_weak();
+    // már betöltött kapcsoló után csak a későbbi változás hat (#1003)
+    let mut alkalmazott_fajltipusok = app
+        .global::<BeallitasokAllapot>()
+        .get_betoltve()
+        .then(|| BeallitasErtekek::allapotbol(&app.global::<BeallitasokAllapot>()).fajltipusok);
     let idozito = slint::Timer::default();
     idozito.start(
         slint::TimerMode::Repeated,
@@ -573,6 +596,14 @@ fn valaszok_idozitoje(
                 cel::valasz_alkalmazasa(&app, &munkamenet, &hatasok, valasz);
             }
             let b = app.global::<BeallitasokAllapot>();
+            if b.get_betoltve() {
+                // a mentett kapcsolók késve érkezve is szűrnek (#1003)
+                let fajltipusok = BeallitasErtekek::allapotbol(&b).fajltipusok;
+                if alkalmazott_fajltipusok != Some(fajltipusok) {
+                    alkalmazott_fajltipusok = Some(fajltipusok);
+                    hatasok.fajltipusok_alkalmazasa(&app, fajltipusok);
+                }
+            }
             while let Ok(mut friss) = ujratolt_be.try_recv() {
                 b.set_rendszer_utotag(friss.rendszer_utotag.into());
                 let elozo = {
@@ -593,12 +624,10 @@ fn valaszok_idozitoje(
     );
     idozito
 }
-
 #[path = "beallitasok_cel.rs"]
 mod cel;
 pub(crate) use cel::CelFeloldo;
 use cel::{CelKero, CelMento, FeloldottCel};
-
 #[cfg(test)]
 #[path = "beallitasok_1100_tesztek.rs"]
 mod beallitasok_1100_tesztek;
@@ -617,6 +646,9 @@ mod beallitasok_hibak_tesztek;
 #[cfg(test)]
 #[path = "beallitasok_maradek_tesztek.rs"]
 mod beallitasok_maradek_tesztek;
+#[cfg(test)]
+#[path = "beallitasok_fajltipusok_tesztek.rs"]
+mod fajltipusok_tesztek;
 #[cfg(test)]
 #[path = "nezo_kilepes_874_tesztek.rs"]
 mod nezo_kilepes_874_tesztek;

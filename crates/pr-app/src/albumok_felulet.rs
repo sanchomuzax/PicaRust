@@ -131,8 +131,11 @@ impl AlbumokKezelo {
     pub(crate) fn nezet(&self) -> Option<Vec<Mappa>> {
         let token = self.aktiv_token.as_deref()?;
         Some(
-            self.felretett
-                .nezet(&self.albumlista.tagok(token, self.rejtettek_latszanak)),
+            self.felretett.nezet(
+                &self
+                    .albumlista
+                    .nezeti_tagok(token, self.rejtettek_latszanak),
+            ),
         )
     }
 

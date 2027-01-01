@@ -20,37 +20,19 @@ export global BeallitasokAllapot {
     in-out property <int> eltolas: 0;
 
     // Elfogadott és tárolt értékek (PicasaPy alapértékei)
-    in-out property <bool> effektusok: true;
-    in-out property <bool> segedjelolesek: true;
-    in-out property <bool> egy-kattintas: false;
-    in-out property <bool> masodpeldany: true;
-    in-out property <bool> gyorsitotar: false;
-    in-out property <bool> torles-kerdes-nelkul: false;
-    in-out property <bool> album-kivetel-kerdes-nelkul: false;
-    in-out property <bool> frissites: true;
-    in-out property <string> nyelv: "hu";
-    in-out property <bool> nyelv-valaszto-nyitva: false;
-    in-out property <string> import-cel: "";
-    // a rendszer nyelvét leíró utótag a lista első soránál
-    in-out property <string> rendszer-utotag: "";
+    in-out property <bool> effektusok: true; in-out property <bool> segedjelolesek: true; in-out property <bool> egy-kattintas: false; in-out property <bool> masodpeldany: true; in-out property <bool> gyorsitotar: false; in-out property <bool> torles-kerdes-nelkul: false; in-out property <bool> album-kivetel-kerdes-nelkul: false; in-out property <bool> frissites: true; in-out property <string> nyelv: "hu"; in-out property <bool> nyelv-valaszto-nyitva: false; in-out property <string> import-cel: ""; in-out property <string> rendszer-utotag: "";
+    in-out property <bool> ft-bmp: true; in-out property <bool> ft-gif: true; in-out property <bool> ft-png: true; in-out property <bool> ft-tga: true; in-out property <bool> ft-tiff: true; in-out property <bool> ft-webp: true; in-out property <bool> ft-psd: true; in-out property <bool> ft-raw: true; in-out property <bool> ft-filmek: true; in-out property <bool> ft-quicktime: true;
 
     // Piszkozat az elfogadás előtt
-    in-out property <bool> p-effektusok: true;
-    in-out property <bool> p-segedjelolesek: true;
-    in-out property <bool> p-egy-kattintas: false;
-    in-out property <bool> p-masodpeldany: true;
-    in-out property <bool> p-gyorsitotar: false;
-    in-out property <bool> p-torles-kerdes-nelkul: false;
-    in-out property <bool> p-album-kivetel-kerdes-nelkul: false;
-    in-out property <bool> p-frissites: true;
-    in-out property <string> p-nyelv: "hu";
-    in-out property <string> p-import-cel: "";
-    in-out property <string> varo-nyelv: "";
+    in-out property <bool> p-effektusok: true; in-out property <bool> p-segedjelolesek: true; in-out property <bool> p-egy-kattintas: false; in-out property <bool> p-masodpeldany: true; in-out property <bool> p-gyorsitotar: false; in-out property <bool> p-torles-kerdes-nelkul: false; in-out property <bool> p-album-kivetel-kerdes-nelkul: false; in-out property <bool> p-frissites: true; in-out property <string> p-nyelv: "hu"; in-out property <string> p-import-cel: ""; in-out property <string> varo-nyelv: "";
+    in-out property <bool> p-ft-bmp: true; in-out property <bool> p-ft-gif: true; in-out property <bool> p-ft-png: true; in-out property <bool> p-ft-tga: true; in-out property <bool> p-ft-tiff: true; in-out property <bool> p-ft-webp: true; in-out property <bool> p-ft-psd: true; in-out property <bool> p-ft-raw: true; in-out property <bool> p-ft-filmek: true; in-out property <bool> p-ft-quicktime: true;
 
     in-out property <bool> fuggoben-tallozas: false;
     // Billentyűfókusz: 0 fülsor, 1..8 jelölők, 9 nyelv, 10 célmező, 11 Tallózás, 12 OK, 13 Mégse
     in-out property <int> fokusz: 12;
     in-out property <bool> sugo-nyitva: false;
+    // a RAW formátumok ablaka modális a Beállítások fölött (#1003)
+    in-out property <bool> raw-nyitva: false; in-out property <string> raw-lista: "";
     in-out property <int> kerdes-fokusz: 0;
     // a jelölők fókuszkerete csak billentyűzettel léptetve látszik (Qt `visualFocus`)
     in-out property <bool> fokusz-latszik: true;
@@ -58,11 +40,7 @@ export global BeallitasokAllapot {
     in-out property <int> nyelv-lebego: -1;
     in-out property <int> nyelv-lepes: 0;
 
-    callback megnyilt();
-    callback mentes-kerve();
-    callback elvetes-kerve();
-    callback tallozas-kerve();
-
+    callback megnyilt(); callback mentes-kerve(); callback elvetes-kerve(); callback tallozas-kerve();
     callback nyitas-kerve();
     nyitas-kerve => {
         self.ful = self.utolso-ful;
@@ -70,6 +48,7 @@ export global BeallitasokAllapot {
         self.varo-nyelv = "";
         self.nyelv-valaszto-nyitva = false;
         self.sugo-nyitva = false;
+        self.raw-nyitva = false;
         self.fokusz = 12;
         self.fokusz-latszik = true;
         self.kerdes-fokusz = 0;
@@ -83,6 +62,7 @@ export global BeallitasokAllapot {
         self.p-frissites = self.frissites;
         self.p-nyelv = self.nyelv;
         self.p-import-cel = self.import-cel;
+        self.p-ft-bmp = self.ft-bmp; self.p-ft-gif = self.ft-gif; self.p-ft-png = self.ft-png; self.p-ft-tga = self.ft-tga; self.p-ft-tiff = self.ft-tiff; self.p-ft-webp = self.ft-webp; self.p-ft-psd = self.ft-psd; self.p-ft-raw = self.ft-raw; self.p-ft-filmek = self.ft-filmek; self.p-ft-quicktime = self.ft-quicktime;
         self.nyitva = true;
         self.megnyilt();
     }
@@ -107,7 +87,17 @@ export global BeallitasokAllapot {
     }
 
     function aktival-fokusz() {
-        if (self.fokusz == 1) { self.p-effektusok = !self.p-effektusok; }
+        if (self.ful == 2 && self.fokusz == 1) { self.p-ft-bmp = !self.p-ft-bmp; }
+        else if (self.ful == 2 && self.fokusz == 2) { self.p-ft-gif = !self.p-ft-gif; }
+        else if (self.ful == 2 && self.fokusz == 3) { self.p-ft-png = !self.p-ft-png; }
+        else if (self.ful == 2 && self.fokusz == 4) { self.p-ft-tga = !self.p-ft-tga; }
+        else if (self.ful == 2 && self.fokusz == 5) { self.p-ft-tiff = !self.p-ft-tiff; }
+        else if (self.ful == 2 && self.fokusz == 6) { self.p-ft-webp = !self.p-ft-webp; }
+        else if (self.ful == 2 && self.fokusz == 7) { self.p-ft-psd = !self.p-ft-psd; }
+        else if (self.ful == 2 && self.fokusz == 8) { self.p-ft-raw = !self.p-ft-raw; }
+        else if (self.ful == 2 && self.fokusz == 10) { self.p-ft-filmek = !self.p-ft-filmek; }
+        else if (self.ful == 2 && self.fokusz == 11) { self.p-ft-quicktime = !self.p-ft-quicktime; }
+        else if (self.fokusz == 1) { self.p-effektusok = !self.p-effektusok; }
         else if (self.fokusz == 2) { self.p-segedjelolesek = !self.p-segedjelolesek; }
         else if (self.fokusz == 3) { self.p-egy-kattintas = !self.p-egy-kattintas; }
         else if (self.fokusz == 4) { self.p-masodpeldany = !self.p-masodpeldany; }
@@ -123,7 +113,11 @@ export global BeallitasokAllapot {
 
     // az ablak modális: a súgót, a nyitott választót, a nyelvkérdést, majd az ablakot kezeli
     public function billentyu(szoveg: string, shift: bool) {
-        if (self.sugo-nyitva) {
+        if (self.raw-nyitva) {
+            if (szoveg == Key.Escape || szoveg == Key.Return || szoveg == " ") {
+                self.raw-nyitva = false;
+            }
+        } else if (self.sugo-nyitva) {
             if (szoveg == Key.Escape || szoveg == Key.Return || szoveg == " ") {
                 self.sugo-nyitva = false;
             }
@@ -154,17 +148,18 @@ export global BeallitasokAllapot {
         } else if (szoveg == Key.Escape) {
             self.bezaras-kerve();
         } else if (szoveg == Key.Return) {
-            self.ok-kerve();
+            if (self.ful == 2 && self.fokusz == 9) { self.raw-nyitva = true; }
+            else { self.ok-kerve(); }
         } else if (szoveg == Key.Backtab || (szoveg == Key.Tab && shift)) {
             self.fokusz-latszik = true;
-            if (self.ful == 0) {
+            if (self.ful == 0 || self.ful == 2) {
                 self.fokusz = mod(self.fokusz + 13, 14);
             } else {
                 self.fokusz = self.fokusz == 0 ? 13 : self.fokusz == 13 ? 12 : 0;
             }
         } else if (szoveg == Key.Tab) {
             self.fokusz-latszik = true;
-            if (self.ful == 0) {
+            if (self.ful == 0 || self.ful == 2) {
                 self.fokusz = mod(self.fokusz + 1, 14);
             } else {
                 self.fokusz = self.fokusz == 0 ? 12 : self.fokusz == 12 ? 13 : 0;
@@ -172,13 +167,14 @@ export global BeallitasokAllapot {
         } else if (szoveg == " ") {
             self.aktival-fokusz();
         } else if (self.fokusz == 0 && (szoveg == Key.LeftArrow || szoveg == Key.RightArrow)) {
-            self.ful = szoveg == Key.LeftArrow ? max(0, self.ful - 1) : min(8, self.ful + 1);
+            self.ful = szoveg == Key.LeftArrow ? max(0, self.ful - 1) : min(8, self.ful + 1); // minden fül elérhető, az E-mail, Diavetítés, Nyomtatás, Hálózat, Webalbumok, Névcímkék és Google Fotók tartalma még nincs kész (#1003)
         }
     }
 
     callback ok-kerve();
     ok-kerve => {
         self.sugo-nyitva = false;
+        self.raw-nyitva = false;
         self.nyelv-valaszto-nyitva = false;
         self.effektusok = self.p-effektusok;
         self.segedjelolesek = self.p-segedjelolesek;
@@ -190,6 +186,7 @@ export global BeallitasokAllapot {
         self.frissites = self.p-frissites;
         self.nyelv = self.p-nyelv;
         self.import-cel = self.p-import-cel;
+        self.ft-bmp = self.p-ft-bmp; self.ft-gif = self.p-ft-gif; self.ft-png = self.p-ft-png; self.ft-tga = self.p-ft-tga; self.ft-tiff = self.p-ft-tiff; self.ft-webp = self.p-ft-webp; self.ft-psd = self.p-ft-psd; self.ft-raw = self.p-ft-raw; self.ft-filmek = self.p-ft-filmek; self.ft-quicktime = self.p-ft-quicktime;
         self.utolso-ful = self.ful;
         self.nyitva = false;
         self.mentes-kerve();
@@ -200,6 +197,7 @@ export global BeallitasokAllapot {
     callback bezaras-kerve();
     bezaras-kerve => {
         self.sugo-nyitva = false;
+        self.raw-nyitva = false;
         self.varo-nyelv = "";
         self.nyelv-valaszto-nyitva = false;
         // a fül Mégse és Esc után is megmarad (PicasaPy `OptionsDialog.qml`)
@@ -310,7 +308,7 @@ export component BeallitasokParbeszed inherits Rectangle {
             property <int> aktiv-ful: BeallitasokAllapot.ful;
             changed aktiv-ful => {
                 self.gorgetes-fulhoz(self.aktiv-ful);
-                if (self.aktiv-ful != 0 && BeallitasokAllapot.fokusz > 0 && BeallitasokAllapot.fokusz < 12) {
+                if (self.aktiv-ful != 0 && self.aktiv-ful != 2 && BeallitasokAllapot.fokusz > 0 && BeallitasokAllapot.fokusz < 12) {
                     BeallitasokAllapot.fokusz = 0;
                 }
             }
@@ -615,6 +613,39 @@ export component BeallitasokParbeszed inherits Rectangle {
 
             }
 
+
+            // Fájltípusok fül (PicasaPy `OptionsTabFileTypes.qml`): jelölők x=242
+            // arányban a 744 képpontos panelhez, 22 képpontos sorok (#1003).
+            // A feliratok betűre a PicasaPy magyar szövegei.
+            if BeallitasokAllapot.ful == 2: Rectangle {
+                x: 0px; y: 43px; width: parent.width;
+                height: max(0px, parent.height - 94px); clip: true;
+                Text { x: 221px; y: 8px; height: 22px; text: "Megjelenítés: JPEG-fájlok és"; font-size: 12px; color: #1c1b19; vertical-alignment: center; }
+                BeallitasokJelolo { x: 221px; y: 30px; width: max(0px, parent.width - 240px); felirat: ".BMP"; fokuszban: BeallitasokAllapot.fokusz == 1 && BeallitasokAllapot.fokusz-latszik; kattintva => { BeallitasokAllapot.eger-fokusz(1); } ertek <=> BeallitasokAllapot.p-ft-bmp; }
+                BeallitasokJelolo { x: 221px; y: 52px; width: max(0px, parent.width - 240px); felirat: ".GIF"; fokuszban: BeallitasokAllapot.fokusz == 2 && BeallitasokAllapot.fokusz-latszik; kattintva => { BeallitasokAllapot.eger-fokusz(2); } ertek <=> BeallitasokAllapot.p-ft-gif; }
+                BeallitasokJelolo { x: 221px; y: 74px; width: max(0px, parent.width - 240px); felirat: ".PNG"; fokuszban: BeallitasokAllapot.fokusz == 3 && BeallitasokAllapot.fokusz-latszik; kattintva => { BeallitasokAllapot.eger-fokusz(3); } ertek <=> BeallitasokAllapot.p-ft-png; }
+                BeallitasokJelolo { x: 221px; y: 96px; width: max(0px, parent.width - 240px); felirat: ".TGA"; fokuszban: BeallitasokAllapot.fokusz == 4 && BeallitasokAllapot.fokusz-latszik; kattintva => { BeallitasokAllapot.eger-fokusz(4); } ertek <=> BeallitasokAllapot.p-ft-tga; }
+                BeallitasokJelolo { x: 221px; y: 118px; width: max(0px, parent.width - 240px); felirat: ".TIF, .TIFF"; fokuszban: BeallitasokAllapot.fokusz == 5 && BeallitasokAllapot.fokusz-latszik; kattintva => { BeallitasokAllapot.eger-fokusz(5); } ertek <=> BeallitasokAllapot.p-ft-tiff; }
+                BeallitasokJelolo { x: 221px; y: 140px; width: max(0px, parent.width - 240px); felirat: ".WEBP"; fokuszban: BeallitasokAllapot.fokusz == 6 && BeallitasokAllapot.fokusz-latszik; kattintva => { BeallitasokAllapot.eger-fokusz(6); } ertek <=> BeallitasokAllapot.p-ft-webp; }
+                BeallitasokJelolo { x: 221px; y: 162px; width: max(0px, parent.width - 240px); felirat: ".PSD (Photoshop)"; fokuszban: BeallitasokAllapot.fokusz == 7 && BeallitasokAllapot.fokusz-latszik; kattintva => { BeallitasokAllapot.eger-fokusz(7); } ertek <=> BeallitasokAllapot.p-ft-psd; }
+                BeallitasokJelolo { x: 221px; y: 184px; width: 170px; felirat: "RAW formátumok"; fokuszban: BeallitasokAllapot.fokusz == 8 && BeallitasokAllapot.fokusz-latszik; kattintva => { BeallitasokAllapot.eger-fokusz(8); } ertek <=> BeallitasokAllapot.p-ft-raw; }
+                // a zárójel nem része a linknek, csak a szöveg kattintható
+                Text { x: 398px; y: 188px; text: "("; font-size: 12px; color: #1c1b19; }
+                raw-link := Text {
+                    x: 404px; y: 188px; text: "Támogatott formátumok";
+                    font-size: 12px; color: #1a5fb4;
+                    TouchArea { mouse-cursor: pointer; clicked => { BeallitasokAllapot.eger-fokusz(9); BeallitasokAllapot.raw-nyitva = true; } }
+                }
+                Rectangle { x: 404px; y: 202px; width: raw-link.preferred-width; height: 1px; background: #1a5fb4; }
+                Text { x: 404px + raw-link.preferred-width; y: 188px; text: ")"; font-size: 12px; color: #1c1b19; }
+                if BeallitasokAllapot.fokusz == 9 && BeallitasokAllapot.fokusz-latszik: Rectangle {
+                    x: 402px; y: 186px; width: raw-link.preferred-width + 4px; height: 20px;
+                    border-width: 1px; border-color: #83a7bd;
+                }
+                BeallitasokJelolo { x: 221px; y: 206px; width: max(0px, parent.width - 240px); felirat: "Mozgófilmek (.AVI, .MPG, .ASF, .WMV)"; fokuszban: BeallitasokAllapot.fokusz == 10 && BeallitasokAllapot.fokusz-latszik; kattintva => { BeallitasokAllapot.eger-fokusz(10); } ertek <=> BeallitasokAllapot.p-ft-filmek; }
+                BeallitasokJelolo { x: 221px; y: 228px; width: max(0px, parent.width - 240px); felirat: "Quicktime-filmek (.MOV)"; fokuszban: BeallitasokAllapot.fokusz == 11 && BeallitasokAllapot.fokusz-latszik; kattintva => { BeallitasokAllapot.eger-fokusz(11); } ertek <=> BeallitasokAllapot.p-ft-quicktime; }
+            }
+
             // Alapértelmezett OK gomb (kék fókuszkerettel) és Mégse gomb
             Rectangle {
                 x: tartalom.width - 115px;
@@ -689,6 +720,20 @@ export component BeallitasokParbeszed inherits Rectangle {
                 lebego <=> BeallitasokAllapot.nyelv-lebego;
                 lepes: BeallitasokAllapot.nyelv-lepes;
                 valasztva(kod) => { BeallitasokAllapot.nyelv-valasztas(kod); }
+            }
+            // A RAW ablak modális, Esc-re és kívülre kattintva záródik
+            // (#1003, a PicasaPy ablaka sem állít mást).
+            if BeallitasokAllapot.raw-nyitva: Rectangle {
+                width: parent.width; height: parent.height; background: #00000066;
+                TouchArea { clicked => { BeallitasokAllapot.raw-nyitva = false; } }
+                Rectangle {
+                    x: (parent.width - 420px) / 2; y: 60px; width: 420px; height: 150px;
+                    background: #eaeaea; border-width: 1px; border-color: #ababab;
+                    TouchArea { }
+                    Text { x: 12px; y: 10px; text: "RAW formátumok"; font-size: 13px; font-weight: 700; color: #1c1b19; }
+                    Text { x: 12px; y: 38px; width: parent.width - 24px; wrap: word-wrap; font-size: 12px; color: #1c1b19; text: BeallitasokAllapot.raw-lista; }
+                    PicasaGomb { x: parent.width - 62px; y: parent.height - 41px; width: 50px; height: 29px; felirat: "OK"; kattintva => { BeallitasokAllapot.raw-nyitva = false; } }
+                }
             }
         }
 
