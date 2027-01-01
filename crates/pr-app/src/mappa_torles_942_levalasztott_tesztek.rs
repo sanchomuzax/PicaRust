@@ -26,6 +26,23 @@ fn belyeg_utja(gyorstar: &std::path::Path, kep: &std::path::Path) -> Result<Path
     ))
 }
 
+/// A mappa elvitele a próba alól. Windowson a leálló figyelő vagy egy bélyegképszál még
+/// nyitva tarthat benne egy fájlt: a hozzáférési hibát rövid ideig újrapróbálja.
+fn elvisz(mappa: &std::path::Path, hova: &std::path::Path) -> Result<(), String> {
+    let hatarido = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    loop {
+        match std::fs::rename(mappa, hova) {
+            Err(hiba)
+                if hiba.kind() == std::io::ErrorKind::PermissionDenied
+                    && std::time::Instant::now() < hatarido =>
+            {
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+            eredmeny => return eredmeny.map_err(hibaszoveg),
+        }
+    }
+}
+
 /// Elérhetetlen mappánál a frissítés nem veheti ki a képeket. A hibát önmagára mutató link adja:
 /// a mappa nem listázható, de nem is törölt, mint a levált hálózati megosztás.
 #[cfg(unix)]
@@ -41,7 +58,7 @@ fn mappa_torles_942_az_elerhetetlen_mappa_frissitese_nem_torol_a_programbol() ->
         p.lathato() == 2 && belyeg.is_file()
     })?;
     proba.kezelo.figyelo_olvasas.figyelo_leallit();
-    std::fs::rename(&mappa, kuka.0.join("levalasztva")).map_err(hibaszoveg)?;
+    elvisz(&mappa, &kuka.0.join("levalasztva"))?;
     std::os::unix::fs::symlink(&mappa, &mappa).map_err(hibaszoveg)?;
 
     // a főmenü frissítése teljes bejárás, a helyi menüé csak a mappáé
@@ -175,7 +192,7 @@ fn mappa_torles_942_a_keson_beero_bejaras_nem_hozza_vissza_a_torolt_mappat() -> 
     proba.var("a két kép", |p| p.lathato() == 2)?;
     proba.kezelo.figyelo_olvasas.figyelo_leallit();
     let regi_bejaras = proba.kezelo.teljes_konyvtar();
-    std::fs::rename(&mappa, kuka.0.join("torolve")).map_err(hibaszoveg)?;
+    elvisz(&mappa, &kuka.0.join("torolve"))?;
     proba
         .kezelo
         .mappa_esemeny(&proba.app, MappaEsemeny::Torolve(mappa.clone(), Ok(())));
