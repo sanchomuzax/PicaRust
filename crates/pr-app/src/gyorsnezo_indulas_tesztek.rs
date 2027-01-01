@@ -81,12 +81,11 @@ fn inditas_kepekkel(hely: &Hely, kepek: Vec<PathBuf>) -> Result<Proba, String> {
     proba.app.global::<GyorsNezoAllapot>().set_aktiv(true);
     proba.app.window().set_fullscreen(true);
     let home = hely.home.clone();
-    proba.kezelo.gyorsnezo_indit_kepekkel(
-        kepek,
-        hely.gyorstar.clone(),
-        None,
-        move || Kornyezet::proba(&home),
-    );
+    proba
+        .kezelo
+        .gyorsnezo_indit_kepekkel(kepek, hely.gyorstar.clone(), None, move || {
+            Kornyezet::proba(&home)
+        });
     Ok(proba)
 }
 
@@ -200,8 +199,11 @@ fn a_symlinkkel_inditott_kepet_a_link_mappajaban_nyitja_meg() -> Result<(), Stri
 
     let hely = hely("932-halasztott-symlink")?;
     let cel = hely.home.join("cel.jpg");
-    std::fs::copy(picasapy_referencia_fajl("picasapy-nezo-627/minta.jpg")?, &cel)
-        .map_err(|hiba| hiba.to_string())?;
+    std::fs::copy(
+        picasapy_referencia_fajl("picasapy-nezo-627/minta.jpg")?,
+        &cel,
+    )
+    .map_err(|hiba| hiba.to_string())?;
     let link = hely.kepek.join("link.jpg");
     symlink(&cel, &link).map_err(|hiba| hiba.to_string())?;
 
@@ -216,10 +218,14 @@ fn a_nem_utf8_nevu_inditasi_kep_tenylegesen_megnyilik() -> Result<(), String> {
     use std::os::unix::ffi::OsStringExt;
 
     let hely = hely("932-halasztott-nem-utf8")?;
-    let nev = std::ffi::OsString::from_vec(vec![b'k', b'e', b'p', b'-', 0xff, b'.', b'j', b'p', b'g']);
+    let nev =
+        std::ffi::OsString::from_vec(vec![b'k', b'e', b'p', b'-', 0xff, b'.', b'j', b'p', b'g']);
     let kep = hely.kepek.join(nev);
-    std::fs::copy(picasapy_referencia_fajl("picasapy-nezo-627/minta.jpg")?, &kep)
-        .map_err(|hiba| hiba.to_string())?;
+    std::fs::copy(
+        picasapy_referencia_fajl("picasapy-nezo-627/minta.jpg")?,
+        &kep,
+    )
+    .map_err(|hiba| hiba.to_string())?;
 
     let beallitas = crate::beallitas::Beallitas::ertelmez_os([kep.as_os_str().to_os_string()])?;
     let mut proba = inditas_kepekkel(&hely, beallitas.gyorsnezo_kepek)?;

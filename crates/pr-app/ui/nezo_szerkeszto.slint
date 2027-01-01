@@ -475,7 +475,6 @@ export component NezoSzerkeszto inherits Rectangle {
             meret-ismert: GyorsNezoAllapot.fajl-szel > 0 && GyorsNezoAllapot.fajl-mag > 0;
             sav-balra: kep-terulet.balra;
             sav-felul: kep-terulet.felul;
-            lapozas(irany) => { root.lapozas(irany); }
             gorgo-nagyitas(fogas) => {
                 if (GyorsNezoAllapot.aktiv) {
                     GyorsNezoAllapot.lepj(fogas * 0.05);

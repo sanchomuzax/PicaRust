@@ -50,7 +50,10 @@ pub(crate) fn indulas(
     // a mentett méret háttérszálon olvasódik, és a megjelenés előtt áll be (#1014)
     let geometria = crate::foablak_geometria::olvasas_indit(&beallitas.gyorstar);
     if beallitas.gyorsnezo_kep.is_some() {
-        app.window().set_fullscreen(true);
+        app.window()
+            .set_fullscreen(crate::gyorsnezo_932::teljes_kepernyos_indulas(
+                &beallitas.gyorstar,
+            ));
         app.global::<crate::GyorsNezoAllapot>().set_aktiv(true);
     }
 

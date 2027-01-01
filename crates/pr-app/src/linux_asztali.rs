@@ -10,7 +10,8 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-/// Az asztali fájl alapja; az `Exec` sor a futó program teljes útját kapja.
+/// Az asztali fájl alapja; az `Exec` sorban a program neve helyére a futó program teljes útja
+/// kerül.
 const ASZTALI_ALAP: &str = include_str!("../../../packaging/linux/picarust.desktop");
 
 /// A kész képek mérete és tartalma; a 16 képpontos kézzel igazított kép is éles marad.
@@ -101,18 +102,19 @@ fn adatmappa_ertekekbol(xdg: Option<PathBuf>, sajat: Option<PathBuf>) -> Option<
         .map(|mappa| mappa.join(".local").join("share"))
 }
 
-/// Az asztali fájl szövege a futó program teljes útjával az `Exec` sorban.
+/// Az asztali fájl szövege a futó program teljes útjával az `Exec` sorban; a program utáni
+/// mezőkód (a megnyitott fájlok, `%F`) megmarad.
 /// Hiba, ha az út nem írható le szövegként, vagy újsor van benne.
 fn asztali_szoveg(program: &Path) -> Result<String, String> {
-    let exec = format!("Exec={}", idezett_ut(program)?);
+    let ut = idezett_ut(program)?;
     let mut sorok: Vec<String> = ASZTALI_ALAP
         .lines()
-        .map(|sor| {
-            if sor.starts_with("Exec=") {
-                exec.clone()
-            } else {
-                sor.to_string()
-            }
+        .map(|sor| match sor.strip_prefix("Exec=") {
+            Some(parancs) => match parancs.split_once(' ') {
+                Some((_, mezokodok)) => format!("Exec={ut} {mezokodok}"),
+                None => format!("Exec={ut}"),
+            },
+            None => sor.to_string(),
         })
         .collect();
     sorok.push(String::new());

@@ -55,9 +55,7 @@ fn mappat_olvas(ut: PathBuf) -> (Mappa, std::collections::HashSet<PathBuf>) {
     (mappa, csillagos)
 }
 
-fn mappakat_olvas(
-    kepek: &[PathBuf],
-) -> (Vec<Mappa>, std::collections::HashSet<PathBuf>) {
+fn mappakat_olvas(kepek: &[PathBuf]) -> (Vec<Mappa>, std::collections::HashSet<PathBuf>) {
     let mut mappak = Vec::new();
     for kep in kepek {
         let Some(ut) = kep.parent() else { continue };
@@ -91,8 +89,7 @@ fn mappakat_olvas(
 fn kep_symlink(mappa: &Mappa, kep: &Path) -> bool {
     kep.parent().is_some_and(|ut| mappa.ut == ut)
         && !mappa.fotok.iter().any(|foto| foto.ut == *kep)
-        && pr_scan::fajltipusok::media_fajta(kep)
-            == Some(pr_scan::fajltipusok::Fajta::Foto)
+        && pr_scan::fajltipusok::media_fajta(kep) == Some(pr_scan::fajltipusok::Fajta::Foto)
         && std::fs::symlink_metadata(kep).is_ok_and(|adat| adat.file_type().is_symlink())
         && std::fs::metadata(kep).is_ok_and(|adat| adat.is_file())
 }

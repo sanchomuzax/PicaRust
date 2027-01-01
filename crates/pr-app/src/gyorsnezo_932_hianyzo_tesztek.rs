@@ -48,12 +48,7 @@ fn ctrl_r(proba: &Proba) {
     });
 }
 
-fn varj_forgatas(
-    proba: &mut Proba,
-    ini: &Path,
-    negyedes: u8,
-    muvelet: &str,
-) -> Result<(), String> {
+fn varj_forgatas(proba: &mut Proba, ini: &Path, negyedes: u8, muvelet: &str) -> Result<(), String> {
     varj(&format!("{muvelet} forgatás mentése {negyedes}"), || {
         proba.kezelo.utem(&proba.app);
         proba.app.get_nezo_forgatas() == i32::from(negyedes)
@@ -77,11 +72,8 @@ fn a_gyorsnezo_ablakbezarasa_elrejti_az_ablakot() -> Result<(), String> {
 #[test]
 fn a_gyorsnezo_mentesi_hibaja_a_forgatast_visszaallitja_es_jelzi() -> Result<(), String> {
     let (mut proba, _alap, mappa) = gyorsnezo(800, 0)?;
-    let _orzo = crate::gyorsnezo_932::bekot(
-        &proba.app,
-        &proba.kezelo.allapot,
-        &proba.kezelo.modell,
-    );
+    let _orzo =
+        crate::gyorsnezo_932::bekot(&proba.app, &proba.kezelo.allapot, &proba.kezelo.modell);
     let ini = mappa.join(".picasa.ini");
     std::fs::create_dir(&ini).map_err(|hiba| hiba.to_string())?;
     let jobb = kozep(800, 668.0, 744.0, 28.0, 19.0);
@@ -100,12 +92,15 @@ fn a_gyorsnezo_mentesi_hibaja_a_forgatast_visszaallitja_es_jelzi() -> Result<(),
 
 #[test]
 fn a_gombos_forgatas_utan_a_ctrl_r_es_a_nezomenu_is_forgat() -> Result<(), String> {
-    let (mut proba, _alap, mappa) = gyorsnezo(800, 0)?;
-    let _orzo = crate::gyorsnezo_932::bekot(
+    let (mut proba, alap, mappa) = gyorsnezo(800, 0)?;
+    // a Ctrl+R és a nézőmenü a csoportos szerkesztésen megy át, a program ezt is beköti
+    let _csoportos = crate::felulet::csoportos_szerkesztes_felulet::bekot_kezelo(
         &proba.app,
-        &proba.kezelo.allapot,
-        &proba.kezelo.modell,
+        &proba.kezelo,
+        &alap.0,
     );
+    let _orzo =
+        crate::gyorsnezo_932::bekot(&proba.app, &proba.kezelo.allapot, &proba.kezelo.modell);
     let ini = mappa.join(".picasa.ini");
     let jobb = kozep(800, 668.0, 744.0, 28.0, 19.0);
     proba.kattint(jobb.0, jobb.1, &[]);

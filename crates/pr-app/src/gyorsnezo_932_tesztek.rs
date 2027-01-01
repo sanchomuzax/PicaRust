@@ -26,9 +26,8 @@ fn a_nem_utf8_fajlnevvel_inditott_kepet_megnyitja() -> Result<(), String> {
     use std::os::unix::ffi::OsStringExt;
 
     let alap = TesztMappa::uj("932-nem-utf8-fajlnev")?;
-    let nev = std::ffi::OsString::from_vec(vec![
-        b'k', b'e', b'p', b'-', 0xff, b'.', b'j', b'p', b'g',
-    ]);
+    let nev =
+        std::ffi::OsString::from_vec(vec![b'k', b'e', b'p', b'-', 0xff, b'.', b'j', b'p', b'g']);
     let kep = alap.0.join(nev);
     std::fs::write(&kep, b"tesztkep").map_err(|hiba| hiba.to_string())?;
 
@@ -50,8 +49,7 @@ fn a_tobb_fajlinditas_megtartja_a_picasapy_sorrendet() -> Result<(), String> {
             .map_err(|hiba| hiba.to_string())?;
         std::fs::write(kep, b"tesztkep").map_err(|hiba| hiba.to_string())?;
     }
-    let argumentumok = [&elso, &masodik, &harmadik]
-        .map(|kep| kep.to_string_lossy().into_owned());
+    let argumentumok = [&elso, &masodik, &harmadik].map(|kep| kep.to_string_lossy().into_owned());
 
     let beallitas = Beallitas::ertelmez(argumentumok)?;
 

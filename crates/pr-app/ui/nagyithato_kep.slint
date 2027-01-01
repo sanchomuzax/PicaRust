@@ -15,14 +15,11 @@ export component NagyithatoKep inherits Rectangle {
     // hamis, amíg a kép fájlmérete ismeretlen: a kirajzolt méret ilyenkor átmeneti, ezért az
     // eltolást nem szabad hozzá vágni (#1037)
     in property <bool> meret-ismert: true;
-    // egy kerékfogásnyi görgő: 1 a következő, -1 az előző kép
-    callback lapozas(int);
     // Ctrl+görgő kerékfogásban; felfelé pozitív
     callback gorgo-nagyitas(float);
 
     in-out property <length> pan-x <=> NezoNagyitasAllapot.pan-x;
     in-out property <length> pan-y <=> NezoNagyitasAllapot.pan-y;
-    property <length> gorgo-gyujto;
 
     property <float> kw: max(1, root.forras.width);
     property <float> kh: max(1, root.forras.height);

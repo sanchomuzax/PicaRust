@@ -1,12 +1,60 @@
 //! Az asztali fájl és a képek telepítésének próbái (#1147). Minden próba saját
 //! ideiglenes mappába ír, a valódi adatmappa alá soha.
 
-use std::path::PathBuf;
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
+
+use pr_scan::fajltipusok::{media_fajta, tallozo_kiterjesztesek, Fajta};
 
 use super::{
     adatmappa_ertekekbol, asztali_szoveg, gyorstar_parancs, indits_belso, parancs_futtat, telepit,
-    telepit_belso, ABLAK_ELOTTI_VARAS, GYORSTAR_HATARIDO,
+    telepit_belso, ABLAK_ELOTTI_VARAS, ASZTALI_ALAP, GYORSTAR_HATARIDO,
 };
+
+/// A fájlkezelő csak a vállalt típusú képekhez kínálja fel a programot (PicasaPy
+/// `test_desktop_mime_types_cover_every_scanner_photo_extension`, #932).
+#[test]
+fn a_gyorsnezo_asztali_fajlja_minden_fotokiterjesztest_vallal() -> Result<(), String> {
+    let vallalt: BTreeSet<&str> = ASZTALI_ALAP
+        .lines()
+        .find_map(|sor| sor.strip_prefix("MimeType="))
+        .ok_or("nincs MimeType sor az asztali fájlban")?
+        .split_terminator(';')
+        .collect();
+    let mut vart = BTreeSet::new();
+    for kiterjesztes in tallozo_kiterjesztesek().0 {
+        if media_fajta(Path::new(&format!("a.{kiterjesztes}"))) != Some(Fajta::Foto) {
+            continue;
+        }
+        vart.insert(match kiterjesztes {
+            "bmp" => "image/bmp",
+            "gif" => "image/gif",
+            "jpg" | "jpeg" | "jpe" => "image/jpeg",
+            "png" => "image/png",
+            "psd" => "image/vnd.adobe.photoshop",
+            "tga" => "image/x-tga",
+            "tif" | "tiff" => "image/tiff",
+            "webp" => "image/webp",
+            masik => return Err(format!("nincs MIME-típus a(z) {masik} kiterjesztéshez")),
+        });
+    }
+    assert_eq!(vallalt, vart);
+    Ok(())
+}
+
+/// A megnyitott fájlok az alap és a felhasználói asztali fájlon át is a programhoz jutnak.
+#[test]
+fn a_gyorsnezo_asztali_fajlja_atadja_a_megnyitott_fajlokat() -> Result<(), String> {
+    assert!(ASZTALI_ALAP.lines().any(|sor| sor == "Exec=picarust %F"));
+    let szoveg = asztali_szoveg(&PathBuf::from("/adat/picarust"))?;
+    assert!(
+        szoveg
+            .lines()
+            .any(|sor| sor == "Exec=\"/adat/picarust\" %F"),
+        "{szoveg}"
+    );
+    Ok(())
+}
 
 /// Saját ideiglenes mappa, a próba végén törlődik.
 struct Ideiglenes(PathBuf);

@@ -563,11 +563,8 @@ impl Allapot {
 
     /// Több explicit fájlnál a gyorsnéző csak a megadottak között léptet.
     pub(crate) fn gyorsnezo_sorrend_beallit(&mut self, utak: &[PathBuf]) {
-        self.gyorsnezo_sorrend = (utak.len() > 1).then(|| {
-            utak.iter()
-                .filter_map(|ut| self.foto_id_ut(ut))
-                .collect()
-        });
+        self.gyorsnezo_sorrend =
+            (utak.len() > 1).then(|| utak.iter().filter_map(|ut| self.foto_id_ut(ut)).collect());
     }
 
     pub(crate) fn csillag_e(&self, ut: &std::path::Path) -> bool {
