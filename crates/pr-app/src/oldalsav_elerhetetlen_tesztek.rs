@@ -13,7 +13,9 @@ use super::super::super::oldalsav_olvasatlan_felulet_tesztek::kattint_a_sorra;
 use super::super::super::Kezelo;
 use super::super::*;
 use crate::albumok_olvasas::AlbumForras;
-use crate::felulet_generalt::{EszkoztippAllapot, KeresoAllapot, MappaSugoAllapot};
+use crate::felulet_generalt::{
+    EszkoztippAllapot, ImportalasAllapot, KeresoAllapot, MappaSugoAllapot, MenuAllapot,
+};
 use crate::munkasok::figyelt_gyokerek::{fa_beolvas_figyelt_gyokerekkel, feloldott_utvonal};
 use crate::munkasok::leiras::indexbol_megtartott_mappak;
 use crate::munkasok::{ElerhetetlenFigyelo, Eredmeny, INDEX_FAJL};
@@ -439,6 +441,25 @@ fn a_lecsatolt_sor_folott_a_picasapy_sugoja_jelenik_meg() -> Result<(), String> 
     assert!(sugo.get_lathato(), "az elérhető sor súgója nem jelent meg");
     assert_eq!(sugo.get_szoveg().as_str(), helyi.display().to_string());
 
+    // a sort takaró felület fölött nem állhat a súgó, a bezárása után visszajön (#1261)
+    let takar = |nev: &str, be: bool| match nev {
+        "menü" => proba
+            .app
+            .global::<MenuAllapot>()
+            .set_nyitott(if be { 0 } else { -1 }),
+        "néző" => proba.app.set_nezo_nyitva(be),
+        "importálás" => proba.app.global::<ImportalasAllapot>().set_nyitva(be),
+        _ => proba.app.global::<crate::TomoritAllapot>().set_nyitva(be),
+    };
+    for nev in ["menü", "néző", "importálás", "tömörítés"] {
+        takar(nev, true);
+        kivar(700);
+        assert!(!sugo.get_lathato(), "{nev} fölött is látszik a súgó");
+        takar(nev, false);
+        proba.mutat(&helyi)?;
+        kivar(700);
+        assert!(sugo.get_lathato(), "{nev} bezárása után nem jött vissza");
+    }
     proba
         .app
         .global::<EszkoztippAllapot>()
