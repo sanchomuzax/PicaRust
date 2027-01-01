@@ -1,1 +1,0 @@
-- A lefedettség mérése éjjel fut, nem minden beolvadásnál, így a fő ág ellenőrzése hamarabb végez (#1304).
