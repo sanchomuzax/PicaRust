@@ -66,6 +66,8 @@ export component PicasaAtvetelDialog inherits Rectangle {
     in property <[PicasaMappaAjanlat]> javaslatok;
     in property <string> visszajelzes;
     in property <string> adat-cimsor;
+    // a címsor sorokra törhető alakja, csak megjelenítésre (#1206)
+    in property <string> adat-cimsor-tordelt;
     in property <string> adat-cim;
     in property <string> adat-eredmeny;
     // hány kép adata jött át (#1206)
@@ -310,7 +312,7 @@ export component PicasaAtvetelDialog inherits Rectangle {
             y: 15px;
             width: parent.width - 28px;
             height: root.cimsor-sorok * 17px;
-            text: root.visszajelzes != "" ? root.visszajelzes : root.adat-cimsor;
+            text: root.visszajelzes != "" ? root.visszajelzes : (root.adat-cimsor-tordelt != "" ? root.adat-cimsor-tordelt : root.adat-cimsor);
             font-size: 12px;
             color: #1c1b19;
             wrap: word-wrap;
@@ -454,7 +456,7 @@ export component PicasaAtvetelDialog inherits Rectangle {
             text: root.adat-mappak;
         }
 
-        if root.mod != "ajanlat" && root.adat-eredmeny-latszik && root.adat-kepek != "": AdatSor {
+        if root.mod != "ajanlat" && root.adat-kepek != "": AdatSor {
             y: root.kepek-y + 1px;
             hely: parent.width - 28px;
             text: root.adat-kepek;
