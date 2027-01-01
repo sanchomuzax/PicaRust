@@ -287,8 +287,9 @@ impl ElerhetetlenFigyelo {
             return None;
         }
         let valtozott = regi != uj;
-        self.eltunt_lista = Some(uj);
-        valtozott.then_some(ujak)
+        self.eltunt_lista = Some(uj.clone());
+        // új eltűnésnél a sáv minden hiányzó gyökeret felsorol, ahogy a PicasaPy szinkronja
+        valtozott.then_some(if ujak.is_empty() { ujak } else { uj })
     }
 
     pub(crate) fn frissites(

@@ -298,6 +298,8 @@ fn a_futo_figyelo_csak_a_testver_nelkul_eltunt_gyokerre_szol_1261() -> Result<()
     std::fs::create_dir_all(&adatok).map_err(|hiba| hiba.to_string())?;
     kepes_mappa(&helyi)?;
     kepes_mappa(&kulso)?;
+    // csak ebben a mappában lévő kép: az átnevezett testvér így egyértelmű
+    std::fs::write(kulso.join("csak-itt.jpg"), b"ke").map_err(|hiba| hiba.to_string())?;
     let figyelt = vec![feloldott_utvonal(&kulso).to_string_lossy().into_owned()];
     let bajtok = pr_scan::watched::write_watched_folders(&figyelt);
     std::fs::write(adatok.join("watchedfolders.txt"), bajtok).map_err(|hiba| hiba.to_string())?;

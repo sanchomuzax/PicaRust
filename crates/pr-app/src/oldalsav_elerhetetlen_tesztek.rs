@@ -1,5 +1,6 @@
 //! A lecsatolt meghajtó mappáinak próbái a mappalistán (#1021).
 
+use crate::kepernyokep::oldalsav_olvasatlan_tesztek::ketiranyu_kepek;
 use std::collections::HashSet;
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -533,7 +534,11 @@ fn az_eltunt_figyelt_gyoker_piros_hibasavot_kap_1261() -> Result<(), String> {
     let soha = kulso.with_file_name("soha-nem-indexelt");
     figyelo.gyokerek_beallit(vec![szoveg(&helyi), szoveg(&kulso), szoveg(&soha)]);
     assert_eq!(figyelo.eltunt_frissites(masodperc(56)), None, "jelölt");
-    assert_eq!(figyelo.eltunt_frissites(masodperc(57)), Some(vec![soha]));
+    // a sáv minden most hiányzó gyökeret felsorol, nem csak az újat
+    assert_eq!(
+        figyelo.eltunt_frissites(masodperc(57)),
+        Some(vec![kulso, soha])
+    );
     Ok(())
 }
 
@@ -737,59 +742,38 @@ fn a_sugo_buborekja_a_picasapyhez_merheto_1261() -> Result<(), String> {
         (197, 20),
         "a referencia nem a mért 197x20-as buborék"
     );
-    // a teljes téglalap, szöveggel együtt, 64-es küszöbbel; a háttér és a keret
-    // külön is ellenőrizve
-    let osszevet = |kep: &image::RgbImage| -> (usize, usize, bool, bool) {
-        let (mut eltero, mut osszes) = (0usize, 0usize);
-        for sor_y in 0..kep.height() {
-            for sor_x in 0..kep.width() {
-                let (a, b) = (kep.get_pixel(sor_x, sor_y), minta.get_pixel(sor_x, sor_y));
-                osszes += 1;
-                if a.0.iter().zip(&b.0).any(|(u, v)| u.abs_diff(*v) > 64) {
-                    eltero += 1;
-                }
-            }
-        }
-        let kozel = |a: &image::Rgb<u8>, b: &image::Rgb<u8>| {
-            a.0.iter().zip(&b.0).all(|(u, v)| u.abs_diff(*v) <= 16)
-        };
-        let hatter = kozel(kep.get_pixel(2, 2), minta.get_pixel(2, 2));
-        let keret = kozel(
-            kep.get_pixel(kep.width() / 2, 0),
-            minta.get_pixel(minta.width() / 2, 0),
-        ) && kozel(
-            kep.get_pixel(0, kep.height() / 2),
-            minta.get_pixel(0, minta.height() / 2),
-        );
-        (eltero, osszes, hatter, keret)
+    // a háttér és a keret szűk küszöbbel, a szöveg a két rajzoló betűközének fél képpontos
+    // eltérése miatt kétirányú, 1 képpontos tűréssel; a szoros szám is kiírva
+    let kozel = |x: u32, y: u32| {
+        let (a, b) = (buborek.get_pixel(x, y), minta.get_pixel(x, y));
+        a.0.iter().zip(&b.0).all(|(u, v)| u.abs_diff(*v) <= 16)
     };
-    let (eltero, osszes, hatter, keret) = osszevet(&buborek);
-    let arany = eltero as f64 / osszes as f64;
+    assert!(kozel(2, 2), "a buborék háttere eltér a referenciától");
+    for (x, y) in [(98, 0), (98, 19), (0, 10), (196, 10)] {
+        assert!(kozel(x, y), "a buborék kerete eltér itt: {x},{y}");
+    }
+    let szoros = crate::kepernyokep::kepek_osszevetese(&minta, &buborek, 64)?;
+    let (eltero, osszes) = ketiranyu_kepek(&buborek, &minta)?;
     writeln!(
         std::io::stdout(),
-        "FELULETHUSEG: mappa-sugo-1261 terulet={x},{y},197x20 kuszob=64 eltero={eltero}/{osszes} arany={arany:.4}"
+        "FELULETHUSEG: mappa-sugo-1261 terulet={x},{y},197x20 kuszob=64 eltero={}/{osszes} ketiranyu-1px={eltero}/{osszes}",
+        szoros.eltero_pixel
     )
     .map_err(|hiba| hiba.to_string())?;
-    assert!(hatter, "a buborék háttere eltér a referenciától");
-    assert!(keret, "a buborék kerete eltér a referenciától");
     assert!(
-        arany <= 0.05,
-        "a súgó eltérése 5% fölött: {eltero}/{osszes}"
+        eltero * 100 <= osszes * 2,
+        "a súgó eltér: {eltero}/{osszes}"
     );
-    // ellenpróba: keret nélküli buborék ugyanígy mérve bukik
-    let mut keret_nelkuli = buborek.clone();
-    for sor_x in 0..keret_nelkuli.width() {
-        keret_nelkuli.put_pixel(sor_x, 0, image::Rgb([244, 241, 229]));
-        keret_nelkuli.put_pixel(sor_x, 19, image::Rgb([244, 241, 229]));
+    // ellenpróba: az útvonal vége nélküli buborék ugyanígy mérve bukik
+    let mut csonka = buborek.clone();
+    let hatter = *buborek.get_pixel(2, 2);
+    for (x, y) in (150..196).flat_map(|x| (1..19).map(move |y| (x, y))) {
+        csonka.put_pixel(x, y, hatter);
     }
-    for sor_y in 0..keret_nelkuli.height() {
-        keret_nelkuli.put_pixel(0, sor_y, image::Rgb([244, 241, 229]));
-        keret_nelkuli.put_pixel(196, sor_y, image::Rgb([244, 241, 229]));
-    }
-    let (eltero, osszes, _, keret) = osszevet(&keret_nelkuli);
+    let (eltero, _) = ketiranyu_kepek(&csonka, &minta)?;
     assert!(
-        !keret || eltero as f64 / osszes as f64 > 0.05,
-        "a keret nélküli buborék is átment: {eltero}/{osszes}"
+        eltero * 100 > osszes * 2,
+        "a csonka szöveg is átment: {eltero}"
     );
     Ok(())
 }
