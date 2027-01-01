@@ -10,12 +10,12 @@ use std::sync::mpsc::Sender;
 use slint::ComponentHandle;
 
 use crate::beallitas_tar::{BeallitasIro, KULCS_BAL_FIOK, KULCS_KEPALAIRAS_SAV};
+use crate::felulet_generalt::BalFiokAllapot;
 use crate::kepalairas_mentes::{egy_sorban, FeliratIro, Keres, Mentve};
 use crate::mappalista_nezet::TaroltErtek;
 use crate::munkasok::Eredmeny;
 use crate::racsmodell::Allapot;
 use crate::szerkeszto_munkas::MentesKapu;
-use crate::felulet_generalt::BalFiokAllapot;
 use crate::{naplo, AppWindow, HibasavAllapot, KepalairasAllapot};
 
 struct Vezerlo {
@@ -186,12 +186,11 @@ pub(super) fn bekot(
         }
     });
     let iro_fiok = beallitas_iro.clone();
-    app.global::<BalFiokAllapot>()
-        .on_kapcsolva(move |nyitva| {
-            if let Some(iro) = iro_fiok.as_deref() {
-                iro.ment(vec![(KULCS_BAL_FIOK, TaroltErtek::Logikai(nyitva))]);
-            }
-        });
+    app.global::<BalFiokAllapot>().on_kapcsolva(move |nyitva| {
+        if let Some(iro) = iro_fiok.as_deref() {
+            iro.ment(vec![(KULCS_BAL_FIOK, TaroltErtek::Logikai(nyitva))]);
+        }
+    });
     let gyenge = app.as_weak();
     sav.on_kapcsolas(move || {
         if let Some(app) = gyenge.upgrade() {

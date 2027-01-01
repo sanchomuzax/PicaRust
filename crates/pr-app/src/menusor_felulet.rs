@@ -4,9 +4,10 @@ use std::rc::Rc;
 
 use crate::felulet::csoportos_szerkesztes_felulet::{self, jelek, sor_kapu, CsoportosParancs};
 use crate::felulet::importalas_felulet::kilepest_visszatart;
-use crate::felulet_generalt::{BeallitasokAllapot, DuplikatumAllapot, ImportalasAllapot, KeresoAllapot, RejtettJelszoAllapot};
+use crate::felulet_generalt::{BeallitasokAllapot, DuplikatumAllapot, ImportalasAllapot};
+use crate::felulet_generalt::{KeresoAllapot, RejtettJelszoAllapot};
 use crate::gyorsbill::{self, Hatokor, Kotes, ParancsAzonosito};
-use crate::lemezen_megkeres_felulet::{Cel, megnyitott_mappa};
+use crate::lemezen_megkeres_felulet::{megnyitott_mappa, Cel};
 use crate::mappalista_nezet::MenuTetel as MappanezetTetel;
 use crate::menusor;
 use crate::szovegmenu_felulet::{self, SzovegParancs};
@@ -22,13 +23,12 @@ pub use panelek::mnemonik_nelkul;
 #[path = "menusor_ablak.rs"]
 mod ablak;
 pub(crate) use ablak::leptetes_leall;
+#[path = "menusor_allapot.rs"]
+mod allapot;
 #[path = "menusor_panelek.rs"]
 mod panelek;
 #[path = "menusor_felulet_pipa.rs"]
 mod pipa;
-
-#[path = "menusor_allapot.rs"]
-mod allapot;
 use allapot::{billentyu_allapot, torles_engedelyezett, ProgramAllapot};
 #[cfg(test)]
 pub(crate) use allapot::{

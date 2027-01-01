@@ -4,8 +4,8 @@ use std::sync::mpsc::Sender;
 
 use slint::ComponentHandle;
 
-use crate::munkasok::{Eredmeny, Foto, InduloBeallitas};
 use crate::felulet_generalt::BalFiokAllapot;
+use crate::munkasok::{Eredmeny, Foto, InduloBeallitas};
 use crate::{AppWindow, KepalairasAllapot};
 
 /// Háttérszálon beolvassa a Vágás panel egyéni képarányait a beállításfájlból.

@@ -280,6 +280,24 @@ fn nezet_menu_tetelre_kattint(p: &mut Proba) -> Result<(), String> {
     Ok(())
 }
 
+/// A kapcsolás kiírta a fiók állapotát, és az indulás beolvasása ugyanezt adja (#1001).
+fn bal_fiok_a_fajlban(
+    p: &mut Proba,
+    gyorstar: &std::path::Path,
+    vart: &str,
+    mi: &str,
+) -> Result<(), String> {
+    if varj_feltetelre(p, |_| {
+        crate::beallitas_tar::beolvas(gyorstar)
+            .bal_fiok_nyitva
+            .as_deref()
+            == Some(vart)
+    }) {
+        return Ok(());
+    }
+    Err(format!("{mi} után a megőrzött állapot nem {vart}"))
+}
+
 #[test]
 fn a_ctrl_9_es_a_peremgomb_a_bal_fiokot_kapcsolja() -> Result<(), String> {
     let mut p = Proba::uj("1001-bal-fiok")?;
@@ -293,6 +311,9 @@ fn a_ctrl_9_es_a_peremgomb_a_bal_fiokot_kapcsolja() -> Result<(), String> {
     let szel_nyitva = p.app.get_nezo_kepterulet_szel();
     ctrl_betu(&mut p, "9");
     assert!(!fiok.get_nyitva(), "a Ctrl+9 nem zárta a bal fiókot");
+    // a zárás is megőrződik: a kiírt értéket az induló beolvasás adja vissza (#1001)
+    let gyorstar = p._mappa.0.join("gyorstar");
+    bal_fiok_a_fajlban(&mut p, &gyorstar, "false", "a Ctrl+9")?;
     // az átmenet lejár: a képterület együtt mozog a fiók panelja mellett, nem ugrik
     varj(&mut p);
     assert!(
@@ -305,18 +326,11 @@ fn a_ctrl_9_es_a_peremgomb_a_bal_fiokot_kapcsolja() -> Result<(), String> {
         fiok.get_nyitva(),
         "a peremgomb nem nyitotta vissza a bal fiókot"
     );
-    // a kapcsolás kiírja a megőrzés kulcsát a beállításfájlba (#1001)
-    let gyorstar = p._mappa.0.join("gyorstar");
-    assert!(
-        varj_feltetelre(&mut p, |_| {
-            crate::beallitas_tar::ertek(&gyorstar, crate::beallitas_tar::KULCS_BAL_FIOK).as_deref()
-                == Some("true")
-        }),
-        "a kapcsolás nem írta ki a view/editorControlsVisible kulcsot"
-    );
+    bal_fiok_a_fajlban(&mut p, &gyorstar, "true", "a peremgomb")?;
     // a Nézet menü tétele valódi kattintással zár, majd nyit (#1001)
     nezet_menu_tetelre_kattint(&mut p)?;
     assert!(!fiok.get_nyitva(), "a menütétel nem zárta a bal fiókot");
+    bal_fiok_a_fajlban(&mut p, &gyorstar, "false", "a menütétel")?;
     nezet_menu_tetelre_kattint(&mut p)?;
     assert!(fiok.get_nyitva(), "a menütétel nem nyitotta a bal fiókot");
     // nyitott vágás közben is él a Ctrl+9 a nézőben (#1001)
