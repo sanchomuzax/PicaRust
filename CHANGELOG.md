@@ -8,6 +8,7 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [0.174.0] - 2027-01-01
 
+- A beágyazott előnézet nélküli, tömörítetlen RAW kép (például DNG) is megnyílik a rácsban, a nézőben és a szerkesztőben, a PicasaPy színeivel. A tömörített RAW fájlokból továbbra is csak az előnézet látszik (#1025).
 - Az Eszközök menü Geocímke almenüjében a Geocímkék törlése megerősítés után leveszi a helyadatot a kijelölt képekről; a futó Picasa is észreveszi a változást (#992).
 - Kilépéskor a program rákérdez, ha exportálás, mappaáthelyezés vagy csoportos írás fut: a Folytatás tovább engedi a munkát, a Kilépés most az exportot biztonságos ponton állítja meg, a mappaáthelyezés és a csoportos írás pedig befejeződik a kilépés előtt. (#1007)
 - Két próba külön ideiglenes mappát kapott: eddig az egyik törölhette a másik fájlját, és ez időnként megállította a kiadás ellenőrzését (#1304).
