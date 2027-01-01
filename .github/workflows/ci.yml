@@ -35,7 +35,22 @@ jobs:
   teszt:
     name: teszt (ubuntu-latest)
     runs-on: ubuntu-latest
+    env:
+      # A teljes hibakereső adat nélkül a `pr-app` fordítása kevesebb memóriát és lemezt kér; a
+      # hibák helye (fájl és sor) megmarad (#1304).
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
     steps:
+      # A gép a fordítás közben elfogyó memória miatt leállhat (#1304). A napló mutatja, mennyi volt.
+      - name: Cserehely
+        run: |
+          set -euo pipefail
+          sudo fallocate -l 8G /csere
+          sudo chmod 600 /csere
+          sudo mkswap /csere
+          sudo swapon /csere
+          free -m
+          df -h /
+
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
@@ -109,6 +124,8 @@ jobs:
       - name: Lefedettség (csak mér, küszöb nélkül)
         if: github.event_name != 'pull_request'
         run: |
+          free -m
+          df -h /
           cargo llvm-cov --workspace --locked --summary-only | tee lefedettseg.txt
           {
             echo "### Lefedettség (küszöb a 2. mérföldkőtől)"
