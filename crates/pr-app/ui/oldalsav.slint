@@ -295,6 +295,11 @@ export component Oldalsav inherits Rectangle {
         width: parent.width;
         // az Egyebek a sorok után áll, ha kevés a sor, különben az oldalsáv alján
         height: min(root.mappak.length * 22px, root.lista-hely);
+        // görgetés közben a sor súgója eltűnik, nem ragad a régi helyén (#1091)
+        changed viewport-y => {
+            MappaSugoAllapot.szoveg = "";
+            MappaSugoAllapot.sor = -1;
+        }
 
         for mappa[i] in root.mappak: mappa-sor := Rectangle {
             width: parent.width;

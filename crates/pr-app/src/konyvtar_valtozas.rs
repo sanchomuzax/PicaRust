@@ -465,6 +465,7 @@ impl Kezelo {
         if oldalsav.modell.elerhetetlen_betoltese(mappak) {
             oldalsav.szinkronizal(app);
         }
+        oldalsav.elerhetetlen_meres(app);
     }
 
     /// Új albumlista a háttérből; az induló lista hozza a mappafigyelőnek szánt forrást is.
