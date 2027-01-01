@@ -1,6 +1,7 @@
 //! A gyorsnéző hiányzó kattintásos próbái (#932).
 
 use super::gyorsnezo_932_felulet_tesztek::{gyorsnezo, kozep, varj};
+use super::gyorsnezo_indulas_tesztek::{gyorsnezoben, hely, mappak, utemben_varj};
 use super::racs_tesztek::Proba;
 use crate::{GyorsNezoAllapot, HibasavAllapot, MenuAllapot};
 use slint::platform::{Key, WindowEvent};
@@ -75,7 +76,15 @@ fn a_gyorsnezo_mentesi_hibaja_a_forgatast_visszaallitja_es_jelzi() -> Result<(),
     let _orzo =
         crate::gyorsnezo_932::bekot(&proba.app, &proba.kezelo.allapot, &proba.kezelo.modell);
     let ini = mappa.join(".picasa.ini");
-    std::fs::create_dir(&ini).map_err(|hiba| hiba.to_string())?;
+    let irj = |negyedes: u8| {
+        std::fs::write(&ini, format!("[0.jpg]\r\nrotate=rotate({negyedes})\r\n"))
+            .map_err(|hiba| hiba.to_string())
+    };
+    irj(1)?;
+    // a biztonsági másolat helyén mappa áll: az ini olvasható, az írása nem sikerülhet
+    std::fs::create_dir(mappa.join(".picasa.ini.bak")).map_err(|hiba| hiba.to_string())?;
+    varj_allasra(&mut proba, 1, "a lemez szerinti kiinduló állás")?;
+
     let jobb = kozep(800, 668.0, 744.0, 28.0, 19.0);
     proba.kattint(jobb.0, jobb.1, &[]);
     varj("a forgatás mentési hibája", || {
@@ -86,8 +95,17 @@ fn a_gyorsnezo_mentesi_hibaja_a_forgatast_visszaallitja_es_jelzi() -> Result<(),
             .get_szoveg()
             .starts_with("A forgatás nem menthető:")
     })?;
-    assert_eq!(proba.app.get_nezo_forgatas(), 0);
-    Ok(())
+    assert_eq!(proba.app.get_nezo_forgatas(), 1);
+    // a sikertelen mentés után a nézet újra a lemezt követi
+    irj(3)?;
+    varj_allasra(&mut proba, 3, "a lemez követése a hiba után")
+}
+
+fn varj_allasra(proba: &mut Proba, negyedes: i32, mit: &str) -> Result<(), String> {
+    varj(mit, || {
+        proba.kezelo.utem(&proba.app);
+        proba.app.get_nezo_forgatas() == negyedes
+    })
 }
 
 #[test]
@@ -118,12 +136,18 @@ fn a_gombos_forgatas_utan_a_ctrl_r_es_a_nezomenu_is_forgat() -> Result<(), Strin
 
 #[test]
 fn a_tovabbi_lehetosegek_visszater_a_konyvtarba() -> Result<(), String> {
-    let (mut proba, _alap, _mappa) = gyorsnezo(800, 0)?;
+    let hely = hely("932-tovabbi-konyvtar")?;
+    let mut proba = gyorsnezoben(&hely, &hely.kepek.join("a.jpg"))?;
     assert!(proba.app.global::<GyorsNezoAllapot>().get_aktiv());
     let tobb = kozep(800, 737.0, 743.0, 34.0, 21.0);
     proba.kattint(tobb.0, tobb.1, &[]);
     menupont_kattint(&mut proba, "viewerMenuBackToLibrary")?;
+
+    utemben_varj(&mut proba, "a könyvtár betöltése", |p| {
+        p.kezelo.kesz_az_indulas() && mappak(p) == std::slice::from_ref(&hely.figyelt)
+    })?;
     assert!(!proba.app.global::<GyorsNezoAllapot>().get_aktiv());
     assert!(!proba.app.get_nezo_nyitva());
+    assert!(!proba.app.window().is_fullscreen());
     Ok(())
 }

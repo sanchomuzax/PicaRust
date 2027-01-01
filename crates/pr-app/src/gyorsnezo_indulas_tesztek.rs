@@ -12,16 +12,16 @@ use slint::{ComponentHandle, Model, PhysicalSize};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-struct Hely {
+pub(super) struct Hely {
     _alap: TesztMappa,
     gyorstar: PathBuf,
-    figyelt: PathBuf,
-    kepek: PathBuf,
+    pub(super) figyelt: PathBuf,
+    pub(super) kepek: PathBuf,
     home: PathBuf,
 }
 
 /// Egy figyelt mappa egy képpel és egy nem figyelt mappa két képpel.
-fn hely(nev: &str) -> Result<Hely, String> {
+pub(super) fn hely(nev: &str) -> Result<Hely, String> {
     let alap = TesztMappa::uj(nev)?;
     // nincs előre feloldva: a képet a program parancssor-értelmezője oldja fel
     let [gyorstar, figyelt, kepek, home] =
@@ -89,7 +89,7 @@ fn inditas_kepekkel(hely: &Hely, kepek: Vec<PathBuf>) -> Result<Proba, String> {
     Ok(proba)
 }
 
-fn utemben_varj(
+pub(super) fn utemben_varj(
     proba: &mut Proba,
     mit: &str,
     feltetel: impl Fn(&Proba) -> bool,
@@ -115,7 +115,7 @@ fn utemek(proba: &mut Proba, idotartam: Duration) {
     }
 }
 
-fn mappak(proba: &Proba) -> Vec<PathBuf> {
+pub(super) fn mappak(proba: &Proba) -> Vec<PathBuf> {
     let allapot = proba.kezelo.allapot.borrow();
     (0..allapot.mappak.len())
         .filter_map(|sorszam| allapot.mappa_ut(sorszam))
@@ -136,7 +136,7 @@ fn nezett_ut(proba: &Proba) -> Option<PathBuf> {
     allapot.fotok.get(id).map(|f| f.ut.clone())
 }
 
-fn gyorsnezoben(hely: &Hely, kep: &Path) -> Result<Proba, String> {
+pub(super) fn gyorsnezoben(hely: &Hely, kep: &Path) -> Result<Proba, String> {
     let mut proba = inditas(hely, kep.to_path_buf())?;
     utemben_varj(&mut proba, "a gyorsnéző megnyílása", |p| {
         p.app.get_nezo_nyitva()
@@ -496,3 +496,197 @@ fn a_gyorsnezo_lejatszas_gombja_elinditja_a_vetitest() -> Result<(), String> {
     })?;
     Ok(())
 }
+
+fn lapozo_kattint(proba: &mut Proba, irany: i32) {
+    let (x, y) = if irany < 0 {
+        kozep(800, 473.0, 739.0, 29.0, 30.0)
+    } else {
+        kozep(800, 523.0, 738.0, 28.0, 30.0)
+    };
+    proba.kattint(x, y, &[]);
+}
+
+/// A mappába `c.jpg` is kerül; a gyorsnéző a megadott sorrendben kapja a képeket.
+fn tobb_keppel(hely: &Hely, nevek: &[&str]) -> Result<Proba, String> {
+    std::fs::copy(hely.kepek.join("a.jpg"), hely.kepek.join("c.jpg"))
+        .map_err(|hiba| hiba.to_string())?;
+    let kepek = nevek.iter().map(|nev| hely.kepek.join(nev)).collect();
+    let mut proba = inditas_kepekkel(hely, kepek)?;
+    utemben_varj(&mut proba, "az első megadott kép", |p| {
+        p.app.get_nezo_nyitva()
+    })?;
+    Ok(proba)
+}
+
+fn torol(proba: &mut Proba, ut: &Path) -> Result<(), String> {
+    std::fs::remove_file(ut).map_err(|hiba| hiba.to_string())?;
+    proba.kezelo.torles_kesz(&proba.app, &[ut.to_path_buf()]);
+    Ok(())
+}
+
+#[test]
+fn a_tobb_keppel_inditott_gyorsnezo_vetitese_csak_a_megadott_kepeket_jatssza() -> Result<(), String>
+{
+    let hely = hely("932-vetites-sorrend")?;
+    let mut proba = tobb_keppel(&hely, &["b.jpg", "a.jpg"])?;
+    lapozo_kattint(&mut proba, 1);
+    assert_eq!(nezett_ut(&proba), Some(hely.kepek.join("a.jpg")));
+
+    let lejatszas = kozep(800, 494.0, 733.0, 39.0, 35.0);
+    proba.kattint(lejatszas.0, lejatszas.1, &[]);
+    utemben_varj(&mut proba, "a vetítés elindulása", |p| {
+        p.app.global::<DiavetitesAllapot>().get_nyitva()
+    })?;
+
+    let vetites = proba.app.global::<DiavetitesAllapot>();
+    assert_eq!(vetites.get_darab(), 2, "csak a megadott képek");
+    assert_eq!(
+        vetites.get_aktualis_index(),
+        1,
+        "a nézett képtől, sorrendben"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_nezett_kozepso_kep_torlese_utan_a_megadott_sorrendben_lapoz() -> Result<(), String> {
+    let hely = hely("932-torles-nezett")?;
+    let mut proba = tobb_keppel(&hely, &["c.jpg", "a.jpg", "b.jpg"])?;
+    lapozo_kattint(&mut proba, 1);
+    assert_eq!(nezett_ut(&proba), Some(hely.kepek.join("a.jpg")));
+
+    torol(&mut proba, &hely.kepek.join("a.jpg"))?;
+
+    assert_eq!(nezett_ut(&proba), Some(hely.kepek.join("b.jpg")));
+    assert!(!proba.app.global::<GyorsNezoAllapot>().get_kovetkezo_van());
+    lapozo_kattint(&mut proba, -1);
+    assert_eq!(nezett_ut(&proba), Some(hely.kepek.join("c.jpg")));
+    lapozo_kattint(&mut proba, 1);
+    assert_eq!(nezett_ut(&proba), Some(hely.kepek.join("b.jpg")));
+    Ok(())
+}
+
+#[test]
+fn a_nem_nezett_kozepso_torlese_utan_a_lapozas_a_megmaradtakon_megy() -> Result<(), String> {
+    let hely = hely("932-torles-nem-nezett")?;
+    let mut proba = tobb_keppel(&hely, &["c.jpg", "a.jpg", "b.jpg"])?;
+
+    torol(&mut proba, &hely.kepek.join("a.jpg"))?;
+
+    assert_eq!(nezett_ut(&proba), Some(hely.kepek.join("c.jpg")));
+    assert!(!proba.app.global::<GyorsNezoAllapot>().get_elozo_van());
+    assert!(proba.app.global::<GyorsNezoAllapot>().get_kovetkezo_van());
+    lapozo_kattint(&mut proba, 1);
+    assert_eq!(nezett_ut(&proba), Some(hely.kepek.join("b.jpg")));
+    lapozo_kattint(&mut proba, -1);
+    assert_eq!(nezett_ut(&proba), Some(hely.kepek.join("c.jpg")));
+    Ok(())
+}
+
+/// A törölt nézett kép a rács utolsó képe, a megadott sorrendben viszont az első.
+#[test]
+fn a_racs_vegen_allo_torolt_kep_helyen_a_sorrend_kovetkezoje_latszik() -> Result<(), String> {
+    let hely = hely("932-torles-racs-vege")?;
+    let mut proba = tobb_keppel(&hely, &["c.jpg", "a.jpg", "b.jpg"])?;
+
+    torol(&mut proba, &hely.kepek.join("c.jpg"))?;
+
+    assert_eq!(nezett_ut(&proba), Some(hely.kepek.join("a.jpg")));
+    let cim = proba.app.get_nezo_cim();
+    assert!(cim.ends_with("a.jpg"), "a nagy kép a törölt maradt: {cim}");
+    lapozo_kattint(&mut proba, 1);
+    assert_eq!(nezett_ut(&proba), Some(hely.kepek.join("b.jpg")));
+    Ok(())
+}
+
+#[cfg(unix)]
+fn linket_tesz(hely: &Hely, mappa: &Path, nev: &str) -> Result<PathBuf, String> {
+    let cel = hely.home.join("cel.jpg");
+    std::fs::copy(
+        picasapy_referencia_fajl("picasapy-nezo-627/minta.jpg")?,
+        &cel,
+    )
+    .map_err(|hiba| hiba.to_string())?;
+    let link = mappa.join(nev);
+    std::os::unix::fs::symlink(&cel, &link).map_err(|hiba| hiba.to_string())?;
+    Ok(link)
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_a_mappa_nevsorrendje_szerinti_helyere_kerul() -> Result<(), String> {
+    let hely = hely("932-link-nevsor")?;
+    // a névsor nem különbözteti meg a kis- és nagybetűt: a, b, c (link), D
+    std::fs::copy(hely.kepek.join("a.jpg"), hely.kepek.join("D.jpg"))
+        .map_err(|hiba| hiba.to_string())?;
+    let link = linket_tesz(&hely, &hely.kepek, "c.jpg")?;
+    let mut proba = gyorsnezoben(&hely, &link)?;
+
+    lapozo_kattint(&mut proba, -1);
+    assert_eq!(nezett_ut(&proba), Some(hely.kepek.join("b.jpg")));
+    lapozo_kattint(&mut proba, 1);
+    lapozo_kattint(&mut proba, 1);
+    assert_eq!(nezett_ut(&proba), Some(hely.kepek.join("D.jpg")));
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_a_mappa_kezi_sorrendje_szerinti_helyere_kerul() -> Result<(), String> {
+    let hely = hely("932-link-kezi")?;
+    let link = linket_tesz(&hely, &hely.kepek, "z.jpg")?;
+    std::fs::write(hely.kepek.join(".picasa.ini"), "[z.jpg]\r\npriority=1\r\n")
+        .map_err(|hiba| hiba.to_string())?;
+    let mut proba = gyorsnezoben(&hely, &link)?;
+
+    assert!(!proba.app.global::<GyorsNezoAllapot>().get_elozo_van());
+    lapozo_kattint(&mut proba, 1);
+    assert_eq!(nezett_ut(&proba), Some(hely.kepek.join("a.jpg")));
+    Ok(())
+}
+
+/// A "Szerkesztés" után a linkelt kép kijelölve áll, a mappája egyszer szerepel.
+#[cfg(unix)]
+fn link_szerkesztese(hely: &Hely, mappa: &Path) -> Result<(), String> {
+    let link = linket_tesz(hely, mappa, "g.jpg")?;
+    let mut proba = gyorsnezoben(hely, &link)?;
+    let szerkesztes = kozep(800, 351.0, 744.0, 119.0, 19.0);
+    proba.kattint(szerkesztes.0, szerkesztes.1, &[]);
+    utemben_varj(&mut proba, "a linkelt kép kijelölése", |p| {
+        kijelolt_utak(p) == [link.clone()]
+    })?;
+    utemek(&mut proba, Duration::from_millis(500));
+
+    assert_eq!(kijelolt_utak(&proba), std::slice::from_ref(&link));
+    assert_eq!(mappak(&proba).iter().filter(|ut| *ut == mappa).count(), 1);
+    let utak: Vec<PathBuf> = proba
+        .kezelo
+        .allapot
+        .borrow()
+        .fotok
+        .iter()
+        .map(|foto| foto.ut.clone())
+        .collect();
+    let mut egyediek = utak.clone();
+    egyediek.sort();
+    egyediek.dedup();
+    assert_eq!(egyediek.len(), utak.len(), "kétszer szereplő kép: {utak:?}");
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn a_figyelt_mappa_linkelt_kepenek_szerkesztese_egyszer_veszi_fel() -> Result<(), String> {
+    let hely = hely("932-link-szerkesztes-figyelt")?;
+    link_szerkesztese(&hely, &hely.figyelt)
+}
+
+#[cfg(unix)]
+#[test]
+fn a_nem_figyelt_mappa_linkelt_kepet_a_szerkesztes_kijeloli() -> Result<(), String> {
+    let hely = hely("932-link-szerkesztes-uj")?;
+    link_szerkesztese(&hely, &hely.kepek)
+}
+
+#[path = "gyorsnezo_932_torles_tesztek.rs"]
+mod torles;

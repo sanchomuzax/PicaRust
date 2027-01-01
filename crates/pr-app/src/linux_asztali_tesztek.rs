@@ -53,6 +53,12 @@ fn a_gyorsnezo_asztali_fajlja_atadja_a_megnyitott_fajlokat() -> Result<(), Strin
             .any(|sor| sor == "Exec=\"/adat/picarust\" %F"),
         "{szoveg}"
     );
+    // a telepített fájl is vállalja a képek típusait
+    let tipusok = ASZTALI_ALAP
+        .lines()
+        .find(|sor| sor.starts_with("MimeType="))
+        .ok_or("nincs MimeType sor az asztali fájlban")?;
+    assert!(szoveg.lines().any(|sor| sor == tipusok), "{szoveg}");
     Ok(())
 }
 

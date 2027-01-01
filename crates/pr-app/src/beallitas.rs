@@ -1,7 +1,7 @@
 //! Parancssori beállítások.
 
 use std::ffi::OsString;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 // Forrás mindkét határhoz: PicasaPy TrayTopRow.qml:483.
 pub(crate) const MIN_BELYEGMERET: u16 = 72;
@@ -216,17 +216,31 @@ fn inditasi_celok_reszletes(
         // A parancssori abszolút alak maradjon meg, a PicasaPy sem követi a fájllinket.
         let ut = inditasi_utvonal(&ut);
         if ut.is_dir() {
-            if !mappak.contains(&ut) {
+            if !mappak
+                .iter()
+                .any(|bent| azonos_ut(bent, &ut, cfg!(windows)))
+            {
                 mappak.push(ut);
             }
         } else if ut.is_file()
             && pr_scan::fajltipusok::media_fajta(&ut) == Some(pr_scan::fajltipusok::Fajta::Foto)
-            && !kepek.contains(&ut)
+            && !kepek.iter().any(|bent| azonos_ut(bent, &ut, cfg!(windows)))
         {
             kepek.push(ut);
         }
     }
     (kepek, mappak)
+}
+
+/// Ugyanaz a fájl-e a két út. Windowson a kis- és nagybetű nem számít, mint a PicasaPy
+/// `os.path.normcase` kulcsánál.
+pub(crate) fn azonos_ut(egyik: &Path, masik: &Path, kisnagy_mindegy: bool) -> bool {
+    egyik == masik
+        || kisnagy_mindegy
+            && matches!(
+                (egyik.to_str(), masik.to_str()),
+                (Some(egyik), Some(masik)) if egyik.to_lowercase() == masik.to_lowercase()
+            )
 }
 
 fn szoveges_argumentum<'a>(kapcsolo: &str, ertek: &'a OsString) -> Result<&'a str, String> {
@@ -249,16 +263,31 @@ fn windows_file_url_utja(ut: &Path) -> PathBuf {
     }
 }
 
-fn inditasi_utvonal(ut: &Path) -> PathBuf {
-    #[cfg(windows)]
-    {
-        if let Some(szoveg) = ut.to_str() {
-            if let Some(maradek) = szoveg.strip_prefix(r"\\?\UNC\") {
-                return PathBuf::from(format!(r"\\{maradek}"));
+/// Az indítási cél `\\?\` előtag nélkül, a `.` és `..` részeket szövegesen feloldva: nem olvas
+/// lemezt és nem követ linket, ahogy a PicasaPy `os.path.abspath`-a.
+pub(crate) fn inditasi_utvonal(ut: &Path) -> PathBuf {
+    let mut feloldott = PathBuf::new();
+    for resz in elotag_nelkul(ut).components() {
+        match resz {
+            Component::CurDir => {}
+            // a gyökér fölé nincs hová lépni, a `pop` ott nem tesz semmit
+            Component::ParentDir => {
+                feloldott.pop();
             }
-            if let Some(maradek) = szoveg.strip_prefix(r"\\?\") {
-                return PathBuf::from(maradek);
-            }
+            egyeb => feloldott.push(egyeb),
+        }
+    }
+    feloldott
+}
+
+/// A Windows `\\?\` előtagja nélkül: a program többi útja enélkül áll.
+fn elotag_nelkul(ut: &Path) -> PathBuf {
+    if let Some(szoveg) = ut.to_str() {
+        if let Some(maradek) = szoveg.strip_prefix(r"\\?\UNC\") {
+            return PathBuf::from(format!(r"\\{maradek}"));
+        }
+        if let Some(maradek) = szoveg.strip_prefix(r"\\?\") {
+            return PathBuf::from(maradek);
         }
     }
     ut.to_path_buf()

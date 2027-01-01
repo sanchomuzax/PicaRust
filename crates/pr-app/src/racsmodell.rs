@@ -28,6 +28,8 @@ use pr_thumbs::belyegkep::Pixelek;
 mod atnevezes_kovetes;
 #[path = "racs_borito.rs"]
 mod racs_borito;
+#[path = "racs_gyorsnezo.rs"]
+mod racs_gyorsnezo;
 #[path = "racs_kijeloles.rs"]
 mod racs_kijeloles;
 #[path = "racs_leiras.rs"]
@@ -71,7 +73,7 @@ pub struct Allapot {
     pub(crate) mentett_cella_meret: Option<u16>,
     pub nezett: Option<usize>,
     /// A fájlkezelőtől kapott gyorsnéző-lista, a PicasaPy bemeneti sorrendjében.
-    gyorsnezo_sorrend: Option<Vec<usize>>,
+    gyorsnezo_sorrend: Option<Vec<PathBuf>>,
     kepek: HashMap<usize, Image>,
     kep_sorrend: VecDeque<usize>,
     kert: HashSet<usize>,
@@ -398,8 +400,14 @@ impl Allapot {
         self.fotok = uj_fotok;
         // az átnevezett kép ugyanaz a fotó (#718)
         let [nezett_ut, horgony] = self.atnevezeseket_kovet(&regi_fotok, [regi_nezett_ut, horgony]);
-        let uj_nezett = nezett_ut.and_then(|ut| uj_sorok.get(&ut).copied());
-        self.nezett = uj_nezett.or(regi_nezett);
+        let uj_nezett = nezett_ut.as_ref().and_then(|ut| uj_sorok.get(ut).copied());
+        // a gyorsnézőben az eltűnt kép helyére a megadott sorrend szomszédja lép
+        let utod = nezett_ut
+            .filter(|_| uj_nezett.is_none())
+            .and_then(|ut| self.gyorsnezo_utod(&ut, &uj_sorok));
+        // ha egy megadott kép sem maradt, nem kért kép nem léphet a helyére (#932)
+        let marad = regi_nezett.filter(|_| !self.gyorsnezo_kifogyott(&uj_sorok));
+        self.nezett = uj_nezett.or(utod).or(marad);
         self.valtozat += 1;
         self.mappak = uj_mappak;
         self.kepek = uj_kepek;
@@ -523,7 +531,7 @@ impl Allapot {
 
     /// A néző balra-jobbra lépése a látható listán, az aktuális mappa határain belül marad.
     pub(crate) fn nezo_szomszed(&self, irany: i32) -> Option<usize> {
-        if let Some(sorrend) = &self.gyorsnezo_sorrend {
+        if let Some(sorrend) = self.gyorsnezo_sorrend_idk() {
             let id = self.nezo_horgony()?;
             let hely = sorrend.iter().position(|&sorszam| sorszam == id)?;
             let masik = match irany {
@@ -559,12 +567,6 @@ impl Allapot {
     /// A kép sorszáma útvonal szerint, ha már a rácsban van.
     pub(crate) fn foto_id_ut(&self, ut: &std::path::Path) -> Option<usize> {
         self.fotok.iter().position(|foto| foto.ut == ut)
-    }
-
-    /// Több explicit fájlnál a gyorsnéző csak a megadottak között léptet.
-    pub(crate) fn gyorsnezo_sorrend_beallit(&mut self, utak: &[PathBuf]) {
-        self.gyorsnezo_sorrend =
-            (utak.len() > 1).then(|| utak.iter().filter_map(|ut| self.foto_id_ut(ut)).collect());
     }
 
     pub(crate) fn csillag_e(&self, ut: &std::path::Path) -> bool {

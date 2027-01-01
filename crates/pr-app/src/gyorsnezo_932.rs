@@ -81,13 +81,22 @@ pub(crate) fn kep_megnyitva(app: &AppWindow, allapot: &RefCell<Allapot>) {
         return;
     };
     let gyorskep = app.global::<GyorsNezoAllapot>();
-    gyorskep.set_elozo_van(allapot.nezo_szomszed(-1).is_some());
-    gyorskep.set_kovetkezo_van(allapot.nezo_szomszed(1).is_some());
+    lapozogombok_beallit(&gyorskep, &allapot);
     gyorskep.set_csillagos(allapot.csillag_e(&foto.ut));
     gyorskep.set_forgatas_helyi(false);
     gyorskep.set_nagyitas(0.0);
     gyorskep.set_fajl_szel(0);
     gyorskep.set_fajl_mag(0);
+}
+
+fn lapozogombok_beallit(gyorskep: &GyorsNezoAllapot, allapot: &Allapot) {
+    gyorskep.set_elozo_van(allapot.nezo_szomszed(-1).is_some());
+    gyorskep.set_kovetkezo_van(allapot.nezo_szomszed(1).is_some());
+}
+
+/// A képlista változása (törlés, beolvasás) után a nagy kép maradhat, a szomszédai mégis mások.
+pub(crate) fn lapozogombok_frissit(app: &AppWindow, allapot: &RefCell<Allapot>) {
+    lapozogombok_beallit(&app.global::<GyorsNezoAllapot>(), &allapot.borrow());
 }
 
 /// Beköti a csillagot és a forgatást; a `.picasa.ini`-t egyetlen háttéríró kezeli.
@@ -189,7 +198,13 @@ fn valaszt_alkalmaz(
         Valasz::Sikertelen { muvelet, hiba } => (muvelet, hiba),
     };
     let uzenet = match muvelet {
-        Mentendo::Forgatas { .. } => format!("A forgatás nem menthető: {hiba}"),
+        Mentendo::Forgatas { kep, .. } => {
+            // a nézet újra a lemez szerinti állást követi
+            if nezo_ut(allapot).as_ref() == Some(&kep) {
+                gyorskep.set_forgatas_helyi(false);
+            }
+            format!("A forgatás nem menthető: {hiba}")
+        }
         Mentendo::Csillag { kep, csillagos } => {
             // a csillag visszaáll, ha azóta nem váltották újra
             if allapot.borrow().csillag_e(&kep) == csillagos {
