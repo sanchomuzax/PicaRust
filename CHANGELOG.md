@@ -6,6 +6,16 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.179.0] - 2027-01-01
+
+- E-mail küldéskor megnyílik a levelező-választó: a gép levelezőjével küld, és megjegyezheti a választást. (#983)
+- A Beállítások új E-mail lapján állítható a levelezőprogram, a képek mérete, az egyedülálló kép és a mozgófilm küldése. (#983)
+- Windowson is működik az E-mail küldés, a csatolt képekkel nyíló levélszerkesztővel. (#983)
+- A befejezetlen kollázs nem küldhető el, erről üzenet jön. (#983)
+- A frissen forgatott vagy szerkesztett kép a módosítással együtt kerül a levélbe. (#983)
+- Ha a levelező megnyitása nem sikerül, a program jelzi. (#983)
+- A főablak helye és mérete a Fájl menü Kilépés pontjával is mentődik, a kijelzők késői válasza után is érvénybe lép a mentett hely és nagyra nyitott állapot.
+
 ## [0.178.0] - 2027-01-01
 
 - A Beállítások Fájltípusok füle a kikapcsolt fájltípusokat a nézetekben elrejti, az index sorai megmaradnak; a fül és a RAW formátumok ablaka a PicasaPy elrendezését követi (#1003).
