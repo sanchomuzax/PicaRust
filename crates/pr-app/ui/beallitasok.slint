@@ -11,6 +11,7 @@ import {
     NyelvFelirat, NyelvLista, NyelvKatalogus,
     BeallitasokGorgetoGomb, BeallitasokJelolo, BeallitasokCsoportcim,
 } from "beallitasok_nyelv.slint";
+import { LevelAllapot, LevelBeallitasFul } from "level_ablakok.slint";
 
 export global BeallitasokAllapot {
     in-out property <bool> nyitva: false;
@@ -63,6 +64,7 @@ export global BeallitasokAllapot {
         self.p-frissites = self.frissites;
         self.p-nyelv = self.nyelv;
         self.p-import-cel = self.import-cel;
+        LevelAllapot.piszkozatba();
         self.p-ft-bmp = self.ft-bmp; self.p-ft-gif = self.ft-gif; self.p-ft-png = self.ft-png; self.p-ft-tga = self.ft-tga; self.p-ft-tiff = self.ft-tiff; self.p-ft-webp = self.ft-webp; self.p-ft-psd = self.ft-psd; self.p-ft-raw = self.ft-raw; self.p-ft-filmek = self.ft-filmek; self.p-ft-quicktime = self.ft-quicktime;
         self.nyitva = true;
         self.megnyilt();
@@ -188,6 +190,7 @@ export global BeallitasokAllapot {
         self.frissites = self.p-frissites;
         self.nyelv = self.p-nyelv;
         self.import-cel = self.p-import-cel;
+        LevelAllapot.elfogadas();
         self.ft-bmp = self.p-ft-bmp; self.ft-gif = self.p-ft-gif; self.ft-png = self.p-ft-png; self.ft-tga = self.p-ft-tga; self.ft-tiff = self.p-ft-tiff; self.ft-webp = self.p-ft-webp; self.ft-psd = self.p-ft-psd; self.ft-raw = self.p-ft-raw; self.ft-filmek = self.p-ft-filmek; self.ft-quicktime = self.p-ft-quicktime;
         self.utolso-ful = self.ful;
         self.nyitva = false;
@@ -627,6 +630,11 @@ export component BeallitasokParbeszed inherits Rectangle {
                 raw-megnyitasa => { BeallitasokAllapot.raw-nyitva = true; }
             }
 
+            if BeallitasokAllapot.ful == 1: LevelBeallitasFul {
+                x: 12px; y: 43px;
+                width: max(0px, parent.width - 24px); height: max(0px, parent.height - 94px);
+            }
+
             // Alapértelmezett OK gomb (kék fókuszkerettel) és Mégse gomb
             Rectangle {
                 x: tartalom.width - 115px;
@@ -635,10 +643,7 @@ export component BeallitasokParbeszed inherits Rectangle {
                 height: 29px;
 
                 PicasaGomb {
-                    x: 0px;
-                    y: 0px;
-                    width: parent.width;
-                    height: parent.height;
+                    x: 0px; y: 0px; width: parent.width; height: parent.height;
                     felirat: "OK";
                     kattintva => {
                         BeallitasokAllapot.fokusz = 12;
@@ -647,10 +652,7 @@ export component BeallitasokParbeszed inherits Rectangle {
                 }
                 // az alapértelmezett gomb kerete mindig látszik (`optionsOkDefaultBorder`)
                 Rectangle {
-                    x: 0px;
-                    y: 0px;
-                    width: parent.width;
-                    height: parent.height;
+                    x: 0px; y: 0px; width: parent.width; height: parent.height;
                     border-width: 2px;
                     border-color: #83a7bd;
                     border-radius: 2.5px;
@@ -664,10 +666,7 @@ export component BeallitasokParbeszed inherits Rectangle {
                 height: 29px;
 
                 PicasaGomb {
-                    x: 0px;
-                    y: 0px;
-                    width: parent.width;
-                    height: parent.height;
+                    x: 0px; y: 0px; width: parent.width; height: parent.height;
                     felirat: "Mégse";
                     kattintva => {
                         BeallitasokAllapot.fokusz = 13;
@@ -675,10 +674,7 @@ export component BeallitasokParbeszed inherits Rectangle {
                     }
                 }
                 if BeallitasokAllapot.fokusz == 13: Rectangle {
-                    x: 0px;
-                    y: 0px;
-                    width: parent.width;
-                    height: parent.height;
+                    x: 0px; y: 0px; width: parent.width; height: parent.height;
                     border-width: 2px;
                     border-color: #83a7bd;
                     border-radius: 2.5px;

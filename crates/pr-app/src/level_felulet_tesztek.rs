@@ -7,8 +7,12 @@ use std::sync::{Arc, Mutex};
 use slint::SharedString;
 
 use super::*;
+use crate::felulet_generalt::LevelAllapot;
 use crate::level::tesztek::{probakep, ProbaIndito};
 use crate::level::{Indito, XdgEredmeny, ELKESZITES};
+
+#[path = "level_valaszto_tesztek.rs"]
+mod valaszto;
 
 const LEVEL_GOMB: (f32, f32) = (587.0, 653.0);
 /// A 20 fölötti kérdés gombjai 1000x680-as ablakban (332x99-es lap a 334,291 ponttól).
@@ -17,13 +21,21 @@ const KERDES_MEGSE: (f32, f32) = (631.5, 369.5);
 
 /// Valódi kis JPEG-ek a rács végén; a rácsbeli sorszámuk 6-tól indul.
 fn kepes_mappa(proba: &mut Proba, nevek: &[String]) -> Result<Probamappa, String> {
+    kepes_mappa_meretben(proba, nevek, (32, 24))
+}
+
+fn kepes_mappa_meretben(
+    proba: &mut Proba,
+    nevek: &[String],
+    (szel, mag): (u32, u32),
+) -> Result<Probamappa, String> {
     let tar = Probamappa::uj("983-felulet")?;
     let mappa = tar.ut().join("kepek");
     std::fs::create_dir_all(&mappa).map_err(|hiba| hiba.to_string())?;
     let mut fotok = Vec::new();
     for nev in nevek {
         let ut = mappa.join(nev);
-        probakep(&ut, 32, 24)?;
+        probakep(&ut, szel, mag)?;
         fotok.push(Foto {
             ut,
             meret: 1,
@@ -50,6 +62,11 @@ fn allitsd_be(indito: ProbaIndito) -> Arc<ProbaIndito> {
     let hamis = Arc::new(indito);
     crate::level::indito_beallit(Arc::clone(&hamis) as Arc<dyn Indito>);
     hamis
+}
+
+/// Megjegyzett levelező: a küldés választó nélkül indul.
+fn megjegyzett(proba: &Proba) {
+    proba.app.global::<LevelAllapot>().set_alap_kliens(true);
 }
 
 fn rogzito(nev: &str) -> Result<Arc<ProbaIndito>, String> {
@@ -134,6 +151,7 @@ fn megtartott_a_kijelolt_b(proba: &mut Proba) -> Result<Probamappa, String> {
 #[test]
 fn az_email_gomb_a_talcat_es_a_kijelolest_kuldi() -> Result<(), String> {
     let mut proba = Proba::uj(680)?;
+    megjegyzett(&proba);
     let hamis = rogzito("983-talca")?;
     let _tar = megtartott_a_kijelolt_b(&mut proba)?;
     assert!(gomb_el(&proba));
@@ -145,6 +163,7 @@ fn az_email_gomb_a_talcat_es_a_kijelolest_kuldi() -> Result<(), String> {
 #[test]
 fn kijeloles_nelkul_teli_talcaval_sem_a_gomb_sem_a_ctrl_e_nem_kuld() -> Result<(), String> {
     let mut proba = Proba::uj(680)?;
+    megjegyzett(&proba);
     let hamis = rogzito("983-ures")?;
     let _tar = harom_kep(&mut proba)?;
     proba.kep_kattintas(6, &[])?;
@@ -159,9 +178,55 @@ fn kijeloles_nelkul_teli_talcaval_sem_a_gomb_sem_a_ctrl_e_nem_kuld() -> Result<(
     Ok(())
 }
 
+/// A `darab`-adik levél mellékleteinek képpontmérete.
+fn kuldott_meretek(
+    proba: &mut Proba,
+    hamis: &ProbaIndito,
+    darab: usize,
+) -> Result<Vec<(u32, u32)>, String> {
+    elkuldve(proba, hamis, darab)?;
+    let level = hamis.mellekletek().get(darab - 1).cloned();
+    level
+        .ok_or("nincs levél")?
+        .iter()
+        .map(|ut| image::image_dimensions(ut).map_err(|h| h.to_string()))
+        .collect()
+}
+
+#[test]
+fn az_egyedulallo_kep_kapcsoloja_a_kijelolt_sorok_szamat_koveti() -> Result<(), String> {
+    let mut proba = Proba::uj(680)?;
+    megjegyzett(&proba);
+    let beallitas = proba.app.global::<LevelAllapot>();
+    beallitas.set_meret(160);
+    beallitas.set_egy_kep_eredeti(true);
+    let hamis = rogzito("983-sorok")?;
+    let nevek = ["a.jpg", "b.jpg", "c.jpg"].map(str::to_owned);
+    let _tar = kepes_mappa_meretben(&mut proba, &nevek, (800, 600))?;
+    for id in [6, 7] {
+        proba.kep_kattintas(id, &[])?;
+        bal(&mut proba, MEGTARTAS);
+    }
+    proba.kep_kattintas(8, &[])?;
+    assert_eq!(talca_utak().len(), 3);
+
+    // egy kijelölt sor: mindhárom kép eredeti méretben megy (PicasaPy `len(rows) > 1`)
+    bal(&mut proba, LEVEL_GOMB);
+    assert_eq!(kuldott_meretek(&mut proba, &hamis, 1)?, [(800, 600); 3]);
+
+    // két kijelölt sor: a beállított méret
+    proba.kep_kattintas(6, &[Key::Control])?;
+    std::thread::sleep(Duration::from_millis(100));
+    lep(&mut proba);
+    bal(&mut proba, LEVEL_GOMB);
+    assert_eq!(kuldott_meretek(&mut proba, &hamis, 2)?, [(160, 120); 3]);
+    Ok(())
+}
+
 #[test]
 fn nezoben_a_latott_kep_megy_nem_az_elavult_racskijeloles() -> Result<(), String> {
     let mut proba = Proba::uj(680)?;
+    megjegyzett(&proba);
     let hamis = rogzito("983-nezo")?;
     let _tar = megtartott_a_kijelolt_b(&mut proba)?;
     proba.app.invoke_kep_megnyitva(7);
@@ -179,6 +244,7 @@ fn nezoben_a_latott_kep_megy_nem_az_elavult_racskijeloles() -> Result<(), String
 #[test]
 fn nyitott_szerkesztoeszkoz_mellett_is_kuld_a_ctrl_e() -> Result<(), String> {
     let mut proba = Proba::uj(680)?;
+    megjegyzett(&proba);
     let hamis = rogzito("983-eszkoz")?;
     let _tar = harom_kep(&mut proba)?;
     proba.kep_kattintas(7, &[])?;
@@ -196,6 +262,7 @@ fn nyitott_szerkesztoeszkoz_mellett_is_kuld_a_ctrl_e() -> Result<(), String> {
 #[test]
 fn husz_folott_kerdez_megsenel_es_escre_semmi_nem_indul() -> Result<(), String> {
     let mut proba = Proba::uj(680)?;
+    megjegyzett(&proba);
     let hamis = rogzito("983-kerdes")?;
     let nevek: Vec<String> = (0..21).map(|i| format!("{i:02}.jpg")).collect();
     let _tar = kepes_mappa(&mut proba, &nevek)?;
@@ -206,6 +273,13 @@ fn husz_folott_kerdez_megsenel_es_escre_semmi_nem_indul() -> Result<(), String> 
 
     bal(&mut proba, LEVEL_GOMB);
     assert_eq!(kerdes(&proba), 21);
+    assert_eq!(
+        proba
+            .app
+            .global::<KeptalcaAllapot>()
+            .invoke_level_kerdes_szoveg(),
+        "21 fájlt elküld e-mailben?"
+    );
     semmi_sem_indult(&proba, &hamis);
     bal(&mut proba, KERDES_MEGSE);
     assert_eq!(kerdes(&proba), 0);
@@ -233,6 +307,7 @@ fn husz_folott_kerdez_megsenel_es_escre_semmi_nem_indul() -> Result<(), String> 
 #[test]
 fn a_fajl_menu_es_a_ctrl_e_ugyanazt_kuldi_mint_a_gomb() -> Result<(), String> {
     let mut proba = Proba::uj(680)?;
+    megjegyzett(&proba);
     let hamis = rogzito("983-menu")?;
     let _tar = megtartott_a_kijelolt_b(&mut proba)?;
     proba.menupont_kattintas("menuFile", "menuFileEmail")?;
@@ -244,27 +319,9 @@ fn a_fajl_menu_es_a_ctrl_e_ugyanazt_kuldi_mint_a_gomb() -> Result<(), String> {
 }
 
 #[test]
-fn melleklet_nelkuli_rendszeren_a_gomb_es_a_menupont_szurke() -> Result<(), String> {
-    let mut proba = Proba::uj(680)?;
-    let mut indito = ProbaIndito::uj("983-mapi", XdgEredmeny::Elindult)?;
-    indito.mellekletes = false;
-    let hamis = allitsd_be(indito);
-    let _tar = harom_kep(&mut proba)?;
-    proba.kep_kattintas(6, &[])?;
-    assert!(!gomb_el(&proba));
-    assert!(!crate::menusor_felulet::elerheto(
-        &proba.app,
-        "menuFileEmail"
-    ));
-    bal(&mut proba, LEVEL_GOMB);
-    ctrl_e(&mut proba);
-    semmi_sem_indult(&proba, &hamis);
-    Ok(())
-}
-
-#[test]
 fn a_nem_nulla_kod_es_a_hianyzo_xdg_email_a_hibasavban_latszik() -> Result<(), String> {
     let mut proba = Proba::uj(680)?;
+    megjegyzett(&proba);
     let nem_nulla = allitsd_be(ProbaIndito::uj("983-kod", XdgEredmeny::NemNulla)?);
     let _tar = harom_kep(&mut proba)?;
     proba.kep_kattintas(6, &[])?;
@@ -290,8 +347,9 @@ fn a_nem_nulla_kod_es_a_hianyzo_xdg_email_a_hibasavban_latszik() -> Result<(), S
 }
 
 #[test]
-fn kuldes_kozben_jelzes_latszik_es_masodik_level_nem_indul() -> Result<(), String> {
+fn inditas_kozben_a_jelzes_eltunik_es_masodik_level_nem_indul() -> Result<(), String> {
     let mut proba = Proba::uj(680)?;
+    megjegyzett(&proba);
     let (jel, kapu) = std::sync::mpsc::channel();
     let mut indito = ProbaIndito::uj("983-foglalt", XdgEredmeny::Elindult)?;
     indito.kapu = Mutex::new(Some(kapu));
@@ -302,16 +360,15 @@ fn kuldes_kozben_jelzes_latszik_es_masodik_level_nem_indul() -> Result<(), Strin
     var(&mut proba, "a levelező hívása", |_| {
         hamis.mellekletek().len() == 1
     })?;
-    // a sáv láthatóságát a `szoveg` adja, a színét az `ertesites-szoveg`
-    assert_eq!(hiba(&proba), ELKESZITES, "a jelzés nem látszik");
-    assert_eq!(jelzes(&proba), ELKESZITES);
-    bal(&mut proba, LEVEL_GOMB);
-    ctrl_e(&mut proba);
-    jel.send(()).map_err(|h| h.to_string())?;
+    // a jelzés az előkészítésé: a levelező futása alatt (Windowson a nyitott levélszerkesztő) már
+    // nem látszik (a megjelenését a forgatás utáni küldés próbája nézi)
     var(&mut proba, "a jelzés eltűnése", |proba| {
         jelzes(proba) != ELKESZITES
     })?;
-    assert_eq!(hiba(&proba), "", "a jelzés a küldés után is látszik");
+    assert_eq!(hiba(&proba), "", "a jelzés a levelező alatt is látszik");
+    bal(&mut proba, LEVEL_GOMB);
+    ctrl_e(&mut proba);
+    jel.send(()).map_err(|h| h.to_string())?;
     // a tévesen elindított második küldés ennyi idő alatt biztosan a levelezőhöz érne
     std::thread::sleep(Duration::from_millis(300));
     assert_eq!(hamis.mellekletek().len(), 1);
