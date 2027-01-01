@@ -6,6 +6,11 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.171.0] - 2027-01-01
+
+- A háttérkép beállítása új próbákat kapott: a PowerShell hívás valódi folyamattal is próbálva van, és sikertelen beállítás után a menüpont újra él. (#930)
+- A zbus csomag 5.19.3-as, javított kiadása: lezárja a RUSTSEC-2026-0752 biztonsági figyelmeztetést (#1041).
+
 ## [0.170.0] - 2027-01-01
 
 - Keresés közben a mappára kattintás a mappa találataira szűkít, a keresés megmarad, és a rács fölött zöld sáv mutatja a látható mappák és képek számát, visszalépő gombbal (#1115).
