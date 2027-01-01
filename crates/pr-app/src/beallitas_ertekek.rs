@@ -169,7 +169,9 @@ pub(crate) mod beallitas_fajltipusok {
             // teljes bejárás és frissítés. A kikapcsolt típus sora és a fájl is
             // megmarad, a lemezről törölt kép sora eltűnik (#1003, PicasaPy #7414).
             let gyorstar = teszt_mappa("tar")?;
-            let keptar = teszt_mappa("keptar")?;
+            // a figyelt gyökerek bejárása a feloldott utat adja, ami Windowson eltér (rövid nevek)
+            let keptar =
+                crate::munkasok::figyelt_gyokerek::feloldott_gyoker(&teszt_mappa("keptar")?);
             let mappa = keptar.join("nyaralas");
             std::fs::create_dir_all(&mappa).map_err(|hiba| hiba.to_string())?;
             for nev in ["kep.jpg", "kep.png", "kep.cr2", "film.mp4", "film.mov"] {
