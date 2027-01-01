@@ -166,6 +166,7 @@ export component AppWindow inherits Window {
     in-out property <[PicasaMappaAjanlat]> picasa-javaslatok;
     in-out property <string> picasa-feedback;
     in-out property <string> picasa-import-headline: "Válasszon ki kézzel egy Picasa2-mappát, vagy hagyja üresen a mezőt az automatikusan felismert telepítések használatához.";
+    in-out property <string> picasa-import-headline-tordelt; // csak megjelenítésre (#1206)
     in-out property <string> picasa-import-result;
     in-out property <string> picasa-import-kepek;
     in-out property <string> picasa-import-video-dates;
@@ -784,6 +785,7 @@ export component AppWindow inherits Window {
             javaslatok: root.picasa-javaslatok;
             visszajelzes: root.picasa-feedback;
             adat-cimsor: root.picasa-import-headline;
+            adat-cimsor-tordelt: root.picasa-import-headline-tordelt;
             adat-cim: root.picasa-data-title;
             adat-eredmeny: root.picasa-import-result;
             adat-kepek: root.picasa-import-kepek;
@@ -853,5 +855,5 @@ export component AppWindow inherits Window {
     if DuplikatumAllapot.nyitva: DuplikatumParbeszed { x: 0px; y: 0px; width: root.width; height: root.height; } if TomoritAllapot.nyitva: TomoritParbeszed { x: 0px; y: 0px; width: root.width; height: root.height; }
     if WebExportAllapot.nyitva: WebExportParbeszed { x: 0px; y: 0px; width: root.width; height: root.height; }
     if AthelyezesAllapot.torles-azonnali: KulonTorlesKerdes { x: 0px; y: 0px; width: root.width; height: root.height; } // a többi ablak fölött (#722)
-    RejtettJelszoReteg { x: 0px; y: 0px; width: root.width; height: root.height; ablak-szel: root.width; ablak-mag: root.height; } HuzasReteg { x: 0px; y: GyorsNezoAllapot.aktiv ? 0px : MenuAllapot.magassag + (root.nezo-nyitva ? 0px : 35px); width: root.width; height: root.height - self.y - (GyorsNezoAllapot.aktiv ? 0px : 105px); } TeljesRajzReteg { x: 0px; y: 0px; width: root.width; height: root.height; } MappaSugo { x: 0px; y: 0px; width: root.width; height: root.height; ablak-szel: root.width; }
+    RejtettJelszoReteg { x: 0px; y: 0px; width: root.width; height: root.height; ablak-szel: root.width; ablak-mag: root.height; } HuzasReteg { x: 0px; y: GyorsNezoAllapot.aktiv ? 0px : MenuAllapot.magassag + (root.nezo-nyitva ? 0px : 35px); width: root.width; height: root.height - self.y - (GyorsNezoAllapot.aktiv ? 0px : 105px); } TeljesRajzReteg { x: 0px; y: 0px; width: root.width; height: root.height; } MappaSugo { x: 0px; y: 0px; width: root.width; height: root.height; ablak-szel: root.width; tiltva: root.masik-parbeszed-nyitva || root.nezo-nyitva || GyorsNezoAllapot.aktiv || ImportalasAllapot.nyitva || TomoritAllapot.nyitva || MenuAllapot.nyitott >= 0 || HelyiMenuAllapot.panel >= 0; }
 }

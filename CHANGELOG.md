@@ -6,8 +6,18 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.171.0] - 2027-01-01
+
+- A bélyegképek élesebbek: a kicsinyítésük a Picasa saját magján készül, ahogy a PicasaPy-ban. A régi bélyegképek maguktól újra készülnek. (#1109)
+- Az Import a Picasából ablak kimondja a nem található képek mappáinak számát, későbbi adatbázis hibájánál a már átvett képek számát, a figyelt lista kimaradt sorainak számát, hosszú útvonalnál pedig a hiba oka is sorokra törve látszik (#1206).
+- A háttérkép beállítása új próbákat kapott: a PowerShell hívás valódi folyamattal is próbálva van, és sikertelen beállítás után a menüpont újra él. (#930)
+- A zbus csomag 5.19.3-as, javított kiadása: lezárja a RUSTSEC-2026-0752 biztonsági figyelmeztetést (#1041).
+
 ## [0.170.0] - 2027-01-01
 
+- Keresés közben a mappára kattintás a mappa találataira szűkít, a keresés megmarad, és a rács fölött zöld sáv mutatja a látható mappák és képek számát, visszalépő gombbal (#1115).
+- A kijelzők későn érkező adata nem írja felül a felhasználó közbeni új méretét; ha a kijelzők listája üres marad, a mentett nagyra nyitott állapot a várakozás végén is érvénybe lép (#1014).
+- Új próbák: Fókusznagyítás, zaj, hatvanas évek, keretek, átméretezés, szín, tilt és vágás. (#1114)
 - A főmenü frissítése megtartja a megnyitott mappa bélyegképeit, a függő elrejtés pedig ütemezetten újrapróbálkozik. (#1083).
 
 ## [0.169.0] - 2026-12-31
