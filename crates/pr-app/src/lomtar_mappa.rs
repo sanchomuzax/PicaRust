@@ -41,10 +41,27 @@ pub(crate) fn mappa_kukaba(
 ) -> Result<Option<PathBuf>, MappaHiba> {
     ellenoriz(ut)?;
     match teszt_kuka {
-        Some(kuka) => {
-            mappa_kukaba_mozgatassal(ut, kuka, |honnan, hova| fs::rename(honnan, hova)).map(Some)
-        }
+        Some(kuka) => mappa_kukaba_mozgatassal(ut, kuka, atnevez_kivarva).map(Some),
         None => rendszer_lomtarba_mappat(ut),
+    }
+}
+
+/// Átnevezés a próbák kukájába. Windowson egy bejárás vagy egy bélyegképszál rövid ideig nyitva
+/// tarthat egy fájlt a mappában: a hozzáférési (5) és a megosztási (32) hibát újrapróbálja.
+/// A valódi Lomtárba a Windows Shell tesz, ide nem jut.
+pub(crate) fn atnevez_kivarva(honnan: &Path, hova: &Path) -> io::Result<()> {
+    let hatarido = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    loop {
+        match fs::rename(honnan, hova) {
+            Err(hiba)
+                if cfg!(windows)
+                    && matches!(hiba.raw_os_error(), Some(5 | 32))
+                    && std::time::Instant::now() < hatarido =>
+            {
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+            eredmeny => return eredmeny,
+        }
     }
 }
 

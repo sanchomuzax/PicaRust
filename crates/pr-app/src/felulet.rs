@@ -373,6 +373,8 @@ impl Kezelo {
             self.talca_mappak_ujraolvasasa(&tagok);
             self.kijeloles_kozzetetele(app);
         }
+        // a kész felosztás új mappája megnyílik, ahogy a PicasaPy-ban (#1000)
+        self.felosztas_cel_utem(app);
         if let Some((token, utak)) = self.athelyezes.album_beillesztes_kivesz() {
             let talalatok = self
                 .oldalsav_kezelo
