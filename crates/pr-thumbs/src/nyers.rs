@@ -231,6 +231,14 @@ fn terkep(tarolo: &Tarolo, mappa: &Mappa, ifd0: Option<&Mappa>) -> Result<RgbIma
     if tarolo.egesz(mappa, 284).unwrap_or(1) != 1 {
         return Err("sík szerint bontott nyers térkép nem nyitható meg".to_string());
     }
+    // színadat (DNG-változat, semleges pont vagy mátrix) nélkül a kép zöldes lenne: a gyártói
+    // kameratáblák nincsenek meg, ezért inkább a helykitöltő marad
+    let van_szinadat = [50706, 50721, 50728]
+        .iter()
+        .any(|cimke| mappa.contains_key(cimke) || ifd0.is_some_and(|m| m.contains_key(cimke)));
+    if mintak == 1 && !van_szinadat {
+        return Err("a nyers fájl színadatai hiányoznak".to_string());
+    }
     let nyers = mintakat_olvas(tarolo, mappa, szel, mag, bitek, mintak)?;
     let fekete = tarolo.szamok(mappa, 50714).first().copied().unwrap_or(0.0);
     let mut feher = tarolo
@@ -524,6 +532,13 @@ fn mintakat_olvas(
     {
         return Err("hiányzó képrész".to_string());
     }
+    // egyes gyártók a 10-14 bites mintát 16 bites szóban tárolják: a részek bájtszáma dönt
+    let meret_cimke = if csempe_szel.is_some() { 325 } else { 279 };
+    let szavakban = u64::from(resz_szel) * u64::from(resz_mag) * u64::from(mintak) * 2;
+    let bitek = match tarolo.szamok(mappa, meret_cimke).first() {
+        Some(meret) if (9..16).contains(&bitek) && *meret >= szavakban as f64 => 16,
+        _ => bitek,
+    };
     let reszek_sorban = szel.div_ceil(resz_szel);
     if helyek.len() < (reszek_sorban * mag.div_ceil(resz_mag)) as usize {
         return Err("hiányzó képrész".to_string());

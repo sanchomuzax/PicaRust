@@ -98,7 +98,9 @@ fn dekodol_tajolassal(ut: &Path, cel: Dekodcel, dekoder: Option<&Path>) -> KepEr
         }
     }
     if crate::dhash::nyers_fajl(ut) {
-        return crate::nyers::nyers_kep(ut);
+        // amit a nyers olvasó nem ismer, arra a beágyazott sima kép marad, ahogy eddig
+        return crate::nyers::nyers_kep(ut)
+            .or_else(|ok| teljes_meretben(ut).map_err(|e| format!("{ok}; {}: {e}", ut.display())));
     }
     if video_fajl(ut) {
         return video_kocka(ut, cel.legalabb(), dekoder);

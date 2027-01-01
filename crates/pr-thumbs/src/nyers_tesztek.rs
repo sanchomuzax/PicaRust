@@ -95,6 +95,7 @@ fn alap(szel: u32, mag: u32) -> Vec<Bejegyzes> {
         cimke(hosszu(&[mag]), 278),
         cimke(rovid(&[2, 2]), 33421),
         (33422, 1, 4, vec![0, 1, 1, 2]),
+        (50706, 1, 4, vec![1, 4, 0, 0]),
     ]
 }
 
@@ -497,6 +498,27 @@ fn az_ismeretlen_tipus_es_a_hamis_darabszam_nem_akaszt_meg_1025() -> Result<(), 
     assert!(
         kezdet.elapsed() < std::time::Duration::from_secs(2),
         "a hamis darabszám megakasztotta a beolvasást"
+    );
+    Ok(())
+}
+
+/// Színadat nélkül nincs zöldes kép, és a 16 bites szóban tárolt 12 bites minta nem zajos.
+#[test]
+fn a_szinadat_hianya_hiba_es_a_szavas_12_bites_minta_helyes_1025() -> Result<(), String> {
+    let mut bejegyzesek = alap(4, 4);
+    bejegyzesek.retain(|bejegyzes| bejegyzes.0 != 50706);
+    let ok = demozaikol(&tiff(bejegyzesek, 273, &[mintak(&[30_000; 16])]));
+    assert!(ok.is_err_and(|ok| ok.contains("színadat")));
+
+    let mut bejegyzesek = alap(4, 4);
+    bejegyzesek.retain(|bejegyzes| bejegyzes.0 != 258);
+    bejegyzesek.push(cimke(rovid(&[12]), 258));
+    bejegyzesek.push(cimke(hosszu(&[32]), 279));
+    let (kep, _) = demozaikol(&tiff(bejegyzesek, 273, &[mintak(&[2048; 16])]))?;
+    let elso = *kep.get_pixel(0, 0);
+    assert!(
+        kep.pixels().all(|keppont| *keppont == elso),
+        "az egyszínű minta képe zajos"
     );
     Ok(())
 }
