@@ -22,6 +22,9 @@ use crate::munkasok::{ElerhetetlenFigyelo, Eredmeny, INDEX_FAJL};
 use crate::ures_allapot::tesztek::{probaablak, ProbaOra};
 use crate::HibasavAllapot;
 
+#[path = "oldalsav_elerhetetlen_1091_tesztek.rs"]
+mod helyek_1091;
+
 const SZOVEG: &str = "Ez a mappa jelenleg nem elérhető (például lecsatolt meghajtó vagy hálózati megosztás). A képei az adatbázisban maradnak, a bélyegképek a gyorsítótárból látszanak, de az eredeti fájlok most nem nyithatók meg és nem szerkeszthetők.";
 
 fn sor(kezelo: &Kezelo, ut: &str) -> Result<(usize, MappaElem), String> {
@@ -559,44 +562,6 @@ fn az_eltunt_figyelt_gyoker_piros_hibasavot_kap_1261() -> Result<(), String> {
     assert_eq!(
         figyelo.eltunt_frissites(masodperc(57)),
         Some(vec![kulso, soha])
-    );
-    Ok(())
-}
-
-/// A borostyán tájékoztató csak mappa választáskor jön, és látszó hibaüzenetet nem
-/// ír felül (#1261).
-#[test]
-fn a_tajekoztato_nem_ir_felul_hibauzenetet_1261() -> Result<(), String> {
-    let mut proba = ket_mappa("elerhetetlen-tajekoztato-1261")?;
-    let (helyi, almappa) = (proba.helyi.clone(), proba.almappa.clone());
-    proba.lecsatol();
-    assert!(
-        proba.app.global::<HibasavAllapot>().get_szoveg().is_empty(),
-        "a tájékoztató magától megjelent"
-    );
-    let (almappa_index, _) = sor(&proba.kezelo, &almappa.to_string_lossy())?;
-    kattint_a_sorra(&proba.ablak, &proba.app, almappa_index);
-    proba.kezelo.utem(&proba.app);
-    assert_eq!(
-        proba.app.global::<HibasavAllapot>().get_szoveg().as_str(),
-        SZOVEG,
-        "választáskor nem jött a tájékoztató"
-    );
-
-    let (helyi_index, _) = sor(&proba.kezelo, &helyi.to_string_lossy())?;
-    kattint_a_sorra(&proba.ablak, &proba.app, helyi_index);
-    proba.kezelo.utem(&proba.app);
-    {
-        let sav = proba.app.global::<HibasavAllapot>();
-        sav.set_ertesites_szoveg(Default::default());
-        sav.set_szoveg("látszó hiba".into());
-    }
-    kattint_a_sorra(&proba.ablak, &proba.app, almappa_index);
-    proba.kezelo.utem(&proba.app);
-    assert_eq!(
-        proba.app.global::<HibasavAllapot>().get_szoveg().as_str(),
-        "látszó hiba",
-        "a tájékoztató felülírta a hibaüzenetet"
     );
     Ok(())
 }
