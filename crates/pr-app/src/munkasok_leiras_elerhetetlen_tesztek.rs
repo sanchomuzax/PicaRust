@@ -287,6 +287,64 @@ fn a_futo_figyelo_a_csak_almappas_atnevezett_figyelt_mappat_is_koveti() -> Resul
     Err("a figyelő nem követte a csak almappás figyelt mappát".to_owned())
 }
 
+/// A futó figyelő az átnevezett gyökérre nem szól, a testvér nélkül eltűntre igen (#1261).
+#[test]
+fn a_futo_figyelo_csak_a_testver_nelkul_eltunt_gyokerre_szol_1261() -> Result<(), String> {
+    let proba = Probamappa::uj("eltunt-gyoker")?;
+    let adatok = proba.0.join("adatok");
+    let helyi = proba.0.join("helyi");
+    let kulso = proba.0.join("kulso");
+    let kulso_uj = proba.0.join("kulso-uj");
+    std::fs::create_dir_all(&adatok).map_err(|hiba| hiba.to_string())?;
+    kepes_mappa(&helyi)?;
+    kepes_mappa(&kulso)?;
+    let figyelt = vec![feloldott_utvonal(&kulso).to_string_lossy().into_owned()];
+    let bajtok = pr_scan::watched::write_watched_folders(&figyelt);
+    std::fs::write(adatok.join("watchedfolders.txt"), bajtok).map_err(|hiba| hiba.to_string())?;
+    let elozo = fa_beolvas_figyelt_gyokerekkel(&helyi, &figyelt, &[]);
+    let (ki, be) = mpsc::channel();
+    let _jelzo = indit_mappafigyelot_figyelt_gyokerekkel(
+        helyi,
+        adatok.clone(),
+        HashSet::new(),
+        elozo,
+        ki,
+        None,
+    );
+    let var = |mp: u64, igaz: &dyn Fn(&Eredmeny) -> bool| {
+        let hatarido = Instant::now() + Duration::from_secs(mp);
+        while Instant::now() < hatarido {
+            if let Ok(eredmeny) = be.recv_timeout(Duration::from_millis(250)) {
+                if igaz(&eredmeny) {
+                    return Some(eredmeny);
+                }
+            }
+        }
+        None
+    };
+    // az első elérhetetlen-mérés mindig üzen: az eltűnt gyökereké ugyanabban a lépésben fut
+    var(30, &|e| matches!(e, Eredmeny::ElerhetetlenMappak(_))).ok_or("nem indult a figyelő")?;
+
+    std::fs::rename(&kulso, &kulso_uj).map_err(|hiba| hiba.to_string())?;
+    let teves = var(14, &|e| matches!(e, Eredmeny::EltuntFigyeltGyokerek(_)));
+    assert!(teves.is_none(), "az átnevezett gyökérre hibasáv jött");
+    let uj_ut = feloldott_utvonal(&kulso_uj);
+    let bajtok =
+        std::fs::read(adatok.join("watchedfolders.txt")).map_err(|hiba| hiba.to_string())?;
+    assert_eq!(
+        pr_scan::watched::read_watched_folders(&bajtok).map_err(|hiba| hiba.to_string())?,
+        vec![uj_ut.to_string_lossy().into_owned()],
+        "a figyelő nem követte az átnevezést"
+    );
+
+    std::fs::remove_dir_all(&kulso_uj).map_err(|hiba| hiba.to_string())?;
+    match var(30, &|e| matches!(e, Eredmeny::EltuntFigyeltGyokerek(_))) {
+        Some(Eredmeny::EltuntFigyeltGyokerek(lista)) => assert_eq!(lista, vec![uj_ut]),
+        _ => return Err("a testvér nélkül eltűnt gyökérre nem szólt a figyelő".to_owned()),
+    }
+    Ok(())
+}
+
 /// A nem listázható ős nem jelöli a részfát: csak maga a mappa számít (#1021). A jogosultság
 /// nem mindenhol korlátoz (root, Windows), ezért az ős hibáját a cserélhető olvasó adja.
 #[test]

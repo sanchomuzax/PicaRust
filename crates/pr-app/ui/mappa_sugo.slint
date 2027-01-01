@@ -1,11 +1,13 @@
-// A lecsatolt mappa sorának súgója (#1021): a PicasaPy `FolderPaneTreeRow.qml` szövege és
+// A lapos lista mappasorának súgója (#1021, #1261): a PicasaPy `FolderPaneTreeRow.qml` szövege és
 // késleltetése, a `PicasaStyle/ToolTip.qml` alakja. A sor fölött, vízszintesen középen áll, az
 // ablakon belül tartva; a rács fölött rajzolódik, ezért az ablak felső rétege hozza létre.
 import { Eszkoztipp, EszkoztippAllapot } from "eszkoztipp.slint";
 
 export global MappaSugoAllapot {
-    // a mutató alatti lecsatolt sor súgója; üres, ha nincs ilyen sor
+    // a mutató alatti mappasor súgója; üres, ha nincs ilyen sor
     in-out property <string> szoveg;
+    // a súgót adó sor helye a listában; -1, ha nincs ilyen sor (#1261)
+    in-out property <int> sor: -1;
     // a sor közepe és teteje az ablakban
     in-out property <length> kozep;
     in-out property <length> tete;
@@ -33,7 +35,8 @@ export component MappaSugo {
 
     if root.kint: Eszkoztipp {
         szoveg: root.szoveg;
-        x: max(0px, min(MappaSugoAllapot.kozep - self.width / 2, root.ablak-szel - self.width));
+        // egész képpontra kerekítve: törthelyen a szöveg egy képponttal balra csúszna a PicasaPy-hoz képest
+        x: max(0px, round(min(MappaSugoAllapot.kozep - self.width / 2, root.ablak-szel - self.width) / 1px) * 1px);
         y: max(0px, MappaSugoAllapot.tete - self.height - 4px);
     }
 }
