@@ -20,8 +20,6 @@ mod ini;
 mod iras;
 #[path = "exportalas_jpeg.rs"]
 mod jpeg;
-#[cfg(test)]
-pub(crate) use iras::JELZO_PROBA_ZAR;
 use iras::{atomikusan, kesz_jel, masol, regi_jel, regi_ki, rendez, FutOrzo};
 pub(crate) use iras::{
     export_fut, exportal_jelzo, hatarido_rendezes, leallitas_kerese, regi_tartalom_rendezese,
