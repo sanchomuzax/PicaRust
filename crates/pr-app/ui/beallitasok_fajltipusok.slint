@@ -1,0 +1,74 @@
+// A Beállítások Fájltípusok füle és a RAW formátumok ablaka (#1003, PicasaPy
+// `OptionsTabFileTypes.qml`). A helyek, méretek és színek a PicasaPy offscreen képéről mértek;
+// a feliratok betűre a PicasaPy magyar szövegei. Az állapot a hívóé (`BeallitasokAllapot`).
+
+import { BeallitasokJelolo } from "beallitasok_nyelv.slint";
+
+export component BeallitasokFajltipusok inherits Rectangle {
+    in-out property <bool> bmp; in-out property <bool> gif; in-out property <bool> png;
+    in-out property <bool> tga; in-out property <bool> tiff; in-out property <bool> webp;
+    in-out property <bool> psd; in-out property <bool> raw; in-out property <bool> filmek;
+    in-out property <bool> quicktime;
+    // a billentyűfókusz helye (a hívó `fokusz` sorrendje) és a keret láthatósága
+    in property <int> fokusz;
+    in property <bool> fokusz-latszik;
+    callback eger-fokusz(int);
+    callback raw-megnyitasa();
+
+    // a jelölők balja a 656 képpontos panel 242/744-e (x=225), 22 képpontos sorok
+    property <length> bal: round((self.width - 24px) / 1px * 242 / 744) * 1px + 12px;
+    // a jelölő négyzete 6 képponttal a komponens bal széle mögött kezdődik
+    property <length> sor-x: self.bal - 6px;
+    property <length> sor-szel: max(0px, self.width - 240px);
+
+    Text { x: root.bal + 1px; y: 9px; height: 22px; text: "Megjelenítés: JPEG-fájlok és"; font-size: 12px; color: #1c1b19; vertical-alignment: center; }
+    BeallitasokJelolo { x: root.sor-x; y: 29px; width: root.sor-szel; felirat: ".BMP"; fokuszban: root.fokusz == 1 && root.fokusz-latszik; kattintva => { root.eger-fokusz(1); } ertek <=> root.bmp; }
+    BeallitasokJelolo { x: root.sor-x; y: 51px; width: root.sor-szel; felirat: ".GIF"; fokuszban: root.fokusz == 2 && root.fokusz-latszik; kattintva => { root.eger-fokusz(2); } ertek <=> root.gif; }
+    BeallitasokJelolo { x: root.sor-x; y: 73px; width: root.sor-szel; felirat: ".PNG"; fokuszban: root.fokusz == 3 && root.fokusz-latszik; kattintva => { root.eger-fokusz(3); } ertek <=> root.png; }
+    BeallitasokJelolo { x: root.sor-x; y: 95px; width: root.sor-szel; felirat: ".TGA"; fokuszban: root.fokusz == 4 && root.fokusz-latszik; kattintva => { root.eger-fokusz(4); } ertek <=> root.tga; }
+    BeallitasokJelolo { x: root.sor-x; y: 117px; width: root.sor-szel; felirat: ".TIF, .TIFF"; fokuszban: root.fokusz == 5 && root.fokusz-latszik; kattintva => { root.eger-fokusz(5); } ertek <=> root.tiff; }
+    BeallitasokJelolo { x: root.sor-x; y: 139px; width: root.sor-szel; felirat: ".WEBP"; fokuszban: root.fokusz == 6 && root.fokusz-latszik; kattintva => { root.eger-fokusz(6); } ertek <=> root.webp; }
+    BeallitasokJelolo { x: root.sor-x; y: 161px; width: root.sor-szel; felirat: ".PSD (Photoshop)"; fokuszban: root.fokusz == 7 && root.fokusz-latszik; kattintva => { root.eger-fokusz(7); } ertek <=> root.psd; }
+    BeallitasokJelolo { x: root.sor-x; y: 183px; width: 134px; felirat: "RAW formátumok"; fokuszban: root.fokusz == 8 && root.fokusz-latszik; kattintva => { root.eger-fokusz(8); } ertek <=> root.raw; }
+    // a zárójel nem része a linknek, csak a szöveg kattintható; a kattintás a PicasaPy-ban
+    // nem veszi át a fókuszt
+    Text { x: root.bal + 129px; y: 188px; text: "("; font-size: 12px; color: #1c1b19; }
+    raw-link := Text {
+        x: root.bal + 133px; y: 188px; text: "Támogatott formátumok";
+        font-size: 12px; color: #1a0dab;
+        TouchArea { mouse-cursor: pointer; clicked => { root.raw-megnyitasa(); } }
+    }
+    Rectangle { x: raw-link.x; y: 201px; width: raw-link.preferred-width; height: 1px; background: #1a0dab; }
+    Text { x: raw-link.x + raw-link.preferred-width; y: 188px; text: ")"; font-size: 12px; color: #1c1b19; }
+    if root.fokusz == 9 && root.fokusz-latszik: Rectangle {
+        x: raw-link.x - 2px; y: 186px; width: raw-link.preferred-width + 4px; height: 20px;
+        border-width: 1px; border-color: #83a7bd;
+    }
+    BeallitasokJelolo { x: root.sor-x; y: 205px; width: root.sor-szel; felirat: "Mozgófilmek (.AVI, .MPG, .ASF, .WMV)"; fokuszban: root.fokusz == 10 && root.fokusz-latszik; kattintva => { root.eger-fokusz(10); } ertek <=> root.filmek; }
+    BeallitasokJelolo { x: root.sor-x; y: 227px; width: root.sor-szel; felirat: "Quicktime-filmek (.MOV)"; fokuszban: root.fokusz == 11 && root.fokusz-latszik; kattintva => { root.eger-fokusz(11); } ertek <=> root.quicktime; }
+}
+
+// A modális RAW ablak a fül bal felső sarkában; a kívülre kattintás és az OK zárja.
+export component BeallitasokRawAblak inherits Rectangle {
+    in property <string> lista;
+    callback bezaras();
+
+    background: #00000013;
+    TouchArea { clicked => { root.bezaras(); } }
+    Rectangle {
+        x: 12px; y: 43px; width: 420px; height: 112px;
+        background: #efefef; border-width: 1px; border-color: #b8b8b8;
+        TouchArea { }
+        Text { x: 6px; y: 7px; text: "RAW formátumok"; font-size: 12px; font-weight: 700; color: #000000; }
+        // 400 képpont: a Slint a PicasaPy-vel azonos helyen tördel (a `.raw,` után)
+        Text { x: 6px; y: 36px; width: 400px; wrap: word-wrap; font-size: 12px; color: #1c1b19; text: root.lista; }
+        // sima Fusion gomb, nem a program saját gombja
+        Rectangle {
+            x: 334px; y: 81px; width: 80px; height: 25px;
+            background: @linear-gradient(180deg, #fefefe 0%, #eeeeee 100%);
+            border-width: 1px; border-color: #ababab; border-radius: 2px;
+            Text { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2 + 1px; text: "OK"; font-size: 12px; color: #1c1b19; }
+            TouchArea { clicked => { root.bezaras(); } }
+        }
+    }
+}

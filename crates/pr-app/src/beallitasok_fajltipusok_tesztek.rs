@@ -95,7 +95,7 @@ fn fajltipusok_ful_egerrel_szuri_a_racsot_es_a_mappalistat_1003() -> Result<(), 
     p.porget(std::time::Duration::from_millis(50));
     assert!(p.app.global::<BeallitasokAllapot>().get_raw_nyitva());
     // az ablak belső részére kattintva nyitva marad (#1003)
-    kattint(&p.ablak, (604.0, 262.0));
+    kattint(&p.ablak, (360.0, 224.0));
     p.porget(std::time::Duration::from_millis(50));
     assert!(
         p.app.global::<BeallitasokAllapot>().get_raw_nyitva(),
@@ -108,24 +108,10 @@ fn fajltipusok_ful_egerrel_szuri_a_racsot_es_a_mappalistat_1003() -> Result<(), 
         assert!(!b.get_raw_nyitva());
         assert!(b.get_nyitva(), "az Esc a Beállításokat is bezárta");
     }
-    // a linken Enter nyitja a RAW ablakot, Esc zárja (#1003)
-    billentyu(&p.ablak, Key::Return);
-    p.porget(std::time::Duration::from_millis(50));
-    assert!(
-        p.app.global::<BeallitasokAllapot>().get_raw_nyitva(),
-        "Enter nem nyitott"
-    );
-    billentyu(&p.ablak, Key::Escape);
-    p.porget(std::time::Duration::from_millis(50));
-    assert!(!p.app.global::<BeallitasokAllapot>().get_raw_nyitva());
-    billentyu(&p.ablak, Key::Tab);
-    billentyu(&p.ablak, Key::Space);
-    p.porget(std::time::Duration::from_millis(50));
-    assert!(!p.app.global::<BeallitasokAllapot>().get_p_ft_filmek());
-    billentyu(&p.ablak, Key::Space);
     kattint(&p.ablak, (604.0, 362.0));
     p.porget(std::time::Duration::from_millis(50));
-    kattint(&p.ablak, (712.0, 306.0));
+    // a RAW ablak OK gombja
+    kattint(&p.ablak, (546.0, 260.0));
     p.porget(std::time::Duration::from_millis(50));
     assert!(!p.app.global::<BeallitasokAllapot>().get_raw_nyitva());
     kattint(&p.ablak, geo.megse());
@@ -198,24 +184,16 @@ fn fajltipusok_ful_egerrel_szuri_a_racsot_es_a_mappalistat_1003() -> Result<(), 
 }
 #[test]
 fn mentett_kikapcsolas_indulaskor_is_szuri_a_nezeteket_1003() -> Result<(), String> {
-    let mut p = Kornyezet::uj("fajltipusok-indulas")?;
-    beallitas_tar::kiir(
-        &p.gyorstar,
+    // az induláskor beolvasott kapcsoló a program felépítése előtt áll a fájlban (#1003)
+    let mut p = Kornyezet::uj_mentett(
+        "fajltipusok-indulas",
         &[(
             super::beallitas_fajltipusok::kulcs(Csoport::Png),
             TaroltErtek::Logikai(false),
         )],
     )?;
-    keptar(&mut p); // az induló alkalmazás útja, a Beállítások megnyitása nélkül (#1003)
-    crate::felulet::racs_felulet::alkalmaz_indulo_beallitas(
-        &mut p.kezelo,
-        &p.app,
-        crate::munkasok::InduloBeallitas {
-            tarolt: beallitas_tar::beolvas(&p.gyorstar),
-            ..Default::default()
-        },
-    );
-    p.porget(std::time::Duration::from_millis(100));
+    // a Beállítások megnyitása és pörgetés nélkül: csak az indulási ág szűrhetett
+    keptar(&mut p);
     assert_eq!(p.kezelo.allapot.borrow().lathato_db(), 2);
     assert_eq!(mappa_darabok(&p), [2]);
     Ok(())
@@ -306,5 +284,169 @@ fn kikapcsolt_tipus_az_albumban_idorendben_es_diavetitesben_sem_szamit_1003() ->
         .fajltipusok_beallit(Vec::new()));
     let oldalsav = p.kezelo.oldalsav_kezelo.borrow();
     assert_eq!(oldalsav.albumok.albumlista.tagok("]star", false).len(), 3);
+    Ok(())
+}
+
+/// A tíz jelölő piszkozata a fókuszsorrendben: 1..8, majd 10 és 11 (a 9-es a hivatkozás).
+fn piszkozat(p: &Kornyezet) -> [bool; 10] {
+    let b = p.app.global::<BeallitasokAllapot>();
+    [
+        b.get_p_ft_bmp(),
+        b.get_p_ft_gif(),
+        b.get_p_ft_png(),
+        b.get_p_ft_tga(),
+        b.get_p_ft_tiff(),
+        b.get_p_ft_webp(),
+        b.get_p_ft_psd(),
+        b.get_p_ft_raw(),
+        b.get_p_ft_filmek(),
+        b.get_p_ft_quicktime(),
+    ]
+}
+
+/// Tabbal a megadott fókuszhelyre lép.
+fn tab_idaig(p: &mut Kornyezet, hely: i32) -> Result<(), String> {
+    for _ in 0..20 {
+        if p.app.global::<BeallitasokAllapot>().get_fokusz() == hely {
+            return Ok(());
+        }
+        billentyu(&p.ablak, Key::Tab);
+        p.porget(std::time::Duration::from_millis(15));
+    }
+    Err(format!("a Tab nem ért el a {hely}. fókuszhelyig"))
+}
+
+/// Megnyitja a Beállításokat a Fájltípusok fülön.
+fn nyit_fajltipusok(p: &mut Kornyezet) {
+    p.nyit();
+    let geo = DialogGeometria::az_ablakban(&p.ablak);
+    kattint(&p.ablak, geo.ful(150.0));
+    p.porget(std::time::Duration::from_millis(50));
+}
+
+#[test]
+fn mind_a_tiz_jelolo_szokozzel_is_kapcsol_1003() -> Result<(), String> {
+    let mut p = Kornyezet::uj("fajltipusok-szokoz")?;
+    keptar(&mut p);
+    nyit_fajltipusok(&mut p);
+    assert_eq!(piszkozat(&p), [true; 10]);
+    for (sorszam, hely) in [1, 2, 3, 4, 5, 6, 7, 8, 10, 11].into_iter().enumerate() {
+        tab_idaig(&mut p, hely)?;
+        billentyu(&p.ablak, Key::Space);
+        p.porget(std::time::Duration::from_millis(30));
+        let mut vart = [true; 10];
+        vart[sorszam] = false;
+        assert_eq!(
+            piszkozat(&p),
+            vart,
+            "a {hely}. hely Szóköze más jelölőt váltott"
+        );
+        billentyu(&p.ablak, Key::Space);
+        p.porget(std::time::Duration::from_millis(30));
+        assert_eq!(piszkozat(&p), [true; 10]);
+    }
+    Ok(())
+}
+
+#[test]
+fn az_enter_a_raw_hivatkozason_is_az_ok_t_nyomja_meg_1003() -> Result<(), String> {
+    // A PicasaPy-n mért viselkedés: az Enter ablakszintű gyorsbillentyű, nem nyit RAW ablakot.
+    let mut p = Kornyezet::uj("fajltipusok-enter")?;
+    keptar(&mut p);
+    nyit_fajltipusok(&mut p);
+    let b_nyitva = |p: &Kornyezet| {
+        let b = p.app.global::<BeallitasokAllapot>();
+        (b.get_nyitva(), b.get_raw_nyitva())
+    };
+    // a PNG kikapcsolása, majd a hivatkozás egeres használata
+    kattint(&p.ablak, (393.0, 252.0));
+    p.porget(std::time::Duration::from_millis(30));
+    let fokusz = p.app.global::<BeallitasokAllapot>().get_fokusz();
+    kattint(&p.ablak, (604.0, 362.0));
+    p.porget(std::time::Duration::from_millis(50));
+    assert_eq!(b_nyitva(&p), (true, true));
+    // nyitott RAW ablakon az Enter és a Szóköz nem tesz semmit
+    billentyu(&p.ablak, Key::Return);
+    billentyu(&p.ablak, Key::Space);
+    p.porget(std::time::Duration::from_millis(50));
+    assert_eq!(b_nyitva(&p), (true, true));
+    billentyu(&p.ablak, Key::Escape);
+    p.porget(std::time::Duration::from_millis(50));
+    assert_eq!(b_nyitva(&p), (true, false));
+    // a hivatkozás kattintása nem vette át a fókuszt
+    assert_eq!(p.app.global::<BeallitasokAllapot>().get_fokusz(), fokusz);
+    billentyu(&p.ablak, Key::Return);
+    p.porget(std::time::Duration::from_millis(100));
+    assert_eq!(
+        b_nyitva(&p),
+        (false, false),
+        "az Enter nem az OK-t nyomta meg"
+    );
+    assert!(!p.app.global::<BeallitasokAllapot>().get_ft_png());
+
+    // Tabbal a hivatkozásra jutva is az OK-t nyomja meg
+    nyit_fajltipusok(&mut p);
+    tab_idaig(&mut p, 9)?;
+    billentyu(&p.ablak, Key::Return);
+    p.porget(std::time::Duration::from_millis(100));
+    assert_eq!(b_nyitva(&p), (false, false));
+    Ok(())
+}
+
+#[test]
+fn a_nyitott_albumnezet_a_visszakapcsolaskor_ujraepul_1003() -> Result<(), String> {
+    use crate::albumlista::{osszeallit, AlbumFotoAdat, AlbumMappaAdat};
+    let mut p = Kornyezet::uj("fajltipusok-albumnezet")?;
+    keptar(&mut p);
+    let vegyes = p.keptar.join("vegyes");
+    let fotok = ["a.jpg", "b.png", "c.gif"]
+        .iter()
+        .map(|nev| AlbumFotoAdat {
+            ut: vegyes.join(nev),
+            modositva_ns: 1,
+            felvetel_mp: None,
+            kezi_datum_mp: None,
+            csillagos: true,
+            album_tokenek: Vec::new(),
+            albumorder: None,
+        })
+        .collect();
+    let lista = osszeallit(
+        &[AlbumMappaAdat {
+            albumok: Vec::new(),
+            fotok,
+        }],
+        0,
+    );
+    p.kezelo.oldalsav_kezelo.borrow_mut().albumok.albumlista = lista;
+    let album_kepei = |p: &Kornyezet| -> Vec<std::ffi::OsString> {
+        let allapot = p.kezelo.allapot.borrow();
+        (0..allapot.lathato_db())
+            .filter_map(|hely| allapot.foto_a_helyen(hely))
+            .filter_map(|id| allapot.fotok[id].ut.file_name().map(Into::into))
+            .collect()
+    };
+    let geo_ok = |p: &mut Kornyezet| {
+        let geo = DialogGeometria::az_ablakban(&p.ablak);
+        kattint(&p.ablak, geo.ok());
+        p.porget(std::time::Duration::from_millis(100));
+    };
+    // .PNG kikapcsolása könyvtárnézetben, majd az album megnyitása
+    nyit_fajltipusok(&mut p);
+    kattint(&p.ablak, (393.0, 252.0));
+    geo_ok(&mut p);
+    let _ = p
+        .kezelo
+        .felulet_ki
+        .send(FeluletiEsemeny::AlbumValasztva("]star".to_owned()));
+    p.porget(std::time::Duration::from_millis(100));
+    assert_eq!(p.app.get_aktiv_album(), "]star");
+    assert_eq!(album_kepei(&p), ["a.jpg", "c.gif"]);
+    // visszakapcsolás a nyitott albumnézetben: a PNG visszatér
+    nyit_fajltipusok(&mut p);
+    kattint(&p.ablak, (393.0, 252.0));
+    geo_ok(&mut p);
+    assert_eq!(p.app.get_aktiv_album(), "]star");
+    assert_eq!(album_kepei(&p), ["a.jpg", "b.png", "c.gif"]);
     Ok(())
 }

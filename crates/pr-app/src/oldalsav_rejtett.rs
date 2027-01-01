@@ -8,7 +8,7 @@ use pr_index::mappa_rendezes::MappaRendezesiSor;
 use super::OldalsavKezelo;
 use crate::munkasok::Mappa;
 use crate::AppWindow;
-use pr_scan::fajltipusok::Csoport;
+use pr_scan::fajltipusok::{fajlcsoport, Csoport, CSOPORTOK};
 
 /// A látható és a rejtett mappák sorai. Ha a rejtettek nem látszanak, a második lista üres, és a
 /// darabszámokból a rejtett képek hiányoznak. Az Időrend is ezekből a sorokból épül.
@@ -67,12 +67,31 @@ impl OldalsavKezelo {
     }
 }
 
+/// Mappánként a kapcsolható fájltípus-csoportok képszáma, a `CSOPORTOK` sorrendjében (#1003).
+pub(crate) type TipusDarabok = HashMap<PathBuf, [u64; CSOPORTOK.len()]>;
+
+/// A mappák csoportonkénti képszáma. A képek útvonalát nem másolja le, a csak JPEG-képes
+/// mappa nem is kap bejegyzést.
+pub(crate) fn tipus_darabok(mappak: &[Mappa]) -> TipusDarabok {
+    let mut darabok = TipusDarabok::new();
+    for mappa in mappak {
+        let mut db = [0; CSOPORTOK.len()];
+        for csoport in mappa.fotok.iter().filter_map(|foto| fajlcsoport(&foto.ut)) {
+            db[csoport as usize] += 1;
+        }
+        if db != [0; CSOPORTOK.len()] {
+            darabok.insert(mappa.ut.clone(), db);
+        }
+    }
+    darabok
+}
+
 /// A mappalista darabszámai egy helyen, a mindenkori mappa- és képlista alapján (#1003):
 /// tárolt levonás nincs, minden frissítés újra számol. A rejtett kép nem vonódik le még
 /// egyszer, a csak kikapcsolt képeket tartalmazó mappa sora kimarad.
 pub(crate) fn darabszamok(
     sorok: Vec<MappaRendezesiSor>,
-    kepek: &[PathBuf],
+    darabok: &TipusDarabok,
     kikapcsolt: &[Csoport],
     rejtett_kepek: &HashSet<PathBuf>,
     rejtettek_latszanak: bool,
@@ -80,21 +99,23 @@ pub(crate) fn darabszamok(
     if kikapcsolt.is_empty() {
         return sorok;
     }
-    let mut levonas: HashMap<&Path, u64> = HashMap::new();
-    for kep in kepek {
-        let rejtett = !rejtettek_latszanak && rejtett_kepek.contains(kep);
-        let engedelyezett = pr_scan::fajltipusok::media_fajta_engedelyezessel(kep, kikapcsolt);
-        let ismert_tipus = pr_scan::fajltipusok::media_fajta(kep).is_some();
-        if !rejtett && ismert_tipus && engedelyezett.is_none() {
-            if let Some(mappa) = kep.parent() {
-                *levonas.entry(mappa).or_default() += 1;
-            }
-        }
+    // a rejtett, kikapcsolt típusú képet a `rejtett_szerint` már levonta
+    let mut mar_levont: HashMap<&Path, u64> = HashMap::new();
+    let rejtett = rejtett_kepek.iter().filter(|_| !rejtettek_latszanak);
+    for mappa in rejtett
+        .filter(|kep| fajlcsoport(kep).is_some_and(|c| kikapcsolt.contains(&c)))
+        .filter_map(|kep| kep.parent())
+    {
+        *mar_levont.entry(mappa).or_default() += 1;
     }
     sorok
         .into_iter()
         .filter_map(|mut sor| {
-            let db = levonas.get(Path::new(&sor.ut)).copied().unwrap_or(0);
+            let ut = Path::new(&sor.ut);
+            let tiltott: u64 = darabok
+                .get(ut)
+                .map_or(0, |db| kikapcsolt.iter().map(|&c| db[c as usize]).sum());
+            let db = tiltott.saturating_sub(mar_levont.get(ut).copied().unwrap_or(0));
             sor.kep_db = sor.kep_db.saturating_sub(db);
             (db == 0 || sor.kep_db > 0).then_some(sor)
         })
@@ -137,24 +158,17 @@ impl OldalsavKezelo {
         self.alkalmaz_mappak(app, mappak);
     }
 
-    /// A teljes képlista átvétele a mappákkal együtt (#1003).
+    /// A teljes képtár csoportonkénti képszámának átvétele (#1003).
     pub(super) fn kepek_beallit(&mut self, mappak: &[Mappa]) {
-        self.kep_utak = mappak
-            .iter()
-            .flat_map(|mappa| mappa.fotok.iter().map(|foto| foto.ut.clone()))
-            .collect();
+        self.tipus_darabok = tipus_darabok(mappak);
     }
 
-    /// Egy vagy több mappa képeinek cseréje a képlistában (#1003).
+    /// Egy vagy több mappa képszámának cseréje (#1003).
     pub(super) fn kepek_csereje(&mut self, mappak: &[Mappa]) {
-        let cserelt: HashSet<&Path> = mappak.iter().map(|mappa| mappa.ut.as_path()).collect();
-        self.kep_utak
-            .retain(|kep| kep.parent().is_none_or(|mappa| !cserelt.contains(mappa)));
-        self.kep_utak.extend(
-            mappak
-                .iter()
-                .flat_map(|mappa| mappa.fotok.iter().map(|foto| foto.ut.clone())),
-        );
+        for mappa in mappak {
+            self.tipus_darabok.remove(&mappa.ut);
+        }
+        self.tipus_darabok.extend(tipus_darabok(mappak));
     }
 }
 
@@ -228,6 +242,34 @@ mod tesztek {
     }
 
     #[test]
+    fn utolag_kikapcsolt_fajltipus_is_szamit_es_a_rejtett_nem_vonodik_le_ketszer_1003() {
+        // A mappák kikapcsolt típus nélkül érkeznek: a képútvonalak nincsenek eltárolva,
+        // az utólagos kikapcsolás mégis jól számol (#1003).
+        let mut kezelo = kezelo();
+        kezelo.rejtett_kepek = [PathBuf::from("/keptar/vegyes/b.png")]
+            .into_iter()
+            .collect();
+        mappak_erkeztek(
+            &mut kezelo,
+            &[
+                mappa("/keptar/vegyes", &["a.jpg", "b.png", "c.PNG", "d.gif"]),
+                mappa("/keptar/csak-jpg", &["e.jpg"]),
+            ],
+        );
+        assert_eq!(
+            kezelo.tipus_darabok.len(),
+            1,
+            "a csak JPEG-es mappa nem tárolódik"
+        );
+        kezelo.fajltipusok_beallit(vec![Csoport::Png]);
+        let sorok = kezelo.modell.lapos_sorok();
+        let db = |nev: &str| sorok.iter().find(|s| s.nev == nev).map(|s| s.kep_db);
+        // a 4 képből a rejtett b.png és a kikapcsolt c.PNG esik ki
+        assert_eq!(db("vegyes"), Some(2));
+        assert_eq!(db("csak-jpg"), Some(1));
+    }
+
+    #[test]
     fn rejtett_kikapcsolt_kep_nem_vonodik_le_ketszer_1003() {
         // Egy látható JPEG és egy rejtett PNG, a PNG kikapcsolva: a mappa
         // látszik, a darabszám egy (#1003).
@@ -262,7 +304,7 @@ mod tesztek {
     #[test]
     fn nezetadat_utan_erkezo_indulo_mappak_is_szurnek_1003() -> Result<(), String> {
         // Az éles induló út: a nézet adata előbb érkezik, a mappák utána.
-        let app = AppWindow::new().map_err(|hiba| hiba.to_string())?;
+        let (_ablak, app) = crate::ures_allapot::tesztek::probaablak()?;
         let mut kezelo = kezelo();
         kezelo.fajltipusok_beallit(vec![Csoport::Png]);
         let mappak = [

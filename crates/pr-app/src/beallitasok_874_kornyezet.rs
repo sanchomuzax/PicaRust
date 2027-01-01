@@ -12,6 +12,7 @@ use super::beallitasok_felulet_tesztek::{ures_rendszer_mappak, MunkaMappa};
 use super::{bekot_kezelo, Orzo};
 use crate::felulet::Kezelo;
 use crate::felulet_generalt::{AppWindow, BeallitasokAllapot};
+use crate::mappalista_nezet::TaroltErtek;
 use crate::menusor_felulet::{bekot as menu_bekot, vegrehajt, Parancs};
 use crate::ures_allapot::tesztek::probaablak;
 
@@ -33,11 +34,18 @@ pub(super) struct Kornyezet {
 
 impl Kornyezet {
     pub(super) fn uj(nev: &str) -> Result<Self, String> {
+        Self::uj_mentett(nev, &[])
+    }
+
+    /// Mint az `uj`, de a `beallitasok.ini` már a program indulásakor tartalmazza a
+    /// megadott kulcsokat.
+    pub(super) fn uj_mentett(nev: &str, mentett: &[(&str, TaroltErtek)]) -> Result<Self, String> {
         let munka = MunkaMappa::uj(nev)?;
         let keptar = munka.0.join("Kepek");
         let gyorstar = munka.0.join("gyorstar");
         fs::create_dir_all(&keptar).map_err(|h| h.to_string())?;
         fs::create_dir_all(&gyorstar).map_err(|h| h.to_string())?;
+        crate::beallitas_tar::kiir(&gyorstar, mentett)?;
         let (ablak, app) = probaablak()?;
         ablak.set_size(PhysicalSize::new(SZELESSEG, MAGASSAG));
         let kezelo = Kezelo::teszt_uj(

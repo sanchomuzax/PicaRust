@@ -206,13 +206,9 @@ pub(crate) mod beallitas_fajltipusok {
                 &[],
             );
             let kikapcsolt = kikapcsoltak(engedelyezettek(&tarolt));
-            let kepek: Vec<PathBuf> = mappak
-                .iter()
-                .flat_map(|m| m.fotok.iter().map(|foto| foto.ut.clone()))
-                .collect();
             let sorok = crate::felulet::oldalsav_felulet::darabszamok(
                 crate::oldalsav::rendezesi_sorok_mappakbol(&mappak),
-                &kepek,
+                &crate::felulet::oldalsav_felulet::tipus_darabok(&mappak),
                 &kikapcsolt,
                 &Default::default(),
                 false,
@@ -294,14 +290,13 @@ pub(crate) mod beallitas_fajltipusok {
             assert_eq!(fejlecek, [0]);
             assert_eq!(allapot.fotok.len(), 4);
             // a darabszám a mindenkori képlista alapján számolva, egy helyen (#1003)
-            let sorok = crate::oldalsav::rendezesi_sorok_mappakbol(&[
+            let mappak = [
                 mappa("vegyes", &["kep.jpg", "kep.png", "masik.jpg"]),
                 mappa("csak-raw", &["kep.cr2"]),
-            ]);
-            let kepek: Vec<PathBuf> = allapot.fotok.iter().map(|foto| foto.ut.clone()).collect();
+            ];
             let lathato = crate::felulet::oldalsav_felulet::darabszamok(
-                sorok,
-                &kepek,
+                crate::oldalsav::rendezesi_sorok_mappakbol(&mappak),
+                &crate::felulet::oldalsav_felulet::tipus_darabok(&mappak),
                 &[Csoport::Png, Csoport::Raw],
                 &Default::default(),
                 false,

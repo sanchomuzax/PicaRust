@@ -32,6 +32,8 @@ pub(super) use aktiv::aktiv_sorhoz_gorget;
 use aktiv::ugyanaz_a_sor;
 #[path = "oldalsav_rejtett.rs"]
 mod rejtett;
+#[cfg(test)]
+pub(crate) use rejtett::tipus_darabok;
 pub(crate) use rejtett::{darabszamok, rejtett_szerint};
 #[path = "oldalsav_felulet_gyujtemenyek.rs"]
 pub(crate) mod gyujtemenyek;
@@ -125,9 +127,9 @@ pub(crate) struct OldalsavKezelo {
     nezet_sorok: Vec<MappaRendezesiSor>,
     rejtett_mappak: HashSet<PathBuf>,
     rejtett_kepek: HashSet<PathBuf>,
-    /// A kikapcsolt fájltípus-csoportok és a mindenkori képlista (#1003).
+    /// A kikapcsolt fájltípus-csoportok és a mappák csoportonkénti képszáma (#1003).
     pub(super) kikapcsolt: Vec<pr_scan::fajltipusok::Csoport>,
-    pub(super) kep_utak: Vec<PathBuf>,
+    pub(super) tipus_darabok: rejtett::TipusDarabok,
     rejtettek_latszanak: bool,
     pub(super) kizart_gyokerek: Vec<String>,
     /// A láthatóság befoglaló bejegyzései; a kizárásokkal együtt adják a közös szabályt (#662).
@@ -165,7 +167,7 @@ impl OldalsavKezelo {
             rejtett_mappak: HashSet::new(),
             rejtett_kepek: HashSet::new(),
             kikapcsolt: Vec::new(),
-            kep_utak: Vec::new(),
+            tipus_darabok: Default::default(),
             rejtettek_latszanak: false,
             kizart_gyokerek: Vec::new(),
             befoglalo_gyokerek: Vec::new(),
@@ -371,7 +373,7 @@ impl OldalsavKezelo {
         let szamol = |sorok| {
             darabszamok(
                 sorok,
-                &self.kep_utak,
+                &self.tipus_darabok,
                 &self.kikapcsolt,
                 &self.rejtett_kepek,
                 self.rejtettek_latszanak,
