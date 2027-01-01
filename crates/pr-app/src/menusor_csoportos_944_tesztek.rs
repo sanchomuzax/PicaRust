@@ -75,7 +75,10 @@ fn a_csoportos_vorosszem_sora_a_picasapy_sorahoz_merheto_944() -> Result<(), Str
     }
     for (nev, rontott) in [("letiltott", tiltott), ("csonka", csonka)] {
         let (rossz, _) = ketiranyu_kepek(&rontott, &minta)?;
-        assert!(rossz * 100 > osszes * 3, "a(z) {nev} sor is átment: {rossz}");
+        assert!(
+            rossz * 100 > osszes * 3,
+            "a(z) {nev} sor is átment: {rossz}"
+        );
     }
     assert!(eltero * 100 <= osszes * 3, "a sor eltér: {eltero}/{osszes}");
     Ok(())
