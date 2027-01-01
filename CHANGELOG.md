@@ -6,6 +6,11 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.178.0] - 2027-01-01
+
+- A Beállítások Fájltípusok füle a kikapcsolt fájltípusokat a nézetekben elrejti, az index sorai megmaradnak; a fül és a RAW formátumok ablaka a PicasaPy elrendezését követi (#1003).
+- Az effektek belső átméretezése nagyításkor is ugyanazt a simítást használja, mint a PicasaPy; négy effekt további esetei képpontra igazoltak (#1114).
+
 ## [0.177.0] - 2027-01-01
 
 - Háttérmunka közben (például beolvasás, bélyegképek készítése, arckeresés) az állapotsor kék sávján fénycsík halad végig, ahogy a PicasaPy-ban; exportálásnál és importálásnál még nem (#967).
