@@ -663,7 +663,7 @@ fn a_270_fokkal_forgatott_kep_egy_az_egy_merete_es_sarokjele_3760() -> Result<()
         if x < 40 && y < 40 {
             Rgb([0, 255, 0])
         } else {
-            Rgb([60, 120, 200])
+            Rgb([220, 30, 200])
         }
     });
     let mut n = nyit(
@@ -691,7 +691,7 @@ fn a_270_fokkal_forgatott_kep_egy_az_egy_merete_es_sarokjele_3760() -> Result<()
         }
         (x0, y0, x1, y1)
     };
-    let (kx0, ky0, kx1, ky1) = doboz([60, 120, 200]);
+    let (kx0, ky0, kx1, ky1) = doboz([220, 30, 200]);
     let (jx0, jy0, jx1, jy1) = doboz([0, 255, 0]);
     assert!(kx0 != u32::MAX && jx0 != u32::MAX, "a kép és a jel látszik");
     // a jel a kép része: a teljes doboz a kettő egyesítése
