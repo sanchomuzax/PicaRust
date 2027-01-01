@@ -1,30 +1,31 @@
 //! Az export fájljainak atomikus írása ideiglenes fájlon át (#738).
+use std::cell::RefCell;
 use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 pub(crate) struct LeallitasJelzo(pub(crate) AtomicBool, pub(crate) AtomicBool);
-static JELZO: Mutex<Vec<Weak<LeallitasJelzo>>> = Mutex::new(Vec::new());
-#[cfg(test)]
-pub(crate) static JELZO_PROBA_ZAR: Mutex<()> = Mutex::new(());
+thread_local! {
+    /// A felület szálán indított exportok jelzői. Az indítás, a leállítás kérése és a bevárás is a
+    /// felület szálán fut, így a próbák egyidejű ablakai nem állítják le egymás exportját.
+    static JELZO: RefCell<Vec<Weak<LeallitasJelzo>>> = const { RefCell::new(Vec::new()) };
+}
 impl LeallitasJelzo {
     pub(crate) fn sajat() -> Arc<Self> {
         Arc::new(Self(false.into(), true.into()))
     }
 }
 fn aktivok() -> Vec<Arc<LeallitasJelzo>> {
-    let mut zar = JELZO.lock().unwrap_or_else(|e| e.into_inner());
-    zar.retain(|gyenge| gyenge.strong_count() > 0);
-    zar.iter().filter_map(Weak::upgrade).collect()
+    JELZO.with_borrow_mut(|lista| {
+        lista.retain(|gyenge| gyenge.strong_count() > 0);
+        lista.iter().filter_map(Weak::upgrade).collect()
+    })
 }
 type Hiba = Result<(), String>;
 pub(super) type Par = (PathBuf, PathBuf);
 pub(crate) fn uj_leallitas_jelzo() -> Arc<LeallitasJelzo> {
     let jelzo = LeallitasJelzo::sajat();
-    JELZO
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .push(Arc::downgrade(&jelzo));
+    JELZO.with_borrow_mut(|lista| lista.push(Arc::downgrade(&jelzo)));
     jelzo
 }
 pub(crate) fn leallitas_kerese() {
