@@ -351,17 +351,19 @@ fn ures_kijelzolistan_a_nagyra_nyitott_allapot_a_varakozas_vegen_is_megmarad() {
     assert_eq!(*erintetlen.hivasok.borrow(), ["nagyra_nyit"]);
 }
 
+/// Az időzítők léptetése a feltétel teljesüléséig; az eltelt idővel tér vissza.
+fn pumpa(feltetel: &dyn Fn() -> bool, hatar: Duration) -> Duration {
+    let kezd = std::time::Instant::now();
+    while !feltetel() && kezd.elapsed() < hatar {
+        std::thread::sleep(Duration::from_millis(20));
+        slint::platform::update_timers_and_animations();
+    }
+    kezd.elapsed()
+}
+
 #[test]
-fn a_kesoi_valasz_es_ures_kijelzolista_a_visszaallit_idozitojen_megy_vegig() -> Result<(), String> {
+fn a_kesoi_valasz_a_visszaallit_idozitojen_megy_vegig() -> Result<(), String> {
     use slint::ComponentHandle;
-    let pumpa = |feltetel: &dyn Fn() -> bool, hatar: Duration| {
-        let kezd = std::time::Instant::now();
-        while !feltetel() && kezd.elapsed() < hatar {
-            std::thread::sleep(Duration::from_millis(20));
-            slint::platform::update_timers_and_animations();
-        }
-        kezd.elapsed()
-    };
     // a mentett válasz a csatornán késve érkezik: a visszaallit időzítője alkalmazza
     let (_ablak, app) = crate::ures_allapot::tesztek::probaablak()?;
     app.window().set_size(slint::PhysicalSize::new(1000, 680));
@@ -385,8 +387,14 @@ fn a_kesoi_valasz_es_ures_kijelzolista_a_visszaallit_idozitojen_megy_vegig() -> 
     );
     assert_eq!(app.window().size(), slint::PhysicalSize::new(1200, 800));
     drop(idozito);
-    // üres kijelző lista: a méret azonnal beáll, a nagyra nyitás a várakozás
-    // végén, kb. 3 másodperc alatt lép érvénybe
+    Ok(())
+}
+
+/// Üres kijelzőlista: a méret azonnal beáll, a nagyra nyitás a várakozás végén, kb. 3 másodperc
+/// alatt lép érvénybe. Külön próba, mert a próbaablak szálanként egyszer nyitható.
+#[test]
+fn az_ures_kijelzolista_a_visszaallit_idozitojen_megy_vegig() -> Result<(), String> {
+    use slint::ComponentHandle;
     let (_ablak2, app2) = crate::ures_allapot::tesztek::probaablak()?;
     app2.window().set_maximized(false);
     app2.window().set_size(slint::PhysicalSize::new(1100, 760));
