@@ -155,6 +155,8 @@ export component KetkepMasikFel inherits Rectangle {
     in property <length> terulet-mag;
     // ugyanaz a feltétel, mint a kijelölt félen: elég nagyítva, vágás és videó nélkül
     in property <bool> pasztazhato;
+    // a PicasaPy mintavétel közben egyik fél kattintására sem vált fókuszt
+    in property <bool> fokusz-valtas-tilos;
     // a húzás a kijelölt fél útján megy a határig (`NagyithatoKep.huz`)
     callback huzas(length, length);
     // videón a Ctrl+görgő nem nagyít
@@ -238,7 +240,8 @@ export component KetkepMasikFel inherits Rectangle {
             }
             // a kép doboza vált, az üres szélével együtt; a két fél közti rés és a jelvénynek
             // fenntartott sáv nem (a futtatott PicasaPy-n mérve, `viselkedes-1037*.txt`)
-            if (self.lenyomas-x >= kepdoboz.x && self.lenyomas-x < kepdoboz.x + kepdoboz.width
+            if (!root.fokusz-valtas-tilos
+                && self.lenyomas-x >= kepdoboz.x && self.lenyomas-x < kepdoboz.x + kepdoboz.width
                 && self.lenyomas-y >= kepdoboz.y
                 && self.lenyomas-y < kepdoboz.y + kepdoboz.height) {
                 KetkepAllapot.kerve(3);

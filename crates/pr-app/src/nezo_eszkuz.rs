@@ -1,8 +1,9 @@
 //! A képváltás körüli eszközlezárás és a késve érkező bélyegkép azonosítása.
 
+use crate::felulet_generalt::KetkepAllapot;
 use crate::munkasok::Foto;
 use crate::szerkeszto::Szerkeszto;
-use crate::{AppWindow, VagasAllapot};
+use crate::{AppWindow, FinomAllapot, VagasAllapot};
 use slint::{ComponentHandle, Image, SharedString};
 use std::cell::RefCell;
 
@@ -24,7 +25,14 @@ pub(crate) fn retouch_ablak_merete(app: &AppWindow, szerkeszto: &mut Szerkeszto,
 }
 
 /// Tényleges képváltás előtt a lapozás eszközlezárását végzi el.
+///
+/// A semleges pipetta is kikapcsol (PicasaPy `onCurrentIndexChanged`). Az A/B nézet jobb
+/// fókuszánál nem: ott a lapozás a másik képet lépteti, a PicasaPy is bekapcsolva hagyja.
 pub(crate) fn eszkoz_lapozas_elott(app: &AppWindow) {
+    let ketkep = app.global::<KetkepAllapot>();
+    if ketkep.get_nezet() != 1 || !ketkep.get_jobb_fokusz() {
+        app.global::<FinomAllapot>().set_pipetta_aktiv(false);
+    }
     eszkoz_kepvaltas_elott(app, false);
 }
 
