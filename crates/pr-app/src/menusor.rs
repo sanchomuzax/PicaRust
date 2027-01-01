@@ -197,6 +197,7 @@ pub const MUKODO_TETELEK: &[&str] = &[
     "menuBatchWarmify",
     "menuBatchFilmGrain",
     "menuBatchBlackWhite",
+    "menuBatchAutoRedeye",
     "menuPictureShowText",
     "menuPictureHideText",
     "menuPictureUndoAllEdits",
