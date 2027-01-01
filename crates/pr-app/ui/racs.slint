@@ -50,6 +50,8 @@ export global RacsNagyitoAllapot {
     in-out property <int> kep-id: -1; in-out property <bool> lathato: false;
     in-out property <int> mutatott-id: -1;
     in property <length> csoport-teteje; in property <length> csoport-alja;
+    // a kapcsoló megjelent buboréksúgójának szövege (a próba ebből olvassa)
+    in-out property <string> latott-sugo;
     in-out property <length> lencse-x; in-out property <length> lencse-y;
     in-out property <float> lencse-atlatszatlansag;
     callback kivagat-kerve(int, float, float);

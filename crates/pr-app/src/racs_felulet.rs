@@ -28,7 +28,7 @@ mod kijeloles_parancs;
 #[path = "racs_lasszo.rs"]
 mod lasszo;
 #[path = "racs_nagyito_felulet.rs"]
-mod nagyito;
+pub(crate) mod nagyito;
 #[path = "racs_felulet_talca.rs"]
 mod talca;
 #[cfg(test)]

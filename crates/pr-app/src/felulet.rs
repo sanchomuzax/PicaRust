@@ -718,6 +718,7 @@ fn visszahivasok(
         szerkeszto_munkas.clone(),
     );
     racs_felulet::bekot_visszahivasok(app, allapot, felulet_ki);
+    crate::racs_elonezet_felulet::bekot(app, allapot, oldalsav_kezelo.borrow().iro.clone());
     crate::keptalca::felulet::bekot(app, allapot, oldalsav_kezelo, felulet_ki);
     racs_felulet::bekot_nezet_menu(app, allapot, oldalsav_kezelo, felulet_ki);
     let iro = oldalsav_kezelo.borrow().iro.clone();
@@ -770,6 +771,9 @@ mod nezetmenu_felulet_tesztek;
 #[cfg(test)]
 #[path = "oldalsav_olvasatlan_felulet_tesztek.rs"]
 mod oldalsav_olvasatlan_felulet_tesztek;
+#[cfg(test)]
+#[path = "racs_elonezet_tesztek.rs"]
+mod racs_elonezet_tesztek;
 #[cfg(test)]
 #[path = "racs_fejlec_tesztek.rs"]
 mod racs_fejlec_tesztek;

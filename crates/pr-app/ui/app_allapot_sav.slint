@@ -146,6 +146,7 @@ export component AppAllapotSav inherits Rectangle {
             x: (nagyito-gomb.width - self.width) / 2;
             y: -self.height - 4px;
             szoveg: nagyito-gomb.sugo-szoveg;
+            init => { RacsNagyitoAllapot.latott-sugo = self.szoveg; }
         }
     }
 
