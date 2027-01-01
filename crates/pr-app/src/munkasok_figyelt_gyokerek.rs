@@ -561,6 +561,7 @@ pub(crate) fn indit_mappafigyelot_figyelt_gyokerekkel(
         emlek.kert_atvetele(jelzo.ujraolvasando_elvesz());
         let valtozott = mappafigyelo_lepes(&gyoker, &gyorstar, &mut elozo, &mut emlek, &ki)?;
         picasa::ures_aktiv_ellenorzese(jelzo, volt_aktiv, &elozo, &ki)?;
+        elerhetetlen.gyokerek_beallit(beallitas_tar::figyelt_gyokerek_beolvas(&gyorstar, &gyoker));
         albumfrissites_kuldese(albumok.as_mut(), &mut elerhetetlen, &elozo, valtozott, &ki)?;
         Some(valtozott)
     })
