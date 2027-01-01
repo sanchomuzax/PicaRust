@@ -265,8 +265,14 @@ impl OldalsavKezelo {
     /// `selectFolder` ága (#1021). Keresés közben nem szól: a PicasaPy
     /// `selectFolderKeepSearch` ága sem ad ilyen jelet.
     pub(super) fn elerhetetlen_tajekoztatas(&self, app: &AppWindow, ut: &str) {
-        if !super::kereses_aktiv(app) && self.modell.elerhetetlen_e(ut) {
+        // csak mappa választáskor szól, ahogy a PicasaPy `selectFolder` ága
+        // (controller.py); albumnézetben nem szól, és látszó hibaüzenetet nem ír
+        // felül: ez szándékos eltérés a PicasaPytól (#1261)
+        if !super::kereses_aktiv(app) && !self.albumok.aktiv_e() && self.modell.elerhetetlen_e(ut) {
             let sav = app.global::<crate::HibasavAllapot>();
+            if !sav.get_szoveg().is_empty() && sav.get_szoveg() != sav.get_ertesites_szoveg() {
+                return;
+            }
             let szoveg = "Ez a mappa jelenleg nem elérhető (például lecsatolt meghajtó vagy hálózati megosztás). A képei az adatbázisban maradnak, a bélyegképek a gyorsítótárból látszanak, de az eredeti fájlok most nem nyithatók meg és nem szerkeszthetők.";
             sav.set_ertesites_szoveg(szoveg.into());
             sav.set_szoveg(szoveg.into());
@@ -420,6 +426,7 @@ pub(crate) fn utvonal_kodol(ut: &str) -> String {
 /// változik, a sor más elemekből áll: ilyenkor teljes csere kell, mert a Slint 1.14 a rajzolás
 /// közben eldobott feltételes elemtől leáll ("RefCell already borrowed", #735).
 pub(super) fn lista_frissit(
+    app: &AppWindow,
     lista: &slint::VecModel<crate::MappaElem>,
     elemek: Vec<crate::MappaElem>,
     uj_nezet: bool,
@@ -431,6 +438,11 @@ pub(super) fn lista_frissit(
         .zip(lista.iter())
         .any(|(uj, regi)| uj.fajta != regi.fajta);
     if uj_nezet || mas_felepites {
+        // a teljes csere új sorelemeket ad, a látszó súgó beragadna: a csere
+        // előtt a Rust oldal elrejti (#1261)
+        let sugo = app.global::<crate::felulet_generalt::MappaSugoAllapot>();
+        sugo.set_szoveg(Default::default());
+        sugo.set_sor(-1);
         lista.set_vec(elemek);
         return;
     }
