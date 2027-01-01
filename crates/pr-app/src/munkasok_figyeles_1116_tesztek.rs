@@ -443,3 +443,63 @@ fn a_figyelt_koron_kivuli_mentes_es_export_nem_jelez_1539() -> Proba {
 
     tar.csendes()
 }
+
+/// 1539: az új mappába mentett kollázs és a figyelt mappába mentett pillanatkép új fájlként
+/// megjelenik a figyelő eredménye között, a rácsra kerülő képek között.
+#[test]
+fn a_kollazs_es_a_pillanatkep_mentese_utan_az_uj_fajl_megjelenik_1539() -> Proba {
+    let mut tar = Keptar::uj(&["kepek"])?;
+    let forras = tar.gyoker.join("forras");
+    let kep = forras.join("a.jpg");
+    jpeg(&kep, 8)?;
+    jpeg(&forras.join("b.jpg"), 8)?;
+    tar.kezd();
+
+    let uj = tar.gyoker.join("ujmappa");
+    std::fs::create_dir_all(&uj).map_err(|h| h.to_string())?;
+    tar.csendes()?;
+    let kollazs = uj.join("kollazs.jpg");
+    crate::mentes_masolat::masolat_mentese(&kep, Some(&kollazs))
+        .map_err(|h| h.uzenet().to_owned())?;
+    let v = tar.valtozas()?;
+    assert_eq!(v.uj_mappak, std::slice::from_ref(&uj));
+    assert_eq!(v.uj_kepek, [kollazs]);
+    tar.csendes()?;
+
+    let pillanatkep = forras.join("snapshot-001.jpg");
+    crate::mentes_masolat::masolat_mentese(&kep, Some(&pillanatkep))
+        .map_err(|h| h.uzenet().to_owned())?;
+    assert_eq!(tar.valtozas()?.uj_kepek, [pillanatkep]);
+    tar.csendes()
+}
+
+/// 1522: másolás után az új mappa a mappalistában is szerepel, a képével együtt, és a
+/// változás a rácsra kerülő új képet is jelenti.
+#[test]
+fn masolas_utan_az_uj_mappa_a_mappalistaban_es_a_racsban_is_megjelenik_1522() -> Proba {
+    let mut tar = Keptar::uj(&["kepek"])?;
+    let forras = tar.gyoker.join("forras").join("IMG_0001.jpg");
+    jpeg(&forras, 8)?;
+    tar.kezd();
+    let uj = tar.gyoker.join("ujmappa");
+    std::fs::create_dir_all(&uj).map_err(|h| h.to_string())?;
+    tar.csendes()?;
+    assert!(
+        tar.elozo.iter().all(|mappa| mappa.ut != uj),
+        "az üres új mappa még nem szerepel a mappalistában"
+    );
+
+    assert_eq!(masol(&forras, &uj)?, (1, 0));
+
+    let v = tar.valtozas()?;
+    assert_eq!(v.uj_mappak, std::slice::from_ref(&uj));
+    assert_eq!(v.uj_kepek, [uj.join("IMG_0001.jpg")]);
+    let sor = tar
+        .elozo
+        .iter()
+        .find(|mappa| mappa.ut == uj)
+        .ok_or("az új mappa nem került a mappalistába")?;
+    assert_eq!(sor.fotok.len(), 1);
+    assert_eq!(sor.fotok[0].ut, uj.join("IMG_0001.jpg"));
+    tar.csendes()
+}
