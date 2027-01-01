@@ -168,20 +168,35 @@ pub fn lanc_vegrehajtasa(
     }
     None
 }
-pub fn windows_szoveg() -> String {
-    "$ErrorActionPreference = 'Stop'; \
-     Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; \
+/// A PowerShell szöveg első része: a típus betöltése. A valódi folyamattal
+/// futó próba csak ezt futtatja, a háttérkép átírása nélkül.
+fn windows_tipus() -> &'static str {
+    "Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; \
      public class Hatter { [DllImport(\"user32.dll\", CharSet=CharSet.Unicode)] \
      public static extern bool SystemParametersInfoW(uint muvelet, uint parameter, \
-     string ertek, uint jelzo); }'; \
-     $ut = $env:PICARUST_HATTERKEP_UT; \
-     $siker = [Hatter]::SystemParametersInfoW(0x0014, 0, $ut, 0); \
-     $kulcs = 'HKCU:\\Control Panel\\Desktop'; \
-     Set-ItemProperty -Path $kulcs -Name Wallpaper -Value $ut; \
-     Set-ItemProperty -Path $kulcs -Name WallpaperStyle -Value '0'; \
-     Set-ItemProperty -Path $kulcs -Name TileWallpaper -Value '0'; \
-     if (-not $siker) { exit 1 }"
-        .to_owned()
+     string ertek, uint jelzo); }';"
+}
+pub fn windows_szoveg() -> String {
+    format!(
+        "$ErrorActionPreference = 'Stop'; {} \
+         $ut = $env:PICARUST_HATTERKEP_UT; \
+         $siker = [Hatter]::SystemParametersInfoW(0x0014, 0, $ut, 0); \
+         $kulcs = 'HKCU:\\Control Panel\\Desktop'; \
+         Set-ItemProperty -Path $kulcs -Name Wallpaper -Value $ut; \
+         Set-ItemProperty -Path $kulcs -Name WallpaperStyle -Value '0'; \
+         Set-ItemProperty -Path $kulcs -Name TileWallpaper -Value '0'; \
+         if (-not $siker) {{ exit 1 }}",
+        windows_tipus()
+    )
+}
+/// A PowerShell hívás parancsa adott szöveggel.
+fn windows_parancs(szoveg: String) -> [String; 4] {
+    [
+        "powershell.exe".to_owned(),
+        "-NoProfile".to_owned(),
+        "-Command".to_owned(),
+        szoveg,
+    ]
 }
 fn futtathato(ut: &Path) -> bool {
     #[cfg(unix)]
@@ -307,12 +322,7 @@ fn beallitas_hivoval(
     hivo: &dyn Hivo,
 ) -> Option<&'static str> {
     if windows {
-        let parancs = [
-            "powershell.exe".to_owned(),
-            "-NoProfile".to_owned(),
-            "-Command".to_owned(),
-            windows_szoveg(),
-        ];
+        let parancs = windows_parancs(windows_szoveg());
         let kornyezet = Some(("PICARUST_HATTERKEP_UT", bmp));
         return hivo
             .futtat(&parancs, HIVAS_KORLAT, kornyezet)
