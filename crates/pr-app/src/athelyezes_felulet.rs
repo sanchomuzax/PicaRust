@@ -27,7 +27,8 @@ pub(crate) mod exportalas_beallitas;
 mod exportalt_mappak;
 #[path = "hatterkep_felulet.rs"]
 pub(super) mod hatterkep_felulet;
-use export_felulet::{ExportInditas, ExportUzenet};
+pub(crate) use export_felulet::ExportInditas;
+use export_felulet::ExportUzenet;
 #[path = "athelyezes_felulet_cel.rs"]
 mod cel_sor;
 #[path = "athelyezes_felulet_ejtes.rs"]
