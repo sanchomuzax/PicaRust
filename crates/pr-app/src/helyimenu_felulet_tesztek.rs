@@ -541,9 +541,9 @@ fn a_szurke_tetelre_kattintas_semmit_nem_valtoztat() -> Result<(), String> {
     let helyi = Helyi::uj()?;
     let kep = helyi.menut_nyit(kep_kozepe(0))?;
     // a gyökérben a Megjelenítés, a két forgatás (#987), a két almenü, a Tulajdonságok (#905) és a
-    // Teljes elérési út másolása (#988) él, az albumoknál a Csillagozott képek (#987) mellett 2 sor szürke
+    // Teljes elérési út másolása (#988) és a Mappa felosztása itt (#1000) él, az albumoknál a Csillagozott képek (#987) mellett 2 sor szürke
     // a Társítás... él (#332), ezért az almenüjében nincs szürke sor
-    assert_eq!(tiltottakra_kattint(&helyi, &kep)?, 18 + 2);
+    assert_eq!(tiltottakra_kattint(&helyi, &kep)?, 17 + 2);
     helyi.proba.billentyuzik("Esc")?;
     let mappa = helyi.menut_nyit(helyi.mappasor_kozepe(0))?;
     // a mappa parancsai közül az Összes kijelölése, a Megfordítás és a Keresés a lemezen aktív,
@@ -687,6 +687,7 @@ fn album_nezetben_a_kep_menuje_az_album_teteleit_mutatja_a_modell_szerint() -> R
     let (elo, _) = elo_es_pipalt(&helyi);
     let mut vart = tarsitassal_elo();
     vart.remove("contextMenuDelete");
+    vart.remove("contextMenuSplitFolder"); // albumban nincs megnyitott mappa
     vart.insert("contextMenuRemoveFromAlbum".to_string());
     vart.insert("contextMenuLocateInPicasa".to_string());
     assert_eq!(elo, vart);
