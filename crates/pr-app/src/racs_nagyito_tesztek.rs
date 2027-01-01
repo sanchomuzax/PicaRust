@@ -3,7 +3,11 @@ use crate::felulet_generalt::{KeresoAllapot, RacsNagyitoAllapot};
 use crate::HelyiMenuAllapot;
 use slint::platform::{PointerEventButton, WindowEvent};
 use slint::{ComponentHandle, LogicalPosition};
+use std::time::{Duration, Instant};
 const KAPCSOLO: (f32, f32) = (578.5, 606.0);
+/// A lencse megjelenésének és eltűnésének ideje, ahogy a PicasaPy.
+const MEGJELENES: Duration = Duration::from_millis(120);
+const ELTUNES: Duration = Duration::from_millis(360);
 fn aktiv(proba: &Proba) -> bool {
     proba.app.global::<RacsNagyitoAllapot>().get_aktiv()
 }
@@ -31,7 +35,7 @@ fn rajzolt(proba: &Proba) -> (Vec<slint::Rgb8Pixel>, usize) {
 fn utemez(proba: &mut Proba) {
     slint::platform::update_timers_and_animations();
     proba.kezelo.utem(&proba.app);
-    std::thread::sleep(std::time::Duration::from_millis(10));
+    std::thread::sleep(Duration::from_millis(10));
 }
 fn mozgat(proba: &Proba, hely: (f32, f32)) {
     proba
@@ -65,6 +69,40 @@ fn huzas(proba: &mut Proba, honnan: (f32, f32), hova: (f32, f32), vege: bool) {
     if vege {
         elenged(proba, hova);
     }
+}
+/// Az áttűnés két időkorlátja, terhelt gépen is igaz alakban: `meg_folyt` idő múlva a lencse
+/// még biztosan áttetsző volt, `kesz` idő múlva pedig már a célértéken állt.
+struct Attunes {
+    meg_folyt: Duration,
+    kesz: Duration,
+}
+/// Végigviszi az áttűnést a célértékig. Valódi időt mér, mert az ütemek hossza a gép
+/// terhelésétől függ. A `kezdet` az áttűnést indító esemény előtti pillanat.
+fn attunes(proba: &mut Proba, kezdet: Instant, cel: f32) -> Result<Attunes, String> {
+    utemez(proba);
+    let elindult = Instant::now();
+    let mut elozo = Duration::ZERO;
+    let mut meg_folyt = None;
+    while kezdet.elapsed() < Duration::from_secs(20) {
+        let utem_elott = elindult.elapsed();
+        utemez(proba);
+        let ertek = proba
+            .app
+            .global::<RacsNagyitoAllapot>()
+            .get_lencse_atlatszatlansag();
+        if ertek > 0.0 && ertek < 1.0 {
+            // az érték egy ütemet késhet, ezért az előző ütem kezdete a biztos korlát
+            meg_folyt = Some(elozo);
+        }
+        if (ertek - cel).abs() < f32::EPSILON {
+            return Ok(Attunes {
+                meg_folyt: meg_folyt.ok_or("a lencse átlátszatlansága ugrott, nem áttűnt")?,
+                kesz: kezdet.elapsed(),
+            });
+        }
+        elozo = utem_elott;
+    }
+    Err(format!("a lencse áttűnése nem ért véget, cél: {cel}"))
 }
 /// A próba ideiglenes fájljai hibánál is eltűnnek.
 struct Takaritas(Vec<std::path::PathBuf>);
@@ -138,6 +176,8 @@ fn a_nagyito_kapcsoloja_es_huzasa_mukodik() -> Result<(), String> {
     }
     let elso = proba.cella_kozepe(0)?;
     let masodik = proba.cella_kozepe(1)?;
+    let kezdet = Instant::now();
+    slint::platform::update_timers_and_animations();
     huzas(&mut proba, elso, masodik, false);
     if !lathato(&proba) || mutatott_id(&proba) != 1 {
         return Err(format!(
@@ -149,24 +189,12 @@ fn a_nagyito_kapcsoloja_es_huzasa_mukodik() -> Result<(), String> {
     if !proba.kijelolt().is_empty() {
         return Err("a nagyító húzása kijelölést változtatott".to_string());
     }
-    let mut koztes = false;
-    let mut megjelenes = 0;
-    for _ in 0..100 {
-        utemez(&mut proba);
-        megjelenes += 1;
-        let ertek = proba
-            .app
-            .global::<RacsNagyitoAllapot>()
-            .get_lencse_atlatszatlansag();
-        if ertek > 0.0 && ertek < 1.0 {
-            koztes = true;
-        }
-        if ertek >= 1.0 {
-            break;
-        }
-    }
-    if !koztes {
-        return Err("a lencse megjelenése nem áttűnés volt".to_string());
+    let megjelenes = attunes(&mut proba, kezdet, 1.0)?;
+    if megjelenes.kesz < MEGJELENES || megjelenes.meg_folyt > MEGJELENES {
+        return Err(format!(
+            "a lencse nem 120 ms alatt jelent meg: {:?} után még áttetsző, {:?} után kész",
+            megjelenes.meg_folyt, megjelenes.kesz
+        ));
     }
     let nagyito = proba.app.global::<RacsNagyitoAllapot>();
     let kozep = (
@@ -220,36 +248,18 @@ fn a_nagyito_kapcsoloja_es_huzasa_mukodik() -> Result<(), String> {
     if kep_id(&proba) != 1 {
         return Err("elengedés előtt nem érkezett meg a kivágat".to_string());
     }
+    let kezdet = Instant::now();
+    slint::platform::update_timers_and_animations();
     elenged(&mut proba, masodik);
     if lathato(&proba) || mutatott_id(&proba) != 1 || kep_id(&proba) != -1 {
         return Err("elengedéskor a kivágat nem tűnt el azonnal".to_string());
     }
-    let mut koztes = false;
-    let mut eltunes = 0;
-    for _ in 0..200 {
-        utemez(&mut proba);
-        eltunes += 1;
-        let ertek = proba
-            .app
-            .global::<RacsNagyitoAllapot>()
-            .get_lencse_atlatszatlansag();
-        if ertek > 0.0 && ertek < 1.0 {
-            koztes = true;
-        }
-        if ertek <= 0.0 {
-            break;
-        }
-    }
-    if !koztes
-        || eltunes * 2 < megjelenes * 5
-        || eltunes * 2 > megjelenes * 7
-        || proba
-            .app
-            .global::<RacsNagyitoAllapot>()
-            .get_lencse_atlatszatlansag()
-            > 0.0
-    {
-        return Err(format!("a lencse eltűnése nem közel háromszor hosszabb a megjelenésnél: {megjelenes} és {eltunes} ütem"));
+    let eltunes = attunes(&mut proba, kezdet, 0.0)?;
+    if eltunes.kesz < ELTUNES || eltunes.meg_folyt > ELTUNES {
+        return Err(format!(
+            "a lencse nem 360 ms alatt tűnt el: {:?} után még áttetsző, {:?} után kész",
+            eltunes.meg_folyt, eltunes.kesz
+        ));
     }
     proba.kezelo.utem(&proba.app);
     if !proba.kijelolt().is_empty() {
