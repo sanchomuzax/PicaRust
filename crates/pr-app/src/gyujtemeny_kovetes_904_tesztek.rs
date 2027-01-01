@@ -23,7 +23,7 @@ fn gyujtemeny_904_az_atnevezett_mappa_a_gyujtemenyeben_marad() -> Eredmeny904 {
         p.gyujtemenyek() == ["#Utazás (1)", "  2025-tel"]
     })?;
 
-    std::fs::rename(gyoker.0.join("2025-tel"), gyoker.0.join("2025-tavasz"))
+    crate::lomtar::atnevez_kivarva(&gyoker.0.join("2025-tel"), &gyoker.0.join("2025-tavasz"))
         .map_err(|h| h.to_string())?;
     proba.var("az új név a gyűjtemény alatt", |p| {
         p.gyujtemenyek() == ["#Utazás (1)", "  2025-tavasz"]
@@ -33,7 +33,7 @@ fn gyujtemeny_904_az_atnevezett_mappa_a_gyujtemenyeben_marad() -> Eredmeny904 {
     // a bezárt gyűjtemény képe az átnevezés után sem jelenik meg
     proba.jelzore_kattint("Utazás")?;
     proba.var("a bezárt gyűjtemény", |p| p.lathato() == 1)?;
-    std::fs::rename(gyoker.0.join("2025-tavasz"), gyoker.0.join("2025-osz"))
+    crate::lomtar::atnevez_kivarva(&gyoker.0.join("2025-tavasz"), &gyoker.0.join("2025-osz"))
         .map_err(|h| h.to_string())?;
     proba.var("az átnevezett mappa képe rejtve", |p| {
         p.lista() == ["2025-osz", "2026-nyar"] && p.lathato() == 1

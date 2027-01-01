@@ -6,6 +6,15 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.177.0] - 2027-01-01
+
+- Háttérmunka közben (például beolvasás, bélyegképek készítése, arckeresés) az állapotsor kék sávján fénycsík halad végig, ahogy a PicasaPy-ban; exportálásnál és importálásnál még nem (#967).
+- Húzás közben az Escape megszakítja a húzást: a célhely kiemelése eltűnik, és a kép nem kerül sehová (#967).
+- Több kép és linkelt kép gyorsnézőben lapozható, a nem UTF-8 fájlnévvel indítás is működik (#932).
+- Linuxon a fájlkezelő a képekhez felkínálja a PicaRustot, és a kiválasztott képek gyorsnézőben nyílnak meg (#932).
+- A gyorsnéző teljes képernyős indulása a `beallitasok.ini` `ViewerFullscreenStartup=0` sorával kikapcsolható (#932).
+- A linuxos ellenőrzés a próbák után is kiírja a szabad memóriát és lemezt, a lefedettségmérés pedig jelzi, ha részleges (#1304).
+
 ## [0.176.0] - 2027-01-01
 
 - Ha a rács elég széles (1024 képpontnál szélesebb), a Ctrl és az Alt együttes lenyomva tartása felugró előnézetben mutatja a kijelölt képet; elengedéskor eltűnik (#1015).

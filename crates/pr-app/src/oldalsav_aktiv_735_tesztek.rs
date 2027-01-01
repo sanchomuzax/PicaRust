@@ -424,7 +424,7 @@ fn a_kiurult_atnevezett_es_torolt_mappa_a_valodi_lancon_735() -> Result<(), Stri
     p.ujratoltes(vec![ma.clone(), kepes_mappa(&b, 1)])?;
     assert_eq!(p.aktiv(), b_ut, "az újra megtelő mappa kijelölt marad");
 
-    std::fs::rename(&b, &c).map_err(|h| h.to_string())?;
+    crate::lomtar::atnevez_kivarva(&b, &c).map_err(|h| h.to_string())?;
     p.ujratoltes(vec![ma.clone(), kepes_mappa(&c, 1)])?;
     let c_ut = Some(c.to_string_lossy().into_owned());
     assert_eq!(p.aktiv(), c_ut, "átnevezés után az új út az aktív");

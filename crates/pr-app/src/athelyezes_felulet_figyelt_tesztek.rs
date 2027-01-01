@@ -73,7 +73,7 @@ fn a_gyoker_kovetes_utan_a_felulet_az_uj_neveket_mutatja_hibasav_nelkul() -> Res
         &figyelt,
         &[],
     ));
-    std::fs::rename(&helyi, &helyi_uj).map_err(hiba)?;
+    crate::lomtar::atnevez_kivarva(&helyi, &helyi_uj).map_err(hiba)?;
 
     let (_ablak, app) = probaablak()?;
     let mut kezelo = Kezelo::teszt_uj_indulo_nelkul(&app, helyi.clone(), gyorstar.0.clone());
@@ -86,7 +86,7 @@ fn a_gyoker_kovetes_utan_a_felulet_az_uj_neveket_mutatja_hibasav_nelkul() -> Res
     let sav = app.global::<HibasavAllapot>();
     assert!(sav.get_szoveg().is_empty(), "hibasáv: {}", sav.get_szoveg());
 
-    std::fs::rename(&kulso, &kulso_uj).map_err(hiba)?;
+    crate::lomtar::atnevez_kivarva(&kulso, &kulso_uj).map_err(hiba)?;
     var_a_listara(&mut kezelo, &app, &kulso, &kulso_uj)?;
     assert!(sav.get_szoveg().is_empty(), "hibasáv: {}", sav.get_szoveg());
     assert!(
