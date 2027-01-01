@@ -196,7 +196,7 @@ fn ha_minden_foto_kimarad_nem_keletkezik_pdf() -> Result<(), String> {
     );
     let uzenet = match eredmeny {
         Err(uzenet) => uzenet,
-        Ok(()) => return Err("nyomtathato kép nélkül hibaüzenet kell".to_owned()),
+        Ok(()) => return Err("nyomtatható kép nélkül hibaüzenet kell".to_owned()),
     };
     assert!(uzenet.contains("Nincs nyomtatható kép"), "hiba: {uzenet}");
     assert!(!cel.exists(), "üres kimeneti fájl nem maradhat");
