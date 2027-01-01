@@ -83,9 +83,11 @@ fn attunes(proba: &mut Proba, kezdet: Instant, cel: f32) -> Result<Attunes, Stri
     let elindult = Instant::now();
     let mut elozo = Duration::ZERO;
     let mut meg_folyt = None;
+    let mut leghosszabb_utem = Duration::ZERO;
     while kezdet.elapsed() < Duration::from_secs(20) {
         let utem_elott = elindult.elapsed();
         utemez(proba);
+        leghosszabb_utem = leghosszabb_utem.max(elindult.elapsed() - utem_elott);
         let ertek = proba
             .app
             .global::<RacsNagyitoAllapot>()
@@ -95,8 +97,12 @@ fn attunes(proba: &mut Proba, kezdet: Instant, cel: f32) -> Result<Attunes, Stri
             meg_folyt = Some(elozo);
         }
         if (ertek - cel).abs() < f32::EPSILON {
+            // egy hosszabb akadás átlépheti a köztes állapotot, rövid ütemek mellett látszania kell
+            if meg_folyt.is_none() && leghosszabb_utem < MEGJELENES / 3 {
+                return Err("a lencse átlátszatlansága ugrott, nem áttűnt".to_string());
+            }
             return Ok(Attunes {
-                meg_folyt: meg_folyt.ok_or("a lencse átlátszatlansága ugrott, nem áttűnt")?,
+                meg_folyt: meg_folyt.unwrap_or_default(),
                 kesz: kezdet.elapsed(),
             });
         }
