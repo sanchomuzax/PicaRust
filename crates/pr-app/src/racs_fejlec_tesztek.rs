@@ -178,6 +178,15 @@ fn varj_feltetelre(
 fn elso_leiras(proba: &Proba) -> Option<String> {
     Some(proba.kezelo.modell.row_data(0)?.leiras.to_string())
 }
+/// A mentés előtt indult beolvasás lassú gépen később is hozhatja még a régi leírást, ezért
+/// megvárja, hogy a várt szöveg egy teljes másodpercig megmaradjon.
+fn varj_tartos_leirasra(proba: &mut Proba, vart: &str) -> Result<(), String> {
+    let mut ota = None;
+    varj_feltetelre(proba, &format!("leírás: {vart:?}"), |p| {
+        ota = (elso_leiras(p).as_deref() == Some(vart)).then(|| ota.unwrap_or_else(Instant::now));
+        ota.is_some_and(|t: Instant| t.elapsed() >= Duration::from_secs(1))
+    })
+}
 fn valos_konyvtar_proba(gyoker: &Path, magassag: u32) -> Result<Proba, String> {
     let mut proba = Proba::uj(magassag)?;
     let (eredmeny_ki, be) = mpsc::channel();
@@ -305,12 +314,7 @@ fn leiras_kattintassal_gepelessel_es_enterrel_elmentodik_esc_elveti() -> Result<
         gepel(&mut proba, &format!("  {szoveg}  "));
         billentyu(&mut proba, Key::Return);
 
-        varj_feltetelre(&mut proba, "leírás mentése", |p| {
-            p.kezelo
-                .modell
-                .row_data(0)
-                .is_some_and(|s| s.leiras.as_str() == szoveg)
-        })?;
+        varj_tartos_leirasra(&mut proba, &szoveg)?;
         let nyers = fs::read_to_string(&ini_ut).map_err(|h| h.to_string())?;
         assert!(nyers.contains("[a.png]"));
         assert!(nyers.contains("star=yes"));
@@ -321,12 +325,7 @@ fn leiras_kattintassal_gepelessel_es_enterrel_elmentodik_esc_elveti() -> Result<
         ctrl_a(&mut proba);
         billentyu(&mut proba, Key::Backspace);
         billentyu(&mut proba, Key::Return);
-        varj_feltetelre(&mut proba, "leírás visszaürítése", |p| {
-            p.kezelo
-                .modell
-                .row_data(0)
-                .is_some_and(|s| s.leiras.is_empty())
-        })?;
+        varj_tartos_leirasra(&mut proba, "")?;
     }
     Ok(())
 }
@@ -348,14 +347,7 @@ fn uresre_torolt_leiras_eltavolitja_a_kulcsot_es_hiba_visszaallit() -> Result<()
     billentyu(&mut proba, Key::Backspace);
     billentyu(&mut proba, Key::Return);
 
-    // a mentés előtt indult beolvasás lassú gépen később is hozhatja még a régi leírást, ezért
-    // megvárjuk, hogy egy teljes másodpercig üres maradjon
-    let mut ures_ota = None;
-    varj_feltetelre(&mut proba, "üres leírás törlése", |p| {
-        let ures = elso_leiras(p).is_some_and(|leiras| leiras.is_empty());
-        ures_ota = ures.then(|| ures_ota.unwrap_or_else(Instant::now));
-        ures_ota.is_some_and(|ota: Instant| ota.elapsed() >= Duration::from_secs(1))
-    })?;
+    varj_tartos_leirasra(&mut proba, "")?;
     let tartalom = fs::read_to_string(&ini_ut).map_err(|h| h.to_string())?;
     assert!(!tartalom.contains("description="));
 
