@@ -201,6 +201,21 @@ fn a_windowsos_osszegzo_minden_reszt_megvar_es_a_ket_szuro_kiegeszito() -> Resul
         .collect();
     assert_eq!(masodik, format!("felulet::{kihagyas}"));
     assert_eq!(egyeb, "--skip felulet::");
+    // a linuxos próbák és a lefedettség ugyanezt a három részt futtatják, külön folyamatban (#1304)
+    let valtozo = |nev: &str| {
+        ci.lines()
+            .find_map(|sor| sor.trim().strip_prefix(nev)?.strip_prefix(": "))
+            .map(|ertek| ertek.trim_matches('"'))
+    };
+    for (nev, szuro) in [
+        ("PROBA_NEZO_ES_RACS", elso),
+        ("PROBA_TOBBI_FELULET", masodik),
+        ("PROBA_TOBBI", egyeb),
+    ] {
+        assert_eq!(valtozo(nev), Some(szuro), "{nev}");
+    }
+    let ciklus = r#"for resz in "$PROBA_NEZO_ES_RACS" "$PROBA_TOBBI_FELULET" "$PROBA_TOBBI"; do"#;
+    assert_eq!(ci.matches(ciklus).count(), 2, "a próbák és a lefedettség");
     Ok(())
 }
 

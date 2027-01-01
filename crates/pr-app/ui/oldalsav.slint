@@ -8,6 +8,10 @@ import { AthelyezesAllapot } from "athelyezes.slint";
 import { ProjektekSzakasz, EgyebekSzakasz, ProjektAllapot, ExportaltMappa } from "projektek.slint";
 import { GorgoAllando } from "racs.slint";
 import { KeptalcaAllapot } from "talca.slint";
+import { MappaSugoAllapot } from "mappa_sugo.slint";
+// a lecsatolt mappa sorának döntött betűje (#1021), forrása a fonts/FORRAS.md-ben
+import "fonts/PicaRustDolt-Regular.ttf";
+import "fonts/PicaRustDolt-Bold.ttf";
 
 export { AlbumElem, ProjektAllapot, ExportaltMappa }
 
@@ -17,6 +21,8 @@ export struct MappaElem {
     fajta: string,
     kategoria: string,
     olvasatlan: bool,
+    // most nem elérhető mappa jelölése a modellben (#1021)
+    elerhetetlen: bool,
     ut: string,
     melyseg: int,
     van_gyerek: bool,
@@ -144,6 +150,14 @@ export component Oldalsav inherits Rectangle {
     in property <string> aktiv-album: "";
     in property <bool> albumok-csukva: false;
     in property <[MappaElem]> mappak;
+    // a súgót adó sor megszűnik, a buborék eltűnik, nem ragad be (#1261)
+    property <int> sor-db: root.mappak.length;
+    changed sor-db => {
+        if (MappaSugoAllapot.sor >= self.sor-db) {
+            MappaSugoAllapot.szoveg = "";
+            MappaSugoAllapot.sor = -1;
+        }
+    }
     in property <int> aktiv-mappa: -1;
     in property <string> mappafejlec;
     in property <int> mappa-db;
@@ -281,6 +295,11 @@ export component Oldalsav inherits Rectangle {
         width: parent.width;
         // az Egyebek a sorok után áll, ha kevés a sor, különben az oldalsáv alján
         height: min(root.mappak.length * 22px, root.lista-hely);
+        // görgetés közben a sor súgója eltűnik, nem ragad a régi helyén (#1091)
+        changed viewport-y => {
+            MappaSugoAllapot.szoveg = "";
+            MappaSugoAllapot.sor = -1;
+        }
 
         for mappa[i] in root.mappak: mappa-sor := Rectangle {
             width: parent.width;
@@ -289,6 +308,33 @@ export component Oldalsav inherits Rectangle {
             // a rácsból húzott képek célsora (PicasaPy `Theme.listDragTarget`, #548)
             property <bool> ejtes-cel: AthelyezesAllapot.huzas && i == AthelyezesAllapot.cel-sor;
             property <bool> vilagos-betu: kivalasztott || ejtes-cel;
+            // a lecsatolt mappa sora dőlt és halvány (#1021); minden mappasor súgója az
+            // elérési út, lecsatolva a nem elérhető állapot mondatával (#1261)
+            property <string> betu: mappa.elerhetetlen ? "PicaRust Dolt" : "Open Sans";
+            property <float> felirat-atlatszosag: mappa.elerhetetlen ? 0.55 : 1;
+            // súgó csak a lapos lista mappasorain van, a fanézetben és a saját
+            // gyűjtemény sorain nincs (PicasaPy `FolderPaneTreeRow.qml`, #1261)
+            property <bool> sugo-kell: sor-area.has-hover && mappa.fajta == "folder"
+                && !root.fa-nezet && !mappa.gyujtemenyben;
+            property <string> sugo: mappa.elerhetetlen
+                ? mappa.ut + "\nJelenleg nem elérhető - a mappa az adatbázisban marad, a bélyegképek a gyorsítótárból látszanak."
+                : mappa.ut;
+            // a súgó nem ragad be (#1261): ha a sor adata cserélődik a mutató alatt,
+            // a buborék az új sor szövegét mutatja, ha a sor már nem adhat súgót,
+            // a saját buborék eltűnik
+            function sugo-frissit() {
+                if (self.sugo-kell) {
+                    MappaSugoAllapot.kozep = self.absolute-position.x + self.width / 2;
+                    MappaSugoAllapot.tete = self.absolute-position.y;
+                    MappaSugoAllapot.sor = i;
+                    MappaSugoAllapot.szoveg = self.sugo;
+                } else if (MappaSugoAllapot.sor == i) {
+                    MappaSugoAllapot.szoveg = "";
+                    MappaSugoAllapot.sor = -1;
+                }
+            }
+            changed sugo-kell => { self.sugo-frissit(); }
+            changed sugo => { self.sugo-frissit(); }
             function menu-kerese(hol-x: length, hol-y: length) {
                 HelyiMenuAllapot.mappa-ut = mappa.ut;
                 HelyiMenuAllapot.mappa-kategoria = mappa.kategoria;
@@ -307,12 +353,15 @@ export component Oldalsav inherits Rectangle {
                 x: 16px;
                 y: 6px;
                 meret: 13px;
+                opacity: mappa.elerhetetlen ? 0.45 : 1;
             }
             if mappa.gyujtemenyben: Text {
                 x: 34px;
                 y: 3px;
                 width: max(0px, parent.width - 38px);
                 text: mappa.nev;
+                font-family: betu;
+                opacity: felirat-atlatszosag;
                 color: vilagos-betu ? #ffffff : #1c1b19;
                 overflow: elide;
             }
@@ -473,6 +522,7 @@ export component Oldalsav inherits Rectangle {
                     width: mappa.van_borito ? 20px : 13px;
                     height: 18px;
                     background: transparent;
+                    opacity: mappa.elerhetetlen ? 0.45 : 1;
                     if mappa.van_borito: Image {
                         width: 20px;
                         height: 18px;
@@ -491,6 +541,8 @@ export component Oldalsav inherits Rectangle {
                     horizontal-stretch: 0;
                     vertical-alignment: center;
                     text: mappa.nev;
+                    font-family: betu;
+                    opacity: felirat-atlatszosag;
                     font-weight: mappa.fajta == "root" ? 700 : 400;
                     color: vilagos-betu ? #ffffff : #1c1b19;
                     overflow: elide;
@@ -500,6 +552,8 @@ export component Oldalsav inherits Rectangle {
                     horizontal-stretch: 0;
                     vertical-alignment: center;
                     text: "(" + mappa.db + ")";
+                    font-family: betu;
+                    opacity: felirat-atlatszosag;
                     font-weight: 400;
                     color: vilagos-betu ? #ffffff : #5a5750;
                 }
@@ -511,6 +565,8 @@ export component Oldalsav inherits Rectangle {
                     horizontal-stretch: 0;
                     vertical-alignment: center;
                     text: mappa.nev + " (" + mappa.db + ")";
+                    font-family: betu;
+                    opacity: felirat-atlatszosag;
                     font-weight: mappa.olvasatlan ? 700 : 400;
                     color: vilagos-betu ? #ffffff : #1c1b19;
                     overflow: elide;

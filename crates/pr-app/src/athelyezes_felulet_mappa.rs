@@ -51,7 +51,7 @@ pub(super) enum Uzenet {
 }
 
 /// A sikeres áthelyezés a felület teendőivel.
-pub(super) struct Kesz {
+pub(crate) struct Kesz {
     regi: PathBuf,
     uj: PathBuf,
     /// Az új hely a képtáron kívül esik: a mappa eltűnik a listából.
@@ -148,7 +148,7 @@ fn szal(keres: Keres, ki: &Sender<Uzenet>) -> Uzenet {
 }
 
 /// Az index átírására várakozó áthelyezés.
-pub(super) struct Atvetel {
+pub(crate) struct Atvetel {
     nyugta: mpsc::Receiver<()>,
     regi: PathBuf,
     uj: PathBuf,
@@ -158,7 +158,7 @@ pub(super) struct Atvetel {
 /// Az áthelyezett vagy átnevezett (#968) mappa kísérőadatai: szerkesztések, bélyegképek, a figyelt
 /// és kizárt mappák listái, és a mappafigyelő átírási sora. A `Kesz` a felületé, az `Atvetel`
 /// pedig az [`atvetelre_var`]-é.
-pub(super) fn kiserok_atirasa(
+pub(crate) fn kiserok_atirasa(
     gyorstar: Option<&Path>,
     gyoker: &Path,
     athelyezesek: &mut Vec<(PathBuf, PathBuf)>,
@@ -202,7 +202,7 @@ pub(super) fn kiserok_atirasa(
 /// Megvárja, hogy a felület átvegye az áthelyezést. A nyugta nélkül eldobott üzenet azt jelenti,
 /// hogy a program közben kilépett vagy nincs kereső: ilyenkor itt íródik át az index, különben a
 /// mappa a csak ott élő adatait elvesztené.
-pub(super) fn atvetelre_var(atvetel: Atvetel, elkuldve: bool, gyorstar: Option<&Path>) {
+pub(crate) fn atvetelre_var(atvetel: Atvetel, elkuldve: bool, gyorstar: Option<&Path>) {
     let atvette = elkuldve
         && !matches!(
             atvetel.nyugta.recv_timeout(NYUGTA_VARAKOZAS),
@@ -403,10 +403,13 @@ impl AthelyezesKezelo {
         use crate::mappa_muveletek::MappaEsemeny as M;
         use FeluletiEsemeny as E;
         for esemeny in &mut self.varakozo {
-            // a sorban álló mappatörlés és eltávolítás a régi útra szól, nem követi a mappát; a
-            // megerősítés az áthelyezett mappa nélküli tartalomra szólt, azt a törlés nem viheti el
+            // a sorban álló mappatörlés és eltávolítás a régi útra szól, nem követi a mappát; ha
+            // az áthelyezés új tartalmat vitt a célmappába, a megerősítés arra nem szólt, ezért
+            // a kérés elmarad, és a bevitt mappa nem kerül a lomtárba
             if let E::Mappa(M::Torles(ut, _) | M::Eltavolitas(ut)) = esemeny {
-                if atirt_ut(ut, regi, uj).is_some() || uj.starts_with(&*ut) {
+                if atirt_ut(ut, regi, uj).is_some()
+                    || (uj.starts_with(&*ut) && !regi.starts_with(&*ut))
+                {
                     *esemeny = E::SorbanAlltMappaElmaradt;
                 }
                 continue;
@@ -419,9 +422,13 @@ impl AthelyezesKezelo {
                 E::AthelyezesKerelemUtak(utak, cel) => {
                     utak.iter_mut().chain(std::iter::once(cel)).collect()
                 }
-                E::UjMappabaUtak(_, utak, _, cel)
-                | E::TalcaUjAlbumUtak(utak, cel)
-                | E::KepmenuUjAlbumUtak(utak, _, cel) => utak.iter_mut().chain(cel).collect(),
+                E::UjMappabaUtak(_, utak, _, cel, tartomany) => {
+                    let mappa = tartomany.iter_mut().map(|(mappa, _, _)| mappa);
+                    utak.iter_mut().chain(cel).chain(mappa).collect()
+                }
+                E::TalcaUjAlbumUtak(utak, cel) | E::KepmenuUjAlbumUtak(utak, _, cel) => {
+                    utak.iter_mut().chain(cel).collect()
+                }
                 E::TorlesKerelem(utak)
                 | E::AtnevezesKerelemUtak(utak)
                 | E::ExportalasKerelemUtak(utak)
@@ -480,8 +487,8 @@ impl Kezelo {
                 Some(E::AthelyezesKerelemUtak(self.huzott_utak(*id), cel.clone()))
             }
             E::AthelyezesUjMappaba(album) => {
-                let (utak, felvetel, celmappa) = self.uj_mappaba_rogzites(app);
-                Some(E::UjMappabaUtak(*album, utak, felvetel, celmappa))
+                let (utak, felvetel, cel, tartomany) = self.uj_mappaba_rogzites(app);
+                Some(E::UjMappabaUtak(*album, utak, felvetel, cel, tartomany))
             }
             E::ImportalasKerelem => Some(E::ImportalasKerelem),
             E::FajlmuveletKerelem(0) => Some(E::FajlmuveletKerelem(0)),
@@ -489,7 +496,7 @@ impl Kezelo {
                 Some(E::AthelyezesKerelemUtak(utak.clone(), cel.clone()))
             }
             E::Talca(crate::keptalca::felulet::TalcaEsemeny::UjAlbum) => {
-                let (_, _, cel) = self.uj_mappaba_rogzites(app);
+                let cel = self.uj_mappaba_rogzites(app).2;
                 Some(E::TalcaUjAlbumUtak(rogzites(self), cel))
             }
             E::Talca(crate::keptalca::felulet::TalcaEsemeny::KepmenuUjAlbum) => {
@@ -712,7 +719,10 @@ impl Kezelo {
         } = kesz;
         if horgony_marad {
             // a futó program sem vált (#937): a sorok, az index és a gyökér a régi úton marad, a
-            // mentő szál a régi útra kért írást az új helyre viszi
+            // mentő szál a régi útra kért írást az új helyre viszi; a sorban álló kérésekre viszont
+            // itt is ugyanaz vonatkozik, mint a másik ágon, különben a célmappa sorban álló
+            // törlése a bevitt mappát is viheti
+            self.athelyezes.varakozokat_atir(&regi, &uj);
             self.mentes_kapu().regi_uton_marad();
             let _ = nyugta.send(());
             return self.maradek_hibaja(app, maradek);

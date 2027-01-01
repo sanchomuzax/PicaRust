@@ -40,6 +40,10 @@ pub(super) struct UtolsoMappa {
     /// A programból sikeresen törölt mappák: a figyelő a törlés válasza után is jelezheti az
     /// eltűnésüket (#1105).
     pub(super) sajat_toroltek: HashSet<PathBuf>,
+    /// Igaz, ha a háttérszál már mérte, mely mappák nem érhetők el.
+    pub(super) elerhetetlen_merve: bool,
+    /// Az első mérés előtt visszaállított mappa: ha nem elérhető, a mérés érkezésekor szól (#1091).
+    pub(super) tajekoztatando: Option<String>,
 }
 impl UtolsoMappa {
     /// A tárolt mappa és a figyelt gyökerek az induló beállításból.
@@ -257,6 +261,25 @@ impl OldalsavKezelo {
             self.utolso_mappat_ment(ut);
             self.modell.kijelol_utat(ut);
             self.szinkronizal(app);
+            self.elerhetetlen_tajekoztatas(app, ut);
+        }
+    }
+
+    /// Minden mappaváltás szól, ha a mappa most nem elérhető, ahogy a PicasaPy
+    /// `selectFolder` ága (#1021). Keresés közben nem szól: a PicasaPy
+    /// `selectFolderKeepSearch` ága sem ad ilyen jelet.
+    pub(super) fn elerhetetlen_tajekoztatas(&self, app: &AppWindow, ut: &str) {
+        // csak mappa választáskor szól, ahogy a PicasaPy `selectFolder` ága
+        // (controller.py); albumnézetben nem szól, és látszó hibaüzenetet nem ír
+        // felül: ez szándékos eltérés a PicasaPytól (#1261)
+        if !super::kereses_aktiv(app) && !self.albumok.aktiv_e() && self.modell.elerhetetlen_e(ut) {
+            let sav = app.global::<crate::HibasavAllapot>();
+            if !sav.get_szoveg().is_empty() && sav.get_szoveg() != sav.get_ertesites_szoveg() {
+                return;
+            }
+            let szoveg = "Ez a mappa jelenleg nem elérhető (például lecsatolt meghajtó vagy hálózati megosztás). A képei az adatbázisban maradnak, a bélyegképek a gyorsítótárból látszanak, de az eredeti fájlok most nem nyithatók meg és nem szerkeszthetők.";
+            sav.set_ertesites_szoveg(szoveg.into());
+            sav.set_szoveg(szoveg.into());
         }
     }
     /// Az értesítőről megnyitott mappa még nincs a rácsban: a határidőig várunk rá.
@@ -282,6 +305,16 @@ impl OldalsavKezelo {
         }
         self.utolso.vart_mentett = Some((ut, hatarido));
         None
+    }
+    /// Az elérhetetlen mappák mérése megjött. A mérés a mappalista után is érkezhet, ezért az előtte
+    /// visszaállított, azóta is aktív mappa itt szól (#1091).
+    pub(crate) fn elerhetetlen_meres(&mut self, app: &AppWindow) {
+        self.utolso.elerhetetlen_merve = true;
+        if let Some(ut) = self.utolso.tajekoztatando.take() {
+            if self.modell.aktiv_ut() == Some(ut.as_str()) {
+                self.elerhetetlen_tajekoztatas(app, &ut);
+            }
+        }
     }
     /// PicasaPy `restoreSession`: az első mappaadatra kijelöli a mentett (vagy az első látható)
     /// mappát, és a rácsot a fejlécéhez viszi, amint a tartalom engedi (#735).
@@ -317,6 +350,12 @@ impl OldalsavKezelo {
         };
         self.visszaallitottat_jelol(&cel);
         self.szinkronizal(app);
+        // a visszaállított mappa megnyitása is szól, ahogy a PicasaPy
+        // `restoreSession` ága a `selectFolder` hívással (#1091)
+        self.elerhetetlen_tajekoztatas(app, &cel);
+        if !self.utolso.elerhetetlen_merve {
+            self.utolso.tajekoztatando = Some(cel.clone());
+        }
         // indulás óta görgetett a felhasználó: kijelölés van, ugrás nincs
         if !app.get_racs_felhasznalo_gorgetett() && app.get_gorgetes() == 0.0 {
             aktiv_sorhoz_gorget(app);
@@ -407,6 +446,7 @@ pub(crate) fn utvonal_kodol(ut: &str) -> String {
 /// változik, a sor más elemekből áll: ilyenkor teljes csere kell, mert a Slint 1.14 a rajzolás
 /// közben eldobott feltételes elemtől leáll ("RefCell already borrowed", #735).
 pub(super) fn lista_frissit(
+    app: &AppWindow,
     lista: &slint::VecModel<crate::MappaElem>,
     elemek: Vec<crate::MappaElem>,
     uj_nezet: bool,
@@ -418,6 +458,11 @@ pub(super) fn lista_frissit(
         .zip(lista.iter())
         .any(|(uj, regi)| uj.fajta != regi.fajta);
     if uj_nezet || mas_felepites {
+        // a teljes csere új sorelemeket ad, a látszó súgó beragadna: a csere
+        // előtt a Rust oldal elrejti (#1261)
+        let sugo = app.global::<crate::felulet_generalt::MappaSugoAllapot>();
+        sugo.set_szoveg(Default::default());
+        sugo.set_sor(-1);
         lista.set_vec(elemek);
         return;
     }
@@ -649,6 +694,7 @@ pub(super) fn ugyanaz_a_sor(a: &MappaElem, b: &MappaElem) -> bool {
         van_gyerek,
         kibontva,
         olvasatlan,
+        elerhetetlen,
         borito,
         van_borito,
         koztes,
@@ -665,8 +711,13 @@ pub(super) fn ugyanaz_a_sor(a: &MappaElem, b: &MappaElem) -> bool {
         && *van_gyerek == b.van_gyerek
         && *kibontva == b.kibontva
         && *olvasatlan == b.olvasatlan
+        && *elerhetetlen == b.elerhetetlen
         && *koztes == b.koztes
         && *kijelolt == b.kijelolt
         && *van_borito == b.van_borito
         && (!van_borito || *borito == b.borito)
 }
+
+#[cfg(test)]
+#[path = "oldalsav_elerhetetlen_tesztek.rs"]
+mod elerhetetlen_1021_tesztek;

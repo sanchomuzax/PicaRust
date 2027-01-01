@@ -312,8 +312,7 @@ impl Index {
             arc::felretesz(&tx)?;
             tx.execute("DELETE FROM kepek_keresesi_fts", [])
                 .map_err(lekerdezesi_hiba)?;
-            tx.execute("DELETE FROM mappak", [])
-                .map_err(lekerdezesi_hiba)?;
+            mappa_lista::sorokat_torol(&tx)?;
             mappa_lista::mappak_beszur(&tx, &cel_mappak, &korabban)?;
             kepek::kepek_beszur(&tx, &cel_kepek)?;
             arc::visszair(&tx)?;

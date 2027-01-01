@@ -23,7 +23,7 @@ use super::megjelenites::{
 use super::szalak::{
     inditsd_figyelt_mappak_menteset, inditsd_interaktiv_felderitest, inditsd_picasa_adatimportot,
 };
-use super::{AdatImportReszlet, Allapot, FelderitesiAdat, TallozasiCel, Uzenet};
+use super::{AdatImportReszlet, Allapot, FelderitesiAdat, FigyeltLista, TallozasiCel, Uzenet};
 
 /// Hová menti a program a figyelt mappákat.
 struct MentesiHely<'a> {
@@ -61,16 +61,39 @@ pub(super) fn uzenetet_feldolgoz(
         }
         Uzenet::MentesKesz { eredmeny } => {
             if std::mem::take(&mut allapot.borrow_mut().mappaatvetel_fut) {
-                app.set_picasa_import_mappak(mappaatvetel_szovege(&eredmeny).into());
+                let kimaradt = std::mem::take(&mut allapot.borrow_mut().figyelt_kimaradt);
+                app.set_picasa_import_mappak(mappaatvetel_szovege(&eredmeny, kimaradt).into());
             }
             mentes_kesz(eredmeny, mappak_ujratoltese);
         }
-        Uzenet::MentesNemIndult(hiba) => mentes_nem_indult(app, &hiba),
-        Uzenet::AdatImportReszlet(AdatImportReszlet::FigyeltMappak(utak)) => {
-            if utak.is_empty() {
-                app.set_picasa_import_mappak(NINCS_FIGYELT_LISTA.into());
+        Uzenet::MentesNemIndult(hiba) => {
+            // a jelző ezen az ágon is törlődik (#1206)
+            if std::mem::take(&mut allapot.borrow_mut().mappaatvetel_fut) {
+                // a kimaradt sorok száma ezen az ágon is látszik, és nullázódik (#1206)
+                let kimaradt = std::mem::take(&mut allapot.borrow_mut().figyelt_kimaradt);
+                // az adatablakban maradunk, különben a mappák sora nem látszik (#1206)
+                app.set_picasa_import_mappak(
+                    mappaatvetel_szovege(&Err(hiba.clone()), kimaradt).into(),
+                );
+                app.set_picasa_dialog_mode("adat".into());
+                app.set_picasa_dialog_open(true);
+                naplo(&format!(
+                    "a Picasa figyelt mappáinak mentése nem sikerült: {hiba}"
+                ));
             } else {
+                mentes_nem_indult(app, &hiba);
+            }
+        }
+        Uzenet::AdatImportReszlet(AdatImportReszlet::Kepek {
+            kepek,
+            hianyzo_mappak,
+        }) => {
+            app.set_picasa_import_kepek(kepek_sora_szovege(kepek, hianyzo_mappak).into());
+        }
+        Uzenet::AdatImportReszlet(AdatImportReszlet::FigyeltMappak(lista)) => match lista {
+            FigyeltLista::Utak(utak, kimaradt) => {
                 allapot.borrow_mut().mappaatvetel_fut = true;
+                allapot.borrow_mut().figyelt_kimaradt = kimaradt;
                 inditsd_figyelt_mappak_menteset(
                     ki.clone(),
                     fo_gyoker.to_path_buf(),
@@ -78,7 +101,18 @@ pub(super) fn uzenetet_feldolgoz(
                     utak,
                 );
             }
-        }
+            FigyeltLista::Ures => app.set_picasa_import_mappak(URES_FIGYELT_LISTA.into()),
+            FigyeltLista::NemVehetoAt(kimaradt) => app.set_picasa_import_mappak(
+                format!(
+                    "A Picasa figyelt mappáinak listáján egy mappa sem vehető át, {kimaradt} sor kimaradt."
+                )
+                .into(),
+            ),
+            FigyeltLista::Hianyzo => app.set_picasa_import_mappak(NINCS_FIGYELT_LISTA.into()),
+            FigyeltLista::Olvashatatlan(hiba) => {
+                app.set_picasa_import_mappak(olvashatatlan_szovege(&hiba).into())
+            }
+        },
         Uzenet::AdatImportReszlet(reszlet) => adat_import_reszlet(allapot, reszlet),
         Uzenet::AdatImportKesz(eredmeny) => {
             adat_import_kesz(app, allapot, eredmeny, mappak_ujratoltese)
@@ -265,12 +299,59 @@ fn tallozas_kesz(
 }
 
 const NINCS_FIGYELT_LISTA: &str = "A Picasa figyelt mappáinak listája nem található.";
+const URES_FIGYELT_LISTA: &str = "A Picasa figyelt mappáinak listája üres.";
+
+/// Az ablak sora arról, hány kép adata jött át; a nulla is kimondva, a nem található
+/// képek mappáinak száma is (#1206).
+fn kepek_sora_szovege(kepek: usize, hianyzo_mappak: usize) -> String {
+    let mut szoveg = if kepek == 0 {
+        "Egy kép adata sem jött át".to_string()
+    } else {
+        format!("{kepek} kép adata jött át")
+    };
+    if hianyzo_mappak > 0 {
+        szoveg.push_str(&format!(", {hianyzo_mappak} képmappa nem található"));
+    }
+    szoveg.push('.');
+    szoveg
+}
+
+/// A figyelt lista olvasási hibája az okkal elöl: hosszú útvonalnál az egysoros sor
+/// vége vágódik le, az ok nem (#1206).
+fn olvashatatlan_szovege(hiba: &str) -> String {
+    let elotag = "A Picasa figyelt mappáinak listája nem olvasható";
+    match hiba.rsplit_once(": ") {
+        Some((ut, ok)) => format!("{elotag}: {ok} ({ut})"),
+        None => format!("{elotag}: {hiba}"),
+    }
+}
+
+/// A hosszú útvonal sorokra törése: a címsor megjelenített alakjában így a hiba oka is
+/// látszik, nem vágja le az útvonal közepén (#1206).
+pub(super) fn hiba_szovege_tordelve(hiba: &str) -> String {
+    let mut szoveg = String::with_capacity(hiba.len());
+    for betu in hiba.chars() {
+        szoveg.push(betu);
+        if betu == '\\' || betu == '/' {
+            szoveg.push('\u{200b}');
+        }
+    }
+    szoveg
+}
 
 /// Az ablak sora arról, mi lett a Picasa figyelt mappáival (#1206).
-fn mappaatvetel_szovege(eredmeny: &Result<MentesEredmeny, String>) -> String {
+fn mappaatvetel_szovege(eredmeny: &Result<MentesEredmeny, String>, kimaradt: usize) -> String {
     let eredmeny = match eredmeny {
         Ok(eredmeny) => eredmeny,
-        Err(hiba) => return format!("A figyelt mappákat nem sikerült átvenni: {hiba}"),
+        // a mentés hibája mellett a kimaradt sorok száma is látszik (#1206)
+        Err(hiba) => {
+            let vege = if kimaradt > 0 {
+                format!(", {kimaradt} sor kimaradt a listáról.")
+            } else {
+                String::new()
+            };
+            return format!("A figyelt mappákat nem sikerült átvenni: {hiba}{vege}");
+        }
     };
     let elutasitva = |vart: &str| {
         eredmeny
@@ -284,13 +365,14 @@ fn mappaatvetel_szovege(eredmeny: &Result<MentesEredmeny, String>) -> String {
         (eredmeny.felvett.len(), "figyelt mappa átvéve"),
         (elutasitva(ELUTASITAS_MAR_FIGYELT), "már a listában volt"),
         (elutasitva(ELUTASITAS_NEM_MAPPA), "most nem érhető el"),
+        (kimaradt, "sor kimaradt a listáról"),
     ] {
         if darab > 0 {
             reszek.push(format!("{darab} {szoveg}"));
         }
     }
     if reszek.is_empty() {
-        return NINCS_FIGYELT_LISTA.to_string();
+        return "Mappák: egy sem vehető át.".to_string();
     }
     format!("Mappák: {}.", reszek.join(", "))
 }
@@ -333,6 +415,7 @@ fn adat_import_kesz(
     mappak_ujratoltese: &dyn Fn(),
 ) {
     let sikeres = matches!(eredmeny, Ok(Some(_)));
+    // a képszám sora hibánál is marad: a már átvett képek száma kimondva (#1206)
     {
         let mut allapot = allapot.borrow_mut();
         allapot.adat.futas_beallit(false);
@@ -359,7 +442,7 @@ fn adat_import_kesz(
 fn adat_import_reszlet(allapot: &Rc<RefCell<Allapot>>, reszlet: AdatImportReszlet) {
     match reszlet {
         // a mappák felvételét a hívó indítja, mert ahhoz a mentés helye is kell
-        AdatImportReszlet::FigyeltMappak(_) => {}
+        AdatImportReszlet::FigyeltMappak(_) | AdatImportReszlet::Kepek { .. } => {}
         AdatImportReszlet::Figyelmeztetes(sor) => (allapot.borrow().szolgaltatasok.naplozo)(&sor),
         AdatImportReszlet::RejtettJelszo(lenyomat) => {
             let zaras = {
@@ -434,7 +517,10 @@ mod tesztek {
     use crate::beallitas_tar::{self, BeallitasIro};
     use crate::gyujtemeny_jelszo::{Cel, GyujtemenyAllapot, Jelszo, Lenyomat};
 
-    use super::{adat_import_reszlet, AdatImportReszlet, Allapot};
+    use super::{
+        adat_import_reszlet, mappaatvetel_szovege, uzenetet_feldolgoz, AdatImportReszlet, Allapot,
+        FigyeltLista, MentesEredmeny, Uzenet,
+    };
 
     #[test]
     fn az_importalt_rejtett_jelszo_atvetele_ment_es_hivja_a_zarast() -> Result<(), String> {
@@ -493,6 +579,218 @@ mod tesztek {
         drop(allapot);
         drop(iro);
         let _ = std::fs::remove_dir_all(&gyorstar);
+        Ok(())
+    }
+
+    fn uzenetet_kuld(app: &crate::AppWindow, allapot: &Rc<RefCell<Allapot>>, uzenet: Uzenet) {
+        let (ki, _be) = std::sync::mpsc::channel();
+        uzenetet_feldolgoz(
+            app,
+            allapot,
+            uzenet,
+            Path::new("/tmp"),
+            Path::new("/tmp"),
+            &ki,
+            &|| {},
+        );
+    }
+
+    #[test]
+    fn a_figyelt_lista_harom_szovege_kulon_1206() -> Result<(), String> {
+        let (_ablak, app) = crate::ures_allapot::tesztek::probaablak()?;
+        let allapot = Rc::new(RefCell::new(Allapot::default()));
+        let mut szovegek = Vec::new();
+        for lista in [
+            FigyeltLista::Ures,
+            FigyeltLista::Hianyzo,
+            FigyeltLista::Olvashatatlan("próba".to_string()),
+            FigyeltLista::NemVehetoAt(2),
+        ] {
+            uzenetet_kuld(
+                &app,
+                &allapot,
+                Uzenet::AdatImportReszlet(AdatImportReszlet::FigyeltMappak(lista)),
+            );
+            szovegek.push(app.get_picasa_import_mappak().to_string());
+        }
+        assert_eq!(
+            szovegek,
+            [
+                "A Picasa figyelt mappáinak listája üres.",
+                "A Picasa figyelt mappáinak listája nem található.",
+                "A Picasa figyelt mappáinak listája nem olvasható: próba",
+                "A Picasa figyelt mappáinak listáján egy mappa sem vehető át, 2 sor kimaradt.",
+            ]
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_kepek_szama_nullaval_is_kimondva_1206() -> Result<(), String> {
+        let (_ablak, app) = crate::ures_allapot::tesztek::probaablak()?;
+        let allapot = Rc::new(RefCell::new(Allapot::default()));
+        uzenetet_kuld(
+            &app,
+            &allapot,
+            Uzenet::AdatImportReszlet(AdatImportReszlet::Kepek {
+                kepek: 0,
+                hianyzo_mappak: 0,
+            }),
+        );
+        assert_eq!(app.get_picasa_import_kepek(), "Egy kép adata sem jött át.");
+        // nulla kép és hiányzó képmappa együtt is kimondva (#1206)
+        let reszlet = AdatImportReszlet::Kepek {
+            kepek: 0,
+            hianyzo_mappak: 1,
+        };
+        uzenetet_kuld(&app, &allapot, Uzenet::AdatImportReszlet(reszlet));
+        assert_eq!(
+            app.get_picasa_import_kepek(),
+            "Egy kép adata sem jött át, 1 képmappa nem található."
+        );
+        uzenetet_kuld(
+            &app,
+            &allapot,
+            Uzenet::AdatImportReszlet(AdatImportReszlet::Kepek {
+                kepek: 3,
+                hianyzo_mappak: 2,
+            }),
+        );
+        assert_eq!(
+            app.get_picasa_import_kepek(),
+            "3 kép adata jött át, 2 képmappa nem található."
+        );
+        // későbbi hiba után is marad a már átvett képek száma (#1206)
+        uzenetet_kuld(
+            &app,
+            &allapot,
+            Uzenet::AdatImportKesz(Err("próba".to_string())),
+        );
+        assert_eq!(
+            app.get_picasa_import_kepek(),
+            "3 kép adata jött át, 2 képmappa nem található."
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_mentes_nem_indult_torli_a_jelzot_es_a_mappak_soraban_latszik_1206() -> Result<(), String> {
+        let (_ablak, app) = crate::ures_allapot::tesztek::probaablak()?;
+        let allapot = Rc::new(RefCell::new(Allapot {
+            mappaatvetel_fut: true,
+            figyelt_kimaradt: 2,
+            ..Allapot::default()
+        }));
+        app.set_picasa_dialog_mode("ajanlat".into());
+        app.set_picasa_dialog_open(false);
+        uzenetet_kuld(&app, &allapot, Uzenet::MentesNemIndult("próba".to_string()));
+        assert!(!allapot.borrow().mappaatvetel_fut);
+        assert_eq!(allapot.borrow().figyelt_kimaradt, 0);
+        // a sor csak adat módban látszik, ezért az ablak abban nyílik (#1206)
+        assert_eq!(app.get_picasa_dialog_mode().as_str(), "adat");
+        assert!(app.get_picasa_dialog_open());
+        assert_eq!(
+            app.get_picasa_import_mappak(),
+            "A figyelt mappákat nem sikerült átvenni: próba, 2 sor kimaradt a listáról."
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn az_ures_menteseredmeny_szovege_kimondva_1206() {
+        let eredmeny = MentesEredmeny {
+            felvett: Vec::new(),
+            elutasitott: Vec::new(),
+            lathatova_valt: false,
+        };
+        assert_eq!(
+            mappaatvetel_szovege(&Ok(eredmeny), 0),
+            "Mappák: egy sem vehető át."
+        );
+        let eredmeny = MentesEredmeny {
+            felvett: Vec::new(),
+            elutasitott: Vec::new(),
+            lathatova_valt: false,
+        };
+        assert_eq!(
+            mappaatvetel_szovege(&Ok(eredmeny), 2),
+            "Mappák: 2 sor kimaradt a listáról."
+        );
+        // a mentés hibája mellett a kimaradt sorok száma is látszik (#1206)
+        assert_eq!(
+            mappaatvetel_szovege(&Err("próba".to_string()), 2),
+            "A figyelt mappákat nem sikerült átvenni: próba, 2 sor kimaradt a listáról."
+        );
+        assert_eq!(
+            mappaatvetel_szovege(&Err("próba".to_string()), 0),
+            "A figyelt mappákat nem sikerült átvenni: próba"
+        );
+    }
+
+    /// Hosszú útvonalnál a hiba oka sorokra törhető, nem vágódik le (#1206).
+    #[test]
+    fn a_hosszu_utvonal_hibaoka_sorokra_torheto_1206() -> Result<(), String> {
+        let (_ablak, app) = crate::ures_allapot::tesztek::probaablak()?;
+        let allapot = Rc::new(RefCell::new(Allapot::default()));
+        let ut = format!(r"C:\Users\{}\Google\Picasa2\db3", "hosszu.nev.".repeat(8));
+        uzenetet_kuld(
+            &app,
+            &allapot,
+            Uzenet::AdatImportKesz(Err(format!(
+                "Nem található thumbindex.db. Megadott mappa: {ut}"
+            ))),
+        );
+        // a címsor tiszta szöveg marad, a sorokra törhető alak külön tulajdonságban áll (#1206)
+        let cimsor = app.get_picasa_import_headline().to_string();
+        assert_eq!(
+            cimsor,
+            format!(
+                "Az átvétel nem fejeződött be: Nem található thumbindex.db. Megadott mappa: {ut}"
+            )
+        );
+        let tordelt = app.get_picasa_import_headline_tordelt().to_string();
+        assert!(tordelt.contains("\\\u{200b}Google"), "{tordelt}");
+        assert!(tordelt.ends_with("db3"), "{tordelt}");
+        Ok(())
+    }
+
+    /// Hosszú útvonalnál a figyelt lista hibájának oka áll elöl, nem vágódik le (#1206).
+    #[test]
+    fn a_figyelt_lista_hibaoka_hosszu_utvonalnal_elol_all_1206() -> Result<(), String> {
+        let (_ablak, app) = crate::ures_allapot::tesztek::probaablak()?;
+        let allapot = Rc::new(RefCell::new(Allapot::default()));
+        let ut = format!(
+            r"C:\Users\{}\Google\Picasa2Albums\WatchedFolders.txt",
+            "hosszu.nev.".repeat(8)
+        );
+        let lista = FigyeltLista::Olvashatatlan(format!("{ut}: hozzáférés megtagadva"));
+        uzenetet_kuld(
+            &app,
+            &allapot,
+            Uzenet::AdatImportReszlet(AdatImportReszlet::FigyeltMappak(lista)),
+        );
+        let vart = format!(
+            "A Picasa figyelt mappáinak listája nem olvasható: hozzáférés megtagadva ({ut})"
+        );
+        assert_eq!(app.get_picasa_import_mappak(), vart);
+        Ok(())
+    }
+
+    /// A képszám sora a meglévő sorok alatt áll, azok helye nem változik (#1206).
+    #[test]
+    fn a_kepsor_a_meglevo_sorok_alatt_all_1206() -> Result<(), String> {
+        let (_ablak, app) = crate::ures_allapot::tesztek::probaablak()?;
+        app.set_picasa_dialog_mode("adat".into());
+        app.set_picasa_dialog_open(true);
+        app.set_picasa_import_headline("Kész.".into());
+        app.set_picasa_import_result_visible(true);
+        app.set_picasa_import_result("eredmény".into());
+        app.set_picasa_import_skipped("kihagyott".into());
+        app.set_picasa_import_mappak("mappák".into());
+        // kitöltött képszámmal is a régi sorok helyén maradnak (#1206)
+        app.set_picasa_import_kepek("1 kép adata jött át.".into());
+        assert_eq!(app.get_picasa_import_skipped_y(), 97.0);
+        assert_eq!(app.get_picasa_import_kepek_y(), 147.0);
         Ok(())
     }
 }

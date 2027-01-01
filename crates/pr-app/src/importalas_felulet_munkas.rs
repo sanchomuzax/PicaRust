@@ -13,7 +13,7 @@ use pr_scan::fajltipusok::{media_fajta, Fajta};
 use pr_scan::modositasi_ido_ns;
 use pr_thumbs::belyegkep::{dekodol_tajolva, kicsinyit};
 
-use crate::importalas::{Elnevezes, Forras, Jelolt, MasolasUtan, Meghajto};
+use crate::importalas::{ervenyes_mappanev, Elnevezes, Forras, Jelolt, MasolasUtan, Meghajto};
 use crate::importalas_felulet_beallitas::{ImportBeallitasok, MediaSzuro};
 use crate::mappalista_nezet::RendszerMappak;
 use crate::naplo;
@@ -392,6 +392,10 @@ fn beolvas_forrast_zonaval(
             idegen: 0,
             torlendo_fajlok: Vec::new(),
         }),
+        Forras::Fajlok(utak) if utak.iter().all(|ut| ut.trim().is_empty()) => {
+            // üres kijelölés üzenettel hibázik, ahogy a PicasaPy `scanFiles` teszi (#4596)
+            Err("Előbb válassz forrásmappát.".to_owned())
+        }
         Forras::Fajlok(utak) => {
             let mut latott = HashSet::new();
             let mut talalatok = Vec::new();
@@ -617,6 +621,18 @@ fn vegrehajt_importot_belso(
     megszakit: &AtomicBool,
     resz_horog: Option<&dyn Fn(&Path)>,
 ) {
+    // a kézi mappanév ellenőrzése az indításkor is érvényes, nem csak a gomb állapotában (#1116)
+    if kerelem.elnevezes == Elnevezes::Kezi && !ervenyes_mappanev(&kerelem.kezi_mappanev) {
+        let _ = esemeny_ki.send(ImportMunkaEsemeny::ImportKesz {
+            generacio: kerelem.generacio,
+            cel_gyoker: kerelem.cel_gyoker.clone(),
+            masolt: 0,
+            hibas: kerelem.tetelek.len(),
+            hiba_reszletek: vec!["Érvénytelen mappanév.".to_owned()],
+            gyoker_frissitve: false,
+        });
+        return;
+    }
     let forrasok = kerelem.tetelek.iter().map(|t| t.forras.as_path());
     if !fajlok::van_eleg_hely(forrasok, &kerelem.cel_gyoker, kerelem.szabad_hely) {
         let _ = esemeny_ki.send(ImportMunkaEsemeny::ImportKesz {

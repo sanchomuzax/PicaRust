@@ -1,0 +1,45 @@
+// A lapos lista mappasorának súgója (#1021, #1261): a PicasaPy `FolderPaneTreeRow.qml` szövege és
+// késleltetése, a `PicasaStyle/ToolTip.qml` alakja. A sor fölött, vízszintesen középen áll, az
+// ablakon belül tartva; a rács fölött rajzolódik, ezért az ablak felső rétege hozza létre.
+import { Eszkoztipp, EszkoztippAllapot } from "eszkoztipp.slint";
+
+export global MappaSugoAllapot {
+    // a mutató alatti mappasor súgója; üres, ha nincs ilyen sor
+    in-out property <string> szoveg;
+    // a súgót adó sor helye a listában; -1, ha nincs ilyen sor (#1261)
+    in-out property <int> sor: -1;
+    // a sor közepe és teteje az ablakban
+    in-out property <length> kozep;
+    in-out property <length> tete;
+    // a buborék kint van (a várakozás letelt)
+    in-out property <bool> lathato;
+}
+
+export component MappaSugo {
+    in property <length> ablak-szel;
+    // nyitott párbeszéd vagy menü mellett a sor nem ad súgót, hiába áll fölötte a mutató
+    in property <bool> tiltva;
+    property <string> szoveg: MappaSugoAllapot.szoveg;
+    property <bool> eltelt: false;
+    property <bool> kint: self.eltelt && self.szoveg != "" && !self.tiltva && EszkoztippAllapot.engedelyezve;
+
+    changed szoveg => {
+        self.eltelt = false;
+        varakozas.restart();
+    }
+    changed tiltva => { self.eltelt = false; }
+    changed kint => { MappaSugoAllapot.lathato = self.kint; }
+
+    varakozas := Timer {
+        interval: 600ms;
+        running: root.szoveg != "" && !root.tiltva && !root.eltelt;
+        triggered => { root.eltelt = true; }
+    }
+
+    if root.kint: Eszkoztipp {
+        szoveg: root.szoveg;
+        // egész képpontra kerekítve: törthelyen a szöveg egy képponttal balra csúszna a PicasaPy-hoz képest
+        x: max(0px, round(min(MappaSugoAllapot.kozep - self.width / 2, root.ablak-szel - self.width) / 1px) * 1px);
+        y: max(0px, MappaSugoAllapot.tete - self.height - 4px);
+    }
+}

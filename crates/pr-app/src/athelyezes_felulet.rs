@@ -2,14 +2,7 @@
 //!
 //! A felület szála itt sem nyúl a lemezhez: a bemenet beolvasása és a mozgatás is külön szálon
 //! fut. A rácsot és a képszámokat a mappafigyelő frissíti.
-
-use std::path::{Path, PathBuf};
-use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
-use std::thread::JoinHandle;
-use std::time::Instant;
-
-use slint::{ComponentHandle, SharedString};
-
+use super::racs_felulet::FeluletiEsemeny;
 use crate::athelyezes;
 use crate::fajlmuveletek::{
     osszegzes, FajlmuveletBemenet, FajlmuveletFolyamat, InditasMod, KotegEredmeny, MuveletFajta,
@@ -17,8 +10,11 @@ use crate::fajlmuveletek::{
 };
 use crate::rendszer_vagolap::{Fajlok, RendszerAllapot};
 use crate::{AppWindow, AthelyezesAllapot, AthelyezesLap, HibasavAllapot, UjMappaAllapot};
-
-use super::racs_felulet::FeluletiEsemeny;
+use slint::{ComponentHandle, SharedString};
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
+use std::thread::JoinHandle;
+use std::time::Instant;
 #[path = "exportalas_felulet.rs"]
 mod export_felulet;
 #[path = "exportalas_beallitas.rs"]
@@ -34,6 +30,8 @@ mod cel_sor;
 mod ejtes;
 #[path = "athelyezes_felulet_feliratok.rs"]
 mod feliratok;
+#[path = "athelyezes_felulet_figyelt.rs"]
+mod figyelt_atvetel;
 #[path = "athelyezes_felulet_mappa.rs"]
 pub(crate) mod mappa_felulet;
 #[path = "athelyezes_felulet_sor.rs"]
@@ -43,6 +41,7 @@ mod tulajdonsag_ablak;
 #[path = "athelyezes_felulet_uj_mappa.rs"]
 mod uj_mappa_ablak;
 use uj_mappa_ablak::bezar;
+pub(crate) use uj_mappa_ablak::felosztas_kerve;
 #[path = "athelyezes_vagolap.rs"]
 mod vagolap;
 pub(crate) use cel_sor::{album_a_pontban, cel_a_pontban, uj_album_a_pontban};
@@ -122,6 +121,7 @@ enum Szakasz {
     Kerdes(Box<FajlmuveletFolyamat>),
     /// Az „Áthelyezés új mappába” ablak a kijelölt képekkel.
     UjMappa(Vec<PathBuf>),
+    Felosztas(Vec<PathBuf>), // Mappa felosztása itt (#1000)
     /// Az „Album tulajdonságai” ablak (#602) azzal a mappával, amelyhez az üres album tartozik.
     UjAlbumAblak(Option<PathBuf>),
     Atnevezes(Vec<atnevezes::Atnevezendo>),
@@ -164,6 +164,8 @@ pub(super) struct AthelyezesKezelo {
     zene: uj_mappa_ablak::ZeneValasztas,
     /// A tálca „Új album” pontjából nyitott ablak képei (#967); üres albumnál üres.
     uj_album_kepei: Vec<PathBuf>,
+    felosztas_fut: bool, // a kész felosztás után az új mappa nyílik meg (#1000)
+    felosztas_cel: Option<(PathBuf, Instant)>,
     /// A hibával megállt új album képei: a mappáikat újra kell olvasni.
     pub(super) felbemaradt_album: Vec<PathBuf>,
     /// Az átnevezés dátum- és képméret-jelölője, a tárolt állásukkal (#599).
@@ -377,7 +379,10 @@ impl AthelyezesKezelo {
     pub(super) fn valasz(&mut self, app: &AppWindow, kod: i32, gyorstar: Option<&Path>) {
         // hibás dátummal a tulajdonságok ablaka nyitva marad, a beírt mezők nem vesznek el
         if kod != 0
-            && matches!(self.szakasz, Szakasz::UjMappa(_) | Szakasz::UjAlbumAblak(_))
+            && matches!(
+                self.szakasz,
+                Szakasz::UjMappa(_) | Szakasz::Felosztas(_) | Szakasz::UjAlbumAblak(_)
+            )
             && athelyezes::uj_mappa::datum_iso(&app.global::<UjMappaAllapot>().get_datum())
                 .is_none()
         {
@@ -399,6 +404,7 @@ impl AthelyezesKezelo {
                 self.kovetkezo_lepes(app, folyamat);
             }
             Szakasz::UjMappa(utak) => self.uj_mappa_valasz(app, utak, kod),
+            Szakasz::Felosztas(utak) => self.felosztas_valasz(app, utak, kod),
             Szakasz::UjAlbumAblak(mappa) => self.uj_album_valasz(app, mappa, kod, gyorstar),
             Szakasz::Atnevezes(utak) => atnevezes::valasz(self, app, utak, kod),
             Szakasz::ExportalasKerdes(inditas) => self.export_kerdes_valasz(app, *inditas, kod),
@@ -434,7 +440,7 @@ impl AthelyezesKezelo {
         let osszes = terv.lepesek.len();
         let muvelet = terv.muvelet;
         // a hibánál megálló köteg a vágólapról beillesztett (PicasaPy `_stop_on_failure`)
-        let vagolaprol = terv.megall_hibanal;
+        let vagolaprol = terv.megall_hibanal && terv.felosztas_kiserok.is_none();
         if vagolaprol {
             app.invoke_kijeloles_torles();
         }
@@ -505,12 +511,21 @@ impl AthelyezesKezelo {
                     });
                 }
                 Ok(Jelentes::Kesz(eredmeny)) => {
+                    if std::mem::take(&mut self.felosztas_fut)
+                        && !eredmeny.kesz.is_empty()
+                        && eredmeny.hibas.is_empty()
+                    {
+                        self.felosztas_cel = Some((
+                            cel.clone(),
+                            Instant::now() + std::time::Duration::from_secs(10),
+                        ));
+                    }
                     crate::keptalca::felulet::athelyezve(app, &eredmeny.kesz);
                     if muvelet == MuveletFajta::Athelyezes {
                         for (regi, uj) in &eredmeny.kesz {
                             self.varakozokat_atir(regi, uj);
                         }
-                        let celok = eredmeny.kesz.iter().map(|(_, uj)| uj.clone()).collect();
+                        let celok = athelyezes::racs_celok(&eredmeny.kesz);
                         self.varakozo_racs =
                             Some((celok, Instant::now() + std::time::Duration::from_secs(10)));
                     }

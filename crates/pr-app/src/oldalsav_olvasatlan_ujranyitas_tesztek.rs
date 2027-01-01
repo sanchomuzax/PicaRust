@@ -283,8 +283,10 @@ fn az_uj_kep_esemenye_foglalt_indexsornal_is_azonnal_megerkezik() -> Result<(), 
         matches!(esemeny, Eredmeny::Valtozasok { .. }),
         "nem változásesemény érkezett elsőnek"
     );
+    // az elérhetetlen mappák jelzése nem az indexből jön, ezért nem vár a sorra (#1021)
     assert!(
-        be.try_recv().is_err(),
+        be.try_iter()
+            .all(|esemeny| matches!(esemeny, Eredmeny::ElerhetetlenMappak(_))),
         "az albumfrissítés az indexsor elengedése előtt megérkezett"
     );
     drop(index_sor);

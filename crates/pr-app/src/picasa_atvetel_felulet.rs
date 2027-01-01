@@ -92,7 +92,31 @@ pub(crate) enum AdatImportReszlet {
     /// A db3 rejtettmappa-jelszavának lenyomata.
     RejtettJelszo(String),
     /// A Picasa figyelt mappái: az átvétel ezeket is felveszi (#1206).
-    FigyeltMappak(Vec<String>),
+    FigyeltMappak(FigyeltLista),
+    /// Hány kép adata jött át az adatbázisból, és hány képmappa nem található (#1206).
+    Kepek { kepek: usize, hianyzo_mappak: usize },
+}
+
+/// A figyelt mappák listájának állapota, esetenként külön szöveggel (#1206).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum FigyeltLista {
+    /// Az átvehető utak, és a lista kimaradt sorainak száma (#1206).
+    Utak(Vec<String>, usize),
+    Ures,
+    /// Egy sor sem vehető át; a szám a kimaradt sorok száma (#1206).
+    NemVehetoAt(usize),
+    Hianyzo,
+    Olvashatatlan(String),
+}
+
+/// Átvehető-e a lista sora erre a gépre, ahogy a javaslatok készítése dönt (#1206).
+pub(crate) fn sor_lekepezheto(sor: &str) -> bool {
+    let b = sor.as_bytes();
+    cfg!(windows)
+        || (b.len() >= 2
+            && b[0].eq_ignore_ascii_case(&b'Z')
+            && b[1] == b':'
+            && (b.len() == 2 || matches!(b[2], b'/' | b'\\')))
 }
 
 /// A mappaválasztó: `(kiindulóútvonal, cím)` alapján a választott mappa, `None` a mégse.
@@ -161,6 +185,8 @@ struct Allapot {
     /// Az adatátvétel elindította a Picasa figyelt mappáinak felvételét, az eredménye az
     /// ablakba kerül (#1206).
     mappaatvetel_fut: bool,
+    /// A figyelt lista kimaradt sorai, a mentés eredménye mellé (#1206).
+    figyelt_kimaradt: usize,
     rejtett_jelszo: Rc<RefCell<GyujtemenyAllapot>>,
     rejtett_jelszo_import_utan: Option<Rc<dyn Fn()>>,
     telepitesek: Vec<PicasaTelepites>,
@@ -395,3 +421,6 @@ mod kiegeszites_folyamat_tesztek;
 #[cfg(test)]
 #[path = "picasa_atvetel_kiegeszites_tesztek.rs"]
 mod kiegeszites_tesztek;
+#[cfg(test)]
+#[path = "picasa_atvetel_felulet_minta_tesztek.rs"]
+mod minta_tesztek;

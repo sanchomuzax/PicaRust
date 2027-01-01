@@ -554,3 +554,85 @@ fn az_ertesito_cella_kattintasra_mappat_ker_1017() -> Result<(), String> {
     assert_eq!(megnyitando.as_str(), vart_mappa);
     Ok(())
 }
+
+/// A képernyőfelvétel mappájának projekt-besorolása a meglévő besorolást is
+/// felülírja, ahogy a PicasaPy `screen_capture.py` `_mark_project_folder`
+/// függvénye, a meglévő ini többi része megmarad: a latin-1 felirat, a CRLF
+/// és a kisbetűs szakasz, BOM-os fájl nem kap második szakaszt.
+#[test]
+fn a_projekt_besorolas_a_meglevo_ini_t_megorzi_971() -> Result<(), String> {
+    let kesz = probamappa("besorolas-kesz")?;
+    let kesz_ini = b"[Picasa]\r\nP2category=Folders on Disk\r\n";
+    jo(std::fs::write(kesz.join(".picasa.ini"), kesz_ini))?;
+    jo(projektekre_besorol(&kesz))?;
+    assert_eq!(
+        jo(std::fs::read(kesz.join(".picasa.ini")))?,
+        b"[Picasa]\r\nP2category=Projects (internal)\r\n"
+    );
+    drop(std::fs::remove_dir_all(&kesz));
+
+    let regi = probamappa("besorolas-regi")?;
+    let mut tartalom =
+        b"[picasa]\r\nname=Nyaralas\r\ncategory=Folders on Disk\r\n\r\n[kep.jpg]\r\ncaption=Ny"
+            .to_vec();
+    tartalom.extend_from_slice(&[0xe1]);
+    tartalom.extend_from_slice(b"ri ");
+    tartalom.extend_from_slice(&[0xfc]);
+    tartalom.extend_from_slice(b"dv");
+    tartalom.extend_from_slice(&[0xf6]);
+    tartalom.extend_from_slice(b"zlet\r\noriginhash=033f1132\r\ngeotag=47.497912,19.040235\r\n");
+    jo(std::fs::write(regi.join(".picasa.ini"), &tartalom))?;
+    jo(projektekre_besorol(&regi))?;
+    let mentett = jo(std::fs::read(regi.join(".picasa.ini")))?;
+    assert!(!mentett
+        .windows(3)
+        .any(|ablak| ablak == [0xef, 0xbf, 0xbd].as_slice()));
+    let mut felirat = b"caption=Ny".to_vec();
+    felirat.extend_from_slice(&[0xe1]);
+    felirat.extend_from_slice(b"ri ");
+    felirat.extend_from_slice(&[0xfc]);
+    felirat.extend_from_slice(b"dv");
+    felirat.extend_from_slice(&[0xf6]);
+    felirat.extend_from_slice(b"zlet\r\n");
+    assert!(mentett
+        .windows(felirat.len())
+        .any(|ablak| ablak == felirat.as_slice()));
+    for sor in [
+        b"name=Nyaralas\r\n".as_slice(),
+        b"category=Folders on Disk\r\n".as_slice(),
+        b"originhash=033f1132\r\n".as_slice(),
+        b"geotag=47.497912,19.040235\r\n".as_slice(),
+        b"P2category=Projects (internal)\r\n".as_slice(),
+    ] {
+        assert!(
+            mentett.windows(sor.len()).any(|ablak| ablak == sor),
+            "{sor:?}: {mentett:?}"
+        );
+    }
+    assert!(!mentett
+        .windows(b"[Picasa]".len())
+        .any(|ablak| ablak == b"[Picasa]".as_slice()));
+    assert!(mentett
+        .windows(2)
+        .all(|par| par[1] != b'\n' || par[0] == b'\r'));
+    drop(std::fs::remove_dir_all(&regi));
+
+    let bom = probamappa("besorolas-bom")?;
+    jo(std::fs::write(
+        bom.join(".picasa.ini"),
+        b"\xef\xbb\xbf[Picasa]\r\nname=Nyaralas\r\n",
+    ))?;
+    jo(projektekre_besorol(&bom))?;
+    let mentett = jo(std::fs::read(bom.join(".picasa.ini")))?;
+    let szakaszok = mentett
+        .windows(b"[Picasa]".len())
+        .filter(|ablak| *ablak == b"[Picasa]".as_slice())
+        .count();
+    assert_eq!(szakaszok, 1, "{mentett:?}");
+    assert!(mentett.starts_with(&[0xef, 0xbb, 0xbf]));
+    assert!(mentett
+        .windows(b"P2category=Projects (internal)\r\n".len())
+        .any(|ablak| ablak == b"P2category=Projects (internal)\r\n".as_slice()));
+    drop(std::fs::remove_dir_all(&bom));
+    Ok(())
+}

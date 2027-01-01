@@ -413,13 +413,13 @@ fn windows_megnyitas_hianyzo_fajlra_es_tarsitasra_is_szol() -> Result<(), String
             .contains("Invoke-Item -LiteralPath 'C:\\Képek\\nyári út\\á, b\u{2019}\u{2019}c.jpg'")),
         "{args:?}"
     );
-    let futtat_hibak = |celok: &[Celpont], kod: i32| {
+    let futtat_hibak = |celok: &[Celpont], kod: i32, osszegzo: bool| {
         let hibak = Mutex::new(Vec::new());
         let rogzito = Rogzito {
             hivasok: Mutex::default(),
             kilepesi_kod: kod,
         };
-        futtat(Platform::Windows, celok, &rogzito, &|uzenet| {
+        futtat(Platform::Windows, celok, osszegzo, &rogzito, &|uzenet| {
             if let Ok(mut hibak) = hibak.lock() {
                 hibak.push(uzenet);
             }
@@ -429,13 +429,13 @@ fn windows_megnyitas_hianyzo_fajlra_es_tarsitasra_is_szol() -> Result<(), String
     };
     let hianyzo = Celpont::Megnyitas(PathBuf::from("nincs-ilyen-kep.jpg"));
     assert_eq!(
-        futtat_hibak(std::slice::from_ref(&hianyzo), 0),
+        futtat_hibak(std::slice::from_ref(&hianyzo), 0, false),
         (vec!["nincs ilyen fájl: nincs-ilyen-kep.jpg".to_string()], 0)
     );
     let ut = std::env::temp_dir().join(format!("picarust-1000-{}.jpg", std::process::id()));
     std::fs::write(&ut, b"kep").map_err(|h| h.to_string())?;
     assert_eq!(
-        futtat_hibak(&[Celpont::Megnyitas(ut.clone())], 1).0,
+        futtat_hibak(&[Celpont::Megnyitas(ut.clone())], 1, false).0,
         vec![format!("nem sikerült megnyitni: {}", ut.display())]
     );
     let celok = [
@@ -444,9 +444,248 @@ fn windows_megnyitas_hianyzo_fajlra_es_tarsitasra_is_szol() -> Result<(), String
         Celpont::Megnyitas(PathBuf::from("masik-nincs.jpg")),
     ];
     assert_eq!(
-        futtat_hibak(&celok, 0).0,
+        futtat_hibak(&celok, 0, true).0,
         vec!["A rendszer alapértelmezett alkalmazása nem tudta megnyitni a kijelölt fájlok 2/3 részét.".to_string()]
     );
     drop(std::fs::remove_file(&ut));
+    Ok(())
+}
+
+/// Több valódi fájl egy mappában, a megadott képekhez rendelve.
+fn valodi_kepek(lemez: &mut Lemez, nev: &str, kepek: &[(usize, &str)]) -> Result<PathBuf, String> {
+    let mappa = std::env::temp_dir().join(format!("picarust-1000-{nev}-{}", std::process::id()));
+    std::fs::create_dir_all(&mappa).map_err(|hiba| hiba.to_string())?;
+    for (id, fajl) in kepek {
+        let kep = mappa.join(fajl);
+        std::fs::write(&kep, b"kep").map_err(|hiba| hiba.to_string())?;
+        lemez.proba.kezelo.allapot.borrow_mut().fotok[*id].ut = kep;
+    }
+    Ok(mappa)
+}
+
+#[test]
+fn tobb_kep_megnyitasa_a_kijeloles_sorrendjet_koveti() -> Result<(), String> {
+    let mut proba = Proba::uj(680)?;
+    // a kijelölés sorrendje eltér a rács sorrendjétől
+    proba.kep_kattintas(4, &[])?;
+    proba.kep_kattintas(2, &[Key::Control])?;
+    proba.kep_kattintas(5, &[Key::Control])?;
+    let mut lemez = Lemez::uj(proba, 0);
+    let mappa = valodi_kepek(
+        &mut lemez,
+        "sorrend",
+        &[(2, "ketto.jpg"), (4, "negy.jpg"), (5, "ot.jpg")],
+    )?;
+    let vart: Vec<Vec<String>> = ["negy.jpg", "ketto.jpg", "ot.jpg"]
+        .iter()
+        .map(|fajl| parancs(&["open", &szovegkent(&mappa.join(fajl))]))
+        .collect();
+
+    lemez
+        .proba
+        .menupont_kattintas("menuFile", "menuFileOpenInEditor")?;
+    assert_eq!(lemez.inditasok(3), vart, "a Fájl menü sorrendje");
+
+    // a Ctrl+Shift+O ugyanazt a kijelölést nyitja, ugyanabban a sorrendben
+    let ablak = lemez.proba.app.window();
+    for text in [
+        SharedString::from(Key::Control),
+        SharedString::from(Key::Shift),
+    ] {
+        ablak.dispatch_event(WindowEvent::KeyPressed { text });
+    }
+    ablak.dispatch_event(WindowEvent::KeyPressed { text: "O".into() });
+    ablak.dispatch_event(WindowEvent::KeyReleased { text: "O".into() });
+    for text in [
+        SharedString::from(Key::Shift),
+        SharedString::from(Key::Control),
+    ] {
+        ablak.dispatch_event(WindowEvent::KeyReleased { text });
+    }
+    lemez.proba.kezelo.utem(&lemez.proba.app);
+    let inditasok = lemez.inditasok(6);
+    drop(std::fs::remove_dir_all(&mappa));
+    assert_eq!(inditasok.len(), 6, "{inditasok:?}");
+    assert_eq!(&inditasok[3..], vart.as_slice(), "a billentyű sorrendje");
+    Ok(())
+}
+
+#[test]
+fn tobb_kep_hibaja_egyetlen_osszegzo_uzenet() -> Result<(), String> {
+    let mut proba = Proba::uj(680)?;
+    proba.kep_kattintas(4, &[])?;
+    proba.kep_kattintas(2, &[Key::Control])?;
+    proba.kep_kattintas(5, &[Key::Control])?;
+    let mut lemez = Lemez::uj(proba, 0);
+    // csak a középső kijelölt kép valódi fájl, a másik kettő hiányzik
+    let mappa = valodi_kepek(&mut lemez, "osszegzes", &[(2, "ketto.jpg")])?;
+
+    lemez
+        .proba
+        .menupont_kattintas("menuFile", "menuFileOpenInEditor")?;
+    let kezdet = std::time::Instant::now();
+    while lemez
+        .proba
+        .app
+        .global::<TarsitasAllapot>()
+        .get_hiba()
+        .is_empty()
+        && kezdet.elapsed() < std::time::Duration::from_secs(2)
+    {
+        var_egy_kicsit();
+    }
+    // az összegzés után sem érkezhet külön üzenet a hiányzó fájlokról
+    var_egy_kicsit();
+    var_egy_kicsit();
+    let hiba = lemez
+        .proba
+        .app
+        .global::<TarsitasAllapot>()
+        .get_hiba()
+        .to_string();
+    let inditasok = lemez.inditasok(1);
+    drop(std::fs::remove_dir_all(&mappa));
+    assert_eq!(
+        hiba,
+        "A rendszer alapértelmezett alkalmazása nem tudta megnyitni a kijelölt fájlok 2/3 részét."
+    );
+    assert_eq!(
+        inditasok,
+        vec![parancs(&["open", &szovegkent(&mappa.join("ketto.jpg"))])],
+        "csak a valódi fájl indult el"
+    );
+    Ok(())
+}
+
+/// Megvárja a hibaablak üzenetét, és még egy kicsit, hogy külön üzenet ne jöjjön.
+fn var_hiba(lemez: &Lemez) -> String {
+    let kezdet = std::time::Instant::now();
+    while lemez
+        .proba
+        .app
+        .global::<TarsitasAllapot>()
+        .get_hiba()
+        .is_empty()
+        && kezdet.elapsed() < std::time::Duration::from_secs(2)
+    {
+        var_egy_kicsit();
+    }
+    var_egy_kicsit();
+    var_egy_kicsit();
+    lemez
+        .proba
+        .app
+        .global::<TarsitasAllapot>()
+        .get_hiba()
+        .to_string()
+}
+
+/// Valódi Ctrl+Shift+O billentyű.
+fn ctrl_shift_o(lemez: &mut Lemez) {
+    let ablak = lemez.proba.app.window();
+    for text in [
+        SharedString::from(Key::Control),
+        SharedString::from(Key::Shift),
+    ] {
+        ablak.dispatch_event(WindowEvent::KeyPressed { text });
+    }
+    ablak.dispatch_event(WindowEvent::KeyPressed { text: "O".into() });
+    ablak.dispatch_event(WindowEvent::KeyReleased { text: "O".into() });
+    for text in [
+        SharedString::from(Key::Shift),
+        SharedString::from(Key::Control),
+    ] {
+        ablak.dispatch_event(WindowEvent::KeyReleased { text });
+    }
+    lemez.proba.kezelo.utem(&lemez.proba.app);
+}
+
+#[test]
+fn egyetlen_hibas_fajl_a_fajl_menuben_es_ctrl_shift_o_val_osszegzo_uzenet() -> Result<(), String> {
+    let mut proba = Proba::uj(680)?;
+    // a kijelölt kép fájlja nincs a lemezen
+    proba.kep_kattintas(2, &[])?;
+    let mut lemez = Lemez::uj(proba, 0);
+    let vart = "A rendszer alapértelmezett alkalmazása nem tudta \
+                megnyitni a kijelölt fájlok 1/1 részét.";
+
+    lemez
+        .proba
+        .menupont_kattintas("menuFile", "menuFileOpenInEditor")?;
+    assert_eq!(var_hiba(&lemez), vart, "a Fájl menü összegzése");
+
+    lemez
+        .proba
+        .app
+        .global::<TarsitasAllapot>()
+        .set_hiba(SharedString::default());
+    ctrl_shift_o(&mut lemez);
+    assert_eq!(var_hiba(&lemez), vart, "a Ctrl+Shift+O összegzése");
+    Ok(())
+}
+
+#[test]
+fn a_nezo_fajl_megnyitasa_egyetlen_hibas_fajlnal_egyedi_uzenet() -> Result<(), String> {
+    let mut proba = Proba::uj(680)?;
+    let (x, y) = proba.cella_kozepe(2)?;
+    let mut lemez = Lemez::uj(proba, 0);
+    lemez.proba.dupla_kattintas(x, y);
+    lemez.jobb_kattintas(500.0, 300.0);
+    var_tetel(&mut lemez, "viewerMenuOpenFile")?;
+    lemez.helyi_tetel("viewerMenuOpenFile")?;
+    assert_eq!(var_hiba(&lemez), "nincs ilyen fájl: album/2.jpg");
+    Ok(())
+}
+
+/// Az összegző hibaablak a PicasaPy képéhez mérve. A referenciát az
+/// `osszegzo_hibaablak_kep_picasapy_1000.py` készíti, amikor lefut, és a
+/// `referencia/picasapy-osszegzo-hibaablak-1000/` mappába kerül.
+#[test]
+fn az_osszegzo_hibaablak_kepe_egyezik_a_picasapyval() -> Result<(), String> {
+    let mut proba = Proba::uj(680)?;
+    proba.kep_kattintas(4, &[])?;
+    proba.kep_kattintas(2, &[Key::Control])?;
+    proba.kep_kattintas(5, &[Key::Control])?;
+    let mut lemez = Lemez::uj(proba, 0);
+    // csak a középső kijelölt kép valódi fájl, a másik kettő hiányzik: 2/3
+    let mappa = valodi_kepek(&mut lemez, "osszegzo-ablak", &[(2, "ketto.jpg")])?;
+    lemez
+        .proba
+        .menupont_kattintas("menuFile", "menuFileOpenInEditor")?;
+    let hiba = var_hiba(&lemez);
+    let cim = lemez
+        .proba
+        .app
+        .global::<TarsitasAllapot>()
+        .get_hiba_cim()
+        .to_string();
+    assert_eq!(cim, "A fájlművelet nem sikerült");
+    assert_eq!(
+        hiba,
+        "A rendszer alapértelmezett alkalmazása nem tudta megnyitni a kijelölt fájlok 2/3 részét."
+    );
+
+    let minta = image::open(crate::kepernyokep::picasapy_referencia_fajl(
+        "picasapy-osszegzo-hibaablak-1000/osszegzo-hiba.png",
+    )?)
+    .map_err(|hiba| hiba.to_string())?
+    .into_rgb8();
+    let (szel, mag) = minta.dimensions();
+    // a hibaablak lapja középen áll, az ablak aljától 40 képponttal feljebb végződő
+    // területre igazítva, ahogy a PicasaPy `fileOpsErrorDialog` ablaka
+    let (bal, fent) = ((1000 - szel) / 2, (680 - 40 - mag) / 2);
+    let ablak = ablakkep(&lemez.proba)?;
+    let resz = image::imageops::crop_imm(&ablak, bal, fent, szel, mag).to_image();
+    drop(std::fs::remove_dir_all(&mappa));
+    let eltero = elteres([&resz, &minta], (0, 0, szel, mag), &[], "osszegzo-hiba")?;
+    let osszes = (szel * mag) as usize;
+    kiir(&format!(
+        "FELULETHUSEG: osszegzo-hibaablak terulet={bal},{fent},{szel}x{mag} \
+         kuszob=64 eltero={eltero}/{osszes}\n"
+    ))?;
+    assert!(
+        eltero * 100 <= osszes * 5,
+        "az összegző hibaablak eltérése 5% fölött: {eltero}/{osszes}"
+    );
     Ok(())
 }

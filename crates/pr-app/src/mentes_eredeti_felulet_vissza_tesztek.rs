@@ -488,3 +488,6 @@ fn a_ket_kerdest_az_esc_a_szokoz_es_az_enter_is_megsevel_zarja() -> Eredmeny {
 
 #[path = "mentes_eredeti_felulet_lelet_tesztek.rs"]
 mod lelet;
+
+#[path = "mentes_osszes_1000_tesztek.rs"]
+mod osszes;

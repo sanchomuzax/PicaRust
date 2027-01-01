@@ -27,7 +27,7 @@ use crate::mentes_masolat::MentesOrzo;
 use crate::racsmodell::Allapot;
 use crate::sajat_iras::SajatIras;
 use crate::szerkeszto_munkas::SzerkesztoMunkas;
-use crate::{AppWindow, HibasavAllapot, MentesAllapot};
+use crate::{AppWindow, HelyiMenuAllapot, HibasavAllapot, MentesAllapot};
 
 #[path = "mentes_eredeti_felulet_vissza.rs"]
 mod vissza;
@@ -52,6 +52,7 @@ enum Keres {
     /// Van-e a célok között, illetve a fejlécben látott mappákban mentendő.
     Proba {
         celok: Vec<PathBuf>,
+        helyi: Option<PathBuf>,
         mappak: Vec<(usize, Vec<PathBuf>)>,
     },
     /// A kérés előtti vizsgálat: melyik kép mentendő, és kell-e kérdezni.
@@ -68,6 +69,7 @@ enum Valasz {
         van: bool,
         van_eredeti: bool,
         menu_van: bool,
+        helyi_van: bool,
         mappak: Vec<(usize, bool)>,
     },
     Vizsgalva {
@@ -174,12 +176,17 @@ fn munkas_szal(
     for keres in be {
         let valasz = match keres {
             Keres::Leallas => break,
-            Keres::Proba { celok, mappak } => {
+            Keres::Proba {
+                celok,
+                helyi,
+                mappak,
+            } => {
                 bevarva();
                 Valasz::Proba {
                     van: van_mentendo(&celok),
                     van_eredeti: van_mentett_masolat(&celok),
                     menu_van: menu_mentendok(&celok),
+                    helyi_van: helyi.is_some_and(|ut| menu_mentendok(&[ut])),
                     mappak: mappak
                         .into_iter()
                         .map(|(mappa, utak)| (mappa, van_mentendo(&utak)))
@@ -311,6 +318,7 @@ struct Sor {
     /// Változott valami a legutóbbi engedélyvizsgálat óta.
     elavult: bool,
     probalt: Vec<PathBuf>,
+    probalt_helyi: Option<PathBuf>,
     /// A megerősítésre váró visszaállítás vagy visszavonás céljai.
     vissza_celok: Vec<PathBuf>,
     /// A változásjelek legutóbb látott értéke: a rácsé és a megérkezett bélyegképeké.
@@ -505,6 +513,7 @@ impl Felulet {
                 van,
                 van_eredeti,
                 menu_van,
+                helyi_van,
                 mappak,
             } => {
                 let ablak = app.global::<MentesAllapot>();
@@ -515,6 +524,12 @@ impl Felulet {
                     ablak.set_van_mentendo(van && !sor.probalt.is_empty());
                     ablak.set_van_visszaallithato(van_eredeti && !sor.probalt.is_empty());
                     ablak.set_van_menu_mentendo(menu_van && !sor.probalt.is_empty());
+                    ablak.set_van_helyi_mentendo(helyi_van);
+                    let probalt = sor
+                        .probalt_helyi
+                        .as_deref()
+                        .map_or_else(String::new, |ut| ut.to_string_lossy().into_owned());
+                    ablak.set_helyi_probalt(probalt.into());
                     crate::helyimenu_felulet::visszaallitas_engedelye(app);
                 }
                 if self.fejlecek.borrow_mut().rogzit(mappak) {
@@ -565,6 +580,17 @@ impl Felulet {
             sor.jel = jel;
             sor.elavult = true;
         }
+        let helyi = helyi_cel(app, &self.allapot);
+        // a jobb kattintás nullára állítja az engedélyt (#1000): ugyanarra a célra is új próba kell
+        let helyi_valtott = helyi != sor.probalt_helyi
+            || (helyi.is_some() && ablak.get_helyi_probalt().is_empty() && !sor.proba_fut);
+        if helyi_valtott {
+            // cél váltásakor a nyitott menü sora azonnal szürke, nem az előző képé (#1000)
+            ablak.set_van_helyi_mentendo(false);
+            ablak.set_helyi_probalt(Default::default());
+            sor.probalt_helyi = helyi;
+            sor.elavult = true;
+        }
         if celok != sor.probalt {
             if celok.is_empty() {
                 ablak.set_van_mentendo(false);
@@ -573,6 +599,10 @@ impl Felulet {
             }
             sor.probalt = celok;
             sor.elavult = true;
+        }
+        drop(sor);
+        if helyi_valtott {
+            crate::helyimenu_felulet::visszaallitas_engedelye(app);
         }
     }
 
@@ -591,7 +621,15 @@ impl Felulet {
             .map(|&mappa| (mappa, allapot.csoport_utjai(mappa)))
             .collect();
         let celok = sor.probalt.clone();
-        sor.proba_fut = self.keres.send(Keres::Proba { celok, mappak }).is_ok();
+        let helyi = sor.probalt_helyi.clone();
+        sor.proba_fut = self
+            .keres
+            .send(Keres::Proba {
+                celok,
+                helyi,
+                mappak,
+            })
+            .is_ok();
         sor.elavult = false;
         fejlecek.uj = false;
     }
@@ -617,6 +655,17 @@ fn celpontok(app: &AppWindow, allapot: &RefCell<Allapot>) -> Option<Vec<PathBuf>
     } else {
         allapot.kijelolt_utak()
     })
+}
+
+/// A helyi Mentés célképe: nézőben a látott kép, rácsban a jobb kattintott kép (#1000).
+fn helyi_cel(app: &AppWindow, allapot: &RefCell<Allapot>) -> Option<PathBuf> {
+    let allapot = allapot.try_borrow().ok()?;
+    if app.get_nezo_nyitva() {
+        return allapot.nezo_celkep_ut();
+    }
+    usize::try_from(app.global::<HelyiMenuAllapot>().get_kattintott())
+        .ok()
+        .and_then(|id| allapot.fotok.get(id).map(|foto| foto.ut.clone()))
 }
 
 fn visszahivasok_bekotese(app: &AppWindow, felulet: &Rc<Felulet>) {

@@ -1,6 +1,7 @@
 //! A képtáron kívüli, mentett figyelt mappák induló olvasása és figyelése.
 
 use super::egyszeri::{mar_beolvasott, maradek, FigyeloEmlek};
+use super::gyoker_kovetes;
 use super::*;
 use crate::athelyezes::mappa::figyelo_atirasa;
 use pr_scan::scanlist::ScanList;
@@ -485,7 +486,14 @@ fn kulso_gyokerek(gyoker: &Path, jeloltek: &[String], kizart: &[PathBuf]) -> Vec
         let fo_gyoker_eleri = fo_gyoker_alatt
             && (!gyoker_alatt(&normal, &gyoker_feloldva)
                 || szabaly.bejaras_eleri(&gyoker_feloldva, &normal));
-        if fo_gyoker_eleri || !normal.is_dir() || kulon.contains(&normal) {
+        // a lecsatolt figyelt gyökér külön gyökér marad (#1021): a bejárása olvashatatlan
+        // részfa jelzéssel jelzi, így a korábbi mappái megmaradnak és jelölve látszanak.
+        // Az üresen maradt csatolási pont is ilyen, azonos eszközön is. A hiányzó
+        // gyökér is visszatart akkor is, ha a szülője nem üres, ahogy a PicasaPy
+        // gyökér szabálya: a levált meghajtó szülője nem üres. Az átnevezett gyökeret
+        // a `gyoker_kovetes` a bejárás előtt rendezi.
+        let levalasztott = pr_scan::ures_vagy_olvashatatlan(&normal) || !normal.is_dir();
+        if (fo_gyoker_eleri && !levalasztott) || kulon.contains(&normal) {
             continue;
         }
         kulon.push(normal);
@@ -535,9 +543,11 @@ pub(crate) fn indit_mappafigyelot_figyelt_gyokerekkel(
     mut albumok: Option<AlbumForras>,
 ) -> Arc<OlvasasJelzo> {
     let mut emlek = FigyeloEmlek::uj(ismert);
+    let mut elerhetetlen = ElerhetetlenFigyelo::uj();
     indit_figyeloszalat_jelzovel(move |jelzo| {
         // a zár a lépés végéig él: mappaáthelyezés közben a figyelő nem lép (#937)
         let mut athelyezesek = jelzo.athelyezes_zar();
+        gyoker_kovetes::futaskozben(&gyorstar, &mut gyoker, &elozo, &mut athelyezesek, &ki)?;
         figyelo_atirasa(
             &mut athelyezesek,
             &mut gyoker,
@@ -551,7 +561,8 @@ pub(crate) fn indit_mappafigyelot_figyelt_gyokerekkel(
         emlek.kert_atvetele(jelzo.ujraolvasando_elvesz());
         let valtozott = mappafigyelo_lepes(&gyoker, &gyorstar, &mut elozo, &mut emlek, &ki)?;
         picasa::ures_aktiv_ellenorzese(jelzo, volt_aktiv, &elozo, &ki)?;
-        albumfrissites_kuldese(albumok.as_mut(), &elozo, valtozott, &ki)?;
+        elerhetetlen.gyokerek_beallit(beallitas_tar::figyelt_gyokerek_beolvas(&gyorstar, &gyoker));
+        albumfrissites_kuldese(albumok.as_mut(), &mut elerhetetlen, &elozo, valtozott, &ki)?;
         Some(valtozott)
     })
 }
@@ -690,7 +701,15 @@ fn bejart_allapot(
     );
     let mut gyokerek = vec![gyoker.to_path_buf()];
     gyokerek.retain(|ut| !ut.as_os_str().is_empty());
-    gyokerek.extend(kulso_gyokerek(gyoker, &jeloltek, &bejarasi_kizarasok));
+    let mut kulso = kulso_gyokerek(gyoker, &jeloltek, &bejarasi_kizarasok);
+    // olvasható "egyszer" mappa alatt a hiányzó figyelt mappa törlés, nem leválasztás (#662)
+    kulso.retain(|gyoker| {
+        gyoker.is_dir()
+            || !egyszeri
+                .iter()
+                .any(|e| gyoker.starts_with(e) && std::fs::read_dir(e).is_ok())
+    });
+    gyokerek.extend(kulso.iter().cloned());
     let bejaras = gyokerek_bejarasa(&gyokerek, &bejarasi_kizarasok, &egyszeri);
     let mut mappak = mappak_egyesitese(elozo, bejaras);
     mappak.dedup_by(|bal, jobb| bal.ut == jobb.ut);
