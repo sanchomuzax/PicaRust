@@ -98,11 +98,7 @@ fn dekodol_tajolassal(ut: &Path, legalabb: u16, dekoder: Option<&Path>) -> KepEr
         }
     }
     if crate::dhash::nyers_fajl(ut) {
-        if let Ok(bajtok) = std::fs::read(ut) {
-            if let Some(eredmeny) = crate::keresoraszter::beagyazott_elonezet_tajolva(&bajtok) {
-                return Ok(eredmeny);
-            }
-        }
+        return crate::nyers::nyers_kep(ut);
     }
     if video_fajl(ut) {
         return video_kocka(ut, legalabb, dekoder);
