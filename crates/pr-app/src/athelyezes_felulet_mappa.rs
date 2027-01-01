@@ -403,10 +403,13 @@ impl AthelyezesKezelo {
         use crate::mappa_muveletek::MappaEsemeny as M;
         use FeluletiEsemeny as E;
         for esemeny in &mut self.varakozo {
-            // a sorban álló mappatörlés és eltávolítás a régi útra szól, nem követi a mappát; a
-            // megerősítés az áthelyezett mappa nélküli tartalomra szólt, azt a törlés nem viheti el
+            // a sorban álló mappatörlés és eltávolítás a régi útra szól, nem követi a mappát; ha
+            // az áthelyezés új tartalmat vitt a célmappába, a megerősítés arra nem szólt, ezért
+            // a kérés elmarad, és a bevitt mappa nem kerül a lomtárba
             if let E::Mappa(M::Torles(ut, _) | M::Eltavolitas(ut)) = esemeny {
-                if atirt_ut(ut, regi, uj).is_some() || uj.starts_with(&*ut) {
+                if atirt_ut(ut, regi, uj).is_some()
+                    || (uj.starts_with(&*ut) && !regi.starts_with(&*ut))
+                {
                     *esemeny = E::SorbanAlltMappaElmaradt;
                 }
                 continue;
@@ -719,7 +722,10 @@ impl Kezelo {
         } = kesz;
         if horgony_marad {
             // a futó program sem vált (#937): a sorok, az index és a gyökér a régi úton marad, a
-            // mentő szál a régi útra kért írást az új helyre viszi
+            // mentő szál a régi útra kért írást az új helyre viszi; a sorban álló kérésekre viszont
+            // itt is ugyanaz vonatkozik, mint a másik ágon, különben a célmappa sorban álló
+            // törlése a bevitt mappát is viheti
+            self.athelyezes.varakozokat_atir(&regi, &uj);
             self.mentes_kapu().regi_uton_marad();
             let _ = nyugta.send(());
             return self.maradek_hibaja(app, maradek);
