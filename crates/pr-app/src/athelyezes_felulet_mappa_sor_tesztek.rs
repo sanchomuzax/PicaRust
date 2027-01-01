@@ -588,7 +588,7 @@ fn a_horgony_ag_a_celmappa_sorban_allo_torleset_elmaradtta_jeloli() -> Eredmeny 
     let cel = k.gyoker.parent().ok_or("nincs szülő")?.join("máshol");
     let uj = cel.join("képek");
     fs::create_dir_all(&cel)?;
-    fs::rename(&k.gyoker, &uj)?;
+    crate::lomtar::atnevez_kivarva(&k.gyoker, &uj)?;
     fs::create_dir(&k.gyoker)?;
     let kuka = k.gyoker.parent().ok_or("nincs szülő")?.join("kuka-1056");
     use crate::mappa_muveletek::MappaEsemeny as M;

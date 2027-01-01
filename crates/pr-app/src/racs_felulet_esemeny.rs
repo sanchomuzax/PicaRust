@@ -3,6 +3,7 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::mpsc::Sender;
 
 use crate::elrendezes;
 use crate::racsmodell::Allapot;
@@ -45,6 +46,9 @@ pub(crate) enum FeluletiEsemeny {
     KijelolesMegforditasa,
     /// Az Esc a könyvtárban.
     KijelolesTorlese,
+    /// A fájltípus-szűrés változott: kijelölés és filmszalag frissül (#1003).
+    /// A néző horgonya, a csere előtti és utáni képek útvonalai (#1003).
+    FajltipusSzuresValtozott(Option<PathBuf>, Vec<PathBuf>, Vec<PathBuf>),
     CellaMeret(f32),
     PicasaMappakUjratoltese(PathBuf),
     /// Egy mappa rendezése kész (#935): csak ez a mappa olvasódott újra.
@@ -178,4 +182,39 @@ pub(crate) fn konyvtar_szelere(app: &AppWindow, allapot: &RefCell<Allapot>, vege
     if let Some(mappa) = utolso {
         super::mappa_valasztasa(app, allapot, mappa);
     }
+}
+
+/// A rácsban megnyitott kép előnézetét azonnal, a teljes képet háttérben kéri.
+pub(crate) fn kep_megnyitasa(
+    app: &AppWindow,
+    allapot: &RefCell<Allapot>,
+    id: usize,
+    ki: &Sender<crate::felulet::munkasok::Eredmeny>,
+) -> bool {
+    let (foto, elonezet, megnyitas_sorszam, fuggoben_levo_szerkesztes) = {
+        let mut allapot = allapot.borrow_mut();
+        let Some((foto, elonezet)) = allapot.megnyit(id) else {
+            return false;
+        };
+        let megnyitas_sorszam = allapot.nagy_kep_sorszam_novel();
+        let fuggoben_levo_szerkesztes = allapot.fuggoben_levo_szerkesztes(&foto.ut);
+        (foto, elonezet, megnyitas_sorszam, fuggoben_levo_szerkesztes)
+    };
+    app.set_nezo_cim(foto.ut.display().to_string().into());
+    // az előnézet a rács már elforgatott bélyegképe: a forgatás a nagy képpel jön (#683)
+    app.set_nezo_forgatas(0);
+    crate::nezo_felirat::elonezet_latszik(app, true);
+    app.set_nezo_kep(elonezet.unwrap_or_default());
+    app.set_nezo_aktualis_video(crate::felulet::nezo_felulet::foto_video_e(&foto));
+    if !app.get_nezo_nyitva() {
+        app.set_nezo_nyitva(true);
+    }
+    crate::hisztogram::megnyitott_kep_betoltese(
+        id,
+        megnyitas_sorszam,
+        foto,
+        fuggoben_levo_szerkesztes,
+        ki.clone(),
+    );
+    true
 }

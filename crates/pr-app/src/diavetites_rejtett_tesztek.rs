@@ -178,3 +178,98 @@ fn a_gyujtemeny_diavetitese_koveti_a_rejtett_kepek_kapcsolot() -> Result<(), Str
 
     Ok(())
 }
+
+#[test]
+fn a_kikapcsolt_fajltipus_a_diavetites_kepsoraban_sem_szerepel_1003() -> Result<(), String> {
+    let proba = Proba::uj()?;
+    let munkak = Arc::new(Sorban::uj());
+    let allapot = Rc::new(RefCell::new(Allapot::uj(4, Arc::clone(&munkak))));
+    let mappa_ut = PathBuf::from("keptar").join("vegyes");
+    let utak = ["a.jpg", "b.png", "c.gif"].map(|nev| mappa_ut.join(nev));
+    let mappak = vec![Mappa {
+        ut: mappa_ut.clone(),
+        nev: "vegyes".to_string(),
+        fotok: utak
+            .iter()
+            .map(|ut| Foto {
+                ut: ut.clone(),
+                meret: 10,
+                mtime_ns: 1,
+            })
+            .collect(),
+    }];
+    allapot.borrow_mut().hozzaad(mappak[0].clone(), 3);
+    let album = AlbumMappaAdat {
+        albumok: vec![AlbumDefinicio::uj("alb-vegyes", Some("Vegyes"))],
+        fotok: utak
+            .iter()
+            .map(|ut| AlbumFotoAdat {
+                ut: ut.clone(),
+                modositva_ns: 1,
+                felvetel_mp: None,
+                kezi_datum_mp: None,
+                csillagos: false,
+                album_tokenek: vec!["alb-vegyes".to_string()],
+                albumorder: None,
+            })
+            .collect(),
+    };
+    let mut ok = OldalsavKezelo::uj(
+        &TaroltBeallitas::default(),
+        Rc::new(VecModel::default()),
+        RendszerMappak::default(),
+        Vec::new(),
+        None,
+    );
+    ok.alkalmaz_mappak(&proba.app, &mappak);
+    ok.albumok
+        .alkalmaz(&proba.app, albumlista::osszeallit(&[album], 0));
+    let kikapcsolt = vec![pr_scan::fajltipusok::Csoport::Png];
+    assert!(ok.fajltipusok_beallit(kikapcsolt.clone()));
+    assert!(allapot
+        .borrow_mut()
+        .fajltipusok_beallit(kikapcsolt)
+        .is_some());
+    let oldalsav = Rc::new(RefCell::new(ok));
+
+    let (ki, _be) = mpsc::channel();
+    let _kezelo = bekot(&proba.app, &allapot, Some(&oldalsav), &ki);
+    let dia = proba.app.global::<DiavetitesAllapot>();
+    // a fájlnév-felirattal a teljes képsor leolvasható léptetve
+    let kepsor = || -> Vec<String> {
+        while dia.get_felirat_mod() != "filename" {
+            dia.invoke_felirat_mod_leptet();
+        }
+        (0..dia.get_darab())
+            .map(|_| {
+                let nev = dia.get_felirat().to_string();
+                dia.invoke_kovetkezo();
+                nev
+            })
+            .collect()
+    };
+    let vart = ["a.jpg", "c.gif"];
+
+    // az albumból indított diavetítés
+    dia.invoke_idorend_indits("album:alb-vegyes".into(), "Vegyes".into(), false);
+    assert!(dia.get_nyitva());
+    assert_eq!(kepsor(), vart);
+    dia.invoke_kilepes();
+
+    // a mappagyűjtemény diavetítése
+    dia.invoke_idorend_indits(
+        format!("folder:{}", mappa_ut.display()).into(),
+        "vegyes".into(),
+        false,
+    );
+    assert!(dia.get_nyitva());
+    assert_eq!(kepsor(), vart);
+    dia.invoke_kilepes();
+
+    // a sima indítás a rács képeiből
+    dia.invoke_indits();
+    assert!(dia.get_nyitva());
+    assert_eq!(kepsor(), vart);
+    dia.invoke_kilepes();
+    Ok(())
+}

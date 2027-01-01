@@ -327,7 +327,7 @@ fn mappa_torles_942_olvashatatlan_mappa_frissitese_megtartja_a_kepet_es_belyeget
     proba.var("a kép bélyege elkészült", |_| belyeg.is_file())?;
     proba.kezelo.figyelo_olvasas.figyelo_leallit();
     let masik = kuka.0.join("atmeneti");
-    std::fs::rename(&mappa, &masik).map_err(hibaszoveg)?;
+    crate::lomtar::atnevez_kivarva(&mappa, &masik).map_err(hibaszoveg)?;
     std::os::unix::fs::symlink(&mappa, &mappa).map_err(hibaszoveg)?;
     std::fs::write(&belyeg, b"olvasatlan-mappa-belyeg").map_err(hibaszoveg)?;
     let ujraolvasas_elott = super::super::mappamuvelet::teszt_mappa_ujraolvasas_db(&mappa);

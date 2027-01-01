@@ -16,6 +16,9 @@ use crate::felulet_generalt::BeallitasokAllapot;
 use crate::kepernyokep::KepElteres;
 use crate::menusor_felulet::{vegrehajt, Parancs};
 
+#[path = "fajltipusok_kepernyokep_tesztek.rs"]
+mod fajltipusok;
+
 struct MunkaMappa(PathBuf);
 
 impl MunkaMappa {

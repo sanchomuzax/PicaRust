@@ -103,13 +103,21 @@ fn koteg_idk(allapot: &Allapot, forras: &Kotegforras, kartya: &IdorendKartya) ->
     if let Some(kepek) = forras.albumok.get(kartya.azonosito()) {
         return kepek
             .iter()
-            .filter_map(|ut| kep_helye(allapot, ut))
+            .filter_map(|ut| kep_helye(allapot, ut)) // csak a kikapcsolt típus marad ki, a rács szűrése nem hat (#1003)
+            .filter(|id| {
+                allapot
+                    .fotok
+                    .get(*id)
+                    .is_some_and(|f| allapot.tipus_engedelyezett(&f.ut))
+            })
             .take(KOTEG)
             .collect();
     }
     let lathato = |id: &usize| {
         let foto = allapot.fotok.get(*id);
-        foto.is_some_and(|f| !forras.rejtettek.contains(&f.ut))
+        foto.is_some_and(|f| {
+            !forras.rejtettek.contains(&f.ut) && allapot.tipus_engedelyezett(&f.ut)
+        })
     };
     mappa_utja(kartya)
         .and_then(|ut| kepek_helye(allapot, ut))
@@ -517,10 +525,10 @@ impl<F: Mappaforras> Kezelo<F> {
                 } else {
                     kepek_helye(&allapot, ut).is_some_and(|(elso, db)| {
                         (elso..elso + db).any(|id| {
-                            allapot
-                                .fotok
-                                .get(id)
-                                .is_some_and(|f| !nezet.kotegforras.rejtettek.contains(&f.ut))
+                            allapot.fotok.get(id).is_some_and(|f| {
+                                !nezet.kotegforras.rejtettek.contains(&f.ut)
+                                    && allapot.tipus_engedelyezett(&f.ut)
+                            })
                         })
                     })
                 };

@@ -151,6 +151,11 @@ fn csoport(kiterjesztes: &str) -> Option<Csoport> {
     }
 }
 
+/// A fájl kapcsolható csoportja; JPEG és ismeretlen kiterjesztés esetén nincs.
+pub fn fajlcsoport(ut: &Path) -> Option<Csoport> {
+    kiterjesztes(ut).and_then(csoport)
+}
+
 /// A fájlnév PicasaPy szerinti fajtája, a csoportbeállításoktól függetlenül.
 pub fn media_fajta(ut: &Path) -> Option<Fajta> {
     let kiterjesztes = kiterjesztes(ut)?;
