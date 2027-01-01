@@ -253,3 +253,140 @@ fn a_hibas_alaku_lanc_irasa_es_visszavonasa() -> Eredmeny {
     );
     Ok(())
 }
+
+/// A vörösszem kapcsolása a névre illesztve, a futtatott PicasaPy mért
+/// kimeneteivel: minden pontosan `redeye` nevű tag törlődik, a paraméteres
+/// kézi javítás is, különben `redeye=1` kerül a végére, a `Redeye` név nem
+/// egyezik, az írás kanonikusra rendezi. Kiürülő láncnál a `filters` kulcs
+/// törlődik, a kézi javítás a visszavonással jön vissza.
+#[test]
+fn vorosszem_kapcsolasa_bajtra_ket_mappaban() -> Eredmeny {
+    let tar = Tar::uj("csoportos-vorosszem-bajt")?;
+    let (elso, masodik) = (tar.mappa("elso")?, tar.mappa("masodik")?);
+    let (harmadik, negyedik) = (tar.mappa("harmadik")?, tar.mappa("negyedik")?);
+    ir(
+        &elso.join(".picasa.ini"),
+        b"[a.jpg]\r\nfilters=sepia=1;redeye=1,eye64(3f845bcb59418507);\r\ncrop=rect64(1)\r\n",
+    )?;
+    ir(
+        &masodik.join(".picasa.ini"),
+        b"[b.jpg]\r\nfilters=redeye=1;sepia=1;redeye=1,eye64(3f845bcb59418507);\r\nstar=yes\r\n",
+    )?;
+    ir(
+        &harmadik.join(".picasa.ini"),
+        b"[c.jpg]\r\nfilters=redeye=1,eye64(3f845bcb59418507);\r\nstar=yes\r\n",
+    )?;
+    ir(
+        &negyedik.join(".picasa.ini"),
+        b"[d.jpg]\r\nfilters=Redeye=1;sepia=1;\r\n",
+    )?;
+    let utak = vec![
+        elso.join("a.jpg"),
+        masodik.join("b.jpg"),
+        harmadik.join("c.jpg"),
+        negyedik.join("d.jpg"),
+    ];
+    let kesz = alkalmaz(&utak, "redeye", &AtomicBool::new(false), &|_, _, _, _| {});
+    assert!(kesz.hiba.is_none(), "{:?}", kesz.hiba);
+    assert_eq!(
+        maszkolt(&elso),
+        "[a.jpg]\r\nfilters=sepia=1;\r\ncrop=rect64(1)\r\nbackuphash=X\r\n"
+    );
+    assert_eq!(
+        maszkolt(&masodik),
+        "[b.jpg]\r\nfilters=sepia=1;\r\nstar=yes\r\nbackuphash=X\r\n"
+    );
+    assert_eq!(
+        maszkolt(&harmadik),
+        "[c.jpg]\r\nstar=yes\r\nbackuphash=X\r\n"
+    );
+    assert!(
+        ini(&negyedik).contains("filters=redeye=1;sepia=1;redeye=1;"),
+        "{}",
+        ini(&negyedik)
+    );
+    // a kézi javítás a visszavonással jön vissza
+    let kesz = visszavonas(&kesz.korabbi, &AtomicBool::new(false), &|_, _, _, _| {});
+    assert!(kesz.hiba.is_none(), "{:?}", kesz.hiba);
+    assert!(
+        ini(&elso).contains("filters=sepia=1;redeye=1,eye64(3f845bcb59418507);"),
+        "{}",
+        ini(&elso)
+    );
+    assert!(
+        ini(&harmadik).contains("filters=redeye=1,eye64(3f845bcb59418507);"),
+        "{}",
+        ini(&harmadik)
+    );
+    let kesz = alkalmaz(&utak, "redeye", &AtomicBool::new(false), &|_, _, _, _| {});
+    assert!(kesz.hiba.is_none(), "{:?}", kesz.hiba);
+    assert!(ini(&elso).contains("filters=sepia=1;"), "{}", ini(&elso));
+    assert!(
+        ini(&negyedik).contains("filters=redeye=1;sepia=1;redeye=1;"),
+        "{}",
+        ini(&negyedik)
+    );
+    // újra kapcsolva a pontos nevű tagok mind törlődnek, a többi lánc a
+    // hiányzó tagot kapja a végére, az egyetlen kézi javítás kulcsa törlődik
+    let kesz = alkalmaz(&utak, "redeye", &AtomicBool::new(false), &|_, _, _, _| {});
+    assert!(kesz.hiba.is_none(), "{:?}", kesz.hiba);
+    assert!(
+        ini(&elso).contains("filters=sepia=1;redeye=1;"),
+        "{}",
+        ini(&elso)
+    );
+    assert!(
+        ini(&masodik).contains("filters=sepia=1;redeye=1;"),
+        "{}",
+        ini(&masodik)
+    );
+    assert!(
+        ini(&harmadik).contains("filters=redeye=1;"),
+        "{}",
+        ini(&harmadik)
+    );
+    assert!(
+        ini(&negyedik).contains("filters=sepia=1;"),
+        "{}",
+        ini(&negyedik)
+    );
+    Ok(())
+}
+
+/// Valódi menükattintással két mappában: a meglévő vörösszem lekerül, a
+/// második kattintás visszateszi, a köteg visszavonása az előző láncot adja.
+#[test]
+fn vorosszem_menupont_ket_mappaban_kapcsol_es_visszavonhato() -> Eredmeny {
+    let (mut proba, _tar, mappa, _orzo) = felulettel("csoportos-vorosszem-menu")?;
+    let mappa2 = mappa.with_file_name("mappa2");
+    ir(
+        &mappa.join(".picasa.ini"),
+        b"[a.jpg]\nfilters=sepia=1;redeye=1;\n",
+    )?;
+    ir(
+        &mappa2.join(".picasa.ini"),
+        b"[d.jpg]\nfilters=warm=1;redeye=1;\n",
+    )?;
+    ket_mappas_kijeloles(&mut proba, 3);
+    assert!(elerheto(&proba, "menuBatchAutoRedeye"));
+    proba.menupont_kattintas("menuPicture", "menuBatchAutoRedeye")?;
+    var(&mut proba, "vörösszem levétele", |_| {
+        van_visszavonas() && !ini(&mappa).contains("redeye") && !ini(&mappa2).contains("redeye")
+    })?;
+    assert!(ini(&mappa).contains("filters=sepia=1;"), "{}", ini(&mappa));
+    assert!(ini(&mappa2).contains("filters=warm=1;"), "{}", ini(&mappa2));
+    proba.menupont_kattintas("menuPicture", "menuBatchAutoRedeye")?;
+    var(&mut proba, "vörösszem újra", |_| {
+        van_visszavonas()
+            && !super::super::sor_kapu::fuggo_effekt()
+            && ini(&mappa).contains("filters=sepia=1;redeye=1;")
+            && ini(&mappa2).contains("filters=warm=1;redeye=1;")
+    })?;
+    proba.menupont_kattintas("menuEdit", "menuEditUndoBatchEdit")?;
+    var(&mut proba, "vörösszem visszavonása", |_| {
+        !van_visszavonas()
+            && !super::super::sor_kapu::fuggo_effekt()
+            && !ini(&mappa).contains("redeye")
+            && !ini(&mappa2).contains("redeye")
+    })
+}

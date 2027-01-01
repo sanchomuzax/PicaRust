@@ -531,3 +531,76 @@ fn nezoben_videon_es_eszkoz_alatt_a_billentyu_nem_fut() -> Eredmeny {
     assert!(!ini(&mappa2).contains("enhance=1;"), "{}", ini(&mappa2));
     Ok(())
 }
+
+/// A nézőben az aktív eszköz mellett is fut a vörösszem kapcsolása, csak a nyitott
+/// paraméterpanel: a köteg kapcsolja, a második kattintás leveszi. Félkész
+/// vágókeret mellett a kapcsolás kimarad, a kijelölés megmarad.
+#[test]
+fn nezoben_vorosszem_aktiv_eszkoz_alatt_fut_es_masodik_kattintas_leveszi() -> Eredmeny {
+    let (mut proba, _tar, mappa, _orzo) = felulettel("csoportos-vorosszem-eszkoz")?;
+    nezot_nyit(&mut proba, 0)?;
+    proba
+        .app
+        .invoke_szerkeszto_esemeny("crop-enter".into(), 0.0);
+    utemek(&mut proba, 2);
+    assert_eq!(
+        proba.app.get_szerkeszto_allapot().aktiv_eszkoz.as_str(),
+        "crop"
+    );
+    {
+        let vagas = proba.app.global::<crate::VagasAllapot>();
+        vagas.set_sel_bal(0.1);
+        vagas.set_sel_felso(0.2);
+        vagas.set_sel_szel(0.3);
+        vagas.set_sel_mag(0.4);
+        vagas.set_sel_van(true);
+    }
+    proba.menupont_kattintas("menuPicture", "menuBatchAutoRedeye")?;
+    utemek(&mut proba, 4);
+    assert!(!ini(&mappa).contains("redeye"), "{}", ini(&mappa));
+    {
+        let vagas = proba.app.global::<crate::VagasAllapot>();
+        assert!(vagas.get_sel_van(), "a vágókeret kijelölése megmarad");
+        assert_eq!(vagas.get_sel_bal(), 0.1);
+        assert_eq!(vagas.get_sel_szel(), 0.3);
+        vagas.set_sel_van(false);
+    }
+    proba.menupont_kattintas("menuPicture", "menuBatchAutoRedeye")?;
+    var(&mut proba, "vörösszem aktív eszköz alatt", |_| {
+        van_visszavonas() && ini(&mappa).contains("filters=sepia=1;redeye=1;")
+    })?;
+    assert_eq!(
+        proba.app.get_szerkeszto_allapot().aktiv_eszkoz.as_str(),
+        "crop",
+        "az eszköz nyitva marad"
+    );
+    proba.menupont_kattintas("menuPicture", "menuBatchAutoRedeye")?;
+    var(&mut proba, "a második kattintás leveszi", |_| {
+        !super::super::sor_kapu::fuggo_effekt() && !ini(&mappa).contains("redeye")
+    })?;
+    assert!(ini(&mappa).contains("filters=sepia=1;"), "{}", ini(&mappa));
+    proba
+        .app
+        .invoke_szerkeszto_esemeny("crop-cancel".into(), 0.0);
+    Ok(())
+}
+
+/// Videón a nézőbeli vörösszem nem néma: a köteg üzenete szól a
+/// kihagyott videóról, írás nem történik.
+#[test]
+fn nezoben_videon_a_vorosszem_uzenetet_ad() -> Eredmeny {
+    let (mut proba, _tar, mappa, _orzo) = felulettel("csoportos-vorosszem-video")?;
+    assert!(proba.kezelo.nyiss_nezot(&proba.app, 4));
+    var(&mut proba, "a videó a nézőben", |proba| {
+        proba.app.get_nezo_aktualis_video()
+    })?;
+    proba.app.global::<TarsitasAllapot>().set_hiba("".into());
+    proba.menupont_kattintas("menuPicture", "menuBatchAutoRedeye")?;
+    var(&mut proba, "a videó kihagyásának üzenete", |proba| {
+        proba.app.global::<TarsitasAllapot>().get_hiba().as_str() == VIDEO
+    })?;
+    let mappa2 = mappa.with_file_name("mappa2");
+    assert!(!ini(&mappa2).contains("redeye"), "{}", ini(&mappa2));
+    assert!(!ini(&mappa2).contains("film.mp4"), "{}", ini(&mappa2));
+    Ok(())
+}
