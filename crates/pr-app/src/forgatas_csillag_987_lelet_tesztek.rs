@@ -174,6 +174,8 @@ fn a_csillagozottak_kijelolese_csak_a_sajat_csoportban_jelol() -> Eredmeny {
         var(&mut k.proba, "a csoport csillagosai", |p| {
             p.kijelolt() == elvart
         })?;
+        // a kijelölés nem szűri a nézetet
+        assert!(!k.proba.kezelo.allapot.borrow().racs_szurt());
     }
     Ok(())
 }

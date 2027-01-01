@@ -424,6 +424,86 @@ fn oszlop_5945(tipus: u16, ertekek: &[&[u8]]) -> Vec<u8> {
     adat
 }
 
+/// A `(név, szülő, fajta, készült, módosult)` sorokból álló thumbindex.
+fn thumbindex_5945(bejegyzesek: &[(&str, u32, u32, u64, u64)]) -> Vec<u8> {
+    let mut adat = Vec::new();
+    adat.extend_from_slice(&0x4046_6666_u32.to_le_bytes());
+    adat.extend_from_slice(&(bejegyzesek.len() as u32).to_le_bytes());
+    for (nev, szulo, fajta, keszult, modosult) in bejegyzesek {
+        adat.extend_from_slice(nev.as_bytes());
+        adat.push(0);
+        adat.extend_from_slice(&keszult.to_le_bytes());
+        adat.extend_from_slice(&modosult.to_le_bytes());
+        adat.extend_from_slice(&0_u32.to_le_bytes());
+        adat.extend_from_slice(&fajta.to_le_bytes());
+        adat.push(0);
+        adat.push(1);
+        adat.extend_from_slice(&szulo.to_le_bytes());
+    }
+    adat
+}
+
+/// Két forrásrekord ugyanarra a helyi képre; `modositasok` a korábbi és a
+/// későbbi sor módosítási ideje. A győztes rekordot adja vissza.
+fn utkozes_gyoztese(modositasok: [u64; 2]) -> Result<crate::pmp_importer::PhotoRecord, String> {
+    let gyoker = mappa()?;
+    let db3 = gyoker.0.join("db3");
+    let fotok = gyoker.0.join("fotok");
+    fs::create_dir(&db3).map_err(|hiba| hiba.to_string())?;
+    fs::create_dir(&fotok).map_err(|hiba| hiba.to_string())?;
+    let bejegyzesek: [(&str, u32, u32, u64, u64); 4] = [
+        (r"C:\archivum", u32::MAX, 1, 0, 0),
+        ("kozos.jpg", 0, 2, 100, modositasok[0]),
+        (r"D:\friss", u32::MAX, 1, 0, 0),
+        ("kozos.jpg", 2, 2, 200, modositasok[1]),
+    ];
+    fs::write(db3.join("thumbindex.db"), thumbindex_5945(&bejegyzesek))
+        .map_err(|hiba| hiba.to_string())?;
+    let feliratok: [&[u8]; 4] = [b"", b"korabbi sor", b"", b"kesobbi sor"];
+    fs::write(
+        db3.join("imagedata_caption.pmp"),
+        oszlop_5945(0x00, &feliratok),
+    )
+    .map_err(|hiba| hiba.to_string())?;
+    let lekepzo = PathRemapper::from_mappings([
+        (
+            r"C:\archivum".to_string(),
+            fotok.to_string_lossy().into_owned(),
+        ),
+        (
+            r"D:\friss".to_string(),
+            fotok.to_string_lossy().into_owned(),
+        ),
+    ]);
+    let mut rekordok =
+        crate::pmp_importer::iter_photo_records(&db3, &lekepzo).map_err(|hiba| hiba.to_string())?;
+    assert_eq!(rekordok.len(), 1, "az ütköző rekordok közül egy marad");
+    rekordok
+        .pop()
+        .ok_or_else(|| "nincs győztes rekord".to_string())
+}
+
+/// A korábbi sor az újabb: a sorrend nem dönt, a módosítási idő igen.
+#[test]
+fn utkozeskor_a_korabbi_de_ujabb_sor_nyer_5945() -> Result<(), String> {
+    let gyoztes = utkozes_gyoztese([3_000, 2_000])?;
+
+    assert_eq!(gyoztes.row, 1);
+    assert_eq!(gyoztes.modified_filetime, 3_000);
+    assert_eq!(gyoztes.caption.as_deref(), Some("korabbi sor"));
+    Ok(())
+}
+
+/// Holtversenyben az első sor marad, ahogy a PicasaPy `>` összevetése.
+#[test]
+fn egyenlo_idonel_az_elso_sor_nyer_5945() -> Result<(), String> {
+    let gyoztes = utkozes_gyoztese([2_000, 2_000])?;
+
+    assert_eq!(gyoztes.row, 1);
+    assert_eq!(gyoztes.caption.as_deref(), Some("korabbi sor"));
+    Ok(())
+}
+
 #[test]
 fn utkozeskor_az_ujabb_rekord_nyer_es_az_atvetel_nem_duplaz_5945() -> Result<(), String> {
     let gyoker = mappa()?;
@@ -439,21 +519,8 @@ fn utkozeskor_az_ujabb_rekord_nyer_es_az_atvetel_nem_duplaz_5945() -> Result<(),
         (r"D:\friss", u32::MAX, 1, 0, 0),
         ("kozos.jpg", 2, 2, 200, 2_000),
     ];
-    let mut thumbindex = Vec::new();
-    thumbindex.extend_from_slice(&0x4046_6666_u32.to_le_bytes());
-    thumbindex.extend_from_slice(&(bejegyzesek.len() as u32).to_le_bytes());
-    for (nev, szulo, fajta, keszult, modosult) in bejegyzesek {
-        thumbindex.extend_from_slice(nev.as_bytes());
-        thumbindex.push(0);
-        thumbindex.extend_from_slice(&keszult.to_le_bytes());
-        thumbindex.extend_from_slice(&modosult.to_le_bytes());
-        thumbindex.extend_from_slice(&0_u32.to_le_bytes());
-        thumbindex.extend_from_slice(&fajta.to_le_bytes());
-        thumbindex.push(0);
-        thumbindex.push(1);
-        thumbindex.extend_from_slice(&szulo.to_le_bytes());
-    }
-    fs::write(db3.join("thumbindex.db"), thumbindex).map_err(|hiba| hiba.to_string())?;
+    fs::write(db3.join("thumbindex.db"), thumbindex_5945(&bejegyzesek))
+        .map_err(|hiba| hiba.to_string())?;
     for (nev, tipus, ertekek) in [
         (
             "caption",

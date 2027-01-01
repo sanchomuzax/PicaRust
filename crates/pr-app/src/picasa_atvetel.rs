@@ -26,6 +26,19 @@ pub(crate) fn utvonal_kulcs(utvonal: &str, windows_e: bool) -> String {
     felderites::utvonal_kulcs(utvonal, windows_e)
 }
 
+/// Az adatátvétel útvonal-átírója, ha a hívó nem ad egyedit (#6656): Windowson ugyanazon a
+/// gépen nincs mit átírni, máshol a Wine `Z:` meghajtója a gyökérkönyvtár.
+pub(crate) fn alapertelmezett_atiro(windows_e: bool) -> pr_index::pmp_thumbindex::PathRemapper {
+    if windows_e {
+        pr_index::pmp_thumbindex::PathRemapper::azonos_lekepezes()
+    } else {
+        pr_index::pmp_thumbindex::PathRemapper::from_mappings([(
+            "Z:\\".to_string(),
+            "/".to_string(),
+        )])
+    }
+}
+
 /// Az induláskori ajánlat tartós beállításkulcsa a PicasaPy-ban.
 pub const INDULASI_AJANLAT_KULCSA: &str = "discovery/startupOfferDone";
 

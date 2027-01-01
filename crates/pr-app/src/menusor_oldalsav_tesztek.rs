@@ -126,19 +126,28 @@ fn a_menusor_mappanezet_pontja_atvaltja_az_oldalsavot_es_a_pipat() -> Result<(),
 
 #[test]
 fn ctrl_end_az_utolso_mappahoz_ctrl_home_a_racs_elejere_gorget() -> Result<(), String> {
-    let p = Proba::uj("menusor-szele")?;
+    let mut p = Proba::uj("menusor-szele")?;
     p.menupont("menuViewTreeView");
+    // a kattintás a kép mappáját teszi aktívvá, ezért az alapállapotot utána olvassuk
+    p.app.invoke_kep_kattintas(1, false, false);
+    p.kezelo.utem(&p.app);
+    assert_eq!(p.kezelo.kijeloles.kijelolt(), [1]);
     let oldalsav = p.oldalsav_nevei();
     let aktiv = p.app.get_aktiv_mappa();
     let vege = p.utolso_mappa_gorgetese()?;
     assert!(vege < 0.0, "a próbarács nem görgethető");
 
     p.ctrl(Key::End);
+    p.kezelo.utem(&p.app);
     assert_eq!(p.app.get_gorgetes(), vege);
+    assert_eq!(p.kezelo.kijeloles.kijelolt(), [1]);
     p.ctrl(Key::Home);
+    p.kezelo.utem(&p.app);
     assert_eq!(p.app.get_gorgetes(), 0.0);
+    // a kijelölés sem változik (#1147)
+    assert_eq!(p.kezelo.kijeloles.kijelolt(), [1]);
 
-    // csak a rács görög: a fa nem csukódik be, és a kijelölés sem változik
+    // csak a rács görög: a fa nem csukódik be
     assert_eq!(p.oldalsav_nevei(), oldalsav);
     assert_eq!(p.app.get_aktiv_mappa(), aktiv);
     Ok(())

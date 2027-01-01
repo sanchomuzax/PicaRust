@@ -653,3 +653,7 @@ mod tesztek;
 #[cfg(test)]
 #[path = "munkasok_valtozas_tesztek.rs"]
 mod valtozas_tesztek;
+
+#[cfg(test)]
+#[path = "munkasok_figyeles_1116_tesztek.rs"]
+mod figyeles_1116_tesztek;

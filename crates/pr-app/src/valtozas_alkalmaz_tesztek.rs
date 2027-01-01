@@ -709,3 +709,38 @@ fn az_oldalsav_a_teljes_bejaras_friss_mappaszamait_kapja() {
     assert_eq!(adatok[1].nev.to_string(), "ketto");
     assert_eq!(adatok[1].db, 2);
 }
+
+#[test]
+fn a_hatterben_beszurt_kep_utan_a_kijeloles_ugyanazon_a_fajlon_marad_135() {
+    let munkak = Arc::new(Sorban::<Munka>::uj());
+    let mut allapot = Allapot::uj(2, Arc::clone(&munkak));
+    let regi = [
+        foto("keptar/album/a.jpg", 1, 1),
+        foto("keptar/album/b.jpg", 2, 2),
+    ];
+    allapot.hozzaad(mappa("keptar/album", regi.to_vec()), 2);
+    let mut kijeloles = Kijeloles::uj();
+    kijeloles.kattintas(1, false, false, None);
+
+    let uj = vec![mappa(
+        "keptar/album",
+        vec![
+            foto("keptar/album/0.jpg", 9, 9),
+            foto("keptar/album/a.jpg", 1, 1),
+            foto("keptar/album/b.jpg", 2, 2),
+        ],
+    )];
+    let valtozasok = Valtozasok {
+        uj_kepek: vec![PathBuf::from("keptar/album/0.jpg")],
+        ..Valtozasok::default()
+    };
+    valtozas_alkalmaz::alkalmaz(&mut allapot, &mut kijeloles, &valtozasok, &uj);
+
+    // a kijelölt sorszámon ugyanaz a fájl áll, tehát a rá épülő művelet is azt éri
+    assert_eq!(kijeloles.kijelolt(), [2]);
+    assert_eq!(kijeloles.kurzor(), Some(2));
+    assert_eq!(
+        allapot.fotok.get(2).map(|foto| foto.ut.as_path()),
+        Some(Path::new("keptar/album/b.jpg"))
+    );
+}
