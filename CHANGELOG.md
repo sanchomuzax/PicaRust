@@ -6,6 +6,13 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.170.0] - 2027-01-01
+
+- Keresés közben a mappára kattintás a mappa találataira szűkít, a keresés megmarad, és a rács fölött zöld sáv mutatja a látható mappák és képek számát, visszalépő gombbal (#1115).
+- A kijelzők későn érkező adata nem írja felül a felhasználó közbeni új méretét; ha a kijelzők listája üres marad, a mentett nagyra nyitott állapot a várakozás végén is érvénybe lép (#1014).
+- Új próbák: Fókusznagyítás, zaj, hatvanas évek, keretek, átméretezés, szín, tilt és vágás. (#1114)
+- A főmenü frissítése megtartja a megnyitott mappa bélyegképeit, a függő elrejtés pedig ütemezetten újrapróbálkozik. (#1083).
+
 ## [0.169.0] - 2026-12-31
 
 - Az alsó sáv nagyítója bekapcsolva a rács képein húzva a kurzor alatti részletet teljes felbontásban mutatja, a kép megnyitása nélkül, ahogy a PicasaPy. (#1015)

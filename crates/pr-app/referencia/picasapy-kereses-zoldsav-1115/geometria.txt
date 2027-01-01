@@ -1,0 +1,4 @@
+searchActive=True resultCount=2 filterStatusText='1 mappa / 1 kép látható (0,003 másodperc) 0,0 GB'
+filterResultsBar 246,64,754x26 visible=True text=None
+searchBackToViewAll 254,68,204x18 visible=True text=None
+filterStatusLabel 469,69,294x17 visible=True text='1 mappa / 1 kép látható (0,003 másodperc) 0,0 GB'
