@@ -69,7 +69,7 @@ fn aa_kerdes_alatt_atmozgatott_mappaban_a_kivalasztott_fel_irodik_955() -> Resul
 
         let regi = pad.album.clone();
         let uj = regi.with_file_name("mozgatott-keptar");
-        std::fs::rename(&regi, &uj).map_err(|hiba| hiba.to_string())?;
+        crate::lomtar::atnevez_kivarva(&regi, &uj).map_err(|hiba| hiba.to_string())?;
         pad.proba
             .kezelo
             .allapot

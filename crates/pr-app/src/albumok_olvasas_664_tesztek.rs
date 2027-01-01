@@ -320,7 +320,7 @@ fn az_atnevezett_kep_sora_a_kovetkezo_indulaskor_kikerul_664() -> Result<(), Str
     fuggoben_ir(&index_ut, &[(mappak[0].ut.clone(), vec![regi.clone()])])?;
 
     let uj = mappak[0].ut.join("atnevezett.jpg");
-    std::fs::rename(&regi, &uj).map_err(|hiba| hiba.to_string())?;
+    crate::lomtar::atnevez_kivarva(&regi, &uj).map_err(|hiba| hiba.to_string())?;
     mappak[0].fotok[0].ut = uj;
     AlbumForras::uj(&gyorstar).olvas(&mappak);
 
