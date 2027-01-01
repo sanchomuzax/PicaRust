@@ -282,8 +282,8 @@ fn a_keson_erkezo_kijelzo_nem_irja_felul_a_felhasznalo_atmeretezeset() {
     let (varo, _, alkalmazott_meret) = elso_alkalmazas(&varo_ablak, mentett, LEGKISEBB_ABLAK, &[]);
     assert_eq!(varo, Some(mentett));
     assert_eq!(alkalmazott_meret, Some((1200, 800)));
-    // a felhasználó a várakozás alatt átméretezett: a kijelzők megérkező adata
-    // sem a méretét, sem a helyét nem írja felül, és nem nyit nagyra
+    // a felhasználó a várakozás alatt átméretezett: a mérete megmarad, de a
+    // mentett hely és a nagyra nyitott állapot ilyenkor is érvénybe lép
     let atmeretezett = HamisAblak {
         meret: (1150, 700),
         kijelzok: kijelzok.clone(),
@@ -296,7 +296,10 @@ fn a_keson_erkezo_kijelzo_nem_irja_felul_a_felhasznalo_atmeretezeset() {
         &kijelzok,
         alkalmazott_meret,
     );
-    assert_eq!(*atmeretezett.hivasok.borrow(), Vec::<String>::new());
+    assert_eq!(
+        *atmeretezett.hivasok.borrow(),
+        ["helyez 2100,50", "nagyra_nyit"]
+    );
     // beavatkozás nélkül a mentett hely és a nagyra nyitott állapot áll vissza
     let erintetlen = HamisAblak {
         meret: (1200, 800),
@@ -330,20 +333,132 @@ fn ures_kijelzolistan_a_nagyra_nyitott_allapot_a_varakozas_vegen_is_megmarad() {
         meret: (1200, 800),
         ..ablak()
     };
-    varakozas_vege(&erintetlen, mentett, Some((1200, 800)));
+    varakozas_vege(&erintetlen, mentett);
     assert_eq!(*erintetlen.hivasok.borrow(), ["nagyra_nyit"]);
-    // a felhasználó közben átméretezett: a várakozás vége sem nyit nagyra
+    // a felhasználó közben átméretezett: a nagyra nyitott állapot így is érvénybe lép
     let atmeretezett = HamisAblak {
         meret: (1150, 700),
         ..ablak()
     };
-    varakozas_vege(&atmeretezett, mentett, Some((1200, 800)));
-    assert_eq!(*atmeretezett.hivasok.borrow(), Vec::<String>::new());
+    varakozas_vege(&atmeretezett, mentett);
+    assert_eq!(*atmeretezett.hivasok.borrow(), ["nagyra_nyit"]);
     // mentett nagyra nyitás nélkül a várakozás vége nem változtat semmin
     let normal = Mentett {
         maximalizalt: false,
         ..mentett
     };
-    varakozas_vege(&erintetlen, normal, Some((1200, 800)));
+    varakozas_vege(&erintetlen, normal);
     assert_eq!(*erintetlen.hivasok.borrow(), ["nagyra_nyit"]);
+}
+
+#[test]
+fn a_kesoi_valasz_es_ures_kijelzolista_a_visszaallit_idozitojen_megy_vegig() -> Result<(), String> {
+    use slint::ComponentHandle;
+    let pumpa = |feltetel: &dyn Fn() -> bool, hatar: Duration| {
+        let kezd = std::time::Instant::now();
+        while !feltetel() && kezd.elapsed() < hatar {
+            std::thread::sleep(Duration::from_millis(20));
+            slint::platform::update_timers_and_animations();
+        }
+        kezd.elapsed()
+    };
+    // a mentett válasz a csatornán késve érkezik: a visszaallit időzítője alkalmazza
+    let (_ablak, app) = crate::ures_allapot::tesztek::probaablak()?;
+    app.window().set_size(slint::PhysicalSize::new(1000, 680));
+    let (mentett_ki, mentett_be) = mpsc::channel();
+    let (terulet_ki, terulet_be) = mpsc::channel();
+    let _ = terulet_ki.send(Vec::new());
+    let idozito = visszaallit(&app, Olvasas(mentett_be, terulet_be));
+    assert!(idozito.is_some(), "a késői válasz időzítőt kér");
+    mentett_ki
+        .send(ertelmez(
+            None,
+            None,
+            Some("1200"),
+            Some("800"),
+            Some("false"),
+        ))
+        .map_err(|hiba| hiba.to_string())?;
+    pumpa(
+        &|| app.window().size() == slint::PhysicalSize::new(1200, 800),
+        Duration::from_secs(2),
+    );
+    assert_eq!(app.window().size(), slint::PhysicalSize::new(1200, 800));
+    drop(idozito);
+    // üres kijelző lista: a méret azonnal beáll, a nagyra nyitás a várakozás
+    // végén, kb. 3 másodperc alatt lép érvénybe
+    let (_ablak2, app2) = crate::ures_allapot::tesztek::probaablak()?;
+    app2.window().set_maximized(false);
+    app2.window().set_size(slint::PhysicalSize::new(1100, 760));
+    let (mentett_ki2, mentett_be2) = mpsc::channel();
+    let (terulet_ki2, terulet_be2) = mpsc::channel();
+    let _ = terulet_ki2.send(Vec::new());
+    mentett_ki2
+        .send(ertelmez(
+            Some("2100"),
+            Some("50"),
+            Some("1200"),
+            Some("800"),
+            Some("true"),
+        ))
+        .map_err(|hiba| hiba.to_string())?;
+    let idozito2 = visszaallit(&app2, Olvasas(mentett_be2, terulet_be2));
+    assert!(idozito2.is_some());
+    assert_eq!(app2.window().size(), slint::PhysicalSize::new(1200, 800));
+    assert!(
+        !app2.window().is_maximized(),
+        "a helyre várva még nem nagyra nyitott"
+    );
+    let eltelt = pumpa(&|| app2.window().is_maximized(), Duration::from_secs(5));
+    assert!(app2.window().is_maximized(), "üres listánál is nagyra nyit");
+    assert!(
+        eltelt < Duration::from_secs(4),
+        "a várakozás túl hosszú: {eltelt:?}"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_picasapy_hianyzo_esetei_is_vedettek() {
+    let egy = vec![kijelzo((0, 0), (1920, 1080), 1.0)];
+    // érvényes mentés változatlanul áll vissza, a minimumnál nagyobb méret is
+    assert_eq!(
+        alkalmazott_kijelzokkel(
+            ertelmez(
+                Some("60"),
+                Some("40"),
+                Some("1100"),
+                Some("760"),
+                Some("false")
+            ),
+            egy.clone()
+        ),
+        ["meretez 1100x760", "helyez 60,40"]
+    );
+    // minimum nélkül a régi viselkedés: a mentett méret változatlan
+    assert_eq!(
+        igazit_meret((958, 1120), Some((0, 0, 1920, 1200)), (0, 0)),
+        Some((958, 1120))
+    );
+    // szűk asztalon a minimum nyer, a PicasaPy számaival
+    assert_eq!(
+        igazit_meret((700, 500), Some((0, 0, 800, 600)), (993, 419)),
+        Some((993, 500))
+    );
+    // a hely igazítása a minimumra emelt mérettel számol
+    assert_eq!(
+        alkalmazott_kijelzokkel(
+            ertelmez(
+                Some("1900"),
+                Some("100"),
+                Some("300"),
+                Some("500"),
+                Some("false")
+            ),
+            egy
+        ),
+        ["meretez 1013x500", "helyez 1872,100"]
+    );
+    // lebontott beállításíróval a mentés csendben elmarad, nem dob
+    ment(&ablak(), None);
 }
