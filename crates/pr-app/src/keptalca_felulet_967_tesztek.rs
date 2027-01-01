@@ -580,6 +580,7 @@ fn felengedes_utan_nem_ejt(proba: &mut Proba) {
 /// Escape a célkiemelés fölött: kiemelés el, húzás nem indul újra, nem ejt (#967).
 fn escape_megszakit(proba: &mut Proba) -> Result<(), String> {
     assert!(uj_album_cel(&proba.app), "húzás közben nincs célkiemelés");
+    let talca_elotte = talca_utak();
     // a mappasor fölött valódi kiemelés áll, nem üres az állítás (#967)
     let (_, mappa_pont) = mappasor(proba, "album")?;
     huzas_mozog(proba, mappa_pont);
@@ -605,6 +606,8 @@ fn escape_megszakit(proba: &mut Proba) -> Result<(), String> {
     assert!(!uj_album_cel(&proba.app), "a megszakított húzás újraindult");
     egeresemeny(&proba.app, UJ_ALBUM_CEL, PointerEventButton::Left, false);
     felengedes_utan_nem_ejt(proba);
+    assert_eq!(talca_elotte.len(), 1, "húzás előtt a kép a tálcán áll");
+    assert_eq!(talca_utak(), talca_elotte, "a megszakítás a tálcához nyúlt");
     Ok(())
 }
 fn escape_utan_uj_huzas(
@@ -632,7 +635,12 @@ fn az_escape_a_talcarol_huzast_a_cel_kiemelesevel_egyutt_szakitja_meg() -> Resul
     proba.kep_kattintas(6, &[])?;
     bal(&mut proba, ELSO_BELYEG);
     escape_utan_uj_huzas(&mut proba, ELSO_BELYEG, &fajlok[0])?;
-    assert_eq!(talca_utak().len(), 1, "a kép lekerült a tálcáról");
+    // az új album megnyílik, ez törli a kijelölést, és a nem megtartott kép lekerül a tálcáról
+    // (PicasaPy `Main.qml`, `openAlbum`: `clearSelection`)
+    assert!(
+        talca_utak().is_empty(),
+        "az új album után is ott a kijelölt kép"
+    );
     Ok(())
 }
 #[test]
