@@ -199,8 +199,8 @@ fn inditasi_celok_reszletes(
     utak: &[PathBuf],
     alap: &std::path::Path,
 ) -> (Vec<PathBuf>, Vec<PathBuf>) {
-    let mut kepek = Vec::new();
-    let mut mappak = Vec::new();
+    let mut kepek: Vec<PathBuf> = Vec::new();
+    let mut mappak: Vec<PathBuf> = Vec::new();
     for nyers in utak {
         let helyi = nyers
             .to_str()
