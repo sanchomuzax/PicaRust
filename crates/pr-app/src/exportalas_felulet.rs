@@ -314,7 +314,6 @@ mod leallitas_tesztek {
     use crate::exportalas::{
         cel_uritese, exportal_indexbol_haladassal, exportal_jelzo as ej, hatarido_rendezes,
         leallitas_kerese, regi_tartalom_rendezese, uj_leallitas_jelzo as uj, Beallitasok,
-        JELZO_PROBA_ZAR,
     };
     use std::fs;
     use std::path::Path;
@@ -326,10 +325,26 @@ mod leallitas_tesztek {
     ) -> crate::exportalas::Jelentes {
         ej(utak, None, cel, &Beallitasok::default(), true, h, uj())
     }
+    /// Egy másik ablak (szál) kilépése nem állítja le ennek az ablaknak az exportját (#1007).
+    #[test]
+    fn a_masik_szal_leallitasa_nem_erinti_az_exportot() -> Eredmeny {
+        let jelzo = uj();
+        std::thread::spawn(|| {
+            leallitas_kerese();
+            assert!(!crate::exportalas::export_fut(), "idegen exportot lát");
+        })
+        .join()
+        .map_err(|_| "a másik szál elszállt".to_owned())?;
+        assert!(crate::exportalas::export_fut(), "a saját export eltűnt");
+        assert!(!jelzo.0.load(std::sync::atomic::Ordering::Relaxed));
+        // ellenpróba: a saját szál kérése eléri
+        leallitas_kerese();
+        assert!(jelzo.0.load(std::sync::atomic::Ordering::Relaxed));
+        Ok(())
+    }
     /// Megszakadt export, régi ini, határidő és ini-elsőbbség (#1007).
     #[test]
     fn a_leallitott_export_a_celmappat_epen_hagyja() -> Eredmeny {
-        let _zar = JELZO_PROBA_ZAR.lock().unwrap_or_else(|e| e.into_inner());
         let gyoker = std::env::temp_dir().join(format!("pr-1007-export-{}", std::process::id()));
         let _ = fs::remove_dir_all(&gyoker);
         let (forras, cel) = (gyoker.join("forras"), gyoker.join("cel"));

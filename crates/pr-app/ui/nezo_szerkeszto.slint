@@ -175,6 +175,8 @@ export component NezoSzerkeszto inherits Rectangle {
         // a kijelölt fél pásztázásának feltétele (#1037)
         pasztazhato: kep-terulet.nagyitas-skala > 1.01
             && !root.video && root.allapot.aktiv_eszkoz != "crop";
+        fokusz-valtas-tilos: (FinomAllapot.pipetta-aktiv && EffektAllapot.ful == 1)
+            || EffektAllapot.param-pipetta-cel >= 0;
         huzas(dx, dy) => { nagyithato.huz(dx, dy); }
         video: root.video;
         eger(esemeny, x, y) => {

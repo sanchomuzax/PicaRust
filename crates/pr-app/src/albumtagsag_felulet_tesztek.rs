@@ -771,3 +771,6 @@ fn panel_terulet(proba: &Proba, panel: usize) -> Result<(u32, u32, u32, u32), St
 
 #[path = "albumtagsag_nezo_utolso_990_tesztek.rs"]
 mod nezo_utolso_990;
+
+#[path = "albumtagsag_ketkep_955_tesztek.rs"]
+mod ketkep_955;
