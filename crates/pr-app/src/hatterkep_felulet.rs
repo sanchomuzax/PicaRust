@@ -345,6 +345,29 @@ mod tesztek {
         Ok(())
     }
     #[test]
+    fn a_sikertelen_beallitas_utan_a_menupont_ujra_el() -> Eredmeny {
+        let mut kor = Kornyezet::uj("kudarc-ujra-el", |_| None)?;
+        kor.nyit()?;
+        kor.p.billentyu(Key::Return);
+        kor.var_uzenetre()?;
+        assert!(
+            crate::menusor_felulet::elerheto(&kor.p.app, "menuCreateWallpaper"),
+            "sikertelen beállítás után szürke maradt a menüpont"
+        );
+        // nem csak a jelzés él: a pont újra megnyitja a megerősítő ablakot
+        kor.p
+            .menupont_kattintas("menuCreateRoot", "menuCreateWallpaper")?;
+        kor.p.kezelo.utem(&kor.p.app);
+        assert!(
+            kor.p.app.global::<HatterkepAllapot>().get_nyitva(),
+            "sikertelen beállítás után a menüpont nem nyit újra"
+        );
+        kor.p.billentyu(Key::Escape);
+        kor.p.kezelo.utem(&kor.p.app);
+        assert!(!kor.p.app.global::<HatterkepAllapot>().get_nyitva());
+        Ok(())
+    }
+    #[test]
     fn kijeloles_nelkul_a_menupont_szurke() -> Eredmeny {
         let mut kor = Kornyezet::uj("szurke", |_| Some("gsettings"))?;
         kor.p.kezelo.utem(&kor.p.app);
