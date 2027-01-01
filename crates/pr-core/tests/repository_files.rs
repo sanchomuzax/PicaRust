@@ -216,6 +216,20 @@ fn a_windowsos_osszegzo_minden_reszt_megvar_es_a_ket_szuro_kiegeszito() -> Resul
     }
     let ciklus = r#"for resz in "$PROBA_NEZO_ES_RACS" "$PROBA_TOBBI_FELULET" "$PROBA_TOBBI"; do"#;
     assert_eq!(ci.matches(ciklus).count(), 2, "a próbák és a lefedettség");
+    // a mérés a beolvadások ellenőrzését nem tarthatja fel, éjjel viszont lefut
+    let (_, meres) = ci
+        .split_once("      - name: Lefedettség (csak mér, küszöb nélkül)\n")
+        .ok_or("nincs lefedettségmérés a ci.yml-ben")?;
+    assert!(
+        meres.starts_with(
+            "        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'\n"
+        ),
+        "a lefedettség beolvadásnál is futna"
+    );
+    assert!(
+        ci.contains("  schedule:\n    - cron: "),
+        "nincs éjjeli futás"
+    );
     Ok(())
 }
 
