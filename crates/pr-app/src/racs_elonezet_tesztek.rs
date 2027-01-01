@@ -401,6 +401,67 @@ fn a_fokuszvesztes_elengedi_a_billentyuket() -> Result<(), String> {
     Ok(())
 }
 
+#[test]
+fn az_elnyelt_felengedest_az_ablak_gombjelzese_potolja() -> Result<(), String> {
+    use winit::keyboard::ModifiersState;
+    let (mut proba, _mappa) = kornyezet("1015-elonezet-elnyelt")?;
+    kijelol(&mut proba, 0)?;
+    let gombok = |proba: &Proba, allapot: ModifiersState| {
+        crate::racs_elonezet_felulet::ablakesemeny(
+            &proba.app,
+            &winit::event::WindowEvent::ModifiersChanged(allapot.into()),
+        );
+    };
+    // az ablak jelzése önmagában nem nyit: az AltGr Windowson Ctrl és Alt együtt
+    gombok(&proba, ModifiersState::CONTROL | ModifiersState::ALT);
+    nem_jelenik_meg(&mut proba, "csak az ablak jelezte a két gombot")?;
+    ctrl_alt(&proba);
+    gombok(&proba, ModifiersState::CONTROL | ModifiersState::ALT);
+    megjelenik(&mut proba)?;
+    // a felengedés eseménye nem ér ide, az ablak jelzése igen
+    gombok(&proba, ModifiersState::CONTROL);
+    utemez(&mut proba);
+    nem_latszik(&proba)
+}
+
+#[test]
+fn a_ctrl_kattintassal_levett_kep_fokuszkep_marad() -> Result<(), String> {
+    let (mut proba, _mappa) = kornyezet("1015-elonezet-levett")?;
+    kijelol(&mut proba, 0)?;
+    atmeretez(&mut proba, 1000, 680);
+    let hely = proba.cella_kozepe(0)?;
+    proba.kattint(hely.0, hely.1, &[Key::Control]);
+    if !proba.kijelolt().is_empty() {
+        return Err("a Ctrl+kattintás nem vette le a kijelölést".to_string());
+    }
+    atmeretez(&mut proba, 1400, 900);
+    ctrl_alt(&proba);
+    megjelenik(&mut proba)?;
+    latszik(&proba, KIS_HELY, KEK)?;
+    elenged(&mut proba);
+    Ok(())
+}
+
+#[test]
+fn nyomva_tartas_kozben_a_fokuszkep_es_a_nezo_valtasat_koveti() -> Result<(), String> {
+    let (mut proba, _mappa) = kornyezet("1015-elonezet-valtas")?;
+    kijelol(&mut proba, 0)?;
+    ctrl_alt(&proba);
+    megjelenik(&mut proba)?;
+    latszik(&proba, KIS_HELY, KEK)?;
+    proba.app.set_fokuszalt_kep(1);
+    porget(&mut proba, Duration::from_millis(50));
+    megjelenik(&mut proba)?;
+    latszik(&proba, NAGY_HELY, PIROS)?;
+    // a néző a másik képpel nyílik meg, a rács fókuszképe közben nem változik
+    proba.app.invoke_kep_megnyitva(0);
+    porget(&mut proba, Duration::from_millis(50));
+    megjelenik(&mut proba)?;
+    latszik(&proba, KIS_HELY, KEK)?;
+    elenged(&mut proba);
+    Ok(())
+}
+
 fn alkalmaz(proba: &mut Proba, gyorstar: &Path) {
     let indulo = crate::munkasok::InduloBeallitas {
         tarolt: beallitas_tar::beolvas(gyorstar),

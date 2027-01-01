@@ -87,14 +87,13 @@ fn szal(keresek: Receiver<Keres>, valaszok: Sender<Valasz>) {
     }
 }
 
-/// A megmutatandó kép: a nézőben a nézett, a rácsban a kijelölt fókuszkép. Videónak nincs.
+/// A megmutatandó kép: a nézőben a nézett, a rácsban a fókuszkép. Videónak nincs. A Ctrl+kattintással
+/// levett kép is fókuszkép marad (PicasaPy `MainLibrarySelectionState.qml`, `handleThumbClick`).
 fn cel(app: &AppWindow, allapot: &Allapot, fokuszalt: i32) -> Option<Cel> {
     let id = if app.get_nezo_nyitva() {
         allapot.nezett?
     } else {
-        usize::try_from(fokuszalt)
-            .ok()
-            .filter(|&id| allapot.kijelolt_e(id))?
+        usize::try_from(fokuszalt).ok()?
     };
     let foto = allapot.fotok.get(id)?;
     if video_fajl(&foto.ut) {
@@ -199,13 +198,20 @@ pub(crate) fn indulo_beallitas(app: &AppWindow, ertek: Option<&str>) {
         .set_engedelyezve(logikai_ertek(ertek, true));
 }
 
-/// Fókuszvesztéskor a lenyomott billentyűk elfelejtődnek: a felengedés máshová érkezik.
+/// Az ablak szintjén is követi az elengedést: fókuszvesztéskor a felengedés másik ablakba érkezik,
+/// egy közben megnyílt párbeszéd pedig elnyelheti, és az előnézet fölötte ragadna.
 pub(crate) fn ablakesemeny(app: &AppWindow, esemeny: &winit::event::WindowEvent) {
-    if matches!(esemeny, winit::event::WindowEvent::Focused(false)) {
-        let allapot = app.global::<RacsElonezetAllapot>();
-        allapot.set_ctrl(false);
-        allapot.set_alt(false);
-    }
+    let (ctrl, alt) = match esemeny {
+        winit::event::WindowEvent::Focused(false) => (false, false),
+        winit::event::WindowEvent::ModifiersChanged(gombok) => {
+            (gombok.state().control_key(), gombok.state().alt_key())
+        }
+        _ => return,
+    };
+    let allapot = app.global::<RacsElonezetAllapot>();
+    // csak az elengedést veszi át: lenyomni a billentyű eseménye tud, mert az AltGr nem Alt
+    allapot.set_ctrl(allapot.get_ctrl() && ctrl);
+    allapot.set_alt(allapot.get_alt() && alt);
 }
 
 #[cfg(test)]

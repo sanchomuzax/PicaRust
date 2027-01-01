@@ -70,7 +70,8 @@ fn a_felugro_elonezet_a_picasapy_kepevel_egyezik_1015() -> Result<(), String> {
             e.osszes_pixel
         )
         .map_err(|hiba| hiba.to_string())?;
-        if !e.egyezik(0.05) {
+        // az 1 képpontos elcsúszás 3-5% eltérés, ezért itt szűkebb a határ a szokásosnál
+        if !e.egyezik(0.01) {
             hibak.push(format!("{nev}: {:.2}% eltérés", e.eltero_arany() * 100.0));
         }
         elenged(&mut proba);
