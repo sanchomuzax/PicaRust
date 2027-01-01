@@ -47,6 +47,7 @@ mod mentesi_ellenorzes;
 // Az induló beolvasás és a mappafigyelő gyökerei (#410).
 mod oldalsav;
 mod programnev;
+mod racs_elonezet_felulet;
 mod rendszer_vagolap;
 // A Windows valódi (átirányított) rendszermappái (#662).
 mod rendszermappak_windows;

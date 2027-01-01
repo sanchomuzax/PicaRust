@@ -254,14 +254,7 @@ pub(super) fn picasa_adatimport_futtatasa(
     let db3_mappak: Vec<PathBuf> = parok.iter().map(|(_, db3)| db3.clone()).collect();
     let figyelt_mappak = picasa_figyelt_mappai(&db3_mappak);
 
-    let remapper = if cfg!(windows) {
-        pr_index::pmp_thumbindex::PathRemapper::azonos_lekepezes()
-    } else {
-        pr_index::pmp_thumbindex::PathRemapper::from_mappings([(
-            "Z:\\".to_string(),
-            "/".to_string(),
-        )])
-    };
+    let remapper = crate::picasa_atvetel::alapertelmezett_atiro(cfg!(windows));
     // A PicasaPy menete: mappánként beolvassa a db3-at és kiírja a `.picasa.ini`-be, az indexet
     // csak a végén nyitja (névtelen arcok, videódátum), így hibás db3-nál nem jön létre index.
     // A névjegyzék figyelmeztetése és a jelszó mappánként, azonnal megy tovább: egy későbbi

@@ -51,7 +51,7 @@ struct Valasz {
     id: i32,
     kep: Option<Vec<u8>>,
 }
-fn video_fajl(ut: &std::path::Path) -> bool {
+pub(crate) fn video_fajl(ut: &std::path::Path) -> bool {
     const VIDEOK: [&str; 24] = [
         "3g2", "3gp", "asf", "avi", "divx", "m2t", "m2ts", "m2v", "m4v", "mkv", "mmv", "mod",
         "mov", "mp4", "mpeg", "mpg", "mts", "ogg", "ogv", "tod", "tp", "ts", "ty", "wmv",

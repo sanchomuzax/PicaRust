@@ -158,6 +158,11 @@ fn a_nagyito_kapcsoloja_es_huzasa_mukodik() -> Result<(), String> {
     if vilagos < 200 {
         return Err("a kapcsoló fölött nem jelent meg a buboréksúgó".to_string());
     }
+    let sugo = proba.app.global::<RacsNagyitoAllapot>().get_latott_sugo();
+    if sugo != "Ide kattintva és az egérmutatót a fotókra húzva kinagyíthatja a részleteket"
+    {
+        return Err(format!("a buboréksúgó szövege nem a PicasaPy-é: {sugo:?}"));
+    }
     if (proba.app.get_nezo_nagyitas_x() - 598.0).abs() > 1.0 {
         return Err("a csúszka helye nem a várt helyen van az 1000-es ablakban".to_string());
     }
@@ -728,6 +733,65 @@ fn a_huzas_masik_csoportba_atmenve_eltunteti_a_lencset() -> Result<(), String> {
             > 0.0
     {
         return Err("másik csoportba húzva is látszik a lencse".to_string());
+    }
+    Ok(())
+}
+
+/// A lassan odahúzott lencse képe az adott kurzorhely mérce-képe.
+fn huzott_kep(proba: &mut Proba, hely: (f32, f32)) -> Result<Vec<u8>, String> {
+    huzas(proba, hely, hely, false);
+    for _ in 0..50 {
+        utemez(proba);
+    }
+    let kep = lencse_kepe(proba)?;
+    elenged(proba, hely);
+    Ok(kep)
+}
+
+fn lencse_kepe(proba: &Proba) -> Result<Vec<u8>, String> {
+    if kep_id(proba) != 1 {
+        return Err("a kivágat nem érkezett meg".to_string());
+    }
+    let kep = proba.app.global::<RacsNagyitoAllapot>().get_kep();
+    let puffer = kep.to_rgba8().ok_or("a lencse képe nem olvasható")?;
+    Ok(puffer.as_bytes().to_vec())
+}
+
+#[test]
+fn gyors_huzas_utan_a_lencse_a_legutolso_kurzorhely_reszletet_mutatja() -> Result<(), String> {
+    let mut proba = Proba::uj(680)?;
+    let kep_ut =
+        std::env::temp_dir().join(format!("picarust-1015-gyors-{}.png", std::process::id()));
+    let _takaritas = Takaritas(vec![kep_ut.clone()]);
+    image::RgbImage::from_fn(300, 200, |x, y| image::Rgb([x as u8, y as u8, 7]))
+        .save(&kep_ut)
+        .map_err(|hiba| hiba.to_string())?;
+    {
+        let mut allapot = proba.kezelo.allapot.borrow_mut();
+        allapot.fotok[1].meret = std::fs::metadata(&kep_ut).map_or(0, |m| m.len());
+        allapot.fotok[1].ut = kep_ut.clone();
+        allapot.fotok[1].mtime_ns = 1;
+    }
+    proba.kattint(KAPCSOLO.0, KAPCSOLO.1, &[]);
+    let kozep = proba.cella_kozepe(1)?;
+    let elso = (kozep.0 - 60.0, kozep.1 - 30.0);
+    let utolso = (kozep.0 + 50.0, kozep.1 + 40.0);
+    let merce = huzott_kep(&mut proba, utolso)?;
+    if huzott_kep(&mut proba, elso)? == merce {
+        return Err("a két kurzorhely ugyanazt a részletet adja, a próba nem mér".to_string());
+    }
+    // gyors húzás ugyanazon a képen: a mozdulatok között nincs várakozás
+    huzas(&mut proba, elso, elso, false);
+    for hely in [kozep, utolso, elso, kozep, utolso] {
+        mozgat(&proba, hely);
+    }
+    for _ in 0..80 {
+        utemez(&mut proba);
+    }
+    let kapott = lencse_kepe(&proba)?;
+    elenged(&mut proba, utolso);
+    if kapott != merce {
+        return Err("a lencse nem a legutolsó kurzorhely részletét mutatja".to_string());
     }
     Ok(())
 }

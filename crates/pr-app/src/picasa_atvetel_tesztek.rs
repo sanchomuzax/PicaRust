@@ -705,3 +705,26 @@ fn az_adopt_kihagyja_az_ures_utvonalat_es_szuri_a_vegyes_kijelolest() {
         }
     );
 }
+
+#[test]
+fn windowson_az_alapertelmezett_atiro_valtozatlanul_atenged_6656() {
+    let atiro = alapertelmezett_atiro(true);
+    assert_eq!(
+        atiro.remap(r"C:\Users\felhasznalo\Pictures\kep.jpg"),
+        Some(r"C:\Users\felhasznalo\Pictures\kep.jpg".to_string())
+    );
+    assert_eq!(
+        atiro.remap("D:/Fotok/2009"),
+        Some(r"D:\Fotok\2009".to_string())
+    );
+}
+
+#[test]
+fn mas_rendszeren_az_alapertelmezett_atiro_csak_a_wine_meghajtot_forditja_6656() {
+    let atiro = alapertelmezett_atiro(false);
+    assert_eq!(atiro.remap(r"C:\Users\felhasznalo\Pictures\kep.jpg"), None);
+    assert_eq!(
+        atiro.remap(r"Z:\mnt\kepek\kep.jpg"),
+        Some("/mnt/kepek/kep.jpg".to_string())
+    );
+}
