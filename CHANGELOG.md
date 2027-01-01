@@ -6,6 +6,12 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.175.0] - 2027-01-01
+
+- Kibővültek a Tulajdonságok-panel formázásának PicasaPy-mércéjű Rust-próbái (#905).
+- A kétképes nézetben a pipettával mintát véve a másik képre kattintás nem váltja át a kijelölt képet, lapozáskor pedig a semleges pipetta kikapcsol (#955).
+- A lefedettség mérése éjjel fut, nem minden beolvadásnál, így a fő ág ellenőrzése hamarabb végez (#1304).
+
 ## [0.174.0] - 2027-01-01
 
 - A beágyazott előnézet nélküli, tömörítetlen RAW kép (például DNG) is megnyílik a rácsban, a nézőben és a szerkesztőben, a PicasaPy színeivel. A tömörített RAW fájlokból továbbra is csak az előnézet látszik (#1025).
