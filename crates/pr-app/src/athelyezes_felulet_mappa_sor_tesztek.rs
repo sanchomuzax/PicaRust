@@ -479,11 +479,53 @@ fn a_celmappa_sorban_allo_torlese_a_bevitt_mappat_nem_viszi_a_lomtarba() -> Ered
         masik.join("z.jpg").is_file(),
         "a célmappa sem kerül a lomtárba"
     );
-    assert!(!kuka.join("Cél mappa").exists(), "a kuka üres");
+    assert!(
+        !kuka.join("files").join("Cél mappa").exists(),
+        "a kuka üres"
+    );
     assert_eq!(
         hibasav(&mut k),
         "A sorban álló kérés elmaradt, mert a mappa közben megváltozott."
     );
+    Ok(())
+}
+
+#[test]
+fn a_kozos_os_sorban_allo_torlese_a_belso_athelyezes_utan_lefut() -> Eredmeny {
+    let mut k = Kornyezet::felepitve(|gyoker| {
+        let evek = gyoker.join("Évek");
+        kep(&evek.join("e.jpg"))?;
+        kep(&evek.join("Nyári képek").join("a.jpg"))?;
+        kep(&evek.join("Archív").join("z.jpg"))?;
+        kep(&gyoker.join("Cél mappa").join("c.jpg"))
+    })?;
+    let evek = k.mappa("Évek");
+    let (forras, archiv) = (evek.join("Nyári képek"), evek.join("Archív"));
+    let _torles = torlest_bekot(&k, None);
+    kijelolt(&mut k, &forras.join("a.jpg"))?;
+    // a mozgatás az Évek mappán belül marad, ezért a megerősített tartalom nem változik
+    let valasz = blokkolo_athelyezes(&mut k, &forras, Some(archiv.clone()), None)?;
+    mozgatas_szakasz(&k);
+    let kuka = k.gyoker.parent().ok_or("nincs szülő")?.join("kuka-os-1056");
+    use crate::mappa_muveletek::MappaEsemeny as M;
+    kuld(
+        &k,
+        FeluletiEsemeny::Mappa(M::Torles(evek.clone(), Some(kuka.clone()))),
+    )?;
+    utem(&mut k);
+    assert_eq!(sor_hossz(&k), 1, "a mappatörlés vár");
+    valasz.send(())?;
+    k.var("az Évek törlése", |_| !evek.exists())?;
+    let torolt = kuka.join("files").join("Évek");
+    assert!(
+        torolt
+            .join("Archív")
+            .join("Nyári képek")
+            .join("a.jpg")
+            .is_file(),
+        "az áthelyezett mappa az új helyéről, az Évek mappával együtt került a lomtárba"
+    );
+    assert!(sor_ures(&k), "a sor kiürült");
     Ok(())
 }
 
