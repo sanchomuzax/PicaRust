@@ -98,11 +98,9 @@ fn dekodol_tajolassal(ut: &Path, cel: Dekodcel, dekoder: Option<&Path>) -> KepEr
         }
     }
     if crate::dhash::nyers_fajl(ut) {
-        if let Ok(bajtok) = std::fs::read(ut) {
-            if let Some(eredmeny) = crate::keresoraszter::beagyazott_elonezet_tajolva(&bajtok) {
-                return Ok(eredmeny);
-            }
-        }
+        // amit a nyers olvasó nem ismer, arra a beágyazott sima kép marad, ahogy eddig
+        return crate::nyers::nyers_kep(ut)
+            .or_else(|ok| teljes_meretben(ut).map_err(|e| format!("{ok}; {}: {e}", ut.display())));
     }
     if video_fajl(ut) {
         return video_kocka(ut, cel.legalabb(), dekoder);
