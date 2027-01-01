@@ -6,6 +6,12 @@ közben naponta jön kiadás. A változások töredékfájlokban gyűlnek a `cha
 
 ## [Nem kiadott]
 
+## [0.177.0] - 2027-01-01
+
+- Háttérmunka közben (például beolvasás, bélyegképek készítése, arckeresés) az állapotsor kék sávján fénycsík halad végig, ahogy a PicasaPy-ban; exportálásnál és importálásnál még nem (#967).
+- Húzás közben az Escape megszakítja a húzást: a célhely kiemelése eltűnik, és a kép nem kerül sehová (#967).
+- A linuxos ellenőrzés a próbák után is kiírja a szabad memóriát és lemezt, a lefedettségmérés pedig jelzi, ha részleges (#1304).
+
 ## [0.176.0] - 2027-01-01
 
 - Ha a rács elég széles (1024 képpontnál szélesebb), a Ctrl és az Alt együttes lenyomva tartása felugró előnézetben mutatja a kijelölt képet; elengedéskor eltűnik (#1015).
