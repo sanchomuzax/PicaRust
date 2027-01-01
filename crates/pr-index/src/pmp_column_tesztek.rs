@@ -162,3 +162,79 @@ fn a_helyes_tipus_a_star_es_az_ismeretlen_oszlop_atmegy_2521() -> Result<(), Str
     assert_eq!(ismeretlen.values, [crate::pmp_column::PmpValue::U32(3)]);
     Ok(())
 }
+
+/// A megadott típusú, egyrekordos oszlop a fajtájához illő törzzsel.
+fn egyrekordos_oszlop(tipus: u16) -> Vec<u8> {
+    let mut adat = fejlec(tipus, 1);
+    match tipus {
+        0x00 | 0x06 => adat.extend_from_slice(b"x\0"),
+        0x02 | 0x04 => adat.extend_from_slice(&7_u64.to_le_bytes()),
+        _ => adat.extend_from_slice(&7_u32.to_le_bytes()),
+    }
+    adat
+}
+
+/// A PicasaPy `test_a_MERT_tipusok` megfelelője: a típustábla minden sora
+/// átengedi a mért típust, a mástól eltérő típust pedig hibának veszi. A
+/// `long` és a `tags` is itt van.
+#[test]
+fn a_tipustabla_minden_oszlopa_a_mert_tipust_varja_2521() -> Result<(), String> {
+    for (oszlop, elvart) in [
+        ("caption", 0x00_u16),
+        ("rotate", 0x00),
+        ("filters", 0x00),
+        ("deferredface", 0x00),
+        ("deferredregion", 0x00),
+        ("geoview", 0x00),
+        ("tags", 0x06),
+        ("crop64", 0x04),
+        ("lat", 0x02),
+        ("long", 0x02),
+    ] {
+        let fajl = fajlnev()?;
+        fs::write(&fajl.0, egyrekordos_oszlop(elvart)).map_err(|hiba| hiba.to_string())?;
+        let jo = crate::pmp_column::read_pmp_column(&fajl.0, Some(oszlop))
+            .map_err(|hiba| format!("{oszlop}: {hiba}"))?;
+        assert_eq!(jo.field_type, elvart, "{oszlop}");
+
+        fs::write(&fajl.0, egyrekordos_oszlop(0x01)).map_err(|hiba| hiba.to_string())?;
+        let hiba = crate::pmp_column::read_pmp_column(&fajl.0, Some(oszlop))
+            .err()
+            .ok_or_else(|| format!("{oszlop}: a rossz típus nem adott hibát"))?
+            .to_string();
+        assert!(hiba.contains(oszlop), "{hiba}");
+        assert!(hiba.contains(&format!("{elvart:#04x}")), "{hiba}");
+        assert!(hiba.contains("0x01"), "{hiba}");
+    }
+    Ok(())
+}
+
+/// A hibaüzenet a fájlt is megnevezi, ahogy a PicasaPy: a típuseltérés és a
+/// fejléc hibái egyaránt.
+#[test]
+fn a_hibauzenet_megnevezi_a_fajlt() -> Result<(), String> {
+    let fajl = fajlnev()?;
+    let nev = fajl.0.display().to_string();
+    let mut hibas_magic = egyrekordos_oszlop(0x02);
+    hibas_magic[0] = 0;
+    let mut eltero_mezotipus = egyrekordos_oszlop(0x02);
+    eltero_mezotipus[12] = 0x07;
+    let mut hibas_konstans = egyrekordos_oszlop(0x02);
+    hibas_konstans[8] = 3;
+    let ismeretlen_tipus = egyrekordos_oszlop(0x09);
+    for (eset, oszlop, adat) in [
+        ("rossz oszloptípus", Some("long"), egyrekordos_oszlop(0x01)),
+        ("magic", None, hibas_magic),
+        ("mezőtípus", None, eltero_mezotipus),
+        ("konstans", None, hibas_konstans),
+        ("ismeretlen típuskód", None, ismeretlen_tipus),
+    ] {
+        fs::write(&fajl.0, adat).map_err(|hiba| hiba.to_string())?;
+        let hiba = crate::pmp_column::read_pmp_column(&fajl.0, oszlop)
+            .err()
+            .ok_or_else(|| format!("{eset}: nem adott hibát"))?
+            .to_string();
+        assert!(hiba.contains(&nev), "{eset}: {hiba}");
+    }
+    Ok(())
+}

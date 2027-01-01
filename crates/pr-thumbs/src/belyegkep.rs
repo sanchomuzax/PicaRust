@@ -142,6 +142,16 @@ fn video_kocka(ut: &Path, legalabb: u16, dekoder: Option<&Path>) -> KepEredmeny 
 /// A PicasaPy határa öt másodperc, az `ffmpeg` ága is annyi.
 pub const VIDEO_IDOHATAR: std::time::Duration = std::time::Duration::from_secs(5);
 
+/// A videó dekóder határidejének túllépését jelző hibaszöveg vége.
+const IDOTULLEPES_VEGE: &str = "időtúllépés";
+
+/// Igaz, ha a bélyegkép azért maradt el, mert a videó dekódere a határidőig nem végzett. A
+/// PicasaPy ilyenkor sérült képként jelzi a videót (#1116).
+#[must_use]
+pub fn video_idotullepes(hiba: &str) -> bool {
+    hiba.ends_with(IDOTULLEPES_VEGE)
+}
+
 fn varj_folyamat(
     gyerek: &mut std::process::Child,
     hatar: std::time::Instant,
@@ -157,7 +167,7 @@ fn varj_folyamat(
             Ok(None) | Err(_) => {
                 let _ = gyerek.kill();
                 let _ = gyerek.wait();
-                return Err(format!("{}: {eszkoz} időtúllépés", ut.display()));
+                return Err(format!("{}: {eszkoz} {IDOTULLEPES_VEGE}", ut.display()));
             }
         }
     }
@@ -471,6 +481,10 @@ pub(crate) fn ment(cel: &Path, kep: &RgbImage) -> Result<(), String> {
 mod lanc_tesztek;
 
 #[cfg(test)]
+#[path = "belyegkep_idohatar_tesztek.rs"]
+mod idohatar_tesztek;
+
+#[cfg(test)]
 mod tesztek {
     use super::*;
 
@@ -736,61 +750,6 @@ mod tesztek {
             windows_video_kocka(&hibas, 144, std::time::Instant::now() + VIDEO_IDOHATAR).is_err()
         );
 
-        let _ = std::fs::remove_dir_all(&gy);
-        Ok(())
-    }
-
-    /// A beragadt videó dekódoló az határnál megáll, és nem tartja fel a
-    /// következő bélyegképet sem.
-    #[cfg(unix)]
-    #[test]
-    fn a_beragadt_video_dekodolo_az_idohatarnal_megall() -> Result<(), String> {
-        assert!(VIDEO_IDOHATAR > std::time::Duration::ZERO);
-        assert!(VIDEO_IDOHATAR <= std::time::Duration::from_secs(5));
-
-        let mut gyerek = std::process::Command::new("sleep")
-            .arg("3")
-            .spawn()
-            .map_err(|hiba| hiba.to_string())?;
-        let kezdete = std::time::Instant::now();
-        let eredmeny = varj_folyamat(
-            &mut gyerek,
-            std::time::Instant::now() + std::time::Duration::from_millis(150),
-            Path::new("beragadt.mp4"),
-            "ffmpeg",
-        );
-
-        assert!(eredmeny.is_err(), "a beragadt dekódoló nem állt meg");
-        assert!(
-            kezdete.elapsed() < std::time::Duration::from_secs(2),
-            "a határ után is tovább várt"
-        );
-
-        // A következő bélyegkép is elkészül a beragadt dekódoló után: a
-        // sor nem ragad be, a következő kép dekódolása végigmegy.
-        let gy = std::env::temp_dir().join(format!("pr-thumbs-beragadt-{}", std::process::id()));
-        if gy.exists() {
-            std::fs::remove_dir_all(&gy).map_err(|hiba| hiba.to_string())?;
-        }
-        std::fs::create_dir_all(&gy).map_err(|hiba| hiba.to_string())?;
-        let kovetkezo = gy.join("kovetkezo.png");
-        RgbImage::from_pixel(160, 80, image::Rgb([40, 90, 220]))
-            .save(&kovetkezo)
-            .map_err(|hiba| hiba.to_string())?;
-        // Előbb hibás videó, utána fotó: a videó hibája után is elkészül a következő bélyegkép.
-        let sor_kezdete = std::time::Instant::now();
-        let hibas = gy.join("hibas.mp4");
-        std::fs::write(&hibas, b"nem video").map_err(|e| e.to_string())?;
-        assert!(
-            dekodol_tajolva(&hibas, 144).is_err(),
-            "a hibás videó átment"
-        );
-        let kapott = dekodol_tajolva(&kovetkezo, 144)?;
-        assert_eq!(kapott.dimensions(), (160, 80));
-        assert!(
-            sor_kezdete.elapsed() < std::time::Duration::from_secs(20),
-            "a következő bélyegkép túl sokáig várt"
-        );
         let _ = std::fs::remove_dir_all(&gy);
         Ok(())
     }
