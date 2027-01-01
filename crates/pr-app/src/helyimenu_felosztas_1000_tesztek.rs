@@ -2,7 +2,9 @@
 //! Mentés sora a PicasaPy képével egyezik.
 
 use super::*;
+#[cfg(unix)]
 use crate::MentesAllapot;
+#[cfg(unix)]
 use image::{imageops::crop_imm, RgbImage};
 
 #[test]
